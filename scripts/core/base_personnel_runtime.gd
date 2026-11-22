@@ -79,7 +79,7 @@ func reconcile_restored_ship_overlap(checkpoint:Dictionary)->void:
 		if best.is_finite():actor.position=best
 
 func preview_home_craft_arrival(craft:Dictionary,pad_id:String)->Dictionary:
-	var pad:=_find_layout("landing_pads",pad_id)
+	var pad:=_find_craft_site(pad_id)
 	var body:Dictionary=HOME_CRAFT_FOOTPRINT.rect_for_craft(craft,pad)
 	if not body.get("ok",false):return {"ok":false,"reason":"home_craft_geometry_unavailable"}
 	if _requires_hex_ground():
@@ -117,10 +117,12 @@ func _refresh_home_craft_blockers() -> void:
 	var adapter := get_parent()
 	if not is_instance_valid(adapter):return
 	var reservations:Dictionary = Dictionary(adapter.get("_pad_by_craft"))
+	# L1 Feldlandung: ein Schiff auf einer Feldstelle blockiert dort wie ein Pad-Schiff auf seinem Pad.
+	var field_spots:Dictionary = Dictionary(adapter.get("_field_spot_by_craft")) if adapter.get("_field_spot_by_craft") is Dictionary else {}
 	var entries:Array = []
 	for definition:Dictionary in Array(_flow.get("_homebase_aircraft_definitions")):
 		var id:=String(definition.get("craft_id",""))
-		var pad_id:=String(reservations.get(id,""))
+		var pad_id:=String(reservations.get(id,field_spots.get(id,"")))
 		if id.is_empty() or pad_id.is_empty():continue
 		var transfer:Dictionary = _flow.call("_find_pending_mission_craft_transfer",id)
 		var is_home:=String(Dictionary(_flow.get("_aircraft_location_by_craft")).get(id,""))=="homebase"
@@ -131,7 +133,7 @@ func _refresh_home_craft_blockers() -> void:
 	var rectangles:Array[Rect2]=[]
 	var geometry_valid:=true
 	for entry:Dictionary in entries:
-		var pad:=_find_layout("landing_pads",String(entry.pad))
+		var pad:=_find_craft_site(String(entry.pad))
 		if pad.is_empty():geometry_valid=false;continue
 		var body:Dictionary=HOME_CRAFT_FOOTPRINT.rect_for_craft(entry.craft,pad)
 		if body.get("ok",false):rectangles.append(body.rect)
@@ -1041,11 +1043,19 @@ func _find_layout(field: String, id: String) -> Dictionary:
 		if String(value.get("id", "")) == id:
 			return value
 	return {}
+## Landepad oder Feldstelle (L1): beide haben dieselbe Form (id, grid, plane, size).
+func _find_craft_site(id: String) -> Dictionary:
+	var pad := _find_layout("landing_pads", id)
+	return pad if not pad.is_empty() else _find_layout("field_spots", id)
 func _pad_world(craft_id: String = "") -> Vector2:
 	_refresh_home_craft_blockers()
 	var pads: Array = _layout.get("landing_pads", [])
 	var pad_id := String(get_parent().call("_home_pad_for", craft_id)) if not craft_id.is_empty() else ""
-	for pad in pads:
+	var sites: Array = pads
+	if pad_id.is_empty() and not craft_id.is_empty() and get_parent().has_method("_home_site_for"):
+		pad_id = String(get_parent().call("_home_site_for", craft_id))
+		sites = pads + Array(_layout.get("field_spots", []))
+	for pad in sites:
 		if String(pad.id) == pad_id:
 			var target:=_world(pad.get("interaction_grid", pad.grid))
 			return _navigation_graph.call("nearest_available_world",target) if _navigation_graph!=null and not _navigation_graph.call("is_available_world",target) else target

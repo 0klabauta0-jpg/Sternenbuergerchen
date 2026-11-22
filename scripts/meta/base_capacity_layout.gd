@@ -118,8 +118,29 @@ static func expand(source: Dictionary, terrain: Node, navigation: RefCounted, ro
 		pads.append({"id":"homebase_pad_%02d" % [index + 1],"designation":"PAD %02d" % [index + 1],"grid":[grid.x,grid.y],"plane":[plane.x,plane.y],"size":[8.0,6.0],"surface_y":0.0})
 	result["beds"] = beds
 	result["landing_pads"] = pads
+	result["field_spots"] = field_spots(terrain, navigation, origin)
 	result["capacity"] = {"beds":beds.size(),"pads":pads.size(),"required_beds":desired_beds,"required_pads":desired_pads}
 	return result
+
+## L1 Feldlandung: Feldstellen fuer Jaeger ohne Pad. Feste Ids; jede Stelle nimmt den ersten Kandidaten, der wie ein Pad
+## begehbar ist und einen Weg zum Ursprung hat. Eine Stelle ohne gueltigen Kandidaten fehlt in der Liste.
+const FIELD_SPOT_IDS: Array[String] = ["homebase_field_01", "homebase_field_02", "homebase_field_03"]
+const FIELD_SPOT_PLANES: Array = [
+	[Vector2(22.0, 21.0), Vector2(24.0, 21.0), Vector2(30.0, 21.0)],
+	[Vector2(33.0, 21.0), Vector2(36.0, 21.0), Vector2(40.0, 21.0)],
+	[Vector2(44.0, 21.0), Vector2(47.0, 21.0), Vector2(50.0, 21.0)],
+]
+
+static func field_spots(terrain: Node, navigation: RefCounted, origin: Vector2) -> Array:
+	var spots: Array = []
+	for index in range(FIELD_SPOT_IDS.size()):
+		for plane: Vector2 in FIELD_SPOT_PLANES[index]:
+			var grid := _plane_grid(plane)
+			if not terrain.is_walkable(grid): continue
+			if navigation.find_world_path(origin, terrain.grid_to_world(grid)).is_empty(): continue
+			spots.append({"id":FIELD_SPOT_IDS[index],"designation":"FELD %02d" % [index + 1],"grid":[grid.x,grid.y],"plane":[plane.x,plane.y],"size":[8.0,6.0],"surface_y":0.0})
+			break
+	return spots
 
 static func _plane_grid(plane: Vector2) -> Vector2i:
 	var row := roundi(plane.y * NAV.SCALE / (sqrt(3.0) * 0.5))

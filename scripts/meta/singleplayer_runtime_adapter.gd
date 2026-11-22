@@ -48,12 +48,15 @@ static func preflight_campaign_hex_checkpoint(flow: Node, payload: Dictionary) -
 	var candidate := HexCheckpointReadContext.new()
 	candidate.name = "HexCheckpointCandidate"
 	candidate._all_team_units = Array(payload.roster).duplicate(true)
+	var field_spots: Dictionary = {}
 	var fleet: Array = payload.get("fleet", [{"definition":payload.craft.definition,"pilot_id":payload.craft.pilot_id,"location":"homebase"}])
 	for ship: Dictionary in fleet:
 		var id := String(ship.definition.craft_id)
 		candidate.definitions.append(ship.definition.duplicate(true))
 		candidate.pilots[id] = String(ship.get("pilot_id", ""))
 		candidate._aircraft_location_by_craft[id] = String(ship.get("location", "homebase"))
+		if not String(ship.get("field_spot", "")).is_empty(): field_spots[id] = String(ship.field_spot)
+	candidate.set_meta("campaign_field_spots", field_spots)
 	for id in payload.hex_tactical.transport:
 		candidate.payload_teams[id] = Dictionary(payload.hex_tactical.transport[id].teams).keys()
 	candidate.member_reader = load("res://scripts/meta/homebase_screen.gd").new()
@@ -148,6 +151,8 @@ var _warp_arrival_feedback: Dictionary = {}
 var _request_session := str(Time.get_unix_time_from_system()) + ":" + str(randi())
 var _sequence: int = 0
 var _pad_by_craft: Dictionary = {}
+## L1 Feldlandung: Jaeger ohne Pad stehen auf einer Feldstelle der Basis. Ein Schiff hat ein Pad ODER eine Feldstelle, nie beides.
+var _field_spot_by_craft: Dictionary = {}
 var _departure_token_by_craft: Dictionary = {}
 var _space_operation_requests: Dictionary = {}
 const HOME_PADS := ["homebase_pad_01", "homebase_pad_02"]
@@ -354,6 +359,7 @@ func get_snapshot() -> Dictionary:
 		var transfer: Dictionary = _flow.call("_find_pending_mission_craft_transfer", id)
 		var location: String = String(Dictionary(_flow.get("_aircraft_location_by_craft")).get(id, "homebase"))
 		var projected: Dictionary = definition.duplicate(true)
+		projected.merge({"field_spot_id": get_home_field_spot(id), "service_block_reason": _field_service_block_reason(id)}, true)
 		projected.merge({"craft_id": id, "landing_pad_id": _home_pad_for(id), "location_id": String(departure.get("destination_location_id", "")) if location == "mission" else location, "busy": not transfer.is_empty() or (String(Dictionary(Dictionary(travel.get("routes",{})).get(id,{})).get("phase","grounded")) in ["orbit", "quantum", "stopped", "approach"]), "departure": departure, "visible_on_pad": location == "homebase" and transfer.is_empty() and not _home_pad_for(id).is_empty()}, true)
 		var pad_visual: Dictionary = {}
 		var transfer_phase := String(transfer.get("phase",""))
@@ -388,13 +394,24 @@ func sync_crafts() -> void:
 		if not actual.has(craft_id):
 			_pad_by_craft.erase(craft_id)
 			_departure_token_by_craft.erase(craft_id)
+	# L1 Feldlandung: gespeicherte Feldstellen kommen einmalig vom Laden (Meta des Flows); Schiffe auf einer Feldstelle
+	# werden unten uebersprungen und nie von selbst auf ein Pad gesetzt.
+	if _flow.has_meta("campaign_field_spots"):
+		var restored_spots: Dictionary = Dictionary(_flow.get_meta("campaign_field_spots"))
+		_flow.remove_meta("campaign_field_spots")
+		for restored_id in restored_spots:
+			if actual.has(restored_id) and not _pad_by_craft.has(restored_id) and _field_spot_ids().has(String(restored_spots[restored_id])) and not _field_spot_by_craft.values().has(String(restored_spots[restored_id])):
+				_field_spot_by_craft[restored_id] = String(restored_spots[restored_id])
+	for craft_id in _field_spot_by_craft.keys():
+		if not actual.has(craft_id):
+			_field_spot_by_craft.erase(craft_id)
 	var inventory_units: Array=[]
 	for unit in Array(_flow.get("_all_team_units")): inventory_units.append(String(unit.get("unit_id","")))
 	_supply.configure_inventory(inventory_units, actual.keys(), _campaign_mode or _skirmish_economy != null)
 	for craft_id in actual:
 		_supply.register_craft(String(craft_id))
 		_travel.register_craft(String(craft_id))
-		if _pad_by_craft.has(craft_id):
+		if _pad_by_craft.has(craft_id) or _field_spot_by_craft.has(craft_id):
 			continue
 		var pads: Array = HOME_PADS.duplicate()
 		if (_flow.has_meta("skirmish_preset_id") or _campaign_mode) and _base_personnel != null:
@@ -412,6 +429,90 @@ func sync_crafts() -> void:
 
 func _home_pad_for(craft_id: String) -> String:
 	return String(_pad_by_craft.get(craft_id, ""))
+
+# ---- L1 Feldlandung: Jaeger ohne Pad stehen auf einer Feldstelle der Basis (kein Auftanken, keine Reparatur) ----
+const NO_PAD_SERVICE_TEXT := "Kein Landepad: Auftanken und Reparatur nicht möglich."
+const NO_FIELD_ROOM_TEXT := "Kein Platz an der Basis: alle Landepads und Feldstellen sind belegt."
+const NO_FREE_PAD_TEXT := "Kein freies Landepad."
+
+func get_home_field_spot(craft_id: String) -> String:
+	return String(_field_spot_by_craft.get(craft_id, ""))
+
+## Pad oder Feldstelle des Schiffs (Pad zuerst); Personenwege, Blocker und Ankunftsprobe nehmen diese Stelle.
+func _home_site_for(craft_id: String) -> String:
+	var pad := _home_pad_for(craft_id)
+	return pad if not pad.is_empty() else get_home_field_spot(craft_id)
+
+func _field_spot_ids() -> Array:
+	var ids: Array = []
+	if _base_personnel == null: return load("res://scripts/meta/base_capacity_layout.gd").FIELD_SPOT_IDS.duplicate()
+	for spot: Dictionary in Array(_base_personnel.get_snapshot().get("layout", {}).get("field_spots", [])):
+		ids.append(String(spot.get("id", "")))
+	return ids
+
+func _free_field_spot() -> String:
+	for spot_id: String in _field_spot_ids():
+		if not _field_spot_by_craft.values().has(spot_id): return spot_id
+	return ""
+
+## Nur Jaeger duerfen ohne Pad an der Basis landen (E1); Landefaehren und groessere Schiffe brauchen weiter ein Pad.
+func _craft_may_use_field(craft_id: String) -> bool:
+	if _flow == null or _base_personnel == null: return false
+	return String(Dictionary(_flow.call("_find_homebase_aircraft_definition", craft_id)).get("craft_type", "")) == "fighter"
+
+## Wo landet das Schiff an der Basis: auf seinem Pad, oder (nur Jaeger, nur wenn kein Pad verfuegbar ist) auf der ersten freien
+## Feldstelle. Ablehnung wie bisher (pad_busy / pad_unavailable) fuer alle anderen Schiffe.
+func _plan_home_landing_site(craft_id: String) -> Dictionary:
+	var pad := _home_pad_for(craft_id)
+	var blocked := _service_pad_blocks_craft(craft_id)
+	if not pad.is_empty() and not blocked:
+		return {"ok":true, "site_kind":"pad", "site_id":pad}
+	if not _craft_may_use_field(craft_id):
+		if blocked: return _reject("pad_busy", "Heimatpad ist vorübergehend vom Stationsshuttle belegt")
+		return _reject("pad_unavailable", "Heimatpad ist nicht verfuegbar")
+	var held := get_home_field_spot(craft_id)
+	if not held.is_empty(): return {"ok":true, "site_kind":"field", "site_id":held}
+	var spot := _free_field_spot()
+	if spot.is_empty(): return _reject("field_full", NO_FIELD_ROOM_TEXT)
+	return {"ok":true, "site_kind":"field", "site_id":spot}
+
+## Nach der gelungenen Heimlandung: Wer ohne Pad gelandet ist, steht auf seiner Feldstelle und gibt ein Pad ab (nie beides).
+func claim_home_landing_site(craft_id: String) -> Dictionary:
+	var plan := _plan_home_landing_site(craft_id)
+	if not bool(plan.get("ok", false)) or String(plan.get("site_kind", "")) != "field": return plan
+	_field_spot_by_craft[craft_id] = String(plan.site_id)
+	_pad_by_craft.erase(craft_id)
+	if _base_personnel != null: _base_personnel.call("_refresh_home_craft_blockers")
+	return plan
+
+func _field_service_block_reason(craft_id: String) -> String:
+	return NO_PAD_SERVICE_TEXT if not get_home_field_spot(craft_id).is_empty() else ""
+
+## Der Klartext, wenn ein Dienst abgelehnt wird: fuer ein Feldschiff der Satz zum fehlenden Pad, sonst der bisherige.
+func _service_denied_text(craft_id: String, fallback: String) -> String:
+	var reason := _field_service_block_reason(craft_id)
+	return reason if not reason.is_empty() else fallback
+
+## Umparken (E7): ein Schiff auf einer Feldstelle geht auf ein freies Pad, ohne Fahrt. Die Pruefung ist die der Pad-Vergabe
+## (gebaut, nicht von einem Schiff gehalten, nicht vom Stationsshuttle reserviert).
+func preview_home_repark(craft_id: String) -> Dictionary:
+	if get_home_field_spot(craft_id).is_empty(): return _reject("not_on_field", "Das Schiff steht nicht auf einer Feldstelle.")
+	if not _craft_grounded_at_home(craft_id): return _reject("craft_unavailable", "Das Schiff steht nicht bereit an der Basis.")
+	var pad := _polisa_free_home_pad()
+	if pad.is_empty(): return _reject("no_free_pad", NO_FREE_PAD_TEXT)
+	if is_instance_valid(_base_personnel) and _base_personnel.has_method("preview_home_craft_arrival"):
+		var safe: Dictionary = _base_personnel.preview_home_craft_arrival(Dictionary(_flow.call("_find_homebase_aircraft_definition", craft_id)), pad)
+		if not safe.get("ok", false): return _reject(String(safe.get("reason", "home_pad_occupied")), "Umparken wartet: Personen oder laufende Wege am Landepad")
+	return {"ok":true, "pad_id":pad}
+
+func request_home_repark(craft_id: String) -> Dictionary:
+	var preview := preview_home_repark(craft_id)
+	if not bool(preview.get("ok", false)): return preview
+	_pad_by_craft[craft_id] = String(preview.pad_id)
+	_field_spot_by_craft.erase(craft_id)
+	if _base_personnel != null: _base_personnel.call("_refresh_home_craft_blockers")
+	_flow.call("_refresh_homebase_screen")
+	return {"ok":true, "craft_id":craft_id, "landing_pad_id":String(preview.pad_id)}
 
 func get_base_personnel_runtime() -> Node:
 	return _base_personnel
@@ -460,6 +561,7 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 			if current.get("status") == "starting": current["status"] = "manual"; current["reason"] = "automatic_disabled"
 			if _simulation != null: _simulation.stop_singleplayer_orbit_transit(self, id)
 		return {"ok":true, "enabled":payload.enabled}
+	if operation == "home_repark": return request_home_repark(String(payload.get("craft_id", "")))
 	if operation == "cargo_transfer_cancel":return _cargo_transfer.cancel()
 	if operation == "cargo_transfer_all":
 		var source:=String(payload.get("source_container_id",""));var target:=String(payload.get("destination_container_id",""))
@@ -633,7 +735,7 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 	if operation == "repair":
 		var context:=_service_context(String(data.get("craft_id","")))
 		if not bool(context.get("ground_service_verified",false)) or not Array(context.get("services",[])).has("repair"):
-			return _reject("repair_service_required","Reparatur nur am lokalen freigegebenen Servicepad")
+			return _reject("repair_service_required",_service_denied_text(String(data.get("craft_id","")),"Reparatur nur am lokalen freigegebenen Servicepad"))
 		return _commit("singleplayer_supply","repair",data,request_id,context)
 	if operation in ["buy", "refuel", "sell"]:
 		if operation == "buy":
@@ -650,7 +752,7 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 		var craft_id: String = String(data.get("craft_id", ""))
 		var context: Dictionary = _service_context(craft_id)
 		if context.is_empty():
-			return _reject("service_unavailable", "Schiff und Trupp muessen am Serviceort bereit sein")
+			return _reject("service_unavailable", _service_denied_text(craft_id, "Schiff und Trupp muessen am Serviceort bereit sein"))
 		context["craft_id"]=craft_id
 		context["require_blueprints"]=_campaign_mode
 		var capability:="trade" if operation in ["buy","sell"] else "refuel"
@@ -889,7 +991,7 @@ func _validate_departure_gates(craft_id: String, observe_progress: bool, reuse_d
 	var selected_location: Dictionary = selected.locations[destination]
 	if String(_flow.get("_selected_mission_id")) != expected_id or String(mission_definition.get("map_file_path", "")) != String(selected_location.map_file_path) or String(mission_definition.get("scenario_file_path", "")) != "res://data/mission_scenarios/"+expected_id+".json":
 		return _reject("destination_map_mismatch", "Zielort auf der Sternkarte erneut auswählen; Karte und Auftrag stimmen nicht überein")
-	var pad: String = _home_pad_for(craft_id)
+	var pad: String = _home_site_for(craft_id) # L1: Pad oder, bei einem Feldschiff, die Feldstelle als Abflugstelle
 	if pad.is_empty():
 		return _reject("pad_unavailable", "Kein reales Startpad fuer dieses Schiff")
 	if not FileAccess.file_exists(String(selected.locations[destination].map_file_path)) or not FileAccess.file_exists(String(selected.locations[destination].scenario_file_path)):
@@ -938,8 +1040,13 @@ func authorize_departure(craft_id: String, approach_request_id: String = "", sta
 	var token: String = "departure:%s:%s:%d" % [_request_session, craft_id, int(_flow.get("_transfer_sequence")) + 1]
 	var previous := String(_departure_token_by_craft.get(craft_id, ""))
 	if not approach_request_id.is_empty() and _simulation.has_confirmed_cancelled_departure(self, craft_id, previous): token = previous
+	var left_field := not get_home_field_spot(craft_id).is_empty() and _craft_is_grounded_at_home(craft_id)
 	var result: Dictionary = _simulation.commit_singleplayer_departure(self, craft_id, token, approach_request_id, station_dock)
 	if not result.get("ok", false): return result
+	if left_field:
+		# L1 Feldlandung: wer vom Feld abhebt, gibt die Feldstelle frei (die Abflugbindung nennt sie als landing_pad_id).
+		_field_spot_by_craft.erase(craft_id)
+		if _base_personnel != null: _base_personnel.call("_refresh_home_craft_blockers")
 	_departure_token_by_craft[craft_id] = token
 	if approach_request_id.is_empty():
 		_simulation.publish_singleplayer_departure_events(self, token)
@@ -948,7 +1055,8 @@ func authorize_departure(craft_id: String, approach_request_id: String = "", sta
 
 func preview_return(craft_id: String) -> Dictionary:
 	# Read-only live visit and pilot check; no fuel or transfer mutation.
-	if Dictionary(_flow.call("_find_homebase_aircraft_definition", craft_id)).is_empty() or _home_pad_for(craft_id).is_empty():
+	# L1: ein Jaeger ohne Pad (Feldschiff nach dem Abflug) kehrt auf eine Feldstelle zurueck und bleibt deshalb bekannt.
+	if Dictionary(_flow.call("_find_homebase_aircraft_definition", craft_id)).is_empty() or (_home_pad_for(craft_id).is_empty() and not _craft_may_use_field(craft_id)):
 		return _reject("unknown_craft", "Kein reales Schiff mit Rueckkehrpad")
 	var binding: Dictionary = _craft_visit_binding(craft_id)
 	if binding.is_empty():
@@ -1483,7 +1591,7 @@ func validate_space_launch(craft_id: String, observe_progress: bool = true) -> D
 		return _reject("pilot_not_aboard", "Zugewiesene Person muss tatsächlich am Pilotenplatz an Bord sein")
 	if _base_personnel != null and not bool(_base_personnel.get_payload_presence(craft_id).all_aboard):
 		return _reject("crew_not_aboard", "Alle zugewiesenen Truppmitglieder müssen tatsächlich an Bord sein")
-	if _home_pad_for(craft_id).is_empty() or String(Dictionary(_flow.get("_aircraft_location_by_craft")).get(craft_id, "")) != "homebase" or not Dictionary(_flow.call("_find_pending_mission_craft_transfer", craft_id)).is_empty():
+	if _home_site_for(craft_id).is_empty() or String(Dictionary(_flow.get("_aircraft_location_by_craft")).get(craft_id, "")) != "homebase" or not Dictionary(_flow.call("_find_pending_mission_craft_transfer", craft_id)).is_empty():
 		return _reject("craft_unavailable", "Schiff muss auf seinem Startpad bereitstehen")
 	var definition: Dictionary = _flow.call("_find_homebase_aircraft_definition", craft_id)
 	if _screen == null or definition.is_empty() or not bool(_screen.call("_has_homebase_direct_launch_payload_for_craft", craft_id)) or String(_screen.call("_get_assigned_pilot_id", craft_id)).is_empty() or not bool(_screen.call("_can_send_craft", definition, craft_id)):
@@ -1584,10 +1692,10 @@ func preview_station_orbit_departure(craft_id: String) -> Dictionary:
 	return {"ok":true, "owned_crafts":Dictionary(_travel.get_snapshot().routes).keys(), "craft_pilots":actual, "route":visit.route.duplicate(true), "outward_token":visit.outward_token}
 
 func preview_space_home_landing(craft_id: String) -> Dictionary:
-	if _service_pad_blocks_craft(craft_id): return _reject("pad_busy", "Heimatpad ist vorübergehend vom Stationsshuttle belegt")
+	if _service_pad_blocks_craft(craft_id) and not _craft_may_use_field(craft_id): return _reject("pad_busy", "Heimatpad ist vorübergehend vom Stationsshuttle belegt")
 	if not is_instance_valid(_flow) or _base_personnel == null or not _base_personnel.is_pilot_aboard(craft_id): return _reject("pilot_not_aboard", "Pilotanwesenheit ist nicht bestaetigt")
-	if _home_pad_for(craft_id).is_empty() or Dictionary(_flow.call("_find_homebase_aircraft_definition", craft_id)).is_empty(): return _reject("pad_unavailable", "Heimatpad ist nicht verfuegbar")
-	return {"ok":true}
+	if Dictionary(_flow.call("_find_homebase_aircraft_definition", craft_id)).is_empty(): return _reject("pad_unavailable", "Heimatpad ist nicht verfuegbar")
+	return _plan_home_landing_site(craft_id)
 
 func preview_local_surface_return(craft_id: String) -> Dictionary:
 	var preview: Dictionary = preview_return(craft_id)
@@ -1753,9 +1861,11 @@ func _request_space_operation(operation: String, data: Dictionary, request_id: S
 		if station_dock or station_landing: _simulation.publish_singleplayer_departure_events(self, String(_departure_token_by_craft.get(craft_id, "")))
 		return result
 	if operation == "space_land_homebase":
-		if _service_pad_blocks_craft(craft_id): return _reject("pad_busy", "Heimatpad ist vorübergehend vom Stationsshuttle belegt")
+		# L1 Feldlandung: Pad des Schiffs, sonst (nur Jaeger) die erste freie Feldstelle; sonst die alten Ablehnungen.
+		var site_plan: Dictionary = _plan_home_landing_site(craft_id)
+		if not bool(site_plan.get("ok", false)): return site_plan
 		if is_instance_valid(_base_personnel) and _base_personnel.has_method("preview_home_craft_arrival"):
-			var safe:Dictionary=_base_personnel.preview_home_craft_arrival(Dictionary(_flow.call("_find_homebase_aircraft_definition",craft_id)),_home_pad_for(craft_id))
+			var safe:Dictionary=_base_personnel.preview_home_craft_arrival(Dictionary(_flow.call("_find_homebase_aircraft_definition",craft_id)),String(site_plan.site_id))
 			if not safe.get("ok",false):return _reject(String(safe.get("reason","home_pad_occupied")),"Landung wartet: Personen oder laufende Wege am Heimatlandeplatz")
 		var flight: RefCounted = _travel.get_flight_state(craft_id)
 		if flight != null and flight.get_snapshot().get("coordinate_frame") == "local":
@@ -1766,6 +1876,7 @@ func _request_space_operation(operation: String, data: Dictionary, request_id: S
 			_remember_space_operation(request_id, signature, landing_result)
 			if not landing.get("replayed", false):
 				_space_route_requested = false
+				claim_home_landing_site(craft_id)
 				_flow.call("_finish_space_home_landing", craft_id)
 				if is_instance_valid(_base_personnel) and _base_personnel.has_method("_refresh_home_craft_blockers"):_base_personnel.call("_refresh_home_craft_blockers")
 				call_deferred("_publish_space_launch_event", String(landing.receipt_id))
@@ -1774,6 +1885,7 @@ func _request_space_operation(operation: String, data: Dictionary, request_id: S
 		_remember_space_operation(request_id, signature, result)
 		if result.get("ok", false) and not bool(result.get("replayed", false)):
 			_space_route_requested = false
+			claim_home_landing_site(craft_id)
 			_flow.call("_finish_space_home_landing", craft_id)
 			if is_instance_valid(_base_personnel) and _base_personnel.has_method("_refresh_home_craft_blockers"):_base_personnel.call("_refresh_home_craft_blockers")
 		return result
@@ -2216,7 +2328,7 @@ func _reserve_service_home_pad(craft_id: String) -> Dictionary:
 		return _reject("pad_busy", "Kein freier Shuttlelandeplatz")
 	var pad := _polisa_free_home_pad()
 	if pad.is_empty() and is_instance_valid(_flow) and _travel != null:
-		for candidate: String in _built_home_pad_ids():
+		for candidate: String in _built_real_pad_ids():
 			if _service_can_borrow_pad(candidate): pad = candidate; break
 	if pad.is_empty(): return _reject("pad_busy", "Shuttle wartet auf einen freien Landeplatz")
 	if is_instance_valid(_base_personnel) and _base_personnel.has_method("preview_home_craft_arrival"):
@@ -2229,7 +2341,7 @@ func _reserve_service_home_pad(craft_id: String) -> Dictionary:
 func _validate_service_home_pad(craft_id: String, pad_id: String) -> bool:
 	if _service_pad_reservation != {"craft_id":craft_id,"pad_id":pad_id}: return false
 	if _pad_by_craft.values().has(pad_id) and not _service_can_borrow_pad(pad_id): return false
-	if _base_personnel != null and not _built_home_pad_ids().has(pad_id): return false
+	if _base_personnel != null and not _built_real_pad_ids().has(pad_id): return false
 	return not pad_id.is_empty()
 
 func _service_can_borrow_pad(pad_id: String) -> bool:
@@ -2519,7 +2631,14 @@ func _build_polisa_home_pad(count: int) -> Dictionary:
 	return _base_personnel.call("build_campaign_landing_pad", count)
 
 
+## Abflugstellen der Heimatbasis fuer die Kampagne: gebaute Pads UND die Feldstellen (ein Feldschiff fliegt von seiner Feldstelle ab).
 func _built_home_pad_ids() -> Array:
+	var pads: Array = _built_real_pad_ids()
+	if _base_personnel != null: pads.append_array(_field_spot_ids())
+	return pads
+
+## Nur echte Landepads (Stationsshuttle und Lieferung duerfen nie auf einer Feldstelle landen).
+func _built_real_pad_ids() -> Array:
 	var pads: Array = []
 	if _base_personnel == null: return HOME_PADS.duplicate()
 	for pad: Dictionary in _base_personnel.get_snapshot().get("layout", {}).get("landing_pads", []):

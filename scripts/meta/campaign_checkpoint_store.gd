@@ -215,7 +215,7 @@ static func validate_payload(payload: Dictionary) -> Dictionary:
 	var station: Dictionary = supply.validate_station_receipts(payload.supply.requests)
 	if not station.get("ok", false): return station
 	if int(station.capacity) > 2 and not bool(payload.campaign.get("progress", {}).get("second_pad_built", false)): return {"ok":false,"reason":"checkpoint_pad_progress_mismatch"}
-	if typeof(fleet) != TYPE_ARRAY or fleet.is_empty() or fleet.size() > int(station.capacity): return {"ok":false,"reason":"invalid_campaign_fleet"}
+	if typeof(fleet) != TYPE_ARRAY or fleet.is_empty() or _fleet_exceeds_capacity(fleet, int(station.capacity)): return {"ok":false,"reason":"invalid_campaign_fleet"}
 	var fleet_ids: Array = []
 	for ship in fleet:
 		if typeof(ship) != TYPE_DICTIONARY or typeof(ship.get("definition")) != TYPE_DICTIONARY: return {"ok":false,"reason":"invalid_campaign_fleet"}
@@ -270,6 +270,22 @@ static func validate_payload(payload: Dictionary) -> Dictionary:
 	var original_fleet_count := fleet_ids.size() - Dictionary(station.ships).size()
 	if original_fleet_count not in [1,2] or bool(progress.get("recruited_pilot",false)) != (original_fleet_count == 2) or (original_fleet_count == 2 and not fleet_ids.has("campaign_buccaneer_01")): return {"ok":false,"reason":"checkpoint_fleet_progress_mismatch"}
 	return {"ok":true}
+## L1 Feldlandung: Flotte <= Kapazitaet gilt weiter, aber Jaeger auf einer Feldstelle zaehlen nicht gegen die Pads.
+## Gueltiges Feldschiff: Zeile mit field_spot (nicht leer) aus der festen Liste der Basis, hoechstens einmal vergeben,
+## craft_type fighter, Ort homebase. Hoechstens 3. Jede andere Zeile mit field_spot macht die Flotte ungueltig (true).
+## Ohne field_spot-Zeilen ist das wortgleich die alte Regel (Flottengroesse <= Kapazitaet).
+static func _fleet_exceeds_capacity(fleet: Array, capacity: int) -> bool:
+	var spots: Array = load("res://scripts/meta/base_capacity_layout.gd").FIELD_SPOT_IDS
+	var used: Array = []
+	for ship: Variant in fleet:
+		if typeof(ship) != TYPE_DICTIONARY or not Dictionary(ship).has("field_spot"): continue
+		var spot: Variant = ship.field_spot
+		if typeof(spot) != TYPE_STRING: return true
+		if String(spot).is_empty(): continue
+		var definition: Variant = ship.get("definition")
+		if not spots.has(String(spot)) or used.has(String(spot)) or typeof(definition) != TYPE_DICTIONARY or String(definition.get("craft_type", "")) != "fighter" or String(ship.get("location", "homebase")) != "homebase": return true
+		used.append(String(spot))
+	return fleet.size() - used.size() > capacity
 ## Gefallenenliste: Array aus Dictionaries mit nicht leerem String unit_id; die drei anderen Schluessel sind optional, aber Strings.
 static func _valid_fallen(value: Variant) -> bool:
 	if typeof(value) != TYPE_ARRAY: return false

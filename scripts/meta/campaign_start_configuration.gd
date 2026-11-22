@@ -91,11 +91,15 @@ func configure(flow: Node, request: Dictionary) -> void:
 	var fleet_definitions: Array = []
 	var pilots: Dictionary = {}
 	var locations: Dictionary = {}
+	var field_spots: Dictionary = {}
 	for ship: Dictionary in fleet:
 		var ship_id := String(ship.definition.craft_id)
 		fleet_definitions.append(ship.definition)
 		pilots[ship_id] = String(ship.get("pilot_id",""))
 		locations[ship_id] = String(ship.get("location","homebase"))
+		if not String(ship.get("field_spot","")).is_empty(): field_spots[ship_id] = String(ship.field_spot)
+	# L1 Feldlandung: der Adapter liest diese Zuordnung beim ersten sync_crafts und nimmt die Meta danach weg.
+	flow.set_meta("campaign_field_spots", field_spots)
 	# The hidden Active-Continue bootstrap reconstructs the independently saved
 	# away-base owner before any scene/world publication or user input is allowed.
 	if active_restore_in_progress and active_pending.has("home_hex_tactical"):
@@ -245,7 +249,11 @@ func capture_home_checkpoint(flow: Node, runtime: Node) -> Dictionary:
 	}
 	payload["fleet"] = []
 	for ship: Dictionary in crafts:
-		payload.fleet.append({"definition":ship.duplicate(true),"pilot_id":String(Dictionary(flow.get("_assigned_aircraft_pilot_by_craft")).get(String(ship.craft_id),"")),"location":String(Dictionary(flow.get("_aircraft_location_by_craft")).get(String(ship.craft_id),"homebase"))})
+		var fleet_row := {"definition":ship.duplicate(true),"pilot_id":String(Dictionary(flow.get("_assigned_aircraft_pilot_by_craft")).get(String(ship.craft_id),"")),"location":String(Dictionary(flow.get("_aircraft_location_by_craft")).get(String(ship.craft_id),"homebase"))}
+		# L1 Feldlandung: nur ein Schiff auf einer Feldstelle traegt die Zeile field_spot; alle anderen Zeilen bleiben wie bisher.
+		var field_spot: String = String(runtime.call("get_home_field_spot", String(ship.craft_id))) if runtime != null and runtime.has_method("get_home_field_spot") else ""
+		if not field_spot.is_empty(): fleet_row["field_spot"] = field_spot
+		payload.fleet.append(fleet_row)
 	if not _retired_active_sha256.is_empty(): payload["retired_active_checkpoint_sha256"] = _retired_active_sha256
 	return {"ok":true,"payload":payload}
 
