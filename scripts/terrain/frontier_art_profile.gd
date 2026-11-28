@@ -99,6 +99,16 @@ static func _ground_texture(uniform_name: String) -> Texture2D:
 func surface_color(surface_type: String) -> Color:
 	return SURFACE_COLORS.get(surface_type, SURFACE_COLORS["ground"])
 
+## Grafik S1: Staubfarbe fuer Modelle (frontier_model_dust.gdshader) = Bodenton, Richtung Sediment aufgehellt.
+## Heimatbasis nimmt den Ton ihres Bodens (Mitte der "earth"-Farben im Boden-Shader), Einsatzkarten den Bodenton der Karte.
+const DUST_SEDIMENT := Color(0.73, 0.51, 0.33)  # wie sediment_color im Boden-Shader
+const HOMEBASE_GROUND := Color(0.595, 0.337, 0.222)
+const DUST_SEDIMENT_MIX := 0.40
+
+func dust_color() -> Color:
+	var ground: Color = HOMEBASE_GROUND if homebase_palette else surface_color("ground")
+	return ground.lerp(DUST_SEDIMENT, DUST_SEDIMENT_MIX)
+
 func surface_material_for(surface_type: String, slope_softening: float = 0.0) -> ShaderMaterial:
 	return material_for(surface_color(surface_type), false, surface_type == "road", slope_softening)
 

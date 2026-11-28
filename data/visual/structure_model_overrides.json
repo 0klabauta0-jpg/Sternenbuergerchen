@@ -3,6 +3,18 @@
 	"enabled": true,
 	"brightness": 1.0,
 	"human_height_m": 1.8,
+	"dust": {
+		"enabled": true,
+		"foot_strength": 1.0,
+		"top_strength": 1.0,
+		"foot_height_m": 0.6,
+		"units_per_meter_home": 0.3383,
+		"units_per_meter_mission": 0.2908,
+		"strength_home": 1.0,
+		"strength_outpost": 1.0,
+		"strength_props": 1.0,
+		"note": "Staub der Tripo-Modelle (shaders/terrain/frontier_model_dust.gdshader, scripts/terrain/frontier_model_dust.gd). enabled=false: kein Materialtausch, Bild wie vorher (alter _tint-Weg). Umgebungsvariable SB_DUST_OVERRIDE=0|1 uebersteuert (nur fuer Aufnahmen). foot_height_m = Hoehe des Fuss-Staubs in echten Metern. units_per_meter_*: Welteinheiten je echtem Meter = Spielfigur / 1,8 m (Heimatbasis Figur 0,609 -> 0,3383; Einsatzkarten: Figur astronautA x UNIT_MODEL_SCALE 0,66 = 0,5234 -> 0,2908). strength_*: Staubmenge je Szene (Heimatbasis 1,0, Aussenposten 1,0, Requisiten 1,0); je Eintrag freiwillig dust_strength (Shady Lab 1,2) und dust_base_y_model (Bodenhoehe in Modell-Einheiten, wo der Drehpunkt nicht unten liegt)."
+	},
 	"note": "Neue Gebaeudemodelle im Menschenmass (Spielfigur ca. 0,61 m = 1,8 m). mode=replace: das Modell steht an der Stelle des Bestandsgebaeudes (replaces), das Bestandsgebaeude ist ausgeblendet. mode=additional: Zusatzgebaeude auf einem Bauplatz (site). Alle *_model-Masse sind Rohmasse des Modells (Blender, x rechts, y hinten, z oben).",
 	"entries": [
 		{
