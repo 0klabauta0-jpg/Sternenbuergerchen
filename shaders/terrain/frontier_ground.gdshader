@@ -56,6 +56,10 @@ uniform float ground_rock_light_threshold : hint_range(0.0, 1.0) = 0.50;
 uniform float mission_variation : hint_range(0.0, 2.0) = 0.0;
 // Edge length of one texture tile in metres (one field is about 1 m).
 uniform float ground_tile_meters : hint_range(1.0, 16.0) = 4.0;
+// Paket K1: Kachel 04 an den Klippenwaenden (nur rock_strata, nur mit ground_tiles_enabled).
+// Staerke 0 = exakt das bisherige Bild; Kantenlaenge einer Wandkachel in Metern.
+uniform float cliff_texture_strength : hint_range(0.0, 1.5) = 0.0;
+uniform float cliff_tile_meters : hint_range(0.5, 16.0) = 3.0;
 // The ONE brightness knob for all ground textures (old ground was about 0.43 luminance).
 uniform float ground_tile_brightness : hint_range(0.2, 1.5) = 0.92;
 // The base concrete slabs are far paler than the rest; scaled down on its own.
@@ -447,6 +451,43 @@ void fragment() {
 		// Cliff walls and water keep their old colour; only the flat tops take the texture.
 		float tiled_amount = rock_strata ? rock_w : 1.0 - clamp(tile_water, 0.0, 1.0);
 		final_albedo = mix(old_albedo, tiled_albedo, tiled_amount);
+		if (rock_strata && cliff_texture_strength > 0.0) {
+			// Klippenwand (Paket K1): die Kachel 04 liegt seitlich an der Wand, ohne neue
+			// Textur und ohne Dreiecke. Zwei Weltebenen (zy und xy), nach der Wandrichtung
+			// gewichtet; keine Oberseite, die Hochflaeche hat ihre eigene Kachel.
+			// Die Kachel wirkt nur als Helligkeitsmodulation um den vorhandenen Felston
+			// herum (Verhaeltnis zur mittleren Helligkeit 0,186 der Kachel), so bleiben
+			// Rostfarbe, Schichtung, Fussdunkelung und Rueckschein erhalten.
+			// Gradienten ausserhalb jeder Verzweigung: ableitbar in einheitlichem Ablauf.
+			vec2 cliff_uv_zy = vec2(ground_world_position.z, ground_world_position.y) / cliff_tile_meters;
+			vec2 cliff_uv_xy = vec2(ground_world_position.x, ground_world_position.y) / cliff_tile_meters;
+			vec2 cliff_zy_dx = dFdx(cliff_uv_zy);
+			vec2 cliff_zy_dy = dFdy(cliff_uv_zy);
+			vec2 cliff_xy_dx = dFdx(cliff_uv_xy);
+			vec2 cliff_xy_dy = dFdy(cliff_uv_xy);
+			float cliff_w = (1.0 - rock_w) * cliff_texture_strength;
+			if (cliff_w > 0.001) {
+				vec3 cn = normalize(ground_world_normal);
+				float wx = pow(abs(cn.x), 4.0);
+				float wz = pow(abs(cn.z), 4.0);
+				float wsum = max(wx + wz, 0.0001);
+				wx /= wsum;
+				wz /= wsum;
+				float use_zy = step(0.02, wx);
+				float use_xy = step(0.02, wz);
+				vec3 cliff_tex = vec3(0.0);
+				if (use_zy > 0.5) {
+					cliff_tex += textureGrad(ground_tex_rock_canyon, cliff_uv_zy, cliff_zy_dx, cliff_zy_dy).rgb * wx;
+				}
+				if (use_xy > 0.5) {
+					cliff_tex += textureGrad(ground_tex_rock_canyon, cliff_uv_xy, cliff_xy_dx, cliff_xy_dy).rgb * wz;
+				}
+				cliff_tex /= max(wx * use_zy + wz * use_xy, 0.0001);
+				float cliff_lum = dot(cliff_tex, vec3(0.2126, 0.7152, 0.0722));
+				float cliff_mod = clamp(cliff_lum / 0.186, 0.40, 1.80);
+				final_albedo *= mix(1.0, cliff_mod, cliff_w);
+			}
+		}
 	}
 	if (mission_variation > 0.0 && !marking_surface) {
 		// Grossflaechiges Rauschen (Wellenlaenge ~20 bis 45 m, Weltkoordinaten, daher ohne

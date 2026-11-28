@@ -44,6 +44,12 @@ const GROUND_TILE_METERS := 4.0       # Kantenlaenge einer Kachel in Metern, ein
 const GROUND_TILE_BRIGHTNESS := 0.92  # die EINE Helligkeit fuer alle Bodentexturen
 const GROUND_BASE_TILE_GAIN := 0.45   # Heimatbasis-Beton ist sehr hell, wird extra gedaempft
 const GROUND_DETAIL_KEEP := 0.35      # Rest der zoomabhaengigen Abdunklung (Kiesel, Risse, Wellen)
+## Paket K1: Kachel 04 an den Klippenwaenden (nur mit ground_tiles_enabled wirksam).
+## Staerke 1.0 = volle Modulation um den Felston; 0 = exakt das bisherige Bild.
+## Vorgabe 1.0: die Modulation bleibt auf 0,4 bis 1,8 begrenzt und aendert den Farbton nicht.
+const CLIFF_TEXTURE_STRENGTH := 1.0
+const CLIFF_TILE_METERS := 3.0        # Kantenlaenge einer Wandkachel in Metern
+const CLIFF_TEX_OVERRIDE_ENV := "SB_CLIFF_TEX_OVERRIDE"
 static var ground_tiles_enabled: bool = true
 static var _ground_tile_textures: Dictionary = {}
 static var _ground_tile_materials: Array = []
@@ -66,6 +72,8 @@ static func set_ground_tiles(on: bool) -> void:
 static func register_ground_material(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("ground_tiles_enabled", ground_tiles_enabled)
 	material.set_shader_parameter("ground_tile_meters", GROUND_TILE_METERS)
+	material.set_shader_parameter("cliff_texture_strength", cliff_texture_strength())
+	material.set_shader_parameter("cliff_tile_meters", CLIFF_TILE_METERS)
 	material.set_shader_parameter("ground_tile_brightness", GROUND_TILE_BRIGHTNESS)
 	material.set_shader_parameter("ground_base_tile_gain", GROUND_BASE_TILE_GAIN)
 	material.set_shader_parameter("ground_detail_keep", GROUND_DETAIL_KEEP)
@@ -78,6 +86,13 @@ static func register_ground_material(material: ShaderMaterial) -> void:
 				alive.append(ref)
 		_ground_tile_materials = alive
 	_ground_tile_materials.append(weakref(material))
+
+## Wandtextur-Staerke: Profilwert, nur fuer Aufnahmen per Umgebungsvariable uebersteuerbar.
+static func cliff_texture_strength() -> float:
+	var text := OS.get_environment(CLIFF_TEX_OVERRIDE_ENV).strip_edges()
+	if text != "" and text.is_valid_float():
+		return clampf(text.to_float(), 0.0, 1.5)
+	return CLIFF_TEXTURE_STRENGTH
 
 ## Die Texturen kommen mit Mipmaps an den Shader, auch wenn der Import keine erzeugt hat.
 static func _ground_texture(uniform_name: String) -> Texture2D:
