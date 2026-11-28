@@ -236,6 +236,7 @@ const GROUND_MULTIMESH_MODEL_KEYS: PackedStringArray = [
 	"spacekit_terrain_road_split",
 	"spacekit_terrain_road_straight",
 ]
+const FRONTIER_MODEL_DUST: GDScript = preload("res://scripts/terrain/frontier_model_dust.gd")
 const STATIC_PROP_MULTIMESH_MODEL_KEYS: PackedStringArray = [
 	"nature_tree_blocker",
 	"nature_rock_cover",
@@ -6888,6 +6889,8 @@ func _add_asset_model_visual(tile_data, top_y: float, visual_type_id: String, ap
 		_space_station_textured_surface_count += _apply_space_station_colormap_recursive(model_instance)
 	if not _has_model_mapping_for_type(visual_type_id) or (_homebase_visuals_enabled and visual_type_id.begins_with("spacekit_rock")):
 		_apply_map_asset_material_override(model_instance, visual_type_id)
+	if bool(mapped_entry.get("dust", false)):
+		_apply_model_dust(model_instance, mapped_entry)
 	if _uses_hex_grid() and HEX_FLOOR_ADAPTER.supports(visual_type_id):
 		_hex_floor_adapter.finish_model(model_instance)
 		_apply_station_floor_boundary(model_instance, tile_data)
@@ -7135,6 +7138,18 @@ func _apply_map_asset_material_override(model_instance: Node3D, visual_type_id: 
 	if override_color == Color.TRANSPARENT:
 		return
 	_apply_material_override_recursive(model_instance, _make_material(override_color))
+
+
+## Grafik S1: Staub fuer Tripo-Requisiten (Eintrag "dust": true in terrain_3d_asset_mapping.json). Staubfarbe aus dem Art-Profil
+## dieser Ansicht, Boden = Unterkante des Modells (normalisiert auf y 0). Schalter aus: nichts ersetzt.
+func _apply_model_dust(model_instance: Node3D, mapped_entry: Dictionary) -> void:
+	var block: Dictionary = FRONTIER_MODEL_DUST.load_block()
+	if not FRONTIER_MODEL_DUST.is_enabled(block):
+		return
+	var opts: Dictionary = FRONTIER_MODEL_DUST.options_for(block, "props", FRONTIER_MODEL_DUST.dust_color_for(_frontier_art_profile), mapped_entry)
+	if mapped_entry.has("dust_base_y_model"):
+		opts["ground_y_model"] = float(mapped_entry.get("dust_base_y_model", 0.0))
+	FRONTIER_MODEL_DUST.apply_to_model(model_instance, opts)
 
 
 func _apply_material_override_recursive(node: Node, material: Material) -> void:
