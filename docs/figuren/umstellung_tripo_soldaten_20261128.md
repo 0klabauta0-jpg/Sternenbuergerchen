@@ -139,6 +139,16 @@ Prüfer-Grenze Querschnitt 0,40 m statt 0,35 (echte Länge 1,05 m beim Schwerbla
 
 Läufe (HEAD 8aefe45d8): gu9 Tripo – Katalog 204/0, task_403 48/0, task_344 39/1 (alte Prüfung), review7 17/0, review_completion 519/0, undersuit PASS, **Endprobe 56/0**; Kenney-Vertragsprüfer mit Kenney-Modellnamen absichtlich anders: task_175 35/3 (erwartet blaster-a/blaster-b), task_190 43/5 (sucht `BlasterVisual_sniper`/`BlasterVisual_rocketlauncherModern` und Kenney-Skala; der Tripo-Raketenwerfer sitzt laut Katalog-Prüfer K am BackSocket). gu10 Kenney – Katalog 204/0, task_175 38/0, task_190 48/0, task_174 85/0, task_172 44/3 = wie S0.
 
+## Gewehr-Clip über Tripo (Paket G, 28.11.)
+
+Zwei Tripo-Bewegungen (`art/figuren_soldat_20261128/animationen_tripo/gewehr_{zielen,feuern}_motion.glb`, nur Knotenbaum, 30 Knoten, T-Ruhepose, Blick +Z, Hüfte bei y = 0) als `AnimationLibrary` importiert: `nodes/import_as_skeleton_bones=true`, Pfad `PATH:Skeleton3D`, eigene BoneMap (Spine1/Spine2/Chest → Spine/Chest/UpperChest, Neck1 → Neck, Arm/ForeArm → UpperArm/LowerArm, Leg/Shin → UpperLeg/LowerLeg, ToeBase → Toes; keine Finger), Overwrite Axis, `normalize_position_tracks=false` (Hüft-Ruhe 0).
+
+**Befund:** Retarget sauber, aber die Bewegung hält das Gewehr spiegelverkehrt. Roh: rechte Hand 0,55 m vor der Brust, linke 0,38 m. Auf dem Soldaten mit Waffe in der rechten Hand: Stützhand 0,25 m **hinter** der Schusshand, 0,12 m neben der Laufachse (`GEWEHR_BEFUND`). Einfaches Spiegeln der Clips (links/rechts tauschen, Quaternion an der YZ-Ebene spiegeln) trifft nicht (Fehler 0,18 Figurenhöhen, die Profilachsen sind links/rechts nicht spiegelgleich). Der Feuern-Clip lässt die rechte Hand mitten im Clip auf Brusthöhe zurückfallen.
+
+**Stand:** Gewehr-Weiche im Katalog fertig (`rifle_loadouts` standard_rifle/heavy_blaster/sniper_rifle, `rifle_clips` → `shoot` = Zielen-Clip, S8-Arm-Versätze dabei aus), in den Daten **aus** (`rifle_clips_enabled: false`). Prüfer R erlaubt das Einschalten nur, wenn die Stützhand > 0,10 m vor der Schusshand und < 0,08 m an der Laufachse liegt. Bild `10_waffe_gewehr_tripoclip_*` zeigt den Clip zur Ansicht.
+
+**Ausweg (leitende Sitzung):** Bewegung bei Tripo auf einen unserer gerigten Soldaten legen (rechtshändig: rechte Hand am Griff nahe Schulter, linke Hand vorn am Handschutz) und als FBX/GLB mit Skelett liefern; dann `rifle_clips` darauf zeigen, Halte-Pose (0,42) prüfen, Weiche einschalten.
+
 ## S6 – für die leitende Sitzung (mit Fenster)
 
 Start (Wegwerf-Profil, Björns Spiel darf nicht laufen bzw. nicht stören):
