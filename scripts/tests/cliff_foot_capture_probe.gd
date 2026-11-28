@@ -9,6 +9,7 @@ extends SceneTree
 ## Nachbarfelder mit dem groessten Hoehenunterschied, bevorzugt die Wand zur Kamera hin, in der Kartenmitte.
 ## Zaehlerzeile je Karte: RUBBLE map=... stones=... multimesh_nodes=... (siehe cliff_rubble_stats der Ansicht).
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
+const HEX_PLANE = preload("res://scripts/terrain/hex_grid.gd")
 const SIZE := Vector2i(1280, 720)
 const SHOTS := [
 	{"name": "windbruch", "map": "res://maps/windbruch_outpost.json", "zooms": [["nah", 5.5], ["standard", 34.0]]},
@@ -69,6 +70,11 @@ func _find_cliff(map, strict: bool = true) -> Dictionary:
 				var stones := 0
 				if strict:
 					var step_dir := Vector2i(dx, dy)
+					# Die Kamera steht bei +x/+z und blickt nach -x/-z: die Wand muss zur Kamera zeigen, die tiefe Seite
+					# also auf der Kameraseite der hohen liegen (sonst verdeckt die Hochflaeche den Boden dahinter).
+					var plane_step: Vector2 = HEX_PLANE.axial_to_plane(Vector2(step_dir))
+					if plane_step.x + plane_step.y < 0.6:
+						continue
 					if map.get_tile_at_grid(gp + step_dir * 2) == null or map.get_tile_at_grid(gp + step_dir * 3) == null:
 						continue
 					if rubble != null and surface != null:
