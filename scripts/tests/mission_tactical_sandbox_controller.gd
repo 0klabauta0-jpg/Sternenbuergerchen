@@ -21276,6 +21276,9 @@ func _bind_tactical_event_to_active_command_bubble(payload: Dictionary) -> bool:
 	var fireteam_id: String = String(payload.get("fireteam_id", "")).strip_edges().to_lower()
 	if event_id.is_empty() or fireteam_id.is_empty():
 		return false
+	# Funk Paket 4: Der Rueckzug-Satz haengt sich nie an eine stehende Blase, er ersetzt sie.
+	if String(payload.get("speech_occasion", "")) == "rueckzug":
+		return false
 	for bubble_index in range(_fireteamleader_feedback_bubbles.size()):
 		var bubble_variant = _fireteamleader_feedback_bubbles[bubble_index]
 		if typeof(bubble_variant) != TYPE_DICTIONARY:
@@ -22550,11 +22553,29 @@ func _interrupt_plan_for_suppression(fireteam_id: String) -> void:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
 	_suppression_interrupt_pending_by_fireteam[fireteam_id] = true
 	var anchor = _get_selection_anchor_for_fireteam(fireteam_id)
+	# Funk Paket 4: Die Schwelle der Unterdrueckung (je nach Persoenlichkeit des Trupps frueher oder spaeter erreicht) ist der Rueckzug.
+	# Der Breakout bleibt "suppressed_pinned"; gesprochen wird der Anlass Rueckzug, einmal je Uebergang, vom Truppfuehrer.
+	var retreat_options: Dictionary = build_retreat_event_options(fireteam_id)
+	retreat_options["now_msec"] = Time.get_ticks_msec()
 	record_tactical_breakout("suppressed_pinned", fireteam_id, {
 		"is_suppressed": true,
 		"anchor_position": anchor.global_position if anchor != null else _get_target_position(),
 		"sequence": Time.get_ticks_msec(),
-	}, {"now_msec": Time.get_ticks_msec()})
+	}, retreat_options)
+
+
+## Funk Paket 4: Optionen fuer den Rueckzugs-Satz des Truppfuehrers (Anlass "retreat" = Rueckzug, Sprecher, Persoenlichkeit, Truppname).
+func build_retreat_event_options(fireteam_id: String) -> Dictionary:
+	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
+	var extra: Dictionary = {"team": String(load("res://scripts/tactical/trupp_farben.gd").call("display_name", normalized_fireteam_id, _get_fireteam_display_label(normalized_fireteam_id).capitalize()))}
+	var leader = _resolve_fireteam_leader_for_behavior(normalized_fireteam_id)
+	if leader != null:
+		extra["personality"] = _resolve_unit_personality(leader)
+		if leader.has_method("get_unit_id"):
+			extra["unit_id"] = String(leader.call("get_unit_id"))
+	# Der Rueckzug gehoert zu den wichtigen Meldungen (Prioritaet 100) und ersetzt eine stehende Blase, statt sich an sie zu haengen.
+	extra["priority"] = TACTICAL_COMMUNICATION_EVENT_SCRIPT.PRIORITY_CRITICAL
+	return {"copy_trigger_override": "retreat", "event_context_extra": extra}
 
 
 func _try_auto_resume_after_suppression(fireteam_id: String) -> void:

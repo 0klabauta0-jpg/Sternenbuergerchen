@@ -4,6 +4,7 @@ extends RefCounted
 const UNIT_COMMAND_SCRIPT: GDScript = preload("res://scripts/npc/unit_command.gd")
 const FIRETEAM_BEHAVIOR_PROFILE_SCRIPT: GDScript = preload("res://scripts/command/fireteam_behavior_profile.gd")
 const TACTICAL_COMMAND_RULES_SCRIPT: GDScript = preload("res://scripts/tactical/tactical_command_rules.gd")
+const PERSONALITY_EFFECTS_SCRIPT: GDScript = preload("res://scripts/meta/personality_effects.gd")
 
 const ADVANCE_STYLE_RUSH: String = FIRETEAM_BEHAVIOR_PROFILE_SCRIPT.ADVANCE_STYLE_RUSH
 const ADVANCE_STYLE_BOUNDING: String = FIRETEAM_BEHAVIOR_PROFILE_SCRIPT.ADVANCE_STYLE_BOUNDING
@@ -544,7 +545,10 @@ func _select_contact_cover_decision(
 	var distance_to_contact: float = float(readout.get("distance_world", -1.0))
 	if distance_to_contact < 0.0 and _has_contact_target_position(target_position):
 		distance_to_contact = current_position.distance_to(target_position)
-	var sufficient_cover_score: float = _resolve_contact_cover_sufficient_score(tactical_stance)
+	# Funk Paket 4: Vorsichtige verlangen bessere Deckung am Platz und nehmen schon kleinen Gewinn mit (suchen frueher),
+	# Draufgaenger sind mit weniger zufrieden (suchen spaeter). Faktor der eigenen Persoenlichkeit der Einheit.
+	var cover_thresholds: Dictionary = resolve_contact_cover_thresholds(tactical_stance, record.get("unit", null))
+	var sufficient_cover_score: float = float(cover_thresholds.get("sufficient_score", 0.0))
 	if current_cover_score >= sufficient_cover_score:
 		return _build_contact_cover_decision(unit_id, "fire_now", "already_in_cover", current_position, current_position, current_cover_score, current_cover_score, 0.0, 0.0, distance_to_contact, tactical_stance)
 
@@ -553,12 +557,23 @@ func _select_contact_cover_decision(
 		return _build_contact_cover_decision(unit_id, "fire_now", "no_cover_candidate", current_position, current_position, current_cover_score, current_cover_score, 0.0, 0.0, distance_to_contact, tactical_stance)
 	var target_cover_score: float = float(candidate.get("cover_score", current_cover_score))
 	var cover_gain: float = target_cover_score - current_cover_score
-	var min_gain: float = _resolve_contact_cover_min_gain(tactical_stance)
+	var min_gain: float = float(cover_thresholds.get("min_gain", 0.0))
 	if cover_gain < min_gain:
 		return _build_contact_cover_decision(unit_id, "fire_now", "cover_gain_low", current_position, Vector2(candidate.get("target_position", current_position)), current_cover_score, target_cover_score, cover_gain, float(candidate.get("distance_to_cover", 0.0)), distance_to_contact, tactical_stance)
 	if _contact_cover_prefers_fire_now(tactical_stance, candidate, distance_to_contact, float(readout.get("weapon_range_world", 0.0)), cover_gain):
 		return _build_contact_cover_decision(unit_id, "fire_now", "fire_now_preferred", current_position, Vector2(candidate.get("target_position", current_position)), current_cover_score, target_cover_score, cover_gain, float(candidate.get("distance_to_cover", 0.0)), distance_to_contact, tactical_stance)
 	return _build_contact_cover_decision(unit_id, "take_cover", "better_cover_nearby", current_position, Vector2(candidate.get("target_position", current_position)), current_cover_score, target_cover_score, cover_gain, float(candidate.get("distance_to_cover", 0.0)), distance_to_contact, tactical_stance)
+
+
+## Schwellen der Deckungssuche bei Feindkontakt je Haltung, mit der Persoenlichkeit der Einheit (Funk Paket 4, Faktor
+## "deckung_frueh"): Vorsichtige verlangen bessere Deckung am Platz und nehmen schon kleinen Gewinn mit, Draufgaenger umgekehrt.
+func resolve_contact_cover_thresholds(tactical_stance: String, unit = null) -> Dictionary:
+	var factor: float = maxf(PERSONALITY_EFFECTS_SCRIPT.unit_factor(unit, "deckung_frueh"), 0.1)
+	return {
+		"sufficient_score": _resolve_contact_cover_sufficient_score(tactical_stance) * factor,
+		"min_gain": _resolve_contact_cover_min_gain(tactical_stance) / factor,
+		"personality_factor": factor,
+	}
 
 
 func _find_best_contact_cover_candidate(

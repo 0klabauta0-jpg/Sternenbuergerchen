@@ -223,7 +223,7 @@ static func build_communication_event(breakout: Dictionary, options: Dictionary 
 	if breakout.is_empty():
 		return {}
 	var event_type: String = str(breakout.get("communication_event_type", _event_type_for_class(str(breakout.get("breakout_class", "")))))
-	return Dictionary(TACTICAL_COMMUNICATION_RESOLVER_SCRIPT.call("build_event", event_type, {
+	var event_context: Dictionary = {
 		"event_id": str(breakout.get("event_id", "")),
 		"plan_id": str(breakout.get("plan_id", "")),
 		"fireteam_id": str(breakout.get("fireteam_id", "")),
@@ -236,7 +236,15 @@ static func build_communication_event(breakout: Dictionary, options: Dictionary 
 		"communication_clarity": float(breakout.get("communication_clarity", 0.5)),
 		"anchor_position": breakout.get("anchor_position", null),
 		"target_position": breakout.get("target_position", null),
-	}, options))
+	}
+	# Funk Paket 4: Der Aufrufer kann den Anlass setzen (z. B. "retreat" = Rueckzug wegen der Schwelle) und Sprecher, Persoenlichkeit
+	# und Truppname mitgeben. Der Breakout selbst (Ausloeser, Fortsetzung) bleibt unveraendert.
+	var copy_trigger_override: String = str(options.get("copy_trigger_override", "")).strip_edges()
+	if not copy_trigger_override.is_empty():
+		event_context["copy_trigger"] = copy_trigger_override
+	for key in Dictionary(options.get("event_context_extra", {})).keys():
+		event_context[key] = Dictionary(options.get("event_context_extra", {}))[key]
+	return Dictionary(TACTICAL_COMMUNICATION_RESOLVER_SCRIPT.call("build_event", event_type, event_context, options))
 
 
 static func mark_return_to_plan(breakout: Dictionary, context: Dictionary = {}) -> Dictionary:

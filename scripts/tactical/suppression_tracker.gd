@@ -36,12 +36,13 @@ func note_shot(group_key: String, damage: float, hit: bool) -> void:
 
 
 ## One suppression step for the group, in this order: value (gains since the last step, decay), then level. Returns the new level.
-func step(group_key: String, leadership: float, contact_stability: float, decay_factor: float = 1.0, threshold_factor: float = 1.0) -> int:
+## gain_factor (Funk Paket 4, Persoenlichkeit): Malnehmer auf die seit dem letzten Schritt gesammelten Gewinne (Moral unter Beschuss).
+func step(group_key: String, leadership: float, contact_stability: float, decay_factor: float = 1.0, threshold_factor: float = 1.0, gain_factor: float = 1.0) -> int:
 	if not _groups.has(group_key):
 		return 0
 	var entry: Dictionary = _groups[group_key]
 	var decay: float = MATH.decay_per_step(_rules, leadership, contact_stability, decay_factor)
-	var value: float = MATH.step_value(_rules, float(entry["value"]), float(entry["gains"]), decay)
+	var value: float = MATH.step_value(_rules, float(entry["value"]), float(entry["gains"]) * gain_factor, decay)
 	var previous_level: int = int(entry["level"])
 	var level: int = MATH.level_for(_rules, value, previous_level, contact_stability, threshold_factor)
 	entry["value"] = value

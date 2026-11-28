@@ -2,6 +2,7 @@ class_name FireteamBehaviorResolver
 extends RefCounted
 
 const FIRETEAM_BEHAVIOR_PROFILE_SCRIPT: GDScript = preload("res://scripts/command/fireteam_behavior_profile.gd")
+const PERSONALITY_EFFECTS_SCRIPT: GDScript = preload("res://scripts/meta/personality_effects.gd")
 const TRAIT_MODE_CAUTIOUS: String = "cautious"
 const TRAIT_MODE_AGGRESSIVE: String = "aggressive"
 const TRAIT_MODE_RECKLESS: String = "reckless"
@@ -239,6 +240,7 @@ static func build_leader_tactical_skill_snapshot(leader_data: Dictionary, team_c
 	var ftl_progression: Dictionary = Dictionary(progression.get("ftl_tactical", leader_data.get("ftl_tactical_progression", {})))
 	var fireteam_id: String = String(team_context.get("fireteam_id", leader_data.get("fireteam_id", ""))).strip_edges().to_lower()
 	var leadership: float = _read_score_from_sources(skill_values, leader_data, "leadership", 0.35)
+	var leader_personality: String = String(leader_data.get("personality", ""))
 	var discipline: float = _read_score_from_sources(skill_values, leader_data, "discipline", float(behavior_axes.get("order_fidelity", leadership)))
 	var awareness: float = _read_score_from_sources(skill_values, leader_data, "awareness", leadership)
 	var recognition: float = _read_score_from_sources(skill_values, leader_data, "recognition", awareness)
@@ -268,7 +270,9 @@ static func build_leader_tactical_skill_snapshot(leader_data: Dictionary, team_c
 		MIN_FAIR_PLAN_QUALITY,
 		MAX_FAIR_PLAN_QUALITY
 	)
-	var communication_clarity: float = clampf((communication * 0.38) + (leadership * 0.20) + (team_cohesion * 0.20) + (discipline * 0.16) + (morale * 0.06) - (frustration * 0.08), 0.20, 0.90)
+	# Funk Paket 4: Profi funkt klarer (Funkguete) und haelt Befehle genauer (Befehlstreue, im Wert "discipline" des Ergebnisses);
+	# Faktoren aus data/comms/persoenlichkeit_wirkung.json, ohne Persoenlichkeit 1,0.
+	var communication_clarity: float = clampf(clampf((communication * 0.38) + (leadership * 0.20) + (team_cohesion * 0.20) + (discipline * 0.16) + (morale * 0.06) - (frustration * 0.08), 0.20, 0.90) * PERSONALITY_EFFECTS_SCRIPT.factor(leader_personality, "funkguete"), 0.20, 1.0)
 	var breakout_judgement: float = clampf((tactical_sense * 0.30) + (discipline * 0.22) + (contact_stability * 0.20) + (initiative * 0.16) + (leadership * 0.12) - pressure_penalty, 0.18, 0.90)
 	var spacing_quality: float = clampf((team_cohesion * 0.34) + (leadership * 0.22) + (discipline * 0.22) + (tactical_sense * 0.22), 0.24, 0.90)
 	var contact_report_quality: float = clampf((communication * 0.34) + (recognition * 0.24) + (awareness * 0.16) + (tactical_sense * 0.16) + (discipline * 0.10), 0.20, 0.92)
@@ -284,7 +288,7 @@ static func build_leader_tactical_skill_snapshot(leader_data: Dictionary, team_c
 		"leadership": leadership,
 		"tactical_sense": tactical_sense,
 		"communication": communication,
-		"discipline": discipline,
+		"discipline": clampf(discipline * PERSONALITY_EFFECTS_SCRIPT.factor(leader_personality, "befehlstreue"), 0.0, 1.0),
 		"initiative": initiative,
 		"team_cohesion": team_cohesion,
 		"morale": morale,
@@ -421,6 +425,8 @@ static func _build_leader_tactical_data(leader, fireteam_id: String) -> Dictiona
 		data["progression"] = _read_dictionary_property(leader, "progression")
 	if String(data.get("unit_id", "")).strip_edges().is_empty():
 		data["unit_id"] = _read_string(leader, "get_unit_id")
+	if String(data.get("personality", "")).strip_edges().is_empty() and leader.has_method("get_personality"):
+		data["personality"] = String(leader.call("get_personality")).strip_edges().to_lower()
 	return data
 
 
@@ -445,7 +451,8 @@ static func _build_team_tactical_context(units: Array, leader, fireteam_id: Stri
 		frustration_total += clampf(float(progression.get("frustration", 0.0)), 0.0, 1.0)
 		count += 1
 	if count > 0:
-		context["morale"] = morale_total / float(count)
+		# Funk Paket 4: Spassvoegel heben die Moral im eigenen Trupp (Truppwert, Fuehrer zur Haelfte).
+		context["morale"] = clampf(morale_total / float(count) + PERSONALITY_EFFECTS_SCRIPT.squad_value(units, leader, "moral_bonus", true), 0.0, 1.0)
 		context["frustration"] = frustration_total / float(count)
 	return context
 

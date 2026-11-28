@@ -285,6 +285,7 @@ static func build_bubble_payload(event: Dictionary, leader, anchor_position: Vec
 		payload["text_source"] = TACTICAL_COMMUNICATION_COPY_SCRIPT.TEXT_SOURCE_ID
 		payload["text_key"] = "events.%s" % String(event.get("event_type", ""))
 	payload["source"] = SOURCE_ID
+	payload["speech_occasion"] = occasion
 	payload["tactical_communication_event_id"] = String(event.get("event_id", ""))
 	payload["tactical_communication_event_type"] = String(event.get("event_type", ""))
 	payload["priority"] = int(event.get("priority", 0))
