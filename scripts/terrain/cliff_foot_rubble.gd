@@ -5,8 +5,8 @@ extends RefCounted
 ## Spaeter koennen groessere Brocken Deckung geben (eigener Auftrag); dann liefert dieselbe Funktion die Plaetze.
 
 const MIN_STEPS: int = 2                 # nur Waende ab zwei Hoehenstufen
-const MAX_SIZE_M: float = 0.35           # groesster Durchmesser eines Steins in Metern
-const MIN_SIZE_M: float = 0.12
+const MAX_SIZE_M: float = 0.8            # groesster Durchmesser eines Steins in Metern (Bjoern 28.11.)
+const MIN_SIZE_M: float = 0.2
 const MAX_OFFSET_CELLS: float = 0.24     # Abstand vor der Wand in Feldern (Obergrenze 0,25)
 const GROUP_CHANCE: float = 0.20         # Wandstueck bekommt eine Gruppe; Mittel der Gruppe 2,5 -> 0,5 Steine je Stueck
 const MAX_GROUP: int = 4
@@ -56,8 +56,11 @@ static func points(a: Vector3, b: Vector3, base_a: Vector3, base_b: Vector3, cen
 	for index in range(count):
 		var salt: int = 10 + index * 7
 		var along: float = 0.08 + 0.84 * _unit(key, salt)
-		var size: float = lerpf(min_size, max_size, pow(_unit(key, salt + 1), 1.6))
-		var offset: float = cell_size * MAX_OFFSET_CELLS * (0.15 + 0.85 * _unit(key, salt + 2))
+		var size: float = lerpf(min_size, max_size, pow(_unit(key, salt + 1), 2.2))  # viele kleine, wenige grosse
+		# Mittelpunkt mindestens einen Radius vor der Wand (Rand ragt nicht hinein), hoechstens 0,24 Felder.
+		var reach: float = cell_size * MAX_OFFSET_CELLS
+		var near: float = minf(size * 0.55, reach)
+		var offset: float = near + (reach - near) * _unit(key, salt + 2)
 		var foot: Vector3 = base_a.lerp(base_b, along)
 		var position := Vector3(foot.x, foot.y - size * 0.12, foot.z) + outward * offset
 		var rotation := Vector3((_unit(key, salt + 3) - 0.5) * 0.4, _unit(key, salt + 4) * TAU, (_unit(key, salt + 5) - 0.5) * 0.4)

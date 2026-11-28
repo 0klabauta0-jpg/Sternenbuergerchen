@@ -64,7 +64,7 @@ uniform float cliff_tile_meters : hint_range(0.5, 16.0) = 3.0;
 // (x = Hoehe der Fussleiste in Welteinheiten, y = 1 bei Wandnetzen mit Fussangabe). Staerke 0 = Bild wie vorher.
 // Hoehe = Saumhoehe in Welteinheiten (0,25 m mal Welteinheiten je Meter).
 uniform float cliff_foot_sand_strength : hint_range(0.0, 1.0) = 0.0;
-uniform float cliff_foot_sand_height : hint_range(0.0, 0.5) = 0.0727;
+uniform float cliff_foot_sand_height : hint_range(0.0, 0.5) = 0.2326;
 // The ONE brightness knob for all ground textures (old ground was about 0.43 luminance).
 uniform float ground_tile_brightness : hint_range(0.2, 1.5) = 0.92;
 // The base concrete slabs are far paler than the rest; scaled down on its own.
@@ -516,11 +516,12 @@ void fragment() {
 		float k2_along = abs(ground_world_normal.x) > abs(ground_world_normal.z) ? ground_world_position.z : ground_world_position.x;
 		float k2_coarse = broad_patch(vec2(k2_along * 9.0, 4.0 + cliff_foot_info.x * 3.0));
 		float k2_fine = broad_patch(vec2(k2_along * 31.0 + 7.0, ground_world_position.y * 40.0));
-		float k2_top = cliff_foot_sand_height * (0.55 + 0.9 * k2_coarse + 0.25 * (k2_fine - 0.5));
-		float k2_above = ground_world_position.y - cliff_foot_info.x;
-		float k2_sand = (1.0 - smoothstep(k2_top * 0.55, k2_top, k2_above)) * k2_wall;
+		// Bis 0,8 m: unten deckend, nach oben weich auslaufend; die Obergrenze wechselt grob (Wehen) und fein (Koernung).
+		float k2_top = cliff_foot_sand_height * clamp(0.38 + 0.62 * k2_coarse + 0.22 * (k2_fine - 0.5), 0.22, 1.0);
+		float k2_above = ground_world_position.y - cliff_foot_info.x + (k2_fine - 0.5) * cliff_foot_sand_height * 0.30;
+		float k2_sand = (1.0 - smoothstep(k2_top * 0.20, k2_top, k2_above)) * k2_wall;
 		vec3 k2_color = sediment_color.rgb * mix(0.90, 1.08, k2_fine);
-		final_albedo = mix(final_albedo, k2_color, clamp(k2_sand * cliff_foot_sand_strength * 0.85, 0.0, 1.0));
+		final_albedo = mix(final_albedo, k2_color, clamp(k2_sand * cliff_foot_sand_strength * 0.95, 0.0, 1.0));
 	}
 	ALBEDO = final_albedo;
 	if (rock_strata) {

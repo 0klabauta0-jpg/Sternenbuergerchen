@@ -1,7 +1,7 @@
 extends SceneTree
 ## Paket K2 (Fuss der Klippe: Sandkeil und Geroell). Kopflos, rechnend (kein Fenster, kein Bild).
 ## Geprueft: Regler im Art-Profil, Shader-Uniformen und KEINE neue Textur-Uniform (weiter 11), Geroell-Berechnung
-## deterministisch (zweimal = gleich), Groesse <= 0,35 m, Abstand <= 0,25 Felder auf der tiefen Seite, nur Waende ab zwei
+## deterministisch (zweimal = gleich), Groesse <= 0,8 m, Abstand <= 0,25 Felder auf der tiefen Seite, nur Waende ab zwei
 ## Stufen, Dichte im Mittel 0,5 je Wandstueck, aus = 0 Steine; an einer kleinen Beispielkarte und zwei echten Karten:
 ## Steine als MultiMesh ohne Kollisionsknoten, Wandgeometrie mit und ohne Geroell gleich, Feld-/Standplatzdaten unveraendert,
 ## Ausblenden in der Uebersicht, Schalter SB_CLIFF_FOOT_OVERRIDE=0 -> keine Steine und Wandnetz ohne CUSTOM0.
@@ -79,7 +79,7 @@ func _check_profile_and_shader() -> void:
 		var strength = material.get_shader_parameter("cliff_foot_sand_strength")
 		var height = material.get_shader_parameter("cliff_foot_sand_height")
 		check(strength != null and float(strength) > 0.0, "Profil setzt cliff_foot_sand_strength (%s)" % str(strength))
-		check(height != null and absf(float(height) - 0.25 * UPM) < 0.0005, "Saumhoehe 0,25 m in Welteinheiten (%s)" % str(height))
+		check(height != null and absf(float(height) - 0.8 * UPM) < 0.0005, "Saumhoehe 0,8 m in Welteinheiten (%s)" % str(height))
 
 
 func _face(index: int, steps: int, height_step: float, cell_size: float) -> Dictionary:
@@ -105,6 +105,10 @@ func _check_rubble_function() -> void:
 	var stones := 0
 	var groups := {}
 	var max_size_m := 0.0
+	var min_size_m := 99.0
+	var small_count := 0
+	var large_count := 0
+	var poke := 0
 	var max_offset := 0.0
 	var wrong_side := 0
 	var same := true
@@ -120,7 +124,13 @@ func _check_rubble_function() -> void:
 		if first.size() > 0:
 			groups[first.size()] = int(groups.get(first.size(), 0)) + 1
 		for point in first:
-			max_size_m = maxf(max_size_m, float(point["size"]) / UPM)
+			var size_m: float = float(point["size"]) / UPM
+			max_size_m = maxf(max_size_m, size_m)
+			min_size_m = minf(min_size_m, size_m)
+			if size_m < 0.4:
+				small_count += 1
+			if size_m > 0.6:
+				large_count += 1
 			var base_a: Vector3 = face["base_a"]
 			var base_b: Vector3 = face["base_b"]
 			var line := Vector3(base_b.x - base_a.x, 0.0, base_b.z - base_a.z)
@@ -128,6 +138,8 @@ func _check_rubble_function() -> void:
 			var along: float = rel.dot(line.normalized())
 			var perp: float = sqrt(maxf(rel.length_squared() - along * along, 0.0))
 			max_offset = maxf(max_offset, perp)
+			if perp < float(point["size"]) * 0.5 - 0.00001:
+				poke += 1
 			var middle: Vector3 = (base_a + base_b) * 0.5
 			var center: Vector3 = face["center"]
 			if (Vector3(point["position"]) - middle).dot(Vector3(middle.x - center.x, 0.0, middle.z - center.z)) <= 0.0:
@@ -139,7 +151,9 @@ func _check_rubble_function() -> void:
 		off_stones += _points(face, height_step, cell_size, 0.0).size()
 	var mean: float = float(stones) / float(faces)
 	check(same, "Geroell deterministisch: zweimal berechnet = gleich (%d Wandstuecke)" % faces)
-	check(max_size_m <= 0.35 + 0.0001 and max_size_m > 0.2, "Groesse <= 0,35 m (groesster Stein %.3f m)" % max_size_m)
+	check(max_size_m <= 0.8 + 0.0001 and max_size_m > 0.7 and min_size_m >= 0.2 - 0.0001, "Groesse 0,2 bis 0,8 m (kleinster %.3f, groesster %.3f m)" % [min_size_m, max_size_m])
+	check(small_count > large_count * 3 and large_count > 0, "Viele kleine, wenige grosse: unter 0,4 m %d, ueber 0,6 m %d" % [small_count, large_count])
+	check(poke == 0, "Kein Stein ragt mit seinem Rand in die Wand (%d Verstoesse)" % poke)
 	check(max_offset <= 0.25 * cell_size + 0.0001 and max_offset > 0.1, "Abstand <= 0,25 Felder vor der Wand (groesster %.3f)" % max_offset)
 	check(wrong_side == 0, "Steine liegen auf der tiefen Seite und innerhalb der Wandlaenge (%d Verstoesse)" % wrong_side)
 	check(low_wall_stones == 0, "Waende unter zwei Stufen bekommen keine Steine (%d)" % low_wall_stones)

@@ -53,7 +53,7 @@ const CLIFF_TEX_OVERRIDE_ENV := "SB_CLIFF_TEX_OVERRIDE"
 ## Paket K2: Fuss der Klippenwand. Sandsaum im Shader (0 = kein Saum, Bild wie vorher) und Geroell als Sammelzeichnung.
 ## Umrechnung Einsatzkarte: 0,2908 Welteinheiten je Meter (wie units_per_meter_mission der Staubdaten).
 const CLIFF_FOOT_SAND_STRENGTH := 1.0
-const CLIFF_FOOT_SAND_METERS := 0.25          # Hoehe des Saums an der Wand in Metern
+const CLIFF_FOOT_SAND_METERS := 0.8           # Hoehe des Saums an der Wand in Metern (Bjoern 28.11.)
 const CLIFF_FOOT_UNITS_PER_METER := 0.2908
 const CLIFF_RUBBLE_ENABLED := true             # false = keine Steine am Wandfuss
 const CLIFF_RUBBLE_DENSITY := 1.0              # 1 = im Mittel ein Stein je zwei Wandstuecke; 0 = keine
