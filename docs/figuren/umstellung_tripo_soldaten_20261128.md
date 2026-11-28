@@ -121,6 +121,24 @@ REFSPEED (Eigentempo, Standbein-Fuß, Welteinheiten/s): Gehen 0,265/0,277/0,234/
 
 FRAMETIME kopflos nicht aussagekräftig (nur mit Fenster messen).
 
+## Tripo-Waffen (Paket W, 28.11.)
+
+Björn: „mach Tripo-Waffen als Nächstes". Sechs GLBs in `art/waffen_tripo_20261128/` (Importeinstellungen unverändert, `.import` nicht eingecheckt), nur im Tripo-Weg über `loadout_models` in `data/visual/personnel_tripo_soldiers.json`.
+
+| Ausrüstung | Datei | Länge | Querschnitt | Mündung (roh) | grip_fraction |
+|---|---|---|---|---|---|
+| standard_rifle | waffe_gewehr_01 | 0,85 m | 0,30 m | −Z, [0, 0.1945, −0.5] | [0.5, 0.33, 0.73] |
+| compact_blaster | waffe_kompakt_01 | 0,45 m | 0,15 m | −Z, [0, 0.2300, −0.5] | [0.5, 0.41, 0.74] |
+| medictool_blaster | waffe_sani_01 | 0,35 m | 0,17 m | −Z, [0, 0.3370, −0.5] | [0.5, 0.41, 0.87] |
+| heavy_blaster | waffe_schwer_01 | 1,05 m | 0,39 m | −Z, [0, 0.1949, −0.5] | [0.5, 0.31, 0.84] |
+| sniper_rifle | waffe_sniper_01 | 1,20 m | 0,33 m | −Z, [0, 0.1718, −0.5] | [0.5, 0.37, 0.79] |
+| rocket_launcher | waffe_rakete_01 (Rücken) | 1,15 m | 0,36 m | −Z, [0, 0.1574, −0.5] | Rücken-Mitte |
+
+Mündungsrichtung aus der Geometrie (`scripts/tests/waffen_tripo_geometrie.gd`, Probe `waffen_tripo_geometrie_probe.gd`): Mündung = Ende mit kleinerem Querschnitt in den äußeren 6 % (bei allen sechs −Z, Querschnitt dort 0,05–0,17 gegen 0,16–0,37 hinten), Griff = Z-Mittel der untersten 12 % liegt bei allen auf +Z. Das Warnband-Gelb des Rohrs wird in der Textur kaum erkannt (1 Treffer), die Querschnitt-Regel entscheidet; im Bild prüfen. Griffpunkt: Höhe 60 % von Unterkante zur Laufachse, geschätzt – Sitz in der Hand nur per Bild.
+Prüfer-Grenze Querschnitt 0,40 m statt 0,35 (echte Länge 1,05 m beim Schwerblaster, mit Tragegriff 0,39 m hoch).
+
+Läufe (HEAD 8aefe45d8): gu9 Tripo – Katalog 204/0, task_403 48/0, task_344 39/1 (alte Prüfung), review7 17/0, review_completion 519/0, undersuit PASS, **Endprobe 56/0**; Kenney-Vertragsprüfer mit Kenney-Modellnamen absichtlich anders: task_175 35/3 (erwartet blaster-a/blaster-b), task_190 43/5 (sucht `BlasterVisual_sniper`/`BlasterVisual_rocketlauncherModern` und Kenney-Skala; der Tripo-Raketenwerfer sitzt laut Katalog-Prüfer K am BackSocket). gu10 Kenney – Katalog 204/0, task_175 38/0, task_190 48/0, task_174 85/0, task_172 44/3 = wie S0.
+
 ## S6 – für die leitende Sitzung (mit Fenster)
 
 Start (Wegwerf-Profil, Björns Spiel darf nicht laufen bzw. nicht stören):
