@@ -2,7 +2,7 @@ extends SceneTree
 ## Grafik-Paket 1, Requisiten 01-10 (28.11.2026, Tripo): Frachtcontainer, Fass, Kistenstapel, Flutlichtmast, Funkmast,
 ## Drucktank, Barriere, Schrotthaufen, Generator (Solarpaneel-Reihe fehlt noch).
 ## Geprueft: Kachelkatalog (Palette "aussenposten", Objekt-Ebene, Deckung/Sicht/Begehbarkeit landen per apply_type_to_tile
-## auf der Kachel = Simulationswahrheit), Modell-Zuordnung (scale 1 = echte Groesse) und die GLBs selbst
+## auf der Kachel = Simulationswahrheit), Modell-Zuordnung (scale 0.2908 = Einsatzmassstab; Massstab-Pruefung: prop_scale_verifier) und die GLBs selbst
 ## (laden, Unterkante y=0, Mitte im Ursprung, Masse in Metern).
 ## Abschlusszeile: PAKET01_REQUISITEN passed=%d failed=%d
 const MAPPING_PATH := "res://data/terrain_3d_asset_mapping.json"
@@ -71,7 +71,7 @@ func _check_prop(catalog, mapping: Dictionary, type_id: String, spec: Array) -> 
 	check(int(tile.cover_value) == int(spec[5]), "%s Deckung %d (ist %d)" % [type_id, spec[5], int(tile.cover_value)])
 	var entry: Dictionary = Dictionary(mapping.get(type_id, {}))
 	check(not entry.is_empty(), "%s hat eine Modell-Zuordnung" % type_id)
-	check(is_equal_approx(float(entry.get("scale", 0.0)), 1.0), "%s scale 1 (echte Groesse)" % type_id)
+	check(is_equal_approx(float(entry.get("scale", 0.0)), 0.2908), "%s scale 0.2908 (Spielfigur 1,8 m = 0,5235 Einheiten; GLB in echten Metern)" % type_id)
 	var path := String(entry.get("model_path", ""))
 	check(ResourceLoader.exists(path), "%s Modell vorhanden: %s" % [type_id, path])
 	var scene := load(path) as PackedScene if ResourceLoader.exists(path) else null
