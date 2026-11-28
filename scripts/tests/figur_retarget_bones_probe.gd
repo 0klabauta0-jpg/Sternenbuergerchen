@@ -20,6 +20,10 @@ func _init() -> void:
 	var liste: Array = PATHS.duplicate()
 	if OS.get_environment("SB_PROBE_VERGLEICH") == "1":
 		liste = VERGLEICH.duplicate()
+	# SB_PROBE_PATHS="res://a.glb,res://b.glb": eigene Liste (z. B. die vier Ruestungs-Soldaten, Paket Figuren-Umstellung).
+	var eigene := OS.get_environment("SB_PROBE_PATHS").strip_edges()
+	if not eigene.is_empty():
+		liste = Array(eigene.split(",", false))
 	for path in liste:
 		var root: Node = _load_raw(path) if raw else _load_imported(path)
 		print("=== %s (%s) ===" % [path, "RAW" if raw else "IMPORT"])
