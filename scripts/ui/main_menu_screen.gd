@@ -126,6 +126,13 @@ var _contextual_help_mode_label: Label = null
 var _contextual_help_option: OptionButton = null
 var _respawn_limit_label: Label = null
 var _respawn_limit_spin: SpinBox = null
+## Funk (Paket 5): Truppführer-Funk und Sätze der Mitglieder je Aus / Minimiert / An, dazu Funk im Meldungsfenster An / Aus.
+var _funk_ftl_label: Label = null
+var _funk_ftl_option: OptionButton = null
+var _funk_member_label: Label = null
+var _funk_member_option: OptionButton = null
+var _funk_log_label: Label = null
+var _funk_log_option: OptionButton = null
 var _input_actions_label: Label = null
 var _settings_apply_button: Button = null
 var _settings_reset_button: Button = null
@@ -908,6 +915,12 @@ func _connect_signals() -> void:
 	_fullscreen_check.toggled.connect(_on_fullscreen_toggled)
 	if _bubble_mode_option != null:
 		_bubble_mode_option.item_selected.connect(_on_bubble_mode_selected)
+	if _funk_ftl_option != null:
+		_funk_ftl_option.item_selected.connect(_on_funk_option_selected.bind(COMIC_BUBBLE_SETTINGS_SCRIPT.KEY_FUNK_TRUPPFUEHRER, _funk_ftl_option))
+	if _funk_member_option != null:
+		_funk_member_option.item_selected.connect(_on_funk_option_selected.bind(COMIC_BUBBLE_SETTINGS_SCRIPT.KEY_FUNK_MITGLIEDER, _funk_member_option))
+	if _funk_log_option != null:
+		_funk_log_option.item_selected.connect(_on_funk_option_selected.bind(COMIC_BUBBLE_SETTINGS_SCRIPT.KEY_FUNK_MELDUNGSFENSTER, _funk_log_option))
 	if _resolution_option != null:
 		_resolution_option.item_selected.connect(_on_resolution_selected)
 	if _window_mode_option != null:
@@ -975,6 +988,15 @@ func _ensure_settings_screen_nodes() -> void:
 	_respawn_limit_spin.tooltip_text = "So oft kommt eine zurückgelassene Person wieder. Danach ist ihr nächster Tod endgültig. 0 = kein Respawn."
 	if _bubble_mode_option != null:
 		_bubble_mode_option.custom_minimum_size = Vector2(360.0, 38.0)
+	_funk_ftl_label = _ensure_settings_label("FunkFtlLabel", "Truppführer-Funk", 14)
+	_funk_ftl_option = _ensure_settings_option("FunkFtlOptionButton", Vector2(360.0, 38.0))
+	_funk_ftl_option.tooltip_text = "Was der Truppführer funkt: Blase an der Fireteam-Karte. Minimiert zeigt nur ein kleines Symbol."
+	_funk_member_label = _ensure_settings_label("FunkMemberLabel", "Sätze der Mitglieder", 14)
+	_funk_member_option = _ensure_settings_option("FunkMemberOptionButton", Vector2(360.0, 38.0))
+	_funk_member_option.tooltip_text = "Was die anderen Mitglieder sagen: Zeile am Bild im Band. Minimiert zeigt nur ein kleines Symbol."
+	_funk_log_label = _ensure_settings_label("FunkLogLabel", "Funk im Meldungsfenster", 14)
+	_funk_log_option = _ensure_settings_option("FunkLogOptionButton", Vector2(360.0, 38.0))
+	_funk_log_option.tooltip_text = "Wichtige Sätze der Mitglieder (liegt, Kamerad fällt) zusätzlich im Meldungsfenster."
 
 	var action_row := _settings_vbox.get_node_or_null("SettingsActionRow") as HBoxContainer
 	if action_row == null:
@@ -3310,6 +3332,9 @@ func _register_main_menu_help_ids() -> void:
 	_connect_help_control(_fog_of_war_option, "settings.fog_of_war_mode")
 	_connect_help_control(_contextual_help_option, "settings.contextual_help_mode")
 	_connect_help_control(_bubble_mode_option, "settings.gameplay")
+	_connect_help_control(_funk_ftl_option, "settings.gameplay")
+	_connect_help_control(_funk_member_option, "settings.gameplay")
+	_connect_help_control(_funk_log_option, "settings.gameplay")
 
 
 func _connect_help_control(control: Control, help_id: String) -> void:
@@ -3365,6 +3390,12 @@ func _order_settings_nodes(action_row: HBoxContainer) -> void:
 		_respawn_limit_spin,
 		_settings_vbox.get_node_or_null("BubbleModeLabel"),
 		_bubble_mode_option,
+		_funk_ftl_label,
+		_funk_ftl_option,
+		_funk_member_label,
+		_funk_member_option,
+		_funk_log_label,
+		_funk_log_option,
 		_thought_hold_label,
 		_settings_vbox.get_node_or_null("SettingsNoteLabel"),
 		action_row,
@@ -3459,6 +3490,7 @@ func _refresh_settings_controls(gameplay_settings: Dictionary, comic_settings: D
 	_refresh_audio_value_labels(gameplay)
 	_fullscreen_check.set_pressed_no_signal(String(gameplay.get("window_mode", "windowed")) == "fullscreen")
 	_configure_bubble_mode_option(comic)
+	_configure_funk_options(comic)
 	if _fog_of_war_option != null:
 		var gameplay_snapshot: Dictionary = Dictionary(GAME_SETTINGS_CONTRACT_SCRIPT.call("build_snapshot", gameplay))
 		SETTINGS_SCREEN_SCRIPT.call(
@@ -3516,6 +3548,7 @@ func _load_comic_bubble_settings() -> void:
 	_comic_bubble_settings = Dictionary(COMIC_BUBBLE_SETTINGS_SCRIPT.call("load_settings", _settings_config_path))
 	_gameplay_settings = Dictionary(GAME_SETTINGS_CONTRACT_SCRIPT.call("load_settings", _settings_config_path))
 	_configure_bubble_mode_option(_comic_bubble_settings)
+	_configure_funk_options(_comic_bubble_settings)
 	_refresh_thought_hold_label(_comic_bubble_settings)
 	_apply_contextual_help_mode_to_service(_gameplay_settings)
 
@@ -3534,6 +3567,45 @@ func _configure_bubble_mode_option(settings: Dictionary = {}) -> void:
 			_bubble_mode_option.select(index)
 			return
 	_bubble_mode_option.select(2)
+
+
+## Funk-Wahlen im Einstellungsbildschirm. Spielersichtbar nur die deutschen Namen (Aus, Minimiert, An).
+func _configure_funk_options(settings: Dictionary = {}) -> void:
+	var source: Dictionary = settings if not settings.is_empty() else _comic_bubble_settings
+	var level_labels: Dictionary = {"aus": "Aus", "minimiert": "Minimiert", "an": "An"}
+	if _funk_ftl_option != null:
+		SETTINGS_SCREEN_SCRIPT.call("configure_option_button", _funk_ftl_option, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_STUFEN, String(COMIC_BUBBLE_SETTINGS_SCRIPT.call("get_funk_level", source, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER)), level_labels)
+	if _funk_member_option != null:
+		SETTINGS_SCREEN_SCRIPT.call("configure_option_button", _funk_member_option, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_STUFEN, String(COMIC_BUBBLE_SETTINGS_SCRIPT.call("get_funk_level", source, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_MITGLIEDER)), level_labels)
+	if _funk_log_option != null:
+		SETTINGS_SCREEN_SCRIPT.call("configure_option_button", _funk_log_option, PackedStringArray(["an", "aus"]), "an" if bool(source.get(COMIC_BUBBLE_SETTINGS_SCRIPT.KEY_FUNK_MELDUNGSFENSTER, true)) else "aus", {"an": "An", "aus": "Aus"})
+
+
+## Wahl im Entwurf ändern (wirkt erst mit „Anwenden“). `key`: einer der Funk-Schlüssel aus ComicBubbleSettings; `value`: „aus“, „minimiert“, „an“.
+func set_draft_funk_setting(key: String, value: String) -> void:
+	if _draft_comic_bubble_settings.is_empty():
+		_draft_comic_bubble_settings = _comic_bubble_settings.duplicate(true)
+	if key == COMIC_BUBBLE_SETTINGS_SCRIPT.KEY_FUNK_MELDUNGSFENSTER:
+		_draft_comic_bubble_settings[key] = value.strip_edges().to_lower() != "aus"
+	elif key == COMIC_BUBBLE_SETTINGS_SCRIPT.KEY_FUNK_TRUPPFUEHRER or key == COMIC_BUBBLE_SETTINGS_SCRIPT.KEY_FUNK_MITGLIEDER:
+		_draft_comic_bubble_settings[key] = COMIC_BUBBLE_SETTINGS_SCRIPT.call("normalize_funk_level", value)
+	else:
+		return
+	_refresh_settings_controls_from_draft()
+
+
+func _on_funk_option_selected(index: int, key: String, option: OptionButton) -> void:
+	if option == null or index < 0 or index >= option.item_count:
+		return
+	if _draft_comic_bubble_settings.is_empty():
+		_draft_comic_bubble_settings = _comic_bubble_settings.duplicate(true)
+	var value: String = String(option.get_item_metadata(index))
+	if key == COMIC_BUBBLE_SETTINGS_SCRIPT.KEY_FUNK_MELDUNGSFENSTER:
+		_draft_comic_bubble_settings[key] = value != "aus"
+	else:
+		_draft_comic_bubble_settings[key] = COMIC_BUBBLE_SETTINGS_SCRIPT.call("normalize_funk_level", value)
+	_status_label.text = "Einstellung geändert – mit Anwenden übernehmen."
+	_play_ui_sfx("switch", "funk_option")
 
 
 func _refresh_thought_hold_label(settings: Dictionary = {}) -> void:

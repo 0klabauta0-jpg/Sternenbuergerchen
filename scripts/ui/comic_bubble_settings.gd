@@ -15,6 +15,18 @@ const CATEGORY_FTL_STATUS_FEEDBACK: String = "ftl_status_feedback"
 const CATEGORY_NPC_THOUGHT_PEEK: String = "npc_thought_peek"
 const CATEGORY_DEBUG: String = "debug"
 
+## Funk (Paket 5): Truppführer-Funk und Sätze der Mitglieder getrennt, je An / Minimiert / Aus; dazu der Funk im Meldungsfenster.
+## Fehlt ein Schlüssel in der Einstellungsdatei, gilt "An". Die alten Stufen (off/minimal/normal/debug) bleiben für Prüfer erhalten.
+const FUNK_AN: String = "an"
+const FUNK_MINIMIERT: String = "minimiert"
+const FUNK_AUS: String = "aus"
+const FUNK_STUFEN: PackedStringArray = [FUNK_AUS, FUNK_MINIMIERT, FUNK_AN]
+const FUNK_ART_TRUPPFUEHRER: String = "truppfuehrer"
+const FUNK_ART_MITGLIEDER: String = "mitglieder"
+const KEY_FUNK_TRUPPFUEHRER: String = "funk_truppfuehrer"
+const KEY_FUNK_MITGLIEDER: String = "funk_mitglieder"
+const KEY_FUNK_MELDUNGSFENSTER: String = "funk_meldungsfenster"
+
 const INPUT_SHOW_NPC_THOUGHTS: String = "show_npc_thoughts"
 const DEFAULT_COMMAND_FEEDBACK_COOLDOWN_MSEC: int = 650
 const DEFAULT_STATUS_FEEDBACK_COOLDOWN_MSEC: int = 1100
@@ -39,7 +51,43 @@ static func get_default_settings() -> Dictionary:
 		"status_feedback_cooldown_msec": DEFAULT_STATUS_FEEDBACK_COOLDOWN_MSEC,
 		"thought_feedback_cooldown_msec": DEFAULT_THOUGHT_FEEDBACK_COOLDOWN_MSEC,
 		"thought_peek_hold_action": INPUT_SHOW_NPC_THOUGHTS,
+		KEY_FUNK_TRUPPFUEHRER: FUNK_AN,
+		KEY_FUNK_MITGLIEDER: FUNK_AN,
+		KEY_FUNK_MELDUNGSFENSTER: true,
 	}
+
+
+static func normalize_funk_level(level: Variant) -> String:
+	var normalized: String = str(level).strip_edges().to_lower()
+	if FUNK_STUFEN.has(normalized):
+		return normalized
+	return FUNK_AN
+
+
+## Nächste Stufe beim Knopf an der Karte: An, Minimiert, Aus, wieder An.
+static func next_funk_level(level: String) -> String:
+	match normalize_funk_level(level):
+		FUNK_AN:
+			return FUNK_MINIMIERT
+		FUNK_MINIMIERT:
+			return FUNK_AUS
+		_:
+			return FUNK_AN
+
+
+static func funk_level_label(level: String) -> String:
+	match normalize_funk_level(level):
+		FUNK_MINIMIERT:
+			return "Minimiert"
+		FUNK_AUS:
+			return "Aus"
+		_:
+			return "An"
+
+
+static func get_funk_level(settings: Dictionary, art: String) -> String:
+	var key: String = KEY_FUNK_MITGLIEDER if art == FUNK_ART_MITGLIEDER else KEY_FUNK_TRUPPFUEHRER
+	return normalize_funk_level(settings.get(key, FUNK_AN))
 
 
 static func normalize_mode(mode: String) -> String:
@@ -66,6 +114,9 @@ static func normalize_settings(raw_settings: Dictionary = {}) -> Dictionary:
 	result["thought_feedback_cooldown_msec"] = maxi(int(result.get("thought_feedback_cooldown_msec", DEFAULT_THOUGHT_FEEDBACK_COOLDOWN_MSEC)), 0)
 	var hold_action: String = String(result.get("thought_peek_hold_action", INPUT_SHOW_NPC_THOUGHTS)).strip_edges()
 	result["thought_peek_hold_action"] = INPUT_SHOW_NPC_THOUGHTS if hold_action.is_empty() else hold_action
+	result[KEY_FUNK_TRUPPFUEHRER] = normalize_funk_level(result.get(KEY_FUNK_TRUPPFUEHRER, FUNK_AN))
+	result[KEY_FUNK_MITGLIEDER] = normalize_funk_level(result.get(KEY_FUNK_MITGLIEDER, FUNK_AN))
+	result[KEY_FUNK_MELDUNGSFENSTER] = bool(result.get(KEY_FUNK_MELDUNGSFENSTER, true))
 	return result
 
 
@@ -108,6 +159,9 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 		"max_thought_bubbles_total": int(normalized_settings.get("max_thought_bubbles_total", DEFAULT_MAX_THOUGHT_BUBBLES_TOTAL)),
 		"command_feedback_cooldown_msec": int(normalized_settings.get("command_feedback_cooldown_msec", DEFAULT_COMMAND_FEEDBACK_COOLDOWN_MSEC)),
 		"thought_peek_hold_action": String(normalized_settings.get("thought_peek_hold_action", INPUT_SHOW_NPC_THOUGHTS)),
+		KEY_FUNK_TRUPPFUEHRER: String(normalized_settings.get(KEY_FUNK_TRUPPFUEHRER, FUNK_AN)),
+		KEY_FUNK_MITGLIEDER: String(normalized_settings.get(KEY_FUNK_MITGLIEDER, FUNK_AN)),
+		KEY_FUNK_MELDUNGSFENSTER: bool(normalized_settings.get(KEY_FUNK_MELDUNGSFENSTER, true)),
 		"thought_peek_hold_prompt": get_input_prompt_label(String(normalized_settings.get("thought_peek_hold_action", INPUT_SHOW_NPC_THOUGHTS))),
 	}
 
