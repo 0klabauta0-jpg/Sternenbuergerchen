@@ -116,6 +116,8 @@ const AUTHORING_TOOL_HEIGHT: String = "height"
 const AUTHORING_TOOL_MARKER: String = "marker"
 const AUTHORING_TOOL_PATROL: String = "patrol"
 const AUTHORING_TOOL_NETWORK_DRAG: String = "network_drag"
+const AUTHORING_TOOL_ROTATE: String = "rotate"
+const AUTHORING_TOOL_NONE: String = "none"
 const TOOL_BUTTON_SIZE: Vector2 = Vector2(34.0, 30.0)
 const MAX_UNDO_STACK_SIZE: int = 32
 const PALETTE_PREVIEW_ICON_SIZE: Vector2i = Vector2i(72, 72)
@@ -197,6 +199,9 @@ var _last_selected_edge_type: String = TERRAIN_TILE_DATA_SCRIPT.EDGE_CLIFF
 var _selected_grids: Array = []
 var _selection_tool_enabled: bool = false
 var _eraser_tool_enabled: bool = false
+var _brush_tool_enabled: bool = false
+var _rotate_tool_enabled: bool = false
+var _surface_paint_enabled: bool = false
 var _selected_type_id: String = ""
 var _is_panning: bool = false
 var _is_rotating_3d_camera: bool = false
@@ -358,7 +363,7 @@ func _apply_contextual_help_ids() -> void:
 	_apply_help_id(get_node_or_null("UI/PalettePanel"), "editor.tile_palette")
 	_apply_help_id(get_node_or_null("UI/%s" % RUNTIME_BUILDER_RAIL_NAME), "map_editor.runtime_builder")
 	_apply_help_id(get_node_or_null("UI/PalettePanel/Margin/VBox/TileTypeList"), "editor.tile_palette")
-	_apply_help_id(get_node_or_null("UI/TopBar/Margin/HBox/BrushButton"), "editor.tile_palette")
+	_apply_help_id(_get_brush_tool_button(), "editor.tile_palette")
 	_apply_help_id(_get_brush_size_option_button(), "editor.brush_size")
 	_apply_help_id(_get_height_tool_button(), "editor.height_tool")
 	_apply_help_id(_get_height_mode_option_button(), "editor.height_tool")
@@ -1580,9 +1585,9 @@ func _update_height_topbar_state() -> void:
 	if height_button != null:
 		height_button.disabled = _terrain_map_data == null
 		if height_button.disabled and height_button.button_pressed:
-			height_button.button_pressed = false
+			height_button.set_pressed_no_signal(false)
 		elif height_button.button_pressed != _height_tool_enabled:
-			height_button.button_pressed = _height_tool_enabled
+			height_button.set_pressed_no_signal(_height_tool_enabled)
 	var mode_option := _get_height_mode_option_button()
 	if mode_option != null:
 		mode_option.disabled = not _height_tool_enabled
@@ -1597,7 +1602,7 @@ func _clear_height_tool() -> void:
 	_height_tool_enabled = false
 	var height_button := _get_height_tool_button()
 	if height_button != null and height_button.button_pressed:
-		height_button.button_pressed = false
+		height_button.set_pressed_no_signal(false)
 	_update_height_topbar_state()
 
 
@@ -3305,137 +3310,78 @@ func _add_adjacency_debug_overlay_controls() -> void:
 	overlay_button.button_pressed = _adjacency_debug_overlay_enabled
 
 
-func _on_selection_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_selection_tool_enabled = pressed
-	if pressed:
-		_clear_height_tool()
-		_network_drag_tool_enabled = false
+## Einzige Stelle, die den Werkzeugzustand setzt (E3 S1). Alle Schalter, Tasten und Schnittstellen laufen hierueber.
+func _apply_tool_state(tool_id: String) -> void:
+	var tool: String = tool_id.strip_edges().to_lower()
+	_cancel_building_move()
+	_selection_tool_enabled = tool == AUTHORING_TOOL_SELECT
+	_brush_tool_enabled = tool == AUTHORING_TOOL_BRUSH
+	_eraser_tool_enabled = tool == AUTHORING_TOOL_ERASER
+	_height_tool_enabled = tool == AUTHORING_TOOL_HEIGHT
+	_marker_tool_enabled = tool == AUTHORING_TOOL_MARKER
+	_patrol_tool_enabled = tool == AUTHORING_TOOL_PATROL
+	_network_drag_tool_enabled = tool == AUTHORING_TOOL_NETWORK_DRAG
+	_rotate_tool_enabled = tool == AUTHORING_TOOL_ROTATE
+	if not _brush_tool_enabled:
+		_surface_paint_enabled = false
+	if not _network_drag_tool_enabled:
 		_clear_network_drag_preview()
-		_eraser_tool_enabled = false
-		var eraser_button := _get_eraser_tool_button()
-		if eraser_button != null and eraser_button.button_pressed:
-			eraser_button.button_pressed = false
-		var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-		if brush_button != null and brush_button.button_pressed:
-			brush_button.button_pressed = false
-		_marker_tool_enabled = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
-		_patrol_tool_enabled = false
-		var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-		if patrol_button != null and patrol_button.button_pressed:
-			patrol_button.button_pressed = false
-		_clear_patrol_route_preview(true)
-		_is_painting = false
-		_height_stroke_visited.clear()
-		_hide_explicit_height_preview()
-		_last_painted_grid = Vector2i(-1, -1)
-		_hide_hover_preview()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
-
-
-func _on_brush_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	if pressed:
-		_clear_height_tool()
-		_network_drag_tool_enabled = false
-		_clear_network_drag_preview()
-		_selection_tool_enabled = false
-		_eraser_tool_enabled = false
-		var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-		if select_button != null and select_button.button_pressed:
-			select_button.button_pressed = false
-		var eraser_button := _get_eraser_tool_button()
-		if eraser_button != null and eraser_button.button_pressed:
-			eraser_button.button_pressed = false
-		_marker_tool_enabled = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
-		_patrol_tool_enabled = false
-		var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-		if patrol_button != null and patrol_button.button_pressed:
-			patrol_button.button_pressed = false
-		_clear_patrol_route_preview(true)
-	else:
-		_is_painting = false
-		_height_stroke_visited.clear()
-		_hide_explicit_height_preview()
-		_last_painted_grid = Vector2i(-1, -1)
-		_hide_hover_preview()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
-
-
-func _on_eraser_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_eraser_tool_enabled = pressed
-	if pressed:
-		_clear_height_tool()
-		_network_drag_tool_enabled = false
-		_clear_network_drag_preview()
-		_selection_tool_enabled = false
-		var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-		if select_button != null and select_button.button_pressed:
-			select_button.button_pressed = false
-		var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-		if brush_button != null and brush_button.button_pressed:
-			brush_button.button_pressed = false
-		_marker_tool_enabled = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
-		_patrol_tool_enabled = false
-		var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-		if patrol_button != null and patrol_button.button_pressed:
-			patrol_button.button_pressed = false
-		_clear_patrol_route_preview(true)
-	else:
-		_is_painting = false
-		_height_stroke_visited.clear()
-		_hide_explicit_height_preview()
-		_last_painted_grid = Vector2i(-1, -1)
-		_hide_hover_preview()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
-
-
-func _on_patrol_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_patrol_tool_enabled = pressed
-	if pressed:
-		_clear_height_tool()
-		_network_drag_tool_enabled = false
-		_clear_network_drag_preview()
-		_marker_tool_enabled = false
-		_eraser_tool_enabled = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
-		var eraser_button := _get_eraser_tool_button()
-		if eraser_button != null and eraser_button.button_pressed:
-			eraser_button.button_pressed = false
-		_selection_tool_enabled = false
-		var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-		if select_button != null and select_button.button_pressed:
-			select_button.button_pressed = false
+	if not _marker_tool_enabled:
+		_is_dragging_marker = false
+		_has_dragged_marker = false
+		_dragged_marker_id = ""
+	_is_painting = false
+	_height_stroke_visited.clear()
+	_hide_explicit_height_preview()
+	_last_painted_grid = Vector2i(-1, -1)
+	_hide_hover_preview()
+	if _patrol_tool_enabled:
 		preview_patrol_route_for_reference(_patrol_spawn_id, "selected_spawn")
 	else:
 		_clear_patrol_route_preview(true)
+	_refresh_tool_buttons()
+	_update_height_topbar_state()
 	_update_patrol_topbar_state()
 	_refresh_patrol_overlay()
+	_refresh_marker_editor_controls()
 	_refresh_runtime_builder_workbench_controls()
 	_refresh_authoring_status_controls()
 
 
+## Spiegelt den Werkzeugzustand auf die Knoepfe, ohne Signale auszuloesen.
+func _refresh_tool_buttons() -> void:
+	var pairs: Array = [
+		[_get_brush_tool_button(), _brush_tool_enabled],
+		[_get_select_tool_button(), _selection_tool_enabled],
+		[_get_eraser_tool_button(), _eraser_tool_enabled],
+		[_get_height_tool_button(), _height_tool_enabled],
+		[_get_marker_tool_button(), _marker_tool_enabled],
+		[_get_patrol_tool_button(), _patrol_tool_enabled],
+	]
+	for pair in pairs:
+		var button := pair[0] as Button
+		if button != null and button.button_pressed != bool(pair[1]):
+			button.set_pressed_no_signal(bool(pair[1]))
+
+
+func _on_selection_tool_toggled(pressed: bool) -> void:
+	_apply_tool_state(AUTHORING_TOOL_SELECT if pressed else AUTHORING_TOOL_NONE)
+
+
+func _on_brush_tool_toggled(pressed: bool) -> void:
+	_apply_tool_state(AUTHORING_TOOL_BRUSH if pressed else AUTHORING_TOOL_NONE)
+
+
+func _on_eraser_tool_toggled(pressed: bool) -> void:
+	_apply_tool_state(AUTHORING_TOOL_ERASER if pressed else AUTHORING_TOOL_NONE)
+
+
+func _on_patrol_tool_toggled(pressed: bool) -> void:
+	_apply_tool_state(AUTHORING_TOOL_PATROL if pressed else AUTHORING_TOOL_NONE)
+
+
 func _on_patrol_spawn_selected(index: int) -> void:
-	var spawn_selector := get_node_or_null("UI/TopBar/Margin/HBox/PatrolSpawnOption") as OptionButton
+	var spawn_selector := _get_patrol_spawn_option()
 	if spawn_selector == null or index < 0 or index >= spawn_selector.item_count:
 		return
 	_patrol_spawn_id = String(spawn_selector.get_item_metadata(index)).strip_edges()
@@ -4869,48 +4815,19 @@ func set_authoring_tool(tool_id: String) -> bool:
 	var normalized_tool_id: String = tool_id.strip_edges().to_lower()
 	if normalized_tool_id.is_empty():
 		normalized_tool_id = "select"
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	var height_button := _get_height_tool_button()
-	var eraser_button := _get_eraser_tool_button()
-	var marker_button := _get_marker_tool_button()
-	var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-	var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-	if not ["select", "selection", "terrain_brush", "brush", "eraser", "erase", "height", "marker", "patrol", "network", "network_drag"].has(normalized_tool_id):
+	if not ["select", "selection", "terrain_brush", "brush", "eraser", "erase", "height", "marker", "patrol", "network", "network_drag", "rotate"].has(normalized_tool_id):
 		return false
-	_cancel_building_move()
-
-	_selection_tool_enabled = normalized_tool_id == AUTHORING_TOOL_SELECT or normalized_tool_id == "selection"
-	_eraser_tool_enabled = normalized_tool_id == AUTHORING_TOOL_ERASER or normalized_tool_id == "erase"
-	_height_tool_enabled = normalized_tool_id == AUTHORING_TOOL_HEIGHT
-	_marker_tool_enabled = normalized_tool_id == AUTHORING_TOOL_MARKER
-	_patrol_tool_enabled = normalized_tool_id == AUTHORING_TOOL_PATROL
-	_network_drag_tool_enabled = normalized_tool_id == AUTHORING_TOOL_NETWORK_DRAG or normalized_tool_id == "network"
-	if not _network_drag_tool_enabled:
-		_clear_network_drag_preview()
-	if brush_button != null:
-		brush_button.button_pressed = normalized_tool_id == AUTHORING_TOOL_BRUSH or normalized_tool_id == "brush"
-	if eraser_button != null:
-		eraser_button.button_pressed = _eraser_tool_enabled
-	if height_button != null:
-		height_button.button_pressed = _height_tool_enabled
-	if marker_button != null:
-		marker_button.button_pressed = _marker_tool_enabled
-	if patrol_button != null:
-		patrol_button.button_pressed = _patrol_tool_enabled
-	if select_button != null:
-		select_button.button_pressed = _selection_tool_enabled
-	_is_painting = false
-	_height_stroke_visited.clear()
-	_hide_explicit_height_preview()
-	_last_painted_grid = Vector2i(-1, -1)
-	if _patrol_tool_enabled:
-		preview_patrol_route_for_reference(_patrol_spawn_id, "selected_spawn")
-	else:
-		_clear_patrol_route_preview(true)
-	_update_height_topbar_state()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
+	var canonical_tool_id: String = normalized_tool_id
+	match normalized_tool_id:
+		"selection":
+			canonical_tool_id = AUTHORING_TOOL_SELECT
+		"brush":
+			canonical_tool_id = AUTHORING_TOOL_BRUSH
+		"erase":
+			canonical_tool_id = AUTHORING_TOOL_ERASER
+		"network":
+			canonical_tool_id = AUTHORING_TOOL_NETWORK_DRAG
+	_apply_tool_state(canonical_tool_id)
 	return true
 
 
@@ -5017,8 +4934,10 @@ func _build_toolbar_snapshot() -> Dictionary:
 		AUTHORING_TOOL_MARKER,
 		AUTHORING_TOOL_PATROL,
 		AUTHORING_TOOL_NETWORK_DRAG,
+		AUTHORING_TOOL_ROTATE,
 	])
 	var pressed: Dictionary = {
+		AUTHORING_TOOL_ROTATE: _rotate_tool_enabled,
 		AUTHORING_TOOL_SELECT: _selection_tool_enabled,
 		AUTHORING_TOOL_BRUSH: _is_brush_enabled(),
 		AUTHORING_TOOL_ERASER: _eraser_tool_enabled,
@@ -5267,6 +5186,8 @@ func _get_active_authoring_tool() -> String:
 		return AUTHORING_TOOL_MARKER
 	if _patrol_tool_enabled:
 		return AUTHORING_TOOL_PATROL
+	if _rotate_tool_enabled:
+		return AUTHORING_TOOL_ROTATE
 	if _eraser_tool_enabled:
 		return AUTHORING_TOOL_ERASER
 	if _selection_tool_enabled:
@@ -5879,7 +5800,7 @@ func _refresh_marker_editor_controls() -> void:
 	add_type_option.tooltip_text = "Marker type to add.\n%s" % add_marker_tooltip if not add_marker_tooltip.is_empty() else "Marker type to add."
 	add_marker_button.disabled = not has_map_data
 	marker_tool_button.disabled = not has_map_data
-	marker_tool_button.button_pressed = _marker_tool_enabled
+	marker_tool_button.set_pressed_no_signal(_marker_tool_enabled)
 	remove_marker_button.disabled = selected_record.is_empty()
 	selected_type_option.disabled = selected_record.is_empty()
 	marker_name_line_edit.editable = not selected_record.is_empty()
@@ -6544,42 +6465,7 @@ func _on_remove_marker_button_pressed() -> void:
 
 
 func _on_height_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_height_tool_enabled = pressed
-	if pressed:
-		_network_drag_tool_enabled = false
-		_clear_network_drag_preview()
-		_selection_tool_enabled = false
-		_eraser_tool_enabled = false
-		_patrol_tool_enabled = false
-		_marker_tool_enabled = false
-		var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-		if select_button != null:
-			select_button.button_pressed = false
-		var eraser_button := _get_eraser_tool_button()
-		if eraser_button != null:
-			eraser_button.button_pressed = false
-		var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-		if patrol_button != null:
-			patrol_button.button_pressed = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null:
-			marker_tool_button.button_pressed = false
-		var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-		if brush_button != null and brush_button.button_pressed:
-			brush_button.button_pressed = false
-		_is_painting = false
-		_height_stroke_visited.clear()
-		_hide_explicit_height_preview()
-		_last_painted_grid = Vector2i(-1, -1)
-		_hide_hover_preview()
-		_clear_patrol_route_preview(true)
-		_refresh_patrol_overlay()
-		_refresh_marker_editor_controls()
-	_update_height_topbar_state()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
+	_apply_tool_state(AUTHORING_TOOL_HEIGHT if pressed else AUTHORING_TOOL_NONE)
 
 
 func _on_height_mode_selected(index: int) -> void:
@@ -6604,37 +6490,7 @@ func _on_height_edge_selected(index: int) -> void:
 
 
 func _on_marker_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_marker_tool_enabled = pressed
-	if not pressed:
-		_is_dragging_marker = false
-		_has_dragged_marker = false
-		_dragged_marker_id = ""
-		_refresh_marker_editor_controls()
-		return
-	_clear_height_tool()
-	_network_drag_tool_enabled = false
-	_clear_network_drag_preview()
-	_selection_tool_enabled = false
-	_eraser_tool_enabled = false
-	_patrol_tool_enabled = false
-	_clear_patrol_route_preview(true)
-	var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-	if select_button != null:
-		select_button.button_pressed = false
-	var eraser_button := _get_eraser_tool_button()
-	if eraser_button != null:
-		eraser_button.button_pressed = false
-	var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-	if patrol_button != null:
-		patrol_button.button_pressed = false
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	if brush_button != null and brush_button.button_pressed:
-		brush_button.button_pressed = false
-	_hide_hover_preview()
-	_refresh_marker_editor_controls()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
+	_apply_tool_state(AUTHORING_TOOL_MARKER if pressed else AUTHORING_TOOL_NONE)
 
 
 func _on_marker_list_item_selected(index: int) -> void:
@@ -8360,7 +8216,7 @@ func _configure_property_height_spinbox() -> void:
 
 
 func _connect_ui_signals() -> void:
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
+	var brush_button := _get_brush_tool_button()
 	var save_button := get_node_or_null("UI/TopBar/Margin/HBox/SaveButton") as Button
 	var save_as_button := get_node_or_null("UI/TopBar/Margin/HBox/SaveAsButton") as Button
 	var save_as_dialog := get_node_or_null("UI/SaveAsDialog") as FileDialog
@@ -9041,7 +8897,7 @@ func _sync_patrol_preview_to_primary_view() -> void:
 
 
 func _refresh_patrol_spawn_selector() -> void:
-	var spawn_selector := get_node_or_null("UI/TopBar/Margin/HBox/PatrolSpawnOption") as OptionButton
+	var spawn_selector := _get_patrol_spawn_option()
 	if spawn_selector == null:
 		return
 	spawn_selector.clear()
@@ -9105,8 +8961,8 @@ func _resolve_patrol_edit_path_id(reference_id: String) -> String:
 
 
 func _update_patrol_topbar_state() -> void:
-	var spawn_selector := get_node_or_null("UI/TopBar/Margin/HBox/PatrolSpawnOption") as OptionButton
-	var clear_button := get_node_or_null("UI/TopBar/Margin/HBox/ClearPatrolButton") as Button
+	var spawn_selector := _get_patrol_spawn_option()
+	var clear_button := _get_clear_patrol_button()
 	if spawn_selector != null:
 		spawn_selector.disabled = not _patrol_tool_enabled
 	if clear_button != null:
@@ -9272,20 +9128,7 @@ func _on_tile_type_selected(index: int) -> void:
 	_apply_palette_rotation_override_for_type(_selected_type_id)
 
 	# Auto-enable brush when a type is selected
-	_clear_height_tool()
-	_network_drag_tool_enabled = false
-	_clear_network_drag_preview()
-	_eraser_tool_enabled = false
-	var eraser_button := _get_eraser_tool_button()
-	if eraser_button != null and eraser_button.button_pressed:
-		eraser_button.button_pressed = false
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	if brush_button != null and not brush_button.button_pressed:
-		brush_button.button_pressed = true
-	if _marker_tool_enabled:
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
+	_apply_tool_state(AUTHORING_TOOL_BRUSH)
 	_refresh_palette_selection_visual()
 	_refresh_palette_workflow_controls()
 	_refresh_palette_filter_controls()
@@ -9313,13 +9156,7 @@ func set_palette_type_for_authoring(type_id: String) -> bool:
 	else:
 		_refresh_palette_selection_visual()
 		_refresh_palette_workflow_controls()
-	_clear_height_tool()
-	_network_drag_tool_enabled = false
-	_clear_network_drag_preview()
-	_eraser_tool_enabled = false
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	if brush_button != null and not brush_button.button_pressed:
-		brush_button.button_pressed = true
+	_apply_tool_state(AUTHORING_TOOL_BRUSH)
 	_refresh_runtime_builder_workbench_controls()
 	_refresh_palette_filter_controls()
 	_refresh_authoring_status_controls()
@@ -9478,12 +9315,31 @@ func _has_selected_type() -> bool:
 
 
 func _is_brush_enabled() -> bool:
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	return brush_button != null and brush_button.button_pressed
+	return _brush_tool_enabled
 
 
 func _get_eraser_tool_button() -> Button:
 	return get_node_or_null("UI/TopBar/Margin/HBox/EraserButton") as Button
+
+
+func _get_brush_tool_button() -> Button:
+	return get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
+
+
+func _get_select_tool_button() -> Button:
+	return get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
+
+
+func _get_patrol_tool_button() -> Button:
+	return get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
+
+
+func _get_patrol_spawn_option() -> OptionButton:
+	return get_node_or_null("UI/TopBar/Margin/HBox/PatrolSpawnOption") as OptionButton
+
+
+func _get_clear_patrol_button() -> Button:
+	return get_node_or_null("UI/TopBar/Margin/HBox/ClearPatrolButton") as Button
 
 
 func _get_walkable_checkbox() -> CheckBox:
