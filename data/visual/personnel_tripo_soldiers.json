@@ -4,15 +4,15 @@
 	"note": "Nur Darstellung. Ganze Figur je Ruestungsstufe (suit/light/medium/heavy), Skelett %GeneralSkeleton (Humanoid-Profil, Import siehe art/figuren_soldat_20261128/*.glb.import). scale = 0,5235 / Rohhoehe (1,8 m; 0,2908 Einheiten je Meter wie data/visual/outpost_structure_models.json). Anker-Offsets in Knochen-Einheiten des Roh-Modells (vor der model_root-Skalierung), gemessen mit scripts/tests/figur_soldat_capture_probe.gd (Zeilen ANKER). Rueckfall auf Kenney: tripo_soldiers_enabled false.",
 	"human_height_m": 1.8,
 	"units_per_meter": 0.2908,
-	"rotation_degrees_y": 180.0,
-	"rotation_note": "Die vier Soldaten schauen nach dem Import nach +X (Rohachsen: Arme auf +-Z), Kenney und die F1-Testfigur nach +Z (270). 180 = 270 - 90 dreht +X dorthin, wo Kenney mit 270 hinschaut (personnel_model_catalog_verifier, VORNE-Zeilen).",
+	"rotation_degrees_y": 270.0,
+	"rotation_note": "Die vier Soldaten liegen roh nach +X (Arme auf +-Z). Erst mit retarget/rest_fixer/fix_silhouette/enable in der .import schauen sie nach +Z wie Kenney und die F1-Testfigur; ohne liefen sie seitwaerts mit erhobenen Armen. Daher wie Kenney 270 (personnel_model_catalog_verifier, VORNE-/ARME-Zeilen).",
 	"fallback_armor_id": "medium",
 	"applies_to_model_prefix": "res://Assets/used/npc/animated_characters/models/",
 	"models": {
-		"suit": {"path": "res://art/figuren_soldat_20261128/soldat_suit_01.glb", "raw_height": 0.9764, "scale": 0.5362},
-		"light": {"path": "res://art/figuren_soldat_20261128/soldat_light_01.glb", "raw_height": 0.9946, "scale": 0.5264},
-		"medium": {"path": "res://art/figuren_soldat_20261128/soldat_medium_01.glb", "raw_height": 0.9955, "scale": 0.5259},
-		"heavy": {"path": "res://art/figuren_soldat_20261128/soldat_heavy_01.glb", "raw_height": 0.9630, "scale": 0.5436}
+		"suit": {"path": "res://art/figuren_soldat_20261128/soldat_suit_01.glb", "raw_height": 0.9832, "scale": 0.5324},
+		"light": {"path": "res://art/figuren_soldat_20261128/soldat_light_01.glb", "raw_height": 0.9964, "scale": 0.5254},
+		"medium": {"path": "res://art/figuren_soldat_20261128/soldat_medium_01.glb", "raw_height": 1.0079, "scale": 0.5194},
+		"heavy": {"path": "res://art/figuren_soldat_20261128/soldat_heavy_01.glb", "raw_height": 0.9831, "scale": 0.5325}
 	},
 	"animation_libraries": {
 		"ual1": "res://art/figuren_test_20261128/animationen/UAL1.glb",

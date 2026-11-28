@@ -246,17 +246,43 @@ func _section_b(armor_id: String) -> void:
 	var kenney := Basis(Vector3.UP, deg_to_rad(270.0)) * Vector3(0, 0, 1)
 	print("VORNE armor=%s modell_xz=(%.2f, %.2f) nach_drehung=(%.2f, %.2f) kenney=(%.2f, %.2f)" % [armor_id, forward.x, forward.z, rotated.x, rotated.z, kenney.x, kenney.z])
 	_check(rotated.dot(kenney) > 0.95, "B %s schaut nach der Modelldrehung wie Kenney (dot %.3f)" % [armor_id, rotated.dot(kenney)])
+	# Retarget wirklich richtig (ohne fix_silhouette lief die Figur seitwaerts mit erhobenen Armen):
+	# Idle - Haende haengen; Gehen - die Fuesse schwingen entlang der Blickrichtung, nicht quer.
+	var hands_ratio := 1.0
+	var stride_along := 0.0
+	if lib != null and sk != null:
+		player.play("ual1/Idle")
+		player.seek(0.1, true)
+		hands_ratio = maxf(sk.get_bone_global_pose(sk.find_bone("LeftHand")).origin.y, sk.get_bone_global_pose(sk.find_bone("RightHand")).origin.y) / maxf(bounds.size.y, 0.001)
+		player.play("ual1/Walk")
+		var along := 0.0
+		var across := 0.0
+		var last := Vector3.ZERO
+		for k in 9:
+			player.seek(player.current_animation_length * float(k) / 8.0, true)
+			var foot := sk.get_bone_global_pose(sk.find_bone("LeftFoot")).origin
+			if k > 0:
+				var d := foot - last
+				along += absf(d.dot(forward))
+				across += absf(d.dot(forward.cross(Vector3.UP)))
+			last = foot
+		stride_along = along / maxf(along + across, 0.0001)
+	player.play("ual1/Idle")
+	player.seek(0.1, true)
+	var idle_height := TOOLS.world_bounds(model).size.y * float(entry.get("scale", 0.0))
+	print("ARME armor=%s idle_haende_hoehe_anteil=%.2f gehen_schritt_entlang_blick=%.2f idle_hoehe_m=%.3f" % [armor_id, hands_ratio, stride_along, idle_height / 0.2908])
+	_check(hands_ratio < 0.65 and stride_along > 0.75, "B %s Bibliotheks-Clips sitzen (Idle Haende unten %.2f, Schritte entlang der Blickrichtung %.2f)" % [armor_id, hands_ratio, stride_along])
 	model.free()
 
 
-## Vorwaerts aus der Hueftquerachse (links - rechts) x oben, im Skelettraum.
+## Vorwaerts aus Fuss -> Zehen (beide Seiten), im Skelettraum. (Die Hueftgelenke der Tripo-Soldaten liegen
+## vor/hinter statt neben der Huefte; die Querachse der Oberschenkel taugt daher nicht als Richtung.)
 func _hip_forward(sk: Skeleton3D) -> Vector3:
-	var left := sk.get_bone_global_pose(sk.find_bone("LeftUpperLeg")).origin
-	var right := sk.get_bone_global_pose(sk.find_bone("RightUpperLeg")).origin
-	var lateral := Vector3(left.x - right.x, 0.0, left.z - right.z)
-	if lateral.length() < 0.0001:
-		return Vector3.ZERO
-	return lateral.normalized().cross(Vector3.UP).normalized()
+	var acc := Vector3.ZERO
+	for side in ["Left", "Right"]:
+		var d := sk.get_bone_global_pose(sk.find_bone(side + "Toes")).origin - sk.get_bone_global_pose(sk.find_bone(side + "Foot")).origin
+		acc += Vector3(d.x, 0.0, d.z)
+	return acc.normalized() if acc.length() > 0.0001 else Vector3.ZERO
 
 
 # ------------------------------------------------------------------ C Clips

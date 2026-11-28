@@ -47,6 +47,7 @@ _subresources={
 "retarget/bone_renamer/unique_node/make_unique": true,
 "retarget/bone_renamer/unique_node/skeleton_name": "GeneralSkeleton",
 "retarget/remove_tracks/unmapped_bones": true,
+"retarget/rest_fixer/fix_silhouette/enable": true,
 "retarget/rest_fixer/normalize_position_tracks": true,
 "retarget/rest_fixer/reset_all_bone_poses_after_import": true,
 "retarget/rest_fixer/retarget_method": 1
