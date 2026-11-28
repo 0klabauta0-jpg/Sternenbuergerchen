@@ -44,6 +44,22 @@ const GROUND_TILE_METERS := 4.0       # Kantenlaenge einer Kachel in Metern, ein
 const GROUND_TILE_BRIGHTNESS := 0.92  # die EINE Helligkeit fuer alle Bodentexturen
 const GROUND_BASE_TILE_GAIN := 0.45   # Heimatbasis-Beton ist sehr hell, wird extra gedaempft
 const GROUND_DETAIL_KEEP := 0.35      # Rest der zoomabhaengigen Abdunklung (Kiesel, Risse, Wellen)
+## Paket K1: Kachel 04 an den Klippenwaenden (nur mit ground_tiles_enabled wirksam).
+## Staerke 1.0 = volle Modulation um den Felston; 0 = exakt das bisherige Bild.
+## Vorgabe 1.0: die Modulation bleibt auf 0,4 bis 1,8 begrenzt und aendert den Farbton nicht.
+const CLIFF_TEXTURE_STRENGTH := 1.0
+const CLIFF_TILE_METERS := 3.0        # Kantenlaenge einer Wandkachel in Metern
+const CLIFF_TEX_OVERRIDE_ENV := "SB_CLIFF_TEX_OVERRIDE"
+## Paket K2: Fuss der Klippenwand. Sandsaum im Shader (0 = kein Saum, Bild wie vorher) und Geroell als Sammelzeichnung.
+## Umrechnung Einsatzkarte: 0,2908 Welteinheiten je Meter (wie units_per_meter_mission der Staubdaten).
+const CLIFF_FOOT_SAND_STRENGTH := 1.0
+const CLIFF_FOOT_SAND_METERS := 0.8           # Hoehe des Saums an der Wand in Metern (Bjoern 28.11.)
+const CLIFF_FOOT_UNITS_PER_METER := 0.2908
+const CLIFF_RUBBLE_ENABLED := true             # false = keine Steine am Wandfuss
+const CLIFF_RUBBLE_DENSITY := 1.0              # 1 = im Mittel ein Stein je zwei Wandstuecke; 0 = keine
+const CLIFF_RUBBLE_HIDE_SIZE := 56.0           # Kameragroesse, ab der das Geroell ausgeblendet ist (Uebersicht)
+const CLIFF_RUBBLE_SHOW_MARGIN := 0.9          # Wieder-Einblenden erst unter 90 % davon (wie bei der Schattenweite)
+const CLIFF_FOOT_OVERRIDE_ENV := "SB_CLIFF_FOOT_OVERRIDE"
 static var ground_tiles_enabled: bool = true
 static var _ground_tile_textures: Dictionary = {}
 static var _ground_tile_materials: Array = []
@@ -66,6 +82,10 @@ static func set_ground_tiles(on: bool) -> void:
 static func register_ground_material(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("ground_tiles_enabled", ground_tiles_enabled)
 	material.set_shader_parameter("ground_tile_meters", GROUND_TILE_METERS)
+	material.set_shader_parameter("cliff_texture_strength", cliff_texture_strength())
+	material.set_shader_parameter("cliff_tile_meters", CLIFF_TILE_METERS)
+	material.set_shader_parameter("cliff_foot_sand_strength", cliff_foot_sand_strength())
+	material.set_shader_parameter("cliff_foot_sand_height", CLIFF_FOOT_SAND_METERS * CLIFF_FOOT_UNITS_PER_METER)
 	material.set_shader_parameter("ground_tile_brightness", GROUND_TILE_BRIGHTNESS)
 	material.set_shader_parameter("ground_base_tile_gain", GROUND_BASE_TILE_GAIN)
 	material.set_shader_parameter("ground_detail_keep", GROUND_DETAIL_KEEP)
@@ -78,6 +98,47 @@ static func register_ground_material(material: ShaderMaterial) -> void:
 				alive.append(ref)
 		_ground_tile_materials = alive
 	_ground_tile_materials.append(weakref(material))
+
+## Wandtextur-Staerke: Profilwert, nur fuer Aufnahmen per Umgebungsvariable uebersteuerbar.
+static func cliff_texture_strength() -> float:
+	var text := OS.get_environment(CLIFF_TEX_OVERRIDE_ENV).strip_edges()
+	if text != "" and text.is_valid_float():
+		return clampf(text.to_float(), 0.0, 1.5)
+	return CLIFF_TEXTURE_STRENGTH
+
+## Paket K2: Umgebungsvariable SB_CLIFF_FOOT_OVERRIDE (nur Aufnahmen): 0 = Saum und Geroell aus, 1 = beides an; sonst -1.
+static func cliff_foot_override() -> int:
+	var text := OS.get_environment(CLIFF_FOOT_OVERRIDE_ENV).strip_edges()
+	if text == "0":
+		return 0
+	if text == "1":
+		return 1
+	return -1
+
+static func cliff_foot_sand_strength() -> float:
+	var mode := cliff_foot_override()
+	if mode == 0:
+		return 0.0
+	if mode == 1:
+		return maxf(CLIFF_FOOT_SAND_STRENGTH, 1.0)
+	return maxf(CLIFF_FOOT_SAND_STRENGTH, 0.0)
+
+static func cliff_rubble_enabled() -> bool:
+	var mode := cliff_foot_override()
+	if mode >= 0:
+		return mode == 1
+	return CLIFF_RUBBLE_ENABLED
+
+static func cliff_rubble_density() -> float:
+	if not cliff_rubble_enabled():
+		return 0.0
+	return maxf(CLIFF_RUBBLE_DENSITY, 0.0)
+
+## Geroell zeigen? Ausgeblendet ab Kameragroesse CLIFF_RUBBLE_HIDE_SIZE; zurueck erst unter 90 % (keine Flackerkante).
+static func cliff_rubble_visible_for_size(size: float, previously_visible: bool) -> bool:
+	if previously_visible:
+		return size <= CLIFF_RUBBLE_HIDE_SIZE
+	return size <= CLIFF_RUBBLE_HIDE_SIZE * CLIFF_RUBBLE_SHOW_MARGIN
 
 ## Die Texturen kommen mit Mipmaps an den Shader, auch wenn der Import keine erzeugt hat.
 static func _ground_texture(uniform_name: String) -> Texture2D:
@@ -98,6 +159,16 @@ static func _ground_texture(uniform_name: String) -> Texture2D:
 
 func surface_color(surface_type: String) -> Color:
 	return SURFACE_COLORS.get(surface_type, SURFACE_COLORS["ground"])
+
+## Grafik S1: Staubfarbe fuer Modelle (frontier_model_dust.gdshader) = Bodenton, Richtung Sediment aufgehellt.
+## Heimatbasis nimmt den Ton ihres Bodens (Mitte der "earth"-Farben im Boden-Shader), Einsatzkarten den Bodenton der Karte.
+const DUST_SEDIMENT := Color(0.73, 0.51, 0.33)  # wie sediment_color im Boden-Shader
+const HOMEBASE_GROUND := Color(0.595, 0.337, 0.222)
+const DUST_SEDIMENT_MIX := 0.40
+
+func dust_color() -> Color:
+	var ground: Color = HOMEBASE_GROUND if homebase_palette else surface_color("ground")
+	return ground.lerp(DUST_SEDIMENT, DUST_SEDIMENT_MIX)
 
 func surface_material_for(surface_type: String, slope_softening: float = 0.0) -> ShaderMaterial:
 	return material_for(surface_color(surface_type), false, surface_type == "road", slope_softening)

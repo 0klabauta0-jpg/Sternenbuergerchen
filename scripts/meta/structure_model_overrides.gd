@@ -5,6 +5,7 @@ extends Node3D
 const CONFIG_PATH: String = "res://data/visual/structure_model_overrides.json"
 const BASE_NAV := preload("res://scripts/meta/base_interior_navigation.gd")
 const GROUP_NAME: String = "StructureModelOverrides"
+const DUST: GDScript = preload("res://scripts/terrain/frontier_model_dust.gd")
 
 var _enabled: bool = true
 var _config: Dictionary = {}
@@ -92,6 +93,9 @@ func build(layout: Dictionary, asset_nodes: Dictionary = {}) -> void:
 	_config = load_config()
 	_enabled = bool(_config.get("enabled", true))
 	var brightness: float = float(_config.get("brightness", 1.0))
+	var dust_block: Dictionary = DUST.load_block()
+	var dust_on: bool = DUST.is_enabled(dust_block)
+	var dust_color: Color = DUST.home_dust_color() if dust_on else Color.WHITE
 	for entry_variant in Array(_config.get("entries", [])):
 		var entry: Dictionary = entry_variant
 		var scene := load(String(entry.get("model", ""))) as PackedScene
@@ -114,6 +118,14 @@ func build(layout: Dictionary, asset_nodes: Dictionary = {}) -> void:
 		holder.scale = Vector3.ONE * float(entry.get("scale", 1.0))
 		holder.add_child(visual)
 		add_child(holder)
+		if dust_on:
+			# Grafik S1: Staub-Material (uebernimmt das Original, Helligkeit als Uniform); durchsichtige/untexturierte
+			# Flaechen bleiben und laufen unten weiter durch den alten _tint-Weg.
+			var dust_opts: Dictionary = DUST.options_for(dust_block, "home", dust_color, entry)
+			dust_opts["brightness"] = brightness
+			# Boden = Welt y 0: im Modellrahmen (Halter-Position und -Skala beruecksichtigt); dust_base_y_model ueberstimmt.
+			dust_opts["ground_y_model"] = float(entry.get("dust_base_y_model", (0.0 - holder.position.y) / maxf(holder.scale.y, 0.0001)))
+			DUST.apply_to_model(visual, dust_opts)
 		for node in visual.find_children("*", "MeshInstance3D", true, false):
 			var mesh_instance := node as MeshInstance3D
 			mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON

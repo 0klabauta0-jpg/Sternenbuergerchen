@@ -16,6 +16,7 @@ const HEX_GRID_COVERAGE_SHADER: Shader = preload("res://shaders/terrain/hex_grid
 const HEX_SURFACE_GRID = preload("res://scripts/terrain/hex_surface_grid_projection.gd")
 const HEX_FLOOR_ADAPTER = preload("res://scripts/terrain/hex_floor_model_adapter.gd")
 const CLIFF_FRACTURE = preload("res://scripts/terrain/regional_cliff_fracture.gd")
+const CLIFF_FOOT_RUBBLE = preload("res://scripts/terrain/cliff_foot_rubble.gd")
 const STATION_MODULE_PROJECTION = preload("res://scripts/terrain/station_module_projection.gd")
 const STATION_FLOOR_BOUNDARY = preload("res://scripts/terrain/station_floor_boundary.gd")
 const HEX_GRID_SCRIPT: GDScript = preload("res://scripts/terrain/hex_grid.gd")
@@ -238,6 +239,7 @@ const GROUND_MULTIMESH_MODEL_KEYS: PackedStringArray = [
 	"spacekit_terrain_road_split",
 	"spacekit_terrain_road_straight",
 ]
+const FRONTIER_MODEL_DUST: GDScript = preload("res://scripts/terrain/frontier_model_dust.gd")
 const STATIC_PROP_MULTIMESH_MODEL_KEYS: PackedStringArray = [
 	"nature_tree_blocker",
 	"nature_rock_cover",
@@ -1083,6 +1085,11 @@ var _static_prop_individual_model_count: int = 0
 var _static_prop_multimesh_instance_count: int = 0
 var _static_prop_multimesh_model_count: int = 0
 var _static_prop_batch_requests: Dictionary = {}
+## Paket K2: Geroell am Wandfuss (Sammelzeichnung, nur Darstellung) und Sandsaum-Fussangabe im Wandnetz.
+var _cliff_rubble_collect: Array = []
+var _cliff_rubble_visible: bool = true
+var _cliff_rubble_active: bool = false
+var _cliff_foot_sand_active: bool = false
 var _space_station_model_count: int = 0
 var _space_station_textured_surface_count: int = 0
 var _nature_prop_model_count: int = 0
@@ -1851,6 +1858,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_static_prop_multimesh_instance_count = 0
 	_static_prop_multimesh_model_count = 0
 	_static_prop_batch_requests.clear()
+	_cliff_rubble_collect.clear()
 	_space_station_model_count = 0
 	_space_station_textured_surface_count = 0
 	_nature_prop_model_count = 0
@@ -4493,6 +4501,7 @@ func _update_camera_transform() -> void:
 		return
 	_camera.size = _camera_size
 	_update_shadow_distance_for_camera()
+	_update_cliff_rubble_visibility()
 	_update_mission_atmosphere_for_camera()
 	var focus_3d: Vector3 = _grid_to_3d_position(_focus_grid_position, 0.0)
 	var yaw_rad: float = deg_to_rad(_camera_yaw_degrees)
@@ -4828,6 +4837,13 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 	var walls := SurfaceTool.new()
 	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
 	walls.set_material(material)
+	# Paket K2: nur in der Frontier-Darstellung mit Hoehenstufen; Regler 0/aus = Netz und Bild wie vorher.
+	var foot_ready: bool = _frontier_art_enabled and _regional_height_step > 0.0
+	_cliff_foot_sand_active = foot_ready and FRONTIER_ART_PROFILE_SCRIPT.cliff_foot_sand_strength() > 0.0
+	_cliff_rubble_active = foot_ready and FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density() > 0.0
+	_cliff_rubble_collect.clear()
+	if _cliff_foot_sand_active:
+		walls.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_HALF)
 	var ramps := {}
 	var cell_size := _get_3d_cell_size()
 	var height_step := _get_3d_height_step()
@@ -4864,7 +4880,7 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 				var b := _regional_ring_point(center, (first + 2) % 12, 0.0, cell_size, height_step)
 				var base_a := Vector3(a.x, neighbor_y, a.z)
 				var base_b := Vector3(b.x, neighbor_y, b.z)
-				_append_cliff_face(walls,a,b,base_a,base_b,cell,edge*2,cell_size)
+				_append_cliff_face(walls,a,b,base_a,base_b,cell,edge*2,cell_size,center)
 				continue
 			for half in range(2):
 				var a := (first + half) % 12
@@ -4875,19 +4891,26 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 				var low_b: float = neighbor_y + (neighbor_profile[(opposite + 1 - half) % 12] * height_step if not neighbor_profile.is_empty() else 0.0)
 				var base_a := Vector3(top_a.x, minf(top_a.y, low_a), top_a.z)
 				var base_b := Vector3(top_b.x, minf(top_b.y, low_b), top_b.z)
-				_append_cliff_face(walls,top_a,top_b,base_a,base_b,cell,edge*2+half,cell_size)
+				_append_cliff_face(walls,top_a,top_b,base_a,base_b,cell,edge*2+half,cell_size,center)
 	_commit_regional_surface(walls, "RegionalCliffFaces")
+	_flush_cliff_foot_rubble()
 	for surface_type in ramps:
 		var ramp: SurfaceTool = ramps[surface_type]
 		ramp.generate_normals()
 		_commit_regional_surface(ramp, "RegionalRamps_" + String(surface_type))
 
 
-func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,base_b:Vector3,cell:Vector2i,edge:int,cell_size:float)->void:
+func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,base_b:Vector3,cell:Vector2i,edge:int,cell_size:float,center:Vector3=Vector3.ZERO)->void:
 	if _frontier_art_enabled and _regional_height_step>0.0:
+		# Paket K2: Fusshoehe der Wand als CUSTOM0 (Sandsaum im Shader); die Geometrie bleibt unveraendert.
+		if _cliff_foot_sand_active:
+			surface.set_custom(0, Color(minf(base_a.y, base_b.y), 1.0, 0.0, 0.0))
 		# Richer cliff geometry only where the triangle budget allows it: the
 		# large campaign regions keep the four-facet face (resource cache limit).
 		CLIFF_FRACTURE.append_face(surface,a,b,base_a,base_b,cell.x*73856093 ^ cell.y*19349663 ^ edge*83492791,cell_size,true,_cliff_detail_applies(cell))
+		if _cliff_rubble_active:
+			_cliff_rubble_collect.append_array(CLIFF_FOOT_RUBBLE.points(a,b,base_a,base_b,center,cell,edge,cell_size,_get_3d_height_step(),
+				FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER,FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density()))
 	else:
 		_add_regional_triangle(surface,a,base_a,b)
 		_add_regional_triangle(surface,b,base_a,base_b)
@@ -4928,6 +4951,107 @@ func _add_regional_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vec
 	surface.add_vertex(a)
 	surface.add_vertex(b)
 	surface.add_vertex(c)
+
+
+## Paket K2: Geroell am Wandfuss als Sammelzeichnung (je Kartenabschnitt ein MultiMesh). Nur Darstellung:
+## keine Kollision, keine Sperre, keine Deckung, kein Eintrag in Navigation oder Sicht. Plaetze aus CLIFF_FOOT_RUBBLE.points.
+func _flush_cliff_foot_rubble() -> void:
+	var points: Array = _cliff_rubble_collect
+	_cliff_rubble_collect = []
+	if points.is_empty() or _map_root == null or not _frontier_art_enabled:
+		return
+	var source: Dictionary = _get_static_prop_batch_source("nature_rock_cover")
+	if source.is_empty():
+		return
+	var mesh := source.get("mesh", null) as Mesh
+	if mesh == null:
+		return
+	var mesh_transform := Transform3D(source.get("mesh_transform", Transform3D.IDENTITY))
+	var mesh_box: AABB = mesh.get_aabb()
+	var box: AABB = mesh_transform * mesh_box
+	var extent: float = maxf(maxf(box.size.x, box.size.z), 0.0001)
+	var anchor := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	var material: Material = _cliff_rubble_material(mesh, mesh_box.position.y)
+	_cliff_rubble_visible = FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_visible_for_size(_camera_size, _cliff_rubble_visible)
+	var groups := {}
+	for point in points:
+		var chunk: Vector2i = _get_ground_batch_chunk_position(Vector2i(point["cell"]))
+		var group_key := "%d,%d" % [chunk.x, chunk.y]
+		if not groups.has(group_key):
+			groups[group_key] = []
+		(groups[group_key] as Array).append(point)
+	var group_keys: Array = groups.keys()
+	group_keys.sort()
+	var index: int = 0
+	for group_key in group_keys:
+		var list: Array = groups[group_key]
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = mesh
+		multimesh.instance_count = list.size()
+		for item in range(list.size()):
+			var point: Dictionary = list[item]
+			var scale_factor: float = float(point["size"]) / extent
+			var basis := Basis.from_euler(Vector3(point["rotation"])) * Basis.from_scale(Vector3(scale_factor, scale_factor * 0.7, scale_factor))
+			var origin: Vector3 = Vector3(point["position"]) - basis * anchor
+			multimesh.set_instance_transform(item, Transform3D(basis, origin) * mesh_transform)
+		var instance := MultiMeshInstance3D.new()
+		instance.name = "CliffFootRubble_%03d" % index
+		instance.multimesh = multimesh
+		instance.material_override = material
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		instance.visible = _cliff_rubble_visible
+		instance.set_meta("cliff_rubble_stones", list.size())
+		_map_root.add_child(instance)
+		index += 1
+
+
+## Staub-Shader (S1), wenn das Steinmaterial eine Albedo-Textur hat und der Staub an ist; sonst Felsfarbe der Wand.
+func _cliff_rubble_material(mesh: Mesh, base_y: float) -> Material:
+	var rock: Material = _frontier_art_profile.material_for(Color("a56847"), true)
+	if mesh.get_surface_count() <= 0:
+		return rock
+	var original := mesh.surface_get_material(0) as BaseMaterial3D
+	if original == null or original.albedo_texture == null:
+		return rock
+	var block: Dictionary = FRONTIER_MODEL_DUST.load_block()
+	if not FRONTIER_MODEL_DUST.is_enabled(block):
+		return rock
+	var opts: Dictionary = FRONTIER_MODEL_DUST.options_for(block, "props", FRONTIER_MODEL_DUST.dust_color_for(_frontier_art_profile))
+	opts["foot_height_m"] = 0.10
+	var dust: Material = FRONTIER_MODEL_DUST.material_for(original, opts, base_y)
+	return dust if dust != null else rock
+
+
+## Geroell ab Kameragroesse CLIFF_RUBBLE_HIDE_SIZE ausblenden (Uebersicht), mit Rueckschwelle wie bei der Schattenweite.
+func _update_cliff_rubble_visibility() -> void:
+	var visible_now: bool = FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_visible_for_size(_camera_size, _cliff_rubble_visible)
+	if visible_now == _cliff_rubble_visible:
+		return
+	_cliff_rubble_visible = visible_now
+	for node in find_children("CliffFootRubble*", "MultiMeshInstance3D", true, false):
+		(node as Node3D).visible = visible_now
+
+
+## Zaehler fuer Pruefer und Aufnahme-Probe: Steine, MultiMesh-Knoten (alle / sichtbare), Staubmaterial ja/nein.
+func cliff_rubble_stats() -> Dictionary:
+	var stones: int = 0
+	var nodes: int = 0
+	var visible_nodes: int = 0
+	var dust_nodes: int = 0
+	var collision_nodes: int = 0
+	for node in find_children("CliffFootRubble*", "MultiMeshInstance3D", true, false):
+		var instance := node as MultiMeshInstance3D
+		if instance == null or instance.multimesh == null:
+			continue
+		nodes += 1
+		stones += instance.multimesh.instance_count
+		if instance.visible:
+			visible_nodes += 1
+		if FRONTIER_MODEL_DUST.is_dust_material(instance.material_override):
+			dust_nodes += 1
+		collision_nodes += instance.find_children("*", "CollisionObject3D", true, false).size()
+	return {"stones": stones, "multimesh_nodes": nodes, "visible_nodes": visible_nodes, "dust_nodes": dust_nodes, "collision_nodes": collision_nodes}
 
 
 func _commit_regional_surface(surface: SurfaceTool, node_name: String) -> void:
@@ -6904,6 +7028,8 @@ func _add_asset_model_visual(tile_data, top_y: float, visual_type_id: String, ap
 		_space_station_textured_surface_count += _apply_space_station_colormap_recursive(model_instance)
 	if not _has_model_mapping_for_type(visual_type_id) or (_homebase_visuals_enabled and visual_type_id.begins_with("spacekit_rock")):
 		_apply_map_asset_material_override(model_instance, visual_type_id)
+	if bool(mapped_entry.get("dust", false)):
+		_apply_model_dust(model_instance, mapped_entry)
 	if _uses_hex_grid() and HEX_FLOOR_ADAPTER.supports(visual_type_id):
 		_hex_floor_adapter.finish_model(model_instance)
 		_apply_station_floor_boundary(model_instance, tile_data)
@@ -7151,6 +7277,18 @@ func _apply_map_asset_material_override(model_instance: Node3D, visual_type_id: 
 	if override_color == Color.TRANSPARENT:
 		return
 	_apply_material_override_recursive(model_instance, _make_material(override_color))
+
+
+## Grafik S1: Staub fuer Tripo-Requisiten (Eintrag "dust": true in terrain_3d_asset_mapping.json). Staubfarbe aus dem Art-Profil
+## dieser Ansicht, Boden = Unterkante des Modells (normalisiert auf y 0). Schalter aus: nichts ersetzt.
+func _apply_model_dust(model_instance: Node3D, mapped_entry: Dictionary) -> void:
+	var block: Dictionary = FRONTIER_MODEL_DUST.load_block()
+	if not FRONTIER_MODEL_DUST.is_enabled(block):
+		return
+	var opts: Dictionary = FRONTIER_MODEL_DUST.options_for(block, "props", FRONTIER_MODEL_DUST.dust_color_for(_frontier_art_profile), mapped_entry)
+	if mapped_entry.has("dust_base_y_model"):
+		opts["ground_y_model"] = float(mapped_entry.get("dust_base_y_model", 0.0))
+	FRONTIER_MODEL_DUST.apply_to_model(model_instance, opts)
 
 
 func _apply_material_override_recursive(node: Node, material: Material) -> void:
