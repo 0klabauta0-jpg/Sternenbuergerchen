@@ -9,10 +9,10 @@
 	"fallback_armor_id": "medium",
 	"applies_to_model_prefix": "res://Assets/used/npc/animated_characters/models/",
 	"models": {
-		"suit": {"path": "res://art/figuren_soldat_20261128/soldat_suit_01.glb", "raw_height": 0.9832, "scale": 0.5324},
-		"light": {"path": "res://art/figuren_soldat_20261128/soldat_light_01.glb", "raw_height": 0.9964, "scale": 0.5254},
-		"medium": {"path": "res://art/figuren_soldat_20261128/soldat_medium_01.glb", "raw_height": 1.0079, "scale": 0.5194},
-		"heavy": {"path": "res://art/figuren_soldat_20261128/soldat_heavy_01.glb", "raw_height": 0.9831, "scale": 0.5325}
+		"suit": {"path": "res://art/figuren_soldat_20261128/soldat_suit_01.glb", "raw_height": 0.9832, "scale": 0.5324, "blaster_attachment": {"offset": [-0.0039, 0.0258, -0.0020]}},
+		"light": {"path": "res://art/figuren_soldat_20261128/soldat_light_01.glb", "raw_height": 0.9964, "scale": 0.5254, "blaster_attachment": {"offset": [-0.0008, 0.0310, 0.0023]}},
+		"medium": {"path": "res://art/figuren_soldat_20261128/soldat_medium_01.glb", "raw_height": 1.0079, "scale": 0.5194, "blaster_attachment": {"offset": [-0.0017, 0.0286, 0.0027]}},
+		"heavy": {"path": "res://art/figuren_soldat_20261128/soldat_heavy_01.glb", "raw_height": 0.9831, "scale": 0.5325, "blaster_attachment": {"offset": [0.0061, 0.0276, 0.0001]}}
 	},
 	"animation_libraries": {
 		"ual1": "res://art/figuren_test_20261128/animationen/UAL1.glb",
@@ -39,7 +39,8 @@
 		"racingRight": "ual1/Driving"
 	},
 	"sanitize_heading_tracks": false,
-	"animation_reference_speed": {"walk": 0.95, "walkShoot": 0.95, "run": 2.15, "runShoot": 2.15, "crouchWalk": 0.57, "crouchWalkShoot": 0.57, "crouchRunShoot": 0.57},
+	"animation_reference_speed": {"walk": 1.74, "walkShoot": 1.74, "run": 2.56, "runShoot": 2.56, "crouchWalk": 0.60, "crouchWalkShoot": 0.60, "crouchRunShoot": 0.60},
+	"animation_reference_speed_note": "Kenney-Wert x (Eigentempo Tripo / Eigentempo Kenney), Eigentempo = Standbein-Fuss, kopflos gemessen (REFSPEED): Gehen 0,255 gegen 0,220, Rennen 0,671 gegen 0,891, Hockgang 0,098 gegen 0,145 Welteinheiten/s. So laeuft der Clip bei gleicher Figurengeschwindigkeit im selben Verhaeltnis zum Eigentempo wie heute bei Kenney.",
 	"aim_pose_bone_offsets_degrees": {},
 	"sockets": {
 		"HeadSocket": {"bone_names": ["Head"], "fallback_anchor": [0.0, 0.85, 0.0], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},
@@ -47,8 +48,9 @@
 		"LeftHandSocket": {"bone_names": ["LeftHand"], "fallback_anchor": [-0.12, 0.55, 0.05], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},
 		"BackSocket": {"bone_names": ["UpperChest", "Chest", "Spine"], "fallback_anchor": [0.0, 0.65, -0.08], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]}
 	},
-	"blaster_attachment": {"socket_name": "RightHandSocket", "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.3, 0.7], "bone_name_hint": "RightHand"},
-	"back_attachment": {"socket_name": "BackSocket", "offset": [0.0, 0.0, -0.05], "rotation_degrees": [0.0, 90.0, 0.0], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.5, 0.5], "bone_name_hint": "UpperChest"},
+	"anchor_note": "Kopflos gemessen (figur_soldat_capture_probe, SB_CAPTURE_DRY=1, Haltepose standShoot): rotation_degrees fuer alle Stufen gleich (Abweichung < 0,1 Grad), offset = Handflaechenmitte im Raum von RightHand je Stufe (Abweichung bis 0,01 > 0,005, daher je Stufe unter models.<stufe>.blaster_attachment). grip_fraction = Griffpunkt in den Waffengrenzen (x, y von unten, z von vorn = Muendung -Z), geschaetzt. Nur per Bild bestaetigen: Sitz in der Hand, Lage beim Gehen/Hocken.",
+	"blaster_attachment": {"socket_name": "RightHandSocket", "offset": [-0.0017, 0.0286, 0.0027], "rotation_degrees": [67.73, 84.28, -3.24], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.3, 0.7], "bone_name_hint": "RightHand"},
+	"back_attachment": {"socket_name": "BackSocket", "offset": [-0.0301, -0.0116, -0.0382], "rotation_degrees": [69.22, 89.24, -130.96], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.5, 0.5], "bone_name_hint": "UpperChest"},
 	"back_attachment_loadouts": ["rocket_launcher"],
 	"weapon_length_m": {"standard_rifle": 0.85, "compact_blaster": 0.55, "medictool_blaster": 0.35, "heavy_blaster": 1.05, "sniper_rifle": 1.2, "rocket_launcher": 1.15},
 	"default_weapon_length_m": 0.85,

@@ -122,8 +122,28 @@ func _section_d(view: Node, armor_id: String, friendly: bool) -> void:
 	var expected := Color.html(String(Dictionary(_data.get("team_material", {})).get("friendly_color" if friendly else "enemy_color", "")))
 	_check(material != null and bool(material.get_meta("team_friendly")) == friendly and color.is_equal_approx(expected) and bool(material.get_shader_parameter("use_mask_texture")), "D %s Team-Material mit Maske und Teamfarbe %s" % [tag, expected.to_html(false)])
 	_check(String(proxy.get_meta("worn_armor_id", "")) == armor_id and bool(proxy.get_meta("armor_model_swap", false)), "D %s Ruestung = Modelltausch (worn_armor_id %s)" % [tag, armor_id])
+	var weapon: Node3D = view.call("_find_unit_blaster_visual_node", proxy)
+	var wanted_m: float = float(weapon.get_meta("unit_weapon_length_m", -1.0)) if weapon != null else -1.0
+	var measured_m: float = _weapon_world_length(weapon) / 0.2908 if weapon != null else -1.0
+	_check(wanted_m > 0.0 and absf(measured_m - wanted_m) <= wanted_m * 0.15, "D %s Waffe in echter Laenge %.2f m (gemessen %.2f m, +-15 %%)" % [tag, wanted_m, measured_m])
 	proxy.free()
 	actor.free()
+
+
+## Laengste Achse der Waffe in Welteinheiten (Netz-Grenzen im Waffenraum mal Weltskalierung).
+func _weapon_world_length(weapon: Node3D) -> float:
+	var low := Vector3(INF, INF, INF)
+	var high := -low
+	for node in weapon.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var rel := weapon.global_transform.affine_inverse() * mi.global_transform
+		var box := mi.get_aabb()
+		for corner in 8:
+			var p := rel * box.get_endpoint(corner)
+			low = low.min(p)
+			high = high.max(p)
+	var size := (high - low) * weapon.global_basis.get_scale().x
+	return maxf(size.x, maxf(size.y, size.z))
 
 
 # ------------------------------------------------------------------ E Zielhaltung je Stufe
@@ -138,6 +158,30 @@ func _section_e(view: Node, armor_id: String) -> void:
 	var bones := int(proxy.get_meta("unit_weapon_upper_body_pose_bone_count", 0))
 	var player: AnimationPlayer = view.call("_find_unit_visual_animation_player", proxy)
 	_check(player != null and String(player.current_animation) == "standShoot" and bones >= 8, "E %s Zielhaltung standShoot treibt >= 8 Oberkoerper-Knochen (%d)" % [armor_id, bones])
+	# Muendung vor der Figur und auf Schulterhoehe; Kopfanker oben. Ueber die Knochenpose gerechnet
+	# (BoneAttachment3D zieht kopflos erst im naechsten Bild nach). Blickrichtung: Proxy-lokal -X (Kenney-Vertrag).
+	var sk: Skeleton3D = proxy.find_children("*", "Skeleton3D", true, false)[0]
+	sk.force_update_all_bone_transforms()
+	var weapon: Node3D = view.call("_find_unit_blaster_visual_node", proxy)
+	var muzzle: Node3D = weapon.get_meta("unit_muzzle_socket") if weapon != null and weapon.has_meta("unit_muzzle_socket") else null
+	var forward := proxy.global_basis * Vector3(-1.0, 0.0, 0.0)
+	var base := proxy.global_position
+	var dot := -2.0
+	var height_ratio := -1.0
+	if muzzle != null:
+		var socket := weapon.get_parent() as BoneAttachment3D
+		var bone_global: Transform3D = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(socket.bone_name if socket != null else "RightHand"))
+		var weapon_global: Transform3D = bone_global * weapon.transform
+		var muzzle_world: Vector3 = weapon_global * (weapon.global_transform.affine_inverse() * muzzle.global_position)
+		var chest: Vector3 = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("UpperChest"))).origin
+		var d := muzzle_world - chest
+		dot = Vector3(d.x, 0.0, d.z).normalized().dot(forward)
+		height_ratio = (muzzle_world.y - base.y) / TARGET_HEIGHT
+	var head_ratio := ((sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))).origin.y - base.y) / TARGET_HEIGHT
+	print("ANKER_PRUEF armor=%s muzzle_forward_dot=%.3f muzzle_height_ratio=%.3f head_ratio=%.3f" % [armor_id, dot, height_ratio, head_ratio])
+	_check(dot > 0.5, "E %s Muendung vor der Figur (dot %.2f > 0,5)" % [armor_id, dot])
+	_check(height_ratio >= 0.55 and height_ratio <= 0.85, "E %s Muendung auf Brust-/Schulterhoehe 55-85 %% (%.0f %%)" % [armor_id, height_ratio * 100.0])
+	_check(head_ratio >= 0.80 and head_ratio <= 0.95, "E %s Kopfanker (Knochen Head) bei 80-95 %% der Hoehe (%.0f %%)" % [armor_id, head_ratio * 100.0])
 	proxy.free()
 	actor.free()
 

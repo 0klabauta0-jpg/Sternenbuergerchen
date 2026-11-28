@@ -15224,7 +15224,7 @@ func _attach_unit_blaster(proxy_root: Node3D, model_root: Node3D, _model_instanc
 	_normalize_asset_model_instance(blaster_instance)
 	blaster_instance.name = "BlasterVisual_%s" % blaster_path.get_file().get_basename()
 	var attachment_entry: Dictionary = _get_unit_blaster_attachment_entry(unit_visual_entry)
-	_apply_unit_blaster_transform(blaster_instance, attachment_entry)
+	_apply_unit_blaster_transform(blaster_instance, attachment_entry, _model_instance, _get_unit_model_scale(unit_visual_entry))
 	if not _apply_unit_blaster_material(blaster_instance, attachment_entry):
 		_mark_unit_visual_loadout_error(proxy_root, unit_visual_entry)
 		return false
@@ -15456,13 +15456,65 @@ func _apply_unit_helmet_transform(helmet_instance: Node3D, attachment_entry: Dic
 	helmet_instance.scale = Vector3.ONE * _get_unit_helmet_scale(helmet_instance, model_instance, attachment_entry)
 
 
-func _apply_unit_blaster_transform(blaster_instance: Node3D, attachment_entry: Dictionary) -> void:
+func _apply_unit_blaster_transform(blaster_instance: Node3D, attachment_entry: Dictionary, model_instance: Node3D = null, model_scale: float = 1.0) -> void:
 	if blaster_instance == null:
 		return
 	blaster_instance.position = _get_vector3_from_variant(attachment_entry.get("offset", Vector3.ZERO), Vector3.ZERO)
 	blaster_instance.rotation_degrees = _get_vector3_from_variant(attachment_entry.get("rotation_degrees", Vector3.ZERO), Vector3.ZERO)
 	_apply_unit_attachment_visual_adjustment(blaster_instance, attachment_entry)
+	# Tripo-Soldaten: Waffe auf echte Laenge (Meter) im Gebaeudemassstab, Griffpunkt an die Handflaeche (offset).
+	if String(attachment_entry.get("scale_mode", "")) == "fit_world_length" and attachment_entry.has("length_m"):
+		if _fit_unit_blaster_to_world_length(blaster_instance, attachment_entry, model_instance, model_scale):
+			return
 	blaster_instance.scale = Vector3.ONE * float(attachment_entry.get("scale", 0.10))
+
+
+## Skaliert die Waffe so, dass ihre laengste Achse length_m Meter misst (units_per_meter), gemessen ueber die ganze
+## Kette Modellwurzel -> Skelett -> Knochen. Der Griffpunkt (grip_fraction innerhalb der Waffengrenzen) landet auf offset.
+func _fit_unit_blaster_to_world_length(blaster_instance: Node3D, attachment_entry: Dictionary, model_instance: Node3D, model_scale: float) -> bool:
+	var bounds: Dictionary = {"valid": false, "min": Vector3.ZERO, "max": Vector3.ZERO}
+	for child in blaster_instance.get_children():
+		_accumulate_local_visual_bounds(child, Transform3D.IDENTITY, bounds)
+	if not bool(bounds.get("valid", false)):
+		return false
+	var low: Vector3 = Vector3(bounds.get("min", Vector3.ZERO))
+	var size: Vector3 = Vector3(bounds.get("max", Vector3.ZERO)) - low
+	var raw_length: float = maxf(size.x, maxf(size.y, size.z))
+	var chain: float = model_scale * _get_unit_skeleton_chain_scale(model_instance, String(attachment_entry.get("bone_name_hint", "RightHand")))
+	if raw_length <= 0.0001 or chain <= 0.0001:
+		return false
+	var length_units: float = float(attachment_entry.get("length_m", 0.85)) * float(attachment_entry.get("units_per_meter", 0.2908))
+	var weapon_scale: float = length_units / (raw_length * chain)
+	blaster_instance.scale = Vector3.ONE * weapon_scale
+	var grip_fraction: Vector3 = _get_vector3_from_variant(attachment_entry.get("grip_fraction", Vector3(0.5, 0.3, 0.7)), Vector3(0.5, 0.3, 0.7))
+	var grip: Vector3 = low + size * grip_fraction
+	var anchor: Vector3 = _get_vector3_from_variant(attachment_entry.get("offset", Vector3.ZERO), Vector3.ZERO)
+	blaster_instance.position = anchor - Basis(blaster_instance.quaternion) * (grip * weapon_scale)
+	blaster_instance.set_meta("unit_weapon_length_m", float(attachment_entry.get("length_m", 0.85)))
+	blaster_instance.set_meta("unit_weapon_length_units", length_units)
+	return true
+
+
+## Skalierung von der Modellinstanz bis zum Knochen (Knoten bis zum Skelett, Ruhe-Skalierung des Knochens).
+## Die Figur ist beim Aufbau noch nicht im Baum, daher ueber die lokalen Transformationen.
+func _get_unit_skeleton_chain_scale(model_instance: Node3D, bone_name: String) -> float:
+	if model_instance == null:
+		return 1.0
+	var skeleton: Skeleton3D = _find_first_skeleton(model_instance)
+	if skeleton == null:
+		return 1.0
+	var chain: float = 1.0
+	var node: Node = skeleton
+	while node != null:
+		if node is Node3D:
+			chain *= (node as Node3D).scale.x
+		if node == model_instance:
+			break
+		node = node.get_parent()
+	var bone_index: int = skeleton.find_bone(bone_name)
+	if bone_index >= 0:
+		chain *= skeleton.get_bone_global_rest(bone_index).basis.get_scale().x
+	return chain
 
 
 func _apply_unit_attachment_visual_adjustment(attachment_instance: Node3D, attachment_entry: Dictionary) -> void:
