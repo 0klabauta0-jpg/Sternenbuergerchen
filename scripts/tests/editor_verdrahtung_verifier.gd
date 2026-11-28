@@ -39,6 +39,10 @@ func _run() -> void:
 	await _check_group_flow()
 	await _check_eraser_undo()
 	await _check_buildings()
+	await _check_panel_fit(Vector2i(1920, 1080))
+	await _check_panel_fit(Vector2i(1280, 720))
+	root.size = Vector2i(1920, 1080)
+	root.content_scale_size = Vector2i(1920, 1080)
 	print("EDITOR_VERDRAHTUNG passed=%d failed=%d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -349,6 +353,66 @@ func _check_eraser_undo() -> void:
 	_check(String(_tile(editor, other).object_type_id) == "e2_bodenfund" and _point(editor, "e2_crate_10_10").is_empty() and not _point(editor, "e2_loot_10_10").is_empty(), "Ueberschreiben mit Bodenfund tauscht den Anker")
 	await _press_key(KEY_Z, true)
 	_check(String(_tile(editor, other).object_type_id) == "e2_kiste" and not _point(editor, "e2_crate_10_10").is_empty() and _point(editor, "e2_loot_10_10").is_empty(), "Strg+Z stellt die Kiste samt Anker wieder her")
+	editor.queue_free()
+	await process_frame
+
+
+# --- 5: Eigenschaftsfeld bleibt im Panel, Objektzeile deutsch -------------------------------------------------------
+
+const PANEL_ENGLISH: Array = ["frontier", "ensemble", "footprint", "solid", "scene", "station", "panel", "kit", "space", "box", "map",
+	"tile", "floor", "wall", "door", "pipe", "road", "rock", "water", "ground", "object", "type", "scenario", "new"]
+
+
+func _overflowing_children(editor) -> PackedStringArray:
+	var panel := editor.get_node("UI/ObjectPanel") as Control
+	var rect: Rect2 = panel.get_global_rect()
+	var bad := PackedStringArray()
+	var stack: Array = [editor.get_node("UI/ObjectPanel/Scroll/VBox")]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			if child is Control and (child as Control).is_visible_in_tree():
+				var control := child as Control
+				var r: Rect2 = control.get_global_rect()
+				if r.size.x > 0.0 and (r.position.x < rect.position.x - 1.0 or r.end.x > rect.end.x + 1.0):
+					bad.append("%s [%s..%s] Panel [%s..%s]" % [str(control.name), str(snappedf(r.position.x, 0.1)), str(snappedf(r.end.x, 0.1)), str(snappedf(rect.position.x, 0.1)), str(snappedf(rect.end.x, 0.1))])
+			stack.append(child)
+	return bad
+
+
+func _check_panel_fit(size: Vector2i) -> void:
+	root.size = size
+	root.content_scale_size = size
+	await _settle(4)
+	var editor = await _open_editor(Vector2i(32, 32))
+	var kiste_grid := Vector2i(8, 8)
+	var posten_grid := Vector2i(20, 20)
+	for entry in [["e2_kiste", kiste_grid], ["aussenposten_templer_posten_01", posten_grid]]:
+		var type_id: String = String(entry[0])
+		var grid: Vector2i = entry[1]
+		editor.call("set_palette_type_for_authoring", type_id)
+		editor.call("set_authoring_tool", "terrain_brush")
+		editor.set("_last_painted_grid", Vector2i(-1, -1))
+		var tile = _tile(editor, grid)
+		editor.call("_apply_brush_at_world_position", tile.world_position)
+		await _settle(2)
+		editor.call("set_authoring_tool", "select")
+		editor.call("_set_selected_grid_position", grid)
+		await _settle(6)
+		var bad: PackedStringArray = _overflowing_children(editor)
+		for line in bad:
+			print("  UEBERLAUF: %s" % line)
+		_check(bad.is_empty(), "%dx%d, %s gewaehlt: jedes sichtbare Kind des Eigenschaftsfelds liegt im Panel (%d ausserhalb)" % [size.x, size.y, type_id, bad.size()])
+		var type_label := editor.get_node("UI/ObjectPanel/Scroll/VBox/TypeLabel") as Label
+		var text: String = type_label.text
+		var found := PackedStringArray()
+		for word in text.to_lower().split(" ", false):
+			var clean: String = String(word).strip_edges().trim_suffix(":").trim_suffix("|")
+			if PANEL_ENGLISH.has(clean):
+				found.append(clean)
+		_check(found.is_empty(), "%dx%d, %s: Objektzeile ohne englische Woerter ('%s' %s)" % [size.x, size.y, type_id, text, str(found)])
+		if type_id == "aussenposten_templer_posten_01":
+			_check(text.contains("Templer-Posten"), "Gebaeude zeigt seinen Bauteilnamen ('%s')" % text)
 	editor.queue_free()
 	await process_frame
 

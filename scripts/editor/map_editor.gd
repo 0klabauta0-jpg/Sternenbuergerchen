@@ -3891,7 +3891,11 @@ func _refresh_property_panel() -> void:
 		var object_type_id: String = String(tile_data.object_type_id) if tile_data.object_type_id is String else ""
 		var object_label: String = ""
 		if not object_type_id.is_empty() and _tile_catalog != null and _tile_catalog.has_type(object_type_id):
-			object_label = " | Objekt: %s" % _get_palette_type_display_name(object_type_id)
+			var object_name: String = _get_palette_type_display_name(object_type_id)
+			var info_type_id: String = _get_object_info_type_id()
+			if not _building_id_at_selected().is_empty() and not info_type_id.is_empty() and _tile_catalog.has_type(info_type_id):
+				object_name = _get_palette_type_display_name(info_type_id)
+			object_label = " | Objekt: %s" % object_name
 		if not tile_type_id.is_empty() and _tile_catalog != null and _tile_catalog.has_type(tile_type_id):
 			type_label.text = "Typ: %s%s" % [_get_palette_type_display_name(tile_type_id), object_label]
 		else:
@@ -4794,7 +4798,7 @@ func _create_default_mission_scenario():
 		{
 			"version": 1,
 			"scenario_id": scenario_id,
-			"display_name": scenario_id.capitalize(),
+			"display_name": _scenario_display_name(scenario_id),
 			"map_file_path": map_path,
 			"time_limit_seconds": 900.0,
 			"mission_slot_count_override": _get_current_map_mission_slot_count(),
@@ -4808,7 +4812,7 @@ func _create_default_mission_scenario():
 			},
 			"patrol_bindings": _build_auto_patrol_bindings(enemy_ids),
 			"briefing": {
-				"title": scenario_id.capitalize(),
+				"title": _scenario_display_name(scenario_id),
 				"summary": "Fuehre das Fireteam in den Einsatz und sichere das Zielgebiet.",
 				"minimap_mode": "terrain_only",
 				"objectives": ["Zielgebiet sichern"],
@@ -5036,6 +5040,13 @@ func _get_current_grid_size() -> Vector2i:
 	if _terrain_map_data != null and _terrain_map_data.has_method("get_grid_size"):
 		return _terrain_map_data.call("get_grid_size")
 	return DEFAULT_NEW_MAP_GRID_SIZE
+
+
+## Anzeigename eines Szenarios; nur die Anzeige, die ID bleibt unverändert.
+func _scenario_display_name(scenario_id: String) -> String:
+	if scenario_id == DEFAULT_NEW_MAP_NAME + "_scenario":
+		return "Neues Szenario"
+	return scenario_id.capitalize()
 
 
 func _build_default_scenario_id() -> String:

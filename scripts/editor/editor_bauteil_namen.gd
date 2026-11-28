@@ -5,6 +5,7 @@ extends RefCounted
 ## und unbekannte Woerter bleiben, wie sie sind. Sobald der Katalog deutsch ist, wird die Uebersetzung wirkungslos.
 
 const PHRASES: Dictionary = {
+	"Frontier Ensemble Footprint": "Gebäude-Grundfläche",
 	"Space Kit": "Raumbausatz",
 	"Water/River Tile": "Fluss-Kachel",
 	"Sand/Dirt": "Sand/Erde",

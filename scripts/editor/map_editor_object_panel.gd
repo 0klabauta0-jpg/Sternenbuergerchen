@@ -77,6 +77,10 @@ func ensure_controls() -> void:
 	if title != null:
 		title.text = "Eigenschaften"
 		TACTICAL_UI_THEME.style_section_heading(title, 18)
+	var scroll := _vbox.get_parent() as ScrollContainer
+	if scroll != null:
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint_label = Label.new()
 	_hint_label.name = "ObjectHint"
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -245,6 +249,7 @@ func _build_schema_row(field: Dictionary) -> Control:
 	label.name = "SchemaLabel_%s" % key
 	label.text = String(field.get("label", key))
 	label.custom_minimum_size = Vector2(96.0, 0.0)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(label)
 	row.set_meta("schema_key", key)
 	row.set_meta("schema_kind", kind)
@@ -283,6 +288,15 @@ func _build_schema_row(field: Dictionary) -> Control:
 			input = check
 	input.name = "SchemaInput_%s" % key
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Das Feld darf nie breiter werden als das Panel: Mindestbreite 0, lange Texte werden abgeschnitten.
+	input.custom_minimum_size.x = 0.0
+	if input is OptionButton:
+		(input as OptionButton).clip_text = true
+		(input as OptionButton).fit_to_longest_item = false
+	elif input is CheckBox:
+		(input as CheckBox).clip_text = true
+	elif input is LineEdit:
+		(input as LineEdit).expand_to_text_length = false
 	row.add_child(input)
 	return row
 
@@ -294,6 +308,12 @@ func _fill_option_button(option: OptionButton, options: Array) -> void:
 		option.add_item(String(entry.get("label", str(entry.get("value", "")))))
 		option.set_item_metadata(option.item_count - 1, entry.get("value"))
 	option.set_meta("options_signature", str(options))
+	option.fit_to_longest_item = false
+	_update_option_tooltip(option)
+
+
+func _update_option_tooltip(option: OptionButton) -> void:
+	option.tooltip_text = option.get_item_text(option.selected) if option.selected >= 0 and option.selected < option.item_count else ""
 
 
 ## Optionen eines Auswahlfeldes zum aktuellen Stand: "options_by" (haengt vom Wert eines anderen Feldes ab)
@@ -340,6 +360,7 @@ func _refresh_schema_values(tile) -> void:
 						if str(option.get_item_metadata(index)) == str(value):
 							option.select(index)
 							break
+					_update_option_tooltip(option)
 			"int", "float":
 				var spin := input as SpinBox
 				if spin != null:
@@ -376,6 +397,7 @@ func _write(key: String, value) -> void:
 
 
 func _on_enum_selected(index: int, key: String, option: OptionButton) -> void:
+	_update_option_tooltip(option)
 	_write(key, option.get_item_metadata(index))
 
 
