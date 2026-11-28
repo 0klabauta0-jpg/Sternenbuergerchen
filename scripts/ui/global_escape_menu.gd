@@ -29,6 +29,7 @@ var _quit_button: Button = null
 var _draft_settings: Dictionary = {}
 var _slider_value_labels: Dictionary = {}
 var _window_mode_option: OptionButton = null
+var _show_blood_check: CheckBox = null
 var _test_mode: bool = false
 var _quit_requested_for_tests: bool = false
 var _last_loaded_scene_path: String = ""
@@ -680,6 +681,16 @@ func _build_settings_panel() -> PanelContainer:
 	if not _window_mode_option.item_selected.is_connected(_on_window_mode_selected):
 		_window_mode_option.item_selected.connect(_on_window_mode_selected)
 
+	# Editor E2: Schalter "Blut anzeigen" (Standard an); aus = Blutflecke und Schleifspuren werden nicht gezeichnet, Hülsen bleiben.
+	_show_blood_check = CheckBox.new()
+	_show_blood_check.name = "ShowBloodCheckBox"
+	_show_blood_check.text = "Blut anzeigen"
+	_show_blood_check.custom_minimum_size = Vector2(360.0, 32.0)
+	_show_blood_check.button_pressed = true
+	vbox.add_child(_show_blood_check)
+	if not _show_blood_check.toggled.is_connected(_on_show_blood_toggled):
+		_show_blood_check.toggled.connect(_on_show_blood_toggled)
+
 	var row := HBoxContainer.new()
 	row.name = "SettingsActionRow"
 	row.add_theme_constant_override("separation", 10)
@@ -862,6 +873,8 @@ func _refresh_settings_controls() -> void:
 		var value_label := _slider_value_labels.get(key, null) as Label
 		if value_label != null:
 			value_label.text = "%d" % int(round(value))
+	if _show_blood_check != null:
+		_show_blood_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_show_blood", _draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_BLOOD, true))))
 	if _window_mode_option != null:
 		SETTINGS_SCREEN_SCRIPT.call(
 			"configure_option_button",
@@ -874,6 +887,12 @@ func _refresh_settings_controls() -> void:
 				GAME_SETTINGS_CONTRACT_SCRIPT.WINDOW_MODE_FULLSCREEN: "Vollbild",
 			}
 		)
+
+
+func _on_show_blood_toggled(pressed: bool) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_BLOOD] = pressed
+	_set_status("Settings changed")
 
 
 func _ensure_settings_draft() -> void:

@@ -3,6 +3,10 @@ extends RefCounted
 const ENEMY_TEAM_TACTICS_PROFILE_SCRIPT: GDScript = preload("res://scripts/tactical/enemy_team_tactics_profile.gd")
 const DEFAULT_SCENARIO_DIR: String = "res://data/mission_scenarios"
 const SCENARIO_POSITION_META: String = "__position__"
+## Editor E2: Gegnergruppen (Zahl, Ausrüstung, Verhalten) und Anbindung der Objekt-Eigenschaften an Karte und Szenario.
+const BESTUECKEN: GDScript = preload("res://scripts/editor/editor_bestuecken.gd")
+const OBJECT_PROPERTIES: GDScript = preload("res://scripts/editor/editor_object_properties.gd")
+const E2_GROUP_ID_PREFIX: String = "gruppe_"
 
 var _host: Node = null
 
@@ -36,7 +40,7 @@ func ensure_controls() -> void:
 
 		var title_label := Label.new()
 		title_label.name = "ScenarioTitleLabel"
-		title_label.text = "Mission Scenario"
+		title_label.text = "Einsatz-Szenario"
 		scenario_panel.add_child(title_label)
 
 		var toolbar := HBoxContainer.new()
@@ -46,22 +50,22 @@ func ensure_controls() -> void:
 
 		var load_button := Button.new()
 		load_button.name = "ScenarioLoadButton"
-		load_button.text = "Load"
+		load_button.text = "Laden"
 		toolbar.add_child(load_button)
 
 		var save_button := Button.new()
 		save_button.name = "ScenarioSaveButton"
-		save_button.text = "Save"
+		save_button.text = "Speichern"
 		toolbar.add_child(save_button)
 
 		var save_as_button := Button.new()
 		save_as_button.name = "ScenarioSaveAsButton"
-		save_as_button.text = "Save As"
+		save_as_button.text = "Speichern unter"
 		toolbar.add_child(save_as_button)
 
 		var live_test_button := Button.new()
 		live_test_button.name = "ScenarioLiveTestButton"
-		live_test_button.text = "Live Test"
+		live_test_button.text = "Probespiel"
 		toolbar.add_child(live_test_button)
 
 		var path_label := Label.new()
@@ -76,40 +80,42 @@ func ensure_controls() -> void:
 
 		_add_line_edit_row(scenario_panel, "ScenarioIdRow", "ID:", "ScenarioIdLineEdit")
 		_add_line_edit_row(scenario_panel, "ScenarioNameRow", "Name:", "ScenarioNameLineEdit")
-		_add_option_row(scenario_panel, "ScenarioObjectiveRow", "Obj:", "ScenarioObjectiveOption", "ScenarioObjectiveTileButton", "Use Tile")
+		_add_option_row(scenario_panel, "ScenarioObjectiveRow", "Ziel:", "ScenarioObjectiveOption", "ScenarioObjectiveTileButton", "Feld nehmen")
 		_add_spinbox_row(scenario_panel, "ScenarioCaptureRadiusRow", "Radius:", "ScenarioCaptureRadiusSpinBox", 1.0, 1000.0, 1.0)
-		_add_spinbox_row(scenario_panel, "ScenarioTimeLimitRow", "Time:", "ScenarioTimeLimitSpinBox", 0.0, 7200.0, 30.0)
-		_add_line_edit_row(scenario_panel, "ScenarioEnemyIdsRow", "Enemies:", "ScenarioEnemyIdsLineEdit")
-		_add_option_row(scenario_panel, "ScenarioSpawnRow", "Spawn:", "ScenarioSpawnOption", "ScenarioSpawnTileButton", "Use Tile")
-		_add_select_row(scenario_panel, "ScenarioEnemyTacticProfileRow", "Tactic:", "ScenarioEnemyTacticProfileOption")
-		_add_select_row(scenario_panel, "ScenarioEnemySecurityModeRow", "Security:", "ScenarioEnemySecurityModeOption")
-		_add_select_row(scenario_panel, "ScenarioEnemyFacingRow", "Facing:", "ScenarioEnemyFacingOption")
-		_add_select_row(scenario_panel, "ScenarioEnemyHeavyRoleRow", "Heavy:", "ScenarioEnemyHeavyRoleOption")
-		_add_select_row(scenario_panel, "ScenarioEnemyATWeaponRow", "AT Wpn:", "ScenarioEnemyATWeaponOption")
-		_add_select_row(scenario_panel, "ScenarioAirAssetRiskRow", "AirRisk:", "ScenarioAirAssetRiskOption")
-		_add_select_row(scenario_panel, "ScenarioLZThreatZoneRow", "LZ Risk:", "ScenarioLZThreatZoneOption")
-		_add_select_row(scenario_panel, "ScenarioCommIntensityRow", "Comms:", "ScenarioCommIntensityOption")
-		_add_spinbox_row(scenario_panel, "ScenarioWaveCountRow", "Waves:", "ScenarioWaveCountSpinBox", 0.0, 20.0, 1.0)
-		_add_spinbox_row(scenario_panel, "ScenarioUnitsPerWaveRow", "Per Wave:", "ScenarioUnitsPerWaveSpinBox", 1.0, 20.0, 1.0)
-		_add_spinbox_row(scenario_panel, "ScenarioFirstWaveDelayRow", "First:", "ScenarioFirstWaveDelaySpinBox", 0.0, 900.0, 1.0)
-		_add_spinbox_row(scenario_panel, "ScenarioWaveDelayRow", "Delay:", "ScenarioWaveDelaySpinBox", 0.0, 1800.0, 1.0)
+		_add_spinbox_row(scenario_panel, "ScenarioTimeLimitRow", "Zeit:", "ScenarioTimeLimitSpinBox", 0.0, 7200.0, 30.0)
+		_add_line_edit_row(scenario_panel, "ScenarioEnemyIdsRow", "Gegner:", "ScenarioEnemyIdsLineEdit")
+		_add_option_row(scenario_panel, "ScenarioSpawnRow", "Start:", "ScenarioSpawnOption", "ScenarioSpawnTileButton", "Feld nehmen")
+		_add_select_row(scenario_panel, "ScenarioEnemyTacticProfileRow", "Taktik:", "ScenarioEnemyTacticProfileOption")
+		_add_select_row(scenario_panel, "ScenarioEnemySecurityModeRow", "Sicherung:", "ScenarioEnemySecurityModeOption")
+		_add_select_row(scenario_panel, "ScenarioEnemyFacingRow", "Blickrichtung:", "ScenarioEnemyFacingOption")
+		_add_select_row(scenario_panel, "ScenarioEnemyHeavyRoleRow", "Schwer:", "ScenarioEnemyHeavyRoleOption")
+		_add_select_row(scenario_panel, "ScenarioEnemyATWeaponRow", "Panzerabwehr:", "ScenarioEnemyATWeaponOption")
+		_add_select_row(scenario_panel, "ScenarioAirAssetRiskRow", "Luftrisiko:", "ScenarioAirAssetRiskOption")
+		_add_select_row(scenario_panel, "ScenarioLZThreatZoneRow", "Landezone-Gefahr:", "ScenarioLZThreatZoneOption")
+		_add_select_row(scenario_panel, "ScenarioCommIntensityRow", "Funk:", "ScenarioCommIntensityOption")
+		_add_spinbox_row(scenario_panel, "ScenarioWaveCountRow", "Wellen:", "ScenarioWaveCountSpinBox", 0.0, 20.0, 1.0)
+		_add_spinbox_row(scenario_panel, "ScenarioUnitsPerWaveRow", "Je Welle:", "ScenarioUnitsPerWaveSpinBox", 1.0, 20.0, 1.0)
+		_add_spinbox_row(scenario_panel, "ScenarioFirstWaveDelayRow", "Erste:", "ScenarioFirstWaveDelaySpinBox", 0.0, 900.0, 1.0)
+		_add_spinbox_row(scenario_panel, "ScenarioWaveDelayRow", "Pause:", "ScenarioWaveDelaySpinBox", 0.0, 1800.0, 1.0)
 
 		var patrol_row := HBoxContainer.new()
 		patrol_row.name = "ScenarioPatrolBindingsRow"
 		patrol_row.add_theme_constant_override("separation", 4)
 		scenario_panel.add_child(patrol_row)
 		var patrol_label := Label.new()
-		patrol_label.text = "Patrol:"
+		patrol_label.text = "Streife:"
 		patrol_row.add_child(patrol_label)
 		var patrol_line_edit := LineEdit.new()
 		patrol_line_edit.name = "ScenarioPatrolBindingsLineEdit"
-		patrol_line_edit.placeholder_text = "enemy_delta:enemy_delta"
+		patrol_line_edit.placeholder_text = "gegner_kennung:streifenweg"
 		patrol_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		patrol_row.add_child(patrol_line_edit)
 		var auto_bind_button := Button.new()
 		auto_bind_button.name = "ScenarioAutoBindButton"
-		auto_bind_button.text = "Auto"
+		auto_bind_button.text = "Automatisch"
 		patrol_row.add_child(auto_bind_button)
+
+		_build_groups_section(scenario_panel)
 
 		var info_label := Label.new()
 		info_label.name = "ScenarioInfoLabel"
@@ -120,22 +126,22 @@ func ensure_controls() -> void:
 	if load_dialog == null:
 		load_dialog = FileDialog.new()
 		load_dialog.name = "ScenarioLoadDialog"
-		load_dialog.title = "Load Mission Scenario"
+		load_dialog.title = "Einsatz-Szenario laden"
 		load_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		load_dialog.access = FileDialog.ACCESS_RESOURCES
 		load_dialog.current_dir = DEFAULT_SCENARIO_DIR
-		load_dialog.filters = PackedStringArray(["*.json ; JSON mission scenario"])
+		load_dialog.filters = PackedStringArray(["*.json ; JSON-Einsatz-Szenario"])
 		ui_root.add_child(load_dialog)
 
 	var save_dialog := ui_root.get_node_or_null("ScenarioSaveAsDialog") as FileDialog
 	if save_dialog == null:
 		save_dialog = FileDialog.new()
 		save_dialog.name = "ScenarioSaveAsDialog"
-		save_dialog.title = "Save Mission Scenario"
+		save_dialog.title = "Einsatz-Szenario speichern"
 		save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 		save_dialog.access = FileDialog.ACCESS_RESOURCES
 		save_dialog.current_dir = DEFAULT_SCENARIO_DIR
-		save_dialog.filters = PackedStringArray(["*.json ; JSON mission scenario"])
+		save_dialog.filters = PackedStringArray(["*.json ; JSON-Einsatz-Szenario"])
 		ui_root.add_child(save_dialog)
 
 	connect_signals()
@@ -202,6 +208,8 @@ func connect_signals() -> void:
 		if option_button != null and not option_button.item_selected.is_connected(_on_option_selected):
 			option_button.item_selected.connect(_on_option_selected)
 
+	_connect_groups_signals()
+
 	var load_dialog: FileDialog = _host.get_node_or_null("UI/ScenarioLoadDialog") as FileDialog if _host != null else null
 	if load_dialog != null and not load_dialog.file_selected.is_connected(_on_load_file_selected):
 		load_dialog.file_selected.connect(_on_load_file_selected)
@@ -223,6 +231,8 @@ func refresh() -> void:
 	_host.set("_is_refreshing_scenario_controls", true)
 	_refresh_marker_options()
 	_refresh_enemy_tactics_options()
+	_refresh_groups_section()
+	bind_object_properties()
 
 	var path_label := panel.get_node_or_null("ScenarioPathLabel") as Label
 	var map_label := panel.get_node_or_null("ScenarioMapLabel") as Label
@@ -238,9 +248,9 @@ func refresh() -> void:
 	var wave_delay_spinbox := get_spinbox("ScenarioWaveDelaySpinBox")
 	var info_label := panel.get_node_or_null("ScenarioInfoLabel") as Label
 	if path_label != null:
-		path_label.text = "Scenario: %s%s" % [_get_current_scenario_path() if not _get_current_scenario_path().is_empty() else "(new)", " *" if _is_scenario_dirty() else ""]
+		path_label.text = "Szenario: %s%s" % [_get_current_scenario_path() if not _get_current_scenario_path().is_empty() else "(neu)", " *" if _is_scenario_dirty() else ""]
 	if map_label != null:
-		map_label.text = "Map: %s" % (_get_current_map_path() if not _get_current_map_path().is_empty() else "(unsaved)")
+		map_label.text = "Karte: %s" % (_get_current_map_path() if not _get_current_map_path().is_empty() else "(nicht gespeichert)")
 	if id_line_edit != null:
 		id_line_edit.text = String(scenario.get("scenario_id"))
 	if name_line_edit != null:
@@ -321,7 +331,12 @@ func sync_from_controls() -> void:
 			"display_name": "Test Contacts",
 			"team_id": "team_bravo",
 		}
-	group["enemy_ids"] = Array(enemy_ids)
+	# Editor E2: Nur übernehmen, wenn das Feld wirklich geändert wurde. Sonst würden bei mehreren Gruppen (auch denen aus dem
+	# Bereich "Gegnergruppen") alle Gegnerkennungen in die erste Gruppe wandern.
+	var shown_enemy_ids_text: String = ", ".join(scenario.call("get_enemy_ids"))
+	var typed_enemy_ids_text: String = enemy_ids_line_edit.text.strip_edges() if enemy_ids_line_edit != null else shown_enemy_ids_text
+	if typed_enemy_ids_text != shown_enemy_ids_text or Array(group.get("enemy_ids", [])).is_empty():
+		group["enemy_ids"] = Array(enemy_ids)
 	group["team_id"] = String(group.get("team_id", "team_bravo")).strip_edges()
 	if String(group.get("group_id", "")).strip_edges().is_empty():
 		group["group_id"] = "red_test_group"
@@ -535,7 +550,7 @@ func _populate_marker_option(option_button: OptionButton, selected_marker_id: St
 		option_button.add_item(selected_marker_id)
 		option_button.set_item_metadata(option_button.item_count - 1, selected_marker_id)
 		selected_index = option_button.item_count - 1
-	option_button.add_item("Position")
+	option_button.add_item("Eigene Position")
 	option_button.set_item_metadata(option_button.item_count - 1, SCENARIO_POSITION_META)
 	if previous_selection == SCENARIO_POSITION_META:
 		selected_index = option_button.item_count - 1
@@ -615,14 +630,14 @@ func _on_use_objective_tile_pressed() -> void:
 	var scenario = _host.call("_ensure_mission_scenario")
 	if scenario == null:
 		return
-	var position = _host.call("_get_required_selected_tile_world_position", "Select a tile first for the objective.")
+	var position = _host.call("_get_required_selected_tile_world_position", "Zuerst ein Feld für das Einsatzziel wählen.")
 	if position == null:
 		return
 	var objective: Dictionary = Dictionary(scenario.get("objective")).duplicate(true)
 	objective.erase("marker_id")
 	objective["position"] = Vector2(position)
 	scenario.set("objective", objective)
-	_host.set("_scenario_feedback_text", "Objective position set.")
+	_host.set("_scenario_feedback_text", "Position des Einsatzziels gesetzt.")
 	_host.call("_mark_scenario_dirty", true)
 	refresh()
 
@@ -631,7 +646,7 @@ func _on_use_spawn_tile_pressed() -> void:
 	var scenario = _host.call("_ensure_mission_scenario")
 	if scenario == null:
 		return
-	var position = _host.call("_get_required_selected_tile_world_position", "Select a tile first for the enemy spawn.")
+	var position = _host.call("_get_required_selected_tile_world_position", "Zuerst ein Feld für den Gegnerstart wählen.")
 	if position == null:
 		return
 	var groups: Array = Array(scenario.get("enemy_groups")).duplicate(true)
@@ -650,7 +665,7 @@ func _on_use_spawn_tile_pressed() -> void:
 	else:
 		groups[0] = group
 	scenario.set("enemy_groups", groups)
-	_host.set("_scenario_feedback_text", "Enemy spawn position set.")
+	_host.set("_scenario_feedback_text", "Startposition der Gegner gesetzt.")
 	_host.call("_mark_scenario_dirty", true)
 	refresh()
 
@@ -662,7 +677,7 @@ func _on_auto_bind_pressed() -> void:
 	sync_from_controls()
 	var enemy_ids: PackedStringArray = scenario.call("get_enemy_ids")
 	scenario.set("patrol_bindings", _host.call("_build_auto_patrol_bindings", enemy_ids))
-	_host.set("_scenario_feedback_text", "Patrol bindings refreshed.")
+	_host.set("_scenario_feedback_text", "Streifenbindungen erneuert.")
 	_host.call("_mark_scenario_dirty", true)
 	refresh()
 
@@ -673,6 +688,202 @@ func _on_load_file_selected(path: String) -> void:
 
 func _on_save_as_file_selected(path: String) -> void:
 	_host.call("save_mission_scenario_from_editor", path)
+
+
+## Editor E2: sagt der Schnittstelle der Objekt-Eigenschaften, in welche Karte und welches Szenario sie schreibt.
+func bind_object_properties() -> void:
+	if _host == null:
+		return
+	OBJECT_PROPERTIES.call("bind", _host.get("_terrain_map_data"), _host.get("_mission_scenario"))
+
+
+# ---------------------------------------------------------------- Gegnergruppen (Editor E2)
+
+func _build_groups_section(scenario_panel: VBoxContainer) -> void:
+	var title := Label.new()
+	title.name = "E2GroupsTitleLabel"
+	title.text = "Gegnergruppen"
+	scenario_panel.add_child(title)
+	_add_select_row(scenario_panel, "E2GroupRow", "Gruppe:", "E2GroupOption")
+	_add_spinbox_row(scenario_panel, "E2GroupCountRow", "Zahl:", "E2GroupCountSpinBox", 1.0, float(BESTUECKEN.MAX_GROUP_SIZE), 1.0)
+	_add_select_row(scenario_panel, "E2GroupWeaponRow", "Waffe:", "E2GroupWeaponOption")
+	_add_select_row(scenario_panel, "E2GroupArmorRow", "Rüstung:", "E2GroupArmorOption")
+	_add_select_row(scenario_panel, "E2GroupBehaviorRow", "Verhalten:", "E2GroupBehaviorOption")
+	_add_select_row(scenario_panel, "E2GroupPatrolRow", "Streife:", "E2GroupPatrolOption")
+	var buttons := HBoxContainer.new()
+	buttons.name = "E2GroupButtonRow"
+	buttons.add_theme_constant_override("separation", 4)
+	scenario_panel.add_child(buttons)
+	var add_button := Button.new()
+	add_button.name = "E2GroupAddButton"
+	add_button.text = "Gruppe am gewählten Feld"
+	buttons.add_child(add_button)
+	var remove_button := Button.new()
+	remove_button.name = "E2GroupRemoveButton"
+	remove_button.text = "Gruppe entfernen"
+	buttons.add_child(remove_button)
+
+
+func _connect_groups_signals() -> void:
+	var add_button := get_button("E2GroupAddButton")
+	if add_button != null and not add_button.pressed.is_connected(_on_group_add_pressed):
+		add_button.pressed.connect(_on_group_add_pressed)
+	var remove_button := get_button("E2GroupRemoveButton")
+	if remove_button != null and not remove_button.pressed.is_connected(_on_group_remove_pressed):
+		remove_button.pressed.connect(_on_group_remove_pressed)
+	var group_option := get_option_button("E2GroupOption")
+	if group_option != null and not group_option.item_selected.is_connected(_on_group_selected):
+		group_option.item_selected.connect(_on_group_selected)
+	var count_box := get_spinbox("E2GroupCountSpinBox")
+	if count_box != null and not count_box.value_changed.is_connected(_on_group_value_changed):
+		count_box.value_changed.connect(_on_group_value_changed)
+	for option_name in ["E2GroupWeaponOption", "E2GroupArmorOption", "E2GroupBehaviorOption", "E2GroupPatrolOption"]:
+		var option := get_option_button(option_name)
+		if option != null and not option.item_selected.is_connected(_on_group_option_changed):
+			option.item_selected.connect(_on_group_option_changed)
+
+
+func _fill_option(option: OptionButton, options: Array, selected_value: String) -> void:
+	if option == null:
+		return
+	option.clear()
+	var selected_index: int = 0
+	for entry_variant in options:
+		var entry: Dictionary = entry_variant
+		option.add_item(String(entry.get("label", entry.get("value", ""))))
+		option.set_item_metadata(option.item_count - 1, String(entry.get("value", "")))
+		if String(entry.get("value", "")) == selected_value:
+			selected_index = option.item_count - 1
+	if option.item_count > 0:
+		option.select(selected_index)
+
+
+func _refresh_groups_section() -> void:
+	var group_option := get_option_button("E2GroupOption")
+	if group_option == null or _host == null:
+		return
+	var scenario = _host.get("_mission_scenario")
+	if scenario == null:
+		return
+	var previous: String = _get_selected_metadata("E2GroupOption")
+	var entries: Array = []
+	for group_variant in Array(scenario.get("enemy_groups")):
+		var group: Dictionary = group_variant
+		var group_id: String = String(group.get("group_id", ""))
+		entries.append({"value": group_id, "label": "%s (%d)" % [group_id, Array(group.get("enemy_ids", [])).size()]})
+	_fill_option(group_option, entries, previous)
+	var selected_id: String = _get_selected_metadata("E2GroupOption")
+	var values: Dictionary = BESTUECKEN.call("read_group", scenario, selected_id)
+	var count_box := get_spinbox("E2GroupCountSpinBox")
+	if count_box != null:
+		count_box.value = int(values.get("zahl", 2))
+	_fill_option(get_option_button("E2GroupWeaponOption"), BESTUECKEN.WEAPON_ITEMS, String(values.get("waffe", "rifle")))
+	_fill_option(get_option_button("E2GroupArmorOption"), BESTUECKEN.ENEMY_ARMOR, String(values.get("ruestung", "medium")))
+	_fill_option(get_option_button("E2GroupBehaviorOption"), BESTUECKEN.VERHALTEN, String(values.get("verhalten", "wache")))
+	_fill_option(get_option_button("E2GroupPatrolOption"), OBJECT_PROPERTIES.call("get_patrol_path_options"), String(values.get("streife_weg", "")))
+	var has_group: bool = not selected_id.is_empty()
+	for control_name in ["E2GroupCountSpinBox"]:
+		var spin := get_spinbox(control_name)
+		if spin != null:
+			spin.editable = has_group
+	for option_name in ["E2GroupWeaponOption", "E2GroupArmorOption", "E2GroupBehaviorOption", "E2GroupPatrolOption"]:
+		var option := get_option_button(option_name)
+		if option != null:
+			option.disabled = not has_group
+	var remove_button := get_button("E2GroupRemoveButton")
+	if remove_button != null:
+		remove_button.disabled = not has_group
+
+
+func _read_group_controls() -> Dictionary:
+	var count_box := get_spinbox("E2GroupCountSpinBox")
+	return {
+		"zahl": int(count_box.value) if count_box != null else 2,
+		"waffe": _get_selected_metadata("E2GroupWeaponOption"),
+		"ruestung": _get_selected_metadata("E2GroupArmorOption"),
+		"verhalten": _get_selected_metadata("E2GroupBehaviorOption"),
+		"streife_weg": _get_selected_metadata("E2GroupPatrolOption"),
+	}
+
+
+func _group_position(scenario, group_id: String) -> Vector2:
+	for group_variant in Array(scenario.get("enemy_groups")):
+		var group: Dictionary = group_variant
+		if String(group.get("group_id", "")) == group_id:
+			if group.has("spawn_position"):
+				return Vector2(group.get("spawn_position"))
+			break
+	return Vector2.ZERO
+
+
+func _on_group_selected(_index: int) -> void:
+	if _host == null or bool(_host.get("_is_refreshing_scenario_controls")):
+		return
+	_host.set("_is_refreshing_scenario_controls", true)
+	_refresh_groups_section()
+	_host.set("_is_refreshing_scenario_controls", false)
+
+
+func _on_group_value_changed(_value: float) -> void:
+	_apply_group_controls()
+
+
+func _on_group_option_changed(_index: int) -> void:
+	_apply_group_controls()
+
+
+func _apply_group_controls() -> void:
+	if _host == null or bool(_host.get("_is_refreshing_scenario_controls")):
+		return
+	var scenario = _host.call("_ensure_mission_scenario")
+	var group_id: String = _get_selected_metadata("E2GroupOption")
+	if scenario == null or group_id.is_empty():
+		return
+	BESTUECKEN.call("write_group", _host.get("_terrain_map_data"), scenario, group_id, _group_position(scenario, group_id), _read_group_controls())
+	_host.set("_scenario_feedback_text", "Gegnergruppe geändert.")
+	_host.call("_mark_scenario_dirty", true)
+	refresh()
+
+
+func _on_group_add_pressed() -> void:
+	var scenario = _host.call("_ensure_mission_scenario")
+	if scenario == null:
+		return
+	var position = _host.call("_get_required_selected_tile_world_position", "Zuerst ein Feld für den Startpunkt der Gruppe wählen.")
+	if position == null:
+		return
+	var number: int = 1
+	var known: Dictionary = {}
+	for group_variant in Array(scenario.get("enemy_groups")):
+		known[String(Dictionary(group_variant).get("group_id", ""))] = true
+	while known.has("%s%02d" % [E2_GROUP_ID_PREFIX, number]):
+		number += 1
+	var group_id: String = "%s%02d" % [E2_GROUP_ID_PREFIX, number]
+	var values: Dictionary = BESTUECKEN.call("read_group", scenario, group_id)
+	BESTUECKEN.call("write_group", _host.get("_terrain_map_data"), scenario, group_id, Vector2(position), values)
+	_host.set("_scenario_feedback_text", "Gegnergruppe %s hinzugefügt." % group_id)
+	_host.call("_mark_scenario_dirty", true)
+	refresh()
+
+
+func _on_group_remove_pressed() -> void:
+	var scenario = _host.call("_ensure_mission_scenario")
+	var group_id: String = _get_selected_metadata("E2GroupOption")
+	if scenario == null or group_id.is_empty():
+		return
+	var groups: Array = []
+	for group_variant in Array(scenario.get("enemy_groups")):
+		if String(Dictionary(group_variant).get("group_id", "")) != group_id:
+			groups.append(group_variant)
+	scenario.set("enemy_groups", groups)
+	var bindings: Array = []
+	for binding_variant in Array(scenario.get("patrol_bindings")):
+		if String(Dictionary(binding_variant).get("target_id", "")) != group_id:
+			bindings.append(binding_variant)
+	scenario.set("patrol_bindings", bindings)
+	_host.set("_scenario_feedback_text", "Gegnergruppe %s entfernt." % group_id)
+	_host.call("_mark_scenario_dirty", true)
+	refresh()
 
 
 func _get_current_map_path() -> String:

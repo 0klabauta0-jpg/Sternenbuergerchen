@@ -153,7 +153,7 @@ func _test_catalog() -> void:
 		if bool(entry.get("palette_visible", true)):
 			visible_count += 1
 	_check(unknown_group == 0, "jeder Eintrag liegt in einer der neun Gruppen")
-	_check(visible_count == 123, "123 sichtbare Eintraege (121 behalten + Wrack + Brueckendeck), gezaehlt: %d" % visible_count)
+	_check(visible_count == 138, "138 sichtbare Eintraege (123 aus E1 + 15 aus Editor E2), gezaehlt: %d" % visible_count)
 	var wreck: Dictionary = catalog.get_type("resource_wreck_solid")
 	var deck: Dictionary = catalog.get_type("glut_bridge_deck")
 	_check(not wreck.is_empty() and bool(wreck.get("palette_visible", true)), "Wrack ist sichtbar im Katalog")
@@ -170,7 +170,7 @@ func _test_catalog() -> void:
 	for group_id in EXPECTED_GROUPS:
 		group_counts[group_id] = _visible_ids_of_group(catalog, group_id).size()
 	print("Gruppen sichtbar: ", JSON.stringify(group_counts))
-	_check(int(group_counts.get("einheiten_gegner", -1)) == 0 and int(group_counts.get("auftrag", -1)) == 0, "Einheiten und Gegner / Auftrag sind leer (E2 fuellt sie)")
+	_check(int(group_counts.get("einheiten_gegner", -1)) == 1 and int(group_counts.get("auftrag", -1)) == 9, "Einheiten und Gegner (1) / Auftrag (9) sind von E2 gefuellt")
 
 
 func _group_buttons(editor) -> PackedStringArray:
@@ -227,7 +227,7 @@ func _test_editor_palette() -> void:
 			expected_buttons.append(group_id)
 	var buttons: PackedStringArray = _group_buttons(editor)
 	_check(buttons == expected_buttons, "Gruppenknoepfe in Reihenfolge: %s" % ", ".join(buttons))
-	_check(not buttons.has("einheiten_gegner") and not buttons.has("auftrag"), "leere Gruppen erzeugen keinen Knopf")
+	_check(buttons.has("einheiten_gegner") and buttons.has("auftrag"), "gefuellte E2-Gruppen haben einen Knopf")
 	for group_id in expected_buttons:
 		if group_id == "all":
 			continue
