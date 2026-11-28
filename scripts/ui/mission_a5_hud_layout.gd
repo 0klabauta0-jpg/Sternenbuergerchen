@@ -5,6 +5,7 @@ extends RefCounted
 const THEME := preload("res://scripts/ui/tactical_ui_theme.gd")
 const LAYOUT := preload("res://scripts/meta/drop_light_layout_contract.gd")
 const ICONS := preload("res://scripts/ui/native_ui_icons.gd")
+const FUNK_UI := preload("res://scripts/ui/funk_schalter_ui.gd")
 const TARGET_ICON := preload("res://Assets/curated/kenney/tactical_icons/target_marker.png")
 const BASE := "../TacticalUI/BottomDock/BottomMargin/BottomRow/"
 const GRID := BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid"
@@ -670,7 +671,7 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	THEME.style_section_heading(identity, font_size + 2)
 	identity.max_lines_visible = 1
 	identity.add_theme_color_override("font_color", THEME.COLOR_BORDER_SELECTED)
-	_place(identity, Rect2(rect.position + Vector2(10, 8), Vector2(rect.size.x - 164, 26)))
+	_place(identity, Rect2(rect.position + Vector2(10, 8), Vector2(rect.size.x - 196, 26)))
 	var summary := _ensure_label(team, "A5TeamSummary", font_size - 1)
 	summary.max_lines_visible = 1
 	_place(summary, Rect2(params.position + Vector2(8, inset), Vector2(336, 24)))
@@ -687,7 +688,12 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	_place(selector, Rect2(params.position + Vector2(100, inset + 82), Vector2(244, 28)))
 	var details := team.get_node("A5DetailsButton") as Button
 	details.add_theme_font_size_override("font_size", font_size - 1)
-	_place(details, Rect2(rect.position + Vector2(rect.size.x - 144, 8), Vector2(76, 24)))
+	# Kopfzeile von rechts: „Alle“ (52) | „Details“ (56) | Funk-Knopf (54), je 4 px Abstand.
+	_place(details, Rect2(rect.position + Vector2(rect.size.x - 124, 8), Vector2(56, 24)))
+	# Funk Paket 5: Knopf (An, Minimiert, Aus für den ausgewählten Trupp) ganz rechts in der Kopfzeile, frei neben „Details“.
+	var funk_switch := team.get_node_or_null(FUNK_UI.SWITCH_NAME) as Button
+	if funk_switch != null:
+		_place(funk_switch, Rect2(rect.position + Vector2(rect.size.x - 182.0, 8), FUNK_UI.SWITCH_SIZE))
 	var all := controller.get_node_or_null(BASE + "FireteamPanel/FireteamMargin/FireteamVBox/FireteamHeaderRow/AllFireteamsButton") as Button
 	if all != null:
 		all.add_theme_font_size_override("font_size", font_size - 1)
@@ -772,6 +778,10 @@ static func _ensure_team_controls(controller: Node, team: PanelContainer, layer:
 		team.add_child(selector)
 		THEME.style_command_button(selector)
 		selector.add_theme_font_size_override("font_size", 14)
+	if team.get_node_or_null(FUNK_UI.SWITCH_NAME) == null:
+		var funk_button: Button = FUNK_UI.build_switch()
+		funk_button.pressed.connect(Callable(controller, "_on_funk_band_switch_pressed"))
+		team.add_child(funk_button)
 	if team.get_node_or_null("A5DetailsButton") == null:
 		var button := Button.new()
 		button.name = "A5DetailsButton"

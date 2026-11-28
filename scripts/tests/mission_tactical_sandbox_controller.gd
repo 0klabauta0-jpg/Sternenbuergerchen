@@ -194,6 +194,11 @@ const FUNK_SAETZE_SCRIPT: GDScript = preload("res://scripts/tactical/funk_saetze
 const PERSONALITY_CATALOG_SCRIPT: GDScript = preload("res://scripts/meta/personality_catalog.gd")
 const FUNK_CHARACTER_GAMEPLAY_RESOLVER_SCRIPT: GDScript = preload("res://scripts/meta/character_gameplay_resolver.gd")
 const FUNK_BAND_PORTRAITS_PATH: String = "../TacticalUI/BottomDock/BottomMargin/BottomRow/FireteamPanel/A5TeamPortraits"
+const FUNK_BAND_PANEL_PATH: String = "../TacticalUI/BottomDock/BottomMargin/BottomRow/FireteamPanel"
+const FUNK_SCHALTER_UI_SCRIPT: GDScript = preload("res://scripts/ui/funk_schalter_ui.gd")
+## Minimiert: so lange bleibt das Symbol stehen, und so lange zeigt Darüberfahren oder Klick den Satz.
+const FUNK_NOTE_LIFETIME_MSEC: int = 14000
+const FUNK_REVEAL_MSEC: int = 4000
 const HOVER_SCROLL_BEHAVIOR_SCRIPT: GDScript = preload("res://scripts/ui/hover_scroll_behavior.gd")
 const FTL_READINESS_GAUGE_SCRIPT: GDScript = preload("res://scripts/ui/ftl_readiness_gauge.gd")
 const FIRETEAM_MEMBER_STATUS_ROW_SCRIPT: GDScript = preload("res://scripts/ui/fireteam_member_status_row.gd")
@@ -571,6 +576,13 @@ var _npc_thought_peek_active_last_frame: bool = false
 var _npc_thought_bubble_refresh_msec: int = 0
 var _funk_band_lines: RefCounted = null
 var _funk_band_labels_shown: bool = false
+## Funk Paket 5: Stufe je Trupp für diese Sitzung (Vorrang vor der allgemeinen Einstellung), Symbole für "Minimiert".
+var _funk_team_override: Dictionary = {}   # fireteam_id -> "an" | "minimiert" | "aus"
+var _funk_notes: Dictionary = {}           # "ftl:<trupp>" | "mem:<unit_id>" -> {text, important, until_msec, fireteam_id, unit_id, payload}
+var _funk_reveal_until: Dictionary = {}    # Notizschlüssel -> Ende des Zeigens (ms)
+var _funk_icons_shown: bool = false         # Symbole an den Karten
+var _funk_band_icons_shown: bool = false    # Symbole an den Bildern im Band
+var _funk_switch_signature: String = ""
 var _last_command_text: String = "AWAITING INPUT"
 var _last_mission_interaction_use_intent_snapshot: Dictionary = {}
 var _network_mission_interaction_feedback: Dictionary = {}
@@ -5676,8 +5688,17 @@ func _apply_native_a5_fireteam_card(card: Control, fireteam_id: String, units: A
 		if child is Control:
 			(child as Control).visible = child.name in ["HeaderRow", "FireteamMemberPortraitStrip", "StageLabel"]
 	for child in header.get_children():
-		if child is Control:
-			(child as Control).visible = child.name in ["TitleEdit", "A5MemberCount", "A5SelectionMarker"]
+		if child is Control and child.name != FUNK_SCHALTER_UI_SCRIPT.ICON_NAME:
+			(child as Control).visible = child.name in ["TitleEdit", "A5MemberCount", "A5SelectionMarker", FUNK_SCHALTER_UI_SCRIPT.SWITCH_NAME]
+	# Funk Paket 5: kleiner Knopf rechts in der Kopfzeile (An, Minimiert, Aus für diesen Trupp). Er ist ein eigener Knopf in der
+	# Zeile (kein Aufsatz), überdeckt also nichts; Klicks daneben erreichen weiter die Karte.
+	var funk_switch := header.get_node_or_null(FUNK_SCHALTER_UI_SCRIPT.SWITCH_NAME) as Button
+	if funk_switch == null:
+		funk_switch = FUNK_SCHALTER_UI_SCRIPT.call("build_switch") as Button
+		header.add_child(funk_switch)
+		funk_switch.pressed.connect(_on_funk_mini_switch_pressed.bind(fireteam_id))
+	FUNK_SCHALTER_UI_SCRIPT.call("apply_switch", funk_switch, get_funk_level_for_fireteam(fireteam_id, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER), 11)
+	funk_switch.visible = true
 	var title := header.get_node("TitleEdit") as LineEdit
 	title.custom_minimum_size = Vector2(0, 24)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -20417,6 +20438,7 @@ func set_comic_bubble_settings(settings: Dictionary) -> void:
 		_fireteamleader_feedback_bubbles.clear()
 	if not bool(normalized_settings.get("enabled", true)) or not bool(normalized_settings.get("npc_thought_peek_enabled", true)):
 		_npc_thought_bubbles.clear()
+	_funk_enforce_levels()
 	_refresh_order_visuals()
 
 
@@ -20435,12 +20457,30 @@ func get_fireteamleader_feedback_bubble_snapshot() -> Array:
 		return []
 	_prune_fireteamleader_feedback_bubbles()
 	var snapshot: Array = []
+	var now_msec: int = Time.get_ticks_msec()
 	for bubble_variant in _fireteamleader_feedback_bubbles:
 		if typeof(bubble_variant) != TYPE_DICTIONARY:
 			continue
 		var bubble: Dictionary = Dictionary(bubble_variant).duplicate(true)
+		# Funk Paket 5: "Aus" zeigt nichts, "Minimiert" nur das Symbol (der Satz kommt erst beim Darüberfahren, siehe unten).
+		if get_funk_level_for_fireteam(String(bubble.get("fireteam_id", "")), COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER) != COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_AN:
+			continue
 		_apply_fireteamleader_feedback_hud_anchor(bubble, String(bubble.get("fireteam_id", "")))
 		snapshot.append(bubble)
+	for key_variant in _funk_reveal_until.keys():
+		var key: String = String(key_variant)
+		if not key.begins_with("ftl:") or now_msec >= int(_funk_reveal_until[key]):
+			continue
+		var note: Dictionary = Dictionary(_funk_notes.get(key, {}))
+		var reveal_fireteam_id: String = String(note.get("fireteam_id", ""))
+		if note.is_empty() or get_funk_level_for_fireteam(reveal_fireteam_id, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER) != COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_MINIMIERT:
+			continue
+		var reveal_bubble: Dictionary = Dictionary(note.get("payload", {})).duplicate(true)
+		reveal_bubble["created_at_msec"] = int(_funk_reveal_until[key]) - FUNK_REVEAL_MSEC
+		reveal_bubble["expires_at_msec"] = int(_funk_reveal_until[key])
+		reveal_bubble["funk_revealed"] = true
+		_apply_fireteamleader_feedback_hud_anchor(reveal_bubble, reveal_fireteam_id)
+		snapshot.append(reveal_bubble)
 	return snapshot
 
 
@@ -21472,6 +21512,12 @@ func _store_fireteamleader_feedback_bubble(payload: Dictionary) -> void:
 	if not _normalize_fireteamleader_feedback_speaker(normalized_payload):
 		return
 	_apply_fireteamleader_feedback_hud_anchor(normalized_payload, String(normalized_payload.get("fireteam_id", "")))
+	# Funk Paket 5: "Aus" für diesen Trupp = gar keine Blase; "Minimiert" = Symbol merken, Satz erst beim Darüberfahren.
+	var funk_ftl_level: String = get_funk_level_for_fireteam(String(normalized_payload.get("fireteam_id", "")), COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER)
+	if funk_ftl_level == COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_AUS:
+		return
+	if funk_ftl_level == COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_MINIMIERT:
+		_funk_note_ftl_line(normalized_payload)
 	normalized_payload["z_index"] = maxi(int(normalized_payload.get("z_index", 0)), 420)
 	if not normalized_payload.has("max_size"):
 		normalized_payload["max_size"] = Vector2i(148, 52)
@@ -21635,8 +21681,11 @@ func report_member_funk_event(unit, occasion: String, context: Dictionary = {}, 
 	var line: Dictionary = Dictionary(_ensure_funk_band_lines().call("offer", person, resolved_occasion, line_context, now))
 	if line.is_empty():
 		return {}
-	if bool(line.get("important", false)):
+	if bool(line.get("important", false)) and bool(Dictionary(_get_comic_bubble_runtime_gate().call("get_settings")).get(COMIC_BUBBLE_SETTINGS_SCRIPT.KEY_FUNK_MELDUNGSFENSTER, true)):
 		_record_funk_member_log_event(line, now)
+	# Minimiert: der Satz wartet hinter einem kleinen Symbol am Bild, bis der Spieler darüberfährt.
+	if not bool(line.get("is_leader", false)) and get_funk_level_for_fireteam(String(line.get("fireteam_id", "")), COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_MITGLIEDER) == COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_MINIMIERT:
+		_funk_note_member_line(line, now)
 	return line
 
 
@@ -21693,13 +21742,17 @@ func _record_funk_member_log_event(line: Dictionary, now_msec: int) -> void:
 
 
 func _update_funk_band_visuals() -> void:
-	if _funk_band_lines == null and not _funk_band_labels_shown and not bool(_get_comic_bubble_runtime_gate().call("is_thought_peek_active")):
-		return
+	_sync_funk_switch_buttons_if_changed()
 	var now: int = Time.get_ticks_msec()
+	if _funk_notes.is_empty() and not _funk_icons_shown and not _funk_band_icons_shown and _funk_reveal_until.is_empty() and _funk_band_lines == null and not _funk_band_labels_shown and not bool(_get_comic_bubble_runtime_gate().call("is_thought_peek_active")):
+		return
 	var peek_active: bool = bool(_get_comic_bubble_runtime_gate().call("is_thought_peek_active"))
-	if not peek_active and not _funk_band_labels_shown and not bool(_ensure_funk_band_lines().call("has_active_lines", now)):
+	_funk_expire_notes(now)
+	var lines_active: bool = _funk_band_lines != null and bool(_ensure_funk_band_lines().call("has_active_lines", now))
+	if not peek_active and not _funk_band_labels_shown and not lines_active and _funk_notes.is_empty() and not _funk_icons_shown and not _funk_band_icons_shown:
 		return
 	apply_funk_band_visuals(now, peek_active)
+	_update_funk_mini_card_icons(now)
 
 
 ## Setzt Zeilen und Gedanken an die Bilder des Bands. Oeffentlich, damit ein Pruefer feste Zeiten vorgeben kann.
@@ -21733,7 +21786,7 @@ func apply_funk_band_visuals(now_msec: int, peek_active: bool = false) -> Array:
 				var thought_unit_id: String = String(portrait.get_meta("funk_band_unit_id", ""))
 				if thought_by_unit.has(thought_unit_id):
 					wanted.append({"portrait": portrait, "text": "%s: %s" % [_funk_first_name(String(portrait.get_meta("funk_band_name", ""))), String(thought_by_unit[thought_unit_id])], "kind": "thought", "alpha": 1.0, "important": false})
-		else:
+		elif get_funk_level_for_fireteam(selected_id, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_MITGLIEDER) == COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_AN:
 			var line_by_unit: Dictionary = {}
 			for line_variant in active:
 				var line: Dictionary = Dictionary(line_variant)
@@ -21759,6 +21812,8 @@ func apply_funk_band_visuals(now_msec: int, peek_active: bool = false) -> Array:
 					"alpha": float(FUNK_BAND_LINES_SCRIPT.alpha_for(spoken, now_msec)),
 					"important": bool(spoken.get("important", false)),
 				})
+	if not selected_id.is_empty() and not peek_active:
+		wanted.append_array(_funk_revealed_band_entries(portraits, selected_id, now_msec))
 	# Zeilen stapeln von unten nach oben (neueste unten); jede Zeile bleibt im Bereich des Bilderstreifens.
 	var used: Dictionary = {}
 	var slot: int = 0
@@ -21776,12 +21831,337 @@ func apply_funk_band_visuals(now_msec: int, peek_active: bool = false) -> Array:
 		if label != null and not used.has((portrait as Control).get_instance_id()):
 			label.visible = false
 	_funk_band_labels_shown = not shown.is_empty()
+	_funk_band_icons_shown = _apply_funk_band_icons(portraits, selected_id, now_msec, peek_active)
 	return shown
 
 
 func _funk_first_name(full_name: String) -> String:
 	var parts: PackedStringArray = full_name.strip_edges().split(" ", false)
 	return parts[0] if not parts.is_empty() else ""
+
+
+# ---------------------------------------------------------------- Funk Paket 5: An / Minimiert / Aus
+# Zwei Arten (Truppführer-Funk, Sätze der Mitglieder) mit je drei Stufen. Die allgemeine Einstellung steht in ComicBubbleSettings;
+# der Knopf an jeder Fireteam-Karte schaltet einen Trupp für diese Sitzung um (Vorrang, nicht im Spielstand).
+# Minimiert: nur ein kleines Symbol (Ausrufezeichen bei wichtigen, kleine Sprechblase bei neuen Meldungen); Darüberfahren oder
+# Klick zeigt den Satz einige Sekunden.
+
+## Stufe ("an", "minimiert", "aus") für einen Trupp und eine Art (COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_*). Der Knopf am Trupp hat Vorrang.
+func get_funk_level_for_fireteam(fireteam_id: String, art: String) -> String:
+	var normalized_id: String = fireteam_id.strip_edges().to_lower()
+	if not normalized_id.is_empty() and _funk_team_override.has(normalized_id):
+		return String(COMIC_BUBBLE_SETTINGS_SCRIPT.call("normalize_funk_level", _funk_team_override[normalized_id]))
+	var settings: Dictionary = Dictionary(_get_comic_bubble_runtime_gate().call("get_settings"))
+	return String(COMIC_BUBBLE_SETTINGS_SCRIPT.call("get_funk_level", settings, art))
+
+
+func get_funk_team_override(fireteam_id: String) -> String:
+	return String(_funk_team_override.get(fireteam_id.strip_edges().to_lower(), ""))
+
+
+func set_funk_team_level(fireteam_id: String, level: String) -> void:
+	var normalized_id: String = fireteam_id.strip_edges().to_lower()
+	if normalized_id.is_empty():
+		return
+	_funk_team_override[normalized_id] = String(COMIC_BUBBLE_SETTINGS_SCRIPT.call("normalize_funk_level", level))
+	_funk_enforce_levels()
+	_refresh_order_visuals()
+
+
+func clear_funk_team_overrides() -> void:
+	_funk_team_override.clear()
+	_funk_enforce_levels()
+	_refresh_order_visuals()
+
+
+## Knopf an der Karte: An, Minimiert, Aus, wieder An. Gilt für Truppführer-Funk und Mitglieder dieses Trupps.
+func cycle_funk_team_level(fireteam_id: String) -> String:
+	var normalized_id: String = fireteam_id.strip_edges().to_lower()
+	if normalized_id.is_empty():
+		return ""
+	var following: String = String(COMIC_BUBBLE_SETTINGS_SCRIPT.call("next_funk_level", get_funk_level_for_fireteam(normalized_id, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER)))
+	set_funk_team_level(normalized_id, following)
+	return following
+
+
+func _on_funk_mini_switch_pressed(fireteam_id: String) -> void:
+	cycle_funk_team_level(fireteam_id)
+
+
+func _on_funk_band_switch_pressed() -> void:
+	cycle_funk_team_level(_get_selected_fireteam_id())
+
+
+func _funk_note_ftl_line(payload: Dictionary) -> void:
+	var fireteam_id: String = String(payload.get("fireteam_id", "")).strip_edges().to_lower()
+	var text: String = String(payload.get("text", "")).strip_edges()
+	if fireteam_id.is_empty() or text.is_empty():
+		return
+	var stored: Dictionary = payload.duplicate(true)
+	stored["z_index"] = maxi(int(stored.get("z_index", 0)), 420)
+	if not stored.has("max_size"):
+		stored["max_size"] = Vector2i(148, 52)
+	_funk_notes["ftl:%s" % fireteam_id] = {
+		"text": text,
+		"important": _get_fireteamleader_feedback_priority(payload) >= 80,
+		"until_msec": Time.get_ticks_msec() + FUNK_NOTE_LIFETIME_MSEC,
+		"fireteam_id": fireteam_id,
+		"unit_id": String(payload.get("unit_id", "")),
+		"payload": stored,
+		"seen": false,
+	}
+
+
+func _funk_note_member_line(line: Dictionary, now_msec: int) -> void:
+	var unit_id: String = String(line.get("unit_id", "")).strip_edges()
+	if unit_id.is_empty() or String(line.get("text", "")).is_empty():
+		return
+	_funk_notes["mem:%s" % unit_id] = {
+		"text": String(line.get("text", "")),
+		"important": bool(line.get("important", false)),
+		"until_msec": now_msec + FUNK_NOTE_LIFETIME_MSEC,
+		"fireteam_id": String(line.get("fireteam_id", "")).strip_edges().to_lower(),
+		"unit_id": unit_id,
+		"seen": false,
+	}
+
+
+## Symbole, die es nach einer Umstellung nicht mehr geben darf, werden weggeräumt; Blasen eines Trupps auf "Aus" verschwinden.
+func _funk_enforce_levels() -> void:
+	var kept_bubbles: Array = []
+	for bubble_variant in _fireteamleader_feedback_bubbles:
+		if typeof(bubble_variant) != TYPE_DICTIONARY:
+			continue
+		var bubble_team: String = String(Dictionary(bubble_variant).get("fireteam_id", ""))
+		if get_funk_level_for_fireteam(bubble_team, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER) != COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_AUS:
+			kept_bubbles.append(bubble_variant)
+	if kept_bubbles.size() != _fireteamleader_feedback_bubbles.size():
+		_fireteamleader_feedback_bubbles = kept_bubbles
+	for key_variant in _funk_notes.keys():
+		var key: String = String(key_variant)
+		var note: Dictionary = Dictionary(_funk_notes[key])
+		var art: String = COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER if key.begins_with("ftl:") else COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_MITGLIEDER
+		if get_funk_level_for_fireteam(String(note.get("fireteam_id", "")), art) != COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_MINIMIERT:
+			_funk_notes.erase(key)
+			_funk_reveal_until.erase(key)
+	_funk_refresh_presentation()
+
+
+func _funk_refresh_presentation() -> void:
+	if not is_inside_tree():
+		return
+	var now: int = Time.get_ticks_msec()
+	apply_funk_band_visuals(now, bool(_get_comic_bubble_runtime_gate().call("is_thought_peek_active")))
+	_update_funk_mini_card_icons(now)
+	_sync_funk_switch_buttons()
+
+
+func _funk_expire_notes(now_msec: int) -> void:
+	var ftl_changed: bool = false
+	for key_variant in _funk_notes.keys():
+		if now_msec >= int(Dictionary(_funk_notes[key_variant]).get("until_msec", 0)):
+			if String(key_variant).begins_with("ftl:") and _funk_reveal_until.has(key_variant):
+				ftl_changed = true
+			_funk_notes.erase(key_variant)
+			_funk_reveal_until.erase(key_variant)
+	for key_variant in _funk_reveal_until.keys():
+		if now_msec >= int(_funk_reveal_until[key_variant]):
+			_funk_reveal_until.erase(key_variant)
+			if String(key_variant).begins_with("ftl:"):
+				ftl_changed = true
+	if ftl_changed:
+		_refresh_order_visuals()
+
+
+## Zeigt den Satz hinter einem Symbol ("ftl:<Trupp>" oder "mem:<Einheit>") für einige Sekunden.
+func reveal_funk_note(key: String, now_msec: int = -1) -> bool:
+	if not _funk_notes.has(key):
+		return false
+	var now: int = now_msec if now_msec >= 0 else Time.get_ticks_msec()
+	_funk_reveal_until[key] = now + FUNK_REVEAL_MSEC
+	var note: Dictionary = Dictionary(_funk_notes[key])
+	note["seen"] = true
+	_funk_notes[key] = note
+	if key.begins_with("ftl:"):
+		_refresh_order_visuals()
+	if is_inside_tree():
+		apply_funk_band_visuals(now, bool(_get_comic_bubble_runtime_gate().call("is_thought_peek_active")))
+		_update_funk_mini_card_icons(now)
+	return true
+
+
+func get_funk_notes_snapshot() -> Dictionary:
+	var result: Dictionary = {}
+	for key_variant in _funk_notes.keys():
+		var note: Dictionary = Dictionary(_funk_notes[key_variant]).duplicate(true)
+		note.erase("payload")
+		note["revealed_until_msec"] = int(_funk_reveal_until.get(key_variant, 0))
+		result[String(key_variant)] = note
+	return result
+
+
+func _on_funk_icon_hovered(icon: Control) -> void:
+	if icon == null or not is_instance_valid(icon):
+		return
+	reveal_funk_note(String(icon.get_meta("funk_note_key", "")))
+
+
+func _on_funk_icon_gui_input(event: InputEvent, icon: Control) -> void:
+	var mouse_event := event as InputEventMouseButton
+	if mouse_event != null and mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
+		_on_funk_icon_hovered(icon)
+
+
+func _funk_make_icon(parent: Control) -> Label:
+	var icon: Label = FUNK_SCHALTER_UI_SCRIPT.call("build_icon") as Label
+	parent.add_child(icon)
+	icon.mouse_entered.connect(_on_funk_icon_hovered.bind(icon))
+	icon.gui_input.connect(_on_funk_icon_gui_input.bind(icon))
+	return icon
+
+
+func _funk_band_note_key(selected_id: String, unit_id: String, leader_id: String) -> String:
+	return "ftl:%s" % selected_id if unit_id == leader_id else "mem:%s" % unit_id
+
+
+func _funk_band_level(selected_id: String, unit_id: String, leader_id: String) -> String:
+	var art: String = COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER if unit_id == leader_id else COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_MITGLIEDER
+	return get_funk_level_for_fireteam(selected_id, art)
+
+
+func _funk_leader_unit_id(fireteam_id: String) -> String:
+	var leader = _resolve_fireteam_leader_for_behavior(fireteam_id)
+	if leader != null and leader.has_method("get_unit_id"):
+		return String(leader.call("get_unit_id")).strip_edges()
+	return ""
+
+
+## Zeilen im Band für Sätze, die der Spieler hinter einem Symbol gerade aufgedeckt hat (Stufe Minimiert).
+func _funk_revealed_band_entries(portraits: Array, selected_id: String, now_msec: int) -> Array:
+	var result: Array = []
+	if _funk_reveal_until.is_empty():
+		return result
+	var leader_id: String = _funk_leader_unit_id(selected_id)
+	for portrait_variant in portraits:
+		var portrait := portrait_variant as Control
+		if portrait == null:
+			continue
+		var unit_id: String = String(portrait.get_meta("funk_band_unit_id", ""))
+		if unit_id.is_empty():
+			continue
+		var key: String = _funk_band_note_key(selected_id, unit_id, leader_id)
+		if _funk_band_level(selected_id, unit_id, leader_id) != COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_MINIMIERT:
+			continue
+		if now_msec >= int(_funk_reveal_until.get(key, 0)) or not _funk_notes.has(key):
+			continue
+		var note: Dictionary = Dictionary(_funk_notes[key])
+		result.append({"portrait": portrait, "text": String(note.get("text", "")), "kind": "speech", "alpha": 1.0, "important": bool(note.get("important", false))})
+	return result
+
+
+## Kleine Symbole an den Bildern im Band (Stufe Minimiert). Gibt zurück, ob eines zu sehen ist.
+func _apply_funk_band_icons(portraits: Array, selected_id: String, now_msec: int, peek_active: bool) -> bool:
+	var any_shown: bool = false
+	var leader_id: String = _funk_leader_unit_id(selected_id) if not selected_id.is_empty() else ""
+	for portrait_variant in portraits:
+		var portrait := portrait_variant as Control
+		if portrait == null:
+			continue
+		var icon := portrait.get_node_or_null(FUNK_SCHALTER_UI_SCRIPT.ICON_NAME) as Label
+		var unit_id: String = String(portrait.get_meta("funk_band_unit_id", ""))
+		var key: String = ""
+		var note: Dictionary = {}
+		if not selected_id.is_empty() and not peek_active and not unit_id.is_empty():
+			key = _funk_band_note_key(selected_id, unit_id, leader_id)
+			if _funk_band_level(selected_id, unit_id, leader_id) == COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_MINIMIERT and _funk_notes.has(key):
+				note = Dictionary(_funk_notes[key])
+				if now_msec >= int(note.get("until_msec", 0)):
+					note = {}
+		if note.is_empty():
+			if icon != null:
+				icon.visible = false
+			continue
+		if icon == null:
+			icon = _funk_make_icon(portrait)
+		icon.set_meta("funk_note_key", key)
+		FUNK_SCHALTER_UI_SCRIPT.call("apply_icon", icon, bool(note.get("important", false)), bool(note.get("seen", false)))
+		var icon_size: Vector2 = FUNK_SCHALTER_UI_SCRIPT.ICON_SIZE
+		icon.position = Vector2(maxf(portrait.size.x - icon_size.x - 2.0, 0.0), 2.0)
+		icon.custom_minimum_size = icon_size
+		icon.size = icon_size
+		icon.visible = true
+		any_shown = true
+	return any_shown
+
+
+## Kleine Symbole in der Kopfzeile der Fireteam-Karten (Truppführer-Funk auf Stufe Minimiert).
+func _update_funk_mini_card_icons(now_msec: int) -> void:
+	var card_host := get_node_or_null(FIRETEAM_MINI_CARDS_VBOX_PATH) as VBoxContainer
+	var any_shown: bool = false
+	if card_host != null:
+		for child in card_host.get_children():
+			var card := child as Control
+			if card == null:
+				continue
+			var fireteam_id: String = String(card.get_meta("fireteam_id", "")).strip_edges().to_lower()
+			var header := card.get_node_or_null("Margin/VBox/HeaderRow") as HBoxContainer
+			if fireteam_id.is_empty() or header == null:
+				continue
+			var icon := header.get_node_or_null(FUNK_SCHALTER_UI_SCRIPT.ICON_NAME) as Label
+			var note: Dictionary = Dictionary(_funk_notes.get("ftl:%s" % fireteam_id, {}))
+			var show_icon: bool = not note.is_empty() and now_msec < int(note.get("until_msec", 0)) and get_funk_level_for_fireteam(fireteam_id, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER) == COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_MINIMIERT
+			if not show_icon:
+				if icon != null:
+					icon.visible = false
+				continue
+			if icon == null:
+				icon = _funk_make_icon(header)
+				icon.size_flags_horizontal = Control.SIZE_SHRINK_END
+				icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var switch_button := header.get_node_or_null(FUNK_SCHALTER_UI_SCRIPT.SWITCH_NAME)
+			if switch_button != null and icon.get_index() > switch_button.get_index():
+				header.move_child(icon, switch_button.get_index())
+			icon.set_meta("funk_note_key", "ftl:%s" % fireteam_id)
+			FUNK_SCHALTER_UI_SCRIPT.call("apply_icon", icon, bool(note.get("important", false)), bool(note.get("seen", false)))
+			icon.visible = true
+			any_shown = true
+	_funk_icons_shown = any_shown
+
+
+## Stellt die Knöpfe an den Karten und am Band auf die gültige Stufe ihres Trupps.
+func _sync_funk_switch_buttons() -> void:
+	var card_host := get_node_or_null(FIRETEAM_MINI_CARDS_VBOX_PATH) as VBoxContainer
+	if card_host != null:
+		for child in card_host.get_children():
+			var card := child as Control
+			if card == null:
+				continue
+			var fireteam_id: String = String(card.get_meta("fireteam_id", "")).strip_edges().to_lower()
+			var header := card.get_node_or_null("Margin/VBox/HeaderRow")
+			var card_button := header.get_node_or_null(FUNK_SCHALTER_UI_SCRIPT.SWITCH_NAME) as Button if header != null else null
+			if card_button != null and not fireteam_id.is_empty():
+				FUNK_SCHALTER_UI_SCRIPT.call("apply_switch", card_button, get_funk_level_for_fireteam(fireteam_id, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER), 11)
+	var band_button := get_node_or_null("%s/%s" % [FUNK_BAND_PANEL_PATH, FUNK_SCHALTER_UI_SCRIPT.SWITCH_NAME]) as Button
+	if band_button != null:
+		var selected_id: String = _get_selected_fireteam_id()
+		band_button.visible = not selected_id.is_empty()
+		if not selected_id.is_empty():
+			FUNK_SCHALTER_UI_SCRIPT.call("apply_switch", band_button, get_funk_level_for_fireteam(selected_id, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER), 11)
+
+
+func _sync_funk_switch_buttons_if_changed() -> void:
+	var band_button := get_node_or_null("%s/%s" % [FUNK_BAND_PANEL_PATH, FUNK_SCHALTER_UI_SCRIPT.SWITCH_NAME]) as Button
+	if band_button == null:
+		return
+	var selected_id: String = _get_selected_fireteam_id()
+	var expected_visible: bool = not selected_id.is_empty()
+	var expected_level: String = get_funk_level_for_fireteam(selected_id, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER) if expected_visible else ""
+	var signature: String = "%s|%s|%s" % [str(expected_visible), expected_level, String(band_button.get_meta("funk_level", ""))]
+	if signature == _funk_switch_signature:
+		return
+	_funk_switch_signature = signature
+	_sync_funk_switch_buttons()
+	_funk_switch_signature = "%s|%s|%s" % [str(expected_visible), expected_level, String(band_button.get_meta("funk_level", ""))]
 
 
 func _funk_place_line(row: Control, portrait: Control, text: String, kind: String, alpha: float, important: bool, slot: int) -> bool:
