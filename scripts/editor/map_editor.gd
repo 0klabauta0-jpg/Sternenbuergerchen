@@ -9,6 +9,8 @@ var _building_move_id := ""
 var _building_feedback_text := "Gebäude: Vorlage in der Palette wählen oder ein Gebäude auswählen."
 
 const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
+const UI_LOCK_SCRIPT: GDScript = preload("res://scripts/ui/ui_lock.gd")
+const EDITOR_TOOL_ICONS_SCRIPT: GDScript = preload("res://scripts/ui/editor_tool_icons.gd")
 
 const TERRAIN_MAP_DATA_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
 const TERRAIN_REGISTRY_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_registry.gd")
@@ -214,7 +216,7 @@ var _is_refreshing_property_controls: bool = false
 var _is_refreshing_map_settings_controls: bool = false
 var _last_undo_state: Dictionary = {}
 var _undo_stack: Array[Dictionary] = []
-var _ramp_redo_stack: Array[Dictionary] = []
+var _redo_stack: Array[Dictionary] = []
 var _height_preview: Node3D
 var _height_preview_world := Vector2.ZERO
 var _height_preview_has_world := false
@@ -407,6 +409,8 @@ func _process(delta: float) -> void:
 	# without pausing editor jobs, deferred redraws, or the simulation.
 	if not is_processing_unhandled_input():
 		return
+	if _text_input_has_focus():
+		return # Tippen im Suchfeld oder in einer Zahlenbox darf die Kamera nicht bewegen.
 	var primary_3d_view = _get_primary_3d_view()
 	if primary_3d_view != null:
 		var view_direction := Vector2.ZERO
@@ -467,12 +471,55 @@ func cancel_modal_input() -> void:
 	_hide_explicit_height_preview()
 
 
+## Esc in drei Stufen: (a) laufenden Vorgang abbrechen, (b) Textfeld verlassen, (c) Auswahl und Bauteil leeren.
+## Liefert true, wenn Esc verbraucht ist; sonst geht es ans Spielmenue.
+func _handle_escape_stages() -> bool:
+	var operation_running: bool = not _building_move_id.is_empty() or _is_network_dragging or _is_dragging_marker or _is_painting or _dragged_patrol_waypoint_index >= 0
+	if operation_running:
+		if not _building_move_id.is_empty():
+			_building_move_id = ""
+			_building_feedback("Verschieben abgebrochen.")
+		cancel_modal_input()
+		return true
+	var focus_owner: Control = get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	if focus_owner is LineEdit or focus_owner is TextEdit:
+		focus_owner.release_focus()
+		return true
+	var has_selection: bool = _selected_grid_position != Vector2i(-1, -1) or not _selected_grids.is_empty() or not _selected_marker_id.is_empty()
+	var has_type: bool = _brush_tool_enabled and not _selected_type_id.is_empty()
+	if not has_selection and not has_type:
+		return false
+	_clear_marker_selection()
+	_set_selected_grid_position(Vector2i(-1, -1))
+	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES)
+	if has_type:
+		_on_tile_type_deselected()
+	return true
+
+
+func _text_input_has_focus() -> bool:
+	var viewport := get_viewport()
+	var focus_owner: Control = viewport.gui_get_focus_owner() if viewport != null else null
+	return focus_owner is LineEdit or focus_owner is TextEdit
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key_event := event as InputEventKey
-		if key_event.pressed and not key_event.echo and key_event.ctrl_pressed and key_event.physical_keycode == KEY_Z:
-			if key_event.shift_pressed and _uses_explicit_hex_terrain(): _redo_explicit_terrain_change()
-			else: _undo_last_change()
+		if key_event.pressed and not key_event.echo and key_event.ctrl_pressed and not key_event.alt_pressed:
+			# Logische Taste zuerst (QWERTZ: die Taste mit dem Z ist physisch Y); ohne logische Taste die physische.
+			var history_key: Key = key_event.keycode if key_event.keycode != KEY_NONE else key_event.physical_keycode
+			if history_key == KEY_Z and not key_event.shift_pressed:
+				_undo_last_change()
+				get_viewport().set_input_as_handled()
+				return
+			if history_key == KEY_Y or (history_key == KEY_Z and key_event.shift_pressed):
+				_redo_last_change()
+				get_viewport().set_input_as_handled()
+				return
+		if key_event.pressed and not key_event.echo and (key_event.keycode == KEY_ESCAPE or (key_event.keycode == KEY_NONE and key_event.physical_keycode == KEY_ESCAPE)):
+			if _handle_escape_stages():
+				get_viewport().set_input_as_handled()
 			return
 		if key_event.pressed and not key_event.echo and key_event.physical_keycode == KEY_DELETE:
 			if not _building_id_at_selected().is_empty():
@@ -480,12 +527,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if _delete_selected_marker():
 				return
-		if key_event.pressed and not key_event.echo and key_event.physical_keycode == KEY_ESCAPE:
-			_building_move_id=""
-			_building_feedback("Verschieben abgebrochen.")
-			_clear_marker_selection()
-			_on_tile_type_deselected()
-			return
 
 	if event is InputEventMouseButton:
 		var mouse_button_event := event as InputEventMouseButton
@@ -2789,12 +2830,26 @@ func _ensure_editor_save_controls() -> void:
 	if save_as_button == null:
 		save_as_button = Button.new()
 		save_as_button.name = "SaveAsButton"
-		save_as_button.text = "Save As"
-		save_as_button.tooltip_text = "Save the current map under a new file name."
+		save_as_button.text = "Speichern unter"
+		save_as_button.tooltip_text = "Karte unter neuem Dateinamen speichern."
 		button_row.add_child(save_as_button)
 		var save_button := button_row.get_node_or_null("SaveButton") as Button
 		if save_button != null:
 			button_row.move_child(save_as_button, save_button.get_index() + 1)
+	var undo_button := button_row.get_node_or_null("UndoButton") as Button
+	if undo_button != null:
+		undo_button.text = "Rückgängig"
+		undo_button.icon = EDITOR_TOOL_ICONS_SCRIPT.get_icon("rueckgaengig")
+		UI_LOCK_SCRIPT.set_normal_tip(undo_button, "Letzte Änderung zurücknehmen (Strg+Z). Marker und Wegpunkte sind nicht im Rückgängig.")
+		var redo_button := button_row.get_node_or_null("RedoButton") as Button
+		if redo_button == null:
+			redo_button = Button.new()
+			redo_button.name = "RedoButton"
+			button_row.add_child(redo_button)
+			button_row.move_child(redo_button, undo_button.get_index() + 1)
+		redo_button.text = "Wiederholen"
+		redo_button.icon = EDITOR_TOOL_ICONS_SCRIPT.get_icon("wiederholen")
+		UI_LOCK_SCRIPT.set_normal_tip(redo_button, "Zurückgenommene Änderung wiederholen (Strg+Y).")
 
 
 func _ensure_map_name_controls() -> void:
@@ -5146,7 +5201,7 @@ func get_authoring_action_contract_snapshot() -> Dictionary:
 		"undo_depth": _undo_stack.size(),
 		"undo_limit": MAX_UNDO_STACK_SIZE,
 		"active_undo_transaction": not _active_undo_transaction.is_empty(),
-		"redo_available": _uses_explicit_hex_terrain() and not _ramp_redo_stack.is_empty(),
+		"redo_available": not _redo_stack.is_empty(),
 		"editor_ui_refresh_batched": true,
 		"editor_ui_refresh_flags": _get_editor_ui_refresh_flag_names(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE | EDITOR_UI_REFRESH_HOVER | EDITOR_UI_REFRESH_SCENARIO | EDITOR_UI_REFRESH_PATROL_PREVIEW),
 		"patrol_route_preview_visual_only": true,
@@ -7988,7 +8043,7 @@ func _append_tile_state_to_transaction(transaction: Dictionary, tile_data) -> vo
 
 func _push_undo_entry(undo_state: Dictionary) -> void:
 	if undo_state.is_empty(): return
-	_ramp_redo_stack.clear()
+	_redo_stack.clear()
 	if _uses_explicit_hex_terrain():
 		undo_state["selected_grids_before"] = _selected_grids.duplicate()
 		undo_state["selected_primary_before"] = _selected_grid_position
@@ -8053,7 +8108,7 @@ func get_undo_debug_snapshot() -> Dictionary:
 	var top_entry: Dictionary = Dictionary(_undo_stack[_undo_stack.size() - 1]) if not _undo_stack.is_empty() else {}
 	return {
 		"undo_depth": _undo_stack.size(),
-		"redo_depth": _ramp_redo_stack.size(),
+		"redo_depth": _redo_stack.size(),
 		"active_transaction": not _active_undo_transaction.is_empty(),
 		"active_tile_state_count": Array(_active_undo_transaction.get("tile_states", [])).size() if not _active_undo_transaction.is_empty() else 0,
 		"top_action_name": String(top_entry.get("action_name", "")).strip_edges(),
@@ -8069,7 +8124,7 @@ func _undo_last_change() -> void:
 		return
 
 	var undo_state: Dictionary = Dictionary(_undo_stack.pop_back())
-	if _uses_explicit_hex_terrain(): _ramp_redo_stack.append(_capture_inverse_terrain_transaction(undo_state))
+	_redo_stack.append(_capture_inverse_terrain_transaction(undo_state))
 	_last_undo_state = Dictionary(_undo_stack[_undo_stack.size() - 1]) if not _undo_stack.is_empty() else {}
 	var restored_grids: Array[Vector2i] = _restore_tile_from_undo_state(undo_state)
 	if restored_grids.is_empty():
@@ -8093,7 +8148,7 @@ func _clear_undo_history() -> void:
 	_hide_explicit_height_preview()
 	_height_preview_has_world = false
 	_undo_stack.clear()
-	_ramp_redo_stack.clear()
+	_redo_stack.clear()
 	_ramp_brush_shape_chosen = false
 	_last_undo_state.clear()
 	_active_undo_transaction.clear()
@@ -8123,8 +8178,12 @@ func _refresh_top_bar() -> void:
 	if save_as_button != null:
 		save_as_button.disabled = _terrain_map_data == null
 	if undo_button != null:
-		undo_button.disabled = _undo_stack.is_empty()
-		undo_button.tooltip_text = "Undo last editor change (%d/%d)." % [_undo_stack.size(), MAX_UNDO_STACK_SIZE]
+		UI_LOCK_SCRIPT.set_locked(undo_button, _undo_stack.is_empty(), "Nichts rückgängig zu machen.")
+		if not _undo_stack.is_empty():
+			UI_LOCK_SCRIPT.set_normal_tip(undo_button, "Letzte Änderung zurücknehmen (Strg+Z), %d von %d. Marker und Wegpunkte sind nicht im Rückgängig." % [_undo_stack.size(), MAX_UNDO_STACK_SIZE])
+	var redo_button := get_node_or_null("UI/TopBar/Margin/HBox/RedoButton") as Button
+	if redo_button != null:
+		UI_LOCK_SCRIPT.set_locked(redo_button, _redo_stack.is_empty(), "Nichts zu wiederholen.")
 	_update_height_topbar_state()
 	_update_patrol_topbar_state()
 	_refresh_authoring_status_controls()
@@ -8259,6 +8318,9 @@ func _connect_ui_signals() -> void:
 		new_map_button.pressed.connect(_on_new_map_pressed)
 	if undo_button != null and not undo_button.pressed.is_connected(_on_undo_pressed):
 		undo_button.pressed.connect(_on_undo_pressed)
+	var redo_button := get_node_or_null("UI/TopBar/Margin/HBox/RedoButton") as Button
+	if redo_button != null and not redo_button.pressed.is_connected(_redo_last_change):
+		redo_button.pressed.connect(_redo_last_change)
 	if walkable_checkbox != null and not walkable_checkbox.toggled.is_connected(_on_property_controls_changed):
 		walkable_checkbox.toggled.connect(_on_property_controls_changed)
 	if blocks_los_checkbox != null and not blocks_los_checkbox.toggled.is_connected(_on_property_controls_changed):
@@ -10763,8 +10825,6 @@ func _ensure_explicit_ramp_controls() -> void:
 	for delta in [-1, 1]:
 		var rotate := Button.new(); rotate.name = "RotateLeft" if delta < 0 else "RotateRight"; rotate.text = "Auswahl −60°" if delta < 0 else "Auswahl +60°"; rotations.add_child(rotate)
 		rotate.pressed.connect(_rotate_explicit_terrain_selection.bind(delta))
-	var redo := Button.new(); redo.name = "Redo"; redo.text = "Wiederholen · Strg+Umschalt+Z"; panel.add_child(redo)
-	redo.pressed.connect(_redo_explicit_terrain_change)
 	var hint := Label.new(); hint.text = "Höhe = unteres Rampenende. Höhenpinsel nutzt Anheben/Absenken oder H=0…8. Auswahl drehen erhält jede untere Höhe."; hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; panel.add_child(hint)
 
 
@@ -10782,7 +10842,6 @@ func _refresh_explicit_ramp_controls() -> void:
 		if _ramp_brush_enabled: _ramp_brush_direction = selected.ramp_direction
 	var shape := panel.get_node("Shape") as OptionButton; shape.select(1 if _ramp_brush_enabled else 0); shape.disabled = blocked
 	var direction := panel.get_node("Direction") as OptionButton; direction.select(_ramp_brush_direction); direction.disabled = blocked or not _ramp_brush_enabled
-	(panel.get_node("Redo") as Button).disabled = blocked or _ramp_redo_stack.is_empty()
 	(panel.get_node("Apply") as Button).disabled = blocked or selected == null
 	for child in panel.find_children("Rotate*", "Button", true, false): child.disabled = blocked or selected == null
 	var edge := _get_height_edge_option_button()
@@ -10846,9 +10905,14 @@ func _capture_inverse_terrain_transaction(transaction: Dictionary) -> Dictionary
 	return result
 
 
+## Alter Name, drei startbare Tests rufen ihn noch.
 func _redo_explicit_terrain_change() -> void:
-	if not _uses_explicit_hex_terrain() or _reject_fixed_authored_layout_edit() or _ramp_redo_stack.is_empty(): return
-	var redo: Dictionary = _ramp_redo_stack.pop_back()
+	_redo_last_change()
+
+
+func _redo_last_change() -> void:
+	if _reject_fixed_authored_layout_edit() or _redo_stack.is_empty() or _terrain_map_data == null: return
+	var redo: Dictionary = _redo_stack.pop_back()
 	var inverse := _capture_inverse_terrain_transaction(redo)
 	var restored := _restore_tile_from_undo_state(redo)
 	if restored.is_empty(): return
@@ -10901,6 +10965,11 @@ func _update_explicit_height_preview(world_position: Vector2) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Esc in drei Stufen (E3 S2). Der Editor liegt im Baum hinter dem Spielmenue-Autoload und bekommt _input deshalb zuerst.
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ESCAPE or (event.keycode == KEY_NONE and event.physical_keycode == KEY_ESCAPE)):
+		if _handle_escape_stages():
+			get_viewport().set_input_as_handled()
+			return
 	# Observe before STOP controls consume input; never claim the GUI event.
 	if not _height_tool_enabled or not _uses_explicit_hex_terrain(): return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and _is_painting:
