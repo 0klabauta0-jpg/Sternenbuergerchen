@@ -405,9 +405,12 @@ func _phase_blocking(map) -> void:
 				blocked_far += 1
 		_check(inside_total > 0 and inside_blocked == inside_total, "%s: alle %d Feldmitten in der Hülle gesperrt, Sicht gesperrt" % [id, inside_total])
 		_check(reserved.size() >= inside_total and blocked_far == 0, "%s: %d gesperrte Felder, keines weiter als ein Feldradius von der Hülle" % [id, reserved.size()])
-		# Spielsperre: jedes block_rect des Spiels liegt in der Editor-Hülle (nur Heimatbasis; Außenposten sperren im Spiel nichts)
+		# Spielsperre: Heimatbasis: jedes block_rect des Spiels liegt in der Editor-Hülle; Außenposten (E4b): der Eintrag sperrt im Spiel (blocks_movement) mit derselben Grundfläche
 		var entry: Dictionary = _entry_by_id(registry.get("eintraege", []), id)
-		if bool(entry.get("sperrt_im_spiel", false)):
+		if bool(entry.get("sperrt_im_spiel", false)) and String(Dictionary(entry.get("footprint_quelle", {})).get("art", "")) == "footprint_m*scale":
+			var outpost_entry: Dictionary = _entry_by_id(outposts.get("entries", []), String(entry.footprint_quelle.eintrag))
+			_check(bool(outpost_entry.get("blocks_movement", false)), "%s: Spiel sperrt dieselbe Grundfläche footprint_m x scale (blocks_movement in outpost_structure_models.json, Paket E4b)" % id)
+		elif bool(entry.get("sperrt_im_spiel", false)):
 			var game_hull: Array = _hull_from_game(entry)
 			var rect_in := true
 			var e: Dictionary = _entry_by_id(overrides.get("entries", []), String(entry.footprint_quelle.eintrag))
