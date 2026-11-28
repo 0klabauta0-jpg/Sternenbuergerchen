@@ -49,7 +49,7 @@ func run() -> void:
 	var full := PREVIEW.plan(map,center,0,"set_16","cliff",true,false,0)
 	check(full.tiles[center].height_level==16 and full.tiles[center].ramp_direction==-1,"plateau_exact_h16")
 	source.ramp_direction=-1;source.height_level=0
-	editor.get_node("UI/TopBar/Margin/HBox/BrushSizeOptionButton").select(1)
+	editor.get_node("UI/ToolBar/Margin/HBox/Options/BrushSizeOptionButton").select(1)
 	editor.set("_height_tool_mode","raise")
 	editor.set("_ramp_brush_shape_chosen",true)
 	editor.set("_ramp_brush_enabled",true)

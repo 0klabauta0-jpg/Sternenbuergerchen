@@ -127,10 +127,10 @@ func _smoke_editor_controls(mode: String) -> void:
 	if editor == null:
 		return
 	await _wait_frames(5)
-	var brush_button := editor.get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as BaseButton
+	var brush_button := editor.get_node_or_null("UI/ToolBar/Margin/HBox/ToolButton_setzen") as BaseButton
 	await _show_help_for_control(editor, brush_button, "editor.tile_palette", mode, Vector2(1920.0, 1080.0))
-	_assert(_visible_control_not_blocked(editor, "UI/TopBar/Margin/HBox/BrushButton", Vector2(1920.0, 1080.0)), "Editor brush remains reachable with help %s" % mode)
-	var height_button := editor.get_node_or_null("UI/TopBar/Margin/HBox/HeightButton") as BaseButton
+	_assert(_visible_control_not_blocked(editor, "UI/ToolBar/Margin/HBox/ToolButton_setzen", Vector2(1920.0, 1080.0)), "Editor brush remains reachable with help %s" % mode)
+	var height_button := editor.get_node_or_null("UI/ToolBar/Margin/HBox/ToolButton_hoehe") as BaseButton
 	_assert(height_button != null and height_button.visible, "Editor height button remains visible with help %s" % mode)
 	editor.queue_free()
 	await process_frame

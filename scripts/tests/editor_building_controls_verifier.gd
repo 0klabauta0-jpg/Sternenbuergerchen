@@ -23,7 +23,7 @@ func _run() -> void:
 	map.set_terrain_visual_theme_id("frontier_illustrated_v1"); map.save_to_file(path)
 	editor=EDITOR.instantiate(); editor.set("map_file_path",path); root.add_child(editor); await process_frame
 	map=editor.get("_terrain_map_data")
-	check(editor.has_node("UI/PropertyPanel/Margin/VBox/BuildingActions"),"visible building controls installed")
+	check(editor.has_node("UI/ObjectPanel/Scroll/VBox/BuildingActions"),"visible building controls installed")
 	editor.call("set_palette_type_for_authoring","frontier_hall_exterior")
 	editor.call("set_object_placement_scale",1.0)
 	editor.set("_placement_object_rotation_degrees",0.0)
@@ -35,10 +35,10 @@ func _run() -> void:
 	check(editor.get("_selected_grids").size()>1,"selection highlights complete footprint")
 	editor.call("_set_selected_grid_position",Vector2i(2,2))
 	editor.call("_select_grid_with_selection_tool",Vector2i(10,10),false)
-	check(editor.get("_selected_grids").size()>1 and not editor.get_node("UI/PropertyPanel/Margin/VBox/BuildingActions/Buttons/move").disabled,"Select tool enables whole-building controls")
+	check(editor.get("_selected_grids").size()>1 and not editor.get_node("UI/ObjectPanel/Scroll/VBox/BuildingActions/Buttons/move").disabled,"Select tool enables whole-building controls")
 	editor.call("_select_grid_with_selection_tool",Vector2i(2,2),false)
 	await process_frame
-	check(editor.get_node("UI/PropertyPanel/Margin/VBox/BuildingActions/Buttons/move").disabled,"selecting ground disables building actions")
+	check(editor.get_node("UI/ObjectPanel/Scroll/VBox/BuildingActions/Buttons/move").disabled,"selecting ground disables building actions")
 	editor.call("_select_grid_with_selection_tool",Vector2i(10,10),false)
 	await process_frame
 	var selected_root: Node=editor.get_node("Primary3DView").get("_selection_root")
@@ -47,7 +47,7 @@ func _run() -> void:
 	check(not editor.call("_apply_tile_patch",protected,{"walkable":true}),"generic inspector cannot break footprint")
 	check(not editor.call("_apply_network_piece_to_tile",protected,{"type_id":"station_wall"}),"network tool cannot break footprint")
 	await capture("01_placed")
-	editor.get_node("UI/PropertyPanel/Margin/VBox/BuildingActions/Buttons/move").emit_signal("pressed")
+	editor.get_node("UI/ObjectPanel/Scroll/VBox/BuildingActions/Buttons/move").emit_signal("pressed")
 	check(editor.get("_building_move_id")==id,"visible move button starts target-pick")
 	var event:=InputEventMouseButton.new(); event.button_index=MOUSE_BUTTON_LEFT; event.pressed=true
 	event.position=editor.get_node("Primary3DView").call("world_to_screen_position",map.get_tile_at_grid(Vector2i(18,12)).world_position)
@@ -55,7 +55,7 @@ func _run() -> void:
 	check(editor.get("_building_move_id").is_empty(),"target click finishes move mode")
 	check(map.get_tile_at_grid(Vector2i(10,10)).walkable and not map.get_tile_at_grid(Vector2i(18,12)).walkable,"move releases old cells and reserves target")
 	check(editor.call("get_undo_debug_snapshot").undo_depth==2,"move creates exactly one undo step")
-	editor.get_node("UI/PropertyPanel/Margin/VBox/BuildingActions/Buttons/right").emit_signal("pressed")
+	editor.get_node("UI/ObjectPanel/Scroll/VBox/BuildingActions/Buttons/right").emit_signal("pressed")
 	check(is_equal_approx(float(props()[0].rotation_degrees),90.0),"visible rotation button rotates building data")
 	check(is_equal_approx(float(editor.call("_get_tile_object_rotation_degrees",map.get_tile_at_grid(Vector2i(18,12)))),90.0),"inspector reads building yaw")
 	var depth: int=editor.call("get_undo_debug_snapshot").undo_depth
@@ -76,7 +76,7 @@ func _run() -> void:
 	editor.call("_on_save_as_file_selected",saved); editor.call("_load_map",saved)
 	check(props().size()==1 and props()[0].building_id==id,"real SaveAs and reload preserve stable building identity")
 	editor.call("_set_selected_grid_position",Vector2i(10,10))
-	editor.get_node("UI/PropertyPanel/Margin/VBox/BuildingActions/Buttons/move").emit_signal("pressed")
+	editor.get_node("UI/ObjectPanel/Scroll/VBox/BuildingActions/Buttons/move").emit_signal("pressed")
 	var escape:=InputEventKey.new(); escape.pressed=true; escape.physical_keycode=KEY_ESCAPE
 	editor.call("_unhandled_input",escape)
 	check(editor.get("_building_move_id").is_empty() and props().size()==1,"Escape cancels move without mutation")
@@ -91,7 +91,7 @@ func _run() -> void:
 	check(all_tools_cancel,"switching authoring tool cancels pending move")
 	editor.call("_set_selected_grid_position",Vector2i(10,10)); await capture("02_reloaded")
 	editor.call("_begin_building_move")
-	editor.get_node("UI/PropertyPanel/Margin/VBox/BuildingActions/Buttons/remove").emit_signal("pressed")
+	editor.get_node("UI/ObjectPanel/Scroll/VBox/BuildingActions/Buttons/remove").emit_signal("pressed")
 	check(editor.get("_building_move_id").is_empty(),"removing building cancels its pending move")
 	check(props().is_empty() and editor.get("_terrain_map_data").get_tile_at_grid(Vector2i(10,10)).walkable,"visible remove restores persisted substrate")
 	check(editor.call("get_undo_debug_snapshot").undo_depth==1,"loaded building removal is a new undo transaction")

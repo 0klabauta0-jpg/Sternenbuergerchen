@@ -3,6 +3,7 @@ extends RefCounted
 ## Wie in homebase_navigation_icons.gd steht der SVG-Text im Skript und wird zur Laufzeit gerastert, damit kein
 ## Import-Schritt noetig ist. Einklappen/Ausklappen kommen aus HomebaseNavigationIcons.
 const NAV_ICONS = preload("res://scripts/ui/homebase_navigation_icons.gd")
+const ICON_SIZE: int = 24
 const SVG_HEAD := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f4f2e9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
 const SVG_BODIES := {
 	# Setzen: Raute mit Plus
@@ -32,6 +33,15 @@ const SVG_BODIES := {
 	"wiederholen": '<path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 0 0 0 12" stroke="#edbb6c"/>',
 }
 static var _cache: Dictionary = {}
+
+
+## Setzt das Zeichen auf einen Knopf und begrenzt es auf 24 Pixel.
+static func apply_icon(button: Button, id: String) -> void:
+	if button == null:
+		return
+	button.icon = get_icon(id)
+	button.add_theme_constant_override("icon_max_width", ICON_SIZE)
+	button.expand_icon = false
 
 
 static func has_icon(id: String) -> bool:

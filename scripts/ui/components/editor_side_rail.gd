@@ -39,10 +39,10 @@ func _ensure_built() -> void:
 	var margin := MarginContainer.new()
 	margin.name = "Margin"
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 4)
-	margin.add_theme_constant_override("margin_top", 4)
-	margin.add_theme_constant_override("margin_right", 4)
-	margin.add_theme_constant_override("margin_bottom", 4)
+	margin.add_theme_constant_override("margin_left", 0)
+	margin.add_theme_constant_override("margin_top", 0)
+	margin.add_theme_constant_override("margin_right", 0)
+	margin.add_theme_constant_override("margin_bottom", 0)
 	add_child(margin)
 	var box := VBoxContainer.new()
 	box.name = "VBox"
@@ -73,7 +73,7 @@ func add_window(id: String, label: String, icon_key: String, window: Control, ti
 	button.button_group = _group
 	button.focus_mode = Control.FOCUS_NONE
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.icon = ICONS.get_icon(icon_key)
+	ICONS.apply_icon(button, icon_key)
 	button.set_meta("rail_window_id", normalized_id)
 	button.pressed.connect(toggle_window.bind(normalized_id))
 	_button_box.add_child(button)
@@ -215,7 +215,7 @@ func _apply_state() -> void:
 func _refresh_layout_state() -> void:
 	_ensure_built()
 	custom_minimum_size.x = get_rail_width()
-	_toggle_button.icon = ICONS.get_icon("nav_expand" if _collapsed else "nav_collapse")
+	ICONS.apply_icon(_toggle_button, "nav_expand" if _collapsed else "nav_collapse")
 	_toggle_button.text = "" if _collapsed else "Einklappen"
 	_toggle_button.custom_minimum_size = Vector2(BUTTON_COLLAPSED_WIDTH if _collapsed else BUTTON_EXPANDED_WIDTH, BUTTON_HEIGHT)
 	UI_LOCK.set_normal_tip(_toggle_button, "Leiste ausklappen" if _collapsed else "Leiste einklappen")
