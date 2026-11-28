@@ -9,10 +9,14 @@
 	"fallback_armor_id": "medium",
 	"applies_to_model_prefix": "res://Assets/used/npc/animated_characters/models/",
 	"models": {
-		"suit": {"path": "res://art/figuren_soldat_20261128/soldat_suit_01.glb", "raw_height": 0.9832, "scale": 0.5324, "blaster_attachment": {"offset": [-0.0039, 0.0258, -0.0020]}},
-		"light": {"path": "res://art/figuren_soldat_20261128/soldat_light_01.glb", "raw_height": 0.9964, "scale": 0.5254, "blaster_attachment": {"offset": [-0.0008, 0.0310, 0.0023]}},
-		"medium": {"path": "res://art/figuren_soldat_20261128/soldat_medium_01.glb", "raw_height": 1.0079, "scale": 0.5194, "blaster_attachment": {"offset": [-0.0017, 0.0286, 0.0027]}},
-		"heavy": {"path": "res://art/figuren_soldat_20261128/soldat_heavy_01.glb", "raw_height": 0.9831, "scale": 0.5325, "blaster_attachment": {"offset": [0.0061, 0.0276, 0.0001]}}
+		"suit": {"path": "res://art/figuren_soldat_20261128/soldat_suit_01.glb", "raw_height": 0.9832, "scale": 0.5324, "blaster_attachment": {"offset": [-0.0039, 0.0258, -0.0020]},
+			"aim_pose_bone_offsets_degrees": {"LeftUpperArm": [-12.89, 0.66, 17.42], "LeftLowerArm": [-31.82, -5.41, -30.61]}},
+		"light": {"path": "res://art/figuren_soldat_20261128/soldat_light_01.glb", "raw_height": 0.9964, "scale": 0.5254, "blaster_attachment": {"offset": [-0.0008, 0.0310, 0.0023]},
+			"aim_pose_bone_offsets_degrees": {"LeftUpperArm": [-11.98, 1.06, 14.68], "LeftLowerArm": [-20.16, -4.98, -19.60]}},
+		"medium": {"path": "res://art/figuren_soldat_20261128/soldat_medium_01.glb", "raw_height": 1.0079, "scale": 0.5194, "blaster_attachment": {"offset": [-0.0017, 0.0286, 0.0027]},
+			"aim_pose_bone_offsets_degrees": {"LeftUpperArm": [-16.96, -3.13, 14.70], "LeftLowerArm": [-31.24, -3.92, -24.23]}},
+		"heavy": {"path": "res://art/figuren_soldat_20261128/soldat_heavy_01.glb", "raw_height": 0.9831, "scale": 0.5325, "blaster_attachment": {"offset": [0.0061, 0.0276, 0.0001]},
+			"aim_pose_bone_offsets_degrees": {"LeftUpperArm": [-11.83, -0.83, 16.10], "LeftLowerArm": [-28.39, -3.50, -17.03]}}
 	},
 	"animation_libraries": {
 		"ual1": "res://art/figuren_test_20261128/animationen/UAL1.glb",
@@ -42,6 +46,7 @@
 	"animation_reference_speed": {"walk": 1.74, "walkShoot": 1.74, "run": 2.56, "runShoot": 2.56, "crouchWalk": 0.60, "crouchWalkShoot": 0.60, "crouchRunShoot": 0.60},
 	"animation_reference_speed_note": "Kenney-Wert x (Eigentempo Tripo / Eigentempo Kenney), Eigentempo = Standbein-Fuss, kopflos gemessen (REFSPEED): Gehen 0,255 gegen 0,220, Rennen 0,671 gegen 0,891, Hockgang 0,098 gegen 0,145 Welteinheiten/s. So laeuft der Clip bei gleicher Figurengeschwindigkeit im selben Verhaeltnis zum Eigentempo wie heute bei Kenney.",
 	"aim_pose_bone_offsets_degrees": {},
+	"aim_pose_note": "Gewehr-Ersatz (S8): shoot = ual1/Pistol_Shoot (gleiche Haltepose wie Pistol_Aim_Neutral, Haende 0,10 auseinander, rechte Hand auf 74 % Hoehe; Bogen/Zauber taugen nicht). Die Pistolenhaltung hielt die Stuetzhand 5 cm seitlich neben der Schusshand. Je Stufe Versaetze fuer LeftUpperArm/LeftLowerArm (models.<stufe>.aim_pose_bone_offsets_degrees, Euler YXZ in Grad hinter der Clip-Drehung), per Zwei-Knochen-IK aus figur_soldat_capture_probe (AIM_OFFSET): Stuetzhand auf der Laufachse 0,09 Roh-Einheiten hinter der Schusshand, 0,015 seitlich. Weiter vorn an den Handschutz reicht der Arm nicht, weil der Pistolen-Clip den rechten Arm ganz ausstreckt. Ein echter Gewehr-Clip bleibt offen (clips.shoot).",
 	"sockets": {
 		"HeadSocket": {"bone_names": ["Head"], "fallback_anchor": [0.0, 0.85, 0.0], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},
 		"RightHandSocket": {"bone_names": ["RightHand"], "fallback_anchor": [0.12, 0.55, 0.05], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},

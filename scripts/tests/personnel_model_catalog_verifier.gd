@@ -184,6 +184,10 @@ func _section_e(view: Node, armor_id: String) -> void:
 	_check(dot > 0.5, "E %s Muendung vor der Figur (dot %.2f > 0,5)" % [armor_id, dot])
 	_check(height_ratio >= 0.55 and height_ratio <= 0.85, "E %s Muendung auf Brust-/Schulterhoehe 55-85 %% (%.0f %%)" % [armor_id, height_ratio * 100.0])
 	_check(head_ratio >= 0.80 and head_ratio <= 0.95, "E %s Kopfanker (Knochen Head) bei 80-95 %% der Hoehe (%.0f %%)" % [armor_id, head_ratio * 100.0])
+	# Gewehr-Ersatz (S8): Stuetzhand an der Waffe (seitlich wie task_344: Skelettraum-x unter 0,035).
+	var left_hand := sk.get_bone_global_pose(sk.find_bone("LeftHand")).origin
+	var right_hand := sk.get_bone_global_pose(sk.find_bone("RightHand")).origin
+	_check(absf(left_hand.x - right_hand.x) < 0.035 and left_hand.distance_to(right_hand) < 0.15, "E %s Stuetzhand an der Waffe (seitlich %.3f, Abstand %.3f)" % [armor_id, absf(left_hand.x - right_hand.x), left_hand.distance_to(right_hand)])
 	proxy.free()
 	actor.free()
 

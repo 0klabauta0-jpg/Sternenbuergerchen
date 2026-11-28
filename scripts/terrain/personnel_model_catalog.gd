@@ -175,7 +175,7 @@ static func resolve_entry(entry: Dictionary, armor_id: String, friendly: bool, p
 	result["animation_clip_map"] = Dictionary(data.get("clips", {})).duplicate(true)
 	result["sanitize_heading_tracks"] = bool(data.get("sanitize_heading_tracks", false))
 	result["animation_reference_speed"] = Dictionary(data.get("animation_reference_speed", {})).duplicate(true)
-	result["aim_pose_bone_offsets_degrees"] = Dictionary(data.get("aim_pose_bone_offsets_degrees", {})).duplicate(true)
+	result["aim_pose_bone_offsets_degrees"] = _merge(Dictionary(data.get("aim_pose_bone_offsets_degrees", {})), Dictionary(model.get("aim_pose_bone_offsets_degrees", {})))
 	result["team_material"] = Dictionary(data.get("team_material", {})).duplicate(true)
 	result["team_friendly"] = friendly
 	return result

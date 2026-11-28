@@ -14394,6 +14394,10 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		if bool(unit_visual_entry.get("sanitize_heading_tracks", true)):
 			heading_sanitized_track_count += _sanitize_unit_locomotion_heading_tracks(duplicated, animation_name)
 		duplicated.set_meta("unit_animation_catalog_name", animation_name)
+		# Tripo: Zielhaltung aus dem Pistolen-Clip mit Knochen-Versaetzen zur Gewehrhaltung (Stuetzhand vorn).
+		var aim_offsets: Dictionary = Dictionary(unit_visual_entry.get("aim_pose_bone_offsets_degrees", {}))
+		if animation_name == UNIT_AIM_POSE_ANIMATION_NAME and not aim_offsets.is_empty():
+			duplicated.set_meta("unit_aim_pose_bone_offsets", aim_offsets)
 		animation_player.set_meta("source_animation_%s" % animation_name, String(duplicated.get_meta("source_animation_name", "")))
 		library.add_animation(animation_name, duplicated)
 		imported_count += 1
@@ -14952,6 +14956,13 @@ func _get_unit_weapon_upper_body_pose_rotations(pose_animation: Animation) -> Di
 		if typeof(key_value) != TYPE_QUATERNION:
 			continue
 		pose_rotations[bone_name] = Quaternion(key_value)
+	# Nur Tripo-Soldaten tragen Versaetze (Grad, Euler YXZ, lokal hinter die Clip-Drehung gesetzt).
+	var bone_offsets: Dictionary = pose_animation.get_meta("unit_aim_pose_bone_offsets", {})
+	for offset_bone in bone_offsets.keys():
+		if not pose_rotations.has(offset_bone):
+			continue
+		var euler_degrees: Vector3 = _get_vector3_from_variant(bone_offsets[offset_bone], Vector3.ZERO)
+		pose_rotations[offset_bone] = (Quaternion(pose_rotations[offset_bone]) * Quaternion.from_euler(euler_degrees * (PI / 180.0))).normalized()
 	pose_animation.set_meta("unit_weapon_upper_body_pose_rotations", pose_rotations)
 	pose_animation.set_meta("unit_weapon_upper_body_pose_sample_ratio", UNIT_AIM_POSE_HOLD_SAMPLE_RATIO)
 	pose_animation.set_meta("unit_weapon_upper_body_pose_sample_time", sample_time)

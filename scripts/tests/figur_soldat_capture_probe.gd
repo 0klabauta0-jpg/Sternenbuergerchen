@@ -248,6 +248,74 @@ func _measure_anchor(armor_id: String) -> void:
 	_free(fig)
 
 
+## Gewehr-Ersatz (S8): Die Pistolen-Zielhaltung haelt die linke Hand hinter und neben der rechten. Die Stuetzhand
+## kommt auf die Laufachse direkt an die Schusshand (AIM_SUPPORT_REACH Roh-Einheiten, negativ = dahinter, etwas
+## tiefer). Weiter vorn (echter Gewehrgriff am Handschutz) reicht der Arm nicht: der Pistolen-Clip streckt den
+## rechten Arm ganz aus (gemessen: schon 0,05 vor der Schusshand ist ausser Reichweite).
+## Zwei-Knochen-IK fuer LeftUpperArm/LeftLowerArm (Ellbogen bleibt in seiner Beugeebene), ausgegeben als
+## Versatz zur Clip-Drehung (Euler YXZ in Grad, wie aim_pose_bone_offsets_degrees). Mit den Datenwerten gemessen:
+## bereits eingetragene Versaetze werden mitgerechnet (gesamt = alt * Korrektur).
+const AIM_SUPPORT_REACH := -0.03
+
+
+func _measure_aim_offsets(armor_id: String, data: Dictionary) -> void:
+	var fig := _spawn(_stage.get_node("Figuren"), armor_id, true, 30.0, false)
+	var proxy: Node3D = fig["proxy"]
+	_set_pose(fig, POSEN[2])
+	var sk := _skeleton(proxy)
+	var iu := sk.find_bone("LeftUpperArm")
+	var il := sk.find_bone("LeftLowerArm")
+	var ih := sk.find_bone("LeftHand")
+	var ir := sk.find_bone("RightHand")
+	var s := sk.get_bone_global_pose(iu).origin
+	var e := sk.get_bone_global_pose(il).origin
+	var h := sk.get_bone_global_pose(ih).origin
+	var r := sk.get_bone_global_pose(ir).origin
+	var a := s.distance_to(e)
+	var b := e.distance_to(h)
+	# Skelettraum: Figur schaut nach +Z (Pruefer B), die Waffe liegt entlang der Blickrichtung.
+	# Links (+X im Skelettraum bei Blick nach +Z) knapp neben der Schusshand, damit die Haende nicht ineinander stecken.
+	# Erste erreichbare Stelle auf der Laufachse, von AIM_SUPPORT_REACH nach hinten (Schritte 0,02).
+	var reach := AIM_SUPPORT_REACH
+	var target := r + Vector3(0.015, -0.02, reach)
+	while (target - s).length() > (a + b) * 0.97 and reach > -0.20:
+		reach -= 0.02
+		target = r + Vector3(0.015, -0.02, reach)
+	var to_target := target - s
+	var reach_clamped := to_target.length() > (a + b) * 0.98
+	var c := minf(to_target.length(), (a + b) * 0.98)
+	var dir := to_target.normalized()
+	target = s + dir * c
+	var cos_a := clampf((a * a + c * c - b * b) / (2.0 * a * c), -1.0, 1.0)
+	var bend := (e - s) - dir * (e - s).dot(dir)
+	bend = bend.normalized() if bend.length() > 0.0001 else Vector3.DOWN
+	var e_new := s + dir * a * cos_a + bend * a * sqrt(1.0 - cos_a * cos_a)
+	var q1 := Quaternion((e - s).normalized(), (e_new - s).normalized())
+	var g_upper := sk.get_bone_global_pose(iu).basis
+	var g_lower := sk.get_bone_global_pose(il).basis
+	var g_upper_new := Basis(q1) * g_upper
+	var lower_dir_moved := Basis(q1) * (h - e)
+	var q2 := Quaternion(lower_dir_moved.normalized(), (target - e_new).normalized())
+	var g_lower_new := Basis(q2) * Basis(q1) * g_lower
+	var parent_basis := sk.get_bone_global_pose(sk.get_bone_parent(iu)).basis
+	var local_upper_new := Quaternion((parent_basis.inverse() * g_upper_new).orthonormalized())
+	var local_lower_new := Quaternion((g_upper_new.inverse() * g_lower_new).orthonormalized())
+	var offsets: Dictionary = Dictionary(data.get("aim_pose_bone_offsets_degrees", {}))
+	var model_offsets: Dictionary = Dictionary(Dictionary(Dictionary(data.get("models", {})).get(armor_id, {})).get("aim_pose_bone_offsets_degrees", {}))
+	var parts := PackedStringArray()
+	for pair in [["LeftUpperArm", iu, local_upper_new], ["LeftLowerArm", il, local_lower_new]]:
+		var current := sk.get_bone_pose_rotation(int(pair[1]))
+		var old_deg := Vector3.ZERO
+		var source = model_offsets.get(pair[0], offsets.get(pair[0], [0.0, 0.0, 0.0]))
+		old_deg = Vector3(float(source[0]), float(source[1]), float(source[2]))
+		var old_q := Quaternion.from_euler(old_deg * (PI / 180.0))
+		var total := (old_q * (current.inverse() * Quaternion(pair[2]))).normalized()
+		parts.append("%s=%s" % [pair[0], _v3(total.get_euler() * (180.0 / PI), 2)])
+	var spread_now := absf(h.x - r.x)
+	_p("AIM_OFFSET armor=%s %s stuetzhand_vor_jetzt=%.3f seitlich_jetzt=%.3f reichweite_begrenzt=%s (Roh-Einheiten, Ziel vor=%.2f)" % [armor_id, " ".join(parts), h.z - r.z, spread_now, str(reach_clamped), reach])
+	_free(fig)
+
+
 ## Mit den Datenwerten: Muendung vor der Figur, Hoehe, Kopf.
 func _measure_set(armor_id: String) -> void:
 	var fig := _spawn(_stage.get_node("Figuren"), armor_id, false, 30.0, false)
@@ -439,6 +507,7 @@ func _run() -> void:
 	# Anker, Bezugsgeschwindigkeit, Maske je Stufe
 	for armor_id in CAT.ARMOR_IDS:
 		_measure_anchor(armor_id)
+		_measure_aim_offsets(armor_id, data)
 		_measure_set(armor_id)
 	var kenney_speed := _measure_refspeed("medium", true)
 	for armor_id in CAT.ARMOR_IDS:
