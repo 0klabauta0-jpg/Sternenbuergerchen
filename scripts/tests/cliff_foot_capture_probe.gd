@@ -26,7 +26,11 @@ func _init() -> void:
 
 
 ## Sucht das Nachbarpaar mit dem groessten Hoehenunterschied. Gibt {focus, high, low, diff} zurueck.
-func _find_cliff(map) -> Dictionary:
+## strict: nur Paare mit echtem Boden auf der tiefen Seite (tiefes Feld und zwei weitere Felder weg von der Wand sind Kacheln),
+## bevorzugt Stellen mit Geroell laut CLIFF_FOOT_RUBBLE.points (nur wenn die Datei existiert); Fokus 0,3 Felder vor dem Wandfuss.
+func _find_cliff(map, strict: bool = true) -> Dictionary:
+	var rubble = load("res://scripts/terrain/cliff_foot_rubble.gd") if ResourceLoader.exists("res://scripts/terrain/cliff_foot_rubble.gd") else null
+	var surface = load("res://scripts/terrain/regional_hex_surface.gd") if ResourceLoader.exists("res://scripts/terrain/regional_hex_surface.gd") else null
 	var tiles: Array = map.get_tiles()
 	var size: Vector2i = map.get_grid_size()
 	if tiles.is_empty():
@@ -62,14 +66,31 @@ func _find_cliff(map) -> Dictionary:
 				if diff <= 0:
 					continue
 				var score: float = float(diff) * 100.0
+				var stones := 0
+				if strict:
+					var step_dir := Vector2i(dx, dy)
+					if map.get_tile_at_grid(gp + step_dir * 2) == null or map.get_tile_at_grid(gp + step_dir * 3) == null:
+						continue
+					if rubble != null and surface != null:
+						for edge in range(6):
+							if surface.neighbor_cell(gp, edge) != gp + step_dir:
+								continue
+							for half in range(2):
+								var top := Vector3(0.0, float(diff), 0.0)
+								stones += rubble.points(top + Vector3(-0.3, 0, 0), top + Vector3(0.3, 0, 0), Vector3(-0.3, 0, 0), Vector3(0.3, 0, 0),
+									Vector3(0, float(diff), -1.0), gp, edge * 2 + half, 1.0, 1.0, 0.2908, 1.0).size()
+						score += float(stones) * 60.0
 				if other.world_position.y > tile.world_position.y + 0.01:
 					score += 50.0
 				score -= absf(rel.x - 0.5) * 10.0 + absf(rel.y - 0.5) * 10.0
 				if score > best_score:
 					best_score = score
+					var middle: Vector2 = (tile.world_position + other.world_position) * 0.5
+					var away: Vector2 = (other.world_position - tile.world_position).normalized()
 					best = {
-						"focus": (tile.world_position + other.world_position) * 0.5,
+						"focus": middle + away * step * 0.3 if strict else middle,
 						"high": tile.world_position, "low": other.world_position, "diff": diff,
+						"high_grid": gp, "low_grid": gp + Vector2i(dx, dy), "stones": stones,
 					}
 	return best
 
@@ -122,10 +143,13 @@ func _run() -> void:
 			continue
 		var cliff: Dictionary = _find_cliff(map)
 		if cliff.is_empty():
+			cliff = _find_cliff(map, false)
+		if cliff.is_empty():
 			print("CAPTURE_FAIL keine Klippenstufe ", shot.name)
 			continue
 		var focus: Vector2 = cliff["focus"]
-		print("INFO ", shot.name, " hoch=", cliff["high"], " tief=", cliff["low"], " stufen=", cliff["diff"], " fokus=", focus)
+		print("INFO ", shot.name, " hoch=", cliff["high"], " tief=", cliff["low"], " stufen=", cliff["diff"], " fokus=", focus,
+			" hoch_feld=", cliff.get("high_grid"), " tief_feld=", cliff.get("low_grid"), " steine_erwartet=", cliff.get("stones", 0))
 		var view = VIEW.new()
 		root.add_child(view)
 		if view.has_method("set_mission_atmosphere_enabled"):
