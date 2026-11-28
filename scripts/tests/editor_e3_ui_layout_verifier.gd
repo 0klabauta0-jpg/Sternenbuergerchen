@@ -1051,6 +1051,11 @@ func _check_previews() -> void:
 # --- L: Hauptmenue ----------------------------------------------------------------------------------------------
 
 func _check_main_menu_button(resolution: Vector2i) -> void:
+	# Das Hauptmenue ist fuer die Basis 1920 x 1080 gebaut (project.godot: canvas_items, expand). Ein echtes Fenster von 1280 x 720
+	# zeigt es also mit logisch 1920 x 1080; logisch 1280 x 720 (Teil des Editor-Tests) kennt das Menue nicht (MESS unten).
+	# Mausereignisse per push_input gelten in Fenster-Koordinaten; deshalb Fenster und Basis gleich setzen.
+	root.size = Vector2i(1920, 1080)
+	root.content_scale_size = Vector2i(1920, 1080)
 	var menu = load("res://scenes/ui/main_menu.tscn").instantiate()
 	root.add_child(menu)
 	await _settle(12)
@@ -1076,6 +1081,16 @@ func _check_main_menu_button(resolution: Vector2i) -> void:
 			print("  ANDERE GROESSE: %s %s gegen %s" % [other_button.name, str(other_button.size), str(editor_button.size)])
 	_check(same_size, "L: EditorButton gleich gross wie Kampagne, Freies Spiel und Gefecht (%s)" % str(editor_button.size))
 	menu.queue_free()
+	await process_frame
+	# Zur Kenntnis: bei logisch 1280 x 720 ragt das Menue links aus dem Bild (nicht Teil von E3, main_menu_screen.gd bleibt unveraendert).
+	root.size = resolution
+	root.content_scale_size = resolution
+	var narrow_menu = load("res://scenes/ui/main_menu.tscn").instantiate()
+	root.add_child(narrow_menu)
+	await create_timer(1.5).timeout
+	var narrow_button := narrow_menu.find_child("EditorButton", true, false) as Button
+	_mess("L: Menue bei logisch %dx%d: EditorButton-Rechteck %s" % [resolution.x, resolution.y, str(narrow_button.get_global_rect()) if narrow_button != null else "-"])
+	narrow_menu.queue_free()
 	await process_frame
 
 

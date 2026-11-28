@@ -372,6 +372,7 @@ var _object_panel_controller = null
 var _rail_window_title_label: Label = null
 var _editor_map_rect: Rect2 = Rect2()
 var _status_note: String = ""
+var _status_validation_text: String = ""
 var _layout_apply_queued: bool = false
 var _palette_lock_applied: bool = false
 var _last_palette_populate_usec: int = 0
@@ -4327,6 +4328,8 @@ func _refresh_status_bar() -> void:
 	if not type_text.is_empty() and _brush_tool_enabled and not _surface_paint_enabled:
 		parts.append(type_text)
 	parts.append(tile_text)
+	if not _status_validation_text.is_empty():
+		parts.append(_status_validation_text)
 	if not _status_note.is_empty():
 		parts.append(_status_note)
 	label.text = " · ".join(parts)
@@ -4338,12 +4341,14 @@ func _set_status_note(note: String) -> void:
 
 
 func _refresh_authoring_status_controls() -> void:
-	_refresh_status_bar()
 	var status_panel := get_node_or_null("UI/PropertyPanel/Margin/VBox/AuthoringStatusPanel") as VBoxContainer
 	if status_panel == null:
+		_refresh_status_bar()
 		return
 	var snapshot: Dictionary = _authoring_status_snapshot()
 	var validation: Dictionary = Dictionary(snapshot.get("validation", {}))
+	_status_validation_text = "Prüfung: %d Fehler, %d Hinweise" % [int(validation.get("error_count", 0)), int(validation.get("warning_count", 0))]
+	_refresh_status_bar()
 	var manifest: Dictionary = Dictionary(snapshot.get("map_manifest", {}))
 	var tool_label := status_panel.get_node_or_null("AuthoringToolStatusLabel") as Label
 	var validation_label := status_panel.get_node_or_null("AuthoringValidationLabel") as Label
