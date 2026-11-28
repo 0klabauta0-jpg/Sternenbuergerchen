@@ -145,6 +145,10 @@ const CLIFF_CORNER_SW: Texture2D = preload("res://Assets/kenney_space-kit/Isomet
 const CLIFF_CORNER_NE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_sideCorner_NE.png")
 const CLIFF_CORNER_NW: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_sideCorner_NW.png")
 const REGIONAL_SURFACE = preload("res://scripts/terrain/regional_hex_surface.gd")
+## Paket L1 (Gelaende Stufe 4): Landschaft statt Hexkappen hinter dem Schalter "Gelaende: Landschaft / Hexfelder".
+const LANDSCAPE_FIELD_SCRIPT = preload("res://scripts/terrain/landscape_height_field.gd")
+const LANDSCAPE_MESH_SCRIPT = preload("res://scripts/terrain/landscape_chunk_mesh.gd")
+const LANDSCAPE_VIEW_GROUP := "terrain_map_3d_views"
 const REGIONAL_FOG_SHADER = preload("res://shaders/terrain/regional_fog_overlay.gdshader")
 const RAMP_TEXTURE_SE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_rampLarge_SE.png")
 const RAMP_TEXTURE_SW: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_rampLarge_SW.png")
@@ -1354,6 +1358,11 @@ var _regional_surface_profiles: Dictionary = {}
 var _regional_loading_label: Label
 var _regional_chunk_build_count: int = 0
 var _regional_overview_root: Node3D
+## Paket L1: Landschaft an (nur regionale Hexkarten mit Ladestuecken), Hoehenfunktion, Netze je Stueck.
+var _landscape_active := false
+var _landscape_field = null
+var _landscape_meshes: Dictionary = {}
+var _landscape_stats: Dictionary = {}
 var _max_render_height: int = 0
 var _orbital_station_view := false
 var _orbital_deck_owns_ground := false
@@ -1371,6 +1380,7 @@ var _hex_floor_adapter = HEX_FLOOR_ADAPTER.new()
 
 func _ready() -> void:
 	layer = -100
+	add_to_group(LANDSCAPE_VIEW_GROUP)
 	_update_frontier_art_profile()
 	_ensure_nodes()
 	var parent_viewport := get_viewport()
@@ -1798,6 +1808,10 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_regional_retained_chunks.clear()
 	_regional_chunk_build_count = 0
 	_regional_overview_root = null
+	_landscape_active = false
+	_landscape_field = null
+	_landscape_meshes.clear()
+	_landscape_stats = {}
 	_map_total_tile_count = 0
 	_map_tile_count = 0
 	_visual_streaming_active = false
@@ -1908,6 +1922,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			if not _regional_tiles_by_chunk.has(chunk):
 				_regional_tiles_by_chunk[chunk] = []
 			_regional_tiles_by_chunk[chunk].append(tile)
+		_configure_landscape(tiles)
 		if _terrain_resource_cache != null and not _begin_terrain_resource_context(tiles):
 			_is_rendering_map = false
 			return
@@ -4581,6 +4596,9 @@ func _set_regional_overview(enabled: bool) -> bool:
 		_regional_overview_root = Node3D.new()
 		_regional_overview_root.name = "RegionalTerrainOverview"
 		_map_root.add_child(_regional_overview_root)
+	if enabled and _landscape_active and _regional_overview_root.get_child_count() == 0:
+		_build_landscape_overview(_regional_overview_root)
+	elif enabled and _regional_overview_root.get_child_count() == 0:
 		var cell_size := _get_3d_cell_size()
 		var height_step := _get_3d_height_step()
 		var batches = HEX_GROUND_BATCH_SCRIPT.new()
@@ -4671,6 +4689,7 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		# R02's static overlay layout belongs to the view, never to this resource cache.
 		_regional_fow_render_cache[chunk] = _build_fow_overlay_render_cache(_regional_tiles_by_chunk[chunk])
 		_terrain_resource_restore_count += 1
+		_attach_landscape_chunk(restored, chunk)
 		return
 	var visual := Node3D.new()
 	visual.name = "TerrainChunk_%d_%d" % [chunk.x, chunk.y]
@@ -4683,7 +4702,8 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 	_tile_grid_line_count = 0
 	var tiles: Array = _regional_tiles_by_chunk[chunk]
 	_build_terrain_visuals(tiles, tiles)
-	_add_regional_cliff_faces(tiles)
+	if not _landscape_active:
+		_add_regional_cliff_faces(tiles)
 	var counts := Vector3i(_ground_multimesh_instance_count - previous_counts.x,
 		_ground_multimesh_tile_count - previous_counts.y, _tile_grid_line_count)
 	_ground_multimesh_instance_count = previous_counts.x
@@ -4702,9 +4722,104 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		_regional_chunk_nodes[chunk] = visual
 		_regional_chunk_stats[chunk] = counts
 		_regional_fow_render_cache[chunk] = _build_fow_overlay_render_cache(tiles)
+		# Paket L1: das Gelaende-Netz gehoert der Ansicht, nicht dem Ressourcen-Zwischenspeicher (nach capture_chunk).
+		_attach_landscape_chunk(visual, chunk)
+
+
+## Paket L1: Schalter lesen. Die Hoehenfunktion wird erst beim ersten Netz gebacken (Vorbereitung ohne Netz braucht sie nicht).
+func _configure_landscape(_tiles: Array) -> void:
+	_landscape_active = LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
+	_landscape_field = null
+	_landscape_meshes.clear()
+	_landscape_stats = {"chunks_built": 0, "chunk_build_usec": 0, "chunk_build_max_usec": 0, "triangles_built": 0,
+		"near_chunks_built": 0, "overview_usec": 0, "overview_triangles": 0, "overview_meshes": 0}
+
+
+func _landscape_height_field():
+	if _landscape_field == null and _landscape_active and _terrain_map_data != null:
+		_landscape_field = LANDSCAPE_FIELD_SCRIPT.new()
+		_landscape_field.configure(Array(_terrain_map_data.call("get_tiles")), _get_3d_height_step(), _get_3d_cell_size(),
+			_visual_deck_lift_by_cell, String(_terrain_map_data.call("get_map_name")))
+	return _landscape_field
+
+
+func _landscape_material() -> Material:
+	if _frontier_art_enabled:
+		return _frontier_art_profile.landscape_material()
+	return _make_material(Color("a65c40"))
+
+
+## Haengt das Gelaende-Netz an ein Ladestueck (frisch gebaut oder aus dem Zwischenspeicher geholt).
+func _attach_landscape_chunk(chunk_node: Node3D, chunk: Vector2i) -> void:
+	if not _landscape_active or chunk_node == null:
+		return
+	var mesh: ArrayMesh = _landscape_meshes.get(chunk)
+	if mesh == null:
+		var field = _landscape_height_field()
+		if field == null:
+			return
+		var data: Dictionary = LANDSCAPE_MESH_SCRIPT.build_detail(field, chunk, _landscape_material())
+		mesh = data["mesh"]
+		_landscape_meshes[chunk] = mesh
+		_landscape_stats["chunks_built"] = int(_landscape_stats.get("chunks_built", 0)) + 1
+		_landscape_stats["chunk_build_usec"] = int(_landscape_stats.get("chunk_build_usec", 0)) + int(data["usec"])
+		_landscape_stats["chunk_build_max_usec"] = maxi(int(_landscape_stats.get("chunk_build_max_usec", 0)), int(data["usec"]))
+		_landscape_stats["triangles_built"] = int(_landscape_stats.get("triangles_built", 0)) + int(data["triangles"])
+		if int(data["res"]) > LANDSCAPE_MESH_SCRIPT.RES_STANDARD:
+			_landscape_stats["near_chunks_built"] = int(_landscape_stats.get("near_chunks_built", 0)) + 1
+	if mesh.get_surface_count() == 0:
+		return
+	var instance := MeshInstance3D.new()
+	instance.name = "LandscapeTerrain"
+	instance.mesh = mesh
+	chunk_node.add_child(instance)
+
+
+## Uebersicht (ab REGIONAL_OVERVIEW_MIN_SIZE) aus dem Landschafts-Netz: 2 Punkte je Feld, flache Stuecke 1.
+func _build_landscape_overview(root: Node3D) -> void:
+	var field = _landscape_height_field()
+	if field == null:
+		return
+	var result: Dictionary = LANDSCAPE_MESH_SCRIPT.build_overview(field, _regional_tiles_by_chunk.keys(), _landscape_material())
+	var index := 0
+	for mesh: ArrayMesh in result["meshes"]:
+		var instance := MeshInstance3D.new()
+		instance.name = "LandscapeOverview_%03d" % index
+		instance.mesh = mesh
+		root.add_child(instance)
+		index += 1
+	_landscape_stats["overview_usec"] = int(result["usec"])
+	_landscape_stats["overview_triangles"] = int(result["triangles"])
+	_landscape_stats["overview_meshes"] = index
+
+
+func get_landscape_debug_snapshot() -> Dictionary:
+	var snapshot := _landscape_stats.duplicate()
+	snapshot["active"] = _landscape_active
+	snapshot["switch_enabled"] = LANDSCAPE_FIELD_SCRIPT.is_enabled()
+	snapshot["cached_meshes"] = _landscape_meshes.size()
+	if _landscape_field != null:
+		snapshot["field"] = _landscape_field.get_debug_snapshot()
+	return snapshot
+
+
+## Fuer Pruefer/Aufnahmen: die Hoehenfunktion dieser Karte (null, wenn die Landschaft aus ist).
+func get_landscape_height_field():
+	return _landscape_height_field()
+
+
+## Esc-Einstellungen: Schalter "Gelaende: Landschaft / Hexfelder" umgelegt -> Karte neu aufbauen, wenn er hier wirkt.
+func refresh_landscape_mode() -> void:
+	if _terrain_map_data == null or _regional_tiles_by_chunk.is_empty() or _terrain_resource_prefill_only:
+		return
+	var wanted: bool = LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
+	if wanted == _landscape_active:
+		return
+	render_map()
 
 
 func _remove_regional_chunk(chunk: Vector2i) -> void:
+	_landscape_meshes.erase(chunk)
 	var retired: Node3D = _regional_chunk_nodes[chunk]
 	_map_root.remove_child(retired)
 	retired.queue_free()
@@ -5113,7 +5228,9 @@ func _add_tile_visual(tile_data) -> void:
 	if _uses_hex_grid():
 		var hex_color: Color = _frontier_art_profile.surface_color(String(tile_data.surface_type)) if _frontier_art_enabled else _get_tile_color(tile_data)
 		var hex_material: Material = _frontier_art_profile.surface_material_for(String(tile_data.surface_type)) if _frontier_art_enabled else _make_material(hex_color)
-		if not owns_flat_ground and not _has_authored_rock_surface(tile_data):
+		# Paket L1: mit Landschaft zeichnet das Gelaende-Netz den Boden; nur Brueckendecks behalten ihre Kappe.
+		var landscape_owns_ground: bool = _landscape_active and String(tile_data.object_type_id) != "glut_bridge_deck"
+		if not owns_flat_ground and not _has_authored_rock_surface(tile_data) and not landscape_owns_ground:
 			var thin_cap: bool = _regional_height_step > 0.0
 			var is_bridge := String(tile_data.object_type_id) == "glut_bridge_deck"
 			if is_bridge:
@@ -5936,8 +6053,9 @@ func _add_hex_grid_lines(tiles: Array) -> void:
 		lines.name = "TileGridLines3D"
 		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_map_root.add_child(lines)
-	lines.visible = _hex_grid_visible
-	if not _hex_grid_visible: return
+	# Paket L1: in der Landschafts-Probe sind die Hex-Gitterlinien aus (Gitter beim Befehlen kommt in L3).
+	lines.visible = _hex_grid_visible and not _landscape_active
+	if not lines.visible: return
 	var authored := is_instance_valid(_authored_visual_layout_root)
 	var material := _make_hex_grid_material(authored)
 	var mesh := ImmediateMesh.new()
@@ -17575,6 +17693,9 @@ func _begin_terrain_resource_context(tiles: Array) -> bool:
 		FileAccess.get_sha256("res://shaders/terrain/frontier_ground.gdshader"),FileAccess.get_sha256("res://scripts/terrain/frontier_gm01_layout.gd"),
 		FileAccess.get_sha256("res://scripts/terrain/frontier_art_profile.gd"), FileAccess.get_sha256("res://scripts/terrain/frontier_place_props.gd"),
 		FileAccess.get_sha256("res://scripts/terrain/frontier_art_geology.gd"), FileAccess.get_sha256("res://scripts/terrain/hex_ground_batch.gd"), FileAccess.get_sha256("res://scripts/terrain/regional_hex_surface.gd"), FileAccess.get_sha256("res://scripts/terrain/regional_cliff_fracture.gd"), FileAccess.get_sha256("res://scripts/terrain/station_module_projection.gd"), FileAccess.get_sha256("res://scripts/terrain/hex_floor_model_adapter.gd"), FileAccess.get_sha256("res://scripts/terrain/terrain_map_3d_view.gd")]
+	if _landscape_active:
+		# Paket L1: Betriebsart im Schluessel (Stuecke mit Landschaft haben keine Hexkappen/Klippen).
+		art.append_array(["landscape_l1", FileAccess.get_sha256("res://scripts/terrain/landscape_height_field.gd"), FileAccess.get_sha256("res://scripts/terrain/landscape_chunk_mesh.gd")])
 	var grid := [_active_grid_topology, _get_3d_cell_size(), _get_3d_height_step(), _get_3d_ground_thickness(), _get_3d_ground_fill(), _hex_grid_visible,"surface_grid_v2",FileAccess.get_sha256("res://scripts/terrain/hex_surface_grid_projection.gd")]
 	var context := {"map_id": String(_terrain_map_data.call("get_map_name")), "terrain_revision": terrain_revision,
 		"art_revision": var_to_bytes(art).hex_encode().sha256_text(), "grid_revision": var_to_bytes(grid).hex_encode().sha256_text()}

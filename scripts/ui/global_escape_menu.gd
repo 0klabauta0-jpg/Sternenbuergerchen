@@ -29,6 +29,7 @@ var _quit_button: Button = null
 var _draft_settings: Dictionary = {}
 var _slider_value_labels: Dictionary = {}
 var _window_mode_option: OptionButton = null
+var _terrain_landscape_check: CheckButton = null
 var _test_mode: bool = false
 var _quit_requested_for_tests: bool = false
 var _last_loaded_scene_path: String = ""
@@ -639,12 +640,12 @@ func _build_controls_panel() -> PanelContainer:
 func _build_settings_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.name = "EscapeSettingsPanel"
-	panel.custom_minimum_size = Vector2(420.0, 390.0)
+	panel.custom_minimum_size = Vector2(420.0, 436.0)
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -210.0
-	panel.offset_top = -195.0
+	panel.offset_top = -218.0
 	panel.offset_right = 210.0
-	panel.offset_bottom = 195.0
+	panel.offset_bottom = 218.0
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 18)
@@ -679,6 +680,15 @@ func _build_settings_panel() -> PanelContainer:
 	vbox.add_child(_window_mode_option)
 	if not _window_mode_option.item_selected.is_connected(_on_window_mode_selected):
 		_window_mode_option.item_selected.connect(_on_window_mode_selected)
+
+	# Paket L1: Gelaende als durchgehende Landschaft (an) oder als Hexfelder (aus, Vorgabe). Nur Darstellung.
+	_terrain_landscape_check = CheckButton.new()
+	_terrain_landscape_check.name = "TerrainLandscapeCheckButton"
+	_terrain_landscape_check.text = "Gelände: Landschaft (aus = Hexfelder)"
+	_terrain_landscape_check.custom_minimum_size = Vector2(360.0, 36.0)
+	vbox.add_child(_terrain_landscape_check)
+	if not _terrain_landscape_check.toggled.is_connected(_on_terrain_landscape_toggled):
+		_terrain_landscape_check.toggled.connect(_on_terrain_landscape_toggled)
 
 	var row := HBoxContainer.new()
 	row.name = "SettingsActionRow"
@@ -874,6 +884,8 @@ func _refresh_settings_controls() -> void:
 				GAME_SETTINGS_CONTRACT_SCRIPT.WINDOW_MODE_FULLSCREEN: "Vollbild",
 			}
 		)
+	if _terrain_landscape_check != null:
+		_terrain_landscape_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, false)))
 
 
 func _ensure_settings_draft() -> void:
@@ -895,6 +907,12 @@ func _on_window_mode_selected(index: int) -> void:
 		return
 	_ensure_settings_draft()
 	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_WINDOW_MODE] = String(_window_mode_option.get_item_metadata(index))
+	_set_status("Settings changed")
+
+
+func _on_terrain_landscape_toggled(pressed: bool) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE] = pressed
 	_set_status("Settings changed")
 
 
@@ -955,6 +973,11 @@ func _apply_runtime_settings(settings: Dictionary) -> void:
 	var bus = _ensure_audio_event_bus()
 	if bus != null and bus.has_method("apply_settings"):
 		bus.call("apply_settings", normalized_settings)
+	# Paket L1: Schalter "Gelaende: Landschaft / Hexfelder" an alle offenen Kartenansichten weitergeben.
+	load("res://scripts/terrain/landscape_height_field.gd").set_enabled(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, false)))
+	var tree := get_tree()
+	if tree != null:
+		tree.call_group("terrain_map_3d_views", "refresh_landscape_mode")
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_VSYNC_ENABLED, true)) else DisplayServer.VSYNC_DISABLED)

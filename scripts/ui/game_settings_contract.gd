@@ -11,6 +11,8 @@ const GAMEPLAY_SECTION: String = "gameplay"
 const KEY_RESOLUTION_PRESET: String = "resolution_preset"
 const KEY_WINDOW_MODE: String = "window_mode"
 const KEY_VSYNC_ENABLED: String = "vsync_enabled"
+## Paket L1 (Gelaende Stufe 4): "Gelaende: Landschaft / Hexfelder". Vorgabe AUS (Hexfelder). Nur Darstellung.
+const KEY_TERRAIN_LANDSCAPE: String = "terrain_landscape"
 const KEY_MASTER_VOLUME: String = "master_volume"
 const KEY_MUSIC_VOLUME: String = "music_volume"
 const KEY_SFX_VOLUME: String = "sfx_volume"
@@ -42,6 +44,7 @@ static func get_default_settings() -> Dictionary:
 		KEY_RESOLUTION_PRESET: "1920x1080",
 		KEY_WINDOW_MODE: WINDOW_MODE_WINDOWED,
 		KEY_VSYNC_ENABLED: true,
+		KEY_TERRAIN_LANDSCAPE: false,
 		KEY_MASTER_VOLUME: 80.0,
 		KEY_MUSIC_VOLUME: 80.0,
 		KEY_SFX_VOLUME: 80.0,
@@ -64,6 +67,7 @@ static func normalize_settings(raw_settings: Dictionary = {}) -> Dictionary:
 	result[KEY_RESOLUTION_PRESET] = normalize_resolution_preset(String(result.get(KEY_RESOLUTION_PRESET, "1920x1080")))
 	result[KEY_WINDOW_MODE] = normalize_window_mode(String(result.get(KEY_WINDOW_MODE, WINDOW_MODE_WINDOWED)))
 	result[KEY_VSYNC_ENABLED] = bool(result.get(KEY_VSYNC_ENABLED, true))
+	result[KEY_TERRAIN_LANDSCAPE] = bool(result.get(KEY_TERRAIN_LANDSCAPE, false))
 	result[KEY_MASTER_VOLUME] = clampf(float(result.get(KEY_MASTER_VOLUME, 80.0)), 0.0, 100.0)
 	result[KEY_MUSIC_VOLUME] = clampf(float(result.get(KEY_MUSIC_VOLUME, 80.0)), 0.0, 100.0)
 	result[KEY_SFX_VOLUME] = clampf(float(result.get(KEY_SFX_VOLUME, 80.0)), 0.0, 100.0)
@@ -164,6 +168,7 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 			KEY_RESOLUTION_PRESET: String(normalized_settings.get(KEY_RESOLUTION_PRESET, "1920x1080")),
 			KEY_WINDOW_MODE: String(normalized_settings.get(KEY_WINDOW_MODE, WINDOW_MODE_WINDOWED)),
 			KEY_VSYNC_ENABLED: bool(normalized_settings.get(KEY_VSYNC_ENABLED, true)),
+			KEY_TERRAIN_LANDSCAPE: bool(normalized_settings.get(KEY_TERRAIN_LANDSCAPE, false)),
 			"resolution_presets": RESOLUTION_PRESETS,
 			"valid_window_modes": VALID_WINDOW_MODES,
 		},
@@ -231,7 +236,7 @@ static func get_input_action_descriptors() -> Array:
 
 static func _section_for_key(key: String) -> String:
 	match key:
-		KEY_RESOLUTION_PRESET, KEY_WINDOW_MODE, KEY_VSYNC_ENABLED:
+		KEY_RESOLUTION_PRESET, KEY_WINDOW_MODE, KEY_VSYNC_ENABLED, KEY_TERRAIN_LANDSCAPE:
 			return DISPLAY_SECTION
 		KEY_MASTER_VOLUME, KEY_MUSIC_VOLUME, KEY_SFX_VOLUME, KEY_UI_VOLUME, KEY_COMBAT_VOLUME, KEY_MOVEMENT_VOLUME, KEY_AMBIENT_VOLUME:
 			return AUDIO_SECTION

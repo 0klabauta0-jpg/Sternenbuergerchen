@@ -77,10 +77,22 @@ uniform float ground_patch_scale : hint_range(0.02, 0.5) = 0.11;
 uniform float ground_patch_gravel : hint_range(0.0, 1.0) = 0.58;
 uniform float ground_patch_clay : hint_range(0.0, 1.0) = 0.70;
 uniform float ground_patch_softness : hint_range(0.02, 0.4) = 0.10;
+// Paket L1 (Gelaende Stufe 4): Modus "Landschaft" fuer das durchgehende Gelaende-Netz. AUS = Bild wie vorher.
+// Das Netz liefert je Punkt COLOR = (Fels 0..1, Schuttfuss 0..1, eben 0..1, Hoehe normiert 0..1)
+// und CUSTOM0 = (Fusshoehe der Wand, 1 bei Wand). Fels kommt aus Neigung und Bild "Fels".
+uniform bool landscape_mode = false;
+uniform vec4 landscape_wall_color : source_color = vec4(0.647, 0.408, 0.278, 1.0);
+// Einfacher Helligkeitswert nach Hoehe (Hochflaechen heller); die eigentliche Farbe nach Hoehe ist Paket L2.
+uniform float landscape_height_light : hint_range(0.0, 0.6) = 0.20;
+// Waagerechte Gesteinsbaender in der Wand (Farbe nach Hoehe), 0 = aus.
+uniform float landscape_band_strength : hint_range(0.0, 1.0) = 0.55;
+// Anteil der echten Kachelfarbe (Canyon 04, seitlich) in der Wand zusaetzlich zur Helligkeitsmodulation aus K1.
+uniform float landscape_wall_texture_mix : hint_range(0.0, 1.0) = 0.35;
 varying vec3 ground_world_position;
 varying vec3 ground_world_normal;
 varying float ramp_incline;
 varying vec2 cliff_foot_info;
+varying vec4 landscape_info;
 
 float patch_hash(vec2 p) {
 	// Integer lattice hashing keeps shared corners identical after GPU inlining.
@@ -166,12 +178,50 @@ float dusty_shoulder(vec2 p,vec2 a,vec2 b,float width) {
 	return (1.0-smoothstep(0.02,0.14,edge))*smoothstep(0.0,0.14,t)*(1.0-smoothstep(0.86,1.0,t));
 }
 
+// Paket L1: Farbe eines Gesteinsbandes (Faktor auf den Wandton): Rost, Ocker, rotbraun, hellgelb, dunkelrot.
+vec3 landscape_band_color(float index) {
+	float k = mod(index, 5.0);
+	if (k < 0.5) { return vec3(1.0, 1.0, 1.0); }
+	if (k < 1.5) { return vec3(1.20, 1.06, 0.78); }
+	if (k < 2.5) { return vec3(0.94, 0.86, 0.86); }
+	if (k < 3.5) { return vec3(1.30, 1.22, 1.02); }
+	return vec3(0.80, 0.64, 0.64);
+}
+
+// Paket L1: Felswand der Landschaft (wie der Zweig rock_strata, dazu Baender nach Hoehe).
+// Nur in gleichfoermigem Ablauf aufrufen (fracture_facets nutzt fwidth).
+vec3 landscape_wall_albedo(vec3 wp, vec3 wn, float region, float patch, float tint_gamma) {
+	vec3 base = landscape_wall_color.rgb;
+	float value = mix(0.87, 1.12, smoothstep(0.10, 0.88, patch));
+	vec3 pigment = mix(base * vec3(0.91, 0.89, 0.91), base * vec3(1.14, 1.10, 1.0), region);
+	float layer = broad_patch(vec2(wp.y * 2.1 + region * 0.7, wp.x * 0.17 + wp.z * 0.13));
+	value *= mix(0.90, 1.045, layer);
+	vec2 face = vec2(wp.x + wp.z * 0.63, wp.y);
+	float wash = broad_patch(face * vec2(6.5, 0.65) + vec2(region * 1.5, 0.0));
+	float bed = broad_patch(vec2(face.x * 0.72, face.y * 6.0 + patch * 1.8));
+	float seams = (1.0 - smoothstep(0.035, 0.11, abs(bed - 0.48))) * smoothstep(0.38, 0.70, broad_patch(face * 2.7));
+	value *= 1.0 - (seams * 0.065 + smoothstep(0.60, 0.84, wash) * 0.055);
+	pigment = mix(pigment, base * vec3(1.17, 1.06, 0.97), smoothstep(0.46, 0.74, wash) * 0.17);
+	float band_t = wp.y * 2.4 + (broad_patch(wp.xz * 0.45 + vec2(3.0, 8.0)) - 0.5) * 0.8;
+	float band_i = floor(band_t);
+	vec3 band = mix(landscape_band_color(band_i), landscape_band_color(band_i + 1.0), smoothstep(0.78, 1.0, fract(band_t)));
+	pigment *= mix(vec3(1.0), pow(band, vec3(tint_gamma)), landscape_band_strength);
+	float along = abs(wn.x) > abs(wn.z) ? wp.z : wp.x;
+	vec3 facets = fracture_facets(vec2(along, wp.y) * 1.6 + vec2(region * 0.6, 0.0));
+	value *= pow(1.0 + facets.x * 0.13 * rock_facet_strength, tint_gamma);
+	value *= pow(1.0 - facets.y * 0.30 * rock_facet_strength, tint_gamma);
+	value *= pow(1.0 + facets.z * 0.11 * rock_facet_strength * (1.0 - facets.y), tint_gamma);
+	pigment = mix(pigment, pigment * pow(vec3(0.86, 0.74, 0.78), vec3(tint_gamma)), facets.y * 0.55 * rock_facet_strength);
+	return pigment * value;
+}
+
 void vertex() {
 	ramp_incline = 1.0 - clamp(NORMAL.y, 0.0, 1.0);
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), slope_normal_softening));
 	ground_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ground_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	cliff_foot_info = CUSTOM0.xy;
+	landscape_info = COLOR;
 }
 
 void fragment() {
@@ -509,10 +559,48 @@ void fragment() {
 		vec3 vtint = mix(vec3(0.96, 0.985, 1.03), vec3(1.045, 1.0, 0.94), clamp((vn_c - 0.5) * 2.0 + 0.5, 0.0, 1.0));
 		final_albedo *= vb * mix(vec3(1.0), vtint, clamp(mission_variation, 0.0, 1.0));
 	}
-	if (rock_strata && cliff_foot_sand_strength > 0.0 && cliff_foot_info.y > 0.5) {
+	float land_wall = 0.0;
+	if (landscape_mode && !marking_surface) {
+		// Paket L1: Fels aus Neigung und Bild "Fels" (Steilhang mit Fels = Wand, begehbare Boeschung bleibt Boden).
+		vec3 ln = normalize(ground_world_normal);
+		float steep = 1.0 - clamp(ln.y, 0.0, 1.0);
+		land_wall = smoothstep(0.20, 0.48, steep) * mix(0.30, 1.0, landscape_info.r);
+		// Hochflaechen heller: einfacher Wert nach der geglaetteten Hoehe (fairer Vergleich zum Zielbild).
+		final_albedo *= mix(0.93, 1.0 + landscape_height_light, smoothstep(0.05, 0.85, landscape_info.a));
+		vec3 wall_albedo = landscape_wall_albedo(ground_world_position, ln, region, patch, tint_gamma);
+		// Kachel 04 seitlich (wie K1): Gradienten im gleichfoermigen Ablauf, Abfragen hinter Gewichten.
+		vec2 lw_zy = vec2(ground_world_position.z, ground_world_position.y) / cliff_tile_meters;
+		vec2 lw_xy = vec2(ground_world_position.x, ground_world_position.y) / cliff_tile_meters;
+		vec2 lw_zy_dx = dFdx(lw_zy);
+		vec2 lw_zy_dy = dFdy(lw_zy);
+		vec2 lw_xy_dx = dFdx(lw_xy);
+		vec2 lw_xy_dy = dFdy(lw_xy);
+		if (ground_tiles_enabled && cliff_texture_strength > 0.0 && land_wall > 0.001) {
+			float wx = pow(abs(ln.x), 4.0);
+			float wz = pow(abs(ln.z), 4.0);
+			float wsum = max(wx + wz, 0.0001);
+			wx /= wsum;
+			wz /= wsum;
+			vec3 lw_tex = vec3(0.0);
+			if (wx > 0.02) {
+				lw_tex += textureGrad(ground_tex_rock_canyon, lw_zy, lw_zy_dx, lw_zy_dy).rgb * wx;
+			}
+			if (wz > 0.02) {
+				lw_tex += textureGrad(ground_tex_rock_canyon, lw_xy, lw_xy_dx, lw_xy_dy).rgb * wz;
+			}
+			lw_tex /= max((wx > 0.02 ? wx : 0.0) + (wz > 0.02 ? wz : 0.0), 0.0001);
+			float lw_lum = dot(lw_tex, vec3(0.2126, 0.7152, 0.0722));
+			float lw_mod = clamp(lw_lum / 0.186, 0.40, 1.80);
+			wall_albedo *= mix(1.0, lw_mod, cliff_texture_strength);
+			wall_albedo = mix(wall_albedo, lw_tex * ground_tile_brightness, landscape_wall_texture_mix);
+		}
+		final_albedo = mix(final_albedo, wall_albedo, land_wall);
+	}
+	if ((rock_strata || landscape_mode) && cliff_foot_sand_strength > 0.0 && cliff_foot_info.y > 0.5) {
 		// Paket K2: heller Sandsaum am Wandfuss in sediment_color. Obergrenze der Hoehe wechselt mit zwei
 		// Rauschen laengs der Wand (Rand gebrochen), unten wird der Saum dichter. Nur Wandflaechen.
-		float k2_wall = 1.0 - smoothstep(0.40, 0.88, ground_world_normal.y);
+		// Paket L1: in der Landschaft Wand und Schuttfuss (aus dem Netz) statt der Wandflaechen.
+		float k2_wall = landscape_mode ? max(land_wall, landscape_info.g) : 1.0 - smoothstep(0.40, 0.88, ground_world_normal.y);
 		float k2_along = abs(ground_world_normal.x) > abs(ground_world_normal.z) ? ground_world_position.z : ground_world_position.x;
 		float k2_coarse = broad_patch(vec2(k2_along * 9.0, 4.0 + cliff_foot_info.x * 3.0));
 		float k2_fine = broad_patch(vec2(k2_along * 31.0 + 7.0, ground_world_position.y * 40.0));
@@ -530,6 +618,10 @@ void fragment() {
 		float shade_wall = 1.0 - smoothstep(0.40, 0.88, ground_world_normal.y);
 		float averted = 1.0 - smoothstep(-0.30, 0.20, dot(normalize(ground_world_normal), normalize(sun_direction_world)));
 		EMISSION = ALBEDO * vec3(1.0, 0.84, 0.74) * (0.12 + 0.62 * averted) * shade_wall * rock_facet_strength;
+	} else if (landscape_mode) {
+		// Paket L1: derselbe warme Rueckschein auf den Landschaftswaenden.
+		float averted = 1.0 - smoothstep(-0.30, 0.20, dot(normalize(ground_world_normal), normalize(sun_direction_world)));
+		EMISSION = ALBEDO * vec3(1.0, 0.84, 0.74) * (0.12 + 0.62 * averted) * land_wall * rock_facet_strength;
 	}
 	ROUGHNESS = 0.96;
 	METALLIC = 0.0;

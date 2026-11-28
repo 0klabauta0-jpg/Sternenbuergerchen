@@ -1,0 +1,821 @@
+extends RefCounted
+## Paket L1 (Gelaende Stufe 4): Hoehenfunktion der Landschaft. NUR Darstellung: Wege, Sicht, Deckung,
+## Feldauswahl und Figurenhoehe rechnen weiter auf den Hexfeldern und werden hier nicht beruehrt.
+##
+## hoehe(x, z) haengt nur von den Kartendaten und der Lage ab (kein Zufall ohne festen Kartensamen,
+## keine Kamera). Feste Regel: im Umkreis von 0,2 Feldern um die Mitte jedes begehbaren Feldes ist
+## hoehe genau stand_height * Hoehenschritt (Rampenfeld = Stufe + 0,5). Deckaufschlaege von Pads und
+## Strassen kommen weiter von deren eigenen Modellen obendrauf (der Boden darunter ist "eben").
+##
+## Aufbau (Auftrag Abschnitt "Der Kern"):
+## 1. Stufenkarte: jede Hoehe ist eine Summe von Stufen. Je Stufe ein Bild "Feld liegt mindestens so hoch"
+##    (4 x 4 Punkte je Feld, als Kastenmittel je Feld gebacken) und weichgezeichnet (Kasten 1 Feld +
+##    Catmull-Rom). Die Grenzlinie wird dadurch rund, der Saegezahn verschwindet.
+## 2. Bild "Fels": an jedem Punkt der Anteil der naechsten Hoehenkanten, die gesperrt sind (1 = Wand,
+##    0 = begehbare Boeschung/Rampe), ebenso weichgezeichnet.
+## 3. Hang oder Wand: niedriger Fels = weicher Uebergang (etwa ein Feld), hoher Fels = Wandprofil ueber
+##    den Abstand zur Kante: scharfe Oberkante, geneigte Wand (hoechstens 0,3 Felder), flacher Schuttfuss.
+## 4. Verschobene Kante (ruhiges Rauschen, hoechstens 0,22 Felder, an Waenden 0,10, nicht wo "eben").
+## 5. Kleinrelief (Bodenwellen, Duenenrippen auf Sand, staerker auf nicht begehbaren Feldern).
+## 6. Bild "eben": Strasse, Bruecke, Gebaeude, Pads.
+## Danach wird die feste Regel per Mischung mit der exakten Standhoehe im Kernkreis erzwungen.
+##
+## Gesperrt/begehbar zwischen zwei Nachbarn: wie terrain_tile_data.gd (_allows_step ohne Registry).
+## Auf explicit_hex_ramps_v1-Karten: Endpunkthoehe je Kante (Plateau = Stufe, Rampe bergauf = Stufe+1,
+## bergab = Stufe, seitlich = Stufe+0,5); begehbar nur bei gleicher Endpunkthoehe beider Seiten.
+
+const HEX = preload("res://scripts/terrain/hex_grid.gd")
+const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
+
+## Schalter "Gelaende: Landschaft / Hexfelder". Vorgabe AUS. Umgebungsvariable (nur Pruefer/Aufnahmen) geht vor.
+const ENV_SWITCH := "SB_GELAENDE_LANDSCHAFT"
+const SETTINGS_KEY := "terrain_landscape"
+static var _switch_state: int = -1
+
+const ROW := 0.8660254037844386          # Abstand zweier Hexreihen = Hoehe einer groben Zelle
+const DX := 0.25                         # feines Raster: 4 Punkte je Feld in x
+const DZ := 0.21650635094610965          # und 4 Punkte je Hexreihe in z
+const CHUNK := 8                         # = GROUND_MULTIMESH_CHUNK_SIZE der Ansicht
+const REGION_MARGIN := 0.8               # Felder um das Ladestueck (Ring fuer Normalen + Verschiebung)
+const REGION_CACHE := 160
+
+## Feste Regel
+const CORE_RADIUS := 0.2
+const CORE_FADE := 0.3
+const FLAT_CORE_RADIUS := 0.42
+const FLAT_CORE_FADE := 0.5
+## Wandprofil: Abstand d zur Kante in Feldern (positiv = obere Seite)
+const WALL_TOP := 0.20
+const WALL_MAX_WIDTH := 0.28
+const WALL_MIN_WIDTH := 0.10
+const WALL_TAN := 2.75                   # tan(70 Grad)
+const TALUS_WIDTH := 0.26
+const TALUS_SHARE := 0.28
+const TALUS_MIN := 0.10
+const TALUS_MAX := 0.30
+const GULLY := 0.06
+const WARP_OPEN := 0.22
+const WARP_WALL := 0.10
+const BUMP := 0.03
+const DUNE := 0.018
+const ROCK_SHAPE := 0.15
+
+const F_EXISTS := 1
+const F_WALK := 2
+const F_FLAT := 4
+const F_SAND := 8
+const F_UNWALK := 16
+const RAMP_NONE := 255
+const RAMP_BAD := 254
+
+var height_step: float = 0.75
+var cell_size: float = 1.0
+var max_level: float = 1.0
+var bake_msec: float = 0.0
+var region_build_count: int = 0
+var region_build_usec: int = 0
+var tile_count: int = 0
+var wall_edge_count: int = 0
+var height_edge_count: int = 0
+var map_seed: int = 0
+
+var _q_min: int = 0
+var _r_min: int = 0
+var _w: int = 0
+var _h: int = 0
+var _stand := PackedFloat32Array()
+var _flags := PackedByteArray()
+var _ramp := PackedByteArray()
+var _wall := PackedByteArray()
+var _hdiff := PackedByteArray()
+var _explicit := PackedByteArray()
+var _tiles: Array = []
+var _noise: FastNoiseLite
+var _regions: Dictionary = {}
+var _region_order: Array = []
+
+static var _cell_tables: Array = []
+static var _dir_plane: Array = []
+
+
+class Region:
+	extends RefCounted
+	var chunk := Vector2i.ZERO
+	var ix0 := 0
+	var iz0 := 0
+	var nx := 0
+	var nz := 0
+	var cx0 := 0
+	var cz0 := 0
+	var ncx := 0
+	var ncz := 0
+	var base := 0.0
+	var step_count := 0
+	var step_size := PackedFloat32Array()
+	var step_low := PackedFloat32Array()
+	var f_steps: Array = []
+	var f_num := PackedFloat32Array()
+	var f_wgt := PackedFloat32Array()
+	var c_flat := PackedFloat32Array()
+	var c_sand := PackedFloat32Array()
+	var c_unwalk := PackedFloat32Array()
+	var has_wall := false
+	var has_flat := false
+	var has_sand := false
+	var has_unwalk := false
+
+	func fine(field: PackedFloat32Array, x: float, z: float) -> float:
+		var fx := x / DX - 0.5 - float(ix0)
+		var fz := z / DZ - 0.5 - float(iz0)
+		var i := clampi(floori(fx), 0, nx - 2)
+		var j := clampi(floori(fz), 0, nz - 2)
+		var t := clampf(fx - float(i), 0.0, 1.0)
+		var s := clampf(fz - float(j), 0.0, 1.0)
+		var k := j * nx + i
+		var a := field[k] + (field[k + 1] - field[k]) * t
+		var b := field[k + nx] + (field[k + nx + 1] - field[k + nx]) * t
+		return a + (b - a) * s
+
+	func coarse(field: PackedFloat32Array, x: float, z: float) -> float:
+		var fx := x - 0.5 - float(cx0)
+		var fz := z / ROW - 0.5 - float(cz0)
+		var i := clampi(floori(fx), 0, ncx - 2)
+		var j := clampi(floori(fz), 0, ncz - 2)
+		var t := clampf(fx - float(i), 0.0, 1.0)
+		var s := clampf(fz - float(j), 0.0, 1.0)
+		var k := j * ncx + i
+		var a := field[k] + (field[k + 1] - field[k]) * t
+		var b := field[k + ncx] + (field[k + ncx + 1] - field[k + ncx]) * t
+		return a + (b - a) * s
+
+	func fels(x: float, z: float) -> float:
+		var wgt := fine(f_wgt, x, z)
+		if wgt < 0.02:
+			return 0.0
+		return clampf(fine(f_num, x, z) / wgt, 0.0, 1.0)
+
+
+# ---------------------------------------------------------------- Schalter
+
+static func is_enabled() -> bool:
+	var env := OS.get_environment(ENV_SWITCH).strip_edges()
+	if env == "1":
+		return true
+	if env == "0":
+		return false
+	if _switch_state < 0:
+		var contract = load("res://scripts/ui/game_settings_contract.gd")
+		var settings: Dictionary = contract.call("load_settings")
+		_switch_state = 1 if bool(settings.get(SETTINGS_KEY, false)) else 0
+	return _switch_state == 1
+
+
+static func set_enabled(on: bool) -> void:
+	_switch_state = 1 if on else 0
+
+
+# ---------------------------------------------------------------- Backen
+
+## tiles: alle Felder der Karte. flat_cells: Vector2i -> beliebig (Deckaufschlag-Zellen der Ansicht: Pads, Strassen).
+func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cells: Dictionary, seed_text: String) -> void:
+	var started := Time.get_ticks_usec()
+	_ensure_tables()
+	height_step = p_height_step
+	cell_size = p_cell_size
+	map_seed = absi(seed_text.hash()) % 1000003
+	_noise = FastNoiseLite.new()
+	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_noise.seed = map_seed
+	_noise.frequency = 1.0
+	_noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	_regions.clear()
+	_region_order.clear()
+	tile_count = tiles.size()
+	var low := Vector2i(2147483647, 2147483647)
+	var high := Vector2i(-2147483647, -2147483647)
+	for tile in tiles:
+		low = low.min(tile.grid_position)
+		high = high.max(tile.grid_position)
+	if tiles.is_empty():
+		low = Vector2i.ZERO
+		high = Vector2i.ZERO
+	_q_min = low.x - 1
+	_r_min = low.y - 1
+	_w = high.x - low.x + 3
+	_h = high.y - low.y + 3
+	var count := _w * _h
+	_stand = PackedFloat32Array()
+	_stand.resize(count)
+	_flags = PackedByteArray()
+	_flags.resize(count)
+	_ramp = PackedByteArray()
+	_ramp.resize(count)
+	_ramp.fill(RAMP_NONE)
+	_wall = PackedByteArray()
+	_wall.resize(count)
+	_hdiff = PackedByteArray()
+	_hdiff.resize(count)
+	_explicit = PackedByteArray()
+	_explicit.resize(count)
+	_tiles = []
+	_tiles.resize(count)
+	max_level = 1.0
+	for tile in tiles:
+		var cell: Vector2i = tile.grid_position
+		var i := (cell.y - _r_min) * _w + (cell.x - _q_min)
+		var stand: float = TILE.stand_height(tile)
+		_stand[i] = stand
+		max_level = maxf(max_level, stand)
+		_tiles[i] = tile
+		var flags := F_EXISTS
+		var object_id := String(tile.object_type_id)
+		var surface := String(tile.surface_type)
+		if bool(tile.walkable):
+			flags |= F_WALK
+		else:
+			flags |= F_UNWALK
+		if surface == "road" or object_id == "glut_bridge_deck" or object_id == "frontier_scene_solid" or flat_cells.has(cell):
+			flags |= F_FLAT
+		if surface == "sand":
+			flags |= F_SAND
+		_flags[i] = flags
+		if bool(tile.explicit_hex_ramps):
+			_explicit[i] = 1
+			if int(tile.ramp_direction) >= 0:
+				_ramp[i] = int(tile.ramp_direction) if TILE.is_explicit_ramp(tile) else RAMP_BAD
+	wall_edge_count = 0
+	height_edge_count = 0
+	# Jede Kante einmal (Richtungen 0, 1, 5), Bits auf beiden Seiten setzen.
+	for r in range(_h):
+		for q in range(_w):
+			var i := r * _w + q
+			if _flags[i] & F_EXISTS == 0:
+				continue
+			for d in [0, 1, 5, 2, 3, 4]:
+				var dir: Vector2i = HEX.DIRECTIONS[d]
+				var nq: int = q + dir.x
+				var nr: int = r + dir.y
+				var j := -1
+				if nq >= 0 and nr >= 0 and nq < _w and nr < _h:
+					j = nr * _w + nq
+				var exists_j := j >= 0 and (_flags[j] & F_EXISTS) != 0
+				if exists_j and d >= 2 and d <= 4:
+					continue # vom Nachbarn aus schon gesetzt
+				var s_i := _stand[i]
+				var s_j := _stand[j] if exists_j else 0.0
+				if is_equal_approx(s_i, s_j):
+					continue
+				var passable := exists_j and _passable(i, j, d)
+				var bit: int = 1 << int(d)
+				var back: int = 1 << ((int(d) + 3) % 6)
+				_hdiff[i] |= bit
+				height_edge_count += 1
+				if not passable:
+					_wall[i] |= bit
+					wall_edge_count += 1
+				if exists_j:
+					_hdiff[j] |= back
+					if not passable:
+						_wall[j] |= back
+	bake_msec = float(Time.get_ticks_usec() - started) / 1000.0
+
+
+func _endpoint(i: int, d: int) -> float:
+	if _flags[i] & F_WALK == 0:
+		return INF
+	var rd: int = _ramp[i]
+	if rd == RAMP_NONE:
+		return _stand[i]
+	if rd == RAMP_BAD:
+		return INF
+	if d == rd:
+		return _stand[i] + 0.5
+	if d == (rd + 3) % 6:
+		return _stand[i] - 0.5
+	return _stand[i]
+
+
+## Gleich wie TILE._allows_step ohne Registry (rohe walkable-Werte der Karte).
+func _passable(i: int, j: int, d: int) -> bool:
+	var ei := _explicit[i] == 1
+	var ej := _explicit[j] == 1
+	if ei and ej:
+		var a := _endpoint(i, d)
+		var b := _endpoint(j, (d + 3) % 6)
+		return is_finite(a) and is_finite(b) and is_equal_approx(a, b)
+	if ei or ej:
+		return false
+	return TILE.allows_step(_tiles[i], _tiles[j])
+
+
+## Fuer Pruefer: begehbar laut eigener Kantenrechnung (zum Abgleich mit TILE.allows_step).
+func edge_passable(cell: Vector2i, d: int) -> bool:
+	var i := _index(cell.x, cell.y)
+	var dir: Vector2i = HEX.DIRECTIONS[d]
+	var j := _index(cell.x + dir.x, cell.y + dir.y)
+	if i < 0 or j < 0 or _flags[i] & F_EXISTS == 0 or _flags[j] & F_EXISTS == 0:
+		return false
+	return _passable(i, j, d)
+
+
+func is_wall_edge(cell: Vector2i, d: int) -> bool:
+	var i := _index(cell.x, cell.y)
+	return i >= 0 and (_wall[i] & (1 << d)) != 0
+
+
+func _index(q: int, r: int) -> int:
+	var qq := q - _q_min
+	var rr := r - _r_min
+	if qq < 0 or rr < 0 or qq >= _w or rr >= _h:
+		return -1
+	return rr * _w + qq
+
+
+func tile_exists(cell: Vector2i) -> bool:
+	var i := _index(cell.x, cell.y)
+	return i >= 0 and (_flags[i] & F_EXISTS) != 0
+
+
+func stand_height_of(cell: Vector2i) -> float:
+	var i := _index(cell.x, cell.y)
+	return _stand[i] * height_step if i >= 0 else 0.0
+
+
+func is_walkable(cell: Vector2i) -> bool:
+	var i := _index(cell.x, cell.y)
+	return i >= 0 and (_flags[i] & F_WALK) != 0
+
+
+static func _ensure_tables() -> void:
+	if not _cell_tables.is_empty():
+		return
+	_dir_plane = []
+	for d in range(6):
+		_dir_plane.append(HEX.axial_to_plane(Vector2(HEX.DIRECTIONS[d])).normalized())
+	# Grobe Zelle = 4 x 4 feine Punkte. Zwei Zellarten (gerade/ungerade Zellreihe im Block aus zwei Hexreihen).
+	# Je Art: Liste der beruehrten Felder mit Anzahl Punkte, und (Feld, naechste Kante) mit Anzahl.
+	for kind in range(2):
+		var tiles := {}
+		var edges := {}
+		for px in range(4):
+			for pz in range(kind * 4, kind * 4 + 4):
+				var rel := Vector2((float(px) + 0.5) * DX, (float(pz) + 0.5) * DZ)
+				var cell: Vector2i = HEX.round_axial(HEX.plane_to_axial(rel))
+				var offset: Vector2 = rel - HEX.axial_to_plane(Vector2(cell))
+				var best := 0
+				var best_dot := -INF
+				for d in range(6):
+					var dot: float = offset.dot(_dir_plane[d])
+					if dot > best_dot:
+						best_dot = dot
+						best = d
+				tiles[cell] = int(tiles.get(cell, 0)) + 1
+				var key := Vector3i(cell.x, cell.y, best)
+				edges[key] = int(edges.get(key, 0)) + 1
+		var tile_list: Array = []
+		var keys: Array = tiles.keys()
+		keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
+		for cell: Vector2i in keys:
+			tile_list.append([cell.x, cell.y, float(tiles[cell]) / 16.0])
+		var edge_list: Array = []
+		var ekeys: Array = edges.keys()
+		ekeys.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return a.x < b.x or (a.x == b.x and (a.y < b.y or (a.y == b.y and a.z < b.z))))
+		for key: Vector3i in ekeys:
+			edge_list.append([key.x, key.y, key.z, float(edges[key]) / 16.0])
+		_cell_tables.append({"tiles": tile_list, "edges": edge_list})
+
+
+# ---------------------------------------------------------------- Ladestueck-Raster
+
+static func chunk_of_cell(cell: Vector2i) -> Vector2i:
+	return Vector2i(floori(float(cell.x) / float(CHUNK)), floori(float(cell.y) / float(CHUNK)))
+
+
+func chunk_of_plane(x: float, z: float) -> Vector2i:
+	return chunk_of_cell(HEX.round_axial(HEX.plane_to_axial(Vector2(x, z))))
+
+
+func region(chunk: Vector2i) -> Region:
+	var cached = _regions.get(chunk)
+	if cached != null:
+		return cached
+	var started := Time.get_ticks_usec()
+	var rg := _build_region(chunk)
+	region_build_usec += Time.get_ticks_usec() - started
+	region_build_count += 1
+	_regions[chunk] = rg
+	_region_order.append(chunk)
+	if _region_order.size() > REGION_CACHE:
+		_regions.erase(_region_order.pop_front())
+	return rg
+
+
+## Stueck samt Rand ganz auf einer Hoehe (fuer die Uebersicht: dann 1 Punkt je Feld reicht).
+func chunk_is_flat(chunk: Vector2i) -> bool:
+	var first := NAN
+	for r in range(chunk.y * CHUNK - 1, chunk.y * CHUNK + CHUNK + 1):
+		for q in range(chunk.x * CHUNK - 1, chunk.x * CHUNK + CHUNK + 1):
+			var i := _index(q, r)
+			var s := _stand[i] if i >= 0 and (_flags[i] & F_EXISTS) != 0 else 0.0
+			if is_nan(first):
+				first = s
+			elif not is_equal_approx(first, s):
+				return false
+	return true
+
+
+func clear_regions() -> void:
+	_regions.clear()
+	_region_order.clear()
+
+
+func _build_region(chunk: Vector2i) -> Region:
+	var rg := Region.new()
+	rg.chunk = chunk
+	var q0 := float(chunk.x * CHUNK) - 0.5 - REGION_MARGIN
+	var q1 := float(chunk.x * CHUNK + CHUNK) - 0.5 + REGION_MARGIN
+	var r0 := float(chunk.y * CHUNK) - 0.5 - REGION_MARGIN
+	var r1 := float(chunk.y * CHUNK + CHUNK) - 0.5 + REGION_MARGIN
+	var xmin := q0 + r0 * 0.5
+	var xmax := q1 + r1 * 0.5
+	var zmin := r0 * ROW
+	var zmax := r1 * ROW
+	rg.ix0 = floori(xmin / DX - 0.5) - 1
+	rg.iz0 = floori(zmin / DZ - 0.5) - 1
+	var ix1 := ceili(xmax / DX - 0.5) + 1
+	var iz1 := ceili(zmax / DZ - 0.5) + 1
+	rg.nx = ix1 - rg.ix0 + 1
+	rg.nz = iz1 - rg.iz0 + 1
+	# Grobe Zellen fuer Catmull-Rom: Zelle floor(u)-1 .. floor(u)+2 mit u = (i + 0.5) / 4 - 0.5.
+	rg.cx0 = floori((float(rg.ix0) + 0.5) / 4.0 - 0.5) - 1
+	rg.cz0 = floori((float(rg.iz0) + 0.5) / 4.0 - 0.5) - 1
+	var cx1 := floori((float(ix1) + 0.5) / 4.0 - 0.5) + 2
+	var cz1 := floori((float(iz1) + 0.5) / 4.0 - 0.5) + 2
+	rg.ncx = cx1 - rg.cx0 + 1
+	rg.ncz = cz1 - rg.cz0 + 1
+	var cells := rg.ncx * rg.ncz
+	# Je grobe Zelle: beruehrte Felder (Index, Anteil).
+	var cell_tile_idx := PackedInt32Array()
+	var cell_tile_w := PackedFloat32Array()
+	var cell_start := PackedInt32Array()
+	cell_start.resize(cells + 1)
+	var edge_idx := PackedInt32Array()
+	var edge_dir := PackedInt32Array()
+	var edge_w := PackedFloat32Array()
+	var edge_start := PackedInt32Array()
+	edge_start.resize(cells + 1)
+	var levels := {}
+	var any_flat := false
+	var any_sand := false
+	var any_unwalk := false
+	var any_hdiff := false
+	for cz in range(rg.cz0, cz1 + 1):
+		var kind := cz & 1
+		var bz := cz >> 1
+		var table: Dictionary = _cell_tables[kind]
+		for cx in range(rg.cx0, cx1 + 1):
+			var c := (cz - rg.cz0) * rg.ncx + (cx - rg.cx0)
+			cell_start[c] = cell_tile_idx.size()
+			edge_start[c] = edge_idx.size()
+			var bq := cx - bz
+			var br := 2 * bz
+			for entry: Array in table["tiles"]:
+				var i := _index(bq + int(entry[0]), br + int(entry[1]))
+				cell_tile_idx.append(i)
+				cell_tile_w.append(float(entry[2]))
+				var s := 0.0
+				if i >= 0 and (_flags[i] & F_EXISTS) != 0:
+					s = _stand[i]
+					var fl: int = _flags[i]
+					any_flat = any_flat or (fl & F_FLAT) != 0
+					any_sand = any_sand or (fl & F_SAND) != 0
+					any_unwalk = any_unwalk or (fl & F_UNWALK) != 0
+				levels[snappedf(s, 0.25)] = true
+			for entry: Array in table["edges"]:
+				var i := _index(bq + int(entry[0]), br + int(entry[1]))
+				if i < 0 or (_hdiff[i] & (1 << int(entry[2]))) == 0:
+					continue
+				any_hdiff = true
+				edge_idx.append(i)
+				edge_dir.append(int(entry[2]))
+				edge_w.append(float(entry[3]))
+	cell_start[cells] = cell_tile_idx.size()
+	edge_start[cells] = edge_idx.size()
+	var sorted: Array = levels.keys()
+	sorted.sort()
+	rg.base = float(sorted[0])
+	rg.step_count = sorted.size() - 1
+	rg.step_size.resize(rg.step_count)
+	rg.step_low.resize(rg.step_count)
+	var coarse_steps: Array = []
+	for k in rg.step_count:
+		rg.step_size[k] = float(sorted[k + 1]) - float(sorted[k])
+		rg.step_low[k] = float(sorted[k])
+		var thr := float(sorted[k + 1]) - 0.01
+		var field := PackedFloat32Array()
+		field.resize(cells)
+		for c in cells:
+			var v := 0.0
+			for e in range(cell_start[c], cell_start[c + 1]):
+				var i: int = cell_tile_idx[e]
+				var s := 0.0
+				if i >= 0 and (_flags[i] & F_EXISTS) != 0:
+					s = _stand[i]
+				if s >= thr:
+					v += cell_tile_w[e]
+			field[c] = v
+		coarse_steps.append(field)
+	rg.has_flat = any_flat
+	rg.has_sand = any_sand
+	rg.has_unwalk = any_unwalk
+	rg.c_flat = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_FLAT) if any_flat else PackedFloat32Array()
+	rg.c_sand = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_SAND) if any_sand else PackedFloat32Array()
+	rg.c_unwalk = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_UNWALK) if any_unwalk else PackedFloat32Array()
+	if rg.step_count > 0:
+		var num := PackedFloat32Array()
+		num.resize(cells)
+		var wgt := PackedFloat32Array()
+		wgt.resize(cells)
+		for c in cells:
+			var a := 0.0
+			var b := 0.0
+			for e in range(edge_start[c], edge_start[c + 1]):
+				var w: float = edge_w[e]
+				b += w
+				if (_wall[edge_idx[e]] & (1 << edge_dir[e])) != 0:
+					a += w
+			num[c] = a
+			wgt[c] = b
+		for field in coarse_steps:
+			rg.f_steps.append(_upsample(rg, field))
+		rg.f_num = _upsample(rg, num)
+		rg.f_wgt = _upsample(rg, wgt)
+	# Wand im Stueck selbst (fuer die Aufloesung "nah")?
+	for r in range(chunk.y * CHUNK - 1, chunk.y * CHUNK + CHUNK + 1):
+		for q in range(chunk.x * CHUNK - 1, chunk.x * CHUNK + CHUNK + 1):
+			var i := _index(q, r)
+			if i >= 0 and _wall[i] != 0:
+				rg.has_wall = true
+				break
+		if rg.has_wall:
+			break
+	return rg
+
+
+func _coarse_flag(rg: Region, cells: int, cell_start: PackedInt32Array, idx: PackedInt32Array, wts: PackedFloat32Array, flag: int) -> PackedFloat32Array:
+	var field := PackedFloat32Array()
+	field.resize(cells)
+	for c in cells:
+		var v := 0.0
+		for e in range(cell_start[c], cell_start[c + 1]):
+			var i: int = idx[e]
+			if i >= 0 and (_flags[i] & flag) != 0:
+				v += wts[e]
+		field[c] = v
+	return field
+
+
+static func _cr_weights(t: float) -> PackedFloat32Array:
+	var t2 := t * t
+	var t3 := t2 * t
+	return PackedFloat32Array([(-t3 + 2.0 * t2 - t) * 0.5, (3.0 * t3 - 5.0 * t2 + 2.0) * 0.5,
+		(-3.0 * t3 + 4.0 * t2 + t) * 0.5, (t3 - t2) * 0.5])
+
+
+## Catmull-Rom von groben Zellen (1 Feld x 1 Hexreihe) auf das feine Raster (4 x 4 je Zelle), getrennt in x und z.
+## Feiner Punkt i liegt bei Zellkoordinate u = (i + 0.5) / 4 - 0.5; Gewichte haengen nur von i mod 4 ab.
+func _upsample(rg: Region, coarse: PackedFloat32Array) -> PackedFloat32Array:
+	var weights: Array = [_cr_weights(0.625), _cr_weights(0.875), _cr_weights(0.125), _cr_weights(0.375)]
+	var tmp := PackedFloat32Array()
+	tmp.resize(rg.ncz * rg.nx)
+	for i in rg.nx:
+		var gi := rg.ix0 + i
+		var m := posmod(gi, 4)
+		var first := floori((float(gi) + 0.5) / 4.0 - 0.5) - 1 - rg.cx0
+		var w: PackedFloat32Array = weights[m]
+		var w0 := w[0]
+		var w1 := w[1]
+		var w2 := w[2]
+		var w3 := w[3]
+		for cz in rg.ncz:
+			var row := cz * rg.ncx + first
+			tmp[cz * rg.nx + i] = coarse[row] * w0 + coarse[row + 1] * w1 + coarse[row + 2] * w2 + coarse[row + 3] * w3
+	var out := PackedFloat32Array()
+	out.resize(rg.nz * rg.nx)
+	for j in rg.nz:
+		var gj := rg.iz0 + j
+		var m := posmod(gj, 4)
+		var first := floori((float(gj) + 0.5) / 4.0 - 0.5) - 1 - rg.cz0
+		var w: PackedFloat32Array = weights[m]
+		var w0 := w[0]
+		var w1 := w[1]
+		var w2 := w[2]
+		var w3 := w[3]
+		var a0 := first * rg.nx
+		var a1 := a0 + rg.nx
+		var a2 := a1 + rg.nx
+		var a3 := a2 + rg.nx
+		var o := j * rg.nx
+		for i in rg.nx:
+			out[o + i] = tmp[a0 + i] * w0 + tmp[a1 + i] * w1 + tmp[a2 + i] * w2 + tmp[a3 + i] * w3
+	return out
+
+
+# ---------------------------------------------------------------- Hoehenfunktion
+
+## Wertet die Landschaft in Ebenen-Koordinaten (Felder) aus, mit dem Raster eines Ladestuecks.
+## out (Groesse 7): [hoehe Welteinheiten, fels 0..1, schuttfuss 0..1, eben 0..1, hoehe normiert 0..1,
+## fusshoehe Welteinheiten, wand 0/1]. micro = false laesst das Kleinrelief weg (Uebersicht).
+func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: bool = true) -> void:
+	var n := rg.step_count
+	var eb := rg.coarse(rg.c_flat, x, z) if rg.has_flat else 0.0
+	var fw := 0.0
+	if n > 0:
+		fw = smoothstep(0.3, 0.7, rg.fels(x, z))
+	var amp := (1.0 - eb) * lerpf(WARP_OPEN, WARP_WALL, fw)
+	var wx := x
+	var wz := z
+	if amp > 0.0005 and n > 0:
+		wx += amp * _noise.get_noise_2d(x * 1.3 + 101.7, z * 1.3 - 33.1)
+		wz += amp * _noise.get_noise_2d(x * 1.3 - 57.3, z * 1.3 + 88.9)
+	var h_lv := rg.base
+	var talus := 0.0
+	var foot := rg.base
+	var foot_w := 0.0
+	var fw2 := 0.0
+	if n > 0:
+		fw2 = smoothstep(0.3, 0.7, rg.fels(wx, wz))
+		var gully := 0.0
+		var rill := 1.0
+		if fw2 > 0.0:
+			gully = GULLY * _noise.get_noise_2d(wx * 3.1 + 7.7, wz * 3.1 + 1.3)
+			rill = 0.7 + 0.6 * (0.5 + 0.5 * _noise.get_noise_2d(wx * 4.3 - 5.1, wz * 4.3 + 9.4))
+		# Wandhoehe = Summe der Stufen, die hier gerade uebergehen. Haengt nur von den Werten am Punkt ab, nicht davon,
+		# wie ein Ladestueck seine Stufen aufteilt (sonst Naehte an Stueckgrenzen).
+		var bs := PackedFloat32Array()
+		bs.resize(n)
+		var active := 0.0
+		for k in n:
+			var bk := clampf(rg.fine(rg.f_steps[k], wx, wz), 0.0, 1.0)
+			bs[k] = bk
+			active += rg.step_size[k] * smoothstep(0.0, 0.06, bk) * (1.0 - smoothstep(0.86, 0.98, bk))
+		var delta := maxf(active * height_step, 0.01)
+		var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, TALUS_MAX) * rill, delta * 0.45)
+		var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, WALL_MAX_WIDTH)
+		var x_wb := WALL_TOP - ww
+		var x_te := x_wb - TALUS_WIDTH
+		for k in n:
+			var b := bs[k]
+			var size: float = rg.step_size[k]
+			var g := b
+			if fw2 > 0.0 and b > 0.0 and b < 1.0:
+				var d := (b - 0.5) * 0.95 + gully
+				var gw := 0.0
+				if d >= WALL_TOP:
+					gw = 1.0
+				elif d >= x_wb:
+					gw = (tal + (delta - tal) * (d - x_wb) / ww) / delta
+				elif d > x_te:
+					gw = tal / delta * pow((d - x_te) / TALUS_WIDTH, 1.7)
+				g = b + (gw - b) * fw2
+				var zone := smoothstep(x_te, x_te + 0.08, d) * (1.0 - smoothstep(x_wb - 0.02, x_wb + 0.05, d))
+				talus = maxf(talus, zone * fw2)
+				# Fusshoehe = untere Stufe der untersten Stufe, die hier uebergeht (unabhaengig von der Aufteilung).
+				if foot_w <= 0.0 and b > 0.06 and b < 0.86:
+					foot_w = fw2
+					foot = rg.step_low[k]
+			h_lv += size * g
+	var h := h_lv * height_step
+	var flat_k := 1.0 - eb
+	if micro and flat_k > 0.0:
+		var relief := BUMP * _noise.get_noise_2d(x * 2.2 + 3.3, z * 2.2 + 4.4)
+		if rg.has_sand:
+			var sand := rg.coarse(rg.c_sand, x, z)
+			if sand > 0.01:
+				var phase := (x * 0.8 + z * 0.6) * 9.0 + 3.0 * _noise.get_noise_2d(x * 0.35 + 12.0, z * 0.35 - 4.0)
+				relief += DUNE * sand * sin(phase)
+		if rg.has_unwalk:
+			var unwalk := rg.coarse(rg.c_unwalk, x, z)
+			if unwalk > 0.01:
+				relief += ROCK_SHAPE * unwalk * (0.5 + 0.5 * _noise.get_noise_2d(x * 1.1 - 9.0, z * 1.1 + 2.0))
+		h += relief * flat_k * (1.0 - 0.85 * fw2)
+	# Feste Regel: Kernkreis begehbarer Felder exakt auf Standhoehe.
+	var cell: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(x, z)))
+	var i := _index(cell.x, cell.y)
+	if i >= 0 and (_flags[i] & F_WALK) != 0:
+		var center: Vector2 = HEX.axial_to_plane(Vector2(cell))
+		var dist := Vector2(x, z).distance_to(center)
+		var flat_tile := (_flags[i] & F_FLAT) != 0
+		var r0 := FLAT_CORE_RADIUS if flat_tile else CORE_RADIUS
+		var r1 := FLAT_CORE_FADE if flat_tile else CORE_FADE
+		var exact := _stand[i] * height_step
+		if dist <= r0:
+			h = exact
+		elif dist < r1:
+			var w := 1.0 - smoothstep(r0, r1, dist)
+			h = h + (exact - h) * w
+	out[0] = h
+	out[1] = fw2
+	out[2] = talus
+	out[3] = eb
+	out[4] = clampf(h_lv / max_level, 0.0, 1.0)
+	out[5] = foot * height_step
+	out[6] = 1.0 if foot_w > 0.0 else 0.0
+
+
+## Uebersicht (2 Punkte je Feld): jeder Gitterpunkt ist eine Feldmitte oder die Mitte zwischen zwei Nachbarn.
+## Feldmitte = Standhoehe (feste Regel), Kantenmitte = dasselbe Wandprofil an der Kante (d = 0), begehbare
+## Kante = Mittelwert. Kein Raster, kein Kleinrelief, keine verschobene Kante: billig fuer die ganze Karte.
+## q, r = Achsenkoordinaten in halben Schritten. out wie bei eval_in.
+func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
+	var q_int := absf(q - roundf(q)) < 0.001
+	var r_int := absf(r - roundf(r)) < 0.001
+	var h_lv := 0.0
+	var fels := 0.0
+	var foot := 0.0
+	var flat := 0.0
+	if q_int and r_int:
+		var i := _index(roundi(q), roundi(r))
+		if i >= 0 and (_flags[i] & F_EXISTS) != 0:
+			h_lv = _stand[i]
+			flat = 1.0 if (_flags[i] & F_FLAT) != 0 else 0.0
+	else:
+		var a := Vector2i.ZERO
+		var d := 0
+		if not q_int and r_int:
+			a = Vector2i(floori(q), roundi(r))
+			d = 0
+		elif q_int and not r_int:
+			a = Vector2i(roundi(q), floori(r))
+			d = 5
+		else:
+			a = Vector2i(floori(q), floori(r) + 1)
+			d = 1
+		var b: Vector2i = a + HEX.DIRECTIONS[d]
+		var ia := _index(a.x, a.y)
+		var ib := _index(b.x, b.y)
+		var sa := _stand[ia] if ia >= 0 and (_flags[ia] & F_EXISTS) != 0 else 0.0
+		var sb := _stand[ib] if ib >= 0 and (_flags[ib] & F_EXISTS) != 0 else 0.0
+		var wall := false
+		if ia >= 0 and (_flags[ia] & F_EXISTS) != 0:
+			wall = (_wall[ia] & (1 << d)) != 0
+		elif ib >= 0 and (_flags[ib] & F_EXISTS) != 0:
+			wall = (_wall[ib] & (1 << ((d + 3) % 6))) != 0
+		if is_equal_approx(sa, sb):
+			h_lv = sa
+		elif wall:
+			var lo := minf(sa, sb)
+			var delta := absf(sa - sb) * height_step
+			var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, TALUS_MAX), delta * 0.45)
+			var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, WALL_MAX_WIDTH)
+			var x_wb := WALL_TOP - ww
+			var gw := 0.0
+			if 0.0 >= x_wb:
+				gw = (tal + (delta - tal) * (0.0 - x_wb) / ww) / delta
+			else:
+				gw = tal / delta * pow(maxf(0.0, 0.0 - (x_wb - TALUS_WIDTH)) / TALUS_WIDTH, 1.7)
+			h_lv = lo + absf(sa - sb) * gw
+			fels = 1.0
+			foot = lo
+		else:
+			h_lv = (sa + sb) * 0.5
+	out[0] = h_lv * height_step
+	out[1] = fels
+	out[2] = 0.0
+	out[3] = flat
+	out[4] = clampf(h_lv / max_level, 0.0, 1.0)
+	out[5] = foot * height_step
+	out[6] = fels
+
+
+## hoehe(x, z) in Ebenen-Koordinaten (Feldeinheiten, wie HexGrid.axial_to_plane), Ergebnis in Welteinheiten.
+func height_at(x: float, z: float) -> float:
+	var out := PackedFloat32Array()
+	out.resize(7)
+	eval_in(region(chunk_of_plane(x, z)), x, z, out)
+	return out[0]
+
+
+func fels_at(x: float, z: float) -> float:
+	var out := PackedFloat32Array()
+	out.resize(7)
+	eval_in(region(chunk_of_plane(x, z)), x, z, out)
+	return out[1]
+
+
+## Flaechennormale (Weltrichtung) aus zentralen Differenzen von hoehe.
+func normal_at(x: float, z: float, eps: float = 0.05) -> Vector3:
+	var hx := (height_at(x + eps, z) - height_at(x - eps, z)) / (2.0 * eps * cell_size)
+	var hz := (height_at(x, z + eps) - height_at(x, z - eps)) / (2.0 * eps * cell_size)
+	return Vector3(-hx, 1.0, -hz).normalized()
+
+
+## Weltposition (x, z in Welteinheiten) -> Hoehe.
+func height_at_world(world_x: float, world_z: float) -> float:
+	return height_at(world_x / cell_size, world_z / cell_size)
+
+
+func get_debug_snapshot() -> Dictionary:
+	return {"bake_msec": bake_msec, "tiles": tile_count, "wall_edges": wall_edge_count, "height_edges": height_edge_count,
+		"regions_built": region_build_count, "region_build_msec": float(region_build_usec) / 1000.0, "max_level": max_level,
+		"height_step": height_step, "seed": map_seed}

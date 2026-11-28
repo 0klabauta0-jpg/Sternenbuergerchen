@@ -190,6 +190,34 @@ func material_for(color: Color, rock: bool = false, paved: bool = false, slope_s
 	_materials[key] = material
 	return material
 
+## Paket L1 (Gelaende Stufe 4): ein Material fuer das ganze Landschafts-Netz (Boden, Hang, Wand).
+## Bodenfarbe und Strassen/Sand/Fels kommen wie bei den Hexkappen aus der Oberflaechenmaske.
+const LANDSCAPE_WALL_COLOR := Color("a56847")   # = Felsfarbe der bisherigen Klippenflaechen
+const LANDSCAPE_HEIGHT_LIGHT := 0.20
+const LANDSCAPE_BAND_STRENGTH := 0.55
+const LANDSCAPE_WALL_TEXTURE_MIX := 0.35
+
+func landscape_material() -> ShaderMaterial:
+	var key := "landscape"
+	if _materials.has(key):
+		return _materials[key]
+	var material := ShaderMaterial.new()
+	material.shader = GROUND_SHADER
+	material.set_shader_parameter("base_color", surface_color("ground"))
+	material.set_shader_parameter("rock_strata", false)
+	material.set_shader_parameter("paved_surface", false)
+	material.set_shader_parameter("slope_normal_softening", 0.0)
+	material.set_shader_parameter("authored_paving_wear", false)
+	material.set_shader_parameter("landscape_mode", true)
+	material.set_shader_parameter("landscape_wall_color", LANDSCAPE_WALL_COLOR)
+	material.set_shader_parameter("landscape_height_light", LANDSCAPE_HEIGHT_LIGHT)
+	material.set_shader_parameter("landscape_band_strength", LANDSCAPE_BAND_STRENGTH)
+	material.set_shader_parameter("landscape_wall_texture_mix", LANDSCAPE_WALL_TEXTURE_MIX)
+	register_ground_material(material)
+	_apply_blend(material, false)
+	_materials[key] = material
+	return material
+
 func apply_environment(environment: Environment) -> void:
 	environment.background_color = Color("aa6e58")
 	# Grafikpass R1: cooler sky fill against a warmer sun, so shaded faces
