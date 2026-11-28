@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_e2"]
+top_radius = 0.4
+bottom_radius = 0.4
+height = 0.06
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_e2"]
+shading_mode = 0
+albedo_color = Color(0.9, 0.55, 0.2, 1)
+
+[node name="E2StartpunktOrange" type="Node3D"]
+
+[node name="Scheibe" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+mesh = SubResource("CylinderMesh_e2")
+surface_material_override/0 = SubResource("StandardMaterial3D_e2")

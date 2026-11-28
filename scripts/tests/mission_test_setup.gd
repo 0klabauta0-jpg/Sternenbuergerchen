@@ -2272,6 +2272,9 @@ func _apply_authored_enemy_loadout(unit: Node, unit_id: String, unit_team_id: St
 	var tactics: Dictionary=Dictionary(group.get("tactics",{}))
 	# Optional authored accuracy of this group (0..1); absent keeps the archetype value.
 	if group.has("skill_accuracy"):unit.call("apply_identity_config",{"skill_accuracy":float(group.skill_accuracy)})
+	# Editor E2: Ruestung der Gruppe (light/medium/heavy); fehlt das Feld, bleibt die Ruestung des Voreinstellungsbildes.
+	var group_armor:=String(group.get("armor_id","")).strip_edges().to_lower()
+	if ["light","medium","heavy"].has(group_armor):unit.call("apply_identity_config",{"armor_id":group_armor})
 	var weapon:=String(tactics.get("weapon_id",""))
 	if weapon.is_empty():return
 	var weapons=load("res://scripts/core/weapon_data.gd")
