@@ -477,6 +477,50 @@ func _team_pixels(img: Image, color: Color) -> int:
 	return n
 
 
+## Tripo-Waffen (Paket W3): je Waffe eine Figur (medium) links im Stehen, rechts im Zielen, Kameragroesse
+## WEAPON_SIZES (Standard 5,5 und 2,0 nah). Bild 10_waffe_<name>_<groesse>.png, Zeile WAFFE_BILD mit Laenge,
+## Querschnitt und Muendungs-dot im Zielen.
+const WEAPON_CASES := [
+	{"name": "gewehr", "unit_id": "cap_w_gewehr", "weapon": "rifle", "friendly": true},
+	{"name": "kompakt", "unit_id": "cap_w_kompakt", "weapon": "rifle", "friendly": false},
+	{"name": "sani", "unit_id": "cap_w_sani", "weapon": "medictool", "friendly": true},
+	{"name": "schwer", "unit_id": "enemy_echo", "weapon": "rail_gun", "friendly": false},
+	{"name": "sniper", "unit_id": "cap_w_sniper", "weapon": "sniper", "friendly": true},
+	{"name": "rakete", "unit_id": "cap_w_rakete", "weapon": "rocket_launcher", "friendly": true},
+]
+const WEAPON_SIZES := [5.5, 2.0]
+
+
+func _capture_weapons() -> void:
+	var row: Node3D = _stage.get_node("Figuren")
+	var d := Vector3(sin(deg_to_rad(CAM_YAW_DEG)), 0.0, cos(deg_to_rad(CAM_YAW_DEG)))
+	for case in WEAPON_CASES:
+		var figs: Array = []
+		for k in 2:
+			var actor := _make_actor(String(case["unit_id"]), "medium", bool(case["friendly"]))
+			actor.weapon_1_id = String(case["weapon"])
+			actor.weapon_2_id = String(case["weapon"])
+			var proxy: Node3D = _view.call("_create_unit_proxy", actor)
+			proxy.set_meta("unit_id", String(case["unit_id"]))
+			row.add_child(proxy)
+			proxy.position = _right * (-0.22 if k == 0 else 0.22)
+			# Stehend zur Kamera; zielend seitlich (Blick nach Bild-rechts), damit die Waffe im Profil zu sehen ist.
+			proxy.rotation.y = atan2(d.z, -d.x) if k == 0 else atan2(_right.z, -_right.x)
+			var fig := {"proxy": proxy, "actor": actor, "armor": "medium", "friendly": bool(case["friendly"])}
+			_set_pose(fig, POSEN[0] if k == 0 else POSEN[2])
+			figs.append(fig)
+		var weapon: Node3D = _view.call("_find_unit_blaster_visual_node", figs[1]["proxy"])
+		var m := _pose_metrics(figs[1])
+		_p("WAFFE_BILD waffe=%s modell=%s laenge_m=%.2f sockel=%s muendung_dot_zielen=%.2f" % [case["name"], String(weapon.name) if weapon != null else "-",
+			(_weapon_world_length(weapon) / UNITS_PER_METER) if weapon != null else -1.0, String(weapon.get_meta("attachment_socket", "")) if weapon != null else "-", float(m.get("muzzle", -2.0))])
+		for s in WEAPON_SIZES:
+			_apply_camera(float(s), Vector3(0.0, 0.25, 0.0))
+			await _grab("10_waffe_%s_%s.png" % [case["name"], ("%.1f" % float(s)).replace(".", "_")])
+		for fig in figs:
+			_free(fig)
+		await process_frame
+
+
 func _frametime(name: String, armor_id: String, kenney: bool) -> void:
 	var holder := Node3D.new()
 	_stage.get_node("Figuren").add_child(holder)
@@ -610,6 +654,7 @@ func _run() -> void:
 		_free(fig)
 	_figures.clear()
 	await process_frame
+	await _capture_weapons()
 	await _frametime("tripo_medium", "medium", false)
 	await _frametime("kenney", "medium", true)
 	CAT.override_enabled = -1
