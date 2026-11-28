@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://art/tripo_models_20261124/basis_home_pod_4k_01.glb" id="1_modell"]
+
+[node name="basis_home_pod_4k_01" type="Node3D"]
+
+[node name="Modell" parent="." instance=ExtResource("1_modell")]
+transform = Transform3D(3.872, 0.0, 0.0, 0.0, 3.872, 0.0, 0.0, 0.0, 3.872, 0, 0, 0)
