@@ -27,3 +27,101 @@ Alle Prüfer kopflos über `nachlauf.ps1` (Kürzel gu1). Rot schon vor der Umste
 | campaign_first_sortie_player_path_probe (Pflicht-Endprobe) | 56/0 (275 s) | |
 
 Kopfloser Import: 0 Zeilen `SCRIPT ERROR`/`Parse Error`/`SHADER ERROR`.
+
+## Was jetzt im Spiel passiert
+
+- Jede Kampf-Figur (Einsatz, Gefecht, Mehrspieler, Inventar-Vorschau), deren Kenney-Eintrag auf `Assets/used/npc/animated_characters/models/` zeigt, wird zum Tripo-Soldaten ihrer Rüstungsstufe (`suit`, `light`, `medium`, `heavy`). Einzige Andockstelle: `TerrainMap3DView._get_unit_visual_entry` → `scripts/terrain/personnel_model_catalog.gd` (`resolve_entry`). Heimatbasis-Personen und Polisar-Schaufiguren bleiben Kenney.
+- Größe: echte 1,80 m = 0,5235 Einheiten (Ruhepose); im Stehen (Idle) 1,78–1,81 m.
+- Rüstungswechsel = ganze Figur tauschen; `personnel_armor_visual.gd` wird für Tripo nicht aufgerufen (unverändert für Kenney/Heimatbasis). Im Einsatz behält die neue Figur Ort, Drehung, Nachlauf und Clip (S7).
+- Animation: die 17 Spiel-Clips kommen aus der Quaternius-Bibliothek UAL1 (Tabelle in den Daten, `clips`), die 6 Kampf-Clips baut das Spiel wie bisher daraus. Kopfspuren-Bereinigung nur für Kenney (Hüft-Gier der Bibliotheks-Clips < 5°).
+- Freund/Feind: `shaders/personnel_tripo_team.gdshader` – Teamfarbe auf Schulter-/Oberarm-Oberseite (Maske), Feind leicht orange getönt (0,30), Randlicht in Teamfarbe (0,30); die Teamscheibe bleibt.
+- Waffen: echte Länge (Gewehr 0,85 m, kompakt 0,55, Sanitäter 0,35, schwer 1,05, Scharfschütze 1,2, Raketenwerfer 1,15 auf dem Rücken), Griffpunkt an der Handfläche.
+- Kein Helm-Anbau mehr (die Tripo-Stufen tragen ihre Helme selbst), Kopfanker (`HeadSocket` am Knochen `Head`) bleibt für die Feuerlinie.
+
+## Rückfall
+
+1. `data/visual/personnel_tripo_soldiers.json`: `"tripo_soldiers_enabled": false` → heutiger Kenney-Weg (Einträge bleiben unverändert, alle Tripo-Zweige hängen an `model_family`/Eintragsschlüsseln, die dann fehlen).
+2. Fehlt eine Bibliothek, ein Pflicht-Clip (`idle, walk, run, death, shoot, crouchIdle, crouchWalk`) oder jedes Modell: einmal je Sitzung `Tripo-Figuren aus: <Grund>` (Warnung), dann Kenney.
+3. Fehlt nur eine Stufe: Ersatzstufe `medium`, sonst Kenney (Meta `unit_model_fallback_reason`).
+4. Für Prüfer/Läufe: Umgebungsvariable `SB_FIGUREN_MODELL=kenney|tripo` (einmal je Sitzung gelesen) oder `PersonnelModelCatalog.override_enabled` (−1 Daten, 0 aus, 1 an).
+
+Kenney-Modus für Prüfläufe über `nachlauf.ps1`: `$env:SB_FIGUREN_MODELL='kenney'` in **derselben** PowerShell-Zeile vor `Start-Process` setzen – `Start-Process` gibt die Umgebung an `nachlauf.ps1`, `cmd` und Godot weiter. Beleg: `personnel_model_catalog_verifier` schreibt als erste Zeile `FIGUREN_MODELL env=kenney` (Läufe gu3, gu6).
+
+## Schritte und Abweichungen vom Plan
+
+| Schritt | Commit | Inhalt | Abweichung (Grund) |
+|---|---|---|---|
+| S0 | 671eb5db5 | Ausgangszahlen (oben) | – |
+| S1 | 3329b15a1 | vier GLBs + `.glb.import` (Retarget), `SB_PROBE_PATHS` in `figur_retarget_bones_probe.gd` | Knotenpfad gemessen: `PATH:Armature/Skeleton3D` (wie vermutet) |
+| S2 | 997894920 | Daten, Katalog, Prüfer A/B/C/I, Masken-Erzeuger | Farbton-Fenster allein taugt nicht (Orange sitzt an Stiefeln/Knien) → erzeugte Masken je Stufe (`figur_soldat_mask_probe.gd`) |
+| S3+S4 | ff3e00d55 | Einbau Modellwahl, Team-Material, Rüstungsweiche, Animation | Farbton-Fenster im Shader im sRGB-Raum (statt Schwellen in linear umzurechnen); `worn_armor_id` = getragene Stufe |
+| S1-Nachtrag | bad8eff6d | `fix_silhouette` in den vier `.import`, Skalen neu, Masken neu, Prüfer B „Clips sitzen" | Ohne `fix_silhouette` liefen die Soldaten seitwärts mit erhobenen Armen (roh nach +X ausgerichtet, anders als die F1-Testfigur). Erst beim Ankermessen aufgefallen. |
+| S5 | f608ea8db | Waffe in echter Länge, Anker, Aufnahme-Probe | Griffpunkt zur Laufzeit aus den Waffengrenzen (`grip_fraction`) → ein Anker je Stufe statt je Stufe × Waffe. Prüffenster Mündung 55–85 % (Plan 55–80; Pistolen-Zielhaltung liegt auf Schulterhöhe 79–82 %), Kopf 80–95 % (Plan 85–97; Knochen `Head` sitzt am Halsansatz, 84–86 %) |
+| S7 | c3b867a04 | Übernahme beim Rüstungswechsel | nur mit eingeschalteten Tripo-Figuren (Kenney-Weg exakt) |
+| S8 | 65426baf2 | Gewehr-Ersatz | Variante a (Pistol_Shoot) + b (Arm-Versätze je Stufe), weil die Pistolenhaltung `task_344` (Handabstand) rot machte |
+| S9 | (dieser) | Doku, Abschlussläufe | – |
+
+S6 (Aufnahme mit Fenster) bleibt der leitenden Sitzung (siehe unten).
+
+## S9 – Abschlussläufe (HEAD 65426baf2)
+
+gu5 = Tripo-Modus (Daten an, 20:40–20:48), gu6 = Kenney-Modus (`SB_FIGUREN_MODELL=kenney`, 20:48–20:56). Import: 0 Fehlerzeilen.
+
+| Prüfer | S0 | gu5 Tripo | gu6 Kenney |
+|---|---|---|---|
+| personnel_model_catalog_verifier (neu) | – | 133/0 | 133/0 |
+| figur_retarget_verifier | 45/0 | 45/0 | 45/0 |
+| personnel_undersuit_switch_verifier | PASS | PASS | PASS |
+| outpost_structure_models_verifier | 105/0 | 105/0 | 105/0 |
+| review_completion_graphics_fixes | 519/0 | 519/0 | 519/0 |
+| task_403_runtime_animation_combat_cases | 48/0 | 48/0 | 48/0 |
+| task_344_ground_mission_default_enemy_visuals | 39/1 | 39/1 (gleiche alte Prüfung rot) | 39/1 |
+| review7_animation_verifier | 17/0 | 17/0 | 17/0 |
+| task_172 (Kenney-Vertrag) | 44/3 | 40/7 | 44/3 |
+| task_174 (Kenney-Vertrag) | 85/0 | 76/9 | 85/0 |
+| task_175 | 38/0 | 38/0 | 38/0 |
+| task_171 | 24/2 | 24/2 | 24/2 |
+| task_463 | 17/4 | 17/4 | 17/4 |
+| runtime_hitches_r4 hostile model | PASS 23/0 | PASS | PASS |
+| task_190 (Kenney-Vertrag) | 48/0 | 47/1 | 48/0 |
+| campaign_first_sortie_player_path_probe | 56/0 | 56/0 | 56/0 |
+
+Im Tripo-Modus neu rot sind nur Kenney-Vertragsprüfungen, die es für die Tripo-Figuren absichtlich nicht mehr gibt: Kenney-Helm angebaut und klein skaliert (task_172 ×4, task_174 ×6), Kenney-Waffenskalierung ≤ 0,015 und Waffe ≤ 0,05 vom Handanker (task_174 ×3; Tripo skaliert auf echte Länge und setzt den Griffpunkt auf die Handfläche), Raketenwerfer-Skalierung ≤ 0,03 (task_190 ×1; Tripo 1,15 m auf dem Rücken). Diese Prüfer laufen für den Rückfallweg im Kenney-Modus (gu6 = S0).
+
+## Kopflos gemessene Werte (figur_soldat_capture_probe, SB_CAPTURE_DRY=1)
+
+| Größe | suit | light | medium | heavy |
+|---|---|---|---|---|
+| Ruhehöhe roh (mit fix_silhouette) | 0,9832 | 0,9964 | 1,0079 | 0,9831 |
+| scale | 0,5324 | 0,5254 | 0,5194 | 0,5325 |
+| ANKER rotation_degrees (Gewehr, RightHand) | [67.73, 84.28, −3.24] | gleich | gleich | gleich |
+| ANKER offset (Handfläche im Knochenraum) | [−0.0039, 0.0258, −0.0020] | [−0.0008, 0.0310, 0.0023] | [−0.0017, 0.0286, 0.0027] | [0.0061, 0.0276, 0.0001] |
+| ANKER_BACK (Raketenwerfer, UpperChest) | rot [69.22, 89.24, −130.96], off [−0.0301, −0.0116, −0.0382] | gleich | gleich | gleich |
+| Mündung vor der Figur (dot) / Höhe | 0,976 / 80 % | 0,982 / 82 % | 0,980 / 79 % | 0,975 / 81 % |
+| Kopfknochen Höhe | 84 % | 86 % | 85 % | 85 % |
+| AIM_OFFSET LeftUpperArm | [−12.89, 0.66, 17.42] | [−11.98, 1.06, 14.68] | [−16.96, −3.13, 14.70] | [−11.83, −0.83, 16.10] |
+| AIM_OFFSET LeftLowerArm | [−31.82, −5.41, −30.61] | [−20.16, −4.98, −19.60] | [−31.24, −3.92, −24.23] | [−28.39, −3.50, −17.03] |
+| Maske (Anteil Texel) | 3,3 % | 5,0 % | 4,8 % | 4,1 % |
+
+REFSPEED (Eigentempo, Standbein-Fuß, Welteinheiten/s): Gehen 0,265/0,277/0,234/0,244 (Kenney 0,220), Rennen 0,684/0,712/0,671/0,617 (Kenney 0,891), Hockgang 0,118/0,176/0,023/0,073 (Kenney 0,145; unruhig gemessen). Datenwerte = Kenney-Wert × (Tripo/Kenney): Gehen 1,74, Rennen 2,56, Hockgang 0,60 (Plan-Startwerte 0,95/2,15/0,57).
+
+FRAMETIME kopflos nicht aussagekräftig (nur mit Fenster messen).
+
+## S6 – für die leitende Sitzung (mit Fenster)
+
+Start (Wegwerf-Profil, Björns Spiel darf nicht laufen bzw. nicht stören):
+
+```
+$env:APPDATA="$env:TEMP\sb_gu_profil"
+$env:SB_CAPTURE_OUT="$env:TEMP\sb_gu_bilder"
+godot_console.exe --path C:\dev\SternenBuergerchen-worktrees\spielrunde-tanker-20261121 --windowed --resolution 1280x720 -s scripts/tests/figur_soldat_capture_probe.gd *> "$env:TEMP\sb_gu_bilder.log"
+```
+
+Optional `SB_CAPTURE_SIZES` (Standard `5.5,34`). Ausgabe: `NN_<pose>_<größe>.png` (Posen stehen, gehen, zielen, hocken, tod; von links suit F/E, light F/E, medium F/E, heavy F/E), `befunde.txt` mit allen Messzeilen, `STRIPE_BILD` (Teamfarb-Bildpunkte), `FRAMETIME figur=tripo_medium|kenney n=40`.
+
+Nur per Bild zu bestätigen:
+- Aussehen der vier Stufen, Haut an Hüfte/Knie (die Hüftgelenke der Tripo-Skelette liegen vor/hinter statt neben der Hüfte), Hocken (zerrt in F1).
+- Waffe sitzt in der Hand (Griffpunkt `grip_fraction` geschätzt), Lage beim Gehen/Hocken, Stützhand-Haltung (S8), Rückenhalterung.
+- Farbmaske: wirkt der Schulterfleck als Teamkennung, ist er bei Kameragröße 34 lesbar, stört das Randlicht?
+- Lesbarkeit bei 34 gegen die Teamscheibe; ein Größenzuschlag ist nicht eingebaut (nur auf Björns Wort).
+- Bildzeit 40 Figuren gegen Kenney.
