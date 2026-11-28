@@ -4,7 +4,7 @@ extends SceneTree
 ##
 ## Pflicht: Umgebungsvariable SB_CAPTURE_OUT = Ausgabeordner. Optional SB_CLIFF_EDGE_OVERRIDE=0|1
 ## (0 = Kantenbruch aus, 1 = an, nur Aufnahmen; ohne Variable gilt das Profil).
-## Motive: Windbruch und GM01, je "nah" (_camera_size 5.5) und "standard" (34), dazu GM01 bei 120, 1280 x 720
+## Motive: Windbruch und Satellite (satellite_crash_site), je "nah" (_camera_size 5.5) und "standard" (34), dazu Satellite bei 120, 1280 x 720
 ## (Bild der 3D-Ansicht). Kamera und Klippensuche wie in der K2-Probe: Nachbarfelder mit dem groessten Hoehenunterschied,
 ## bevorzugt die Wand zur Kamera hin (mit Boden davor), in der Kartenmitte; zusaetzlich Waende ab zwei Stufen, deren
 ## Wandstuecke Kantenbloecke tragen (Schluessel durch 3, wie in _append_cliff_face).
@@ -14,7 +14,7 @@ const HEX_PLANE = preload("res://scripts/terrain/hex_grid.gd")
 const SIZE := Vector2i(1280, 720)
 const SHOTS := [
 	{"name": "windbruch", "map": "res://maps/windbruch_outpost.json", "zooms": [["nah", 5.5], ["standard", 34.0]]},
-	{"name": "gm01", "map": "res://maps/Ground_Mission01_32x32.json", "zooms": [["nah", 5.5], ["standard", 34.0], ["uebersicht", 120.0]]},
+	{"name": "satellite", "map": "res://maps/satellite_crash_site.json", "zooms": [["nah", 5.5], ["standard", 34.0], ["uebersicht", 120.0]]},
 ]
 
 var _out_dir: String = ""
@@ -30,6 +30,20 @@ func _init() -> void:
 ## Sucht das Nachbarpaar mit dem groessten Hoehenunterschied. Gibt {focus, high, low, diff} zurueck.
 ## strict: nur Paare mit echtem Boden auf der tiefen Seite (tiefes Feld und zwei weitere Felder weg von der Wand sind Kacheln);
 ## bevorzugt Waende mit Kantenbloecken; Fokus 0,3 Felder vor dem Wandfuss.
+## Wie _cliff_detail_applies der Ansicht: kleine Karten (<= 20000 Felder) ueberall, grosse nur im Rechteck place_presentation.cliff_detail_bounds.
+func _detail_rect(map) -> Rect2:
+	var bounds: Array = Array(map.get_place_presentation().get("cliff_detail_bounds", []))
+	if bounds.size() == 4:
+		return Rect2(float(bounds[0]), float(bounds[1]), float(bounds[2]) - float(bounds[0]), float(bounds[3]) - float(bounds[1]))
+	return Rect2()
+
+
+func _detail_applies(map, rect: Rect2, cell: Vector2i) -> bool:
+	if map.get_tiles().size() <= 20000:
+		return true
+	return rect.has_area() and rect.has_point(Vector2(float(cell.x) + float(cell.y) * 0.5, float(cell.y) * 0.8660254))
+
+
 func _find_cliff(map, strict: bool = true) -> Dictionary:
 	var surface = load("res://scripts/terrain/regional_hex_surface.gd") if ResourceLoader.exists("res://scripts/terrain/regional_hex_surface.gd") else null
 	var tiles: Array = map.get_tiles()
@@ -49,12 +63,17 @@ func _find_cliff(map, strict: bool = true) -> Dictionary:
 			break
 	if step == INF:
 		return {}
+	var detail_rect: Rect2 = _detail_rect(map)
 	var best := {}
 	var best_score := -INF
 	for tile in tiles:
 		var gp: Vector2i = tile.grid_position
 		var rel := Vector2(float(gp.x) / maxf(1.0, float(size.x)), float(gp.y) / maxf(1.0, float(size.y)))
-		if rel.x < 0.2 or rel.x > 0.8 or rel.y < 0.2 or rel.y > 0.8:
+		if detail_rect.has_area() and map.get_tiles().size() > 20000:
+			# Grosse Karte: nur das Detail-Rechteck zaehlt, die Mitte ist dort das Rechteck.
+			var plane := Vector2(float(gp.x) + float(gp.y) * 0.5, float(gp.y) * 0.8660254)
+			rel = Vector2(0.5, 0.5) + (plane - detail_rect.get_center()) / maxf(detail_rect.size.x, 1.0) * 0.1
+		elif rel.x < 0.2 or rel.x > 0.8 or rel.y < 0.2 or rel.y > 0.8:
 			continue
 		for dx in [-1, 0, 1]:
 			for dy in [-1, 0, 1]:
@@ -74,6 +93,8 @@ func _find_cliff(map, strict: bool = true) -> Dictionary:
 					# also auf der Kameraseite der hohen liegen (sonst verdeckt die Hochflaeche den Boden dahinter).
 					var plane_step: Vector2 = HEX_PLANE.axial_to_plane(Vector2(step_dir))
 					if plane_step.x + plane_step.y < 0.6:
+						continue
+					if not _detail_applies(map, detail_rect, gp):
 						continue
 					if map.get_tile_at_grid(gp + step_dir * 2) == null or map.get_tile_at_grid(gp + step_dir * 3) == null:
 						continue
@@ -166,6 +187,9 @@ func _run() -> void:
 			print("CAPTURE_FAIL keine Klippenstufe ", shot.name)
 			continue
 		var focus: Vector2 = cliff["focus"]
+		var rect: Rect2 = _detail_rect(map)
+		var in_rect: bool = _detail_applies(map, rect, cliff["high_grid"])
+		print("INFO ", shot.name, " detail_rect=", rect, " im_rechteck=", in_rect)
 		print("INFO ", shot.name, " hoch=", cliff["high"], " tief=", cliff["low"], " stufen=", cliff["diff"], " fokus=", focus,
 			" hoch_feld=", cliff.get("high_grid"), " tief_feld=", cliff.get("low_grid"), " bloecke_erwartet=", cliff.get("blocks", 0))
 		var view = VIEW.new()
