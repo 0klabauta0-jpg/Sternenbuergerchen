@@ -1074,6 +1074,7 @@ var _cliff_rubble_collect: Array = []
 var _cliff_rubble_visible: bool = true
 var _cliff_rubble_active: bool = false
 var _cliff_foot_sand_active: bool = false
+var _cliff_edge_break: Vector2 = Vector2.ZERO  # Paket K3: (Hoehenstufe, Einheiten je Meter) oder ZERO = aus
 var _space_station_model_count: int = 0
 var _space_station_textured_surface_count: int = 0
 var _nature_prop_model_count: int = 0
@@ -4826,6 +4827,8 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 	_cliff_foot_sand_active = foot_ready and FRONTIER_ART_PROFILE_SCRIPT.cliff_foot_sand_strength() > 0.0
 	_cliff_rubble_active = foot_ready and FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density() > 0.0
 	_cliff_rubble_collect.clear()
+	# Paket K3: gebrochene Oberkante (Simssteine), nur Detail-Waende; Vector2.ZERO = aus.
+	_cliff_edge_break = Vector2(_get_3d_height_step(), FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER) if foot_ready and FRONTIER_ART_PROFILE_SCRIPT.cliff_edge_break_enabled() else Vector2.ZERO
 	if _cliff_foot_sand_active:
 		walls.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_HALF)
 	var ramps := {}
@@ -4891,7 +4894,7 @@ func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,b
 			surface.set_custom(0, Color(minf(base_a.y, base_b.y), 1.0, 0.0, 0.0))
 		# Richer cliff geometry only where the triangle budget allows it: the
 		# large campaign regions keep the four-facet face (resource cache limit).
-		CLIFF_FRACTURE.append_face(surface,a,b,base_a,base_b,cell.x*73856093 ^ cell.y*19349663 ^ edge*83492791,cell_size,true,_cliff_detail_applies(cell))
+		CLIFF_FRACTURE.append_face(surface,a,b,base_a,base_b,cell.x*73856093 ^ cell.y*19349663 ^ edge*83492791,cell_size,true,_cliff_detail_applies(cell),_cliff_edge_break)
 		if _cliff_rubble_active:
 			_cliff_rubble_collect.append_array(CLIFF_FOOT_RUBBLE.points(a,b,base_a,base_b,center,cell,edge,cell_size,_get_3d_height_step(),
 				FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER,FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density()))

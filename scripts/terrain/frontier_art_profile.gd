@@ -60,6 +60,9 @@ const CLIFF_RUBBLE_DENSITY := 1.0              # 1 = im Mittel ein Stein je zwei
 const CLIFF_RUBBLE_HIDE_SIZE := 56.0           # Kameragroesse, ab der das Geroell ausgeblendet ist (Uebersicht)
 const CLIFF_RUBBLE_SHOW_MARGIN := 0.9          # Wieder-Einblenden erst unter 90 % davon (wie bei der Schattenweite)
 const CLIFF_FOOT_OVERRIDE_ENV := "SB_CLIFF_FOOT_OVERRIDE"
+## Paket K3: gebrochene Oberkante der Klippen (vorstehende Simssteine, nur Detail-Waende ab zwei Stufen). false = Netz wie vorher.
+const CLIFF_EDGE_BREAK_ENABLED := true
+const CLIFF_EDGE_OVERRIDE_ENV := "SB_CLIFF_EDGE_OVERRIDE"
 static var ground_tiles_enabled: bool = true
 static var _ground_tile_textures: Dictionary = {}
 static var _ground_tile_materials: Array = []
@@ -114,6 +117,21 @@ static func cliff_foot_override() -> int:
 	if text == "1":
 		return 1
 	return -1
+
+## Paket K3: Umgebungsvariable SB_CLIFF_EDGE_OVERRIDE (nur Aufnahmen): 0 = Kantenbruch aus, 1 = an; sonst -1.
+static func cliff_edge_override() -> int:
+	var text := OS.get_environment(CLIFF_EDGE_OVERRIDE_ENV).strip_edges()
+	if text == "0":
+		return 0
+	if text == "1":
+		return 1
+	return -1
+
+static func cliff_edge_break_enabled() -> bool:
+	var mode := cliff_edge_override()
+	if mode >= 0:
+		return mode == 1
+	return CLIFF_EDGE_BREAK_ENABLED
 
 static func cliff_foot_sand_strength() -> float:
 	var mode := cliff_foot_override()
