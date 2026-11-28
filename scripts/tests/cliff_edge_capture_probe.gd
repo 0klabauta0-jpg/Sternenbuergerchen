@@ -143,22 +143,45 @@ func _edge_line(view: Node, map_name: String, tag: String) -> void:
 	print("EDGE map=", map_name, " ", tag, " tris_cliff=", _cliff_triangles(view))
 
 
+var _last_hash: int = 0
+var _last_size: float = -1.0
+
+
+## Setzt Zoom und Fokus in JEDEM Einzelbild neu (falls etwas im Hintergrund, etwa die Streaming-Aktualisierung, die
+## Kameragroesse zurueckstellt: im Lauf mit Override 0 waren "standard"-Bilder Nahbilder). Danach Gegenprobe: die Kamera
+## steht im erwarteten Abstand, und das Bild unterscheidet sich vom vorigen, wenn der Zoom ein anderer ist (sonst bis zu
+## zweimal 60 Bilder nachwarten, danach CAPTURE_STALE).
 func _capture(view: Node, map_name: String, file: String, size: float, focus: Vector2) -> void:
-	view.set("_camera_size", size)
-	view.call("focus_world_position", focus)
 	var vp: SubViewport = view.get("_subviewport")
 	if vp == null:
 		print("CAPTURE_FAIL no viewport ", file)
 		return
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	for i in 24:
-		view.call("_request_viewport_redraw")
-		await process_frame
+	var image: Image = null
+	for attempt in range(3):
+		var frames: int = 24 if attempt == 0 else 60
+		for i in frames:
+			view.set("_camera_size", size)
+			view.call("focus_world_position", focus)
+			view.call("_request_viewport_redraw")
+			await process_frame
+		var used: float = float(view.get("_camera_size"))
+		var camera: Camera3D = view.get("_camera")
+		print("ZOOM file=", file, " soll=", size, " ist=", used, " kamera_hoehe=", (camera.global_position.y if camera != null else -1.0), " versuch=", attempt)
+		image = vp.get_texture().get_image()
+		if image == null or image.is_empty():
+			print("CAPTURE_FAIL empty ", file)
+			return
+		var h: int = hash(image.get_data())
+		if _last_size < 0.0 or is_equal_approx(_last_size, size) or h != _last_hash:
+			_last_hash = h
+			_last_size = size
+			break
+		if attempt == 2:
+			print("CAPTURE_STALE ", file, " Bild gleich dem vorigen trotz anderem Zoom")
+			_last_hash = h
+			_last_size = size
 	_edge_line(view, map_name, "zoom=" + str(size))
-	var image: Image = vp.get_texture().get_image()
-	if image == null or image.is_empty():
-		print("CAPTURE_FAIL empty ", file)
-		return
 	if image.get_size() != SIZE:
 		image.resize(SIZE.x, SIZE.y, Image.INTERPOLATE_LANCZOS)
 	var err: int = image.save_png(_out_dir + "/" + file)

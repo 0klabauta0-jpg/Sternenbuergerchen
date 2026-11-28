@@ -69,8 +69,8 @@ static func _detailed_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector
 	return triangles
 
 
-## Ein oder zwei Simskeile (Prisma mit Oberseite): zwei Rueckpunkte B knapp unter der Kante (0,1-0,18 m) auf der
-## Wandebene, die Oberseite ragt 0,3-0,6 m vor die Wand (F), die Schraegflaeche faellt bis zum Fuss G (0,6-1,4 m
+## Ein oder zwei Simskeile (Prisma mit Oberseite): zwei Rueckpunkte B mindestens 0,3 m unter der Kante (0,3-0,38 m) auf der
+## Wandebene, die Oberseite ragt 0,3-0,6 m vor die Wand (F) und faellt dabei um 1,2 x Vorsprung ab, die Schraegflaeche bis zum Fuss G (bis 1,9 m
 ## unter der Kante, hoechstens 45 % der Wandhoehe), der knapp hinter der Wandebene liegt; die Seiten sind Dreiecke.
 ## Breite 1,0-2,0 m (hoechstens 90 % der Kantenlaenge, bei zwei Keilen je 40 %). Die Luecke dazwischen ist die Kerbe.
 ## 6 Dreiecke je Keil, also 6 oder 12. Rein Funktion des Schluessels, kein Zufall.
@@ -85,16 +85,18 @@ static func edge_blocks(surface:SurfaceTool,a:Vector3,b:Vector3,outward:Vector3,
 		var rp:float=r2 if index==0 else r1
 		var centre:float=(0.5 if blocks==1 else (0.25 if index==0 else 0.75))+(rv-0.5)*(0.3 if blocks==1 else 0.06)
 		var width:float=minf((1.0+rw)*units_per_meter,edge_length*(0.9 if blocks==1 else 0.4))
-		var drop:float=minf((0.6+rv*0.8)*units_per_meter,height*0.45)
 		var out:float=(0.3+rp*0.3)*units_per_meter
-		var sink:float=minf((0.1+rp*0.08)*units_per_meter,drop*0.3)
+		# Oberseite faellt nach vorn ab: an der Wand mindestens 0,3 m unter der Kante, vorn 1,2 x Vorsprung tiefer (bei 35 Grad
+		# Kameraneigung von hinter der Kante nicht sichtbar, tan(35 Grad) = 0,70 < 1,2).
+		var sink:float=(0.3+rp*0.08)*units_per_meter
+		var drop:float=minf(sink+out*1.2+(0.3+rv*0.5)*units_per_meter,height*0.45)
 		var half:float=width*0.5/edge_length
 		var p0:Vector3=a.lerp(b,centre-half)
 		var p1:Vector3=a.lerp(b,centre+half)
 		var b0:Vector3=p0+Vector3.DOWN*sink
 		var b1:Vector3=p1+Vector3.DOWN*sink
-		var f0:Vector3=b0+outward*out
-		var f1:Vector3=b1+outward*out
+		var f0:Vector3=b0+outward*out+Vector3.DOWN*out*1.2
+		var f1:Vector3=b1+outward*out+Vector3.DOWN*out*1.2
 		var g0:Vector3=p0+Vector3.DOWN*drop-outward*out*0.15
 		var g1:Vector3=p1+Vector3.DOWN*drop-outward*out*0.15
 		var inside:Vector3=(b0+b1+f0+f1+g0+g1)/6.0

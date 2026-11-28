@@ -2,8 +2,8 @@ extends SceneTree
 ## Paket K3 (gebrochene Oberkante der Klippen). Kopflos, rechnend (kein Fenster, kein Bild).
 ## Geprueft: Regler im Art-Profil und SB_CLIFF_EDGE_OVERRIDE; Shader-Regler Kantenstreifen (keine neue Textur, 11 Sampler);
 ## Bruchflaeche: hoechstens 12 Zusatzdreiecke je Wandstueck (ein Keil = 6, zwei = 12 ab vier Stufen), nur bei jedem zweiten Schluessel,
-## nur ab zwei Stufen, nur mit detail=true, deterministisch (zweimal = gleich), Keil 0,3-0,6 m vor der Wand, 0,6-1,4 m tief,
-## Oberseite unter der Kante, Wandflaechen-Eckpunkte unveraendert (aus = Hash gleich wie ohne Parameter, an = die bisherigen
+## nur ab zwei Stufen, nur mit detail=true, deterministisch (zweimal = gleich), Keil 0,3-0,6 m vor der Wand, bis 1,9 m tief,
+## Oberseite mind. 0,3 m unter der Kante und nach vorn abfallend (Sichtlinien-Test mit der Spiel-Kameraneigung), Wandflaechen-Eckpunkte unveraendert (aus = Hash gleich wie ohne Parameter, an = die bisherigen
 ## Eckpunkte stehen unveraendert vorn); an einer Beispielkarte und zwei echten Karten: Netz aus = Hash gleich, aus ist Teilmenge
 ## von an, keine Kollisionsknoten, Feld-/Rampendaten unveraendert.
 ## Abschlusszeile: CLIFF_EDGE passed=%d failed=%d (mit Zaehlern).
@@ -128,6 +128,10 @@ func _fracture_run(steps: float, expect_tris: int) -> void:
 	var min_out_m := 99.0
 	var bad_normal := 0
 	var max_top_m := -99.0
+	var sight_viol := 0
+	var sight_margin_m := 99.0
+	var front_drop_min := 99.0
+	var elev: float = atan2(sin(deg_to_rad(VIEW.DEFAULT_CAMERA_PITCH_DEGREES)) * 1.18, 1.08)
 	var kinds := {}
 	for index in range(faces):
 		var base: Dictionary = _face(index, steps, step, cell_size, true, on, false)
@@ -164,6 +168,13 @@ func _fracture_run(steps: float, expect_tris: int) -> void:
 			var edge_y: float = lerpf(a.y, b.y, clampf(Vector3(rel.x, 0.0, rel.z).dot((b - a).normalized()) / maxf((b - a).length(), 0.0001), 0.0, 1.0))
 			max_drop_m = maxf(max_drop_m, (edge_y - on_verts[vi].y) / UPM)
 			max_top_m = maxf(max_top_m, (on_verts[vi].y - edge_y) / UPM)
+			# Sichtlinie von hinter der Kante: ein Punkt vor der Wand (front > 0) muss unter edge_y - front * tan(Neigung) liegen.
+			var allowed_y: float = edge_y - maxf(front, 0.0) * tan(elev)
+			sight_margin_m = minf(sight_margin_m, (allowed_y - on_verts[vi].y) / UPM)
+			if on_verts[vi].y > allowed_y + 0.00001:
+				sight_viol += 1
+			if front > 0.0001:
+				front_drop_min = minf(front_drop_min, (edge_y - on_verts[vi].y) / front)
 			if absf(on_normals[vi].length() - 1.0) > 0.001:
 				bad_normal += 1
 		# Wand unter zwei Stufen, ohne detail, und ohne Parameter: keine Zusatzdreiecke.
@@ -187,8 +198,10 @@ func _fracture_run(steps: float, expect_tris: int) -> void:
 	check(off_hash_diff == 0, "Aus (Parameter null) = Eckpunkte und Dreieckszahl wie ohne Parameter %s (%d Abweichungen)" % [tag, off_hash_diff])
 	check(prefix_diff == 0, "Wandflaechen-Eckpunkte unveraendert, Zusatzpunkte nur hinten angehaengt %s (%d Abweichungen)" % [tag, prefix_diff])
 	check(max_out_m <= 0.6 + 0.001 and min_out_m >= -0.09 - 0.001 and max_out_m >= 0.3, "Keil ragt 0,3 bis 0,6 m vor die Wand, Fuss hoechstens 0,09 m dahinter %s (vorn %.3f, hinten %.3f m)" % [tag, max_out_m, min_out_m])
-	check(max_drop_m <= 1.4 + 0.001 and max_drop_m >= 0.6, "Keil reicht 0,6 bis 1,4 m unter die Kante %s (%.3f m)" % [tag, max_drop_m])
-	check(max_top_m <= -0.1 + 0.001, "Oberseite liegt mindestens 0,1 m unter der Kante, nichts ueber der Kante %s (hoechster Punkt %.3f m)" % [tag, max_top_m])
+	check(max_drop_m <= 1.9 + 0.001 and max_drop_m >= 0.9, "Keil reicht bis hoechstens 1,9 m unter die Kante %s (%.3f m)" % [tag, max_drop_m])
+	check(max_top_m <= -0.3 + 0.001, "Oberseite an der Wand mindestens 0,3 m unter der Kante, nichts ueber der Kante %s (hoechster Punkt %.3f m)" % [tag, max_top_m])
+	check(sight_viol == 0, "Sichtlinie: kein Keil-Eckpunkt liegt ueber der Linie Kante -> Kamerarichtung von hinten (Neigung %.1f Grad, %d Verstoesse, knappster Abstand %.3f m) %s" % [rad_to_deg(elev), sight_viol, sight_margin_m, tag])
+	check(front_drop_min >= 1.2 - 0.001, "Oberseite faellt vorn um mindestens 1,2 x Vorsprung unter die Rueckkante %s (kleinstes Verhaeltnis %.3f)" % [tag, front_drop_min])
 	check(bad_normal == 0, "Normalen der Zusatzdreiecke sind gueltig %s (%d)" % [tag, bad_normal])
 	report.append("funktion faces=%d stuecke_mit_bloecken=%d anteil=%.3f max_extra=%d" % [faces, extra_pieces, share, max_extra])
 

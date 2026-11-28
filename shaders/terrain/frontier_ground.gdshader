@@ -532,14 +532,14 @@ void fragment() {
 		final_albedo = mix(final_albedo, k2_color, clamp(k2_sand * cliff_foot_sand_strength * 0.95, 0.0, 1.0));
 	}
 	if (rock_strata && cliff_edge_strip_strength > 0.0 && cliff_top_info.y > 0.5) {
-		// Paket K3: schmaler heller Streifen an der Oberkante (auch auf der Oberseite der Simskeile, die knapp darunter liegt).
+		// Paket K3: schmaler heller Streifen an der Oberkante, nur auf der Wandflaeche (nicht auf den Oberseiten der Simskeile, die >= 0,3 m darunter liegen und abfallen).
 		// Untergrenze wechselt grob und fein laengs der Wand (Rand gebrochen); nur Teile der Wand, nie darueber.
 		float k3_along = ground_world_position.x + ground_world_position.z;
 		float k3_coarse = broad_patch(vec2(k3_along * 11.0, 17.0 + cliff_top_info.x * 2.0));
 		float k3_fine = broad_patch(vec2(k3_along * 37.0 + 3.0, ground_world_position.y * 44.0));
-		float k3_h = cliff_edge_strip_height * clamp(0.65 + 0.7 * (k3_coarse - 0.5) + 0.35 * (k3_fine - 0.5), 0.45, 1.3);
+		float k3_h = cliff_edge_strip_height * clamp(0.65 + 0.7 * (k3_coarse - 0.5) + 0.35 * (k3_fine - 0.5), 0.45, 1.0);
 		float k3_below = cliff_top_info.x - ground_world_position.y;
-		float k3_strip = (1.0 - smoothstep(k3_h * 0.62, k3_h, k3_below)) * step(-0.02, k3_below);
+		float k3_strip = (1.0 - smoothstep(k3_h * 0.62, k3_h, k3_below)) * step(-0.02, k3_below) * (1.0 - smoothstep(0.15, 0.35, ground_world_normal.y));
 		vec3 k3_color = clamp(final_albedo * vec3(1.34, 1.24, 1.10) + vec3(0.05, 0.035, 0.02), 0.0, 1.0);
 		final_albedo = mix(final_albedo, k3_color, clamp(k3_strip * cliff_edge_strip_strength * 0.9, 0.0, 1.0));
 	}
