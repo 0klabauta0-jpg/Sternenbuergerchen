@@ -39,11 +39,13 @@ const FRAMETIME_N := 40
 const FRAMETIME_S := 10.0
 const FRAMETIME_WARMUP_FRAMES := 45
 const SPACING := 0.42
+const SETTLE_STEPS := 8
+const SETTLE_DELTA := 0.05
 
 ## id, Beschriftung, bewegt, feuert, Waffenhaltung, Bewegungshaltung, Zeitpunkt im Clip (0..1)
 const POSEN := [
 	{"id": "stehen", "label": "Stehen (idle)", "moving": false, "firing": false, "weapon": "lowered", "move": "idle", "t": 0.2},
-	{"id": "gehen", "label": "Gehen (walk)", "moving": true, "firing": false, "weapon": "lowered", "move": "walk", "t": 0.5},
+	{"id": "gehen", "label": "Gehen (walk)", "moving": true, "firing": false, "weapon": "lowered", "move": "tactical", "t": 0.5},
 	{"id": "zielen", "label": "Zielen (standShoot)", "moving": false, "firing": true, "weapon": "aimed", "move": "idle", "t": 0.42},
 	{"id": "hocken", "label": "Hocken zielen (crouchShoot)", "moving": false, "firing": true, "weapon": "aimed", "move": "crouch", "t": 0.42},
 	{"id": "tod", "label": "Tod (death)", "moving": false, "firing": false, "weapon": "lowered", "move": "idle", "t": 0.98, "down": true},
@@ -177,8 +179,9 @@ func _proxy_forward(proxy: Node3D) -> Vector3:
 
 
 func _spawn(parent: Node3D, armor_id: String, friendly: bool, offset_right: float, face_camera: bool = true) -> Dictionary:
+	# Die Test-Einheit bleibt ausserhalb des Baums: der Proxy-Aufbau braucht sie nicht im Baum, und 40 Einheiten
+	# mit eigenem _process/Schild verfaelschten die Bildzeit (S6: Kenney 34,8 ms statt 1,7 ms in F1).
 	var actor := _make_actor("cap_%s_%s_%d" % [armor_id, "f" if friendly else "e", _figures.size()], armor_id, friendly)
-	root.add_child(actor)
 	var proxy: Node3D = _view.call("_create_unit_proxy", actor)
 	parent.add_child(proxy)
 	proxy.position = _right * offset_right
@@ -198,10 +201,15 @@ func _bone_world(sk: Skeleton3D, bone: String) -> Vector3:
 	return (sk.global_transform * sk.get_bone_global_pose(i)).origin if i >= 0 else Vector3.ZERO
 
 
+## Stellt die Pose wie das Spiel ein: mehrere Bilder _update_unit_visual_animation (die Ueberblendung von 0,15 s
+## laeuft ganz durch), erst dann auf den Bildzeitpunkt springen. Frueher: ein Bild + seek mitten in der
+## Ueberblendung - seek beendet die Ueberblendung, der neue Clip blieb mit 10 % Gewicht gegen die Ruhepose stehen
+## (Tod = T-Pose, Hocken = Stehen, Zielen ohne Anschlag; nur die Probe, nicht das Spiel).
 func _set_pose(fig: Dictionary, pose: Dictionary) -> void:
 	var proxy: Node3D = fig["proxy"]
 	proxy.set_meta("vital_state", "down" if bool(pose.get("down", false)) else "")
-	_view.call("_update_unit_visual_animation", proxy, bool(pose["moving"]), bool(pose["firing"]), 0.016, String(pose["weapon"]), String(pose["move"]))
+	for i in SETTLE_STEPS:
+		_view.call("_update_unit_visual_animation", proxy, bool(pose["moving"]), bool(pose["firing"]), SETTLE_DELTA, String(pose["weapon"]), String(pose["move"]))
 	var player: AnimationPlayer = _view.call("_find_unit_visual_animation_player", proxy)
 	if player != null and player.current_animation_length > 0.0:
 		player.seek(float(pose["t"]) * player.current_animation_length, true)
@@ -209,6 +217,35 @@ func _set_pose(fig: Dictionary, pose: Dictionary) -> void:
 	var sk := _skeleton(proxy)
 	if sk != null:
 		sk.force_update_all_bone_transforms()
+
+
+## Pose-Kennzahlen im Bildzeitpunkt (kopflos und mit Fenster gleich): Hueft-Hoehe gegen Stehen, Oberarm-Winkel
+## gegen senkrecht nach unten (T-Pose = 90 Grad), Muendung vor der Figur (dot, ueber die Knochenpose gerechnet).
+func _pose_metrics(fig: Dictionary) -> Dictionary:
+	var proxy: Node3D = fig["proxy"]
+	var sk := _skeleton(proxy)
+	if sk == null:
+		return {}
+	sk.force_update_all_bone_transforms()
+	var scale := float(proxy.get_meta("unit_model_scale", 1.0))
+	var hips_rest := sk.get_bone_global_rest(sk.find_bone("Hips")).origin.y
+	var hips_now := sk.get_bone_global_pose(sk.find_bone("Hips")).origin.y
+	var arm := 0.0
+	for side in ["Left", "Right"]:
+		var d := sk.get_bone_global_pose(sk.find_bone(side + "LowerArm")).origin - sk.get_bone_global_pose(sk.find_bone(side + "UpperArm")).origin
+		arm = maxf(arm, rad_to_deg(d.normalized().angle_to(Vector3.DOWN)))
+	var muzzle_dot := -2.0
+	var weapon: Node3D = _view.call("_find_unit_blaster_visual_node", proxy)
+	var muzzle: Node3D = weapon.get_meta("unit_muzzle_socket") if weapon != null and weapon.has_meta("unit_muzzle_socket") else null
+	if muzzle != null:
+		var socket := weapon.get_parent() as BoneAttachment3D
+		var bone_global: Transform3D = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(socket.bone_name if socket != null else "RightHand"))
+		var weapon_global: Transform3D = bone_global * weapon.transform
+		var muzzle_world: Vector3 = weapon_global * (weapon.global_transform.affine_inverse() * muzzle.global_position)
+		var d2 := muzzle_world - _bone_world(sk, "UpperChest")
+		muzzle_dot = Vector3(d2.x, 0.0, d2.z).normalized().dot(_proxy_forward(proxy))
+	var player: AnimationPlayer = _view.call("_find_unit_visual_animation_player", proxy)
+	return {"hip": hips_now / maxf(hips_rest, 0.0001), "arm": arm, "muzzle": muzzle_dot, "clip": String(player.current_animation) if player != null else "", "scale": scale}
 
 
 # ------------------------------------------------------------------ Messungen
@@ -405,7 +442,7 @@ func _measure_refspeed(armor_id: String, kenney: bool) -> Dictionary:
 
 func _free(fig: Dictionary) -> void:
 	(fig["proxy"] as Node).queue_free()
-	(fig["actor"] as Node).queue_free()
+	(fig["actor"] as Node).free()
 
 
 # ------------------------------------------------------------------ Aufnahme
@@ -433,7 +470,8 @@ func _team_pixels(img: Image, color: Color) -> int:
 	for y in range(0, img.get_height(), 2):
 		for x in range(0, img.get_width(), 2):
 			var c := img.get_pixel(x, y)
-			if absf(c.h - color.h) < 0.04 and c.s > 0.35 and c.v > 0.3:
+			var dh := absf(c.h - color.h)
+			if minf(dh, 1.0 - dh) < 0.06 and c.s > 0.25 and c.v > 0.3:
 				n += 1
 	return n
 
@@ -467,11 +505,14 @@ func _frametime(name: String, armor_id: String, kenney: bool) -> void:
 		await process_frame
 	var duration := 1.0 if _dry else FRAMETIME_S
 	var samples: Array = []
+	var anim_usec := 0
 	var t_start := Time.get_ticks_usec()
 	var t_prev := t_start
 	while float(Time.get_ticks_usec() - t_start) / 1000000.0 < duration:
+		var a0 := Time.get_ticks_usec()
 		for pl in players:
 			(pl as AnimationPlayer).advance(1.0 / 60.0)
+		anim_usec += Time.get_ticks_usec() - a0
 		await process_frame
 		var now := Time.get_ticks_usec()
 		samples.append(float(now - t_prev) / 1000.0)
@@ -483,7 +524,7 @@ func _frametime(name: String, armor_id: String, kenney: bool) -> void:
 		mean += v
 	mean /= maxf(float(n), 1.0)
 	var p95: float = samples[mini(int(n * 0.95), n - 1)] if n > 0 else 0.0
-	_p("FRAMETIME figur=%s n=%d mean_ms=%.2f p95_ms=%.2f frames=%d%s" % [name, figs.size(), mean, p95, n, " (KOPFLOS, nicht aussagekraeftig)" if _dry else ""])
+	_p("FRAMETIME figur=%s n=%d mean_ms=%.2f p95_ms=%.2f anim_cpu_ms=%.3f frames=%d tree_nodes=%d%s" % [name, figs.size(), mean, p95, float(anim_usec) / 1000.0 / maxf(float(n), 1.0), n, root.get_tree().get_node_count() if root.get_tree() != null else -1, " (KOPFLOS, Bildzeit nicht aussagekraeftig; anim_cpu_ms schon)" if _dry else ""])
 	for fig in figs:
 		_free(fig)
 	holder.queue_free()
@@ -546,6 +587,14 @@ func _run() -> void:
 		for fig in _figures:
 			_set_pose(fig, pose)
 		_p("POSE %s figuren=%d (von links: suit F/E, light F/E, medium F/E, heavy F/E)" % [pose["id"], _figures.size()])
+		for fig in _figures:
+			var m := _pose_metrics(fig)
+			_p("POSE_KENNZAHL pose=%s figur=%s/%s clip=%s hueft_anteil=%.2f arm_grad=%.0f muendung_dot=%.2f" % [pose["id"], fig["armor"], "F" if fig["friendly"] else "E", m.get("clip", ""), float(m.get("hip", -1.0)), float(m.get("arm", -1.0)), float(m.get("muzzle", -2.0))])
+			# Selbstpruefung der Probe (Bild zeigt sonst nicht, was der Pruefer misst).
+			var bad: bool = (pose["id"] == "tod" and float(m.get("hip", 1.0)) > 0.3) or (pose["id"] == "hocken" and float(m.get("hip", 1.0)) > 0.75) \
+				or (pose["id"] in ["zielen", "hocken"] and float(m.get("muzzle", -2.0)) < 0.5)
+			if bad:
+				_p("POSE_FEHLER pose=%s figur=%s/%s (Tod: Huefte <= 30 %%, Hocken: <= 75 %%, Zielen: Muendung dot >= 0,5)" % [pose["id"], fig["armor"], "F" if fig["friendly"] else "E"])
 		for s in sizes:
 			_apply_camera(s, Vector3(0.0, 0.2, 0.0))
 			var file := "%02d_%s_%s.png" % [p + 1, pose["id"], ("%.1f" % s).replace(".", "_")]

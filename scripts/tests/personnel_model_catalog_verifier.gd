@@ -65,6 +65,8 @@ func _run_view_sections() -> void:
 			_section_d(view, armor_id, friendly)
 	for armor_id in CAT.ARMOR_IDS:
 		_section_e(view, armor_id)
+	for armor_id in CAT.ARMOR_IDS:
+		_section_j(view, armor_id)
 	await _section_f()
 	_section_g(view)
 	await _section_h()
@@ -190,6 +192,57 @@ func _section_e(view: Node, armor_id: String) -> void:
 	_check(absf(left_hand.x - right_hand.x) < 0.035 and left_hand.distance_to(right_hand) < 0.15, "E %s Stuetzhand an der Waffe (seitlich %.3f, Abstand %.3f)" % [armor_id, absf(left_hand.x - right_hand.x), left_hand.distance_to(right_hand)])
 	proxy.free()
 	actor.free()
+
+
+# ------------------------------------------------------------------ J Posen wie im Spiel (Bild fuer Bild)
+
+## Wie das Spiel: _update_unit_visual_animation jedes Bild (0,016 s), keine Spruenge im Clip. Faengt eine
+## haengende Ueberblendung (S6-Aufnahme: Tod in T-Pose, Hocken = Stehen) und eine Zielhaltung ohne Anschlag.
+func _section_j(view: Node, armor_id: String) -> void:
+	var actor := _make_actor("pmc_j_%s" % armor_id, armor_id, false)
+	var proxy: Node3D = view.call("_create_unit_proxy", actor)
+	proxy.set_meta("unit_id", "pmc_j_%s" % armor_id)
+	root.add_child(proxy)
+	var sk: Skeleton3D = proxy.find_children("*", "Skeleton3D", true, false)[0]
+	for i in 30:
+		view.call("_update_unit_visual_animation", proxy, false, true, 0.016, "aimed", "idle")
+		view.call("_update_unit_weapon_aim_pose", proxy, {}, "aimed")
+	var aim_dot := _muzzle_dot(view, proxy, sk)
+	_check(aim_dot > 0.5, "J %s Zielen nach 30 Bildern: Muendung vor der Figur (dot %.2f)" % [armor_id, aim_dot])
+	for i in 30:
+		view.call("_update_unit_visual_animation", proxy, false, true, 0.016, "aimed", "crouch")
+		view.call("_update_unit_weapon_aim_pose", proxy, {}, "aimed")
+	var crouch_hip := _hip_ratio(sk)
+	_check(crouch_hip < 0.75, "J %s Hocken nach 30 Bildern: Huefte unter 75 %% vom Stehen (%.0f %%)" % [armor_id, crouch_hip * 100.0])
+	proxy.set_meta("vital_state", "down")
+	for i in 150:
+		view.call("_update_unit_visual_animation", proxy, false, false, 0.016, "lowered", "idle")
+		view.call("_update_unit_weapon_aim_pose", proxy, {}, "lowered")
+	var dead_hip := _hip_ratio(sk)
+	_check(dead_hip < 0.3, "J %s Tod nach 2,4 s: liegt am Boden, keine T-Pose (Huefte %.0f %%)" % [armor_id, dead_hip * 100.0])
+	print("POSE_SPIEL armor=%s zielen_dot=%.2f hocken_huefte=%.2f tod_huefte=%.2f" % [armor_id, aim_dot, crouch_hip, dead_hip])
+	proxy.free()
+	actor.free()
+
+
+func _hip_ratio(sk: Skeleton3D) -> float:
+	sk.force_update_all_bone_transforms()
+	var i := sk.find_bone("Hips")
+	return sk.get_bone_global_pose(i).origin.y / maxf(sk.get_bone_global_rest(i).origin.y, 0.0001)
+
+
+func _muzzle_dot(view: Node, proxy: Node3D, sk: Skeleton3D) -> float:
+	sk.force_update_all_bone_transforms()
+	var weapon: Node3D = view.call("_find_unit_blaster_visual_node", proxy)
+	var muzzle: Node3D = weapon.get_meta("unit_muzzle_socket") if weapon != null and weapon.has_meta("unit_muzzle_socket") else null
+	if muzzle == null:
+		return -2.0
+	var socket := weapon.get_parent() as BoneAttachment3D
+	var bone_global: Transform3D = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(socket.bone_name if socket != null else "RightHand"))
+	var muzzle_world: Vector3 = (bone_global * weapon.transform) * (weapon.global_transform.affine_inverse() * muzzle.global_position)
+	var chest: Vector3 = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("UpperChest"))).origin
+	var d := muzzle_world - chest
+	return Vector3(d.x, 0.0, d.z).normalized().dot(proxy.global_basis * Vector3(-1.0, 0.0, 0.0))
 
 
 # ------------------------------------------------------------------ F Ruestungswechsel im Einsatz
