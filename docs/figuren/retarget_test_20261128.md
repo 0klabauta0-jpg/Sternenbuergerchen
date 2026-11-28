@@ -10,6 +10,17 @@ Frage: Trägt die Kette „Tripo-Figur → Skelett → freie Animationen (Quater
 - Offen: das Aussehen in den Bildern (Haut an Knien und Hüfte, Lesbarkeit bei Kameragröße 34), die Bildzeit mit 40 Figuren, und der fehlende Gewehr-Clip (nur Pistole).
 - Vorläufige Einschätzung: **trägt, mit kleiner Nacharbeit** (siehe unten).
 
+## Bildbefunde (Aufnahme mit Fenster, leitende Sitzung, 28.11. 18:42)
+
+Bilder: `C:\dev\SternenBuergerchen-builds\grafik-2026-11-28\f1\` (16 Einzelbilder, `tafel_posen.png`) und `..\f1_posen_nah.png` (Ausschnitte 2×).
+
+- Posen: Stehen, Gehen, Rennen, Hocken und Tod sind auf der Testfigur klar erkennbar und richtig ausgerichtet; bei 2× Ausschnitt kein Reißen an Knie, Hüfte, Schulter. „Gewehr halten"/„Schießen" sind Pistolen-Clips und wirken mit hängenden Armen kaum als Zielen – ein Gewehr-Clip fehlt wirklich. „Sitzen" sieht ohne Sitzmöbel wie Stehen aus.
+- Größe: Testfigur und Mechaniker 1,80 m (0,5235 Einheiten). Die heutige Kenney-Kampffigur steht im Spiel bei 0,828 Einheiten = 2,85 m und ist damit gut eineinhalbmal so groß wie ein 1,8-m-Mensch neben einem Tripo-Gebäude.
+- Lesbarkeit: Bei Kameragröße 34 sind alle drei Figuren nur wenige Bildpunkte hoch; die Testfigur ist dort kaum noch von Boden zu trennen (gedeckte Farben). Für das Spiel braucht es mehr Kontrast (Freund/Feind-Farbe, Helm) oder einen Lesbarkeitszuschlag in der Größe.
+- Farbe: Der Soldat wirkt im Spiellicht bräunlich-grau statt „off-white/gunmetal" wie im Prompt.
+- Bildzeit (40 Figuren, Gehen, 10 s, mit Fenster): Testfigur 2,46 ms Mittel / 4,44 ms p95, Kenney 1,70 / 2,45 → rund 0,8 ms mehr für 40 Figuren (5500 gegen 1604 Dreiecke).
+- Urteil: **trägt mit Nacharbeit** – Gewehr-Clips beschaffen oder bauen, Waffen-Offsets neu einstellen, Größe/Lesbarkeit festlegen, Clip-Namen umsetzen.
+
 ## Dateien
 
 | Datei | Zweck |
