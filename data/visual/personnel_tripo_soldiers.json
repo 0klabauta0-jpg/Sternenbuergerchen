@@ -22,6 +22,14 @@
 		"ual1": "res://art/figuren_test_20261128/animationen/UAL1.glb",
 		"ual2": "res://art/figuren_test_20261128/animationen/UAL2.glb"
 	},
+	"rifle_animation_libraries": {
+		"tripo_gewehr_zielen": "res://art/figuren_soldat_20261128/animationen_tripo/gewehr_zielen_motion.glb",
+		"tripo_gewehr_feuern": "res://art/figuren_soldat_20261128/animationen_tripo/gewehr_feuern_motion.glb"
+	},
+	"rifle_clips_enabled": false,
+	"rifle_loadouts": ["standard_rifle", "heavy_blaster", "sniper_rifle"],
+	"rifle_clips": {"shoot": "tripo_gewehr_zielen/*"},
+	"rifle_clips_note": "Gewehr-Weiche (28.11., Bjoern: Gewehr-Clip ueber Tripo versuchen). Import der zwei Tripo-Bewegungen klappt (Knotenbaum als Skelett, eigene BoneMap, Retarget ohne Verdrehung: Blick +Z, Fuesse am Boden). Befund: die Bewegungen halten das Gewehr spiegelverkehrt - schon im Rohclip liegt die RECHTE Hand vorn (0,55 m vor der Brust), die linke dahinter (0,38 m); nach Retarget rechts 0,31 / links 0,16 Figurenhoehen. Mit der Waffe in der rechten Hand laege die Stuetzhand am Kolben statt am Handschutz. Spiegeln geht nicht einfach (Achsen der Profilknochen links/rechts nicht spiegelgleich, Fehler 0,18 Figurenhoehen). Deshalb aus; der Pruefer (Abschnitt R) erlaubt das Einschalten nur, wenn die Stuetzhand vor der Schusshand am Handschutz liegt. Ausweg: Bewegung bei Tripo auf einen gerigten Soldaten legen (rechtshaendig) und als FBX liefern. Feuern-Clip: rechte Hand faellt mitten im Clip auf Brusthoehe zurueck (Rueckstoss), daher nur Zielen als Halte-/Schuss-Clip vorgesehen.",
 	"required_clips": ["idle", "walk", "run", "death", "shoot", "crouchIdle", "crouchWalk"],
 	"clips": {
 		"idle": "ual1/Idle",

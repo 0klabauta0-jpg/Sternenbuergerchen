@@ -18,6 +18,8 @@ const DEFAULT_SHADER_PATH: String = "res://shaders/personnel_tripo_team.gdshader
 const MATERIAL_CACHE_LIMIT: int = 8
 
 static var override_enabled: int = -1
+## Gewehr-Weiche fuer Pruefer: -1 Daten (rifle_clips_enabled), 0 aus, 1 an.
+static var rifle_override: int = -1
 static var last_disable_reason: String = ""
 static var _config: Dictionary = {}
 static var _config_loaded: bool = false
@@ -177,9 +179,33 @@ static func resolve_entry(entry: Dictionary, armor_id: String, friendly: bool, p
 	result["sanitize_heading_tracks"] = bool(data.get("sanitize_heading_tracks", false))
 	result["animation_reference_speed"] = Dictionary(data.get("animation_reference_speed", {})).duplicate(true)
 	result["aim_pose_bone_offsets_degrees"] = _merge(Dictionary(data.get("aim_pose_bone_offsets_degrees", {})), Dictionary(model.get("aim_pose_bone_offsets_degrees", {})))
+	_apply_rifle_clips(result)
 	result["team_material"] = Dictionary(data.get("team_material", {})).duplicate(true)
 	result["team_friendly"] = friendly
 	return result
+
+
+## Gewehr-Weiche: fuer Gewehr-Ausruestungen (rifle_loadouts) eigene Clips (rifle_clips) statt der Pistolenhaltung,
+## ohne die S8-Arm-Versaetze (die gehoeren zur Pistolenhaltung). Nur wenn rifle_clips_enabled (oder rifle_override = 1)
+## und alle Gewehr-Clips laden; sonst bleibt die Pistolenhaltung.
+static func _apply_rifle_clips(entry: Dictionary) -> void:
+	var data := _data()
+	var enabled := bool(data.get("rifle_clips_enabled", false)) if rifle_override < 0 else rifle_override == 1
+	var loadout := String(entry.get("resolved_visual_loadout_id", entry.get("visual_loadout_id", ""))).strip_edges().to_lower()
+	if not enabled or not Array(data.get("rifle_loadouts", [])).has(loadout) or bool(entry.get("weapon_visual_disabled", false)):
+		return
+	var rifle_clips: Dictionary = Dictionary(data.get("rifle_clips", {}))
+	if rifle_clips.is_empty():
+		return
+	for ref in rifle_clips.values():
+		if not _library_has_clip(String(ref)):
+			return
+	var clip_map: Dictionary = Dictionary(entry.get("animation_clip_map", {}))
+	for clip_name in rifle_clips.keys():
+		clip_map[clip_name] = String(rifle_clips[clip_name])
+	entry["animation_clip_map"] = clip_map
+	entry["aim_pose_bone_offsets_degrees"] = {}
+	entry["rifle_clips_active"] = true
 
 
 ## Waffenmodell je Ausruestung fuer die Tripo-Figuren (loadout_models): in echter Laenge wirkt das Kenney-Modell
@@ -245,18 +271,30 @@ static func is_library_clip_ref(ref: String) -> bool:
 	return not ref.begins_with("res://") and ref.find("/") > 0
 
 
+## Bibliotheken aus animation_libraries (Pflicht, gueltigkeitsgeprueft) und rifle_animation_libraries (Gewehr-Clips,
+## freiwillig: fehlen sie, bleibt nur die Gewehr-Weiche aus).
 static func _get_library(key: String) -> AnimationLibrary:
 	if not _libraries.has(key):
-		var path := String(Dictionary(_data().get("animation_libraries", {})).get(key, ""))
+		var path := String(Dictionary(_data().get("animation_libraries", {})).get(key, Dictionary(_data().get("rifle_animation_libraries", {})).get(key, "")))
 		_libraries[key] = (load(path) as AnimationLibrary) if not path.is_empty() and ResourceLoader.exists(path) else null
 	return _libraries[key]
+
+
+## "lib/*" = erster Clip der Bibliothek (Tripo-Bewegungen tragen den ganzen Prompt als Clipnamen).
+static func _resolve_clip_name(lib: AnimationLibrary, clip: String) -> String:
+	if lib == null:
+		return ""
+	if clip == "*":
+		var names := lib.get_animation_list()
+		return String(names[0]) if names.size() > 0 else ""
+	return clip if lib.has_animation(clip) else ""
 
 
 static func _library_has_clip(ref: String) -> bool:
 	if not is_library_clip_ref(ref):
 		return false
 	var lib := _get_library(ref.get_slice("/", 0))
-	return lib != null and lib.has_animation(ref.get_slice("/", 1))
+	return not _resolve_clip_name(lib, ref.get_slice("/", 1)).is_empty()
 
 
 ## Liefert den Bibliotheks-Clip (geteilt; der Aufrufer dupliziert ihn wie bisher je Figur).
@@ -264,8 +302,8 @@ static func load_library_clip(ref: String) -> Animation:
 	if not is_library_clip_ref(ref):
 		return null
 	var lib := _get_library(ref.get_slice("/", 0))
-	var clip := ref.get_slice("/", 1)
-	if lib == null or not lib.has_animation(clip):
+	var clip := _resolve_clip_name(lib, ref.get_slice("/", 1))
+	if clip.is_empty():
 		return null
 	var animation := lib.get_animation(clip)
 	animation.set_meta("source_animation_name", ref)

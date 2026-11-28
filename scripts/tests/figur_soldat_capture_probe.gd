@@ -487,6 +487,8 @@ const WEAPON_CASES := [
 	{"name": "schwer", "unit_id": "enemy_echo", "weapon": "rail_gun", "friendly": false},
 	{"name": "sniper", "unit_id": "cap_w_sniper", "weapon": "sniper", "friendly": true},
 	{"name": "rakete", "unit_id": "cap_w_rakete", "weapon": "rocket_launcher", "friendly": true},
+	# Gewehr-Weiche zur Ansicht (rifle_override = 1, in den Daten aus): Tripo-Bewegung "Zielen" statt Pistole.
+	{"name": "gewehr_tripoclip", "unit_id": "cap_w_gewehr_clip", "weapon": "rifle", "friendly": true, "rifle_clip": true},
 ]
 const WEAPON_SIZES := [5.5, 2.0]
 
@@ -495,6 +497,7 @@ func _capture_weapons() -> void:
 	var row: Node3D = _stage.get_node("Figuren")
 	var d := Vector3(sin(deg_to_rad(CAM_YAW_DEG)), 0.0, cos(deg_to_rad(CAM_YAW_DEG)))
 	for case in WEAPON_CASES:
+		CAT.rifle_override = 1 if bool(case.get("rifle_clip", false)) else -1
 		var figs: Array = []
 		for k in 2:
 			var actor := _make_actor(String(case["unit_id"]), "medium", bool(case["friendly"]))
@@ -519,6 +522,7 @@ func _capture_weapons() -> void:
 		for fig in figs:
 			_free(fig)
 		await process_frame
+	CAT.rifle_override = -1
 
 
 func _frametime(name: String, armor_id: String, kenney: bool) -> void:

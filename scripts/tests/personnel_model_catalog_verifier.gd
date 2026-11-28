@@ -75,6 +75,7 @@ func _run_view_sections() -> void:
 	for weapon_id in ["rifle", "medictool", "rail_gun", "sniper", "rocket_launcher"]:
 		_section_k(view, weapon_id)
 	_section_w()
+	_section_r(view)
 	await _section_f()
 	_section_g(view)
 	await _section_h()
@@ -242,6 +243,61 @@ func _section_k(view: Node, weapon_id: String) -> void:
 		_check(dot > 0.5, "K %s Zielen: Muendung vor der Figur (dot %.2f)" % [weapon_id, dot])
 	proxy.free()
 	actor.free()
+
+
+# ------------------------------------------------------------------ R Gewehr-Weiche (Tripo-Bewegungen)
+
+## Weiche mit rifle_override = 1 pruefen (Gewehr bekommt den Gewehr-Clip, Kompakt bleibt Pistole), dann die
+## Haltung messen: Stuetzhand (links) vor der Schusshand und nahe der Waffenachse. Einschalten in den Daten
+## (rifle_clips_enabled) ist nur erlaubt, wenn die Haltung stimmt.
+func _section_r(view: Node) -> void:
+	CAT.rifle_override = 1
+	var rifle := _make_actor("pmc_r_gewehr", "medium", true)
+	var compact := _make_actor("pmc_r_kompakt", "medium", false)
+	var rifle_proxy: Node3D = view.call("_create_unit_proxy", rifle)
+	var compact_proxy: Node3D = view.call("_create_unit_proxy", compact)
+	root.add_child(rifle_proxy)
+	root.add_child(compact_proxy)
+	var rifle_player: AnimationPlayer = view.call("_find_unit_visual_animation_player", rifle_proxy)
+	var compact_player: AnimationPlayer = view.call("_find_unit_visual_animation_player", compact_proxy)
+	var rifle_source := String(rifle_player.get_meta("source_animation_shoot", "")) if rifle_player != null else ""
+	var compact_source := String(compact_player.get_meta("source_animation_shoot", "")) if compact_player != null else ""
+	_check(rifle_source.begins_with("tripo_gewehr_zielen/") and compact_source == "ual1/Pistol_Shoot", "R Weiche: Gewehr schiesst mit dem Gewehr-Clip (%s), Kompakt bleibt Pistole (%s)" % [rifle_source.left(28), compact_source])
+	rifle_proxy.set_meta("unit_id", "pmc_r_gewehr")
+	var sk: Skeleton3D = rifle_proxy.find_children("*", "Skeleton3D", true, false)[0]
+	for i in 30:
+		view.call("_update_unit_visual_animation", rifle_proxy, false, true, 0.016, "aimed", "idle")
+		view.call("_update_unit_weapon_aim_pose", rifle_proxy, {}, "aimed")
+	var dot := _muzzle_dot(view, rifle_proxy, sk)
+	var weapon: Node3D = view.call("_find_unit_blaster_visual_node", rifle_proxy)
+	var support := _support_hand_metrics(sk, weapon)
+	var enabled := bool(_data.get("rifle_clips_enabled", false))
+	print("GEWEHR_BEFUND muendung_dot=%.2f stuetzhand_vor_schusshand_m=%.3f stuetzhand_zur_laufachse_m=%.3f daten_an=%s" % [dot, float(support.ahead_m), float(support.axis_m), str(enabled)])
+	_check(dot > 0.5 or not enabled, "R Gewehr-Clip: Muendung vorn (dot %.2f) oder Weiche aus" % dot)
+	var hold_ok := float(support.ahead_m) > 0.10 and float(support.axis_m) < 0.08
+	_check(hold_ok or not enabled, "R Gewehr-Clips nur an, wenn die Stuetzhand am Handschutz liegt (vor %.2f m, zur Achse %.2f m; Daten an=%s)" % [float(support.ahead_m), float(support.axis_m), str(enabled)])
+	rifle_proxy.free()
+	compact_proxy.free()
+	rifle.free()
+	compact.free()
+	CAT.rifle_override = -1
+
+
+## Stuetzhand: wie weit liegt die linke Hand entlang der Waffe vor der rechten, und wie weit neben der Laufachse
+## (Meter, ueber die Knochenpose; Waffenachse = -Z der Waffe durch den Griff an der rechten Hand).
+func _support_hand_metrics(sk: Skeleton3D, weapon: Node3D) -> Dictionary:
+	if weapon == null:
+		return {"ahead_m": -9.0, "axis_m": 9.0}
+	sk.force_update_all_bone_transforms()
+	var socket := weapon.get_parent() as BoneAttachment3D
+	var weapon_global: Transform3D = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(socket.bone_name)) * weapon.transform
+	var axis := (-weapon_global.basis.z).normalized()
+	var right := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))).origin
+	var left := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftHand"))).origin
+	var d := left - right
+	var ahead := d.dot(axis)
+	var off_axis := (d - axis * ahead).length()
+	return {"ahead_m": ahead / 0.2908, "axis_m": off_axis / 0.2908}
 
 
 # ------------------------------------------------------------------ W Waffen-Geometrie (Muendungsrichtung)
