@@ -37,7 +37,8 @@ const CAM_PITCH_DEG := 40.0
 const HARD_LIMIT_S := 300.0
 const FRAMETIME_N := 40
 const FRAMETIME_S := 10.0
-const FRAMETIME_WARMUP_FRAMES := 45
+# 120 statt 45: die ersten Bilder neuer Materialien/Schatten-Varianten kompilieren Shader (p95 180-240 ms in S6).
+const FRAMETIME_WARMUP_FRAMES := 120
 const SPACING := 0.42
 const SETTLE_STEPS := 8
 const SETTLE_DELTA := 0.05
@@ -506,6 +507,8 @@ func _frametime(name: String, armor_id: String, kenney: bool) -> void:
 	var duration := 1.0 if _dry else FRAMETIME_S
 	var samples: Array = []
 	var anim_usec := 0
+	var render_cpu := 0.0
+	var render_gpu := 0.0
 	var t_start := Time.get_ticks_usec()
 	var t_prev := t_start
 	while float(Time.get_ticks_usec() - t_start) / 1000000.0 < duration:
@@ -514,6 +517,8 @@ func _frametime(name: String, armor_id: String, kenney: bool) -> void:
 			(pl as AnimationPlayer).advance(1.0 / 60.0)
 		anim_usec += Time.get_ticks_usec() - a0
 		await process_frame
+		render_cpu += RenderingServer.viewport_get_measured_render_time_cpu(rid)
+		render_gpu += RenderingServer.viewport_get_measured_render_time_gpu(rid)
 		var now := Time.get_ticks_usec()
 		samples.append(float(now - t_prev) / 1000.0)
 		t_prev = now
@@ -524,7 +529,7 @@ func _frametime(name: String, armor_id: String, kenney: bool) -> void:
 		mean += v
 	mean /= maxf(float(n), 1.0)
 	var p95: float = samples[mini(int(n * 0.95), n - 1)] if n > 0 else 0.0
-	_p("FRAMETIME figur=%s n=%d mean_ms=%.2f p95_ms=%.2f anim_cpu_ms=%.3f frames=%d tree_nodes=%d%s" % [name, figs.size(), mean, p95, float(anim_usec) / 1000.0 / maxf(float(n), 1.0), n, root.get_tree().get_node_count() if root.get_tree() != null else -1, " (KOPFLOS, Bildzeit nicht aussagekraeftig; anim_cpu_ms schon)" if _dry else ""])
+	_p("FRAMETIME figur=%s n=%d mean_ms=%.2f p95_ms=%.2f anim_cpu_ms=%.3f render_cpu_ms=%.2f render_gpu_ms=%.2f frames=%d tree_nodes=%d%s" % [name, figs.size(), mean, p95, float(anim_usec) / 1000.0 / maxf(float(n), 1.0), render_cpu / maxf(float(n), 1.0), render_gpu / maxf(float(n), 1.0), n, get_node_count(), " (KOPFLOS, Bildzeit nicht aussagekraeftig; anim_cpu_ms schon)" if _dry else ""])
 	for fig in figs:
 		_free(fig)
 	holder.queue_free()
