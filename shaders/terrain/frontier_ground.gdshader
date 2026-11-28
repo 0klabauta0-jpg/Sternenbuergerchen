@@ -65,6 +65,12 @@ uniform float cliff_tile_meters : hint_range(0.5, 16.0) = 3.0;
 // Hoehe = Saumhoehe in Welteinheiten (0,25 m mal Welteinheiten je Meter).
 uniform float cliff_foot_sand_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float cliff_foot_sand_height : hint_range(0.0, 0.5) = 0.2326;
+// Paket K3: heller Kantenstreifen (frischer Bruchfels) an der Wandoberkante (nur rock_strata). Die Oberkantenhoehe der
+// Wand steht im Netz als CUSTOM0.z, CUSTOM0.w = 1 an Waenden mit Kantenbruch (CUSTOM0.x/y bleiben die Fussangabe von K2).
+// Gruende: kein Extra-Attribut und keine Textur noetig, die Kante ist je Wandstueck bekannt, Staerke 0 = Bild wie vorher.
+// Hoehe in Welteinheiten (0,3 m mal Welteinheiten je Meter), Rand per Rauschen gebrochen.
+uniform float cliff_edge_strip_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float cliff_edge_strip_height : hint_range(0.0, 0.5) = 0.0872;
 // The ONE brightness knob for all ground textures (old ground was about 0.43 luminance).
 uniform float ground_tile_brightness : hint_range(0.2, 1.5) = 0.92;
 // The base concrete slabs are far paler than the rest; scaled down on its own.
@@ -81,6 +87,7 @@ varying vec3 ground_world_position;
 varying vec3 ground_world_normal;
 varying float ramp_incline;
 varying vec2 cliff_foot_info;
+varying vec2 cliff_top_info;
 
 float patch_hash(vec2 p) {
 	// Integer lattice hashing keeps shared corners identical after GPU inlining.
@@ -172,6 +179,7 @@ void vertex() {
 	ground_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ground_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	cliff_foot_info = CUSTOM0.xy;
+	cliff_top_info = CUSTOM0.zw;
 }
 
 void fragment() {
@@ -522,6 +530,18 @@ void fragment() {
 		float k2_sand = (1.0 - smoothstep(k2_top * 0.20, k2_top, k2_above)) * k2_wall;
 		vec3 k2_color = sediment_color.rgb * mix(0.90, 1.08, k2_fine);
 		final_albedo = mix(final_albedo, k2_color, clamp(k2_sand * cliff_foot_sand_strength * 0.95, 0.0, 1.0));
+	}
+	if (rock_strata && cliff_edge_strip_strength > 0.0 && cliff_top_info.y > 0.5) {
+		// Paket K3: schmaler heller Streifen an der Oberkante (auch auf der Oberseite der Simskeile, die knapp darunter liegt).
+		// Untergrenze wechselt grob und fein laengs der Wand (Rand gebrochen); nur Teile der Wand, nie darueber.
+		float k3_along = ground_world_position.x + ground_world_position.z;
+		float k3_coarse = broad_patch(vec2(k3_along * 11.0, 17.0 + cliff_top_info.x * 2.0));
+		float k3_fine = broad_patch(vec2(k3_along * 37.0 + 3.0, ground_world_position.y * 44.0));
+		float k3_h = cliff_edge_strip_height * clamp(0.65 + 0.7 * (k3_coarse - 0.5) + 0.35 * (k3_fine - 0.5), 0.45, 1.3);
+		float k3_below = cliff_top_info.x - ground_world_position.y;
+		float k3_strip = (1.0 - smoothstep(k3_h * 0.62, k3_h, k3_below)) * step(-0.02, k3_below);
+		vec3 k3_color = clamp(final_albedo * vec3(1.34, 1.24, 1.10) + vec3(0.05, 0.035, 0.02), 0.0, 1.0);
+		final_albedo = mix(final_albedo, k3_color, clamp(k3_strip * cliff_edge_strip_strength * 0.9, 0.0, 1.0));
 	}
 	ALBEDO = final_albedo;
 	if (rock_strata) {

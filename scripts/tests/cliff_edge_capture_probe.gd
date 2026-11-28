@@ -7,7 +7,7 @@ extends SceneTree
 ## Motive: Windbruch und Satellite (satellite_crash_site), je "nah" (_camera_size 5.5) und "standard" (34), dazu Satellite bei 120, 1280 x 720
 ## (Bild der 3D-Ansicht). Kamera und Klippensuche wie in der K2-Probe: Nachbarfelder mit dem groessten Hoehenunterschied,
 ## bevorzugt die Wand zur Kamera hin (mit Boden davor), in der Kartenmitte; zusaetzlich Waende ab zwei Stufen, deren
-## Wandstuecke Kantenbloecke tragen (Schluessel durch 3, wie in _append_cliff_face).
+## Wandstuecke Kantenbloecke tragen (Schluessel durch 2, wie in _append_cliff_face).
 ## Zaehlerzeile je Karte und Zoom: EDGE map=... tris_cliff=... (Dreiecke der Klippennetze).
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const HEX_PLANE = preload("res://scripts/terrain/hex_grid.gd")
@@ -104,7 +104,7 @@ func _find_cliff(map, strict: bool = true) -> Dictionary:
 								continue
 							for half in range(2):
 								var edge_seed: int = gp.x * 73856093 ^ gp.y * 19349663 ^ (edge * 2 + half) * 83492791
-								if absi(edge_seed) % 3 == 0:
+								if absi(edge_seed) % 2 == 0:
 									blocks += 1
 						score += float(blocks) * 60.0
 				if other.world_position.y > tile.world_position.y + 0.01:

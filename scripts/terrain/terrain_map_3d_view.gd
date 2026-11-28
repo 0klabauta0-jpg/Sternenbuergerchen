@@ -4891,7 +4891,10 @@ func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,b
 	if _frontier_art_enabled and _regional_height_step>0.0:
 		# Paket K2: Fusshoehe der Wand als CUSTOM0 (Sandsaum im Shader); die Geometrie bleibt unveraendert.
 		if _cliff_foot_sand_active:
-			surface.set_custom(0, Color(minf(base_a.y, base_b.y), 1.0, 0.0, 0.0))
+			# Paket K3: zusaetzlich Oberkantenhoehe (z) und Merker (w) fuer den hellen Kantenstreifen, nur bei Waenden ab zwei Stufen;
+			# ohne Kantenbruch bleibt es (Fuss, 1, 0, 0) wie in K2.
+			var strip_wall: bool = _cliff_edge_break.x > 0.0 and maxf(a.y - base_a.y, b.y - base_b.y) >= _cliff_edge_break.x * 2.0 - 0.00001
+			surface.set_custom(0, Color(minf(base_a.y, base_b.y), 1.0, maxf(a.y, b.y) if strip_wall else 0.0, 1.0 if strip_wall else 0.0))
 		# Richer cliff geometry only where the triangle budget allows it: the
 		# large campaign regions keep the four-facet face (resource cache limit).
 		CLIFF_FRACTURE.append_face(surface,a,b,base_a,base_b,cell.x*73856093 ^ cell.y*19349663 ^ edge*83492791,cell_size,true,_cliff_detail_applies(cell),_cliff_edge_break)

@@ -63,6 +63,7 @@ const CLIFF_FOOT_OVERRIDE_ENV := "SB_CLIFF_FOOT_OVERRIDE"
 ## Paket K3: gebrochene Oberkante der Klippen (vorstehende Simssteine, nur Detail-Waende ab zwei Stufen). false = Netz wie vorher.
 const CLIFF_EDGE_BREAK_ENABLED := true
 const CLIFF_EDGE_OVERRIDE_ENV := "SB_CLIFF_EDGE_OVERRIDE"
+const CLIFF_EDGE_STRIP_METERS := 0.3  # Hoehe des hellen Kantenstreifens an der Wandoberkante in Metern (Bjoern 28.11.: 0,2 bis 0,4)
 static var ground_tiles_enabled: bool = true
 static var _ground_tile_textures: Dictionary = {}
 static var _ground_tile_materials: Array = []
@@ -89,6 +90,8 @@ static func register_ground_material(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("cliff_tile_meters", CLIFF_TILE_METERS)
 	material.set_shader_parameter("cliff_foot_sand_strength", cliff_foot_sand_strength())
 	material.set_shader_parameter("cliff_foot_sand_height", CLIFF_FOOT_SAND_METERS * CLIFF_FOOT_UNITS_PER_METER)
+	material.set_shader_parameter("cliff_edge_strip_strength", 1.0 if cliff_edge_break_enabled() else 0.0)
+	material.set_shader_parameter("cliff_edge_strip_height", CLIFF_EDGE_STRIP_METERS * CLIFF_FOOT_UNITS_PER_METER)
 	material.set_shader_parameter("ground_tile_brightness", GROUND_TILE_BRIGHTNESS)
 	material.set_shader_parameter("ground_base_tile_gain", GROUND_BASE_TILE_GAIN)
 	material.set_shader_parameter("ground_detail_keep", GROUND_DETAIL_KEEP)

@@ -7,9 +7,9 @@ extends RefCounted
 ## a recessed upper block, a bulging lower block and more talus. Ten triangles
 ## per face instead of four; the four boundary edges still stay on the face.
 ## Paket K3: edge_break = Vector2(Hoehenstufe, Welteinheiten je Meter); (0,0) = aus (Netz wie vorher).
-## Nur mit detail=true, nur bei jedem dritten Stueck (key%3==0), nur ab zwei Stufen Hoehe: hoechstens
-## EDGE_BREAK_MAX_TRIANGLES Zusatzdreiecke (Simssteine an der Oberkante), die Wandflaeche bleibt unveraendert.
-const EDGE_BREAK_MAX_TRIANGLES := 6
+## Nur mit detail=true, nur bei jedem zweiten Stueck (key%2==0), nur ab zwei Stufen Hoehe: hoechstens
+## EDGE_BREAK_MAX_TRIANGLES Zusatzdreiecke (Simskeile an der Oberkante), die Wandflaeche bleibt unveraendert.
+const EDGE_BREAK_MAX_TRIANGLES := 12
 
 static func append_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,base_b:Vector3,seed:int,cell_size:float=1.0,rubble:bool=true,detail:bool=false,edge_break:Vector2=Vector2.ZERO)->int:
 	var height:float=maxf(a.y-base_a.y,b.y-base_b.y)
@@ -24,8 +24,8 @@ static func append_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,b
 	var key:int=absi(seed)
 	if detail:
 		var count:int=_detailed_face(surface,a,b,base_a,base_b,outward,tangent.normalized(),height,key,cell_size,rubble)
-		if edge_break.x>0.0 and edge_break.y>0.0 and key%3==0 and height>=edge_break.x*2.0-0.00001:
-			count+=edge_blocks(surface,a,b,outward,tangent.length(),height,key,edge_break.y)
+		if edge_break.x>0.0 and edge_break.y>0.0 and key%2==0 and height>=edge_break.x*2.0-0.00001:
+			count+=edge_blocks(surface,a,b,outward,tangent.length(),height,key,edge_break.y,2 if height>=edge_break.x*4.0-0.00001 else 1)
 		return count
 	var u:float=0.34+float(key%25)*0.01
 	var rise:float=0.35+float((key/25)%31)*0.01
@@ -68,11 +68,13 @@ static func _detailed_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector
 			triangles+=_rubble(surface,foot+outward*cell_size*0.2+tangent*cell_size*(r0-0.5)*0.3,tangent,outward,cell_size*(0.04+r2*0.04))
 	return triangles
 
-## Ein bis zwei Simssteine als Tetraeder: zwei Punkte oben auf der Kante (auf der Wandebene), eine Spitze
-## 0,15-0,35 m vor der Wand und 0,3-0,8 m tiefer, ein Fusspunkt leicht in der Wand. Die Luecke zwischen zwei
-## Bloecken wirkt als Kerbe. Rein Funktion des Schluessels, kein Zufall. Gibt die Dreieckszahl zurueck (3 oder 6).
-static func edge_blocks(surface:SurfaceTool,a:Vector3,b:Vector3,outward:Vector3,edge_length:float,height:float,key:int,units_per_meter:float)->int:
-	var blocks:int=1+int((key/3)%2)
+
+## Ein oder zwei Simskeile (Prisma mit Oberseite): zwei Rueckpunkte B knapp unter der Kante (0,1-0,18 m) auf der
+## Wandebene, die Oberseite ragt 0,3-0,6 m vor die Wand (F), die Schraegflaeche faellt bis zum Fuss G (0,6-1,4 m
+## unter der Kante, hoechstens 45 % der Wandhoehe), der knapp hinter der Wandebene liegt; die Seiten sind Dreiecke.
+## Breite 1,0-2,0 m (hoechstens 90 % der Kantenlaenge, bei zwei Keilen je 40 %). Die Luecke dazwischen ist die Kerbe.
+## 6 Dreiecke je Keil, also 6 oder 12. Rein Funktion des Schluessels, kein Zufall.
+static func edge_blocks(surface:SurfaceTool,a:Vector3,b:Vector3,outward:Vector3,edge_length:float,height:float,key:int,units_per_meter:float,blocks:int=1)->int:
 	var r0:float=float((key/7)%41)/40.0
 	var r1:float=float((key/289)%37)/36.0
 	var r2:float=float((key/10693)%31)/30.0
@@ -81,21 +83,29 @@ static func edge_blocks(surface:SurfaceTool,a:Vector3,b:Vector3,outward:Vector3,
 		var rv:float=r0 if index==0 else r2
 		var rw:float=r1 if index==0 else r0
 		var rp:float=r2 if index==0 else r1
-		var centre:float=(0.5 if blocks==1 else (0.27 if index==0 else 0.73))+(rv-0.5)*(0.3 if blocks==1 else 0.12)
-		var width:float=minf((0.3+rw*0.5)*units_per_meter,edge_length*(0.4 if blocks==1 else 0.28))
-		var drop:float=minf((0.3+rv*0.5)*units_per_meter,height*0.3)
-		var out:float=(0.15+rp*0.2)*units_per_meter
+		var centre:float=(0.5 if blocks==1 else (0.25 if index==0 else 0.75))+(rv-0.5)*(0.3 if blocks==1 else 0.06)
+		var width:float=minf((1.0+rw)*units_per_meter,edge_length*(0.9 if blocks==1 else 0.4))
+		var drop:float=minf((0.6+rv*0.8)*units_per_meter,height*0.45)
+		var out:float=(0.3+rp*0.3)*units_per_meter
+		var sink:float=minf((0.1+rp*0.08)*units_per_meter,drop*0.3)
 		var half:float=width*0.5/edge_length
 		var p0:Vector3=a.lerp(b,centre-half)
 		var p1:Vector3=a.lerp(b,centre+half)
-		var mid:Vector3=a.lerp(b,centre)
-		var tip:Vector3=mid+outward*out+Vector3.DOWN*drop
-		var foot:Vector3=mid-outward*out*0.6+Vector3.DOWN*drop*0.85
-		var inside:Vector3=(p0+p1+tip+foot)*0.25-outward*out*0.5
-		triangles+=_triangle_facing(surface,p0,p1,tip,inside)
-		triangles+=_triangle_facing(surface,p0,tip,foot,inside)
-		triangles+=_triangle_facing(surface,p1,foot,tip,inside)
+		var b0:Vector3=p0+Vector3.DOWN*sink
+		var b1:Vector3=p1+Vector3.DOWN*sink
+		var f0:Vector3=b0+outward*out
+		var f1:Vector3=b1+outward*out
+		var g0:Vector3=p0+Vector3.DOWN*drop-outward*out*0.15
+		var g1:Vector3=p1+Vector3.DOWN*drop-outward*out*0.15
+		var inside:Vector3=(b0+b1+f0+f1+g0+g1)/6.0
+		triangles+=_triangle_facing(surface,b0,b1,f1,inside)
+		triangles+=_triangle_facing(surface,b0,f1,f0,inside)
+		triangles+=_triangle_facing(surface,f0,f1,g1,inside)
+		triangles+=_triangle_facing(surface,f0,g1,g0,inside)
+		triangles+=_triangle_facing(surface,b0,f0,g0,inside)
+		triangles+=_triangle_facing(surface,b1,g1,f1,inside)
 	return triangles
+
 
 ## Dreieck, dessen Normale vom Innenpunkt weg zeigt (Wicklung wird bei Bedarf gedreht).
 static func _triangle_facing(surface:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,inside:Vector3)->int:

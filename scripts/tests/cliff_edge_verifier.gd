@@ -1,10 +1,11 @@
 extends SceneTree
 ## Paket K3 (gebrochene Oberkante der Klippen). Kopflos, rechnend (kein Fenster, kein Bild).
-## Geprueft: Regler im Art-Profil und SB_CLIFF_EDGE_OVERRIDE; Bruchflaeche: hoechstens 6 Zusatzdreiecke je Wandstueck,
-## nur bei jedem dritten Schluessel, nur ab zwei Stufen, nur mit detail=true, deterministisch (zweimal = gleich), Groesse
-## 0,15-0,35 m vor der Wand und hoechstens 0,8 m tief, Wandflaechen-Eckpunkte unveraendert (aus = Hash gleich wie ohne Parameter,
-## an = die bisherigen Eckpunkte stehen unveraendert vorn); an einer Beispielkarte und zwei echten Karten: Netz aus = Hash gleich,
-## aus ist Teilmenge von an, keine Kollisionsknoten, Feld-/Rampendaten unveraendert.
+## Geprueft: Regler im Art-Profil und SB_CLIFF_EDGE_OVERRIDE; Shader-Regler Kantenstreifen (keine neue Textur, 11 Sampler);
+## Bruchflaeche: hoechstens 12 Zusatzdreiecke je Wandstueck (ein Keil = 6, zwei = 12 ab vier Stufen), nur bei jedem zweiten Schluessel,
+## nur ab zwei Stufen, nur mit detail=true, deterministisch (zweimal = gleich), Keil 0,3-0,6 m vor der Wand, 0,6-1,4 m tief,
+## Oberseite unter der Kante, Wandflaechen-Eckpunkte unveraendert (aus = Hash gleich wie ohne Parameter, an = die bisherigen
+## Eckpunkte stehen unveraendert vorn); an einer Beispielkarte und zwei echten Karten: Netz aus = Hash gleich, aus ist Teilmenge
+## von an, keine Kollisionsknoten, Feld-/Rampendaten unveraendert.
 ## Abschlusszeile: CLIFF_EDGE passed=%d failed=%d (mit Zaehlern).
 const PROFILE: GDScript = preload("res://scripts/terrain/frontier_art_profile.gd")
 const FRACTURE: GDScript = preload("res://scripts/terrain/regional_cliff_fracture.gd")
@@ -53,6 +54,28 @@ func _check_profile() -> void:
 	OS.set_environment(ENV_NAME, "1")
 	check(PROFILE.cliff_edge_override() == 1 and PROFILE.cliff_edge_break_enabled(), "SB_CLIFF_EDGE_OVERRIDE=1 schaltet ihn an")
 	OS.unset_environment(ENV_NAME)
+	var shader := load("res://shaders/terrain/frontier_ground.gdshader") as Shader
+	check(shader != null, "Boden-Shader laedt")
+	if shader != null:
+		var names := {}
+		var samplers := 0
+		for entry in shader.get_shader_uniform_list():
+			names[String(entry["name"])] = true
+			if int(entry["type"]) == TYPE_OBJECT:
+				samplers += 1
+		check(names.has("cliff_edge_strip_strength") and names.has("cliff_edge_strip_height"), "Shader kennt cliff_edge_strip_strength und cliff_edge_strip_height")
+		check(samplers == 11, "Keine neue Textur-Uniform: %d (erwartet 11)" % samplers)
+		check(shader.code.contains("cliff_top_info = CUSTOM0.zw") and shader.code.contains("rock_strata && cliff_edge_strip_strength > 0.0 && cliff_top_info.y > 0.5"), "Kantenstreifen nur mit Staerke > 0 und Oberkantenangabe im Netz")
+	var profile = PROFILE.new()
+	for material in [profile.material_for(Color("a56847"), true), profile.surface_material_for("ground")]:
+		var strength = material.get_shader_parameter("cliff_edge_strip_strength")
+		var height = material.get_shader_parameter("cliff_edge_strip_height")
+		check(strength != null and float(strength) > 0.0, "Profil setzt cliff_edge_strip_strength (%s)" % str(strength))
+		check(height != null and absf(float(height) - 0.3 * UPM) < 0.0005, "Streifenhoehe 0,3 m in Welteinheiten (%s)" % str(height))
+	OS.set_environment(ENV_NAME, "0")
+	var off_material = PROFILE.new().material_for(Color("a56847"), true)
+	check(float(off_material.get_shader_parameter("cliff_edge_strip_strength")) == 0.0, "Override 0: Streifenstaerke 0")
+	OS.unset_environment(ENV_NAME)
 
 
 ## Baut eine Bruchflaeche und liefert {tris, vertices}. steps: Wandhoehe in Hoehenstufen.
@@ -83,6 +106,11 @@ func _face(index: int, steps: float, step: float, cell_size: float, detail: bool
 
 
 func _check_fracture() -> void:
+	_fracture_run(3.0, 6)
+	_fracture_run(4.5, 12)
+
+
+func _fracture_run(steps: float, expect_tris: int) -> void:
 	var step := 0.5
 	var cell_size := 1.0
 	var on := Vector2(step, UPM)
@@ -99,12 +127,13 @@ func _check_fracture() -> void:
 	var max_drop_m := 0.0
 	var min_out_m := 99.0
 	var bad_normal := 0
+	var max_top_m := -99.0
 	var kinds := {}
 	for index in range(faces):
-		var base: Dictionary = _face(index, 3.0, step, cell_size, true, on, false)
-		var off: Dictionary = _face(index, 3.0, step, cell_size, true, Vector2.ZERO)
-		var with_edge: Dictionary = _face(index, 3.0, step, cell_size, true, on)
-		var again: Dictionary = _face(index, 3.0, step, cell_size, true, on)
+		var base: Dictionary = _face(index, steps, step, cell_size, true, on, false)
+		var off: Dictionary = _face(index, steps, step, cell_size, true, Vector2.ZERO)
+		var with_edge: Dictionary = _face(index, steps, step, cell_size, true, on)
+		var again: Dictionary = _face(index, steps, step, cell_size, true, on)
 		if var_to_bytes(with_edge["verts"]) != var_to_bytes(again["verts"]):
 			nondeterministic += 1
 		if var_to_bytes(base["verts"]) != var_to_bytes(off["verts"]) or int(base["tris"]) != int(off["tris"]):
@@ -114,9 +143,9 @@ func _check_fracture() -> void:
 		if extra > 0:
 			extra_pieces += 1
 			kinds[extra] = int(kinds.get(extra, 0)) + 1
-			if int(with_edge["key"]) % 3 != 0:
+			if int(with_edge["key"]) % 2 != 0:
 				wrong_gate += 1
-		elif int(with_edge["key"]) % 3 == 0 and int(off["tris"]) > 4:
+		elif int(with_edge["key"]) % 2 == 0 and int(off["tris"]) > 4:
 			wrong_gate += 1
 		# Die bisherigen Eckpunkte stehen unveraendert vorn, die Zusatzpunkte danach.
 		var off_verts: PackedVector3Array = off["verts"]
@@ -134,30 +163,33 @@ func _check_fracture() -> void:
 			min_out_m = minf(min_out_m, front / UPM)
 			var edge_y: float = lerpf(a.y, b.y, clampf(Vector3(rel.x, 0.0, rel.z).dot((b - a).normalized()) / maxf((b - a).length(), 0.0001), 0.0, 1.0))
 			max_drop_m = maxf(max_drop_m, (edge_y - on_verts[vi].y) / UPM)
+			max_top_m = maxf(max_top_m, (on_verts[vi].y - edge_y) / UPM)
 			if absf(on_normals[vi].length() - 1.0) > 0.001:
 				bad_normal += 1
 		# Wand unter zwei Stufen, ohne detail, und ohne Parameter: keine Zusatzdreiecke.
 		var low: Dictionary = _face(index, 1.9, step, cell_size, true, on)
 		var low_off: Dictionary = _face(index, 1.9, step, cell_size, true, Vector2.ZERO)
 		low_extra += int(low["tris"]) - int(low_off["tris"])
-		var coarse: Dictionary = _face(index, 3.0, step, cell_size, false, on)
-		var coarse_off: Dictionary = _face(index, 3.0, step, cell_size, false, Vector2.ZERO)
+		var coarse: Dictionary = _face(index, steps, step, cell_size, false, on)
+		var coarse_off: Dictionary = _face(index, steps, step, cell_size, false, Vector2.ZERO)
 		coarse_extra += int(coarse["tris"]) - int(coarse_off["tris"])
 		if int(coarse_off["tris"]) != 4 and int(coarse_off["tris"]) < 4:
 			coarse_extra += 1000
 	var share: float = float(extra_pieces) / float(faces)
-	check(max_extra <= 6 and max_extra >= 3, "Hoechstens 6 Zusatzdreiecke je Wandstueck (groesster Wert %d)" % max_extra)
-	check(kinds.has(3) and kinds.has(6) and kinds.size() == 2, "Ein Block = 3, zwei Bloecke = 6 Dreiecke: %s" % str(kinds))
-	check(wrong_gate == 0, "Zusatzdreiecke nur bei Schluessel durch 3 teilbar, und dort immer (%d Verstoesse)" % wrong_gate)
-	check(share > 0.28 and share < 0.38, "Jedes dritte Stueck: %.3f" % share)
-	check(low_extra == 0, "Waende unter zwei Stufen bekommen keine Zusatzdreiecke (%d)" % low_extra)
-	check(coarse_extra == 0, "Ohne detail (grosse Karten) bleibt es bei 4 Dreiecken (%d)" % coarse_extra)
-	check(nondeterministic == 0, "Deterministisch: zweimal gebaut = gleiche Eckpunkte (%d Abweichungen)" % nondeterministic)
-	check(off_hash_diff == 0, "Aus (Parameter null) = Eckpunkte und Dreieckszahl wie ohne Parameter (%d Abweichungen)" % off_hash_diff)
-	check(prefix_diff == 0, "Wandflaechen-Eckpunkte unveraendert, Zusatzpunkte nur hinten angehaengt (%d Abweichungen)" % prefix_diff)
-	check(max_out_m <= 0.35 + 0.001 and min_out_m >= -0.21 - 0.001 and max_out_m >= 0.15, "Block ragt 0,15 bis 0,35 m vor die Wand (vorn %.3f, hinten %.3f m)" % [max_out_m, min_out_m])
-	check(max_drop_m <= 0.8 + 0.001 and max_drop_m >= 0.3, "Block reicht hoechstens 0,8 m unter die Kante (%.3f m)" % max_drop_m)
-	check(bad_normal == 0, "Normalen der Zusatzdreiecke sind gueltig (%d)" % bad_normal)
+	var tag := "(%.1f Stufen)" % steps
+	check(max_extra <= 12 and max_extra == expect_tris, "Hoechstens 12 Zusatzdreiecke je Wandstueck, hier genau %d %s (groesster Wert %d)" % [expect_tris, tag, max_extra])
+	check(kinds.size() == 1 and kinds.has(expect_tris), "Nur Stuecke mit %d Zusatzdreiecken (ein Keil = 6, zwei ab vier Stufen = 12) %s: %s" % [expect_tris, tag, str(kinds)])
+	check(wrong_gate == 0, "Zusatzdreiecke nur bei Schluessel durch 2 teilbar, und dort immer %s (%d Verstoesse)" % [tag, wrong_gate])
+	check(share > 0.42 and share < 0.58, "Jedes zweite Stueck %s: %.3f" % [tag, share])
+	check(low_extra == 0, "Waende unter zwei Stufen bekommen keine Zusatzdreiecke %s (%d)" % [tag, low_extra])
+	check(coarse_extra == 0, "Ohne detail (grosse Karten) bleibt es bei 4 Dreiecken %s (%d)" % [tag, coarse_extra])
+	check(nondeterministic == 0, "Deterministisch: zweimal gebaut = gleiche Eckpunkte %s (%d Abweichungen)" % [tag, nondeterministic])
+	check(off_hash_diff == 0, "Aus (Parameter null) = Eckpunkte und Dreieckszahl wie ohne Parameter %s (%d Abweichungen)" % [tag, off_hash_diff])
+	check(prefix_diff == 0, "Wandflaechen-Eckpunkte unveraendert, Zusatzpunkte nur hinten angehaengt %s (%d Abweichungen)" % [tag, prefix_diff])
+	check(max_out_m <= 0.6 + 0.001 and min_out_m >= -0.09 - 0.001 and max_out_m >= 0.3, "Keil ragt 0,3 bis 0,6 m vor die Wand, Fuss hoechstens 0,09 m dahinter %s (vorn %.3f, hinten %.3f m)" % [tag, max_out_m, min_out_m])
+	check(max_drop_m <= 1.4 + 0.001 and max_drop_m >= 0.6, "Keil reicht 0,6 bis 1,4 m unter die Kante %s (%.3f m)" % [tag, max_drop_m])
+	check(max_top_m <= -0.1 + 0.001, "Oberseite liegt mindestens 0,1 m unter der Kante, nichts ueber der Kante %s (hoechster Punkt %.3f m)" % [tag, max_top_m])
+	check(bad_normal == 0, "Normalen der Zusatzdreiecke sind gueltig %s (%d)" % [tag, bad_normal])
 	report.append("funktion faces=%d stuecke_mit_bloecken=%d anteil=%.3f max_extra=%d" % [faces, extra_pieces, share, max_extra])
 
 
