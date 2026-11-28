@@ -88,6 +88,20 @@ gu5 = Tripo-Modus (Daten an, 20:40–20:48), gu6 = Kenney-Modus (`SB_FIGUREN_MOD
 
 Im Tripo-Modus neu rot sind nur Kenney-Vertragsprüfungen, die es für die Tripo-Figuren absichtlich nicht mehr gibt: Kenney-Helm angebaut und klein skaliert (task_172 ×4, task_174 ×6), Kenney-Waffenskalierung ≤ 0,015 und Waffe ≤ 0,05 vom Handanker (task_174 ×3; Tripo skaliert auf echte Länge und setzt den Griffpunkt auf die Handfläche), Raketenwerfer-Skalierung ≤ 0,03 (task_190 ×1; Tripo 1,15 m auf dem Rücken). Diese Prüfer laufen für den Rückfallweg im Kenney-Modus (gu6 = S0).
 
+## S6-Aufnahme (leitende Sitzung, fa5b12e71) und Fixes
+
+| Befund im Bild | Ursache | Fix (Commit) |
+|---|---|---|
+| Tod: alle 8 in T-Pose | nur Probe: ein Bild `_update_unit_visual_animation` (Start der 0,15-s-Überblendung), dann `seek` – der neue Clip blieb mit ~10 % Gewicht gegen die Ruhepose stehen. Kopflos unbemerkt, weil die ANKER-Messungen je eine frische Figur ohne Überblendung nutzen. Im Spiel läuft die Überblendung Bild für Bild durch (Tod: Hüfte 7 % der Standhöhe) | Probe stellt Posen über 8 × 0,05 s ein; Prüfer J (Bild für Bild wie im Spiel); `POSE_KENNZAHL`/`POSE_FEHLER` je Bild (08da9671c) |
+| Hocken = Zielen | dieselbe Ursache (Hüfte 86 % statt 52 %) | wie oben |
+| Zielen ohne Anschlag | dieselbe Ursache (Beine/Becken zu 90 % Ruhepose) | wie oben; Mündung dot 0,97–0,98 im Bildzeitpunkt |
+| Lila Block bei Freunden | Gewehr = Kenney `blaster-a`, eine Pistole (Höhe/Länge 0,57), auf 0,85 m skaliert 0,48 m hoch. Lila = echte Kenney-Farbtafel | `loadout_models`: Gewehr = `blaster-f` (Querschnitt 0,29 m), Kompakt = `blaster-a` 0,45 m, schwer/Raketenwerfer 0,8 m; Prüfer D/K Querschnitt ≤ 0,35 m (05eebfaab) |
+| Bildzeit 68,8 / 34,8 ms | Messung: 40 Test-Einheiten (Node2D mit `_process`/Schild) im Baum, zu kurzes Aufwärmen (Shader-Kompilierung) | Einheiten außerhalb des Baums, 120 Aufwärmbilder, `anim_cpu_ms`, `render_cpu_ms`/`render_gpu_ms` (08da9671c, 2a09f60a2). Kopflos: advance() für 40 Figuren Tripo 1,03 ms gegen Kenney 0,89 ms |
+
+Hinweis zu den S9-Zahlen unten: seit Fix 2 ist die Kompakt-Waffe 0,45 m (Mündungshöhe 83–86 %, Prüffenster jetzt 55–90 %), Raketenwerfer 0,8 m.
+
+Läufe nach den Fixes (HEAD 2a09f60a2): gu7 Tripo – Katalog 161/0, task_403 48/0, task_344 39/1 (alte Prüfung), review7 17/0, review_completion 519/0, undersuit PASS, Endprobe 56/0; task_175 36/2 – neue Kenney-Vertragsprüfungen „Default probe keeps standard rifle blaster" und „SMG weapon override selects blaster-a" (Tripo-Gewehr ist jetzt `blaster-f`). gu8 Kenney – Katalog 161/0, task_175 38/0, task_174 85/0, task_172 44/3, task_190 48/0, task_344 39/1, task_403 48/0 = wie S0.
+
 ## Kopflos gemessene Werte (figur_soldat_capture_probe, SB_CAPTURE_DRY=1)
 
 | Größe | suit | light | medium | heavy |
