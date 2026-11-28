@@ -371,6 +371,14 @@ func get_marker_record(marker_id: String) -> Dictionary:
 	return Dictionary(_markers.get(normalized_marker_id, {})).duplicate(true)
 
 
+## Stellt einen Marker mit seinem vollständigen Datensatz wieder her (Rückgängig/Wiederholen im Editor).
+func restore_marker_record(marker_id: String, record: Dictionary) -> void:
+	var normalized_marker_id: String = marker_id.strip_edges()
+	if normalized_marker_id.is_empty() or record.is_empty():
+		return
+	_markers[normalized_marker_id] = record.duplicate(true)
+
+
 func get_marker_type_id(marker_id: String) -> String:
 	var marker_record: Dictionary = get_marker_record(marker_id)
 	return String(marker_record.get("marker_type_id", "")).strip_edges().to_lower()

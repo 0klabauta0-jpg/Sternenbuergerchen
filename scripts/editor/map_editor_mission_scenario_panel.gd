@@ -126,8 +126,8 @@ func ensure_controls() -> void:
 	if load_dialog == null:
 		load_dialog = FileDialog.new()
 		load_dialog.name = "ScenarioLoadDialog"
-		load_dialog.title = "Einsatz-Szenario laden"
 		load_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		load_dialog.title = "Einsatz-Szenario laden" # nach file_mode: das setzt sonst den englischen Standardtitel
 		load_dialog.access = FileDialog.ACCESS_RESOURCES
 		load_dialog.current_dir = DEFAULT_SCENARIO_DIR
 		load_dialog.filters = PackedStringArray(["*.json ; JSON-Einsatz-Szenario"])
@@ -137,8 +137,8 @@ func ensure_controls() -> void:
 	if save_dialog == null:
 		save_dialog = FileDialog.new()
 		save_dialog.name = "ScenarioSaveAsDialog"
-		save_dialog.title = "Einsatz-Szenario speichern"
 		save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+		save_dialog.title = "Einsatz-Szenario speichern"
 		save_dialog.access = FileDialog.ACCESS_RESOURCES
 		save_dialog.current_dir = DEFAULT_SCENARIO_DIR
 		save_dialog.filters = PackedStringArray(["*.json ; JSON-Einsatz-Szenario"])

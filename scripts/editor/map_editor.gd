@@ -3,6 +3,8 @@ extends Node2D
 const HEX_GRID_SCRIPT = preload("res://scripts/terrain/hex_grid.gd")
 const BUILDING_AUTHORING = preload("res://scripts/editor/building_layout_authoring.gd")
 const WALL_GATE_AUTHORING = preload("res://scripts/editor/wall_gate_authoring.gd")
+const OBJECT_PROPS = preload("res://scripts/editor/editor_object_properties.gd")
+const EXTERN_UNDO = preload("res://scripts/editor/editor_extern_undo.gd")
 var _regional_authoring_status: Dictionary = {}
 var _regional_authoring_status_key: Array = []
 var _building_move_id := ""
@@ -239,7 +241,11 @@ const FIXED_AUTHORED_LAYOUT_NOTICE: String = "Festes Außenpostenlayout: Geländ
 
 @export var map_file_path: String = ""
 
-var _terrain_map_data = null
+## E2-Verdrahtung: Karte und Szenario werden bei jedem Ersetzen an editor_object_properties.gd gebunden.
+var _terrain_map_data = null:
+	set(value):
+		_terrain_map_data = value
+		_bind_object_properties()
 var _terrain_registry = null
 var _tile_catalog = null
 var _terrain_renderer = null
@@ -302,7 +308,10 @@ var _is_dragging_marker: bool = false
 var _has_dragged_marker: bool = false
 var _is_refreshing_marker_controls: bool = false
 var _marker_feedback_text: String = ""
-var _mission_scenario = null
+var _mission_scenario = null:
+	set(value):
+		_mission_scenario = value
+		_bind_object_properties()
 var _current_scenario_path: String = ""
 var _scenario_dirty: bool = false
 var _is_refreshing_scenario_controls: bool = false
@@ -1094,6 +1103,7 @@ func _save_current_map() -> void:
 	if _terrain_map_data == null or _current_map_path.is_empty():
 		return
 
+	_sync_object_anchors() # E2-Verdrahtung: Marker und Szenarioanker vor dem Speichern abgleichen
 	_commit_map_name_editor_text(false)
 	if _get_current_map_name().is_empty() and _terrain_map_data.has_method("set_map_name"):
 		_terrain_map_data.call("set_map_name", _current_map_path.get_file().get_basename())
@@ -1380,7 +1390,7 @@ func _select_grid_area(start_grid_position: Vector2i, end_grid_position: Vector2
 func _apply_brush_at_world_position(world_position: Vector2) -> void:
 	if _reject_fixed_authored_layout_edit():
 		return
-	if _selected_type_id in ["frontier_habitat_exterior", "frontier_hall_exterior"]:
+	if BUILDING_AUTHORING.supported(_selected_type_id):
 		var target=_resolve_tile_at_world_position(world_position)
 		if target!=null:
 			request_building_operation("place",{"asset_id":_selected_type_id,"grid":Vector2i(target.grid_position),"scale":_placement_object_scale,"rotation_degrees":_placement_object_rotation_degrees})
@@ -1411,6 +1421,9 @@ func _apply_brush_at_world_position(world_position: Vector2) -> void:
 
 			if not _selected_type_id.is_empty() and _tile_catalog != null and _tile_catalog.has_type(_selected_type_id):
 				_store_undo_state(target_tile)
+				var previous_object_type: String = String(target_tile.object_type_id).strip_edges().to_lower() if target_tile.object_type_id is String else ""
+				if not previous_object_type.is_empty() and previous_object_type != _selected_type_id:
+					_on_object_removing(target_tile) # E2-Verdrahtung: alter Anker weg, bevor ein anderes Objekt die Kachel übernimmt
 				if _tile_catalog.apply_type_to_tile(target_tile, _selected_type_id):
 					if _palette_type_uses_object_scale(_selected_type_id):
 						target_tile.object_scale = _placement_object_scale
@@ -1542,6 +1555,7 @@ func _erase_object_layer_from_tile(tile_data) -> bool:
 
 	_store_undo_state(tile_data)
 	if has_object_layer and not object_type_id.is_empty():
+		_on_object_removing(tile_data) # E2-Verdrahtung: Anker (Marker, Interaktionspunkt, Gruppe, Vorkommen) mit entfernen
 		tile_data.object_type_id = ""
 		tile_data.object_rotation_degrees = 0.0
 		tile_data.object_scale = OBJECT_SCALE_DEFAULT
@@ -1977,7 +1991,7 @@ func _activate_runtime_builder_palette_brush(type_id: String) -> bool:
 		return false
 	if not set_palette_type_for_authoring(normalized_type_id):
 		return false
-	if normalized_type_id in ["frontier_habitat_exterior", "frontier_hall_exterior"]:
+	if BUILDING_AUTHORING.supported(normalized_type_id):
 		_building_feedback("Gebäude platzieren: freie, ebene Fläche anklicken.")
 	return set_authoring_tool(AUTHORING_TOOL_BRUSH)
 
@@ -3629,18 +3643,81 @@ func _get_marker_display_label(marker_id: String) -> String:
 
 ## E2-Verdrahtung: wird nach jedem erfolgreichen Schreiben eines Schemafeldes gerufen (Szenario-Dirty, Anker abgleichen).
 func _on_object_property_written(_tile, _key: String) -> void:
-	pass
+	# Marker liegen in der Karte, Anker im Szenario: beides gilt als geändert.
+	_mark_dirty(true)
+	_mark_scenario_dirty(true)
+	_refresh_marker_overlay()
+	_refresh_marker_editor_controls()
+	_refresh_mission_authoring_controls()
 
 
 ## E2-Verdrahtung: wird nach jedem erfolgreichen Setzen eines Objekts auf eine Kachel gerufen (type_id des Bauteils).
-func _on_object_placed(_tile, _type_id: String) -> void:
-	pass
+## Legt bei E2-Objekten Marker, Interaktionspunkt, Gruppe oder Vorkommen mit Standardwerten an.
+func _on_object_placed(tile, _type_id: String) -> void:
+	if tile == null or _terrain_map_data == null:
+		return
+	_ensure_mission_scenario()
+	_bind_object_properties()
+	if OBJECT_PROPS.on_object_placed(tile):
+		_mark_scenario_dirty(true)
+		_refresh_marker_overlay()
+
+
+## E2-Verdrahtung: direkt VOR dem Leeren oder Überschreiben eines Objekts. Räumt den Anker auf.
+func _on_object_removing(tile) -> void:
+	if tile == null or _terrain_map_data == null or _mission_scenario == null:
+		return
+	_bind_object_properties()
+	var type_key: String = String(tile.object_type_id).strip_edges().to_lower() if tile.object_type_id is String else ""
+	if type_key.is_empty():
+		return
+	OBJECT_PROPS.on_object_removed(tile)
+	_mark_scenario_dirty(true)
+	_refresh_marker_overlay()
+
+
+## Welches Bauteil das Eigenschaftsfeld beschreibt: bei einem Gebäude dessen Vorlage (asset_id), sonst das Objekt der Kachel.
+func _get_object_info_type_id() -> String:
+	var tile = _get_selected_tile()
+	if tile == null or _terrain_map_data == null:
+		return ""
+	var building_id: String = _building_id_at_selected()
+	if not building_id.is_empty():
+		for prop in Array(_terrain_map_data.get_place_presentation().get("props", [])):
+			if String(Dictionary(prop).get("building_id", "")) == building_id:
+				return String(Dictionary(prop).get("asset_id", ""))
+	return String(tile.object_type_id).strip_edges().to_lower() if tile.object_type_id is String else ""
+
+
+## Karte und Szenario an die Eigenschafts-Schnittstelle binden (nach Neu, Laden und Szenariowechsel).
+func _bind_object_properties() -> void:
+	if _terrain_map_data != null and _mission_scenario != null:
+		OBJECT_PROPS.bind(_terrain_map_data, _mission_scenario)
+
+
+func _exit_tree() -> void:
+	# Nur lösen, wenn die Bindung noch uns gehört (ein anderer Editor kann sie inzwischen übernommen haben).
+	if OBJECT_PROPS.is_bound() and OBJECT_PROPS.is_bound_to(_terrain_map_data, _mission_scenario):
+		OBJECT_PROPS.unbind()
+
+
+## Abgleich vor Speichern und Live-Test: fehlende Anker anlegen, verwaiste entfernen.
+func _sync_object_anchors() -> void:
+	if _terrain_map_data == null or _mission_scenario == null:
+		return
+	_bind_object_properties()
+	var result: Dictionary = OBJECT_PROPS.sync()
+	if int(result.get("removed", 0)) > 0:
+		_mark_scenario_dirty(true)
+		_refresh_marker_overlay()
 
 
 ## Nach Rueckgaengig/Wiederholen: Anker ausserhalb der Kachel (Marker, Szenario) abgleichen, falls der Anbieter sync() kennt.
 func _sync_external_object_properties() -> void:
 	var provider = _ensure_object_panel_controller().call("get_provider")
-	if provider != null and provider.has_method("sync"):
+	if provider == OBJECT_PROPS:
+		_sync_object_anchors()
+	elif provider != null and provider.has_method("sync"):
 		provider.call("sync")
 
 
@@ -4867,10 +4944,30 @@ func _populate_optional_marker_option(option_button: OptionButton, selected_mark
 	option_button.select(selected_index)
 
 
+## Deutsche Anzeigenamen fuer die Rohwerte der Auftrags- und Marker-Auswahlfelder (Taktikprofil, Sicherung, Blickrichtung,
+## Schwerwaffe, Luftrisiko, Funk, Interaktionsart und -reihenfolge). Die Werte selbst (Metadaten) bleiben unveraendert.
+const OPTION_LABELS_DE: Dictionary = {
+	"none": "Keine", "auto": "Automatisch", "low": "Niedrig", "normal": "Normal", "high": "Hoch",
+	"guard_hold": "Wache halten", "patrol_probe": "Streife mit Vorstoß", "aggressive_push": "Offensiver Vorstoß",
+	"defensive_cover": "Verteidigung aus der Deckung", "sniper_watch": "Scharfschützen-Überwachung",
+	"directional": "Richtung", "360": "Rundum (360°)", "patrol": "Streife", "cover_arc": "Deckungsbogen", "overwatch": "Überwachung",
+	"north": "Norden", "north_east": "Nordosten", "east": "Osten", "south_east": "Südosten",
+	"south": "Süden", "south_west": "Südwesten", "west": "Westen", "north_west": "Nordwesten",
+	"anti_armor": "Panzerabwehr", "support": "Unterstützung", "marksman": "Präzisionsschütze",
+	"watch_warning": "Beobachtung und Warnung", "strike_capable": "Kann Angriffe fliegen", "loss_capable": "Kann Verluste verursachen",
+	"door": "Tür", "computer": "Computer", "hold_zone": "Haltezone",
+	"take": "Einnehmen", "hold": "Halten", "defend": "Verteidigen", "operate": "Bedienen", "breach": "Aufbrechen",
+	"rocket_launcher": "Raketenwerfer", "rail_gun": "Schienenkanone",
+	"terrain_brush": "Setzen", "select": "Auswählen", "eraser": "Löschen", "height": "Höhe", "marker": "Marker", "rotate": "Drehen",
+}
+
+
 func _format_option_label(value: String) -> String:
 	var normalized_value: String = value.strip_edges()
 	if normalized_value.is_empty():
 		return ""
+	if OPTION_LABELS_DE.has(normalized_value.to_lower()):
+		return String(OPTION_LABELS_DE[normalized_value.to_lower()])
 	return normalized_value.replace("_", " ").capitalize()
 
 
@@ -5105,6 +5202,7 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 	var scenario = _ensure_mission_scenario()
 	if scenario == null:
 		return ERR_CANT_CREATE
+	_sync_object_anchors() # E2-Verdrahtung: auch vor dem Live-Test (der speichert über diese Funktion)
 	var save_path: String = path.strip_edges()
 	if save_path.is_empty():
 		save_path = _current_scenario_path
@@ -6715,11 +6813,11 @@ func _get_interaction_binding_presets() -> Array:
 		{
 			"preset_id": "auto",
 			"label": "Auto",
-			"description": "Infer Door, Computer or Hold-Zone from the selected marker type.",
+			"description": "Leitet Tür, Computer oder Haltezone vom gewählten Markertyp ab.",
 		},
 		{
 			"preset_id": "door_breach",
-			"label": "Door / Breach",
+			"label": "Tür / Aufbrechen",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_DOOR,
 			"required_order": "breach",
 			"duration_seconds": 0.0,
@@ -6728,7 +6826,7 @@ func _get_interaction_binding_presets() -> Array:
 		},
 		{
 			"preset_id": "computer_operate",
-			"label": "Computer / 18s",
+			"label": "Computer / 18 s",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_COMPUTER,
 			"required_order": "operate",
 			"duration_seconds": 18.0,
@@ -6737,7 +6835,7 @@ func _get_interaction_binding_presets() -> Array:
 		},
 		{
 			"preset_id": "hold_zone_secure",
-			"label": "Hold Zone / 12s",
+			"label": "Haltezone / 12 s",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_HOLD_ZONE,
 			"required_order": "defend",
 			"duration_seconds": 12.0,
@@ -6746,7 +6844,7 @@ func _get_interaction_binding_presets() -> Array:
 		},
 		{
 			"preset_id": "aa_shutdown",
-			"label": "AA Shutdown",
+			"label": "Flugabwehr abschalten",
 			"interaction_id": "aa_shutdown_zone",
 			"display_name": "AA Shutdown Zone",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_HOLD_ZONE,
@@ -6761,7 +6859,7 @@ func _get_interaction_binding_presets() -> Array:
 		},
 		{
 			"preset_id": "cargo_landing_hold",
-			"label": "Cargo Landing Hold",
+			"label": "Frachtlandung halten",
 			"interaction_id": "cargo_landing_hold",
 			"display_name": "Cargo Landing Hold",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_HOLD_ZONE,
@@ -7191,7 +7289,7 @@ func _snap_world_position_to_tile_center(world_position: Vector2):
 
 
 func _find_marker_id_at_world_position(world_position: Vector2) -> String:
-	return String(MAP_EDITOR_MARKER_TOOL_SCRIPT.call("find_marker_id_at_world_position", _terrain_map_data, world_position, MARKER_PICK_RADIUS))
+	return String(MAP_EDITOR_MARKER_TOOL_SCRIPT.call("find_marker_id_at_world_position", _terrain_map_data, world_position, MARKER_PICK_RADIUS, true))
 
 
 func _can_place_marker_at_world_position(marker_id: String, world_position: Vector2) -> bool:
@@ -7429,7 +7527,8 @@ func _refresh_object_rotation_controls(tile_data) -> void:
 	if right_button != null:
 		UI_LOCK_SCRIPT.set_locked(right_button, not has_rotatable_object, rotation_reason)
 	if value_label != null:
-		value_label.text = "%d°" % int(round(_get_tile_object_rotation_degrees(tile_data))) if has_rotatable_object else "-"
+		# Ohne drehbares Objekt bleibt das Feld leer (vorher stand dort ein abgeschnittener Strich am rechten Rand).
+		value_label.text = "%d°" % int(round(_get_tile_object_rotation_degrees(tile_data))) if has_rotatable_object else ""
 
 
 func _refresh_object_scale_controls(tile_data) -> void:
@@ -8488,6 +8587,9 @@ func _append_tile_state_to_transaction(transaction: Dictionary, tile_data) -> vo
 	if grid_lookup.has(grid_key):
 		return
 	var tile_states: Array = Array(transaction.get("tile_states", []))
+	if not transaction.has("extern_before") and _terrain_map_data != null and _mission_scenario != null:
+		# Marker und Szenarioanker der E2-Objekte liegen ausserhalb der Kachel: Zustand VOR der Änderung mit sichern.
+		transaction["extern_before"] = EXTERN_UNDO.capture(_terrain_map_data, _mission_scenario)
 	tile_states.append({
 		"grid_position": grid_position,
 		"tile_dict": tile_data.call("to_dict"),
@@ -8557,7 +8659,20 @@ func _restore_tile_from_undo_state(undo_state: Dictionary) -> Array[Vector2i]:
 		restored_grids.append(grid_position)
 	if undo_state.has("wall_gate_before"):
 		_restore_wall_gate_authoring(undo_state.wall_gate_before)
+	if undo_state.has("extern_before") and not restored_grids.is_empty():
+		_restore_extern_anchors(Dictionary(undo_state.get("extern_before", {})))
 	return restored_grids
+
+
+## Marker und Szenarioanker der E2-Objekte auf den gesicherten Stand zurücksetzen (Rückgängig und Wiederholen).
+func _restore_extern_anchors(state: Dictionary) -> void:
+	if _terrain_map_data == null or _mission_scenario == null:
+		return
+	if EXTERN_UNDO.restore(state, _terrain_map_data, _mission_scenario):
+		_mark_scenario_dirty(true)
+		_refresh_marker_overlay()
+		_refresh_marker_editor_controls()
+		_refresh_mission_authoring_controls()
 
 
 func get_undo_debug_snapshot() -> Dictionary:
@@ -10257,7 +10372,7 @@ func _populate_tile_palette() -> void:
 	for tile_type in visible_types:
 		var type_id := String(Dictionary(tile_type).get("type_id", ""))
 		var display_name: String = BAUTEIL_NAMEN_SCRIPT.call("translate", String(Dictionary(tile_type).get("display_name", type_id)))
-		tile_type_list.add_item(display_name, _get_palette_preview_texture(type_id))
+		tile_type_list.add_item(_wrap_palette_label(display_name, tile_type_list), _get_palette_preview_texture(type_id))
 		tile_type_list.set_item_metadata(tile_type_list.item_count - 1, type_id)
 		var tile_group_name: String = _get_palette_group_display_name(String(Dictionary(tile_type).get("palette_group", "")))
 		tile_type_list.set_item_tooltip(tile_type_list.item_count - 1, "%s · %s" % [display_name, tile_group_name] if not tile_group_name.is_empty() else display_name)
@@ -10273,6 +10388,42 @@ func _populate_tile_palette() -> void:
 	_refresh_palette_workflow_controls()
 	_refresh_palette_filter_controls()
 	_refresh_palette_lock_state()
+
+
+## Kachelname fuer die Palette: Umbruch nur an Wortgrenzen (hoechstens zwei Zeilen), zu Langes wird mit "…" gekuerzt.
+## Der volle Name steht im Tooltip der Kachel.
+func _wrap_palette_label(text: String, list: ItemList) -> String:
+	if list == null:
+		return text
+	var font: Font = list.get_theme_font("font")
+	var font_size: int = list.get_theme_font_size("font_size")
+	if font == null:
+		return text
+	var max_width: float = float(PALETTE_ASSET_COLUMN_WIDTH) - 10.0
+	var lines: Array[String] = []
+	var current: String = ""
+	for word in text.split(" ", false):
+		var candidate: String = word if current.is_empty() else "%s %s" % [current, word]
+		if current.is_empty() or font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= max_width:
+			current = candidate
+		else:
+			lines.append(current)
+			current = word
+	if not current.is_empty():
+		lines.append(current)
+	if lines.size() > 2:
+		var rest: Array[String] = []
+		for index in range(1, lines.size()):
+			rest.append(lines[index])
+		lines = [lines[0], " ".join(rest)]
+	for index in range(lines.size()):
+		var line: String = lines[index]
+		if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > max_width:
+			while line.length() > 1 and font.get_string_size(line + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > max_width:
+				line = line.substr(0, line.length() - 1)
+			line += "…"
+		lines[index] = line
+	return "\n".join(lines)
 
 
 ## Sperrt alle Kacheln bei festem Layout (mit Grund im Tooltip).
@@ -11401,6 +11552,8 @@ func _capture_inverse_terrain_transaction(transaction: Dictionary) -> Dictionary
 		var grid: Vector2i = state.grid_position
 		var tile = _terrain_map_data.get_tile_at_grid(grid)
 		if tile != null: result.tile_states.append({"grid_position": grid, "tile_dict": tile.to_dict()})
+	if transaction.has("extern_before") and _mission_scenario != null:
+		result["extern_before"] = EXTERN_UNDO.capture(_terrain_map_data, _mission_scenario)
 	if transaction.has("place_presentation_before"):
 		result["place_presentation_before"] = _terrain_map_data.get_place_presentation()
 		result["building_selection_before"] = _selected_grid_position

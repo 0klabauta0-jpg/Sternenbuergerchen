@@ -40,6 +40,11 @@ static func is_bound() -> bool:
 	return _map_data != null and _scenario != null
 
 
+## Ist genau diese Karte mit diesem Szenario gebunden? (Editor löst die Bindung beim Schliessen nur, wenn sie ihm gehört.)
+static func is_bound_to(map_data: Object, scenario: Object) -> bool:
+	return _map_data == map_data and _scenario == scenario
+
+
 ## Gleicht Karte und Szenario ab (siehe EditorBestuecken.sync). Ohne bind() passiert nichts.
 static func sync() -> Dictionary:
 	if not is_bound():

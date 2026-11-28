@@ -5,13 +5,14 @@ extends RefCounted
 ## Markereigenschaften bleiben im Fenster Marker (F7): hier steht nur ein Hinweis mit Knopf.
 
 const PROPS_SCRIPT: GDScript = preload("res://scripts/editor/editor_object_properties.gd")
+const BAUTEIL_INFO: GDScript = preload("res://scripts/editor/editor_bauteil_info.gd")
 const UI_LOCK: GDScript = preload("res://scripts/ui/ui_lock.gd")
 const TACTICAL_UI_THEME: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 const VBOX_PATH: String = "UI/ObjectPanel/Scroll/VBox"
 const SUPPORTED_KINDS: PackedStringArray = ["enum", "int", "float", "text", "bool"]
 const ORDER: Array = [
 	"TitleLabel", "ObjectHint", "TileLabel", "TypeLabel", "MarkerHintRow", "ObjectRotationRow", "HeightRow",
-	"ExplicitRampControls", "BuildingActions", "SchemaFields", "ExtraSection", "DetailsToggle", "DetailsBox",
+	"ExplicitRampControls", "BuildingActions", "BauteilInfo", "SchemaFields", "ExtraSection", "DetailsToggle", "DetailsBox",
 ]
 
 var _host: Node = null
@@ -21,6 +22,8 @@ var _hint_label: Label = null
 var _marker_row: HBoxContainer = null
 var _schema_box: VBoxContainer = null
 var _extra_box: VBoxContainer = null
+var _info_box: VBoxContainer = null
+var _info_signature: String = ""
 var _details_toggle: Button = null
 var _details_box: VBoxContainer = null
 var _refreshing: bool = false
@@ -97,6 +100,11 @@ func ensure_controls() -> void:
 	_schema_box.name = "SchemaFields"
 	_schema_box.add_theme_constant_override("separation", 6)
 	_vbox.add_child(_schema_box)
+	_info_box = VBoxContainer.new()
+	_info_box.name = "BauteilInfo"
+	_info_box.add_theme_constant_override("separation", 2)
+	_info_box.visible = false
+	_vbox.add_child(_info_box)
 	_extra_box = VBoxContainer.new()
 	_extra_box.name = "ExtraSection"
 	_extra_box.visible = false
@@ -170,7 +178,35 @@ func refresh() -> void:
 		(_marker_row.get_node("MarkerHintLabel") as Label).text = "Marker: %s" % String(_host.call("_get_marker_display_label", selected_marker_id))
 	_rebuild_schema_rows_if_needed(tile)
 	_refresh_schema_values(tile)
+	_refresh_info_lines(tile)
 	_update_details_toggle()
+
+
+## E4-Angaben zum gewaehlten Bauteil (Dreiecke, Hoehe, Sperre) aus data/visual/editor_e4_modelle.json. Nur Anzeige.
+func _refresh_info_lines(tile) -> void:
+	if _info_box == null:
+		return
+	var type_id: String = String(_host.call("_get_object_info_type_id")) if tile != null and _host != null else ""
+	var lines: Array = BAUTEIL_INFO.build_lines(type_id) if not type_id.is_empty() else []
+	var signature: String = "%s|%s" % [type_id, str(lines)]
+	if signature == _info_signature:
+		return
+	_info_signature = signature
+	for child in _info_box.get_children():
+		_info_box.remove_child(child)
+		child.queue_free()
+	_info_box.visible = not lines.is_empty()
+	for index in range(lines.size()):
+		var line: Dictionary = Dictionary(lines[index])
+		var label := Label.new()
+		label.name = "InfoLine_%d" % index
+		label.text = String(line.get("text", ""))
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.mouse_filter = Control.MOUSE_FILTER_STOP
+		label.tooltip_text = String(line.get("tip", ""))
+		if bool(line.get("warn", false)):
+			label.add_theme_color_override("font_color", BAUTEIL_INFO.WARN_COLOR)
+		_info_box.add_child(label)
 
 
 func _schema_for_tile(tile) -> Array:
@@ -225,10 +261,7 @@ func _build_schema_row(field: Dictionary) -> Control:
 	match kind:
 		"enum":
 			var option := OptionButton.new()
-			for entry_variant in Array(field.get("options", [])):
-				var entry: Dictionary = Dictionary(entry_variant)
-				option.add_item(String(entry.get("label", str(entry.get("value", "")))))
-				option.set_item_metadata(option.item_count - 1, entry.get("value"))
+			_fill_option_button(option, Array(field.get("options", [])))
 			option.item_selected.connect(_on_enum_selected.bind(key, option))
 			input = option
 		"int", "float":
@@ -254,6 +287,33 @@ func _build_schema_row(field: Dictionary) -> Control:
 	return row
 
 
+func _fill_option_button(option: OptionButton, options: Array) -> void:
+	option.clear()
+	for entry_variant in options:
+		var entry: Dictionary = Dictionary(entry_variant)
+		option.add_item(String(entry.get("label", str(entry.get("value", "")))))
+		option.set_item_metadata(option.item_count - 1, entry.get("value"))
+	option.set_meta("options_signature", str(options))
+
+
+## Optionen eines Auswahlfeldes zum aktuellen Stand: "options_by" (haengt vom Wert eines anderen Feldes ab)
+## und "options_source" = "map_patrol_paths" (Patrouillenwege der Karte, zur Laufzeit gelesen).
+func _options_for_field(field: Dictionary, values: Dictionary) -> Array:
+	if String(field.get("options_source", "")) == "map_patrol_paths" and _provider != null \
+			and (_provider == PROPS_SCRIPT or _provider.has_method("get_patrol_path_options")):
+		var runtime_options = _provider.call("get_patrol_path_options")
+		if runtime_options is Array:
+			return Array(runtime_options)
+	var by_field: Variant = field.get("options_by")
+	if by_field is Dictionary:
+		for depends_on_variant in Dictionary(by_field).keys():
+			var table: Dictionary = Dictionary(Dictionary(by_field)[depends_on_variant])
+			var current: String = str(values.get(String(depends_on_variant), ""))
+			if table.has(current):
+				return Array(table[current])
+	return Array(field.get("options", []))
+
+
 func _refresh_schema_values(tile) -> void:
 	if tile == null or _schema_box == null:
 		return
@@ -273,6 +333,9 @@ func _refresh_schema_values(tile) -> void:
 			"enum":
 				var option := input as OptionButton
 				if option != null:
+					var wanted_options: Array = _options_for_field(field, values_dict)
+					if str(wanted_options) != str(option.get_meta("options_signature", "")):
+						_fill_option_button(option, wanted_options)
 					for index in range(option.item_count):
 						if str(option.get_item_metadata(index)) == str(value):
 							option.select(index)

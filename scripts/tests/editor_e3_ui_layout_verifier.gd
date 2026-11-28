@@ -516,11 +516,9 @@ func _check_texts(editor: Node) -> void:
 	var rail = editor.get_node("UI/EditorRail")
 	rail.set_collapsed(false)
 	var found: Array = []
-	_collect_texts(editor.get_node("UI"), found, true)
-	# Markertyp-Namen stammen aus terrain_marker_catalog.gd (E2 uebersetzt) und werden nur gemeldet.
-	# Benannte Ausnahme (F6): Das Auftragsfenster und seine Dateidialoge liegen in map_editor_mission_scenario_panel.gd, die Markertyp-Namen
-	# in terrain_marker_catalog.gd. Beides uebersetzt E2 ("E2 uebersetzt"); hier nur als MESS gefuehrt.
-	var marker_exception_nodes: PackedStringArray = PackedStringArray(["AddMarkerTypeOption", "SelectedMarkerTypeOption", "MarkerList", "InteractionBindingPresetOption", "InteractionBindingTypeOption", "InteractionBindingOrderOption", "ScenarioLoadDialog", "ScenarioSaveAsDialog", "MarkerInfoLabel"])
+	# Keine Ausnahme mehr (F6 entfernt): E2 hat das Auftragsfenster, seine Dateidialoge und die Markertyp-Namen uebersetzt.
+	_collect_texts(editor.get_node("UI"), found, false)
+	var marker_exception_nodes: PackedStringArray = PackedStringArray()
 	var offenders: PackedStringArray = PackedStringArray()
 	var exceptions: PackedStringArray = PackedStringArray()
 	for entry in found:
@@ -545,9 +543,16 @@ func _check_texts(editor: Node) -> void:
 	for entry in scenario_found:
 		if not _word_problems(String(entry[2])).is_empty():
 			scenario_hits += 1
-	_mess("E: Ausnahme (E2 uebersetzt): %d Marker-Typnamen-Treffer, %d Treffer im Auftragsfenster" % [exceptions.size(), scenario_hits])
-	for line in exceptions:
-		print("  AUSNAHME E2: %s" % line)
+	_check(scenario_hits == 0 and exceptions.is_empty(), "E: Auftragsfenster, Dateidialoge und Marker-Typnamen ohne Englisch (%d Treffer im Auftragsfenster)" % scenario_hits)
+	var marker_names_ok: bool = true
+	var marker_catalog: GDScript = load("res://scripts/terrain/terrain_marker_catalog.gd")
+	for context_id in ["mission", "all", "authoring"]:
+		for type_variant in PackedStringArray(marker_catalog.call("get_type_ids_for_context", context_id, true)):
+			var display: String = String(marker_catalog.call("get_display_name", String(type_variant)))
+			if not _word_problems(display).is_empty():
+				marker_names_ok = false
+				print("  TREFFER Markertyp: %s -> %s" % [display, str(_word_problems(display))])
+	_check(marker_names_ok, "E: Anzeigenamen des Marker-Katalogs ohne Englisch")
 
 
 # --- F: Schrift und Form ------------------------------------------------------------------------------------------
