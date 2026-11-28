@@ -4,6 +4,7 @@ extends RefCounted
 const CONFIG_PATH: String = "res://data/visual/outpost_structure_models.json"
 const NODE_NAME: String = "OutpostStructureModels"
 const PAD_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_outpost_pad.gd")
+const DUST: GDScript = preload("res://scripts/terrain/frontier_model_dust.gd")
 
 
 static func load_config() -> Dictionary:
@@ -43,6 +44,18 @@ static func _seat_on_ground(holder: Node3D, center: Vector3, ground: float) -> v
 	holder.position = Vector3(center.x, ground - holder.scale.y * low, center.z)
 
 
+## Grafik S1: Staub-Material auf das Modell (nur wenn der Schalter an ist; sonst unveraendert). Boden = tiefste Stelle des Modells,
+## dort sitzt es auf dem Gelaende. dust_base_y_model (Eintrag) ueberstimmt (Modell-Einheiten).
+static func _apply_dust(view: Node, visual: Node3D, entry: Dictionary, strength_from: Dictionary) -> void:
+	var block: Dictionary = DUST.load_block()
+	if not DUST.is_enabled(block):
+		return
+	var opts: Dictionary = DUST.options_for(block, "outpost", DUST.dust_color_for(view.get("_frontier_art_profile")), strength_from)
+	if entry.has("dust_base_y_model"):
+		opts["ground_y_model"] = float(entry.get("dust_base_y_model", 0.0))
+	DUST.apply_to_model(visual, opts)
+
+
 ## Haengt je passendem Eintrag (Kartenname + Marke vorhanden) genau ein Gebaeude in parent. Gibt den Wurzelknoten zurueck oder null.
 static func build(view: Node, parent: Node, map_data) -> Node3D:
 	var config: Dictionary = load_config()
@@ -77,6 +90,7 @@ static func build(view: Node, parent: Node, map_data) -> Node3D:
 		holder.rotation.y = rotation_y
 		holder.scale = Vector3(scale_factor, scale_factor * float(entry.get("scale_y_factor", 1.0)), scale_factor)
 		holder.add_child(visual)
+		_apply_dust(view, visual, entry, entry)
 		_seat_on_ground(holder, center, ground)
 		if root == null:
 			root = Node3D.new()
@@ -118,6 +132,7 @@ static func _build_extra(view: Node, root: Node3D, marker_3d: Vector3, extra: Di
 		holder.rotation.y = rotation_y
 		holder.scale = Vector3(scale_factor, scale_factor * float(extra.get("scale_y_factor", 1.0)), scale_factor)
 		holder.add_child(visual)
+		_apply_dust(view, visual, extra, extra)
 		_seat_on_ground(holder, center, ground)
 	holder.name = String(extra.get("id", "extra"))
 	holder.set_meta("outpost_extra_id", String(extra.get("id", "extra")))

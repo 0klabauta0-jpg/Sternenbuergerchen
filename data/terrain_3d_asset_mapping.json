@@ -3203,6 +3203,7 @@
 			"layer": "object",
 			"source_id": "tripo_paket01_20261128",
 			"model_path": "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb",
+			"dust": true,
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
@@ -3211,6 +3212,7 @@
 			"layer": "object",
 			"source_id": "tripo_paket01_20261128",
 			"model_path": "res://Assets/curated/paket01_requisiten_20261128/fass_01.glb",
+			"dust": true,
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
@@ -3219,6 +3221,7 @@
 			"layer": "object",
 			"source_id": "tripo_paket01_20261128",
 			"model_path": "res://Assets/curated/paket01_requisiten_20261128/kistenstapel_01.glb",
+			"dust": true,
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
@@ -3227,6 +3230,7 @@
 			"layer": "object",
 			"source_id": "tripo_paket01_20261128",
 			"model_path": "res://Assets/curated/paket01_requisiten_20261128/flutlichtmast_01.glb",
+			"dust": true,
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
@@ -3235,6 +3239,7 @@
 			"layer": "object",
 			"source_id": "tripo_paket01_20261128",
 			"model_path": "res://Assets/curated/paket01_requisiten_20261128/funkmast_01.glb",
+			"dust": true,
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
@@ -3243,6 +3248,7 @@
 			"layer": "object",
 			"source_id": "tripo_paket01_20261128",
 			"model_path": "res://Assets/curated/paket01_requisiten_20261128/drucktank_01.glb",
+			"dust": true,
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
@@ -3251,6 +3257,7 @@
 			"layer": "object",
 			"source_id": "tripo_paket01_20261128",
 			"model_path": "res://Assets/curated/paket01_requisiten_20261128/barriere_01.glb",
+			"dust": true,
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
@@ -3259,6 +3266,7 @@
 			"layer": "object",
 			"source_id": "tripo_paket01_20261128",
 			"model_path": "res://Assets/curated/paket01_requisiten_20261128/schrotthaufen_01.glb",
+			"dust": true,
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
@@ -3267,6 +3275,7 @@
 			"layer": "object",
 			"source_id": "tripo_paket01_20261128",
 			"model_path": "res://Assets/curated/paket01_requisiten_20261128/generator_01.glb",
+			"dust": true,
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
