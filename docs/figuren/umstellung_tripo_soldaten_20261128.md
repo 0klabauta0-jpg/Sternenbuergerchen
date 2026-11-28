@@ -147,7 +147,9 @@ Zwei Tripo-Bewegungen (`art/figuren_soldat_20261128/animationen_tripo/gewehr_{zi
 
 **Stand:** Gewehr-Weiche im Katalog fertig (`rifle_loadouts` standard_rifle/heavy_blaster/sniper_rifle, `rifle_clips` → `shoot` = Zielen-Clip, S8-Arm-Versätze dabei aus), in den Daten **aus** (`rifle_clips_enabled: false`). Prüfer R erlaubt das Einschalten nur, wenn die Stützhand > 0,10 m vor der Schusshand und < 0,08 m an der Laufachse liegt. Bild `10_waffe_gewehr_tripoclip_*` zeigt den Clip zur Ansicht.
 
-**Ausweg (leitende Sitzung):** Bewegung bei Tripo auf einen unserer gerigten Soldaten legen (rechtshändig: rechte Hand am Griff nahe Schulter, linke Hand vorn am Handschutz) und als FBX/GLB mit Skelett liefern; dann `rifle_clips` darauf zeigen, Halte-Pose (0,42) prüfen, Weiche einschalten.
+**Nachtrag (zwei rechtshändige Tripo-Zielbewegungen):** `gewehr_zielen_02_motion.glb` („Aiming a Long Rifle") besteht die Sperre: Stützhand 0,20 m vor der Schusshand, 0,079 m neben der Laufachse (Grenze 0,08 – knapp), Mündung vorn dot 0,98–0,99, Kolben 0,10 m an der rechten Schulter, Waffe aufrecht (dot 0,97), tiefster Fuß −0,015 m gegen Ruhe. **Weiche damit eingeschaltet** (`rifle_clips.shoot = tripo_gewehr_zielen_02/*`, `rifle_clips_enabled: true`) für standard_rifle, heavy_blaster, sniper_rifle; Prüfer R prüft zusätzlich Kolben (< 0,15 m) und Füße (< 0,05 m). `gewehr_zielen_03_motion.glb` fällt durch (Stützhand 0,27 m hinter der Schusshand, 0,29 m neben der Achse, Waffe gekippt dot 0,51) – nicht eingecheckt.
+
+**Ausweg (leitende Sitzung, falls 02 im Bild nicht überzeugt):** Bewegung bei Tripo auf einen unserer gerigten Soldaten legen (rechtshändig: rechte Hand am Griff nahe Schulter, linke Hand vorn am Handschutz) und als FBX/GLB mit Skelett liefern; dann `rifle_clips` darauf zeigen, Halte-Pose (0,42) prüfen, Weiche einschalten.
 
 ## S6 – für die leitende Sitzung (mit Fenster)
 

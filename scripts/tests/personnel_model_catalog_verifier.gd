@@ -262,7 +262,8 @@ func _section_r(view: Node) -> void:
 	var compact_player: AnimationPlayer = view.call("_find_unit_visual_animation_player", compact_proxy)
 	var rifle_source := String(rifle_player.get_meta("source_animation_shoot", "")) if rifle_player != null else ""
 	var compact_source := String(compact_player.get_meta("source_animation_shoot", "")) if compact_player != null else ""
-	_check(rifle_source.begins_with("tripo_gewehr_zielen/") and compact_source == "ual1/Pistol_Shoot", "R Weiche: Gewehr schiesst mit dem Gewehr-Clip (%s), Kompakt bleibt Pistole (%s)" % [rifle_source.left(28), compact_source])
+	var wanted_source := String(Dictionary(_data.get("rifle_clips", {})).get("shoot", ""))
+	_check(rifle_source == wanted_source and not wanted_source.is_empty() and compact_source == "ual1/Pistol_Shoot", "R Weiche: Gewehr schiesst mit dem Gewehr-Clip (%s), Kompakt bleibt Pistole (%s)" % [rifle_source, compact_source])
 	rifle_proxy.set_meta("unit_id", "pmc_r_gewehr")
 	var sk: Skeleton3D = rifle_proxy.find_children("*", "Skeleton3D", true, false)[0]
 	for i in 30:
@@ -276,11 +277,49 @@ func _section_r(view: Node) -> void:
 	_check(dot > 0.5 or not enabled, "R Gewehr-Clip: Muendung vorn (dot %.2f) oder Weiche aus" % dot)
 	var hold_ok := float(support.ahead_m) > 0.10 and float(support.axis_m) < 0.08
 	_check(hold_ok or not enabled, "R Gewehr-Clips nur an, wenn die Stuetzhand am Handschutz liegt (vor %.2f m, zur Achse %.2f m; Daten an=%s)" % [float(support.ahead_m), float(support.axis_m), str(enabled)])
+	# Kolben an der rechten Schulter (hinteres Waffenende, +Z) und Fuesse am Boden (Hueft-Positionsspur ohne Normierung).
+	var butt_m := _butt_to_shoulder_m(sk, weapon)
+	var foot_m := _lowest_foot_m(sk)
+	print("GEWEHR_HALTUNG kolben_zur_schulter_m=%.3f fuss_gegen_ruhe_m=%.3f" % [butt_m, foot_m])
+	_check(butt_m < 0.15 or not enabled, "R Kolben an der rechten Schulter (%.3f m < 0,15) oder Weiche aus" % butt_m)
+	_check(absf(foot_m) < 0.05 or not enabled, "R Fuesse am Boden (tiefster Fuss %.3f m gegen Ruhe, Betrag < 0,05) oder Weiche aus" % foot_m)
 	rifle_proxy.free()
 	compact_proxy.free()
 	rifle.free()
 	compact.free()
 	CAT.rifle_override = -1
+
+
+func _butt_to_shoulder_m(sk: Skeleton3D, weapon: Node3D) -> float:
+	if weapon == null:
+		return 9.0
+	sk.force_update_all_bone_transforms()
+	var socket := weapon.get_parent() as BoneAttachment3D
+	var weapon_global: Transform3D = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(socket.bone_name)) * weapon.transform
+	var low := Vector3(INF, INF, INF)
+	var high := -low
+	for node in weapon.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var rel := weapon.global_transform.affine_inverse() * mi.global_transform
+		for corner in 8:
+			var p := rel * mi.get_aabb().get_endpoint(corner)
+			low = low.min(p)
+			high = high.max(p)
+	var butt: Vector3 = weapon_global * Vector3((low.x + high.x) * 0.5, (low.y + high.y) * 0.5, high.z)
+	var shoulder := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightUpperArm"))).origin
+	return butt.distance_to(shoulder) / 0.2908
+
+
+## Tiefster Fuss (Knochen) gegen seine Ruhehoehe, in Metern (Skelettraum mal Weltskala).
+func _lowest_foot_m(sk: Skeleton3D) -> float:
+	sk.force_update_all_bone_transforms()
+	var now := INF
+	var rest := INF
+	for side in ["Left", "Right"]:
+		var i := sk.find_bone(side + "Foot")
+		now = minf(now, sk.get_bone_global_pose(i).origin.y)
+		rest = minf(rest, sk.get_bone_global_rest(i).origin.y)
+	return (now - rest) * sk.global_basis.get_scale().y / 0.2908
 
 
 ## Stuetzhand: wie weit liegt die linke Hand entlang der Waffe vor der rechten, und wie weit neben der Laufachse
