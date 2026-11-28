@@ -470,6 +470,7 @@ func _check_buildings() -> void:
 	var joined: String = " | ".join(lines)
 	_check(joined.contains("Dreiecke: 8 370 (Soll: –)"), "Eigenschaftsfeld: Dreiecke Ist/Soll (%s)" % joined)
 	_check(joined.contains("Höhe: wirkt 11,0 m hoch"), "Eigenschaftsfeld: Hoehe in Metern")
-	_check(joined.contains("Sperrt im Editor, im Spiel nur Kulisse"), "Eigenschaftsfeld: Sperr-Hinweis fuer Aussenposten")
+	# Seit E4b (dc002cb35) sperren die Aussenposten auch im Einsatz.
+	_check(joined.contains("Sperrt die Grundfläche (Editor und Spiel)"), "Eigenschaftsfeld: Sperr-Hinweis fuer Aussenposten")
 	posten_editor.queue_free()
 	await process_frame
