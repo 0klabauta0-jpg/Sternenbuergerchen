@@ -34,8 +34,8 @@
 			},
 			"sperrt_im_editor": true,
 			"sichtsperre_im_editor": true,
-			"sperrt_im_spiel": false,
-			"sperre_hinweis": "Im Spiel nur Darstellung (outpost_structure_models.json: keine Kollision, keine Sichtsperre); im Editor sperrt die Grundflaeche footprint_m x scale.",
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Im Spiel und im Editor sperrt dieselbe Grundflaeche footprint_m x scale (outpost_structure_models.json, blocks_movement; Spiel: scripts/terrain/outpost_structure_blocking.gd, Paket E4b).",
 			"hoehe_m": 7.49,
 			"hoehe_soll_m": [
 				5.0,
@@ -70,8 +70,8 @@
 			},
 			"sperrt_im_editor": true,
 			"sichtsperre_im_editor": true,
-			"sperrt_im_spiel": false,
-			"sperre_hinweis": "Im Spiel nur Darstellung (outpost_structure_models.json: keine Kollision, keine Sichtsperre); im Editor sperrt die Grundflaeche footprint_m x scale.",
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Im Spiel und im Editor sperrt dieselbe Grundflaeche footprint_m x scale (outpost_structure_models.json, blocks_movement; Spiel: scripts/terrain/outpost_structure_blocking.gd, Paket E4b).",
 			"hoehe_m": 10.78,
 			"hoehe_soll_m": [
 				8.0,
@@ -106,8 +106,8 @@
 			},
 			"sperrt_im_editor": true,
 			"sichtsperre_im_editor": true,
-			"sperrt_im_spiel": false,
-			"sperre_hinweis": "Im Spiel nur Darstellung (outpost_structure_models.json: keine Kollision, keine Sichtsperre); im Editor sperrt die Grundflaeche footprint_m x scale.",
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Im Spiel und im Editor sperrt dieselbe Grundflaeche footprint_m x scale (outpost_structure_models.json, blocks_movement; Spiel: scripts/terrain/outpost_structure_blocking.gd, Paket E4b).",
 			"hoehe_m": 11.02,
 			"hoehe_soll_m": [
 				9.0,

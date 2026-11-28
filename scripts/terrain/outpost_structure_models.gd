@@ -1,6 +1,7 @@
 extends RefCounted
-## Gebaeudemodelle der kleinen Aussenposten (Daten: data/visual/outpost_structure_models.json). Nur Darstellung: kein
-## Kollisionskoerper, keine Sicht-/Deckungssperre, keine Navigation. Die Einsatzansicht ruft build() nach dem Kartenaufbau.
+## Gebaeudemodelle der kleinen Aussenposten (Daten: data/visual/outpost_structure_models.json). Dieses Skript zeichnet nur
+## (kein Kollisionskoerper). Die Sperre fuer Weg und Sicht (Eintraege mit blocks_movement) setzt outpost_structure_blocking.gd
+## beim Laden des Einsatzes. Die Einsatzansicht ruft build() nach dem Kartenaufbau.
 const CONFIG_PATH: String = "res://data/visual/outpost_structure_models.json"
 const NODE_NAME: String = "OutpostStructureModels"
 const PAD_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_outpost_pad.gd")
