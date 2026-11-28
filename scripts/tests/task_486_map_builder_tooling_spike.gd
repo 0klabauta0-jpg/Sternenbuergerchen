@@ -65,7 +65,7 @@ func _test_dictionary_authoring_import() -> void:
 			{"type_id": "spacekit_terrain_road_straight", "grid_position": Vector2i(1, 1), "rotation_degrees": 90.0},
 			{"type_id": "factory_building_a", "grid_position": Vector2i(1, 1), "rotation_degrees": 180.0, "object_scale": 1.6},
 			{"type_id": "nature_ground_dirt_river_tile", "grid_position": Vector2i(2, 1)},
-			{"type_id": "factory_building_b", "grid_position": Vector2i(2, 1), "object_scale": 1.25},
+			{"type_id": "aussenposten_frachtcontainer_01", "grid_position": Vector2i(2, 1), "object_scale": 1.25},
 			{"type_id": "modular_wall", "grid_position": Vector2i(3, 1), "rotation_degrees": 270.0, "object_scale": 1.2},
 		],
 	}))
@@ -89,7 +89,7 @@ func _test_dictionary_authoring_import() -> void:
 	_assert(absf(float(building_on_road.object_scale) - 1.6) <= 0.001, "Object scale imports from authoring data")
 	var building_on_water = map_data.call("get_tile_at_grid", Vector2i(2, 1))
 	_assert(String(building_on_water.type_id) == "nature_ground_dirt_river_tile", "Water tile remains the base type under object")
-	_assert(String(building_on_water.object_type_id) == "factory_building_b", "Building imports over water")
+	_assert(String(building_on_water.object_type_id) == "aussenposten_frachtcontainer_01", "Building imports over water")
 	_assert(String(building_on_water.surface_type) == TERRAIN_TILE_DATA_SCRIPT.SURFACE_WATER, "Object does not reset water surface")
 	var wall_tile = map_data.call("get_tile_at_grid", Vector2i(3, 1))
 	_assert(String(wall_tile.type_id) == "modular_wall", "Structure-like modular wall imports as base type")
@@ -105,7 +105,7 @@ func _test_node_metadata_import() -> void:
 	road.rotation_degrees.y = 90.0
 	root.add_child(road)
 	var prop := Node3D.new()
-	prop.set_meta("sb_type_id", "factory_building_c")
+	prop.set_meta("sb_type_id", "aussenposten_kistenstapel_01")
 	prop.set_meta("sb_grid_position", Vector2i(0, 1))
 	prop.rotation_degrees.y = 45.0
 	prop.scale = Vector3(1.4, 1.4, 1.4)
@@ -118,7 +118,7 @@ func _test_node_metadata_import() -> void:
 	_assert(tile != null, "Node import target tile exists")
 	if tile != null:
 		_assert(String(tile.type_id) == "spacekit_terrain_road_corner", "Node road writes base type")
-		_assert(String(tile.object_type_id) == "factory_building_c", "Node prop writes object layer")
+		_assert(String(tile.object_type_id) == "aussenposten_kistenstapel_01", "Node prop writes object layer")
 		_assert(String(tile.surface_type) == TERRAIN_TILE_DATA_SCRIPT.SURFACE_ROAD, "Node prop preserves road surface")
 		_assert(absf(float(tile.object_rotation_degrees) - 45.0) <= 0.001, "Node transform rotation imports")
 		_assert(absf(float(tile.object_scale) - 1.4) <= 0.001, "Node transform scale imports")

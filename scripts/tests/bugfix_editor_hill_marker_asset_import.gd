@@ -38,11 +38,12 @@ func _test_marker_catalog_labels_and_tooltips() -> void:
 func _test_asset_catalog_imports_and_previews() -> void:
 	var catalog = TERRAIN_TILE_CATALOG_SCRIPT.call("load_from_file")
 	_assert(catalog != null, "Tile catalog loads")
-	_assert(_catalog_group_count(catalog, "space_kit_full") >= 153, "Space Kit complete group exposes imported assets")
-	_assert(_catalog_group_count(catalog, "space_station_full") >= 97, "Space Station complete group exposes imported assets")
+	# Editor E1: Die Palette ist auf die behaltenen Eintraege gekuerzt (Kenney-Komplettsaetze sind weg).
+	_assert(_catalog_group_count(catalog, "space_station") >= 60, "Station group exposes the kept station assets")
+	_assert(_catalog_group_count(catalog, "kisten_fracht") >= 10, "Kisten-und-Fracht group exposes the kept crates and barrels")
 	for type_id in ["wall_straight_se", "cliff_straight_se", "slope_se", "rock_large", "station_wall", "station_floor_panel"]:
 		_assert(catalog.call("get_texture", type_id) != null, "Palette preview resolves texture: %s" % type_id)
-	for type_id in ["spacekit_alien", "spacekit_corridor_wall", "station_set_wall", "station_set_computer_screen"]:
+	for type_id in ["spacekit_barrel", "spacekit_rock_large_a", "station_set_wall", "station_set_computer_screen"]:
 		_assert(bool(catalog.call("has_type", type_id)), "Imported tile type exists: %s" % type_id)
 
 

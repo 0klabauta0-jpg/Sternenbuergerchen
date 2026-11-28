@@ -82,13 +82,14 @@ func _test_editor_palette_contract() -> void:
 	_assert(catalog != null, "Terrain tile catalog loads")
 	if catalog == null:
 		return
-	_assert(_catalog_has_palette_group(catalog, "nature_ground"), "Editor catalog exposes Nature Boden palette group")
+	_assert(_catalog_has_palette_group(catalog, "terrain"), "Editor catalog exposes the Boden palette group (Nature-Boden liegt seit Editor E1 dort)")
+	_assert(String(Dictionary(catalog.call("get_type", "nature_ground_dirt")).get("palette_group", "")) == "terrain", "Nature Boden liegt in der Gruppe Boden")
 	for type_id in ["nature_ground_dirt", "nature_ground_sand_dirt", "nature_ground_rock_dirt", "nature_ground_grass_patch"]:
 		_assert(bool(catalog.call("has_type", type_id)), "Catalog has Nature surface type: %s" % type_id)
 		_assert(bool(catalog.call("preserves_hill_fields_when_applied", type_id)), "Nature surface type preserves hill fields: %s" % type_id)
 
 	var hill_tile = _make_hill_tile(Vector2i.ZERO)
-	hill_tile.object_type_id = "technik_generator_se"
+	hill_tile.object_type_id = "aussenposten_generator_01"
 	hill_tile.cover_value = 45
 	hill_tile.blocks_los = true
 	hill_tile.walkable = false
@@ -97,7 +98,7 @@ func _test_editor_palette_contract() -> void:
 	_assert(String(hill_tile.surface_type) == TERRAIN_TILE_DATA_SCRIPT.SURFACE_SAND, "Nature surface palette writes selected surface_type")
 	_assert(int(hill_tile.height_level) == 2, "Nature surface palette preserves height_level")
 	_assert(String(hill_tile.edge_type) == TERRAIN_TILE_DATA_SCRIPT.EDGE_SLOPE, "Nature surface palette preserves edge_type")
-	_assert(String(hill_tile.object_type_id) == "technik_generator_se", "Nature surface palette preserves object_type_id")
+	_assert(String(hill_tile.object_type_id) == "aussenposten_generator_01", "Nature surface palette preserves object_type_id")
 	_assert(int(hill_tile.cover_value) == 45 and bool(hill_tile.blocks_los) and not bool(hill_tile.walkable), "Nature surface palette preserves cover, LOS and walkable state")
 
 	var legacy_rock_tile = _make_hill_tile(Vector2i(1, 0))

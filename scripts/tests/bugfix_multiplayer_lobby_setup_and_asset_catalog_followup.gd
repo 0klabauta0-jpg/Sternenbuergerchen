@@ -75,10 +75,11 @@ func _test_imported_kit_assets_are_sorted_into_existing_palette_groups() -> void
 	_assert(catalog != null, "Terrain tile catalog loads")
 	if catalog == null:
 		return
-	_assert(String(Dictionary(catalog.call("get_type", "modular_wall")).get("palette_group", "")) == "waende", "Modular wall is sorted into Waende")
-	_assert(String(Dictionary(catalog.call("get_type", "station_set_wall")).get("palette_group", "")) == "waende", "Station-set wall is sorted into Waende")
-	_assert(String(Dictionary(catalog.call("get_type", "spacekit_crater")).get("palette_group", "")) == "crater", "Space Kit crater is sorted into Crater")
-	_assert(String(Dictionary(catalog.call("get_type", "spacekit_meteor")).get("palette_group", "")) == "felsen", "Space Kit meteor is sorted into Felsen")
+	# Editor E1: Waende, Krater und Felsen liegen nun in den Gruppen Station bzw. Gelaende.
+	_assert(String(Dictionary(catalog.call("get_type", "modular_wall")).get("palette_group", "")) == "space_station", "Modular wall is sorted into Station")
+	_assert(String(Dictionary(catalog.call("get_type", "station_set_wall")).get("palette_group", "")) == "space_station", "Station-set wall is sorted into Station")
+	_assert(not catalog.call("has_type", "spacekit_crater"), "Space Kit crater is no longer in the palette catalog")
+	_assert(String(Dictionary(catalog.call("get_type", "spacekit_meteor")).get("palette_group", "")) == "gelaende", "Space Kit meteor is sorted into Gelaende")
 	var floor_entry: Dictionary = Dictionary(catalog.call("get_type", "station_set_floor_panel"))
 	_assert(String(floor_entry.get("palette_group", "")) == "space_station", "Station set floor is sorted into Space Station")
 	_assert(String(floor_entry.get("placement_layer", "")) == "terrain", "Station set floor paints as terrain")
