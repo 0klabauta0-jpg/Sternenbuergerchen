@@ -57,7 +57,12 @@
 	"blaster_attachment": {"socket_name": "RightHandSocket", "offset": [-0.0017, 0.0286, 0.0027], "rotation_degrees": [67.73, 84.28, -3.24], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.3, 0.7], "bone_name_hint": "RightHand"},
 	"back_attachment": {"socket_name": "BackSocket", "offset": [-0.0301, -0.0116, -0.0382], "rotation_degrees": [69.22, 89.24, -130.96], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.5, 0.5], "bone_name_hint": "UpperChest"},
 	"back_attachment_loadouts": ["rocket_launcher"],
-	"weapon_length_m": {"standard_rifle": 0.85, "compact_blaster": 0.55, "medictool_blaster": 0.35, "heavy_blaster": 1.05, "sniper_rifle": 1.2, "rocket_launcher": 1.15},
+	"weapon_length_m": {"standard_rifle": 0.85, "compact_blaster": 0.45, "medictool_blaster": 0.35, "heavy_blaster": 0.8, "sniper_rifle": 1.2, "rocket_launcher": 0.8},
+	"loadout_models": {
+		"standard_rifle": {"blaster_path": "res://Assets/used/npc/blaster_kit/models/blaster-f.glb", "muzzle_mesh_local_position": [0.0, 0.0825, -0.655], "muzzle_provenance": "blaster-f GLB primary mesh negative-Z barrel front (wie compact_blaster in npc_unit_visual_mapping.json)"},
+		"compact_blaster": {"blaster_path": "res://Assets/used/npc/blaster_kit/models/blaster-a.glb", "muzzle_mesh_local_position": [0.0, 0.0795, -0.37], "muzzle_provenance": "blaster-a GLB primary mesh negative-Z front-face center (wie standard_rifle in npc_unit_visual_mapping.json)"}
+	},
+	"weapon_note": "S6-Fix: In echter Laenge wirkte blaster-a (Kenney-Pistole, Hoehe/Laenge 0,57) als 0,85-m-Gewehr wie eine Kiste. Fuer die Tripo-Figuren daher Gewehr = blaster-f (schlank, 0,34), Kompakt = blaster-a als 0,45-m-Waffe; schwerer Blaster (blaster-p, 0,43) und Raketenwerfer (0,43) auf 0,8 m, damit kein Querschnitt ueber 0,35 m kommt (Pruefer D). Lila/Flieder ist die echte Kenney-Farbtafel (colormap.png), keine fehlende Textur.",
 	"default_weapon_length_m": 0.85,
 	"team_material": {
 		"enabled": true,

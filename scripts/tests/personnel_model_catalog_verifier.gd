@@ -14,6 +14,8 @@ const TEST_UNIT := preload("res://scripts/npc/test_unit.gd")
 const MAP_DATA: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
 const TARGET_HEIGHT := 0.5235
 const HEIGHT_TOLERANCE := 0.008
+## Hoehe/Breite einer Waffe hoechstens so viel (Meter); blaster-a als 0,85-m-Gewehr hatte 0,48 (S6: "Kiste").
+const MAX_WEAPON_CROSS_M := 0.35
 const CORE_BONES: PackedStringArray = ["Hips", "Spine", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]
 const STRIPE_BONES: PackedStringArray = ["LeftShoulder", "RightShoulder", "LeftUpperArm", "RightUpperArm", "UpperChest", "Chest"]
 
@@ -67,6 +69,8 @@ func _run_view_sections() -> void:
 		_section_e(view, armor_id)
 	for armor_id in CAT.ARMOR_IDS:
 		_section_j(view, armor_id)
+	for weapon_id in ["medictool", "rail_gun", "sniper", "rocket_launcher"]:
+		_section_k(view, weapon_id)
 	await _section_f()
 	_section_g(view)
 	await _section_h()
@@ -130,12 +134,27 @@ func _section_d(view: Node, armor_id: String, friendly: bool) -> void:
 	var wanted_m: float = float(weapon.get_meta("unit_weapon_length_m", -1.0)) if weapon != null else -1.0
 	var measured_m: float = _weapon_world_length(weapon) / 0.2908 if weapon != null else -1.0
 	_check(wanted_m > 0.0 and absf(measured_m - wanted_m) <= wanted_m * 0.15, "D %s Waffe in echter Laenge %.2f m (gemessen %.2f m, +-15 %%)" % [tag, wanted_m, measured_m])
+	var cross_m: float = _weapon_cross_section(weapon) / 0.2908 if weapon != null else 99.0
+	_check(cross_m <= MAX_WEAPON_CROSS_M, "D %s Waffe schlank, keine Kiste: Querschnitt %.2f m <= %.2f m (%s)" % [tag, cross_m, MAX_WEAPON_CROSS_M, String(weapon.name) if weapon != null else "-"])
 	proxy.free()
 	actor.free()
 
 
 ## Laengste Achse der Waffe in Welteinheiten (Netz-Grenzen im Waffenraum mal Weltskalierung).
 func _weapon_world_length(weapon: Node3D) -> float:
+	var size := _weapon_world_size(weapon)
+	return maxf(size.x, maxf(size.y, size.z))
+
+
+## Zweitgroesste Achse (Hoehe oder Breite) in Welteinheiten.
+func _weapon_cross_section(weapon: Node3D) -> float:
+	var size := _weapon_world_size(weapon)
+	var axes: Array = [size.x, size.y, size.z]
+	axes.sort()
+	return float(axes[1])
+
+
+func _weapon_world_size(weapon: Node3D) -> Vector3:
 	var low := Vector3(INF, INF, INF)
 	var high := -low
 	for node in weapon.find_children("*", "MeshInstance3D", true, false):
@@ -146,8 +165,29 @@ func _weapon_world_length(weapon: Node3D) -> float:
 			var p := rel * box.get_endpoint(corner)
 			low = low.min(p)
 			high = high.max(p)
-	var size := (high - low) * weapon.global_basis.get_scale().x
-	return maxf(size.x, maxf(size.y, size.z))
+	return (high - low) * weapon.global_basis.get_scale().x
+
+
+# ------------------------------------------------------------------ K weitere Ausruestungen
+
+## Sanitaeter, schwerer Blaster, Scharfschuetze, Raketenwerfer: echte Laenge und schlanker Querschnitt.
+func _section_k(view: Node, weapon_id: String) -> void:
+	# Schwerer Blaster nur ueber eine feste Einheit (enemy_echo, data/npc_unit_visual_mapping.json unit_ids).
+	var actor := _make_actor("enemy_echo" if weapon_id == "rail_gun" else "pmc_k_%s" % weapon_id, "medium", weapon_id != "rail_gun")
+	actor.weapon_1_id = weapon_id
+	actor.weapon_2_id = weapon_id
+	root.add_child(actor)
+	var proxy: Node3D = view.call("_create_unit_proxy", actor)
+	root.add_child(proxy)
+	var weapon: Node3D = view.call("_find_unit_blaster_visual_node", proxy)
+	var wanted_m: float = float(weapon.get_meta("unit_weapon_length_m", -1.0)) if weapon != null else -1.0
+	var measured_m: float = _weapon_world_length(weapon) / 0.2908 if weapon != null else -1.0
+	var cross_m: float = _weapon_cross_section(weapon) / 0.2908 if weapon != null else 99.0
+	print("WAFFE weapon=%s modell=%s laenge_m=%.2f querschnitt_m=%.2f sockel=%s" % [weapon_id, String(weapon.name) if weapon != null else "-", measured_m, cross_m, String(weapon.get_meta("attachment_socket", "")) if weapon != null else "-"])
+	_check(wanted_m > 0.0 and absf(measured_m - wanted_m) <= wanted_m * 0.15, "K %s Waffe in echter Laenge %.2f m (gemessen %.2f m)" % [weapon_id, wanted_m, measured_m])
+	_check(cross_m <= MAX_WEAPON_CROSS_M, "K %s Waffe schlank: Querschnitt %.2f m <= %.2f m" % [weapon_id, cross_m, MAX_WEAPON_CROSS_M])
+	proxy.free()
+	actor.free()
 
 
 # ------------------------------------------------------------------ E Zielhaltung je Stufe
@@ -184,7 +224,8 @@ func _section_e(view: Node, armor_id: String) -> void:
 	var head_ratio := ((sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))).origin.y - base.y) / TARGET_HEIGHT
 	print("ANKER_PRUEF armor=%s muzzle_forward_dot=%.3f muzzle_height_ratio=%.3f head_ratio=%.3f" % [armor_id, dot, height_ratio, head_ratio])
 	_check(dot > 0.5, "E %s Muendung vor der Figur (dot %.2f > 0,5)" % [armor_id, dot])
-	_check(height_ratio >= 0.55 and height_ratio <= 0.85, "E %s Muendung auf Brust-/Schulterhoehe 55-85 %% (%.0f %%)" % [armor_id, height_ratio * 100.0])
+	# Pistolen-Anschlag: Waffe auf Schulter- bis Augenhoehe (82-86 % je nach Waffe), daher bis 90 %.
+	_check(height_ratio >= 0.55 and height_ratio <= 0.90, "E %s Muendung auf Brust- bis Augenhoehe 55-90 %% (%.0f %%)" % [armor_id, height_ratio * 100.0])
 	_check(head_ratio >= 0.80 and head_ratio <= 0.95, "E %s Kopfanker (Knochen Head) bei 80-95 %% der Hoehe (%.0f %%)" % [armor_id, head_ratio * 100.0])
 	# Gewehr-Ersatz (S8): Stuetzhand an der Waffe (seitlich wie task_344: Skelettraum-x unter 0,035).
 	var left_hand := sk.get_bone_global_pose(sk.find_bone("LeftHand")).origin

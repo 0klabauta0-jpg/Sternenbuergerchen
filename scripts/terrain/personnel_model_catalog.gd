@@ -171,6 +171,7 @@ static func resolve_entry(entry: Dictionary, armor_id: String, friendly: bool, p
 	result.erase("helmet_attachment")
 	result["sockets"] = _merge(Dictionary(data.get("sockets", {})), Dictionary(model.get("sockets", {})))
 	if result.has("blaster_path") and not bool(result.get("weapon_visual_disabled", false)):
+		_apply_loadout_model(result)
 		result["blaster_attachment"] = _resolve_blaster_attachment(result, model, previous_blaster_attachment)
 	result["animation_clip_map"] = Dictionary(data.get("clips", {})).duplicate(true)
 	result["sanitize_heading_tracks"] = bool(data.get("sanitize_heading_tracks", false))
@@ -179,6 +180,24 @@ static func resolve_entry(entry: Dictionary, armor_id: String, friendly: bool, p
 	result["team_material"] = Dictionary(data.get("team_material", {})).duplicate(true)
 	result["team_friendly"] = friendly
 	return result
+
+
+## Waffenmodell je Ausruestung fuer die Tripo-Figuren (loadout_models): in echter Laenge wirkt das Kenney-Modell
+## blaster-a (eigentlich eine Pistole, Hoehe/Laenge 0,57) als Gewehr wie eine Kiste. Die Muendung gehoert zum
+## Modell: ohne eigene Angabe wird die alte entfernt.
+static func _apply_loadout_model(entry: Dictionary) -> void:
+	var loadout := String(entry.get("resolved_visual_loadout_id", entry.get("visual_loadout_id", ""))).strip_edges().to_lower()
+	var override: Dictionary = Dictionary(Dictionary(_data().get("loadout_models", {})).get(loadout, {}))
+	var path := String(override.get("blaster_path", "")).strip_edges()
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return
+	entry["blaster_path"] = path
+	if override.has("muzzle_mesh_local_position"):
+		entry["muzzle_mesh_local_position"] = override["muzzle_mesh_local_position"]
+		entry["muzzle_provenance"] = String(override.get("muzzle_provenance", ""))
+	else:
+		entry.erase("muzzle_mesh_local_position")
+		entry.erase("muzzle_provenance")
 
 
 static func _resolve_blaster_attachment(entry: Dictionary, model: Dictionary, previous: Dictionary) -> Dictionary:
