@@ -13,6 +13,7 @@ const FUNK_SAETZE_SCRIPT: GDScript = preload("res://scripts/tactical/funk_saetze
 const COMBAT_DECISION_INTERVAL_TICKS: int = COMBAT_CADENCE_SCRIPT.DECISION_INTERVAL_TICKS
 const SUPPRESSION_MATH_SCRIPT: GDScript = preload("res://scripts/tactical/suppression_math.gd")
 const SUPPRESSION_TRACKER_SCRIPT: GDScript = preload("res://scripts/tactical/suppression_tracker.gd")
+const PERSONALITY_EFFECTS_SCRIPT: GDScript = preload("res://scripts/meta/personality_effects.gd")
 const HEX_GRID_SCRIPT: GDScript = preload("res://scripts/terrain/hex_grid.gd")
 ## Befehlsart oder Quelle, deren Zweck Deckung oder Rueckzug ist: nie als Vorruecken gesperrt.
 const SUPPRESSION_SAFE_MOVE_TYPES: PackedStringArray = ["retreat", "seek_cover", "fall_back", "disengage", "enemy_limbo_cover"]
@@ -2631,7 +2632,7 @@ func _ammo_enemy_without_ammo_seeks_cover(simulation_root: Node, enemy, unit_id:
 			return
 		_ammo_empty_enemy_settle(simulation_root, unit_id, state)
 		return
-	if _get_enemy_limbo_cover_score(enemy) >= enemy_limbo_cover_min_cover_score:
+	if _get_enemy_limbo_cover_score(enemy) >= _enemy_limbo_cover_min_score_for(enemy):
 		_ammo_empty_enemy_settle(simulation_root, unit_id, state)
 		return
 	if _enemy_limbo_cover_on_cooldown(unit_id):
@@ -6642,7 +6643,7 @@ func _try_enqueue_enemy_limbo_behavior(simulation_root: Node, enemy) -> bool:
 		"has_patrol": _enemy_limbo_has_patrol(unit_id),
 		"should_seek_cover": _enemy_limbo_should_seek_cover(enemy, has_contact, unit_id),
 		"cover_score": cover_score,
-		"cover_min_score": enemy_limbo_cover_min_cover_score,
+		"cover_min_score": _enemy_limbo_cover_min_score_for(enemy),
 		"seek_cover_action": Callable(self, "_try_enqueue_enemy_limbo_cover_move").bind(simulation_root, enemy),
 		"contact_hold_action": Callable(self, "_try_enqueue_enemy_limbo_contact_hold").bind(simulation_root, enemy),
 		"patrol_action": Callable(self, "_try_enqueue_enemy_patrol_move").bind(simulation_root, enemy),
@@ -6692,7 +6693,7 @@ func _enemy_limbo_should_seek_cover(enemy, has_contact: bool, unit_id: String) -
 		return false
 	if _enemy_limbo_cover_on_cooldown(unit_id):
 		return false
-	if _get_enemy_limbo_cover_score(enemy) >= enemy_limbo_cover_min_cover_score:
+	if _get_enemy_limbo_cover_score(enemy) >= _enemy_limbo_cover_min_score_for(enemy):
 		return false
 	var terrain_registry = _get_terrain_registry()
 	return terrain_registry != null and terrain_registry.has_method("get_walkable_cover_tiles_in_radius")
@@ -6764,6 +6765,11 @@ func _build_enemy_limbo_cover_target(enemy) -> Vector2:
 		best_score = score
 		best_position = tile_position
 	return best_position
+
+
+## Funk Paket 4: ab welcher Deckungswertung ein Gegner Deckung sucht. Vorsichtige verlangen mehr (suchen frueher), Draufgaenger weniger.
+func _enemy_limbo_cover_min_score_for(enemy) -> int:
+	return roundi(float(enemy_limbo_cover_min_cover_score) * PERSONALITY_EFFECTS_SCRIPT.unit_factor(enemy, "deckung_frueh", friendly_team_id))
 
 
 func _get_enemy_limbo_cover_score(enemy) -> int:
@@ -7409,7 +7415,11 @@ func _step_suppression_group(key: String, members: Array) -> void:
 		if tactical_controller != null and tactical_controller.has_method("is_suppression_ignored_for_fireteam"):
 			ignored = bool(tactical_controller.call("is_suppression_ignored_for_fireteam", fireteam_id))
 	_suppression_ignored_by_key[key] = ignored
-	_suppression_tracker.step(key, clampf(leadership, 0.0, 1.0), stability, decay_factor, threshold_factor)
+	# Funk Paket 4: Truppwert der Persoenlichkeit (Fuehrer zur Haelfte). Schwelle = wann der Trupp festgenagelt wird und den
+	# Plan abbricht (Draufgaenger spaeter, Vorsichtige frueher); Aufbau = wie schnell Beschuss die Moral drueckt (Brummbaer langsamer).
+	threshold_factor *= PERSONALITY_EFFECTS_SCRIPT.squad_value(members, leader, "rueckzug_schwelle", false, friendly_team_id)
+	var gain_factor: float = PERSONALITY_EFFECTS_SCRIPT.squad_value(members, leader, "beschuss_moral", false, friendly_team_id)
+	_suppression_tracker.step(key, clampf(leadership, 0.0, 1.0), stability, decay_factor, threshold_factor, gain_factor)
 
 
 ## Fuehrer der Gruppe: der amtierende Fireteam-Fuehrer, sonst die Einheit mit der hoechsten Fuehrung (bei Gleichstand die kleinere ID).
@@ -7484,12 +7494,15 @@ func _suppression_overwatch_slot_open(unit, ready_snapshot: Dictionary) -> bool:
 ## Regel 8: Tempofaktor 0..1 fuer einen laufenden Befehl. "Zum Feind" = das Ziel des Befehls liegt naeher am naechsten
 ## Gegner der Einheit als ihre jetzige Position; ohne Gegner oder ohne Ziel gilt "nicht zum Feind".
 func get_suppression_move_factor(unit, cmd: Dictionary) -> float:
+	# Funk Paket 4: Persoenlichkeit macht Marsch- und Angriffsbefehle schneller (Draufgaenger) oder langsamer (Vorsichtig);
+	# Deckung und Rueckzug bleiben davon unberuehrt. Der Wert darf ueber 1,0 liegen (SimulationRoot klemmt auf 0..2).
+	var advance_factor: float = PERSONALITY_EFFECTS_SCRIPT.advance_speed_factor(unit, cmd, friendly_team_id)
 	if _suppression_tracker == null or not _suppression_tracker.any_active():
-		return 1.0
+		return advance_factor
 	var level: int = get_suppression_level_for_unit(unit)
 	if level <= 0:
-		return 1.0
-	return SUPPRESSION_MATH_SCRIPT.move_factor(_suppression_rules, level, _suppression_move_is_toward_enemy(unit, cmd))
+		return advance_factor
+	return SUPPRESSION_MATH_SCRIPT.move_factor(_suppression_rules, level, _suppression_move_is_toward_enemy(unit, cmd)) * advance_factor
 
 
 ## Bewegungen, deren Zweck Deckung oder Rueckzug ist, gelten nie als Vorruecken (beide Seiten): Befehlsart oder Quelle

@@ -5,6 +5,7 @@ const FIRETEAM_COHESION_RESOLVER_SCRIPT: GDScript = preload("res://scripts/meta/
 const ROSTER_RELATIONSHIP_MODEL_SCRIPT: GDScript = preload("res://scripts/meta/roster_relationship_model.gd")
 const NPC_RANK_BADGE_RESOLVER_SCRIPT: GDScript = preload("res://scripts/meta/npc_rank_badge_resolver.gd")
 const FIRETEAM_BEHAVIOR_RESOLVER_SCRIPT: GDScript = preload("res://scripts/tactical/fireteam_behavior_resolver.gd")
+const PERSONALITY_EFFECTS_SCRIPT: GDScript = preload("res://scripts/meta/personality_effects.gd")
 
 const PROGRESSION_SCHEMA_VERSION: int = 1
 const MAX_MISSION_HISTORY_ENTRIES: int = 12
@@ -263,6 +264,9 @@ static func _apply_deployed_unit_progression(unit: Dictionary, mission_context: 
 	if is_downed:
 		morale_delta -= 0.040
 	morale_delta += float(Dictionary(cohesion_snapshot.get("gameplay_modifiers", {})).get("morale_delta", 0.0))
+	# Funk Paket 4: Brummbaer verlieren Moral langsamer; die Persoenlichkeit steht im Feld "personality" der Person.
+	var unit_personality: String = String(updated_unit.get("personality", ""))
+	morale_delta = PERSONALITY_EFFECTS_SCRIPT.scale_morale_delta(unit_personality, morale_delta)
 	morale_delta = clampf(morale_delta, -0.060, 0.060)
 
 	var frustration_delta: float = -0.012 if is_success else 0.012
@@ -273,6 +277,8 @@ static func _apply_deployed_unit_progression(unit: Dictionary, mission_context: 
 	var coordination_modifier: float = float(Dictionary(cohesion_snapshot.get("gameplay_modifiers", {})).get("coordination_modifier", 0.0))
 	if coordination_modifier < 0.0:
 		frustration_delta += absf(coordination_modifier) * 0.60
+	# Funk Paket 4: Frust steigt bei Brummbaeren schneller, bei Spassvoegeln langsamer (nur der Anstieg).
+	frustration_delta = PERSONALITY_EFFECTS_SCRIPT.scale_frustration_delta(unit_personality, frustration_delta)
 	frustration_delta = clampf(frustration_delta, -0.035, 0.075)
 
 	progression["xp"] = clampi(int(progression.get("xp", 0)) + xp_delta, 0, 999)

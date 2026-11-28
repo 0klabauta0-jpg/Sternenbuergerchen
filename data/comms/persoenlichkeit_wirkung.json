@@ -1,0 +1,43 @@
+{
+	"purpose": "Wirkung der Persönlichkeit im Handeln (Funk Paket 4). Alle Stärken stehen nur hier. Faktoren gelten als Malnehmer (1,0 = keine Änderung), Zuschläge als Summand. Gelesen von scripts/meta/personality_effects.gd. Feste Zahlen, kein Würfeln: gleiche Eingabe ergibt gleiches Ergebnis. Eine Person ohne Persönlichkeit (leeres Feld) bleibt neutral.",
+	"truppwert": {
+		"fuehrer_anteil": 0.5,
+		"beschreibung": "Der Truppführer zählt zur Hälfte, die übrigen lebenden Mitglieder teilen sich die andere Hälfte. Ist nur einer am Leben, zählt er ganz."
+	},
+	"schluessel": {
+		"funkguete": "Malnehmer auf die Klarheit des Funks des Truppführers (communication_clarity).",
+		"befehlstreue": "Malnehmer auf die Disziplin des Truppführers (hält Befehle genau).",
+		"vorruecken_tempo": "Malnehmer auf das Tempo bei Marsch- und Angriffsbefehlen (nicht bei Deckung oder Rückzug).",
+		"rueckzug_schwelle": "Malnehmer auf die Schwellen der Unterdrückungsstufen im Trupp. Größer = hält mehr Beschuss aus, der Rückzug (Festgenagelt, Plan unterbrochen) kommt später.",
+		"deckung_frueh": "Malnehmer: Größer = sucht früher Deckung (verlangt bessere Deckung am Platz, nimmt schon kleinen Gewinn mit). Kleiner = später.",
+		"beschuss_moral": "Malnehmer auf den Aufbau der Unterdrückung durch Beschuss (Moral fällt unter Feuer). Kleiner = Moral fällt langsamer.",
+		"moral_bonus": "Zuschlag auf die Moral des Trupps im Einsatz (0 bis 1).",
+		"frust_anstieg": "Malnehmer auf den Anstieg der Frustration nach einem Einsatz (nur wenn sie steigt).",
+		"moral_abfall": "Malnehmer auf das Absinken der Moral nach einem Einsatz (nur wenn sie sinkt)."
+	},
+	"typen": {
+		"profi": {
+			"funkguete": 1.10,
+			"befehlstreue": 1.10
+		},
+		"draufgaenger": {
+			"vorruecken_tempo": 1.15,
+			"rueckzug_schwelle": 1.15,
+			"deckung_frueh": 0.85
+		},
+		"vorsichtig": {
+			"deckung_frueh": 1.15,
+			"rueckzug_schwelle": 0.85,
+			"vorruecken_tempo": 0.90
+		},
+		"spassvogel": {
+			"moral_bonus": 0.05,
+			"frust_anstieg": 0.90
+		},
+		"brummbaer": {
+			"frust_anstieg": 1.10,
+			"beschuss_moral": 0.85,
+			"moral_abfall": 0.85
+		}
+	}
+}

@@ -7745,7 +7745,8 @@ func _extract_move_speed_factor(cmd: Dictionary, unit) -> float:
 		move_speed_factor = maxf(float(unit.call("get_move_speed_factor")), 0.0)
 
 	if _movement_suppression_provider.is_valid() and unit != null:
-		move_speed_factor *= clampf(float(_movement_suppression_provider.call(unit, cmd)), 0.0, 1.0)
+		# 0..2: Unterdrueckung bremst (unter 1,0), die Persoenlichkeit (Funk Paket 4) darf das Vorruecken auch beschleunigen.
+		move_speed_factor *= clampf(float(_movement_suppression_provider.call(unit, cmd)), 0.0, 2.0)
 	return move_speed_factor * _extract_unit_speed_multiplier(unit)
 
 

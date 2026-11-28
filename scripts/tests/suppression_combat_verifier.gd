@@ -70,6 +70,8 @@ class NPC extends Node2D:
 	func get_fire_status() -> String: return String(command.get("fire_status")) if command != null else rs.fire_status
 	func get_leadership_skill() -> float: return leadership
 	func get_trait_ids() -> PackedStringArray: return traits
+	## Funk Paket 4: Profi wirkt weder auf Unterdrueckung noch auf Deckung oder Tempo; der Pruefer prueft die Rechnung, nicht die Persoenlichkeit.
+	func get_personality() -> String: return "profi"
 	func get_runtime_status(): return rs
 	func get_attack_bonus() -> float: return rs.attack_bonus
 	func get_cover_score() -> float: return rs.cover_score
