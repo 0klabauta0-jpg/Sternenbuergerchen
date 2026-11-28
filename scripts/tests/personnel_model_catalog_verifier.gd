@@ -11,6 +11,7 @@ const TOOLS := preload("res://scripts/tests/figur_retarget_tools.gd")
 const VIEW := preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const PREVIEW := preload("res://scripts/ui/components/personnel_body_preview.gd")
 const TEST_UNIT := preload("res://scripts/npc/test_unit.gd")
+const MAP_DATA: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
 const TARGET_HEIGHT := 0.5235
 const HEIGHT_TOLERANCE := 0.008
 const CORE_BONES: PackedStringArray = ["Hips", "Spine", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]
@@ -64,6 +65,7 @@ func _run_view_sections() -> void:
 			_section_d(view, armor_id, friendly)
 	for armor_id in CAT.ARMOR_IDS:
 		_section_e(view, armor_id)
+	await _section_f()
 	_section_g(view)
 	await _section_h()
 	view.free()
@@ -184,6 +186,48 @@ func _section_e(view: Node, armor_id: String) -> void:
 	_check(head_ratio >= 0.80 and head_ratio <= 0.95, "E %s Kopfanker (Knochen Head) bei 80-95 %% der Hoehe (%.0f %%)" % [armor_id, head_ratio * 100.0])
 	proxy.free()
 	actor.free()
+
+
+# ------------------------------------------------------------------ F Ruestungswechsel im Einsatz
+
+func _find_proxy(node: Node, unit_id: String) -> Node3D:
+	if node is Node3D and String(node.get_meta("unit_id", "")) == unit_id and node.has_meta("unit_model_scale"):
+		return node as Node3D
+	for child in node.get_children():
+		var found := _find_proxy(child, unit_id)
+		if found != null:
+			return found
+	return null
+
+
+func _section_f() -> void:
+	var map_data = MAP_DATA.call("create_empty", "pmc_f_map", Vector2i(4, 4), Vector2.ZERO, 64.0, 32.0, 2)
+	var terrain_view: Node = VIEW.new()
+	root.add_child(terrain_view)
+	terrain_view.call("configure_from_map", map_data)
+	var actor := _make_actor("pmc_f_unit", "suit", true)
+	actor.global_position = Vector2(64.0, 64.0)
+	root.add_child(actor)
+	terrain_view.call("set_unit_nodes", [actor])
+	for i in 8:
+		await process_frame
+	var before := _find_proxy(terrain_view, "pmc_f_unit")
+	var before_position := before.position if before != null else Vector3.INF
+	var before_rotation := before.rotation_degrees.y if before != null else 0.0
+	var before_clip := String(before.get_meta("unit_visual_animation_name", "")) if before != null else ""
+	var before_armor := String(before.get_meta("unit_model_armor_id", "")) if before != null else ""
+	var before_id := before.get_instance_id() if before != null else 0
+	actor.armor_id = "heavy"
+	for i in 4:
+		await process_frame
+	var after := _find_proxy(terrain_view, "pmc_f_unit")
+	_check(before_armor == "suit" and after != null and after.get_instance_id() != before_id and String(after.get_meta("unit_model_armor_id", "")) == "heavy", "F Ruestungswechsel suit -> heavy tauscht die ganze Figur")
+	_check(after != null and bool(after.get_meta("unit_proxy_carry_applied", false)), "F Neuaufbau uebernimmt den Laufzeitstand der alten Figur")
+	_check(after != null and after.position.distance_to(before_position) < 0.01 and absf(wrapf(after.rotation_degrees.y - before_rotation, -180.0, 180.0)) < 1.0, "F Figur bleibt an Ort und Drehung (Abstand %.4f)" % (after.position.distance_to(before_position) if after != null else -1.0))
+	_check(after != null and not before_clip.is_empty() and String(after.get_meta("unit_visual_animation_name", "")) == before_clip, "F Clip laeuft weiter (%s)" % before_clip)
+	terrain_view.queue_free()
+	actor.queue_free()
+	await process_frame
 
 
 # ------------------------------------------------------------------ G Rueckfall

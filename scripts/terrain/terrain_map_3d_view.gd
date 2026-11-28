@@ -13347,6 +13347,11 @@ func _sync_unit_proxies(force_rebuild: bool = false, delta: float = -1.0) -> voi
 		if proxy == null or force_rebuild or not is_instance_valid(proxy) or visual_signature_changed:
 			if _dynamic_relevant_unit_by_id.has(unit_id):
 				dynamic_structural_change = true
+			# Tripo-Soldaten: Ruestungswechsel baut die Figur neu - Stand (Ort, Drehung, Nachlauf, Clip) mitnehmen,
+			# sonst springt sie. Nur mit eingeschalteten Tripo-Figuren; der Kenney-Weg bleibt unveraendert.
+			var carry: Dictionary = {}
+			if visual_signature_changed and not force_rebuild and proxy != null and is_instance_valid(proxy) and PERSONNEL_MODELS.is_enabled():
+				carry = _capture_unit_proxy_carry_state(proxy)
 			if proxy != null and is_instance_valid(proxy):
 				proxy.queue_free()
 			_unit_proxy_runtime_by_id.erase(unit_id)
@@ -13354,6 +13359,8 @@ func _sync_unit_proxies(force_rebuild: bool = false, delta: float = -1.0) -> voi
 			proxy = _create_unit_proxy(unit)
 			proxy.name = "UnitProxy_%s" % unit_id
 			_unit_root.add_child(proxy)
+			if not carry.is_empty():
+				_apply_unit_proxy_carry_state(proxy, carry)
 			_unit_proxies_by_id[unit_id] = proxy
 			_cache_unit_proxy_runtime(unit_id, proxy, unit_visual_signature, visual_input_signature)
 			_unit_proxy_rebuild_count += 1
@@ -13705,6 +13712,42 @@ func _build_unit_visual_signature(unit: Node) -> String:
 	for weapon_id in _get_unit_visual_weapon_ids(unit):
 		parts.append("weapon:%s" % String(weapon_id))
 	return "|".join(parts)
+
+
+## Laufzeit-Metas der Figur, die ein Neuaufbau (Ruestungswechsel, Tripo-Soldaten) uebernimmt.
+const UNIT_PROXY_CARRY_META_KEYS: PackedStringArray = [
+	"unit_motion_initialized", "last_world_position", "last_rotation_y", "unit_motion_velocity", "unit_motion_speed",
+	"unit_motion_direction", "unit_anim_phase_applied", "unit_anim_base_speed", "unit_visual_animation_name",
+]
+
+
+func _capture_unit_proxy_carry_state(old_proxy: Node3D) -> Dictionary:
+	var state: Dictionary = {"position": old_proxy.position, "rotation_y": old_proxy.rotation_degrees.y}
+	for key in UNIT_PROXY_CARRY_META_KEYS:
+		if old_proxy.has_meta(key):
+			state[key] = old_proxy.get_meta(key)
+	var player: AnimationPlayer = _find_unit_visual_animation_player(old_proxy)
+	if player != null and not String(player.current_animation).is_empty():
+		state["anim"] = String(player.current_animation)
+		state["anim_pos"] = player.current_animation_position
+	return state
+
+
+func _apply_unit_proxy_carry_state(proxy: Node3D, state: Dictionary) -> void:
+	proxy.position = Vector3(state.get("position", proxy.position))
+	proxy.rotation_degrees.y = float(state.get("rotation_y", proxy.rotation_degrees.y))
+	for key in UNIT_PROXY_CARRY_META_KEYS:
+		if state.has(key):
+			proxy.set_meta(key, state[key])
+	var player: AnimationPlayer = _find_unit_visual_animation_player(proxy)
+	var clip: String = String(state.get("anim", ""))
+	if player != null and not clip.is_empty() and player.has_animation(clip):
+		player.play(clip, 0.0)
+		player.seek(minf(float(state.get("anim_pos", 0.0)), player.current_animation_length), true)
+	elif proxy.has_meta("unit_visual_animation_name"):
+		# Sonst haelt death_already_played (_update_unit_visual_animation) eine Ruhepose fest.
+		proxy.remove_meta("unit_visual_animation_name")
+	proxy.set_meta("unit_proxy_carry_applied", true)
 
 
 func _build_unit_visual_input_signature(unit: Node) -> String:
