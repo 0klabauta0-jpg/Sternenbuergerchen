@@ -25,6 +25,8 @@ const FRONTIER_ROAD_DECK_SCRIPT: GDScript = preload("res://scripts/terrain/front
 const CLIFF_DETAIL_MAX_TILES: int = 20000
 const FRONTIER_REFERENCE_DRESSING_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_reference_dressing.gd")
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
+# Tripo-Soldaten je Ruestungsstufe (nur Darstellung); Rueckfall auf Kenney ueber data/visual/personnel_tripo_soldiers.json.
+const PERSONNEL_MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
 
 const VIEWPORT_CONTAINER_NAME: String = "ViewportContainer"
 const VIEWPORT_NAME: String = "SubViewport"
@@ -299,6 +301,19 @@ const UNIT_AIM_POSE_UPPER_BODY_BONES: PackedStringArray = [
 	"RightHandIndex2",
 	"LeftHandIndex3",
 	"RightHandIndex3",
+	# Humanoid-Profilnamen der Tripo-Soldaten (Kenney hat diese Knochen nicht, dort ohne Wirkung).
+	"LeftUpperArm",
+	"RightUpperArm",
+	"LeftLowerArm",
+	"RightLowerArm",
+	"LeftThumbProximal",
+	"RightThumbProximal",
+	"LeftThumbDistal",
+	"RightThumbDistal",
+	"LeftIndexIntermediate",
+	"RightIndexIntermediate",
+	"LeftIndexDistal",
+	"RightIndexDistal",
 ]
 const UNIT_SHOOT_UPPER_BODY_BONE_HINTS: PackedStringArray = [
 	"spine",
@@ -314,6 +329,7 @@ const UNIT_SHOOT_UPPER_BODY_BONE_HINTS: PackedStringArray = [
 	"middle",
 	"ring",
 	"pinky",
+	"little",  # Humanoid-Profil (Tripo-Soldaten): LeftLittleProximal ...
 ]
 const UNIT_LOCOMOTION_HEADING_ANIMATION_NAMES: PackedStringArray = [
 	"walk",
@@ -14142,7 +14158,21 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 			model_root.rotation_degrees.y = _get_unit_model_root_rotation_y(unit_visual_entry)
 			root.set_meta("unit_model_scale", model_scale)
 			root.set_meta("unit_model_root_rotation_y_degrees", model_root.rotation_degrees.y)
-			var material_applied: bool = _apply_unit_visual_material(model_instance, unit_visual_entry)
+			var is_tripo_soldier: bool = String(unit_visual_entry.get("model_family", "")) == PERSONNEL_MODELS.FAMILY
+			# Tripo: Team-Material (Freund/Feind) statt Portraet-Shader, der nicht auf die Tripo-UV passt.
+			# Ohne Team-Material bleibt das Tripo-Originalmaterial (kein Fehler, die Teamscheibe zeigt Freund/Feind).
+			var material_applied: bool = true
+			if is_tripo_soldier:
+				PERSONNEL_MODELS.apply_team_material(model_instance, unit_visual_entry, _get_unit_team_id(unit) == "team_alpha")
+			else:
+				material_applied = _apply_unit_visual_material(model_instance, unit_visual_entry)
+			if is_tripo_soldier:
+				root.set_meta("unit_model_family", PERSONNEL_MODELS.FAMILY)
+				root.set_meta("unit_model_armor_id", String(unit_visual_entry.get("model_armor_id", "")))
+				root.set_meta("unit_team_material", String(model_instance.get_meta("unit_team_material", "")))
+				root.set_meta("unit_anim_reference_speed", Dictionary(unit_visual_entry.get("animation_reference_speed", {})))
+			if unit_visual_entry.has("unit_model_fallback_reason"):
+				root.set_meta("unit_model_fallback_reason", String(unit_visual_entry.get("unit_model_fallback_reason", "")))
 			root.set_meta("portrait_appearance", String(unit_visual_entry.get("portrait_appearance", "")))
 			if not material_applied and _unit_visual_entry_has_skin(unit_visual_entry):
 				_add_runtime_missing_asset_marker(
@@ -14185,8 +14215,14 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 			root.add_child(model_root)
 			# Equipment projection follows accessory construction so a closed armor
 			# helmet can hide the legacy helmet without a duplicate shell.
-			preload("res://scripts/terrain/personnel_armor_visual.gd").apply_to_model(root,
-				String(unit.call("get_armor_id")) if unit.has_method("get_armor_id") else "suit")
+			# Tripo-Soldaten: Ruestungswechsel tauscht die ganze Figur (Modell je Stufe), keine Anbauteile.
+			if is_tripo_soldier:
+				root.set_meta("worn_armor_id", String(unit_visual_entry.get("requested_armor_id", unit_visual_entry.get("model_armor_id", "suit"))))
+				root.set_meta("armor_part_count", 0)
+				root.set_meta("armor_model_swap", true)
+			else:
+				preload("res://scripts/terrain/personnel_armor_visual.gd").apply_to_model(root,
+					String(unit.call("get_armor_id")) if unit.has_method("get_armor_id") else "suit")
 			root.set_meta("uses_kenney_model", true)
 			root.set_meta("unit_body_visual_visible", true)
 			root.set_meta("unit_body_visual_kind", "animated_model")
@@ -14299,7 +14335,9 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		if animation_name.is_empty() or animation_path.is_empty():
 			continue
 		expected_count += 1
-		var animation: Animation = _load_animation_from_scene(animation_path, animation_name)
+		# Tripo: "ual1/Walk" = Clip aus einer AnimationLibrary (Humanoid-Profil), sonst Kenney-Szene je Clip.
+		var animation: Animation = PERSONNEL_MODELS.load_library_clip(animation_path) if PERSONNEL_MODELS.is_library_clip_ref(animation_path) \
+			else _load_animation_from_scene(animation_path, animation_name)
 		if animation == null:
 			continue
 		var duplicated := animation.duplicate(true) as Animation
@@ -14309,7 +14347,9 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		duplicated.loop_mode = Animation.LOOP_NONE if animation_name == UNIT_DEATH_ANIMATION_NAME else Animation.LOOP_LINEAR
 		if animation_name == UNIT_DEATH_ANIMATION_NAME:
 			proxy_root.set_meta("unit_death_clip_available", true)
-		heading_sanitized_track_count += _sanitize_unit_locomotion_heading_tracks(duplicated, animation_name)
+		# Kenney-Clips drehen die Huefte weg (Bereinigung); die Bibliotheks-Clips nicht (Pruefer: Gier < 10 Grad).
+		if bool(unit_visual_entry.get("sanitize_heading_tracks", true)):
+			heading_sanitized_track_count += _sanitize_unit_locomotion_heading_tracks(duplicated, animation_name)
 		duplicated.set_meta("unit_animation_catalog_name", animation_name)
 		animation_player.set_meta("source_animation_%s" % animation_name, String(duplicated.get_meta("source_animation_name", "")))
 		library.add_animation(animation_name, duplicated)
@@ -14426,7 +14466,8 @@ func _add_unit_visual_combat_animation_cases(library: AnimationLibrary, unit_vis
 			var pose_animation: Animation = library.get_animation(upper_body_pose_name)
 			override_count = _override_unit_animation_pose_tracks(duplicated, pose_animation, pose_scope, upper_body_pose_name)
 		result["shoot_pose_track_override_count"] = int(result.get("shoot_pose_track_override_count", 0)) + override_count
-		result["heading_sanitized_track_count"] = int(result.get("heading_sanitized_track_count", 0)) + _sanitize_unit_locomotion_heading_tracks(duplicated, case_name)
+		if bool(unit_visual_entry.get("sanitize_heading_tracks", true)):
+			result["heading_sanitized_track_count"] = int(result.get("heading_sanitized_track_count", 0)) + _sanitize_unit_locomotion_heading_tracks(duplicated, case_name)
 		duplicated.set_meta("unit_animation_catalog_name", case_name)
 		duplicated.set_meta("unit_animation_base_name", base_animation_name)
 		duplicated.set_meta("unit_animation_pose_source", upper_body_pose_name)
@@ -14641,7 +14682,9 @@ func _get_unit_animation_speed_factor(proxy: Node3D, animation_name: String, mov
 		var unit_id: String = String(proxy.get_meta("unit_id", ""))
 		base_speed = 1.0 if unit_id.is_empty() else 1.0 + (_unit_id_hash_fraction(unit_id, false) * 2.0 - 1.0) * UNIT_ANIM_BASE_SPEED_SPREAD
 		proxy.set_meta("unit_anim_base_speed", base_speed)
-	var reference_speed: float = float(UNIT_ANIM_REFERENCE_SPEED.get(animation_name, 0.0))
+	# Tripo-Soldaten bringen eigene Bezugsgeschwindigkeiten mit (kleinere Figur, andere Clips).
+	var reference_table: Dictionary = proxy.get_meta("unit_anim_reference_speed", UNIT_ANIM_REFERENCE_SPEED)
+	var reference_speed: float = float(reference_table.get(animation_name, 0.0))
 	var factor: float = 1.0
 	if reference_speed > 0.0 and move_speed >= 0.0:
 		factor = clampf(move_speed / reference_speed, UNIT_ANIM_SPEED_FACTOR_MIN, UNIT_ANIM_SPEED_FACTOR_MAX)
@@ -16654,6 +16697,10 @@ func _get_unit_visual_entry(unit: Node, identity: Dictionary = {}) -> Dictionary
 		entry = entry.duplicate(true)
 		entry["skin_path"] = PERSONNEL_IDENTITY.SOURCE_SKIN
 		entry["portrait_appearance"] = appearance
+	# Tripo-Soldat je Ruestungsstufe (nur Darstellung). Rueckfall (Schalter aus/ungueltig) = Eintrag unveraendert.
+	if not entry.is_empty() and PERSONNEL_MODELS.is_enabled():
+		var armor_id: String = String(unit.call("get_armor_id")) if unit != null and unit.has_method("get_armor_id") else "suit"
+		entry = PERSONNEL_MODELS.resolve_entry(entry, armor_id, _get_unit_team_id(unit) == "team_alpha", _get_unit_blaster_attachment_entry(entry))
 	return entry
 
 
@@ -16863,6 +16910,9 @@ func _get_unit_model_root_rotation_y(unit_visual_entry: Dictionary) -> float:
 
 
 func _get_unit_animation_paths(unit_visual_entry: Dictionary) -> Dictionary:
+	# Tripo-Soldat: feste Tabelle Spiel-Clip -> Bibliotheks-Clip (data/visual/personnel_tripo_soldiers.json).
+	if unit_visual_entry.has("animation_clip_map"):
+		return Dictionary(unit_visual_entry.get("animation_clip_map", {})).duplicate()
 	var result: Dictionary = {}
 	var mapping: Dictionary = _get_npc_unit_visual_mapping()
 	_merge_unit_animation_path_entries(result, Dictionary(mapping.get("animation_paths", {})))

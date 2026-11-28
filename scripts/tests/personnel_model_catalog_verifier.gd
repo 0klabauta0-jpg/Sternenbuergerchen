@@ -3,10 +3,14 @@ extends SceneTree
 ## Kopflos, < 180 s. Schlusszeile: PERSONNEL_MODEL_CATALOG_PASS checks=N fail=0 (sonst ..._FAIL).
 ## Laeuft in beiden Modi (SB_FIGUREN_MODELL=kenney|tripo): die Tripo-Abschnitte setzen override_enabled = 1,
 ## der Rueckfall-Abschnitt 0; am Ende wieder -1. Die erste Zeile nennt den Modus der Umgebung.
-## Abschnitte: A Daten, B Import je Stufe, C Clips, I Farbmaske je Stufe.
+## Abschnitte: A Daten, B Import je Stufe, C Clips, D Proxy je Stufe und Team, E Zielhaltung, G Rueckfall,
+## H Vorschau, I Farbmaske je Stufe.
 
 const CAT := preload("res://scripts/terrain/personnel_model_catalog.gd")
 const TOOLS := preload("res://scripts/tests/figur_retarget_tools.gd")
+const VIEW := preload("res://scripts/terrain/terrain_map_3d_view.gd")
+const PREVIEW := preload("res://scripts/ui/components/personnel_body_preview.gd")
+const TEST_UNIT := preload("res://scripts/npc/test_unit.gd")
 const TARGET_HEIGHT := 0.5235
 const HEIGHT_TOLERANCE := 0.008
 const CORE_BONES: PackedStringArray = ["Hips", "Spine", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]
@@ -53,8 +57,125 @@ func _run() -> void:
 		quit(1)
 
 
-## Spaetere Abschnitte (Einbau in die Einsatzansicht); hier leer.
 func _run_view_sections() -> void:
+	var view: Node = VIEW.new()
+	for armor_id in CAT.ARMOR_IDS:
+		for friendly in [true, false]:
+			_section_d(view, armor_id, friendly)
+	for armor_id in CAT.ARMOR_IDS:
+		_section_e(view, armor_id)
+	_section_g(view)
+	await _section_h()
+	view.free()
+	await process_frame
+
+
+func _make_actor(unit_id: String, armor_id: String, friendly: bool) -> Node2D:
+	var actor: Node2D = TEST_UNIT.new()
+	actor.unit_id = unit_id
+	actor.display_name = unit_id
+	actor.team_id = "team_alpha" if friendly else "team_bravo"
+	actor.armor_id = armor_id
+	actor.weapon_1_id = "rifle"
+	actor.weapon_2_id = "rifle"
+	return actor
+
+
+func _count_named(node: Node, prefixes: PackedStringArray) -> int:
+	var count := 0
+	for child in node.find_children("*", "", true, false):
+		for prefix in prefixes:
+			if String(child.name).begins_with(prefix):
+				count += 1
+				break
+	return count
+
+
+func _team_material_of(proxy: Node) -> ShaderMaterial:
+	for node in proxy.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.material_override is ShaderMaterial and (mi.material_override as ShaderMaterial).has_meta("team_friendly"):
+			return mi.material_override as ShaderMaterial
+	return null
+
+
+# ------------------------------------------------------------------ D Proxy je Stufe und Team
+
+func _section_d(view: Node, armor_id: String, friendly: bool) -> void:
+	var tag := "%s/%s" % [armor_id, "freund" if friendly else "feind"]
+	var actor := _make_actor("pmc_d_%s_%s" % [armor_id, "f" if friendly else "e"], armor_id, friendly)
+	root.add_child(actor)
+	var proxy: Node3D = view.call("_create_unit_proxy", actor)
+	root.add_child(proxy)
+	_check(String(proxy.get_meta("unit_model_family", "")) == CAT.FAMILY and String(proxy.get_meta("unit_model_armor_id", "")) == armor_id \
+		and bool(proxy.get_meta("uses_animated_character_model", false)), "D %s Tripo-Figur der eigenen Stufe" % tag)
+	_check(int(proxy.get_meta("unit_animation_raw_imported_count", 0)) >= 17 and int(proxy.get_meta("unit_animation_combat_case_imported_count", 0)) == 6 \
+		and bool(proxy.get_meta("unit_death_clip_available", false)) and bool(proxy.get_meta("unit_animation_player_available", false)) \
+		and not bool(proxy.get_meta("unit_animation_error", false)), "D %s 17 Roh-Clips, 6 Kampf-Clips, Tod-Clip (roh=%d kampf=%d)" % [tag, int(proxy.get_meta("unit_animation_raw_imported_count", 0)), int(proxy.get_meta("unit_animation_combat_case_imported_count", 0))])
+	_check(_count_named(proxy, ["MissingAsset_", "ArmorVisual_", "HelmetVisual_"]) == 0 and not bool(proxy.get_meta("unit_visual_error", false)), "D %s keine Fehlmarke, keine Kenney-Ruestungsteile, kein Kenney-Helm" % tag)
+	var hand: Node = null
+	for node in proxy.find_children("RightHandSocket", "", true, false):
+		hand = node
+	_check(hand is BoneAttachment3D and String((hand as BoneAttachment3D).bone_name) == "RightHand" and bool(proxy.get_meta("unit_blaster_attachment_available", false)), "D %s Waffe am Knochen RightHand" % tag)
+	var material := _team_material_of(proxy)
+	var color: Color = material.get_shader_parameter("team_color") if material != null else Color.BLACK
+	var expected := Color.html(String(Dictionary(_data.get("team_material", {})).get("friendly_color" if friendly else "enemy_color", "")))
+	_check(material != null and bool(material.get_meta("team_friendly")) == friendly and color.is_equal_approx(expected) and bool(material.get_shader_parameter("use_mask_texture")), "D %s Team-Material mit Maske und Teamfarbe %s" % [tag, expected.to_html(false)])
+	_check(String(proxy.get_meta("worn_armor_id", "")) == armor_id and bool(proxy.get_meta("armor_model_swap", false)), "D %s Ruestung = Modelltausch (worn_armor_id %s)" % [tag, armor_id])
+	proxy.free()
+	actor.free()
+
+
+# ------------------------------------------------------------------ E Zielhaltung je Stufe
+
+func _section_e(view: Node, armor_id: String) -> void:
+	var actor := _make_actor("pmc_e_%s" % armor_id, armor_id, false)
+	root.add_child(actor)
+	var proxy: Node3D = view.call("_create_unit_proxy", actor)
+	root.add_child(proxy)
+	view.call("_update_unit_visual_animation", proxy, false, true, 0.016, "aimed", "idle")
+	view.call("_update_unit_weapon_aim_pose", proxy, {}, "aimed")
+	var bones := int(proxy.get_meta("unit_weapon_upper_body_pose_bone_count", 0))
+	var player: AnimationPlayer = view.call("_find_unit_visual_animation_player", proxy)
+	_check(player != null and String(player.current_animation) == "standShoot" and bones >= 8, "E %s Zielhaltung standShoot treibt >= 8 Oberkoerper-Knochen (%d)" % [armor_id, bones])
+	proxy.free()
+	actor.free()
+
+
+# ------------------------------------------------------------------ G Rueckfall
+
+func _section_g(view: Node) -> void:
+	var actor := _make_actor("pmc_g", "heavy", true)
+	root.add_child(actor)
+	CAT.override_enabled = 0
+	var entry: Dictionary = view.call("_get_unit_visual_entry", actor)
+	var proxy: Node3D = view.call("_create_unit_proxy", actor)
+	_check(not entry.has("model_family") and String(entry.get("model_path", "")).ends_with("characterMedium.fbx") and not entry.has("animation_clip_map"), "G Schalter aus: Eintrag ist der Kenney-Eintrag")
+	_check(not proxy.has_meta("unit_model_family") and String(proxy.get_meta("worn_armor_id", "")) == "heavy" and _count_named(proxy, ["ArmorVisual_"]) > 0, "G Schalter aus: Kenney-Figur mit Kenney-Ruestungsteilen")
+	proxy.free()
+	CAT.override_enabled = 1
+	var foreign := {"model_path": "res://irgendwo/anders.glb", "scale": 0.3}
+	_check(CAT.resolve_entry(foreign, "heavy", true) == foreign, "G fremde Modelle (nicht Kenney-Kampffigur) bleiben unveraendert")
+	_check(CAT.resolve_model_armor_id("unbekannt") == String(_data.get("fallback_armor_id", "")) and CAT.resolve_model_armor_id("light") == "light", "G unbekannte Stufe nimmt die Ersatzstufe")
+	actor.free()
+
+
+# ------------------------------------------------------------------ H Vorschau (Inventar)
+
+func _section_h() -> void:
+	var actor := _make_actor("pmc_h", "heavy", true)
+	root.add_child(actor)
+	var preview: Node = PREVIEW.new()
+	root.add_child(preview)
+	preview.call("update_actor", actor, {"armor": "heavy"})
+	var first: Node3D = preview.get("_model")
+	_check(first != null and String(first.get_meta("unit_model_armor_id", "")) == "heavy" and bool(preview.get_meta("preview_idle_pose", false)), "H Vorschau zeigt den Tripo-Soldaten der Stufe heavy in Ruhehaltung")
+	actor.armor_id = "light"
+	preview.call("update_actor", actor, {"armor": "light"})
+	var second: Node3D = preview.get("_model")
+	_check(second != null and second != first and String(second.get_meta("unit_model_armor_id", "")) == "light", "H Ruestungswechsel in der Vorschau tauscht die Figur (light)")
+	preview.queue_free()
+	actor.queue_free()
 	await process_frame
 
 
