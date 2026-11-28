@@ -15546,6 +15546,7 @@ func _fit_unit_blaster_to_world_length(blaster_instance: Node3D, attachment_entr
 	blaster_instance.position = anchor - Basis(blaster_instance.quaternion) * (grip * weapon_scale)
 	blaster_instance.set_meta("unit_weapon_length_m", float(attachment_entry.get("length_m", 0.85)))
 	blaster_instance.set_meta("unit_weapon_length_units", length_units)
+	blaster_instance.set_meta("unit_weapon_grip_fraction", grip_fraction)
 	return true
 
 

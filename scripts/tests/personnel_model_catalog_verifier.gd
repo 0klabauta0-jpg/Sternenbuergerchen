@@ -15,7 +15,10 @@ const MAP_DATA: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
 const TARGET_HEIGHT := 0.5235
 const HEIGHT_TOLERANCE := 0.008
 ## Hoehe/Breite einer Waffe hoechstens so viel (Meter); blaster-a als 0,85-m-Gewehr hatte 0,48 (S6: "Kiste").
-const MAX_WEAPON_CROSS_M := 0.35
+## 0,40 statt 0,35: der Tripo-Schwerblaster ist in echter Laenge 1,05 m mit Tragegriff 0,39 m hoch (Bjoern: echte
+## Laengen); die Kiste (0,48) faellt weiter durch.
+const MAX_WEAPON_CROSS_M := 0.40
+const WEAPON_GEO := preload("res://scripts/tests/waffen_tripo_geometrie.gd")
 const CORE_BONES: PackedStringArray = ["Hips", "Spine", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]
 const STRIPE_BONES: PackedStringArray = ["LeftShoulder", "RightShoulder", "LeftUpperArm", "RightUpperArm", "UpperChest", "Chest"]
 
@@ -69,8 +72,9 @@ func _run_view_sections() -> void:
 		_section_e(view, armor_id)
 	for armor_id in CAT.ARMOR_IDS:
 		_section_j(view, armor_id)
-	for weapon_id in ["medictool", "rail_gun", "sniper", "rocket_launcher"]:
+	for weapon_id in ["rifle", "medictool", "rail_gun", "sniper", "rocket_launcher"]:
 		_section_k(view, weapon_id)
+	_section_w()
 	await _section_f()
 	_section_g(view)
 	await _section_h()
@@ -136,8 +140,49 @@ func _section_d(view: Node, armor_id: String, friendly: bool) -> void:
 	_check(wanted_m > 0.0 and absf(measured_m - wanted_m) <= wanted_m * 0.15, "D %s Waffe in echter Laenge %.2f m (gemessen %.2f m, +-15 %%)" % [tag, wanted_m, measured_m])
 	var cross_m: float = _weapon_cross_section(weapon) / 0.2908 if weapon != null else 99.0
 	_check(cross_m <= MAX_WEAPON_CROSS_M, "D %s Waffe schlank, keine Kiste: Querschnitt %.2f m <= %.2f m (%s)" % [tag, cross_m, MAX_WEAPON_CROSS_M, String(weapon.name) if weapon != null else "-"])
+	_tripo_weapon_checks("D " + tag, view, proxy, weapon)
 	proxy.free()
 	actor.free()
+
+
+## Tripo-Waffe: eigenes Modell mit eigenem Material (keine Kenney-Farbtafel, kein Team-Shader) und Griffpunkt in der
+## Hand (Abstand Griffpunkt - Handflaechenmitte, ueber die Knochenpose gerechnet). Rueckenwaffe: nur Modell/Material.
+func _tripo_weapon_checks(tag: String, view: Node, proxy: Node3D, weapon: Node3D) -> void:
+	var own_material := weapon != null
+	if weapon != null:
+		for node in weapon.find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			if mi.material_override != null or mi.get_active_material(0) == null or (mi.get_active_material(0) as BaseMaterial3D) == null \
+					or (mi.get_active_material(0) as BaseMaterial3D).albedo_texture == null:
+				own_material = false
+	_check(weapon != null and String(weapon.name).begins_with("BlasterVisual_waffe_") and own_material, "%s Tripo-Waffe mit eigenem PBR-Material (%s)" % [tag, String(weapon.name) if weapon != null else "-"])
+	if weapon == null or String(weapon.get_meta("attachment_socket", "")) != "RightHandSocket":
+		return
+	var sk: Skeleton3D = proxy.find_children("*", "Skeleton3D", true, false)[0]
+	sk.force_update_all_bone_transforms()
+	var socket := weapon.get_parent() as BoneAttachment3D
+	var weapon_global: Transform3D = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(socket.bone_name)) * weapon.transform
+	var low := Vector3(INF, INF, INF)
+	var high := -low
+	for node in weapon.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var rel := Transform3D.IDENTITY
+		var walk: Node = mi
+		while walk != null and walk != weapon:
+			rel = (walk as Node3D).transform * rel
+			walk = walk.get_parent()
+		for corner in 8:
+			var p := rel * mi.get_aabb().get_endpoint(corner)
+			low = low.min(p)
+			high = high.max(p)
+	var fraction := Vector3(0.5, 0.3, 0.7)
+	var grip_meta: Variant = weapon.get_meta("unit_weapon_grip_fraction", null)
+	if grip_meta is Vector3:
+		fraction = grip_meta
+	var grip_world: Vector3 = weapon_global * (low + (high - low) * fraction)
+	var palm := ((sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))).origin + (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightMiddleProximal"))).origin) * 0.5
+	var gap_m := grip_world.distance_to(palm) / 0.2908
+	_check(gap_m < 0.05, "%s Griffpunkt in der Hand (Abstand zur Handflaeche %.3f m < 0,05)" % [tag, gap_m])
 
 
 ## Laengste Achse der Waffe in Welteinheiten (Netz-Grenzen im Waffenraum mal Weltskalierung).
@@ -186,8 +231,38 @@ func _section_k(view: Node, weapon_id: String) -> void:
 	print("WAFFE weapon=%s modell=%s laenge_m=%.2f querschnitt_m=%.2f sockel=%s" % [weapon_id, String(weapon.name) if weapon != null else "-", measured_m, cross_m, String(weapon.get_meta("attachment_socket", "")) if weapon != null else "-"])
 	_check(wanted_m > 0.0 and absf(measured_m - wanted_m) <= wanted_m * 0.15, "K %s Waffe in echter Laenge %.2f m (gemessen %.2f m)" % [weapon_id, wanted_m, measured_m])
 	_check(cross_m <= MAX_WEAPON_CROSS_M, "K %s Waffe schlank: Querschnitt %.2f m <= %.2f m" % [weapon_id, cross_m, MAX_WEAPON_CROSS_M])
+	_tripo_weapon_checks("K " + weapon_id, view, proxy, weapon)
+	if weapon != null and String(weapon.get_meta("attachment_socket", "")) == "RightHandSocket":
+		proxy.set_meta("unit_id", actor.unit_id)
+		var sk: Skeleton3D = proxy.find_children("*", "Skeleton3D", true, false)[0]
+		for i in 30:
+			view.call("_update_unit_visual_animation", proxy, false, true, 0.016, "aimed", "idle")
+			view.call("_update_unit_weapon_aim_pose", proxy, {}, "aimed")
+		var dot := _muzzle_dot(view, proxy, sk)
+		_check(dot > 0.5, "K %s Zielen: Muendung vor der Figur (dot %.2f)" % [weapon_id, dot])
 	proxy.free()
 	actor.free()
+
+
+# ------------------------------------------------------------------ W Waffen-Geometrie (Muendungsrichtung)
+
+## Je Tripo-Waffe: Muendung aus der Geometrie bei -Z (schmales Ende bzw. Warnband, Griff gegenueber) und
+## muzzle_mesh_local_position der Daten an diesem Ende (Abstand < 0,02 Roh-Einheiten).
+func _section_w() -> void:
+	var models: Dictionary = Dictionary(_data.get("loadout_models", {}))
+	for loadout in models.keys():
+		var entry: Dictionary = models[loadout]
+		var path := String(entry.get("blaster_path", ""))
+		if not path.begins_with("res://art/waffen_tripo_"):
+			continue
+		var info: Dictionary = WEAPON_GEO.analyse(path)
+		var data_muzzle := Vector3.ZERO
+		var raw: Array = Array(entry.get("muzzle_mesh_local_position", []))
+		if raw.size() == 3:
+			data_muzzle = Vector3(float(raw[0]), float(raw[1]), float(raw[2]))
+		print("WAFFE_GEO loadout=%s datei=%s muendung_z=%d grund=%s griff_gegenueber=%s geo_muendung=%s daten=%s" % [loadout, path.get_file(), int(info.get("muzzle_sign", 0)), String(info.get("reason", "")), str(info.get("grip_opposite", false)), str(info.get("muzzle_mesh_local", Vector3.INF)), str(data_muzzle)])
+		_check(int(info.get("muzzle_sign", 0)) == -1 and bool(info.get("grip_opposite", false)), "W %s Muendung bei -Z (%s), Griff auf der Gegenseite" % [loadout, String(info.get("reason", ""))])
+		_check(not info.is_empty() and Vector3(info.muzzle_mesh_local).distance_to(data_muzzle) < 0.02, "W %s Datenmuendung am Laufende (Abstand %.3f)" % [loadout, Vector3(info.get("muzzle_mesh_local", Vector3.INF)).distance_to(data_muzzle)])
 
 
 # ------------------------------------------------------------------ E Zielhaltung je Stufe

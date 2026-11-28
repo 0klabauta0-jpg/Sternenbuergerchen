@@ -192,6 +192,12 @@ static func _apply_loadout_model(entry: Dictionary) -> void:
 	if path.is_empty() or not ResourceLoader.exists(path):
 		return
 	entry["blaster_path"] = path
+	# Tripo-Waffen bringen ihr eigenes PBR-Material mit (keine Kenney-Farbtafel) und ihren eigenen Griffpunkt.
+	entry["blaster_keep_material"] = bool(override.get("keep_material", false))
+	if override.has("grip_fraction"):
+		entry["blaster_grip_fraction"] = override["grip_fraction"]
+	else:
+		entry.erase("blaster_grip_fraction")
 	if override.has("muzzle_mesh_local_position"):
 		entry["muzzle_mesh_local_position"] = override["muzzle_mesh_local_position"]
 		entry["muzzle_provenance"] = String(override.get("muzzle_provenance", ""))
@@ -208,8 +214,12 @@ static func _resolve_blaster_attachment(entry: Dictionary, model: Dictionary, pr
 	attachment = _merge(attachment, Dictionary(model.get("back_attachment" if on_back else "blaster_attachment", {})))
 	var per_loadout: Dictionary = Dictionary(Dictionary(data.get("loadout_attachments", {})).get(loadout, {}))
 	attachment = _merge(attachment, per_loadout)
+	if entry.has("blaster_grip_fraction") and not on_back:
+		attachment["grip_fraction"] = entry["blaster_grip_fraction"]
 	var texture_path := String(previous.get("texture_path", "")).strip_edges()
-	if not texture_path.is_empty() and not attachment.has("texture_path"):
+	if bool(entry.get("blaster_keep_material", false)):
+		attachment["texture_path"] = ""
+	elif not texture_path.is_empty() and not attachment.has("texture_path"):
 		attachment["texture_path"] = texture_path
 	var lengths: Dictionary = Dictionary(data.get("weapon_length_m", {}))
 	attachment["length_m"] = float(lengths.get(loadout, data.get("default_weapon_length_m", 0.85)))
