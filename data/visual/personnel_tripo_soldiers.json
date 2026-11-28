@@ -1,0 +1,77 @@
+{
+	"schema_version": 1,
+	"tripo_soldiers_enabled": true,
+	"note": "Nur Darstellung. Ganze Figur je Ruestungsstufe (suit/light/medium/heavy), Skelett %GeneralSkeleton (Humanoid-Profil, Import siehe art/figuren_soldat_20261128/*.glb.import). scale = 0,5235 / Rohhoehe (1,8 m; 0,2908 Einheiten je Meter wie data/visual/outpost_structure_models.json). Anker-Offsets in Knochen-Einheiten des Roh-Modells (vor der model_root-Skalierung), gemessen mit scripts/tests/figur_soldat_capture_probe.gd (Zeilen ANKER). Rueckfall auf Kenney: tripo_soldiers_enabled false.",
+	"human_height_m": 1.8,
+	"units_per_meter": 0.2908,
+	"rotation_degrees_y": 180.0,
+	"rotation_note": "Die vier Soldaten schauen nach dem Import nach +X (Rohachsen: Arme auf +-Z), Kenney und die F1-Testfigur nach +Z (270). 180 = 270 - 90 dreht +X dorthin, wo Kenney mit 270 hinschaut (personnel_model_catalog_verifier, VORNE-Zeilen).",
+	"fallback_armor_id": "medium",
+	"applies_to_model_prefix": "res://Assets/used/npc/animated_characters/models/",
+	"models": {
+		"suit": {"path": "res://art/figuren_soldat_20261128/soldat_suit_01.glb", "raw_height": 0.9764, "scale": 0.5362},
+		"light": {"path": "res://art/figuren_soldat_20261128/soldat_light_01.glb", "raw_height": 0.9946, "scale": 0.5264},
+		"medium": {"path": "res://art/figuren_soldat_20261128/soldat_medium_01.glb", "raw_height": 0.9955, "scale": 0.5259},
+		"heavy": {"path": "res://art/figuren_soldat_20261128/soldat_heavy_01.glb", "raw_height": 0.9630, "scale": 0.5436}
+	},
+	"animation_libraries": {
+		"ual1": "res://art/figuren_test_20261128/animationen/UAL1.glb",
+		"ual2": "res://art/figuren_test_20261128/animationen/UAL2.glb"
+	},
+	"required_clips": ["idle", "walk", "run", "death", "shoot", "crouchIdle", "crouchWalk"],
+	"clips": {
+		"idle": "ual1/Idle",
+		"walk": "ual1/Walk",
+		"run": "ual1/Jog_Fwd",
+		"crouch": "ual1/Crouch_Idle",
+		"crouchIdle": "ual1/Crouch_Idle",
+		"crouchWalk": "ual1/Crouch_Fwd",
+		"shoot": "ual1/Pistol_Shoot",
+		"death": "ual1/Death01",
+		"attack": "ual1/Punch_Jab",
+		"punch": "ual1/Punch_Cross",
+		"kick": "ual1/Kick",
+		"jump": "ual1/Jump",
+		"interactStanding": "ual1/Interact",
+		"interactGround": "ual1/PickUp_Kneeling",
+		"racingIdle": "ual1/Driving",
+		"racingLeft": "ual1/Driving",
+		"racingRight": "ual1/Driving"
+	},
+	"sanitize_heading_tracks": false,
+	"animation_reference_speed": {"walk": 0.95, "walkShoot": 0.95, "run": 2.15, "runShoot": 2.15, "crouchWalk": 0.57, "crouchWalkShoot": 0.57, "crouchRunShoot": 0.57},
+	"aim_pose_bone_offsets_degrees": {},
+	"sockets": {
+		"HeadSocket": {"bone_names": ["Head"], "fallback_anchor": [0.0, 0.85, 0.0], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},
+		"RightHandSocket": {"bone_names": ["RightHand"], "fallback_anchor": [0.12, 0.55, 0.05], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},
+		"LeftHandSocket": {"bone_names": ["LeftHand"], "fallback_anchor": [-0.12, 0.55, 0.05], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},
+		"BackSocket": {"bone_names": ["UpperChest", "Chest", "Spine"], "fallback_anchor": [0.0, 0.65, -0.08], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]}
+	},
+	"blaster_attachment": {"socket_name": "RightHandSocket", "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.3, 0.7], "bone_name_hint": "RightHand"},
+	"back_attachment": {"socket_name": "BackSocket", "offset": [0.0, 0.0, -0.05], "rotation_degrees": [0.0, 90.0, 0.0], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.5, 0.5], "bone_name_hint": "UpperChest"},
+	"back_attachment_loadouts": ["rocket_launcher"],
+	"weapon_length_m": {"standard_rifle": 0.85, "compact_blaster": 0.55, "medictool_blaster": 0.35, "heavy_blaster": 1.05, "sniper_rifle": 1.2, "rocket_launcher": 1.15},
+	"default_weapon_length_m": 0.85,
+	"team_material": {
+		"enabled": true,
+		"shader_path": "res://shaders/personnel_tripo_team.gdshader",
+		"friendly_color": "7fe0dc",
+		"enemy_color": "ff6a1f",
+		"stripe_hue_min": 0.03,
+		"stripe_hue_max": 0.12,
+		"stripe_sat_min": 0.45,
+		"stripe_val_min": 0.20,
+		"friendly_body_tint": "ffffff",
+		"friendly_body_tint_strength": 0.0,
+		"enemy_body_tint": "ff8a4a",
+		"enemy_body_tint_strength": 0.30,
+		"rim_strength": 0.30,
+		"stripe_glow": 0.25,
+		"mask_textures": {
+			"suit": "res://art/figuren_soldat_20261128/soldat_suit_01_team_maske.png",
+			"light": "res://art/figuren_soldat_20261128/soldat_light_01_team_maske.png",
+			"medium": "res://art/figuren_soldat_20261128/soldat_medium_01_team_maske.png",
+			"heavy": "res://art/figuren_soldat_20261128/soldat_heavy_01_team_maske.png"
+		}
+	}
+}

@@ -1,0 +1,274 @@
+extends SceneTree
+## Pruefer Figuren-Umstellung (28.11.2026): Tripo-Soldaten je Ruestungsstufe als Kampf-Figuren.
+## Kopflos, < 180 s. Schlusszeile: PERSONNEL_MODEL_CATALOG_PASS checks=N fail=0 (sonst ..._FAIL).
+## Laeuft in beiden Modi (SB_FIGUREN_MODELL=kenney|tripo): die Tripo-Abschnitte setzen override_enabled = 1,
+## der Rueckfall-Abschnitt 0; am Ende wieder -1. Die erste Zeile nennt den Modus der Umgebung.
+## Abschnitte: A Daten, B Import je Stufe, C Clips, I Farbmaske je Stufe.
+
+const CAT := preload("res://scripts/terrain/personnel_model_catalog.gd")
+const TOOLS := preload("res://scripts/tests/figur_retarget_tools.gd")
+const TARGET_HEIGHT := 0.5235
+const HEIGHT_TOLERANCE := 0.008
+const CORE_BONES: PackedStringArray = ["Hips", "Spine", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]
+const STRIPE_BONES: PackedStringArray = ["LeftShoulder", "RightShoulder", "LeftUpperArm", "RightUpperArm", "UpperChest", "Chest"]
+
+var _checks := 0
+var _fails := 0
+var _data: Dictionary = {}
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _check(ok: bool, label: String) -> void:
+	_checks += 1
+	if not ok:
+		_fails += 1
+	print(("PASS " if ok else "FAIL ") + label)
+
+
+func _run() -> void:
+	var started := Time.get_ticks_msec()
+	print("FIGUREN_MODELL env=%s daten_an=%s" % [CAT.environment_mode() if not CAT.environment_mode().is_empty() else "-", str(bool(CAT.load_config().get("tripo_soldiers_enabled", false)))])
+	CAT.reset_cache()
+	CAT.override_enabled = 1
+	_data = CAT.load_config()
+	_section_a()
+	for armor_id in CAT.ARMOR_IDS:
+		_section_b(armor_id)
+	_section_c()
+	for armor_id in CAT.ARMOR_IDS:
+		_section_i(armor_id)
+	await _run_view_sections()
+	CAT.override_enabled = -1
+	CAT.reset_cache()
+	var seconds := float(Time.get_ticks_msec() - started) / 1000.0
+	print("DAUER_S %.1f" % seconds)
+	if _fails == 0:
+		print("PERSONNEL_MODEL_CATALOG_PASS checks=%d fail=0" % _checks)
+		quit(0)
+	else:
+		print("PERSONNEL_MODEL_CATALOG_FAIL checks=%d fail=%d" % [_checks, _fails])
+		quit(1)
+
+
+## Spaetere Abschnitte (Einbau in die Einsatzansicht); hier leer.
+func _run_view_sections() -> void:
+	await process_frame
+
+
+# ------------------------------------------------------------------ A Daten
+
+func _section_a() -> void:
+	_check(int(_data.get("schema_version", 0)) == 1 and _data.has("tripo_soldiers_enabled"), "A Daten lesbar, schema_version 1, Schalter tripo_soldiers_enabled vorhanden")
+	var models: Dictionary = Dictionary(_data.get("models", {}))
+	var all_models := true
+	for armor_id in CAT.ARMOR_IDS:
+		var entry: Dictionary = Dictionary(models.get(armor_id, {}))
+		all_models = all_models and ResourceLoader.exists(String(entry.get("path", ""))) and float(entry.get("scale", 0.0)) > 0.0
+	_check(all_models, "A alle vier Stufen haben ein vorhandenes Modell und eine Skalierung")
+	_check(CAT.ARMOR_IDS.has(String(_data.get("fallback_armor_id", ""))), "A Ersatzstufe ist eine der vier Stufen")
+	CAT.reset_cache()
+	_check(CAT.is_enabled() and CAT.last_disable_reason.is_empty(), "A Gueltigkeitspruefung bestanden (Bibliotheken, Pflicht-Clips, Modelle)")
+
+
+# ------------------------------------------------------------------ B Import je Stufe
+
+func _section_b(armor_id: String) -> void:
+	var entry: Dictionary = Dictionary(Dictionary(_data.get("models", {})).get(armor_id, {}))
+	var path := String(entry.get("path", ""))
+	var scene := load(path) as PackedScene
+	_check(scene != null, "B %s laedt als PackedScene" % armor_id)
+	if scene == null:
+		for i in 5:
+			_check(false, "B %s (Folgepruefung ohne Szene)" % armor_id)
+		return
+	var model: Node3D = scene.instantiate()
+	root.add_child(model)
+	var skeletons: Array = model.find_children("*", "Skeleton3D", true, false)
+	var sk: Skeleton3D = skeletons[0] if skeletons.size() == 1 else null
+	_check(sk != null and String(sk.name) == "GeneralSkeleton" and sk.unique_name_in_owner, "B %s genau ein Skelett %%GeneralSkeleton" % armor_id)
+	var core_ok := sk != null
+	if sk != null:
+		for bone in CORE_BONES:
+			core_ok = core_ok and sk.find_bone(bone) >= 0
+	_check(core_ok, "B %s Kernknochen %s" % [armor_id, ", ".join(CORE_BONES)])
+	var profile_count := 0
+	if sk != null:
+		var profile := SkeletonProfileHumanoid.new()
+		for i in profile.bone_size:
+			if sk.find_bone(String(profile.get_bone_name(i))) >= 0:
+				profile_count += 1
+	_check(profile_count >= 52, "B %s mindestens 52 Profilknochen (%d)" % [armor_id, profile_count])
+	# Hoehe in der Ruhepose (Haut, CPU-Skinning) mal Skalierung = 1,8 m.
+	var bounds := TOOLS.world_bounds(model)
+	var height := bounds.size.y * float(entry.get("scale", 0.0))
+	print("HOEHE armor=%s roh=%.4f scale=%.4f welt=%.4f m=%.3f" % [armor_id, bounds.size.y, float(entry.get("scale", 0.0)), height, height / 0.2908])
+	_check(absf(height - TARGET_HEIGHT) <= HEIGHT_TOLERANCE, "B %s Hoehe x scale = 0,5235 +- 0,008 (%.4f)" % [armor_id, height])
+	# Blickrichtung unter Animation (Gehen, aus der Hueftquerachse), nach der Modelldrehung der Daten:
+	# muss dorthin zeigen, wohin Kenney (+Z) mit seinen 270 Grad schaut.
+	var player := AnimationPlayer.new()
+	var lib := load(String(Dictionary(_data.get("animation_libraries", {})).get("ual1", ""))) as AnimationLibrary
+	var forward := Vector3.ZERO
+	if lib != null and sk != null:
+		player.add_animation_library("ual1", lib)
+		model.add_child(player)
+		player.root_node = player.get_path_to(model)
+		player.play("ual1/Walk")
+		player.advance(0.0)
+		for k in 8:
+			player.seek(player.current_animation_length * float(k) / 8.0, true)
+			forward += _hip_forward(sk)
+		forward = forward.normalized()
+	var rotated := Basis(Vector3.UP, deg_to_rad(float(_data.get("rotation_degrees_y", 0.0)))) * forward
+	var kenney := Basis(Vector3.UP, deg_to_rad(270.0)) * Vector3(0, 0, 1)
+	print("VORNE armor=%s modell_xz=(%.2f, %.2f) nach_drehung=(%.2f, %.2f) kenney=(%.2f, %.2f)" % [armor_id, forward.x, forward.z, rotated.x, rotated.z, kenney.x, kenney.z])
+	_check(rotated.dot(kenney) > 0.95, "B %s schaut nach der Modelldrehung wie Kenney (dot %.3f)" % [armor_id, rotated.dot(kenney)])
+	model.free()
+
+
+## Vorwaerts aus der Hueftquerachse (links - rechts) x oben, im Skelettraum.
+func _hip_forward(sk: Skeleton3D) -> Vector3:
+	var left := sk.get_bone_global_pose(sk.find_bone("LeftUpperLeg")).origin
+	var right := sk.get_bone_global_pose(sk.find_bone("RightUpperLeg")).origin
+	var lateral := Vector3(left.x - right.x, 0.0, left.z - right.z)
+	if lateral.length() < 0.0001:
+		return Vector3.ZERO
+	return lateral.normalized().cross(Vector3.UP).normalized()
+
+
+# ------------------------------------------------------------------ C Clips
+
+func _section_c() -> void:
+	var clips: Dictionary = Dictionary(_data.get("clips", {}))
+	var expected: PackedStringArray = TOOLS.KENNEY_CLIPS
+	var all_present := true
+	for clip_name in expected:
+		all_present = all_present and CAT.load_library_clip(String(clips.get(clip_name, ""))) != null
+	_check(all_present, "C alle 17 Spiel-Clips zeigen auf vorhandene Bibliotheks-Clips")
+	var required_ok := true
+	for clip_name in Array(_data.get("required_clips", [])):
+		required_ok = required_ok and CAT.load_library_clip(String(clips.get(String(clip_name), ""))) != null
+	_check(required_ok and Array(_data.get("required_clips", [])).size() >= 7, "C Pflicht-Clips vorhanden")
+	var death := CAT.load_library_clip(String(clips.get("death", "")))
+	_check(death != null and death.length > 0.5, "C Tod-Clip hat Laenge")
+	var hips_tracks_ok := true
+	for clip_name in ["idle", "walk", "shoot"]:
+		var a := CAT.load_library_clip(String(clips.get(clip_name, "")))
+		hips_tracks_ok = hips_tracks_ok and a != null and a.find_track(NodePath("%GeneralSkeleton:Hips"), Animation.TYPE_ROTATION_3D) >= 0
+	_check(hips_tracks_ok, "C Spuren heissen %GeneralSkeleton:<Knochen> (Hips in idle/walk/shoot)")
+	for clip_name in ["walk", "run", "crouchWalk"]:
+		var yaw := _hip_yaw_range(CAT.load_library_clip(String(clips.get(clip_name, ""))))
+		print("HUEFTGIER clip=%s max_grad=%.1f" % [clip_name, yaw])
+		_check(yaw < 10.0, "C %s Hueft-Gier unter 10 Grad (%.1f) - ohne Kopfspuren-Bereinigung kein Wegdrehen" % [clip_name, yaw])
+
+
+func _hip_yaw_range(animation: Animation) -> float:
+	if animation == null:
+		return 999.0
+	var track := animation.find_track(NodePath("%GeneralSkeleton:Hips"), Animation.TYPE_ROTATION_3D)
+	if track < 0:
+		return 999.0
+	var q0: Quaternion = animation.rotation_track_interpolate(track, 0.0)
+	var worst := 0.0
+	for k in 40:
+		var q: Quaternion = animation.rotation_track_interpolate(track, animation.length * float(k) / 39.0)
+		worst = maxf(worst, absf(rad_to_deg((q0.inverse() * q).get_euler().y)))
+	return worst
+
+
+# ------------------------------------------------------------------ I Farbmaske
+
+## Streifen-Erkennung wie der Shader (sRGB-Farbton-Fenster). Anteil der Texel 0,3-8 %, und mindestens die Haelfte
+## der Streifen-Ecken haengt am staerksten an Schulter/Oberarm/Brust.
+func _section_i(armor_id: String) -> void:
+	var settings: Dictionary = Dictionary(_data.get("team_material", {}))
+	var masks: Dictionary = Dictionary(settings.get("mask_textures", {}))
+	var model_entry: Dictionary = Dictionary(Dictionary(_data.get("models", {})).get(armor_id, {}))
+	var scene := load(String(model_entry.get("path", ""))) as PackedScene
+	if scene == null:
+		_check(false, "I %s Modell laedt" % armor_id)
+		_check(false, "I %s Streifen am Oberkoerper" % armor_id)
+		return
+	var model: Node3D = scene.instantiate()
+	var mesh_instance: MeshInstance3D = null
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		mesh_instance = node
+		break
+	var sk := TOOLS.first_skeleton(model)
+	var image: Image = null
+	var mask_path := String(masks.get(armor_id, ""))
+	var uses_mask := not mask_path.is_empty()
+	var source_path := mask_path
+	if not uses_mask and mesh_instance != null:
+		var material := mesh_instance.get_active_material(0) as BaseMaterial3D
+		if material != null and material.albedo_texture != null:
+			source_path = material.albedo_texture.resource_path
+	if not source_path.is_empty():
+		image = Image.load_from_file(ProjectSettings.globalize_path(source_path))
+	if image == null or image.is_empty() or mesh_instance == null or sk == null:
+		_check(false, "I %s Bild der Basisfarbe/Maske lesbar (%s)" % [armor_id, source_path])
+		_check(false, "I %s Streifen am Oberkoerper" % armor_id)
+		model.free()
+		return
+	image.convert(Image.FORMAT_RGBA8)
+	var w := image.get_width()
+	var h := image.get_height()
+	var hits := 0
+	var total := 0
+	var step := 2
+	for y in range(0, h, step):
+		for x in range(0, w, step):
+			total += 1
+			if _is_stripe(image.get_pixel(x, y), settings, uses_mask):
+				hits += 1
+	var fraction := float(hits) / maxf(float(total), 1.0)
+	var arrays: Array = mesh_instance.mesh.surface_get_arrays(0)
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var per: int = bones.size() / maxi(uvs.size(), 1)
+	var skin := mesh_instance.skin
+	var stripe_vertices := 0
+	var upper_vertices := 0
+	var by_bone := {}
+	for i in uvs.size():
+		var uv := uvs[i]
+		var px := clampi(int(fposmod(uv.x, 1.0) * w), 0, w - 1)
+		var py := clampi(int(fposmod(uv.y, 1.0) * h), 0, h - 1)
+		if not _is_stripe(image.get_pixel(px, py), settings, uses_mask):
+			continue
+		stripe_vertices += 1
+		var best := -1
+		var best_w := -1.0
+		for k in per:
+			if weights[i * per + k] > best_w:
+				best_w = weights[i * per + k]
+				best = bones[i * per + k]
+		var bone_name := ""
+		if skin != null and best >= 0 and best < skin.get_bind_count():
+			bone_name = String(skin.get_bind_name(best))
+			if bone_name.is_empty() and skin.get_bind_bone(best) >= 0:
+				bone_name = sk.get_bone_name(skin.get_bind_bone(best))
+		by_bone[bone_name] = int(by_bone.get(bone_name, 0)) + 1
+		if STRIPE_BONES.has(bone_name):
+			upper_vertices += 1
+	var upper_ratio := float(upper_vertices) / maxf(float(stripe_vertices), 1.0)
+	var top: Array = []
+	for key in by_bone.keys():
+		top.append([int(by_bone[key]), String(key)])
+	top.sort()
+	top.reverse()
+	print("STRIPE armor=%s quelle=%s texel_anteil=%.4f ecken=%d oberkoerper_anteil=%.2f haeufigste=%s" % [armor_id, "maske" if uses_mask else "farbton", fraction, stripe_vertices, upper_ratio, str(top.slice(0, 5))])
+	_check(fraction >= 0.003 and fraction <= 0.08, "I %s Streifen-Texel 0,3-8 %% (%.2f %%)" % [armor_id, fraction * 100.0])
+	_check(upper_ratio >= 0.5, "I %s mindestens die Haelfte der Streifen an Schulter/Oberarm/Brust (%.0f %%)" % [armor_id, upper_ratio * 100.0])
+	model.free()
+
+
+func _is_stripe(c: Color, settings: Dictionary, uses_mask: bool) -> bool:
+	if uses_mask:
+		return c.r > 0.5
+	# Bild = sRGB wie im Shader nach linear_to_srgb.
+	return c.s >= float(settings.get("stripe_sat_min", 0.45)) + 0.05 and c.v >= float(settings.get("stripe_val_min", 0.2)) + 0.04 \
+		and c.h >= float(settings.get("stripe_hue_min", 0.03)) and c.h <= float(settings.get("stripe_hue_max", 0.12))
