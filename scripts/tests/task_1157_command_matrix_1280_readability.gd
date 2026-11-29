@@ -44,7 +44,7 @@ func _initialize() -> void:
 		var usable := go_button.size - go_style.get_minimum_size()
 		var longest := maxf(font.get_string_size("Plan", HORIZONTAL_ALIGNMENT_LEFT, -1, go_font_size).x, font.get_string_size("ausführen", HORIZONTAL_ALIGNMENT_LEFT, -1, go_font_size).x)
 		go_fits = longest <= usable.x and 2.0 * font.get_height(go_font_size) <= usable.y
-	_check(go_button != null and go_button.is_visible_in_tree() and go_font_size >= 12 and go_button.text == "Plan\nausführen" and go_fits and go_style.bg_color.is_equal_approx(A5_THEME.COLOR_ACCENT), "The full two-line GO label fits its accented A5 tile (font=%d)" % go_font_size)
+	_check(go_button != null and go_button.is_visible_in_tree() and go_font_size >= 12 and go_button.text == "Plan\nausführen" and go_fits and go_style.bg_color.is_equal_approx(A5_THEME.COLOR_ACTION), "The full two-line GO label fits its accented A5 tile (font=%d)" % go_font_size)
 
 	var marker_count := 0
 	var visible_marker_count := 0
