@@ -233,6 +233,12 @@ const L2_NORMAL_FILES := {
 	"ground_nrm_sand": "boden_07_staub_orange_kiesel_normal.png",
 	"ground_nrm_paving": "boden_08_bodenplatten_graubraun_normal.png",
 }
+## Paket L4: Staubdunst ueber dem Ring hinter dem Kartenrand. Abstand in Feldern vom Kartenrechteck; ab START mischt der Boden
+## (und die fernen Felsen) zur Dunstfarbe, bei END voll. Farbe nahe am Himmelston hinter der Karte (mission_sky offmap_color).
+const L4_HAZE_START := 14.0
+const L4_HAZE_END := 62.0
+const L4_HAZE_STRENGTH := 1.0
+const L4_HAZE_COLOR := Color(0.705, 0.45, 0.362)
 static var _l2_points_cache: String = "\u0001"
 static var _l2_points: Array = []
 static var _l2_normal_textures: Dictionary = {}
@@ -332,6 +338,21 @@ static func _l2_normal_texture(uniform_name: String) -> Texture2D:
 	return result
 
 
+## Paket L4: Dunst ueber dem Ring einschalten. rect_world = Kartenrechteck in Welteinheiten (x, z); leeres Rechteck = aus.
+func set_landscape_haze(rect_world: Rect2, strength: float = L4_HAZE_STRENGTH) -> void:
+	var material := landscape_material()
+	if rect_world.size.x <= 0.0 or rect_world.size.y <= 0.0 or strength <= 0.0:
+		material.set_shader_parameter("l4_haze_strength", 0.0)
+		return
+	material.set_shader_parameter("l4_haze_rect", Vector4(rect_world.position.x, rect_world.position.y, rect_world.end.x, rect_world.end.y))
+	material.set_shader_parameter("l4_haze_strength", strength)
+
+
+## Dunstanteil 0..1 fuer einen Abstand vom Kartenrechteck in Feldern (gleiche Kurve wie im Bodenshader).
+static func l4_haze_for_distance(distance_cells: float) -> float:
+	return smoothstep(L4_HAZE_START, L4_HAZE_END, distance_cells) * L4_HAZE_STRENGTH
+
+
 func landscape_material() -> ShaderMaterial:
 	var key := "landscape"
 	if _materials.has(key):
@@ -356,6 +377,9 @@ func landscape_material() -> ShaderMaterial:
 	material.set_shader_parameter("l2_curvature_scale", L2_CURVATURE_SCALE)
 	material.set_shader_parameter("l2_road_tracks", L2_ROAD_TRACKS if l2_point_on(7) else 0.0)
 	material.set_shader_parameter("l2_calm", _l2_calm_value)
+	material.set_shader_parameter("l4_haze_color", L4_HAZE_COLOR)
+	material.set_shader_parameter("l4_haze_range", Vector2(L4_HAZE_START, L4_HAZE_END))
+	material.set_shader_parameter("l4_haze_strength", 0.0)
 	if l2_point_on(1):
 		for uniform_name in L2_NORMAL_FILES:
 			material.set_shader_parameter(uniform_name, _l2_normal_texture(String(uniform_name)))

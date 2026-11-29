@@ -127,6 +127,12 @@ const vec2 L3_DIR[6] = vec2[6](vec2(1.0, 0.0), vec2(0.5, -0.8660254), vec2(-0.5,
 const ivec2 L3_NB[6] = ivec2[6](ivec2(1, 0), ivec2(1, -1), ivec2(0, -1), ivec2(-1, 0), ivec2(-1, 1), ivec2(0, 1));
 const float L3_FOOT = 0.20;
 uniform float l3_pad_dust : hint_range(0.0, 1.5) = 0.0;
+// Paket L4 (Kulisse): Staubdunst ueber dem Ring hinter dem Kartenrand, nur mit landscape_mode. Abstand in Welteinheiten vom
+// Kartenrechteck (l4_haze_rect = x0, z0, x1, z1); l4_haze_range = (Beginn, voll). Staerke 0 = aus. Auf der Karte selbst Abstand 0 = kein Dunst.
+uniform vec4 l4_haze_rect = vec4(0.0);
+uniform vec3 l4_haze_color : source_color = vec3(0.705, 0.45, 0.362);
+uniform vec2 l4_haze_range = vec2(14.0, 62.0);
+uniform float l4_haze_strength : hint_range(0.0, 1.0) = 0.0;
 varying vec3 ground_world_position;
 varying vec3 ground_world_normal;
 varying float ramp_incline;
@@ -311,6 +317,13 @@ void fragment() {
 	float tile_rock = 0.0;
 	float tile_water = 0.0;
 	float tile_sand = 0.0;
+	// Paket L4: Abstand ausserhalb des Kartenrechtecks (Welteinheiten); 0 auf der Karte. Fuer Dunst und fuer die Wege-/Fels-/Sandmaske.
+	float l4_out = 0.0;
+	if (landscape_mode && l4_haze_strength > 0.0) {
+		vec2 l4_q = ground_world_position.xz;
+		vec2 l4_d0 = max(max(l4_haze_rect.xy - l4_q, l4_q - l4_haze_rect.zw), vec2(0.0));
+		l4_out = length(l4_d0);
+	}
 	float land_rut = 0.0;
 	vec2 land_nm = vec2(0.0);
 	// Authored tints are sRGB ratios; a linear target needs the matching power.
@@ -405,6 +418,10 @@ void fragment() {
 		vec2 warp = vec2(broad_patch(p*2.2),broad_patch(p*2.2+vec2(8.0,3.0)))-0.5;
 		vec2 uv = (grid+warp*0.18-surface_bounds.xy+0.5)/surface_bounds.zw;
 		vec4 weights = texture(surface_mask,uv);
+		if (l4_out > 0.0) {
+			// Paket L4: ausserhalb der Karte keine Wege, kein Fels, kein Sand aus der Randkachel (die Maske wuerde sonst nach aussen gestreckt).
+			weights *= 1.0 - smoothstep(0.0, 3.0, l4_out);
+		}
 		// A built road deck cannot follow a graded ramp, so the ramp itself keeps
 		// full paint and takes the asphalt tone of the deck it connects.
 		float graded = smoothstep(0.04, 0.14, ramp_incline);
@@ -430,6 +447,7 @@ void fragment() {
 			vec2 meander = vec2(broad_patch(p*0.50+vec2(17.0,3.0)),broad_patch(p*0.50+vec2(2.0,29.0)))-0.5;
 			vec2 trail_uv = (grid+meander*0.80+warp*0.22-surface_bounds.xy+0.5)/surface_bounds.zw;
 			float worn = texture(surface_mask,trail_uv).b;
+			worn *= 1.0 - smoothstep(0.0, 3.0, l4_out);
 			float core = smoothstep(0.40,0.66,worn);
 			float verge = smoothstep(0.14,0.44,worn)*(1.0-core);
 			trail = core;
@@ -863,6 +881,11 @@ void fragment() {
 			}
 		}
 	}
+	float l4_k = 0.0;
+	if (l4_out > 0.0) {
+		l4_k = smoothstep(l4_haze_range.x, l4_haze_range.y, l4_out) * l4_haze_strength;
+		final_albedo = mix(final_albedo, l4_haze_color, l4_k);
+	}
 	ALBEDO = final_albedo;
 	if (rock_strata) {
 		// Warm ground bounce keeps shaded cliff faces readable instead of
@@ -874,6 +897,9 @@ void fragment() {
 		// Paket L1: derselbe warme Rueckschein auf den Landschaftswaenden.
 		float averted = 1.0 - smoothstep(-0.30, 0.20, dot(normalize(ground_world_normal), normalize(sun_direction_world)));
 		EMISSION = ALBEDO * vec3(1.0, 0.84, 0.74) * (0.12 + 0.62 * averted) * land_wall * rock_facet_strength;
+	}
+	if (l4_k > 0.0) {
+		EMISSION *= 1.0 - l4_k;
 	}
 	ROUGHNESS = 0.96;
 	METALLIC = 0.0;

@@ -68,6 +68,10 @@ const F_UNWALK := 16
 const F_PAD := 32
 const RAMP_NONE := 255
 const RAMP_BAD := 254
+## Paket L4: Rand ausserhalb der Karte, in dem die Tabellen weiterlaufen (Felder ohne Karte tragen die Standhoehe des
+## naechsten Kartenfeldes). Nur mit Kulisse (kulisse_enabled); ohne bleibt der Rand 1 Feld und faellt auf 0 ab (heutiges Bild).
+const KULISSE_MARGIN := 12
+const ENV_KULISSE := "SB_L4_KULISSE"
 
 var height_step: float = 0.75
 var cell_size: float = 1.0
@@ -79,12 +83,16 @@ var tile_count: int = 0
 var wall_edge_count: int = 0
 var height_edge_count: int = 0
 var map_seed: int = 0
+## Paket L4: Kulisse (Ring hinter dem Kartenrand) an? Feld ohne Wand am Kartenrand.
+var ext_on: bool = false
+var plane_rect := Rect2()   # Mittelpunkte aller Kartenfelder in Ebenen-Koordinaten (x = q + r/2, z = r * ROW)
 
 var _q_min: int = 0
 var _r_min: int = 0
 var _w: int = 0
 var _h: int = 0
 var _stand := PackedFloat32Array()
+var _stand_ext := PackedFloat32Array()
 var _flags := PackedByteArray()
 var _ramp := PackedByteArray()
 var _wall := PackedByteArray()
@@ -179,6 +187,12 @@ static func set_enabled(on: bool) -> void:
 	_switch_state = 1 if on else 0
 
 
+## Paket L4: Kulisse (Ring um die Karte, Landmarken, ferne Tafelberge). Nur mit Landschaft; SB_L4_KULISSE=0 schaltet sie
+## fuer Vergleichsaufnahmen aus (dann Stand L3: Wand am Kartenrand).
+static func kulisse_enabled() -> bool:
+	return OS.get_environment(ENV_KULISSE).strip_edges() != "0"
+
+
 ## Paket L3: "Gitter immer zeigen". Umgebungsvariable SB_GELAENDE_GITTER=1/0 (nur Pruefer/Aufnahmen) geht vor.
 const ENV_GRID := "SB_GELAENDE_GITTER"
 const GRID_SETTINGS_KEY := "terrain_grid_always"
@@ -227,10 +241,12 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	if tiles.is_empty():
 		low = Vector2i.ZERO
 		high = Vector2i.ZERO
-	_q_min = low.x - 1
-	_r_min = low.y - 1
-	_w = high.x - low.x + 3
-	_h = high.y - low.y + 3
+	ext_on = kulisse_enabled()
+	var margin := KULISSE_MARGIN if ext_on else 1
+	_q_min = low.x - margin
+	_r_min = low.y - margin
+	_w = high.x - low.x + 1 + 2 * margin
+	_h = high.y - low.y + 1 + 2 * margin
 	var count := _w * _h
 	_stand = PackedFloat32Array()
 	_stand.resize(count)
@@ -250,9 +266,18 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_tiles = []
 	_tiles.resize(count)
 	max_level = 1.0
+	var px_min := INF
+	var px_max := -INF
+	var pz_min := INF
+	var pz_max := -INF
 	for tile in tiles:
 		var cell: Vector2i = tile.grid_position
 		var i := (cell.y - _r_min) * _w + (cell.x - _q_min)
+		var plane_x: float = float(cell.x) + float(cell.y) * 0.5
+		px_min = minf(px_min, plane_x)
+		px_max = maxf(px_max, plane_x)
+		pz_min = minf(pz_min, float(cell.y) * ROW)
+		pz_max = maxf(pz_max, float(cell.y) * ROW)
 		var stand: float = TILE.stand_height(tile)
 		_stand[i] = stand
 		max_level = maxf(max_level, stand)
@@ -276,6 +301,10 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 			_explicit[i] = 1
 			if int(tile.ramp_direction) >= 0:
 				_ramp[i] = int(tile.ramp_direction) if TILE.is_explicit_ramp(tile) else RAMP_BAD
+	if not tiles.is_empty():
+		plane_rect = Rect2(px_min, pz_min, px_max - px_min, pz_max - pz_min)
+	if ext_on:
+		_fill_ext_stand()
 	wall_edge_count = 0
 	height_edge_count = 0
 	# Jede Kante einmal (Richtungen 0, 1, 5), Bits auf beiden Seiten setzen.
@@ -292,6 +321,8 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 				if nq >= 0 and nr >= 0 and nq < _w and nr < _h:
 					j = nr * _w + nq
 				var exists_j := j >= 0 and (_flags[j] & F_EXISTS) != 0
+				if ext_on and not exists_j:
+					continue # Paket L4: am Kartenrand laeuft das Gelaende weiter (Ring), keine Wand ins Leere
 				if exists_j and d >= 2 and d <= 4:
 					continue # vom Nachbarn aus schon gesetzt
 				var s_i := _stand[i]
@@ -317,6 +348,61 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 					if not passable:
 						_wall[j] |= back
 	bake_msec = float(Time.get_ticks_usec() - started) / 1000.0
+
+
+## Paket L4: Felder ohne Karte (Randstreifen der Tabellen) bekommen die Standhoehe des naechsten Kartenfeldes
+## (Mehrquellen-Breitensuche ueber die sechs Nachbarn). Deterministisch: Reihenfolge = Feldindex, Richtungen 0..5.
+func _fill_ext_stand() -> void:
+	var count := _w * _h
+	_stand_ext = PackedFloat32Array()
+	_stand_ext.resize(count)
+	var queue := PackedInt32Array()
+	var done := PackedByteArray()
+	done.resize(count)
+	for i in count:
+		if (_flags[i] & F_EXISTS) != 0:
+			_stand_ext[i] = _stand[i]
+			done[i] = 1
+			queue.append(i)
+	var head := 0
+	while head < queue.size():
+		var i: int = queue[head]
+		head += 1
+		var q := i % _w
+		var r := i / _w
+		for d in range(6):
+			var dir: Vector2i = HEX.DIRECTIONS[d]
+			var nq: int = q + dir.x
+			var nr: int = r + dir.y
+			if nq < 0 or nr < 0 or nq >= _w or nr >= _h:
+				continue
+			var j := nr * _w + nq
+			if done[j] == 1:
+				continue
+			done[j] = 1
+			_stand_ext[j] = _stand_ext[i]
+			queue.append(j)
+
+
+## Stufe des Feldes; ohne Karte (Kulisse an) die des naechsten Kartenfeldes, ausserhalb der Tabellen die des naechsten Tabellenrandes.
+func stand_ext_of(cell: Vector2i) -> float:
+	if not ext_on:
+		var j := _index(cell.x, cell.y)
+		return _stand[j] if j >= 0 and (_flags[j] & F_EXISTS) != 0 else 0.0
+	var qq := clampi(cell.x - _q_min, 0, _w - 1)
+	var rr := clampi(cell.y - _r_min, 0, _h - 1)
+	return _stand_ext[rr * _w + qq]
+
+
+## Anzahl Kartenfelder im Ladestueck (0 = reines Ringstueck, CHUNK * CHUNK = ganz von der Karte gedeckt).
+func chunk_cell_count(chunk: Vector2i) -> int:
+	var n := 0
+	for r in range(chunk.y * CHUNK, chunk.y * CHUNK + CHUNK):
+		for q in range(chunk.x * CHUNK, chunk.x * CHUNK + CHUNK):
+			var i := _index(q, r)
+			if i >= 0 and (_flags[i] & F_EXISTS) != 0:
+				n += 1
+	return n
 
 
 func _endpoint(i: int, d: int) -> float:
@@ -360,6 +446,15 @@ func edge_passable(cell: Vector2i, d: int) -> bool:
 func is_wall_edge(cell: Vector2i, d: int) -> bool:
 	var i := _index(cell.x, cell.y)
 	return i >= 0 and (_wall[i] & (1 << d)) != 0
+
+
+## Stufe am Tabellenindex: Kartenfeld = seine Stufe; sonst (Kulisse an) die des naechsten Kartenfeldes, sonst 0.
+func _stand_at(i: int) -> float:
+	if i < 0:
+		return 0.0
+	if (_flags[i] & F_EXISTS) != 0:
+		return _stand[i]
+	return _stand_ext[i] if ext_on else 0.0
 
 
 func _index(q: int, r: int) -> int:
@@ -489,7 +584,7 @@ func chunk_is_flat(chunk: Vector2i) -> bool:
 	for r in range(chunk.y * CHUNK - 1, chunk.y * CHUNK + CHUNK + 1):
 		for q in range(chunk.x * CHUNK - 1, chunk.x * CHUNK + CHUNK + 1):
 			var i := _index(q, r)
-			var s := _stand[i] if i >= 0 and (_flags[i] & F_EXISTS) != 0 else 0.0
+			var s := _stand_at(i)
 			if is_nan(first):
 				first = s
 			elif not is_equal_approx(first, s):
@@ -556,9 +651,8 @@ func _build_region(chunk: Vector2i) -> Region:
 				var i := _index(bq + int(entry[0]), br + int(entry[1]))
 				cell_tile_idx.append(i)
 				cell_tile_w.append(float(entry[2]))
-				var s := 0.0
+				var s := _stand_at(i)
 				if i >= 0 and (_flags[i] & F_EXISTS) != 0:
-					s = _stand[i]
 					var fl: int = _flags[i]
 					any_flat = any_flat or (fl & F_FLAT) != 0
 					any_sand = any_sand or (fl & F_SAND) != 0
@@ -591,9 +685,7 @@ func _build_region(chunk: Vector2i) -> Region:
 			var v := 0.0
 			for e in range(cell_start[c], cell_start[c + 1]):
 				var i: int = cell_tile_idx[e]
-				var s := 0.0
-				if i >= 0 and (_flags[i] & F_EXISTS) != 0:
-					s = _stand[i]
+				var s := _stand_at(i)
 				if s >= thr:
 					v += cell_tile_w[e]
 			field[c] = v
@@ -849,9 +941,8 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 	var fden := 0.0
 	for e in count:
 		var i := _index(bq + tq[e], br + tr[e])
-		var s := 0.0
+		var s := _stand_at(i)
 		if i >= 0 and (_flags[i] & F_EXISTS) != 0:
-			s = _stand[i]
 			if (_flags[i] & F_FLAT) != 0:
 				flat += tw[e]
 			var hd: int = _fhdiff[i]
