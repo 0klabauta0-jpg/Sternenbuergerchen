@@ -26,10 +26,32 @@ func _run() -> void:
 		var pres: Dictionary = data.place_presentation
 		var stage := Node3D.new()
 		root.add_child(stage)
+		var step: float = float(data.get("regional_height_step", 0.5))
+		pres["height_step"] = step
 		var built: Dictionary = DRESSING.build(stage, pres)
 		var ctrl: Node = built.get("dach", null)
 		var buildings: Array = INNENRAUM.buildings(pres)
 		var name: String = map_path.get_file().get_basename()
+		# Innenboden = Standhoehe des Feldes (Figuren versinken nicht): Modellhoehe + floor_local_m x scale
+		var levels: Dictionary = {}
+		for tile: Dictionary in data.tiles:
+			levels[Vector2i(int(tile.grid_position.x), int(tile.grid_position.y))] = float(tile.height_level)
+		var floors_ok := 0
+		var floors := 0
+		for child in built.root.get_children():
+			var entry: Dictionary = INNENRAUM.entry_for_model(String(child.scene_file_path))
+			if entry.is_empty() or not bool(entry.get("interior", false)):
+				continue
+			floors += 1
+			var node := child as Node3D
+			var floor_y: float = node.position.y + float(entry.get("floor_local_m", 0.0)) * node.scale.y
+			var cell: Vector2i = preload("res://scripts/terrain/hex_grid.gd").round_axial(preload("res://scripts/terrain/hex_grid.gd").plane_to_axial(Vector2(node.position.x, node.position.z)))
+			var ground: float = float(levels.get(cell, 0.0)) * step
+			if absf(floor_y - ground) < 0.02:
+				floors_ok += 1
+			else:
+				print("INFO: Innenboden ", child.name, " y=", floor_y, " Gelaende=", ground)
+		check(floors > 0 and floors_ok == floors, "%s: Innenboden auf Gelaendehoehe bei %d von %d Gebaeuden (Figuren versinken nicht)" % [name, floors_ok, floors])
 		check(ctrl != null and int(ctrl.call("building_count")) == buildings.size() and buildings.size() >= 2, "%s: %d Gebaeude mit Dach-Knoten an der Schaltstelle" % [name, int(ctrl.call("building_count")) if ctrl != null else -1])
 		if ctrl == null:
 			stage.free()

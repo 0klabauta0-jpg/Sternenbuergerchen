@@ -26,6 +26,8 @@ const DACH = preload("res://scripts/terrain/gebaeude_dach.gd")
 static func _register_roof(root: Node3D, holder: Array, path: String, index: int, center: Array, scale_factor: float, rotation_deg: float, model: Node3D) -> void:
 	var entry: Dictionary=INNENRAUM.entry_for_model(path)
 	if entry.is_empty(): return
+	# Innenboden auf Gelaendehoehe: Figuren stehen im Gebaeude auf Standhoehe des Feldes (nicht im Boden versunken)
+	if bool(entry.get("interior",false)): model.position.y-=float(entry.get("floor_local_m",0.0))*scale_factor
 	if holder.is_empty():
 		var ctrl: Node=DACH.new(); ctrl.name="GebaeudeDach"; root.add_child(ctrl); holder.append(ctrl)
 	holder[0].call("add_building",{"id":"%s_%d"%[String(entry.get("id","")),index],"entry":entry,"center":Vector2(float(center[0]),float(center[1])),"scale":scale_factor,"rotation_deg":rotation_deg},model)

@@ -70,8 +70,9 @@ func _run() -> void:
 		var soldier: Node3D = (load("res://art/figuren_soldat_20261128/soldat_medium_01.glb") as PackedScene).instantiate()
 		var dressing: Node3D = view.get("_place_dressing_root")
 		dressing.add_child(soldier)
-		soldier.position = Vector3(plane.x * cell, 0.0, plane.y * cell)
-		soldier.scale = Vector3.ONE * 0.2908
+		# Tripo-Soldat: Rohmass 2,0 hoch, Mitte im Ursprung (y -1 bis +1) -> Figur 0,5235 Einheiten, Fuesse auf Gelaendehoehe 0
+		soldier.scale = Vector3.ONE * (0.5235 / 2.0)
+		soldier.position = Vector3(plane.x * cell, 1.0 * soldier.scale.y, plane.y * cell)
 		var ctrl: Node = dressing.get_node_or_null("GebaeudeDach")
 		if ctrl != null:
 			ctrl.set_process(false)
