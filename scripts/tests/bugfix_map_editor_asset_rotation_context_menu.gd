@@ -12,7 +12,7 @@ const EXPECTED_TYPE_IDS: PackedStringArray = [
 	"modular_wall",
 	"modular_gate_door",
 	"factory_building_a",
-	"factory_chimney_large",
+	"factory_floor",
 	"factory_detail_tank",
 ]
 
@@ -46,8 +46,9 @@ func _test_catalog_and_asset_resources() -> void:
 	var group_ids: PackedStringArray = PackedStringArray()
 	for group_variant in tile_catalog.call("get_palette_groups"):
 		group_ids.append(String(Dictionary(group_variant).get("group_id", "")))
-	_assert(group_ids.has("modular_space"), "Palette exposes Modular Space Kit group")
-	_assert(group_ids.has("factory"), "Palette exposes Factory Kit group")
+	# Editor E1: Modular-Space- und Factory-Kit stehen nicht mehr als eigene Gruppen in der Palette.
+	_assert(group_ids.has("space_station"), "Palette exposes the Station group")
+	_assert(String(Dictionary(tile_catalog.call("get_type", "modular_floor")).get("palette_group", "")) == "space_station", "Modular floor is sorted into Station")
 	var models: Dictionary = Dictionary(mapping.get("models", {}))
 	for type_id in EXPECTED_TYPE_IDS:
 		_assert(bool(tile_catalog.call("has_type", type_id)), "Tile catalog has %s" % type_id)

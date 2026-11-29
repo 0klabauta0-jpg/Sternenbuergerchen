@@ -12,13 +12,14 @@ const MANUAL_CHECK_PATH: String = "res://docs/manual_checks/map_editor_palette_s
 
 const EXPECTED_GROUP_ORDER: Array[String] = [
 	"terrain",
-	"nature_ground",
-	"nature_props",
-	"waende",
-	"cliffs",
-	"rampen",
-	"felsen",
+	"gelaende",
+	"gebaeude",
 	"space_station",
+	"deckung",
+	"kisten_fracht",
+	"nature_props",
+	"einheiten_gegner",
+	"auftrag",
 ]
 const STATION_TYPE_IDS: Array[String] = [
 	"station_wall",

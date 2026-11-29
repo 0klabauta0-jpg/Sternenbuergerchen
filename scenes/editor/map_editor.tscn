@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/editor/map_editor.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/ui/components/editor_side_rail.gd" id="2_rail"]
 
 [node name="MapEditor" type="Node2D"]
 script = ExtResource("1_script")
@@ -27,66 +28,78 @@ z_index = 40
 layer = 10
 
 [node name="TopBar" type="PanelContainer" parent="UI"]
-anchors_preset = 10
-anchor_right = 1.0
+anchors_preset = 0
+offset_right = 1920.0
 offset_bottom = 40.0
-grow_horizontal = 2
 
 [node name="Margin" type="MarginContainer" parent="UI/TopBar"]
 layout_mode = 2
 theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 4
+theme_override_constants/margin_top = 0
 theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 4
+theme_override_constants/margin_bottom = 0
 
 [node name="HBox" type="HBoxContainer" parent="UI/TopBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="TitleLabel" type="Label" parent="UI/TopBar/Margin/HBox"]
 layout_mode = 2
-text = "Map Editor"
+text = "Karten-Editor"
 
 [node name="PathLabel" type="Label" parent="UI/TopBar/Margin/HBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "(unsaved)"
-
-[node name="BrushButton" type="Button" parent="UI/TopBar/Margin/HBox"]
-layout_mode = 2
-toggle_mode = true
-custom_minimum_size = Vector2(34, 30)
-text = "B"
-
-[node name="BrushSizeOptionButton" type="OptionButton" parent="UI/TopBar/Margin/HBox"]
-layout_mode = 2
-
-[node name="UndoButton" type="Button" parent="UI/TopBar/Margin/HBox"]
-layout_mode = 2
-text = "Undo"
+text = "(ungespeichert)"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="NewMapButton" type="Button" parent="UI/TopBar/Margin/HBox"]
 layout_mode = 2
-text = "New"
+text = "Neu"
 
 [node name="LoadButton" type="Button" parent="UI/TopBar/Margin/HBox"]
 layout_mode = 2
-text = "Load"
+text = "Laden"
 
 [node name="SaveButton" type="Button" parent="UI/TopBar/Margin/HBox"]
 layout_mode = 2
-text = "Save"
+text = "Speichern"
+
+[node name="UndoButton" type="Button" parent="UI/TopBar/Margin/HBox"]
+layout_mode = 2
+text = "Rückgängig"
+
+[node name="ToolBar" type="PanelContainer" parent="UI"]
+anchors_preset = 0
+offset_top = 44.0
+offset_right = 1920.0
+offset_bottom = 92.0
+
+[node name="Margin" type="MarginContainer" parent="UI/ToolBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 0
+
+[node name="HBox" type="HBoxContainer" parent="UI/ToolBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EditorRail" type="PanelContainer" parent="UI"]
+anchors_preset = 0
+offset_top = 96.0
+offset_right = 176.0
+offset_bottom = 1054.0
+script = ExtResource("2_rail")
 
 [node name="PalettePanel" type="PanelContainer" parent="UI"]
 anchors_preset = 0
-anchor_left = 0.0
-anchor_top = 0.0
-anchor_right = 0.0
-anchor_bottom = 1.0
-offset_left = 0.0
-offset_top = 44.0
-offset_right = 220.0
-grow_horizontal = 1
+offset_left = 182.0
+offset_top = 96.0
+offset_right = 582.0
+offset_bottom = 1054.0
 
 [node name="Margin" type="MarginContainer" parent="UI/PalettePanel"]
 layout_mode = 2
@@ -101,35 +114,25 @@ theme_override_constants/separation = 6
 
 [node name="PaletteTitle" type="Label" parent="UI/PalettePanel/Margin/VBox"]
 layout_mode = 2
-text = "Tile-Palette"
-
-[node name="PaletteGroups" type="VBoxContainer" parent="UI/PalettePanel/Margin/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-visible = true
+text = "Bauteile"
 
 [node name="TileTypeList" type="ItemList" parent="UI/PalettePanel/Margin/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 allow_reselect = true
-visible = true
 
 [node name="PropertyPanel" type="PanelContainer" parent="UI"]
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 0.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -300.0
-offset_top = 44.0
-offset_right = 0.0
-grow_horizontal = 0
+anchors_preset = 0
+offset_left = 182.0
+offset_top = 96.0
+offset_right = 582.0
+offset_bottom = 1054.0
 
 [node name="Margin" type="ScrollContainer" parent="UI/PropertyPanel"]
 layout_mode = 2
+follow_focus = true
 horizontal_scroll_mode = 0
 vertical_scroll_mode = 1
-follow_focus = true
 
 [node name="VBox" type="VBoxContainer" parent="UI/PropertyPanel/Margin"]
 layout_mode = 2
@@ -137,115 +140,38 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="TitleLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox"]
-layout_mode = 2
-text = "Tile Properties"
-
-[node name="TileLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox"]
-layout_mode = 2
-text = "Tile: -"
-
-[node name="TypeLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox"]
-layout_mode = 2
-text = "Typ: -"
-
-[node name="WalkableCheckBox" type="CheckBox" parent="UI/PropertyPanel/Margin/VBox"]
-layout_mode = 2
-text = "Walkable"
-disabled = true
-
-[node name="BlocksLosCheckBox" type="CheckBox" parent="UI/PropertyPanel/Margin/VBox"]
-layout_mode = 2
-text = "Blocks LOS"
-disabled = true
-
-[node name="CoverRow" type="HBoxContainer" parent="UI/PropertyPanel/Margin/VBox"]
-layout_mode = 2
-
-[node name="CoverLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox/CoverRow"]
-layout_mode = 2
-text = "Cover:"
-
-[node name="CoverSpinBox" type="SpinBox" parent="UI/PropertyPanel/Margin/VBox/CoverRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-min_value = 0.0
-max_value = 100.0
-step = 1.0
-editable = false
-
-[node name="HeightRow" type="HBoxContainer" parent="UI/PropertyPanel/Margin/VBox"]
-layout_mode = 2
-
-[node name="HeightLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox/HeightRow"]
-layout_mode = 2
-text = "Height:"
-
-[node name="HeightSpinBox" type="SpinBox" parent="UI/PropertyPanel/Margin/VBox/HeightRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-min_value = 0.0
-max_value = 2.0
-step = 1.0
-editable = false
-
-[node name="EdgeTypeRow" type="HBoxContainer" parent="UI/PropertyPanel/Margin/VBox"]
-layout_mode = 2
-
-[node name="EdgeTypeLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox/EdgeTypeRow"]
-layout_mode = 2
-text = "Kante:"
-
-[node name="EdgeTypeOptionButton" type="OptionButton" parent="UI/PropertyPanel/Margin/VBox/EdgeTypeRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-disabled = true
-
-[node name="SurfaceRow" type="HBoxContainer" parent="UI/PropertyPanel/Margin/VBox"]
-layout_mode = 2
-
-[node name="SurfaceLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox/SurfaceRow"]
-layout_mode = 2
-text = "Surface:"
-
-[node name="SurfaceOptionButton" type="OptionButton" parent="UI/PropertyPanel/Margin/VBox/SurfaceRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-disabled = true
-
 [node name="MapSettingsSeparator" type="HSeparator" parent="UI/PropertyPanel/Margin/VBox"]
 layout_mode = 2
 
 [node name="MapSettingsTitle" type="Label" parent="UI/PropertyPanel/Margin/VBox"]
 layout_mode = 2
-text = "Map Settings"
+text = "Karte"
 
 [node name="GridSizeLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox"]
 layout_mode = 2
-text = "Grid: -"
+text = "Raster: -"
 
 [node name="MissionSlotRow" type="HBoxContainer" parent="UI/PropertyPanel/Margin/VBox"]
 layout_mode = 2
 
 [node name="MissionSlotLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox/MissionSlotRow"]
 layout_mode = 2
-text = "Mission Slots:"
+text = "Einsatzplätze:"
 
 [node name="MissionSlotSpinBox" type="SpinBox" parent="UI/PropertyPanel/Margin/VBox/MissionSlotRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 1.0
 max_value = 50.0
-step = 1.0
 value = 3.0
 
 [node name="MarkersTitle" type="Label" parent="UI/PropertyPanel/Margin/VBox"]
 layout_mode = 2
-text = "Mission Markers"
+text = "Einsatz-Marker"
 
 [node name="MarkerHelpLabel" type="Label" parent="UI/PropertyPanel/Margin/VBox"]
 layout_mode = 2
-text = "Setzt den Marker auf die Mitte des aktuell selektierten Tiles."
+text = "Setzt den Marker auf die Mitte des gewählten Feldes."
 autowrap_mode = 3
 
 [node name="SpawnAlphaRow" type="HBoxContainer" parent="UI/PropertyPanel/Margin/VBox"]
@@ -259,7 +185,7 @@ text = "spawn_alpha: -"
 
 [node name="SpawnAlphaButton" type="Button" parent="UI/PropertyPanel/Margin/VBox/SpawnAlphaRow"]
 layout_mode = 2
-text = "Use Tile"
+text = "Feld nutzen"
 
 [node name="SpawnBravoRow" type="HBoxContainer" parent="UI/PropertyPanel/Margin/VBox"]
 layout_mode = 2
@@ -272,7 +198,7 @@ text = "spawn_bravo: -"
 
 [node name="SpawnBravoButton" type="Button" parent="UI/PropertyPanel/Margin/VBox/SpawnBravoRow"]
 layout_mode = 2
-text = "Use Tile"
+text = "Feld nutzen"
 
 [node name="ObjectivePointRow" type="HBoxContainer" parent="UI/PropertyPanel/Margin/VBox"]
 layout_mode = 2
@@ -285,33 +211,148 @@ text = "objective_point: -"
 
 [node name="ObjectivePointButton" type="Button" parent="UI/PropertyPanel/Margin/VBox/ObjectivePointRow"]
 layout_mode = 2
-text = "Use Tile"
+text = "Feld nutzen"
+
+[node name="ObjectPanel" type="PanelContainer" parent="UI"]
+anchors_preset = 0
+offset_left = 1600.0
+offset_top = 96.0
+offset_right = 1920.0
+offset_bottom = 1054.0
+
+[node name="Scroll" type="ScrollContainer" parent="UI/ObjectPanel"]
+layout_mode = 2
+follow_focus = true
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="VBox" type="VBoxContainer" parent="UI/ObjectPanel/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="UI/ObjectPanel/Scroll/VBox"]
+layout_mode = 2
+text = "Eigenschaften"
+
+[node name="TileLabel" type="Label" parent="UI/ObjectPanel/Scroll/VBox"]
+layout_mode = 2
+text = "Feld: -"
+
+[node name="TypeLabel" type="Label" parent="UI/ObjectPanel/Scroll/VBox"]
+layout_mode = 2
+text = "Typ: -"
+autowrap_mode = 3
+
+[node name="HeightRow" type="HBoxContainer" parent="UI/ObjectPanel/Scroll/VBox"]
+layout_mode = 2
+
+[node name="HeightLabel" type="Label" parent="UI/ObjectPanel/Scroll/VBox/HeightRow"]
+layout_mode = 2
+text = "Höhe:"
+
+[node name="HeightSpinBox" type="SpinBox" parent="UI/ObjectPanel/Scroll/VBox/HeightRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 2.0
+editable = false
+
+[node name="DetailsBox" type="VBoxContainer" parent="UI/ObjectPanel/Scroll/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="WalkableCheckBox" type="CheckBox" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox"]
+layout_mode = 2
+disabled = true
+text = "Begehbar"
+
+[node name="BlocksLosCheckBox" type="CheckBox" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox"]
+layout_mode = 2
+disabled = true
+text = "Blockiert Sicht"
+
+[node name="CoverRow" type="HBoxContainer" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox"]
+layout_mode = 2
+
+[node name="CoverLabel" type="Label" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox/CoverRow"]
+layout_mode = 2
+text = "Deckung:"
+
+[node name="CoverSpinBox" type="SpinBox" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox/CoverRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+editable = false
+
+[node name="EdgeTypeRow" type="HBoxContainer" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox"]
+layout_mode = 2
+
+[node name="EdgeTypeLabel" type="Label" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox/EdgeTypeRow"]
+layout_mode = 2
+text = "Kante:"
+
+[node name="EdgeTypeOptionButton" type="OptionButton" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox/EdgeTypeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+
+[node name="SurfaceRow" type="HBoxContainer" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox"]
+layout_mode = 2
+
+[node name="SurfaceLabel" type="Label" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox/SurfaceRow"]
+layout_mode = 2
+text = "Oberfläche:"
+
+[node name="SurfaceOptionButton" type="OptionButton" parent="UI/ObjectPanel/Scroll/VBox/DetailsBox/SurfaceRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+
+[node name="StatusBar" type="PanelContainer" parent="UI"]
+anchors_preset = 0
+offset_top = 1054.0
+offset_right = 1920.0
+offset_bottom = 1080.0
+
+[node name="StatusLabel" type="Label" parent="UI/StatusBar"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="LoadDialog" type="FileDialog" parent="UI"]
-title = "Load Map"
+title = "Karte laden"
 size = Vector2i(600, 400)
 exclusive = true
 
 [node name="SaveAsDialog" type="FileDialog" parent="UI"]
-title = "Save Map As"
+title = "Karte speichern unter"
 size = Vector2i(600, 400)
 exclusive = true
 file_mode = 4
-filters = ["*.json ; JSON terrain map"]
+filters = ["*.json ; Karte (JSON)"]
 
 [node name="DirtyConfirmDialog" type="ConfirmationDialog" parent="UI"]
-title = "Unsaved Changes"
+title = "Ungespeicherte Änderungen"
 size = Vector2i(400, 150)
-dialog_text = "Ungespeicherte Aenderungen gehen verloren. Fortfahren?"
+ok_button_text = "Fortfahren"
+dialog_text = "Ungespeicherte Änderungen gehen verloren. Fortfahren?"
+cancel_button_text = "Abbrechen"
 
 [node name="LoadIssueDialog" type="AcceptDialog" parent="UI"]
 title = "Alte Datei"
 size = Vector2i(560, 260)
+ok_button_text = "Verstanden"
 
 [node name="NewMapDialog" type="ConfirmationDialog" parent="UI"]
 title = "Neue Karte"
 size = Vector2i(360, 210)
 exclusive = true
+ok_button_text = "Anlegen"
+cancel_button_text = "Abbrechen"
 
 [node name="Margin" type="MarginContainer" parent="UI/NewMapDialog"]
 layout_mode = 2
@@ -326,7 +367,7 @@ theme_override_constants/separation = 8
 
 [node name="InfoLabel" type="Label" parent="UI/NewMapDialog/Margin/VBox"]
 layout_mode = 2
-text = "Groesse der neuen Karte"
+text = "Größe der neuen Karte"
 
 [node name="WidthRow" type="HBoxContainer" parent="UI/NewMapDialog/Margin/VBox"]
 layout_mode = 2
@@ -340,7 +381,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 min_value = 1.0
 max_value = 512.0
-step = 1.0
 value = 32.0
 
 [node name="HeightRow" type="HBoxContainer" parent="UI/NewMapDialog/Margin/VBox"]
@@ -348,12 +388,11 @@ layout_mode = 2
 
 [node name="HeightLabel" type="Label" parent="UI/NewMapDialog/Margin/VBox/HeightRow"]
 layout_mode = 2
-text = "Hoehe:"
+text = "Höhe:"
 
 [node name="HeightSpinBox" type="SpinBox" parent="UI/NewMapDialog/Margin/VBox/HeightRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 1.0
 max_value = 512.0
-step = 1.0
 value = 32.0

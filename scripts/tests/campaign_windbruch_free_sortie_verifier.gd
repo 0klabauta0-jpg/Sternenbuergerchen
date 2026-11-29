@@ -143,6 +143,9 @@ func _wb_visit(number: int) -> bool:
 	await _wb_fight(controller)
 	var out_now := _wb_out()
 	_check(_wb_leader_fit(), "%s: Truppfuehrer lebt nach dem Gefecht" % tag)
+	if out_now != WB_EXPECTED:
+		print("WB_ENDSTAND %s ausgeschaltet=%d" % [tag, out_now])
+		_wb_obs(controller)
 	_check(out_now == WB_EXPECTED, "%s: alle %d Gegner ausgeschaltet (gezaehlt %d)" % [tag, WB_EXPECTED, out_now])
 	if not _wb_leader_fit(): return false
 	# Kiste oeffnen (Marke outpost_chip, Interaktion camp_chest).
@@ -232,11 +235,22 @@ func _run() -> void:
 	var jobs_before: Dictionary = Dictionary(_campaign().jobs).duplicate(true)
 	var ok := await _wb_visit(1)
 	if ok:
-		_check(JSON.stringify(Dictionary(_campaign().jobs)) == JSON.stringify(jobs_before), "Besuch 1: kein Kampagnenauftrag hat sich veraendert")
+		_wb_check_campaign_jobs_unchanged(jobs_before, "Besuch 1")
 		ok = await _wb_visit(2)
 	if ok:
-		_check(JSON.stringify(Dictionary(_campaign().jobs)) == JSON.stringify(jobs_before), "Besuch 2: kein Kampagnenauftrag hat sich veraendert")
+		_wb_check_campaign_jobs_unchanged(jobs_before, "Besuch 2")
 	await _finish()
+
+## Nur Kampagnenauftraege (ohne "side": true) muessen unveraendert bleiben; Nebenauftraege aendern bei der Heimlandung absichtlich Fenster, Abkuehlzeit und Status.
+func _wb_check_campaign_jobs_unchanged(before: Dictionary, tag: String) -> void:
+	var now: Dictionary = Dictionary(_campaign().jobs)
+	var changed: Array = []
+	for id in before:
+		if bool(Dictionary(before[id]).get("side", false)): continue
+		if not now.has(id) or JSON.stringify(now[id]) != JSON.stringify(before[id]): changed.append(String(id))
+	for id in now:
+		if not before.has(id) and not bool(Dictionary(now[id]).get("side", false)): changed.append(String(id))
+	_check(changed.is_empty(), "%s: kein Kampagnenauftrag hat sich veraendert (geaendert: %s)" % [tag, str(changed)])
 
 func _finish() -> void:
 	if is_instance_valid(_flow):

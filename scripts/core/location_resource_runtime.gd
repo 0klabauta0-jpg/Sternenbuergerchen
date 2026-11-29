@@ -21,7 +21,10 @@ var _clock := 0.0
 var _revision := 0
 var _message := ""
 
-func configure(mission: Node, runtime_adapter: Node, location_id: String, restored: Dictionary = {}) -> Dictionary:
+## extra_definitions (Editor E2): Vorkommen aus dem Szenario (vertical_slice.resource_sites, id -> Eintrag, gleiche Felder wie in
+## location_resources.json). Sie gelten NUR für einen Ort, der in der Vorratsverwaltung keine eigenen Vorkommen hat; sie liegen dann in einem
+## nicht gespeicherten Bestand. Orte mit Eintrag in location_resources.json bleiben unverändert (Spielstand, Abbau über die Vorratsverwaltung).
+func configure(mission: Node, runtime_adapter: Node, location_id: String, restored: Dictionary = {}, extra_definitions: Dictionary = {}) -> Dictionary:
 	_mission=mission
 	_adapter=runtime_adapter
 	_location_id=location_id
@@ -33,6 +36,10 @@ func configure(mission: Node, runtime_adapter: Node, location_id: String, restor
 		return {"ok":false,"reason":"resource_runtime_unavailable"}
 	_definitions=Dictionary(raw.get(location_id,{})).duplicate(true)
 	_stock = _adapter.call("get_location_resource_stock", location_id)
+	if _stock == null and not extra_definitions.is_empty() and _definitions.is_empty():
+		_definitions=extra_definitions.duplicate(true)
+		_stock = load("res://scripts/core/location_runtime_state.gd").new()
+		_stock.configure(_definitions)
 	if _stock == null: return {"ok":false,"reason":"resource_stock_unavailable"}
 	_positions={}
 	for id in _definitions:

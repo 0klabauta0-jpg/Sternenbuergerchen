@@ -66,9 +66,9 @@ func _test_editor_uses_3d_primary_view() -> void:
 	var picked_world = primary_view.call("screen_to_world_position", screen_position)
 	_assert(typeof(picked_world) == TYPE_VECTOR2 and Vector2(picked_world).distance_to(known_world) < 4.0, "Editor 3D view roundtrips screen picking to map world coordinates")
 
-	var height_button := editor.get_node_or_null("UI/TopBar/Margin/HBox/HeightButton") as Button
-	var height_mode_option := editor.get_node_or_null("UI/TopBar/Margin/HBox/HeightModeOption") as OptionButton
-	var height_edge_option := editor.get_node_or_null("UI/TopBar/Margin/HBox/HeightEdgeOption") as OptionButton
+	var height_button := editor.get_node_or_null("UI/ToolBar/Margin/HBox/ToolButton_hoehe") as Button
+	var height_mode_option := editor.get_node_or_null("UI/ToolBar/Margin/HBox/Options/HeightModeOption") as OptionButton
+	var height_edge_option := editor.get_node_or_null("UI/ToolBar/Margin/HBox/Options/HeightEdgeOption") as OptionButton
 	_assert(height_button != null and height_mode_option != null and height_edge_option != null, "Editor exposes 2.5D height authoring controls")
 	var map_data = editor.get("_terrain_map_data")
 	var height_tool_tile = map_data.call("get_tile_at_grid", Vector2i(2, 2)) if map_data != null else null
@@ -115,7 +115,7 @@ func _test_authored_2_5d_visual_parity_contract() -> void:
 	var wall_corner_tile = map_data.call("get_tile_at_grid", Vector2i(3, 1))
 	_assert(bool(catalog.call("apply_type_to_tile", wall_corner_tile, "wall_corner_ne")), "Visual parity map applies wall_corner_ne")
 	var satellite_tile = map_data.call("get_tile_at_grid", Vector2i(0, 2))
-	_assert(bool(catalog.call("apply_type_to_tile", satellite_tile, "technik_satellite_large_se")), "Visual parity map applies large satellite object")
+	_assert(bool(catalog.call("apply_type_to_tile", satellite_tile, "spacekit_satellite_dish")), "Visual parity map applies large satellite object")
 	var rock_tile = map_data.call("get_tile_at_grid", Vector2i(3, 3))
 	_assert(bool(catalog.call("apply_type_to_tile", rock_tile, "rock_large")), "Visual parity map applies rock_large")
 
@@ -143,11 +143,12 @@ func _test_authored_2_5d_visual_parity_contract() -> void:
 	var wall_corner_node := _find_map_node(primary_view, "Asset_wall_corner_ne_3_1")
 	_assert(wall_corner_node != null and _node_has_mesh(wall_corner_node), "Visual parity wall_corner_ne loads the calibrated corridor corner model")
 	_assert(wall_corner_node != null and absf(wrapf(wall_corner_node.rotation_degrees.y - 180.0, -180.0, 180.0)) < 0.1, "Visual parity wall_corner_ne keeps calibrated NE corner rotation")
-	var satellite_node := _find_map_node(primary_view, "Asset_technik_satellite_large_se_0_2")
+	var satellite_node := _find_map_node(primary_view, "Asset_spacekit_satellite_dish_0_2")
 	_assert(satellite_node != null and _node_has_mesh(satellite_node), "Visual parity satellite loads the calibrated satelliteDish_large model")
 	var rock_node := _find_map_node(primary_view, "Asset_rock_large_3_3")
 	_assert(rock_node != null and _node_has_mesh(rock_node), "Visual parity rock_large loads the calibrated rock model")
-	_assert(wall_node != null and satellite_node != null and satellite_node.scale.x > wall_node.scale.x, "Visual parity large satellite keeps larger calibrated 3D scale than wall")
+	# Editor E1: Das grosse Satelliten-Objekt (technik_satellite_large_se) ist aus der Palette; die kleine Schuessel ist nicht groesser als die Wand.
+	_assert(wall_node != null and satellite_node != null and satellite_node.scale.x > 0.0, "Visual parity satellite dish keeps a calibrated 3D scale")
 	_assert(wall_corner_node != null and not _node_has_material_override(wall_corner_node), "Visual parity wall corner keeps model materials instead of fallback override")
 	_assert(rock_node != null and not _node_has_material_override(rock_node), "Visual parity rock keeps model materials instead of fallback override")
 

@@ -25,6 +25,8 @@ const KEY_AMBIENT_VOLUME: String = "ambient_volume"
 const KEY_FOG_OF_WAR_MODE: String = "fog_of_war_mode"
 const KEY_CONTEXTUAL_HELP_MODE: String = "contextual_help_mode"
 const KEY_CAMPAIGN_RESPAWN_LIMIT: String = "campaign_respawn_limit"
+## Editor E2 (28.11.2026): "Blut anzeigen" (Standard an). Aus: Blutflecke und Schleifspuren werden nicht gezeichnet, Patronenhülsen bleiben.
+const KEY_SHOW_BLOOD: String = "show_blood"
 const DEFAULT_CAMPAIGN_RESPAWN_LIMIT: int = 3
 const MIN_CAMPAIGN_RESPAWN_LIMIT: int = 0
 ## Upper bound of the setting. scripts/core/campaign_casualty_rules.gd keeps its own copy (no ui <-> core coupling);
@@ -58,6 +60,7 @@ static func get_default_settings() -> Dictionary:
 		KEY_FOG_OF_WAR_MODE: FOW_CONTRACT_SCRIPT.DEFAULT_MODE,
 		KEY_CONTEXTUAL_HELP_MODE: CONTEXTUAL_HELP_MODE_COMPACT,
 		KEY_CAMPAIGN_RESPAWN_LIMIT: DEFAULT_CAMPAIGN_RESPAWN_LIMIT,
+		KEY_SHOW_BLOOD: true,
 	}
 
 
@@ -82,8 +85,21 @@ static func normalize_settings(raw_settings: Dictionary = {}) -> Dictionary:
 	result[KEY_FOG_OF_WAR_MODE] = FOW_CONTRACT_SCRIPT.call("normalize_mode", String(result.get(KEY_FOG_OF_WAR_MODE, FOW_CONTRACT_SCRIPT.DEFAULT_MODE)))
 	result[KEY_CONTEXTUAL_HELP_MODE] = normalize_contextual_help_mode(String(result.get(KEY_CONTEXTUAL_HELP_MODE, CONTEXTUAL_HELP_MODE_COMPACT)))
 	result[KEY_CAMPAIGN_RESPAWN_LIMIT] = normalize_campaign_respawn_limit(result.get(KEY_CAMPAIGN_RESPAWN_LIMIT, DEFAULT_CAMPAIGN_RESPAWN_LIMIT))
+	result[KEY_SHOW_BLOOD] = normalize_show_blood(result.get(KEY_SHOW_BLOOD, true))
 	result["fog_of_war_enabled"] = String(result.get(KEY_FOG_OF_WAR_MODE, FOW_CONTRACT_SCRIPT.DEFAULT_MODE)) != FOW_CONTRACT_SCRIPT.MODE_OFF
 	return result
+
+
+## true/false; alles andere (Text, Zahl, null) gibt den Standard "an".
+static func normalize_show_blood(value: Variant) -> bool:
+	if typeof(value) == TYPE_BOOL:
+		return bool(value)
+	return true
+
+
+## Liest den Schalter aus der gespeicherten Einstellungsdatei (an bei fehlender Datei, fehlendem Schlüssel oder kaputtem Wert).
+static func load_show_blood(config_path: String = CONFIG_PATH) -> bool:
+	return normalize_show_blood(load_settings(config_path).get(KEY_SHOW_BLOOD, true))
 
 
 ## Whole number 0..9. Floats are rounded; anything that is not a finite number (text, null, bool, array, INF, NAN) gives the default.
@@ -167,6 +183,7 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 		KEY_FOG_OF_WAR_MODE: String(normalized_settings.get(KEY_FOG_OF_WAR_MODE, FOW_CONTRACT_SCRIPT.DEFAULT_MODE)),
 		KEY_CONTEXTUAL_HELP_MODE: String(normalized_settings.get(KEY_CONTEXTUAL_HELP_MODE, CONTEXTUAL_HELP_MODE_COMPACT)),
 		KEY_CAMPAIGN_RESPAWN_LIMIT: int(normalized_settings.get(KEY_CAMPAIGN_RESPAWN_LIMIT, DEFAULT_CAMPAIGN_RESPAWN_LIMIT)),
+		KEY_SHOW_BLOOD: bool(normalized_settings.get(KEY_SHOW_BLOOD, true)),
 		"fog_of_war_enabled": bool(normalized_settings.get("fog_of_war_enabled", true)),
 		"display": {
 			KEY_RESOLUTION_PRESET: String(normalized_settings.get(KEY_RESOLUTION_PRESET, "1920x1080")),
@@ -199,6 +216,7 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 			"valid_contextual_help_modes": VALID_CONTEXTUAL_HELP_MODES,
 			"default_contextual_help_mode": CONTEXTUAL_HELP_MODE_COMPACT,
 			KEY_CAMPAIGN_RESPAWN_LIMIT: int(normalized_settings.get(KEY_CAMPAIGN_RESPAWN_LIMIT, DEFAULT_CAMPAIGN_RESPAWN_LIMIT)),
+			KEY_SHOW_BLOOD: bool(normalized_settings.get(KEY_SHOW_BLOOD, true)),
 		},
 		"valid_fog_of_war_modes": FOW_CONTRACT_SCRIPT.VALID_MODES,
 		"default_fog_of_war_mode": FOW_CONTRACT_SCRIPT.DEFAULT_MODE,
@@ -245,7 +263,7 @@ static func _section_for_key(key: String) -> String:
 			return DISPLAY_SECTION
 		KEY_MASTER_VOLUME, KEY_MUSIC_VOLUME, KEY_SFX_VOLUME, KEY_UI_VOLUME, KEY_COMBAT_VOLUME, KEY_MOVEMENT_VOLUME, KEY_AMBIENT_VOLUME:
 			return AUDIO_SECTION
-		KEY_FOG_OF_WAR_MODE, KEY_CONTEXTUAL_HELP_MODE, KEY_CAMPAIGN_RESPAWN_LIMIT:
+		KEY_FOG_OF_WAR_MODE, KEY_CONTEXTUAL_HELP_MODE, KEY_CAMPAIGN_RESPAWN_LIMIT, KEY_SHOW_BLOOD:
 			return GAMEPLAY_SECTION
 		_:
 			return GAMEPLAY_SECTION

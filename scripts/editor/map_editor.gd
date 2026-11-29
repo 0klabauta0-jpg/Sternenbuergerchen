@@ -3,12 +3,16 @@ extends Node2D
 const HEX_GRID_SCRIPT = preload("res://scripts/terrain/hex_grid.gd")
 const BUILDING_AUTHORING = preload("res://scripts/editor/building_layout_authoring.gd")
 const WALL_GATE_AUTHORING = preload("res://scripts/editor/wall_gate_authoring.gd")
+const OBJECT_PROPS = preload("res://scripts/editor/editor_object_properties.gd")
+const EXTERN_UNDO = preload("res://scripts/editor/editor_extern_undo.gd")
 var _regional_authoring_status: Dictionary = {}
 var _regional_authoring_status_key: Array = []
 var _building_move_id := ""
 var _building_feedback_text := "Gebäude: Vorlage in der Palette wählen oder ein Gebäude auswählen."
 
 const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
+const UI_LOCK_SCRIPT: GDScript = preload("res://scripts/ui/ui_lock.gd")
+const EDITOR_TOOL_ICONS_SCRIPT: GDScript = preload("res://scripts/ui/editor_tool_icons.gd")
 
 const TERRAIN_MAP_DATA_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
 const TERRAIN_REGISTRY_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_registry.gd")
@@ -29,8 +33,11 @@ const MAP_EDITOR_ADJACENCY_DEBUG_OVERLAY_SCRIPT: GDScript = preload("res://scrip
 const TERRAIN_TRUTH_AUDIT_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_truth_audit.gd")
 const MAP_EDITOR_MARKER_TOOL_SCRIPT: GDScript = preload("res://scripts/editor/map_editor_marker_tool.gd")
 const MAP_EDITOR_MISSION_SCENARIO_PANEL_SCRIPT: GDScript = preload("res://scripts/editor/map_editor_mission_scenario_panel.gd")
+const MAP_EDITOR_OBJECT_PANEL_SCRIPT: GDScript = preload("res://scripts/editor/map_editor_object_panel.gd")
+const BAUTEIL_NAMEN_SCRIPT: GDScript = preload("res://scripts/editor/editor_bauteil_namen.gd")
 const MULTIPLAYER_MAP_MANIFEST_SCRIPT: GDScript = preload("res://scripts/multiplayer/multiplayer_map_manifest.gd")
 const HOVER_SCROLL_BEHAVIOR_SCRIPT: GDScript = preload("res://scripts/ui/hover_scroll_behavior.gd")
+const MAIN_MENU_SCENE_PATH: String = "res://scenes/ui/main_menu.tscn"
 const DEFAULT_MAP_PATH: String = "res://maps/station_outpost_64x64.json"
 const DEFAULT_NEW_MAP_PATH: String = "res://maps/new_map.json"
 const DEFAULT_NEW_MAP_NAME: String = "new_map"
@@ -116,18 +123,45 @@ const AUTHORING_TOOL_HEIGHT: String = "height"
 const AUTHORING_TOOL_MARKER: String = "marker"
 const AUTHORING_TOOL_PATROL: String = "patrol"
 const AUTHORING_TOOL_NETWORK_DRAG: String = "network_drag"
+const AUTHORING_TOOL_ROTATE: String = "rotate"
+const AUTHORING_TOOL_NONE: String = "none"
+const TOOL_BAR_BUTTON_HEIGHT: float = 40.0
+const TOOL_BAR_DEFINITIONS: Array = [
+	{"id": "setzen", "label": "Setzen", "icon": "setzen", "key": "1", "tip": "Bauteil aus dem Fenster Bauteile auf die Karte malen."},
+	{"id": "auswaehlen", "label": "Auswählen", "icon": "auswaehlen", "key": "2", "tip": "Felder, Objekte und Marker wählen und verschieben."},
+	{"id": "drehen", "label": "Drehen", "icon": "drehen", "key": "3", "tip": "Klick dreht ein Objekt um 90 Grad, Umschalt-Klick zurück."},
+	{"id": "loeschen", "label": "Löschen", "icon": "loeschen", "key": "4", "tip": "Objekte, Marker und Wegpunkte entfernen. Boden und Höhe bleiben."},
+	{"id": "boden", "label": "Boden", "icon": "boden", "key": "5", "tip": "Oberfläche (Erde, Straße, Sand, Fels, Wasser) auf Felder malen."},
+	{"id": "hoehe", "label": "Höhe", "icon": "hoehe", "key": "6", "tip": "Gelände anheben, absenken oder auf eine Höhe setzen."},
+]
+const NETWORK_KIND_OPTIONS: Array = [
+	["", "Aus"],
+	["road", "Straße"],
+	["pipe", "Rohr"],
+	["wall", "Mauer"],
+	["wall_gate", "Mauer mit Tor"],
+	["cliff", "Klippe"],
+]
+const SURFACE_OPTIONS: Array = [
+	["ground", "Erde"],
+	["road", "Straße"],
+	["sand", "Sand"],
+	["rock", "Fels"],
+	["water", "Wasser"],
+]
 const TOOL_BUTTON_SIZE: Vector2 = Vector2(34.0, 30.0)
 const MAX_UNDO_STACK_SIZE: int = 32
-const PALETTE_PREVIEW_ICON_SIZE: Vector2i = Vector2i(72, 72)
-const PALETTE_PANEL_MIN_WIDTH: float = 430.0
-const PALETTE_SELECTED_PREVIEW_SIZE: Vector2 = Vector2(112.0, 112.0)
-const PALETTE_GROUP_SCROLL_HEIGHT: float = 150.0
-const PALETTE_GROUP_COLUMNS: int = 2
-const PALETTE_GROUP_BUTTON_HEIGHT: float = 22.0
-const PALETTE_ASSET_COLUMNS: int = 2
-const PALETTE_ASSET_LIST_MIN_HEIGHT: float = 560.0
-const PALETTE_ASSET_COLUMN_WIDTH: int = 190
+const PALETTE_PREVIEW_ICON_SIZE: Vector2i = Vector2i(96, 96)
+const PALETTE_PANEL_MIN_WIDTH: float = 340.0
+const PALETTE_SELECTED_PREVIEW_SIZE: Vector2 = Vector2(64.0, 64.0)
+const PALETTE_GROUP_BUTTON_HEIGHT: float = 30.0
+const PALETTE_ASSET_COLUMNS: int = 0
+const PALETTE_ASSET_LIST_MIN_HEIGHT: float = 0.0
+const PALETTE_ASSET_COLUMN_WIDTH: int = 104
 const PALETTE_RECENT_MAX_COUNT: int = 8
+## Weiche (F1): true = eigene Blender-Bilder vor den Katalogbildern; false = nur dort, wo der Katalog kein Bild hat.
+const PALETTE_RENDERED_PREVIEW_FIRST: bool = false
+const PALETTE_RENDERED_PREVIEW_DIR: String = "res://Assets/curated/editor_vorschau_20261128/"
 const PALETTE_SCALE_PRESETS: Array = [0.5, 1.0, 1.6, 2.0]
 const PALETTE_AUTHORING_PREFERENCES_PATH: String = "user://map_editor_builder_preferences.json"
 const PALETTE_AUTHORING_PREFERENCES_SCHEMA: String = "sternenbuergerchen.map_editor.palette_preferences.v1"
@@ -160,9 +194,6 @@ const OBJECT_SCALE_DEFAULT: float = 1.0
 const OBJECT_SCALE_MIN: float = 0.25
 const OBJECT_SCALE_MAX: float = 2.5
 const OBJECT_SCALE_STEP: float = 0.05
-const PALETTE_ITEM_FG_COLOR: Color = Color(0.9, 0.93, 0.9, 1.0)
-const PALETTE_SELECTED_BG_COLOR: Color = Color(1.0, 0.86, 0.22, 0.84)
-const PALETTE_SELECTED_FG_COLOR: Color = Color(0.08, 0.06, 0.02, 1.0)
 const RIGHT_CONTEXT_DRAG_THRESHOLD_PX: float = 6.0
 const CONTEXT_MENU_ROTATE_LEFT_ID: int = 101
 const CONTEXT_MENU_ROTATE_RIGHT_ID: int = 102
@@ -171,19 +202,50 @@ const CONTEXT_MENU_MOVE_BUILDING_ID: int = 104
 const INSPECTOR_SECTION_MAP_SETTINGS: String = "map_settings"
 const INSPECTOR_SECTION_MARKERS: String = "markers"
 const INSPECTOR_SECTION_MISSION_SCENARIO: String = "mission_scenario"
+const INSPECTOR_SECTION_CHECK: String = "check"
+## Fenster der Leiste -> Abschnitt im PropertyPanel (Bauteile hat ein eigenes Panel).
+const RAIL_WINDOW_SECTIONS: Dictionary = {
+	"karte": INSPECTOR_SECTION_MAP_SETTINGS,
+	"marker": INSPECTOR_SECTION_MARKERS,
+	"auftrag": INSPECTOR_SECTION_MISSION_SCENARIO,
+	"pruefen": INSPECTOR_SECTION_CHECK,
+}
+const RAIL_WINDOW_TITLES: Dictionary = {
+	"bauteile": "Bauteile",
+	"karte": "Karte",
+	"marker": "Marker",
+	"auftrag": "Auftrag",
+	"pruefen": "Prüfen",
+}
+const EDITOR_LAYOUT_SCRIPT: GDScript = preload("res://scripts/editor/map_editor_layout.gd")
+const PANEL_CONTENT_MARGINS: Dictionary = {
+	"TopBar": 3.0,
+	"ToolBar": 3.0,
+	"EditorRail": 4.0,
+	"StatusBar": 2.0,
+	"PalettePanel": 4.0,
+	"PropertyPanel": 4.0,
+	"ObjectPanel": 4.0,
+}
 const EDITOR_UI_REFRESH_SELECTION: int = 1 << 0
 const EDITOR_UI_REFRESH_PROPERTIES: int = 1 << 1
 const EDITOR_UI_REFRESH_TOOL_STATE: int = 1 << 2
 const EDITOR_UI_REFRESH_HOVER: int = 1 << 3
 const EDITOR_UI_REFRESH_SCENARIO: int = 1 << 4
 const EDITOR_UI_REFRESH_PATROL_PREVIEW: int = 1 << 5
-const FIXED_AUTHORED_LAYOUT_ID: String = "gm01_frontier_outpost_v1"
+const OBJECT_PANEL_VBOX: String = "UI/ObjectPanel/Scroll/VBox"
+const OBJECT_DETAILS_BOX: String = "UI/ObjectPanel/Scroll/VBox/DetailsBox"
+const FIXED_AUTHORED_LAYOUT_ID: String ="gm01_frontier_outpost_v1"
 const FIXED_AUTHORED_SOLID_TYPE: String = "frontier_scene_solid"
 const FIXED_AUTHORED_LAYOUT_NOTICE: String = "Festes Außenpostenlayout: Gelände, Objekte, Marker und Patrouillen sind geschützt. Ansicht und Speichern bleiben möglich."
 
 @export var map_file_path: String = ""
 
-var _terrain_map_data = null
+## E2-Verdrahtung: Karte und Szenario werden bei jedem Ersetzen an editor_object_properties.gd gebunden.
+var _terrain_map_data = null:
+	set(value):
+		_terrain_map_data = value
+		_bind_object_properties()
 var _terrain_registry = null
 var _tile_catalog = null
 var _terrain_renderer = null
@@ -197,6 +259,11 @@ var _last_selected_edge_type: String = TERRAIN_TILE_DATA_SCRIPT.EDGE_CLIFF
 var _selected_grids: Array = []
 var _selection_tool_enabled: bool = false
 var _eraser_tool_enabled: bool = false
+var _brush_tool_enabled: bool = false
+var _rotate_tool_enabled: bool = false
+var _surface_paint_enabled: bool = false
+var _type_before_surface_paint: String = ""
+var _paint_surface_type: String = "ground"
 var _selected_type_id: String = ""
 var _is_panning: bool = false
 var _is_rotating_3d_camera: bool = false
@@ -209,7 +276,7 @@ var _is_refreshing_property_controls: bool = false
 var _is_refreshing_map_settings_controls: bool = false
 var _last_undo_state: Dictionary = {}
 var _undo_stack: Array[Dictionary] = []
-var _ramp_redo_stack: Array[Dictionary] = []
+var _redo_stack: Array[Dictionary] = []
 var _height_preview: Node3D
 var _height_preview_world := Vector2.ZERO
 var _height_preview_has_world := false
@@ -241,7 +308,10 @@ var _is_dragging_marker: bool = false
 var _has_dragged_marker: bool = false
 var _is_refreshing_marker_controls: bool = false
 var _marker_feedback_text: String = ""
-var _mission_scenario = null
+var _mission_scenario = null:
+	set(value):
+		_mission_scenario = value
+		_bind_object_properties()
 var _current_scenario_path: String = ""
 var _scenario_dirty: bool = false
 var _is_refreshing_scenario_controls: bool = false
@@ -304,7 +374,19 @@ var _inspector_section_collapsed: Dictionary = {
 	INSPECTOR_SECTION_MAP_SETTINGS: false,
 	INSPECTOR_SECTION_MARKERS: false,
 	INSPECTOR_SECTION_MISSION_SCENARIO: true,
+	INSPECTOR_SECTION_CHECK: true,
 }
+var _editor_rail = null
+var _object_panel_controller = null
+var _rail_window_title_label: Label = null
+var _editor_map_rect: Rect2 = Rect2()
+var _status_note: String = ""
+var _status_validation_text: String = ""
+var _layout_apply_queued: bool = false
+var _palette_lock_applied: bool = false
+var _last_palette_populate_usec: int = 0
+var _main_menu_request_count: int = 0
+var _main_menu_change_enabled: bool = true
 
 
 func _ready() -> void:
@@ -313,6 +395,7 @@ func _ready() -> void:
 	_ensure_terrain_registry()
 	_load_tile_catalog()
 	_terrain_renderer = TERRAIN_MAP_RENDERER_SCRIPT.new(_tile_catalog)
+	_ensure_tool_bar()
 	_populate_surface_type_options()
 	_populate_edge_type_options()
 	_populate_brush_size_options()
@@ -325,20 +408,15 @@ func _ready() -> void:
 	_ensure_palette_workflow_controls()
 	_ensure_palette_browser_layout_controls()
 	_ensure_palette_quick_filter_controls()
-	_ensure_runtime_builder_workbench_controls()
 	_ensure_terrain_truth_inspector_controls()
 	_ensure_editor_context_menu()
 	_load_palette_authoring_preferences()
 	_populate_tile_palette()
 	_connect_ui_signals()
-	_add_height_tool_controls()
-	_add_selection_tool_button()
-	_add_eraser_tool_button()
-	_add_patrol_tool_controls()
 	_add_tile_property_overlay_controls()
 	_add_adjacency_debug_overlay_controls()
-	_arrange_topbar_authoring_tools()
 	_ensure_marker_editor_controls()
+	_add_patrol_tool_controls()
 	_ensure_mission_authoring_controls()
 	_ensure_authoring_status_controls()
 	_ensure_building_controls()
@@ -350,20 +428,26 @@ func _ready() -> void:
 	_ensure_adjacency_debug_overlay()
 	_ensure_marker_overlay()
 	_ensure_3d_primary_view()
+	_ensure_object_panel_controller().call("ensure_controls")
+	_ensure_editor_rail()
 	_load_map(map_file_path if not map_file_path.is_empty() else DEFAULT_MAP_PATH)
 	_apply_native_editor_theme()
+	_ignore_mouse_on_layout_containers()
+	get_viewport().size_changed.connect(_apply_editor_layout)
+	_connect_layout_min_size_signals()
+	_apply_editor_layout()
 
 
 func _apply_contextual_help_ids() -> void:
 	_apply_help_id(get_node_or_null("UI/PalettePanel"), "editor.tile_palette")
 	_apply_help_id(get_node_or_null("UI/%s" % RUNTIME_BUILDER_RAIL_NAME), "map_editor.runtime_builder")
 	_apply_help_id(get_node_or_null("UI/PalettePanel/Margin/VBox/TileTypeList"), "editor.tile_palette")
-	_apply_help_id(get_node_or_null("UI/TopBar/Margin/HBox/BrushButton"), "editor.tile_palette")
+	_apply_help_id(_get_brush_tool_button(), "editor.tile_palette")
 	_apply_help_id(_get_brush_size_option_button(), "editor.brush_size")
 	_apply_help_id(_get_height_tool_button(), "editor.height_tool")
 	_apply_help_id(_get_height_mode_option_button(), "editor.height_tool")
 	_apply_help_id(_get_height_spinbox(), "editor.height_tool")
-	_apply_help_id(get_node_or_null("UI/PropertyPanel/Margin/VBox/HeightRow"), "map_editor.height_tool")
+	_apply_help_id(get_node_or_null("UI/ObjectPanel/Scroll/VBox/HeightRow"), "map_editor.height_tool")
 	_apply_help_id(_get_height_edge_option_button(), "editor.edge.slope")
 	_apply_help_id(_get_edge_type_option_button(), "editor.edge.cliff")
 	_apply_help_id(_get_surface_option_button(), "editor.surface")
@@ -402,6 +486,8 @@ func _process(delta: float) -> void:
 	# without pausing editor jobs, deferred redraws, or the simulation.
 	if not is_processing_unhandled_input():
 		return
+	if _text_input_has_focus():
+		return # Tippen im Suchfeld oder in einer Zahlenbox darf die Kamera nicht bewegen.
 	var primary_3d_view = _get_primary_3d_view()
 	if primary_3d_view != null:
 		var view_direction := Vector2.ZERO
@@ -462,12 +548,63 @@ func cancel_modal_input() -> void:
 	_hide_explicit_height_preview()
 
 
+## Esc in drei Stufen: (a) laufenden Vorgang abbrechen, (b) Textfeld verlassen, (c) Auswahl und Bauteil leeren.
+## Liefert true, wenn Esc verbraucht ist; sonst geht es ans Spielmenue.
+func _handle_escape_stages() -> bool:
+	var operation_running: bool = not _building_move_id.is_empty() or _is_network_dragging or _is_dragging_marker or _is_painting or _dragged_patrol_waypoint_index >= 0
+	if operation_running:
+		if not _building_move_id.is_empty():
+			_building_move_id = ""
+			_building_feedback("Verschieben abgebrochen.")
+		cancel_modal_input()
+		return true
+	var focus_owner: Control = get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	if focus_owner is LineEdit or focus_owner is TextEdit:
+		focus_owner.release_focus()
+		return true
+	var has_selection: bool = _selected_grid_position != Vector2i(-1, -1) or not _selected_grids.is_empty() or not _selected_marker_id.is_empty()
+	var has_type: bool = _brush_tool_enabled and not _selected_type_id.is_empty()
+	if not has_selection and not has_type:
+		return false
+	_clear_marker_selection()
+	_set_selected_grid_position(Vector2i(-1, -1))
+	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES)
+	if has_type:
+		_on_tile_type_deselected()
+	return true
+
+
+func _text_input_has_focus() -> bool:
+	var viewport := get_viewport()
+	var focus_owner: Control = viewport.gui_get_focus_owner() if viewport != null else null
+	return focus_owner is LineEdit or focus_owner is TextEdit
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key_event := event as InputEventKey
-		if key_event.pressed and not key_event.echo and key_event.ctrl_pressed and key_event.physical_keycode == KEY_Z:
-			if key_event.shift_pressed and _uses_explicit_hex_terrain(): _redo_explicit_terrain_change()
-			else: _undo_last_change()
+		if key_event.pressed and not key_event.echo and key_event.ctrl_pressed and not key_event.alt_pressed and not _text_input_has_focus():
+			# Logische Taste zuerst (QWERTZ: die Taste mit dem Z ist physisch Y); ohne logische Taste die physische.
+			var history_key: Key = key_event.keycode if key_event.keycode != KEY_NONE else key_event.physical_keycode
+			if history_key == KEY_Z and not key_event.shift_pressed:
+				_undo_last_change()
+				get_viewport().set_input_as_handled()
+				return
+			if history_key == KEY_Y or (history_key == KEY_Z and key_event.shift_pressed):
+				_redo_last_change()
+				get_viewport().set_input_as_handled()
+				return
+		if key_event.pressed and not key_event.echo and not key_event.ctrl_pressed and not key_event.alt_pressed and not key_event.shift_pressed and not key_event.meta_pressed:
+			# Werkzeugtasten 1 bis 6 (ein Textfeld mit Fokus verbraucht die Taste vorher selbst).
+			var tool_key: Key = key_event.keycode if key_event.keycode != KEY_NONE else key_event.physical_keycode
+			var tool_index: int = int(tool_key) - int(KEY_1)
+			if tool_index >= 0 and tool_index < TOOL_BAR_DEFINITIONS.size() and not _text_input_has_focus():
+				activate_tool_bar_tool(String(Dictionary(TOOL_BAR_DEFINITIONS[tool_index])["id"]))
+				get_viewport().set_input_as_handled()
+				return
+		if key_event.pressed and not key_event.echo and (key_event.keycode == KEY_ESCAPE or (key_event.keycode == KEY_NONE and key_event.physical_keycode == KEY_ESCAPE)):
+			if _handle_escape_stages():
+				get_viewport().set_input_as_handled()
 			return
 		if key_event.pressed and not key_event.echo and key_event.physical_keycode == KEY_DELETE:
 			if not _building_id_at_selected().is_empty():
@@ -475,12 +612,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if _delete_selected_marker():
 				return
-		if key_event.pressed and not key_event.echo and key_event.physical_keycode == KEY_ESCAPE:
-			_building_move_id=""
-			_building_feedback("Verschieben abgebrochen.")
-			_clear_marker_selection()
-			_on_tile_type_deselected()
-			return
 
 	if event is InputEventMouseButton:
 		var mouse_button_event := event as InputEventMouseButton
@@ -501,9 +632,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if mouse_button_event.button_index == MOUSE_BUTTON_LEFT:
 			var world_position: Vector2 = _screen_to_editor_world_position(mouse_button_event.position)
-			if _marker_tool_enabled and not _is_pointer_over_control():
+			if (_marker_tool_enabled or _selection_tool_enabled) and not _is_pointer_over_control():
 				if mouse_button_event.pressed:
-					if _handle_marker_left_press(mouse_button_event):
+					if _marker_tool_enabled and _handle_marker_left_press(mouse_button_event):
+						return
+					if _selection_tool_enabled and _handle_marker_select_press(mouse_button_event):
 						return
 				elif _finish_marker_drag():
 					return
@@ -513,7 +646,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_dragged_patrol_waypoint_index = -1
 				return
+			if _selection_tool_enabled and mouse_button_event.pressed and not _is_pointer_over_control() and _building_move_id.is_empty():
+				# Auswaehlen: ein Wegpunkt der gewaehlten Patrouille unter der Maus wird gezogen.
+				var waypoint_index: int = _find_patrol_waypoint_index_at(world_position)
+				if waypoint_index >= 0 and not _is_fixed_authored_layout():
+					_dragged_patrol_waypoint_index = waypoint_index
+					return
 			if not mouse_button_event.pressed:
+				_dragged_patrol_waypoint_index = -1
 				if _is_network_dragging:
 					_finish_network_drag_at_world_position(world_position)
 					return
@@ -539,7 +679,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_last_painted_grid = Vector2i(-1, -1)
 				_apply_height_tool_at_world_position(world_position)
 				return
+			if _rotate_tool_enabled:
+				_rotate_at_world_position(world_position, mouse_button_event.shift_pressed)
+				return
 			if _eraser_tool_enabled:
+				if _erase_marker_or_waypoint_at(world_position):
+					return
 				begin_undo_transaction("eraser_stroke")
 				_is_painting = true
 				_last_painted_grid = Vector2i(-1, -1)
@@ -549,7 +694,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _selection_tool_enabled:
 				_select_grid_with_selection_tool(grid_pos, mouse_button_event.ctrl_pressed)
 				return
-			if _is_brush_enabled() and _has_selected_type():
+			if _brush_can_paint():
 				begin_undo_transaction("brush_stroke")
 				_is_painting = true
 				_last_painted_grid = Vector2i(-1, -1)
@@ -564,7 +709,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not _is_pointer_over_control():
 				_update_marker_drag(_screen_to_editor_world_position(mouse_motion.position), mouse_motion.relative)
 			return
-		if _patrol_tool_enabled and _dragged_patrol_waypoint_index >= 0 and not _is_pointer_over_control():
+		if _dragged_patrol_waypoint_index >= 0 and not _is_pointer_over_control():
 			_move_patrol_waypoint(_dragged_patrol_waypoint_index, _screen_to_editor_world_position(mouse_motion.position))
 			return
 		if _right_mouse_pressed:
@@ -589,7 +734,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if camera != null:
 					camera.position -= mouse_motion.relative * camera.zoom
 			return
-		var needs_paint_position: bool = _is_painting and (_height_tool_enabled or _eraser_tool_enabled or (_is_brush_enabled() and _has_selected_type()))
+		var needs_paint_position: bool = _is_painting and (_height_tool_enabled or _eraser_tool_enabled or _brush_can_paint())
 		var needs_preview_position: bool = not _is_pointer_over_control() and (_is_network_dragging or _patrol_tool_enabled or _is_brush_enabled() or (_height_tool_enabled and _uses_explicit_hex_terrain()))
 		if not needs_paint_position and not needs_preview_position:
 			_queue_patrol_route_preview_hide()
@@ -602,7 +747,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _is_painting and _eraser_tool_enabled:
 			_apply_eraser_at_world_position(world_position)
 			return
-		if _is_painting and _is_brush_enabled() and _has_selected_type():
+		if _is_painting and _brush_can_paint():
 			_apply_brush_at_world_position(world_position)
 			return
 		if _is_network_dragging and not _is_pointer_over_control():
@@ -828,10 +973,10 @@ func _cancel_building_move() -> void:
 
 
 func _ensure_building_controls() -> void:
-	var parent:=get_node_or_null("UI/PropertyPanel/Margin/VBox")
+	var parent:=get_node_or_null(OBJECT_PANEL_VBOX)
 	if parent==null or parent.has_node("BuildingActions"): return
 	var panel:=VBoxContainer.new(); panel.name="BuildingActions"; parent.add_child(panel); parent.move_child(panel,0)
-	var heading:=Label.new(); heading.text="Gebäude"; panel.add_child(heading)
+	var heading:=Label.new(); heading.text="Gebäude"; TACTICAL_UI_THEME_SCRIPT.style_section_heading(heading,18); panel.add_child(heading)
 	var status:=Label.new(); status.name="Status"; status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; panel.add_child(status)
 	var buttons:=GridContainer.new(); buttons.name="Buttons"; buttons.columns=2; panel.add_child(buttons)
 	for action in ["move","remove","left","right"]:
@@ -846,11 +991,12 @@ func _ensure_building_controls() -> void:
 
 
 func _refresh_building_controls() -> void:
-	var panel:=get_node_or_null("UI/PropertyPanel/Margin/VBox/BuildingActions")
+	var panel:=get_node_or_null("UI/ObjectPanel/Scroll/VBox/BuildingActions")
 	if panel==null: return
 	panel.get_node("Status").text=_building_feedback_text
 	var selected: bool=not _building_id_at_selected().is_empty()
-	for button in panel.get_node("Buttons").get_children(): button.disabled=not selected
+	panel.visible=selected
+	for button in panel.get_node("Buttons").get_children(): UI_LOCK_SCRIPT.set_locked(button,not selected,"Erst ein Gebäude auswählen.")
 
 
 func _begin_building_move() -> void:
@@ -957,6 +1103,7 @@ func _save_current_map() -> void:
 	if _terrain_map_data == null or _current_map_path.is_empty():
 		return
 
+	_sync_object_anchors() # E2-Verdrahtung: Marker und Szenarioanker vor dem Speichern abgleichen
 	_commit_map_name_editor_text(false)
 	if _get_current_map_name().is_empty() and _terrain_map_data.has_method("set_map_name"):
 		_terrain_map_data.call("set_map_name", _current_map_path.get_file().get_basename())
@@ -1166,6 +1313,7 @@ func _select_tile_at_world_position(world_position: Vector2) -> void:
 
 
 func _set_selected_grid_position(grid_position: Vector2i) -> void:
+	_status_note = ""
 	_selected_grid_position = grid_position
 	_selected_grids.clear()
 	if grid_position != Vector2i(-1, -1):
@@ -1242,7 +1390,7 @@ func _select_grid_area(start_grid_position: Vector2i, end_grid_position: Vector2
 func _apply_brush_at_world_position(world_position: Vector2) -> void:
 	if _reject_fixed_authored_layout_edit():
 		return
-	if _selected_type_id in ["frontier_habitat_exterior", "frontier_hall_exterior"]:
+	if BUILDING_AUTHORING.supported(_selected_type_id):
 		var target=_resolve_tile_at_world_position(world_position)
 		if target!=null:
 			request_building_operation("place",{"asset_id":_selected_type_id,"grid":Vector2i(target.grid_position),"scale":_placement_object_scale,"rotation_degrees":_placement_object_rotation_degrees})
@@ -1273,19 +1421,22 @@ func _apply_brush_at_world_position(world_position: Vector2) -> void:
 
 			if not _selected_type_id.is_empty() and _tile_catalog != null and _tile_catalog.has_type(_selected_type_id):
 				_store_undo_state(target_tile)
+				var previous_object_type: String = String(target_tile.object_type_id).strip_edges().to_lower() if target_tile.object_type_id is String else ""
+				if not previous_object_type.is_empty() and previous_object_type != _selected_type_id:
+					_on_object_removing(target_tile) # E2-Verdrahtung: alter Anker weg, bevor ein anderes Objekt die Kachel übernimmt
 				if _tile_catalog.apply_type_to_tile(target_tile, _selected_type_id):
 					if _palette_type_uses_object_scale(_selected_type_id):
 						target_tile.object_scale = _placement_object_scale
 					if _palette_type_uses_object_rotation(_selected_type_id):
 						target_tile.object_rotation_degrees = _placement_object_rotation_degrees
+					_on_object_placed(target_tile, _selected_type_id) # E2-Verdrahtung
 					any_changed = true
 					changed_grids.append(target_grid)
 					_refresh_tile_visual(target_tile, false)
 			else:
-				var patch: Dictionary = {
-					"walkable": _get_walkable_checkbox().button_pressed,
-					"surface_type": _get_selected_surface_type(),
-				}
+				if not _surface_paint_enabled:
+					continue
+				var patch: Dictionary = {"surface_type": _paint_surface_type}
 				if _apply_tile_patch(target_tile, patch):
 					any_changed = true
 					changed_grids.append(target_grid)
@@ -1404,6 +1555,7 @@ func _erase_object_layer_from_tile(tile_data) -> bool:
 
 	_store_undo_state(tile_data)
 	if has_object_layer and not object_type_id.is_empty():
+		_on_object_removing(tile_data) # E2-Verdrahtung: Anker (Marker, Interaktionspunkt, Gruppe, Vorkommen) mit entfernen
 		tile_data.object_type_id = ""
 		tile_data.object_rotation_degrees = 0.0
 		tile_data.object_scale = OBJECT_SCALE_DEFAULT
@@ -1485,53 +1637,229 @@ func _refresh_selection_visual() -> void:
 	_update_3d_selection_visual()
 
 
-func _add_height_tool_controls() -> void:
-	var button_row := get_node_or_null("UI/TopBar/Margin/HBox") as HBoxContainer
-	if button_row == null:
+## Werkzeugleiste (E3 S6): sechs Werkzeuge, davor die Kopfzeile, dahinter die Optionen des gewaehlten Werkzeugs.
+func _ensure_tool_bar() -> void:
+	var tool_row := get_node_or_null("UI/ToolBar/Margin/HBox") as HBoxContainer
+	if tool_row == null or tool_row.has_node("ToolButton_setzen"):
 		return
+	var tool_group := ButtonGroup.new()
+	tool_group.allow_unpress = false
+	for tool_def in TOOL_BAR_DEFINITIONS:
+		var button := Button.new()
+		button.name = "ToolButton_%s" % String(tool_def["id"])
+		button.toggle_mode = true
+		button.button_group = tool_group
+		button.focus_mode = Control.FOCUS_NONE
+		button.text = String(tool_def["label"])
+		button.custom_minimum_size = Vector2(0.0, TOOL_BAR_BUTTON_HEIGHT)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		EDITOR_TOOL_ICONS_SCRIPT.apply_icon(button, String(tool_def["icon"]))
+		UI_LOCK_SCRIPT.set_normal_tip(button, "%s (%s): %s" % [String(tool_def["label"]), String(tool_def["key"]), String(tool_def["tip"])])
+		button.set_meta("tool_bar_id", String(tool_def["id"]))
+		button.pressed.connect(_on_tool_bar_button_pressed.bind(String(tool_def["id"])))
+		tool_row.add_child(button)
+	var separator := VSeparator.new()
+	separator.name = "ToolSeparator"
+	tool_row.add_child(separator)
+	var options := HBoxContainer.new()
+	options.name = "Options"
+	options.add_theme_constant_override("separation", 8)
+	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tool_row.add_child(options)
 
-	var insert_index: int = button_row.get_child_count()
-	var brush_size_button := _get_brush_size_option_button()
-	if brush_size_button != null:
-		insert_index = brush_size_button.get_index() + 1
+	var size_option := OptionButton.new()
+	size_option.name = "BrushSizeOptionButton"
+	UI_LOCK_SCRIPT.set_normal_tip(size_option, "Pinselgröße für Setzen, Löschen, Boden und Höhe.")
+	options.add_child(size_option)
 
-	var height_button := button_row.get_node_or_null("HeightButton") as Button
-	if height_button == null:
-		height_button = Button.new()
-		height_button.name = "HeightButton"
-		height_button.toggle_mode = true
-		height_button.toggled.connect(_on_height_tool_toggled)
-		button_row.add_child(height_button)
-		button_row.move_child(height_button, insert_index)
-		insert_index += 1
-	_configure_tool_button(height_button, "H", "Height: raises, lowers or sets tile height. Use Hang for walkable slopes and Cliff for hard height edges.")
+	var network_label := Label.new()
+	network_label.name = "NetworkKindLabel"
+	network_label.text = "Linie"
+	options.add_child(network_label)
+	var network_option := OptionButton.new()
+	network_option.name = "NetworkKindOption"
+	UI_LOCK_SCRIPT.set_normal_tip(network_option, "Linie ziehen statt einzeln zu setzen: Straße, Rohr, Mauer, Mauer mit Tor oder Klippe.")
+	for entry in NETWORK_KIND_OPTIONS:
+		network_option.add_item(String(entry[1]))
+		network_option.set_item_metadata(network_option.item_count - 1, String(entry[0]))
+	network_option.select(0)
+	network_option.item_selected.connect(_on_network_kind_option_selected)
+	options.add_child(network_option)
 
-	var mode_option := button_row.get_node_or_null("HeightModeOption") as OptionButton
-	if mode_option == null:
-		mode_option = OptionButton.new()
-		mode_option.name = "HeightModeOption"
-		mode_option.custom_minimum_size = Vector2(96.0, 0.0)
-		mode_option.tooltip_text = "Height mode: Anheben/Absenken changes one step; H=0/H=1/H=2 writes an exact level."
-		button_row.add_child(mode_option)
-		button_row.move_child(mode_option, insert_index)
-		insert_index += 1
+	var surface_label := Label.new()
+	surface_label.name = "PaintSurfaceLabel"
+	surface_label.text = "Oberfläche"
+	options.add_child(surface_label)
+	var paint_surface_option := OptionButton.new()
+	paint_surface_option.name = "PaintSurfaceOption"
+	UI_LOCK_SCRIPT.set_normal_tip(paint_surface_option, "Oberfläche, die mit Boden malen aufgetragen wird.")
+	_fill_surface_options(paint_surface_option)
+	paint_surface_option.item_selected.connect(_on_paint_surface_option_selected)
+	options.add_child(paint_surface_option)
+
+	var mode_option := OptionButton.new()
+	mode_option.name = "HeightModeOption"
+	UI_LOCK_SCRIPT.set_normal_tip(mode_option, "Höhenmodus: Anheben und Absenken ändern um eine Stufe, H=0 bis H=8 setzen eine genaue Höhe.")
+	options.add_child(mode_option)
 	_populate_height_mode_options(mode_option)
-	if not mode_option.item_selected.is_connected(_on_height_mode_selected):
-		mode_option.item_selected.connect(_on_height_mode_selected)
-
-	var edge_option := button_row.get_node_or_null("HeightEdgeOption") as OptionButton
-	if edge_option == null:
-		edge_option = OptionButton.new()
-		edge_option.name = "HeightEdgeOption"
-		edge_option.custom_minimum_size = Vector2(92.0, 0.0)
-		edge_option.tooltip_text = "Height edge: Hang creates a walkable slope; Cliff creates a blocking vertical side; Keine suppresses visible side pieces."
-		button_row.add_child(edge_option)
-		button_row.move_child(edge_option, insert_index)
+	mode_option.item_selected.connect(_on_height_mode_selected)
+	var edge_option := OptionButton.new()
+	edge_option.name = "HeightEdgeOption"
+	UI_LOCK_SCRIPT.set_normal_tip(edge_option, "Kante: Hang ist eine begehbare Schräge, Klippe eine harte Kante, Keine blendet die Seitenteile aus.")
+	options.add_child(edge_option)
 	_populate_height_edge_options(edge_option)
-	if not edge_option.item_selected.is_connected(_on_height_edge_selected):
-		edge_option.item_selected.connect(_on_height_edge_selected)
+	edge_option.item_selected.connect(_on_height_edge_selected)
 
-	_update_height_topbar_state()
+	var sets_label := Label.new()
+	sets_label.name = "SetsLabel"
+	sets_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sets_label.clip_text = true
+	sets_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sets_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	options.add_child(sets_label)
+	_refresh_tool_options()
+
+
+func _fill_surface_options(option_button: OptionButton) -> void:
+	option_button.clear()
+	for entry in SURFACE_OPTIONS:
+		option_button.add_item(String(entry[1]))
+		option_button.set_item_metadata(option_button.item_count - 1, String(entry[0]))
+	option_button.select(0)
+
+
+func _get_tool_bar_button(tool_bar_id: String) -> Button:
+	return get_node_or_null("UI/ToolBar/Margin/HBox/ToolButton_%s" % tool_bar_id) as Button
+
+
+func _get_tool_options_node(node_name: String) -> Control:
+	return get_node_or_null("UI/ToolBar/Margin/HBox/Options/%s" % node_name) as Control
+
+
+func _get_network_kind_option() -> OptionButton:
+	return _get_tool_options_node("NetworkKindOption") as OptionButton
+
+
+func _get_paint_surface_option() -> OptionButton:
+	return _get_tool_options_node("PaintSurfaceOption") as OptionButton
+
+
+func _on_tool_bar_button_pressed(tool_bar_id: String) -> void:
+	activate_tool_bar_tool(tool_bar_id)
+
+
+## Tasten 1 bis 6 und die Knoepfe rufen dasselbe. Liefert false, wenn das Werkzeug gesperrt ist.
+func activate_tool_bar_tool(tool_bar_id: String) -> bool:
+	var locked: bool = _is_fixed_authored_layout() and tool_bar_id != "auswaehlen"
+	if locked:
+		_refresh_tool_buttons()
+		return false
+	match tool_bar_id:
+		"setzen":
+			return _activate_place_tool()
+		"auswaehlen":
+			return set_authoring_tool(AUTHORING_TOOL_SELECT)
+		"drehen":
+			return set_authoring_tool(AUTHORING_TOOL_ROTATE)
+		"loeschen":
+			return set_authoring_tool(AUTHORING_TOOL_ERASER)
+		"boden":
+			return _activate_surface_paint_tool()
+		"hoehe":
+			return set_authoring_tool(AUTHORING_TOOL_HEIGHT)
+	return false
+
+
+func _activate_place_tool() -> bool:
+	_surface_paint_enabled = false
+	if _selected_type_id.is_empty() and not _type_before_surface_paint.is_empty():
+		_selected_type_id = _type_before_surface_paint
+		_refresh_palette_selection_visual()
+		_refresh_palette_workflow_controls()
+		_refresh_palette_filter_controls()
+	_type_before_surface_paint = ""
+	var network_option := _get_network_kind_option()
+	var kind: String = String(network_option.get_item_metadata(network_option.selected)) if network_option != null and network_option.selected >= 0 else ""
+	if not kind.is_empty():
+		return _activate_runtime_builder_network_tool(kind)
+	_apply_tool_state(AUTHORING_TOOL_BRUSH)
+	return true
+
+
+func _activate_surface_paint_tool() -> bool:
+	if not _selected_type_id.is_empty():
+		_type_before_surface_paint = _selected_type_id
+	_selected_type_id = ""
+	_surface_paint_enabled = true
+	_apply_tool_state(AUTHORING_TOOL_BRUSH)
+	_refresh_palette_selection_visual()
+	_refresh_palette_workflow_controls()
+	_refresh_palette_filter_controls()
+	return true
+
+
+func _on_network_kind_option_selected(_index: int) -> void:
+	if _network_drag_tool_enabled or (_brush_tool_enabled and not _surface_paint_enabled):
+		_activate_place_tool()
+	else:
+		_refresh_tool_options()
+
+
+func _on_paint_surface_option_selected(index: int) -> void:
+	var option := _get_paint_surface_option()
+	if option != null and index >= 0 and index < option.item_count:
+		_paint_surface_type = String(option.get_item_metadata(index))
+	_refresh_tool_options()
+
+
+## Zeigt je Werkzeug nur die Optionen, die es braucht (ausgeblendet, nicht gesperrt).
+func _refresh_tool_options() -> void:
+	var active: String = _get_active_authoring_tool()
+	var place_family: bool = active == AUTHORING_TOOL_NETWORK_DRAG or active == AUTHORING_TOOL_MARKER or active == AUTHORING_TOOL_PATROL or (active == AUTHORING_TOOL_BRUSH and not _surface_paint_enabled)
+	var surface_mode: bool = active == AUTHORING_TOOL_BRUSH and _surface_paint_enabled
+	var uses_brush_size: bool = (active == AUTHORING_TOOL_BRUSH) or active == AUTHORING_TOOL_ERASER or active == AUTHORING_TOOL_HEIGHT
+	var visibility: Dictionary = {
+		"BrushSizeOptionButton": uses_brush_size,
+		"NetworkKindLabel": place_family,
+		"NetworkKindOption": place_family,
+		"PaintSurfaceLabel": surface_mode,
+		"PaintSurfaceOption": surface_mode,
+		"HeightModeOption": active == AUTHORING_TOOL_HEIGHT,
+		"HeightEdgeOption": active == AUTHORING_TOOL_HEIGHT,
+		"SetsLabel": place_family,
+	}
+	for node_name in visibility.keys():
+		var node := _get_tool_options_node(String(node_name))
+		if node != null:
+			node.visible = bool(visibility[node_name])
+	var network_option := _get_network_kind_option()
+	if network_option != null and _network_drag_tool_enabled:
+		for index in range(network_option.item_count):
+			if String(network_option.get_item_metadata(index)) == _network_tool_kind and network_option.selected != index:
+				network_option.select(index)
+	var sets_label := _get_tool_options_node("SetsLabel") as Label
+	if sets_label != null:
+		sets_label.text = _build_sets_text(active)
+	var edge_option := _get_height_edge_option_button()
+	if edge_option != null:
+		UI_LOCK_SCRIPT.set_locked(edge_option, _uses_explicit_hex_terrain(), "Auf Hexkarten gibt es Plateau und Rampe im Eigenschaftsfeld statt Kanten.")
+
+
+func _build_sets_text(active: String) -> String:
+	match active:
+		AUTHORING_TOOL_MARKER:
+			var marker_name: String = _selected_marker_id if not _selected_marker_id.is_empty() else "-"
+			return "Setzt: Marker %s" % marker_name
+		AUTHORING_TOOL_PATROL:
+			return "Setzt: Wegpunkte %s" % _patrol_spawn_id
+		AUTHORING_TOOL_NETWORK_DRAG:
+			var network_option := _get_network_kind_option()
+			var kind_text: String = network_option.get_item_text(network_option.selected) if network_option != null and network_option.selected >= 0 else _network_tool_kind
+			return "Setzt: Linie (%s)" % kind_text
+		AUTHORING_TOOL_BRUSH:
+			var type_text: String = _get_palette_type_display_name(_selected_type_id)
+			return "Setzt: %s" % type_text if not type_text.is_empty() else "Setzt: nichts gewählt"
+	return ""
 
 
 func _populate_height_mode_options(option_button: OptionButton) -> void:
@@ -1564,7 +1892,7 @@ func _populate_height_edge_options(option_button: OptionButton) -> void:
 	option_button.clear()
 	option_button.add_item("Hang")
 	option_button.set_item_metadata(0, TERRAIN_TILE_DATA_SCRIPT.EDGE_SLOPE)
-	option_button.add_item("Cliff")
+	option_button.add_item("Klippe")
 	option_button.set_item_metadata(1, TERRAIN_TILE_DATA_SCRIPT.EDGE_CLIFF)
 	option_button.add_item("Keine")
 	option_button.set_item_metadata(2, TERRAIN_TILE_DATA_SCRIPT.EDGE_NONE)
@@ -1576,220 +1904,26 @@ func _populate_height_edge_options(option_button: OptionButton) -> void:
 
 
 func _update_height_topbar_state() -> void:
-	var height_button := _get_height_tool_button()
-	if height_button != null:
-		height_button.disabled = _terrain_map_data == null
-		if height_button.disabled and height_button.button_pressed:
-			height_button.button_pressed = false
-		elif height_button.button_pressed != _height_tool_enabled:
-			height_button.button_pressed = _height_tool_enabled
-	var mode_option := _get_height_mode_option_button()
-	if mode_option != null:
-		mode_option.disabled = not _height_tool_enabled
-	var edge_option := _get_height_edge_option_button()
-	if edge_option != null:
-		edge_option.disabled = not _height_tool_enabled or _uses_explicit_hex_terrain()
+	_refresh_tool_buttons()
+	_refresh_tool_options()
 
 
 func _clear_height_tool() -> void:
 	_height_stroke_visited.clear()
 	_hide_explicit_height_preview()
 	_height_tool_enabled = false
-	var height_button := _get_height_tool_button()
-	if height_button != null and height_button.button_pressed:
-		height_button.button_pressed = false
 	_update_height_topbar_state()
 
 
-func _add_selection_tool_button() -> void:
-	var button_row := get_node_or_null("UI/TopBar/Margin/HBox") as HBoxContainer
-	if button_row == null:
-		return
-
-	var existing_button := button_row.get_node_or_null("SelectButton") as Button
-	if existing_button != null:
-		_configure_tool_button(existing_button, "S", "Select: inspect or edit tiles and objects. Ctrl-click toggles multiple tiles without painting.")
-		existing_button.button_pressed = _selection_tool_enabled
-		return
-
-	var select_btn := Button.new()
-	select_btn.name = "SelectButton"
-	select_btn.toggle_mode = true
-	select_btn.button_pressed = _selection_tool_enabled
-	_configure_tool_button(select_btn, "S", "Select: inspect or edit tiles and objects. Ctrl-click toggles multiple tiles without painting.")
-	select_btn.toggled.connect(_on_selection_tool_toggled)
-	button_row.add_child(select_btn)
-
-
-func _add_eraser_tool_button() -> void:
-	var button_row := get_node_or_null("UI/TopBar/Margin/HBox") as HBoxContainer
-	if button_row == null:
-		return
-
-	var eraser_button := button_row.get_node_or_null("EraserButton") as Button
-	if eraser_button == null:
-		eraser_button = Button.new()
-		eraser_button.name = "EraserButton"
-		eraser_button.toggle_mode = true
-		eraser_button.toggled.connect(_on_eraser_tool_toggled)
-		button_row.add_child(eraser_button)
-		var select_button := button_row.get_node_or_null("SelectButton") as Button
-		if select_button != null:
-			button_row.move_child(eraser_button, select_button.get_index() + 1)
-	_configure_tool_button(eraser_button, "E", "Eraser: removes the object/structure layer on clicked tiles. Terrain, height and markers stay intact.")
-	eraser_button.button_pressed = _eraser_tool_enabled
-
-
+## Marker-Werkzeug setzen: configure fuer den Knopf im Markerfenster.
 func _configure_tool_button(button: Button, label_text: String, tooltip: String) -> void:
 	if button == null:
 		return
 	button.text = label_text
-	button.custom_minimum_size = TOOL_BUTTON_SIZE
-	button.tooltip_text = tooltip
+	UI_LOCK_SCRIPT.set_normal_tip(button, tooltip)
 
 
-func _arrange_topbar_authoring_tools() -> void:
-	var button_row := get_node_or_null("UI/TopBar/Margin/HBox") as HBoxContainer
-	if button_row == null:
-		return
-	var insert_index: int = 0
-	var brush_size_option := button_row.get_node_or_null("BrushSizeOptionButton") as Control
-	if brush_size_option != null:
-		insert_index = brush_size_option.get_index() + 1
-	for node_name in [
-		"SelectButton",
-		"EraserButton",
-		"HeightButton",
-		"HeightModeOption",
-		"HeightEdgeOption",
-		"PatrolButton",
-		"PatrolSpawnOption",
-		"ClearPatrolButton",
-		"TilePropertyOverlayButton",
-		"AdjacencyDebugOverlayButton",
-	]:
-		var node := button_row.get_node_or_null(node_name) as Control
-		if node == null:
-			continue
-		button_row.move_child(node, insert_index)
-		insert_index += 1
-
-
-func _ensure_runtime_builder_workbench_controls() -> void:
-	var ui := get_node_or_null("UI") as CanvasLayer
-	if ui == null:
-		return
-	var rail := ui.get_node_or_null(RUNTIME_BUILDER_RAIL_NAME) as PanelContainer
-	if rail == null:
-		rail = PanelContainer.new()
-		rail.name = RUNTIME_BUILDER_RAIL_NAME
-		ui.add_child(rail)
-	_apply_runtime_builder_layout_offsets()
-	_apply_panel_style(rail, Color(0.045, 0.065, 0.075, 0.97), Color(0.35, 0.64, 0.70, 0.72))
-
-	var margin := rail.get_node_or_null("Margin") as MarginContainer
-	if margin == null:
-		margin = MarginContainer.new()
-		margin.name = "Margin"
-		margin.add_theme_constant_override("margin_left", 5)
-		margin.add_theme_constant_override("margin_top", 7)
-		margin.add_theme_constant_override("margin_right", 5)
-		margin.add_theme_constant_override("margin_bottom", 7)
-		rail.add_child(margin)
-	var tools := margin.get_node_or_null("Tools") as VBoxContainer
-	if tools == null:
-		tools = VBoxContainer.new()
-		tools.name = "Tools"
-		tools.add_theme_constant_override("separation", 5)
-		margin.add_child(tools)
-	_remove_runtime_builder_tool_button(tools, "road_line")
-	_remove_runtime_builder_tool_button(tools, "rail_line")
-	_ensure_runtime_builder_tool_button(tools, "select", "S", "Select: Kachel, Objekt oder Marker inspizieren und bearbeiten.", true)
-	_ensure_runtime_builder_tool_button(tools, "terrain", "T", "Terrain: normales Bodentile als Brush waehlen.", true)
-	_ensure_runtime_builder_tool_button(tools, "road", "R", "Road: Strassenplatte als Brush waehlen.", true)
-	_ensure_runtime_builder_tool_button(tools, "pipe_line", "PI", "Pipe-Line: Ziehen setzt Pipelines fuer Energie, Oel, Rohstoffe oder Abwasser.", true)
-	_ensure_runtime_builder_tool_button(tools, "wall_line", "WL", "Wall-Line: Ziehen setzt modulare Waende als vorbereitete Segmentkette.", true)
-	_ensure_runtime_builder_tool_button(tools, "wall_gate", "M+T", "Mauer + Tor: Ziehen setzt eine Mauer mit mittigem Zweizellen-Tor. Die Vorschau zeigt das Tor; ein Undo nimmt alles zurück.", true)
-	_ensure_runtime_builder_tool_button(tools, "cliff_line", "CL", "Cliff-Line: Ziehen setzt vorbereitete Cliff-Segmente.", true)
-	_ensure_runtime_builder_tool_button(tools, "asset", "A", "Asset: Gebaeude-Asset als Brush waehlen; danach Palette fuer Varianten nutzen.", true)
-	_ensure_runtime_builder_tool_button(tools, "factory", "F", "Factory: Factory-Kit-Gebaeude als Brush waehlen.", true)
-	_ensure_runtime_builder_tool_button(tools, "space_floor", "SF", "Space Floor: Modular-/Station-Boden als Brush waehlen; Scale kann im Preview-Block korrigiert werden.", true)
-	_ensure_runtime_builder_tool_button(tools, "door_wall", "DW", "Door Wall: Space-Station-Wand mit Tuer-Oeffnung als Brush waehlen.", true)
-	_ensure_runtime_builder_tool_button(tools, "door_closed", "DC", "Door Closed: Space-Station-Tuer im geschlossenen Authoring-Zustand waehlen.", true)
-	_ensure_runtime_builder_tool_button(tools, "door_half", "DH", "Door Half: Space-Station-Tuer im halb offenen Authoring-Zustand waehlen.", true)
-	_ensure_runtime_builder_tool_button(tools, "door_open", "DO", "Door Open: Space-Station-Tuer im offenen Authoring-Zustand waehlen.", true)
-	_ensure_runtime_builder_tool_button(tools, "erase", "X", "Erase: Objekt-/Struktur-Layer entfernen, Boden und Marker bleiben erhalten.", true)
-	_ensure_runtime_builder_tool_button(tools, "height", "H", "Hoehe/Cliff: vorhandenes Hoehenwerkzeug aktivieren.", true)
-	_ensure_runtime_builder_tool_button(tools, "marker", "M", "Marker: Spawn- und Objective-Punkte platzieren.", true)
-	_ensure_runtime_builder_tool_button(tools, "patrol", "P", "Patrol: NPC-Patrolpunkte fuer den gewaehlten Spawn setzen.", true)
-	_ensure_runtime_builder_separator(tools, "RuntimeBuilderRotateSeparator")
-	_ensure_runtime_builder_tool_button(tools, "rotate_left", "-90", "Ausgewaehltes rotierbares Objekt links drehen.", false)
-	_ensure_runtime_builder_tool_button(tools, "rotate_right", "+90", "Ausgewaehltes rotierbares Objekt rechts drehen.", false)
-	_refresh_runtime_builder_workbench_controls()
-
-
-func _ensure_runtime_builder_tool_button(parent: VBoxContainer, tool_id: String, label_text: String, tooltip: String, is_toggle: bool) -> Button:
-	var button_name: String = _build_runtime_builder_button_name(tool_id)
-	var button := parent.get_node_or_null(button_name) as Button
-	if button == null:
-		button = Button.new()
-		button.name = button_name
-		button.focus_mode = Control.FOCUS_NONE
-		button.pressed.connect(activate_runtime_builder_tool.bind(tool_id))
-		parent.add_child(button)
-	button.text = label_text
-	button.toggle_mode = is_toggle
-	button.custom_minimum_size = RUNTIME_BUILDER_BUTTON_SIZE
-	button.tooltip_text = tooltip
-	button.set_meta("builder_tool_id", tool_id)
-	button.add_theme_font_size_override("font_size", 11)
-	return button
-
-
-func _remove_runtime_builder_tool_button(parent: VBoxContainer, tool_id: String) -> void:
-	var button_name: String = _build_runtime_builder_button_name(tool_id)
-	var button := parent.get_node_or_null(button_name) as Button
-	if button == null:
-		return
-	parent.remove_child(button)
-	button.queue_free()
-
-
-func _ensure_runtime_builder_separator(parent: VBoxContainer, separator_name: String) -> void:
-	if parent.get_node_or_null(separator_name) != null:
-		return
-	var separator := HSeparator.new()
-	separator.name = separator_name
-	separator.custom_minimum_size = Vector2(0.0, 4.0)
-	parent.add_child(separator)
-
-
-func _build_runtime_builder_button_name(tool_id: String) -> String:
-	var normalized: String = tool_id.strip_edges().to_lower().replace("_", "")
-	return "BuilderTool_%s" % normalized
-
-
-func _apply_runtime_builder_layout_offsets() -> void:
-	var rail := get_node_or_null("UI/%s" % RUNTIME_BUILDER_RAIL_NAME) as PanelContainer
-	if rail != null:
-		rail.anchor_left = 0.0
-		rail.anchor_top = 0.0
-		rail.anchor_right = 0.0
-		rail.anchor_bottom = 1.0
-		rail.offset_left = 0.0
-		rail.offset_top = 44.0
-		rail.offset_right = RUNTIME_BUILDER_RAIL_WIDTH
-		rail.offset_bottom = 0.0
-		rail.grow_vertical = Control.GROW_DIRECTION_BOTH
-		rail.custom_minimum_size = Vector2(RUNTIME_BUILDER_RAIL_WIDTH, 0.0)
-	var palette_panel := get_node_or_null("UI/PalettePanel") as PanelContainer
-	if palette_panel != null:
-		var left_edge: float = RUNTIME_BUILDER_RAIL_WIDTH + RUNTIME_BUILDER_RAIL_GAP
-		palette_panel.offset_left = left_edge
-		palette_panel.offset_right = left_edge + PALETTE_PANEL_MIN_WIDTH
-		palette_panel.custom_minimum_size = Vector2(PALETTE_PANEL_MIN_WIDTH, palette_panel.custom_minimum_size.y)
-
-
+## E3: Die alte Schnellleiste mit den Kuerzel-Knoepfen entfaellt. activate_runtime_builder_tool bleibt als Schnittstelle.
 func activate_runtime_builder_tool(tool_id: String) -> bool:
 	var normalized_tool_id: String = tool_id.strip_edges().to_lower()
 	var handled: bool = false
@@ -1843,7 +1977,7 @@ func activate_runtime_builder_tool(tool_id: String) -> bool:
 	if handled:
 		_runtime_builder_status_text = _build_runtime_builder_status_text()
 	else:
-		_runtime_builder_status_text = "Builder-Tool nicht verfuegbar: %s" % normalized_tool_id
+		_runtime_builder_status_text = "Werkzeug nicht verfügbar: %s" % normalized_tool_id
 	_refresh_runtime_builder_workbench_controls()
 	_refresh_authoring_status_controls()
 	return handled
@@ -1857,7 +1991,7 @@ func _activate_runtime_builder_palette_brush(type_id: String) -> bool:
 		return false
 	if not set_palette_type_for_authoring(normalized_type_id):
 		return false
-	if normalized_type_id in ["frontier_habitat_exterior", "frontier_hall_exterior"]:
+	if BUILDING_AUTHORING.supported(normalized_type_id):
 		_building_feedback("Gebäude platzieren: freie, ebene Fläche anklicken.")
 	return set_authoring_tool(AUTHORING_TOOL_BRUSH)
 
@@ -1962,6 +2096,7 @@ func _build_runtime_builder_workbench_snapshot() -> Dictionary:
 		tool_ids.append(String(button.get_meta("builder_tool_id", "")))
 	return {
 		"enabled": rail != null,
+		"rail_visible": false,
 		"entry_scene_path": RUNTIME_BUILDER_ENTRY_SCENE_PATH,
 		"runtime_editor_scene_path": RUNTIME_MAP_EDITOR_SCENE_PATH,
 		"runs_from_f6_workbench": true,
@@ -2784,12 +2919,33 @@ func _ensure_editor_save_controls() -> void:
 	if save_as_button == null:
 		save_as_button = Button.new()
 		save_as_button.name = "SaveAsButton"
-		save_as_button.text = "Save As"
-		save_as_button.tooltip_text = "Save the current map under a new file name."
+		save_as_button.text = "Speichern unter"
+		save_as_button.tooltip_text = "Karte unter neuem Dateinamen speichern."
 		button_row.add_child(save_as_button)
 		var save_button := button_row.get_node_or_null("SaveButton") as Button
 		if save_button != null:
 			button_row.move_child(save_as_button, save_button.get_index() + 1)
+	var undo_button := button_row.get_node_or_null("UndoButton") as Button
+	if undo_button != null:
+		undo_button.text = "Rückgängig"
+		EDITOR_TOOL_ICONS_SCRIPT.apply_icon(undo_button, "rueckgaengig")
+		UI_LOCK_SCRIPT.set_normal_tip(undo_button, "Letzte Änderung zurücknehmen (Strg+Z). Marker und Wegpunkte sind nicht im Rückgängig.")
+		var redo_button := button_row.get_node_or_null("RedoButton") as Button
+		if redo_button == null:
+			redo_button = Button.new()
+			redo_button.name = "RedoButton"
+			button_row.add_child(redo_button)
+			button_row.move_child(redo_button, undo_button.get_index() + 1)
+		var main_menu_button := button_row.get_node_or_null("HauptmenuButton") as Button
+		if main_menu_button == null:
+			main_menu_button = Button.new()
+			main_menu_button.name = "HauptmenuButton"
+			main_menu_button.text = "Hauptmenü"
+			UI_LOCK_SCRIPT.set_normal_tip(main_menu_button, "Zurück ins Hauptmenü. Bei ungespeicherter Karte kommt eine Rückfrage.")
+			button_row.add_child(main_menu_button)
+		redo_button.text = "Wiederholen"
+		EDITOR_TOOL_ICONS_SCRIPT.apply_icon(redo_button, "wiederholen")
+		UI_LOCK_SCRIPT.set_normal_tip(redo_button, "Zurückgenommene Änderung wiederholen (Strg+Y).")
 
 
 func _ensure_map_name_controls() -> void:
@@ -2803,15 +2959,15 @@ func _ensure_map_name_controls() -> void:
 	row.custom_minimum_size = Vector2(0.0, 28.0)
 	var label := Label.new()
 	label.name = "MapNameLabel"
-	label.text = "Map ID"
-	label.tooltip_text = "Map ID: stable internal name used by save files, manifests and mission/testmap lookup."
+	label.text = "Karten-ID"
+	label.tooltip_text = "Karten-ID: fester interner Name für Dateien, Manifeste und die Suche von Einsatz und Testkarte."
 	label.custom_minimum_size = Vector2(72.0, 0.0)
 	row.add_child(label)
 	var line_edit := LineEdit.new()
 	line_edit.name = "MapNameLineEdit"
 	line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line_edit.placeholder_text = DEFAULT_NEW_MAP_NAME
-	line_edit.tooltip_text = "Map ID: change this before Save As to store the map under a clear scenario/testmap name."
+	line_edit.tooltip_text = "Karten-ID: vor „Speichern unter“ ändern, um die Karte unter einem klaren Namen abzulegen."
 	row.add_child(line_edit)
 	panel_parent.add_child(row)
 	var insert_before := panel_parent.get_node_or_null("GridSizeLabel")
@@ -2820,7 +2976,7 @@ func _ensure_map_name_controls() -> void:
 
 
 func _ensure_object_rotation_controls() -> void:
-	var panel_parent := get_node_or_null("UI/PropertyPanel/Margin/VBox") as VBoxContainer
+	var panel_parent := get_node_or_null(OBJECT_PANEL_VBOX) as VBoxContainer
 	if panel_parent == null:
 		return
 	if panel_parent.get_node_or_null("ObjectRotationRow") != null:
@@ -2836,12 +2992,12 @@ func _ensure_object_rotation_controls() -> void:
 	var rotate_left := Button.new()
 	rotate_left.name = "ObjectRotateLeftButton"
 	rotate_left.text = "-90"
-	rotate_left.tooltip_text = "Dreht das ausgewaehlte Objekt oder Stations-Wandteil um 90 Grad nach links."
+	rotate_left.tooltip_text = "Das gewählte Objekt oder Wandteil um 90 Grad nach links drehen."
 	row.add_child(rotate_left)
 	var rotate_right := Button.new()
 	rotate_right.name = "ObjectRotateRightButton"
 	rotate_right.text = "+90"
-	rotate_right.tooltip_text = "Dreht das ausgewaehlte Objekt oder Stations-Wandteil um 90 Grad nach rechts."
+	rotate_right.tooltip_text = "Das gewählte Objekt oder Wandteil um 90 Grad nach rechts drehen."
 	row.add_child(rotate_right)
 	var value_label := Label.new()
 	value_label.name = "ObjectRotationValueLabel"
@@ -2856,7 +3012,7 @@ func _ensure_object_rotation_controls() -> void:
 
 
 func _ensure_object_scale_controls() -> void:
-	var panel_parent := get_node_or_null("UI/PropertyPanel/Margin/VBox") as VBoxContainer
+	var panel_parent := get_node_or_null(OBJECT_DETAILS_BOX) as VBoxContainer
 	if panel_parent == null:
 		return
 	if panel_parent.get_node_or_null("ObjectScaleRow") != null:
@@ -2866,7 +3022,7 @@ func _ensure_object_scale_controls() -> void:
 	row.custom_minimum_size = Vector2(0.0, 28.0)
 	var label := Label.new()
 	label.name = "ObjectScaleLabel"
-	label.text = "Scale"
+	label.text = "Größe"
 	label.custom_minimum_size = Vector2(72.0, 0.0)
 	row.add_child(label)
 	var scale_spinbox := SpinBox.new()
@@ -2878,12 +3034,12 @@ func _ensure_object_scale_controls() -> void:
 	scale_spinbox.allow_greater = false
 	scale_spinbox.allow_lesser = false
 	scale_spinbox.custom_minimum_size = Vector2(92.0, 0.0)
-	scale_spinbox.tooltip_text = "Aendert den gespeicherten Scale des ausgewaehlten Assets."
+	scale_spinbox.tooltip_text = "Die gespeicherte Größe des gewählten Bauteils ändern."
 	row.add_child(scale_spinbox)
 	var reset_button := Button.new()
 	reset_button.name = "ObjectScaleResetButton"
 	reset_button.text = "1.0"
-	reset_button.tooltip_text = "Setzt den Scale des ausgewaehlten Assets auf 1.0 zurueck."
+	reset_button.tooltip_text = "Die Größe des gewählten Bauteils auf 1,0 zurücksetzen."
 	row.add_child(reset_button)
 	panel_parent.add_child(row)
 	var insert_after := panel_parent.get_node_or_null("ObjectRotationRow")
@@ -2896,35 +3052,37 @@ func _ensure_palette_workflow_controls() -> void:
 	if palette_parent == null:
 		return
 	if palette_parent.get_node_or_null("PaletteSelectedPreviewRow") != null:
-		_ensure_palette_scale_preset_buttons(palette_parent.get_node_or_null("PaletteSelectedPreviewRow/PaletteSelectedInfoBox/PalettePlacementScaleRow") as HBoxContainer)
+		_ensure_palette_scale_preset_buttons(palette_parent.get_node_or_null("PaletteSelectedPreviewRow/PaletteSelectedInfoBox/PalettePlacementScaleRow") as Container)
 		_ensure_palette_rotation_row(palette_parent.get_node_or_null("PaletteSelectedPreviewRow/PaletteSelectedInfoBox") as VBoxContainer)
 		_refresh_palette_workflow_controls()
 		return
 	var row := HBoxContainer.new()
 	row.name = "PaletteSelectedPreviewRow"
-	row.custom_minimum_size = Vector2(0.0, 92.0)
+	row.add_theme_constant_override("separation", 6)
 	var preview_rect := TextureRect.new()
 	preview_rect.name = "PaletteSelectedPreviewTextureRect"
 	preview_rect.custom_minimum_size = PALETTE_SELECTED_PREVIEW_SIZE
+	preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	preview_rect.tooltip_text = "Groessere Vorschau fuer das aktuell gewaehlte Palette-Asset."
+	preview_rect.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	preview_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(preview_rect)
 	var info_box := VBoxContainer.new()
 	info_box.name = "PaletteSelectedInfoBox"
 	info_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var info_label := Label.new()
 	info_label.name = "PaletteSelectedInfoLabel"
-	info_label.text = "Kein Asset"
+	info_label.text = "Kein Bauteil gewählt"
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info_label.tooltip_text = "Ausgewaehltes Asset, Palette-Gruppe und Platzierungs-Scale."
+	info_label.tooltip_text = "Gewähltes Bauteil, Gruppe, Größe und Drehung beim Setzen."
 	info_box.add_child(info_label)
-	var scale_row := HBoxContainer.new()
+	var scale_row := HFlowContainer.new()
 	scale_row.name = "PalettePlacementScaleRow"
 	var scale_label := Label.new()
 	scale_label.name = "PalettePlacementScaleLabel"
-	scale_label.text = "Scale"
-	scale_label.custom_minimum_size = Vector2(44.0, 0.0)
+	scale_label.text = "Größe"
+	scale_label.custom_minimum_size = Vector2(52.0, 0.0)
 	scale_row.add_child(scale_label)
 	var placement_scale := SpinBox.new()
 	placement_scale.name = "PlacementObjectScaleSpinBox"
@@ -2935,21 +3093,21 @@ func _ensure_palette_workflow_controls() -> void:
 	placement_scale.allow_greater = false
 	placement_scale.allow_lesser = false
 	placement_scale.custom_minimum_size = Vector2(88.0, 0.0)
-	placement_scale.tooltip_text = "Scale fuer neu gepinselte Assets. Default ist 1.0, Korrekturen wie 1.6 werden pro Tile gespeichert."
+	placement_scale.tooltip_text = "Größe für neu gesetzte Bauteile. Standard ist 1,0; Korrekturen wie 1,6 werden je Feld gespeichert."
 	scale_row.add_child(placement_scale)
 	var reset_button := Button.new()
 	reset_button.name = "PlacementObjectScaleResetButton"
 	reset_button.text = "1.0"
-	reset_button.tooltip_text = "Setzt den Platzierungs-Scale fuer neue Assets auf 1.0."
+	reset_button.tooltip_text = "Größe für neue Bauteile auf 1,0 zurücksetzen."
 	scale_row.add_child(reset_button)
 	_ensure_palette_scale_preset_buttons(scale_row)
 	info_box.add_child(scale_row)
-	var rotation_row := HBoxContainer.new()
+	var rotation_row := HFlowContainer.new()
 	rotation_row.name = "PalettePlacementRotationRow"
 	var rotation_label := Label.new()
 	rotation_label.name = "PalettePlacementRotationLabel"
-	rotation_label.text = "Rot"
-	rotation_label.custom_minimum_size = Vector2(44.0, 0.0)
+	rotation_label.text = "Drehung"
+	rotation_label.custom_minimum_size = Vector2(52.0, 0.0)
 	rotation_row.add_child(rotation_label)
 	_ensure_palette_rotation_buttons(rotation_row)
 	info_box.add_child(rotation_row)
@@ -2964,14 +3122,14 @@ func _ensure_palette_workflow_controls() -> void:
 func _ensure_palette_rotation_row(info_box: VBoxContainer) -> void:
 	if info_box == null:
 		return
-	var rotation_row := info_box.get_node_or_null("PalettePlacementRotationRow") as HBoxContainer
+	var rotation_row := info_box.get_node_or_null("PalettePlacementRotationRow") as Container
 	if rotation_row == null:
-		rotation_row = HBoxContainer.new()
+		rotation_row = HFlowContainer.new()
 		rotation_row.name = "PalettePlacementRotationRow"
 		var rotation_label := Label.new()
 		rotation_label.name = "PalettePlacementRotationLabel"
-		rotation_label.text = "Rot"
-		rotation_label.custom_minimum_size = Vector2(44.0, 0.0)
+		rotation_label.text = "Drehung"
+		rotation_label.custom_minimum_size = Vector2(52.0, 0.0)
 		rotation_row.add_child(rotation_label)
 		info_box.add_child(rotation_row)
 		var scale_row := info_box.get_node_or_null("PalettePlacementScaleRow")
@@ -2980,7 +3138,7 @@ func _ensure_palette_rotation_row(info_box: VBoxContainer) -> void:
 	_ensure_palette_rotation_buttons(rotation_row)
 
 
-func _ensure_palette_scale_preset_buttons(scale_row: HBoxContainer) -> void:
+func _ensure_palette_scale_preset_buttons(scale_row: Container) -> void:
 	if scale_row == null:
 		return
 	for preset_variant in PALETTE_SCALE_PRESETS:
@@ -2991,7 +3149,7 @@ func _ensure_palette_scale_preset_buttons(scale_row: HBoxContainer) -> void:
 			button = Button.new()
 			button.name = button_name
 			button.text = _format_scale_label(preset_value)
-			button.tooltip_text = "Setzt den Platzierungs-Scale auf %s." % _format_scale_label(preset_value)
+			button.tooltip_text = "Größe beim Setzen auf %s stellen." % _format_scale_label(preset_value).replace(".", ",")
 			button.custom_minimum_size = Vector2(36.0, 0.0)
 			scale_row.add_child(button)
 		if not button.pressed.is_connected(set_object_placement_scale_preset.bind(preset_value)):
@@ -2999,16 +3157,16 @@ func _ensure_palette_scale_preset_buttons(scale_row: HBoxContainer) -> void:
 	_ensure_palette_scale_override_buttons(scale_row)
 
 
-func _ensure_palette_scale_override_buttons(scale_row: HBoxContainer) -> void:
+func _ensure_palette_scale_override_buttons(scale_row: Container) -> void:
 	if scale_row == null:
 		return
 	var save_button := scale_row.get_node_or_null("PaletteSaveScaleOverrideButton") as Button
 	if save_button == null:
 		save_button = Button.new()
 		save_button.name = "PaletteSaveScaleOverrideButton"
-		save_button.text = "Save"
-		save_button.tooltip_text = "Merkt den aktuellen Placement-Scale fuer dieses Asset."
-		save_button.custom_minimum_size = Vector2(44.0, 0.0)
+		save_button.text = "Merken"
+		save_button.tooltip_text = "Die aktuelle Größe für dieses Bauteil merken."
+		save_button.custom_minimum_size = Vector2(62.0, 0.0)
 		scale_row.add_child(save_button)
 	if not save_button.pressed.is_connected(save_palette_scale_override_for_authoring):
 		save_button.pressed.connect(save_palette_scale_override_for_authoring)
@@ -3016,15 +3174,15 @@ func _ensure_palette_scale_override_buttons(scale_row: HBoxContainer) -> void:
 	if clear_button == null:
 		clear_button = Button.new()
 		clear_button.name = "PaletteClearScaleOverrideButton"
-		clear_button.text = "Clr"
-		clear_button.tooltip_text = "Entfernt den gemerkten Scale fuer dieses Asset."
-		clear_button.custom_minimum_size = Vector2(34.0, 0.0)
+		clear_button.text = "Vergessen"
+		clear_button.tooltip_text = "Die gemerkte Größe für dieses Bauteil entfernen."
+		clear_button.custom_minimum_size = Vector2(76.0, 0.0)
 		scale_row.add_child(clear_button)
 	if not clear_button.pressed.is_connected(clear_palette_scale_override_for_authoring):
 		clear_button.pressed.connect(clear_palette_scale_override_for_authoring)
 
 
-func _ensure_palette_rotation_buttons(rotation_row: HBoxContainer) -> void:
+func _ensure_palette_rotation_buttons(rotation_row: Container) -> void:
 	if rotation_row == null:
 		return
 	var rotate_left := rotation_row.get_node_or_null("PaletteRotatePlacementLeftButton") as Button
@@ -3032,7 +3190,7 @@ func _ensure_palette_rotation_buttons(rotation_row: HBoxContainer) -> void:
 		rotate_left = Button.new()
 		rotate_left.name = "PaletteRotatePlacementLeftButton"
 		rotate_left.text = "-90"
-		rotate_left.tooltip_text = "Dreht den Placement-Default fuer neue Assets um 90 Grad nach links."
+		rotate_left.tooltip_text = "Drehung für neue Bauteile um 90 Grad nach links."
 		rotate_left.custom_minimum_size = Vector2(42.0, 0.0)
 		rotation_row.add_child(rotate_left)
 	if not rotate_left.pressed.is_connected(rotate_object_placement_rotation_left_for_authoring):
@@ -3042,7 +3200,7 @@ func _ensure_palette_rotation_buttons(rotation_row: HBoxContainer) -> void:
 		rotate_right = Button.new()
 		rotate_right.name = "PaletteRotatePlacementRightButton"
 		rotate_right.text = "+90"
-		rotate_right.tooltip_text = "Dreht den Placement-Default fuer neue Assets um 90 Grad nach rechts."
+		rotate_right.tooltip_text = "Drehung für neue Bauteile um 90 Grad nach rechts."
 		rotate_right.custom_minimum_size = Vector2(42.0, 0.0)
 		rotation_row.add_child(rotate_right)
 	if not rotate_right.pressed.is_connected(rotate_object_placement_rotation_right_for_authoring):
@@ -3051,9 +3209,9 @@ func _ensure_palette_rotation_buttons(rotation_row: HBoxContainer) -> void:
 	if save_button == null:
 		save_button = Button.new()
 		save_button.name = "PaletteSaveRotationOverrideButton"
-		save_button.text = "Save"
-		save_button.tooltip_text = "Merkt die aktuelle Placement-Rotation fuer dieses Asset."
-		save_button.custom_minimum_size = Vector2(44.0, 0.0)
+		save_button.text = "Merken"
+		save_button.tooltip_text = "Die aktuelle Drehung für dieses Bauteil merken."
+		save_button.custom_minimum_size = Vector2(62.0, 0.0)
 		rotation_row.add_child(save_button)
 	if not save_button.pressed.is_connected(save_palette_rotation_override_for_authoring):
 		save_button.pressed.connect(save_palette_rotation_override_for_authoring)
@@ -3061,9 +3219,9 @@ func _ensure_palette_rotation_buttons(rotation_row: HBoxContainer) -> void:
 	if clear_button == null:
 		clear_button = Button.new()
 		clear_button.name = "PaletteClearRotationOverrideButton"
-		clear_button.text = "Clr"
-		clear_button.tooltip_text = "Entfernt die gemerkte Rotation fuer dieses Asset."
-		clear_button.custom_minimum_size = Vector2(34.0, 0.0)
+		clear_button.text = "Vergessen"
+		clear_button.tooltip_text = "Die gemerkte Drehung für dieses Bauteil entfernen."
+		clear_button.custom_minimum_size = Vector2(76.0, 0.0)
 		rotation_row.add_child(clear_button)
 	if not clear_button.pressed.is_connected(clear_palette_rotation_override_for_authoring):
 		clear_button.pressed.connect(clear_palette_rotation_override_for_authoring)
@@ -3077,21 +3235,16 @@ func _ensure_palette_quick_filter_controls() -> void:
 	if row == null:
 		row = HBoxContainer.new()
 		row.name = "PaletteQuickFilterRow"
-		row.custom_minimum_size = Vector2(0.0, 30.0)
+		row.add_theme_constant_override("separation", 6)
 		palette_parent.add_child(row)
-		var insert_after := palette_parent.get_node_or_null("PaletteGroupsScroll")
-		if insert_after == null:
-			insert_after = palette_parent.get_node_or_null("PaletteSelectedPreviewRow")
-		if insert_after != null:
-			palette_parent.move_child(row, insert_after.get_index() + 1)
 	var search := row.get_node_or_null("PaletteSearchLineEdit") as LineEdit
 	if search == null:
 		search = LineEdit.new()
 		search.name = "PaletteSearchLineEdit"
-		search.placeholder_text = "Asset suchen"
+		search.placeholder_text = "Suchen …"
 		search.clear_button_enabled = true
 		search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		search.tooltip_text = "Filtert Assets nach Name, Gruppe oder Type-ID."
+		search.tooltip_text = "Sucht in allen Gruppen nach Name, Gruppe oder Kennung."
 		row.add_child(search)
 	if not search.text_changed.is_connected(_on_palette_search_text_changed):
 		search.text_changed.connect(_on_palette_search_text_changed)
@@ -3099,10 +3252,10 @@ func _ensure_palette_quick_filter_controls() -> void:
 	if favorite_filter == null:
 		favorite_filter = Button.new()
 		favorite_filter.name = "PaletteFavoriteFilterButton"
-		favorite_filter.text = "Fav"
+		favorite_filter.text = "Favoriten"
 		favorite_filter.toggle_mode = true
-		favorite_filter.tooltip_text = "Zeigt Favoriten und zuletzt genutzte Assets."
-		favorite_filter.custom_minimum_size = Vector2(48.0, 0.0)
+		favorite_filter.tooltip_text = "Nur Favoriten und zuletzt benutzte Bauteile zeigen."
+		favorite_filter.focus_mode = Control.FOCUS_NONE
 		row.add_child(favorite_filter)
 	if not favorite_filter.toggled.is_connected(set_palette_favorites_filter_enabled):
 		favorite_filter.toggled.connect(set_palette_favorites_filter_enabled)
@@ -3111,52 +3264,58 @@ func _ensure_palette_quick_filter_controls() -> void:
 		favorite_toggle = Button.new()
 		favorite_toggle.name = "PaletteFavoriteToggleButton"
 		favorite_toggle.text = "+"
-		favorite_toggle.tooltip_text = "Aktuelles Asset als Favorit merken oder entfernen."
+		favorite_toggle.tooltip_text = "Als Favorit merken."
 		favorite_toggle.custom_minimum_size = Vector2(34.0, 0.0)
+		favorite_toggle.focus_mode = Control.FOCUS_NONE
 		row.add_child(favorite_toggle)
 	if not favorite_toggle.pressed.is_connected(toggle_palette_favorite_for_authoring):
 		favorite_toggle.pressed.connect(toggle_palette_favorite_for_authoring)
+	_arrange_palette_panel_order()
 	_refresh_palette_filter_controls()
+
+
+## Reihenfolge im Fenster Bauteile: Titel, Suche, Reiter, Kacheln, Hinweis, Gewaehlt-Block.
+func _arrange_palette_panel_order() -> void:
+	var palette_parent := get_node_or_null("UI/PalettePanel/Margin/VBox") as VBoxContainer
+	if palette_parent == null:
+		return
+	var order: Array = ["PaletteTitle", "PaletteQuickFilterRow", "PaletteGroupTabs", "TileTypeList", "PaletteNoHitsLabel", "PaletteSelectedPreviewRow"]
+	var index: int = 0
+	for node_name in order:
+		var node := palette_parent.get_node_or_null(String(node_name))
+		if node != null:
+			palette_parent.move_child(node, index)
+			index += 1
 
 
 func _ensure_palette_browser_layout_controls() -> void:
 	var palette_parent := get_node_or_null("UI/PalettePanel/Margin/VBox") as VBoxContainer
 	if palette_parent == null:
 		return
-	var legacy_groups := palette_parent.get_node_or_null("PaletteGroups") as VBoxContainer
-	var scroll := palette_parent.get_node_or_null("PaletteGroupsScroll") as ScrollContainer
-	if scroll == null:
-		scroll = ScrollContainer.new()
-		scroll.name = "PaletteGroupsScroll"
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		scroll.custom_minimum_size = Vector2(0.0, PALETTE_GROUP_SCROLL_HEIGHT)
-		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		palette_parent.add_child(scroll)
-		var insert_after := palette_parent.get_node_or_null("PaletteSelectedPreviewRow")
-		if insert_after == null:
-			insert_after = palette_parent.get_node_or_null("PaletteTitle")
-		if insert_after != null:
-			palette_parent.move_child(scroll, insert_after.get_index() + 1)
-	else:
-		scroll.custom_minimum_size = Vector2(0.0, PALETTE_GROUP_SCROLL_HEIGHT)
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	var grid := scroll.get_node_or_null("PaletteGroupsGrid") as GridContainer
-	if grid == null:
-		grid = GridContainer.new()
-		grid.name = "PaletteGroupsGrid"
-		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		scroll.add_child(grid)
-	grid.columns = PALETTE_GROUP_COLUMNS
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 3)
+	var legacy_groups := palette_parent.get_node_or_null("PaletteGroups")
 	if legacy_groups != null:
-		legacy_groups.visible = false
+		palette_parent.remove_child(legacy_groups)
+		legacy_groups.queue_free()
+	var tabs := palette_parent.get_node_or_null("PaletteGroupTabs") as HFlowContainer
+	if tabs == null:
+		tabs = HFlowContainer.new()
+		tabs.name = "PaletteGroupTabs"
+		tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tabs.add_theme_constant_override("h_separation", 4)
+		tabs.add_theme_constant_override("v_separation", 4)
+		palette_parent.add_child(tabs)
+	var no_hits := palette_parent.get_node_or_null("PaletteNoHitsLabel") as Label
+	if no_hits == null:
+		no_hits = Label.new()
+		no_hits.name = "PaletteNoHitsLabel"
+		no_hits.text = "Keine Treffer."
+		no_hits.visible = false
+		palette_parent.add_child(no_hits)
+	_arrange_palette_panel_order()
 
 
 func _ensure_terrain_truth_inspector_controls() -> void:
-	var panel_parent := get_node_or_null("UI/PropertyPanel/Margin/VBox") as VBoxContainer
+	var panel_parent := get_node_or_null(OBJECT_DETAILS_BOX) as VBoxContainer
 	if panel_parent == null:
 		return
 	var label := panel_parent.get_node_or_null("TerrainTruthInspectorLabel") as Label
@@ -3165,9 +3324,7 @@ func _ensure_terrain_truth_inspector_controls() -> void:
 		label.name = "TerrainTruthInspectorLabel"
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size = Vector2(0.0, 96.0)
-		label.tooltip_text = "Read-only Terrain Truth: dieselben Tile-/LOS-Werte, die Debug-Overlay und Runtime-LOS lesen."
-		label.add_theme_font_size_override("font_size", 10)
-		label.add_theme_color_override("font_color", Color(0.78, 0.93, 0.98, 0.96))
+		label.tooltip_text = "Nur lesen: dieselben Kachel- und Sichtwerte, die die Überlagerung und der Einsatz benutzen."
 		panel_parent.add_child(label)
 	var insert_after := panel_parent.get_node_or_null("TypeLabel")
 	if insert_after != null:
@@ -3198,33 +3355,35 @@ func _apply_editor_control_panel_style() -> void:
 	_apply_panel_style(get_node_or_null("UI/TopBar") as PanelContainer, Color(0.06, 0.09, 0.11, 0.94), Color(0.32, 0.55, 0.62, 0.72))
 	_apply_panel_style(get_node_or_null("UI/PalettePanel") as PanelContainer, Color(0.055, 0.075, 0.085, 0.96), Color(0.28, 0.47, 0.52, 0.68))
 	_apply_panel_style(get_node_or_null("UI/PropertyPanel") as PanelContainer, Color(0.065, 0.075, 0.08, 0.96), Color(0.24, 0.39, 0.43, 0.62))
-	var palette_panel := get_node_or_null("UI/PalettePanel") as PanelContainer
-	if palette_panel != null:
-		palette_panel.custom_minimum_size = Vector2(PALETTE_PANEL_MIN_WIDTH, palette_panel.custom_minimum_size.y)
-		palette_panel.offset_right = maxf(palette_panel.offset_right, PALETTE_PANEL_MIN_WIDTH)
+	for panel_name in ["ToolBar", "EditorRail", "ObjectPanel", "StatusBar"]:
+		_apply_panel_style(get_node_or_null("UI/%s" % panel_name) as PanelContainer, Color(0.06, 0.09, 0.11, 0.94), Color(0.32, 0.55, 0.62, 0.72))
 	var tile_type_list := _get_tile_type_list()
 	if tile_type_list != null:
+		# Kacheln (E3 S8): so viele Spalten, wie in das Fenster passen; die Hoehe kommt aus dem Fenster.
 		tile_type_list.fixed_icon_size = PALETTE_PREVIEW_ICON_SIZE
 		tile_type_list.icon_mode = ItemList.ICON_MODE_TOP
 		tile_type_list.max_columns = PALETTE_ASSET_COLUMNS
+		tile_type_list.same_column_width = true
 		tile_type_list.fixed_column_width = PALETTE_ASSET_COLUMN_WIDTH
 		tile_type_list.max_text_lines = 2
-		tile_type_list.custom_minimum_size = Vector2(PALETTE_PANEL_MIN_WIDTH - 36.0, PALETTE_ASSET_LIST_MIN_HEIGHT)
+		tile_type_list.custom_minimum_size = Vector2(0.0, 0.0)
 		tile_type_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tile_type_list.add_theme_constant_override("h_separation", 10)
-		tile_type_list.add_theme_constant_override("v_separation", 10)
-		tile_type_list.add_theme_color_override("font_color", PALETTE_ITEM_FG_COLOR)
-		tile_type_list.add_theme_color_override("font_selected_color", PALETTE_SELECTED_FG_COLOR)
-	var palette_title := get_node_or_null("UI/PalettePanel/Margin/VBox/PaletteTitle") as Label
-	if palette_title != null:
-		palette_title.add_theme_color_override("font_color", Color(0.82, 0.96, 1.0, 1.0))
+		tile_type_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile_type_list.add_theme_constant_override("h_separation", 6)
+		tile_type_list.add_theme_constant_override("v_separation", 6)
 
 
 func _apply_panel_style(panel: PanelContainer, _bg_color: Color, _border_color: Color) -> void:
 	if panel == null:
 		return
 	TACTICAL_UI_THEME_SCRIPT.apply_screen(panel)
-	panel.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.get_theme().get_stylebox("panel", "PanelContainer"))
+	var panel_style: StyleBox = TACTICAL_UI_THEME_SCRIPT.get_theme().get_stylebox("panel", "PanelContainer")
+	# Schmale Innenraender fuer Leisten, damit die Aufteilung der Rechnung entspricht (E3).
+	var compact_margin: float = float(PANEL_CONTENT_MARGINS.get(String(panel.name), -1.0))
+	if compact_margin >= 0.0 and panel_style != null:
+		panel_style = panel_style.duplicate()
+		panel_style.set_content_margin_all(compact_margin)
+	panel.add_theme_stylebox_override("panel", panel_style)
 
 
 func _apply_native_editor_theme() -> void:
@@ -3241,42 +3400,75 @@ func _apply_native_editor_theme() -> void:
 			(child as Window).theme = TACTICAL_UI_THEME_SCRIPT.get_theme()
 
 
+## Patrouille (E3 S5): Auswahl der Gruppe, "Wegpunkte setzen" und "Patrouille leeren" stehen am Ende des Markerfensters.
 func _add_patrol_tool_controls() -> void:
-	var button_row := get_node_or_null("UI/TopBar/Margin/HBox") as HBoxContainer
-	if button_row == null:
+	var marker_panel := get_node_or_null("UI/PropertyPanel/Margin/VBox/MarkerEditorPanel") as VBoxContainer
+	if marker_panel == null:
 		return
-	var patrol_button := button_row.get_node_or_null("PatrolButton") as Button
-	if patrol_button == null:
-		patrol_button = Button.new()
-		patrol_button.name = "PatrolButton"
-		patrol_button.toggle_mode = true
-		patrol_button.toggled.connect(_on_patrol_tool_toggled)
-		button_row.add_child(patrol_button)
-	_configure_tool_button(patrol_button, "P", "Patrol: place NPC pre-contact path points for the selected spawn/group.")
-	var spawn_selector := button_row.get_node_or_null("PatrolSpawnOption") as OptionButton
-	if spawn_selector == null:
-		spawn_selector = OptionButton.new()
+	var patrol_row := marker_panel.get_node_or_null("PatrolRow") as VBoxContainer
+	if patrol_row == null:
+		patrol_row = VBoxContainer.new()
+		patrol_row.name = "PatrolRow"
+		patrol_row.add_theme_constant_override("separation", 4)
+		marker_panel.add_child(patrol_row)
+		var patrol_title := Label.new()
+		patrol_title.name = "PatrolTitle"
+		patrol_title.text = "Patrouille"
+		patrol_row.add_child(patrol_title)
+		var patrol_source_row := HBoxContainer.new()
+		patrol_source_row.name = "PatrolSourceRow"
+		patrol_source_row.add_theme_constant_override("separation", 6)
+		patrol_row.add_child(patrol_source_row)
+		var spawn_selector := OptionButton.new()
 		spawn_selector.name = "PatrolSpawnOption"
-		spawn_selector.custom_minimum_size = Vector2(120.0, 0.0)
-		spawn_selector.tooltip_text = "NPC patrol source: choose which spawn/group receives new patrol points."
-		button_row.add_child(spawn_selector)
-	_refresh_patrol_spawn_selector()
-	if not spawn_selector.item_selected.is_connected(_on_patrol_spawn_selected):
-		spawn_selector.item_selected.connect(_on_patrol_spawn_selected)
-	var clear_button := button_row.get_node_or_null("ClearPatrolButton") as Button
-	if clear_button == null:
-		clear_button = Button.new()
+		spawn_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spawn_selector.tooltip_text = "Gegnergruppe wählen, die neue Wegpunkte bekommt."
+		patrol_source_row.add_child(spawn_selector)
+		var patrol_button_row := HBoxContainer.new()
+		patrol_button_row.name = "PatrolButtonRow"
+		patrol_button_row.add_theme_constant_override("separation", 6)
+		patrol_row.add_child(patrol_button_row)
+		var patrol_button := Button.new()
+		patrol_button.name = "PatrolSetWaypointsButton"
+		patrol_button.toggle_mode = true
+		patrol_button.text = "Wegpunkte setzen"
+		patrol_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		patrol_button.toggled.connect(_on_patrol_tool_toggled)
+		patrol_button_row.add_child(patrol_button)
+		var clear_button := Button.new()
 		clear_button.name = "ClearPatrolButton"
-		clear_button.text = "Clear Patrol"
-		clear_button.tooltip_text = "Clears the patrol waypoint chain for the selected spawn/group."
+		clear_button.text = "Patrouille leeren"
 		clear_button.pressed.connect(_on_clear_patrol_pressed)
-		button_row.add_child(clear_button)
+		patrol_button_row.add_child(clear_button)
+	var patrol_set_button := _get_patrol_tool_button()
+	if patrol_set_button != null:
+		UI_LOCK_SCRIPT.set_normal_tip(patrol_set_button, "Wegpunkte der gewählten Gruppe auf die Karte klicken. Strg-Klick entfernt einen Wegpunkt.")
+	var clear_patrol_button := _get_clear_patrol_button()
+	if clear_patrol_button != null:
+		UI_LOCK_SCRIPT.set_normal_tip(clear_patrol_button, "Alle Wegpunkte der gewählten Gruppe entfernen.")
+	_refresh_patrol_spawn_selector()
+	var spawn_option := _get_patrol_spawn_option()
+	if spawn_option != null and not spawn_option.item_selected.is_connected(_on_patrol_spawn_selected):
+		spawn_option.item_selected.connect(_on_patrol_spawn_selected)
 	_update_patrol_topbar_state()
-	_arrange_topbar_authoring_tools()
+
+
+## Pruefen-Fenster: Zeile mit den beiden Ueberlagerungen (Kachelwerte, Nachbar-Pruefung).
+func _ensure_check_overlay_row() -> HBoxContainer:
+	var panel_parent := get_node_or_null("UI/PropertyPanel/Margin/VBox") as VBoxContainer
+	if panel_parent == null:
+		return null
+	var row := panel_parent.get_node_or_null("CheckOverlayRow") as HBoxContainer
+	if row == null:
+		row = HBoxContainer.new()
+		row.name = "CheckOverlayRow"
+		row.add_theme_constant_override("separation", 6)
+		panel_parent.add_child(row)
+	return row
 
 
 func _add_tile_property_overlay_controls() -> void:
-	var button_row := get_node_or_null("UI/TopBar/Margin/HBox") as HBoxContainer
+	var button_row := _ensure_check_overlay_row()
 	if button_row == null:
 		return
 	var overlay_button := button_row.get_node_or_null("TilePropertyOverlayButton") as Button
@@ -3286,12 +3478,14 @@ func _add_tile_property_overlay_controls() -> void:
 		overlay_button.toggle_mode = true
 		overlay_button.toggled.connect(_on_tile_property_overlay_toggled)
 		button_row.add_child(overlay_button)
-	_configure_tool_button(overlay_button, "DBG", "Tile property overlay: blue walkable, red blocked, purple LOS, green cover, amber height.")
-	overlay_button.button_pressed = _tile_property_overlay_enabled
+	overlay_button.text = "Kachelwerte einblenden"
+	overlay_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	overlay_button.tooltip_text = "Kachelwerte einblenden: blau begehbar, rot gesperrt, violett Sichtblock, grün Deckung, gelb Höhe."
+	overlay_button.set_pressed_no_signal(_tile_property_overlay_enabled)
 
 
 func _add_adjacency_debug_overlay_controls() -> void:
-	var button_row := get_node_or_null("UI/TopBar/Margin/HBox") as HBoxContainer
+	var button_row := _ensure_check_overlay_row()
 	if button_row == null:
 		return
 	var overlay_button := button_row.get_node_or_null("AdjacencyDebugOverlayButton") as Button
@@ -3301,141 +3495,324 @@ func _add_adjacency_debug_overlay_controls() -> void:
 		overlay_button.toggle_mode = true
 		overlay_button.toggled.connect(_on_adjacency_debug_overlay_toggled)
 		button_row.add_child(overlay_button)
-	_configure_tool_button(overlay_button, "ADJ", "Adjacency solver debug: yellow seeds, cyan recomputed neighbors, orange object candidates.")
-	overlay_button.button_pressed = _adjacency_debug_overlay_enabled
+	overlay_button.text = "Nachbar-Prüfung einblenden"
+	overlay_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	overlay_button.tooltip_text = "Nachbar-Prüfung einblenden: gelb Ausgangsfelder, blau neu berechnete Nachbarn, orange Objektkandidaten."
+	overlay_button.set_pressed_no_signal(_adjacency_debug_overlay_enabled)
 
 
-func _on_selection_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_selection_tool_enabled = pressed
-	if pressed:
-		_clear_height_tool()
-		_network_drag_tool_enabled = false
+# --- Leiste, Fenster und Aufteilung (E3 S4/S5) -------------------------------------------------------------------
+
+func _ensure_editor_rail() -> void:
+	var rail = get_node_or_null("UI/EditorRail")
+	if rail == null or _editor_rail != null:
+		return
+	_editor_rail = rail
+	var properties_vbox := get_node_or_null("UI/PropertyPanel/Margin/VBox") as VBoxContainer
+	if properties_vbox != null and _rail_window_title_label == null:
+		_rail_window_title_label = Label.new()
+		_rail_window_title_label.name = "RailWindowTitle"
+		properties_vbox.add_child(_rail_window_title_label)
+		properties_vbox.move_child(_rail_window_title_label, 0)
+		TACTICAL_UI_THEME_SCRIPT.style_section_heading(_rail_window_title_label, 18)
+	_editor_rail.window_opened.connect(_on_rail_window_opened)
+	_editor_rail.layout_changed.connect(_apply_editor_layout)
+	var palette_panel := get_node_or_null("UI/PalettePanel") as Control
+	var property_panel := get_node_or_null("UI/PropertyPanel") as Control
+	_editor_rail.add_window("bauteile", "Bauteile", "bauteile", palette_panel, "Bauteile suchen und wählen.")
+	_editor_rail.add_window("karte", "Karte", "karte", property_panel, "Kartenname, Raster und Einsatzplätze.")
+	_editor_rail.add_window("marker", "Marker", "marker", property_panel, "Marker und Wegpunkte setzen.")
+	_editor_rail.add_window("auftrag", "Auftrag", "auftrag", property_panel, "Auftrag, Gegner und Ziele.")
+	_editor_rail.add_window("pruefen", "Prüfen", "pruefen", property_panel, "Prüfung der Karte und Überlagerungen.")
+	_editor_rail.set_collapsed(EDITOR_LAYOUT_SCRIPT.default_rail_collapsed(get_viewport().get_visible_rect().size.x))
+	_editor_rail.open_window("bauteile")
+	_on_rail_window_opened("bauteile")
+
+
+func _on_rail_window_opened(window_id: String) -> void:
+	var open_section: String = String(RAIL_WINDOW_SECTIONS.get(window_id, ""))
+	for section_id in [INSPECTOR_SECTION_MAP_SETTINGS, INSPECTOR_SECTION_MARKERS, INSPECTOR_SECTION_MISSION_SCENARIO, INSPECTOR_SECTION_CHECK]:
+		_inspector_section_collapsed[section_id] = section_id != open_section
+	if _rail_window_title_label != null:
+		_rail_window_title_label.text = String(RAIL_WINDOW_TITLES.get(window_id, ""))
+	_apply_inspector_section_visibility()
+
+
+func open_editor_window(window_id: String) -> bool:
+	if _editor_rail == null:
+		return false
+	return bool(_editor_rail.open_window(window_id))
+
+
+## E2-Verdrahtung: ein weiteres Fenster an der Leiste anmelden (z. B. Gegnergruppen oder Haendler).
+## Das Control kommt unter UI und wird von _apply_editor_layout wie die anderen Fenster gesetzt.
+func register_editor_window(window_id: String, label: String, icon_key: String, control: Control, tip: String = "") -> bool:
+	if _editor_rail == null or control == null:
+		return false
+	var ui := get_node_or_null("UI")
+	if ui != null and control.get_parent() == null:
+		ui.add_child(control)
+	var added: bool = bool(_editor_rail.add_window(window_id, label, icon_key, control, tip))
+	if added:
+		_apply_editor_layout()
+	return added
+
+
+func _get_rail_width_for_layout() -> float:
+	if _editor_rail == null:
+		return 0.0
+	return float(_editor_rail.get_rail_width())
+
+
+func _is_rail_window_open() -> bool:
+	return _editor_rail != null and bool(_editor_rail.is_window_open())
+
+
+func _apply_editor_layout() -> void:
+	if not is_inside_tree():
+		return
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	var rects: Dictionary = EDITOR_LAYOUT_SCRIPT.compute(view, _get_rail_width_for_layout(), _is_rail_window_open())
+	_place_ui_control(get_node_or_null("UI/TopBar") as Control, rects["top_bar"])
+	_place_ui_control(get_node_or_null("UI/ToolBar") as Control, rects["tool_bar"])
+	_place_ui_control(get_node_or_null("UI/EditorRail") as Control, rects["rail"])
+	_place_ui_control(get_node_or_null("UI/ObjectPanel") as Control, rects["object_panel"])
+	_place_ui_control(get_node_or_null("UI/StatusBar") as Control, rects["status_bar"])
+	if _editor_rail != null:
+		for window_id in _editor_rail.get_window_ids():
+			_place_ui_control(_editor_rail.get_window_control(window_id), rects["window"])
+	_editor_map_rect = rects["map"]
+
+
+## Ein Control wird nie von selbst kleiner. Aendert sich das Mindestmass eines Panels, setzt die Aufteilung es neu.
+func _connect_layout_min_size_signals() -> void:
+	for panel_name in ["TopBar", "ToolBar", "EditorRail", "PalettePanel", "PropertyPanel", "ObjectPanel", "StatusBar"]:
+		var panel := get_node_or_null("UI/%s" % panel_name) as Control
+		if panel != null and not panel.minimum_size_changed.is_connected(_queue_apply_editor_layout):
+			panel.minimum_size_changed.connect(_queue_apply_editor_layout)
+
+
+func _queue_apply_editor_layout() -> void:
+	if _layout_apply_queued:
+		return
+	_layout_apply_queued = true
+	call_deferred("_apply_editor_layout_deferred")
+
+
+func _apply_editor_layout_deferred() -> void:
+	_layout_apply_queued = false
+	_apply_editor_layout()
+
+
+func _place_ui_control(control: Control, rect: Rect2) -> void:
+	if control == null:
+		return
+	control.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	control.position = rect.position
+	control.size = rect.size
+
+
+func get_editor_map_rect() -> Rect2:
+	return _editor_map_rect
+
+
+# --- Eigenschaftsfeld (E3 S10) und Haken fuer die E2-Verdrahtung ----------------------------------------------------
+
+func _ensure_object_panel_controller():
+	if _object_panel_controller == null:
+		_object_panel_controller = MAP_EDITOR_OBJECT_PANEL_SCRIPT.new()
+		_object_panel_controller.call("setup", self)
+	return _object_panel_controller
+
+
+func get_object_panel_controller():
+	return _ensure_object_panel_controller()
+
+
+## Nur fuer Tests: ersetzt editor_object_properties.gd durch einen Ersatzanbieter (get_schema, read_values, write_value).
+func set_object_property_provider_for_test(provider) -> void:
+	_ensure_object_panel_controller().call("set_provider", provider)
+
+
+func _get_marker_display_label(marker_id: String) -> String:
+	if _terrain_map_data == null or not bool(_terrain_map_data.call("has_marker", marker_id)):
+		return marker_id
+	var marker_type_id: String = String(_terrain_map_data.call("get_marker_type_id", marker_id))
+	return "%s (%s)" % [marker_id, String(TERRAIN_MARKER_CATALOG_SCRIPT.call("get_display_name", marker_type_id))]
+
+
+## E2-Verdrahtung: wird nach jedem erfolgreichen Schreiben eines Schemafeldes gerufen (Szenario-Dirty, Anker abgleichen).
+func _on_object_property_written(_tile, _key: String) -> void:
+	# Marker liegen in der Karte, Anker im Szenario: beides gilt als geändert.
+	_mark_dirty(true)
+	_mark_scenario_dirty(true)
+	_refresh_marker_overlay()
+	_refresh_marker_editor_controls()
+	_refresh_mission_authoring_controls()
+
+
+## E2-Verdrahtung: wird nach jedem erfolgreichen Setzen eines Objekts auf eine Kachel gerufen (type_id des Bauteils).
+## Legt bei E2-Objekten Marker, Interaktionspunkt, Gruppe oder Vorkommen mit Standardwerten an.
+func _on_object_placed(tile, _type_id: String) -> void:
+	if tile == null or _terrain_map_data == null:
+		return
+	_ensure_mission_scenario()
+	_bind_object_properties()
+	if OBJECT_PROPS.on_object_placed(tile):
+		_mark_scenario_dirty(true)
+		_refresh_marker_overlay()
+
+
+## E2-Verdrahtung: direkt VOR dem Leeren oder Überschreiben eines Objekts. Räumt den Anker auf.
+func _on_object_removing(tile) -> void:
+	if tile == null or _terrain_map_data == null or _mission_scenario == null:
+		return
+	_bind_object_properties()
+	var type_key: String = String(tile.object_type_id).strip_edges().to_lower() if tile.object_type_id is String else ""
+	if type_key.is_empty():
+		return
+	OBJECT_PROPS.on_object_removed(tile)
+	_mark_scenario_dirty(true)
+	_refresh_marker_overlay()
+
+
+## Welches Bauteil das Eigenschaftsfeld beschreibt: bei einem Gebäude dessen Vorlage (asset_id), sonst das Objekt der Kachel.
+func _get_object_info_type_id() -> String:
+	var tile = _get_selected_tile()
+	if tile == null or _terrain_map_data == null:
+		return ""
+	var building_id: String = _building_id_at_selected()
+	if not building_id.is_empty():
+		for prop in Array(_terrain_map_data.get_place_presentation().get("props", [])):
+			if String(Dictionary(prop).get("building_id", "")) == building_id:
+				return String(Dictionary(prop).get("asset_id", ""))
+	return String(tile.object_type_id).strip_edges().to_lower() if tile.object_type_id is String else ""
+
+
+## Karte und Szenario an die Eigenschafts-Schnittstelle binden (nach Neu, Laden und Szenariowechsel).
+func _bind_object_properties() -> void:
+	if _terrain_map_data != null and _mission_scenario != null:
+		OBJECT_PROPS.bind(_terrain_map_data, _mission_scenario)
+
+
+func _exit_tree() -> void:
+	# Nur lösen, wenn die Bindung noch uns gehört (ein anderer Editor kann sie inzwischen übernommen haben).
+	if OBJECT_PROPS.is_bound() and OBJECT_PROPS.is_bound_to(_terrain_map_data, _mission_scenario):
+		OBJECT_PROPS.unbind()
+
+
+## Abgleich vor Speichern und Live-Test: fehlende Anker anlegen, verwaiste entfernen.
+func _sync_object_anchors() -> void:
+	if _terrain_map_data == null or _mission_scenario == null:
+		return
+	_bind_object_properties()
+	var result: Dictionary = OBJECT_PROPS.sync()
+	if int(result.get("removed", 0)) > 0:
+		_mark_scenario_dirty(true)
+		_refresh_marker_overlay()
+
+
+## Nach Rueckgaengig/Wiederholen: Anker ausserhalb der Kachel (Marker, Szenario) abgleichen, falls der Anbieter sync() kennt.
+func _sync_external_object_properties() -> void:
+	var provider = _ensure_object_panel_controller().call("get_provider")
+	if provider == OBJECT_PROPS:
+		_sync_object_anchors()
+	elif provider != null and provider.has_method("sync"):
+		provider.call("sync")
+
+
+## Nur anzeigende Bausteine duerfen der Karte keine Klicks wegnehmen.
+func _ignore_mouse_on_layout_containers() -> void:
+	for container_path in ["UI/TopBar/Margin", "UI/TopBar/Margin/HBox", "UI/ToolBar/Margin", "UI/ToolBar/Margin/HBox", "UI/StatusBar/StatusLabel"]:
+		var container := get_node_or_null(container_path) as Control
+		if container != null:
+			container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## Einzige Stelle, die den Werkzeugzustand setzt (E3 S1). Alle Schalter, Tasten und Schnittstellen laufen hierueber.
+func _apply_tool_state(tool_id: String) -> void:
+	var tool: String = tool_id.strip_edges().to_lower()
+	_status_note = ""
+	_cancel_building_move()
+	_selection_tool_enabled = tool == AUTHORING_TOOL_SELECT
+	_brush_tool_enabled = tool == AUTHORING_TOOL_BRUSH
+	_eraser_tool_enabled = tool == AUTHORING_TOOL_ERASER
+	_height_tool_enabled = tool == AUTHORING_TOOL_HEIGHT
+	_marker_tool_enabled = tool == AUTHORING_TOOL_MARKER
+	_patrol_tool_enabled = tool == AUTHORING_TOOL_PATROL
+	_network_drag_tool_enabled = tool == AUTHORING_TOOL_NETWORK_DRAG
+	_rotate_tool_enabled = tool == AUTHORING_TOOL_ROTATE
+	if not _brush_tool_enabled:
+		_surface_paint_enabled = false
+	if not _network_drag_tool_enabled:
 		_clear_network_drag_preview()
-		_eraser_tool_enabled = false
-		var eraser_button := _get_eraser_tool_button()
-		if eraser_button != null and eraser_button.button_pressed:
-			eraser_button.button_pressed = false
-		var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-		if brush_button != null and brush_button.button_pressed:
-			brush_button.button_pressed = false
-		_marker_tool_enabled = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
-		_patrol_tool_enabled = false
-		var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-		if patrol_button != null and patrol_button.button_pressed:
-			patrol_button.button_pressed = false
-		_clear_patrol_route_preview(true)
-		_is_painting = false
-		_height_stroke_visited.clear()
-		_hide_explicit_height_preview()
-		_last_painted_grid = Vector2i(-1, -1)
-		_hide_hover_preview()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
-
-
-func _on_brush_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	if pressed:
-		_clear_height_tool()
-		_network_drag_tool_enabled = false
-		_clear_network_drag_preview()
-		_selection_tool_enabled = false
-		_eraser_tool_enabled = false
-		var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-		if select_button != null and select_button.button_pressed:
-			select_button.button_pressed = false
-		var eraser_button := _get_eraser_tool_button()
-		if eraser_button != null and eraser_button.button_pressed:
-			eraser_button.button_pressed = false
-		_marker_tool_enabled = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
-		_patrol_tool_enabled = false
-		var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-		if patrol_button != null and patrol_button.button_pressed:
-			patrol_button.button_pressed = false
-		_clear_patrol_route_preview(true)
-	else:
-		_is_painting = false
-		_height_stroke_visited.clear()
-		_hide_explicit_height_preview()
-		_last_painted_grid = Vector2i(-1, -1)
-		_hide_hover_preview()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
-
-
-func _on_eraser_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_eraser_tool_enabled = pressed
-	if pressed:
-		_clear_height_tool()
-		_network_drag_tool_enabled = false
-		_clear_network_drag_preview()
-		_selection_tool_enabled = false
-		var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-		if select_button != null and select_button.button_pressed:
-			select_button.button_pressed = false
-		var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-		if brush_button != null and brush_button.button_pressed:
-			brush_button.button_pressed = false
-		_marker_tool_enabled = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
-		_patrol_tool_enabled = false
-		var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-		if patrol_button != null and patrol_button.button_pressed:
-			patrol_button.button_pressed = false
-		_clear_patrol_route_preview(true)
-	else:
-		_is_painting = false
-		_height_stroke_visited.clear()
-		_hide_explicit_height_preview()
-		_last_painted_grid = Vector2i(-1, -1)
-		_hide_hover_preview()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
-
-
-func _on_patrol_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_patrol_tool_enabled = pressed
-	if pressed:
-		_clear_height_tool()
-		_network_drag_tool_enabled = false
-		_clear_network_drag_preview()
-		_marker_tool_enabled = false
-		_eraser_tool_enabled = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
-		var eraser_button := _get_eraser_tool_button()
-		if eraser_button != null and eraser_button.button_pressed:
-			eraser_button.button_pressed = false
-		_selection_tool_enabled = false
-		var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-		if select_button != null and select_button.button_pressed:
-			select_button.button_pressed = false
+	if not _marker_tool_enabled:
+		_is_dragging_marker = false
+		_has_dragged_marker = false
+		_dragged_marker_id = ""
+	_is_painting = false
+	_height_stroke_visited.clear()
+	_hide_explicit_height_preview()
+	_last_painted_grid = Vector2i(-1, -1)
+	_hide_hover_preview()
+	if _patrol_tool_enabled:
 		preview_patrol_route_for_reference(_patrol_spawn_id, "selected_spawn")
 	else:
 		_clear_patrol_route_preview(true)
+	_refresh_tool_buttons()
+	_update_height_topbar_state()
 	_update_patrol_topbar_state()
 	_refresh_patrol_overlay()
+	_refresh_marker_editor_controls()
 	_refresh_runtime_builder_workbench_controls()
 	_refresh_authoring_status_controls()
 
 
+## Spiegelt den Werkzeugzustand auf die Knoepfe, ohne Signale auszuloesen.
+func _refresh_tool_buttons() -> void:
+	var place_family: bool = (_brush_tool_enabled and not _surface_paint_enabled) or _network_drag_tool_enabled or _marker_tool_enabled or _patrol_tool_enabled
+	var states: Dictionary = {
+		"setzen": place_family,
+		"auswaehlen": _selection_tool_enabled,
+		"drehen": _rotate_tool_enabled,
+		"loeschen": _eraser_tool_enabled,
+		"boden": _brush_tool_enabled and _surface_paint_enabled,
+		"hoehe": _height_tool_enabled,
+	}
+	var fixed_layout: bool = _is_fixed_authored_layout()
+	var no_map: bool = _terrain_map_data == null
+	for tool_bar_id in states.keys():
+		var button := _get_tool_bar_button(String(tool_bar_id))
+		if button == null:
+			continue
+		if button.button_pressed != bool(states[tool_bar_id]):
+			button.set_pressed_no_signal(bool(states[tool_bar_id]))
+		var is_locked: bool = no_map or (fixed_layout and String(tool_bar_id) != "auswaehlen")
+		UI_LOCK_SCRIPT.set_locked(button, is_locked, "Keine Karte geladen." if no_map else FIXED_AUTHORED_LAYOUT_NOTICE)
+	for mirrored in [[_get_marker_tool_button(), _marker_tool_enabled], [_get_patrol_tool_button(), _patrol_tool_enabled]]:
+		var mirrored_button := mirrored[0] as Button
+		if mirrored_button != null and mirrored_button.button_pressed != bool(mirrored[1]):
+			mirrored_button.set_pressed_no_signal(bool(mirrored[1]))
+
+
+func _on_selection_tool_toggled(pressed: bool) -> void:
+	_apply_tool_state(AUTHORING_TOOL_SELECT if pressed else AUTHORING_TOOL_NONE)
+
+
+func _on_brush_tool_toggled(pressed: bool) -> void:
+	_apply_tool_state(AUTHORING_TOOL_BRUSH if pressed else AUTHORING_TOOL_NONE)
+
+
+func _on_eraser_tool_toggled(pressed: bool) -> void:
+	_apply_tool_state(AUTHORING_TOOL_ERASER if pressed else AUTHORING_TOOL_NONE)
+
+
+func _on_patrol_tool_toggled(pressed: bool) -> void:
+	_apply_tool_state(AUTHORING_TOOL_PATROL if pressed else AUTHORING_TOOL_NONE)
+
+
 func _on_patrol_spawn_selected(index: int) -> void:
-	var spawn_selector := get_node_or_null("UI/TopBar/Margin/HBox/PatrolSpawnOption") as OptionButton
+	var spawn_selector := _get_patrol_spawn_option()
 	if spawn_selector == null or index < 0 or index >= spawn_selector.item_count:
 		return
 	_patrol_spawn_id = String(spawn_selector.get_item_metadata(index)).strip_edges()
@@ -3467,9 +3844,10 @@ func _on_clear_patrol_pressed() -> void:
 func _refresh_property_panel() -> void:
 	_refresh_explicit_ramp_controls()
 	_refresh_building_controls()
+	_ensure_object_panel_controller().call("refresh")
 	var tile_data = _get_selected_tile()
-	var tile_label := get_node_or_null("UI/PropertyPanel/Margin/VBox/TileLabel") as Label
-	var type_label := get_node_or_null("UI/PropertyPanel/Margin/VBox/TypeLabel") as Label
+	var tile_label := get_node_or_null("UI/ObjectPanel/Scroll/VBox/TileLabel") as Label
+	var type_label := get_node_or_null("UI/ObjectPanel/Scroll/VBox/TypeLabel") as Label
 	var walkable_checkbox := _get_walkable_checkbox()
 	var blocks_los_checkbox := _get_blocks_los_checkbox()
 	var cover_spinbox := _get_cover_spinbox()
@@ -3482,7 +3860,7 @@ func _refresh_property_panel() -> void:
 
 	_is_refreshing_property_controls = true
 	if tile_data == null:
-		tile_label.text = "Tile: -"
+		tile_label.text = "Feld: -"
 		if type_label != null:
 			type_label.text = "Typ: -"
 		walkable_checkbox.button_pressed = false
@@ -3507,21 +3885,25 @@ func _refresh_property_panel() -> void:
 		_apply_inspector_section_visibility()
 		return
 
-	tile_label.text = "Tile: (%d, %d)" % [tile_data.grid_position.x, tile_data.grid_position.y]
+	tile_label.text = "Feld (%d, %d)" % [tile_data.grid_position.x, tile_data.grid_position.y]
 	if type_label != null:
 		var tile_type_id: String = String(tile_data.type_id) if tile_data.type_id is String else ""
 		var object_type_id: String = String(tile_data.object_type_id) if tile_data.object_type_id is String else ""
 		var object_label: String = ""
 		if not object_type_id.is_empty() and _tile_catalog != null and _tile_catalog.has_type(object_type_id):
-			object_label = " | Objekt: %s" % _tile_catalog.get_display_name(object_type_id)
+			var object_name: String = _get_palette_type_display_name(object_type_id)
+			var info_type_id: String = _get_object_info_type_id()
+			if not _building_id_at_selected().is_empty() and not info_type_id.is_empty() and _tile_catalog.has_type(info_type_id):
+				object_name = _get_palette_type_display_name(info_type_id)
+			object_label = " | Objekt: %s" % object_name
 		if not tile_type_id.is_empty() and _tile_catalog != null and _tile_catalog.has_type(tile_type_id):
-			type_label.text = "Typ: %s%s" % [_tile_catalog.get_display_name(tile_type_id), object_label]
+			type_label.text = "Typ: %s%s" % [_get_palette_type_display_name(tile_type_id), object_label]
 		else:
 			var matched_type_id: String = _find_matching_type_id(tile_data)
 			if matched_type_id.is_empty():
-				type_label.text = "Typ: (custom)%s" % object_label
+				type_label.text = "Typ: (eigene Werte)%s" % object_label
 			else:
-				type_label.text = "Typ: %s%s" % [_tile_catalog.get_display_name(matched_type_id), object_label]
+				type_label.text = "Typ: %s%s" % [_get_palette_type_display_name(matched_type_id), object_label]
 		var stack_info: Dictionary = _build_tile_layer_stack_info(tile_data)
 		type_label.tooltip_text = String(stack_info.get("help_text", ""))
 	_refresh_terrain_truth_inspector(tile_data)
@@ -3552,12 +3934,12 @@ func get_selected_tile_truth_debug_snapshot() -> Dictionary:
 
 
 func _refresh_terrain_truth_inspector(tile_data) -> void:
-	var label := get_node_or_null("UI/PropertyPanel/Margin/VBox/TerrainTruthInspectorLabel") as Label
+	var label := get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/TerrainTruthInspectorLabel") as Label
 	if label == null:
 		return
 	var snapshot: Dictionary = _build_tile_truth_inspector_snapshot(tile_data)
 	label.text = _format_tile_truth_inspector_text(snapshot)
-	label.tooltip_text = "Read-only Terrain Truth. Runtime-LOS nutzt Wandsegmente: %s." % str(bool(snapshot.get("combat_los_uses_segment_policy", false)))
+	label.tooltip_text = "Nur lesen. Die Sicht im Einsatz nutzt Wandsegmente: %s." % ("ja" if bool(snapshot.get("combat_los_uses_segment_policy", false)) else "nein")
 
 
 func _build_tile_truth_inspector_snapshot(tile_data) -> Dictionary:
@@ -3590,32 +3972,32 @@ func _build_tile_truth_inspector_snapshot(tile_data) -> Dictionary:
 
 func _format_tile_truth_inspector_text(snapshot: Dictionary) -> String:
 	if not bool(snapshot.get("selected", false)):
-		return "Terrain Truth\nKein Tile ausgewaehlt.\nRuntime LOS: %s" % String(snapshot.get("wall_los_policy", "-"))
+		return "Kachelwerte\nKein Feld gewählt.\nSicht im Einsatz: %s" % String(snapshot.get("wall_los_policy", "-"))
 	var grid_position: Vector2i = Vector2i(snapshot.get("grid_position", Vector2i(-1, -1)))
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("Terrain Truth | %s" % String(snapshot.get("truth_label", "-")))
-	lines.append("Grid %d,%d | %s" % [grid_position.x, grid_position.y, String(snapshot.get("tile_id", ""))])
+	lines.append("Kachelwerte | %s" % String(snapshot.get("truth_label", "-")))
+	lines.append("Feld %d,%d | %s" % [grid_position.x, grid_position.y, String(snapshot.get("tile_id", ""))])
 	var object_type_id: String = String(snapshot.get("object_type_id", "")).strip_edges()
-	lines.append("Typ %s | Obj %s" % [String(snapshot.get("type_id", "")), object_type_id if not object_type_id.is_empty() else "-"])
-	lines.append("Layer %s | %s" % [String(snapshot.get("ground_layer_state", "")), String(snapshot.get("object_layer_state", ""))])
-	lines.append("Walk %s | LOS %s | C%d | H%d | ObjH%d" % [
-		str(bool(snapshot.get("walkable", false))),
-		str(bool(snapshot.get("blocks_los", false))),
+	lines.append("Typ %s | Objekt %s" % [String(snapshot.get("type_id", "")), object_type_id if not object_type_id.is_empty() else "-"])
+	lines.append("Schicht %s | %s" % [String(snapshot.get("ground_layer_state", "")), String(snapshot.get("object_layer_state", ""))])
+	lines.append("Begehbar %s | Sichtblock %s | Deckung %d | Höhe %d | Objekthöhe %d" % [
+		"ja" if bool(snapshot.get("walkable", false)) else "nein",
+		"ja" if bool(snapshot.get("blocks_los", false)) else "nein",
 		int(snapshot.get("cover_value", 0)),
 		int(snapshot.get("height_level", 0)),
 		int(snapshot.get("object_height", 0)),
 	])
-	lines.append("Rot %.0f | Scale %.2f" % [
+	lines.append("Drehung %.0f° | Größe %.2f" % [
 		float(snapshot.get("object_rotation_degrees", 0.0)),
 		float(snapshot.get("object_scale", OBJECT_SCALE_DEFAULT)),
 	])
-	lines.append("Blocker %s | Seg %d | Runtime %s" % [
+	lines.append("Sperre %s | Segmente %d | Einsatz %s" % [
 		String(snapshot.get("blocker_type", "none")),
 		int(snapshot.get("wall_segment_count", 0)),
 		String(snapshot.get("wall_los_policy", "")),
 	])
 	if int(snapshot.get("truth_issue_count", 0)) > 0:
-		lines.append("Issues: %s" % ", ".join(PackedStringArray(snapshot.get("issues", PackedStringArray()))))
+		lines.append("Probleme: %s" % ", ".join(PackedStringArray(snapshot.get("issues", PackedStringArray()))))
 	return "\n".join(lines)
 
 
@@ -3636,7 +4018,7 @@ func _refresh_map_settings_panel() -> void:
 
 	_is_refreshing_map_settings_controls = true
 	if _terrain_map_data == null:
-		grid_size_label.text = "Grid: -"
+		grid_size_label.text = "Raster: -"
 		mission_slot_spinbox.value = MIN_MISSION_SLOT_COUNT
 		mission_slot_spinbox.editable = false
 		if map_name_line_edit != null:
@@ -3651,7 +4033,7 @@ func _refresh_map_settings_panel() -> void:
 	if map_name_line_edit != null:
 		map_name_line_edit.text = _get_current_map_name()
 		map_name_line_edit.editable = true
-	grid_size_label.text = "Grid: %d x %d" % [grid_size.x, grid_size.y]
+	grid_size_label.text = "Raster: %d x %d" % [grid_size.x, grid_size.y]
 	mission_slot_spinbox.value = clampi(int(_terrain_map_data.call("get_mission_slot_count")), MIN_MISSION_SLOT_COUNT, MAX_MISSION_SLOT_COUNT)
 	mission_slot_spinbox.editable = true
 	_refresh_marker_editor_controls()
@@ -3674,11 +4056,11 @@ func _update_marker_controls(marker_id: String, marker_position: Vector2, has_ma
 func _ensure_marker_editor_controls() -> void:
 	var marker_title := get_node_or_null("UI/PropertyPanel/Margin/VBox/MarkersTitle") as Label
 	if marker_title != null:
-		marker_title.text = "Markers"
+		marker_title.text = "Marker"
 	var marker_help_label := get_node_or_null("UI/PropertyPanel/Margin/VBox/MarkerHelpLabel") as Label
 	if marker_help_label != null:
-		marker_help_label.text = "Markers come from a fixed list. Add one, place or drag it on the map, double-click to rename, and use DEL to remove it. Markers snap to tiles and do not overlap."
-		marker_help_label.tooltip_text = "Markers are editor-authored map annotations. PC/NPC spawns and objectives feed mission setup; notes and danger/loot/recon points guide later gameplay content."
+		marker_help_label.text = "Marker kommen aus einer festen Liste. Einen hinzufügen, auf der Karte setzen oder ziehen, mit Doppelklick umbenennen und mit Entf löschen. Marker rasten auf Feldern ein und überlappen nicht."
+		marker_help_label.tooltip_text = "Marker sind Anmerkungen auf der Karte. Startpunkte und Ziele fließen in den Einsatz ein; Notizen sowie Gefahren-, Beute- und Erkundungspunkte leiten spätere Inhalte."
 	_hide_legacy_marker_rows()
 
 	var marker_panel_parent := get_node_or_null("UI/PropertyPanel/Margin/VBox") as VBoxContainer
@@ -3692,33 +4074,34 @@ func _ensure_marker_editor_controls() -> void:
 		marker_panel.add_theme_constant_override("separation", 6)
 		marker_panel_parent.add_child(marker_panel)
 
-		var toolbar := HBoxContainer.new()
+		var toolbar := HFlowContainer.new()
 		toolbar.name = "MarkerToolbarRow"
-		toolbar.add_theme_constant_override("separation", 6)
+		toolbar.add_theme_constant_override("h_separation", 6)
+		toolbar.add_theme_constant_override("v_separation", 6)
 		marker_panel.add_child(toolbar)
 
 		var add_type_option := OptionButton.new()
 		add_type_option.name = "AddMarkerTypeOption"
 		add_type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		add_type_option.tooltip_text = "Marker type to add. The marker info panel explains the selected type."
+		add_type_option.tooltip_text = "Markertyp, der hinzugefügt wird. Das Infofeld erklärt den gewählten Typ."
 		toolbar.add_child(add_type_option)
 
 		var add_marker_button := Button.new()
 		add_marker_button.name = "AddMarkerButton"
-		add_marker_button.text = "Add"
-		add_marker_button.tooltip_text = "Create the selected marker type. Single-instance markers such as PC/NPC Spawn are reused instead of duplicated."
+		add_marker_button.text = "Hinzufügen"
+		add_marker_button.tooltip_text = "Den gewählten Markertyp anlegen. Einmalige Marker wie Startpunkte werden wiederverwendet statt doppelt angelegt."
 		toolbar.add_child(add_marker_button)
 
 		var marker_tool_button := Button.new()
 		marker_tool_button.name = "MarkerToolButton"
 		marker_tool_button.toggle_mode = true
 		toolbar.add_child(marker_tool_button)
-		_configure_tool_button(marker_tool_button, "M", "Marker: place selected map markers or drag existing markers on the grid.")
+		_configure_tool_button(marker_tool_button, "Marker setzen", "Marker setzen: den gewählten Markertyp auf der Karte setzen oder vorhandene Marker ziehen.")
 
 		var remove_marker_button := Button.new()
 		remove_marker_button.name = "RemoveMarkerButton"
-		remove_marker_button.text = "Remove"
-		remove_marker_button.tooltip_text = "Delete the selected marker from this map."
+		remove_marker_button.text = "Entfernen"
+		remove_marker_button.tooltip_text = "Den gewählten Marker von dieser Karte löschen."
 		toolbar.add_child(remove_marker_button)
 
 		var marker_list := ItemList.new()
@@ -3727,7 +4110,7 @@ func _ensure_marker_editor_controls() -> void:
 		marker_list.allow_reselect = true
 		marker_list.custom_minimum_size = Vector2(0.0, 170.0)
 		marker_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		marker_list.tooltip_text = "All markers currently stored on this map. Double-click a marker to focus it."
+		marker_list.tooltip_text = "Alle Marker dieser Karte. Doppelklick springt zum Marker."
 		marker_panel.add_child(marker_list)
 
 		var type_row := HBoxContainer.new()
@@ -3736,13 +4119,13 @@ func _ensure_marker_editor_controls() -> void:
 		marker_panel.add_child(type_row)
 
 		var type_label := Label.new()
-		type_label.text = "Type:"
+		type_label.text = "Typ:"
 		type_row.add_child(type_label)
 
 		var selected_type_option := OptionButton.new()
 		selected_type_option.name = "SelectedMarkerTypeOption"
 		selected_type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		selected_type_option.tooltip_text = "Change the selected marker's type while keeping its position."
+		selected_type_option.tooltip_text = "Den Typ des gewählten Markers ändern; die Position bleibt."
 		type_row.add_child(selected_type_option)
 
 		var name_row := HBoxContainer.new()
@@ -3757,7 +4140,7 @@ func _ensure_marker_editor_controls() -> void:
 		var name_line_edit := LineEdit.new()
 		name_line_edit.name = "MarkerNameLineEdit"
 		name_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_line_edit.tooltip_text = "Display name stored with this marker."
+		name_line_edit.tooltip_text = "Anzeigename, der mit diesem Marker gespeichert wird."
 		name_row.add_child(name_line_edit)
 
 		var color_row := HBoxContainer.new()
@@ -3766,29 +4149,27 @@ func _ensure_marker_editor_controls() -> void:
 		marker_panel.add_child(color_row)
 
 		var color_label := Label.new()
-		color_label.text = "Color:"
+		color_label.text = "Farbe:"
 		color_row.add_child(color_label)
 
 		var color_picker_button := ColorPickerButton.new()
 		color_picker_button.name = "MarkerColorButton"
 		color_picker_button.custom_minimum_size = Vector2(88.0, 0.0)
 		color_picker_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		color_picker_button.tooltip_text = "Marker color used in the 2D editor overlay."
+		color_picker_button.tooltip_text = "Farbe des Markers in der Ansicht des Editors."
 		color_row.add_child(color_picker_button)
 
 		var marker_info_label := Label.new()
 		marker_info_label.name = "MarkerInfoLabel"
 		marker_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		marker_info_label.text = "Select a marker to edit it."
+		marker_info_label.text = "Marker wählen, um ihn zu bearbeiten."
 		marker_panel.add_child(marker_info_label)
 
 		var interaction_binding_label := Label.new()
 		interaction_binding_label.name = "InteractionBindingInspectorLabel"
 		interaction_binding_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		interaction_binding_label.text = "Bindings: -"
-		interaction_binding_label.tooltip_text = "Read-only Scenario-Bindings fuer Door/Computer/Hold-Zonen. Der Editor zeigt nur, welche Marker gebunden sind."
-		interaction_binding_label.add_theme_font_size_override("font_size", 10)
-		interaction_binding_label.add_theme_color_override("font_color", Color(0.76, 0.92, 0.98, 0.96))
+		interaction_binding_label.text = "Bindungen: -"
+		interaction_binding_label.tooltip_text = "Nur lesen: Szenario-Bindungen für Türen, Computer und Haltezonen. Der Editor zeigt nur, welche Marker gebunden sind."
 		marker_panel.add_child(interaction_binding_label)
 
 	var existing_interaction_binding_label := marker_panel.get_node_or_null("InteractionBindingInspectorLabel") as Label
@@ -3796,17 +4177,15 @@ func _ensure_marker_editor_controls() -> void:
 		existing_interaction_binding_label = Label.new()
 		existing_interaction_binding_label.name = "InteractionBindingInspectorLabel"
 		existing_interaction_binding_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		existing_interaction_binding_label.text = "Bindings: -"
-		existing_interaction_binding_label.tooltip_text = "Read-only Scenario-Bindings fuer Door/Computer/Hold-Zonen. Der Editor zeigt nur, welche Marker gebunden sind."
-		existing_interaction_binding_label.add_theme_font_size_override("font_size", 10)
-		existing_interaction_binding_label.add_theme_color_override("font_color", Color(0.76, 0.92, 0.98, 0.96))
+		existing_interaction_binding_label.text = "Bindungen: -"
+		existing_interaction_binding_label.tooltip_text = "Nur lesen: Szenario-Bindungen für Türen, Computer und Haltezonen. Der Editor zeigt nur, welche Marker gebunden sind."
 		marker_panel.add_child(existing_interaction_binding_label)
 
 	_ensure_interaction_binding_editor_controls(marker_panel)
 
 	var marker_tool_button := _get_marker_tool_button()
 	if marker_tool_button != null:
-		_configure_tool_button(marker_tool_button, "M", "Marker: place selected map markers or drag existing markers on the grid.")
+		_configure_tool_button(marker_tool_button, "Marker setzen", "Marker setzen: den gewählten Markertyp auf der Karte setzen oder vorhandene Marker ziehen.")
 	_populate_marker_type_options()
 	_connect_marker_editor_signals()
 	_refresh_marker_editor_controls()
@@ -3831,7 +4210,7 @@ func _ensure_interaction_binding_editor_controls(marker_panel: VBoxContainer) ->
 
 	var title_label := Label.new()
 	title_label.name = "InteractionBindingEditorTitle"
-	title_label.text = "Interaction Binding"
+	title_label.text = "Interaktions-Bindung"
 	editor_panel.add_child(title_label)
 
 	var preset_row := HBoxContainer.new()
@@ -3839,12 +4218,12 @@ func _ensure_interaction_binding_editor_controls(marker_panel: VBoxContainer) ->
 	preset_row.add_theme_constant_override("separation", 4)
 	editor_panel.add_child(preset_row)
 	var preset_label := Label.new()
-	preset_label.text = "Preset:"
+	preset_label.text = "Vorlage:"
 	preset_row.add_child(preset_label)
 	var preset_option := OptionButton.new()
 	preset_option.name = "InteractionBindingPresetOption"
 	preset_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	preset_option.tooltip_text = "Fill binding fields from common scenario interaction presets."
+	preset_option.tooltip_text = "Felder der Bindung aus einer gängigen Vorlage füllen."
 	preset_row.add_child(preset_option)
 
 	var id_row := HBoxContainer.new()
@@ -3857,7 +4236,7 @@ func _ensure_interaction_binding_editor_controls(marker_panel: VBoxContainer) ->
 	var id_line_edit := LineEdit.new()
 	id_line_edit.name = "InteractionBindingIdLineEdit"
 	id_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	id_line_edit.tooltip_text = "Stable scenario interaction_id for the selected marker."
+	id_line_edit.tooltip_text = "Feste Kennung der Interaktion im Szenario für den gewählten Marker."
 	id_row.add_child(id_line_edit)
 
 	var type_order_row := HBoxContainer.new()
@@ -3867,12 +4246,12 @@ func _ensure_interaction_binding_editor_controls(marker_panel: VBoxContainer) ->
 	var type_option := OptionButton.new()
 	type_option.name = "InteractionBindingTypeOption"
 	type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	type_option.tooltip_text = "Interaction type stored in scenario vertical_slice.interaction_points."
+	type_option.tooltip_text = "Art der Interaktion, wie sie im Szenario gespeichert wird."
 	type_order_row.add_child(type_option)
 	var order_option := OptionButton.new()
 	order_option.name = "InteractionBindingOrderOption"
 	order_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	order_option.tooltip_text = "Commander order needed to use this interaction."
+	order_option.tooltip_text = "Befehl des Kommandanten, der für diese Interaktion nötig ist."
 	type_order_row.add_child(order_option)
 
 	var timing_row := HBoxContainer.new()
@@ -3884,7 +4263,7 @@ func _ensure_interaction_binding_editor_controls(marker_panel: VBoxContainer) ->
 	duration_spinbox.min_value = 0.0
 	duration_spinbox.max_value = 300.0
 	duration_spinbox.step = 1.0
-	duration_spinbox.tooltip_text = "Hold/operate duration in seconds."
+	duration_spinbox.tooltip_text = "Dauer des Haltens oder Bedienens in Sekunden."
 	duration_spinbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	timing_row.add_child(duration_spinbox)
 	var radius_spinbox := SpinBox.new()
@@ -3892,7 +4271,7 @@ func _ensure_interaction_binding_editor_controls(marker_panel: VBoxContainer) ->
 	radius_spinbox.min_value = 1.0
 	radius_spinbox.max_value = 1000.0
 	radius_spinbox.step = 1.0
-	radius_spinbox.tooltip_text = "Use radius in world units."
+	radius_spinbox.tooltip_text = "Reichweite der Benutzung in Welteinheiten."
 	radius_spinbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	timing_row.add_child(radius_spinbox)
 
@@ -3903,13 +4282,13 @@ func _ensure_interaction_binding_editor_controls(marker_panel: VBoxContainer) ->
 	var team_line_edit := LineEdit.new()
 	team_line_edit.name = "InteractionBindingTeamLineEdit"
 	team_line_edit.placeholder_text = "team_alpha"
-	team_line_edit.tooltip_text = "Optional required_team. Empty means no team restriction."
+	team_line_edit.tooltip_text = "Optional: erforderliches Team. Leer heißt, jedes Team darf."
 	team_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gate_row.add_child(team_line_edit)
 	var step_line_edit := LineEdit.new()
 	step_line_edit.name = "InteractionBindingStepLineEdit"
 	step_line_edit.placeholder_text = "step/gate"
-	step_line_edit.tooltip_text = "Optional step_id/gate_id linked to scenario runtime gates."
+	step_line_edit.tooltip_text = "Optional: Schritt oder Tor, mit dem diese Interaktion im Einsatz verbunden ist."
 	step_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gate_row.add_child(step_line_edit)
 
@@ -3920,13 +4299,13 @@ func _ensure_interaction_binding_editor_controls(marker_panel: VBoxContainer) ->
 	var state_line_edit := LineEdit.new()
 	state_line_edit.name = "InteractionBindingStateLineEdit"
 	state_line_edit.placeholder_text = "required_state"
-	state_line_edit.tooltip_text = "Optional state written when this scenario step completes."
+	state_line_edit.tooltip_text = "Optional: Zustand, der beim Abschluss dieses Schritts gesetzt wird."
 	state_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	state_row.add_child(state_line_edit)
 	var requires_line_edit := LineEdit.new()
 	requires_line_edit.name = "InteractionBindingRequiresLineEdit"
 	requires_line_edit.placeholder_text = "requires_step"
-	requires_line_edit.tooltip_text = "Optional prerequisite step that blocks this interaction until complete."
+	requires_line_edit.tooltip_text = "Optional: Schritt, der zuerst abgeschlossen sein muss, bevor diese Interaktion möglich ist."
 	requires_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	state_row.add_child(requires_line_edit)
 
@@ -3936,20 +4315,18 @@ func _ensure_interaction_binding_editor_controls(marker_panel: VBoxContainer) ->
 	editor_panel.add_child(action_row)
 	var apply_button := Button.new()
 	apply_button.name = "InteractionBindingApplyButton"
-	apply_button.text = "Apply"
-	apply_button.tooltip_text = "Create or update a scenario interaction binding for the selected marker."
+	apply_button.text = "Übernehmen"
+	apply_button.tooltip_text = "Eine Szenario-Bindung für den gewählten Marker anlegen oder ändern."
 	action_row.add_child(apply_button)
 	var remove_button := Button.new()
 	remove_button.name = "InteractionBindingRemoveButton"
-	remove_button.text = "Remove"
-	remove_button.tooltip_text = "Remove the selected marker's scenario interaction binding."
+	remove_button.text = "Entfernen"
+	remove_button.tooltip_text = "Die Szenario-Bindung des gewählten Markers entfernen."
 	action_row.add_child(remove_button)
 
 	var status_label := Label.new()
 	status_label.name = "InteractionBindingEditorStatusLabel"
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_label.add_theme_font_size_override("font_size", 10)
-	status_label.add_theme_color_override("font_color", Color(0.92, 0.88, 0.72, 0.95))
 	editor_panel.add_child(status_label)
 	_populate_interaction_binding_editor_static_options()
 
@@ -3982,7 +4359,7 @@ func _ensure_authoring_status_controls() -> void:
 
 		var title_label := Label.new()
 		title_label.name = "AuthoringStatusTitle"
-		title_label.text = "Authoring Status"
+		title_label.text = "Prüfung"
 		status_panel.add_child(title_label)
 
 		for label_name in ["AuthoringToolStatusLabel", "AuthoringValidationLabel", "AuthoringManifestLabel"]:
@@ -3994,15 +4371,65 @@ func _ensure_authoring_status_controls() -> void:
 		var insert_index: int = panel_parent.get_node_or_null("MapSettingsSeparator").get_index() if panel_parent.get_node_or_null("MapSettingsSeparator") != null else 3
 		panel_parent.move_child(separator, insert_index)
 		panel_parent.move_child(status_panel, insert_index + 1)
+		var overlay_row := panel_parent.get_node_or_null("CheckOverlayRow")
+		if overlay_row != null:
+			panel_parent.move_child(overlay_row, status_panel.get_index() + 1)
 	_refresh_authoring_status_controls()
+
+
+func _tool_display_name(tool_id: String) -> String:
+	match tool_id:
+		AUTHORING_TOOL_SELECT:
+			return "Auswählen"
+		AUTHORING_TOOL_BRUSH:
+			return "Boden malen" if _surface_paint_enabled else "Setzen"
+		AUTHORING_TOOL_ERASER:
+			return "Löschen"
+		AUTHORING_TOOL_HEIGHT:
+			return "Höhe"
+		AUTHORING_TOOL_MARKER:
+			return "Marker setzen"
+		AUTHORING_TOOL_PATROL:
+			return "Wegpunkte setzen"
+		AUTHORING_TOOL_NETWORK_DRAG:
+			return "Linie ziehen"
+		AUTHORING_TOOL_ROTATE:
+			return "Drehen"
+	return tool_id
+
+
+func _refresh_status_bar() -> void:
+	var label := get_node_or_null("UI/StatusBar/StatusLabel") as Label
+	if label == null:
+		return
+	var selected_grid: Vector2i = _selected_grid_position
+	var tile_text: String = "Feld (%d, %d)" % [selected_grid.x, selected_grid.y] if selected_grid.x >= 0 and selected_grid.y >= 0 else "kein Feld gewählt"
+	var type_text: String = _get_palette_type_display_name(_selected_type_id)
+	var parts: PackedStringArray = PackedStringArray([_tool_display_name(_get_active_authoring_tool())])
+	if not type_text.is_empty() and _brush_tool_enabled and not _surface_paint_enabled:
+		parts.append(type_text)
+	parts.append(tile_text)
+	if not _status_validation_text.is_empty():
+		parts.append(_status_validation_text)
+	if not _status_note.is_empty():
+		parts.append(_status_note)
+	label.text = " · ".join(parts)
+
+
+func _set_status_note(note: String) -> void:
+	_status_note = note
+	_refresh_status_bar()
 
 
 func _refresh_authoring_status_controls() -> void:
 	var status_panel := get_node_or_null("UI/PropertyPanel/Margin/VBox/AuthoringStatusPanel") as VBoxContainer
 	if status_panel == null:
+		_refresh_status_bar()
 		return
 	var snapshot: Dictionary = _authoring_status_snapshot()
 	var validation: Dictionary = Dictionary(snapshot.get("validation", {}))
+	_status_validation_text = "Prüfung: %d Fehler, %d Hinweise" % [int(validation.get("error_count", 0)), int(validation.get("warning_count", 0))]
+	_refresh_status_bar()
 	var manifest: Dictionary = Dictionary(snapshot.get("map_manifest", {}))
 	var tool_label := status_panel.get_node_or_null("AuthoringToolStatusLabel") as Label
 	var validation_label := status_panel.get_node_or_null("AuthoringValidationLabel") as Label
@@ -4010,22 +4437,39 @@ func _refresh_authoring_status_controls() -> void:
 	if tool_label != null:
 		var selected_grid: Vector2i = Vector2i(snapshot.get("selected_grid", Vector2i(-1, -1)))
 		var selected_text: String = "(%d,%d)" % [selected_grid.x, selected_grid.y] if selected_grid.x >= 0 and selected_grid.y >= 0 else "-"
-		tool_label.text = "Tool: %s | Brush: %d | Tile: %s" % [
-			_format_option_label(String(snapshot.get("active_tool", "select"))),
+		tool_label.text = "Werkzeug: %s | Pinsel: %d | Feld: %s" % [
+			_tool_display_name(String(snapshot.get("active_tool", "select"))),
 			int(snapshot.get("brush_radius", 0)),
 			selected_text,
 		]
-		tool_label.tooltip_text = "Tool: current editing mode. Brush is the paint radius. Tile is the selected grid coordinate; '-' means no tile is selected."
+		tool_label.tooltip_text = "Werkzeug: aktuelle Arbeitsart. Pinsel ist der Radius beim Malen. Feld ist die gewählte Koordinate; „-“ heißt, es ist kein Feld gewählt."
 	if validation_label != null:
-		validation_label.text = "Check: %s | Errors: %d | Warnings: %d" % [
-			"OK" if bool(validation.get("valid", false)) else "Needs attention",
+		validation_label.text = "Prüfung: %s | Fehler: %d | Hinweise: %d" % [
+			"in Ordnung" if bool(validation.get("valid", false)) else "bitte ansehen",
 			int(validation.get("error_count", 0)),
 			int(validation.get("warning_count", 0)),
 		]
 		validation_label.tooltip_text = _build_authoring_validation_tooltip(validation)
 	if manifest_label != null:
-		manifest_label.text = "MP Map: %s" % String(manifest.get("state", "not_ready")).replace("_", " ")
-		manifest_label.tooltip_text = "MP Map: multiplayer/mission-map readiness state derived from the current map manifest."
+		manifest_label.text = "Mehrspieler-Karte: %s" % _translate_manifest_state(String(manifest.get("state", "not_ready")))
+		manifest_label.tooltip_text = "Mehrspieler-Karte: ob die Karte als Mehrspieler- oder Einsatzkarte bereit ist, abgeleitet aus dem Karten-Manifest."
+
+
+func _translate_manifest_state(state: String) -> String:
+	match state:
+		"manifest_ready":
+			return "bereit"
+		"not_ready":
+			return "nicht bereit"
+		"map_needs_save":
+			return "Karte erst speichern"
+		"map_has_unsaved_changes":
+			return "ungespeicherte Änderungen"
+		"map_not_loaded":
+			return "keine Karte geladen"
+		"manifest_invalid":
+			return "Manifest ungültig"
+	return state.replace("_", " ")
 
 
 func _authoring_status_snapshot() -> Dictionary:
@@ -4048,17 +4492,17 @@ func _build_authoring_validation_tooltip(validation: Dictionary) -> String:
 	var errors: Array = Array(validation.get("errors", []))
 	var warnings: Array = Array(validation.get("warnings", []))
 	var lines: Array[String] = [
-		"Errors block a clean map export or playtest setup.",
-		"Warnings are playable but should be reviewed before using the map as a mission source.",
+		"Fehler verhindern einen sauberen Export der Karte oder einen Probelauf.",
+		"Hinweise sind spielbar, sollten aber geprüft werden, bevor die Karte als Einsatzkarte dient.",
 	]
 	if not errors.is_empty():
-		lines.append("Errors:")
+		lines.append("Fehler:")
 		lines.append_array(_format_validation_tooltip_lines(errors, 4))
 	if not warnings.is_empty():
-		lines.append("Warnings:")
+		lines.append("Hinweise:")
 		lines.append_array(_format_validation_tooltip_lines(warnings, 4))
 	if errors.is_empty() and warnings.is_empty():
-		lines.append("No current validation findings.")
+		lines.append("Keine Befunde in der Prüfung.")
 	return "\n".join(lines)
 
 
@@ -4068,7 +4512,7 @@ func _format_validation_tooltip_lines(values: Array, max_items: int) -> Array[St
 	for index in range(count):
 		result.append("- %s" % String(values[index]))
 	if values.size() > max_items:
-		result.append("- ... %d more" % int(values.size() - max_items))
+		result.append("- … %d weitere" % int(values.size() - max_items))
 	return result
 
 
@@ -4076,9 +4520,9 @@ func _ensure_inspector_section_controls() -> void:
 	var panel_parent := get_node_or_null("UI/PropertyPanel/Margin/VBox") as VBoxContainer
 	if panel_parent == null:
 		return
-	_ensure_inspector_toggle(panel_parent, "MapSettingsToggle", INSPECTOR_SECTION_MAP_SETTINGS, "Map Settings", "Grid and mission slot metadata")
-	_ensure_inspector_toggle(panel_parent, "MarkersToggle", INSPECTOR_SECTION_MARKERS, "Markers", "Editor and mission marker authoring")
-	_ensure_inspector_toggle(panel_parent, "MissionScenarioToggle", INSPECTOR_SECTION_MISSION_SCENARIO, "Mission Scenario", "Mission scenario authoring fields")
+	_ensure_inspector_toggle(panel_parent, "MapSettingsToggle", INSPECTOR_SECTION_MAP_SETTINGS, "Karte", "Raster und Einsatzplätze")
+	_ensure_inspector_toggle(panel_parent, "MarkersToggle", INSPECTOR_SECTION_MARKERS, "Marker", "Marker für Karte und Einsatz")
+	_ensure_inspector_toggle(panel_parent, "MissionScenarioToggle", INSPECTOR_SECTION_MISSION_SCENARIO, "Auftrag", "Felder des Auftrags")
 	_apply_inspector_section_visibility()
 
 
@@ -4096,16 +4540,17 @@ func _ensure_inspector_toggle(parent: VBoxContainer, node_name: String, section_
 		parent.move_child(button, anchor_node.get_index())
 	button.button_pressed = not bool(_inspector_section_collapsed.get(section_id, false))
 	button.text = "%s %s" % ["v" if button.button_pressed else ">", title]
+	button.visible = false # E3: Die Leiste links wechselt die Fenster; die Klappknoepfe bleiben nur als Schnittstelle.
 
 
 func _get_inspector_section_tooltip(section_id: String, fallback_text: String) -> String:
 	match section_id:
 		INSPECTOR_SECTION_MAP_SETTINGS:
-			return "Map Settings: grid size, Map ID, terrain/object metadata and validation context for the current map file."
+			return "Karte: Rastergröße, Karten-ID, Einsatzplätze und Angaben zur Karte."
 		INSPECTOR_SECTION_MARKERS:
-			return "Markers: authoring points used by mission setup, AI spawns, objectives, rally points and editor-only notes."
+			return "Marker: Punkte für den Einsatz, Gegnerstarts, Ziele, Sammelpunkte und Notizen nur im Editor."
 		INSPECTOR_SECTION_MISSION_SCENARIO:
-			return "Mission Scenario: optional mission-specific setup layered on top of this terrain map."
+			return "Auftrag: Einstellungen für einen Einsatz auf dieser Karte."
 	return fallback_text
 
 
@@ -4130,8 +4575,22 @@ func set_inspector_section_collapsed(section_id: String, collapsed: bool) -> boo
 		INSPECTOR_SECTION_MAP_SETTINGS,
 		INSPECTOR_SECTION_MARKERS,
 		INSPECTOR_SECTION_MISSION_SCENARIO,
+		INSPECTOR_SECTION_CHECK,
 	].has(normalized_section_id):
 		return false
+	# E3: Ein Abschnitt ist ein Fenster der Leiste; es ist immer nur eines offen.
+	var window_id: String = ""
+	for candidate in RAIL_WINDOW_SECTIONS.keys():
+		if String(RAIL_WINDOW_SECTIONS[candidate]) == normalized_section_id:
+			window_id = String(candidate)
+	if _editor_rail != null and not window_id.is_empty():
+		if not collapsed:
+			return open_editor_window(window_id)
+		if _editor_rail.get_open_window_id() == window_id:
+			_editor_rail.close_window()
+		_inspector_section_collapsed[normalized_section_id] = true
+		_apply_inspector_section_visibility()
+		return true
 	_inspector_section_collapsed[normalized_section_id] = collapsed
 	_apply_inspector_section_visibility()
 	return true
@@ -4141,14 +4600,15 @@ func _apply_inspector_section_visibility() -> void:
 	_set_nodes_visible(_get_map_settings_section_nodes(), _is_inspector_section_visible(INSPECTOR_SECTION_MAP_SETTINGS))
 	_set_nodes_visible(_get_marker_section_nodes(), _is_inspector_section_visible(INSPECTOR_SECTION_MARKERS))
 	_set_nodes_visible(_get_mission_scenario_section_nodes(), _is_inspector_section_visible(INSPECTOR_SECTION_MISSION_SCENARIO))
+	_set_nodes_visible(_get_check_section_nodes(), _is_inspector_section_visible(INSPECTOR_SECTION_CHECK))
 	_refresh_inspector_toggle_labels()
 
 
 func _refresh_inspector_toggle_labels() -> void:
 	var label_by_button: Dictionary = {
-		"MapSettingsToggle": "Map Settings",
-		"MarkersToggle": "Markers",
-		"MissionScenarioToggle": "Mission Scenario",
+		"MapSettingsToggle": "Karte",
+		"MarkersToggle": "Marker",
+		"MissionScenarioToggle": "Auftrag",
 	}
 	var section_by_button: Dictionary = {
 		"MapSettingsToggle": INSPECTOR_SECTION_MAP_SETTINGS,
@@ -4196,6 +4656,14 @@ func _get_marker_section_nodes() -> Array:
 	]
 
 
+func _get_check_section_nodes() -> Array:
+	return [
+		get_node_or_null("UI/PropertyPanel/Margin/VBox/AuthoringStatusSeparator"),
+		get_node_or_null("UI/PropertyPanel/Margin/VBox/AuthoringStatusPanel"),
+		get_node_or_null("UI/PropertyPanel/Margin/VBox/CheckOverlayRow"),
+	]
+
+
 func _get_mission_scenario_section_nodes() -> Array:
 	return [
 		get_node_or_null("UI/PropertyPanel/Margin/VBox/MissionScenarioSeparator"),
@@ -4205,18 +4673,19 @@ func _get_mission_scenario_section_nodes() -> Array:
 
 func _tile_property_controls_are_visible() -> bool:
 	var required_nodes: Array = [
-		get_node_or_null("UI/PropertyPanel/Margin/VBox/TitleLabel"),
-		get_node_or_null("UI/PropertyPanel/Margin/VBox/TileLabel"),
-		get_node_or_null("UI/PropertyPanel/Margin/VBox/TypeLabel"),
-		get_node_or_null("UI/PropertyPanel/Margin/VBox/TerrainTruthInspectorLabel"),
-		get_node_or_null("UI/PropertyPanel/Margin/VBox/WalkableCheckBox"),
-		get_node_or_null("UI/PropertyPanel/Margin/VBox/CoverRow"),
-		get_node_or_null("UI/PropertyPanel/Margin/VBox/HeightRow"),
-		get_node_or_null("UI/PropertyPanel/Margin/VBox/ObjectRotationRow"),
+		get_node_or_null("UI/ObjectPanel/Scroll/VBox/TitleLabel"),
+		get_node_or_null("UI/ObjectPanel/Scroll/VBox/TileLabel"),
+		get_node_or_null("UI/ObjectPanel/Scroll/VBox/TypeLabel"),
+		get_node_or_null("UI/ObjectPanel/Scroll/VBox/HeightRow"),
+		get_node_or_null("UI/ObjectPanel/Scroll/VBox/ObjectRotationRow"),
 	]
 	for node_variant in required_nodes:
 		var control := node_variant as Control
 		if control == null or not control.visible:
+			return false
+	# Die Kachel-Details sind eingeklappt, muessen aber vorhanden sein.
+	for detail_node_path in ["DetailsBox/TerrainTruthInspectorLabel", "DetailsBox/WalkableCheckBox", "DetailsBox/CoverRow"]:
+		if get_node_or_null("UI/ObjectPanel/Scroll/VBox/%s" % detail_node_path) == null:
 			return false
 	return true
 
@@ -4329,7 +4798,7 @@ func _create_default_mission_scenario():
 		{
 			"version": 1,
 			"scenario_id": scenario_id,
-			"display_name": scenario_id.capitalize(),
+			"display_name": _scenario_display_name(scenario_id),
 			"map_file_path": map_path,
 			"time_limit_seconds": 900.0,
 			"mission_slot_count_override": _get_current_map_mission_slot_count(),
@@ -4343,7 +4812,7 @@ func _create_default_mission_scenario():
 			},
 			"patrol_bindings": _build_auto_patrol_bindings(enemy_ids),
 			"briefing": {
-				"title": scenario_id.capitalize(),
+				"title": _scenario_display_name(scenario_id),
 				"summary": "Fuehre das Fireteam in den Einsatz und sichere das Zielgebiet.",
 				"minimap_mode": "terrain_only",
 				"objectives": ["Zielgebiet sichern"],
@@ -4462,7 +4931,7 @@ func _populate_optional_marker_option(option_button: OptionButton, selected_mark
 	if option_button == null:
 		return
 	option_button.clear()
-	option_button.add_item("None")
+	option_button.add_item("Keine")
 	option_button.set_item_metadata(0, "")
 	var selected_index: int = 0
 	if _terrain_map_data != null:
@@ -4479,10 +4948,30 @@ func _populate_optional_marker_option(option_button: OptionButton, selected_mark
 	option_button.select(selected_index)
 
 
+## Deutsche Anzeigenamen fuer die Rohwerte der Auftrags- und Marker-Auswahlfelder (Taktikprofil, Sicherung, Blickrichtung,
+## Schwerwaffe, Luftrisiko, Funk, Interaktionsart und -reihenfolge). Die Werte selbst (Metadaten) bleiben unveraendert.
+const OPTION_LABELS_DE: Dictionary = {
+	"none": "Keine", "auto": "Automatisch", "low": "Niedrig", "normal": "Normal", "high": "Hoch",
+	"guard_hold": "Wache halten", "patrol_probe": "Streife mit Vorstoß", "aggressive_push": "Offensiver Vorstoß",
+	"defensive_cover": "Verteidigung aus der Deckung", "sniper_watch": "Scharfschützen-Überwachung",
+	"directional": "Richtung", "360": "Rundum (360°)", "patrol": "Streife", "cover_arc": "Deckungsbogen", "overwatch": "Überwachung",
+	"north": "Norden", "north_east": "Nordosten", "east": "Osten", "south_east": "Südosten",
+	"south": "Süden", "south_west": "Südwesten", "west": "Westen", "north_west": "Nordwesten",
+	"anti_armor": "Panzerabwehr", "support": "Unterstützung", "marksman": "Präzisionsschütze",
+	"watch_warning": "Beobachtung und Warnung", "strike_capable": "Kann Angriffe fliegen", "loss_capable": "Kann Verluste verursachen",
+	"door": "Tür", "computer": "Computer", "hold_zone": "Haltezone",
+	"take": "Einnehmen", "hold": "Halten", "defend": "Verteidigen", "operate": "Bedienen", "breach": "Aufbrechen",
+	"rocket_launcher": "Raketenwerfer", "rail_gun": "Schienenkanone",
+	"terrain_brush": "Setzen", "select": "Auswählen", "eraser": "Löschen", "height": "Höhe", "marker": "Marker", "rotate": "Drehen",
+}
+
+
 func _format_option_label(value: String) -> String:
 	var normalized_value: String = value.strip_edges()
 	if normalized_value.is_empty():
 		return ""
+	if OPTION_LABELS_DE.has(normalized_value.to_lower()):
+		return String(OPTION_LABELS_DE[normalized_value.to_lower()])
 	return normalized_value.replace("_", " ").capitalize()
 
 
@@ -4551,6 +5040,13 @@ func _get_current_grid_size() -> Vector2i:
 	if _terrain_map_data != null and _terrain_map_data.has_method("get_grid_size"):
 		return _terrain_map_data.call("get_grid_size")
 	return DEFAULT_NEW_MAP_GRID_SIZE
+
+
+## Anzeigename eines Szenarios; nur die Anzeige, die ID bleibt unverändert.
+func _scenario_display_name(scenario_id: String) -> String:
+	if scenario_id == DEFAULT_NEW_MAP_NAME + "_scenario":
+		return "Neues Szenario"
+	return scenario_id.capitalize()
 
 
 func _build_default_scenario_id() -> String:
@@ -4662,7 +5158,7 @@ func _build_mission_scenario_info_text() -> String:
 	var base_text: String = _scenario_feedback_text
 	if bool(validation.get("valid", false)):
 		if base_text.is_empty():
-			base_text = "Scenario valid."
+			base_text = "Auftrag in Ordnung."
 	else:
 		var errors: PackedStringArray = PackedStringArray(validation.get("errors", PackedStringArray()))
 		var error_text: String = "; ".join(errors)
@@ -4679,7 +5175,7 @@ func _mark_scenario_dirty(is_dirty: bool) -> void:
 		return
 	var path_label := panel.get_node_or_null("ScenarioPathLabel") as Label
 	if path_label != null:
-		path_label.text = "Scenario: %s%s" % [_current_scenario_path if not _current_scenario_path.is_empty() else "(new)", " *" if _scenario_dirty else ""]
+		path_label.text = "Auftrag: %s%s" % [_current_scenario_path if not _current_scenario_path.is_empty() else "(neu)", " *" if _scenario_dirty else ""]
 
 
 func _coerce_vector2(value: Variant, fallback: Vector2) -> Vector2:
@@ -4702,7 +5198,7 @@ func load_mission_scenario_for_editor(path: String) -> bool:
 		return false
 	_mission_scenario = scenario
 	_current_scenario_path = normalized_path
-	_scenario_feedback_text = "Scenario loaded."
+	_scenario_feedback_text = "Auftrag geladen."
 	_mark_scenario_dirty(false)
 	var scenario_map_path: String = String(scenario.get("map_file_path")).strip_edges()
 	if not scenario_map_path.is_empty() and FileAccess.file_exists(scenario_map_path) and scenario_map_path != _current_map_path:
@@ -4717,6 +5213,7 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 	var scenario = _ensure_mission_scenario()
 	if scenario == null:
 		return ERR_CANT_CREATE
+	_sync_object_anchors() # E2-Verdrahtung: auch vor dem Live-Test (der speichert über diese Funktion)
 	var save_path: String = path.strip_edges()
 	if save_path.is_empty():
 		save_path = _current_scenario_path
@@ -4725,11 +5222,11 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 	scenario.set("map_file_path", _current_map_path if not _current_map_path.is_empty() else DEFAULT_MAP_PATH)
 	var save_error: Error = scenario.call("save_to_file", save_path)
 	if save_error != OK:
-		_scenario_feedback_text = "Scenario could not be saved: %s" % save_path
+		_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: %s" % save_path
 		_refresh_mission_authoring_controls()
 		return save_error
 	_current_scenario_path = save_path
-	_scenario_feedback_text = "Scenario saved."
+	_scenario_feedback_text = "Auftrag gespeichert."
 	_mark_scenario_dirty(false)
 	_refresh_mission_authoring_controls()
 	return OK
@@ -4742,7 +5239,7 @@ func set_mission_scenario_authoring_fields(data: Dictionary) -> void:
 	if not base_data.has("map_file_path") or String(base_data.get("map_file_path", "")).strip_edges().is_empty():
 		base_data["map_file_path"] = _current_map_path if not _current_map_path.is_empty() else DEFAULT_MAP_PATH
 	_mission_scenario = MISSION_SCENARIO_DATA_SCRIPT.new(base_data)
-	_scenario_feedback_text = "Scenario fields updated."
+	_scenario_feedback_text = "Felder des Auftrags aktualisiert."
 	_mark_scenario_dirty(true)
 	_refresh_mission_authoring_controls()
 
@@ -4766,7 +5263,7 @@ func set_enemy_tactics_authoring_fields(data: Dictionary) -> void:
 	else:
 		groups[0] = group
 	scenario.set("enemy_groups", groups)
-	_scenario_feedback_text = "Enemy tactics updated."
+	_scenario_feedback_text = "Gegnertaktik aktualisiert."
 	_mark_scenario_dirty(true)
 	_refresh_mission_authoring_controls()
 
@@ -4788,7 +5285,7 @@ func set_tactical_profile_authoring_fields(data: Dictionary) -> void:
 		risk["enemy_group_id"] = String(data.get("enemy_group_id", "")).strip_edges()
 	tactical_authoring["air_asset_risk"] = risk
 	scenario.set("tactical_authoring", tactical_authoring)
-	_scenario_feedback_text = "Tactical profile updated."
+	_scenario_feedback_text = "Taktikprofil aktualisiert."
 	_mark_scenario_dirty(true)
 	_refresh_mission_authoring_controls()
 
@@ -4797,7 +5294,7 @@ func set_mission_briefing_authoring_fields(data: Dictionary) -> void:
 	var base_data: Dictionary = Dictionary(_ensure_mission_scenario().call("to_dict"))
 	base_data["briefing"] = data.duplicate(true)
 	_mission_scenario = MISSION_SCENARIO_DATA_SCRIPT.new(base_data)
-	_scenario_feedback_text = "Mission briefing updated."
+	_scenario_feedback_text = "Einsatzbesprechung aktualisiert."
 	_mark_scenario_dirty(true)
 	_refresh_mission_authoring_controls()
 
@@ -4854,7 +5351,7 @@ func create_live_test_scene_from_current_scenario():
 		return null
 	var packed_scene: PackedScene = load(LIVE_TEST_SCENE_PATH)
 	if packed_scene == null:
-		_scenario_feedback_text = "Live test scene missing."
+		_scenario_feedback_text = "Szene für den Livetest fehlt."
 		_refresh_mission_authoring_controls()
 		return null
 	var scene := packed_scene.instantiate()
@@ -4869,48 +5366,21 @@ func set_authoring_tool(tool_id: String) -> bool:
 	var normalized_tool_id: String = tool_id.strip_edges().to_lower()
 	if normalized_tool_id.is_empty():
 		normalized_tool_id = "select"
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	var height_button := _get_height_tool_button()
-	var eraser_button := _get_eraser_tool_button()
-	var marker_button := _get_marker_tool_button()
-	var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-	var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-	if not ["select", "selection", "terrain_brush", "brush", "eraser", "erase", "height", "marker", "patrol", "network", "network_drag"].has(normalized_tool_id):
+	if not ["select", "selection", "terrain_brush", "brush", "eraser", "erase", "height", "marker", "patrol", "network", "network_drag", "rotate"].has(normalized_tool_id):
 		return false
-	_cancel_building_move()
-
-	_selection_tool_enabled = normalized_tool_id == AUTHORING_TOOL_SELECT or normalized_tool_id == "selection"
-	_eraser_tool_enabled = normalized_tool_id == AUTHORING_TOOL_ERASER or normalized_tool_id == "erase"
-	_height_tool_enabled = normalized_tool_id == AUTHORING_TOOL_HEIGHT
-	_marker_tool_enabled = normalized_tool_id == AUTHORING_TOOL_MARKER
-	_patrol_tool_enabled = normalized_tool_id == AUTHORING_TOOL_PATROL
-	_network_drag_tool_enabled = normalized_tool_id == AUTHORING_TOOL_NETWORK_DRAG or normalized_tool_id == "network"
-	if not _network_drag_tool_enabled:
-		_clear_network_drag_preview()
-	if brush_button != null:
-		brush_button.button_pressed = normalized_tool_id == AUTHORING_TOOL_BRUSH or normalized_tool_id == "brush"
-	if eraser_button != null:
-		eraser_button.button_pressed = _eraser_tool_enabled
-	if height_button != null:
-		height_button.button_pressed = _height_tool_enabled
-	if marker_button != null:
-		marker_button.button_pressed = _marker_tool_enabled
-	if patrol_button != null:
-		patrol_button.button_pressed = _patrol_tool_enabled
-	if select_button != null:
-		select_button.button_pressed = _selection_tool_enabled
-	_is_painting = false
-	_height_stroke_visited.clear()
-	_hide_explicit_height_preview()
-	_last_painted_grid = Vector2i(-1, -1)
-	if _patrol_tool_enabled:
-		preview_patrol_route_for_reference(_patrol_spawn_id, "selected_spawn")
-	else:
-		_clear_patrol_route_preview(true)
-	_update_height_topbar_state()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
+	var canonical_tool_id: String = normalized_tool_id
+	match normalized_tool_id:
+		"selection":
+			canonical_tool_id = AUTHORING_TOOL_SELECT
+		"brush":
+			canonical_tool_id = AUTHORING_TOOL_BRUSH
+		"erase":
+			canonical_tool_id = AUTHORING_TOOL_ERASER
+		"network":
+			canonical_tool_id = AUTHORING_TOOL_NETWORK_DRAG
+	if canonical_tool_id == AUTHORING_TOOL_BRUSH:
+		_surface_paint_enabled = false
+	_apply_tool_state(canonical_tool_id)
 	return true
 
 
@@ -5017,8 +5487,10 @@ func _build_toolbar_snapshot() -> Dictionary:
 		AUTHORING_TOOL_MARKER,
 		AUTHORING_TOOL_PATROL,
 		AUTHORING_TOOL_NETWORK_DRAG,
+		AUTHORING_TOOL_ROTATE,
 	])
 	var pressed: Dictionary = {
+		AUTHORING_TOOL_ROTATE: _rotate_tool_enabled,
 		AUTHORING_TOOL_SELECT: _selection_tool_enabled,
 		AUTHORING_TOOL_BRUSH: _is_brush_enabled(),
 		AUTHORING_TOOL_ERASER: _eraser_tool_enabled,
@@ -5077,7 +5549,6 @@ func _build_palette_snapshot() -> Dictionary:
 			var group: Dictionary = Dictionary(group_variant)
 			group_ids.append(String(group.get("group_id", "")))
 	var palette_panel := get_node_or_null("UI/PalettePanel") as Control
-	var group_scroll := _get_palette_groups_scroll()
 	var palette_groups_root := _get_palette_groups_root()
 	var group_button_count: int = 0
 	var group_button_max_height: float = 0.0
@@ -5128,9 +5599,9 @@ func _build_palette_snapshot() -> Dictionary:
 		"all_visible_items_have_preview_icons": tile_type_list != null and preview_icon_count == tile_type_list.item_count,
 		"preview_icon_size": PALETTE_PREVIEW_ICON_SIZE,
 		"panel_min_width": palette_panel.custom_minimum_size.x if palette_panel != null else 0.0,
-		"group_scrollable": group_scroll != null and int(group_scroll.vertical_scroll_mode) != int(ScrollContainer.SCROLL_MODE_DISABLED),
-		"group_scroll_min_height": group_scroll.custom_minimum_size.y if group_scroll != null else 0.0,
-		"group_columns": PALETTE_GROUP_COLUMNS,
+		"group_scrollable": false,
+		"group_scroll_min_height": 0.0,
+		"group_columns": 0,
 		"group_button_count": group_button_count,
 		"group_button_max_height": group_button_max_height,
 		"asset_list_icon_mode": asset_list_icon_mode,
@@ -5178,7 +5649,7 @@ func _build_inspector_snapshot() -> Dictionary:
 		"map_settings_visible": _is_inspector_section_visible(INSPECTOR_SECTION_MAP_SETTINGS),
 		"markers_visible": _is_inspector_section_visible(INSPECTOR_SECTION_MARKERS),
 		"mission_scenario_visible": _is_inspector_section_visible(INSPECTOR_SECTION_MISSION_SCENARIO),
-		"terrain_truth_visible": get_node_or_null("UI/PropertyPanel/Margin/VBox/TerrainTruthInspectorLabel") != null,
+		"terrain_truth_visible": get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/TerrainTruthInspectorLabel") != null,
 		"selected_tile_terrain_truth": get_selected_tile_truth_debug_snapshot(),
 		"interaction_binding_inspector_visible": get_node_or_null("UI/PropertyPanel/Margin/VBox/MarkerEditorPanel/InteractionBindingInspectorLabel") != null,
 		"interaction_binding_inspector": get_mission_interaction_binding_inspector_snapshot(false),
@@ -5227,7 +5698,7 @@ func get_authoring_action_contract_snapshot() -> Dictionary:
 		"undo_depth": _undo_stack.size(),
 		"undo_limit": MAX_UNDO_STACK_SIZE,
 		"active_undo_transaction": not _active_undo_transaction.is_empty(),
-		"redo_available": _uses_explicit_hex_terrain() and not _ramp_redo_stack.is_empty(),
+		"redo_available": not _redo_stack.is_empty(),
 		"editor_ui_refresh_batched": true,
 		"editor_ui_refresh_flags": _get_editor_ui_refresh_flag_names(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE | EDITOR_UI_REFRESH_HOVER | EDITOR_UI_REFRESH_SCENARIO | EDITOR_UI_REFRESH_PATROL_PREVIEW),
 		"patrol_route_preview_visual_only": true,
@@ -5267,6 +5738,8 @@ func _get_active_authoring_tool() -> String:
 		return AUTHORING_TOOL_MARKER
 	if _patrol_tool_enabled:
 		return AUTHORING_TOOL_PATROL
+	if _rotate_tool_enabled:
+		return AUTHORING_TOOL_ROTATE
 	if _eraser_tool_enabled:
 		return AUTHORING_TOOL_ERASER
 	if _selection_tool_enabled:
@@ -5325,7 +5798,7 @@ func _build_tile_layer_stack_info(tile_data) -> Dictionary:
 			"structure_layer": "",
 			"object_layer": "",
 			"supports_object_on_structure": false,
-			"help_text": "Kein Tile ausgewaehlt.",
+			"help_text": "Kein Feld gewählt.",
 		}
 	var type_id: String = String(tile_data.type_id).strip_edges()
 	var object_type_id: String = String(tile_data.object_type_id).strip_edges()
@@ -5343,7 +5816,7 @@ func _build_tile_layer_stack_info(tile_data) -> Dictionary:
 		"object_layer": object_layer,
 		"supports_object_on_structure": supports_stack,
 		"has_object_on_structure": supports_stack and not object_layer.is_empty(),
-		"help_text": "Layer: Boden/Surface bleibt unten, Structure liegt darueber, Object liegt oben. Fuer Satellitenschuessel auf Struktur: Struktur waehlen, dann ein Objekt-Asset pinseln; Eraser entfernt zuerst nur das Objekt.",
+		"help_text": "Schichten: Der Boden bleibt unten, die Struktur liegt darüber, das Objekt oben. Für eine Satellitenschüssel auf einer Struktur: erst die Struktur setzen, dann ein Objekt; Löschen entfernt zuerst nur das Objekt.",
 	}
 
 
@@ -5642,7 +6115,7 @@ func _on_mission_scenario_use_objective_tile_pressed() -> void:
 	objective.erase("marker_id")
 	objective["position"] = Vector2(selected_position)
 	scenario.set("objective", objective)
-	_scenario_feedback_text = "Objective position set."
+	_scenario_feedback_text = "Position des Ziels gesetzt."
 	_mark_scenario_dirty(true)
 	_refresh_mission_authoring_controls()
 
@@ -5669,7 +6142,7 @@ func _on_mission_scenario_use_spawn_tile_pressed() -> void:
 	else:
 		groups[0] = group
 	scenario.set("enemy_groups", groups)
-	_scenario_feedback_text = "Enemy spawn position set."
+	_scenario_feedback_text = "Startposition der Gegner gesetzt."
 	_mark_scenario_dirty(true)
 	_refresh_mission_authoring_controls()
 
@@ -5681,7 +6154,7 @@ func _on_mission_scenario_auto_bind_pressed() -> void:
 	_sync_mission_scenario_from_controls()
 	var enemy_ids: PackedStringArray = scenario.call("get_enemy_ids")
 	scenario.set("patrol_bindings", _build_auto_patrol_bindings(enemy_ids))
-	_scenario_feedback_text = "Patrol bindings refreshed."
+	_scenario_feedback_text = "Patrouillen-Bindungen aktualisiert."
 	_mark_scenario_dirty(true)
 	_refresh_mission_authoring_controls()
 
@@ -5876,10 +6349,10 @@ func _refresh_marker_editor_controls() -> void:
 	add_type_option.disabled = not has_map_data
 	var add_marker_type_id: String = _get_option_selected_metadata(add_type_option)
 	var add_marker_tooltip: String = _get_marker_type_tooltip(add_marker_type_id)
-	add_type_option.tooltip_text = "Marker type to add.\n%s" % add_marker_tooltip if not add_marker_tooltip.is_empty() else "Marker type to add."
+	add_type_option.tooltip_text = "Markertyp, der hinzugefügt wird.\n%s" % add_marker_tooltip if not add_marker_tooltip.is_empty() else "Markertyp, der hinzugefügt wird."
 	add_marker_button.disabled = not has_map_data
 	marker_tool_button.disabled = not has_map_data
-	marker_tool_button.button_pressed = _marker_tool_enabled
+	marker_tool_button.set_pressed_no_signal(_marker_tool_enabled)
 	remove_marker_button.disabled = selected_record.is_empty()
 	selected_type_option.disabled = selected_record.is_empty()
 	marker_name_line_edit.editable = not selected_record.is_empty()
@@ -5888,7 +6361,7 @@ func _refresh_marker_editor_controls() -> void:
 	if selected_record.is_empty():
 		marker_name_line_edit.text = ""
 		marker_color_button.color = Color(0.9, 0.9, 0.9, 1.0)
-		marker_info_label.text = _marker_feedback_text if not _marker_feedback_text.is_empty() else "Create a marker from the list above and place it directly on the map."
+		marker_info_label.text = _marker_feedback_text if not _marker_feedback_text.is_empty() else "Marker aus der Liste anlegen und direkt auf der Karte setzen."
 		marker_info_label.tooltip_text = add_marker_tooltip
 		_is_refreshing_marker_controls = false
 		_refresh_interaction_binding_inspector_controls()
@@ -5906,7 +6379,7 @@ func _refresh_marker_editor_controls() -> void:
 	marker_color_button.color = Color(selected_record.get("color", Color(0.9, 0.9, 0.9, 1.0)))
 	marker_info_label.text = _build_marker_info_text(selected_record)
 	var selected_marker_tooltip: String = _get_marker_type_tooltip(marker_type_id)
-	selected_type_option.tooltip_text = "Selected marker type.\n%s" % selected_marker_tooltip if not selected_marker_tooltip.is_empty() else "Selected marker type."
+	selected_type_option.tooltip_text = "Typ des gewählten Markers.\n%s" % selected_marker_tooltip if not selected_marker_tooltip.is_empty() else "Typ des gewählten Markers."
 	marker_info_label.tooltip_text = selected_marker_tooltip
 	_is_refreshing_marker_controls = false
 	_refresh_interaction_binding_inspector_controls()
@@ -6031,12 +6504,12 @@ func _build_interaction_binding_inspector_entry(entry: Dictionary) -> Dictionary
 func _build_interaction_binding_inspector_text(binding_snapshot: Dictionary, selected_marker_bindings: Array, missing_marker_ids: PackedStringArray) -> String:
 	var binding_count: int = int(binding_snapshot.get("binding_count", Array(binding_snapshot.get("bindings", [])).size()))
 	if binding_count <= 0:
-		return "Bindings: keine Scenario-Interaction-Points"
+		return "Bindungen: keine Interaktionspunkte im Szenario"
 	if not missing_marker_ids.is_empty():
-		return "Bindings: %d | Marker fehlt: %s" % [binding_count, ", ".join(missing_marker_ids)]
+		return "Bindungen: %d | Marker fehlt: %s" % [binding_count, ", ".join(missing_marker_ids)]
 	if selected_marker_bindings.is_empty():
 		var counts: Dictionary = Dictionary(binding_snapshot.get("status_counts", {}))
-		return "Bindings: %d | frei %d | blockiert %d | fertig %d" % [
+		return "Bindungen: %d | frei %d | blockiert %d | fertig %d" % [
 			binding_count,
 			int(counts.get("available", 0)),
 			int(counts.get("blocked", 0)),
@@ -6051,7 +6524,7 @@ func _build_interaction_binding_inspector_text(binding_snapshot: Dictionary, sel
 		var duration_seconds: int = int(round(float(binding.get("duration_seconds", 0.0))))
 		var duration_text: String = " %ds" % duration_seconds if duration_seconds > 0 else ""
 		selected_parts.append("%s %s %s%s" % [token, interaction_id, order, duration_text])
-	return "Bindings: %s" % " | ".join(selected_parts)
+	return "Bindungen: %s" % " | ".join(selected_parts)
 
 
 func _refresh_interaction_binding_inspector_controls() -> void:
@@ -6059,8 +6532,8 @@ func _refresh_interaction_binding_inspector_controls() -> void:
 	if label == null:
 		return
 	var snapshot: Dictionary = get_mission_interaction_binding_inspector_snapshot(false)
-	label.text = String(snapshot.get("label_text", "Bindings: -"))
-	label.tooltip_text = "Read-only Scenario-Bindings. Binding Count: %d. Fehlende Marker: %s" % [
+	label.text = String(snapshot.get("label_text", "Bindungen: -"))
+	label.tooltip_text = "Nur lesen: Szenario-Bindungen. Anzahl: %d. Fehlende Marker: %s" % [
 		int(snapshot.get("binding_count", 0)),
 		", ".join(PackedStringArray(snapshot.get("missing_marker_ids", PackedStringArray()))),
 	]
@@ -6103,7 +6576,7 @@ func get_mission_interaction_binding_editor_snapshot(sync_from_controls: bool = 
 
 func apply_selected_marker_interaction_binding_from_editor(fields: Dictionary = {}) -> bool:
 	if _selected_marker_id.is_empty():
-		_set_marker_feedback("Select a marker before applying an interaction binding.")
+		_set_marker_feedback("Erst einen Marker wählen, dann die Bindung übernehmen.")
 		_refresh_interaction_binding_editor_controls()
 		return false
 	_sync_mission_scenario_from_controls()
@@ -6129,8 +6602,8 @@ func apply_selected_marker_interaction_binding_from_editor(fields: Dictionary = 
 		interaction_points.append(_build_interaction_binding_authoring_record({}, normalized_fields))
 	vertical_slice["interaction_points"] = interaction_points
 	scenario.set("vertical_slice", vertical_slice)
-	_scenario_feedback_text = "Interaction binding updated."
-	_set_marker_feedback("Interaction binding updated for %s." % _selected_marker_id)
+	_scenario_feedback_text = "Interaktions-Bindung aktualisiert."
+	_set_marker_feedback("Interaktions-Bindung für %s aktualisiert." % _selected_marker_id)
 	_mark_scenario_dirty(true)
 	_refresh_marker_editor_controls()
 	_refresh_mission_authoring_controls()
@@ -6140,7 +6613,7 @@ func apply_selected_marker_interaction_binding_from_editor(fields: Dictionary = 
 
 func remove_selected_marker_interaction_binding_from_editor(interaction_id: String = "") -> bool:
 	if _selected_marker_id.is_empty():
-		_set_marker_feedback("Select a marker before removing an interaction binding.")
+		_set_marker_feedback("Erst einen Marker wählen, dann die Bindung entfernen.")
 		_refresh_interaction_binding_editor_controls()
 		return false
 	_sync_mission_scenario_from_controls()
@@ -6164,13 +6637,13 @@ func remove_selected_marker_interaction_binding_from_editor(interaction_id: Stri
 			continue
 		kept.append(binding.duplicate(true))
 	if removed_count <= 0:
-		_set_marker_feedback("No interaction binding found for %s." % _selected_marker_id)
+		_set_marker_feedback("Für %s gibt es keine Interaktions-Bindung." % _selected_marker_id)
 		_refresh_interaction_binding_editor_controls()
 		return false
 	vertical_slice["interaction_points"] = kept
 	scenario.set("vertical_slice", vertical_slice)
-	_scenario_feedback_text = "Interaction binding removed."
-	_set_marker_feedback("Interaction binding removed for %s." % _selected_marker_id)
+	_scenario_feedback_text = "Interaktions-Bindung entfernt."
+	_set_marker_feedback("Interaktions-Bindung für %s entfernt." % _selected_marker_id)
 	_mark_scenario_dirty(true)
 	_refresh_marker_editor_controls()
 	_refresh_mission_authoring_controls()
@@ -6240,11 +6713,11 @@ func _refresh_interaction_binding_editor_controls() -> void:
 		remove_button.disabled = not has_marker or binding.is_empty()
 	if status_label != null:
 		if not has_marker:
-			status_label.text = "Select marker to bind an interaction."
+			status_label.text = "Marker wählen, um eine Interaktion zu binden."
 		elif binding.is_empty():
-			status_label.text = "New binding will write scenario authoring data only."
+			status_label.text = "Die neue Bindung schreibt nur Daten des Auftrags."
 		else:
-			status_label.text = "Editing existing binding: %s" % String(binding.get("interaction_id", ""))
+			status_label.text = "Vorhandene Bindung wird bearbeitet: %s" % String(binding.get("interaction_id", ""))
 
 
 func _normalize_interaction_binding_editor_fields(fields: Dictionary) -> Dictionary:
@@ -6329,19 +6802,19 @@ func get_mission_interaction_binding_preset_catalog() -> Array:
 
 func apply_interaction_binding_preset_to_editor(preset_id: String) -> bool:
 	if _selected_marker_id.is_empty():
-		_set_marker_feedback("Select a marker before applying an interaction preset.")
+		_set_marker_feedback("Erst einen Marker wählen, dann die Vorlage übernehmen.")
 		_refresh_interaction_binding_editor_controls()
 		return false
 	var preset_fields: Dictionary = _build_interaction_binding_preset_fields(preset_id, _selected_marker_id)
 	if preset_fields.is_empty():
-		_set_marker_feedback("Unknown interaction preset: %s" % preset_id)
+		_set_marker_feedback("Unbekannte Vorlage: %s" % preset_id)
 		_refresh_interaction_binding_editor_controls()
 		return false
 	var preset_option := _get_interaction_binding_preset_option()
 	if preset_option != null:
 		_select_option_by_metadata(preset_option, String(preset_fields.get("preset_id", preset_id)))
 	_apply_interaction_binding_fields_to_controls(preset_fields)
-	_set_marker_feedback("Preset applied: %s." % String(preset_fields.get("label", preset_id)))
+	_set_marker_feedback("Vorlage übernommen: %s." % String(preset_fields.get("label", preset_id)))
 	_focus_interaction_binding_editor_controls(true)
 	return true
 
@@ -6351,11 +6824,11 @@ func _get_interaction_binding_presets() -> Array:
 		{
 			"preset_id": "auto",
 			"label": "Auto",
-			"description": "Infer Door, Computer or Hold-Zone from the selected marker type.",
+			"description": "Leitet Tür, Computer oder Haltezone vom gewählten Markertyp ab.",
 		},
 		{
 			"preset_id": "door_breach",
-			"label": "Door / Breach",
+			"label": "Tür / Aufbrechen",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_DOOR,
 			"required_order": "breach",
 			"duration_seconds": 0.0,
@@ -6364,7 +6837,7 @@ func _get_interaction_binding_presets() -> Array:
 		},
 		{
 			"preset_id": "computer_operate",
-			"label": "Computer / 18s",
+			"label": "Computer / 18 s",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_COMPUTER,
 			"required_order": "operate",
 			"duration_seconds": 18.0,
@@ -6373,7 +6846,7 @@ func _get_interaction_binding_presets() -> Array:
 		},
 		{
 			"preset_id": "hold_zone_secure",
-			"label": "Hold Zone / 12s",
+			"label": "Haltezone / 12 s",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_HOLD_ZONE,
 			"required_order": "defend",
 			"duration_seconds": 12.0,
@@ -6382,7 +6855,7 @@ func _get_interaction_binding_presets() -> Array:
 		},
 		{
 			"preset_id": "aa_shutdown",
-			"label": "AA Shutdown",
+			"label": "Flugabwehr abschalten",
 			"interaction_id": "aa_shutdown_zone",
 			"display_name": "AA Shutdown Zone",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_HOLD_ZONE,
@@ -6397,7 +6870,7 @@ func _get_interaction_binding_presets() -> Array:
 		},
 		{
 			"preset_id": "cargo_landing_hold",
-			"label": "Cargo Landing Hold",
+			"label": "Frachtlandung halten",
 			"interaction_id": "cargo_landing_hold",
 			"display_name": "Cargo Landing Hold",
 			"interaction_type": MISSION_INTERACTION_POINT_BINDING_SCRIPT.TYPE_HOLD_ZONE,
@@ -6530,7 +7003,7 @@ func _set_marker_feedback(feedback_text: String) -> void:
 	if marker_info_label == null:
 		return
 	if _marker_feedback_text.is_empty():
-		marker_info_label.text = "Select a marker to edit it."
+		marker_info_label.text = "Marker wählen, um ihn zu bearbeiten."
 		return
 	marker_info_label.text = _marker_feedback_text
 
@@ -6544,42 +7017,7 @@ func _on_remove_marker_button_pressed() -> void:
 
 
 func _on_height_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_height_tool_enabled = pressed
-	if pressed:
-		_network_drag_tool_enabled = false
-		_clear_network_drag_preview()
-		_selection_tool_enabled = false
-		_eraser_tool_enabled = false
-		_patrol_tool_enabled = false
-		_marker_tool_enabled = false
-		var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-		if select_button != null:
-			select_button.button_pressed = false
-		var eraser_button := _get_eraser_tool_button()
-		if eraser_button != null:
-			eraser_button.button_pressed = false
-		var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-		if patrol_button != null:
-			patrol_button.button_pressed = false
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null:
-			marker_tool_button.button_pressed = false
-		var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-		if brush_button != null and brush_button.button_pressed:
-			brush_button.button_pressed = false
-		_is_painting = false
-		_height_stroke_visited.clear()
-		_hide_explicit_height_preview()
-		_last_painted_grid = Vector2i(-1, -1)
-		_hide_hover_preview()
-		_clear_patrol_route_preview(true)
-		_refresh_patrol_overlay()
-		_refresh_marker_editor_controls()
-	_update_height_topbar_state()
-	_update_patrol_topbar_state()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
+	_apply_tool_state(AUTHORING_TOOL_HEIGHT if pressed else AUTHORING_TOOL_NONE)
 
 
 func _on_height_mode_selected(index: int) -> void:
@@ -6604,37 +7042,7 @@ func _on_height_edge_selected(index: int) -> void:
 
 
 func _on_marker_tool_toggled(pressed: bool) -> void:
-	if pressed: _cancel_building_move()
-	_marker_tool_enabled = pressed
-	if not pressed:
-		_is_dragging_marker = false
-		_has_dragged_marker = false
-		_dragged_marker_id = ""
-		_refresh_marker_editor_controls()
-		return
-	_clear_height_tool()
-	_network_drag_tool_enabled = false
-	_clear_network_drag_preview()
-	_selection_tool_enabled = false
-	_eraser_tool_enabled = false
-	_patrol_tool_enabled = false
-	_clear_patrol_route_preview(true)
-	var select_button := get_node_or_null("UI/TopBar/Margin/HBox/SelectButton") as Button
-	if select_button != null:
-		select_button.button_pressed = false
-	var eraser_button := _get_eraser_tool_button()
-	if eraser_button != null:
-		eraser_button.button_pressed = false
-	var patrol_button := get_node_or_null("UI/TopBar/Margin/HBox/PatrolButton") as Button
-	if patrol_button != null:
-		patrol_button.button_pressed = false
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	if brush_button != null and brush_button.button_pressed:
-		brush_button.button_pressed = false
-	_hide_hover_preview()
-	_refresh_marker_editor_controls()
-	_refresh_runtime_builder_workbench_controls()
-	_refresh_authoring_status_controls()
+	_apply_tool_state(AUTHORING_TOOL_MARKER if pressed else AUTHORING_TOOL_NONE)
 
 
 func _on_marker_list_item_selected(index: int) -> void:
@@ -6665,12 +7073,12 @@ func _on_selected_marker_type_item_selected(index: int) -> void:
 			if String(other_marker_id) == _selected_marker_id:
 				continue
 			if String(_terrain_map_data.call("get_marker_type_id", other_marker_id)) == marker_type_id:
-				_set_marker_feedback("Only one %s marker is allowed." % String(TERRAIN_MARKER_CATALOG_SCRIPT.call("get_display_name", marker_type_id)))
+				_set_marker_feedback("Es ist nur ein Marker „%s“ erlaubt." % String(TERRAIN_MARKER_CATALOG_SCRIPT.call("get_display_name", marker_type_id)))
 				_refresh_marker_editor_controls()
 				return
 	_terrain_map_data.call("set_marker_type", _selected_marker_id, marker_type_id)
 	_mark_dirty(true)
-	_set_marker_feedback("Marker type updated.")
+	_set_marker_feedback("Markertyp geändert.")
 	_refresh_marker_overlay()
 	_refresh_marker_editor_controls()
 
@@ -6697,7 +7105,7 @@ func _on_marker_color_changed(marker_color: Color) -> void:
 		return
 	_terrain_map_data.call("set_marker_color", _selected_marker_id, marker_color)
 	_mark_dirty(true)
-	_set_marker_feedback("Marker color updated.")
+	_set_marker_feedback("Markerfarbe geändert.")
 	_refresh_marker_overlay()
 	_refresh_marker_editor_controls()
 
@@ -6717,16 +7125,16 @@ func _add_marker_of_selected_type() -> bool:
 	var marker_id: String = String(TERRAIN_MARKER_CATALOG_SCRIPT.call("build_marker_id", marker_type_id, existing_marker_ids))
 	if bool(TERRAIN_MARKER_CATALOG_SCRIPT.call("is_single_instance", marker_type_id)) and bool(_terrain_map_data.call("has_marker", marker_id)):
 		_select_marker(marker_id)
-		_set_marker_feedback("There is already a %s marker." % String(TERRAIN_MARKER_CATALOG_SCRIPT.call("get_display_name", marker_type_id)))
+		_set_marker_feedback("Es gibt schon einen Marker „%s“." % String(TERRAIN_MARKER_CATALOG_SCRIPT.call("get_display_name", marker_type_id)))
 		return false
 	var spawn_position = _find_first_available_marker_world_position(_get_default_marker_spawn_position())
 	if spawn_position == null:
-		_set_marker_feedback("No free tile is available for another marker.")
+		_set_marker_feedback("Es ist kein freies Feld für einen weiteren Marker da.")
 		return false
 	_terrain_map_data.call("set_marker", marker_id, marker_type_id, spawn_position)
 	_mark_dirty(true)
 	_select_marker(marker_id)
-	_set_marker_feedback("Marker added. Place or drag it on the map.")
+	_set_marker_feedback("Marker hinzugefügt. Auf der Karte setzen oder ziehen.")
 	_refresh_marker_overlay()
 	_refresh_marker_editor_controls()
 	return true
@@ -6739,7 +7147,7 @@ func _delete_selected_marker() -> bool:
 		return false
 	_terrain_map_data.call("remove_marker", _selected_marker_id)
 	_mark_dirty(true)
-	_set_marker_feedback("Marker removed.")
+	_set_marker_feedback("Marker entfernt.")
 	_selected_marker_id = ""
 	_refresh_marker_overlay()
 	_refresh_marker_editor_controls()
@@ -6788,6 +7196,54 @@ func _handle_marker_left_press(mouse_button_event: InputEventMouseButton) -> boo
 	return _move_marker_to_world_position(_selected_marker_id, world_position)
 
 
+## Auswaehlen: Nur ein Marker unter der Maus wird gewaehlt und kann gezogen werden (kein Versetzen auf leere Felder).
+func _handle_marker_select_press(mouse_button_event: InputEventMouseButton) -> bool:
+	var world_position: Vector2 = _screen_to_editor_world_position(mouse_button_event.position)
+	var hit_marker_id: String = _find_marker_id_at_world_position(world_position)
+	if hit_marker_id.is_empty():
+		return false
+	_select_marker(hit_marker_id)
+	if mouse_button_event.double_click:
+		_focus_marker_name_editor()
+		return true
+	_dragged_marker_id = hit_marker_id
+	_dragged_marker_press_screen_position = mouse_button_event.position
+	_is_dragging_marker = not _is_fixed_authored_layout()
+	_has_dragged_marker = false
+	return true
+
+
+## Loeschen: Ein Marker oder Wegpunkt unter der Maus wird entfernt. Liefert true, wenn etwas entfernt wurde.
+func _erase_marker_or_waypoint_at(world_position: Vector2) -> bool:
+	if _reject_fixed_authored_layout_edit():
+		return true
+	var hit_marker_id: String = _find_marker_id_at_world_position(world_position)
+	if not hit_marker_id.is_empty():
+		_select_marker(hit_marker_id)
+		return _delete_selected_marker()
+	var waypoint_index: int = _find_patrol_waypoint_index_at(world_position)
+	if waypoint_index >= 0:
+		_remove_patrol_waypoint(waypoint_index)
+		return true
+	return false
+
+
+## Drehen: Klick dreht ein Objekt um 90 Grad (Umschalt: zurueck), eine Rampe um 60 Grad.
+func _rotate_at_world_position(world_position: Vector2, backwards: bool) -> bool:
+	var tile_data = _resolve_tile_at_world_position(world_position)
+	if tile_data == null:
+		return false
+	_set_selected_grid_position(tile_data.grid_position)
+	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES)
+	if _rotate_selected_object(-90.0 if backwards else 90.0):
+		return true
+	if _uses_explicit_hex_terrain() and int(tile_data.ramp_direction) >= 0:
+		_rotate_explicit_terrain_selection(-1 if backwards else 1)
+		return true
+	_set_status_note("Hier ist nichts drehbar.")
+	return false
+
+
 func _update_marker_drag(world_position: Vector2, _relative: Vector2) -> bool:
 	if not _is_dragging_marker or _dragged_marker_id.is_empty():
 		return false
@@ -6805,7 +7261,7 @@ func _finish_marker_drag() -> bool:
 	if not _is_dragging_marker:
 		return false
 	if _has_dragged_marker:
-		_set_marker_feedback("Marker moved.")
+		_set_marker_feedback("Marker verschoben.")
 		_refresh_marker_editor_controls()
 	_is_dragging_marker = false
 	_has_dragged_marker = false
@@ -6821,18 +7277,18 @@ func _move_marker_to_world_position(marker_id: String, world_position: Vector2, 
 	var snapped_position = _snap_world_position_to_tile_center(world_position)
 	if snapped_position == null:
 		if not is_drag:
-			_set_marker_feedback("Markers can only be placed on existing tiles.")
+			_set_marker_feedback("Marker lassen sich nur auf vorhandene Felder setzen.")
 		return false
 	if not _can_place_marker_at_world_position(marker_id, snapped_position):
 		if not is_drag:
-			_set_marker_feedback("That tile already has another marker.")
+			_set_marker_feedback("Auf diesem Feld liegt schon ein anderer Marker.")
 		return false
 	_terrain_map_data.call("set_marker_position", marker_id, snapped_position)
 	_mark_dirty(true)
 	_select_marker(marker_id)
 	_queue_3d_map_refresh()
 	if not is_drag:
-		_set_marker_feedback("Marker placed on tile center.")
+		_set_marker_feedback("Marker in die Mitte des Feldes gesetzt.")
 	return true
 
 
@@ -6844,7 +7300,7 @@ func _snap_world_position_to_tile_center(world_position: Vector2):
 
 
 func _find_marker_id_at_world_position(world_position: Vector2) -> String:
-	return String(MAP_EDITOR_MARKER_TOOL_SCRIPT.call("find_marker_id_at_world_position", _terrain_map_data, world_position, MARKER_PICK_RADIUS))
+	return String(MAP_EDITOR_MARKER_TOOL_SCRIPT.call("find_marker_id_at_world_position", _terrain_map_data, world_position, MARKER_PICK_RADIUS, true))
 
 
 func _can_place_marker_at_world_position(marker_id: String, world_position: Vector2) -> bool:
@@ -7054,35 +7510,40 @@ func _build_interaction_binding_focus_scroll_snapshot() -> Dictionary:
 
 
 func _set_property_controls_enabled(is_enabled: bool) -> void:
-	is_enabled = is_enabled and not _is_fixed_authored_layout()
-	_get_walkable_checkbox().disabled = not is_enabled
-	_get_blocks_los_checkbox().disabled = not is_enabled
-	_get_cover_spinbox().editable = is_enabled
-	_get_height_spinbox().editable = is_enabled
-	_get_surface_option_button().disabled = not is_enabled
+	var fixed_layout: bool = _is_fixed_authored_layout()
+	is_enabled = is_enabled and not fixed_layout
+	var reason: String = FIXED_AUTHORED_LAYOUT_NOTICE if fixed_layout else "Nichts gewählt."
+	UI_LOCK_SCRIPT.set_locked(_get_walkable_checkbox(), not is_enabled, reason)
+	UI_LOCK_SCRIPT.set_locked(_get_blocks_los_checkbox(), not is_enabled, reason)
+	UI_LOCK_SCRIPT.set_locked(_get_cover_spinbox(), not is_enabled, reason)
+	UI_LOCK_SCRIPT.set_locked(_get_height_spinbox(), not is_enabled, reason)
+	UI_LOCK_SCRIPT.set_locked(_get_surface_option_button(), not is_enabled, reason)
 	var edge_type_btn := _get_edge_type_option_button()
 	if edge_type_btn != null:
-		edge_type_btn.disabled = not is_enabled or _uses_explicit_hex_terrain()
+		var hex_terrain: bool = _uses_explicit_hex_terrain()
+		UI_LOCK_SCRIPT.set_locked(edge_type_btn, not is_enabled or hex_terrain, reason if not is_enabled else "Auf Hexkarten gibt es Plateau und Rampe statt Kanten.")
 
 
 func _refresh_object_rotation_controls(tile_data) -> void:
-	var row := get_node_or_null("UI/PropertyPanel/Margin/VBox/ObjectRotationRow") as HBoxContainer
+	var row := get_node_or_null("UI/ObjectPanel/Scroll/VBox/ObjectRotationRow") as HBoxContainer
 	var left_button := _get_object_rotate_left_button()
 	var right_button := _get_object_rotate_right_button()
 	var value_label := _get_object_rotation_value_label()
-	var has_rotatable_object: bool = _tile_has_rotatable_object(tile_data)
+	var has_rotatable_object: bool = _tile_has_rotatable_object(tile_data) or (tile_data != null and _building_owns_grid(Vector2i(tile_data.grid_position)))
+	var rotation_reason: String = "Nichts gewählt." if tile_data == null else "Dieses Objekt lässt sich nicht drehen."
 	if row != null:
-		row.visible = tile_data != null
+		row.visible = true
 	if left_button != null:
-		left_button.disabled = not has_rotatable_object
+		UI_LOCK_SCRIPT.set_locked(left_button, not has_rotatable_object, rotation_reason)
 	if right_button != null:
-		right_button.disabled = not has_rotatable_object
+		UI_LOCK_SCRIPT.set_locked(right_button, not has_rotatable_object, rotation_reason)
 	if value_label != null:
-		value_label.text = "%d deg" % int(round(_get_tile_object_rotation_degrees(tile_data))) if has_rotatable_object else "-"
+		# Ohne drehbares Objekt bleibt das Feld leer (vorher stand dort ein abgeschnittener Strich am rechten Rand).
+		value_label.text = "%d°" % int(round(_get_tile_object_rotation_degrees(tile_data))) if has_rotatable_object else ""
 
 
 func _refresh_object_scale_controls(tile_data) -> void:
-	var row := get_node_or_null("UI/PropertyPanel/Margin/VBox/ObjectScaleRow") as HBoxContainer
+	var row := get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/ObjectScaleRow") as HBoxContainer
 	var scale_spinbox := _get_object_scale_spinbox()
 	var reset_button := _get_object_scale_reset_button()
 	var has_scalable_object: bool = _tile_has_scalable_object(tile_data)
@@ -7533,7 +7994,7 @@ func set_palette_search_query_for_authoring(query: String) -> bool:
 	_palette_search_query = normalized_query
 	var search := _get_palette_search_line_edit()
 	if search != null and search.text.strip_edges().to_lower() != _palette_search_query:
-		search.text = _palette_search_query
+		search.text = query.strip_edges() # Gross-/Kleinschreibung des Textes bleibt stehen.
 	_populate_tile_palette()
 	_refresh_palette_filter_controls()
 	_refresh_runtime_builder_workbench_controls()
@@ -7613,14 +8074,29 @@ func _palette_type_matches_fast_filter(type_id: String) -> bool:
 	return _palette_type_is_favorite(normalized_type_id) or _palette_type_is_recent(normalized_type_id)
 
 
+## Faltet Text fuer die Suche: klein, ae/oe/ue und Umlaute gleich, ss fuer ss.
+func _fold_palette_text(text: String) -> String:
+	var folded: String = text.strip_edges().to_lower()
+	folded = folded.replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
+	folded = folded.replace("ae", "a").replace("oe", "o").replace("ue", "u")
+	return folded
+
+
 func _palette_type_matches_search(tile_type: Dictionary, query: String) -> bool:
-	var normalized_query: String = query.strip_edges().to_lower()
+	var normalized_query: String = _fold_palette_text(query)
 	if normalized_query.is_empty():
 		return true
 	var type_id: String = String(tile_type.get("type_id", "")).strip_edges().to_lower()
-	var display_name: String = String(tile_type.get("display_name", type_id)).strip_edges().to_lower()
+	var display_name: String = String(tile_type.get("display_name", type_id)).strip_edges()
 	var palette_group: String = String(tile_type.get("palette_group", "")).strip_edges().to_lower()
-	return type_id.contains(normalized_query) or display_name.contains(normalized_query) or palette_group.contains(normalized_query)
+	var group_display_name: String = _get_palette_group_display_name(palette_group)
+	return (
+		_fold_palette_text(type_id).contains(normalized_query)
+		or _fold_palette_text(display_name).contains(normalized_query)
+		or _fold_palette_text(String(BAUTEIL_NAMEN_SCRIPT.call("translate", display_name))).contains(normalized_query)
+		or _fold_palette_text(palette_group).contains(normalized_query)
+		or _fold_palette_text(group_display_name).contains(normalized_query)
+	)
 
 
 func _rank_palette_types_for_workflow(sorted_types: Array) -> Array:
@@ -7652,13 +8128,14 @@ func _refresh_palette_filter_controls() -> void:
 		search.text = _palette_search_query
 	var favorite_filter := _get_palette_favorite_filter_button()
 	if favorite_filter != null:
-		favorite_filter.button_pressed = _palette_favorites_filter_enabled
+		favorite_filter.set_pressed_no_signal(_palette_favorites_filter_enabled)
 	var favorite_toggle := _get_palette_favorite_toggle_button()
 	if favorite_toggle != null:
 		var has_selection: bool = not _selected_type_id.strip_edges().is_empty()
-		favorite_toggle.disabled = not has_selection
-		favorite_toggle.text = "-" if has_selection and _palette_type_is_favorite(_selected_type_id) else "+"
-		favorite_toggle.tooltip_text = "Entfernt das aktuelle Asset aus den Favoriten." if has_selection and _palette_type_is_favorite(_selected_type_id) else "Merkt das aktuelle Asset als Favorit."
+		var is_favorite: bool = has_selection and _palette_type_is_favorite(_selected_type_id)
+		favorite_toggle.text = "-" if is_favorite else "+"
+		UI_LOCK_SCRIPT.set_normal_tip(favorite_toggle, "Aus den Favoriten entfernen." if is_favorite else "Als Favorit merken.")
+		UI_LOCK_SCRIPT.set_locked(favorite_toggle, not has_selection, "Erst ein Bauteil wählen.")
 
 
 func _format_scale_token(value: float) -> String:
@@ -8121,6 +8598,9 @@ func _append_tile_state_to_transaction(transaction: Dictionary, tile_data) -> vo
 	if grid_lookup.has(grid_key):
 		return
 	var tile_states: Array = Array(transaction.get("tile_states", []))
+	if not transaction.has("extern_before") and _terrain_map_data != null and _mission_scenario != null:
+		# Marker und Szenarioanker der E2-Objekte liegen ausserhalb der Kachel: Zustand VOR der Änderung mit sichern.
+		transaction["extern_before"] = EXTERN_UNDO.capture(_terrain_map_data, _mission_scenario)
 	tile_states.append({
 		"grid_position": grid_position,
 		"tile_dict": tile_data.call("to_dict"),
@@ -8132,7 +8612,7 @@ func _append_tile_state_to_transaction(transaction: Dictionary, tile_data) -> vo
 
 func _push_undo_entry(undo_state: Dictionary) -> void:
 	if undo_state.is_empty(): return
-	_ramp_redo_stack.clear()
+	_redo_stack.clear()
 	if _uses_explicit_hex_terrain():
 		undo_state["selected_grids_before"] = _selected_grids.duplicate()
 		undo_state["selected_primary_before"] = _selected_grid_position
@@ -8190,14 +8670,27 @@ func _restore_tile_from_undo_state(undo_state: Dictionary) -> Array[Vector2i]:
 		restored_grids.append(grid_position)
 	if undo_state.has("wall_gate_before"):
 		_restore_wall_gate_authoring(undo_state.wall_gate_before)
+	if undo_state.has("extern_before") and not restored_grids.is_empty():
+		_restore_extern_anchors(Dictionary(undo_state.get("extern_before", {})))
 	return restored_grids
+
+
+## Marker und Szenarioanker der E2-Objekte auf den gesicherten Stand zurücksetzen (Rückgängig und Wiederholen).
+func _restore_extern_anchors(state: Dictionary) -> void:
+	if _terrain_map_data == null or _mission_scenario == null:
+		return
+	if EXTERN_UNDO.restore(state, _terrain_map_data, _mission_scenario):
+		_mark_scenario_dirty(true)
+		_refresh_marker_overlay()
+		_refresh_marker_editor_controls()
+		_refresh_mission_authoring_controls()
 
 
 func get_undo_debug_snapshot() -> Dictionary:
 	var top_entry: Dictionary = Dictionary(_undo_stack[_undo_stack.size() - 1]) if not _undo_stack.is_empty() else {}
 	return {
 		"undo_depth": _undo_stack.size(),
-		"redo_depth": _ramp_redo_stack.size(),
+		"redo_depth": _redo_stack.size(),
 		"active_transaction": not _active_undo_transaction.is_empty(),
 		"active_tile_state_count": Array(_active_undo_transaction.get("tile_states", [])).size() if not _active_undo_transaction.is_empty() else 0,
 		"top_action_name": String(top_entry.get("action_name", "")).strip_edges(),
@@ -8213,7 +8706,7 @@ func _undo_last_change() -> void:
 		return
 
 	var undo_state: Dictionary = Dictionary(_undo_stack.pop_back())
-	if _uses_explicit_hex_terrain(): _ramp_redo_stack.append(_capture_inverse_terrain_transaction(undo_state))
+	_redo_stack.append(_capture_inverse_terrain_transaction(undo_state))
 	_last_undo_state = Dictionary(_undo_stack[_undo_stack.size() - 1]) if not _undo_stack.is_empty() else {}
 	var restored_grids: Array[Vector2i] = _restore_tile_from_undo_state(undo_state)
 	if restored_grids.is_empty():
@@ -8230,6 +8723,7 @@ func _undo_last_change() -> void:
 	_set_selected_grid_position(grid_position)
 	_restore_explicit_terrain_selection(undo_state)
 	_mark_dirty(true)
+	_sync_external_object_properties()
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 
 
@@ -8237,7 +8731,7 @@ func _clear_undo_history() -> void:
 	_hide_explicit_height_preview()
 	_height_preview_has_world = false
 	_undo_stack.clear()
-	_ramp_redo_stack.clear()
+	_redo_stack.clear()
 	_ramp_brush_shape_chosen = false
 	_last_undo_state.clear()
 	_active_undo_transaction.clear()
@@ -8253,24 +8747,30 @@ func _refresh_top_bar() -> void:
 	var undo_button := get_node_or_null("UI/TopBar/Margin/HBox/UndoButton") as Button
 	if title_label != null:
 		var dirty_suffix: String = " *" if _dirty else ""
-		var scenario_suffix: String = " | Scenario *" if _scenario_dirty else ""
-		title_label.text = "Map Editor%s%s" % [dirty_suffix, scenario_suffix]
+		var scenario_suffix: String = " | Auftrag *" if _scenario_dirty else ""
+		title_label.text = "Karten-Editor%s%s" % [dirty_suffix, scenario_suffix]
 		if _is_fixed_authored_layout():
 			title_label.text += " | Layout geschützt"
 		title_label.tooltip_text = FIXED_AUTHORED_LAYOUT_NOTICE if _is_fixed_authored_layout() else ""
 	if path_label != null:
 		var map_name: String = _get_current_map_name()
-		var path_text: String = _current_map_path if not _current_map_path.is_empty() else "(unsaved)"
+		var path_text: String = _current_map_path if not _current_map_path.is_empty() else "(ungespeichert)"
 		path_label.text = "%s | %s" % [map_name, path_text] if not map_name.is_empty() else path_text
 	if save_button != null:
-		save_button.disabled = _terrain_map_data == null or _current_map_path.is_empty()
+		UI_LOCK_SCRIPT.set_normal_tip(save_button, "Karte speichern.")
+		UI_LOCK_SCRIPT.set_locked(save_button, _terrain_map_data == null or _current_map_path.is_empty(), "Keine Karte geladen." if _terrain_map_data == null else "Noch kein Dateiname – erst „Speichern unter“.")
 	if save_as_button != null:
-		save_as_button.disabled = _terrain_map_data == null
+		UI_LOCK_SCRIPT.set_locked(save_as_button, _terrain_map_data == null, "Keine Karte geladen.")
 	if undo_button != null:
-		undo_button.disabled = _undo_stack.is_empty()
-		undo_button.tooltip_text = "Undo last editor change (%d/%d)." % [_undo_stack.size(), MAX_UNDO_STACK_SIZE]
+		UI_LOCK_SCRIPT.set_locked(undo_button, _undo_stack.is_empty(), "Nichts rückgängig zu machen.")
+		if not _undo_stack.is_empty():
+			UI_LOCK_SCRIPT.set_normal_tip(undo_button, "Letzte Änderung zurücknehmen (Strg+Z), %d von %d. Marker und Wegpunkte sind nicht im Rückgängig." % [_undo_stack.size(), MAX_UNDO_STACK_SIZE])
+	var redo_button := get_node_or_null("UI/TopBar/Margin/HBox/RedoButton") as Button
+	if redo_button != null:
+		UI_LOCK_SCRIPT.set_locked(redo_button, _redo_stack.is_empty(), "Nichts zu wiederholen.")
 	_update_height_topbar_state()
 	_update_patrol_topbar_state()
+	_refresh_palette_lock_state()
 	_refresh_authoring_status_controls()
 
 
@@ -8316,13 +8816,7 @@ func _populate_surface_type_options() -> void:
 	if option_button == null:
 		return
 
-	option_button.clear()
-	option_button.add_item(TERRAIN_TILE_DATA_SCRIPT.SURFACE_GROUND)
-	option_button.add_item(TERRAIN_TILE_DATA_SCRIPT.SURFACE_ROAD)
-	option_button.add_item(TERRAIN_TILE_DATA_SCRIPT.SURFACE_SAND)
-	option_button.add_item(TERRAIN_TILE_DATA_SCRIPT.SURFACE_ROCK)
-	option_button.add_item(TERRAIN_TILE_DATA_SCRIPT.SURFACE_WATER)
-	option_button.select(0)
+	_fill_surface_options(option_button)
 
 
 func _populate_edge_type_options() -> void:
@@ -8331,7 +8825,7 @@ func _populate_edge_type_options() -> void:
 		return
 
 	option_button.clear()
-	option_button.add_item("Cliff")
+	option_button.add_item("Klippe")
 	option_button.add_item("Hang")
 	option_button.add_item("Keine")
 	option_button.select(0)
@@ -8343,9 +8837,9 @@ func _populate_brush_size_options() -> void:
 		return
 
 	option_button.clear()
-	option_button.add_item("1x1")
-	option_button.add_item("3x3")
-	option_button.add_item("5x5")
+	option_button.add_item("1 Feld")
+	option_button.add_item("klein (3)")
+	option_button.add_item("groß (5)")
 	option_button.select(0)
 
 
@@ -8360,7 +8854,6 @@ func _configure_property_height_spinbox() -> void:
 
 
 func _connect_ui_signals() -> void:
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
 	var save_button := get_node_or_null("UI/TopBar/Margin/HBox/SaveButton") as Button
 	var save_as_button := get_node_or_null("UI/TopBar/Margin/HBox/SaveAsButton") as Button
 	var save_as_dialog := get_node_or_null("UI/SaveAsDialog") as FileDialog
@@ -8385,10 +8878,6 @@ func _connect_ui_signals() -> void:
 	var confirm_dialog := get_node_or_null("UI/DirtyConfirmDialog") as ConfirmationDialog
 	var new_map_dialog := _get_new_map_dialog()
 	var tile_type_list := _get_tile_type_list()
-	if brush_button != null:
-		_configure_tool_button(brush_button, "B", "Brush: paint the selected palette entry onto tiles.")
-		if not brush_button.toggled.is_connected(_on_brush_tool_toggled):
-			brush_button.toggled.connect(_on_brush_tool_toggled)
 	if save_button != null and not save_button.pressed.is_connected(_on_save_pressed):
 		save_button.pressed.connect(_on_save_pressed)
 	if save_as_button != null and not save_as_button.pressed.is_connected(_on_save_as_pressed):
@@ -8403,6 +8892,12 @@ func _connect_ui_signals() -> void:
 		new_map_button.pressed.connect(_on_new_map_pressed)
 	if undo_button != null and not undo_button.pressed.is_connected(_on_undo_pressed):
 		undo_button.pressed.connect(_on_undo_pressed)
+	var redo_button := get_node_or_null("UI/TopBar/Margin/HBox/RedoButton") as Button
+	if redo_button != null and not redo_button.pressed.is_connected(_redo_last_change):
+		redo_button.pressed.connect(_redo_last_change)
+	var main_menu_button := get_node_or_null("UI/TopBar/Margin/HBox/HauptmenuButton") as Button
+	if main_menu_button != null and not main_menu_button.pressed.is_connected(_on_main_menu_pressed):
+		main_menu_button.pressed.connect(_on_main_menu_pressed)
 	if walkable_checkbox != null and not walkable_checkbox.toggled.is_connected(_on_property_controls_changed):
 		walkable_checkbox.toggled.connect(_on_property_controls_changed)
 	if blocks_los_checkbox != null and not blocks_los_checkbox.toggled.is_connected(_on_property_controls_changed):
@@ -8445,7 +8940,8 @@ func _connect_ui_signals() -> void:
 		file_dialog.access = FileDialog.ACCESS_RESOURCES
 		file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		file_dialog.current_dir = "res://maps"
-		file_dialog.filters = PackedStringArray(["*.json ; JSON terrain map"])
+		file_dialog.filters = PackedStringArray(["*.json ; Karte (JSON)"])
+		file_dialog.title = "Karte laden"
 		if not file_dialog.file_selected.is_connected(_on_load_file_selected):
 			file_dialog.file_selected.connect(_on_load_file_selected)
 	if confirm_dialog != null and not confirm_dialog.confirmed.is_connected(_on_dirty_confirmed):
@@ -8501,7 +8997,8 @@ func _configure_map_save_as_dialog(save_as_dialog: FileDialog) -> void:
 	save_as_dialog.access = FileDialog.ACCESS_RESOURCES
 	save_as_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	save_as_dialog.root_subfolder = ""
-	save_as_dialog.filters = PackedStringArray(["*.json ; JSON terrain map"])
+	save_as_dialog.filters = PackedStringArray(["*.json ; Karte (JSON)"])
+	save_as_dialog.title = "Karte speichern unter"
 
 
 func _get_map_save_as_start_dir() -> String:
@@ -8599,7 +9096,7 @@ func set_tile_property_overlay_enabled(enabled: bool) -> bool:
 	if _tile_property_overlay_enabled == enabled:
 		return true
 	_tile_property_overlay_enabled = enabled
-	var overlay_button := get_node_or_null("UI/TopBar/Margin/HBox/TilePropertyOverlayButton") as Button
+	var overlay_button := get_node_or_null("UI/PropertyPanel/Margin/VBox/CheckOverlayRow/TilePropertyOverlayButton") as Button
 	if overlay_button != null and overlay_button.button_pressed != enabled:
 		overlay_button.button_pressed = enabled
 	if enabled:
@@ -8766,7 +9263,7 @@ func set_adjacency_debug_overlay_enabled(enabled: bool) -> bool:
 	if _adjacency_debug_overlay_enabled == enabled:
 		return true
 	_adjacency_debug_overlay_enabled = enabled
-	var overlay_button := get_node_or_null("UI/TopBar/Margin/HBox/AdjacencyDebugOverlayButton") as Button
+	var overlay_button := get_node_or_null("UI/PropertyPanel/Margin/VBox/CheckOverlayRow/AdjacencyDebugOverlayButton") as Button
 	if overlay_button != null and overlay_button.button_pressed != enabled:
 		overlay_button.button_pressed = enabled
 	if enabled:
@@ -9041,7 +9538,7 @@ func _sync_patrol_preview_to_primary_view() -> void:
 
 
 func _refresh_patrol_spawn_selector() -> void:
-	var spawn_selector := get_node_or_null("UI/TopBar/Margin/HBox/PatrolSpawnOption") as OptionButton
+	var spawn_selector := _get_patrol_spawn_option()
 	if spawn_selector == null:
 		return
 	spawn_selector.clear()
@@ -9105,12 +9602,13 @@ func _resolve_patrol_edit_path_id(reference_id: String) -> String:
 
 
 func _update_patrol_topbar_state() -> void:
-	var spawn_selector := get_node_or_null("UI/TopBar/Margin/HBox/PatrolSpawnOption") as OptionButton
-	var clear_button := get_node_or_null("UI/TopBar/Margin/HBox/ClearPatrolButton") as Button
+	var spawn_selector := _get_patrol_spawn_option()
+	var clear_button := _get_clear_patrol_button()
 	if spawn_selector != null:
-		spawn_selector.disabled = not _patrol_tool_enabled
+		UI_LOCK_SCRIPT.set_locked(spawn_selector, _terrain_map_data == null, "Keine Karte geladen.")
 	if clear_button != null:
-		clear_button.disabled = not _patrol_tool_enabled
+		var has_waypoints: bool = _terrain_map_data != null and _get_patrol_waypoint_count(_patrol_spawn_id) > 0
+		UI_LOCK_SCRIPT.set_locked(clear_button, not has_waypoints, "Diese Gruppe hat keine Wegpunkte.")
 
 
 func _handle_patrol_left_click(world_position: Vector2, remove_mode: bool) -> void:
@@ -9191,6 +9689,34 @@ func _on_undo_pressed() -> void:
 	_undo_last_change()
 
 
+## Kopfzeile: zurueck ins Hauptmenue, mit Rueckfrage bei ungespeicherter Karte.
+func _on_main_menu_pressed() -> void:
+	if _dirty or _scenario_dirty:
+		_open_dirty_confirmation("main_menu")
+		return
+	_go_to_main_menu()
+
+
+func _go_to_main_menu() -> void:
+	_main_menu_request_count += 1
+	if not _main_menu_change_enabled:
+		return
+	var escape_menu := get_node_or_null("/root/GlobalEscapeMenu")
+	if escape_menu != null and escape_menu.has_method("return_to_main_menu"):
+		escape_menu.call("return_to_main_menu", true, true)
+		return
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
+
+
+## Nur fuer Tests: Hauptmenue-Wechsel zaehlen, aber nicht ausfuehren.
+func set_main_menu_change_enabled_for_test(enabled: bool) -> void:
+	_main_menu_change_enabled = enabled
+
+
+func get_main_menu_request_count() -> int:
+	return _main_menu_request_count
+
+
 func _on_property_controls_changed(_value: bool) -> void:
 	_apply_property_controls_to_selected_tile()
 
@@ -9217,10 +9743,10 @@ func _on_marker_assign_button_pressed(marker_id: String) -> void:
 		return
 	var tile_data = _get_selected_tile()
 	if tile_data == null:
-		_set_marker_feedback("Select a tile first before assigning this marker.")
+		_set_marker_feedback("Erst ein Feld wählen, dann den Marker zuweisen.")
 		return
 	_terrain_map_data.call("set_marker_position", marker_id, tile_data.world_position)
-	_set_marker_feedback("Marker assigned to selected tile.")
+	_set_marker_feedback("Marker dem gewählten Feld zugewiesen.")
 	_mark_dirty(true)
 	_refresh_map_settings_panel()
 
@@ -9228,7 +9754,7 @@ func _on_marker_assign_button_pressed(marker_id: String) -> void:
 func _on_surface_selected(_index: int) -> void:
 	var option_button := _get_surface_option_button()
 	if option_button != null and option_button.selected >= 0:
-		_last_selected_surface_type = option_button.get_item_text(option_button.selected)
+		_last_selected_surface_type = String(option_button.get_item_metadata(option_button.selected))
 	_apply_property_controls_to_selected_tile()
 
 
@@ -9272,20 +9798,9 @@ func _on_tile_type_selected(index: int) -> void:
 	_apply_palette_rotation_override_for_type(_selected_type_id)
 
 	# Auto-enable brush when a type is selected
-	_clear_height_tool()
-	_network_drag_tool_enabled = false
-	_clear_network_drag_preview()
-	_eraser_tool_enabled = false
-	var eraser_button := _get_eraser_tool_button()
-	if eraser_button != null and eraser_button.button_pressed:
-		eraser_button.button_pressed = false
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	if brush_button != null and not brush_button.button_pressed:
-		brush_button.button_pressed = true
-	if _marker_tool_enabled:
-		var marker_tool_button := _get_marker_tool_button()
-		if marker_tool_button != null and marker_tool_button.button_pressed:
-			marker_tool_button.button_pressed = false
+	_surface_paint_enabled = false
+	_type_before_surface_paint = ""
+	_apply_tool_state(AUTHORING_TOOL_BRUSH)
 	_refresh_palette_selection_visual()
 	_refresh_palette_workflow_controls()
 	_refresh_palette_filter_controls()
@@ -9313,13 +9828,9 @@ func set_palette_type_for_authoring(type_id: String) -> bool:
 	else:
 		_refresh_palette_selection_visual()
 		_refresh_palette_workflow_controls()
-	_clear_height_tool()
-	_network_drag_tool_enabled = false
-	_clear_network_drag_preview()
-	_eraser_tool_enabled = false
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	if brush_button != null and not brush_button.button_pressed:
-		brush_button.button_pressed = true
+	_surface_paint_enabled = false
+	_type_before_surface_paint = ""
+	_apply_tool_state(AUTHORING_TOOL_BRUSH)
 	_refresh_runtime_builder_workbench_controls()
 	_refresh_palette_filter_controls()
 	_refresh_authoring_status_controls()
@@ -9351,6 +9862,8 @@ func _on_dirty_confirmed() -> void:
 			_open_load_dialog()
 		"new":
 			_open_new_map_dialog()
+		"main_menu":
+			_go_to_main_menu()
 
 	_pending_dialog_action = ""
 
@@ -9396,7 +9909,7 @@ func _open_dirty_confirmation(action_name: String) -> void:
 		return
 
 	_pending_dialog_action = action_name
-	confirm_dialog.dialog_text = "Ungespeicherte Aenderungen gehen verloren. Fortfahren?"
+	confirm_dialog.dialog_text = "Ungespeicherte Änderungen gehen verloren. Fortfahren?"
 	confirm_dialog.popup_centered()
 
 
@@ -9405,7 +9918,7 @@ func _show_load_issue_dialog(issue_message: String, source_path: String) -> void
 	if dialog == null:
 		return
 	var shown_path: String = source_path if not source_path.is_empty() else "(unbekannt)"
-	dialog.dialog_text = "Das ist eine alte Datei und wird nicht mehr unterstuetzt.\n\nDatei: %s\n\nBitte die Karte im aktuellen Format neu bauen. Der Editor hat stattdessen eine neue leere Karte geoeffnet.\n\nTechnischer Hinweis: %s" % [shown_path, issue_message]
+	dialog.dialog_text = "Das ist eine alte Datei und wird nicht mehr unterstützt.\n\nDatei: %s\n\nBitte die Karte im aktuellen Format neu bauen. Der Editor hat stattdessen eine neue leere Karte geöffnet.\n\nTechnischer Hinweis: %s" % [shown_path, issue_message]
 	dialog.popup_centered()
 
 
@@ -9477,29 +9990,61 @@ func _has_selected_type() -> bool:
 	return not _selected_type_id.is_empty()
 
 
+## Setzen (mit Bauteil) und Boden malen (mit Oberflaeche) duerfen auf die Karte malen.
+func _brush_can_paint() -> bool:
+	return _is_brush_enabled() and (_has_selected_type() or _surface_paint_enabled)
+
+
 func _is_brush_enabled() -> bool:
-	var brush_button := get_node_or_null("UI/TopBar/Margin/HBox/BrushButton") as Button
-	return brush_button != null and brush_button.button_pressed
+	return _brush_tool_enabled
 
 
 func _get_eraser_tool_button() -> Button:
-	return get_node_or_null("UI/TopBar/Margin/HBox/EraserButton") as Button
+	return _get_tool_bar_button("loeschen")
+
+
+func _get_brush_tool_button() -> Button:
+	return _get_tool_bar_button("setzen")
+
+
+func _get_select_tool_button() -> Button:
+	return _get_tool_bar_button("auswaehlen")
+
+
+func _get_rotate_tool_button() -> Button:
+	return _get_tool_bar_button("drehen")
+
+
+func _get_surface_tool_button() -> Button:
+	return _get_tool_bar_button("boden")
+
+
+func _get_patrol_tool_button() -> Button:
+	return get_node_or_null("UI/PropertyPanel/Margin/VBox/MarkerEditorPanel/PatrolRow/PatrolButtonRow/PatrolSetWaypointsButton") as Button
+
+
+func _get_patrol_spawn_option() -> OptionButton:
+	return get_node_or_null("UI/PropertyPanel/Margin/VBox/MarkerEditorPanel/PatrolRow/PatrolSourceRow/PatrolSpawnOption") as OptionButton
+
+
+func _get_clear_patrol_button() -> Button:
+	return get_node_or_null("UI/PropertyPanel/Margin/VBox/MarkerEditorPanel/PatrolRow/PatrolButtonRow/ClearPatrolButton") as Button
 
 
 func _get_walkable_checkbox() -> CheckBox:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/WalkableCheckBox") as CheckBox
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/WalkableCheckBox") as CheckBox
 
 
 func _get_blocks_los_checkbox() -> CheckBox:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/BlocksLosCheckBox") as CheckBox
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/BlocksLosCheckBox") as CheckBox
 
 
 func _get_cover_spinbox() -> SpinBox:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/CoverRow/CoverSpinBox") as SpinBox
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/CoverRow/CoverSpinBox") as SpinBox
 
 
 func _get_height_spinbox() -> SpinBox:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/HeightRow/HeightSpinBox") as SpinBox
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/HeightRow/HeightSpinBox") as SpinBox
 
 
 func _get_mission_slot_spinbox() -> SpinBox:
@@ -9511,23 +10056,23 @@ func _get_map_name_line_edit() -> LineEdit:
 
 
 func _get_object_rotate_left_button() -> Button:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/ObjectRotationRow/ObjectRotateLeftButton") as Button
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/ObjectRotationRow/ObjectRotateLeftButton") as Button
 
 
 func _get_object_rotate_right_button() -> Button:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/ObjectRotationRow/ObjectRotateRightButton") as Button
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/ObjectRotationRow/ObjectRotateRightButton") as Button
 
 
 func _get_object_rotation_value_label() -> Label:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/ObjectRotationRow/ObjectRotationValueLabel") as Label
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/ObjectRotationRow/ObjectRotationValueLabel") as Label
 
 
 func _get_object_scale_spinbox() -> SpinBox:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/ObjectScaleRow/ObjectScaleSpinBox") as SpinBox
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/ObjectScaleRow/ObjectScaleSpinBox") as SpinBox
 
 
 func _get_object_scale_reset_button() -> Button:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/ObjectScaleRow/ObjectScaleResetButton") as Button
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/ObjectScaleRow/ObjectScaleResetButton") as Button
 
 
 func _get_placement_object_scale_spinbox() -> SpinBox:
@@ -9655,23 +10200,23 @@ func _get_interaction_binding_status_label() -> Label:
 
 
 func _get_edge_type_option_button() -> OptionButton:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/EdgeTypeRow/EdgeTypeOptionButton") as OptionButton
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/EdgeTypeRow/EdgeTypeOptionButton") as OptionButton
 
 
 func _get_brush_size_option_button() -> OptionButton:
-	return get_node_or_null("UI/TopBar/Margin/HBox/BrushSizeOptionButton") as OptionButton
+	return get_node_or_null("UI/ToolBar/Margin/HBox/Options/BrushSizeOptionButton") as OptionButton
 
 
 func _get_height_tool_button() -> Button:
-	return get_node_or_null("UI/TopBar/Margin/HBox/HeightButton") as Button
+	return _get_tool_bar_button("hoehe")
 
 
 func _get_height_mode_option_button() -> OptionButton:
-	return get_node_or_null("UI/TopBar/Margin/HBox/HeightModeOption") as OptionButton
+	return get_node_or_null("UI/ToolBar/Margin/HBox/Options/HeightModeOption") as OptionButton
 
 
 func _get_height_edge_option_button() -> OptionButton:
-	return get_node_or_null("UI/TopBar/Margin/HBox/HeightEdgeOption") as OptionButton
+	return get_node_or_null("UI/ToolBar/Margin/HBox/Options/HeightEdgeOption") as OptionButton
 
 
 func _get_new_map_dialog() -> ConfirmationDialog:
@@ -9696,7 +10241,7 @@ func _get_brush_radius() -> int:
 
 
 func _get_surface_option_button() -> OptionButton:
-	return get_node_or_null("UI/PropertyPanel/Margin/VBox/SurfaceRow/SurfaceOptionButton") as OptionButton
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/DetailsBox/SurfaceRow/SurfaceOptionButton") as OptionButton
 
 
 func _get_marker_label(marker_id: String) -> Label:
@@ -9725,7 +10270,7 @@ func _get_selected_surface_type() -> String:
 	var option_button := _get_surface_option_button()
 	if option_button == null or option_button.selected < 0:
 		return _last_selected_surface_type
-	return option_button.get_item_text(option_button.selected)
+	return String(option_button.get_item_metadata(option_button.selected))
 
 
 func _get_selected_edge_type() -> String:
@@ -9748,7 +10293,7 @@ func _find_surface_option_index(surface_type: String) -> int:
 		return 0
 
 	for index in range(option_button.item_count):
-		if option_button.get_item_text(index) == surface_type:
+		if String(option_button.get_item_metadata(index)) == surface_type:
 			return index
 
 	return 0
@@ -9765,9 +10310,9 @@ func _load_tile_catalog() -> void:
 func _populate_tile_palette() -> void:
 	var tile_type_list := _get_tile_type_list()
 	var palette_groups_root := _get_palette_groups_root()
-	var palette_groups_compat_root := _get_palette_groups_compat_root()
 	if tile_type_list == null or _tile_catalog == null:
 		return
+	var palette_started_usec: int = Time.get_ticks_usec()
 
 	var types_by_group: Dictionary = {}
 	var all_types: Array = []
@@ -9798,32 +10343,32 @@ func _populate_tile_palette() -> void:
 
 	tile_type_list.clear()
 	tile_type_list.visible = true
+	# Bei einer Suche zeigt der Reiter "Alle"; der gemerkte Reiter (_active_palette_group_id) kommt beim Leeren zurueck.
+	var searching: bool = not _fold_palette_text(_palette_search_query).is_empty()
+	var highlighted_group_id: String = "all" if searching else _active_palette_group_id
 	if palette_groups_root != null:
 		palette_groups_root.visible = true
 		for child in palette_groups_root.get_children():
 			palette_groups_root.remove_child(child)
 			child.queue_free()
-	if palette_groups_compat_root != null:
-		for child in palette_groups_compat_root.get_children():
-			palette_groups_compat_root.remove_child(child)
-			child.queue_free()
-	if palette_groups_root != null:
+		var tab_group := ButtonGroup.new()
+		tab_group.allow_unpress = false
 		if available_group_ids.has("all"):
-			var all_button := _create_palette_group_button("all", "Alle", _active_palette_group_id == "all", "Alle Palette-Assets anzeigen.", true)
+			var all_button := _create_palette_group_button("all", "Alle", highlighted_group_id == "all", "Alle Bauteile anzeigen.", true)
+			all_button.button_group = tab_group
 			palette_groups_root.add_child(all_button)
-			_add_palette_group_compat_button(palette_groups_compat_root, "all", "Alle", _active_palette_group_id == "all", "Alle Palette-Assets anzeigen.")
 		for group in _tile_catalog.get_palette_groups():
 			var group_dict: Dictionary = Dictionary(group)
 			var group_id: String = String(group_dict.get("group_id", "")).strip_edges().to_lower()
 			if group_id.is_empty() or not types_by_group.has(group_id):
 				continue
 			var group_text: String = String(group_dict.get("display_name", group_id.capitalize()))
-			var group_button := _create_palette_group_button(group_id, group_text, group_id == _active_palette_group_id, "Filter palette group: %s" % group_text, true)
+			var group_button := _create_palette_group_button(group_id, group_text, group_id == highlighted_group_id, "Gruppe zeigen: %s" % group_text, true)
+			group_button.button_group = tab_group
 			palette_groups_root.add_child(group_button)
-			_add_palette_group_compat_button(palette_groups_compat_root, group_id, group_text, group_id == _active_palette_group_id, "Filter palette group: %s" % group_text)
 
 	var visible_types: Array = []
-	var palette_source_types: Array = all_types if _palette_favorites_filter_enabled else Array(types_by_group.get(_active_palette_group_id, []))
+	var palette_source_types: Array = all_types if (_palette_favorites_filter_enabled or searching) else Array(types_by_group.get(_active_palette_group_id, []))
 	for tile_type_variant in palette_source_types:
 		var tile_type: Dictionary = Dictionary(tile_type_variant)
 		var type_id: String = String(tile_type.get("type_id", "")).strip_edges().to_lower()
@@ -9837,20 +10382,86 @@ func _populate_tile_palette() -> void:
 	var visible_type_ids: PackedStringArray = PackedStringArray()
 	for tile_type in visible_types:
 		var type_id := String(Dictionary(tile_type).get("type_id", ""))
-		var display_name := String(Dictionary(tile_type).get("display_name", type_id))
-		tile_type_list.add_item(display_name, _get_palette_preview_texture(type_id))
+		var display_name: String = BAUTEIL_NAMEN_SCRIPT.call("translate", String(Dictionary(tile_type).get("display_name", type_id)))
+		tile_type_list.add_item(_wrap_palette_label(display_name, tile_type_list), _get_palette_preview_texture(type_id))
 		tile_type_list.set_item_metadata(tile_type_list.item_count - 1, type_id)
+		var tile_group_name: String = _get_palette_group_display_name(String(Dictionary(tile_type).get("palette_group", "")))
+		tile_type_list.set_item_tooltip(tile_type_list.item_count - 1, "%s · %s" % [display_name, tile_group_name] if not tile_group_name.is_empty() else display_name)
 		if not type_id.is_empty():
 			visible_type_ids.append(type_id)
-	if not visible_type_ids.has(_selected_type_id):
+	if not visible_type_ids.has(_selected_type_id) and not _surface_paint_enabled:
 		_selected_type_id = String(visible_type_ids[0]) if not visible_type_ids.is_empty() else ""
+	var no_hits_label := get_node_or_null("UI/PalettePanel/Margin/VBox/PaletteNoHitsLabel") as Label
+	if no_hits_label != null:
+		no_hits_label.visible = visible_type_ids.is_empty()
+	_last_palette_populate_usec = Time.get_ticks_usec() - palette_started_usec
 	_refresh_palette_selection_visual()
 	_refresh_palette_workflow_controls()
 	_refresh_palette_filter_controls()
+	_refresh_palette_lock_state()
+
+
+## Kachelname fuer die Palette: Umbruch nur an Wortgrenzen (hoechstens zwei Zeilen), zu Langes wird mit "…" gekuerzt.
+## Der volle Name steht im Tooltip der Kachel.
+func _wrap_palette_label(text: String, list: ItemList) -> String:
+	if list == null:
+		return text
+	var font: Font = list.get_theme_font("font")
+	var font_size: int = list.get_theme_font_size("font_size")
+	if font == null:
+		return text
+	var max_width: float = float(PALETTE_ASSET_COLUMN_WIDTH) - 10.0
+	var lines: Array[String] = []
+	var current: String = ""
+	for word in text.split(" ", false):
+		var candidate: String = word if current.is_empty() else "%s %s" % [current, word]
+		if current.is_empty() or font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= max_width:
+			current = candidate
+		else:
+			lines.append(current)
+			current = word
+	if not current.is_empty():
+		lines.append(current)
+	if lines.size() > 2:
+		var rest: Array[String] = []
+		for index in range(1, lines.size()):
+			rest.append(lines[index])
+		lines = [lines[0], " ".join(rest)]
+	for index in range(lines.size()):
+		var line: String = lines[index]
+		if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > max_width:
+			while line.length() > 1 and font.get_string_size(line + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > max_width:
+				line = line.substr(0, line.length() - 1)
+			line += "…"
+		lines[index] = line
+	return "\n".join(lines)
+
+
+## Sperrt alle Kacheln bei festem Layout (mit Grund im Tooltip).
+func _refresh_palette_lock_state() -> void:
+	var tile_type_list := _get_tile_type_list()
+	if tile_type_list == null:
+		return
+	var locked: bool = _is_fixed_authored_layout()
+	if not locked and _palette_lock_applied:
+		_palette_lock_applied = false
+		_populate_tile_palette() # Tooltips der Kacheln wieder herstellen; ruft diese Funktion erneut.
+		return
+	_palette_lock_applied = locked
+	for index in range(tile_type_list.item_count):
+		tile_type_list.set_item_disabled(index, locked)
+		if locked:
+			tile_type_list.set_item_tooltip(index, "Festes Außenpostenlayout: geschützt.")
 
 
 func _on_palette_group_button_pressed(group_id: String) -> void:
 	_active_palette_group_id = group_id.strip_edges().to_lower()
+	if not _palette_search_query.is_empty():
+		# Ein Klick auf einen Reiter beendet die Suche: Text leeren, Reiter zeigen.
+		_palette_search_query = ""
+		var search_field := _get_palette_search_line_edit()
+		if search_field != null and not search_field.text.is_empty():
+			search_field.text = ""
 	_populate_tile_palette()
 	_refresh_palette_workflow_controls()
 	_refresh_authoring_status_controls()
@@ -9863,17 +10474,11 @@ func _create_palette_group_button(group_id: String, label: String, selected: boo
 	button.toggle_mode = true
 	button.button_pressed = selected
 	button.tooltip_text = tooltip_text
-	_configure_palette_group_button(button, selected)
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(0.0, PALETTE_GROUP_BUTTON_HEIGHT)
 	if connect_signal:
 		button.pressed.connect(_on_palette_group_button_pressed.bind(group_id))
 	return button
-
-
-func _add_palette_group_compat_button(root: Container, group_id: String, label: String, selected: bool, tooltip_text: String) -> void:
-	if root == null or root == _get_palette_groups_root():
-		return
-	var button := _create_palette_group_button(group_id, label, selected, tooltip_text, false)
-	root.add_child(button)
 
 
 func _sort_palette_type_dicts(a: Dictionary, b: Dictionary) -> bool:
@@ -9891,7 +10496,7 @@ func _get_palette_type_display_name(type_id: String) -> String:
 	if normalized_type_id.is_empty():
 		return ""
 	if _tile_catalog != null and _tile_catalog.has_method("get_display_name"):
-		return String(_tile_catalog.call("get_display_name", normalized_type_id))
+		return BAUTEIL_NAMEN_SCRIPT.call("translate", String(_tile_catalog.call("get_display_name", normalized_type_id)))
 	return normalized_type_id
 
 
@@ -9934,37 +10539,39 @@ func _refresh_palette_workflow_controls() -> void:
 	var selected_has_override: bool = has_selected_type and _palette_has_scale_override(_selected_type_id)
 	var selected_type_uses_rotation: bool = has_selected_type and _palette_type_uses_object_rotation(_selected_type_id)
 	var selected_has_rotation_override: bool = has_selected_type and _palette_has_rotation_override(_selected_type_id)
+	var type_name: String = _get_palette_type_display_name(_selected_type_id)
 	if save_override_button != null:
-		save_override_button.disabled = not selected_type_uses_scale
-		save_override_button.tooltip_text = "Merkt Scale %.2f fuer %s." % [_placement_object_scale, _get_palette_type_display_name(_selected_type_id)] if selected_type_uses_scale else "Dieses Asset nutzt keinen Placement-Scale."
+		UI_LOCK_SCRIPT.set_normal_tip(save_override_button, "Größe %s für %s merken." % [("%.2f" % _placement_object_scale).replace(".", ","), type_name])
+		UI_LOCK_SCRIPT.set_locked(save_override_button, not selected_type_uses_scale, "Dieses Bauteil hat keine einstellbare Größe." if has_selected_type else "Erst ein Bauteil wählen.")
 	if clear_override_button != null:
-		clear_override_button.disabled = not selected_has_override
-		clear_override_button.tooltip_text = "Entfernt den gemerkten Scale fuer dieses Asset." if selected_has_override else "Fuer dieses Asset ist kein Scale gemerkt."
+		UI_LOCK_SCRIPT.set_normal_tip(clear_override_button, "Die gemerkte Größe für dieses Bauteil entfernen.")
+		UI_LOCK_SCRIPT.set_locked(clear_override_button, not selected_has_override, "Für dieses Bauteil ist keine Größe gemerkt." if has_selected_type else "Erst ein Bauteil wählen.")
+	var no_rotation_reason: String = "Dieses Bauteil lässt sich nicht drehen." if has_selected_type else "Erst ein Bauteil wählen."
 	if rotate_left_button != null:
-		rotate_left_button.disabled = not selected_type_uses_rotation
+		UI_LOCK_SCRIPT.set_locked(rotate_left_button, not selected_type_uses_rotation, no_rotation_reason)
 	if rotate_right_button != null:
-		rotate_right_button.disabled = not selected_type_uses_rotation
+		UI_LOCK_SCRIPT.set_locked(rotate_right_button, not selected_type_uses_rotation, no_rotation_reason)
 	if save_rotation_override_button != null:
-		save_rotation_override_button.disabled = not selected_type_uses_rotation
-		save_rotation_override_button.tooltip_text = "Merkt Rotation %d deg fuer %s." % [int(round(_placement_object_rotation_degrees)), _get_palette_type_display_name(_selected_type_id)] if selected_type_uses_rotation else "Dieses Asset nutzt keine Placement-Rotation."
+		UI_LOCK_SCRIPT.set_normal_tip(save_rotation_override_button, "Drehung %d° für %s merken." % [int(round(_placement_object_rotation_degrees)), type_name])
+		UI_LOCK_SCRIPT.set_locked(save_rotation_override_button, not selected_type_uses_rotation, no_rotation_reason)
 	if clear_rotation_override_button != null:
-		clear_rotation_override_button.disabled = not selected_has_rotation_override
-		clear_rotation_override_button.tooltip_text = "Entfernt die gemerkte Rotation fuer dieses Asset." if selected_has_rotation_override else "Fuer dieses Asset ist keine Rotation gemerkt."
+		UI_LOCK_SCRIPT.set_normal_tip(clear_rotation_override_button, "Die gemerkte Drehung für dieses Bauteil entfernen.")
+		UI_LOCK_SCRIPT.set_locked(clear_rotation_override_button, not selected_has_rotation_override, "Für dieses Bauteil ist keine Drehung gemerkt." if has_selected_type else "Erst ein Bauteil wählen.")
 	if preview_rect == null and info_label == null:
 		return
 	if _selected_type_id.is_empty():
 		if preview_rect != null:
 			preview_rect.texture = null
 		if info_label != null:
-			info_label.text = "Kein Asset"
+			info_label.text = "Kein Bauteil gewählt"
 		return
 	var type_display_name: String = _get_palette_type_display_name(_selected_type_id)
 	var group_display_name: String = _get_palette_group_display_name(_get_palette_group_for_type(_selected_type_id))
 	if preview_rect != null:
 		preview_rect.texture = _get_palette_preview_texture(_selected_type_id)
 	if info_label != null:
-		var scale_status: String = "Scale %.2f%s" % [_placement_object_scale, " gemerkt" if selected_has_override else ""]
-		var rotation_status: String = "Rot %d%s" % [int(round(_placement_object_rotation_degrees)), " gemerkt" if selected_has_rotation_override else ""]
+		var scale_status: String = "Größe %s%s" % [("%.2f" % _placement_object_scale).replace(".", ","), " gemerkt" if selected_has_override else ""]
+		var rotation_status: String = "Drehung %d°%s" % [int(round(_placement_object_rotation_degrees)), " gemerkt" if selected_has_rotation_override else ""]
 		info_label.text = "%s\n%s\n%s | %s" % [
 			type_display_name,
 			group_display_name if not group_display_name.is_empty() else "Palette",
@@ -9973,39 +10580,17 @@ func _refresh_palette_workflow_controls() -> void:
 		]
 
 
-func _configure_palette_group_button(button: Button, selected: bool) -> void:
-	if button == null:
-		return
-	button.custom_minimum_size = Vector2(0.0, PALETTE_GROUP_BUTTON_HEIGHT)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var normal_style := StyleBoxFlat.new()
-	normal_style.bg_color = Color(0.085, 0.12, 0.13, 0.92)
-	normal_style.border_color = Color(0.18, 0.32, 0.34, 0.72)
-	normal_style.set_border_width_all(1)
-	normal_style.set_corner_radius_all(4)
-	var hover_style := normal_style.duplicate() as StyleBoxFlat
-	if hover_style != null:
-		hover_style.bg_color = Color(0.12, 0.18, 0.19, 0.96)
-	var pressed_style := normal_style.duplicate() as StyleBoxFlat
-	if pressed_style != null:
-		pressed_style.bg_color = Color(0.78, 0.64, 0.16, 0.96)
-		pressed_style.border_color = Color(1.0, 0.82, 0.24, 1.0)
-	button.add_theme_stylebox_override("normal", pressed_style if selected and pressed_style != null else normal_style)
-	if hover_style != null:
-		button.add_theme_stylebox_override("hover", hover_style)
-	if pressed_style != null:
-		button.add_theme_stylebox_override("pressed", pressed_style)
-	button.add_theme_color_override("font_color", Color(0.86, 0.94, 0.95, 1.0))
-	button.add_theme_color_override("font_pressed_color", Color(0.08, 0.07, 0.03, 1.0))
-	button.add_theme_font_size_override("font_size", 11)
-
-
 func _get_palette_preview_texture(type_id: String) -> Texture2D:
 	var normalized_type_id: String = type_id.strip_edges().to_lower()
 	if normalized_type_id.is_empty():
 		return _get_generated_palette_preview_texture("default", Color(0.45, 0.52, 0.55, 1.0))
 	if _palette_preview_textures.has(normalized_type_id):
 		return _palette_preview_textures[normalized_type_id] as Texture2D
+	var rendered_texture: Texture2D = _load_rendered_palette_preview(normalized_type_id)
+	if PALETTE_RENDERED_PREVIEW_FIRST and rendered_texture != null:
+		_palette_preview_textures[normalized_type_id] = rendered_texture
+		_palette_preview_sources[normalized_type_id] = "rendered"
+		return rendered_texture
 	if _tile_catalog != null:
 		var catalog_texture: Texture2D = _tile_catalog.get_texture(normalized_type_id)
 		if catalog_texture != null:
@@ -10013,12 +10598,35 @@ func _get_palette_preview_texture(type_id: String) -> Texture2D:
 			_palette_preview_textures[normalized_type_id] = thumbnail
 			_palette_preview_sources[normalized_type_id] = "catalog"
 			return thumbnail
+	if rendered_texture != null:
+		_palette_preview_textures[normalized_type_id] = rendered_texture
+		_palette_preview_sources[normalized_type_id] = "rendered"
+		return rendered_texture
 	var entry: Dictionary = Dictionary(_tile_catalog.call("get_type", normalized_type_id)) if _tile_catalog != null and _tile_catalog.has_method("get_type") else {}
 	var color: Color = _get_palette_preview_color(normalized_type_id, entry)
 	var generated_texture: Texture2D = _get_generated_palette_preview_texture(normalized_type_id, color, entry)
 	_palette_preview_textures[normalized_type_id] = generated_texture
 	_palette_preview_sources[normalized_type_id] = "generated"
 	return generated_texture
+
+
+## Quelle des Vorschaubildes: "catalog", "rendered" oder "generated" (gezeichnetes Symbol).
+func get_palette_preview_source(type_id: String) -> String:
+	var normalized_type_id: String = type_id.strip_edges().to_lower()
+	_get_palette_preview_texture(normalized_type_id)
+	return String(_palette_preview_sources.get(normalized_type_id, ""))
+
+
+func get_last_palette_populate_usec() -> int:
+	return _last_palette_populate_usec
+
+
+## In Blender gerendertes Vorschaubild (tools/render_editor_vorschau.py); null, wenn es keins gibt.
+func _load_rendered_palette_preview(type_id: String) -> Texture2D:
+	var path: String = "%s%s.png" % [PALETTE_RENDERED_PREVIEW_DIR, type_id]
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
 
 
 func _get_thumbnail_palette_preview_texture(source_texture: Texture2D, cache_key: String) -> Texture2D:
@@ -10054,21 +10662,10 @@ func _get_thumbnail_palette_preview_texture(source_texture: Texture2D, cache_key
 
 
 func _get_opaque_image_bounds(image: Image) -> Rect2i:
-	var min_x: int = image.get_width()
-	var min_y: int = image.get_height()
-	var max_x: int = -1
-	var max_y: int = -1
-	for y in range(image.get_height()):
-		for x in range(image.get_width()):
-			if image.get_pixel(x, y).a <= 0.04:
-				continue
-			min_x = mini(min_x, x)
-			min_y = mini(min_y, y)
-			max_x = maxi(max_x, x)
-			max_y = maxi(max_y, y)
-	if max_x < min_x or max_y < min_y:
+	var used: Rect2i = image.get_used_rect()
+	if used.size.x <= 0 or used.size.y <= 0:
 		return Rect2i(0, 0, image.get_width(), image.get_height())
-	return Rect2i(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1)
+	return used
 
 
 func _get_generated_palette_preview_texture(cache_key: String, color: Color, entry: Dictionary = {}) -> Texture2D:
@@ -10273,15 +10870,11 @@ func _refresh_palette_selection_visual() -> void:
 	for index in range(tile_type_list.item_count):
 		var type_id: String = String(tile_type_list.get_item_metadata(index)).strip_edges()
 		tile_type_list.deselect(index)
-		tile_type_list.set_item_custom_bg_color(index, Color(0.0, 0.0, 0.0, 0.0))
-		tile_type_list.set_item_custom_fg_color(index, PALETTE_ITEM_FG_COLOR)
 		if not _selected_type_id.is_empty() and type_id == _selected_type_id:
 			selected_index = index
 	if selected_index < 0:
 		return
 	tile_type_list.select(selected_index)
-	tile_type_list.set_item_custom_bg_color(selected_index, PALETTE_SELECTED_BG_COLOR)
-	tile_type_list.set_item_custom_fg_color(selected_index, PALETTE_SELECTED_FG_COLOR)
 
 
 func _get_tile_type_list() -> ItemList:
@@ -10289,18 +10882,7 @@ func _get_tile_type_list() -> ItemList:
 
 
 func _get_palette_groups_root() -> Container:
-	var scroll_grid := get_node_or_null("UI/PalettePanel/Margin/VBox/PaletteGroupsScroll/PaletteGroupsGrid") as Container
-	if scroll_grid != null:
-		return scroll_grid
-	return get_node_or_null("UI/PalettePanel/Margin/VBox/PaletteGroups") as Container
-
-
-func _get_palette_groups_compat_root() -> Container:
-	return get_node_or_null("UI/PalettePanel/Margin/VBox/PaletteGroups") as Container
-
-
-func _get_palette_groups_scroll() -> ScrollContainer:
-	return get_node_or_null("UI/PalettePanel/Margin/VBox/PaletteGroupsScroll") as ScrollContainer
+	return get_node_or_null("UI/PalettePanel/Margin/VBox/PaletteGroupTabs") as Container
 
 
 func _find_matching_type_id(tile_data) -> String:
@@ -10889,12 +11471,12 @@ func _uses_explicit_hex_terrain() -> bool:
 
 
 func _ensure_explicit_ramp_controls() -> void:
-	var host := get_node_or_null("UI/PropertyPanel/Margin/VBox") as VBoxContainer
+	var host := get_node_or_null(OBJECT_PANEL_VBOX) as VBoxContainer
 	if host == null or host.has_node("ExplicitRampControls"): return
 	var panel := VBoxContainer.new(); panel.name = "ExplicitRampControls"; host.add_child(panel)
 	var row := host.get_node_or_null("HeightRow")
 	if row != null: host.move_child(panel, row.get_index() + 1)
-	var title := Label.new(); title.text = "Hex-Terrain · Pinsel / Auswahl"; panel.add_child(title)
+	var title := Label.new(); title.text = "Hexfeld · Plateau und Rampe"; panel.add_child(title)
 	var shape := OptionButton.new(); shape.name = "Shape"; shape.add_item("Plateau"); shape.add_item("Rampe"); panel.add_child(shape)
 	shape.item_selected.connect(func(index: int): _ramp_brush_shape_chosen = true; _ramp_brush_enabled = index == 1; _refresh_explicit_ramp_controls())
 	var direction := OptionButton.new(); direction.name = "Direction"
@@ -10907,15 +11489,13 @@ func _ensure_explicit_ramp_controls() -> void:
 	for delta in [-1, 1]:
 		var rotate := Button.new(); rotate.name = "RotateLeft" if delta < 0 else "RotateRight"; rotate.text = "Auswahl −60°" if delta < 0 else "Auswahl +60°"; rotations.add_child(rotate)
 		rotate.pressed.connect(_rotate_explicit_terrain_selection.bind(delta))
-	var redo := Button.new(); redo.name = "Redo"; redo.text = "Wiederholen · Strg+Umschalt+Z"; panel.add_child(redo)
-	redo.pressed.connect(_redo_explicit_terrain_change)
-	var hint := Label.new(); hint.text = "Höhe = unteres Rampenende. Höhenpinsel nutzt Anheben/Absenken oder H=0…8. Auswahl drehen erhält jede untere Höhe."; hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; panel.add_child(hint)
+	var hint := Label.new(); hint.text = "Höhe = unteres Rampenende. Der Höhenpinsel nutzt Anheben, Absenken oder H=0 bis H=8. Beim Drehen der Auswahl bleibt jede untere Höhe erhalten."; hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; panel.add_child(hint)
 
 
 func _refresh_explicit_ramp_controls() -> void:
 	_queue_height_preview_refresh()
 	_ensure_explicit_ramp_controls()
-	var panel := get_node_or_null("UI/PropertyPanel/Margin/VBox/ExplicitRampControls") as VBoxContainer
+	var panel := get_node_or_null("UI/ObjectPanel/Scroll/VBox/ExplicitRampControls") as VBoxContainer
 	if panel == null: return
 	panel.visible = _uses_explicit_hex_terrain()
 	if not panel.visible: return
@@ -10924,13 +11504,12 @@ func _refresh_explicit_ramp_controls() -> void:
 	if not _ramp_brush_shape_chosen and selected != null:
 		_ramp_brush_enabled = selected.ramp_direction >= 0
 		if _ramp_brush_enabled: _ramp_brush_direction = selected.ramp_direction
-	var shape := panel.get_node("Shape") as OptionButton; shape.select(1 if _ramp_brush_enabled else 0); shape.disabled = blocked
-	var direction := panel.get_node("Direction") as OptionButton; direction.select(_ramp_brush_direction); direction.disabled = blocked or not _ramp_brush_enabled
-	(panel.get_node("Redo") as Button).disabled = blocked or _ramp_redo_stack.is_empty()
-	(panel.get_node("Apply") as Button).disabled = blocked or selected == null
-	for child in panel.find_children("Rotate*", "Button", true, false): child.disabled = blocked or selected == null
-	var edge := _get_height_edge_option_button()
-	if edge != null: edge.disabled = true; edge.tooltip_text = "Explizite Hexkarten: Plateau und gerichtete Rampe im Eigenschaftenbereich wählen."
+	var blocked_reason: String = FIXED_AUTHORED_LAYOUT_NOTICE
+	var shape := panel.get_node("Shape") as OptionButton; shape.select(1 if _ramp_brush_enabled else 0); UI_LOCK_SCRIPT.set_locked(shape, blocked, blocked_reason)
+	var direction := panel.get_node("Direction") as OptionButton; direction.select(_ramp_brush_direction)
+	UI_LOCK_SCRIPT.set_locked(direction, blocked or not _ramp_brush_enabled, blocked_reason if blocked else "Nur bei der Form Rampe wählbar.")
+	UI_LOCK_SCRIPT.set_locked(panel.get_node("Apply") as Button, blocked or selected == null, blocked_reason if blocked else "Nichts gewählt.")
+	for child in panel.find_children("Rotate*", "Button", true, false): UI_LOCK_SCRIPT.set_locked(child, blocked or selected == null, blocked_reason if blocked else "Nichts gewählt.")
 
 
 func _explicit_terrain_selection() -> Array[Vector2i]:
@@ -10984,15 +11563,22 @@ func _capture_inverse_terrain_transaction(transaction: Dictionary) -> Dictionary
 		var grid: Vector2i = state.grid_position
 		var tile = _terrain_map_data.get_tile_at_grid(grid)
 		if tile != null: result.tile_states.append({"grid_position": grid, "tile_dict": tile.to_dict()})
+	if transaction.has("extern_before") and _mission_scenario != null:
+		result["extern_before"] = EXTERN_UNDO.capture(_terrain_map_data, _mission_scenario)
 	if transaction.has("place_presentation_before"):
 		result["place_presentation_before"] = _terrain_map_data.get_place_presentation()
 		result["building_selection_before"] = _selected_grid_position
 	return result
 
 
+## Alter Name, drei startbare Tests rufen ihn noch.
 func _redo_explicit_terrain_change() -> void:
-	if not _uses_explicit_hex_terrain() or _reject_fixed_authored_layout_edit() or _ramp_redo_stack.is_empty(): return
-	var redo: Dictionary = _ramp_redo_stack.pop_back()
+	_redo_last_change()
+
+
+func _redo_last_change() -> void:
+	if _reject_fixed_authored_layout_edit() or _redo_stack.is_empty() or _terrain_map_data == null: return
+	var redo: Dictionary = _redo_stack.pop_back()
 	var inverse := _capture_inverse_terrain_transaction(redo)
 	var restored := _restore_tile_from_undo_state(redo)
 	if restored.is_empty(): return
@@ -11003,6 +11589,7 @@ func _redo_explicit_terrain_change() -> void:
 	for grid in restored: _refresh_tile_visual(_terrain_map_data.get_tile_at_grid(grid), false)
 	_refresh_dirty_visual_neighborhoods(restored)
 	_mark_dirty(true)
+	_sync_external_object_properties()
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 
 
@@ -11045,6 +11632,11 @@ func _update_explicit_height_preview(world_position: Vector2) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Esc in drei Stufen (E3 S2). Der Editor liegt im Baum hinter dem Spielmenue-Autoload und bekommt _input deshalb zuerst.
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ESCAPE or (event.keycode == KEY_NONE and event.physical_keycode == KEY_ESCAPE)):
+		if _handle_escape_stages():
+			get_viewport().set_input_as_handled()
+			return
 	# Observe before STOP controls consume input; never claim the GUI event.
 	if not _height_tool_enabled or not _uses_explicit_hex_terrain(): return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and _is_painting:

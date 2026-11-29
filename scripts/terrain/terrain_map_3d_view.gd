@@ -4,6 +4,7 @@ extends CanvasLayer
 const TERRAIN_TILE_DATA_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_tile_data.gd")
 const TERRAIN_TILE_CATALOG_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_tile_catalog.gd")
 const WEAPON_DATA_SCRIPT: GDScript = preload("res://scripts/core/weapon_data.gd")
+const E2_OBJECT_RULES_SCRIPT: GDScript = preload("res://scripts/terrain/e2_object_rules.gd")
 const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 const FOG_OF_WAR_MODE_CONTRACT_SCRIPT: GDScript = preload("res://scripts/core/fog_of_war_mode_contract.gd")
 const AUDIO_EVENT_BUS_SCRIPT: GDScript = preload("res://scripts/audio/audio_event_bus.gd")
@@ -26,6 +27,8 @@ const FRONTIER_ROAD_DECK_SCRIPT: GDScript = preload("res://scripts/terrain/front
 const CLIFF_DETAIL_MAX_TILES: int = 20000
 const FRONTIER_REFERENCE_DRESSING_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_reference_dressing.gd")
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
+# Tripo-Soldaten je Ruestungsstufe (nur Darstellung); Rueckfall auf Kenney ueber data/visual/personnel_tripo_soldiers.json.
+const PERSONNEL_MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
 
 const VIEWPORT_CONTAINER_NAME: String = "ViewportContainer"
 const VIEWPORT_NAME: String = "SubViewport"
@@ -305,6 +308,19 @@ const UNIT_AIM_POSE_UPPER_BODY_BONES: PackedStringArray = [
 	"RightHandIndex2",
 	"LeftHandIndex3",
 	"RightHandIndex3",
+	# Humanoid-Profilnamen der Tripo-Soldaten (Kenney hat diese Knochen nicht, dort ohne Wirkung).
+	"LeftUpperArm",
+	"RightUpperArm",
+	"LeftLowerArm",
+	"RightLowerArm",
+	"LeftThumbProximal",
+	"RightThumbProximal",
+	"LeftThumbDistal",
+	"RightThumbDistal",
+	"LeftIndexIntermediate",
+	"RightIndexIntermediate",
+	"LeftIndexDistal",
+	"RightIndexDistal",
 ]
 const UNIT_SHOOT_UPPER_BODY_BONE_HINTS: PackedStringArray = [
 	"spine",
@@ -320,6 +336,7 @@ const UNIT_SHOOT_UPPER_BODY_BONE_HINTS: PackedStringArray = [
 	"middle",
 	"ring",
 	"pinky",
+	"little",  # Humanoid-Profil (Tripo-Soldaten): LeftLittleProximal ...
 ]
 const UNIT_LOCOMOTION_HEADING_ANIMATION_NAMES: PackedStringArray = [
 	"walk",
@@ -5549,6 +5566,7 @@ func _add_tile_visual(tile_data) -> void:
 		_asset_model_count += 1
 		return
 	if object_type_id=="resource_wreck_solid": return # Local resource runtime owns the full current-model wreck visual.
+	if not object_type_id.is_empty() and E2_OBJECT_RULES_SCRIPT.call("skip_visual", object_type_id, self): return # Editor E2: Blut-Schalter, nur im Editor sichtbare Startpunkte
 	if object_type_id == "glut_bridge_deck":
 		_add_glut_bridge_rails(tile_data, top_y)
 		return
@@ -13937,6 +13955,11 @@ func _sync_unit_proxies(force_rebuild: bool = false, delta: float = -1.0) -> voi
 		if proxy == null or force_rebuild or not is_instance_valid(proxy) or visual_signature_changed:
 			if _dynamic_relevant_unit_by_id.has(unit_id):
 				dynamic_structural_change = true
+			# Tripo-Soldaten: Ruestungswechsel baut die Figur neu - Stand (Ort, Drehung, Nachlauf, Clip) mitnehmen,
+			# sonst springt sie. Nur mit eingeschalteten Tripo-Figuren; der Kenney-Weg bleibt unveraendert.
+			var carry: Dictionary = {}
+			if visual_signature_changed and not force_rebuild and proxy != null and is_instance_valid(proxy) and PERSONNEL_MODELS.is_enabled():
+				carry = _capture_unit_proxy_carry_state(proxy)
 			if proxy != null and is_instance_valid(proxy):
 				proxy.queue_free()
 			_unit_proxy_runtime_by_id.erase(unit_id)
@@ -13944,6 +13967,8 @@ func _sync_unit_proxies(force_rebuild: bool = false, delta: float = -1.0) -> voi
 			proxy = _create_unit_proxy(unit)
 			proxy.name = "UnitProxy_%s" % unit_id
 			_unit_root.add_child(proxy)
+			if not carry.is_empty():
+				_apply_unit_proxy_carry_state(proxy, carry)
 			_unit_proxies_by_id[unit_id] = proxy
 			_cache_unit_proxy_runtime(unit_id, proxy, unit_visual_signature, visual_input_signature)
 			_unit_proxy_rebuild_count += 1
@@ -14295,6 +14320,42 @@ func _build_unit_visual_signature(unit: Node) -> String:
 	for weapon_id in _get_unit_visual_weapon_ids(unit):
 		parts.append("weapon:%s" % String(weapon_id))
 	return "|".join(parts)
+
+
+## Laufzeit-Metas der Figur, die ein Neuaufbau (Ruestungswechsel, Tripo-Soldaten) uebernimmt.
+const UNIT_PROXY_CARRY_META_KEYS: PackedStringArray = [
+	"unit_motion_initialized", "last_world_position", "last_rotation_y", "unit_motion_velocity", "unit_motion_speed",
+	"unit_motion_direction", "unit_anim_phase_applied", "unit_anim_base_speed", "unit_visual_animation_name",
+]
+
+
+func _capture_unit_proxy_carry_state(old_proxy: Node3D) -> Dictionary:
+	var state: Dictionary = {"position": old_proxy.position, "rotation_y": old_proxy.rotation_degrees.y}
+	for key in UNIT_PROXY_CARRY_META_KEYS:
+		if old_proxy.has_meta(key):
+			state[key] = old_proxy.get_meta(key)
+	var player: AnimationPlayer = _find_unit_visual_animation_player(old_proxy)
+	if player != null and not String(player.current_animation).is_empty():
+		state["anim"] = String(player.current_animation)
+		state["anim_pos"] = player.current_animation_position
+	return state
+
+
+func _apply_unit_proxy_carry_state(proxy: Node3D, state: Dictionary) -> void:
+	proxy.position = Vector3(state.get("position", proxy.position))
+	proxy.rotation_degrees.y = float(state.get("rotation_y", proxy.rotation_degrees.y))
+	for key in UNIT_PROXY_CARRY_META_KEYS:
+		if state.has(key):
+			proxy.set_meta(key, state[key])
+	var player: AnimationPlayer = _find_unit_visual_animation_player(proxy)
+	var clip: String = String(state.get("anim", ""))
+	if player != null and not clip.is_empty() and player.has_animation(clip):
+		player.play(clip, 0.0)
+		player.seek(minf(float(state.get("anim_pos", 0.0)), player.current_animation_length), true)
+	elif proxy.has_meta("unit_visual_animation_name"):
+		# Sonst haelt death_already_played (_update_unit_visual_animation) eine Ruhepose fest.
+		proxy.remove_meta("unit_visual_animation_name")
+	proxy.set_meta("unit_proxy_carry_applied", true)
 
 
 func _build_unit_visual_input_signature(unit: Node) -> String:
@@ -14753,7 +14814,21 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 			model_root.rotation_degrees.y = _get_unit_model_root_rotation_y(unit_visual_entry)
 			root.set_meta("unit_model_scale", model_scale)
 			root.set_meta("unit_model_root_rotation_y_degrees", model_root.rotation_degrees.y)
-			var material_applied: bool = _apply_unit_visual_material(model_instance, unit_visual_entry)
+			var is_tripo_soldier: bool = String(unit_visual_entry.get("model_family", "")) == PERSONNEL_MODELS.FAMILY
+			# Tripo: Team-Material (Freund/Feind) statt Portraet-Shader, der nicht auf die Tripo-UV passt.
+			# Ohne Team-Material bleibt das Tripo-Originalmaterial (kein Fehler, die Teamscheibe zeigt Freund/Feind).
+			var material_applied: bool = true
+			if is_tripo_soldier:
+				PERSONNEL_MODELS.apply_team_material(model_instance, unit_visual_entry, _get_unit_team_id(unit) == "team_alpha")
+			else:
+				material_applied = _apply_unit_visual_material(model_instance, unit_visual_entry)
+			if is_tripo_soldier:
+				root.set_meta("unit_model_family", PERSONNEL_MODELS.FAMILY)
+				root.set_meta("unit_model_armor_id", String(unit_visual_entry.get("model_armor_id", "")))
+				root.set_meta("unit_team_material", String(model_instance.get_meta("unit_team_material", "")))
+				root.set_meta("unit_anim_reference_speed", Dictionary(unit_visual_entry.get("animation_reference_speed", {})))
+			if unit_visual_entry.has("unit_model_fallback_reason"):
+				root.set_meta("unit_model_fallback_reason", String(unit_visual_entry.get("unit_model_fallback_reason", "")))
 			root.set_meta("portrait_appearance", String(unit_visual_entry.get("portrait_appearance", "")))
 			if not material_applied and _unit_visual_entry_has_skin(unit_visual_entry):
 				_add_runtime_missing_asset_marker(
@@ -14796,8 +14871,14 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 			root.add_child(model_root)
 			# Equipment projection follows accessory construction so a closed armor
 			# helmet can hide the legacy helmet without a duplicate shell.
-			preload("res://scripts/terrain/personnel_armor_visual.gd").apply_to_model(root,
-				String(unit.call("get_armor_id")) if unit.has_method("get_armor_id") else "suit")
+			# Tripo-Soldaten: Ruestungswechsel tauscht die ganze Figur (Modell je Stufe), keine Anbauteile.
+			if is_tripo_soldier:
+				root.set_meta("worn_armor_id", String(unit_visual_entry.get("requested_armor_id", unit_visual_entry.get("model_armor_id", "suit"))))
+				root.set_meta("armor_part_count", 0)
+				root.set_meta("armor_model_swap", true)
+			else:
+				preload("res://scripts/terrain/personnel_armor_visual.gd").apply_to_model(root,
+					String(unit.call("get_armor_id")) if unit.has_method("get_armor_id") else "suit")
 			root.set_meta("uses_kenney_model", true)
 			root.set_meta("unit_body_visual_visible", true)
 			root.set_meta("unit_body_visual_kind", "animated_model")
@@ -14910,7 +14991,9 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		if animation_name.is_empty() or animation_path.is_empty():
 			continue
 		expected_count += 1
-		var animation: Animation = _load_animation_from_scene(animation_path, animation_name)
+		# Tripo: "ual1/Walk" = Clip aus einer AnimationLibrary (Humanoid-Profil), sonst Kenney-Szene je Clip.
+		var animation: Animation = PERSONNEL_MODELS.load_library_clip(animation_path) if PERSONNEL_MODELS.is_library_clip_ref(animation_path) \
+			else _load_animation_from_scene(animation_path, animation_name)
 		if animation == null:
 			continue
 		var duplicated := animation.duplicate(true) as Animation
@@ -14920,8 +15003,14 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		duplicated.loop_mode = Animation.LOOP_NONE if animation_name == UNIT_DEATH_ANIMATION_NAME else Animation.LOOP_LINEAR
 		if animation_name == UNIT_DEATH_ANIMATION_NAME:
 			proxy_root.set_meta("unit_death_clip_available", true)
-		heading_sanitized_track_count += _sanitize_unit_locomotion_heading_tracks(duplicated, animation_name)
+		# Kenney-Clips drehen die Huefte weg (Bereinigung); die Bibliotheks-Clips nicht (Pruefer: Gier < 10 Grad).
+		if bool(unit_visual_entry.get("sanitize_heading_tracks", true)):
+			heading_sanitized_track_count += _sanitize_unit_locomotion_heading_tracks(duplicated, animation_name)
 		duplicated.set_meta("unit_animation_catalog_name", animation_name)
+		# Tripo: Zielhaltung aus dem Pistolen-Clip mit Knochen-Versaetzen zur Gewehrhaltung (Stuetzhand vorn).
+		var aim_offsets: Dictionary = Dictionary(unit_visual_entry.get("aim_pose_bone_offsets_degrees", {}))
+		if animation_name == UNIT_AIM_POSE_ANIMATION_NAME and not aim_offsets.is_empty():
+			duplicated.set_meta("unit_aim_pose_bone_offsets", aim_offsets)
 		animation_player.set_meta("source_animation_%s" % animation_name, String(duplicated.get_meta("source_animation_name", "")))
 		library.add_animation(animation_name, duplicated)
 		imported_count += 1
@@ -15037,7 +15126,8 @@ func _add_unit_visual_combat_animation_cases(library: AnimationLibrary, unit_vis
 			var pose_animation: Animation = library.get_animation(upper_body_pose_name)
 			override_count = _override_unit_animation_pose_tracks(duplicated, pose_animation, pose_scope, upper_body_pose_name)
 		result["shoot_pose_track_override_count"] = int(result.get("shoot_pose_track_override_count", 0)) + override_count
-		result["heading_sanitized_track_count"] = int(result.get("heading_sanitized_track_count", 0)) + _sanitize_unit_locomotion_heading_tracks(duplicated, case_name)
+		if bool(unit_visual_entry.get("sanitize_heading_tracks", true)):
+			result["heading_sanitized_track_count"] = int(result.get("heading_sanitized_track_count", 0)) + _sanitize_unit_locomotion_heading_tracks(duplicated, case_name)
 		duplicated.set_meta("unit_animation_catalog_name", case_name)
 		duplicated.set_meta("unit_animation_base_name", base_animation_name)
 		duplicated.set_meta("unit_animation_pose_source", upper_body_pose_name)
@@ -15252,7 +15342,9 @@ func _get_unit_animation_speed_factor(proxy: Node3D, animation_name: String, mov
 		var unit_id: String = String(proxy.get_meta("unit_id", ""))
 		base_speed = 1.0 if unit_id.is_empty() else 1.0 + (_unit_id_hash_fraction(unit_id, false) * 2.0 - 1.0) * UNIT_ANIM_BASE_SPEED_SPREAD
 		proxy.set_meta("unit_anim_base_speed", base_speed)
-	var reference_speed: float = float(UNIT_ANIM_REFERENCE_SPEED.get(animation_name, 0.0))
+	# Tripo-Soldaten bringen eigene Bezugsgeschwindigkeiten mit (kleinere Figur, andere Clips).
+	var reference_table: Dictionary = proxy.get_meta("unit_anim_reference_speed", UNIT_ANIM_REFERENCE_SPEED)
+	var reference_speed: float = float(reference_table.get(animation_name, 0.0))
 	var factor: float = 1.0
 	if reference_speed > 0.0 and move_speed >= 0.0:
 		factor = clampf(move_speed / reference_speed, UNIT_ANIM_SPEED_FACTOR_MIN, UNIT_ANIM_SPEED_FACTOR_MAX)
@@ -15477,6 +15569,13 @@ func _get_unit_weapon_upper_body_pose_rotations(pose_animation: Animation) -> Di
 		if typeof(key_value) != TYPE_QUATERNION:
 			continue
 		pose_rotations[bone_name] = Quaternion(key_value)
+	# Nur Tripo-Soldaten tragen Versaetze (Grad, Euler YXZ, lokal hinter die Clip-Drehung gesetzt).
+	var bone_offsets: Dictionary = pose_animation.get_meta("unit_aim_pose_bone_offsets", {})
+	for offset_bone in bone_offsets.keys():
+		if not pose_rotations.has(offset_bone):
+			continue
+		var euler_degrees: Vector3 = _get_vector3_from_variant(bone_offsets[offset_bone], Vector3.ZERO)
+		pose_rotations[offset_bone] = (Quaternion(pose_rotations[offset_bone]) * Quaternion.from_euler(euler_degrees * (PI / 180.0))).normalized()
 	pose_animation.set_meta("unit_weapon_upper_body_pose_rotations", pose_rotations)
 	pose_animation.set_meta("unit_weapon_upper_body_pose_sample_ratio", UNIT_AIM_POSE_HOLD_SAMPLE_RATIO)
 	pose_animation.set_meta("unit_weapon_upper_body_pose_sample_time", sample_time)
@@ -15792,7 +15891,7 @@ func _attach_unit_blaster(proxy_root: Node3D, model_root: Node3D, _model_instanc
 	_normalize_asset_model_instance(blaster_instance)
 	blaster_instance.name = "BlasterVisual_%s" % blaster_path.get_file().get_basename()
 	var attachment_entry: Dictionary = _get_unit_blaster_attachment_entry(unit_visual_entry)
-	_apply_unit_blaster_transform(blaster_instance, attachment_entry)
+	_apply_unit_blaster_transform(blaster_instance, attachment_entry, _model_instance, _get_unit_model_scale(unit_visual_entry))
 	if not _apply_unit_blaster_material(blaster_instance, attachment_entry):
 		_mark_unit_visual_loadout_error(proxy_root, unit_visual_entry)
 		return false
@@ -16024,13 +16123,66 @@ func _apply_unit_helmet_transform(helmet_instance: Node3D, attachment_entry: Dic
 	helmet_instance.scale = Vector3.ONE * _get_unit_helmet_scale(helmet_instance, model_instance, attachment_entry)
 
 
-func _apply_unit_blaster_transform(blaster_instance: Node3D, attachment_entry: Dictionary) -> void:
+func _apply_unit_blaster_transform(blaster_instance: Node3D, attachment_entry: Dictionary, model_instance: Node3D = null, model_scale: float = 1.0) -> void:
 	if blaster_instance == null:
 		return
 	blaster_instance.position = _get_vector3_from_variant(attachment_entry.get("offset", Vector3.ZERO), Vector3.ZERO)
 	blaster_instance.rotation_degrees = _get_vector3_from_variant(attachment_entry.get("rotation_degrees", Vector3.ZERO), Vector3.ZERO)
 	_apply_unit_attachment_visual_adjustment(blaster_instance, attachment_entry)
+	# Tripo-Soldaten: Waffe auf echte Laenge (Meter) im Gebaeudemassstab, Griffpunkt an die Handflaeche (offset).
+	if String(attachment_entry.get("scale_mode", "")) == "fit_world_length" and attachment_entry.has("length_m"):
+		if _fit_unit_blaster_to_world_length(blaster_instance, attachment_entry, model_instance, model_scale):
+			return
 	blaster_instance.scale = Vector3.ONE * float(attachment_entry.get("scale", 0.10))
+
+
+## Skaliert die Waffe so, dass ihre laengste Achse length_m Meter misst (units_per_meter), gemessen ueber die ganze
+## Kette Modellwurzel -> Skelett -> Knochen. Der Griffpunkt (grip_fraction innerhalb der Waffengrenzen) landet auf offset.
+func _fit_unit_blaster_to_world_length(blaster_instance: Node3D, attachment_entry: Dictionary, model_instance: Node3D, model_scale: float) -> bool:
+	var bounds: Dictionary = {"valid": false, "min": Vector3.ZERO, "max": Vector3.ZERO}
+	for child in blaster_instance.get_children():
+		_accumulate_local_visual_bounds(child, Transform3D.IDENTITY, bounds)
+	if not bool(bounds.get("valid", false)):
+		return false
+	var low: Vector3 = Vector3(bounds.get("min", Vector3.ZERO))
+	var size: Vector3 = Vector3(bounds.get("max", Vector3.ZERO)) - low
+	var raw_length: float = maxf(size.x, maxf(size.y, size.z))
+	var chain: float = model_scale * _get_unit_skeleton_chain_scale(model_instance, String(attachment_entry.get("bone_name_hint", "RightHand")))
+	if raw_length <= 0.0001 or chain <= 0.0001:
+		return false
+	var length_units: float = float(attachment_entry.get("length_m", 0.85)) * float(attachment_entry.get("units_per_meter", 0.2908))
+	var weapon_scale: float = length_units / (raw_length * chain)
+	blaster_instance.scale = Vector3.ONE * weapon_scale
+	var grip_fraction: Vector3 = _get_vector3_from_variant(attachment_entry.get("grip_fraction", Vector3(0.5, 0.3, 0.7)), Vector3(0.5, 0.3, 0.7))
+	var grip: Vector3 = low + size * grip_fraction
+	var anchor: Vector3 = _get_vector3_from_variant(attachment_entry.get("offset", Vector3.ZERO), Vector3.ZERO)
+	blaster_instance.position = anchor - Basis(blaster_instance.quaternion) * (grip * weapon_scale)
+	blaster_instance.set_meta("unit_weapon_length_m", float(attachment_entry.get("length_m", 0.85)))
+	blaster_instance.set_meta("unit_weapon_length_units", length_units)
+	blaster_instance.set_meta("unit_weapon_grip_fraction", grip_fraction)
+	return true
+
+
+## Skalierung von der Modellinstanz bis zum Knochen (Knoten bis zum Skelett, Ruhe-Skalierung des Knochens).
+## Die Figur ist beim Aufbau noch nicht im Baum, daher ueber die lokalen Transformationen.
+func _get_unit_skeleton_chain_scale(model_instance: Node3D, bone_name: String) -> float:
+	if model_instance == null:
+		return 1.0
+	var skeleton: Skeleton3D = _find_first_skeleton(model_instance)
+	if skeleton == null:
+		return 1.0
+	var chain: float = 1.0
+	var node: Node = skeleton
+	while node != null:
+		if node is Node3D:
+			chain *= (node as Node3D).scale.x
+		if node == model_instance:
+			break
+		node = node.get_parent()
+	var bone_index: int = skeleton.find_bone(bone_name)
+	if bone_index >= 0:
+		chain *= skeleton.get_bone_global_rest(bone_index).basis.get_scale().x
+	return chain
 
 
 func _apply_unit_attachment_visual_adjustment(attachment_instance: Node3D, attachment_entry: Dictionary) -> void:
@@ -17278,6 +17430,10 @@ func _get_unit_visual_entry(unit: Node, identity: Dictionary = {}) -> Dictionary
 		entry = entry.duplicate(true)
 		entry["skin_path"] = PERSONNEL_IDENTITY.SOURCE_SKIN
 		entry["portrait_appearance"] = appearance
+	# Tripo-Soldat je Ruestungsstufe (nur Darstellung). Rueckfall (Schalter aus/ungueltig) = Eintrag unveraendert.
+	if not entry.is_empty() and PERSONNEL_MODELS.is_enabled():
+		var armor_id: String = String(unit.call("get_armor_id")) if unit != null and unit.has_method("get_armor_id") else "suit"
+		entry = PERSONNEL_MODELS.resolve_entry(entry, armor_id, _get_unit_team_id(unit) == "team_alpha", _get_unit_blaster_attachment_entry(entry))
 	return entry
 
 
@@ -17487,6 +17643,9 @@ func _get_unit_model_root_rotation_y(unit_visual_entry: Dictionary) -> float:
 
 
 func _get_unit_animation_paths(unit_visual_entry: Dictionary) -> Dictionary:
+	# Tripo-Soldat: feste Tabelle Spiel-Clip -> Bibliotheks-Clip (data/visual/personnel_tripo_soldiers.json).
+	if unit_visual_entry.has("animation_clip_map"):
+		return Dictionary(unit_visual_entry.get("animation_clip_map", {})).duplicate()
 	var result: Dictionary = {}
 	var mapping: Dictionary = _get_npc_unit_visual_mapping()
 	_merge_unit_animation_path_entries(result, Dictionary(mapping.get("animation_paths", {})))

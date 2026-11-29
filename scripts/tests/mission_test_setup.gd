@@ -1,6 +1,7 @@
 extends Node
 
 const OBJECTIVE_STATUS_SCRIPT: GDScript = preload("res://scripts/core/objective_status.gd")
+const OUTPOST_STRUCTURE_BLOCKING_SCRIPT: GDScript = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const BASE_PERSONNEL_SCRIPT: GDScript = preload("res://scripts/core/base_personnel_runtime.gd")
 const TERRAIN_TILE_DATA_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_tile_data.gd")
 const TERRAIN_MAP_DATA_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
@@ -1557,6 +1558,7 @@ func _try_load_terrain_from_json(terrain_registry) -> bool:
 
 	for tile_data in terrain_map_data.call("get_tiles"):
 		terrain_registry.call("register_tile", tile_data)
+	OUTPOST_STRUCTURE_BLOCKING_SCRIPT.call("apply_to_registry", terrain_map_data, terrain_registry) # Editor E4b: Aussenposten sperren Weg und Sicht
 	terrain_registry.call("prepare_spatial_queries")
 
 	var map_root: Node = get_node_or_null("../MapRoot")
@@ -2272,6 +2274,9 @@ func _apply_authored_enemy_loadout(unit: Node, unit_id: String, unit_team_id: St
 	var tactics: Dictionary=Dictionary(group.get("tactics",{}))
 	# Optional authored accuracy of this group (0..1); absent keeps the archetype value.
 	if group.has("skill_accuracy"):unit.call("apply_identity_config",{"skill_accuracy":float(group.skill_accuracy)})
+	# Editor E2: Ruestung der Gruppe (light/medium/heavy); fehlt das Feld, bleibt die Ruestung des Voreinstellungsbildes.
+	var group_armor:=String(group.get("armor_id","")).strip_edges().to_lower()
+	if ["light","medium","heavy"].has(group_armor):unit.call("apply_identity_config",{"armor_id":group_armor})
 	var weapon:=String(tactics.get("weapon_id",""))
 	if weapon.is_empty():return
 	var weapons=load("res://scripts/core/weapon_data.gd")

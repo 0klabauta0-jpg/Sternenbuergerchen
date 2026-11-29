@@ -28,5 +28,117 @@
 		"model_path": "res://scenes/terrain/frontier_hall_exterior.tscn",
 		"source_model": "res://Assets/curated/frontier_illustrated_20261101/structures_pass04/freihafen_hall_01.glb",
 		"source_sha256": "cc17a4cebc805a3f165eecd0e3bef95b7a92e851dc592fb8867b92597a894508"
+	},
+	"aussenposten_muellers_farm_01": {
+		"max": [
+			3.4896,
+			2.178675,
+			3.22061
+		],
+		"min": [
+			-3.4896,
+			0.0,
+			-3.22061
+		],
+		"model_path": "res://scenes/terrain/editor_e4/aussenposten_muellers_farm_01.tscn",
+		"source_model": "res://art/tripo_models_20261124/aussenposten_muellers_farm_01.glb",
+		"source_sha256": "4a7ddb542e8c7cadaee951d5a49de551ee9eee0cddd1251cf3e182e6761e923d",
+		"footprint_source": "outpost_structure_models.json#muellers_farm"
+	},
+	"aussenposten_shady_lab_01": {
+		"max": [
+			2.908,
+			3.133878,
+			2.908
+		],
+		"min": [
+			-2.908,
+			0.0,
+			-2.908
+		],
+		"model_path": "res://scenes/terrain/editor_e4/aussenposten_shady_lab_01.tscn",
+		"source_model": "res://art/tripo_models_20261124/aussenposten_shady_lab_01.glb",
+		"source_sha256": "4620291cfff52eed2788ee40c5f8d5a0b08cf457e7c01c30a75496b165ba5930",
+		"footprint_source": "outpost_structure_models.json#shady_lab"
+	},
+	"aussenposten_templer_posten_01": {
+		"max": [
+			2.518328,
+			3.203488,
+			2.908
+		],
+		"min": [
+			-2.518328,
+			0.0,
+			-2.908
+		],
+		"model_path": "res://scenes/terrain/editor_e4/aussenposten_templer_posten_01.tscn",
+		"source_model": "res://art/tripo_models_20261124/aussenposten_templer_posten_01.glb",
+		"source_sha256": "c98febf4cf664f7ab382cbd4f5fce7a4825d44c60e76039b17feb9b905b6451c",
+		"footprint_source": "outpost_structure_models.json#templanon"
+	},
+	"basis_home_pod_4k_01": {
+		"max": [
+			1.931698,
+			1.729922,
+			1.290514
+		],
+		"min": [
+			-1.871467,
+			0.0,
+			-0.989664
+		],
+		"model_path": "res://scenes/terrain/editor_e4/basis_home_pod_4k_01.tscn",
+		"source_model": "res://art/tripo_models_20261124/basis_home_pod_4k_01.glb",
+		"source_sha256": "6056284035ad552181f7c29948114b05d343cbb9dd3a95b04e9d6a7365d875de",
+		"footprint_source": "structure_model_overrides.json#home_pod"
+	},
+	"basis_lager_werkstatt_01": {
+		"max": [
+			2.3232,
+			1.052502,
+			1.176935
+		],
+		"min": [
+			-2.3232,
+			0.0,
+			-1.180683
+		],
+		"model_path": "res://scenes/terrain/editor_e4/basis_lager_werkstatt_01.tscn",
+		"source_model": "res://art/tripo_models_20261124/basis_lager_werkstatt_01.glb",
+		"source_sha256": "adab8cf6a966d902bacb2f02f1a452e3f333d38a6ba27bbb13c289a4956d6ab8",
+		"footprint_source": "structure_model_overrides.json#lager_werkstatt"
+	},
+	"basis_treibstofftank_01": {
+		"max": [
+			0.559289,
+			0.873424,
+			0.34043
+		],
+		"min": [
+			-0.559289,
+			0.0,
+			-0.347926
+		],
+		"model_path": "res://scenes/terrain/editor_e4/basis_treibstofftank_01.tscn",
+		"source_model": "res://art/tripo_models_20261124/basis_treibstofftank_01.glb",
+		"source_sha256": "89dae13eb6813a26b6dece1015602e28e280c070e2c4633ed107bbc8b1121775",
+		"footprint_source": "structure_model_overrides.json#treibstofftank"
+	},
+	"basis_frachtaufzug_01": {
+		"max": [
+			0.662542,
+			0.491817,
+			0.901265
+		],
+		"min": [
+			-0.645333,
+			0.0,
+			-0.905668
+		],
+		"model_path": "res://scenes/terrain/editor_e4/basis_frachtaufzug_01.tscn",
+		"source_model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb",
+		"source_sha256": "6df9365525c42ca20e1b9931bd9ccd1fe19b2c661e1f3b135cfc2b1e863df308",
+		"footprint_source": "structure_model_overrides.json#frachtaufzug"
 	}
 }

@@ -19,7 +19,7 @@ func run()->void:
 	var editor=EDITOR.instantiate();editor.set("map_file_path",folder+"explicit.json");root.add_child(editor)
 	await process_frame
 	map=editor.get("_terrain_map_data")
-	var controls=editor.get_node_or_null("UI/PropertyPanel/Margin/VBox/ExplicitRampControls")
+	var controls=editor.get_node_or_null("UI/ObjectPanel/Scroll/VBox/ExplicitRampControls")
 	check(controls!=null and controls.visible,"Explicit map exposes plateau/ramp controls")
 	check(controls.get_node("Direction").item_count==6,"Editor offers all six upward directions")
 	var a=map.get_tile_at_grid(Vector2i(6,6));var b=map.get_tile_at_grid(Vector2i(7,6))
@@ -27,7 +27,7 @@ func run()->void:
 	editor.set("_selected_grids",selected);editor.set("_selected_grid_position",a.grid_position)
 	controls.get_node("Shape").select(1);controls.get_node("Shape").emit_signal("item_selected",1)
 	controls.get_node("Direction").select(2);controls.get_node("Direction").emit_signal("item_selected",2)
-	editor.get_node("UI/PropertyPanel/Margin/VBox/HeightRow/HeightSpinBox").set_value_no_signal(2)
+	editor.get_node("UI/ObjectPanel/Scroll/VBox/HeightRow/HeightSpinBox").set_value_no_signal(2)
 	controls.get_node("Apply").emit_signal("pressed")
 	check(a.height_level==2 and b.height_level==2 and a.ramp_direction==2 and b.ramp_direction==2,"Visible Apply changes entire selection through one patch transaction")
 	check(editor.call("get_undo_debug_snapshot").undo_depth==1,"Selected ramp band is one undo step")
@@ -53,7 +53,7 @@ func run()->void:
 		if tile!=null:tile.height_level=7
 	var placement:Dictionary=BUILDING.plan(map,"place",{"asset_id":"frontier_habitat_exterior","grid":a.grid_position,"scale":1.0})
 	check(not placement.ok and String(placement.error).contains("Rampe"),"Building placement rejects ramp substrate")
-	editor.get_node("UI/TopBar/Margin/HBox/BrushSizeOptionButton").select(1)
+	editor.get_node("UI/ToolBar/Margin/HBox/Options/BrushSizeOptionButton").select(1)
 	editor.set("_height_tool_mode","set_3");editor.set("_ramp_brush_enabled",true);editor.set("_ramp_brush_shape_chosen",true);editor.set("_ramp_brush_direction",0)
 	var center=map.get_tile_at_grid(Vector2i(11,11))
 	editor.call("_apply_height_tool_at_world_position",center.world_position)

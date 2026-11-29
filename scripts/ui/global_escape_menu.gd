@@ -31,6 +31,7 @@ var _slider_value_labels: Dictionary = {}
 var _window_mode_option: OptionButton = null
 var _terrain_landscape_check: CheckButton = null
 var _terrain_grid_check: CheckButton = null
+var _show_blood_check: CheckBox = null
 var _test_mode: bool = false
 var _quit_requested_for_tests: bool = false
 var _last_loaded_scene_path: String = ""
@@ -641,12 +642,12 @@ func _build_controls_panel() -> PanelContainer:
 func _build_settings_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.name = "EscapeSettingsPanel"
-	panel.custom_minimum_size = Vector2(420.0, 480.0)
+	panel.custom_minimum_size = Vector2(420.0, 524.0)
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -210.0
-	panel.offset_top = -240.0
+	panel.offset_top = -262.0
 	panel.offset_right = 210.0
-	panel.offset_bottom = 240.0
+	panel.offset_bottom = 262.0
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 18)
@@ -698,6 +699,15 @@ func _build_settings_panel() -> PanelContainer:
 	vbox.add_child(_terrain_grid_check)
 	if not _terrain_grid_check.toggled.is_connected(_on_terrain_grid_toggled):
 		_terrain_grid_check.toggled.connect(_on_terrain_grid_toggled)
+	# Editor E2: Schalter "Blut anzeigen" (Standard an); aus = Blutflecke und Schleifspuren werden nicht gezeichnet, Hülsen bleiben.
+	_show_blood_check = CheckBox.new()
+	_show_blood_check.name = "ShowBloodCheckBox"
+	_show_blood_check.text = "Blut anzeigen"
+	_show_blood_check.custom_minimum_size = Vector2(360.0, 32.0)
+	_show_blood_check.button_pressed = true
+	vbox.add_child(_show_blood_check)
+	if not _show_blood_check.toggled.is_connected(_on_show_blood_toggled):
+		_show_blood_check.toggled.connect(_on_show_blood_toggled)
 
 	var row := HBoxContainer.new()
 	row.name = "SettingsActionRow"
@@ -881,6 +891,8 @@ func _refresh_settings_controls() -> void:
 		var value_label := _slider_value_labels.get(key, null) as Label
 		if value_label != null:
 			value_label.text = "%d" % int(round(value))
+	if _show_blood_check != null:
+		_show_blood_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_show_blood", _draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_BLOOD, true))))
 	if _window_mode_option != null:
 		SETTINGS_SCREEN_SCRIPT.call(
 			"configure_option_button",
@@ -897,6 +909,12 @@ func _refresh_settings_controls() -> void:
 		_terrain_landscape_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, false)))
 	if _terrain_grid_check != null:
 		_terrain_grid_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_GRID_ALWAYS, false)))
+
+
+func _on_show_blood_toggled(pressed: bool) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_BLOOD] = pressed
+	_set_status("Settings changed")
 
 
 func _ensure_settings_draft() -> void:
