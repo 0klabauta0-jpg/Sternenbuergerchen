@@ -171,13 +171,89 @@ func build_next(material: Material) -> MeshInstance3D:
 		return null
 	var key: Vector2i = block_keys[_next]
 	_next += 1
-	var instance := build_block(key, material)
+	var instance: MeshInstance3D = null
+	var prep = _prep.get(key)
+	if prep != null:
+		# Ladezeit 29.11.: Arrays aus dem Hintergrundfaden (dieselbe Rechnung wie block_arrays hier).
+		_prep.erase(key)
+		WorkerThreadPool.wait_for_task_completion(int(prep["task"]))
+		var started := Time.get_ticks_usec()
+		instance = _block_instance(key, prep["slot"]["data"], material)
+		build_usec += Time.get_ticks_usec() - started + int(prep["slot"]["data"]["usec"])
+	else:
+		instance = build_block(key, material)
 	if instance != null:
 		built_blocks[key] = instance
 	return instance
 
 
+## Ladezeit 29.11.: alle Bloecke im WorkerThreadPool vorrechnen (niedrige Prioritaet, nah zuerst). build_next nimmt sie der Reihe nach.
+var _prep: Dictionary = {}
+
+
+func start_background() -> void:
+	if not enabled:
+		return
+	for index in range(_next, block_keys.size()):
+		var key: Vector2i = block_keys[index]
+		if _prep.has(key):
+			continue
+		var slot := {}
+		var fn := func() -> void:
+			slot["data"] = block_arrays(key)
+		_prep[key] = {"task": WorkerThreadPool.add_task(fn, false, "landscape_ring"), "slot": slot}
+
+
+## Naechster Block bereit (vorgerechnet und fertig, oder ohne Vorrechnung)? Dann baut build_next ohne zu warten.
+func next_ready() -> bool:
+	if not enabled or _next >= block_keys.size():
+		return false
+	var prep = _prep.get(block_keys[_next])
+	return prep == null or WorkerThreadPool.is_task_completed(int(prep["task"]))
+
+
+## Offene Vorrechnungen abgeben (die Ansicht wartet sie spaeter ab); danach rechnet build_next wieder selbst.
+func take_tasks() -> Array:
+	var tasks: Array = []
+	for key in _prep:
+		tasks.append(int(_prep[key]["task"]))
+	_prep.clear()
+	return tasks
+
+
 func build_block(key: Vector2i, material: Material) -> MeshInstance3D:
+	var started := Time.get_ticks_usec()
+	var instance := _block_instance(key, block_arrays(key), material)
+	build_usec += Time.get_ticks_usec() - started
+	return instance
+
+
+func _block_instance(key: Vector2i, data: Dictionary, material: Material) -> MeshInstance3D:
+	var indices: PackedInt32Array = data["indices"]
+	if indices.is_empty():
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = data["vertices"]
+	arrays[Mesh.ARRAY_NORMAL] = data["normals"]
+	arrays[Mesh.ARRAY_COLOR] = data["colors"]
+	arrays[Mesh.ARRAY_CUSTOM0] = data["custom"]
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	var flags := Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+	if material != null:
+		mesh.surface_set_material(0, material)
+	var instance := MeshInstance3D.new()
+	instance.name = "RingBlock_%d_%d" % [key.x, key.y]
+	instance.mesh = mesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	triangles += indices.size() / 3
+	return instance
+
+
+## Reine Rechnung eines Blocks (darf im Hintergrundfaden laufen): Arrays fuer add_surface_from_arrays.
+func block_arrays(key: Vector2i) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var n := CHUNK * BLOCK
 	var m := n + 3                               # Index -1 .. n+1 (Normalen)
@@ -238,28 +314,8 @@ func build_block(key: Vector2i, material: Material) -> MeshInstance3D:
 			var v01 := v00 + stride
 			var v11 := v01 + 1
 			indices.append_array(PackedInt32Array([v00, v10, v01, v10, v11, v01]))
-	if indices.is_empty():
-		build_usec += Time.get_ticks_usec() - started
-		return null
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_CUSTOM0] = custom
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	var flags := Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
-	if material != null:
-		mesh.surface_set_material(0, material)
-	var instance := MeshInstance3D.new()
-	instance.name = "RingBlock_%d_%d" % [key.x, key.y]
-	instance.mesh = mesh
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	triangles += indices.size() / 3
-	build_usec += Time.get_ticks_usec() - started
-	return instance
+	return {"vertices": vertices, "normals": normals, "colors": colors, "custom": custom, "indices": indices,
+		"usec": Time.get_ticks_usec() - started}
 
 
 func get_debug_snapshot() -> Dictionary:

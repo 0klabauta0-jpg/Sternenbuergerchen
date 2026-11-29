@@ -6,6 +6,7 @@ extends RefCounted
 ## Aufloesung: Standard 4 Punkte je Feld, 8 in Stuecken mit Wand ("nah"), Uebersicht 2 (flache Stuecke 1).
 
 const FIELD = preload("res://scripts/terrain/landscape_height_field.gd")
+const RUBBLE = preload("res://scripts/terrain/cliff_foot_rubble.gd")
 const CHUNK := 8
 const ROW := 0.8660254037844386
 const RES_STANDARD := 4
@@ -144,6 +145,75 @@ static func arrays_to_mesh(data: Dictionary, material: Material = null) -> Array
 	return mesh
 
 
+## Paket L3 Punkt 6 (aus der Ansicht hierher, Ladezeit 29.11.): Geroellpunkte am Wandfuss und auf der Halde eines Ladestuecks.
+## Reine Rechnung (darf im Hintergrundfaden laufen), gleiche Reihenfolge wie vorher in der Ansicht.
+static func rubble_points(field, chunk: Vector2i, cell_size: float, step: float, units_per_meter: float, density: float) -> Array:
+	var points: Array = []
+	if density <= 0.0 or field == null or field.chunk_is_flat(chunk):
+		return points
+	for dq in range(CHUNK):
+		for dr in range(CHUNK):
+			var cell := Vector2i(chunk.x * CHUNK + dq, chunk.y * CHUNK + dr)
+			if not field.tile_exists(cell):
+				continue
+			for edge in range(6):
+				points.append_array(RUBBLE.landscape_points(field, cell, edge, cell_size, step, units_per_meter, density))
+			# Paket A2 Runde 6: Brocken auf der Halde (aeussere, gesperrte Massivringe).
+			points.append_array(RUBBLE.landscape_halde_points(field, cell, cell_size, units_per_meter, density))
+	return points
+
+
+## Ladezeit 29.11.: Vorrechnung eines Ladestuecks im WorkerThreadPool: Aufloesung und Netz-Arrays (samt Raster/Region des Stuecks).
+## Das Netz selbst (ArrayMesh) baut der Hauptfaden aus slot["data"]. Rueckgabe {"task": id, "slot": Dictionary}; slot erst nach
+## Abschluss lesen. skip_res: liegt das Netz dieser Aufloesung schon vor, wird nur die Aufloesung bestimmt (Stufenwechsel ohne Wand).
+static func start_prep(field, chunk: Vector2i, near: bool, high_priority: bool = false, skip_res: int = -1) -> Dictionary:
+	var slot := {}
+	var fn := func() -> void:
+		var res := detail_resolution(field, chunk, near)
+		if res == skip_res:
+			slot["res"] = res
+			return
+		slot["data"] = build_arrays(field, chunk, res, RES_STANDARD, true)
+		slot["res"] = res
+	var task := WorkerThreadPool.add_task(fn, high_priority, "landscape_prep")
+	return {"task": task, "slot": slot}
+
+
+## Ladezeit 29.11.: nur das Raster (Region) eines Ladestuecks im Hintergrund bauen (Kartenvorbereitung: Hex-Teile fragen die Hoehe
+## in der Feldmitte ab und brauchen dafuer die Region). Rueckgabe: Aufgaben-Nummer.
+static func start_region(field, chunk: Vector2i) -> int:
+	var fn := func() -> void:
+		field.region(chunk)
+	return WorkerThreadPool.add_task(fn, false, "landscape_region")
+
+
+## Pruefsumme der Netz-Arrays (fuer den Gleichheitspruefer).
+static func arrays_hash(data: Dictionary) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	for key in ["vertices", "normals", "colors", "custom", "indices"]:
+		ctx.update(var_to_bytes(data[key]))
+	return ctx.finish().hex_encode()
+
+
+## Ladezeit 29.11.: Rechnen in Hintergrundfaeden an (Vorgabe). SB_GELAENDE_FAEDEN=0 = alles im Hauptfaden wie vorher (Vergleich/Notfall).
+static func threads_enabled() -> bool:
+	return OS.get_environment("SB_GELAENDE_FAEDEN").strip_edges() != "0"
+
+
+## Ladezeit 29.11.: fn(index) fuer index 0..count-1, auf allen Kernen (WorkerThreadPool, wartet bis alle fertig) oder seriell.
+## fn darf nur in eigene Plaetze schreiben (z. B. ein Dictionary je Index).
+static func run_indexed(fn: Callable, count: int, threaded: bool = true) -> void:
+	if count <= 0:
+		return
+	if not threaded or count == 1 or not threads_enabled():
+		for index in count:
+			fn.call(index)
+		return
+	var task := WorkerThreadPool.add_group_task(fn, count, -1, true, "landscape_mesh")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+
+
 ## Netz eines Ladestuecks in der Detailstufe (4 oder 8).
 static func build_detail(field, chunk: Vector2i, material: Material = null, res: int = 0) -> Dictionary:
 	if res <= 0:
@@ -155,7 +225,16 @@ static func build_detail(field, chunk: Vector2i, material: Material = null, res:
 
 ## Uebersicht: alle Stuecke mit 2 (flach 1) Punkten je Feld, zu Bloecken von block x block Stuecken zusammengefasst.
 ## Rueckgabe {meshes: Array[ArrayMesh], triangles, usec, chunks}.
-static func build_overview(field, chunks: Array, material: Material = null, block: int = 4) -> Dictionary:
+## Ladezeit 29.11.: die Stuecke werden im WorkerThreadPool gerechnet (threaded), zusammengesetzt wird in fester Reihenfolge im
+## aufrufenden Faden; das Ergebnis ist dasselbe wie seriell (landscape_mesh_determinism_verifier).
+static func build_overview(field, chunks: Array, material: Material = null, block: int = 4, threaded: bool = true) -> Dictionary:
+	return overview_finish(overview_begin(field, chunks, block, threaded, true), material)
+
+
+## Ladezeit 29.11.: Uebersicht in zwei Teilen. overview_begin plant und startet die Rechnung (mit Faeden ohne zu warten), je Block
+## eine Aufgabe, die ihre Stuecke rechnet und wie vorher zusammenhaengt (Indexversatz beim Anhaengen); overview_finish wartet und
+## baut im aufrufenden Faden nur noch die Netze.
+static func overview_begin(field, chunks: Array, block: int = 4, threaded: bool = true, high_priority: bool = true) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var groups := {}
 	for chunk: Vector2i in chunks:
@@ -165,29 +244,66 @@ static func build_overview(field, chunks: Array, material: Material = null, bloc
 		groups[key].append(chunk)
 	var keys: Array = groups.keys()
 	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
-	var meshes: Array = []
-	var triangles := 0
 	for key: Vector2i in keys:
+		var list: Array = groups[key]
+		list.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var slots: Array = []
+	for key: Vector2i in keys:
+		var resolutions := PackedInt32Array()
+		for chunk: Vector2i in groups[key]:
+			resolutions.append(overview_resolution(field, chunk))
+		slots.append({"key": key, "chunks": groups[key], "res": resolutions})
+	var compute := func(index: int) -> void:
+		var slot: Dictionary = slots[index]
 		var vertices := PackedVector3Array()
 		var normals := PackedVector3Array()
 		var colors := PackedColorArray()
 		var custom := PackedFloat32Array()
 		var indices := PackedInt32Array()
-		var list: Array = groups[key]
-		list.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
-		for chunk: Vector2i in list:
-			var res := overview_resolution(field, chunk)
-			var data := build_arrays(field, chunk, res, RES_OVERVIEW_FLAT, false, true)
+		var list: Array = slot["chunks"]
+		var resolutions: PackedInt32Array = slot["res"]
+		for c in list.size():
+			var data := build_arrays(field, list[c], resolutions[c], RES_OVERVIEW_FLAT, false, true)
 			var offset := vertices.size()
 			vertices.append_array(data["vertices"])
 			normals.append_array(data["normals"])
 			colors.append_array(data["colors"])
 			custom.append_array(data["custom"])
-			for index in PackedInt32Array(data["indices"]):
-				indices.append(index + offset)
+			for i in PackedInt32Array(data["indices"]):
+				indices.append(i + offset)
+		slot["data"] = {"vertices": vertices, "normals": normals, "colors": colors, "custom": custom, "indices": indices}
+	field.prepare_threads()
+	var job := {"groups": groups, "keys": keys, "slots": slots, "started": started, "chunks": chunks.size(), "task": -1}
+	if threaded and threads_enabled() and slots.size() > 1:
+		job["task"] = WorkerThreadPool.add_group_task(compute, slots.size(), -1, high_priority, "landscape_overview")
+	else:
+		for index in slots.size():
+			compute.call(index)
+	return job
+
+
+## Rechnung der Uebersicht fertig (ohne zu warten)?
+static func overview_ready(job: Dictionary) -> bool:
+	return int(job.get("task", -1)) < 0 or WorkerThreadPool.is_group_task_completed(int(job["task"]))
+
+
+## Wartet (einmal) auf die Faeden der Uebersicht.
+static func overview_wait(job: Dictionary) -> void:
+	if int(job.get("task", -1)) >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(int(job["task"]))
+		job["task"] = -1
+
+
+## Wartet auf die Faeden und setzt die Netze zusammen. Rueckgabe {meshes, triangles, usec, chunks}.
+static func overview_finish(job: Dictionary, material: Material = null) -> Dictionary:
+	overview_wait(job)
+	var meshes: Array = []
+	var triangles := 0
+	for slot: Dictionary in job["slots"]:
+		var data: Dictionary = slot["data"]
+		var indices: PackedInt32Array = data["indices"]
 		if indices.is_empty():
 			continue
-		var mesh := arrays_to_mesh({"vertices": vertices, "normals": normals, "colors": colors, "custom": custom, "indices": indices}, material)
-		meshes.append(mesh)
+		meshes.append(arrays_to_mesh(data, material))
 		triangles += indices.size() / 3
-	return {"meshes": meshes, "triangles": triangles, "usec": Time.get_ticks_usec() - started, "chunks": chunks.size()}
+	return {"meshes": meshes, "triangles": triangles, "usec": Time.get_ticks_usec() - int(job["started"]), "chunks": int(job["chunks"])}

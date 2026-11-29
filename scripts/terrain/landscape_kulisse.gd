@@ -256,8 +256,30 @@ static func plan_ring_rocks(rect: Rect2, seed_value: int) -> Array:
 
 static func _scene(key: String) -> PackedScene:
 	if not _scenes.has(key):
-		_scenes[key] = load(DIR + String(TYPES[key]["file"])) as PackedScene
+		var path := DIR + String(TYPES[key]["file"])
+		# Ladezeit 29.11.: im Hintergrund vorgeladen (preload_scenes)? Dann von dort holen (wartet, falls noch nicht fertig).
+		if ResourceLoader.load_threaded_get_status(path) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]:
+			_scenes[key] = ResourceLoader.load_threaded_get(path) as PackedScene
+		else:
+			_scenes[key] = load(path) as PackedScene
 	return _scenes[key]
+
+
+## Ladezeit 29.11.: alle Modelle der Kulisse im Hintergrund laden (ResourceLoader-Faden), damit das erste Modell nicht stockt.
+static func preload_scenes() -> void:
+	for key in TYPES:
+		if _scenes.has(key):
+			continue
+		var path := DIR + String(TYPES[key]["file"])
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE and ResourceLoader.exists(path):
+			ResourceLoader.load_threaded_request(path)
+
+
+## Ladezeit 29.11.: Modell ohne Warten verfuegbar (schon geladen oder nicht im Hintergrund unterwegs)?
+static func scene_ready(key: String) -> bool:
+	if _scenes.has(key) or not TYPES.has(key):
+		return true
+	return ResourceLoader.load_threaded_get_status(DIR + String(TYPES[key]["file"])) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
 
 
 ## Stellt die Modelle unter parent. height_fn(plane: Vector2) -> Hoehe in Welteinheiten (Ebenen-Koordinaten in Feldern).
@@ -321,6 +343,14 @@ static func _tri_count(mesh: Mesh) -> int:
 	if _tri_cache.has(mesh):
 		return int(_tri_cache[mesh])
 	var total := 0
+	if mesh is ArrayMesh:
+		# Ladezeit 29.11.: Zahl aus den Laengen statt die Arrays aus dem Renderer zu holen (gleiches Ergebnis, viel billiger).
+		var am := mesh as ArrayMesh
+		for s in am.get_surface_count():
+			var index_len := am.surface_get_array_index_len(s)
+			total += (index_len / 3) if index_len > 0 else (am.surface_get_array_len(s) / 3)
+		_tri_cache[mesh] = total
+		return total
 	for s in mesh.get_surface_count():
 		var arrays := mesh.surface_get_arrays(s)
 		var idx = arrays[Mesh.ARRAY_INDEX]

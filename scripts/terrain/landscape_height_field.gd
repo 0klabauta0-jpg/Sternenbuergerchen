@@ -38,7 +38,7 @@ const DX := 0.25                         # feines Raster: 4 Punkte je Feld in x
 const DZ := 0.21650635094610965          # und 4 Punkte je Hexreihe in z
 const CHUNK := 8                         # = GROUND_MULTIMESH_CHUNK_SIZE der Ansicht
 const REGION_MARGIN := 1.8               # Felder um das Ladestueck (Ring fuer Normalen + Verschiebung; A2 R7: 0,8 -> 1,8 fuer Versatz/Glaettung am Massiv)
-const REGION_CACHE := 160
+const REGION_CACHE := 384              # Ladezeit 29.11. (vorher 160): Anfangsausschnitt 182 Stuecke + Nachbarn ohne Neubau
 
 ## Feste Regel
 const CORE_RADIUS := 0.2
@@ -134,6 +134,7 @@ var height_step: float = 0.75
 var cell_size: float = 1.0
 var max_level: float = 1.0
 var bake_msec: float = 0.0
+var bake_parts: Dictionary = {}   # Ladezeit 29.11.: Teilzeiten des Backens (Pruefer/Messprobe)
 var region_build_count: int = 0
 var region_build_usec: int = 0
 var tile_count: int = 0
@@ -178,6 +179,9 @@ var _plate: FastNoiseLite
 var _plate_edge: FastNoiseLite
 var _regions: Dictionary = {}
 var _region_order: Array = []
+var _region_mutex := Mutex.new()
+var _top_cache: Dictionary = {}
+var _top_mutex := Mutex.new()
 
 static var _cell_tables: Array = []
 static var _dir_plane: Array = []
@@ -317,6 +321,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_plate_edge = _make_cellular(map_seed + 29, PLATE_FREQ, FastNoiseLite.RETURN_DISTANCE2_SUB)
 	_regions.clear()
 	_region_order.clear()
+	_top_cache.clear()
 	tile_count = tiles.size()
 	var low := Vector2i(2147483647, 2147483647)
 	var high := Vector2i(-2147483647, -2147483647)
@@ -399,22 +404,34 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 				_ramp[i] = int(tile.ramp_direction) if TILE.is_explicit_ramp(tile) else RAMP_BAD
 	if not tiles.is_empty():
 		plane_rect = Rect2(px_min, pz_min, px_max - px_min, pz_max - pz_min)
+	bake_parts = {"tiles_msec": float(Time.get_ticks_usec() - started) / 1000.0}
+	var part_t := Time.get_ticks_usec()
 	_apply_layout(LAYOUT.compute(tiles, flat_cells))
+	bake_parts["layout_msec"] = float(Time.get_ticks_usec() - part_t) / 1000.0
+	part_t = Time.get_ticks_usec()
 	if ext_on:
 		_fill_ext_stand()
 	_fill_apron()
+	bake_parts["ext_apron_msec"] = float(Time.get_ticks_usec() - part_t) / 1000.0
+	part_t = Time.get_ticks_usec()
 	wall_edge_count = 0
 	height_edge_count = 0
 	# Jede Kante einmal (Richtungen 0, 1, 5), Bits auf beiden Seiten setzen.
+	# Ladezeit 29.11.: Richtungsliste und Versaetze einmal vorab (gleiche Reihenfolge wie vorher).
+	var dir_order := PackedInt32Array([0, 1, 5, 2, 3, 4])
+	var dir_q := PackedInt32Array()
+	var dir_r := PackedInt32Array()
+	for d in range(6):
+		dir_q.append(HEX.DIRECTIONS[d].x)
+		dir_r.append(HEX.DIRECTIONS[d].y)
 	for r in range(_h):
 		for q in range(_w):
 			var i := r * _w + q
 			if _flags[i] & F_EXISTS == 0:
 				continue
-			for d in [0, 1, 5, 2, 3, 4]:
-				var dir: Vector2i = HEX.DIRECTIONS[d]
-				var nq: int = q + dir.x
-				var nr: int = r + dir.y
+			for d in dir_order:
+				var nq: int = q + dir_q[d]
+				var nr: int = r + dir_r[d]
 				var j := -1
 				if nq >= 0 and nr >= 0 and nq < _w and nr < _h:
 					j = nr * _w + nq
@@ -461,6 +478,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 						_fhdiff[j] |= back
 					if not passable:
 						_wall[j] |= back
+	bake_parts["edges_msec"] = float(Time.get_ticks_usec() - part_t) / 1000.0
 	bake_msec = float(Time.get_ticks_usec() - started) / 1000.0
 
 
@@ -802,18 +820,29 @@ func chunk_of_plane(x: float, z: float) -> Vector2i:
 	return chunk_of_cell(HEX.round_axial(HEX.plane_to_axial(Vector2(x, z))))
 
 
+## Ladezeit 29.11.: darf aus Hintergrundfaeden gerufen werden (Netzbau im WorkerThreadPool). Das Raster wird ausserhalb der Sperre
+## gebaut (reine Rechnung aus den festen Tabellen); bauen zwei Faeden dasselbe Stueck, gewinnt das erste, beide sind gleich.
 func region(chunk: Vector2i) -> Region:
+	_region_mutex.lock()
 	var cached = _regions.get(chunk)
+	_region_mutex.unlock()
 	if cached != null:
 		return cached
 	var started := Time.get_ticks_usec()
 	var rg := _build_region(chunk)
-	region_build_usec += Time.get_ticks_usec() - started
+	var used := Time.get_ticks_usec() - started
+	_region_mutex.lock()
+	var other = _regions.get(chunk)
+	if other != null:
+		_region_mutex.unlock()
+		return other
+	region_build_usec += used
 	region_build_count += 1
 	_regions[chunk] = rg
 	_region_order.append(chunk)
 	if _region_order.size() > REGION_CACHE:
 		_regions.erase(_region_order.pop_front())
+	_region_mutex.unlock()
 	return rg
 
 
@@ -831,9 +860,17 @@ func chunk_is_flat(chunk: Vector2i) -> bool:
 	return true
 
 
+## Ladezeit 29.11.: gemeinsame Tabellen im Hauptfaden anlegen, bevor Hintergrundfaeden rechnen (danach nur noch Lesen).
+func prepare_threads() -> void:
+	_ensure_tables()
+	_ensure_overview_tables()
+
+
 func clear_regions() -> void:
+	_region_mutex.lock()
 	_regions.clear()
 	_region_order.clear()
+	_region_mutex.unlock()
 
 
 func _build_region(chunk: Vector2i) -> Region:
@@ -1381,6 +1418,21 @@ func height_at(x: float, z: float) -> float:
 	out.resize(7)
 	eval_in(region(chunk_of_plane(x, z)), x, z, out)
 	return out[0]
+
+
+## Ladezeit 29.11.: Hoehe in der Feldmitte (= height_at auf axial_to_plane(cell)), zwischengespeichert (Hauptfaden).
+func cell_top_height(cell: Vector2i) -> float:
+	_top_mutex.lock()
+	var cached = _top_cache.get(cell)
+	_top_mutex.unlock()
+	if cached != null:
+		return float(cached)
+	var plane: Vector2 = HEX.axial_to_plane(Vector2(cell))
+	var h := height_at(plane.x, plane.y)
+	_top_mutex.lock()
+	_top_cache[cell] = h
+	_top_mutex.unlock()
+	return h
 
 
 func fels_at(x: float, z: float) -> float:
