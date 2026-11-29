@@ -6,6 +6,7 @@ const PATHFINDER=preload("res://scripts/terrain/terrain_pathfinder.gd")
 const PLANNER=preload("res://scripts/tactical/bottleneck_reservation_resolver.gd")
 const TILE=preload("res://scripts/terrain/terrain_tile_data.gd")
 const HEX=preload("res://scripts/terrain/hex_grid.gd")
+const CONNECTIVITY=preload("res://scripts/terrain/terrain_connectivity.gd")
 const MAX_NAV_JOBS:=4
 const MAX_NAV_EXPANSIONS:=96
 const MAX_PLAN_REQUESTS:=16
@@ -356,6 +357,12 @@ func tick(delta:float)->void:
 		order.cost_options=cost_options
 		order.last_attempt_epoch=_traffic_epoch
 		if order.path.is_empty():
+			# A4: Start und Ziel in verschiedenen Gelaende-Komponenten (z. B. Ziel auf einer Massiv-Oberseite): nie erreichbar, sofort melden
+			# statt die ganze Bodenflaeche abzusuchen. Gleicher Ausgang wie die Suche ohne Weg (blocked/unreachable_target).
+			if order.search==null and CONNECTIVITY.for_registry(_registry).connected(state.grid,navigation_goal)==0:
+				_audit.navigation_component_rejects=int(_audit.get("navigation_component_rejects",0))+1
+				if not order.recovery.is_empty():_abort_recovery(id,order,"backoff_unreachable");continue
+				order.status="blocked";order.reason="unreachable_target";continue
 			if nav_jobs>=nav_limit or expansions>=MAX_NAV_EXPANSIONS:
 				order.status="path_pending";order.reason="navigation_budget";continue
 			nav_jobs+=1

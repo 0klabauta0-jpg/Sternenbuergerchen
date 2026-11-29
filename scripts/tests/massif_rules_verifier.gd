@@ -20,6 +20,7 @@ const PATH = preload("res://scripts/terrain/terrain_pathfinder.gd")
 const HPA = preload("res://scripts/terrain/hpa_pathfinder.gd")
 const GRAPH = preload("res://scripts/terrain/hpa_navigation_graph.gd")
 const NATIVE = preload("res://scripts/terrain/native_navigation.gd")
+const CONNECTIVITY = preload("res://scripts/terrain/terrain_connectivity.gd")
 const ADMISSION = preload("res://scripts/mission/hex_ground_admission.gd")
 const LANDING = preload("res://scripts/mission/field_landing_contract.gd")
 const MAP := "res://maps/schaukasten_gelaende.json"
@@ -175,6 +176,21 @@ func _test_navigation(pad: Vector2i, east: Vector2i, rim_east: Vector2i, top_a: 
 	var started := Time.get_ticks_msec()
 	graph.build_from_registry(_registry, 8)
 	print("INFO hpa-graph %.1f s" % (float(Time.get_ticks_msec() - started) / 1000.0))
+	# Komponenten-Vergleich (A4): Ziel auf einer Insel wird ohne Suche als unerreichbar erkannt (Gegner stehen nicht ~37 s)
+	var conn_started := Time.get_ticks_usec()
+	var conn = CONNECTIVITY.for_registry(_registry)
+	var conn_build_ms := float(Time.get_ticks_usec() - conn_started) / 1000.0
+	print("INFO komponenten: gebaut in %.0f ms, %d Komponenten, unterstuetzt=%s" % [conn_build_ms, conn.component_count, str(conn.supported)])
+	_check(conn.supported and conn.component_count >= 4, "Komponenten des Bodens berechnet (%d Komponenten, %.0f ms)" % [conn.component_count, conn_build_ms])
+	var q_started := Time.get_ticks_usec()
+	var island_results: Array = []
+	for target in [top_a, rim_east, _terr["t6_top"], _terr["t4_top"]]:
+		island_results.append(conn.connected(pad, target))
+	var q_ms := float(Time.get_ticks_usec() - q_started) / 1000.0
+	_check(island_results == [0, 0, 0, 0], "Boden -> Oberseite/Randfeld/Terrassen: verschiedene Komponente = unerreichbar %s (%.3f ms fuer 4 Abfragen, Grenze 50 ms)" % [str(island_results), q_ms])
+	_check(q_ms < 50.0, "Komponenten-Abfrage Boden -> Oberseite unter 50 ms (%.3f ms)" % q_ms)
+	_check(conn.connected(pad, east) == 1 and conn.connected(top_a, top_b) == 1 and conn.connected(top_a, _terr["t6_top"]) == 0 and conn.connected(_terr["t6_top"], _terr["t4_top"]) == 0,
+		"Komponenten: Boden Pad -> Ost gleich, Oberseite -> Oberseite gleich, Terrasse -> Terrasse verschieden")
 	# Boden -> Oberseite: kein Weg
 	for target in [top_a, rim_east]:
 		var t0 := Time.get_ticks_msec()
