@@ -153,7 +153,7 @@ func _test_catalog() -> void:
 		if bool(entry.get("palette_visible", true)):
 			visible_count += 1
 	_check(unknown_group == 0, "jeder Eintrag liegt in einer der zehn Gruppen")
-	_check(visible_count == 148, "148 sichtbare Eintraege (123 aus E1 + 15 aus Editor E2 + 10 aus Editor E4), gezaehlt: %d" % visible_count)
+	_check(visible_count == 157, "157 sichtbare Eintraege (123 aus E1 + 15 aus Editor E2 + 10 aus Editor E4 + 9 Tripo-Felsen 29.11.), gezaehlt: %d" % visible_count)
 	var wreck: Dictionary = catalog.get_type("resource_wreck_solid")
 	var deck: Dictionary = catalog.get_type("glut_bridge_deck")
 	_check(not wreck.is_empty() and bool(wreck.get("palette_visible", true)), "Wrack ist sichtbar im Katalog")
