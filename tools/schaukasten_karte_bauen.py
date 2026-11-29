@@ -38,7 +38,7 @@ UMLAND_U = (-88.0, 136.0)
 UMLAND_W = (-90.0, 126.0)
 
 # Bildraum-Rechtecke (u0, u1, w0, w1)
-MASSIV = (2.0, 14.0, 21.0, 29.0)
+MASSIV = (1.0, 15.0, 19.5, 30.5)      # A2 Runde 3: um gut einen Ring groesser (war 2..14, 21..29): aeussere Ringe = Halde
 HOEHE = (34.0, 43.0, 10.0, 16.0)
 HOEHE_AUFGANG_U = 38.5
 HOEHE_AUFGANG_BREITE = 1          # Felder links/rechts der Mitte -> 3 breit
@@ -363,49 +363,35 @@ def baue():
     felder[cc]["surface_type"] = "ground"
     objekte.append((cc, "aussenposten_frachtcontainer_01"))
 
-    # Umland: je Kopie des Kernrechtecks zwei grosse Plateaus (Stufe 3 bis 4, nicht begehbar, Sichtsperre), nie nahe am Kern.
-    # A2 Runde 1: statt Rechtecken unregelmaessige, laengliche Plateaus wie im Zielbild: Vereinigung von drei bis vier
-    # Ellipsen laengs einer leicht schraegen Achse, Groesse und Lage fest aus zufall().
-    bloecke = []
-    for i in range(-2, 3):
-        for j in range(-3, 3):
-            if i == 0 and j == 0:
-                continue
-            for k in range(2):
-                z = [zufall(i * 7 + k, j * 5 + 1, 11 + n) for n in range(16)]
-                cu = 48.0 * i + 12.0 + 24.0 * k + (z[0] - 0.5) * 6.0
-                cw = 36.0 * j + 8.0 + 20.0 * z[1]
-                hb, hd = 7.0 + 5.0 * z[2], 3.4 + 3.0 * z[3]
-                rand = 1.45
-                if cu + hb * rand > -2.0 and cu - hb * rand < U_MAX + 2.0 and cw + hd * rand > -2.0 and cw - hd * rand < W_MAX + 2.0:
-                    continue
-                achse = (z[5] - 0.5) * 0.9
-                ca, sa = math.cos(achse), math.sin(achse)
-                teile = []
-                anzahl = 3 + int(2.0 * z[6])
-                for m in range(anzahl):
-                    t = -0.6 + 1.2 * m / max(anzahl - 1, 1) + (z[7 + m] - 0.5) * 0.25
-                    du, dw = t * hb, (z[11 + m % 4] - 0.5) * hd * 0.7
-                    teile.append((cu + du * ca - dw * sa, cw + du * sa + dw * ca,
-                                  hb * (0.38 + 0.22 * z[(8 + m) % 16]), hd * (0.65 + 0.45 * z[(12 + m) % 16])))
-                bloecke.append((teile, ca, sa, 3 + int(2.0 * z[4])))
+    # Umland (A2 Runde 3, nur Szene): wenige grosse, zusammenhaengende Plateaus (Stufe 3 bis 4, nicht begehbar, Sichtsperre)
+    # mit Schluchten dazwischen, wie im Zielbild, statt vieler kleiner Bloecke in Reihen. Weiches Wertrauschen aus zufall()
+    # (Gitter 18 und 8 Felder): Plateau, wo es ueber der Schwelle liegt; ein zweites Rauschen schneidet schmale gewundene
+    # Schluchten hinein. Mindestens 3 Felder Abstand zum Kern.
+    def glatt(u, w, weite, salz):
+        gu, gw = u / weite, w / weite
+        iu, iw = math.floor(gu), math.floor(gw)
+        fu, fw = gu - iu, gw - iw
+        fu, fw = fu * fu * (3 - 2 * fu), fw * fw * (3 - 2 * fw)
+        a = zufall(iu, iw, salz)
+        b = zufall(iu + 1, iw, salz)
+        c = zufall(iu, iw + 1, salz)
+        d = zufall(iu + 1, iw + 1, salz)
+        return (a * (1 - fu) + b * fu) * (1 - fw) + (c * (1 - fu) + d * fu) * fw
+
     umland_bloecke = 0
     for (q, r), f in felder.items():
         if (q, r) in kern:
             continue
         u, w = uw(q, r)
-        for teile, ca, sa, stufe in bloecke:
-            drin = False
-            for (eu, ew, rx, ry) in teile:
-                a = (u - eu) * ca + (w - ew) * sa
-                b = -(u - eu) * sa + (w - ew) * ca
-                if (a / rx) ** 2 + (b / ry) ** 2 <= 1.0:
-                    drin = True
-                    break
-            if drin:
-                f.update({"height_level": stufe, "surface_type": "rock", "walkable": False, "blocks_los": True, "cover_value": 55})
-                umland_bloecke += 1
-                break
+        abstand = max(-u, u - U_MAX, -w, w - W_MAX)
+        if abstand < 3.0:
+            continue
+        masse = 0.68 * glatt(u, w, 18.0, 31) + 0.32 * glatt(u, w, 8.0, 37)
+        schlucht = abs(glatt(u, w, 13.0, 41) - 0.5)
+        if masse > 0.50 and schlucht > 0.07:
+            stufe = 3 + int(2.0 * glatt(u, w, 30.0, 43) > 1.0)
+            f.update({"height_level": stufe, "surface_type": "rock", "walkable": False, "blocks_los": True, "cover_value": 55})
+            umland_bloecke += 1
 
     # Erreichbarkeit pruefen: vom Pad zur Hoehe, kein Massiv betretbar, Aufgang begehbar
     pad_feld = uw_to_cell(*PAD_MITTE)

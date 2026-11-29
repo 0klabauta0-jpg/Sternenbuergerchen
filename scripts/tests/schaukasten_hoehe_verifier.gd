@@ -87,7 +87,8 @@ func _run() -> void:
 			ramps.append(tile)
 	print("INFO felder=%d kern=%d massiv=%d hoehe=%d rampenfelder=%d" % [tiles.size(), core.size(), massiv.size(), hill.size(), ramps.size()])
 	_check(core.size() > 1900 and core.size() < 2100, "Kern hat etwa 48 x 36 Felder (%d)" % core.size())
-	_check(massiv.size() >= 100 and massiv.size() <= 120, "Massiv etwa 12 x 8 Felder (%d)" % massiv.size())
+	# A2 Runde 3: Massiv um einen Ring groesser (aeussere Ringe = Halde, Bjoern 29.11. 10:54 freigegeben): etwa 14 x 11.
+	_check(massiv.size() >= 160 and massiv.size() <= 195, "Massiv etwa 14 x 11 Felder (%d)" % massiv.size())
 	_check(hill.size() >= 55 and hill.size() <= 75, "Hoehe etwa 9 x 6 Felder (%d)" % hill.size())
 
 	var field = FIELD.new()
@@ -228,6 +229,9 @@ func _run() -> void:
 			if o == null or int(o.height_level) != 4:
 				inner = false
 				break
+		# A2 Runde 3: die aeusseren Ringe sind Halde (gezeichnet niedriger), gemessen wird nur der Kern des Massivs.
+		if inner and field.has_method("halde_ring") and int(field.halde_ring(cell)) > 0:
+			inner = false
 		if inner and field.height_at(center.x, center.y) < 2.7:
 			plateau_low += 1
 	_check(wall_edges > 20 and wall_open == 0, "Massiv: alle %d Kanten zum Boden sind Wandkanten (offen %d)" % [wall_edges, wall_open])

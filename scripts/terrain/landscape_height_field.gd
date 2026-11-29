@@ -82,6 +82,13 @@ const MASSIF_TOP_RELIEF := 0.25         # Anteil des Felsreliefs, der oben auf d
 const MASSIF_TALUS_MAX := 0.75
 const MASSIF_TALUS_WIDTH := 0.30
 const APRON_RINGS := [0.0, 1.0, 0.55, 0.15]   # Index = Abstand in Feldern zum naechsten Massivfeld (0 = Massiv selbst)
+## Paket A2 Runde 3 (Stellschraube 3, Vorschlag der Leitung): Die aeusseren Feldringe eines Massivs sind selbst gesperrt und
+## ohne feste Regel - dort laeuft eine echte schraege Halde von der Wand bis auf Bodenhoehe aus, die Wand steht weiter innen.
+## HALDE_SHARE[k] = gezeichnete Hoehe des Rings k+1 als Anteil zwischen Boden (tiefster Nicht-Massiv-Nachbar) und Massiv.
+## Kanten Boden-Halde und Halde-Halde zaehlen im Bild "Fels" nicht als Wand (weicher Hang), nur Halde-Kern ist Wand.
+## Ein Massiv braucht dafuer mindestens 2 + 2 * Ringe Felder Breite, sonst bleibt nur Halde.
+const HALDE_SHARE := [0.16, 0.36]
+const MASSIF_GULLY_CUT := 0.75          # Runde 3 (Stellschraube 1): Anteil der feinen Rillen, der am Massiv wegfaellt
 
 const F_EXISTS := 1
 const F_WALK := 2
@@ -131,6 +138,9 @@ var _hdiff := PackedByteArray()
 var _fhdiff := PackedByteArray()
 ## Paket A2: Kanten zwischen gleicher Stufe, an denen nur das gezeichnete Massiv hoeher ist (zaehlen im Bild "Fels" als Wand).
 var _vwall := PackedByteArray()
+## Paket A2 Runde 3: Kanten an der Halde (im Bild "Fels" weich, auch wenn gesperrt) und Ring des Massivs (0 = Kern/kein Massiv).
+var _vsoft := PackedByteArray()
+var _halde := PackedByteArray()
 var _explicit := PackedByteArray()
 var _tiles: Array = []
 var _noise: FastNoiseLite
@@ -306,6 +316,10 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_fhdiff.resize(count)
 	_vwall = PackedByteArray()
 	_vwall.resize(count)
+	_vsoft = PackedByteArray()
+	_vsoft.resize(count)
+	_halde = PackedByteArray()
+	_halde.resize(count)
 	_explicit = PackedByteArray()
 	_explicit.resize(count)
 	_tiles = []
@@ -353,6 +367,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 				_ramp[i] = int(tile.ramp_direction) if TILE.is_explicit_ramp(tile) else RAMP_BAD
 	if not tiles.is_empty():
 		plane_rect = Rect2(px_min, pz_min, px_max - px_min, pz_max - pz_min)
+	_fill_halde()
 	if ext_on:
 		_fill_ext_stand()
 	_fill_apron()
@@ -380,13 +395,19 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 				var s_j := _stand[j] if exists_j else 0.0
 				var bit: int = 1 << int(d)
 				var back: int = 1 << ((int(d) + 3) % 6)
+				var halde_edge := exists_j and _halde_edge(i, j)
+				if halde_edge:
+					_vsoft[i] |= bit
+					_vsoft[j] |= back
 				if is_equal_approx(s_i, s_j):
-					# Paket A2: gleiche Stufe, aber Massiv hoeher gezeichnet: im Bild "Fels" eine Wand (nur Darstellung).
+					# Paket A2: gleiche Stufe, aber Massiv hoeher gezeichnet: im Bild "Fels" eine Wand (nur Darstellung),
+					# an der Halde ein weicher Hang.
 					if exists_j and not is_equal_approx(_vis[i], _vis[j]):
 						_fhdiff[i] |= bit
 						_fhdiff[j] |= back
-						_vwall[i] |= bit
-						_vwall[j] |= back
+						if not halde_edge:
+							_vwall[i] |= bit
+							_vwall[j] |= back
 					continue
 				var passable := exists_j and _passable(i, j, d)
 				_hdiff[i] |= bit
@@ -441,6 +462,83 @@ func _fill_ext_stand() -> void:
 			queue.append(j)
 
 
+## Paket A2 Runde 3: Haldenringe am Rand jedes Massivs (Breitensuche von den Massivfeldern mit Nicht-Massiv-Nachbarn).
+func _fill_halde() -> void:
+	var rings := HALDE_SHARE.size()
+	if rings <= 0:
+		return
+	var count := _w * _h
+	var low := PackedFloat32Array()
+	low.resize(count)
+	var queue := PackedInt32Array()
+	for i in count:
+		if (_flags[i] & F_MASSIF) == 0:
+			continue
+		var q := i % _w
+		var r := i / _w
+		var lowest := INF
+		for d in range(6):
+			var dir: Vector2i = HEX.DIRECTIONS[d]
+			var nq: int = q + dir.x
+			var nr: int = r + dir.y
+			if nq < 0 or nr < 0 or nq >= _w or nr >= _h:
+				continue
+			var j := nr * _w + nq
+			if (_flags[j] & F_EXISTS) != 0 and (_flags[j] & F_MASSIF) == 0:
+				lowest = minf(lowest, _stand[j])
+		if is_finite(lowest):
+			_halde[i] = 1
+			low[i] = lowest
+			queue.append(i)
+	var head := 0
+	while head < queue.size():
+		var i: int = queue[head]
+		head += 1
+		if _halde[i] >= rings:
+			continue
+		var q := i % _w
+		var r := i / _w
+		for d in range(6):
+			var dir: Vector2i = HEX.DIRECTIONS[d]
+			var nq: int = q + dir.x
+			var nr: int = r + dir.y
+			if nq < 0 or nr < 0 or nq >= _w or nr >= _h:
+				continue
+			var j := nr * _w + nq
+			if (_flags[j] & F_MASSIF) == 0 or _halde[j] != 0:
+				continue
+			_halde[j] = _halde[i] + 1
+			low[j] = low[i]
+			queue.append(j)
+	for i in count:
+		var k: int = _halde[i]
+		if k == 0:
+			continue
+		var share: float = float(HALDE_SHARE[k - 1])
+		_vis[i] = maxf(low[i], snappedf(low[i] + (_vis[i] - low[i]) * share, 0.25))
+
+
+## Haldenring des Feldes (1 = aussen, 0 = kein Ring/kein Massiv). Fuer Pruefer.
+func halde_ring(cell: Vector2i) -> int:
+	var i := _index(cell.x, cell.y)
+	return int(_halde[i]) if i >= 0 else 0
+
+
+## Kante zwischen i und j gehoert zur Halde (Boden-Halde oder Halde-Halde): im Bild "Fels" weich.
+func _halde_edge(i: int, j: int) -> bool:
+	var hi: bool = _halde[i] != 0
+	var hj: bool = j >= 0 and _halde[j] != 0
+	var mi: bool = (_flags[i] & F_MASSIF) != 0
+	var mj: bool = j >= 0 and (_flags[j] & F_MASSIF) != 0
+	if hi and hj:
+		return true
+	if hi and not mj:
+		return true
+	if hj and not mi:
+		return true
+	return false
+
+
 ## Paket A2: Schuttfuss je Feld = APRON_RINGS[Abstand zum naechsten Massivfeld] (Breitensuche, hoechstens 3 Ringe).
 func _fill_apron() -> void:
 	var count := _w * _h
@@ -475,6 +573,10 @@ func _fill_apron() -> void:
 				continue
 			dist[j] = dist[i] + 1
 			queue.append(j)
+	# Runde 3: die Haldenringe selbst sind Schuttfuss.
+	for i in count:
+		if _halde[i] != 0:
+			_apr[i] = 1.0
 
 
 ## Paket A2: Nachbarfeld in Richtung d ist ein Massivfeld (fuer das Geroell am Fuss).
@@ -824,7 +926,8 @@ func _build_region(chunk: Vector2i) -> Region:
 			for e in range(edge_start[c], edge_start[c + 1]):
 				var w: float = edge_w[e]
 				b += w
-				if ((_wall[edge_idx[e]] | _vwall[edge_idx[e]]) & (1 << edge_dir[e])) != 0:
+				var ei: int = edge_idx[e]
+				if ((_wall[ei] | _vwall[ei]) & ~_vsoft[ei] & (1 << edge_dir[e])) != 0:
 					a += w
 			num[c] = a
 			wgt[c] = b
@@ -938,6 +1041,9 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 			gully = GULLY * _noise.get_noise_2d(wx * 3.1 + 7.7, wz * 3.1 + 1.3)
 			rill = 0.7 + 0.6 * (0.5 + 0.5 * _noise.get_noise_2d(wx * 4.3 - 5.1, wz * 4.3 + 9.4))
 			if mz > 0.0:
+				# Runde 3: feine senkrechte Rillen ("Vorhang") am Massiv weitgehend weg, die Bloecke bleiben.
+				gully *= 1.0 - MASSIF_GULLY_CUT * mz
+				rill = lerpf(rill, 1.0, MASSIF_GULLY_CUT * mz)
 				# Gebrochene Kante: je Zelle ein fester Versatz (eckige Bloecke), an Zellgrenzen eine Kerbe.
 				var brk := _cell_value.get_noise_2d(wx, wz)
 				var edge_gap := _cell_edge.get_noise_2d(wx, wz) + 1.0
@@ -997,7 +1103,10 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 				# Paket A2: oben auf dem Massiv fast eben (wenig Relief), dafuer Platten mit kleinem Versatz (Fugen).
 				relief += ROCK_SHAPE * unwalk * lerpf(1.0, MASSIF_TOP_RELIEF, mz) * (0.5 + 0.5 * _noise.get_noise_2d(x * 1.1 - 9.0, z * 1.1 + 2.0))
 				if mz > 0.0:
-					relief += PLATE_STEP * mz * _plate.get_noise_2d(x, z)
+					var pc: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(x, z)))
+					var pi := _index(pc.x, pc.y)
+					if pi >= 0 and _halde[pi] == 0:
+						relief += PLATE_STEP * mz * _plate.get_noise_2d(x, z)
 		h += relief * flat_k * (1.0 - 0.85 * fw2)
 	# Feste Regel: Kernkreis begehbarer Felder exakt auf Standhoehe.
 	var cell: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(x, z)))
@@ -1025,7 +1134,7 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 	if out.size() > 7:
 		var apron := 0.0
 		if rg.has_apron:
-			apron = clampf(rg.coarse(rg.c_apron, x, z), 0.0, 1.0) * (1.0 - smoothstep(0.5, 1.6, h - foot * height_step))
+			apron = clampf(rg.coarse(rg.c_apron, x, z), 0.0, 1.0) * (1.0 - smoothstep(1.4, 2.4, h - foot * height_step))
 		out[7] = apron
 
 
@@ -1117,7 +1226,7 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 				for d in range(6):
 					if (hd & (1 << d)) != 0:
 						edges += 1
-						if ((_wall[i] | _vwall[i]) & (1 << d)) != 0:
+						if ((_wall[i] | _vwall[i]) & ~_vsoft[i] & (1 << d)) != 0:
 							walls += 1
 				fnum += tw[e] * float(walls) / float(edges)
 				fden += tw[e]

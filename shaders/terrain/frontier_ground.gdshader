@@ -150,6 +150,7 @@ uniform vec3 a2_plateau_tint = vec3(1.42, 0.92, 0.56);   // Faktor auf die Helli
 uniform float a2_plateau_brightness = 1.4;
 uniform float a2_crack_cell = 3.6;      // Welteinheiten je Platte (Muster 6 bis 10 Felder: zwei bis drei Platten)
 uniform float a2_crack_strength = 0.45;
+uniform float a2_wall_calm : hint_range(0.0, 1.0) = 0.0;
 
 float patch_hash(vec2 p) {
 	// Integer lattice hashing keeps shared corners identical after GPU inlining.
@@ -743,6 +744,8 @@ void fragment() {
 		vec3 ln = normalize(ground_world_normal);
 		float steep = 1.0 - clamp(ln.y, 0.0, 1.0);
 		land_wall = smoothstep(0.20, 0.48, steep) * mix(0.30, 1.0, landscape_info.r);
+		// Paket A2 Runde 3: Halde (Schuttfuss ohne Fels) ist Schutt, keine Wand - Wandtextur und -baender dort zurueck.
+		land_wall *= 1.0 - 0.85 * min(a2_apron_strength, 1.0) * smoothstep(0.3, 0.8, land_apron) * (1.0 - smoothstep(0.2, 0.6, landscape_info.r));
 		// Hochflaechen heller: einfacher Wert nach der geglaetteten Hoehe (fairer Vergleich zum Zielbild).
 		if (l2_height_color > 0.0) {
 			// Paket L2 Punkt 3: Farbe nach Hoehe (ersetzt den einfachen Helligkeitswert). Hochflaechen heller, blasser, cremig;
@@ -807,16 +810,19 @@ void fragment() {
 			lw_tex /= max((wx > 0.02 ? wx : 0.0) + (wz > 0.02 ? wz : 0.0), 0.0001);
 			float lw_lum = dot(lw_tex, vec3(0.2126, 0.7152, 0.0722));
 			float lw_mod = clamp(lw_lum / 0.186, 0.40, 1.80);
-			wall_albedo *= mix(1.0, lw_mod, cliff_texture_strength);
+			wall_albedo *= mix(1.0, lw_mod, cliff_texture_strength * (1.0 - 0.65 * a2_wall_calm));
 			wall_albedo = mix(wall_albedo, lw_tex * ground_tile_brightness, landscape_wall_texture_mix);
 		}
 		if (l2_wall_bands > 0.0 && land_wall > 0.001) {
 			// Paket L2 Punkt 4: waagerechte Farbbaender nach Hoehe (rostrot, ocker, dunkelrot, hellgelb), nach der Wandtextur
 			// daraufgelegt; Banddicke und Reihenfolge wechseln mit dem Band, die Lage wellt leicht.
-			float bt = ground_world_position.y * 3.4 + (broad_patch(ground_world_position.xz * 0.45 + vec2(3.0, 8.0)) - 0.5) * 0.9
+			// Paket A2 Runde 3: ruhigere Wand = wenige breite Baender (a2_wall_calm 1: etwa 1,3 statt 3,4 je Einheit), blasser.
+			float bt = ground_world_position.y * mix(3.4, 1.3, a2_wall_calm) + (broad_patch(ground_world_position.xz * 0.45 + vec2(3.0, 8.0)) - 0.5) * 0.9
 				+ (broad_patch(vec2(ground_world_position.x + ground_world_position.z * 0.63, ground_world_position.y * 0.9) * 1.3) - 0.5) * 0.35;
 			float bi = floor(bt);
 			vec3 band2 = mix(l2_band_color(bi), l2_band_color(bi + 1.0), smoothstep(0.84, 1.0, fract(bt)));
+			// Sandstein statt grellem Rot: Baender halb zur neutralen Mitte, warm-gelblich verschoben.
+			band2 = mix(band2, vec3(1.06, 0.96, 0.82), 0.45 * a2_wall_calm);
 			wall_albedo *= pow(mix(vec3(1.0), band2, min(l2_wall_bands, 1.0)), vec3(tint_gamma));
 		}
 		final_albedo = mix(final_albedo, wall_albedo, land_wall);

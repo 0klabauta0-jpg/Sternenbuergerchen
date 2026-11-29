@@ -220,9 +220,15 @@ const L2_SUN_PITCH_DEGREES := 35.0   # Paket A2 Runde 1: 38 -> 35 (Auftrag "etwa
 ## Landschaft nimmt darum vier Teilungen mit weichem Uebergang; die Schattenweite folgt weiter den Stufen unten.
 ## Gierung: Schatten fallen im Bild nach rechts und leicht nach unten (Zielbild); Umgebungslicht und Rueckschein der Waende
 ## gesenkt, damit die Schattenseite einer Wand unter 25 % Helligkeit kommt.
-const L2_SUN_YAW_DEGREES := -54.0
-const A2_LANDSCAPE_AMBIENT_ENERGY := 0.36   # Einsatz sonst 0,60
-const A2_LANDSCAPE_WALL_BOUNCE := 0.30      # Anteil des warmen Rueckscheins auf abgewandten Waenden (1 = bisher)
+## Runde 3: Gierung -54 -> -40 (Sonne etwas weiter vorn: Vorderwaende bekommen Licht, kein "Vorhang" aus Eigenschatten;
+## Schatten fallen nach rechts), Umgebungslicht 0,36 -> 0,44 und Rueckschein 0,30 -> 0,45 (Bild war zu dunkel).
+const L2_SUN_YAW_DEGREES := -40.0
+const A2_LANDSCAPE_AMBIENT_ENERGY := 0.44   # Einsatz sonst 0,60
+const A2_LANDSCAPE_WALL_BOUNCE := 0.45      # Anteil des warmen Rueckscheins auf abgewandten Waenden (1 = bisher)
+## Runde 3 (Stellschraube 1/6): ruhigere Wand - wenige breite, blassere Baender, weniger Kacheltextur (L1: 0,55 / 0,35).
+const A2_WALL_CALM := 1.0
+const A2_BAND_STRENGTH := 0.30
+const A2_WALL_TEXTURE_MIX := 0.15
 ## Paket A2 Runde 2: Schuttfuss (Stellschraube 3) und Hochflaeche (Stellschraube 4) im Bodenshader; 0 = aus (Stand Runde 1).
 const A2_SHADOW_BIAS := 0.10
 const A2_SHADOW_NORMAL_BIAS := 1.2
@@ -394,8 +400,9 @@ func landscape_material() -> ShaderMaterial:
 	material.set_shader_parameter("landscape_mode", true)
 	material.set_shader_parameter("landscape_wall_color", LANDSCAPE_WALL_COLOR)
 	material.set_shader_parameter("landscape_height_light", LANDSCAPE_HEIGHT_LIGHT)
-	material.set_shader_parameter("landscape_band_strength", LANDSCAPE_BAND_STRENGTH)
-	material.set_shader_parameter("landscape_wall_texture_mix", LANDSCAPE_WALL_TEXTURE_MIX)
+	material.set_shader_parameter("landscape_band_strength", A2_BAND_STRENGTH)
+	material.set_shader_parameter("landscape_wall_texture_mix", A2_WALL_TEXTURE_MIX)
+	material.set_shader_parameter("a2_wall_calm", A2_WALL_CALM)
 	# Paket L2: jeder Punkt einzeln (siehe oben); 0 = aus.
 	material.set_shader_parameter("l2_normal_strength", L2_NORMAL_STRENGTH if l2_point_on(1) else 0.0)
 	material.set_shader_parameter("l2_height_color", L2_HEIGHT_COLOR if l2_point_on(3) else 0.0)
