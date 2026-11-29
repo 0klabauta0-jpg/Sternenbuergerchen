@@ -1366,6 +1366,22 @@ var _landscape_stats: Dictionary = {}
 ## Detailstufe "nah" (8 Punkte je Feld in Stuecken mit Wand) nur bei naher Kamera; die Hoehenfunktion bleibt dieselbe.
 const LANDSCAPE_NEAR_ENTER_SIZE := 16.0
 const LANDSCAPE_NEAR_LEAVE_SIZE := 20.0
+## Paket L3: Gitter und gesperrte Kanten nur beim Befehlen (im Bodenshader, aus Weltkoordinaten), Taste H, Nebel auf der Landschaft.
+const L3_GRID_KEY: int = KEY_H
+const L3_FOCUS_RADIUS := 12.0            # Felder um die gewaehlte Einheit, weich auslaufend
+const L3_FOCUS_RADIUS_PLAN := 16.0       # im Planmodus (mit Auswahl) etwas weiter
+const L3_FOCUS_MAX := 4
+const L3_CAMERA_FADE_FROM := 34.0        # Kameragroesse: ab hier blendet das Gitter aus, ab _TO ist es weg
+const L3_CAMERA_FADE_TO := 62.0
+const L3_FOW_LANDSCAPE_LIFT := 0.10
+const L3_PAD_DUST := 1.0                 # Staubrand um Gebaeude und Pads (0 = aus); Umgebungsvariable SB_L3_STAUB=0 schaltet ab
+var _l3_focus_units: Array = []          # WeakRef auf gewaehlte Einheiten
+var _l3_planning := false
+var _l3_build_hint := false
+var _l3_key_on := false
+var _l3_last_signature := ""
+var _l3_next_poll := 0.0
+var _l3_edge_texture_field = null
 var _landscape_near := false
 var _landscape_lod_queue: Array = []
 ## Paket L2: Wolkenschatten laufen mit eigener Uhr; flachere Sonne nur mit Landschaft und Einsatz-Stimmung.
@@ -1420,6 +1436,7 @@ func _process(delta: float) -> void:
 		_update_landscape_lod()
 	if _landscape_active:
 		_update_landscape_clouds(delta)
+		_update_landscape_command_grid(delta)
 	_refresh_hex_grid_projection_if_needed()
 	_refresh_station_door_visuals_if_needed()
 	if profile_enabled:
@@ -1463,7 +1480,15 @@ func _process(delta: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or key.keycode != GROUND_TILES_KEY:
+	if key == null or not key.pressed or key.echo:
+		return
+	# Paket L3: Taste H zeigt/versteckt das Gitter (nur mit Landschaft). Verschluckt die Taste nicht (kein set_input_as_handled).
+	# Ohne Strg/Alt/Umschalt/Meta, damit Tastenkuerzel anderer Teile unberuehrt bleiben. Textfelder bekommen H vorher.
+	if key.physical_keycode == L3_GRID_KEY and not (key.ctrl_pressed or key.alt_pressed or key.shift_pressed or key.meta_pressed):
+		if _landscape_active:
+			toggle_command_grid_key()
+		return
+	if key.keycode != GROUND_TILES_KEY:
 		return
 	# Mehrere Ansichten koennen dieselbe Taste sehen: nur die erste im Bild legt um.
 	if _ground_tiles_last_key_frame == Engine.get_process_frames():
@@ -4765,6 +4790,100 @@ func _configure_landscape(_tiles: Array) -> void:
 		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
 
 
+## Paket L3: Die Einsatzsteuerung meldet die gewaehlten Einheiten (Knoten) und ob der Planmodus an ist. Nur Darstellung.
+func set_command_focus(units: Array, planning: bool = false) -> void:
+	_l3_focus_units.clear()
+	for unit in units:
+		if unit is Node:
+			_l3_focus_units.append(weakref(unit))
+	_l3_planning = planning
+	_l3_last_signature = ""
+
+
+## Paket L3: weitere Anlaesse fuer das Gitter. mode "build" (Bauen/Platzieren) oder "key" (Taste H).
+func set_command_grid_hint(mode: String, on: bool) -> void:
+	match mode:
+		"build":
+			_l3_build_hint = on
+		"key":
+			_l3_key_on = on
+	_l3_last_signature = ""
+
+
+func toggle_command_grid_key() -> bool:
+	# Mehrere Ansichten koennen dieselbe Taste sehen; jede legt nur ihren eigenen Zustand um.
+	_l3_key_on = not _l3_key_on
+	_l3_last_signature = ""
+	_request_viewport_redraw(true)
+	return _l3_key_on
+
+
+func get_command_grid_snapshot() -> Dictionary:
+	var material := _l3_material()
+	var snapshot := {"active": _landscape_active, "key_on": _l3_key_on, "build": _l3_build_hint, "planning": _l3_planning,
+		"focus_units": _l3_focus_units.size(), "grid_always": LANDSCAPE_FIELD_SCRIPT.grid_always()}
+	if material != null:
+		for name in ["l3_grid_strength", "l3_edge_strength", "l3_global_grid", "l3_global_edges"]:
+			snapshot[name] = material.get_shader_parameter(name)
+		snapshot["l3_focus"] = material.get_shader_parameter("l3_focus")
+	return snapshot
+
+
+func _l3_material() -> ShaderMaterial:
+	if not _frontier_art_enabled or _frontier_art_profile == null:
+		return null
+	return _frontier_art_profile.landscape_material() as ShaderMaterial
+
+
+## Gitter, gesperrte Kanten und Bild der Wandfuesse im Bodenshader aktualisieren (hoechstens zehnmal je Sekunde).
+func _update_landscape_command_grid(delta: float) -> void:
+	_l3_next_poll -= delta
+	if _l3_next_poll > 0.0:
+		return
+	_l3_next_poll = 0.1
+	var material := _l3_material()
+	if material == null:
+		return
+	var field = _landscape_height_field()
+	if field == null:
+		return
+	if _l3_edge_texture_field != field:
+		_l3_edge_texture_field = field
+		var origin: Vector2i = field.foot_edge_origin()
+		var image: Image = field.foot_edge_image()
+		material.set_shader_parameter("l3_foot_edges", ImageTexture.create_from_image(image))
+		material.set_shader_parameter("l3_edge_origin", origin)
+		material.set_shader_parameter("l3_edge_size", Vector2i(image.get_width(), image.get_height()))
+		material.set_shader_parameter("l3_cell_size", _get_3d_cell_size())
+		material.set_shader_parameter("l3_pad_dust", 0.0 if OS.get_environment("SB_L3_STAUB").strip_edges() == "0" else L3_PAD_DUST)
+	var focus := PackedVector4Array()
+	var live_units: Array = []
+	var radius: float = L3_FOCUS_RADIUS_PLAN if _l3_planning else L3_FOCUS_RADIUS
+	for ref in _l3_focus_units:
+		var unit = (ref as WeakRef).get_ref()
+		if unit is Node2D and is_instance_valid(unit) and (unit as Node2D).is_inside_tree() and (unit as Node2D).global_position.is_finite():
+			live_units.append(ref)
+			if focus.size() < L3_FOCUS_MAX:
+				var plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float((unit as Node2D).global_position))
+				focus.append(Vector4(plane.x, plane.y, radius, 1.0))
+	_l3_focus_units = live_units
+	while focus.size() < L3_FOCUS_MAX:
+		focus.append(Vector4(0.0, 0.0, 0.0, 0.0))
+	var camera_fade: float = 1.0 - smoothstep(L3_CAMERA_FADE_FROM, L3_CAMERA_FADE_TO, _camera_size)
+	var grid_global: float = 1.0 if (LANDSCAPE_FIELD_SCRIPT.grid_always() or _l3_key_on or _l3_build_hint) else 0.0
+	var edges_global: float = 1.0 if (_l3_key_on or _l3_build_hint) else 0.0
+	var signature := "%s|%s|%s|%s" % [focus, grid_global, edges_global, snappedf(camera_fade, 0.02)]
+	if signature == _l3_last_signature:
+		return
+	_l3_last_signature = signature
+	material.set_shader_parameter("l3_focus", focus)
+	material.set_shader_parameter("l3_global_grid", grid_global)
+	material.set_shader_parameter("l3_global_edges", edges_global)
+	material.set_shader_parameter("l3_grid_strength", camera_fade)
+	material.set_shader_parameter("l3_edge_strength", camera_fade)
+	_request_viewport_redraw()
+
+
 ## Paket L2 Punkt 5: Wolkenlage in festen Schritten neu setzen; das Bild wird nur dann neu gezeichnet.
 func _update_landscape_clouds(delta: float) -> void:
 	var strength: float = FRONTIER_ART_PROFILE_SCRIPT.l2_cloud_strength()
@@ -4816,6 +4935,58 @@ func _attach_landscape_chunk(chunk_node: Node3D, chunk: Vector2i) -> void:
 	instance.mesh = mesh
 	instance.set_meta("landscape_res", res)
 	chunk_node.add_child(instance)
+	_attach_landscape_rubble(chunk_node, chunk, field)
+
+
+## Paket L3 Punkt 6: Geroell am Wandfuss als Sammelzeichnung (ein MultiMesh je Ladestueck), neu aus der Kantenlogik des Hoehenfelds.
+## Gleiche Regler und gleiches Steinmodell wie K2 (frontier_art_profile: cliff_rubble_density), nur Darstellung, deterministisch.
+func _attach_landscape_rubble(chunk_node: Node3D, chunk: Vector2i, field) -> void:
+	if not _frontier_art_enabled or chunk_node.get_node_or_null("CliffFootRubble_L") != null:
+		return
+	var density: float = FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density()
+	if density <= 0.0 or field == null or field.chunk_is_flat(chunk):
+		return
+	var points: Array = []
+	var cell_size: float = _get_3d_cell_size()
+	var step: float = _get_3d_height_step()
+	for dq in range(GROUND_MULTIMESH_CHUNK_SIZE):
+		for dr in range(GROUND_MULTIMESH_CHUNK_SIZE):
+			var cell := Vector2i(chunk.x * GROUND_MULTIMESH_CHUNK_SIZE + dq, chunk.y * GROUND_MULTIMESH_CHUNK_SIZE + dr)
+			if not field.tile_exists(cell):
+				continue
+			for edge in range(6):
+				points.append_array(CLIFF_FOOT_RUBBLE.landscape_points(field, cell, edge, cell_size, step,
+					FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER, density))
+	if points.is_empty():
+		return
+	var source: Dictionary = _get_static_prop_batch_source("nature_rock_cover")
+	var mesh := source.get("mesh", null) as Mesh if not source.is_empty() else null
+	if mesh == null:
+		return
+	var mesh_transform := Transform3D(source.get("mesh_transform", Transform3D.IDENTITY))
+	var mesh_box: AABB = mesh.get_aabb()
+	var box: AABB = mesh_transform * mesh_box
+	var extent: float = maxf(maxf(box.size.x, box.size.z), 0.0001)
+	var anchor := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	_cliff_rubble_visible = FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_visible_for_size(_camera_size, _cliff_rubble_visible)
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	multimesh.instance_count = points.size()
+	for item in range(points.size()):
+		var point: Dictionary = points[item]
+		var scale_factor: float = float(point["size"]) / extent
+		var basis := Basis.from_euler(Vector3(point["rotation"])) * Basis.from_scale(Vector3(scale_factor, scale_factor * 0.7, scale_factor))
+		var origin: Vector3 = Vector3(point["position"]) - basis * anchor
+		multimesh.set_instance_transform(item, Transform3D(basis, origin) * mesh_transform)
+	var rubble := MultiMeshInstance3D.new()
+	rubble.name = "CliffFootRubble_L"
+	rubble.multimesh = multimesh
+	rubble.material_override = _cliff_rubble_material(mesh, mesh_box.position.y)
+	rubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rubble.visible = _cliff_rubble_visible
+	rubble.set_meta("cliff_rubble_stones", points.size())
+	chunk_node.add_child(rubble)
 
 
 func _landscape_chunk_mesh(chunk: Vector2i, res: int) -> ArrayMesh:
@@ -5321,7 +5492,9 @@ func _add_tile_visual(tile_data) -> void:
 	if tile_data == null or _map_root == null:
 		return
 	var height_level: int = maxi(int(tile_data.height_level), 0)
-	var top_y: float = float(height_level) * _get_3d_height_step()
+	# Paket L3: mit Landschaft steht alles im Feld auf der Landschaftshoehe in der Feldmitte (Rampenfeld = Stufe + 0,5), nicht auf
+	# height_level * Schritt. Ohne Landschaft unveraendert.
+	var top_y: float = _tile_ground_top_y(tile_data, height_level)
 	var tile_thickness: float = _get_3d_ground_thickness()
 	var tile_fill: float = _get_3d_ground_fill()
 	var cell_size: float = _get_3d_cell_size()
@@ -7099,8 +7272,12 @@ func _queue_arid_foot_pebbles(tile_data, top_y: float, free_ground_seed: int = -
 		var scale: float = (0.035 + float((seed / 17 + index) % 5) * 0.006) * size
 		var center: Vector3 = _grid_to_3d_position(Vector2(cell), top_y)
 		center += Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		var profile: PackedFloat32Array = _regional_surface_profile(tile_data)
-		if not profile.is_empty(): center.y += REGIONAL_SURFACE.rise_at(Vector2(cos(angle), sin(angle)) * radius / size, profile) * _get_3d_height_step()
+		if _landscape_surface_ready():
+			# Paket L3: jeder Stein liegt auf der Landschaft an seinem eigenen Punkt.
+			center.y = _landscape_height_at_3d(center.x, center.z)
+		else:
+			var profile: PackedFloat32Array = _regional_surface_profile(tile_data)
+			if not profile.is_empty(): center.y += REGIONAL_SURFACE.rise_at(Vector2(cos(angle), sin(angle)) * radius / size, profile) * _get_3d_height_step()
 		var transform := Transform3D(Basis(Vector3.UP, angle).scaled(Vector3(scale, scale * 0.6, scale * 0.85)), center)
 		batch.transforms.append(transform * Transform3D(source.get("mesh_transform", Transform3D.IDENTITY)))
 	_static_prop_batch_requests[key] = batch
@@ -7362,7 +7539,7 @@ func _register_nature_prop_visual(
 	var visual_scale: Vector3 = visual_root.scale if visual_root != null else visual_scale_override
 	var node_name: String = String(visual_root.name) if visual_root != null else node_name_override
 	var world_y: float = visual_root.position.y if visual_root != null else world_y_override
-	var surface_y: float = float(tile_data.height_level) * _get_3d_height_step()
+	var surface_y: float = _tile_ground_top_y(tile_data, int(tile_data.height_level))
 	_nature_prop_visual_entries.append({
 		"node_name": node_name,
 		"visual_type_id": visual_type_id,
@@ -7780,9 +7957,42 @@ func _rebuild_selection_visuals() -> void:
 			cap.begin(Mesh.PRIMITIVE_TRIANGLES)
 			_add_regional_ramp_cap(cap, Vector3.ZERO, profile, cell_size, _get_3d_height_step())
 			selection.mesh = cap.commit()
+		if _landscape_surface_ready():
+			# Paket L3: die Auswahlflaeche folgt der Landschaft (Mitte und Ecken).
+			selection.mesh = _landscape_hex_fan_mesh(grid_position, cell_size * 0.98 / sqrt(3.0), 0.0)
 		selection.position = _grid_to_3d_position(Vector2(grid_position), selection_y)
 		_selection_root.add_child(selection)
 		_add_selection_border(grid_position, selection_y + 0.035,depth_test)
+
+
+## Paket L3: sechseckige Flaeche um die Feldmitte (Mitte + sechs Ecken, je Punkt eigene Landschaftshoehe), Punkte relativ zur
+## Feldmitte auf deren Hoehe. radius = Eckenabstand in Welteinheiten, lift = Zuschlag nach oben.
+func _landscape_hex_fan_mesh(grid_position: Vector2i, radius: float, lift: float) -> ArrayMesh:
+	var centre3: Vector3 = _grid_to_3d_position(Vector2(grid_position), 0.0)
+	var base_h: float = _landscape_height_at_3d(centre3.x, centre3.z)
+	var corners: PackedVector2Array = HEX_GRID_SCRIPT.corners(Vector2.ZERO, radius)
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	verts.append(Vector3(0.0, lift, 0.0))
+	for index in range(6):
+		var wx: float = centre3.x + corners[index].x
+		var wz: float = centre3.z + corners[index].y
+		verts.append(Vector3(corners[index].x, _landscape_height_at_3d(wx, wz) - base_h + lift, corners[index].y))
+	for index in range(6):
+		idx.append(0)
+		idx.append(1 + index)
+		idx.append(1 + (index + 1) % 6)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var fan := ArrayMesh.new()
+	fan.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return fan
 
 
 func _add_selection_border(grid_position: Vector2i, y_position: float, depth_test: bool = false) -> void:
@@ -7802,7 +8012,11 @@ func _add_selection_border(grid_position: Vector2i, y_position: float, depth_tes
 		for index in range(6):
 			var a := center + Vector3(corners[index].x, 0.0, corners[index].y)
 			var b := center + Vector3(corners[(index+1)%6].x, 0.0, corners[(index+1)%6].y)
-			if not profile.is_empty():
+			if _landscape_surface_ready():
+				var base_h: float = _landscape_height_at_3d(center.x, center.z)
+				a.y += _landscape_height_at_3d(a.x, a.z) - base_h
+				b.y += _landscape_height_at_3d(b.x, b.z) - base_h
+			elif not profile.is_empty():
 				a.y += profile[index * 2] * _get_3d_height_step()
 				b.y += profile[((index + 1) * 2) % 12] * _get_3d_height_step()
 			_add_grid_line_quad(mesh, a, b, line_width)
@@ -8408,7 +8622,7 @@ func _apply_fow_overlay_tile_to_multimesh(tile_id: String) -> void:
 	if _fow_overlay_multimesh.use_custom_data:
 		var grade_data := Color(0.5, 0.5, 0.5, 0.5)
 		if tile_state == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_KNOWN or tile_state == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_EXPLORED:
-			var profile := _regional_surface_profile(tile_data)
+			var profile := _landscape_fow_profile(tile_data) if _landscape_surface_ready() else _regional_surface_profile(tile_data)
 			if not profile.is_empty():
 				# Three base-nine samples fit per channel, including signed quarter steps.
 				for channel in range(4):
@@ -8418,10 +8632,10 @@ func _apply_fow_overlay_tile_to_multimesh(tile_id: String) -> void:
 		_fow_overlay_multimesh.set_instance_custom_data(slot, grade_data)
 	match tile_state:
 		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_KNOWN:
-			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_surface_overlay_transform(tile_data))
+			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_surface_overlay_transform(tile_data, true))
 			_fow_overlay_multimesh.set_instance_color(slot, Color(0.35, 0.22, 0.12, 0.08) if is_instance_valid(_authored_visual_layout_root) else FOW_KNOWN_DIM_COLOR)
 		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_EXPLORED:
-			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_surface_overlay_transform(tile_data))
+			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_surface_overlay_transform(tile_data, true))
 			_fow_overlay_multimesh.set_instance_color(slot, FOW_EXPLORED_DIM_COLOR)
 		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_UNKNOWN:
 			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_blackout_overlay_transform(tile_data, _fow_overlay_blackout_y))
@@ -8520,9 +8734,44 @@ func _get_explicit_tile_id_for_fow(tile_data) -> String:
 	return String(tile_data.tile_id).strip_edges()
 
 
-func _get_fow_surface_overlay_transform(tile_data) -> Transform3D:
+## Paket L3 (Fallback statt Nebel im Bodenshader): die Nebelflaeche liegt auf der Landschaft. Die zwoelf Stuetzpunkte des
+## Nebel-Sechsecks (Ecken und Kantenmitten, wie REGIONAL_SURFACE.ring) bekommen ihre Landschaftshoehe relativ zur Feldmitte, in
+## Viertelstufen (so fasst es der Nebel-Shader). Ebene Umgebung = leere Liste (kein Rechenaufwand).
+func _landscape_fow_profile(tile_data) -> PackedFloat32Array:
+	var cell: Vector2i = tile_data.grid_position
+	if bool(tile_data.walkable):
+		var flat := true
+		var own: float = TERRAIN_TILE_DATA_SCRIPT.stand_height(tile_data)
+		for direction: Vector2i in HEX_GRID_SCRIPT.DIRECTIONS:
+			var other = _render_tile_by_grid.get(cell + direction)
+			if other == null or not bool(other.walkable) or absf(TERRAIN_TILE_DATA_SCRIPT.stand_height(other) - own) > 0.001:
+				flat = false
+				break
+		if flat:
+			return PackedFloat32Array()
+	var cell_size: float = _get_3d_cell_size()
+	var centre3: Vector3 = _grid_to_3d_position(Vector2(cell), 0.0)
+	var base_h: float = _landscape_height_at_3d(centre3.x, centre3.z)
+	var step: float = _get_3d_height_step()
+	var result := PackedFloat32Array()
+	result.resize(12)
+	for index in range(12):
+		var point: Vector2 = REGIONAL_SURFACE.ring[index]
+		var rel: float = (_landscape_height_at_3d(centre3.x + point.x * cell_size, centre3.z + point.y * cell_size) - base_h) / step
+		result[index] = clampf(roundf(rel * 4.0) * 0.25, -1.0, 1.0)
+	return result
+
+
+func _get_fow_surface_overlay_transform(tile_data, exact: bool = false) -> Transform3D:
 	var grid_position: Vector2 = Vector2(tile_data.grid_position)
 	var top_y: float = TERRAIN_TILE_DATA_SCRIPT.stand_height(tile_data) * _get_3d_height_step() + FOW_OVERLAY_SURFACE_Y_OFFSET
+	if _landscape_surface_ready():
+		# Landschaft: Vierteltreppe des Profils (0,19 Einheiten) bleibt unter dem Nebel; Zuschlag, damit er nirgends versinkt.
+		# exact (beim Setzen eines Feldes): Feldmitte der Landschaft statt Standhoehe; die Gesamtliste fuer die Sicherheitsgrenzen
+		# (alle Felder der Karte) rechnet bewusst nicht mit der Landschaft, weil nur x und z gebraucht werden.
+		if exact:
+			top_y = _landscape_cell_top_y(tile_data.grid_position) + FOW_OVERLAY_SURFACE_Y_OFFSET
+		top_y += L3_FOW_LANDSCAPE_LIFT
 	# Known/explored dimming must cover the same raised road/pad as its grid.
 	# The regional shader adds only the terrain slope, not this visual lift.
 	top_y += float(_visual_deck_lift_by_cell.get(tile_data.grid_position, 0.0))
@@ -14382,7 +14631,12 @@ func _get_hex_unit_motion_visual(unit:Node) -> Dictionary:
 	var segment: Dictionary = unit.get_meta("hex_ground_surface_segment",{})
 	if typeof(segment.get("from_axial"))==TYPE_VECTOR2 and typeof(segment.get("to_axial"))==TYPE_VECTOR2:
 		support=lerpf(_hex_model_support_at_axial(segment.from_axial),_hex_model_support_at_axial(segment.to_axial),clampf(float(segment.get("progress",0.0)),0.0,1.0))
-	return {"position":_world_to_3d_position(world_position,height*_get_3d_height_step()+support+0.06),"moving":bool(unit.get_meta("hex_ground_moving")),"facing_angle":facing}
+	var stand_y: float = height*_get_3d_height_step()
+	if _landscape_surface_ready():
+		# Paket L3: zwischen zwei Feldmitten folgt die Figur der Landschaftsoberflaeche (nur Darstellung; im Kernkreis um die
+		# Feldmitte ist das genau die Standhoehe).
+		stand_y = _landscape_height_at_plane(HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_position)))
+	return {"position":_world_to_3d_position(world_position,stand_y+support+0.06),"moving":bool(unit.get_meta("hex_ground_moving")),"facing_angle":facing}
 
 
 func _hex_model_support_at_axial(axial:Vector2)->float:
@@ -15879,7 +16133,7 @@ func _add_tile_marker(parent: Node3D, grid_position: Vector2i, color: Color, nod
 	if _uses_hex_grid():
 		marker.mesh = _hex_ground_batch.mesh_for(maxf(height, 0.01), cell_size * marker_fill / sqrt(3.0))
 	marker.material_override = _make_material(color, true)
-	var top_y: float = float(tile_data.height_level) * _get_3d_height_step()
+	var top_y: float = _tile_ground_top_y(tile_data, int(tile_data.height_level))
 	marker.position = _grid_to_3d_position(Vector2(grid_position), top_y + 0.014 + (height * 0.5))
 	parent.add_child(marker)
 	return true
@@ -16097,10 +16351,23 @@ func _add_tile_fill_batch(parent: Node3D, grid_positions: Array, color: Color, n
 		var tile_data = _terrain_map_data.call("get_tile_at_grid", grid_position) if _terrain_map_data != null else null
 		if tile_data == null:
 			continue
-		var top_y: float = float(tile_data.height_level) * _get_3d_height_step()
+		var top_y: float = _tile_ground_top_y(tile_data, int(tile_data.height_level))
 		var center: Vector3 = _grid_to_3d_position(Vector2(grid_position), top_y + surface_offset)
 		if _uses_hex_grid():
 			var corners: PackedVector2Array = HEX_GRID_SCRIPT.corners(Vector2.ZERO, cell_size * clampf(fill, 0.1, 1.0) / sqrt(3.0))
+			if _landscape_surface_ready():
+				# Paket L3: Fuellung folgt der Landschaft (Mitte und sechs Ecken je mit eigener Hoehe).
+				var rim: Array = []
+				for index in range(6):
+					var cx: float = center.x + corners[index].x
+					var cz: float = center.z + corners[index].y
+					rim.append(Vector3(cx, _landscape_height_at_3d(cx, cz) + surface_offset, cz))
+				var hub := Vector3(center.x, _landscape_height_at_3d(center.x, center.z) + surface_offset, center.z)
+				for index in range(6):
+					mesh.surface_add_vertex(hub)
+					mesh.surface_add_vertex(rim[index])
+					mesh.surface_add_vertex(rim[(index + 1) % 6])
+				continue
 			for index in range(6):
 				mesh.surface_add_vertex(center)
 				mesh.surface_add_vertex(center + Vector3(corners[index].x, 0.0, corners[index].y))
@@ -17535,6 +17802,37 @@ func play_polisa_cargo_lift(craft_id: String, world_position: Vector2) -> bool:
 	return true
 
 
+## Paket L3: die EINE gemeinsame Hoehenabfrage der Landschaft. Ebenen-Koordinaten in Feldeinheiten (axial_to_plane), Ergebnis in
+## Welteinheiten, ohne Deckaufschlag. Nur mit Schalter "Landschaft" an; sonst null-Feld und die Aufrufer nehmen den alten Weg.
+func _landscape_height_at_plane(plane: Vector2) -> float:
+	var field = _landscape_height_field()
+	if field == null:
+		return 0.0
+	return float(field.height_at(plane.x, plane.y))
+
+
+## Landschaftshoehe an einer 3D-Position (x, z in Welteinheiten).
+func _landscape_height_at_3d(x: float, z: float) -> float:
+	var cell_size: float = _get_3d_cell_size()
+	return _landscape_height_at_plane(Vector2(x / cell_size, z / cell_size))
+
+
+## Landschaftshoehe in der Mitte eines Feldes (= Standhoehe, ausser auf nicht begehbaren Feldern, die geformt sein duerfen).
+func _landscape_cell_top_y(cell: Vector2i) -> float:
+	return _landscape_height_at_plane(HEX_GRID_SCRIPT.axial_to_plane(Vector2(cell)))
+
+
+func _landscape_surface_ready() -> bool:
+	return _landscape_active and _uses_hex_grid() and _landscape_height_field() != null
+
+
+## Hoehe, auf der Dinge im Feld stehen. Ohne Landschaft genau wie bisher height_level * Hoehenschritt.
+func _tile_ground_top_y(tile_data, height_level: int) -> float:
+	if _landscape_surface_ready():
+		return _landscape_cell_top_y(tile_data.grid_position)
+	return float(height_level) * _get_3d_height_step()
+
+
 func _get_world_surface_y(world_position: Vector2) -> float:
 	var cell := _world_to_grid_position(world_position)
 	var height := _get_grid_surface_y(cell)
@@ -17543,6 +17841,9 @@ func _get_world_surface_y(world_position: Vector2) -> float:
 	var tile = _render_tile_by_grid.get(cell)
 	if tile == null:
 		return height
+	if _landscape_surface_ready():
+		var plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_position))
+		return _landscape_height_at_plane(plane) + _hex_grid_model_support_lift(tile)
 	var profile := _regional_surface_profile(tile)
 	if profile.is_empty():
 		return height
@@ -17703,6 +18004,8 @@ func _road_ground_y(point: Vector2) -> float:
 	var height: float = TERRAIN_TILE_DATA_SCRIPT.stand_height(tile) * _get_3d_height_step()
 	if not _uses_hex_grid():
 		return height
+	if _landscape_surface_ready():
+		return _landscape_height_at_3d(point.x, point.y)
 	var profile := _regional_surface_profile(tile)
 	if profile.is_empty():
 		return height

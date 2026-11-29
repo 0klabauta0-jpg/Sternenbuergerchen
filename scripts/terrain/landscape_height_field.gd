@@ -65,6 +65,7 @@ const F_WALK := 2
 const F_FLAT := 4
 const F_SAND := 8
 const F_UNWALK := 16
+const F_PAD := 32
 const RAMP_NONE := 255
 const RAMP_BAD := 254
 
@@ -174,6 +175,29 @@ static func set_enabled(on: bool) -> void:
 	_switch_state = 1 if on else 0
 
 
+## Paket L3: "Gitter immer zeigen". Umgebungsvariable SB_GELAENDE_GITTER=1/0 (nur Pruefer/Aufnahmen) geht vor.
+const ENV_GRID := "SB_GELAENDE_GITTER"
+const GRID_SETTINGS_KEY := "terrain_grid_always"
+static var _grid_state: int = -1
+
+
+static func grid_always() -> bool:
+	var env := OS.get_environment(ENV_GRID).strip_edges()
+	if env == "1":
+		return true
+	if env == "0":
+		return false
+	if _grid_state < 0:
+		var contract = load("res://scripts/ui/game_settings_contract.gd")
+		var settings: Dictionary = contract.call("load_settings")
+		_grid_state = 1 if bool(settings.get(GRID_SETTINGS_KEY, false)) else 0
+	return _grid_state == 1
+
+
+static func set_grid_always(on: bool) -> void:
+	_grid_state = 1 if on else 0
+
+
 # ---------------------------------------------------------------- Backen
 
 ## tiles: alle Felder der Karte. flat_cells: Vector2i -> beliebig (Deckaufschlag-Zellen der Ansicht: Pads, Strassen).
@@ -236,6 +260,9 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 			flags |= F_UNWALK
 		if surface == "road" or object_id == "glut_bridge_deck" or object_id == "frontier_scene_solid" or flat_cells.has(cell):
 			flags |= F_FLAT
+		# Paket L3: Gebaeude- und Padfelder (ohne Strassen und Bruecken) bekommen im Shader einen Staubrand.
+		if object_id == "frontier_scene_solid" or (flat_cells.has(cell) and surface != "road" and object_id != "glut_bridge_deck"):
+			flags |= F_PAD
 		if surface == "sand":
 			flags |= F_SAND
 		_flags[i] = flags
@@ -339,6 +366,40 @@ func tile_exists(cell: Vector2i) -> bool:
 func stand_height_of(cell: Vector2i) -> float:
 	var i := _index(cell.x, cell.y)
 	return _stand[i] * height_step if i >= 0 else 0.0
+
+
+## Paket L3: Bild der gesperrten Kanten fuer den Bodenshader. Ein Texel je Feld (Breite/Hoehe wie die interne Tabelle,
+## Ursprung = (q_min, r_min)); Bit d gesetzt = Kante d dieses Feldes ist gesperrt UND das Nachbarfeld liegt hoeher
+## (dieses Feld steht also am Wandfuss). Format R8, das Bitmuster wird im Shader als Ganzzahl gelesen.
+func foot_edge_image() -> Image:
+	var data := PackedByteArray()
+	data.resize(_w * _h * 2)
+	for r in range(_h):
+		for q in range(_w):
+			var i := r * _w + q
+			if (_flags[i] & F_PAD) != 0:
+				data[i * 2 + 1] = 255
+			var wall: int = _wall[i]
+			if wall == 0 or (_flags[i] & F_EXISTS) == 0:
+				continue
+			var bits := 0
+			for d in 6:
+				if (wall & (1 << d)) == 0:
+					continue
+				var dir: Vector2i = HEX.DIRECTIONS[d]
+				var nq: int = q + dir.x
+				var nr: int = r + dir.y
+				if nq < 0 or nr < 0 or nq >= _w or nr >= _h:
+					continue
+				var j := nr * _w + nq
+				if (_flags[j] & F_EXISTS) != 0 and _stand[j] > _stand[i]:
+					bits |= 1 << d
+			data[i * 2] = bits
+	return Image.create_from_data(_w, _h, false, Image.FORMAT_RG8, data)
+
+
+func foot_edge_origin() -> Vector2i:
+	return Vector2i(_q_min, _r_min)
 
 
 func is_walkable(cell: Vector2i) -> bool:

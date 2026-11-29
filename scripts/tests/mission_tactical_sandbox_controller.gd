@@ -22523,6 +22523,22 @@ func _refresh_selection_visuals() -> void:
 	_apply_single_unit_selection_ring()
 	_suppress_primary_view_legacy_unit_visuals()
 	_refresh_tile_selection_visuals()
+	_refresh_command_grid_focus()
+
+
+## Paket L3: Gitter beim Befehlen. Meldet der Ansicht die gewaehlten Einheiten (bei Einzelwahl nur diese) und den Planmodus.
+## Reine Darstellung; ohne Schalter "Gelaende: Landschaft" ignoriert die Ansicht es.
+func _refresh_command_grid_focus() -> void:
+	var focus_units: Array = []
+	if not _selected_unit_id.is_empty():
+		var single := _direct_unit_by_id(_selected_unit_id)
+		if single != null:
+			focus_units.append(single)
+	elif not _selected_fireteam_ids.is_empty():
+		for unit in _get_all_friendly_units(true):
+			if unit != null and _is_unit_selected(unit):
+				focus_units.append(unit)
+	_primary_view_bridge.call("set_command_focus", get_parent(), focus_units, _planning_enabled)
 
 
 func _sync_unit_tactical_stance_badges() -> void:
@@ -40195,6 +40211,7 @@ func is_planning_enabled() -> bool:
 
 func set_planning_enabled(enabled: bool) -> void:
 	_planning_enabled = enabled
+	_refresh_command_grid_focus()
 	if is_instance_valid(_plan_mode_switch):
 		_plan_mode_switch.set_pressed_no_signal(enabled)
 		_plan_mode_switch.tooltip_text = "Planmodus an: Vorschau und GO" if enabled else "Planmodus aus: Rechtsklick bewegt sofort"

@@ -111,6 +111,22 @@ uniform float l2_wall_bands : hint_range(0.0, 1.5) = 0.0;
 uniform float l2_calm : hint_range(0.0, 1.0) = 0.0;
 // 7 Wege als ausgefahrene Erdspuren (weicher Rand, dunklere Spurrillen, weniger Helligkeit)
 uniform float l2_road_tracks : hint_range(0.0, 1.5) = 0.0;
+// Paket L3 (Regeln sichtbar machen): kleines, blasses Hexgitter und eine dunkle Linie am Fuss gesperrter Kanten, nur mit
+// landscape_mode. Staerke 0 = aus. Maske: um gewaehlte Einheiten (l3_focus: x, z in Feldeinheiten, Radius, aktiv) weich
+// auslaufend, oder ueberall (l3_global_*). Alles aus Weltkoordinaten, liegt deshalb auf der Landschaft.
+uniform float l3_grid_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float l3_edge_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float l3_global_grid : hint_range(0.0, 1.0) = 0.0;
+uniform float l3_global_edges : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 l3_focus[4];
+uniform float l3_cell_size = 1.0;
+uniform sampler2D l3_foot_edges : filter_nearest, repeat_disable;
+uniform ivec2 l3_edge_origin = ivec2(0, 0);
+uniform ivec2 l3_edge_size = ivec2(1, 1);
+const vec2 L3_DIR[6] = vec2[6](vec2(1.0, 0.0), vec2(0.5, -0.8660254), vec2(-0.5, -0.8660254), vec2(-1.0, 0.0), vec2(-0.5, 0.8660254), vec2(0.5, 0.8660254));
+const ivec2 L3_NB[6] = ivec2[6](ivec2(1, 0), ivec2(1, -1), ivec2(0, -1), ivec2(-1, 0), ivec2(-1, 1), ivec2(0, 1));
+const float L3_FOOT = 0.20;
+uniform float l3_pad_dust : hint_range(0.0, 1.5) = 0.0;
 varying vec3 ground_world_position;
 varying vec3 ground_world_normal;
 varying float ramp_incline;
@@ -253,6 +269,23 @@ vec3 l2_band_color(float index) {
 
 vec2 l2_normal_xy(sampler2D t, vec2 uv, vec2 dx, vec2 dy) {
 	return textureGrad(t, uv, dx, dy).xy * 2.0 - 1.0;
+}
+
+// Paket L3: Feld (q, r) unter einem Punkt der Ebene (Feldeinheiten) und dessen Mitte.
+ivec2 l3_cell_of(vec2 pp, out vec2 centre) {
+	float rr = pp.y / 0.8660254;
+	vec3 cube = vec3(pp.x - 0.5 * rr, -pp.x - 0.5 * rr, rr);
+	vec3 rnd = round(cube);
+	vec3 err = abs(rnd - cube);
+	if (err.x > err.y && err.x > err.z) {
+		rnd.x = -rnd.y - rnd.z;
+	} else if (err.y > err.z) {
+		rnd.y = -rnd.x - rnd.z;
+	} else {
+		rnd.z = -rnd.x - rnd.y;
+	}
+	centre = vec2(rnd.x + 0.5 * rnd.z, 0.8660254 * rnd.z);
+	return ivec2(int(rnd.x), int(rnd.z));
 }
 
 void vertex() {
@@ -750,6 +783,85 @@ void fragment() {
 	if (landscape_mode) {
 		// Paket L2 Punkt 5: Wolkenschatten (globaler Wert), kuehler Ton; Staerke 0 = Faktor genau 1.
 		final_albedo *= l2_cloud_tint(ground_world_position.xz, tint_gamma);
+	}
+	if (landscape_mode && !marking_surface && (l3_grid_strength > 0.0 || l3_edge_strength > 0.0 || l3_pad_dust > 0.0)) {
+		// Paket L3: Gitter und gesperrte Kanten beim Befehlen.
+		vec2 l3_pp = ground_world_position.xz / l3_cell_size;
+		float l3_px = max(length(fwidth(l3_pp)), 0.0001);
+		float l3_mask = 0.0;
+		for (int fi = 0; fi < 4; fi++) {
+			vec4 fo = l3_focus[fi];
+			if (fo.w > 0.5) {
+				l3_mask = max(l3_mask, 1.0 - smoothstep(fo.z * 0.55, fo.z, distance(l3_pp, fo.xy)));
+			}
+		}
+		float l3_grid_m = max(l3_mask, l3_global_grid) * l3_grid_strength;
+		float l3_edge_m = max(l3_mask, l3_global_edges) * l3_edge_strength;
+		if (l3_grid_m > 0.002 || l3_edge_m > 0.002 || l3_pad_dust > 0.0) {
+			vec2 l3_centre;
+			ivec2 l3_cell = l3_cell_of(l3_pp, l3_centre);
+			vec2 l3_loc = l3_pp - l3_centre;
+			float l3_flat = smoothstep(0.50, 0.85, normalize(ground_world_normal).y);
+			if (l3_grid_m > 0.002) {
+				float l3_edge_d = 0.5 - max(abs(l3_loc.x), max(abs(dot(l3_loc, vec2(0.5, 0.8660254))), abs(dot(l3_loc, vec2(-0.5, 0.8660254)))));
+				float l3_aa = l3_px;
+				float l3_hw = max(0.0035, l3_aa * 0.55);
+				float l3_line = 1.0 - smoothstep(l3_hw, l3_hw + l3_aa, l3_edge_d);
+				vec3 l3_col = pow(vec3(1.0, 0.92, 0.78), vec3(tint_gamma));
+				final_albedo = mix(final_albedo, l3_col, l3_line * l3_grid_m * l3_flat * 0.17);
+			}
+			if (l3_edge_m > 0.002) {
+				// Gesperrte Kanten: Das Kantenbild (Kantenlogik des Hoehenfelds) sagt, WO ein Wandfuss liegt (dieses Feld oder ein
+				// Nachbarfeld hat eine gesperrte Fusskante); die Linie selbst folgt der echten Oberflaeche: dort, wo der Boden
+				// 0,035 bis 0,1 Einheiten ueber die Fusshoehe der Wand ansteigt (cliff_foot_info.x aus dem Netz). So folgt sie der
+				// verschobenen, gerundeten Kante und nicht dem Sechseck.
+				float l3_near_edge = 0.0;
+				if (cliff_foot_info.y > 0.5) {
+					ivec2 l3_tc = l3_cell - l3_edge_origin;
+					for (int ni = 0; ni < 7; ni++) {
+						ivec2 l3_nc = ni == 0 ? l3_tc : l3_tc + L3_NB[ni - 1];
+						if (l3_nc.x >= 0 && l3_nc.y >= 0 && l3_nc.x < l3_edge_size.x && l3_nc.y < l3_edge_size.y) {
+							if (texelFetch(l3_foot_edges, l3_nc, 0).r > 0.001) {
+								l3_near_edge = 1.0;
+							}
+						}
+					}
+				}
+				if (l3_near_edge > 0.5) {
+					float l3_above = ground_world_position.y - cliff_foot_info.x;
+					float l3_band = smoothstep(0.030, 0.055, l3_above) * (1.0 - smoothstep(0.070, 0.100, l3_above));
+					final_albedo = mix(final_albedo, final_albedo * pow(vec3(0.40, 0.34, 0.32), vec3(tint_gamma)), l3_band * l3_edge_m * 0.80);
+				}
+			}
+			if (l3_pad_dust > 0.0 && l2_calm < 0.98) {
+				// Paket L3 Punkt 4: Staubrand am Fuss von Gebaeuden und Pads (Kanal G des Kantenbildes = Pad-/Gebaeudefeld, keine
+				// Strassen): helle Sedimentfarbe in den Nachbarfeldern, Breite und Dichte wechseln mit Rauschen.
+				// Die Abfrage-Stelle wird mit grobem Rauschen verschoben (bis 0,2 Felder), damit der Rand nicht dem Sechseck folgt.
+				vec2 l3_dp = l3_pp + (vec2(broad_patch(l3_pp * 1.9 + vec2(2.0, 7.0)), broad_patch(l3_pp * 1.9 + vec2(31.0, 3.0))) - 0.5) * 0.45;
+				vec2 l3_dcentre;
+				ivec2 l3_dc = l3_cell_of(l3_dp, l3_dcentre);
+				vec2 l3_dloc = l3_dp - l3_dcentre;
+				ivec2 l3_dt = l3_dc - l3_edge_origin;
+				float l3_pad_here = 0.0;
+				if (l3_dt.x >= 0 && l3_dt.y >= 0 && l3_dt.x < l3_edge_size.x && l3_dt.y < l3_edge_size.y) {
+					l3_pad_here = texelFetch(l3_foot_edges, l3_dt, 0).g;
+				}
+				if (l3_pad_here < 0.5) {
+					float l3_ring = 0.0;
+					float l3_wn = broad_patch(ground_world_position.xz * 2.6 + vec2(9.0, 4.0));
+					for (int dj = 0; dj < 6; dj++) {
+						ivec2 l3_nt = l3_dt + L3_NB[dj];
+						if (l3_nt.x >= 0 && l3_nt.y >= 0 && l3_nt.x < l3_edge_size.x && l3_nt.y < l3_edge_size.y && texelFetch(l3_foot_edges, l3_nt, 0).g > 0.5) {
+							float l3_pd = 0.5 - dot(l3_dloc, L3_DIR[dj]);
+							l3_ring = max(l3_ring, 1.0 - smoothstep(0.0, 0.16 + 0.24 * l3_wn, l3_pd));
+						}
+					}
+					float l3_grain = 0.45 + 0.55 * broad_patch(ground_world_position.xz * 9.0);
+					float l3_dust = l3_ring * l3_ring * l3_grain * smoothstep(0.75, 0.95, normalize(ground_world_normal).y) * l3_pad_dust * (1.0 - l2_calm);
+					final_albedo = mix(final_albedo, sediment_color.rgb * 1.04, clamp(l3_dust, 0.0, 1.0) * 0.42);
+				}
+			}
+		}
 	}
 	ALBEDO = final_albedo;
 	if (rock_strata) {
