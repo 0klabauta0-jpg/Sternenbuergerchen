@@ -69,6 +69,32 @@ static func points(a: Vector3, b: Vector3, base_a: Vector3, base_b: Vector3, cen
 	return result
 
 
+## Paket A2 Runde 6: Brocken auf der Halde (aeussere Massivringe, nicht begehbar). Je Haldenfeld 3 bis 6 kleine und
+## mittlere Steine, im aeusseren Ring mehr; Lage und Groesse fest aus dem Feld (kein Zufall), Hoehe aus hoehe(x, z).
+static func landscape_halde_points(field, cell: Vector2i, cell_size: float, units_per_meter: float, density: float = 1.0) -> Array:
+	var result: Array = []
+	if density <= 0.0 or field == null or not field.has_method("halde_ring"):
+		return result
+	var ring: int = int(field.halde_ring(cell))
+	if ring <= 0:
+		return result
+	var key: int = face_key(cell, 6)
+	var count: int = int(round((3.0 + float(_hash(key, 3) % 4) + (1.0 if ring == 1 else 0.0)) * density))
+	var centre: Vector2 = HEX.axial_to_plane(Vector2(cell))
+	var max_size: float = MAX_SIZE_M * units_per_meter * 1.15
+	var min_size: float = MIN_SIZE_M * units_per_meter
+	for index in range(count):
+		var salt: int = 40 + index * 7
+		var angle: float = _unit(key, salt) * TAU
+		var radius: float = 0.48 * sqrt(_unit(key, salt + 1))
+		var p: Vector2 = centre + Vector2(cos(angle), sin(angle)) * radius
+		var size: float = lerpf(min_size, max_size, pow(_unit(key, salt + 2), 2.6))
+		var y: float = float(field.height_at(p.x, p.y)) - size * 0.15
+		var rotation := Vector3((_unit(key, salt + 3) - 0.5) * 0.5, _unit(key, salt + 4) * TAU, (_unit(key, salt + 5) - 0.5) * 0.5)
+		result.append({"position": Vector3(p.x * cell_size, y, p.y * cell_size), "rotation": rotation, "size": size, "cell": cell, "edge": 6})
+	return result
+
+
 ## Paket L3: Geroell am Wandfuss der LANDSCHAFT. Platz aus der Kantenlogik des Hoehenfelds (gesperrte Kante, Nachbar liegt
 ## hoeher; das Feld "cell" steht am Fuss), Hoehe aus hoehe(x, z). Deterministisch (derselbe Schluessel wie oben, kein Zufall),
 ## nur Darstellung. Die Steine liegen 0,10 bis 0,26 Felder vor der Kante (hinter dem Wandfuss), also ausserhalb des Kernkreises.

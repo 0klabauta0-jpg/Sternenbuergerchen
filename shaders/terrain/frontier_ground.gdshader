@@ -144,7 +144,7 @@ varying float landscape_curv;
 varying float land_apron;
 // Paket A2 Stellschraube 3 (Schuttfuss) und 4 (Hochflaeche), nur landscape_mode; 0 = aus.
 uniform float a2_apron_strength : hint_range(0.0, 1.5) = 0.0;
-uniform vec3 a2_apron_tint = vec3(0.88, 0.72, 0.62);
+uniform vec3 a2_apron_tint = vec3(0.97, 0.90, 0.86);   // Runde 6: Faktor auf den Bodenton (Schutt etwas roeter/dunkler)
 uniform float a2_plateau_strength : hint_range(0.0, 1.5) = 0.0;
 uniform vec3 a2_plateau_tint = vec3(1.42, 0.92, 0.56);   // Faktor auf die Helligkeit (Zielbild e78953/f9ad65/d37546)
 uniform float a2_plateau_brightness = 1.4;
@@ -155,7 +155,7 @@ uniform float a2_shade_side : hint_range(0.0, 1.0) = 0.0;
 uniform float a2_ground_unify : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 a2_ground_tint = vec3(0.70, 0.33, 0.17);        // sRGB-Anteile, rostorange
 uniform vec3 a2_ground_tint_light = vec3(0.80, 0.42, 0.21);  // goldorange
-uniform float a2_ground_luma = 0.15;                         // mittlere Albedo-Helligkeit (linear) der Kacheln
+uniform float a2_ground_luma = 0.18;                        // mittlere Albedo-Helligkeit (linear) der Kacheln
 
 float patch_hash(vec2 p) {
 	// Integer lattice hashing keeps shared corners identical after GPU inlining.
@@ -302,7 +302,7 @@ vec3 landscape_wall_albedo(vec3 wp, vec3 wn, float region, float patch, float ti
 	// Paket A2 Runde 4: mit a2_wall_calm Bloecke breiter als hoch (waagerecht gelagert) und Fugen/Facetten schwach -
 	// die hohen schmalen Zellen mit dunklen Fugen lasen sich als senkrechte Streifen.
 	vec2 a2_fs = mix(vec2(1.6), vec2(0.7, 2.2), a2_wall_calm);
-	float a2_fk = 1.0 - 0.7 * a2_wall_calm;
+	float a2_fk = 1.0 - 0.9 * a2_wall_calm;   // Runde 6: 0,7 -> 0,9 (senkrechte Streifen weiter raus)
 	vec3 facets = fracture_facets(vec2(along, wp.y) * a2_fs + vec2(region * 0.6, 0.0));
 	value *= pow(1.0 + facets.x * 0.13 * rock_facet_strength * a2_fk, tint_gamma);
 	// Fugen schwaecher als an den alten Wandflaechen: auf der gekruemmten Landschaftswand wirkten sie wie dunkle Adern.
@@ -323,14 +323,16 @@ vec3 l2_band_color(float index) {
 	return vec3(0.84, 0.60, 0.54);
 }
 
-// Paket A2 Runde 4: ruhige Sandstein-Baender (Faktoren auf die Wandfarbe; Zielbild Wand 954626, Baender ocker/gelb/rost).
+// Paket A2: Sandstein-Baender (Faktoren auf die Wandfarbe; Zielbild Wand 954626, Baender gelb/rot/braun/hellbraun).
+// Runde 6: kraeftiger und unterscheidbarer als Runde 4 (dort zu einheitlich), weniger grell als Runde 2.
 vec3 a2_band_color(float index) {
-	float k = floor(patch_hash(vec2(index, 23.0)) * 5.0);
-	if (k < 0.5) { return vec3(1.10, 0.92, 0.74); }
-	if (k < 1.5) { return vec3(0.96, 0.78, 0.64); }
-	if (k < 2.5) { return vec3(1.20, 1.04, 0.80); }
-	if (k < 3.5) { return vec3(0.86, 0.66, 0.56); }
-	return vec3(1.04, 0.84, 0.68);
+	float k = floor(patch_hash(vec2(index, 23.0)) * 6.0);
+	if (k < 0.5) { return vec3(1.22, 1.06, 0.72); }   // gelb-ocker
+	if (k < 1.5) { return vec3(1.02, 0.66, 0.52); }   // rostrot
+	if (k < 2.5) { return vec3(0.74, 0.52, 0.44); }   // braun
+	if (k < 3.5) { return vec3(1.14, 0.94, 0.78); }   // hellbraun
+	if (k < 4.5) { return vec3(0.92, 0.60, 0.46); }   // rot
+	return vec3(1.08, 0.86, 0.64);                     // ocker
 }
 
 vec2 l2_normal_xy(sampler2D t, vec2 uv, vec2 dx, vec2 dy) {
@@ -857,7 +859,7 @@ void fragment() {
 			lw_tex /= max((wx > 0.02 ? wx : 0.0) + (wz > 0.02 ? wz : 0.0), 0.0001);
 			float lw_lum = dot(lw_tex, vec3(0.2126, 0.7152, 0.0722));
 			float lw_mod = clamp(lw_lum / 0.186, 0.40, 1.80);
-			wall_albedo *= mix(1.0, lw_mod, cliff_texture_strength * (1.0 - 0.65 * a2_wall_calm));
+			wall_albedo *= mix(1.0, lw_mod, cliff_texture_strength * (1.0 - 0.9 * a2_wall_calm));
 			wall_albedo = mix(wall_albedo, lw_tex * ground_tile_brightness, landscape_wall_texture_mix);
 		}
 		if (l2_wall_bands > 0.0 && land_wall > 0.001) {
@@ -868,8 +870,17 @@ void fragment() {
 				+ (broad_patch(vec2(ground_world_position.x + ground_world_position.z * 0.63, ground_world_position.y * 0.9) * 1.3) - 0.5) * 0.35;
 			float bi = floor(bt);
 			vec3 band2 = mix(l2_band_color(bi), l2_band_color(bi + 1.0), smoothstep(0.84, 1.0, fract(bt)));
-			// Runde 4: Sandstein-Baender (eigene ruhige Farbreihe, 4-6 breite Baender ueber die Wand) statt grellem Rot.
-			vec3 a2_band = mix(a2_band_color(bi), a2_band_color(bi + 1.0), smoothstep(0.86, 1.0, fract(bt)));
+			// Runde 6: Sandstein-Baender kraeftig und unterscheidbar (gelb, rot, braun, hellbraun), 5-7 Baender ungleicher Dicke
+			// (Hoehe nichtlinear verzerrt), waagerechte dunkle Fuge an jeder Bandgrenze, heller Kappenwulst unter der Oberkante.
+			float a2_y = ground_world_position.y;
+			float a2_bt = a2_y * 1.45 + 0.42 * sin(a2_y * 1.15 + 1.7) + (broad_patch(ground_world_position.xz * 0.35 + vec2(3.0, 8.0)) - 0.5) * 0.30;
+			float a2_bi = floor(a2_bt);
+			float a2_bf = fract(a2_bt);
+			vec3 a2_band = mix(a2_band_color(a2_bi), a2_band_color(a2_bi + 1.0), smoothstep(0.90, 1.0, a2_bf));
+			a2_band = max(vec3(0.2), vec3(1.0) + (a2_band - vec3(1.0)) * 1.6);
+			a2_band *= 1.0 - 0.30 * (1.0 - smoothstep(0.0, 0.07, a2_bf)) * a2_wall_calm;
+			float a2_cap = smoothstep(0.86, 0.95, landscape_info.a) * a2_wall_calm;
+			a2_band = mix(a2_band, vec3(1.22, 1.08, 0.86), a2_cap * 0.85);
 			band2 = mix(band2, a2_band, a2_wall_calm);
 			wall_albedo *= pow(mix(vec3(1.0), band2, min(l2_wall_bands, 1.0)), vec3(tint_gamma));
 		}
@@ -897,15 +908,20 @@ void fragment() {
 			// Rand in Lappen (Schuttfaecher), Rinnen hangab auf dem Hangfuss, kleine Steinchen.
 			vec2 a2_xz = ground_world_position.xz;
 			float a2_lobe = (broad_patch(a2_xz * 0.85 + vec2(7.0, 3.0)) - 0.5) * 0.55 + (broad_patch(a2_xz * 2.3 + vec2(1.0, 9.0)) - 0.5) * 0.25;
-			float a2_ap = smoothstep(0.18, 0.62, land_apron + a2_lobe) * (1.0 - land_wall) * min(a2_apron_strength, 1.0);
+			float a2_ap = smoothstep(0.05, 0.85, land_apron + a2_lobe * 0.6) * (1.0 - land_wall) * min(a2_apron_strength, 1.0);
 			vec2 a2_n = ln.xz;
 			float a2_slope = smoothstep(0.04, 0.30, length(a2_n));
 			vec2 a2_t = length(a2_n) > 0.0001 ? vec2(-a2_n.y, a2_n.x) / length(a2_n) : vec2(1.0, 0.0);
 			float a2_rill = smoothstep(0.45, 0.80, broad_patch(vec2(dot(a2_xz, a2_t) * 4.5, ground_world_position.y * 0.8 + 3.0)));
 			float a2_peb = smoothstep(0.80, 0.90, broad_patch(a2_xz * 13.0 + vec2(5.0, 2.0))) * detail_visibility(a2_xz * 13.0);
-			vec3 a2_tint = pow(a2_apron_tint, vec3(tint_gamma));
-			final_albedo = mix(final_albedo, final_albedo * a2_tint, a2_ap);
-			final_albedo *= 1.0 - a2_ap * (0.22 * a2_rill * a2_slope + 0.25 * a2_peb);
+			// Runde 6: Halde/Schuttfuss bekommt EINE eigene Schuttfarbe (helles Sand-Orange, etwas roeter/dunkler als die Ebene)
+			// statt die darunterliegende Kachel nur einzufaerben - die Massivfelder tragen Bodenart "rock": deren Felskachel
+			// gab auf dem Hang das graue Fleckstueck, ihr Rot mit der alten Fusstoenung die dunkelroten Fransen.
+			vec3 a2_scree = pow(mix(a2_ground_tint, a2_ground_tint_light, 0.45) * a2_apron_tint, vec3(tint_gamma)) * 0.95;
+			float a2_sl = dot(final_albedo, vec3(0.2126, 0.7152, 0.0722));
+			a2_scree *= pow(clamp(a2_sl / a2_ground_luma, 0.5, 2.0), 0.25);
+			final_albedo = mix(final_albedo, a2_scree, a2_ap);
+			final_albedo *= 1.0 - a2_ap * (0.16 * a2_rill * a2_slope + 0.22 * a2_peb);
 		}
 		if (l2_normal_strength > 0.0) {
 			// Paket L2 Punkt 1: Tiefenbild der Kacheln kippt die Normale (nur flacher Boden, nicht die Wand, nicht in der Uebersicht).

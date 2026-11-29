@@ -89,7 +89,7 @@ const APRON_RINGS := [0.0, 1.0, 0.55, 0.15]   # Index = Abstand in Feldern zum n
 ## HALDE_SHARE[k] = gezeichnete Hoehe des Rings k+1 als Anteil zwischen Boden (tiefster Nicht-Massiv-Nachbar) und Massiv.
 ## Kanten Boden-Halde und Halde-Halde zaehlen im Bild "Fels" nicht als Wand (weicher Hang), nur Halde-Kern ist Wand.
 ## Ein Massiv braucht dafuer mindestens 2 + 2 * Ringe Felder Breite, sonst bleibt nur Halde.
-const HALDE_SHARE := [0.16, 0.36]
+const HALDE_SHARE := [0.12, 0.32]       # Runde 6 (R3-R5 0,16/0,36): flacherer, hohlerer Auslauf
 const MASSIF_GULLY_CUT := 0.75          # Runde 3 (Stellschraube 1): Anteil der feinen Rillen, der am Massiv wegfaellt
 
 const F_EXISTS := 1

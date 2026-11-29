@@ -5112,6 +5112,9 @@ func _attach_landscape_rubble(chunk_node: Node3D, chunk: Vector2i, field) -> voi
 			for edge in range(6):
 				points.append_array(CLIFF_FOOT_RUBBLE.landscape_points(field, cell, edge, cell_size, step,
 					FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER, density))
+			# Paket A2 Runde 6: Brocken auf der Halde (aeussere, gesperrte Massivringe).
+			points.append_array(CLIFF_FOOT_RUBBLE.landscape_halde_points(field, cell, cell_size,
+				FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER, density))
 	if points.is_empty():
 		return
 	var source: Dictionary = _get_static_prop_batch_source("nature_rock_cover")
