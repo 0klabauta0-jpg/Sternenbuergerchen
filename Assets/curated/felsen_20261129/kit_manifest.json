@@ -1,0 +1,15 @@
+{
+ "quelle": "Tripo Studio text_to_model HD v3.1-20260211 (Textur 2K, PBR, Dreiecke), Auftrag-Tripo-Felsen-2026-11-29.md Runde 1+2; Originale unter Assets/Trip/felsen_2026-11 im Hauptordner",
+ "einheiten": "GLB in Metern (size_x = Laenge, height = Hoehe, size_z_depth = Tiefe), Ursprung Mitte der Unterkante, Unterkante y=0; im Spiel scale 0.2908 wie die Requisiten (Spielfigur 1,8 m)",
+ "nachbearbeitung": "Meshopt mit gltf-transform 4.5.1 entpackt; Blender 5.1 kopflos: gleichmaessig auf Zielhoehe aus dem Prompt skaliert, laengste Seite auf X, Unterseite geloescht; Textur 1024 (Brocken, Tuerme) bzw. 2048 (Tafelberg, Massiv, Bogen)",
+ "offen": "Staub-Shader (S1) und Landmarken im Kartenring (L4) nicht gesetzt - Zustaendigkeit klaeren; keine Karte veraendert",
+ "brocken_klein_01": {"type_id": "felsen_brocken_klein_01", "triangles": 455, "size_x": 0.72, "height": 0.4, "size_z_depth": 0.4, "cover_value": 30},
+ "brocken_mittel_01": {"type_id": "felsen_brocken_mittel_01", "triangles": 930, "size_x": 1.26, "height": 0.89, "size_z_depth": 1.18, "cover_value": 45},
+ "brocken_gross_01": {"type_id": "felsen_brocken_gross_01", "triangles": 2319, "size_x": 1.84, "height": 2.4, "size_z_depth": 1.55, "cover_value": 70},
+ "brockenfeld_01": {"type_id": "felsen_brockenfeld_01", "triangles": 2368, "size_x": 3.96, "height": 2.0, "size_z_depth": 2.99, "cover_value": 70},
+ "tafelberg_01": {"type_id": "felsen_tafelberg_01", "triangles": 7684, "size_x": 14.56, "height": 8.0, "size_z_depth": 14.34, "cover_value": 80},
+ "felsmassiv_01": {"type_id": "felsen_felsmassiv_01", "triangles": 7552, "size_x": 14.47, "height": 9.0, "size_z_depth": 13.46, "cover_value": 80},
+ "felsbogen_01": {"type_id": "felsen_felsbogen_01", "triangles": 3856, "size_x": 7.93, "height": 7.0, "size_z_depth": 3.78, "cover_value": 80},
+ "felsturm_01": {"type_id": "felsen_felsturm_01", "triangles": 2832, "size_x": 4.66, "height": 9.0, "size_z_depth": 4.26, "cover_value": 80},
+ "felsturm_02": {"type_id": "felsen_felsturm_02", "triangles": 2822, "size_x": 3.69, "height": 9.0, "size_z_depth": 3.33, "cover_value": 80}
+}

@@ -1906,6 +1906,78 @@
 			"scale": 1,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
+		},
+		"felsen_brocken_klein_01": {
+			"layer": "object",
+			"source_id": "tripo_felsen_20261129",
+			"model_path": "res://Assets/curated/felsen_20261129/brocken_klein_01.glb",
+			"scale": 0.2908,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"felsen_brocken_mittel_01": {
+			"layer": "object",
+			"source_id": "tripo_felsen_20261129",
+			"model_path": "res://Assets/curated/felsen_20261129/brocken_mittel_01.glb",
+			"scale": 0.2908,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"felsen_brocken_gross_01": {
+			"layer": "object",
+			"source_id": "tripo_felsen_20261129",
+			"model_path": "res://Assets/curated/felsen_20261129/brocken_gross_01.glb",
+			"scale": 0.2908,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"felsen_brockenfeld_01": {
+			"layer": "object",
+			"source_id": "tripo_felsen_20261129",
+			"model_path": "res://Assets/curated/felsen_20261129/brockenfeld_01.glb",
+			"scale": 0.2908,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"felsen_tafelberg_01": {
+			"layer": "object",
+			"source_id": "tripo_felsen_20261129",
+			"model_path": "res://Assets/curated/felsen_20261129/tafelberg_01.glb",
+			"scale": 0.2908,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"felsen_felsmassiv_01": {
+			"layer": "object",
+			"source_id": "tripo_felsen_20261129",
+			"model_path": "res://Assets/curated/felsen_20261129/felsmassiv_01.glb",
+			"scale": 0.2908,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"felsen_felsbogen_01": {
+			"layer": "object",
+			"source_id": "tripo_felsen_20261129",
+			"model_path": "res://Assets/curated/felsen_20261129/felsbogen_01.glb",
+			"scale": 0.2908,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"felsen_felsturm_01": {
+			"layer": "object",
+			"source_id": "tripo_felsen_20261129",
+			"model_path": "res://Assets/curated/felsen_20261129/felsturm_01.glb",
+			"scale": 0.2908,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"felsen_felsturm_02": {
+			"layer": "object",
+			"source_id": "tripo_felsen_20261129",
+			"model_path": "res://Assets/curated/felsen_20261129/felsturm_02.glb",
+			"scale": 0.2908,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
 		}
 	}
 }
