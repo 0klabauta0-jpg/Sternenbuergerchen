@@ -963,6 +963,8 @@ var _environment: WorldEnvironment = null
 var _environment_signature: Array = []
 
 var _terrain_map_data = null
+var _camera_top_cache: float = 0.0
+var _camera_top_key: int = 0
 var _tile_catalog = null
 var _terrain_3d_mapping: Dictionary = {}
 var _terrain_surface_visual_theme_catalog: Dictionary = {}
@@ -1809,6 +1811,7 @@ func configure_from_map(terrain_map_data, initial_focus: Variant = null, initial
 
 func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_camera_size: float = 0.0) -> void:
 	var render_started_at_msec: int = Time.get_ticks_msec()
+	_camera_top_key = 0
 	_is_rendering_map = true
 	_visual_streaming_refresh_queued = false
 	if terrain_map_data != null:
@@ -4590,10 +4593,11 @@ func _update_camera_transform() -> void:
 	var height: float = maxf(sin(pitch_rad) * _camera_size * 1.18, 8.0)
 	var camera_offset := Vector3(sin(yaw_rad) * horizontal_distance, height, cos(yaw_rad) * horizontal_distance)
 	# Paket A4: Die orthogonale Kamera schneidet Gelaende ab, das hinter ihrer Ebene liegt. Bei kleiner Groesse stand sie unter hohen
-	# Massiven (Stufe 16 = 12 Einheiten). Mit Landschaft: Abstand entlang der Blickrichtung (Bild bleibt gleich) so weit, dass die
-	# hoechste Karten-Hoehe samt sichtbarem Bodenstreifen vor der Kameraebene liegt. Ohne Landschaft unveraendert.
-	if _landscape_active and _landscape_field != null:
-		var top_height: float = float(_landscape_field.max_level) * _get_3d_height_step()
+	# Massiven (Stufe 16 = 12 Einheiten). Abstand entlang der Blickrichtung (Bild bleibt gleich) so weit, dass die hoechste
+	# Karten-Hoehe samt sichtbarem Bodenstreifen vor der Kameraebene liegt - mit und ohne Landschaft (die Hoehe steht in der
+	# Kartendatei und gilt im Hexmodus genauso). Karten ohne hohe Felder: der Abstand waechst nie ueber den bisherigen hinaus.
+	var top_height: float = _camera_map_top_height()
+	if top_height > 0.0:
 		var sin_pitch: float = maxf(sin(pitch_rad), 0.2)
 		# Tiefe eines Punktes in Hoehe top am unteren Bildrand: L - top / sin(Nick) - (Groesse / 2) * cot(Nick) > 0.
 		var needed: float = top_height / sin_pitch + _camera_size * cos(pitch_rad) / (2.0 * sin_pitch) + 2.0
@@ -4604,6 +4608,23 @@ func _update_camera_transform() -> void:
 	_camera.look_at(focus_3d, Vector3.UP)
 	_request_viewport_redraw()
 	_queue_visual_streaming_refresh_if_needed()
+
+
+## Paket A4: hoechste Hoehe der Karte in Welteinheiten (Stufe * Hoehenschritt), fuer den Kameraabstand. Mit Landschaft aus dem
+## Hoehenfeld, sonst einmal aus den Feldern der Karte (gecacht je Kartendaten).
+func _camera_map_top_height() -> float:
+	if _landscape_active and _landscape_field != null:
+		return float(_landscape_field.max_level) * _get_3d_height_step()
+	if _terrain_map_data == null or _regional_height_step <= 0.0:
+		return 0.0
+	var key: int = _terrain_map_data.get_instance_id()
+	if key != _camera_top_key:
+		var top_level := 0.0
+		for tile in Array(_terrain_map_data.call("get_tiles")):
+			top_level = maxf(top_level, float(tile.height_level))
+		_camera_top_cache = top_level * _regional_height_step
+		_camera_top_key = key
+	return _camera_top_cache
 
 
 func _clamp_focus_to_map() -> void:

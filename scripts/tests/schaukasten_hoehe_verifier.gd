@@ -76,7 +76,7 @@ func _run() -> void:
 		return
 	var massiv_t := int(meta.get("massiv_stufe", 0))
 	var kulisse_t := int(meta.get("kulisse_stufe", 0))
-	_check(massiv_t == 16 and kulisse_t == 13, "Stufen laut Karte T = 16 / 13 (%d / %d)" % [massiv_t, kulisse_t])
+	_check(massiv_t == LAYOUT.new_top_level(8) and kulisse_t == LAYOUT.new_top_level(6), "Stufen laut Karte T = 12 / 9 (Faktor 1,5 auf 8 / 6; %d / %d)" % [massiv_t, kulisse_t])
 	var tiles: Array = Array(map.get_tiles())
 	var by_cell := {}
 	var core: Array = []
@@ -145,7 +145,7 @@ func _run() -> void:
 	var kcell: Vector2i = kulisse[0].grid_position
 	var kid: int = lay.massif_at(kcell)
 	_check(kid >= 0 and bool(lay.massifs[kid]["kulisse"]) and int(lay.massifs[kid]["top_level"]) == kulisse_t and int(lay.massifs[kid]["field_count"]) == kulisse.size(),
-		"Kulisse-Massiv erkannt (Stufe 13, %d Felder, keine Landeflaeche)" % kulisse.size())
+		"Kulisse-Massiv erkannt (Stufe 9, %d Felder, keine Landeflaeche)" % kulisse.size())
 	_check(lay.landing_massifs().size() == 1, "genau ein Massiv mit Landeflaeche (%d)" % lay.landing_massifs().size())
 	_check(lay.kulisse_massifs().size() >= 2, "Kulisse-Massive: Kulisse und Umland (%d)" % lay.kulisse_massifs().size())
 	var ring_bad := 0

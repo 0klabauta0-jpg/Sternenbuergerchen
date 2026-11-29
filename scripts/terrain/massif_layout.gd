@@ -67,10 +67,23 @@ static var _cache_revision := -1
 static var _cache = null
 
 
+## Hoehe der Massive (Bjoern 29.11.: niedriger, Faktor 1,5 auf die heutigen Stufen 8 -> 12, 6 -> 9). EINE Stelle fuer den Wert;
+## Schaukasten-Bauskript (T_HOCH/T_NIEDRIG) und die Satelliten-Karte (Schritt 3) rechnen damit.
+const TOP_FACTOR := 1.5
+
+
+## Oberseitenstufe T eines Massivs, das heute die Stufe old_level hat (8 -> 12, 6 -> 9; Stufen unter 2 bleiben).
+static func new_top_level(old_level: int) -> int:
+	if old_level < int(MIN_LEVEL):
+		return old_level
+	return int(floor(float(old_level) * TOP_FACTOR + 0.5))
+
+
 ## Stufe der Halde (Ring 1 aussen, 2 innen) bei Oberseitenstufe T.
 static func halde_level(top_level: int, ring: int) -> int:
 	var share := HALDE_SHARE_OUT if ring <= 1 else HALDE_SHARE_IN
-	return int(floor(float(top_level) * share + 0.5))
+	# Mindestens Stufe 2 (MIN_LEVEL): sonst wird die Halde nicht als Sperrfeld erkannt (T = 9: rund 1,35 waere 1).
+	return maxi(int(MIN_LEVEL), int(floor(float(top_level) * share + 0.5)))
 
 
 ## Stufe der Wandkrone (Ring 3) in den Kartendaten (gezeichnet wird sie buendig auf T).

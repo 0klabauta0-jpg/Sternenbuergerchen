@@ -43,10 +43,14 @@ UMLAND_W = (-90.0, 126.0)
 # Sichtsperre, Deckung 25), ab 5 Oberseite (T, begehbar, keine Sichtsperre). Kein Aufgang. Kleines Kulisse-Massiv (T = 13): nur Ringe 1 und 2,
 # der Rest gesperrt und sichtsperrend auf Stufe T. Die Umland-Bloecke sind ebenfalls Kulisse-Massive (T 13 oder 16).
 MASSIV = (-10.0, 13.0, 16.0, 36.0)
-MASSIV_T = 16
+# Hoehen: Bjoern 29.11. - Massive niedriger, Faktor 1,5 auf die heutigen Stufen (8 -> 12, 6 -> 9). EINE Stelle fuer die Werte
+# (Schritt 3, Satelliten-Karte, nimmt dieselben): massif_layout.gd new_top_level() rechnet heutige Stufe -> T.
+T_HOCH = 12                            # heutige Stufe 8
+T_NIEDRIG = 9                          # heutige Stufe 6
+MASSIV_T = T_HOCH
 KULISSE = (36.0, 46.0, 23.0, 33.0)
-KULISSE_T = 13
-UMLAND_T = (13, 16)
+KULISSE_T = T_NIEDRIG
+UMLAND_T = (T_NIEDRIG, T_HOCH)
 HALDE_AUSSEN = 0.15
 HALDE_INNEN = 0.35
 RANDFELD_DECKUNG = 25
@@ -177,9 +181,9 @@ def massiv_setzen(felder, zellen, t, landeplateau):
         f = felder[c]
         f.update({"surface_type": "rock", "walkable": False, "blocks_los": True, "cover_value": 55, "height_level": t})
         if k == 1:
-            f["height_level"] = runde(HALDE_AUSSEN * t)
+            f["height_level"] = max(2, runde(HALDE_AUSSEN * t))   # mindestens Stufe 2 (sonst kein Massiv-Sperrfeld, massif_layout.gd MIN_LEVEL)
         elif k == 2:
-            f["height_level"] = runde(HALDE_INNEN * t)
+            f["height_level"] = max(2, runde(HALDE_INNEN * t))
         elif landeplateau and k == 3:
             f["height_level"] = t - 1
         elif landeplateau and k == 4:
