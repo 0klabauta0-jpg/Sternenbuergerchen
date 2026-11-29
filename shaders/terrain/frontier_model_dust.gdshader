@@ -51,6 +51,9 @@ uniform float ground_base_model = 0.0;    // Bodenhoehe in Modell-Einheiten des 
 // Paket L4: ferne Felsen im Ring stehen im Staubdunst (je Instanz gesetzt; 0 = aus, Bild wie vorher).
 uniform vec4 l4_haze_color : source_color = vec4(0.705, 0.45, 0.362, 1.0);
 instance uniform float l4_haze : hint_range(0.0, 1.0) = 0.0;
+// Paket L4n: Nebel des Krieges auf Landmarken und fernen Felsen (je Instanz; 0 = aus, Bild wie vorher). Farbe = Nebelton der Karte.
+uniform vec4 l4n_fog_color : source_color = vec4(0.02, 0.05, 0.06, 1.0);
+instance uniform float l4n_fog : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 v_world;
 varying vec3 v_wnormal;
@@ -122,10 +125,11 @@ void fragment() {
 
 	// Paket L2: Wolkenschatten (globaler Wert, Staerke 0 = Faktor genau 1).
 	ALBEDO = mix(albedo, dust_color.rgb, dust) * l2_cloud_tint(v_world.xz, OUTPUT_IS_SRGB ? 1.0 : 2.2);
+	ALBEDO = mix(ALBEDO, l4n_fog_color.rgb, l4n_fog);
 	ALBEDO = mix(ALBEDO, l4_haze_color.rgb, l4_haze);
 	ROUGHNESS = clamp(mix(rough, 0.95, dust), 0.0, 1.0);
 	METALLIC = clamp(mix(metal, 0.0, dust), 0.0, 1.0);
-	SPECULAR = specular_value;
+	SPECULAR = specular_value * (1.0 - l4n_fog);
 	if (use_normal) {
 		NORMAL_MAP = texture(normal_tex, UV).rgb;
 		NORMAL_MAP_DEPTH = normal_scale * (1.0 - 0.5 * dust);
@@ -143,5 +147,8 @@ void fragment() {
 	}
 	if (l4_haze > 0.0) {
 		EMISSION *= 1.0 - l4_haze;
+	}
+	if (l4n_fog > 0.0) {
+		EMISSION *= 1.0 - l4n_fog;
 	}
 }

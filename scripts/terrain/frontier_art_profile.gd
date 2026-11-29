@@ -270,6 +270,9 @@ const L4_HAZE_START := 14.0
 const L4_HAZE_END := 62.0
 const L4_HAZE_STRENGTH := 1.0
 const L4_HAZE_COLOR := Color(0.705, 0.45, 0.362)
+## Paket L4n: Nebel des Krieges setzt sich im Ring fort (Ring = nie gesehen). Nach FADE Feldern nur noch FAR der Staerke.
+const L4N_FOG_FAR := 0.8
+const L4N_FOG_FADE := 40.0
 static var _l2_points_cache: String = "\u0001"
 static var _l2_points: Array = []
 static var _l2_normal_textures: Dictionary = {}
@@ -398,6 +401,21 @@ func set_landscape_haze(rect_world: Rect2, strength: float = L4_HAZE_STRENGTH) -
 ## Dunstanteil 0..1 fuer einen Abstand vom Kartenrechteck in Feldern (gleiche Kurve wie im Bodenshader).
 static func l4_haze_for_distance(distance_cells: float) -> float:
 	return smoothstep(L4_HAZE_START, L4_HAZE_END, distance_cells) * L4_HAZE_STRENGTH
+
+
+## Paket L4n: Nebel des Krieges im Ring. strength = Staerke am Kartenrand (0 = aus), color = Nebelton, far = Anteil der Staerke
+## in L4N_FOG_FADE Feldern Abstand (die Form des Ringgelaendes bleibt erkennbar). Wirkt nur ausserhalb des Kartenrechtecks.
+func set_landscape_fog(strength: float, color: Color, far: float = L4N_FOG_FAR) -> void:
+	var material := landscape_material()
+	material.set_shader_parameter("l4n_fog_color", Color(color.r, color.g, color.b))
+	material.set_shader_parameter("l4n_fog_strength", clampf(strength, 0.0, 1.0))
+	material.set_shader_parameter("l4n_fog_far", clampf(far, 0.0, 1.0))
+	material.set_shader_parameter("l4n_fog_fade", L4N_FOG_FADE)
+
+
+## Nebelanteil 0..1 fuer einen Abstand vom Kartenrechteck in Feldern (gleiche Kurve wie im Bodenshader).
+static func l4n_fog_for_distance(strength: float, distance_cells: float, far: float = L4N_FOG_FAR) -> float:
+	return clampf(strength, 0.0, 1.0) * lerpf(1.0, far, smoothstep(0.0, L4N_FOG_FADE, distance_cells))
 
 
 func landscape_material() -> ShaderMaterial:

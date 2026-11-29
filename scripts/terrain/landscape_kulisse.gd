@@ -290,6 +290,11 @@ static func build_nodes(parent: Node3D, entries: Array, height_fn: Callable, cel
 		parent.add_child(root)
 		root.set_meta("kulisse_type", key)
 		root.set_meta("kulisse_plane", plane)
+		# Paket L4n: Landmarke folgt dem Nebel ihres Feldes, ferner Fels dem Rington (Abstand vom Kartenrand)
+		if bool(entry["ring"]):
+			root.set_meta("kulisse_dist", float(entry["dist"]))
+		else:
+			root.set_meta("kulisse_cell", Vector2i(entry["cell"]))
 		if dust_on:
 			var res: Dictionary = DUST.apply_to_model(model, opts)
 			stats["dust_surfaces"] = int(stats["dust_surfaces"]) + int(res.get("replaced", 0))

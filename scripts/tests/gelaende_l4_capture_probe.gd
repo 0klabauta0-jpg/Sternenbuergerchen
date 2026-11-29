@@ -6,6 +6,8 @@ extends SceneTree
 ## Umgebung: SB_L2_WOLKEN_STOP=1 (Wolken stehen), SB_L4_STELLEN="satellite,gebaeude,rampe,landmarken,rand,ecke" (nur diese Aufnahmen).
 ## Aufnahmen: satellite (5,5 / 34 / 120), gebaeude (Zoom 9, acht echte Figuren), rampe (Zoom 6, fuenf Figuren auf der Rampe),
 ## landmarken (dichteste Stelle der Landmarken, 34 / 120 / 12), rand (am Kartenrand, 34 / 120), ecke (Kartenecke, 120).
+## Paket L4n (Nebel): SB_L4N_NEBEL=blackout|known setzt Nebel des Krieges (sichtbar Radius 14, erkundet Radius 30 um die Kartenmitte,
+## nur blackout), SB_L4N_VORHER=1 nimmt den Ring vor der Aufnahme aus der Szene (Stand L4: Kulisse bei Nebel ausgeblendet).
 ## Figuren: echte Tripo-Figuren ueber den Weg des Spiels (gelaende_figuren_helper.gd), Kapsel nur als Rueckfall (Warnzeile).
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const FIELD = preload("res://scripts/terrain/landscape_height_field.gd")
@@ -74,6 +76,10 @@ func _shoot(view: Node, shot: String, zoom: float, plane: Vector2) -> void:
 			var f3: Vector3 = target + d * ((0.0 - h) / d.y)
 			focus = view.call("_position_3d_to_world", f3)
 			await _settle(view, zoom, focus)
+	if OS.get_environment("SB_L4N_VORHER") == "1":
+		var kroot: Node = view.get("_kulisse_root")
+		if kroot != null and kroot.get_parent() != null:
+			kroot.get_parent().remove_child(kroot)
 	var vp: SubViewport = view.get("_subviewport")
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	for i in 6:
@@ -170,6 +176,23 @@ func _run() -> void:
 		await process_frame
 	print("INFO landschaft_aktiv=", view.get("_landscape_active"), " kartenrechteck=", rect)
 	var world_root: Node3D = view.get("_world_root")
+	var fog_mode := OS.get_environment("SB_L4N_NEBEL").strip_edges()
+	if fog_mode != "":
+		var fcentre: Vector2i = HEX.round_axial(HEX.plane_to_axial(HEX.axial_to_plane(view.call("_world_to_grid_float", FOCUS_L0))))
+		var vis := PackedStringArray()
+		var expl := PackedStringArray()
+		for tile in map.get_tiles():
+			var dd: int = HEX.distance(tile.grid_position, fcentre)
+			var tid := "tile_%d_%d" % [tile.grid_position.x, tile.grid_position.y]
+			if dd <= 14:
+				vis.append(tid)
+			elif dd <= 30:
+				expl.append(tid)
+		view.call("set_fog_of_war_state", {"mode": "unexplored_blackout" if fog_mode == "blackout" else "known_terrain", "team_id": "l4n",
+			"visible_tile_ids": vis, "explored_tile_ids": expl, "visibility_revision": 1})
+		for i in 20:
+			await process_frame
+		print("INFO nebel=", fog_mode, " sichtbar=", vis.size(), " erkundet=", expl.size())
 
 	if _want("satellite"):
 		var centre: Vector2 = HEX.axial_to_plane(view.call("_world_to_grid_float", FOCUS_L0))

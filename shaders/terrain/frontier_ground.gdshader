@@ -135,6 +135,12 @@ uniform vec4 l4_haze_rect = vec4(0.0);
 uniform vec3 l4_haze_color : source_color = vec3(0.705, 0.45, 0.362);
 uniform vec2 l4_haze_range = vec2(14.0, 62.0);
 uniform float l4_haze_strength : hint_range(0.0, 1.0) = 0.0;
+// Paket L4n: Nebel des Krieges setzt sich im Ring fort. Ring = "nie gesehen": Farbe und Staerke wie der Nebelton am Kartenrand
+// (Staerke 0 = aus), nach aussen auf l4n_fog_far (Anteil der Staerke) abklingend, damit die Form erkennbar bleibt.
+uniform vec3 l4n_fog_color : source_color = vec3(0.02, 0.05, 0.06);
+uniform float l4n_fog_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float l4n_fog_far : hint_range(0.0, 1.0) = 1.0;
+uniform float l4n_fog_fade : hint_range(1.0, 200.0) = 40.0;
 varying vec3 ground_world_position;
 varying vec3 ground_world_normal;
 varying float ramp_incline;
@@ -1038,7 +1044,11 @@ void fragment() {
 		}
 	}
 	float l4_k = 0.0;
+	float l4n_k = 0.0;
 	if (l4_out > 0.0) {
+		// Paket L4n: erst dem Nebelton zu, dann der Dunst darueber (aussen bleibt der Ring im Hintergrundton).
+		l4n_k = l4n_fog_strength * mix(1.0, l4n_fog_far, smoothstep(0.0, l4n_fog_fade, l4_out));
+		final_albedo = mix(final_albedo, l4n_fog_color, l4n_k);
 		l4_k = smoothstep(l4_haze_range.x, l4_haze_range.y, l4_out) * l4_haze_strength;
 		final_albedo = mix(final_albedo, l4_haze_color, l4_k);
 	}
@@ -1064,6 +1074,9 @@ void fragment() {
 	}
 	if (l4_k > 0.0) {
 		EMISSION *= 1.0 - l4_k;
+	}
+	if (l4n_k > 0.0) {
+		EMISSION *= 1.0 - l4n_k;
 	}
 	ROUGHNESS = 0.96;
 	METALLIC = 0.0;

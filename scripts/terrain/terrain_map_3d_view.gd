@@ -1411,6 +1411,11 @@ var _kulisse_stats: Dictionary = {}
 var _kulisse_entries: Array = []
 var _kulisse_entry_next := 0
 var _kulisse_holder: Node3D = null
+## Paket L4n: Nebelton der Kulisse (Schluessel = Modus + Nebelstand), damit nur bei Aenderung neu getont wird.
+var _kulisse_fog_key := "\u0001"
+var _kulisse_fog_mode := "\u0001"
+var _kulisse_fog_authored := false
+var _kulisse_fog_toned := 0
 var _landscape_lod_queue: Array = []
 ## Paket L2: Wolkenschatten laufen mit eigener Uhr; flachere Sonne nur mit Landschaft und Einsatz-Stimmung.
 var _l2_cloud_time := 0.0
@@ -4862,19 +4867,79 @@ func _clear_kulisse() -> void:
 	_kulisse_entries = []
 	_kulisse_entry_next = 0
 	_kulisse_holder = null
+	_kulisse_fog_key = "\u0001"
+	_kulisse_fog_mode = "\u0001"
+	_kulisse_fog_toned = 0
 
 
-## Pro Bild: Sichtbarkeit (mit Nebel des Krieges aus: die Karte ist dort schwarz, der Ring bliebe sonst hell daneben stehen),
-## Modelle beim ersten Mal, Ring in Scheiben (hoechstens etwa 6 ms je Bild).
+## Paket L4n: Nebelton des Rings ("nie gesehen"): {"strength", "color"}; Staerke 0 = ohne Nebel. Gleiche Werte wie die Nebelflaechen
+## auf der Karte (bekannt = leichte Daempfung, sonst schwarz), damit am Kartenrand keine Kante steht.
+func _kulisse_ring_fog_tone() -> Dictionary:
+	if not _is_fog_of_war_visual_filter_active():
+		return {"strength": 0.0, "color": FOW_KNOWN_DIM_COLOR}
+	if _fog_of_war_mode == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.MODE_KNOWN_TERRAIN:
+		var known: Color = Color(0.35, 0.22, 0.12, 0.08) if is_instance_valid(_authored_visual_layout_root) else FOW_KNOWN_DIM_COLOR
+		return {"strength": known.a, "color": known}
+	return {"strength": FOW_UNKNOWN_BLACK_COLOR.a, "color": FOW_UNKNOWN_BLACK_COLOR}
+
+
+## Paket L4n: Nebelanteil einer Landmarke = Nebelzustand ihres Feldes (sichtbar 0, bekannt/erkundet gedaempft, unbekannt schwarz).
+func _kulisse_landmark_fog(cell: Vector2i) -> float:
+	var tile = _terrain_map_data.get_tile_at_grid(cell) if _terrain_map_data != null else null
+	if tile == null:
+		return 0.0
+	match _get_fow_tile_state(tile):
+		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_KNOWN:
+			return (Color(0.35, 0.22, 0.12, 0.08) if is_instance_valid(_authored_visual_layout_root) else FOW_KNOWN_DIM_COLOR).a
+		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_EXPLORED:
+			return FOW_EXPLORED_DIM_COLOR.a
+		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_UNKNOWN:
+			return FOW_UNKNOWN_BLACK_COLOR.a
+	return 0.0
+
+
+func _tone_kulisse_root(root: Node3D, ring_strength: float) -> void:
+	var fog := 0.0
+	if root.has_meta("kulisse_dist"):
+		fog = FRONTIER_ART_PROFILE_SCRIPT.l4n_fog_for_distance(ring_strength, float(root.get_meta("kulisse_dist")))
+	elif root.has_meta("kulisse_cell"):
+		fog = _kulisse_landmark_fog(Vector2i(root.get_meta("kulisse_cell")))
+	for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
+		(mesh_node as MeshInstance3D).set_instance_shader_parameter("l4n_fog", fog)
+
+
+## Paket L4n: Nebel des Krieges auf Ring, ferne Felsen und Landmarken (nur Darstellung). Aenderung des Nebelstands: alles neu tonen;
+## sonst nur die seit dem letzten Mal neu gebauten Modelle.
+func _update_kulisse_fog() -> void:
+	if _kulisse_holder == null or not is_instance_valid(_kulisse_holder):
+		return
+	var authored := is_instance_valid(_authored_visual_layout_root)
+	var changed := _fog_of_war_mode != _kulisse_fog_mode or _fog_of_war_state_signature != _kulisse_fog_key or authored != _kulisse_fog_authored
+	var count := _kulisse_holder.get_child_count()
+	if not changed and _kulisse_fog_toned >= count:
+		return
+	var tone: Dictionary = _kulisse_ring_fog_tone()
+	if changed:
+		_kulisse_fog_mode = _fog_of_war_mode
+		_kulisse_fog_key = _fog_of_war_state_signature
+		_kulisse_fog_authored = authored
+		_kulisse_fog_toned = 0
+		if _frontier_art_enabled and _frontier_art_profile != null:
+			_frontier_art_profile.set_landscape_fog(float(tone["strength"]), Color(tone["color"]))
+		_request_viewport_redraw()
+	for index in range(_kulisse_fog_toned, count):
+		_tone_kulisse_root(_kulisse_holder.get_child(index) as Node3D, float(tone["strength"]))
+	_kulisse_fog_toned = count
+
+
+## Pro Bild: Modelle beim ersten Mal, Ring in Scheiben (hoechstens etwa 6 ms je Bild), Nebelton. Die Kulisse bleibt auch mit
+## Nebel des Krieges sichtbar (Paket L4n), nur abgedunkelt.
 func _update_kulisse() -> void:
 	if not is_instance_valid(_kulisse_root):
 		return
-	var shown := not _is_fog_of_war_visual_filter_active()
-	if _kulisse_root.visible != shown:
-		_kulisse_root.visible = shown
+	if not _kulisse_root.visible:
+		_kulisse_root.visible = true
 		_request_viewport_redraw()
-	if not shown:
-		return
 	var field = _landscape_field
 	if field == null:
 		return
@@ -4924,6 +4989,7 @@ func _update_kulisse() -> void:
 				changed = true
 			if Time.get_ticks_usec() >= until:
 				break
+	_update_kulisse_fog()
 	if changed:
 		_request_viewport_redraw()
 

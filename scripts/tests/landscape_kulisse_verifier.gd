@@ -9,7 +9,7 @@ extends SceneTree
 ## 4. Ferne Felsen im Ring (Abstand 16 bis 56 Felder vom Kartenrand), Staub-Shader auf allen Kulissen-Felsen.
 ## 5. Dreiecke ganze Karte (Uebersicht) plus Ring plus Landmarken/Felsen <= 1,5 Mio.
 ## 6. Schalter aus = kein Ring, keine Landmarken (Feld ohne Kulisse; Ansicht mit Landschaft aus; Ansicht mit SB_L4_KULISSE=0).
-## 7. Ansicht (Ground_Mission02_128x128, Landschaft an): Kulisse da, Ring in Scheiben fertig, Dunst im Material an, Nebel des Krieges blendet aus.
+## 7. Ansicht (Ground_Mission02_128x128, Landschaft an): Kulisse da, Ring in Scheiben fertig, Dunst im Material an, Nebel des Krieges (L4n): Kulisse bleibt sichtbar, Ring und Landmarken im Nebelton.
 ## Ausgabe: LANDSCAPE_KULISSE passed=N failed=M
 const FIELD = preload("res://scripts/terrain/landscape_height_field.gd")
 const RING = preload("res://scripts/terrain/landscape_ring.gd")
@@ -332,6 +332,32 @@ func _owner_is_ring(node: Node, top: Node) -> bool:
 	return false
 
 
+## Paket L4n: Nebelanteil (Instanz-Parameter l4n_fog) der Landmarke auf dem Feld cell; -1 = nicht gefunden.
+func _lm_fog(holder: Node, cell: Vector2i) -> float:
+	if holder == null:
+		return -1.0
+	for node in holder.get_children():
+		if node.has_meta("kulisse_cell") and Vector2i(node.get_meta("kulisse_cell")) == cell:
+			for mesh_node in node.find_children("*", "MeshInstance3D", true, false):
+				return float((mesh_node as MeshInstance3D).get_instance_shader_parameter("l4n_fog"))
+	return -1.0
+
+
+## Paket L4n: kleinster und groesster Nebelanteil der fernen Felsen (x = klein, y = gross); (-1, -1) = keine.
+func _rock_fog_range(holder: Node) -> Vector2:
+	var lo := 2.0
+	var hi := -1.0
+	if holder == null:
+		return Vector2(-1.0, -1.0)
+	for node in holder.get_children():
+		if node.has_meta("kulisse_dist"):
+			for mesh_node in node.find_children("*", "MeshInstance3D", true, false):
+				var f := float((mesh_node as MeshInstance3D).get_instance_shader_parameter("l4n_fog"))
+				lo = minf(lo, f)
+				hi = maxf(hi, f)
+	return Vector2(lo, hi) if hi >= 0.0 else Vector2(-1.0, -1.0)
+
+
 func _make_view(map) -> Node:
 	var view = VIEW.new()
 	root.add_child(view)
@@ -372,12 +398,56 @@ func _view_checks(map) -> void:
 			var aabb: AABB = (block as MeshInstance3D).mesh.get_aabb()
 			worst_y = maxf(worst_y, aabb.end.y)
 	_check(worst_y < float(field.max_level) * float(field.height_step) + 6.0, "Ansicht: Ring bleibt unter der hoechsten Karte + 6 (%.2f)" % worst_y)
-	# Nebel des Krieges blendet die Kulisse aus
-	view.call("set_fog_of_war_state", {"mode": "unexplored_blackout", "team_id": "l4", "visible_tile_ids": PackedStringArray(), "explored_tile_ids": PackedStringArray(), "visibility_revision": 1})
+	# Paket L4n: Nebel des Krieges laesst die Kulisse sichtbar, aber im Nebelton (Ring "nie gesehen", Landmarke wie ihr Feld)
+	var snap_plan: Dictionary = view.call("get_kulisse_debug_snapshot")
+	var lm_cell := Vector2i.ZERO
+	var plan_lm: Array = Array(snap_plan.get("plan_landmarks", []))
+	if not plan_lm.is_empty():
+		lm_cell = Vector2i(Dictionary(plan_lm[0])["cell"])
+	var lm_id := "tile_%d_%d" % [lm_cell.x, lm_cell.y]
+	var holder: Node = kulisse_node.get_node_or_null("Modelle")
+	var rev := 0
+	# aus: kein Nebelton
+	_check(is_zero_approx(float(material.get_shader_parameter("l4n_fog_strength"))), "Nebel L4n: ohne Nebel Staerke 0 im Bodenmaterial")
+	_check(is_zero_approx(_lm_fog(holder, lm_cell)), "Nebel L4n: ohne Nebel Landmarke ohne Nebelton")
+	# blackout, nichts sichtbar: Ring schwarz, Landmarke schwarz, ferne Felsen im Nebel
+	rev += 1
+	view.call("set_fog_of_war_state", {"mode": "unexplored_blackout", "team_id": "l4", "visible_tile_ids": PackedStringArray(), "explored_tile_ids": PackedStringArray(), "visibility_revision": rev})
 	for i in 10:
 		await process_frame
 	var snap3: Dictionary = view.call("get_kulisse_debug_snapshot")
-	_check(not bool(snap3.get("visible", true)), "Ansicht: mit Nebel des Krieges ist die Kulisse ausgeblendet")
+	_check(bool(snap3.get("visible", false)), "Nebel L4n: mit Nebel des Krieges bleibt die Kulisse sichtbar")
+	_check(float(material.get_shader_parameter("l4n_fog_strength")) >= 0.99, "Nebel L4n: Unerforscht: Ring im Nebelton (Staerke %.2f)" % float(material.get_shader_parameter("l4n_fog_strength")))
+	_check(absf(_lm_fog(holder, lm_cell) - 1.0) < 0.001, "Nebel L4n: Unerforscht: Landmarke schwarz wie ihr Feld")
+	var rock_fog := _rock_fog_range(holder)
+	_check(rock_fog.y > 0.7 and rock_fog.x > 0.7, "Nebel L4n: Unerforscht: ferne Felsen im Nebel (%.2f bis %.2f)" % [rock_fog.x, rock_fog.y])
+	# blackout, Landmarken-Feld sichtbar: Landmarke normal, Ring bleibt "nie gesehen"
+	rev += 1
+	view.call("set_fog_of_war_state", {"mode": "unexplored_blackout", "team_id": "l4", "visible_tile_ids": PackedStringArray([lm_id]), "explored_tile_ids": PackedStringArray(), "visibility_revision": rev})
+	for i in 10:
+		await process_frame
+	_check(is_zero_approx(_lm_fog(holder, lm_cell)), "Nebel L4n: Feld sichtbar: Landmarke aufgedeckt (normal)")
+	_check(float(material.get_shader_parameter("l4n_fog_strength")) >= 0.99, "Nebel L4n: Feld sichtbar: Ring bleibt im Nebelton")
+	# blackout, Feld erkundet: gedaempft wie das Feld
+	rev += 1
+	view.call("set_fog_of_war_state", {"mode": "unexplored_blackout", "team_id": "l4", "visible_tile_ids": PackedStringArray(), "explored_tile_ids": PackedStringArray([lm_id]), "visibility_revision": rev})
+	for i in 10:
+		await process_frame
+	_check(absf(_lm_fog(holder, lm_cell) - 0.62) < 0.001, "Nebel L4n: Feld erkundet: Landmarke gedaempft (%.2f)" % _lm_fog(holder, lm_cell))
+	# bekanntes Gelaende (Standard): leichte Daempfung wie auf der Karte
+	rev += 1
+	view.call("set_fog_of_war_state", {"mode": "known_terrain", "team_id": "l4", "visible_tile_ids": PackedStringArray(), "explored_tile_ids": PackedStringArray(), "visibility_revision": rev})
+	for i in 10:
+		await process_frame
+	var known_strength := float(material.get_shader_parameter("l4n_fog_strength"))
+	_check(known_strength > 0.05 and known_strength < 0.4, "Nebel L4n: Bekanntes Gelaende: Ring leicht gedaempft (%.2f)" % known_strength)
+	_check(absf(_lm_fog(holder, lm_cell) - known_strength) < 0.001, "Nebel L4n: Bekanntes Gelaende: Landmarke im selben Ton wie der Ring")
+	# wieder aus: alles wie vorher
+	rev += 1
+	view.call("set_fog_of_war_state", {"mode": "off", "team_id": "l4", "visible_tile_ids": PackedStringArray(), "explored_tile_ids": PackedStringArray(), "visibility_revision": rev})
+	for i in 10:
+		await process_frame
+	_check(is_zero_approx(float(material.get_shader_parameter("l4n_fog_strength"))) and is_zero_approx(_lm_fog(holder, lm_cell)) and is_zero_approx(_rock_fog_range(holder).y), "Nebel L4n: Nebel wieder aus: Ring, Landmarke, ferne Felsen ohne Nebelton")
 	view.queue_free()
 	for i in 5:
 		await process_frame
