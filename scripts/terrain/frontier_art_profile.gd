@@ -225,13 +225,18 @@ const L2_SUN_PITCH_DEGREES := 35.0   # Paket A2 Runde 1: 38 -> 35 (Auftrag "etwa
 ## Runde 4 (Stellschraube 2): Gierung -10 - Sonne vorn links (im Bild links, zur Kamera hin): Vorderseite hell, rechte
 ## Seitenflaechen im Schatten (< 25 %), Schatten fallen nach rechts (leicht nach oben) wie im Zielbild.
 const L2_SUN_YAW_DEGREES := -10.0
-const A2_LANDSCAPE_AMBIENT_ENERGY := 0.38   # Einsatz sonst 0,60 (R3 0,44: rechte Wand 26 %)
-const A2_LANDSCAPE_SUN_ENERGY := 1.10       # Runde 4: Sonne etwas staerker (sonst 0,98), damit Boden und Vorderseite hell bleiben
+## Runde 5: Schatten am Boden war nur 0,67 x Licht (z34) -> weniger Himmelslicht, staerkere Sonne (R4 0,38 / 1,10).
+const A2_LANDSCAPE_AMBIENT_ENERGY := 0.15   # Einsatz sonst 0,60 (R3 0,44: rechte Wand 26 %; 0,26: Schatten noch 0,67 x Licht)
+const A2_LANDSCAPE_SUN_ENERGY := 1.30      # Sonne staerker (sonst 0,98), damit Boden und Vorderseite hell bleiben
 const A2_LANDSCAPE_WALL_BOUNCE := 0.05      # Anteil des warmen Rueckscheins (1 = bisher; R3 0,45: rechte Wand 33 %, 0,15: 28 %)
 ## Runde 3 (Stellschraube 1/6): ruhigere Wand - wenige breite, blassere Baender, weniger Kacheltextur (L1: 0,55 / 0,35).
 const A2_WALL_CALM := 1.0
 ## Runde 4: Schattenseite der Wand dunkler/erdiger (Albedo x0,62, entsaettigt); rot leuchtete sie trotz 26 % Helligkeit.
 const A2_SHADE_SIDE := 1.0
+## Runde 5 (Stellschraube 2): Schlagschatten kraeftig und hart; (Stellschraube 5/6) Ebene ohne Fleckteppich, Duenen.
+const A2_SHADOW_OPACITY := 0.96
+const A2_SHADOW_BLUR := 0.8
+const A2_GROUND_UNIFY := 0.85
 const A2_BAND_STRENGTH := 0.30
 const A2_WALL_TEXTURE_MIX := 0.15
 ## Paket A2 Runde 2: Schuttfuss (Stellschraube 3) und Hochflaeche (Stellschraube 4) im Bodenshader; 0 = aus (Stand Runde 1).
@@ -309,6 +314,9 @@ func apply_landscape_light(light: DirectionalLight3D) -> void:
 	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	light.directional_shadow_blend_splits = true
 	light.light_energy = A2_LANDSCAPE_SUN_ENERGY
+	# Runde 5: harter, kraeftiger Schlagschatten (Einsatz sonst Deckkraft 0,70, Weichzeichnung 1,8).
+	light.shadow_opacity = A2_SHADOW_OPACITY
+	light.shadow_blur = A2_SHADOW_BLUR
 	# Runde 2 (Fehlerbehebung Runde 1): schraege Aknestreifen auf Boden/Platte und Streifen auf streifend beschienenen
 	# Waenden (Differenzbild Schatten an/aus) -> groessere Versaetze.
 	light.shadow_bias = A2_SHADOW_BIAS
@@ -410,6 +418,7 @@ func landscape_material() -> ShaderMaterial:
 	material.set_shader_parameter("landscape_wall_texture_mix", A2_WALL_TEXTURE_MIX)
 	material.set_shader_parameter("a2_wall_calm", A2_WALL_CALM)
 	material.set_shader_parameter("a2_shade_side", A2_SHADE_SIDE)
+	material.set_shader_parameter("a2_ground_unify", A2_GROUND_UNIFY)
 	# Paket L2: jeder Punkt einzeln (siehe oben); 0 = aus.
 	material.set_shader_parameter("l2_normal_strength", L2_NORMAL_STRENGTH if l2_point_on(1) else 0.0)
 	material.set_shader_parameter("l2_height_color", L2_HEIGHT_COLOR if l2_point_on(3) else 0.0)

@@ -152,6 +152,10 @@ uniform float a2_crack_cell = 3.6;      // Welteinheiten je Platte (Muster 6 bis
 uniform float a2_crack_strength = 0.45;
 uniform float a2_wall_calm : hint_range(0.0, 1.0) = 0.0;
 uniform float a2_shade_side : hint_range(0.0, 1.0) = 0.0;
+uniform float a2_ground_unify : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 a2_ground_tint = vec3(0.70, 0.33, 0.17);        // sRGB-Anteile, rostorange
+uniform vec3 a2_ground_tint_light = vec3(0.80, 0.42, 0.21);  // goldorange
+uniform float a2_ground_luma = 0.15;                         // mittlere Albedo-Helligkeit (linear) der Kacheln
 
 float patch_hash(vec2 p) {
 	// Integer lattice hashing keeps shared corners identical after GPU inlining.
@@ -802,6 +806,32 @@ void fragment() {
 			final_albedo = mix(final_albedo, sediment_color.rgb * mix(0.86, 1.02, region), low_sand * lowland * 0.34 * hk * (1.0 - l2_calm));
 		} else {
 			final_albedo *= mix(0.93, 1.0 + landscape_height_light, smoothstep(0.05, 0.85, landscape_info.a));
+		}
+		if (a2_ground_unify > 0.0) {
+			// Paket A2 Runde 5 (Stellschraube 5/6): Ebene ohne Fleckteppich. Farbton einheitlich orange-gold (Zielbild
+			// b5522b/d86330), Helligkeit der Kacheln nur gedaempft uebernommen; dazu grosse Duenenwellen (3-8 Einheiten),
+			// feine Rippel und Steinchen. Nicht auf Strasse, Pfad, Wand, Hochflaeche.
+			vec2 a2_g = ground_world_position.xz;
+			float a2_low = 1.0 - smoothstep(0.15, 0.45, landscape_info.a);
+			float a2_k = min(a2_ground_unify, 1.0) * a2_low * (1.0 - tile_road) * (1.0 - smoothstep(0.05, 0.35, tile_sand)) * smoothstep(0.55, 0.85, ln.y);
+			if (a2_k > 0.001) {
+				float a2_gl = dot(final_albedo, vec3(0.2126, 0.7152, 0.0722));
+				float a2_ratio = pow(clamp(a2_gl / a2_ground_luma, 0.4, 2.5), 0.35);
+				// Zwei Farbtoene (rostorange / goldorange) in sehr grossen, weichen Feldern statt der Bodenart-Flecken.
+				float a2_gold = smoothstep(0.30, 0.75, broad_patch(a2_g * 0.045 + vec2(3.0, 17.0)));
+				vec3 a2_base = pow(mix(a2_ground_tint, a2_ground_tint_light, a2_gold), vec3(tint_gamma));
+				// Duenen: Wellen quer zum Wind (Wind von links oben), Kamm-Lage verwellt; Luv heller, Lee dunkler.
+				vec2 a2_wind = normalize(vec2(0.82, 0.57));
+				float a2_ph = dot(a2_g, a2_wind) / 5.2 + (broad_patch(a2_g * 0.09 + vec2(5.0, 1.0)) - 0.5) * 2.4
+					+ (broad_patch(vec2(dot(a2_g, vec2(-a2_wind.y, a2_wind.x)) * 0.12, 3.0)) - 0.5) * 1.6;
+				float a2_f = fract(a2_ph);
+				float a2_dune = smoothstep(0.0, 0.72, a2_f) - smoothstep(0.72, 1.0, a2_f);   // langsam hoch, steil hinunter
+				float a2_dk = smoothstep(0.25, 0.65, broad_patch(a2_g * 0.06 + vec2(11.0, 4.0)));   // Duenenfelder
+				float a2_rip = sin(dot(a2_g, a2_wind) * 14.0 + broad_patch(a2_g * 0.8) * 6.0) * detail_visibility(a2_g * 2.2);
+				float a2_peb = smoothstep(0.84, 0.93, broad_patch(a2_g * 11.0 + vec2(2.0, 7.0))) * detail_visibility(a2_g * 11.0);
+				float a2_v = a2_ratio * (1.0 + (a2_dune - 0.5) * 0.30 * a2_dk * (1.0 - 0.55 * l2_calm) + a2_rip * 0.035 * (1.0 - l2_calm)) * (1.0 - 0.28 * a2_peb);
+				final_albedo = mix(final_albedo, a2_base * a2_v, a2_k);
+			}
 		}
 		vec3 wall_albedo = landscape_wall_albedo(ground_world_position, ln, region, patch, tint_gamma);
 		// Kachel 04 seitlich (wie K1): Gradienten im gleichfoermigen Ablauf, Abfragen hinter Gewichten.
