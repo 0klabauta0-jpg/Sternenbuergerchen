@@ -1,0 +1,34 @@
+{
+	"schema_version": 1,
+	"note": "N3 (29.11.2026, Bjoern: Aussenposten betretbar, Dach aus, sobald eine eigene Figur drin ist). Je Modell (Pfad wie in place_presentation): footprint_local_m = Grundriss im Modellrahmen der Godot-Szene [x_min, x_max, z_min, z_max] (Rohmass der GLB, vor scale), door_local_m = Mitte der Tuer/des Tores im Modellrahmen [x, z] auf der Aussenwand, door_normal_local = Richtung nach draussen. interior=true: Wandfelder gesperrt (Weg und Sicht), Tuer- und Innenfelder begehbar und sichtfrei, Zugang vor der Tuer wird freigemacht. interior=false: nur Haken (Gebaeude ohne Innenleben bleiben ganz gesperrt wie bisher bzw. wie E4b). wall_inset = Abstand (Einheiten) von der Grundriss-Kante nach innen, ab dem ein Feld Innenfeld ist; wall_outset = Rand nach aussen, der als Wand zaehlt (dicht gegen Abkuerzungen durch die Wand). floor_local_m = Hoehe des Innenbodens im Modellrahmen (Blender-Strahl von oben, haeufigste Trefferhoehe); das Gebaeude wird um floor_local_m x scale abgesenkt, damit Figuren im Innenraum auf dem Boden stehen (Standhoehe = Gelaende). roof_node = Name des Dach-Knotens im Modell (wird ausgeblendet, solange eine eigene Figur in der Grundflaeche steht).",
+	"wall_inset": 0.5,
+	"wall_outset": 0.5,
+	"own_team_fallback": "team_alpha",
+	"entries": [
+		{
+			"id": "lager_werkstatt",
+			"model": "res://art/tripo_models_20261124/basis_lager_werkstatt_01_geschlossen.glb",
+			"interior": true,
+			"roof_node": "Dach",
+			"footprint_local_m": [-4.045, 4.045, -8.0, 8.0],
+			"floor_local_m": 0.61,
+			"door_local_m": [0.0, 8.0],
+			"door_normal_local": [0.0, 1.0],
+			"door_note": "Rolltor mit Rampe an der Stirnseite (Blender -Y = Godot +Z), im Vorschaubild abgelesen"
+		},
+		{
+			"id": "home_pod",
+			"model": "res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb",
+			"interior": true,
+			"roof_node": "Dach",
+			"footprint_local_m": [-0.5, 0.5, -0.438, 0.438],
+			"floor_local_m": 0.066,
+			"door_local_m": [0.0, 0.438],
+			"door_normal_local": [0.0, 1.0],
+			"door_note": "Tuer mit Stufen an der Laengsseite (Blender -Y = Godot +Z), im Vorschaubild abgelesen; Pod ist nicht in Metern (Rohmass 1,0 x 0,88)"
+		},
+		{"id": "templer_posten", "model": "res://art/tripo_models_20261124/aussenposten_templer_posten_01.glb", "interior": false, "roof_node": "Dach", "note": "noch kein Innenleben: bleibt ganz gesperrt (E4b), Haken fuer spaeter"},
+		{"id": "shady_lab", "model": "res://art/tripo_models_20261124/aussenposten_shady_lab_01.glb", "interior": false, "roof_node": "Dach", "note": "noch kein Innenleben: bleibt ganz gesperrt (E4b), Haken fuer spaeter"},
+		{"id": "muellers_farm", "model": "res://art/tripo_models_20261124/aussenposten_muellers_farm_01.glb", "interior": false, "roof_node": "Dach", "note": "noch kein Innenleben: bleibt ganz gesperrt (E4b), Haken fuer spaeter"}
+	]
+}

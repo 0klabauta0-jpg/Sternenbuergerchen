@@ -81,10 +81,11 @@ func run() -> void:
 	for prop: Dictionary in presentation.get("props", []):
 		var path := String(prop.get("path", ""))
 		if not ResourceLoader.exists(path): missing.append(path)
-		if path.contains("windbruch_kit_20261114"): kit += 1
+		# N3 29.11.: Bausatz-Teile sind jetzt die neuen Tripo-Modelle (staubig, "dust": true)
+		if bool(prop.get("dust", false)): kit += 1
 		else: existing += 1
 	check(missing.is_empty(), "every placed model exists (%s)" % str(missing))
-	check(kit > 20 and existing >= 1, "kit pieces plus existing project models (%d / %d)" % [kit, existing])
+	check(kit > 20 and existing >= 1, "new Tripo pieces plus remaining project models (%d / %d)" % [kit, existing])
 	check(Array(presentation.get("pads", [])).size() == 2, "two landing pads")
 	for pad: Dictionary in presentation.get("pads", []):
 		var flat := true

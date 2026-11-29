@@ -1,0 +1,8 @@
+{
+	"source": "Tripo-Lieferung Assets/Trip/cutless_wrack/cutless_wrack.glb (28.11.2026)",
+	"converted": "29.11.2026, Blender 5.1 kopflos: Teile verbunden, Unterkante y=0, Mitte im Ursprung, gleichmaessig auf 24 m Laenge skaliert, GLB mit eingebetteter Textur (2048)",
+	"models": {
+		"cutless_wrack_01.glb": {"size_m": [15.39, 24.0, 7.75], "tris": 16522, "use": "Transporterwrack der Satelliten-Karte (Requisite freighter_hull), scale 0.2908, leicht schraeg und 0,25 eingesunken"}
+	},
+	"replaces": "Assets/curated/absturz_kit_20261114/ab_freighter_hull.glb (N3)"
+}

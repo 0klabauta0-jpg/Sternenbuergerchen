@@ -17,6 +17,7 @@ const SIMULATION: GDScript = preload("res://scripts/core/simulation_root.gd")
 const PATHFINDER: GDScript = preload("res://scripts/terrain/terrain_pathfinder.gd")
 const LOS_SYSTEM: GDScript = preload("res://scripts/core/los_system.gd")
 const HEX: GDScript = preload("res://scripts/terrain/hex_grid.gd")
+const INNENRAUM: GDScript = preload("res://scripts/terrain/gebaeude_innenraum.gd")
 const CATALOG_PATH: String = "res://data/frontier_building_visual_catalog.json"
 const EXPECTED_IDS: PackedStringArray = ["muellers_farm", "shady_lab", "templanon"]
 const HULL_TOLERANCE: float = 0.001
@@ -245,9 +246,21 @@ func _check_outpost(entry: Dictionary) -> void:
 	_check(after_blocked == hull_cells.size() and after_walkable_free == 0, "%s: nachher %d von %d Feldern gesperrt (Weg und Sicht)" % [id, after_blocked, hull_cells.size()])
 	# Karte unveraendert, Rand unveraendert
 	var outside_changed: int = 0
+	# N3 29.11.: begehbare Gebaeude (gebaeude_innenraum.gd) aendern Felder in ihrer eigenen Umgebung; die prueft gebaeude_innenraum_verifier
+	var interior_areas: Array = []
+	var cell_size: float = BLOCKING.cell_size()  # einmal lesen (liest sonst je Feld die Zuordnungsdatei)
+	for building in INNENRAUM.buildings(map_data.call("get_place_presentation")):
+		if bool(Dictionary(Dictionary(building).entry).get("interior", false)):
+			interior_areas.append(INNENRAUM.plane_rect(Dictionary(building), 4.0))
 	for tile in map_data.call("get_tiles"):
 		var reg_tile = registry.call("get_tile_at_grid", tile.grid_position)
 		if reg_tile == null or hull_cells.has(Vector2i(tile.grid_position)):
+			continue
+		var tile_plane: Vector2 = HEX.axial_to_plane(Vector2(tile.grid_position)) * cell_size
+		var in_interior_area: bool = false
+		for area in interior_areas:
+			in_interior_area = in_interior_area or Rect2(area).has_point(tile_plane)
+		if in_interior_area:
 			continue
 		if bool(tile.walkable) != bool(reg_tile.walkable) or bool(tile.blocks_los) != bool(reg_tile.blocks_los) or int(tile.object_height) != int(reg_tile.object_height):
 			outside_changed += 1
@@ -370,7 +383,12 @@ func _check_outpost(entry: Dictionary) -> void:
 	var reach_lost: int = 0
 	for cell in reach_before:
 		if not reach_after.has(cell) and not hull_cells.has(cell):
-			reach_lost += 1
+			var cell_plane: Vector2 = HEX.axial_to_plane(Vector2(cell)) * cell_size
+			var in_interior_area: bool = false
+			for area in interior_areas:
+				in_interior_area = in_interior_area or Rect2(area).has_point(cell_plane)
+			if not in_interior_area:
+				reach_lost += 1
 	_check(reach_lost == 0, "%s: ausser der Grundflaeche selbst geht kein Feld der erreichbaren Flaeche verloren (%d)" % [id, reach_lost])
 	print("INFO: ", id, " kleinster Abstand eines Punktes zur Huellenkante: ", snappedf(min_gap, 0.01))
 	control.free()
