@@ -1,14 +1,17 @@
 extends RefCounted
 ## Small cached app theme; does not alter the surrounding game or personnel UI.
-const BODY: FontFile = preload("res://Assets/curated/smart_mobile_fonts/Rajdhani-Medium.ttf")
-const HEADING: FontFile = preload("res://Assets/curated/smart_mobile_fonts/Rajdhani-SemiBold.ttf")
-const INK := Color("08151e")
-const PANEL := Color("10242d")
-const TEXT := Color("e0edf0")
-const MUTED := Color("9fbac5")
-const AMBER := Color("edbb6c")
-const PRIMARY_FILL := Color("b6833f")
-const DISABLED_TEXT := Color("d9c9a8")
+## Seit Paket O1 (29.11.2026): Farben und Schriften nur aus UiTokens (Barlow / Barlow Condensed statt Rajdhani).
+## Alt -> Aufgabe: INK 08151e -> INK | PANEL 10242d -> SURFACE_1 | TEXT e0edf0 -> TEXT | MUTED 9fbac5 -> TEXT_MUTED
+## AMBER edbb6c -> AMBER | PRIMARY_FILL b6833f -> AMBER | DISABLED_TEXT d9c9a8 -> TEXT_MUTED (TEXT_DISABLED reicht auf dem Hauptknopf nicht fuer 4,5 : 1)
+static var BODY: Font = UiTokens.font_body(UiTokens.WEIGHT_MEDIUM)
+static var HEADING: Font = UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD)
+const INK: Color = UiTokens.INK
+const PANEL: Color = UiTokens.SURFACE_1
+const TEXT: Color = UiTokens.TEXT
+const MUTED: Color = UiTokens.TEXT_MUTED
+const AMBER: Color = UiTokens.AMBER
+const PRIMARY_FILL: Color = UiTokens.AMBER
+const DISABLED_TEXT: Color = UiTokens.TEXT_MUTED
 const BACKGROUNDS = preload("res://scripts/assets/background_image_catalog.gd")
 static var _pictures: Dictionary = {}
 static var _theme: Theme
@@ -18,24 +21,24 @@ static func box(id: String = "panel") -> StyleBoxFlat:
 	if _styles.has(id): return _styles[id]
 	var style := StyleBoxFlat.new()
 	style.bg_color = INK if id == "shell" else PANEL
-	style.border_color = Color("31525f")
+	style.border_color = UiTokens.LINE
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(1)
 	style.content_margin_left = 10
 	style.content_margin_right = 10
 	style.content_margin_top = 5
 	style.content_margin_bottom = 5
-	if id == "hover": style.bg_color = Color("1b3944")
-	if id == "pressed": style.bg_color = Color("294650"); style.border_color = AMBER
+	if id == "hover": style.bg_color = UiTokens.SURFACE_3; style.border_color = AMBER
+	if id == "pressed": style.bg_color = UiTokens.SURFACE_2; style.border_color = AMBER
 	if id == "focus": style.bg_color = Color.TRANSPARENT; style.border_color = AMBER; style.set_border_width_all(2)
 	if id == "primary": style.bg_color = PRIMARY_FILL; style.border_color = AMBER
 	# Hauptknopf: dieselbe Farbe in allen Zustaenden (hover heller, pressed dunkler, disabled entsaettigt), nie das graublaue Standardfeld.
 	if id == "primary_hover": style.bg_color = PRIMARY_FILL.lightened(0.14); style.border_color = AMBER.lightened(0.2)
 	# Gedrueckt: nur so viel dunkler, dass die dunkle Schrift mit mindestens 4,5 : 1 lesbar bleibt (der Rand zeigt den Druck zusaetzlich).
-	if id == "primary_pressed": style.bg_color = PRIMARY_FILL.darkened(0.08); style.border_color = Color("fff0c0"); style.set_border_width_all(2)
-	# Gesperrt: dunkle, entsaettigte Flaeche im Farbton des Knopfes mit heller Schrift (DISABLED_TEXT), Kontrast mindestens 4,5 : 1.
-	if id == "primary_disabled": style.bg_color = Color.from_hsv(PRIMARY_FILL.h, PRIMARY_FILL.s * 0.4, PRIMARY_FILL.v * 0.48); style.border_color = Color.from_hsv(AMBER.h, AMBER.s * 0.35, AMBER.v * 0.6)
-	if id == "primary_focus": style.bg_color = Color.TRANSPARENT; style.border_color = Color("fff0c0"); style.set_border_width_all(2)
+	if id == "primary_pressed": style.bg_color = PRIMARY_FILL.darkened(0.08); style.border_color = AMBER.lightened(0.4); style.set_border_width_all(2)
+	# Gesperrt: dunkle, entsaettigte Flaeche im Farbton des Knopfes (aus AMBER abgeleitet) mit Schrift TEXT_MUTED, Kontrast mindestens 4,5 : 1.
+	if id == "primary_disabled": style.bg_color = Color.from_hsv(PRIMARY_FILL.h, PRIMARY_FILL.s * 0.4, PRIMARY_FILL.v * 0.3); style.border_color = UiTokens.LINE
+	if id == "primary_focus": style.bg_color = Color.TRANSPARENT; style.border_color = AMBER.lightened(0.4); style.set_border_width_all(2)
 	_styles[id] = style
 	return style
 
@@ -49,14 +52,14 @@ static func get_theme() -> Theme:
 		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 			_theme.set_stylebox(state, type, box(state))
 		_theme.set_color("font_color", type, TEXT)
-		_theme.set_color("font_disabled_color", type, Color("788e98"))
+		_theme.set_color("font_disabled_color", type, UiTokens.TEXT_DISABLED)
 	_theme.set_stylebox("panel", "PanelContainer", box())
 	_theme.set_stylebox("panel", "Tree", box("shell"))
 	_theme.set_stylebox("selected", "Tree", box("pressed"))
 	_theme.set_stylebox("selected_focus", "Tree", box("pressed"))
 	_theme.set_stylebox("focus", "Tree", box("focus"))
 	_theme.set_color("font_color", "Tree", TEXT)
-	_theme.set_color("font_selected_color", "Tree", Color.WHITE)
+	_theme.set_color("font_selected_color", "Tree", TEXT)
 	_theme.set_constant("v_separation", "Tree", 8)
 	_theme.set_constant("h_separation", "Tree", 5)
 	return _theme

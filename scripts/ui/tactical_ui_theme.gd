@@ -1,20 +1,29 @@
 class_name TacticalUITheme
 extends RefCounted
+## Gemeinsames Godot-Theme der Oberfläche. Seit Paket O1 (29.11.2026) kommen alle Farben und Schriften aus UiTokens.
+## Die COLOR_*-Namen bleiben als Aliase, damit alle Aufrufer weiter kompilieren.
 
-const COLOR_PANEL := Color("071f29")
-const COLOR_PANEL_ALT := Color("102f3b")
-const COLOR_PANEL_SELECTED := Color("092630")
-const COLOR_BORDER := Color("2e7b8a")
-const COLOR_BORDER_SELECTED := Color("ffd348")
-const COLOR_TEXT := Color("f4f2e9")
-const COLOR_TEXT_MUTED := Color("a8c0ca")
-const COLOR_TEXT_DARK := Color("07202a")
-const COLOR_ACCENT := Color("29e1e7")
-const COLOR_SUCCESS := Color("37d9bf")
-const COLOR_WARNING := Color("ffd348")
-const COLOR_DANGER := Color("f47572")
-const COLOR_NEUTRAL := Color("8caab8")
-const HEADING_FONT_PATH: String = "res://Assets/curated/ui_native_r4/BarlowCondensed-Bold.ttf"
+# Alt -> Aufgabe: PANEL 071f29 -> SURFACE_1 | PANEL_ALT 102f3b -> SURFACE_2 | PANEL_SELECTED 092630 -> INK (vertiefte Fläche)
+# BORDER 2e7b8a -> LINE | BORDER_SELECTED ffd348 -> AMBER | TEXT f4f2e9 -> TEXT | TEXT_MUTED a8c0ca -> TEXT_MUTED
+# TEXT_DARK 07202a -> INK | ACCENT 29e1e7 -> TEAL (Auskunft; Handeln und Fokus nehmen AMBER) | SUCCESS 37d9bf -> GREEN
+# WARNING ffd348 -> AMBER | DANGER f47572 -> RED | NEUTRAL 8caab8 -> TEXT_MUTED
+const COLOR_PANEL: Color = UiTokens.SURFACE_1
+const COLOR_PANEL_ALT: Color = UiTokens.SURFACE_2
+const COLOR_PANEL_SELECTED: Color = UiTokens.INK
+const COLOR_BORDER: Color = UiTokens.LINE
+const COLOR_BORDER_SELECTED: Color = UiTokens.AMBER
+const COLOR_TEXT: Color = UiTokens.TEXT
+const COLOR_TEXT_MUTED: Color = UiTokens.TEXT_MUTED
+const COLOR_TEXT_DISABLED: Color = UiTokens.TEXT_DISABLED
+const COLOR_TEXT_DARK: Color = UiTokens.INK
+const COLOR_ACCENT: Color = UiTokens.TEAL
+const COLOR_ACTION: Color = UiTokens.AMBER
+const COLOR_HOVER: Color = UiTokens.SURFACE_3
+const COLOR_SUCCESS: Color = UiTokens.GREEN
+const COLOR_WARNING: Color = UiTokens.AMBER
+const COLOR_DANGER: Color = UiTokens.RED
+const COLOR_NEUTRAL: Color = UiTokens.TEXT_MUTED
+const HEADING_FONT_PATH: String = "res://Assets/curated/ui_fonts/BarlowCondensed-SemiBold.ttf"
 const REFERENCE_PANEL_FRAME_SCRIPT: GDScript = preload("res://scripts/ui/reference_panel_frame.gd")
 
 const CORNER_RADIUS := 6
@@ -26,10 +35,10 @@ const COMPACT_ICON_SIZE := Vector2(18.0, 18.0)
 const TOOL_ICON_SIZE := Vector2(24.0, 24.0)
 const CARD_PADDING := Vector4(8.0, 6.0, 8.0, 6.0)
 const BADGE_PADDING := Vector4(7.0, 3.0, 7.0, 3.0)
-const COLOR_BUTTON_LIGHT := Color("d9dee7")
-const COLOR_BUTTON_BORDER := Color("78848d")
-const COLOR_FEEDBACK_BUBBLE_TEXT := COLOR_TEXT_DARK
-const COLOR_FEEDBACK_BUBBLE_OUTLINE := Color("edf3f6")
+const COLOR_BUTTON_LIGHT: Color = UiTokens.TEXT_MUTED
+const COLOR_BUTTON_BORDER: Color = UiTokens.LINE
+const COLOR_FEEDBACK_BUBBLE_TEXT: Color = UiTokens.INK
+const COLOR_FEEDBACK_BUBBLE_OUTLINE: Color = UiTokens.TEXT
 const FEEDBACK_BUBBLE_LABEL_FONT_SIZE := 11
 
 static var _flat_stylebox_cache: Dictionary = {}
@@ -41,18 +50,21 @@ static func get_theme() -> Theme:
 	if _native_theme != null:
 		return _native_theme
 	var result := Theme.new()
+	result.default_font = UiTokens.font_body(UiTokens.WEIGHT_REGULAR)
 	result.default_font_size = FONT_SIZE
 	var panel := build_flat_stylebox(COLOR_PANEL, COLOR_BORDER, CORNER_RADIUS, 1, Vector4(8, 8, 8, 8), 1.0, 3)
 	var inset := build_flat_stylebox(COLOR_PANEL_SELECTED, COLOR_BORDER, 4, 1, Vector4(8, 6, 8, 6))
-	var focus := build_flat_stylebox(Color.TRANSPARENT, COLOR_ACCENT, 5, 2)
-	var selected := build_flat_stylebox(COLOR_PANEL_SELECTED, COLOR_BORDER_SELECTED, 4, 1, Vector4(8, 6, 8, 6))
-	var hover := build_flat_stylebox(COLOR_PANEL_ALT.lightened(0.05), COLOR_ACCENT, 4, 1, Vector4(8, 6, 8, 6))
+	var focus := build_flat_stylebox(Color.TRANSPARENT, COLOR_ACTION, 5, 2)
+	var selected := build_flat_stylebox(COLOR_HOVER, COLOR_BORDER_SELECTED, 4, 1, Vector4(8, 6, 8, 6))
+	var hover := build_flat_stylebox(COLOR_HOVER, COLOR_ACTION, 4, 1, Vector4(8, 6, 8, 6))
 	for type_name in ["Control", "Label", "Button", "OptionButton", "MenuButton", "MenuBar", "CheckBox", "CheckButton", "LineEdit", "TextEdit", "CodeEdit", "ItemList", "Tree", "PopupMenu", "ProgressBar", "TabBar", "TabContainer", "TooltipLabel"]:
 		result.set_color("font_color", type_name, COLOR_TEXT)
 		result.set_color("font_hover_color", type_name, COLOR_TEXT)
 		result.set_color("font_focus_color", type_name, COLOR_TEXT)
-		result.set_color("font_disabled_color", type_name, COLOR_TEXT_MUTED.darkened(0.18))
+		result.set_color("font_disabled_color", type_name, COLOR_TEXT_DISABLED)
 		result.set_font_size("font_size", type_name, FONT_SIZE)
+	for type_name in ["Button", "OptionButton", "MenuButton", "MenuBar", "CheckBox", "CheckButton", "TabBar", "TabContainer"]:
+		result.set_font("font", type_name, UiTokens.font_body(UiTokens.WEIGHT_MEDIUM))
 	for type_name in ["Panel", "PanelContainer", "PopupPanel", "PopupMenu", "AcceptDialog", "ConfirmationDialog"]:
 		result.set_stylebox("panel", type_name, panel)
 	result.set_stylebox("panel", "TooltipPanel", build_flat_stylebox(COLOR_PANEL_SELECTED, COLOR_BORDER, 5, 1, Vector4(8, 8, 8, 8), 1.0, 3))
@@ -60,6 +72,7 @@ static func get_theme() -> Theme:
 	result.set_stylebox("embedded_border", "Window", panel)
 	result.set_stylebox("embedded_unfocused_border", "Window", panel)
 	result.set_color("title_color", "Window", COLOR_TEXT)
+	result.set_font("title_font", "Window", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
 	result.set_font_size("title_font_size", "Window", FONT_SIZE)
 	for type_name in ["Button", "OptionButton", "MenuButton", "MenuBar"]:
 		_set_button_theme(result, type_name)
@@ -69,13 +82,13 @@ static func get_theme() -> Theme:
 			result.set_stylebox(state, type_name, build_flat_stylebox(Color.TRANSPARENT, Color.TRANSPARENT, 4, 0, Vector4(4, 4, 4, 4)))
 	for type_name in ["LineEdit", "TextEdit", "CodeEdit"]:
 		result.set_stylebox("normal", type_name, inset)
-		result.set_stylebox("read_only", type_name, build_flat_stylebox(COLOR_PANEL, COLOR_BORDER.darkened(0.2), 4, 1, Vector4(8, 6, 8, 6)))
+		result.set_stylebox("read_only", type_name, build_flat_stylebox(COLOR_PANEL, COLOR_BORDER, 4, 1, Vector4(8, 6, 8, 6)))
 		result.set_stylebox("focus", type_name, focus)
-		result.set_color("font_placeholder_color", type_name, COLOR_TEXT_MUTED)
+		result.set_color("font_placeholder_color", type_name, COLOR_TEXT_DISABLED)
 		result.set_color("font_uneditable_color", type_name, COLOR_TEXT_MUTED)
 		result.set_color("font_readonly_color", type_name, COLOR_TEXT_MUTED)
-		result.set_color("caret_color", type_name, COLOR_ACCENT)
-		result.set_color("selection_color", type_name, Color(COLOR_ACCENT, 0.3))
+		result.set_color("caret_color", type_name, COLOR_ACTION)
+		result.set_color("selection_color", type_name, Color(COLOR_ACTION, 0.3))
 		result.set_color("font_selected_color", type_name, COLOR_TEXT)
 	result.set_stylebox("hover", "PopupMenu", hover)
 	result.set_color("font_hover_color", "PopupMenu", COLOR_TEXT)
@@ -102,7 +115,7 @@ static func get_theme() -> Theme:
 		result.set_stylebox("tab_unselected", type_name, build_flat_stylebox(COLOR_PANEL, COLOR_BORDER, 4, 1, Vector4(8, 6, 8, 6)))
 		result.set_stylebox("tab_selected", type_name, selected)
 		result.set_stylebox("tab_hovered", type_name, hover)
-		result.set_stylebox("tab_disabled", type_name, build_flat_stylebox(COLOR_PANEL, COLOR_BORDER.darkened(0.2), 4, 1, Vector4(8, 6, 8, 6)))
+		result.set_stylebox("tab_disabled", type_name, build_flat_stylebox(COLOR_PANEL, COLOR_BORDER, 4, 1, Vector4(8, 6, 8, 6)))
 		result.set_stylebox("tab_focus", type_name, focus)
 		result.set_color("font_selected_color", type_name, COLOR_TEXT)
 		result.set_color("font_unselected_color", type_name, COLOR_TEXT_MUTED)
@@ -114,12 +127,12 @@ static func get_theme() -> Theme:
 		result.set_stylebox("scroll", type_name, build_flat_stylebox(COLOR_PANEL_SELECTED, COLOR_PANEL_SELECTED, 4, 0, Vector4(4, 4, 4, 4)))
 		result.set_stylebox("scroll_focus", type_name, focus)
 		result.set_stylebox("grabber", type_name, build_flat_stylebox(COLOR_BORDER, COLOR_BORDER, 4, 0, Vector4(4, 4, 4, 4)))
-		result.set_stylebox("grabber_highlight", type_name, build_flat_stylebox(COLOR_ACCENT.darkened(0.2), COLOR_ACCENT, 4, 0, Vector4(4, 4, 4, 4)))
-		result.set_stylebox("grabber_pressed", type_name, build_flat_stylebox(COLOR_ACCENT, COLOR_ACCENT, 4, 0, Vector4(4, 4, 4, 4)))
+		result.set_stylebox("grabber_highlight", type_name, build_flat_stylebox(COLOR_HOVER, COLOR_ACTION, 4, 0, Vector4(4, 4, 4, 4)))
+		result.set_stylebox("grabber_pressed", type_name, build_flat_stylebox(COLOR_ACTION, COLOR_ACTION, 4, 0, Vector4(4, 4, 4, 4)))
 	for type_name in ["HSlider", "VSlider"]:
 		result.set_stylebox("slider", type_name, build_flat_stylebox(COLOR_PANEL_SELECTED, COLOR_BORDER, 3, 1, Vector4(3, 3, 3, 3)))
-		result.set_stylebox("grabber_area", type_name, build_flat_stylebox(COLOR_ACCENT.darkened(0.2), COLOR_ACCENT, 3, 0))
-		result.set_stylebox("grabber_area_highlight", type_name, build_flat_stylebox(COLOR_ACCENT, COLOR_ACCENT, 3, 0))
+		result.set_stylebox("grabber_area", type_name, build_flat_stylebox(COLOR_ACTION.darkened(0.2), COLOR_ACTION, 3, 0))
+		result.set_stylebox("grabber_area_highlight", type_name, build_flat_stylebox(COLOR_ACTION, COLOR_ACTION, 3, 0))
 	result.set_stylebox("background", "ProgressBar", build_flat_stylebox(COLOR_PANEL_SELECTED, COLOR_BORDER, 4, 1, Vector4.ZERO))
 	result.set_stylebox("fill", "ProgressBar", build_flat_stylebox(COLOR_ACCENT, COLOR_ACCENT, 3, 0))
 	for type_name in ["HBoxContainer", "VBoxContainer"]:
@@ -127,10 +140,12 @@ static func get_theme() -> Theme:
 	result.set_constant("h_separation", "GridContainer", SPACING)
 	result.set_constant("v_separation", "GridContainer", SPACING)
 	result.set_color("default_color", "RichTextLabel", COLOR_TEXT)
-	result.set_color("selection_color", "RichTextLabel", Color(COLOR_ACCENT, 0.3))
+	result.set_color("selection_color", "RichTextLabel", Color(COLOR_ACTION, 0.3))
 	result.set_stylebox("focus", "RichTextLabel", focus)
 	for font_key in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
 		result.set_font_size(font_key, "RichTextLabel", FONT_SIZE)
+	result.set_font("normal_font", "RichTextLabel", UiTokens.font_body(UiTokens.WEIGHT_REGULAR))
+	result.set_font("bold_font", "RichTextLabel", UiTokens.font_body(UiTokens.WEIGHT_SEMIBOLD))
 	_native_theme = result
 	return _native_theme
 
@@ -147,9 +162,10 @@ static func decorate_panel(control: Control, variant: String = "frame", selected
 	REFERENCE_PANEL_FRAME_SCRIPT.decorate(control, variant, selected)
 
 
+## Überschriften-Schrift: Barlow Condensed SemiBold (aus UiTokens).
 static func get_heading_font() -> Font:
 	if _heading_font == null:
-		_heading_font = load(HEADING_FONT_PATH) as Font
+		_heading_font = UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD)
 	return _heading_font
 
 
@@ -167,18 +183,18 @@ static func _style_heading(label: Label, font_size: int, kind: String) -> void:
 	_override_font(label, "font", get_heading_font())
 	_override_font_size(label, "font_size", font_size)
 	_override_color(label, "font_color", COLOR_TEXT)
-	_override_color(label, "font_shadow_color", Color("02141c"))
+	_override_color(label, "font_shadow_color", COLOR_TEXT_DARK)
 	_override_constant(label, "shadow_offset_y", 1)
 	label.set_meta("native_heading_kind", kind)
 
 
 static func _set_button_theme(result: Theme, type_name: String) -> void:
 	result.set_stylebox("normal", type_name, build_flat_stylebox(COLOR_PANEL_ALT, COLOR_BORDER, 5, 1, Vector4(8, 6, 8, 6)))
-	result.set_stylebox("hover", type_name, build_flat_stylebox(COLOR_PANEL_ALT.lightened(0.08), COLOR_ACCENT, 5, 1, Vector4(8, 6, 8, 6)))
-	result.set_stylebox("pressed", type_name, build_flat_stylebox(COLOR_PANEL_SELECTED, COLOR_ACCENT, 5, 1, Vector4(8, 6, 8, 6)))
-	result.set_stylebox("hover_pressed", type_name, build_flat_stylebox(COLOR_PANEL_ALT, COLOR_ACCENT, 5, 1, Vector4(8, 6, 8, 6)))
-	result.set_stylebox("disabled", type_name, build_flat_stylebox(COLOR_PANEL, COLOR_BORDER.darkened(0.25), 5, 1, Vector4(8, 6, 8, 6)))
-	result.set_stylebox("focus", type_name, build_flat_stylebox(Color.TRANSPARENT, COLOR_ACCENT, 5, 2))
+	result.set_stylebox("hover", type_name, build_flat_stylebox(COLOR_HOVER, COLOR_ACTION, 5, 1, Vector4(8, 6, 8, 6)))
+	result.set_stylebox("pressed", type_name, build_flat_stylebox(COLOR_PANEL_SELECTED, COLOR_ACTION, 5, 1, Vector4(8, 6, 8, 6)))
+	result.set_stylebox("hover_pressed", type_name, build_flat_stylebox(COLOR_HOVER, COLOR_ACTION, 5, 1, Vector4(8, 6, 8, 6)))
+	result.set_stylebox("disabled", type_name, build_flat_stylebox(COLOR_PANEL, COLOR_BORDER, 5, 1, Vector4(8, 6, 8, 6)))
+	result.set_stylebox("focus", type_name, build_flat_stylebox(Color.TRANSPARENT, COLOR_ACTION, 5, 2))
 	result.set_color("font_pressed_color", type_name, COLOR_TEXT)
 	result.set_color("font_hover_pressed_color", type_name, COLOR_TEXT)
 	result.set_font_size("font_size", type_name, BUTTON_FONT_SIZE)
@@ -216,7 +232,7 @@ static func style_card(panel: PanelContainer, selected: bool = false) -> void:
 		panel,
 		"panel",
 		build_flat_stylebox(
-			COLOR_PANEL_SELECTED if selected else COLOR_PANEL,
+			COLOR_HOVER if selected else COLOR_PANEL_ALT,
 			COLOR_BORDER_SELECTED if selected else COLOR_BORDER,
 			CORNER_RADIUS,
 			1,
@@ -254,9 +270,10 @@ static func _style_command_button(button: Button, status_key: String, content_ma
 	var shared_theme := get_theme()
 	if button.theme != shared_theme:
 		button.theme = shared_theme
+	# Handeln = AMBER (Schrift darauf INK); Auswahl = Rand AMBER; Gefahr = RED; bereit = GREEN.
 	var primary := status_key in ["accent", "command", "go"]
-	var normal_fill := (COLOR_BORDER_SELECTED if status_key == "go" else COLOR_ACCENT) if primary else COLOR_PANEL_ALT
-	var border := COLOR_BORDER_SELECTED if status_key == "selected" else COLOR_BORDER
+	var normal_fill := COLOR_ACTION if primary else (COLOR_HOVER if status_key == "selected" else COLOR_PANEL_ALT)
+	var border := COLOR_BORDER_SELECTED if (status_key == "selected" or primary) else COLOR_BORDER
 	var normal_text := COLOR_TEXT_DARK if primary else COLOR_TEXT
 	if status_key == "danger":
 		normal_fill = COLOR_DANGER
@@ -266,18 +283,20 @@ static func _style_command_button(button: Button, status_key: String, content_ma
 		normal_text = COLOR_TEXT_DARK
 	elif status_key == "warning":
 		border = COLOR_WARNING
+	var neutral := not primary and status_key not in ["danger", "success"]
+	var hover_fill := COLOR_HOVER if neutral else normal_fill.lightened(0.08)
 	_override_stylebox(button, "normal", build_flat_stylebox(normal_fill, border, 5, 1, content_margin))
-	_override_stylebox(button, "hover", build_flat_stylebox(normal_fill.lightened(0.08), COLOR_ACCENT if status_key != "selected" else COLOR_BORDER_SELECTED, 5, 1, content_margin))
-	_override_stylebox(button, "pressed", build_flat_stylebox(normal_fill.darkened(0.12), COLOR_ACCENT if status_key != "selected" else COLOR_BORDER_SELECTED, 5, 1, content_margin))
+	_override_stylebox(button, "hover", build_flat_stylebox(hover_fill, COLOR_ACTION, 5, 1, content_margin))
+	_override_stylebox(button, "pressed", build_flat_stylebox(normal_fill.darkened(0.12), COLOR_ACTION, 5, 1, content_margin))
 	_override_stylebox(button, "hover_pressed", button.get_theme_stylebox("pressed"))
-	_override_stylebox(button, "disabled", build_flat_stylebox(COLOR_PANEL, COLOR_BORDER.darkened(0.25), 5, 1, content_margin))
-	_override_stylebox(button, "focus", build_flat_stylebox(Color.TRANSPARENT, COLOR_ACCENT, 5, 2))
+	_override_stylebox(button, "disabled", build_flat_stylebox(COLOR_PANEL, COLOR_BORDER, 5, 1, content_margin))
+	_override_stylebox(button, "focus", build_flat_stylebox(Color.TRANSPARENT, COLOR_ACTION, 5, 2))
 	_override_color(button, "font_color", normal_text)
 	_override_color(button, "font_hover_color", normal_text)
 	_override_color(button, "font_pressed_color", normal_text)
 	_override_color(button, "font_focus_color", normal_text)
 	_override_color(button, "font_hover_pressed_color", normal_text)
-	_override_color(button, "font_disabled_color", COLOR_TEXT_MUTED.darkened(0.16))
+	_override_color(button, "font_disabled_color", COLOR_TEXT_DISABLED)
 	_override_font_size(button, "font_size", font_size)
 	if button is OptionButton:
 		var popup := (button as OptionButton).get_popup()
@@ -289,7 +308,7 @@ static func style_progress_bar(progress_bar: ProgressBar, status_key: String = "
 	if progress_bar == null:
 		return
 	var color := status_color(status_key)
-	_override_stylebox(progress_bar, "background", build_flat_stylebox(COLOR_PANEL, COLOR_BORDER, 6, 1, Vector4.ZERO))
+	_override_stylebox(progress_bar, "background", build_flat_stylebox(COLOR_PANEL_SELECTED, COLOR_BORDER, 6, 1, Vector4.ZERO))
 	_override_stylebox(progress_bar, "fill", build_flat_stylebox(color, color, 5, 0, Vector4.ZERO))
 
 

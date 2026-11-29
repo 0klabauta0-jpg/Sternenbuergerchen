@@ -1,12 +1,16 @@
 extends RefCounted
 ## Visual vocabulary derived from management_concept_01; no gameplay state.
-const INK:=Color("09232e")
-const CARD:=Color("133640")
-const EDGE:=Color("3c626b")
-const CREAM:=Color("f1ebdc")
-const MUTED:=Color("aac0c2")
-const AMBER:=Color("efc376")
-const CYAN:=Color("67c9c5")
+## Seit Paket O1 (29.11.2026): Farben und Schriften nur aus UiTokens.
+## Alt -> Aufgabe: INK 09232e -> SURFACE_1 (Fenster) | CARD 133640 -> SURFACE_2 | EDGE 3c626b -> LINE | CREAM -> TEXT
+## MUTED aac0c2 -> TEXT_MUTED | AMBER efc376 -> AMBER | CYAN 67c9c5 -> TEAL
+const INK: Color = UiTokens.SURFACE_1
+const CARD: Color = UiTokens.SURFACE_2
+const EDGE: Color = UiTokens.LINE
+const CREAM: Color = UiTokens.TEXT
+const MUTED: Color = UiTokens.TEXT_MUTED
+const AMBER: Color = UiTokens.AMBER
+const CYAN: Color = UiTokens.TEAL
+const TEXT_ON_AMBER: Color = UiTokens.INK
 
 static func box(color:Color=INK,inset:int=18)->StyleBoxFlat:
 	var style:=StyleBoxFlat.new();style.bg_color=color;style.border_color=EDGE
@@ -18,6 +22,7 @@ static func panel(control:Control,inset:bool=false)->void:
 
 static func label(control:Label,font_size:int=16,muted:bool=false)->void:
 	control.add_theme_color_override("font_color",MUTED if muted else CREAM)
+	control.add_theme_font_override("font",UiTokens.font_body(UiTokens.WEIGHT_REGULAR))
 	control.add_theme_font_size_override("font_size",font_size)
 	control.add_theme_constant_override("line_spacing",4)
 	control.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -29,15 +34,16 @@ static func button(control:Button,primary:bool=false)->void:
 	var normal:=box(AMBER if primary else CARD,10)
 	normal.border_color=AMBER if primary else EDGE
 	control.add_theme_stylebox_override("normal",normal)
-	var hover:=normal.duplicate();hover.bg_color=Color("f9d699") if primary else Color("204b55");hover.border_color=CYAN
+	var hover:=normal.duplicate();hover.bg_color=AMBER.lightened(0.2) if primary else UiTokens.SURFACE_3;hover.border_color=AMBER
 	control.add_theme_stylebox_override("hover",hover)
-	var pressed:=normal.duplicate();pressed.bg_color=Color("d5a75d") if primary else Color("0b2933")
+	var pressed:=normal.duplicate();pressed.bg_color=AMBER.darkened(0.12) if primary else UiTokens.SURFACE_1
 	control.add_theme_stylebox_override("pressed",pressed)
-	control.add_theme_stylebox_override("disabled",box(Color("16313a"),10))
-	control.add_theme_color_override("font_color",INK if primary else CREAM)
-	control.add_theme_color_override("font_hover_color",INK if primary else CREAM)
-	control.add_theme_color_override("font_pressed_color",INK if primary else CREAM)
-	control.add_theme_color_override("font_disabled_color",Color("81979b"))
+	control.add_theme_stylebox_override("disabled",box(UiTokens.SURFACE_1,10))
+	control.add_theme_color_override("font_color",TEXT_ON_AMBER if primary else CREAM)
+	control.add_theme_color_override("font_hover_color",TEXT_ON_AMBER if primary else CREAM)
+	control.add_theme_color_override("font_pressed_color",TEXT_ON_AMBER if primary else CREAM)
+	control.add_theme_color_override("font_disabled_color",UiTokens.TEXT_DISABLED)
+	control.add_theme_font_override("font",UiTokens.font_body(UiTokens.WEIGHT_MEDIUM))
 	control.add_theme_font_size_override("font_size",16)
 	control.custom_minimum_size.y=42
 
