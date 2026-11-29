@@ -27,6 +27,9 @@ const OLD_PATHS := [
 	"res://Assets/curated/windbruch_kit_20261114/wb_wreck_wing.glb",
 	"res://Assets/curated/windbruch_kit_20261114/wb_wreck_engine.glb",
 	"res://Assets/curated/frontier_illustrated_20261101/structures_pass04/utility_fuel_01.glb",
+	# oben offene Schnittmodelle der Heimatbasis: auf Einsatzkarten nur die *_geschlossen.glb (Dach)
+	"res://art/tripo_models_20261124/basis_lager_werkstatt_01.glb",
+	"res://art/tripo_models_20261124/basis_home_pod_4k_01.glb",
 ]
 ## Neue Modelle (Tripo). Nur diese muessen Staub haben und auf dem Boden sitzen.
 const NEW_PREFIXES := [
