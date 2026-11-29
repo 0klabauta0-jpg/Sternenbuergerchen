@@ -82,7 +82,7 @@ func _test_main_menu_catalog_usage() -> void:
 	var catalog_snapshot: Dictionary = Dictionary(main_menu.call("get_background_catalog_snapshot"))
 	var background := main_menu.get_node_or_null("Background") as TextureRect
 	_assert(String(catalog_snapshot.get("background_id", "")) == "main_menu_shell", "Main menu exposes catalog background ID")
-	_assert(String(catalog_snapshot.get("path", "")) == "res://Assets/curated/main_menu/sternenbuerger_main_menu_bg.jpeg", "Main menu keeps TASK_199 preferred background")
+	_assert(String(catalog_snapshot.get("path", "")) == "res://Assets/curated/main_menu/hauptmenue_vor_dem_aufbruch_20261129.png", "Hauptmenü zeigt das Bild vom 29.11.")
 	_assert(bool(catalog_snapshot.get("uses_catalog", false)), "Main menu uses background catalog")
 	_assert(background != null and background.texture != null, "Main menu background TextureRect has a texture")
 	main_menu.queue_free()

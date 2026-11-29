@@ -5,7 +5,7 @@ const CAMPAIGN_CHECKPOINT_STORE_PATH: String = "res://scripts/meta/campaign_chec
 
 const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 
-const BACKGROUND_PATH: String = "res://Assets/curated/main_menu/sternenbuerger_main_menu_bg.jpeg"
+const BACKGROUND_PATH: String = "res://Assets/curated/main_menu/hauptmenue_vor_dem_aufbruch_20261129.png"
 const SINGLEPLAYER_SCENE_PATH: String = "res://scenes/meta/meta_layer_test.tscn"
 const MULTIPLAYER_SCENE_PATH: String = "res://scenes/ui/multiplayer_lobby.tscn"
 const EDITOR_SCENE_PATH: String = "res://scenes/editor/map_editor.tscn"

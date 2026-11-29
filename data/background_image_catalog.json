@@ -29,13 +29,13 @@
     },
     {
       "background_id": "main_menu_shell",
-      "res_path": "res://Assets/curated/main_menu/sternenbuerger_main_menu_bg.jpeg",
-      "source_file": "TASK_199 curated mainmenu background",
-      "source_note": "Original preferred TASK199 artwork, restored by explicit user request on 2026-11-05.",
-      "origin": "task_199_curated_project_asset",
-      "width": 1376,
-      "height": 768,
-      "file_size_bytes": 717441,
+      "res_path": "res://Assets/curated/main_menu/hauptmenue_vor_dem_aufbruch_20261129.png",
+      "source_file": "Björn 29.11.2026: Vor dem Aufbruch – Rote Marine im Landungsschiff",
+      "source_note": "Neues Hauptmenübild im gemalten Stil der Porträts, auf Björns Wunsch 29.11.2026; ersetzt das TASK199-Bild (Datei bleibt liegen).",
+      "origin": "bjoern_2026_11_29_main_menu",
+      "width": 1672,
+      "height": 941,
+      "file_size_bytes": 2437598,
       "screen_hint": [
         "main_menu",
         "settings_panel"
@@ -44,9 +44,9 @@
       "dim_strength": 0.35,
       "text_safe_zone": "left_rail_520px",
       "import_profile": "ui_background_lossless_default",
-      "sha256": "8702c2e3989b8e537656bf3824c734e2474ba797f7744b574aad8390299a5563",
-      "reference_manifest": "res://art/menu_restore_20261105/source.json",
-      "asset_status": "restored_original"
+      "sha256": "8efb4598089adfc215173d7059f75d3b6bd10eb124725849e67e6e0015615c50",
+      "reference_manifest": "res://Assets/curated/main_menu/README.md",
+      "asset_status": "bjoern_neues_hauptmenue_20261129"
     },
     {
       "background_id": "multiplayer_lobby_hangar",

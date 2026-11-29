@@ -1,7 +1,7 @@
 extends SceneTree
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/ui/main_menu.tscn"
-const BACKGROUND_PATH: String = "res://Assets/curated/main_menu/sternenbuerger_main_menu_bg.jpeg"
+const BACKGROUND_PATH: String = "res://Assets/curated/main_menu/hauptmenue_vor_dem_aufbruch_20261129.png"
 const README_PATH: String = "res://Assets/curated/main_menu/README.md"
 const MAIN_MENU_SCRIPT_PATH: String = "res://scripts/ui/main_menu_screen.gd"
 const PROJECT_PATH: String = "res://project.godot"
