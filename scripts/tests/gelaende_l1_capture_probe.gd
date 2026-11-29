@@ -5,10 +5,10 @@ extends SceneTree
 ## Schalter: Umgebungsvariable SB_GELAENDE_LANDSCHAFT = 1 (Landschaft) / 0 (Hexfelder). Bilder nach SB_MEASURE_OUT,
 ## Dateiname <stelle>_<zoom>_<SB_MEASURE_TAG>.png. Startet MIT Fenster (Wegwerf-APPDATA setzen!):
 ##   godot_console.exe --path . --resolution 1280x720 -s res://scripts/tests/gelaende_l1_capture_probe.gd
-## Figuren: In dieser Probe gibt es keine Spielfiguren. Platzhalter = Kapseln 0,6 Einheiten hoch (Groesse einer Figur)
-## auf der Standhoehe ihres Feldes (_get_grid_surface_y), wie die Spielfiguren stehen; sie zeigen, ob etwas schwebt.
+## Figuren (Paket N1.3): echte Tripo-Figuren ueber den Weg des Spiels (gelaende_figuren_helper.gd); Kapsel nur als Rueckfall.
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
+const FIGUREN = preload("res://scripts/tests/gelaende_figuren_helper.gd")
 const SIZE := Vector2i(1280, 720)
 const SETTLE_FRAMES_MAX := 900
 const MEASURE_FRAMES := 90
@@ -90,6 +90,10 @@ func _settle(view: Node, zoom: float, focus: Vector2) -> Dictionary:
 		var key: String = str(view.get("_visual_streaming_active_chunk_key"))
 		var lod_queue = view.get("_landscape_lod_queue")
 		var lod_busy: bool = lod_queue is Array and not (lod_queue as Array).is_empty()
+		# Paket L4: Ring in Scheiben und Kulissen-Modelle zuerst fertig bauen lassen
+		if view.has_method("get_kulisse_debug_snapshot"):
+			var ksnap: Dictionary = view.call("get_kulisse_debug_snapshot")
+			lod_busy = lod_busy or (bool(ksnap.get("active", false)) and (int(ksnap.get("ring_pending", 0)) > 0 or not bool(ksnap.get("nodes_built", true))))
 		if pending.is_empty() and key == last_key and not lod_busy:
 			stable += 1
 		else:
@@ -141,6 +145,10 @@ func _measure(view: Node, shot: String, zoom: float, focus: Vector2, tag: String
 		prim_sum / n, calls_sum / n, mean, med, p95, cpu / n, gpu / n])
 	if view.has_method("get_landscape_debug_snapshot"):
 		print("LANDSCAPE shot=%s zoom=%s %s" % [shot, str(zoom), JSON.stringify(view.call("get_landscape_debug_snapshot"))])
+	if view.has_method("get_kulisse_debug_snapshot"):
+		var ks: Dictionary = view.call("get_kulisse_debug_snapshot")
+		print("KULISSE shot=%s zoom=%s %s" % [shot, str(zoom), JSON.stringify({"active": ks.get("active"), "landmarks": ks.get("landmarks"), "ring_rocks": ks.get("ring_rocks"), "placed": ks.get("placed"),
+			"model_triangles": ks.get("model_triangles"), "nodes_msec": float(ks.get("nodes_usec", 0)) / 1000.0, "plan_msec": float(ks.get("plan_usec", 0)) / 1000.0, "ring": ks.get("ring")})])
 	var out_dir := OS.get_environment("SB_MEASURE_OUT").strip_edges()
 	if out_dir != "":
 		DirAccess.make_dir_recursive_absolute(out_dir)
@@ -152,34 +160,22 @@ func _measure(view: Node, shot: String, zoom: float, focus: Vector2, tag: String
 	RenderingServer.viewport_set_measure_render_time(vp_rid, false)
 
 
-## Platzhalter-Figuren: Kapseln auf begehbaren Feldern um die Gebaeudestelle, Fuss auf der Standhoehe des Feldes.
+## Figuren um die Gebaeudestelle (Paket N1.3: echte Tripo-Figuren ueber den Weg des Spiels, Kapsel nur als Rueckfall).
 func _add_placeholder_figures(view: Node, plane: Vector2) -> void:
 	var root: Node3D = view.get("_world_root")
 	var map = view.get("_terrain_map_data")
 	if root == null or map == null:
 		return
 	var center: Vector2i = HEX.round_axial(HEX.plane_to_axial(plane))
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.20, 0.42, 0.78)
 	var placed := 0
 	for offset in [Vector2i(-3, 1), Vector2i(-2, 2), Vector2i(-1, 3), Vector2i(1, 2), Vector2i(-4, 3), Vector2i(-5, 2), Vector2i(2, 3), Vector2i(-6, 4)]:
 		var cell: Vector2i = center + offset
 		var tile = map.call("get_tile_at_grid", cell)
 		if tile == null or not bool(tile.walkable):
 			continue
-		var capsule := CapsuleMesh.new()
-		capsule.radius = 0.11
-		capsule.height = 0.6
-		var figure := MeshInstance3D.new()
-		figure.name = "PlatzhalterFigur_%d" % placed
-		figure.mesh = capsule
-		figure.material_override = material
-		var y: float = float(view.call("_get_grid_surface_y", cell))
-		var p: Vector2 = HEX.axial_to_plane(Vector2(cell))
-		figure.position = Vector3(p.x, y + 0.3, p.y)
-		root.add_child(figure)
+		FIGUREN.spawn(view, root, view.call("_grid_float_to_world", Vector2(cell)), placed, "PlatzhalterFigur_%d" % placed)
 		placed += 1
-	print("INFO platzhalter_figuren=%d um_feld=%s" % [placed, str(center)])
+	print("INFO figuren=%d um_feld=%s echt=%d rueckfall=%d" % [placed, str(center), FIGUREN.real_count, FIGUREN.fallback_count])
 
 
 func _run() -> void:

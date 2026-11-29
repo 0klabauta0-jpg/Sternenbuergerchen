@@ -48,6 +48,10 @@ uniform float top_strength = 1.0;
 uniform float dust_strength = 1.0;        // je Eintrag
 uniform float ground_base_model = 0.0;    // Bodenhoehe in Modell-Einheiten des Netzes (y im Netzraum)
 
+// Paket L4: ferne Felsen im Ring stehen im Staubdunst (je Instanz gesetzt; 0 = aus, Bild wie vorher).
+uniform vec4 l4_haze_color : source_color = vec4(0.705, 0.45, 0.362, 1.0);
+instance uniform float l4_haze : hint_range(0.0, 1.0) = 0.0;
+
 varying vec3 v_world;
 varying vec3 v_wnormal;
 varying float v_ground;
@@ -118,6 +122,7 @@ void fragment() {
 
 	// Paket L2: Wolkenschatten (globaler Wert, Staerke 0 = Faktor genau 1).
 	ALBEDO = mix(albedo, dust_color.rgb, dust) * l2_cloud_tint(v_world.xz, OUTPUT_IS_SRGB ? 1.0 : 2.2);
+	ALBEDO = mix(ALBEDO, l4_haze_color.rgb, l4_haze);
 	ROUGHNESS = clamp(mix(rough, 0.95, dust), 0.0, 1.0);
 	METALLIC = clamp(mix(metal, 0.0, dust), 0.0, 1.0);
 	SPECULAR = specular_value;
@@ -135,5 +140,8 @@ void fragment() {
 			e *= texture(emission_tex, UV).rgb;
 		}
 		EMISSION = e;
+	}
+	if (l4_haze > 0.0) {
+		EMISSION *= 1.0 - l4_haze;
 	}
 }

@@ -151,6 +151,8 @@ const REGIONAL_SURFACE = preload("res://scripts/terrain/regional_hex_surface.gd"
 ## Paket L1 (Gelaende Stufe 4): Landschaft statt Hexkappen hinter dem Schalter "Gelaende: Landschaft / Hexfelder".
 const LANDSCAPE_FIELD_SCRIPT = preload("res://scripts/terrain/landscape_height_field.gd")
 const LANDSCAPE_MESH_SCRIPT = preload("res://scripts/terrain/landscape_chunk_mesh.gd")
+const LANDSCAPE_RING_SCRIPT = preload("res://scripts/terrain/landscape_ring.gd")
+const LANDSCAPE_KULISSE_SCRIPT = preload("res://scripts/terrain/landscape_kulisse.gd")
 const LANDSCAPE_VIEW_GROUP := "terrain_map_3d_views"
 const REGIONAL_FOG_SHADER = preload("res://shaders/terrain/regional_fog_overlay.gdshader")
 const RAMP_TEXTURE_SE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_rampLarge_SE.png")
@@ -1400,6 +1402,15 @@ var _l3_last_signature := ""
 var _l3_next_poll := 0.0
 var _l3_edge_texture_field = null
 var _landscape_near := false
+## Paket L4: Kulisse (Ring hinter dem Kartenrand, Landmarken auf gesperrten Feldern, ferne Felsen). Nur mit Landschaft.
+var _kulisse_root: Node3D = null
+var _kulisse_ring = null
+var _kulisse_plan: Dictionary = {}
+var _kulisse_hidden_cells: Dictionary = {}
+var _kulisse_stats: Dictionary = {}
+var _kulisse_entries: Array = []
+var _kulisse_entry_next := 0
+var _kulisse_holder: Node3D = null
 var _landscape_lod_queue: Array = []
 ## Paket L2: Wolkenschatten laufen mit eigener Uhr; flachere Sonne nur mit Landschaft und Einsatz-Stimmung.
 var _l2_cloud_time := 0.0
@@ -1454,6 +1465,7 @@ func _process(delta: float) -> void:
 	if _landscape_active:
 		_update_landscape_clouds(delta)
 		_update_landscape_command_grid(delta)
+		_update_kulisse()
 	_refresh_hex_grid_projection_if_needed()
 	_refresh_station_door_visuals_if_needed()
 	if profile_enabled:
@@ -1867,6 +1879,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_landscape_field = null
 	_landscape_meshes.clear()
 	_landscape_stats = {}
+	_clear_kulisse()
 	_map_total_tile_count = 0
 	_map_tile_count = 0
 	_visual_streaming_active = false
@@ -4805,6 +4818,128 @@ func _configure_landscape(_tiles: Array) -> void:
 		_l2_cloud_next_update = 0.0
 	else:
 		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
+	_setup_kulisse()
+
+
+## Paket L4: Kulisse aufbauen (Plan sofort, Ring in Scheiben im Spiellauf). Ohne Landschaft oder mit SB_L4_KULISSE=0: nichts.
+func _setup_kulisse() -> void:
+	_clear_kulisse()
+	var field = _landscape_height_field() if _landscape_active else null
+	if field == null or not bool(field.ext_on) or not LANDSCAPE_KULISSE_SCRIPT.is_enabled():
+		if _frontier_art_enabled and _frontier_art_profile != null and _landscape_active:
+			_frontier_art_profile.set_landscape_haze(Rect2())
+		return
+	var cs: float = _get_3d_cell_size()
+	var rect: Rect2 = field.plane_rect
+	_frontier_art_profile.set_landscape_haze(Rect2(rect.position * cs, rect.size * cs))
+	_kulisse_root = Node3D.new()
+	_kulisse_root.name = "LandscapeKulisse"
+	_world_root.add_child(_kulisse_root)
+	_kulisse_ring = LANDSCAPE_RING_SCRIPT.new()
+	_kulisse_ring.configure(field)
+	var started := Time.get_ticks_usec()
+	_kulisse_plan = LANDSCAPE_KULISSE_SCRIPT.plan_landmarks(_terrain_map_data, cs)
+	_kulisse_hidden_cells = Dictionary(_kulisse_plan.get("hidden_cells", {}))
+	_kulisse_stats = {"plan_usec": Time.get_ticks_usec() - started, "landmarks": Array(_kulisse_plan.get("landmarks", [])).size(), "ring_rocks": 0,
+		"placed": 0, "nodes_built": false}
+	_kulisse_plan["ring_rocks"] = LANDSCAPE_KULISSE_SCRIPT.plan_ring_rocks(rect, int(field.map_seed))
+	_kulisse_stats["ring_rocks"] = Array(_kulisse_plan["ring_rocks"]).size()
+
+
+func _clear_kulisse() -> void:
+	if is_instance_valid(_kulisse_root):
+		if _kulisse_root.get_parent() != null:
+			_kulisse_root.get_parent().remove_child(_kulisse_root)
+		_kulisse_root.queue_free()
+	_kulisse_root = null
+	_kulisse_ring = null
+	_kulisse_plan = {}
+	_kulisse_hidden_cells = {}
+	_kulisse_stats = {}
+	_kulisse_entries = []
+	_kulisse_entry_next = 0
+	_kulisse_holder = null
+
+
+## Pro Bild: Sichtbarkeit (mit Nebel des Krieges aus: die Karte ist dort schwarz, der Ring bliebe sonst hell daneben stehen),
+## Modelle beim ersten Mal, Ring in Scheiben (hoechstens etwa 6 ms je Bild).
+func _update_kulisse() -> void:
+	if not is_instance_valid(_kulisse_root):
+		return
+	var shown := not _is_fog_of_war_visual_filter_active()
+	if _kulisse_root.visible != shown:
+		_kulisse_root.visible = shown
+		_request_viewport_redraw()
+	if not shown:
+		return
+	var field = _landscape_field
+	if field == null:
+		return
+	var changed := false
+	if not bool(_kulisse_stats.get("nodes_built", false)):
+		# Modelle einzeln nachladen (ein Modell kostet etwa 15 ms), hoechstens etwa 6 ms Zeitfenster, mindestens eins je Bild.
+		if not _kulisse_stats.has("entries_total"):
+			_kulisse_entries = Array(_kulisse_plan.get("landmarks", [])) + Array(_kulisse_plan.get("ring_rocks", []))
+			_kulisse_entry_next = 0
+			_kulisse_stats["entries_total"] = _kulisse_entries.size()
+			_kulisse_stats["model_triangles"] = 0
+			_kulisse_stats["dust_surfaces"] = 0
+			_kulisse_stats["nodes_usec"] = 0
+			_kulisse_stats["missing"] = []
+			var holder := Node3D.new()
+			holder.name = "Modelle"
+			_kulisse_root.add_child(holder)
+			_kulisse_holder = holder
+		var cs: float = _get_3d_cell_size()
+		var ring = _kulisse_ring
+		var height_fn := func(plane: Vector2) -> float:
+			if ring != null and ring.enabled and ring.distance_to_rect(plane.x, plane.y) > 0.5:
+				return ring.height_at(plane.x, plane.y)
+			return field.height_at(plane.x, plane.y)
+		var model_until := Time.get_ticks_usec() + 6000
+		while _kulisse_entry_next < _kulisse_entries.size():
+			var started := Time.get_ticks_usec()
+			var built: Dictionary = LANDSCAPE_KULISSE_SCRIPT.build_nodes(_kulisse_holder, [_kulisse_entries[_kulisse_entry_next]], height_fn, cs, _frontier_art_profile, _kulisse_entry_next)
+			_kulisse_entry_next += 1
+			_kulisse_stats["placed"] = int(_kulisse_stats.get("placed", 0)) + int(built["placed"])
+			Array(_kulisse_stats["missing"]).append_array(built["missing"])
+			_kulisse_stats["model_triangles"] = int(_kulisse_stats["model_triangles"]) + int(built["triangles"])
+			_kulisse_stats["dust_surfaces"] = int(_kulisse_stats["dust_surfaces"]) + int(built["dust_surfaces"])
+			_kulisse_stats["nodes_usec"] = int(_kulisse_stats["nodes_usec"]) + Time.get_ticks_usec() - started
+			changed = true
+			if Time.get_ticks_usec() >= model_until:
+				break
+		if _kulisse_entry_next >= _kulisse_entries.size():
+			_kulisse_stats["nodes_built"] = true
+	if _kulisse_ring != null and _kulisse_ring.enabled and _kulisse_ring.pending() > 0:
+		var until := Time.get_ticks_usec() + 6000
+		var material: Material = _landscape_material()
+		while _kulisse_ring.pending() > 0:
+			var block: MeshInstance3D = _kulisse_ring.build_next(material)
+			if block != null:
+				_kulisse_root.add_child(block)
+				changed = true
+			if Time.get_ticks_usec() >= until:
+				break
+	if changed:
+		_request_viewport_redraw()
+
+
+## Fuer Pruefer/Aufnahmen: Stand der Kulisse (Ring fertig? Zahlen, Plan).
+func get_kulisse_debug_snapshot() -> Dictionary:
+	var snapshot := _kulisse_stats.duplicate()
+	snapshot["active"] = is_instance_valid(_kulisse_root)
+	snapshot["visible"] = is_instance_valid(_kulisse_root) and _kulisse_root.visible
+	snapshot["ring_pending"] = _kulisse_ring.pending() if _kulisse_ring != null else 0
+	snapshot["ring"] = _kulisse_ring.get_debug_snapshot() if _kulisse_ring != null else {}
+	snapshot["hidden_cells"] = _kulisse_hidden_cells.size()
+	snapshot["plan_landmarks"] = Array(_kulisse_plan.get("landmarks", []))
+	snapshot["plan_ring_rocks"] = Array(_kulisse_plan.get("ring_rocks", []))
+	return snapshot
+
+
+func get_kulisse_ring():
+	return _kulisse_ring
 
 
 ## Paket L3: Die Einsatzsteuerung meldet die gewaehlten Einheiten (Knoten) und ob der Planmodus an ist. Nur Darstellung.
@@ -5566,6 +5701,7 @@ func _add_tile_visual(tile_data) -> void:
 		_asset_model_count += 1
 		return
 	if object_type_id=="resource_wreck_solid": return # Local resource runtime owns the full current-model wreck visual.
+	if not _kulisse_hidden_cells.is_empty() and object_type_id=="glut_sandstone_04" and _kulisse_hidden_cells.has(tile_data.grid_position): return # Paket L4: die Landmarke steht auf diesem gesperrten Feld
 	if not object_type_id.is_empty() and E2_OBJECT_RULES_SCRIPT.call("skip_visual", object_type_id, self): return # Editor E2: Blut-Schalter, nur im Editor sichtbare Startpunkte
 	if object_type_id == "glut_bridge_deck":
 		_add_glut_bridge_rails(tile_data, top_y)
@@ -18258,7 +18394,8 @@ func _begin_terrain_resource_context(tiles: Array) -> bool:
 		FileAccess.get_sha256("res://scripts/terrain/frontier_art_geology.gd"), FileAccess.get_sha256("res://scripts/terrain/hex_ground_batch.gd"), FileAccess.get_sha256("res://scripts/terrain/regional_hex_surface.gd"), FileAccess.get_sha256("res://scripts/terrain/regional_cliff_fracture.gd"), FileAccess.get_sha256("res://scripts/terrain/station_module_projection.gd"), FileAccess.get_sha256("res://scripts/terrain/hex_floor_model_adapter.gd"), FileAccess.get_sha256("res://scripts/terrain/terrain_map_3d_view.gd")]
 	if _landscape_active:
 		# Paket L1: Betriebsart im Schluessel (Stuecke mit Landschaft haben keine Hexkappen/Klippen).
-		art.append_array(["landscape_l1", FileAccess.get_sha256("res://scripts/terrain/landscape_height_field.gd"), FileAccess.get_sha256("res://scripts/terrain/landscape_chunk_mesh.gd")])
+		art.append_array(["landscape_l1", FileAccess.get_sha256("res://scripts/terrain/landscape_height_field.gd"), FileAccess.get_sha256("res://scripts/terrain/landscape_chunk_mesh.gd"),
+			"landscape_l4", FileAccess.get_sha256("res://scripts/terrain/landscape_kulisse.gd"), LANDSCAPE_KULISSE_SCRIPT.is_enabled()])
 	var grid := [_active_grid_topology, _get_3d_cell_size(), _get_3d_height_step(), _get_3d_ground_thickness(), _get_3d_ground_fill(), _hex_grid_visible,"surface_grid_v2",FileAccess.get_sha256("res://scripts/terrain/hex_surface_grid_projection.gd")]
 	var context := {"map_id": String(_terrain_map_data.call("get_map_name")), "terrain_revision": terrain_revision,
 		"art_revision": var_to_bytes(art).hex_encode().sha256_text(), "grid_revision": var_to_bytes(grid).hex_encode().sha256_text()}
