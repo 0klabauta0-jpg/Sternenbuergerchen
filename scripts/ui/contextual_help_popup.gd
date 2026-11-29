@@ -4,6 +4,10 @@ extends Control
 const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 
 const SERVICE_SCRIPT: GDScript = preload("res://scripts/ui/contextual_help_service.gd")
+const UI_TOKENS_SCRIPT: GDScript = preload("res://scripts/ui/ui_tokens.gd")
+
+## Wird bei jedem Schließen (auch beim Wechsel in den anderen Darstellungsmodus) gesendet.
+signal help_hidden
 
 const EDGE_MARGIN: float = 16.0
 const TARGET_GAP: float = 8.0
@@ -20,6 +24,8 @@ var _current_help_id: String = ""
 var _detail_visible: bool = false
 var _last_target_rect: Rect2 = Rect2()
 var _last_viewport_size: Vector2 = Vector2.ZERO
+var _inline_mode: bool = false
+var _fade_tween: Tween = null
 
 
 func _ready() -> void:
@@ -32,8 +38,65 @@ func _get_minimum_size() -> Vector2:
 	return Vector2.ZERO
 
 
+## Rahmenloser Text (Hauptmenü): kein Kasten, Barlow 16, TEXT_MUTED, an `rect` ausgerichtet, weiches Einblenden.
+func show_inline(text: String, rect: Rect2) -> void:
+	_ensure_nodes()
+	_kill_fade()
+	_inline_mode = true
+	_current_help_id = "inline"
+	_detail_visible = false
+	var margin := _frame.get_node_or_null("HelpMargin") as MarginContainer
+	if margin != null:
+		for side in ["left", "top", "right", "bottom"]:
+			margin.add_theme_constant_override("margin_" + side, 0)
+	_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	clip_contents = false
+	_title_label.visible = false
+	_detail_label.visible = false
+	_compact_label.text = text
+	_compact_label.add_theme_font_override("font", UI_TOKENS_SCRIPT.font_body(UI_TOKENS_SCRIPT.WEIGHT_REGULAR))
+	_compact_label.add_theme_font_size_override("font_size", UI_TOKENS_SCRIPT.FONT_16)
+	_compact_label.add_theme_color_override("font_color", UI_TOKENS_SCRIPT.TEXT_MUTED)
+	_compact_label.custom_minimum_size = Vector2(rect.size.x, 0.0)
+	custom_minimum_size = Vector2.ZERO
+	position = rect.position
+	size = rect.size
+	_last_target_rect = rect
+	modulate.a = 0.0
+	visible = true
+	_fade_tween = create_tween()
+	_fade_tween.tween_property(self, "modulate:a", 1.0, UI_TOKENS_SCRIPT.T_150)
+
+
+func _kill_fade() -> void:
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
+	_fade_tween = null
+
+
+func _leave_inline_mode() -> void:
+	_inline_mode = false
+	_kill_fade()
+	modulate.a = 1.0
+	clip_contents = true
+	_frame.remove_theme_stylebox_override("panel")
+	var margin := _frame.get_node_or_null("HelpMargin") as MarginContainer
+	if margin != null:
+		margin.add_theme_constant_override("margin_left", 12)
+		margin.add_theme_constant_override("margin_top", 10)
+		margin.add_theme_constant_override("margin_right", 12)
+		margin.add_theme_constant_override("margin_bottom", 10)
+	_title_label.visible = true
+	_compact_label.remove_theme_font_override("font")
+	_compact_label.add_theme_font_size_override("font_size", 13)
+	_compact_label.remove_theme_color_override("font_color")
+	help_hidden.emit()
+
+
 func show_help(payload: Dictionary, target_rect: Rect2, viewport_size: Vector2, include_detail: bool = false) -> void:
 	_ensure_nodes()
+	if _inline_mode:
+		_leave_inline_mode()
 	_current_help_id = String(payload.get("help_id", ""))
 	_detail_visible = include_detail or bool(payload.get("include_detail", false)) or String(payload.get("level", "")) == SERVICE_SCRIPT.LEVEL_DETAIL
 	_last_target_rect = target_rect
@@ -58,9 +121,23 @@ func show_help(payload: Dictionary, target_rect: Rect2, viewport_size: Vector2, 
 
 
 func hide_help() -> void:
-	visible = false
+	var was_inline: bool = _inline_mode and visible
 	_current_help_id = ""
 	_detail_visible = false
+	if was_inline:
+		# Rahmenloser Text blendet in 0,10 s aus (Deckkraft), danach unsichtbar.
+		_kill_fade()
+		_fade_tween = create_tween()
+		_fade_tween.tween_property(self, "modulate:a", 0.0, UI_TOKENS_SCRIPT.T_100)
+		_fade_tween.tween_callback(_finish_inline_hide)
+	else:
+		visible = false
+	help_hidden.emit()
+
+
+func _finish_inline_hide() -> void:
+	if _current_help_id.is_empty():
+		visible = false
 
 
 func get_diagnostic_snapshot() -> Dictionary:

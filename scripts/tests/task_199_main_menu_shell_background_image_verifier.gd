@@ -1,7 +1,11 @@
 extends SceneTree
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/ui/main_menu.tscn"
-const BACKGROUND_PATH: String = "res://Assets/curated/main_menu/hauptmenue_vor_dem_aufbruch_20261129.png"
+const BACKGROUND_PATH: String = "res://Assets/curated/main_menu/hauptmenue_rampe_mond_20261129.webp"
+const ROTATION_PATHS: PackedStringArray = [
+	"res://Assets/curated/main_menu/hauptmenue_rampe_mond_20261129.webp",
+	"res://Assets/curated/main_menu/hauptmenue_vor_dem_aufbruch_20261129.png",
+]
 const README_PATH: String = "res://Assets/curated/main_menu/README.md"
 const MAIN_MENU_SCRIPT_PATH: String = "res://scripts/ui/main_menu_screen.gd"
 const PROJECT_PATH: String = "res://project.godot"
@@ -73,7 +77,11 @@ func _test_main_menu_scene_and_buttons() -> void:
 	var background := screen.get_node_or_null("Background") as TextureRect
 	_assert(background != null and background.texture != null, "Main menu has a textured background node")
 	_assert(background != null and background.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED, "Background uses covered aspect crop")
-	_assert(String(screen.call("get_background_path")) == BACKGROUND_PATH, "Main menu exposes the project background path")
+	var shown_path: String = String(screen.call("get_background_path"))
+	var shown_texture := ResourceLoader.load(shown_path) as Texture2D
+	_assert(ROTATION_PATHS.has(shown_path), "Main menu exposes a project background path from the rotation")
+	_assert(shown_texture != null and shown_texture.get_width() == 1672 and shown_texture.get_height() == 941, "Shown background loads with the catalog dimensions 1672 x 941")
+	_assert(background != null and background.texture == shown_texture, "Background node shows the chosen rotation image")
 	var routes: Dictionary = Dictionary(screen.call("get_route_snapshot"))
 	for route_id in EXPECTED_ROUTES.keys():
 		_assert(String(routes.get(route_id, "")) == String(EXPECTED_ROUTES[route_id]), "Route '%s' points to the expected target" % String(route_id))
