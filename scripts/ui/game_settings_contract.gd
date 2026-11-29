@@ -27,6 +27,9 @@ const KEY_CONTEXTUAL_HELP_MODE: String = "contextual_help_mode"
 const KEY_CAMPAIGN_RESPAWN_LIMIT: String = "campaign_respawn_limit"
 ## Editor E2 (28.11.2026): "Blut anzeigen" (Standard an). Aus: Blutflecke und Schleifspuren werden nicht gezeichnet, Patronenhülsen bleiben.
 const KEY_SHOW_BLOOD: String = "show_blood"
+## Oberfläche O3 (29.11.2026): "Bewegungen reduzieren" (Standard aus). An: UiMotion setzt jede Bewegung sofort auf den Endzustand.
+## Einstellung, nicht Spielstand (Abschnitt "display" der Einstellungsdatei).
+const KEY_REDUCE_MOTION: String = "reduce_motion"
 const DEFAULT_CAMPAIGN_RESPAWN_LIMIT: int = 3
 const MIN_CAMPAIGN_RESPAWN_LIMIT: int = 0
 ## Upper bound of the setting. scripts/core/campaign_casualty_rules.gd keeps its own copy (no ui <-> core coupling);
@@ -61,6 +64,7 @@ static func get_default_settings() -> Dictionary:
 		KEY_CONTEXTUAL_HELP_MODE: CONTEXTUAL_HELP_MODE_COMPACT,
 		KEY_CAMPAIGN_RESPAWN_LIMIT: DEFAULT_CAMPAIGN_RESPAWN_LIMIT,
 		KEY_SHOW_BLOOD: true,
+		KEY_REDUCE_MOTION: false,
 	}
 
 
@@ -86,6 +90,7 @@ static func normalize_settings(raw_settings: Dictionary = {}) -> Dictionary:
 	result[KEY_CONTEXTUAL_HELP_MODE] = normalize_contextual_help_mode(String(result.get(KEY_CONTEXTUAL_HELP_MODE, CONTEXTUAL_HELP_MODE_COMPACT)))
 	result[KEY_CAMPAIGN_RESPAWN_LIMIT] = normalize_campaign_respawn_limit(result.get(KEY_CAMPAIGN_RESPAWN_LIMIT, DEFAULT_CAMPAIGN_RESPAWN_LIMIT))
 	result[KEY_SHOW_BLOOD] = normalize_show_blood(result.get(KEY_SHOW_BLOOD, true))
+	result[KEY_REDUCE_MOTION] = normalize_reduce_motion(result.get(KEY_REDUCE_MOTION, false))
 	result["fog_of_war_enabled"] = String(result.get(KEY_FOG_OF_WAR_MODE, FOW_CONTRACT_SCRIPT.DEFAULT_MODE)) != FOW_CONTRACT_SCRIPT.MODE_OFF
 	return result
 
@@ -95,6 +100,18 @@ static func normalize_show_blood(value: Variant) -> bool:
 	if typeof(value) == TYPE_BOOL:
 		return bool(value)
 	return true
+
+
+## true/false; alles andere (Text, Zahl, null) gibt den Standard "aus".
+static func normalize_reduce_motion(value: Variant) -> bool:
+	if typeof(value) == TYPE_BOOL:
+		return bool(value)
+	return false
+
+
+## Liest "Bewegungen reduzieren" aus der gespeicherten Einstellungsdatei (aus bei fehlender Datei, fehlendem Schlüssel oder kaputtem Wert).
+static func load_reduce_motion(config_path: String = CONFIG_PATH) -> bool:
+	return normalize_reduce_motion(load_settings(config_path).get(KEY_REDUCE_MOTION, false))
 
 
 ## Liest den Schalter aus der gespeicherten Einstellungsdatei (an bei fehlender Datei, fehlendem Schlüssel oder kaputtem Wert).
@@ -184,11 +201,13 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 		KEY_CONTEXTUAL_HELP_MODE: String(normalized_settings.get(KEY_CONTEXTUAL_HELP_MODE, CONTEXTUAL_HELP_MODE_COMPACT)),
 		KEY_CAMPAIGN_RESPAWN_LIMIT: int(normalized_settings.get(KEY_CAMPAIGN_RESPAWN_LIMIT, DEFAULT_CAMPAIGN_RESPAWN_LIMIT)),
 		KEY_SHOW_BLOOD: bool(normalized_settings.get(KEY_SHOW_BLOOD, true)),
+		KEY_REDUCE_MOTION: bool(normalized_settings.get(KEY_REDUCE_MOTION, false)),
 		"fog_of_war_enabled": bool(normalized_settings.get("fog_of_war_enabled", true)),
 		"display": {
 			KEY_RESOLUTION_PRESET: String(normalized_settings.get(KEY_RESOLUTION_PRESET, "1920x1080")),
 			KEY_WINDOW_MODE: String(normalized_settings.get(KEY_WINDOW_MODE, WINDOW_MODE_WINDOWED)),
 			KEY_VSYNC_ENABLED: bool(normalized_settings.get(KEY_VSYNC_ENABLED, true)),
+			KEY_REDUCE_MOTION: bool(normalized_settings.get(KEY_REDUCE_MOTION, false)),
 			KEY_TERRAIN_LANDSCAPE: bool(normalized_settings.get(KEY_TERRAIN_LANDSCAPE, false)),
 			KEY_TERRAIN_GRID_ALWAYS: bool(normalized_settings.get(KEY_TERRAIN_GRID_ALWAYS, false)),
 			"resolution_presets": RESOLUTION_PRESETS,
@@ -259,7 +278,7 @@ static func get_input_action_descriptors() -> Array:
 
 static func _section_for_key(key: String) -> String:
 	match key:
-		KEY_RESOLUTION_PRESET, KEY_WINDOW_MODE, KEY_VSYNC_ENABLED, KEY_TERRAIN_LANDSCAPE, KEY_TERRAIN_GRID_ALWAYS:
+		KEY_RESOLUTION_PRESET, KEY_WINDOW_MODE, KEY_VSYNC_ENABLED, KEY_REDUCE_MOTION, KEY_TERRAIN_LANDSCAPE, KEY_TERRAIN_GRID_ALWAYS:
 			return DISPLAY_SECTION
 		KEY_MASTER_VOLUME, KEY_MUSIC_VOLUME, KEY_SFX_VOLUME, KEY_UI_VOLUME, KEY_COMBAT_VOLUME, KEY_MOVEMENT_VOLUME, KEY_AMBIENT_VOLUME:
 			return AUDIO_SECTION
