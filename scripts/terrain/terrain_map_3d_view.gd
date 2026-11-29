@@ -1368,6 +1368,10 @@ const LANDSCAPE_NEAR_ENTER_SIZE := 16.0
 const LANDSCAPE_NEAR_LEAVE_SIZE := 20.0
 var _landscape_near := false
 var _landscape_lod_queue: Array = []
+## Paket L2: Wolkenschatten laufen mit eigener Uhr; flachere Sonne nur mit Landschaft und Einsatz-Stimmung.
+var _l2_cloud_time := 0.0
+var _l2_cloud_next_update := 0.0
+var _l2_light_applied := false
 var _max_render_height: int = 0
 var _orbital_station_view := false
 var _orbital_deck_owns_ground := false
@@ -1414,6 +1418,8 @@ func _process(delta: float) -> void:
 	_process_regional_pending_chunks()
 	if _landscape_active and _regional_pending_chunks.is_empty():
 		_update_landscape_lod()
+	if _landscape_active:
+		_update_landscape_clouds(delta)
 	_refresh_hex_grid_projection_if_needed()
 	_refresh_station_door_visuals_if_needed()
 	if profile_enabled:
@@ -4363,6 +4369,9 @@ func _apply_editor_light_settings() -> void:
 		_frontier_art_profile.apply_light(light)
 		if _mission_atmosphere_applied:
 			_frontier_art_profile.apply_mission_light(light)
+			# Paket L2 Punkt 2: flachere Sonne, nur mit Landschaft (Schalter aus = Sonne wie bisher).
+			if _landscape_active:
+				_frontier_art_profile.apply_landscape_light(light)
 		_update_shadow_distance_for_camera()
 	if _is_mixed_ground_palette():
 		light.light_energy = 0.80
@@ -4509,6 +4518,8 @@ func _update_camera_transform() -> void:
 	_update_shadow_distance_for_camera()
 	_update_cliff_rubble_visibility()
 	_update_mission_atmosphere_for_camera()
+	if _landscape_active and _frontier_art_profile.update_landscape_calm(_camera_size):
+		_request_viewport_redraw()
 	var focus_3d: Vector3 = _grid_to_3d_position(_focus_grid_position, 0.0)
 	var yaw_rad: float = deg_to_rad(_camera_yaw_degrees)
 	var pitch_rad: float = deg_to_rad(_camera_pitch_degrees)
@@ -4742,6 +4753,37 @@ func _configure_landscape(_tiles: Array) -> void:
 	_landscape_near = _camera_size <= LANDSCAPE_NEAR_ENTER_SIZE
 	_landscape_stats = {"chunks_built": 0, "chunk_build_usec": 0, "chunk_build_max_usec": 0, "triangles_built": 0,
 		"near_chunks_built": 0, "overview_usec": 0, "overview_triangles": 0, "overview_meshes": 0}
+	# Paket L2: Sonne und Wolken folgen dem Schalter (aus = Zustand wie vorher).
+	var light_wanted: bool = _landscape_active and _mission_atmosphere_applied and FRONTIER_ART_PROFILE_SCRIPT.l2_sun_pitch() > 0.0
+	if light_wanted != _l2_light_applied:
+		_l2_light_applied = light_wanted
+		_apply_editor_light_settings()
+	if _landscape_active:
+		_frontier_art_profile.update_landscape_calm(_camera_size)
+		_l2_cloud_next_update = 0.0
+	else:
+		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
+
+
+## Paket L2 Punkt 5: Wolkenlage in festen Schritten neu setzen; das Bild wird nur dann neu gezeichnet.
+func _update_landscape_clouds(delta: float) -> void:
+	var strength: float = FRONTIER_ART_PROFILE_SCRIPT.l2_cloud_strength()
+	if strength <= 0.0:
+		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
+		return
+	_l2_cloud_time += delta
+	_l2_cloud_next_update -= delta
+	if _l2_cloud_next_update > 0.0 and FRONTIER_ART_PROFILE_SCRIPT.is_cloud_active():
+		return
+	_l2_cloud_next_update = FRONTIER_ART_PROFILE_SCRIPT.L2_CLOUD_STEP_SECONDS
+	FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(strength, _l2_cloud_time)
+	if not FRONTIER_ART_PROFILE_SCRIPT.l2_cloud_frozen():
+		_request_viewport_redraw()
+
+
+func _exit_tree() -> void:
+	if _landscape_active:
+		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
 
 
 func _landscape_height_field():

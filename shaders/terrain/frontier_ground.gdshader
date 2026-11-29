@@ -88,11 +88,35 @@ uniform float landscape_height_light : hint_range(0.0, 0.6) = 0.20;
 uniform float landscape_band_strength : hint_range(0.0, 1.0) = 0.55;
 // Anteil der echten Kachelfarbe (Canyon 04, seitlich) in der Wand zusaetzlich zur Helligkeitsmodulation aus K1.
 uniform float landscape_wall_texture_mix : hint_range(0.0, 1.0) = 0.35;
+// Paket L2 (Gelaende Stufe 4, Licht und Farbe): alles nur mit landscape_mode UND dem jeweiligen Wert > 0;
+// 0 = der Punkt ist aus (Bild wie L1). Die Werte setzt FrontierArtProfile.landscape_material().
+// 1 Tiefenbilder: Normal-Texturen zu den Kacheln (aus dem Farbbild errechnet, tools/boden_normalen_erzeugen.py)
+uniform float l2_normal_strength : hint_range(0.0, 2.0) = 0.0;
+uniform sampler2D ground_nrm_normal : filter_linear_mipmap, repeat_enable;
+uniform sampler2D ground_nrm_gravel : filter_linear_mipmap, repeat_enable;
+uniform sampler2D ground_nrm_clay : filter_linear_mipmap, repeat_enable;
+uniform sampler2D ground_nrm_rock_canyon : filter_linear_mipmap, repeat_enable;
+uniform sampler2D ground_nrm_rock_light : filter_linear_mipmap, repeat_enable;
+uniform sampler2D ground_nrm_sand : filter_linear_mipmap, repeat_enable;
+uniform sampler2D ground_nrm_paving : filter_linear_mipmap, repeat_enable;
+// 3 Hoehe in der Farbe: Hochflaechen heller und blasser, Senken tiefer rostfarben mit Sand (ersetzt landscape_height_light)
+uniform float l2_height_color : hint_range(0.0, 1.5) = 0.0;
+// 4 Heller Saum an Oberkanten, dunkler Fuss (aus der Kruemmung im Netz, CUSTOM0.z) und kraeftige Farbbaender in der Wand
+uniform float l2_edge_strength : hint_range(0.0, 1.5) = 0.0;
+uniform float l2_curvature_scale : hint_range(0.001, 1.0) = 0.06;
+uniform float l2_wall_bands : hint_range(0.0, 1.5) = 0.0;
+// 5 Wolkenschatten: globaler Wert sb_cloud_shadow (project.godot, Abschnitt shader_globals), siehe l2_cloud_shadow.gdshaderinc
+#include "res://shaders/terrain/l2_cloud_shadow.gdshaderinc"
+// 6 Uebersicht ruhiger: 0 = Detailansicht, 1 = Uebersicht (ab Kameragroesse 56 weich eingeblendet)
+uniform float l2_calm : hint_range(0.0, 1.0) = 0.0;
+// 7 Wege als ausgefahrene Erdspuren (weicher Rand, dunklere Spurrillen, weniger Helligkeit)
+uniform float l2_road_tracks : hint_range(0.0, 1.5) = 0.0;
 varying vec3 ground_world_position;
 varying vec3 ground_world_normal;
 varying float ramp_incline;
 varying vec2 cliff_foot_info;
 varying vec4 landscape_info;
+varying float landscape_curv;
 
 float patch_hash(vec2 p) {
 	// Integer lattice hashing keeps shared corners identical after GPU inlining.
@@ -216,7 +240,23 @@ vec3 landscape_wall_albedo(vec3 wp, vec3 wn, float region, float patch, float ti
 	return pigment * value;
 }
 
+// Paket L2: kraeftige Gesteinsbaender (Faktor auf den Wandton): rostrot, ocker, dunkelrot, hellgelb, lachs, braunrot.
+vec3 l2_band_color(float index) {
+	float k = floor(patch_hash(vec2(index, 17.0)) * 6.0);
+	if (k < 0.5) { return vec3(1.08, 0.78, 0.68); }
+	if (k < 1.5) { return vec3(1.12, 1.00, 0.70); }
+	if (k < 2.5) { return vec3(0.66, 0.46, 0.44); }
+	if (k < 3.5) { return vec3(1.20, 1.12, 0.88); }
+	if (k < 4.5) { return vec3(1.06, 0.90, 0.80); }
+	return vec3(0.84, 0.60, 0.54);
+}
+
+vec2 l2_normal_xy(sampler2D t, vec2 uv, vec2 dx, vec2 dy) {
+	return textureGrad(t, uv, dx, dy).xy * 2.0 - 1.0;
+}
+
 void vertex() {
+	landscape_curv = CUSTOM0.z;
 	ramp_incline = 1.0 - clamp(NORMAL.y, 0.0, 1.0);
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), slope_normal_softening));
 	ground_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -238,6 +278,8 @@ void fragment() {
 	float tile_rock = 0.0;
 	float tile_water = 0.0;
 	float tile_sand = 0.0;
+	float land_rut = 0.0;
+	vec2 land_nm = vec2(0.0);
 	// Authored tints are sRGB ratios; a linear target needs the matching power.
 	float tint_gamma = OUTPUT_IS_SRGB ? 1.0 : 2.2;
 	float drift_mask = paved_surface ? 0.30 : 1.0;
@@ -333,7 +375,16 @@ void fragment() {
 		// A built road deck cannot follow a graded ramp, so the ramp itself keeps
 		// full paint and takes the asphalt tone of the deck it connects.
 		float graded = smoothstep(0.04, 0.14, ramp_incline);
-		float road = smoothstep(0.12,0.85,weights.r) * mix(road_paint_strength, 1.0, graded);
+		// Paket L2 Punkt 7: in der Landschaft weicherer Wegrand (breiterer Uebergang), Spurrillen als zwei Linien beidseits der Mitte.
+		bool l2_tracks = landscape_mode && l2_road_tracks > 0.0;
+		float road_edge_lo = l2_tracks ? mix(0.12, 0.02, min(l2_road_tracks, 1.0)) : 0.12;
+		float road_edge_hi = l2_tracks ? mix(0.85, 1.0, min(l2_road_tracks, 1.0)) : 0.85;
+		float road = smoothstep(road_edge_lo,road_edge_hi,weights.r) * mix(road_paint_strength, 1.0, graded);
+		if (l2_tracks) {
+			float rut_line = 1.0 - smoothstep(0.045, 0.15, abs(weights.r - 0.80));
+			float rut_broken = smoothstep(0.22, 0.58, broad_patch(p * 2.1 + vec2(3.0, 9.0)));
+			land_rut = rut_line * rut_broken * smoothstep(0.08, 0.5, weights.r) * mix(road_paint_strength, 1.0, graded);
+		}
 		float rock = smoothstep(0.05,0.95,weights.g);
 		float sand = clamp(weights.b+(broad_patch(p*0.21)-0.5)*0.42,0.0,1.0);
 		tile_road = road;
@@ -454,8 +505,11 @@ void fragment() {
 		// World-space tiling: hex borders never become texture borders. Gradients
 		// are taken once, so every lookup below may sit inside a branch.
 		vec2 tile_uv = ground_world_position.xz / ground_tile_meters;
-		vec2 tile_dx = dFdx(tile_uv);
-		vec2 tile_dy = dFdy(tile_uv);
+		// Paket L2 Punkt 6: in der Uebersicht (l2_calm > 0) weichere Mip-Stufe = ruhige Farbflaeche statt Kleinmuster.
+		float l2_calm_scale = landscape_mode ? mix(1.0, 24.0, l2_calm) : 1.0;
+		vec2 tile_dx = dFdx(tile_uv) * l2_calm_scale;
+		vec2 tile_dy = dFdy(tile_uv) * l2_calm_scale;
+		bool l2_nm_on = landscape_mode && l2_normal_strength > 0.0 && l2_calm < 0.98;
 		vec3 tile_color;
 		// Heimatbasis hat keine eigene Bodentextur mehr (Spielerwunsch 25.11.): Normalboden wie die Einsatzkarten.
 		if (GROUND_BASE_OWN_TEXTURE && homebase_palette) {
@@ -466,11 +520,25 @@ void fragment() {
 			vec2 pw = ground_world_position.xz * ground_patch_scale;
 			float gravel_w = smoothstep(ground_patch_gravel, ground_patch_gravel + ground_patch_softness, broad_patch(pw + vec2(61.0, 23.0)));
 			float clay_w = smoothstep(ground_patch_clay, ground_patch_clay + ground_patch_softness, broad_patch(pw * 1.3 + vec2(7.0, 91.0)));
+			if (landscape_mode) {
+				// Paket L2 Punkt 6: ruhige Uebersicht, die Kachelvarianten (Kies, Lehm) laufen mit zunehmender Kamerahoehe aus.
+				gravel_w *= 1.0 - 0.85 * l2_calm;
+				clay_w *= 1.0 - 0.85 * l2_calm;
+			}
+			if (l2_nm_on) {
+				land_nm = l2_normal_xy(ground_nrm_normal, tile_uv, tile_dx, tile_dy);
+			}
 			if (gravel_w > 0.001) {
 				tile_color = mix(tile_color, textureGrad(ground_tex_gravel, tile_uv, tile_dx, tile_dy).rgb, gravel_w);
+				if (l2_nm_on) {
+					land_nm = mix(land_nm, l2_normal_xy(ground_nrm_gravel, tile_uv, tile_dx, tile_dy), gravel_w);
+				}
 			}
 			if (clay_w > 0.001) {
 				tile_color = mix(tile_color, textureGrad(ground_tex_clay, tile_uv, tile_dx, tile_dy).rgb, clay_w);
+				if (l2_nm_on) {
+					land_nm = mix(land_nm, l2_normal_xy(ground_nrm_clay, tile_uv, tile_dx, tile_dy), clay_w);
+				}
 			}
 		}
 		// Grafik 1: die neuen Kacheln gehoeren zur Einsatz-Stimmung (mission_variation > 0);
@@ -478,10 +546,20 @@ void fragment() {
 		bool mission_tiles = mission_variation > 0.0;
 		if (mission_tiles && tile_sand > 0.02) {
 			tile_color = mix(tile_color, textureGrad(ground_tex_sand, tile_uv, tile_dx, tile_dy).rgb, clamp(tile_sand * 0.85, 0.0, 1.0));
+			if (l2_nm_on) {
+				land_nm = mix(land_nm, l2_normal_xy(ground_nrm_sand, tile_uv, tile_dx, tile_dy), clamp(tile_sand * 0.85, 0.0, 1.0));
+			}
 		}
 		float paving_w = (paved_surface && !surface_blending) ? 1.0 : clamp(tile_road, 0.0, 1.0);
 		if (paving_w > 0.001) {
 			vec3 paving_color = textureGrad(ground_tex_paving, tile_uv, tile_dx, tile_dy).rgb;
+			if (landscape_mode && l2_road_tracks > 0.0) {
+				// Paket L2 Punkt 7: Weg = festgefahrene Erde statt heller Platten: waermer, dunkler, weniger Helligkeit.
+				paving_color = mix(paving_color, paving_color * vec3(1.16, 0.84, 0.66) * 0.80, min(l2_road_tracks, 1.0));
+			}
+			if (l2_nm_on) {
+				land_nm = mix(land_nm, l2_normal_xy(ground_nrm_paving, tile_uv, tile_dx, tile_dy), paving_w);
+			}
 			// Staubiger Wegrand mit Grauplatten (10) nur im Uebergang Boden/Strasse.
 			float road_edge = (mission_tiles && !(paved_surface && !surface_blending)) ? clamp(4.0 * paving_w * (1.0 - paving_w), 0.0, 1.0) : 0.0;
 			if (road_edge > 0.03) {
@@ -499,13 +577,21 @@ void fragment() {
 				if (light_w > 0.01) {
 					rock_color = mix(rock_color, textureGrad(ground_tex_rock_light, tile_uv, tile_dx, tile_dy).rgb, light_w);
 				}
+				if (l2_nm_on) {
+					vec2 rock_nm = l2_normal_xy(ground_nrm_rock_canyon, tile_uv, tile_dx, tile_dy);
+					if (light_w > 0.01) {
+						rock_nm = mix(rock_nm, l2_normal_xy(ground_nrm_rock_light, tile_uv, tile_dx, tile_dy), light_w);
+					}
+					land_nm = mix(land_nm, rock_nm, rock_w);
+				}
 			} else {
 				rock_color = textureGrad(ground_tex_rock, tile_uv, tile_dx, tile_dy).rgb;
 			}
 			tile_color = mix(tile_color, rock_color, rock_w);
 		}
 		float slope_keep = slope_normal_softening > 0.0 ? 1.0 - 0.18 * smoothstep(0.05, 0.32, ramp_incline) : 1.0;
-		vec3 tiled_albedo = tile_color * ground_tile_brightness * slope_keep * mix(1.0, tile_detail, ground_detail_keep);
+		float detail_keep_used = landscape_mode ? ground_detail_keep * (1.0 - l2_calm) : ground_detail_keep;
+		vec3 tiled_albedo = tile_color * ground_tile_brightness * slope_keep * mix(1.0, tile_detail, detail_keep_used);
 		// Cliff walls and water keep their old colour; only the flat tops take the texture.
 		float tiled_amount = rock_strata ? rock_w : 1.0 - clamp(tile_water, 0.0, 1.0);
 		final_albedo = mix(old_albedo, tiled_albedo, tiled_amount);
@@ -567,7 +653,23 @@ void fragment() {
 		float steep = 1.0 - clamp(ln.y, 0.0, 1.0);
 		land_wall = smoothstep(0.20, 0.48, steep) * mix(0.30, 1.0, landscape_info.r);
 		// Hochflaechen heller: einfacher Wert nach der geglaetteten Hoehe (fairer Vergleich zum Zielbild).
-		final_albedo *= mix(0.93, 1.0 + landscape_height_light, smoothstep(0.05, 0.85, landscape_info.a));
+		if (l2_height_color > 0.0) {
+			// Paket L2 Punkt 3: Farbe nach Hoehe (ersetzt den einfachen Helligkeitswert). Hochflaechen heller, blasser, cremig;
+			// Senken tiefer rostfarben, mit Sandflecken. Quelle: landscape_info.a = geglaettete Hoehe / hoechste Stufe.
+			float hk = min(l2_height_color, 1.0);
+			float plateau = smoothstep(0.22, 0.80, landscape_info.a);
+			float lowland = 1.0 - smoothstep(0.0, 0.40, landscape_info.a);
+			float luma = dot(final_albedo, vec3(0.2126, 0.7152, 0.0722));
+			vec3 cream = vec3(luma) * pow(vec3(1.26, 1.06, 0.84), vec3(tint_gamma)) * 1.12;
+			final_albedo = mix(final_albedo, cream, plateau * 0.55 * hk);
+			final_albedo *= 1.0 + 0.16 * plateau * hk;
+			final_albedo = mix(final_albedo, final_albedo * pow(vec3(0.88, 0.72, 0.66), vec3(tint_gamma)), lowland * 0.50 * hk);
+			// Sandflecken in den Senken: grosse, weiche Flecken (nicht das Kleinmuster), in der Uebersicht ganz ausgeblendet.
+			float low_sand = smoothstep(0.42, 0.80, broad_patch(ground_world_position.xz * 0.11 + vec2(4.0, 11.0)));
+			final_albedo = mix(final_albedo, sediment_color.rgb * mix(0.86, 1.02, region), low_sand * lowland * 0.34 * hk * (1.0 - l2_calm));
+		} else {
+			final_albedo *= mix(0.93, 1.0 + landscape_height_light, smoothstep(0.05, 0.85, landscape_info.a));
+		}
 		vec3 wall_albedo = landscape_wall_albedo(ground_world_position, ln, region, patch, tint_gamma);
 		// Kachel 04 seitlich (wie K1): Gradienten im gleichfoermigen Ablauf, Abfragen hinter Gewichten.
 		vec2 lw_zy = vec2(ground_world_position.z, ground_world_position.y) / cliff_tile_meters;
@@ -595,7 +697,40 @@ void fragment() {
 			wall_albedo *= mix(1.0, lw_mod, cliff_texture_strength);
 			wall_albedo = mix(wall_albedo, lw_tex * ground_tile_brightness, landscape_wall_texture_mix);
 		}
+		if (l2_wall_bands > 0.0 && land_wall > 0.001) {
+			// Paket L2 Punkt 4: waagerechte Farbbaender nach Hoehe (rostrot, ocker, dunkelrot, hellgelb), nach der Wandtextur
+			// daraufgelegt; Banddicke und Reihenfolge wechseln mit dem Band, die Lage wellt leicht.
+			float bt = ground_world_position.y * 3.4 + (broad_patch(ground_world_position.xz * 0.45 + vec2(3.0, 8.0)) - 0.5) * 0.9
+				+ (broad_patch(vec2(ground_world_position.x + ground_world_position.z * 0.63, ground_world_position.y * 0.9) * 1.3) - 0.5) * 0.35;
+			float bi = floor(bt);
+			vec3 band2 = mix(l2_band_color(bi), l2_band_color(bi + 1.0), smoothstep(0.84, 1.0, fract(bt)));
+			wall_albedo *= pow(mix(vec3(1.0), band2, min(l2_wall_bands, 1.0)), vec3(tint_gamma));
+		}
 		final_albedo = mix(final_albedo, wall_albedo, land_wall);
+		if (l2_road_tracks > 0.0 && land_rut > 0.0) {
+			// Paket L2 Punkt 7: dunklere Spurrillen.
+			final_albedo *= 1.0 - land_rut * 0.34 * min(l2_road_tracks, 1.5);
+		}
+		if (l2_edge_strength > 0.0) {
+			// Paket L2 Punkt 4: heller Saum an der Oberkante (Kuppe, negative Kruemmung), dunkler Fuss (Mulde). Nur in der Naehe
+			// von Fels (Bild "Fels"), damit das Kleinrelief keinen Saum erzeugt.
+			float curv = landscape_curv * l2_curvature_scale;
+			float near_wall = smoothstep(0.05, 0.35, landscape_info.r);
+			// Auf der steilen Wand selbst gibt es keinen Saum (die Kruemmung springt dort von Punkt zu Punkt und zeichnete Zapfen):
+			// Saum nur auf dem fast ebenen Teil an der Kante, Fuss auch auf dem sanfteren Hang davor.
+			float crest = smoothstep(0.12, 0.70, -curv) * near_wall * smoothstep(0.80, 0.98, ln.y) * min(l2_edge_strength, 1.5);
+			float foot = smoothstep(0.12, 0.70, curv) * near_wall * smoothstep(0.45, 0.85, ln.y) * min(l2_edge_strength, 1.5);
+			// Saum = blasse Bruchkante (cremig, nicht gesaettigt orange), Fuss = dunkler Schatten am Wandfuss.
+			vec3 crest_color = pow(vec3(0.97, 0.80, 0.60), vec3(tint_gamma)) * 0.95;
+			final_albedo = mix(final_albedo, crest_color, min(crest, 1.0) * 0.62);
+			final_albedo = mix(final_albedo, final_albedo * pow(vec3(0.66, 0.58, 0.56), vec3(tint_gamma)), min(foot, 1.0) * 0.70);
+		}
+		if (l2_normal_strength > 0.0) {
+			// Paket L2 Punkt 1: Tiefenbild der Kacheln kippt die Normale (nur flacher Boden, nicht die Wand, nicht in der Uebersicht).
+			float nm_flat = smoothstep(0.60, 0.92, ln.y) * (1.0 - land_wall) * (1.0 - l2_calm);
+			vec3 nm_tilt = vec3(land_nm.x, 0.0, land_nm.y) * (l2_normal_strength * nm_flat);
+			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(nm_tilt, 0.0)).xyz);
+		}
 	}
 	if ((rock_strata || landscape_mode) && cliff_foot_sand_strength > 0.0 && cliff_foot_info.y > 0.5) {
 		// Paket K2: heller Sandsaum am Wandfuss in sediment_color. Obergrenze der Hoehe wechselt mit zwei
@@ -611,6 +746,10 @@ void fragment() {
 		float k2_sand = (1.0 - smoothstep(k2_top * 0.20, k2_top, k2_above)) * k2_wall;
 		vec3 k2_color = sediment_color.rgb * mix(0.90, 1.08, k2_fine);
 		final_albedo = mix(final_albedo, k2_color, clamp(k2_sand * cliff_foot_sand_strength * 0.95, 0.0, 1.0));
+	}
+	if (landscape_mode) {
+		// Paket L2 Punkt 5: Wolkenschatten (globaler Wert), kuehler Ton; Staerke 0 = Faktor genau 1.
+		final_albedo *= l2_cloud_tint(ground_world_position.xz, tint_gamma);
 	}
 	ALBEDO = final_albedo;
 	if (rock_strata) {

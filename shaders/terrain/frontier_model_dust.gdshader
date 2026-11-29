@@ -8,6 +8,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // Alles in Weltkoordinaten (Drehen/Skalieren des Modells aendert nichts). Staub mischt NUR Albedo, Rauheit,
 // Metall (und daempft Normal/AO); die Emission bleibt unveraendert.
 
+#include "res://shaders/terrain/l2_cloud_shadow.gdshaderinc"
+
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform float brightness = 1.0;
@@ -114,7 +116,8 @@ void fragment() {
 	float top = up * (0.15 + 0.85 * patches) * mix(0.8, 1.0, n_fine) * clamp(top_strength, 0.0, 2.0) * 0.55;
 	float dust = clamp((foot + top) * max(dust_strength, 0.0), 0.0, 0.92);
 
-	ALBEDO = mix(albedo, dust_color.rgb, dust);
+	// Paket L2: Wolkenschatten (globaler Wert, Staerke 0 = Faktor genau 1).
+	ALBEDO = mix(albedo, dust_color.rgb, dust) * l2_cloud_tint(v_world.xz, OUTPUT_IS_SRGB ? 1.0 : 2.2);
 	ROUGHNESS = clamp(mix(rough, 0.95, dust), 0.0, 1.0);
 	METALLIC = clamp(mix(metal, 0.0, dust), 0.0, 1.0);
 	SPECULAR = specular_value;

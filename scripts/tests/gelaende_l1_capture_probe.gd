@@ -208,8 +208,22 @@ func _run() -> void:
 	print("MEASURE configure_from_map_ms=%.0f kartenfelder=%d tag=%s" % [load_ms, map.get_tiles().size(), tag])
 	if view.has_method("get_landscape_debug_snapshot"):
 		print("LANDSCAPE nach_laden %s" % JSON.stringify(view.call("get_landscape_debug_snapshot")))
-	for zoom in ZOOMS:
+	# Paket L2: SB_MEASURE_ZOOMS = "34" (Liste, Komma) nimmt nur diese Zoomstufen auf und endet danach (fuer "L2 einzeln").
+	var zoom_list: Array = ZOOMS
+	var zoom_text := OS.get_environment("SB_MEASURE_ZOOMS").strip_edges()
+	if zoom_text != "":
+		zoom_list = []
+		for part in zoom_text.split(",", false):
+			zoom_list.append(part.to_float())
+	for zoom in zoom_list:
 		await _measure(view, "satellite", float(zoom), FOCUS_L0, tag)
+	if zoom_text != "":
+		view.queue_free()
+		for i in 5:
+			await process_frame
+		print("MEASURE_DONE")
+		quit(0)
+		return
 	# Fuer die Bildtafel: wo liegt die Gebaeudestelle im Uebersichtsbild (Zoom 120)?
 	var camera: Camera3D = view.get("_camera")
 	var vp: SubViewport = view.get("_subviewport")

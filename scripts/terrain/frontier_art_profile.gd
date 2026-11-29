@@ -197,6 +197,141 @@ const LANDSCAPE_HEIGHT_LIGHT := 0.20
 const LANDSCAPE_BAND_STRENGTH := 0.55
 const LANDSCAPE_WALL_TEXTURE_MIX := 0.35
 
+## ---- Paket L2 (Gelaende Stufe 4, Licht und Farbe) ----------------------------------
+## Alles hier wirkt NUR mit dem Schalter "Gelaende: Landschaft" (landscape_material, Sonne und Wolken setzt die Ansicht nur
+## dann). Jeder Punkt hat seinen eigenen Wert; 0 = Punkt aus. Fuer Aufnahmen und Pruefer: Umgebungsvariable SB_L2_PUNKTE
+## ("" = alle wie hier eingestellt, "0" = keiner, sonst Liste wie "1,3,5"; Nummern siehe unten) und SB_L2_WOLKEN_STOP=1
+## (Wolken stehen still). Ins Esc-Menue kommt nur der Hauptschalter, keiner dieser Werte.
+## 1 Tiefenbilder (Normal-Texturen zu den Kacheln, tools/boden_normalen_erzeugen.py): Staerke der Kippung, 0 = aus
+## 2 Sonne flacher auf Einsatzkarten: Hoehenwinkel in Grad (Vorgabe sonst 52), 0 = aus (nur mit Einsatz-Stimmung)
+## 3 Hoehe in der Farbe: Staerke 0..1, 0 = aus (dann der einfache L1-Helligkeitswert)
+## 4 Heller Saum an Oberkanten / dunkler Fuss (L2_EDGE_STRENGTH) und kraeftige Farbbaender in den Waenden (L2_WALL_BANDS)
+## 5 Wolkenschatten: Staerke 0..1 (0 = aus), Tempo in Welteinheiten je Sekunde, Wellenlaenge in Welteinheiten
+## 6 Uebersicht ruhiger: ab dieser Kameragroesse weich eingeblendet (0 = aus)
+## 7 Wege als ausgefahrene Erdspuren: Staerke, 0 = aus
+const L2_ENV := "SB_L2_PUNKTE"
+const L2_CLOUD_FREEZE_ENV := "SB_L2_WOLKEN_STOP"
+const L2_NORMAL_STRENGTH := 0.65
+const L2_SUN_PITCH_DEGREES := 38.0
+const L2_HEIGHT_COLOR := 1.0
+const L2_EDGE_STRENGTH := 1.0
+const L2_CURVATURE_SCALE := 0.06      # Kruemmung (Laplace, 1/Welteinheit) mal diesem Wert = 1: voller Saum
+const L2_WALL_BANDS := 1.0
+const L2_CLOUD_STRENGTH := 0.34
+const L2_CLOUD_SPEED := 0.45          # Welteinheiten je Sekunde (Richtung unten rechts)
+const L2_CLOUD_WAVELENGTH := 44.0     # Welteinheiten
+const L2_CLOUD_STEP_SECONDS := 0.2    # Wolkenlage wird so oft neu gesetzt (das Bild wird nur dann neu gezeichnet)
+const L2_CALM_FROM_SIZE := 56.0       # ab dieser Kameragroesse beginnt die ruhige Uebersicht
+const L2_CALM_TO_SIZE := 76.0         # ab hier voll
+const L2_ROAD_TRACKS := 1.0
+const L2_NORMAL_FILES := {
+	"ground_nrm_normal": "boden_11_fels_rot_ruhig_normal.png",
+	"ground_nrm_gravel": "boden_09_fels_rot_geroell_normal.png",
+	"ground_nrm_clay": "boden_06_lehm_rissig_rost_normal.png",
+	"ground_nrm_rock_canyon": "boden_04_canyon_geschichtet_normal.png",
+	"ground_nrm_rock_light": "boden_05_sandstein_hell_normal.png",
+	"ground_nrm_sand": "boden_07_staub_orange_kiesel_normal.png",
+	"ground_nrm_paving": "boden_08_bodenplatten_graubraun_normal.png",
+}
+static var _l2_points_cache: String = "\u0001"
+static var _l2_points: Array = []
+static var _l2_normal_textures: Dictionary = {}
+static var _l2_cloud_active := false
+var _l2_calm_value := 0.0
+
+
+## Ist der L2-Punkt n (1..7) an? Ohne Umgebungsvariable: alle.
+static func l2_point_on(n: int) -> bool:
+	var text := OS.get_environment(L2_ENV).strip_edges()
+	if text != _l2_points_cache:
+		_l2_points_cache = text
+		_l2_points = []
+		for part in text.split(",", false):
+			if part.strip_edges().is_valid_int():
+				_l2_points.append(part.strip_edges().to_int())
+	if text == "":
+		return true
+	return _l2_points.has(n)
+
+
+## Richtung zur Sonne (wie sun_direction_world im Bodenshader) fuer Drehung (-pitch, -32, 0).
+static func sun_direction_for_pitch(pitch_degrees: float) -> Vector3:
+	var basis := Basis.from_euler(Vector3(deg_to_rad(-pitch_degrees), deg_to_rad(-32.0), 0.0), EULER_ORDER_YXZ)
+	return basis.z.normalized()
+
+
+static func l2_sun_pitch() -> float:
+	return L2_SUN_PITCH_DEGREES if l2_point_on(2) else 0.0
+
+
+## Flachere Sonne der Einsatzkarten (nur Landschaft): nur der Hoehenwinkel aendert sich, Farbe und Schatten bleiben.
+func apply_landscape_light(light: DirectionalLight3D) -> void:
+	var pitch := l2_sun_pitch()
+	if pitch <= 0.0:
+		return
+	light.rotation_degrees = Vector3(-pitch, -32.0, 0.0)
+	# Flachere Sonne: kleinere Schattenversatz-Werte gegen abgehobene Schatten, groesserer Normalversatz gegen Streifen.
+	light.shadow_bias = 0.05
+	light.shadow_normal_bias = 0.30
+
+
+static func l2_cloud_strength() -> float:
+	return L2_CLOUD_STRENGTH if l2_point_on(5) else 0.0
+
+
+static func is_cloud_active() -> bool:
+	return _l2_cloud_active
+
+
+static func l2_cloud_frozen() -> bool:
+	return OS.get_environment(L2_CLOUD_FREEZE_ENV).strip_edges() == "1"
+
+
+## Setzt den globalen Wolkenwert (project.godot shader_globals). Staerke 0 = aus.
+static func set_cloud_shadow(strength: float, time_seconds: float) -> void:
+	if strength <= 0.0:
+		if _l2_cloud_active:
+			RenderingServer.global_shader_parameter_set("sb_cloud_shadow", Vector4(0.0, 0.0, 0.0, 1.0 / L2_CLOUD_WAVELENGTH))
+			_l2_cloud_active = false
+		return
+	var t := 0.0 if l2_cloud_frozen() else time_seconds
+	var drift := Vector2(0.8, 0.6).normalized() * L2_CLOUD_SPEED * t
+	RenderingServer.global_shader_parameter_set("sb_cloud_shadow",
+		Vector4(strength, -drift.x + 17.0, -drift.y + 5.0, 1.0 / L2_CLOUD_WAVELENGTH))
+	_l2_cloud_active = true
+
+
+## Punkt 6: Anteil Uebersicht 0..1 aus der Kameragroesse. Gibt true zurueck, wenn sich der Wert aenderte.
+func update_landscape_calm(camera_size: float) -> bool:
+	var value := 0.0
+	if l2_point_on(6):
+		value = snappedf(smoothstep(L2_CALM_FROM_SIZE, L2_CALM_TO_SIZE, camera_size), 0.01)
+	if is_equal_approx(value, _l2_calm_value):
+		return false
+	_l2_calm_value = value
+	var material = _materials.get("landscape")
+	if material != null:
+		material.set_shader_parameter("l2_calm", value)
+	return true
+
+
+static func _l2_normal_texture(uniform_name: String) -> Texture2D:
+	if _l2_normal_textures.has(uniform_name):
+		return _l2_normal_textures[uniform_name]
+	var source := load(GROUND_TILE_DIR + String(L2_NORMAL_FILES[uniform_name])) as Texture2D
+	var result: Texture2D = source
+	if source != null:
+		var image := source.get_image()
+		if image != null and not image.is_empty():
+			if image.is_compressed():
+				image.decompress()
+			if not image.has_mipmaps():
+				image.generate_mipmaps()
+			result = ImageTexture.create_from_image(image)
+	_l2_normal_textures[uniform_name] = result
+	return result
+
+
 func landscape_material() -> ShaderMaterial:
 	var key := "landscape"
 	if _materials.has(key):
@@ -213,6 +348,19 @@ func landscape_material() -> ShaderMaterial:
 	material.set_shader_parameter("landscape_height_light", LANDSCAPE_HEIGHT_LIGHT)
 	material.set_shader_parameter("landscape_band_strength", LANDSCAPE_BAND_STRENGTH)
 	material.set_shader_parameter("landscape_wall_texture_mix", LANDSCAPE_WALL_TEXTURE_MIX)
+	# Paket L2: jeder Punkt einzeln (siehe oben); 0 = aus.
+	material.set_shader_parameter("l2_normal_strength", L2_NORMAL_STRENGTH if l2_point_on(1) else 0.0)
+	material.set_shader_parameter("l2_height_color", L2_HEIGHT_COLOR if l2_point_on(3) else 0.0)
+	material.set_shader_parameter("l2_edge_strength", L2_EDGE_STRENGTH if l2_point_on(4) else 0.0)
+	material.set_shader_parameter("l2_wall_bands", L2_WALL_BANDS if l2_point_on(4) else 0.0)
+	material.set_shader_parameter("l2_curvature_scale", L2_CURVATURE_SCALE)
+	material.set_shader_parameter("l2_road_tracks", L2_ROAD_TRACKS if l2_point_on(7) else 0.0)
+	material.set_shader_parameter("l2_calm", _l2_calm_value)
+	if l2_point_on(1):
+		for uniform_name in L2_NORMAL_FILES:
+			material.set_shader_parameter(uniform_name, _l2_normal_texture(String(uniform_name)))
+	if _mission_sun_pitch_wanted():
+		material.set_shader_parameter("sun_direction_world", sun_direction_for_pitch(l2_sun_pitch()))
 	register_ground_material(material)
 	_apply_blend(material, false)
 	_materials[key] = material
@@ -344,6 +492,15 @@ func set_mission_atmosphere(on: bool) -> void:
 	mission_atmosphere = on
 	for material in _materials.values():
 		material.set_shader_parameter("mission_variation", _mission_variation_value())
+	var landscape = _materials.get("landscape")
+	if landscape != null:
+		landscape.set_shader_parameter("sun_direction_world", sun_direction_for_pitch(l2_sun_pitch()) if _mission_sun_pitch_wanted() else Vector3(-0.326, 0.788, 0.522))
+
+
+## Punkt 2: flachere Sonne nur in der Einsatz-Stimmung.
+func _mission_sun_pitch_wanted() -> bool:
+	return mission_atmosphere and not homebase_palette and l2_sun_pitch() > 0.0
+
 
 func _mission_variation_value() -> float:
 	return MISSION_VARIATION_STRENGTH if mission_atmosphere and not homebase_palette else 0.0
