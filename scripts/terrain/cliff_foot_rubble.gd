@@ -76,17 +76,23 @@ static func landscape_halde_points(field, cell: Vector2i, cell_size: float, unit
 	if density <= 0.0 or field == null or not field.has_method("halde_ring"):
 		return result
 	var ring: int = int(field.halde_ring(cell))
-	if ring <= 0:
+	# Runde 8: auch am Auslauf vor der Halde (Bodenfelder mit Schuttfuss >= 0,5) Steine, dort ausserhalb der Feldmitte.
+	var apron: float = float(field.apron_of(cell)) if field.has_method("apron_of") else 0.0
+	if ring <= 0 and apron < 0.5:
 		return result
 	var key: int = face_key(cell, 6)
-	var count: int = int(round((3.0 + float(_hash(key, 3) % 4) + (1.0 if ring == 1 else 0.0)) * density))
+	var count: int
+	if ring > 0:
+		count = int(round((6.0 + float(_hash(key, 3) % 6) + (2.0 if ring == 1 else 0.0)) * density))   # R6: 3-7
+	else:
+		count = int(round((2.0 + float(_hash(key, 3) % 3)) * density * apron))
 	var centre: Vector2 = HEX.axial_to_plane(Vector2(cell))
 	var max_size: float = MAX_SIZE_M * units_per_meter * 1.15
 	var min_size: float = MIN_SIZE_M * units_per_meter
 	for index in range(count):
 		var salt: int = 40 + index * 7
 		var angle: float = _unit(key, salt) * TAU
-		var radius: float = 0.48 * sqrt(_unit(key, salt + 1))
+		var radius: float = 0.48 * sqrt(_unit(key, salt + 1)) if ring > 0 else lerpf(0.26, 0.48, _unit(key, salt + 1))
 		var p: Vector2 = centre + Vector2(cos(angle), sin(angle)) * radius
 		var size: float = lerpf(min_size, max_size, pow(_unit(key, salt + 2), 2.6))
 		var y: float = float(field.height_at(p.x, p.y)) - size * 0.15

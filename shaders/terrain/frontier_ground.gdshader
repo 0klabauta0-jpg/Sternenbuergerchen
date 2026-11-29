@@ -147,14 +147,14 @@ uniform float a2_apron_strength : hint_range(0.0, 1.5) = 0.0;
 uniform vec3 a2_apron_tint = vec3(0.97, 0.90, 0.86);   // Runde 6: Faktor auf den Bodenton (Schutt etwas roeter/dunkler)
 uniform float a2_plateau_strength : hint_range(0.0, 1.5) = 0.0;
 uniform vec3 a2_plateau_tint = vec3(1.42, 0.92, 0.56);   // Faktor auf die Helligkeit (Zielbild e78953/f9ad65/d37546)
-uniform float a2_plateau_brightness = 1.4;
+uniform float a2_plateau_brightness = 1.32;   // R8 (R2-R7 1,4): Gesamthelligkeit Richtung Ziel
 uniform float a2_crack_cell = 3.6;      // Welteinheiten je Platte (Muster 6 bis 10 Felder: zwei bis drei Platten)
 uniform float a2_crack_strength = 0.45;
 uniform float a2_wall_calm : hint_range(0.0, 1.0) = 0.0;
 uniform float a2_shade_side : hint_range(0.0, 1.0) = 0.0;
 uniform float a2_ground_unify : hint_range(0.0, 1.0) = 0.0;
-uniform vec3 a2_ground_tint = vec3(0.70, 0.33, 0.17);        // sRGB-Anteile, rostorange
-uniform vec3 a2_ground_tint_light = vec3(0.80, 0.42, 0.21);  // goldorange
+uniform vec3 a2_ground_tint = vec3(0.66, 0.31, 0.16);        // sRGB-Anteile, rostorange (R8: -6 %, Bild war zu hell)
+uniform vec3 a2_ground_tint_light = vec3(0.76, 0.40, 0.20);  // goldorange
 uniform float a2_ground_luma = 0.18;                        // mittlere Albedo-Helligkeit (linear) der Kacheln
 
 float patch_hash(vec2 p) {
@@ -327,12 +327,13 @@ vec3 l2_band_color(float index) {
 // Runde 6: kraeftiger und unterscheidbarer als Runde 4 (dort zu einheitlich), weniger grell als Runde 2.
 vec3 a2_band_color(float index) {
 	float k = floor(patch_hash(vec2(index, 23.0)) * 6.0);
-	if (k < 0.5) { return vec3(1.22, 1.06, 0.72); }   // gelb-ocker
-	if (k < 1.5) { return vec3(1.02, 0.66, 0.52); }   // rostrot
-	if (k < 2.5) { return vec3(0.74, 0.52, 0.44); }   // braun
-	if (k < 3.5) { return vec3(1.14, 0.94, 0.78); }   // hellbraun
-	if (k < 4.5) { return vec3(0.92, 0.60, 0.46); }   // rot
-	return vec3(1.08, 0.86, 0.64);                     // ocker
+	// Runde 8: braeunlich-orange, weniger Rot/Dunkelrot (R6/R7 rostrot 1,02/0,66/0,52 und rot 0,92/0,60/0,46).
+	if (k < 0.5) { return vec3(1.18, 1.04, 0.74); }   // gelb-ocker
+	if (k < 1.5) { return vec3(1.04, 0.80, 0.62); }   // orange-braun
+	if (k < 2.5) { return vec3(0.84, 0.66, 0.54); }   // braun
+	if (k < 3.5) { return vec3(1.14, 0.96, 0.80); }   // hellbraun
+	if (k < 4.5) { return vec3(0.98, 0.74, 0.58); }   // rostbraun
+	return vec3(1.08, 0.88, 0.66);                     // ocker
 }
 
 vec2 l2_normal_xy(sampler2D t, vec2 uv, vec2 dx, vec2 dy) {
@@ -881,7 +882,7 @@ void fragment() {
 			// Runde 7: die untersten zwei Baender (Hoehe bis ~1,5) hellbraun/ocker - niedrige Waende (bespielbare Hoehe)
 			// fielen sonst ganz in ein dunkelrotes Band und wirkten fremd.
 			a2_band = mix(vec3(1.10, 0.90, 0.70), a2_band, smoothstep(1.5, 2.5, a2_bt));
-			a2_band = max(vec3(0.2), vec3(1.0) + (a2_band - vec3(1.0)) * 1.3);   // R6 1,6 (bei hoher Wand zu grell)
+			a2_band = max(vec3(0.2), vec3(1.0) + (a2_band - vec3(1.0)) * 1.1);   // R8 1,1 (R7 1,3, R6 1,6: zu grell)
 			a2_band *= 1.0 - 0.30 * (1.0 - smoothstep(0.0, 0.07, a2_bf)) * a2_wall_calm;
 			float a2_cap = smoothstep(0.86, 0.95, landscape_info.a) * a2_wall_calm;
 			a2_band = mix(a2_band, vec3(1.22, 1.08, 0.86), a2_cap * 0.85);
@@ -902,6 +903,8 @@ void fragment() {
 			// Saum nur auf dem fast ebenen Teil an der Kante, Fuss auch auf dem sanfteren Hang davor.
 			float crest = smoothstep(0.12, 0.70, -curv) * near_wall * smoothstep(0.80, 0.98, ln.y) * min(l2_edge_strength, 1.5);
 			float foot = smoothstep(0.12, 0.70, curv) * near_wall * smoothstep(0.45, 0.85, ln.y) * min(l2_edge_strength, 1.5);
+			// Paket A2 Runde 8: kein dunkler Fussstreifen auf Halde und Auslauf (Schuttfuss ist hell).
+			foot *= 1.0 - smoothstep(0.2, 0.6, land_apron) * min(a2_apron_strength, 1.0);
 			// Saum = blasse Bruchkante (cremig, nicht gesaettigt orange), Fuss = dunkler Schatten am Wandfuss.
 			vec3 crest_color = pow(vec3(0.97, 0.80, 0.60), vec3(tint_gamma)) * 0.95;
 			final_albedo = mix(final_albedo, crest_color, min(crest, 1.0) * 0.62);
@@ -921,7 +924,7 @@ void fragment() {
 			// Runde 6: Halde/Schuttfuss bekommt EINE eigene Schuttfarbe (helles Sand-Orange, etwas roeter/dunkler als die Ebene)
 			// statt die darunterliegende Kachel nur einzufaerben - die Massivfelder tragen Bodenart "rock": deren Felskachel
 			// gab auf dem Hang das graue Fleckstueck, ihr Rot mit der alten Fusstoenung die dunkelroten Fransen.
-			vec3 a2_scree = pow(mix(a2_ground_tint, a2_ground_tint_light, 0.45) * a2_apron_tint, vec3(tint_gamma)) * 0.95;
+			vec3 a2_scree = pow(mix(a2_ground_tint, a2_ground_tint_light, 0.45) * a2_apron_tint, vec3(tint_gamma)) * 1.15;   // R8: heller (R6/R7 0,95)
 			float a2_sl = dot(final_albedo, vec3(0.2126, 0.7152, 0.0722));
 			a2_scree *= pow(clamp(a2_sl / a2_ground_luma, 0.5, 2.0), 0.25);
 			final_albedo = mix(final_albedo, a2_scree, a2_ap);

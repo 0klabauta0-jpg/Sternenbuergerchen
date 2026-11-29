@@ -70,19 +70,20 @@ const MASSIF_SCALE := 2.2              # Runde 7 (R1-R6 1,6): Wand etwa halb so 
 ## die Sechseck-Zacken (Ringe im Abstand eines Feldes) verschwinden, Formen ab ~2 Feldern bleiben. Dazu ein grosser,
 ## langsamer Versatz der Kante (runder, wulstiger Umriss mit wenigen grossen Vorspruengen).
 const MASSIF_BLUR := 0.55
-const MASSIF_WARP := 0.55
+const MASSIF_WARP := 0.35               # Runde 8 (R7 0,55): Oberkante ruhiger
 const MASSIF_WARP_FREQ := 0.22
 ## Runde 4 (Stellschraube 1): Wand breiter fuer sichtbare Absaetze (R1 0,42, R2/R3 0,36), groessere Bloecke (R1-3 0,85),
 ## kaum Kerben (R1-3 0,16: Kante wirkte ausgefranst), zwei breite Absaetze statt drei schmaler (R1-3: 3 / 0,32).
 const MASSIF_WALL_MAX := 0.50           # Wandbreite im Kantenmass d (sonst WALL_MAX_WIDTH): Platz fuer Absaetze
-const BREAK_FREQ := 0.50                # Zellen etwa 2 Felder
-const BREAK_AMP := 0.13                 # Versatz der Kante je Zelle (Kantenmass d)
+const BREAK_FREQ := 0.35                # Zellen etwa 3 Felder (Runde 8, R4-R7 0,50)
+const BREAK_AMP := 0.09                 # Versatz der Kante je Zelle (Kantenmass d; Runde 8, R4-R7 0,13)
 const NOTCH_AMP := 0.05                 # Kerbe an Zellgrenzen
 const NOTCH_WIDTH := 0.10               # Breite der Kerbe (Zellmass)
 const LEDGES := 3.0                     # Absaetze in der Wand (R4-R6 2; Runde 7 bei hoeherer Wand 3 kraeftige)
 const LEDGE_SHARE := 0.45               # Anteil eines Wandbandes, der fast waagerecht ist
 const PLATE_FREQ := 0.32                # Platten oben etwa 3 Felder
-const PLATE_STEP := 0.08               # Hoehenversatz je Platte (Runde 7: Schollen als sichtbare Stufen, R1-R6 0,05)
+const PLATE_STEP := 0.13               # Hoehenversatz je Platte (Runde 8; R7 0,08, R1-R6 0,05)
+const PLATE_BEVEL := 0.07              # Runde 8: Plattenrand leicht abgerundet (Absenkung an der Fuge)
 const MASSIF_TOP_RELIEF := 0.25         # Anteil des Felsreliefs, der oben auf dem Massiv bleibt
 ## Paket A2 Stellschraube 3 (Runde 2): Schuttfuss. Hoeherer, breiterer Hangfuss am Massiv; dazu ein Bild "Schuttfuss"
 ## (je Feld 1 am Massiv, 0,55 im zweiten, 0,15 im dritten Ring, weich wie die Flaggenbilder) fuer Farbe und Rinnen im
@@ -95,7 +96,7 @@ const APRON_RINGS := [0.0, 1.0, 0.55, 0.15]   # Index = Abstand in Feldern zum n
 ## HALDE_SHARE[k] = gezeichnete Hoehe des Rings k+1 als Anteil zwischen Boden (tiefster Nicht-Massiv-Nachbar) und Massiv.
 ## Kanten Boden-Halde und Halde-Halde zaehlen im Bild "Fels" nicht als Wand (weicher Hang), nur Halde-Kern ist Wand.
 ## Ein Massiv braucht dafuer mindestens 2 + 2 * Ringe Felder Breite, sonst bleibt nur Halde.
-const HALDE_SHARE := [0.08, 0.20]       # Runde 7 (R6 0,12/0,32 bei Massiv 1,6-fach): Halde gleich hoch, Wand hoeher
+const HALDE_SHARE := [0.15, 0.35]       # Runde 8 (R7 0,08/0,20): breiter, hoeher Schuttfuss, bei 34/120 lesbar
 const MASSIF_GULLY_CUT := 0.75          # Runde 3 (Stellschraube 1): Anteil der feinen Rillen, der am Massiv wegfaellt
 
 const F_EXISTS := 1
@@ -155,6 +156,7 @@ var _noise: FastNoiseLite
 var _cell_value: FastNoiseLite
 var _cell_edge: FastNoiseLite
 var _plate: FastNoiseLite
+var _plate_edge: FastNoiseLite
 var _regions: Dictionary = {}
 var _region_order: Array = []
 
@@ -289,6 +291,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_cell_value = _make_cellular(map_seed + 17, BREAK_FREQ, FastNoiseLite.RETURN_CELL_VALUE)
 	_cell_edge = _make_cellular(map_seed + 17, BREAK_FREQ, FastNoiseLite.RETURN_DISTANCE2_SUB)
 	_plate = _make_cellular(map_seed + 29, PLATE_FREQ, FastNoiseLite.RETURN_CELL_VALUE)
+	_plate_edge = _make_cellular(map_seed + 29, PLATE_FREQ, FastNoiseLite.RETURN_DISTANCE2_SUB)
 	_regions.clear()
 	_region_order.clear()
 	tile_count = tiles.size()
@@ -524,6 +527,12 @@ func _fill_halde() -> void:
 			continue
 		var share: float = float(HALDE_SHARE[k - 1])
 		_vis[i] = maxf(low[i], snappedf(low[i] + (_vis[i] - low[i]) * share, 0.25))
+
+
+## Schuttfuss-Wert des Feldes (APRON_RINGS, Halde = 1). Fuer das Geroell am Auslauf.
+func apron_of(cell: Vector2i) -> float:
+	var i := _index(cell.x, cell.y)
+	return _apr[i] if i >= 0 else 0.0
 
 
 ## Haldenring des Feldes (1 = aussen, 0 = kein Ring/kein Massiv). Fuer Pruefer.
@@ -1126,6 +1135,9 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 					var pi := _index(pc.x, pc.y)
 					if pi >= 0 and _halde[pi] == 0:
 						relief += PLATE_STEP * mz * _plate.get_noise_2d(x, z)
+						# Runde 8: gerundete, abgetreppte Schollenkante (an der Fuge leicht abgesenkt).
+						var pg := _plate_edge.get_noise_2d(x, z) + 1.0
+						relief -= PLATE_BEVEL * mz * (1.0 - smoothstep(0.0, 0.22, pg))
 		h += relief * flat_k * (1.0 - 0.85 * fw2)
 	# Feste Regel: Kernkreis begehbarer Felder exakt auf Standhoehe.
 	var cell: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(x, z)))

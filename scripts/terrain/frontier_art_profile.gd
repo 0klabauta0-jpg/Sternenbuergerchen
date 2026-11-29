@@ -227,7 +227,7 @@ const L2_SUN_PITCH_DEGREES := 35.0   # Paket A2 Runde 1: 38 -> 35 (Auftrag "etwa
 const L2_SUN_YAW_DEGREES := -10.0
 ## Runde 5: Schatten am Boden war nur 0,67 x Licht (z34) -> weniger Himmelslicht, staerkere Sonne (R4 0,38 / 1,10).
 const A2_LANDSCAPE_AMBIENT_ENERGY := 0.15   # Einsatz sonst 0,60 (R3 0,44: rechte Wand 26 %; 0,26: Schatten noch 0,67 x Licht)
-const A2_LANDSCAPE_SUN_ENERGY := 1.30      # Sonne staerker (sonst 0,98), damit Boden und Vorderseite hell bleiben
+const A2_LANDSCAPE_SUN_ENERGY := 1.18   # Runde 8 (R5-R7 1,30): Bild 3-5 Punkte zu hell     # Sonne staerker (sonst 0,98), damit Boden und Vorderseite hell bleiben
 const A2_LANDSCAPE_WALL_BOUNCE := 0.05      # Anteil des warmen Rueckscheins (1 = bisher; R3 0,45: rechte Wand 33 %, 0,15: 28 %)
 ## Runde 3 (Stellschraube 1/6): ruhigere Wand - wenige breite, blassere Baender, weniger Kacheltextur (L1: 0,55 / 0,35).
 const A2_WALL_CALM := 1.0
