@@ -19,7 +19,7 @@ func set_unit_snapshot(snapshot: Dictionary) -> void:
 	var role_text: String = String(snapshot.get("role", snapshot.get("role_name", ""))).strip_edges()
 	var status_text: String = String(snapshot.get("status", snapshot.get("vital_state", "ready"))).strip_edges()
 	var status_key: String = String(snapshot.get("status_key", status_text)).strip_edges().to_lower()
-	_name_label.text = display_name if not display_name.is_empty() else "Unknown"
+	_name_label.text = display_name if not display_name.is_empty() else "Unbekannt"
 	_role_label.text = role_text if not role_text.is_empty() else "Operator"
 	_status_badge.set_badge(status_text if not status_text.is_empty() else "Ready", status_key)
 

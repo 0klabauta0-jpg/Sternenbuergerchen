@@ -419,7 +419,7 @@ static func _add_identity_block(host: VBoxContainer, model: Dictionary, profile,
 	summary_row.add_child(summary_vbox)
 
 	var name_label := Label.new()
-	name_label.text = String(model.get("name", "Unknown Operator"))
+	name_label.text = String(model.get("name", "Unbekannter Operator"))
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_set_help_id(name_label, "character_sheet.name")
 	META_UI_SKIN_SCRIPT.style_header_label(name_label, 16)

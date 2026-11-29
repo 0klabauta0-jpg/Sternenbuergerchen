@@ -158,16 +158,7 @@ func _bar(status_key: String, value: float) -> ProgressBar:
 
 
 func _flat(fill: Color, border: Color, border_width: int = 1, radius: int = UiTokens.RADIUS) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = UiTokens.SPACE_8
-	style.content_margin_right = UiTokens.SPACE_8
-	style.content_margin_top = UiTokens.SPACE_4
-	style.content_margin_bottom = UiTokens.SPACE_4
-	return style
+	return TUI.new_box(fill, border, border_width, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4), radius)
 
 
 # ---------------------------------------------------------------- 1 Knöpfe

@@ -1517,7 +1517,7 @@ func _refresh_from_session() -> void:
 
 
 func _apply_session_snapshot(snapshot: Dictionary) -> void:
-	_status_label.text = String(snapshot.get("status_text", "Ready. Host or join a local session."))
+	_status_label.text = String(snapshot.get("status_text", "Bereit. Eine lokale Sitzung eröffnen oder beitreten."))
 	if snapshot.has("map_transfer"):
 		_map_consent_state = Dictionary(snapshot.get("map_transfer", _map_consent_state)).duplicate(true)
 		_pending_map_manifest = Dictionary(snapshot.get("map_manifest", {})).duplicate(true)
@@ -1547,7 +1547,7 @@ func _refresh_lobby_controls(snapshot: Dictionary) -> void:
 	_join_button.disabled = has_active_peer or bool(snapshot.get("mission_started", false))
 	_ready_button.visible = has_active_peer or can_toggle_ready
 	_ready_button.disabled = not can_toggle_ready or not bool(_map_consent_state.get("can_start_client", false))
-	_ready_button.text = "Unready" if local_ready else "Ready"
+	_ready_button.text = "Nicht bereit" if local_ready else "Bereit"
 	_start_button.visible = is_host
 	_start_button.disabled = not can_start
 	_disconnect_button.visible = has_active_peer or can_disconnect
@@ -1901,16 +1901,7 @@ func _build_team_badge_summary(snapshot: Dictionary) -> String:
 
 func _make_team_badge_style(color_hex: String) -> StyleBoxFlat:
 	var team_color: Color = Color.from_string(color_hex.strip_edges(), Color(0.45, 0.52, 0.58, 1.0))
-	var style := StyleBoxFlat.new()
-	style.bg_color = team_color.darkened(0.45)
-	style.border_color = team_color.lightened(0.15)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(6)
-	style.content_margin_left = 10.0
-	style.content_margin_right = 10.0
-	style.content_margin_top = 5.0
-	style.content_margin_bottom = 5.0
-	return style
+	return TACTICAL_UI_THEME_SCRIPT.new_box(team_color.darkened(0.45), team_color.lightened(0.15), 2, Vector4(10.0, 5.0, 10.0, 5.0), UiTokens.RADIUS)
 
 
 ## Szenenwechsel ueber den zentralen Ladedienst (Paket Z); ohne Dienst der alte Weg.

@@ -30,7 +30,7 @@ func _ready() -> void:
 	stack.add_child(bar)
 	var back := Button.new()
 	back.name = "BackToStarMap"
-	back.text = "‹ Sternkarte"
+	back.text = "Sternkarte"
 	back.custom_minimum_size = Vector2(140, 38)
 	back.pressed.connect(func(): back_requested.emit())
 	bar.add_child(back)

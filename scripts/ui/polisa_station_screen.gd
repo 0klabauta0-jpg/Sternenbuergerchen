@@ -203,7 +203,7 @@ func refresh(snapshot: Dictionary) -> void:
 		_label(_content, "Verkauf aus dem Schiffslager · je 1")
 		for item: String in snapshot.get("buy_orders", {}):
 			var price := int(snapshot.buy_orders[item])
-			_button(_content, "%s / Lager %d / 1 verkaufen fuer %d Cr" % [item, _cargo(item), price], _request.bind("sell", {"craft_id":String(_snapshot.get("craft_id", "")),"item_id":item,"quantity":1}), _cargo(item) < 1)
+			_button(_content, "%s / Lager %d / 1 verkaufen für %d Cr" % [item, _cargo(item), price], _request.bind("sell", {"craft_id":String(_snapshot.get("craft_id", "")),"item_id":item,"quantity":1}), _cargo(item) < 1)
 
 static func refuel_quote(snapshot: Dictionary) -> Dictionary:
 	var capacity := float(snapshot.get("fuel_capacity", 0.0))
@@ -214,7 +214,7 @@ static func refuel_quote(snapshot: Dictionary) -> Dictionary:
 	var reason := ""
 	if not bool(snapshot.get("service_ready", false)): reason = "Serviceschiff auswählen" if snapshot.get("selection_required", false) else "Zuerst in Polisa landen"
 	elif not bool(snapshot.get("fuel_registered", false)) or String(snapshot.get("craft_id", "")).is_empty(): reason = "Kein registriertes Schiff am Tankservice"
-	elif capacity <= 0.0 or price <= 0.0: reason = "Tankservice nicht verfuegbar"
+	elif capacity <= 0.0 or price <= 0.0: reason = "Tankservice nicht verfügbar"
 	elif amount <= 0.0: reason = "Tank voll"
 	elif int(snapshot.get("credits", 0)) < cost: reason = "Credits reichen nicht"
 	return {"amount":amount,"cost":cost,"allowed":reason.is_empty(),"reason":reason}
@@ -242,13 +242,13 @@ func _cargo_total() -> int:
 func _request_refuel() -> void:
 	# Re-read the projection at click time; the Supply owner still validates/commits.
 	if not is_instance_valid(_adapter) or not _adapter.has_method("get_polisa_snapshot") or not _adapter.has_method("request_operation"):
-		_status.text = "Tankservice nicht verfuegbar"
+		_status.text = "Tankservice nicht verfügbar"
 		_refuel_button.disabled = true
 		return
 	var expected_craft := String(_snapshot.get("craft_id", ""))
 	var projection: Variant = _adapter.call("get_polisa_snapshot")
 	if not projection is Dictionary:
-		_status.text = "Tankservice nicht verfuegbar"
+		_status.text = "Tankservice nicht verfügbar"
 		_refuel_button.disabled = true
 		return
 	var current: Dictionary = projection
@@ -318,7 +318,7 @@ func _request(operation: String, payload: Dictionary) -> void:
 	if not data.has("craft_id"): data["craft_id"] = String(_snapshot.get("craft_id", ""))
 	data["service_location_id"] = "polisa"
 	var result: Dictionary = _adapter.call("request_operation", operation, data)
-	_status.text = String(result.get("message", "Vorgang abgeschlossen" if result.get("ok", false) else result.get("reason", "Nicht verfuegbar")))
+	_status.text = String(result.get("message", "Vorgang abgeschlossen" if result.get("ok", false) else result.get("reason", "Nicht verfügbar")))
 	if operation == "buy" and result.get("ok", false) and result.get("container_id") == "station:polisa:lift":
 		_status.text = "Ware liegt im Frachtaufzug. Unter Frachttransfer zum Schiff transportieren."
 	_signature = ""

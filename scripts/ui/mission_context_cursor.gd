@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Read-only hover and mission feedback. Clicks submit existing local commands.
 const ACTIONS=preload("res://scripts/mission/world_context_action_contract.gd")
+const TACTICAL_UI_THEME: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 var _controller: Node
 var _view: Node
 var _hint: Label
@@ -17,7 +18,7 @@ func _ready() -> void:
 	layer=110
 	_hint=Label.new(); _hint.name="WorldContextHint"; _hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_hint.add_theme_font_size_override("font_size",16)
-	var style:=StyleBoxFlat.new(); style.bg_color=Color(.03,.09,.12,.94); style.content_margin_left=8; style.content_margin_right=8; style.content_margin_top=5; style.content_margin_bottom=5;style.border_color=Color(.15,.65,.7);style.set_border_width_all(1);style.set_corner_radius_all(4)
+	var style: StyleBoxFlat = TACTICAL_UI_THEME.new_box(Color(.03,.09,.12,.94), Color(.15,.65,.7), 1, Vector4(8.0, 5.0, 8.0, 5.0), UiTokens.RADIUS)
 	_hint.add_theme_stylebox_override("normal",style); add_child(_hint); _hint.hide()
 	_objective_panel=PanelContainer.new(); _objective_panel.name="SatelliteDataFeedback"
 	_objective_panel.add_theme_stylebox_override("panel",style)
@@ -103,7 +104,7 @@ func update_objective_feedback() -> void:
 	_objective_action.visible=not complete and status!="in_progress"
 	_objective_action.disabled=_controller.get("_selected_fireteam_ids").is_empty() or bool(satellite.get("blocked",false)) or status=="in_progress" or not selected_active or not bool(_controller.call("_can_issue_local_commands"))
 	if complete:
-		_objective_text.text="✓ Daten gesichert\nZum Schiff zurück und einsteigen – es hebt dann ab. Dort: Basis → Datenterminal."
+		_objective_text.text="Daten gesichert\nZum Schiff zurück und einsteigen – es hebt dann ab. Dort: Basis → Datenterminal."
 	elif status=="in_progress":
 		_objective_text.text="Daten werden gesichert · %d %%\nTrupp in Reichweite lassen."%roundi(progress*100)
 	elif not selected_active:

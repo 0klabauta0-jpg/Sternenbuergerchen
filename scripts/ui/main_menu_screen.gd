@@ -1266,22 +1266,7 @@ func _apply_release_secondary_button_polish(button: Button, priority: String, to
 
 
 func _build_release_first_play_button_style(background: Color, border: Color, border_width: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = background
-	style.border_color = border
-	style.border_width_left = border_width
-	style.border_width_top = border_width
-	style.border_width_right = border_width
-	style.border_width_bottom = border_width
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_right = 6
-	style.corner_radius_bottom_left = 6
-	style.content_margin_left = 16.0
-	style.content_margin_right = 16.0
-	style.content_margin_top = 10.0
-	style.content_margin_bottom = 10.0
-	return style
+	return TACTICAL_UI_THEME_SCRIPT.new_box(background, border, border_width, Vector4(16.0, 10.0, 16.0, 10.0), UI_TOKENS_SCRIPT.RADIUS)
 
 
 func _ensure_team_library_panel(menu_buttons: VBoxContainer) -> void:
@@ -1457,7 +1442,7 @@ func _ensure_team_editor_panel(_menu_buttons: VBoxContainer) -> void:
 	if _team_editor_close_button == null:
 		_team_editor_close_button = Button.new()
 		_team_editor_close_button.name = "TeamEditorCloseButton"
-		_team_editor_close_button.text = "Schliessen"
+		_team_editor_close_button.text = "Schließen"
 		_team_editor_close_button.custom_minimum_size = Vector2(120.0, 44.0)
 		header_row.add_child(_team_editor_close_button)
 	_team_editor_close_button.tooltip_text = "Zurück zum Hauptmenü."
@@ -4783,16 +4768,8 @@ func _style_menu_note(label: Label, indent: float, font_size: int) -> void:
 
 
 func _flat_box(fill: Color, border: Color, border_width: int, margin_x: float, margin_y: float, draw_center: bool = true) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
+	var box: StyleBoxFlat = TACTICAL_UI_THEME_SCRIPT.new_box(fill, border, border_width, Vector4(margin_x, margin_y, margin_x, margin_y), UI_TOKENS_SCRIPT.RADIUS)
 	box.draw_center = draw_center
-	box.border_color = border
-	box.set_border_width_all(border_width)
-	box.set_corner_radius_all(UI_TOKENS_SCRIPT.RADIUS)
-	box.content_margin_left = margin_x
-	box.content_margin_right = margin_x
-	box.content_margin_top = margin_y
-	box.content_margin_bottom = margin_y
 	return box
 
 
@@ -4833,15 +4810,9 @@ func _apply_settings_style() -> void:
 		settings_theme.set_stylebox("hover_pressed", type_name, _flat_box(tokens.SURFACE_3, tokens.AMBER, 1, 12.0, 6.0))
 		settings_theme.set_stylebox("disabled", type_name, _flat_box(tokens.SURFACE_1, tokens.LINE, 1, 12.0, 6.0))
 		settings_theme.set_stylebox("focus", type_name, _flat_box(tokens.AMBER, tokens.AMBER, 2, 12.0, 6.0, false))
-	var track := StyleBoxFlat.new()
-	track.bg_color = tokens.SURFACE_3
-	track.set_corner_radius_all(tokens.RADIUS_CHIP)
-	track.content_margin_top = 2.0
-	track.content_margin_bottom = 2.0
+	var track: StyleBoxFlat = TACTICAL_UI_THEME_SCRIPT.new_box(tokens.SURFACE_3, tokens.SURFACE_3, 0, Vector4(0.0, 2.0, 0.0, 2.0), tokens.RADIUS_CHIP)
 	settings_theme.set_stylebox("slider", "HSlider", track)
-	var filled := StyleBoxFlat.new()
-	filled.bg_color = tokens.AMBER
-	filled.set_corner_radius_all(tokens.RADIUS_CHIP)
+	var filled: StyleBoxFlat = TACTICAL_UI_THEME_SCRIPT.new_box(tokens.AMBER, tokens.AMBER, 0, Vector4.ZERO, tokens.RADIUS_CHIP)
 	settings_theme.set_stylebox("grabber_area", "HSlider", filled)
 	settings_theme.set_stylebox("grabber_area_highlight", "HSlider", filled)
 	_settings_panel.theme = settings_theme
