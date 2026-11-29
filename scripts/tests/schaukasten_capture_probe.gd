@@ -26,8 +26,8 @@ const SETTLE_FRAMES_MAX := 600
 const MAP := "res://maps/schaukasten_gelaende.json"
 const OUT_STANDARD := "C:/dev/SternenBuergerchen-builds/schaukasten-2026-11-29"
 const S2 := 1.4142135623730951
-const Z9_U := 1.5      # A4: Massiv mit Landeplateau u -10..13, w 16..36 (Mitte 1,5 / 26); bis Runde 8: u 8
-const Z9_W := 23.5     # A4 (echte Hoehe 12, Plateau 23 x 20); Runde 7/8: 21,2
+const Z9_U := 1.0      # A4c: Terrassen-Massiv u -12..15, w 15,5..36 (Hauptplateau u -9..3, w 17,5..30); bis Runde 8: u 8
+const Z9_W := 24.0     # A4c; Runde 7/8: 21,2
 const Z9_SIZE := 30.0  # A4: ganzes Massiv samt Halde; Runde 4-8: 14 (kleineres Massiv)
 
 ## Figuren: id, Mannschaft, Ruestung, Bildraum (u, w)
@@ -182,12 +182,14 @@ func _walkable_nearest(map, u: float, w: float, want_level: int) -> Vector2:
 
 
 ## Naechstes Feld der Art `kind` (massif_layout.gd K_*) zum Bildraumpunkt (u, w).
-func _layout_cell(lay, kind: int, u: float, w: float) -> Vector2i:
+func _layout_cell(lay, kind: int, u: float, w: float, level: int = -1) -> Vector2i:
 	var plane := _uw_plane(u, w)
 	var best := Vector2i.ZERO
 	var best_d := 1.0e9
 	for cell: Vector2i in lay.cells:
 		if lay.kind_at(cell) != kind:
+			continue
+		if level >= 0 and _field.stand_height_of(cell) != float(level) * 0.75:
 			continue
 		var dist := HEX.axial_to_plane(Vector2(cell)).distance_to(plane)
 		if dist < best_d:
@@ -350,9 +352,9 @@ func _run() -> void:
 		await _shoot(view, "z34_massiv", 34.0, _uw_plane(Z9_U, 24.0))
 	if _want("massiv_nah"):
 		var lay = field.massif_layout()
-		var edge_a := _layout_cell(lay, 5, 0.0, 33.5)
-		var edge_b := _layout_cell(lay, 5, 4.0, 33.5)
-		var top_c := _layout_cell(lay, 6, 2.0, 29.5)
+		var edge_a := _layout_cell(lay, 5, -6.5, 29.5, 9)
+		var edge_b := _layout_cell(lay, 5, -1.5, 29.5, 9)
+		var top_c := _layout_cell(lay, 6, -4.0, 24.0, 9)
 		var extra := [
 			{"id": "oben_rand_1", "team": "team_alpha", "armor": "medium", "cell": edge_a},
 			{"id": "oben_rand_2", "team": "team_bravo", "armor": "heavy", "cell": edge_b},
@@ -371,7 +373,7 @@ func _run() -> void:
 		for i in 20:
 			await process_frame
 		# Groesse 9 (A4: die Ansicht haelt die Kamera bei Landschaft ueber der hoechsten Karten-Hoehe, nichts wird abgeschnitten).
-		await _shoot(view, "massiv_nah", 9.0, _uw_plane(2.0, 31.0), 1.0)
+		await _shoot(view, "massiv_nah", 9.0, _uw_plane(-4.0, 28.0), 1.0)
 		_licht_zeile(view, "massiv_nah")
 	print("SCHAUKASTEN_ZEIT gesamt=%.1f s (Engine-Start bis letzte Aufnahme)" % _secs())
 	for actor in actors:

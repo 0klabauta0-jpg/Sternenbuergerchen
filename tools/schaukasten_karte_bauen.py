@@ -22,6 +22,9 @@ import os
 import sys
 from collections import deque
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import massif_terrassen  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KARTE = os.path.join(ROOT, "maps", "schaukasten_gelaende.json")
 KATALOG = os.path.join(ROOT, "data", "terrain_tile_catalog.json")
@@ -38,22 +41,17 @@ UMLAND_U = (-88.0, 136.0)
 UMLAND_W = (-90.0, 126.0)
 
 # Bildraum-Rechtecke (u0, u1, w0, w1)
-# A4 Schritt 1: Massiv mit Landeplateau (23 x 20 im Bildraum, ragt ueber den Kern hinaus), Stufe T = 16, fuenf Ringe nach Entwurf A
-# (plan-massive-a4-20261129.md): 1 Halde aussen (rund 0,15 T), 2 Halde innen (rund 0,35 T), 3 Wandkrone (T - 1), 4 Randfeld (T, begehbar,
-# Sichtsperre, Deckung 25), ab 5 Oberseite (T, begehbar, keine Sichtsperre). Kein Aufgang. Kleines Kulisse-Massiv (T = 13): nur Ringe 1 und 2,
-# der Rest gesperrt und sichtsperrend auf Stufe T. Die Umland-Bloecke sind ebenfalls Kulisse-Massive (T 13 oder 16).
-MASSIV = (-10.0, 13.0, 16.0, 36.0)
-# Hoehen: Bjoern 29.11. - Massive niedriger, Faktor 1,5 auf die heutigen Stufen (8 -> 12, 6 -> 9). EINE Stelle fuer die Werte
-# (Schritt 3, Satelliten-Karte, nimmt dieselben): massif_layout.gd new_top_level() rechnet heutige Stufe -> T.
-T_HOCH = 12                            # heutige Stufe 8
-T_NIEDRIG = 9                          # heutige Stufe 6
-MASSIV_T = T_HOCH
+# A4 (Bjoern 29.11. 13:35): Terrassen-Massiv statt Klotz. Hauptplateau 9 (Landeflaeche), daneben Terrasse 6, daran Terrasse 4, ringsum Sockel 1,
+# dann Halde zum Boden (Regeln und Stufen-Abbildung: tools/massif_terrassen.py, EINE Stelle). Jede Terrasse hat Wandkrone (T - 1), Randfeld
+# (begehbar, Sichtsperre, Deckung 25) und Oberseite; kein Aufgang, nur aus der Luft. Das Kulisse-Massiv und die Umland-Bloecke sind
+# Massive ohne Vorlage: Stufen nach Abstand zum Rand (Sockel 1, Terrasse 4, 6, innen 6 oder 9).
+# Rechtecke im Bildraum (u0, u1, w0, w1): Sockel-Fussabdruck und je Terrasse; Stufe eines Feldes = hoechste Terrasse, die es enthaelt.
+MASSIV = (-12.0, 15.0, 15.5, 36.0)       # Fussabdruck (Sockel 1)
+TERRASSEN = [((-10.0, 13.0, 17.0, 34.5), 4), ((-9.0, 10.5, 17.5, 33.0), 6), ((-9.0, 3.0, 17.5, 30.0), 9)]
+HAUPT_STUFE = 9
 KULISSE = (36.0, 46.0, 23.0, 33.0)
-KULISSE_T = T_NIEDRIG
-UMLAND_T = (T_NIEDRIG, T_HOCH)
-HALDE_AUSSEN = 0.15
-HALDE_INNEN = 0.35
-RANDFELD_DECKUNG = 25
+KULISSE_HAUPT = 6
+UMLAND_HAUPT = (6, 9)
 LAND_MIN_RING = 7                      # wie scripts/terrain/massif_layout.gd (LAND_MIN_RING, LAND_MIN_FIELDS; Festlegung nach A4 Schritt 0)
 LAND_MIN_FELDER = 7
 HOEHE = (34.0, 43.0, 10.0, 16.0)
@@ -155,46 +153,9 @@ def runde(x):
     return int(math.floor(x + 0.5))
 
 
-def ringe(zellen):
-    """Ring je Feld der Hochflaeche: 1 = hat einen Nachbarn ausserhalb (oder ohne Feld), dann nach innen (Hexabstand)."""
-    ring = {}
-    schlange = deque()
-    for c in zellen:
-        if any((c[0] + d[0], c[1] + d[1]) not in zellen for d in DIRS):
-            ring[c] = 1
-            schlange.append(c)
-    while schlange:
-        c = schlange.popleft()
-        for d in DIRS:
-            n = (c[0] + d[0], c[1] + d[1])
-            if n in zellen and n not in ring:
-                ring[n] = ring[c] + 1
-                schlange.append(n)
-    return ring
-
-
-def massiv_setzen(felder, zellen, t, landeplateau):
-    """Schreibt ein Massiv der Stufe t in die Felder (Ringe wie massif_layout.gd). landeplateau: Randfeld und Oberseite begehbar
-    (Wandkrone t - 1), sonst Kulisse (ab Ring 3 alles gesperrt auf Stufe t)."""
-    ring = ringe(zellen)
-    for c, k in ring.items():
-        f = felder[c]
-        f.update({"surface_type": "rock", "walkable": False, "blocks_los": True, "cover_value": 55, "height_level": t})
-        if k == 1:
-            f["height_level"] = max(2, runde(HALDE_AUSSEN * t))   # mindestens Stufe 2 (sonst kein Massiv-Sperrfeld, massif_layout.gd MIN_LEVEL)
-        elif k == 2:
-            f["height_level"] = max(2, runde(HALDE_INNEN * t))
-        elif landeplateau and k == 3:
-            f["height_level"] = t - 1
-        elif landeplateau and k == 4:
-            f.update({"walkable": True, "cover_value": RANDFELD_DECKUNG})
-        elif landeplateau and k >= 5:
-            f.update({"walkable": True, "blocks_los": False, "cover_value": 0})
-    return ring
-
-
 def landeflaechen(ring):
-    """Landemitten (Oberseite, Ring >= LAND_MIN_RING) und ihre zusammenhaengenden Gruppen (Feldzahlen)."""
+    """Landemitten (Terrassen-Oberseite, Ring >= LAND_MIN_RING) und ihre zusammenhaengenden Gruppen (Feldzahlen); ring = Ergebnis
+    von massif_terrassen.terrassen_schreiben()['ringe'] (nur begehbare Ringe >= 5 zaehlen)."""
     mitten = {c for c, k in ring.items() if k >= LAND_MIN_RING}
     gesehen = set()
     gruppen = []
@@ -380,12 +341,23 @@ def baue():
             massiv_zellen.add((q, r))
         elif in_rect(u, w, KULISSE):
             kulisse_zellen.add((q, r))
-    ring_massiv = massiv_setzen(felder, massiv_zellen, MASSIV_T, True)
-    ring_kulisse = massiv_setzen(felder, kulisse_zellen, KULISSE_T, False)
+    stufen_massiv = {}
+    for c in massiv_zellen:
+        u, w = uw(*c)
+        stufe = 1
+        for rect, s in TERRASSEN:
+            if in_rect(u, w, rect):
+                stufe = max(stufe, s)
+        stufen_massiv[c] = stufe
+    erg_massiv = massif_terrassen.terrassen_schreiben(felder, stufen_massiv)
+    ring_massiv = erg_massiv["ringe"]
+    erg_kulisse = massif_terrassen.terrassen_schreiben(felder, massif_terrassen.stufen_nach_abstand(kulisse_zellen, KULISSE_HAUPT, 2, 3))
     massiv_felder = sorted(massiv_zellen)
-    mitten, land_gruppen = landeflaechen(ring_massiv)
-    assert land_gruppen and max(land_gruppen) >= LAND_MIN_FELDER, "Massiv ohne Landeflaeche: %s" % (land_gruppen,)
-    assert not landeflaechen(ring_kulisse)[1] or max(landeflaechen(ring_kulisse)[1]) < LAND_MIN_FELDER
+    # Landeflaeche nur auf dem Hauptplateau (Stufe 9): Landemitten = Ring >= 7 der Hauptterrasse
+    haupt_ring = {c: k for c, k in ring_massiv.items() if stufen_massiv[c] == HAUPT_STUFE}
+    mitten, land_gruppen = landeflaechen(haupt_ring)
+    assert land_gruppen and max(land_gruppen) >= LAND_MIN_FELDER, "Hauptplateau ohne Landeflaeche: %s" % (land_gruppen,)
+    assert not landeflaechen(erg_kulisse["ringe"])[1] or max(landeflaechen(erg_kulisse["ringe"])[1]) < LAND_MIN_FELDER
 
     # 2 bespielbare Hoehe: Stufe 2, Aufgang ueber Rampenfelder (Aufwaertsrichtung 2 = im Bild nach oben)
     hoehe_felder = []
@@ -502,8 +474,8 @@ def baue():
                     comp.add(n)
                     schlange.append(n)
         rest -= comp
-        t = UMLAND_T[1] if zufall(start[0], start[1], 43) > 0.5 else UMLAND_T[0]
-        massiv_setzen(felder, comp, t, False)
+        haupt = UMLAND_HAUPT[1] if zufall(start[0], start[1], 43) > 0.5 else UMLAND_HAUPT[0]
+        massif_terrassen.terrassen_schreiben(felder, massif_terrassen.stufen_nach_abstand(comp, haupt, 2, 3))
         umland_massive += 1
 
     # Erreichbarkeit pruefen: vom Pad zur Hoehe, kein Massiv betretbar, Aufgang begehbar
@@ -515,12 +487,18 @@ def baue():
     assert not any(c in ok for c in kulisse_zellen), "Kulisse-Massiv erreichbar"
     for c in aufgang:
         assert c in ok, "Aufgang nicht begehbar: %s" % (c,)
-    # A4: die Oberseite ist begehbar, aber vom Boden aus ohne Weg: alle begehbaren Felder des Massivs haengen unter sich zusammen
-    oben = [c for c in massiv_zellen if felder[c]["walkable"]]
-    assert len(oben) == sum(1 for k in ring_massiv.values() if k >= 4), "Randfeld/Oberseite nicht begehbar"
-    erreicht_oben = erreichbar(felder, oben[0])
-    assert all(c in erreicht_oben for c in oben), "Oberseite zerfaellt in Teile"
-    assert not any(c in erreicht_oben for c in ok), "Boden und Oberseite haengen zusammen"
+    # A4: Terrassen sind begehbar, aber vom Boden aus ohne Weg und untereinander ohne Weg (jede Terrasse ist eine Insel)
+    oben = [c for c in massiv_zellen if felder[c]["walkable"] and felder[c]["height_level"] >= 2]
+    assert oben, "keine begehbaren Terrassenfelder"
+    inseln = []
+    uebrig = set(oben)
+    while uebrig:
+        start = min(uebrig)
+        insel = erreichbar(felder, start)
+        assert not any(c in insel for c in ok), "Boden und Terrasse haengen zusammen"
+        inseln.append(insel & set(oben))
+        uebrig -= insel
+    assert len(inseln) >= 3, "Terrassen nicht getrennt: %d Inseln" % len(inseln)
 
     # Ausgabe, Felder wie die Satellitenkarte sortiert
     reihenfolge = sorted(felder, key=lambda c: (c[1], c[0]))
@@ -547,7 +525,7 @@ def baue():
                 "zweck": "Aussehen des Gelaendes (Paket A1), kein Einsatz, in keinem Menue",
                 "rahmen": "Bildraum u/w bei Gierung 45 Grad, siehe tools/schaukasten_karte_bauen.py",
                 "massiv": list(MASSIV), "hoehe": list(HOEHE), "aufgang_u": HOEHE_AUFGANG_U,
-                "massiv_stufe": MASSIV_T, "kulisse": list(KULISSE), "kulisse_stufe": KULISSE_T,
+                "massiv_stufe": HAUPT_STUFE, "massiv_terrassen": [[list(r), s] for r, s in TERRASSEN], "kulisse": list(KULISSE), "kulisse_stufe": KULISSE_HAUPT,
                 "massiv_landeflaeche_felder": max(land_gruppen), "umland_massive": umland_massive,
             },
             "building_authoring": {"base_tiles": basis, "next_id": 2, "schema_version": 1},

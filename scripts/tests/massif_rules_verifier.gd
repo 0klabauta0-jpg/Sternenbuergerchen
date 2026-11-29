@@ -33,6 +33,7 @@ var _failed := 0
 var _registry: Node = null
 var _lay = null
 var _by_cell := {}
+var _terr := {}
 
 
 func _init() -> void:
@@ -94,8 +95,15 @@ func _run() -> void:
 			and int(tile.height_level) == 0 and not TILE.is_explicit_ramp(tile)
 	var west: Vector2i = _nearest(-13.0, 26.0, ground)
 	var east: Vector2i = _nearest(16.5, 26.0, ground)
-	var rim_east: Vector2i = _nearest(12.0, 26.0, func(cell: Vector2i, _t) -> bool: return _lay.kind_at(cell) == LAYOUT.K_EDGE)
-	var rim_west: Vector2i = _nearest(-9.0, 26.0, func(cell: Vector2i, _t) -> bool: return _lay.kind_at(cell) == LAYOUT.K_EDGE)
+	# Randfeld des Hauptplateaus (Stufe 9) im Osten und Westen; Terrassen 6 und 4 im Osten
+	var rim_east: Vector2i = _nearest(2.5, 24.0, func(cell: Vector2i, t) -> bool: return _lay.kind_at(cell) == LAYOUT.K_EDGE and int(t.height_level) == 9)
+	var rim_west: Vector2i = _nearest(-8.5, 24.0, func(cell: Vector2i, t) -> bool: return _lay.kind_at(cell) == LAYOUT.K_EDGE and int(t.height_level) == 9)
+	var t6_edge: Vector2i = _nearest(9.5, 24.0, func(cell: Vector2i, t) -> bool: return _lay.kind_at(cell) == LAYOUT.K_EDGE and int(t.height_level) == 6)
+	var t6_top: Vector2i = _nearest(6.0, 24.0, func(cell: Vector2i, t) -> bool: return _lay.kind_at(cell) == LAYOUT.K_TOP and int(t.height_level) == 6)
+	var t4_top: Vector2i = _nearest(11.5, 26.0, func(cell: Vector2i, t) -> bool: return _lay.kind_at(cell) == LAYOUT.K_TOP and int(t.height_level) == 4)
+	_check(int(_by_cell[t6_edge].height_level) == 6 and int(_by_cell[t6_top].height_level) == 6 and int(_by_cell[t4_top].height_level) == 4,
+		"Terrassen-Pruefpunkte: Stufe 6 Randfeld %s / Oberseite %s, Stufe 4 Oberseite %s" % [str(t6_edge), str(t6_top), str(t4_top)])
+	_terr = {"t6_edge": t6_edge, "t6_top": t6_top, "t4_top": t4_top}
 	var top_a: Vector2i = _nearest(-4.0, 24.0, func(cell: Vector2i, _t) -> bool: return _lay.land_at(cell) == 1)
 	var top_b: Vector2i = _nearest(6.0, 29.0, func(cell: Vector2i, _t) -> bool: return _lay.land_at(cell) == 1)
 	var pad: Vector2i = HEX.round_axial(HEX.plane_to_axial(_uw_plane(PAD_UW.x, PAD_UW.y)))
@@ -136,6 +144,13 @@ func _test_visibility(west: Vector2i, east: Vector2i, rim_east: Vector2i, rim_we
 		["Oberseite <-> Oberseite auf demselben Plateau (keine Sichtsperre oben)", top_a, top_b, true],
 		["Oberseite -> Randfeld gegenueber", top_a, rim_east, true],
 		["Oberseite -> Boden jenseits (Linie ueber das Randfeld)", top_b, west, false],
+		# Terrassen: von der hoeheren Terrasse ueber die tiefere Kante frei, von unten nach oben innen gesperrt
+		["Randfeld Hauptplateau (9) -> Terrasse 6 (ueber die Wandkante nach unten)", rim_east, _terr["t6_top"], true],
+		["Terrasse 6 -> Randfeld Hauptplateau (9)", _terr["t6_top"], rim_east, true],
+		["Terrasse 6 -> Oberseite innen (9): Randfeld sperrt", _terr["t6_top"], top_a, false],
+		["Terrasse 4 -> Randfeld Terrasse 6", _terr["t4_top"], _terr["t6_edge"], true],
+		["Terrasse 4 -> Oberseite Terrasse 6 innen: Randfeld sperrt", _terr["t4_top"], _terr["t6_top"], false],
+		["Terrasse 4 -> Boden Ost", _terr["t4_top"], east, false],
 	]
 	for entry in cases:
 		var a: Vector2i = entry[1]
@@ -200,6 +215,13 @@ func _test_navigation(pad: Vector2i, east: Vector2i, rim_east: Vector2i, top_a: 
 	_check(not top_gd.is_empty() and top_native == top_gd, "Landemitte -> Landemitte: gleicher Weg nativ und GDScript (%d Schritte)" % top_gd.size())
 	var hpa_up: Dictionary = native.find_path_with_status(top_a, top_b, _registry, graph, {})
 	_check(String(hpa_up.get("status", "")) in ["hpa", "same_component"] and not Array(hpa_up.get("path", [])).is_empty(), "HPA Oberseite -> Oberseite hat einen Weg (Status %s)" % String(hpa_up.get("status", "?")))
+	# Terrasse <-> Terrasse: kein Weg (jede Terrasse ist eine Insel), schnell, GDScript und nativ gleich
+	for pair in [[top_a, _terr["t6_top"]], [_terr["t6_top"], _terr["t4_top"]], [_terr["t4_top"], top_a]]:
+		var t2 := Time.get_ticks_msec()
+		var tgd: Array = gd_path.find_path_with_options(pair[0], pair[1], _registry, {})
+		var tn: Array = native.find_path_with_options(pair[0], pair[1], _registry, {})
+		var hp: Dictionary = native.find_path_with_status(pair[0], pair[1], _registry, graph, {})
+		_check(tgd.is_empty() and tn.is_empty() and Array(hp.get("path", [])).is_empty(), "Terrasse %s -> Terrasse %s: kein Weg (A* %d / %d Schritte, HPA %s, %.2f s)" % [str(pair[0]), str(pair[1]), tgd.size(), tn.size(), String(hp.get("status", "?")), float(Time.get_ticks_msec() - t2) / 1000.0])
 
 
 # ---------------------------------------------------------------- 3. Aussteigen / Einsteigen
@@ -240,6 +262,8 @@ func _test_landing() -> void:
 	var centers_ok := 0
 	var centers := 0
 	var ring56_ok := 0
+	var foot := 0           # Oberseite am Fuss der Wand einer hoeheren Terrasse (Ring 4, grenzt an deren Krone)
+	var foot_refused := 0
 	var ring56 := 0
 	var edge_refused := 0
 	var edge := 0
@@ -254,9 +278,14 @@ func _test_landing() -> void:
 		if kind == LAYOUT.K_TOP and ring >= LAYOUT.LAND_MIN_RING:
 			centers += 1
 			centers_ok += 1 if ok else 0
-		elif kind == LAYOUT.K_TOP:
+		elif kind == LAYOUT.K_TOP and ring >= 5:
 			ring56 += 1
 			ring56_ok += 1 if ok else 0
+			if not ok and ring56 - ring56_ok <= 3:
+				print("INFO landung abgelehnt ring=%d stufe=%d feld=%s grund=%s" % [ring, int(_by_cell[cell].height_level), str(cell), String(LANDING.validate(_registry, cell, []).get("reason", ""))])
+		elif kind == LAYOUT.K_TOP:
+			foot += 1
+			foot_refused += 0 if ok else 1
 		elif kind == LAYOUT.K_EDGE:
 			edge += 1
 			edge_refused += 0 if ok else 1
@@ -266,8 +295,9 @@ func _test_landing() -> void:
 		elif kind == LAYOUT.K_HALDE_OUT or kind == LAYOUT.K_HALDE_IN:
 			halde += 1
 			halde_refused += 0 if ok else 1
-	_check(centers > 50 and centers_ok == centers, "Landepruefung: alle %d Landemitten (Ring >= %d) ok (%d)" % [centers, LAYOUT.LAND_MIN_RING, centers_ok])
+	_check(centers >= 24 and centers_ok == centers, "Landepruefung: alle %d Landemitten (Ring >= %d) ok (%d)" % [centers, LAYOUT.LAND_MIN_RING, centers_ok])
 	_check(ring56 > 0 and ring56_ok == ring56, "Landepruefung: Ring 5/6 der Oberseite ok (%d von %d)" % [ring56_ok, ring56])
+	_check(foot > 0 and foot_refused == foot, "Landepruefung: Fuss der Wand einer hoeheren Terrasse abgelehnt (Rumpf reicht an die Krone): %d von %d" % [foot_refused, foot])
 	_check(edge > 0 and edge_refused == edge, "Landepruefung: Randfeld abgelehnt (Rumpf reicht auf die Krone): %d von %d" % [edge_refused, edge])
 	_check(crown > 0 and crown_refused == crown, "Landepruefung: Wandkrone abgelehnt: %d von %d" % [crown_refused, crown])
 	_check(halde > 0 and halde_refused == halde, "Landepruefung: Halde abgelehnt: %d von %d" % [halde_refused, halde])

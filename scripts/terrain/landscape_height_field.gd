@@ -120,6 +120,7 @@ const F_LAND := 256
 ## Paket A4: Wandkrone (Ring 3) eines Massivs mit Oberseite. Im Kernkreis wird die Hoehe nie unter T gezogen (Glaettung/Warp duerfen
 ## die Krone nur nach aussen verschieben).
 const F_CROWN := 512
+const TOP_FLOOR_DROP := 0.02
 const CROWN_CORE := 0.3
 const CROWN_FADE := 0.5
 const RAMP_NONE := 255
@@ -514,14 +515,32 @@ func _apply_layout(layout) -> void:
 			if kind <= LAYOUT.K_HALDE_IN:
 				_halde[i] = kind
 				_vis[i] = snappedf(_stand[i] * MASSIF_SCALE, 0.25)   # Raster 0,25 wie die Stufenliste je Ladestueck
+			elif kind == LAYOUT.K_CROWN:
+				# Wandkrone: gezeichnet buendig auf der Stufe der Terrasse (Taschennachbar), nicht auf T - 1 der Daten.
+				_vis[i] = snappedf(layout.flush_level_at(cell) * MASSIF_SCALE, 0.25)
+				_flags[i] |= F_CROWN
 			else:
-				var m: Dictionary = layout.massifs[layout.massif_at(cell)]
-				_vis[i] = snappedf(float(m["top_level"]) * MASSIF_SCALE, 0.25)
-				if kind == LAYOUT.K_CROWN and int(m["pocket_count"]) > 0:
-					_flags[i] |= F_CROWN
+				_vis[i] = snappedf(_stand[i] * MASSIF_SCALE, 0.25)
 		if layout.land_at(cell) != 0:
 			_flags[i] |= F_LAND
 		max_level = maxf(max_level, _vis[i])
+	# Die Landeflaeche fuer die Darstellung zwei Felder weiter (nur Taschenfelder), damit am Rand des Rumpfes die
+	# Plattenversatz-Grenze 0,05 noch voll gilt (weicher Anteil des groben Flaggenbildes).
+	var frontier: Array[Vector2i] = []
+	for cell: Vector2i in layout.cells:
+		if layout.land_at(cell) != 0:
+			frontier.append(cell)
+	for margin_step in range(2):
+		var next: Array[Vector2i] = []
+		for cell: Vector2i in frontier:
+			for d in range(6):
+				var n: Vector2i = cell + HEX.DIRECTIONS[d]
+				var ni := _index(n.x, n.y)
+				if ni < 0 or (_flags[ni] & F_MASSIF_TOP) == 0 or (_flags[ni] & F_LAND) != 0:
+					continue
+				_flags[ni] |= F_LAND
+				next.append(n)
+		frontier = next
 
 
 ## Einteilung der Massive (massif_layout.gd) dieser Karte.
@@ -1175,6 +1194,9 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 		elif dist < r1:
 			var w := 1.0 - smoothstep(r0, r1, dist)
 			h = h + (exact - h) * w
+		if (_flags[i] & F_MASSIF_TOP) != 0:
+			# Paket A4: die Stufenbilder (Glaettung, Warp) der benachbarten Wand duerfen die Oberseite eines Feldes nicht absenken.
+			h = maxf(h, exact - TOP_FLOOR_DROP)
 	elif i >= 0 and (_flags[i] & F_CROWN) != 0:
 		# Paket A4: Wandkrone - Glaettung/Warp duerfen die Krone nur nach aussen schieben, nie die Feldmitte unter T ziehen.
 		var cdist := Vector2(x, z).distance_to(HEX.axial_to_plane(Vector2(cell)))
