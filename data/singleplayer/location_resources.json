@@ -24,8 +24,8 @@
       "radius_world": 96.0,
       "discovery_radius_world": 384.0,
       "grid": [
-        31,
-        15
+        111,
+        -40
       ],
       "kind": "wreck",
       "id": "freighter_wreck_01"
