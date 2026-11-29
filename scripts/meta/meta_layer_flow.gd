@@ -10145,7 +10145,7 @@ func _request_singleplayer_return(craft_id: String, ask_retreat: bool = false) -
 		return {"ok": false, "reason": "controller_unavailable", "message": "Flugsteuerung nicht bereit"}
 	var card: Dictionary = controller.call("_find_mission_dropship_card_entry", craft_id)
 	if not bool(controller.call("_can_request_mission_dropship_return", card)):
-		return {"ok": false, "reason": "return_blocked", "message": "Trupp und Schiff fuer Rueckflug vorbereiten"}
+		return {"ok": false, "reason": "return_blocked", "message": "Trupp und Schiff für Rückflug vorbereiten"}
 	if ask_retreat and is_campaign_start() and controller.has_method("request_player_retreat_confirmation"):
 		var asked: Dictionary = controller.call("request_player_retreat_confirmation", craft_id)
 		if not bool(asked.get("confirmed", true)):
@@ -10167,7 +10167,7 @@ func _request_singleplayer_return(craft_id: String, ask_retreat: bool = false) -
 		return fuel_gate
 	# Die Rueckfrage vor dem Rueckzug gehoert dem Knopf der Schiffskarte; dieser Weg (Adapter, Polisa-Dispatcher) bestaetigt selbst.
 	controller.call("_on_mission_dropship_return_pressed", craft_id, true)
-	return {"ok": true, "message": "Rueckflug angefordert"}
+	return {"ok": true, "message": "Rückflug angefordert"}
 
 
 ## Einzige Eintrittsstelle der Abflug-Auswertung; der Missionscontroller ruft sie ueber set_campaign_departure_gate
@@ -10468,7 +10468,7 @@ func _get_remote_inspection_projection() -> Dictionary:
 	var body_id := String(_inspection_target.get("body_id", ""))
 	var body: Dictionary = Dictionary(travel.get("bodies", {})).get(body_id, {})
 	result["title"] = display.body_name(body_id, body) + " · OM"
-	result["body_visual"] = {"name":display.body_name(body_id, body), "color":Color.from_string(String(body.get("color", "866349")), Color("866349"))}
+	result["body_visual"] = {"name":display.body_name(body_id, body), "color":Color.from_string(String(body.get("color", "866349")), UiTokens.MAP_PLANET_ROCK)}
 	var area_id := "orbit_approach:" + body_id.uri_encode()
 	var crafts: Array = Dictionary(travel.get("routes", {})).keys()
 	var current := String(travel.get("craft_id", ""))
@@ -11006,15 +11006,15 @@ func _on_base_world_selection_changed(kind: String, id: String) -> void:
 func get_polisa_local_ship_purchase_capability() -> Dictionary:
 	var base: Node = _singleplayer_runtime.call("get_base_personnel_runtime") if _singleplayer_runtime != null else null
 	if base == null or not base.has_method("validate_remote_craft_handoff") or not base.has_method("commit_remote_craft_handoff"):
-		return _polisa_lifecycle_reject("personnel_runtime_unavailable", "Lokale Abholung braucht eine verfuegbare Besatzungsverwaltung")
+		return _polisa_lifecycle_reject("personnel_runtime_unavailable", "Lokale Abholung braucht eine verfügbare Besatzungsverwaltung")
 	if _singleplayer_runtime.has_method("_has_live_base_owner") and not bool(_singleplayer_runtime.call("_has_live_base_owner")):
 		return _polisa_lifecycle_reject("personnel_runtime_unavailable", "Besatzungsverwaltung ist nicht verbunden")
 	var instance: Node = _location_registry.get_location("polisa")
 	var controller: Node = instance.get_node_or_null("TacticalController") if is_instance_valid(instance) else null
 	for method: String in ["preview_station_craft_admission", "admit_station_craft", "preview_station_crew_handoff", "commit_station_crew_handoff", "finalize_station_craft_update"]:
 		if controller == null or not controller.has_method(method):
-			return _polisa_lifecycle_reject("station_pickup_unavailable", "Lokale Schiffsabholung ist hier noch nicht verfuegbar")
-	return {"ok":true,"available":true,"message":"Abholung auf einem freien Stationspad; ein freies Heimatpad bleibt als Rueckkehrplatz reserviert"}
+			return _polisa_lifecycle_reject("station_pickup_unavailable", "Lokale Schiffsabholung ist hier noch nicht verfügbar")
+	return {"ok":true,"available":true,"message":"Abholung auf einem freien Stationspad; ein freies Heimatpad bleibt als Rückkehrplatz reserviert"}
 
 func prepare_polisa_local_ship_purchase(craft: Dictionary, request_id: String, requested_pad_id: String = "") -> Dictionary:
 	var retirement_guard := get_surface_departure_retirement_guard(String(craft.get("craft_id", "")), "polisa")
@@ -11025,7 +11025,7 @@ func prepare_polisa_local_ship_purchase(craft: Dictionary, request_id: String, r
 	var id := String(craft.get("craft_id", ""))
 	var model := String(craft.get("model_id", ""))
 	if id.is_empty() or model not in ["cutlass", "buccaneer"] or not _find_homebase_aircraft_definition(id).is_empty():
-		return _polisa_lifecycle_reject("invalid_station_craft", "Schiff ist bereits vorhanden oder nicht fuer die Station verfuegbar")
+		return _polisa_lifecycle_reject("invalid_station_craft", "Schiff ist bereits vorhanden oder nicht für die Station verfügbar")
 	var normalized := craft.duplicate(true)
 	normalized["crew_capacity"] = 8 if model == "cutlass" else 1
 	normalized["seat_capacity"] = normalized.crew_capacity
@@ -11040,7 +11040,7 @@ func prepare_polisa_local_ship_purchase(craft: Dictionary, request_id: String, r
 		"visit_identity":{"craft_id":id,"location_id":"polisa","scenario_id":"polisa_visit","job_id":"",
 			"origin_kind":"local_station_purchase","origin_receipt_id":request_id,"unit_ids":[],"fireteam_ids":[]}}
 	if String(prepared.acquisition_pad_id).is_empty() or not prepared.pad_position is Vector2 or not Vector2(prepared.pad_position).is_finite():
-		return _polisa_lifecycle_reject("invalid_station_pad", "Stationspad ist nicht verfuegbar")
+		return _polisa_lifecycle_reject("invalid_station_pad", "Stationspad ist nicht verfügbar")
 	prepared["seal"] = _sign_polisa_purchase(prepared)
 	return prepared
 
@@ -11051,10 +11051,10 @@ func _sign_polisa_purchase(prepared: Dictionary) -> String:
 
 func commit_polisa_local_ship_purchase(prepared: Dictionary) -> Dictionary:
 	if String(prepared.get("seal", "")) != _sign_polisa_purchase(prepared):
-		return _polisa_lifecycle_reject("invalid_station_transaction", "Kaufvorbereitung ist ungueltig")
+		return _polisa_lifecycle_reject("invalid_station_transaction", "Kaufvorbereitung ist ungültig")
 	var instance: Node = _location_registry.get_location("polisa")
 	if not is_instance_valid(instance) or instance.get_instance_id() != int(prepared.get("location_instance_id", 0)):
-		return _polisa_lifecycle_reject("station_changed", "Stationszustand hat sich geaendert")
+		return _polisa_lifecycle_reject("station_changed", "Stationszustand hat sich geändert")
 	var craft: Dictionary = prepared.craft_definition
 	var id := String(craft.craft_id)
 	var retirement_guard := get_surface_departure_retirement_guard(id, "polisa")
@@ -11144,7 +11144,7 @@ func handoff_polisa_station_crew(source_craft_id: String, target_craft_id: Strin
 	if not is_instance_valid(instance): return _polisa_lifecycle_reject("station_unavailable", "Polisa ist nicht geladen")
 	for id: String in [source_craft_id,target_craft_id]:
 		if String(_craft_location_runtime.get(id, "")) != "polisa" or String(_aircraft_location_by_craft.get(id, "")) != "mission" or not _find_pending_mission_craft_transfer(id).is_empty():
-			return _polisa_lifecycle_reject("craft_not_at_station", "Beide Schiffe muessen auf Polisa geparkt sein")
+			return _polisa_lifecycle_reject("craft_not_at_station", "Beide Schiffe müssen auf Polisa geparkt sein")
 	var visits := _polisa_visit_identities(instance)
 	if not visits.has(source_craft_id) or not visits.has(target_craft_id): return _polisa_lifecycle_reject("visit_missing", "Besatzungszuordnung fehlt")
 	var membership := {}
@@ -11159,7 +11159,7 @@ func handoff_polisa_station_crew(source_craft_id: String, target_craft_id: Strin
 	if not preview.get("ok", false): return preview
 	var base_personnel: Node = _singleplayer_runtime.call("get_base_personnel_runtime") if _singleplayer_runtime != null else null
 	if base_personnel == null or not base_personnel.has_method("validate_remote_craft_handoff"):
-		return _polisa_lifecycle_reject("personnel_runtime_unavailable", "Besatzungsverwaltung ist nicht verfuegbar")
+		return _polisa_lifecycle_reject("personnel_runtime_unavailable", "Besatzungsverwaltung ist nicht verfügbar")
 	if _singleplayer_runtime.has_method("_has_live_base_owner") and not bool(_singleplayer_runtime.call("_has_live_base_owner")):
 		return _polisa_lifecycle_reject("personnel_runtime_unavailable", "Besatzungsverwaltung ist nicht verbunden")
 	var base_guard: Dictionary = base_personnel.call("validate_remote_craft_handoff", unit_ids,source_craft_id,target_craft_id)
@@ -11168,12 +11168,12 @@ func handoff_polisa_station_crew(source_craft_id: String, target_craft_id: Strin
 	var into: Dictionary = visits[target_craft_id]
 	var ids: Array = Array(from.get("unit_ids", []))
 	var teams: Array = Array(from.get("fireteam_ids", []))
-	if ids.size() != teams.size(): return _polisa_lifecycle_reject("invalid_visit_membership", "Besatzungszuordnung ist unvollstaendig")
+	if ids.size() != teams.size(): return _polisa_lifecycle_reject("invalid_visit_membership", "Besatzungszuordnung ist unvollständig")
 	var remaining: Array = []
 	var remaining_teams: Array = []
 	var target_ids: Array = Array(into.get("unit_ids", [])).duplicate()
 	var target_teams: Array = Array(into.get("fireteam_ids", [])).duplicate()
-	if target_ids.size() != target_teams.size(): return _polisa_lifecycle_reject("invalid_visit_membership", "Zielbesatzung ist unvollstaendig")
+	if target_ids.size() != target_teams.size(): return _polisa_lifecycle_reject("invalid_visit_membership", "Zielbesatzung ist unvollständig")
 	for index in ids.size():
 		if unit_ids.has(String(ids[index])):
 			target_ids.append(ids[index]); target_teams.append(teams[index])
@@ -11195,7 +11195,7 @@ func handoff_polisa_station_crew(source_craft_id: String, target_craft_id: Strin
 	if visits.has(primary_id): instance.set_meta("singleplayer_mission_identity", Dictionary(visits[primary_id]).duplicate(true))
 	_remember_location(instance)
 	if _active_mission == instance: _enter_location_context(instance)
-	var result := {"ok":true,"source_craft_id":source_craft_id,"target_craft_id":target_craft_id,"pilot_id":pilot_id,"unit_ids":Array(unit_ids),"message":"Besatzung uebertragen; vor dem Abflug am neuen Schiff einsteigen"}
+	var result := {"ok":true,"source_craft_id":source_craft_id,"target_craft_id":target_craft_id,"pilot_id":pilot_id,"unit_ids":Array(unit_ids),"message":"Besatzung übertragen; vor dem Abflug am neuen Schiff einsteigen"}
 	_polisa_handoff_requests[request_id] = {"signature":signature,"result":result.duplicate(true)}
 	base_personnel.call("finalize_remote_craft_handoff")
 	controller.call("finalize_station_craft_update")

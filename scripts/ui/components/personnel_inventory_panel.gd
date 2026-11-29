@@ -181,7 +181,6 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 		var data: Dictionary=inventory.get(id,{})
 		var box: PanelContainer=SURFACE.new(); box.name="Inventory_"+id.validate_node_name(); box.accepted_type="inventory_item"; box.custom_minimum_size=Vector2(280 if id=="base:homebase" else 200,160); _containers.add_child(box)
 		box.payload_dropped.connect(func(item:Dictionary): _drop_to(item,id))
-		var style:=StyleBoxFlat.new(); style.bg_color=Color("102f3b"); style.border_color=Color("3e6972"); style.set_border_width_all(1); style.content_margin_left=8; style.content_margin_right=8; style.content_margin_top=8; style.content_margin_bottom=8; box.add_theme_stylebox_override("panel",style)
 		SKIN.panel(box,true)
 		var body:=VBoxContainer.new(); box.add_child(body); _bodies[id]=body
 		var header := Label.new()
@@ -426,8 +425,8 @@ func _draw_equipment_guides()->void:
 		var slot:=_slots.get_node_or_null("InventorySlot_"+key) as Control
 		if slot==null:continue
 		var end:Vector2=target if key=="armor" else target+Vector2(-30 if key=="weapon_1" else 30,100)
-		_slots.draw_line(slot.position+Vector2(slot.size.x+3,slot.size.y*.5),end,Color(.4,.78,.77,.6),1,true)
-		_slots.draw_circle(end,2,Color(.4,.78,.77,.8))
+		_slots.draw_line(slot.position+Vector2(slot.size.x+3,slot.size.y*.5),end,Color(UiTokens.TEAL,.6),1,true)
+		_slots.draw_circle(end,2,Color(UiTokens.TEAL,.8))
 
 func update_rest_snapshot(person: Dictionary) -> void:
 	_rest_row.visible=not person.is_empty()

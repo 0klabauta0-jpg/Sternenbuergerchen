@@ -1,6 +1,7 @@
 class_name NPCMetaCard
 extends PanelContainer
 
+const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 const META_UNIT_PROFILE_SCRIPT: GDScript = preload("res://scripts/meta/meta_unit_profile.gd")
 const NPC_RANK_BADGE_RESOLVER_SCRIPT: GDScript = preload("res://scripts/meta/npc_rank_badge_resolver.gd")
 const META_USEROLOGY_CONTRACT_SCRIPT: GDScript = preload("res://scripts/meta/meta_userology_contract.gd")
@@ -146,7 +147,7 @@ func _refresh_card() -> void:
 	var badge_row: HBoxContainer = get_node("Margin/VBox/BadgeRow")
 	var status_label: Label = get_node("Margin/VBox/StatusLabel")
 
-	var display_name: String = "Unknown Unit"
+	var display_name: String = "Unbekannte Person"
 	var skill_summary_text: String = "A:0.0 S:0.0 L:0.0 T:0.0"
 	var trait_summary_text: String = "-"
 	var status_line: String = ""
@@ -167,36 +168,24 @@ func _refresh_card() -> void:
 
 
 func _apply_state_visuals(name_label: Label, skills_label: Label, traits_label: Label, status_label: Label) -> void:
-	var stylebox := StyleBoxFlat.new()
-	stylebox.border_width_left = 2
-	stylebox.border_width_top = 2
-	stylebox.border_width_right = 2
-	stylebox.border_width_bottom = 2
-	stylebox.corner_radius_top_left = 8
-	stylebox.corner_radius_top_right = 8
-	stylebox.corner_radius_bottom_right = 8
-	stylebox.corner_radius_bottom_left = 8
+	var stylebox: StyleBoxFlat
 
-	var name_color := Color(0.94, 0.96, 0.98, 1.0)
-	var detail_color := Color(0.78, 0.82, 0.86, 1.0)
-	var status_color := Color(0.72, 0.82, 0.98, 1.0)
+	var name_color: Color = UiTokens.TEXT
+	var detail_color: Color = UiTokens.TEXT_MUTED
+	var status_color: Color = UiTokens.TEXT_MUTED
 
 	if _is_disabled:
-		stylebox.bg_color = Color(0.11, 0.11, 0.12, 1.0)
-		stylebox.border_color = Color(0.28, 0.28, 0.30, 1.0)
-		name_color = Color(0.58, 0.60, 0.62, 1.0)
-		detail_color = Color(0.46, 0.48, 0.50, 1.0)
-		status_color = Color(0.46, 0.48, 0.50, 1.0)
+		stylebox = TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_1, UiTokens.LINE, 2)
+		name_color = UiTokens.TEXT_DISABLED
+		detail_color = UiTokens.TEXT_DISABLED
+		status_color = UiTokens.TEXT_DISABLED
 	elif _is_selected:
-		stylebox.bg_color = Color(0.16, 0.23, 0.18, 1.0)
-		stylebox.border_color = Color(0.68, 0.84, 0.58, 1.0)
-		status_color = Color(0.84, 0.93, 0.68, 1.0)
+		stylebox = TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_3, UiTokens.AMBER, 2)
+		status_color = UiTokens.TEXT
 	elif _is_selectable:
-		stylebox.bg_color = Color(0.13, 0.15, 0.18, 1.0)
-		stylebox.border_color = Color(0.43, 0.55, 0.65, 1.0)
+		stylebox = TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.TEAL, 2)
 	else:
-		stylebox.bg_color = Color(0.12, 0.12, 0.14, 1.0)
-		stylebox.border_color = Color(0.30, 0.33, 0.37, 1.0)
+		stylebox = TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_1, UiTokens.LINE, 2)
 
 	add_theme_stylebox_override("panel", stylebox)
 	name_label.add_theme_color_override("font_color", name_color)

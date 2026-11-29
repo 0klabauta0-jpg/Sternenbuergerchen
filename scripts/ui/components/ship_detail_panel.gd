@@ -4,13 +4,14 @@ extends VBoxContainer
 ## Leere Plaetze sind grau schraffiert (Ablegefelder), belegte zeigen den Namen. Befehle sendet der Aufrufer ueber die Signale.
 const INVENTORY_PANEL: GDScript = preload("res://scripts/ui/components/personnel_inventory_panel.gd")
 const DRAG_SURFACE: GDScript = preload("res://scripts/meta/operations_drag_surface.gd")
-const CYAN := Color("6fe3e8")
-const CREAM := Color("f2ead0")
-const MUTED := Color("93aab3")
-const GOLD := Color("f2c94c")
+const TACTICAL_UI_THEME: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
+const CYAN := UiTokens.TEAL
+const CREAM := UiTokens.TEXT
+const MUTED := UiTokens.TEXT_MUTED
+const GOLD := UiTokens.AMBER
 const PORTRAITS: GDScript = preload("res://scripts/meta/portrait_identity_catalog.gd")
 ## Feste Farbpalette fuer den Trupp-Streifen am rechten Rand der Passagierplaetze (je Trupp eine Farbe).
-const TEAM_COLORS: Array[Color] = [Color("e8a33d"), Color("5fb0e8"), Color("c07ee8"), Color("7ee89a"), Color("e86f6f"), Color("e8e06f")]
+const TEAM_COLORS: Array[Color] = [UiTokens.MAP_TEAM_1, UiTokens.MAP_TEAM_2, UiTokens.MAP_TEAM_3, UiTokens.MAP_TEAM_4, UiTokens.MAP_TEAM_5, UiTokens.MAP_TEAM_6]
 ## Platzaufteilung je Schiffsmodell: Turmschuetzenplaetze. Alle anderen Modelle: keiner. Passagiere = Kapazitaet - Pilot - Turmschuetze.
 const GUNNER_SEATS := {"cutlass": 1}
 const MAX_PASSENGERS := 12
@@ -130,7 +131,7 @@ func _init() -> void:
 	_gunner_box.set("drop_validator", func(payload: Dictionary) -> bool: return _person_payload_ok(payload))
 	_gunner_box.connect("payload_dropped", func(payload: Dictionary): _handle_person_drop(payload, "gunner"))
 	_gunner_box.tooltip_text = "Person hierher ziehen: sitzt als Turmschütze (noch ohne Schusslogik)"
-	_gunner_box.add_theme_stylebox_override("panel", _box(Color("0f2630"), Color("3e6972")))
+	_gunner_box.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_1, UiTokens.LINE))
 	_gunner_hatch = Hatch.new()
 	_gunner_box.add_child(_gunner_hatch)
 	_gunner_label = _label("Turmschütze", 15, MUTED)
@@ -153,7 +154,7 @@ func _init() -> void:
 	add_child(_cargo_title)
 	var cargo_box := PanelContainer.new()
 	cargo_box.name = "Cargo"
-	cargo_box.add_theme_stylebox_override("panel", _box(Color("102f3b"), Color("3e6972")))
+	cargo_box.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_1, UiTokens.LINE))
 	add_child(cargo_box)
 	_cargo = _label("Leer", 14, CREAM)
 	cargo_box.add_child(_cargo)
@@ -179,7 +180,7 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 	_pilot_slot.add_theme_color_override("font_color", CREAM if not pilot.is_empty() else MUTED)
 	_pilot_hatch.visible = pilot.is_empty()
 	_pilot_clear.visible = not pilot.is_empty() and not bool(craft.get("busy", false))
-	_pilot_box.add_theme_stylebox_override("panel", _box(Color("163743"), CYAN) if not pilot.is_empty() else _box(Color("0f2630"), Color("3e6972")))
+	_pilot_box.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_2, UiTokens.TEAL) if not pilot.is_empty() else _box(UiTokens.SURFACE_1, UiTokens.LINE))
 	var pilot_unit: Dictionary = Dictionary(craft.get("pilot_unit", {}))
 	_pilot_portrait.visible = not pilot.is_empty() and not pilot_unit.is_empty()
 	_set_portrait(_pilot_portrait, pilot_unit)
@@ -256,7 +257,7 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 	var unit: Dictionary = Dictionary(entry.get("unit", {}))
 	var filled: bool = not occupant.is_empty()
 	slot.tooltip_text = ("Besetzt: %s · auf den Pilotplatz ziehen, um Pilot zu werden" % occupant) if filled else "Frei: ganzen Trupp oder eine einzelne Person hierher ziehen"
-	slot.add_theme_stylebox_override("panel", _box(Color("163743"), CYAN) if filled else _box(Color("0f2630"), Color("3e6972")))
+	slot.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_2, UiTokens.TEAL) if filled else _box(UiTokens.SURFACE_1, UiTokens.LINE))
 	if filled and not unit_id.is_empty():
 		# Belegter Platz ist ziehbar wie eine Person in der Personal-Spalte (z. B. auf den Pilotplatz).
 		slot.set("drag_payload", {"type": "homebase_unit_card", "unit_id": unit_id, "label": occupant, "source_context": "seat"})
@@ -421,7 +422,7 @@ func _update_gunner(craft: Dictionary) -> void:
 	_gunner_label.text = occupant if filled else "Turmschütze"
 	_gunner_label.add_theme_color_override("font_color", CREAM if filled else MUTED)
 	_gunner_hatch.visible = not filled
-	_gunner_box.add_theme_stylebox_override("panel", _box(Color("163743"), CYAN) if filled else _box(Color("0f2630"), Color("3e6972")))
+	_gunner_box.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_2, UiTokens.TEAL) if filled else _box(UiTokens.SURFACE_1, UiTokens.LINE))
 	var aboard: Array = Array(craft.get("payload_aboard", []))
 	var is_aboard: bool = bool(aboard[index]) if index >= 0 and index < aboard.size() else true
 	_gunner_box.tooltip_text = ("Turmschütze: %s · %s · auf einen Passagierplatz ziehen, um ihn dorthin zu setzen (noch ohne Schusslogik)" % [occupant, "an Bord" if is_aboard else "geht gerade an Bord"]) if filled else "Person hierher ziehen: sitzt als Turmschütze (noch ohne Schusslogik)"
@@ -438,7 +439,8 @@ func _drop_fireteam(at: Vector2, data: Variant) -> void:
 func _clear_button(node_name: String, tip: String) -> Button:
 	var button := Button.new()
 	button.name = node_name
-	button.text = "✕"
+	button.icon = NativeUIIcons.get_icon("order_clear")
+	button.add_theme_constant_override("icon_max_width", 16)
 	button.flat = true
 	button.tooltip_text = tip
 	button.custom_minimum_size = Vector2(28, 28)
@@ -454,16 +456,7 @@ func _label(value: String, size: int, color: Color) -> Label:
 	return label
 
 func _box(background: Color, border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = background
-	style.border_color = border
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 5
-	style.content_margin_bottom = 5
-	return style
+	return TACTICAL_UI_THEME.new_box(background, border, 1, Vector4(8, 5, 8, 5))
 
 ## Karteninhalt eines Platzes. `waiting` = zugewiesen, aber noch nicht an Bord: ausgegraut und sanft pulsierend
 ## (Deckkraft WAIT_ALPHA_LOW <-> WAIT_ALPHA_HIGH, rund 1 s je Zyklus). Sonst Vollfarbe ohne Blinken.
@@ -507,5 +500,5 @@ class Hatch extends Control:
 		var height: float = size.y
 		var x: float = -height
 		while x < size.x:
-			draw_line(Vector2(x, height), Vector2(x + height, 0.0), Color(0.62, 0.7, 0.74, 0.16), 1.0)
+			draw_line(Vector2(x, height), Vector2(x + height, 0.0), Color(UiTokens.TEXT_MUTED, 0.16), 1.0)
 			x += 8.0

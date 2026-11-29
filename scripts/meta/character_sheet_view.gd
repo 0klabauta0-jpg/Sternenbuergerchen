@@ -5,6 +5,7 @@ const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui
 
 const CHARACTER_SHEET_FORMATTER_SCRIPT: GDScript = preload("res://scripts/meta/character_sheet_formatter.gd")
 const META_UI_SKIN_SCRIPT: GDScript = preload("res://scripts/meta/meta_ui_skin.gd")
+const NAV_ICONS_SCRIPT: GDScript = preload("res://scripts/ui/homebase_navigation_icons.gd")
 const NPC_RANK_BADGE_RESOLVER_SCRIPT: GDScript = preload("res://scripts/meta/npc_rank_badge_resolver.gd")
 const PORTRAIT_IDENTITY_CATALOG_SCRIPT: GDScript = preload("res://scripts/meta/portrait_identity_catalog.gd")
 const WEAPON_DATA_SCRIPT: GDScript = preload("res://scripts/core/weapon_data.gd")
@@ -119,9 +120,9 @@ static func render(host: VBoxContainer, profile, options: Dictionary = {}) -> vo
 		columns.add_child(context_column)
 
 		_add_grouped_metric_sections(values_column, model, profile, options)
-		_add_trait_section(context_column, String(model.get("trait_text", "Keine Traits verfuegbar.")), Array(model.get("trait_rows", [])))
+		_add_trait_section(context_column, String(model.get("trait_text", "Keine Traits verfügbar.")), Array(model.get("trait_rows", [])))
 		if not bool(options.get("hide_short_description", false)):
-			_add_text_section(context_column, "KURZBESCHREIBUNG:", String(model.get("short_description", "Keine Kurzbeschreibung verfuegbar.")))
+			_add_text_section(context_column, "KURZBESCHREIBUNG:", String(model.get("short_description", "Keine Kurzbeschreibung verfügbar.")))
 		_add_value_section(context_column, "ROLLE / LOADOUT:", Array(model.get("role_loadout_rows", [])), profile, options)
 		_add_value_section(context_column, "STATUS / RECOVERY:", _filter_metric_rows(Array(model.get("status_rows", [])), false), profile, options)
 		_add_value_section(context_column, "TEAMFIT:", Array(model.get("relationship_rows", [])), profile, options)
@@ -131,9 +132,9 @@ static func render(host: VBoxContainer, profile, options: Dictionary = {}) -> vo
 			_add_loadout_dropdown_section(context_column, profile)
 		return
 
-	_add_trait_section(sheet_root, String(model.get("trait_text", "Keine Traits verfuegbar.")), Array(model.get("trait_rows", [])))
+	_add_trait_section(sheet_root, String(model.get("trait_text", "Keine Traits verfügbar.")), Array(model.get("trait_rows", [])))
 	if not bool(options.get("hide_short_description", false)):
-		_add_text_section(sheet_root, "KURZBESCHREIBUNG:", String(model.get("short_description", "Keine Kurzbeschreibung verfuegbar.")))
+		_add_text_section(sheet_root, "KURZBESCHREIBUNG:", String(model.get("short_description", "Keine Kurzbeschreibung verfügbar.")))
 	_add_value_section(sheet_root, "ROLLE / LOADOUT:", Array(model.get("role_loadout_rows", [])), profile, options)
 	if not bool(options.get("move_last_loadout_to_bottom", false)) and not bool(options.get("hide_loadout_dropdowns", false)):
 		_add_loadout_dropdown_section(sheet_root, profile)
@@ -355,7 +356,8 @@ static func _add_overview_relationship(host: VBoxContainer, row: Dictionary) -> 
 static func _add_foldout(host: VBoxContainer, key: String, title: String, expanded: bool = false) -> VBoxContainer:
 	var button := Button.new()
 	button.name = "CharacterSheetToggle_" + key
-	button.text = ("▾  " if expanded else "▸  ") + title
+	button.text = title
+	_set_fold_icon(button, expanded)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	button.custom_minimum_size = Vector2(0, 32)
 	META_UI_SKIN_SCRIPT.style_secondary_button(button)
@@ -367,9 +369,15 @@ static func _add_foldout(host: VBoxContainer, key: String, title: String, expand
 	host.add_child(details)
 	button.pressed.connect(func():
 		details.visible = not details.visible
-		button.text = ("▾  " if details.visible else "▸  ") + title
+		_set_fold_icon(button, details.visible)
 	)
 	return details
+
+
+## Auf-/Zuklapp-Zeichen aus dem Symbolsatz (statt ▾ ▸ im Text): offen = nav_collapse, zu = nav_expand.
+static func _set_fold_icon(button: Button, expanded: bool) -> void:
+	button.icon = NAV_ICONS_SCRIPT.get_icon("nav_collapse" if expanded else "nav_expand")
+	button.add_theme_constant_override("icon_max_width", 16)
 
 
 static func _add_post_mission_award_alert(host: VBoxContainer, model: Dictionary, profile, options: Dictionary = {}) -> void:
@@ -518,7 +526,7 @@ static func _add_next_rank_requirement(host: VBoxContainer, profile) -> void:
 	if next_badges.is_empty():
 		return
 	var lines := PackedStringArray()
-	lines.append("Naechster Rang:")
+	lines.append("Nächster Rang:")
 	for badge_variant in next_badges:
 		if typeof(badge_variant) != TYPE_DICTIONARY:
 			continue
@@ -690,7 +698,7 @@ static func _add_value_rows(host: VBoxContainer, rows: Array, profile = null, op
 		label.tooltip_text = detail_text
 		META_UI_SKIN_SCRIPT.style_body_label(label, 10)
 		if is_post_mission_award:
-			label.add_theme_color_override("font_color", Color("ffe9a3"))
+			label.add_theme_color_override("font_color", UiTokens.GREEN)
 		row.add_child(label)
 
 		var value_vbox := VBoxContainer.new()
@@ -699,14 +707,14 @@ static func _add_value_rows(host: VBoxContainer, rows: Array, profile = null, op
 		row.add_child(value_vbox)
 		var value_label := Label.new()
 		value_label.name = "PostMissionAwardValue" if is_post_mission_award else "ValueText_%s" % _sanitize_node_fragment(String(row_data.get("label", "value")))
-		value_label.text = String(row_data.get("value_text", "n/a"))
+		value_label.text = String(row_data.get("value_text", "k. A."))
 		value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		value_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_set_help_id(value_label, help_id)
 		value_label.tooltip_text = detail_text
 		META_UI_SKIN_SCRIPT.style_body_label(value_label, 10)
 		if is_post_mission_award:
-			value_label.add_theme_color_override("font_color", Color("f4fbff"))
+			value_label.add_theme_color_override("font_color", UiTokens.TEXT)
 		value_vbox.add_child(value_label)
 		if not detail_text.is_empty():
 			var detail_label := Label.new()
@@ -743,7 +751,7 @@ static func _add_stacked_value_row(host: VBoxContainer, row_data: Dictionary) ->
 	row.add_child(label)
 
 	var value_label := Label.new()
-	value_label.text = String(row_data.get("value_text", "n/a"))
+	value_label.text = String(row_data.get("value_text", "k. A."))
 	value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value_label.custom_minimum_size = Vector2(DERIVED_TEXT_MIN_WIDTH, 0.0)
 	value_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -788,7 +796,7 @@ static func _add_derived_dependency_guide(host: VBoxContainer) -> void:
 		var line := ColorRect.new()
 		line.custom_minimum_size = Vector2(18.0, 2.0)
 		line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		line.color = Color(0.38, 0.82, 0.82, 0.85)
+		line.color = Color(UiTokens.TEAL, 0.85)
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(line)
 		var label := Label.new()
@@ -885,7 +893,7 @@ static func _add_metric_group_budget_row(host: VBoxContainer, budget: Dictionary
 	var label := Label.new()
 	label.name = "MetricGroupBudget_%s" % _sanitize_node_fragment(String(budget.get("group_id", "group")))
 	_set_help_id(label, METRIC_GROUP_BUDGET_HELP_ID)
-	label.tooltip_text = "Punktekontingent fuer diese Werte-Gruppe. Gesperrte Balken bleiben bei Budget-Aenderungen unveraendert."
+	label.tooltip_text = "Punktekontingent für diese Werte-Gruppe. Gesperrte Balken bleiben bei Änderungen des Kontingents unverändert."
 	META_UI_SKIN_SCRIPT.style_body_label(label, 9)
 	label.modulate = Color(0.72, 0.86, 0.78, 0.96)
 	label.text = _format_metric_group_budget_text(budget)
@@ -897,7 +905,7 @@ static func _format_metric_group_budget_text(budget: Dictionary) -> String:
 	var used_points: int = int(budget.get("used_points", 0))
 	var max_points: int = int(budget.get("max_points", 0))
 	var available_points: int = maxi(max_points - used_points, 0)
-	var over_text: String = " | ueber Cap %d" % maxi(used_points - max_points, 0) if used_points > max_points else ""
+	var over_text: String = " | über Obergrenze %d" % maxi(used_points - max_points, 0) if used_points > max_points else ""
 	return "Budget %s %d/%d | frei %d%s" % [
 		String(budget.get("label", "Gruppe")),
 		used_points,
@@ -1257,7 +1265,7 @@ static func _add_metric_editor_row(host: VBoxContainer, row_data: Dictionary, pr
 	slider.step = VALUE_STEP
 	slider.mouse_filter = Control.MOUSE_FILTER_STOP
 	_set_help_id(slider, help_id)
-	slider.tooltip_text = "%s\nMaus ziehen, Pfeiltasten oder Plus/Minus aendern diesen Wert." % detail_text
+	slider.tooltip_text = "%s\nMaus ziehen, Pfeiltasten oder Plus/Minus ändern diesen Wert." % detail_text
 	bar_host.add_child(slider)
 
 	var plus_button := Button.new()
@@ -1276,7 +1284,7 @@ static func _add_metric_editor_row(host: VBoxContainer, row_data: Dictionary, pr
 	lock_button.custom_minimum_size = Vector2(24.0, 22.0)
 	lock_button.focus_mode = Control.FOCUS_ALL
 	_set_help_id(lock_button, METRIC_LOCK_HELP_ID)
-	lock_button.tooltip_text = "Diesen Balken sperren, damit er beim Ausgleichen des Punktekontingents nicht veraendert wird."
+	lock_button.tooltip_text = "Diesen Balken sperren, damit er beim Ausgleichen des Punktekontingents nicht verändert wird."
 	row.add_child(lock_button)
 
 	var initial_value: float = clampf(float(row_data.get("value", 0.0)), 0.0, 1.0)
@@ -1385,12 +1393,12 @@ static func _add_loadout_dropdown_section(host: VBoxContainer, profile) -> void:
 
 
 static func _add_armor_dropdown_row(host: VBoxContainer, selected_armor_id: String) -> void:
-	var row := _build_loadout_row("Ruestung")
+	var row := _build_loadout_row("Rüstung")
 	var option := OptionButton.new()
 	option.name = "ArmorLastSelect"
 	option.custom_minimum_size = Vector2(170.0, 26.0)
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	option.tooltip_text = "Zeigt die zuletzt getragene Ruestung. Andere Eintraege sind hier absichtlich gesperrt."
+	option.tooltip_text = "Zeigt die zuletzt getragene Rüstung. Andere Eintraege sind hier absichtlich gesperrt."
 	_set_help_id(option, "character_sheet.loadout_summary")
 	option.add_theme_font_size_override("font_size", 9)
 	var normalized_selected: String = _normalize_armor_id(selected_armor_id)
@@ -1426,7 +1434,7 @@ static func _add_weapon_dropdown_row(host: VBoxContainer, label_text: String, op
 	option.name = option_name
 	option.custom_minimum_size = Vector2(146.0, 26.0)
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	option.tooltip_text = "Letzte Waffe. Andere Optionen sind ausgegraut, bis Loadout-Aenderungen ueber die FOB laufen."
+	option.tooltip_text = "Letzte Waffe. Andere Optionen sind ausgegraut, bis Ausrüstungsänderungen über die FOB laufen."
 	_set_help_id(option, "character_sheet.loadout_summary")
 	option.add_theme_font_size_override("font_size", 9)
 	var all_weapon_ids: PackedStringArray = WEAPON_DATA_SCRIPT.call("get_all_weapon_ids")
@@ -1559,22 +1567,7 @@ static func _sanitize_node_fragment(value: String) -> String:
 
 
 static func _build_post_mission_award_stylebox() -> StyleBoxFlat:
-	var stylebox := StyleBoxFlat.new()
-	stylebox.bg_color = Color("25353a")
-	stylebox.border_color = Color("d8b950")
-	stylebox.border_width_left = 1
-	stylebox.border_width_top = 1
-	stylebox.border_width_right = 1
-	stylebox.border_width_bottom = 1
-	stylebox.corner_radius_top_left = 5
-	stylebox.corner_radius_top_right = 5
-	stylebox.corner_radius_bottom_left = 5
-	stylebox.corner_radius_bottom_right = 5
-	stylebox.content_margin_left = 8
-	stylebox.content_margin_top = 5
-	stylebox.content_margin_right = 8
-	stylebox.content_margin_bottom = 5
-	return stylebox
+	return TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.GREEN, 1, Vector4(8, 5, 8, 5))
 
 
 static func _load_portrait_texture(portrait_id: String, portrait_path: String) -> Texture2D:

@@ -39,7 +39,7 @@ static func build(room: Dictionary, map_data: RefCounted = null, view: Node = nu
 	label.text = {"sleep":"RUHE", "storage":"LAGER", "corridor":"GANG"}.get(kind, "")
 	label.font_size = 40
 	label.pixel_size = 0.005
-	label.modulate = Color("c5bba0")
+	label.modulate = UiTokens.TEXT_MUTED
 	label.outline_size = 0
 	label.no_depth_test = false
 	label.position = Vector3(0, FLOOR_SKIN + 0.008, 1.9)

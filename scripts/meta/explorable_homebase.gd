@@ -195,7 +195,7 @@ func _build_personnel_controls() -> void:
 	_person_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	var dock := PanelContainer.new()
 	dock.name = "BaseCommandDock"
-	dock.add_theme_stylebox_override("panel", TACTICAL_THEME.build_flat_stylebox(Color("071f29"), Color("2e7b8a"), 6, 1, Vector4(8, 6, 8, 6)))
+	dock.add_theme_stylebox_override("panel", TACTICAL_THEME.build_flat_stylebox(UiTokens.SURFACE_1, UiTokens.LINE, UiTokens.RADIUS, 1, Vector4(8, 6, 8, 6)))
 	_person_panel.add_child(dock)
 	var dock_row := HBoxContainer.new()
 	dock_row.add_theme_constant_override("separation", 12)
@@ -208,7 +208,7 @@ func _build_personnel_controls() -> void:
 	var caption := Label.new()
 	caption.text = "AUSGEWÄHLTE PERSON"
 	caption.add_theme_font_size_override("font_size", 15)
-	caption.add_theme_color_override("font_color", Color("ffd348"))
+	caption.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	selection.add_child(caption)
 	var identity := HBoxContainer.new()
 	identity.add_theme_constant_override("separation", 6)
@@ -261,7 +261,7 @@ func _build_personnel_controls() -> void:
 	var commands_title := Label.new()
 	commands_title.text = "BASISBEFEHLE"
 	commands_title.add_theme_font_size_override("font_size", 15)
-	commands_title.add_theme_color_override("font_color", Color("a8c0ca"))
+	commands_title.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	commands.add_child(commands_title)
 	var actions := GridContainer.new()
 	actions.columns = 5
@@ -270,7 +270,7 @@ func _build_personnel_controls() -> void:
 		var operation: String = String(spec[0])
 		var button := Button.new()
 		button.text = String(spec[1])
-		var tips: Dictionary = {"base_board":"Zum Schiff gehen und bestaetigt einsteigen. Truppmitglieder verwenden den bestehenden Trupp-Payload.", "base_unboard":"Das verfuegbare Schiff verlassen. Die Pilotenplatzzuweisung bleibt erhalten.", "equipment":"Vorhandene Personalausruestung fuer diese Person oeffnen.", "base_sleep":"Ein freies Bett reservieren und zu Fuss aufsuchen. Fuehrt keine Sofortheilung aus.", "base_wake":"Aufwecken und Bett freigeben.", "details":"Das vorhandene Charakterblatt dieser Person oeffnen.", "pilot":"Dieser Person den Pilotenplatz zuweisen. Eine Truppperson zuerst im Truppmenue freigeben.", "base_cancel":"Den laufenden Basisweg abbrechen und die Bettreservierung freigeben."}
+		var tips: Dictionary = {"base_board":"Zum Schiff gehen und bestätigt einsteigen. Truppmitglieder bleiben im bestehenden Trupp.", "base_unboard":"Das verfügbare Schiff verlassen. Die Pilotenplatzzuweisung bleibt erhalten.", "equipment":"Vorhandene Personalausrüstung für diese Person öffnen.", "base_sleep":"Ein freies Bett reservieren und zu Fuß aufsuchen. Führt keine Sofortheilung aus.", "base_wake":"Aufwecken und Bett freigeben.", "details":"Das vorhandene Charakterblatt dieser Person öffnen.", "pilot":"Dieser Person den Pilotenplatz zuweisen. Eine Truppperson zuerst im Truppmenü freigeben.", "base_cancel":"Den laufenden Basisweg abbrechen und die Bettreservierung freigeben."}
 		button.tooltip_text = String(tips.get(operation, ""))
 		TACTICAL_THEME.style_action_tile(button)
 		button.custom_minimum_size = Vector2(75, 58)
@@ -321,7 +321,7 @@ func _personnel_separator(node_name: String) -> VSeparator:
 	var line := VSeparator.new()
 	line.name = node_name
 	var style := StyleBoxLine.new()
-	style.color = Color("41616b")
+	style.color = UiTokens.LINE
 	style.thickness = 1
 	style.vertical = true
 	line.add_theme_stylebox_override("separator", style)
@@ -525,7 +525,7 @@ func _update_personnel_visuals() -> void:
 			if id == _selected_person_id and not _manual_camera:
 				_view.call("focus_world_position", actor.position)
 		(entry.marker as Node3D).position = position_3d
-		(entry.label as Label3D).modulate = Color("ffe08b") if id == _selected_person_id else Color("eaf2df")
+		(entry.label as Label3D).modulate = UiTokens.AMBER if id == _selected_person_id else UiTokens.TEXT
 		if moving != bool(entry.moving) and entry.player != null:
 			var clip: String = String(entry.walk if moving else entry.idle)
 			if not clip.is_empty():
@@ -1235,7 +1235,7 @@ func _build_terminals(stage: Node3D) -> void:
 		label.font_size = 32
 		label.pixel_size = 0.004
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.modulate = Color("eaf2df")
+		label.modulate = UiTokens.TEXT
 		label.position = position_3d + Vector3(0.0, 0.95, 0.0)
 		label.visible = bool(terminal.get("enabled", true))
 		stage.add_child(label)
@@ -1252,16 +1252,16 @@ func _build_authored_interiors(stage: Node3D) -> void:
 		stage.add_child(owner)
 		for raw_floor in Array(room.get("floor_grids", [])):
 			var point: Vector3 = _view.call("_world_to_3d_position", _world_at_grid(raw_floor), 0.0)
-			_hex_column(owner, point, 0.025, Color("777f72"), -0.025)
+			_hex_column(owner, point, 0.025, UiTokens.MAP_BASE_FLOOR, -0.025)
 		for raw_wall in Array(room.get("wall_grids", [])):
 			var point: Vector3 = _view.call("_world_to_3d_position", _world_at_grid(raw_wall), 0.0)
-			_hex_column(owner, point, 1.35, Color("cfc8ae"), 0.0)
-			_hex_column(owner, point, 0.10, Color("376b75"), 1.35)
+			_hex_column(owner, point, 1.35, UiTokens.MAP_BASE_WALL, 0.0)
+			_hex_column(owner, point, 0.10, UiTokens.MAP_BASE_TRIM, 1.35)
 			_cutaway_wall_visual_count += 1
 		var door: Vector3 = _view.call("_world_to_3d_position", _world_at_grid(room["door_grid"]), 0.0)
-		_box(owner, Vector3(1.12, 0.16, 0.18), door + Vector3(0.0, 1.53, 0.0), Color("376b75"))
+		_box(owner, Vector3(1.12, 0.16, 0.18), door + Vector3(0.0, 1.53, 0.0), UiTokens.MAP_BASE_TRIM)
 		for side in [-1.0, 1.0]:
-			_box(owner, Vector3(0.10, 1.52, 0.18), door + Vector3(side * 0.54, 0.76, 0.0), Color("376b75"))
+			_box(owner, Vector3(0.10, 1.52, 0.18), door + Vector3(side * 0.54, 0.76, 0.0), UiTokens.MAP_BASE_TRIM)
 
 
 func _hex_column(parent: Node3D, point: Vector3, height: float, color: Color, bottom: float) -> void:
@@ -1322,7 +1322,7 @@ func _build_boundary_rocks(stage: Node3D) -> void:
 		if grid.x != 0 and grid.y != 0 and grid.x != size_value.x - 1 and grid.y != size_value.y - 1:
 			continue
 		var point: Vector3 = _view.call("_world_to_3d_position", tile.world_position, 0.0)
-		_hex_column(stage, point, 0.45 + float(posmod(grid.x + grid.y, 3)) * 0.15, Color("777c6b"), 0.0)
+		_hex_column(stage, point, 0.45 + float(posmod(grid.x + grid.y, 3)) * 0.15, UiTokens.MAP_BASE_EDGE, 0.0)
 
 
 func _terminal_distance(terminal: Dictionary) -> float:
@@ -1343,7 +1343,7 @@ func _update_nearby_terminal() -> void:
 		return
 	_nearby_terminal = nearest
 	for id in _terminal_labels:
-		(_terminal_labels[id] as Label3D).modulate = Color("ffe08b") if String(id) == nearest else Color("eaf2df")
+		(_terminal_labels[id] as Label3D).modulate = UiTokens.AMBER if String(id) == nearest else UiTokens.TEXT
 
 
 func _build_service_drone(stage: Node3D) -> void:
@@ -1355,9 +1355,9 @@ func _build_service_drone(stage: Node3D) -> void:
 	_drone_model.name = "ServiceDroneVisual"
 	_drone_model.position.y = 0.85
 	drone_owner.add_child(_drone_model)
-	_box(_drone_model, Vector3(0.38, 0.15, 0.28), Vector3.ZERO, Color("cbd4c5"))
-	_box(_drone_model, Vector3(0.18, 0.05, 0.22), Vector3(0.0, 0.10, 0.0), Color("326a69"))
-	_box(_drone_model, Vector3(0.09, 0.06, 0.025), Vector3(0.0, 0.0, 0.15), Color("2ac6c7"))
+	_box(_drone_model, Vector3(0.38, 0.15, 0.28), Vector3.ZERO, UiTokens.MAP_DRONE_BODY)
+	_box(_drone_model, Vector3(0.18, 0.05, 0.22), Vector3(0.0, 0.10, 0.0), UiTokens.MAP_DRONE_PLATE)
+	_box(_drone_model, Vector3(0.09, 0.06, 0.025), Vector3(0.0, 0.0, 0.15), UiTokens.MAP_DRONE_LIGHT)
 	_drone_helper = FLIGHT_VISUAL_SCRIPT.new()
 	_drone_helper.name = "ReadOnlyDroneMotion"
 	drone_owner.add_child(_drone_helper)
@@ -1520,8 +1520,8 @@ func _sync_capacity_visuals(stage: Node3D) -> void:
 			plot.position = _plane_position(asset.plane)
 			var dimensions := Vector2(7.5, 5.5) if id == "habitat_cutaway_01" else Vector2(9.0, 5.5)
 			for side: float in [-1.0, 1.0]:
-				_box(plot, Vector3(dimensions.x, 0.025, 0.07), Vector3(0, 0.015, side * dimensions.y * 0.5), Color("d6ba71"))
-				_box(plot, Vector3(0.07, 0.025, dimensions.y), Vector3(side * dimensions.x * 0.5, 0.015, 0), Color("d6ba71"))
+				_box(plot, Vector3(dimensions.x, 0.025, 0.07), Vector3(0, 0.015, side * dimensions.y * 0.5), UiTokens.MAP_BASE_PLOT)
+				_box(plot, Vector3(0.07, 0.025, dimensions.y), Vector3(side * dimensions.x * 0.5, 0.015, 0), UiTokens.MAP_BASE_PLOT)
 			var label := Label3D.new()
 			label.text = "BAUPLATZ · HABITAT" if id == "habitat_cutaway_01" else "BAUPLATZ · WERKHALLE"
 			label.font_size = 32
@@ -1543,7 +1543,7 @@ func _sync_capacity_visuals(stage: Node3D) -> void:
 		owner.position=Vector3(float(plane[0]),0,float(plane[1]))
 		var mesh:=BoxMesh.new(); mesh.size=Vector3(0.65,0.22,1.8)
 		var cot:=MeshInstance3D.new(); cot.mesh=mesh; cot.position.y=0.3; owner.add_child(cot)
-		var material:=StandardMaterial3D.new(); material.albedo_color=Color(0.25,0.37,0.32); cot.material_override=material
+		var material:=StandardMaterial3D.new(); material.albedo_color=UiTokens.MAP_BASE_COT; cot.material_override=material
 		var pillow:=MeshInstance3D.new(); var pillow_mesh:=BoxMesh.new(); pillow_mesh.size=Vector3(0.56,0.12,0.34); pillow.mesh=pillow_mesh; pillow.position=Vector3(0,0.47,-0.65); owner.add_child(pillow)
 	for pad: Dictionary in Array(layout.get("landing_pads",[])):
 		if stage.has_node(String(pad.id)):

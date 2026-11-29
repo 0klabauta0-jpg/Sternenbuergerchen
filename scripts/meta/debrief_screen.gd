@@ -796,7 +796,7 @@ func _apply_player_readout_texts() -> void:
 	_native_review_heading.text = "Bericht noch nicht verfügbar" if not has_report else ((RETREAT_HEADING if _is_campaign_retreat_result() else "Einsatz abgebrochen") if aborted else ("Einsatz abgeschlossen" if ended else "Bericht unvollständig"))
 	var successful := result_code in ["victory", "success"]
 	var failed := result_code in ["defeat", "failure"]
-	_native_review_outcome_symbol.text = "✓" if successful else ("×" if failed else ("—" if ended else "?"))
+	_native_review_outcome_symbol.text = "Sieg" if successful else ("Aus" if failed else ("Ende" if ended else "?"))
 	_native_review_outcome_symbol.tooltip_text = "Erfolg" if successful else ("Niederlage" if failed else ("Einsatz abgebrochen" if aborted else ("Einsatz beendet" if ended else "Ergebnis noch offen")))
 	_native_review_outcome_symbol.add_theme_color_override("font_color", TACTICAL_UI_THEME_SCRIPT.COLOR_DANGER if failed else TACTICAL_UI_THEME_SCRIPT.COLOR_ACCENT)
 	(vbox.get_node("ResultLabel") as Label).text = "Noch kein Einsatzbericht übergeben." if not has_report else "Ergebnis und Folgen des abgeschlossenen Einsatzes."
@@ -874,7 +874,7 @@ func _apply_player_readout_texts() -> void:
 	_native_review_confirmation.text = "Laut Einsatzbericht bereits übernommen." if confirmed else "Keine bestätigten Entwicklungsfolgen gemeldet."
 	var checkpoint_retry := bool(_mission_result.get("campaign_checkpoint_retry_required", false))
 	if checkpoint_retry:
-		_native_review_confirmation.text = "Heimkehr nicht möglich: Pilot oder Besatzung nicht boardingfaehig. Fortsetzen lädt den letzten sicheren Basis-Checkpoint mit dessen Personal und Ressourcen; dieser Ausflug wird nicht gespeichert."
+		_native_review_confirmation.text = "Heimkehr nicht möglich: Pilot oder Besatzung nicht bordfähig. Fortsetzen lädt den letzten sicheren Basis-Checkpoint mit dessen Personal und Ressourcen; dieser Ausflug wird nicht gespeichert."
 		# LC2i I1: Das letzte Schiff ging verloren: der Grund steht allein (kein Rueckfalltext "Heimkehr nicht moeglich").
 		var last_craft_lost: bool = bool(_mission_result.get("last_craft_lost", false))
 		if last_craft_lost:
@@ -1103,7 +1103,7 @@ func _ensure_debrief_details() -> void:
 	_native_review_details.hide()
 	add_child(_native_review_details)
 	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.75)
+	shade.color = Color(UiTokens.INK, 0.75)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	_native_review_details.add_child(shade)
@@ -1584,7 +1584,7 @@ func _apply_readability_style() -> void:
 	META_UI_SKIN_SCRIPT.style_header_label(get_node_or_null("Panel/Margin/VBox/TitleLabel"), 18)
 	var title_label := get_node_or_null("Panel/Margin/VBox/TitleLabel") as Label
 	if title_label != null:
-		title_label.text = "Mission Debrief"
+		title_label.text = "Einsatznachbesprechung"
 		title_label.set_meta("debrief_title_style_id", "debrief_title_v1")
 	_apply_summary_chip_style()
 	for path in [
@@ -1604,10 +1604,10 @@ func _apply_readability_style() -> void:
 		if label == null:
 			continue
 		META_UI_SKIN_SCRIPT.style_body_label(label, 13)
-		label.add_theme_color_override("font_color", Color("d7e2e8"))
+		label.add_theme_color_override("font_color", UiTokens.TEXT)
 	var aar_limit_label := get_node_or_null("Panel/Margin/VBox/AARLimitLabel") as Label
 	if aar_limit_label != null:
-		aar_limit_label.add_theme_color_override("font_color", Color("a8b7c0"))
+		aar_limit_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 		aar_limit_label.add_theme_font_size_override("font_size", 12)
 	_apply_aar_layout_polish_style()
 	_apply_skill_progress_preview_style()
@@ -1765,9 +1765,9 @@ func _build_skill_progress_preview_entries() -> Array:
 		if typeof(member_state_variant) != TYPE_DICTIONARY:
 			continue
 		var member_state: Dictionary = Dictionary(member_state_variant)
-		var display_name: String = String(member_state.get("display_name", member_state.get("unit_id", "Unit"))).strip_edges()
+		var display_name: String = String(member_state.get("display_name", member_state.get("unit_id", "Person"))).strip_edges()
 		if display_name.is_empty():
-			display_name = "Unit"
+			display_name = "Person"
 		var vital_state: String = String(member_state.get("vital_state", "unknown")).strip_edges().to_lower()
 		var progress_hint: String = _format_skill_preview_status_hint(vital_state)
 		entries.append({
@@ -1840,7 +1840,7 @@ func _render_skill_progress_preview(label: Label, entries: Array) -> void:
 		if typeof(entry_variant) != TYPE_DICTIONARY:
 			continue
 		var entry: Dictionary = Dictionary(entry_variant)
-		var label_text: String = String(entry.get("label", "Unit")).strip_edges()
+		var label_text: String = String(entry.get("label", "Person")).strip_edges()
 		var hint_text: String = String(entry.get("hint", "preview")).strip_edges()
 		if label_text.is_empty() or hint_text.is_empty():
 			continue
@@ -1900,7 +1900,7 @@ func _apply_aar_layout_polish_style() -> void:
 		summary_label.clip_text = true
 		summary_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		summary_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		summary_label.add_theme_color_override("font_color", Color("62d4dd"))
+		summary_label.add_theme_color_override("font_color", UiTokens.TEAL)
 		summary_label.add_theme_font_size_override("font_size", 14)
 		summary_label.set_meta("debrief_aar_layout_style_id", DEBRIEF_AAR_LAYOUT_STYLE_ID)
 		summary_label.set_meta("debrief_aar_summary_style_id", "debrief_aar_summary_v2")
@@ -1908,7 +1908,7 @@ func _apply_aar_layout_polish_style() -> void:
 		rows_label.clip_text = true
 		rows_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		rows_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		rows_label.add_theme_color_override("font_color", Color("d7e2e8"))
+		rows_label.add_theme_color_override("font_color", UiTokens.TEXT)
 		rows_label.add_theme_font_size_override("font_size", 12)
 		rows_label.set_meta("debrief_aar_layout_style_id", DEBRIEF_AAR_LAYOUT_STYLE_ID)
 		rows_label.set_meta("debrief_aar_rows_style_id", "debrief_aar_rows_v2")
@@ -1916,7 +1916,7 @@ func _apply_aar_layout_polish_style() -> void:
 		limit_label.clip_text = true
 		limit_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		limit_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		limit_label.add_theme_color_override("font_color", Color("a8b7c0"))
+		limit_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 		limit_label.add_theme_font_size_override("font_size", 11)
 		limit_label.set_meta("debrief_aar_layout_style_id", DEBRIEF_AAR_LAYOUT_STYLE_ID)
 		limit_label.set_meta("debrief_aar_limit_style_id", "debrief_aar_limit_v2")
@@ -1929,7 +1929,7 @@ func _apply_skill_progress_preview_style() -> void:
 	label.clip_text = true
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.add_theme_color_override("font_color", Color("cfe7b5"))
+	label.add_theme_color_override("font_color", UiTokens.GREEN)
 	label.add_theme_font_size_override("font_size", 12)
 	label.set_meta("debrief_skill_preview_style_id", DEBRIEF_SKILL_PREVIEW_STYLE_ID)
 
@@ -1941,7 +1941,7 @@ func _apply_skill_award_summary_style() -> void:
 	label.clip_text = true
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.add_theme_color_override("font_color", Color("f6df8f"))
+	label.add_theme_color_override("font_color", UiTokens.TEAL)
 	label.add_theme_font_size_override("font_size", 12)
 	label.set_meta("debrief_skill_award_style_id", DEBRIEF_SKILL_AWARD_STYLE_ID)
 
@@ -1964,14 +1964,14 @@ func _build_aar_chip_stylebox(style_key: String) -> StyleBoxFlat:
 	var stylebox := _build_chip_stylebox()
 	match style_key:
 		"good":
-			stylebox.bg_color = Color("76d99a")
-			stylebox.border_color = Color("9be7b4")
+			stylebox.bg_color = UiTokens.GREEN
+			stylebox.border_color = UiTokens.GREEN.lightened(0.2)
 		"warn":
-			stylebox.bg_color = Color("ffd34d")
-			stylebox.border_color = Color("ffe07f")
+			stylebox.bg_color = UiTokens.AMBER
+			stylebox.border_color = UiTokens.AMBER.lightened(0.2)
 		"accent":
-			stylebox.bg_color = Color("62d4dd")
-			stylebox.border_color = Color("9ce8ed")
+			stylebox.bg_color = UiTokens.TEAL
+			stylebox.border_color = UiTokens.TEAL.lightened(0.2)
 		_:
 			stylebox.bg_color = TACTICAL_UI_THEME_SCRIPT.COLOR_PANEL_ALT
 			stylebox.border_color = TACTICAL_UI_THEME_SCRIPT.COLOR_BORDER
@@ -2059,22 +2059,7 @@ func _apply_summary_chip_style() -> void:
 
 
 func _build_chip_stylebox() -> StyleBoxFlat:
-	var stylebox := StyleBoxFlat.new()
-	stylebox.bg_color = TACTICAL_UI_THEME_SCRIPT.COLOR_PANEL_ALT
-	stylebox.border_color = TACTICAL_UI_THEME_SCRIPT.COLOR_BORDER
-	stylebox.border_width_left = 1
-	stylebox.border_width_top = 1
-	stylebox.border_width_right = 1
-	stylebox.border_width_bottom = 1
-	stylebox.corner_radius_top_left = 5
-	stylebox.corner_radius_top_right = 5
-	stylebox.corner_radius_bottom_left = 5
-	stylebox.corner_radius_bottom_right = 5
-	stylebox.content_margin_left = 8
-	stylebox.content_margin_top = 5
-	stylebox.content_margin_right = 8
-	stylebox.content_margin_bottom = 5
-	return stylebox
+	return TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.LINE, 1, Vector4(8, 5, 8, 5))
 
 
 func _format_debrief_seconds(seconds: float) -> String:
@@ -2169,7 +2154,7 @@ func _apply_background_texture() -> void:
 	var entry: Dictionary = Dictionary(result.get("entry", BACKGROUND_IMAGE_CATALOG_SCRIPT.call("get_entry", BACKGROUND_ID)))
 	if shade != null:
 		var dim_strength: float = clampf(float(entry.get("dim_strength", 0.62)), 0.0, 0.95)
-		shade.color = Color(0.015, 0.027, 0.033, dim_strength)
+		shade.color = Color(UiTokens.INK, dim_strength)
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if background != null:
 		background.mouse_filter = Control.MOUSE_FILTER_IGNORE

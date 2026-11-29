@@ -365,6 +365,12 @@ static func build_flat_stylebox(fill_color: Color, border_color: Color, radius: 
 	return stylebox
 
 
+## Frische Flächenbox (nicht geteilt, der Aufrufer darf sie noch ändern): Fläche, Rand, Eckradius UiTokens.RADIUS.
+## content_margin: links, oben, rechts, unten. Paket O4: ersetzt selbstgebaute StyleBoxFlat in Bildschirmen.
+static func new_box(fill_color: Color, border_color: Color, border_width: int = 1, content_margin: Vector4 = Vector4.ZERO, radius: int = UiTokens.RADIUS) -> StyleBoxFlat:
+	return build_flat_stylebox(fill_color, border_color, radius, border_width, content_margin).duplicate() as StyleBoxFlat
+
+
 static func get_stylebox_cache_snapshot() -> Dictionary:
 	return {
 		"flat_stylebox_cache_count": _flat_stylebox_cache.size(),
