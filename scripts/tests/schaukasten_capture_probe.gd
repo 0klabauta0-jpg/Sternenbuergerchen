@@ -14,7 +14,7 @@ extends SceneTree
 ## dazu nur auf Wunsch (SB_SCHAUKASTEN_STELLEN=alle, +5 s) z9_mitte (Gebaeude, Pad, Figuren, Zoom 9) und z9_hoehe (Hoehe mit Aufgang
 ## und zwei Figuren, Zoom 9).
 ## Feste Kamerapunkte im Bildraum (u nach rechts, w nach unten, siehe tools/schaukasten_karte_bauen.py):
-##   z9 (8, 25, Ziel auf halber Wandhoehe)  z34 (24, 18)  z120 (24, 18)  z9_mitte (25, 18)  z9_hoehe (38.5, 15)
+##   z9 (8, 24, Boden; bis Runde 1: 8, 25, halbe Wandhoehe)  z34 (24, 18)  z120 (24, 18)  z9_mitte (25, 18)  z9_hoehe (38.5, 15)
 ## Zeilen im Protokoll: SCHAUKASTEN_ZEIT laden=.. aufnahme=.. gesamt=.. (Sekunden), SHOT <name> <zoom>, SCHAUKASTEN_DONE.
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const FIELD = preload("res://scripts/terrain/landscape_height_field.gd")
@@ -26,6 +26,7 @@ const SETTLE_FRAMES_MAX := 600
 const MAP := "res://maps/schaukasten_gelaende.json"
 const OUT_STANDARD := "C:/dev/SternenBuergerchen-builds/schaukasten-2026-11-29"
 const S2 := 1.4142135623730951
+const Z9_W := 24.0
 
 ## Figuren: id, Mannschaft, Ruestung, Bildraum (u, w)
 const FIGUREN := [
@@ -214,6 +215,15 @@ func _run() -> void:
 	var field = FIELD.new()
 	field.configure(Array(map.get_tiles()), step, 1.0, {}, String(map.get_map_name()))
 	_field = field
+	# A2: Schuttfuss-Werte an festen Stellen (vor, links, rechts, hinter dem Massiv; Massiv u 2..14, w 21..29).
+	var probe_out := PackedFloat32Array()
+	probe_out.resize(8)
+	var apron_line := "INFO schuttfuss"
+	for spot in [[8.0, 29.6], [8.0, 30.4], [8.0, 31.5], [1.4, 25.0], [0.5, 25.0], [14.6, 25.0], [15.5, 25.0], [8.0, 20.4]]:
+		var pl := _uw_plane(float(spot[0]), float(spot[1]))
+		field.eval_in(field.region(field.chunk_of_plane(pl.x, pl.y)), pl.x, pl.y, probe_out)
+		apron_line += " (%.1f,%.1f)=%.2f h=%.2f" % [float(spot[0]), float(spot[1]), probe_out[7], probe_out[0]]
+	print(apron_line)
 	var view = VIEW.new()
 	root.add_child(view)
 	if view.has_method("set_mission_atmosphere_enabled"):
@@ -247,7 +257,9 @@ func _run() -> void:
 	print("INFO tripo_figuren=", proxies, " von ", actors.size())
 
 	if _want("z9"):
-		await _shoot(view, "z9", 9.0, _uw_plane(8.0, 25.0), 0.5)
+		# A2 Runde 2: Massiv seit Runde 1 hoeher (4,9) - Ziel von (8, 25, halbe Wandhoehe) auf (8, 24, Boden), damit Fuss
+		# und Schuttfuss im Bild bleiben (Oberkante hinten wird knapp angeschnitten).
+		await _shoot(view, "z9", 9.0, _uw_plane(8.0, Z9_W), 0.0)
 		_licht_zeile(view, "z9")
 	if _want("z34"):
 		await _shoot(view, "z34", 34.0, _uw_plane(24.0, 18.0))
@@ -270,9 +282,9 @@ func _run() -> void:
 			(view.get("_world_root") as Node).add_child(box)
 			# Die Ansicht setzt das Licht in jedem Bild neu (_ensure_nodes -> _apply_editor_light_settings): Schatten nur ueber
 			# ihren eigenen Schalter abschalten, nicht am Licht.
-			await _shoot(view, "z9_klotz", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			await _shoot(view, "z9_klotz", 9.0, _uw_plane(8.0, Z9_W), 0.0)
 			view.call("set_editor_shadow_readability_enabled", false)
-			await _shoot(view, "z9_klotz_ohne_schatten", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			await _shoot(view, "z9_klotz_ohne_schatten", 9.0, _uw_plane(8.0, Z9_W), 0.0)
 			view.call("set_editor_shadow_readability_enabled", true)
 			# Eigene Sonne mit Grundwerten statt der Ansichtssonne: liegt es am Licht oder an der Szene?
 			sun.visible = false
@@ -280,7 +292,7 @@ func _run() -> void:
 			own.shadow_enabled = true
 			own.rotation_degrees = sun.rotation_degrees
 			(view.get("_world_root") as Node).add_child(own)
-			await _shoot(view, "z9_klotz_eigene_sonne", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			await _shoot(view, "z9_klotz_eigene_sonne", 9.0, _uw_plane(8.0, Z9_W), 0.0)
 			var steps := [
 				["a_weite60", "directional_shadow_max_distance", 60.0],
 				["b_split2", "directional_shadow_mode", DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS],
@@ -292,21 +304,21 @@ func _run() -> void:
 			]
 			for st in steps:
 				own.set(String(st[1]), st[2])
-				await _shoot(view, "z9_eigen_" + String(st[0]), 9.0, _uw_plane(8.0, 25.0), 0.5)
+				await _shoot(view, "z9_eigen_" + String(st[0]), 9.0, _uw_plane(8.0, Z9_W), 0.0)
 			own.shadow_enabled = false
-			await _shoot(view, "z9_klotz_eigene_sonne_ohne", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			await _shoot(view, "z9_klotz_eigene_sonne_ohne", 9.0, _uw_plane(8.0, Z9_W), 0.0)
 			own.queue_free()
 			sun.visible = true
 			box.queue_free()
 			view.call("set_editor_shadow_readability_enabled", false)
-			await _shoot(view, "z9_ohne_schatten", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			await _shoot(view, "z9_ohne_schatten", 9.0, _uw_plane(8.0, Z9_W), 0.0)
 			await _shoot(view, "z34_ohne_schatten", 34.0, _uw_plane(24.0, 18.0))
 			await _shoot(view, "z120_ohne_schatten", 120.0, _uw_plane(24.0, 18.0))
 			view.call("set_editor_shadow_readability_enabled", true)
 			print("LICHT energie=%.2f sichtbar=%s maske=%d sky_mode=%d groesse_atlas=%d" % [sun.light_energy, str(sun.is_visible_in_tree()),
 				sun.light_cull_mask, int(sun.sky_mode), int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", -1))])
 			sun.visible = false
-			await _shoot(view, "z9_ohne_sonne", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			await _shoot(view, "z9_ohne_sonne", 9.0, _uw_plane(8.0, Z9_W), 0.0)
 			sun.visible = true
 	if _want("z9_mitte"):
 		await _shoot(view, "z9_mitte", 9.0, _uw_plane(25.0, 18.0))

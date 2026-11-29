@@ -66,7 +66,7 @@ const ROCK_SHAPE := 0.15
 ## Fuer Massivfelder gibt es keine feste Regel (sie sind nicht begehbar).
 const F_MASSIF_MIN_LEVEL := 2.0
 const MASSIF_SCALE := 1.6
-const MASSIF_WALL_MAX := 0.42           # Wandbreite im Kantenmass d (sonst WALL_MAX_WIDTH): Platz fuer Absaetze
+const MASSIF_WALL_MAX := 0.36           # Wandbreite im Kantenmass d (sonst WALL_MAX_WIDTH): Platz fuer Absaetze (R1 0,42)
 const BREAK_FREQ := 0.85                # Zellen etwa 1,2 Felder
 const BREAK_AMP := 0.15                 # Versatz der Kante je Zelle (Kantenmass d, etwa +-0,25 Felder)
 const NOTCH_AMP := 0.16                 # Kerbe an Zellgrenzen
@@ -76,6 +76,12 @@ const LEDGE_SHARE := 0.32               # Anteil eines Wandbandes, der fast waag
 const PLATE_FREQ := 0.32                # Platten oben etwa 3 Felder
 const PLATE_STEP := 0.05                # Hoehenversatz je Platte (Fugen)
 const MASSIF_TOP_RELIEF := 0.25         # Anteil des Felsreliefs, der oben auf dem Massiv bleibt
+## Paket A2 Stellschraube 3 (Runde 2): Schuttfuss. Hoeherer, breiterer Hangfuss am Massiv; dazu ein Bild "Schuttfuss"
+## (je Feld 1 am Massiv, 0,55 im zweiten, 0,15 im dritten Ring, weich wie die Flaggenbilder) fuer Farbe und Rinnen im
+## Bodenshader (CUSTOM0.w, siehe landscape_chunk_mesh.gd). Begehbare Felder bleiben eben (feste Regel).
+const MASSIF_TALUS_MAX := 0.75
+const MASSIF_TALUS_WIDTH := 0.30
+const APRON_RINGS := [0.0, 1.0, 0.55, 0.15]   # Index = Abstand in Feldern zum naechsten Massivfeld (0 = Massiv selbst)
 
 const F_EXISTS := 1
 const F_WALK := 2
@@ -112,6 +118,8 @@ var _h: int = 0
 var _stand := PackedFloat32Array()
 ## Paket A2: gezeichnete Stufe (Massiv hoeher, sonst = _stand). Nur fuer die Bilder der Stufenkarte, nie fuer Wege/Kanten.
 var _vis := PackedFloat32Array()
+## Paket A2: Schuttfuss je Feld (APRON_RINGS nach Abstand zum Massiv).
+var _apr := PackedFloat32Array()
 var _stand_ext := PackedFloat32Array()
 var _flags := PackedByteArray()
 var _ramp := PackedByteArray()
@@ -158,6 +166,8 @@ class Region:
 	var c_sand := PackedFloat32Array()
 	var c_unwalk := PackedFloat32Array()
 	var c_massif := PackedFloat32Array()
+	var c_apron := PackedFloat32Array()
+	var has_apron := false
 	var has_massif := false
 	var has_wall := false
 	var has_flat := false
@@ -345,6 +355,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 		plane_rect = Rect2(px_min, pz_min, px_max - px_min, pz_max - pz_min)
 	if ext_on:
 		_fill_ext_stand()
+	_fill_apron()
 	wall_edge_count = 0
 	height_edge_count = 0
 	# Jede Kante einmal (Richtungen 0, 1, 5), Bits auf beiden Seiten setzen.
@@ -428,6 +439,49 @@ func _fill_ext_stand() -> void:
 			done[j] = 1
 			_stand_ext[j] = _stand_ext[i]
 			queue.append(j)
+
+
+## Paket A2: Schuttfuss je Feld = APRON_RINGS[Abstand zum naechsten Massivfeld] (Breitensuche, hoechstens 3 Ringe).
+func _fill_apron() -> void:
+	var count := _w * _h
+	_apr = PackedFloat32Array()
+	_apr.resize(count)
+	var dist := PackedByteArray()
+	dist.resize(count)
+	dist.fill(255)
+	var queue := PackedInt32Array()
+	for i in count:
+		if (_flags[i] & F_MASSIF) != 0:
+			dist[i] = 0
+			queue.append(i)
+	var head := 0
+	var last := APRON_RINGS.size() - 1
+	while head < queue.size():
+		var i: int = queue[head]
+		head += 1
+		_apr[i] = float(APRON_RINGS[dist[i]])
+		if dist[i] >= last:
+			continue
+		var q := i % _w
+		var r := i / _w
+		for d in range(6):
+			var dir: Vector2i = HEX.DIRECTIONS[d]
+			var nq: int = q + dir.x
+			var nr: int = r + dir.y
+			if nq < 0 or nr < 0 or nq >= _w or nr >= _h:
+				continue
+			var j := nr * _w + nq
+			if dist[j] != 255:
+				continue
+			dist[j] = dist[i] + 1
+			queue.append(j)
+
+
+## Paket A2: Nachbarfeld in Richtung d ist ein Massivfeld (fuer das Geroell am Fuss).
+func is_massif_edge(cell: Vector2i, d: int) -> bool:
+	var dir: Vector2i = HEX.DIRECTIONS[d]
+	var j := _index(cell.x + dir.x, cell.y + dir.y)
+	return j >= 0 and (_flags[j] & F_MASSIF) != 0
 
 
 ## Stufe des Feldes; ohne Karte (Kulisse an) die des naechsten Kartenfeldes, ausserhalb der Tabellen die des naechsten Tabellenrandes.
@@ -684,6 +738,7 @@ func _build_region(chunk: Vector2i) -> Region:
 	var any_sand := false
 	var any_unwalk := false
 	var any_massif := false
+	var any_apron := false
 	var any_hdiff := false
 	for cz in range(rg.cz0, cz1 + 1):
 		var kind := cz & 1
@@ -706,6 +761,7 @@ func _build_region(chunk: Vector2i) -> Region:
 					any_sand = any_sand or (fl & F_SAND) != 0
 					any_unwalk = any_unwalk or (fl & F_UNWALK) != 0
 					any_massif = any_massif or (fl & F_MASSIF) != 0
+					any_apron = any_apron or _apr[i] > 0.0
 				levels[snappedf(s, 0.25)] = true
 			for entry: Array in table["edges"]:
 				var i := _index(bq + int(entry[0]), br + int(entry[1]))
@@ -747,6 +803,16 @@ func _build_region(chunk: Vector2i) -> Region:
 	rg.c_unwalk = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_UNWALK) if any_unwalk else PackedFloat32Array()
 	rg.has_massif = any_massif
 	rg.c_massif = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_MASSIF) if any_massif else PackedFloat32Array()
+	rg.has_apron = any_apron
+	if any_apron:
+		rg.c_apron.resize(cells)
+		for c in cells:
+			var v := 0.0
+			for e in range(cell_start[c], cell_start[c + 1]):
+				var i: int = cell_tile_idx[e]
+				if i >= 0:
+					v += cell_tile_w[e] * _apr[i]
+			rg.c_apron[c] = v
 	if rg.step_count > 0:
 		var num := PackedFloat32Array()
 		num.resize(cells)
@@ -887,10 +953,11 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 			bs[k] = bk
 			active += rg.step_size[k] * smoothstep(0.0, 0.06, bk) * (1.0 - smoothstep(0.86, 0.98, bk))
 		var delta := maxf(active * height_step, 0.01)
-		var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, TALUS_MAX) * rill, delta * 0.45)
+		var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, lerpf(TALUS_MAX, MASSIF_TALUS_MAX, mz)) * rill, delta * 0.45)
 		var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, lerpf(WALL_MAX_WIDTH, MASSIF_WALL_MAX, mz))
 		var x_wb := WALL_TOP - ww
-		var x_te := x_wb - TALUS_WIDTH
+		var x_te := x_wb - lerpf(TALUS_WIDTH, MASSIF_TALUS_WIDTH, mz)
+		var tw_used := x_wb - x_te
 		for k in n:
 			var b := bs[k]
 			var size: float = rg.step_size[k]
@@ -906,7 +973,7 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 						lin = lerpf(lin, _terrace(lin), mz)
 					gw = (tal + (delta - tal) * lin) / delta
 				elif d > x_te:
-					gw = tal / delta * pow((d - x_te) / TALUS_WIDTH, 1.7)
+					gw = tal / delta * pow((d - x_te) / tw_used, 1.7)
 				g = b + (gw - b) * fw2
 				var zone := smoothstep(x_te, x_te + 0.08, d) * (1.0 - smoothstep(x_wb - 0.02, x_wb + 0.05, d))
 				talus = maxf(talus, zone * fw2)
@@ -954,6 +1021,12 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 	out[4] = clampf(h_lv / max_level, 0.0, 1.0)
 	out[5] = foot * height_step
 	out[6] = 1.0 if foot_w > 0.0 else 0.0
+	# Paket A2: Schuttfuss 0..1 (nur in Fusshoehe, nicht oben auf dem Massiv); Aufrufer mit 7 Werten bekommen ihn nicht.
+	if out.size() > 7:
+		var apron := 0.0
+		if rg.has_apron:
+			apron = clampf(rg.coarse(rg.c_apron, x, z), 0.0, 1.0) * (1.0 - smoothstep(0.5, 1.6, h - foot * height_step))
+		out[7] = apron
 
 
 ## Paket A2: Wandband mit Absaetzen. lin 0..1 (Fuss bis Oberkante) -> 0..1, je Band zuerst ein fast waagerechter Absatz
@@ -1106,6 +1179,9 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 	out[4] = clampf(h_lv / max_level, 0.0, 1.0)
 	out[5] = foot * height_step
 	out[6] = 1.0 if fels > 0.0 else 0.0
+	if out.size() > 7:
+		var ii := _index(roundi(q), roundi(r))
+		out[7] = _apr[ii] if ii >= 0 and h_lv <= foot + 0.5 else 0.0
 
 
 ## hoehe(x, z) in Ebenen-Koordinaten (Feldeinheiten, wie HexGrid.axial_to_plane), Ergebnis in Welteinheiten.

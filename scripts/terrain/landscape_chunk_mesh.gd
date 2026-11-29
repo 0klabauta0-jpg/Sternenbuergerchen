@@ -39,12 +39,14 @@ static func build_arrays(field, chunk: Vector2i, res: int, base_res: int, micro:
 	var count := (n + 1) * (n + 1)
 	var colors := PackedColorArray()
 	colors.resize(count)
+	# CUSTOM0 = (Fusshoehe, Wand 0/1, Kruemmung, 2 + Schuttfuss 0..1). Paket A2: vierter Wert; "2 +" damit Netze ohne
+	# vierten Wert (Ring, Hexfelder) im Shader sicher 0 lesen.
 	var custom := PackedFloat32Array()
-	custom.resize(count * 3)
+	custom.resize(count * 4)
 	var inside := PackedByteArray()
 	inside.resize(count)
 	var out := PackedFloat32Array()
-	out.resize(7)
+	out.resize(8)
 	for bb in m:
 		var b := bb - 1
 		var r := r0 + float(b) * step
@@ -61,8 +63,9 @@ static func build_arrays(field, chunk: Vector2i, res: int, base_res: int, micro:
 			if a >= 0 and b >= 0 and a <= n and b <= n:
 				var v := b * (n + 1) + a
 				colors[v] = Color(out[1], out[2], out[3], out[4])
-				custom[v * 3] = out[5]
-				custom[v * 3 + 1] = out[6]
+				custom[v * 4] = out[5]
+				custom[v * 4 + 1] = out[6]
+				custom[v * 4 + 3] = 2.0 + out[7]
 				var cell: Vector2i = FIELD.HEX.round_axial(Vector2(q, r))
 				inside[v] = 1 if field.tile_exists(cell) else 0
 	# Rand auf die Gerade der Grundstufe legen (auch der Ring daneben, damit die Normalen dazu passen).
@@ -101,7 +104,7 @@ static func build_arrays(field, chunk: Vector2i, res: int, base_res: int, micro:
 			# Paket L2: Kruemmung (Laplace auf dem Dreiecksgitter, 6 Nachbarn im Abstand step * cs):
 			# negativ = Kuppe/Oberkante, positiv = Mulde/Wandfuss. Als CUSTOM0.z fuer Saum und Fuss im Shader.
 			var ring := heights[k + 1] + heights[k - 1] + heights[k + m] + heights[k - m] + heights[k + 1 - m] + heights[k - 1 + m]
-			custom[v * 3 + 2] = (ring - 6.0 * h) * 2.0 / (3.0 * step * step * cs * cs)
+			custom[v * 4 + 2] = (ring - 6.0 * h) * 2.0 / (3.0 * step * step * cs * cs)
 	var indices := PackedInt32Array()
 	var stride := n + 1
 	for b in range(n):
@@ -134,7 +137,7 @@ static func arrays_to_mesh(data: Dictionary, material: Material = null) -> Array
 	arrays[Mesh.ARRAY_COLOR] = data["colors"]
 	arrays[Mesh.ARRAY_CUSTOM0] = data["custom"]
 	arrays[Mesh.ARRAY_INDEX] = data["indices"]
-	var flags := Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	var flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 	if material != null:
 		mesh.surface_set_material(0, material)

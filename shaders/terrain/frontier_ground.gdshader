@@ -141,6 +141,15 @@ varying float ramp_incline;
 varying vec2 cliff_foot_info;
 varying vec4 landscape_info;
 varying float landscape_curv;
+varying float land_apron;
+// Paket A2 Stellschraube 3 (Schuttfuss) und 4 (Hochflaeche), nur landscape_mode; 0 = aus.
+uniform float a2_apron_strength : hint_range(0.0, 1.5) = 0.0;
+uniform vec3 a2_apron_tint = vec3(0.88, 0.72, 0.62);
+uniform float a2_plateau_strength : hint_range(0.0, 1.5) = 0.0;
+uniform vec3 a2_plateau_tint = vec3(1.42, 0.92, 0.56);   // Faktor auf die Helligkeit (Zielbild e78953/f9ad65/d37546)
+uniform float a2_plateau_brightness = 1.4;
+uniform float a2_crack_cell = 3.6;      // Welteinheiten je Platte (Muster 6 bis 10 Felder: zwei bis drei Platten)
+uniform float a2_crack_strength = 0.45;
 
 float patch_hash(vec2 p) {
 	// Integer lattice hashing keeps shared corners identical after GPU inlining.
@@ -160,6 +169,33 @@ float broad_patch(vec2 p) {
 	vec2 u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(patch_hash(i), patch_hash(i + vec2(1.0, 0.0)), u.x),
 		mix(patch_hash(i + vec2(0.0, 1.0)), patch_hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+// Paket A2: Zellen fuer Risse. x = Abstand naechster Punkt, y = zweitnaechster, z = Zufallswert der Zelle.
+// patch_hash rechnet mit ganzen Zahlen: Zellen um 4096 verschoben, damit keine negativen Gitterwerte entstehen.
+vec3 a2_voronoi(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	float id = 0.0;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 g = vec2(float(i), float(j));
+			vec2 c = cell + g + vec2(4096.0);
+			vec2 o = vec2(patch_hash(c), patch_hash(c + vec2(17.0, 59.0)));
+			vec2 r = g + o - f;
+			float d = dot(r, r);
+			if (d < d1) {
+				d2 = d1;
+				d1 = d;
+				id = patch_hash(c + vec2(91.0, 7.0));
+			} else if (d < d2) {
+				d2 = d;
+			}
+		}
+	}
+	return vec3(sqrt(d1), sqrt(d2), id);
 }
 
 float detail_visibility(vec2 p) {
@@ -304,6 +340,8 @@ void vertex() {
 	ground_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	cliff_foot_info = CUSTOM0.xy;
 	landscape_info = COLOR;
+	// Paket A2: Schuttfuss steht im Landschaftsnetz als 2 + Wert; andere Netze (kein vierter Wert) lesen 0.
+	land_apron = (landscape_mode && CUSTOM0.w >= 1.5) ? clamp(CUSTOM0.w - 2.0, 0.0, 1.0) : 0.0;
 }
 
 void fragment() {
@@ -713,9 +751,31 @@ void fragment() {
 			float plateau = smoothstep(0.22, 0.80, landscape_info.a);
 			float lowland = 1.0 - smoothstep(0.0, 0.40, landscape_info.a);
 			float luma = dot(final_albedo, vec3(0.2126, 0.7152, 0.0722));
-			vec3 cream = vec3(luma) * pow(vec3(1.26, 1.06, 0.84), vec3(tint_gamma)) * 1.12;
-			final_albedo = mix(final_albedo, cream, plateau * 0.55 * hk);
-			final_albedo *= 1.0 + 0.16 * plateau * hk;
+			if (a2_plateau_strength > 0.0) {
+				// Paket A2 Stellschraube 4: Hochflaeche = dasselbe goldbraune Gestein wie die Wand, etwas heller; Farbe nach der
+				// Hoehe (Bodenart-Flecken weitgehend ueberdeckt), grosse Platten mit Rissen, je Platte etwas andere Helligkeit.
+				float a2s = min(a2_plateau_strength, 1.0);
+				float a2_top = plateau * smoothstep(0.78, 0.95, ln.y) * hk;
+				float a2_lum = mix(0.30, luma, 0.45);
+				vec3 a2_rock = vec3(a2_lum) * pow(a2_plateau_tint, vec3(tint_gamma)) * a2_plateau_brightness;
+				vec2 a2_p = ground_world_position.xz / a2_crack_cell;
+				vec3 a2_v = a2_voronoi(a2_p);
+				vec3 a2_vf = a2_voronoi(a2_p * 2.7 + vec2(13.0, 5.0));
+				float a2_aa = max(length(fwidth(a2_p)), 0.0005);
+				float a2_crack = 1.0 - smoothstep(0.012, 0.012 + a2_aa * 1.5, a2_v.y - a2_v.x);
+				float a2_fine = (1.0 - smoothstep(0.01, 0.01 + a2_aa * 3.0, a2_vf.y - a2_vf.x)) * smoothstep(0.35, 0.65, a2_vf.z);
+				a2_rock *= 0.90 + 0.20 * a2_v.z;
+				// Rand jeder Platte leicht dunkler (gerundete Plattenkante), Riss selbst dunkel.
+				a2_rock *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.22, a2_v.y - a2_v.x));
+				a2_rock *= 1.0 - a2_crack_strength * (1.0 - 0.5 * l2_calm) * max(a2_crack, a2_fine * 0.55 * (1.0 - l2_calm));
+				final_albedo = mix(final_albedo, a2_rock, a2_top * 0.88 * a2s);
+				// Uebrige Hoehenaufhellung (Hang, Fuss der Platte) gedaempft wie bisher.
+				final_albedo *= 1.0 + 0.06 * plateau * hk * (1.0 - a2_top);
+			} else {
+				vec3 cream = vec3(luma) * pow(vec3(1.26, 1.06, 0.84), vec3(tint_gamma)) * 1.12;
+				final_albedo = mix(final_albedo, cream, plateau * 0.55 * hk);
+				final_albedo *= 1.0 + 0.16 * plateau * hk;
+			}
 			final_albedo = mix(final_albedo, final_albedo * pow(vec3(0.88, 0.72, 0.66), vec3(tint_gamma)), lowland * 0.50 * hk);
 			// Sandflecken in den Senken: grosse, weiche Flecken (nicht das Kleinmuster), in der Uebersicht ganz ausgeblendet.
 			float low_sand = smoothstep(0.42, 0.80, broad_patch(ground_world_position.xz * 0.11 + vec2(4.0, 11.0)));
@@ -778,6 +838,21 @@ void fragment() {
 			final_albedo = mix(final_albedo, crest_color, min(crest, 1.0) * 0.62);
 			final_albedo = mix(final_albedo, final_albedo * pow(vec3(0.66, 0.58, 0.56), vec3(tint_gamma)), min(foot, 1.0) * 0.70);
 		}
+		if (a2_apron_strength > 0.0 && land_apron > 0.001) {
+			// Paket A2 Stellschraube 3: Schuttfuss am Massiv, etwa 1 bis 1,5 Felder breit: dunkler und roeter als der Boden,
+			// Rand in Lappen (Schuttfaecher), Rinnen hangab auf dem Hangfuss, kleine Steinchen.
+			vec2 a2_xz = ground_world_position.xz;
+			float a2_lobe = (broad_patch(a2_xz * 0.85 + vec2(7.0, 3.0)) - 0.5) * 0.55 + (broad_patch(a2_xz * 2.3 + vec2(1.0, 9.0)) - 0.5) * 0.25;
+			float a2_ap = smoothstep(0.18, 0.62, land_apron + a2_lobe) * (1.0 - land_wall) * min(a2_apron_strength, 1.0);
+			vec2 a2_n = ln.xz;
+			float a2_slope = smoothstep(0.04, 0.30, length(a2_n));
+			vec2 a2_t = length(a2_n) > 0.0001 ? vec2(-a2_n.y, a2_n.x) / length(a2_n) : vec2(1.0, 0.0);
+			float a2_rill = smoothstep(0.45, 0.80, broad_patch(vec2(dot(a2_xz, a2_t) * 4.5, ground_world_position.y * 0.8 + 3.0)));
+			float a2_peb = smoothstep(0.80, 0.90, broad_patch(a2_xz * 13.0 + vec2(5.0, 2.0))) * detail_visibility(a2_xz * 13.0);
+			vec3 a2_tint = pow(a2_apron_tint, vec3(tint_gamma));
+			final_albedo = mix(final_albedo, final_albedo * a2_tint, a2_ap);
+			final_albedo *= 1.0 - a2_ap * (0.22 * a2_rill * a2_slope + 0.25 * a2_peb);
+		}
 		if (l2_normal_strength > 0.0) {
 			// Paket L2 Punkt 1: Tiefenbild der Kacheln kippt die Normale (nur flacher Boden, nicht die Wand, nicht in der Uebersicht).
 			float nm_flat = smoothstep(0.60, 0.92, ln.y) * (1.0 - land_wall) * (1.0 - l2_calm);
@@ -797,6 +872,8 @@ void fragment() {
 		float k2_top = cliff_foot_sand_height * clamp(0.38 + 0.62 * k2_coarse + 0.22 * (k2_fine - 0.5), 0.22, 1.0);
 		float k2_above = ground_world_position.y - cliff_foot_info.x + (k2_fine - 0.5) * cliff_foot_sand_height * 0.30;
 		float k2_sand = (1.0 - smoothstep(k2_top * 0.20, k2_top, k2_above)) * k2_wall;
+		// Paket A2: am Massiv ersetzt der Schuttfuss den hellen Sandsaum weitgehend.
+		k2_sand *= 1.0 - 0.75 * min(a2_apron_strength, 1.0) * smoothstep(0.2, 0.6, land_apron);
 		vec3 k2_color = sediment_color.rgb * mix(0.90, 1.08, k2_fine);
 		final_albedo = mix(final_albedo, k2_color, clamp(k2_sand * cliff_foot_sand_strength * 0.95, 0.0, 1.0));
 	}

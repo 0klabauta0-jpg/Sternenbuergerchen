@@ -223,6 +223,11 @@ const L2_SUN_PITCH_DEGREES := 35.0   # Paket A2 Runde 1: 38 -> 35 (Auftrag "etwa
 const L2_SUN_YAW_DEGREES := -54.0
 const A2_LANDSCAPE_AMBIENT_ENERGY := 0.36   # Einsatz sonst 0,60
 const A2_LANDSCAPE_WALL_BOUNCE := 0.30      # Anteil des warmen Rueckscheins auf abgewandten Waenden (1 = bisher)
+## Paket A2 Runde 2: Schuttfuss (Stellschraube 3) und Hochflaeche (Stellschraube 4) im Bodenshader; 0 = aus (Stand Runde 1).
+const A2_SHADOW_BIAS := 0.10
+const A2_SHADOW_NORMAL_BIAS := 1.2
+const A2_APRON_STRENGTH := 1.0
+const A2_PLATEAU_STRENGTH := 1.0
 const L2_HEIGHT_COLOR := 1.0
 const L2_EDGE_STRENGTH := 1.0
 const L2_CURVATURE_SCALE := 0.06      # Kruemmung (Laplace, 1/Welteinheit) mal diesem Wert = 1: voller Saum
@@ -292,6 +297,10 @@ func apply_landscape_light(light: DirectionalLight3D) -> void:
 	# Paket A2: SHADOW_ORTHOGONAL zeichnet hier keinen Schatten (siehe oben) -> vier Teilungen, Uebergaenge weich.
 	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	light.directional_shadow_blend_splits = true
+	# Runde 2 (Fehlerbehebung Runde 1): schraege Aknestreifen auf Boden/Platte und Streifen auf streifend beschienenen
+	# Waenden (Differenzbild Schatten an/aus) -> groessere Versaetze.
+	light.shadow_bias = A2_SHADOW_BIAS
+	light.shadow_normal_bias = A2_SHADOW_NORMAL_BIAS
 
 
 ## Paket A2: Umgebungslicht der Einsatz-Stimmung mit Landschaft (nach apply_mission_environment).
@@ -399,6 +408,8 @@ func landscape_material() -> ShaderMaterial:
 	material.set_shader_parameter("l4_haze_range", Vector2(L4_HAZE_START, L4_HAZE_END))
 	material.set_shader_parameter("l4_haze_strength", 0.0)
 	material.set_shader_parameter("landscape_wall_bounce", A2_LANDSCAPE_WALL_BOUNCE)
+	material.set_shader_parameter("a2_apron_strength", A2_APRON_STRENGTH)
+	material.set_shader_parameter("a2_plateau_strength", A2_PLATEAU_STRENGTH)
 	if l2_point_on(1):
 		for uniform_name in L2_NORMAL_FILES:
 			material.set_shader_parameter(uniform_name, _l2_normal_texture(String(uniform_name)))

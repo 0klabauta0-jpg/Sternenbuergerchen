@@ -84,10 +84,16 @@ static func landscape_points(field, cell: Vector2i, edge: int, cell_size: float,
 	if steps < 0.99:
 		return result
 	var key: int = face_key(cell, edge)
+	# Paket A2 Stellschraube 3: am Fuss eines Massivs jedes Wandstueck mit Geroell, mehr und kleinere Steine, breiter gestreut.
+	var massif: bool = field.has_method("is_massif_edge") and bool(field.is_massif_edge(cell, edge))
 	var chance: float = GROUP_CHANCE * density * (1.0 if steps >= 1.99 else 0.55)
+	if massif:
+		chance = density
 	if _unit(key, 1) >= clampf(chance, 0.0, 1.0):
 		return result
 	var count: int = 1 + int(_hash(key, 2) % MAX_GROUP)
+	if massif:
+		count = 3 + int(_hash(key, 2) % 4)
 	var normal: Vector2 = HEX.axial_to_plane(Vector2(direction))
 	var tangent := Vector2(-normal.y, normal.x)
 	var centre: Vector2 = HEX.axial_to_plane(Vector2(cell))
@@ -95,9 +101,9 @@ static func landscape_points(field, cell: Vector2i, edge: int, cell_size: float,
 	var min_size: float = MIN_SIZE_M * units_per_meter
 	for index in range(count):
 		var salt: int = 10 + index * 7
-		var along: float = (_unit(key, salt) - 0.5) * 0.5
-		var size: float = lerpf(min_size, max_size, pow(_unit(key, salt + 1), 2.2))
-		var dist: float = 0.10 + 0.16 * _unit(key, salt + 2)
+		var along: float = (_unit(key, salt) - 0.5) * (0.85 if massif else 0.5)
+		var size: float = lerpf(min_size, max_size, pow(_unit(key, salt + 1), 3.0 if massif else 2.2))
+		var dist: float = (0.04 + 0.26 * _unit(key, salt + 2)) if massif else (0.10 + 0.16 * _unit(key, salt + 2))
 		var p: Vector2 = centre + normal * (0.5 - dist) + tangent * along
 		var y: float = float(field.height_at(p.x, p.y)) - size * 0.12
 		var rotation := Vector3((_unit(key, salt + 3) - 0.5) * 0.4, _unit(key, salt + 4) * TAU, (_unit(key, salt + 5) - 0.5) * 0.4)
