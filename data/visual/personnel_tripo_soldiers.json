@@ -1,0 +1,103 @@
+{
+	"schema_version": 1,
+	"tripo_soldiers_enabled": true,
+	"note": "Nur Darstellung. Ganze Figur je Ruestungsstufe (suit/light/medium/heavy), Skelett %GeneralSkeleton (Humanoid-Profil, Import siehe art/figuren_soldat_20261128/*.glb.import). scale = 0,5235 / Rohhoehe (1,8 m; 0,2908 Einheiten je Meter wie data/visual/outpost_structure_models.json). Anker-Offsets in Knochen-Einheiten des Roh-Modells (vor der model_root-Skalierung), gemessen mit scripts/tests/figur_soldat_capture_probe.gd (Zeilen ANKER). Rueckfall auf Kenney: tripo_soldiers_enabled false.",
+	"human_height_m": 1.8,
+	"units_per_meter": 0.2908,
+	"rotation_degrees_y": 270.0,
+	"rotation_note": "Die vier Soldaten liegen roh nach +X (Arme auf +-Z). Erst mit retarget/rest_fixer/fix_silhouette/enable in der .import schauen sie nach +Z wie Kenney und die F1-Testfigur; ohne liefen sie seitwaerts mit erhobenen Armen. Daher wie Kenney 270 (personnel_model_catalog_verifier, VORNE-/ARME-Zeilen).",
+	"fallback_armor_id": "medium",
+	"applies_to_model_prefix": "res://Assets/used/npc/animated_characters/models/",
+	"models": {
+		"suit": {"path": "res://art/figuren_soldat_20261128/soldat_suit_01.glb", "raw_height": 0.9832, "scale": 0.5324, "blaster_attachment": {"offset": [-0.0039, 0.0258, -0.0020]},
+			"aim_pose_bone_offsets_degrees": {"LeftUpperArm": [-12.89, 0.66, 17.42], "LeftLowerArm": [-31.82, -5.41, -30.61]}},
+		"light": {"path": "res://art/figuren_soldat_20261128/soldat_light_01.glb", "raw_height": 0.9964, "scale": 0.5254, "blaster_attachment": {"offset": [-0.0008, 0.0310, 0.0023]},
+			"aim_pose_bone_offsets_degrees": {"LeftUpperArm": [-11.98, 1.06, 14.68], "LeftLowerArm": [-20.16, -4.98, -19.60]}},
+		"medium": {"path": "res://art/figuren_soldat_20261128/soldat_medium_01.glb", "raw_height": 1.0079, "scale": 0.5194, "blaster_attachment": {"offset": [-0.0017, 0.0286, 0.0027]},
+			"aim_pose_bone_offsets_degrees": {"LeftUpperArm": [-16.96, -3.13, 14.70], "LeftLowerArm": [-31.24, -3.92, -24.23]}},
+		"heavy": {"path": "res://art/figuren_soldat_20261128/soldat_heavy_01.glb", "raw_height": 0.9831, "scale": 0.5325, "blaster_attachment": {"offset": [0.0061, 0.0276, 0.0001]},
+			"aim_pose_bone_offsets_degrees": {"LeftUpperArm": [-11.83, -0.83, 16.10], "LeftLowerArm": [-28.39, -3.50, -17.03]}}
+	},
+	"animation_libraries": {
+		"ual1": "res://art/figuren_test_20261128/animationen/UAL1.glb",
+		"ual2": "res://art/figuren_test_20261128/animationen/UAL2.glb"
+	},
+	"rifle_animation_libraries": {
+		"tripo_gewehr_zielen": "res://art/figuren_soldat_20261128/animationen_tripo/gewehr_zielen_motion.glb",
+		"tripo_gewehr_feuern": "res://art/figuren_soldat_20261128/animationen_tripo/gewehr_feuern_motion.glb",
+		"tripo_gewehr_zielen_02": "res://art/figuren_soldat_20261128/animationen_tripo/gewehr_zielen_02_motion.glb"
+	},
+	"rifle_clips_enabled": true,
+	"rifle_loadouts": ["standard_rifle", "heavy_blaster", "sniper_rifle"],
+	"rifle_clips": {"shoot": "tripo_gewehr_zielen_02/*"},
+	"rifle_clips_note_02": "Eingeschaltet mit gewehr_zielen_02_motion (Aiming a Long Rifle), gemessen (GEWEHR_BEFUND/GEWEHR_HALTUNG): Stuetzhand 0,20 m vor der Schusshand, 0,079 m neben der Laufachse (Sperre < 0,08 - knapp), Muendung vorn dot 0,98-0,99, Kolben 0,09-0,10 m an der rechten Schulter, Waffe aufrecht (dot 0,97). gewehr_zielen_03_motion fiel durch (Stuetzhand 0,27 m hinter der Schusshand, 0,29 m neben der Achse, Waffe gekippt dot 0,51) und ist nicht eingecheckt.",
+	"rifle_clips_note": "Gewehr-Weiche (28.11., Bjoern: Gewehr-Clip ueber Tripo versuchen). Import der zwei Tripo-Bewegungen klappt (Knotenbaum als Skelett, eigene BoneMap, Retarget ohne Verdrehung: Blick +Z, Fuesse am Boden). Befund: die Bewegungen halten das Gewehr spiegelverkehrt - schon im Rohclip liegt die RECHTE Hand vorn (0,55 m vor der Brust), die linke dahinter (0,38 m); nach Retarget rechts 0,31 / links 0,16 Figurenhoehen. Mit der Waffe in der rechten Hand laege die Stuetzhand am Kolben statt am Handschutz. Spiegeln geht nicht einfach (Achsen der Profilknochen links/rechts nicht spiegelgleich, Fehler 0,18 Figurenhoehen). Deshalb aus; der Pruefer (Abschnitt R) erlaubt das Einschalten nur, wenn die Stuetzhand vor der Schusshand am Handschutz liegt. Ausweg: Bewegung bei Tripo auf einen gerigten Soldaten legen (rechtshaendig) und als FBX liefern. Feuern-Clip: rechte Hand faellt mitten im Clip auf Brusthoehe zurueck (Rueckstoss), daher nur Zielen als Halte-/Schuss-Clip vorgesehen.",
+	"required_clips": ["idle", "walk", "run", "death", "shoot", "crouchIdle", "crouchWalk"],
+	"clips": {
+		"idle": "ual1/Idle",
+		"walk": "ual1/Walk",
+		"run": "ual1/Jog_Fwd",
+		"crouch": "ual1/Crouch_Idle",
+		"crouchIdle": "ual1/Crouch_Idle",
+		"crouchWalk": "ual1/Crouch_Fwd",
+		"shoot": "ual1/Pistol_Shoot",
+		"death": "ual1/Death01",
+		"attack": "ual1/Punch_Jab",
+		"punch": "ual1/Punch_Cross",
+		"kick": "ual1/Kick",
+		"jump": "ual1/Jump",
+		"interactStanding": "ual1/Interact",
+		"interactGround": "ual1/PickUp_Kneeling",
+		"racingIdle": "ual1/Driving",
+		"racingLeft": "ual1/Driving",
+		"racingRight": "ual1/Driving"
+	},
+	"sanitize_heading_tracks": false,
+	"animation_reference_speed": {"walk": 1.74, "walkShoot": 1.74, "run": 2.56, "runShoot": 2.56, "crouchWalk": 0.60, "crouchWalkShoot": 0.60, "crouchRunShoot": 0.60},
+	"animation_reference_speed_note": "Kenney-Wert x (Eigentempo Tripo / Eigentempo Kenney), Eigentempo = Standbein-Fuss, kopflos gemessen (REFSPEED): Gehen 0,255 gegen 0,220, Rennen 0,671 gegen 0,891, Hockgang 0,098 gegen 0,145 Welteinheiten/s. So laeuft der Clip bei gleicher Figurengeschwindigkeit im selben Verhaeltnis zum Eigentempo wie heute bei Kenney.",
+	"aim_pose_bone_offsets_degrees": {},
+	"aim_pose_note": "Gewehr-Ersatz (S8): shoot = ual1/Pistol_Shoot (gleiche Haltepose wie Pistol_Aim_Neutral, Haende 0,10 auseinander, rechte Hand auf 74 % Hoehe; Bogen/Zauber taugen nicht). Die Pistolenhaltung hielt die Stuetzhand 5 cm seitlich neben der Schusshand. Je Stufe Versaetze fuer LeftUpperArm/LeftLowerArm (models.<stufe>.aim_pose_bone_offsets_degrees, Euler YXZ in Grad hinter der Clip-Drehung), per Zwei-Knochen-IK aus figur_soldat_capture_probe (AIM_OFFSET): Stuetzhand auf der Laufachse 0,09 Roh-Einheiten hinter der Schusshand, 0,015 seitlich. Weiter vorn an den Handschutz reicht der Arm nicht, weil der Pistolen-Clip den rechten Arm ganz ausstreckt. Ein echter Gewehr-Clip bleibt offen (clips.shoot).",
+	"sockets": {
+		"HeadSocket": {"bone_names": ["Head"], "fallback_anchor": [0.0, 0.85, 0.0], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},
+		"RightHandSocket": {"bone_names": ["RightHand"], "fallback_anchor": [0.12, 0.55, 0.05], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},
+		"LeftHandSocket": {"bone_names": ["LeftHand"], "fallback_anchor": [-0.12, 0.55, 0.05], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]},
+		"BackSocket": {"bone_names": ["UpperChest", "Chest", "Spine"], "fallback_anchor": [0.0, 0.65, -0.08], "offset": [0.0, 0.0, 0.0], "rotation_degrees": [0.0, 0.0, 0.0]}
+	},
+	"anchor_note": "Kopflos gemessen (figur_soldat_capture_probe, SB_CAPTURE_DRY=1, Haltepose standShoot): rotation_degrees fuer alle Stufen gleich (Abweichung < 0,1 Grad), offset = Handflaechenmitte im Raum von RightHand je Stufe (Abweichung bis 0,01 > 0,005, daher je Stufe unter models.<stufe>.blaster_attachment). grip_fraction = Griffpunkt in den Waffengrenzen (x, y von unten, z von vorn = Muendung -Z), geschaetzt. Nur per Bild bestaetigen: Sitz in der Hand, Lage beim Gehen/Hocken.",
+	"blaster_attachment": {"socket_name": "RightHandSocket", "offset": [-0.0017, 0.0286, 0.0027], "rotation_degrees": [67.73, 84.28, -3.24], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.3, 0.7], "bone_name_hint": "RightHand"},
+	"back_attachment": {"socket_name": "BackSocket", "offset": [-0.0301, -0.0116, -0.0382], "rotation_degrees": [69.22, 89.24, -130.96], "visual_offset": [0.0, 0.0, 0.0], "visual_rotation_degrees": [0.0, 0.0, 0.0], "scale_mode": "fit_world_length", "grip_fraction": [0.5, 0.5, 0.5], "bone_name_hint": "UpperChest"},
+	"back_attachment_loadouts": ["rocket_launcher"],
+	"weapon_length_m": {"standard_rifle": 0.85, "compact_blaster": 0.45, "medictool_blaster": 0.35, "heavy_blaster": 1.05, "sniper_rifle": 1.2, "rocket_launcher": 1.15},
+	"loadout_models": {
+		"standard_rifle": {"blaster_path": "res://art/waffen_tripo_20261128/waffe_gewehr_01.glb", "keep_material": true, "grip_fraction": [0.5, 0.33, 0.73], "muzzle_mesh_local_position": [0.0, 0.1945, -0.5], "muzzle_provenance": "Tripo waffe_gewehr_01: schmales Laufende bei -Z, Mitte des Endquerschnitts (waffen_tripo_geometrie_probe)"},
+		"compact_blaster": {"blaster_path": "res://art/waffen_tripo_20261128/waffe_kompakt_01.glb", "keep_material": true, "grip_fraction": [0.5, 0.41, 0.74], "muzzle_mesh_local_position": [0.0, 0.2300, -0.5], "muzzle_provenance": "Tripo waffe_kompakt_01: schmales Laufende bei -Z"},
+		"medictool_blaster": {"blaster_path": "res://art/waffen_tripo_20261128/waffe_sani_01.glb", "keep_material": true, "grip_fraction": [0.5, 0.41, 0.87], "muzzle_mesh_local_position": [0.0, 0.3370, -0.5], "muzzle_provenance": "Tripo waffe_sani_01: schmales Laufende bei -Z, Pistolengriff hinten"},
+		"heavy_blaster": {"blaster_path": "res://art/waffen_tripo_20261128/waffe_schwer_01.glb", "keep_material": true, "grip_fraction": [0.5, 0.31, 0.84], "muzzle_mesh_local_position": [0.0, 0.1949, -0.5], "muzzle_provenance": "Tripo waffe_schwer_01: schmales Laufende bei -Z"},
+		"sniper_rifle": {"blaster_path": "res://art/waffen_tripo_20261128/waffe_sniper_01.glb", "keep_material": true, "grip_fraction": [0.5, 0.37, 0.79], "muzzle_mesh_local_position": [0.0, 0.1718, -0.5], "muzzle_provenance": "Tripo waffe_sniper_01: schmales Laufende bei -Z"},
+		"rocket_launcher": {"blaster_path": "res://art/waffen_tripo_20261128/waffe_rakete_01.glb", "keep_material": true, "muzzle_mesh_local_position": [0.0, 0.1574, -0.5], "muzzle_provenance": "Tripo waffe_rakete_01: Rohrende mit Warnband bei -Z (schmaleres Ende)"}
+	},
+	"weapon_note": "Tripo-Waffen (28.11., Bjoern: mach Tripo-Waffen als Naechstes): je Ausruestung ein eigenes GLB mit eigenem PBR-Material (keep_material: keine Kenney-Farbtafel). Roh Laenge 1,0 auf Z, Muendung bei allen sechs -Z (aus der Geometrie: schmales Ende, Griff auf der Gegenseite; scripts/tests/waffen_tripo_geometrie_probe.gd). grip_fraction = Handflaeche am Pistolengriff (Griff-Z = Mittel der untersten 12 %, Hoehe 60 % von Unterkante zur Laufachse). Laengen echt (schwer 1,05 m, Rakete 1,15 m auf dem Ruecken); Querschnitt 0,15-0,39 m (Pruefer D/K: <= 0,40 m). Vorher (S6-Fix 2) Kenney blaster-f/-a.",
+	"default_weapon_length_m": 0.85,
+	"team_material": {
+		"enabled": true,
+		"shader_path": "res://shaders/personnel_tripo_team.gdshader",
+		"friendly_color": "7fe0dc",
+		"enemy_color": "ff6a1f",
+		"stripe_hue_min": 0.03,
+		"stripe_hue_max": 0.12,
+		"stripe_sat_min": 0.45,
+		"stripe_val_min": 0.20,
+		"friendly_body_tint": "ffffff",
+		"friendly_body_tint_strength": 0.0,
+		"enemy_body_tint": "ff8a4a",
+		"enemy_body_tint_strength": 0.30,
+		"rim_strength": 0.30,
+		"stripe_glow": 0.25,
+		"mask_textures": {
+			"suit": "res://art/figuren_soldat_20261128/soldat_suit_01_team_maske.png",
+			"light": "res://art/figuren_soldat_20261128/soldat_light_01_team_maske.png",
+			"medium": "res://art/figuren_soldat_20261128/soldat_medium_01_team_maske.png",
+			"heavy": "res://art/figuren_soldat_20261128/soldat_heavy_01_team_maske.png"
+		}
+	}
+}
