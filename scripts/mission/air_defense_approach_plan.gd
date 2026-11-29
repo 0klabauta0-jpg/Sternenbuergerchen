@@ -100,16 +100,296 @@ static func approach_samples(start_plane: Vector2, lz_plane: Vector2, step: floa
 	return samples
 
 
+## A4 Schritt 5 "Tiefflug umfliegt Massive". Entwurf: plan-massive-a4-20261129.md Abschnitt C, Entscheidung Bjoern 29.11. 12:20:
+## letzte Strecke ueber dem eigenen LZ-Massiv ungedeckt, sonst umfliegen; Umweg ueber max_detour_factor -> ueberfliegen.
+## Nur der Pfad "tief" (Daten approach_paths.paths.tief: avoid_massifs, max_detour_factor). Das Flugbild im Spiel bleibt gerade.
+const ROUTE_STRAIGHT := "straight"
+const ROUTE_DETOUR := "detour"
+const ROUTE_OVERFLOWN := "overflown"
+const ROUTE_MARGIN_FIELDS := 60
+const ROUTE_CHECK_STEP := 0.25
+## Radius des Kreises um ein Feld, der das ganze Sechseck deckt (Mittelpunkt bis Ecke, mit Spiel).
+const ROUTE_FIELD_RADIUS := 0.5784
+const DEFAULT_MAX_DETOUR_FACTOR := 1.6
+const ROUTE_LABEL_OVERFLOWN := "Massiv überflogen"
+const ROUTE_MAX_BOX_CELLS := 16000000
+
+
+## Where the straight plane segment a -> b meets blocked fields: Vector2(first, last) = distance along the segment of the first and
+## the last blocked field (-1, -1 = none). A field counts as met when the segment comes closer than the field's circumscribed circle
+## (ROUTE_FIELD_RADIUS) to its centre: so no sliver of a field corner slips through. stop_at_first: stop at the first one (clear test).
+static func _scan_segment(a: Vector2, b: Vector2, blocked: Callable, stop_at_first: bool = false) -> Vector2:
+	var length: float = a.distance_to(b)
+	var direction: Vector2 = (b - a) / length if length > 0.0 else Vector2.ZERO
+	var count: int = int(ceil(length / ROUTE_CHECK_STEP))
+	var checked: Dictionary = {}
+	var first: float = -1.0
+	var last: float = -1.0
+	var previous := Vector2i(2147483647, 2147483647)
+	for index in range(count + 1):
+		var middle: Vector2i = plane_to_cell(a.lerp(b, float(index) / float(maxi(count, 1))))
+		if middle == previous:
+			continue
+		previous = middle
+		for k in range(-1, 6):
+			var cell: Vector2i = middle if k < 0 else middle + HEX.DIRECTIONS[k]
+			if checked.has(cell):
+				continue
+			checked[cell] = true
+			if not bool(blocked.call(cell)):
+				continue
+			var centre: Vector2 = axial_to_plane(Vector2(cell))
+			var along: float = clampf((centre - a).dot(direction), 0.0, length)
+			if (a + direction * along).distance_to(centre) > ROUTE_FIELD_RADIUS:
+				continue
+			if first < 0.0 or along < first:
+				first = along
+			last = maxf(last, along)
+			if stop_at_first:
+				return Vector2(first, last)
+	return Vector2(first, last)
+
+
+static func _segment_clear(a: Vector2, b: Vector2, blocked: Callable) -> bool:
+	return _scan_segment(a, b, blocked, true).x < 0.0
+
+
+static func _heap_push(heap: PackedInt64Array, key: int) -> void:
+	heap.append(key)
+	var i: int = heap.size() - 1
+	while i > 0:
+		var parent: int = (i - 1) >> 1
+		if heap[parent] <= heap[i]:
+			break
+		var swap: int = heap[parent]
+		heap[parent] = heap[i]
+		heap[i] = swap
+		i = parent
+
+
+static func _heap_pop(heap: PackedInt64Array) -> int:
+	var top: int = heap[0]
+	var last: int = heap[heap.size() - 1]
+	heap.resize(heap.size() - 1)
+	var size: int = heap.size()
+	if size > 0:
+		heap[0] = last
+		var i: int = 0
+		while true:
+			var left: int = 2 * i + 1
+			if left >= size:
+				break
+			var child: int = left
+			if left + 1 < size and heap[left + 1] < heap[left]:
+				child = left + 1
+			if heap[i] <= heap[child]:
+				break
+			var swap: int = heap[i]
+			heap[i] = heap[child]
+			heap[child] = swap
+			i = child
+	return top
+
+
+## A* over hex cells in the box around both cells (plus margin; outside the map every cell is free, the caller's
+## blocked callable decides). Fixed tie rule: lowest f, then lowest distance to the goal, then lowest box index,
+## neighbours in HEX.DIRECTIONS order: the same input always gives the same path. [] = no way.
+static func _astar_cells(from_cell: Vector2i, to_cell: Vector2i, blocked: Callable, margin: int) -> Array:
+	var q0: int = mini(from_cell.x, to_cell.x) - margin
+	var r0: int = mini(from_cell.y, to_cell.y) - margin
+	var width: int = absi(from_cell.x - to_cell.x) + 2 * margin + 1
+	var height: int = absi(from_cell.y - to_cell.y) + 2 * margin + 1
+	var total: int = width * height
+	if total <= 0 or total >= ROUTE_MAX_BOX_CELLS:
+		return []
+	var g := PackedInt32Array()
+	g.resize(total)
+	g.fill(-1)
+	var parent := PackedInt32Array()
+	parent.resize(total)
+	parent.fill(-1)
+	var state := PackedByteArray() # 0 unknown, 1 free, 2 blocked
+	state.resize(total)
+	var closed := PackedByteArray()
+	closed.resize(total)
+	var start_index: int = (from_cell.y - r0) * width + (from_cell.x - q0)
+	var goal_index: int = (to_cell.y - r0) * width + (to_cell.x - q0)
+	var heap := PackedInt64Array()
+	g[start_index] = 0
+	_heap_push(heap, ((mini(HEX.distance(from_cell, to_cell), 4095) * 4096 + mini(HEX.distance(from_cell, to_cell), 4095)) << 24) | start_index)
+	while heap.size() > 0:
+		var key: int = _heap_pop(heap)
+		var index: int = key & 0xFFFFFF
+		if closed[index] == 1:
+			continue
+		closed[index] = 1
+		if index == goal_index:
+			var cells: Array = []
+			var walk: int = goal_index
+			while walk != -1:
+				cells.append(Vector2i(q0 + walk % width, r0 + walk / width))
+				walk = parent[walk]
+			cells.reverse()
+			return cells
+		var cell := Vector2i(q0 + index % width, r0 + index / width)
+		for direction in HEX.DIRECTIONS:
+			var next: Vector2i = cell + direction
+			var nq: int = next.x - q0
+			var nr: int = next.y - r0
+			if nq < 0 or nr < 0 or nq >= width or nr >= height:
+				continue
+			var next_index: int = nr * width + nq
+			if closed[next_index] == 1:
+				continue
+			if state[next_index] == 0:
+				state[next_index] = 2 if (next_index != goal_index and bool(blocked.call(next))) else 1
+			if state[next_index] == 2:
+				continue
+			var cost: int = g[index] + 1
+			if g[next_index] != -1 and cost >= g[next_index]:
+				continue
+			g[next_index] = cost
+			parent[next_index] = index
+			var to_goal: int = mini(HEX.distance(next, to_cell), 4095)
+			_heap_push(heap, (((cost + to_goal) * 4096 + to_goal) << 24) | next_index)
+	return []
+
+
+## Samples every step plane units along a polyline (arc length), the last one is its end (the LZ).
+static func polyline_samples(points: Array, step: float = SAMPLE_STEP_HEX) -> Array:
+	var samples: Array = [Vector2(points[0])]
+	var next_at: float = step
+	var walked: float = 0.0
+	for index in range(1, points.size()):
+		var a: Vector2 = Vector2(points[index - 1])
+		var b: Vector2 = Vector2(points[index])
+		var length: float = a.distance_to(b)
+		while length > 0.0 and next_at <= walked + length + 0.000001:
+			samples.append(a.lerp(b, clampf((next_at - walked) / length, 0.0, 1.0)))
+			next_at += step
+		walked += length
+	if Vector2(samples[-1]).distance_to(Vector2(points[-1])) > 0.001:
+		samples.append(Vector2(points[-1]))
+	return samples
+
+
+static func polyline_length(points: Array) -> float:
+	var total: float = 0.0
+	for index in range(1, points.size()):
+		total += Vector2(points[index - 1]).distance_to(Vector2(points[index]))
+	return total
+
+
+## Tiefflug route. is_no_fly: Callable(Vector2i) -> bool (blocked fields); allowed: Callable(Vector2i) -> bool or an
+## empty Callable (fields that may be flown over although they are no-fly, i.e. the LZ's own massif).
+## options: step (measuring points, default 4), max_detour_factor (default 1.6), margin (default 60 fields).
+## Straight line first, checked field by field: without a no-fly field on it the result is exactly the old
+## straight samples. Otherwise A* around the obstacle, smoothed, a measuring point every step fields, last = LZ.
+## A way longer than max_detour_factor x the straight line, or no way: the straight line (flown over, as before).
+## Result: mode (straight / detour / overflown), reason, label (display text, "" = nothing to say), detour_fields,
+## waypoints (planes), samples (planes), length, straight_length.
+static func approach_route(start_plane: Vector2, lz_plane: Vector2, is_no_fly: Callable, allowed: Callable = Callable(), options: Dictionary = {}) -> Dictionary:
+	var step: float = float(options.get("step", SAMPLE_STEP_HEX))
+	var max_detour: float = float(options.get("max_detour_factor", DEFAULT_MAX_DETOUR_FACTOR))
+	var margin: int = int(options.get("margin", ROUTE_MARGIN_FIELDS))
+	var straight_length: float = start_plane.distance_to(lz_plane)
+	var result := {"mode": ROUTE_STRAIGHT, "reason": "", "label": "", "detour_fields": 0, "waypoints": [start_plane, lz_plane], "straight_length": straight_length, "length": straight_length}
+	var blocked: Callable = func(cell: Vector2i) -> bool:
+		return bool(is_no_fly.call(cell)) and not (allowed.is_valid() and bool(allowed.call(cell)))
+	var span: Vector2 = _scan_segment(start_plane, lz_plane, blocked)
+	if span.x < 0.0:
+		result["samples"] = approach_samples(start_plane, lz_plane, step)
+		return result
+	# A* only between a point margin fields before the first and one margin fields after the last blocked field on the line
+	# (the line itself is free before and after): the box is the two points plus margin on every side.
+	var direction: Vector2 = (lz_plane - start_plane) / straight_length if straight_length > 0.0 else Vector2.ZERO
+	var point_a: Vector2 = start_plane + direction * maxf(0.0, span.x - float(margin))
+	var point_b: Vector2 = start_plane + direction * minf(straight_length, span.y + float(margin))
+	var cells: Array = _astar_cells(plane_to_cell(point_a), plane_to_cell(point_b), blocked, margin)
+	var points: Array = []
+	if not cells.is_empty():
+		# Pull the string tight: from each corner to the farthest cell it still sees over free fields.
+		var vertices: Array = [axial_to_plane(Vector2(Vector2i(cells[0])))]
+		var corner: int = 0
+		while corner < cells.size() - 1:
+			var far: int = cells.size() - 1
+			var corner_plane: Vector2 = axial_to_plane(Vector2(Vector2i(cells[corner])))
+			while far > corner + 1 and not _segment_clear(corner_plane, axial_to_plane(Vector2(Vector2i(cells[far]))), blocked):
+				far -= 1
+			vertices.append(axial_to_plane(Vector2(Vector2i(cells[far]))))
+			corner = far
+		points = [start_plane]
+		for point in [point_a] + vertices + [point_b, lz_plane]:
+			if Vector2(point).distance_to(Vector2(points[-1])) > 0.001:
+				points.append(Vector2(point))
+		# Guard: every piece of the finished way must be free (a start or LZ inside a blocked field has no way).
+		for index in range(1, points.size()):
+			if not _segment_clear(points[index - 1], points[index], blocked):
+				points = []
+				break
+	var length: float = polyline_length(points) if not points.is_empty() else INF
+	if points.is_empty() or length > straight_length * max_detour:
+		result["mode"] = ROUTE_OVERFLOWN
+		result["reason"] = "no_route" if points.is_empty() else "detour_too_long"
+		result["label"] = ROUTE_LABEL_OVERFLOWN
+		result["samples"] = approach_samples(start_plane, lz_plane, step)
+		if not points.is_empty():
+			result["length"] = length
+			result["detour_fields"] = ceili(length - straight_length)
+		return result
+	result["mode"] = ROUTE_DETOUR
+	result["waypoints"] = points
+	result["length"] = length
+	result["detour_fields"] = maxi(ceili(length - straight_length), 1)
+	result["label"] = "umflogen (+%d Felder)" % int(result.detour_fields)
+	result["samples"] = polyline_samples(points, step)
+	return result
+
+
+## approach_route for a MassifLayout (scripts/terrain/massif_layout.gd): every massif field is no-fly, except the massif
+## the LZ stands on (the last stretch over it is flown at the LZ terrace height + 1 and stays visible, see build_volleys).
+## Result of approach_route plus lz_massif (index or -1) and over_lz_massif (a measuring point lies over that massif).
+static func approach_route_for_layout(start_plane: Vector2, lz_plane: Vector2, layout: Variant, options: Dictionary = {}) -> Dictionary:
+	var lz_massif: int = int(layout.massif_at(plane_to_cell(lz_plane)))
+	var no_fly: Callable = func(cell: Vector2i) -> bool: return int(layout.massif_at(cell)) >= 0
+	var allowed: Callable = Callable()
+	if lz_massif >= 0:
+		allowed = func(cell: Vector2i) -> bool: return int(layout.massif_at(cell)) == lz_massif
+	var route: Dictionary = approach_route(start_plane, lz_plane, no_fly, allowed, options)
+	var over: bool = false
+	if lz_massif >= 0:
+		for sample in Array(route.samples):
+			if int(layout.massif_at(plane_to_cell(Vector2(sample)))) == lz_massif:
+				over = true
+				break
+	route["lz_massif"] = lz_massif
+	route["over_lz_massif"] = over
+	if over and String(route.get("label", "")).is_empty():
+		route["label"] = ROUTE_LABEL_OVERFLOWN
+	return route
+
+
+## Ship ground level for the volleys: over the LZ's own massif the ship flies at the LZ terrace level (or the field, where
+## that is higher), so low profile = terrace + 1. Everything else: the map's own level.
+static func lifted_ground(height_at: Callable, layout: Variant, lz_massif: int, lz_level: int) -> Callable:
+	return func(cell: Vector2i) -> int:
+		var level: int = int(height_at.call(cell))
+		if lz_massif >= 0 and int(layout.massif_at(cell)) == lz_massif:
+			return maxi(level, lz_level)
+		return level
+
+
 ## One volley per sample. Line of sight is true unless terrain_masking is set (approach
 ## path "tief"): then every contact in reach is checked with LosSystem.find_first_blocker_grid
 ## against the map's height levels, between the weapon mount and the ship's flight height.
-static func build_volleys(vehicles: Array, samples: Array, height_at: Callable, crew_ready: bool, profile_id: String = APPROACH_PROFILE, terrain_masking: bool = false, silenced: Dictionary = {}) -> Array:
+static func build_volleys(vehicles: Array, samples: Array, height_at: Callable, crew_ready: bool, profile_id: String = APPROACH_PROFILE, terrain_masking: bool = false, silenced: Dictionary = {}, ship_ground_at: Callable = Callable()) -> Array:
 	var volleys: Array = []
 	var los: Variant = LOS.new() if terrain_masking else null
 	var reader: Variant = _HeightReader.new(height_at) if terrain_masking else null
 	for index in range(samples.size()):
 		var cell: Vector2i = plane_to_cell(Vector2(samples[index]))
-		var ship_ground: int = int(height_at.call(cell))
+		# ship_ground_at (optional): ground level the SHIP flies over (LZ massif lifted); the terrain reader below keeps the real map heights.
+		var ship_ground: int = int((ship_ground_at if ship_ground_at.is_valid() else height_at).call(cell))
 		var contacts: Dictionary = {}
 		for vehicle in vehicles:
 			var range_hex: int = HEX.distance(Vector2i(vehicle.cell), cell)
@@ -421,20 +701,35 @@ static func approach_volleys(context: Dictionary) -> Dictionary:
 	var path_data: Dictionary = path_rules(path, rules)
 	var height_at: Callable = context.get("height_at")
 	var vehicles: Array = Array(context.get("vehicles", []))
-	var samples: Array = approach_samples(Vector2(context.get("start_plane", Vector2.ZERO)), Vector2(context.get("lz_plane", Vector2.ZERO)), float(path_data.get("sample_step_hex", SAMPLE_STEP_HEX)))
+	var start_plane: Vector2 = Vector2(context.get("start_plane", Vector2.ZERO))
+	var lz_plane: Vector2 = Vector2(context.get("lz_plane", Vector2.ZERO))
+	var step: float = float(path_data.get("sample_step_hex", SAMPLE_STEP_HEX))
+	var samples: Array = []
+	# A4 Schritt 5: Tiefflug umfliegt Massive. Nur mit Datenschalter avoid_massifs UND uebergebener Einteilung (massif_layout); sonst wie bisher.
+	var route: Dictionary = {}
+	var ship_ground_at: Callable = Callable()
+	var layout: Variant = context.get("massif_layout")
+	if bool(path_data.get("avoid_massifs", false)) and layout != null:
+		route = approach_route_for_layout(start_plane, lz_plane, layout, {"step": step, "max_detour_factor": float(path_data.get("max_detour_factor", DEFAULT_MAX_DETOUR_FACTOR))})
+		samples = Array(route.samples)
+		if int(route.lz_massif) >= 0:
+			ship_ground_at = lifted_ground(height_at, layout, int(route.lz_massif), int(height_at.call(plane_to_cell(lz_plane))))
+	else:
+		samples = approach_samples(start_plane, lz_plane, step)
 	var style: String = sanitize_style(String(context.get("approach_style", "")))
 	var profile_id: String = String(path_data.get("profile", profile_for_style(style)))
 	var window: Dictionary = {}
 	if path_data.has("exposure_factor"):
 		window = exposure_window(samples, vehicles, float(path_data.exposure_factor))
 	var masking: bool = bool(path_data.get("terrain_masking", false))
-	var volleys: Array = build_volleys(vehicles, samples, height_at, bool(context.get("crew_ready", false)), profile_id, masking, silenced_volleys(window))
+	var volleys: Array = build_volleys(vehicles, samples, height_at, bool(context.get("crew_ready", false)), profile_id, masking, silenced_volleys(window), ship_ground_at)
 	return {"path": path, "path_data": path_data, "vehicles": vehicles, "samples": samples, "style": style, "profile_id": profile_id,
-		"decision": decision_for_style(style), "window": window, "volleys": volleys}
+		"decision": decision_for_style(style), "window": window, "volleys": volleys, "route": route}
 
 
 ## context: vehicles, start_plane, lz_plane, height_at, crew_ready, pilot_skill,
 ## seed, model_id, integrity (0..100), approach_style, approach_path (LA; "" = normal),
+## massif_layout (A4-5, optional: MassifLayout of the map; only with the path data avoid_massifs does the Tiefflug fly around massifs),
 ## rules (optional replacement of the data file, tests only).
 ## Path "normal" (or a missing approach_paths block) computes exactly as before LA.
 static func resolve(context: Dictionary) -> Dictionary:
@@ -463,6 +758,10 @@ static func resolve(context: Dictionary) -> Dictionary:
 	plan["approach_profile"] = profile_id
 	plan["volley_count"] = samples.size()
 	plan["approach_path"] = path
+	if not Dictionary(approach.route).is_empty():
+		# Nur Datenfeld fuer die Anzeige (label: "umflogen (+N Felder)" / "Massiv überflogen" / ""); der Controller zeigt es nicht von selbst.
+		var route: Dictionary = approach.route
+		plan["approach_route"] = {"mode": String(route.mode), "reason": String(route.reason), "label": String(route.label), "detour_fields": int(route.detour_fields), "over_lz_massif": bool(route.over_lz_massif)}
 	if not path_data.is_empty() and bool(plan.get("ok", false)):
 		_apply_path_effects(plan, path, path_data, vehicles, volleys, window, context, rules)
 	return plan

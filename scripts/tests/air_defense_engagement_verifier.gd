@@ -4,6 +4,8 @@ extends SceneTree
 const AD = preload("res://scripts/combat/air_defense_engagement.gd")
 const CATALOG = preload("res://scripts/mission/space_component_catalog.gd")
 const SYSTEMS = preload("res://scripts/tactical/space_component_systems.gd")
+const PLAN = preload("res://scripts/mission/air_defense_approach_plan.gd")
+const HEX = preload("res://scripts/terrain/hex_grid.gd")
 var passed := 0
 var failed := 0
 
@@ -42,6 +44,31 @@ func types(result: Dictionary) -> Array:
 	var out: Array = []
 	for event in result.events: out.append(String(event.type))
 	return out
+
+## A4 Schritt 5: Berg (Kreis Radius 6 um 0,0, Hoehen aussen 2/3/6, innen 9) als Massiv-Einteilung; Tiefflug haelt Abstand.
+class _Hill:
+	extends RefCounted
+	func massif_at(cell: Vector2i) -> int:
+		return 0 if HEX.distance(cell, Vector2i.ZERO) <= 6 else -1
+
+static func _hill_height(cell: Vector2i) -> int:
+	var d: int = HEX.distance(cell, Vector2i.ZERO)
+	return 9 if d <= 3 else int({4: 6, 5: 3, 6: 2}.get(d, 0))
+
+## Der Umweg um ein Massiv geht durch die Beschussrechnung wie jeder Anflug: Ergebnis gueltig, bei gleichem Samen gleich, mehr Messpunkte
+## als die Gerade (Preis des Umwegs).
+func _route_checks() -> void:
+	var battery := {"instance_id": "hagel@14,0", "unit_id": "hagel", "cell": Vector2i(14, 0), "ground_level": 0}
+	var context := {"vehicles": [battery], "start_plane": Vector2(-60.0, 0.0), "lz_plane": HEX.axial_to_plane(Vector2(50.0, 0.0)), "height_at": Callable(self, "_hill_height_call"),
+		"crew_ready": true, "pilot_skill": 0.5, "seed": "route", "model_id": "cutlass", "integrity": 100, "approach_style": "vorsichtig", "approach_path": "tief"}
+	var straight: Dictionary = PLAN.resolve(context)
+	var around: Dictionary = PLAN.resolve(context.merged({"massif_layout": _Hill.new()}, true))
+	var again: Dictionary = PLAN.resolve(context.merged({"massif_layout": _Hill.new()}, true))
+	check(bool(straight.ok) and bool(around.ok) and JSON.stringify(around) == JSON.stringify(again), "route around a massif goes through the resolver: valid result, same seed gives the same result")
+	check(String(around.approach_route.mode) == "detour" and int(around.volley_count) >= int(straight.volley_count), "route around a massif: detour mode, never fewer measuring points than the straight line (%d against %d)" % [int(around.volley_count), int(straight.volley_count)])
+
+func _hill_height_call(cell: Vector2i) -> int:
+	return _hill_height(cell)
 
 func _run() -> void:
 	var data: Dictionary = AD.definition()
@@ -134,5 +161,6 @@ func _run() -> void:
 	var uncrewed: Dictionary = run_pass("cutlass", "hagel", close, 0.1, "press_on", "crew", {"crew": false})
 	check(int(uncrewed.hits) == 0 and uncrewed.events.is_empty(), "a vehicle whose gunner is out does nothing")
 	check(a.runtime_authority == "SimulationRoot" and not a.ui_sets_gameplay_truth, "result is a proposal for SimulationRoot")
+	_route_checks()
 	print("AIR_DEFENSE_ENGAGEMENT passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed else 0)
