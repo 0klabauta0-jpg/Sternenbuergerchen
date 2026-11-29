@@ -1,0 +1,68 @@
+class_name UiSelectionCorners
+extends Control
+## Auswahlmarke: vier Eckwinkel um ein beliebiges Ziel-Control (statt Vollrahmen).
+## Benutzung: UiSelectionCorners.new().attach(ziel). Folgt Lage und Größe des Ziels, fängt keine Mausereignisse ab.
+## Farbe aus UiTokens (AMBER), Linienstärke und Schenkellänge einstellbar.
+
+var target: Control
+var corner_color: Color = UiTokens.AMBER
+var line_width: int = 2
+var arm_length: int = 12
+## Abstand der Winkel nach außen vom Rand des Ziels.
+var outset: int = 2
+
+var _last_rect: Rect2 = Rect2()
+
+
+func _init() -> void:
+	name = "SelectionCorners"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	focus_mode = Control.FOCUS_NONE
+
+
+## Hängt die Marke als Kind an das Ziel und folgt ihm.
+func attach(next_target: Control) -> UiSelectionCorners:
+	target = next_target
+	top_level = true
+	z_index = 10
+	target.add_child(self)
+	_sync()
+	set_process(true)
+	return self
+
+
+func _process(_delta: float) -> void:
+	if target == null or not is_instance_valid(target):
+		queue_free()
+		return
+	_sync()
+
+
+func _sync() -> void:
+	visible = target.is_visible_in_tree()
+	var rect: Rect2 = target.get_global_rect().grow(float(outset))
+	if rect == _last_rect:
+		return
+	_last_rect = rect
+	global_position = rect.position
+	size = rect.size
+	queue_redraw()
+
+
+func _draw() -> void:
+	var w: float = float(line_width)
+	var a: float = float(arm_length)
+	var right: float = size.x
+	var bottom: float = size.y
+	# oben links
+	draw_rect(Rect2(0.0, 0.0, a, w), corner_color)
+	draw_rect(Rect2(0.0, 0.0, w, a), corner_color)
+	# oben rechts
+	draw_rect(Rect2(right - a, 0.0, a, w), corner_color)
+	draw_rect(Rect2(right - w, 0.0, w, a), corner_color)
+	# unten links
+	draw_rect(Rect2(0.0, bottom - w, a, w), corner_color)
+	draw_rect(Rect2(0.0, bottom - a, w, a), corner_color)
+	# unten rechts
+	draw_rect(Rect2(right - a, bottom - w, a, w), corner_color)
+	draw_rect(Rect2(right - w, bottom - a, w, a), corner_color)
