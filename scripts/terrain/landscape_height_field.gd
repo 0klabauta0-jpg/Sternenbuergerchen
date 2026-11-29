@@ -66,21 +66,23 @@ const ROCK_SHAPE := 0.15
 ## Fuer Massivfelder gibt es keine feste Regel (sie sind nicht begehbar).
 const F_MASSIF_MIN_LEVEL := 2.0
 const MASSIF_SCALE := 1.6
-const MASSIF_WALL_MAX := 0.36           # Wandbreite im Kantenmass d (sonst WALL_MAX_WIDTH): Platz fuer Absaetze (R1 0,42)
-const BREAK_FREQ := 0.85                # Zellen etwa 1,2 Felder
-const BREAK_AMP := 0.15                 # Versatz der Kante je Zelle (Kantenmass d, etwa +-0,25 Felder)
-const NOTCH_AMP := 0.16                 # Kerbe an Zellgrenzen
-const NOTCH_WIDTH := 0.16               # Breite der Kerbe (Zellmass)
-const LEDGES := 3.0                     # Absaetze in der Wand
-const LEDGE_SHARE := 0.32               # Anteil eines Wandbandes, der fast waagerecht ist
+## Runde 4 (Stellschraube 1): Wand breiter fuer sichtbare Absaetze (R1 0,42, R2/R3 0,36), groessere Bloecke (R1-3 0,85),
+## kaum Kerben (R1-3 0,16: Kante wirkte ausgefranst), zwei breite Absaetze statt drei schmaler (R1-3: 3 / 0,32).
+const MASSIF_WALL_MAX := 0.50           # Wandbreite im Kantenmass d (sonst WALL_MAX_WIDTH): Platz fuer Absaetze
+const BREAK_FREQ := 0.50                # Zellen etwa 2 Felder
+const BREAK_AMP := 0.13                 # Versatz der Kante je Zelle (Kantenmass d)
+const NOTCH_AMP := 0.05                 # Kerbe an Zellgrenzen
+const NOTCH_WIDTH := 0.10               # Breite der Kerbe (Zellmass)
+const LEDGES := 2.0                     # Absaetze in der Wand
+const LEDGE_SHARE := 0.45               # Anteil eines Wandbandes, der fast waagerecht ist
 const PLATE_FREQ := 0.32                # Platten oben etwa 3 Felder
 const PLATE_STEP := 0.05                # Hoehenversatz je Platte (Fugen)
 const MASSIF_TOP_RELIEF := 0.25         # Anteil des Felsreliefs, der oben auf dem Massiv bleibt
 ## Paket A2 Stellschraube 3 (Runde 2): Schuttfuss. Hoeherer, breiterer Hangfuss am Massiv; dazu ein Bild "Schuttfuss"
 ## (je Feld 1 am Massiv, 0,55 im zweiten, 0,15 im dritten Ring, weich wie die Flaggenbilder) fuer Farbe und Rinnen im
 ## Bodenshader (CUSTOM0.w, siehe landscape_chunk_mesh.gd). Begehbare Felder bleiben eben (feste Regel).
-const MASSIF_TALUS_MAX := 0.75
-const MASSIF_TALUS_WIDTH := 0.30
+const MASSIF_TALUS_MAX := 0.35          # Runde 4: Halde (Runde 3) traegt den Fuss, Hangfuss an der Wand kleiner (R2/R3 0,75)
+const MASSIF_TALUS_WIDTH := 0.14        # (R2/R3 0,30)
 const APRON_RINGS := [0.0, 1.0, 0.55, 0.15]   # Index = Abstand in Feldern zum naechsten Massivfeld (0 = Massiv selbst)
 ## Paket A2 Runde 3 (Stellschraube 3, Vorschlag der Leitung): Die aeusseren Feldringe eines Massivs sind selbst gesperrt und
 ## ohne feste Regel - dort laeuft eine echte schraege Halde von der Wand bis auf Bodenhoehe aus, die Wand steht weiter innen.

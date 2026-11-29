@@ -14,7 +14,7 @@ extends SceneTree
 ## dazu nur auf Wunsch (SB_SCHAUKASTEN_STELLEN=alle, +5 s) z9_mitte (Gebaeude, Pad, Figuren, Zoom 9) und z9_hoehe (Hoehe mit Aufgang
 ## und zwei Figuren, Zoom 9).
 ## Feste Kamerapunkte im Bildraum (u nach rechts, w nach unten, siehe tools/schaukasten_karte_bauen.py):
-##   z9 (8, 24, Boden; bis Runde 1: 8, 25, halbe Wandhoehe)  z34 (24, 18)  z120 (24, 18)  z9_mitte (25, 18)  z9_hoehe (38.5, 15)
+##   z9 (ab Runde 4: Kameragroesse 14, 8, 22, Boden; Runde 2/3: Zoom 9, 8, 24; bis Runde 1: Zoom 9, 8, 25, halbe Wandhoehe)  z34 (24, 18)  z120 (24, 18)  z9_mitte (25, 18)  z9_hoehe (38.5, 15)
 ## Zeilen im Protokoll: SCHAUKASTEN_ZEIT laden=.. aufnahme=.. gesamt=.. (Sekunden), SHOT <name> <zoom>, SCHAUKASTEN_DONE.
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const FIELD = preload("res://scripts/terrain/landscape_height_field.gd")
@@ -26,7 +26,8 @@ const SETTLE_FRAMES_MAX := 600
 const MAP := "res://maps/schaukasten_gelaende.json"
 const OUT_STANDARD := "C:/dev/SternenBuergerchen-builds/schaukasten-2026-11-29"
 const S2 := 1.4142135623730951
-const Z9_W := 24.0
+const Z9_W := 22.0     # Runde 2/3: 24 (Zoom 9)
+const Z9_SIZE := 14.0  # Runde 0-3: 9
 
 ## Figuren: id, Mannschaft, Ruestung, Bildraum (u, w)
 const FIGUREN := [
@@ -259,7 +260,10 @@ func _run() -> void:
 	if _want("z9"):
 		# A2 Runde 2: Massiv seit Runde 1 hoeher (4,9) - Ziel von (8, 25, halbe Wandhoehe) auf (8, 24, Boden), damit Fuss
 		# und Schuttfuss im Bild bleiben (Oberkante hinten wird knapp angeschnitten).
-		await _shoot(view, "z9", 9.0, _uw_plane(8.0, Z9_W), 0.0)
+		# A2 Runde 4: ganzer Berg samt Halde und etwas Ebene wie im Zielausschnitt -> Kameragroesse 14 (kleinste, bei der
+		# das 14 x 11 grosse Massiv mit Halde passt), Ziel Massivmitte quer, laengs so, dass Oberkante hinten und Haldenfuss
+		# vorn im Bild sind. Dateiname bleibt z9 (Tafel und Vergleich).
+		await _shoot(view, "z9", Z9_SIZE, _uw_plane(8.0, Z9_W), 0.0)
 		_licht_zeile(view, "z9")
 	if _want("z34"):
 		await _shoot(view, "z34", 34.0, _uw_plane(24.0, 18.0))

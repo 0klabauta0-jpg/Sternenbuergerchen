@@ -151,6 +151,7 @@ uniform float a2_plateau_brightness = 1.4;
 uniform float a2_crack_cell = 3.6;      // Welteinheiten je Platte (Muster 6 bis 10 Felder: zwei bis drei Platten)
 uniform float a2_crack_strength = 0.45;
 uniform float a2_wall_calm : hint_range(0.0, 1.0) = 0.0;
+uniform float a2_shade_side : hint_range(0.0, 1.0) = 0.0;
 
 float patch_hash(vec2 p) {
 	// Integer lattice hashing keeps shared corners identical after GPU inlining.
@@ -285,19 +286,25 @@ vec3 landscape_wall_albedo(vec3 wp, vec3 wn, float region, float patch, float ti
 	float wash = broad_patch(face * vec2(6.5, 0.65) + vec2(region * 1.5, 0.0));
 	float bed = broad_patch(vec2(face.x * 0.72, face.y * 6.0 + patch * 1.8));
 	float seams = (1.0 - smoothstep(0.035, 0.11, abs(bed - 0.48))) * smoothstep(0.38, 0.70, broad_patch(face * 2.7));
-	value *= 1.0 - (seams * 0.065 + smoothstep(0.60, 0.84, wash) * 0.055);
-	pigment = mix(pigment, base * vec3(1.17, 1.06, 0.97), smoothstep(0.46, 0.74, wash) * 0.17);
+	// Paket A2 Runde 4: senkrechte Waschstreifen (wash) wirkten als "Vorhang" - mit a2_wall_calm fast aus.
+	float a2_wash_k = 1.0 - 0.85 * a2_wall_calm;
+	value *= 1.0 - (seams * 0.065 + smoothstep(0.60, 0.84, wash) * 0.055 * a2_wash_k);
+	pigment = mix(pigment, base * vec3(1.17, 1.06, 0.97), smoothstep(0.46, 0.74, wash) * 0.17 * a2_wash_k);
 	float band_t = wp.y * 2.4 + (broad_patch(wp.xz * 0.45 + vec2(3.0, 8.0)) - 0.5) * 0.8;
 	float band_i = floor(band_t);
 	vec3 band = mix(landscape_band_color(band_i), landscape_band_color(band_i + 1.0), smoothstep(0.78, 1.0, fract(band_t)));
 	pigment *= mix(vec3(1.0), pow(band, vec3(tint_gamma)), landscape_band_strength);
 	float along = abs(wn.x) > abs(wn.z) ? wp.z : wp.x;
-	vec3 facets = fracture_facets(vec2(along, wp.y) * 1.6 + vec2(region * 0.6, 0.0));
-	value *= pow(1.0 + facets.x * 0.13 * rock_facet_strength, tint_gamma);
+	// Paket A2 Runde 4: mit a2_wall_calm Bloecke breiter als hoch (waagerecht gelagert) und Fugen/Facetten schwach -
+	// die hohen schmalen Zellen mit dunklen Fugen lasen sich als senkrechte Streifen.
+	vec2 a2_fs = mix(vec2(1.6), vec2(0.7, 2.2), a2_wall_calm);
+	float a2_fk = 1.0 - 0.7 * a2_wall_calm;
+	vec3 facets = fracture_facets(vec2(along, wp.y) * a2_fs + vec2(region * 0.6, 0.0));
+	value *= pow(1.0 + facets.x * 0.13 * rock_facet_strength * a2_fk, tint_gamma);
 	// Fugen schwaecher als an den alten Wandflaechen: auf der gekruemmten Landschaftswand wirkten sie wie dunkle Adern.
-	value *= pow(1.0 - facets.y * 0.14 * rock_facet_strength, tint_gamma);
-	value *= pow(1.0 + facets.z * 0.11 * rock_facet_strength * (1.0 - facets.y), tint_gamma);
-	pigment = mix(pigment, pigment * pow(vec3(0.86, 0.74, 0.78), vec3(tint_gamma)), facets.y * 0.28 * rock_facet_strength);
+	value *= pow(1.0 - facets.y * 0.14 * rock_facet_strength * a2_fk, tint_gamma);
+	value *= pow(1.0 + facets.z * 0.11 * rock_facet_strength * (1.0 - facets.y) * a2_fk, tint_gamma);
+	pigment = mix(pigment, pigment * pow(vec3(0.86, 0.74, 0.78), vec3(tint_gamma)), facets.y * 0.28 * rock_facet_strength * a2_fk);
 	return pigment * value;
 }
 
@@ -310,6 +317,16 @@ vec3 l2_band_color(float index) {
 	if (k < 3.5) { return vec3(1.20, 1.12, 0.88); }
 	if (k < 4.5) { return vec3(1.06, 0.90, 0.80); }
 	return vec3(0.84, 0.60, 0.54);
+}
+
+// Paket A2 Runde 4: ruhige Sandstein-Baender (Faktoren auf die Wandfarbe; Zielbild Wand 954626, Baender ocker/gelb/rost).
+vec3 a2_band_color(float index) {
+	float k = floor(patch_hash(vec2(index, 23.0)) * 5.0);
+	if (k < 0.5) { return vec3(1.10, 0.92, 0.74); }
+	if (k < 1.5) { return vec3(0.96, 0.78, 0.64); }
+	if (k < 2.5) { return vec3(1.20, 1.04, 0.80); }
+	if (k < 3.5) { return vec3(0.86, 0.66, 0.56); }
+	return vec3(1.04, 0.84, 0.68);
 }
 
 vec2 l2_normal_xy(sampler2D t, vec2 uv, vec2 dx, vec2 dy) {
@@ -817,12 +834,13 @@ void fragment() {
 			// Paket L2 Punkt 4: waagerechte Farbbaender nach Hoehe (rostrot, ocker, dunkelrot, hellgelb), nach der Wandtextur
 			// daraufgelegt; Banddicke und Reihenfolge wechseln mit dem Band, die Lage wellt leicht.
 			// Paket A2 Runde 3: ruhigere Wand = wenige breite Baender (a2_wall_calm 1: etwa 1,3 statt 3,4 je Einheit), blasser.
-			float bt = ground_world_position.y * mix(3.4, 1.3, a2_wall_calm) + (broad_patch(ground_world_position.xz * 0.45 + vec2(3.0, 8.0)) - 0.5) * 0.9
+			float bt = ground_world_position.y * mix(3.4, 1.1, a2_wall_calm) + (broad_patch(ground_world_position.xz * 0.45 + vec2(3.0, 8.0)) - 0.5) * mix(0.9, 0.35, a2_wall_calm)
 				+ (broad_patch(vec2(ground_world_position.x + ground_world_position.z * 0.63, ground_world_position.y * 0.9) * 1.3) - 0.5) * 0.35;
 			float bi = floor(bt);
 			vec3 band2 = mix(l2_band_color(bi), l2_band_color(bi + 1.0), smoothstep(0.84, 1.0, fract(bt)));
-			// Sandstein statt grellem Rot: Baender halb zur neutralen Mitte, warm-gelblich verschoben.
-			band2 = mix(band2, vec3(1.06, 0.96, 0.82), 0.45 * a2_wall_calm);
+			// Runde 4: Sandstein-Baender (eigene ruhige Farbreihe, 4-6 breite Baender ueber die Wand) statt grellem Rot.
+			vec3 a2_band = mix(a2_band_color(bi), a2_band_color(bi + 1.0), smoothstep(0.86, 1.0, fract(bt)));
+			band2 = mix(band2, a2_band, a2_wall_calm);
 			wall_albedo *= pow(mix(vec3(1.0), band2, min(l2_wall_bands, 1.0)), vec3(tint_gamma));
 		}
 		final_albedo = mix(final_albedo, wall_albedo, land_wall);
@@ -970,6 +988,14 @@ void fragment() {
 	if (l4_out > 0.0) {
 		l4_k = smoothstep(l4_haze_range.x, l4_haze_range.y, l4_out) * l4_haze_strength;
 		final_albedo = mix(final_albedo, l4_haze_color, l4_k);
+	}
+	if (landscape_mode && a2_shade_side > 0.0 && land_wall > 0.001) {
+		// Paket A2 Runde 4: Schattenseite der Wand dunkler und erdiger (Zielbild 7b3823): sonst leuchtet die rote Wand im
+		// rostfarbenen Himmelslicht fast wie beschienen.
+		float a2_av = 1.0 - smoothstep(-0.25, 0.15, dot(normalize(ground_world_normal), normalize(sun_direction_world)));
+		float a2_sh = a2_av * land_wall * min(a2_shade_side, 1.0);
+		float a2_l = dot(final_albedo, vec3(0.2126, 0.7152, 0.0722));
+		final_albedo = mix(final_albedo, mix(vec3(a2_l), final_albedo, 0.65) * 0.62, a2_sh);
 	}
 	ALBEDO = final_albedo;
 	if (rock_strata) {

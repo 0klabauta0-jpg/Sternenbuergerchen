@@ -27,7 +27,7 @@ ZIEL_AUSSCHNITTE = {
     "z120": None,  # ganzes Bild
 }
 TITEL = {
-    "z9": "Zoom 9 - Massiv (Zielbild: freistehender Tafelberg unten links)",
+    "z9": "Massiv, Kameragroesse 14 (bis Runde 3: Zoom 9, Ausschnitt) (Zielbild: freistehender Tafelberg unten links)",
     "z34": "Zoom 34 - Mitte mit Landefeld und Gebaeude (Zielbild: Mitte mit Pad und Satellit)",
     "z120": "Zoom 120 - Uebersicht (Zielbild: ganzes Bild)",
 }
