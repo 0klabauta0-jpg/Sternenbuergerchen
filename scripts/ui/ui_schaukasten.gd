@@ -26,6 +26,30 @@ const PAD: int = UiTokens.SPACE_16
 ## O3: true (vor add_child setzen) = statt der Bausteine die Bewegungstafel zeigen (Anfang, Mitte, Ende je Bewegung).
 ## Standard false: die bisherige Seite bleibt unverändert.
 var motion_only: bool = false
+## O5a: true (vor add_child setzen) = statt der Bausteine die Rahmen-Tafel zeigen (Entwurf E1: Zustände e1a und e1b, O5a-2).
+var shell_only: bool = false
+
+const SHELL_HEADER: GDScript = preload("res://scripts/ui/shell/ui_shell_header.gd")
+const SHELL_RAIL: GDScript = preload("res://scripts/ui/shell/ui_shell_rail.gd")
+const SHELL_DRAWER: GDScript = preload("res://scripts/ui/shell/ui_shell_drawer.gd")
+const SHELL_BAND: GDScript = preload("res://scripts/ui/shell/ui_shell_band.gd")
+const SHELL_PEOPLE: GDScript = preload("res://scripts/ui/shell/ui_shell_people.gd")
+const SHELL_SIDE: GDScript = preload("res://scripts/ui/shell/ui_shell_side.gd")
+const SHELL_ICONS: GDScript = preload("res://scripts/ui/shell/ui_shell_icons.gd")
+const SHELL_STYLE: GDScript = preload("res://scripts/ui/shell/ui_shell_style.gd")
+const SHELL_DEVICE_W: int = 520
+const SHELL_BAND_H: int = 120
+
+var _shell_header: Control = null
+var _shell_rail: Control = null
+var _shell_drawer: Control = null
+var _shell_stage: Control = null
+var _shell_side: Control = null
+var _shell_people: Control = null
+var _shell_band: Control = null
+var _shell_device: Control = null
+var _shell_device_extras: Array[Control] = []
+var _shell_state: String = ""
 
 
 func _ready() -> void:
@@ -33,6 +57,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if motion_only:
 		_build_motion_board()
+		return
+	if shell_only:
+		_build_shell_board()
 		return
 	var background := ColorRect.new()
 	background.color = UiTokens.INK
@@ -695,3 +722,319 @@ func _motion_panel(text: String) -> PanelContainer:
 	panel.add_theme_stylebox_override("panel", _flat(UiTokens.SURFACE_2, UiTokens.LINE, 1, UiTokens.RADIUS))
 	panel.add_child(_label(text, UiTokens.FONT_16, UiTokens.TEXT))
 	return panel
+
+
+# ---------------------------------------------------------------- Rahmen-Tafel (O5a)
+
+## Ein Bildschirm nach Entwurf E1 (O5a-2): Karte (Platzhalter) randlos über das ganze Bild, darüber Kopfzeile, Leiste, schwebendes
+## Smart Mobile, Leute-Karten, rechte Spalte und Band. Zwei Zustände: shell_apply_state("e1a") und ("e1b").
+func _build_shell_board() -> void:
+	var map := ColorRect.new()
+	map.name = "Karte"
+	map.color = UiTokens.MAP_PLANET_ROCK
+	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(map)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(column)
+	_shell_header = SHELL_HEADER.new()
+	_shell_header.call("set_location_path", PackedStringArray(["Börner", "Asterholm", "Heimatbasis"]))
+	_shell_header.call("set_stats", {"credits": 500, "people_base": 2, "people_away": 0, "ships_base": 1, "ships_away": 0, "fuel": 60, "fuel_max": 100})
+	_shell_header.call("set_saved_time", "Gespeichert 23:02")
+	column.add_child(_shell_header)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 0)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(body)
+	_shell_rail = SHELL_RAIL.new()
+	# id, Name, Abzeichen, Elternpunkt, neue Gruppe
+	var entries: Array[Array] = [
+		["jobs", "Smart Mobile", "1", "", false], ["base", "Basis", "", "", true], ["build", "Bauen", "", "base", false],
+		["workshop", "Werkstatt", "", "base", false], ["inventory", "Lager", "", "base", false], ["data", "Datenterminal", "", "base", false],
+		["personnel", "Personal", "", "", true], ["squad", "Trupp", "", "", false], ["mission", "Flugdeck", "", "", true],
+		["service", "RRR-Service", "", "mission", false], ["map", "Sternkarte", "", "", true]]
+	for entry: Array in entries:
+		_shell_rail.call("add_entry", String(entry[0]), SHELL_ICONS.get_icon(String(entry[0])), String(entry[1]), String(entry[2]), String(entry[3]), bool(entry[4]))
+	body.add_child(_shell_rail)
+	_shell_stage = Control.new()
+	_shell_stage.name = "Flaeche"
+	_shell_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shell_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shell_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(_shell_stage)
+	_shell_side = SHELL_SIDE.new()
+	_shell_stage.add_child(_shell_side)
+	_shell_people = SHELL_PEOPLE.new()
+	_shell_people.call("set_people", [{"id": "av", "name": "Anja Voss", "status": "Truppführerin · wach"}, {"id": "ti", "name": "Tomas Ibarra", "status": "Pilot · im Lager"}])
+	_shell_people.anchor_top = 1.0
+	_shell_people.anchor_bottom = 1.0
+	_shell_people.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_shell_people.offset_left = UiTokens.SPACE_16
+	_shell_stage.add_child(_shell_people)
+	_shell_drawer = SHELL_DRAWER.new()
+	_shell_stage.add_child(_shell_drawer)
+	_shell_band = SHELL_BAND.new()
+	_shell_band.anchor_top = 1.0
+	_shell_band.anchor_bottom = 1.0
+	_shell_band.anchor_right = 1.0
+	_shell_band.offset_top = -SHELL_BAND_H
+	_shell_band.offset_bottom = 0.0
+	_shell_band.offset_left = 0.0
+	_shell_band.offset_right = 0.0
+	_shell_stage.add_child(_shell_band)
+	_shell_band.call("set_commands", [
+		{"id": "bewegen", "label": "Bewegen", "icon": "bewegen"}, {"id": "einsteigen", "label": "Einsteigen", "icon": "einsteigen"},
+		{"id": "aussteigen", "label": "Aussteigen", "icon": "aussteigen", "enabled": false}, {"id": "ausruesten", "label": "Ausrüsten", "icon": "ausruesten"},
+		{"id": "pilot", "label": "Pilot", "icon": "pilot"}, {"id": "schlafen", "label": "Schlafen", "icon": "schlafen"},
+		{"id": "aufwecken", "label": "Aufwecken", "icon": "aufwecken", "enabled": false}, {"id": "details", "label": "Details", "icon": "details"},
+		{"id": "abbrechen", "label": "Abbrechen", "icon": "abbrechen"}])
+	_shell_place_people(0)
+	shell_apply_state("e1a")
+
+
+## Zustand E1a: Leiste zu, nichts gewählt, Auftragskarte aufgeklappt, Funk mit zwei Zeilen.
+## Zustand E1b: Leiste auf, Smart Mobile als schwebendes Gerät, Person gewählt, Band mit Kacheln und Detailkarte.
+func shell_apply_state(state: String) -> void:
+	if _shell_rail == null or _shell_drawer == null:
+		return
+	var detail: bool = state == "e1b"
+	_shell_state = state
+	_shell_rail.call("set_collapsed", not detail)
+	_shell_rail.call("set_active", "jobs" if detail else "base")
+	_shell_people.call("set_selected", "av" if detail else "")
+	var inset: int = SHELL_BAND_H if detail else 0
+	_shell_drawer.call("set_bottom_inset", inset)
+	_shell_side.call("set_bottom_inset", inset)
+	_shell_place_people(inset)
+	if detail:
+		_shell_side.call("set_step", "Kampagne · Schritt 1 von 7", "Mondbasis vorbereiten", [{"text": "Als Nächstes: Satellitenauftrag annehmen", "done": false, "plain": true}])
+		_shell_side.call("set_ships", [{"id": "e1", "name": "Entermesser 1", "state": "am Boden", "seats_compact": "0 von 8"}], true)
+		_shell_side.call("set_radio_lines", [{"time": "23:13", "text": "Anja: Bereit. Sag an."}])
+		if _shell_device == null or not is_instance_valid(_shell_device):
+			_shell_device = _shell_device_content()
+		_shell_device_compact()
+		if not bool(_shell_drawer.call("is_open")):
+			_shell_drawer.call("open_floating", "jobs", _shell_device, SHELL_DEVICE_W, "Smart Mobile · SM-01")
+		_shell_band.call("show_selection", "Anja Voss", _shell_band_detail())
+	else:
+		_shell_side.call("set_step", "Kampagne · Schritt 1 von 7", "Mondbasis vorbereiten", [
+			{"text": "Zwei Personen ausrüsten", "done": true}, {"text": "Satellitenauftrag im Smart Mobile annehmen", "done": false},
+			{"text": "Pilot und Trupp an Bord, abheben", "done": false}])
+		_shell_side.call("set_ships", [{"id": "e1", "name": "Entermesser 1", "state": "am Boden", "fuel": 60, "fuel_max": 100, "seats_text": "0 von 8 belegt, kein Pilot"}])
+		_shell_side.call("set_radio_lines", [{"time": "23:01", "text": "Tomas: Bin im Lager. Fasst bitte nichts an."}, {"time": "23:02", "text": "Basis: Stand gespeichert."}])
+		if bool(_shell_drawer.call("is_open")):
+			_shell_drawer.call("close")
+		_shell_band.call("clear_selection")
+
+
+## Leute-Karten: links Leistenbreite + 16 (die Fläche beginnt schon an der Leiste, also 16), unten 16 plus Bandhöhe.
+func _shell_place_people(inset: int) -> void:
+	_shell_people.offset_bottom = -float(UiTokens.SPACE_16 + inset)
+	_shell_people.offset_top = _shell_people.offset_bottom
+
+
+## Beim niedrigen Bild (720) zeigt das Gerät nur die Kampagne, damit es nicht über die Leute-Karten und das Band ragt.
+func _shell_device_compact() -> void:
+	var low: bool = get_viewport_rect().size.y < 900.0
+	for extra: Node in _shell_device_extras:
+		if is_instance_valid(extra):
+			(extra as Control).visible = not low
+
+
+func shell_stage() -> Control:
+	return _shell_stage
+
+
+func _exit_tree() -> void:
+	if _shell_device != null and is_instance_valid(_shell_device) and _shell_device.get_parent() == null:
+		_shell_device.free()
+
+
+func _shell_eyebrow(text: String) -> Label:
+	return _label(text.to_upper(), UiTokens.FONT_16, UiTokens.TEXT_MUTED, true)
+
+
+## Beispielinhalt des Smart Mobile nach E1b (Reiter, Kampagnenauftrag, Läuft gerade, Daueraufträge).
+func _shell_device_content() -> Control:
+	_shell_device_extras.clear()
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", UiTokens.SPACE_4 + 2)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	tabs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tab_names: Array[String] = ["Aufträge", "Börse", "Routen", "Nachrichten", "Hilfe"]
+	for i in tab_names.size():
+		tabs.add_child(_shell_tab(tab_names[i], i == 0))
+	column.add_child(tabs)
+	column.add_child(_shell_eyebrow("Kampagne"))
+	column.add_child(_shell_mission_card())
+	var extras: Array[Control] = []
+	extras.append(_shell_eyebrow("Läuft gerade"))
+	var running := PanelContainer.new()
+	running.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	running.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_4 + 2, UiTokens.SPACE_12, UiTokens.SPACE_4 + 2)))
+	var running_row := HBoxContainer.new()
+	running_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var running_text := VBoxContainer.new()
+	running_text.add_theme_constant_override("separation", 0)
+	running_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	running_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	running_text.add_child(_label("Rebellen hetzen · 50 Cr je Gegner", UiTokens.FONT_16, UiTokens.TEXT))
+	running_text.add_child(_label("3 erledigt, 150 Cr verdient", UiTokens.FONT_16, UiTokens.TEXT_MUTED))
+	running_row.add_child(running_text)
+	running_row.add_child(_button("Abgeben", UiTokens.H_COMPACT, "normal", 96.0))
+	running.add_child(running_row)
+	extras.append(running)
+	extras.append(_shell_eyebrow("Daueraufträge"))
+	extras.append(_shell_standing("Fracht: 4 Kisten C-Benit nach Aschental", "Annahme beim Händler in Kestrel", "30 Cr", false))
+	extras.append(_shell_standing("Mining: A-Benit in Aschental", "Gesperrt. Braucht ein Hand-Mining-Tool.", "8 Cr je Stück", true))
+	for extra: Control in extras:
+		column.add_child(extra)
+		_shell_device_extras.append(extra)
+	return column
+
+
+func _shell_tab(text: String, active: bool) -> Button:
+	var tab := Button.new()
+	tab.text = text
+	tab.focus_mode = Control.FOCUS_NONE
+	tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tab.custom_minimum_size = Vector2(0, UiTokens.H_NORMAL)
+	var line: StyleBoxFlat = TUI.new_box(Color(UiTokens.SURFACE_1, 0.0), UiTokens.AMBER if active else Color(UiTokens.AMBER, 0.0), 0, Vector4(UiTokens.SPACE_12, 0, UiTokens.SPACE_12, 0), 0)
+	line.border_width_bottom = 2
+	for style_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		tab.add_theme_stylebox_override(style_name, line)
+	tab.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+	tab.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		tab.add_theme_color_override(color_name, UiTokens.TEXT if active else UiTokens.TEXT_MUTED)
+	return tab
+
+
+func _shell_mission_card() -> Control:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_12, UiTokens.SPACE_16, UiTokens.SPACE_12)))
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", UiTokens.SPACE_4 + 2)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(column)
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title := _label("Satellitendaten bergen", UiTokens.FONT_20, UiTokens.TEXT, true)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(_label("150 Cr", UiTokens.FONT_20, UiTokens.TEXT, true))
+	column.add_child(head)
+	var text := _label("Absturzstelle finden, Daten sichern, zur Heimatbasis bringen und hochladen.", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(text)
+	var facts := GridContainer.new()
+	facts.columns = 3
+	facts.add_theme_constant_override("h_separation", UiTokens.SPACE_8)
+	facts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for fact: Array in [["Ort", "Neralis · Aschental"], ["Gefahr", "gering"], ["Sprit hin und zurück", "22 von 60"]]:
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var caption := _label(String(fact[0]), UiTokens.FONT_16, UiTokens.TEXT_MUTED)
+		caption.clip_text = true
+		cell.add_child(caption)
+		var value := _label(String(fact[1]), UiTokens.FONT_16, UiTokens.TEXT)
+		value.clip_text = true
+		cell.add_child(value)
+		facts.add_child(cell)
+	column.add_child(facts)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var accept := _button("Auftrag annehmen", UiTokens.H_PRIMARY, "primary", 168.0)
+	accept.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	buttons.add_child(accept)
+	var show_on_map := _button("Auf Karte zeigen", UiTokens.H_PRIMARY, "normal", 144.0)
+	show_on_map.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	buttons.add_child(show_on_map)
+	column.add_child(buttons)
+	card.ready.connect(func() -> void: CORNERS.new().configure(10, 2, 3).attach(card))
+	return card
+
+
+func _shell_standing(title: String, sub: String, reward: String, locked: bool) -> Control:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_1 if locked else UiTokens.SURFACE_2, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_4 + 2, UiTokens.SPACE_16, UiTokens.SPACE_4 + 2)))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var texts := VBoxContainer.new()
+	texts.add_theme_constant_override("separation", 0)
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var text_color: Color = UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT
+	var sub_color: Color = UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT_MUTED
+	var title_label := _label(title, UiTokens.FONT_16, text_color)
+	title_label.clip_text = true
+	texts.add_child(title_label)
+	var sub_label := _label(sub, UiTokens.FONT_16, sub_color)
+	sub_label.clip_text = true
+	texts.add_child(sub_label)
+	row.add_child(texts)
+	row.add_child(_label(reward, UiTokens.FONT_16, text_color, true))
+	card.add_child(row)
+	return card
+
+
+## Detailkarte des Bands nach E1b: Porträt 96 x 96 (Platzhalter), Name mit Stift, Zeilen, Hinweis rechts.
+func _shell_band_detail() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var portrait := PanelContainer.new()
+	portrait.custom_minimum_size = Vector2(96, 96)
+	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0))
+	var initials := _label("AV", UiTokens.FONT_26, UiTokens.TEXT_MUTED, true)
+	initials.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	initials.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	portrait.add_child(initials)
+	row.add_child(portrait)
+	var texts := VBoxContainer.new()
+	texts.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_row.add_child(_label("Anja Voss", UiTokens.FONT_20, UiTokens.TEXT, true))
+	var pencil: Button = SHELL_STYLE.icon_button("stift", Vector2(UiTokens.H_COMPACT - 4, UiTokens.H_COMPACT - 4), 16, UiTokens.TEXT_MUTED)
+	pencil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_row.add_child(pencil)
+	texts.add_child(name_row)
+	texts.add_child(_label("Truppführerin · in der Basis · wach", UiTokens.FONT_16, UiTokens.TEXT_MUTED))
+	texts.add_child(_label("Anzug · Pistole · 1 Magazin", UiTokens.FONT_16, UiTokens.TEXT))
+	var rest_row := HBoxContainer.new()
+	rest_row.add_theme_constant_override("separation", UiTokens.SPACE_8 - 2)
+	rest_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tick := PanelContainer.new()
+	tick.custom_minimum_size = Vector2(16, 16)
+	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tick.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.AMBER, UiTokens.AMBER, 0, Vector4(2, 2, 2, 2), UiTokens.RADIUS_CHIP))
+	tick.add_child(SHELL_ICONS.icon_rect("haken", 12, UiTokens.INK))
+	rest_row.add_child(tick)
+	rest_row.add_child(_label("Automatisch ruhen", UiTokens.FONT_16, UiTokens.TEXT_MUTED))
+	texts.add_child(rest_row)
+	row.add_child(texts)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+	var hint := _label("Doppelklick auf das Porträt: Charakterblatt", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
+	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(hint)
+	return row

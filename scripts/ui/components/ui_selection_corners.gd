@@ -14,6 +14,14 @@ var outset: int = 2
 var _last_rect: Rect2 = Rect2()
 
 
+## Maße einstellen (vor attach). Entwurf E1: configure(10, 2, 3). Ohne Aufruf bleiben 12 / 2 / 2 (O2).
+func configure(arm: int, width: int, out: int) -> UiSelectionCorners:
+	arm_length = arm
+	line_width = width
+	outset = out
+	return self
+
+
 func _init() -> void:
 	name = "SelectionCorners"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

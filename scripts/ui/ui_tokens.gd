@@ -18,6 +18,8 @@ const GREEN: Color = Color("7bd66b")
 const RED: Color = Color("f0625f")
 const TERMINAL_TEXT: Color = Color("7dffa0")
 const TERMINAL_BG: Color = Color("06180f")
+## Gehäuse des schwebenden Geräts (Smart Mobile), Entwurf E1.
+const DEVICE_BEZEL: Color = Color("04111a")
 
 # Kartenfarben (Inhalt, keine Bedienfarben) – Paket O4 Teil A: Basis, Weltraum-Hintergrund, Trupp-Streifen
 const MAP_SPACE_BG: Color = Color("07131f")
@@ -61,6 +63,9 @@ const FONT_34: int = 34
 # Ecken
 const RADIUS: int = 4
 const RADIUS_CHIP: int = 2
+## Schwebendes Gerät (Entwurf E1): Gehäuse und Bildschirm darin.
+const RADIUS_DEVICE: int = 18
+const RADIUS_DEVICE_SCREEN: int = 10
 
 # Abstände
 const SPACE_4: int = 4
