@@ -347,9 +347,10 @@ func _refit_parts(label: Label) -> void:
 func _info_line(unit: Dictionary) -> String:
 	var parts: PackedStringArray = PackedStringArray()
 	for key in ["role", "status"]:
-		var value: String = String(unit.get(key, ""))
-		if not value.is_empty():
-			parts.append(value)
+		# Jede Angabe nur einmal ("Pilot" als Rolle und im Status nicht doppelt); Daten bleiben unveraendert.
+		for value in String(unit.get(key, "")).split(" · ", false):
+			if not value.is_empty() and not parts.has(value):
+				parts.append(value)
 	return " · ".join(parts)
 
 func _set_portrait(rect: TextureRect, unit: Dictionary) -> void:

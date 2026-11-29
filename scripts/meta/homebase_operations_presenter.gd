@@ -781,6 +781,7 @@ func _build_flightdeck() -> void:
 		THEME.style_command_button(button, "go" if button == _start else "neutral")
 		button.add_theme_font_size_override("font_size", DENSITY.nav_font)
 		button.clip_text = true
+	_start.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # volle Spaltenbreite, damit der Text ganz lesbar ist
 	_launch_reason = _label("Abflugbereitschaft wird geprüft …", 13, GOLD)
 	_launch_reason.name = "LaunchReadiness"
 	content.add_child(_launch_reason)
@@ -1206,8 +1207,13 @@ func _fill_person(row: Dictionary, unit: Dictionary) -> void:
 	var gear_text: String = " / ".join(gear_parts)
 	var status_groups: Array = []
 	if not unit.is_empty():
-		if not status_text.is_empty():
-			status_groups.append({"parts": PackedStringArray(Array(status_text.split(" · ", false))), "sep": " · "})
+		# Teile, die schon als Rolle darueber stehen ("Pilot"), nicht noch einmal im Status zeigen.
+		var status_parts: PackedStringArray = PackedStringArray()
+		for status_part in status_text.split(" · ", false):
+			if status_part != role.text and not status_parts.has(status_part):
+				status_parts.append(status_part)
+		if not status_parts.is_empty():
+			status_groups.append({"parts": status_parts, "sep": " · "})
 		if not gear_parts.is_empty():
 			status_groups.append({"parts": gear_parts, "sep": " / "})
 	status.set_meta("fit_groups", status_groups)
@@ -1451,7 +1457,7 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 	_launch_reason.text = launch_message
 	_launch_reason.add_theme_color_override("font_color", GOLD if _start.disabled else CYAN)
 	_start.tooltip_text = launch_message
-	_start.text = "Abheben · Mondorbit" if space_route else "Einsatz starten  ›"
+	_start.text = "Abheben\nMondorbit" if space_route else "Einsatz starten  ›"
 	# A location catalogue also exists in ordinary Skirmish. Only the active
 	# orbital-route projection changes its selector and launch requirements.
 	_mission_selector.visible = not space_route
