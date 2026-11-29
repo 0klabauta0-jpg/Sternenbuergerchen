@@ -17765,6 +17765,7 @@ func _begin_terrain_resource_context(tiles: Array) -> bool:
 			_terrain_resource_failure = "prepared_cache_context_mismatch"
 			return false
 		_terrain_resource_handoff_pending = false
+	_terrain_resource_cache.allow_empty_chunks = _landscape_active
 	var started: Dictionary = _terrain_resource_cache.begin_map(context, _regional_tiles_by_chunk.keys(), _terrain_resource_budget)
 	if not started.ok:
 		_terrain_resource_status = "failed"
