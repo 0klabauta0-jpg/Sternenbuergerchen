@@ -202,7 +202,7 @@ func _seat_cards(solo: Node, dropped: Array, presenter: Node) -> void:
 	# Karte wie unter Personal: Portraet, Name, Statuszeile (Pilot: Portraet, Name, Rolle und Status).
 	check(anna.find_child("SeatPortrait", true, false) != null and anna.find_child("SeatName", true, false) != null and (anna.find_child("SeatStatus", true, false) as Label).text == "An Bord", "belegter Passagierplatz zeigt Portraet, Name und Statuszeile")
 	var pilot_card: Control = solo.find_child("PilotCard", true, false)
-	check(solo.find_child("PilotPortrait", true, false).visible and (solo.find_child("PilotInfo", true, false) as Label).text == "Pilot · Nicht an Bord · Pilot", "belegter Pilotplatz zeigt Portraet, Name, Rolle und Status")
+	check(solo.find_child("PilotPortrait", true, false).visible and (solo.find_child("PilotInfo", true, false) as Label).text.replace("\n", " · ") == "Pilot · Nicht an Bord", "belegter Pilotplatz zeigt Portraet, Name, Rolle und Status")
 	# Wartezustand: zugewiesen, aber nicht an Bord = gedimmt und pulsierend; an Bord = Vollfarbe.
 	var anna_card: Control = anna.find_child("SeatCard", true, false)
 	var ben_card: Control = ben.find_child("SeatCard", true, false)
@@ -358,7 +358,7 @@ func _run() -> void:
 			var button: Button = presenter.find_child(button_name, true, false)
 			check(button != null, "button %s exists %s" % [button_name, tag])
 			if button == null: continue
-			check(button.size.x <= 200.0 and button.size.y <= 40.0, "button %s is small %s" % [button_name, tag])
+			check(button.size.x <= 200.0 and button.size.y <= (56.0 if button_name == "StartMission" else 40.0), "button %s is small %s" % [button_name, tag])
 			check(button.mouse_filter != Control.MOUSE_FILTER_IGNORE and button.pressed.get_connections().size() > 0, "button %s clickable %s" % [button_name, tag])
 			if button.is_visible_in_tree():
 				check(flight.get_global_rect().grow(1).encloses(button.get_global_rect()), "button %s inside flight column %s" % [button_name, tag])

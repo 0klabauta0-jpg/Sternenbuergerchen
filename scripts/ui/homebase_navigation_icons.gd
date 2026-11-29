@@ -29,6 +29,9 @@ const SVG_BODIES_NAV := {
 	# Leiste einklappen / ausklappen (Doppelpfeil), Charakterdetails (Karte mit Kopf)
 	"nav_collapse": '<path d="M11 6l-6 6 6 6"/><path d="M19 6l-6 6 6 6" stroke="#edbb6c"/>',
 	"nav_expand": '<path d="M13 6l6 6-6 6"/><path d="M5 6l6 6-6 6" stroke="#edbb6c"/>',
+	# Person dem Trupp zuweisen (Plus) / ist im gewaehlten Trupp (Haken)
+	"assign_add": '<path d="M12 5v14M5 12h14" stroke="#edbb6c"/>',
+	"assign_done": '<path d="M5 12.5l4.5 4.5L19 7" stroke="#edbb6c"/>',
 	"details": '<rect x="3" y="5" width="18" height="14" rx="1.5"/><circle cx="9" cy="11" r="2" stroke="#edbb6c"/><path d="M5.8 16.2c.6-1.6 5.8-1.6 6.4 0M14.5 10h4M14.5 14h4"/>',
 }
 static var _cache: Dictionary = {}

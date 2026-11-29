@@ -18,7 +18,7 @@ const CYAN := Color("29e1e7")
 const GOLD := Color("ffd348")
 const REFRESH_SECONDS: float = 0.25
 const HEADER_REFRESH_SECONDS: float = 0.5
-const EQUIPMENT_LABELS: Dictionary = {"suit": "Anzug", "light": "Leicht", "medium": "Mittel", "heavy": "Schwer", "rifle": "Sturmgewehr", "smg": "Maschinenpistole", "sniper": "Scharfschützengewehr", "rail_gun": "Railgun", "rocket_launcher": "Raketenwerfer", "medictool": "Sanitätsgerät", "none": "Keine"}
+const EQUIPMENT_LABELS: Dictionary = {"suit": "Anzug", "light": "Leicht", "medium": "Mittel", "heavy": "Schwer", "rifle": "Sturmgewehr", "smg": "Maschinenpistole", "sniper": "Scharfschützengewehr", "rail_gun": "Railgun", "rocket_launcher": "Raketenwerfer", "medictool": "Sanitätsgerät", "pistol": "Pistole", "none": "Keine"}
 const SHIP_BACKDROP_SCRIPT: GDScript = preload("res://scripts/meta/ship_context_backdrop.gd")
 # PC density, user decision 14.11.2026: mouse and keyboard sizes at 1920x1080.
 # Floors: no click target below 28 px, no body text below 14 px.
@@ -698,7 +698,8 @@ func _update_equipment_palette() -> void:
 func _build_flightdeck() -> void:
 	var content: VBoxContainer = _column("flight", "Flugdeck")
 	content.add_theme_constant_override("separation", 5)
-	var selection := HBoxContainer.new()
+	# Untereinander statt nebeneinander: beide Auswahlfelder bekommen die volle Spaltenbreite ("Flugdeck 1", "Entermesser 1" lesbar).
+	var selection := VBoxContainer.new()
 	selection.name = "FlightdeckSelection"
 	selection.add_theme_constant_override("separation", 10)
 	content.add_child(selection)
@@ -780,6 +781,7 @@ func _build_flightdeck() -> void:
 		THEME.style_command_button(button, "go" if button == _start else "neutral")
 		button.add_theme_font_size_override("font_size", DENSITY.nav_font)
 		button.clip_text = true
+	_start.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # volle Spaltenbreite, damit der Text ganz lesbar ist
 	_launch_reason = _label("Abflugbereitschaft wird geprüft …", 13, GOLD)
 	_launch_reason.name = "LaunchReadiness"
 	content.add_child(_launch_reason)
@@ -875,8 +877,9 @@ func _person_row(parent: Control, id: String, with_assign: bool) -> Dictionary:
 		inset.content_margin_top = DENSITY.card_name_padding_y
 		inset.content_margin_bottom = DENSITY.card_name_padding_y
 		focus.add_theme_stylebox_override(state, inset)
-	focus.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	focus.clip_text = true
+	# Name nie abschneiden: notfalls zweizeilig an der Wortgrenze.
+	focus.autowrap_mode = TextServer.AUTOWRAP_WORD
+	focus.clip_text = false
 	text.add_child(focus)
 	panel.call("forward_drag_from", focus)
 	focus.gui_input.connect(func(event: InputEvent): _person_input(event, panel))
@@ -887,19 +890,25 @@ func _person_row(parent: Control, id: String, with_assign: bool) -> Dictionary:
 	role.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text.add_child(role)
 	var status: Label = _label("", DENSITY.card_status_font, CYAN)
+	# Status und Ausruestung: je eine Zeile; passt sie nicht, bricht _refit_status an den Teilgrenzen um (nie nach "·" oder "/").
 	status.autowrap_mode = TextServer.AUTOWRAP_OFF
 	status.clip_text = true
-	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	status.resized.connect(func(): _refit_status(status))
 	text.add_child(status)
 	var badge := TextureRect.new()
 	badge.custom_minimum_size = Vector2(20, 20)
 	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.mouse_filter = Control.MOUSE_FILTER_PASS  # PASS statt IGNORE: sonst erscheint der Tooltip des Abzeichens nie
 	row.add_child(badge)
 	var action: Button
 	if with_assign:
-		action = _button("+", false)
+		action = _button("", false)
+		action.icon = NAV_ICONS.get_icon("assign_add")
+		action.expand_icon = true
+		action.add_theme_constant_override("icon_max_width", 18)
+		action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		action.custom_minimum_size = DENSITY.card_action_size
 		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(action)
@@ -1123,8 +1132,9 @@ func _update_roster(roster: Array) -> void:
 			_roster_list.move_child(item.root, live.size() - 1)
 		var action: Button = item.assign
 		action.disabled = not bool(unit.get("can_assign", false))
-		action.text = "✓" if String(unit.get("fireteam_id", "")) == _fireteam_id else "+"
-		action.tooltip_text = "Diesem Trupp zuweisen" if not action.disabled else String(unit.get("status", ""))
+		var in_team: bool = String(unit.get("fireteam_id", "")) == _fireteam_id
+		action.icon = NAV_ICONS.get_icon("assign_done" if in_team else "assign_add")
+		action.tooltip_text = "Gehört schon zu diesem Trupp" if in_team else ("Diesem Trupp zuweisen" if not action.disabled else String(unit.get("status", "")))
 	for key in _rows.keys():
 		if not live.has(key):
 			Dictionary(_rows[key]).root.queue_free()
@@ -1140,6 +1150,27 @@ func _filter_rows() -> void:
 		var root_control: Control = item.root
 		var focus: Button = item.focus
 		root_control.visible = query.is_empty() or focus.text.to_lower().contains(query)
+
+
+## Jede Gruppe (Status: "An Bord · Pilot", Ausruestung: "Anzug / Pistole") steht in einer Zeile, wenn sie passt;
+## sonst bekommt jedes Teil eine eigene Zeile. So hängt nie ein Trennzeichen am Zeilenende oder -anfang.
+func _refit_status(label: Label) -> void:
+	var groups: Array = Array(label.get_meta("fit_groups", []))
+	var font: Font = label.get_theme_font("font")
+	var font_size: int = label.get_theme_font_size("font_size")
+	var width: float = label.size.x
+	var lines: PackedStringArray = PackedStringArray()
+	for group_variant in groups:
+		var group: Dictionary = Dictionary(group_variant)
+		var parts: PackedStringArray = PackedStringArray(group.parts)
+		var joined: String = String(group.sep).join(parts)
+		if width <= 0.0 or font.get_string_size(joined, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width:
+			lines.append(joined)
+		else:
+			lines.append_array(parts)
+	var wanted: String = "\n".join(lines)
+	if label.text != wanted:
+		label.text = wanted
 
 
 func _fill_person(row: Dictionary, unit: Dictionary) -> void:
@@ -1166,9 +1197,30 @@ func _fill_person(row: Dictionary, unit: Dictionary) -> void:
 	role.tooltip_text = role.text
 	var status: Label = row.status
 	var loadout: Dictionary = Dictionary(unit.get("loadout", {}))
-	status.text = "%s · %s / %s" % [String(unit.get("status", "")), String(EQUIPMENT_LABELS.get(String(loadout.get("armor","")),"")), String(EQUIPMENT_LABELS.get(String(loadout.get("weapon_1","")),""))] if not unit.is_empty() else ""
-	status.tooltip_text = status.text
-	panel.tooltip_text = "%s · %s" % [String(unit.get("name", "Freier Platz")), status.text]
+	# Zweite Zeile nur mit den belegten Teilen ("Anzug / Pistole", "Anzug"): kein haengendes " /" mehr, nichts wird abgeschnitten.
+	var gear_parts: PackedStringArray = PackedStringArray()
+	for gear_key in ["armor", "weapon_1"]:
+		var gear_label: String = String(EQUIPMENT_LABELS.get(String(loadout.get(gear_key, "")), ""))
+		if not gear_label.is_empty() and gear_label != "Keine":
+			gear_parts.append(gear_label)
+	var status_text: String = String(unit.get("status", ""))
+	var gear_text: String = " / ".join(gear_parts)
+	var status_groups: Array = []
+	if not unit.is_empty():
+		# Teile, die schon als Rolle darueber stehen ("Pilot"), nicht noch einmal im Status zeigen.
+		var status_parts: PackedStringArray = PackedStringArray()
+		for status_part in status_text.split(" · ", false):
+			if status_part != role.text and not status_parts.has(status_part):
+				status_parts.append(status_part)
+		if not status_parts.is_empty():
+			status_groups.append({"parts": status_parts, "sep": " · "})
+		if not gear_parts.is_empty():
+			status_groups.append({"parts": gear_parts, "sep": " / "})
+	status.set_meta("fit_groups", status_groups)
+	_refit_status(status)
+	var status_flat: String = " · ".join(PackedStringArray([status_text, gear_text]) if not status_text.is_empty() and not gear_text.is_empty() else PackedStringArray([status_text + gear_text])) if not unit.is_empty() else ""
+	status.tooltip_text = status_flat
+	panel.tooltip_text = "%s · %s" % [String(unit.get("name", "Freier Platz")), status_flat]
 	panel.custom_minimum_size.y = DENSITY.card_empty_min_height if unit.is_empty() else DENSITY.card_min_height
 	panel.set("drag_payload", {"type": "homebase_unit_card", "unit_id": String(unit.get("id", "")), "source_context": "operations" if row.assign != null else "team", "label": String(unit.get("name", ""))} if not unit.is_empty() else {})
 	var badges: Array = Array(unit.get("badges", []))
@@ -1177,7 +1229,7 @@ func _fill_person(row: Dictionary, unit: Dictionary) -> void:
 	if not badges.is_empty():
 		var badge_data: Dictionary = Dictionary(badges[0])
 		_set_texture(badge, BADGES.get_badge_asset_path(String(badge_data.get("badge_id", ""))))
-		badge.tooltip_text = BADGES.format_badge_tooltip(badge_data)
+		badge.tooltip_text = "Eignungsabzeichen · " + BADGES.format_badge_tooltip(badge_data)
 	var selected: bool = not unit.is_empty() and String(unit.get("id", "")) == _focused_id
 	if not panel.has_meta("operations_selected") or bool(panel.get_meta("operations_selected")) != selected:
 		panel.add_theme_stylebox_override("panel", _card_style(Color("173d49"), GOLD if selected else Color("28515e")))
@@ -1405,7 +1457,7 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 	_launch_reason.text = launch_message
 	_launch_reason.add_theme_color_override("font_color", GOLD if _start.disabled else CYAN)
 	_start.tooltip_text = launch_message
-	_start.text = "Abheben · Mondorbit" if space_route else "Einsatz starten  ›"
+	_start.text = "Abheben\nMondorbit" if space_route else "Einsatz starten  ›"
 	# A location catalogue also exists in ordinary Skirmish. Only the active
 	# orbital-route projection changes its selector and launch requirements.
 	_mission_selector.visible = not space_route
@@ -1741,6 +1793,12 @@ func _compact_rows(compact: bool) -> void:
 		var item: Dictionary = item_variant
 		(item.text as Control).custom_minimum_size.x = 40.0 if compact else 100.0
 		(item.badge as Control).custom_minimum_size.x = 0.0 if compact else 20.0
+		if item.assign != null:
+			(item.assign as Control).custom_minimum_size.x = 30.0 if compact else float(DENSITY.card_action_size.x)
+		# Engere Abstaende in der schmalen Flugdeck-Spalte: mehr Breite fuer den Text (Name, Rolle, Status in einer Zeile).
+		var card_row: Node = (item.root as Control).get_child(0) if (item.root as Control).get_child_count() > 0 else null
+		if card_row is BoxContainer:
+			(card_row as BoxContainer).add_theme_constant_override("separation", 4 if compact else 9)
 
 
 func _open_base_management(section: String) -> void:
