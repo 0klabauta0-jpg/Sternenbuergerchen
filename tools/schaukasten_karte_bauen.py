@@ -38,7 +38,20 @@ UMLAND_U = (-88.0, 136.0)
 UMLAND_W = (-90.0, 126.0)
 
 # Bildraum-Rechtecke (u0, u1, w0, w1)
-MASSIV = (1.0, 15.0, 19.5, 30.5)      # A2 Runde 3: um gut einen Ring groesser (war 2..14, 21..29): aeussere Ringe = Halde
+# A4 Schritt 1: Massiv mit Landeplateau (23 x 20 im Bildraum, ragt ueber den Kern hinaus), Stufe T = 16, fuenf Ringe nach Entwurf A
+# (plan-massive-a4-20261129.md): 1 Halde aussen (rund 0,15 T), 2 Halde innen (rund 0,35 T), 3 Wandkrone (T - 1), 4 Randfeld (T, begehbar,
+# Sichtsperre, Deckung 25), ab 5 Oberseite (T, begehbar, keine Sichtsperre). Kein Aufgang. Kleines Kulisse-Massiv (T = 13): nur Ringe 1 und 2,
+# der Rest gesperrt und sichtsperrend auf Stufe T. Die Umland-Bloecke sind ebenfalls Kulisse-Massive (T 13 oder 16).
+MASSIV = (-10.0, 13.0, 16.0, 36.0)
+MASSIV_T = 16
+KULISSE = (36.0, 46.0, 23.0, 33.0)
+KULISSE_T = 13
+UMLAND_T = (13, 16)
+HALDE_AUSSEN = 0.15
+HALDE_INNEN = 0.35
+RANDFELD_DECKUNG = 25
+LAND_MIN_RING = 7                      # wie scripts/terrain/massif_layout.gd (LAND_MIN_RING, LAND_MIN_FIELDS; Festlegung nach A4 Schritt 0)
+LAND_MIN_FELDER = 7
 HOEHE = (34.0, 43.0, 10.0, 16.0)
 HOEHE_AUFGANG_U = 38.5
 HOEHE_AUFGANG_BREITE = 1          # Felder links/rechts der Mitte -> 3 breit
@@ -132,6 +145,75 @@ def kompakt(f):
         if f[k] != v:
             e[k] = f[k]
     return e
+
+
+def runde(x):
+    return int(math.floor(x + 0.5))
+
+
+def ringe(zellen):
+    """Ring je Feld der Hochflaeche: 1 = hat einen Nachbarn ausserhalb (oder ohne Feld), dann nach innen (Hexabstand)."""
+    ring = {}
+    schlange = deque()
+    for c in zellen:
+        if any((c[0] + d[0], c[1] + d[1]) not in zellen for d in DIRS):
+            ring[c] = 1
+            schlange.append(c)
+    while schlange:
+        c = schlange.popleft()
+        for d in DIRS:
+            n = (c[0] + d[0], c[1] + d[1])
+            if n in zellen and n not in ring:
+                ring[n] = ring[c] + 1
+                schlange.append(n)
+    return ring
+
+
+def massiv_setzen(felder, zellen, t, landeplateau):
+    """Schreibt ein Massiv der Stufe t in die Felder (Ringe wie massif_layout.gd). landeplateau: Randfeld und Oberseite begehbar
+    (Wandkrone t - 1), sonst Kulisse (ab Ring 3 alles gesperrt auf Stufe t)."""
+    ring = ringe(zellen)
+    for c, k in ring.items():
+        f = felder[c]
+        f.update({"surface_type": "rock", "walkable": False, "blocks_los": True, "cover_value": 55, "height_level": t})
+        if k == 1:
+            f["height_level"] = runde(HALDE_AUSSEN * t)
+        elif k == 2:
+            f["height_level"] = runde(HALDE_INNEN * t)
+        elif landeplateau and k == 3:
+            f["height_level"] = t - 1
+        elif landeplateau and k == 4:
+            f.update({"walkable": True, "cover_value": RANDFELD_DECKUNG})
+        elif landeplateau and k >= 5:
+            f.update({"walkable": True, "blocks_los": False, "cover_value": 0})
+    return ring
+
+
+def landeflaechen(ring):
+    """Landemitten (Oberseite, Ring >= LAND_MIN_RING) und ihre zusammenhaengenden Gruppen (Feldzahlen)."""
+    mitten = {c for c, k in ring.items() if k >= LAND_MIN_RING}
+    gesehen = set()
+    gruppen = []
+    for c0 in sorted(mitten):
+        if c0 in gesehen:
+            continue
+        gesehen.add(c0)
+        schlange = deque([c0])
+        n = 0
+        while schlange:
+            c = schlange.popleft()
+            n += 1
+            for d in DIRS:
+                m = (c[0] + d[0], c[1] + d[1])
+                if m in mitten and m not in gesehen:
+                    gesehen.add(m)
+                    schlange.append(m)
+        gruppen.append(n)
+    return mitten, gruppen
+
+
+def rect_abstand(u, w, rect):
+    return max(rect[0] - u, u - rect[1], rect[2] - w, w - rect[3])
 
 
 def lade_katalog():
@@ -285,14 +367,21 @@ def baue():
         if dist_polyline(p, STRASSE[0]) < STRASSE[1] * 0.5:
             f["surface_type"] = "road"
 
-    # 1 Massiv: Stufe 4, nicht begehbar, Sichtsperre
-    massiv_felder = []
-    for (q, r) in kern:
-        f = felder[(q, r)]
+    # 1 Massiv mit Landeplateau (T = 16) und 1b kleines Kulisse-Massiv (T = 13): Ringe nach Entwurf A (siehe oben)
+    massiv_zellen = set()
+    kulisse_zellen = set()
+    for (q, r) in felder:
         u, w = uw(q, r)
         if in_rect(u, w, MASSIV):
-            f.update({"height_level": 4, "surface_type": "rock", "walkable": False, "blocks_los": True, "cover_value": 55})
-            massiv_felder.append((q, r))
+            massiv_zellen.add((q, r))
+        elif in_rect(u, w, KULISSE):
+            kulisse_zellen.add((q, r))
+    ring_massiv = massiv_setzen(felder, massiv_zellen, MASSIV_T, True)
+    ring_kulisse = massiv_setzen(felder, kulisse_zellen, KULISSE_T, False)
+    massiv_felder = sorted(massiv_zellen)
+    mitten, land_gruppen = landeflaechen(ring_massiv)
+    assert land_gruppen and max(land_gruppen) >= LAND_MIN_FELDER, "Massiv ohne Landeflaeche: %s" % (land_gruppen,)
+    assert not landeflaechen(ring_kulisse)[1] or max(landeflaechen(ring_kulisse)[1]) < LAND_MIN_FELDER
 
     # 2 bespielbare Hoehe: Stufe 2, Aufgang ueber Rampenfelder (Aufwaertsrichtung 2 = im Bild nach oben)
     hoehe_felder = []
@@ -378,20 +467,40 @@ def baue():
         d = zufall(iu + 1, iw + 1, salz)
         return (a * (1 - fu) + b * fu) * (1 - fw) + (c * (1 - fu) + d * fu) * fw
 
-    umland_bloecke = 0
+    # A4: Umland-Bloecke sind Kulisse-Massive (T = 13 oder 16, Ringe 1 und 2 als Halde, Rest gesperrt); je zusammenhaengende
+    # Flaeche eine Stufe. Mindestens 5 Felder Abstand zum grossen Massiv und zum Kulisse-Massiv (sonst wuerden sie sich verbinden).
+    umland_zellen = set()
     for (q, r), f in felder.items():
-        if (q, r) in kern:
+        if (q, r) in kern or (q, r) in massiv_zellen:
             continue
         u, w = uw(q, r)
         abstand = max(-u, u - U_MAX, -w, w - W_MAX)
         if abstand < 3.0:
             continue
+        if rect_abstand(u, w, MASSIV) < 5.0 or rect_abstand(u, w, KULISSE) < 5.0:
+            continue
         masse = 0.68 * glatt(u, w, 18.0, 31) + 0.32 * glatt(u, w, 8.0, 37)
         schlucht = abs(glatt(u, w, 13.0, 41) - 0.5)
         if masse > 0.50 and schlucht > 0.07:
-            stufe = 3 + int(2.0 * glatt(u, w, 30.0, 43) > 1.0)
-            f.update({"height_level": stufe, "surface_type": "rock", "walkable": False, "blocks_los": True, "cover_value": 55})
-            umland_bloecke += 1
+            umland_zellen.add((q, r))
+    umland_bloecke = len(umland_zellen)
+    rest = set(umland_zellen)
+    umland_massive = 0
+    while rest:
+        start = min(rest)
+        comp = {start}
+        schlange = deque([start])
+        while schlange:
+            c = schlange.popleft()
+            for d in DIRS:
+                n = (c[0] + d[0], c[1] + d[1])
+                if n in rest and n not in comp:
+                    comp.add(n)
+                    schlange.append(n)
+        rest -= comp
+        t = UMLAND_T[1] if zufall(start[0], start[1], 43) > 0.5 else UMLAND_T[0]
+        massiv_setzen(felder, comp, t, False)
+        umland_massive += 1
 
     # Erreichbarkeit pruefen: vom Pad zur Hoehe, kein Massiv betretbar, Aufgang begehbar
     pad_feld = uw_to_cell(*PAD_MITTE)
@@ -399,8 +508,15 @@ def baue():
     oben = [c for c in hoehe_felder if felder[c]["walkable"] and felder[c]["height_level"] == 2]
     assert any(c in ok for c in oben), "Hoehe nicht erreichbar"
     assert not any(c in ok for c in massiv_felder), "Massiv erreichbar"
+    assert not any(c in ok for c in kulisse_zellen), "Kulisse-Massiv erreichbar"
     for c in aufgang:
         assert c in ok, "Aufgang nicht begehbar: %s" % (c,)
+    # A4: die Oberseite ist begehbar, aber vom Boden aus ohne Weg: alle begehbaren Felder des Massivs haengen unter sich zusammen
+    oben = [c for c in massiv_zellen if felder[c]["walkable"]]
+    assert len(oben) == sum(1 for k in ring_massiv.values() if k >= 4), "Randfeld/Oberseite nicht begehbar"
+    erreicht_oben = erreichbar(felder, oben[0])
+    assert all(c in erreicht_oben for c in oben), "Oberseite zerfaellt in Teile"
+    assert not any(c in erreicht_oben for c in ok), "Boden und Oberseite haengen zusammen"
 
     # Ausgabe, Felder wie die Satellitenkarte sortiert
     reihenfolge = sorted(felder, key=lambda c: (c[1], c[0]))
@@ -427,6 +543,8 @@ def baue():
                 "zweck": "Aussehen des Gelaendes (Paket A1), kein Einsatz, in keinem Menue",
                 "rahmen": "Bildraum u/w bei Gierung 45 Grad, siehe tools/schaukasten_karte_bauen.py",
                 "massiv": list(MASSIV), "hoehe": list(HOEHE), "aufgang_u": HOEHE_AUFGANG_U,
+                "massiv_stufe": MASSIV_T, "kulisse": list(KULISSE), "kulisse_stufe": KULISSE_T,
+                "massiv_landeflaeche_felder": max(land_gruppen), "umland_massive": umland_massive,
             },
             "building_authoring": {"base_tiles": basis, "next_id": 2, "schema_version": 1},
             "props": [prop],
@@ -439,7 +557,8 @@ def baue():
         json.dump(karte, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
     info = {
-        "felder": len(felder), "massiv": len(massiv_felder), "hoehe": len(hoehe_felder), "aufgang": len(aufgang),
+        "felder": len(felder), "massiv": len(massiv_felder), "land_gruppen": land_gruppen, "kulisse": len(kulisse_zellen),
+        "umland_massive": umland_massive, "hoehe": len(hoehe_felder), "aufgang": len(aufgang),
         "gebaeude_felder": len(reserviert), "objekte": len(objekte), "kern_felder": len(kern), "umland_blockfelder": umland_bloecke, "pad_feld": pad_feld, "spitze": spitze,
     }
     return felder, info

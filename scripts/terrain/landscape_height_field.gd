@@ -26,6 +26,7 @@ extends RefCounted
 
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
+const LAYOUT = preload("res://scripts/terrain/massif_layout.gd")
 
 ## Schalter "Gelaende: Landschaft / Hexfelder". Vorgabe AUS. Umgebungsvariable (nur Pruefer/Aufnahmen) geht vor.
 const ENV_SWITCH := "SB_GELAENDE_LANDSCHAFT"
@@ -64,13 +65,17 @@ const ROCK_SHAPE := 0.15
 ## MASSIF_SCALE), die Oberkante in Bloecke gebrochen (Zellenrauschen statt weichem Rauschen: je Zelle ein fester Versatz,
 ## an den Zellgrenzen Kerben), die Wand bekommt Absaetze, oben liegt eine fast ebene Platte mit Plattenfugen.
 ## Fuer Massivfelder gibt es keine feste Regel (sie sind nicht begehbar).
+## Paket A4 Schritt 1: Massiv und Oberseite kommen aus massif_layout.gd (Ringe, umschlossene begehbare Oberseite); die Hoehe der Karte
+## wird 1:1 gezeichnet (MASSIF_SCALE 1,0, vorher 2,2), die Wandkrone buendig auf der Oberseitenstufe T, die Halde (Ring 1/2) hat ihre
+## Hoehen in den Kartendaten (kein Absenken mehr hier). Die Oberseite (F_MASSIF_TOP) bekommt Platten/Farbe/Relief wie die A2-Hochflaeche,
+## aber die feste Regel (Kernkreis exakt T * Hoehenschritt) gilt dort voll; auf Landeflaechen ist der Plattenversatz hoechstens 0,05.
 const F_MASSIF_MIN_LEVEL := 2.0
-const MASSIF_SCALE := 2.2              # Runde 7 (R1-R6 1,6): Wand etwa halb so hoch wie die Platte tief (Zielbild)
+const MASSIF_SCALE := 1.0
 ## Runde 7: Kante am Massiv aus einem staerker geglaetteten Stufenbild (Mittel ueber 5 Punkte im Abstand MASSIF_BLUR):
 ## die Sechseck-Zacken (Ringe im Abstand eines Feldes) verschwinden, Formen ab ~2 Feldern bleiben. Dazu ein grosser,
 ## langsamer Versatz der Kante (runder, wulstiger Umriss mit wenigen grossen Vorspruengen).
 const MASSIF_BLUR := 0.55
-const MASSIF_WARP := 0.35               # Runde 8 (R7 0,55): Oberkante ruhiger
+const MASSIF_WARP := 0.35             # Runde 8 (R7 0,55): Oberkante ruhiger
 const MASSIF_WARP_FREQ := 0.22
 ## Runde 4 (Stellschraube 1): Wand breiter fuer sichtbare Absaetze (R1 0,42, R2/R3 0,36), groessere Bloecke (R1-3 0,85),
 ## kaum Kerben (R1-3 0,16: Kante wirkte ausgefranst), zwei breite Absaetze statt drei schmaler (R1-3: 3 / 0,32).
@@ -85,6 +90,10 @@ const PLATE_FREQ := 0.32                # Platten oben etwa 3 Felder
 const PLATE_STEP := 0.13               # Hoehenversatz je Platte (Runde 8; R7 0,08, R1-R6 0,05)
 const PLATE_BEVEL := 0.07              # Runde 8: Plattenrand leicht abgerundet (Absenkung an der Fuge)
 const MASSIF_TOP_RELIEF := 0.25         # Anteil des Felsreliefs, der oben auf dem Massiv bleibt
+## A4: auf Landeflaechen (Oberseite, Ring >= LAND_MIN_RING - LAND_MARGIN) Plattenversatz hoechstens 0,05 und kaum Kleinrelief.
+const PLATE_STEP_LAND := 0.035
+const PLATE_BEVEL_LAND := 0.0
+const LAND_RELIEF := 0.25               # Anteil des Kleinreliefs (Bodenwellen, Felsform), der auf Landeflaechen bleibt
 ## Paket A2 Stellschraube 3 (Runde 2): Schuttfuss. Hoeherer, breiterer Hangfuss am Massiv; dazu ein Bild "Schuttfuss"
 ## (je Feld 1 am Massiv, 0,55 im zweiten, 0,15 im dritten Ring, weich wie die Flaggenbilder) fuer Farbe und Rinnen im
 ## Bodenshader (CUSTOM0.w, siehe landscape_chunk_mesh.gd). Begehbare Felder bleiben eben (feste Regel).
@@ -93,11 +102,10 @@ const MASSIF_TALUS_WIDTH := 0.14        # (R2/R3 0,30)
 const APRON_RINGS := [0.0, 1.0, 0.55, 0.15]   # Index = Abstand in Feldern zum naechsten Massivfeld (0 = Massiv selbst)
 ## Paket A2 Runde 3 (Stellschraube 3, Vorschlag der Leitung): Die aeusseren Feldringe eines Massivs sind selbst gesperrt und
 ## ohne feste Regel - dort laeuft eine echte schraege Halde von der Wand bis auf Bodenhoehe aus, die Wand steht weiter innen.
-## HALDE_SHARE[k] = gezeichnete Hoehe des Rings k+1 als Anteil zwischen Boden (tiefster Nicht-Massiv-Nachbar) und Massiv.
-## Kanten Boden-Halde und Halde-Halde zaehlen im Bild "Fels" nicht als Wand (weicher Hang), nur Halde-Kern ist Wand.
-## Ein Massiv braucht dafuer mindestens 2 + 2 * Ringe Felder Breite, sonst bleibt nur Halde.
-const HALDE_SHARE := [0.15, 0.35]       # Runde 8 (R7 0,08/0,20): breiter, hoeher Schuttfuss, bei 34/120 lesbar
-const MASSIF_GULLY_CUT := 0.75          # Runde 3 (Stellschraube 1): Anteil der feinen Rillen, der am Massiv wegfaellt
+## A4: die Haldenhoehen (Ring 1: 0,15 T, Ring 2: 0,35 T) stehen jetzt in den Kartendaten (massif_layout.gd halde_level); Ring nur von
+## der tieferen (aeusseren) Seite gezaehlt. Kanten Boden-Halde und Halde-Halde zaehlen im Bild "Fels" nicht als Wand (weicher Hang),
+## nur Halde innen - Wandkrone ist Wand. Ein Massiv braucht mindestens 2 + 2 Ringe Felder Breite, sonst bleibt nur Halde.
+const MASSIF_GULLY_CUT := 0.75         # Runde 3 (Stellschraube 1): Anteil der feinen Rillen, der am Massiv wegfaellt
 
 const F_EXISTS := 1
 const F_WALK := 2
@@ -106,6 +114,9 @@ const F_SAND := 8
 const F_UNWALK := 16
 const F_PAD := 32
 const F_MASSIF := 64
+## Paket A4: Oberseite eines Massivs (Randfeld + Oberseite, umschlossen, begehbar) und Landeflaeche (Landemitten + Rumpfrand).
+const F_MASSIF_TOP := 128
+const F_LAND := 256
 const RAMP_NONE := 255
 const RAMP_BAD := 254
 ## Paket L4: Rand ausserhalb der Karte, in dem die Tabellen weiterlaufen (Felder ohne Karte tragen die Standhoehe des
@@ -137,7 +148,7 @@ var _vis := PackedFloat32Array()
 ## Paket A2: Schuttfuss je Feld (APRON_RINGS nach Abstand zum Massiv).
 var _apr := PackedFloat32Array()
 var _stand_ext := PackedFloat32Array()
-var _flags := PackedByteArray()
+var _flags := PackedInt32Array()
 var _ramp := PackedByteArray()
 var _wall := PackedByteArray()
 var _hdiff := PackedByteArray()
@@ -151,6 +162,8 @@ var _vwall := PackedByteArray()
 var _vsoft := PackedByteArray()
 var _halde := PackedByteArray()
 var _explicit := PackedByteArray()
+## Paket A4: Einteilung der Massive (massif_layout.gd), fuer Pruefer und Kulisse.
+var _layout = null
 var _tiles: Array = []
 var _noise: FastNoiseLite
 var _cell_value: FastNoiseLite
@@ -187,6 +200,10 @@ class Region:
 	var c_unwalk := PackedFloat32Array()
 	var c_massif := PackedFloat32Array()
 	var c_apron := PackedFloat32Array()
+	var c_top := PackedFloat32Array()
+	var c_land := PackedFloat32Array()
+	var has_top := false
+	var has_land := false
 	var has_apron := false
 	var has_massif := false
 	var has_wall := false
@@ -314,7 +331,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_stand.resize(count)
 	_vis = PackedFloat32Array()
 	_vis.resize(count)
-	_flags = PackedByteArray()
+	_flags = PackedInt32Array()
 	_flags.resize(count)
 	_ramp = PackedByteArray()
 	_ramp.resize(count)
@@ -329,6 +346,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_vwall.resize(count)
 	_vsoft = PackedByteArray()
 	_vsoft.resize(count)
+	_layout = null
 	_halde = PackedByteArray()
 	_halde.resize(count)
 	_explicit = PackedByteArray()
@@ -361,10 +379,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 			flags |= F_UNWALK
 		if surface == "road" or object_id == "glut_bridge_deck" or object_id == "frontier_scene_solid" or flat_cells.has(cell):
 			flags |= F_FLAT
-		# Paket A2: Massiv (nicht begehbar, Sichtsperre, kein Objekt, nicht eben, ab Stufe 2) wird hoeher gezeichnet.
-		if (flags & (F_WALK | F_FLAT)) == 0 and object_id == "" and bool(tile.blocks_los) and stand >= F_MASSIF_MIN_LEVEL:
-			flags |= F_MASSIF
-			_vis[i] = snappedf(stand * MASSIF_SCALE, 0.25)   # Raster 0,25 wie die Stufenliste je Ladestueck
+		# Paket A4: Massiv und Oberseite setzt _apply_layout (massif_layout.gd) nach dieser Schleife.
 		max_level = maxf(max_level, _vis[i])
 		# Paket L3: Gebaeude- und Padfelder (ohne Strassen und Bruecken) bekommen im Shader einen Staubrand.
 		if object_id == "frontier_scene_solid" or (flat_cells.has(cell) and surface != "road" and object_id != "glut_bridge_deck"):
@@ -378,7 +393,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 				_ramp[i] = int(tile.ramp_direction) if TILE.is_explicit_ramp(tile) else RAMP_BAD
 	if not tiles.is_empty():
 		plane_rect = Rect2(px_min, pz_min, px_max - px_min, pz_max - pz_min)
-	_fill_halde()
+	_apply_layout(LAYOUT.compute(tiles, flat_cells))
 	if ext_on:
 		_fill_ext_stand()
 	_fill_apron()
@@ -419,6 +434,10 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 						if not halde_edge:
 							_vwall[i] |= bit
 							_vwall[j] |= back
+					continue
+				# Paket A4: Wandkrone (Daten T - 1, gezeichnet T) und Randfeld/Kern liegen gezeichnet gleich hoch: keine Kante.
+				if exists_j and (_flags[i] & (F_MASSIF | F_MASSIF_TOP)) != 0 and (_flags[j] & (F_MASSIF | F_MASSIF_TOP)) != 0 \
+						and is_equal_approx(_vis[i], _vis[j]):
 					continue
 				var passable := exists_j and _passable(i, j, d)
 				_hdiff[i] |= bit
@@ -473,60 +492,34 @@ func _fill_ext_stand() -> void:
 			queue.append(j)
 
 
-## Paket A2 Runde 3: Haldenringe am Rand jedes Massivs (Breitensuche von den Massivfeldern mit Nicht-Massiv-Nachbarn).
-func _fill_halde() -> void:
-	var rings := HALDE_SHARE.size()
-	if rings <= 0:
-		return
-	var count := _w * _h
-	var low := PackedFloat32Array()
-	low.resize(count)
-	var queue := PackedInt32Array()
-	for i in count:
-		if (_flags[i] & F_MASSIF) == 0:
+## Paket A4: Massive und Oberseiten aus der Einteilung (massif_layout.gd) in die Tabellen schreiben. Ring 1/2 = Halde (Hoehe aus den
+## Kartendaten), Ring 3 und Kern = Massiv, auf die Oberseitenstufe T gezeichnet (Wandkrone buendig); Randfeld/Oberseite = F_MASSIF_TOP;
+## Landeflaeche = F_LAND.
+func _apply_layout(layout) -> void:
+	_layout = layout
+	for cell: Vector2i in layout.cells:
+		var i := _index(cell.x, cell.y)
+		if i < 0:
 			continue
-		var q := i % _w
-		var r := i / _w
-		var lowest := INF
-		for d in range(6):
-			var dir: Vector2i = HEX.DIRECTIONS[d]
-			var nq: int = q + dir.x
-			var nr: int = r + dir.y
-			if nq < 0 or nr < 0 or nq >= _w or nr >= _h:
-				continue
-			var j := nr * _w + nq
-			if (_flags[j] & F_EXISTS) != 0 and (_flags[j] & F_MASSIF) == 0:
-				lowest = minf(lowest, _stand[j])
-		if is_finite(lowest):
-			_halde[i] = 1
-			low[i] = lowest
-			queue.append(i)
-	var head := 0
-	while head < queue.size():
-		var i: int = queue[head]
-		head += 1
-		if _halde[i] >= rings:
-			continue
-		var q := i % _w
-		var r := i / _w
-		for d in range(6):
-			var dir: Vector2i = HEX.DIRECTIONS[d]
-			var nq: int = q + dir.x
-			var nr: int = r + dir.y
-			if nq < 0 or nr < 0 or nq >= _w or nr >= _h:
-				continue
-			var j := nr * _w + nq
-			if (_flags[j] & F_MASSIF) == 0 or _halde[j] != 0:
-				continue
-			_halde[j] = _halde[i] + 1
-			low[j] = low[i]
-			queue.append(j)
-	for i in count:
-		var k: int = _halde[i]
-		if k == 0:
-			continue
-		var share: float = float(HALDE_SHARE[k - 1])
-		_vis[i] = maxf(low[i], snappedf(low[i] + (_vis[i] - low[i]) * share, 0.25))
+		var kind: int = layout.kind_at(cell)
+		if kind >= LAYOUT.K_EDGE:
+			_flags[i] |= F_MASSIF_TOP
+		else:
+			_flags[i] |= F_MASSIF
+			if kind <= LAYOUT.K_HALDE_IN:
+				_halde[i] = kind
+				_vis[i] = snappedf(_stand[i] * MASSIF_SCALE, 0.25)   # Raster 0,25 wie die Stufenliste je Ladestueck
+			else:
+				var m: Dictionary = layout.massifs[layout.massif_at(cell)]
+				_vis[i] = snappedf(float(m["top_level"]) * MASSIF_SCALE, 0.25)
+		if layout.land_at(cell) != 0:
+			_flags[i] |= F_LAND
+		max_level = maxf(max_level, _vis[i])
+
+
+## Einteilung der Massive (massif_layout.gd) dieser Karte.
+func massif_layout():
+	return _layout
 
 
 ## Schuttfuss-Wert des Feldes (APRON_RINGS, Halde = 1). Fuer das Geroell am Auslauf.
@@ -857,6 +850,8 @@ func _build_region(chunk: Vector2i) -> Region:
 	var any_sand := false
 	var any_unwalk := false
 	var any_massif := false
+	var any_top := false
+	var any_land := false
 	var any_apron := false
 	var any_hdiff := false
 	for cz in range(rg.cz0, cz1 + 1):
@@ -880,6 +875,8 @@ func _build_region(chunk: Vector2i) -> Region:
 					any_sand = any_sand or (fl & F_SAND) != 0
 					any_unwalk = any_unwalk or (fl & F_UNWALK) != 0
 					any_massif = any_massif or (fl & F_MASSIF) != 0
+					any_top = any_top or (fl & F_MASSIF_TOP) != 0
+					any_land = any_land or (fl & F_LAND) != 0
 					any_apron = any_apron or _apr[i] > 0.0
 				levels[snappedf(s, 0.25)] = true
 			for entry: Array in table["edges"]:
@@ -922,6 +919,10 @@ func _build_region(chunk: Vector2i) -> Region:
 	rg.c_unwalk = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_UNWALK) if any_unwalk else PackedFloat32Array()
 	rg.has_massif = any_massif
 	rg.c_massif = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_MASSIF) if any_massif else PackedFloat32Array()
+	rg.has_top = any_top
+	rg.c_top = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_MASSIF_TOP) if any_top else PackedFloat32Array()
+	rg.has_land = any_land
+	rg.c_land = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_LAND) if any_land else PackedFloat32Array()
 	rg.has_apron = any_apron
 	if any_apron:
 		rg.c_apron.resize(cells)
@@ -1120,24 +1121,37 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 	var flat_k := 1.0 - eb
 	if micro and flat_k > 0.0:
 		var relief := BUMP * _noise.get_noise_2d(x * 2.2 + 3.3, z * 2.2 + 4.4)
+		# Paket A4: Oberseite (begehbar, F_MASSIF_TOP) und Landeflaeche (F_LAND) als weiche Anteile aus den groben Flaggenbildern.
+		var tz := 0.0
+		var lz := 0.0
+		if rg.has_top:
+			tz = smoothstep(0.02, 0.25, rg.coarse(rg.c_top, x, z))
+			if rg.has_land:
+				lz = smoothstep(0.05, 0.6, rg.coarse(rg.c_land, x, z))
+		var land_k := lerpf(1.0, LAND_RELIEF, lz)
+		relief *= land_k
 		if rg.has_sand:
 			var sand := rg.coarse(rg.c_sand, x, z)
 			if sand > 0.01:
 				var phase := (x * 0.8 + z * 0.6) * 9.0 + 3.0 * _noise.get_noise_2d(x * 0.35 + 12.0, z * 0.35 - 4.0)
 				relief += DUNE * sand * sin(phase)
+		var unwalk := 0.0
 		if rg.has_unwalk:
-			var unwalk := rg.coarse(rg.c_unwalk, x, z)
-			if unwalk > 0.01:
-				# Paket A2: oben auf dem Massiv fast eben (wenig Relief), dafuer Platten mit kleinem Versatz (Fugen).
-				relief += ROCK_SHAPE * unwalk * lerpf(1.0, MASSIF_TOP_RELIEF, mz) * (0.5 + 0.5 * _noise.get_noise_2d(x * 1.1 - 9.0, z * 1.1 + 2.0))
-				if mz > 0.0:
-					var pc: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(x, z)))
-					var pi := _index(pc.x, pc.y)
-					if pi >= 0 and _halde[pi] == 0:
-						relief += PLATE_STEP * mz * _plate.get_noise_2d(x, z)
-						# Runde 8: gerundete, abgetreppte Schollenkante (an der Fuge leicht abgesenkt).
-						var pg := _plate_edge.get_noise_2d(x, z) + 1.0
-						relief -= PLATE_BEVEL * mz * (1.0 - smoothstep(0.0, 0.22, pg))
+			unwalk = rg.coarse(rg.c_unwalk, x, z)
+		var rock := maxf(unwalk, tz)
+		if rock > 0.01:
+			# Paket A2: oben auf dem Massiv fast eben (wenig Relief), dafuer Platten mit kleinem Versatz (Fugen). A4: auch auf der
+			# begehbaren Oberseite (tz); auf Landeflaechen (lz) Plattenversatz hoechstens PLATE_STEP_LAND, kaum Kleinrelief.
+			var pk := maxf(mz, tz)
+			relief += ROCK_SHAPE * rock * lerpf(1.0, MASSIF_TOP_RELIEF, pk) * land_k * (0.5 + 0.5 * _noise.get_noise_2d(x * 1.1 - 9.0, z * 1.1 + 2.0))
+			if pk > 0.0:
+				var pc: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(x, z)))
+				var pi := _index(pc.x, pc.y)
+				if pi >= 0 and _halde[pi] == 0:
+					relief += lerpf(PLATE_STEP, PLATE_STEP_LAND, lz) * pk * _plate.get_noise_2d(x, z)
+					# Runde 8: gerundete, abgetreppte Schollenkante (an der Fuge leicht abgesenkt).
+					var pg := _plate_edge.get_noise_2d(x, z) + 1.0
+					relief -= lerpf(PLATE_BEVEL, PLATE_BEVEL_LAND, lz) * pk * (1.0 - smoothstep(0.0, 0.22, pg))
 		h += relief * flat_k * (1.0 - 0.85 * fw2)
 	# Feste Regel: Kernkreis begehbarer Felder exakt auf Standhoehe.
 	var cell: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(x, z)))
@@ -1288,11 +1302,13 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 			bs[k] = clampf(b, 0.0, 1.0)
 			active += (float(levels[k + 1]) - float(levels[k])) * smoothstep(0.0, 0.06, bs[k]) * (1.0 - smoothstep(0.86, 0.98, bs[k]))
 		var delta := maxf(active * height_step, 0.01)
-		var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, TALUS_MAX), delta * 0.45)
+		# Paket A4: Hangfuss wie in der Detailstufe (am Massiv MASSIF_TALUS_*), sonst weicht die Uebersicht von der Nahsicht ab.
 		var mz := smoothstep(0.02, 0.25, massif)
+		var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, lerpf(TALUS_MAX, MASSIF_TALUS_MAX, mz)), delta * 0.45)
 		var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, lerpf(WALL_MAX_WIDTH, MASSIF_WALL_MAX, mz))
 		var x_wb := WALL_TOP - ww
-		var x_te := x_wb - TALUS_WIDTH
+		var tw_used := lerpf(TALUS_WIDTH, MASSIF_TALUS_WIDTH, mz)
+		var x_te := x_wb - tw_used
 		h_lv = float(levels[0])
 		foot = h_lv
 		for k in n:
@@ -1309,7 +1325,7 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 						lin = lerpf(lin, _terrace(lin), mz)
 					gw = (tal + (delta - tal) * lin) / delta
 				elif d > x_te:
-					gw = tal / delta * pow((d - x_te) / TALUS_WIDTH, 1.7)
+					gw = tal / delta * pow((d - x_te) / tw_used, 1.7)
 				g = b + (gw - b) * fw
 			h_lv += (float(levels[k + 1]) - float(levels[k])) * g
 	out[0] = h_lv * height_step

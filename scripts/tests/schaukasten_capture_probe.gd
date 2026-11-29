@@ -26,8 +26,9 @@ const SETTLE_FRAMES_MAX := 600
 const MAP := "res://maps/schaukasten_gelaende.json"
 const OUT_STANDARD := "C:/dev/SternenBuergerchen-builds/schaukasten-2026-11-29"
 const S2 := 1.4142135623730951
-const Z9_W := 21.2    # Runde 7 (Massiv hoeher); Runde 4-6: 22; Runde 2/3: 24 (Zoom 9)
-const Z9_SIZE := 14.0  # Runde 0-3: 9
+const Z9_U := 1.5      # A4: Massiv mit Landeplateau u -10..13, w 16..36 (Mitte 1,5 / 26); bis Runde 8: u 8
+const Z9_W := 23.5     # A4 (echte Hoehe 12, Plateau 23 x 20); Runde 7/8: 21,2
+const Z9_SIZE := 30.0  # A4: ganzes Massiv samt Halde; Runde 4-8: 14 (kleineres Massiv)
 
 ## Figuren: id, Mannschaft, Ruestung, Bildraum (u, w)
 const FIGUREN := [
@@ -180,6 +181,21 @@ func _walkable_nearest(map, u: float, w: float, want_level: int) -> Vector2:
 	return HEX.axial_to_plane(Vector2(best))
 
 
+## Naechstes Feld der Art `kind` (massif_layout.gd K_*) zum Bildraumpunkt (u, w).
+func _layout_cell(lay, kind: int, u: float, w: float) -> Vector2i:
+	var plane := _uw_plane(u, w)
+	var best := Vector2i.ZERO
+	var best_d := 1.0e9
+	for cell: Vector2i in lay.cells:
+		if lay.kind_at(cell) != kind:
+			continue
+		var dist := HEX.axial_to_plane(Vector2(cell)).distance_to(plane)
+		if dist < best_d:
+			best_d = dist
+			best = cell
+	return best
+
+
 func _make_actor(spec: Dictionary) -> Node2D:
 	var actor: Node2D = TEST_UNIT.new()
 	actor.unit_id = "schaukasten_%s" % String(spec["id"])
@@ -220,7 +236,7 @@ func _run() -> void:
 	var probe_out := PackedFloat32Array()
 	probe_out.resize(8)
 	var apron_line := "INFO schuttfuss"
-	for spot in [[8.0, 29.6], [8.0, 30.4], [8.0, 31.5], [1.4, 25.0], [0.5, 25.0], [14.6, 25.0], [15.5, 25.0], [8.0, 20.4]]:
+	for spot in [[1.5, 36.4], [1.5, 37.2], [1.5, 38.3], [-10.4, 26.0], [-11.2, 26.0], [13.4, 26.0], [14.2, 26.0], [1.5, 15.6]]:
 		var pl := _uw_plane(float(spot[0]), float(spot[1]))
 		field.eval_in(field.region(field.chunk_of_plane(pl.x, pl.y)), pl.x, pl.y, probe_out)
 		apron_line += " (%.1f,%.1f)=%.2f h=%.2f" % [float(spot[0]), float(spot[1]), probe_out[7], probe_out[0]]
@@ -263,7 +279,7 @@ func _run() -> void:
 		# A2 Runde 4: ganzer Berg samt Halde und etwas Ebene wie im Zielausschnitt -> Kameragroesse 14 (kleinste, bei der
 		# das 14 x 11 grosse Massiv mit Halde passt), Ziel Massivmitte quer, laengs so, dass Oberkante hinten und Haldenfuss
 		# vorn im Bild sind. Dateiname bleibt z9 (Tafel und Vergleich).
-		await _shoot(view, "z9", Z9_SIZE, _uw_plane(8.0, Z9_W), 0.0)
+		await _shoot(view, "z9", Z9_SIZE, _uw_plane(Z9_U, Z9_W), 0.0)
 		_licht_zeile(view, "z9")
 	if _want("z34"):
 		await _shoot(view, "z34", 34.0, _uw_plane(24.0, 18.0))
@@ -328,6 +344,34 @@ func _run() -> void:
 		await _shoot(view, "z9_mitte", 9.0, _uw_plane(25.0, 18.0))
 	if _want("z9_hoehe"):
 		await _shoot(view, "z9_hoehe", 9.0, _uw_plane(38.5, 15.0))
+	# A4: Zoom 34 auf das Massiv (bei Schalter aus: Hexsaeulen der Stufe 16) und Nahbild mit drei Figuren oben (zwei auf dem Randfeld,
+	# eine auf der Oberseite; Felder aus massif_layout.gd).
+	if _want("z34_massiv"):
+		await _shoot(view, "z34_massiv", 34.0, _uw_plane(Z9_U, 24.0))
+	if _want("massiv_nah"):
+		var lay = field.massif_layout()
+		var edge_a := _layout_cell(lay, 5, 0.0, 33.5)
+		var edge_b := _layout_cell(lay, 5, 4.0, 33.5)
+		var top_c := _layout_cell(lay, 6, 2.0, 29.5)
+		var extra := [
+			{"id": "oben_rand_1", "team": "team_alpha", "armor": "medium", "cell": edge_a},
+			{"id": "oben_rand_2", "team": "team_bravo", "armor": "heavy", "cell": edge_b},
+			{"id": "oben_mitte", "team": "team_alpha", "armor": "suit", "cell": top_c},
+		]
+		var extra_actors: Array = []
+		for spec in extra:
+			var plane2: Vector2 = HEX.axial_to_plane(Vector2(spec["cell"]))
+			var actor2 := _make_actor(spec)
+			root.add_child(actor2)
+			actor2.global_position = view.call("_grid_float_to_world", HEX.plane_to_axial(plane2))
+			extra_actors.append(actor2)
+			print("INFO figur oben %s feld=%s art=%d ring=%d hoehe=%.3f" % [String(spec["id"]), str(spec["cell"]), lay.kind_at(spec["cell"]), lay.ring_at(spec["cell"]), float(field.height_at(plane2.x, plane2.y))])
+		actors.append_array(extra_actors)
+		view.call("set_unit_nodes", actors)
+		for i in 20:
+			await process_frame
+		# Kameragroesse mindestens 18: die orthogonale Kamera steht bei kleinerer Groesse unter der Oberseite (12) und schneidet Gelaende ab.
+		await _shoot(view, "massiv_nah", 18.0, _uw_plane(2.0, 30.5), 1.0)
 	print("SCHAUKASTEN_ZEIT gesamt=%.1f s (Engine-Start bis letzte Aufnahme)" % _secs())
 	for actor in actors:
 		actor.queue_free()

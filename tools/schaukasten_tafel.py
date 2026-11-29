@@ -31,6 +31,7 @@ TITEL = {
     "z34": "Zoom 34 - Mitte mit Landefeld und Gebaeude (Zielbild: Mitte mit Pad und Satellit)",
     "z120": "Zoom 120 - Uebersicht (Zielbild: ganzes Bild)",
 }
+NAMEN = ["Runde davor", "diese Runde"]   # Spaltenkoepfe; Aufruf-Option --namen "A2 Runde 8,A4-1" (A4 Schritt 1)
 ZELLE = (640, 360)
 RAND = 8
 KOPF = 66
@@ -78,8 +79,8 @@ def baue_tafel(name, runde_ordner, davor_ordner, ziel):
     bild = Image.new("RGB", (breite, hoehe), (24, 24, 24))
     d = ImageDraw.Draw(bild)
     d.text((RAND, 6), TITEL[name], fill=(255, 255, 255), font=SCHRIFT)
-    spalten = [("Runde davor", zelle(davor, "keine Runde davor (Runde 0)")),
-               ("diese Runde", zelle(diese, "Aufnahme fehlt: " + name + ".png")),
+    spalten = [(NAMEN[0], zelle(davor, "keine Runde davor (Runde 0)")),
+               (NAMEN[1], zelle(diese, "Aufnahme fehlt: " + name + ".png")),
                ("Zielbild-Ausschnitt", ziel_zelle(ziel, box))]
     for i, (kopf, img) in enumerate(spalten):
         x = RAND + i * (ZELLE[0] + RAND)
@@ -94,6 +95,10 @@ def baue_tafel(name, runde_ordner, davor_ordner, ziel):
 
 def main(argv):
     args = [a for a in argv if not a.startswith("--")]
+    if "--namen" in argv:
+        wert = argv[argv.index("--namen") + 1]
+        NAMEN[:] = wert.split(",")[:2]
+        args = [a for a in args if a != wert]
     ziel_pfad = ZIEL_STANDARD
     if "--ziel" in argv:
         ziel_pfad = argv[argv.index("--ziel") + 1]
