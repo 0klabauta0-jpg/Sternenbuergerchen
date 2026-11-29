@@ -1,6 +1,8 @@
 class_name HomebaseTeamDropPanel
 extends PanelContainer
 
+const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
+
 signal unit_dropped(unit_id)
 signal fireteam_dropped(fireteam_id, target_id)
 
@@ -51,20 +53,10 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 
 
 func _refresh_visuals() -> void:
-	var stylebox := StyleBoxFlat.new()
-	stylebox.border_width_left = 2
-	stylebox.border_width_top = 2
-	stylebox.border_width_right = 2
-	stylebox.border_width_bottom = 2
-	stylebox.corner_radius_top_left = 10
-	stylebox.corner_radius_top_right = 10
-	stylebox.corner_radius_bottom_right = 10
-	stylebox.corner_radius_bottom_left = 10
+	var stylebox: StyleBoxFlat
 	if _drop_enabled:
-		stylebox.bg_color = Color(0.11, 0.14, 0.16, 1.0)
-		stylebox.border_color = Color(0.40, 0.58, 0.68, 1.0)
+		stylebox = TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.TEAL, 2)
 	else:
-		stylebox.bg_color = Color(0.10, 0.10, 0.12, 1.0)
-		stylebox.border_color = Color(0.28, 0.30, 0.34, 1.0)
+		stylebox = TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_1, UiTokens.LINE, 2)
 
 	add_theme_stylebox_override("panel", stylebox)

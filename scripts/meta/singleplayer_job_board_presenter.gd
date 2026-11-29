@@ -4,6 +4,8 @@ const SKIN=preload("res://scripts/ui/smart_mobile_theme.gd")
 const DISPLAY=preload("res://scripts/mission/campaign_display_catalog.gd")
 const JOBS=preload("res://scripts/mission/singleplayer_job_contract.gd")
 const MENU_ICONS=preload("res://scripts/ui/menu_equipment_icons.gd")
+const NAV_ICONS=preload("res://scripts/ui/homebase_navigation_icons.gd")
+const TACTICAL_UI_THEME=preload("res://scripts/ui/tactical_ui_theme.gd")
 
 var _screen: WeakRef
 var _content: VBoxContainer
@@ -51,14 +53,15 @@ const CARD_WIDTH := 230
 const CARD_HEIGHT := 72
 const SIDE_CARD_HEIGHT := 140
 const STANDING_CARD_HEIGHT := 96
-const CARD_NORMAL_BG := Color("0f3140")
-const CARD_NORMAL_BORDER := Color("2b6272")
-const CARD_HOVER_BG := Color("14414f")
-const CARD_HOVER_BORDER := Color("7fe3ea")
-const CARD_LOCKED_BG := Color("1a2429")
-const CARD_LOCKED_BORDER := Color("3d4d54")
-const CARD_LOCKED_HOVER_BORDER := Color("8fa3ab")
-const CARD_FOCUS_BORDER := Color("ffd348")
+const CARD_NORMAL_BG := UiTokens.SURFACE_2
+const CARD_NORMAL_BORDER := UiTokens.LINE
+const CARD_HOVER_BG := UiTokens.SURFACE_3
+const CARD_HOVER_BORDER := UiTokens.TEXT_DISABLED
+const CARD_LOCKED_BG := UiTokens.SURFACE_1
+const CARD_LOCKED_BORDER := UiTokens.LINE
+const CARD_LOCKED_HOVER_BORDER := UiTokens.TEXT_DISABLED
+const CARD_LOCKED_HOVER_BG := UiTokens.SURFACE_2
+const CARD_FOCUS_BORDER := UiTokens.AMBER
 
 func configure(screen: Control) -> void:
 	_screen = weakref(screen)
@@ -349,12 +352,14 @@ func refresh() -> void:
 		_jobs.select(-1)
 	var job: Dictionary = jobs.get(_job_id, {})
 	for id:String in _card_buttons:
-		_card_buttons[id].modulate=Color.WHITE if id==_job_id and _standing_id.is_empty() else Color("b0c1c3")
-		var marker: String = "▾  " if id==_job_id and _details_expanded and _standing_id.is_empty() else "▸  "
+		_card_buttons[id].modulate=Color.WHITE if id==_job_id and _standing_id.is_empty() else UiTokens.TEXT_MUTED
+		var opened: bool = id==_job_id and _details_expanded and _standing_id.is_empty()
+		_card_buttons[id].icon = NAV_ICONS.get_icon("nav_collapse" if opened else "nav_expand")
+		_card_buttons[id].add_theme_constant_override("icon_max_width", 16)
 		if bool(jobs[id].get("side", false)):
-			_card_buttons[id].text = marker + String(jobs[id].title) + "\n" + _side_card_lines(jobs[id], Dictionary(availability.get(id, {})), campaign)
+			_card_buttons[id].text = String(jobs[id].title) + "\n" + _side_card_lines(jobs[id], Dictionary(availability.get(id, {})), campaign)
 		else:
-			_card_buttons[id].text = marker + String(jobs[id].title) + "\n" + _lock_text(availability, id, _status_text(jobs[id]))
+			_card_buttons[id].text = String(jobs[id].title) + "\n" + _lock_text(availability, id, _status_text(jobs[id]))
 	var status: String = String(job.get("status", "offered"))
 	var locations: Dictionary = campaign.get("locations", {})
 	var location_id := String(job.get("location_id", ""))
@@ -380,7 +385,7 @@ func refresh() -> void:
 	if bool(job.get("side", false)):
 		_details.text = _side_facts(job, Dictionary(availability.get(_job_id, {})), campaign)
 	var objectives:PackedStringArray=PackedStringArray()
-	for objective:String in briefing.get("objectives",[]):objectives.append("• "+objective)
+	for objective:String in briefing.get("objectives",[]):objectives.append("- "+objective)
 	_objectives.text="ZIELE\n" + "\n".join(objectives) if not objectives.is_empty() else ""
 	var campaign_mode := String(singleplayer.get("mode", "")) == "campaign"
 	_accept.disabled = not bool(Dictionary(availability.get(_job_id, {})).get("can_accept", false))
@@ -591,7 +596,7 @@ func _style_card(card: Button, locked: bool) -> void:
 	var background: Color = CARD_LOCKED_BG if locked else CARD_NORMAL_BG
 	var border: Color = CARD_LOCKED_BORDER if locked else CARD_NORMAL_BORDER
 	var hover_border: Color = CARD_LOCKED_HOVER_BORDER if locked else CARD_HOVER_BORDER
-	var hover_background: Color = Color("222e34") if locked else CARD_HOVER_BG
+	var hover_background: Color = CARD_LOCKED_HOVER_BG if locked else CARD_HOVER_BG
 	card.add_theme_stylebox_override("normal", _card_box(background, border))
 	card.add_theme_stylebox_override("hover", _card_box(hover_background, hover_border))
 	card.add_theme_stylebox_override("pressed", _card_box(hover_background, hover_border))
@@ -600,20 +605,11 @@ func _style_card(card: Button, locked: bool) -> void:
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.focus_mode = Control.FOCUS_ALL
 	card.set_meta("locked", locked)
-	if locked: card.add_theme_color_override("font_color", Color("b0c1c3"))
+	if locked: card.add_theme_color_override("font_color", UiTokens.TEXT_DISABLED)
 	else: card.remove_theme_color_override("font_color")
 
 func _card_box(background: Color, border: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = background
-	box.border_color = border
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(4)
-	box.content_margin_left = 10
-	box.content_margin_right = 10
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
-	return box
+	return TACTICAL_UI_THEME.new_box(background, border, 2, Vector4(10, 6, 10, 6))
 
 ## Gesperrt gelisteter Auftrag (Vorgaenger fertig, Vorbedingung fehlt): statt des Statustexts steht der
 ## Grund der Sperre im Wortlaut des Kampagnenstands. Sonst unveraenderter Statustext.

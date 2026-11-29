@@ -274,9 +274,9 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 				"return": allowed = bool(controller.call("_can_request_mission_dropship_return", selected_card)) and (not landed or bool(controller.call("get_campaign_pilot_flight_guard", craft_id).get("ok", false)))
 				"pilot": allowed = not String(selected_card.get("pilot_unit_id", "")).strip_edges().is_empty()
 		button.disabled = pending or not allowed
-		button.text = {"set_lz":"Landezone waehlen", "drop":"Trupp absetzen" if landed else "Landen", "board":"Einsteigen", "return":"Abheben", "pilot":"Pilot bleibt an Bord"}[action]
-		if action == "set_lz": button.text = "Landezone waehlen"
-		button.tooltip_text = "Alle Bodenpersonen muessen zum Schiff. Einsteigen wird nach Ankunft bestaetigt." if action == "board" else ("Pilot und Besatzung muessen an Bord sein." if action == "return" else "Landezone und Anflug des ausgewaehlten Schiffs")
+		button.text = {"set_lz":"Landezone wählen", "drop":"Trupp absetzen" if landed else "Landen", "board":"Einsteigen", "return":"Abheben", "pilot":"Pilot bleibt an Bord"}[action]
+		if action == "set_lz": button.text = "Landezone wählen"
+		button.tooltip_text = "Alle Bodenpersonen müssen zum Schiff. Einsteigen wird nach Ankunft bestätigt." if action == "board" else ("Pilot und Besatzung müssen an Bord sein." if action == "return" else "Landezone und Anflug des ausgewählten Schiffs")
 		if action == "return" and not selected_card.is_empty():
 			# Scharfe Rueckfrage vor einem Rueckzug: der Knopf heisst "Rückzug?" und der Hinweis nennt die offenen Schritte.
 			button.text = String(controller.call("_dropship_return_button_text", craft_id, button.text))

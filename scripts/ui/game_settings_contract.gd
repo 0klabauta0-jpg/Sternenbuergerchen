@@ -262,7 +262,7 @@ static func get_input_action_descriptors() -> Array:
 		{"action": "tactical_cycle_fireteam_next", "label": "Naechstes Fireteam", "prompt": "Tab"},
 		{"action": "tactical_cycle_fireteam_previous", "label": "Vorheriges Fireteam", "prompt": "Shift + Tab"},
 		{"action": "tactical_execute_orders", "label": "Orders ausfuehren", "prompt": "G"},
-		{"action": "tactical_delete_order", "label": "Order loeschen", "prompt": "Entf"},
+		{"action": "tactical_delete_order", "label": "Order löschen", "prompt": "Entf"},
 		{"action": "tactical_issue_move", "label": "Move", "prompt": "1"},
 		{"action": "tactical_issue_defend", "label": "Defend", "prompt": "2"},
 		{"action": "tactical_issue_flank", "label": "Flank", "prompt": "3"},
@@ -272,7 +272,7 @@ static func get_input_action_descriptors() -> Array:
 		{"action": "tactical_toggle_los", "label": "LOS", "prompt": "L"},
 		{"action": "tactical_sort_fireteam", "label": "Fireteam sortieren", "prompt": "T"},
 		{"action": "show_npc_thoughts", "label": "Gedanken halten", "prompt": "V halten"},
-		{"action": "ui_cancel", "label": "Zurueck", "prompt": "Escape"},
+		{"action": "ui_cancel", "label": "Zurück", "prompt": "Escape"},
 	]
 
 

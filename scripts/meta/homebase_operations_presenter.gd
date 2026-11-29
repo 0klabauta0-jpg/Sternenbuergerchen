@@ -10,12 +10,12 @@ const BADGES: GDScript = preload("res://scripts/meta/npc_rank_badge_resolver.gd"
 const NAV_ICONS: GDScript = preload("res://scripts/ui/homebase_navigation_icons.gd")
 const CREDIT_TEXT: GDScript = preload("res://scripts/core/credit_text.gd")
 const SERVICE_TOOLTIP := "Tanken · Reparieren · Aufmunitionieren"
-const INK := Color("08232e")
-const PANEL := Color("102f3b")
-const CREAM := Color("f4f2e9")
-const MUTED := Color("a8c0ca")
-const CYAN := Color("29e1e7")
-const GOLD := Color("ffd348")
+const INK := UiTokens.INK
+const PANEL := UiTokens.SURFACE_2
+const CREAM := UiTokens.TEXT
+const MUTED := UiTokens.TEXT_MUTED
+const CYAN := UiTokens.TEAL
+const GOLD := UiTokens.AMBER
 const REFRESH_SECONDS: float = 0.25
 const HEADER_REFRESH_SECONDS: float = 0.5
 const EQUIPMENT_LABELS: Dictionary = {"suit": "Anzug", "light": "Leicht", "medium": "Mittel", "heavy": "Schwer", "rifle": "Sturmgewehr", "smg": "Maschinenpistole", "sniper": "Scharfschützengewehr", "rail_gun": "Railgun", "rocket_launcher": "Raketenwerfer", "medictool": "Sanitätsgerät", "pistol": "Pistole", "none": "Keine"}
@@ -423,12 +423,12 @@ func _build() -> void:
 		action.pressed.connect(_open_base_management.bind(String(entry[1])))
 	_load_nav_groups()
 	_apply_nav_groups()
-	_flyout_scrim=ColorRect.new();_flyout_scrim.name="BaseFlyoutBackdrop";_flyout_scrim.color=Color(0.015,0.05,0.07,.16);_flyout_scrim.z_index=1;_workspace.add_child(_flyout_scrim);_flyout_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);_flyout_scrim.hide()
+	_flyout_scrim=ColorRect.new();_flyout_scrim.name="BaseFlyoutBackdrop";_flyout_scrim.color=Color(UiTokens.INK,.16);_flyout_scrim.z_index=1;_workspace.add_child(_flyout_scrim);_flyout_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);_flyout_scrim.hide()
 	_flyout_scrim.gui_input.connect(func(event:InputEvent):
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:_close_workspace_flyout())
-	_flyout_close=_button("×",false);_flyout_close.name="CloseBaseFlyout";_flyout_close.tooltip_text="Seitenfenster schließen";_flyout_close.z_index=3;_workspace.add_child(_flyout_close);_flyout_close.hide();_flyout_close.pressed.connect(_close_workspace_flyout)
+	_flyout_close=_button("",false);_flyout_close.icon=NAV_ICONS.get_icon("nav_expand");_flyout_close.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;_flyout_close.add_theme_constant_override("icon_max_width",16);_flyout_close.name="CloseBaseFlyout";_flyout_close.tooltip_text="Seitenfenster schließen";_flyout_close.z_index=3;_workspace.add_child(_flyout_close);_flyout_close.hide();_flyout_close.pressed.connect(_close_workspace_flyout)
 
-	_feedback = _label("", 15, GOLD)
+	_feedback = _label("", 15, UiTokens.TEAL)
 	_feedback.custom_minimum_size.y = 24
 	outer.add_child(_feedback)
 	_built = true
@@ -438,7 +438,7 @@ func _build() -> void:
 func _column(key: String, heading: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	panel.name = key.capitalize() + "Column"
-	panel.add_theme_stylebox_override("panel", _style(PANEL, Color("2b5361")))
+	panel.add_theme_stylebox_override("panel", _style(UiTokens.SURFACE_1, UiTokens.LINE))
 	_workspace.add_child(panel)
 	_columns[key] = panel
 	var margin := MarginContainer.new()
@@ -484,7 +484,7 @@ func _build_roster() -> void:
 	_roster_return_target.tooltip_text = "Truppmitglied hierher ziehen, um es aus dem Trupp zu lösen"
 	_roster_return_target.add_theme_stylebox_override("panel", _style(PANEL, CYAN))
 	content.add_child(_roster_return_target)
-	_roster_return_target.add_child(_label("‹ Person zurück ins Personal", 14, CYAN))
+	_roster_return_target.add_child(_label("Person zurück ins Personal", 14, CYAN))
 	_roster_return_target.connect("payload_dropped", func(data: Dictionary): _act("remove", {"unit_id": String(data.unit_id)}))
 	_roster_list = _scroll(content)
 	# Auch die freie Fläche der Liste nimmt ein Truppmitglied an (Zeilen selbst werden einzeln in _update_roster angebunden).
@@ -517,7 +517,7 @@ func _build_squad() -> void:
 	_team_drag_source.tooltip_text = "Person hier zuweisen · Trupp von hier ins Schiff ziehen"
 	_team_drag_source.add_theme_stylebox_override("panel", _style(PANEL, CYAN))
 	content.add_child(_team_drag_source)
-	_team_title = _label("0 / 4", 16, GOLD)
+	_team_title = _label("0 / 4", 16, CREAM)
 	_team_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_team_drag_source.add_child(_team_title)
 	_team_drag_source.connect("payload_dropped", func(data: Dictionary): _act("assign", {"unit_id": String(data.unit_id), "fireteam_id": _fireteam_id}))
@@ -588,7 +588,7 @@ func _build_equipment() -> void:
 	identity_text.add_child(_focused_name)
 	_focused_role = _label("", 17, MUTED)
 	identity_text.add_child(_focused_role)
-	_focused_status = _label("", 15, GOLD)
+	_focused_status = _label("", 15, CYAN)
 	identity_text.add_child(_focused_status)
 	for spec in [{"id": "armor", "label": "Rüstung"}, {"id": "weapon_1", "label": "Primär"}, {"id": "weapon_2", "label": "Sekundär"}]:
 		var key: String = String(spec.id)
@@ -629,7 +629,9 @@ func _build_equipment() -> void:
 
 
 func _build_equipment_palette(parent: Control) -> void:
-	_equipment_palette_toggle = _button("Ausrüstung ziehen ▸", false)
+	_equipment_palette_toggle = _button("Ausrüstung ziehen", false)
+	_equipment_palette_toggle.icon = NAV_ICONS.get_icon("nav_expand")
+	_equipment_palette_toggle.add_theme_constant_override("icon_max_width", 16)
 	_equipment_palette_toggle.name = "EquipmentPaletteToggle"
 	_equipment_palette_toggle.custom_minimum_size.y = DENSITY.button_height
 	_equipment_palette_toggle.tooltip_text = "Ausrüstungsoptionen zum Ziehen öffnen"
@@ -640,7 +642,7 @@ func _build_equipment_palette(parent: Control) -> void:
 	parent.add_child(_equipment_palette)
 	_equipment_palette_toggle.pressed.connect(func():
 		_equipment_palette.visible = not _equipment_palette.visible
-		_equipment_palette_toggle.text = "Ausrüstung ziehen ▾" if _equipment_palette.visible else "Ausrüstung ziehen ▸"
+		_equipment_palette_toggle.icon = NAV_ICONS.get_icon("nav_collapse" if _equipment_palette.visible else "nav_expand")
 		_update_equipment_palette())
 	var tabs := HBoxContainer.new()
 	_equipment_palette.add_child(tabs)
@@ -681,7 +683,7 @@ func _update_equipment_palette() -> void:
 			chip.name = "EquipmentChoice_" + _equipment_palette_key + "_" + item_id.validate_node_name()
 			chip.custom_minimum_size = DENSITY.palette_chip_size
 			chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			chip.add_theme_stylebox_override("panel", _style(Color("17424c"), CYAN))
+			chip.add_theme_stylebox_override("panel", _style(UiTokens.SURFACE_3, UiTokens.LINE))
 			_equipment_palette_flow.add_child(chip)
 			var caption: Label = _label(label, 14, CREAM)
 			caption.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -740,7 +742,7 @@ func _build_flightdeck() -> void:
 	_ship_detail.fireteam_dropped.connect(func(team_id: String): _act("board", {"fireteam_id": team_id, "craft_id": _craft_id}))
 	_ship_detail.person_dropped.connect(_board_person)
 	_ship_detail.find_child("PilotSlot", true, false).call("forward_drag_from", _pilot_selector)
-	_pilot_status = _label("Nicht an Bord", 14, GOLD)
+	_pilot_status = _label("Nicht an Bord", 14, UiTokens.AMBER)
 	pilot.add_child(_pilot_status)
 	var status := VBoxContainer.new()
 	status.name = "FlightdeckReadiness"
@@ -782,7 +784,7 @@ func _build_flightdeck() -> void:
 		button.add_theme_font_size_override("font_size", DENSITY.nav_font)
 		button.clip_text = true
 	_start.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # volle Spaltenbreite, damit der Text ganz lesbar ist
-	_launch_reason = _label("Abflugbereitschaft wird geprüft …", 13, GOLD)
+	_launch_reason = _label("Abflugbereitschaft wird geprüft …", 13, UiTokens.AMBER)
 	_launch_reason.name = "LaunchReadiness"
 	content.add_child(_launch_reason)
 	_build_reference_stage()
@@ -802,7 +804,7 @@ func _build_reference_stage() -> void:
 	_reference_stage.name = "ReferenceBaseStage"
 	_reference_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_reference_stage.clip_contents = true
-	_reference_stage.add_theme_stylebox_override("panel", _style(Color("0a2935"), Color("2e7b8a")))
+	_reference_stage.add_theme_stylebox_override("panel", _style(UiTokens.SURFACE_1, UiTokens.LINE))
 	_reference_stage.set_meta("visual_only", true)
 	_reference_stage.set_meta("source_resource", "res://scripts/meta/ship_context_backdrop.gd")
 	_reference_stage.set_meta("image_status", "runtime_snapshot_projection")
@@ -847,7 +849,7 @@ func _person_row(parent: Control, id: String, with_assign: bool) -> Dictionary:
 	var panel: PanelContainer = DRAG_SURFACE.new()
 	panel.name = "Person_" + id.validate_node_name()
 	panel.custom_minimum_size.y = DENSITY.card_min_height
-	panel.add_theme_stylebox_override("panel", _card_style(Color("163743"), Color("28515e")))
+	panel.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_2, UiTokens.LINE))
 	parent.add_child(panel)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1232,7 +1234,7 @@ func _fill_person(row: Dictionary, unit: Dictionary) -> void:
 		badge.tooltip_text = "Eignungsabzeichen · " + BADGES.format_badge_tooltip(badge_data)
 	var selected: bool = not unit.is_empty() and String(unit.get("id", "")) == _focused_id
 	if not panel.has_meta("operations_selected") or bool(panel.get_meta("operations_selected")) != selected:
-		panel.add_theme_stylebox_override("panel", _card_style(Color("173d49"), GOLD if selected else Color("28515e")))
+		panel.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_2, UiTokens.AMBER if selected else UiTokens.LINE))
 		panel.set_meta("operations_selected", selected)
 
 
@@ -1272,7 +1274,7 @@ func _update_team_rows(teams: Array) -> void:
 			card_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			card_box.add_theme_constant_override("separation", 2)
 			row.add_child(card_box)
-			var card_title := _label("", 15, GOLD)
+			var card_title := _label("", 15, CREAM)
 			card_title.name = "TeamTitle"
 			card_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 			card_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1288,7 +1290,7 @@ func _update_team_rows(teams: Array) -> void:
 			member_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			member_rows.add_theme_constant_override("separation", 3)
 			card_box.add_child(member_rows)
-			var star := _label("★", 13, GOLD)
+			var star := _label("Leiter", 13, MUTED)
 			star.name = "LeaderStar"
 			star.autowrap_mode = TextServer.AUTOWRAP_OFF
 			star.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1338,7 +1340,7 @@ func _update_team_rows(teams: Array) -> void:
 		item.tooltip_text = "%s · Trupp wählen · auf ein Schiff ziehen zum Boarden" % String(team.get("label", id))
 		var selected: bool = id == _fireteam_id
 		if not item.has_meta("selected") or bool(item.get_meta("selected")) != selected:
-			item.add_theme_stylebox_override("panel", _card_style(Color("173d49"), GOLD if selected else Color("28515e")))
+			item.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_2, UiTokens.AMBER if selected else UiTokens.LINE))
 			item.set_meta("selected", selected)
 	for id in _team_rows.keys():
 		if not live.has(id):
@@ -1371,13 +1373,13 @@ func _sync_team_members(host: VBoxContainer, members: Array, leader_id: String, 
 		panel.set("drag_payload", {"type": "homebase_unit_card", "unit_id": unit_id, "source_context": "team", "label": String(member.get("name", ""))})
 		panel.mouse_default_cursor_shape = Control.CURSOR_DRAG
 		panel.tooltip_text = "%s · auf die Spalte Personal ziehen, um aus dem Trupp zu lösen" % String(member.get("name", ""))
-		panel.add_theme_stylebox_override("panel", _card_style(Color("1d4a58"), Color("28515e")))
+		panel.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_3, UiTokens.LINE))
 		var line := HBoxContainer.new()
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_theme_constant_override("separation", 6)
 		panel.add_child(line)
 		if unit_id == leader_id:
-			var star := _label("★", 13, GOLD)
+			var star := _label("Leiter", 13, MUTED)
 			star.autowrap_mode = TextServer.AUTOWRAP_OFF
 			star.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			line.add_child(star)
@@ -1431,7 +1433,7 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 	_set_options(_pilot_selector, Array(craft.get("pilot_options", [])), String(craft.get("pilot_id", "")))
 	_pilot_selector.disabled = bool(craft.get("busy", false)) or craft.is_empty()
 	_pilot_status.text = "An Bord" if bool(craft.get("pilot_aboard", false)) else "Nicht an Bord"
-	_pilot_status.add_theme_color_override("font_color", CYAN if bool(craft.get("pilot_aboard", false)) else GOLD)
+	_pilot_status.add_theme_color_override("font_color", UiTokens.GREEN if bool(craft.get("pilot_aboard", false)) else UiTokens.AMBER)
 	_set_texture(_craft_image, String(craft.get("texture_path", "")))
 	_stage_name.text = String(craft.get("name", "Heimatbasis"))
 	_craft_status.text = String(craft.get("status", "Kein Schiff verfügbar"))
@@ -1455,9 +1457,9 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 		elif not _start.disabled:
 			launch_message = "Bereit zum Abheben in den Mondorbit."
 	_launch_reason.text = launch_message
-	_launch_reason.add_theme_color_override("font_color", GOLD if _start.disabled else CYAN)
+	_launch_reason.add_theme_color_override("font_color", UiTokens.AMBER if _start.disabled else UiTokens.GREEN)
 	_start.tooltip_text = launch_message
-	_start.text = "Abheben\nMondorbit" if space_route else "Einsatz starten  ›"
+	_start.text = "Abheben\nMondorbit" if space_route else "Einsatz starten"
 	# A location catalogue also exists in ordinary Skirmish. Only the active
 	# orbital-route projection changes its selector and launch requirements.
 	_mission_selector.visible = not space_route
@@ -1575,7 +1577,7 @@ func _update_ship_strip(crafts: Array) -> void:
 		item.tooltip_text = "%s · %s" % [String(craft.get("name", id)), String(craft.get("status", ""))]
 		var selected: bool = id == _craft_id
 		if not item.has_meta("selected") or bool(item.get_meta("selected")) != selected:
-			item.add_theme_stylebox_override("panel", _card_style(Color("173d49"), GOLD if selected else Color("28515e")))
+			item.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_2, UiTokens.AMBER if selected else UiTokens.LINE))
 			item.set_meta("selected", selected)
 	for id in _ship_cards.keys():
 		if not live.has(id):
@@ -1931,7 +1933,10 @@ func _nav_group_header(button: Button, key: String) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 2)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(button)
-	var toggle := _button("▾", false)
+	var toggle := _button("", false)
+	toggle.icon = NAV_ICONS.get_icon("nav_collapse")
+	toggle.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toggle.add_theme_constant_override("icon_max_width", 16)
 	toggle.name = "ToggleSubmenu_" + key
 	toggle.custom_minimum_size = Vector2(DENSITY.nav_toggle_size.x, button.custom_minimum_size.y)
 	toggle.pressed.connect(_toggle_nav_group.bind(key))
@@ -2033,7 +2038,7 @@ func _apply_nav_groups() -> void:
 		if bar != null:
 			bar.visible = open or _nav_collapsed
 		var toggle: Button = _nav_group_toggles[key]
-		toggle.text = "▾" if open else "▸"
+		toggle.icon = NAV_ICONS.get_icon("nav_collapse" if open else "nav_expand")
 		toggle.tooltip_text = "Untermenü einklappen" if open else "Untermenü aufklappen"
 
 
@@ -2235,9 +2240,10 @@ func _button(value: String, primary: bool) -> Button:
 	button.text = value
 	button.custom_minimum_size.y = DENSITY.button_primary_height if primary else DENSITY.button_height
 	button.add_theme_font_size_override("font_size", DENSITY.button_font)
-	button.add_theme_stylebox_override("normal", _button_style(GOLD if primary else PANEL, GOLD if primary else CYAN))
-	button.add_theme_stylebox_override("hover", _button_style(Color("ffe785") if primary else Color("1d5361"), CYAN))
-	button.add_theme_stylebox_override("pressed", _button_style(Color("dfb62d") if primary else Color("0c5864"), GOLD))
+	# O2: Hauptknopf AMBER; sonst Fläche SURFACE_2, Überfahren SURFACE_3 mit Rand TEXT_DISABLED, Gedrückt INK mit Rand LINE.
+	button.add_theme_stylebox_override("normal", _button_style(UiTokens.AMBER if primary else UiTokens.SURFACE_2, UiTokens.AMBER if primary else UiTokens.LINE))
+	button.add_theme_stylebox_override("hover", _button_style(UiTokens.AMBER.lightened(0.14) if primary else UiTokens.SURFACE_3, UiTokens.AMBER.lightened(0.2) if primary else UiTokens.TEXT_DISABLED))
+	button.add_theme_stylebox_override("pressed", _button_style(UiTokens.AMBER.darkened(0.08) if primary else UiTokens.INK, UiTokens.AMBER.lightened(0.4) if primary else UiTokens.LINE))
 	button.add_theme_color_override("font_color", INK if primary else CREAM)
 	return button
 
@@ -2257,13 +2263,4 @@ func _card_style(background: Color, border: Color) -> StyleBoxFlat:
 
 
 func _style(background: Color, border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = background
-	style.border_color = border
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	return style
+	return THEME.new_box(background, border, 1, Vector4(8, 6, 8, 6))

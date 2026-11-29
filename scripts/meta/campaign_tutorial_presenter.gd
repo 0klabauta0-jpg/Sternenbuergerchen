@@ -112,7 +112,7 @@ func _build_ui() -> void:
 	_hide_button.pressed.connect(hide_hints)
 	buttons.add_child(_hide_button)
 	_dismiss_button = Button.new()
-	_dismiss_button.text = "Hinweis schliessen"
+	_dismiss_button.text = "Hinweis schließen"
 	_dismiss_button.pressed.connect(_dismiss_popup)
 	buttons.add_child(_dismiss_button)
 	_guidance = Label.new()
@@ -330,12 +330,12 @@ func refresh() -> void:
 	_signature = signature
 	_render_count += 1
 	_step_id = String(onboarding.get("next_step_id", "base_ready"))
-	var step: Array = STEPS.get(_step_id, ["campaign.job", "Aktuellen Auftrag und den Sperrgrund im Operationsfenster pruefen. Ein abgebrochener Ausflug kann erneut begonnen werden."])
+	var step: Array = STEPS.get(_step_id, ["campaign.job", "Aktuellen Auftrag und den Sperrgrund im Operationsfenster prüfen. Ein abgebrochener Ausflug kann erneut begonnen werden."])
 	_help_id = String(step[0])
 	_title.text = "Kampagne: Kapitel abgeschlossen" if bool(onboarding.get("completed",false)) else "Kampagne: Schritt %d / %d" % [int(onboarding.get("stage_index",0))+1,int(onboarding.get("stage_count",7))]
 	_guidance.text = String(step[1])
 	_checkpoint_label.text = "Speichert an Basis-Meilensteinen." if checkpoint.is_empty() else ("Basisstand gespeichert." if bool(checkpoint.get("ok", false)) else "Speichern fehlgeschlagen. Der letzte Basisstand bleibt erhalten.")
-	if not bool(checkpoint_guard.get("ok",true)): _checkpoint_label.text=String(checkpoint_guard.get("message","Speichern wartet auf die Rueckkehr aller Schiffe"))
+	if not bool(checkpoint_guard.get("ok",true)): _checkpoint_label.text=String(checkpoint_guard.get("message","Speichern wartet auf die Rückkehr aller Schiffe"))
 	if in_mission:
 		_checkpoint_label.text = "Stabilen Einsatz über Escape → Kampagne speichern sichern."
 		if not active_save.is_empty():

@@ -56,9 +56,9 @@ func _test_blocked_readiness_chips_have_status_visuals() -> void:
 	_assert(_all_chips_have_visuals(chips), "Every readiness chip has state, icon and color")
 	_assert(String(start_chip.get("state", "")) == "blocked", "Blocked start chip keeps blocked state")
 	_assert(String(start_chip.get("icon_text", "")) == "STOP", "Blocked start chip uses STOP icon text")
-	_assert(String(start_chip.get("color_hex", "")) == "d66c66", "Blocked start chip uses danger color")
+	_assert(String(start_chip.get("color_hex", "")) == "f0625f", "Blocked start chip uses danger color")
 	_assert(String(start_chip.get("tooltip", "")).length() > String(start_chip.get("text", "")).length(), "Blocked chip keeps detailed tooltip")
-	_assert(String(visual.get("start_button_readiness_color", "")) == "d66c66", "Blocked start button exposes matching danger color")
+	_assert(String(visual.get("start_button_readiness_color", "")) == "f0625f", "Blocked start button exposes matching danger color")
 	_assert(_chips_use_at_least_two_status_colors(chips), "Blocked readiness set exposes multiple status colors")
 	homebase.queue_free()
 	await process_frame
@@ -83,8 +83,8 @@ func _test_ready_readiness_chips_and_start_button_color() -> void:
 	var start_chip: Dictionary = _find_chip(chips, "start")
 	_assert(String(start_chip.get("state", "")) == "ready", "Ready start chip keeps ready state")
 	_assert(String(start_chip.get("icon_text", "")) == "OK", "Ready start chip uses OK icon text")
-	_assert(String(start_chip.get("color_hex", "")) == "69c391", "Ready start chip uses ready color")
-	_assert(String(visual.get("start_button_readiness_color", "")) == "69c391", "Ready start button exposes matching ready color")
+	_assert(String(start_chip.get("color_hex", "")) == "7bd66b", "Ready start chip uses ready color")
+	_assert(String(visual.get("start_button_readiness_color", "")) == "7bd66b", "Ready start button exposes matching ready color")
 	_assert(String(snapshot.get("rendered_item_text", "")).contains("OK Start"), "Chip text remains readable for older snapshots")
 	homebase.queue_free()
 	await process_frame

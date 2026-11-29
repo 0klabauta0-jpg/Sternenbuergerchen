@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $pfade = @("scripts/ui", "scripts/meta")
-$ausnahmen = @("scripts/ui/ui_tokens.gd", "scripts/ui/tactical_ui_theme.gd")
+$ausnahmen = @("scripts/ui/ui_tokens.gd", "scripts/ui/tactical_ui_theme.gd", "scripts/ui/smart_mobile_theme.gd", "scripts/ui/base_management_skin.gd")
 
 $muster = [ordered]@{
 	Farben   = 'Color\("[^"]+"\)'

@@ -3017,7 +3017,7 @@ func _apply_mission_brief_contrast_policy() -> void:
 		if label == null:
 			continue
 		META_UI_SKIN_SCRIPT.style_body_label(label, 10)
-		label.add_theme_color_override("font_color", Color("d7e2e8"))
+		label.add_theme_color_override("font_color", UiTokens.TEXT)
 
 
 func _render_roster() -> void:
@@ -4176,7 +4176,7 @@ func _ensure_post_debrief_followup_title_label() -> Label:
 	label.custom_minimum_size = Vector2(0.0, 18.0)
 	label.add_theme_font_size_override("font_size", 13)
 	META_UI_SKIN_SCRIPT.style_body_label(label, 13)
-	label.add_theme_color_override("font_color", Color("f2d88f"))
+	label.add_theme_color_override("font_color", UiTokens.TEXT)
 	label.set_meta("homebase_return_panel_style_id", HOMEBASE_RETURN_PANEL_POLISH_STYLE_ID)
 	label.set_meta("read_only", true)
 	vbox.add_child(label)
@@ -4197,7 +4197,7 @@ func _ensure_post_debrief_followup_action_label() -> Label:
 	label.custom_minimum_size = Vector2(0.0, 18.0)
 	label.add_theme_font_size_override("font_size", HOMEBASE_POST_DEBRIEF_FOLLOWUP_FONT_SIZE)
 	META_UI_SKIN_SCRIPT.style_body_label(label, HOMEBASE_POST_DEBRIEF_FOLLOWUP_FONT_SIZE)
-	label.add_theme_color_override("font_color", Color("e8f2ff"))
+	label.add_theme_color_override("font_color", UiTokens.TEXT)
 	label.set_meta("homebase_return_panel_style_id", HOMEBASE_RETURN_PANEL_POLISH_STYLE_ID)
 	label.set_meta("read_only", true)
 	vbox.add_child(label)
@@ -4234,7 +4234,7 @@ func _ensure_station_reentry_plan_label() -> Label:
 	label.custom_minimum_size = Vector2(0.0, 18.0)
 	label.add_theme_font_size_override("font_size", 11)
 	META_UI_SKIN_SCRIPT.style_body_label(label, 11)
-	label.add_theme_color_override("font_color", Color("b8e9ff"))
+	label.add_theme_color_override("font_color", UiTokens.TEAL)
 	label.set_meta("station_reentry_plan_style_id", HOMEBASE_REENTRY_PLAN_STYLE_ID)
 	label.set_meta("homebase_return_panel_style_id", HOMEBASE_RETURN_PANEL_POLISH_STYLE_ID)
 	label.set_meta("read_only", true)
@@ -4257,7 +4257,7 @@ func _ensure_station_reentry_fireteam_staging_label() -> Label:
 	label.custom_minimum_size = Vector2(0.0, 18.0)
 	label.add_theme_font_size_override("font_size", 11)
 	META_UI_SKIN_SCRIPT.style_body_label(label, 11)
-	label.add_theme_color_override("font_color", Color("d3f4c7"))
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	label.set_meta("station_reentry_fireteam_staging_style_id", HOMEBASE_REENTRY_FIRETEAM_STAGING_STYLE_ID)
 	label.set_meta("homebase_return_panel_style_id", HOMEBASE_RETURN_PANEL_POLISH_STYLE_ID)
 	label.set_meta("read_only", true)
@@ -4280,7 +4280,7 @@ func _ensure_station_reentry_loadout_bridge_label() -> Label:
 	label.custom_minimum_size = Vector2(0.0, 18.0)
 	label.add_theme_font_size_override("font_size", 11)
 	META_UI_SKIN_SCRIPT.style_body_label(label, 11)
-	label.add_theme_color_override("font_color", Color("f2e3a2"))
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	label.set_meta("station_reentry_loadout_bridge_style_id", HOMEBASE_REENTRY_LOADOUT_BRIDGE_STYLE_ID)
 	label.set_meta("homebase_return_panel_style_id", HOMEBASE_RETURN_PANEL_POLISH_STYLE_ID)
 	label.set_meta("read_only", true)
@@ -4303,7 +4303,7 @@ func _ensure_station_reentry_dropship_boarding_label() -> Label:
 	label.custom_minimum_size = Vector2(0.0, 18.0)
 	label.add_theme_font_size_override("font_size", 11)
 	META_UI_SKIN_SCRIPT.style_body_label(label, 11)
-	label.add_theme_color_override("font_color", Color("ffd4a8"))
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	label.set_meta("station_reentry_dropship_boarding_style_id", HOMEBASE_REENTRY_DROPSHIP_BOARDING_STYLE_ID)
 	label.set_meta("homebase_return_panel_style_id", HOMEBASE_RETURN_PANEL_POLISH_STYLE_ID)
 	label.set_meta("read_only", true)
@@ -4326,7 +4326,7 @@ func _ensure_station_reentry_start_permission_label() -> Label:
 	label.custom_minimum_size = Vector2(0.0, 18.0)
 	label.add_theme_font_size_override("font_size", 11)
 	META_UI_SKIN_SCRIPT.style_body_label(label, 11)
-	label.add_theme_color_override("font_color", Color("f5e6a8"))
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	label.set_meta("station_reentry_start_permission_style_id", HOMEBASE_REENTRY_START_PERMISSION_STYLE_ID)
 	label.set_meta("homebase_return_panel_style_id", HOMEBASE_RETURN_PANEL_POLISH_STYLE_ID)
 	label.set_meta("read_only", true)
@@ -4349,7 +4349,7 @@ func _ensure_post_debrief_homebase_summary_label() -> Label:
 	label.custom_minimum_size = Vector2(0.0, 20.0)
 	label.add_theme_font_size_override("font_size", HOMEBASE_POST_DEBRIEF_FOLLOWUP_FONT_SIZE)
 	META_UI_SKIN_SCRIPT.style_body_label(label, HOMEBASE_POST_DEBRIEF_FOLLOWUP_FONT_SIZE)
-	label.add_theme_color_override("font_color", Color("c7f2df"))
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	label.set_meta("homebase_followup_emphasis", true)
 	label.set_meta("homebase_followup_style_id", HOMEBASE_POST_DEBRIEF_FOLLOWUP_STYLE_ID)
 	vbox.add_child(label)
@@ -4369,7 +4369,7 @@ func _ensure_next_sortie_readiness_label() -> Label:
 	label.custom_minimum_size = Vector2(0.0, 20.0)
 	label.add_theme_font_size_override("font_size", HOMEBASE_POST_DEBRIEF_FOLLOWUP_FONT_SIZE)
 	META_UI_SKIN_SCRIPT.style_body_label(label, HOMEBASE_POST_DEBRIEF_FOLLOWUP_FONT_SIZE)
-	label.add_theme_color_override("font_color", Color("d6e9ff"))
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	label.set_meta("homebase_followup_emphasis", true)
 	label.set_meta("homebase_followup_style_id", HOMEBASE_POST_DEBRIEF_FOLLOWUP_STYLE_ID)
 	vbox.add_child(label)
@@ -4477,21 +4477,8 @@ func _apply_post_debrief_density_findings() -> void:
 
 
 func _build_post_debrief_followup_panel_style() -> StyleBoxFlat:
-	var stylebox := StyleBoxFlat.new()
-	stylebox.bg_color = Color(0.045, 0.085, 0.095, 0.96)
-	stylebox.border_color = Color(0.32, 0.72, 0.72, 0.84)
+	var stylebox: StyleBoxFlat = TACTICAL_UI_THEME_SCRIPT.new_box(Color(UiTokens.SURFACE_1, 0.96), Color(UiTokens.TEAL, 0.84), 1, Vector4(4, 4, 4, 4))
 	stylebox.border_width_left = 3
-	stylebox.border_width_top = 1
-	stylebox.border_width_right = 1
-	stylebox.border_width_bottom = 1
-	stylebox.corner_radius_top_left = 5
-	stylebox.corner_radius_top_right = 5
-	stylebox.corner_radius_bottom_left = 5
-	stylebox.corner_radius_bottom_right = 5
-	stylebox.content_margin_left = 4
-	stylebox.content_margin_right = 4
-	stylebox.content_margin_top = 4
-	stylebox.content_margin_bottom = 4
 	return stylebox
 
 
@@ -4617,7 +4604,7 @@ func _compact_station_reentry_loadout_detail(detail: String) -> String:
 	if detail.contains("Standard-/manuelle"):
 		return "Standard/manuell vorhanden, Empfehlung offen"
 	if detail.contains("noch nicht sichtbar"):
-		return "Payload-Loadouts pruefen"
+		return "Payload-Loadouts prüfen"
 	if detail.length() <= 58:
 		return detail
 	return "%s..." % detail.substr(0, 55).strip_edges()
@@ -4641,7 +4628,7 @@ func _build_station_reentry_start_permission_line(start_item: Dictionary, readin
 	var can_start: bool = bool(readiness.get("can_start", false))
 	var badge: String = "OK" if can_start and start_state == "ready" else "Blockiert" if start_state == "blocked" else "Hinweis"
 	if detail.is_empty():
-		detail = "Startbutton darf Mission ausloesen." if can_start else "Startbutton bleibt blockiert."
+		detail = "Startknopf darf den Einsatz auslösen." if can_start else "Startknopf bleibt blockiert."
 	return "Startfreigabe: %s | %s" % [badge, _compact_station_reentry_start_detail(detail)]
 
 
@@ -4688,11 +4675,11 @@ func _clear_return_panel_step_chips(row: HBoxContainer) -> void:
 func _return_panel_chip_text_color(state: String) -> Color:
 	match state:
 		"ready":
-			return Color("93d8a5")
+			return UiTokens.GREEN
 		"current":
-			return Color("f2d88f")
+			return UiTokens.AMBER
 		_:
-			return Color("9fb1bd")
+			return UiTokens.TEXT_MUTED
 
 
 func _build_station_return_panel_step_chip_snapshot(steps: Array) -> Array:
@@ -5122,10 +5109,10 @@ func _ensure_mission_briefing_panel() -> PanelContainer:
 		if label_name == "BriefingTitleLabel":
 			font_size = 11
 			META_UI_SKIN_SCRIPT.style_header_label(label, font_size)
-			label.add_theme_color_override("font_color", Color("e7edf4"))
+			label.add_theme_color_override("font_color", UiTokens.TEXT)
 		else:
 			META_UI_SKIN_SCRIPT.style_body_label(label, font_size)
-			label.add_theme_color_override("font_color", Color("cad7df"))
+			label.add_theme_color_override("font_color", UiTokens.TEXT)
 		vbox.add_child(label)
 	mission_vbox.add_child(panel)
 	var anchor := mission_vbox.get_node_or_null("PersonnelEventsLabel")
@@ -5208,7 +5195,7 @@ func _update_release_candidate_action_cue_panel() -> void:
 	label.text = cue_text if summary_text.is_empty() else "%s | %s" % [cue_text, summary_text]
 	label.tooltip_text = tooltip_text
 	META_UI_SKIN_SCRIPT.style_body_label(label, HOMEBASE_RELEASE_CTA_FONT_SIZE)
-	label.add_theme_color_override("font_color", Color("f7e7aa") if is_ready else Color("f4c1c1"))
+	label.add_theme_color_override("font_color", UiTokens.GREEN if is_ready else UiTokens.AMBER)
 	label.set_meta("release_candidate_action_cue_text", cue_text)
 	label.set_meta("release_candidate_action_cue_step_count", _release_candidate_action_cue_step_count(readiness_state))
 	label.set_meta("release_candidate_action_cue_font_size", HOMEBASE_RELEASE_CTA_FONT_SIZE)
@@ -5494,7 +5481,7 @@ func _snapshot_boundary_is_read_only(snapshot: Dictionary) -> bool:
 
 
 func _calculate_readiness_chip_contrast(chips: Array) -> Dictionary:
-	var dark_chip_background := Color(0.07, 0.09, 0.10, 0.92)
+	var dark_chip_background := Color(UiTokens.INK, 0.92)
 	var min_text_contrast: float = 99.0
 	var min_status_contrast: float = 99.0
 	var chips_with_detailed_tooltip: int = 0
@@ -5572,41 +5559,26 @@ func _get_readiness_legacy_marker(state: String) -> String:
 func _get_readiness_color(state: String) -> Color:
 	match state.strip_edges().to_lower():
 		"ready":
-			return Color("69c391")
+			return UiTokens.GREEN
 		"warn":
-			return Color("d89b31")
+			return UiTokens.AMBER
 		_:
-			return Color("d66c66")
+			return UiTokens.RED
 
 
 func _get_readiness_text_color(state: String) -> Color:
 	match state.strip_edges().to_lower():
 		"ready":
-			return Color("dff6e8")
+			return UiTokens.TEXT
 		"warn":
-			return Color("ffe8b8")
+			return UiTokens.TEXT
 		_:
-			return Color("ffd6d2")
+			return UiTokens.TEXT
 
 
 func _build_readiness_chip_style(state: String) -> StyleBoxFlat:
 	var color := _get_readiness_color(state)
-	var stylebox := StyleBoxFlat.new()
-	stylebox.bg_color = Color(0.07, 0.09, 0.10, 0.92)
-	stylebox.border_color = color
-	stylebox.border_width_left = 1
-	stylebox.border_width_top = 1
-	stylebox.border_width_right = 1
-	stylebox.border_width_bottom = 1
-	stylebox.corner_radius_top_left = 4
-	stylebox.corner_radius_top_right = 4
-	stylebox.corner_radius_bottom_left = 4
-	stylebox.corner_radius_bottom_right = 4
-	stylebox.content_margin_left = 2
-	stylebox.content_margin_right = 2
-	stylebox.content_margin_top = 1
-	stylebox.content_margin_bottom = 1
-	return stylebox
+	return TACTICAL_UI_THEME_SCRIPT.new_box(Color(UiTokens.INK, 0.92), color, 1, Vector4(2, 1, 2, 1))
 
 
 func _sync_start_button_with_readiness_snapshot() -> void:
@@ -5640,7 +5612,7 @@ func _ensure_mission_briefing_loadout_bridge_controls() -> void:
 		status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		status_label.add_theme_font_size_override("font_size", 8)
 		META_UI_SKIN_SCRIPT.style_body_label(status_label, 8)
-		status_label.add_theme_color_override("font_color", Color("c7d2dc"))
+		status_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 		briefing_vbox.add_child(status_label)
 	var bridge_row := briefing_vbox.get_node_or_null("BriefingLoadoutBridgeRow") as HBoxContainer
 	if bridge_row == null:
@@ -5698,11 +5670,11 @@ func select_briefing_loadout_recommendation(recommendation_id: String) -> Dictio
 	if recommendation.is_empty():
 		_selected_briefing_loadout_recommendation_id = ""
 		_selected_briefing_loadout_recommendation = {}
-		_briefing_loadout_feedback_text = "Keine Briefing-Empfehlung ausgewaehlt."
+		_briefing_loadout_feedback_text = "Keine Briefing-Empfehlung ausgewählt."
 	else:
 		_selected_briefing_loadout_recommendation_id = normalized_id
 		_selected_briefing_loadout_recommendation = recommendation.duplicate(true)
-		_briefing_loadout_feedback_text = "Empfehlung ausgewaehlt: %s" % String(recommendation.get("label", normalized_id)).strip_edges()
+		_briefing_loadout_feedback_text = "Empfehlung ausgewählt: %s" % String(recommendation.get("label", normalized_id)).strip_edges()
 	_update_mission_briefing_loadout_bridge_controls()
 	return get_briefing_loadout_bridge_snapshot()
 
@@ -5718,7 +5690,7 @@ func apply_briefing_loadout_recommendation_to_unit_ids(recommendation_id: String
 	var normalized_id: String = recommendation_id.strip_edges()
 	var recommendation: Dictionary = _get_briefing_loadout_recommendation(normalized_id)
 	if recommendation.is_empty():
-		_briefing_loadout_feedback_text = "Keine gueltige Briefing-Empfehlung gewaehlt."
+		_briefing_loadout_feedback_text = "Keine gültige Briefing-Empfehlung gewählt."
 		_update_mission_briefing_loadout_bridge_controls()
 		return get_briefing_loadout_bridge_snapshot()
 	var armor_id: String = String(recommendation.get("armor_id", HOMEBASE_DEFAULT_LOADOUT_ID)).strip_edges()
@@ -5796,10 +5768,10 @@ func _build_briefing_loadout_bridge_status_text() -> String:
 	if not _briefing_loadout_feedback_text.is_empty():
 		return _briefing_loadout_feedback_text
 	if _selected_briefing_loadout_recommendation_id.is_empty():
-		return "Loadout-Empfehlung auswaehlen; Apply bleibt bestaetigungspflichtig."
+		return "Ausrüstungsempfehlung auswählen; Anwenden bleibt bestätigungspflichtig."
 	if _selected_unit_ids.is_empty():
-		return "Empfehlung gewaehlt, aber keine Operatoren gestagt."
-	return "Bereit: Empfehlung kann auf %d gestagte Operatoren angewendet werden." % _selected_unit_ids.size()
+		return "Empfehlung gewählt, aber keine Personen eingeteilt."
+	return "Bereit: Empfehlung kann auf %d eingeteilte Personen angewendet werden." % _selected_unit_ids.size()
 
 
 func _build_member_loadout_snapshot_for_unit_ids(unit_ids: PackedStringArray) -> Dictionary:
@@ -8076,28 +8048,28 @@ func _build_team_hint_text() -> String:
 		return _team_feedback_text
 
 	if _selected_unit_ids.size() >= _get_team_capacity():
-		return "Transferteam voll. Entferne zuerst eine bereits gestagte Person."
+		return "Transferteam voll. Entferne zuerst eine bereits eingeteilte Person."
 
 	if not _team_transfer_entries.is_empty():
-		return "TRANSFERFENSTER\n\n- Send to FOB startet jetzt einen Anflug mit Fortschrittsbalken.\n- Der View bleibt auf Homebase, bis du selbst wechselst.\n- Eingetroffene Teams erscheinen erst danach in der FOB."
+		return "TRANSFERFENSTER\n\n- „An FOB senden“ startet jetzt einen Anflug mit Fortschrittsbalken.\n- Die Ansicht bleibt auf der Basis, bis du selbst wechselst.\n- Eingetroffene Teams erscheinen erst danach in der FOB."
 
-	return "TRANSFERFENSTER\n\n- Ziehe Personen aus dem linken Roster hier hinein.\n- Die Karten in der Mitte zeigen das aktuelle Transferpaket.\n- Bestaetigt wird oben rechts direkt im Transferfenster."
+	return "TRANSFERFENSTER\n\n- Ziehe Personen aus der linken Liste hier hinein.\n- Die Karten in der Mitte zeigen das aktuelle Transferpaket.\n- Bestätigt wird oben rechts direkt im Transferfenster."
 
 
 func _build_roster_tooltip_text() -> String:
-	return "ROSTER\n\n- Klick fokussiert die Karte.\n- Doppelklick oeffnet den Charakterbogen.\n- Ziehen legt die Person ins Transferfenster oder aufs Flugdeck.\n- Bereits gestagte oder zugewiesene Personen verschwinden links."
+	return "PERSONAL\n\n- Klick wählt die Karte aus.\n- Doppelklick öffnet den Charakterbogen.\n- Ziehen legt die Person ins Transferfenster oder aufs Flugdeck.\n- Bereits eingeteilte oder zugewiesene Personen verschwinden links."
 
 
 func _build_mission_tooltip_text() -> String:
-	return "MISSION BRIEF\n\n- Zeigt Einsatzname, Teamlimit und Transferstatus.\n- Das Dropdown oben rechts wechselt die aktuelle Mission und damit auch die aktive Map.\n- Senden sitzt nicht mehr hier, sondern oben rechts im Transferfenster."
+	return "EINSATZÜBERSICHT\n\n- Zeigt Einsatzname, Teamlimit und Transferstatus.\n- Die Auswahl oben rechts wechselt den aktuellen Einsatz und damit auch die aktive Karte.\n- Senden sitzt nicht mehr hier, sondern oben rechts im Transferfenster."
 
 
 func _build_aircraft_tooltip_text() -> String:
-	return "FLIGHT DECK\n\n- Das obere Dropdown waehlt nur den Schiffstyp fuer +.\n- Das Deck startet leer; jede Shipcard entsteht erst ueber +.\n- Frachter tragen Cargo-Dropdown und Load direkt in ihrer Shipcard.\n- Entfernt wird ein Schiff ueber - direkt in der jeweiligen Shipcard."
+	return "FLUGDECK\n\n- Die obere Auswahl wählt nur den Schiffstyp für „+“.\n- Das Deck startet leer; jede Schiffskarte entsteht erst über „+“.\n- Frachter tragen Fracht-Auswahl und Laden direkt in ihrer Schiffskarte.\n- Entfernt wird ein Schiff über „–“ direkt in der jeweiligen Schiffskarte."
 
 
 func _build_character_sheet_tooltip_text() -> String:
-	return "CHARAKTERBOGEN\n\n- Wird per Doppelklick auf eine NPC-Karte geoeffnet.\n- Rein lesende Profilansicht der fokussierten Person.\n- Ueber Close wieder ausblendbar."
+	return "CHARAKTERBOGEN\n\n- Wird per Doppelklick auf eine Personenkarte geöffnet.\n- Rein lesende Profilansicht der gewählten Person.\n- Über „Schließen“ wieder ausblendbar."
 
 
 func _update_character_sheet_visibility() -> void:
@@ -8115,9 +8087,9 @@ func _update_character_sheet_visibility() -> void:
 
 func _build_send_to_fob_tooltip() -> String:
 	if _selected_unit_ids.is_empty():
-		return "SEND TO FOB\n\n- Startet einen Teamtransfer mit Fortschrittsbalken.\n- Vorher mindestens eine Person in die Mitte ziehen."
+		return "AN FOB SENDEN\n\n- Startet einen Teamtransfer mit Fortschrittsbalken.\n- Vorher mindestens eine Person in die Mitte ziehen."
 
-	return "SEND TO FOB\n\n- Startet den Anflug des aktuell gestagten Teams zur FOB.\n- Der Screen bleibt auf Homebase.\n- Das Team erscheint erst nach Ankunft in der FOB."
+	return "AN FOB SENDEN\n\n- Startet den Anflug des aktuell eingeteilten Teams zur FOB.\n- Die Ansicht bleibt auf der Basis.\n- Das Team erscheint erst nach Ankunft in der FOB."
 
 
 func _build_transfer_status_text(staged_count: int, team_capacity: int) -> String:
@@ -8352,18 +8324,7 @@ func _build_cargo_load_detail(entry: Dictionary) -> String:
 func _build_transfer_entry_card(title: String, detail: String, entry: Dictionary) -> Control:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var stylebox := StyleBoxFlat.new()
-	stylebox.bg_color = Color(0.10, 0.13, 0.15, 1.0)
-	stylebox.border_color = Color(0.26, 0.40, 0.47, 1.0)
-	stylebox.border_width_left = 1
-	stylebox.border_width_top = 1
-	stylebox.border_width_right = 1
-	stylebox.border_width_bottom = 1
-	stylebox.corner_radius_top_left = 8
-	stylebox.corner_radius_top_right = 8
-	stylebox.corner_radius_bottom_left = 8
-	stylebox.corner_radius_bottom_right = 8
-	panel.add_theme_stylebox_override("panel", stylebox)
+	panel.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.LINE))
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 8)

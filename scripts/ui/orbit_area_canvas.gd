@@ -264,20 +264,20 @@ func _camera_changed() -> void:
 	queue_redraw()
 
 func _draw_static() -> void:
-	_static_layer.draw_rect(Rect2(Vector2.ZERO,size),Color("060e18"))
+	_static_layer.draw_rect(Rect2(Vector2.ZERO,size),UiTokens.MAP_SPACE_BG)
 	if _layout.is_empty(): return
 	_draw_background()
-	var body_color := Color("866349")
+	var body_color := UiTokens.MAP_PLANET_ROCK
 	if _body_visual.get("color") is Color: body_color = _body_visual.color
 	var upper_center := hex_to_screen(GRID.from_offset(Vector2i(256, 0)))
 	var planet_radius := 90.0 * _scale()
 	var has_background := get_background_texture() != null
 	if not has_background: _static_layer.draw_circle(upper_center - Vector2(0, planet_radius + 3.0), planet_radius, Color(body_color, 0.45))
-	_static_layer.draw_string(ThemeDB.fallback_font, upper_center + Vector2(-30, -8), "Planet", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("c4d7de"))
+	_static_layer.draw_string(ThemeDB.fallback_font, upper_center + Vector2(-30, -8), "Planet", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEXT_MUTED)
 	var lower_left := hex_to_screen(GRID.from_offset(Vector2i(0, 255)))
 	var lower_right := hex_to_screen(GRID.from_offset(Vector2i(511, 255)))
-	_static_layer.draw_line(lower_left, lower_right, Color("6ac8ee"), 2.0, true)
-	_static_layer.draw_string(ThemeDB.fallback_font, (lower_left + lower_right) * 0.5 + Vector2(-60, 17), "Weltraum / System", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("8ed7f1"))
+	_static_layer.draw_line(lower_left, lower_right, UiTokens.MAP_ORBIT_LINE, 2.0, true)
+	_static_layer.draw_string(ThemeDB.fallback_font, (lower_left + lower_right) * 0.5 + Vector2(-60, 17), "Weltraum / System", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEAL)
 	var grid := get_visible_grid_projection()
 	var bounds: Rect2i = grid.offset_bounds
 	for y in range(bounds.position.y,bounds.end.y,grid.stride):
@@ -301,7 +301,7 @@ func _draw_static() -> void:
 			_outline(corners,Color(0.57,0.89,0.93,0.35),_static_layer)
 		else: _static_layer.draw_circle(center,0.8,Color(0.57,0.89,0.93,0.55))
 	var zone_label := hex_to_screen(GRID.from_offset(Vector2i(24, LAYOUT.ZONE_DEPTH + 2)))
-	_static_layer.draw_string(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("8ed7f1"))
+	_static_layer.draw_string(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEAL)
 
 	_draw_station_target()
 
@@ -314,22 +314,22 @@ func _draw_station_target() -> void:
 	if not _dock_visible: return
 	var station := _screen_polygon(_dock_projection.station_polygon_plane)
 	_static_layer.draw_colored_polygon(station,Color(0.12,0.25,0.30,0.92))
-	_outline(station,Color("91e4ee"),_static_layer)
+	_outline(station,UiTokens.TEAL,_static_layer)
 	var anchor := plane_to_screen(_dock_projection.anchor_plane)
-	_static_layer.draw_string(ThemeDB.fallback_font,anchor+Vector2(-18,4),"Polisa",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("b0c8d5"))
+	_static_layer.draw_string(ThemeDB.fallback_font,anchor+Vector2(-18,4),"Polisa",HORIZONTAL_ALIGNMENT_LEFT,-1,13,UiTokens.TEXT_MUTED)
 	var gate := _screen_polygon(_dock_projection.gate_polygon_plane)
-	_static_layer.draw_colored_polygon(gate,Color(0.95,0.77,0.49,0.2))
-	_outline(gate,Color("f2c47c"),_static_layer)
+	_static_layer.draw_colored_polygon(gate,Color(UiTokens.AMBER,0.2))
+	_outline(gate,UiTokens.AMBER,_static_layer)
 	var gate_center := hex_to_screen(_dock_projection.gate_axial)
-	_static_layer.draw_circle(gate_center,maxf(2.0,_scale()*0.15),Color("f2c47c"))
-	_static_layer.draw_string(ThemeDB.fallback_font,gate_center+Vector2(8,4),"Dockgate",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("f2c47c"))
+	_static_layer.draw_circle(gate_center,maxf(2.0,_scale()*0.15),UiTokens.AMBER)
+	_static_layer.draw_string(ThemeDB.fallback_font,gate_center+Vector2(8,4),"Andocktor",HORIZONTAL_ALIGNMENT_LEFT,-1,11,UiTokens.AMBER)
 
 func _draw() -> void:
 	if _layout.is_empty(): return
 	for id: String in _actors:
 		var actor: Dictionary = _actors[id]
 		var selected := id == _selected
-		var color := Color("f2c47c") if selected else (Color("f17b72") if actor.get("radar_contact", false) else Color("91e4ee"))
+		var color := UiTokens.AMBER if selected else (UiTokens.RED if actor.get("radar_contact", false) else UiTokens.TEAL)
 		for cell in actor.get("footprint_cells",[]):
 			if cell is Vector2i:
 				draw_colored_polygon(_polygon(cell),Color(color,0.2))
@@ -353,22 +353,22 @@ func _draw() -> void:
 				draw_arc(point,maxf(length_px*0.6,8.0),0.0,TAU,24,Color(color,0.8 if selected else 0.35),2.0 if selected else 1.0,true)
 				drawn_sprite = true
 		if not drawn_sprite: draw_colored_polygon(PackedVector2Array([point+forward*radius,point-forward*radius*0.65+side*radius*0.65,point-forward*radius*0.3,point-forward*radius*0.65-side*radius*0.65]),color)
-		draw_string(ThemeDB.fallback_font,point+Vector2(10,-10),id,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("b0c8d5"))
+		draw_string(ThemeDB.fallback_font,point+Vector2(10,-10),id,HORIZONTAL_ALIGNMENT_LEFT,-1,12,UiTokens.TEXT_MUTED)
 	var course := get_course_line()
 	if course.size() == 2:
-		draw_dashed_line(course[0],course[1],Color("f2c47c"),2.0,8.0,true)
-		draw_arc(course[1],9.0,0.0,TAU,24,Color("f2c47c"),2.0,true)
+		draw_dashed_line(course[0],course[1],UiTokens.AMBER,2.0,8.0,true)
+		draw_arc(course[1],9.0,0.0,TAU,24,UiTokens.AMBER,2.0,true)
 	elif _course_active and not _actors.has(_selected):
 		_course_active = false
 	if _box_active:
 		var frame := Rect2(_press_position,_box_end - _press_position).abs()
-		draw_rect(frame,Color(0.3,0.85,0.95,0.18),true)
-		draw_rect(frame,Color("77dce9"),false,1.0)
+		draw_rect(frame,Color(UiTokens.TEAL,0.18),true)
+		draw_rect(frame,UiTokens.TEAL,false,1.0)
 	var name: String = str(_body_visual.get("name",_layout.body_id))
-	draw_string(ThemeDB.fallback_font,Vector2(16,22),name+" Orbit",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("b0c8d5"))
+	draw_string(ThemeDB.fallback_font,Vector2(16,22),name+" Orbit",HORIZONTAL_ALIGNMENT_LEFT,-1,14,UiTokens.TEXT_MUTED)
 	if size.y > 60.0:
 		draw_string(ThemeDB.fallback_font,Vector2(17,size.y-9),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),14,Color(0,0,0,0.8))
-		draw_string(ThemeDB.fallback_font,Vector2(16,size.y-10),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),14,Color("c9dce6"))
+		draw_string(ThemeDB.fallback_font,Vector2(16,size.y-10),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),14,UiTokens.TEXT_MUTED)
 
 ## Schiffe, deren Mittelpunkt im Bildschirmrechteck liegt (Rahmenauswahl). Nur Schiffe dieses Orbitbereichs.
 func crafts_in_rect(box: Rect2) -> Array:

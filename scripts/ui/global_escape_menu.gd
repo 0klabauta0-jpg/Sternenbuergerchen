@@ -728,7 +728,7 @@ func _build_settings_panel() -> PanelContainer:
 	row.add_theme_constant_override("separation", 10)
 	vbox.add_child(row)
 	_add_menu_button(row, "SettingsApplyButton", "Anwenden", _on_settings_apply_pressed, Vector2(136.0, 42.0))
-	_add_menu_button(row, "SettingsBackButton", "Zurueck", _show_menu_panel, Vector2(136.0, 42.0))
+	_add_menu_button(row, "SettingsBackButton", "Zurück", _show_menu_panel, Vector2(136.0, 42.0))
 	return panel
 
 

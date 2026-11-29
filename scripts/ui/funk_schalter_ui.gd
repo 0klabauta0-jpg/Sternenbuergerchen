@@ -4,6 +4,7 @@ extends RefCounted
 ## Nur Aussehen und Beschriftung. Welche Stufe gilt und was angezeigt wird, entscheidet der Einsatz-Controller.
 
 const SETTINGS_SCRIPT: GDScript = preload("res://scripts/ui/comic_bubble_settings.gd")
+const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 
 const SWITCH_NAME: String = "A5FunkSwitch"
 const ICON_NAME: String = "A5FunkIcon"
@@ -65,15 +66,7 @@ static func apply_switch(button: Button, level: String, font_size: int) -> void:
 		border = Color(0.55, 0.58, 0.62, 1.0)
 		fill = Color(0.10, 0.11, 0.12, 0.96)
 	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = fill.lightened(0.12) if state == "hover" else fill
-		box.border_color = border
-		box.set_border_width_all(1)
-		box.set_corner_radius_all(3)
-		box.content_margin_left = 3.0
-		box.content_margin_right = 3.0
-		box.content_margin_top = 1.0
-		box.content_margin_bottom = 1.0
+		var box: StyleBoxFlat = TACTICAL_UI_THEME_SCRIPT.new_box(fill.lightened(0.12) if state == "hover" else fill, border, 1, Vector4(3.0, 1.0, 3.0, 1.0), UiTokens.RADIUS_CHIP)
 		button.add_theme_stylebox_override(state, box)
 	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(color_name, Color(0.94, 0.96, 0.94, 1.0))
@@ -104,21 +97,13 @@ static func apply_icon(icon: Label, wichtig: bool, gelesen: bool) -> void:
 	var key: String = "%s|%s" % [str(wichtig), str(gelesen)]
 	if String(icon.get_meta("funk_icon_key", "")) != key:
 		icon.set_meta("funk_icon_key", key)
-		var box := StyleBoxFlat.new()
+		var box: StyleBoxFlat
 		if wichtig:
-			box.bg_color = Color(0.86, 0.30, 0.18, 0.96)
-			box.border_color = Color(1.0, 0.86, 0.72, 1.0)
+			box = TACTICAL_UI_THEME_SCRIPT.new_box(Color(0.86, 0.30, 0.18, 0.96), Color(1.0, 0.86, 0.72, 1.0), 1, Vector4.ZERO, UiTokens.RADIUS)
 			icon.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 1.0))
 		else:
-			box.bg_color = Color(0.93, 0.95, 0.94, 0.96)
-			box.border_color = Color(0.55, 0.80, 0.70, 1.0)
+			box = TACTICAL_UI_THEME_SCRIPT.new_box(Color(0.93, 0.95, 0.94, 0.96), Color(0.55, 0.80, 0.70, 1.0), 1, Vector4.ZERO, UiTokens.RADIUS)
 			icon.add_theme_color_override("font_color", Color(0.08, 0.12, 0.12, 1.0))
-		box.set_border_width_all(1)
-		box.set_corner_radius_all(8)
-		box.content_margin_left = 0.0
-		box.content_margin_right = 0.0
-		box.content_margin_top = 0.0
-		box.content_margin_bottom = 0.0
 		icon.add_theme_stylebox_override("normal", box)
 		icon.add_theme_font_size_override("font_size", 12)
 		icon.modulate = Color(1.0, 1.0, 1.0, 0.62 if gelesen else 1.0)

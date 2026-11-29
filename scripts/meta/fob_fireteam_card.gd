@@ -10,7 +10,8 @@ const META_USEROLOGY_CONTRACT_SCRIPT: GDScript = preload("res://scripts/meta/met
 
 const REFERENCE_CARD_MIN_SIZE := Vector2(280.0, 74.0)
 const CARD_Z_INDEX := 24
-const SELECTED_BORDER_COLOR := Color("f2c94c")
+const SELECTED_BORDER_COLOR := UiTokens.AMBER
+const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 
 var _fireteam_id: String = ""
 var _is_selected: bool = false
@@ -126,18 +127,7 @@ func _get_drag_data(_at_position: Vector2):
 	preview.set_meta("global_drag_layer", true)
 	preview.set_meta("above_windows", true)
 	preview.set_meta("fireteam_drag_preview_fixed_width", true)
-	var stylebox := StyleBoxFlat.new()
-	stylebox.bg_color = Color(0.18, 0.20, 0.25, 0.95)
-	stylebox.border_color = Color(0.64, 0.69, 0.76, 1.0)
-	stylebox.border_width_left = 2
-	stylebox.border_width_top = 2
-	stylebox.border_width_right = 2
-	stylebox.border_width_bottom = 2
-	stylebox.corner_radius_top_left = 6
-	stylebox.corner_radius_top_right = 6
-	stylebox.corner_radius_bottom_left = 6
-	stylebox.corner_radius_bottom_right = 6
-	preview.add_theme_stylebox_override("panel", stylebox)
+	preview.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.new_box(Color(UiTokens.SURFACE_2, 0.95), UiTokens.TEXT_MUTED, 2))
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 8)
 	margin.add_theme_constant_override("margin_top", 6)
@@ -240,14 +230,10 @@ func _apply_density(
 func _apply_mission_mini_title_style(title_edit: LineEdit) -> void:
 	if title_edit == null:
 		return
-	title_edit.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0, 1.0))
-	title_edit.add_theme_color_override("font_uneditable_color", Color(0.96, 0.98, 1.0, 1.0))
-	var title_style := StyleBoxFlat.new()
-	title_style.bg_color = Color(0.055, 0.075, 0.095, 0.96)
+	title_edit.add_theme_color_override("font_color", UiTokens.TEXT)
+	title_edit.add_theme_color_override("font_uneditable_color", UiTokens.TEXT)
+	var title_style: StyleBoxFlat = TACTICAL_UI_THEME_SCRIPT.new_box(Color(UiTokens.INK, 0.96), UiTokens.TEAL, 0, Vector4(6, 0, 4, 0), 0)
 	title_style.border_width_left = 2
-	title_style.border_color = Color(0.30, 0.74, 0.80, 0.95)
-	title_style.content_margin_left = 6.0
-	title_style.content_margin_right = 4.0
 	title_edit.add_theme_stylebox_override("normal", title_style)
 	title_edit.add_theme_stylebox_override("read_only", title_style)
 	title_edit.set_meta("mission_mini_high_contrast_header", true)
@@ -340,21 +326,11 @@ func _ensure_ui() -> void:
 
 
 func _apply_visual_state() -> void:
-	var stylebox := StyleBoxFlat.new()
-	stylebox.border_width_left = 2
-	stylebox.border_width_top = 2
-	stylebox.border_width_right = 2
-	stylebox.border_width_bottom = 2
-	stylebox.corner_radius_top_left = 6
-	stylebox.corner_radius_top_right = 6
-	stylebox.corner_radius_bottom_left = 6
-	stylebox.corner_radius_bottom_right = 6
+	var stylebox: StyleBoxFlat
 	if _is_selected:
-		stylebox.bg_color = Color(0.20, 0.23, 0.28, 1.0)
-		stylebox.border_color = SELECTED_BORDER_COLOR
+		stylebox = TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_3, SELECTED_BORDER_COLOR, 2)
 	else:
-		stylebox.bg_color = Color(0.14, 0.16, 0.19, 1.0)
-		stylebox.border_color = Color(0.36, 0.40, 0.46, 1.0)
+		stylebox = TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.LINE, 2)
 	add_theme_stylebox_override("panel", stylebox)
 
 

@@ -1,6 +1,7 @@
 class_name TransportCraftCardUI
 extends RefCounted
 
+const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 const META_UI_SKIN_SCRIPT: GDScript = preload("res://scripts/meta/meta_ui_skin.gd")
 const DROP_LIGHT_LAYOUT_CONTRACT_SCRIPT: GDScript = preload("res://scripts/meta/drop_light_layout_contract.gd")
 const NPC_COMPACT_CARD_SCENE: PackedScene = preload("res://scenes/meta/components/npc_compact_card.tscn")
@@ -271,23 +272,12 @@ static func _refresh_info_lines(card: PanelContainer, info_lines: Array, font_si
 
 
 static func _build_transport_craft_stylebox(is_selected: bool, is_in_transit: bool, can_stage: bool) -> StyleBoxFlat:
-	var stylebox := StyleBoxFlat.new()
-	stylebox.bg_color = Color(0.11, 0.14, 0.17, 0.72) if is_in_transit else Color(0.11, 0.14, 0.17, 1.0)
+	var fill: Color = Color(UiTokens.SURFACE_2, 0.72) if is_in_transit else UiTokens.SURFACE_2
+	var border: Color = UiTokens.LINE
 	if is_selected:
-		stylebox.border_color = Color(0.40, 0.92, 0.56, 1.0)
+		border = UiTokens.AMBER
 	elif is_in_transit:
-		stylebox.border_color = Color(0.56, 0.59, 0.63, 0.82)
+		border = UiTokens.TEXT_DISABLED
 	elif can_stage:
-		stylebox.border_color = Color(0.48, 0.63, 0.49, 1.0)
-	else:
-		stylebox.border_color = Color(0.31, 0.36, 0.42, 1.0)
-	var border_width: int = 2 if is_selected else 1
-	stylebox.border_width_left = border_width
-	stylebox.border_width_top = border_width
-	stylebox.border_width_right = border_width
-	stylebox.border_width_bottom = border_width
-	stylebox.corner_radius_top_left = 8
-	stylebox.corner_radius_top_right = 8
-	stylebox.corner_radius_bottom_left = 8
-	stylebox.corner_radius_bottom_right = 8
-	return stylebox
+		border = UiTokens.GREEN
+	return TACTICAL_UI_THEME_SCRIPT.new_box(fill, border, 2 if is_selected else 1)

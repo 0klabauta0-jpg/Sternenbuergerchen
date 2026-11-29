@@ -19,14 +19,14 @@ func get_visual_snapshot() -> Dictionary:
 
 func _draw() -> void:
 	var content_rect: Rect2 = Rect2(Vector2(MAP_PADDING, MAP_PADDING), Vector2(maxf(size.x - MAP_PADDING * 2.0, 1.0), maxf(size.y - MAP_PADDING * 2.0, 1.0)))
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#10181d"), true)
-	draw_rect(content_rect, Color("#172229"), true)
-	draw_rect(content_rect, Color("#38505e"), false, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, size), UiTokens.INK, true)
+	draw_rect(content_rect, UiTokens.SURFACE_1, true)
+	draw_rect(content_rect, UiTokens.LINE, false, 1.0)
 	if not bool(_visual_snapshot.get("configured", false)):
 		return
 	_draw_terrain_samples(content_rect)
 	_draw_overlay_entries(content_rect)
-	draw_rect(content_rect, _with_alpha(Color("#d7e2e8"), 0.35), false, 1.0)
+	draw_rect(content_rect, _with_alpha(UiTokens.TEXT, 0.35), false, 1.0)
 
 
 func _draw_terrain_samples(content_rect: Rect2) -> void:
@@ -44,7 +44,7 @@ func _draw_terrain_samples(content_rect: Rect2) -> void:
 		var uv: Vector2 = _dict_to_uv(Dictionary(sample.get("uv", {})))
 		var position: Vector2 = _uv_to_position(uv, content_rect)
 		var sample_rect := Rect2(position - sample_size * 0.5, sample_size)
-		draw_rect(sample_rect, _parse_color(String(sample.get("color_hex", "#344f3f")), Color("#344f3f")), true)
+		draw_rect(sample_rect, _parse_color(String(sample.get("color_hex", "#344f3f")), UiTokens.MAP_GROUND_DEFAULT), true)
 
 
 func _draw_overlay_entries(content_rect: Rect2) -> void:
@@ -52,7 +52,7 @@ func _draw_overlay_entries(content_rect: Rect2) -> void:
 		var entry: Dictionary = Dictionary(entry_variant)
 		var uv: Vector2 = _dict_to_uv(Dictionary(entry.get("uv", {})))
 		var position: Vector2 = _uv_to_position(uv, content_rect)
-		var color: Color = _parse_color(String(entry.get("color_hex", "#d7e2e8")), Color("#d7e2e8"))
+		var color: Color = _parse_color(String(entry.get("color_hex", "#d7e2e8")), UiTokens.TEXT)
 		var kind: String = String(entry.get("kind", "note")).strip_edges().to_lower()
 		match kind:
 			"danger":
@@ -63,7 +63,7 @@ func _draw_overlay_entries(content_rect: Rect2) -> void:
 				draw_line(position + Vector2(-8.0, 5.0), position + Vector2(8.0, -5.0), color, 2.0)
 			"objective":
 				draw_rect(Rect2(position - Vector2(5.0, 5.0), Vector2(10.0, 10.0)), color, true)
-				draw_rect(Rect2(position - Vector2(6.0, 6.0), Vector2(12.0, 12.0)), Color("#10181d"), false, 1.0)
+				draw_rect(Rect2(position - Vector2(6.0, 6.0), Vector2(12.0, 12.0)), UiTokens.INK, false, 1.0)
 			"team_spawn":
 				var points: PackedVector2Array = PackedVector2Array([
 					position + Vector2(0.0, -7.0),
@@ -79,7 +79,7 @@ func _draw_overlay_entries(content_rect: Rect2) -> void:
 					points[0],
 				])
 				draw_colored_polygon(points, color)
-				draw_polyline(outline, Color("#10181d"), 1.0)
+				draw_polyline(outline, UiTokens.INK, 1.0)
 			_:
 				draw_circle(position, 5.0, color)
 

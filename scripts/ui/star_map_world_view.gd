@@ -21,12 +21,12 @@ func _ready() -> void:
 	var environment := WorldEnvironment.new()
 	environment.environment = Environment.new()
 	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.environment.ambient_light_color = Color("879cb9")
+	environment.environment.ambient_light_color = UiTokens.MAP_WORLD_AMBIENT
 	environment.environment.ambient_light_energy = 0.30
 	_world.add_child(environment)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-35, -55, 0)
-	light.light_color = Color("ffecd9")
+	light.light_color = UiTokens.MAP_WORLD_SUN_LIGHT
 	light.light_energy = 1.6
 	_world.add_child(light)
 	_camera = Camera3D.new()
@@ -61,7 +61,7 @@ func update_bodies(bodies: Dictionary) -> void:
 				var ring := MeshInstance3D.new()
 				var torus := TorusMesh.new(); torus.inner_radius = .85; torus.outer_radius = 1.0; torus.rings = 20; torus.ring_segments = 6
 				ring.mesh = torus; ring.position.y = -.2
-				var hull := StandardMaterial3D.new(); hull.albedo_color = Color("c9cbbd"); hull.roughness = .85
+				var hull := StandardMaterial3D.new(); hull.albedo_color = UiTokens.MAP_SHIP_HULL; hull.roughness = .85
 				ring.material_override = hull; sphere.add_child(ring)
 			else:
 				sphere.mesh = mesh

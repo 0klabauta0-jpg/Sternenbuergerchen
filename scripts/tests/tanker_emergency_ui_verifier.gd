@@ -138,7 +138,7 @@ func _scenario_offer_and_order() -> void:
 	_check(String(offer_view.offer).contains("Lieferung: %d Einheiten" % quantity), "b: das Angebot nennt die Liefermenge (30 aus den Daten): " + String(offer_view.offer))
 	_check(String(offer_view.offer).contains("Anfahrt %d Cr + %d × 6 Cr = %d Cr" % [int(data.callout_fee), quantity, price]) and price == 280, "b: der Preis ist ausgeschrieben: Anfahrt 100 Cr + 30 × 6 Cr = 280 Cr")
 	_check(String(offer_view.offer).contains("Wartezeit: etwa %d s" % wait), "b: die Wartezeit steht im Angebot (aus den Daten, %d s)" % wait)
-	_check(String(offer_view.offer).contains("Danach: Treibstoff 35 von 100") and String(offer_view.offer).contains("Sprung (10 ✓)"), "b: das Angebot sagt, wie weit die Menge reicht (35 von 100, der Sprung 10 ist dann gedeckt): " + String(offer_view.offer))
+	_check(String(offer_view.offer).contains("Danach: Treibstoff 35 von 100") and String(offer_view.offer).contains("Sprung (10 gedeckt)"), "b: das Angebot sagt, wie weit die Menge reicht (35 von 100, der Sprung 10 ist dann gedeckt): " + String(offer_view.offer))
 	_check(String(offer_view.offer).contains("Die Heimlandung kostet keinen Treibstoff."), "i: im Mondorbit der Heimat steht der Hinweis auf die kostenlose Heimlandung")
 	_check(supply.get_credits() == credits and supply.get_revision() == revision and _orders_count(s) == 0, "b: das Angebot bucht nichts und legt keinen Auftrag an")
 	_press(panel, "TankerOfferDismiss")

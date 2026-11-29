@@ -175,11 +175,7 @@ func get_panel_snapshot() -> Dictionary:
 
 
 func _apply_task_1159_background_style() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = TASK_1159_EVENT_LOG_BACKGROUND_COLOR
-	style.border_color = TASK_1159_EVENT_LOG_BORDER_COLOR
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
+	var style: StyleBoxFlat = UI_THEME.new_box(TASK_1159_EVENT_LOG_BACKGROUND_COLOR, TASK_1159_EVENT_LOG_BORDER_COLOR, 1, Vector4.ZERO, UiTokens.RADIUS)
 	add_theme_stylebox_override("panel", style)
 	UI_THEME.decorate_panel(self, "thin_frame")
 

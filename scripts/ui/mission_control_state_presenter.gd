@@ -83,7 +83,7 @@ static func _selected_craft_state_line(raw_state: String) -> String:
 		"unloading":
 			return "DROP: Ausstieg"
 		"to_fob", "to_homebase", "outbound", "returning":
-			return "DROP: Rueckflug"
+			return "DROP: Rückflug"
 		"waiting":
 			return "DROP: bereit"
 	return "DROP: aktiv"

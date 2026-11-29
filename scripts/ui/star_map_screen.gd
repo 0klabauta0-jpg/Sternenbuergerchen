@@ -147,11 +147,7 @@ func _build() -> void:
 	name = "StarMapScreen"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = APP_THEME.get_theme()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("070d15")
-	style.border_color = Color("243c4b")
-	style.set_border_width_all(1)
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.INK, UiTokens.LINE, 1, Vector4(1, 1, 1, 1)))
 	var scroll := ScrollContainer.new()
 	scroll.name = "MapScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -203,12 +199,7 @@ func _build() -> void:
 	_orbit_left.name = "OrbitShipColumn"
 	_orbit_left.custom_minimum_size = Vector2(250, 300)
 	_orbit_left.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var left_style := StyleBoxFlat.new()
-	left_style.bg_color = Color("0c1721")
-	left_style.border_color = Color("284754")
-	left_style.set_border_width_all(1)
-	left_style.set_content_margin_all(8)
-	_orbit_left.add_theme_stylebox_override("panel", left_style)
+	_orbit_left.add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(8, 8, 8, 8)))
 	var left_scroll := ScrollContainer.new()
 	left_scroll.name = "OrbitShipScroll"
 	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -224,7 +215,7 @@ func _build() -> void:
 	system_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	system_column.add_theme_constant_override("separation", 6)
 	body.add_child(system_column)
-	_flight_status = _label("", 16, Color("f2ca86"))
+	_flight_status = _label("", 16, UiTokens.TEAL)
 	_flight_status.name = "FlightStatus"
 	_flight_status.hide()
 	system_column.add_child(_flight_status)
@@ -275,11 +266,7 @@ func _build() -> void:
 	_orbit_canvas.hide()
 	_details = PanelContainer.new()
 	_details.name = "DetailsPanel"
-	var detail_style := StyleBoxFlat.new()
-	detail_style.bg_color = Color("0c1721")
-	detail_style.border_color = Color("284754")
-	detail_style.set_border_width_all(1)
-	_details.add_theme_stylebox_override("panel", detail_style)
+	_details.add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(1, 1, 1, 1)))
 	body.add_child(_details)
 	# Navigation left, native map centre, destination readout right.
 	var detail_scroll := ScrollContainer.new()
@@ -302,7 +289,7 @@ func _build() -> void:
 	_fleet_selector.item_selected.connect(_on_fleet_craft_selected)
 	_visit_list=VBoxContainer.new()
 	_visit_list.name="LoadedLocations"
-	_destination_heading = _label("ZIEL & ANFLUG", 21, Color("b4dae8"))
+	_destination_heading = _label("ZIEL & ANFLUG", 21, UiTokens.TEXT)
 	_destination_heading.add_theme_font_override("font", APP_THEME.HEADING)
 	information.add_child(_destination_heading)
 	_destination_picture = TextureRect.new()
@@ -312,7 +299,7 @@ func _build() -> void:
 	_destination_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_destination_picture.tooltip_text = "Gebietsillustration"
 	information.add_child(_destination_picture)
-	_job_guidance = _label("", 14, Color("f2ca86"))
+	_job_guidance = _label("", 14, UiTokens.TEAL)
 	_job_guidance.name = "AcceptedJobGuidance"
 	information.add_child(_job_guidance)
 	_fuel_toggle = _button("FuelReachabilityToggle", "Treibstoff & Reichweite", func(): pass)
@@ -322,7 +309,7 @@ func _build() -> void:
 		_fuel_pinned = pressed
 		_update_fuel_help())
 	information.add_child(_fuel_toggle)
-	_fuel_help = _label("", 13, Color("f2ca86"))
+	_fuel_help = _label("", 13, UiTokens.AMBER)
 	_fuel_help.name = "FuelReachability"
 	_fuel_help.hide()
 	information.add_child(_fuel_help)
@@ -344,7 +331,7 @@ func _build() -> void:
 	_progress.show_percentage = false
 	information.add_child(_progress)
 
-	_selection = _label("", 14, Color("b5c9d3"))
+	_selection = _label("", 14, UiTokens.TEXT_MUTED)
 	_selection.name = "SelectedDestination"
 	information.add_child(_selection)
 	var actions := VBoxContainer.new()
@@ -355,10 +342,10 @@ func _build() -> void:
 	_land = _button("LandHomebase", "An Mondbasis landen", func(): _send("space_land_homebase", {"craft_id": _craft_id()}))
 	_land.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(_land)
-	_boundary = _label("Ortskarte wird geladen.", 14, Color("f2ca86"))
+	_boundary = _label("Ortskarte wird geladen.", 14, UiTokens.TEAL)
 	_boundary.name = "LoadBoundary"
 	information.add_child(_boundary)
-	_error = _label("", 14, Color("ffb1a5"))
+	_error = _label("", 14, UiTokens.RED)
 	_error.name = "CommandError"
 	information.add_child(_error)
 	information.add_child(_visit_list)
@@ -403,9 +390,9 @@ func _update_orbit_caption() -> void:
 	if _system_caption.text == text: return
 	_system_caption.text = text
 	_system_caption.add_theme_font_size_override("font_size", 24 if _orbit_visible else 16)
-	_system_caption.add_theme_color_override("font_color", Color("f2ca86") if _orbit_visible else APP_THEME.MUTED)
+	_system_caption.add_theme_color_override("font_color", UiTokens.AMBER if _orbit_visible else APP_THEME.MUTED)
 
-func _label(text: String, font_size: int, color: Color = Color("e1ecf0")) -> Label:
+func _label(text: String, font_size: int, color: Color = UiTokens.TEXT) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -627,7 +614,7 @@ func _update_fuel_help() -> void:
 			detail = " · nächste Etappe möglich, der ganze Hinweg braucht %d (vorhanden %d)" % [int(ceil(float(outcome.get("needed_total", 0.0)))), int(floor(float(outcome.get("available", 0.0))))]
 		else:
 			detail = " · ganzer Hinweg gedeckt"
-		lines.append(("✓ " if next_ok else "✕ ") + name + detail)
+		lines.append(("Erreichbar: " if next_ok else "Nicht erreichbar: ") + name + detail)
 	if lines.size() == 1: lines.append("Keine Routendaten für verfügbare Ziele.")
 	_fuel_help.text = "\n".join(lines)
 	_fuel_help.visible = (_show_fuel_help or _fuel_pinned) and is_visible_in_tree()
@@ -692,7 +679,7 @@ func _orbit_body_visual(projection: Dictionary) -> Dictionary:
 	if not area_id.begins_with("orbit_approach:"): return {}
 	var body_id := area_id.trim_prefix("orbit_approach:").uri_decode()
 	var body: Dictionary = Dictionary(Dictionary(_runtime.get("space_travel",{})).get("bodies",{})).get(body_id,{})
-	return {"name":DISPLAY.body_name(body_id, body),"color":Color.from_string(String(body.get("color","866349")),Color("866349"))}
+	return {"name":DISPLAY.body_name(body_id, body),"color":Color.from_string(String(body.get("color","866349")),UiTokens.MAP_PLANET_ROCK)}
 
 func _show_orbit_view() -> void:
 	_refresh_orbit_projection()
@@ -727,10 +714,10 @@ func _build_course_box(parent: VBoxContainer) -> void:
 	_course_box.name = "CoursePanel"
 	_course_box.add_theme_constant_override("separation", 6)
 	parent.add_child(_course_box)
-	var heading := _label("KURS", 16, Color("b4dae8"))
+	var heading := _label("KURS", 16, UiTokens.TEXT)
 	heading.add_theme_font_override("font", APP_THEME.HEADING)
 	_course_box.add_child(heading)
-	_course_text = _label("", 14, Color("f2ca86"))
+	_course_text = _label("", 14, UiTokens.TEAL)
 	_course_text.name = "CourseText"
 	_course_box.add_child(_course_text)
 	_mode_row = HBoxContainer.new()
@@ -901,7 +888,7 @@ func _update_arrival(phase: String) -> void:
 		if hint_key != _outbound_hint_key:
 			_outbound_hint_key = hint_key
 			_error.text = "Abgehoben. Fliege auf der Orbit-Karte nach unten ins Weltall, dann kannst du über die Sternkarte weiterfliegen – oder stelle oben auf „Automatisch“."
-			_error.add_theme_color_override("font_color", Color("c4d7de"))
+			_error.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 			_arrival_note = _error.text
 			# Abflug im Handflug: gleich auf die Orbit-Karte, dort wird nach unten ins Weltall geflogen.
 			_request_orbit_view()
@@ -917,7 +904,7 @@ func _update_arrival(phase: String) -> void:
 		if _arrival_attempts == 1:
 			# Einmal je Ankunft im Handflug: Der Spieler soll nicht ratlos im Orbit stehen.
 			_error.text = "Im Orbit angekommen. Öffne „Orbit ansehen“ und klicke auf den Planeten oben – oder stelle oben auf „Automatisch“."
-			_error.add_theme_color_override("font_color", Color("c4d7de"))
+			_error.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 			_arrival_note = _error.text
 		_show_orbit_view()
 		if _orbit_visible or _arrival_attempts > 40: _open_orbit_on_arrival = false

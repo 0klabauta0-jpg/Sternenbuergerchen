@@ -245,7 +245,7 @@ static func build_sheet_view_model(profile, options: Dictionary = {}) -> Diction
 			"personality_description": "",
 			"trait_text": "Keine Eigenschaften hinterlegt.",
 			"trait_rows": [],
-			"short_description": "Keine Kurzbeschreibung verfuegbar.",
+			"short_description": "Keine Kurzbeschreibung verfügbar.",
 			"core_rows": _build_scored_rows({}, CORE_ORDER, "skill_values", "character_sheet.core"),
 			"communication_rows": _build_value_rows({}, COMMUNICATION_ORDER, "communication_values", "character_sheet"),
 			"platform_rows": [],
