@@ -1119,6 +1119,9 @@ var _unit_blaster_attachment_count: int = 0
 var _unit_blaster_error_count: int = 0
 var _unit_visual_loadout_count: int = 0
 var _unit_visual_loadout_error_count: int = 0
+## Nur Figur-Vorschau (personnel_body_preview.gd): Waffe aus der Primaer-Ausruestung statt aus Rolle/Archetyp.
+## "" = aus (Einsatzkarte unveraendert), "none" = ohne Waffe, sonst Waffen-ID (pistol, rifle ...).
+var preview_weapon_override: String = ""
 var _enemy_animated_unit_model_count: int = 0
 var _unit_status_badge_count: int = 0
 var _drop_visual_static_signature: String = ""
@@ -17047,7 +17050,7 @@ func _apply_unit_visual_loadout(unit: Node, unit_visual_entry: Dictionary) -> Di
 	if unit_visual_entry.is_empty():
 		return {}
 	var result: Dictionary = unit_visual_entry.duplicate(true)
-	if _unit_has_only_empty_weapon_slots(unit):
+	if _unit_has_only_empty_weapon_slots(unit) or preview_weapon_override == "none":
 		result["weapon_visual_disabled"] = true
 		result.erase("resolved_visual_loadout_id")
 		result.erase("visual_loadout_id")
@@ -17088,6 +17091,8 @@ func _unit_has_only_empty_weapon_slots(unit: Node) -> bool:
 
 func _resolve_unit_visual_loadout_id(unit: Node, unit_visual_entry: Dictionary) -> String:
 	var weapon_loadouts: Dictionary = Dictionary(_get_npc_unit_visual_mapping().get("weapon_visual_loadouts", {}))
+	if not preview_weapon_override.is_empty():
+		return String(weapon_loadouts.get(preview_weapon_override, "compact_blaster" if preview_weapon_override == "pistol" else "standard_rifle")).strip_edges().to_lower()
 	for weapon_id in _get_unit_visual_weapon_ids(unit):
 		if weapon_id == "medictool" and weapon_loadouts.has(weapon_id):
 			return String(weapon_loadouts.get(weapon_id, "")).strip_edges().to_lower()

@@ -6,6 +6,9 @@ var _scene:Node3D
 var _camera:Camera3D
 var _model:Node3D
 var _signature:String=""
+## Drehung aus der Frontansicht (Grad): Dreiviertelansicht. idle_pose_t: Zeitpunkt im Idle-Clip (0..1), ruhiger als Bild 0.
+const FACE_OFFSET_DEG:=20.0
+var idle_pose_t:=.2
 
 func _ready()->void:
 	name="PersonnelBodyPreview"
@@ -39,15 +42,27 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 		_render_once()
 		return
 	var resolver:Node=VISUALS.new()
+	# Waffe aus Primaer (leer = keine), nicht aus Rolle/Archetyp wie auf der Einsatzkarte.
+	var primary:=String(loadout.get("weapon_1","")).strip_edges().to_lower()
+	resolver.set("preview_weapon_override","none" if primary.is_empty() else primary)
 	_model=resolver.call("_create_unit_proxy",actor,identity)
-	resolver.free()
 	_scene.add_child(_model)
-	_model.process_mode=Node.PROCESS_MODE_DISABLED
-	_model.rotation_degrees.y=90
+	# Kein Teamscheiben-Zylinder in der Vorschau (von der Seite ein roter Balken unter den Fuessen).
+	for child:Node in _model.get_children():
+		if child is MeshInstance3D and (child as MeshInstance3D).mesh is CylinderMesh:child.free()
+	# Die Figur schaut im Proxy bei Drehung 0 nach -X (Kenney-Vertrag, auch Tripo). 90 = zur Kamera, davon FACE_OFFSET_DEG gedreht.
+	_model.rotation_degrees.y=90.0+FACE_OFFSET_DEG
+	# Ruhige Standhaltung wie auf der Einsatzkarte (Idle, Waffe gesenkt): Ueberblendung durchlaufen, dann Bild aus der Clipmitte.
 	var idle:=_model.find_child("UnitVisualAnimationPlayer",true,false) as AnimationPlayer
-	if idle!=null and idle.has_animation("idle"):
-		idle.play("idle");idle.advance(0);idle.pause()
+	if idle!=null:
+		for i:int in 8:resolver.call("_update_unit_visual_animation",_model,false,false,.05,"lowered","idle")
+		if idle.current_animation_length>0.0:idle.seek(idle_pose_t*idle.current_animation_length,true)
+		resolver.call("_update_unit_weapon_aim_pose",_model,{},"lowered")
+		for sk:Node in _model.find_children("*","Skeleton3D",true,false):(sk as Skeleton3D).force_update_all_bone_transforms()
+		idle.pause()
 		set_meta("preview_idle_pose",true)
+	resolver.free()
+	_model.process_mode=Node.PROCESS_MODE_DISABLED
 	var boxes:Array[AABB]=[]
 	_collect_bounds(_model,boxes)
 	if boxes.is_empty():return
