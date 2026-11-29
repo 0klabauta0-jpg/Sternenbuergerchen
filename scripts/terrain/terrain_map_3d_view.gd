@@ -4589,6 +4589,17 @@ func _update_camera_transform() -> void:
 	var horizontal_distance: float = maxf(_camera_size * 1.08, 10.0)
 	var height: float = maxf(sin(pitch_rad) * _camera_size * 1.18, 8.0)
 	var camera_offset := Vector3(sin(yaw_rad) * horizontal_distance, height, cos(yaw_rad) * horizontal_distance)
+	# Paket A4: Die orthogonale Kamera schneidet Gelaende ab, das hinter ihrer Ebene liegt. Bei kleiner Groesse stand sie unter hohen
+	# Massiven (Stufe 16 = 12 Einheiten). Mit Landschaft: Abstand entlang der Blickrichtung (Bild bleibt gleich) so weit, dass die
+	# hoechste Karten-Hoehe samt sichtbarem Bodenstreifen vor der Kameraebene liegt. Ohne Landschaft unveraendert.
+	if _landscape_active and _landscape_field != null:
+		var top_height: float = float(_landscape_field.max_level) * _get_3d_height_step()
+		var sin_pitch: float = maxf(sin(pitch_rad), 0.2)
+		# Tiefe eines Punktes in Hoehe top am unteren Bildrand: L - top / sin(Nick) - (Groesse / 2) * cot(Nick) > 0.
+		var needed: float = top_height / sin_pitch + _camera_size * cos(pitch_rad) / (2.0 * sin_pitch) + 2.0
+		var current: float = camera_offset.length()
+		if current < needed:
+			camera_offset *= needed / current
 	_camera.global_position = focus_3d + camera_offset
 	_camera.look_at(focus_3d, Vector3.UP)
 	_request_viewport_redraw()

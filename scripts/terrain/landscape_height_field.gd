@@ -117,6 +117,11 @@ const F_MASSIF := 64
 ## Paket A4: Oberseite eines Massivs (Randfeld + Oberseite, umschlossen, begehbar) und Landeflaeche (Landemitten + Rumpfrand).
 const F_MASSIF_TOP := 128
 const F_LAND := 256
+## Paket A4: Wandkrone (Ring 3) eines Massivs mit Oberseite. Im Kernkreis wird die Hoehe nie unter T gezogen (Glaettung/Warp duerfen
+## die Krone nur nach aussen verschieben).
+const F_CROWN := 512
+const CROWN_CORE := 0.3
+const CROWN_FADE := 0.5
 const RAMP_NONE := 255
 const RAMP_BAD := 254
 ## Paket L4: Rand ausserhalb der Karte, in dem die Tabellen weiterlaufen (Felder ohne Karte tragen die Standhoehe des
@@ -512,6 +517,8 @@ func _apply_layout(layout) -> void:
 			else:
 				var m: Dictionary = layout.massifs[layout.massif_at(cell)]
 				_vis[i] = snappedf(float(m["top_level"]) * MASSIF_SCALE, 0.25)
+				if kind == LAYOUT.K_CROWN and int(m["pocket_count"]) > 0:
+					_flags[i] |= F_CROWN
 		if layout.land_at(cell) != 0:
 			_flags[i] |= F_LAND
 		max_level = maxf(max_level, _vis[i])
@@ -1168,6 +1175,12 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 		elif dist < r1:
 			var w := 1.0 - smoothstep(r0, r1, dist)
 			h = h + (exact - h) * w
+	elif i >= 0 and (_flags[i] & F_CROWN) != 0:
+		# Paket A4: Wandkrone - Glaettung/Warp duerfen die Krone nur nach aussen schieben, nie die Feldmitte unter T ziehen.
+		var cdist := Vector2(x, z).distance_to(HEX.axial_to_plane(Vector2(cell)))
+		var top_h := _vis[i] * height_step
+		if h < top_h:
+			h = h + (top_h - h) * (1.0 - smoothstep(CROWN_CORE, CROWN_FADE, cdist))
 	out[0] = h
 	out[1] = fw2
 	out[2] = talus

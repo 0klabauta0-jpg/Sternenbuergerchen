@@ -370,8 +370,9 @@ func _run() -> void:
 		view.call("set_unit_nodes", actors)
 		for i in 20:
 			await process_frame
-		# Kameragroesse mindestens 18: die orthogonale Kamera steht bei kleinerer Groesse unter der Oberseite (12) und schneidet Gelaende ab.
-		await _shoot(view, "massiv_nah", 18.0, _uw_plane(2.0, 30.5), 1.0)
+		# Groesse 9 (A4: die Ansicht haelt die Kamera bei Landschaft ueber der hoechsten Karten-Hoehe, nichts wird abgeschnitten).
+		await _shoot(view, "massiv_nah", 9.0, _uw_plane(2.0, 31.0), 1.0)
+		_licht_zeile(view, "massiv_nah")
 	print("SCHAUKASTEN_ZEIT gesamt=%.1f s (Engine-Start bis letzte Aufnahme)" % _secs())
 	for actor in actors:
 		actor.queue_free()
