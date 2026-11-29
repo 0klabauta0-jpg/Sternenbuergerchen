@@ -65,7 +65,8 @@ func _check(ok: bool, label: String) -> bool:
 
 # ---------------------------------------------------------------- Aufbau
 ## Felder 5..19, Landezone (10,10); Gegner (Team red) auf den angegebenen Feldern; sichtbar ist, was in vision.ids steht.
-func _build(foes: Dictionary, visible: Array, friends: Dictionary = {}, model: String = "cutlass") -> Dictionary:
+## shift verschiebt Felder und Landezone um einen Zellenversatz (Vorgabe 0; die Luftraum-Probe stellt so die Satelliten-Karte nach).
+func _build(foes: Dictionary, visible: Array, friends: Dictionary = {}, model: String = "cutlass", shift: Vector2i = Vector2i.ZERO) -> Dictionary:
 	var loc := "moon_site"
 	var flow := FixFlow.new(); root.add_child(flow)
 	var adapter = ADAPTER.new(); flow.add_child(adapter); adapter._flow = flow
@@ -91,8 +92,8 @@ func _build(foes: Dictionary, visible: Array, friends: Dictionary = {}, model: S
 	var vision = FixVision.new(); vision.name = "CombatLoopDriver"; vision.ids = visible.duplicate(); mission.add_child(vision)
 	var transport = FixTransport.new(); transport.name = "TacticalController"; mission.add_child(transport)
 	for q in range(5, 20):
-		for r in range(5, 20): terrain.register_tile(TILE.new({"tile_id":"air:%d:%d" % [q, r], "grid_position":Vector2i(q, r), "explicit_hex_ramps":true}))
-	transport.landed_position["ship"] = terrain.grid_to_world(Vector2i(10, 10))
+		for r in range(5, 20): terrain.register_tile(TILE.new({"tile_id":"air:%d:%d" % [q + shift.x, r + shift.y], "grid_position":Vector2i(q, r) + shift, "explicit_hex_ramps":true}))
+	transport.landed_position["ship"] = terrain.grid_to_world(Vector2i(10, 10) + shift)
 	transport.parked["ship"] = true
 	var persons := {}
 	var placements: Array[Dictionary] = []
