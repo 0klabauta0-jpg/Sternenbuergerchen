@@ -40,5 +40,9 @@ Echte SimulationRoot mit Sechseck-Bewegung auf der Satelliten-Karte (131 072 Fel
 3. **Landemitten der Karte garantieren keine freien Nachbarn:** Landemitte (-31, 20) hat ein Nachbarfeld mit Fels (`glut_sandstone_04`, Objekthöhe 2); die Landeregel lehnt sie ab (`footprint_blocked`). `massif_layout.land_cells` kennt Objekte nur auf der Mitte. Die Probe sucht deshalb eine Mitte mit freiem Rumpf (3 Felder). Für A4: entweder Layout verschärft (Nachbarn frei) oder Objekte von Landeflächen räumen (Karte, anderes Paket).
 4. Der Hinweis „Plateau: nur aus der Luft erreichbar“ hängt an der Befehlszeile; die Schiffskarte zeigt ihn nicht gesondert.
 
+## Nachtrag 16:12 (Auftrag der Leitung)
+- **mission_movement_pending behoben:** `_issue_fireteam_post_drop_360_security_positions` prüft den Ringpunkt jetzt mit `_post_drop_reachable_position`: begehbar und gleiche Bodenkomponente wie der Anker, sonst nächstes solches Feld (bis 4 Felder), sonst `hold_position` am Anker. `air_arrival_circle_verifier` 166/0 (vorher 164/2).
+- **Umfliegen angeschlossen:** `task/gelaende-a4-umfliegen-20261129` gemerged (ohne Konflikt), in `_resolve_air_defense_on_approach` `massif_layout` im Kontext (nur Sechseck-Raster), `plan.approach_route.label` hängt an die Rückmeldung (auch ohne Beschuss).
+
 ## Prüfer
-Siehe Protokolleintrag (Kürzel und Ergebnisse).
+Import 0 Fehlerzeilen. massif_landing_probe 68/0, massif_enemy_unreachable_probe 14/0, massif_rules 73/0, satellite_massif 15/0, air_arrival_circle 166/0, air_defense_massif_route 76/0, air_defense_approach_landing 26/0, mission_drop_refusal_message 121/0, campaign_legacy_satellite_boarding 40/0, campaign_casualty_boarding 66/0, Erstsortie 56/0. Rot: task_311 7/1 (bekannt), bugfix_dropship_mission_flow (Stub). campaign_casualty_player_boarding hing vor der Landung und wurde abgebrochen (nicht gegengeprüft).

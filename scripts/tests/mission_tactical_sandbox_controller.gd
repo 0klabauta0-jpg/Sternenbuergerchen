@@ -40537,7 +40537,12 @@ func _resolve_air_defense_on_approach(lz: Vector2) -> bool:
 	var plan: Dictionary = AIR_DEFENSE_PLAN.resolve({"vehicles": vehicles, "height_at": height_at, "crew_ready": bool(crew.crew_ready),
 		"start_plane": AIR_DEFENSE_PLAN.axial_to_plane(registry.call("world_to_grid_float", start)), "lz_plane": AIR_DEFENSE_PLAN.axial_to_plane(registry.call("world_to_grid_float", lz)),
 		"pilot_skill": _mission_drop_pilot_skill(), "seed": craft_id + str(lz) + ":air_defense", "integrity": int(prior.get("integrity", 100)),
-		"model_id": String(_find_mission_dropship_card_entry(craft_id).get("model_id", "cutlass")), "approach_style": _current_approach_style, "approach_path": _current_approach_path})
+		"model_id": String(_find_mission_dropship_card_entry(craft_id).get("model_id", "cutlass")), "approach_style": _current_approach_style, "approach_path": _current_approach_path,
+		"massif_layout": MASSIF_LAYOUT.for_registry(registry) if String(registry.call("get_grid_topology")) == POLISA_GLOBE_HEX.TOPOLOGY_ID else null})
+	# A4 Schritt 5: Hinweis zum Anflugweg ("umflogen (+N Felder)" / "Massiv überflogen"), leer ohne Datenschalter oder ohne Massiv auf dem Weg.
+	var route_label: String = String(Dictionary(plan.get("approach_route", {})).get("label", ""))
+	if not route_label.is_empty():
+		plan["message"] = (String(plan.get("message", "")) + " – " if not String(plan.get("message", "")).is_empty() else "") + route_label
 	if not bool(plan.get("engaged", false)) and not bool(plan.get("accident_occurred", false)):
 		# Nothing fired and no accident: only the terrain-cover sentence (tief) is worth a card line, nothing is stored.
 		if String(plan.get("message", "")).is_empty(): return true
