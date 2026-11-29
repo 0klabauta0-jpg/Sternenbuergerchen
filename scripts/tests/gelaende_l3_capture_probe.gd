@@ -13,6 +13,7 @@ const FIELD = preload("res://scripts/terrain/landscape_height_field.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
 const RUBBLE = preload("res://scripts/terrain/cliff_foot_rubble.gd")
+const FIGUREN = preload("res://scripts/tests/gelaende_figuren_helper.gd")
 const SIZE := Vector2i(1280, 720)
 const SETTLE_FRAMES_MAX := 900
 const MAP := "res://maps/satellite_crash_site.json"
@@ -22,6 +23,7 @@ const PAD_PLANE := Vector2(12.5, 9.6)
 
 var _field = null
 var _tag := "probe"
+var _fig_index := 0
 var _wanted: PackedStringArray = PackedStringArray()
 
 
@@ -91,33 +93,10 @@ func _shoot(view: Node, shot: String, zoom: float, plane: Vector2) -> void:
 
 
 func _add_capsule(view: Node, root3: Node3D, world: Vector2, name: String, color: Color) -> void:
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.11
-	capsule.height = 0.6
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	var figure := MeshInstance3D.new()
-	figure.name = name
-	figure.mesh = capsule
-	figure.material_override = material
-	var y: float
-	if bool(view.get("_landscape_active")):
-		# Wie im Spiel (Paket L3): die Figur folgt der Oberflaeche an ihrem Punkt.
-		var unit := Node2D.new()
-		unit.set_meta("hex_ground_stand_height_logical", 0.0)
-		unit.set_meta("hex_ground_moving", true)
-		unit.set_meta("hex_ground_facing_angle", 0.0)
-		root.add_child(unit)
-		unit.global_position = world
-		var motion: Dictionary = view.call("_get_hex_unit_motion_visual", unit)
-		unit.queue_free()
-		figure.position = Vector3(motion["position"]) + Vector3(0.0, 0.24, 0.0)
-	else:
-		# Heute: Standhoehe des Feldes, auf dem die Figur gerade steht (Stufe bis zum naechsten Feld).
-		var cell: Vector2i = view.call("_world_to_grid_position", world)
-		var p3: Vector3 = view.call("_world_to_3d_position", world, float(view.call("_get_grid_surface_y", cell)) + 0.06 + 0.3)
-		figure.position = p3
-	root3.add_child(figure)
+	# Paket N1.3: echte Figur ueber den Weg des Spiels (Tripo-Katalog); Kapsel nur als Rueckfall (Warnzeile).
+	# Die Farbe wird nicht mehr gebraucht (Freund/Feind steckt im Team-Material der Figur).
+	FIGUREN.spawn(view, root3, world, _fig_index, name)
+	_fig_index += 1
 
 
 func _unit_at(view: Node, plane: Vector2, with_focus: bool) -> Node2D:
@@ -283,7 +262,7 @@ func _run() -> void:
 			_add_capsule(view, gfigs, view.call("_grid_float_to_world", Vector2(gcell)), "Platzhalter_%d" % gi, Color(0.20, 0.42, 0.78))
 			var gp: Vector2 = HEX.axial_to_plane(Vector2(gcell))
 			var gn := gfigs.get_child(gi) as Node3D
-			print("INFO figur %s y_mitte=%.3f hoehe=%.3f stand=%.3f" % [str(gcell), gn.position.y - 0.3, float(field.height_at(gp.x, gp.y)), TILE.stand_height(gt) * step])
+			print("INFO figur %s y_fuss=%.3f hoehe=%.3f stand=%.3f echt=%s" % [str(gcell), gn.position.y, float(field.height_at(gp.x, gp.y)), TILE.stand_height(gt) * step, str(gn.get_meta("figur_echt", false))])
 			gi += 1
 		await _shoot(view, "gebaeude", 9.0, BUILDING_PLANE)
 		gfigs.queue_free()
@@ -341,5 +320,6 @@ func _run() -> void:
 	view.queue_free()
 	for i in 5:
 		await process_frame
+	print("INFO figuren echt=%d rueckfall=%d" % [FIGUREN.real_count, FIGUREN.fallback_count])
 	print("L3_CAPTURE_DONE")
 	quit(0)
