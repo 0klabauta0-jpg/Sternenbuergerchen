@@ -14,8 +14,9 @@ const RES_OVERVIEW := 2
 const RES_OVERVIEW_FLAT := 1
 
 
-static func detail_resolution(field, chunk: Vector2i) -> int:
-	return RES_NEAR if field.region(chunk).has_wall else RES_STANDARD
+## near = Kamera nah (Ansicht entscheidet mit Rueckfallweite); nur Stuecke mit Wand bekommen dann 8 Punkte je Feld.
+static func detail_resolution(field, chunk: Vector2i, near: bool = true) -> int:
+	return RES_NEAR if near and field.region(chunk).has_wall else RES_STANDARD
 
 
 static func overview_resolution(field, chunk: Vector2i) -> int:
@@ -137,8 +138,9 @@ static func arrays_to_mesh(data: Dictionary, material: Material = null) -> Array
 
 
 ## Netz eines Ladestuecks in der Detailstufe (4 oder 8).
-static func build_detail(field, chunk: Vector2i, material: Material = null) -> Dictionary:
-	var res := detail_resolution(field, chunk)
+static func build_detail(field, chunk: Vector2i, material: Material = null, res: int = 0) -> Dictionary:
+	if res <= 0:
+		res = detail_resolution(field, chunk)
 	var data := build_arrays(field, chunk, res, RES_STANDARD, true)
 	data["mesh"] = arrays_to_mesh(data, material)
 	return data

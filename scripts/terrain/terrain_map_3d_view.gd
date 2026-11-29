@@ -1363,6 +1363,11 @@ var _landscape_active := false
 var _landscape_field = null
 var _landscape_meshes: Dictionary = {}
 var _landscape_stats: Dictionary = {}
+## Detailstufe "nah" (8 Punkte je Feld in Stuecken mit Wand) nur bei naher Kamera; die Hoehenfunktion bleibt dieselbe.
+const LANDSCAPE_NEAR_ENTER_SIZE := 16.0
+const LANDSCAPE_NEAR_LEAVE_SIZE := 20.0
+var _landscape_near := false
+var _landscape_lod_queue: Array = []
 var _max_render_height: int = 0
 var _orbital_station_view := false
 var _orbital_deck_owns_ground := false
@@ -1407,6 +1412,8 @@ func _process(delta: float) -> void:
 		scopes_usec["pending_fow_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
 	_process_regional_pending_chunks()
+	if _landscape_active and _regional_pending_chunks.is_empty():
+		_update_landscape_lod()
 	_refresh_hex_grid_projection_if_needed()
 	_refresh_station_door_visuals_if_needed()
 	if profile_enabled:
@@ -4731,6 +4738,8 @@ func _configure_landscape(_tiles: Array) -> void:
 	_landscape_active = LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
 	_landscape_field = null
 	_landscape_meshes.clear()
+	_landscape_lod_queue.clear()
+	_landscape_near = _camera_size <= LANDSCAPE_NEAR_ENTER_SIZE
 	_landscape_stats = {"chunks_built": 0, "chunk_build_usec": 0, "chunk_build_max_usec": 0, "triangles_built": 0,
 		"near_chunks_built": 0, "overview_usec": 0, "overview_triangles": 0, "overview_meshes": 0}
 
@@ -4753,26 +4762,75 @@ func _landscape_material() -> Material:
 func _attach_landscape_chunk(chunk_node: Node3D, chunk: Vector2i) -> void:
 	if not _landscape_active or chunk_node == null:
 		return
-	var mesh: ArrayMesh = _landscape_meshes.get(chunk)
+	var field = _landscape_height_field()
+	if field == null:
+		return
+	var res: int = LANDSCAPE_MESH_SCRIPT.detail_resolution(field, chunk, _landscape_near)
+	var mesh := _landscape_chunk_mesh(chunk, res)
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
+	var instance := MeshInstance3D.new()
+	instance.name = "LandscapeTerrain"
+	instance.mesh = mesh
+	instance.set_meta("landscape_res", res)
+	chunk_node.add_child(instance)
+
+
+func _landscape_chunk_mesh(chunk: Vector2i, res: int) -> ArrayMesh:
+	var key := Vector3i(chunk.x, chunk.y, res)
+	var mesh: ArrayMesh = _landscape_meshes.get(key)
 	if mesh == null:
 		var field = _landscape_height_field()
 		if field == null:
-			return
-		var data: Dictionary = LANDSCAPE_MESH_SCRIPT.build_detail(field, chunk, _landscape_material())
+			return null
+		var data: Dictionary = LANDSCAPE_MESH_SCRIPT.build_detail(field, chunk, _landscape_material(), res)
 		mesh = data["mesh"]
-		_landscape_meshes[chunk] = mesh
+		_landscape_meshes[key] = mesh
 		_landscape_stats["chunks_built"] = int(_landscape_stats.get("chunks_built", 0)) + 1
 		_landscape_stats["chunk_build_usec"] = int(_landscape_stats.get("chunk_build_usec", 0)) + int(data["usec"])
 		_landscape_stats["chunk_build_max_usec"] = maxi(int(_landscape_stats.get("chunk_build_max_usec", 0)), int(data["usec"]))
 		_landscape_stats["triangles_built"] = int(_landscape_stats.get("triangles_built", 0)) + int(data["triangles"])
 		if int(data["res"]) > LANDSCAPE_MESH_SCRIPT.RES_STANDARD:
 			_landscape_stats["near_chunks_built"] = int(_landscape_stats.get("near_chunks_built", 0)) + 1
-	if mesh.get_surface_count() == 0:
+	return mesh
+
+
+## Detailstufe nach Kameragroesse: beim Wechsel nah/standard werden die Netze der geladenen Stuecke nach und nach
+## getauscht (hoechstens 4 ms je Bild). Nur Stuecke mit Wand haben zwei Stufen.
+func _update_landscape_lod() -> void:
+	if not _landscape_active:
 		return
-	var instance := MeshInstance3D.new()
-	instance.name = "LandscapeTerrain"
-	instance.mesh = mesh
-	chunk_node.add_child(instance)
+	var near := _camera_size <= (LANDSCAPE_NEAR_LEAVE_SIZE if _landscape_near else LANDSCAPE_NEAR_ENTER_SIZE)
+	if near != _landscape_near:
+		_landscape_near = near
+		_landscape_lod_queue = _regional_chunk_nodes.keys()
+		var focus := _get_ground_batch_chunk_position(Vector2i(_focus_grid_position.round()))
+		_landscape_lod_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return a.distance_squared_to(focus) < b.distance_squared_to(focus))
+	if _landscape_lod_queue.is_empty() or _regional_overview_requested():
+		return
+	var field = _landscape_height_field()
+	var until := Time.get_ticks_usec() + 4000
+	while not _landscape_lod_queue.is_empty() and Time.get_ticks_usec() < until:
+		var chunk: Vector2i = _landscape_lod_queue.pop_front()
+		var node: Node3D = _regional_chunk_nodes.get(chunk)
+		if not is_instance_valid(node):
+			continue
+		var res: int = LANDSCAPE_MESH_SCRIPT.detail_resolution(field, chunk, _landscape_near)
+		var instance := node.get_node_or_null("LandscapeTerrain") as MeshInstance3D
+		if instance != null and int(instance.get_meta("landscape_res", 0)) == res:
+			continue
+		var mesh := _landscape_chunk_mesh(chunk, res)
+		if mesh == null:
+			continue
+		if instance == null:
+			_attach_landscape_chunk(node, chunk)
+		else:
+			instance.mesh = mesh
+			instance.set_meta("landscape_res", res)
+		# Die andere Stufe bleibt nur im Zwischenspeicher, solange das Stueck lebt.
+		_landscape_meshes.erase(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_STANDARD if res != LANDSCAPE_MESH_SCRIPT.RES_STANDARD else LANDSCAPE_MESH_SCRIPT.RES_NEAR))
+	_request_viewport_redraw()
 
 
 ## Uebersicht (ab REGIONAL_OVERVIEW_MIN_SIZE) aus dem Landschafts-Netz: 2 Punkte je Feld, flache Stuecke 1.
@@ -4819,7 +4877,8 @@ func refresh_landscape_mode() -> void:
 
 
 func _remove_regional_chunk(chunk: Vector2i) -> void:
-	_landscape_meshes.erase(chunk)
+	_landscape_meshes.erase(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_STANDARD))
+	_landscape_meshes.erase(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_NEAR))
 	var retired: Node3D = _regional_chunk_nodes[chunk]
 	_map_root.remove_child(retired)
 	retired.queue_free()

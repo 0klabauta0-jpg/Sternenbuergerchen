@@ -644,7 +644,8 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 	var foot_w := 0.0
 	var fw2 := 0.0
 	if n > 0:
-		fw2 = smoothstep(0.3, 0.7, rg.fels(wx, wz))
+		# Fels am unverschobenen Punkt reicht (spart eine zweite Abfrage; Fels ist weich und aendert sich langsam).
+		fw2 = fw
 		var gully := 0.0
 		var rill := 1.0
 		if fw2 > 0.0:
@@ -723,69 +724,128 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 	out[6] = 1.0 if foot_w > 0.0 else 0.0
 
 
-## Uebersicht (2 Punkte je Feld): jeder Gitterpunkt ist eine Feldmitte oder die Mitte zwischen zwei Nachbarn.
-## Feldmitte = Standhoehe (feste Regel), Kantenmitte = dasselbe Wandprofil an der Kante (d = 0), begehbare
-## Kante = Mittelwert. Kein Raster, kein Kleinrelief, keine verschobene Kante: billig fuer die ganze Karte.
-## q, r = Achsenkoordinaten in halben Schritten. out wie bei eval_in.
+static var _ov_tables: Array = []
+
+
+## Je Gitterpunktart der Uebersicht (Feldmitte, drei Kantenmitten) die Felder unter einem Kasten von 1 Feld x 1 Hexreihe
+## um den Punkt mit ihrem Flaechenanteil (8 x 8 Proben). Dieselbe Weichzeichnung wie die groben Zellen der Detailstufe.
+static func _ensure_overview_tables() -> void:
+	if not _ov_tables.is_empty():
+		return
+	for kind in range(4):
+		var offset := Vector2(0.5 if (kind & 1) != 0 else 0.0, 0.5 if (kind & 2) != 0 else 0.0)
+		var center: Vector2 = HEX.axial_to_plane(offset)
+		var counts := {}
+		for sx in range(8):
+			for sz in range(8):
+				var p := center + Vector2((float(sx) + 0.5) / 8.0 - 0.5, ((float(sz) + 0.5) / 8.0 - 0.5) * ROW)
+				var cell: Vector2i = HEX.round_axial(HEX.plane_to_axial(p))
+				counts[cell] = int(counts.get(cell, 0)) + 1
+		var dq := PackedInt32Array()
+		var dr := PackedInt32Array()
+		var w := PackedFloat32Array()
+		var keys: Array = counts.keys()
+		keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
+		for cell: Vector2i in keys:
+			dq.append(cell.x)
+			dr.append(cell.y)
+			w.append(float(counts[cell]) / 64.0)
+		_ov_tables.append([dq, dr, w])
+
+
+## Uebersicht (2 Punkte je Feld, Punkte = Feldmitten und Kantenmitten): dieselbe Stufenzerlegung und dasselbe
+## Wandprofil wie die Detailstufe, aber mit einem Kastenmittel um den Punkt statt des Rasters; ohne verschobene Kante,
+## Kleinrelief und Kernkreis. Billig genug fuer die ganze Karte. q, r = Achsenkoordinaten in halben Schritten.
 func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
-	var q_int := absf(q - roundf(q)) < 0.001
-	var r_int := absf(r - roundf(r)) < 0.001
-	var h_lv := 0.0
-	var fels := 0.0
-	var foot := 0.0
+	_ensure_overview_tables()
+	var q_half := absf(q - roundf(q)) > 0.25
+	var r_half := absf(r - roundf(r)) > 0.25
+	var kind := (1 if q_half else 0) | (2 if r_half else 0)
+	var bq := floori(q) if q_half else roundi(q)
+	var br := floori(r) if r_half else roundi(r)
+	var table: Array = _ov_tables[kind]
+	var tq: PackedInt32Array = table[0]
+	var tr: PackedInt32Array = table[1]
+	var tw: PackedFloat32Array = table[2]
+	var count := tq.size()
+	var ss := PackedFloat32Array()
+	ss.resize(count)
+	var same := true
 	var flat := 0.0
-	if q_int and r_int:
-		var i := _index(roundi(q), roundi(r))
+	var fnum := 0.0
+	var fden := 0.0
+	for e in count:
+		var i := _index(bq + tq[e], br + tr[e])
+		var s := 0.0
 		if i >= 0 and (_flags[i] & F_EXISTS) != 0:
-			h_lv = _stand[i]
-			flat = 1.0 if (_flags[i] & F_FLAT) != 0 else 0.0
-	else:
-		var a := Vector2i.ZERO
-		var d := 0
-		if not q_int and r_int:
-			a = Vector2i(floori(q), roundi(r))
-			d = 0
-		elif q_int and not r_int:
-			a = Vector2i(roundi(q), floori(r))
-			d = 5
-		else:
-			a = Vector2i(floori(q), floori(r) + 1)
-			d = 1
-		var b: Vector2i = a + HEX.DIRECTIONS[d]
-		var ia := _index(a.x, a.y)
-		var ib := _index(b.x, b.y)
-		var sa := _stand[ia] if ia >= 0 and (_flags[ia] & F_EXISTS) != 0 else 0.0
-		var sb := _stand[ib] if ib >= 0 and (_flags[ib] & F_EXISTS) != 0 else 0.0
-		var wall := false
-		if ia >= 0 and (_flags[ia] & F_EXISTS) != 0:
-			wall = (_wall[ia] & (1 << d)) != 0
-		elif ib >= 0 and (_flags[ib] & F_EXISTS) != 0:
-			wall = (_wall[ib] & (1 << ((d + 3) % 6))) != 0
-		if is_equal_approx(sa, sb):
-			h_lv = sa
-		elif wall:
-			var lo := minf(sa, sb)
-			var delta := absf(sa - sb) * height_step
-			var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, TALUS_MAX), delta * 0.45)
-			var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, WALL_MAX_WIDTH)
-			var x_wb := WALL_TOP - ww
-			var gw := 0.0
-			if 0.0 >= x_wb:
-				gw = (tal + (delta - tal) * (0.0 - x_wb) / ww) / delta
-			else:
-				gw = tal / delta * pow(maxf(0.0, 0.0 - (x_wb - TALUS_WIDTH)) / TALUS_WIDTH, 1.7)
-			h_lv = lo + absf(sa - sb) * gw
-			fels = 1.0
-			foot = lo
-		else:
-			h_lv = (sa + sb) * 0.5
+			s = _stand[i]
+			if (_flags[i] & F_FLAT) != 0:
+				flat += tw[e]
+			var hd: int = _hdiff[i]
+			if hd != 0:
+				var walls := 0
+				var edges := 0
+				for d in range(6):
+					if (hd & (1 << d)) != 0:
+						edges += 1
+						if (_wall[i] & (1 << d)) != 0:
+							walls += 1
+				fnum += tw[e] * float(walls) / float(edges)
+				fden += tw[e]
+		ss[e] = s
+		if e > 0 and not is_equal_approx(s, ss[0]):
+			same = false
+	var h_lv := ss[0]
+	var fels := 0.0
+	var foot := ss[0]
+	if not same:
+		var levels: Array = []
+		for s in ss:
+			if not levels.has(s):
+				levels.append(s)
+		levels.sort()
+		fels = fnum / fden if fden > 0.0 else 0.0
+		var fw := smoothstep(0.3, 0.7, fels)
+		var n := levels.size() - 1
+		var bs := PackedFloat32Array()
+		bs.resize(n)
+		var active := 0.0
+		for k in n:
+			var thr: float = float(levels[k + 1]) - 0.01
+			var b := 0.0
+			for e in count:
+				if ss[e] >= thr:
+					b += tw[e]
+			bs[k] = clampf(b, 0.0, 1.0)
+			active += (float(levels[k + 1]) - float(levels[k])) * smoothstep(0.0, 0.06, bs[k]) * (1.0 - smoothstep(0.86, 0.98, bs[k]))
+		var delta := maxf(active * height_step, 0.01)
+		var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, TALUS_MAX), delta * 0.45)
+		var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, WALL_MAX_WIDTH)
+		var x_wb := WALL_TOP - ww
+		var x_te := x_wb - TALUS_WIDTH
+		h_lv = float(levels[0])
+		foot = h_lv
+		for k in n:
+			var b := bs[k]
+			var g := b
+			if fw > 0.0 and b > 0.0 and b < 1.0:
+				var d := (b - 0.5) * 0.95
+				var gw := 0.0
+				if d >= WALL_TOP:
+					gw = 1.0
+				elif d >= x_wb:
+					gw = (tal + (delta - tal) * (d - x_wb) / ww) / delta
+				elif d > x_te:
+					gw = tal / delta * pow((d - x_te) / TALUS_WIDTH, 1.7)
+				g = b + (gw - b) * fw
+			h_lv += (float(levels[k + 1]) - float(levels[k])) * g
 	out[0] = h_lv * height_step
 	out[1] = fels
 	out[2] = 0.0
 	out[3] = flat
 	out[4] = clampf(h_lv / max_level, 0.0, 1.0)
 	out[5] = foot * height_step
-	out[6] = fels
+	out[6] = 1.0 if fels > 0.0 else 0.0
 
 
 ## hoehe(x, z) in Ebenen-Koordinaten (Feldeinheiten, wie HexGrid.axial_to_plane), Ergebnis in Welteinheiten.

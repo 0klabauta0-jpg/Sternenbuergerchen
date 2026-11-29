@@ -209,9 +209,10 @@ vec3 landscape_wall_albedo(vec3 wp, vec3 wn, float region, float patch, float ti
 	float along = abs(wn.x) > abs(wn.z) ? wp.z : wp.x;
 	vec3 facets = fracture_facets(vec2(along, wp.y) * 1.6 + vec2(region * 0.6, 0.0));
 	value *= pow(1.0 + facets.x * 0.13 * rock_facet_strength, tint_gamma);
-	value *= pow(1.0 - facets.y * 0.30 * rock_facet_strength, tint_gamma);
+	// Fugen schwaecher als an den alten Wandflaechen: auf der gekruemmten Landschaftswand wirkten sie wie dunkle Adern.
+	value *= pow(1.0 - facets.y * 0.14 * rock_facet_strength, tint_gamma);
 	value *= pow(1.0 + facets.z * 0.11 * rock_facet_strength * (1.0 - facets.y), tint_gamma);
-	pigment = mix(pigment, pigment * pow(vec3(0.86, 0.74, 0.78), vec3(tint_gamma)), facets.y * 0.55 * rock_facet_strength);
+	pigment = mix(pigment, pigment * pow(vec3(0.86, 0.74, 0.78), vec3(tint_gamma)), facets.y * 0.28 * rock_facet_strength);
 	return pigment * value;
 }
 

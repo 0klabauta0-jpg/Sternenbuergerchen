@@ -88,7 +88,9 @@ func _settle(view: Node, zoom: float, focus: Vector2) -> Dictionary:
 		settle += 1
 		var pending: Array = view.get("_regional_pending_chunks")
 		var key: String = str(view.get("_visual_streaming_active_chunk_key"))
-		if pending.is_empty() and key == last_key:
+		var lod_queue = view.get("_landscape_lod_queue")
+		var lod_busy: bool = lod_queue is Array and not (lod_queue as Array).is_empty()
+		if pending.is_empty() and key == last_key and not lod_busy:
 			stable += 1
 		else:
 			stable = 0
@@ -219,6 +221,14 @@ func _run() -> void:
 	await _measure(view, "gebaeude", BUILDING_ZOOM, building_focus, tag)
 	# Zurueck auf 34 (Nachladen nach der Uebersicht) fuer eine zweite, ruhige Aufnahme derselben Stelle.
 	await _measure(view, "satellite_wieder", 34.0, FOCUS_L0, tag)
+	# Schattennachweis: dieselbe Stelle, Landschafts-Netz ohne Schattenwurf (nur in der Probe umgeschaltet).
+	var switched := 0
+	for node in view.find_children("LandscapeTerrain*", "MeshInstance3D", true, false):
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		switched += 1
+	if switched > 0:
+		print("INFO schattenwurf_aus_netze=%d" % switched)
+		await _measure(view, "satellite_ohneschatten", 34.0, FOCUS_L0, tag)
 	view.queue_free()
 	for i in 5:
 		await process_frame
