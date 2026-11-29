@@ -3835,6 +3835,9 @@ func _place_lz_from_screen_position(screen_position: Vector2) -> bool:
 		scope_started_usec = Time.get_ticks_usec()
 	var lz_label: String = _build_mission_dropship_lz_name(_mission_drop_craft_id, _mission_drop_display_name, _get_mission_dropship_card_order_number(_mission_drop_craft_id))
 	_last_command_text = "%s SET %s @ %s" % [lz_label, _get_approach_angle_name(), _format_world_position(_lz_position)]
+	var plateau_registry = _get_terrain_registry()
+	if _should_keep_campaign_dropship_landed() and plateau_registry != null and _campaign_cell_is_plateau(plateau_registry, plateau_registry.call("world_to_grid", _lz_position)):
+		_last_command_text += " – Plateau: nur aus der Luft erreichbar"
 	_store_selected_mission_dropship_plan()
 	if profile_enabled:
 		scopes_usec["store_plan_usec"] = Time.get_ticks_usec() - scope_started_usec
@@ -14752,8 +14755,51 @@ func _refresh_campaign_pilot_selector(card_panel: Control, card: Dictionary) -> 
 func _campaign_unit_near_boarding_ship(craft_id:String,unit_position:Vector2,ship_position:Vector2)->bool:
 	if _requires_hex_deployment_owner():
 		var access:Dictionary=get_campaign_ground_ship_access(craft_id)
-		return access.get("ok",false) and unit_position.distance_to(Vector2(access.position))<=CAMPAIGN_BOARDING_RADIUS
+		if not access.get("ok",false) or unit_position.distance_to(Vector2(access.position))>CAMPAIGN_BOARDING_RADIUS:return false
+		# A4: kein Einsteigen ueber eine Wand hinweg (Plateau/Terrasse gegen Boden): Trupp und Schiffszugang muessen dieselbe Bodenkomponente haben.
+		var registry=_campaign_ground_registry()
+		return registry==null or _campaign_same_ground_component(registry,registry.world_to_grid(unit_position),registry.world_to_grid(Vector2(access.position)))
 	return unit_position.distance_to(ship_position)<=CAMPAIGN_BOARDING_RADIUS
+
+const TERRAIN_CONNECTIVITY=preload("res://scripts/terrain/terrain_connectivity.gd")
+const MASSIF_LAYOUT=preload("res://scripts/terrain/massif_layout.gd")
+
+func _campaign_ground_registry():
+	if not _requires_hex_deployment_owner():return null
+	var simulation:Node=get_node_or_null("../SimulationRoot")
+	if simulation==null or not simulation.has_method("get_hex_ground_terrain_registry"):return null
+	return simulation.get_hex_ground_terrain_registry()
+
+## false nur, wenn die Karte sicher sagt: verschiedene Bodenkomponenten (kein Fussweg, auch nicht ueber Rampen). Unbekannt = true.
+func _campaign_same_ground_component(registry,a:Vector2i,b:Vector2i)->bool:
+	if registry==null:return true
+	var link=TERRAIN_CONNECTIVITY.for_registry(registry)
+	return link==null or link.connected(a,b)!=0
+
+## Meldung, wenn Trupp (units) und Schiffszugang durch eine Wand getrennt sind (Plateau/Terrasse gegen Boden), sonst "".
+func _campaign_level_mismatch_text(access:Dictionary,units:Array)->String:
+	var registry=_campaign_ground_registry()
+	if registry==null or not access.get("ok",false) or not access.has("grid"):return ""
+	var simulation:Node=get_node_or_null("../SimulationRoot")
+	var ship_cell:Vector2i=access.grid
+	for unit in units:
+		if unit==null or not unit.has_method("get_unit_id"):continue
+		var state:Dictionary=simulation.get_hex_unit_state(String(unit.call("get_unit_id")))
+		if state.is_empty():continue
+		var text:String=_campaign_level_mismatch_text_for_cells(registry,state.grid,ship_cell)
+		if not text.is_empty():return text
+	return ""
+
+## Wie oben, nur fuer zwei Felder (Trupp, Schiffszugang); "" = Fussweg moeglich oder unbekannt.
+func _campaign_level_mismatch_text_for_cells(registry,unit_cell:Vector2i,ship_cell:Vector2i)->String:
+	if _campaign_same_ground_component(registry,unit_cell,ship_cell):return ""
+	var layout=MASSIF_LAYOUT.for_registry(registry)
+	var unit_up:bool=layout!=null and layout.massif_at(unit_cell)>=0
+	var ship_up:bool=layout!=null and layout.massif_at(ship_cell)>=0
+	if unit_up and ship_up:return "Trupp und Schiff stehen auf verschiedenen Plateaus – das Schiff muss auf demselben Plateau landen"
+	if unit_up:return "Trupp steht auf einem Plateau – das Schiff muss dort landen"
+	if ship_up:return "Das Schiff steht auf einem Plateau – der Trupp kommt zu Fuß nicht hinauf"
+	return "Zwischen Trupp und Schiff gibt es keinen Fußweg"
 
 
 func request_campaign_crew_boarding(craft_id: String, boarding_fireteam_id: String = "", boarding_pilot_id: String = "") -> Dictionary:
@@ -14811,7 +14857,8 @@ func request_campaign_crew_boarding(craft_id: String, boarding_fireteam_id: Stri
 			if ground.is_empty():return {"ok":false,"reason":"crew_ground_unavailable"}
 			unit_position=simulation.get_hex_ground_terrain_registry().grid_to_world(ground.grid)
 		if not _campaign_unit_near_boarding_ship(craft_id, unit_position, ship_position):
-			return {"ok": false, "reason": "pilot_not_at_ship" if id == pilot_id else "crew_not_at_ship", "message": "Alle Bodenpersonen muessen zuerst zum Schiff zuruecklaufen"}
+			var level_text:String=_campaign_level_mismatch_text(get_campaign_ground_ship_access(craft_id),[unit]) if hex_required else ""
+			return {"ok": false, "reason": "pilot_not_at_ship" if id == pilot_id else "crew_not_at_ship", "message": level_text if not level_text.is_empty() else "Alle Bodenpersonen muessen zuerst zum Schiff zuruecklaufen"}
 		crew.append(unit)
 	if crew.is_empty():
 		if ground_casualty and not fit_seen: return {"ok": false, "reason": "crew_unavailable", "message": "Kein Bodenteam einsatzfähig", "casualty_unit_ids": casualties}
@@ -35865,8 +35912,15 @@ func _issue_fireteam_post_drop_360_security_positions(fireteam_id: String, phase
 		var speed_factor: float = 0.0
 		if index > 0:
 			target_position = _resolve_post_drop_cover_position(anchor_position, sector_angle, ring_radius, used_cover_positions)
-			command_type = UNIT_COMMAND_SCRIPT.TYPE_MOVE_TO_POSITION
-			speed_factor = POST_DROP_SECURITY_MOVE_SPEED_FACTOR
+			# A4: der Ringpunkt (Rueckfall ohne Deckungsfeld) kann auf einem unbegehbaren oder abgetrennten Feld liegen (Wand, anderes Plateau):
+			# dann naechstes begehbares Feld derselben Bodenkomponente, sonst Stellung halten (sonst bleibt der Auftrag blockiert und der Einsatz nie speicherbar).
+			var reachable_target: Vector2 = _post_drop_reachable_position(anchor_position, target_position)
+			if reachable_target.is_finite():
+				target_position = reachable_target
+				command_type = UNIT_COMMAND_SCRIPT.TYPE_MOVE_TO_POSITION
+				speed_factor = POST_DROP_SECURITY_MOVE_SPEED_FACTOR
+			else:
+				target_position = anchor_position
 		else:
 			used_cover_positions.append(anchor_position)
 		if unit.has_method("show_event_text"):
@@ -35979,6 +36033,34 @@ func _resolve_post_drop_cover_position(anchor_position: Vector2, sector_angle: f
 		best_position = tile_position
 	used_positions.append(best_position)
 	return best_position
+
+
+## Ziel selbst, wenn begehbar und in derselben Bodenkomponente wie der Anker; sonst das naechste solche Feld (bis 4 Felder); sonst Vector2.INF.
+## Karten ohne Sechseck-Raster oder ohne Komponenten bleiben unveraendert (Ziel zurueck).
+func _post_drop_reachable_position(anchor_position: Vector2, target_position: Vector2) -> Vector2:
+	var registry = _get_terrain_registry()
+	if registry == null or String(registry.call("get_grid_topology")) != POLISA_GLOBE_HEX.TOPOLOGY_ID:
+		return target_position
+	var link = TERRAIN_CONNECTIVITY.for_registry(registry)
+	if link == null or not bool(link.supported):
+		return target_position
+	var anchor_cell: Vector2i = registry.call("world_to_grid", anchor_position)
+	var target_cell: Vector2i = registry.call("world_to_grid", target_position)
+	var best := Vector2i.ZERO
+	var best_distance := 1000000
+	for dq in range(-4, 5):
+		for dr in range(-4, 5):
+			var cell: Vector2i = target_cell + Vector2i(dq, dr)
+			var distance: int = POLISA_GLOBE_HEX.distance(cell, target_cell)
+			if distance > 4 or distance >= best_distance:
+				continue
+			if registry.call("get_tile_at_grid", cell) == null or not bool(registry.call("is_walkable", cell)) or link.connected(cell, anchor_cell) != 1:
+				continue
+			best = cell
+			best_distance = distance
+	if best_distance == 1000000:
+		return Vector2.INF
+	return target_position if best == target_cell else Vector2(registry.call("grid_to_world", best))
 
 
 func _is_position_already_reserved(world_position: Vector2, used_positions: Array, min_distance: float) -> bool:
@@ -39796,6 +39878,8 @@ func request_campaign_extraction(craft_id: String) -> Dictionary:
 	if not teams.is_empty():
 		var access:Dictionary=get_campaign_ground_ship_access(craft_id)
 		if not access.get("ok",false):return {"ok":false,"reason":access.get("reason","ground_ship_access_unavailable"),"message":"Zugang zum Schiff ist blockiert"}
+		var level_text:String=_campaign_level_mismatch_text(access,crew.filter(func(unit:Node):return _deployed_unit_ids.has(String(unit.call("get_unit_id")))))
+		if not level_text.is_empty():return {"ok":false,"reason":"ship_level_mismatch","message":level_text}
 		_set_selected_fireteams(teams, false)
 		if _create_waypoints_for_selected_fireteams(access.position, true).is_empty():return {"ok":false,"reason":"movement_blocked","message":"Rueckweg zum Schiff ist noch nicht bereit"}
 		if not execute_selected_fireteam_orders():
@@ -39920,6 +40004,8 @@ func get_selected_team_boarding_snapshot() -> Dictionary:
 	if units.is_empty():result.message="Trupp gehört nicht zu diesem Schiff";return result
 	if _selected_team_boarding_requests.has(team):result.message="Trupp geht zum Schiff / steigt ein";return result
 	if units.all(func(unit:Node):return _embarked_unit_ids.has(String(unit.call("get_unit_id")))):result.message="Trupp an Bord";return result
+	var level_text:String=_campaign_level_mismatch_text(get_campaign_ground_ship_access(craft),units.filter(func(unit:Node):return not _embarked_unit_ids.has(String(unit.call("get_unit_id")))))
+	if not level_text.is_empty():result.message=level_text;return result
 	var casualties:Array=_campaign_boarding_casualties(units)
 	if not casualties.is_empty():
 		# Mit Ausfallregeln sitzen die Einsatzfaehigen auf; Liegende bleiben liegen.
@@ -39939,6 +40025,8 @@ func request_selected_team_boarding() -> Dictionary:
 	if not bool(state.can_board):return {"ok":false,"message":state.message}
 	var access:Dictionary=get_campaign_ground_ship_access(String(state.craft_id))
 	if not access.get("ok",false):return {"ok":false,"reason":access.get("reason","ground_ship_access_unavailable"),"message":"Zugang zum Schiff ist blockiert"}
+	var level_text:String=_campaign_level_mismatch_text(access,_get_campaign_sortie_units().filter(func(unit:Node):return String(unit.call("get_fireteam_id"))==String(state.fireteam_id)))
+	if not level_text.is_empty():return {"ok":false,"reason":"ship_level_mismatch","message":level_text}
 	if _create_waypoints_for_selected_fireteams(access.position,true).is_empty():return {"ok":false,"reason":"movement_blocked","message":"Rueckweg zum Schiff ist noch nicht bereit"}
 	if not execute_selected_fireteam_orders():return {"ok":false,"message":"Trupp zuerst absetzen oder laufende Landung beenden"}
 	_selected_team_boarding_requests[String(state.fireteam_id)]={"craft_id":String(state.craft_id),"elapsed":0.0,"poll":0.0}
@@ -40390,7 +40478,20 @@ func _campaign_occupied_landing_positions() -> Array:
 func _validate_campaign_field_lz(position: Vector2) -> Dictionary:
 	var registry = _get_terrain_registry()
 	if registry == null: return {"ok":false, "reason":"terrain_unavailable"}
-	return FIELD_LANDING.validate(registry, registry.call("world_to_grid", position), _campaign_occupied_landing_positions())
+	var cell: Vector2i = registry.call("world_to_grid", position)
+	var checked: Dictionary = FIELD_LANDING.validate(registry, cell, _campaign_occupied_landing_positions())
+	if bool(checked.get("ok", false)) and _campaign_cell_is_plateau(registry, cell):
+		# A4: Auf einem Plateau braucht der Rumpf eine Landeflaeche (Ring >= 7); sonst ragt er ueber die Wand und die Landung scheitert erst beim Absetzen.
+		var layout = MASSIF_LAYOUT.for_registry(registry)
+		if layout != null and layout.land_at(cell) != 1:
+			return {"ok":false, "reason":"plateau_too_small", "message":"Plateau zu klein oder zu nah an der Kante – das Schiff braucht mehr Platz"}
+	return checked
+
+## true, wenn das Feld Randfeld oder Oberseite eines Massivs ist (nur aus der Luft erreichbar, wenn eine Wand drumherum liegt).
+func _campaign_cell_is_plateau(registry, cell: Vector2i) -> bool:
+	if registry == null or String(registry.call("get_grid_topology")) != "hex_axial_v1": return false
+	var layout = MASSIF_LAYOUT.for_registry(registry)
+	return layout != null and layout.is_top_field(cell)
 
 func _resolve_campaign_field_lz() -> Dictionary:
 	return FIELD_LANDING.resolve(_get_terrain_registry(), _lz_position, _mission_drop_craft_id + str(_lz_position), _mission_drop_pilot_skill(),0.5, _campaign_occupied_landing_positions(), AIR_DEFENSE_PLAN.lz_radius_factor_for_style(_current_approach_style))

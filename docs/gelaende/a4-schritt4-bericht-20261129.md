@@ -1,0 +1,44 @@
+# A4 Schritt 4: Landen oben (29.11.2026)
+
+Zweig `task/gelaende-a4-landen-20261129` (auf A4-Stand 2346328f6), Baum spielrunde-basis-main, nicht gepusht. Bearbeiter A4-4 (Sonnet). Kürzel l4a1–l4a19 (siehe Protokoll).
+
+## Ergebnis zuerst
+- **Landen, Aussteigen, am Rand stehen, nach unten sehen und Einsteigen auf einem Plateau funktionieren** im echten Einsatz (satellite_recovery auf der Satelliten-Karte): neue Probe `massif_landing_probe` 68/0. Landung auf Massiv Nr. 19 (Terrasse Stufe 6), alle Personen oben, Truppführer auf dem Randfeld sieht ein Bodenfeld unten (Sichtlinie beide Richtungen, GDScript = nativ), „Rückweg zum Schiff“ holt Trupp und Pilot zurück und alle sitzen auf.
+- **Gegner mit unerreichbarem Ziel frieren nicht ein**: neue Probe `massif_enemy_unreachable_probe` 14/0 (siehe unten).
+- **Zwei Befunde, die ich nicht behoben habe** (nicht Teil dieses Pakets): (1) Die Luftrolle „Start von Hand“ (`request_air_support_takeoff`) lehnt das Plateau ab (`occupied_or_invalid_footprint`), weil ihr lokaler Luftraum nur Offsetspalten ≥ 0 kennt und das Plateau bei Offset (-21, 22) liegt. (2) Auf dem Plateau steigt der Pilot an einem anderen Feld aus (5 Felder vom Schiffszugang) als der Trupp.
+
+## Was geändert wurde (nur `scripts/tests/mission_tactical_sandbox_controller.gd`, Spielcode)
+1. **Einsteigen nur ohne Wand dazwischen:** `_campaign_unit_near_boarding_ship` verlangt zusätzlich, dass Person und Schiffszugang in derselben Bodenkomponente liegen (`terrain_connectivity.gd`, `connected(a, b) != 0`; unbekannt zählt als gleich). Gleiche Standhöhe allein hätte Rampen verboten, die Komponente deckt „gleiche Höhe oder erreichbar“ ab.
+2. **Meldungen** (deutsch, mit Umlauten), wenn Trupp und Schiff durch eine Wand getrennt sind (Funktion `_campaign_level_mismatch_text_for_cells`, benutzt in „Zum Schiff“ `request_campaign_extraction`, Einsteigen-Knopf `get_selected_team_boarding_snapshot`/`request_selected_team_boarding`, `request_campaign_crew_boarding`):
+   - Trupp oben, Schiff unten: „Trupp steht auf einem Plateau – das Schiff muss dort landen“
+   - Trupp unten, Schiff oben: „Das Schiff steht auf einem Plateau – der Trupp kommt zu Fuß nicht hinauf“
+   - beide oben, verschiedene Plateaus: „Trupp und Schiff stehen auf verschiedenen Plateaus – das Schiff muss auf demselben Plateau landen“
+   - sonst getrennt (z. B. andere Insel): „Zwischen Trupp und Schiff gibt es keinen Fußweg“
+   Statt „Rückweg zum Schiff ist noch nicht bereit“ bzw. „Alle Bodenpersonen muessen zuerst zum Schiff zuruecklaufen“. Reihenfolge: erst die Prüfung der Meldung, dann der alte Weg.
+3. **LZ-Hinweis:** Beim Setzen der Landezone auf einem Plateau (Randfeld oder Oberseite eines Massivs) hängt die Befehlszeile „ – Plateau: nur aus der Luft erreichbar“ an (nur im Kampagnen-Boden-Modus, `_should_keep_campaign_dropship_landed`).
+4. **LZ-Ablehnung zu kleines Plateau:** `_validate_campaign_field_lz` lehnt ein Plateau-Feld ab, das keine Landemitte der Karte ist (`massif_layout.land_at != 1`, Ring < 7): `plateau_too_small`, „Plateau zu klein oder zu nah an der Kante – das Schiff braucht mehr Platz“. Vorher hätte die Regel (7 Felder eben und frei) Ring-5/6-Felder angenommen, und die Landung wäre erst beim Absetzen am Rumpf gescheitert. Krone, Randfeld, Halde lehnt weiter die Landeregel ab (`footprint_blocked`). `field_landing_contract.gd` selbst blieb unverändert (der Regel-Prüfer erwartet dort „Ring 5/6 ok“).
+
+## Probe `scripts/tests/massif_landing_probe.gd` (68/0, ca. 2,5 min)
+Echter Einsatz wie `campaign_legacy_satellite_boarding_verifier`, Landung aber auf dem Plateau (nächste freie Landemitte zum Pad, die einen Randfeld mit Bodenfeld unten hat; Rumpf bis 3 Felder frei).
+- Gegenprobe vor der Landung: Krone, Randfeld, Halde abgelehnt (`footprint_blocked`); Plateau-Feld ohne Landeflächen-Mitte (zu nah an der Kante) und Feld einer Kulisse-Terrasse abgelehnt (`plateau_too_small`, Meldung geprüft); Bodenfeld am Pad angenommen ohne Plateau-Hinweis; Landemitte angenommen.
+- Hinweis bei LZ-Setzen per Kartenklick; Landung; Schiff steht oben (Massiv, Stufe), Zugang oben, alle Personen oben auf demselben Plateau.
+- Trupp läuft zum Randfeld; Truppführer steht auf einem Randfeld; Ziel unten ist zu Fuß nicht erreichbar, aber sichtbar (GDScript, Gegenrichtung, nativ gleich, Schusslinie von der Knotenposition).
+- Meldungen (alle vier Fälle), Komponenten-Vergleich; Einsteigen von der Kante aus abgelehnt ohne Plateau-Meldung (gleiche Ebene); „Zum Schiff“ läuft Trupp und Pilot zurück, alle an Bord, Pilot flugbereit, Schiffskarte „Alle an Bord. Rueckflug ist bereit.“.
+- Nicht in der Probe: eine Person, die tatsächlich unten ≤ 128 Einheiten vom Zugang steht (so nah liegt unten nie ein Feld hinter der Wand); der Komponenten-Haken in `_campaign_unit_near_boarding_ship` ist über die Funktion und die Probe des Einsteigens oben abgedeckt, die Verneinung nur über die Feld-Funktion (Boden unten gegen Zugang oben getrennt).
+
+## Befund Gegner mit unerreichbarem Ziel (`scripts/tests/massif_enemy_unreachable_probe.gd`, 14/0, 8 s)
+Echte SimulationRoot mit Sechseck-Bewegung auf der Satelliten-Karte (131 072 Felder), zwei Gegner am Boden unter Plateau Nr. 19, eine Figur auf dem Randfeld.
+- Marschbefehl auf ein freies Plateau-Feld neben der Figur und auf die Landemitte tief im Plateau: **sofort `blocked / unreachable_target`**, `navigation_jobs` 0, keine Suche angelegt, 60 Takte (15 s Spielzeit) ohne Einfrieren: erster Takt 0,5 ms (die Komponenten waren schon im Layout-Aufbau gebaut), längster weiterer 0,1 ms. Gegner bleibt stehen.
+- Marschbefehl auf das **besetzte** Feld der Figur: `waiting_reservation / target_occupied`, ebenfalls keine Suche, 0,3 ms.
+- Kontrolle: erreichbares Bodenziel wird angelaufen (Bewegung wird wirklich gemessen).
+- Sicht: vom Boden unten zur Figur auf dem Randfeld frei (beide Richtungen), zur Figur tief im Plateau gesperrt (Randfeld sperrt).
+- **Was der Gegner dann tut (Code gelesen, `mission_combat_loop_driver.gd` `_advance_enemy_units`, `_enemy_should_hold_position`):** Hat er Sicht auf eine Figur in Reichweite (Figur auf dem Randfeld sichtbar), hält er die Feuerstellung und schießt, wie gegen jede Figur (die Feuerentscheidung nutzt dieselbe Sichtprüfung). Ohne Sicht (Figur tief im Plateau) und ohne eigene Taktik rückt er auf den **Einsatzpunkt (objective_point)** vor, nicht auf die Figur; der liegt auf dem Boden und ist erreichbar. Nur die Gruppentaktik mit Deckungsplätzen um den Fokus (`_build_enemy_cover_slot_targets`, Fokus = Sicherungspunkt) kann ein Ziel oben ergeben: das endet dann in `blocked / unreachable_target`, der Gegner steht an seinem Platz, **sucht aber keine andere Deckung und läuft nicht näher heran**. Das ist die ehrliche Lage: kein Einfrieren, aber auch kein „sinnvolles Ausweichen“. Ich habe dort nichts umgebaut. Den Fall „Deckungsplatz auf dem Plateau“ habe ich nicht im echten Gefechtslauf nachgestellt (kein Szenario der Satelliten-Karte hat Gegner mit Gruppentaktik am Plateau).
+
+## Befunde und Offenes
+1. **Luftrolle „Start von Hand“ auf dem Plateau abgelehnt** (`request_air_support_takeoff` → `occupied_or_invalid_footprint`): `space_area_grid.gd` `contains` verlangt Zellen im Rechteck (0,0)–(512,256) in Offsetkoordinaten (`orbit_approach_layout.gd` `MAP_SIZE`); das Plateau Nr. 19 liegt bei Zelle (-32, 22), Offset (-21, 22). Gilt für jede Zelle mit negativem Offset auf der Satelliten-Karte (viele Massive). Der normale Heimflug (Rückflug nach „alle an Bord“) ist davon nicht betroffen (gemessen: „Rueckflug ist bereit“). Betroffen wären Luftrolle (Kreisen/CAS/„Start von Hand“) und die Ankunft im Kreisen über einer LZ im Negativ-Bereich; letztere meldet laut Controller eine Ablehnung und das Schiff landet. Nicht behoben (anderes Paket, Luftraum-Geometrie).
+2. **Pilot steigt abseits aus:** Auf dem Plateau stand der Pilot nach der Landung bei (-31, 18), der Zugang bei (-35, 23), 384 Einheiten weg (Grenze 128). „Zum Schiff“ holt ihn über die Wegsuche zurück (Probe grün), aber ein nacktes `request_campaign_crew_boarding` direkt nach der Landung lehnt wegen des Piloten ab. Auf dem Boden fällt das nicht auf, weil die Ausstiegsplätze dort dichter am Schiff liegen. Ursache vermutlich die Ausstiegsplätze (`_exit_anchor`) auf schmaler Fläche; nicht untersucht.
+3. **Landemitten der Karte garantieren keine freien Nachbarn:** Landemitte (-31, 20) hat ein Nachbarfeld mit Fels (`glut_sandstone_04`, Objekthöhe 2); die Landeregel lehnt sie ab (`footprint_blocked`). `massif_layout.land_cells` kennt Objekte nur auf der Mitte. Die Probe sucht deshalb eine Mitte mit freiem Rumpf (3 Felder). Für A4: entweder Layout verschärft (Nachbarn frei) oder Objekte von Landeflächen räumen (Karte, anderes Paket).
+4. Der Hinweis „Plateau: nur aus der Luft erreichbar“ hängt an der Befehlszeile; die Schiffskarte zeigt ihn nicht gesondert.
+
+## Prüfer
+Siehe Protokolleintrag (Kürzel und Ergebnisse).
