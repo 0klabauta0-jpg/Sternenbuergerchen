@@ -162,6 +162,33 @@ func _style_checks(vehicles: Array, start: Vector2, near_corner: Vector2) -> voi
 		# Fix-Runde 2: alle Stile pressen durch, solange der Rumpf ueber der Stilgrenze bleibt.
 		check(String(plan.decision) == AD.DECISION_PRESS_ON, style + " presses on on the GM02 corner approach")
 	_limit_checks(vehicles, start, near_corner)
+	_massif_checks(vehicles, start, near_corner)
+
+
+## A4 Schritt 5 (Tiefflug umfliegt Massive): auf der echten GM02-Karte ohne Massiv aendert sich nichts. Die Wegsuche selbst und die
+## Satelliten-Karte prueft air_defense_massif_route_verifier.
+class _NoMassifs:
+	extends RefCounted
+	func massif_at(_cell: Vector2i) -> int:
+		return -1
+
+
+func _massif_checks(vehicles: Array, start: Vector2, near_corner: Vector2) -> void:
+	var data_tief: Dictionary = PLAN.path_rules("tief")
+	check(bool(data_tief.get("avoid_massifs", false)) and is_equal_approx(float(data_tief.get("max_detour_factor", 0.0)), 1.6) and not PLAN.path_rules("steil").has("avoid_massifs"), "A4-5 data: only the tief path carries avoid_massifs (true) and max_detour_factor 1.6")
+	for path_id in ["tief", "steil", "normal"]:
+		var context := {"vehicles": vehicles, "start_plane": start, "lz_plane": near_corner, "height_at": height_at, "crew_ready": true, "pilot_skill": 0.5,
+			"seed": "massif-a4-5", "model_id": "cutlass", "integrity": 100, "approach_style": "normal", "approach_path": path_id}
+		var plain: Dictionary = PLAN.approach_volleys(context)
+		var layouted: Dictionary = PLAN.approach_volleys(context.merged({"massif_layout": _NoMassifs.new()}, true))
+		check(JSON.stringify(plain.volleys) == JSON.stringify(layouted.volleys) and JSON.stringify(plain.samples) == JSON.stringify(layouted.samples), "GM02 %s: a map without massifs gives the same measuring points and volleys with massif_layout as without" % path_id)
+		var plan_plain: Dictionary = PLAN.resolve(context)
+		var plan_layout: Dictionary = PLAN.resolve(context.merged({"massif_layout": _NoMassifs.new()}, true))
+		check(not plan_plain.has("approach_route") and String(plan_plain.message) == String(plan_layout.message) and int(plan_plain.hits) == int(plan_layout.hits) and String(plan_plain.outcome) == String(plan_layout.outcome), "GM02 %s: same result and message with massif_layout on a map without massifs" % path_id)
+		if path_id == "tief":
+			check(plan_layout.has("approach_route") and String(plan_layout.approach_route.mode) == "straight" and String(plan_layout.approach_route.label).is_empty(), "GM02 tief with massif_layout: straight route, nothing to display")
+		else:
+			check(not plan_layout.has("approach_route"), "GM02 %s: no route data (only tief flies around massifs)" % path_id)
 
 
 ## Fix-Runde 2 (E): der Stil kommt ueber den PLAN (plan.resolve -> resolve_approach) an die Abbruchgrenze.

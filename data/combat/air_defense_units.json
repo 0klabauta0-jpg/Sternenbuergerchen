@@ -99,7 +99,7 @@
     "paths": {
       "normal": {},
       "steil": {"exposure_factor": 0.6, "accident_max": 0.15},
-      "tief": {"profile": "low", "terrain_masking": true, "sample_step_hex": 4.0, "accident_max": 0.25}
+      "tief": {"profile": "low", "terrain_masking": true, "sample_step_hex": 4.0, "accident_max": 0.25, "avoid_massifs": true, "max_detour_factor": 1.6}
     }
   },
   "range_falloff": {"full_until_fraction": 0.5, "factor_at_max_range": 0.5},
