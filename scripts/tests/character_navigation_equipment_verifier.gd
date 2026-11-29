@@ -30,7 +30,7 @@ func _run()->void:
  check(String(preview.get_meta("preview_unit_id",""))=="campaign_leader","full-body preview uses actual selected actor")
  check(bool(preview.get_meta("preview_uses_existing_model",false)),"full-body preview uses existing map character model")
  check(is_equal_approx(preview.size.y,float(load("res://scripts/ui/components/personnel_inventory_panel.gd").MODEL_HEIGHT)),"shared character card uses a substantially larger figure")
- check(bool(preview.get_meta("preview_idle_pose",false)),"preview freezes existing idle pose rather than showing the bind pose")
+ check(bool(preview.get_meta("preview_a_pose",false)),"preview shows the frontal A-pose set from the rest pose (no animation, bind T-pose is skewed)")
  check(panel.get("_identity_portrait").texture!=null,"original identity portrait is retained beside the shared character name")
  check(panel.get("_badges").get_child_count()>=3,"actual character bonuses also appear in equipment view")
  check(panel.get("_rest_row").size_flags_horizontal==Control.SIZE_SHRINK_BEGIN and panel.get("_rest_row").get_child(0)==panel.get("_rest"),"rest switch is compact and immediately left of its label")

@@ -525,7 +525,7 @@ func _section_h() -> void:
 	root.add_child(preview)
 	preview.call("update_actor", actor, {"armor": "heavy"})
 	var first: Node3D = preview.get("_model")
-	_check(first != null and String(first.get_meta("unit_model_armor_id", "")) == "heavy" and bool(preview.get_meta("preview_idle_pose", false)), "H Vorschau zeigt den Tripo-Soldaten der Stufe heavy in Ruhehaltung")
+	_check(first != null and String(first.get_meta("unit_model_armor_id", "")) == "heavy" and bool(preview.get_meta("preview_a_pose", false)), "H Vorschau zeigt den Tripo-Soldaten der Stufe heavy in A-Pose")
 	actor.armor_id = "light"
 	preview.call("update_actor", actor, {"armor": "light"})
 	var second: Node3D = preview.get("_model")
