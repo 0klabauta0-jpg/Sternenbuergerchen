@@ -20,10 +20,22 @@ static func _apply_dust(model: Node3D, spec: Dictionary, context: String) -> voi
 	var opts: Dictionary=DUST.options_for(block,context,DUST.dust_color_for(ART_PROFILE.new()),spec)
 	if spec.has("dust_base_y_model"): opts["ground_y_model"]=float(spec.get("dust_base_y_model",0.0))
 	DUST.apply_to_model(model,opts)
+## Begehbare Gebaeude (data/visual/gebaeude_innenraum.json): Dach-Knoten an die Schaltstelle gebaeude_dach.gd haengen.
+const INNENRAUM = preload("res://scripts/terrain/gebaeude_innenraum.gd")
+const DACH = preload("res://scripts/terrain/gebaeude_dach.gd")
+static func _register_roof(root: Node3D, holder: Array, path: String, index: int, center: Array, scale_factor: float, rotation_deg: float, model: Node3D) -> void:
+	var entry: Dictionary=INNENRAUM.entry_for_model(path)
+	if entry.is_empty(): return
+	if holder.is_empty():
+		var ctrl: Node=DACH.new(); ctrl.name="GebaeudeDach"; root.add_child(ctrl); holder.append(ctrl)
+	holder[0].call("add_building",{"id":"%s_%d"%[String(entry.get("id","")),index],"entry":entry,"center":Vector2(float(center[0]),float(center[1])),"scale":scale_factor,"rotation_deg":rotation_deg},model)
 static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 	var root:=Node3D.new(); root.name="PlaceReferenceDressing"; parent.add_child(root)
 	var blockers: Array=[]
+	var roof_holder: Array=[]
+	var index:=-1
 	for spec: Dictionary in Array(presentation.get("structures",[])):
+		index+=1
 		var center: Array=spec.get("center",[0,0])
 		var dimensions: Array=spec.get("size",[4,1.5,3])
 		var size:=Vector3(float(dimensions[0]),float(dimensions[1]),float(dimensions[2]))
@@ -37,6 +49,7 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 			placed.rotation_degrees.y=float(spec.get("model_rotation_y_deg",0.0))
 			placed.scale=Vector3.ONE*float(spec.get("model_scale",1.0))
 			_apply_dust(placed,spec,"outpost")
+			_register_roof(root,roof_holder,model_path,index,center,float(spec.get("model_scale",1.0)),float(spec.get("model_rotation_y_deg",0.0)),placed)
 			var front:=Label3D.new(); front.name="ExteriorIdentification_"+placed.name; front.text=String(spec.get("name",""))
 			front.font_size=48; front.pixel_size=size.x*0.00040; front.outline_size=0; front.modulate=Color("3a4a4c")
 			front.position=Vector3(float(center[0]),elevation+float(spec.get("sign_height",size.y*0.9)),float(center[1])+size.z*0.5+0.02); root.add_child(front)
@@ -56,6 +69,7 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		if label!=null: label.text=String(spec.get("name",""))
 		blockers.append(mesh_bounds(shell,root))
 	for spec: Dictionary in Array(presentation.get("props",[])):
+		index+=1
 		var path:=String(spec.get("path",""))
 		if not ResourceLoader.exists(path): continue
 		var scene: PackedScene=load(path)
@@ -68,6 +82,7 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		if tilt.size()==2:
 			prop.rotation_degrees.x=float(tilt[0]); prop.rotation_degrees.z=float(tilt[1])
 		_apply_dust(prop,spec,"props")
+		_register_roof(root,roof_holder,path,index,position,float(spec.get("scale",1.0)),float(spec.get("rotation_degrees",0.0)),prop)
 		blockers.append(mesh_bounds(prop,root))
 		if String(spec.get("asset",""))=="sat_wreck": load("res://scripts/terrain/wreck_smoke.gd").attach_to(prop,root,"grey")
 	for spec: Dictionary in Array(presentation.get("pads",[])):
@@ -82,7 +97,7 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		var center:Array=spec.get("center",[0,0])
 		lift.position=Vector3(float(center[0]),0.0,float(center[1]))
 		lift.call("set_stationary_state",{}, {})
-	return {"root":root,"blockers":blockers}
+	return {"root":root,"blockers":blockers,"dach":roof_holder[0] if not roof_holder.is_empty() else null}
 static func mesh_bounds(node: Node3D, root: Node3D) -> AABB:
 	var bounds:=AABB(); var initialized:=false
 	var stack: Array[Node]=[node]

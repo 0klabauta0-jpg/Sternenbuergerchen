@@ -10,6 +10,7 @@ const MODELS: GDScript = preload("res://scripts/terrain/outpost_structure_models
 const HEX_GRID_SCRIPT: GDScript = preload("res://scripts/terrain/hex_grid.gd")
 const TILE_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_tile_data.gd")
 const MAPPING_PATH: String = "res://data/terrain_3d_asset_mapping.json"
+const INNENRAUM: GDScript = preload("res://scripts/terrain/gebaeude_innenraum.gd")
 
 
 ## Zellgroesse der 3D-Ansicht (grid.cell_size der Zuordnung); die Huelle liegt im selben Mass wie die Ansicht.
@@ -114,4 +115,8 @@ static func apply_to_registry(map_data, registry) -> Dictionary:
 			registry.call("register_tile", TILE_SCRIPT.new(data))
 			changed += 1
 		report[String(hull.id)] = {"cells": cells, "changed": changed}
+	# N3 (29.11.2026): begehbare Gebaeude mit Innenleben (Wand gesperrt, Tuer und Innenraum frei), gleicher Weg ins Registry
+	var interiors: Dictionary = INNENRAUM.apply_to_registry(map_data, registry, cell_size())
+	if not interiors.is_empty():
+		report["innenraum"] = interiors
 	return report

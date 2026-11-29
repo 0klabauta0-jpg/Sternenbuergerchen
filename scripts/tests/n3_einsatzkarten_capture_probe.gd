@@ -62,6 +62,20 @@ func _run() -> void:
 	view.set_authoring_markers_visible(false)
 	await _settle(view)
 	var cell: float = float(view.call("_get_3d_cell_size"))
+	# SB_N3_FIGUR="x:z": eigene Figur (Tripo-Soldat, 1,8 m) an diese Ebenen-Stelle stellen; Dach-Schaltstelle sieht sie als eigene Einheit
+	var figur := OS.get_environment("SB_N3_FIGUR").strip_edges()
+	if not figur.is_empty():
+		var parts_f := figur.split(":")
+		var plane := Vector2(float(parts_f[0]), float(parts_f[1]))
+		var soldier: Node3D = (load("res://art/figuren_soldat_20261128/soldat_medium_01.glb") as PackedScene).instantiate()
+		var dressing: Node3D = view.get("_place_dressing_root")
+		dressing.add_child(soldier)
+		soldier.position = Vector3(plane.x * cell, 0.0, plane.y * cell)
+		soldier.scale = Vector3.ONE * 0.2908
+		var ctrl: Node = dressing.get_node_or_null("GebaeudeDach")
+		if ctrl != null:
+			ctrl.set_process(false)
+			print("INFO Daecher aus: ", ctrl.call("refresh_from_units", [{"plane": plane, "team": "team_alpha"}], "team_alpha"))
 	for shot in shots.split(";", false):
 		var parts := shot.split(":")
 		if parts.size() < 4:
