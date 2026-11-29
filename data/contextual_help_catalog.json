@@ -130,12 +130,12 @@
       "status": "draft",
       "title": "Kampagne und Skirmish",
       "compact_lines": [
-        "Kampagne fuehrt mit eigenem Stand durch die Einfuehrung.",
-        "Skirmish nutzt dein frei bearbeitetes Team; Multiplayer oeffnet Host/Join."
+        "Kampagne führt mit eigenem Stand durch die Einführung.",
+        "Skirmish nutzt dein frei bearbeitetes Team; Multiplayer öffnet Host/Join."
       ],
       "detail_lines": [
-        "Teameditor und Teambibliothek gehoeren zu Skirmish. Eine neue Kampagne veraendert dieses Team nicht.",
-        "Fortsetzen laedt einen sicheren Basis-Meilenstein. Ein vorhandener Kampagnenstand wird nur nach Bestaetigung ersetzt."
+        "Teameditor und Teambibliothek gehören zu Skirmish. Eine neue Kampagne verändert dieses Team nicht.",
+        "Fortsetzen lädt einen sicheren Basis-Meilenstein. Ein vorhandener Kampagnenstand wird nur nach Bestätigung ersetzt."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -3039,12 +3039,12 @@
       "status": "draft",
       "title": "Kampagne starten",
       "compact_lines": [
-        "Einfuehrung mit Pilot und einem Leader; eigener Kampagnenstand.",
-        "Fortsetzen laedt den letzten sicheren Basis-Meilenstein."
+        "Einführung mit Pilot und Truppführer; eigener Kampagnenstand.",
+        "Fortsetzen lädt den letzten sicheren Stand."
       ],
       "detail_lines": [
-        "Neue Kampagne ersetzt einen vorhandenen Stand erst nach Bestaetigung.",
-        "Unterbrochene Ausfluege beginnen erneut am letzten Basis-Meilenstein; dein Skirmish-Team bleibt getrennt."
+        "Neue Kampagne ersetzt einen vorhandenen Stand erst nach Bestätigung.",
+        "Unterbrochene Ausflüge beginnen erneut am letzten Basis-Meilenstein; dein Skirmish-Team bleibt getrennt."
       ],
       "target_audience": "new_player",
       "manual_review": true

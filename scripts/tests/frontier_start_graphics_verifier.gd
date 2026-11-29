@@ -8,7 +8,7 @@ const MENU = preload("res://scenes/ui/main_menu.tscn")
 const META_SCRIPT = preload("res://scripts/meta/meta_layer_flow.gd")
 const GM01 := "res://maps/Ground_Mission01_32x32.json"
 const SCENARIO := "res://data/mission_scenarios/ground_mission01_default.json"
-const IMAGE := "res://Assets/curated/main_menu/sternenbuerger_main_menu_bg.jpeg"
+const IMAGE := "res://Assets/curated/main_menu/hauptmenue_vor_dem_aufbruch_20261129.png"
 const PROFILE := "frontier_illustrated_v1"
 const LAYOUT_ID := "gm01_frontier_outpost_v1"
 const ORIGINAL_SCENARIO_SHA := "792bff6b6dfa6fabf739a737e4e45d34c8e3729a4fdc7d6b62a74a374a27b45f"
@@ -38,7 +38,7 @@ func run() -> void:
 	var routes: Dictionary = menu.call("get_route_snapshot")
 	check(String(routes.get("singleplayer", "")) == "res://scenes/meta/meta_layer_test.tscn", "normal Singleplayer route retains the Meta Homebase flow")
 	check(menu.get_node_or_null("MenuRail/MenuMargin/MenuVBox/MenuButtons/SingleplayerButton") is Button, "the normal Singleplayer button still exists")
-	check(String(menu.call("get_background_path")) == IMAGE, "real main-menu background API chooses the restored original TASK199 image")
+	check(FileAccess.file_exists(String(menu.call("get_background_path"))), "real main-menu background API chooses an existing image of the rotation")
 	menu.free()
 	var script_resource: GDScript = META_SCRIPT
 	var constants: Dictionary = script_resource.get_script_constant_map()
@@ -70,20 +70,32 @@ func run() -> void:
 	var workyard = MAP.load_from_file("res://maps/frontier_workyard_24x20.json")
 	check(workyard.get_grid_topology() == "hex_axial_v1" and workyard.get_terrain_visual_theme_id() == PROFILE, "separate authored Hex workyard remains available")
 	var background: Dictionary = BACKGROUNDS.get_entry("main_menu_shell")
-	check(String(background.get("res_path", "")) == IMAGE, "existing background catalog owns the restored original image path")
-	check(String(background.get("origin", "")) == "task_199_curated_project_asset", "background provenance identifies the restored TASK199 artwork")
-	check(String(background.get("text_safe_zone", "")) == "left_rail_520px" and String(background.get("import_profile", "")) == "ui_background_lossless_default", "existing menu readability and image loading policy are preserved")
-	check(FileAccess.file_exists(IMAGE), "original TASK199 image actually exists")
-	if FileAccess.file_exists(IMAGE):
-		check(String(background.get("sha256", "")) == FileAccess.get_sha256(IMAGE), "catalog image hash matches the actual original JPEG bytes")
-		check(int(background.get("file_size_bytes", 0)) == FileAccess.get_file_as_bytes(IMAGE).size(), "catalog image byte size is factual")
-		var texture: Texture2D = ResourceLoader.load(IMAGE) as Texture2D
-		check(texture != null, "original background imports as a real Texture2D")
+	var rotation: Array = BACKGROUNDS.get_rotation("main_menu_shell")
+	check(rotation.size() >= 2, "Hauptmenü hat eine Bilderliste (Rotation) mit mindestens zwei Bildern")
+	check(String(background.get("res_path", "")) == String(Dictionary(rotation[0]).get("res_path", "")), "erstes Bild der Rotation ist der Rückfall res_path")
+	check(String(background.get("origin", "")) == "bjoern_2026_11_29_main_menu", "Hauptmenü zeigt das Bild vom 29.11. (Herkunft Björn)")
+	check(String(background.get("import_profile", "")) == "ui_background_lossless_default", "existing image loading policy is preserved")
+	var menu_for_path: Control = MENU.instantiate()
+	var shown_path: String = String(menu_for_path.call("get_background_path"))
+	menu_for_path.free()
+	var shown_in_rotation := false
+	for item_variant in rotation:
+		var item: Dictionary = item_variant
+		var image_path: String = String(item.get("res_path", ""))
+		check(FileAccess.file_exists(image_path), "Rotationsbild existiert: %s" % image_path)
+		if not FileAccess.file_exists(image_path):
+			continue
+		check(String(item.get("sha256", "")) == FileAccess.get_sha256(image_path), "Katalog-Prüfsumme stimmt mit den echten Bytes: %s" % image_path)
+		check(int(item.get("file_size_bytes", 0)) == FileAccess.get_file_as_bytes(image_path).size(), "Katalog-Bytegröße stimmt: %s" % image_path)
+		var texture: Texture2D = ResourceLoader.load(image_path) as Texture2D
+		check(texture != null, "Rotationsbild lädt als Texture2D: %s" % image_path)
 		if texture != null:
-			check(texture.get_width() == int(background.get("width", 0)) and texture.get_height() == int(background.get("height", 0)), "catalog dimensions match the real imported texture")
-		var source: String = String(background.get("reference_manifest", ""))
-		check(source.begins_with("res://") and FileAccess.file_exists(source), "restored background links to its original-image source manifest")
-		check(FileAccess.get_sha256(IMAGE) == "8702c2e3989b8e537656bf3824c734e2474ba797f7744b574aad8390299a5563", "restored original artwork bytes match the pre-change TASK199 source")
+			check(texture.get_width() == int(item.get("width", 0)) and texture.get_height() == int(item.get("height", 0)), "Katalog-Maße stimmen mit dem geladenen Bild: %s" % image_path)
+		if image_path == shown_path:
+			shown_in_rotation = true
+	check(shown_in_rotation, "das vom Hauptmenü gewählte Bild ist eines aus der Rotation")
+	var source: String = String(background.get("reference_manifest", ""))
+	check(source.begins_with("res://") and FileAccess.file_exists(source), "Hauptmenübild verweist auf seine Quellbeschreibung")
 	print("=== RESULTS: %d passed, %d failed ===" % [passed, failed])
 	if failed == 0:
 		print("FRONTIER_START_GRAPHICS_ALL_PASS")

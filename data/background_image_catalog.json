@@ -29,24 +29,43 @@
     },
     {
       "background_id": "main_menu_shell",
-      "res_path": "res://Assets/curated/main_menu/sternenbuerger_main_menu_bg.jpeg",
-      "source_file": "TASK_199 curated mainmenu background",
-      "source_note": "Original preferred TASK199 artwork, restored by explicit user request on 2026-11-05.",
-      "origin": "task_199_curated_project_asset",
-      "width": 1376,
-      "height": 768,
-      "file_size_bytes": 717441,
+      "res_path": "res://Assets/curated/main_menu/hauptmenue_rampe_mond_20261129.webp",
+      "source_file": "Björn 29.11.2026: Rampe mit Trupp, Mond und Außenposten",
+      "source_note": "Zweites Hauptmenübild vom 29.11.2026, ersetzt „Vor dem Aufbruch“ als erstes Bild (Datei bleibt liegen und ist weiter in der Rotation). Linkes Drittel ist dunkles Petrol für die Menüliste.",
+      "origin": "bjoern_2026_11_29_main_menu",
+      "width": 1672,
+      "height": 941,
+      "file_size_bytes": 246428,
+      "rotation": [
+        {
+          "res_path": "res://Assets/curated/main_menu/hauptmenue_rampe_mond_20261129.webp",
+          "source_file": "Björn 29.11.2026: Rampe mit Trupp, Mond und Außenposten",
+          "width": 1672,
+          "height": 941,
+          "file_size_bytes": 246428,
+          "sha256": "a82cfb1e2499c164853ab7af213ea3138fc102f269b7c0168dfe9a7392d5d691"
+        },
+        {
+          "res_path": "res://Assets/curated/main_menu/hauptmenue_vor_dem_aufbruch_20261129.png",
+          "source_file": "Björn 29.11.2026: Vor dem Aufbruch – Rote Marine im Landungsschiff",
+          "width": 1672,
+          "height": 941,
+          "file_size_bytes": 2437598,
+          "dim_strength": 0.4,
+          "sha256": "8efb4598089adfc215173d7059f75d3b6bd10eb124725849e67e6e0015615c50"
+        }
+      ],
       "screen_hint": [
         "main_menu",
         "settings_panel"
       ],
       "crop_anchor": "center_left",
-      "dim_strength": 0.35,
-      "text_safe_zone": "left_rail_520px",
+      "dim_strength": 0.1,
+      "text_safe_zone": "left_third_dark_petrol",
       "import_profile": "ui_background_lossless_default",
-      "sha256": "8702c2e3989b8e537656bf3824c734e2474ba797f7744b574aad8390299a5563",
-      "reference_manifest": "res://art/menu_restore_20261105/source.json",
-      "asset_status": "restored_original"
+      "sha256": "a82cfb1e2499c164853ab7af213ea3138fc102f269b7c0168dfe9a7392d5d691",
+      "reference_manifest": "res://Assets/curated/main_menu/README.md",
+      "asset_status": "bjoern_neues_hauptmenue_20261129"
     },
     {
       "background_id": "multiplayer_lobby_hangar",

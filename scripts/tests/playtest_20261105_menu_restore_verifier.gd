@@ -1,8 +1,8 @@
 extends SceneTree
 const MENU = preload("res://scenes/ui/main_menu.tscn")
 const CATALOG = preload("res://scripts/assets/background_image_catalog.gd")
-const IMAGE := "res://Assets/curated/main_menu/sternenbuerger_main_menu_bg.jpeg"
-const IMAGE_SHA := "8702c2e3989b8e537656bf3824c734e2474ba797f7744b574aad8390299a5563"
+const IMAGE := "res://Assets/curated/main_menu/hauptmenue_vor_dem_aufbruch_20261129.png"
+const IMAGE_SHA := "8efb4598089adfc215173d7059f75d3b6bd10eb124725849e67e6e0015615c50"
 var passed := 0
 var failed := 0
 func _initialize() -> void:
@@ -10,12 +10,17 @@ func _initialize() -> void:
 func run() -> void:
  var menu = MENU.instantiate()
  var entry: Dictionary = CATALOG.get_entry("main_menu_shell")
- check(String(menu.call("get_background_path")) == IMAGE, "Real main-menu API restores the user-selected original artwork")
- check(String(entry.get("origin", "")) == "task_199_curated_project_asset", "Original provenance is distinguished from the newer native capture")
+ var shown_path: String = String(menu.call("get_background_path"))
+ var rotation_item: Dictionary = {}
+ for item in CATALOG.get_rotation("main_menu_shell"):
+  if String(Dictionary(item).get("res_path", "")) == shown_path:
+   rotation_item = Dictionary(item)
+ check(not rotation_item.is_empty(), "Real main-menu API shows an image from the catalog rotation")
+ check(String(entry.get("origin", "")) == "bjoern_2026_11_29_main_menu", "Hauptmenü-Bild ist als Björn-Quelle vom 29.11. gekennzeichnet")
+ check(FileAccess.get_sha256(shown_path) == String(rotation_item.get("sha256", "x")), "Shown artwork bytes match the catalog hash")
  check(FileAccess.get_sha256(IMAGE) == IMAGE_SHA, "Original title artwork bytes are unchanged")
- check(String(entry.get("sha256", "")) == IMAGE_SHA, "Active catalog pins the exact original image")
- var texture = ResourceLoader.load(IMAGE) as Texture2D
- check(texture != null and texture.get_width() == 1376 and texture.get_height() == 768, "Original image remains loadable at its real dimensions")
+ var texture = ResourceLoader.load(shown_path) as Texture2D
+ check(texture != null and texture.get_width() == int(rotation_item.get("width", 0)) and texture.get_height() == int(rotation_item.get("height", 0)), "Hauptmenü-Bild lädt mit den im Katalog eingetragenen Maßen (1672 x 941)")
  var routes: Dictionary = menu.call("get_route_snapshot")
  check(String(routes.get("singleplayer", "")) == "res://scenes/meta/meta_layer_test.tscn", "Singleplayer retains the real authoritative Meta route")
  check(menu.get_node_or_null("MenuRail/MenuMargin/MenuVBox/MenuButtons/SingleplayerButton") is Button, "Real Singleplayer callback/control remains")

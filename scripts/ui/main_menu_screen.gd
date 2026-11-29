@@ -5,7 +5,17 @@ const CAMPAIGN_CHECKPOINT_STORE_PATH: String = "res://scripts/meta/campaign_chec
 
 const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 
-const BACKGROUND_PATH: String = "res://Assets/curated/main_menu/sternenbuerger_main_menu_bg.jpeg"
+const UI_TOKENS_SCRIPT: GDScript = preload("res://scripts/ui/ui_tokens.gd")
+const BACKGROUND_PATH: String = "res://Assets/curated/main_menu/hauptmenue_rampe_mond_20261129.webp"
+## Eigene kleine Zählerdatei für den Bildwechsel (nicht im Spielstand, nicht in den Spieleinstellungen).
+const BACKGROUND_CONFIG_PATH: String = "user://main_menu_background.cfg"
+## Titel ist größer als FONT_34, damit er neben der 26er Knopfschrift als Kopf trägt (Björn 29.11.: „Titel darf 48 sein“).
+const TITLE_FONT_SIZE: int = 48
+const ENTRY_INDENT: float = 16.0
+const SUB_ENTRY_INDENT: float = 32.0
+const STRIKE_WIDTH: float = 4.0
+const ENTRY_SHIFT: float = 4.0
+const HINT_MAX_WIDTH: float = 420.0
 const SINGLEPLAYER_SCENE_PATH: String = "res://scenes/meta/meta_layer_test.tscn"
 const MULTIPLAYER_SCENE_PATH: String = "res://scenes/ui/multiplayer_lobby.tscn"
 const EDITOR_SCENE_PATH: String = "res://scenes/editor/map_editor.tscn"
@@ -214,7 +224,9 @@ func _ready() -> void:
 	_apply_background_texture()
 	var menu_rail := get_node_or_null("MenuRail") as ColorRect
 	if menu_rail != null:
-		menu_rail.color = TACTICAL_UI_THEME_SCRIPT.COLOR_PANEL
+		# Der Knoten bleibt (Prüfer und Hinweispfeile lesen den Namen), ist aber durchsichtig: das Bild läuft durchgängig.
+		menu_rail.color = Color(UI_TOKENS_SCRIPT.INK, 0.0)
+		menu_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_load_comic_bubble_settings()
 	_ensure_audio_event_bus()
 	_ensure_settings_screen_nodes()
@@ -236,6 +248,7 @@ func _ready() -> void:
 	_layout_native_shell_windows()
 	_refresh_save_state_entries()
 	_focus_primary_entry()
+	_apply_menu_style()
 	_fit_menu_to_viewport()
 	_status_label.text = _ready_status_text()
 	if get_tree().root.has_meta("campaign_start_error"):
@@ -246,9 +259,59 @@ func _ready() -> void:
 	call_deferred("_apply_release_deeplink")
 
 
+## Bild dieser Sitzung (nur ein Zähler-Schritt je Programmstart, danach bleibt es gleich).
+static var _session_background_path: String = ""
+static var _session_background_index: int = -1
+
+
+## Nächster Index der Bildliste: (letzter Index + 1) % Anzahl, danach in die Zählerdatei geschrieben.
+## Fehlt die Datei oder ist sie kaputt, gilt „letzter Index = -1“, also Index 0.
+static func next_background_index(count: int, config_path: String = BACKGROUND_CONFIG_PATH) -> int:
+	if count <= 0:
+		return 0
+	var last_index: int = -1
+	var config := ConfigFile.new()
+	if config.load(config_path) == OK:
+		var stored: Variant = config.get_value("background", "last_index", -1)
+		if typeof(stored) == TYPE_INT and int(stored) >= 0:
+			last_index = int(stored)
+	var next_index: int = (last_index + 1) % count
+	var writer := ConfigFile.new()
+	writer.set_value("background", "last_index", next_index)
+	writer.save(config_path)
+	return next_index
+
+
+## Wählt das Bild dieser Sitzung aus der Katalogliste. Fehlt ein Bild, kommt das nächste, sonst BACKGROUND_PATH.
+static func resolve_session_background(config_path: String = BACKGROUND_CONFIG_PATH) -> String:
+	if not _session_background_path.is_empty():
+		return _session_background_path
+	var paths: PackedStringArray = PackedStringArray()
+	for item_variant in Array(BACKGROUND_IMAGE_CATALOG_SCRIPT.call("get_rotation", BACKGROUND_ID)):
+		paths.append(String(Dictionary(item_variant).get("res_path", "")))
+	if paths.is_empty():
+		paths.append(BACKGROUND_PATH)
+	var start_index: int = next_background_index(paths.size(), config_path)
+	var chosen: String = BACKGROUND_PATH
+	var chosen_index: int = -1
+	for step in paths.size():
+		var candidate_index: int = (start_index + step) % paths.size()
+		if ResourceLoader.exists(paths[candidate_index]):
+			chosen = paths[candidate_index]
+			chosen_index = candidate_index
+			break
+	_session_background_path = chosen
+	_session_background_index = chosen_index
+	return chosen
+
+
+static func reset_session_background_for_tests() -> void:
+	_session_background_path = ""
+	_session_background_index = -1
+
+
 func get_background_path() -> String:
-	var catalog_path: String = String(BACKGROUND_IMAGE_CATALOG_SCRIPT.call("get_path", BACKGROUND_ID))
-	return catalog_path if not catalog_path.is_empty() else BACKGROUND_PATH
+	return resolve_session_background()
 
 
 func get_background_catalog_snapshot() -> Dictionary:
@@ -258,6 +321,8 @@ func get_background_catalog_snapshot() -> Dictionary:
 		"path": get_background_path(),
 		"entry": entry,
 		"uses_catalog": not entry.is_empty(),
+		"rotation_count": Array(BACKGROUND_IMAGE_CATALOG_SCRIPT.call("get_rotation", BACKGROUND_ID)).size(),
+		"rotation_index": _session_background_index,
 	}
 
 
@@ -886,11 +951,20 @@ func close_settings_panel() -> void:
 
 
 func _apply_background_texture() -> void:
-	var texture := BACKGROUND_IMAGE_CATALOG_SCRIPT.call("load_texture", BACKGROUND_ID) as Texture2D
+	var texture := ResourceLoader.load(get_background_path()) as Texture2D
 	if texture == null:
 		texture = ResourceLoader.load(BACKGROUND_PATH) as Texture2D
 	if texture is Texture2D:
 		_background.texture = texture
+	# Leichter Abdunkler je Bild (Feld dim_strength der Listeneintrags, sonst des Katalogeintrags); kein Verlauf.
+	var shade := get_node_or_null("Shade") as ColorRect
+	if shade != null:
+		var dim: float = float(Dictionary(BACKGROUND_IMAGE_CATALOG_SCRIPT.call("get_entry", BACKGROUND_ID)).get("dim_strength", 0.1))
+		for item_variant in Array(BACKGROUND_IMAGE_CATALOG_SCRIPT.call("get_rotation", BACKGROUND_ID)):
+			var item: Dictionary = Dictionary(item_variant)
+			if String(item.get("res_path", "")) == get_background_path() and item.has("dim_strength"):
+				dim = float(item.get("dim_strength", dim))
+		shade.color = Color(UI_TOKENS_SCRIPT.INK, clampf(dim, 0.0, 0.6))
 
 
 func _configure_routes() -> void:
@@ -3292,6 +3366,8 @@ func _ensure_contextual_help_ui() -> void:
 		_contextual_help_popup.name = "ContextualHelpPopup"
 		_contextual_help_popup.z_index = 90
 		add_child(_contextual_help_popup)
+	if _contextual_help_popup.has_signal("help_hidden") and not _contextual_help_popup.is_connected("help_hidden", _restore_hint_covered):
+		_contextual_help_popup.connect("help_hidden", _restore_hint_covered)
 	_register_main_menu_help_ids()
 
 
@@ -3342,6 +3418,8 @@ func _connect_help_control(control: Control, help_id: String) -> void:
 		return
 	if _help_service != null:
 		_help_service.call("register_control", control, help_id)
+	if control.has_meta("menu_entry"):
+		return  # Menüeinträge haben ihre eigenen Hover-Anschlüsse (Hilfe als Text unter dem Eintrag).
 	var enter_callable := Callable(self, "_on_help_target_entered").bind(control, help_id)
 	var exit_callable := Callable(self, "_on_help_target_exited").bind(control)
 	if not control.mouse_entered.is_connected(enter_callable):
@@ -3628,6 +3706,9 @@ func _apply_contextual_help_mode_to_service(settings: Dictionary) -> void:
 func _on_help_target_entered(control: Control, help_id: String) -> void:
 	if control == null or _help_service == null:
 		return
+	if control.has_meta("menu_entry"):
+		# Die Hilfe des vorigen Eintrags geht sofort zu, damit sie nicht über dem neuen steht.
+		_inline_hint_cancel()
 	_help_hover_token += 1
 	var token: int = _help_hover_token
 	_active_help_control = control
@@ -3727,6 +3808,9 @@ func _help_hover_is_current(token: int, help_id: String, control) -> bool:
 
 func _show_contextual_help_for(help_id: String, control: Control, pinned: bool = false) -> void:
 	if _help_service == null or _contextual_help_popup == null or control == null:
+		return
+	if control.has_meta("menu_entry"):
+		_show_menu_inline_hint(control)
 		return
 	var hover_seconds: float = CONTEXTUAL_HELP_SERVICE_SCRIPT.DEFAULT_DETAIL_DELAY_SECONDS if pinned else CONTEXTUAL_HELP_SERVICE_SCRIPT.DEFAULT_COMPACT_DELAY_SECONDS
 	var payload: Dictionary = Dictionary(_help_service.call("request_help", help_id, hover_seconds, pinned))
@@ -3871,8 +3955,8 @@ func _campaign_checkpoint_exists() -> bool:
 	return FileAccess.file_exists("user://campaigns/introduction/checkpoint_v1.json") or bool(_load_campaign_checkpoint().get("ok", false))
 
 
-const MAIN_BUTTON_SIZE: Vector2 = Vector2(360.0, 52.0)
-const SUB_BUTTON_SIZE: Vector2 = Vector2(320.0, 40.0)
+const MAIN_BUTTON_SIZE: Vector2 = Vector2(360.0, 44.0)  # UiTokens.H_PRIMARY
+const SUB_BUTTON_SIZE: Vector2 = Vector2(360.0, 36.0)  # UiTokens.H_NORMAL
 const SECTION_HINTS: Dictionary = {
 	"campaign": "Kampagne: neue Kampagne beginnen oder den Basisstand laden.",
 	"free_play": "Freies Spiel: ohne Kampagnenführung – allein, gegen den Computer oder mit Mitspielern.",
@@ -3909,6 +3993,11 @@ func _style_main_button(button: Button, priority: String, tooltip: String, accen
 	button.custom_minimum_size = MAIN_BUTTON_SIZE
 	button.size_flags_horizontal = Control.SIZE_FILL
 	button.focus_mode = Control.FOCUS_ALL
+	# Die Hilfe-Registrierung leert tooltip_text; der Hinweistext bleibt hier für die Hilfe unter dem Eintrag erhalten.
+	var hint_text: String = tooltip if not tooltip.strip_edges().is_empty() else button.tooltip_text
+	if not hint_text.strip_edges().is_empty():
+		button.set_meta("menu_hint", hint_text)
+	_decorate_menu_entry(button, "main", button == _campaign_button)
 
 
 func _style_sub_button(button: Button, tooltip: String = "") -> void:
@@ -3917,11 +4006,14 @@ func _style_sub_button(button: Button, tooltip: String = "") -> void:
 	TACTICAL_UI_THEME_SCRIPT.style_command_button(button, "neutral")
 	button.add_theme_font_size_override("font_size", 15)
 	button.custom_minimum_size = SUB_BUTTON_SIZE
-	button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	button.size_flags_horizontal = Control.SIZE_FILL
 	button.focus_mode = Control.FOCUS_ALL
 	button.set_meta("release_priority", "support")
 	if not tooltip.is_empty():
 		button.tooltip_text = tooltip
+	if not button.tooltip_text.strip_edges().is_empty():
+		button.set_meta("menu_hint", button.tooltip_text)
+	_decorate_menu_entry(button, "sub", false)
 
 
 func _ensure_campaign_entry() -> void:
@@ -4160,6 +4252,7 @@ func _ensure_skirmish_entry() -> void:
 		_style_sub_button(button, "%s\n%s" % [String(data.get("title", id)), String(data.get("description", ""))])
 		button.custom_minimum_size = Vector2(102.0, SUB_BUTTON_SIZE.y)
 		button.size_flags_horizontal = Control.SIZE_FILL
+		_decorate_menu_entry(button, "chip", false)
 		preset_row.add_child(button)
 		button.pressed.connect(_start_skirmish.bind(id))
 	var points := _make_button("SkirmishPointsStart", "Mit Punktebudget zusammenstellen")
@@ -4307,10 +4400,10 @@ func _set_section_open(section: String) -> void:
 # Alle Hauptknoepfe muessen auch in kleinen Fenstern (z. B. 1280x720) erreichbar bleiben:
 # Hoehen und Abstaende werden stufenweise verkleinert, bis der Bereich ins Bild passt.
 const MENU_FIT_LEVELS: Array = [
-	[52.0, 40.0, 10, 6, 40, 32],
-	[46.0, 34.0, 6, 4, 24, 16],
-	[40.0, 30.0, 4, 3, 16, 10],
-	[36.0, 26.0, 3, 2, 10, 6],
+	[44.0, 36.0, 10, 4, 40, 32],
+	[40.0, 32.0, 8, 4, 24, 16],
+	[36.0, 30.0, 6, 3, 16, 10],
+	[34.0, 28.0, 4, 2, 10, 6],
 ]
 
 
@@ -4364,6 +4457,415 @@ func get_main_menu_snapshot() -> Dictionary:
 		"teams_screen_visible": _teams_screen != null and _teams_screen.visible,
 		"pending_tip_context": _pending_tip_context,
 	}
+
+
+# --- Menü-Stil (UiTokens) ---------------------------------------------------
+# Die Einträge sind eine linksbündige Textliste ohne Kasten. Der Knopf bleibt ein echter Button (Name, Text, Signale,
+# Größe unverändert), seine eigene Schrift ist durchsichtig. Darüber liegen ein Label in Versalien und ein schmaler
+# AMBER-Strich (Überfahren, Tastaturfokus, aufgeklappt). Die Hilfe erscheint als rahmenloser Text unter dem Eintrag.
+
+var _tracked_font_cache: Dictionary = {}
+var _entry_tooltip_theme: Theme = null
+var _keyboard_navigation: bool = false
+var _hint_covered: Array = []
+var _hint_cover_tween: Tween = null
+
+
+func _tracked_font(base: Font, glyph_spacing: int) -> Font:
+	var key: String = "%d_%d" % [base.get_instance_id(), glyph_spacing]
+	if _tracked_font_cache.has(key):
+		return _tracked_font_cache[key] as Font
+	var variation := FontVariation.new()
+	variation.base_font = base
+	variation.spacing_glyph = glyph_spacing
+	_tracked_font_cache[key] = variation
+	return variation
+
+
+## Eigenes Theme nur für die Einträge: unterdrückt die Standard-Sprechblase des Knopfs,
+## weil die Hilfe als Text unter dem Eintrag erscheint (sonst stünde beides doppelt da).
+func _get_entry_theme() -> Theme:
+	if _entry_tooltip_theme == null:
+		_entry_tooltip_theme = Theme.new()
+		_entry_tooltip_theme.set_stylebox("panel", "TooltipPanel", StyleBoxEmpty.new())
+		_entry_tooltip_theme.set_color("font_color", "TooltipLabel", Color(0.0, 0.0, 0.0, 0.0))
+		_entry_tooltip_theme.set_font_size("font_size", "TooltipLabel", 1)
+	return _entry_tooltip_theme
+
+
+func _decorate_menu_entry(button: Button, tier: String, primary: bool) -> void:
+	if button == null or button == _new_roster_button or button == _team_editor_toggle_button:
+		return
+	var tokens: GDScript = UI_TOKENS_SCRIPT
+	var inset: float = ENTRY_INDENT
+	var font_size: int = tokens.FONT_26
+	if tier == "sub":
+		inset = SUB_ENTRY_INDENT
+		font_size = tokens.FONT_20
+	elif tier == "chip":
+		inset = float(tokens.SPACE_12)
+		font_size = tokens.FONT_20
+	button.set_meta("menu_entry", true)
+	button.set_meta("menu_tier", tier)
+	button.set_meta("menu_primary", primary)
+	button.set_meta("menu_text_x", inset)
+	if primary:
+		button.set_meta("menu_help_id", "main_menu.campaign")
+	var font: Font = _tracked_font(tokens.font_heading(tokens.WEIGHT_MEDIUM), 1)
+	var empty := StyleBoxEmpty.new()
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		button.add_theme_stylebox_override(state, empty)
+	button.add_theme_font_override("font", font)
+	button.add_theme_font_size_override("font_size", font_size)
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color", "font_outline_color"]:
+		button.add_theme_color_override(color_name, Color(0.0, 0.0, 0.0, 0.0))
+	button.add_theme_constant_override("outline_size", 0)
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.theme = _get_entry_theme()
+	var label := button.get_node_or_null("EntryLabel") as Label
+	if label == null:
+		label = Label.new()
+		label.name = "EntryLabel"
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.set_anchors_preset(Control.PRESET_FULL_RECT)
+		label.offset_right = -float(tokens.SPACE_8)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.clip_text = true
+		button.add_child(label)
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", font_size)
+	var strike := button.get_node_or_null("EntryStrike") as ColorRect
+	if strike == null:
+		strike = ColorRect.new()
+		strike.name = "EntryStrike"
+		strike.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strike.color = tokens.AMBER
+		strike.anchor_left = 0.0
+		strike.anchor_right = 0.0
+		strike.anchor_top = 0.0
+		strike.anchor_bottom = 1.0
+		strike.offset_left = 0.0
+		strike.offset_right = STRIKE_WIDTH
+		strike.offset_top = 0.0
+		strike.offset_bottom = 0.0
+		strike.modulate.a = 0.0
+		button.add_child(strike)
+	if not bool(button.get_meta("menu_connected", false)):
+		button.set_meta("menu_connected", true)
+		button.draw.connect(_sync_menu_entry.bind(button))
+		button.mouse_entered.connect(_on_menu_entry_hovered.bind(button))
+		button.mouse_exited.connect(_on_help_target_exited.bind(button))
+		button.focus_entered.connect(_on_menu_entry_focused.bind(button))
+		button.focus_exited.connect(_on_help_target_exited.bind(button))
+		button.pressed.connect(_inline_hint_cancel)
+	button.set_meta("menu_active", false)
+	_sync_menu_entry(button, true)
+
+
+func _sync_menu_entry(button: Button, instant: bool = false) -> void:
+	if not is_instance_valid(button):
+		return
+	var label := button.get_node_or_null("EntryLabel") as Label
+	var strike := button.get_node_or_null("EntryStrike") as ColorRect
+	if label == null or strike == null:
+		return
+	var tokens: GDScript = UI_TOKENS_SCRIPT
+	var upper_text: String = button.text.to_upper()
+	if label.text != upper_text:
+		label.text = upper_text
+	var tier: String = String(button.get_meta("menu_tier", "main"))
+	var inset: float = float(button.get_meta("menu_text_x", ENTRY_INDENT))
+	var active: bool = not button.disabled and (button.is_hovered() or button.button_pressed or (button.has_focus() and _keyboard_navigation))
+	var color: Color = tokens.TEXT
+	if button.disabled:
+		color = tokens.TEXT_DISABLED
+	elif bool(button.get_meta("menu_primary", false)):
+		color = tokens.AMBER
+	elif tier != "main" and not active:
+		color = tokens.TEXT_MUTED
+	if label.get_theme_color("font_color") != color:
+		label.add_theme_color_override("font_color", color)
+	var target_x: float = inset + (ENTRY_SHIFT if active else 0.0)
+	var target_alpha: float = 1.0 if active else 0.0
+	if not instant and bool(button.get_meta("menu_active", false)) == active:
+		return
+	button.set_meta("menu_active", active)
+	if button.has_meta("menu_tween"):
+		var running: Variant = button.get_meta("menu_tween")
+		if running is Tween and (running as Tween).is_valid():
+			(running as Tween).kill()
+		button.remove_meta("menu_tween")
+	if instant or not button.is_inside_tree():
+		label.offset_left = target_x
+		strike.modulate.a = target_alpha
+		return
+	var tween: Tween = button.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "offset_left", target_x, tokens.T_100)
+	tween.tween_property(strike, "modulate:a", target_alpha, tokens.T_100)
+	button.set_meta("menu_tween", tween)
+
+
+func _input(event: InputEvent) -> void:
+	var keyboard: bool = _keyboard_navigation
+	if event is InputEventKey and (event as InputEventKey).pressed:
+		keyboard = true
+	elif event is InputEventMouseMotion or event is InputEventMouseButton:
+		keyboard = false
+	if keyboard == _keyboard_navigation:
+		return
+	_keyboard_navigation = keyboard
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	var focused := viewport.gui_get_focus_owner() as Button
+	if focused != null and focused.has_meta("menu_entry"):
+		_sync_menu_entry(focused)
+
+
+func _on_menu_entry_hovered(button: Button) -> void:
+	_on_help_target_entered(button, String(button.get_meta("menu_help_id", "menu.entry")))
+
+
+func _on_menu_entry_focused(button: Button) -> void:
+	if _keyboard_navigation:
+		_on_menu_entry_hovered(button)
+
+
+## Hilfe als rahmenloser Text direkt unter dem Eintrag. Er schwebt über den Einträgen darunter und fängt keine Klicks ab
+## (mouse_filter IGNORE); die überdeckten Einträge blenden währenddessen aus. Nichts im Menü verschiebt sich,
+## darum landet der Zeiger nie unter einem anderen Eintrag, wenn die Hilfe zugeht.
+func _show_menu_inline_hint(control: Control) -> void:
+	if _help_service == null or _contextual_help_popup == null:
+		return
+	var text: String = ""
+	if String(control.get_meta("menu_help_id", "")) == "main_menu.campaign":
+		var payload: Dictionary = Dictionary(_help_service.call("request_help", "main_menu.campaign", CONTEXTUAL_HELP_SERVICE_SCRIPT.DEFAULT_COMPACT_DELAY_SECONDS, false))
+		if not payload.is_empty() and String(payload.get("level", CONTEXTUAL_HELP_SERVICE_SCRIPT.LEVEL_NONE)) != CONTEXTUAL_HELP_SERVICE_SCRIPT.LEVEL_NONE:
+			text = " ".join(_string_array_from_meta(payload.get("compact_lines", [])))
+	elif bool(_help_service.call("is_help_enabled")):
+		text = control.tooltip_text.strip_edges()
+		if text.is_empty():
+			text = String(control.get_meta("menu_hint", "")).strip_edges()
+	if text.is_empty():
+		_inline_hint_cancel()
+		return
+	var tokens: GDScript = UI_TOKENS_SCRIPT
+	var viewport_size: Vector2 = get_viewport_rect().size
+	var text_x: float = control.global_position.x + float(control.get_meta("menu_text_x", ENTRY_INDENT)) + ENTRY_SHIFT
+	var width: float = minf(HINT_MAX_WIDTH, maxf(160.0, viewport_size.x - text_x - float(tokens.SPACE_16)))
+	var font: Font = tokens.font_body(tokens.WEIGHT_REGULAR)
+	var text_height: float = ceilf(font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, tokens.FONT_16).y) + 2.0
+	var rect := Rect2(Vector2(text_x, control.global_position.y + control.size.y + 2.0), Vector2(width, text_height))
+	if rect.end.y > viewport_size.y - float(tokens.SPACE_8):
+		rect.position.y = maxf(float(tokens.SPACE_8), control.global_position.y - text_height - 2.0)
+	_contextual_help_popup.call("show_inline", text, rect)
+	_cover_entries_under(rect, control)
+
+
+func _cover_entries_under(rect: Rect2, owner_control: Control) -> void:
+	_restore_hint_covered()
+	var root_box := get_node_or_null("MenuRail/MenuMargin/MenuVBox")
+	if root_box == null:
+		return
+	var padded: Rect2 = rect.grow(2.0)
+	_collect_covered(root_box, padded, owner_control)
+	if _hint_covered.is_empty():
+		return
+	_hint_cover_tween = create_tween()
+	_hint_cover_tween.set_parallel(true)
+	for node_variant in _hint_covered:
+		_hint_cover_tween.tween_property(node_variant, "modulate:a", 0.0, UI_TOKENS_SCRIPT.T_150)
+
+
+func _collect_covered(node: Node, rect: Rect2, owner_control: Control) -> void:
+	for child in node.get_children():
+		if not (child is Control) or not (child as Control).is_visible_in_tree() or child == owner_control:
+			continue
+		var name_text: String = String(child.name)
+		if name_text == "TitleLabel" or name_text == "SubtitleLabel" or name_text == "HelpSpacer" or name_text == "Spacer":
+			continue
+		if child is Button or child is Label:
+			if (child as Control).get_global_rect().intersects(rect):
+				_hint_covered.append(child)
+		elif child is Container:
+			_collect_covered(child, rect, owner_control)
+
+
+func _restore_hint_covered() -> void:
+	if _hint_cover_tween != null and _hint_cover_tween.is_valid():
+		_hint_cover_tween.kill()
+	_hint_cover_tween = null
+	if _hint_covered.is_empty():
+		return
+	var restore: Tween = create_tween()
+	restore.set_parallel(true)
+	for node_variant in _hint_covered:
+		if is_instance_valid(node_variant):
+			restore.tween_property(node_variant, "modulate:a", 1.0, UI_TOKENS_SCRIPT.T_100)
+	_hint_covered = []
+
+
+func _inline_hint_cancel() -> void:
+	_stop_help_delay_timers()
+	if _contextual_help_popup != null:
+		_contextual_help_popup.call("hide_help")
+	_restore_hint_covered()
+
+
+func _apply_menu_style() -> void:
+	var tokens: GDScript = UI_TOKENS_SCRIPT
+	var inset_box := StyleBoxEmpty.new()
+	inset_box.content_margin_left = ENTRY_INDENT
+	var title := get_node_or_null("MenuRail/MenuMargin/MenuVBox/TitleLabel") as Label
+	if title != null:
+		title.text = "STERNENBÜRGERCHEN"
+		title.add_theme_font_override("font", _tracked_font(tokens.font_heading(tokens.WEIGHT_SEMIBOLD), 2))
+		title.add_theme_font_size_override("font_size", TITLE_FONT_SIZE)
+		title.add_theme_color_override("font_color", tokens.TEXT)
+		title.add_theme_stylebox_override("normal", inset_box)
+	var subtitle := get_node_or_null("MenuRail/MenuMargin/MenuVBox/SubtitleLabel") as Label
+	if subtitle != null:
+		subtitle.text = "KOMMANDOZENTRALE"
+		subtitle.add_theme_font_override("font", _tracked_font(tokens.font_body(tokens.WEIGHT_MEDIUM), 3))
+		subtitle.add_theme_font_size_override("font_size", tokens.FONT_16)
+		subtitle.add_theme_color_override("font_color", tokens.TEXT_MUTED)
+		var subtitle_box := StyleBoxEmpty.new()
+		subtitle_box.content_margin_left = ENTRY_INDENT
+		subtitle_box.content_margin_bottom = float(tokens.SPACE_12)
+		subtitle.add_theme_stylebox_override("normal", subtitle_box)
+	_style_menu_note(_status_label, ENTRY_INDENT, tokens.FONT_14)
+	if _main_menu_buttons != null:
+		_style_menu_notes_in(_main_menu_buttons)
+	_style_help_button()
+	_apply_settings_style()
+
+
+func _style_menu_notes_in(node: Node) -> void:
+	for child in node.get_children():
+		if child is Button:
+			continue
+		if child is Label and child.name != "EntryLabel":
+			var in_sub_menu: bool = child.get_parent() != _main_menu_buttons
+			_style_menu_note(child as Label, SUB_ENTRY_INDENT if in_sub_menu else ENTRY_INDENT, UI_TOKENS_SCRIPT.FONT_16 if in_sub_menu else UI_TOKENS_SCRIPT.FONT_14)
+		else:
+			if child.name == "GefechtPresetRow" and child is Container:
+				_indent_preset_row(child as Container)
+			_style_menu_notes_in(child)
+
+
+## Die drei Vorlagenknöpfe (Früh/Mittel/Spät) füllen die Zeile und beginnen eingerückt wie die anderen Untereinträge.
+func _indent_preset_row(row: Container) -> void:
+	row.size_flags_horizontal = Control.SIZE_FILL
+	if row.get_node_or_null("PresetIndent") == null:
+		var indent := Control.new()
+		indent.name = "PresetIndent"
+		indent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		indent.custom_minimum_size = Vector2(SUB_ENTRY_INDENT - float(UI_TOKENS_SCRIPT.SPACE_12) - 6.0, 0.0)  # 6 = Zeilenabstand der HBox
+		row.add_child(indent)
+		row.move_child(indent, 0)
+
+
+func _style_menu_note(label: Label, indent: float, font_size: int) -> void:
+	if label == null:
+		return
+	var tokens: GDScript = UI_TOKENS_SCRIPT
+	var box := StyleBoxEmpty.new()
+	box.content_margin_left = indent
+	label.add_theme_stylebox_override("normal", box)
+	label.add_theme_font_override("font", tokens.font_body(tokens.WEIGHT_REGULAR))
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", tokens.TEXT_MUTED)
+	label.size_flags_horizontal = Control.SIZE_FILL
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = maxf(label.custom_minimum_size.x, 360.0) if label != _status_label else 400.0
+
+
+func _flat_box(fill: Color, border: Color, border_width: int, margin_x: float, margin_y: float, draw_center: bool = true) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.draw_center = draw_center
+	box.border_color = border
+	box.set_border_width_all(border_width)
+	box.set_corner_radius_all(UI_TOKENS_SCRIPT.RADIUS)
+	box.content_margin_left = margin_x
+	box.content_margin_right = margin_x
+	box.content_margin_top = margin_y
+	box.content_margin_bottom = margin_y
+	return box
+
+
+func _style_help_button() -> void:
+	if _global_help_button == null:
+		return
+	var tokens: GDScript = UI_TOKENS_SCRIPT
+	_global_help_button.add_theme_stylebox_override("normal", _flat_box(tokens.SURFACE_1, tokens.LINE, 1, 8.0, 4.0))
+	_global_help_button.add_theme_stylebox_override("hover", _flat_box(tokens.SURFACE_2, tokens.AMBER, 1, 8.0, 4.0))
+	_global_help_button.add_theme_stylebox_override("pressed", _flat_box(tokens.SURFACE_3, tokens.AMBER, 1, 8.0, 4.0))
+	_global_help_button.add_theme_stylebox_override("hover_pressed", _flat_box(tokens.SURFACE_3, tokens.AMBER, 1, 8.0, 4.0))
+	_global_help_button.add_theme_stylebox_override("focus", _flat_box(tokens.AMBER, tokens.AMBER, 2, 8.0, 4.0, false))
+	_global_help_button.add_theme_font_override("font", tokens.font_heading(tokens.WEIGHT_SEMIBOLD))
+	_global_help_button.add_theme_font_size_override("font_size", tokens.FONT_20)
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		_global_help_button.add_theme_color_override(color_name, tokens.TEXT)
+
+
+func _apply_settings_style() -> void:
+	if _settings_panel == null:
+		return
+	var tokens: GDScript = UI_TOKENS_SCRIPT
+	var panel_box := _flat_box(tokens.SURFACE_1, tokens.LINE, 1, 0.0, 0.0)
+	_settings_panel.add_theme_stylebox_override("panel", panel_box)
+	var settings_theme := Theme.new()
+	settings_theme.default_font = tokens.font_body(tokens.WEIGHT_REGULAR)
+	settings_theme.default_font_size = tokens.FONT_16
+	for type_name in ["Label", "CheckButton", "CheckBox", "Button", "OptionButton"]:
+		settings_theme.set_font("font", type_name, tokens.font_body(tokens.WEIGHT_MEDIUM if type_name != "Label" else tokens.WEIGHT_REGULAR))
+		settings_theme.set_font_size("font_size", type_name, tokens.FONT_16)
+		for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			settings_theme.set_color(color_name, type_name, tokens.TEXT)
+		settings_theme.set_color("font_disabled_color", type_name, tokens.TEXT_DISABLED)
+	for type_name in ["Button", "OptionButton"]:
+		settings_theme.set_stylebox("normal", type_name, _flat_box(tokens.SURFACE_2, tokens.LINE, 1, 12.0, 6.0))
+		settings_theme.set_stylebox("hover", type_name, _flat_box(tokens.SURFACE_3, tokens.AMBER, 1, 12.0, 6.0))
+		settings_theme.set_stylebox("pressed", type_name, _flat_box(tokens.SURFACE_3, tokens.AMBER, 1, 12.0, 6.0))
+		settings_theme.set_stylebox("hover_pressed", type_name, _flat_box(tokens.SURFACE_3, tokens.AMBER, 1, 12.0, 6.0))
+		settings_theme.set_stylebox("disabled", type_name, _flat_box(tokens.SURFACE_1, tokens.LINE, 1, 12.0, 6.0))
+		settings_theme.set_stylebox("focus", type_name, _flat_box(tokens.AMBER, tokens.AMBER, 2, 12.0, 6.0, false))
+	var track := StyleBoxFlat.new()
+	track.bg_color = tokens.SURFACE_3
+	track.set_corner_radius_all(tokens.RADIUS_CHIP)
+	track.content_margin_top = 2.0
+	track.content_margin_bottom = 2.0
+	settings_theme.set_stylebox("slider", "HSlider", track)
+	var filled := StyleBoxFlat.new()
+	filled.bg_color = tokens.AMBER
+	filled.set_corner_radius_all(tokens.RADIUS_CHIP)
+	settings_theme.set_stylebox("grabber_area", "HSlider", filled)
+	settings_theme.set_stylebox("grabber_area_highlight", "HSlider", filled)
+	_settings_panel.theme = settings_theme
+	var title_label := _settings_vbox.get_node_or_null("SettingsTitleLabel") as Label
+	if title_label != null:
+		title_label.add_theme_font_override("font", tokens.font_heading(tokens.WEIGHT_SEMIBOLD))
+		title_label.add_theme_font_size_override("font_size", tokens.FONT_26)
+	# Die im Code gesetzten Knopfformen (Tactical-Stil) weichen dem Theme des Fensters.
+	_clear_button_overrides(_settings_panel)
+	if _settings_apply_button != null:
+		_settings_apply_button.add_theme_color_override("font_color", tokens.AMBER)
+		_settings_apply_button.add_theme_color_override("font_hover_color", tokens.AMBER)
+
+
+func _clear_button_overrides(node: Node) -> void:
+	for child in node.get_children():
+		if child is Button:
+			var button := child as Button
+			for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+				button.remove_theme_stylebox_override(state)
+			for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
+				button.remove_theme_color_override(color_name)
+			button.remove_theme_font_size_override("font_size")
+		_clear_button_overrides(child)
 
 
 # --- Ladevorhang ------------------------------------------------------------

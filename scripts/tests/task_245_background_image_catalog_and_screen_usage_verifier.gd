@@ -82,7 +82,13 @@ func _test_main_menu_catalog_usage() -> void:
 	var catalog_snapshot: Dictionary = Dictionary(main_menu.call("get_background_catalog_snapshot"))
 	var background := main_menu.get_node_or_null("Background") as TextureRect
 	_assert(String(catalog_snapshot.get("background_id", "")) == "main_menu_shell", "Main menu exposes catalog background ID")
-	_assert(String(catalog_snapshot.get("path", "")) == "res://Assets/curated/main_menu/sternenbuerger_main_menu_bg.jpeg", "Main menu keeps TASK_199 preferred background")
+	var rotation_item: Dictionary = {}
+	for item_variant in Array(BACKGROUND_IMAGE_CATALOG_SCRIPT.call("get_rotation", "main_menu_shell")):
+		if String(Dictionary(item_variant).get("res_path", "")) == String(catalog_snapshot.get("path", "")):
+			rotation_item = Dictionary(item_variant)
+	_assert(not rotation_item.is_empty(), "Hauptmenü zeigt ein Bild aus der Rotation")
+	var shown_texture := ResourceLoader.load(String(catalog_snapshot.get("path", ""))) as Texture2D
+	_assert(shown_texture != null and shown_texture.get_width() == int(rotation_item.get("width", 0)) and shown_texture.get_height() == int(rotation_item.get("height", 0)), "Hauptmenü-Bild lädt mit den eingetragenen Maßen")
 	_assert(bool(catalog_snapshot.get("uses_catalog", false)), "Main menu uses background catalog")
 	_assert(background != null and background.texture != null, "Main menu background TextureRect has a texture")
 	main_menu.queue_free()

@@ -38,6 +38,24 @@ static func get_path(background_id: String, catalog_path: String = CATALOG_PATH)
 	return String(entry.get("res_path", "")).strip_edges()
 
 
+## Liste der Bilder eines Eintrags, der Reihe nach (Feld "rotation"). Ohne Liste: nur das Bild aus res_path.
+## Jedes Element ist ein Dictionary mit mindestens "res_path".
+static func get_rotation(background_id: String, catalog_path: String = CATALOG_PATH) -> Array:
+	var entry: Dictionary = get_entry(background_id, catalog_path)
+	if entry.is_empty():
+		return []
+	var result: Array = []
+	for item_variant in Array(entry.get("rotation", [])):
+		if typeof(item_variant) != TYPE_DICTIONARY:
+			continue
+		var item: Dictionary = Dictionary(item_variant).duplicate(true)
+		if String(item.get("res_path", "")).strip_edges().begins_with("res://"):
+			result.append(item)
+	if result.is_empty():
+		result.append({"res_path": String(entry.get("res_path", "")).strip_edges()})
+	return result
+
+
 static func load_texture(background_id: String, catalog_path: String = CATALOG_PATH) -> Texture2D:
 	var path: String = get_path(background_id, catalog_path)
 	if path.is_empty() or not ResourceLoader.exists(path):
@@ -114,6 +132,12 @@ static func _add_entry(result: Dictionary, entry: Dictionary) -> void:
 		_append_diagnostic(result, "missing_background_file:%s:%s" % [background_id, path])
 	elif not ResourceLoader.exists(path):
 		_append_diagnostic(result, "missing_background_resource:%s:%s" % [background_id, path])
+	for item_variant in Array(entry.get("rotation", [])):
+		var item_path: String = String(Dictionary(item_variant).get("res_path", "")).strip_edges() if typeof(item_variant) == TYPE_DICTIONARY else ""
+		if item_path.is_empty() or not item_path.begins_with("res://"):
+			_append_diagnostic(result, "rotation_path_not_res:%s" % background_id)
+		elif not FileAccess.file_exists(item_path):
+			_append_diagnostic(result, "missing_rotation_file:%s:%s" % [background_id, item_path])
 
 
 static func _catalog_paths_are_res_only(loaded: Dictionary) -> bool:
