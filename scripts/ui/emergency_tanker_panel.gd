@@ -49,13 +49,13 @@ func _build() -> void:
 	_call_button = _button("TankerCall", "Tanker rufen", _on_call_pressed)
 	_call_button.tooltip_text = "Notlösung: Ein Tanker bringt Treibstoff zum Schiff. Teurer als normales Tanken; wo getankt werden kann, ist Tanken günstiger."
 	add_child(_call_button)
-	_reason_label = _label("TankerReason", Color("ffb1a5"))
+	_reason_label = _label("TankerReason", UiTokens.RED)
 	add_child(_reason_label)
 	_offer_box = VBoxContainer.new()
 	_offer_box.name = "TankerOffer"
 	_offer_box.add_theme_constant_override("separation", 3)
 	add_child(_offer_box)
-	_offer_label = _label("TankerOfferText", Color("f2ca86"))
+	_offer_label = _label("TankerOfferText", UiTokens.TEAL)
 	_offer_box.add_child(_offer_label)
 	var offer_buttons := HBoxContainer.new()
 	offer_buttons.name = "TankerOfferButtons"
@@ -64,19 +64,19 @@ func _build() -> void:
 	offer_buttons.add_child(_confirm_button)
 	_dismiss_button = _button("TankerOfferDismiss", "Abbrechen", _on_dismiss_pressed)
 	offer_buttons.add_child(_dismiss_button)
-	_state_label = _label("TankerState", Color("b4dae8"))
+	_state_label = _label("TankerState", UiTokens.TEXT)
 	add_child(_state_label)
 	_cancel_row = HBoxContainer.new()
 	_cancel_row.name = "TankerCancelRow"
 	add_child(_cancel_row)
 	_cancel_button = _button("TankerCancelOrder", "Stornieren", _on_cancel_pressed)
 	_cancel_row.add_child(_cancel_button)
-	_cancel_note = _label("TankerCancelNote", Color("b5c9d3"))
+	_cancel_note = _label("TankerCancelNote", UiTokens.TEXT_MUTED)
 	_cancel_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cancel_row.add_child(_cancel_note)
-	_result_label = _label("TankerResult", Color("9be3a8"))
+	_result_label = _label("TankerResult", UiTokens.GREEN)
 	add_child(_result_label)
-	_feedback_label = _label("TankerFeedback", Color("ffb1a5"))
+	_feedback_label = _label("TankerFeedback", UiTokens.RED)
 	add_child(_feedback_label)
 	_offer_box.hide()
 	_cancel_row.hide()
@@ -182,7 +182,7 @@ func _reach_text(offer: Dictionary) -> String:
 	var parts: PackedStringArray = []
 	for leg: Dictionary in Array(offer.get("reach", [])):
 		var leg_name: String = String(LEG_NAMES.get(String(leg.get("leg", "")), String(leg.get("leg", ""))))
-		parts.append("%s (%s)" % [leg_name, "kostenlos" if float(leg.get("cost", 0.0)) <= 0.0 else _number(leg.get("cost", 0)) + (" ✓" if bool(leg.get("reachable", false)) else " ✕")])
+		parts.append("%s (%s)" % [leg_name, "kostenlos" if float(leg.get("cost", 0.0)) <= 0.0 else _number(leg.get("cost", 0)) + (" gedeckt" if bool(leg.get("reachable", false)) else " nicht gedeckt")])
 	var text: String = "Danach: Treibstoff %d von %d" % [int(floor(float(offer.get("fuel_after", 0.0)))), int(offer.get("capacity", 0))]
 	return text + (". Nächste Etappen: " + ", ".join(parts)) if not parts.is_empty() else text
 

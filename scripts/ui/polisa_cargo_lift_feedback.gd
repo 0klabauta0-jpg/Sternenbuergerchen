@@ -22,9 +22,9 @@ func show_delivery() -> void:
 
 func _draw() -> void:
 	var center := size.x * 0.5
-	var rail := Color("8ea7b3")
+	var rail := UiTokens.TEXT_MUTED
 	draw_line(Vector2(center - 18.0, 4.0), Vector2(center - 18.0, 36.0), rail, 2.0)
 	draw_line(Vector2(center + 18.0, 4.0), Vector2(center + 18.0, 36.0), rail, 2.0)
 	var y := lerpf(6.0, 24.0, _progress)
-	draw_rect(Rect2(center - 12.0, y, 24.0, 12.0), Color("e5b34f"))
+	draw_rect(Rect2(center - 12.0, y, 24.0, 12.0), UiTokens.AMBER)
 	draw_line(Vector2(center - 15.0, y + 14.0), Vector2(center + 15.0, y + 14.0), rail, 2.0)

@@ -179,8 +179,8 @@ func _sync_body_labels() -> void:
 		label.name = String(names.get(id,id.validate_node_name())) + "Caption"
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_font_size_override("font_size",15)
-		label.add_theme_color_override("font_color",Color("b0c8d5"))
-		label.add_theme_color_override("font_outline_color", Color("060e18"))
+		label.add_theme_color_override("font_color",UiTokens.TEXT_MUTED)
+		label.add_theme_color_override("font_outline_color", UiTokens.INK)
 		label.add_theme_constant_override("outline_size", 4)
 		add_child(label)
 		_body_labels[id] = label
@@ -407,13 +407,13 @@ func get_ship_marks() -> Array:
 func _draw_ship_marks() -> void:
 	for mark: Dictionary in get_ship_marks():
 		var center: Vector2 = mark.point
-		var color := Color("f2c47c") if String(mark.craft_id) == _selected_ship_id else Color("8fe8f2")
+		var color := UiTokens.AMBER if String(mark.craft_id) == _selected_ship_id else UiTokens.TEAL
 		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -6), center + Vector2(6, 0), center + Vector2(0, 6), center + Vector2(-6, 0)]), color)
-		draw_polyline(PackedVector2Array([center + Vector2(0, -6), center + Vector2(6, 0), center + Vector2(0, 6), center + Vector2(-6, 0), center + Vector2(0, -6)]), Color("060e18"), 1.0)
+		draw_polyline(PackedVector2Array([center + Vector2(0, -6), center + Vector2(6, 0), center + Vector2(0, 6), center + Vector2(-6, 0), center + Vector2(0, -6)]), UiTokens.MAP_SPACE_BG, 1.0)
 		var rect: Rect2 = mark.rect
-		draw_rect(rect, Color(0.024, 0.055, 0.094, 0.85), true)
+		draw_rect(rect, Color(UiTokens.MAP_SPACE_BG,0.85), true)
 		draw_rect(rect, color, false, 1.0)
-		draw_string(ThemeDB.fallback_font, rect.position + Vector2(5.0, 13.0), String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, Color("ebfaff"))
+		draw_string(ThemeDB.fallback_font, rect.position + Vector2(5.0, 13.0), String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
 
 
 func orbit_marker_at(point: Vector2) -> Dictionary:
@@ -596,7 +596,7 @@ func _draw_background() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("060e18"))
+	draw_rect(Rect2(Vector2.ZERO, size), UiTokens.MAP_SPACE_BG)
 	if _bodies.is_empty():
 		return
 	_draw_background()
@@ -632,14 +632,14 @@ func _draw() -> void:
 		# Screen-space locator supplements the unchanged, correctly scaled ship.
 		var direction := (Vector2.from_angle(float(route.get("heading", 0.0))) * Vector2(1.0, WORLD.TILT)).normalized()
 		var side := direction.orthogonal()
-		draw_circle(point, 7.0, Color("060e18"))
-		draw_colored_polygon(PackedVector2Array([point + direction * 6.0, point - direction * 4.0 + side * 4.0, point - direction * 4.0 - side * 4.0]), Color("f2c47c") if String(id) == _selected_ship_id else Color("d4f2f5"))
+		draw_circle(point, 7.0, UiTokens.MAP_SPACE_BG)
+		draw_colored_polygon(PackedVector2Array([point + direction * 6.0, point - direction * 4.0 + side * 4.0, point - direction * 4.0 - side * 4.0]), UiTokens.AMBER if String(id) == _selected_ship_id else UiTokens.TEXT)
 	if not _selected_ship_id.is_empty() and routes.has(_selected_ship_id):
 		var route: Dictionary = routes[_selected_ship_id]
 		if String(route.get("phase", "grounded")) not in ["grounded", "surface"] and route.get("position") is Array and route.position.size() == 2:
-			draw_arc(map_to_screen(GRID.pair(route.position)), 12.0, 0.0, TAU, 24, Color("f2c47c"), 2.0, true)
+			draw_arc(map_to_screen(GRID.pair(route.position)), 12.0, 0.0, TAU, 24, UiTokens.AMBER, 2.0, true)
 	if not _body_labels.has("sun_orbit"):
-		draw_string(ThemeDB.fallback_font, sun_center + Vector2(sun_radius + 7, -3), DISPLAY.body_name("sun", _bodies.sun), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffc87c"))
+		draw_string(ThemeDB.fallback_font, sun_center + Vector2(sun_radius + 7, -3), DISPLAY.body_name("sun", _bodies.sun), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEXT)
 	for id in _location_buttons:
 		var body: Dictionary = _body_for_location(id)
 		if body.is_empty():
@@ -648,18 +648,18 @@ func _draw() -> void:
 		var selected: bool = _locations[id].get("selected", false)
 		var far_site: bool = bool(_locations[id].get("course_target", false))
 		draw_colored_polygon(hex, Color(0.67, 0.5, 0.18, 0.38) if far_site else Color(0.12, 0.57, 0.67, 0.42))
-		_outline(hex, Color("e8fff8") if selected else (Color("f2c47c") if far_site else Color("91e4ee")))
+		_outline(hex, UiTokens.TEXT if selected else (UiTokens.AMBER if far_site else UiTokens.TEAL))
 		if bool(_locations[id].get("accepted_job", false)):
 			var point := _hex_center(hex)
-			draw_line(point + Vector2(0, -5), point + Vector2(0, -20), Color("f2c47c"), 2.0)
-			draw_string(ThemeDB.fallback_font, point + Vector2(-5, -22), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("f2c47c"))
+			draw_line(point + Vector2(0, -5), point + Vector2(0, -20), UiTokens.AMBER, 2.0)
+			draw_string(ThemeDB.fallback_font, point + Vector2(-5, -22), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UiTokens.AMBER)
 	_draw_location_labels()
 	_draw_home_marker()
 	_draw_ship_marks()
 	if _selection_active and _selection_start.distance_to(_selection_end) >= 6.0:
 		var box := Rect2(_selection_start, _selection_end - _selection_start).abs()
-		draw_rect(box, Color(0.3, 0.85, 0.95, 0.18), true)
-		draw_rect(box, Color("77dce9"), false, 1.0)
+		draw_rect(box, Color(UiTokens.TEAL, 0.18), true)
+		draw_rect(box, UiTokens.TEAL, false, 1.0)
 
 
 const LABEL_FONT_SIZE := 12
@@ -711,17 +711,17 @@ func _draw_location_labels() -> void:
 		var entry: Dictionary = labels[id]
 		if not bool(entry.visible): continue
 		var rect: Rect2 = entry.rect
-		draw_rect(rect, Color(0.024, 0.055, 0.094, 0.82), true)
+		draw_rect(rect, Color(UiTokens.MAP_SPACE_BG,0.82), true)
 		var far_site: bool = bool(Dictionary(_locations.get(id, {})).get("course_target", false))
-		draw_rect(rect, Color("f2c47c") if far_site else Color("91e4ee"), false, 1.0)
-		draw_string(ThemeDB.fallback_font, rect.position + Vector2(5.0, 13.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, Color("f6dba8") if far_site else Color("ebfaff"))
+		draw_rect(rect, UiTokens.AMBER if far_site else UiTokens.TEAL, false, 1.0)
+		draw_string(ThemeDB.fallback_font, rect.position + Vector2(5.0, 13.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT if far_site else UiTokens.TEXT)
 
 
 func _draw_preview_course() -> void:
 	if _preview_points.size() < 2: return
 	var line := PackedVector2Array()
 	for point in _preview_points: line.append(map_to_screen(point))
-	var gold := Color("f2c47c")
+	var gold := UiTokens.AMBER
 	draw_polyline(line, Color(gold, 0.85), 2.0, true)
 	var end := line[line.size() - 1]
 	draw_arc(end, 13.0, 0.0, TAU, 28, gold, 2.0, true)
@@ -781,15 +781,15 @@ func _draw_home_marker() -> void:
 	if not rect.has_area():
 		return
 	_home_marker_draws += 1
-	var gold := Color("f2c47c")
-	draw_rect(rect, Color(0.024, 0.055, 0.094, 0.9), true)
+	var gold := UiTokens.AMBER
+	draw_rect(rect, Color(UiTokens.MAP_SPACE_BG,0.9), true)
 	draw_rect(rect, gold, false, 1.5)
 	var origin := rect.position + Vector2(5.0, 2.0)
 	# Haus: Dach (Dreieck), Wand, Tuer.
 	draw_colored_polygon(PackedVector2Array([origin + Vector2(9, 1), origin + Vector2(0, 9), origin + Vector2(18, 9)]), gold)
-	draw_rect(Rect2(origin + Vector2(3, 9), Vector2(12, 9)), Color("e8fff8"), true)
-	draw_rect(Rect2(origin + Vector2(7, 12), Vector2(4, 6)), Color("0d2935"), true)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(26.0, 15.0), HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE, Color("f4f2e9"))
+	draw_rect(Rect2(origin + Vector2(3, 9), Vector2(12, 9)), UiTokens.TEXT, true)
+	draw_rect(Rect2(origin + Vector2(7, 12), Vector2(4, 6)), UiTokens.SURFACE_1, true)
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(26.0, 15.0), HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE, UiTokens.TEXT)
 
 
 func _draw_orbit_markers() -> void:
@@ -798,9 +798,9 @@ func _draw_orbit_markers() -> void:
 		# Legacy marker IDs are travel aliases of the same body orbit map.
 		var occupied: bool = target.orbit_id == _travel.get("orbit_id")
 		var destination: bool = String(_travel.get("phase", "")) == "quantum" and target.orbit_id == _travel.get("target_orbit_id")
-		var color := Color("f2c47c") if occupied or destination else Color("91e4ee")
+		var color := UiTokens.AMBER if occupied or destination else UiTokens.TEAL
 		var polygon := _orbit_marker_polygon(cell)
-		draw_colored_polygon(polygon, Color("0d2935"))
+		draw_colored_polygon(polygon, UiTokens.SURFACE_1)
 		_outline(polygon, color)
 		var center := map_to_screen(GRID.normalized(cell))
 		draw_string(ThemeDB.fallback_font, center + Vector2(-8, 3), "OM", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, color)
@@ -891,7 +891,7 @@ func _draw_route() -> void:
 		guide.append(map_to_screen(GRID.route_point(origin, control, destination, float(index) / 64.0)))
 	draw_polyline(guide, Color(0.47, 0.86, 0.92, 0.72), 1.3, true)
 	var cell: Vector2i = _travel.get("hex", cells[0])
-	_outline(_cell_polygon(cell), Color("b6f6ff"))
+	_outline(_cell_polygon(cell), UiTokens.TEXT)
 
 
 func _draw_orbit(center: Vector2, radius: float) -> void:

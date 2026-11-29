@@ -46,6 +46,10 @@ const MAP_TEAM_3: Color = Color("c07ee8")
 const MAP_TEAM_4: Color = Color("7ee89a")
 const MAP_TEAM_5: Color = Color("e86f6f")
 const MAP_TEAM_6: Color = Color("e8e06f")
+const MAP_WORLD_AMBIENT: Color = Color("879cb9")
+const MAP_WORLD_SUN_LIGHT: Color = Color("ffecd9")
+const MAP_SHIP_HULL: Color = Color("c9cbbd")
+const MAP_GROUND_DEFAULT: Color = Color("344f3f")
 
 # Schriftgrößen
 const FONT_14: int = 14

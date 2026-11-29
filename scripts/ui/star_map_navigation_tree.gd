@@ -110,7 +110,7 @@ func refresh(campaign: Dictionary, travel: Dictionary) -> void:
 		item.set_metadata(0, metadata)
 		# Every location is keyboard-inspectable; only the owner permits a route.
 		item.set_selectable(0, true)
-		item.set_custom_color(0, Color("e0edf0") if can_select else Color("829ca6"))
+		item.set_custom_color(0, UiTokens.TEXT if can_select else UiTokens.TEXT_DISABLED)
 		var reason := String(available_here.get("message", "Zuerst den zugehörigen Orbit erreichen"))
 		item.set_tooltip_text(0, DISPLAY.location_name(id, locations[id]) + (" · Ziel wählen, ohne abzufliegen" if can_select else " · Nur ansehen: " + reason) + " · Auge / Enter: Ansicht")
 	var selected := String(campaign.get("selected_location_id", ""))

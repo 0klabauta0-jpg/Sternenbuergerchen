@@ -27,5 +27,5 @@ func set_direction(direction: String) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	draw_circle(Vector2(48,28), 11, Color("77cdd3"), false, 1.5, true)
-	draw_line(Vector2(48,28), Vector2(40 if selected.ends_with("W") else 56,20 if selected.begins_with("N") else 36),Color("edc05c"),2,true)
+	draw_circle(Vector2(48,28), 11, UiTokens.TEAL, false, 1.5, true)
+	draw_line(Vector2(48,28), Vector2(40 if selected.ends_with("W") else 56,20 if selected.begins_with("N") else 36),UiTokens.AMBER,2,true)

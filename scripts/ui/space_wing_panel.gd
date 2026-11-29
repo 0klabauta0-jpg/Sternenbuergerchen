@@ -3,6 +3,7 @@ extends VBoxContainer
 ## Schiffe sind Karten: Ziehen und Ablegen auf eine Schiffsgruppe ordnet zu, auf "Ohne Gruppe" nimmt aus der Gruppe,
 ## auf "Neue Schiffsgruppe" legt eine an. Alles laeuft ueber dieselben Befehle wie zuvor (wing_create, wing_assign, wing_remove ...).
 signal wing_focus_requested(craft_id: String)
+const NAV_ICONS = preload("res://scripts/ui/homebase_navigation_icons.gd")
 const NEW_WING := "<new>"
 const FREE_SHIPS := ""
 const DRAG_KIND := "space_craft"
@@ -64,7 +65,13 @@ func _apply_open_state() -> void:
 	if _body == null: return
 	var open: bool = bool(_open_override) if _open_override != null else _ship_count > 1
 	_body.visible = open
-	_heading.text = "SCHIFFSGRUPPEN " + ("▾" if open else "▸")
+	_heading.text = "SCHIFFSGRUPPEN"
+	_set_fold_icon(_heading, open)
+
+## Auf-/Zuklapp-Zeichen aus dem Symbolsatz (statt ▾ ▸ im Text): offen = nav_collapse, zu = nav_expand.
+static func _set_fold_icon(button: Button, expanded: bool) -> void:
+	button.icon = NAV_ICONS.get_icon("nav_collapse" if expanded else "nav_expand")
+	button.add_theme_constant_override("icon_max_width", 16)
 
 func configure(snapshot_provider: Callable, command_handler: Callable) -> void:
 	_provider = snapshot_provider
@@ -100,7 +107,8 @@ func _build() -> void:
 	_free_cards.name = "WingFreeShips"
 	free_zone.get_child(0).add_child(_free_cards)
 	var manage := Button.new()
-	manage.text = "Schiffsgruppen verwalten ▸"
+	manage.text = "Schiffsgruppen verwalten"
+	_set_fold_icon(manage, false)
 	_body.add_child(manage)
 	_management = VBoxContainer.new()
 	_management.name = "WingManagement"
@@ -109,7 +117,7 @@ func _build() -> void:
 	_apply_open_state()
 	manage.pressed.connect(func():
 		_management.visible = not _management.visible
-		manage.text = "Schiffsgruppen verwalten ▾" if _management.visible else "Schiffsgruppen verwalten ▸")
+		_set_fold_icon(manage, _management.visible))
 	var hint := Label.new()
 	hint.text = "Schiffe per Ziehen und Ablegen zwischen den Karten bewegen. Reiter anklicken: Gruppe wählen; Schiffskarte anklicken: Schiff wählen."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -138,12 +146,7 @@ func _add_button(label: String, action: Callable) -> void:
 func _zone(node_name: String, title: String, target: String) -> PanelContainer:
 	var zone := PanelContainer.new()
 	zone.name = node_name
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.11, 0.15, 0.7)
-	style.border_color = Color("284754")
-	style.set_border_width_all(1)
-	style.set_content_margin_all(6)
-	zone.add_theme_stylebox_override("panel", style)
+	zone.add_theme_stylebox_override("panel", TacticalUITheme.new_box(Color(UiTokens.SURFACE_1, 0.7), UiTokens.LINE, 1, Vector4(6, 6, 6, 6)))
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_PASS
 	zone.add_child(box)
@@ -285,8 +288,8 @@ func _input(event: InputEvent) -> void:
 func _draw() -> void:
 	if _drag_active and _drag_start.distance_to(_drag_end) >= 6.0:
 		var box := Rect2(_drag_start - global_position, _drag_end - _drag_start).abs()
-		draw_rect(box, Color(0.3, 0.85, 0.95, 0.18), true)
-		draw_rect(box, Color("77dce9"), false, 1.0)
+		draw_rect(box, Color(UiTokens.TEAL, 0.18), true)
+		draw_rect(box, UiTokens.TEAL, false, 1.0)
 
 func _rebuild_cards() -> void:
 	if _cards == null: return
@@ -310,7 +313,9 @@ func _rebuild_cards() -> void:
 		var button := Button.new()
 		button.name = "WingTab_" + String(id).validate_node_name()
 		button.set_meta("wing_id", id)
-		button.text = ("◆ " if _selected_wings.has(id) else "◇ ") + _wing_label(id, wing, names) + (" ▾" if _is_expanded(id) else " ▸")
+		button.text = _wing_label(id, wing, names)
+		_set_fold_icon(button, _is_expanded(id))
+		if _selected_wings.has(id): button.add_theme_color_override("font_color", UiTokens.AMBER)
 		button.tooltip_text = "Klicken: auswählen und öffnen · Strg: Auswahl ergänzen · Schiffe hierher ziehen: zuordnen"
 		button.gui_input.connect(_card_input.bind(String(id)))
 		card.add_child(button)
@@ -344,18 +349,9 @@ func _ship_card(craft_id: String, wing_id: String, leader: bool, names: Dictiona
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.tooltip_text = "Klicken: Schiff wählen · Ziehen: in eine andere Schiffsgruppe legen"
 	var chosen := craft_id == _selected_craft
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("163244") if chosen else Color("0f2230")
-	style.border_color = Color("f2c47c") if chosen else Color("2f5566")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 3
-	style.content_margin_bottom = 3
-	card.add_theme_stylebox_override("panel", style)
+	card.add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.SURFACE_2 if chosen else UiTokens.SURFACE_1, UiTokens.AMBER if chosen else UiTokens.LINE, 1, Vector4(8, 3, 8, 3)))
 	var label := Label.new()
-	label.text = ("◆ " if leader else "• ") + String(names.get(craft_id, craft_id))
+	label.text = String(names.get(craft_id, craft_id)) + (" (Anführer)" if leader else "")
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
