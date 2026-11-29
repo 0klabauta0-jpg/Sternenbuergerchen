@@ -6,9 +6,10 @@ extends SceneTree
 ## Umgebungsvariable SB_UI_OUT = Zielordner (Vorgabe C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/figur_nachher).
 const PREVIEW := preload("res://scripts/ui/components/personnel_body_preview.gd")
 const TEST_UNIT := preload("res://scripts/npc/test_unit.gd")
-const DEFAULT_OUT := "C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/figur_nachher"
+const DEFAULT_OUT := "C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/figur_apose"
 const ARMORS := ["suit", "light", "medium", "heavy"]
-const WEAPONS := [["pistol", "none"], ["rifle", "none"], ["none", "none"]]
+# Je Reihe: [Primaer, Sekundaer, Haltung]. Erste Reihe = rohe Rest-Pose (Diagnose), danach die echte A-Pose der Vorschau.
+const WEAPONS := [["none", "none", "rest"], ["pistol", "none", "a_pose"], ["rifle", "none", "a_pose"], ["none", "none", "a_pose"]]
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -38,9 +39,10 @@ func _run() -> void:
 			actor.weapon_2_id = "none"
 			var preview: Control = PREVIEW.new()
 			preview.size = Vector2(320, 480)
-			preview.set("idle_pose_t", float(parts[i]))
+			preview.set("face_offset_deg", float(parts[i]))
+			preview.set("pose_mode", "rest" if OS.get_environment("SB_SWEEP_MODE").is_empty() else OS.get_environment("SB_SWEEP_MODE"))
 			holder.add_child(preview)
-			preview.update_actor(actor, {"armor": "medium", "weapon_1": "pistol", "weapon_2": "none"}, {})
+			preview.update_actor(actor, {"armor": "medium", "weapon_1": "none", "weapon_2": "none"}, {})
 			for k in 6:
 				await process_frame
 			await RenderingServer.frame_post_draw
@@ -64,8 +66,21 @@ func _run() -> void:
 			actor.weapon_2_id = weapon_set[1]
 			var preview: Control = PREVIEW.new()
 			preview.size = Vector2(320, 480)
+			preview.set("pose_mode", weapon_set[2])
+			if not OS.get_environment("SB_FACE").is_empty():
+				preview.set("face_offset_deg", float(OS.get_environment("SB_FACE")))
 			holder.add_child(preview)
 			preview.update_actor(actor, {"armor": armor, "weapon_1": weapon_set[0], "weapon_2": weapon_set[1]}, {})
+			if weapon_set[2] == "rest":
+				for sk: Node in (preview.get("_model") as Node).find_children("*", "Skeleton3D", true, false):
+					var s := sk as Skeleton3D
+					var parts: Array[String] = []
+					for bn: String in ["Hips", "Spine", "Head", "LeftUpperArm", "LeftHand", "RightUpperArm", "RightHand", "LeftUpperLeg", "LeftFoot", "RightFoot"]:
+						var bi := s.find_bone(bn)
+						if bi >= 0:
+							var o := s.get_bone_global_pose(bi).origin
+							parts.append("%s(%.2f,%.2f,%.2f)" % [bn, o.x, o.y, o.z])
+					print("REST armor=%s bones=%d %s" % [armor, s.get_bone_count(), " ".join(parts)])
 			for i in 6:
 				await process_frame
 			await RenderingServer.frame_post_draw
@@ -76,8 +91,7 @@ func _run() -> void:
 			images.append(image)
 			var model: Node3D = preview.get("_model")
 			var disc := model != null and model.find_children("*", "MeshInstance3D", true, false).any(func(n: Node) -> bool: return n is MeshInstance3D and n.mesh is CylinderMesh and n.visible)
-			var ap: AnimationPlayer = model.find_child("UnitVisualAnimationPlayer", true, false) as AnimationPlayer if model != null else null
-			print("POSE armor=%s weapon=%s model=%s team_disc_visible=%s anim=%s meta=%s pos=%.2f/%.2f file=%s" % [armor, weapon_set[0], str(model != null), str(disc), ap.current_animation if ap != null else "-", str(model.get_meta("unit_visual_animation_name", "?")), ap.current_animation_position if ap != null else -1.0, ap.current_animation_length if ap != null else -1.0, file])
+			print("POSE armor=%s weapon=%s pose=%s model=%s team_disc_visible=%s a_pose_meta=%s file=%s" % [armor, weapon_set[0], weapon_set[2], str(model != null), str(disc), str(preview.get_meta("preview_a_pose", false)), file])
 			if model == null:
 				bad += 1
 			preview.queue_free()

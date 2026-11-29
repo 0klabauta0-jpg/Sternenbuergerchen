@@ -6,9 +6,12 @@ var _scene:Node3D
 var _camera:Camera3D
 var _model:Node3D
 var _signature:String=""
-## Drehung aus der Frontansicht (Grad): Dreiviertelansicht. idle_pose_t: Zeitpunkt im Idle-Clip (0..1), ruhiger als Bild 0.
-const FACE_OFFSET_DEG:=20.0
-var idle_pose_t:=.2
+## Haltung der Vorschau: "a_pose" = Knochen auf Rest, dann gerade A-Pose von vorn; "rest" = rohe Rest-Pose (nur zur Diagnose).
+var pose_mode:="a_pose"
+## Winkel der Oberarme vom Koerper weg nach unten (Grad): A-Pose.
+const ARM_DROP_DEG:=45.0
+## Zusatzdrehung um die Hochachse (Grad) gegenueber "Gesicht zur Kamera"; per Probe auf 0 = frontal geprueft.
+var face_offset_deg:=0.0
 
 func _ready()->void:
 	name="PersonnelBodyPreview"
@@ -50,17 +53,19 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	# Kein Teamscheiben-Zylinder in der Vorschau (von der Seite ein roter Balken unter den Fuessen).
 	for child:Node in _model.get_children():
 		if child is MeshInstance3D and (child as MeshInstance3D).mesh is CylinderMesh:child.free()
-	# Die Figur schaut im Proxy bei Drehung 0 nach -X (Kenney-Vertrag, auch Tripo). 90 = zur Kamera, davon FACE_OFFSET_DEG gedreht.
-	_model.rotation_degrees.y=90.0+FACE_OFFSET_DEG
-	# Ruhige Standhaltung wie auf der Einsatzkarte (Idle, Waffe gesenkt): Ueberblendung durchlaufen, dann Bild aus der Clipmitte.
-	var idle:=_model.find_child("UnitVisualAnimationPlayer",true,false) as AnimationPlayer
-	if idle!=null:
-		for i:int in 8:resolver.call("_update_unit_visual_animation",_model,false,false,.05,"lowered","idle")
-		if idle.current_animation_length>0.0:idle.seek(idle_pose_t*idle.current_animation_length,true)
-		resolver.call("_update_unit_weapon_aim_pose",_model,{},"lowered")
-		for sk:Node in _model.find_children("*","Skeleton3D",true,false):(sk as Skeleton3D).force_update_all_bone_transforms()
-		idle.pause()
-		set_meta("preview_idle_pose",true)
+	# Keine Animation: Knochen auf Rest, dann gerade A-Pose (pose_mode "rest" = rohe Rest-Pose zur Diagnose).
+	var player:=_model.find_child("UnitVisualAnimationPlayer",true,false) as AnimationPlayer
+	if player!=null:player.stop()
+	_model.rotation_degrees.y=0.0
+	var facing:=Vector3.ZERO
+	for sk:Node in _model.find_children("*","Skeleton3D",true,false):
+		var skeleton:=sk as Skeleton3D
+		var forward:=_apply_a_pose(skeleton)
+		if facing==Vector3.ZERO and forward!=Vector3.ZERO:facing=skeleton.global_transform.basis*forward
+	# Die Rest-Pose der Tripo-Figuren steht nicht in Skelett-Z-Richtung: Blickrichtung aus den Hueften ableiten und zur Kamera (+Z) drehen.
+	if facing!=Vector3.ZERO:_model.rotation.y=-atan2(facing.x,facing.z)+deg_to_rad(face_offset_deg)
+	else:_model.rotation_degrees.y=90.0+face_offset_deg
+	set_meta("preview_a_pose",pose_mode!="rest")
 	resolver.free()
 	_model.process_mode=Node.PROCESS_MODE_DISABLED
 	var boxes:Array[AABB]=[]
@@ -75,6 +80,54 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	set_meta("preview_unit_id",String(actor.call("get_unit_id")))
 	set_meta("preview_uses_existing_model",bool(_model.get_meta("uses_kenney_model",false)))
 	_render_once()
+
+## Rest-Pose herstellen und (ausser im Diagnosemodus) Arme/Beine/Rumpf gerade ausrichten.
+## Gibt die Blickrichtung der Figur im Skelettraum zurueck (Vector3.ZERO, wenn Knochen fehlen).
+func _apply_a_pose(sk:Skeleton3D)->Vector3:
+	if sk==null:return Vector3.ZERO
+	sk.reset_bone_poses()
+	var left_leg:=sk.find_bone("LeftUpperLeg");var right_leg:=sk.find_bone("RightUpperLeg")
+	if left_leg<0 or right_leg<0:return Vector3.ZERO
+	# Links der Figur aus den Hueftgelenken (waagerecht), Blick = links x oben. Die Rest-Pose ist keine saubere T-Pose:
+	# Koerper blickt entlang der Armachse, die Arme zeigen nach vorn/hinten statt zur Seite.
+	var left:=sk.get_bone_global_pose(left_leg).origin-sk.get_bone_global_pose(right_leg).origin
+	left.y=0.0;left=left.normalized()
+	var forward:=left.cross(Vector3.UP).normalized()
+	if pose_mode=="rest":
+		sk.force_update_all_bone_transforms();return forward
+	var drop:=deg_to_rad(ARM_DROP_DEG)
+	for side:String in ["Left","Right"]:
+		var sx:=1.0 if side=="Left" else -1.0
+		var arm_dir:=left*sx*cos(drop)+Vector3.DOWN*sin(drop)
+		_aim_bone(sk,side+"UpperArm",side+"LowerArm",arm_dir)
+		_aim_bone(sk,side+"LowerArm",side+"Hand",arm_dir)
+		_aim_bone(sk,side+"UpperLeg",side+"LowerLeg",Vector3.DOWN)
+		_aim_bone(sk,side+"LowerLeg",side+"Foot",Vector3.DOWN)
+		# Fuesse: Zehen waagerecht nach vorn (in der Rest-Pose zeigen sie seitlich).
+		var foot:=sk.find_bone(side+"Foot");var toes:=sk.find_bone(side+"Toes")
+		if foot>=0 and toes>=0:
+			var toe_dir:=sk.get_bone_global_pose(toes).origin-sk.get_bone_global_pose(foot).origin
+			_aim_bone(sk,side+"Foot",side+"Toes",forward*maxf(toe_dir.length()*.9,.001)+Vector3.DOWN*toe_dir.length()*.2)
+	_aim_bone(sk,"Hips","Spine",Vector3.UP)
+	_aim_bone(sk,"Spine","Chest",Vector3.UP)
+	_aim_bone(sk,"Chest","UpperChest",Vector3.UP)
+	_aim_bone(sk,"UpperChest","Neck",Vector3.UP)
+	_aim_bone(sk,"Neck","Head",Vector3.UP)
+	sk.force_update_all_bone_transforms()
+	return forward
+
+## Dreht `bone` so, dass die Richtung zu `child` im Skelettraum `target` zeigt (kuerzeste Drehung, Verdrehung bleibt).
+func _aim_bone(sk:Skeleton3D,bone_name:String,child_name:String,target:Vector3)->void:
+	var bone:=sk.find_bone(bone_name);var child:=sk.find_bone(child_name)
+	if bone<0 or child<0:return
+	var current:=(sk.get_bone_global_pose(child).origin-sk.get_bone_global_pose(bone).origin).normalized()
+	var wanted:=target.normalized()
+	if current.length_squared()<.5 or current.dot(wanted)>.99999:return
+	var delta:=Basis(Quaternion(current,wanted))
+	var global:=sk.get_bone_global_pose(bone)
+	var parent:=sk.get_bone_parent(bone)
+	var parent_basis:=sk.get_bone_global_pose(parent).basis if parent>=0 else Basis.IDENTITY
+	sk.set_bone_pose_rotation(bone,(parent_basis.inverse()*delta*global.basis).orthonormalized().get_rotation_quaternion())
 
 func _collect_bounds(node:Node,boxes:Array[AABB])->void:
 	if node is MeshInstance3D and node.mesh!=null:
