@@ -2,7 +2,7 @@ extends RefCounted
 ## Immutable static visual resources for one explicit map lifetime.
 ## No Nodes, FoW, actors or gameplay state are retained. Restores stay hidden.
 const CONTEXT_FIELDS := ["map_id", "terrain_revision", "art_revision", "grid_revision"]
-const RENDER_METADATA := ["visual_family", "replaces_legacy_visual", "frontier_geology_kind", "erosion_channel_count", "relief_outer_local_y"]
+const RENDER_METADATA := ["visual_family", "replaces_legacy_visual", "frontier_geology_kind", "erosion_channel_count", "relief_outer_local_y", "cliff_rubble_stones"]
 # Inspected build-only geology creates meshes and has no runtime callbacks.
 # The script itself is never copied to restored nodes.
 const STATIC_BUILD_ONLY_SCRIPTS := ["res://scripts/terrain/frontier_art_geology.gd"]
