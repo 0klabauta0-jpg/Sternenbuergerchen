@@ -16,6 +16,8 @@ var _budget_bytes := 0
 var _geometry_bytes := 0
 var _descriptor_bytes := 0
 var _last_rejection := ""
+## Paket L1 (Gelaende Stufe 4): mit Landschaft gehoert der Boden der Ansicht; ein Stueck ohne Requisiten ist dann leer und gueltig.
+var allow_empty_chunks := false
 
 func begin_map(context: Dictionary, expected_chunks: Array, max_payload_bytes: int) -> Dictionary:
 	if context.size() != CONTEXT_FIELDS.size(): return _reject("invalid_map_context")
@@ -60,7 +62,7 @@ func capture_chunk(chunk_id: Vector2i, source: Node3D, render_counts: Vector3i =
 	var descriptor: Dictionary = description.descriptor
 	var additions := {}
 	_collect_geometry_resources(descriptor, additions)
-	if additions.is_empty(): return _reject("empty_static_chunk")
+	if additions.is_empty() and not allow_empty_chunks: return _reject("empty_static_chunk")
 	var new_geometry := 0
 	for id: int in additions:
 		if not _resources.has(id): new_geometry += _resource_payload_bytes(additions[id])

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley;
 
+#include "res://shaders/terrain/l2_cloud_shadow.gdshaderinc"
+
 // Static material-only study: no displacement, normal change, animation or light.
 uniform vec4 base_color : source_color = vec4(0.7, 0.72, 0.63, 1.0);
 uniform vec4 dust_color : source_color = vec4(0.60, 0.42, 0.28, 1.0);
@@ -99,7 +101,8 @@ void fragment() {
 	float petrol = smoothstep(0.02, 0.12, min(graded.g, graded.b) - graded.r) * (1.0 - smoothstep(0.62, 0.80, high));
 	paint = mix(paint, paint * pow(vec3(0.92, 0.84, 0.69), vec3(grade_gamma)), pale_hull * 0.85);
 	paint = mix(paint, paint * pow(vec3(0.74, 0.93, 0.98), vec3(grade_gamma)), petrol * 0.70);
-	ALBEDO = clamp(paint, vec3(0.0), vec3(1.0));
+	// Paket L2: Wolkenschatten (globaler Wert, Staerke 0 = Faktor genau 1). Weltposition = building_position + building_origin.
+	ALBEDO = clamp(paint, vec3(0.0), vec3(1.0)) * l2_cloud_tint(p.xz + building_origin.xz, grade_gamma);
 	ROUGHNESS = clamp(0.92 + (base_dust + bleaching) * 0.035 * wear_strength, 0.0, 1.0);
 	METALLIC = 0.0;
 	SPECULAR = 0.5;

@@ -190,3 +190,10 @@ show_npc_thoughts={
 [rendering]
 
 rendering_device/driver.windows="d3d12"
+
+[shader_globals]
+
+sb_cloud_shadow={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0.03)
+}

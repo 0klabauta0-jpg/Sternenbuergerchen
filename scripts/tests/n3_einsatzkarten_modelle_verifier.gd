@@ -52,7 +52,8 @@ const NEW_PREFIXES := [
 ## Je Karte: Feldzahlen vor dem Umbau (gezaehlt aus der Karte vor N3) und Funktionen am neuen Modell.
 const MAPS := {
 	"res://maps/satellite_crash_site.json": {
-		"blocked": 535, "los": 8213,
+		# A4 (29.11., Bjoern 13:35): Terrassen-Massive sperren Halde und Wandkrone (vor A4: 535 / 8213; nach N3 unveraendert gemessen)
+		"blocked": 7323, "los": 14078,
 		"functions": [
 			{"label": "Satellitendaten bergen am neuen Satelliten", "marker": "satellite_data", "asset": "sat_wreck", "max": 3.0},
 			{"label": "Haendler am neuen Lager", "marker": "trade_service", "structure_hall": true, "max": 5.0},
