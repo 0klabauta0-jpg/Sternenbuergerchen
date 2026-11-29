@@ -18,7 +18,7 @@ const CYAN := Color("29e1e7")
 const GOLD := Color("ffd348")
 const REFRESH_SECONDS: float = 0.25
 const HEADER_REFRESH_SECONDS: float = 0.5
-const EQUIPMENT_LABELS: Dictionary = {"suit": "Anzug", "light": "Leicht", "medium": "Mittel", "heavy": "Schwer", "rifle": "Sturmgewehr", "smg": "Maschinenpistole", "sniper": "Scharfschützengewehr", "rail_gun": "Railgun", "rocket_launcher": "Raketenwerfer", "medictool": "Sanitätsgerät", "none": "Keine"}
+const EQUIPMENT_LABELS: Dictionary = {"suit": "Anzug", "light": "Leicht", "medium": "Mittel", "heavy": "Schwer", "rifle": "Sturmgewehr", "smg": "Maschinenpistole", "sniper": "Scharfschützengewehr", "rail_gun": "Railgun", "rocket_launcher": "Raketenwerfer", "medictool": "Sanitätsgerät", "pistol": "Pistole", "none": "Keine"}
 const SHIP_BACKDROP_SCRIPT: GDScript = preload("res://scripts/meta/ship_context_backdrop.gd")
 # PC density, user decision 14.11.2026: mouse and keyboard sizes at 1920x1080.
 # Floors: no click target below 28 px, no body text below 14 px.
@@ -887,19 +887,23 @@ func _person_row(parent: Control, id: String, with_assign: bool) -> Dictionary:
 	role.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text.add_child(role)
 	var status: Label = _label("", DENSITY.card_status_font, CYAN)
-	status.autowrap_mode = TextServer.AUTOWRAP_OFF
-	status.clip_text = true
-	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# Umbruch nur an Wortgrenzen statt "Anzu…": lieber eine Zeile mehr (Tooltip nennt weiterhin alles).
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD
+	status.clip_text = false
 	text.add_child(status)
 	var badge := TextureRect.new()
 	badge.custom_minimum_size = Vector2(20, 20)
 	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.mouse_filter = Control.MOUSE_FILTER_PASS  # PASS statt IGNORE: sonst erscheint der Tooltip des Abzeichens nie
 	row.add_child(badge)
 	var action: Button
 	if with_assign:
-		action = _button("+", false)
+		action = _button("", false)
+		action.icon = NAV_ICONS.get_icon("assign_add")
+		action.expand_icon = true
+		action.add_theme_constant_override("icon_max_width", 18)
+		action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		action.custom_minimum_size = DENSITY.card_action_size
 		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(action)
@@ -1123,8 +1127,9 @@ func _update_roster(roster: Array) -> void:
 			_roster_list.move_child(item.root, live.size() - 1)
 		var action: Button = item.assign
 		action.disabled = not bool(unit.get("can_assign", false))
-		action.text = "✓" if String(unit.get("fireteam_id", "")) == _fireteam_id else "+"
-		action.tooltip_text = "Diesem Trupp zuweisen" if not action.disabled else String(unit.get("status", ""))
+		var in_team: bool = String(unit.get("fireteam_id", "")) == _fireteam_id
+		action.icon = NAV_ICONS.get_icon("assign_done" if in_team else "assign_add")
+		action.tooltip_text = "Gehört schon zu diesem Trupp" if in_team else ("Diesem Trupp zuweisen" if not action.disabled else String(unit.get("status", "")))
 	for key in _rows.keys():
 		if not live.has(key):
 			Dictionary(_rows[key]).root.queue_free()
@@ -1166,9 +1171,18 @@ func _fill_person(row: Dictionary, unit: Dictionary) -> void:
 	role.tooltip_text = role.text
 	var status: Label = row.status
 	var loadout: Dictionary = Dictionary(unit.get("loadout", {}))
-	status.text = "%s · %s / %s" % [String(unit.get("status", "")), String(EQUIPMENT_LABELS.get(String(loadout.get("armor","")),"")), String(EQUIPMENT_LABELS.get(String(loadout.get("weapon_1","")),""))] if not unit.is_empty() else ""
-	status.tooltip_text = status.text
-	panel.tooltip_text = "%s · %s" % [String(unit.get("name", "Freier Platz")), status.text]
+	# Zweite Zeile nur mit den belegten Teilen ("Anzug / Pistole", "Anzug"): kein haengendes " /" mehr, nichts wird abgeschnitten.
+	var gear_parts: PackedStringArray = PackedStringArray()
+	for gear_key in ["armor", "weapon_1"]:
+		var gear_label: String = String(EQUIPMENT_LABELS.get(String(loadout.get(gear_key, "")), ""))
+		if not gear_label.is_empty() and gear_label != "Keine":
+			gear_parts.append(gear_label)
+	var status_text: String = String(unit.get("status", ""))
+	var gear_text: String = " / ".join(gear_parts)
+	status.text = "" if unit.is_empty() else (status_text if gear_text.is_empty() else (gear_text if status_text.is_empty() else status_text + "\n" + gear_text))
+	var status_flat: String = status.text.replace("\n", " · ")
+	status.tooltip_text = status_flat
+	panel.tooltip_text = "%s · %s" % [String(unit.get("name", "Freier Platz")), status_flat]
 	panel.custom_minimum_size.y = DENSITY.card_empty_min_height if unit.is_empty() else DENSITY.card_min_height
 	panel.set("drag_payload", {"type": "homebase_unit_card", "unit_id": String(unit.get("id", "")), "source_context": "operations" if row.assign != null else "team", "label": String(unit.get("name", ""))} if not unit.is_empty() else {})
 	var badges: Array = Array(unit.get("badges", []))
@@ -1177,7 +1191,7 @@ func _fill_person(row: Dictionary, unit: Dictionary) -> void:
 	if not badges.is_empty():
 		var badge_data: Dictionary = Dictionary(badges[0])
 		_set_texture(badge, BADGES.get_badge_asset_path(String(badge_data.get("badge_id", ""))))
-		badge.tooltip_text = BADGES.format_badge_tooltip(badge_data)
+		badge.tooltip_text = "Eignungsabzeichen · " + BADGES.format_badge_tooltip(badge_data)
 	var selected: bool = not unit.is_empty() and String(unit.get("id", "")) == _focused_id
 	if not panel.has_meta("operations_selected") or bool(panel.get_meta("operations_selected")) != selected:
 		panel.add_theme_stylebox_override("panel", _card_style(Color("173d49"), GOLD if selected else Color("28515e")))

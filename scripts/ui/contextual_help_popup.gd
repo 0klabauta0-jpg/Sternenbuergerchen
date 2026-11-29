@@ -251,8 +251,8 @@ func _to_string_lines(lines: Array) -> PackedStringArray:
 	for line_variant in lines:
 		var line: String = String(line_variant).strip_edges()
 		if not line.is_empty():
-			for wrapped_line in _wrap_line_after_words(line, WORD_WRAP_LIMIT):
-				result.append(wrapped_line)
+			# Keine harten Umbrueche mehr nach fuenf Woertern (sie zerrissen Saetze mitten im Satz); das Label bricht selbst an Wortgrenzen um.
+			result.append(line)
 	return result
 
 

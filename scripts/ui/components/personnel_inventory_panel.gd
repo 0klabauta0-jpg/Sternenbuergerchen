@@ -168,7 +168,11 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 		var icon:=TextureRect.new(); icon.texture=_item_icon(item); icon.custom_minimum_size=SLOT_ICON; icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; icon.mouse_filter=Control.MOUSE_FILTER_IGNORE; slot_body.add_child(icon)
 		var label:=Label.new(); label.text=spec[1]+"\n"+String(LABELS.get(item,item));label.custom_minimum_size.x=130;label.add_theme_font_size_override("font_size",16);label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.mouse_filter=Control.MOUSE_FILTER_IGNORE; slot_body.add_child(label)
 		slot.payload_dropped.connect(func(data:Dictionary): _wear(data,key))
-		if equipment_allowed and (item=="none" or (key=="armor" and item=="suit")):
+		# Der getragene Anzug ist belegt (Grundausstattung, zaehlt als Basisruestung): keine graue Schraffur wie bei einem leeren Fach,
+		# das Fach bleibt aber Ablageziel fuer eine bessere Ruestung.
+		if key=="armor" and item=="suit":
+			slot.tooltip_text="Anzug · Grundausstattung. Eine Rüstung hierher ziehen, um sie zu ersetzen." if equipment_allowed else "Anzug · Grundausstattung"
+		elif equipment_allowed and item=="none":
 			_add_hatch(slot, label)
 	_layout_body_slots()
 	var personal_label := "Persönlicher Stauraum" if has_armor_slot else "Rucksack"
@@ -197,7 +201,7 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 		var grid:=GridContainer.new(); grid.columns=2; body.add_child(grid)
 		for item in Dictionary(data.get("items",{})):
 			var source: PanelContainer=SURFACE.new(); source.drag_payload={"type":"inventory_item","source_container_id":id,"item_id":item,"label":String(LABELS.get(item,item))} if allowed else {}; grid.add_child(source)
-			var button:=Button.new(); button.text="%s\n× %d" % [String(LABELS.get(item,item)).replace("Maschinenpistole","Maschinen-\npistole"),int(data.items[item])]; button.icon=_item_icon(String(item)); button.expand_icon=true; button.add_theme_constant_override("icon_max_width",42); button.custom_minimum_size=STORAGE_TILE_SIZE; button.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; button.disabled=not allowed; source.add_child(button); source.forward_drag_from(button)
+			var button:=Button.new(); button.text="%s\n× %d" % [String(LABELS.get(item,item)).replace("Maschinenpistole","Maschinen-\npistole").replace("Sanitätsgerät","Sanitäts-\ngerät").replace("Scharfschützengewehr","Scharfschützen-\ngewehr").replace("Bergungswerkzeug","Bergungs-\nwerkzeug"),int(data.items[item])]; button.icon=_item_icon(String(item)); button.expand_icon=true; button.add_theme_constant_override("icon_max_width",42); button.custom_minimum_size=STORAGE_TILE_SIZE; button.autowrap_mode=TextServer.AUTOWRAP_WORD; button.disabled=not allowed; source.add_child(button); source.forward_drag_from(button)
 			SKIN.button(button);button.custom_minimum_size.y=STORAGE_TILE_SIZE.y;button.add_theme_font_size_override("font_size",14);button.add_theme_constant_override("icon_max_width",STORAGE_TILE_ICON);button.text=button.text.replace(" Rüstung","\nRüstung")
 			if not id.begins_with("unit:"): _compact_tile(button)
 			if id.begins_with("unit:"):
@@ -350,6 +354,17 @@ func _update_identity(unit: Dictionary) -> void:
 	for child in _badges.get_children():
 		_badges.remove_child(child)
 		child.queue_free()
+	if not Array(unit.get("badges", [])).is_empty():
+		# Die Symbole sind Eignungsabzeichen (Rolle, fuer die die Person taugt); die Beschriftung erklaert sie, Tooltip nennt Werte.
+		var caption := Label.new()
+		caption.name = "BadgesCaption"
+		caption.text = "Eignung:"
+		SKIN.label(caption, 13, true)
+		caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+		caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		caption.mouse_filter = Control.MOUSE_FILTER_PASS
+		caption.tooltip_text = "Eignungsabzeichen: für welche Rollen die Person taugt. Mit der Maus auf ein Symbol zeigen für Einzelheiten."
+		_badges.add_child(caption)
 	for badge: Dictionary in unit.get("badges", []):
 		var path := String(badge.get("path", ""))
 		var texture := load(path) as Texture2D if not path.is_empty() and ResourceLoader.exists(path) else null

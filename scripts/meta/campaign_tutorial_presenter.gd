@@ -95,21 +95,25 @@ func _build_ui() -> void:
 	_title.mouse_default_cursor_shape=Control.CURSOR_DRAG
 	_title.tooltip_text="Titel ziehen, um die Kampagnenhilfe zu verschieben"
 	_title.gui_input.connect(_drag_guidance)
+	# Knoepfe in eigener, umbrechender Zeile unter dem Titel: bei schmaler Karte (1280x720) bleiben alle vollstaendig im Bild.
+	var buttons := HFlowContainer.new()
+	buttons.name = "CampaignGuidanceButtons"
+	rows.add_child(buttons)
 	_help_button = Button.new()
 	_help_button.name = "CampaignHelpButton"
 	_help_button.text = "?"
 	_help_button.custom_minimum_size = Vector2(32, 28)
 	_help_button.tooltip_text = "Kampagnenhilfe erneut oeffnen"
 	_help_button.pressed.connect(reopen_help)
-	actions.add_child(_help_button)
+	buttons.add_child(_help_button)
 	_hide_button = Button.new()
 	_hide_button.text = "Hinweise aus"
 	_hide_button.pressed.connect(hide_hints)
-	actions.add_child(_hide_button)
+	buttons.add_child(_hide_button)
 	_dismiss_button = Button.new()
 	_dismiss_button.text = "Hinweis schliessen"
 	_dismiss_button.pressed.connect(_dismiss_popup)
-	actions.add_child(_dismiss_button)
+	buttons.add_child(_dismiss_button)
 	_guidance = Label.new()
 	_guidance.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_guidance.add_theme_font_size_override("font_size", 13)
@@ -374,12 +378,20 @@ func _layout() -> void:
 	if _strip == null:
 		return
 	if not _guidance_moved: _strip.position = Vector2(210, 88)
-	_strip.size.x = 300 if _hints_hidden else maxf(300, minf(560, get_viewport_rect().size.x - 640))
-	if _hints_hidden and not _guidance_moved: _strip.position=Vector2(maxf(210,get_viewport_rect().size.x-500),8)
-	_guidance.custom_minimum_size.x = maxf(260, _strip.size.x - 24)
+	# UI-Paket Trupp-Kleinfehler: Karte nur so breit wie der freie Streifen rechts neben den Fenstern der Basis
+	# (1920: ca. 460 px frei -> 440; 1280: ca. 300 px frei -> 280), Knoepfe umbrechen in eigener Zeile.
+	var view_w: float = get_viewport_rect().size.x
+	var right_strip: bool = _base_squad_view_visible()
+	var card_w: float = 300.0 if _hints_hidden else ((440.0 if view_w >= 1800.0 else 280.0) if right_strip else maxf(300, minf(560, view_w - 640)))
+	_strip.size.x = card_w
+	if _hints_hidden and not _guidance_moved: _strip.position=Vector2(maxf(210,view_w-500),8)
+	_guidance.custom_minimum_size.x = maxf(200.0, card_w - 24.0)
+	_checkpoint_label.custom_minimum_size.x = maxf(200.0, card_w - 24.0)
 	_strip.reset_size()
 	if not _guidance_moved:
 		_strip.position = _free_guidance_position(_launch_action_rects())
+		var limit: Vector2 = (get_viewport_rect().size - _strip.size - Vector2(8, 8)).max(Vector2(8, 8))
+		_strip.position = _strip.position.clamp(Vector2(8, 8), limit)
 	if _popup_host.visible:
 		_place_popup_host()
 
@@ -388,8 +400,11 @@ func _free_guidance_position(protected: Array[Rect2]) -> Vector2:
 	# Playtest L04: the hint card must never sit on an action and swallow part of its clicks.
 	var view: Vector2 = get_viewport_rect().size
 	var card: Vector2 = _strip.size
-	var right: float = maxf(210.0, view.x - card.x - 16.0)
-	var candidates: Array[Vector2] = [_strip.position, Vector2(right, 88.0), Vector2(right, 8.0), Vector2(210.0, 8.0)]
+	var right: float = maxf(210.0, view.x - card.x - 8.0)
+	var candidates: Array[Vector2] = [_strip.position, Vector2(maxf(210.0, view.x - card.x - 16.0), 88.0), Vector2(maxf(210.0, view.x - card.x - 16.0), 8.0), Vector2(210.0, 8.0)]
+	if _base_squad_view_visible():
+		# Trupp & Ausruestung / Flugdeck: zuerst der freie Streifen rechts neben den Fenstern (deckt nichts mit Bedienung ab).
+		candidates = [Vector2(right, 88.0), Vector2(right, 8.0), _strip.position, Vector2(210.0, 8.0)]
 	for protected_rect: Rect2 in protected:
 		candidates.append(Vector2(right, protected_rect.end.y + 12.0))
 	var best: Vector2 = _strip.position
@@ -405,6 +420,17 @@ func _free_guidance_position(protected: Array[Rect2]) -> Vector2:
 		if overlap <= 0.0:
 			break
 	return best
+
+
+## True, solange die Heimatbasis im Bereich "Trupp & Ausruestung"/Flugdeck (Modus squad) sichtbar ist.
+func _base_squad_view_visible() -> bool:
+	if not is_instance_valid(_flow):
+		return false
+	var screen: Control = _flow.get_node_or_null("HomebaseScreen")
+	if screen == null or not screen.is_visible_in_tree():
+		return false
+	var operations: Control = screen.get("_operations_presenter")
+	return operations != null and operations.is_visible_in_tree() and String(operations.get("_mode")) == "squad"
 
 
 func _launch_action_rects() -> Array[Rect2]:
