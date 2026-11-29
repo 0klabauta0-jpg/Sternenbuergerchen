@@ -90,6 +90,10 @@ func _settle(view: Node, zoom: float, focus: Vector2) -> Dictionary:
 		var key: String = str(view.get("_visual_streaming_active_chunk_key"))
 		var lod_queue = view.get("_landscape_lod_queue")
 		var lod_busy: bool = lod_queue is Array and not (lod_queue as Array).is_empty()
+		# Paket L4: Ring in Scheiben und Kulissen-Modelle zuerst fertig bauen lassen
+		if view.has_method("get_kulisse_debug_snapshot"):
+			var ksnap: Dictionary = view.call("get_kulisse_debug_snapshot")
+			lod_busy = lod_busy or (bool(ksnap.get("active", false)) and (int(ksnap.get("ring_pending", 0)) > 0 or not bool(ksnap.get("nodes_built", true))))
 		if pending.is_empty() and key == last_key and not lod_busy:
 			stable += 1
 		else:
@@ -141,6 +145,10 @@ func _measure(view: Node, shot: String, zoom: float, focus: Vector2, tag: String
 		prim_sum / n, calls_sum / n, mean, med, p95, cpu / n, gpu / n])
 	if view.has_method("get_landscape_debug_snapshot"):
 		print("LANDSCAPE shot=%s zoom=%s %s" % [shot, str(zoom), JSON.stringify(view.call("get_landscape_debug_snapshot"))])
+	if view.has_method("get_kulisse_debug_snapshot"):
+		var ks: Dictionary = view.call("get_kulisse_debug_snapshot")
+		print("KULISSE shot=%s zoom=%s %s" % [shot, str(zoom), JSON.stringify({"active": ks.get("active"), "landmarks": ks.get("landmarks"), "ring_rocks": ks.get("ring_rocks"), "placed": ks.get("placed"),
+			"model_triangles": ks.get("model_triangles"), "nodes_msec": float(ks.get("nodes_usec", 0)) / 1000.0, "plan_msec": float(ks.get("plan_usec", 0)) / 1000.0, "ring": ks.get("ring")})])
 	var out_dir := OS.get_environment("SB_MEASURE_OUT").strip_edges()
 	if out_dir != "":
 		DirAccess.make_dir_recursive_absolute(out_dir)

@@ -1408,6 +1408,9 @@ var _kulisse_ring = null
 var _kulisse_plan: Dictionary = {}
 var _kulisse_hidden_cells: Dictionary = {}
 var _kulisse_stats: Dictionary = {}
+var _kulisse_entries: Array = []
+var _kulisse_entry_next := 0
+var _kulisse_holder: Node3D = null
 var _landscape_lod_queue: Array = []
 ## Paket L2: Wolkenschatten laufen mit eigener Uhr; flachere Sonne nur mit Landschaft und Einsatz-Stimmung.
 var _l2_cloud_time := 0.0
@@ -4853,6 +4856,9 @@ func _clear_kulisse() -> void:
 	_kulisse_plan = {}
 	_kulisse_hidden_cells = {}
 	_kulisse_stats = {}
+	_kulisse_entries = []
+	_kulisse_entry_next = 0
+	_kulisse_holder = null
 
 
 ## Pro Bild: Sichtbarkeit (mit Nebel des Krieges aus: die Karte ist dort schwarz, der Ring bliebe sonst hell daneben stehen),
@@ -4871,25 +4877,40 @@ func _update_kulisse() -> void:
 		return
 	var changed := false
 	if not bool(_kulisse_stats.get("nodes_built", false)):
-		_kulisse_stats["nodes_built"] = true
-		var holder := Node3D.new()
-		holder.name = "Modelle"
-		_kulisse_root.add_child(holder)
-		var entries: Array = Array(_kulisse_plan.get("landmarks", [])) + Array(_kulisse_plan.get("ring_rocks", []))
+		# Modelle einzeln nachladen (ein Modell kostet etwa 15 ms), hoechstens etwa 6 ms Zeitfenster, mindestens eins je Bild.
+		if not _kulisse_stats.has("entries_total"):
+			_kulisse_entries = Array(_kulisse_plan.get("landmarks", [])) + Array(_kulisse_plan.get("ring_rocks", []))
+			_kulisse_entry_next = 0
+			_kulisse_stats["entries_total"] = _kulisse_entries.size()
+			_kulisse_stats["model_triangles"] = 0
+			_kulisse_stats["dust_surfaces"] = 0
+			_kulisse_stats["nodes_usec"] = 0
+			_kulisse_stats["missing"] = []
+			var holder := Node3D.new()
+			holder.name = "Modelle"
+			_kulisse_root.add_child(holder)
+			_kulisse_holder = holder
 		var cs: float = _get_3d_cell_size()
 		var ring = _kulisse_ring
 		var height_fn := func(plane: Vector2) -> float:
 			if ring != null and ring.enabled and ring.distance_to_rect(plane.x, plane.y) > 0.5:
 				return ring.height_at(plane.x, plane.y)
 			return field.height_at(plane.x, plane.y)
-		var started := Time.get_ticks_usec()
-		var built: Dictionary = LANDSCAPE_KULISSE_SCRIPT.build_nodes(holder, entries, height_fn, cs, _frontier_art_profile)
-		_kulisse_stats["placed"] = int(built["placed"])
-		_kulisse_stats["missing"] = built["missing"]
-		_kulisse_stats["model_triangles"] = int(built["triangles"])
-		_kulisse_stats["dust_surfaces"] = int(built["dust_surfaces"])
-		_kulisse_stats["nodes_usec"] = Time.get_ticks_usec() - started
-		changed = true
+		var model_until := Time.get_ticks_usec() + 6000
+		while _kulisse_entry_next < _kulisse_entries.size():
+			var started := Time.get_ticks_usec()
+			var built: Dictionary = LANDSCAPE_KULISSE_SCRIPT.build_nodes(_kulisse_holder, [_kulisse_entries[_kulisse_entry_next]], height_fn, cs, _frontier_art_profile, _kulisse_entry_next)
+			_kulisse_entry_next += 1
+			_kulisse_stats["placed"] = int(_kulisse_stats.get("placed", 0)) + int(built["placed"])
+			Array(_kulisse_stats["missing"]).append_array(built["missing"])
+			_kulisse_stats["model_triangles"] = int(_kulisse_stats["model_triangles"]) + int(built["triangles"])
+			_kulisse_stats["dust_surfaces"] = int(_kulisse_stats["dust_surfaces"]) + int(built["dust_surfaces"])
+			_kulisse_stats["nodes_usec"] = int(_kulisse_stats["nodes_usec"]) + Time.get_ticks_usec() - started
+			changed = true
+			if Time.get_ticks_usec() >= model_until:
+				break
+		if _kulisse_entry_next >= _kulisse_entries.size():
+			_kulisse_stats["nodes_built"] = true
 	if _kulisse_ring != null and _kulisse_ring.enabled and _kulisse_ring.pending() > 0:
 		var until := Time.get_ticks_usec() + 6000
 		var material: Material = _landscape_material()

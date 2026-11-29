@@ -262,12 +262,12 @@ static func _scene(key: String) -> PackedScene:
 
 ## Stellt die Modelle unter parent. height_fn(plane: Vector2) -> Hoehe in Welteinheiten (Ebenen-Koordinaten in Feldern).
 ## Rueckgabe: {"placed": n, "missing": [..], "dust_surfaces": n, "triangles": n}.
-static func build_nodes(parent: Node3D, entries: Array, height_fn: Callable, cell_size: float, profile: Object) -> Dictionary:
+static func build_nodes(parent: Node3D, entries: Array, height_fn: Callable, cell_size: float, profile: Object, index_start: int = 0) -> Dictionary:
 	var stats := {"placed": 0, "missing": [], "dust_surfaces": 0, "triangles": 0}
 	var block: Dictionary = DUST.load_block()
 	var dust_on: bool = DUST.is_enabled(block)
 	var opts: Dictionary = DUST.options_for(block, "props", DUST.dust_color_for(profile)) if dust_on else {}
-	var index := 0
+	var index := index_start
 	for entry: Dictionary in entries:
 		var key := String(entry["type"])
 		var scene := _scene(key)
