@@ -371,6 +371,16 @@ static func new_box(fill_color: Color, border_color: Color, border_width: int = 
 	return build_flat_stylebox(fill_color, border_color, radius, border_width, content_margin).duplicate() as StyleBoxFlat
 
 
+## Wie new_box, mit Schatten (Entwurf E1): shadow_size = Unschärfe in Pixeln, offset_y = Versatz nach unten, alpha = Deckkraft von Schwarz.
+## Tafeln: 8 / 2 / 0,35. Schwebendes Gerät: 20 / 6 / 0,45.
+static func new_shadow_box(fill_color: Color, border_color: Color, border_width: int, content_margin: Vector4, radius: int, shadow_size: int, offset_y: int, alpha: float) -> StyleBoxFlat:
+	var box: StyleBoxFlat = new_box(fill_color, border_color, border_width, content_margin, radius)
+	box.shadow_size = shadow_size
+	box.shadow_offset = Vector2(0.0, float(offset_y))
+	box.shadow_color = Color(0.0, 0.0, 0.0, alpha)
+	return box
+
+
 static func get_stylebox_cache_snapshot() -> Dictionary:
 	return {
 		"flat_stylebox_cache_count": _flat_stylebox_cache.size(),

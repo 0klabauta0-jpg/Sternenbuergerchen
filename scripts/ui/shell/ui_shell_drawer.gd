@@ -1,47 +1,70 @@
 class_name UiShellDrawer
 extends Control
-## Schublade (Paket O5a): ein Seitenfeld, das über dem Spielfeld liegt. Immer nur eine offen.
+## Fenster über dem Spielfeld (Paket O5a, erweitert in O5a-2): Streifen ODER schwebendes Gerät. Immer nur eines offen,
+## egal von welcher Art.
 ##
-## Benutzung: Die Schublade (Wurzelknoten) wird als Überlagerung über die ganze Fläche gelegt (Vollbild-Anker, so setzt sie sich
-## selbst). Der Wurzelknoten und alles außerhalb des Feldes sind mouse_filter IGNORE: ein Klick neben die Schublade kommt beim
-## Spielfeld darunter an. Nur das Feld selbst (Panel) nimmt Klicks (STOP), und nur solange es offen ist.
+## Benutzung: Der Wurzelknoten wird als Überlagerung über die Fläche rechts neben der Leiste und unter der Kopfzeile gelegt
+## (Vollbild-Anker, so setzt er sich selbst). Der Wurzelknoten und alles außerhalb der Fenster sind mouse_filter IGNORE:
+## ein Klick daneben kommt beim Spielfeld darunter an. Nur die Fläche des offenen Fensters nimmt Klicks (STOP).
 ##
-## open(id, content, width, title := "")
-##   - Neue Kennung: Feld öffnet (UiMotion.appear). Andere Kennung bei offener Schublade: der alte Inhalt wird zurückgegeben,
-##     der neue kommt hinein (kein Zu-und-wieder-Auf).
-##   - GLEICHE Kennung bei offener Schublade = UMSCHALTEN: sie schließt (content wird dann ignoriert).
-## close(): Inhalt zurückgeben, Feld ausblenden (UiMotion.disappear). Esc schließt ebenfalls (und verbraucht Esc, damit das
+## open(id, content, width, title := "")            Streifen: volle Höhe, links (oder rechts), feste Breite.
+## open_floating(id, content, width, title := "")   Schwebendes Gerät (Smart Mobile): Gehäuse DEVICE_BEZEL, Ecke RADIUS_DEVICE, Rand 10,
+##                                                  Bildschirm SURFACE_1 mit Ecke RADIUS_DEVICE_SCREEN und Innenabstand 12, Schatten 0/6/20.
+##                                                  Lage: float_origin (Standard 16 / 16, vom Feld dieser Überlagerung aus), Höhe nach Inhalt.
+## Neue Kennung: Fenster öffnet (UiMotion.appear). Andere Kennung bei offenem Fenster (auch anderer Art): der alte Inhalt wird
+## zurückgegeben, der neue kommt hinein. GLEICHE Kennung bei offenem Fenster = UMSCHALTEN: es schließt.
+## set_bottom_inset(px): der Streifen endet px über dem unteren Rand (Band sichtbar: Bandhöhe). Das schwebende Gerät bleibt davon unberührt.
+## close(): Inhalt zurückgeben, Fenster ausblenden (UiMotion.disappear). Esc schließt ebenfalls (und verbraucht Esc, damit das
 ## Spielmenü nicht zugleich aufgeht; ist das Spielmenü offen, gehört Esc ihm). Signal closed(id) nach dem Schließen.
-## Inhalt wandert UNVERÄNDERT hinein: content wird aus seinem Elternknoten genommen und in die Schublade gelegt (Lage, Anker und
+## Inhalt wandert UNVERÄNDERT hinein: content wird aus seinem Elternknoten genommen und ins Fenster gelegt (Lage, Anker und
 ## Größenflags werden vorher gemerkt). Beim Schließen (oder Ersetzen) bekommt er alles zurück und geht an derselben
 ## Stelle (Index) in den alten Elternknoten zurück, falls dieser noch im Baum ist; sonst bleibt er frei (ohne Elternknoten)
 ## und wird NICHT freigegeben: der Aufrufer behält ihn (Signal content_released(id, content) kommt kurz vor closed).
-## Das Fenster, das 5b hineinlegt, muss also nicht umgebaut werden.
 
 const STYLE: GDScript = preload("res://scripts/ui/shell/ui_shell_style.gd")
 
 signal closed(id: String)
 signal content_released(id: String, content: Control)
 
-## false = Feld liegt links (neben der Leiste), true = rechts.
+const KIND_NONE: String = ""
+const KIND_STRIP: String = "strip"
+const KIND_FLOATING: String = "floating"
+const DEVICE_PAD_SIDE: int = 10
+const DEVICE_PAD_BOTTOM: int = 14
+const DEVICE_CLOSE: int = UiTokens.H_COMPACT
+
+## false = Streifen liegt links (neben der Leiste), true = rechts.
 var dock_right: bool = false
+## Lage des schwebenden Geräts (links oben) vom Feld dieser Überlagerung aus.
+var float_origin: Vector2 = Vector2(UiTokens.SPACE_16, UiTokens.SPACE_16)
 
 var _panel: PanelContainer
 var _title_label: Label
 var _close_button: Button
 var _holder: VBoxContainer
+var _device: PanelContainer
+var _device_title: Label
+var _device_close: Button
+var _device_holder: VBoxContainer
 var _id: String = ""
+var _kind: String = KIND_NONE
 var _content: Control = null
 var _origin_parent: Node = null
 var _origin_index: int = -1
 var _origin_layout: Dictionary = {}
 var _width: int = 0
+var _bottom_inset: int = 0
 
 
 func _init() -> void:
 	name = "UiShellDrawer"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_strip()
+	_build_device()
+
+
+func _build_strip() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "Feld"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -74,6 +97,47 @@ func _init() -> void:
 	column.add_child(_holder)
 
 
+func _build_device() -> void:
+	_device = PanelContainer.new()
+	_device.name = "Geraet"
+	_device.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_device.visible = false
+	_device.add_theme_stylebox_override("panel", STYLE.shadow_box(UiTokens.DEVICE_BEZEL, UiTokens.DEVICE_BEZEL, 0,
+		Vector4(DEVICE_PAD_SIDE, DEVICE_PAD_SIDE, DEVICE_PAD_SIDE, DEVICE_PAD_BOTTOM), UiTokens.RADIUS_DEVICE, 20, 6, 0.45))
+	add_child(_device)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_device.add_child(column)
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(head)
+	var head_margin := MarginContainer.new()
+	head_margin.add_theme_constant_override("margin_left", UiTokens.SPACE_8)
+	head_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(head_margin)
+	_device_title = STYLE.label("", UiTokens.FONT_16, UiTokens.TEXT_MUTED, true)
+	_device_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_device_title.clip_text = true
+	head_margin.add_child(_device_title)
+	_device_close = STYLE.icon_button("schliessen", Vector2(DEVICE_CLOSE, DEVICE_CLOSE), 16, UiTokens.TEXT)
+	_device_close.name = "Schliessen"
+	_device_close.tooltip_text = "Schließen"
+	_device_close.pressed.connect(close)
+	head.add_child(_device_close)
+	var screen := PanelContainer.new()
+	screen.name = "Bildschirm"
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_theme_stylebox_override("panel", STYLE.box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0,
+		Vector4(UiTokens.SPACE_12, UiTokens.SPACE_12, UiTokens.SPACE_12, UiTokens.SPACE_12), UiTokens.RADIUS_DEVICE_SCREEN))
+	column.add_child(screen)
+	_device_holder = VBoxContainer.new()
+	_device_holder.name = "Inhalt"
+	_device_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(_device_holder)
+
+
 func is_open() -> bool:
 	return not _id.is_empty()
 
@@ -82,52 +146,107 @@ func current_id() -> String:
 	return _id
 
 
-## Das Feld selbst (nur für Prüfer und Anordnung): der einzige Teil, der Klicks nimmt.
+## "strip", "floating" oder "" (zu).
+func current_kind() -> String:
+	return _kind
+
+
+## Das Streifenfeld (nur für Prüfer und Anordnung): nimmt Klicks nur, solange ein Streifen offen ist.
 func panel() -> PanelContainer:
 	return _panel
 
 
+## Das Gehäuse des schwebenden Geräts (nur für Prüfer und Anordnung).
+func device_panel() -> PanelContainer:
+	return _device
+
+
+## Das Feld, das gerade offen ist (null, wenn zu).
+func active_panel() -> PanelContainer:
+	if _kind == KIND_STRIP:
+		return _panel
+	if _kind == KIND_FLOATING:
+		return _device
+	return null
+
+
+func bottom_inset() -> int:
+	return _bottom_inset
+
+
+## Der Streifen endet px über dem unteren Rand (Band sichtbar: Bandhöhe, sonst 0).
+func set_bottom_inset(px: int) -> void:
+	_bottom_inset = maxi(px, 0)
+	if _kind == KIND_STRIP:
+		_apply_geometry()
+
+
 func open(id: String, content: Control, width: int, title: String = "") -> void:
-	if id.is_empty() or content == null:
-		return
-	if id == _id:
-		close()
-		return
-	var was_open: bool = is_open()
-	if was_open:
-		_release_content()
-	_id = id
-	_width = width
-	_title_label.text = title
-	_take_content(content)
-	_apply_geometry()
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	if not was_open:
-		var slide: float = float(UiTokens.SPACE_24)
-		UiMotion.appear(_panel, Vector2(slide if dock_right else -slide, 0.0))
-		_geometry_after_motion()
-	else:
-		_panel.visible = true
+	_open(KIND_STRIP, id, content, width, title)
+
+
+func open_floating(id: String, content: Control, width: int, title: String = "") -> void:
+	_open(KIND_FLOATING, id, content, width, title)
 
 
 func close() -> void:
 	if not is_open():
 		return
 	var old_id: String = _id
+	var old_panel: PanelContainer = active_panel()
 	var released: Control = _content
 	_release_content()
 	_id = ""
-	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var slide: float = float(UiTokens.SPACE_24)
-	UiMotion.disappear(_panel, Vector2(slide if dock_right else -slide, 0.0))
-	_geometry_after_motion()
+	_kind = KIND_NONE
+	old_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiMotion.disappear(old_panel, _slide(old_panel))
+	_geometry_after_motion(old_panel)
 	if released != null:
 		content_released.emit(old_id, released)
 	closed.emit(old_id)
 
 
-## Esc schließt die Schublade. Bewusst in _input (nicht _unhandled_input): das Spielmenü (Autoload GlobalEscapeMenu) fängt Esc
-## selbst schon in _input ab; weil die Schublade später im Baum liegt, kommt sie vorher dran und verbraucht Esc. Ist das
+func _open(kind: String, id: String, content: Control, width: int, title: String) -> void:
+	if id.is_empty() or content == null:
+		return
+	if id == _id:
+		close()
+		return
+	var was_open: bool = is_open()
+	var old_panel: PanelContainer = active_panel()
+	if was_open:
+		_release_content()
+	_id = id
+	_kind = kind
+	_width = width
+	_title_label.text = title
+	_device_title.text = title
+	_take_content(content)
+	var panel: PanelContainer = active_panel()
+	_apply_geometry()
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	if was_open and old_panel == panel:
+		panel.visible = true
+		return
+	if was_open and old_panel != null:
+		# Andere Art Fenster: das alte verschwindet, das neue erscheint.
+		old_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiMotion.disappear(old_panel, _slide(old_panel))
+		_geometry_after_motion(old_panel)
+	UiMotion.appear(panel, _slide(panel))
+	_geometry_after_motion(panel)
+
+
+## Weg der Bewegung: Streifen 24 seitlich, Gerät 12 von unten (wie das Band).
+func _slide(panel: PanelContainer) -> Vector2:
+	if panel == _device:
+		return Vector2(0.0, float(UiTokens.SPACE_12))
+	var slide: float = float(UiTokens.SPACE_24)
+	return Vector2(slide if dock_right else -slide, 0.0)
+
+
+## Esc schließt das Fenster. Bewusst in _input (nicht _unhandled_input): das Spielmenü (Autoload GlobalEscapeMenu) fängt Esc
+## selbst schon in _input ab; weil die Überlagerung später im Baum liegt, kommt sie vorher dran und verbraucht Esc. Ist das
 ## Spielmenü gerade offen, bleibt Esc für dieses.
 func _input(event: InputEvent) -> void:
 	if not is_open() or not is_visible_in_tree():
@@ -142,12 +261,24 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-## Feld verankern: volle Höhe, links oder rechts, feste Breite. Unabhängig von Bewegungen, folgt Größenänderungen selbst.
+## Streifen: volle Höhe (abzüglich bottom_inset), links oder rechts, feste Breite. Gerät: fester Ursprung, feste Breite, Höhe nach Inhalt.
+## Unabhängig von Bewegungen, folgt Größenänderungen selbst.
 func _apply_geometry() -> void:
+	if _kind == KIND_FLOATING:
+		_device.anchor_left = 0.0
+		_device.anchor_right = 0.0
+		_device.anchor_top = 0.0
+		_device.anchor_bottom = 0.0
+		_device.offset_left = float_origin.x
+		_device.offset_right = float_origin.x + float(_width)
+		_device.offset_top = float_origin.y
+		_device.offset_bottom = float_origin.y
+		_device.grow_vertical = Control.GROW_DIRECTION_END
+		return
 	_panel.anchor_top = 0.0
 	_panel.anchor_bottom = 1.0
 	_panel.offset_top = 0.0
-	_panel.offset_bottom = 0.0
+	_panel.offset_bottom = -float(_bottom_inset)
 	if dock_right:
 		_panel.anchor_left = 1.0
 		_panel.anchor_right = 1.0
@@ -161,12 +292,16 @@ func _apply_geometry() -> void:
 
 
 ## UiMotion rechnet mit der Lage beim Aufruf; nach der Bewegung stellen wir die Verankerung sicher wieder her.
-func _geometry_after_motion() -> void:
-	var tween: Tween = UiMotion.tween_of(_panel)
+func _geometry_after_motion(panel: PanelContainer) -> void:
+	var tween: Tween = UiMotion.tween_of(panel)
 	if tween != null and tween.is_valid():
 		tween.finished.connect(func() -> void:
-			if is_open():
+			if is_open() and active_panel() == panel:
 				_apply_geometry())
+
+
+func _current_holder() -> VBoxContainer:
+	return _device_holder if _kind == KIND_FLOATING else _holder
 
 
 func _take_content(content: Control) -> void:
@@ -181,8 +316,8 @@ func _take_content(content: Control) -> void:
 	if _origin_parent != null:
 		_origin_parent.remove_child(content)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_holder.add_child(content)
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL if _kind != KIND_FLOATING else Control.SIZE_FILL
+	_current_holder().add_child(content)
 
 
 func _release_content() -> void:
@@ -190,7 +325,8 @@ func _release_content() -> void:
 	_content = null
 	if content == null or not is_instance_valid(content):
 		return
-	_holder.remove_child(content)
+	if content.get_parent() != null:
+		content.get_parent().remove_child(content)
 	for key: String in _origin_layout.keys():
 		content.set(key, _origin_layout[key])
 	if _origin_parent != null and is_instance_valid(_origin_parent) and _origin_parent.is_inside_tree():

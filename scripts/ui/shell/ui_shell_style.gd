@@ -4,6 +4,7 @@ extends RefCounted
 ## Überfahren = SURFACE_3 mit Rand TEXT_DISABLED, gedrückt = INK mit Rand LINE und 3 px oberem Rand, kein Amber, kein Glühen.
 
 const TUI: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
+const ICONS: GDScript = preload("res://scripts/ui/shell/ui_shell_icons.gd")
 
 
 static func label(text: String, font_size: int, color: Color, heading: bool = false) -> Label:
@@ -18,6 +19,30 @@ static func label(text: String, font_size: int, color: Color, heading: bool = fa
 
 static func box(fill: Color, border: Color, border_width: int = 1, margin: Vector4 = Vector4.ZERO, radius: int = UiTokens.RADIUS) -> StyleBoxFlat:
 	return TUI.new_box(fill, border, border_width, margin, radius)
+
+
+## Fläche mit Schatten (Entwurf E1). Tafeln: tile_box. Schwebendes Gerät: shadow_box(..., 20, 6, 0.45).
+static func shadow_box(fill: Color, border: Color, border_width: int, margin: Vector4, radius: int, shadow_size: int, offset_y: int, alpha: float) -> StyleBoxFlat:
+	return TUI.new_shadow_box(fill, border, border_width, margin, radius, shadow_size, offset_y, alpha)
+
+
+## Tafel der rechten Spalte, Leute-Karte: Ecke 4, Schatten 0/2/8, Schwarz 35 %.
+static func tile_box(fill: Color, border: Color, border_width: int = 1, margin: Vector4 = Vector4.ZERO) -> StyleBoxFlat:
+	return shadow_box(fill, border, border_width, margin, UiTokens.RADIUS, 8, 2, 0.35)
+
+
+## Kleiner Hilfs-Knopf mit einem Strichzeichen (Größe size, Zeichen icon_size), Stil wie style_button.
+static func icon_button(icon_id: String, size: Vector2, icon_size: int, color: Color, fill: Color = UiTokens.SURFACE_1, border: Color = UiTokens.LINE) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = size
+	style_button(button, fill, border, Vector4.ZERO)
+	button.icon = ICONS.get_icon(icon_id)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.expand_icon = false
+	button.add_theme_constant_override("icon_max_width", icon_size)
+	for color_name: String in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+		button.add_theme_color_override(color_name, color)
+	return button
 
 
 ## Knopf im Sicht-Stil der Musterseite. fill/border = Ruhezustand; Überfahren und Gedrückt nach den O2-Regeln.

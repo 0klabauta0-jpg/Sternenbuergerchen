@@ -1,24 +1,30 @@
 class_name UiShellHeader
 extends PanelContainer
-## Kopfzeile des Rahmens (Paket O5a): Ortspfad links, Zahlen in der Mitte, Speicherzeit, Lagen-Umschalter, Hilfeknopf rechts.
+## Kopfzeile des Rahmens (Paket O5a, an Entwurf E1 angepasst in O5a-2): 32 hoch, Grund INK, kein Rahmen.
+## Ortspfad links, Kennzahlen, Speicherzeit, Lagen-Umschalter und der Knopf "?" rechts.
 ## Alles im Code gebaut. Nur Werte aus UiTokens. Der Lagen-Umschalter ist bei höchstens einem Eintrag unsichtbar.
 ##
-## set_location_path(parts)      z. B. ["Börner", "Asterholm", "Heimatbasis"]; Trenner "/", letzter Teil hell.
+## set_location_path(parts)      z. B. ["Börner", "Asterholm", "Heimatbasis"]; Trenner "›", letzter Teil hell.
 ## set_stats(stats)              Schlüssel credits, people_base, people_away, ships_base, ships_away, fuel, fuel_max (alle freiwillig).
+##                               Zahl fett und hell, Wort gedämpft: "500 Credits", "2 Leute, 0 unterwegs", "1 Schiff, 0 unterwegs",
+##                               "60 / 100 Sprit". Einzahl bei 1 (1 Credit, 1 Person, 1 Schiff).
 ## set_saved_time(text)          z. B. "Gespeichert 23:10"; leer = ausgeblendet.
 ## set_locations(entries)        Einträge als String oder {"id", "name", "active"}; ab zwei Einträgen sichtbar, Signal location_selected(id).
-## Signal help_requested         Knopf "Hilfe".
+## Signal help_requested         Knopf "?" (24 x 24).
 
 const STYLE: GDScript = preload("res://scripts/ui/shell/ui_shell_style.gd")
 
 signal help_requested
 signal location_selected(id: String)
 
-## Höhe: Hauptknopf-Höhe plus Luft oben und unten.
-const HEIGHT: int = UiTokens.H_PRIMARY + UiTokens.SPACE_8
-## Reihenfolge und Beschriftung der Zahlen.
+const HEIGHT: int = 32
+const HELP_SIZE: int = 24
+const PAD_LEFT: int = UiTokens.SPACE_12
+const PAD_RIGHT: int = UiTokens.SPACE_16
+const STATS_GAP: int = UiTokens.SPACE_24
+## Reihenfolge der Zahlen.
 const STAT_ORDER: Array[String] = ["credits", "people", "ships", "fuel"]
-const STAT_CAPTION: Dictionary = {"credits": "Credits", "people": "Personal", "ships": "Schiffe", "fuel": "Treibstoff"}
+const PATH_SEPARATOR: String = "›"
 
 var _path_parts: PackedStringArray = PackedStringArray()
 var _path_box: HBoxContainer
@@ -34,9 +40,9 @@ func _init() -> void:
 	name = "UiShellHeader"
 	custom_minimum_size = Vector2(0, HEIGHT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	add_theme_stylebox_override("panel", STYLE.box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_4, UiTokens.SPACE_16, UiTokens.SPACE_4)))
+	add_theme_stylebox_override("panel", STYLE.box(UiTokens.INK, UiTokens.INK, 0, Vector4(PAD_LEFT, 0, PAD_RIGHT, 0)))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", UiTokens.SPACE_16)
+	row.add_theme_constant_override("separation", STATS_GAP)
 	row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
@@ -49,7 +55,7 @@ func _init() -> void:
 	row.add_child(_path_box)
 	_stats_box = HBoxContainer.new()
 	_stats_box.name = "Zahlen"
-	_stats_box.add_theme_constant_override("separation", UiTokens.SPACE_16)
+	_stats_box.add_theme_constant_override("separation", STATS_GAP)
 	_stats_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_stats_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(_stats_box)
@@ -67,10 +73,11 @@ func _init() -> void:
 	row.add_child(_locations_box)
 	_help_button = Button.new()
 	_help_button.name = "Hilfe"
-	_help_button.text = "Hilfe"
-	_help_button.custom_minimum_size = Vector2(0, UiTokens.H_NORMAL)
+	_help_button.text = "?"
+	_help_button.tooltip_text = "Hilfe zeigen"
+	_help_button.custom_minimum_size = Vector2(HELP_SIZE, HELP_SIZE)
 	_help_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	STYLE.style_button(_help_button)
+	STYLE.style_button(_help_button, UiTokens.SURFACE_1, UiTokens.LINE, Vector4.ZERO)
 	_help_button.pressed.connect(func() -> void: help_requested.emit())
 	row.add_child(_help_button)
 
@@ -80,58 +87,66 @@ func set_location_path(parts: PackedStringArray) -> void:
 	STYLE.clear_children(_path_box)
 	for i in parts.size():
 		if i > 0:
-			_path_box.add_child(STYLE.label("/", UiTokens.FONT_20, UiTokens.TEXT_DISABLED, true))
+			_path_box.add_child(STYLE.label(PATH_SEPARATOR, UiTokens.FONT_16, UiTokens.TEXT_DISABLED, true))
 		var last: bool = i == parts.size() - 1
-		_path_box.add_child(STYLE.label(parts[i], UiTokens.FONT_20, UiTokens.TEXT if last else UiTokens.TEXT_MUTED, true))
+		_path_box.add_child(STYLE.label(parts[i], UiTokens.FONT_16, UiTokens.TEXT if last else UiTokens.TEXT_MUTED, true))
 
 
+## Pfad als Text mit " › " dazwischen.
 func path_text() -> String:
-	return " / ".join(_path_parts)
+	return (" " + PATH_SEPARATOR + " ").join(_path_parts)
 
 
-## Fehlende Schlüssel = Zahl wird nicht gezeigt. Zeigt Beschriftung gedämpft, Zahl hell.
+## Fehlende Schlüssel = Zahl wird nicht gezeigt. Zahl hell und fett, Wort gedämpft.
 func set_stats(stats: Dictionary) -> void:
 	STYLE.clear_children(_stats_box)
 	_stat_texts.clear()
 	for key: String in STAT_ORDER:
-		var value_text: String = _stat_value_text(key, stats)
-		if value_text.is_empty():
+		var parts: Array[String] = _stat_parts(key, stats)
+		if parts.is_empty():
 			continue
-		_stat_texts[key] = value_text
+		_stat_texts[key] = "%s %s" % [parts[0], parts[1]]
 		var pair := HBoxContainer.new()
+		pair.name = "Zahl_" + key
 		pair.add_theme_constant_override("separation", UiTokens.SPACE_4)
 		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pair.add_child(STYLE.label(String(STAT_CAPTION[key]), UiTokens.FONT_16, UiTokens.TEXT_MUTED))
-		pair.add_child(STYLE.label(value_text, UiTokens.FONT_16, UiTokens.TEXT, true))
+		var number: Label = STYLE.label(parts[0], UiTokens.FONT_16, UiTokens.TEXT, true)
+		number.name = "Wert"
+		pair.add_child(number)
+		var caption: Label = STYLE.label(parts[1], UiTokens.FONT_16, UiTokens.TEXT_MUTED)
+		caption.name = "Wort"
+		pair.add_child(caption)
 		_stats_box.add_child(pair)
 
 
-## Angezeigter Zahlentext einer Kennung (credits, people, ships, fuel); leer, wenn nicht gesetzt.
+## Angezeigter Text einer Kennzahl (credits, people, ships, fuel), z. B. "2 Leute, 0 unterwegs"; leer, wenn nicht gesetzt.
 func stat_text(key: String) -> String:
 	return String(_stat_texts.get(key, ""))
 
 
-func _stat_value_text(key: String, stats: Dictionary) -> String:
+## [Zahl, Wort] oder leer.
+func _stat_parts(key: String, stats: Dictionary) -> Array[String]:
+	var result: Array[String] = []
 	match key:
 		"credits":
-			return "%d Cr" % int(stats["credits"]) if stats.has("credits") else ""
+			if stats.has("credits"):
+				var credits: int = int(stats["credits"])
+				result = [str(credits), "Credit" if credits == 1 else "Credits"]
 		"people":
-			return _split_text(stats, "people_base", "people_away")
+			if stats.has("people_base") or stats.has("people_away"):
+				var count: int = int(stats.get("people_base", 0))
+				result = [str(count), "%s, %d unterwegs" % ["Person" if count == 1 else "Leute", int(stats.get("people_away", 0))]]
 		"ships":
-			return _split_text(stats, "ships_base", "ships_away")
+			if stats.has("ships_base") or stats.has("ships_away"):
+				var count: int = int(stats.get("ships_base", 0))
+				result = [str(count), "%s, %d unterwegs" % ["Schiff" if count == 1 else "Schiffe", int(stats.get("ships_away", 0))]]
 		"fuel":
-			if not stats.has("fuel"):
-				return ""
-			if stats.has("fuel_max"):
-				return "%d / %d" % [int(stats["fuel"]), int(stats["fuel_max"])]
-			return "%d" % int(stats["fuel"])
-	return ""
-
-
-func _split_text(stats: Dictionary, base_key: String, away_key: String) -> String:
-	if not stats.has(base_key) and not stats.has(away_key):
-		return ""
-	return "%d Basis, %d weg" % [int(stats.get(base_key, 0)), int(stats.get(away_key, 0))]
+			if stats.has("fuel"):
+				var value: String = str(int(stats["fuel"]))
+				if stats.has("fuel_max"):
+					value = "%d / %d" % [int(stats["fuel"]), int(stats["fuel_max"])]
+				result = [value, "Sprit"]
+	return result
 
 
 func set_saved_time(text: String) -> void:
@@ -160,7 +175,7 @@ func set_locations(entries: Array) -> void:
 			caption = id
 		var button := Button.new()
 		button.text = caption
-		button.custom_minimum_size = Vector2(0, UiTokens.H_NORMAL)
+		button.custom_minimum_size = Vector2(0, UiTokens.H_COMPACT)
 		STYLE.style_button(button, UiTokens.SURFACE_3 if active else UiTokens.SURFACE_2, UiTokens.LINE)
 		button.pressed.connect(func() -> void: location_selected.emit(id))
 		_locations_box.add_child(button)
