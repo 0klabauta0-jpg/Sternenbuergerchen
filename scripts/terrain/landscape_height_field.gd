@@ -59,6 +59,23 @@ const WARP_WALL := 0.10
 const BUMP := 0.03
 const DUNE := 0.018
 const ROCK_SHAPE := 0.15
+## Paket A2 Stellschraube 1 (Schaukasten 29.11.): Massiv = nicht begehbares, sichtsperrendes Feld ohne Objekt ab Stufe 2. Nur
+## Darstellung (Wege, Sicht, Figurenhoehe rechnen weiter mit der Stufe): die Wand wird hoeher gezeichnet (Stufe mal
+## MASSIF_SCALE), die Oberkante in Bloecke gebrochen (Zellenrauschen statt weichem Rauschen: je Zelle ein fester Versatz,
+## an den Zellgrenzen Kerben), die Wand bekommt Absaetze, oben liegt eine fast ebene Platte mit Plattenfugen.
+## Fuer Massivfelder gibt es keine feste Regel (sie sind nicht begehbar).
+const F_MASSIF_MIN_LEVEL := 2.0
+const MASSIF_SCALE := 1.6
+const MASSIF_WALL_MAX := 0.42           # Wandbreite im Kantenmass d (sonst WALL_MAX_WIDTH): Platz fuer Absaetze
+const BREAK_FREQ := 0.85                # Zellen etwa 1,2 Felder
+const BREAK_AMP := 0.15                 # Versatz der Kante je Zelle (Kantenmass d, etwa +-0,25 Felder)
+const NOTCH_AMP := 0.16                 # Kerbe an Zellgrenzen
+const NOTCH_WIDTH := 0.16               # Breite der Kerbe (Zellmass)
+const LEDGES := 3.0                     # Absaetze in der Wand
+const LEDGE_SHARE := 0.32               # Anteil eines Wandbandes, der fast waagerecht ist
+const PLATE_FREQ := 0.32                # Platten oben etwa 3 Felder
+const PLATE_STEP := 0.05                # Hoehenversatz je Platte (Fugen)
+const MASSIF_TOP_RELIEF := 0.25         # Anteil des Felsreliefs, der oben auf dem Massiv bleibt
 
 const F_EXISTS := 1
 const F_WALK := 2
@@ -66,6 +83,7 @@ const F_FLAT := 4
 const F_SAND := 8
 const F_UNWALK := 16
 const F_PAD := 32
+const F_MASSIF := 64
 const RAMP_NONE := 255
 const RAMP_BAD := 254
 ## Paket L4: Rand ausserhalb der Karte, in dem die Tabellen weiterlaufen (Felder ohne Karte tragen die Standhoehe des
@@ -92,6 +110,8 @@ var _r_min: int = 0
 var _w: int = 0
 var _h: int = 0
 var _stand := PackedFloat32Array()
+## Paket A2: gezeichnete Stufe (Massiv hoeher, sonst = _stand). Nur fuer die Bilder der Stufenkarte, nie fuer Wege/Kanten.
+var _vis := PackedFloat32Array()
 var _stand_ext := PackedFloat32Array()
 var _flags := PackedByteArray()
 var _ramp := PackedByteArray()
@@ -101,9 +121,14 @@ var _hdiff := PackedByteArray()
 ## Die Seitenkanten eines 1 Feld breiten Rampenfeldes zaehlten im weichgezeichneten Bild als Fels und gaben der begehbaren
 ## Rampe das Wandprofil. Wege, Sicht und der Rest rechnen weiter mit _hdiff/_wall.
 var _fhdiff := PackedByteArray()
+## Paket A2: Kanten zwischen gleicher Stufe, an denen nur das gezeichnete Massiv hoeher ist (zaehlen im Bild "Fels" als Wand).
+var _vwall := PackedByteArray()
 var _explicit := PackedByteArray()
 var _tiles: Array = []
 var _noise: FastNoiseLite
+var _cell_value: FastNoiseLite
+var _cell_edge: FastNoiseLite
+var _plate: FastNoiseLite
 var _regions: Dictionary = {}
 var _region_order: Array = []
 
@@ -132,6 +157,8 @@ class Region:
 	var c_flat := PackedFloat32Array()
 	var c_sand := PackedFloat32Array()
 	var c_unwalk := PackedFloat32Array()
+	var c_massif := PackedFloat32Array()
+	var has_massif := false
 	var has_wall := false
 	var has_flat := false
 	var has_sand := false
@@ -230,6 +257,10 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_noise.seed = map_seed
 	_noise.frequency = 1.0
 	_noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	# Paket A2: Zellenrauschen (gleiche Zellen fuer Wert und Grenzabstand), Platten groesser.
+	_cell_value = _make_cellular(map_seed + 17, BREAK_FREQ, FastNoiseLite.RETURN_CELL_VALUE)
+	_cell_edge = _make_cellular(map_seed + 17, BREAK_FREQ, FastNoiseLite.RETURN_DISTANCE2_SUB)
+	_plate = _make_cellular(map_seed + 29, PLATE_FREQ, FastNoiseLite.RETURN_CELL_VALUE)
 	_regions.clear()
 	_region_order.clear()
 	tile_count = tiles.size()
@@ -250,6 +281,8 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	var count := _w * _h
 	_stand = PackedFloat32Array()
 	_stand.resize(count)
+	_vis = PackedFloat32Array()
+	_vis.resize(count)
 	_flags = PackedByteArray()
 	_flags.resize(count)
 	_ramp = PackedByteArray()
@@ -261,6 +294,8 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_hdiff.resize(count)
 	_fhdiff = PackedByteArray()
 	_fhdiff.resize(count)
+	_vwall = PackedByteArray()
+	_vwall.resize(count)
 	_explicit = PackedByteArray()
 	_explicit.resize(count)
 	_tiles = []
@@ -280,7 +315,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 		pz_max = maxf(pz_max, float(cell.y) * ROW)
 		var stand: float = TILE.stand_height(tile)
 		_stand[i] = stand
-		max_level = maxf(max_level, stand)
+		_vis[i] = stand
 		_tiles[i] = tile
 		var flags := F_EXISTS
 		var object_id := String(tile.object_type_id)
@@ -291,6 +326,11 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 			flags |= F_UNWALK
 		if surface == "road" or object_id == "glut_bridge_deck" or object_id == "frontier_scene_solid" or flat_cells.has(cell):
 			flags |= F_FLAT
+		# Paket A2: Massiv (nicht begehbar, Sichtsperre, kein Objekt, nicht eben, ab Stufe 2) wird hoeher gezeichnet.
+		if (flags & (F_WALK | F_FLAT)) == 0 and object_id == "" and bool(tile.blocks_los) and stand >= F_MASSIF_MIN_LEVEL:
+			flags |= F_MASSIF
+			_vis[i] = snappedf(stand * MASSIF_SCALE, 0.25)   # Raster 0,25 wie die Stufenliste je Ladestueck
+		max_level = maxf(max_level, _vis[i])
 		# Paket L3: Gebaeude- und Padfelder (ohne Strassen und Bruecken) bekommen im Shader einen Staubrand.
 		if object_id == "frontier_scene_solid" or (flat_cells.has(cell) and surface != "road" and object_id != "glut_bridge_deck"):
 			flags |= F_PAD
@@ -327,11 +367,17 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 					continue # vom Nachbarn aus schon gesetzt
 				var s_i := _stand[i]
 				var s_j := _stand[j] if exists_j else 0.0
-				if is_equal_approx(s_i, s_j):
-					continue
-				var passable := exists_j and _passable(i, j, d)
 				var bit: int = 1 << int(d)
 				var back: int = 1 << ((int(d) + 3) % 6)
+				if is_equal_approx(s_i, s_j):
+					# Paket A2: gleiche Stufe, aber Massiv hoeher gezeichnet: im Bild "Fels" eine Wand (nur Darstellung).
+					if exists_j and not is_equal_approx(_vis[i], _vis[j]):
+						_fhdiff[i] |= bit
+						_fhdiff[j] |= back
+						_vwall[i] |= bit
+						_vwall[j] |= back
+					continue
+				var passable := exists_j and _passable(i, j, d)
 				_hdiff[i] |= bit
 				# Rampen-Halbschritt (Stufenunterschied 0,5), gesperrt = Seitenkante eines Rampenfeldes: nicht ins Bild "Fels".
 				var soft := exists_j and not passable and absf(s_i - s_j) < 0.75
@@ -361,7 +407,7 @@ func _fill_ext_stand() -> void:
 	done.resize(count)
 	for i in count:
 		if (_flags[i] & F_EXISTS) != 0:
-			_stand_ext[i] = _stand[i]
+			_stand_ext[i] = _vis[i]
 			done[i] = 1
 			queue.append(i)
 	var head := 0
@@ -448,12 +494,13 @@ func is_wall_edge(cell: Vector2i, d: int) -> bool:
 	return i >= 0 and (_wall[i] & (1 << d)) != 0
 
 
-## Stufe am Tabellenindex: Kartenfeld = seine Stufe; sonst (Kulisse an) die des naechsten Kartenfeldes, sonst 0.
+## Gezeichnete Stufe am Tabellenindex: Kartenfeld = seine Stufe (Massiv: hoeher, Paket A2); sonst (Kulisse an) die des
+## naechsten Kartenfeldes, sonst 0.
 func _stand_at(i: int) -> float:
 	if i < 0:
 		return 0.0
 	if (_flags[i] & F_EXISTS) != 0:
-		return _stand[i]
+		return _vis[i]
 	return _stand_ext[i] if ext_on else 0.0
 
 
@@ -636,6 +683,7 @@ func _build_region(chunk: Vector2i) -> Region:
 	var any_flat := false
 	var any_sand := false
 	var any_unwalk := false
+	var any_massif := false
 	var any_hdiff := false
 	for cz in range(rg.cz0, cz1 + 1):
 		var kind := cz & 1
@@ -657,6 +705,7 @@ func _build_region(chunk: Vector2i) -> Region:
 					any_flat = any_flat or (fl & F_FLAT) != 0
 					any_sand = any_sand or (fl & F_SAND) != 0
 					any_unwalk = any_unwalk or (fl & F_UNWALK) != 0
+					any_massif = any_massif or (fl & F_MASSIF) != 0
 				levels[snappedf(s, 0.25)] = true
 			for entry: Array in table["edges"]:
 				var i := _index(bq + int(entry[0]), br + int(entry[1]))
@@ -696,6 +745,8 @@ func _build_region(chunk: Vector2i) -> Region:
 	rg.c_flat = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_FLAT) if any_flat else PackedFloat32Array()
 	rg.c_sand = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_SAND) if any_sand else PackedFloat32Array()
 	rg.c_unwalk = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_UNWALK) if any_unwalk else PackedFloat32Array()
+	rg.has_massif = any_massif
+	rg.c_massif = _coarse_flag(rg, cells, cell_start, cell_tile_idx, cell_tile_w, F_MASSIF) if any_massif else PackedFloat32Array()
 	if rg.step_count > 0:
 		var num := PackedFloat32Array()
 		num.resize(cells)
@@ -707,7 +758,7 @@ func _build_region(chunk: Vector2i) -> Region:
 			for e in range(edge_start[c], edge_start[c + 1]):
 				var w: float = edge_w[e]
 				b += w
-				if (_wall[edge_idx[e]] & (1 << edge_dir[e])) != 0:
+				if ((_wall[edge_idx[e]] | _vwall[edge_idx[e]]) & (1 << edge_dir[e])) != 0:
 					a += w
 			num[c] = a
 			wgt[c] = b
@@ -719,7 +770,7 @@ func _build_region(chunk: Vector2i) -> Region:
 	for r in range(chunk.y * CHUNK - 1, chunk.y * CHUNK + CHUNK + 1):
 		for q in range(chunk.x * CHUNK - 1, chunk.x * CHUNK + CHUNK + 1):
 			var i := _index(q, r)
-			if i >= 0 and _wall[i] != 0:
+			if i >= 0 and (_wall[i] | _vwall[i]) != 0:
 				rg.has_wall = true
 				break
 		if rg.has_wall:
@@ -808,6 +859,10 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 	var foot := rg.base
 	var foot_w := 0.0
 	var fw2 := 0.0
+	# Paket A2: Anteil Massiv am Punkt (weich, aus dem groben Flaggenbild).
+	var mz := 0.0
+	if rg.has_massif:
+		mz = smoothstep(0.02, 0.25, rg.coarse(rg.c_massif, x, z))
 	if n > 0:
 		# Fels am unverschobenen Punkt reicht (spart eine zweite Abfrage; Fels ist weich und aendert sich langsam).
 		fw2 = fw
@@ -816,6 +871,12 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 		if fw2 > 0.0:
 			gully = GULLY * _noise.get_noise_2d(wx * 3.1 + 7.7, wz * 3.1 + 1.3)
 			rill = 0.7 + 0.6 * (0.5 + 0.5 * _noise.get_noise_2d(wx * 4.3 - 5.1, wz * 4.3 + 9.4))
+			if mz > 0.0:
+				# Gebrochene Kante: je Zelle ein fester Versatz (eckige Bloecke), an Zellgrenzen eine Kerbe.
+				var brk := _cell_value.get_noise_2d(wx, wz)
+				var edge_gap := _cell_edge.get_noise_2d(wx, wz) + 1.0
+				var notch := 1.0 - smoothstep(0.0, NOTCH_WIDTH, edge_gap)
+				gully += mz * (BREAK_AMP * brk - NOTCH_AMP * notch)
 		# Wandhoehe = Summe der Stufen, die hier gerade uebergehen. Haengt nur von den Werten am Punkt ab, nicht davon,
 		# wie ein Ladestueck seine Stufen aufteilt (sonst Naehte an Stueckgrenzen).
 		var bs := PackedFloat32Array()
@@ -827,7 +888,7 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 			active += rg.step_size[k] * smoothstep(0.0, 0.06, bk) * (1.0 - smoothstep(0.86, 0.98, bk))
 		var delta := maxf(active * height_step, 0.01)
 		var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, TALUS_MAX) * rill, delta * 0.45)
-		var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, WALL_MAX_WIDTH)
+		var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, lerpf(WALL_MAX_WIDTH, MASSIF_WALL_MAX, mz))
 		var x_wb := WALL_TOP - ww
 		var x_te := x_wb - TALUS_WIDTH
 		for k in n:
@@ -840,7 +901,10 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 				if d >= WALL_TOP:
 					gw = 1.0
 				elif d >= x_wb:
-					gw = (tal + (delta - tal) * (d - x_wb) / ww) / delta
+					var lin := (d - x_wb) / ww
+					if mz > 0.0:
+						lin = lerpf(lin, _terrace(lin), mz)
+					gw = (tal + (delta - tal) * lin) / delta
 				elif d > x_te:
 					gw = tal / delta * pow((d - x_te) / TALUS_WIDTH, 1.7)
 				g = b + (gw - b) * fw2
@@ -863,7 +927,10 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 		if rg.has_unwalk:
 			var unwalk := rg.coarse(rg.c_unwalk, x, z)
 			if unwalk > 0.01:
-				relief += ROCK_SHAPE * unwalk * (0.5 + 0.5 * _noise.get_noise_2d(x * 1.1 - 9.0, z * 1.1 + 2.0))
+				# Paket A2: oben auf dem Massiv fast eben (wenig Relief), dafuer Platten mit kleinem Versatz (Fugen).
+				relief += ROCK_SHAPE * unwalk * lerpf(1.0, MASSIF_TOP_RELIEF, mz) * (0.5 + 0.5 * _noise.get_noise_2d(x * 1.1 - 9.0, z * 1.1 + 2.0))
+				if mz > 0.0:
+					relief += PLATE_STEP * mz * _plate.get_noise_2d(x, z)
 		h += relief * flat_k * (1.0 - 0.85 * fw2)
 	# Feste Regel: Kernkreis begehbarer Felder exakt auf Standhoehe.
 	var cell: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(x, z)))
@@ -887,6 +954,28 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 	out[4] = clampf(h_lv / max_level, 0.0, 1.0)
 	out[5] = foot * height_step
 	out[6] = 1.0 if foot_w > 0.0 else 0.0
+
+
+## Paket A2: Wandband mit Absaetzen. lin 0..1 (Fuss bis Oberkante) -> 0..1, je Band zuerst ein fast waagerechter Absatz
+## (LEDGE_SHARE), dann der steile Teil. Stetig, Endpunkte bleiben.
+static func _terrace(lin: float) -> float:
+	var t := clampf(lin, 0.0, 1.0) * LEDGES
+	var band := floorf(t)
+	if band >= LEDGES:
+		return 1.0
+	return (band + smoothstep(LEDGE_SHARE, 1.0, t - band)) / LEDGES
+
+
+static func _make_cellular(seed_value: int, frequency: float, return_type: int) -> FastNoiseLite:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+	noise.seed = seed_value
+	noise.frequency = frequency
+	noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	noise.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+	noise.cellular_jitter = 1.0
+	noise.cellular_return_type = return_type
+	return noise
 
 
 static var _ov_tables: Array = []
@@ -937,6 +1026,7 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 	ss.resize(count)
 	var same := true
 	var flat := 0.0
+	var massif := 0.0
 	var fnum := 0.0
 	var fden := 0.0
 	for e in count:
@@ -945,6 +1035,8 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 		if i >= 0 and (_flags[i] & F_EXISTS) != 0:
 			if (_flags[i] & F_FLAT) != 0:
 				flat += tw[e]
+			if (_flags[i] & F_MASSIF) != 0:
+				massif += tw[e]
 			var hd: int = _fhdiff[i]
 			if hd != 0:
 				var walls := 0
@@ -952,7 +1044,7 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 				for d in range(6):
 					if (hd & (1 << d)) != 0:
 						edges += 1
-						if (_wall[i] & (1 << d)) != 0:
+						if ((_wall[i] | _vwall[i]) & (1 << d)) != 0:
 							walls += 1
 				fnum += tw[e] * float(walls) / float(edges)
 				fden += tw[e]
@@ -984,7 +1076,8 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 			active += (float(levels[k + 1]) - float(levels[k])) * smoothstep(0.0, 0.06, bs[k]) * (1.0 - smoothstep(0.86, 0.98, bs[k]))
 		var delta := maxf(active * height_step, 0.01)
 		var tal := minf(clampf(delta * TALUS_SHARE, TALUS_MIN, TALUS_MAX), delta * 0.45)
-		var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, WALL_MAX_WIDTH)
+		var mz := smoothstep(0.02, 0.25, massif)
+		var ww := clampf((delta - tal) / WALL_TAN, WALL_MIN_WIDTH, lerpf(WALL_MAX_WIDTH, MASSIF_WALL_MAX, mz))
 		var x_wb := WALL_TOP - ww
 		var x_te := x_wb - TALUS_WIDTH
 		h_lv = float(levels[0])
@@ -998,7 +1091,10 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 				if d >= WALL_TOP:
 					gw = 1.0
 				elif d >= x_wb:
-					gw = (tal + (delta - tal) * (d - x_wb) / ww) / delta
+					var lin := (d - x_wb) / ww
+					if mz > 0.0:
+						lin = lerpf(lin, _terrace(lin), mz)
+					gw = (tal + (delta - tal) * lin) / delta
 				elif d > x_te:
 					gw = tal / delta * pow((d - x_te) / TALUS_WIDTH, 1.7)
 				g = b + (gw - b) * fw

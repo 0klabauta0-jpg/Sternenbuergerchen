@@ -212,7 +212,17 @@ const LANDSCAPE_WALL_TEXTURE_MIX := 0.35
 const L2_ENV := "SB_L2_PUNKTE"
 const L2_CLOUD_FREEZE_ENV := "SB_L2_WOLKEN_STOP"
 const L2_NORMAL_STRENGTH := 0.65
-const L2_SUN_PITCH_DEGREES := 38.0
+const L2_SUN_PITCH_DEGREES := 35.0   # Paket A2 Runde 1: 38 -> 35 (Auftrag "etwa 35 Grad")
+## ---- Paket A2 Stellschraube 2 (Schaukasten 29.11.): Schatten, nur mit Landschaft ----
+## Befund: Mit SHADOW_ORTHOGONAL (eine Kaskade, apply_light) zeichnet Godot 4.6 bei dieser Kamera (orthogonal, fern 4000)
+## GAR KEINEN Sonnenschatten (Gegenprobe im Schaukasten: Klotz und Massiv werfen nichts; dieselbe Sonne mit
+## PARALLEL_2/4_SPLITS wirft Schatten). Die Schatten fehlen also im Spiel, nicht nur in den Aufnahmen.
+## Landschaft nimmt darum vier Teilungen mit weichem Uebergang; die Schattenweite folgt weiter den Stufen unten.
+## Gierung: Schatten fallen im Bild nach rechts und leicht nach unten (Zielbild); Umgebungslicht und Rueckschein der Waende
+## gesenkt, damit die Schattenseite einer Wand unter 25 % Helligkeit kommt.
+const L2_SUN_YAW_DEGREES := -54.0
+const A2_LANDSCAPE_AMBIENT_ENERGY := 0.36   # Einsatz sonst 0,60
+const A2_LANDSCAPE_WALL_BOUNCE := 0.30      # Anteil des warmen Rueckscheins auf abgewandten Waenden (1 = bisher)
 const L2_HEIGHT_COLOR := 1.0
 const L2_EDGE_STRENGTH := 1.0
 const L2_CURVATURE_SCALE := 0.06      # Kruemmung (Laplace, 1/Welteinheit) mal diesem Wert = 1: voller Saum
@@ -260,9 +270,9 @@ static func l2_point_on(n: int) -> bool:
 	return _l2_points.has(n)
 
 
-## Richtung zur Sonne (wie sun_direction_world im Bodenshader) fuer Drehung (-pitch, -32, 0).
-static func sun_direction_for_pitch(pitch_degrees: float) -> Vector3:
-	var basis := Basis.from_euler(Vector3(deg_to_rad(-pitch_degrees), deg_to_rad(-32.0), 0.0), EULER_ORDER_YXZ)
+## Richtung zur Sonne (wie sun_direction_world im Bodenshader) fuer Drehung (-pitch, yaw, 0).
+static func sun_direction_for_pitch(pitch_degrees: float, yaw_degrees: float = L2_SUN_YAW_DEGREES) -> Vector3:
+	var basis := Basis.from_euler(Vector3(deg_to_rad(-pitch_degrees), deg_to_rad(yaw_degrees), 0.0), EULER_ORDER_YXZ)
 	return basis.z.normalized()
 
 
@@ -275,10 +285,18 @@ func apply_landscape_light(light: DirectionalLight3D) -> void:
 	var pitch := l2_sun_pitch()
 	if pitch <= 0.0:
 		return
-	light.rotation_degrees = Vector3(-pitch, -32.0, 0.0)
+	light.rotation_degrees = Vector3(-pitch, L2_SUN_YAW_DEGREES, 0.0)
 	# Flachere Sonne: kleinere Schattenversatz-Werte gegen abgehobene Schatten, groesserer Normalversatz gegen Streifen.
 	light.shadow_bias = 0.05
 	light.shadow_normal_bias = 0.30
+	# Paket A2: SHADOW_ORTHOGONAL zeichnet hier keinen Schatten (siehe oben) -> vier Teilungen, Uebergaenge weich.
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	light.directional_shadow_blend_splits = true
+
+
+## Paket A2: Umgebungslicht der Einsatz-Stimmung mit Landschaft (nach apply_mission_environment).
+func apply_landscape_environment(environment: Environment) -> void:
+	environment.ambient_light_energy = A2_LANDSCAPE_AMBIENT_ENERGY
 
 
 static func l2_cloud_strength() -> float:
@@ -380,6 +398,7 @@ func landscape_material() -> ShaderMaterial:
 	material.set_shader_parameter("l4_haze_color", L4_HAZE_COLOR)
 	material.set_shader_parameter("l4_haze_range", Vector2(L4_HAZE_START, L4_HAZE_END))
 	material.set_shader_parameter("l4_haze_strength", 0.0)
+	material.set_shader_parameter("landscape_wall_bounce", A2_LANDSCAPE_WALL_BOUNCE)
 	if l2_point_on(1):
 		for uniform_name in L2_NORMAL_FILES:
 			material.set_shader_parameter(uniform_name, _l2_normal_texture(String(uniform_name)))

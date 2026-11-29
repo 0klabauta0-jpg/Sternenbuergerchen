@@ -4361,7 +4361,7 @@ func _ensure_nodes() -> void:
 	var environment := _environment.environment
 	# Nur bei Aenderung setzen: _ensure_nodes laeuft mehrfach je Bild, die Werte unten haengen nur von diesen Eingaengen ab.
 	var offmap_owned: bool = _terrain_map_data != null and _terrain_map_data.has_method("get_authored_visual_layout_id") and String(_terrain_map_data.call("get_authored_visual_layout_id")) == FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID
-	var env_signature: Array = [_environment.get_instance_id(), environment.get_instance_id(), _frontier_art_enabled, _is_mixed_ground_palette(), _orbital_station_view, offmap_owned, _mission_atmosphere_applied, _mission_ssao_on]
+	var env_signature: Array = [_environment.get_instance_id(), environment.get_instance_id(), _frontier_art_enabled, _is_mixed_ground_palette(), _orbital_station_view, offmap_owned, _mission_atmosphere_applied, _mission_ssao_on, _landscape_active]
 	if env_signature == _environment_signature:
 		return
 	_environment_signature = env_signature
@@ -4395,6 +4395,9 @@ func _ensure_nodes() -> void:
 		# Grafik 1: warmes Sky-Ambient, Himmelsverlauf, Staubnebel, Glow. Das echte GM01 behaelt
 		# seinen dunklen Aussenrand (BG_COLOR, siehe unten), nutzt den Himmel aber fuer das Umgebungslicht.
 		_frontier_art_profile.apply_mission_environment(environment, _mission_ssao_on, not offmap_background_owned)
+		# Paket A2: mit Landschaft weniger Umgebungslicht (dunkle Wandseite, sichtbarer Schlagschatten).
+		if _landscape_active:
+			_frontier_art_profile.apply_landscape_environment(environment)
 	elif environment.fog_enabled or environment.glow_enabled:
 		environment.fog_enabled = false
 		environment.glow_enabled = false

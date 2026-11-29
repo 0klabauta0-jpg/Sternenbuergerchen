@@ -363,28 +363,46 @@ def baue():
     felder[cc]["surface_type"] = "ground"
     objekte.append((cc, "aussenposten_frachtcontainer_01"))
 
-    # Umland: je Kopie des Kernrechtecks zwei grosse Bloecke (Stufe 2 bis 4, nicht begehbar, Sichtsperre), nie nahe am Kern
+    # Umland: je Kopie des Kernrechtecks zwei grosse Plateaus (Stufe 3 bis 4, nicht begehbar, Sichtsperre), nie nahe am Kern.
+    # A2 Runde 1: statt Rechtecken unregelmaessige, laengliche Plateaus wie im Zielbild: Vereinigung von drei bis vier
+    # Ellipsen laengs einer leicht schraegen Achse, Groesse und Lage fest aus zufall().
     bloecke = []
     for i in range(-2, 3):
         for j in range(-3, 3):
             if i == 0 and j == 0:
                 continue
             for k in range(2):
-                z = [zufall(i * 7 + k, j * 5 + 1, 11 + n) for n in range(6)]
+                z = [zufall(i * 7 + k, j * 5 + 1, 11 + n) for n in range(16)]
                 cu = 48.0 * i + 12.0 + 24.0 * k + (z[0] - 0.5) * 6.0
                 cw = 36.0 * j + 8.0 + 20.0 * z[1]
-                hb, hd = 6.0 + 4.0 * z[2], 3.6 + 3.4 * z[3]
-                rect = (cu - hb, cu + hb, cw - hd, cw + hd)
-                if rect[1] > -2.0 and rect[0] < U_MAX + 2.0 and rect[3] > -2.0 and rect[2] < W_MAX + 2.0:
+                hb, hd = 7.0 + 5.0 * z[2], 3.4 + 3.0 * z[3]
+                rand = 1.45
+                if cu + hb * rand > -2.0 and cu - hb * rand < U_MAX + 2.0 and cw + hd * rand > -2.0 and cw - hd * rand < W_MAX + 2.0:
                     continue
-                bloecke.append((rect, 2 + int(3.0 * z[4])))
+                achse = (z[5] - 0.5) * 0.9
+                ca, sa = math.cos(achse), math.sin(achse)
+                teile = []
+                anzahl = 3 + int(2.0 * z[6])
+                for m in range(anzahl):
+                    t = -0.6 + 1.2 * m / max(anzahl - 1, 1) + (z[7 + m] - 0.5) * 0.25
+                    du, dw = t * hb, (z[11 + m % 4] - 0.5) * hd * 0.7
+                    teile.append((cu + du * ca - dw * sa, cw + du * sa + dw * ca,
+                                  hb * (0.38 + 0.22 * z[(8 + m) % 16]), hd * (0.65 + 0.45 * z[(12 + m) % 16])))
+                bloecke.append((teile, ca, sa, 3 + int(2.0 * z[4])))
     umland_bloecke = 0
     for (q, r), f in felder.items():
         if (q, r) in kern:
             continue
         u, w = uw(q, r)
-        for rect, stufe in bloecke:
-            if in_rect(u, w, rect):
+        for teile, ca, sa, stufe in bloecke:
+            drin = False
+            for (eu, ew, rx, ry) in teile:
+                a = (u - eu) * ca + (w - ew) * sa
+                b = -(u - eu) * sa + (w - ew) * ca
+                if (a / rx) ** 2 + (b / ry) ** 2 <= 1.0:
+                    drin = True
+                    break
+            if drin:
                 f.update({"height_level": stufe, "surface_type": "rock", "walkable": False, "blocks_los": True, "cover_value": 55})
                 umland_bloecke += 1
                 break

@@ -118,6 +118,46 @@ func _shoot(view: Node, shot: String, zoom: float, plane: Vector2, h_part: float
 		print("SHOT ", shot, " ", zoom, " t=%.1f" % _secs())
 
 
+func _sun(view: Node) -> DirectionalLight3D:
+	var world = view.get("_world_root")
+	if world == null:
+		return null
+	return (world as Node).get_node_or_null(VIEW.LIGHT_NAME) as DirectionalLight3D
+
+
+## A2: Licht- und Schattenwerte zum Zeitpunkt der Aufnahme (klaert, ob Schatten im Spiel fehlen oder nur im Bild).
+func _licht_zeile(view: Node, shot: String) -> void:
+	var sun := _sun(view)
+	if sun == null:
+		print("LICHT ", shot, " keine Sonne")
+		return
+	var casting := 0
+	var terrain := 0
+	var stack: Array = [view]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n.name == "LandscapeTerrain" and n is GeometryInstance3D:
+			terrain += 1
+			if (n as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				casting += 1
+		stack.append_array(n.get_children())
+	var env: Environment = null
+	var we = view.get("_environment")
+	if we is WorldEnvironment:
+		env = (we as WorldEnvironment).environment
+	var to_sun: Vector3 = sun.global_transform.basis.z.normalized()
+	var cam: Camera3D = view.get("_camera")
+	if cam != null:
+		var ahead: Vector3 = -cam.global_transform.basis.z
+		var to_ground := -cam.global_position.y / ahead.y if ahead.y < -0.001 else -1.0
+		print("KAMERA %s pos=%s groesse=%.1f nah=%.2f fern=%.1f abstand_boden=%.1f projektion=%d" % [shot, str(cam.global_position), cam.size,
+			cam.near, cam.far, to_ground, int(cam.projection)])
+	print("LICHT %s schatten=%s weite=%.0f deckkraft=%.2f drehung=%s zur_sonne=%s modus=%d gelaende_netze=%d davon_werfen=%d umgebung=%s" % [
+		shot, str(sun.shadow_enabled), sun.directional_shadow_max_distance, sun.shadow_opacity, str(sun.rotation_degrees),
+		str(to_sun), int(sun.directional_shadow_mode), terrain, casting,
+		("%.2f" % env.ambient_light_energy) if env != null else "?"])
+
+
 func _walkable_nearest(map, u: float, w: float, want_level: int) -> Vector2:
 	var plane := _uw_plane(u, w)
 	var center: Vector2i = HEX.round_axial(HEX.plane_to_axial(plane))
@@ -208,10 +248,66 @@ func _run() -> void:
 
 	if _want("z9"):
 		await _shoot(view, "z9", 9.0, _uw_plane(8.0, 25.0), 0.5)
+		_licht_zeile(view, "z9")
 	if _want("z34"):
 		await _shoot(view, "z34", 34.0, _uw_plane(24.0, 18.0))
+		_licht_zeile(view, "z34")
 	if _want("z120"):
 		await _shoot(view, "z120", 120.0, _uw_plane(24.0, 18.0))
+		_licht_zeile(view, "z120")
+	# A2 Runde 1: Gegenprobe "Schatten aus" (nur auf Wunsch): dieselben Bilder ohne Schattenwurf; der Unterschied zeigt,
+	# wo die Sonne im Bild Schatten wirft.
+	if OS.get_environment("SB_SCHAUKASTEN_SCHATTENTEST").strip_edges() == "1":
+		var sun := _sun(view)
+		if sun != null:
+			# Pruefklotz mit Standardmaterial vor dem Massiv: wirft er Schatten?
+			var box := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(1.0, 4.0, 1.0)
+			box.mesh = bm
+			var p := _uw_plane(10.0, 31.0)
+			box.position = Vector3(p.x, 2.0, p.y)
+			(view.get("_world_root") as Node).add_child(box)
+			# Die Ansicht setzt das Licht in jedem Bild neu (_ensure_nodes -> _apply_editor_light_settings): Schatten nur ueber
+			# ihren eigenen Schalter abschalten, nicht am Licht.
+			await _shoot(view, "z9_klotz", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			view.call("set_editor_shadow_readability_enabled", false)
+			await _shoot(view, "z9_klotz_ohne_schatten", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			view.call("set_editor_shadow_readability_enabled", true)
+			# Eigene Sonne mit Grundwerten statt der Ansichtssonne: liegt es am Licht oder an der Szene?
+			sun.visible = false
+			var own := DirectionalLight3D.new()
+			own.shadow_enabled = true
+			own.rotation_degrees = sun.rotation_degrees
+			(view.get("_world_root") as Node).add_child(own)
+			await _shoot(view, "z9_klotz_eigene_sonne", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			var steps := [
+				["a_weite60", "directional_shadow_max_distance", 60.0],
+				["b_split2", "directional_shadow_mode", DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS],
+				["c_ortho", "directional_shadow_mode", DirectionalLight3D.SHADOW_ORTHOGONAL],
+				["d_ortho_pancake0", "directional_shadow_pancake_size", 0.0],
+				["e_ortho_pancake200", "directional_shadow_pancake_size", 200.0],
+				["f_split4_weite300", "directional_shadow_mode", DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS],
+				["g_weite300", "directional_shadow_max_distance", 300.0],
+			]
+			for st in steps:
+				own.set(String(st[1]), st[2])
+				await _shoot(view, "z9_eigen_" + String(st[0]), 9.0, _uw_plane(8.0, 25.0), 0.5)
+			own.shadow_enabled = false
+			await _shoot(view, "z9_klotz_eigene_sonne_ohne", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			own.queue_free()
+			sun.visible = true
+			box.queue_free()
+			view.call("set_editor_shadow_readability_enabled", false)
+			await _shoot(view, "z9_ohne_schatten", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			await _shoot(view, "z34_ohne_schatten", 34.0, _uw_plane(24.0, 18.0))
+			await _shoot(view, "z120_ohne_schatten", 120.0, _uw_plane(24.0, 18.0))
+			view.call("set_editor_shadow_readability_enabled", true)
+			print("LICHT energie=%.2f sichtbar=%s maske=%d sky_mode=%d groesse_atlas=%d" % [sun.light_energy, str(sun.is_visible_in_tree()),
+				sun.light_cull_mask, int(sun.sky_mode), int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", -1))])
+			sun.visible = false
+			await _shoot(view, "z9_ohne_sonne", 9.0, _uw_plane(8.0, 25.0), 0.5)
+			sun.visible = true
 	if _want("z9_mitte"):
 		await _shoot(view, "z9_mitte", 9.0, _uw_plane(25.0, 18.0))
 	if _want("z9_hoehe"):

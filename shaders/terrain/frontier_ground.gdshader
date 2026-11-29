@@ -28,6 +28,8 @@ uniform bool trail_surface = false;
 // Direction towards the profile sun (rotation -52/-32). Faces turned away
 // from it receive a warm bounce so shaded cliffs keep their stone colour.
 uniform vec3 sun_direction_world = vec3(-0.326, 0.788, 0.522);
+// Paket A2 (Schaukasten): Staerke des warmen Rueckscheins auf Landschaftswaenden (1 = wie bisher). Nur landscape_mode.
+uniform float landscape_wall_bounce : hint_range(0.0, 1.5) = 1.0;
 // 1.0 paints roads into the ground; lower when a built road deck covers them.
 uniform float road_paint_strength : hint_range(0.0, 1.0) = 1.0;
 // Versuch Bodentexturen: tileable ground photos in WORLD space replace the
@@ -896,7 +898,7 @@ void fragment() {
 	} else if (landscape_mode) {
 		// Paket L1: derselbe warme Rueckschein auf den Landschaftswaenden.
 		float averted = 1.0 - smoothstep(-0.30, 0.20, dot(normalize(ground_world_normal), normalize(sun_direction_world)));
-		EMISSION = ALBEDO * vec3(1.0, 0.84, 0.74) * (0.12 + 0.62 * averted) * land_wall * rock_facet_strength;
+		EMISSION = ALBEDO * vec3(1.0, 0.84, 0.74) * (0.12 + 0.62 * averted) * land_wall * rock_facet_strength * landscape_wall_bounce;
 	}
 	if (l4_k > 0.0) {
 		EMISSION *= 1.0 - l4_k;
