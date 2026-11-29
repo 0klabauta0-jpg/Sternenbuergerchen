@@ -99,9 +99,9 @@ func _test_catalog_placement_preserves_hill_fields() -> void:
 
 	var object_tile = _make_hill_tile(Vector2i(2, 0))
 	object_tile.type_id = "ground_flat"
-	_assert(bool(catalog.call("apply_type_to_tile", object_tile, "technik_generator_se")), "Catalog applies object-layer generator on hill")
+	_assert(bool(catalog.call("apply_type_to_tile", object_tile, "aussenposten_generator_01")), "Catalog applies object-layer generator on hill")
 	_assert(String(object_tile.type_id) == "ground_flat", "Object-layer placement keeps terrain type_id")
-	_assert(String(object_tile.object_type_id) == "technik_generator_se", "Object-layer placement stores object_type_id")
+	_assert(String(object_tile.object_type_id) == "aussenposten_generator_01", "Object-layer placement stores object_type_id")
 	_assert(int(object_tile.height_level) == 2, "Object-layer placement preserves height_level")
 	_assert(String(object_tile.surface_type) == TERRAIN_TILE_DATA_SCRIPT.get("SURFACE_SAND"), "Object-layer placement preserves surface_type")
 	_assert(String(object_tile.edge_type) == TERRAIN_TILE_DATA_SCRIPT.get("EDGE_SLOPE"), "Object-layer placement preserves edge_type")
@@ -181,7 +181,7 @@ func _test_editor_surface_patch_and_refresh_contract() -> void:
 	var object_tile = map_data.call("get_tile_at_grid", Vector2i(3, 2))
 	if object_tile != null:
 		object_tile.type_id = "ground_flat"
-		object_tile.object_type_id = "technik_generator_se"
+		object_tile.object_type_id = "aussenposten_generator_01"
 		object_tile.height_level = 1
 		object_tile.surface_type = TERRAIN_TILE_DATA_SCRIPT.get("SURFACE_ROAD")
 		object_tile.edge_type = TERRAIN_TILE_DATA_SCRIPT.get("EDGE_SLOPE")
@@ -189,7 +189,7 @@ func _test_editor_surface_patch_and_refresh_contract() -> void:
 		_assert(bool(editor.call("_apply_tile_patch", object_tile, {
 			"surface_type": TERRAIN_TILE_DATA_SCRIPT.get("SURFACE_SAND"),
 		})), "Editor surface patch changes an object-layer tile surface")
-		_assert(String(object_tile.object_type_id) == "technik_generator_se", "Editor surface patch preserves object_type_id")
+		_assert(String(object_tile.object_type_id) == "aussenposten_generator_01", "Editor surface patch preserves object_type_id")
 		_assert(String(object_tile.type_id).is_empty(), "Editor surface patch clears stale base type_id so surface remains visible")
 		_assert(int(object_tile.height_level) == 1 and String(object_tile.edge_type) == TERRAIN_TILE_DATA_SCRIPT.get("EDGE_SLOPE"), "Editor surface patch preserves object-layer hill fields")
 

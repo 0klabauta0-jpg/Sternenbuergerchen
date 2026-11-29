@@ -49,6 +49,8 @@ func _run() -> void:
 	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://docs/qa/map_save_building_migration_20261110/old_building_bounds.json"))
 	for id in old:
 		if String(id).begins_with("_current_"): continue
+		# Editor E1: Ausgemusterte Altgebaeude (factory_building_b..t) sind aus Palette und Zuordnung entfernt.
+		if not mapping.models.has(id): continue
 		var entry: Dictionary = mapping.models[id]
 		var model: Node3D = load(String(entry.model_path)).instantiate()
 		view.call("_normalize_asset_model_instance", model)

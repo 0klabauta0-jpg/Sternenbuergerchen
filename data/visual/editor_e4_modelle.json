@@ -1,0 +1,456 @@
+{
+	"schema_version": 1,
+	"stand": "2026-11-28",
+	"paket": "Editor E4: Neue Modelle in den Editor einpflegen (erste Runde)",
+	"note": "Eintraege der ersten Runde. Alle Mass- und Sperrangaben stammen aus den Spieldaten (siehe *_quelle); die Hüllen in data/frontier_building_visual_catalog.json werden vom Pruefer editor_e4_modelle_verifier gegen diese Quellen nachgerechnet.",
+	"einheiten": {
+		"einheiten_je_modellmeter": 0.2908,
+		"figur_einheiten": 0.5234,
+		"figur_m": 1.8,
+		"hexabstand_in_m_nach_figur": 3.44,
+		"heimatbasis_zu_einsatz_K": 0.860444,
+		"hinweis": "Ein Hexfeld (Abstand der Feldmitten = 1 Einheit) entspricht nach der Spielfigur etwa 3,4 m, nicht 1 m. Die Gebaeudemodelle sind in echten Metern gebaut und stehen mit Figur/1,8 m als Faktor in der Karte, wie im Spiel."
+	},
+	"eintraege": [
+		{
+			"id": "aussenposten_muellers_farm_01",
+			"anzeige": "Müllers Farm",
+			"gruppe": "gebaeude",
+			"weg": "Gebaeudekatalog (data/frontier_building_visual_catalog.json, building_layout_authoring.gd)",
+			"modell": "res://art/tripo_models_20261124/aussenposten_muellers_farm_01.glb",
+			"szene": "res://scenes/terrain/editor_e4/aussenposten_muellers_farm_01.tscn",
+			"massstab_einheiten_je_modellmeter": 0.2908,
+			"hoehenstauchung": 1.0,
+			"drehung_grad": 180.0,
+			"massstab_quelle": "outpost_structure_models.json (scale, scale_y_factor, rotation_y_deg)",
+			"footprint_quelle": {
+				"datei": "data/visual/outpost_structure_models.json",
+				"eintrag": "muellers_farm",
+				"art": "footprint_m*scale",
+				"footprint_m": [
+					24.0,
+					22.15
+				]
+			},
+			"sperrt_im_editor": true,
+			"sichtsperre_im_editor": true,
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Im Spiel und im Editor sperrt dieselbe Grundflaeche footprint_m x scale (outpost_structure_models.json, blocks_movement; Spiel: scripts/terrain/outpost_structure_blocking.gd, Paket E4b).",
+			"hoehe_m": 7.49,
+			"hoehe_soll_m": [
+				5.0,
+				10.0
+			],
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 26756,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "GLB-Indizes/3 (Python), Godot-Pruefer vergleicht"
+			}
+		},
+		{
+			"id": "aussenposten_shady_lab_01",
+			"anzeige": "Shady Lab",
+			"gruppe": "gebaeude",
+			"weg": "Gebaeudekatalog (data/frontier_building_visual_catalog.json, building_layout_authoring.gd)",
+			"modell": "res://art/tripo_models_20261124/aussenposten_shady_lab_01.glb",
+			"szene": "res://scenes/terrain/editor_e4/aussenposten_shady_lab_01.tscn",
+			"massstab_einheiten_je_modellmeter": 0.2908,
+			"hoehenstauchung": 1.0,
+			"drehung_grad": -90.0,
+			"massstab_quelle": "outpost_structure_models.json (scale, scale_y_factor, rotation_y_deg)",
+			"footprint_quelle": {
+				"datei": "data/visual/outpost_structure_models.json",
+				"eintrag": "shady_lab",
+				"art": "footprint_m*scale",
+				"footprint_m": [
+					20.0,
+					20.0
+				]
+			},
+			"sperrt_im_editor": true,
+			"sichtsperre_im_editor": true,
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Im Spiel und im Editor sperrt dieselbe Grundflaeche footprint_m x scale (outpost_structure_models.json, blocks_movement; Spiel: scripts/terrain/outpost_structure_blocking.gd, Paket E4b).",
+			"hoehe_m": 10.78,
+			"hoehe_soll_m": [
+				8.0,
+				13.0
+			],
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 25421,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "GLB-Indizes/3 (Python), Godot-Pruefer vergleicht"
+			}
+		},
+		{
+			"id": "aussenposten_templer_posten_01",
+			"anzeige": "Templer-Posten",
+			"gruppe": "gebaeude",
+			"weg": "Gebaeudekatalog (data/frontier_building_visual_catalog.json, building_layout_authoring.gd)",
+			"modell": "res://art/tripo_models_20261124/aussenposten_templer_posten_01.glb",
+			"szene": "res://scenes/terrain/editor_e4/aussenposten_templer_posten_01.tscn",
+			"massstab_einheiten_je_modellmeter": 0.2908,
+			"hoehenstauchung": 0.82,
+			"drehung_grad": -90.0,
+			"massstab_quelle": "outpost_structure_models.json (scale, scale_y_factor, rotation_y_deg)",
+			"footprint_quelle": {
+				"datei": "data/visual/outpost_structure_models.json",
+				"eintrag": "templanon",
+				"art": "footprint_m*scale",
+				"footprint_m": [
+					20.0,
+					17.32
+				]
+			},
+			"sperrt_im_editor": true,
+			"sichtsperre_im_editor": true,
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Im Spiel und im Editor sperrt dieselbe Grundflaeche footprint_m x scale (outpost_structure_models.json, blocks_movement; Spiel: scripts/terrain/outpost_structure_blocking.gd, Paket E4b).",
+			"hoehe_m": 11.02,
+			"hoehe_soll_m": [
+				9.0,
+				12.0
+			],
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 8370,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "GLB-Indizes/3 (Python), Godot-Pruefer vergleicht"
+			}
+		},
+		{
+			"id": "basis_home_pod_4k_01",
+			"anzeige": "Wohn-Pod (Heimatbasis)",
+			"gruppe": "gebaeude",
+			"weg": "Gebaeudekatalog (data/frontier_building_visual_catalog.json, building_layout_authoring.gd)",
+			"modell": "res://art/tripo_models_20261124/basis_home_pod_4k_01.glb",
+			"szene": "res://scenes/terrain/editor_e4/basis_home_pod_4k_01.tscn",
+			"massstab_einheiten_je_modellmeter": 3.872,
+			"hoehenstauchung": 1.0,
+			"drehung_grad": 0.0,
+			"massstab_quelle": "Massstab wie der Wohn-Pod an der Relaisstation (outpost_structure_models.json#relay_ridge)",
+			"footprint_quelle": {
+				"datei": "data/visual/structure_model_overrides.json",
+				"eintrag": "home_pod",
+				"art": "block_rects (Vereinigung) relativ zur Modellmitte, mal K",
+				"anker": [
+					12.5,
+					6.06217782649
+				],
+				"anker_versatz": [
+					-0.045,
+					-0.134,
+					-0.512
+				]
+			},
+			"sperrt_im_editor": true,
+			"sichtsperre_im_editor": true,
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Spiel (Heimatbasis): block_rects aus structure_model_overrides.json; der Innenraum des Pods ist im Spiel begehbar, im Editor ist der Pod ein geschlossener Block.",
+			"hoehe_m": 5.95,
+			"hoehe_soll_m": [
+				5.0,
+				7.0
+			],
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 8807,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "GLB-Indizes/3 (Python), Godot-Pruefer vergleicht"
+			}
+		},
+		{
+			"id": "basis_lager_werkstatt_01",
+			"anzeige": "Lager und Werkstatt",
+			"gruppe": "gebaeude",
+			"weg": "Gebaeudekatalog (data/frontier_building_visual_catalog.json, building_layout_authoring.gd)",
+			"modell": "res://art/tripo_models_20261124/basis_lager_werkstatt_01.glb",
+			"szene": "res://scenes/terrain/editor_e4/basis_lager_werkstatt_01.tscn",
+			"massstab_einheiten_je_modellmeter": 0.29083022222222227,
+			"hoehenstauchung": 1.0,
+			"drehung_grad": -90.0,
+			"massstab_quelle": "Massstab = Heimatbasis-Faktor mal K",
+			"footprint_quelle": {
+				"datei": "data/visual/structure_model_overrides.json",
+				"eintrag": "lager_werkstatt",
+				"art": "block_rects (Vereinigung) relativ zur Modellmitte, mal K",
+				"anker": [
+					27.5,
+					6.06217782649
+				],
+				"anker_versatz": [
+					0.0,
+					0.0,
+					0.0
+				]
+			},
+			"sperrt_im_editor": true,
+			"sichtsperre_im_editor": true,
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Spiel (Heimatbasis): block_rects aus structure_model_overrides.json.",
+			"hoehe_m": 3.62,
+			"hoehe_soll_m": null,
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 27445,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "GLB-Indizes/3 (Python), Godot-Pruefer vergleicht"
+			}
+		},
+		{
+			"id": "basis_treibstofftank_01",
+			"anzeige": "Tankstation",
+			"gruppe": "gebaeude",
+			"weg": "Gebaeudekatalog (data/frontier_building_visual_catalog.json, building_layout_authoring.gd)",
+			"modell": "res://art/tripo_models_20261124/basis_treibstofftank_01.glb",
+			"szene": "res://scenes/terrain/editor_e4/basis_treibstofftank_01.tscn",
+			"massstab_einheiten_je_modellmeter": 1.0641116444444443,
+			"hoehenstauchung": 1.0,
+			"drehung_grad": 0.0,
+			"massstab_quelle": "Massstab = Heimatbasis-Faktor mal K",
+			"footprint_quelle": {
+				"datei": "data/visual/structure_model_overrides.json",
+				"eintrag": "treibstofftank",
+				"art": "block_rects (Vereinigung) relativ zur Modellmitte, mal K",
+				"anker": [
+					26.7,
+					12.124355653
+				],
+				"anker_versatz": [
+					0.0,
+					0.0,
+					-0.97
+				]
+			},
+			"sperrt_im_editor": true,
+			"sichtsperre_im_editor": true,
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Spiel (Heimatbasis): block_rects aus structure_model_overrides.json.",
+			"hoehe_m": 3.0,
+			"hoehe_soll_m": [
+				2.5,
+				4.0
+			],
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 4128,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "GLB-Indizes/3 (Python), Godot-Pruefer vergleicht"
+			}
+		},
+		{
+			"id": "basis_frachtaufzug_01",
+			"anzeige": "Frachtaufzug",
+			"gruppe": "gebaeude",
+			"weg": "Gebaeudekatalog (data/frontier_building_visual_catalog.json, building_layout_authoring.gd)",
+			"modell": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb",
+			"szene": "res://scenes/terrain/editor_e4/basis_frachtaufzug_01.tscn",
+			"massstab_einheiten_je_modellmeter": 0.2181,
+			"hoehenstauchung": 1.0,
+			"drehung_grad": 0.0,
+			"massstab_quelle": "Massstab wie der Frachtaufzug in den Aussenposten (0,75 mal Figurverhaeltnis)",
+			"footprint_quelle": {
+				"datei": "data/visual/structure_model_overrides.json",
+				"eintrag": "frachtaufzug",
+				"art": "block_rects (Vereinigung) relativ zur Modellmitte, mal K",
+				"anker": [
+					39.0,
+					19.05255888325765
+				],
+				"anker_versatz": [
+					0.0,
+					0.0,
+					0.0
+				]
+			},
+			"sperrt_im_editor": true,
+			"sichtsperre_im_editor": true,
+			"sperrt_im_spiel": true,
+			"sperre_hinweis": "Spiel (Heimatbasis): block_rects aus structure_model_overrides.json.",
+			"hoehe_m": 1.69,
+			"hoehe_soll_m": [
+				1.2,
+				2.5
+			],
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 9270,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "GLB-Indizes/3 (Python), Godot-Pruefer vergleicht"
+			}
+		},
+		{
+			"id": "e4_landepad_klein",
+			"anzeige": "Landepad klein",
+			"gruppe": "space_station",
+			"weg": "Objekt-Kachel (data/terrain_3d_asset_mapping.json, Szene mit frontier_outpost_pad.gd)",
+			"modell": null,
+			"szene": "res://scenes/terrain/editor_e4/e4_landepad_klein.tscn",
+			"massstab_quelle": "outpost_structure_models.json extras kind \"pad\": size [3.4, 4.2], deck_top 0.03, designation \"PAD 01\"",
+			"groesse_einheiten": [
+				3.4,
+				4.2
+			],
+			"deck_hoehe_einheiten": 0.03,
+			"footprint_quelle": {
+				"datei": "data/visual/outpost_structure_models.json",
+				"eintrag": "*_pad (kind pad)",
+				"art": "size"
+			},
+			"sperrt_im_editor": false,
+			"sichtsperre_im_editor": false,
+			"sperrt_im_spiel": false,
+			"sperre_hinweis": "Landepad ist im Spiel begehbar (Darstellung, deck_top 0,03). Einfeld-Objekt: die Pad-Flaeche ragt ueber das Feld hinaus, nur das Feld traegt die Werte.",
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 410,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "prozedural (frontier_outpost_pad.gd), im Godot-Pruefer gezaehlt"
+			}
+		},
+		{
+			"id": "bodenstation_solaranlage_01",
+			"anzeige": "Solaranlage",
+			"gruppe": "bodenstationen",
+			"weg": "Objekt-Kachel (data/terrain_3d_asset_mapping.json)",
+			"modell": "res://Assets/curated/windbruch_kit_20261114/wb_solar_array.glb",
+			"szene": null,
+			"massstab_quelle": "Kit-Handbuch: 1,0 = ein Hexfeld, Person 0,6; in den Karten mit scale 1 gesetzt (kit_manifest.json)",
+			"massstab_einheiten_je_modellmeter": null,
+			"footprint_quelle": {
+				"art": "Einfeld-Objekt wie die anderen Deckungs-/Fracht-Objekte"
+			},
+			"sperrt_im_editor": true,
+			"sichtsperre_im_editor": false,
+			"sperrt_im_spiel": true,
+			"deckungswert": 45,
+			"sperre_hinweis": "Einfeld-Objekt, nicht begehbar; Deckungsstufe wie die vorhandenen Eintraege (>=70 voll, 45 halb).",
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 600,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "kit_manifest.json und Python-Zaehlung"
+			}
+		},
+		{
+			"id": "bodenstation_tankpaar_01",
+			"anzeige": "Tankpaar",
+			"gruppe": "bodenstationen",
+			"weg": "Objekt-Kachel (data/terrain_3d_asset_mapping.json)",
+			"modell": "res://Assets/curated/freihafen_kit_20261114/fh_tank_pair.glb",
+			"szene": null,
+			"massstab_quelle": "Kit-Handbuch: 1,0 = ein Hexfeld, Person 0,6; in den Karten mit scale 1 gesetzt (kit_manifest.json)",
+			"massstab_einheiten_je_modellmeter": null,
+			"footprint_quelle": {
+				"art": "Einfeld-Objekt wie die anderen Deckungs-/Fracht-Objekte"
+			},
+			"sperrt_im_editor": true,
+			"sichtsperre_im_editor": true,
+			"sperrt_im_spiel": true,
+			"deckungswert": 70,
+			"sperre_hinweis": "Einfeld-Objekt, nicht begehbar; Deckungsstufe wie die vorhandenen Eintraege (>=70 voll, 45 halb).",
+			"poly_budget_hint": {
+				"soll": null,
+				"ist": 1068,
+				"quelle_soll": "Vorschlaege-2026-11-27-1-Grafik.md nicht im Repo gefunden",
+				"quelle_ist": "kit_manifest.json und Python-Zaehlung"
+			}
+		}
+	],
+	"bodenkacheln": {
+		"entscheidung": "Keine Palette-Eintraege. Im Spiel sind die Kacheln weder Oberflaeche noch Objekt, sondern Shader-Texturen (shaders/terrain/frontier_ground.gdshader, Zuordnung in scripts/terrain/frontier_art_profile.gd GROUND_TILE_FILES); welche Kachel erscheint, haengt von Oberflaechenart, Hoehe und Strasse ab. Ein zweiter Weg (Kachel pro Feld) waere eine Doppelung.",
+		"ordner": "res://art/ground_tiles_20261124/",
+		"ohne": [
+			"boden_02 (comicartig, nur 512 px, bleibt bewusst draussen)"
+		],
+		"kacheln": [
+			{
+				"datei": "boden_01_fels_dunkelrot.png",
+				"uniform": "ground_tex_rock",
+				"wirkt_bei": "Fels (Hang/Erhoehung), Editor und Heimatbasis",
+				"im_editor_sichtbar": true
+			},
+			{
+				"datei": "boden_03_basis_betonplatten.png",
+				"uniform": "ground_tex_base",
+				"wirkt_bei": "Heimatbasis-Boden, im Code abgeschaltet (GROUND_BASE_OWN_TEXTURE = false)",
+				"im_editor_sichtbar": false
+			},
+			{
+				"datei": "boden_04_canyon_geschichtet.png",
+				"uniform": "ground_tex_rock_canyon",
+				"wirkt_bei": "Fels auf Erhoehungen, nur Einsatz-Stimmung (mission_variation > 0)",
+				"im_editor_sichtbar": false
+			},
+			{
+				"datei": "boden_05_sandstein_hell.png",
+				"uniform": "ground_tex_rock_light",
+				"wirkt_bei": "helle Sandsteinflecken auf Fels, nur Einsatz-Stimmung",
+				"im_editor_sichtbar": false
+			},
+			{
+				"datei": "boden_06_lehm_rissig_rost.png",
+				"uniform": "ground_tex_clay",
+				"wirkt_bei": "Lehmflecken auf Normalboden (Flecken-Rauschen)",
+				"im_editor_sichtbar": true
+			},
+			{
+				"datei": "boden_07_staub_orange_kiesel.png",
+				"uniform": "ground_tex_sand",
+				"wirkt_bei": "Sand, nur Einsatz-Stimmung",
+				"im_editor_sichtbar": false
+			},
+			{
+				"datei": "boden_08_bodenplatten_graubraun.png",
+				"uniform": "ground_tex_paving",
+				"wirkt_bei": "Strasse / befestigter Boden",
+				"im_editor_sichtbar": true
+			},
+			{
+				"datei": "boden_09_fels_rot_geroell.png",
+				"uniform": "ground_tex_gravel",
+				"wirkt_bei": "Geroellflecken auf Normalboden",
+				"im_editor_sichtbar": true
+			},
+			{
+				"datei": "boden_10_staub_rot_grauplatten.png",
+				"uniform": "ground_tex_paving_edge",
+				"wirkt_bei": "staubiger Wegrand zwischen Boden und Strasse, nur Einsatz-Stimmung",
+				"im_editor_sichtbar": false
+			},
+			{
+				"datei": "boden_11_fels_rot_ruhig.png",
+				"uniform": "ground_tex_normal",
+				"wirkt_bei": "Normalboden (Grundkachel)",
+				"im_editor_sichtbar": true
+			}
+		],
+		"editor_hinweis": "Wunsch: in der Palette bei den Boden-Eintraegen zeigen, welche Kachel eine Oberflaeche bekommt (siehe e4_verdrahtung.md). Datenfeld: kacheln[].wirkt_bei."
+	},
+	"deckung": {
+		"vorhanden": {
+			"aussenposten_barriere_01": 45,
+			"aussenposten_schrotthaufen_01": 45,
+			"aussenposten_kistenstapel_01": 70,
+			"aussenposten_fass_01": 45
+		},
+		"spaeter": [
+			"Sandsaecke",
+			"Schutzwand"
+		],
+		"hinweis": "Sandsaecke und Schutzwand gibt es als Modell noch nicht. Deckungsstufen wie im Code: >= 70 voll, 35 bis 69 teilweise."
+	},
+	"bodenstationen": {
+		"vorhanden": [
+			"bodenstation_solaranlage_01",
+			"bodenstation_tankpaar_01"
+		],
+		"fehlend": [
+			"Solarpaneel-Reihe mit Standfuss (Tripo baut nur das Gestell, siehe paket01 kit_manifest.json, offen)",
+			"freistehender Tank mit Standfuss einzeln (nur das Paar fh_tank_pair und der liegende Drucktank vorhanden)"
+		],
+		"hinweis": "Vorhandene Kit-Modelle aus den Kartenausstattungen (windbruch_kit, freihafen_kit), Aussehen nur an Massen und Namen beurteilt, nicht im Bild gesehen."
+	}
+}

@@ -39,7 +39,7 @@ func _test_palette_browser_layout() -> void:
 	var editor = MAP_EDITOR_SCENE.instantiate()
 	root.add_child(editor)
 	await _wait_frames(14)
-	editor.call("_on_palette_group_button_pressed", "fahrzeuge")
+	editor.call("_on_palette_group_button_pressed", "deckung")
 	await _wait_frames(2)
 	var snapshot: Dictionary = Dictionary(editor.call("get_map_editor_usability_snapshot", false))
 	var palette: Dictionary = Dictionary(snapshot.get("palette", {}))
@@ -57,12 +57,13 @@ func _test_palette_browser_layout() -> void:
 	_assert(int(palette.get("asset_list_max_columns", 0)) >= 2, "Asset list uses at least two columns")
 	_assert(int(palette.get("asset_list_fixed_column_width", 0)) >= 180, "Asset columns have enough width for labels")
 	_assert(asset_list_min_size.y >= 540.0, "Asset list gets the main vertical space")
-	_assert(String(palette.get("active_group", "")) == "fahrzeuge", "Vehicle group remains selectable")
-	_assert(bool(palette.get("visible_types_use_catalog_previews", false)), "Vehicle browser uses real catalog previews")
-	_assert(int(palette.get("generated_preview_icon_count", 99)) == 0, "Vehicle browser has no generated placeholder previews")
+	# Editor E1: Die Gruppe Fahrzeuge gibt es nicht mehr; der Speeder liegt in der Gruppe Deckung.
+	_assert(String(palette.get("active_group", "")) == "deckung", "Cover group remains selectable")
+	_assert(bool(palette.get("visible_types_use_catalog_previews", false)), "Cover browser uses real catalog previews")
+	_assert(int(palette.get("generated_preview_icon_count", 99)) == 0, "Cover browser has no generated placeholder previews")
 	var visible_ids: PackedStringArray = PackedStringArray(palette.get("visible_type_ids", PackedStringArray()))
-	_assert(visible_ids.has("fahrzeug_speeder_b_ne") or visible_ids.has("fahrzeug_speeder_b_se"), "Vehicle browser still exposes vehicle assets")
-	var legacy_group_button := editor.get_node_or_null("UI/PalettePanel/Margin/VBox/PaletteGroups/PaletteGroup_fahrzeuge") as Button
+	_assert(visible_ids.has("fahrzeug_speeder_b_se"), "Cover browser still exposes the speeder asset")
+	var legacy_group_button := editor.get_node_or_null("UI/PalettePanel/Margin/VBox/PaletteGroups/PaletteGroup_deckung") as Button
 	_assert(legacy_group_button != null, "Legacy palette group path remains available for older tests")
 	editor.call("_on_palette_group_button_pressed", "gebaeude")
 	await _wait_frames(2)

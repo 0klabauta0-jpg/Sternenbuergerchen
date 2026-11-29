@@ -1,0 +1,56 @@
+extends RefCounted
+## Editor E2 (28.11.2026): welche gesetzten Objekte die 3D-Ansicht zeichnet.
+##  - Blut (Blutfleck, Schleifspur): nur, wenn der Schalter "Blut anzeigen" an ist (Standard an; Einstellungsdatei, Schlüssel show_blood).
+##    Patronenhülsen bleiben immer.
+##  - Startpunkte der Gegnergruppen, Vorkommen-Anker und Auftragsmarker sind nur im Editor sichtbar, nicht im Einsatz
+##    (im Einsatz zeichnen Gegner, das Vorkommen und die Marker ihre eigenen Darstellungen).
+## Reine Optik: keine Spielwirkung, keine Sichtsperre; die Kacheln sind begehbar und ohne Deckung.
+
+const SETTINGS_SCRIPT: GDScript = preload("res://scripts/ui/game_settings_contract.gd")
+
+const BLOOD_TYPE_IDS: PackedStringArray = ["e2_blut_fleck", "e2_blut_schleif"]
+const EDITOR_ONLY_TYPE_IDS: PackedStringArray = ["e2_gegnergruppe", "e2_vorkommen"]
+const EDITOR_ONLY_PREFIXES: PackedStringArray = ["e2_marker_"]
+
+## Für Prüfläufe: -1 = Einstellungsdatei lesen, 0 = Blut aus, 1 = Blut an.
+static var blood_override: int = -1
+
+
+static func is_blood(type_id: String) -> bool:
+	return BLOOD_TYPE_IDS.has(type_id.strip_edges().to_lower())
+
+
+static func is_editor_only(type_id: String) -> bool:
+	var normalized: String = type_id.strip_edges().to_lower()
+	if EDITOR_ONLY_TYPE_IDS.has(normalized):
+		return true
+	for prefix in EDITOR_ONLY_PREFIXES:
+		if normalized.begins_with(prefix):
+			return true
+	return false
+
+
+static func show_blood() -> bool:
+	if blood_override >= 0:
+		return blood_override == 1
+	return bool(SETTINGS_SCRIPT.call("load_show_blood"))
+
+
+## true = die 3D-Ansicht zeichnet dieses Objekt nicht. view = die Ansicht (Mission oder Editor).
+static func skip_visual(object_type_id: String, view: Node) -> bool:
+	var type_id: String = object_type_id.strip_edges().to_lower()
+	if not type_id.begins_with("e2_"):
+		return false
+	if is_blood(type_id) and not show_blood():
+		return true
+	if is_editor_only(type_id) and _is_mission_view(view):
+		return true
+	return false
+
+
+## Die Einsatzszene hat neben der Ansicht den Knoten MissionSetup; im Karteneditor gibt es ihn nicht.
+static func _is_mission_view(view: Node) -> bool:
+	if view == null or not is_instance_valid(view):
+		return false
+	var parent: Node = view.get_parent()
+	return parent != null and parent.get_node_or_null("MissionSetup") != null

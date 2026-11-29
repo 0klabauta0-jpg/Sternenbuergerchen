@@ -460,6 +460,8 @@ func _validate_enemy_groups(terrain_map_data, errors: PackedStringArray) -> Pack
 			var accuracy_ok: bool = (typeof(accuracy) == TYPE_INT or typeof(accuracy) == TYPE_FLOAT) and is_finite(float(accuracy)) and float(accuracy) >= 0.0 and float(accuracy) <= 1.0
 			if not accuracy_ok:
 				errors.append("enemy_groups[%d].skill_accuracy must be a number from 0 to 1" % group_index)
+		if group.has("armor_id") and not (typeof(group.get("armor_id")) == TYPE_STRING and ["light", "medium", "heavy"].has(String(group.get("armor_id")))):
+			errors.append("enemy_groups[%d].armor_id must be light, medium or heavy" % group_index)
 		var enemy_ids: Array = Array(group.get("enemy_ids", []))
 		if enemy_ids.is_empty():
 			errors.append("enemy_groups[%d].enemy_ids needs at least one enemy id" % group_index)
@@ -536,6 +538,88 @@ func get_interaction_grants(interaction_id: String, roll_seed: int = -1) -> Arra
 	return result
 
 
+## Editor E2: Waren eines Haendlers (Rohfeld trade_goods am Interaktionspunkt): [{item_id, stock, sell_price}].
+## Gleiche Felder wie ein Eintrag unter "locations" in data/singleplayer/commodity_market.json (sell_price + stock = der Haendler verkauft).
+func get_interaction_trade_goods(interaction_id: String) -> Array:
+	var result: Array = []
+	for point_variant in Array(vertical_slice.get("interaction_points", [])):
+		if typeof(point_variant) != TYPE_DICTIONARY or String(Dictionary(point_variant).get("interaction_id", "")) != interaction_id:
+			continue
+		var errors: PackedStringArray = PackedStringArray()
+		_validate_trade_goods(Dictionary(point_variant), "interaction_points[%s]" % interaction_id, errors)
+		if not errors.is_empty():
+			return []
+		for entry_variant in Array(Dictionary(point_variant).get("trade_goods", [])):
+			var entry: Dictionary = Dictionary(entry_variant)
+			result.append({"item_id": String(entry.get("item_id", "")).strip_edges(), "stock": int(entry.get("stock", 0)), "sell_price": int(entry.get("sell_price", 0))})
+	return result
+
+
+## Editor E2: Vorkommen, die das Szenario selbst mitbringt (vertical_slice.resource_sites, Liste). Gleiche Felder wie ein Eintrag
+## in data/singleplayer/location_resources.json: id, name, item_id, quantity, required_tool, duration_seconds, radius_world,
+## discovery_radius_world, grid [x, y], kind (ore|wreck). Rueckgabe id -> Eintrag; ungueltige Eintraege fehlen (validate() meldet sie).
+func get_resource_sites() -> Dictionary:
+	var result: Dictionary = {}
+	for site_variant in Array(vertical_slice.get("resource_sites", [])):
+		var errors: PackedStringArray = PackedStringArray()
+		_validate_resource_site(site_variant, "resource_sites", errors)
+		if errors.is_empty():
+			var site: Dictionary = Dictionary(site_variant).duplicate(true)
+			result[String(site.get("id", ""))] = site
+	return result
+
+
+func _validate_trade_goods(point: Dictionary, label: String, errors: PackedStringArray) -> void:
+	if not point.has("trade_goods"):
+		return
+	if not (point.get("trade_goods") is Array) or Array(point.get("trade_goods")).is_empty():
+		errors.append("%s.trade_goods must be a non-empty list of {item_id, stock, sell_price}" % label)
+		return
+	var inventory_contract: GDScript = load("res://scripts/mission/inventory_transfer_contract.gd")
+	var index: int = 0
+	for entry_variant in Array(point.get("trade_goods")):
+		if typeof(entry_variant) != TYPE_DICTIONARY:
+			errors.append("%s.trade_goods[%d] must be an object" % [label, index])
+		else:
+			var entry: Dictionary = Dictionary(entry_variant)
+			var item_id: String = String(entry.get("item_id", "")).strip_edges() if typeof(entry.get("item_id", null)) == TYPE_STRING else ""
+			if item_id.is_empty() or not bool(inventory_contract.call("known", item_id)):
+				errors.append("%s.trade_goods[%d].item_id is not a known item" % [label, index])
+			for number_key in ["stock", "sell_price"]:
+				var number: Variant = entry.get(number_key, null)
+				var number_ok: bool = (typeof(number) == TYPE_INT or typeof(number) == TYPE_FLOAT) and is_finite(float(number)) and float(number) >= 0.0 and float(number) == floorf(float(number))
+				if not number_ok:
+					errors.append("%s.trade_goods[%d].%s must be a whole number >= 0" % [label, index, number_key])
+		index += 1
+
+
+func _validate_resource_site(site_variant: Variant, label: String, errors: PackedStringArray) -> void:
+	if typeof(site_variant) != TYPE_DICTIONARY:
+		errors.append("%s entries must be objects" % label)
+		return
+	var site: Dictionary = Dictionary(site_variant)
+	var site_id: String = String(site.get("id", "")).strip_edges() if typeof(site.get("id", null)) == TYPE_STRING else ""
+	if site_id.is_empty():
+		errors.append("%s entry needs an id" % label)
+	var item_id: String = String(site.get("item_id", "")).strip_edges() if typeof(site.get("item_id", null)) == TYPE_STRING else ""
+	if item_id.is_empty() or not bool(load("res://scripts/mission/inventory_transfer_contract.gd").call("known", item_id)):
+		errors.append("%s[%s].item_id is not a known item" % [label, site_id])
+	var quantity: Variant = site.get("quantity", null)
+	if not ((typeof(quantity) == TYPE_INT or typeof(quantity) == TYPE_FLOAT) and is_finite(float(quantity)) and float(quantity) >= 1.0 and float(quantity) == floorf(float(quantity))):
+		errors.append("%s[%s].quantity must be a whole number >= 1" % [label, site_id])
+	var grid: Variant = site.get("grid", null)
+	if not (grid is Array and Array(grid).size() == 2 and typeof(Array(grid)[0]) in [TYPE_INT, TYPE_FLOAT] and typeof(Array(grid)[1]) in [TYPE_INT, TYPE_FLOAT]):
+		errors.append("%s[%s].grid must be [x, y]" % [label, site_id])
+	if not ["ore", "wreck"].has(String(site.get("kind", ""))):
+		errors.append("%s[%s].kind must be ore or wreck" % [label, site_id])
+	if String(site.get("required_tool", "")).strip_edges().is_empty():
+		errors.append("%s[%s].required_tool is required" % [label, site_id])
+	for positive_key in ["duration_seconds", "radius_world", "discovery_radius_world"]:
+		var number: Variant = site.get(positive_key, null)
+		if not ((typeof(number) == TYPE_INT or typeof(number) == TYPE_FLOAT) and is_finite(float(number)) and float(number) > 0.0):
+			errors.append("%s[%s].%s must be a number > 0" % [label, site_id, positive_key])
+
+
 ## Welche Option eines Zufallsfunds (grants_pool) zu einem Startwert gehoert; fest und wiederholbar.
 static func pool_index(roll_seed: int, size: int) -> int:
 	var rng := RandomNumberGenerator.new()
@@ -583,6 +667,19 @@ func _validate_interaction_points(terrain_map_data, errors: PackedStringArray) -
 		if typeof(point_variant) == TYPE_DICTIONARY:
 			var point: Dictionary = Dictionary(point_variant)
 			_validate_grants_items(point, "interaction_points[%s]" % String(point.get("interaction_id", "?")), errors)
+			_validate_trade_goods(point, "interaction_points[%s]" % String(point.get("interaction_id", "?")), errors)
+	if vertical_slice.has("resource_sites"):
+		if not (vertical_slice.get("resource_sites") is Array):
+			errors.append("vertical_slice.resource_sites must be a list")
+		else:
+			var seen_site_ids: Dictionary = {}
+			for site_variant in Array(vertical_slice.get("resource_sites")):
+				_validate_resource_site(site_variant, "vertical_slice.resource_sites", errors)
+				if typeof(site_variant) == TYPE_DICTIONARY:
+					var site_id: String = String(Dictionary(site_variant).get("id", ""))
+					if seen_site_ids.has(site_id):
+						errors.append("vertical_slice.resource_sites id is duplicated: %s" % site_id)
+					seen_site_ids[site_id] = true
 	var bindings: Array = get_interaction_points()
 	if bindings.is_empty():
 		return
@@ -670,6 +767,9 @@ func _coerce_enemy_groups(value: Variant) -> Array:
 		if group_dict.has("skill_accuracy"):
 			# Rohwert behalten: die Validierung lehnt Nicht-Zahlen und Werte ausserhalb 0..1 ab.
 			group["skill_accuracy"] = group_dict.get("skill_accuracy")
+		if group_dict.has("armor_id"):
+			# Editor E2: Ruestung der Gruppe (light/medium/heavy). Rohwert behalten, die Validierung prueft ihn.
+			group["armor_id"] = group_dict.get("armor_id")
 		var group_notes: PackedStringArray = _coerce_notes(group_dict.get("notes", []))
 		if not group_notes.is_empty():
 			group["notes"] = Array(group_notes)
@@ -934,7 +1034,7 @@ func _serialize_enemy_groups() -> Array:
 			"team_id": String(group.get("team_id", DEFAULT_TEAM_ID)),
 			"enemy_ids": Array(_coerce_string_array(group.get("enemy_ids", []))),
 		}
-		for optional_key in ["display_name", "spawn_marker_id", "notes", "skill_accuracy"]:
+		for optional_key in ["display_name", "spawn_marker_id", "notes", "skill_accuracy", "armor_id"]:
 			if group.has(optional_key):
 				serialized_group[optional_key] = group.get(optional_key)
 		if group.has("spawn_position"):

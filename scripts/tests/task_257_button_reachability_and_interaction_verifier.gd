@@ -130,15 +130,15 @@ func _test_map_editor_buttons() -> void:
 		return
 	await _wait_frames(4)
 	_check_required_controls("map_editor", editor, [
-		_button_spec("BrushButton", "UI/TopBar/Margin/HBox/BrushButton", [], "enabled", "required", {"reason": "brush state is read directly during map input"}),
-		_control_spec("BrushSizeOptionButton", "UI/TopBar/Margin/HBox/BrushSizeOptionButton", [], "enabled", "required", {"reason": "brush size is read directly during paint input"}),
+		_button_spec("BrushButton", "UI/ToolBar/Margin/HBox/ToolButton_setzen", [], "enabled", "required", {"reason": "brush state is read directly during map input"}),
+		_control_spec("BrushSizeOptionButton", "UI/ToolBar/Margin/HBox/Options/BrushSizeOptionButton", [], "enabled", "contextual_hidden_ok", {"reason": "brush size is shown only for brush, eraser, surface and height tools"}),
 		_button_spec("UndoButton", "UI/TopBar/Margin/HBox/UndoButton", ["pressed"], "conditional", "required", {"reason": "enabled only with undo state"}),
 		_button_spec("NewMapButton", "UI/TopBar/Margin/HBox/NewMapButton", ["pressed"], "enabled", "required"),
 		_button_spec("LoadButton", "UI/TopBar/Margin/HBox/LoadButton", ["pressed"], "enabled", "required"),
 		_button_spec("SaveButton", "UI/TopBar/Margin/HBox/SaveButton", ["pressed"], "conditional", "required", {"reason": "enabled depends on dirty/save state"}),
-		_control_spec("HeightSpinBox", "UI/PropertyPanel/Margin/VBox/HeightRow/HeightSpinBox", ["value_changed"], "enabled", "required"),
-		_control_spec("EdgeTypeOptionButton", "UI/PropertyPanel/Margin/VBox/EdgeTypeRow/EdgeTypeOptionButton", ["item_selected"], "conditional", "required", {"reason": "enabled after a tile selection"}),
-		_control_spec("SurfaceOptionButton", "UI/PropertyPanel/Margin/VBox/SurfaceRow/SurfaceOptionButton", ["item_selected"], "conditional", "required", {"reason": "enabled after a tile selection"}),
+		_control_spec("HeightSpinBox", "UI/ObjectPanel/Scroll/VBox/HeightRow/HeightSpinBox", ["value_changed"], "enabled", "required"),
+		_control_spec("EdgeTypeOptionButton", "UI/ObjectPanel/Scroll/VBox/DetailsBox/EdgeTypeRow/EdgeTypeOptionButton", ["item_selected"], "conditional", "contextual_hidden_ok", {"reason": "enabled after a tile selection"}),
+		_control_spec("SurfaceOptionButton", "UI/ObjectPanel/Scroll/VBox/DetailsBox/SurfaceRow/SurfaceOptionButton", ["item_selected"], "conditional", "contextual_hidden_ok", {"reason": "enabled after a tile selection"}),
 		_button_spec("SpawnAlphaButton", "UI/PropertyPanel/Margin/VBox/SpawnAlphaRow/SpawnAlphaButton", ["pressed"], "enabled", "contextual_hidden_ok", {"reason": "marker rows are visible in marker-authoring context"}),
 		_button_spec("SpawnBravoButton", "UI/PropertyPanel/Margin/VBox/SpawnBravoRow/SpawnBravoButton", ["pressed"], "enabled", "contextual_hidden_ok", {"reason": "marker rows are visible in marker-authoring context"}),
 		_button_spec("ObjectivePointButton", "UI/PropertyPanel/Margin/VBox/ObjectivePointRow/ObjectivePointButton", ["pressed"], "enabled", "contextual_hidden_ok", {"reason": "marker rows are visible in marker-authoring context"}),

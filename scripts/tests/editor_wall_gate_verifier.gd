@@ -35,9 +35,14 @@ func _run() -> void:
 	var planned: Dictionary = GATE.plan(map,path,Callable(_editor,"_building_owns_grid"))
 	_check(planned.get("ok",false) and _state() == initial,"pure plan selects two interior door cells without authoring mutations")
 	if not planned.get("ok",false): await _finish_editor(); return
-	var tool: Button = _editor.find_child("BuilderTool_wallgate",true,false)
-	_check(tool != null and tool.text == "M+T" and tool.is_visible_in_tree(),"actual builder rail exposes M+T beside existing wall tool")
-	tool.pressed.emit()
+	var network_option: OptionButton = _editor.find_child("NetworkKindOption",true,false)
+	var gate_index := -1
+	for option_index in range(network_option.item_count if network_option != null else 0):
+		if String(network_option.get_item_metadata(option_index)) == "wall_gate": gate_index = option_index
+	_editor.activate_tool_bar_tool("setzen")
+	_check(network_option != null and gate_index >= 0 and network_option.get_item_text(gate_index) == "Mauer mit Tor" and network_option.is_visible_in_tree(),"Werkzeugleiste bietet Linie: Mauer mit Tor neben Mauer")
+	network_option.select(gate_index)
+	network_option.item_selected.emit(gate_index)
 	_check(_editor.get("_network_tool_kind") == "wall_gate", "actual tool action selects the existing network-drag input path")
 	_check(_editor._begin_network_drag_at_world_position(map.get_tile_at_grid(start).world_position),"actual drag begins on map")
 	_check(_editor._update_network_drag_preview_at_world_position(map.get_tile_at_grid(end).world_position),"actual drag preview reaches endpoint")

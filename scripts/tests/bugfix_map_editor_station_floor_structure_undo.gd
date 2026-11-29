@@ -83,9 +83,9 @@ func _test_editor_palette_undo_and_bounds() -> void:
 	await _wait_frames(1)
 	_assert(_palette_icon_has_shape(editor, "station_wall"), "Station wall palette icon is a shaped preview, not a flat color square")
 	_assert(_palette_icon_has_shape(editor, "station_floor_panel"), "Station floor palette icon is a shaped preview")
-	editor.call("_on_palette_group_button_pressed", "technik")
+	# Editor E1: Die Gruppe Technik gibt es nicht mehr; der Generator liegt in der Gruppe Station.
 	await _wait_frames(1)
-	_assert(_palette_icon_fills_preview(editor, "technik_generator_ne"), "Generator palette thumbnail crops transparent margins")
+	_assert(_palette_icon_fills_preview(editor, "aussenposten_generator_01"), "Generator palette thumbnail crops transparent margins")
 
 	var map_data = editor.get("_terrain_map_data")
 	map_data.call("set_map_name", "Ground Map Scenario 1")

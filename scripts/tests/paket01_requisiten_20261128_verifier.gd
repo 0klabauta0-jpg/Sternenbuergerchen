@@ -48,9 +48,9 @@ func _run() -> void:
 	var group_found := false
 	if catalog != null:
 		for group in catalog.get_palette_groups():
-			if String(Dictionary(group).get("group_id", "")) == "aussenposten":
+			if String(Dictionary(group).get("group_id", "")) == "kisten_fracht":
 				group_found = true
-	check(group_found, "Palettengruppe aussenposten vorhanden")
+	check(group_found, "Palettengruppe Kisten und Fracht vorhanden (Editor E1: die Gruppe aussenposten ist aufgeteilt)")
 	for type_id in PROPS.keys():
 		_check_prop(catalog, mapping, String(type_id), PROPS[type_id])
 	print("PAKET01_REQUISITEN passed=%d failed=%d" % [passed, failed])
@@ -62,7 +62,7 @@ func _check_prop(catalog, mapping: Dictionary, type_id: String, spec: Array) -> 
 		check(false, "%s im Kachelkatalog" % type_id)
 		return
 	check(catalog.is_object_layer_type(type_id), "%s liegt auf der Objekt-Ebene" % type_id)
-	check(String(catalog.get_type(type_id).get("palette_group", "")) == "aussenposten", "%s in Gruppe aussenposten" % type_id)
+	check(["kisten_fracht", "deckung", "space_station"].has(String(catalog.get_type(type_id).get("palette_group", ""))), "%s liegt in einer der neuen Gruppen (Kisten/Deckung/Station)" % type_id)
 	var tile = load("res://scripts/terrain/terrain_tile_data.gd").new()
 	var applied: bool = catalog.apply_type_to_tile(tile, type_id)
 	check(applied and String(tile.object_type_id) == type_id, "%s laesst sich auf eine Kachel setzen" % type_id)

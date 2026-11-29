@@ -1,0 +1,18 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://art/editor_e2_20261128/blut_schleif.png" id="1_tex"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_e2"]
+size = Vector2(1.6, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_e2"]
+transparency = 1
+shading_mode = 0
+albedo_texture = ExtResource("1_tex")
+
+[node name="E2BlutSchleif" type="Node3D"]
+
+[node name="Decal" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, 0)
+mesh = SubResource("PlaneMesh_e2")
+surface_material_override/0 = SubResource("StandardMaterial3D_e2")
