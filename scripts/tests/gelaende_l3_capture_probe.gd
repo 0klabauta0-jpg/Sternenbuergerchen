@@ -3,7 +3,8 @@ extends SceneTree
 ## Dateiname <stelle>_<zoom>_<SB_MEASURE_TAG>.png. Nur Bilder, aendert nichts am Spiel. Startet MIT Fenster (Wegwerf-APPDATA!):
 ##   godot_console.exe --path . --resolution 1280x720 -s res://scripts/tests/gelaende_l3_capture_probe.gd
 ## Umgebung: SB_GELAENDE_LANDSCHAFT=1/0, SB_L2_WOLKEN_STOP=1 (Wolken stehen), SB_L3_STAUB=0 (kein Staubrand),
-## SB_L3_STELLEN="gebaeude,satellite,befehl,..." (nur diese Aufnahmen), SB_L3_OHNE_EFFEKTE=1 (Gitter-/Nebel-Szenen ohne Auswahl).
+## SB_L3_STELLEN="gebaeude,satellite,befehl,..." (nur diese Aufnahmen), SB_L3_OHNE_EFFEKTE=1 (Gitter-/Nebel-Szenen ohne Auswahl),
+## SB_N2_KARTE_DATEI=<pfad> (andere Karte laden), SB_N2_ZOOM120=1 (Stelle satellite zusaetzlich bei Zoom 120).
 ## Aufnahmen: gebaeude (Zoom 9), satellite (34, 5,5), befehl (gewaehlte Einheit, Gitter, 6,5), befehl_weit (Zoom 20),
 ## taste (Taste H, Gitter und gesperrte Kanten ueberall, Zoom 12), requisite (Requisite auf Fels, 6), rampe (Figuren auf Rampe, 6),
 ## wandfuss (Geroell, 5,5), nebel (Nebel des Krieges, 12), pad (Landefeld mit Staubrand, 7).
@@ -239,7 +240,11 @@ func _run() -> void:
 	if wanted_text != "":
 		_wanted = PackedStringArray(wanted_text.split(",", false))
 	print("INFO schalter_env=", OS.get_environment("SB_GELAENDE_LANDSCHAFT"), " tag=", _tag)
-	var map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(MAP)
+	# Paket N2.1: SB_N2_KARTE_DATEI = andere Kartendatei (Kopie mit dem Entstufen-Vorschlag), die Repo-Karte bleibt unberuehrt.
+	var map_path := OS.get_environment("SB_N2_KARTE_DATEI").strip_edges()
+	if map_path == "":
+		map_path = MAP
+	var map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(map_path)
 	if map == null:
 		print("L3_CAPTURE_FAIL map")
 		quit(1)
@@ -262,6 +267,8 @@ func _run() -> void:
 	if _want("satellite"):
 		await _shoot(view, "satellite", 34.0, HEX.axial_to_plane(view.call("_world_to_grid_float", FOCUS_L0)))
 		await _shoot(view, "satellite", 5.5, HEX.axial_to_plane(view.call("_world_to_grid_float", FOCUS_L0)))
+		if OS.get_environment("SB_N2_ZOOM120").strip_edges() == "1":
+			await _shoot(view, "satellite", 120.0, HEX.axial_to_plane(view.call("_world_to_grid_float", FOCUS_L0)))
 	if _want("gebaeude"):
 		# Platzhalter-Figuren wie in der L1-Probe (acht Plaetze um die Gebaeudestelle), damit die Spalten vergleichbar sind.
 		var gfigs := Node3D.new()

@@ -89,6 +89,10 @@ var _flags := PackedByteArray()
 var _ramp := PackedByteArray()
 var _wall := PackedByteArray()
 var _hdiff := PackedByteArray()
+## Paket N2.1: wie _hdiff, aber ohne die gesperrten Seitenkanten von Rampenfeldern (Halbstufe). Nur fuer das Bild "Fels":
+## Die Seitenkanten eines 1 Feld breiten Rampenfeldes zaehlten im weichgezeichneten Bild als Fels und gaben der begehbaren
+## Rampe das Wandprofil. Wege, Sicht und der Rest rechnen weiter mit _hdiff/_wall.
+var _fhdiff := PackedByteArray()
 var _explicit := PackedByteArray()
 var _tiles: Array = []
 var _noise: FastNoiseLite
@@ -239,6 +243,8 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_wall.resize(count)
 	_hdiff = PackedByteArray()
 	_hdiff.resize(count)
+	_fhdiff = PackedByteArray()
+	_fhdiff.resize(count)
 	_explicit = PackedByteArray()
 	_explicit.resize(count)
 	_tiles = []
@@ -296,12 +302,18 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 				var bit: int = 1 << int(d)
 				var back: int = 1 << ((int(d) + 3) % 6)
 				_hdiff[i] |= bit
+				# Rampen-Halbschritt (Stufenunterschied 0,5), gesperrt = Seitenkante eines Rampenfeldes: nicht ins Bild "Fels".
+				var soft := exists_j and not passable and absf(s_i - s_j) < 0.75
+				if not soft:
+					_fhdiff[i] |= bit
 				height_edge_count += 1
 				if not passable:
 					_wall[i] |= bit
 					wall_edge_count += 1
 				if exists_j:
 					_hdiff[j] |= back
+					if not soft:
+						_fhdiff[j] |= back
 					if not passable:
 						_wall[j] |= back
 	bake_msec = float(Time.get_ticks_usec() - started) / 1000.0
@@ -554,7 +566,7 @@ func _build_region(chunk: Vector2i) -> Region:
 				levels[snappedf(s, 0.25)] = true
 			for entry: Array in table["edges"]:
 				var i := _index(bq + int(entry[0]), br + int(entry[1]))
-				if i < 0 or (_hdiff[i] & (1 << int(entry[2]))) == 0:
+				if i < 0 or (_fhdiff[i] & (1 << int(entry[2]))) == 0:
 					continue
 				any_hdiff = true
 				edge_idx.append(i)
@@ -842,7 +854,7 @@ func overview_sample(q: float, r: float, out: PackedFloat32Array) -> void:
 			s = _stand[i]
 			if (_flags[i] & F_FLAT) != 0:
 				flat += tw[e]
-			var hd: int = _hdiff[i]
+			var hd: int = _fhdiff[i]
 			if hd != 0:
 				var walls := 0
 				var edges := 0
