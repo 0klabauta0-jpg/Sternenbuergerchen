@@ -784,16 +784,17 @@ void fragment() {
 				float a2_top = plateau * smoothstep(0.78, 0.95, ln.y) * hk;
 				float a2_lum = mix(0.30, luma, 0.45);
 				vec3 a2_rock = vec3(a2_lum) * pow(a2_plateau_tint, vec3(tint_gamma)) * a2_plateau_brightness;
-				vec2 a2_p = ground_world_position.xz / a2_crack_cell;
-				vec3 a2_v = a2_voronoi(a2_p);
-				vec3 a2_vf = a2_voronoi(a2_p * 2.7 + vec2(13.0, 5.0));
-				float a2_aa = max(length(fwidth(a2_p)), 0.0005);
-				float a2_crack = 1.0 - smoothstep(0.012, 0.012 + a2_aa * 1.5, a2_v.y - a2_v.x);
-				float a2_fine = (1.0 - smoothstep(0.01, 0.01 + a2_aa * 3.0, a2_vf.y - a2_vf.x)) * smoothstep(0.35, 0.65, a2_vf.z);
-				a2_rock *= 0.90 + 0.20 * a2_v.z;
-				// Rand jeder Platte leicht dunkler (gerundete Plattenkante), Riss selbst dunkel.
-				a2_rock *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.22, a2_v.y - a2_v.x));
-				a2_rock *= 1.0 - a2_crack_strength * (1.0 - 0.5 * l2_calm) * max(a2_crack, a2_fine * 0.55 * (1.0 - l2_calm));
+				// Runde 7: kein Rissnetz mehr (wirkte wie getrocknete Erde). Die Schollen sind Geometrie (Plattenversatz im
+				// Hoehenfeld, Kanten als Stufe mit Licht/Schatten); hier nur rau-fleckige Oberflaeche, Staubflecken, Steinchen.
+				vec2 a2_tp = ground_world_position.xz;
+				float a2_rough = (broad_patch(a2_tp * 1.7 + vec2(3.0, 1.0)) - 0.5) * 0.16 + (broad_patch(a2_tp * 5.5) - 0.5) * 0.10 * detail_visibility(a2_tp * 5.5);
+				float a2_dust = smoothstep(0.50, 0.78, broad_patch(a2_tp * 0.21 + vec2(9.0, 2.0)));
+				float a2_stain = smoothstep(0.58, 0.82, broad_patch(a2_tp * 0.37 + vec2(1.0, 13.0)));
+				float a2_grit = smoothstep(0.82, 0.92, broad_patch(a2_tp * 9.0 + vec2(4.0, 4.0))) * detail_visibility(a2_tp * 9.0);
+				a2_rock *= 1.0 + a2_rough;
+				a2_rock = mix(a2_rock, a2_rock * pow(vec3(0.86, 0.74, 0.68), vec3(tint_gamma)), a2_stain * 0.45);
+				a2_rock = mix(a2_rock, pow(vec3(0.95, 0.74, 0.56), vec3(tint_gamma)) * a2_plateau_brightness * 0.75, a2_dust * 0.40);
+				a2_rock *= 1.0 - 0.30 * a2_grit;
 				final_albedo = mix(final_albedo, a2_rock, a2_top * 0.88 * a2s);
 				// Uebrige Hoehenaufhellung (Hang, Fuss der Platte) gedaempft wie bisher.
 				final_albedo *= 1.0 + 0.06 * plateau * hk * (1.0 - a2_top);
@@ -877,7 +878,10 @@ void fragment() {
 			float a2_bi = floor(a2_bt);
 			float a2_bf = fract(a2_bt);
 			vec3 a2_band = mix(a2_band_color(a2_bi), a2_band_color(a2_bi + 1.0), smoothstep(0.90, 1.0, a2_bf));
-			a2_band = max(vec3(0.2), vec3(1.0) + (a2_band - vec3(1.0)) * 1.6);
+			// Runde 7: die untersten zwei Baender (Hoehe bis ~1,5) hellbraun/ocker - niedrige Waende (bespielbare Hoehe)
+			// fielen sonst ganz in ein dunkelrotes Band und wirkten fremd.
+			a2_band = mix(vec3(1.10, 0.90, 0.70), a2_band, smoothstep(1.5, 2.5, a2_bt));
+			a2_band = max(vec3(0.2), vec3(1.0) + (a2_band - vec3(1.0)) * 1.3);   // R6 1,6 (bei hoher Wand zu grell)
 			a2_band *= 1.0 - 0.30 * (1.0 - smoothstep(0.0, 0.07, a2_bf)) * a2_wall_calm;
 			float a2_cap = smoothstep(0.86, 0.95, landscape_info.a) * a2_wall_calm;
 			a2_band = mix(a2_band, vec3(1.22, 1.08, 0.86), a2_cap * 0.85);
@@ -1041,7 +1045,7 @@ void fragment() {
 		float a2_av = 1.0 - smoothstep(-0.25, 0.15, dot(normalize(ground_world_normal), normalize(sun_direction_world)));
 		float a2_sh = a2_av * land_wall * min(a2_shade_side, 1.0);
 		float a2_l = dot(final_albedo, vec3(0.2126, 0.7152, 0.0722));
-		final_albedo = mix(final_albedo, mix(vec3(a2_l), final_albedo, 0.65) * 0.62, a2_sh);
+		final_albedo = mix(final_albedo, mix(vec3(a2_l), final_albedo, 0.65) * 0.50, a2_sh);   // R7: 0,62 -> 0,50
 	}
 	ALBEDO = final_albedo;
 	if (rock_strata) {

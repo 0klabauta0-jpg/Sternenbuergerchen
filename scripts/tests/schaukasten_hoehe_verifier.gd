@@ -232,6 +232,13 @@ func _run() -> void:
 		# A2 Runde 3: die aeusseren Ringe sind Halde (gezeichnet niedriger), gemessen wird nur der Kern des Massivs.
 		if inner and field.has_method("halde_ring") and int(field.halde_ring(cell)) > 0:
 			inner = false
+		# A2 Runde 7: die Oberkante ist absichtlich gebrochen und rund versetzt (bis ~0,5 Felder nach innen) - gemessen wird
+		# nur, wer auch keinen Haldennachbarn hat (erster Kernring ist Kantenzone).
+		if inner and field.has_method("halde_ring"):
+			for d in HEX.DIRECTIONS:
+				if int(field.halde_ring(cell + d)) > 0:
+					inner = false
+					break
 		if inner and field.height_at(center.x, center.y) < 2.7:
 			plateau_low += 1
 	_check(wall_edges > 20 and wall_open == 0, "Massiv: alle %d Kanten zum Boden sind Wandkanten (offen %d)" % [wall_edges, wall_open])

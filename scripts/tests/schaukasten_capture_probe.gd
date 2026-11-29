@@ -26,7 +26,7 @@ const SETTLE_FRAMES_MAX := 600
 const MAP := "res://maps/schaukasten_gelaende.json"
 const OUT_STANDARD := "C:/dev/SternenBuergerchen-builds/schaukasten-2026-11-29"
 const S2 := 1.4142135623730951
-const Z9_W := 22.0     # Runde 2/3: 24 (Zoom 9)
+const Z9_W := 21.2    # Runde 7 (Massiv hoeher); Runde 4-6: 22; Runde 2/3: 24 (Zoom 9)
 const Z9_SIZE := 14.0  # Runde 0-3: 9
 
 ## Figuren: id, Mannschaft, Ruestung, Bildraum (u, w)

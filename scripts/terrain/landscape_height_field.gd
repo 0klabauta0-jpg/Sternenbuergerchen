@@ -36,7 +36,7 @@ const ROW := 0.8660254037844386          # Abstand zweier Hexreihen = Hoehe eine
 const DX := 0.25                         # feines Raster: 4 Punkte je Feld in x
 const DZ := 0.21650635094610965          # und 4 Punkte je Hexreihe in z
 const CHUNK := 8                         # = GROUND_MULTIMESH_CHUNK_SIZE der Ansicht
-const REGION_MARGIN := 0.8               # Felder um das Ladestueck (Ring fuer Normalen + Verschiebung)
+const REGION_MARGIN := 1.8               # Felder um das Ladestueck (Ring fuer Normalen + Verschiebung; A2 R7: 0,8 -> 1,8 fuer Versatz/Glaettung am Massiv)
 const REGION_CACHE := 160
 
 ## Feste Regel
@@ -65,7 +65,13 @@ const ROCK_SHAPE := 0.15
 ## an den Zellgrenzen Kerben), die Wand bekommt Absaetze, oben liegt eine fast ebene Platte mit Plattenfugen.
 ## Fuer Massivfelder gibt es keine feste Regel (sie sind nicht begehbar).
 const F_MASSIF_MIN_LEVEL := 2.0
-const MASSIF_SCALE := 1.6
+const MASSIF_SCALE := 2.2              # Runde 7 (R1-R6 1,6): Wand etwa halb so hoch wie die Platte tief (Zielbild)
+## Runde 7: Kante am Massiv aus einem staerker geglaetteten Stufenbild (Mittel ueber 5 Punkte im Abstand MASSIF_BLUR):
+## die Sechseck-Zacken (Ringe im Abstand eines Feldes) verschwinden, Formen ab ~2 Feldern bleiben. Dazu ein grosser,
+## langsamer Versatz der Kante (runder, wulstiger Umriss mit wenigen grossen Vorspruengen).
+const MASSIF_BLUR := 0.55
+const MASSIF_WARP := 0.55
+const MASSIF_WARP_FREQ := 0.22
 ## Runde 4 (Stellschraube 1): Wand breiter fuer sichtbare Absaetze (R1 0,42, R2/R3 0,36), groessere Bloecke (R1-3 0,85),
 ## kaum Kerben (R1-3 0,16: Kante wirkte ausgefranst), zwei breite Absaetze statt drei schmaler (R1-3: 3 / 0,32).
 const MASSIF_WALL_MAX := 0.50           # Wandbreite im Kantenmass d (sonst WALL_MAX_WIDTH): Platz fuer Absaetze
@@ -73,10 +79,10 @@ const BREAK_FREQ := 0.50                # Zellen etwa 2 Felder
 const BREAK_AMP := 0.13                 # Versatz der Kante je Zelle (Kantenmass d)
 const NOTCH_AMP := 0.05                 # Kerbe an Zellgrenzen
 const NOTCH_WIDTH := 0.10               # Breite der Kerbe (Zellmass)
-const LEDGES := 2.0                     # Absaetze in der Wand
+const LEDGES := 3.0                     # Absaetze in der Wand (R4-R6 2; Runde 7 bei hoeherer Wand 3 kraeftige)
 const LEDGE_SHARE := 0.45               # Anteil eines Wandbandes, der fast waagerecht ist
 const PLATE_FREQ := 0.32                # Platten oben etwa 3 Felder
-const PLATE_STEP := 0.05                # Hoehenversatz je Platte (Fugen)
+const PLATE_STEP := 0.08               # Hoehenversatz je Platte (Runde 7: Schollen als sichtbare Stufen, R1-R6 0,05)
 const MASSIF_TOP_RELIEF := 0.25         # Anteil des Felsreliefs, der oben auf dem Massiv bleibt
 ## Paket A2 Stellschraube 3 (Runde 2): Schuttfuss. Hoeherer, breiterer Hangfuss am Massiv; dazu ein Bild "Schuttfuss"
 ## (je Feld 1 am Massiv, 0,55 im zweiten, 0,15 im dritten Ring, weich wie die Flaggenbilder) fuer Farbe und Rinnen im
@@ -89,7 +95,7 @@ const APRON_RINGS := [0.0, 1.0, 0.55, 0.15]   # Index = Abstand in Feldern zum n
 ## HALDE_SHARE[k] = gezeichnete Hoehe des Rings k+1 als Anteil zwischen Boden (tiefster Nicht-Massiv-Nachbar) und Massiv.
 ## Kanten Boden-Halde und Halde-Halde zaehlen im Bild "Fels" nicht als Wand (weicher Hang), nur Halde-Kern ist Wand.
 ## Ein Massiv braucht dafuer mindestens 2 + 2 * Ringe Felder Breite, sonst bleibt nur Halde.
-const HALDE_SHARE := [0.12, 0.32]       # Runde 6 (R3-R5 0,16/0,36): flacherer, hohlerer Auslauf
+const HALDE_SHARE := [0.08, 0.20]       # Runde 7 (R6 0,12/0,32 bei Massiv 1,6-fach): Halde gleich hoch, Wand hoeher
 const MASSIF_GULLY_CUT := 0.75          # Runde 3 (Stellschraube 1): Anteil der feinen Rillen, der am Massiv wegfaellt
 
 const F_EXISTS := 1
@@ -1025,15 +1031,19 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 	if amp > 0.0005 and n > 0:
 		wx += amp * _noise.get_noise_2d(x * 1.3 + 101.7, z * 1.3 - 33.1)
 		wz += amp * _noise.get_noise_2d(x * 1.3 - 57.3, z * 1.3 + 88.9)
+	# Paket A2: Anteil Massiv am Punkt (weich, aus dem groben Flaggenbild).
+	var mz := 0.0
+	if rg.has_massif:
+		mz = smoothstep(0.02, 0.25, rg.coarse(rg.c_massif, x, z))
+	if mz > 0.0 and n > 0:
+		# Runde 7: grosser, langsamer Versatz -> runder, wulstiger Umriss mit wenigen grossen Vorspruengen.
+		wx += mz * MASSIF_WARP * _noise.get_noise_2d(x * MASSIF_WARP_FREQ + 41.0, z * MASSIF_WARP_FREQ - 7.0)
+		wz += mz * MASSIF_WARP * _noise.get_noise_2d(x * MASSIF_WARP_FREQ - 13.0, z * MASSIF_WARP_FREQ + 29.0)
 	var h_lv := rg.base
 	var talus := 0.0
 	var foot := rg.base
 	var foot_w := 0.0
 	var fw2 := 0.0
-	# Paket A2: Anteil Massiv am Punkt (weich, aus dem groben Flaggenbild).
-	var mz := 0.0
-	if rg.has_massif:
-		mz = smoothstep(0.02, 0.25, rg.coarse(rg.c_massif, x, z))
 	if n > 0:
 		# Fels am unverschobenen Punkt reicht (spart eine zweite Abfrage; Fels ist weich und aendert sich langsam).
 		fw2 = fw
@@ -1057,7 +1067,14 @@ func eval_in(rg: Region, x: float, z: float, out: PackedFloat32Array, micro: boo
 		bs.resize(n)
 		var active := 0.0
 		for k in n:
-			var bk := clampf(rg.fine(rg.f_steps[k], wx, wz), 0.0, 1.0)
+			var field: PackedFloat32Array = rg.f_steps[k]
+			var bk := rg.fine(field, wx, wz)
+			if mz > 0.0:
+				# Runde 7: am Massiv staerker geglaettet (5 Punkte) - keine Sechseck-Zacken/Rippen.
+				var r := MASSIF_BLUR * mz
+				var blur := (bk + rg.fine(field, wx + r, wz) + rg.fine(field, wx - r, wz) + rg.fine(field, wx, wz + r) + rg.fine(field, wx, wz - r)) / 5.0
+				bk = blur
+			bk = clampf(bk, 0.0, 1.0)
 			bs[k] = bk
 			active += rg.step_size[k] * smoothstep(0.0, 0.06, bk) * (1.0 - smoothstep(0.86, 0.98, bk))
 		var delta := maxf(active * height_step, 0.01)
