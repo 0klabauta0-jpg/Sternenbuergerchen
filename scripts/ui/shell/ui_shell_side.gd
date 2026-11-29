@@ -144,30 +144,34 @@ func set_step(overline: String, title: String, steps: Array) -> void:
 	for entry: Variant in steps:
 		var text: String = ""
 		var done: bool = false
+		var plain: bool = false
 		if entry is Dictionary:
 			text = String((entry as Dictionary).get("text", ""))
 			done = bool((entry as Dictionary).get("done", false))
+			plain = bool((entry as Dictionary).get("plain", false))
 		else:
 			text = String(entry)
-		_step_list.add_child(_make_step_row(text, done))
+		_step_list.add_child(_make_step_row(text, done, plain))
 	_apply_step_state()
 
 
-func _make_step_row(text: String, done: bool) -> HBoxContainer:
+## plain = nur eine Textzeile ohne Kästchen (z. B. "Als Nächstes: ..."); Kästchen nur bei abhakbaren Schritten.
+func _make_step_row(text: String, done: bool, plain: bool = false) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var flag_size: int = FLAG_DONE_SIZE if done else FLAG_SIZE
-	var flag := Panel.new()
-	flag.name = "Haken"
-	flag.custom_minimum_size = Vector2(flag_size, flag_size)
-	flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if done:
-		flag.add_theme_stylebox_override("panel", STYLE.box(UiTokens.GREEN, UiTokens.GREEN, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP))
-	else:
-		flag.add_theme_stylebox_override("panel", STYLE.box(Color(UiTokens.SURFACE_1, 0.0), UiTokens.TEXT_MUTED, 1, Vector4.ZERO, UiTokens.RADIUS_CHIP))
-	row.add_child(flag)
+	if not plain:
+		var flag_size: int = FLAG_DONE_SIZE if done else FLAG_SIZE
+		var flag := Panel.new()
+		flag.name = "Haken"
+		flag.custom_minimum_size = Vector2(flag_size, flag_size)
+		flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if done:
+			flag.add_theme_stylebox_override("panel", STYLE.box(UiTokens.GREEN, UiTokens.GREEN, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+		else:
+			flag.add_theme_stylebox_override("panel", STYLE.box(Color(UiTokens.SURFACE_1, 0.0), UiTokens.TEXT_MUTED, 1, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+		row.add_child(flag)
 	var label: Label = STYLE.label(text, UiTokens.FONT_16, UiTokens.TEXT_MUTED if done else UiTokens.TEXT)
 	label.name = "Text"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -214,23 +218,33 @@ func _apply_step_state() -> void:
 
 # ---------------------------------------------------------------- Schiffskarten
 
-func set_ships(entries: Array) -> void:
+## compact = true: eine Zeile je Schiff "Name  ● Zustand · seats_compact" (ohne Sprit und Plätze); Eintragsschlüssel compact überschreibt.
+func set_ships(entries: Array, compact: bool = false) -> void:
 	STYLE.clear_children(_ships_box)
 	_ship_cards.clear()
 	for entry: Variant in entries:
 		if not (entry is Dictionary):
 			continue
-		var data: Dictionary = entry
+		var data: Dictionary = (entry as Dictionary).duplicate()
+		if not data.has("compact"):
+			data["compact"] = compact
 		var id: String = String(data.get("id", ""))
 		if id.is_empty() or _ship_cards.has(id):
 			continue
-		var card: Button = _make_ship_card(id, data)
+		var card: PanelContainer = _make_ship_card(id, data)
 		_ships_box.add_child(card)
 		_ship_cards[id] = card
 
 
-func ship_card(id: String) -> Button:
-	return _ship_cards.get(id, null) as Button
+## Die Tafel der Schiffskarte (Größe nach Inhalt).
+func ship_card(id: String) -> PanelContainer:
+	return _ship_cards.get(id, null) as PanelContainer
+
+
+## Der Knopf obendrauf (Klick, Rand).
+func ship_button(id: String) -> Button:
+	var card: PanelContainer = ship_card(id)
+	return card.get_node_or_null("Klick") as Button if card != null else null
 
 
 func ship_ids() -> Array[String]:
@@ -240,30 +254,39 @@ func ship_ids() -> Array[String]:
 	return ids
 
 
-func _make_ship_card(id: String, data: Dictionary) -> Button:
-	var card := Button.new()
+## Schiffskarte: Tafel (PanelContainer, Größe nach Inhalt) mit einem durchsichtigen Knopf "Klick" obendrauf, der den Rand zeigt
+## und das Anklicken annimmt. Der Rand der Karte (LINE) gehört dem Knopf.
+func _make_ship_card(id: String, data: Dictionary) -> PanelContainer:
+	var card := PanelContainer.new()
 	card.name = "Schiff_" + id
-	card.focus_mode = Control.FOCUS_NONE
 	card.custom_minimum_size = Vector2(WIDTH, 0)
-	var margin := Vector4(UiTokens.SPACE_16, UiTokens.SPACE_12, UiTokens.SPACE_16, UiTokens.SPACE_12)
-	card.add_theme_stylebox_override("normal", STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, margin))
-	card.add_theme_stylebox_override("hover", STYLE.tile_box(UiTokens.SURFACE_3, UiTokens.TEXT_DISABLED, 1, margin))
-	var pressed: StyleBoxFlat = STYLE.box(UiTokens.INK, UiTokens.LINE, 1, margin)
-	card.add_theme_stylebox_override("pressed", pressed)
-	card.add_theme_stylebox_override("hover_pressed", pressed)
-	card.pressed.connect(func() -> void:
-		UiSound.play(UiSound.KLICK, self)
-		ship_pressed.emit(id))
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4.ZERO))
+	var inner := MarginContainer.new()
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_theme_constant_override("margin_left", UiTokens.SPACE_16)
+	inner.add_theme_constant_override("margin_right", UiTokens.SPACE_16)
+	inner.add_theme_constant_override("margin_top", UiTokens.SPACE_12)
+	inner.add_theme_constant_override("margin_bottom", UiTokens.SPACE_12)
+	card.add_child(inner)
 	var column := VBoxContainer.new()
 	column.name = "Inhalt"
 	column.add_theme_constant_override("separation", GAP)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	column.offset_left = UiTokens.SPACE_16
-	column.offset_right = -UiTokens.SPACE_16
-	column.offset_top = UiTokens.SPACE_12
-	column.offset_bottom = -UiTokens.SPACE_12
-	card.add_child(column)
+	inner.add_child(column)
+	var click := Button.new()
+	click.name = "Klick"
+	click.focus_mode = Control.FOCUS_NONE
+	click.mouse_filter = Control.MOUSE_FILTER_STOP
+	var clear: Color = Color(UiTokens.SURFACE_1, 0.0)
+	click.add_theme_stylebox_override("normal", STYLE.box(clear, UiTokens.LINE, 1, Vector4.ZERO))
+	click.add_theme_stylebox_override("hover", STYLE.box(clear, UiTokens.TEXT_DISABLED, 1, Vector4.ZERO))
+	click.add_theme_stylebox_override("pressed", STYLE.box(Color(UiTokens.INK, 0.4), UiTokens.LINE, 1, Vector4.ZERO))
+	click.add_theme_stylebox_override("hover_pressed", STYLE.box(Color(UiTokens.INK, 0.4), UiTokens.LINE, 1, Vector4.ZERO))
+	click.pressed.connect(func() -> void:
+		UiSound.play(UiSound.KLICK, self)
+		ship_pressed.emit(id))
+	card.add_child(click)
 	var head := HBoxContainer.new()
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(head)
@@ -283,9 +306,15 @@ func _make_ship_card(id: String, data: Dictionary) -> Button:
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dot.add_theme_stylebox_override("panel", STYLE.box(UiTokens.GREEN, UiTokens.GREEN, 0, Vector4.ZERO, UiTokens.RADIUS))
 	state_box.add_child(dot)
-	var state_label: Label = STYLE.label(String(data.get("state", "")), UiTokens.FONT_16, UiTokens.TEXT_MUTED)
+	var compact: bool = bool(data.get("compact", false))
+	var state_text: String = String(data.get("state", ""))
+	if compact and not String(data.get("seats_compact", "")).is_empty():
+		state_text += " · " + String(data.get("seats_compact", ""))
+	var state_label: Label = STYLE.label(state_text, UiTokens.FONT_16, UiTokens.TEXT_MUTED)
 	state_label.name = "Zustand"
 	state_box.add_child(state_label)
+	if compact:
+		return card
 	if data.has("fuel"):
 		column.add_child(_make_fuel_row(float(data.get("fuel", 0)), float(data.get("fuel_max", 0))))
 	var seats: String = String(data.get("seats_text", ""))
@@ -302,8 +331,6 @@ func _make_ship_card(id: String, data: Dictionary) -> Button:
 		seats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		seats_row.add_child(seats_label)
 		column.add_child(seats_row)
-	# Höhe: die Karte ist ein Knopf, ihr Inhalt liegt frei darin; die Mindesthöhe kommt aus dem Inhalt.
-	card.custom_minimum_size = Vector2(WIDTH, column.get_combined_minimum_size().y + 2 * UiTokens.SPACE_12)
 	return card
 
 

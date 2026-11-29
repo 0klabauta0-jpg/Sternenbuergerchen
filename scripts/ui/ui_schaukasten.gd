@@ -811,8 +811,8 @@ func shell_apply_state(state: String) -> void:
 	_shell_side.call("set_bottom_inset", inset)
 	_shell_place_people(inset)
 	if detail:
-		_shell_side.call("set_step", "Kampagne · Schritt 1 von 7", "Mondbasis vorbereiten", [{"text": "Als Nächstes: Satellitenauftrag annehmen", "done": false}])
-		_shell_side.call("set_ships", [{"id": "e1", "name": "Entermesser 1", "state": "am Boden", "fuel": 60, "fuel_max": 100, "seats_text": "0 von 8 belegt, kein Pilot"}])
+		_shell_side.call("set_step", "Kampagne · Schritt 1 von 7", "Mondbasis vorbereiten", [{"text": "Als Nächstes: Satellitenauftrag annehmen", "done": false, "plain": true}])
+		_shell_side.call("set_ships", [{"id": "e1", "name": "Entermesser 1", "state": "am Boden", "seats_compact": "0 von 8"}], true)
 		_shell_side.call("set_radio_lines", [{"time": "23:13", "text": "Anja: Bereit. Sag an."}])
 		if _shell_device == null or not is_instance_valid(_shell_device):
 			_shell_device = _shell_device_content()
@@ -862,7 +862,7 @@ func _shell_eyebrow(text: String) -> Label:
 func _shell_device_content() -> Control:
 	_shell_device_extras.clear()
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", UiTokens.SPACE_8 + 2)
+	column.add_theme_constant_override("separation", UiTokens.SPACE_4 + 2)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", UiTokens.SPACE_4)
@@ -877,10 +877,11 @@ func _shell_device_content() -> Control:
 	extras.append(_shell_eyebrow("Läuft gerade"))
 	var running := PanelContainer.new()
 	running.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	running.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_8 + 2, UiTokens.SPACE_12, UiTokens.SPACE_8 + 2)))
+	running.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_4 + 2, UiTokens.SPACE_12, UiTokens.SPACE_4 + 2)))
 	var running_row := HBoxContainer.new()
 	running_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var running_text := VBoxContainer.new()
+	running_text.add_theme_constant_override("separation", 0)
 	running_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	running_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	running_text.add_child(_label("Rebellen hetzen · 50 Cr je Gegner", UiTokens.FONT_16, UiTokens.TEXT))
@@ -918,9 +919,9 @@ func _shell_tab(text: String, active: bool) -> Button:
 func _shell_mission_card() -> Control:
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_12 + 2, UiTokens.SPACE_16, UiTokens.SPACE_12 + 2)))
+	card.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_12, UiTokens.SPACE_16, UiTokens.SPACE_12)))
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", UiTokens.SPACE_8 + 2)
+	column.add_theme_constant_override("separation", UiTokens.SPACE_4 + 2)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(column)
 	var head := HBoxContainer.new()
@@ -966,10 +967,11 @@ func _shell_mission_card() -> Control:
 func _shell_standing(title: String, sub: String, reward: String, locked: bool) -> Control:
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_1 if locked else UiTokens.SURFACE_2, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_8 + 2, UiTokens.SPACE_16, UiTokens.SPACE_8 + 2)))
+	card.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.SURFACE_1 if locked else UiTokens.SURFACE_2, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_4 + 2, UiTokens.SPACE_16, UiTokens.SPACE_4 + 2)))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var texts := VBoxContainer.new()
+	texts.add_theme_constant_override("separation", 0)
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var text_color: Color = UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT
@@ -1018,11 +1020,12 @@ func _shell_band_detail() -> Control:
 	var rest_row := HBoxContainer.new()
 	rest_row.add_theme_constant_override("separation", UiTokens.SPACE_8 - 2)
 	rest_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tick := Panel.new()
-	tick.custom_minimum_size = Vector2(14, 14)
+	var tick := PanelContainer.new()
+	tick.custom_minimum_size = Vector2(16, 16)
 	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tick.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.AMBER, UiTokens.AMBER, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+	tick.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.AMBER, UiTokens.AMBER, 0, Vector4(2, 2, 2, 2), UiTokens.RADIUS_CHIP))
+	tick.add_child(SHELL_ICONS.icon_rect("haken", 12, UiTokens.INK))
 	rest_row.add_child(tick)
 	rest_row.add_child(_label("Automatisch ruhen", UiTokens.FONT_16, UiTokens.TEXT_MUTED))
 	texts.add_child(rest_row)

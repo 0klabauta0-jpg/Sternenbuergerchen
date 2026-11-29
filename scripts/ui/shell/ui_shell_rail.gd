@@ -51,6 +51,7 @@ func _init() -> void:
 	name = "UiShellRail"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", GAP)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -242,7 +243,9 @@ func _apply_state() -> void:
 			tip += " (%s)" % String(entry["badge_text"])
 		button.tooltip_text = tip if _collapsed else ""
 		_style_entry(button, active)
-	reset_size()
+	# In einem Container ordnet der Elternknoten die Größe (volle Höhe, Breite nach Mindestbreite); sonst schrumpfen wir selbst.
+	if not (get_parent() is Container):
+		reset_size()
 
 
 ## Ruhe: SURFACE_1 mit Rand LINE. Aktiv: SURFACE_3 mit Rand AMBER (auch beim Überfahren). Überfahren: SURFACE_3, Rand TEXT_DISABLED.

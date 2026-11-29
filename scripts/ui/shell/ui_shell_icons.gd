@@ -10,7 +10,7 @@ extends RefCounted
 const DIR: String = "res://Assets/curated/ui_icons/"
 const RAIL_IDS: Array[String] = ["jobs", "base", "build", "workshop", "inventory", "data", "personnel", "squad", "mission", "service", "map"]
 const COMMAND_IDS: Array[String] = ["bewegen", "einsteigen", "aussteigen", "ausruesten", "pilot", "schlafen", "aufwecken", "details", "abbrechen"]
-const SMALL_IDS: Array[String] = ["einklappen", "ausklappen", "schliessen", "hilfe", "stift", "pfeil_unten"]
+const SMALL_IDS: Array[String] = ["einklappen", "ausklappen", "schliessen", "hilfe", "stift", "pfeil_unten", "haken"]
 
 static var _cache: Dictionary = {}
 

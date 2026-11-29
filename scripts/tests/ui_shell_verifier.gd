@@ -103,7 +103,7 @@ func _check_icons() -> void:
 	for id: String in ids:
 		if ICONS.get_icon(id) == null:
 			missing.append(id)
-	check(ids.size() >= 26 and missing.is_empty(), "Strichzeichen: alle %d laden (fehlend: %s)" % [ids.size(), str(missing)])
+	check(ids.size() >= 27 and missing.is_empty(), "Strichzeichen: alle %d laden (fehlend: %s)" % [ids.size(), str(missing)])
 	check((ICONS.RAIL_IDS as Array).size() == 11 and (ICONS.COMMAND_IDS as Array).size() == 9, "Strichzeichen: 11 für die Leiste, 9 für die Befehle")
 	check(ICONS.get_icon("gibtsnicht") == null, "Strichzeichen: unbekannte Kennung gibt null")
 	var texture: Texture2D = ICONS.get_icon("base")
@@ -586,17 +586,33 @@ func _check_side() -> void:
 	var radio: Control = side.call("radio_card")
 	check(is_equal_approx(step_card.size.x, 320.0) and is_equal_approx(step_card.get_global_rect().end.x, _stage.size.x - 16.0), "Rechte Spalte: Auftragskarte 320 breit, rechts 16 (%s)" % str(step_card.get_global_rect()))
 	check(is_equal_approx(step_card.global_position.y, 16.0), "Rechte Spalte: oben 16 von der Fläche (48 vom Bildrand) (%s)" % str(step_card.global_position.y))
-	var ship: Button = side.call("ship_card", "e1")
+	var ship: PanelContainer = side.call("ship_card", "e1")
+	var ship_button: Button = side.call("ship_button", "e1")
 	check(ship != null and is_equal_approx(ship.global_position.y - (step_card.global_position.y + step_card.size.y), 8.0), "Rechte Spalte: Abstand 8 zwischen Auftragskarte und Schiffskarte (%s)" % str(ship.global_position.y - (step_card.global_position.y + step_card.size.y) if ship != null else -1))
 	check(ship != null and is_equal_approx(ship.size.x, 320.0), "Rechte Spalte: Schiffskarte 320 breit")
 	var bar: ProgressBar = ship.find_child("Balken", true, false) as ProgressBar
 	check(bar != null and _style_of(bar, "fill").bg_color == UiTokens.TEAL and is_equal_approx(bar.value, 60.0) and is_equal_approx(bar.max_value, 100.0), "Rechte Spalte: Spritbalken in TEAL, 60 von 100")
 	var card_style: StyleBoxFlat = _style_of(step_card as Control, "panel")
 	check(card_style.bg_color == UiTokens.SURFACE_1 and card_style.corner_radius_top_left == UiTokens.RADIUS and card_style.shadow_size > 0 and is_equal_approx(card_style.shadow_offset.y, 2.0) and is_equal_approx(card_style.shadow_color.a, 0.35), "Rechte Spalte: Tafel SURFACE_1, Ecke 4, Schatten 0/2/8 Schwarz 35 %")
-	check(_style_of(ship, "normal").border_color == UiTokens.LINE and card_style.border_width_left == 0, "Rechte Spalte: nur die Schiffskarte hat einen Rand")
-	ship.pressed.emit()
+	check(_style_of(ship_button, "normal").border_color == UiTokens.LINE and card_style.border_width_left == 0, "Rechte Spalte: nur die Schiffskarte hat einen Rand")
+	var seats: Control = ship.find_child("Plaetze", true, false) as Control
+	var fuel_row: Control = ship.find_child("Sprit", true, false) as Control
+	check(seats != null and fuel_row != null and ship.get_global_rect().encloses(seats.get_global_rect()) and ship.get_global_rect().encloses(fuel_row.get_global_rect()) and ship.size.y > 80.0, "Schiffskarte: Tafel umschließt Sprit und Plätze (Höhe %d)" % int(ship.size.y))
+	check(ship_button.get_global_rect().is_equal_approx(ship.get_global_rect()), "Schiffskarte: Klickknopf deckt die ganze Tafel")
+	ship_button.pressed.emit()
 	check(ship_seen.size() == 1 and ship_seen[0] == "e1", "Rechte Spalte: ship_pressed")
 	check(int(side.call("step_count")) == 2 and String(side.call("step_title_text")) == "Mondbasis vorbereiten", "Rechte Spalte: Schritte gesetzt")
+	side.call("set_ships", [{"id": "e1", "name": "Entermesser 1", "state": "am Boden", "seats_compact": "0 von 8"}], true)
+	await _frames(3)
+	var compact_card: PanelContainer = side.call("ship_card", "e1")
+	check(compact_card.find_child("Balken", true, false) == null and compact_card.find_child("Plaetze", true, false) == null and compact_card.size.y < 70.0 and (compact_card.find_child("Zustand", true, false) as Label).text == "am Boden · 0 von 8", "Schiffskarte kompakt: eine Zeile mit Zustand und Plätzen (Höhe %d)" % int(compact_card.size.y))
+	side.call("set_ships", [{"id": "e1", "name": "Entermesser 1", "state": "am Boden", "fuel": 60, "fuel_max": 100, "seats_text": "0 von 8 belegt, kein Pilot"}])
+	side.call("set_step", "Kampagne", "Titel", [{"text": "Als Nächstes: X", "plain": true}])
+	await _frames(2)
+	check(step_card.find_child("Haken", true, false) == null, "Auftragskarte: Schritt ohne Kästchen (plain)")
+	side.call("set_step", "Kampagne · Schritt 1 von 7", "Mondbasis vorbereiten", [{"text": "Zwei Personen ausrüsten", "done": true}, {"text": "Satellitenauftrag annehmen", "done": false}])
+	await _frames(2)
+	check(step_card.find_children("Haken", "Panel", true, false).size() == 2, "Auftragskarte: abhakbare Schritte mit Kästchen")
 	# Funk
 	var texts: Array[String] = side.call("radio_texts")
 	check(texts.size() == 3 and texts[0] == "fünf" and texts[2] == "drei", "Funk: zeigt die letzten drei, die neueste oben (%s)" % str(texts))
@@ -637,6 +653,16 @@ func _rects_overlap(a: Control, b: Control) -> bool:
 	return a.get_global_rect().intersects(b.get_global_rect())
 
 
+## Leiste in jeder Auflösung von der Kopfzeile bis zur Unterkante, Grund INK, "Einklappen" bündig unten (Innenabstand 8).
+func _check_rail_full_height(rail: Control, header: Control, label: String) -> void:
+	var rect: Rect2 = rail.get_global_rect()
+	var toggle: Button = rail.call("toggle_button")
+	var bottom_gap: float = rect.end.y - toggle.get_global_rect().end.y
+	check(is_equal_approx(rect.position.y, header.size.y) and is_equal_approx(rect.end.y, float(root.size.y)), "Leiste %s: von der Kopfzeile bis zur Unterkante (%s)" % [label, str(rect)])
+	check(is_equal_approx(bottom_gap, 8.0), "Leiste %s: Einklappen sitzt unten bündig, Innenabstand 8 (%s)" % [label, str(bottom_gap)])
+	check(_style_of(rail, "panel").bg_color == UiTokens.INK, "Leiste %s: Grund INK" % label)
+
+
 func _check_board() -> void:
 	_stage.visible = false
 	var board := (load("res://scripts/ui/ui_schaukasten.gd") as GDScript).new() as Control
@@ -656,6 +682,7 @@ func _check_board() -> void:
 	board.call("shell_apply_state", "e1a")
 	await _frames(4)
 	check(bool(rail.call("is_collapsed")) and is_equal_approx(rail.size.x, 48.0) and not bool(drawer.call("is_open")), "Tafel E1a: Leiste zu (48), kein Fenster offen")
+	_check_rail_full_height(rail, header, "1920")
 	check(not band.visible and String(people.call("selected_id")).is_empty(), "Tafel E1a: nichts gewählt, Band weg")
 	check(is_equal_approx(header.size.y, 32.0) and is_equal_approx(header.size.x, float(root.size.x)), "Tafel E1a: Kopfzeile 32 hoch, ganze Breite")
 	check(is_equal_approx(people.get_global_rect().end.y, float(root.size.y) - 16.0) and is_equal_approx(people.global_position.x, 48.0 + 16.0), "Tafel E1a: Leute-Karten links Leistenbreite + 16, unten 16")
@@ -681,6 +708,7 @@ func _check_board() -> void:
 	board.call("shell_apply_state", "e1b")
 	await _frames(4)
 	var vp: Rect2 = Rect2(Vector2.ZERO, Vector2(root.size))
+	_check_rail_full_height(rail, header, "E1b 1280")
 	check(vp.encloses(device.get_global_rect()) and vp.encloses(band.get_global_rect()) and vp.encloses(people.get_global_rect()) and vp.encloses(side.call("step_card").get_global_rect()) and vp.encloses(radio.get_global_rect()), "Tafel E1b 1280: nichts ragt aus dem Bild")
 	check(not _rects_overlap(device, people) and not _rects_overlap(device, band), "Tafel E1b 1280: Gerät überlappt weder Leute-Karten noch Band (Gerät %s, Leute %s)" % [str(device.get_global_rect()), str(people.get_global_rect())])
 	check(not _rects_overlap(device, side.call("step_card")) and not _rects_overlap(side.call("step_card"), radio) and not _rects_overlap(side.call("ships_box"), radio), "Tafel E1b 1280: rechte Spalte überlappt weder Gerät noch Funk")
@@ -689,6 +717,7 @@ func _check_board() -> void:
 	await _frames(4)
 	check(bool(rail.call("is_collapsed")) and not bool(drawer.call("is_open")) and not band.visible and is_equal_approx(people.get_global_rect().end.y, 704.0), "Tafel E1a 1280: Leiste zu, Fenster zu, Band weg, Leute unten 16")
 	check(vp.encloses(side.call("step_card").get_global_rect()) and not _rects_overlap(side.call("ships_box"), radio), "Tafel E1a 1280: rechte Spalte vollständig im Bild, ohne Überlappung")
+	_check_rail_full_height(rail, header, "E1a 1280")
 	root.size = Vector2i(1920, 1080)
 	root.content_scale_size = Vector2i(1920, 1080)
 	board.queue_free()
