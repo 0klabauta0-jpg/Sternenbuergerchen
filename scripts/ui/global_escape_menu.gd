@@ -30,6 +30,7 @@ var _draft_settings: Dictionary = {}
 var _slider_value_labels: Dictionary = {}
 var _window_mode_option: OptionButton = null
 var _show_blood_check: CheckBox = null
+var _reduce_motion_check: CheckBox = null
 var _test_mode: bool = false
 var _quit_requested_for_tests: bool = false
 var _last_loaded_scene_path: String = ""
@@ -57,6 +58,8 @@ func _ready() -> void:
 	_ensure_quick_save_action()
 	_install_window_close_guard()
 	_ensure_audio_event_bus()
+	# O3: gespeicherte Einstellung "Bewegungen reduzieren" beim Start übernehmen.
+	UiMotion.set_reduced(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("load_reduce_motion", _settings_config_path)))
 	_build_overlay()
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
 	var tree := get_tree()
@@ -640,12 +643,12 @@ func _build_controls_panel() -> PanelContainer:
 func _build_settings_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.name = "EscapeSettingsPanel"
-	panel.custom_minimum_size = Vector2(420.0, 390.0)
+	panel.custom_minimum_size = Vector2(420.0, 440.0)
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -210.0
-	panel.offset_top = -195.0
+	panel.offset_top = -220.0
 	panel.offset_right = 210.0
-	panel.offset_bottom = 195.0
+	panel.offset_bottom = 220.0
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 18)
@@ -690,6 +693,16 @@ func _build_settings_panel() -> PanelContainer:
 	vbox.add_child(_show_blood_check)
 	if not _show_blood_check.toggled.is_connected(_on_show_blood_toggled):
 		_show_blood_check.toggled.connect(_on_show_blood_toggled)
+
+	# O3: Schalter "Bewegungen reduzieren" (Standard aus); an = UiMotion setzt Bewegungen sofort auf den Endzustand.
+	_reduce_motion_check = CheckBox.new()
+	_reduce_motion_check.name = "ReduceMotionCheckBox"
+	_reduce_motion_check.text = "Bewegungen reduzieren"
+	_reduce_motion_check.custom_minimum_size = Vector2(360.0, 32.0)
+	_reduce_motion_check.button_pressed = false
+	vbox.add_child(_reduce_motion_check)
+	if not _reduce_motion_check.toggled.is_connected(_on_reduce_motion_toggled):
+		_reduce_motion_check.toggled.connect(_on_reduce_motion_toggled)
 
 	var row := HBoxContainer.new()
 	row.name = "SettingsActionRow"
@@ -875,6 +888,8 @@ func _refresh_settings_controls() -> void:
 			value_label.text = "%d" % int(round(value))
 	if _show_blood_check != null:
 		_show_blood_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_show_blood", _draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_BLOOD, true))))
+	if _reduce_motion_check != null:
+		_reduce_motion_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_reduce_motion", _draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_REDUCE_MOTION, false))))
 	if _window_mode_option != null:
 		SETTINGS_SCREEN_SCRIPT.call(
 			"configure_option_button",
@@ -892,6 +907,13 @@ func _refresh_settings_controls() -> void:
 func _on_show_blood_toggled(pressed: bool) -> void:
 	_ensure_settings_draft()
 	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_BLOOD] = pressed
+	_set_status("Settings changed")
+
+
+func _on_reduce_motion_toggled(pressed: bool) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_REDUCE_MOTION] = pressed
+	UiMotion.set_reduced(pressed)
 	_set_status("Settings changed")
 
 
@@ -974,6 +996,7 @@ func _apply_runtime_settings(settings: Dictionary) -> void:
 	var bus = _ensure_audio_event_bus()
 	if bus != null and bus.has_method("apply_settings"):
 		bus.call("apply_settings", normalized_settings)
+	UiMotion.set_reduced(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_REDUCE_MOTION, false)))
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_VSYNC_ENABLED, true)) else DisplayServer.VSYNC_DISABLED)

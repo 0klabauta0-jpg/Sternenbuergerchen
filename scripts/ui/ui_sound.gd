@@ -1,0 +1,71 @@
+class_name UiSound
+extends RefCounted
+## Die sechs Bedientöne der Oberfläche (Paket O3) als benannte Aufrufe über den vorhandenen Tonweg
+## (AudioEventBus.emit_ui_action). Kein neuer Dienst, keine neuen Tondateien; nur eine feste Zuordnung.
+##
+## Name         action_type   Ereignis     Datei (Kenney, res://Assets/used/audio/kenney_all_in_one/ui/)
+## Klick        click         ui_click     ui_click_soft_01.ogg
+## Ablegen      switch        ui_switch    ui_switch_soft_01.ogg
+## Bestätigen   confirm       ui_confirm   ui_confirm_01.ogg
+## Abgelehnt    reject        ui_cancel    ui_cancel_back_01.ogg
+## Meldung      hover         ui_hover     ui_hover_soft_01.ogg   (einziger freier Ton; Zuordnung offen, siehe Bericht O3)
+## Alarm        warning       ui_warning   ui_warning_error_01.ogg
+
+const KLICK: String = "klick"
+const ABLEGEN: String = "ablegen"
+const BESTAETIGEN: String = "bestaetigen"
+const ABGELEHNT: String = "abgelehnt"
+const MELDUNG: String = "meldung"
+const ALARM: String = "alarm"
+
+const ALL_KINDS: PackedStringArray = [KLICK, ABLEGEN, BESTAETIGEN, ABGELEHNT, MELDUNG, ALARM]
+
+## Name -> action_type, wie ihn AudioEventBus.emit_ui_action versteht.
+const ACTION_TYPES: Dictionary = {
+	KLICK: "click",
+	ABLEGEN: "switch",
+	BESTAETIGEN: "confirm",
+	ABGELEHNT: "reject",
+	MELDUNG: "hover",
+	ALARM: "warning",
+}
+
+## Name -> erwartetes Ereignis im Katalog (zur Prüfung).
+const EVENT_IDS: Dictionary = {
+	KLICK: "ui_click",
+	ABLEGEN: "ui_switch",
+	BESTAETIGEN: "ui_confirm",
+	ABGELEHNT: "ui_cancel",
+	MELDUNG: "ui_hover",
+	ALARM: "ui_warning",
+}
+
+
+static func action_type(kind: String) -> String:
+	return String(ACTION_TYPES.get(kind, "click"))
+
+
+## Spielt den Ton über den vorhandenen Ereignisdienst. context_node: irgendein Knoten im Baum (zum Finden des Dienstes).
+## Ohne Dienst oder ohne Baum bleibt es still. Gibt das Ergebnis des Dienstes zurück (leer, wenn nichts gespielt werden konnte).
+static func play(kind: String, context_node: Node, action_id: String = "") -> Dictionary:
+	var bus: Node = find_bus(context_node)
+	if bus == null:
+		return {}
+	var id: String = action_id if not action_id.is_empty() else kind
+	return bus.call("emit_ui_action", action_type(kind), {
+		"action_id": id,
+		"unit_id": "ui_sound",
+		"dedupe_key": "ui_sound:%s:%s" % [kind, id],
+		"dedupe_window_msec": 40,
+		"cooldown_msec": 0,
+		"polyphony_limit": 4,
+	})
+
+
+static func find_bus(context_node: Node) -> Node:
+	if context_node == null or not is_instance_valid(context_node) or not context_node.is_inside_tree():
+		return null
+	var bus: Node = context_node.get_tree().root.find_child("AudioEventBus", true, false)
+	if bus != null and bus.has_method("emit_ui_action"):
+		return bus
+	return null

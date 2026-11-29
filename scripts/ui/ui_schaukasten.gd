@@ -23,9 +23,17 @@ const GROUP_GAP: int = UiTokens.SPACE_24 + UiTokens.SPACE_16
 const PAD: int = UiTokens.SPACE_16
 
 
+## O3: true (vor add_child setzen) = statt der Bausteine die Bewegungstafel zeigen (Anfang, Mitte, Ende je Bewegung).
+## Standard false: die bisherige Seite bleibt unverändert.
+var motion_only: bool = false
+
+
 func _ready() -> void:
 	theme = TUI.get_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if motion_only:
+		_build_motion_board()
+		return
 	var background := ColorRect.new()
 	background.color = UiTokens.INK
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -548,3 +556,151 @@ func _surface_row(style: StyleBoxFlat, name_text: String, value_text: String) ->
 	inner.add_child(_label(value_text, UiTokens.FONT_16, UiTokens.TEXT_MUTED))
 	line.add_child(inner)
 	return line
+
+
+# ---------------------------------------------------------------- Bewegungstafel (O3)
+
+## Eine Zeile je Bewegung: [Kennung, Titel, Beschreibung, Gesamtdauer in s, Zeitpunkt "Mitte" in s].
+const MOTION_ROWS: Array = [
+	["appear", "appear", "Einblenden, 12 px von unten, 0,15 s", UiTokens.T_150, UiTokens.T_150 * 0.5],
+	["disappear", "disappear", "Ausblenden, 12 px nach unten, dann unsichtbar, 0,10 s", UiTokens.T_100, UiTokens.T_100 * 0.5],
+	["press", "press", "Knopf 1 px nach unten und zurück, 0,10 s", UiTokens.T_100, UiTokens.T_100 * 0.5],
+	["count_to", "count_to", "Zahl zählt hoch (0 bis 1250), 0,30 s", UiTokens.T_300, UiTokens.T_300 * 0.5],
+	["fill_to", "fill_to", "Balken füllt sich (0 bis 80 %), 0,20 s", UiTokens.T_200, UiTokens.T_200 * 0.5],
+	["lift", "lift", "Beim Ziehen: Größe 1,04, 0,10 s", UiTokens.T_100, UiTokens.T_100 * 0.5],
+	["settle", "settle", "Einrasten: zurück auf 1, mit Nachfedern, 0,15 s", UiTokens.T_150, UiTokens.T_150 * 0.5],
+	["fly_back", "fly_back", "Zurück zur Ausgangslage, 0,20 s", UiTokens.T_200, UiTokens.T_200 * 0.5],
+	["pulse", "pulse_start / stop", "Ruhiges Pulsieren der Deckkraft, ein Zyklus 1,8 s", UiMotion.PULSE_HALF * 2.0, UiMotion.PULSE_HALF],
+	["flash", "flash", "Kurz zur Farbe (Amber) und zurück, 0,30 s", UiTokens.T_100 + UiTokens.T_200, UiTokens.T_100],
+]
+const MOTION_LABEL_W: int = 380
+const MOTION_COL_X: Array[int] = [420, 900, 1380]
+const MOTION_COL_W: int = 460
+const MOTION_ROW_Y: int = 124
+const MOTION_ROW_H: int = 90
+const MOTION_SAMPLE_POS: Vector2 = Vector2(24.0, 22.0)
+
+
+func _build_motion_board() -> void:
+	var background := ColorRect.new()
+	background.color = UiTokens.INK
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(background)
+	var title := _label("BEWEGUNG: ANFANG, MITTE, ENDE", UiTokens.FONT_26, UiTokens.TEXT, true)
+	title.position = Vector2(MARGIN, MARGIN)
+	add_child(title)
+	var headings: Array[String] = ["Anfang", "Mitte", "Ende"]
+	for col in 3:
+		var heading := _label(headings[col].to_upper(), UiTokens.FONT_20, UiTokens.TEXT_MUTED, true)
+		heading.position = Vector2(MOTION_COL_X[col] + MOTION_SAMPLE_POS.x, 80)
+		add_child(heading)
+	var rule := ColorRect.new()
+	rule.color = UiTokens.LINE
+	rule.position = Vector2(MARGIN, 114)
+	rule.size = Vector2(1920 - 2 * MARGIN, 1)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(rule)
+	for row_index in MOTION_ROWS.size():
+		var spec: Array = MOTION_ROWS[row_index]
+		var row_y: int = MOTION_ROW_Y + row_index * MOTION_ROW_H
+		var name_label := _label(String(spec[1]), UiTokens.FONT_20, UiTokens.TEXT, true)
+		name_label.position = Vector2(MARGIN, row_y + 14)
+		add_child(name_label)
+		var note := _label(String(spec[2]), UiTokens.FONT_14, UiTokens.TEXT_MUTED)
+		note.position = Vector2(MARGIN, row_y + 44)
+		note.size = Vector2(MOTION_LABEL_W - 16, 40)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		add_child(note)
+		var line := ColorRect.new()
+		line.color = Color(UiTokens.LINE, 0.5)
+		line.position = Vector2(MARGIN, row_y + MOTION_ROW_H - 1)
+		line.size = Vector2(1920 - 2 * MARGIN, 1)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(line)
+		var total: float = float(spec[3])
+		var times: Array[float] = [0.0, float(spec[4]), total + 0.05]
+		for col in 3:
+			_motion_cell(String(spec[0]), Vector2(MOTION_COL_X[col], row_y), times[col])
+
+
+## Eine Zelle: Baustein, Bewegung starten, den Tween anhalten und auf den Zeitpunkt vorspulen.
+func _motion_cell(kind: String, cell_pos: Vector2, at_time: float) -> void:
+	var holder := Control.new()
+	holder.position = cell_pos
+	holder.size = Vector2(MOTION_COL_W, MOTION_ROW_H)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	var sample: Control
+	match kind:
+		"press":
+			var button := _button("Knopf", UiTokens.H_NORMAL, "normal", 160.0)
+			button.size = button.custom_minimum_size
+			sample = button
+		"count_to":
+			sample = _label("0 Cr", UiTokens.FONT_26, UiTokens.TEXT, true)
+			sample.size = Vector2(200, 36)
+		"fill_to":
+			sample = _bar("success", 0.0)
+			sample.size = Vector2(320, 10)
+			sample.position = MOTION_SAMPLE_POS + Vector2(0, 14)
+		"pulse":
+			sample = _badge("Funk", "accent")
+			sample.size = sample.get_combined_minimum_size()
+		_:
+			sample = _motion_panel("Karabiner K-12  x 2")
+	if kind != "fill_to":
+		sample.position = MOTION_SAMPLE_POS
+	holder.add_child(sample)
+	var target_global: Vector2 = holder.global_position + MOTION_SAMPLE_POS
+	match kind:
+		"appear":
+			UiMotion.appear(sample, Vector2(0, 12))
+		"disappear":
+			UiMotion.disappear(sample, Vector2(0, 12))
+		"press":
+			UiMotion.press(sample)
+		"count_to":
+			UiMotion.count_to(sample as Label, 0.0, 1250.0, "%d Cr")
+		"fill_to":
+			UiMotion.fill_to(sample as Range, 0.8)
+		"lift":
+			UiMotion.lift(sample)
+		"settle":
+			UiMotion.lift(sample)
+			_motion_jump(sample, 1.0)
+			UiMotion.settle(sample)
+		"fly_back":
+			UiMotion.lift(sample)
+			_motion_jump(sample, 1.0)
+			sample.position = MOTION_SAMPLE_POS + Vector2(210, 0)
+			UiMotion.fly_back(sample, target_global)
+		"pulse":
+			UiMotion.pulse_start(sample)
+		"flash":
+			UiMotion.flash(sample, UiTokens.AMBER)
+	if kind == "disappear" and at_time > UiTokens.T_100:
+		var hint := _label("unsichtbar", UiTokens.FONT_16, UiTokens.TEXT_DISABLED)
+		hint.position = MOTION_SAMPLE_POS + Vector2(0, 8)
+		holder.add_child(hint)
+	_motion_jump(sample, at_time)
+
+
+## Hält den laufenden Tween des Bausteins an und spult ihn um seconds vor (0 = Anfang bleibt stehen).
+func _motion_jump(control: Control, seconds: float) -> void:
+	var tween: Tween = UiMotion.tween_of(control)
+	if tween == null or not tween.is_valid():
+		return
+	tween.pause()
+	if seconds > 0.0:
+		tween.custom_step(seconds)
+
+
+func _motion_panel(text: String) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.custom_minimum_size = Vector2(240, UiTokens.H_PRIMARY)
+	panel.size = panel.custom_minimum_size
+	panel.add_theme_stylebox_override("panel", _flat(UiTokens.SURFACE_2, UiTokens.LINE, 1, UiTokens.RADIUS))
+	panel.add_child(_label(text, UiTokens.FONT_16, UiTokens.TEXT))
+	return panel
