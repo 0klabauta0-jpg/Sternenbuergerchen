@@ -33,6 +33,7 @@
 			"marker_id": "spawn_bravo",
 			"model": "res://art/tripo_models_20261124/aussenposten_shady_lab_01.glb",
 			"scale": 0.2908,
+			"dust_strength": 1.2,
 			"offset": [4.8, 0.0],
 			"rotation_y_deg": -90.0,
 			"max_offset": 14.0,

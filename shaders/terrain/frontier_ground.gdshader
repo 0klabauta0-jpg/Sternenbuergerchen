@@ -56,6 +56,15 @@ uniform float ground_rock_light_threshold : hint_range(0.0, 1.0) = 0.50;
 uniform float mission_variation : hint_range(0.0, 2.0) = 0.0;
 // Edge length of one texture tile in metres (one field is about 1 m).
 uniform float ground_tile_meters : hint_range(1.0, 16.0) = 4.0;
+// Paket K1: Kachel 04 an den Klippenwaenden (nur rock_strata, nur mit ground_tiles_enabled).
+// Staerke 0 = exakt das bisherige Bild; Kantenlaenge einer Wandkachel in Metern.
+uniform float cliff_texture_strength : hint_range(0.0, 1.5) = 0.0;
+uniform float cliff_tile_meters : hint_range(0.5, 16.0) = 3.0;
+// Paket K2: Sandsaum am Wandfuss (nur rock_strata). Der Fuss einer Wand steht im Netz als CUSTOM0
+// (x = Hoehe der Fussleiste in Welteinheiten, y = 1 bei Wandnetzen mit Fussangabe). Staerke 0 = Bild wie vorher.
+// Hoehe = Saumhoehe in Welteinheiten (0,25 m mal Welteinheiten je Meter).
+uniform float cliff_foot_sand_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float cliff_foot_sand_height : hint_range(0.0, 0.5) = 0.2326;
 // The ONE brightness knob for all ground textures (old ground was about 0.43 luminance).
 uniform float ground_tile_brightness : hint_range(0.2, 1.5) = 0.92;
 // The base concrete slabs are far paler than the rest; scaled down on its own.
@@ -71,6 +80,7 @@ uniform float ground_patch_softness : hint_range(0.02, 0.4) = 0.10;
 varying vec3 ground_world_position;
 varying vec3 ground_world_normal;
 varying float ramp_incline;
+varying vec2 cliff_foot_info;
 
 float patch_hash(vec2 p) {
 	// Integer lattice hashing keeps shared corners identical after GPU inlining.
@@ -161,6 +171,7 @@ void vertex() {
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), slope_normal_softening));
 	ground_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ground_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	cliff_foot_info = CUSTOM0.xy;
 }
 
 void fragment() {
@@ -447,6 +458,43 @@ void fragment() {
 		// Cliff walls and water keep their old colour; only the flat tops take the texture.
 		float tiled_amount = rock_strata ? rock_w : 1.0 - clamp(tile_water, 0.0, 1.0);
 		final_albedo = mix(old_albedo, tiled_albedo, tiled_amount);
+		if (rock_strata && cliff_texture_strength > 0.0) {
+			// Klippenwand (Paket K1): die Kachel 04 liegt seitlich an der Wand, ohne neue
+			// Textur und ohne Dreiecke. Zwei Weltebenen (zy und xy), nach der Wandrichtung
+			// gewichtet; keine Oberseite, die Hochflaeche hat ihre eigene Kachel.
+			// Die Kachel wirkt nur als Helligkeitsmodulation um den vorhandenen Felston
+			// herum (Verhaeltnis zur mittleren Helligkeit 0,186 der Kachel), so bleiben
+			// Rostfarbe, Schichtung, Fussdunkelung und Rueckschein erhalten.
+			// Gradienten ausserhalb jeder Verzweigung: ableitbar in einheitlichem Ablauf.
+			vec2 cliff_uv_zy = vec2(ground_world_position.z, ground_world_position.y) / cliff_tile_meters;
+			vec2 cliff_uv_xy = vec2(ground_world_position.x, ground_world_position.y) / cliff_tile_meters;
+			vec2 cliff_zy_dx = dFdx(cliff_uv_zy);
+			vec2 cliff_zy_dy = dFdy(cliff_uv_zy);
+			vec2 cliff_xy_dx = dFdx(cliff_uv_xy);
+			vec2 cliff_xy_dy = dFdy(cliff_uv_xy);
+			float cliff_w = (1.0 - rock_w) * cliff_texture_strength;
+			if (cliff_w > 0.001) {
+				vec3 cn = normalize(ground_world_normal);
+				float wx = pow(abs(cn.x), 4.0);
+				float wz = pow(abs(cn.z), 4.0);
+				float wsum = max(wx + wz, 0.0001);
+				wx /= wsum;
+				wz /= wsum;
+				float use_zy = step(0.02, wx);
+				float use_xy = step(0.02, wz);
+				vec3 cliff_tex = vec3(0.0);
+				if (use_zy > 0.5) {
+					cliff_tex += textureGrad(ground_tex_rock_canyon, cliff_uv_zy, cliff_zy_dx, cliff_zy_dy).rgb * wx;
+				}
+				if (use_xy > 0.5) {
+					cliff_tex += textureGrad(ground_tex_rock_canyon, cliff_uv_xy, cliff_xy_dx, cliff_xy_dy).rgb * wz;
+				}
+				cliff_tex /= max(wx * use_zy + wz * use_xy, 0.0001);
+				float cliff_lum = dot(cliff_tex, vec3(0.2126, 0.7152, 0.0722));
+				float cliff_mod = clamp(cliff_lum / 0.186, 0.40, 1.80);
+				final_albedo *= mix(1.0, cliff_mod, cliff_w);
+			}
+		}
 	}
 	if (mission_variation > 0.0 && !marking_surface) {
 		// Grossflaechiges Rauschen (Wellenlaenge ~20 bis 45 m, Weltkoordinaten, daher ohne
@@ -460,6 +508,20 @@ void fragment() {
 		float vb = 1.0 + vn * 0.08 * mission_variation;
 		vec3 vtint = mix(vec3(0.96, 0.985, 1.03), vec3(1.045, 1.0, 0.94), clamp((vn_c - 0.5) * 2.0 + 0.5, 0.0, 1.0));
 		final_albedo *= vb * mix(vec3(1.0), vtint, clamp(mission_variation, 0.0, 1.0));
+	}
+	if (rock_strata && cliff_foot_sand_strength > 0.0 && cliff_foot_info.y > 0.5) {
+		// Paket K2: heller Sandsaum am Wandfuss in sediment_color. Obergrenze der Hoehe wechselt mit zwei
+		// Rauschen laengs der Wand (Rand gebrochen), unten wird der Saum dichter. Nur Wandflaechen.
+		float k2_wall = 1.0 - smoothstep(0.40, 0.88, ground_world_normal.y);
+		float k2_along = abs(ground_world_normal.x) > abs(ground_world_normal.z) ? ground_world_position.z : ground_world_position.x;
+		float k2_coarse = broad_patch(vec2(k2_along * 9.0, 4.0 + cliff_foot_info.x * 3.0));
+		float k2_fine = broad_patch(vec2(k2_along * 31.0 + 7.0, ground_world_position.y * 40.0));
+		// Bis 0,8 m: unten deckend, nach oben weich auslaufend; die Obergrenze wechselt grob (Wehen) und fein (Koernung).
+		float k2_top = cliff_foot_sand_height * clamp(0.38 + 0.62 * k2_coarse + 0.22 * (k2_fine - 0.5), 0.22, 1.0);
+		float k2_above = ground_world_position.y - cliff_foot_info.x + (k2_fine - 0.5) * cliff_foot_sand_height * 0.30;
+		float k2_sand = (1.0 - smoothstep(k2_top * 0.20, k2_top, k2_above)) * k2_wall;
+		vec3 k2_color = sediment_color.rgb * mix(0.90, 1.08, k2_fine);
+		final_albedo = mix(final_albedo, k2_color, clamp(k2_sand * cliff_foot_sand_strength * 0.95, 0.0, 1.0));
 	}
 	ALBEDO = final_albedo;
 	if (rock_strata) {
