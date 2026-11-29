@@ -54,8 +54,10 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 			_register_roof(root,roof_holder,model_path,index,center,float(spec.get("model_scale",1.0)),float(spec.get("model_rotation_y_deg",0.0)),placed)
 			var front:=Label3D.new(); front.name="ExteriorIdentification_"+placed.name; front.text=String(spec.get("name",""))
 			front.font_size=48; front.pixel_size=size.x*0.00040; front.outline_size=0; front.modulate=Color("3a4a4c")
-			front.position=Vector3(float(center[0]),elevation+float(spec.get("sign_height",size.y*0.9)),float(center[1])+size.z*0.5+0.02); root.add_child(front)
-			blockers.append(mesh_bounds(placed,root))
+			# Schild an der echten Front des Modells (+Z-Kante der Huelle), Hoehe 0,9 x Modellhoehe ueber dem Gelaende
+			var placed_box: AABB=mesh_bounds(placed,root)
+			front.position=Vector3(float(center[0]),elevation+float(spec.get("sign_height",maxf(placed_box.end.y-elevation,0.3)*0.9)),placed_box.end.z+0.02); root.add_child(front)
+			blockers.append(placed_box)
 			continue
 		if model_path!="" and ResourceLoader.exists(model_path):
 			var model: Node3D=(load(model_path) as PackedScene).instantiate(); model.name=String(spec.get("id","Building")); root.add_child(model)

@@ -10,6 +10,7 @@ extends SceneTree
 ##   SB_N3_PREFIX   (freiwillig) Vorsatz der Dateinamen, z. B. "vorher_" oder "nachher_"
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
+const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const SIZE := Vector2i(1280, 720)
 const DEFAULT_SHOTS := "gebaeude:31:-9:9;satellit:33.5:31:9;furche:21:26:9;ueberblick:24:12:34;siedlung:28:-8:34"
 var _out := ""
@@ -67,16 +68,28 @@ func _run() -> void:
 	if not figur.is_empty():
 		var parts_f := figur.split(":")
 		var plane := Vector2(float(parts_f[0]), float(parts_f[1]))
-		var soldier: Node3D = (load("res://art/figuren_soldat_20261128/soldat_medium_01.glb") as PackedScene).instantiate()
-		var dressing: Node3D = view.get("_place_dressing_root")
-		dressing.add_child(soldier)
-		# Tripo-Soldat: Rohmass 2,0 hoch, Mitte im Ursprung (y -1 bis +1) -> Figur 0,5235 Einheiten, Fuesse auf Gelaendehoehe 0
-		soldier.scale = Vector3.ONE * (0.5235 / 2.0)
-		soldier.position = Vector3(plane.x * cell, 1.0 * soldier.scale.y, plane.y * cell)
-		var ctrl: Node = dressing.get_node_or_null("GebaeudeDach")
+		# Echte Einheit wie im Spiel (TestUnit + set_unit_nodes -> Kampf-Proxy der Einsatzansicht, Ruhepose mit Gewehr);
+		# die Dach-Schaltstelle liest die Proxys selbst (_process), nichts von Hand umgeschaltet
+		var actor: Node2D = load("res://scripts/npc/test_unit.gd").new()
+		actor.unit_id = "n3_figur_drin"
+		actor.display_name = "n3_figur_drin"
+		actor.team_id = "team_alpha"
+		actor.armor_id = "medium"
+		actor.weapon_1_id = "rifle"
+		actor.weapon_2_id = "rifle"
+		root.add_child(actor)
+		actor.global_position = view.call("_grid_float_to_world", HEX.plane_to_axial(plane / cell))
+		view.call("set_unit_nodes", [actor])
+		for i in 30:
+			await process_frame
+		var proxy = view.get("_unit_proxies_by_id").get("n3_figur_drin", null)
+		var ctrl: Node = (view.get("_place_dressing_root") as Node3D).get_node_or_null("GebaeudeDach")
+		var hidden := 0
 		if ctrl != null:
-			ctrl.set_process(false)
-			print("INFO Daecher aus: ", ctrl.call("refresh_from_units", [{"plane": plane, "team": "team_alpha"}], "team_alpha"))
+			for i in int(ctrl.call("building_count")):
+				if not bool(ctrl.call("roof_visible", i)):
+					hidden += 1
+		print("INFO figur proxy=", proxy != null, " fuss_y=", (proxy as Node3D).global_position.y if proxy != null else -1.0, " daecher_aus=", hidden)
 	for shot in shots.split(";", false):
 		var parts := shot.split(":")
 		if parts.size() < 4:
