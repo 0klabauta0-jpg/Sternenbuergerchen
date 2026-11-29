@@ -12,6 +12,11 @@ var pose_mode:="a_pose"
 const ARM_DROP_DEG:=45.0
 ## Zusatzdrehung um die Hochachse (Grad) gegenueber "Gesicht zur Kamera"; per Probe auf 0 = frontal geprueft.
 var face_offset_deg:=0.0
+## Verdrehung der Arme um ihre Laengsachse (Grad), spiegelgleich; Kamera-Neigung von oben (Grad, 0 = waagerecht; nur Diagnose).
+var arm_roll_deg:=0.0
+## Neigung Fussgelenk -> Zehengelenk (Sinus des Winkels, + = Spitze oben): so einstellen, dass die Sohle waagerecht liegt.
+var foot_toe_rise:=-0.3
+var cam_pitch_deg:=0.0
 
 func _ready()->void:
 	name="PersonnelBodyPreview"
@@ -74,7 +79,9 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	var bounds:AABB=boxes[0]
 	for box:AABB in boxes:bounds=bounds.merge(box)
 	var center:=bounds.get_center()
-	_camera.position=center+Vector3(0,bounds.size.y*.06,maxf(bounds.size.y*2,2))
+	var cam_dist:=maxf(bounds.size.y*2,2)
+	if is_zero_approx(cam_pitch_deg):_camera.position=center+Vector3(0,bounds.size.y*.06,cam_dist)
+	else:_camera.position=center+Vector3(0,sin(deg_to_rad(cam_pitch_deg)),cos(deg_to_rad(cam_pitch_deg)))*cam_dist
 	_camera.look_at(center)
 	_camera.size=maxf(bounds.size.y*1.16,bounds.size.x*1.8)
 	set_meta("preview_unit_id",String(actor.call("get_unit_id")))
@@ -95,26 +102,46 @@ func _apply_a_pose(sk:Skeleton3D)->Vector3:
 	var forward:=left.cross(Vector3.UP).normalized()
 	if pose_mode=="rest":
 		sk.force_update_all_bone_transforms();return forward
-	var drop:=deg_to_rad(ARM_DROP_DEG)
+	# Neigung der Zehen in der Rest-Pose merken (Sohle soll so flach bleiben wie im Modell, nur gedreht werden).
+	var toe_rise:={}
 	for side:String in ["Left","Right"]:
-		var sx:=1.0 if side=="Left" else -1.0
-		var arm_dir:=left*sx*cos(drop)+Vector3.DOWN*sin(drop)
-		_aim_bone(sk,side+"UpperArm",side+"LowerArm",arm_dir)
-		_aim_bone(sk,side+"LowerArm",side+"Hand",arm_dir)
-		_aim_bone(sk,side+"UpperLeg",side+"LowerLeg",Vector3.DOWN)
-		_aim_bone(sk,side+"LowerLeg",side+"Foot",Vector3.DOWN)
-		# Fuesse: Zehen waagerecht nach vorn (in der Rest-Pose zeigen sie seitlich).
-		var foot:=sk.find_bone(side+"Foot");var toes:=sk.find_bone(side+"Toes")
-		if foot>=0 and toes>=0:
-			var toe_dir:=sk.get_bone_global_pose(toes).origin-sk.get_bone_global_pose(foot).origin
-			_aim_bone(sk,side+"Foot",side+"Toes",forward*maxf(toe_dir.length()*.9,.001)+Vector3.DOWN*toe_dir.length()*.2)
+		var f:=sk.find_bone(side+"Foot");var t:=sk.find_bone(side+"Toes")
+		if f>=0 and t>=0:
+			var d:=sk.get_bone_global_pose(t).origin-sk.get_bone_global_pose(f).origin
+			toe_rise[side]=d.y/maxf(d.length(),.0001)
+	# Erst der Rumpf von unten nach oben (dreht alles darueber mit), danach Schultern, Arme, Beine, Fuesse.
 	_aim_bone(sk,"Hips","Spine",Vector3.UP)
 	_aim_bone(sk,"Spine","Chest",Vector3.UP)
 	_aim_bone(sk,"Chest","UpperChest",Vector3.UP)
 	_aim_bone(sk,"UpperChest","Neck",Vector3.UP)
 	_aim_bone(sk,"Neck","Head",Vector3.UP)
+	var drop:=deg_to_rad(ARM_DROP_DEG)
+	for side:String in ["Left","Right"]:
+		var sx:=1.0 if side=="Left" else -1.0
+		var arm_dir:=left*sx*cos(drop)+Vector3.DOWN*sin(drop)
+		# Schluesselbein waagerecht zur Seite (spiegelgleich), dann Arm-Kette.
+		_aim_bone(sk,side+"Shoulder",side+"UpperArm",left*sx)
+		for pair:Array in [["UpperArm","LowerArm"],["LowerArm","Hand"]]:
+			_aim_bone(sk,side+pair[0],side+pair[1],arm_dir)
+			_roll_bone(sk,side+pair[0],arm_dir,arm_roll_deg*sx)
+		_aim_bone(sk,side+"UpperLeg",side+"LowerLeg",Vector3.DOWN)
+		_aim_bone(sk,side+"LowerLeg",side+"Foot",Vector3.DOWN)
+		# Fuesse: Zehen waagerecht nach vorn gedreht, Neigung wie in der Rest-Pose (Sohle bleibt flach, kein Knick).
+		if toe_rise.has(side):
+			var rise:float=foot_toe_rise
+			_aim_bone(sk,side+"Foot",side+"Toes",forward*sqrt(maxf(1.0-rise*rise,0.0))+Vector3.UP*rise)
 	sk.force_update_all_bone_transforms()
 	return forward
+
+## Dreht `bone` um die Achse `axis` (Skelettraum) um `deg` Grad (Verdrehung der Gliedmasse), Kinder drehen mit.
+func _roll_bone(sk:Skeleton3D,bone_name:String,axis:Vector3,deg:float)->void:
+	var bone:=sk.find_bone(bone_name)
+	if bone<0 or is_zero_approx(deg):return
+	var global:=sk.get_bone_global_pose(bone)
+	var parent:=sk.get_bone_parent(bone)
+	var parent_basis:=sk.get_bone_global_pose(parent).basis if parent>=0 else Basis.IDENTITY
+	var rolled:=Basis(axis.normalized(),deg_to_rad(deg))*global.basis
+	sk.set_bone_pose_rotation(bone,(parent_basis.inverse()*rolled).orthonormalized().get_rotation_quaternion())
 
 ## Dreht `bone` so, dass die Richtung zu `child` im Skelettraum `target` zeigt (kuerzeste Drehung, Verdrehung bleibt).
 func _aim_bone(sk:Skeleton3D,bone_name:String,child_name:String,target:Vector3)->void:

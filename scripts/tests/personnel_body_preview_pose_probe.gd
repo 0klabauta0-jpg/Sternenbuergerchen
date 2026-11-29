@@ -9,7 +9,8 @@ const TEST_UNIT := preload("res://scripts/npc/test_unit.gd")
 const DEFAULT_OUT := "C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/figur_apose"
 const ARMORS := ["suit", "light", "medium", "heavy"]
 # Je Reihe: [Primaer, Sekundaer, Haltung]. Erste Reihe = rohe Rest-Pose (Diagnose), danach die echte A-Pose der Vorschau.
-const WEAPONS := [["none", "none", "rest"], ["pistol", "none", "a_pose"], ["rifle", "none", "a_pose"], ["none", "none", "a_pose"]]
+# Weitere Felder: Drehung um die Hochachse (Grad, 90 = Seitenansicht), Kamera-Neigung von oben (Grad).
+const WEAPONS := [["none", "none", "rest", 0.0, 0.0], ["pistol", "none", "a_pose", 0.0, 0.0], ["rifle", "none", "a_pose", 0.0, 0.0], ["none", "none", "a_pose", 0.0, 0.0], ["none", "none", "a_pose", 0.0, 30.0], ["none", "none", "a_pose", 90.0, 0.0], ["none", "none", "a_pose", 0.0, 75.0]]
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -67,8 +68,12 @@ func _run() -> void:
 			var preview: Control = PREVIEW.new()
 			preview.size = Vector2(320, 480)
 			preview.set("pose_mode", weapon_set[2])
-			if not OS.get_environment("SB_FACE").is_empty():
-				preview.set("face_offset_deg", float(OS.get_environment("SB_FACE")))
+			preview.set("face_offset_deg", float(weapon_set[3]))
+			preview.set("cam_pitch_deg", float(weapon_set[4]))
+			if not OS.get_environment("SB_TOE").is_empty():
+				preview.set("foot_toe_rise", float(OS.get_environment("SB_TOE")))
+			if not OS.get_environment("SB_ROLL").is_empty():
+				preview.set("arm_roll_deg", float(OS.get_environment("SB_ROLL")))
 			holder.add_child(preview)
 			preview.update_actor(actor, {"armor": armor, "weapon_1": weapon_set[0], "weapon_2": weapon_set[1]}, {})
 			if weapon_set[2] == "rest":
