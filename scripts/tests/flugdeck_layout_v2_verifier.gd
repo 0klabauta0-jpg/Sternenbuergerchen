@@ -202,7 +202,8 @@ func _seat_cards(solo: Node, dropped: Array, presenter: Node) -> void:
 	# Karte wie unter Personal: Portraet, Name, Statuszeile (Pilot: Portraet, Name, Rolle und Status).
 	check(anna.find_child("SeatPortrait", true, false) != null and anna.find_child("SeatName", true, false) != null and (anna.find_child("SeatStatus", true, false) as Label).text == "An Bord", "belegter Passagierplatz zeigt Portraet, Name und Statuszeile")
 	var pilot_card: Control = solo.find_child("PilotCard", true, false)
-	check(solo.find_child("PilotPortrait", true, false).visible and (solo.find_child("PilotInfo", true, false) as Label).text == "Pilot · Nicht an Bord · Pilot", "belegter Pilotplatz zeigt Portraet, Name, Rolle und Status")
+	check(solo.find_child("PilotPortrait", true, false).visible and (solo.find_child("PilotInfo", true, false) as Label).text.replace("
+", " · ") == "Pilot · Nicht an Bord · Pilot", "belegter Pilotplatz zeigt Portraet, Name, Rolle und Status")
 	# Wartezustand: zugewiesen, aber nicht an Bord = gedimmt und pulsierend; an Bord = Vollfarbe.
 	var anna_card: Control = anna.find_child("SeatCard", true, false)
 	var ben_card: Control = ben.find_child("SeatCard", true, false)

@@ -49,6 +49,7 @@ var _hint_arrows: RefCounted
 ## the target is followed in _process at most every hint_update_interval_msec (find_child is not free).
 var _hint_facts: Dictionary = {}
 var _hint_root: Node
+var _avoid_msec: int = -1000000
 var _hint_update_msec: int = -1000000
 var _hint_facts_msec: int = -1000000
 ## True while no hint can ever open again (stage and satellite job, see "retire_when"): no facts, no operations snapshot.
@@ -193,7 +194,45 @@ func _update_hint_arrows() -> void:
 		return
 	_apply_hint_arrows()
 
+## Text- und Bedienflaechen der Heimatbasis fuer den Hinweispfeil: sein Schild rutscht an eine freie Stelle (hoechstens alle 0,5 s gerechnet).
+func _refresh_arrow_avoid() -> void:
+	var now: int = Time.get_ticks_msec()
+	if now - _avoid_msec < 500:
+		return
+	_avoid_msec = now
+	var rects: Array[Rect2] = []
+	if is_instance_valid(_flow):
+		var screen: Control = _flow.get_node_or_null("HomebaseScreen")
+		if screen != null and screen.is_visible_in_tree():
+			_append_text_rects(screen, rects)
+	_hint_arrow.set("avoid_rects", rects)
+
+
+func _append_text_rects(node: Node, rects: Array[Rect2]) -> void:
+	for child: Node in node.get_children():
+		if child is Control and (child as Control).is_visible_in_tree():
+			var control: Control = child
+			var rect: Rect2 = Rect2()
+			if control is BaseButton:
+				rect = control.get_global_rect()
+			elif control is Label and not (control as Label).text.is_empty():
+				var label: Label = control
+				var font: Font = label.get_theme_font("font")
+				var text_width: float = font.get_string_size(label.text.get_slice("\n", 0), HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+				rect = Rect2(label.get_global_position(), Vector2(minf(label.size.x, text_width + 4.0), label.size.y))
+			if rect.has_area():
+				var parent: Node = control.get_parent()
+				while parent != null and rect.has_area():
+					if parent is Control and (parent as Control).clip_contents:
+						rect = rect.intersection((parent as Control).get_global_rect())
+					parent = parent.get_parent()
+				if rect.has_area():
+					rects.append(rect)
+		_append_text_rects(child, rects)
+
+
 func _apply_hint_arrows() -> void:
+	_refresh_arrow_avoid()
 	var search_root: Node = _hint_root if is_instance_valid(_hint_root) else null
 	_hint_arrows.call("refresh", search_root, _hint_facts)
 	# The arrow counts as a protected area for the card (see _launch_action_rects): re-place the card when it moved.
@@ -430,7 +469,7 @@ func _base_squad_view_visible() -> bool:
 	if screen == null or not screen.is_visible_in_tree():
 		return false
 	var operations: Control = screen.get("_operations_presenter")
-	return operations != null and operations.is_visible_in_tree() and String(operations.get("_mode")) == "squad"
+	return operations != null and operations.is_visible_in_tree() and String(operations.get("_mode")) in ["squad", "mission"]
 
 
 func _launch_action_rects() -> Array[Rect2]:

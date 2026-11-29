@@ -70,7 +70,8 @@ func _init() -> void:
 	add_child(_status)
 	# Ein auf das Schiffsdetail gezogener Trupp geht wie bei der Schiffskarte an Bord.
 	set_drag_forwarding(Callable(), _can_drop_fireteam, _drop_fireteam)
-	var row := HBoxContainer.new()
+	# Pilot- und Turmschuetzenplatz untereinander statt nebeneinander: der Pilot bekommt die volle Breite (Name und Rolle/Status ohne Abschneiden).
+	var row := VBoxContainer.new()
 	row.name = "SeatRow"
 	row.add_theme_constant_override("separation", 6)
 	add_child(row)
@@ -112,6 +113,8 @@ func _init() -> void:
 	_pilot_info = _compact_label("", 12, CYAN)
 	_pilot_info.name = "PilotInfo"
 	_pilot_info.visible = false
+	_pilot_info.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_pilot_info.resized.connect(func(): _refit_parts(_pilot_info))
 	pilot_text.add_child(_pilot_info)
 	_pilot_clear = _clear_button("PilotClear", "Pilot entfernen")
 	_pilot_clear.pressed.connect(func(): pilot_cleared.emit())
@@ -181,7 +184,9 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 	_pilot_portrait.visible = not pilot.is_empty() and not pilot_unit.is_empty()
 	_set_portrait(_pilot_portrait, pilot_unit)
 	var pilot_info: String = _info_line(pilot_unit)
+	_pilot_info.set_meta("fit_parts", PackedStringArray(Array(pilot_info.split(" · ", false))))
 	_pilot_info.text = pilot_info
+	_refit_parts(_pilot_info)
 	_pilot_info.visible = not pilot.is_empty() and not pilot_info.is_empty()
 	# Zugewiesen, aber noch nicht an Bord: gedimmt und pulsierend; sonst Vollfarbe.
 	_pilot_card.waiting = not pilot.is_empty() and not bool(craft.get("pilot_aboard", true))
@@ -325,6 +330,19 @@ func _handle_pilot_drop(payload: Dictionary) -> void:
 		return
 	var who: String = String(payload.get("label", "")).strip_edges()
 	show_message("%s kann nicht Pilot werden." % (who if not who.is_empty() else "Diese Person"))
+
+## Teile in einer Zeile ("Pilot · An Bord"), wenn sie passen; sonst jedes Teil in eigener Zeile (Umbruch nur an Teilgrenzen, nie nach "·").
+func _refit_parts(label: Label) -> void:
+	var parts: PackedStringArray = PackedStringArray(label.get_meta("fit_parts", PackedStringArray()))
+	if parts.is_empty():
+		return
+	var joined: String = " · ".join(parts)
+	var font: Font = label.get_theme_font("font")
+	var font_size: int = label.get_theme_font_size("font_size")
+	var fits: bool = label.size.x <= 0.0 or font.get_string_size(joined, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= label.size.x
+	var wanted: String = joined if fits else "\n".join(parts)
+	if label.text != wanted:
+		label.text = wanted
 
 func _info_line(unit: Dictionary) -> String:
 	var parts: PackedStringArray = PackedStringArray()

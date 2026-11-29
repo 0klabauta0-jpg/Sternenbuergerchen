@@ -23,6 +23,10 @@ var pulse_enabled: bool = true
 ## Nur fuer Tests: feste Fenstergroesse statt der des Viewports.
 var view_size_override: Vector2 = Vector2.ZERO
 
+## Rechtecke mit Text oder Bedienung (Fensterkoordinaten), die der Kasten nicht verdecken soll: er rutscht dann senkrecht
+## in eine freie Stelle neben dem Pfeilende. Leer = altes Verhalten (Kasten mittig am Pfeil).
+var avoid_rects: Array[Rect2] = []
+var _last_avoid: Array[Rect2] = []
 var _label: Label = null
 var _showing: bool = false
 var _target: Rect2 = Rect2()
@@ -50,11 +54,12 @@ func show_at(target_rect: Rect2, text: String) -> void:
 	_ensure_label()
 	var view: Vector2 = _view_size()
 	# Gleiche Eingaben wie zuletzt (gezeigt oder wegen Platzmangel bewusst ausgeblendet): nichts neu rechnen.
-	if _has_last and (_showing or _unfit) and target_rect == _target and text == _text and view == _last_view:
+	if _has_last and (_showing or _unfit) and target_rect == _target and text == _text and view == _last_view and avoid_rects == _last_avoid:
 		return
 	_target = target_rect
 	_text = text
 	_last_view = view
+	_last_avoid = avoid_rects.duplicate()
 	_has_last = true
 	_showing = true
 	_unfit = false
@@ -163,7 +168,7 @@ func _relayout() -> void:
 		return
 	var text_size: Vector2 = _measure_text(_text)
 	_layout_count += 1
-	_layout = compute_layout(_target, _view_size(), text_size)
+	_layout = compute_layout(_target, _view_size(), text_size, avoid_rects)
 	if not bool(_layout["fits"]):
 		# Lieber kein Pfeil als einer, der das Ziel verdeckt oder aus dem Fenster ragt.
 		_unfit = true
@@ -207,18 +212,36 @@ func _draw() -> void:
 
 ## Reine Rechenfunktion (ohne Baum testbar). `text_size` ist die Groesse des Textblocks
 ## ohne Kastenrand; Vector2.ZERO heisst: kein Kasten.
-static func compute_layout(target: Rect2, view: Vector2, text_size: Vector2) -> Dictionary:
+static func compute_layout(target: Rect2, view: Vector2, text_size: Vector2, avoid: Array[Rect2] = []) -> Dictionary:
 	var box_size: Vector2 = Vector2.ZERO
 	if text_size.x > 0.0 and text_size.y > 0.0:
 		box_size = text_size + Vector2(BOX_PAD_X * 2.0, BOX_PAD_Y * 2.0)
-	var with_box: Dictionary = _layout_for(target, view, box_size)
+	var with_box: Dictionary = _layout_for(target, view, box_size, avoid)
 	if bool(with_box["fits"]) or box_size == Vector2.ZERO:
 		return with_box
 	# Zu wenig Platz fuer Kasten und Pfeil: Pfeil ohne Kasten.
-	return _layout_for(target, view, Vector2.ZERO)
+	return _layout_for(target, view, Vector2.ZERO, avoid)
 
 
-static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2) -> Dictionary:
+## Kasten senkrecht verschieben (abwechselnd nach unten und oben), bis er keinen der `avoid`-Rechtecke mehr beruehrt.
+static func _free_box_y(box_x: float, y_start: float, box_size: Vector2, view: Vector2, avoid: Array[Rect2]) -> float:
+	var low: float = EDGE_MARGIN
+	var high: float = maxf(EDGE_MARGIN, view.y - EDGE_MARGIN - box_size.y)
+	for step in range(0, 80):
+		for sign_value in [1.0, -1.0]:
+			var y: float = clampf(y_start + sign_value * float(step) * 6.0, low, high)
+			var rect := Rect2(Vector2(box_x, y), box_size)
+			var blocked: bool = false
+			for other: Rect2 in avoid:
+				if rect.intersects(other):
+					blocked = true
+					break
+			if not blocked:
+				return y
+	return clampf(y_start, low, high)
+
+
+static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2, avoid: Array[Rect2] = []) -> Dictionary:
 	var sides: Array[String] = ["right", "left", "below", "above"]
 	var best_side: String = "right"
 	var best_slack: float = -INF
@@ -256,6 +279,8 @@ static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2) -> Dict
 			tip = Vector2(target.end.x + TARGET_GAP, ty)
 			tail = tip - direction * ARROW_LENGTH
 			box_pos = Vector2(tail.x, clampf(ty - box_size.y * 0.5, EDGE_MARGIN, maxf(EDGE_MARGIN, view.y - EDGE_MARGIN - box_size.y)))
+			if not avoid.is_empty() and box_size != Vector2.ZERO:
+				box_pos.y = _free_box_y(box_pos.x, box_pos.y, box_size, view, avoid)
 		"left":
 			direction = Vector2.RIGHT
 			tip = Vector2(target.position.x - TARGET_GAP, ty)
