@@ -29,10 +29,15 @@ func _settle(view: Node, zoom: float, focus: Vector2) -> Dictionary:
 	var stable := 0
 	var last_key := ""
 	var frames := 0
+	var deltas: Array = []
+	var last_us := Time.get_ticks_usec()
 	for i in SETTLE_FRAMES_MAX:
 		view.set("_camera_size", zoom)
 		view.call("focus_world_position", focus)
 		await process_frame
+		var now_us := Time.get_ticks_usec()
+		deltas.append(float(now_us - last_us) / 1000.0)
+		last_us = now_us
 		frames += 1
 		var pending: Array = view.get("_regional_pending_chunks")
 		var key: String = str(view.get("_visual_streaming_active_chunk_key"))
@@ -50,9 +55,44 @@ func _settle(view: Node, zoom: float, focus: Vector2) -> Dictionary:
 		if stable >= 12:
 			break
 	var settle_ms := Time.get_ticks_msec() - t0 - 12 * 17
+	# Bildzeiten waehrend des Einschwingens (ohne die 12 ruhigen Schlussbilder).
+	var during: Array = deltas.slice(0, maxi(deltas.size() - 12, 1))
+	during.sort()
+	var during_max: float = float(during[during.size() - 1])
+	var during_p95: float = float(during[mini(int(during.size() * 0.95), during.size() - 1)])
 	for i in 30:
 		await process_frame
-	return {"ms": settle_ms, "frames": frames - 12}
+	return {"ms": settle_ms, "frames": frames - 12, "p95": during_p95, "max": during_max}
+
+
+## Ladezeit-Profil der Teilschritte (Summen seit dem Start, in Millisekunden).
+func _print_profile(view: Node, label: String) -> void:
+	var parts: Array = []
+	if view.has_method("get_load_profile"):
+		var prof: Dictionary = view.call("get_load_profile")
+		for key in prof:
+			var value := int(prof[key])
+			parts.append("%s=%s" % [key, ("%.1f" % (value / 1000.0)) if String(key).ends_with("_usec") else str(value)])
+	var snap: Dictionary = view.call("get_landscape_debug_snapshot")
+	for key in ["chunks_built", "chunk_build_usec", "near_chunks_built", "overview_usec", "cached_meshes"]:
+		if snap.has(key):
+			parts.append("ls_%s=%s" % [key, ("%.1f" % (int(snap[key]) / 1000.0)) if String(key).ends_with("_usec") else str(snap[key])])
+	var field = view.get("_landscape_field")
+	if field != null:
+		parts.append("feld_backen_ms=%.1f" % float(field.bake_msec))
+		var bp = field.get("bake_parts")
+		if bp is Dictionary:
+			for key in bp:
+				parts.append("backen_%s=%.1f" % [key, float(bp[key])])
+		parts.append("regionen=%d regionen_ms=%.1f" % [int(field.region_build_count), float(field.region_build_usec) / 1000.0])
+		var layout = field.massif_layout()
+		if layout != null:
+			parts.append("massiv_layout_ms=%.1f" % float(layout.build_msec))
+	var kul: Dictionary = view.call("get_kulisse_debug_snapshot")
+	for key in ["plan_usec", "nodes_usec", "entries_total"]:
+		if kul.has(key):
+			parts.append("kul_%s=%s" % [key, str(kul[key])])
+	print("PROFIL %s %s" % [label, " ".join(PackedStringArray(parts))])
 
 
 func _frame_time(view: Node) -> Dictionary:
@@ -109,6 +149,7 @@ func _run() -> void:
 		await process_frame
 	var first_ms := Time.get_ticks_msec() - t_first
 	print("ZEIT karte_laden_ms=%d configure_from_map_ms=%d zehn_bilder_danach_ms=%d landschaft_aktiv=%s" % [load_ms, cfg_ms, first_ms, str(view.get("_landscape_active"))])
+	_print_profile(view, "nach_configure")
 	var centre_plane: Vector2 = HEX.axial_to_plane(PAD_GRID) + Vector2(8.0, -6.0)
 	var centre_text := OS.get_environment("SB_A4_MITTE").strip_edges()
 	if centre_text != "":
@@ -132,8 +173,10 @@ func _run() -> void:
 	var first := true
 	for zoom in zooms:
 		var info: Dictionary = await _settle(view, zoom, focus)
-		print("ZEIT einschwingen zoom=%s ms=%d bilder=%d%s" % [str(zoom), int(info["ms"]), int(info["frames"]), " (erste Aufnahme, kalt)" if first else ""])
+		print("ZEIT einschwingen zoom=%s ms=%d bilder=%d bild_p95_ms=%.1f bild_max_ms=%.1f%s" % [str(zoom), int(info["ms"]), int(info["frames"]),
+			float(info["p95"]), float(info["max"]), " (erste Aufnahme, kalt)" if first else ""])
 		first = false
+		_print_profile(view, "nach_zoom_%d" % int(zoom))
 		var ft: Dictionary = await _frame_time(view)
 		print("ZEIT bildzeit zoom=%s mittel_ms=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f (%d Bilder, Vorgabe vsync aus, max_fps 0)" % [str(zoom), ft["mittel"], ft["median"], ft["p95"], ft["max"], FRAME_SAMPLES])
 		for i in 6:
