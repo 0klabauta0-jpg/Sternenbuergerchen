@@ -27,6 +27,19 @@ const OLD_PATHS := [
 	"res://Assets/curated/windbruch_kit_20261114/wb_wreck_wing.glb",
 	"res://Assets/curated/windbruch_kit_20261114/wb_wreck_engine.glb",
 	"res://Assets/curated/frontier_illustrated_20261101/structures_pass04/utility_fuel_01.glb",
+	"res://Assets/curated/windbruch_kit_20261114/wb_container_hall.glb",
+	"res://Assets/curated/windbruch_kit_20261114/wb_comm_dish.glb",
+	"res://scenes/terrain/frontier_hall_exterior.tscn",
+	"res://scenes/terrain/frontier_habitat_exterior.tscn",
+	"res://Assets/curated/freihafen_kit_20261114/fh_warehouse.glb",
+	"res://Assets/curated/freihafen_kit_20261114/fh_office.glb",
+	"res://Assets/curated/freihafen_kit_20261114/fh_workshop.glb",
+	"res://Assets/curated/freihafen_kit_20261114/fh_container_row_a.glb",
+	"res://Assets/curated/freihafen_kit_20261114/fh_container_row_b.glb",
+	"res://Assets/curated/freihafen_kit_20261114/fh_pallet_stack.glb",
+	"res://Assets/curated/freihafen_kit_20261114/fh_tank_pair.glb",
+	"res://Assets/curated/freihafen_kit_20261114/fh_radio_mast.glb",
+	"res://Assets/curated/freihafen_kit_20261114/fh_yard_lamp.glb",
 	# oben offene Schnittmodelle der Heimatbasis: auf Einsatzkarten nur die *_geschlossen.glb (Dach)
 	"res://art/tripo_models_20261124/basis_lager_werkstatt_01.glb",
 	"res://art/tripo_models_20261124/basis_home_pod_4k_01.glb",
@@ -46,6 +59,25 @@ const MAPS := {
 			{"label": "Transporterwrack bergen am neuen Wrack", "resource": ["satellite_crash", "freighter_wreck_01"], "asset": "freighter_hull", "max": 8.0},
 		],
 		"sizes": [{"asset": "sat_wreck", "min_m": 4.0, "max_m": 11.0}, {"asset": "freighter_hull", "min_m": 15.0, "max_m": 35.0}],
+	},
+	"res://maps/windbruch_outpost.json": {
+		"blocked": 1401, "los": 1363,
+		"functions": [{"label": "Chip bergen an den neuen Kisten", "marker": "outpost_chip", "any_new": true, "max": 2.0}],
+	},
+	"res://maps/trade_outpost.json": {
+		"blocked": 861, "los": 8476,
+		"functions": [
+			{"label": "Haendler an der neuen Handelshalle", "marker": "trade_service", "structure_hall": true, "max": 6.5},
+			{"label": "Kiste bergen an neuen Modellen", "marker": "recover_crate", "any_new": true, "max": 3.0},
+		],
+	},
+	"res://maps/fortified_outpost.json": {
+		"blocked": 2841, "los": 7271,
+		"functions": [{"label": "Chip bergen am neuen Aussenposten-Lager", "marker": "outpost_chip", "structure_hall": true, "max": 6.0}],
+	},
+	"res://maps/Ground_Mission02_128x128.json": {
+		"blocked": 844, "los": 825,
+		"functions": [{"label": "Verteidiger-Stellung an neuen Containern", "marker": "spawn_enemy_defense", "any_new": true, "max": 4.5}],
 	},
 }
 var failed := 0
@@ -133,12 +165,16 @@ func _run() -> void:
 		var blocked := 0
 		var los := 0
 		var height_of: Dictionary = {}
+		var old_tiles := 0  # Kenney-Felsen (spacekit_rock_large_a) als Feldobjekt -> felsen_brockenfeld_01
 		for tile: Dictionary in data.tiles:
+			if String(tile.get("object_type_id", "")) == "spacekit_rock_large_a":
+				old_tiles += 1
 			if not bool(tile.walkable):
 				blocked += 1
 			if bool(tile.blocks_los):
 				los += 1
 			height_of[Vector2i(int(tile.grid_position.x), int(tile.grid_position.y))] = float(tile.height_level) + (0.5 if int(tile.get("ramp_direction", -1)) >= 0 else 0.0)
+		check(old_tiles == 0, "%s: keine Kenney-Felsen mehr als Feldobjekt (%d)" % [name, old_tiles])
 		check(blocked == int(spec.blocked), "%s: gesperrte Felder %d (vorher %d)" % [name, blocked, int(spec.blocked)])
 		check(los == int(spec.los), "%s: Sichtsperre-Felder %d (vorher %d)" % [name, los, int(spec.los)])
 		# 4. Funktionen am neuen Modell
@@ -158,7 +194,7 @@ func _run() -> void:
 						model_ok = _is_new(String(structure.get("model", "")))
 			else:
 				for prop: Dictionary in props:
-					if String(prop.get("asset", "")) == String(fn.asset):
+					if (bool(fn.get("any_new", false)) and _is_new(String(prop.get("path", "")))) or String(prop.get("asset", "")) == String(fn.get("asset", "")):
 						best = minf(best, Vector2(float(prop.center[0]), float(prop.center[1])).distance_to(target))
 						model_ok = _is_new(String(prop.get("path", "")))
 			check(model_ok and best <= float(fn.max), "%s: %s (Abstand %.2f, hoechstens %.1f, neues Modell %s)" % [name, String(fn.label), best, float(fn.max), str(model_ok)])
@@ -192,7 +228,8 @@ func _run() -> void:
 				on_stack = on_stack or point.distance_to(Vector2(position.x, position.z)) < 0.01
 			if on_stack:
 				ground += 2.6 * U
-			if position.y > ground + 0.05 or position.y < ground - 0.45:
+			# +0,15: Requisiten auf Landedeck oder Vorfeldplatte (PAD_DECK_TOP 0,12, Platte 0,09) stehen auf dem Deck
+			if position.y > ground + 0.15 or position.y < ground - 0.45:
 				not_seated.append("%s %s y=%.2f Boden=%.2f" % [child.name, path.get_file(), position.y, ground])
 			by_asset[child] = path
 		check(new_count > 0 and no_dust.is_empty(), "%s: %d neue Modelle, alle mit Staub (%s)" % [name, new_count, ", ".join(no_dust)])
