@@ -26,6 +26,20 @@ const PAD: int = UiTokens.SPACE_16
 ## O3: true (vor add_child setzen) = statt der Bausteine die Bewegungstafel zeigen (Anfang, Mitte, Ende je Bewegung).
 ## Standard false: die bisherige Seite bleibt unverändert.
 var motion_only: bool = false
+## O5a: true (vor add_child setzen) = statt der Bausteine die Rahmen-Tafel zeigen (Kopfzeile, Leiste, Karte, Schublade, Band).
+var shell_only: bool = false
+
+const SHELL_HEADER: GDScript = preload("res://scripts/ui/shell/ui_shell_header.gd")
+const SHELL_RAIL: GDScript = preload("res://scripts/ui/shell/ui_shell_rail.gd")
+const SHELL_DRAWER: GDScript = preload("res://scripts/ui/shell/ui_shell_drawer.gd")
+const SHELL_BAND: GDScript = preload("res://scripts/ui/shell/ui_shell_band.gd")
+const NAV_ICONS: GDScript = preload("res://scripts/ui/homebase_navigation_icons.gd")
+const SHELL_DRAWER_W: int = 480
+const SHELL_BAND_W: int = 640
+
+var _shell_rail: Control = null
+var _shell_drawer: Control = null
+var _shell_list: Control = null
 
 
 func _ready() -> void:
@@ -33,6 +47,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if motion_only:
 		_build_motion_board()
+		return
+	if shell_only:
+		_build_shell_board()
 		return
 	var background := ColorRect.new()
 	background.color = UiTokens.INK
@@ -695,3 +712,111 @@ func _motion_panel(text: String) -> PanelContainer:
 	panel.add_theme_stylebox_override("panel", _flat(UiTokens.SURFACE_2, UiTokens.LINE, 1, UiTokens.RADIUS))
 	panel.add_child(_label(text, UiTokens.FONT_16, UiTokens.TEXT))
 	return panel
+
+
+# ---------------------------------------------------------------- Rahmen-Tafel (O5a)
+
+## Ein Bildschirm: Kopfzeile oben, Leiste links, Karte (Platzhalter) in der Mitte, Schublade links auf der Karte, Band unten rechts.
+func _build_shell_board() -> void:
+	var background := ColorRect.new()
+	background.color = UiTokens.INK
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(background)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(column)
+	var header: Control = SHELL_HEADER.new()
+	header.call("set_location_path", PackedStringArray(["Börner", "Asterholm", "Heimatbasis"]))
+	header.call("set_stats", {"credits": 12450, "people_base": 7, "people_away": 3, "ships_base": 2, "ships_away": 1, "fuel": 640, "fuel_max": 1000})
+	header.call("set_saved_time", "Gespeichert 23:10")
+	column.add_child(header)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 0)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(body)
+	_shell_rail = SHELL_RAIL.new()
+	var entries: Array[Array] = [["jobs", "Smart Mobile", "3"], ["base", "Basis", ""], ["personnel", "Personal", "7"], ["squad", "Trupp", "Alpha"], ["mission", "Flugdeck", ""], ["map", "Sternkarte", ""]]
+	for entry: Array in entries:
+		_shell_rail.call("add_entry", String(entry[0]), NAV_ICONS.get_icon(String(entry[0])), String(entry[1]), String(entry[2]))
+	_shell_rail.call("set_active", "personnel")
+	body.add_child(_shell_rail)
+	var stage := Control.new()
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.clip_contents = true
+	body.add_child(stage)
+	var map := ColorRect.new()
+	map.color = UiTokens.MAP_SPACE_BG
+	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(map)
+	var plot := PanelContainer.new()
+	plot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plot.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	plot.offset_left = -360
+	plot.offset_right = 360
+	plot.offset_top = -200
+	plot.offset_bottom = 200
+	plot.add_theme_stylebox_override("panel", _flat(UiTokens.MAP_BASE_FLOOR, UiTokens.MAP_BASE_WALL, 2, UiTokens.RADIUS))
+	var plot_label := _label("Karte (Platzhalter)", UiTokens.FONT_20, UiTokens.INK, true)
+	plot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	plot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	plot.add_child(plot_label)
+	stage.add_child(plot)
+	_shell_list = _shell_personnel_list()
+	_shell_drawer = SHELL_DRAWER.new()
+	_shell_drawer.call("open", "personnel", _shell_list, SHELL_DRAWER_W, "Personal")
+	stage.add_child(_shell_drawer)
+	var band: Control = SHELL_BAND.new()
+	band.call("show_selection", "Mara Voss", _shell_band_content())
+	band.anchor_left = 1.0
+	band.anchor_right = 1.0
+	band.anchor_top = 1.0
+	band.anchor_bottom = 1.0
+	band.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	band.offset_left = -(SHELL_BAND_W + UiTokens.SPACE_16)
+	band.offset_right = -UiTokens.SPACE_16
+	band.offset_bottom = -UiTokens.SPACE_16
+	band.offset_top = -UiTokens.SPACE_16
+	stage.add_child(band)
+
+
+## Breite Fassung (1920): Leiste ausgeklappt, Schublade offen. Schmale Fassung (1280): Leiste eingeklappt, Schublade zu, Band bleibt.
+func shell_apply_variant(wide: bool) -> void:
+	if _shell_rail == null or _shell_drawer == null:
+		return
+	_shell_rail.call("set_collapsed", not wide)
+	if wide:
+		if not bool(_shell_drawer.call("is_open")):
+			_shell_drawer.call("open", "personnel", _shell_list, SHELL_DRAWER_W, "Personal")
+	else:
+		_shell_drawer.call("close")
+
+
+func _shell_personnel_list() -> Control:
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	var people: Array[Array] = [["Mara Voss", "Truppführerin"], ["Jonas Kell", "Pilot"], ["Ilka Brandt", "Sanitäterin"], ["Tomas Reuter", "Techniker"], ["Neele Arndt", "Schützin"], ["Piet Lorenz", "Fahrer"], ["Sanne Wolter", "Funkerin"]]
+	for i in people.size():
+		var selected: bool = i == 0
+		var row := _surface_row(_flat(UiTokens.SURFACE_3 if selected else UiTokens.SURFACE_2, UiTokens.LINE, 1, UiTokens.RADIUS_CHIP), String(people[i][0]), String(people[i][1]))
+		row.custom_minimum_size = Vector2(0, UiTokens.H_PRIMARY)
+		list.add_child(row)
+		if selected:
+			row.ready.connect(func() -> void: CORNERS.new().attach(row))
+	return list
+
+
+func _shell_band_content() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", UiTokens.SPACE_12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var info := _label("Truppführerin, bereit", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(info)
+	row.add_child(_button("Details", UiTokens.H_NORMAL, "normal", 120.0))
+	row.add_child(_button("Zuweisen", UiTokens.H_NORMAL, "primary", 140.0))
+	return row
