@@ -263,7 +263,23 @@ func _run() -> void:
 		await _shoot(view, "satellite", 34.0, HEX.axial_to_plane(view.call("_world_to_grid_float", FOCUS_L0)))
 		await _shoot(view, "satellite", 5.5, HEX.axial_to_plane(view.call("_world_to_grid_float", FOCUS_L0)))
 	if _want("gebaeude"):
+		# Platzhalter-Figuren wie in der L1-Probe (acht Plaetze um die Gebaeudestelle), damit die Spalten vergleichbar sind.
+		var gfigs := Node3D.new()
+		world_root.add_child(gfigs)
+		var gcenter: Vector2i = HEX.round_axial(HEX.plane_to_axial(BUILDING_PLANE))
+		var gi := 0
+		for goff in [Vector2i(-3, 1), Vector2i(-2, 2), Vector2i(-1, 3), Vector2i(1, 2), Vector2i(-4, 3), Vector2i(-5, 2), Vector2i(2, 3), Vector2i(-6, 4)]:
+			var gcell: Vector2i = gcenter + goff
+			var gt = map.get_tile_at_grid(gcell)
+			if gt == null or not bool(gt.walkable):
+				continue
+			_add_capsule(view, gfigs, view.call("_grid_float_to_world", Vector2(gcell)), "Platzhalter_%d" % gi, Color(0.20, 0.42, 0.78))
+			var gp: Vector2 = HEX.axial_to_plane(Vector2(gcell))
+			var gn := gfigs.get_child(gi) as Node3D
+			print("INFO figur %s y_mitte=%.3f hoehe=%.3f stand=%.3f" % [str(gcell), gn.position.y - 0.3, float(field.height_at(gp.x, gp.y)), TILE.stand_height(gt) * step])
+			gi += 1
 		await _shoot(view, "gebaeude", 9.0, BUILDING_PLANE)
+		gfigs.queue_free()
 	if _want("pad"):
 		await _shoot(view, "pad", 7.0, PAD_PLANE)
 	if _want("requisite"):

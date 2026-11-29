@@ -94,6 +94,23 @@ func _prop_positions(view: Node) -> Dictionary:
 	return result
 
 
+## Fusshoehe (ohne die 0,06 Figurenzuschlag) einer Figur in der Mitte des Feldes, wie _get_hex_unit_motion_visual sie setzt.
+func _figure_y(view: Node, cell: Vector2i) -> float:
+	var unit := Node2D.new()
+	var logical: float = 0.0
+	var t = (view.get("_render_tile_by_grid") as Dictionary).get(cell)
+	if t != null:
+		logical = TILE.stand_height(t)
+	unit.set_meta("hex_ground_stand_height_logical", logical)
+	unit.set_meta("hex_ground_moving", false)
+	unit.set_meta("hex_ground_facing_angle", 0.0)
+	root.add_child(unit)
+	unit.global_position = view.call("_grid_float_to_world", Vector2(cell))
+	var motion: Dictionary = view.call("_get_hex_unit_motion_visual", unit)
+	unit.queue_free()
+	return float(Vector3(motion["position"]).y) - 0.06 if not motion.is_empty() else -999.0
+
+
 func _cell_of(view: Node, p: Vector3) -> Vector2i:
 	var cs: float = float(view.call("_get_3d_cell_size"))
 	return HEX.round_axial(HEX.plane_to_axial(Vector2(p.x / cs, p.z / cs)))
@@ -159,6 +176,17 @@ func _run() -> void:
 	for n in off_view.find_children("CliffFootRubble_L", "MultiMeshInstance3D", true, false):
 		off_rubble += 1
 	_check(off_rubble == 0, "AUS: kein Landschafts-Geroell (%d)" % off_rubble)
+	# Figuren an der Gebaeudestelle (acht Plaetze wie die Platzhalter der Aufnahme) und auf Strassen-/Padfeldern: Hexmodus-Hoehe merken
+	var fig_cells: Array = []
+	for off in [Vector2i(-3, 1), Vector2i(-2, 2), Vector2i(-1, 3), Vector2i(1, 2), Vector2i(-4, 3), Vector2i(-5, 2), Vector2i(2, 3), Vector2i(-6, 4)]:
+		fig_cells.append(focus_cell + off)
+	for c: Vector2i in sample_cells:
+		var ft = map.get_tile_at_grid(c)
+		if fig_cells.size() < 20 and bool(ft.walkable) and (String(ft.surface_type) == "road" or float(off_view.call("_hex_grid_model_support_lift", ft)) > 0.0):
+			fig_cells.append(c)
+	var fig_off: Dictionary = {}
+	for c: Vector2i in fig_cells:
+		fig_off[c] = _figure_y(off_view, c)
 	off_view.queue_free()
 	for i in 5:
 		await process_frame
@@ -327,6 +355,25 @@ func _run() -> void:
 		if path_ok:
 			break
 	_check(path_ok, "AN: Figur zwischen zwei Feldmitten (Rampe %s) folgt der Oberflaeche: stetig, Enden = Standhoehe" % path_info)
+
+	# Figuren an der Gebaeudestelle / auf Strasse / Pad: Fuss (y - 0,06) = hoehe(x,z) + Deckaufschlag und gleich dem Hexmodus
+	var fig_bad := 0
+	var fig_lifted := 0
+	for c: Vector2i in fig_cells:
+		var ft = map.get_tile_at_grid(c)
+		if ft == null or not bool(ft.walkable):
+			continue
+		var pl: Vector2 = HEX.axial_to_plane(Vector2(c))
+		var y_on: float = _figure_y(view, c)
+		var lift: float = float(view.call("_hex_grid_model_support_lift", ft))
+		var land: float = float(field.height_at(pl.x, pl.y))
+		var y_off: float = float(fig_off[c])
+		if lift > 0.0:
+			fig_lifted += 1
+		if absf(y_on - (land + lift)) > 0.0005 or absf(y_on - y_off) > 0.0005 or y_on < land - 0.0005:
+			fig_bad += 1
+			print("INFO figur abweichend ", c, " an=", y_on, " hoehe=", land, " lift=", lift, " hex=", y_off)
+	_check(fig_cells.size() >= 8 and fig_bad == 0, "AN: Figuren an der Gebaeudestelle/Strasse/Pad (%d Plaetze, %d mit Aufschlag) stehen auf hoehe(x,z)+Aufschlag und wie im Hexmodus, nichts versinkt (abweichend %d)" % [fig_cells.size(), fig_lifted, fig_bad])
 
 	# Kieselhaufen / Steine: Stuetzpunkt auf der Landschaft (gleiche Abfrage, die _queue_arid_foot_pebbles benutzt)
 	var pebble_batches := 0
