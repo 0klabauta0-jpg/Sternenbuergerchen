@@ -79,18 +79,26 @@ def terrassen_schreiben(felder, stufen):
             continue
         ring = {}
         schlange = deque()
+        untergrenze = {}                  # Felder an einer tieferen Terrasse/Sockel: mindestens Ring 3 (Krone), nie Halde
         for c in sorted(comp):
             r0 = None
+            terrasse_unten = False
             for d in DIRS:
                 n = (c[0] + d[0], c[1] + d[1])
                 ns = stufen.get(n, 0)
-                if n not in stufen or n not in felder:
+                if n not in felder:
+                    continue              # ausserhalb der Karte: das Gelaende laeuft im Kartenring weiter (landscape L4), keine Halde am Rand
+                if n not in stufen:
                     r = 1                 # Boden
                 elif ns < stufe:
                     r = 3                 # tiefere Terrasse / Sockel: Wand direkt
+                    terrasse_unten = True
                 else:
                     continue
                 r0 = r if r0 is None else min(r0, r)
+            if terrasse_unten:
+                untergrenze[c] = 3
+                r0 = max(r0, 3)
             if r0 is not None:
                 ring[c] = r0
                 schlange.append(c)
@@ -100,8 +108,11 @@ def terrassen_schreiben(felder, stufen):
             c = schlange.popleft()
             for d in DIRS:
                 n = (c[0] + d[0], c[1] + d[1])
-                if n in comp and (n not in ring or ring[n] > ring[c] + 1):
-                    ring[n] = ring[c] + 1
+                if n not in comp:
+                    continue
+                neu = max(ring[c] + 1, untergrenze.get(n, 0))
+                if n not in ring or ring[n] > neu:
+                    ring[n] = neu
                     schlange.append(n)
         if not ring:
             # Terrasse ohne tiefere Nachbarn (Senke in einem hoeheren Massiv): begehbar, offen.
@@ -124,6 +135,9 @@ def terrassen_schreiben(felder, stufen):
             elif kulisse:
                 feld_setzen(f, stufe, False, True, SPERR_DECKUNG)
                 objekt_entfernen(f)
+            elif f.get("object_type_id"):
+                # Objekt auf begehbarer Terrasse (Fels, Container ...): behaelt seine eigenen Regeln, nur die Stufe wird gesetzt
+                f.update({"height_level": stufe, "ramp_direction": -1})
             elif k == 4:
                 feld_setzen(f, stufe, True, True, RANDFELD_DECKUNG)
             else:
