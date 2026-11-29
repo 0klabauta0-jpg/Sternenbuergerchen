@@ -29,6 +29,8 @@ var _quit_button: Button = null
 var _draft_settings: Dictionary = {}
 var _slider_value_labels: Dictionary = {}
 var _window_mode_option: OptionButton = null
+var _terrain_landscape_check: CheckButton = null
+var _terrain_grid_check: CheckButton = null
 var _show_blood_check: CheckBox = null
 var _reduce_motion_check: CheckBox = null
 var _test_mode: bool = false
@@ -643,12 +645,13 @@ func _build_controls_panel() -> PanelContainer:
 func _build_settings_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.name = "EscapeSettingsPanel"
-	panel.custom_minimum_size = Vector2(420.0, 440.0)
+	# Gelaende-Schalter (+84) und O3 "Bewegungen reduzieren" (+50) zusammen: 390 + 84 + 50 = 574.
+	panel.custom_minimum_size = Vector2(420.0, 574.0)
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -210.0
-	panel.offset_top = -220.0
+	panel.offset_top = -287.0
 	panel.offset_right = 210.0
-	panel.offset_bottom = 220.0
+	panel.offset_bottom = 287.0
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 18)
@@ -684,6 +687,22 @@ func _build_settings_panel() -> PanelContainer:
 	if not _window_mode_option.item_selected.is_connected(_on_window_mode_selected):
 		_window_mode_option.item_selected.connect(_on_window_mode_selected)
 
+	# Paket L1: Gelaende als durchgehende Landschaft (an) oder als Hexfelder (aus, Vorgabe). Nur Darstellung.
+	_terrain_landscape_check = CheckButton.new()
+	_terrain_landscape_check.name = "TerrainLandscapeCheckButton"
+	_terrain_landscape_check.text = "Gelände: Landschaft (aus = Hexfelder)"
+	_terrain_landscape_check.custom_minimum_size = Vector2(360.0, 36.0)
+	vbox.add_child(_terrain_landscape_check)
+	if not _terrain_landscape_check.toggled.is_connected(_on_terrain_landscape_toggled):
+		_terrain_landscape_check.toggled.connect(_on_terrain_landscape_toggled)
+	# Paket L3: Gitter immer zeigen (sonst nur beim Befehlen). Wirkt nur mit "Landschaft".
+	_terrain_grid_check = CheckButton.new()
+	_terrain_grid_check.name = "TerrainGridAlwaysCheckButton"
+	_terrain_grid_check.text = "Gitter immer zeigen (Landschaft)"
+	_terrain_grid_check.custom_minimum_size = Vector2(360.0, 36.0)
+	vbox.add_child(_terrain_grid_check)
+	if not _terrain_grid_check.toggled.is_connected(_on_terrain_grid_toggled):
+		_terrain_grid_check.toggled.connect(_on_terrain_grid_toggled)
 	# Editor E2: Schalter "Blut anzeigen" (Standard an); aus = Blutflecke und Schleifspuren werden nicht gezeichnet, Hülsen bleiben.
 	_show_blood_check = CheckBox.new()
 	_show_blood_check.name = "ShowBloodCheckBox"
@@ -902,6 +921,10 @@ func _refresh_settings_controls() -> void:
 				GAME_SETTINGS_CONTRACT_SCRIPT.WINDOW_MODE_FULLSCREEN: "Vollbild",
 			}
 		)
+	if _terrain_landscape_check != null:
+		_terrain_landscape_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, false)))
+	if _terrain_grid_check != null:
+		_terrain_grid_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_GRID_ALWAYS, false)))
 
 
 func _on_show_blood_toggled(pressed: bool) -> void:
@@ -936,6 +959,18 @@ func _on_window_mode_selected(index: int) -> void:
 		return
 	_ensure_settings_draft()
 	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_WINDOW_MODE] = String(_window_mode_option.get_item_metadata(index))
+	_set_status("Settings changed")
+
+
+func _on_terrain_landscape_toggled(pressed: bool) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE] = pressed
+	_set_status("Settings changed")
+
+
+func _on_terrain_grid_toggled(pressed: bool) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_GRID_ALWAYS] = pressed
 	_set_status("Settings changed")
 
 
@@ -997,6 +1032,12 @@ func _apply_runtime_settings(settings: Dictionary) -> void:
 	if bus != null and bus.has_method("apply_settings"):
 		bus.call("apply_settings", normalized_settings)
 	UiMotion.set_reduced(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_REDUCE_MOTION, false)))
+	# Paket L1: Schalter "Gelaende: Landschaft / Hexfelder" an alle offenen Kartenansichten weitergeben.
+	load("res://scripts/terrain/landscape_height_field.gd").set_enabled(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, false)))
+	load("res://scripts/terrain/landscape_height_field.gd").set_grid_always(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_GRID_ALWAYS, false)))
+	var tree := get_tree()
+	if tree != null:
+		tree.call_group("terrain_map_3d_views", "refresh_landscape_mode")
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_VSYNC_ENABLED, true)) else DisplayServer.VSYNC_DISABLED)

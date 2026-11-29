@@ -353,7 +353,7 @@ func _test_ramp_commands()->void:
 	side.command_token="ramp_cliff"
 	sim.enqueue_command(side)
 	for i in range(16):sim._physics_process(0.25)
-	_check(sim.get_hex_unit_state("r").grid==Vector2i(-1,0) and not sim.has_hex_destination_arrived("r","ramp_cliff") and sim.get_hex_movement_readout("r").status=="blocked" and sim.get_hex_movement_readout("r").navigation_jobs==1,"ramp cliff cannot become a render-position shortcut or repeated blind route search")
+	_check(sim.get_hex_unit_state("r").grid==Vector2i(-1,0) and not sim.has_hex_destination_arrived("r","ramp_cliff") and sim.get_hex_movement_readout("r").status=="blocked" and sim.get_hex_movement_readout("r").navigation_jobs<=1,"ramp cliff cannot become a render-position shortcut or repeated blind route search (A4: Komponenten-Vergleich erkennt die Insel ohne Suche, hoechstens eine Suche)")
 	actor.free()
 	sim.free()
 	registry.free()

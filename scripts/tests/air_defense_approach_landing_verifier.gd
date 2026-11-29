@@ -77,6 +77,12 @@ func _run() -> void:
 	check(quiet_started and String(controller.get("_air_defense_feedback_text")).is_empty() and not quiet_text.begins_with("Flugabwehr"), "an approach to the west landing field starts exactly as before, without air-defence message")
 	check(simulation_root.call("get_air_asset_status_snapshot", "craft_b").is_empty(), "no air asset status is written for an approach no vehicle could track")
 	await _style_checks(mission, controller, simulation_root, String(teams[0]), hot_lz)
+	# A4 Schritt 5: the controller hands the plan no massif layout (GM02 has no massifs): the tief approach rolls as before, no route text.
+	controller.call("_select_approach_path", "tief")
+	controller.call("_resolve_air_defense_on_approach", hot_lz)
+	var tief_text: String = String(controller.get("_air_defense_feedback_text"))
+	print("tief approach: text=", tief_text)
+	check(not tief_text.contains("umflogen") and not tief_text.contains("überflogen"), "tief approach on a map without massifs carries no route text: " + tief_text)
 	_finish(mission)
 
 

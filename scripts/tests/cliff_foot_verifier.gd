@@ -71,8 +71,9 @@ func _check_profile_and_shader() -> void:
 			if int(entry["type"]) == TYPE_OBJECT:
 				samplers += 1
 		check(names.has("cliff_foot_sand_strength") and names.has("cliff_foot_sand_height"), "Shader kennt cliff_foot_sand_strength und cliff_foot_sand_height")
-		check(samplers == 11, "Keine neue Textur-Uniform: %d (erwartet 11)" % samplers)
-		check(shader.code.contains("CUSTOM0") and shader.code.contains("if (rock_strata && cliff_foot_sand_strength > 0.0 && cliff_foot_info.y > 0.5)"), "Sandsaum nur mit Staerke > 0 und Fussangabe im Netz")
+		# Paket L2 (29.11.): 7 Normal-Texturen der Landschaft dazu (11 + 7 = 18).
+		check(samplers == 18, "Textur-Uniformen: %d (erwartet 18 = 11 Kacheln + 7 Tiefenbilder L2)" % samplers)
+		check(shader.code.contains("CUSTOM0") and shader.code.contains("if ((rock_strata || landscape_mode) && cliff_foot_sand_strength > 0.0 && cliff_foot_info.y > 0.5)"), "Sandsaum nur mit Staerke > 0 und Fussangabe im Netz")
 		check(shader.code.contains("sediment_color.rgb"), "Saum in sediment_color")
 	var profile = PROFILE.new()
 	for material in [profile.material_for(Color("a56847"), true), profile.surface_material_for("ground")]:

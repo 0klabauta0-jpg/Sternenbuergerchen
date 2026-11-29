@@ -75,6 +75,15 @@ func set_selected_grid_positions(mission_root: Node, grid_positions: Array) -> b
 	return true
 
 
+## Paket L3: gewaehlte Einheiten und Planmodus an die Ansicht melden (Gitter beim Befehlen). Nur Darstellung.
+func set_command_focus(mission_root: Node, units: Array, planning: bool) -> bool:
+	var primary_view := get_primary_view(mission_root)
+	if primary_view == null or not primary_view.has_method("set_command_focus"):
+		return false
+	primary_view.call("set_command_focus", units, planning)
+	return true
+
+
 func snap_world_position_to_tile_center(mission_root: Node, world_position: Vector2) -> Vector2:
 	var primary_view := get_primary_view(mission_root)
 	if primary_view != null and primary_view.has_method("snap_world_position_to_tile_center"):

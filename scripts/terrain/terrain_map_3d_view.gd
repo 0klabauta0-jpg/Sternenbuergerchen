@@ -148,6 +148,12 @@ const CLIFF_CORNER_SW: Texture2D = preload("res://Assets/kenney_space-kit/Isomet
 const CLIFF_CORNER_NE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_sideCorner_NE.png")
 const CLIFF_CORNER_NW: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_sideCorner_NW.png")
 const REGIONAL_SURFACE = preload("res://scripts/terrain/regional_hex_surface.gd")
+## Paket L1 (Gelaende Stufe 4): Landschaft statt Hexkappen hinter dem Schalter "Gelaende: Landschaft / Hexfelder".
+const LANDSCAPE_FIELD_SCRIPT = preload("res://scripts/terrain/landscape_height_field.gd")
+const LANDSCAPE_MESH_SCRIPT = preload("res://scripts/terrain/landscape_chunk_mesh.gd")
+const LANDSCAPE_RING_SCRIPT = preload("res://scripts/terrain/landscape_ring.gd")
+const LANDSCAPE_KULISSE_SCRIPT = preload("res://scripts/terrain/landscape_kulisse.gd")
+const LANDSCAPE_VIEW_GROUP := "terrain_map_3d_views"
 const REGIONAL_FOG_SHADER = preload("res://shaders/terrain/regional_fog_overlay.gdshader")
 const RAMP_TEXTURE_SE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_rampLarge_SE.png")
 const RAMP_TEXTURE_SW: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_rampLarge_SW.png")
@@ -957,6 +963,8 @@ var _environment: WorldEnvironment = null
 var _environment_signature: Array = []
 
 var _terrain_map_data = null
+var _camera_top_cache: float = 0.0
+var _camera_top_key: int = 0
 var _tile_catalog = null
 var _terrain_3d_mapping: Dictionary = {}
 var _terrain_surface_visual_theme_catalog: Dictionary = {}
@@ -1374,6 +1382,50 @@ var _regional_surface_profiles: Dictionary = {}
 var _regional_loading_label: Label
 var _regional_chunk_build_count: int = 0
 var _regional_overview_root: Node3D
+## Paket L1: Landschaft an (nur regionale Hexkarten mit Ladestuecken), Hoehenfunktion, Netze je Stueck.
+var _landscape_active := false
+var _landscape_field = null
+var _landscape_meshes: Dictionary = {}
+var _landscape_stats: Dictionary = {}
+## Detailstufe "nah" (8 Punkte je Feld in Stuecken mit Wand) nur bei naher Kamera; die Hoehenfunktion bleibt dieselbe.
+const LANDSCAPE_NEAR_ENTER_SIZE := 16.0
+const LANDSCAPE_NEAR_LEAVE_SIZE := 20.0
+## Paket L3: Gitter und gesperrte Kanten nur beim Befehlen (im Bodenshader, aus Weltkoordinaten), Taste H, Nebel auf der Landschaft.
+const L3_GRID_KEY: int = KEY_H
+const L3_FOCUS_RADIUS := 12.0            # Felder um die gewaehlte Einheit, weich auslaufend
+const L3_FOCUS_RADIUS_PLAN := 16.0       # im Planmodus (mit Auswahl) etwas weiter
+const L3_FOCUS_MAX := 4
+const L3_CAMERA_FADE_FROM := 34.0        # Kameragroesse: ab hier blendet das Gitter aus, ab _TO ist es weg
+const L3_CAMERA_FADE_TO := 62.0
+const L3_FOW_LANDSCAPE_LIFT := 0.10
+const L3_PAD_DUST := 1.0                 # Staubrand um Gebaeude und Pads (0 = aus); Umgebungsvariable SB_L3_STAUB=0 schaltet ab
+var _l3_focus_units: Array = []          # WeakRef auf gewaehlte Einheiten
+var _l3_planning := false
+var _l3_build_hint := false
+var _l3_key_on := false
+var _l3_last_signature := ""
+var _l3_next_poll := 0.0
+var _l3_edge_texture_field = null
+var _landscape_near := false
+## Paket L4: Kulisse (Ring hinter dem Kartenrand, Landmarken auf gesperrten Feldern, ferne Felsen). Nur mit Landschaft.
+var _kulisse_root: Node3D = null
+var _kulisse_ring = null
+var _kulisse_plan: Dictionary = {}
+var _kulisse_hidden_cells: Dictionary = {}
+var _kulisse_stats: Dictionary = {}
+var _kulisse_entries: Array = []
+var _kulisse_entry_next := 0
+var _kulisse_holder: Node3D = null
+## Paket L4n: Nebelton der Kulisse (Schluessel = Modus + Nebelstand), damit nur bei Aenderung neu getont wird.
+var _kulisse_fog_key := "\u0001"
+var _kulisse_fog_mode := "\u0001"
+var _kulisse_fog_authored := false
+var _kulisse_fog_toned := 0
+var _landscape_lod_queue: Array = []
+## Paket L2: Wolkenschatten laufen mit eigener Uhr; flachere Sonne nur mit Landschaft und Einsatz-Stimmung.
+var _l2_cloud_time := 0.0
+var _l2_cloud_next_update := 0.0
+var _l2_light_applied := false
 var _max_render_height: int = 0
 var _orbital_station_view := false
 var _orbital_deck_owns_ground := false
@@ -1391,6 +1443,7 @@ var _hex_floor_adapter = HEX_FLOOR_ADAPTER.new()
 
 func _ready() -> void:
 	layer = -100
+	add_to_group(LANDSCAPE_VIEW_GROUP)
 	_update_frontier_art_profile()
 	_ensure_nodes()
 	var parent_viewport := get_viewport()
@@ -1416,7 +1469,24 @@ func _process(delta: float) -> void:
 	if profile_enabled:
 		scopes_usec["pending_fow_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
+	var prof_t0 := Time.get_ticks_usec()
 	_process_regional_pending_chunks()
+	_landscape_collect_stale_prep()
+	if _landscape_active and _regional_pending_chunks.is_empty():
+		_update_landscape_lod()
+	var prof_t1 := Time.get_ticks_usec()
+	_frame_chunk_usec = prof_t1 - prof_t0
+	if _landscape_active:
+		_update_landscape_clouds(delta)
+		_update_landscape_command_grid(delta)
+		_update_kulisse()
+		_landscape_start_overview_job()
+	var prof_t2 := Time.get_ticks_usec()
+	_load_profile_add("frame_chunks_usec", prof_t1 - prof_t0)
+	_load_profile_add("frame_kulisse_usec", prof_t2 - prof_t1)
+	_load_profile["frame_chunks_max_usec"] = maxi(int(_load_profile.get("frame_chunks_max_usec", 0)), prof_t1 - prof_t0)
+	_load_profile["frame_kulisse_max_usec"] = maxi(int(_load_profile.get("frame_kulisse_max_usec", 0)), prof_t2 - prof_t1)
+	_load_profile_add("frames", 1)
 	_refresh_hex_grid_projection_if_needed()
 	_refresh_station_door_visuals_if_needed()
 	if profile_enabled:
@@ -1460,7 +1530,15 @@ func _process(delta: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or key.keycode != GROUND_TILES_KEY:
+	if key == null or not key.pressed or key.echo:
+		return
+	# Paket L3: Taste H zeigt/versteckt das Gitter (nur mit Landschaft). Verschluckt die Taste nicht (kein set_input_as_handled).
+	# Ohne Strg/Alt/Umschalt/Meta, damit Tastenkuerzel anderer Teile unberuehrt bleiben. Textfelder bekommen H vorher.
+	if key.physical_keycode == L3_GRID_KEY and not (key.ctrl_pressed or key.alt_pressed or key.shift_pressed or key.meta_pressed):
+		if _landscape_active:
+			toggle_command_grid_key()
+		return
+	if key.keycode != GROUND_TILES_KEY:
 		return
 	# Mehrere Ansichten koennen dieselbe Taste sehen: nur die erste im Bild legt um.
 	if _ground_tiles_last_key_frame == Engine.get_process_frames():
@@ -1747,6 +1825,7 @@ func configure_from_map(terrain_map_data, initial_focus: Variant = null, initial
 
 func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_camera_size: float = 0.0) -> void:
 	var render_started_at_msec: int = Time.get_ticks_msec()
+	_camera_top_key = 0
 	_is_rendering_map = true
 	_visual_streaming_refresh_queued = false
 	if terrain_map_data != null:
@@ -1818,6 +1897,12 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_regional_retained_chunks.clear()
 	_regional_chunk_build_count = 0
 	_regional_overview_root = null
+	_landscape_discard_all_prep()
+	_landscape_active = false
+	_landscape_field = null
+	_landscape_meshes.clear()
+	_landscape_stats = {}
+	_clear_kulisse()
 	_map_total_tile_count = 0
 	_map_tile_count = 0
 	_visual_streaming_active = false
@@ -1914,6 +1999,8 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		return
 
 	var tiles: Array = Array(_terrain_map_data.call("get_tiles"))
+	_load_profile_add("render_prelude_usec", (Time.get_ticks_msec() - render_started_at_msec) * 1000)
+	var prof_tail := 0
 	_map_total_tile_count = tiles.size()
 	_cliff_detail_bounds = Rect2()
 	var detail_bounds: Array = Array(_terrain_map_data.get_place_presentation().get("cliff_detail_bounds", []))
@@ -1928,6 +2015,9 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			if not _regional_tiles_by_chunk.has(chunk):
 				_regional_tiles_by_chunk[chunk] = []
 			_regional_tiles_by_chunk[chunk].append(tile)
+		var prof_t0 := Time.get_ticks_usec()
+		_configure_landscape(tiles)
+		_load_profile_add("configure_landscape_usec", Time.get_ticks_usec() - prof_t0)
 		if _terrain_resource_cache != null and not _begin_terrain_resource_context(tiles):
 			_is_rendering_map = false
 			return
@@ -1937,15 +2027,25 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			_terrain_resource_memory_peak = _terrain_resource_memory_before
 		else:
 			var initial_chunks := _build_active_visual_chunk_lookup()
+			prof_t0 = Time.get_ticks_usec()
+			if _landscape_active:
+				# Ladezeit 29.11.: alle Netze des Anfangsausschnitts auf allen Kernen vorrechnen (in der Bau-Reihenfolge); der Hauptfaden
+				# baut derweil die Hex-Teile und holt die Netze in derselben Reihenfolge wie vorher ab.
+				_landscape_prefetch(initial_chunks.keys(), _landscape_near, false)
 			for chunk: Vector2i in initial_chunks:
 				_build_regional_chunk(chunk)
+			_load_profile_add("initial_chunks_usec", Time.get_ticks_usec() - prof_t0)
+			_load_profile_add("initial_chunks", initial_chunks.size())
+			prof_t0 = Time.get_ticks_usec()
 			_publish_regional_chunks(initial_chunks)
+			_load_profile_add("initial_publish_usec", Time.get_ticks_usec() - prof_t0)
 	else:
 		var render_tiles: Array = _select_tiles_for_visual_render(tiles)
 		_visual_streaming_skipped_tile_count = maxi(_map_total_tile_count - render_tiles.size(), 0)
 		_build_terrain_visuals(render_tiles, tiles if is_instance_valid(_authored_visual_layout_root) else render_tiles)
 		_cache_fow_overlay_render_tiles(render_tiles)
 		_rebuild_fog_of_war_visuals()
+	prof_tail = Time.get_ticks_usec()
 	_rebuild_marker_visuals()
 	_sync_outpost_structure_models()
 	_rebuild_patrol_visuals()
@@ -1957,6 +2057,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_rebuild_drop_visuals()
 	_sync_unit_proxies()
 	_update_camera_transform()
+	_load_profile_add("render_tail_usec", Time.get_ticks_usec() - prof_tail)
 	_request_viewport_redraw(true, CONTINUOUS_REDRAW_AFTER_BOOTSTRAP_MSEC)
 	_map_render_duration_msec = Time.get_ticks_msec() - render_started_at_msec
 	_is_rendering_map = false
@@ -4298,7 +4399,7 @@ func _ensure_nodes() -> void:
 	var environment := _environment.environment
 	# Nur bei Aenderung setzen: _ensure_nodes laeuft mehrfach je Bild, die Werte unten haengen nur von diesen Eingaengen ab.
 	var offmap_owned: bool = _terrain_map_data != null and _terrain_map_data.has_method("get_authored_visual_layout_id") and String(_terrain_map_data.call("get_authored_visual_layout_id")) == FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID
-	var env_signature: Array = [_environment.get_instance_id(), environment.get_instance_id(), _frontier_art_enabled, _is_mixed_ground_palette(), _orbital_station_view, offmap_owned, _mission_atmosphere_applied, _mission_ssao_on]
+	var env_signature: Array = [_environment.get_instance_id(), environment.get_instance_id(), _frontier_art_enabled, _is_mixed_ground_palette(), _orbital_station_view, offmap_owned, _mission_atmosphere_applied, _mission_ssao_on, _landscape_active]
 	if env_signature == _environment_signature:
 		return
 	_environment_signature = env_signature
@@ -4332,6 +4433,9 @@ func _ensure_nodes() -> void:
 		# Grafik 1: warmes Sky-Ambient, Himmelsverlauf, Staubnebel, Glow. Das echte GM01 behaelt
 		# seinen dunklen Aussenrand (BG_COLOR, siehe unten), nutzt den Himmel aber fuer das Umgebungslicht.
 		_frontier_art_profile.apply_mission_environment(environment, _mission_ssao_on, not offmap_background_owned)
+		# Paket A2: mit Landschaft weniger Umgebungslicht (dunkle Wandseite, sichtbarer Schlagschatten).
+		if _landscape_active:
+			_frontier_art_profile.apply_landscape_environment(environment)
 	elif environment.fog_enabled or environment.glow_enabled:
 		environment.fog_enabled = false
 		environment.glow_enabled = false
@@ -4361,6 +4465,9 @@ func _apply_editor_light_settings() -> void:
 		_frontier_art_profile.apply_light(light)
 		if _mission_atmosphere_applied:
 			_frontier_art_profile.apply_mission_light(light)
+			# Paket L2 Punkt 2: flachere Sonne, nur mit Landschaft (Schalter aus = Sonne wie bisher).
+			if _landscape_active:
+				_frontier_art_profile.apply_landscape_light(light)
 		_update_shadow_distance_for_camera()
 	if _is_mixed_ground_palette():
 		light.light_energy = 0.80
@@ -4507,16 +4614,47 @@ func _update_camera_transform() -> void:
 	_update_shadow_distance_for_camera()
 	_update_cliff_rubble_visibility()
 	_update_mission_atmosphere_for_camera()
+	if _landscape_active and _frontier_art_profile.update_landscape_calm(_camera_size):
+		_request_viewport_redraw()
 	var focus_3d: Vector3 = _grid_to_3d_position(_focus_grid_position, 0.0)
 	var yaw_rad: float = deg_to_rad(_camera_yaw_degrees)
 	var pitch_rad: float = deg_to_rad(_camera_pitch_degrees)
 	var horizontal_distance: float = maxf(_camera_size * 1.08, 10.0)
 	var height: float = maxf(sin(pitch_rad) * _camera_size * 1.18, 8.0)
 	var camera_offset := Vector3(sin(yaw_rad) * horizontal_distance, height, cos(yaw_rad) * horizontal_distance)
+	# Paket A4: Die orthogonale Kamera schneidet Gelaende ab, das hinter ihrer Ebene liegt. Bei kleiner Groesse stand sie unter hohen
+	# Massiven (Stufe 16 = 12 Einheiten). Abstand entlang der Blickrichtung (Bild bleibt gleich) so weit, dass die hoechste
+	# Karten-Hoehe samt sichtbarem Bodenstreifen vor der Kameraebene liegt - mit und ohne Landschaft (die Hoehe steht in der
+	# Kartendatei und gilt im Hexmodus genauso). Karten ohne hohe Felder: der Abstand waechst nie ueber den bisherigen hinaus.
+	var top_height: float = _camera_map_top_height()
+	if top_height > 0.0:
+		var sin_pitch: float = maxf(sin(pitch_rad), 0.2)
+		# Tiefe eines Punktes in Hoehe top am unteren Bildrand: L - top / sin(Nick) - (Groesse / 2) * cot(Nick) > 0.
+		var needed: float = top_height / sin_pitch + _camera_size * cos(pitch_rad) / (2.0 * sin_pitch) + 2.0
+		var current: float = camera_offset.length()
+		if current < needed:
+			camera_offset *= needed / current
 	_camera.global_position = focus_3d + camera_offset
 	_camera.look_at(focus_3d, Vector3.UP)
 	_request_viewport_redraw()
 	_queue_visual_streaming_refresh_if_needed()
+
+
+## Paket A4: hoechste Hoehe der Karte in Welteinheiten (Stufe * Hoehenschritt), fuer den Kameraabstand. Mit Landschaft aus dem
+## Hoehenfeld, sonst einmal aus den Feldern der Karte (gecacht je Kartendaten).
+func _camera_map_top_height() -> float:
+	if _landscape_active and _landscape_field != null:
+		return float(_landscape_field.max_level) * _get_3d_height_step()
+	if _terrain_map_data == null or _regional_height_step <= 0.0:
+		return 0.0
+	var key: int = _terrain_map_data.get_instance_id()
+	if key != _camera_top_key:
+		var top_level := 0.0
+		for tile in Array(_terrain_map_data.call("get_tiles")):
+			top_level = maxf(top_level, float(tile.height_level))
+		_camera_top_cache = top_level * _regional_height_step
+		_camera_top_key = key
+	return _camera_top_cache
 
 
 func _clamp_focus_to_map() -> void:
@@ -4581,7 +4719,9 @@ func _refresh_visual_streaming_chunks() -> void:
 		if next == current_request:
 			return
 		_visual_streaming_refresh_count += 1
+		var prof_t0 := Time.get_ticks_usec()
 		_request_regional_chunks(next)
+		_load_profile["request_max_usec"] = maxi(int(_load_profile.get("request_max_usec", 0)), Time.get_ticks_usec() - prof_t0)
 	else:
 		_visual_streaming_refresh_count += 1
 		render_map()
@@ -4601,6 +4741,9 @@ func _set_regional_overview(enabled: bool) -> bool:
 		_regional_overview_root = Node3D.new()
 		_regional_overview_root.name = "RegionalTerrainOverview"
 		_map_root.add_child(_regional_overview_root)
+	if enabled and _landscape_active and _regional_overview_root.get_child_count() == 0:
+		_build_landscape_overview(_regional_overview_root)
+	elif enabled and _regional_overview_root.get_child_count() == 0:
 		var cell_size := _get_3d_cell_size()
 		var height_step := _get_3d_height_step()
 		var batches = HEX_GROUND_BATCH_SCRIPT.new()
@@ -4634,6 +4777,14 @@ func _request_regional_chunks(next: Dictionary) -> void:
 	_set_regional_loading_visible(_regional_pending_chunks.has(focus))
 	_regional_pending_chunks.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return a.distance_squared_to(focus) < b.distance_squared_to(focus))
+	if _landscape_active:
+		# Ladezeit 29.11.: Vorrechnungen fuer nicht mehr gewuenschte Stuecke verwerfen, die neuen (naechste zuerst) starten.
+		var drop: Array = []
+		for key: Vector3i in _landscape_prep_tasks:
+			if not next.has(Vector2i(key.x, key.y)):
+				drop.append(key)
+		_landscape_drop_prep(drop)
+		_landscape_prefetch(_regional_pending_chunks, _landscape_near)
 	if _regional_pending_chunks.is_empty():
 		_publish_regional_chunks(next)
 
@@ -4661,7 +4812,20 @@ func _process_regional_pending_chunks() -> void:
 		return
 	var until := Time.get_ticks_usec() + 4000
 	for index in range(3):
-		var chunk: Vector2i = _regional_pending_chunks.pop_front()
+		var chunk: Vector2i = _regional_pending_chunks[0]
+		if _landscape_active:
+			# Ladezeit 29.11.: das naechste Stueck nehmen, dessen Vorrechnung fertig ist (der Hauptfaden wartet nicht auf die Faeden).
+			var pick := -1
+			for candidate in range(_regional_pending_chunks.size()):
+				if _landscape_prep_ready(_regional_pending_chunks[candidate]):
+					pick = candidate
+					break
+			if pick < 0:
+				break
+			chunk = _regional_pending_chunks[pick]
+			_regional_pending_chunks.remove_at(pick)
+		else:
+			_regional_pending_chunks.pop_front()
 		_build_regional_chunk(chunk)
 		# Newly loaded fog cells are revealed only after the overlay admits them.
 		_regional_chunk_nodes[chunk].visible = not _is_fog_of_war_visual_filter_active()
@@ -4691,6 +4855,7 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		# R02's static overlay layout belongs to the view, never to this resource cache.
 		_regional_fow_render_cache[chunk] = _build_fow_overlay_render_cache(_regional_tiles_by_chunk[chunk])
 		_terrain_resource_restore_count += 1
+		_attach_landscape_chunk(restored, chunk)
 		return
 	var visual := Node3D.new()
 	visual.name = "TerrainChunk_%d_%d" % [chunk.x, chunk.y]
@@ -4702,8 +4867,13 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 	var previous_counts := Vector3i(_ground_multimesh_instance_count, _ground_multimesh_tile_count, _tile_grid_line_count)
 	_tile_grid_line_count = 0
 	var tiles: Array = _regional_tiles_by_chunk[chunk]
+	if _landscape_active:
+		_landscape_wait_prep(chunk)
+	var prof_t0 := Time.get_ticks_usec()
 	_build_terrain_visuals(tiles, tiles)
-	_add_regional_cliff_faces(tiles)
+	if not _landscape_active:
+		_add_regional_cliff_faces(tiles)
+	_load_profile_add("hex_visuals_usec", Time.get_ticks_usec() - prof_t0)
 	var counts := Vector3i(_ground_multimesh_instance_count - previous_counts.x,
 		_ground_multimesh_tile_count - previous_counts.y, _tile_grid_line_count)
 	_ground_multimesh_instance_count = previous_counts.x
@@ -4721,10 +4891,748 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 	else:
 		_regional_chunk_nodes[chunk] = visual
 		_regional_chunk_stats[chunk] = counts
+		prof_t0 = Time.get_ticks_usec()
 		_regional_fow_render_cache[chunk] = _build_fow_overlay_render_cache(tiles)
+		_load_profile_add("fow_cache_usec", Time.get_ticks_usec() - prof_t0)
+		# Paket L1: das Gelaende-Netz gehoert der Ansicht, nicht dem Ressourcen-Zwischenspeicher (nach capture_chunk).
+		_attach_landscape_chunk(visual, chunk)
+	_load_profile_add("chunks", 1)
+
+
+## Paket L1: Schalter lesen. Die Hoehenfunktion wird erst beim ersten Netz gebacken (Vorbereitung ohne Netz braucht sie nicht).
+func _configure_landscape(_tiles: Array) -> void:
+	_landscape_active = LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
+	_landscape_discard_all_prep()
+	_landscape_field = null
+	_landscape_meshes.clear()
+	_landscape_lod_queue.clear()
+	_landscape_near = _camera_size <= LANDSCAPE_NEAR_ENTER_SIZE
+	_landscape_stats = {"chunks_built": 0, "chunk_build_usec": 0, "chunk_build_max_usec": 0, "triangles_built": 0,
+		"near_chunks_built": 0, "overview_usec": 0, "overview_triangles": 0, "overview_meshes": 0}
+	# Paket L2: Sonne und Wolken folgen dem Schalter (aus = Zustand wie vorher).
+	var light_wanted: bool = _landscape_active and _mission_atmosphere_applied and FRONTIER_ART_PROFILE_SCRIPT.l2_sun_pitch() > 0.0
+	if light_wanted != _l2_light_applied:
+		_l2_light_applied = light_wanted
+		_apply_editor_light_settings()
+	if _landscape_active:
+		_frontier_art_profile.update_landscape_calm(_camera_size)
+		_l2_cloud_next_update = 0.0
+	else:
+		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
+	_setup_kulisse()
+
+
+## Paket L4: Kulisse aufbauen (Plan sofort, Ring in Scheiben im Spiellauf). Ohne Landschaft oder mit SB_L4_KULISSE=0: nichts.
+func _setup_kulisse() -> void:
+	_clear_kulisse()
+	var prof_t0 := Time.get_ticks_usec()
+	var field = _landscape_height_field() if _landscape_active else null
+	_load_profile_add("field_usec", Time.get_ticks_usec() - prof_t0)
+	if field == null or not bool(field.ext_on) or not LANDSCAPE_KULISSE_SCRIPT.is_enabled():
+		if _frontier_art_enabled and _frontier_art_profile != null and _landscape_active:
+			_frontier_art_profile.set_landscape_haze(Rect2())
+		return
+	var cs: float = _get_3d_cell_size()
+	var rect: Rect2 = field.plane_rect
+	_frontier_art_profile.set_landscape_haze(Rect2(rect.position * cs, rect.size * cs))
+	_kulisse_root = Node3D.new()
+	_kulisse_root.name = "LandscapeKulisse"
+	_world_root.add_child(_kulisse_root)
+	prof_t0 = Time.get_ticks_usec()
+	_kulisse_ring = LANDSCAPE_RING_SCRIPT.new()
+	_kulisse_ring.configure(field)
+	if LANDSCAPE_MESH_SCRIPT.threads_enabled() and not _terrain_resource_prefill_only:
+		# Ladezeit 29.11.: Ringbloecke im Hintergrund rechnen; _update_kulisse haengt sie der Reihe nach an.
+		_kulisse_ring.start_background()
+	_load_profile_add("ring_configure_usec", Time.get_ticks_usec() - prof_t0)
+	var started := Time.get_ticks_usec()
+	# Ladezeit 29.11.: Modelle der Kulisse im Hintergrund laden; _update_kulisse setzt ein Modell erst, wenn es geladen ist.
+	LANDSCAPE_KULISSE_SCRIPT.preload_scenes()
+	_kulisse_plan = LANDSCAPE_KULISSE_SCRIPT.plan_landmarks(_terrain_map_data, cs)
+	_kulisse_hidden_cells = Dictionary(_kulisse_plan.get("hidden_cells", {}))
+	_kulisse_stats = {"plan_usec": Time.get_ticks_usec() - started, "landmarks": Array(_kulisse_plan.get("landmarks", [])).size(), "ring_rocks": 0,
+		"placed": 0, "nodes_built": false}
+	_kulisse_plan["ring_rocks"] = LANDSCAPE_KULISSE_SCRIPT.plan_ring_rocks(rect, int(field.map_seed))
+	_kulisse_stats["ring_rocks"] = Array(_kulisse_plan["ring_rocks"]).size()
+	_load_profile_add("kulisse_plan_usec", Time.get_ticks_usec() - started)
+
+
+func _clear_kulisse() -> void:
+	if is_instance_valid(_kulisse_root):
+		if _kulisse_root.get_parent() != null:
+			_kulisse_root.get_parent().remove_child(_kulisse_root)
+		_kulisse_root.queue_free()
+	_kulisse_root = null
+	if _kulisse_ring != null:
+		_landscape_prep_stale.append_array(_kulisse_ring.take_tasks())
+	_kulisse_ring = null
+	_kulisse_plan = {}
+	_kulisse_hidden_cells = {}
+	_kulisse_stats = {}
+	_kulisse_entries = []
+	_kulisse_entry_next = 0
+	_kulisse_holder = null
+	_kulisse_fog_key = "\u0001"
+	_kulisse_fog_mode = "\u0001"
+	_kulisse_fog_toned = 0
+
+
+## Paket L4n: Nebelton des Rings ("nie gesehen"): {"strength", "color"}; Staerke 0 = ohne Nebel. Gleiche Werte wie die Nebelflaechen
+## auf der Karte (bekannt = leichte Daempfung, sonst schwarz), damit am Kartenrand keine Kante steht.
+func _kulisse_ring_fog_tone() -> Dictionary:
+	if not _is_fog_of_war_visual_filter_active():
+		return {"strength": 0.0, "color": FOW_KNOWN_DIM_COLOR}
+	if _fog_of_war_mode == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.MODE_KNOWN_TERRAIN:
+		var known: Color = Color(0.35, 0.22, 0.12, 0.08) if is_instance_valid(_authored_visual_layout_root) else FOW_KNOWN_DIM_COLOR
+		return {"strength": known.a, "color": known}
+	return {"strength": FOW_UNKNOWN_BLACK_COLOR.a, "color": FOW_UNKNOWN_BLACK_COLOR}
+
+
+## Paket L4n: Nebelanteil einer Landmarke = Nebelzustand ihres Feldes (sichtbar 0, bekannt/erkundet gedaempft, unbekannt schwarz).
+func _kulisse_landmark_fog(cell: Vector2i) -> float:
+	var tile = _terrain_map_data.get_tile_at_grid(cell) if _terrain_map_data != null else null
+	if tile == null:
+		return 0.0
+	match _get_fow_tile_state(tile):
+		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_KNOWN:
+			return (Color(0.35, 0.22, 0.12, 0.08) if is_instance_valid(_authored_visual_layout_root) else FOW_KNOWN_DIM_COLOR).a
+		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_EXPLORED:
+			return FOW_EXPLORED_DIM_COLOR.a
+		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_UNKNOWN:
+			return FOW_UNKNOWN_BLACK_COLOR.a
+	return 0.0
+
+
+func _tone_kulisse_root(root: Node3D, ring_strength: float) -> void:
+	var fog := 0.0
+	if root.has_meta("kulisse_dist"):
+		fog = FRONTIER_ART_PROFILE_SCRIPT.l4n_fog_for_distance(ring_strength, float(root.get_meta("kulisse_dist")))
+	elif root.has_meta("kulisse_cell"):
+		fog = _kulisse_landmark_fog(Vector2i(root.get_meta("kulisse_cell")))
+	for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
+		(mesh_node as MeshInstance3D).set_instance_shader_parameter("l4n_fog", fog)
+
+
+## Paket L4n: Nebel des Krieges auf Ring, ferne Felsen und Landmarken (nur Darstellung). Aenderung des Nebelstands: alles neu tonen;
+## sonst nur die seit dem letzten Mal neu gebauten Modelle.
+func _update_kulisse_fog() -> void:
+	if _kulisse_holder == null or not is_instance_valid(_kulisse_holder):
+		return
+	var authored := is_instance_valid(_authored_visual_layout_root)
+	var changed := _fog_of_war_mode != _kulisse_fog_mode or _fog_of_war_state_signature != _kulisse_fog_key or authored != _kulisse_fog_authored
+	var count := _kulisse_holder.get_child_count()
+	if not changed and _kulisse_fog_toned >= count:
+		return
+	var tone: Dictionary = _kulisse_ring_fog_tone()
+	if changed:
+		_kulisse_fog_mode = _fog_of_war_mode
+		_kulisse_fog_key = _fog_of_war_state_signature
+		_kulisse_fog_authored = authored
+		_kulisse_fog_toned = 0
+		if _frontier_art_enabled and _frontier_art_profile != null:
+			_frontier_art_profile.set_landscape_fog(float(tone["strength"]), Color(tone["color"]))
+		_request_viewport_redraw()
+	for index in range(_kulisse_fog_toned, count):
+		_tone_kulisse_root(_kulisse_holder.get_child(index) as Node3D, float(tone["strength"]))
+	_kulisse_fog_toned = count
+
+
+## Pro Bild: Modelle beim ersten Mal, Ring in Scheiben (hoechstens etwa 6 ms je Bild), Nebelton. Die Kulisse bleibt auch mit
+## Nebel des Krieges sichtbar (Paket L4n), nur abgedunkelt.
+func _update_kulisse() -> void:
+	if not is_instance_valid(_kulisse_root):
+		return
+	if not _kulisse_root.visible:
+		_kulisse_root.visible = true
+		_request_viewport_redraw()
+	var field = _landscape_field
+	if field == null:
+		return
+	var changed := false
+	# Ladezeit 29.11.: hat dieses Bild schon ein Ladestueck gebaut (_frame_chunk_usec), wartet das naechste Kulissenmodell ein Bild
+	# (sonst addieren sich Stueck und Modell zu einem Ruckler).
+	var chunk_frame := _frame_chunk_usec > KULISSE_SHARE_CHUNK_USEC
+	if not bool(_kulisse_stats.get("nodes_built", false)) and not chunk_frame:
+		# Modelle einzeln nachladen (ein Modell kostet etwa 15 ms), hoechstens etwa 6 ms Zeitfenster, mindestens eins je Bild.
+		if not _kulisse_stats.has("entries_total"):
+			_kulisse_entries = Array(_kulisse_plan.get("landmarks", [])) + Array(_kulisse_plan.get("ring_rocks", []))
+			_kulisse_entry_next = 0
+			_kulisse_stats["entries_total"] = _kulisse_entries.size()
+			_kulisse_stats["model_triangles"] = 0
+			_kulisse_stats["dust_surfaces"] = 0
+			_kulisse_stats["nodes_usec"] = 0
+			_kulisse_stats["missing"] = []
+			var holder := Node3D.new()
+			holder.name = "Modelle"
+			_kulisse_root.add_child(holder)
+			_kulisse_holder = holder
+		var cs: float = _get_3d_cell_size()
+		var ring = _kulisse_ring
+		var height_fn := func(plane: Vector2) -> float:
+			if ring != null and ring.enabled and ring.distance_to_rect(plane.x, plane.y) > 0.5:
+				return ring.height_at(plane.x, plane.y)
+			return field.height_at(plane.x, plane.y)
+		var model_until := Time.get_ticks_usec() + 6000
+		while _kulisse_entry_next < _kulisse_entries.size():
+			if not LANDSCAPE_KULISSE_SCRIPT.scene_ready(String(Dictionary(_kulisse_entries[_kulisse_entry_next]).get("type", ""))):
+				break
+			var started := Time.get_ticks_usec()
+			var built: Dictionary = LANDSCAPE_KULISSE_SCRIPT.build_nodes(_kulisse_holder, [_kulisse_entries[_kulisse_entry_next]], height_fn, cs, _frontier_art_profile, _kulisse_entry_next)
+			_kulisse_entry_next += 1
+			_kulisse_stats["placed"] = int(_kulisse_stats.get("placed", 0)) + int(built["placed"])
+			Array(_kulisse_stats["missing"]).append_array(built["missing"])
+			_kulisse_stats["model_triangles"] = int(_kulisse_stats["model_triangles"]) + int(built["triangles"])
+			_kulisse_stats["dust_surfaces"] = int(_kulisse_stats["dust_surfaces"]) + int(built["dust_surfaces"])
+			_kulisse_stats["nodes_usec"] = int(_kulisse_stats["nodes_usec"]) + Time.get_ticks_usec() - started
+			changed = true
+			if Time.get_ticks_usec() >= model_until:
+				break
+		if _kulisse_entry_next >= _kulisse_entries.size():
+			_kulisse_stats["nodes_built"] = true
+	if _kulisse_ring != null and _kulisse_ring.enabled and _kulisse_ring.pending() > 0:
+		var until := Time.get_ticks_usec() + 6000
+		var material: Material = _landscape_material()
+		while _kulisse_ring.pending() > 0 and _kulisse_ring.next_ready():
+			var block: MeshInstance3D = _kulisse_ring.build_next(material)
+			if block != null:
+				_kulisse_root.add_child(block)
+				changed = true
+			if Time.get_ticks_usec() >= until:
+				break
+	_update_kulisse_fog()
+	if changed:
+		_request_viewport_redraw()
+
+
+## Fuer Pruefer/Aufnahmen: Stand der Kulisse (Ring fertig? Zahlen, Plan).
+func get_kulisse_debug_snapshot() -> Dictionary:
+	var snapshot := _kulisse_stats.duplicate()
+	snapshot["active"] = is_instance_valid(_kulisse_root)
+	snapshot["visible"] = is_instance_valid(_kulisse_root) and _kulisse_root.visible
+	snapshot["ring_pending"] = _kulisse_ring.pending() if _kulisse_ring != null else 0
+	snapshot["ring"] = _kulisse_ring.get_debug_snapshot() if _kulisse_ring != null else {}
+	snapshot["hidden_cells"] = _kulisse_hidden_cells.size()
+	snapshot["plan_landmarks"] = Array(_kulisse_plan.get("landmarks", []))
+	snapshot["plan_ring_rocks"] = Array(_kulisse_plan.get("ring_rocks", []))
+	return snapshot
+
+
+func get_kulisse_ring():
+	return _kulisse_ring
+
+
+## Paket L3: Die Einsatzsteuerung meldet die gewaehlten Einheiten (Knoten) und ob der Planmodus an ist. Nur Darstellung.
+func set_command_focus(units: Array, planning: bool = false) -> void:
+	_l3_focus_units.clear()
+	for unit in units:
+		if unit is Node:
+			_l3_focus_units.append(weakref(unit))
+	_l3_planning = planning
+	_l3_last_signature = ""
+
+
+## Paket L3: weitere Anlaesse fuer das Gitter. mode "build" (Bauen/Platzieren) oder "key" (Taste H).
+func set_command_grid_hint(mode: String, on: bool) -> void:
+	match mode:
+		"build":
+			_l3_build_hint = on
+		"key":
+			_l3_key_on = on
+	_l3_last_signature = ""
+
+
+func toggle_command_grid_key() -> bool:
+	# Mehrere Ansichten koennen dieselbe Taste sehen; jede legt nur ihren eigenen Zustand um.
+	_l3_key_on = not _l3_key_on
+	_l3_last_signature = ""
+	_request_viewport_redraw(true)
+	return _l3_key_on
+
+
+func get_command_grid_snapshot() -> Dictionary:
+	var material := _l3_material()
+	var snapshot := {"active": _landscape_active, "key_on": _l3_key_on, "build": _l3_build_hint, "planning": _l3_planning,
+		"focus_units": _l3_focus_units.size(), "grid_always": LANDSCAPE_FIELD_SCRIPT.grid_always()}
+	if material != null:
+		for name in ["l3_grid_strength", "l3_edge_strength", "l3_global_grid", "l3_global_edges"]:
+			snapshot[name] = material.get_shader_parameter(name)
+		snapshot["l3_focus"] = material.get_shader_parameter("l3_focus")
+	return snapshot
+
+
+func _l3_material() -> ShaderMaterial:
+	if not _frontier_art_enabled or _frontier_art_profile == null:
+		return null
+	return _frontier_art_profile.landscape_material() as ShaderMaterial
+
+
+## Gitter, gesperrte Kanten und Bild der Wandfuesse im Bodenshader aktualisieren (hoechstens zehnmal je Sekunde).
+func _update_landscape_command_grid(delta: float) -> void:
+	_l3_next_poll -= delta
+	if _l3_next_poll > 0.0:
+		return
+	_l3_next_poll = 0.1
+	var material := _l3_material()
+	if material == null:
+		return
+	var field = _landscape_height_field()
+	if field == null:
+		return
+	if _l3_edge_texture_field != field:
+		_l3_edge_texture_field = field
+		var origin: Vector2i = field.foot_edge_origin()
+		var image: Image = field.foot_edge_image()
+		material.set_shader_parameter("l3_foot_edges", ImageTexture.create_from_image(image))
+		material.set_shader_parameter("l3_edge_origin", origin)
+		material.set_shader_parameter("l3_edge_size", Vector2i(image.get_width(), image.get_height()))
+		material.set_shader_parameter("l3_cell_size", _get_3d_cell_size())
+		material.set_shader_parameter("l3_pad_dust", 0.0 if OS.get_environment("SB_L3_STAUB").strip_edges() == "0" else L3_PAD_DUST)
+	var focus := PackedVector4Array()
+	var live_units: Array = []
+	var radius: float = L3_FOCUS_RADIUS_PLAN if _l3_planning else L3_FOCUS_RADIUS
+	for ref in _l3_focus_units:
+		var unit = (ref as WeakRef).get_ref()
+		if unit is Node2D and is_instance_valid(unit) and (unit as Node2D).is_inside_tree() and (unit as Node2D).global_position.is_finite():
+			live_units.append(ref)
+			if focus.size() < L3_FOCUS_MAX:
+				var plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float((unit as Node2D).global_position))
+				focus.append(Vector4(plane.x, plane.y, radius, 1.0))
+	_l3_focus_units = live_units
+	while focus.size() < L3_FOCUS_MAX:
+		focus.append(Vector4(0.0, 0.0, 0.0, 0.0))
+	var camera_fade: float = 1.0 - smoothstep(L3_CAMERA_FADE_FROM, L3_CAMERA_FADE_TO, _camera_size)
+	var grid_global: float = 1.0 if (LANDSCAPE_FIELD_SCRIPT.grid_always() or _l3_key_on or _l3_build_hint) else 0.0
+	var edges_global: float = 1.0 if (_l3_key_on or _l3_build_hint) else 0.0
+	var signature := "%s|%s|%s|%s" % [focus, grid_global, edges_global, snappedf(camera_fade, 0.02)]
+	if signature == _l3_last_signature:
+		return
+	_l3_last_signature = signature
+	material.set_shader_parameter("l3_focus", focus)
+	material.set_shader_parameter("l3_global_grid", grid_global)
+	material.set_shader_parameter("l3_global_edges", edges_global)
+	material.set_shader_parameter("l3_grid_strength", camera_fade)
+	material.set_shader_parameter("l3_edge_strength", camera_fade)
+	_request_viewport_redraw()
+
+
+## Paket L2 Punkt 5: Wolkenlage in festen Schritten neu setzen; das Bild wird nur dann neu gezeichnet.
+func _update_landscape_clouds(delta: float) -> void:
+	var strength: float = FRONTIER_ART_PROFILE_SCRIPT.l2_cloud_strength()
+	if strength <= 0.0:
+		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
+		return
+	_l2_cloud_time += delta
+	_l2_cloud_next_update -= delta
+	if _l2_cloud_next_update > 0.0 and FRONTIER_ART_PROFILE_SCRIPT.is_cloud_active():
+		return
+	_l2_cloud_next_update = FRONTIER_ART_PROFILE_SCRIPT.L2_CLOUD_STEP_SECONDS
+	FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(strength, _l2_cloud_time)
+	if not FRONTIER_ART_PROFILE_SCRIPT.l2_cloud_frozen():
+		_request_viewport_redraw()
+
+
+func _exit_tree() -> void:
+	# Ladezeit 29.11.: jede Vorrechnung im Pool einmal abwarten (die Ergebnisse brauchen die Ansicht nicht).
+	_landscape_discard_all_prep()
+	if _kulisse_ring != null:
+		_landscape_prep_stale.append_array(_kulisse_ring.take_tasks())
+	_landscape_collect_stale_prep(true)
+	if _landscape_active:
+		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
+
+
+func _landscape_height_field():
+	if _landscape_field == null and _landscape_active and _terrain_map_data != null:
+		_landscape_field = LANDSCAPE_FIELD_SCRIPT.new()
+		_landscape_field.configure(Array(_terrain_map_data.call("get_tiles")), _get_3d_height_step(), _get_3d_cell_size(),
+			_visual_deck_lift_by_cell, String(_terrain_map_data.call("get_map_name")))
+	return _landscape_field
+
+
+func _landscape_material() -> Material:
+	if _frontier_art_enabled:
+		return _frontier_art_profile.landscape_material()
+	return _make_material(Color("a65c40"))
+
+
+## Haengt das Gelaende-Netz an ein Ladestueck (frisch gebaut oder aus dem Zwischenspeicher geholt).
+func _attach_landscape_chunk(chunk_node: Node3D, chunk: Vector2i) -> void:
+	if not _landscape_active or chunk_node == null:
+		return
+	var field = _landscape_height_field()
+	if field == null:
+		return
+	var prof_t0 := Time.get_ticks_usec()
+	var prep: Dictionary = _landscape_take_prep(chunk, _landscape_near)
+	var res: int = int(prep["res"]) if prep.has("res") else LANDSCAPE_MESH_SCRIPT.detail_resolution(field, chunk, _landscape_near)
+	var mesh := _landscape_chunk_mesh(chunk, res, prep)
+	_load_profile_add("landscape_mesh_usec", Time.get_ticks_usec() - prof_t0)
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
+	var instance := MeshInstance3D.new()
+	instance.name = "LandscapeTerrain"
+	instance.mesh = mesh
+	instance.set_meta("landscape_res", res)
+	chunk_node.add_child(instance)
+	prof_t0 = Time.get_ticks_usec()
+	_attach_landscape_rubble(chunk_node, chunk, field)
+	_load_profile_add("rubble_usec", Time.get_ticks_usec() - prof_t0)
+
+
+## Ladezeit 29.11.: Vorrechnung der Landschaftsstuecke im WorkerThreadPool (Netz-Arrays, Feldmitten-Hoehen, Geroellpunkte; reine
+## Rechnung). Mesh, Knoten und Szene baut weiter nur der Hauptfaden. Schluessel Vector3i(Stueck x, y, nah 0/1).
+var _landscape_prep_tasks: Dictionary = {}
+## Aufgaben eines alten Hoehenfelds (Karte neu aufgebaut) oder verworfene: nur noch abwarten, Ergebnis wird nicht benutzt.
+var _landscape_prep_stale: Array = []
+## Nur fuer landscape_mesh_determinism_verifier: Pruefsumme jedes gebauten Netzes und der Geroellpunkte je Stueck.
+var _landscape_hash_debug := false
+var _landscape_debug_hashes: Dictionary = {}
+
+
+func _landscape_prep_key(chunk: Vector2i, near: bool) -> Vector3i:
+	return Vector3i(chunk.x, chunk.y, 1 if near else 0)
+
+
+## Startet die Vorrechnung fuer die Stuecke (in der gegebenen Reihenfolge = Reihenfolge im Pool), die noch kein Netz haben.
+func _landscape_prefetch(chunks: Array, near: bool, high_priority: bool = false) -> void:
+	if not _landscape_active or _terrain_resource_prefill_only or not LANDSCAPE_MESH_SCRIPT.threads_enabled():
+		return
+	var field = _landscape_height_field()
+	if field == null:
+		return
+	field.prepare_threads()
+	# Geroell und Feldmitten-Hoehen bleiben im Hauptfaden: im Faden gerechnet wich die Steingroesse in Einzelfaellen um die letzte
+	# Binaerstelle (double) ab (landscape_mesh_determinism_verifier, 29.11.); die Netz-Arrays (float32) waren in allen Pruefungen bitgleich.
+	for chunk: Vector2i in chunks:
+		var key := _landscape_prep_key(chunk, near)
+		if _landscape_prep_tasks.has(key):
+			continue
+		if near and _landscape_meshes.has(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_NEAR)):
+			continue
+		var has_standard := _landscape_meshes.has(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_STANDARD))
+		if not near and has_standard:
+			continue
+		var started: Dictionary = LANDSCAPE_MESH_SCRIPT.start_prep(field, chunk, near, high_priority,
+			LANDSCAPE_MESH_SCRIPT.RES_STANDARD if has_standard else -1)
+		started["field"] = field
+		_landscape_prep_tasks[key] = started
+	_load_profile_add("prep_started", chunks.size())
+
+
+## Vorrechnung des Stuecks fertig (oder keine da, dann rechnet der Hauptfaden selbst)?
+func _landscape_prep_ready(chunk: Vector2i) -> bool:
+	var entry = _landscape_prep_tasks.get(_landscape_prep_key(chunk, _landscape_near))
+	return entry == null or bool(entry.get("waited", false)) or WorkerThreadPool.is_task_completed(int(entry["task"]))
+
+
+## Holt die Vorrechnung (wartet, falls sie noch laeuft) und gibt slot zurueck; {} wenn keine da ist.
+func _landscape_take_prep(chunk: Vector2i, near: bool) -> Dictionary:
+	var key := _landscape_prep_key(chunk, near)
+	var entry = _landscape_prep_tasks.get(key)
+	if entry == null:
+		return {}
+	_landscape_prep_tasks.erase(key)
+	_landscape_finish_prep(entry)
+	if entry["field"] != _landscape_field:
+		return {}
+	_load_profile_add("prep_used", 1)
+	return entry["slot"]
+
+
+## Wartet die Vorrechnung eines Stuecks ab, ohne sie zu verbrauchen (vor den Hex-Teilen: die Region des Stuecks liegt dann schon bereit).
+func _landscape_wait_prep(chunk: Vector2i) -> void:
+	var entry = _landscape_prep_tasks.get(_landscape_prep_key(chunk, _landscape_near))
+	if entry != null:
+		_landscape_finish_prep(entry)
+
+
+func _landscape_finish_prep(entry: Dictionary) -> void:
+	if bool(entry.get("waited", false)):
+		return
+	var prof_t0 := Time.get_ticks_usec()
+	WorkerThreadPool.wait_for_task_completion(int(entry["task"]))
+	entry["waited"] = true
+	_load_profile_add("prep_wait_usec", Time.get_ticks_usec() - prof_t0)
+
+
+func _landscape_drop_prep(keys: Array) -> void:
+	for key in keys:
+		var entry = _landscape_prep_tasks.get(key)
+		if entry == null:
+			continue
+		_landscape_prep_tasks.erase(key)
+		if not bool(entry.get("waited", false)):
+			_landscape_prep_stale.append(int(entry["task"]))
+
+
+## Ladezeit 29.11.: Kartenvorbereitung mit Landschaft - die Regionen der naechsten Stuecke der Warteschlange (von hinten, wie
+## pop_back) im Hintergrund bauen; deutlich unter REGION_CACHE, damit nichts verdraengt wird.
+var _landscape_region_tasks: Dictionary = {}
+const PREFILL_REGIONS_AHEAD := 64
+
+
+func _landscape_prefill_regions() -> void:
+	if not _landscape_active or not LANDSCAPE_MESH_SCRIPT.threads_enabled() or _terrain_resource_prefill_queue.is_empty():
+		return
+	var field = _landscape_height_field()
+	if field == null:
+		return
+	field.prepare_threads()
+	var last := _terrain_resource_prefill_queue.size() - 1
+	for index in range(last, maxi(last - PREFILL_REGIONS_AHEAD, -1), -1):
+		var chunk: Vector2i = _terrain_resource_prefill_queue[index]
+		if _landscape_region_tasks.has(chunk) or _terrain_resource_cache.has_chunk(chunk):
+			continue
+		_landscape_region_tasks[chunk] = LANDSCAPE_MESH_SCRIPT.start_region(field, chunk)
+
+
+## Alle laufenden Vorrechnungen verwerfen (neue Karte, Schalter umgelegt).
+func _landscape_discard_all_prep() -> void:
+	_landscape_drop_prep(_landscape_prep_tasks.keys())
+	for chunk in _landscape_region_tasks:
+		_landscape_prep_stale.append(int(_landscape_region_tasks[chunk]))
+	_landscape_region_tasks.clear()
+	if not _landscape_overview_job.is_empty():
+		_landscape_overview_stale.append(_landscape_overview_job)
+		_landscape_overview_job = {}
+
+
+## Ladezeit 29.11.: Uebersicht (ab Zoom REGIONAL_OVERVIEW_MIN_SIZE) im Hintergrund vorrechnen, sobald der Ausschnitt, die Stufen und die
+## Kulisse fertig sind (niedrige Prioritaet, stoert das Nachladen nicht). Das Zusammensetzen passiert erst beim Herauszoomen.
+var _landscape_overview_job: Dictionary = {}
+var _landscape_overview_stale: Array = []
+
+
+func _landscape_start_overview_job() -> void:
+	if not _landscape_overview_job.is_empty() or not _regional_pending_chunks.is_empty() or not _landscape_lod_queue.is_empty():
+		return
+	if not LANDSCAPE_MESH_SCRIPT.threads_enabled() or _terrain_resource_prefill_only or _regional_tiles_by_chunk.is_empty():
+		return
+	# Mit Nebel des Krieges gibt es keine Uebersicht (_regional_overview_requested): dann nichts vorrechnen.
+	if _is_fog_of_war_visual_filter_active():
+		return
+	if is_instance_valid(_regional_overview_root) and _regional_overview_root.get_child_count() > 0:
+		return
+	if is_instance_valid(_kulisse_root) and not bool(_kulisse_stats.get("nodes_built", false)):
+		return
+	var field = _landscape_field
+	if field == null:
+		return
+	_landscape_overview_job = LANDSCAPE_MESH_SCRIPT.overview_begin(field, _regional_tiles_by_chunk.keys(), 4, true, false)
+	_landscape_overview_job["field"] = field
+	_load_profile_add("overview_background_started", 1)
+
+
+## Je Bild: verworfene, fertige Aufgaben abholen (jede Aufgabe des Pools muss einmal abgewartet werden).
+func _landscape_collect_stale_prep(wait_all: bool = false) -> void:
+	if not _landscape_overview_stale.is_empty():
+		var keep_jobs: Array = []
+		for job: Dictionary in _landscape_overview_stale:
+			if wait_all or LANDSCAPE_MESH_SCRIPT.overview_ready(job):
+				LANDSCAPE_MESH_SCRIPT.overview_wait(job)
+			else:
+				keep_jobs.append(job)
+		_landscape_overview_stale = keep_jobs
+	if _landscape_prep_stale.is_empty():
+		return
+	var keep: Array = []
+	for task in _landscape_prep_stale:
+		if wait_all or WorkerThreadPool.is_task_completed(int(task)):
+			WorkerThreadPool.wait_for_task_completion(int(task))
+		else:
+			keep.append(task)
+	_landscape_prep_stale = keep
+
+
+## Ladezeit-Profil (nur Zahlen fuer Pruefer/Messproben; aendert nichts am Bild).
+var _load_profile: Dictionary = {}
+## Ladezeit 29.11.: Zeit, die dieses Bild schon fuer Ladestuecke/Stufen gebraucht hat (fuer die Kulisse, siehe _update_kulisse).
+var _frame_chunk_usec := 0
+const KULISSE_SHARE_CHUNK_USEC := 3000
+
+
+func _load_profile_add(key: String, value: int) -> void:
+	_load_profile[key] = int(_load_profile.get(key, 0)) + value
+
+
+func get_load_profile() -> Dictionary:
+	return _load_profile.duplicate()
+
+
+## Paket L3 Punkt 6: Geroell am Wandfuss als Sammelzeichnung (ein MultiMesh je Ladestueck), neu aus der Kantenlogik des Hoehenfelds.
+## Gleiche Regler und gleiches Steinmodell wie K2 (frontier_art_profile: cliff_rubble_density), nur Darstellung, deterministisch.
+func _attach_landscape_rubble(chunk_node: Node3D, chunk: Vector2i, field) -> void:
+	if not _frontier_art_enabled or chunk_node.get_node_or_null("CliffFootRubble_L") != null:
+		return
+	var density: float = FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density()
+	if density <= 0.0 or field == null:
+		return
+	# Ladezeit 29.11.: dieselbe Rechnung wie vorher, nur nach landscape_chunk_mesh.gd verschoben (Hauptfaden).
+	var points: Array = LANDSCAPE_MESH_SCRIPT.rubble_points(field, chunk, _get_3d_cell_size(),
+		_get_3d_height_step(), FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER, density)
+	if _landscape_hash_debug:
+		_landscape_debug_hashes[Vector3i(chunk.x, chunk.y, -1)] = var_to_bytes(points).hex_encode().sha256_text()
+	if points.is_empty():
+		return
+	var source: Dictionary = _get_static_prop_batch_source("nature_rock_cover")
+	var mesh := source.get("mesh", null) as Mesh if not source.is_empty() else null
+	if mesh == null:
+		return
+	var mesh_transform := Transform3D(source.get("mesh_transform", Transform3D.IDENTITY))
+	var mesh_box: AABB = mesh.get_aabb()
+	var box: AABB = mesh_transform * mesh_box
+	var extent: float = maxf(maxf(box.size.x, box.size.z), 0.0001)
+	var anchor := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	_cliff_rubble_visible = FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_visible_for_size(_camera_size, _cliff_rubble_visible)
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	multimesh.instance_count = points.size()
+	for item in range(points.size()):
+		var point: Dictionary = points[item]
+		var scale_factor: float = float(point["size"]) / extent
+		var basis := Basis.from_euler(Vector3(point["rotation"])) * Basis.from_scale(Vector3(scale_factor, scale_factor * 0.7, scale_factor))
+		var origin: Vector3 = Vector3(point["position"]) - basis * anchor
+		multimesh.set_instance_transform(item, Transform3D(basis, origin) * mesh_transform)
+	var rubble := MultiMeshInstance3D.new()
+	rubble.name = "CliffFootRubble_L"
+	rubble.multimesh = multimesh
+	rubble.material_override = _cliff_rubble_material(mesh, mesh_box.position.y)
+	rubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rubble.visible = _cliff_rubble_visible
+	rubble.set_meta("cliff_rubble_stones", points.size())
+	chunk_node.add_child(rubble)
+
+
+func _landscape_chunk_mesh(chunk: Vector2i, res: int, prep: Dictionary = {}) -> ArrayMesh:
+	var key := Vector3i(chunk.x, chunk.y, res)
+	var mesh: ArrayMesh = _landscape_meshes.get(key)
+	if mesh == null:
+		var field = _landscape_height_field()
+		if field == null:
+			return null
+		var data: Dictionary
+		if prep.has("data") and int(prep.get("res", 0)) == res:
+			# Ladezeit 29.11.: Arrays aus der Vorrechnung im Faden (dieselbe Rechnung wie build_detail), hier nur das Mesh.
+			data = prep["data"]
+			data["mesh"] = LANDSCAPE_MESH_SCRIPT.arrays_to_mesh(data, _landscape_material())
+		else:
+			data = LANDSCAPE_MESH_SCRIPT.build_detail(field, chunk, _landscape_material(), res)
+		if _landscape_hash_debug:
+			_landscape_debug_hashes[key] = LANDSCAPE_MESH_SCRIPT.arrays_hash(data)
+		mesh = data["mesh"]
+		_landscape_meshes[key] = mesh
+		_landscape_stats["chunks_built"] = int(_landscape_stats.get("chunks_built", 0)) + 1
+		_landscape_stats["chunk_build_usec"] = int(_landscape_stats.get("chunk_build_usec", 0)) + int(data["usec"])
+		_landscape_stats["chunk_build_max_usec"] = maxi(int(_landscape_stats.get("chunk_build_max_usec", 0)), int(data["usec"]))
+		_landscape_stats["triangles_built"] = int(_landscape_stats.get("triangles_built", 0)) + int(data["triangles"])
+		if int(data["res"]) > LANDSCAPE_MESH_SCRIPT.RES_STANDARD:
+			_landscape_stats["near_chunks_built"] = int(_landscape_stats.get("near_chunks_built", 0)) + 1
+	return mesh
+
+
+## Detailstufe nach Kameragroesse: beim Wechsel nah/standard werden die Netze der geladenen Stuecke nach und nach
+## getauscht (hoechstens 4 ms je Bild). Nur Stuecke mit Wand haben zwei Stufen.
+func _update_landscape_lod() -> void:
+	if not _landscape_active:
+		return
+	var near := _camera_size <= (LANDSCAPE_NEAR_LEAVE_SIZE if _landscape_near else LANDSCAPE_NEAR_ENTER_SIZE)
+	if near != _landscape_near:
+		_landscape_near = near
+		_landscape_lod_queue = _regional_chunk_nodes.keys()
+		var focus := _get_ground_batch_chunk_position(Vector2i(_focus_grid_position.round()))
+		_landscape_lod_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return a.distance_squared_to(focus) < b.distance_squared_to(focus))
+		# Ladezeit 29.11.: die neuen Stufen im Hintergrund vorrechnen (nur Stuecke, die die Stufe wirklich wechseln, bauen ein Netz).
+		_landscape_prefetch(_landscape_lod_queue, _landscape_near)
+	if _landscape_lod_queue.is_empty() or _regional_overview_requested():
+		return
+	var field = _landscape_height_field()
+	var until := Time.get_ticks_usec() + 4000
+	while not _landscape_lod_queue.is_empty() and Time.get_ticks_usec() < until:
+		var chunk: Vector2i = _landscape_lod_queue.front()
+		if not _landscape_prep_ready(chunk):
+			break
+		_landscape_lod_queue.pop_front()
+		var node: Node3D = _regional_chunk_nodes.get(chunk)
+		var prep: Dictionary = _landscape_take_prep(chunk, _landscape_near)
+		if not is_instance_valid(node):
+			continue
+		var res: int = int(prep["res"]) if prep.has("res") else LANDSCAPE_MESH_SCRIPT.detail_resolution(field, chunk, _landscape_near)
+		var instance := node.get_node_or_null("LandscapeTerrain") as MeshInstance3D
+		if instance != null and int(instance.get_meta("landscape_res", 0)) == res:
+			continue
+		var mesh := _landscape_chunk_mesh(chunk, res, prep)
+		if mesh == null:
+			continue
+		if instance == null:
+			_attach_landscape_chunk(node, chunk)
+		else:
+			instance.mesh = mesh
+			instance.set_meta("landscape_res", res)
+		# Die andere Stufe bleibt nur im Zwischenspeicher, solange das Stueck lebt.
+		_landscape_meshes.erase(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_STANDARD if res != LANDSCAPE_MESH_SCRIPT.RES_STANDARD else LANDSCAPE_MESH_SCRIPT.RES_NEAR))
+	_request_viewport_redraw()
+
+
+## Uebersicht (ab REGIONAL_OVERVIEW_MIN_SIZE) aus dem Landschafts-Netz: 2 Punkte je Feld, flache Stuecke 1.
+func _build_landscape_overview(root: Node3D) -> void:
+	var field = _landscape_height_field()
+	if field == null:
+		return
+	# Ladezeit 29.11.: meist schon im Hintergrund gerechnet (_landscape_start_overview_job), sonst jetzt auf allen Kernen.
+	var job: Dictionary = _landscape_overview_job
+	_landscape_overview_job = {}
+	if job.is_empty() or job.get("field") != field:
+		if not job.is_empty():
+			_landscape_overview_stale.append(job)
+		job = LANDSCAPE_MESH_SCRIPT.overview_begin(field, _regional_tiles_by_chunk.keys(), 4, true, true)
+	var prof_t0 := Time.get_ticks_usec()
+	LANDSCAPE_MESH_SCRIPT.overview_wait(job)
+	_load_profile_add("overview_wait_usec", Time.get_ticks_usec() - prof_t0)
+	var result: Dictionary = LANDSCAPE_MESH_SCRIPT.overview_finish(job, _landscape_material())
+	_load_profile_add("overview_finish_usec", Time.get_ticks_usec() - prof_t0)
+	var index := 0
+	for mesh: ArrayMesh in result["meshes"]:
+		var instance := MeshInstance3D.new()
+		instance.name = "LandscapeOverview_%03d" % index
+		instance.mesh = mesh
+		root.add_child(instance)
+		index += 1
+	_landscape_stats["overview_usec"] = int(result["usec"])
+	_landscape_stats["overview_triangles"] = int(result["triangles"])
+	_landscape_stats["overview_meshes"] = index
+
+
+func get_landscape_debug_snapshot() -> Dictionary:
+	var snapshot := _landscape_stats.duplicate()
+	snapshot["active"] = _landscape_active
+	snapshot["switch_enabled"] = LANDSCAPE_FIELD_SCRIPT.is_enabled()
+	snapshot["cached_meshes"] = _landscape_meshes.size()
+	if _landscape_field != null:
+		snapshot["field"] = _landscape_field.get_debug_snapshot()
+	return snapshot
+
+
+## Fuer Pruefer/Aufnahmen: die Hoehenfunktion dieser Karte (null, wenn die Landschaft aus ist).
+func get_landscape_height_field():
+	return _landscape_height_field()
+
+
+## Esc-Einstellungen: Schalter "Gelaende: Landschaft / Hexfelder" umgelegt -> Karte neu aufbauen, wenn er hier wirkt.
+func refresh_landscape_mode() -> void:
+	if _terrain_map_data == null or _regional_tiles_by_chunk.is_empty() or _terrain_resource_prefill_only:
+		return
+	var wanted: bool = LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
+	if wanted == _landscape_active:
+		return
+	render_map()
 
 
 func _remove_regional_chunk(chunk: Vector2i) -> void:
+	_landscape_meshes.erase(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_STANDARD))
+	_landscape_meshes.erase(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_NEAR))
+	_landscape_drop_prep([_landscape_prep_key(chunk, false), _landscape_prep_key(chunk, true)])
 	var retired: Node3D = _regional_chunk_nodes[chunk]
 	_map_root.remove_child(retired)
 	retired.queue_free()
@@ -5125,7 +6033,9 @@ func _add_tile_visual(tile_data) -> void:
 	if tile_data == null or _map_root == null:
 		return
 	var height_level: int = maxi(int(tile_data.height_level), 0)
-	var top_y: float = float(height_level) * _get_3d_height_step()
+	# Paket L3: mit Landschaft steht alles im Feld auf der Landschaftshoehe in der Feldmitte (Rampenfeld = Stufe + 0,5), nicht auf
+	# height_level * Schritt. Ohne Landschaft unveraendert.
+	var top_y: float = _tile_ground_top_y(tile_data, height_level)
 	var tile_thickness: float = _get_3d_ground_thickness()
 	var tile_fill: float = _get_3d_ground_fill()
 	var cell_size: float = _get_3d_cell_size()
@@ -5133,7 +6043,9 @@ func _add_tile_visual(tile_data) -> void:
 	if _uses_hex_grid():
 		var hex_color: Color = _frontier_art_profile.surface_color(String(tile_data.surface_type)) if _frontier_art_enabled else _get_tile_color(tile_data)
 		var hex_material: Material = _frontier_art_profile.surface_material_for(String(tile_data.surface_type)) if _frontier_art_enabled else _make_material(hex_color)
-		if not owns_flat_ground and not _has_authored_rock_surface(tile_data):
+		# Paket L1: mit Landschaft zeichnet das Gelaende-Netz den Boden; nur Brueckendecks behalten ihre Kappe.
+		var landscape_owns_ground: bool = _landscape_active and String(tile_data.object_type_id) != "glut_bridge_deck"
+		if not owns_flat_ground and not _has_authored_rock_surface(tile_data) and not landscape_owns_ground:
 			var thin_cap: bool = _regional_height_step > 0.0
 			var is_bridge := String(tile_data.object_type_id) == "glut_bridge_deck"
 			if is_bridge:
@@ -5178,6 +6090,7 @@ func _add_tile_visual(tile_data) -> void:
 		_asset_model_count += 1
 		return
 	if object_type_id=="resource_wreck_solid": return # Local resource runtime owns the full current-model wreck visual.
+	if not _kulisse_hidden_cells.is_empty() and object_type_id=="glut_sandstone_04" and _kulisse_hidden_cells.has(tile_data.grid_position): return # Paket L4: die Landmarke steht auf diesem gesperrten Feld
 	if not object_type_id.is_empty() and E2_OBJECT_RULES_SCRIPT.call("skip_visual", object_type_id, self): return # Editor E2: Blut-Schalter, nur im Editor sichtbare Startpunkte
 	if object_type_id == "glut_bridge_deck":
 		_add_glut_bridge_rails(tile_data, top_y)
@@ -5957,8 +6870,9 @@ func _add_hex_grid_lines(tiles: Array) -> void:
 		lines.name = "TileGridLines3D"
 		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_map_root.add_child(lines)
-	lines.visible = _hex_grid_visible
-	if not _hex_grid_visible: return
+	# Paket L1: in der Landschafts-Probe sind die Hex-Gitterlinien aus (Gitter beim Befehlen kommt in L3).
+	lines.visible = _hex_grid_visible and not _landscape_active
+	if not lines.visible: return
 	var authored := is_instance_valid(_authored_visual_layout_root)
 	var material := _make_hex_grid_material(authored)
 	var mesh := ImmediateMesh.new()
@@ -6901,8 +7815,12 @@ func _queue_arid_foot_pebbles(tile_data, top_y: float, free_ground_seed: int = -
 		var scale: float = (0.035 + float((seed / 17 + index) % 5) * 0.006) * size
 		var center: Vector3 = _grid_to_3d_position(Vector2(cell), top_y)
 		center += Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		var profile: PackedFloat32Array = _regional_surface_profile(tile_data)
-		if not profile.is_empty(): center.y += REGIONAL_SURFACE.rise_at(Vector2(cos(angle), sin(angle)) * radius / size, profile) * _get_3d_height_step()
+		if _landscape_surface_ready():
+			# Paket L3: jeder Stein liegt auf der Landschaft an seinem eigenen Punkt.
+			center.y = _landscape_height_at_3d(center.x, center.z)
+		else:
+			var profile: PackedFloat32Array = _regional_surface_profile(tile_data)
+			if not profile.is_empty(): center.y += REGIONAL_SURFACE.rise_at(Vector2(cos(angle), sin(angle)) * radius / size, profile) * _get_3d_height_step()
 		var transform := Transform3D(Basis(Vector3.UP, angle).scaled(Vector3(scale, scale * 0.6, scale * 0.85)), center)
 		batch.transforms.append(transform * Transform3D(source.get("mesh_transform", Transform3D.IDENTITY)))
 	_static_prop_batch_requests[key] = batch
@@ -7164,7 +8082,7 @@ func _register_nature_prop_visual(
 	var visual_scale: Vector3 = visual_root.scale if visual_root != null else visual_scale_override
 	var node_name: String = String(visual_root.name) if visual_root != null else node_name_override
 	var world_y: float = visual_root.position.y if visual_root != null else world_y_override
-	var surface_y: float = float(tile_data.height_level) * _get_3d_height_step()
+	var surface_y: float = _tile_ground_top_y(tile_data, int(tile_data.height_level))
 	_nature_prop_visual_entries.append({
 		"node_name": node_name,
 		"visual_type_id": visual_type_id,
@@ -7582,9 +8500,42 @@ func _rebuild_selection_visuals() -> void:
 			cap.begin(Mesh.PRIMITIVE_TRIANGLES)
 			_add_regional_ramp_cap(cap, Vector3.ZERO, profile, cell_size, _get_3d_height_step())
 			selection.mesh = cap.commit()
+		if _landscape_surface_ready():
+			# Paket L3: die Auswahlflaeche folgt der Landschaft (Mitte und Ecken).
+			selection.mesh = _landscape_hex_fan_mesh(grid_position, cell_size * 0.98 / sqrt(3.0), 0.0)
 		selection.position = _grid_to_3d_position(Vector2(grid_position), selection_y)
 		_selection_root.add_child(selection)
 		_add_selection_border(grid_position, selection_y + 0.035,depth_test)
+
+
+## Paket L3: sechseckige Flaeche um die Feldmitte (Mitte + sechs Ecken, je Punkt eigene Landschaftshoehe), Punkte relativ zur
+## Feldmitte auf deren Hoehe. radius = Eckenabstand in Welteinheiten, lift = Zuschlag nach oben.
+func _landscape_hex_fan_mesh(grid_position: Vector2i, radius: float, lift: float) -> ArrayMesh:
+	var centre3: Vector3 = _grid_to_3d_position(Vector2(grid_position), 0.0)
+	var base_h: float = _landscape_height_at_3d(centre3.x, centre3.z)
+	var corners: PackedVector2Array = HEX_GRID_SCRIPT.corners(Vector2.ZERO, radius)
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	verts.append(Vector3(0.0, lift, 0.0))
+	for index in range(6):
+		var wx: float = centre3.x + corners[index].x
+		var wz: float = centre3.z + corners[index].y
+		verts.append(Vector3(corners[index].x, _landscape_height_at_3d(wx, wz) - base_h + lift, corners[index].y))
+	for index in range(6):
+		idx.append(0)
+		idx.append(1 + index)
+		idx.append(1 + (index + 1) % 6)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var fan := ArrayMesh.new()
+	fan.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return fan
 
 
 func _add_selection_border(grid_position: Vector2i, y_position: float, depth_test: bool = false) -> void:
@@ -7604,7 +8555,11 @@ func _add_selection_border(grid_position: Vector2i, y_position: float, depth_tes
 		for index in range(6):
 			var a := center + Vector3(corners[index].x, 0.0, corners[index].y)
 			var b := center + Vector3(corners[(index+1)%6].x, 0.0, corners[(index+1)%6].y)
-			if not profile.is_empty():
+			if _landscape_surface_ready():
+				var base_h: float = _landscape_height_at_3d(center.x, center.z)
+				a.y += _landscape_height_at_3d(a.x, a.z) - base_h
+				b.y += _landscape_height_at_3d(b.x, b.z) - base_h
+			elif not profile.is_empty():
 				a.y += profile[index * 2] * _get_3d_height_step()
 				b.y += profile[((index + 1) * 2) % 12] * _get_3d_height_step()
 			_add_grid_line_quad(mesh, a, b, line_width)
@@ -8210,7 +9165,7 @@ func _apply_fow_overlay_tile_to_multimesh(tile_id: String) -> void:
 	if _fow_overlay_multimesh.use_custom_data:
 		var grade_data := Color(0.5, 0.5, 0.5, 0.5)
 		if tile_state == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_KNOWN or tile_state == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_EXPLORED:
-			var profile := _regional_surface_profile(tile_data)
+			var profile := _landscape_fow_profile(tile_data) if _landscape_surface_ready() else _regional_surface_profile(tile_data)
 			if not profile.is_empty():
 				# Three base-nine samples fit per channel, including signed quarter steps.
 				for channel in range(4):
@@ -8220,10 +9175,10 @@ func _apply_fow_overlay_tile_to_multimesh(tile_id: String) -> void:
 		_fow_overlay_multimesh.set_instance_custom_data(slot, grade_data)
 	match tile_state:
 		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_KNOWN:
-			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_surface_overlay_transform(tile_data))
+			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_surface_overlay_transform(tile_data, true))
 			_fow_overlay_multimesh.set_instance_color(slot, Color(0.35, 0.22, 0.12, 0.08) if is_instance_valid(_authored_visual_layout_root) else FOW_KNOWN_DIM_COLOR)
 		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_EXPLORED:
-			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_surface_overlay_transform(tile_data))
+			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_surface_overlay_transform(tile_data, true))
 			_fow_overlay_multimesh.set_instance_color(slot, FOW_EXPLORED_DIM_COLOR)
 		FOG_OF_WAR_MODE_CONTRACT_SCRIPT.TERRAIN_STATE_UNKNOWN:
 			_fow_overlay_multimesh.set_instance_transform(slot, _get_fow_blackout_overlay_transform(tile_data, _fow_overlay_blackout_y))
@@ -8322,9 +9277,44 @@ func _get_explicit_tile_id_for_fow(tile_data) -> String:
 	return String(tile_data.tile_id).strip_edges()
 
 
-func _get_fow_surface_overlay_transform(tile_data) -> Transform3D:
+## Paket L3 (Fallback statt Nebel im Bodenshader): die Nebelflaeche liegt auf der Landschaft. Die zwoelf Stuetzpunkte des
+## Nebel-Sechsecks (Ecken und Kantenmitten, wie REGIONAL_SURFACE.ring) bekommen ihre Landschaftshoehe relativ zur Feldmitte, in
+## Viertelstufen (so fasst es der Nebel-Shader). Ebene Umgebung = leere Liste (kein Rechenaufwand).
+func _landscape_fow_profile(tile_data) -> PackedFloat32Array:
+	var cell: Vector2i = tile_data.grid_position
+	if bool(tile_data.walkable):
+		var flat := true
+		var own: float = TERRAIN_TILE_DATA_SCRIPT.stand_height(tile_data)
+		for direction: Vector2i in HEX_GRID_SCRIPT.DIRECTIONS:
+			var other = _render_tile_by_grid.get(cell + direction)
+			if other == null or not bool(other.walkable) or absf(TERRAIN_TILE_DATA_SCRIPT.stand_height(other) - own) > 0.001:
+				flat = false
+				break
+		if flat:
+			return PackedFloat32Array()
+	var cell_size: float = _get_3d_cell_size()
+	var centre3: Vector3 = _grid_to_3d_position(Vector2(cell), 0.0)
+	var base_h: float = _landscape_height_at_3d(centre3.x, centre3.z)
+	var step: float = _get_3d_height_step()
+	var result := PackedFloat32Array()
+	result.resize(12)
+	for index in range(12):
+		var point: Vector2 = REGIONAL_SURFACE.ring[index]
+		var rel: float = (_landscape_height_at_3d(centre3.x + point.x * cell_size, centre3.z + point.y * cell_size) - base_h) / step
+		result[index] = clampf(roundf(rel * 4.0) * 0.25, -1.0, 1.0)
+	return result
+
+
+func _get_fow_surface_overlay_transform(tile_data, exact: bool = false) -> Transform3D:
 	var grid_position: Vector2 = Vector2(tile_data.grid_position)
 	var top_y: float = TERRAIN_TILE_DATA_SCRIPT.stand_height(tile_data) * _get_3d_height_step() + FOW_OVERLAY_SURFACE_Y_OFFSET
+	if _landscape_surface_ready():
+		# Landschaft: Vierteltreppe des Profils (0,19 Einheiten) bleibt unter dem Nebel; Zuschlag, damit er nirgends versinkt.
+		# exact (beim Setzen eines Feldes): Feldmitte der Landschaft statt Standhoehe; die Gesamtliste fuer die Sicherheitsgrenzen
+		# (alle Felder der Karte) rechnet bewusst nicht mit der Landschaft, weil nur x und z gebraucht werden.
+		if exact:
+			top_y = _landscape_cell_top_y(tile_data.grid_position) + FOW_OVERLAY_SURFACE_Y_OFFSET
+		top_y += L3_FOW_LANDSCAPE_LIFT
 	# Known/explored dimming must cover the same raised road/pad as its grid.
 	# The regional shader adds only the terrain slope, not this visual lift.
 	top_y += float(_visual_deck_lift_by_cell.get(tile_data.grid_position, 0.0))
@@ -14227,7 +15217,12 @@ func _get_hex_unit_motion_visual(unit:Node) -> Dictionary:
 	var segment: Dictionary = unit.get_meta("hex_ground_surface_segment",{})
 	if typeof(segment.get("from_axial"))==TYPE_VECTOR2 and typeof(segment.get("to_axial"))==TYPE_VECTOR2:
 		support=lerpf(_hex_model_support_at_axial(segment.from_axial),_hex_model_support_at_axial(segment.to_axial),clampf(float(segment.get("progress",0.0)),0.0,1.0))
-	return {"position":_world_to_3d_position(world_position,height*_get_3d_height_step()+support+0.06),"moving":bool(unit.get_meta("hex_ground_moving")),"facing_angle":facing}
+	var stand_y: float = height*_get_3d_height_step()
+	if _landscape_surface_ready():
+		# Paket L3: zwischen zwei Feldmitten folgt die Figur der Landschaftsoberflaeche (nur Darstellung; im Kernkreis um die
+		# Feldmitte ist das genau die Standhoehe).
+		stand_y = _landscape_height_at_plane(HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_position)))
+	return {"position":_world_to_3d_position(world_position,stand_y+support+0.06),"moving":bool(unit.get_meta("hex_ground_moving")),"facing_angle":facing}
 
 
 func _hex_model_support_at_axial(axial:Vector2)->float:
@@ -15815,7 +16810,7 @@ func _add_tile_marker(parent: Node3D, grid_position: Vector2i, color: Color, nod
 	if _uses_hex_grid():
 		marker.mesh = _hex_ground_batch.mesh_for(maxf(height, 0.01), cell_size * marker_fill / sqrt(3.0))
 	marker.material_override = _make_material(color, true)
-	var top_y: float = float(tile_data.height_level) * _get_3d_height_step()
+	var top_y: float = _tile_ground_top_y(tile_data, int(tile_data.height_level))
 	marker.position = _grid_to_3d_position(Vector2(grid_position), top_y + 0.014 + (height * 0.5))
 	parent.add_child(marker)
 	return true
@@ -16033,10 +17028,23 @@ func _add_tile_fill_batch(parent: Node3D, grid_positions: Array, color: Color, n
 		var tile_data = _terrain_map_data.call("get_tile_at_grid", grid_position) if _terrain_map_data != null else null
 		if tile_data == null:
 			continue
-		var top_y: float = float(tile_data.height_level) * _get_3d_height_step()
+		var top_y: float = _tile_ground_top_y(tile_data, int(tile_data.height_level))
 		var center: Vector3 = _grid_to_3d_position(Vector2(grid_position), top_y + surface_offset)
 		if _uses_hex_grid():
 			var corners: PackedVector2Array = HEX_GRID_SCRIPT.corners(Vector2.ZERO, cell_size * clampf(fill, 0.1, 1.0) / sqrt(3.0))
+			if _landscape_surface_ready():
+				# Paket L3: Fuellung folgt der Landschaft (Mitte und sechs Ecken je mit eigener Hoehe).
+				var rim: Array = []
+				for index in range(6):
+					var cx: float = center.x + corners[index].x
+					var cz: float = center.z + corners[index].y
+					rim.append(Vector3(cx, _landscape_height_at_3d(cx, cz) + surface_offset, cz))
+				var hub := Vector3(center.x, _landscape_height_at_3d(center.x, center.z) + surface_offset, center.z)
+				for index in range(6):
+					mesh.surface_add_vertex(hub)
+					mesh.surface_add_vertex(rim[index])
+					mesh.surface_add_vertex(rim[(index + 1) % 6])
+				continue
 			for index in range(6):
 				mesh.surface_add_vertex(center)
 				mesh.surface_add_vertex(center + Vector3(corners[index].x, 0.0, corners[index].y))
@@ -17480,6 +18488,41 @@ func play_polisa_cargo_lift(craft_id: String, world_position: Vector2) -> bool:
 	return true
 
 
+## Paket L3: die EINE gemeinsame Hoehenabfrage der Landschaft. Ebenen-Koordinaten in Feldeinheiten (axial_to_plane), Ergebnis in
+## Welteinheiten, ohne Deckaufschlag. Nur mit Schalter "Landschaft" an; sonst null-Feld und die Aufrufer nehmen den alten Weg.
+func _landscape_height_at_plane(plane: Vector2) -> float:
+	var field = _landscape_height_field()
+	if field == null:
+		return 0.0
+	return float(field.height_at(plane.x, plane.y))
+
+
+## Landschaftshoehe an einer 3D-Position (x, z in Welteinheiten).
+func _landscape_height_at_3d(x: float, z: float) -> float:
+	var cell_size: float = _get_3d_cell_size()
+	return _landscape_height_at_plane(Vector2(x / cell_size, z / cell_size))
+
+
+## Landschaftshoehe in der Mitte eines Feldes (= Standhoehe, ausser auf nicht begehbaren Feldern, die geformt sein duerfen).
+func _landscape_cell_top_y(cell: Vector2i) -> float:
+	var field = _landscape_height_field()
+	if field == null:
+		return 0.0
+	# Ladezeit 29.11.: gleicher Wert wie height_at in der Feldmitte, im Hoehenfeld zwischengespeichert.
+	return float(field.cell_top_height(cell))
+
+
+func _landscape_surface_ready() -> bool:
+	return _landscape_active and _uses_hex_grid() and _landscape_height_field() != null
+
+
+## Hoehe, auf der Dinge im Feld stehen. Ohne Landschaft genau wie bisher height_level * Hoehenschritt.
+func _tile_ground_top_y(tile_data, height_level: int) -> float:
+	if _landscape_surface_ready():
+		return _landscape_cell_top_y(tile_data.grid_position)
+	return float(height_level) * _get_3d_height_step()
+
+
 func _get_world_surface_y(world_position: Vector2) -> float:
 	var cell := _world_to_grid_position(world_position)
 	var height := _get_grid_surface_y(cell)
@@ -17488,6 +18531,9 @@ func _get_world_surface_y(world_position: Vector2) -> float:
 	var tile = _render_tile_by_grid.get(cell)
 	if tile == null:
 		return height
+	if _landscape_surface_ready():
+		var plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_position))
+		return _landscape_height_at_plane(plane) + _hex_grid_model_support_lift(tile)
 	var profile := _regional_surface_profile(tile)
 	if profile.is_empty():
 		return height
@@ -17648,6 +18694,8 @@ func _road_ground_y(point: Vector2) -> float:
 	var height: float = TERRAIN_TILE_DATA_SCRIPT.stand_height(tile) * _get_3d_height_step()
 	if not _uses_hex_grid():
 		return height
+	if _landscape_surface_ready():
+		return _landscape_height_at_3d(point.x, point.y)
 	var profile := _regional_surface_profile(tile)
 	if profile.is_empty():
 		return height
@@ -17706,10 +18754,16 @@ func get_terrain_resource_preparation_snapshot() -> Dictionary:
 func _process_terrain_resource_prefill() -> void:
 	if _terrain_resource_status != "preparing_resources": return
 	var until := Time.get_ticks_usec() + 4000
+	_landscape_prefill_regions()
 	for count in range(2):
 		if _terrain_resource_prefill_queue.is_empty(): break
 		var chunk: Vector2i = _terrain_resource_prefill_queue.pop_back()
+		if _landscape_region_tasks.has(chunk):
+			WorkerThreadPool.wait_for_task_completion(int(_landscape_region_tasks[chunk]))
+			_landscape_region_tasks.erase(chunk)
+		var prof_t0 := Time.get_ticks_usec()
 		if not _terrain_resource_cache.has_chunk(chunk): _build_regional_chunk(chunk, true)
+		_load_profile_add("prefill_chunk_usec", Time.get_ticks_usec() - prof_t0)
 		_terrain_resource_memory_peak = maxi(_terrain_resource_memory_peak, int(Performance.get_monitor(Performance.MEMORY_STATIC)))
 		if _terrain_resource_status == "failed" or Time.get_ticks_usec() >= until: break
 	if _terrain_resource_status == "failed":
@@ -17739,6 +18793,10 @@ func _begin_terrain_resource_context(tiles: Array) -> bool:
 		FileAccess.get_sha256("res://shaders/terrain/frontier_ground.gdshader"),FileAccess.get_sha256("res://scripts/terrain/frontier_gm01_layout.gd"),
 		FileAccess.get_sha256("res://scripts/terrain/frontier_art_profile.gd"), FileAccess.get_sha256("res://scripts/terrain/frontier_place_props.gd"),
 		FileAccess.get_sha256("res://scripts/terrain/frontier_art_geology.gd"), FileAccess.get_sha256("res://scripts/terrain/hex_ground_batch.gd"), FileAccess.get_sha256("res://scripts/terrain/regional_hex_surface.gd"), FileAccess.get_sha256("res://scripts/terrain/regional_cliff_fracture.gd"), FileAccess.get_sha256("res://scripts/terrain/station_module_projection.gd"), FileAccess.get_sha256("res://scripts/terrain/hex_floor_model_adapter.gd"), FileAccess.get_sha256("res://scripts/terrain/terrain_map_3d_view.gd")]
+	if _landscape_active:
+		# Paket L1: Betriebsart im Schluessel (Stuecke mit Landschaft haben keine Hexkappen/Klippen).
+		art.append_array(["landscape_l1", FileAccess.get_sha256("res://scripts/terrain/landscape_height_field.gd"), FileAccess.get_sha256("res://scripts/terrain/landscape_chunk_mesh.gd"),
+			"landscape_l4", FileAccess.get_sha256("res://scripts/terrain/landscape_kulisse.gd"), LANDSCAPE_KULISSE_SCRIPT.is_enabled()])
 	var grid := [_active_grid_topology, _get_3d_cell_size(), _get_3d_height_step(), _get_3d_ground_thickness(), _get_3d_ground_fill(), _hex_grid_visible,"surface_grid_v2",FileAccess.get_sha256("res://scripts/terrain/hex_surface_grid_projection.gd")]
 	var context := {"map_id": String(_terrain_map_data.call("get_map_name")), "terrain_revision": terrain_revision,
 		"art_revision": var_to_bytes(art).hex_encode().sha256_text(), "grid_revision": var_to_bytes(grid).hex_encode().sha256_text()}
@@ -17749,6 +18807,7 @@ func _begin_terrain_resource_context(tiles: Array) -> bool:
 			_terrain_resource_failure = "prepared_cache_context_mismatch"
 			return false
 		_terrain_resource_handoff_pending = false
+	_terrain_resource_cache.allow_empty_chunks = _landscape_active
 	var started: Dictionary = _terrain_resource_cache.begin_map(context, _regional_tiles_by_chunk.keys(), _terrain_resource_budget)
 	if not started.ok:
 		_terrain_resource_status = "failed"
