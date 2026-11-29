@@ -7,6 +7,19 @@ const PAD = preload("res://scripts/terrain/frontier_outpost_pad.gd")
 ## lines, units and craft on the covered cells by the same amount. Terrain
 ## height, walkability and landing rules are unchanged.
 const PAD_DECK_TOP := 0.12
+## N3 (29.11.2026): Tripo-Modelle auf den Einsatzkarten. Eintraege mit "dust": true bekommen den Staub-Shader (Grafik S1,
+## Kontext "props" bzw. "outpost" fuer Gebaeude); Staubfarbe wie in der Einsatzansicht (Art-Profil, Bodenton).
+## Gebaeude mit model_scale / model_rotation_y_deg: Modell skaliert und gedreht, Schild steht dann frei vor der Front (+Z).
+## Requisiten duerfen "tilt_degrees": [x, z] haben (schraeg liegendes Wrack). Nur Darstellung, Felder unveraendert.
+const DUST = preload("res://scripts/terrain/frontier_model_dust.gd")
+const ART_PROFILE = preload("res://scripts/terrain/frontier_art_profile.gd")
+static func _apply_dust(model: Node3D, spec: Dictionary, context: String) -> void:
+	if not bool(spec.get("dust", false)): return
+	var block: Dictionary=DUST.load_block()
+	if not DUST.is_enabled(block): return
+	var opts: Dictionary=DUST.options_for(block,context,DUST.dust_color_for(ART_PROFILE.new()),spec)
+	if spec.has("dust_base_y_model"): opts["ground_y_model"]=float(spec.get("dust_base_y_model",0.0))
+	DUST.apply_to_model(model,opts)
 static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 	var root:=Node3D.new(); root.name="PlaceReferenceDressing"; parent.add_child(root)
 	var blockers: Array=[]
@@ -18,6 +31,17 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		var bounds:=AABB(Vector3(float(center[0])-size.x*.5,elevation,float(center[1])-size.z*.5),size)
 		# Optional own exterior model (14.11.2026, Freihafen kit): same footprint, front towards +Z.
 		var model_path:=String(spec.get("model",""))
+		if model_path!="" and ResourceLoader.exists(model_path) and (spec.has("model_scale") or spec.has("model_rotation_y_deg")):
+			var placed: Node3D=(load(model_path) as PackedScene).instantiate(); placed.name=String(spec.get("id","Building")); root.add_child(placed)
+			placed.position=Vector3(float(center[0]),elevation,float(center[1]))
+			placed.rotation_degrees.y=float(spec.get("model_rotation_y_deg",0.0))
+			placed.scale=Vector3.ONE*float(spec.get("model_scale",1.0))
+			_apply_dust(placed,spec,"outpost")
+			var front:=Label3D.new(); front.name="ExteriorIdentification_"+placed.name; front.text=String(spec.get("name",""))
+			front.font_size=48; front.pixel_size=size.x*0.00040; front.outline_size=0; front.modulate=Color("3a4a4c")
+			front.position=Vector3(float(center[0]),elevation+float(spec.get("sign_height",size.y*0.9)),float(center[1])+size.z*0.5+0.02); root.add_child(front)
+			blockers.append(mesh_bounds(placed,root))
+			continue
 		if model_path!="" and ResourceLoader.exists(model_path):
 			var model: Node3D=(load(model_path) as PackedScene).instantiate(); model.name=String(spec.get("id","Building")); root.add_child(model)
 			model.position=Vector3(float(center[0]),elevation,float(center[1]))
@@ -40,6 +64,10 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		prop.position=Vector3(float(position[0]),float(spec.get("elevation",0.0)),float(position[1]))
 		prop.scale=Vector3.ONE*float(spec.get("scale",1.0))
 		prop.rotation_degrees.y=float(spec.get("rotation_degrees",0.0))
+		var tilt: Array=spec.get("tilt_degrees",[])
+		if tilt.size()==2:
+			prop.rotation_degrees.x=float(tilt[0]); prop.rotation_degrees.z=float(tilt[1])
+		_apply_dust(prop,spec,"props")
 		blockers.append(mesh_bounds(prop,root))
 		if String(spec.get("asset",""))=="sat_wreck": load("res://scripts/terrain/wreck_smoke.gd").attach_to(prop,root,"grey")
 	for spec: Dictionary in Array(presentation.get("pads",[])):

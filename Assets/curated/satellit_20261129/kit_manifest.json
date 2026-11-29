@@ -1,0 +1,8 @@
+{
+	"source": "Tripo-Lieferung Assets/Trip/satelit/tripo_convert_e00b4a3b-e4a9-4446-88f1-803092b06362.fbx (Bjoern, 21.11.2026)",
+	"converted": "29.11.2026, Blender 5.1 kopflos: FBX importiert, Teile verbunden, Unterkante y=0, Mitte im Ursprung, gleichmaessig auf 5,0 m laengste Grundseite skaliert, GLB mit eingebetteter Textur (1024)",
+	"models": {
+		"satellit_01.glb": {"size_m": [5.0, 4.86, 4.96], "tris": 30851, "use": "Satelliten-Absturzstelle (satellite_crash_site), Karte setzt scale 0.2908 x 1.4 = 7 m (grosser Kommunikationssatellit mit Schuessel), schraeg und 0,15 eingesunken"}
+	},
+	"replaces": "Assets/curated/absturz_kit_20261114/ab_satellite_wreck.glb (N3)"
+}

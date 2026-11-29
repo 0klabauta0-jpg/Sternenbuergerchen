@@ -25,7 +25,8 @@ func _exit_ok(holder: Node3D, label: String) -> bool:
 	var model: Node = null
 	for c in parent.get_children():
 		if c == smoke: continue
-		if "satellite_wreck" in String(c.scene_file_path): model = c; break
+		# N3 29.11.: der Satellit ist das Tripo-Modell satellit_20261129/satellit_01.glb (vorher absturz_kit ab_satellite_wreck)
+		if "satellit_20261129/satellit_01" in String(c.scene_file_path): model = c; break
 		if model == null and label == "wreck": model = c
 	if model == null: return false
 	var stack: Array[Node] = [model]
