@@ -84,3 +84,42 @@ Weitere Läufe nachher (gleiche Probe): 16:20 Max 463 / 128 / 120 ms, Gesamt 13 
 - `rf_p1_anflug_einrichtung_verifier.gd`: **`RF_P1_EINRICHTUNG passed=24 failed=0`**.
 - Erstsortie: Bilder vom Anflug bis vor dem Ankunftsbild p95 10,5 ms, Max 128,7 ms (1 660 Bilder); **Ankunftsbild 9 826 ms**. Davon Live-Ansicht `render_map` 2 905 ms (Höhenfeld erneut gebacken 1 164 ms, Kartenrevision 385 ms, Kopf 374 ms, 48 Anfangsstücke aus dem Zwischenspeicher 220 ms); rund 6,9 s entfallen auf den übrigen Missionsaufbau. → Folgepaket (Missionsaufbau/Live-Ansicht), siehe Risiken.
 - `landscape_mesh_determinism_verifier.gd`: 16/0 (17:26, gleicher Ansichtscode bis auf Messpunkte und `drain_orphan_pool_tasks`).
+
+## P1b · Folgeauftrag (30.11.2026, nach Abnahme P1/P3)
+
+### 1. Aufnahmeproben an P3 angepasst
+`gelaende_l0_measure_probe.gd` und `gelaende_l1_capture_probe.gd` warten beim Einschwingen zusätzlich, bis eine gewünschte Landschafts-Übersicht vollständig übernommen ist (`_overview_pending`, Obergrenze wie bisher `SETTLE_FRAMES_MAX`). Kopfloser Kurzlauf (19:17): l0 `MEASURE_DONE`, Satellit Zoom 120 `uebersicht=true`, 188 Bilder Einschwingen, `tris_uebersicht=776186`; l1 `MEASURE_DONE` (Aufnahmen 9/34, kopflos ohne Bilder).
+
+### 2. Wiederanflug nach Abbruch – vorbestehend, nicht durch P1
+Probe `rf_p1b_anflug_probe.gd --modus=wiederanflug` im temporären Worktree auf **5cf155cba** (vor P1; `.godot` und untracked Importdateien per robocopy übernommen, danach `git worktree remove`): erster Anflug ok, Vorbereiter entsteht, `space_cancel_approach` → `{ok, user_cancel}`, Phase `orbit`; erneuter Anflug über Sternkarte **und** Bildschirm-Weg (neue Anfrage-ID) → `request_id_conflict` – identisch zum P1-Stand. **Folgepunkt (Domäne):** `MetaLayerFlow._cancel_space_approach` setzt das Schiff über `enter_space_orbit` zurück; `SimulationRoot.commit_singleplayer_departure` findet für den Auftrag die alte Abflugquittung und verlangt in `_commit_singleplayer_reapproach` eine Rückkehr-Quittung `local-cancel:<departure_id>:…` (`_local_return_latest_by_craft`), die dieser Abbruchweg nicht anlegt → `request_id_conflict`. Nicht geändert.
+
+### 3. Ankunftsbild
+**a. Zerlegung** (temporäre Zeitmarken in `meta_layer_flow.gd`, `mission_test_setup.gd`, Missionscontroller; nach der Messung per `git checkout` entfernt): siehe `docs/tasks/ANKUNFT_MISSIONSAUFBAU_HAENGER_2026_11_30.md`. Größte Posten (Satellit, kopflos): Live-Ansicht `configure_from_map` 2,75–2,96 s (vor P1b), erster Kriegsnebel-Abgleich 1,25 s, `prewarm_navigation` 1,0–1,1 s, TerrainRegistry 0,53–0,62 s, im ersten Anflug des Prozesses zusätzlich ~3,3 s Szenenladen.
+
+**b. Fix (Ansicht/Zwischenspeicher):** Die Vorbereitung legt am Ende ihrer Einrichtung Feld-Prüfsumme, gebackenes Höhenfeld (mit seinen wirksamen Eingaben), Landmarkenplan und Splat-Maske in `TerrainChunkResourceCache.prepared_view_data`. Die empfangende Missionsansicht übernimmt sie nur für **dieselbe Karteninstanz** und nach Vergleich der **neu gerechneten Feld-Prüfsumme** (bleibt als Identitätsnachweis, wird dann für die Kartenrevision weiterverwendet statt ein zweites Mal gerechnet); das Höhenfeld zusätzlich nur bei gleichen wirksamen Eingaben (Höhenschritt, Feldgröße, Kartenname, Kulisse, Decklift-Zellen auf vorhandenen Nicht-Straßenfeldern – die Straßendecke der Live-Ansicht ändert das Feld nachweislich nicht, `landscape_height_field.configure`/`massif_layout.build` nehmen Straßen aus). Sonst bisheriger Weg. Die Kartenrevision ist jetzt SHA-256(Feld-Prüfsumme als Text + eigene Objektfelder) – in Vorbereitung und Ansicht gleich gebildet.
+- Bitgleich: `rf_p1_anflug_einrichtung_verifier` backt in der Erstsortie ein frisches Feld mit der **vollständigen** Decklift-Tabelle der Missionsansicht und vergleicht: 13 Tabellen + Kennzahlen gleich, Netze 58/58 gleich.
+- **Ankunftsbild vorher/nachher**, A/B abwechselnd im selben Prozess (gleiche Last; „alt“ verwirft die Übergabedaten, die Ansicht rechnet wie vor P1b), Lauf 19:36, 3 Paare, hohe Fremdlast (alle Teilzeiten ~1,4× höher als um 19:10):
+
+| | alt (wie vor P1b) | neu (P1b) |
+|---|---|---|
+| Ankunftsbild Wdh. 1 (erster Anflug im Prozess beim alten Lauf) | 12 445 ms | 4 965 ms |
+| Ankunftsbild Wdh. 2 / 3 | 8 675 / 8 843 ms | 7 360 / 6 886 ms |
+| Median | 8 843 ms | 6 886 ms |
+| Live-Ansicht `render_map` | 3 694 / 3 898 / 4 147 ms | 1 721 / 2 417 / 2 336 ms |
+| davon Landschaft (Höhenfeld + Kulisse) | 1 928–2 186 ms | 70–110 ms |
+
+Ohne A/B (getrennte Läufe, unterschiedliche Last): vorher 19:10 9 250 / 5 961 / 5 846 ms (Live-Ansicht 2 748–2 787 ms), nachher 19:24 8 455 / 5 065 / 5 011 ms (Live-Ansicht 1 709 ms, mit temporären Zeitmarken).
+- Beobachtung: nach P1b wartet der Anfangsausschnitt länger auf seine Netz-Fäden (`prep_wait` 0,56–0,85 s statt ~0,1 s) – vermutlich, weil das bisher davor liegende 1,1-s-Backen den Fäden Vorlauf gab; Ursache nicht belegt, Option 4 im Folge-Task.
+
+**c.** Alles Weitere: `docs/tasks/ANKUNFT_MISSIONSAUFBAU_HAENGER_2026_11_30.md`.
+
+### 4. Regression (P1b-Stand, ohne temporäre Zeitmarken)
+- `rf_p1_anflug_einrichtung_verifier`: **`RF_P1_EINRICHTUNG passed=26 failed=0`** (19:28; neu: Übernahme Prüfsumme+Feld, Bitgleichheit).
+- `landscape_mesh_determinism_verifier`: **`LANDSCAPE_MESH_DETERMINISM passed=16 failed=0`** (19:34).
+- `rf_p3_uebersicht_zoom_probe`: **`RF_P3_ZOOM_RESULT passed=12 failed=0`**, erster Übergang max 6,9–8,1 ms (19:35).
+- Erstsortie/Landung: Erstsortie-Fall im Prüfer (Mission entsteht, 48 Stücke aus dem Zwischenspeicher, Feld übernommen) und `rf_p1b_anflug_probe --modus=ankunft` (6 Ankünfte, alle mit aktiver Mission).
+
+### Pflichtnachweis P1b
+| Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlässt den Missionscontroller? | Verbleibender Zugriff | Nachweis |
+|---|---|---|---|---|---|
+| P1b (Commit siehe Rückgabe) | Ankunft nach Anflug → Live-Ansicht übernimmt Rechenergebnisse der Vorbereitung (reine Darstellungsdaten) | `TerrainMap3DView` (Vorbereitung) → `TerrainChunkResourceCache` (Übergabe) → `TerrainMap3DView` (Mission) | keiner – der Fix betrifft Geländeansicht/Anflugvorbereitung | `MissionSetup` reicht den Zwischenspeicher wie bisher an die Ansicht | Prüfer 26/0 (Bitgleichheit), A/B-Messung Ankunftsbild |

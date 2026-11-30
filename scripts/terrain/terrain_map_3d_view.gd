@@ -1391,6 +1391,9 @@ var _prefill_generation := 0
 var _prefill_pool_jobs: Dictionary = {}
 ## Ergebnisse fuer _configure_landscape/_setup_kulisse/_begin_terrain_resource_context (nur waehrend einer Einrichtung gefuellt).
 var _prefill_results: Dictionary = {}
+## Reviewfix P1b: Ergebnisse der Einrichtung, die am Ende in den Zwischenspeicher fuer die empfangende Missionsansicht gelegt werden
+## (Feld-Pruefsumme, Hoehenfeld, Landmarkenplan, Splat-Maske).
+var _prefill_handoff: Dictionary = {}
 ## Pool-Aufgaben verworfener Einrichtungen: von irgendeiner Ansicht spaeter ohne Warten abgeholt (jede Aufgabe des Pools muss einmal
 ## abgewartet werden; ein Abbruch oder neuer Anflug soll den Hauptfaden nicht blockieren).
 static var _orphan_pool_tasks: Array = []
@@ -1864,6 +1867,8 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		var stepped: bool = await _prefill_step(prefill_gen, "kopf")
 		if not stepped:
 			return
+	else:
+		_take_prepared_view_data()
 	_prof_step_usec = Time.get_ticks_usec()
 	_read_map_transform()
 	_configure_arid_pebble_exclusions()
@@ -1912,7 +1917,10 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			if not taken.ok:
 				return
 			prebuilt_blend = taken.value
+			_prefill_handoff["blend"] = prebuilt_blend
 			_prof_step_usec = Time.get_ticks_usec()
+		elif _prefill_results.has("blend"):
+			prebuilt_blend = _prefill_results["blend"]
 		_frontier_art_profile.configure_surface_blend(Array(_terrain_map_data.call("get_tiles")),Vector2(q_axis.x,q_axis.z),Vector2(r_axis.x,r_axis.z),prebuilt_blend)
 	_prof_step("render_surface_blend_usec")
 	if prefill_gen >= 0:
@@ -2115,7 +2123,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 				return
 			_prof_step_usec = Time.get_ticks_usec()
 		_prof_step_usec = Time.get_ticks_usec()
-		var context_ok: bool = _terrain_resource_cache == null or _begin_terrain_resource_context(tiles, _prefill_results.get("digest"))
+		var context_ok: bool = _terrain_resource_cache == null or _begin_terrain_resource_context(tiles, String(_prefill_results.get("digest", "")))
 		_prefill_results.clear()
 		if not context_ok:
 			_is_rendering_map = false
@@ -2170,6 +2178,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		_prefill_setup_pending = false
 		_prefill_setup_phase = "stuecke"
 		_prefill_orphan_pool_jobs()
+		_store_prepared_view_data()
 		if _subviewport != null: _subviewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if _regional_overview_requested():
 		_queue_visual_streaming_refresh_if_needed()
@@ -5036,8 +5045,13 @@ func _configure_landscape(_tiles: Array) -> void:
 	else:
 		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
 	if _landscape_active and _prefill_results.has("field"):
-		# Reviewfix P1: im Pool gebacken (gleiche Eingaben wie _landscape_height_field()).
-		_landscape_field = _prefill_results["field"]
+		# Reviewfix P1: im Pool gebacken (gleiche Eingaben wie _landscape_height_field()). P1b: aus der Vorbereitung uebernommen nur,
+		# wenn auch Hoehenschritt, Feldgroesse, Decklift, Kartenname und Kulisse-Schalter gleich sind.
+		if not _prefill_results.has("field_args_bytes") or PackedByteArray(_prefill_results["field_args_bytes"]) == var_to_bytes(_landscape_field_args()):
+			_landscape_field = _prefill_results["field"]
+			_load_profile_add("handoff_field_used", 1 if _prefill_results.has("field_args_bytes") else 0)
+		else:
+			_load_profile_add("handoff_field_args_mismatch", 1)
 	_load_profile_add("landscape_head_usec", Time.get_ticks_usec() - prof_t0)
 	_setup_kulisse()
 
@@ -18902,6 +18916,7 @@ func configure_terrain_resource_prefill(map, max_payload_bytes: int = TERRAIN_RE
 	# Reviewfix P1: eine noch laufende Einrichtung (frueherer Aufruf) endet beim naechsten Schritt ohne Ergebnis.
 	_prefill_generation += 1
 	_prefill_orphan_pool_jobs()
+	_prefill_handoff = {}
 	_prefill_setup_tick.emit()
 	_prefill_setup_pending = true
 	_prefill_setup_phase = "start"
@@ -19006,8 +19021,71 @@ func _prefill_collect_data_jobs(generation: int) -> bool:
 			return false
 		_prefill_results.erase(name + "_task")
 		_prefill_results[name] = _prefill_results.get("field_object") if name == "field" else taken.value
+		_prefill_handoff[name] = _prefill_results[name]
 	_prefill_results.erase("field_object")
 	return true
+
+
+## Reviewfix P1b: Eingaben des Hoehenfelds (wie _landscape_height_field); Vergleich zwischen Vorbereitung und Missionsansicht.
+## Das Feld liest von der Decklift-Tabelle nur, welche Zellen enthalten sind (landscape_height_field.configure: flat_cells.has), und
+## nur fuer vorhandene Felder ohne Strassenoberflaeche (Strassen sind dort und in massif_layout.build ohnehin flach bzw. ausgenommen).
+## Die Strassen-Decke der Live-Ansicht (_sync_built_road_deck, nicht in der Vorbereitung) aendert das Feld daher nicht; verglichen
+## wird die sortierte Liste der wirksamen Zellen.
+func _landscape_field_args() -> Array:
+	var flat: Array = []
+	for cell: Vector2i in _visual_deck_lift_by_cell:
+		var tile = _render_tile_by_grid.get(cell)
+		if tile != null and String(tile.surface_type) != "road":
+			flat.append(cell)
+	flat.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
+	return [_get_3d_height_step(), _get_3d_cell_size(), flat, String(_terrain_map_data.call("get_map_name")),
+		LANDSCAPE_FIELD_SCRIPT.kulisse_enabled()]
+
+
+## Reviewfix P1b: Ende der Einrichtung - Feld-Pruefsumme, Hoehenfeld (mit seinen Eingaben), Landmarkenplan und Splat-Maske fuer die
+## Missionsansicht in den Zwischenspeicher legen (gehoert zur selben Karte; die Ansicht prueft Karte und Pruefsumme vor der Nutzung).
+func _store_prepared_view_data() -> void:
+	var handoff := _prefill_handoff
+	_prefill_handoff = {}
+	if _terrain_resource_cache == null or _terrain_map_data == null or _terrain_resource_status != "preparing_resources" \
+			or String(handoff.get("digest", "")).is_empty():
+		return
+	var data := {"map_id": _terrain_map_data.get_instance_id(), "tiles_digest": String(handoff["digest"])}
+	if handoff.get("field") != null and handoff.get("field") == _landscape_field:
+		data["field"] = _landscape_field
+		data["field_args_bytes"] = var_to_bytes(_landscape_field_args())
+	if handoff.get("landmarks") is Dictionary:
+		data["landmarks"] = Dictionary(handoff["landmarks"]).duplicate(true)
+	if handoff.get("blend") is Dictionary:
+		data["blend"] = handoff["blend"]
+	_terrain_resource_cache.set("prepared_view_data", data)
+
+
+## Reviewfix P1b: in der empfangenden Ansicht (Live, mit uebergebenem Zwischenspeicher) die Ergebnisse der Vorbereitung uebernehmen,
+## statt sie neu zu rechnen - nur fuer dieselbe Kartendatei-Instanz und nur bei gleicher Feld-Pruefsumme (die hier einmal gerechnet
+## und danach fuer die Kartenrevision weiterverwendet wird). Sonst bleibt der bisherige Weg.
+func _take_prepared_view_data() -> void:
+	_prefill_results.clear()
+	if not _terrain_resource_handoff_pending or _terrain_resource_cache == null or _terrain_map_data == null:
+		return
+	var data: Dictionary = _terrain_resource_cache.get("prepared_view_data") if _terrain_resource_cache.get("prepared_view_data") is Dictionary else {}
+	_terrain_resource_cache.set("prepared_view_data", {})
+	if data.is_empty() or int(data.get("map_id", 0)) != _terrain_map_data.get_instance_id():
+		return
+	var started := Time.get_ticks_usec()
+	var digest := _terrain_tiles_digest(Array(_terrain_map_data.call("get_tiles")))
+	_load_profile_add("handoff_digest_usec", Time.get_ticks_usec() - started)
+	if digest != String(data.get("tiles_digest", "")):
+		_load_profile_add("handoff_rejected", 1)
+		return
+	_prefill_results["digest"] = digest
+	for key: String in ["field", "landmarks", "blend"]:
+		if data.get(key) != null:
+			_prefill_results[key] = data[key]
+	if data.has("field_args_bytes"):
+		_prefill_results["field_args_bytes"] = data["field_args_bytes"]
+	_load_profile_add("handoff_with_field", 1 if data.has("field") else 0)
+	_load_profile_add("handoff_accepted", 1)
 
 
 ## Reviewfix P1: offene Pool-Aufgaben der Einrichtung verwaisen (ohne Warten; abgeholt von _collect_orphan_pool_tasks).
@@ -19069,17 +19147,20 @@ func _process_terrain_resource_prefill() -> void:
 			_terrain_resource_failure = "incomplete_resource_prefill"
 
 ## Reviewfix P1: Pruefsumme der Felder (erster Teil der Kartenrevision). Reine Rechnung; in der Vorbereitung im Pool.
-static func _terrain_tiles_digest(tiles: Array) -> HashingContext:
+## P1b: als Text (die Missionsansicht vergleicht damit, ob die Vorbereitung zu genau diesen Feldern gehoert).
+static func _terrain_tiles_digest(tiles: Array) -> String:
 	var digest := HashingContext.new()
 	digest.start(HashingContext.HASH_SHA256)
 	for tile in tiles:
 		digest.update(var_to_bytes([tile.grid_position, tile.type_id, tile.height_level, tile.surface_type, tile.edge_type,
 			tile.object_type_id, tile.object_height, tile.walkable, tile.blocks_los, tile.cover_value, tile.object_rotation_degrees, tile.object_scale, tile.explicit_hex_ramps, tile.ramp_direction]))
-	return digest
+	return digest.finish().hex_encode()
 
 
-func _begin_terrain_resource_context(tiles: Array, tile_digest: HashingContext = null) -> bool:
-	var digest: HashingContext = tile_digest if tile_digest != null else _terrain_tiles_digest(tiles)
+func _begin_terrain_resource_context(tiles: Array, tiles_digest: String = "") -> bool:
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update((tiles_digest if not tiles_digest.is_empty() else _terrain_tiles_digest(tiles)).to_utf8_buffer())
 	var owned: Array = _external_terrain_object_visuals.keys()
 	owned.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
 	digest.update(var_to_bytes(owned))

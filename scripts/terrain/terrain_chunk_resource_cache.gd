@@ -18,6 +18,9 @@ var _descriptor_bytes := 0
 var _last_rejection := ""
 ## Paket L1 (Gelaende Stufe 4): mit Landschaft gehoert der Boden der Ansicht; ein Stueck ohne Requisiten ist dann leer und gueltig.
 var allow_empty_chunks := false
+## Reviewfix P1b: Rechenergebnisse der Vorbereitung fuer die empfangende Ansicht (Feld-Pruefsumme, Hoehenfeld, Landmarkenplan,
+## Splat-Maske, Karten-Instanz). Reine Daten derselben Karte; die Ansicht prueft sie und leert das Feld bei der Uebernahme.
+var prepared_view_data: Dictionary = {}
 
 func begin_map(context: Dictionary, expected_chunks: Array, max_payload_bytes: int) -> Dictionary:
 	if context.size() != CONTEXT_FIELDS.size(): return _reject("invalid_map_context")
@@ -40,6 +43,7 @@ func begin_map(context: Dictionary, expected_chunks: Array, max_payload_bytes: i
 	return {"ok": true, "unchanged": false}
 
 func clear() -> void:
+	prepared_view_data = {}
 	_context.clear()
 	_context_fingerprint = ""
 	_expected.clear()
