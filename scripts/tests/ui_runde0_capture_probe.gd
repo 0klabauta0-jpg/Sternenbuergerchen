@@ -125,6 +125,55 @@ func _o6_shots() -> void:
 	await _shoot_named("o6_laufend")
 	await _nav("base")
 
+## SB_UI_PHASE=o11 (Paket O11): Kopfzeile, Kasse (Klick auf die Credits), Terminleiste (Klick auf die Uhr), Einsatzbericht (fertig aufgebaut).
+## Dateien o11_kopfzeile / o11_kasse / o11_termine / o11_bericht_<breite>.png. Vorher-Stand: Kasse und Termine gibt es noch nicht (UI_MISSING).
+func _o11_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("o11", "kein _operations_presenter")
+		return
+	await _nav("base")
+	presenter.call("set_nav_collapsed", false)
+	var header: Control = presenter.get("_shell_header")
+	for i in 12: await process_frame
+	await _shoot_named("o11_kopfzeile")
+	if header != null and header.has_method("open_cash"):
+		header.call("open_cash")
+		for i in 20: await process_frame
+		await _shoot_named("o11_kasse")
+		header.call("close_popover")
+		header.call("open_calendar")
+		for i in 20: await process_frame
+		await _shoot_named("o11_termine")
+		header.call("close_popover")
+	else:
+		_missing_shot("o11 Kasse/Termine", "Kopfzeile ohne open_cash (Stand vorher)")
+	var debrief: Node = _flow.call("_get_debrief_screen")
+	if debrief == null:
+		_missing_shot("o11 Bericht", "kein Debrief-Bildschirm")
+		return
+	var fixtures: Object = load("res://scripts/tests/ui_native_r3_debrief_verifier.gd")
+	var fixture: Dictionary = Dictionary(fixtures.call("build_fixture", "rich"))
+	# Nur Aufnahme-Testaufbau: plausible Namen und Messwerte statt "Person 00" / "Protokollwert 00".
+	var crew_names: Array[String] = ["Anja Voss", "Tomas Ibarra", "Mira Kell", "Jonas Brandt", "Lea Winter", "Karim Aziz", "Nora Falk", "Ben Okafor", "Ida Lund", "Paul Reyes", "Sana Iqbal", "Theo Marsh"]
+	var crew_index := 0
+	for member: Variant in Array(fixture.get("team_states", [])):
+		if typeof(member) == TYPE_DICTIONARY:
+			(member as Dictionary)["display_name"] = crew_names[crew_index % crew_names.size()]
+			crew_index += 1
+	var metric_names: Array[String] = ["Schüsse gesamt", "Treffer", "Eigenbeschuss", "Unterdrückung", "Verwundete", "Ausgeflogen", "Kontakte gemeldet", "Magazine verbraucht"]
+	var aar_block: Dictionary = Dictionary(fixture.get("mini_aar_debrief", {}))
+	var metric_index := 0
+	for metric: Variant in Array(aar_block.get("rows", [])):
+		if typeof(metric) == TYPE_DICTIONARY:
+			(metric as Dictionary)["label"] = metric_names[metric_index % metric_names.size()]
+			metric_index += 1
+	debrief.call("set_mission_result", fixture)
+	_flow.call("_show_debrief")
+	for i in 20: await process_frame
+	await create_timer(1.5, true, false, true).timeout
+	await _shoot_named("o11_bericht")
+
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
 	print("UI_MISSING ", label, " ", reason)
@@ -294,7 +343,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase != "o5b" and phase != "o6": await _menu_shots()
+	if phase != "o5b" and phase != "o6" and phase != "o11": await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -312,6 +361,10 @@ func _run() -> void:
 			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
 	if phase == "o5b":
 		await _o5b_shots()
+		await _end(started)
+		return
+	if phase == "o11":
+		await _o11_shots()
 		await _end(started)
 		return
 	if phase == "o6":

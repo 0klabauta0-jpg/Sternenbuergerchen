@@ -84,6 +84,25 @@ static func disappear(control: Control, to_offset: Vector2 = Vector2.ZERO, durat
 	_track(control, tween, {"position": rest_position, "modulate": rest_modulate}, "disappear")
 
 
+## Nur Deckkraft: nach delay Sekunden von 0 auf 1 (O11, Einsatzbericht baut sich zeilenweise auf). Lage und Sichtbarkeit bleiben unberührt.
+## Mit "Bewegungen reduzieren" (oder ausserhalb des Baums) steht sofort der Endzustand (Deckkraft 1).
+static func fade_in(control: Control, delay: float = 0.0, duration: float = UiTokens.T_150) -> void:
+	if control == null or not is_instance_valid(control):
+		return
+	_stop(control)
+	var rest_modulate: Color = control.modulate
+	rest_modulate.a = 1.0
+	if _instant(control):
+		control.modulate = rest_modulate
+		return
+	control.modulate.a = 0.0
+	var tween: Tween = control.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if delay > 0.0:
+		tween.tween_interval(delay)
+	tween.tween_property(control, "modulate:a", 1.0, duration)
+	_track(control, tween, {"modulate": rest_modulate}, "fade_in")
+
+
 ## 1 px nach unten und zurück (zusammen T_100).
 static func press(control: Control) -> void:
 	if control == null or not is_instance_valid(control):
