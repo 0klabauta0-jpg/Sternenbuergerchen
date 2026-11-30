@@ -49,6 +49,19 @@ var _side_empty: Label
 var _side_cards: VBoxContainer
 var _side_visible_count := 0
 var _item_labels: Dictionary = {}
+## Geraete-Ansicht im Rahmen (O5b, Entwurf E1b): Reiter oben, Abschnitt KAMPAGNE mit hervorgehobener Auftragskarte und den
+## Knoepfen in der Karte, dann LAEUFT GERADE und DAUERAUFTRAEGE. Ohne Geraet (Pruefer, alte Ansicht) bleibt alles wie vorher.
+signal help_requested
+const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
+const DEVICE_TABS: Array = [["jobs", "Aufträge"], ["market", "Börse"], ["routes", "Routen"], ["messages", "Nachrichten"], ["help", "Hilfe"]]
+var _device_mode := false
+var _heading: Label
+var _tabs: HBoxContainer
+var _reward_label: Label
+var _dossier: VBoxContainer
+var _accepted_marker: Label
+var _campaign_heading: Label
+var _card_corners: Control = null
 const CARD_WIDTH := 230
 const CARD_HEIGHT := 72
 const SIDE_CARD_HEIGHT := 140
@@ -77,6 +90,8 @@ func configure(screen: Control) -> void:
 	heading.add_theme_font_override("font", SKIN.HEADING)
 	heading.add_theme_font_size_override("font_size", 24)
 	layout.add_child(heading)
+	_heading = heading
+	_build_device_tabs(layout)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -153,7 +168,20 @@ func configure(screen: Control) -> void:
 	_dossier_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dossier_heading.add_theme_font_override("font", SKIN.HEADING)
 	_dossier_heading.add_theme_font_size_override("font_size", 21)
-	dossier.add_child(_dossier_heading)
+	_dossier_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Titelzeile: Titel links, im Geraet (O5b) die Belohnung rechts ("150 Cr").
+	var title_row := HBoxContainer.new()
+	title_row.name = "DossierTitleRow"
+	dossier.add_child(title_row)
+	title_row.add_child(_dossier_heading)
+	_reward_label = Label.new()
+	_reward_label.name = "DossierReward"
+	_reward_label.add_theme_font_override("font", SKIN.HEADING)
+	_reward_label.add_theme_font_size_override("font_size", 21)
+	_reward_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_reward_label.visible = false
+	title_row.add_child(_reward_label)
+	_dossier = dossier
 	_summary = Label.new()
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary.add_theme_font_size_override("font_size", 16)
@@ -215,11 +243,122 @@ func configure(screen: Control) -> void:
 	_show_map.pressed.connect(_show_selected_on_map)
 	_abandon = _button("AbandonJob", "Auftrag abbrechen")
 	_abandon.pressed.connect(func(): _request("standing_abandon", {"order_id": _standing_id}) if not _standing_id.is_empty() else _request("abandon_job", {"job_id": _job_id}))
+	# Geraet (O5b, Entwurf E1b): gruene Marke "Angenommen" vor den Knoepfen, Abschnittszeile "KAMPAGNE" ueber der Karte.
+	_accepted_marker = Label.new()
+	_accepted_marker.name = "AcceptedMarker"
+	_accepted_marker.text = "Angenommen"
+	_accepted_marker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_accepted_marker.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+	_accepted_marker.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	_accepted_marker.add_theme_color_override("font_color", UiTokens.INK)
+	_accepted_marker.add_theme_stylebox_override("normal", TACTICAL_UI_THEME.new_box(UiTokens.GREEN, UiTokens.GREEN, 0, Vector4(UiTokens.SPACE_8, 2, UiTokens.SPACE_8, 2), UiTokens.RADIUS_CHIP))
+	_accepted_marker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_accepted_marker.visible = false
+	_actions.add_child(_accepted_marker)
+	_actions.move_child(_accepted_marker, 0)
+	_campaign_heading = _section_label("KAMPAGNE")
+	_campaign_heading.name = "CampaignSectionHeading"
+	_campaign_heading.visible = false
+	_content.add_child(_campaign_heading)
+	_content.move_child(_campaign_heading, 0)
 	resized.connect(_layout_device)
 	_layout_device()
 
+## Reiterzeile des Geraets: Aufträge (aktiv), Routen (Sternkarte), Hilfe (Hilfemenue des Rahmens); Börse und Nachrichten sind
+## sichtbar, aber noch ohne Ziel (gesperrt, Tooltip).
+func _build_device_tabs(layout: VBoxContainer) -> void:
+	_tabs = HBoxContainer.new()
+	_tabs.name = "DeviceTabs"
+	_tabs.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	_tabs.visible = false
+	layout.add_child(_tabs)
+	for entry: Array in DEVICE_TABS:
+		var id: String = String(entry[0])
+		var tab := Button.new()
+		tab.name = "DeviceTab_" + id
+		tab.text = String(entry[1])
+		tab.custom_minimum_size = Vector2(0, UiTokens.H_NORMAL)
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+		tab.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		var active: bool = id == "jobs"
+		var normal: StyleBoxFlat = TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_1, UiTokens.AMBER if active else UiTokens.SURFACE_1, 0, Vector4(UiTokens.SPACE_12, 0, UiTokens.SPACE_12, 0), 0)
+		if active:
+			normal.border_width_bottom = 2
+		var hover: StyleBoxFlat = TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.AMBER if active else UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_12, 0, UiTokens.SPACE_12, 0), 0)
+		if active:
+			hover.border_width_bottom = 2
+		for state: String in ["normal", "pressed", "hover_pressed", "disabled", "focus"]:
+			tab.add_theme_stylebox_override(state, normal)
+		tab.add_theme_stylebox_override("hover", hover)
+		tab.add_theme_color_override("font_color", UiTokens.TEXT if active else UiTokens.TEXT_MUTED)
+		tab.add_theme_color_override("font_hover_color", UiTokens.TEXT)
+		tab.add_theme_color_override("font_disabled_color", UiTokens.TEXT_DISABLED)
+		match id:
+			"routes":
+				tab.tooltip_text = "Routen auf der Sternkarte"
+				tab.pressed.connect(func() -> void: _request("navigate", {"mode": "map"}))
+			"help":
+				tab.tooltip_text = "Hilfe zeigen"
+				tab.pressed.connect(func() -> void: help_requested.emit())
+			"market", "messages":
+				tab.disabled = true
+				tab.tooltip_text = "Kommt später"
+		_tabs.add_child(tab)
+
+
+func _section_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	return label
+
+
+## Vom Rahmen beim Oeffnen als Geraet gesetzt (O5b). Schaltet Kopf, Reiter, Kartenreihenfolge und Knoepfe in der Karte um.
+func set_device_mode(enabled: bool) -> void:
+	if _content == null:
+		return
+	if enabled == _device_mode:
+		return
+	_device_mode = enabled
+	_heading.visible = not enabled
+	_tabs.visible = enabled
+	_campaign_heading.visible = enabled
+	_illustration_column.visible = not enabled
+	# Karte zuerst (KAMPAGNE), dann Liste und Abschnitte.
+	_body.move_child(_detail_card, 0 if enabled else _body.get_child_count() - 1)
+	# Knoepfe in die Karte (unter die Angaben) bzw. zurueck unter das Fenster.
+	_footer_slot.get_parent().remove_child(_footer_slot)
+	if enabled:
+		_dossier.add_child(_footer_slot)
+		for side: String in ["margin_left", "margin_right"]:
+			_footer_slot.add_theme_constant_override(side, 0)
+		_detail_card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_12, UiTokens.SPACE_16, UiTokens.SPACE_12)))
+		_details_expanded = true
+	else:
+		(_heading.get_parent() as Control).add_child(_footer_slot)
+		_detail_card.remove_theme_stylebox_override("panel")
+	_standing_signature = ""
+	_signature = ""
+	refresh()
+
+
+func is_device_mode() -> bool:
+	return _device_mode
+
+
 func _layout_device() -> void:
 	if _device == null: return
+	if _device_mode:
+		var bar: float = _scroll.get_v_scroll_bar().get_combined_minimum_size().x if _scroll != null else 0.0
+		_device.custom_minimum_size.x = maxf(size.x - bar - 4.0, 280)
+		_body.columns = 1
+		_jobs.visible = false
+		_job_cards.visible = not _details_expanded or _visible_job_ids.size() - _side_visible_count > 1
+		_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		return
 	# Platz fuer die senkrechte Bildlaufleiste freihalten: sonst ist der Inhalt um ihre Breite zu breit und die Liste
 	# rutscht seitlich (unsichtbarer waagerechter Bildlauf), sobald die Liste laenger als die Tafel ist (N1, 28.11.).
 	var bar_width: float = _scroll.get_v_scroll_bar().get_combined_minimum_size().x if _scroll != null else 0.0
@@ -261,7 +400,7 @@ func _align_footer_later() -> void:
 
 func _align_footer() -> void:
 	_footer_align_pending = false
-	if _footer_slot == null or _detail_card == null or not is_inside_tree(): return
+	if _footer_slot == null or _detail_card == null or not is_inside_tree() or _device_mode: return
 	var style: StyleBox = _detail_card.get_theme_stylebox("panel")
 	var host: Rect2 = (_footer_slot.get_parent() as Control).get_global_rect()
 	var card: Rect2 = _detail_card.get_global_rect()
@@ -433,9 +572,29 @@ func refresh() -> void:
 	var taken: bool = String(standing_entry.get("status", "")) == "active" if bounty_open else status in ["accepted", "active"]
 	_accept.visible = not taken and (bounty_open or status != "completed")
 	_abandon.visible = taken
+	if _device_mode:
+		_apply_device_card(job, standing_open, taken)
 	_detail_card.visible=_details_expanded;_objectives.visible=_details_expanded and not standing_open;_actions.visible=_details_expanded and (not standing_open or bounty_open)
 	_footer.visible = _details_expanded and (not standing_open or bounty_open)
 	_layout_device()
+
+## Geraet: Abschnittszeile, Belohnung rechts im Titel, gruene Marke "Angenommen", Eckwinkel um die Kampagnenkarte,
+## Nebenauftraege nur, wenn es welche gibt.
+func _apply_device_card(job: Dictionary, standing_open: bool, taken: bool) -> void:
+	var side_selected: bool = bool(job.get("side", false))
+	_campaign_heading.text = "DAUERAUFTRAG" if standing_open else ("NEBENAUFTRAG" if side_selected else "KAMPAGNE")
+	var credits: int = int(Dictionary(job.get("reward", {})).get("credits", 0))
+	_reward_label.text = "%d Cr" % credits if credits > 0 and not standing_open else ""
+	_reward_label.visible = not _reward_label.text.is_empty()
+	_accepted_marker.visible = taken
+	_side_box.visible = _side_box.visible and _side_visible_count > 0
+	var want_corners: bool = _details_expanded and not standing_open and not side_selected and not job.is_empty()
+	if want_corners and (_card_corners == null or not is_instance_valid(_card_corners)):
+		_card_corners = CORNERS.new().configure(10, 2, 3).attach(_detail_card)
+	elif not want_corners and _card_corners != null and is_instance_valid(_card_corners):
+		_card_corners.queue_free()
+		_card_corners = null
+
 
 ## Nebenauftraege (N1): Abschnitt ein-/ausblenden, Rufzeile setzen. Die Karten baut refresh() bei Signaturwechsel.
 func _refresh_side_section(jobs: Dictionary, campaign: Dictionary) -> void:
@@ -533,7 +692,10 @@ func _refresh_standing_orders(entries: Array) -> void:
 	# Die Felder werden nur neu gebaut, wenn sich Reihenfolge/Kennungen aendern. Tickende Werte (Sperrzeit) aendern Text und Zustand
 	# der vorhandenen Felder an Ort und Stelle: dieselben Knoten, kein verlorener Klick, kein Flackern.
 	var ids: Array = []
-	for entry: Dictionary in entries: ids.append(String(entry.get("id", "")))
+	for entry: Dictionary in entries:
+		ids.append(String(entry.get("id", "")))
+		# Geraet: laufende Auftraege stehen in einem eigenen Abschnitt, ein Wechsel des Zustands baut die Felder neu.
+		if _device_mode: ids.append(String(entry.get("status", "")) == "active")
 	var signature: String = JSON.stringify(ids)
 	if signature == _standing_signature:
 		for entry: Dictionary in entries:
@@ -552,19 +714,40 @@ func _refresh_standing_orders(entries: Array) -> void:
 		_standing_box.remove_child(child)
 		child.queue_free()
 	if entries.is_empty(): return
-	var heading := Label.new()
-	heading.name = "StandingOrdersHeading"
-	heading.text = "Daueraufträge"
-	heading.add_theme_font_size_override("font_size", 16)
-	_standing_box.add_child(heading)
-	for entry: Dictionary in entries:
+	var ordered: Array = entries
+	if _device_mode:
+		# Geraet (E1b): zuerst LAEUFT GERADE (angenommene Dauerauftraege), dann DAUERAUFTRAEGE.
+		var running: Array = entries.filter(func(entry: Dictionary) -> bool: return String(entry.get("status", "")) == "active")
+		var rest: Array = entries.filter(func(entry: Dictionary) -> bool: return String(entry.get("status", "")) != "active")
+		ordered = running + rest
+		if not running.is_empty():
+			var running_heading: Label = _section_label("LÄUFT GERADE")
+			running_heading.name = "RunningOrdersHeading"
+			_standing_box.add_child(running_heading)
+	# Index des ersten nicht laufenden Eintrags: dort steht die Zeile "Daueraufträge" (-1 = alle laufen, keine Zeile).
+	var rest_start: int = -1
+	for index in ordered.size():
+		if not _device_mode or String(Dictionary(ordered[index]).get("status", "")) != "active":
+			rest_start = index
+			break
+	var entry_index: int = 0
+	for entry: Dictionary in ordered:
+		if entry_index == rest_start:
+			var heading: Label = _section_label("DAUERAUFTRÄGE") if _device_mode else Label.new()
+			heading.name = "StandingOrdersHeading"
+			if not _device_mode:
+				heading.text = "Daueraufträge"
+				heading.add_theme_font_size_override("font_size", 16)
+			_standing_box.add_child(heading)
+		entry_index += 1
 		# Jeder Dauerauftrag ist ein eigenes Feld; das ganze Feld ist anklickbar und oeffnet die grosse Ansicht dieses Auftrags.
 		var line := Button.new()
 		var entry_id: String = String(entry.get("id", ""))
 		line.name = "StandingOrder_" + entry_id.replace(":", "_")
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		line.custom_minimum_size = Vector2(CARD_WIDTH, STANDING_CARD_HEIGHT)
+		# Geraet: etwas niedriger (bis drei Zeilen Text), sonst feste Hoehe wie bisher.
+		line.custom_minimum_size = Vector2(CARD_WIDTH, 80 if _device_mode else STANDING_CARD_HEIGHT)
 		line.text = String(entry.get("title", "")) + "\n" + _standing_message(entry)
 		_style_card(line, String(entry.get("status", "")) in ["locked", "unavailable"])
 		line.pressed.connect(_open_standing.bind(entry_id))

@@ -62,6 +62,11 @@ var hint_update_interval_msec: int = 50
 var _shell_ops: Node = null
 var _menu_open := false
 var _saved_signature := ""
+var _last_step_push: Dictionary = {}
+var _pushed_hint_id := ""
+## Zeile "Als Nächstes: …" der Auftragskarte bei offenem Fenster, abgeleitet aus dem aktiven Hinweispfeil (data/campaign_hint_arrows.json).
+const NEXT_STEP_TEXT: Dictionary = {"equip_weapon": "Waffe ausrüsten", "refuel_ship": "Schiff auftanken",
+	"accept_job": "Satellitenauftrag annehmen", "board_ship": "Trupp einschiffen", "take_off": "Abheben"}
 
 func _exit_tree() -> void:
 	# The arrow is a sibling of this card (not a child), so it must be released with it.
@@ -244,7 +249,16 @@ func _append_text_rects(node: Node, rects: Array[Rect2]) -> void:
 func _apply_hint_arrows() -> void:
 	_refresh_arrow_avoid()
 	var search_root: Node = _hint_root if is_instance_valid(_hint_root) else null
+	# Rahmen: bei offenem Fenster Pfeil und Schild unter/ueber das Ziel legen (bleibt an der Leiste, nicht ins Fenster).
+	var sides: Array[String] = []
+	if _in_shell() and (_shell_ops.call("get_shell_window_rect") as Rect2).has_area():
+		sides = ["below", "above"]
+	_hint_arrow.set("preferred_sides", sides)
 	_hint_arrows.call("refresh", search_root, _hint_facts)
+	_keep_arrow_off_shell_window()
+	# Aktiver Hinweis gewechselt: Zeile "Als Nächstes" der Auftragskarte nachfuehren.
+	if not _last_step_push.is_empty() and String(_hint_arrows.call("get_active_hint_id")) != _pushed_hint_id and _in_shell():
+		_push_shell_step(Dictionary(_last_step_push.onboarding), String(_last_step_push.sentence))
 	# The arrow counts as a protected area for the card (see _launch_action_rects): re-place the card when it moved.
 	var arrow_rect: Rect2 = Rect2()
 	if bool(_hint_arrow.call("is_showing")):
@@ -253,6 +267,26 @@ func _apply_hint_arrows() -> void:
 		_arrow_rect_seen = arrow_rect
 		if _strip != null:
 			_layout()
+
+## Rahmen: Pfeil und Schild duerfen ein offenes Fenster (Geraet, Streifen) nicht ueberdecken, wenn ihr Ziel ausserhalb liegt
+## (z. B. ein Leisteneintrag neben dem Smart Mobile). Dann bleibt der Pfeil aus, bis das Fenster zu ist; Ziele im Fenster
+## (z. B. "Auftrag annehmen") zeigt er weiter.
+func _keep_arrow_off_shell_window() -> void:
+	if not bool(_hint_arrow.call("is_showing")) or not _in_shell():
+		return
+	var window: Rect2 = _shell_ops.call("get_shell_window_rect")
+	if not window.has_area():
+		return
+	var target: Rect2 = _hint_arrow.get("_target")
+	if target.has_area() and window.grow(2.0).encloses(target):
+		return
+	if not window.intersects(_hint_arrow.call("get_arrow_rect")):
+		return
+	# Schild zu breit fuer den Platz an der Leiste: nur der Pfeil (der Satz steht als "Als Nächstes" in der Auftragskarte).
+	_hint_arrow.call("show_at", target, "")
+	if not bool(_hint_arrow.call("is_showing")) or window.intersects(_hint_arrow.call("get_arrow_rect")):
+		_hint_arrow.call("hide_arrow")
+
 
 func _build_hint_facts() -> void:
 	_hint_root = null
@@ -350,7 +384,9 @@ func _push_shell_step(onboarding: Dictionary, sentence: String) -> void:
 	var steps: Array = []
 	if not rest.is_empty():
 		steps.append({"text": rest, "plain": true})
-	_shell_ops.call("set_campaign_step", overline, title, steps, _hints_hidden)
+	_last_step_push = {"onboarding": onboarding, "sentence": sentence}
+	_pushed_hint_id = String(_hint_arrows.call("get_active_hint_id")) if _hint_arrows != null else ""
+	_shell_ops.call("set_campaign_step", overline, title, steps, _hints_hidden, String(NEXT_STEP_TEXT.get(_pushed_hint_id, "")))
 
 
 func refresh() -> void:

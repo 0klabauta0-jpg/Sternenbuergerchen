@@ -231,6 +231,11 @@ func _restore_after_motion(saved: Array[float]) -> void:
 	var tween: Tween = UiMotion.tween_of(self)
 	if tween != null and tween.is_valid():
 		tween.finished.connect(func() -> void:
+			# In einem Container ordnet der Elternknoten Lage und Groesse: neu ordnen lassen statt alte Werte zurueckschreiben
+			# (sonst bliebe die Groesse von vor dem ersten Anordnen stehen, das Band waere zu schmal).
+			if get_parent() is Container:
+				(get_parent() as Container).queue_sort()
+				return
 			offset_left = saved[0]
 			offset_top = saved[1]
 			offset_right = saved[2]

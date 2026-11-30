@@ -27,6 +27,10 @@ var view_size_override: Vector2 = Vector2.ZERO
 ## in eine freie Stelle neben dem Pfeilende. Leer = altes Verhalten (Kasten mittig am Pfeil).
 var avoid_rects: Array[Rect2] = []
 var _last_avoid: Array[Rect2] = []
+## Erlaubte Seiten ("right", "left", "below", "above") in dieser Reihenfolge der Pruefung; leer = alle (altes Verhalten).
+## Der Rahmen (O5b) setzt bei offenem Fenster "below"/"above", damit Pfeil und Kasten an der Leiste bleiben.
+var preferred_sides: Array[String] = []
+var _last_sides: Array[String] = []
 var _label: Label = null
 var _showing: bool = false
 var _target: Rect2 = Rect2()
@@ -54,12 +58,13 @@ func show_at(target_rect: Rect2, text: String) -> void:
 	_ensure_label()
 	var view: Vector2 = _view_size()
 	# Gleiche Eingaben wie zuletzt (gezeigt oder wegen Platzmangel bewusst ausgeblendet): nichts neu rechnen.
-	if _has_last and (_showing or _unfit) and target_rect == _target and text == _text and view == _last_view and avoid_rects == _last_avoid:
+	if _has_last and (_showing or _unfit) and target_rect == _target and text == _text and view == _last_view and avoid_rects == _last_avoid and preferred_sides == _last_sides:
 		return
 	_target = target_rect
 	_text = text
 	_last_view = view
 	_last_avoid = avoid_rects.duplicate()
+	_last_sides = preferred_sides.duplicate()
 	_has_last = true
 	_showing = true
 	_unfit = false
@@ -168,7 +173,7 @@ func _relayout() -> void:
 		return
 	var text_size: Vector2 = _measure_text(_text)
 	_layout_count += 1
-	_layout = compute_layout(_target, _view_size(), text_size, avoid_rects)
+	_layout = compute_layout(_target, _view_size(), text_size, avoid_rects, preferred_sides)
 	if not bool(_layout["fits"]):
 		# Lieber kein Pfeil als einer, der das Ziel verdeckt oder aus dem Fenster ragt.
 		_unfit = true
@@ -212,15 +217,15 @@ func _draw() -> void:
 
 ## Reine Rechenfunktion (ohne Baum testbar). `text_size` ist die Groesse des Textblocks
 ## ohne Kastenrand; Vector2.ZERO heisst: kein Kasten.
-static func compute_layout(target: Rect2, view: Vector2, text_size: Vector2, avoid: Array[Rect2] = []) -> Dictionary:
+static func compute_layout(target: Rect2, view: Vector2, text_size: Vector2, avoid: Array[Rect2] = [], sides: Array[String] = []) -> Dictionary:
 	var box_size: Vector2 = Vector2.ZERO
 	if text_size.x > 0.0 and text_size.y > 0.0:
 		box_size = text_size + Vector2(BOX_PAD_X * 2.0, BOX_PAD_Y * 2.0)
-	var with_box: Dictionary = _layout_for(target, view, box_size, avoid)
+	var with_box: Dictionary = _layout_for(target, view, box_size, avoid, sides)
 	if bool(with_box["fits"]) or box_size == Vector2.ZERO:
 		return with_box
 	# Zu wenig Platz fuer Kasten und Pfeil: Pfeil ohne Kasten.
-	return _layout_for(target, view, Vector2.ZERO, avoid)
+	return _layout_for(target, view, Vector2.ZERO, avoid, sides)
 
 
 ## Kasten senkrecht verschieben (abwechselnd nach unten und oben), bis er keinen der `avoid`-Rechtecke mehr beruehrt.
@@ -241,9 +246,11 @@ static func _free_box_y(box_x: float, y_start: float, box_size: Vector2, view: V
 	return clampf(y_start, low, high)
 
 
-static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2, avoid: Array[Rect2] = []) -> Dictionary:
+static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2, avoid: Array[Rect2] = [], allowed: Array[String] = []) -> Dictionary:
 	var sides: Array[String] = ["right", "left", "below", "above"]
-	var best_side: String = "right"
+	if not allowed.is_empty():
+		sides = allowed
+	var best_side: String = sides[0]
 	var best_slack: float = -INF
 	for side: String in sides:
 		var space: float = 0.0

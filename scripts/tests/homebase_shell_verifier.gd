@@ -119,6 +119,13 @@ func _run() -> void:
 	var safe: Rect2 = presenter.call("get_overlay_safe_rect")
 	_check(safe.end.y <= band_rect.position.y, "sichere Flaeche endet ueber dem Band (%.0f / %.0f)" % [safe.end.y, band_rect.position.y])
 	var band: Control = base.get("_band")
+	await create_timer(0.4).timeout
+	await _settle(4)
+	var band_panel_rect: Rect2 = band.get_global_rect()
+	_check(absf(band_panel_rect.position.x - rail_w) < 1.0 and absf(band_panel_rect.end.x - 1920.0) < 1.0, "Band: dunkler Grund durchgehend bis zum rechten Rand (%s)" % str(band_panel_rect))
+	var name_label: Label = base.get("_person_name_label")
+	_check(name_label.is_visible_in_tree() and not name_label.text.is_empty() and name_label.size.x > 20.0, "Band: Name der Person steht in der Detailkarte (%s)" % name_label.text)
+	_check(String(header.tooltip_text).is_empty(), "Kopfzeile: kein Tooltip an der ganzen Kopfzeile")
 	var tiles: Array = band.call("command_ids")
 	_check(tiles == ["move", "base_board", "base_unboard", "equipment", "pilot", "base_sleep", "base_wake", "details", "base_cancel"], "Band: Kacheln in der Reihenfolge des Entwurfs (%s)" % str(tiles))
 	var marker: Control = base.call("get_selection_marker")
@@ -189,6 +196,14 @@ func _run() -> void:
 	var accept: Button = board.get("_accept")
 	var abandon: Button = board.get("_abandon")
 	_check(accept.is_visible_in_tree() and not abandon.is_visible_in_tree(), "Smart Mobile, Auftrag offen: 'Auftrag annehmen' sichtbar, 'Auftrag abbrechen' nicht")
+	# Geraet nach E1b: Reiter statt Grosstitel und Auswahlliste, Knoepfe in der Kampagnenkarte.
+	var tabs: Control = board.find_child("DeviceTabs", true, false) as Control
+	_check(tabs != null and tabs.is_visible_in_tree() and (board.find_child("DeviceTab_jobs", true, false) as Control).is_visible_in_tree(), "Smart Mobile: Reiter Aufträge/Börse/Routen/Nachrichten/Hilfe sichtbar")
+	_check(not (board.get("_heading") as Control).is_visible_in_tree() and not (board.get("_jobs") as Control).is_visible_in_tree(), "Smart Mobile: kein Grosstitel, keine Auswahlliste oben")
+	var job_card: Control = board.get("_detail_card")
+	_check(job_card.get_global_rect().encloses(accept.get_global_rect()), "Smart Mobile: 'Auftrag annehmen' steht in der Kampagnenkarte")
+	_check((board.get("_campaign_heading") as Label).is_visible_in_tree() and (board.get("_campaign_heading") as Label).text == "KAMPAGNE", "Smart Mobile: Abschnitt KAMPAGNE ueber der Karte")
+	_check(String((board.get("_reward_label") as Label).text).ends_with("Cr"), "Smart Mobile: Belohnung rechts im Titel (%s)" % (board.get("_reward_label") as Label).text)
 	var device_rect: Rect2 = (drawer.call("device_panel") as Control).get_global_rect()
 	_check(absf(device_rect.size.x - 520.0) < 1.0 and absf(device_rect.position.x - (rail_w + 16.0)) < 1.0 and absf(device_rect.position.y - 48.0) < 1.0, "Smart Mobile: Geraet 520 breit, links Leiste + 16, oben 48 (%s)" % str(device_rect))
 	_check(screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"}).get("ok", false), "Auftrag annehmen nimmt an")
@@ -196,6 +211,7 @@ func _run() -> void:
 	board.call("refresh")
 	await _settle(4)
 	_check(not accept.is_visible_in_tree() and abandon.is_visible_in_tree(), "Smart Mobile, Auftrag angenommen: 'Auftrag abbrechen' sichtbar, 'Auftrag annehmen' nicht")
+	_check((board.get("_accepted_marker") as Control).is_visible_in_tree(), "Smart Mobile, Auftrag angenommen: gruene Marke 'Angenommen'")
 	_check(board.find_child("AcceptJob", true, false) != null and board.find_child("AbandonJob", true, false) != null and board.find_child("ShowOnMap", true, false) != null, "Smart Mobile: alle drei Knoten bleiben vorhanden")
 	# --- "Versorgung öffnen" im Basisbild unsichtbar; Schiffsklick oeffnet den RRR-Service-Streifen
 	screen.call("request_operation", "navigate", {"mode": "base"})

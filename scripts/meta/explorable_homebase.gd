@@ -79,6 +79,11 @@ var _other_people_scroll: ScrollContainer
 var _people: Control
 var _band: Control
 var _person_name_label: Label
+var _person_gear: Label
+## Rolle und Ausruestung je Person aus der Operationsansicht (hoechstens einmal je Sekunde gelesen).
+var _person_facts: Dictionary = {}
+var _person_facts_msec: int = -1000000
+var _item_labels: Dictionary = {}
 var _rename_button: Button
 var _selection_marker: Control
 var _alt_hint: Label
@@ -293,10 +298,10 @@ func _build_selection_card() -> void:
 		if event is InputEventMouseButton and (event as InputEventMouseButton).double_click and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			_personnel_action("details"))
 	card.add_child(_person_portrait)
+	# Rangabzeichen: Knoten und Inhalt bleiben (Pruefer zaehlen sie), im Band nach E1b nicht sichtbar (stehen im Charakterblatt).
 	_person_badges = VBoxContainer.new()
 	_person_badges.name = "SelectedPersonBadges"
-	_person_badges.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_person_badges.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	_person_badges.visible = false
 	card.add_child(_person_badges)
 	var details := VBoxContainer.new()
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -310,7 +315,7 @@ func _build_selection_card() -> void:
 	details.add_child(name_row)
 	_person_name_label = SHELL_STYLE.label("", UiTokens.FONT_20, UiTokens.TEXT, true)
 	_person_name_label.name = "SelectedPersonTitle"
-	_person_name_label.clip_text = true
+	_person_name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_row.add_child(_person_name_label)
 	_person_name = LineEdit.new()
 	_person_name.name = "SelectedPersonName"
@@ -331,21 +336,29 @@ func _build_selection_card() -> void:
 	_rename_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_rename_button.pressed.connect(func() -> void: _show_name_editor(not _person_name.visible))
 	name_row.add_child(_rename_button)
+	# Zeile 1: Rolle · Ort/Zustand; Zeile 2: Ausruestung (E1b).
 	_person_state = SHELL_STYLE.label("", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
 	_person_state.name = "SelectedPersonState"
 	details.add_child(_person_state)
-	var rest := CheckButton.new()
+	_person_gear = SHELL_STYLE.label("", UiTokens.FONT_16, UiTokens.TEXT)
+	_person_gear.name = "SelectedPersonGear"
+	details.add_child(_person_gear)
+	var rest := CheckBox.new()
 	rest.name = "AutomaticRest"
 	rest.text = "Automatisch ruhen"
 	rest.tooltip_text = "Bei Leerlauf zu einem freien Bett gehen. Aus: nach manuellen Befehlen stehen bleiben."
 	rest.toggled.connect(func(enabled: bool): _personnel_action("base_auto_rest", {"enabled":enabled}))
-	rest.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	rest.add_theme_font_override("font", UiTokens.font_body(UiTokens.WEIGHT_REGULAR))
+	rest.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		rest.add_theme_color_override(color_name, UiTokens.TEXT)
 	rest.focus_mode = Control.FOCUS_NONE
 	details.add_child(rest)
 	_person_buttons["auto_rest"] = rest
-	var hint: Label = SHELL_STYLE.label("Doppelklick auf das Porträt: Charakterblatt", UiTokens.FONT_14, UiTokens.TEXT_DISABLED)
+	var hint: Label = SHELL_STYLE.label("Doppelklick auf das Porträt: Charakterblatt", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
 	hint.name = "PortraitHint"
-	details.add_child(hint)
+	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.add_child(hint)
 	# Rueckmeldung: unsichtbar (steht im Funk), Pruefer lesen den Text.
 	_person_feedback = Label.new()
 	_person_feedback.name = "PersonFeedback"
@@ -451,6 +464,7 @@ func _update_personnel_controls() -> void:
 		_band.call("clear_selection", false)
 		if _person_name.visible: _show_name_editor(false)
 	var units: Array = _personnel_runtime().call("get_snapshot").get("units", [])
+	_refresh_person_facts()
 	_refresh_person_cards(units)
 	_people.visible = _active and not _pad_preview and not _people_hidden and not units.is_empty()
 	_alt_hint.visible = _active and not _pad_preview and _selected_person_id.is_empty()
@@ -481,14 +495,43 @@ func _update_personnel_controls() -> void:
 			_syncing_name = false
 		_person_name_label.text = display_name
 		var status: String = String(person.get("status", "outside"))
-		_person_state.text = String(STATUS_LABELS.get(status, status))
+		var facts: Dictionary = Dictionary(_person_facts.get(_selected_person_id, {}))
+		var role: String = String(facts.get("role", ""))
+		_person_state.text = (role + " · " if not role.is_empty() else "") + String(STATUS_LABELS.get(status, status))
+		_person_gear.text = String(facts.get("gear", ""))
+		_person_gear.visible = not _person_gear.text.is_empty()
 		# Gesperrte Kacheln bleiben stehen (Rand SURFACE_2, Schrift TEXT_DISABLED).
 		_band.call("set_command_enabled", "base_board", not status in ["aboard", "away"])
 		_band.call("set_command_enabled", "move", not status in ["aboard", "away", "boarding"])
-		(_person_buttons.auto_rest as CheckButton).set_pressed_no_signal(bool(person.get("auto_rest_enabled",true)))
+		(_person_buttons.auto_rest as BaseButton).set_pressed_no_signal(bool(person.get("auto_rest_enabled",true)))
 		_band.call("set_command_enabled", "base_unboard", status == "aboard")
 		_band.call("set_command_enabled", "base_wake", status == "sleeping")
 		_band.call("set_command_enabled", "base_sleep", not status in ["aboard", "sleeping", "away"])
+
+
+## Rolle und Ausruestungszeile ("Anzug · Pistole") je Person aus der Operationsansicht des Bildschirms (nur Anzeige).
+func _refresh_person_facts() -> void:
+	var now: int = Time.get_ticks_msec()
+	if now - _person_facts_msec < 1000:
+		return
+	_person_facts_msec = now
+	var owner := _personnel_runtime()
+	var screen: Node = owner.get("_screen") if owner != null else null
+	if not is_instance_valid(screen) or not screen.has_method("get_operations_snapshot"):
+		return
+	if _item_labels.is_empty():
+		_item_labels = load("res://scripts/ui/components/personnel_inventory_panel.gd").LABELS
+	var facts: Dictionary = {}
+	for unit_variant in Array(screen.call("get_operations_snapshot", false).get("roster", [])):
+		var unit: Dictionary = Dictionary(unit_variant)
+		var gear: PackedStringArray = PackedStringArray()
+		var loadout: Dictionary = Dictionary(unit.get("loadout", {}))
+		for key: String in ["armor", "weapon_1", "weapon_2"]:
+			var item: String = String(loadout.get(key, ""))
+			if not item.is_empty() and item != "none":
+				gear.append(String(_item_labels.get(item, item)))
+		facts[String(unit.get("id", ""))] = {"role": String(unit.get("role", "")), "gear": " · ".join(gear)}
+	_person_facts = facts
 
 
 func _portrait_path_for_person(id: String) -> String:
@@ -517,7 +560,8 @@ func _refresh_person_cards(units: Array) -> void:
 		var id := String(person.get("unit_id", ""))
 		if id.is_empty(): continue
 		var status: String = String(person.get("status", "outside"))
-		var entry: Dictionary = {"id": id, "name": String(person.get("name", person.get("display_name", id))), "status": String(STATUS_LABELS.get(status, status))}
+		var role: String = String(Dictionary(_person_facts.get(id, {})).get("role", ""))
+		var entry: Dictionary = {"id": id, "name": String(person.get("name", person.get("display_name", id))), "status": (role + " · " if not role.is_empty() else "") + String(STATUS_LABELS.get(status, status))}
 		signature += "|%s:%s:%s" % [id, entry.name, entry.status]
 		entries.append(entry)
 	if signature != _other_people_signature:
@@ -993,7 +1037,8 @@ func _initialize_runtime() -> void:
 	_view.call("set_authoring_markers_visible",false)
 	_view.call("configure_from_map", _map_data)
 	var points_base := not Dictionary(_layout.get("paid_infrastructure", {})).is_empty()
-	_view.set("_camera_size", 26.0 if points_base else 16.0)
+	# O5b (E1a): Basisstart etwas weiter heraus, damit Landeplatz und Gebaeude ganz im Bild sind (vorher 16).
+	_view.set("_camera_size", 26.0 if points_base else 22.0)
 	_view.set("_camera_yaw_degrees", 24.0)
 	_view.set("_camera_pitch_degrees", VIEW_SCRIPT.DEFAULT_CAMERA_PITCH_DEGREES)
 	_view.call("focus_world_position", _world_at_grid([68, 52]) if points_base else _avatar.position)

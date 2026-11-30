@@ -244,6 +244,12 @@ func _part_a_full_order() -> void:
 	_check(await _wait_hint("accept_job"), "A3: Hinweis bleibt, nachdem die Auftragstafel offen ist")
 	# Die Auftragstafel zeigt die Annehmen-Schaltflaeche erst, wenn die Auftragskarte aufgeklappt ist (Klick auf die Karte).
 	# Bis dahin zeigt der Pfeil auf die Karte (Knotenname JobCard_<Auftrag>), danach auf AcceptJob.
+	# O5b (Geraet nach E1b): die Kampagnenkarte steht schon aufgeklappt mit "Auftrag annehmen" in der Karte. Erst zuklappen
+	# (Liste mit JobCard_), damit der alte Weg Karte -> Annehmen weiter geprueft wird.
+	await _wait_frames(10)
+	var job_board: Node = _presenter.get("_job_board")
+	if bool(job_board.get("_details_expanded")):
+		job_board.call("_toggle_job_details", JOB)
 	await _wait_until(func(): return _node("JobCard_" + JOB) != null and _node("JobCard_" + JOB).is_visible_in_tree())
 	await _wait_frames(10)
 	var card: Control = _node("JobCard_" + JOB)

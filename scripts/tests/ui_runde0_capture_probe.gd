@@ -41,9 +41,10 @@ func _shoot(number: int, shot_name: String) -> void:
 
 ## Wie _shoot, aber Dateiname ohne Nummer: <name>_<breite>.png (Paket O5b).
 func _shoot_named(shot_name: String) -> void:
-	Input.warp_mouse(Vector2(2, 2))
 	for size: Vector2i in SIZES:
 		root.size = size
+		# Maus auf eine neutrale Stelle: leere Mitte der Kopfzeile (kein Knopf, kein Tooltip, kein Ueberfahr-Schild der Karte).
+		Input.warp_mouse(Vector2(size.x * 0.45, 16))
 		for i in 10: await process_frame
 		await create_timer(0.35, true, false, true).timeout
 		await RenderingServer.frame_post_draw

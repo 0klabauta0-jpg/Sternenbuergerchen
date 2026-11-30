@@ -185,6 +185,8 @@ var _layout_columns_busy := false
 var _radio_lines: Array = []
 var _ships_signature := ""
 var _stats_signature := ""
+var _step_args: Dictionary = {}
+var _step_applied := ""
 var _skirmish_points_base := false
 
 
@@ -371,6 +373,8 @@ func _build() -> void:
 	_job_board.call("configure", _owner_screen() if _owner_screen() != null else get_parent())
 	_job_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_job_board.hide()
+	# Reiter "Hilfe" im Geraet = "?" der Kopfzeile.
+	_job_board.connect("help_requested", func() -> void: shell_help_requested.emit())
 	_region_map = load("res://scripts/meta/singleplayer_region_map_presenter.gd").new()
 	_workspace.add_child(_region_map)
 	_region_map.call("configure", _owner_screen() if _owner_screen() != null else get_parent())
@@ -452,6 +456,10 @@ func _build_shell() -> void:
 	_shell_area.add_child(_shell_side)
 	_shell_side.call("set_part_visible", "step", false)
 	_shell_side.connect("ship_pressed", _on_shell_ship_pressed)
+	# Sichtbarer Abstand zwischen Auftragskarte und Schiffskarte (Schatten der Tafeln liefen sonst ineinander).
+	var side_top: Control = _shell_side.get("_top")
+	if side_top != null:
+		side_top.add_theme_constant_override("separation", UiTokens.SPACE_12)
 	_shell_drawer = SHELL_DRAWER.new()
 	_shell_drawer.name = "ShellDrawer"
 	_shell_area.add_child(_shell_drawer)
@@ -539,6 +547,7 @@ func _sync_shell_window() -> void:
 		var content: Control = want.content
 		if want.content == _job_board:
 			_job_board.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+			_job_board.call("set_device_mode", true)
 		content.visible = true
 		_shell_drawer.call("open_floating" if String(want.kind) == "floating" else "open", want_id, content, int(want.width), String(want.title))
 	else:
@@ -615,16 +624,42 @@ func _layout_shell() -> void:
 		_job_board.custom_minimum_size = Vector2(0, clampf(room, 240.0, 560.0))
 	if _base != null:
 		_base.call("set_people_hidden", not open_id.is_empty() and (kind == "strip" or view_h < 900.0))
+	_apply_campaign_step()
 	_layout_shell_busy = false
 
 
 ## Kampagnenschritt in der Auftragskarte der rechten Spalte (vom Kampagnenhinweis gesetzt). Leer = Karte aus.
-func set_campaign_step(overline: String, title: String, steps: Array, collapsed: bool = false) -> void:
+## next_text: kurze Zeile "Als Nächstes: …" (aus dem aktiven Hinweis); steht statt des Satzes, solange ein Fenster offen ist (E1b).
+func set_campaign_step(overline: String, title: String, steps: Array, collapsed: bool = false, next_text: String = "") -> void:
 	if _shell_side == null:
 		return
-	_shell_side.call("set_step", overline, title, steps)
-	_shell_side.call("set_step_collapsed", collapsed)
-	_shell_side.call("set_part_visible", "step", not title.is_empty())
+	_step_args = {"overline": overline, "title": title, "steps": steps, "collapsed": collapsed, "next": next_text}
+	_step_applied = ""
+	_apply_campaign_step()
+
+
+func _apply_campaign_step() -> void:
+	if _shell_side == null or _step_args.is_empty():
+		return
+	var window_open: bool = _shell_drawer != null and bool(_shell_drawer.call("is_open"))
+	var next_text: String = String(_step_args.get("next", ""))
+	var short: bool = window_open and not next_text.is_empty()
+	var steps: Array = [{"text": "Als Nächstes: " + next_text, "plain": true}] if short else Array(_step_args.get("steps", []))
+	var signature: String = JSON.stringify([_step_args.get("overline"), _step_args.get("title"), steps, _step_args.get("collapsed")])
+	if signature == _step_applied:
+		return
+	_step_applied = signature
+	_shell_side.call("set_step", String(_step_args.get("overline", "")), String(_step_args.get("title", "")), steps)
+	_shell_side.call("set_step_collapsed", bool(_step_args.get("collapsed", false)))
+	_shell_side.call("set_part_visible", "step", not String(_step_args.get("title", "")).is_empty())
+
+
+## Rechteck des offenen Fensters (Geraet oder Streifen); leer, wenn keines offen ist.
+func get_shell_window_rect() -> Rect2:
+	if _shell_drawer == null or not bool(_shell_drawer.call("is_open")) or not is_visible_in_tree():
+		return Rect2()
+	var panel: Control = _shell_drawer.call("active_panel")
+	return panel.get_global_rect() if panel != null and panel.is_visible_in_tree() else Rect2()
 
 
 func clear_campaign_step() -> void:
@@ -693,7 +728,8 @@ func _update_shell_ships(snapshot: Dictionary, singleplayer: Dictionary) -> void
 			entry["fuel"] = float(fuel_values[id])
 			entry["fuel_max"] = capacity
 		entries.append(entry)
-	var compact: bool = crafts.size() > 2 or get_viewport_rect().size.y < 900.0
+	# Kompakt (eine Zeile) bei vielen Schiffen, kleinem Bild oder offenem Fenster (E1b).
+	var compact: bool = crafts.size() > 2 or get_viewport_rect().size.y < 900.0 or (_shell_drawer != null and bool(_shell_drawer.call("is_open")))
 	var signature: String = JSON.stringify([entries, compact])
 	if signature == _ships_signature:
 		return
@@ -1371,7 +1407,11 @@ func _update_header(snapshot: Dictionary, singleplayer: Dictionary) -> void:
 		if stats_signature != _stats_signature:
 			_stats_signature = stats_signature
 			_shell_header.call("set_stats", stats)
-		_shell_header.tooltip_text = _header_status.tooltip_text
+			# Erklaerung nur an den Zahlen (beim Darueberfahren), nicht an der ganzen Kopfzeile.
+			var stats_box: Control = _shell_header.find_child("Zahlen", true, false) as Control
+			if stats_box != null:
+				stats_box.mouse_filter = Control.MOUSE_FILTER_PASS
+				stats_box.tooltip_text = "Unterwegs = hat die Basis verlassen (Flug, Orbit, Einsatz, anderer Ort). Sprit: Summe der Schiffe / Gesamtfassungsvermögen."
 	_update_shell_ships(snapshot, singleplayer)
 
 
