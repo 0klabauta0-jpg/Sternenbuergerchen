@@ -95,7 +95,7 @@ func _init() -> void:
 	_saved_label.name = "Gespeichert"
 	_saved_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_saved_label.visible = false
-	_time_chip = _make_chip("Zeit", "Termine zeigen")
+	_time_chip = _make_chip("Zeit", "Kommendes")
 	var time_row := HBoxContainer.new()
 	time_row.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	time_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -480,7 +480,13 @@ func _fill_cash(cash: Dictionary) -> void:
 		row.add_child(caption)
 		# Stand hervorgehoben (TEXT, halbfett), die übrigen Werte normal.
 		var is_stand: bool = String(data.label) == "Stand"
-		var value: Label = STYLE.label(String(data.value), UiTokens.FONT_16, _tone_color(String(data.tone)), is_stand)
+		if String(data.label) == "Kreditrahmen":
+			# Zwischen Stand/Schulden und Kreditrahmen/Zinsen: SPACE_12 Abstand (Körperabstand 8 plus 4).
+			var block_gap := Control.new()
+			block_gap.custom_minimum_size = Vector2(0, UiTokens.SPACE_4)
+			block_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_popover_body.add_child(block_gap)
+		var value: Label = STYLE.label(String(data.value), UiTokens.FONT_20 if is_stand else UiTokens.FONT_16, _tone_color(String(data.tone)), is_stand)
 		if is_stand:
 			caption.add_theme_color_override("font_color", UiTokens.TEXT)
 		value.name = "Wert"
@@ -548,34 +554,11 @@ func _place_popover() -> void:
 	var rect: Rect2 = chip.get_global_rect()
 	var width: float = float(POPOVER_WIDTH)
 	var x: float = clampf(rect.end.x - width, float(POPOVER_EDGE), maxf(float(POPOVER_EDGE), viewport_size.x - width - float(POPOVER_EDGE)))
-	var y: float = rect.end.y + float(POPOVER_GAP)
-	# Liegt dort eine andere Fläche der Rahmen-Ebene (z. B. die Kampagnenkarte rechts), rückt das Fenster links daneben.
-	var wanted := Rect2(Vector2(x, y), Vector2(width, maxf(_popover.size.y, 40.0)))
-	if get_parent() != null:
-		var blockers: Array[Rect2] = []
-		_collect_blockers(get_parent(), wanted, viewport_size.x * 0.5, blockers)
-		for other_rect: Rect2 in blockers:
-			x = maxf(float(POPOVER_EDGE), minf(x, other_rect.position.x - width - float(POPOVER_GAP)))
-		wanted.position.x = x
+	# 4 unter der Kopfzeile; das Fenster hängt sichtbar am Auslöser und darf Karten darunter überdecken (ein Fenster liegt oben).
+	var y: float = maxf(rect.end.y, get_global_rect().end.y) + float(POPOVER_GAP)
 	_popover.position = Vector2(x, y)
 	_anchor_x = rect.get_center().x - x
 	_popover.queue_redraw()
-
-
-## Sichtbare Tafeln (PanelContainer, 80 bis max_width breit) unter parent, die wanted schneiden; die Kopfzeile selbst zählt nicht.
-func _collect_blockers(parent: Node, wanted: Rect2, max_width: float, out: Array[Rect2]) -> void:
-	for child: Node in parent.get_children():
-		if child == self:
-			continue
-		var control := child as Control
-		if control != null and not control.visible:
-			continue
-		if control is PanelContainer and not control.top_level:
-			var rect: Rect2 = control.get_global_rect()
-			if rect.size.x >= 80.0 and rect.size.x <= max_width and rect.intersects(wanted):
-				out.append(rect)
-				continue
-		_collect_blockers(child, wanted, max_width, out)
 
 
 ## Kleiner Anker (Dreieck 8 px, SURFACE_1 mit LINE-Kanten) oben am Fenster, zeigt auf den Auslöser; fehlt, wenn das Fenster zur Seite rückte.

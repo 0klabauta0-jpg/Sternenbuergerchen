@@ -190,7 +190,9 @@ func _header_flow(size: Vector2i) -> void:
 	var popover: Control = header.call("popover")
 	_check(popover.modulate.a == 1.0, prefix + "mit reduzierten Bewegungen steht die Kasse sofort voll da")
 	_check(viewport_rect.encloses(popover.get_global_rect()) and is_equal_approx(popover.size.x, 360.0), prefix + "Kasse liegt ganz im Bild und ist 360 breit (%s)" % str(popover.get_global_rect()))
-	_check(popover.get_global_rect().position.y >= credits_chip.get_global_rect().end.y, prefix + "Kasse hängt unter dem Credits-Knopf")
+	var cash_rect: Rect2 = popover.get_global_rect()
+	var cash_trigger: Rect2 = credits_chip.get_global_rect()
+	_check(cash_trigger.end.y < cash_rect.position.y and cash_rect.position.x < cash_trigger.end.x and cash_rect.end.x > cash_trigger.position.x, prefix + "Kasse hängt unter dem Credits-Knopf (Unterkante Auslöser < Oberkante Fenster, horizontal überlappend)")
 	_check(_nothing_cut(popover), prefix + "in der Kasse ist nichts abgeschnitten")
 	# Klick auf denselben Knopf schließt.
 	await _click(viewport, credits_chip.get_global_rect().get_center())
@@ -207,7 +209,11 @@ func _header_flow(size: Vector2i) -> void:
 	var calendar_text: String = String(header.call("popover_text"))
 	for token: String in ["Kommendes", "Erzlieferung wieder verfügbar", "in 1:30", "Nottanker für Entermesser 1", "in 2:05", "Kuriergang wieder verfügbar", "in 1 Heimlandung", "Wrackbergung: Angebot endet", "in 2 Heimlandungen"]:
 		_check(calendar_text.contains(token), prefix + "Termine zeigen " + token)
-	_check(not (header.call("popover") as Control).get_global_rect().intersects(side_card.get_global_rect()), prefix + "Terminleiste verdeckt die Karte rechts nicht (%s gegen %s)" % [str((header.call("popover") as Control).get_global_rect()), str(side_card.get_global_rect())])
+	var cal_rect: Rect2 = (header.call("popover") as Control).get_global_rect()
+	var cal_trigger: Rect2 = time_chip.get_global_rect()
+	_check(cal_trigger.end.y < cal_rect.position.y and cal_rect.position.x < cal_trigger.end.x and cal_rect.end.x > cal_trigger.position.x, prefix + "Terminleiste hängt unter der Uhr (Unterkante Auslöser < Oberkante Fenster, horizontal überlappend): %s unter %s" % [str(cal_rect), str(cal_trigger)])
+	_check(is_equal_approx(cal_rect.end.x, minf(cal_trigger.end.x, float(size.x) - 8.0)) or cal_rect.end.x <= float(size.x), prefix + "Terminleiste schließt rechtsbündig mit der Uhr ab")
+	_check(cal_rect.position.y - header.get_global_rect().end.y >= 4.0 - 0.5, prefix + "Terminleiste hat 4 Abstand zur Kopfzeile")
 	_check(not calendar_text.contains("Hauptauftrag") and not calendar_text.contains("Offener Auftrag"), prefix + "Termine zeigen nur Fristen, keine offenen Aufträge")
 	popover = header.call("popover")
 	_check(viewport_rect.encloses(popover.get_global_rect()), prefix + "Terminleiste liegt ganz im Bild (%s)" % str(popover.get_global_rect()))
@@ -304,7 +310,26 @@ func _check_report_style(screen: Control, prefix: String) -> void:
 		if chip_box == null or chip_box.border_width_left != 0 or chip_label.get_theme_font_size("font_size") != UiTokens.FONT_16:
 			strip_ok = false
 	_check(strip_ok, prefix + "Statuszeile: Text ohne Feldrand in FONT_16")
-	_check(" ".join(line).contains("Erfolg ·") and " ".join(line).contains("Dauer: 3:05 ·"), prefix + "Statuszeile liest sich als Zeile (%s)" % " ".join(line))
+	_check("".join(line).contains("Erfolg  ·  Seite: Alpha  ·  Dauer: 3:05"), prefix + "Statuszeile liest sich als Zeile mit Trennpunkten (%s)" % "".join(line))
+	var person_rows_ok := true
+	for person: Node in screen.find_child("DebriefPeopleList", true, false).get_children():
+		var person_box := (person as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+		if person_box == null or person_box.border_width_left != 0 or person_box.bg_color != UiTokens.SURFACE_2:
+			person_rows_ok = false
+	_check(person_rows_ok, prefix + "Personenzeilen ohne eigenen Rahmen und ohne eigene Fläche")
+	var window_flat := (screen.get_node("Panel") as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	_check(window_flat != null and window_flat.shadow_size == 0, prefix + "Berichtsfenster ohne Schlagschatten")
+	var more_button := screen.find_child("EventsDetailsButton", true, false) as Button
+	var more_box := more_button.get_theme_stylebox("normal") as StyleBoxFlat if more_button != null else null
+	_check(more_button != null and more_box != null and more_box.border_color == UiTokens.LINE and more_button.get_minimum_size().y >= float(UiTokens.H_COMPACT), prefix + "Originalbericht öffnen ist ein echter Zweitknopf (Rand LINE, H_COMPACT)")
+	var people_scroll := screen.find_child("PeopleScroll", true, false) as ScrollContainer
+	var first_person := screen.find_child("DebriefPeopleList", true, false).get_child(0) as Control
+	var row_step: float = first_person.get_combined_minimum_size().y + 8.0
+	var rows_shown: float = (people_scroll.custom_minimum_size.y + 8.0) / row_step
+	_check(absf(rows_shown - roundf(rows_shown)) < 0.05, prefix + "Personenliste endet an einer Zeilengrenze (%.2f Zeilen)" % rows_shown)
+	var home_font := (screen.get_node("Panel/Margin/VBox/ButtonRow/ReturnToHomebaseButton") as Button).get_theme_font_size("font_size")
+	var more_font := (screen.find_child("DebriefDetailsButton", true, false) as Button).get_theme_font_size("font_size")
+	_check(home_font == UiTokens.FONT_16 and more_font == UiTokens.FONT_16, prefix + "Knopftexte im Bericht in FONT_16")
 	var cut_text := ""
 	var small_font := ""
 	var amber_text := ""
