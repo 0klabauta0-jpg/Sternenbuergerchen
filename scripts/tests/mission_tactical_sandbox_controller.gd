@@ -4405,6 +4405,14 @@ func set_tactical_ui_visible(is_visible: bool) -> void:
 		var canvas_item := get_node_or_null(path) as CanvasItem
 		if canvas_item != null:
 			canvas_item.visible = is_visible
+	# O5d: Kopfzeile und Leiste (MissionShellHud) folgen der Einsatz-Oberfläche; sie ersetzen die alte Navigationsleiste,
+	# deren Knöpfe als Knoten bleiben (die Leiste löst sie aus).
+	var shell := get_node_or_null("../TacticalUI/MissionShellHud") as CanvasItem
+	if shell != null:
+		shell.visible = is_visible
+		var old_nav := get_node_or_null("../TacticalUI/TopNavPanel") as CanvasItem
+		if old_nav != null:
+			old_nav.visible = false
 	var overlay := get_node_or_null("../TacticalUI/CharacterOverlay") as Control
 	if overlay != null:
 		overlay.visible = is_visible and _character_overlay_open
@@ -5678,9 +5686,16 @@ func _apply_native_a5_fireteam_card(card: Control, fireteam_id: String, units: A
 	card.custom_minimum_size = Vector2(metrics.card_width, int(metrics.portrait_height) + int(metrics.body_font_size) * 2 + 34)
 	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	card.set_meta("native_a5_portrait_team_card", true)
-	TACTICAL_UI_THEME_SCRIPT._override_stylebox(card, "panel", TACTICAL_UI_THEME_SCRIPT.build_flat_stylebox(
-		TACTICAL_UI_THEME_SCRIPT.COLOR_PANEL_SELECTED if selected else TACTICAL_UI_THEME_SCRIPT.COLOR_PANEL,
-		TACTICAL_UI_THEME_SCRIPT.COLOR_BORDER_SELECTED if selected else TACTICAL_UI_THEME_SCRIPT.COLOR_BORDER, 6, 4 if selected else 1))
+	# O5d: Truppkarte im Rahmenstil (Tafel SURFACE_1, Rand LINE, leichter Schatten); Auswahl = amberfarbene Eckwinkel.
+	if not card.has_meta("o5d_card_style"):
+		card.set_meta("o5d_card_style", TACTICAL_UI_THEME_SCRIPT.new_shadow_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4.ZERO, UiTokens.RADIUS, 8, 2, 0.35))
+	TACTICAL_UI_THEME_SCRIPT._override_stylebox(card, "panel", card.get_meta("o5d_card_style"))
+	var corners := card.get_node_or_null("SelectionCorners")
+	if selected and corners == null:
+		UiSelectionCorners.new().configure(10, 2, 3).attach(card)
+	elif not selected and corners != null:
+		corners.queue_free()
+		card.remove_child(corners)
 	var margin := card.get_node("Margin") as MarginContainer
 	for side in ["margin_left", "margin_right"]:
 		TACTICAL_UI_THEME_SCRIPT._override_constant(margin, side, 10)
@@ -5727,7 +5742,8 @@ func _apply_native_a5_fireteam_card(card: Control, fireteam_id: String, units: A
 		header.add_child(selected_marker)
 		header.move_child(selected_marker, 0)
 	selected_marker.text = "◆"
-	selected_marker.visible = selected
+	# O5d: Auswahl zeigen die Eckwinkel; das Schriftzeichen bleibt als Knoten, wird aber nicht mehr gezeigt.
+	selected_marker.visible = false
 	TACTICAL_UI_THEME_SCRIPT._override_color(selected_marker, "font_color", TACTICAL_UI_THEME_SCRIPT.COLOR_BORDER_SELECTED)
 	TACTICAL_UI_THEME_SCRIPT._override_font_size(selected_marker, "font_size", int(metrics.body_font_size))
 	var snapshot: Dictionary = card.get_meta("mission_fireteam_status_card_snapshot", {})
@@ -17820,6 +17836,7 @@ func _enforce_drop_light_fixed_hud_layout() -> void:
 	if viewport == null:
 		return
 	var viewport_size := Vector2i(viewport.get_visible_rect().size)
+	# O5d: Der Einzug des Rahmens (Leistenbreite) gehört zur Lage; der Rahmen löscht diesen Merker, wenn er sich ändert.
 	if get_meta("native_a5_window_viewport", Vector2i.ZERO) != viewport_size:
 		set_meta("native_a5_window_viewport", viewport_size)
 		var layout: Dictionary = DROP_LIGHT_LAYOUT_CONTRACT_SCRIPT.call("get_mission_hud_layout", viewport_size)
@@ -22215,7 +22232,8 @@ func _funk_place_line(row: Control, portrait: Control, text: String, kind: Strin
 	if portrait == null or text.is_empty():
 		return false
 	var portrait_height: float = portrait.size.y
-	var font_size: int = 11 if portrait_height <= 84.0 else (12 if portrait_height <= 92.0 else 13)
+	# O10: Sprechblase im Rahmenstil, Schrift mindestens FONT_14.
+	var font_size: int = UiTokens.FONT_14
 	var text_line_height: float = float(font_size) + 3.0
 	var max_text_lines: int = 2 if kind == "speech" else 1
 	var label_height: float = text_line_height * float(max_text_lines) + 4.0
@@ -22241,30 +22259,23 @@ func _funk_place_line(row: Control, portrait: Control, text: String, kind: Strin
 	if String(label.get_meta("funk_style_key", "")) != style_key:
 		label.set_meta("funk_style_key", style_key)
 		label.add_theme_font_size_override("font_size", font_size)
-		var box := StyleBoxFlat.new()
-		match kind:
-			"thought":
-				box.bg_color = Color(0.07, 0.12, 0.20, 0.94)
-				box.border_color = Color(0.55, 0.72, 0.95, 0.95)
-				label.add_theme_color_override("font_color", Color(0.86, 0.93, 1.0, 1.0))
-			_:
-				box.bg_color = Color(0.05, 0.08, 0.10, 0.94)
-				box.border_color = Color(0.95, 0.45, 0.30, 0.95) if important else Color(0.62, 0.80, 0.70, 0.95)
-				label.add_theme_color_override("font_color", Color(0.97, 0.97, 0.94, 1.0))
-		box.set_border_width_all(1)
-		box.content_margin_left = 4.0
-		box.content_margin_right = 4.0
-		box.content_margin_top = 1.0
-		box.content_margin_bottom = 1.0
-		label.add_theme_stylebox_override("normal", box)
+		# O10: Blase im Rahmenstil (UiTokens): Grund SURFACE_1, Rand LINE; Gedanke TEAL, wichtig AMBER. Schrift TEXT.
+		var border: Color = UiTokens.TEAL if kind == "thought" else (UiTokens.AMBER if important else UiTokens.LINE)
+		label.add_theme_stylebox_override("normal", TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_1, border, 1, Vector4(UiTokens.SPACE_4, 1, UiTokens.SPACE_4, 1), UiTokens.RADIUS))
+		label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED if kind == "thought" else UiTokens.TEXT)
 	label.max_lines_visible = max_text_lines
+	var fresh_text: bool = label.text != text or not label.visible
 	if label.text != text:
 		label.text = text
 	label.position = Vector2(left_in_row - portrait.position.x, top)
 	label.custom_minimum_size = Vector2(label_width, label_height)
 	label.size = Vector2(label_width, label_height)
-	label.modulate = Color(1.0, 1.0, 1.0, clampf(alpha, 0.0, 1.0))
 	label.visible = true
+	if fresh_text:
+		# O10: neue Zeile blendet kurz ein (UiMotion); mit "Bewegungen reduzieren" sofort.
+		UiMotion.fade_in(label)
+	if not UiMotion.is_moving(label):
+		label.modulate = Color(1.0, 1.0, 1.0, clampf(alpha, 0.0, 1.0))
 	return true
 
 
