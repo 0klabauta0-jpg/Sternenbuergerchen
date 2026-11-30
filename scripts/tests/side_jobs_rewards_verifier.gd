@@ -409,7 +409,7 @@ func _case_wiring() -> void:
 	var landing_pos: int = flow.find("record_home_landing")
 	_check(landing_pos > 0 and flow.substr(maxi(0, landing_pos - 400), 400).contains("_restock_market_after_landing() # Handel H2") and flow.substr(landing_pos, 400).contains("_admit_unplaced_aboard_crew(craft_id)"), "Flow: record_home_landing direkt nach dem Marktauffuellen in _finish_space_home_landing")
 	_check(adapter.contains("_settle_side_recruits()") and adapter.contains("\"%s_%d_%d\" % [String(receipt.get(\"job_id\"") and adapter.contains("register_campaign_recruit"), "Adapter: Rekruten <auftrag>_<n>_<i> ueber register_campaign_recruit, idempotent ueber die Kennung")
-	_check(adapter.contains("side_job_message") and adapter.contains("Nebenauftrag erledigt: ") and _source("res://scripts/meta/debrief_screen.gd").contains("side_job_message"), "Meldung: Adapter schreibt side_job_message, die Auswertung zeigt sie")
+	_check(adapter.contains("side_job_message") and adapter.contains("SUPPLY.side_job_message(receipt, reward_result") and _source("res://scripts/meta/debrief_screen.gd").contains("side_job_message"), "Meldung: Adapter schreibt side_job_message, die Auswertung zeigt sie")
 	_check(adapter.contains("place_names") and adapter.contains("set_standing_orders_names(place_names"), "Dauerauftraege: Ortsnamen der neuen Posten kommen aus locations.json")
 	for script_path: String in ["res://scripts/core/singleplayer_supply_state.gd", "res://scripts/meta/singleplayer_runtime_adapter.gd", "res://scripts/meta/campaign_checkpoint_store.gd", "res://scripts/meta/debrief_screen.gd"]:
 		var script = load(script_path)
