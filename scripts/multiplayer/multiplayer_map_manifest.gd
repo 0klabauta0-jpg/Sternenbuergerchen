@@ -10,6 +10,9 @@ const HASH_LENGTH: int = 64
 # The current authored 9408-cell GM01 is 2.43 MB. Keep a bounded allowance
 # covering the shipped default in both manifest and payload verification.
 const MAX_MAP_BYTES: int = 4 * 1024 * 1024
+# Identity of an INSTALLED product map is not a transfer. Shipped terrain maps
+# reach ~25 MB. This is only a plausibility cap; downloads keep MAX_MAP_BYTES.
+const MAX_PRODUCT_MAP_BYTES: int = 64 * 1024 * 1024
 const FORBIDDEN_MAP_PAYLOAD_KEYS: PackedStringArray = [
 	"script",
 	"resource_path",
@@ -17,38 +20,88 @@ const FORBIDDEN_MAP_PAYLOAD_KEYS: PackedStringArray = [
 ]
 
 
-static func build_manifest_for_map(map_path: String, scenario_path: String = "", author: String = "") -> Dictionary:
-	var normalized_path: String = map_path.strip_edges()
-	if normalized_path.is_empty() or not FileAccess.file_exists(normalized_path):
-		return {"valid": false, "errors": PackedStringArray(["map_file_missing"])}
-	var map_text: String = _read_text(normalized_path)
-	var terrain_map_data = TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", normalized_path)
-	var map_name: String = normalized_path.get_file().get_basename()
+## Identity core (hash, size, name) per (path, modified time, size). The lobby
+## rebuilds the manifest on every setup change (name, team, port); the unchanged
+## map file must not be re-read and re-parsed each time. force_fresh re-hashes
+## (client comparison, host start) so received content is always verified.
+static var _identity_cache: Dictionary = {}
+static var terrain_load_count: int = 0
+static var file_read_count: int = 0
+
+
+static func clear_identity_cache() -> void:
+	_identity_cache.clear()
+
+
+static func _stat_key(path: String) -> String:
+	return "%d:%d" % [FileAccess.get_modified_time(path), FileAccess.get_size(path)]
+
+
+static func _map_identity_core(path: String, force_fresh: bool) -> Dictionary:
+	var stat_key: String = _stat_key(path)
+	var cached: Dictionary = Dictionary(_identity_cache.get(path, {}))
+	if not force_fresh and String(cached.get("stat", "")) == stat_key:
+		return Dictionary(cached.get("core", {}))
+	file_read_count += 1
+	var map_text: String = _read_text(path)
+	terrain_load_count += 1
+	var terrain_map_data = TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", path)
+	var map_name: String = path.get_file().get_basename()
 	if terrain_map_data != null and terrain_map_data.has_method("get_map_name"):
 		var loaded_name: String = String(terrain_map_data.call("get_map_name")).strip_edges()
 		if not loaded_name.is_empty():
 			map_name = loaded_name
 	var map_id: String = _sanitize_id(map_name)
 	if map_id.is_empty():
-		map_id = _sanitize_id(normalized_path.get_file().get_basename())
+		map_id = _sanitize_id(path.get_file().get_basename())
+	var core: Dictionary = {
+		"map_id": map_id,
+		"map_name": map_name,
+		"map_hash": map_text.sha256_text(),
+		"map_size_bytes": map_text.to_utf8_buffer().size(),
+	}
+	_identity_cache[path] = {"stat": stat_key, "core": core}
+	return core
+
+
+static func _scenario_identity_core(path: String, force_fresh: bool) -> Dictionary:
+	var stat_key: String = _stat_key(path)
+	var cached: Dictionary = Dictionary(_identity_cache.get(path, {}))
+	if not force_fresh and String(cached.get("stat", "")) == stat_key:
+		return Dictionary(cached.get("core", {}))
+	file_read_count += 1
+	var scenario_text: String = _read_text(path)
+	var core: Dictionary = {
+		"scenario_hash": scenario_text.sha256_text(),
+		"scenario_size_bytes": scenario_text.to_utf8_buffer().size(),
+	}
+	_identity_cache[path] = {"stat": stat_key, "core": core}
+	return core
+
+
+static func build_manifest_for_map(map_path: String, scenario_path: String = "", author: String = "", force_fresh: bool = false) -> Dictionary:
+	var normalized_path: String = map_path.strip_edges()
+	if normalized_path.is_empty() or not FileAccess.file_exists(normalized_path):
+		return {"valid": false, "errors": PackedStringArray(["map_file_missing"])}
+	var core: Dictionary = _map_identity_core(normalized_path, force_fresh)
 	var manifest: Dictionary = {
 		"schema_version": 1,
 		"format_version": FORMAT_VERSION,
-		"map_id": map_id,
-		"map_name": map_name,
+		"map_id": core["map_id"],
+		"map_name": core["map_name"],
 		"author": author.strip_edges(),
 		"source": "host_editor_map",
-		"map_hash": map_text.sha256_text(),
-		"map_size_bytes": map_text.to_utf8_buffer().size(),
+		"map_hash": core["map_hash"],
+		"map_size_bytes": core["map_size_bytes"],
 		"source_path": normalized_path,
 		"download_required_policy": "client_consent_before_cache_write",
 	}
 	if not scenario_path.strip_edges().is_empty() and FileAccess.file_exists(scenario_path.strip_edges()):
-		var scenario_text: String = _read_text(scenario_path.strip_edges())
+		var scenario_core: Dictionary = _scenario_identity_core(scenario_path.strip_edges(), force_fresh)
 		manifest["scenario_file_path"] = scenario_path.strip_edges()
-		manifest["scenario_hash"] = scenario_text.sha256_text()
-		manifest["scenario_size_bytes"] = scenario_text.to_utf8_buffer().size()
-	var verification: Dictionary = verify_manifest(manifest)
+		manifest["scenario_hash"] = scenario_core["scenario_hash"]
+		manifest["scenario_size_bytes"] = scenario_core["scenario_size_bytes"]
+	var verification: Dictionary = verify_identity(manifest)
 	manifest["valid"] = bool(verification.get("valid", false))
 	manifest["errors"] = PackedStringArray(verification.get("errors", PackedStringArray()))
 	return manifest
@@ -71,7 +124,18 @@ static func normalize_manifest(manifest: Dictionary) -> Dictionary:
 	}
 
 
+## Strict check for transferred map data (download prompt, accept_download).
 static func verify_manifest(manifest: Dictionary) -> Dictionary:
+	return _verify(manifest, MAX_MAP_BYTES)
+
+
+## Identity of a locally installed, known product map. Same checks, larger size
+## cap. Never grants a download: "known" requires a local file with the same hash.
+static func verify_identity(manifest: Dictionary) -> Dictionary:
+	return _verify(manifest, MAX_PRODUCT_MAP_BYTES)
+
+
+static func _verify(manifest: Dictionary, max_bytes: int) -> Dictionary:
 	var normalized: Dictionary = normalize_manifest(manifest)
 	var errors: PackedStringArray = PackedStringArray()
 	var raw_map_id: String = String(manifest.get("map_id", "")).strip_edges()
@@ -86,7 +150,7 @@ static func verify_manifest(manifest: Dictionary) -> Dictionary:
 	if not _is_hash(String(normalized.get("map_hash", ""))):
 		errors.append("map_hash_invalid")
 	var size_bytes: int = int(normalized.get("map_size_bytes", 0))
-	if size_bytes <= 0 or size_bytes > MAX_MAP_BYTES:
+	if size_bytes <= 0 or size_bytes > max_bytes:
 		errors.append("map_size_invalid")
 	var raw_scenario_path: String = String(manifest.get("scenario_file_path", "")).strip_edges()
 	var scenario_path: String = String(normalized.get("scenario_file_path", ""))
@@ -100,7 +164,7 @@ static func verify_manifest(manifest: Dictionary) -> Dictionary:
 
 
 static func check_local_map(manifest: Dictionary, local_map_paths: Array) -> Dictionary:
-	var verification: Dictionary = verify_manifest(manifest)
+	var verification: Dictionary = verify_identity(manifest)
 	if not bool(verification.get("valid", false)):
 		return {
 			"state": "invalid_manifest",
@@ -114,7 +178,7 @@ static func check_local_map(manifest: Dictionary, local_map_paths: Array) -> Dic
 		var path: String = String(path_variant).strip_edges()
 		if path.is_empty() or not FileAccess.file_exists(path):
 			continue
-		var candidate_manifest: Dictionary = build_manifest_for_map(path)
+		var candidate_manifest: Dictionary = build_manifest_for_map(path, "", "", true)
 		if String(candidate_manifest.get("map_id", "")) != String(normalized.get("map_id", "")):
 			continue
 		candidate_found = true
@@ -125,6 +189,13 @@ static func check_local_map(manifest: Dictionary, local_map_paths: Array) -> Dic
 				"local_path": path,
 				"manifest": normalized,
 			}
+	if int(normalized.get("map_size_bytes", 0)) > MAX_MAP_BYTES:
+		# Not installed (or different content) and too big to transfer: no consent prompt.
+		return {
+			"state": "too_large_for_transfer",
+			"requires_consent": false,
+			"manifest": normalized,
+		}
 	if candidate_found:
 		return {
 			"state": "hash_mismatch",
