@@ -131,6 +131,9 @@ func _run() -> void:
 		applied_counts[entry.key] = 0
 		var transport: Dictionary = entry.root.get_snapshot_transport_debug_snapshot()
 		entry.base = {"reassembled":int(transport.reassembled_snapshot_count), "failures":int(transport.reassembly_failure_count), "expired":int(transport.expired_tick_count), "evicted":int(transport.evicted_tick_count), "stale":int(transport.stale_chunk_count)}
+	for entry: Dictionary in client_roots:
+		entry.root.host_tick_probe_client_apply_usec = 0
+		entry.root.host_tick_probe_enabled = true
 	var start_msec: int = Time.get_ticks_msec()
 	var start_frames: int = Engine.get_physics_frames()
 	var start_ticks: Dictionary = {}
@@ -139,6 +142,10 @@ func _run() -> void:
 	var elapsed: float = float(Time.get_ticks_msec() - start_msec) / 1000.0
 	var frames: int = Engine.get_physics_frames() - start_frames
 	for entry: Dictionary in host_roots: entry.root.host_tick_probe_enabled = false
+	var client_apply_usec: int = 0
+	for entry: Dictionary in client_roots:
+		entry.root.host_tick_probe_enabled = false
+		client_apply_usec += int(entry.root.host_tick_probe_client_apply_usec)
 	# Auswertung
 	var per_frame: Dictionary = {}
 	var phase_sum: Dictionary = {}
@@ -178,7 +185,10 @@ func _run() -> void:
 		phases_pct[key] = snappedf(100.0 * float(phase_sum.get(key, 0)) / maxf(float(tick_sum_usec), 1.0), 0.1)
 	phases_pct["rest_of_tick_pct"] = snappedf(100.0 - float(phases_pct.raw_build_usec + phases_pct.visibility_usec + phases_pct.project_state_usec + phases_pct.terrain_fog_usec + phases_pct.serialize_compress_usec + phases_pct.chunk_send_usec + phases_pct.vitals_usec), 0.1)
 	var frame_stats: Dictionary = stats_ms(frame_totals)
+	var tick_mean_ms: float = float(tick_sum_usec) / maxf(float(frame_totals.size()), 1.0) / 1000.0
 	var result: Dictionary = {
+		"frame_period_ms_mean": snappedf(1000.0 * elapsed / maxf(float(frames), 1.0), 0.01), "host_tick_mean_ms": snappedf(tick_mean_ms, 0.01),
+		"client_apply_ms_per_frame": snappedf(float(client_apply_usec) / 1000.0 / maxf(float(frames), 1.0), 0.01),
 		"scenario":scenario, "locations":location_ids.size(), "teams":2 if two_teams else 1, "recipients_per_location":clients.size(), "units_by_location":visible_units,
 		"window_s":snappedf(elapsed, 0.01), "physics_frames":frames, "physics_fps":snappedf(float(frames) / elapsed, 0.1), "budget_ms":snappedf(budget_ms, 0.01),
 		"host_tick_per_frame_sum": frame_stats, "host_tick_per_root": per_root, "tick_share_of_budget_p95_pct": snappedf(100.0 * float(frame_stats.p95_ms) / budget_ms, 1.0),

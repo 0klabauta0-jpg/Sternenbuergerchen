@@ -2566,6 +2566,7 @@ var _snapshot_broadcast_paused: bool = false
 ## M1-Messhaken (Reviewfixes 30.11.): standardmaessig aus, dann kostet er je Tick nur eine Bool-Pruefung. Probe: scripts/tests/m1_host_tick_multilocation_probe.gd
 var host_tick_probe_enabled: bool = false
 var host_tick_probe_samples: Array = []
+var host_tick_probe_client_apply_usec: int = 0
 var _snapshot_blocked_peer_ids: Dictionary = {}
 var _combat_rng := RandomNumberGenerator.new()
 var _hpa_navigation_graph = null
@@ -4819,6 +4820,7 @@ func _receive_tick_state_chunk(tick: int, chunk_index: int, chunk_count: int, ra
 	_apply_remote_state(Dictionary(decoded))
 	_prune_incoming_snapshot_chunks(tick)
 	_snapshot_transport_last_reassembly_usec = Time.get_ticks_usec() - reassembly_started_usec
+	if host_tick_probe_enabled: host_tick_probe_client_apply_usec += _snapshot_transport_last_reassembly_usec
 
 
 func _prune_incoming_snapshot_chunks(_latest_tick: int) -> void:

@@ -77,7 +77,30 @@ Mikrobenchmark je Tick und Team am Live-Stand (Debug, unter Fremdlast, Bereich �
 
 Empfehlung (Folgeaufgabe, nicht Teil von M1): (a) im Projektionsvertrag die teamunabhängigen Prüfungen und die Rohstandkopie einmal je Tick und Root statt je Team ausführen und Sichtkontext teamunabhängig vorbereiten (geschätzt 1,0-1,5 ms je Root und Tick bei 2 Teams), (b) danach mit dieser Probe nachmessen, (c) erst dann Sendetakt je Ort/Team (z. B. ruhende Hintergrundorte) mit Befehlsgefühl-, Snapshotalter- und Sichtwechselprüfung erwägen.
 
-## Verifier nach dem Hakeneinbau (Basis b0d7b6a4f)
+## Nachtrag: Fix-Versuch "teamunabhängiges einmal je Tick" (zurückgenommen)
+Auf Wunsch des Orchestrators wurde der begrenzte Fix umgesetzt und am selben Fall gemessen. Der vollständige Versuch liegt als Patch in `docs/tasks/RF_M1_HOSTTICK_geteilte_projektion_experiment.patch` (Projektion `prepare_shared`/`_context(shared)`, `_build_multiplayer_visibility_shared`, Gleichheitsprüfung der Probe, Referenzprojektion als Fixture).
+
+Inhalt: Rohstand-Prüfung (`_plain`, Einheitenidentität, Listenform, Dropship/Interaktionen) und der teamunabhängige Sichtkontext (bekannte Einheiten, Fireteam-/Craft-/Asset-Zuordnung, Fahrer) einmal je Tick und Root; je Team blieben Sichtfilter, `own`/`visible`, Teamzuordnung, `duplicate(true)` und V1-Normalisierung, jede Teamsicht mit eigenen Kopien der Tabellen. Gleicher Rohstand wurde per `is_same` gebunden, fremder Rohstand führte zur vollständigen Prüfung.
+
+**Gleichheitsbeleg (Probe, B/C/A, 10 Läufe, Live-Stand beider Roots):** 160/160 (B), 80/80 (C), 40/40 (A) Team-Snapshots byte-gleich (`var_to_bytes`) gegen die unveränderte Referenzprojektion und den alten Sichtkontext; Sichtkontexte gleich; 6 manipulierte Rohstände (doppelte Einheit, NaN, falsche Liste, Schema, Team nicht kanonisch, Interaktionen) lehnen mit identischem Ergebnis ab; ein fremder `shared`-Stand wird abgelehnt; die Teamkontexte teilen keine Tabellen.
+
+**Ersparnis (gleicher Prozess, gleicher Zustand, abwechselnd alt/neu, 100 Wiederholungen, alle Teams eines Roots, µs je Root-Tick):**
+
+| Szenario | alt | neu | Differenz |
+|---|---|---|---|
+| A (1 Team) | 1873-2061 | 1899-2094 | +1,6 % (Mehraufwand der Vorbereitung ohne zweites Team) |
+| C (2 Teams) | 3517-4406 | 2893-3714 | -16 bis -18 % |
+| B (2 Teams, je Root) | 3589-3965 | 2975-3283 | -16 bis -18 % |
+
+In B entspricht das 0,6-0,7 ms je Root, also ~1,3-1,4 ms je Physikframe (zwei Roots). Gegen das Messreihen-3-Ergebnis (B-Host-Tick p95 Median 18,5 ms, Spanne 17,3-19,9 ms; p50 12,0 ms) sind das **~7 % des B-p95** (~11 % des p50). Das Budget (16,67 ms) wird damit nicht erreicht. Vor/nach-Vergleiche der Gesamtlaufzeiten über verschiedene Läufe sind wegen schwankender Fremdlast (34-96 % CPU) nicht belastbar; Reihe 3 lag deutlich niedriger als Reihe 2 (A p95 9,2 statt 12,5 ms), obwohl der A-Pfad unverändert ist.
+
+**Entscheidung:** Ersparnis unter der Schwelle von 10 % des B-p95 -> Code zurückgenommen (Regel 4 des Orchestrators), Patch als Nachweis abgelegt. Der Messhaken (inaktiv) und die Probe bleiben.
+
+**Anteil der im selben Prozess laufenden Clients (Reihe 3, mit Hook auf den Client-Roots):** die Anwendung der Snapshots (Reassemblierung+Dekodierung+`_apply_remote_state`) kostet in B im Mittel **5,9-6,3 ms je Physikframe** (C 3,9-4,1; A 2,8-3,1). Das ist nicht Teil der Host-Tickzeit oben (die misst nur die Host-Roots), verlängert aber die Framezeit im Einzelprozessaufbau: B-Framezeit 21,0-22,6 ms (44-48 Frames/s) bei mittlerer Host-Tickzeit 12,4-13,4 ms; A/C halten 60 Hz. Im echten Spiel läuft der Host ohne diese Clientlast; seine Tickzeit entspricht den Host-Werten in der Tabelle (B p95 17,3-19,9 ms bei mittlerer Last, 21-26 ms bei hoher Last), liegt also bei zwei Orten/zwei Teams weiterhin um etwa 4-20 % über dem Budget (Debug-Engine).
+
+Verbleibende Hebel (nicht umgesetzt): Sichtkontext je Team ruft je Tick `get_multiplayer_visible_unit_ids` am Fahrer (größter Teil der 0,55-0,95 ms), V1-Normalisierung je Team (0,4-0,5 ms), Sendetakt je Ort/Team (mit Befehlsgefühl-, Snapshotalter- und Sichtwechselprüfung).
+
+## Verifier nach dem Hakeneinbau (Basis b0d7b6a4f; erneut nach Rücknahme des Fix-Versuchs, mit Client-Hook, ebenso grün: Projektionsverifier `MULTIPLAYER_VISIBLE_PROJECTION passed=20 failed=0`, Multimap und task_221 unverändert grün)
 - `shared_team_multimap_enet_verifier.gd`: `SHARED_TEAM_MULTIMAP passed=113 failed=0`.
 - `multiplayer_snapshot_performance_harness.gd` ist eine RefCounted-Klasse ohne eigenen Einstieg; ihr Treiber ist `task_221_multiplayer_snapshot_serialization_performance_pass.gd`: `63 passed, 0 failed`.
 

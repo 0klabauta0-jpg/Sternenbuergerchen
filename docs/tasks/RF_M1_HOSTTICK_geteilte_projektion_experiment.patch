@@ -1,0 +1,653 @@
+diff --git a/scripts/core/simulation_root.gd b/scripts/core/simulation_root.gd
+index 0627836b4..906b6018d 100644
+--- a/scripts/core/simulation_root.gd
++++ b/scripts/core/simulation_root.gd
+@@ -2566,6 +2566,7 @@ var _snapshot_broadcast_paused: bool = false
+ ## M1-Messhaken (Reviewfixes 30.11.): standardmaessig aus, dann kostet er je Tick nur eine Bool-Pruefung. Probe: scripts/tests/m1_host_tick_multilocation_probe.gd
+ var host_tick_probe_enabled: bool = false
+ var host_tick_probe_samples: Array = []
++var host_tick_probe_client_apply_usec: int = 0
+ var _snapshot_blocked_peer_ids: Dictionary = {}
+ var _combat_rng := RandomNumberGenerator.new()
+ var _hpa_navigation_graph = null
+@@ -4399,7 +4400,13 @@ func _on_multiplayer_replica_visibility_changed(instance_id: int, id: String) ->
+ 
+ 
+ func _get_multiplayer_visibility_context(raw: Dictionary, team: String) -> Dictionary:
+-	var own := PackedStringArray()
++	var shared: Dictionary=_build_multiplayer_visibility_shared(raw)
++	return {} if shared.is_empty() else _get_multiplayer_visibility_context_shared(raw,team,shared)
++
++
++## Teamunabhaengiger Teil des Sichtkontexts, einmal je Tick und Root (M1). Die Teams lesen ihn nur; jede Teamsicht
++## bekommt eigene Kopien der Tabellen (_get_multiplayer_visibility_context_shared). {} = Konflikt oder kein Fahrer.
++func _build_multiplayer_visibility_shared(raw: Dictionary) -> Dictionary:
+ 	var known: Dictionary = {}
+ 	var fireteams: Dictionary = {}
+ 	# Assigned teams/fireteams remain authoritative while all their actors are
+@@ -4414,16 +4421,12 @@ func _get_multiplayer_visibility_context(raw: Dictionary, team: String) -> Dicti
+ 		var id: String=String(unit.get("unit_id",""))
+ 		var unit_team: String=String(unit.get("team_id",""))
+ 		known[id]=unit_team
+-		if unit_team==team: own.append(id)
+ 		var ft: String=String(unit.get("fireteam_id",""))
+ 		if not ft.is_empty():
+ 			if fireteams.has(ft) and fireteams[ft]!=unit_team: return {}
+ 			fireteams[ft]=unit_team
+ 	var driver = get_parent().get_node_or_null("CombatLoopDriver") if get_parent()!=null else null
+ 	if driver==null or not driver.has_method("get_multiplayer_visible_unit_ids"): return {}
+-	var visible := PackedStringArray()
+-	for id in driver.call("get_multiplayer_visible_unit_ids",team):
+-		if known.has(id) and not visible.has(id): visible.append(id)
+ 	var crafts: Dictionary = {}
+ 	for card: Dictionary in raw.get("dropship",{}).get("mission_drop_cards",[]):
+ 		var craft: String=String(card.get("craft_id",""))
+@@ -4439,7 +4442,18 @@ func _get_multiplayer_visibility_context(raw: Dictionary, team: String) -> Dicti
+ 	for asset: Dictionary in raw.get("air_asset_status",[]):
+ 		if not String(asset.get("asset_id","")).is_empty() and not String(asset.get("team_id","")).is_empty():
+ 			assets[asset.asset_id]=asset.team_id
+-	return {"reference_provenance":"host_raw","own_unit_ids":own,"visible_unit_ids":visible,"fireteam_team_ids":fireteams,"craft_team_ids":crafts,"asset_team_ids":assets}
++	return {"known":known,"fireteams":fireteams,"crafts":crafts,"assets":assets,"driver":driver}
++
++
++func _get_multiplayer_visibility_context_shared(raw: Dictionary, team: String, shared: Dictionary) -> Dictionary:
++	var own := PackedStringArray()
++	for unit: Dictionary in raw.get("units",[]):
++		if String(unit.get("team_id",""))==team: own.append(String(unit.get("unit_id","")))
++	var known: Dictionary = shared.known
++	var visible := PackedStringArray()
++	for id in shared.driver.call("get_multiplayer_visible_unit_ids",team):
++		if known.has(id) and not visible.has(id): visible.append(id)
++	return {"reference_provenance":"host_raw","own_unit_ids":own,"visible_unit_ids":visible,"fireteam_team_ids":Dictionary(shared.fireteams).duplicate(true),"craft_team_ids":Dictionary(shared.crafts).duplicate(true),"asset_team_ids":Dictionary(shared.assets).duplicate(true)}
+ 
+ 
+ func project_multiplayer_state_for_peer(peer_id: int, raw_state: Dictionary = {}) -> Dictionary:
+@@ -4819,6 +4833,7 @@ func _receive_tick_state_chunk(tick: int, chunk_index: int, chunk_count: int, ra
+ 	_apply_remote_state(Dictionary(decoded))
+ 	_prune_incoming_snapshot_chunks(tick)
+ 	_snapshot_transport_last_reassembly_usec = Time.get_ticks_usec() - reassembly_started_usec
++	if host_tick_probe_enabled: host_tick_probe_client_apply_usec += _snapshot_transport_last_reassembly_usec
+ 
+ 
+ func _prune_incoming_snapshot_chunks(_latest_tick: int) -> void:
+@@ -5110,7 +5125,11 @@ func _broadcast_tick_state() -> void:
+ 		var probe_usec: int = Time.get_ticks_usec() if host_tick_probe_enabled else 0
+ 		var raw: Dictionary = _build_raw_multiplayer_tick_state()
+ 		var updates: Array = _build_vital_state_updates()
+-		if host_tick_probe_enabled: _host_tick_probe_phase("raw_build_usec", probe_usec)
++		if host_tick_probe_enabled: _host_tick_probe_phase("raw_build_usec", probe_usec); probe_usec = Time.get_ticks_usec()
++		# M1: teamunabhaengige Pruefungen und Sichtanteile einmal je Tick und Root; leer = die Teampfade pruefen/bauen vollstaendig selbst.
++		var visibility_shared: Dictionary = _build_multiplayer_visibility_shared(raw)
++		var projection_shared: Dictionary = VISIBLE_MULTIPLAYER_PROJECTION.new().prepare_shared(raw)
++		if host_tick_probe_enabled: _host_tick_probe_phase("shared_prepare_usec", probe_usec)
+ 		var recipients_by_team: Dictionary={}
+ 		for peer_id in recipient_peer_ids:
+ 			var team: String=get_peer_team(peer_id)
+@@ -5119,9 +5138,9 @@ func _broadcast_tick_state() -> void:
+ 			recipients_by_team[team]=team_peers
+ 		for team: String in recipients_by_team:
+ 			if host_tick_probe_enabled: probe_usec = Time.get_ticks_usec()
+-			var visibility: Dictionary=_get_multiplayer_visibility_context(raw,team)
++			var visibility: Dictionary={} if visibility_shared.is_empty() else _get_multiplayer_visibility_context_shared(raw,team,visibility_shared)
+ 			if host_tick_probe_enabled: _host_tick_probe_phase("visibility_usec", probe_usec); probe_usec = Time.get_ticks_usec()
+-			var projected: Dictionary=VISIBLE_MULTIPLAYER_PROJECTION.new().project_state(raw,team,visibility)
++			var projected: Dictionary=VISIBLE_MULTIPLAYER_PROJECTION.new().project_state(raw,team,visibility,projection_shared)
+ 			if not projected.get("ok",false): continue
+ 			projected["runtime_context"]=_multiplayer_runtime_context.duplicate(true)
+ 			if host_tick_probe_enabled: _host_tick_probe_phase("project_state_usec", probe_usec); probe_usec = Time.get_ticks_usec()
+diff --git a/scripts/multiplayer/multiplayer_visible_snapshot_projection.gd b/scripts/multiplayer/multiplayer_visible_snapshot_projection.gd
+index dab0e0fa5..d78b41d02 100644
+--- a/scripts/multiplayer/multiplayer_visible_snapshot_projection.gd
++++ b/scripts/multiplayer/multiplayer_visible_snapshot_projection.gd
+@@ -6,8 +6,8 @@ const PROJECTION_SCHEMA := "multiplayer.visible_state.v1"
+ const ENEMY_DISPLAY := ["unit_id","team_id","visible","position","facing_angle","runtime_state","fire_mode","tactical_stance","tactical_stance_revision","vital_state","health","bleedout_ticks","vital_tick","active_weapon_id","movement_posture","weapon_posture","enemy_visual_archetype_id"]
+ const OWN_LISTS := ["enemy_security","enemy_team_tactics","character_gameplay","feedback_bubbles","fireteam_tactical","commander_intents","fireteam_plan_status","communication_events","tactical_rules","breakout_states"]
+ 
+-func project_state(dto: Dictionary, recipient_team: String, context: Dictionary) -> Dictionary:
+-	var checked := _context(dto,recipient_team,context)
++func project_state(dto: Dictionary, recipient_team: String, context: Dictionary, shared: Dictionary={}) -> Dictionary:
++	var checked := _context(dto,recipient_team,context,shared)
+ 	if not checked.ok: return checked
+ 	var own: Dictionary=checked.own
+ 	var allowed: Dictionary=checked.allowed
+@@ -74,9 +74,44 @@ func project_reliable_vitals(vitals: Array, dto: Dictionary, recipient_team: Str
+ 	var normalized: Dictionary=V1.new().build_state_snapshot({"vital_updates":_filter_vitals(vitals,checked.allowed)})
+ 	return {"ok":true,"schema_version":2,"projection_schema":PROJECTION_SCHEMA,"projection_scope":"recipient_vital_delta","recipient_team":recipient_team,"tick":dto.tick,"vital_updates":normalized.vital_updates}
+ 
+-func _context(dto: Dictionary, team: String, context: Dictionary) -> Dictionary:
++## Teamunabhaengige Pruefung des Rohstands, einmal je Tick und Root (M1). Dieselben Pruefungen wie in _context, nur nicht je
++## Team wiederholt. Abgelehnt oder anderer Rohstand (is_same) => jede Teamprojektion prueft vollstaendig selbst.
++func prepare_shared(dto: Dictionary) -> Dictionary:
+ 	if typeof(dto.get("schema_version"))!=TYPE_INT or dto.schema_version!=1 or dto.get("snapshot_type")!="state" or dto.get("transfer_mode")!="unreliable" or typeof(dto.get("tick"))!=TYPE_INT or dto.tick<0: return _reject("unsupported_source_snapshot")
+-	if not _canonical(team) or not _plain(dto) or not _plain(context) or not dto.get("units") is Array: return _reject("invalid_visibility_context")
++	if not _plain(dto) or not dto.get("units") is Array: return _reject("invalid_visibility_context")
++	var known: Dictionary={}
++	for unit in dto.units:
++		if not unit is Dictionary or not _id(unit.get("unit_id")) or not _canonical(unit.get("team_id")) or known.has(unit.unit_id): return _reject("invalid_unit_identity")
++		known[unit.unit_id]=unit.team_id
++	var bad: String=_list_shape_error(dto)
++	if not bad.is_empty(): return _reject(bad)
++	return {"ok":true,"source":dto,"known":known}
++
++func _list_shape_error(dto: Dictionary) -> String:
++	for key in ["vital_updates","contacts","fire_events","air_asset_status"]+OWN_LISTS:
++		if dto.has(key):
++			if not dto[key] is Array: return "invalid_snapshot_list"
++			for entry in dto[key]:
++				if not entry is Dictionary: return "invalid_snapshot_entry"
++	for key in ["dropship","objective","mission_result","mission_interactions"]:
++		if dto.has(key) and not dto[key] is Dictionary: return "invalid_snapshot_entry"
++	if not dto.get("mission_interactions",{}).get("interaction_states",{}) is Dictionary: return "invalid_interaction_states"
++	for entry in dto.get("mission_interactions",{}).get("interaction_states",{}).values():
++		if not entry is Dictionary: return "invalid_interaction_states"
++	if dto.get("mission_result",{}).has("team_states") and not dto.mission_result.team_states is Array: return "invalid_team_states"
++	var dropship: Dictionary=dto.get("dropship",{})
++	if dropship.has("mission_drop_cards"):
++		if not dropship.mission_drop_cards is Array: return "invalid_drop_cards"
++		for card in dropship.mission_drop_cards:
++			if not card is Dictionary: return "invalid_drop_cards"
++	return ""
++
++func _context(dto: Dictionary, team: String, context: Dictionary, shared: Dictionary={}) -> Dictionary:
++	var reuse: bool=shared.get("ok",false)==true and is_same(shared.get("source"),dto)
++	if not reuse:
++		if typeof(dto.get("schema_version"))!=TYPE_INT or dto.schema_version!=1 or dto.get("snapshot_type")!="state" or dto.get("transfer_mode")!="unreliable" or typeof(dto.get("tick"))!=TYPE_INT or dto.tick<0: return _reject("unsupported_source_snapshot")
++		if not _canonical(team) or not _plain(dto) or not _plain(context) or not dto.get("units") is Array: return _reject("invalid_visibility_context")
++	elif not _canonical(team) or not _plain(context): return _reject("invalid_visibility_context")
+ 	if context.get("reference_provenance")!="host_raw": return _reject("host_raw_references_required")
+ 	for key in ["own_unit_ids","visible_unit_ids","fireteam_team_ids"]:
+ 		if not context.has(key): return _reject("missing_visibility_context")
+@@ -85,12 +120,13 @@ func _context(dto: Dictionary, team: String, context: Dictionary) -> Dictionary:
+ 	var crafts: Variant=context.get("craft_team_ids",{})
+ 	var assets: Variant=context.get("asset_team_ids",{})
+ 	if not _team_map(crafts) or not _team_map(assets): return _reject("invalid_asset_teams")
+-	var known: Dictionary={}
++	var known: Dictionary=shared.known if reuse else {}
+ 	var expected_own: Dictionary={}
+ 	var team_known: bool=team in ft.values()
+ 	for unit in dto.units:
+-		if not unit is Dictionary or not _id(unit.get("unit_id")) or not _canonical(unit.get("team_id")) or known.has(unit.unit_id): return _reject("invalid_unit_identity")
+-		known[unit.unit_id]=unit.team_id
++		if not reuse:
++			if not unit is Dictionary or not _id(unit.get("unit_id")) or not _canonical(unit.get("team_id")) or known.has(unit.unit_id): return _reject("invalid_unit_identity")
++			known[unit.unit_id]=unit.team_id
+ 		if unit.team_id==team: expected_own[unit.unit_id]=true;team_known=true
+ 		var fireteam: Variant=unit.get("fireteam_id","")
+ 		if fireteam!="" and (not _canonical(fireteam) or ft.get(fireteam)!=unit.team_id): return _reject("unit_fireteam_conflict")
+@@ -107,22 +143,9 @@ func _context(dto: Dictionary, team: String, context: Dictionary) -> Dictionary:
+ 	allowed.merge(visible,true)
+ 	for unit in dto.units:
+ 		if not own.has(unit.unit_id) and allowed.has(unit.unit_id) and unit.get("visible",true)!=true: return _reject("visible_unit_context_conflict")
+-	for key in ["vital_updates","contacts","fire_events","air_asset_status"]+OWN_LISTS:
+-		if dto.has(key):
+-			if not dto[key] is Array: return _reject("invalid_snapshot_list")
+-			for entry in dto[key]:
+-				if not entry is Dictionary: return _reject("invalid_snapshot_entry")
+-	for key in ["dropship","objective","mission_result","mission_interactions"]:
+-		if dto.has(key) and not dto[key] is Dictionary: return _reject("invalid_snapshot_entry")
+-	if not dto.get("mission_interactions",{}).get("interaction_states",{}) is Dictionary: return _reject("invalid_interaction_states")
+-	for entry in dto.get("mission_interactions",{}).get("interaction_states",{}).values():
+-		if not entry is Dictionary: return _reject("invalid_interaction_states")
+-	if dto.get("mission_result",{}).has("team_states") and not dto.mission_result.team_states is Array: return _reject("invalid_team_states")
+-	var dropship: Dictionary=dto.get("dropship",{})
+-	if dropship.has("mission_drop_cards"):
+-		if not dropship.mission_drop_cards is Array: return _reject("invalid_drop_cards")
+-		for card in dropship.mission_drop_cards:
+-			if not card is Dictionary: return _reject("invalid_drop_cards")
++	if not reuse:
++		var bad: String=_list_shape_error(dto)
++		if not bad.is_empty(): return _reject(bad)
+ 	return {"ok":true,"team":team,"own":own,"allowed":allowed,"ft":ft,"crafts":crafts,"assets":assets}
+ 
+ func _filter_vitals(entries: Array, allowed: Dictionary) -> Array:
+diff --git a/scripts/tests/fixtures/m1_projection_legacy_reference.gd b/scripts/tests/fixtures/m1_projection_legacy_reference.gd
+new file mode 100644
+index 000000000..720f7fad1
+--- /dev/null
++++ b/scripts/tests/fixtures/m1_projection_legacy_reference.gd
+@@ -0,0 +1,264 @@
++## M1 Referenz: unveraenderte Projektion vom Stand vor dem Fix (git 615f69a00), nur fuer den Gleichheitsbeleg der Probe. Nicht produktiv laden.
++extends RefCounted
++## Prepared host publish filter. Caller proves visibility; this owns no sight state.
++## New full-scope envelope needs an explicit receiver; never apply as legacy V1.
++const V1 = preload("res://scripts/multiplayer/multiplayer_snapshot_contract.gd")
++const PROJECTION_SCHEMA := "multiplayer.visible_state.v1"
++const ENEMY_DISPLAY := ["unit_id","team_id","visible","position","facing_angle","runtime_state","fire_mode","tactical_stance","tactical_stance_revision","vital_state","health","bleedout_ticks","vital_tick","active_weapon_id","movement_posture","weapon_posture","enemy_visual_archetype_id"]
++const OWN_LISTS := ["enemy_security","enemy_team_tactics","character_gameplay","feedback_bubbles","fireteam_tactical","commander_intents","fireteam_plan_status","communication_events","tactical_rules","breakout_states"]
++
++func project_state(dto: Dictionary, recipient_team: String, context: Dictionary) -> Dictionary:
++	var checked := _context(dto,recipient_team,context)
++	if not checked.ok: return checked
++	var own: Dictionary=checked.own
++	var allowed: Dictionary=checked.allowed
++	var filtered: Dictionary=dto.duplicate(true)
++	filtered.units=[]
++	for unit: Dictionary in dto.units:
++		var id: String=unit.unit_id
++		if own.has(id): filtered.units.append(_scrub(unit,checked))
++		elif allowed.has(id): filtered.units.append(_pick(unit,ENEMY_DISPLAY))
++	filtered.vital_updates=_filter_vitals(dto.get("vital_updates",[]),allowed)
++	filtered.contacts=[]
++	for contact: Dictionary in dto.get("contacts",[]):
++		# contact.team_id is the target's team, never the observer's authority.
++		if _own_fireteam(contact.get("fireteam_id",""),checked) and allowed.has(contact.get("unit_id","")):
++			filtered.contacts.append(_scrub(contact,checked))
++	for key in OWN_LISTS:
++		filtered[key]=[]
++		for entry: Dictionary in dto.get(key,[]):
++			if _own_entry(entry,checked): filtered[key].append(_scrub(entry,checked))
++	filtered.fire_events=[]
++	for event: Dictionary in dto.get("fire_events",[]):
++		if allowed.has(event.get("attacker_unit_id","")) or allowed.has(event.get("target_unit_id","")):
++			filtered.fire_events.append(_scrub(event,checked))
++	filtered.dropship=_dropship(dto.get("dropship",{}),checked)
++	filtered.air_asset_status=[]
++	for asset: Dictionary in dto.get("air_asset_status",[]):
++		if _record_team(asset,"asset_id",checked.assets)==recipient_team:
++			var copy: Dictionary=_scrub(asset,checked)
++			for key in ["vfx_events","sfx_events"]:
++				copy[key]=[]
++				for event in asset.get(key,[]):
++					if event is Dictionary:
++						# V1 status effects use generic position, not target_position.
++						# Do not let normalization discard the hidden endpoint proof.
++						var hidden_endpoint := false
++						for endpoint in ["unit_id","target_unit_id","attacker_unit_id"]:
++							if event.get(endpoint,"")!="" and not allowed.has(event[endpoint]): hidden_endpoint=true
++						if hidden_endpoint or event.get("asset_id",asset.asset_id)!=asset.asset_id: continue
++					if event is String or event is Dictionary: copy[key].append(_scrub(event,checked))
++			filtered.air_asset_status.append(copy)
++	var interactions: Dictionary=dto.get("mission_interactions",{}).duplicate(true)
++	interactions.interaction_states={}
++	for id in dto.get("mission_interactions",{}).get("interaction_states",{}):
++		var entry: Dictionary=dto.mission_interactions.interaction_states[id]
++		if _own_entry(entry,checked): interactions.interaction_states[id]=_scrub(entry,checked)
++	filtered.mission_interactions=interactions
++	filtered.objective=_scrub(dto.get("objective",{}),checked)
++	filtered.mission_result=_scrub(dto.get("mission_result",{}),checked)
++	if filtered.mission_result.has("team_states"):
++		filtered.mission_result.team_states=[]
++		for entry in dto.mission_result.team_states:
++			# Actual Driver team_states are per-unit debrief rows, without team_id.
++			if entry is Dictionary and own.has(entry.get("unit_id","")):
++				filtered.mission_result.team_states.append(_pick(entry,["unit_id","display_name","vital_state","health_points"]))
++	var snapshot: Dictionary=V1.new().build_state_snapshot(filtered)
++	return {"ok":true,"schema_version":2,"projection_schema":PROJECTION_SCHEMA,"projection_scope":"full_recipient_state","recipient_team":recipient_team,"tick":snapshot.tick,"snapshot":snapshot}
++
++func project_reliable_vitals(vitals: Array, dto: Dictionary, recipient_team: String, context: Dictionary) -> Dictionary:
++	var checked := _context(dto,recipient_team,context)
++	if not checked.ok: return checked
++	if not _plain(vitals): return _reject("invalid_vital_values")
++	for entry in vitals:
++		if not entry is Dictionary: return _reject("invalid_vital_values")
++	var normalized: Dictionary=V1.new().build_state_snapshot({"vital_updates":_filter_vitals(vitals,checked.allowed)})
++	return {"ok":true,"schema_version":2,"projection_schema":PROJECTION_SCHEMA,"projection_scope":"recipient_vital_delta","recipient_team":recipient_team,"tick":dto.tick,"vital_updates":normalized.vital_updates}
++
++func _context(dto: Dictionary, team: String, context: Dictionary) -> Dictionary:
++	if typeof(dto.get("schema_version"))!=TYPE_INT or dto.schema_version!=1 or dto.get("snapshot_type")!="state" or dto.get("transfer_mode")!="unreliable" or typeof(dto.get("tick"))!=TYPE_INT or dto.tick<0: return _reject("unsupported_source_snapshot")
++	if not _canonical(team) or not _plain(dto) or not _plain(context) or not dto.get("units") is Array: return _reject("invalid_visibility_context")
++	if context.get("reference_provenance")!="host_raw": return _reject("host_raw_references_required")
++	for key in ["own_unit_ids","visible_unit_ids","fireteam_team_ids"]:
++		if not context.has(key): return _reject("missing_visibility_context")
++	var ft: Variant=context.fireteam_team_ids
++	if not _team_map(ft,true): return _reject("invalid_fireteam_teams")
++	var crafts: Variant=context.get("craft_team_ids",{})
++	var assets: Variant=context.get("asset_team_ids",{})
++	if not _team_map(crafts) or not _team_map(assets): return _reject("invalid_asset_teams")
++	var known: Dictionary={}
++	var expected_own: Dictionary={}
++	var team_known: bool=team in ft.values()
++	for unit in dto.units:
++		if not unit is Dictionary or not _id(unit.get("unit_id")) or not _canonical(unit.get("team_id")) or known.has(unit.unit_id): return _reject("invalid_unit_identity")
++		known[unit.unit_id]=unit.team_id
++		if unit.team_id==team: expected_own[unit.unit_id]=true;team_known=true
++		var fireteam: Variant=unit.get("fireteam_id","")
++		if fireteam!="" and (not _canonical(fireteam) or ft.get(fireteam)!=unit.team_id): return _reject("unit_fireteam_conflict")
++	if not team_known: return _reject("unknown_recipient_team")
++	var own: Dictionary={}
++	var visible: Dictionary={}
++	for pair in [[context.own_unit_ids,own],[context.visible_unit_ids,visible]]:
++		if typeof(pair[0]) not in [TYPE_ARRAY,TYPE_PACKED_STRING_ARRAY]: return _reject("invalid_visibility_ids")
++		for id in pair[0]:
++			if not _id(id) or not known.has(id) or pair[1].has(id): return _reject("invalid_visibility_ids")
++			pair[1][id]=true
++	if own!=expected_own: return _reject("own_unit_context_conflict")
++	var allowed: Dictionary=own.duplicate()
++	allowed.merge(visible,true)
++	for unit in dto.units:
++		if not own.has(unit.unit_id) and allowed.has(unit.unit_id) and unit.get("visible",true)!=true: return _reject("visible_unit_context_conflict")
++	for key in ["vital_updates","contacts","fire_events","air_asset_status"]+OWN_LISTS:
++		if dto.has(key):
++			if not dto[key] is Array: return _reject("invalid_snapshot_list")
++			for entry in dto[key]:
++				if not entry is Dictionary: return _reject("invalid_snapshot_entry")
++	for key in ["dropship","objective","mission_result","mission_interactions"]:
++		if dto.has(key) and not dto[key] is Dictionary: return _reject("invalid_snapshot_entry")
++	if not dto.get("mission_interactions",{}).get("interaction_states",{}) is Dictionary: return _reject("invalid_interaction_states")
++	for entry in dto.get("mission_interactions",{}).get("interaction_states",{}).values():
++		if not entry is Dictionary: return _reject("invalid_interaction_states")
++	if dto.get("mission_result",{}).has("team_states") and not dto.mission_result.team_states is Array: return _reject("invalid_team_states")
++	var dropship: Dictionary=dto.get("dropship",{})
++	if dropship.has("mission_drop_cards"):
++		if not dropship.mission_drop_cards is Array: return _reject("invalid_drop_cards")
++		for card in dropship.mission_drop_cards:
++			if not card is Dictionary: return _reject("invalid_drop_cards")
++	return {"ok":true,"team":team,"own":own,"allowed":allowed,"ft":ft,"crafts":crafts,"assets":assets}
++
++func _filter_vitals(entries: Array, allowed: Dictionary) -> Array:
++	var result: Array=[]
++	for entry: Dictionary in entries:
++		if allowed.has(entry.get("unit_id","")): result.append(_pick(entry,["unit_id","vital_state","health","bleedout_ticks","vital_tick"]))
++	return result
++
++func _own_fireteam(id: Variant, checked: Dictionary) -> bool:
++	return id is String and not id.is_empty() and checked.ft.get(id)==checked.team
++
++func _own_entry(entry: Dictionary, checked: Dictionary) -> bool:
++	var proven := false
++	if entry.get("team_id","")!="":
++		if entry.team_id!=checked.team: return false
++		proven=true
++	if entry.get("fireteam_id","")!="":
++		if not _own_fireteam(entry.fireteam_id,checked): return false
++		proven=true
++	if entry.get("unit_id","")!="":
++		if not checked.own.has(entry.unit_id): return false
++		proven=true
++	if not proven and typeof(entry.get("unit_ids")) in [TYPE_ARRAY,TYPE_PACKED_STRING_ARRAY] and not entry.unit_ids.is_empty():
++		proven=true
++		for id in entry.unit_ids:
++			if not checked.own.has(id): return false
++	return proven
++
++func _record_team(entry: Dictionary, id_key: String, owners: Dictionary) -> String:
++	var explicit: String=String(entry.get("team_id",""))
++	var mapped: String=String(owners.get(entry.get(id_key,""),""))
++	return "" if not explicit.is_empty() and not mapped.is_empty() and explicit!=mapped else (explicit if not explicit.is_empty() else mapped)
++
++func _dropship(source: Dictionary, checked: Dictionary) -> Dictionary:
++	var result: Dictionary=_scrub(source,checked) if _record_team(source,"craft_id",checked.crafts)==checked.team else {}
++	result.mission_drop_cards=[]
++	for card: Dictionary in source.get("mission_drop_cards",[]):
++		var team: String=_record_team(card,"craft_id",checked.crafts)
++		if team.is_empty() and not checked.crafts.has(card.get("craft_id","")) and String(card.get("team_id","")).is_empty():
++			var crew: Array=Array(card.get("embarked_unit_ids",[]))
++			if not String(card.get("pilot_unit_id","")).is_empty(): crew.append(card.pilot_unit_id)
++			if not crew.is_empty() and crew.all(func(id):return checked.own.has(id)): team=checked.team
++		if team==checked.team: result.mission_drop_cards.append(_scrub(card,checked))
++	return result
++
++## Known ID references are sanitized before V1 normalization can discard their
++## association with a coordinate. Free own target areas remain independent.
++func _scrub(value: Variant, checked: Dictionary) -> Variant:
++	if value is Dictionary:
++		if value.get("unit_id","")!="" and not checked.allowed.has(value.unit_id): return {}
++		var result: Dictionary={}
++		var erased: Dictionary={}
++		for key: String in value:
++			var item: Variant=value[key]
++			if key=="member_assignments" and item is Array:
++				var members: Array=[]
++				for member in item:
++					if member is Dictionary and checked.own.has(member.get("unit_id","")): members.append(_scrub(member,checked))
++				result[key]=members
++			elif key.ends_with("_by_unit_id") and item is Dictionary:
++				var mapped: Dictionary={}
++				for id in item:
++					if checked.own.has(id): mapped[id]=_scrub(item[id],checked)
++				result[key]=mapped
++			elif key.ends_with("unit_ids") and typeof(item) in [TYPE_ARRAY,TYPE_PACKED_STRING_ARRAY]:
++				var ids: Array=[]
++				for id in item:
++					if (checked.allowed if key=="watched_unit_ids" else checked.own).has(id): ids.append(id)
++				result[key]=ids
++				if ids.size()!=item.size(): erased[key]=true
++			elif key.ends_with("unit_id") and item is String:
++				if item.is_empty() or checked.allowed.has(item): result[key]=item
++				else: erased[key]=true
++			elif key.ends_with("fireteam_ids") and typeof(item) in [TYPE_ARRAY,TYPE_PACKED_STRING_ARRAY]:
++				var ids: Array=[]
++				for id in item:
++					if _own_fireteam(id,checked): ids.append(id)
++				result[key]=ids
++			elif key.ends_with("fireteam_id") and item is String:
++				if item.is_empty() or _own_fireteam(item,checked): result[key]=item
++			elif key in ["event_id","bubble_id","last_event_id"] and item is String:
++				result[key]="projection:"+item.sha256_text() if not item.is_empty() else ""
++			else: result[key]=_scrub(item,checked)
++		if erased.has("target_unit_id"):
++			for key in ["target_position","target_team_id","target_fireteam_id","combat_outcome","result"]: result.erase(key)
++		if erased.has("attacker_unit_id"):
++			for key in ["attacker_position","attacker_team_id","attacker_fireteam_id","muzzle_position","muzzle_id","weapon_id","weapon_range_world","weapon_tile_range","source"]: result.erase(key)
++		if erased.has("pilot_unit_id"):
++			for key in ["pilot_display_name","pilot_text"]: result.erase(key)
++		if erased.has("locked_by_unit_id"):
++			for key in ["threat_weapon_id","last_reason"]: result.erase(key)
++		if erased.has("watched_unit_ids"): result.erase("focus_position")
++		return result
++	if value is Array:
++		var result: Array=[]
++		for item in value:
++			var safe: Variant=_scrub(item,checked)
++			if not (safe is Dictionary and safe.is_empty()): result.append(safe)
++		return result
++	return value.duplicate() if value is PackedStringArray or value is PackedVector2Array else value
++
++func _pick(entry: Dictionary, keys: Array) -> Dictionary:
++	var result: Dictionary={}
++	for key in keys:
++		if entry.has(key): result[key]=entry[key]
++	return result
++
++func _id(value: Variant) -> bool:
++	return value is String and not value.is_empty() and value==value.strip_edges() and value.length()<=256
++
++func _canonical(value: Variant) -> bool:
++	return _id(value) and value==value.to_lower()
++
++func _team_map(value: Variant, canonical_keys: bool=false) -> bool:
++	if not value is Dictionary: return false
++	for key in value:
++		if not (_canonical(key) if canonical_keys else _id(key)) or not _canonical(value[key]): return false
++	return true
++
++func _plain(value: Variant, depth: int=0) -> bool:
++	if depth>16: return false
++	match typeof(value):
++		TYPE_NIL,TYPE_BOOL,TYPE_INT,TYPE_STRING: return true
++		TYPE_FLOAT: return is_finite(value)
++		TYPE_VECTOR2: return value.is_finite()
++		TYPE_VECTOR2I: return true
++		TYPE_ARRAY,TYPE_PACKED_STRING_ARRAY,TYPE_PACKED_VECTOR2_ARRAY:
++			for item in value:
++				if not _plain(item,depth+1): return false
++			return true
++		TYPE_DICTIONARY:
++			for key in value:
++				if typeof(key) not in [TYPE_STRING,TYPE_STRING_NAME] or not _plain(value[key],depth+1): return false
++			return true
++	return false
++
++func _reject(reason: String) -> Dictionary:
++	return {"ok":false,"reason":reason}
+diff --git a/scripts/tests/m1_host_tick_multilocation_probe.gd b/scripts/tests/m1_host_tick_multilocation_probe.gd
+index def48c927..2ae15291b 100644
+--- a/scripts/tests/m1_host_tick_multilocation_probe.gd
++++ b/scripts/tests/m1_host_tick_multilocation_probe.gd
+@@ -131,6 +131,9 @@ func _run() -> void:
+ 		applied_counts[entry.key] = 0
+ 		var transport: Dictionary = entry.root.get_snapshot_transport_debug_snapshot()
+ 		entry.base = {"reassembled":int(transport.reassembled_snapshot_count), "failures":int(transport.reassembly_failure_count), "expired":int(transport.expired_tick_count), "evicted":int(transport.evicted_tick_count), "stale":int(transport.stale_chunk_count)}
++	for entry: Dictionary in client_roots:
++		entry.root.host_tick_probe_client_apply_usec = 0
++		entry.root.host_tick_probe_enabled = true
+ 	var start_msec: int = Time.get_ticks_msec()
+ 	var start_frames: int = Engine.get_physics_frames()
+ 	var start_ticks: Dictionary = {}
+@@ -139,6 +142,10 @@ func _run() -> void:
+ 	var elapsed: float = float(Time.get_ticks_msec() - start_msec) / 1000.0
+ 	var frames: int = Engine.get_physics_frames() - start_frames
+ 	for entry: Dictionary in host_roots: entry.root.host_tick_probe_enabled = false
++	var client_apply_usec: int = 0
++	for entry: Dictionary in client_roots:
++		entry.root.host_tick_probe_enabled = false
++		client_apply_usec += int(entry.root.host_tick_probe_client_apply_usec)
+ 	# Auswertung
+ 	var per_frame: Dictionary = {}
+ 	var phase_sum: Dictionary = {}
+@@ -174,11 +181,14 @@ func _run() -> void:
+ 		transport_totals.reassembled += int(transport.reassembled_snapshot_count) - entry.base.reassembled
+ 	var sent: int = int(phase_sum.get("snapshots_sent", 0))
+ 	var phases_pct: Dictionary = {}
+-	for key: String in ["raw_build_usec", "visibility_usec", "project_state_usec", "terrain_fog_usec", "serialize_compress_usec", "chunk_send_usec", "vitals_usec"]:
++	for key: String in ["raw_build_usec", "shared_prepare_usec", "visibility_usec", "project_state_usec", "terrain_fog_usec", "serialize_compress_usec", "chunk_send_usec", "vitals_usec"]:
+ 		phases_pct[key] = snappedf(100.0 * float(phase_sum.get(key, 0)) / maxf(float(tick_sum_usec), 1.0), 0.1)
+-	phases_pct["rest_of_tick_pct"] = snappedf(100.0 - float(phases_pct.raw_build_usec + phases_pct.visibility_usec + phases_pct.project_state_usec + phases_pct.terrain_fog_usec + phases_pct.serialize_compress_usec + phases_pct.chunk_send_usec + phases_pct.vitals_usec), 0.1)
++	phases_pct["rest_of_tick_pct"] = snappedf(100.0 - float(phases_pct.raw_build_usec + phases_pct.shared_prepare_usec + phases_pct.visibility_usec + phases_pct.project_state_usec + phases_pct.terrain_fog_usec + phases_pct.serialize_compress_usec + phases_pct.chunk_send_usec + phases_pct.vitals_usec), 0.1)
+ 	var frame_stats: Dictionary = stats_ms(frame_totals)
++	var tick_mean_ms: float = float(tick_sum_usec) / maxf(float(frame_totals.size()), 1.0) / 1000.0
+ 	var result: Dictionary = {
++		"frame_period_ms_mean": snappedf(1000.0 * elapsed / maxf(float(frames), 1.0), 0.01), "host_tick_mean_ms": snappedf(tick_mean_ms, 0.01),
++		"client_apply_ms_per_frame": snappedf(float(client_apply_usec) / 1000.0 / maxf(float(frames), 1.0), 0.01),
+ 		"scenario":scenario, "locations":location_ids.size(), "teams":2 if two_teams else 1, "recipients_per_location":clients.size(), "units_by_location":visible_units,
+ 		"window_s":snappedf(elapsed, 0.01), "physics_frames":frames, "physics_fps":snappedf(float(frames) / elapsed, 0.1), "budget_ms":snappedf(budget_ms, 0.01),
+ 		"host_tick_per_frame_sum": frame_stats, "host_tick_per_root": per_root, "tick_share_of_budget_p95_pct": snappedf(100.0 * float(frame_stats.p95_ms) / budget_ms, 1.0),
+@@ -189,6 +199,8 @@ func _run() -> void:
+ 		"transport_window": transport_totals, "cpu_count": OS.get_processor_count(), "build": "debug" if OS.is_debug_build() else "release",
+ 	}
+ 	result["projection_microbench"] = projection_microbench(host_roots[0].root, "team_alpha")
++	if OS.get_cmdline_user_args().has("equality=1"):
++		result["equality"] = await equality_check(host_roots, ["team_alpha", "team_bravo"] if two_teams else ["team_alpha"])
+ 	print("M1_RESULT ", JSON.stringify(result))
+ 	await finish("", false)
+ 
+@@ -242,3 +254,129 @@ func projection_microbench(host_root: Node, team: String) -> Dictionary:
+ 	timings["raw_bytes"] = bytes.size()
+ 	timings["raw_dict_entries"] = {"units": Array(raw.units).size(), "keys": raw.size()}
+ 	return timings
++
++const LEGACY_PROJECTION = "res://scripts/tests/fixtures/m1_projection_legacy_reference.gd"
++
++## Sichtkontext unveraendert vom Stand vor M1 (Referenz), arbeitet ueber die Root-Eigenschaften.
++func legacy_visibility_context(host_root: Node, raw: Dictionary, team: String) -> Dictionary:
++	var own := PackedStringArray()
++	var known: Dictionary = {}
++	var fireteams: Dictionary = {}
++	var assignments: Dictionary = host_root.get("_peer_fireteam_assignments")
++	for peer_id in assignments:
++		var assigned_team: String = host_root.call("get_peer_team", int(peer_id))
++		if assigned_team.is_empty(): continue
++		for ft in assignments[peer_id]:
++			if fireteams.has(ft) and fireteams[ft] != assigned_team: return {}
++			fireteams[ft] = assigned_team
++	for unit: Dictionary in raw.get("units", []):
++		var id: String = String(unit.get("unit_id", ""))
++		var unit_team: String = String(unit.get("team_id", ""))
++		known[id] = unit_team
++		if unit_team == team: own.append(id)
++		var ft: String = String(unit.get("fireteam_id", ""))
++		if not ft.is_empty():
++			if fireteams.has(ft) and fireteams[ft] != unit_team: return {}
++			fireteams[ft] = unit_team
++	var driver = host_root.get_parent().get_node_or_null("CombatLoopDriver") if host_root.get_parent() != null else null
++	if driver == null or not driver.has_method("get_multiplayer_visible_unit_ids"): return {}
++	var visible := PackedStringArray()
++	for id in driver.call("get_multiplayer_visible_unit_ids", team):
++		if known.has(id) and not visible.has(id): visible.append(id)
++	var crafts: Dictionary = {}
++	for card: Dictionary in raw.get("dropship", {}).get("mission_drop_cards", []):
++		var craft: String = String(card.get("craft_id", ""))
++		var teams: Dictionary = {}
++		for id in Array(card.get("embarked_unit_ids", [])) + [card.get("pilot_unit_id", "")]:
++			if known.has(id): teams[known[id]] = true
++		for ft in card.get("boarded_fireteam_ids", []):
++			if fireteams.has(ft): teams[fireteams[ft]] = true
++		var explicit: String = String(card.get("team_id", ""))
++		if not explicit.is_empty(): teams[explicit] = true
++		if not craft.is_empty() and teams.size() == 1: crafts[craft] = teams.keys()[0]
++	var assets: Dictionary = {}
++	for asset: Dictionary in raw.get("air_asset_status", []):
++		if not String(asset.get("asset_id", "")).is_empty() and not String(asset.get("team_id", "")).is_empty():
++			assets[asset.asset_id] = asset.team_id
++	return {"reference_provenance":"host_raw", "own_unit_ids":own, "visible_unit_ids":visible, "fireteam_team_ids":fireteams, "craft_team_ids":crafts, "asset_team_ids":assets}
++
++## Gleichheitsbeleg: alter Pfad (Referenzprojektion + Referenz-Sichtkontext, je Team vollstaendig) gegen neuen Pfad
++## (einmal vorbereitet, je Team wiederverwendet) am Live-Stand beider Roots; Bytevergleich der serialisierten Team-Snapshots.
++## Dazu A/B-Zeitvergleich beider Pfade im selben Prozess und Zustand (200 Wiederholungen je Pfad, abwechselnd).
++func equality_check(host_roots: Array, teams: Array) -> Dictionary:
++	var legacy = load(LEGACY_PROJECTION).new()
++	var current = load("res://scripts/multiplayer/multiplayer_visible_snapshot_projection.gd").new()
++	var out := {"samples":0, "byte_equal":0, "context_equal":0, "mismatch":0, "independent_copies":true, "tamper_cases":0, "tamper_same_result":0}
++	for _round in 40:
++		await create_timer(0.25).timeout
++		for entry: Dictionary in host_roots:
++			var root_node: Node = entry.root
++			var raw: Dictionary = root_node.call("_build_raw_multiplayer_tick_state")
++			var visibility_shared: Dictionary = root_node.call("_build_multiplayer_visibility_shared", raw)
++			var projection_shared: Dictionary = current.prepare_shared(raw)
++			var new_contexts: Array = []
++			for team: String in teams:
++				var old_context: Dictionary = legacy_visibility_context(root_node, raw, team)
++				var new_context: Dictionary = root_node.call("_get_multiplayer_visibility_context_shared", raw, team, visibility_shared)
++				var old_bytes: PackedByteArray = var_to_bytes(legacy.project_state(raw, team, old_context))
++				var new_bytes: PackedByteArray = var_to_bytes(current.project_state(raw, team, new_context, projection_shared))
++				var unshared_bytes: PackedByteArray = var_to_bytes(current.project_state(raw, team, new_context))
++				out.samples += 1
++				if old_context == new_context and var_to_bytes(old_context) == var_to_bytes(new_context): out.context_equal += 1
++				if old_bytes == new_bytes and new_bytes == unshared_bytes: out.byte_equal += 1
++				else: out.mismatch += 1
++				new_contexts.append(new_context)
++			if new_contexts.size() > 1:
++				for key: String in ["fireteam_team_ids", "craft_team_ids", "asset_team_ids"]:
++					if is_same(new_contexts[0][key], new_contexts[1][key]): out.independent_copies = false
++	var root_node: Node = host_roots[0].root
++	var base_raw: Dictionary = root_node.call("_build_raw_multiplayer_tick_state")
++	var base_context: Dictionary = legacy_visibility_context(root_node, base_raw, "team_alpha")
++	var tampered: Array = []
++	var duplicate_unit: Dictionary = base_raw.duplicate(true)
++	duplicate_unit.units.append(duplicate_unit.units[0].duplicate(true))
++	tampered.append(duplicate_unit)
++	var nan_value: Dictionary = base_raw.duplicate(true)
++	nan_value.units[0]["position"] = Vector2(NAN, 1.0)
++	tampered.append(nan_value)
++	var bad_list: Dictionary = base_raw.duplicate(true)
++	bad_list["contacts"] = [1]
++	tampered.append(bad_list)
++	var bad_schema: Dictionary = base_raw.duplicate(true)
++	bad_schema["schema_version"] = 2
++	tampered.append(bad_schema)
++	var bad_team: Dictionary = base_raw.duplicate(true)
++	bad_team.units[0]["team_id"] = "Team_Alpha"
++	tampered.append(bad_team)
++	var bad_interactions: Dictionary = base_raw.duplicate(true)
++	bad_interactions["mission_interactions"] = {"interaction_states":{"x":1}}
++	tampered.append(bad_interactions)
++	for raw_variant: Dictionary in tampered:
++		var old_result: Dictionary = legacy.project_state(raw_variant, "team_alpha", base_context)
++		var new_result: Dictionary = current.project_state(raw_variant, "team_alpha", base_context, current.prepare_shared(raw_variant))
++		out.tamper_cases += 1
++		if var_to_bytes(old_result) == var_to_bytes(new_result) and not bool(old_result.get("ok", false)): out.tamper_same_result += 1
++		else: print("M1_TAMPER_DIFF old=", old_result.get("reason", "ok"), " new=", new_result.get("reason", "ok"))
++	var other: Dictionary = base_raw.duplicate(true)
++	other.units.append(other.units[0].duplicate(true))
++	var stale_result: Dictionary = current.project_state(other, "team_alpha", base_context, current.prepare_shared(base_raw))
++	out["stale_shared_rejected"] = not bool(stale_result.get("ok", false))
++	# A/B-Zeit je Tick fuer alle Teams dieses Roots (alt: je Team voll; neu: einmal vorbereiten, je Team wiederverwenden).
++	var timing_root: Node = host_roots[0].root
++	var timing_raw: Dictionary = timing_root.call("_build_raw_multiplayer_tick_state")
++	var old_total := 0
++	var new_total := 0
++	var n := 100
++	for _i in n:
++		var t0: int = Time.get_ticks_usec()
++		for team: String in teams:
++			legacy.project_state(timing_raw, team, legacy_visibility_context(timing_root, timing_raw, team))
++		old_total += Time.get_ticks_usec() - t0
++		t0 = Time.get_ticks_usec()
++		var v_shared: Dictionary = timing_root.call("_build_multiplayer_visibility_shared", timing_raw)
++		var p_shared: Dictionary = current.prepare_shared(timing_raw)
++		for team: String in teams:
++			current.project_state(timing_raw, team, timing_root.call("_get_multiplayer_visibility_context_shared", timing_raw, team, v_shared), p_shared)
++		new_total += Time.get_ticks_usec() - t0
++	out["per_root_tick_all_teams_us"] = {"old": snappedf(float(old_total) / n, 0.1), "new": snappedf(float(new_total) / n, 0.1), "teams": teams.size()}
++	return out
