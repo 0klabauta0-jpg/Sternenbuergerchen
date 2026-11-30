@@ -10943,15 +10943,18 @@ func _world_radius_to_3d_radius(radius_world: float) -> float:
 	return maxf((radius_world / half_extent) * _get_3d_cell_size(), 0.35)
 
 
+## O10 Runde 2 (30.11.2026): deutscher Text, nur das Risiko. Die Ankunftszeit steht als Schild neben der Zielmarke des
+## Einsatz-Rahmens (MissionShellHud), nicht mehr über dem Sechseck. Unbekanntes Risiko = kein Schild. Nur Anzeige, keine Regel.
 func _build_waypoint_preview_label(preview: Dictionary) -> String:
-	var risk_state: String = String(preview.get("risk_state", "unknown")).strip_edges().to_upper()
-	var eta_seconds: int = maxi(int(ceil(float(preview.get("eta_seconds_estimate", 0.0)))), 0)
+	var risk_state: String = String(preview.get("risk_state", "unknown")).strip_edges().to_lower()
 	var exposure_count: int = int(preview.get("enemy_exposure_count", 0))
-	if risk_state.is_empty():
-		risk_state = "UNKNOWN"
+	var risk_words := {"safe": "sicher", "risky": "riskant", "suicidal": "sehr gefährlich"}
+	if not risk_words.has(risk_state):
+		return ""
+	var text: String = String(risk_words[risk_state])
 	if exposure_count > 0:
-		return "%s E%d ETA~%ds" % [risk_state, exposure_count, eta_seconds]
-	return "%s ETA~%ds" % [risk_state, eta_seconds]
+		text += " · %d Gegner mit Sicht" % exposure_count
+	return text
 
 
 func _get_waypoint_preview_risk_color(risk_state: String) -> Color:
@@ -15078,6 +15081,10 @@ func _update_unit_status_badge(proxy: Node3D, unit: Node, cached_label: Label3D 
 		label.text = badge_text
 		label.modulate = _get_unit_status_badge_color(unit)
 		label.visible = true
+	# O10 Runde 2: Für Liegende/Verblutende zeigt der Einsatz-Rahmen ein deutsches Schild („Liegt") im Rahmenstil;
+	# das englische 3D-Wort entfällt, das Zeichen über der Figur bleibt.
+	if badge_text in ["DOWN", "BLEEDOUT"]:
+		label.visible = false
 	var badge_color: Color = _get_unit_status_badge_color(unit)
 	var icons_script: GDScript = preload("res://scripts/terrain/unit_feedback_icons.gd")
 	var icon_id: String = String(icons_script.call("icon_id_for_badge", badge_text))

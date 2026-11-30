@@ -188,7 +188,7 @@ func _pruefe_mission(fenster: Vector2i) -> void:
 		var k_rect: Rect2 = karte.get_global_rect()
 		var b_rect: Rect2 = knopf.get_global_rect()
 		_assert(knopf.mouse_filter == Control.MOUSE_FILTER_STOP, v + "Knopf %s fängt Klicks ab" % team)
-		_assert(b_rect.size.is_equal_approx(FUNK_UI.SWITCH_SIZE), v + "Knopf %s hat die Größe %s (%s)" % [team, str(FUNK_UI.SWITCH_SIZE), str(b_rect.size)])
+		_assert(b_rect.size.is_equal_approx(_soll_groesse(knopf)), v + "Knopf %s hat die Größe %s (%s)" % [team, str(_soll_groesse(knopf)), str(b_rect.size)])
 		_assert(k_rect.encloses(b_rect), v + "Knopf %s liegt ganz auf seiner Karte" % team)
 		_assert(b_rect.position.x > k_rect.position.x + k_rect.size.x * 0.5, v + "Knopf %s sitzt rechts in der Kopfzeile" % team)
 		_assert(b_rect.size.x <= 80.0 and b_rect.size.y <= 28.0, v + "Knopf %s ist klein" % team)
@@ -447,7 +447,7 @@ func _pruefe_mission(fenster: Vector2i) -> void:
 	if band_knopf != null and band_knopf.is_visible_in_tree():
 		var bb: Rect2 = band_knopf.get_global_rect()
 		var p_rect: Rect2 = panel.get_global_rect()
-		_assert(p_rect.encloses(bb) and bb.size.is_equal_approx(FUNK_UI.SWITCH_SIZE), v + "Band-Knopf liegt auf der Truppkarte und hat Größe %s (%s, %s)" % [str(FUNK_UI.SWITCH_SIZE), str(bb), str(p_rect)])
+		_assert(p_rect.encloses(bb) and bb.size.is_equal_approx(_soll_groesse(band_knopf)), v + "Band-Knopf liegt auf der Truppkarte und hat Größe %s (%s, %s)" % [str(_soll_groesse(band_knopf)), str(bb), str(p_rect)])
 		_assert(_klickflaeche_gleich_sichtbar(band_knopf), v + "Band-Knopf: Klickfläche = ganzer sichtbarer Knopf")
 		var ueberdeckt_band: PackedStringArray = PackedStringArray()
 		for steuerung in _alle_steuerungen(mission.get_node("TacticalUI")):
@@ -586,6 +586,14 @@ func _symbol_der_karte(karte: Control) -> Label:
 
 ## Die Klickfläche eines Buttons ist sein Rechteck. Sie stimmt mit dem sichtbaren Kasten überein, wenn der Kasten das ganze Rechteck
 ## füllt: keine Randverlängerung, kein Aufsatz, voller Stil in jedem Zustand.
+## O10 Runde 2 (30.11.2026): Der Einsatz-Rahmen zeigt den Funk-Knopf als Zeichen-Knopf 28 x 24 (Funk-Zeichen, Text unsichtbar);
+## Logik, Text und Tooltip bleiben beim Funk-Paket. Ohne Rahmen (oder noch nicht umgestellt) gilt die alte Größe.
+func _soll_groesse(knopf: Button) -> Vector2:
+	if knopf != null and knopf.has_meta("o10_funk_icon_key"):
+		return Vector2(MissionShellHud.ICON_BUTTON, 24.0)
+	return FUNK_UI.SWITCH_SIZE
+
+
 func _klickflaeche_gleich_sichtbar(knopf: Button) -> bool:
 	for zustand in ["normal", "hover", "pressed"]:
 		var kasten := knopf.get_theme_stylebox(zustand) as StyleBoxFlat

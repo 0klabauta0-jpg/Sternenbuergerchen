@@ -119,7 +119,9 @@ func _check_states(scene: Node, controller: Node, selector: OptionButton, prefix
 		var delete := scene.get_node(GRID + "/DeleteOrderButton") as Button
 		_check(not delete.disabled and bool(delete.get_meta("native_a5_selected", false)), prefix + "focused delete action retains its real highlight")
 		var sort := scene.get_node(GRID + "/SortCommandMatrixButton") as Button
-		_check(bool(sort.get_meta("native_a5_selected", false)), prefix + "available team arrangement preserves the source affordance")
+		# O10 Runde 2 (30.11.2026): „Ordnen möglich" ist keine Auswahl – die Kachel bleibt im normalen Stil (kein Amber-Rand),
+		# sie ist aber benutzbar (Bildkritik: heller Sonderrand ohne Bedeutung).
+		_check(not sort.disabled and not bool(sort.get_meta("native_a5_selected", true)), prefix + "available team arrangement stays usable in the normal tile style")
 		var feedback := scene.get_node("TacticalUI/A5TargetOrderPanel/Contents/Feedback") as Label
 		for raw in ["FIRE HOLD REQUEST (1)", "FIRE HOLD REJECT (1)", "FIRE HOLD TIMEOUT (1)"]:
 			HUD.refresh(controller, {"fire_rule": "free", "fire_rule_enabled": true, "feedback": raw, "visible": true})

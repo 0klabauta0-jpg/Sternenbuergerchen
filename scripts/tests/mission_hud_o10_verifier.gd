@@ -43,7 +43,9 @@ func _frames(count: int) -> void:
 
 func _check_mission(window_size: Vector2i, deep: bool) -> void:
 	root.size = window_size
-	RAIL.shared_collapsed = true
+	# Runde 2: Die Basis darf ausgeklappt sein – der Einsatz startet trotzdem eingeklappt und lässt den Basis-Zustand in Ruhe.
+	UiShellRail.shared_collapsed = false
+	MissionShellHud.mission_rail_collapsed = true
 	var scene: Node = MISSION_SCENE.instantiate()
 	root.add_child(scene)
 	await _frames(20)
@@ -67,7 +69,8 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 	_check(is_equal_approx(header_rect.position.y, 0.0) and absf(header_rect.size.y - float(HEADER.HEIGHT)) <= 1.0 and absf(header_rect.size.x - viewport_rect.size.x) <= 1.0, p + "Kopfzeile oben, volle Breite, %d hoch (%s)" % [HEADER.HEIGHT, header_rect])
 	_check(String(header.call("path_text")).begins_with("Einsatz"), p + "Kopfzeile nennt den Ort: " + String(header.call("path_text")))
 	var rail_rect := rail.get_global_rect()
-	_check(absf(rail_rect.size.x - float(RAIL.WIDTH_COLLAPSED)) <= 1.0 and absf(rail_rect.position.y - float(HEADER.HEIGHT)) <= 1.0, p + "Leiste eingeklappt 48 breit unter der Kopfzeile (%s)" % rail_rect)
+	_check(absf(rail_rect.size.x - float(RAIL.WIDTH_COLLAPSED)) <= 1.0 and absf(rail_rect.position.y - float(HEADER.HEIGHT)) <= 1.0, p + "Leiste im Einsatz eingeklappt 48 breit unter der Kopfzeile (%s)" % rail_rect)
+	_check(not RAIL.shared_collapsed, p + "Leistenzustand der Basis bleibt unberührt (ausgeklappt)")
 	var band := scene.get_node("TacticalUI/BottomDock") as Control
 	_check(rail_rect.end.y <= band.get_global_rect().position.y + 1.0, p + "Leiste endet über dem Befehlsband")
 	_check(Array(rail.call("entry_ids")) == ["base", "fob", "mission"] and String(rail.call("active_id")) == "mission", p + "Leiste: Heimatbasis, FOB, Einsatz (aktiv)")
@@ -105,8 +108,24 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 		_check(cap != null and cap.is_visible_in_tree() and cap.text == wanted and not wanted.is_empty(), p + "%s trägt die Tastenkappe '%s'" % [name, wanted])
 		if cap != null and button != null:
 			caps += 1
-			_check(button.get_global_rect().grow(8.0).encloses(cap.get_global_rect()), p + name + ": Kappe sitzt an der Kachel")
+			var cap_rect := cap.get_global_rect()
+			var tile_rect := button.get_global_rect()
+			_check(tile_rect.encloses(cap_rect), p + name + ": Kappe liegt in der Kachel")
+			_check(cap_rect.size.x >= A5.KEY_CAP_MIN.x and cap_rect.size.y >= A5.KEY_CAP_MIN.y, p + name + ": Kappe mindestens 20 x 18 (%s)" % cap_rect.size)
 			_check(cap.get_theme_font_size("font_size") >= UiTokens.FONT_14, p + name + ": Kappe in Schrift >= 14")
+			if button.icon != null and button.icon_alignment == HORIZONTAL_ALIGNMENT_LEFT:
+				var icon_right: float = tile_rect.position.x + 4.0 + float(button.get_theme_constant("icon_max_width"))
+				_check(cap_rect.position.x >= icon_right, p + name + ": Kappe liegt nicht über dem Zeichen (%.0f >= %.0f)" % [cap_rect.position.x, icon_right])
+	# Reihenfolge der ersten Reihe nach Tasten: 1 Bewegen, 2 Halten, 3 Flanke, 4 Nehmen, G Plan ausführen.
+	var previous_x := -1.0
+	var keys_ordered := true
+	for name in ["MoveButton", "HoldButton", "FlankButton", "TakeButton", "GoCommandMatrixButton"]:
+		var tile := grid.get_node(NodePath(name)) as Control
+		keys_ordered = keys_ordered and tile.get_global_rect().position.x > previous_x
+		previous_x = tile.get_global_rect().position.x
+	_check(keys_ordered, p + "Kacheln nach Tasten geordnet (1, 2, 3, 4, G)")
+	var sort_box := (grid.get_node("SortCommandMatrixButton") as Button).get_theme_stylebox("normal") as StyleBoxFlat
+	_check(sort_box != null and sort_box.border_color != UiTokens.AMBER, p + "Ordnen im normalen Kachelstil (kein heller Sonderrand)")
 	for name in A5.FIRST + A5.SECOND:
 		if not A5.KEY_ACTIONS.has(name):
 			var button := grid.get_node_or_null(NodePath(String(name))) as Button
@@ -165,6 +184,11 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 			_check(String(wounded.get_vital_state()) == "down" and bool(state.down), p + "Verwundeter liegt (Testaufbau)")
 			_check(lying >= 0.0 and absf(float(state.bleed) - (1.0 - lying / last)) <= 0.01, p + "Verblutungsring = Rest bis zur letzten Stufe der Regel (%.2f, %.0f s von %.0f s)" % [float(state.bleed), lying, last])
 			_check(PackedFloat32Array(state.marks).size() == stages.size(), p + "Stufen der Regel als Marken auf dem Ring")
+			await create_timer(0.3).timeout
+			var down_texts: Array = []
+			for mark in Array(Dictionary(shell.call("situation_snapshot")).down_marks):
+				down_texts.append(String(mark.text))
+			_check(down_texts.has("Liegt"), p + "Liegender bekommt das deutsche Schild „Liegt\" (%s)" % str(down_texts))
 	# --- Weglinie und Zielmarke
 	if deep:
 		var anchor: Node2D = controller.call("_get_selection_anchor_for_fireteam", team_id) as Node2D
@@ -175,6 +199,7 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 			var snapshot: Dictionary = shell.call("situation_snapshot")
 			_check(ordered and PackedVector2Array(snapshot.path).size() >= 2, p + "Befehl zeichnet die Weglinie (%d Punkte)" % PackedVector2Array(snapshot.path).size())
 			_check(Vector2(snapshot.target).is_finite(), p + "Befehl setzt die Zielmarke")
+			_check(float(snapshot.target_size) >= 32.0, p + "Zielmarke mindestens 32 px")
 			var view: Node = scene.get_node_or_null("Primary3DView")
 			if view != null and view.has_method("focus_world_position"):
 				view.call("focus_world_position", anchor.global_position + Vector2(-2400.0, -1400.0))
@@ -183,6 +208,23 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 				snapshot = shell.call("situation_snapshot")
 				var arrows: Array = snapshot.arrows
 				_check(not arrows.is_empty(), p + "Trupp außerhalb der Sicht bekommt einen Randpfeil (%d)" % arrows.size())
+				var map_area: Rect2 = snapshot.map_rect
+				var panels: Array[Rect2] = []
+				for path in ["TacticalUI/TacticalEventLogPanel", "TacticalUI/FireteamMiniPanel", TEAM_PATH, "TacticalUI/MissionIdentityPanel", "TacticalUI/MissionDropshipPanel"]:
+					var panel := scene.get_node_or_null(path) as Control
+					if panel != null and panel.is_visible_in_tree():
+						panels.append(panel.get_global_rect())
+				for arrow in arrows:
+					var arrow_rect: Rect2 = arrow.get("arrow_rect", Rect2())
+					var chip_rect: Rect2 = arrow.get("chip_rect", Rect2())
+					_check(map_area.encloses(arrow_rect) and map_area.encloses(chip_rect), p + "Randpfeil %s und Schild liegen in der Kartenfläche (%s, %s)" % [arrow.label, arrow_rect, chip_rect])
+					var hidden := false
+					for panel_rect in panels:
+						hidden = hidden or panel_rect.intersects(arrow_rect) or panel_rect.intersects(chip_rect)
+					_check(not hidden, p + "Randpfeil %s liegt nicht unter einer Karte (z. B. Protokoll)" % arrow.label)
+					_check(arrow_rect.size.x >= 24.0, p + "Randpfeil ist ein 24-px-Zeichen")
+					_check(String(arrow.text).begins_with(String(arrow.label)) and String(arrow.text).ends_with(" m"), p + "Schild nennt Name und Entfernung: " + String(arrow.text))
+					_check(Color(arrow.color) == (UiTokens.AMBER if arrow.kind == "target" else UiTokens.TEAL), p + "Farbe: Teal für Trupps, Amber nur fürs Ziel")
 				view.call("focus_world_position", anchor.global_position)
 				await _frames(4)
 	# --- Meldungen in drei Stufen
@@ -211,8 +253,18 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 		if tiers.has("info") and tiers.has("gefahr"):
 			var info_label := (tiers.info as Node).find_child("Text", true, false) as Label
 			var danger_label := (tiers.gefahr as Node).find_child("Text", true, false) as Label
-			_check(info_label.get_theme_color("font_color") == UiTokens.TEXT_MUTED, p + "Info in TEXT_MUTED")
-			_check(danger_label.get_theme_color("font_color") == UiTokens.RED and danger_label.get_theme_font_size("font_size") >= UiTokens.FONT_16, p + "Gefahr in RED ab 16 px")
+			# Runde 2: Stufen klar getrennt – Info ohne Rand, gedämpft, 14; Wichtig Rand LINE, TEXT; Gefahr Rand RED 2 px, Text TEXT, rotes Zeichen.
+			var info_box := (tiers.info as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+			var danger_box := (tiers.gefahr as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+			_check(info_label.get_theme_color("font_color") == UiTokens.TEXT_MUTED and info_label.get_theme_font_size("font_size") == UiTokens.FONT_14 and info_box.border_width_left == 0, p + "Info: ohne Rand, TEXT_MUTED, 14")
+			_check(danger_label.get_theme_color("font_color") == UiTokens.TEXT and danger_label.get_theme_font_size("font_size") >= UiTokens.FONT_16, p + "Gefahr: Text TEXT (nicht rot auf rot), ab 16 px")
+			_check(danger_box.border_color == UiTokens.RED and danger_box.border_width_left == 2, p + "Gefahr: Rand RED 2 px")
+			var warn := (tiers.gefahr as Node).find_children("*", "TextureRect", true, false)
+			_check(not warn.is_empty() and (warn[0] as TextureRect).modulate == UiTokens.RED, p + "Gefahr: rotes Warnzeichen")
+			if tiers.has("wichtig"):
+				var important_box := (tiers.wichtig as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+				_check(important_box.border_color == UiTokens.LINE and important_box.border_width_left == 1, p + "Wichtig: Rand LINE")
+			_check(toasts.size.x <= 360.0 and toasts.get_global_rect().position.y < float(HEADER.HEIGHT) + 140.0, p + "Meldungsstapel oben rechts, höchstens 360 breit (%s)" % toasts.get_global_rect())
 			var close := (tiers.gefahr as Node).find_child("Bestaetigen", true, false) as Button
 			_check(close != null, p + "Gefahr hat einen Bestätigen-Knopf")
 			_check((tiers.info as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, p + "Info-Meldung fängt keine Klicks")
@@ -247,6 +299,26 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 		if placed and not viewport_rect.grow(1.0).encloses(rect):
 			outside.append("%s %s" % [control.name, rect])
 	_check(too_narrow.is_empty(), p + "Knöpfe mindestens so breit wie ihr Text: " + ", ".join(too_narrow))
+	# Runde 2: Schrift >= 14 und keine englischen Reste in sichtbaren Texten der Einsatz-Oberfläche (unsichtbare Texte – Schrift
+	# durchsichtig, z. B. der Funk-Knopf als Zeichen – zählen nicht).
+	var small: PackedStringArray = []
+	var english: PackedStringArray = []
+	var english_words := RegEx.create_from_string("\\b(UNKNOWN|ETA|DOWN|BLEEDOUT|All)\\b")
+	for node in layer.find_children("*", "Control", true, false):
+		var control := node as Control
+		if not control.is_visible_in_tree() or not (control is Label or control is Button):
+			continue
+		var text: String = String(control.get("text")).strip_edges()
+		if text.is_empty() or control.get_theme_color("font_color").a < 0.1:
+			continue
+		if control.get_theme_font_size("font_size") < UiTokens.FONT_14:
+			small.append("%s=%d '%s'" % [control.name, control.get_theme_font_size("font_size"), text.left(20)])
+		if english_words.search(text) != null:
+			english.append("%s '%s'" % [control.name, text.left(30)])
+	_check(small.is_empty(), p + "sichtbare Schrift >= 14: " + ", ".join(small.slice(0, 12)))
+	_check(english.is_empty(), p + "keine englischen Reste: " + ", ".join(english.slice(0, 8)))
+	var funk := team.get_node_or_null("A5FunkSwitch") as Button
+	_check(funk != null and funk.icon != null and absf(funk.size.x - SHELL.ICON_BUTTON) <= 1.0, p + "Funk an der Truppkarte als Zeichen-Knopf")
 	_check(outside.is_empty(), p + "nichts ragt aus dem Bild: " + ", ".join(outside.slice(0, 6)))
 	var map_rect: Rect2 = shell.call("map_rect")
 	var probe := map_rect.get_center()

@@ -18,15 +18,16 @@ func _ready() -> void:
 	layer=110
 	_hint=Label.new(); _hint.name="WorldContextHint"; _hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_hint.add_theme_font_size_override("font_size",16)
-	var style: StyleBoxFlat = TACTICAL_UI_THEME.new_box(Color(.03,.09,.12,.94), Color(.15,.65,.7), 1, Vector4(8.0, 5.0, 8.0, 5.0), UiTokens.RADIUS)
-	_hint.add_theme_stylebox_override("normal",style); add_child(_hint); _hint.hide()
+	# O10 Runde 2: Hinweis und Auftragskarte im Rahmenstil (Fläche SURFACE_1, Rand LINE, Schrift TEXT, FONT_16).
+	var style: StyleBoxFlat = TACTICAL_UI_THEME.new_shadow_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_8, UiTokens.SPACE_12, UiTokens.SPACE_8), UiTokens.RADIUS, 8, 2, 0.35)
+	_hint.add_theme_stylebox_override("normal",style); _hint.add_theme_color_override("font_color", UiTokens.TEXT); add_child(_hint); _hint.hide()
 	_objective_panel=PanelContainer.new(); _objective_panel.name="SatelliteDataFeedback"
 	_objective_panel.add_theme_stylebox_override("panel",style)
 	add_child(_objective_panel)
-	var column:=VBoxContainer.new();_objective_panel.add_child(column)
-	_objective_text=Label.new();_objective_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;_objective_text.custom_minimum_size.x=330;_objective_text.add_theme_font_size_override("font_size",18);column.add_child(_objective_text)
-	_objective_progress=ProgressBar.new();_objective_progress.custom_minimum_size.y=12;_objective_progress.show_percentage=false;column.add_child(_objective_progress)
-	_objective_action=Button.new();_objective_action.text="Daten sichern vorbereiten";_objective_action.custom_minimum_size.y=34;_objective_action.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS;column.add_child(_objective_action)
+	var column:=VBoxContainer.new();column.add_theme_constant_override("separation", UiTokens.SPACE_8);_objective_panel.add_child(column)
+	_objective_text=Label.new();_objective_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;_objective_text.custom_minimum_size.x=330;_objective_text.add_theme_font_size_override("font_size",UiTokens.FONT_16);_objective_text.add_theme_font_override("font", UiTokens.font_body());_objective_text.add_theme_color_override("font_color", UiTokens.TEXT);column.add_child(_objective_text)
+	_objective_progress=ProgressBar.new();_objective_progress.custom_minimum_size.y=8;_objective_progress.show_percentage=false;_objective_progress.add_theme_stylebox_override("background", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP));_objective_progress.add_theme_stylebox_override("fill", TACTICAL_UI_THEME.new_box(UiTokens.TEAL, UiTokens.TEAL, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP));column.add_child(_objective_progress)
+	_objective_action=Button.new();_objective_action.text="Daten sichern vorbereiten";_objective_action.custom_minimum_size.y=UiTokens.H_NORMAL;_objective_action.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS;UiShellStyle.style_button(_objective_action, UiTokens.SURFACE_2, UiTokens.LINE);column.add_child(_objective_action)
 	_objective_action.pressed.connect(func(): queue_interaction("satellite_data"))
 	_objective_panel.hide()
 func _process(delta: float) -> void:

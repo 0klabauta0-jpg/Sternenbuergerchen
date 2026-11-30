@@ -10,7 +10,8 @@ const TARGET_ICON := preload("res://Assets/curated/kenney/tactical_icons/target_
 const BASE := "../TacticalUI/BottomDock/BottomMargin/BottomRow/"
 const GRID := BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid"
 const INFO := BASE + "FireteamPanel/FireteamMargin/FireteamVBox/FireteamBodyRow/FireteamInfoScroll/FireteamInfoVBox"
-const FIRST: PackedStringArray = ["MoveButton", "TakeButton", "HoldButton", "FlankButton", "GoCommandMatrixButton"]
+# O10 Runde 2: erste Reihe nach Tasten geordnet (1 Bewegen, 2 Halten, 3 Flanke, 4 Nehmen, G Plan ausführen).
+const FIRST: PackedStringArray = ["MoveButton", "HoldButton", "FlankButton", "TakeButton", "GoCommandMatrixButton"]
 const SECOND: PackedStringArray = ["TargetButton", "ClearTargetButton", "DeleteOrderButton", "SortCommandMatrixButton"]
 const RULES: PackedStringArray = ["FireRuleHoldButton", "FireRuleReturnButton", "FireRuleFreeButton", "FireRuleSuppressButton"]
 const RULE_LABELS := {"FireRuleHoldButton": "FH", "FireRuleReturnButton": "AF", "FireRuleFreeButton": "FF", "FireRuleSuppressButton": "UN"}
@@ -32,6 +33,10 @@ const STROKE_ICON_IDS := {"MoveButton": "bewegen", "TakeButton": "nehmen", "Hold
 ## Kachel -> Eingabe-Aktion (project.godot). Ziel und Leeren haben keine Taste und darum keine Kappe.
 const KEY_ACTIONS := {"MoveButton": "tactical_issue_move", "TakeButton": "tactical_issue_take", "HoldButton": "tactical_issue_defend", "FlankButton": "tactical_issue_flank", "GoCommandMatrixButton": "tactical_execute_orders", "DeleteOrderButton": "tactical_delete_order", "SortCommandMatrixButton": "tactical_sort_fireteam"}
 const KEY_WORDS := {"Delete": "Entf", "Escape": "Esc", "Space": "Leer", "Enter": "Enter", "Tab": "Tab"}
+## Zeichen-Knöpfe der Truppkarten-Kopfzeile (O10 Runde 2).
+const ICON_BUTTON := 28.0
+## Tastenkappe: Mindestgröße (O10 Runde 2).
+const KEY_CAP_MIN := Vector2(20, 18)
 
 
 static func configure(controller: Node, state: Dictionary = {}) -> void:
@@ -109,7 +114,7 @@ static func configure(controller: Node, state: Dictionary = {}) -> void:
 	grid.columns = 5
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grid.set_meta("native_a5_layout", true)
-	grid.set_meta("command_hierarchy_order", PackedStringArray(["move", "take", "defend", "flank", "go_plan", "engage", "clear_target", "delete_order", "sort_fireteam"]))
+	grid.set_meta("command_hierarchy_order", PackedStringArray(["move", "defend", "flank", "take", "go_plan", "engage", "clear_target", "delete_order", "sort_fireteam"]))
 	var context_buttons: Array[Button] = []
 	for child in grid.get_children():
 		var button := child as Button
@@ -146,7 +151,7 @@ static func configure(controller: Node, state: Dictionary = {}) -> void:
 	_place_context_tool(controller, "WaypointEraseButton", _context_tool_rect(layout, 1), false)
 	var all_button := controller.get_node_or_null(BASE + "FireteamPanel/FireteamMargin/FireteamVBox/FireteamHeaderRow/AllFireteamsButton") as Button
 	if all_button != null:
-		_place(all_button, Rect2(Vector2(team.position + Vector2i(team.size.x - 64, 8)), Vector2(52, 24)))
+		_place(all_button, Rect2(Vector2(team.position) + Vector2(team.size.x - 8 - ICON_BUTTON, 8), Vector2(ICON_BUTTON, 24)))
 	var stance_panel := controller.get_node_or_null(INFO + "/TacticalStancePanel") as Control
 	if stance_panel != null:
 		stance_panel.clip_contents = false
@@ -300,7 +305,8 @@ static func _present_primary_action(button: Button, state: Dictionary) -> void:
 	if name == "DeleteOrderButton":
 		selected = bool(state.get("delete_active", false))
 	elif name == "SortCommandMatrixButton":
-		selected = bool(state.get("sort_active", false))
+		# „sort_active" heißt nur „Ordnen ist möglich", nicht „gewählt": normaler Kachelstil ohne Amber-Rand (O10 Runde 2).
+		selected = false
 	# Schrift mindestens FONT_14 in der Kachelgröße des Spiels (64, logisch immer 1920x1080). Die kleine 52er-Stufe des Vertrags
 	# (echte Bildhöhe unter 900, nur in Prüfern) behält ihre alte Größe, sonst passt „ausführen" nicht in das Quadrat.
 	var action_font: int = int(button.get_meta("native_a5_action_font", 12))
@@ -326,15 +332,24 @@ static func _present_primary_action(button: Button, state: Dictionary) -> void:
 			icon = ICONS.get_icon(ICON_IDS[name])
 		if button.icon != icon:
 			button.icon = icon
+	# O10 Runde 2: oben eine Zeile „Zeichen links · Tastenkappe rechts", darunter das Wort über die ganze Breite. So liegt die Kappe
+	# nie über dem Zeichen. „Plan ausführen": links sitzt der vorhandene Planmodus-Schalter, das Zeichen steht darum mittig.
+	# Die Kachel behält ihr Knopf-Zeichen (mittig, wie bisher – Godot rechnet ein links stehendes Zeichen sonst in die Breite und
+	# sprengt das Quadrat); bei den normalen Kacheln wird es durchsichtig gezeichnet und als eigenes Bild links oben gezeigt.
+	var go_tile := name == "GoCommandMatrixButton"
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	button.expand_icon = true
-	var icon_width: int = maxi(12, roundi(edge * 0.22)) if name == "GoCommandMatrixButton" else maxi(20, roundi(edge * 0.34))
+	var icon_width: int = maxi(12, roundi(edge * 0.22)) if go_tile else maxi(18, roundi(edge * 0.3))
 	if button.get_theme_constant("icon_max_width") != icon_width:
 		button.add_theme_constant_override("icon_max_width", icon_width)
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.clip_text = false
+	if not go_tile:
+		_ensure_tile_icon(button, icon_width)
 	_ensure_key_cap(button)
+	if go_tile:
+		_style_plan_mode_switch(button)
 
 
 static func _present_fire_rule(button: Button, state: Dictionary) -> void:
@@ -683,7 +698,7 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	THEME.style_section_heading(identity, font_size + 2)
 	identity.max_lines_visible = 1
 	identity.add_theme_color_override("font_color", THEME.COLOR_BORDER_SELECTED)
-	_place(identity, Rect2(rect.position + Vector2(10, 8), Vector2(rect.size.x - 196, 26)))
+	_place(identity, Rect2(rect.position + Vector2(10, 8), Vector2(rect.size.x - 20 - 3 * (ICON_BUTTON + 4), 26)))
 	var summary := _ensure_label(team, "A5TeamSummary", font_size - 1)
 	summary.max_lines_visible = 1
 	_place(summary, Rect2(params.position + Vector2(8, inset), Vector2(336, 24)))
@@ -698,23 +713,30 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	var selector := team.get_node("A5FireRuleSelector") as OptionButton
 	selector.add_theme_font_size_override("font_size", font_size)
 	_place(selector, Rect2(params.position + Vector2(100, inset + 82), Vector2(244, 28)))
+	# O10 Runde 2: Kopfzeile von rechts als Zeichen-Knöpfe 28 x 24 mit Tooltip statt gequetschter Wörter:
+	# „Alle Trupps" (squad) | Details (details) | Funk (funk; Darstellung über MissionShellHud.style_funk_switch).
 	var details := team.get_node("A5DetailsButton") as Button
-	details.add_theme_font_size_override("font_size", font_size - 1)
-	# Kopfzeile von rechts: „Alle“ (52) | „Details“ (56) | Funk-Knopf (54), je 4 px Abstand.
-	_place(details, Rect2(rect.position + Vector2(rect.size.x - 124, 8), Vector2(56, 24)))
-	# Funk Paket 5: Knopf (An, Minimiert, Aus für den ausgewählten Trupp) ganz rechts in der Kopfzeile, frei neben „Details“.
+	_style_icon_button(details, "details")
+	_place(details, Rect2(rect.position + Vector2(rect.size.x - 8 - 2 * ICON_BUTTON - 4, 8), Vector2(ICON_BUTTON, 24)))
 	var funk_switch := team.get_node_or_null(FUNK_UI.SWITCH_NAME) as Button
 	if funk_switch != null:
-		_place(funk_switch, Rect2(rect.position + Vector2(rect.size.x - 182.0, 8), FUNK_UI.SWITCH_SIZE))
+		SHELL_HUD.style_funk_switch(funk_switch)
+		_place(funk_switch, Rect2(rect.position + Vector2(rect.size.x - 8 - 3 * ICON_BUTTON - 8, 8), Vector2(ICON_BUTTON, 24)))
 	var all := controller.get_node_or_null(BASE + "FireteamPanel/FireteamMargin/FireteamVBox/FireteamHeaderRow/AllFireteamsButton") as Button
 	if all != null:
-		all.add_theme_font_size_override("font_size", font_size - 1)
+		_style_icon_button(all, "squad")
+		all.tooltip_text = "Alle Trupps auswählen"
 	var portraits:=team.get_node("A5TeamPortraits") as HBoxContainer
 	_place(portraits,Rect2(rect.position+Vector2(10,36),Vector2(rect.size.x-20,metrics.portrait_height)))
 	var board:=team.get_node("A5TeamBoard") as Button
 	board.add_theme_font_size_override("font_size",font_size)
 	_place(board,Rect2(params.position+Vector2(360,inset+30),Vector2(104,28)))
 	var status:=team.get_node("A5BoardStatus") as Label
+	# Runde 2: Schrift 14 statt 13 – höchstens zwei Zeilen, damit der Text im Feld bleibt (ganzer Satz im Tooltip).
+	status.max_lines_visible = 2
+	status.clip_text = true
+	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status.tooltip_text = status.text
 	_place(status,Rect2(params.position+Vector2(360,inset+66),Vector2(160,36)))
 	team.mouse_filter = Control.MOUSE_FILTER_STOP
 	THEME.style_card(team, true)
@@ -753,7 +775,8 @@ static func _style_protocol(controller: Node, metrics: Dictionary) -> void:
 	var panel := controller.get_node_or_null("../TacticalUI/TacticalEventLogPanel") as Control
 	if panel == null:
 		return
-	var font_size: int = int(metrics.body_font_size)
+	# O10 Runde 2: Protokollschrift nie unter FONT_14 (auch in der kleinen Vertragsstufe).
+	var font_size: int = maxi(UiTokens.FONT_14 + 1, int(metrics.body_font_size))
 	for name in ["EventLogHeaderLabel", "EventLogCountLabel", "EventLogSelectedFilterButton"]:
 		var control := panel.get_node_or_null("EventLogMargin/EventLogVBox/EventLogHeader/" + name) as Control
 		if control != null and control.get_theme_font_size("font_size") != font_size - 1:
@@ -775,7 +798,7 @@ static func _ensure_team_controls(controller: Node, team: PanelContainer, layer:
 	if team.get_node_or_null("A5TeamPortraits") == null:
 		var portraits:=HBoxContainer.new();portraits.name="A5TeamPortraits";portraits.add_theme_constant_override("separation",4);team.add_child(portraits)
 		var board:=Button.new();board.name="A5TeamBoard";board.text="Aufsitzen";board.pressed.connect(Callable(controller,"request_selected_team_boarding"));team.add_child(board);THEME.style_command_button(board)
-		var status:=Label.new();status.name="A5BoardStatus";status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.add_theme_font_size_override("font_size",13);team.add_child(status)
+		var status:=Label.new();status.name="A5BoardStatus";status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.add_theme_font_size_override("font_size",UiTokens.FONT_14);team.add_child(status)
 	if team.get_node_or_null("A5FireRuleSelector") == null:
 		var selector := OptionButton.new()
 		selector.name = "A5FireRuleSelector"
@@ -1073,7 +1096,9 @@ static func _place_context_tool(controller: Node, name: String, rect: Rect2, int
 	var button := controller.get_node_or_null(GRID + "/" + name) as Button
 	if button == null:
 		return
-	button.visible = (not String(button.get_meta("mission_interaction_type", "")).is_empty()) if interaction else not button.disabled
+	# O10 Runde 2: Auch der Bedien-Knopf (z. B. „COMPUTER") zeigt sich nur, wenn er gerade benutzbar ist; gesperrt war er ein
+	# leerer grauer Balken. Der Weg bleibt der Marker-Linksklick auf der Karte; der Knopf behält Befehl und Sperrgrund.
+	button.visible = (not String(button.get_meta("mission_interaction_type", "")).is_empty() and not button.disabled) if interaction else not button.disabled
 	if not button.visible:
 		return
 	if _button_style_dirty(button, false, UiTokens.FONT_14):
@@ -1152,13 +1177,75 @@ static func _ensure_key_cap(button: Button) -> void:
 	if not cap.visible:
 		cap.visible = true
 	var minimum := cap.get_combined_minimum_size()
-	var cap_size := Vector2(maxf(16.0, minimum.x), maxf(16.0, minimum.y))
+	var cap_size := Vector2(maxf(KEY_CAP_MIN.x, minimum.x), maxf(KEY_CAP_MIN.y, minimum.y))
 	var edge := float(button.get_meta("native_a5_action_edge", 52))
-	# Kappe sitzt halb auf der oberen Kante (wie ein Abzeichen), damit sie das Zeichen der Kachel nicht verdeckt.
-	var place := Vector2(edge - cap_size.x - 2.0, -6.0)
+	# Runde 2: Kappe IN der Kachel, oben rechts in der Zeile des (links stehenden) Zeichens – nicht über dem Zeichen, nicht über
+	# dem Wort. Unten neben dem Wort war kein Platz: „Bewegen"/„Löschen" füllen in 14 px die Kachelbreite.
+	var place := Vector2(edge - cap_size.x - 3.0, 3.0)
 	if cap.position != place or cap.size != cap_size:
 		cap.position = place
 		cap.size = cap_size
+
+
+## Zeichen der Kachel als eigenes Bild links oben (O10 Runde 2): so ist rechts daneben Platz für die Tastenkappe.
+## Das Knopf-Zeichen bleibt gesetzt (Befehlsknopf unverändert), wird aber durchsichtig gezeichnet.
+static func _ensure_tile_icon(button: Button, icon_width: int) -> void:
+	var image := button.get_node_or_null("A5TileIcon") as TextureRect
+	if image == null:
+		image = TextureRect.new()
+		image.name = "A5TileIcon"
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		button.add_child(image)
+	if image.texture != button.icon:
+		image.texture = button.icon
+	var place := Rect2(4, 4, icon_width, icon_width)
+	if image.position != place.position or image.size != place.size:
+		image.position = place.position
+		image.size = place.size
+	var color: Color = UiTokens.TEXT_DISABLED if button.disabled else UiTokens.TEXT
+	if image.modulate != color:
+		image.modulate = color
+	var clear := Color(UiTokens.INK, 0.0)
+	if button.get_theme_color("icon_normal_color") != clear:
+		for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color", "icon_disabled_color"]:
+			button.add_theme_color_override(color_name, clear)
+
+
+## Zeichen-Knopf (Truppkarten-Kopfzeile): Strichzeichen 16 px, Wort nur als Tooltip.
+static func _style_icon_button(button: Button, icon_id: String) -> void:
+	if button == null or String(button.get_meta("o10_icon_button", "")) == icon_id:
+		return
+	button.set_meta("o10_icon_button", icon_id)
+	if button.tooltip_text.strip_edges().is_empty():
+		button.tooltip_text = button.text
+	button.text = ""
+	STYLE.style_button(button, UiTokens.SURFACE_1, UiTokens.LINE, Vector4.ZERO)
+	button.icon = SHELL_ICONS.get_icon(icon_id)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.expand_icon = false
+	button.add_theme_constant_override("icon_max_width", 16)
+	for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+		button.add_theme_color_override(color_name, UiTokens.TEXT)
+
+
+## Planmodus-Schalter des Controllers (CheckButton in „Plan ausführen"): gleiche Funktion, Darstellung als Strichzeichen
+## (schalter_an / schalter_aus) statt des alten Schalter-Bildes.
+static func _style_plan_mode_switch(go: Button) -> void:
+	var switch := go.get_node_or_null("PlanModeSwitch") as CheckButton
+	if switch == null or bool(switch.get_meta("o10_switch_styled", false)):
+		return
+	switch.set_meta("o10_switch_styled", true)
+	var on: Texture2D = SHELL_ICONS.get_icon("schalter_an")
+	var off: Texture2D = SHELL_ICONS.get_icon("schalter_aus")
+	if on == null or off == null:
+		return
+	for state in ["checked", "checked_mirrored", "checked_disabled", "checked_disabled_mirrored"]:
+		switch.add_theme_icon_override(state, on)
+	for state in ["unchecked", "unchecked_mirrored", "unchecked_disabled", "unchecked_disabled_mirrored"]:
+		switch.add_theme_icon_override(state, off)
+	switch.self_modulate = UiTokens.INK
 
 
 ## Gewählter Trupp (O5d): Karte im Rahmenstil (Tafel SURFACE_1, Rand LINE). Die amberfarbenen Eckwinkel setzt der
