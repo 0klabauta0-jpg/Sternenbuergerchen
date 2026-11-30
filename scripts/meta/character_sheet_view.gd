@@ -219,27 +219,11 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 	_add_value_section(behavior, "VERHALTENSPROFIL:", Array(model.get("behavior_rows", [])), profile, options)
 	var vehicles:=_add_foldout(values,"vehicles","Fahrzeuge")
 	_add_value_rows(vehicles,Array(model.get("platform_rows",[])),profile,options)
-	var why := _add_foldout(sheet, "suitability", "Alle Eignungen & genaue Herleitung", bool(options.get("expand_details", false)) and not o7)
-	_add_derivation_tree(why,model,profile,options)
+	# O7 Korrektur 2: in der Heimatbasis keine Herleitungs-Baeume (Arbeitsweise, Einsatzeignung, Eignungen, Spezialisierung).
 	if not o7:
+		var why := _add_foldout(sheet, "suitability", "Alle Eignungen & genaue Herleitung", bool(options.get("expand_details", false)))
+		_add_derivation_tree(why,model,profile,options)
 		_add_text_section(why, "ROLLE / LOADOUT:", "Die Startrolle ist gespeichert. Die aktuelle Aufgabe kommt aus der Zuteilung. Eignung ist eine Berechnung; sie ändert weder Rolle noch Aufgabe.")
-	if o7:
-		# Feste Abschnitte: Klappknoepfe der immer offenen Werte-Gruppen werden zu Ueberschriften.
-		for key: String in ["values", "core", "communication", "behavior"]:
-			var toggle: Button = sheet.find_child("CharacterSheetToggle_" + key, true, false) as Button
-			if toggle == null:
-				continue
-			toggle.visible = false
-			if key != "values":
-				continue  # Kern, Kommunikation, Verhalten tragen schon eine Abschnittsueberschrift
-			var heading := Label.new()
-			heading.name = "SectionHeading_" + key
-			heading.text = "WERTE"
-			heading.add_theme_font_override("font", UiTokens.font_heading())
-			heading.add_theme_font_size_override("font_size", UiTokens.FONT_16)
-			heading.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
-			toggle.get_parent().add_child(heading)
-			toggle.get_parent().move_child(heading, toggle.get_index())
 	var all_relationships: Array = Array(model.get("relationship_entries", []))
 	if all_relationships.size() > 2:
 		var relationship_details := _add_foldout(sheet, "relationships", "Alle %d Beziehungen" % all_relationships.size())
@@ -253,6 +237,55 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 		var background := _add_foldout(sheet, "background", "Hintergrund")
 		_add_text_section(background, "KURZBESCHREIBUNG:", String(model.get("short_description", "Keine Angaben hinterlegt.")))
 	_apply_compact_readability(sheet)
+	if o7:
+		_apply_o7_sections(sheet)
+
+
+## Paket O7, Korrekturen 1 und 2 (nur Charakterblatt der Heimatbasis): alles offen, keine Klappknoepfe (die Knoten bleiben unsichtbar);
+## Abschnitte ohne eigenen Rahmen, nur Ueberschrift (TEXT_MUTED, FONT_14, Grossbuchstaben) und Inhalt, getrennt durch SPACE_16;
+## keine Schrift unter FONT_14.
+static func _apply_o7_sections(sheet: VBoxContainer) -> void:
+	sheet.add_theme_constant_override("separation", UiTokens.SPACE_16)
+	var headings: Dictionary = {"values": "WERTE", "vehicles": "FAHRZEUGE", "history": "STATUS & VERLAUF", "relationships": "BEZIEHUNGEN"}
+	for node in sheet.find_children("CharacterSheetToggle_*", "Button", true, false):
+		var toggle := node as Button
+		var key: String = String(toggle.name).trim_prefix("CharacterSheetToggle_")
+		toggle.visible = false
+		var details: Control = toggle.get_parent().get_node_or_null("CharacterSheetDetails_" + key) as Control
+		if details != null:
+			details.visible = true
+		if headings.has(key):
+			var heading := Label.new()
+			heading.name = "SectionHeading_" + key
+			heading.text = String(headings[key])
+			toggle.get_parent().add_child(heading)
+			toggle.get_parent().move_child(heading, toggle.get_index())
+			_style_o7_heading(heading)
+	for node in sheet.find_children("*", "PanelContainer", true, false):
+		var panel := node as PanelContainer
+		if String(panel.name).begins_with("Character") or String(panel.name) == "CarriedInventory":
+			var flat := StyleBoxEmpty.new()
+			panel.add_theme_stylebox_override("panel", flat)
+			var heading: Label = panel.find_child(String(panel.name) + "Heading", true, false) as Label
+			if heading != null:
+				_style_o7_heading(heading)
+	for node in sheet.find_children("*", "Label", true, false):
+		var label := node as Label
+		# Erklaerabsaetze unter den Werten stehen schon im Tooltip derselben Zeile.
+		if String(label.name).begins_with("DerivedDetail_"):
+			label.visible = false
+			continue
+		if SECTION_TITLES.values().has(label.text):
+			_style_o7_heading(label)
+		if label.get_theme_font_size("font_size") < UiTokens.FONT_14:
+			label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+
+
+static func _style_o7_heading(label: Label) -> void:
+	label.text = label.text.to_upper()
+	label.add_theme_font_override("font", UiTokens.font_heading())
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 
 
 ## Paket O7: Verwundung oben im Blatt, nur wenn verwundet. Stufe und Restzeit stehen im Erholungsstand der Person

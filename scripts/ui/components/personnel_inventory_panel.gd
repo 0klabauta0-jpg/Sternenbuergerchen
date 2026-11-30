@@ -63,6 +63,7 @@ var _storage_area: VBoxContainer
 var _storage_width := 0.0
 var _storage_height := 0.0
 var _amount_text: Label
+var _storage_bar: HFlowContainer
 ## Raster-Kacheln der Lager-Spalte: "<behaelter>|<gegenstand>" -> Kachel (fuer die Auswahl-Markierung).
 var _raster_tiles: Dictionary = {}
 const RASTER_COLUMNS := 5
@@ -159,6 +160,10 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 	for child in _slots.get_children():
 		if child not in [_body_preview,_body_frame,_identity,_bag_preview]:
 			_slots.remove_child(child);child.queue_free()
+	# Die Steuerleiste steht im Basislager-Kasten (Korrektur 2): vor dem Neuaufbau zuruecknehmen, sonst wird sie mit freigegeben.
+	if _storage_bar != null and _storage_bar.get_parent() != _storage_area:
+		_storage_bar.get_parent().remove_child(_storage_bar)
+		_storage_area.add_child(_storage_bar)
 	for child in _containers.get_children():
 		_containers.remove_child(child);child.queue_free()
 	_target.clear(); _bodies.clear(); _raster_tiles.clear()
@@ -238,7 +243,20 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 			header.autowrap_mode=TextServer.AUTOWRAP_OFF
 			for child in body.get_children():
 				if child is Label and child!=header: child.add_theme_font_size_override("font_size",UiTokens.FONT_14)
+			if id!=personal_id:
+				# Korrektur 2: Kopfzeile mit Zeichen, Name links und Zaehler rechts ("26 / 200"); die alte Zeile bleibt als Text fuer Pruefer.
+				header.visible=false
+				var head:=HBoxContainer.new(); head.name="RasterHeader"; head.add_theme_constant_override("separation",UiTokens.SPACE_8); body.add_child(head); body.move_child(head,0)
+				head.add_child(UiShellIcons.icon_rect("inventory" if id=="base:homebase" else "mission",20,UiTokens.TEXT_MUTED))
+				var head_name:=Label.new(); head_name.text=String(spec[1]); head_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+				head_name.add_theme_font_override("font",UiTokens.font_heading()); head_name.add_theme_font_size_override("font_size",UiTokens.FONT_16); head.add_child(head_name)
+				var head_count:=Label.new(); head_count.name="RasterCount"; head_count.text="%d / %d" % [ITEMS.used(data.get("items", {})), int(data.get("capacity", 0))]
+				head_count.add_theme_font_override("font",UiTokens.font_heading()); head_count.add_theme_font_size_override("font_size",UiTokens.FONT_16); head_count.add_theme_color_override("font_color",UiTokens.TEXT_MUTED); head.add_child(head_count)
 			if not far_ship and id!=personal_id: _build_raster(body,box,id,String(spec[1]),Dictionary(data.get("items",{})),allowed)
+			# Steuerleiste direkt unter dem Basislager-Raster.
+			if id=="base:homebase" and _storage_bar!=null:
+				_storage_bar.get_parent().remove_child(_storage_bar)
+				body.add_child(_storage_bar)
 			continue
 		var grid:=GridContainer.new(); grid.columns=2; body.add_child(grid)
 		for item in Dictionary(data.get("items",{})):
@@ -262,7 +280,8 @@ func _add_hatch(target: Control, label: Label = null) -> void:
 	var hatch: Control = HATCH.new()
 	target.add_child(hatch)
 	if label != null:
-		label.add_theme_color_override("font_color", HATCH.MUTED_TEXT)
+		# Leute und Material (Korrektur 2): Schrift auf der Schraffur hell genug (TEXT_MUTED statt der Schraffurfarbe).
+		label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED if _storage_area != null else HATCH.MUTED_TEXT)
 
 func _compact_tile(button: Button) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:
@@ -509,6 +528,7 @@ func detach_storage() -> VBoxContainer:
 	bar.add_theme_constant_override("h_separation", UiTokens.SPACE_8)
 	bar.add_theme_constant_override("v_separation", UiTokens.SPACE_8)
 	_storage_area.add_child(bar)
+	_storage_bar = bar
 	var amount_label := Label.new()
 	amount_label.text = "Menge"
 	amount_label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
@@ -548,6 +568,8 @@ func detach_storage() -> VBoxContainer:
 			(node as Button).custom_minimum_size.y = UiTokens.H_NORMAL
 			node.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 	for option: OptionButton in [_target, _slot_target]:
+		# Einheitliche Hoehe und gleiche Rahmen wie die Knoepfe der Leiste (Korrektur 2).
+		SKIN.button(option)
 		option.custom_minimum_size.y = UiTokens.H_NORMAL
 		option.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 		option.tooltip_text = "Ziel zum Verschieben" if option == _target else "Fach zum Ausrüsten"
@@ -595,10 +617,14 @@ func raster_layout() -> Dictionary:
 		columns = maxi(2, int(floor((_storage_width + STORAGE_GRID_GAP) / (RASTER_MIN_CELL + STORAGE_GRID_GAP))))
 		cell = floorf((_storage_width - STORAGE_GRID_GAP * (columns - 1)) / float(columns))
 	cell = minf(cell, RASTER_MAX_CELL)
-	# Reihen nach der Hoehe: Basislager etwa zwei Drittel, Schiffsfracht ein Drittel des freien Platzes.
+	# Reihen nach der Hoehe (Korrektur 2): Basislager mindestens so viele wie belegt, etwa die Haelfte des freien Platzes;
+	# die Schiffsfracht bekommt den ganzen Rest (so viele Faecher, wie Platz ist).
 	var free: float = maxf(_storage_height - RASTER_FIXED_HEIGHT, 0.0)
 	var per_row: float = cell + STORAGE_GRID_GAP
-	return {"columns": columns, "cell": cell, "base_rows": maxi(1, int(floor(free * 0.62 / per_row))), "other_rows": maxi(1, int(floor(free * 0.38 / per_row)))}
+	var base_items: int = Dictionary(Dictionary(_inventory_data.get("base:homebase", {})).get("items", {})).size()
+	var base_rows: int = maxi(maxi(1, ceili(float(base_items) / float(columns))), int(floor(free * 0.5 / per_row)))
+	var other_rows: int = maxi(1, int(floor((free - base_rows * per_row) / per_row)))
+	return {"columns": columns, "cell": cell, "base_rows": base_rows, "other_rows": other_rows}
 
 
 func _build_raster(body: VBoxContainer, box: Control, id: String, title: String, items: Dictionary, allowed: bool) -> void:
@@ -645,11 +671,13 @@ func _raster_tile(box: Control, id: String, title: String, item: String, amount:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-	icon.offset_left = cell * 0.22
-	icon.offset_right = -cell * 0.22
-	icon.offset_top = cell * 0.2
-	icon.offset_bottom = -cell * 0.24
+	# Zeichen mittig, mindestens 32 gross (Korrektur 2).
+	var edge: float = maxf(32.0, cell * 0.42)
+	icon.set_anchors_preset(Control.PRESET_CENTER)
+	icon.offset_left = -edge * 0.5
+	icon.offset_right = edge * 0.5
+	icon.offset_top = -edge * 0.5 - cell * 0.08
+	icon.offset_bottom = edge * 0.5 - cell * 0.08
 	icon.modulate = Color(1, 1, 1, 1.0 if allowed else 0.5)
 	button.add_child(icon)
 	if cell >= 88.0:
@@ -661,10 +689,12 @@ func _raster_tile(box: Control, id: String, title: String, item: String, amount:
 		name_label.clip_text = true
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		# Name unten links (Korrektur 2), Platz rechts fuer die Menge.
+		name_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		name_label.offset_left = UiTokens.SPACE_4
-		name_label.offset_right = -UiTokens.SPACE_4
-		name_label.offset_top = 2
+		name_label.offset_right = -cell * 0.3
+		name_label.offset_top = -20
+		name_label.offset_bottom = -2
 		button.add_child(name_label)
 	var count := Label.new()
 	count.name = "TileAmount"
@@ -692,7 +722,8 @@ func _raster_tile(box: Control, id: String, title: String, item: String, amount:
 
 
 func _style_raster_tile(tile: PanelContainer, selected: bool) -> void:
-	tile.add_theme_stylebox_override("panel", THEME.new_box(UiTokens.SURFACE_2, UiTokens.AMBER if selected else UiTokens.LINE, 2 if selected else 1))
+	# Belegt = SURFACE_3 mit Rand LINE (klickbar), gewaehlt = AMBER-Rand; leer = SURFACE_2 ohne Rand.
+	tile.add_theme_stylebox_override("panel", THEME.new_box(UiTokens.SURFACE_3, UiTokens.AMBER if selected else UiTokens.LINE, 2 if selected else 1))
 
 
 ## Fach oder Kachel im Raster ist Ablageziel des Behaelters (wie der ganze Kasten): gleiche Pruefung, gleicher Befehl.

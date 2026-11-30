@@ -105,6 +105,10 @@ func _add_carry(carried: Dictionary) -> void:
 		add_child(bar)
 	else:
 		_head("BackpackRow", "Rucksack", "keiner")
+		var none_bar := StatBar.new()
+		none_bar.name = "BackpackBar"
+		none_bar.tooltip_text = "Kein Rucksack angelegt"
+		add_child(none_bar)
 	if carried.has("armor_chip_capacity"):
 		var slots: int = int(carried.get("armor_chip_capacity", 0))
 		if slots > 0:

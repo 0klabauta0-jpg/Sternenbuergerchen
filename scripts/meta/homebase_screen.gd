@@ -2777,6 +2777,7 @@ func _ensure_character_sheet_popup() -> void:
 	close_button.text = "Schließen"
 	close_button.custom_minimum_size = Vector2(72.0, 32.0)
 	META_UI_SKIN_SCRIPT.style_secondary_button(close_button)
+	close_button.add_theme_font_size_override("font_size", UiTokens.FONT_14)  # O7: keine Schrift unter 14
 	if not close_button.pressed.is_connected(_on_close_sheet_button_pressed):
 		close_button.pressed.connect(_on_close_sheet_button_pressed)
 	header_row.add_child(close_button)
@@ -2828,6 +2829,9 @@ func _apply_character_popup_rect() -> void:
 	if popup == null:
 		return
 	var rect: Rect2i = get_native_r2_layout_snapshot().character_popup
+	# O7 Korrektur 2: ueber dem Streifen "Leute und Material" (Meta vom Presenter) ist das Blatt hoechstens 760 breit und mittig.
+	if bool(popup.get_meta("o7_narrow", false)) and rect.size.x > 760:
+		rect = Rect2i(Vector2i(int((get_viewport_rect().size.x - 760.0) * 0.5), rect.position.y), Vector2i(760, rect.size.y))
 	_apply_fixed_window_contract("CharacterSheetPopup", rect)
 	popup.set_meta("homebase_character_popup_rect", rect)
 	var inventory_scroll:=popup.find_child("CharacterInventoryScroll",true,false) as Control

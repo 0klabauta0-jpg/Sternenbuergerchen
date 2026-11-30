@@ -37,7 +37,5 @@ func _draw() -> void:
 	var filled: int = filled_count()
 	for index in COUNT:
 		var center := Vector2(1.0 + radius + index * (DIAMETER + GAP), y)
-		if index < filled:
-			draw_circle(center, radius, UiTokens.TEAL, true, -1.0, true)
-		else:
-			draw_arc(center, radius - STROKE * 0.5, 0.0, TAU, 20, UiTokens.TEXT_DISABLED, STROKE, true)
+		# Korrektur 2: gefuellt = TEXT, leer = TEXT mit 20 % Deckkraft (Teal ist Auskunft/eigene Kraefte, nicht Wert).
+		draw_circle(center, radius, UiTokens.TEXT if index < filled else Color(UiTokens.TEXT, 0.2), true, -1.0, true)

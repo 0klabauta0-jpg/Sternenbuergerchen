@@ -211,6 +211,29 @@ func _check_columns(tag: String, view: Rect2) -> void:
 		if button.size.x + 1.0 < need:
 			narrow.append("%s (%.0f < %.0f)" % [button.text, button.size.x, need])
 	_check(narrow.is_empty(), "%s: jeder Knopf ist mindestens so breit wie sein Text %s" % [tag, str(narrow)])
+	_check_font_floor("%s Streifen" % tag, strip)
+
+
+## Keine sichtbare Schrift unter FONT_14 (Labels, Knoepfe, Auswahllisten, Eingabefelder samt Platzhalter).
+func _check_font_floor(tag: String, host: Control) -> void:
+	var small: Array[String] = []
+	for node in host.find_children("*", "Control", true, false):
+		var control := node as Control
+		if not control.is_visible_in_tree():
+			continue
+		var text: String = ""
+		if control is Label:
+			text = (control as Label).text
+		elif control is Button:
+			text = (control as Button).text
+		elif control is LineEdit:
+			text = (control as LineEdit).text if not (control as LineEdit).text.is_empty() else (control as LineEdit).placeholder_text
+		if text.strip_edges().is_empty():
+			continue
+		var font_size: int = control.get_theme_font_size("font_size")
+		if font_size < UiTokens.FONT_14:
+			small.append("%s '%s' %d" % [control.name, text.left(24), font_size])
+	_check(small.is_empty(), "%s: keine Schrift unter 14 %s" % [tag, str(small.slice(0, 6))])
 
 
 ## Echtes 1280 x 720 (logische Groesse 1280): drei Spalten, nichts ragt heraus.
@@ -352,9 +375,17 @@ func _check_fly_back() -> void:
 	var fits: bool = ITEMS.compatible(String(payload.get("item_id", "")), "weapon_2")
 	_slot("weapon_2").call("_can_drop_data", Vector2(4, 4), payload)
 	_check(String(_slot("weapon_2").call("get_drop_state")) == ("valid" if fits else "invalid"), "Sekundaer zeigt %s beim Darueberziehen" % ("AMBER" if fits else "RED"))
+	_check(bool(DRAG.guide_visible(self)) == fits, "Fuehrungslinie Quelle -> Ziel nur bei gueltigem Ziel")
+	# Karte oben rechts neben dem Zeiger: steht der Zeiger in der oberen rechten Ecke des Ziels, bleibt das Ziel frei.
+	if preview_card != null:
+		var target_rect: Rect2 = _slot("weapon_2").get_global_rect()
+		var cursor := Vector2(target_rect.end.x - 6.0, target_rect.position.y + 6.0)
+		var card_rect := Rect2(cursor + preview_card.position, preview_card.size * preview_card.scale.x)
+		_check(not card_rect.grow(-4.0).intersects(target_rect), "gezogene Karte verdeckt das Zielfach nicht (%s / %s)" % [str(card_rect), str(target_rect)])
 	_check(_slot("weapon_2").get_node_or_null("DropHighlight") != null, "Markierung ist gezeichnet")
 	_slot("armor").call("_can_drop_data", Vector2(4, 4), payload)
 	_check(String(_slot("armor").call("get_drop_state")) == "invalid", "Ruestungsfach zeigt RED fuer %s" % String(payload.get("item_id", "")))
+	_check(not bool(DRAG.guide_visible(self)), "keine Fuehrungslinie ueber einem ungueltigen Fach")
 	_check(String(_slot("weapon_2").call("get_drop_state")) == "", "vorige Markierung ist weg, wenn ein anderes Ziel markiert wird")
 	await _release_in_void()
 	await _settle(4)
@@ -468,6 +499,17 @@ func _check_double_click_and_escape() -> void:
 		var toggle: Control = popup.find_child("CharacterSheetToggle_" + key, true, false) as Control
 		toggles += int(toggle != null and toggle.is_visible_in_tree())
 	_check(toggles == 0, "Werte als feste Abschnitte ohne Klappknoepfe (%d sichtbar)" % toggles)
+	var any_toggle := 0
+	for node in popup.find_children("CharacterSheetToggle_*", "Button", true, false):
+		any_toggle += int((node as Control).is_visible_in_tree())
+	_check(any_toggle == 0, "Blatt ohne jeden Klappknopf (%d sichtbar)" % any_toggle)
+	var framed: Array = []
+	for node in popup.find_children("Character*Overview", "PanelContainer", true, false):
+		if (node as Control).is_visible_in_tree() and not ((node as PanelContainer).get_theme_stylebox("panel") is StyleBoxEmpty):
+			framed.append(node.name)
+	_check(framed.is_empty(), "Blatt-Abschnitte ohne eigenen Rahmen %s" % str(framed))
+	_check(popup.size.x <= 760.5 and absf(popup.get_global_rect().get_center().x - root.get_visible_rect().size.x * 0.5) < 2.0, "Blatt ueber dem Streifen hoechstens 760 breit und mittig (%s)" % str(popup.get_global_rect()))
+	_check_font_floor("Charakterblatt", popup)
 	var dots: Control = popup.find_child("ReadOnlyMetricBar_accuracy", true, false) as Control
 	_check(dots != null and dots.has_method("filled_count") and dots.is_visible_in_tree(), "Kernwert als Punkte gezeichnet (Treffsicherheit)")
 	var numbers := 0

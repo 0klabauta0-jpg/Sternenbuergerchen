@@ -507,6 +507,8 @@ func _sync_sheet_overlay() -> void:
 				_close_character_sheet_if_open())
 	if _sheet_scrim.visible != open:
 		_sheet_scrim.visible = open
+		if open:
+			move_child(_sheet_scrim, get_child_count() - 1)  # auch Leiste und Kopfzeile abdunkeln
 	if not open:
 		return
 	var popup: Node = _owner_screen().get_node_or_null("CharacterSheetPopup")
@@ -514,6 +516,24 @@ func _sync_sheet_overlay() -> void:
 	var strip_open: bool = _shell_drawer != null and String(_shell_drawer.call("current_id")) == PEOPLE_WINDOW_ID
 	if inventory != null and inventory.visible == strip_open:
 		inventory.visible = not strip_open
+	# Korrektur 2: ohne zweites Lager ist das Blatt schmal (hoechstens 760) und mittig (der Bildschirm setzt die Lage).
+	if popup != null and bool(popup.get_meta("o7_narrow", false)) != strip_open:
+		popup.set_meta("o7_narrow", strip_open)
+		_owner_screen().call("_apply_character_popup_rect")
+
+
+## O7 Korrektur 2: "Charakter ansehen" und "Aus Trupp entfernen" stehen in der Kopfzeile der Personenkarte (neben dem Namen);
+## ohne Lager-Daten (Punktemodus ohne Inventar) bleiben sie in der Spalte unter den alten Feldern.
+func _place_person_buttons(in_card: bool) -> void:
+	var identity: Node = _inventory_panel.get("_identity") if _inventory_panel != null else null
+	var line: Node = identity.find_child("PersonnelNameLine", true, false) if identity != null else null
+	var host: Node = line if in_card and line != null else _people_empty_hint.get_parent()
+	for button: Button in [_focused_details, _remove_member]:
+		if button.get_parent() != host:
+			button.get_parent().remove_child(button)
+			host.add_child(button)
+			button.custom_minimum_size.y = UiTokens.H_COMPACT if host == line else DENSITY.button_height
+			button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
 ## Charakterblatt (Fenster des Bildschirms) offen und sichtbar?
@@ -927,6 +947,7 @@ func _build_roster() -> void:
 	_search = LineEdit.new()
 	_search.placeholder_text = "Name suchen"
 	_search.custom_minimum_size.y = DENSITY.input_height
+	_search.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 	content.add_child(_search)
 	_search.text_changed.connect(func(_value: String): _filter_rows())
 	_sort_selector = _option(content, "PersonnelSort")
@@ -1479,6 +1500,24 @@ func refresh() -> void:
 	var storage_panel: Control = _columns.get("storage") as Control
 	if storage_panel != null and _storage_rect.has_area() and storage_panel.visible and not storage_panel.size.is_equal_approx(_storage_rect.size):
 		storage_panel.size = _storage_rect.size
+	_place_person_buttons(not inventory.is_empty())
+	# O7 Korrektur 2: Trupp-Plaetze so hoch wie ihr Inhalt, "Neuer Trupp" direkt darunter (kein Leerraum unten).
+	if _slots_scroll != null and _slots_scroll.get_child_count() > 0:
+		var compact_slots: bool = _mode != "mission"
+		var wanted_flags: int = Control.SIZE_SHRINK_BEGIN if compact_slots else Control.SIZE_EXPAND_FILL
+		if _slots_scroll.size_flags_vertical != wanted_flags:
+			_slots_scroll.size_flags_vertical = wanted_flags
+		# Hoehe: Inhalt der Plaetze, hoechstens so viel, wie die Trupp-Spalte neben ihren festen Teilen hergibt.
+		var wanted_h: float = 0.0
+		if compact_slots:
+			var squad_panel: Control = _columns.squad
+			var fixed: float = squad_panel.get_combined_minimum_size().y - _slots_scroll.custom_minimum_size.y
+			var squad_h: float = float(squad_panel.get_meta("rect_h", squad_panel.size.y))
+			wanted_h = clampf((_slots_scroll.get_child(0) as Control).get_combined_minimum_size().y, 80.0, maxf(squad_h - fixed, 80.0))
+			if not squad_panel.size.y <= squad_h + 0.5:
+				squad_panel.size = Vector2(squad_panel.size.x, squad_h)
+		if not is_equal_approx(_slots_scroll.custom_minimum_size.y, wanted_h):
+			_slots_scroll.custom_minimum_size.y = wanted_h
 	# O7: ohne gewaehlte Person zeigt die Mitte nur den Hinweis; das Lager rechts bleibt.
 	var nobody: bool = _focused_id.is_empty()
 	_people_empty_hint.visible = nobody and _mode != "mission"
@@ -2262,7 +2301,8 @@ func _page_column_rects(mode: String, available: Vector2) -> Dictionary:
 		var right_width: float = maxf(available.x - left_width - middle_width - gap * 2.0, 300.0)
 		# Personal so hoch wie sein Inhalt (Liste ohne tote Luecke), Trupp direkt darunter.
 		var roster_needed: float = (_columns.roster as Control).get_combined_minimum_size().y + _roster_list.get_combined_minimum_size().y + 8.0
-		var roster_height: float = floorf(clampf(roster_needed, 200.0, (available.y - gap) * 0.6))
+		# Dem Trupp bleiben mindestens etwa 300 (Auswahl, Ablage, zwei Plaetze, "Neuer Trupp"); der Rest scrollt in den Plaetzen.
+		var roster_height: float = floorf(clampf(roster_needed, 160.0, maxf(160.0, minf((available.y - gap) * 0.6, available.y - gap - 300.0))))
 		rects["roster"] = Rect2(0, 0, left_width, roster_height)
 		rects["squad"] = Rect2(0, roster_height + gap, left_width, maxf(available.y - roster_height - gap, 0.0))
 		rects["equipment"] = Rect2(left_width + gap, 0, middle_width, available.y)
@@ -2320,6 +2360,7 @@ func _apply_column_rects(rects: Dictionary, scene_rect: Rect2, available: Vector
 			var rect: Rect2 = rects[key]
 			panel.position = rect.position
 			panel.size = rect.size
+			panel.set_meta("rect_h", rect.size.y)
 	_preview_layout_rect = scene_rect
 	if _reference_stage != null:
 		_reference_stage.visible = scene_rect.size.x > 0 and scene_rect.size.y > 0

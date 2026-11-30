@@ -15,7 +15,8 @@ const GHOST_LAYER_NAME := "UiDragLayer"
 const GHOST_LAYER := 120
 const GAP_NAME := "DragGap"
 ## Karte oben rechts neben dem Zeiger (Abstand zur Spitze) und leicht gedreht (Grad).
-const PREVIEW_OFFSET := Vector2(18, -10)
+const PREVIEW_OFFSET := Vector2(28, -28)
+const GUIDE_NAME := "DragGuide"
 const PREVIEW_TILT := 4.0
 const MARK_WIDTH := 2.0
 const MARK_DASH := 6.0
@@ -211,6 +212,8 @@ func _show_drop_state(ok: bool) -> void:
 		previous.call("_clear_drop_state")
 	_marked = weakref(self)
 	var state: String = "valid" if ok else "invalid"
+	# Gestrichelte AMBER-Linie von der Quelle zum gueltigen Ziel (Vorlage inventory_drag), sonst keine.
+	_set_guide(get_tree(), _drag_origin.get_center() if ok else Vector2.INF, get_global_rect().get_center())
 	if get_drop_state() == state:
 		return
 	set_meta("drop_state", state)
@@ -238,6 +241,8 @@ func _show_drop_state(ok: bool) -> void:
 func _clear_drop_state() -> void:
 	if has_meta("drop_state"):
 		remove_meta("drop_state")
+		if is_inside_tree():
+			_set_guide(get_tree(), Vector2.INF, Vector2.INF)
 	var mark: Node = get_node_or_null(MARK_NAME)
 	if mark != null:
 		remove_child(mark)
@@ -251,6 +256,8 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_DRAG_END:
 		_clear_drop_state()
 		_hide_gap()
+		if is_inside_tree():
+			_set_guide(get_tree(), Vector2.INF, Vector2.INF)
 		var source: Object = _drag_source.get_ref() if _drag_source != null else null
 		if source == self:
 			_drag_source = null
@@ -276,6 +283,37 @@ func _fly_back(from_global: Vector2) -> void:
 	ghost.set_meta("fly_target", target)
 	UiMotion.fly_back(ghost, target)
 	get_tree().create_timer(UiTokens.T_200 + UiTokens.T_100).timeout.connect(ghost.queue_free)
+
+
+## Fuehrungslinie im Zieh-Layer: from = Vector2.INF blendet sie aus. Gezeichnet in _draw (gestrichelt, AMBER, 2 px).
+static func _set_guide(tree: SceneTree, from: Vector2, to: Vector2) -> void:
+	if tree == null:
+		return
+	var layer: CanvasLayer = _ghost_layer(tree)
+	var guide: Control = layer.get_node_or_null(GUIDE_NAME) as Control
+	if guide == null:
+		if from == Vector2.INF:
+			return
+		guide = Control.new()
+		guide.name = GUIDE_NAME
+		guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(guide)
+		guide.draw.connect(func() -> void:
+			var a: Vector2 = guide.get_meta("from", Vector2.INF)
+			var b: Vector2 = guide.get_meta("to", Vector2.INF)
+			if a != Vector2.INF and b != Vector2.INF:
+				guide.draw_dashed_line(a, b, UiTokens.AMBER, MARK_WIDTH, MARK_DASH * 1.5, false))
+	guide.visible = from != Vector2.INF
+	guide.set_meta("from", from)
+	guide.set_meta("to", to)
+	guide.queue_redraw()
+
+
+## Ist die Fuehrungslinie gerade sichtbar? (fuer Pruefer)
+static func guide_visible(tree: SceneTree) -> bool:
+	var layer: Node = tree.root.get_node_or_null(GHOST_LAYER_NAME) if tree != null else null
+	var guide: Control = layer.get_node_or_null(GUIDE_NAME) as Control if layer != null else null
+	return guide != null and guide.visible
 
 
 static func _ghost_layer(tree: SceneTree) -> CanvasLayer:
