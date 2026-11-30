@@ -44,6 +44,9 @@ var _native_review_details: Control
 var _native_review_original_text: TextEdit
 var _native_review_details_close: Button
 var _native_review_outcome_symbol: Label
+## O11: Reihenfolge, in der sich der Bericht aufbaut (Namen der Tafeln aus _ensure_native_review_cards).
+const BUILD_UP_CARDS: Array[String] = ["ResultCard", "PeopleCard", "FeedbackCard", "AARCard", "EventsCard", "ProgressCard", "ReturnCard"]
+var _build_up_signature := ""
 
 
 func _ready() -> void:
@@ -623,7 +626,7 @@ func _refresh_native_review_cards() -> void:
 		card.name = "PersonCard_%d" % _native_review_people.get_child_count()
 		card.set_meta("debrief_member_id", String(member.get("unit_id", "")))
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		TACTICAL_UI_THEME_SCRIPT.style_card(card)
+		card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 1, TACTICAL_UI_THEME_SCRIPT.CARD_PADDING, UiTokens.RADIUS))
 		_native_review_people.add_child(card)
 		var contents := VBoxContainer.new()
 		contents.name = "Contents"
@@ -697,6 +700,7 @@ func _refresh_native_review_cards() -> void:
 	layout.get_node("BodyRow/DetailsGrid/ProgressCard/Contents/EmptyLabel").visible = not (get_node("Panel/Margin/VBox/SkillProgressPreviewLabel") as Label).visible and not (get_node("Panel/Margin/VBox/SkillAwardSummaryLabel") as Label).visible
 	_native_review_original_text.text = JSON.stringify(_mission_result, "  ")
 	_queue_native_review_layout()
+	_start_build_up()
 
 
 ## Kampagnenergebnis mit Verlustauswertung: Das Feld casualty_total_loss setzt nur die Kampagne
@@ -1168,6 +1172,41 @@ func close_debrief_details() -> void:
 func _on_debrief_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		close_debrief_details()
+		_build_up_signature = ""
+	else:
+		_start_build_up()
+
+
+## O11: Der Bericht baut sich zeilenweise auf: die Tafeln blenden nacheinander ein (je T_100 versetzt, T_150 lang, nur Deckkraft).
+## Es werden keine Zahlen hochgezählt; mit "Bewegungen reduzieren" steht sofort alles da. Gleicher Bericht = kein zweites Mal.
+## Die alten Beschriftungen liegen als eigene Ebene über den Tafeln (set_as_top_level) und blenden deshalb einzeln mit ein.
+func _start_build_up() -> void:
+	if not is_visible_in_tree() or _native_review_slots.is_empty():
+		return
+	var signature := str(_mission_result.hash())
+	if signature == _build_up_signature:
+		return
+	_build_up_signature = signature
+	var delay := 0.0
+	for card_name: String in BUILD_UP_CARDS:
+		var card := find_child(card_name, true, false) as Control
+		if card == null or not card.is_visible_in_tree():
+			continue
+		UiMotion.fade_in(card, delay)
+		for slot: Node in card.find_children("*Slot", "Control", true, false):
+			var source := get_node_or_null("Panel/Margin/VBox/" + String(slot.name).trim_suffix("Slot")) as Control
+			if source != null:
+				UiMotion.fade_in(source, delay)
+		delay += UiTokens.T_100
+
+
+## Der Bericht steht (oder baut sich noch auf): alle Tafeln sind eingeblendet. Für Prüfer.
+func is_build_up_running() -> bool:
+	for card_name: String in BUILD_UP_CARDS:
+		var card := find_child(card_name, true, false) as Control
+		if card != null and (UiMotion.is_moving(card) or card.modulate.a < 1.0):
+			return true
+	return false
 
 
 func _input(event: InputEvent) -> void:
@@ -1364,7 +1403,8 @@ func _make_review_card(parent: Node, card_name: String, heading: String) -> VBox
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	TACTICAL_UI_THEME_SCRIPT.style_card(card)
+	# O11: Tafel im Rahmenstil (SURFACE_2, Ecke 4, keine Linie, da nicht anklickbar), gleiche Innenabstände wie vorher.
+	card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.new_shadow_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 1, TACTICAL_UI_THEME_SCRIPT.CARD_PADDING, UiTokens.RADIUS, 8, 2, 0.35))
 	parent.add_child(card)
 	var contents := VBoxContainer.new()
 	contents.name = "Contents"
@@ -2213,7 +2253,10 @@ func _ensure_background_nodes() -> Dictionary:
 func _apply_debrief_panel_style(panel: PanelContainer) -> void:
 	if panel == null:
 		return
-	panel.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.get_theme().get_stylebox("panel", "PanelContainer"))
+	# O11: Fenster im Rahmenstil (wie das Smart-Mobile-Fenster): SURFACE_1, Linie, Ecke 4, Schatten 20/6/0,45; Innenabstände wie vorher.
+	var old_box: StyleBox = TACTICAL_UI_THEME_SCRIPT.get_theme().get_stylebox("panel", "PanelContainer")
+	var margin := Vector4(old_box.get_content_margin(SIDE_LEFT), old_box.get_content_margin(SIDE_TOP), old_box.get_content_margin(SIDE_RIGHT), old_box.get_content_margin(SIDE_BOTTOM))
+	panel.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.new_shadow_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, margin, UiTokens.RADIUS, 20, 6, 0.45))
 
 
 func _ensure_personnel_events_label() -> Label:
