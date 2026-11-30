@@ -86,7 +86,7 @@ var _person_facts_msec: int = -1000000
 var _item_labels: Dictionary = {}
 var _rename_button: Button
 var _selection_marker: Control
-var _alt_hint: Label
+var _alt_hint: PanelContainer
 var _shell_left: float = 0.0
 var _shell_top: float = 0.0
 var _people_hidden := false
@@ -265,14 +265,19 @@ func _build_personnel_controls() -> void:
 	_other_people_scroll = _people.call("scroll_container")
 	_other_people = _people.get("_list")
 	# Hinweis unten Mitte (E1a): ohne Auswahl, gehaltene Alt-Taste zeigt alle Namen.
-	_alt_hint = Label.new()
+	# Lesbarer Chip wie E1a: Grund SURFACE_1, Taste "Alt" als Kapsel, dann der Satz.
+	_alt_hint = PanelContainer.new()
 	_alt_hint.name = "AltNamesHint"
-	_alt_hint.text = "Alt halten zeigt alle Namen"
 	_alt_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_alt_hint.add_theme_font_size_override("font_size", UiTokens.FONT_14)
-	_alt_hint.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
-	_alt_hint.add_theme_color_override("font_shadow_color", UiTokens.INK)
-	_alt_hint.add_theme_constant_override("shadow_outline_size", 3)
+	_alt_hint.add_theme_stylebox_override("panel", SHELL_STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)))
+	var alt_row := HBoxContainer.new()
+	alt_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	alt_row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	_alt_hint.add_child(alt_row)
+	var key_cap: Label = SHELL_STYLE.label("Alt", UiTokens.FONT_14, UiTokens.TEXT, true)
+	key_cap.add_theme_stylebox_override("normal", SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0), UiTokens.RADIUS_CHIP))
+	alt_row.add_child(key_cap)
+	alt_row.add_child(SHELL_STYLE.label("halten zeigt alle Namen", UiTokens.FONT_16, UiTokens.TEXT_MUTED))
 	add_child(_alt_hint)
 	_hint.tooltip_text = "Person anklicken · Rechtsklick Ziel · E Konsole"
 	_resize_personnel_panel()

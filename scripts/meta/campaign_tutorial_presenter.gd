@@ -272,20 +272,25 @@ func _apply_hint_arrows() -> void:
 ## (z. B. ein Leisteneintrag neben dem Smart Mobile). Dann bleibt der Pfeil aus, bis das Fenster zu ist; Ziele im Fenster
 ## (z. B. "Auftrag annehmen") zeigt er weiter.
 func _keep_arrow_off_shell_window() -> void:
-	if not bool(_hint_arrow.call("is_showing")) or not _in_shell():
+	if not _in_shell():
 		return
 	var window: Rect2 = _shell_ops.call("get_shell_window_rect")
-	if not window.has_area():
+	var target: Rect2 = _hint_arrow.get("_target") if bool(_hint_arrow.call("is_showing")) else Rect2()
+	if not window.has_area() or not target.has_area() or window.grow(2.0).encloses(target):
+		_shell_ops.call("clear_hint_highlight")
 		return
-	var target: Rect2 = _hint_arrow.get("_target")
-	if target.has_area() and window.grow(2.0).encloses(target):
-		return
-	if not window.intersects(_hint_arrow.call("get_arrow_rect")):
-		return
-	# Schild zu breit fuer den Platz an der Leiste: nur der Pfeil (der Satz steht als "Als Nächstes" in der Auftragskarte).
-	_hint_arrow.call("show_at", target, "")
-	if not bool(_hint_arrow.call("is_showing")) or window.intersects(_hint_arrow.call("get_arrow_rect")):
+	# Ziel liegt ausserhalb des offenen Fensters (Leisteneintrag): Pfeil und Schild wuerden Fenster oder Leistenbeschriftungen
+	# verdecken. Dann Eckwinkel in AMBER am Leisteneintrag, kein Pfeil; der Satz steht als "Als Nächstes" in der Auftragskarte.
+	if bool(_shell_ops.call("set_hint_highlight", target)):
 		_hint_arrow.call("hide_arrow")
+		return
+	if window.intersects(_hint_arrow.call("get_arrow_rect")):
+		_hint_arrow.call("hide_arrow")
+
+
+## Ob der Hinweis gerade als Eckwinkel an einem Leisteneintrag steht (statt als Pfeil); Rechteck des Eintrags.
+func get_hint_highlight_rect() -> Rect2:
+	return _shell_ops.call("get_hint_highlight_rect") if _shell_ops != null and is_instance_valid(_shell_ops) else Rect2()
 
 
 func _build_hint_facts() -> void:

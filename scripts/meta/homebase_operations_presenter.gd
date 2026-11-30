@@ -21,6 +21,8 @@ const SHELL_BAND_H: int = 120
 const SHELL_DEVICE_W: int = 520
 const SHELL_SIDE_W: int = 320
 const RADIO_KEEP: int = 20
+const RADIO_SHOWN: int = 2
+const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
 ## Leiste: Kennung, Name, Elternpunkt, neue Gruppe, Knotenname (Altnamen fuer Hinweispfeile und Pruefer). Reihenfolge wie vor O5b.
 ## "shop" (Aufbau & Einkauf) gibt es nur im Punktemodus (Skirmish).
 const RAIL_ENTRIES: Array = [
@@ -186,6 +188,8 @@ var _radio_lines: Array = []
 var _ships_signature := ""
 var _stats_signature := ""
 var _step_args: Dictionary = {}
+var _hint_button: Button = null
+var _hint_corners: Control = null
 var _step_applied := ""
 var _skirmish_points_base := false
 
@@ -620,8 +624,10 @@ func _layout_shell() -> void:
 	_shell_side.visible = _mode != "map" and side_room and not (_mode == "mission" and kind == "strip")
 	if _job_board != null and open_id == "jobs":
 		# Hoehe nach Platz: das Geraet endet ueber dem Band, sehr hoher Inhalt scrollt im Smart Mobile.
+		# Hoehe nach Inhalt (bei 1080 ohne Bildlauf), hoechstens bis ueber das Band; darueber scrollt der Inhalt.
 		var room: float = _shell_area.size.y - float(UiTokens.SPACE_16 * 2 + inset) - 96.0
-		_job_board.custom_minimum_size = Vector2(0, clampf(room, 240.0, 560.0))
+		var wanted: float = float(_job_board.call("device_content_height")) if _job_board.has_method("device_content_height") else 560.0
+		_job_board.custom_minimum_size = Vector2(0, clampf(minf(wanted, room), 240.0, maxf(room, 240.0)))
 	if _base != null:
 		_base.call("set_people_hidden", not open_id.is_empty() and (kind == "strip" or view_h < 900.0))
 	_apply_campaign_step()
@@ -652,6 +658,37 @@ func _apply_campaign_step() -> void:
 	_shell_side.call("set_step", String(_step_args.get("overline", "")), String(_step_args.get("title", "")), steps)
 	_shell_side.call("set_step_collapsed", bool(_step_args.get("collapsed", false)))
 	_shell_side.call("set_part_visible", "step", not String(_step_args.get("title", "")).is_empty())
+
+
+## Hinweis bei offenem Fenster: statt Pfeil und Schild (die Leistenbeschriftungen verdecken wuerden) Eckwinkel in AMBER am
+## Leisteneintrag, auf den der Hinweis zeigt. Gibt zurueck, ob ein Leisteneintrag mit diesem Rechteck gefunden wurde.
+func set_hint_highlight(target_rect: Rect2) -> bool:
+	var found: Button = null
+	for button: Button in _nav_items:
+		if button.is_visible_in_tree() and button.get_global_rect().grow(1.0).encloses(target_rect) and target_rect.grow(1.0).encloses(button.get_global_rect()):
+			found = button
+			break
+	if found == _hint_button and _hint_corners != null and is_instance_valid(_hint_corners):
+		return found != null
+	clear_hint_highlight()
+	if found == null:
+		return false
+	_hint_button = found
+	_hint_corners = CORNERS.new().configure(10, 2, 3).attach(found)
+	_hint_corners.name = "HintHighlight"
+	return true
+
+
+func clear_hint_highlight() -> void:
+	if _hint_corners != null and is_instance_valid(_hint_corners):
+		_hint_corners.queue_free()
+	_hint_corners = null
+	_hint_button = null
+
+
+## Rechteck des per Eckwinkel markierten Leisteneintrags (leer = keiner).
+func get_hint_highlight_rect() -> Rect2:
+	return _hint_button.get_global_rect() if _hint_button != null and is_instance_valid(_hint_button) and _hint_corners != null else Rect2()
 
 
 ## Rechteck des offenen Fensters (Geraet oder Streifen); leer, wenn keines offen ist.
@@ -694,10 +731,21 @@ func post_radio(text: String) -> void:
 		return
 	if not _radio_lines.is_empty() and String(Dictionary(_radio_lines.back()).get("text", "")) == line:
 		return
+	# Gleiche Meldung nur einmal: eine aeltere gleiche wird entfernt, die neue steht oben.
+	_radio_lines = _radio_lines.filter(func(entry: Dictionary) -> bool: return String(entry.get("text", "")) != line)
 	_radio_lines.append({"time": Time.get_time_string_from_system().substr(0, 5), "text": line})
 	while _radio_lines.size() > RADIO_KEEP:
 		_radio_lines.pop_front()
-	_shell_side.call("set_radio_lines", _radio_lines)
+	# Funk zeigt hoechstens zwei Meldungen, jede einzeilig (zu lang = mit Auslassungspunkten, ganzer Text im Tooltip).
+	_shell_side.call("set_radio_lines", _radio_lines.slice(maxi(_radio_lines.size() - RADIO_SHOWN, 0)))
+	var radio: Control = _shell_side.call("radio_card")
+	for label_node: Node in radio.find_children("Text", "Label", true, false):
+		var label: Label = label_node
+		label.tooltip_text = label.text
+		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		label.clip_text = true
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 
 func get_radio_lines() -> Array:

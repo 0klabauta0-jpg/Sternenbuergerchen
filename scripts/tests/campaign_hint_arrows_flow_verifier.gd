@@ -80,8 +80,9 @@ func _active() -> String:
 	return String(_arrows.call("get_active_hint_id"))
 
 
+## Gezeigt = Pfeil sichtbar ODER (O5b, offenes Fenster im Rahmen) Eckwinkel am Leisteneintrag des Ziels.
 func _showing() -> bool:
-	return bool(_arrow.call("is_showing"))
+	return bool(_arrow.call("is_showing")) or (_tut.call("get_hint_highlight_rect") as Rect2).has_area()
 
 
 ## Wartet, bis der Hinweis `id` aktiv ist und der Pfeil gezeigt wird.
@@ -139,6 +140,10 @@ func _wait_frames(count: int) -> void:
 func _points_at(target: Control, label: String) -> bool:
 	if target == null or not is_instance_valid(target):
 		return _check(false, label + ": Zielknoten vorhanden")
+	var highlight: Rect2 = _tut.call("get_hint_highlight_rect")
+	if not bool(_arrow.call("is_showing")) and highlight.has_area():
+		# O5b: bei offenem Fenster steht der Hinweis als Eckwinkel am Leisteneintrag (kein Pfeil ueber Fenster oder Beschriftungen).
+		return _check(highlight == target.get_global_rect(), "%s: Eckwinkel markiert das Ziel %s" % [label, str(highlight)])
 	var snap: Dictionary = _arrow.call("get_layout_snapshot")
 	if snap.is_empty():
 		_explain(label)

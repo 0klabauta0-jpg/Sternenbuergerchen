@@ -62,6 +62,8 @@ var _dossier: VBoxContainer
 var _accepted_marker: Label
 var _campaign_heading: Label
 var _card_corners: Control = null
+var _facts_row: HBoxContainer
+var _fact_values: Dictionary = {}
 const CARD_WIDTH := 230
 const CARD_HEIGHT := 72
 const SIDE_CARD_HEIGHT := 140
@@ -210,6 +212,30 @@ func configure(screen: Control) -> void:
 	_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_details.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	briefing_columns.add_child(_details)
+	# Geraet (E1b): drei kleine Spalten unter dem Kurztext (Beschriftung gedaempft, Wert darunter). Nur im Geraet sichtbar.
+	_facts_row = HBoxContainer.new()
+	_facts_row.name = "DeviceFacts"
+	_facts_row.add_theme_constant_override("separation", UiTokens.SPACE_16)
+	_facts_row.visible = false
+	dossier.add_child(_facts_row)
+	for key: String in ["place", "issuer", "status"]:
+		var column := VBoxContainer.new()
+		column.name = "Fact_" + key
+		column.add_theme_constant_override("separation", 0)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var caption := Label.new()
+		caption.name = "Caption"
+		caption.text = String({"place": "Ort", "issuer": "Auftraggeber", "status": "Status"}[key])
+		caption.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		caption.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+		column.add_child(caption)
+		var value := Label.new()
+		value.name = "Value"
+		value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		value.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		column.add_child(value)
+		_facts_row.add_child(column)
+		_fact_values[key] = value
 	_objectives = Label.new()
 	_objectives.name = "MissionObjectives"
 	_objectives.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -327,6 +353,13 @@ func set_device_mode(enabled: bool) -> void:
 	_tabs.visible = enabled
 	_campaign_heading.visible = enabled
 	_illustration_column.visible = not enabled
+	# Angaben als drei kleine Spalten statt der Zeilenliste (die Zeilen bleiben als Text in _details, unsichtbar).
+	(_details.get_parent() as Control).visible = not enabled
+	_facts_row.visible = enabled
+	# Etwas Luft unter dem letzten Feld, damit beim Bildlauf nichts am Rand klebt.
+	var device_box := StyleBoxEmpty.new()
+	device_box.content_margin_bottom = UiTokens.SPACE_8 if enabled else 0
+	_device.add_theme_stylebox_override("panel", device_box)
 	# Karte zuerst (KAMPAGNE), dann Liste und Abschnitte.
 	_body.move_child(_detail_card, 0 if enabled else _body.get_child_count() - 1)
 	# Knoepfe in die Karte (unter die Angaben) bzw. zurueck unter das Fenster.
@@ -347,6 +380,18 @@ func set_device_mode(enabled: bool) -> void:
 
 func is_device_mode() -> bool:
 	return _device_mode
+
+
+## Hoehe, die das Geraet fuer seinen ganzen Inhalt braucht (Reiter + Inhalt + Fussleiste); der Rahmen begrenzt sie.
+func device_content_height() -> float:
+	if _content == null:
+		return 0.0
+	var height: float = _content.get_combined_minimum_size().y + float(UiTokens.SPACE_8)
+	if _tabs != null and _tabs.visible:
+		height += _tabs.get_combined_minimum_size().y + 6.0
+	if _heading != null and _heading.visible:
+		height += _heading.get_combined_minimum_size().y + 6.0
+	return height
 
 
 func _layout_device() -> void:
@@ -527,6 +572,15 @@ func refresh() -> void:
 		if not issuer.is_empty():_details.text+="\nAuftraggeber: "+String(issuer.display_name)
 	if bool(job.get("side", false)):
 		_details.text = _side_facts(job, Dictionary(availability.get(_job_id, {})), campaign)
+	# Geraet: drei Spalten aus denselben Daten (Ort, Auftraggeber, Status); Belohnung steht im Titel.
+	if _device_mode:
+		var place: String = DISPLAY.location_name(location_id, location)
+		if not body_name.is_empty():
+			place = "%s · %s" % [body_name, String(briefing.get("site_label", location.get("name", "—")))]
+		(_fact_values["place"] as Label).text = place
+		var issuer_name: String = String(issuer.get("display_name", "")) if not issuer.is_empty() else (_side_faction_name(job, campaign) if bool(job.get("side", false)) else "—")
+		(_fact_values["issuer"] as Label).text = issuer_name
+		(_fact_values["status"] as Label).text = "Vorherigen Auftrag abschließen" if bool(job.get("locked", false)) else _lock_text(availability, _job_id, _status_text(job))
 	var objectives:PackedStringArray=PackedStringArray()
 	for objective:String in briefing.get("objectives",[]):objectives.append("- "+objective)
 	_objectives.text="ZIELE\n" + "\n".join(objectives) if not objectives.is_empty() else ""
@@ -537,6 +591,9 @@ func refresh() -> void:
 	var accept_message := String(Dictionary(availability.get(_job_id, {})).get("message", ""))
 	_accept.tooltip_text = _accept.text if accept_message.is_empty() else accept_message
 	_show_map.disabled = not status in ["accepted", "active", "completed"]
+	# Geraet (E1b): "Auf Karte zeigen" ist auch vor der Annahme ein normaler Zweitknopf (zeigt den Zielort, ohne Auftrag).
+	if _device_mode and not location_id.is_empty():
+		_show_map.disabled = false
 	_show_map.text = "Ort erneut besuchen" if status == "completed" else "Auf Karte zeigen"
 	_show_map.tooltip_text = _show_map.text
 	_abandon.disabled = not status in ["accepted", "active"]
@@ -747,7 +804,8 @@ func _refresh_standing_orders(entries: Array) -> void:
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		# Geraet: etwas niedriger (bis drei Zeilen Text), sonst feste Hoehe wie bisher.
-		line.custom_minimum_size = Vector2(CARD_WIDTH, 80 if _device_mode else STANDING_CARD_HEIGHT)
+		var device_lines: int = 2 if _standing_message(entry).length() <= 52 else 3
+		line.custom_minimum_size = Vector2(CARD_WIDTH, device_lines * 22 + 16 if _device_mode else STANDING_CARD_HEIGHT)
 		line.text = String(entry.get("title", "")) + "\n" + _standing_message(entry)
 		_style_card(line, String(entry.get("status", "")) in ["locked", "unavailable"])
 		line.pressed.connect(_open_standing.bind(entry_id))

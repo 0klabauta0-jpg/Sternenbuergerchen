@@ -204,6 +204,24 @@ func _run() -> void:
 	_check(job_card.get_global_rect().encloses(accept.get_global_rect()), "Smart Mobile: 'Auftrag annehmen' steht in der Kampagnenkarte")
 	_check((board.get("_campaign_heading") as Label).is_visible_in_tree() and (board.get("_campaign_heading") as Label).text == "KAMPAGNE", "Smart Mobile: Abschnitt KAMPAGNE ueber der Karte")
 	_check(String((board.get("_reward_label") as Label).text).ends_with("Cr"), "Smart Mobile: Belohnung rechts im Titel (%s)" % (board.get("_reward_label") as Label).text)
+	_check((board.get("_facts_row") as Control).is_visible_in_tree() and not (board.get("_details") as Control).is_visible_in_tree(), "Smart Mobile: Angaben als drei kleine Spalten (Ort, Auftraggeber, Status)")
+	_check(not (board.get("_show_map") as Button).disabled, "Smart Mobile: 'Auf Karte zeigen' ist ein normaler Zweitknopf")
+	# Hinweis bei offenem Geraet: Pfeil/Schild verdecken weder das Geraet noch eine Leistenbeschriftung.
+	var tutorial: Node = flow.get("_campaign_tutorial")
+	for i in 6:
+		tutorial.call("refresh")
+		await process_frame
+	var hint_arrow: Control = tutorial.call("get_hint_arrow")
+	var arrow_rect: Rect2 = hint_arrow.call("get_arrow_rect") if bool(hint_arrow.call("is_showing")) else Rect2()
+	var covered_label := ""
+	for label_node: Node in rail.find_children("Name", "Label", true, false):
+		var rail_label: Label = label_node
+		if rail_label.is_visible_in_tree() and arrow_rect.has_area() and arrow_rect.intersects(rail_label.get_global_rect()):
+			covered_label = rail_label.text
+	_check(covered_label.is_empty(), "Hinweis bei offenem Geraet: Pfeil/Schild verdeckt keine Leistenbeschriftung (%s)" % covered_label)
+	var device_window: Rect2 = presenter.call("get_shell_window_rect")
+	var target_rect: Rect2 = hint_arrow.get("_target")
+	_check(not arrow_rect.has_area() or device_window.grow(2.0).encloses(target_rect) or not arrow_rect.intersects(device_window), "Hinweis bei offenem Geraet: Pfeil/Schild liegt nicht ueber dem Geraet")
 	var device_rect: Rect2 = (drawer.call("device_panel") as Control).get_global_rect()
 	_check(absf(device_rect.size.x - 520.0) < 1.0 and absf(device_rect.position.x - (rail_w + 16.0)) < 1.0 and absf(device_rect.position.y - 48.0) < 1.0, "Smart Mobile: Geraet 520 breit, links Leiste + 16, oben 48 (%s)" % str(device_rect))
 	_check(screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"}).get("ok", false), "Auftrag annehmen nimmt an")
