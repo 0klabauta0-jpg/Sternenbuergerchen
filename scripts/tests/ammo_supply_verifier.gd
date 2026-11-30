@@ -515,7 +515,8 @@ func _ui_part() -> void:
 		var entry: Dictionary = Dictionary(actions.get("campaign_fabricate" + id, {}))
 		var title: String = ""
 		if not entry.is_empty():
-			title = String(entry.card.get_child(0).get_child(0).text)
+			# Seit O12 steht der Titel in einer Kopfzeile mit Schloss-Zeichen; der Knoten steht im Eintrag.
+			title = String(entry.title_label.text)
 		var expect: String = "%s × %d" % [names[want[0]], want[1]]
 		check(not entry.is_empty() and entry.button.visible and title == expect, "Anzeige Werkstatt: Zeile %s sichtbar mit Titel '%s' (ist '%s')" % [id, expect, title])
 		var details: String = PRESENTER.get_blueprint_details(id)
