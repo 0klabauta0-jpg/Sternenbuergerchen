@@ -116,7 +116,7 @@ func _measure(view: Node, map_name: String, zoom: float, focus: Vector2) -> void
 		settle += 1
 		var pending: Array = view.get("_regional_pending_chunks")
 		var key: String = str(view.get("_visual_streaming_active_chunk_key"))
-		if pending.is_empty() and key == last_key:
+		if pending.is_empty() and key == last_key and not _overview_pending(view):
 			stable += 1
 		else:
 			stable = 0
@@ -217,3 +217,10 @@ func _run() -> void:
 			await process_frame
 	print("MEASURE_DONE")
 	quit(0)
+
+
+## Reviewfix P3 (30.11.): die Uebersicht wird ueber mehrere Bilder uebernommen; beim Einschwingen auf sie warten (Obergrenze =
+## SETTLE_FRAMES_MAX), damit wie vor P3 die fertige Uebersicht gemessen/aufgenommen wird.
+func _overview_pending(view: Node) -> bool:
+	return view.has_method("_regional_overview_requested") and bool(view.call("_regional_overview_requested")) \
+		and bool(view.get("_landscape_active")) and not bool(view.get("_landscape_overview_built"))
