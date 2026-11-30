@@ -189,6 +189,8 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 		var icon:=TextureRect.new(); icon.texture=_item_icon(item); icon.custom_minimum_size=SLOT_ICON; icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; icon.mouse_filter=Control.MOUSE_FILTER_IGNORE; slot_body.add_child(icon)
 		var label:=Label.new(); label.text=spec[1]+"\n"+String(LABELS.get(item,item));label.custom_minimum_size.x=130;label.add_theme_font_size_override("font_size",16);label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.mouse_filter=Control.MOUSE_FILTER_IGNORE; slot_body.add_child(label)
 		slot.payload_dropped.connect(func(data:Dictionary): _wear(data,key))
+		slot.set_meta("slot_label", String(spec[1]))  # Grund-Marke beim ungueltigen Ziehen: "Passt nicht: Rüstung"
+		if _storage_area!=null: slot.add_theme_stylebox_override("panel",THEME.new_box(UiTokens.SURFACE_3,UiTokens.LINE,1,Vector4(8,6,8,6)))
 		# O7 Einrasten: das Fach zeigt RED, wenn der Gegenstand laut Gegenstandsvertrag nicht hineinpasst (Besitzer prueft weiter).
 		slot.drop_validator=func(data:Dictionary)->bool: return ITEMS.compatible(String(data.get("item_id","")),key)
 		# O7 Leeren per Ziehen: nur Faecher, die die Regel leeren kann (Ruestung -> Anzug, Sekundaer -> leer); Primaer wird nur getauscht.
@@ -277,6 +279,13 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 
 ## Graue Schraffur (eigener Baustein, keine Mausereignisse) fuer ein leeres Fach, in das man etwas ziehen kann; Aufschrift ausgegraut.
 func _add_hatch(target: Control, label: Label = null) -> void:
+	# Leute und Material (Korrektur 3): statt Schraffur eine ruhige leere Flaeche wie ein leeres Lagerfach (Merker "o7_empty").
+	if _storage_area != null:
+		target.add_theme_stylebox_override("panel", THEME.new_box(Color(UiTokens.INK, 0.55), Color(UiTokens.INK, 0.0), 0, Vector4(8, 6, 8, 6)))
+		target.set_meta("o7_empty", true)
+		if label != null:
+			label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+		return
 	var hatch: Control = HATCH.new()
 	target.add_child(hatch)
 	if label != null:
@@ -413,6 +422,8 @@ func _update_identity(unit: Dictionary) -> void:
 	_secondary_role.text = "Nebenrolle: " + (secondary if not secondary.is_empty() else "—")
 	_condition.text = "Status: " + status
 	_condition.visible = not status.is_empty()
+	# O7 Korrektur 3: Verwundung als RED-Marke auch an der Personenkarte.
+	_condition.add_theme_color_override("font_color", UiTokens.RED if status.contains("erwundet") else SKIN.CREAM)
 	_readiness.text = "Bereitschaft: " + condition
 	_readiness.visible = not condition.is_empty() and condition != status
 	for child in _badges.get_children():
@@ -471,6 +482,10 @@ func _refresh_bag_preview()->void:
 	_bag_preview.accepted_type="inventory_item" if allowed else ""
 	var old_hatch:=_bag_preview.get_node_or_null("Hatch")
 	if old_hatch!=null:_bag_preview.remove_child(old_hatch);old_hatch.queue_free()
+	if _storage_area!=null:
+		# Korrektur 3: belegter Block als Flaeche SURFACE_3, leerer Block als ruhige Flaeche (setzt _add_hatch).
+		if _bag_preview.has_meta("o7_empty"): _bag_preview.remove_meta("o7_empty")
+		_bag_preview.add_theme_stylebox_override("panel",THEME.new_box(UiTokens.SURFACE_3,UiTokens.LINE,1,Vector4(10,8,10,8)))
 	if allowed and carried_items.is_empty():_add_hatch(_bag_preview,_bag_heading)
 	else:_bag_heading.remove_theme_color_override("font_color")
 	for item:String in carried_items:
@@ -577,6 +592,10 @@ func detach_storage() -> VBoxContainer:
 	_equip.text = "Ausrüsten"
 	_transfer_row.queue_free()
 	_equip_row.queue_free()
+	# Korrektur 3: Ausruestungskarte ohne Rand (Flaeche SURFACE_2 reicht).
+	_body_frame.add_theme_stylebox_override("panel", THEME.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0))
+	_bag_heading.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	_bag_heading.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	# Ruestungsfach/Rucksack-Block in der Mitte nur so hoch wie sein Inhalt (Korrektur 1).
 	for scroll in _bag_preview.find_children("*", "ScrollContainer", true, false):
 		(scroll as Control).custom_minimum_size.y = 64
@@ -644,7 +663,8 @@ func _build_raster(body: VBoxContainer, box: Control, id: String, title: String,
 		var empty: PanelContainer = SURFACE.new()
 		empty.name = "EmptyCell_%d" % index
 		empty.custom_minimum_size = Vector2(cell, cell)
-		empty.add_theme_stylebox_override("panel", THEME.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0))
+		# Korrektur 3: leer deutlich dunkler als belegt (INK 55 %, ohne Rand).
+		empty.add_theme_stylebox_override("panel", THEME.new_box(Color(UiTokens.INK, 0.55), Color(UiTokens.INK, 0.0), 0))
 		_make_storage_target(empty, id)
 		grid.add_child(empty)
 
@@ -671,29 +691,32 @@ func _raster_tile(box: Control, id: String, title: String, item: String, amount:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Zeichen mittig, mindestens 32 gross (Korrektur 2).
-	var edge: float = maxf(32.0, cell * 0.42)
-	icon.set_anchors_preset(Control.PRESET_CENTER)
+	# Korrektur 3: Bild gross (60 % der Kachelbreite) oben mittig; Name ungekuerzt bis zu zwei Zeilen unten; Menge oben rechts.
+	var with_name: bool = cell >= 96.0
+	var edge: float = floorf(cell * 0.6)
+	icon.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	icon.offset_left = -edge * 0.5
 	icon.offset_right = edge * 0.5
-	icon.offset_top = -edge * 0.5 - cell * 0.08
-	icon.offset_bottom = edge * 0.5 - cell * 0.08
+	icon.offset_top = UiTokens.SPACE_4 if with_name else (cell - edge) * 0.5
+	icon.offset_bottom = icon.offset_top + edge
 	icon.modulate = Color(1, 1, 1, 1.0 if allowed else 0.5)
 	button.add_child(icon)
-	if cell >= 88.0:
+	if with_name:
 		var name_label := Label.new()
 		name_label.name = "TileName"
 		name_label.text = String(LABELS.get(item, item))
 		name_label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
-		name_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
-		name_label.clip_text = true
-		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_label.add_theme_color_override("font_color", UiTokens.TEXT)
+		name_label.add_theme_constant_override("line_spacing", -2)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.max_lines_visible = 2
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		# Name unten links (Korrektur 2), Platz rechts fuer die Menge.
 		name_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		name_label.offset_left = UiTokens.SPACE_4
-		name_label.offset_right = -cell * 0.3
-		name_label.offset_top = -20
+		name_label.offset_left = 2
+		name_label.offset_right = -2
+		name_label.offset_top = -(cell - edge - UiTokens.SPACE_4 - 2)
 		name_label.offset_bottom = -2
 		button.add_child(name_label)
 	var count := Label.new()
@@ -703,11 +726,13 @@ func _raster_tile(box: Control, id: String, title: String, item: String, amount:
 	count.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 	count.add_theme_color_override("font_color", UiTokens.TEXT)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	count.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	count.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	count.set_anchors_preset(Control.PRESET_FULL_RECT)
+	count.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	count.offset_left = -40
 	count.offset_right = -UiTokens.SPACE_4
-	count.offset_bottom = -2
+	count.offset_top = 0
+	count.offset_bottom = 22
 	button.add_child(count)
 	var key: String = id + "|" + item
 	_raster_tiles[key] = tile

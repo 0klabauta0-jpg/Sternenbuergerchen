@@ -130,6 +130,28 @@ func _check_raster(tag: String) -> void:
 		empties += int(cell.name.begins_with("EmptyCell"))
 		tiles += int(cell.name.begins_with("StorageTile_"))
 	_check(squares and tiles > 0 and empties > 0, "%s: Faecher quadratisch, belegte (%d) und leere (%d) sichtbar" % [tag, tiles, empties])
+	# Korrektur 3: belegt (SURFACE_3, Rand) und leer (dunkel, ohne Rand) klar unterscheidbar; Bild >= 50 % der Kachel; Name ungekuerzt.
+	var filled_box: StyleBoxFlat = null
+	var empty_box: StyleBoxFlat = null
+	var big_icons := true
+	var names_ok := true
+	for cell: Control in grid.get_children():
+		var box: StyleBox = (cell as PanelContainer).get_theme_stylebox("panel")
+		if cell.name.begins_with("EmptyCell") and box is StyleBoxFlat:
+			empty_box = box
+		elif cell.name.begins_with("StorageTile_"):
+			if box is StyleBoxFlat:
+				filled_box = box
+			var icon: TextureRect = null
+			for child in cell.find_children("*", "TextureRect", true, false):
+				icon = child
+			big_icons = big_icons and icon != null and icon.size.x >= cell.size.x * 0.5 - 0.5
+			var tile_name: Label = cell.find_child("TileName", true, false) as Label
+			if tile_name != null:
+				names_ok = names_ok and tile_name.autowrap_mode != TextServer.AUTOWRAP_OFF and not tile_name.clip_text and tile_name.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING
+	_check(filled_box != null and empty_box != null and filled_box.border_width_left >= 1 and empty_box.border_width_left == 0 and empty_box.bg_color.get_luminance() < filled_box.bg_color.get_luminance() - 0.03, "%s: belegte und leere Faecher klar unterscheidbar" % tag)
+	_check(big_icons, "%s: Bild in der Kachel mindestens halb so breit wie die Kachel" % tag)
+	_check(names_ok, "%s: Kachelnamen ungekuerzt (Umbruch statt '…')" % tag)
 	var amount: Label = grid.find_child("TileAmount", true, false) as Label
 	_check(amount != null and amount.get_theme_font_size("font_size") >= UiTokens.FONT_16, "%s: Menge gross in der Kachel" % tag)
 	var ship: Control = null
@@ -386,6 +408,10 @@ func _check_fly_back() -> void:
 	_slot("armor").call("_can_drop_data", Vector2(4, 4), payload)
 	_check(String(_slot("armor").call("get_drop_state")) == "invalid", "Ruestungsfach zeigt RED fuer %s" % String(payload.get("item_id", "")))
 	_check(not bool(DRAG.guide_visible(self)), "keine Fuehrungslinie ueber einem ungueltigen Fach")
+	_check(DRAG.preview_border() == UiTokens.RED, "ungueltig: gezogene Karte mit RED-Rand")
+	var reason: Control = _slot("armor").get_node_or_null("DropReason") as Control
+	var reason_text: Label = reason.find_child("ReasonText", true, false) as Label if reason != null else null
+	_check(reason_text != null and reason_text.text.begins_with("Passt nicht") and reason_text.get_theme_font_size("font_size") >= UiTokens.FONT_14 and reason_text.get_theme_color("font_color") == UiTokens.RED, "ungueltig: Marke mit Grund am Fach (%s)" % (reason_text.text if reason_text != null else "-"))
 	_check(String(_slot("weapon_2").call("get_drop_state")) == "", "vorige Markierung ist weg, wenn ein anderes Ziel markiert wird")
 	await _release_in_void()
 	await _settle(4)

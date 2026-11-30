@@ -17,6 +17,7 @@ const GAP_NAME := "DragGap"
 ## Karte oben rechts neben dem Zeiger (Abstand zur Spitze) und leicht gedreht (Grad).
 const PREVIEW_OFFSET := Vector2(28, -28)
 const GUIDE_NAME := "DragGuide"
+const REASON_NAME := "DropReason"
 const PREVIEW_TILT := 4.0
 const MARK_WIDTH := 2.0
 const MARK_DASH := 6.0
@@ -32,6 +33,9 @@ var accept_any: bool = false
 static var _drag_source: WeakRef = null
 static var _drag_origin: Rect2 = Rect2()
 static var _marked: WeakRef = null
+## Vorschau des laufenden Ziehens (Karte und Fuehrungslinie).
+static var _preview_card: WeakRef = null
+static var _preview_guide: WeakRef = null
 ## Zaehler fuer Pruefer: begonnene Rueckfluege, davon sofort (reduziert).
 static var flights_started: int = 0
 static var flights_instant: int = 0
@@ -67,24 +71,58 @@ func _mark_as_source() -> void:
 
 ## Vorschau: Halter an der Mausspitze; die Karte steht oben rechts neben dem Zeiger (das Zielfach bleibt sichtbar),
 ## Abheben = Schatten, Groesse 1,05 und ~4° Drehung (UiMotion.lift).
+## Korrektur 3: die Fuehrungslinie gehoert zur Vorschau (erstes Kind, also UNTER der Karte gezeichnet); sie liest ihre Endpunkte in
+## Bildschirmlage und rechnet sie in die Lage des Halters um, der mit der Maus wandert.
 func make_drag_preview() -> Control:
 	var holder := Control.new()
 	holder.name = "DragPreview"
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var guide := Control.new()
+	guide.name = GUIDE_NAME
+	guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	guide.visible = false
+	holder.add_child(guide)
+	guide.draw.connect(func() -> void:
+		var a: Vector2 = guide.get_meta("from", Vector2.INF)
+		var b: Vector2 = guide.get_meta("to", Vector2.INF)
+		if a == Vector2.INF or b == Vector2.INF:
+			return
+		var to_local: Transform2D = guide.get_global_transform().affine_inverse()
+		guide.draw_dashed_line(to_local * a, to_local * b, UiTokens.AMBER, MARK_WIDTH, MARK_DASH * 1.5, false))
 	var card: PanelContainer = _build_card()
 	card.name = "DragCard"
 	holder.add_child(card)
 	card.position = PREVIEW_OFFSET - Vector2(0.0, card.size.y)
 	card.tree_entered.connect(func() -> void: UiMotion.lift(card, PREVIEW_TILT), CONNECT_ONE_SHOT)
+	_preview_guide = weakref(guide)
+	_preview_card = weakref(card)
 	return holder
+
+
+## Vorschau an den Zielzustand anpassen: gueltig = AMBER-Rand + Fuehrungslinie zum Ziel, ungueltig = RED-Rand ohne Linie.
+static func _update_preview(state: String, target_center: Vector2) -> void:
+	var guide: Control = _preview_guide.get_ref() as Control if _preview_guide != null else null
+	var card: PanelContainer = _preview_card.get_ref() as PanelContainer if _preview_card != null else null
+	if guide != null:
+		guide.visible = state == "valid"
+		guide.set_meta("from", _drag_origin.get_center())
+		guide.set_meta("to", target_center)
+		guide.queue_redraw()
+	if card != null:
+		_style_card(card, UiTokens.RED if state == "invalid" else UiTokens.AMBER)
+
+
+static func _style_card(card: PanelContainer, border: Color) -> void:
+	card.add_theme_stylebox_override("panel", THEME.new_shadow_box(UiTokens.SURFACE_3, border, 2 if border == UiTokens.RED else 1,
+		Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4), UiTokens.RADIUS, 18, 8, 0.6))
+	card.set_meta("border", border)
 
 
 ## Karte des gezogenen Gegenstands: Lager-Kachel in Kachelgroesse (Zeichen gross, Name klein), sonst Zeichen und Name in einer Zeile.
 func _build_card() -> PanelContainer:
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_theme_stylebox_override("panel", THEME.new_shadow_box(UiTokens.SURFACE_3, UiTokens.AMBER, 1,
-		Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4), UiTokens.RADIUS, 18, 8, 0.6))
+	_style_card(card, UiTokens.AMBER)
 	var tile: bool = String(drag_payload.get("type", "")) in ["inventory_item", "equipped_item"] and size.x > 0.0 and absf(size.x - size.y) < 4.0
 	var row: BoxContainer = VBoxContainer.new() if tile else HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -130,8 +168,15 @@ func _show_gap() -> void:
 	add_child(gap, false, Node.INTERNAL_MODE_BACK)
 	gap.position = Vector2.ZERO
 	gap.size = size
-	var dashes := UiShellDashedFrame.new()
-	gap.add_child(dashes)
+	# Korrektur 3: deutlicher gestrichelter Rand in TEXT_MUTED.
+	gap.draw.connect(func() -> void: _draw_dashed_rect(gap, UiTokens.TEXT_MUTED, 1.5))
+
+
+static func _draw_dashed_rect(canvas: Control, color: Color, width: float) -> void:
+	var r := Rect2(Vector2.ONE * width * 0.5, canvas.size - Vector2.ONE * width)
+	var corners: Array = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+	for index in 4:
+		canvas.draw_dashed_line(corners[index], corners[(index + 1) % 4], color, width, MARK_DASH, false)
 
 
 func _hide_gap() -> void:
@@ -212,8 +257,8 @@ func _show_drop_state(ok: bool) -> void:
 		previous.call("_clear_drop_state")
 	_marked = weakref(self)
 	var state: String = "valid" if ok else "invalid"
-	# Gestrichelte AMBER-Linie von der Quelle zum gueltigen Ziel (Vorlage inventory_drag), sonst keine.
-	_set_guide(get_tree(), _drag_origin.get_center() if ok else Vector2.INF, get_global_rect().get_center())
+	# Vorschau: gueltig = Fuehrungslinie zum Ziel (unter der Karte) und AMBER, ungueltig = RED-Karte ohne Linie.
+	_update_preview(state, get_global_rect().get_center())
 	if get_drop_state() == state:
 		return
 	set_meta("drop_state", state)
@@ -224,29 +269,53 @@ func _show_drop_state(ok: bool) -> void:
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		# Interner Knoten hinten: wird ueber dem Inhalt gezeichnet, zaehlt nicht zu get_children() und nicht zum Layout.
 		add_child(mark, false, Node.INTERNAL_MODE_BACK)
-		# Gueltig: gestrichelter AMBER-Rand (Einrasten); ungueltig: durchgehender RED-Rand.
-		mark.draw.connect(func() -> void:
-			if get_drop_state() == "valid":
-				var r := Rect2(Vector2.ONE * MARK_WIDTH * 0.5, mark.size - Vector2.ONE * MARK_WIDTH)
-				var corners: Array = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
-				for index in 4:
-					mark.draw_dashed_line(corners[index], corners[(index + 1) % 4], UiTokens.AMBER, MARK_WIDTH, MARK_DASH, false)
-			else:
-				mark.draw_style_box(THEME.new_box(Color(UiTokens.INK, 0.0), UiTokens.RED, int(MARK_WIDTH), Vector4.ZERO, UiTokens.RADIUS), Rect2(Vector2.ZERO, mark.size)))
+		# Gueltig: gestrichelter AMBER-Rand (Einrasten); ungueltig: gestrichelter RED-Rand und eine kleine Marke mit dem Grund.
+		mark.draw.connect(func() -> void: _draw_dashed_rect(mark, UiTokens.AMBER if get_drop_state() == "valid" else UiTokens.RED, MARK_WIDTH))
 	mark.position = Vector2.ZERO
 	mark.size = size
 	mark.queue_redraw()
+	var reason: Control = get_node_or_null(REASON_NAME) as Control
+	if state == "invalid" and reason == null:
+		reason = _build_reason()
+		add_child(reason, false, Node.INTERNAL_MODE_BACK)
+	elif state == "valid" and reason != null:
+		remove_child(reason)
+		reason.queue_free()
+
+
+## Marke "Passt nicht: <Fach>" am ungueltigen Ziel: RED FONT_14 auf SURFACE_1, oben links am Fach (ragt leicht darueber hinaus).
+func _build_reason() -> Control:
+	# Halter ohne eigene Groesse (ein Container streckt seine Kinder); die Marke sitzt darin oben links.
+	var holder := Control.new()
+	holder.name = REASON_NAME
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge := PanelContainer.new()
+	badge.name = "ReasonBadge"
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(badge)
+	badge.add_theme_stylebox_override("panel", THEME.new_box(UiTokens.SURFACE_1, UiTokens.RED, 1, Vector4(UiTokens.SPACE_4, 2, UiTokens.SPACE_4, 2), UiTokens.RADIUS_CHIP))
+	var label := Label.new()
+	label.name = "ReasonText"
+	var slot_name: String = String(get_meta("slot_label", ""))
+	label.text = "Passt nicht" + (": " + slot_name if not slot_name.is_empty() else "")
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	label.add_theme_color_override("font_color", UiTokens.RED)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(label)
+	badge.size = badge.get_combined_minimum_size()
+	badge.position = Vector2(UiTokens.SPACE_4, -badge.size.y * 0.5)
+	return holder
 
 
 func _clear_drop_state() -> void:
 	if has_meta("drop_state"):
 		remove_meta("drop_state")
-		if is_inside_tree():
-			_set_guide(get_tree(), Vector2.INF, Vector2.INF)
-	var mark: Node = get_node_or_null(MARK_NAME)
-	if mark != null:
-		remove_child(mark)
-		mark.queue_free()
+		_update_preview("", Vector2.INF)
+	for node_name: String in [MARK_NAME, REASON_NAME]:
+		var node: Node = get_node_or_null(node_name)
+		if node != null:
+			remove_child(node)
+			node.queue_free()
 
 
 func _notification(what: int) -> void:
@@ -256,8 +325,6 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_DRAG_END:
 		_clear_drop_state()
 		_hide_gap()
-		if is_inside_tree():
-			_set_guide(get_tree(), Vector2.INF, Vector2.INF)
 		var source: Object = _drag_source.get_ref() if _drag_source != null else null
 		if source == self:
 			_drag_source = null
@@ -285,35 +352,16 @@ func _fly_back(from_global: Vector2) -> void:
 	get_tree().create_timer(UiTokens.T_200 + UiTokens.T_100).timeout.connect(ghost.queue_free)
 
 
-## Fuehrungslinie im Zieh-Layer: from = Vector2.INF blendet sie aus. Gezeichnet in _draw (gestrichelt, AMBER, 2 px).
-static func _set_guide(tree: SceneTree, from: Vector2, to: Vector2) -> void:
-	if tree == null:
-		return
-	var layer: CanvasLayer = _ghost_layer(tree)
-	var guide: Control = layer.get_node_or_null(GUIDE_NAME) as Control
-	if guide == null:
-		if from == Vector2.INF:
-			return
-		guide = Control.new()
-		guide.name = GUIDE_NAME
-		guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		layer.add_child(guide)
-		guide.draw.connect(func() -> void:
-			var a: Vector2 = guide.get_meta("from", Vector2.INF)
-			var b: Vector2 = guide.get_meta("to", Vector2.INF)
-			if a != Vector2.INF and b != Vector2.INF:
-				guide.draw_dashed_line(a, b, UiTokens.AMBER, MARK_WIDTH, MARK_DASH * 1.5, false))
-	guide.visible = from != Vector2.INF
-	guide.set_meta("from", from)
-	guide.set_meta("to", to)
-	guide.queue_redraw()
-
-
-## Ist die Fuehrungslinie gerade sichtbar? (fuer Pruefer)
-static func guide_visible(tree: SceneTree) -> bool:
-	var layer: Node = tree.root.get_node_or_null(GHOST_LAYER_NAME) if tree != null else null
-	var guide: Control = layer.get_node_or_null(GUIDE_NAME) as Control if layer != null else null
+## Ist die Fuehrungslinie der laufenden Vorschau sichtbar? (fuer Pruefer; das Argument bleibt fuer aeltere Aufrufe)
+static func guide_visible(_tree: SceneTree = null) -> bool:
+	var guide: Control = _preview_guide.get_ref() as Control if _preview_guide != null else null
 	return guide != null and guide.visible
+
+
+## Randfarbe der laufenden Vorschau-Karte (fuer Pruefer).
+static func preview_border() -> Color:
+	var card: Control = _preview_card.get_ref() as Control if _preview_card != null else null
+	return Color(card.get_meta("border", Color.TRANSPARENT)) if card != null else Color.TRANSPARENT
 
 
 static func _ghost_layer(tree: SceneTree) -> CanvasLayer:

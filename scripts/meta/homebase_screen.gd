@@ -2831,7 +2831,11 @@ func _apply_character_popup_rect() -> void:
 	var rect: Rect2i = get_native_r2_layout_snapshot().character_popup
 	# O7 Korrektur 2: ueber dem Streifen "Leute und Material" (Meta vom Presenter) ist das Blatt hoechstens 760 breit und mittig.
 	if bool(popup.get_meta("o7_narrow", false)) and rect.size.x > 760:
-		rect = Rect2i(Vector2i(int((get_viewport_rect().size.x - 760.0) * 0.5), rect.position.y), Vector2i(760, rect.size.y))
+		# Korrektur 3: so hoch wie der Inhalt, hoechstens Bildhoehe - 48, senkrecht mittig (nichts angeschnitten; laengeres Blatt scrollt).
+		var content := popup.find_child("GeneratedSheetContent", true, false) as Control
+		var view_h: float = get_viewport_rect().size.y
+		var wanted_h: float = minf(content.get_combined_minimum_size().y + 110.0 if content != null else float(rect.size.y), view_h - 48.0)
+		rect = Rect2i(Vector2i(int((get_viewport_rect().size.x - 760.0) * 0.5), int((view_h - wanted_h) * 0.5)), Vector2i(760, int(wanted_h)))
 	_apply_fixed_window_contract("CharacterSheetPopup", rect)
 	popup.set_meta("homebase_character_popup_rect", rect)
 	var inventory_scroll:=popup.find_child("CharacterInventoryScroll",true,false) as Control

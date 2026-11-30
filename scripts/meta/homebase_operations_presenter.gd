@@ -606,11 +606,14 @@ func _apply_people_focus() -> void:
 		return
 	var focus_key: String = _people_focus_column()
 	for key in ["roster", "squad", "equipment", "storage"]:
+		# Korrektur 3: aktive Ueberschrift TEXT mit 3-px-Strich, inaktive TEXT_MUTED.
 		var title: Label = _columns[key].get_meta("title_label") as Label
-		if title.get_theme_color("font_color") != CREAM:
-			title.add_theme_color_override("font_color", CREAM)
+		var wanted: Color = CREAM if key == focus_key or focus_key.is_empty() else MUTED
+		if title.get_theme_color("font_color") != wanted:
+			title.add_theme_color_override("font_color", wanted)
 		var line: ColorRect = _columns[key].get_meta("focus_line") as ColorRect
 		line.color = GOLD if key == focus_key else UiTokens.SURFACE_1
+		line.custom_minimum_size.y = 3
 
 
 func _apply_rail_state() -> void:
@@ -1787,7 +1790,15 @@ func _fill_person(row: Dictionary, unit: Dictionary) -> void:
 		focus.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if one_line else TextServer.OVERRUN_NO_TRIMMING
 		if one_line:
 			panel.custom_minimum_size.y = 40
+		focus.add_theme_color_override("font_disabled_color", UiTokens.TEXT_MUTED)  # "Freier Platz" lesbar (Korrektur 3)
+	# Korrektur 3: Verwundung als RED-Marke (Statuszeile rot), Text aus dem Besitzer.
+	var wounded: bool = String(unit.get("status", "")).contains("erwundet")
+	status.add_theme_color_override("font_color", UiTokens.RED if wounded else CYAN)
 	var selected: bool = not unit.is_empty() and String(unit.get("id", "")) == _focused_id
+	# Korrektur 3: nur EIN Amber-Rahmen fuer die gewaehlte Person: in der Trupp-Liste, wenn der Streifen ueber "Trupp" offen ist,
+	# sonst in der Personal-Liste (im Flugdeck wie bisher).
+	if selected and _mode != "mission":
+		selected = (row.assign == null) == (_people_focus_column() == "squad")
 	if not panel.has_meta("operations_selected") or bool(panel.get_meta("operations_selected")) != selected:
 		panel.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_2, UiTokens.AMBER if selected else UiTokens.LINE))
 		panel.set_meta("operations_selected", selected)

@@ -104,11 +104,8 @@ func _add_carry(carried: Dictionary) -> void:
 		bar.tooltip_text = "Belegte Rucksackplätze"
 		add_child(bar)
 	else:
-		_head("BackpackRow", "Rucksack", "keiner")
-		var none_bar := StatBar.new()
-		none_bar.name = "BackpackBar"
-		none_bar.tooltip_text = "Kein Rucksack angelegt"
-		add_child(none_bar)
+		# Korrektur 3: ohne Rucksack nur eine kurze Zeile, kein leerer Balken.
+		_head("BackpackRow", "Kein Rucksack", "")
 	if carried.has("armor_chip_capacity"):
 		var slots: int = int(carried.get("armor_chip_capacity", 0))
 		if slots > 0:

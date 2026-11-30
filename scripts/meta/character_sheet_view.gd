@@ -284,7 +284,7 @@ static func _apply_o7_sections(sheet: VBoxContainer) -> void:
 static func _style_o7_heading(label: Label) -> void:
 	label.text = label.text.to_upper()
 	label.add_theme_font_override("font", UiTokens.font_heading())
-	label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_16)  # Korrektur 3: Zwischenueberschriften 16
 	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 
 
