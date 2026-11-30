@@ -173,10 +173,11 @@ func run() -> void:
 	var items: Dictionary = tree.get("_items")
 	check(items["body:sun"].get_text(0) == "Börner  /  SYSTEM" and view.find_child("SystemCaption",true,false).text == "SYSTEM: Börner", "actual tree and heading display the same corrected system name")
 	check(items.has("body:glut_2") and items.has("body:polisa") and items["body:polisa"].get_parent() == items["body:glut_2"], "Eidolon and its real station remain in the tree")
-	check(items["body:glut_1a"].get_parent() == items["body:planet"] and items["location:satellite_crash"].get_parent() == items["body:glut_1a"], "actual moon and location hierarchy matches route owners")
+	# I2 (30.11.2026): Baum kaskadiert Koerper > Karte (Welt) > Ort; die Karte haengt am Koerper ihres Einstiegsortes.
+	check(items["body:glut_1a"].get_parent() == items["body:planet"] and items["map:aschental"].get_parent() == items["body:glut_1a"] and items["location:satellite_crash"].get_parent() == items["map:aschental"], "actual moon, map and location hierarchy matches route owners")
 	check(items.has("location:fortified_outpost") and items.has("location:distress_orbit") and items["location:distress_orbit"].get_metadata(0).can_select_destination and not board.get("_card_buttons").has("outpost_chip_recovery"), "all places are inspectable while future mission offers and routes remain unavailable")
-	check(items["body:glut_1a"].get_text(0) == "Neralis" and items["location:satellite_crash"].get_text(0) == "Aschental" and items["body:glut_2"].get_text(0) == "Eidolon", "stable ID names agree in actual tree")
-	check(items["location:satellite_crash"].get_tooltip_text(0).begins_with("Aschental ·"), "actual destination tooltip uses the same projected name")
+	check(items["body:glut_1a"].get_text(0) == "Neralis" and items["map:aschental"].get_text(0) == "Aschental" and items["location:satellite_crash"].get_text(0) == "Satellit" and items["body:glut_2"].get_text(0) == "Eidolon", "stable ID names agree in actual tree (Karte Aschental, Ort Satellit)")
+	check(items["map:aschental"].get_tooltip_text(0).begins_with("Aschental ·") and items["location:satellite_crash"].get_tooltip_text(0).begins_with("Satellit ·"), "actual map and place tooltips use the same projected names")
 	var expected_marker_count := 0
 	var preserved_orbits: Dictionary = travel.get_snapshot().orbits.duplicate(true)
 	for orbit_id: String in travel.get_snapshot().orbits:

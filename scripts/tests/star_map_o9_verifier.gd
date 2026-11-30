@@ -140,6 +140,7 @@ func _run() -> void:
 	await _glyph_and_width_checks()
 	await _ship_and_zoom_checks()
 	await _orbit_checks()
+	await _i_checks()
 	await _embedded_checks()
 	await _layer_checks()
 	UiMotion.set_reduced(false)
@@ -372,7 +373,7 @@ func _filter_checks() -> void:
 	view.call("set_map_filter", "trade", true)
 	await _frames(2)
 	_check(bool(canvas.call("location_matches_filters", "trade_outpost")) and not bool(canvas.call("location_matches_filters", "satellite_crash")), "Filter Handel: Kestrel passt, Aschental nicht")
-	_check(String(view.call("filter_count_text")) == "1 von 4 Orten mit Handel", "Filter-Zaehlzeile unter den Chips (%s)" % String(view.call("filter_count_text")))
+	_check(String(view.call("filter_count_text")) == "1 von 4 Karten mit Handel", "Filter-Zaehlzeile unter den Chips (%s)" % String(view.call("filter_count_text")))
 	_check(is_equal_approx(float(canvas.call("location_marker_alpha", "satellite_crash")), 0.25) and is_equal_approx(float(canvas.call("location_marker_alpha", "trade_outpost")), 1.0), "Gefilterte Orte bleiben als Marker mit 0,25 sichtbar")
 	var labels: Dictionary = canvas.call("get_location_labels")
 	_check(bool(Dictionary(labels.get("trade_outpost", {})).get("visible", false)) and not bool(Dictionary(labels.get("satellite_crash", {})).get("visible", true)), "Filter Handel: nur passende Orte tragen ein Schild")
@@ -539,6 +540,159 @@ func _layer_checks() -> void:
 	root.size = Vector2i(1280, 720)
 	root.content_scale_size = Vector2i(1280, 720)
 	await process_frame
+
+
+# ---------------------------------------------------------------- Block I (30.11.2026): Welten statt Orte, grosser OM-Marker, Doppelklick, Warpblase, Schiffsdrehung
+## Zustand mit allen zehn Orten aus locations.json (wie im Spiel), alle freigeschaltet.
+func _build_full_state(phase: String, orbit_id: String, selected: String) -> Dictionary:
+	var full := _build_state(phase, orbit_id, selected)
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/locations.json"))
+	var locations := {}
+	var availability := {}
+	for id: String in raw:
+		locations[id] = {"name": String(raw[id].get("name", id)), "region_position": raw[id].get("region_position", [])}
+		availability[id] = {"ok": true}
+	full.campaign.locations = locations
+	full.campaign.location_availability = availability
+	return full
+
+
+func _i_checks() -> void:
+	# I2: Uebersicht zeigt nur Karten (Welten) mit Namen, keine Orte; Orte stehen kaskadiert im Baum.
+	await _open(_build_full_state("grounded", "moon_orbit", "satellite_crash"))
+	canvas.call("show_overview", false)
+	await _frames(2)
+	var labels: Dictionary = canvas.call("get_location_labels")
+	var keys: Array = labels.keys()
+	keys.sort()
+	_check(keys == ["distress_orbit", "fortified_outpost", "polisa", "relay_ridge", "satellite_crash", "trade_outpost"], "I2: Uebersicht hat nur sechs Kartenschilder, keine Ortsschilder (%s)" % str(keys))
+	var names: Array = []
+	for id in keys: names.append(String(labels[id].text))
+	_check(names == ["Fernwacht", "Windbruch", "Polisa", "Relaisgrat", "Aschental", "Kestrel"], "I2: Schilder tragen Kartennamen (%s)" % str(names))
+	var hidden_places: Array = []
+	for place in ["templanon", "muellers_farm", "shady_lab"]:
+		if canvas.find_child("PlanetSite_" + place, true, false) != null or labels.has(place): hidden_places.append(place)
+	_check(hidden_places.is_empty(), "I2: Templanon, Muellers Farm, Shady Research Lab stehen nicht auf der Karte (%s)" % str(hidden_places))
+	_check(canvas.find_children("PlanetSite_*", "Button", true, false).size() == 6, "I2: sechs Karten-Marker (%d)" % canvas.find_children("PlanetSite_*", "Button", true, false).size())
+	var tree: Tree = view.get("_navigation")
+	var items: Dictionary = tree.get("_items")
+	var cascade_ok: bool = items.has("map:aschental") and items["map:aschental"].get_parent() == items["body:glut_1a"] and items["location:satellite_crash"].get_parent() == items["map:aschental"] and items["location:satellite_crash"].get_text(0) == "Satellit"
+	cascade_ok = cascade_ok and items["map:kestrel"].get_parent() == items["body:glut_1b"] and items["location:trade_outpost"].get_parent() == items["map:kestrel"] and items["location:muellers_farm"].get_parent() == items["map:kestrel"]
+	cascade_ok = cascade_ok and items["map:windbruch"].get_parent() == items["body:planet"] and items["location:fortified_outpost"].get_parent() == items["map:windbruch"] and items["location:templanon"].get_parent() == items["map:windbruch"]
+	cascade_ok = cascade_ok and items["map:relaisgrat"].get_parent() == items["body:planet"] and items["location:shady_lab"].get_parent() == items["map:relaisgrat"] and items["location:relay_ridge"].get_parent() == items["map:relaisgrat"]
+	cascade_ok = cascade_ok and items["map:heimathafen"].get_parent() == items["body:moon"] and items["location:homebase"].get_parent() == items["map:heimathafen"]
+	_check(cascade_ok, "I2: Baum kaskadiert Planet > Welt > Karte > Orte (Neralis > Aschental > Satellit, Vesper > Kestrel > Muellers Farm, Mare Nostrum > Windbruch > Templanon)")
+	var all_places := true
+	for id in ["satellite_crash", "trade_outpost", "muellers_farm", "fortified_outpost", "templanon", "relay_ridge", "shady_lab", "distress_orbit", "polisa", "homebase"]:
+		if not items.has("location:" + id): all_places = false
+	_check(all_places, "I2: alle zehn bekannten Orte stehen im Baum")
+	# Ein Ort der Karte gewaehlt (ueber den Baum): das Kartenschild der Welt ist amber, der Ort bleibt gewaehlt.
+	state.campaign.selected_location_id = "templanon"
+	view.call("refresh")
+	await _frames(2)
+	_check(Color(canvas.call("label_edge_color", "fortified_outpost")).is_equal_approx(UiTokens.AMBER), "I2: Ort Templanon gewaehlt, Kartenschild Windbruch ist amber")
+	var selected_before: String = String(state.campaign.selected_location_id)
+	var plate_rect: Rect2 = Dictionary(canvas.call("get_location_labels").get("fortified_outpost", {})).get("rect", Rect2())
+	calls.clear()
+	_click(canvas.get_global_rect().position + plate_rect.get_center())
+	await _frames(2)
+	_check(calls.is_empty() and selected_before == "templanon", "I2: Klick auf das Kartenschild der Welt ersetzt einen schon gewaehlten Ort dieser Karte nicht (%s)" % str(calls))
+	await _close()
+	# I3: grosser, halbdurchsichtiger OM-Marker um den Koerper; Klick auf den Koerper = Klick auf den Marker.
+	await _open(_build_full_state("orbit", "moon_orbit", "satellite_crash"))
+	var hex: PackedVector2Array = canvas.call("orbit_hex_polygon", "polisa_orbit")
+	var eidolon: Vector2 = canvas.map_to_screen(GRID.pair(definition.bodies.glut_2.position))
+	var hex_center := (hex[0] + hex[3]) * 0.5 if hex.size() == 6 else Vector2.ZERO
+	var hex_radius := hex[0].distance_to(hex_center) if hex.size() == 6 else 0.0
+	_check(hex.size() == 6 and hex_center.distance_to(eidolon) < 1.0 and hex_radius >= 21.9, "I3: OM-Marker ist ein Sechseck um den Koerper, mindestens 22 px gross (%.1f)" % hex_radius)
+	var small: PackedVector2Array = canvas.call("_orbit_marker_polygon", GRID.cell_from_record(definition.orbits.polisa_orbit.markers[0]))
+	var small_radius := small[0].distance_to((small[0] + small[3]) * 0.5)
+	_check(hex_radius > small_radius * 1.5, "I3: OM-Marker deutlich groesser als das alte kleine Feld (%.1f gegen %.1f)" % [hex_radius, small_radius * 0.5])
+	_check(String(canvas.get_script().source_code).contains("Color(UiTokens.TEAL, 0.15)"), "I3: Flaeche Color(TEAL, 0,15)")
+	_click(canvas.get_global_rect().position + eidolon)
+	await _frames(2)
+	_check(String(_pending().get("orbit_id", "")) == "polisa_orbit", "I3: Klick auf den Planeten (Eidolon) merkt den OM-Sprung vor (%s)" % str(_pending()))
+	await _close()
+	# I4: Doppelklick auf Kartenschild bzw. Baumzeile zoomt zur Welt.
+	await _open(_build_full_state("grounded", "moon_orbit", "satellite_crash"))
+	canvas.call("show_overview", false)
+	await _frames(2)
+	var zoom_overview := float(canvas.call("get_camera_snapshot").zoom)
+	var crash_plate: Rect2 = Dictionary(canvas.call("get_location_labels").get("satellite_crash", {})).get("rect", Rect2())
+	var plate_point: Vector2 = canvas.get_global_rect().position + crash_plate.get_center()
+	_move(plate_point)
+	_mouse(plate_point, MOUSE_BUTTON_LEFT, true, true)
+	_mouse(plate_point, MOUSE_BUTTON_LEFT, false)
+	await _wait(0.5)
+	_check(float(canvas.call("get_camera_snapshot").zoom) > zoom_overview * 1.5, "I4: Doppelklick auf das Kartenschild Aschental zoomt hinein (%.2f -> %.2f)" % [zoom_overview, float(canvas.call("get_camera_snapshot").zoom)])
+	canvas.call("show_overview", false)
+	await _frames(2)
+	zoom_overview = float(canvas.call("get_camera_snapshot").zoom)
+	tree = view.get("_navigation")
+	items = tree.get("_items")
+	tree.call("activate_by_double_click", items["map:kestrel"])
+	await _wait(0.5)
+	_check(float(canvas.call("get_camera_snapshot").zoom) > zoom_overview * 1.5, "I4: Doppelklick auf die Baumzeile Kestrel zoomt hinein (%.2f)" % float(canvas.call("get_camera_snapshot").zoom))
+	canvas.call("show_overview", false)
+	await _frames(2)
+	zoom_overview = float(canvas.call("get_camera_snapshot").zoom)
+	tree.call("activate_by_double_click", items["body:glut_1a"])
+	await _wait(0.5)
+	_check(float(canvas.call("get_camera_snapshot").zoom) > zoom_overview * 1.5, "I4: Doppelklick auf die Welt Neralis im Baum zoomt hinein")
+	var inspect_calls := 0
+	for call in calls:
+		if String(call.operation) in ["inspect_orbit", "inspect_location"]: inspect_calls += 1
+	_check(inspect_calls == 0, "I4: Doppelklick im Baum oeffnet keine Ansicht, er zoomt (%d Ansichtsbefehle)" % inspect_calls)
+	await _close()
+	# I5: Warpblase vor dem Schiff beim Quantumflug, Fortschritt sichtbar; reduziert: statisch.
+	var flying := _build_full_state("quantum", "moon_orbit", "satellite_crash")
+	flying.space_travel.progress = 0.5
+	flying.space_travel.target_orbit_id = "planet_orbit"
+	await _open(flying)
+	var bubbles: Array = canvas.call("get_warp_bubbles")
+	_check(bubbles.size() == 1 and absf(float(bubbles[0].progress) - 0.5) < 0.001 and bool(bubbles[0].animated) and String(bubbles[0].label).begins_with("Quantum vorbereiten"), "I5: Quantumflug zeigt eine animierte Warpblase mit Fortschritt (%s)" % str(bubbles))
+	var early := flying.duplicate(true)
+	early.space_travel.progress = 0.1
+	state = early
+	view.call("refresh")
+	var early_bubbles: Array = canvas.call("get_warp_bubbles")
+	_check(early_bubbles.size() == 1 and float(early_bubbles[0].radius) < float(bubbles[0].radius), "I5: die Blase baut sich auf (Radius %.1f bei 10 %%, %.1f bei 50 %%)" % [float(early_bubbles[0].radius), float(bubbles[0].radius)])
+	UiMotion.set_reduced(true)
+	var calm: Array = canvas.call("get_warp_bubbles")
+	_check(calm.size() == 1 and not bool(calm[0].animated) and is_equal_approx(float(calm[0].radius), float(calm[0].full_radius)), "I5: Bewegungen reduziert: Blase steht still, Fortschritt bleibt")
+	UiMotion.set_reduced(false)
+	canvas.call("set_load_progress", true, 0.4, "Ortskarte wird geladen")
+	state = _build_full_state("orbit", "moon_orbit", "satellite_crash")
+	view.call("refresh")
+	await _frames(2)
+	_check(Array(canvas.call("get_warp_bubbles")).is_empty(), "I5: im Orbit keine Warpblase")
+	await _close()
+	# I6: Im Orbitflug dreht sich das Schiff in Flugrichtung.
+	var orbit_canvas: Control = load("res://scripts/ui/orbit_area_canvas.gd").new()
+	root.add_child(orbit_canvas)
+	orbit_canvas.size = Vector2(900, 500)
+	await _frames(2)
+	UiMotion.set_reduced(true)
+	orbit_canvas.call("set_projection", _area_at("ship", Vector2(256, 100)), "ship", {})
+	var start_heading := float(orbit_canvas.call("get_display_heading", "ship"))
+	orbit_canvas.call("set_projection", _area_at("ship", Vector2(256, 140)), "ship", {})
+	var down_heading := float(orbit_canvas.call("get_display_heading", "ship"))
+	_check(absf(start_heading) < 0.01 and absf(down_heading - PI * 0.5) < 0.05, "I6: Schiff fliegt nach unten, Marke dreht auf 90 Grad (%.2f -> %.2f)" % [start_heading, down_heading])
+	orbit_canvas.call("set_projection", _area_at("ship", Vector2(300, 140)), "ship", {})
+	_check(absf(float(orbit_canvas.call("get_display_heading", "ship"))) < 0.05, "I6: Flug nach rechts, Marke dreht zurueck auf 0 Grad")
+	UiMotion.set_reduced(false)
+	orbit_canvas.call("set_projection", _area_at("ship", Vector2(300, 180)), "ship", {})
+	var partial := float(orbit_canvas.call("get_display_heading", "ship"))
+	_check(partial < PI * 0.5 - 0.05, "I6: ohne Reduktion dreht die Marke mit Drehrate, nicht sprunghaft (%.2f)" % partial)
+	await _wait(0.6)
+	_check(absf(float(orbit_canvas.call("get_display_heading", "ship")) - PI * 0.5) < 0.05, "I6: die Marke steht nach der Drehung in Flugrichtung")
+	orbit_canvas.queue_free()
+	await process_frame
+
+
+func _area_at(craft_id: String, plane: Vector2) -> Dictionary:
+	var area_id := "orbit_approach:planet"
+	return {"ok": true, "space_area_id": area_id, "actors": [{"craft_id": craft_id, "flight": {"craft_id": craft_id, "coordinate_frame": "local", "space_area_id": area_id, "motion_mode": "tactical", "position_plane": plane, "heading_rad": 0.0}}]}
 
 
 # ---------------------------------------------------------------- Eingebettet (RegionMap)

@@ -96,6 +96,53 @@ func _ready() -> void:
 	resized.connect(_camera_changed)
 	_camera_changed()
 
+## I6: Das Schiff dreht sich in Flugrichtung. Nur Anzeige: Zielwinkel aus Geschwindigkeit bzw. gemeldeter Bewegung, gedrehte Marke
+## folgt mit begrenzter Drehrate (Bewegungen reduziert: sofort). Steht das Schiff, behaelt es seinen Winkel.
+const TURN_RATE := 5.0
+const MOVE_EPSILON := 0.02
+var _display_heading: Dictionary = {}
+var _target_heading: Dictionary = {}
+var _last_plane: Dictionary = {}
+
+## Gedrehter Winkel der Schiffsmarke (Bogenmass; Pruefer).
+func get_display_heading(craft_id: String) -> float:
+	return float(_display_heading.get(craft_id, 0.0))
+
+func _track_headings() -> void:
+	var turning := false
+	for id: String in _actors:
+		var flight: Dictionary = _actors[id].flight
+		var plane: Vector2 = flight.position_plane
+		if not _display_heading.has(id):
+			_display_heading[id] = float(flight.get("heading_rad", 0.0))
+			_target_heading[id] = _display_heading[id]
+		var velocity: Variant = flight.get("velocity_plane", Vector2.ZERO)
+		var direction := Vector2.ZERO
+		if velocity is Vector2 and (velocity as Vector2).length() > MOVE_EPSILON: direction = velocity
+		elif _last_plane.has(id) and plane.distance_to(_last_plane[id]) > MOVE_EPSILON: direction = plane - Vector2(_last_plane[id])
+		if direction != Vector2.ZERO: _target_heading[id] = direction.angle()
+		_last_plane[id] = plane
+		if UiMotion.is_reduced(): _display_heading[id] = _target_heading[id]
+		elif absf(wrapf(float(_target_heading[id]) - float(_display_heading[id]), -PI, PI)) > 0.005: turning = true
+	for id: String in _display_heading.keys():
+		if not _actors.has(id):
+			_display_heading.erase(id)
+			_target_heading.erase(id)
+			_last_plane.erase(id)
+	if turning: set_process(true)
+
+func _process(delta: float) -> void:
+	var turning := false
+	for id: String in _display_heading.keys():
+		var difference := wrapf(float(_target_heading.get(id, 0.0)) - float(_display_heading[id]), -PI, PI)
+		if absf(difference) <= 0.005:
+			_display_heading[id] = _target_heading.get(id, 0.0)
+			continue
+		_display_heading[id] = wrapf(float(_display_heading[id]) + clampf(difference, -TURN_RATE * delta, TURN_RATE * delta), -PI, PI)
+		turning = true
+	queue_redraw()
+	if not turning: set_process(false)
+
 func set_projection(snapshot: Dictionary, selected_craft_id: String = "", body_visual: Dictionary = {}) -> void:
 	if snapshot == _snapshot and selected_craft_id == _selected and body_visual == _body_visual: return
 	_snapshot = snapshot.duplicate(true)
@@ -127,6 +174,7 @@ func set_projection(snapshot: Dictionary, selected_craft_id: String = "", body_v
 		_body_mask.clear()
 	static_changed = _sync_dock_projection(_snapshot) or static_changed
 	if static_changed and is_instance_valid(_static_layer): _static_layer.queue_redraw()
+	_track_headings()
 	queue_redraw()
 
 ## Read-only target display. Never derives a target from body/area alone.
@@ -341,7 +389,7 @@ func _draw() -> void:
 				draw_colored_polygon(_polygon(cell),Color(color,0.2))
 				_outline(_polygon(cell),Color(color,0.6))
 		var point := plane_to_screen(actor.flight.position_plane)
-		var heading: float = actor.flight.get("heading_rad",0.0)
+		var heading: float = get_display_heading(id)
 		var forward := (Vector2.from_angle(heading)*Vector2(1,TILT)).normalized()
 		var side := forward.orthogonal()
 		var radius := clampf(_scale()*1.5,10.0,18.0)

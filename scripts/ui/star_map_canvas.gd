@@ -140,6 +140,7 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 	elif orbits != _orbits or previous_version != _catalog_version:
 		_set_orbits(orbits)
 	_world.update_ships(travel)
+	if _bubbles_wanted(): set_process(true)
 	_layout_buttons()
 
 
@@ -499,10 +500,30 @@ func _gui_input(event: InputEvent) -> void:
 			if event.ctrl_pressed: crafts_box_selected.emit([craft_id], true)
 			else: craft_selected.emit(craft_id)
 		else:
+			# I4: Kartenschild (Welt mit Namen) anklicken waehlt die Karte, Doppelklick zoomt hinein.
+			var plate_id := plate_at(event.position)
+			if not plate_id.is_empty():
+				if event.double_click:
+					zoom_to_location(plate_id)
+					location_activated.emit(plate_id)
+				elif _location_buttons.has(plate_id) and not (_location_buttons[plate_id] as Button).disabled:
+					location_selected.emit(plate_id)
+				accept_event()
+				return
 			# Marker zuerst: Kleine Koerper haben einen Mindest-Klickradius, der bei kleinem Zoom ihre Marker verdecken wuerde.
 			var target := orbit_marker_at(event.position)
 			if not target.is_empty() and GRID.can_jump_to_marker(_travel, target.orbit_id, target.marker_id):
 				orbit_previewed.emit(target.orbit_id, target.marker_id)
+				accept_event()
+				return
+			# I3: Klick auf den Koerper (sein grosses OM-Sechseck) = Klick auf den Marker. Der Koerper wird zugleich im Baum gewaehlt.
+			var hex_target := orbit_hex_at(event.position)
+			if not hex_target.is_empty():
+				var hex_body := String(Dictionary(_orbits.get(String(hex_target.orbit_id), {})).get("body_id", ""))
+				if not hex_body.is_empty(): body_selected.emit(hex_body)
+				if event.double_click and not hex_body.is_empty(): zoom_to_body(hex_body)
+				elif GRID.can_jump_to_marker(_travel, hex_target.orbit_id, hex_target.marker_id):
+					orbit_previewed.emit(hex_target.orbit_id, hex_target.marker_id)
 				accept_event()
 				return
 			var body_id := body_at(event.position)
@@ -874,6 +895,7 @@ func _draw() -> void:
 	_draw_cutlass_exhaust()
 	draw_texture_rect(_world.get_texture(), Rect2(Vector2.ZERO, size), false)
 	_draw_orbit_markers()
+	_draw_warp_bubbles()
 	# O9 Korrektur 1: eine einzige Schiffsmarke (Strichzeichen "schiff" mit Namen, _draw_ship_marks); der fruehere Dreieck-Zeiger entfaellt.
 	var routes: Dictionary = _travel.get("routes", {String(_travel.get("craft_id", "")): _travel})
 	if not _selected_ship_id.is_empty() and routes.has(_selected_ship_id):
@@ -1060,6 +1082,16 @@ func get_location_labels() -> Dictionary:
 	_labels_cache = result
 	_labels_signature = signature
 	return result
+
+## I4: Karte (Welt), deren sichtbares Namensschild diesen Leinwandpunkt deckt ("" sonst).
+func plate_at(point: Vector2) -> String:
+	var labels := get_location_labels()
+	var ids: Array = labels.keys()
+	ids.sort()
+	for id in ids:
+		var entry: Dictionary = labels[id]
+		if bool(entry.visible) and Rect2(entry.rect).has_point(point): return String(id)
+	return ""
 
 ## Rechtecke der Ortsmarker (34 x 34) im Leinwandraum.
 func marker_rects() -> Array[Rect2]:
@@ -1291,14 +1323,49 @@ func _draw_home_marker() -> void:
 	draw_string(ThemeDB.fallback_font, rect.position + Vector2(30.0, 19.0), HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE, UiTokens.TEXT)
 
 
+## I3: Der OM-Marker liegt gross und halbdurchsichtig als Sechseck um den Koerper (Klick auf den Koerper = Klick auf den Marker).
+const ORBIT_HEX_RADIUS_FACTOR := 1.6
+const ORBIT_HEX_MIN_RADIUS_PX := 22.0
+
+## Sechseck um den Koerper, zu dem der Orbit gehoert (Leinwandpunkte); leer ohne bekannten Orbit.
+func orbit_hex_polygon(orbit_id: String) -> PackedVector2Array:
+	var orbit: Dictionary = _orbits.get(orbit_id, {})
+	var body: Dictionary = _bodies.get(String(orbit.get("body_id", "")), {})
+	if body.is_empty(): return PackedVector2Array()
+	var center := map_to_screen(GRID.pair(body.position))
+	var radius := maxf(float(body.radius) * _pixels_per_unit() * ORBIT_HEX_RADIUS_FACTOR, ORBIT_HEX_MIN_RADIUS_PX)
+	var points := PackedVector2Array()
+	for index in 6:
+		points.append(center + Vector2.from_angle(TAU * float(index) / 6.0 + PI / 6.0) * radius)
+	return points
+
+## Orbit-Marker, dessen grosses Sechseck diesen Leinwandpunkt deckt ({} sonst). Kleinere Sechsecke gewinnen bei Ueberlappung.
+func orbit_hex_at(point: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var best_distance := INF
+	for cell: Vector2i in _orbit_by_hex:
+		var target: Dictionary = _orbit_by_hex[cell]
+		var polygon := orbit_hex_polygon(String(target.orbit_id))
+		if polygon.is_empty() or not Geometry2D.is_point_in_polygon(point, polygon): continue
+		var center := (polygon[0] + polygon[3]) * 0.5
+		var distance := point.distance_squared_to(center)
+		if distance < best_distance:
+			best = target
+			best_distance = distance
+	return best
+
 func _draw_orbit_markers() -> void:
 	for cell: Vector2i in _orbit_by_hex:
 		var target: Dictionary = _orbit_by_hex[cell]
 		# Legacy marker IDs are travel aliases of the same body orbit map.
 		var occupied: bool = target.orbit_id == _travel.get("orbit_id")
 		var destination: bool = String(_travel.get("phase", "")) == "quantum" and target.orbit_id == _travel.get("target_orbit_id")
-		# O9 Korrektur 3: eigener Standort Teal, Sprungziel Amber, sonst gedaempft.
+		# O9 Korrektur 3: eigener Standort Teal, Sprungziel Amber, sonst gedaempft. I3: grosses Sechseck um den Koerper, Flaeche TEAL 15 %.
 		var color := UiTokens.AMBER if destination else (UiTokens.TEAL if occupied else UiTokens.TEXT_MUTED)
+		var hex := orbit_hex_polygon(String(target.orbit_id))
+		if not hex.is_empty():
+			draw_colored_polygon(hex, Color(UiTokens.TEAL, 0.15))
+			_outline(hex, Color(color, 0.85))
 		var polygon := _orbit_marker_polygon(cell)
 		draw_colored_polygon(polygon, UiTokens.SURFACE_1)
 		_outline(polygon, color)
@@ -1339,7 +1406,7 @@ func _process(delta: float) -> void:
 		_ship_display[id] = now.lerp(target, weight)
 		moving = true
 	queue_redraw()
-	if _warp_afterglow == 0.0 and not moving:
+	if _warp_afterglow == 0.0 and not moving and not (_bubbles_wanted() and not UiMotion.is_reduced()):
 		set_process(false)
 
 
@@ -1358,6 +1425,75 @@ func _draw_warp_effect() -> void:
 		var opening := smoothstep(0.77, 0.98, progress)
 		_draw_warp_gate(GRID.pair(_travel.get("route_destination", [])), opening, opening)
 
+
+## I5: Warpblase vor dem Schiff, solange das Sprungziel geladen wird (Quantumflug) bzw. die Ortskarte vorbereitet wird. Die Blase baut sich
+## auf, der Ring zeigt den Fortschritt. Bewegungen reduziert: statisch (Blase und Ring stehen, nur der Fortschritt aendert sich).
+const BUBBLE_FONT_SIZE := UiTokens.FONT_14
+var _load_active := false
+var _load_progress := 0.0
+var _load_label := ""
+
+## Ortskarte wird vorbereitet (Anflug): Fortschritt 0..1 fuer die Blase des aktiven Schiffs. active = false loescht sie.
+func set_load_progress(active: bool, progress: float, label: String = "Ortskarte wird geladen") -> void:
+	var clamped := clampf(progress, 0.0, 1.0) if is_finite(progress) else 0.0
+	if active == _load_active and is_equal_approx(clamped, _load_progress) and label == _load_label: return
+	_load_active = active
+	_load_progress = clamped
+	_load_label = label
+	if active: set_process(true)
+	queue_redraw()
+
+func _bubbles_wanted() -> bool:
+	return not get_warp_bubbles().is_empty()
+
+## Warpblasen (Pruefer und Zeichnen): [{craft_id, center (Leinwand), radius, progress, label, animated}]
+func get_warp_bubbles() -> Array:
+	var result: Array = []
+	var routes: Dictionary = _travel.get("routes", {String(_travel.get("craft_id", "")): _travel})
+	var active_craft := String(_travel.get("craft_id", ""))
+	for id in routes:
+		var route: Dictionary = routes[id]
+		if String(id).is_empty(): continue
+		var phase := String(route.get("phase", ""))
+		var progress := -1.0
+		var label := ""
+		if phase == "quantum":
+			progress = clampf(float(route.get("progress", 0.0)), 0.0, 1.0)
+			label = "Quantum vorbereiten" if progress < 0.99 else "Quantum bereit"
+		elif phase == "approach" and _load_active and String(id) == active_craft:
+			progress = _load_progress
+			label = _load_label
+		if progress < 0.0: continue
+		var position: Variant = route.get("position", [])
+		if not position is Array or position.size() != 2: continue
+		var tangent := (Vector2.from_angle(float(route.get("heading", 0.0))) * Vector2(1.0, WORLD.TILT)).normalized()
+		var radius := clampf(_pixels_per_unit() * 6.0, 44.0, 90.0)
+		var build := 1.0 if UiMotion.is_reduced() else smoothstep(0.0, 0.2, progress)
+		var center := map_to_screen(ship_display_point(String(id), GRID.pair(position))) + tangent * (radius * 1.1)
+		result.append({"craft_id": String(id), "center": center, "radius": radius * lerpf(0.35, 1.0, build), "full_radius": radius, "progress": progress, "label": label, "animated": not UiMotion.is_reduced()})
+	return result
+
+func _draw_warp_bubbles() -> void:
+	for bubble: Dictionary in get_warp_bubbles():
+		var center: Vector2 = bubble.center
+		var radius := float(bubble.radius)
+		var progress := float(bubble.progress)
+		var phase := float(Time.get_ticks_msec()) / 1000.0 if bool(bubble.animated) else 0.0
+		draw_circle(center, radius, Color(UiTokens.TEAL, 0.2), true, -1.0, true)
+		draw_arc(center, radius, 0.0, TAU, 64, Color(UiTokens.TEAL, 0.85), 2.0, true)
+		draw_arc(center, radius * 0.82, 0.0, TAU, 64, Color(UiTokens.TEAL, 0.35), 1.5, true)
+		if bool(bubble.animated):
+			# Sich aufbauende innere Ringe: laufen von innen nach aussen, solange geladen wird.
+			for index in 3:
+				var wave := fposmod(phase * 0.8 + float(index) / 3.0, 1.0)
+				draw_arc(center, radius * wave, 0.0, TAU, 48, Color(UiTokens.TEAL, 0.35 * (1.0 - wave)), 1.5, true)
+		# Fortschrittsring (beginnt oben, im Uhrzeigersinn).
+		draw_arc(center, radius + 5.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 64, UiTokens.TEAL, 3.0, true)
+		var text := "%s · %d %%" % [String(bubble.label), roundi(progress * 100.0)]
+		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE)
+		var at := center + Vector2(-text_size.x * 0.5, radius + 24.0)
+		draw_string_outline(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE, 4, UiTokens.INK)
+		draw_string(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE, UiTokens.TEXT)
 
 func _draw_warp_gate(point: Vector2, opening: float, opacity: float) -> void:
 	var center := map_to_screen(point)

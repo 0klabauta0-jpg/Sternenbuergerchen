@@ -669,10 +669,28 @@ func _o9_shots() -> void:
 	else:
 		_missing_shot("o9_sternkarte_filter", "Sternkarte ohne Filter (Stand vorher)")
 	screen.call("_discard_preview")
+	# Block I (30.11.): Baum kaskadiert (ein Ort der Karte Windbruch gewaehlt), Doppelklick auf eine Baumzeile zoomt zur Karte.
+	screen.call("_select", "templanon")
+	for i in 12: await process_frame
+	await _shoot_named("o9_sternkarte_baum")
+	var nav_items: Dictionary = Dictionary(screen.get("_navigation").get("_items"))
+	if nav_items.has("map:kestrel"):
+		screen.get("_navigation").call("activate_by_double_click", nav_items["map:kestrel"])
+		await create_timer(0.6, true, false, true).timeout
+		await _shoot_named("o9_sternkarte_zoom")
+		screen.get("_canvas").call("show_overview", false)
+	screen.call("_select", "satellite_crash")
+	for i in 6: await process_frame
 	# OM-Karte gibt es nur mit lokalem Orbitbereich: Sprung zum Zielorbit, dann Anflug (wie Runde 0, om_karte_anflug).
 	var destination_orbit := String(Dictionary(_space().get("location_orbits", {})).get("satellite_crash", ""))
 	Engine.time_scale = 4.0
 	var jump: Dictionary = _screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": destination_orbit, "request_id": "ui-o9:jump"})
+	# Block I: Warpblase mitten im Quantumflug.
+	if bool(jump.get("ok", false)) and await _wait(func(): return String(_space().get("phase", "")) == "quantum" and float(_space().get("progress", 0.0)) >= 0.4, 20000, "UI o9: Quantumflug halb"):
+		Engine.time_scale = 0.25
+		for i in 6: await process_frame
+		await _shoot_named("o9_sternkarte_warp")
+		Engine.time_scale = 4.0
 	if not bool(jump.get("ok", false)) or not await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == destination_orbit, 20000, "UI o9: Zielorbit erreicht"):
 		Engine.time_scale = 1.0
 		_missing_shot("o9_om_karte", "Sprung zum Zielorbit nicht gelungen")
