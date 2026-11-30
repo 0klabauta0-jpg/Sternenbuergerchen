@@ -33,6 +33,8 @@ var _terrain_landscape_check: CheckButton = null
 var _terrain_grid_check: CheckButton = null
 var _show_blood_check: CheckBox = null
 var _reduce_motion_check: CheckBox = null
+var _autosave_check: CheckBox = null
+var _autosave_interval_option: OptionButton = null
 var _test_mode: bool = false
 var _quit_requested_for_tests: bool = false
 var _last_loaded_scene_path: String = ""
@@ -723,6 +725,26 @@ func _build_settings_panel() -> PanelContainer:
 	if not _reduce_motion_check.toggled.is_connected(_on_reduce_motion_toggled):
 		_reduce_motion_check.toggled.connect(_on_reduce_motion_toggled)
 
+	# RF-M2b: zeitgesteuerter Autosave im Einsatz (Schalter) und Abstand in Minuten.
+	_autosave_check = CheckBox.new()
+	_autosave_check.name = "AutosaveEnabledCheckBox"
+	_autosave_check.text = "Automatisch speichern (im Einsatz)"
+	_autosave_check.custom_minimum_size = Vector2(360.0, 32.0)
+	_autosave_check.button_pressed = true
+	vbox.add_child(_autosave_check)
+	if not _autosave_check.toggled.is_connected(_on_autosave_toggled):
+		_autosave_check.toggled.connect(_on_autosave_toggled)
+	_autosave_interval_option = OptionButton.new()
+	_autosave_interval_option.name = "AutosaveIntervalOption"
+	_autosave_interval_option.custom_minimum_size = Vector2(360.0, 32.0)
+	_autosave_interval_option.tooltip_text = "Abstand zwischen zwei automatischen Speicherungen im Einsatz."
+	for minutes: int in GAME_SETTINGS_CONTRACT_SCRIPT.AUTOSAVE_INTERVAL_CHOICES:
+		_autosave_interval_option.add_item("Alle %d Minuten" % minutes)
+		_autosave_interval_option.set_item_metadata(_autosave_interval_option.item_count - 1, minutes)
+	vbox.add_child(_autosave_interval_option)
+	if not _autosave_interval_option.item_selected.is_connected(_on_autosave_interval_selected):
+		_autosave_interval_option.item_selected.connect(_on_autosave_interval_selected)
+
 	var row := HBoxContainer.new()
 	row.name = "SettingsActionRow"
 	row.add_theme_constant_override("separation", 10)
@@ -909,6 +931,13 @@ func _refresh_settings_controls() -> void:
 		_show_blood_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_show_blood", _draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_BLOOD, true))))
 	if _reduce_motion_check != null:
 		_reduce_motion_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_reduce_motion", _draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_REDUCE_MOTION, false))))
+	if _autosave_check != null:
+		_autosave_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_autosave_enabled", _draft_settings)))
+	if _autosave_interval_option != null:
+		var minutes: int = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_autosave_interval_minutes", _draft_settings))
+		for index in _autosave_interval_option.item_count:
+			if int(_autosave_interval_option.get_item_metadata(index)) == minutes: _autosave_interval_option.select(index)
+		_autosave_interval_option.disabled = not _autosave_check.button_pressed if _autosave_check != null else false
 	if _window_mode_option != null:
 		SETTINGS_SCREEN_SCRIPT.call(
 			"configure_option_button",
@@ -930,6 +959,19 @@ func _refresh_settings_controls() -> void:
 func _on_show_blood_toggled(pressed: bool) -> void:
 	_ensure_settings_draft()
 	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_BLOOD] = pressed
+	_set_status("Settings changed")
+
+
+func _on_autosave_toggled(pressed: bool) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_AUTOSAVE_ENABLED] = pressed
+	if _autosave_interval_option != null: _autosave_interval_option.disabled = not pressed
+	_set_status("Settings changed")
+
+
+func _on_autosave_interval_selected(index: int) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_AUTOSAVE_INTERVAL_MINUTES] = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_autosave_interval_minutes", _autosave_interval_option.get_item_metadata(index)))
 	_set_status("Settings changed")
 
 
@@ -1038,6 +1080,8 @@ func _apply_runtime_settings(settings: Dictionary) -> void:
 	var tree := get_tree()
 	if tree != null:
 		tree.call_group("terrain_map_3d_views", "refresh_landscape_mode")
+		# RF-M2b: Einsatz-Autosave (Schalter, Abstand) an die laufende Kampagne weitergeben.
+		tree.call_group("autosave_settings_listeners", "apply_autosave_settings", normalized_settings)
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_VSYNC_ENABLED, true)) else DisplayServer.VSYNC_DISABLED)
