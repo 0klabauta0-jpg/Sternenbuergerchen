@@ -2568,6 +2568,13 @@ func apply_authoritative_mission_dropship_snapshot(dropship_snapshot: Dictionary
 	var snapshot_signature: String = JSON.stringify(dropship_snapshot)
 	if snapshot_signature == _last_authoritative_dropship_snapshot_signature:
 		_authoritative_dropship_snapshot_dedupe_count += 1
+		# Ein unveraenderter Host-Stand quittiert trotzdem einen ausstehenden Befehl, dessen Wert schon gilt (RF-N2);
+		# sonst bliebe das Schiff nach einem wiederholten Befehl bis zum Timeout gesperrt.
+		if not _pending_network_dropship_commands_by_craft.is_empty():
+			var pending_before: int = _pending_network_dropship_commands_by_craft.size()
+			_apply_authoritative_dropship_pending_snapshot(_sanitize_mission_dropship_cards(Array(dropship_snapshot.get("mission_drop_cards", []))))
+			if _pending_network_dropship_commands_by_craft.size() != pending_before:
+				_update_ui()
 		return false
 	var incoming_cards: Array = _sanitize_mission_dropship_cards(Array(dropship_snapshot.get("mission_drop_cards", [])))
 	if incoming_cards.is_empty():
