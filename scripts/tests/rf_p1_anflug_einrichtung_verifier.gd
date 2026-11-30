@@ -285,6 +285,24 @@ func _first_sortie_case() -> void:
 		for key in ["render_prelude_usec", "configure_landscape_usec", "field_usec", "initial_chunks_usec", "initial_chunks", "initial_publish_usec", "render_tail_usec", "resource_context_usec"]:
 			parts.append("%s=%s" % [key, ("%.0fms" % (float(prof.get(key, 0)) / 1000.0)) if String(key).ends_with("_usec") else str(prof.get(key, 0))])
 		print("RF_P1_ERSTSORTIE_ANSICHT render_ms=%d %s" % [int(live.get("_map_render_duration_msec")), " ".join(parts)])
+	if live != null:
+		# Reviewfix P1b: die Missionsansicht uebernimmt Feld-Pruefsumme und Hoehenfeld der Vorbereitung statt neu zu rechnen;
+		# das uebernommene Feld muss bitgleich zu einem frisch gebackenen sein.
+		var lprof: Dictionary = live.call("get_load_profile")
+		_check(int(lprof.get("handoff_accepted", 0)) == 1 and int(lprof.get("handoff_field_used", 0)) == 1 and int(lprof.get("field_usec", 0)) < 5000,
+			"Erstsortie: Missionsansicht uebernimmt Pruefsumme und Hoehenfeld der Vorbereitung (angenommen %d, Feld %d, field_usec %d)" % [
+			int(lprof.get("handoff_accepted", 0)), int(lprof.get("handoff_field_used", 0)), int(lprof.get("field_usec", 0))])
+		var lfield = live.get("_landscape_field")
+		var lmap = live.get("_terrain_map_data")
+		if lfield != null and lmap != null:
+			var args: Array = live.call("_landscape_field_args")
+			var fresh = FIELD.new()
+			# Frisch gebacken mit der vollstaendigen Decklift-Tabelle der Missionsansicht (inkl. Strassen-Decke, die die Vorbereitung
+			# nicht kennt): belegt, dass diese Zellen das Feld nicht aendern.
+			fresh.configure(Array(lmap.get_tiles()), float(args[0]), float(args[1]), Dictionary(live.get("_visual_deck_lift_by_cell")).duplicate(), String(args[3]))
+			var result: Dictionary = _compare_fields(fresh, lfield, lmap)
+			_check(Array(result.differing).is_empty() and int(result.same) == int(result.total) and int(result.total) > 0,
+				"Erstsortie: uebernommenes Hoehenfeld bitgleich zu frisch gebackenem (abweichend %s, Netze %d/%d)" % [str(result.differing), int(result.same), int(result.total)])
 	_check(int(handoff.get("resource_restore_count", 0)) > 0 and String(handoff.get("reason", "")) == "",
 		"Erstsortie: Missionsansicht uebernimmt den vorbereiteten Zwischenspeicher (Wiederherstellungen %d, Grund %s)" % [int(handoff.get("resource_restore_count", 0)), String(handoff.get("reason", ""))])
 
@@ -346,3 +364,28 @@ func _run_until_ready(view) -> Dictionary:
 		if String(snap.get("status", "")) in ["ready", "failed", "cancelled"]:
 			break
 	return snap
+
+
+
+## Tabellen, Kennzahlen und Netze ausgewaehlter Stuecke zweier Hoehenfelder vergleichen.
+func _compare_fields(serial, other, map) -> Dictionary:
+	var differing: Array = []
+	for name: String in FIELD_ARRAYS:
+		if var_to_bytes(serial.get(name)) != var_to_bytes(other.get(name)):
+			differing.append(name)
+	for name: String in ["max_level", "tile_count", "wall_edge_count", "height_edge_count", "map_seed", "ext_on", "plane_rect"]:
+		if serial.get(name) != other.get(name):
+			differing.append(name)
+	var chunks: Array = []
+	for tile in map.get_tiles():
+		var chunk := Vector2i(floori(float(tile.grid_position.x) / 8.0), floori(float(tile.grid_position.y) / 8.0))
+		if not chunks.has(chunk) and chunks.size() < 400:
+			chunks.append(chunk)
+	var same := 0
+	var total := 0
+	for index in range(0, chunks.size(), 7):
+		var chunk: Vector2i = chunks[index]
+		total += 1
+		if MESH.arrays_hash(MESH.build_arrays(serial, chunk, MESH.RES_STANDARD, MESH.RES_STANDARD, true)) == MESH.arrays_hash(MESH.build_arrays(other, chunk, MESH.RES_STANDARD, MESH.RES_STANDARD, true)):
+			same += 1
+	return {"differing": differing, "same": same, "total": total}
