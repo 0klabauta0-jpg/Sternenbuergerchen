@@ -26,11 +26,12 @@ const OUTLINES := {
 }
 ## Lampen-Zustaende: bereit (GREEN, gefuellt), fehlt etwas (TEXT_MUTED, Ring), gesperrt (RED, gefuellt mit Kreuz). Amber bleibt dem Handeln.
 ## Kompakte Platzkarten: Porträt 40, Name darunter.
-const SEAT_WIDTH := 120.0
-const SEAT_HEIGHT := 88.0
-const PORTRAIT := 40.0
+const SEAT_WIDTH := 140.0
+const SEAT_HEIGHT := 72.0
+const PORTRAIT := 32.0
 const MARK_NAME := "PulseMark"
-const DECK_MIN_HEIGHT := 400.0
+## Das Deck ist so hoch wie sein Inhalt; der Umriss wird im Deck eingepasst (Seitenverhaeltnis, zentriert).
+const DECK_MIN_HEIGHT := 0.0
 const LAMP_READY := "ready"
 const LAMP_MISSING := "missing"
 const LAMP_BLOCKED := "blocked"
@@ -63,6 +64,8 @@ var _gunner_box: PanelContainer
 var _gunner_label: Label
 var _gunner_hatch: Control
 var _gunner_portrait: TextureRect
+var _pilot_dot: ColorRect
+var _gunner_dot: ColorRect
 var _gunner_info: Label
 var _message: Label
 var _cargo_title: Label
@@ -105,6 +108,7 @@ func _init() -> void:
 	add_child(_preview)
 	_name = _label("Kein Schiff", UiTokens.FONT_20, CREAM)
 	_name.name = "CraftName"
+	_name.visible = false  # O8: der Name steht im Auswahlfeld im Kopf; keine doppelte Anzeige (Knoten bleibt)
 	add_child(_name)
 	_status = _label("", UiTokens.FONT_16, CYAN)
 	_status.name = "CraftStatus"
@@ -156,8 +160,8 @@ func _init() -> void:
 	deck_margin.name = "SeatDeckMargin"
 	deck_margin.add_theme_constant_override("margin_left", UiTokens.SPACE_8)
 	deck_margin.add_theme_constant_override("margin_right", UiTokens.SPACE_8)
-	deck_margin.add_theme_constant_override("margin_top", UiTokens.SPACE_24)
-	deck_margin.add_theme_constant_override("margin_bottom", UiTokens.SPACE_12)
+	deck_margin.add_theme_constant_override("margin_top", UiTokens.SPACE_12)
+	deck_margin.add_theme_constant_override("margin_bottom", UiTokens.SPACE_8)
 	_deck.add_child(deck_margin)
 	var deck_body := VBoxContainer.new()
 	deck_body.name = "SeatDeckBody"
@@ -207,7 +211,13 @@ func _init() -> void:
 	_pilot_slot.name = "PilotName"
 	_pilot_slot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pilot_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pilot_text.add_child(_pilot_slot)
+	var pilot_name_row := HBoxContainer.new()
+	pilot_name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pilot_name_row.add_theme_constant_override("separation", 4)
+	pilot_name_row.add_child(_pilot_slot)
+	_pilot_dot = _team_dot("PilotTeamDot")
+	pilot_name_row.add_child(_pilot_dot)
+	pilot_text.add_child(pilot_name_row)
 	_pilot_info = _compact_label("", UiTokens.FONT_14, CYAN)
 	_pilot_info.name = "PilotInfo"
 	_pilot_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -250,7 +260,13 @@ func _init() -> void:
 	_gunner_label.name = "GunnerName"
 	_gunner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gunner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gunner_card.add_child(_gunner_label)
+	var gunner_name_row := HBoxContainer.new()
+	gunner_name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gunner_name_row.add_theme_constant_override("separation", 4)
+	gunner_name_row.add_child(_gunner_label)
+	_gunner_dot = _team_dot("GunnerTeamDot")
+	gunner_name_row.add_child(_gunner_dot)
+	gunner_card.add_child(gunner_name_row)
 	_gunner_info = _compact_label("", UiTokens.FONT_14, CYAN)
 	_gunner_info.name = "GunnerInfo"
 	_gunner_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -263,6 +279,7 @@ func _init() -> void:
 	actions_host.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	var cabin_title := _label("Passagierplätze", UiTokens.FONT_14, MUTED)
 	cabin_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cabin_title.visible = false  # spart Hoehe: die Plaetze sind durch ihre Beschriftung ("Passagier") erklaert
 	deck_body.add_child(cabin_title)
 	_troops = GridContainer.new()
 	_troops.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -307,10 +324,9 @@ func _update_outline(model_id: String) -> void:
 func _fit_deck() -> void:
 	if _outline == null or _outline.texture == null or _deck.size.x <= 0.0:
 		return
-	var texture_size: Vector2 = _outline.texture.get_size()
-	var wanted: float = maxf(DECK_MIN_HEIGHT, floorf(_deck.size.x * texture_size.y / texture_size.x))
-	if not is_equal_approx(_deck.custom_minimum_size.y, wanted):
-		_deck.custom_minimum_size.y = wanted
+	# Korrekturrunde 3: kein Mindestwachstum mehr nach der Breite; das Deck richtet sich nach dem Inhalt, damit es ohne Scrollen ganz sichtbar ist.
+	if not is_equal_approx(_deck.custom_minimum_size.y, DECK_MIN_HEIGHT):
+		_deck.custom_minimum_size.y = DECK_MIN_HEIGHT
 
 ## Lampen aus den Eintraegen {id, state, reason, tip} des Aufrufers; ohne Eintraege bleibt die Zeile weg.
 ## Rueckgabe: Gesamtzustand fuer die Zeile "Bereit" / "Nicht bereit: <erster Grund>" ({ready, text}); leer ohne Lampen.
@@ -470,6 +486,9 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 	_pilot_info.visible = not pilot.is_empty() and not pilot_info.is_empty()
 	# Zugewiesen, aber noch nicht an Bord: gedimmt und pulsierend; sonst Vollfarbe.
 	_pilot_card.waiting = not pilot.is_empty() and not bool(craft.get("pilot_aboard", true))
+	var pilot_team: String = _team_of(craft, String(craft.get("pilot_id", "")))
+	_pilot_dot.visible = not pilot.is_empty() and not pilot_team.is_empty()
+	_pilot_dot.tooltip_text = "Trupp " + _team_name(pilot_team)
 	var layout: Dictionary = seat_layout(craft)
 	_gunner_box.visible = int(layout.gunner) > 0
 	_update_gunner(craft)
@@ -600,7 +619,8 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 	if filled and not unit.is_empty() and status_text.is_empty():
 		status_text = "An Bord" if bool(entry.aboard) else "Nicht an Bord"
 	if filled and not status_text.is_empty():
-		var status := _compact_label(status_text, UiTokens.FONT_14, CYAN)
+		# Rolle des Platzes vor dem Zustand: "Passagier · An Bord".
+		var status := _compact_label("Passagier · " + status_text, UiTokens.FONT_14, CYAN)
 		status.name = "SeatStatus"
 		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		text_box.add_child(status)
@@ -627,13 +647,34 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 		stripe.custom_minimum_size = Vector2(8, 8)
 		stripe.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stripe.tooltip_text = "Trupp"
+		stripe.tooltip_text = "Trupp " + _team_name(team_id)
 		slot.set_meta("team_id", team_id)
 		slot.set_meta("team_color", team_color)
 		stripe.set_meta("team_color", team_color)
 		name_row.add_child(stripe)
 	slot.set_meta("guide_short", true)
 	return slot
+
+## Anzeigename eines Trupps aus seiner Kennung ("ft_1" -> "FT1"); fehlt eine Kennung, bleibt der Text leer.
+func _team_name(team_id: String) -> String:
+	return team_id.replace("_", "").to_upper()
+
+## Teal-Punkt (8 px) fuer Pilot und Turmschuetze, wenn sie zu einem Trupp gehoeren (Tooltip "Trupp <Name>").
+func _team_dot(dot_name: String) -> ColorRect:
+	var dot := ColorRect.new()
+	dot.name = dot_name
+	dot.color = CYAN
+	dot.custom_minimum_size = Vector2(8, 8)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.mouse_filter = Control.MOUSE_FILTER_PASS
+	dot.visible = false
+	return dot
+
+func _team_of(craft: Dictionary, unit_id: String) -> String:
+	var ids: Array = Array(craft.get("payload_unit_ids", []))
+	var teams: Array = Array(craft.get("seat_team_ids", []))
+	var index: int = ids.find(unit_id) if not unit_id.is_empty() else -1
+	return String(teams[index]) if index >= 0 and index < teams.size() else ""
 
 ## Das Schliessen-Zeichen eines Platzes ist nur beim Ueberfahren des Platzes sichtbar (Deckkraft 0, sonst 1; der Knopf bleibt sichtbar/klickbar).
 func _hover_only(button: Control, owner_slot: Control) -> void:
@@ -761,9 +802,15 @@ func _update_gunner(craft: Dictionary) -> void:
 	var gunner_unit: Dictionary = Dictionary(gunner_units[index]) if filled and index < gunner_units.size() and typeof(gunner_units[index]) == TYPE_DICTIONARY else {}
 	_gunner_portrait.visible = filled and not gunner_unit.is_empty()
 	_set_portrait(_gunner_portrait, gunner_unit)
-	var gunner_line: String = _info_line(gunner_unit)
-	_gunner_info.text = gunner_line
-	_gunner_info.visible = filled and not gunner_line.is_empty()
+	# Rolle des Platzes vor dem Zustand: "Turmschütze · An Bord".
+	var gunner_status: String = String(gunner_unit.get("status", ""))
+	if gunner_status.is_empty():
+		gunner_status = "An Bord"
+	_gunner_info.text = "Turmschütze · " + gunner_status
+	_gunner_info.visible = filled
+	var gunner_team: String = _team_of(craft, gunner_id)
+	_gunner_dot.visible = filled and not gunner_team.is_empty()
+	_gunner_dot.tooltip_text = "Trupp " + _team_name(gunner_team)
 	_gunner_box.add_theme_stylebox_override("panel", _filled_box() if filled else _empty_box())
 	var aboard: Array = Array(craft.get("payload_aboard", []))
 	var is_aboard: bool = bool(aboard[index]) if index >= 0 and index < aboard.size() else true
@@ -806,11 +853,11 @@ func _box(background: Color, border: Color) -> StyleBoxFlat:
 ## Beim Ziehen zeigt ein gestrichelter Amber-Rand (PulseMark), welche Plaetze annehmen.
 func _empty_box() -> StyleBoxFlat:
 	# Deckend: keine Umrisslinie laeuft durch den Text der Karte.
-	return TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(8, 5, 8, 5))
+	return TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(6, 3, 6, 3))
 
 ## Besetzter Platz: SURFACE_2 mit TEAL-Rand (eigene Kraft), leicht durchsichtig.
 func _filled_box() -> StyleBoxFlat:
-	return _box(UiTokens.SURFACE_2, UiTokens.TEAL)
+	return TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.TEAL, 1, Vector4(6, 3, 6, 3))
 
 ## Eine Bereitschafts-Lampe: Punkt (bereit = gefuellt GREEN, fehlt = Ring TEXT_MUTED, gesperrt = gefuellt RED mit Kreuz) und Name.
 ## Der Zustand steht auch im Meta "state" und als Tooltip, damit er nicht nur an der Farbe haengt.
@@ -825,7 +872,7 @@ class Lamp extends HBoxContainer:
 		mouse_filter = Control.MOUSE_FILTER_PASS
 		_dot = Control.new()
 		_dot.name = "LampDot"
-		_dot.custom_minimum_size = Vector2(16, 16)
+		_dot.custom_minimum_size = Vector2(18, 18)
 		_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_dot.draw.connect(_draw_dot)
@@ -862,16 +909,20 @@ class Lamp extends HBoxContainer:
 		var center: Vector2 = _dot.size * 0.5
 		match state:
 			"ready":
-				_dot.draw_circle(center, 6.0, UiTokens.GREEN)
+				_dot.draw_circle(center, 7.0, UiTokens.GREEN)
 			"blocked":
-				# Rotes Kreuz im 16-px-Kreis
-				_dot.draw_circle(center, 8.0, UiTokens.RED)
-				_dot.draw_line(center + Vector2(-3.5, -3.5), center + Vector2(3.5, 3.5), UiTokens.INK, 2.0)
-				_dot.draw_line(center + Vector2(-3.5, 3.5), center + Vector2(3.5, -3.5), UiTokens.INK, 2.0)
+				# Rotes Kreuz im Kreis (18 px)
+				_dot.draw_circle(center, 9.0, UiTokens.RED)
+				_dot.draw_line(center + Vector2(-4, -4), center + Vector2(4, 4), UiTokens.INK, 2.0)
+				_dot.draw_line(center + Vector2(-4, 4), center + Vector2(4, -4), UiTokens.INK, 2.0)
 			_:
-				# Fehlt etwas: gefuellter TEXT_MUTED-Punkt mit Ring
-				_dot.draw_circle(center, 3.5, UiTokens.TEXT_MUTED)
-				_dot.draw_arc(center, 6.5, 0.0, TAU, 24, UiTokens.TEXT_MUTED, 1.5)
+				# Fehlt etwas: halb gefuellter Kreis (Halbmond, linke Haelfte gefuellt) in TEXT_MUTED
+				var half := PackedVector2Array()
+				for step in range(0, 25):
+					var angle: float = PI * 0.5 + PI * float(step) / 24.0
+					half.append(center + Vector2(cos(angle), sin(angle)) * 7.0)
+				_dot.draw_colored_polygon(half, UiTokens.TEXT_MUTED)
+				_dot.draw_arc(center, 7.0, 0.0, TAU, 32, UiTokens.TEXT_MUTED, 1.5)
 
 ## Karteninhalt eines Platzes. `waiting` = zugewiesen, aber noch nicht an Bord: ausgegraut und sanft pulsierend
 ## (Deckkraft WAIT_ALPHA_LOW <-> WAIT_ALPHA_HIGH, rund 1 s je Zyklus). Sonst Vollfarbe ohne Blinken.

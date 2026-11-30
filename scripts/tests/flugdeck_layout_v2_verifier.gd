@@ -200,7 +200,7 @@ func _seat_cards(solo: Node, dropped: Array, presenter: Node) -> void:
 	var cleo: Node = solo.find_child("TroopSlot_2", true, false)
 	check(anna.find_child("SeatName", true, false).text == "Anna" and ben.find_child("SeatName", true, false).text == "Ben" and cleo.find_child("SeatName", true, false).text == "Cleo", "Passagierplaetze ruecken ohne den Piloten auf")
 	# Karte wie unter Personal: Portraet, Name, Statuszeile (Pilot: Portraet, Name, Rolle und Status).
-	check(anna.find_child("SeatPortrait", true, false) != null and anna.find_child("SeatName", true, false) != null and (anna.find_child("SeatStatus", true, false) as Label).text == "An Bord", "belegter Passagierplatz zeigt Portraet, Name und Statuszeile")
+	check(anna.find_child("SeatPortrait", true, false) != null and anna.find_child("SeatName", true, false) != null and (anna.find_child("SeatStatus", true, false) as Label).text == "Passagier · An Bord", "belegter Passagierplatz zeigt Portraet, Name und Statuszeile mit Rolle (O8 K3)")
 	var pilot_card: Control = solo.find_child("PilotCard", true, false)
 	check(solo.find_child("PilotPortrait", true, false).visible and (solo.find_child("PilotInfo", true, false) as Label).text.replace("\n", " · ") == "Pilot · Nicht an Bord", "belegter Pilotplatz zeigt Portraet, Name, Rolle und Status")
 	# Wartezustand: zugewiesen, aber nicht an Bord = gedimmt und pulsierend; an Bord = Vollfarbe.
@@ -314,7 +314,8 @@ func _run() -> void:
 	var presenter: Node = screen.get("_operations_presenter")
 	# O8 Korrekturrunde 1: Spalte Trupps schmal (eine Karte je Trupp braucht wenig Platz): 260 statt 330 bzw. 230 statt 280.
 	# O8 Korrekturrunde 2: die Spalte "Flugdeck" ist ins Schiffsdetail eingegangen (Schiff 440 | Trupps 260 | Personal 250, bei 1280: 380 | 230 | 220).
-	var specs := {Vector2i(1920, 1080): [440, 260, 250], Vector2i(1280, 720): [380, 230, 220]}
+	# Korrekturrunde 3: Schiff breiter, Trupps und Personal schmaler: 480 | 220 | 220 (bei 1280: 400 | 200 | 200).
+	var specs := {Vector2i(1920, 1080): [480, 220, 220], Vector2i(1280, 720): [400, 200, 200]}
 	for resolution in specs:
 		root.size = resolution
 		(screen as Control).set_deferred("size", Vector2(resolution))

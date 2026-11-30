@@ -106,9 +106,8 @@ static func _update_preview(state: String, target_rect: Rect2, short_guide: bool
 	var guide: Control = _preview_guide.get_ref() as Control if _preview_guide != null else null
 	var card: PanelContainer = _preview_card.get_ref() as PanelContainer if _preview_card != null else null
 	var from: Vector2 = _drag_origin.get_center()
-	# O8: Plaetze des Schiffsdetails (guide_short) bekommen nur eine kurze Linie vom Zeiger zum Platzrand statt quer ueber die Seite.
-	if short_guide and card != null and card.get_viewport() != null:
-		from = card.get_viewport().get_mouse_position()
+	# O8: Plaetze des Schiffsdetails (Meta guide_short = "Sitzplatz"): die Fuehrungslinie bleibt wie in O7, die Karte steht mittig ueber dem Zeiger
+	# (nicht seitlich), damit sie nie ueber den Spaltenrand ragt.
 	if guide != null:
 		guide.visible = state == "valid"
 		guide.set_meta("from", from)
@@ -116,7 +115,9 @@ static func _update_preview(state: String, target_rect: Rect2, short_guide: bool
 		guide.queue_redraw()
 	if card != null:
 		_style_card(card, UiTokens.RED if state == "invalid" else UiTokens.AMBER)
-		if target_rect.has_area():
+		if target_rect.has_area() and short_guide:
+			card.position = Vector2(-card.size.x * 0.5, -card.size.y - PREVIEW_OFFSET.x * 0.5)
+		elif target_rect.has_area():
 			var left_side: bool = target_rect.get_center().x < card.get_viewport_rect().size.x * 0.5
 			card.position.x = -PREVIEW_OFFSET.x - card.size.x if left_side else PREVIEW_OFFSET.x
 

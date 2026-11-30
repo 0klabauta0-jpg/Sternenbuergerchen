@@ -46,6 +46,7 @@ func _run() -> void:
 			await process_frame
 		await _settle(presenter, 4)
 		_layout(presenter, "%s" % resolution)
+	await _real_window(screen, presenter)
 	root.size = Vector2i(1920, 1080)
 	await _settle(presenter, 10)
 	_real_lamps(screen, presenter)
@@ -81,7 +82,7 @@ func _layout(presenter: Node, tag: String) -> void:
 	check(outline.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED and texture_size.x > 0.0, "Umriss behaelt das Seitenverhaeltnis " + tag)
 	var fit: float = minf(deck_rect.size.x / texture_size.x, deck_rect.size.y / texture_size.y)
 	var hull := Rect2(deck_rect.get_center() - texture_size * fit * 0.5, texture_size * fit)
-	check(hull.size.x >= deck_rect.size.x - 1.5, "Umriss fuellt die Deckbreite (so gross wie das Deck zulaesst) %s: %s von %s" % [tag, hull.size.x, deck_rect.size.x])
+	check(hull.size.x >= deck_rect.size.x - 1.5 or hull.size.y >= deck_rect.size.y - 1.5, "Umriss fuellt Breite oder Hoehe des Decks (so gross wie das Deck zulaesst) %s: %s x %s in %s" % [tag, hull.size.x, hull.size.y, deck_rect.size])
 	# Karten deckend: keine Linie laeuft durch Kartentext.
 	var opaque := true
 	var all_seats: Array = detail.find_children("TroopSlot_*", "", true, false)
@@ -151,6 +152,36 @@ func _layout(presenter: Node, tag: String) -> void:
 			sticks_out = true
 			print("RAGT ", control.get_path(), " ", control.get_global_rect())
 	check(not sticks_out, "nichts im Schiffsdetail ragt rechts heraus " + tag)
+	# Korrekturrunde 3: das Deck ist ohne Scrollen ganz sichtbar (unterstes Platz-Rect im sichtbaren Spaltenbereich), kein Scrollbalken noetig.
+	# Nur wenn die Flaeche so gross ist wie im Spiel (Bezugsgroesse 1080 hoch, auch bei 1280x720-Fenster dank Streckung); das erzwungene
+	# 1280x720-Layout dieses Laufs (Flaeche logisch nur 720 hoch) misst _real_window.
+	if scroll.size.y >= 800.0:
+		_fit_checks(presenter, tag)
+	# Abheben ist der Hauptknopf: H_PRIMARY, volle Breite; Einsteigen/Absetzen sind kleine Zweitknoepfe (H_COMPACT).
+	var start_node: Button = presenter.find_child("StartMission", true, false) as Button
+	check(start_node.custom_minimum_size.y >= UiTokens.H_PRIMARY and start_node.size.x >= detail.size.x * 0.9, "Abheben: H_PRIMARY und volle Breite (%s) %s" % [start_node.size, tag])
+	for button_name: String in ["BoardFireteam", "UnboardFireteam"]:
+		var second: Button = presenter.find_child(button_name, true, false) as Button
+		check(second.custom_minimum_size.y == UiTokens.H_COMPACT and second.size.y <= UiTokens.H_COMPACT + 8.0, "%s ist ein kleiner Zweitknopf (H_COMPACT) %s" % [button_name, tag])
+	check(absf(presenter.find_child("PadSelector", true, false).global_position.y - presenter.find_child("CraftSelector", true, false).global_position.y) < 6.0 and presenter.find_child("CraftSelector", true, false).global_position.x > presenter.find_child("PadSelector", true, false).global_position.x, "Flugdeck- und Schiffswahl stehen nebeneinander in einer Zeile " + tag)
+	var drop_box: StyleBox = (presenter.find_child("CraftFireteamDropTarget", true, false) as Control).get_theme_stylebox("panel")
+	check(drop_box is StyleBoxEmpty, "Schiffswahl ohne Aussenrahmen " + tag)
+	# Zustand Abheben: moeglich = AMBER mit INK-Schrift, gesperrt = ohne Amber (gedimmt).
+	var was_disabled: bool = start_node.disabled
+	start_node.disabled = false
+	var go_style := start_node.get_theme_stylebox("normal") as StyleBoxFlat
+	check(go_style.bg_color.is_equal_approx(UiTokens.AMBER) and start_node.get_theme_color("font_color").is_equal_approx(UiTokens.INK), "Abheben bei bereit: AMBER gefuellt, Schrift INK %s" % tag)
+	var off_style := start_node.get_theme_stylebox("disabled") as StyleBoxFlat
+	check(not off_style.bg_color.is_equal_approx(UiTokens.AMBER) and start_node.get_theme_color("font_disabled_color").is_equal_approx(UiTokens.TEXT_DISABLED), "Abheben gesperrt: ohne Amber, gedimmt " + tag)
+	start_node.disabled = was_disabled
+	# Lampen: Grund steht neben dem Namen, Punkt 18 px.
+	for lamp_row: Node in detail.find_child("ReadinessLamps", true, false).get_children():
+		var reason_node: Label = lamp_row.find_child("LampReason", true, false) as Label
+		check(not reason_node.text.is_empty() and (lamp_row.find_child("LampDot", true, false) as Control).custom_minimum_size == Vector2(18, 18), "Lampe %s: Kurzgrund '%s' und Punkt 18 px %s" % [lamp_row.name, reason_node.text, tag])
+	var heading: Label = (presenter.get("_columns")["equipment"] as Control).get_meta("title_label") as Label
+	var focus_line: ColorRect = (presenter.get("_columns")["equipment"] as Control).get_meta("focus_line") as ColorRect
+	check(focus_line.color.is_equal_approx(UiTokens.AMBER), "Ueberschrift der aktiven Spalte (Schiff) mit Amber-Strich %s" % tag)
+	check(presenter.find_child("ReturnZoneFrame", true, false) != null, "Rueckgabe-Zone mit gestricheltem Rahmen " + tag)
 	# Lampen: drei, mit Namen in voller Breite.
 	var lamps: Control = detail.find_child("ReadinessLamps", true, false) as Control
 	check(lamps != null and lamps.visible and lamps.get_child_count() == 3, "drei Lampen sichtbar " + tag)
@@ -170,6 +201,35 @@ func _layout(presenter: Node, tag: String) -> void:
 		for line in button.text.split("\n"):
 			widest = maxf(widest, button_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x)
 		check(button.size.x + 0.5 >= widest, "Knopf %s zeigt seinen Text ganz (%d >= %d) %s" % [button_name, int(button.size.x), int(widest), tag])
+
+
+## Deck ganz sichtbar ohne Scrollen: unterstes Platz-Rect im sichtbaren Spaltenbereich, keine Scrollleiste noetig.
+func _fit_checks(presenter: Node, tag: String) -> void:
+	var detail: Control = presenter.find_child("ShipDetail", true, false) as Control
+	var scroll: Control = presenter.find_child("ShipDetailScroll", true, false) as Control
+	var lowest := 0.0
+	for seat_control: Node in detail.find_children("TroopSlot_*", "", true, false):
+		lowest = maxf(lowest, (seat_control as Control).get_global_rect().end.y)
+	check(lowest > 0.0 and lowest <= scroll.get_global_rect().end.y + 0.5, "unterstes Platz-Rect (%s) liegt im sichtbaren Spaltenbereich (bis %s) %s" % [lowest, scroll.get_global_rect().end.y, tag])
+	check(detail.get_combined_minimum_size().y <= scroll.size.y + 1.0, "Schiffsspalte braucht keinen Scrollbalken (%s <= %s) %s" % [detail.get_combined_minimum_size().y, scroll.size.y, tag])
+
+
+## 1280x720-Fenster wie im Spiel: die Flaeche bleibt logisch in Bezugsgroesse (Streckung), die Schiffsspalte passt ohne Scrollen.
+func _real_window(screen: Node, presenter: Node) -> void:
+	root.size = Vector2i(1280, 720)
+	var logical: Vector2 = root.get_visible_rect().size
+	print("FENSTER 1280x720 logische Flaeche ", logical)
+	(screen as Control).size = logical
+	for i in 24:
+		await process_frame
+	await _settle(presenter, 6)
+	var scroll: Control = presenter.find_child("ShipDetailScroll", true, false) as Control
+	check(scroll.size.y >= 800.0, "1280x720-Fenster: logische Flaeche in Bezugsgroesse (Schiffsspalte %s hoch)" % scroll.size.y)
+	_fit_checks(presenter, "1280x720-Fenster")
+	root.size = Vector2i(1920, 1080)
+	(screen as Control).size = Vector2(1920, 1080)
+	for i in 12:
+		await process_frame
 
 
 ## Lampen im echten Flugdeck stimmen mit dem Schnappschuss ueberein.
@@ -211,7 +271,10 @@ func _lamp_rules(presenter: Node) -> void:
 	var part_lamps: Array = presenter.call("_flight_lamps", good, supply_part, false, "x")
 	check(String(Dictionary(part_lamps[0]).reason) == "60 / 100" and String(Dictionary(part_lamps[1]).reason) == "Bereit", "Lampen nennen den kurzen Grund (Sprit '%s')" % str(Dictionary(part_lamps[0]).reason))
 	var no_pilot_lamps: Array = presenter.call("_flight_lamps", {"id": craft_id, "pilot_id": ""}, supply_full, false, "x")
-	check(String(Dictionary(no_pilot_lamps[1]).reason) == "Pilot fehlt", "Besatzungs-Grund 'Pilot fehlt'")
+	check(String(Dictionary(no_pilot_lamps[1]).reason) == "wartet auf Pilot", "Besatzungs-Grund 'wartet auf Pilot'")
+	var blocked_lamps: Array = presenter.call("_flight_lamps", good, supply_full, false, "Satellitenauftrag im Mobilgerät annehmen")
+	check(String(Dictionary(blocked_lamps[2]).reason).begins_with("gesperrt: Satellitenauftrag") and String(Dictionary(blocked_lamps[2]).reason).length() <= 40, "Abflug-Grund aus dem Pruefgrund gekuerzt: '%s'" % str(Dictionary(blocked_lamps[2]).reason))
+	check(String(Dictionary(presenter.call("_flight_lamps", good, supply_part, false, "x")[2]).reason) == "wartet auf Sprit", "Abflug wartet auf Sprit")
 	check(_states(presenter.call("_flight_lamps", good, supply_part, false, "x")) == ["missing", "ready", "missing"], "Tank nicht voll: Sprit fehlt, Abflug fehlt (nicht gesperrt)")
 	check(_states(presenter.call("_flight_lamps", good, supply_empty, false, "x"))[0] == "blocked", "Tank leer: Sprit gesperrt")
 	var no_pilot := good.duplicate()
@@ -371,6 +434,16 @@ func _standalone() -> void:
 	check(cleo.find_child("SeatName", true, false).text == "Cleo" and (cleo.scale.x > 1.001 or UiMotion.is_moving(cleo)), "neu besetzter Platz rastet ein (%s)" % cleo.scale)
 	var snap_mark: Control = cleo.get_node_or_null("PulseMark") as Control
 	check(snap_mark != null and bool(snap_mark.get_meta("solid", false)) and snap_mark.get_node_or_null("Check") != null, "Einrasten: durchgezogener Amber-Rand mit Haken (nicht gestrichelt wie 'passt hierher')")
+	check(snap_mark != null and (snap_mark.get_node("Check") as Control).custom_minimum_size == Vector2(16, 16), "Einrasten-Haken ist 16 px")
+	var role_craft := more.duplicate(true)
+	role_craft["seat_units"] = [{"status": "An Bord"}, {"status": "An Bord"}, {"status": "An Bord"}, {"status": "An Bord"}]
+	role_craft["gunner_id"] = "u_cleo"
+	solo.call("update_craft", role_craft, {})
+	var role_seat: Control = solo.find_child("TroopSlot_0", true, false) as Control
+	check(String((role_seat.find_child("SeatStatus", true, false) as Label).text).begins_with("Passagier · "), "belegter Passagierplatz zeigt die Rolle: '%s'" % (role_seat.find_child("SeatStatus", true, false) as Label).text)
+	check(String((solo.find_child("GunnerInfo", true, false) as Label).text) == "Turmschütze · An Bord" and (solo.find_child("GunnerTeamDot", true, false) as Control).visible and (solo.find_child("GunnerTeamDot", true, false) as Control).tooltip_text.begins_with("Trupp "), "Turmschuetze zeigt Rolle und Trupp-Punkt mit Tooltip")
+	check((solo.find_child("PilotTeamDot", true, false) as Control).visible and (solo.find_child("PilotTeamDot", true, false) as Control).tooltip_text.begins_with("Trupp "), "Pilot im Trupp zeigt den Trupp-Punkt")
+	solo.call("update_craft", more, {})
 	var clear_x: Control = solo.find_child("SeatClear_0", true, false) as Control
 	var seat_0: Control = solo.find_child("TroopSlot_0", true, false) as Control
 	check(clear_x != null and clear_x.modulate.a == 0.0, "Schliessen-Zeichen im Ruhezustand unsichtbar")

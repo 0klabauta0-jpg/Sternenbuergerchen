@@ -253,30 +253,37 @@ func _o8_shots() -> void:
 	if source == null or target == null:
 		_missing_shot("o8_ziehen", "keine Person in der Liste (%s) oder kein freier Passagierplatz (%s)" % [source != null, target != null])
 	else:
-		await _shoot_dragging("o8_ziehen", source, target)
+		await _shoot_dragging("o8_ziehen", source, target, true)
 	# Voll besetzt: Das Testspiel hat nur zwei Leute. Nur fuer diese Aufnahme bekommt der Baustein ein Schiff mit Turmschuetze und
 	# sechs Passagieren und drei gruenen Lampen (Testaufbau, kein Spielzustand; das naechste Auffrischen stellt den echten Stand wieder her).
 	var snapshot: Dictionary = _screen.call("get_operations_snapshot")
 	var full: Dictionary = Dictionary(snapshot.get("selected_craft", {})).duplicate(true)
 	var roster: Array = Array(snapshot.get("roster", []))
 	var lamps_ready: Array = [{"id": "fuel", "state": "ready", "reason": "Bereit", "tip": "Sprit: Tank voll: 60 / 60"}, {"id": "crew", "state": "ready", "reason": "Bereit", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "ready", "reason": "Bereit", "tip": "Abflug: bereit"}]
-	var lamps_blocked: Array = [{"id": "fuel", "state": "missing", "reason": "45 / 60", "tip": "Sprit: Tank nicht voll: 45 / 60"}, {"id": "crew", "state": "ready", "reason": "Bereit", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "blocked", "reason": "gesperrt", "tip": "Abflug: Satellitenauftrag im Mobilgeraet annehmen"}]
+	var lamps_blocked: Array = [{"id": "fuel", "state": "missing", "reason": "45 / 60", "tip": "Sprit: Tank nicht voll: 45 / 60"}, {"id": "crew", "state": "ready", "reason": "Bereit", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "blocked", "reason": "gesperrt: Satellitenauftrag im …", "tip": "Abflug: Satellitenauftrag im Mobilgerät annehmen"}]
 	# Auffrischen anhalten, sonst ueberschreibt der Takt des Flugdecks den Testaufbau.
 	presenter.set_process(false)
+	# Testaufbau: bereit = Abheben moeglich (der Knopf wird AMBER); nur im Testcode, nicht im Spielzustand.
+	var start_button: Button = presenter.get("_start")
+	start_button.disabled = false
+	start_button.tooltip_text = "Bereit zum Abheben in den Mondorbit."
 	if detail != null:
 		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_ready), {})
 	for i in 20: await process_frame
 	await create_timer(1.0, true, false, true).timeout
 	await _shoot_named("o8_voll")
-	# Gesperrt: rotes Kreuz an "Abflug", graue Lampe beim Sprit (Testaufbau nur im Baustein).
+	# Gesperrt: rotes Kreuz an "Abflug", halbe Lampe beim Sprit, Abheben gedimmt (Testaufbau nur im Baustein).
+	start_button.disabled = true
+	(presenter.get("_launch_reason") as Label).text = "Satellitenauftrag im Mobilgerät annehmen"
 	if detail != null:
 		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_blocked), {})
 	for i in 20: await process_frame
 	await _shoot_named("o8_gesperrt")
-	# Einrasten: ein Platz wird neu besetzt; Bild zwei Takte nach dem Ablegen (Platz federt noch, Amber-Rand verblasst).
+	# Einrasten: ein Platz der oberen Reihe wird neu besetzt; Bild drei Takte danach (Platz federt noch, Amber-Rand mit Haken verblasst).
 	root.size = SIZES[0]
+	start_button.disabled = false
 	if detail != null:
-		detail.call("update_craft", _o8_fixture(full, roster, 6, lamps_ready), {})
+		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_ready, 1), {})
 	for i in 20: await process_frame
 	if detail != null:
 		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_ready), {})
@@ -293,7 +300,7 @@ func _o8_shots() -> void:
 	await _nav("base")
 
 ## Testaufbau fuer die Aufnahme: das gewaehlte Schiff mit Turmschuetze und `count - 1` Passagieren (Namen frei, Portraets aus der Liste).
-func _o8_fixture(selected: Dictionary, roster: Array, count: int, lamps: Array) -> Dictionary:
+func _o8_fixture(selected: Dictionary, roster: Array, count: int, lamps: Array, skip: int = -1) -> Dictionary:
 	var crafted: Dictionary = selected.duplicate(true)
 	var crew_names: Array = ["Mira Kell", "Jonas Brandt", "Lea Winter", "Karim Aziz", "Nora Falk", "Ben Okafor", "Ida Lund"]
 	var ids: Array = []
@@ -302,6 +309,8 @@ func _o8_fixture(selected: Dictionary, roster: Array, count: int, lamps: Array) 
 	var units: Array = []
 	var aboard: Array = []
 	for i in mini(count, crew_names.size()):
+		if i == skip:
+			continue
 		ids.append("fx_%d" % i)
 		names.append(crew_names[i])
 		teams.append("ft_a" if i < 4 else "ft_b")
@@ -354,7 +363,7 @@ func _o7_drag_source(presenter: Control) -> Control:
 	return null
 
 ## Aufnahme waehrend eines Ziehvorgangs: Quelle anheben (wie beim echten Ziehen), Maus ueber das Ziel, Bild; danach ins Leere loslassen.
-func _shoot_dragging(shot_name: String, source: Control, target: Control) -> void:
+func _shoot_dragging(shot_name: String, source: Control, target: Control, pointer_center: bool = false) -> void:
 	var payload: Dictionary = Dictionary(source.get("drag_payload")).duplicate(true)
 	if source.has_method("begin_drag"):
 		source.call("begin_drag")
@@ -367,7 +376,7 @@ func _shoot_dragging(shot_name: String, source: Control, target: Control) -> voi
 		for i in 10: await process_frame
 		# Korrektur 4: Zeiger am linken Fachrand innen, mittig: die Karte steht links daneben (nicht auf Figur oder Kopfzeile).
 		var r: Rect2 = target.get_global_rect()
-		var point: Vector2 = root.get_final_transform() * Vector2(r.position.x + 4.0, r.get_center().y)
+		var point: Vector2 = root.get_final_transform() * (r.get_center() if pointer_center else Vector2(r.position.x + 4.0, r.get_center().y))
 		_move_mouse(point)
 		for i in 4: await process_frame
 		_move_mouse(point + Vector2(1, 1))
