@@ -197,6 +197,8 @@ func _build() -> void:
 	# Zur Heimatbasis steht in der Fusszeile des Terminals (die Aktion des ganzen Geraets, nicht eines Abschnitts).
 	_terminal.call("footer").add_child(_return)
 	_return.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	# Ohne Umbruch: ein umbrechender Knopf mit schmalster Breite wuerde die Fusszeile hunderte Pixel hoch machen.
+	_return.autowrap_mode = TextServer.AUTOWRAP_OFF
 	ship_content.move_child(_craft_selector,0);ship_content.move_child(_fuel,1);ship_content.move_child(fuel_row,2);ship_content.move_child(_refuel,3)
 	ship_content.move_child(_repair,4)
 	# Abschnitte: Tanken & Reparatur (nach der Schiffswahl), Haendler (vor dem Bestand), Frachtaufzug (vor seinen Knoepfen).
