@@ -54,6 +54,7 @@ var _item_labels: Dictionary = {}
 signal help_requested
 const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
 const RING: GDScript = preload("res://scripts/ui/shell/ui_shell_ring.gd")
+const DASHED: GDScript = preload("res://scripts/ui/shell/ui_shell_dashed_frame.gd")
 ## O6: Zeilenhoehe einer Auftragskarte im Geraet ohne / mit Sperrgrund-Zeile.
 const ROW_HEIGHT := 60
 const ROW_HEIGHT_REASON := 84
@@ -117,6 +118,14 @@ func configure(screen: Control) -> void:
 	_scroll_gap.custom_minimum_size = Vector2(0, UiTokens.SPACE_8)
 	_scroll_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scroll_gap.visible = false
+	# Ausblendkante (Korrektur 1): ueber dem Abstand unter der Liste blendet der Inhalt in die Geraetefarbe aus, ein angeschnittener
+	# Eintrag endet so nicht hart am Rand.
+	_scroll_gap.draw.connect(func() -> void:
+		var fade: float = 28.0
+		var width: float = _scroll_gap.size.x
+		var clear: Color = Color(UiTokens.SURFACE_1, 0.0)
+		_scroll_gap.draw_polygon(PackedVector2Array([Vector2(0, -fade), Vector2(width, -fade), Vector2(width, 0), Vector2(0, 0)]), PackedColorArray([clear, clear, UiTokens.SURFACE_1, UiTokens.SURFACE_1])))
+	_scroll_gap.resized.connect(_scroll_gap.queue_redraw)
 	layout.add_child(_scroll_gap)
 	_device = PanelContainer.new()
 	_device.name = "MobileDevice"
@@ -265,21 +274,27 @@ func configure(screen: Control) -> void:
 	_facts_row.visible = false
 	dossier.add_child(_facts_row)
 	# O6: Ort, Auftraggeber, Sprit hin und zurueck (nur mit Daten). "Gefahr" fehlt: es gibt keine Gefahrenangabe je Auftrag im Spielstand.
-	for key: String in ["place", "issuer", "fuel"]:
+	# Korrektur 1: kein Umbruch; Beschriftung 14 gedaempft, Wert 16; lange Werte mit Auslassungspunkten und Tooltip. Die Spalte Sprit ist
+	# mindestens so breit wie ihre Beschriftung.
+	for key: String in ["place", "fuel", "issuer"]:
 		var column := VBoxContainer.new()
 		column.name = "Fact_" + key
 		column.add_theme_constant_override("separation", 0)
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.size_flags_stretch_ratio = 1.4 if key == "issuer" else 1.0
+		column.mouse_filter = Control.MOUSE_FILTER_STOP
 		var caption := Label.new()
 		caption.name = "Caption"
 		caption.text = String({"place": "Ort", "issuer": "Auftraggeber", "fuel": "Sprit hin und zurück"}[key])
-		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		caption.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		caption.clip_text = true
+		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		caption.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 		caption.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 		column.add_child(caption)
 		var value := Label.new()
 		value.name = "Value"
-		value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		value.clip_text = true
+		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		value.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		column.add_child(value)
 		_facts_row.add_child(column)
@@ -372,9 +387,10 @@ func _build_device_tabs(layout: VBoxContainer) -> void:
 			tab.add_theme_stylebox_override(state, normal)
 		tab.add_theme_stylebox_override("hover", hover)
 		# Bedienbare Reiter normal hell; nur die gesperrten (Börse, Nachrichten) gedaempft (font_disabled_color).
-		tab.add_theme_color_override("font_color", UiTokens.TEXT)
+		# Korrektur 1: nur der aktive Reiter hell (TEXT, Amber-Unterstrich), alle anderen einheitlich TEXT_MUTED (auch die gesperrten, sie tragen den Tooltip).
+		tab.add_theme_color_override("font_color", UiTokens.TEXT if active else UiTokens.TEXT_MUTED)
 		tab.add_theme_color_override("font_hover_color", UiTokens.TEXT)
-		tab.add_theme_color_override("font_disabled_color", UiTokens.TEXT_DISABLED)
+		tab.add_theme_color_override("font_disabled_color", UiTokens.TEXT_MUTED)
 		match id:
 			"routes":
 				tab.tooltip_text = "Routen auf der Sternkarte"
@@ -437,6 +453,32 @@ func set_device_mode(enabled: bool) -> void:
 		action.clip_text = not enabled
 		action.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if enabled else TextServer.OVERRUN_TRIM_ELLIPSIS
 		action.custom_minimum_size.x = DEVICE_BUTTON_MIN_W if enabled else 0.0
+		# Korrektur 1: im Geraet alle Knoepfe der Karte H_NORMAL hoch, in der Schrift der Marke (Ueberschriftschrift, halbfett).
+		action.custom_minimum_size.y = UiTokens.H_NORMAL if enabled else 34.0
+		if enabled:
+			action.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+			action.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		else:
+			action.remove_theme_font_override("font")
+			action.remove_theme_font_size_override("font_size")
+	# "Auftrag abbrechen" als Gefahr-Zweitknopf: Rand RED, Text TEXT (E1b).
+	if enabled:
+		var pad := Vector4(UiTokens.SPACE_16, 0, UiTokens.SPACE_16, 0)
+		_abandon.add_theme_stylebox_override("normal", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_1, UiTokens.RED, 1, pad))
+		_abandon.add_theme_stylebox_override("hover", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.RED, 1, pad))
+		_abandon.add_theme_stylebox_override("pressed", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_3, UiTokens.RED, 1, pad))
+		_abandon.add_theme_color_override("font_color", UiTokens.TEXT)
+	else:
+		for state: String in ["normal", "hover", "pressed"]: _abandon.remove_theme_stylebox_override(state)
+		_abandon.remove_theme_color_override("font_color")
+	_accepted_marker.custom_minimum_size.y = UiTokens.H_NORMAL if enabled else 0.0
+	# Karte: Titel und Lohn 20, Kurztext 14 gedaempft (max. 2 Zeilen), Zeilentitel 16, Unterzeilen 14.
+	for big: Label in [_dossier_heading, _reward_label]:
+		big.add_theme_font_size_override("font_size", UiTokens.FONT_20 if enabled else 21)
+	_summary.max_lines_visible = 2 if enabled else 3
+	_summary.add_theme_font_size_override("font_size", UiTokens.FONT_14 if enabled else UiTokens.FONT_16)
+	if enabled: _summary.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	else: _summary.remove_theme_color_override("font_color")
 	# Unten etwas Abstand unter der scrollenden Liste, damit ein angeschnittener Eintrag nicht am Geraeterand klebt.
 	_scroll_gap.visible = enabled
 	# O6: Abschnittszeilen im Geraet in Grossbuchstaben und gedaempft (wie KAMPAGNE), ausserhalb wie bisher.
@@ -680,10 +722,15 @@ func refresh() -> void:
 		var place: String = DISPLAY.location_name(location_id, location)
 		if not body_name.is_empty():
 			place = "%s · %s" % [body_name, String(briefing.get("site_label", location.get("name", "—")))]
-		(_fact_values["place"] as Label).text = place
+		_set_fact("place", place)
 		var issuer_name: String = String(issuer.get("display_name", "")) if not issuer.is_empty() else (_side_faction_name(job, campaign) if bool(job.get("side", false)) else "—")
-		(_fact_values["issuer"] as Label).text = issuer_name
+		_set_fact("issuer", issuer_name)
 		_fill_fuel_fact(location_id, travel)
+		# Kurztext unter dem Titel (E1b): hat der Auftrag nur den Platzhalter-Satz, stehen die Ziele (max. 2 Zeilen, gedaempft).
+		if not _summary.visible and not Array(briefing.get("objectives", [])).is_empty():
+			_summary.text = " · ".join(PackedStringArray(briefing.get("objectives", [])))
+			_summary.tooltip_text = _summary.text
+			_summary.visible = true
 	var objectives:PackedStringArray=PackedStringArray()
 	for objective:String in briefing.get("objectives",[]):objectives.append("- "+objective)
 	_objectives.text="ZIELE\n" + "\n".join(objectives) if not objectives.is_empty() else ""
@@ -762,7 +809,7 @@ func _apply_device_card(job: Dictionary, standing_open: bool, taken: bool, entry
 		var destination: String = String(standing_entry.get("destination", ""))
 		var route: String = DISPLAY.location_name(origin, Dictionary(locations.get(origin, {})))
 		if not destination.is_empty(): route += " → " + DISPLAY.location_name(destination, Dictionary(locations.get(destination, {})))
-		(_fact_values["place"] as Label).text = route
+		_set_fact("place", route)
 	else:
 		reason = _job_reason(job, entry, false)
 		deadline = _deadline(job, entry)
@@ -979,7 +1026,7 @@ func _build_card_row(line: Button) -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		label.add_theme_font_size_override("font_size", UiTokens.FONT_16 if part == "Title" else UiTokens.FONT_14)
 		label.add_theme_color_override("font_color", UiTokens.TEXT if part == "Title" else UiTokens.TEXT_MUTED)
 		label.visible = part != "Reason"
 		texts.add_child(label)
@@ -1044,8 +1091,14 @@ func _set_row(line: Button, spec: Dictionary) -> void:
 	if has_action:
 		action.text = String(spec.action)
 		action.tooltip_text = String(spec.action)
-	var height: float = float(ROW_HEIGHT_REASON if not reason.is_empty() else ROW_HEIGHT)
-	if not is_equal_approx(line.custom_minimum_size.y, height): line.custom_minimum_size.y = height
+	# Alle Zeilen gleich hoch (zwei Zeilen): der Sperrgrund steht in der Unterzeile ("Gesperrt. Braucht: ...").
+	if not is_equal_approx(line.custom_minimum_size.y, float(ROW_HEIGHT)): line.custom_minimum_size.y = float(ROW_HEIGHT)
+	# Gesperrt: gestrichelter Rand (statt des durchgezogenen), gedaempfter Text.
+	var dashed: Control = line.get_node_or_null("DashedFrame") as Control
+	if locked and dashed == null:
+		dashed = DASHED.new()
+		line.add_child(dashed)
+	if dashed != null: dashed.visible = locked
 	line.tooltip_text = String(spec.get("tooltip", ""))
 
 
@@ -1063,7 +1116,7 @@ func _fill_standing_row(line: Button, entry: Dictionary) -> void:
 	var locked: bool = status in ["locked", "unavailable"]
 	var message: String = String(entry.get("message", ""))
 	line.set_meta("order_id", String(entry.get("id", "")))
-	_set_row(line, {"title": title, "sub": "Gesperrt" if locked else message, "reason": _first_sentence(message) if locked else "", "price": price, "locked": locked,
+	_set_row(line, {"title": title, "sub": _locked_sub(message) if locked else message, "reason": "", "price": price, "locked": locked,
 		"action": "Abgeben" if status == "active" and String(entry.get("kind", "")) == "bounty" else "", "tooltip": title + "\n" + _standing_message(entry)})
 
 
@@ -1075,7 +1128,10 @@ func _fill_job_row(card: Button, job: Dictionary, entry: Dictionary, campaign: D
 	var credits: int = int(Dictionary(job.get("reward", {})).get("credits", 0))
 	var locked: bool = bool(entry.get("shown_as_locked", false)) or bool(entry.get("waiting", false)) or bool(job.get("locked", false))
 	var tooltip: String = String(job.get("title", "")) + "\n" + (_side_card_lines(job, entry, campaign) if is_side else _lock_text({String(job.get("id", "")): entry}, String(job.get("id", "")), _status_text(job)))
-	_set_row(card, {"title": String(job.get("title", "")), "sub": "%s · %s" % [_side_faction_name(job, campaign), place] if is_side else place, "reason": _job_reason(job, entry, true),
+	var where: String = "%s · %s" % [_side_faction_name(job, campaign), place] if is_side else place
+	var state: String = _job_reason(job, entry, true)
+	var sub: String = _locked_sub(state) if locked else (where if state.is_empty() else "%s · %s" % [where, state])
+	_set_row(card, {"title": String(job.get("title", "")), "sub": sub, "reason": "",
 		"price": "%d Cr" % credits if credits > 0 else "", "locked": locked, "deadline": _deadline(job, entry), "tooltip": tooltip})
 
 
@@ -1110,6 +1166,12 @@ func _deadline(job: Dictionary, entry: Dictionary) -> Dictionary:
 	return {"fraction": clampf(float(left) / float(total), 0.0, 1.0), "tooltip": "Noch %d von %d Heimlandung%s" % [left, total, "" if total == 1 else "en"]}
 
 
+## Unterzeile einer gesperrten Karte: "Gesperrt. <erster Satz des Grundes>" (E1b); der ganze Text steht im Tooltip der Karte.
+static func _locked_sub(text: String) -> String:
+	var reason: String = _first_sentence(text.trim_prefix("Gesperrt: ").strip_edges())
+	return "Gesperrt." if reason.is_empty() else "Gesperrt. " + reason
+
+
 static func _first_sentence(text: String) -> String:
 	var cut: int = text.find(". ")
 	return text.substr(0, cut + 1) if cut > 0 else text
@@ -1141,7 +1203,19 @@ func _fill_fuel_fact(location_id: String, travel: Dictionary) -> void:
 		column.tooltip_text = "Sprit für Hin- und Rückflug ab der Heimatbasis"
 	if value.text != text: value.text = text
 	value.add_theme_color_override("font_color", UiTokens.TEXT if enough else UiTokens.RED)
+	# Mindestbreite = Beschriftung ohne Umbruch (Schrift erst im Baum bekannt).
+	var caption: Label = column.get_node("Caption")
+	var caption_width: float = ceilf(caption.get_theme_font("font").get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14).x) + 4.0
+	if not is_equal_approx(column.custom_minimum_size.x, caption_width): column.custom_minimum_size.x = caption_width
 	column.visible = true
+
+
+## Wert einer Angaben-Spalte setzen; der Tooltip nennt Beschriftung und ganzen Wert (lange Werte stehen mit Auslassungspunkten).
+func _set_fact(key: String, text: String) -> void:
+	var value: Label = _fact_values[key]
+	if value.text != text: value.text = text
+	var column: Control = _fact_columns[key]
+	column.tooltip_text = "%s: %s" % [String((column.get_node("Caption") as Label).text), text]
 
 
 ## Karten auf die Kaesten verteilen (Geraet): die gerade gross offene Karte steht nur oben (ihre Zeile ist unsichtbar), angenommene Karten
@@ -1220,6 +1294,8 @@ func _open_standing(id: String) -> void:
 func _style_card(card: Button, locked: bool) -> void:
 	var background: Color = CARD_LOCKED_BG if locked else CARD_NORMAL_BG
 	var border: Color = CARD_LOCKED_BORDER if locked else CARD_NORMAL_BORDER
+	# Geraet: gesperrte Karten tragen statt des durchgezogenen einen gestrichelten Rand (UiShellDashedFrame, siehe _set_row).
+	if locked and _device_mode: border = background
 	var hover_border: Color = CARD_LOCKED_HOVER_BORDER if locked else CARD_HOVER_BORDER
 	var hover_background: Color = CARD_LOCKED_HOVER_BG if locked else CARD_HOVER_BG
 	card.add_theme_stylebox_override("normal", _card_box(background, border))

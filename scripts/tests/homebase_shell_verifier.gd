@@ -281,6 +281,21 @@ func _run() -> void:
 	_check(not accept.is_visible_in_tree() and abandon.is_visible_in_tree(), "Smart Mobile, Auftrag angenommen: 'Auftrag abbrechen' sichtbar, 'Auftrag annehmen' nicht")
 	_check((board.get("_accepted_marker") as Control).is_visible_in_tree(), "Smart Mobile, Auftrag angenommen: gruene Marke 'Angenommen'")
 	_check(board.find_child("AcceptJob", true, false) != null and board.find_child("AbandonJob", true, false) != null and board.find_child("ShowOnMap", true, false) != null, "Smart Mobile: alle drei Knoten bleiben vorhanden")
+	# O6 Korrektur 1: Kopfgeld-Dauerauftrag ueber denselben Weg wie die Aufnahmeprobe (request_operation des Bildschirms) annehmen:
+	# LAEUFT GERADE steht sichtbar im Geraet-Ausschnitt, mit sichtbarem Knopf "Abgeben".
+	var bounty: Dictionary = screen.call("request_operation", "standing_accept", {"order_id": "bounty:rebels"})
+	_check(bool(bounty.get("ok", false)), "Kopfgeld annehmen ueber den Bildschirm: ok (%s)" % str(bounty.get("reason", bounty.get("message", ""))))
+	board.set("_signature", "")
+	board.call("refresh")
+	await _settle(6)
+	var running_box: Control = board.get("_running_box")
+	var scroll_rect: Rect2 = (board.get("_scroll") as Control).get_global_rect()
+	var abandon_row: Button = null
+	for row_action: Node in board.find_children("RowAction", "Button", true, false):
+		if (row_action as Control).is_visible_in_tree():
+			abandon_row = row_action as Button
+	_check(running_box.is_visible_in_tree() and (board.find_child("RunningOrdersHeading", true, false) as Control).is_visible_in_tree() and scroll_rect.encloses(running_box.get_global_rect()), "LAEUFT GERADE steht sichtbar im Geraet-Ausschnitt (ohne Scrollen)")
+	_check(abandon_row != null and abandon_row.is_visible_in_tree() and abandon_row.text == "Abgeben" and scroll_rect.encloses(abandon_row.get_global_rect()), "Knopf 'Abgeben' sichtbar im Geraet-Ausschnitt")
 	# --- "Versorgung öffnen" im Basisbild unsichtbar; Schiffsklick oeffnet den RRR-Service-Streifen
 	screen.call("request_operation", "navigate", {"mode": "base"})
 	await _settle(8)

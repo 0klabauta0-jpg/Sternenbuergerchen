@@ -116,13 +116,30 @@ func _run() -> void:
 	travel["fuel_reachability"] = {"satellite_crash": {"available": 60.0}}
 	board.call("refresh")
 	await _settle(3)
-	# --- Gesperrter Auftrag: Sperrgrund als eigene Zeile
+	# --- Angaben: kein Umbruch in den Beschriftungen, Sprit-Beschriftung ganz sichtbar
+	for column_name: String in ["Fact_place", "Fact_fuel", "Fact_issuer"]:
+		var caption: Label = (board.find_child(column_name, true, false) as Control).find_child("Caption", true, false) as Label
+		var font: Font = caption.get_theme_font("font")
+		var needed_caption: float = font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size("font_size")).x
+		_check(caption.get_line_count() == 1 and caption.size.x + 1.0 >= needed_caption, "%s: Beschriftung '%s' ohne Umbruch und nicht abgeschnitten (%.0f >= %.0f)" % [column_name, caption.text, caption.size.x, needed_caption])
+	_check((board.get("_summary") as Control).is_visible_in_tree() and not String((board.get("_summary") as Label).text).is_empty(), "Kampagnenkarte zeigt den Kurztext (\"%s\")" % String((board.get("_summary") as Label).text))
+	# --- Reiter: nur der aktive hell
+	var tab_colors := ""
+	for tab_id: String in ["jobs", "market", "routes", "messages", "help"]:
+		var tab: Button = board.find_child("DeviceTab_" + tab_id, true, false) as Button
+		var expected: Color = UiTokens.TEXT if tab_id == "jobs" else UiTokens.TEXT_MUTED
+		var shown: Color = tab.get_theme_color("font_disabled_color" if tab.disabled else "font_color")
+		if shown != expected: tab_colors += " " + tab_id
+	_check(tab_colors.is_empty(), "Reiter: nur der aktive in TEXT, alle anderen TEXT_MUTED (abweichend:%s)" % tab_colors)
+	# --- Gesperrter Auftrag: Sperrgrund in der Unterzeile
 	var locked_card: Button = cards.get("benit_delivery")
 	_check(locked_card != null and locked_card.is_visible_in_tree(), "gesperrter Auftrag steht als Zeile unter WEITERE AUFTRAEGE")
 	if locked_card != null:
-		var reason: Label = _row_label(locked_card, "Reason")
-		_check(reason != null and reason.is_visible_in_tree() and reason.text.contains(LOCK_REASON) and reason.text.begins_with("Gesperrt"), "Sperrgrund steht in eigener Zeile (beobachtet \"%s\")" % (reason.text if reason != null else "-"))
-		_check(locked_card.custom_minimum_size.y >= float(BOARD.ROW_HEIGHT_REASON), "Zeile mit Sperrgrund ist hoch genug (%.0f)" % locked_card.custom_minimum_size.y)
+		var reason: Label = _row_label(locked_card, "Sub")
+		_check(reason != null and reason.is_visible_in_tree() and reason.text.contains(LOCK_REASON) and reason.text.begins_with("Gesperrt."), "Sperrgrund steht in der Unterzeile 'Gesperrt. ...' (beobachtet \"%s\")" % (reason.text if reason != null else "-"))
+		var dashed: Control = locked_card.get_node_or_null("DashedFrame") as Control
+		_check(dashed != null and dashed.visible, "gesperrte Zeile traegt den gestrichelten Rand")
+		_check(not _row_label(locked_card, "Reason").visible and absf(locked_card.size.y - float(BOARD.ROW_HEIGHT)) < 1.0, "gesperrte Zeile: genau zwei Zeilen, Hoehe %.0f" % locked_card.size.y)
 		var ring_locked: Control = locked_card.find_child("ExpiryRing", true, false) as Control
 		_check(ring_locked != null and not ring_locked.visible, "Kampagnenauftrag ohne Frist: kein Ablaufring")
 	_check((board.get("_more_heading") as Control).is_visible_in_tree(), "Abschnitt WEITERE AUFTRAEGE sichtbar, wenn es weitere Auftraege gibt")
@@ -163,7 +180,9 @@ func _run() -> void:
 	var mining: Button = standing_box.find_child("StandingOrder_mining_satellite_crash_a_benit", true, false) as Button
 	_check(mining != null and mining.is_visible_in_tree(), "gesperrter Dauerauftrag (Mining) als Zeile da")
 	if mining != null:
-		_check(_row_label(mining, "Sub").text == "Gesperrt" and _row_label(mining, "Reason").visible and _row_label(mining, "Reason").text.begins_with("Braucht: Hand-Mining-Tool"), "Mining: Sperrgrund 'Braucht: Hand-Mining-Tool' in eigener Zeile (\"%s\")" % _row_label(mining, "Reason").text)
+		_check(_row_label(mining, "Sub").text == "Gesperrt. Braucht: Hand-Mining-Tool.", "Mining: Unterzeile 'Gesperrt. Braucht: Hand-Mining-Tool.' (\"%s\")" % _row_label(mining, "Sub").text)
+		var open_row: Button = standing_box.find_child("StandingOrder_freight_trade_outpost_c_benit", true, false) as Button
+		_check(open_row != null and absf(open_row.size.y - mining.size.y) < 1.0, "gesperrte Zeile gleich hoch wie eine normale (%.0f / %.0f)" % [mining.size.y, open_row.size.y if open_row != null else -1.0])
 		_check(mining.tooltip_text.contains("Mining-Schiff"), "der ganze Satz steht im Tooltip")
 		(board.get("_scroll") as ScrollContainer).ensure_control_visible(mining)
 		await _settle(3)
