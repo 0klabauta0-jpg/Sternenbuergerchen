@@ -42,9 +42,10 @@ func _shoot(number: int, shot_name: String) -> void:
 	for i in 6: await process_frame
 
 ## Wie _shoot, aber Dateiname ohne Nummer: <name>_<breite>.png (Paket O5b).
-func _shoot_named(shot_name: String) -> void:
+func _shoot_named(shot_name: String, prepare: Callable = Callable()) -> void:
 	for size: Vector2i in SIZES:
 		root.size = size
+		if prepare.is_valid(): prepare.call()
 		# Maus auf eine neutrale Stelle: leere Mitte der Kopfzeile (kein Knopf, kein Tooltip, kein Ueberfahr-Schild der Karte).
 		Input.warp_mouse(Vector2(size.x * 0.45, 16))
 		for i in 10: await process_frame
@@ -290,6 +291,76 @@ func _move_mouse(point: Vector2) -> void:
 	motion.global_position = point
 	Input.parse_input_event(motion)
 
+## SB_UI_PHASE=o12 (Paket O12 Terminal): RRR-Service (Tanken) und Werkstatt als Streifen der Basis; Haendler und Frachtaufzug als
+## Ortsbesuch-Versorgung (eigene Instanz mit Schnappschuss "Schiff am Handelsposten", gleiche Platzierung wie im Spiel).
+## Dateien o12_rrr_service / o12_werkstatt / o12_haendler / o12_frachtaufzug_<breite>.png.
+func _o12_visit_snapshot() -> Dictionary:
+	var snap: Dictionary = Dictionary(_runtime.call("get_snapshot")).duplicate(true)
+	snap["location_view"] = {"location_id": "trade_outpost", "craft_id": _craft_id}
+	for craft: Dictionary in Array(snap.get("crafts", [])):
+		if String(craft.get("craft_id", craft.get("id", ""))) == _craft_id:
+			craft["location_id"] = "trade_outpost"
+			craft["busy"] = false
+	snap["service_contexts_by_craft_id"] = {_craft_id: {"location_id": "trade_outpost", "craft_busy": false, "ground_service_verified": true,
+		"services": ["refuel", "repair", "cargo", "trade"], "cargo_lift_container_id": "cargo_lift_1"}}
+	return snap
+
+func _o12_scroll_to(host: Node, node_name: String) -> void:
+	var target: Control = host.find_child(node_name, true, false) as Control
+	if target == null: return
+	var parent: Node = target.get_parent()
+	while parent != null and not (parent is ScrollContainer): parent = parent.get_parent()
+	if parent != null: (parent as ScrollContainer).ensure_control_visible(target)
+
+func _o12_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("o12", "kein _operations_presenter")
+		return
+	await _nav("base")
+	presenter.call("_open_base_management", "ship")
+	for i in 20: await process_frame
+	# Ein Schiff wahlen, damit die Hauptaktion (Auftanken) im echten, aktiven Zustand zu sehen ist.
+	var base_services: Control = presenter.get("_services_view")
+	if base_services != null: base_services.call("set_selected_craft", _craft_id)
+	for i in 20: await process_frame
+	await create_timer(0.6, true, false, true).timeout
+	await _shoot_named("o12_rrr_service")
+	presenter.call("_open_base_management", "workshop")
+	for i in 20: await process_frame
+	# Eine NICHT gesperrte Karte waehlen, falls es eine gibt; sonst bleibt nichts vorgewaehlt (gesperrte Hauptaktion).
+	if base_services != null:
+		for key: String in base_services.get("_campaign_buttons"):
+			var entry: Dictionary = base_services.get("_campaign_buttons")[key]
+			if (entry.card as Control).visible and not (entry.button as Button).disabled:
+				base_services.call("select_card", key)
+				break
+	for i in 10: await process_frame
+	await create_timer(0.6, true, false, true).timeout
+	await _shoot_named("o12_werkstatt")
+	await _nav("base")
+	var parent_host: Node = (_flow.get("_singleplayer_services") as Node).get_parent()
+	var visit: Control = load("res://scripts/meta/singleplayer_services_presenter.gd").new()
+	parent_host.add_child(visit)
+	visit.call("configure", Callable(self, "_o12_visit_snapshot"), Callable(_runtime, "request_operation"))
+	# Seit O12 ist die Ortsbesuch-Versorgung ein eigenstaendiges Terminal (wie im Spiel, meta_layer_flow).
+	if visit.has_method("set_standalone"): visit.call("set_standalone", true)
+	visit.show()
+	var fit := func() -> void:
+		visit.call("refresh")
+		visit.call("fit_to_viewport")
+	fit.call()
+	for i in 20: await process_frame
+	visit.call("select_tab", "trade")
+	for i in 10: await process_frame
+	await _shoot_named("o12_haendler", fit)
+	# Reiter Frachtaufzug waehlen (sonst waere das Bild gleich dem Haendlerbild)
+	visit.call("select_tab", "lift")
+	for i in 10: await process_frame
+	await _shoot_named("o12_frachtaufzug", fit)
+	visit.queue_free()
+	await process_frame
+
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
 	print("UI_MISSING ", label, " ", reason)
@@ -459,7 +530,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase not in ["o5b", "o6", "o7", "o11"]: await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o11", "o12"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -475,6 +546,10 @@ func _run() -> void:
 	for team: Dictionary in Array(operations.fireteams):
 		if String(team.id) == _team_id:
 			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
+	if phase == "o12":
+		await _o12_shots()
+		await _end(started)
+		return
 	if phase == "o5b":
 		await _o5b_shots()
 		await _end(started)
