@@ -175,6 +175,7 @@ var _space_approaches: Dictionary = {}
 var _surface_preparation_results: Dictionary = {}
 var _retired_terrain_workers: Array[Thread] = []
 const TERRAIN_PREPARATION_TIMEOUT_MSEC := 180000
+const TERRAIN_PREPARATION_VIEW_SCRIPT = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 var _location_callback_active := false
 var _polisa_station_screen: Control
 var _singleplayer_services: Control
@@ -9404,7 +9405,7 @@ func _finish_space_approach(craft_id: String = "") -> void:
 			# Only one resource builder is admitted; other craft keep real loading state.
 			for other_id: String in _space_approaches:
 				if other_id != craft_id and is_instance_valid(_space_approaches[other_id].get("preloader")): return
-			preloader = load("res://scripts/terrain/terrain_map_3d_view.gd").new()
+			preloader = TERRAIN_PREPARATION_VIEW_SCRIPT.new()
 			preloader.name = "TerrainResourcePreparation_" + craft_id.validate_node_name()
 			preloader.hide()
 			add_child(preloader)
@@ -9540,6 +9541,8 @@ func _poll_retired_terrain_workers() -> void:
 		if not worker.is_alive():
 			worker.wait_to_finish()
 			_retired_terrain_workers.remove_at(index)
+	# Reviewfix P1: Pool-Aufgaben abgebrochener Kartenvorbereitungen abholen, auch wenn gerade keine Ansicht laeuft.
+	TERRAIN_PREPARATION_VIEW_SCRIPT.drain_orphan_pool_tasks(false)
 
 
 func _exit_tree() -> void:
@@ -9553,6 +9556,7 @@ func _exit_tree() -> void:
 		var worker := approach.get("map_worker") as Thread
 		if worker != null and worker.is_started():
 			worker.wait_to_finish()
+	TERRAIN_PREPARATION_VIEW_SCRIPT.drain_orphan_pool_tasks(true)
 
 
 
