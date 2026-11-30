@@ -226,6 +226,73 @@ func _o7_shots() -> void:
 	_screen.call("_on_close_sheet_button_pressed")
 	await _nav("base")
 
+## SB_UI_PHASE=o8 (Paket O8): Flugdeck. o8_flugdeck = Flugdeck offen, Schiff gewaehlt; o8_ziehen = eine Person aus der Liste ist angehoben
+## und steht ueber einem freien Passagierplatz (freie Plaetze pulsieren); o8_voll = Schiff voll besetzt (Lampen). Dateien o8_<zustand>_<breite>.png.
+func _o8_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("o8", "kein _operations_presenter")
+		return
+	await _nav("mission")
+	presenter.call("set_nav_collapsed", false)
+	for i in 12: await process_frame
+	await _shoot_named("o8_flugdeck")
+	var detail: Control = presenter.find_child("ShipDetail", true, false) as Control
+	var source: Control = _o8_person_source(presenter, detail)
+	var target: Control = null
+	if detail != null:
+		for slot: Node in detail.find_children("TroopSlot_*", "", true, false):
+			var hatch: Control = slot.find_child("Hatch", true, false) as Control
+			if (slot as Control).is_visible_in_tree() and hatch != null and hatch.visible:
+				target = slot as Control
+				break
+	if source == null or target == null:
+		_missing_shot("o8_ziehen", "keine Person in der Liste (%s) oder kein freier Passagierplatz (%s)" % [source != null, target != null])
+	else:
+		await _shoot_dragging("o8_ziehen", source, target)
+	# Voll besetzt: Das Testspiel hat nur zwei Leute. Nur fuer diese Aufnahme bekommt der Baustein ein Schiff mit Turmschuetze und
+	# sechs Passagieren und drei gruenen Lampen (Testaufbau, kein Spielzustand; das naechste Auffrischen stellt den echten Stand wieder her).
+	var snapshot: Dictionary = _screen.call("get_operations_snapshot")
+	var full: Dictionary = Dictionary(snapshot.get("selected_craft", {})).duplicate(true)
+	var crew_names: Array = ["Mira Kell", "Jonas Brandt", "Lea Winter", "Karim Aziz", "Nora Falk", "Ben Okafor", "Ida Lund"]
+	var ids: Array = []
+	var teams: Array = []
+	var units: Array = []
+	var aboard: Array = []
+	for i in crew_names.size():
+		ids.append("fx_%d" % i)
+		teams.append("ft_a" if i < 4 else "ft_b")
+		units.append({"status": "An Bord"})
+		aboard.append(true)
+	full["payload_names"] = crew_names
+	full["payload_unit_ids"] = ids
+	full["seat_team_ids"] = teams
+	full["seat_units"] = units
+	full["payload_aboard"] = aboard
+	full["gunner_id"] = "fx_0"
+	full["lamps"] = [{"id": "fuel", "state": "ready", "tip": "Sprit: Tank voll"}, {"id": "crew", "state": "ready", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "ready", "tip": "Abflug: bereit"}]
+	# Auffrischen anhalten, sonst ueberschreibt der Takt des Flugdecks den Testaufbau.
+	presenter.set_process(false)
+	if detail != null:
+		detail.call("update_craft", full, {})
+	for i in 20: await process_frame
+	await create_timer(1.0, true, false, true).timeout
+	await _shoot_named("o8_voll")
+	presenter.set_process(true)
+	await _nav("base")
+
+## Erste ziehbare Person (Zieh-Daten "homebase_unit_card") ausserhalb des Schiffsdetails.
+func _o8_person_source(presenter: Control, detail: Control) -> Control:
+	var stack: Array[Node] = [presenter]
+	while not stack.is_empty():
+		var node: Node = stack.pop_front()
+		if node is Control and (node as Control).is_visible_in_tree() and "drag_payload" in node and (detail == null or not detail.is_ancestor_of(node)):
+			var payload: Dictionary = Dictionary(node.get("drag_payload"))
+			if String(payload.get("type", "")) == "homebase_unit_card" and not String(payload.get("unit_id", "")).is_empty():
+				return node as Control
+		stack.append_array(node.get_children())
+	return null
+
 ## Erste ziehbare Kachel im Basislager (Zieh-Daten "inventory_item").
 func _o7_drag_source(presenter: Control) -> Control:
 	var box: Node = presenter.find_child("Inventory_base_homebase", true, false)
@@ -459,7 +526,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase not in ["o5b", "o6", "o7", "o11"]: await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o8", "o11"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -485,6 +552,10 @@ func _run() -> void:
 		return
 	if phase == "o6":
 		await _o6_shots()
+		await _end(started)
+		return
+	if phase == "o8":
+		await _o8_shots()
 		await _end(started)
 		return
 	if phase == "o7":

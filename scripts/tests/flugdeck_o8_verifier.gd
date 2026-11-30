@@ -1,0 +1,328 @@
+extends SceneTree
+## Paket O8 (Flugdeck): Plaetze auf dem Schiffsumriss, drei Bereitschafts-Lampen aus dem Zustand, Pulsieren freier Plaetze beim Ziehen
+## (nur ohne reduzierte Bewegung), Einrasten, Ziehen Person -> Platz im echten Flugdeck, Knoepfe und Breite bei 1920 und 1280.
+const SHIP_DETAIL: GDScript = preload("res://scripts/ui/components/ship_detail_panel.gd")
+const DRAG_SURFACE: GDScript = preload("res://scripts/meta/operations_drag_surface.gd")
+var checks := 0
+var failures := 0
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("FAIL: ", label)
+	else:
+		print("PASS: ", label)
+
+
+func _settle(presenter: Node, frames: int = 6) -> void:
+	presenter.call("refresh")
+	for i in frames:
+		await process_frame
+
+
+func _run() -> void:
+	root.size = Vector2i(1920, 1080)
+	UiMotion.set_reduced(false)
+	load("res://scripts/meta/game_start_contract.gd").request_start(self, "campaign", "new")
+	var flow: Node = load("res://scenes/meta/meta_layer_test.tscn").instantiate()
+	root.add_child(flow)
+	await process_frame
+	var screen: Node = flow.get_node("HomebaseScreen")
+	screen.request_operation("navigate", {"mode": "mission"})
+	var presenter: Node = screen.get("_operations_presenter")
+	for resolution: Vector2i in [Vector2i(1920, 1080), Vector2i(1280, 720)]:
+		root.size = resolution
+		(screen as Control).set_deferred("size", Vector2(resolution))
+		await process_frame
+		if (screen as Control).size != Vector2(resolution):
+			(screen as Control).size = Vector2(resolution)
+		for i in 24:
+			await process_frame
+		await _settle(presenter, 4)
+		_layout(presenter, "%s" % resolution)
+	root.size = Vector2i(1920, 1080)
+	await _settle(presenter, 10)
+	_real_lamps(screen, presenter)
+	_lamp_rules(presenter)
+	await _standalone()
+	await _real_drag(screen, presenter)
+	UiMotion.set_reduced(false)
+	flow.queue_free()
+	await process_frame
+	print("FLUGDECK_O8 passed=%d failed=%d" % [checks - failures, failures])
+	quit(1 if failures else 0)
+
+
+## Plaetze liegen auf dem Umriss, nichts ragt heraus, Knoepfe zeigen ihren Text ganz, Lampenzeile passt.
+func _layout(presenter: Node, tag: String) -> void:
+	var detail: Control = presenter.find_child("ShipDetail", true, false) as Control
+	check(detail != null and detail.is_visible_in_tree(), "Schiffsdetail sichtbar " + tag)
+	if detail == null:
+		return
+	var deck: Control = detail.find_child("SeatDeck", true, false) as Control
+	var outline: TextureRect = detail.find_child("ShipOutline", true, false) as TextureRect
+	check(deck != null and outline != null and outline.texture != null and outline.visible, "Umriss des Entermessers liegt im Deck " + tag)
+	if deck == null or outline == null:
+		return
+	check(outline.mouse_filter == Control.MOUSE_FILTER_IGNORE and outline.get_index() == 0, "Umriss ist das unterste Kind des Decks und faengt keine Klicks " + tag)
+	var deck_rect: Rect2 = deck.get_global_rect()
+	check(outline.get_global_rect().size.is_equal_approx(deck_rect.size), "Umriss fuellt das ganze Deck " + tag)
+	var seats: Array = [detail.find_child("PilotSlot", true, false)]
+	if (detail.find_child("GunnerSlot", true, false) as Control).visible:
+		seats.append(detail.find_child("GunnerSlot", true, false))
+	seats.append_array(detail.find_children("TroopSlot_*", "", true, false))
+	var inside := true
+	for seat: Control in seats:
+		if not deck_rect.grow(0.5).encloses(seat.get_global_rect()):
+			inside = false
+	check(seats.size() >= 3 and inside, "alle %d Plaetze liegen auf dem Deck %s" % [seats.size(), tag])
+	var scroll: Control = presenter.find_child("ShipDetailScroll", true, false) as Control
+	var limit: float = scroll.get_global_rect().end.x + 0.5
+	var sticks_out := false
+	for node: Node in detail.find_children("*", "Control", true, false):
+		var control := node as Control
+		if control.is_visible_in_tree() and control.get_global_rect().size.x > 0.0 and control.get_global_rect().end.x > limit:
+			sticks_out = true
+			print("RAGT ", control.get_path(), " ", control.get_global_rect())
+	check(not sticks_out, "nichts im Schiffsdetail ragt rechts heraus " + tag)
+	# Lampen: drei, mit Namen in voller Breite.
+	var lamps: Control = detail.find_child("ReadinessLamps", true, false) as Control
+	check(lamps != null and lamps.visible and lamps.get_child_count() == 3, "drei Lampen sichtbar " + tag)
+	if lamps != null:
+		for lamp: Control in lamps.get_children():
+			var caption: Label = lamp.find_child("LampName", true, false) as Label
+			var font_size: int = caption.get_theme_font_size("font_size")
+			var wanted: float = caption.get_theme_font("font").get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			check(font_size >= UiTokens.FONT_14 and caption.size.x + 0.5 >= wanted, "Lampenname '%s' ganz lesbar (%d >= %d) %s" % [caption.text, int(caption.size.x), int(wanted), tag])
+	# Knoepfe mit Text: Breite reicht fuer die laengste Zeile.
+	for button_name: String in ["BoardFireteam", "UnboardFireteam", "StartMission"]:
+		var button: Button = presenter.find_child(button_name, true, false) as Button
+		if button == null or not button.is_visible_in_tree():
+			continue
+		var widest := 0.0
+		var button_font: Font = button.get_theme_font("font")
+		for line in button.text.split("\n"):
+			widest = maxf(widest, button_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x)
+		check(button.size.x + 0.5 >= widest, "Knopf %s zeigt seinen Text ganz (%d >= %d) %s" % [button_name, int(button.size.x), int(widest), tag])
+
+
+## Lampen im echten Flugdeck stimmen mit dem Schnappschuss ueberein.
+func _real_lamps(screen: Node, presenter: Node) -> void:
+	var detail: Node = presenter.find_child("ShipDetail", true, false)
+	var snapshot: Dictionary = screen.call("get_operations_snapshot")
+	var craft: Dictionary = Dictionary(snapshot.get("selected_craft", {}))
+	var supply: Dictionary = Dictionary(Dictionary(snapshot.get("singleplayer", {})).get("supply", {}))
+	var fuel: float = float(Dictionary(supply.get("fuel_by_craft_id", {})).get(String(craft.get("id", "")), -1.0))
+	var capacity: float = float(supply.get("fuel_capacity", 0.0))
+	var expected_fuel := "missing"
+	if fuel <= 0.001 and fuel >= 0.0:
+		expected_fuel = "blocked"
+	elif fuel >= capacity - 0.001 and fuel >= 0.0:
+		expected_fuel = "ready"
+	check(String(detail.call("lamp_state", "fuel")) == expected_fuel, "Lampe Sprit = %s (Sprit %s von %s)" % [expected_fuel, fuel, capacity])
+	var crew_ready: bool = not String(craft.get("pilot_id", "")).is_empty() and bool(craft.get("pilot_aboard", false)) and (not bool(craft.get("has_payload", false)) or int(craft.get("aboard_count", 0)) >= int(craft.get("passenger_count", 0)))
+	check(String(detail.call("lamp_state", "crew")) == ("ready" if crew_ready else "missing"), "Lampe Besatzung = %s" % ("ready" if crew_ready else "missing"))
+	var launch_state: String = String(detail.call("lamp_state", "launch"))
+	var can_start: bool = bool(craft.get("can_start", false))
+	check((launch_state == "ready") == (can_start and launch_state == "ready") and launch_state in ["ready", "missing", "blocked"], "Lampe Abflug hat einen gueltigen Zustand (%s, can_start %s)" % [launch_state, can_start])
+	var states := {}
+	for lamp_id in ["fuel", "crew", "launch"]:
+		states[String(detail.call("lamp_state", lamp_id))] = true
+	check(states.size() >= 1 and not states.has(""), "alle drei Lampen haben einen Zustand")
+	for lamp: Node in detail.find_child("ReadinessLamps", true, false).get_children():
+		check(String((lamp as Control).tooltip_text).length() > 6 and String(lamp.get_meta("state", "")) in ["ready", "missing", "blocked"], "Lampe %s hat Zustand und erklaerenden Tooltip" % lamp.name)
+
+
+## Die Regeln der Lampen (Datenquelle: Schnappschuss) mit festen Eingaben.
+func _lamp_rules(presenter: Node) -> void:
+	var craft_id: String = String(presenter.get("_craft_id"))
+	var good := {"id": craft_id, "pilot_id": "p", "pilot_aboard": true, "has_payload": true, "passenger_count": 2, "aboard_count": 2, "busy": false}
+	var supply_full := {"supply": {"fuel_by_craft_id": {craft_id: 100.0}, "fuel_capacity": 100.0}}
+	var supply_part := {"supply": {"fuel_by_craft_id": {craft_id: 60.0}, "fuel_capacity": 100.0}}
+	var supply_empty := {"supply": {"fuel_by_craft_id": {craft_id: 0.0}, "fuel_capacity": 100.0}}
+	var all_ready: Array = presenter.call("_flight_lamps", good, supply_full, true, "bereit")
+	check(_states(all_ready) == ["ready", "ready", "ready"], "voller Tank, volle Besatzung, Abheben frei: drei gruene Lampen " + str(_states(all_ready)))
+	check(_states(presenter.call("_flight_lamps", good, supply_part, false, "x")) == ["missing", "ready", "missing"], "Tank nicht voll: Sprit fehlt, Abflug fehlt (nicht gesperrt)")
+	check(_states(presenter.call("_flight_lamps", good, supply_empty, false, "x"))[0] == "blocked", "Tank leer: Sprit gesperrt")
+	var no_pilot := good.duplicate()
+	no_pilot["pilot_id"] = ""
+	check(_states(presenter.call("_flight_lamps", no_pilot, supply_full, false, "x")) == ["ready", "missing", "missing"], "kein Pilot: Besatzung fehlt")
+	var half := good.duplicate()
+	half["aboard_count"] = 1
+	check(_states(presenter.call("_flight_lamps", half, supply_full, false, "x"))[1] == "missing", "Trupp noch nicht ganz an Bord: Besatzung fehlt")
+	check(_states(presenter.call("_flight_lamps", good, supply_full, false, "Satellitenauftrag annehmen")) == ["ready", "ready", "blocked"], "alles da, Abheben trotzdem gesperrt: Abflug rot")
+	var busy := good.duplicate()
+	busy["busy"] = true
+	check(_states(presenter.call("_flight_lamps", busy, supply_full, false, "x")) == ["ready", "blocked", "blocked"], "Schiff unterwegs: Besatzung und Abflug gesperrt")
+	check((presenter.call("_flight_lamps", {}, supply_full, true, "") as Array).is_empty(), "ohne Schiff keine Lampen")
+
+
+func _states(lamps: Array) -> Array:
+	var result: Array = []
+	for lamp: Variant in lamps:
+		result.append(String(Dictionary(lamp).get("state", "")))
+	return result
+
+
+func _wait_drag_cancel() -> void:
+	if root.has_method("gui_cancel_drag"):
+		root.call("gui_cancel_drag")
+	else:
+		var release := InputEventMouseButton.new()
+		release.button_index = MOUSE_BUTTON_LEFT
+		release.pressed = false
+		Input.parse_input_event(release)
+	for i in 6:
+		await process_frame
+
+
+func _moving_seats(detail: Node) -> Array:
+	var moving: Array = []
+	var seats: Array = [detail.find_child("PilotSlot", true, false), detail.find_child("GunnerSlot", true, false)]
+	seats.append_array(detail.find_children("TroopSlot_*", "", true, false))
+	for seat: Node in seats:
+		if UiMotion.is_moving(seat as Control) and String(seat.get_meta(UiMotion.META_KIND, "")) == "pulse":
+			moving.append(seat.name)
+	return moving
+
+
+## Baustein allein: Lampen, Pulsieren (mit und ohne reduzierte Bewegung), Einrasten.
+func _standalone() -> void:
+	var solo: Node = SHIP_DETAIL.new()
+	root.add_child(solo)
+	var rich := {"name": "Cutlass", "model_id": "cutlass", "crew_capacity": 8, "pilot_name": "Kai", "pilot_id": "u_kai", "pilot_aboard": true,
+		"payload_names": ["Kai", "Anna", "Ben"], "payload_unit_ids": ["u_kai", "u_anna", "u_ben"], "payload_aboard": [true, true, true],
+		"seat_team_ids": ["ft_a", "ft_a", "ft_a"], "seat_units": [{}, {}, {}],
+		"lamps": [{"id": "fuel", "state": "ready", "tip": "Sprit: Tank voll"}, {"id": "crew", "state": "missing", "tip": "Besatzung: Pilot fehlt"}, {"id": "launch", "state": "blocked", "tip": "Abflug: gesperrt"}]}
+	solo.call("update_craft", rich, {})
+	for i in 3:
+		await process_frame
+	check(solo.call("lamp_state", "fuel") == "ready" and solo.call("lamp_state", "crew") == "missing" and solo.call("lamp_state", "launch") == "blocked", "Baustein: Lampen zeigen die gelieferten Zustaende")
+	check((solo.find_child("ReadinessLamps", true, false) as Control).visible and solo.find_child("Lamp_fuel", true, false).tooltip_text == "Sprit: Tank voll", "Baustein: Lampenzeile sichtbar, Tooltip erklaert")
+	var plain := rich.duplicate()
+	plain.erase("lamps")
+	solo.call("update_craft", plain, {})
+	check(not (solo.find_child("ReadinessLamps", true, false) as Control).visible, "Baustein ohne Lampen-Daten: Zeile bleibt weg")
+	var no_model := plain.duplicate()
+	no_model["model_id"] = "unbekannt"
+	solo.call("update_craft", no_model, {})
+	check(not (solo.find_child("ShipOutline", true, false) as Control).visible and solo.find_children("TroopSlot_*", "", true, false).size() == 7, "Schiff ohne Umriss: Raster bleibt, Plaetze bleiben (7 ohne Turmschuetze-Modell)")
+	solo.call("update_craft", rich, {})
+	check((solo.find_child("ShipOutline", true, false) as Control).visible, "Umriss wieder da beim Entermesser")
+
+	# Pulsieren: eine Person wird gezogen -> freie Plaetze (Pilot ist besetzt) pulsieren, besetzte nicht.
+	var source: Control = DRAG_SURFACE.new()
+	source.set("drag_payload", {"type": "homebase_unit_card", "unit_id": "u_new", "label": "Neu"})
+	source.custom_minimum_size = Vector2(80, 40)
+	root.add_child(source)
+	await process_frame
+	check(_moving_seats(solo).is_empty(), "ohne Ziehen pulsiert kein Platz")
+	source.call("begin_drag")
+	for i in 4:
+		await process_frame
+	var moving: Array = _moving_seats(solo)
+	check(root.gui_is_dragging(), "Ziehen laeuft (Pruefaufbau)")
+	check(moving.has("GunnerSlot") and moving.has("TroopSlot_3") and moving.has("TroopSlot_5"), "Person gezogen: freie Plaetze pulsieren " + str(moving))
+	check(not moving.has("PilotSlot") and not moving.has("TroopSlot_0") and not moving.has("TroopSlot_1"), "besetzte Plaetze pulsieren nicht " + str(moving))
+	var pulse_seat: Control = solo.find_child("TroopSlot_4", true, false) as Control
+	await create_timer(0.4).timeout
+	check(pulse_seat.modulate.a < 0.999 and pulse_seat.modulate.a >= UiMotion.PULSE_LOW - 0.01, "Pulsieren veraendert nur die Deckkraft, nicht unter %s (%s)" % [UiMotion.PULSE_LOW, pulse_seat.modulate.a])
+	await _wait_drag_cancel()
+	check(_moving_seats(solo).is_empty() and is_equal_approx(pulse_seat.modulate.a, 1.0), "Ziehen zu Ende: Ruhe, Deckkraft 1")
+	# Ein Trupp wird gezogen: Pilotplatz nimmt keinen Trupp an und pulsiert deshalb nicht.
+	var team_source: Control = DRAG_SURFACE.new()
+	team_source.set("drag_payload", {"type": "fob_fireteam_card", "fireteam_id": "ft_x", "label": "Trupp"})
+	root.add_child(team_source)
+	var pilotless := rich.duplicate()
+	pilotless["pilot_name"] = ""
+	pilotless["pilot_id"] = ""
+	solo.call("update_craft", pilotless, {})
+	await process_frame
+	team_source.call("begin_drag")
+	for i in 4:
+		await process_frame
+	var team_moving: Array = _moving_seats(solo)
+	check(team_moving.has("TroopSlot_5") and not team_moving.has("PilotSlot") and not team_moving.has("GunnerSlot"), "Trupp gezogen: nur Passagierplaetze pulsieren " + str(team_moving))
+	await _wait_drag_cancel()
+	team_source.queue_free()
+	# Reduzierte Bewegung: kein Pulsieren, Endzustand sofort.
+	UiMotion.set_reduced(true)
+	solo.call("update_craft", rich, {})
+	source.call("begin_drag")
+	for i in 4:
+		await process_frame
+	check(_moving_seats(solo).is_empty() and is_equal_approx((solo.find_child("TroopSlot_4", true, false) as Control).modulate.a, 1.0), "reduzierte Bewegung: nichts pulsiert, Deckkraft 1")
+	await _wait_drag_cancel()
+	var waiting := rich.duplicate()
+	waiting["pilot_aboard"] = false
+	solo.call("update_craft", waiting, {})
+	var card: Control = solo.find_child("PilotCard", true, false) as Control
+	check(bool(card.get_meta("waiting", false)) and card.get("_tween") == null and card.modulate.a < 0.71, "reduzierte Bewegung: wartender Pilot bleibt gedimmt, ohne Blinken")
+	UiMotion.set_reduced(false)
+	solo.call("update_craft", rich, {})
+	await process_frame
+
+	# Einrasten beim Ablegen: der Platz hebt sich und federt zurueck (reduziert sofort in Ruhe).
+	var free_seat: Control = solo.find_child("TroopSlot_4", true, false) as Control
+	free_seat.call("_drop_data", Vector2.ZERO, {"type": "homebase_unit_card", "unit_id": "u_new", "label": "Neu"})
+	check(free_seat.scale.is_equal_approx(UiMotion.LIFT_SCALE) and UiMotion.is_moving(free_seat), "Ablegen: Platz rastet ein (angehoben, federt zurueck)")
+	await create_timer(UiTokens.T_150 + 0.15).timeout
+	check(free_seat.scale.is_equal_approx(Vector2.ONE) and not UiMotion.is_moving(free_seat), "nach dem Einrasten Ruhelage (Groesse 1)")
+	UiMotion.set_reduced(true)
+	free_seat.call("_drop_data", Vector2.ZERO, {"type": "homebase_unit_card", "unit_id": "u_new", "label": "Neu"})
+	check(free_seat.scale.is_equal_approx(Vector2.ONE) and not UiMotion.is_moving(free_seat), "reduziert: Einrasten sofort in Ruhelage")
+	UiMotion.set_reduced(false)
+	# Neu besetzter Platz (Schnappschuss-Wechsel) rastet ebenfalls ein.
+	var more := rich.duplicate(true)
+	more["payload_names"] = ["Kai", "Anna", "Ben", "Cleo"]
+	more["payload_unit_ids"] = ["u_kai", "u_anna", "u_ben", "u_cleo"]
+	more["payload_aboard"] = [true, true, true, true]
+	more["seat_team_ids"] = ["ft_a", "ft_a", "ft_a", "ft_b"]
+	more["seat_units"] = [{}, {}, {}, {}]
+	solo.call("update_craft", more, {})
+	await process_frame
+	await process_frame
+	var cleo: Control = solo.find_child("TroopSlot_2", true, false) as Control
+	check(cleo.find_child("SeatName", true, false).text == "Cleo" and (cleo.scale.x > 1.001 or UiMotion.is_moving(cleo)), "neu besetzter Platz rastet ein (%s)" % cleo.scale)
+	var anna: Control = solo.find_child("TroopSlot_0", true, false) as Control
+	check(anna.scale.is_equal_approx(Vector2.ONE) and not UiMotion.is_moving(anna), "unveraendert besetzter Platz bleibt ruhig")
+	source.queue_free()
+	solo.queue_free()
+
+
+## Echtes Flugdeck: eine Person vom Passagierplatz auf den Turmschuetzenplatz ziehen (derselbe Befehl wie das Ziehen mit der Maus).
+func _real_drag(screen: Node, presenter: Node) -> void:
+	await _settle(presenter, 10)
+	var detail: Control = presenter.find_child("ShipDetail", true, false) as Control
+	# Quelle: eine Person aus der Personal-Liste (ausserhalb des Schiffsdetails), die nicht der Pilot ist.
+	var pilot_id: String = String(Dictionary(screen.call("get_operations_snapshot").get("selected_craft", {})).get("pilot_id", ""))
+	var from_seat: Control = null
+	var stack: Array[Node] = [presenter]
+	while not stack.is_empty() and from_seat == null:
+		var node: Node = stack.pop_front()
+		if node is Control and not detail.is_ancestor_of(node) and "drag_payload" in node:
+			var candidate: Dictionary = Dictionary(node.get("drag_payload"))
+			if String(candidate.get("type", "")) == "homebase_unit_card" and not String(candidate.get("unit_id", "")).is_empty() and String(candidate.get("unit_id", "")) != pilot_id:
+				from_seat = node as Control
+		stack.append_array(node.get_children())
+	var gunner: Control = detail.find_child("GunnerSlot", true, false) as Control
+	if from_seat == null or gunner == null or not gunner.visible:
+		check(false, "echtes Flugdeck: Person in der Liste und Turmschuetzenplatz vorhanden (%s / %s)" % [from_seat != null, gunner != null])
+		return
+	var payload: Dictionary = Dictionary(from_seat.get("drag_payload")).duplicate(true)
+	check(gunner.call("_can_drop_data", Vector2.ZERO, payload), "Turmschuetzenplatz nimmt die Person vom Passagierplatz an")
+	var sent: Array = []
+	detail.connect("person_dropped", func(id: String, seat: String): sent.append(id + ":" + seat))
+	gunner.call("_drop_data", Vector2.ZERO, payload)
+	check(gunner.scale.is_equal_approx(UiMotion.LIFT_SCALE), "Ablegen im echten Flugdeck: Platz rastet ein")
+	check(sent == [String(payload.unit_id) + ":gunner"], "Ablegen sendet den Befehl board_person fuer den Turmschuetzenplatz " + str(sent))
+	await _settle(presenter, 20)
+	# Das Einsteigen laeuft im Spiel ueber den Basis-Laufweg (die Person geht zum Schiff); geprueft wird, dass nichts abgelehnt wurde.
+	var message: Control = presenter.find_child("SeatMessage", true, false) as Control
+	check(not message.visible, "Person auf Turmschuetzenplatz gezogen: keine Ablehnungsmeldung (%s)" % str((message as Label).text))

@@ -2053,8 +2053,65 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 	seat_craft["seat_team_ids"] = seat_teams
 	seat_craft["seat_units"] = seat_units
 	seat_craft["pilot_unit"] = Dictionary(roster_by_id.get(String(craft.get("pilot_id", "")), {}))
+	seat_craft["lamps"] = _flight_lamps(craft, Dictionary(snapshot.get("singleplayer", {})), not _start.disabled, launch_message)
 	_ship_detail.update_craft(seat_craft, Dictionary(inventory.get("craft:" + _craft_id, {})))
 	_update_ship_strip(Array(snapshot.get("crafts", [])))
+
+
+## Paket O8: drei Bereitschafts-Lampen des gewaehlten Schiffs, nur aus dem Schnappschuss (keine eigenen Regeln).
+## bereit (GREEN) / fehlt etwas (TEXT_MUTED) / gesperrt (RED). Amber bleibt dem Handeln (Knoepfe, Auswahl).
+## Sprit: Spritstand des Schiffs gegen die Tankgroesse. Besatzung: Pilot da und an Bord, Trupp vollstaendig an Bord.
+## Abflug: Abheben freigegeben; gesperrt, wenn das Schiff unterwegs ist oder bei vollem Tank und voller Besatzung trotzdem nichts frei ist.
+func _flight_lamps(craft: Dictionary, singleplayer: Dictionary, start_enabled: bool, launch_message: String) -> Array:
+	var lamps: Array = []
+	if craft.is_empty():
+		return lamps
+	var busy: bool = bool(craft.get("busy", false))
+	var supply: Dictionary = Dictionary(singleplayer.get("supply", {}))
+	var fuel_values: Dictionary = Dictionary(supply.get("fuel_by_craft_id", {}))
+	var capacity: float = float(supply.get("fuel_capacity", 0.0))
+	var fuel_state: String = "missing"
+	var fuel_tip: String = "Spritstand nicht gemeldet"
+	if fuel_values.has(_craft_id):
+		var fuel: float = float(fuel_values[_craft_id])
+		var amount: String = "%d / %d" % [roundi(fuel), roundi(capacity)]
+		if fuel <= 0.001:
+			fuel_state = "blocked"
+			fuel_tip = "Tank leer"
+		elif capacity > 0.0 and fuel < capacity - 0.001:
+			fuel_tip = "Tank nicht voll: %s" % amount
+		else:
+			fuel_state = "ready"
+			fuel_tip = "Tank voll: %s" % amount
+	lamps.append({"id": "fuel", "state": fuel_state, "tip": "Sprit: " + fuel_tip})
+	var crew_state: String = "ready"
+	var crew_tip: String = "Pilot und Trupp an Bord"
+	var passengers: int = int(craft.get("passenger_count", 0))
+	var aboard: int = int(craft.get("aboard_count", 0))
+	if busy:
+		crew_state = "blocked"
+		crew_tip = "Schiff ist unterwegs"
+	elif String(craft.get("pilot_id", "")).is_empty():
+		crew_state = "missing"
+		crew_tip = "Pilot fehlt"
+	elif not bool(craft.get("pilot_aboard", false)):
+		crew_state = "missing"
+		crew_tip = "Pilot noch nicht an Bord"
+	elif bool(craft.get("has_payload", false)) and aboard < passengers:
+		crew_state = "missing"
+		crew_tip = "%d von %d an Bord" % [aboard, passengers]
+	elif not bool(craft.get("has_payload", false)):
+		crew_tip = "Pilot an Bord, kein Trupp"
+	lamps.append({"id": "crew", "state": crew_state, "tip": "Besatzung: " + crew_tip})
+	var launch_state: String = "ready"
+	var launch_tip: String = launch_message
+	if busy:
+		launch_state = "blocked"
+		launch_tip = "Schiff ist unterwegs"
+	elif not start_enabled:
+		launch_state = "blocked" if fuel_state == "ready" and crew_state == "ready" else "missing"
+	lamps.append({"id": "launch", "state": launch_state, "tip": "Abflug: " + launch_tip})
+	return lamps
 
 
 ## Pilotplatz nimmt nur Personen an, die auch im Auswahlkasten stehen (gleiche Regeln wie Befehl `pilot`); belegtes oder unterwegs befindliches Schiff nimmt nichts an.

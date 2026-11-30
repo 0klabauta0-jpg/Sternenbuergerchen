@@ -2,6 +2,10 @@ extends VBoxContainer
 ## Wiederverwendbarer Baustein: das gewaehlte Schiff mit Bild, Pilot-/Turmschuetzenplatz, Passagierplaetzen und Fracht.
 ## Der Pilot-Auswahlkasten wird vom Aufrufer in `pilot_host` gehaengt (Befehl `pilot` bleibt beim Aufrufer).
 ## Leere Plaetze sind grau schraffiert (Ablegefelder), belegte zeigen den Namen. Befehle sendet der Aufrufer ueber die Signale.
+## Paket O8: die Plaetze liegen auf dem Schiffsumriss (`ShipOutline`, Draufsicht aus dem Modell, fehlt er, bleibt das Raster), drei
+## Bereitschafts-Lampen (`ReadinessLamps`) zeigen Sprit, Besatzung und Abflug aus dem Zustand (der Aufrufer liefert `lamps`),
+## freie Plaetze pulsieren, solange eine passende Person oder ein Trupp gezogen wird (UiMotion.pulse_start), und ein neu
+## besetzter Platz rastet ein (UiMotion.settle).
 const INVENTORY_PANEL: GDScript = preload("res://scripts/ui/components/personnel_inventory_panel.gd")
 const DRAG_SURFACE: GDScript = preload("res://scripts/meta/operations_drag_surface.gd")
 const TACTICAL_UI_THEME: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
@@ -15,6 +19,15 @@ const TEAM_COLORS: Array[Color] = [UiTokens.MAP_TEAM_1, UiTokens.MAP_TEAM_2, UiT
 ## Platzaufteilung je Schiffsmodell: Turmschuetzenplaetze. Alle anderen Modelle: keiner. Passagiere = Kapazitaet - Pilot - Turmschuetze.
 const GUNNER_SEATS := {"cutlass": 1}
 const MAX_PASSENGERS := 12
+## Draufsicht je Schiffsmodell (weiss auf durchsichtig, gebacken von scripts/tools/ship_outline_bake.gd). Fehlt sie, bleibt das Raster.
+const OUTLINES := {
+	"cutlass": "res://Assets/curated/ui_umrisse_20261130/cutlass_01.png",
+	"buccaneer": "res://Assets/curated/ui_umrisse_20261130/buccaneer_01.png",
+}
+## Lampen-Zustaende: bereit (GREEN, gefuellt), fehlt etwas (TEXT_MUTED, Ring), gesperrt (RED, gefuellt mit Kreuz). Amber bleibt dem Handeln.
+const LAMP_READY := "ready"
+const LAMP_MISSING := "missing"
+const LAMP_BLOCKED := "blocked"
 signal pilot_dropped(unit_id: String)
 signal fireteam_dropped(fireteam_id: String)
 signal pilot_cleared
@@ -46,6 +59,13 @@ var _labels: Dictionary = {}
 var _signature: String = ""
 var _passenger_slots: int = 0
 var _craft_name: String = ""
+var _outline: TextureRect
+var _deck: PanelContainer
+var _lamps_row: HBoxContainer
+var _lamps: Dictionary = {}
+## Personen, die beim letzten Stand auf einem Platz sassen (fuer das Einrasten neu besetzter Plaetze).
+var _seated_known: Dictionary = {}
+var _snap_armed: bool = false
 
 ## Sitzaufteilung aus dem Schnappschuss-Eintrag eines Schiffs: {gunner, passengers}.
 static func seat_layout(craft: Dictionary) -> Dictionary:
@@ -63,19 +83,54 @@ func _init() -> void:
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	add_child(_preview)
-	_name = _label("Kein Schiff", 22, CREAM)
+	_name = _label("Kein Schiff", UiTokens.FONT_20, CREAM)
 	_name.name = "CraftName"
 	add_child(_name)
-	_status = _label("", 15, GOLD)
+	_status = _label("", UiTokens.FONT_16, CYAN)
 	_status.name = "CraftStatus"
 	add_child(_status)
+	# Drei Bereitschafts-Lampen (Sprit, Besatzung, Abflug); sie erscheinen, sobald der Aufrufer `lamps` liefert.
+	_lamps_row = HBoxContainer.new()
+	_lamps_row.name = "ReadinessLamps"
+	_lamps_row.add_theme_constant_override("separation", UiTokens.SPACE_12)
+	_lamps_row.visible = false
+	add_child(_lamps_row)
+	for lamp_def: Array in [["fuel", "Sprit"], ["crew", "Besatzung"], ["launch", "Abflug"]]:
+		var lamp := Lamp.new(String(lamp_def[0]), String(lamp_def[1]))
+		_lamps[String(lamp_def[0])] = lamp
+		_lamps_row.add_child(lamp)
 	# Ein auf das Schiffsdetail gezogener Trupp geht wie bei der Schiffskarte an Bord.
 	set_drag_forwarding(Callable(), _can_drop_fireteam, _drop_fireteam)
+	# Plaetze auf dem Schiffsumriss: Deck = ruhige Flaeche, darauf der Umriss (Nase oben) und die Plaetze.
+	_deck = PanelContainer.new()
+	_deck.name = "SeatDeck"
+	_deck.add_theme_stylebox_override("panel", TACTICAL_UI_THEME.new_box(UiTokens.INK, UiTokens.INK, 0))
+	add_child(_deck)
+	_outline = TextureRect.new()
+	_outline.name = "ShipOutline"
+	_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_outline.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_outline.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_outline.self_modulate = UiTokens.LINE
+	_outline.visible = false
+	_deck.add_child(_outline)
+	# Der Umriss fuellt das ganze Deck; die Plaetze sitzen mit Rand darauf (oben die Nase, unten das Heck bleiben frei).
+	var deck_margin := MarginContainer.new()
+	deck_margin.name = "SeatDeckMargin"
+	deck_margin.add_theme_constant_override("margin_left", UiTokens.SPACE_8)
+	deck_margin.add_theme_constant_override("margin_right", UiTokens.SPACE_8)
+	deck_margin.add_theme_constant_override("margin_top", UiTokens.SPACE_24)
+	deck_margin.add_theme_constant_override("margin_bottom", UiTokens.SPACE_12)
+	_deck.add_child(deck_margin)
+	var deck_body := VBoxContainer.new()
+	deck_body.name = "SeatDeckBody"
+	deck_body.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	deck_margin.add_child(deck_body)
 	# Pilot- und Turmschuetzenplatz untereinander statt nebeneinander: der Pilot bekommt die volle Breite (Name und Rolle/Status ohne Abschneiden).
 	var row := VBoxContainer.new()
 	row.name = "SeatRow"
 	row.add_theme_constant_override("separation", 6)
-	add_child(row)
+	deck_body.add_child(row)
 	_pilot_box = DRAG_SURFACE.new()
 	_pilot_box.name = "PilotSlot"
 	_pilot_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -107,11 +162,11 @@ func _init() -> void:
 	pilot_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pilot_text.add_theme_constant_override("separation", 0)
 	_pilot_card.add_child(pilot_text)
-	_pilot_slot = _label("Pilot", 15, MUTED)
+	_pilot_slot = _label("Pilot", UiTokens.FONT_16, MUTED)
 	_pilot_slot.name = "PilotName"
 	_pilot_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pilot_text.add_child(_pilot_slot)
-	_pilot_info = _compact_label("", 12, CYAN)
+	_pilot_info = _compact_label("", UiTokens.FONT_14, CYAN)
 	_pilot_info.name = "PilotInfo"
 	_pilot_info.visible = false
 	_pilot_info.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
@@ -131,37 +186,113 @@ func _init() -> void:
 	_gunner_box.set("drop_validator", func(payload: Dictionary) -> bool: return _person_payload_ok(payload))
 	_gunner_box.connect("payload_dropped", func(payload: Dictionary): _handle_person_drop(payload, "gunner"))
 	_gunner_box.tooltip_text = "Person hierher ziehen: sitzt als Turmschütze (noch ohne Schusslogik)"
-	_gunner_box.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_1, UiTokens.LINE))
+	_gunner_box.add_theme_stylebox_override("panel", _empty_box())
 	_gunner_hatch = Hatch.new()
 	_gunner_box.add_child(_gunner_hatch)
-	_gunner_label = _label("Turmschütze", 15, MUTED)
+	_gunner_label = _label("Turmschütze", UiTokens.FONT_16, MUTED)
 	_gunner_label.name = "GunnerName"
 	_gunner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_gunner_box.add_child(_gunner_label)
 	row.add_child(_gunner_box)
-	add_child(_label("Passagierplätze", 14, MUTED))
+	deck_body.add_child(_label("Passagierplätze", UiTokens.FONT_14, MUTED))
 	_troops = GridContainer.new()
 	_troops.name = "TroopSlots"
 	_troops.columns = 2
 	_troops.add_theme_constant_override("h_separation", 6)
 	_troops.add_theme_constant_override("v_separation", 4)
-	add_child(_troops)
-	_message = _label("", 14, GOLD)
+	deck_body.add_child(_troops)
+	# Meldung "passt nicht": RED ab 16 px (Amber bleibt dem Handeln).
+	_message = _label("", UiTokens.FONT_16, UiTokens.RED)
 	_message.name = "SeatMessage"
 	_message.visible = false
 	add_child(_message)
-	_cargo_title = _label("Fracht", 14, MUTED)
+	_cargo_title = _label("Fracht", UiTokens.FONT_14, MUTED)
 	add_child(_cargo_title)
 	var cargo_box := PanelContainer.new()
 	cargo_box.name = "Cargo"
 	cargo_box.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_1, UiTokens.LINE))
 	add_child(cargo_box)
-	_cargo = _label("Leer", 14, CREAM)
+	_cargo = _label("Leer", UiTokens.FONT_14, CREAM)
 	cargo_box.add_child(_cargo)
 
 func show_message(text: String) -> void:
 	_message.text = text
 	_message.visible = not text.is_empty()
+
+## Umriss des Schiffsmodells hinter den Plaetzen; ohne Bild bleibt das Raster (Deck ohne Umriss).
+func _update_outline(model_id: String) -> void:
+	var path: String = String(OUTLINES.get(model_id, ""))
+	if String(_outline.get_meta("rendered_path", "__unset")) != path:
+		_outline.texture = load(path) as Texture2D if not path.is_empty() and ResourceLoader.exists(path) else null
+		_outline.set_meta("rendered_path", path)
+	_outline.visible = _outline.texture != null
+
+## Lampen aus den Eintraegen {id, state, tip} des Aufrufers; ohne Eintraege bleibt die Zeile weg.
+func _update_lamps(entries: Array) -> void:
+	_lamps_row.visible = not entries.is_empty()
+	for entry_variant in entries:
+		var entry: Dictionary = Dictionary(entry_variant)
+		var lamp: Lamp = _lamps.get(String(entry.get("id", ""))) as Lamp
+		if lamp != null:
+			lamp.set_state(String(entry.get("state", LAMP_MISSING)), String(entry.get("tip", "")))
+
+## Zustand einer Lampe: "ready" / "missing" / "blocked" (leer, wenn es die Lampe nicht gibt). Fuer Pruefer und Aufnahmen.
+func lamp_state(lamp_id: String) -> String:
+	var lamp: Lamp = _lamps.get(lamp_id) as Lamp
+	return lamp.state if lamp != null else ""
+
+## Freie Plaetze (mit Schraffur), die gerade eine Person oder einen Trupp annehmen. Ohne Zieh-Daten: alle freien Plaetze.
+func _free_seats(data: Variant = null) -> Array[Control]:
+	var seats: Array[Control] = []
+	var candidates: Array = [_pilot_box, _gunner_box]
+	candidates.append_array(_troops.get_children())
+	for candidate in candidates:
+		var seat := candidate as Control
+		if seat == null or not seat.visible or not seat.has_method("accepts_payload"):
+			continue
+		var hatch: Control = seat.find_child("Hatch", true, false) as Control
+		if hatch == null or not hatch.visible:
+			continue
+		if data != null and not bool(seat.call("accepts_payload", data)):
+			continue
+		seats.append(seat)
+	return seats
+
+## Pulsieren (UiMotion.pulse_start): solange etwas gezogen wird, das auf einen freien Platz passt; sonst Ruhe.
+## Mit "Bewegungen reduzieren" bleibt jeder Platz ruhig stehen (pulse_start tut dann nichts).
+func _pulse_free_seats(on: bool) -> void:
+	var drag_data: Variant = null
+	if on:
+		var viewport: Viewport = get_viewport()
+		drag_data = viewport.gui_get_drag_data() if viewport != null and viewport.gui_is_dragging() else null
+	var candidates: Array = [_pilot_box, _gunner_box]
+	candidates.append_array(_troops.get_children())
+	for candidate in candidates:
+		var seat := candidate as Control
+		if seat != null and bool(seat.get_meta("pulsing", false)):
+			UiMotion.pulse_stop(seat)
+			seat.set_meta("pulsing", false)
+	if not on or drag_data == null:
+		return
+	for seat: Control in _free_seats(drag_data):
+		UiMotion.pulse_start(seat)
+		seat.set_meta("pulsing", true)
+
+## Einrasten eines neu besetzten Platzes: erst eine Kleinigkeit angehoben, dann federnd zurueck (UiMotion.settle; reduziert: sofort).
+func _snap_in(seat: Control) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if not is_instance_valid(seat) or not seat.is_inside_tree():
+		return
+	seat.scale = UiMotion.LIFT_SCALE
+	UiMotion.settle(seat)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_BEGIN:
+		_pulse_free_seats(true)
+	elif what == NOTIFICATION_DRAG_END:
+		_pulse_free_seats(false)
 
 ## craft: Eintrag aus dem Operations-Schnappschuss (optional `seat_team_ids`: Trupp je belegtem Platz);
 ## cargo: Behaelter `craft:<id>` ({items:{id:n}, capacity}) oder leer.
@@ -171,16 +302,20 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 		_preview.texture = load(path) as Texture2D if not path.is_empty() and ResourceLoader.exists(path) else null
 		_preview.set_meta("rendered_path", path)
 	_name.text = String(craft.get("name", "Kein Schiff"))
-	if _name.text != _craft_name:
+	var craft_changed: bool = _name.text != _craft_name
+	if craft_changed:
 		_craft_name = _name.text
 		show_message("")
+		_pulse_free_seats(false)
+	_update_outline(String(craft.get("model_id", "")))
+	_update_lamps(Array(craft.get("lamps", [])))
 	_status.text = String(craft.get("status", ""))
 	var pilot: String = String(craft.get("pilot_name", ""))
 	_pilot_slot.text = pilot if not pilot.is_empty() else "Pilot"
 	_pilot_slot.add_theme_color_override("font_color", CREAM if not pilot.is_empty() else MUTED)
 	_pilot_hatch.visible = pilot.is_empty()
 	_pilot_clear.visible = not pilot.is_empty() and not bool(craft.get("busy", false))
-	_pilot_box.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_2, UiTokens.TEAL) if not pilot.is_empty() else _box(UiTokens.SURFACE_1, UiTokens.LINE))
+	_pilot_box.add_theme_stylebox_override("panel", _filled_box() if not pilot.is_empty() else _empty_box())
 	var pilot_unit: Dictionary = Dictionary(craft.get("pilot_unit", {}))
 	_pilot_portrait.visible = not pilot.is_empty() and not pilot_unit.is_empty()
 	_set_portrait(_pilot_portrait, pilot_unit)
@@ -199,13 +334,32 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 	# Pilot und Turmschuetze stehen nur auf ihrem eigenen Platz, nie zusaetzlich auf einem Passagierplatz (auch wenn sie zum Trupp an Bord gehoeren).
 	var seats: Array = _seat_entries(craft, String(craft.get("pilot_id", "")), String(craft.get("gunner_id", "")))
 	var signature: String = "%d|%s" % [slots, JSON.stringify(seats)]
+	# Einrasten: wer seit dem letzten Stand neu auf einem Platz sitzt (gleiches Schiff), dessen Platz federt kurz ein.
+	var seated_now: Dictionary = {}
+	for seated_id: String in [String(craft.get("pilot_id", "")) if not pilot.is_empty() else "", String(craft.get("gunner_id", ""))]:
+		if not seated_id.is_empty():
+			seated_now[seated_id] = true
+	for seat_entry in seats:
+		if not String(Dictionary(seat_entry).get("id", "")).is_empty():
+			seated_now[String(Dictionary(seat_entry).id)] = true
+	var snap: bool = _snap_armed and not craft_changed
+	var newly: Dictionary = {}
+	for seated_id: String in seated_now:
+		if not _seated_known.has(seated_id):
+			newly[seated_id] = true
+	_seated_known = seated_now
+	_snap_armed = true
+	if snap and not pilot.is_empty() and newly.has(String(craft.get("pilot_id", ""))):
+		_snap_in.call_deferred(_pilot_box)
+	if snap and newly.has(String(craft.get("gunner_id", ""))) and _gunner_box.visible:
+		_snap_in.call_deferred(_gunner_box)
 	if signature != _signature:
 		_signature = signature
 		for child in _troops.get_children():
 			_troops.remove_child(child)
 			child.queue_free()
 		if slots == 0:
-			var note := _label("Keine Passagierplätze", 14, MUTED)
+			var note := _label("Keine Passagierplätze", UiTokens.FONT_14, MUTED)
 			note.name = "TroopNote"
 			note.autowrap_mode = TextServer.AUTOWRAP_OFF
 			note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -218,7 +372,10 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 		for index in slots:
 			var entry: Dictionary = Dictionary(seats[index]) if index < seats.size() else {}
 			var color_index: int = team_order.find(String(entry.get("team", ""))) if not entry.is_empty() else -1
-			_troops.add_child(_passenger_slot(index, entry, TEAM_COLORS[color_index % TEAM_COLORS.size()] if color_index >= 0 else Color(0, 0, 0, 0)))
+			var seat_node: PanelContainer = _passenger_slot(index, entry, TEAM_COLORS[color_index % TEAM_COLORS.size()] if color_index >= 0 else Color(0, 0, 0, 0))
+			_troops.add_child(seat_node)
+			if snap and newly.has(String(entry.get("id", "x"))):
+				_snap_in.call_deferred(seat_node)
 	var items: Dictionary = Dictionary(cargo.get("items", {}))
 	var lines: PackedStringArray = PackedStringArray()
 	for item in items:
@@ -257,7 +414,7 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 	var unit: Dictionary = Dictionary(entry.get("unit", {}))
 	var filled: bool = not occupant.is_empty()
 	slot.tooltip_text = ("Besetzt: %s · auf den Pilotplatz ziehen, um Pilot zu werden" % occupant) if filled else "Frei: ganzen Trupp oder eine einzelne Person hierher ziehen"
-	slot.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_2, UiTokens.TEAL) if filled else _box(UiTokens.SURFACE_1, UiTokens.LINE))
+	slot.add_theme_stylebox_override("panel", _filled_box() if filled else _empty_box())
 	if filled and not unit_id.is_empty():
 		# Belegter Platz ist ziehbar wie eine Person in der Personal-Spalte (z. B. auf den Pilotplatz).
 		slot.set("drag_payload", {"type": "homebase_unit_card", "unit_id": unit_id, "label": occupant, "source_context": "seat"})
@@ -284,14 +441,14 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 	text_box.add_theme_constant_override("separation", 0)
 	text_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(text_box)
-	var text := _compact_label(occupant if filled else "Passagier", 14, CREAM if filled else MUTED)
+	var text := _compact_label(occupant if filled else "Passagier", UiTokens.FONT_14, CREAM if filled else MUTED)
 	text.name = "SeatName"
 	text_box.add_child(text)
 	var status_text: String = String(unit.get("status", ""))
 	if filled and not unit.is_empty() and status_text.is_empty():
 		status_text = "An Bord" if bool(entry.aboard) else "Nicht an Bord"
 	if filled and not status_text.is_empty():
-		var status := _compact_label(status_text, 11, CYAN)
+		var status := _compact_label(status_text, UiTokens.FONT_14, CYAN)
 		status.name = "SeatStatus"
 		text_box.add_child(status)
 	card.waiting = filled and not bool(entry.get("aboard", true))
@@ -422,7 +579,7 @@ func _update_gunner(craft: Dictionary) -> void:
 	_gunner_label.text = occupant if filled else "Turmschütze"
 	_gunner_label.add_theme_color_override("font_color", CREAM if filled else MUTED)
 	_gunner_hatch.visible = not filled
-	_gunner_box.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_2, UiTokens.TEAL) if filled else _box(UiTokens.SURFACE_1, UiTokens.LINE))
+	_gunner_box.add_theme_stylebox_override("panel", _filled_box() if filled else _empty_box())
 	var aboard: Array = Array(craft.get("payload_aboard", []))
 	var is_aboard: bool = bool(aboard[index]) if index >= 0 and index < aboard.size() else true
 	_gunner_box.tooltip_text = ("Turmschütze: %s · %s · auf einen Passagierplatz ziehen, um ihn dorthin zu setzen (noch ohne Schusslogik)" % [occupant, "an Bord" if is_aboard else "geht gerade an Bord"]) if filled else "Person hierher ziehen: sitzt als Turmschütze (noch ohne Schusslogik)"
@@ -458,6 +615,56 @@ func _label(value: String, size: int, color: Color) -> Label:
 func _box(background: Color, border: Color) -> StyleBoxFlat:
 	return TACTICAL_UI_THEME.new_box(background, border, 1, Vector4(8, 5, 8, 5))
 
+## Leerer Platz: ruhige, halbdurchsichtige Flaeche (der Schiffsumriss scheint durch) mit LINE-Rand als Ablegefeld.
+func _empty_box() -> StyleBoxFlat:
+	return _box(Color(UiTokens.INK, 0.4), UiTokens.LINE)
+
+## Besetzter Platz: SURFACE_2 mit TEAL-Rand (eigene Kraft), leicht durchsichtig.
+func _filled_box() -> StyleBoxFlat:
+	return _box(Color(UiTokens.SURFACE_2, 0.9), UiTokens.TEAL)
+
+## Eine Bereitschafts-Lampe: Punkt (bereit = gefuellt GREEN, fehlt = Ring TEXT_MUTED, gesperrt = gefuellt RED mit Kreuz) und Name.
+## Der Zustand steht auch im Meta "state" und als Tooltip, damit er nicht nur an der Farbe haengt.
+class Lamp extends HBoxContainer:
+	var state: String = "missing"
+	var _dot: Control
+	var _caption: Label
+	func _init(id: String, text: String) -> void:
+		name = "Lamp_" + id
+		add_theme_constant_override("separation", UiTokens.SPACE_4)
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		_dot = Control.new()
+		_dot.name = "LampDot"
+		_dot.custom_minimum_size = Vector2(16, 16)
+		_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dot.draw.connect(_draw_dot)
+		add_child(_dot)
+		_caption = Label.new()
+		_caption.name = "LampName"
+		_caption.text = text
+		_caption.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		_caption.add_theme_color_override("font_color", UiTokens.TEXT)
+		_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_caption)
+		set_meta("state", state)
+	func set_state(new_state: String, tip: String) -> void:
+		state = new_state
+		set_meta("state", new_state)
+		tooltip_text = tip
+		_dot.queue_redraw()
+	func _draw_dot() -> void:
+		var center: Vector2 = _dot.size * 0.5
+		match state:
+			"ready":
+				_dot.draw_circle(center, 6.0, UiTokens.GREEN)
+			"blocked":
+				_dot.draw_circle(center, 7.0, UiTokens.RED)
+				_dot.draw_line(center + Vector2(-3, -3), center + Vector2(3, 3), UiTokens.INK, 2.0)
+				_dot.draw_line(center + Vector2(-3, 3), center + Vector2(3, -3), UiTokens.INK, 2.0)
+			_:
+				_dot.draw_arc(center, 5.5, 0.0, TAU, 24, UiTokens.TEXT_MUTED, 2.0)
+
 ## Karteninhalt eines Platzes. `waiting` = zugewiesen, aber noch nicht an Bord: ausgegraut und sanft pulsierend
 ## (Deckkraft WAIT_ALPHA_LOW <-> WAIT_ALPHA_HIGH, rund 1 s je Zyklus). Sonst Vollfarbe ohne Blinken.
 class Pulse extends HBoxContainer:
@@ -485,6 +692,9 @@ class Pulse extends HBoxContainer:
 			modulate.a = 1.0
 			return
 		modulate.a = LOW
+		# "Bewegungen reduzieren": dauerhaft gedimmt statt pulsierend (Endzustand sofort).
+		if UiMotion.is_reduced():
+			return
 		if is_inside_tree():
 			_tween = create_tween().set_loops()
 			_tween.tween_property(self, "modulate:a", HIGH, 0.5).set_trans(Tween.TRANS_SINE)

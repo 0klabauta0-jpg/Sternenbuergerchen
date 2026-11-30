@@ -225,6 +225,11 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	return ok
 
 
+## Nimmt dieses Ziel die Zieh-Daten an? (Paket O8: freie Plaetze pulsieren, solange eine passende Person oder ein Trupp gezogen wird.)
+func accepts_payload(data: Variant) -> bool:
+	return _accepts(data)
+
+
 func _accepts(data: Variant) -> bool:
 	if typeof(data) != TYPE_DICTIONARY or (accepted_type.is_empty() and not accept_any):
 		return false
