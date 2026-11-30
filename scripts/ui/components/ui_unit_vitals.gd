@@ -77,6 +77,12 @@ func dot_center(index: int) -> Vector2:
 	return Vector2(PAD + DOT * 0.5 + float(index) * (DOT + DOT_GAP), bar.position.y - DOT_GAP - DOT * 0.5)
 
 
+## Leiste der Verblutungszeit (innen unten, über der Punktreihe).
+func bleed_track_rect() -> Rect2:
+	var top: float = dot_center(0).y - DOT * 0.5 - DOT_GAP - 4.0 - 6.0
+	return Rect2(BLEED_INSET + BLEED_STROKE + 2.0, top, size.x - (BLEED_INSET + BLEED_STROKE + 2.0) * 2.0, 4.0)
+
+
 func _frame_points(inset: float) -> PackedVector2Array:
 	var mid := size.x * 0.5
 	return PackedVector2Array([Vector2(mid, inset), Vector2(size.x - inset, inset), Vector2(size.x - inset, size.y - inset), Vector2(inset, size.y - inset), Vector2(inset, inset), Vector2(mid, inset)])
@@ -125,13 +131,16 @@ func _draw() -> void:
 			color = Color(UiTokens.TEXT, 0.25)
 		draw_circle(dot_center(index), DOT * 0.5, color)
 	if bleed >= 0.0:
-		# Runde 4: 4 px Abstand zum Bildrand (der Rand stieß sonst an den Kartenrand).
-		var frame := _frame_points(BLEED_INSET + BLEED_STROKE * 0.5)
-		draw_polyline(frame, UiTokens.LINE, BLEED_STROKE)
-		if bleed > 0.0:
-			draw_polyline(_partial(frame, bleed), UiTokens.RED, BLEED_STROKE)
+		# Runde 5: gleichmäßiger roter Rand 3 px (4 px vom Bildrand); die verbleibende Zeit als dünne rote Leiste innen unten
+		# über den Punkten, die Stufen der Regel als kleine Striche darauf.
+		var inset := BLEED_INSET + BLEED_STROKE * 0.5
+		draw_rect(Rect2(Vector2(inset, inset), size - Vector2(inset, inset) * 2.0), UiTokens.RED, false, BLEED_STROKE)
+		var track := bleed_track_rect()
+		draw_rect(track.grow(4.0), Color(UiTokens.INK, 0.75))
+		draw_rect(track, UiTokens.LINE)
+		draw_rect(Rect2(track.position, Vector2(track.size.x * clampf(bleed, 0.0, 1.0), track.size.y)), UiTokens.RED)
 		for mark in marks:
-			var at := _point_at(frame, clampf(1.0 - mark, 0.0, 1.0))
-			draw_circle(at, 2.5, UiTokens.TEXT)
+			var x := track.position.x + track.size.x * clampf(1.0 - mark, 0.0, 1.0)
+			draw_line(Vector2(x, track.position.y - 3.0), Vector2(x, track.end.y + 3.0), UiTokens.TEXT, 1.5)
 	elif selected:
 		draw_rect(Rect2(Vector2.ONE * SELECT_STROKE * 0.5, size - Vector2.ONE * SELECT_STROKE), UiTokens.AMBER, false, SELECT_STROKE)

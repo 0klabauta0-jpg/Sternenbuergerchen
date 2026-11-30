@@ -29,9 +29,9 @@ const TOAST_IMPORTANT_SECONDS: float = 6.0
 const TOAST_DANGER_SECONDS: float = 30.0
 const TOAST_MAX: int = 3
 ## Runde 4: Stapel 420 breit (Gefahr klar dominant), Info und Wichtig 360 rechtsbündig darin.
-const TOAST_WIDTH: float = 420.0
+const TOAST_WIDTH: float = 480.0
 const TOAST_SMALL_WIDTH: float = 360.0
-const TOAST_DANGER_HEIGHT: float = 64.0
+const TOAST_DANGER_HEIGHT: float = 96.0
 ## Randpfeil: Strichzeichen 32 px (Runde 4), Abstand zum Rand der Kartenfläche, Schild daneben.
 const ARROW_ICON: float = 32.0
 ## Mittelpunkt des Pfeils 32 px vom Rand der Kartenfläche = 16 px Innenabstand bis zur Pfeilkante.
@@ -39,6 +39,8 @@ const ARROW_INSET: float = 32.0
 ## Mindestabstand zwischen zwei Randpfeilen samt Schild.
 const ARROW_GAP: float = 16.0
 const TARGET_HEX: float = 40.0
+## Schrift der Schilder (Randpfeile, Ankunft, Liegt): Runde 5 FONT_16 – 14 wirkte im Bild wie 11–12 px.
+const CHIP_FONT: int = UiTokens.FONT_16
 ## Zeichen-Knöpfe der Truppkarten-Kopfzeile (Funk, Details, Alle).
 const ICON_BUTTON: float = 28.0
 const FUNK_SWITCH_NAME: String = "A5FunkSwitch"
@@ -142,7 +144,7 @@ func _ready() -> void:
 	_toasts = VBoxContainer.new()
 	_toasts.name = "Meldungen"
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toasts.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	_toasts.add_theme_constant_override("separation", UiTokens.SPACE_12)
 	_toasts.z_index = 7
 	add_child(_toasts)
 	get_viewport().size_changed.connect(_apply_geometry)
@@ -222,7 +224,7 @@ func _place_toasts() -> void:
 	var ship := get_node_or_null("../MissionDropshipPanel") as Control
 	if ship != null and ship.is_visible_in_tree():
 		ship_rect = ship.get_global_rect()
-	var place := Vector2(ship_rect.end.x - TOAST_WIDTH, ship_rect.end.y + UiTokens.SPACE_16)
+	var place := Vector2(ship_rect.end.x - TOAST_WIDTH, ship_rect.end.y + UiTokens.SPACE_24)
 	if not _toasts.position.is_equal_approx(place):
 		_toasts.position = place
 	if not is_equal_approx(_toasts.size.x, TOAST_WIDTH):
@@ -351,6 +353,18 @@ func _refresh_funk_switches() -> void:
 	var team_switch := get_node_or_null(TEAM_PANEL + "/" + FUNK_SWITCH_NAME)
 	if team_switch != null:
 		switches.append(team_switch)
+	# Runde 5: An der Truppkarte gibt es nur zwei Amber-Ebenen (Eckwinkel = Trupp gewählt, Rand am Bild = Person gewählt).
+	# Der Knopf „Alle Trupps" wurde vom Controller als „gewählt" (Amber-Rand) gezeichnet; hier bleibt er im Rahmenstil.
+	var all := get_node_or_null(TEAM_PANEL + "/FireteamMargin/FireteamVBox/FireteamHeaderRow/AllFireteamsButton") as Button
+	if all != null:
+		var normal := all.get_theme_stylebox("normal") as StyleBoxFlat
+		var pressed_now := all.get_theme_stylebox("pressed") as StyleBoxFlat
+		if normal == null or pressed_now == null or normal.border_color != UiTokens.LINE or pressed_now.border_color != UiTokens.LINE:
+			STYLE.style_button(all, UiTokens.SURFACE_1, UiTokens.LINE, Vector4.ZERO)
+			var pressed: StyleBoxFlat = STYLE.box(UiTokens.SURFACE_3, UiTokens.LINE, 1, Vector4.ZERO)
+			all.add_theme_stylebox_override("pressed", pressed)
+			all.add_theme_stylebox_override("hover_pressed", pressed)
+			all.add_theme_stylebox_override("focus", STYLE.box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4.ZERO))
 	for switch_variant in switches:
 		style_funk_switch(switch_variant as Button)
 
@@ -656,16 +670,16 @@ func _chip_font() -> Font:
 
 
 func _chip_size(text: String) -> Vector2:
-	var text_size := _chip_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14)
-	return Vector2(ceilf(text_size.x) + UiTokens.SPACE_8 * 2, 22.0)
+	var text_size := _chip_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, CHIP_FONT)
+	return Vector2(ceilf(text_size.x) + UiTokens.SPACE_8 * 2, 26.0)
 
 
-## Schild in Rahmenstil: Fläche SURFACE_1, Rand LINE, Schrift FONT_14 TEXT.
+## Schild in Rahmenstil: Fläche SURFACE_1, Rand LINE, Schrift CHIP_FONT (Runde 5: 16, wirkte in 14 zu klein) TEXT.
 func _draw_chip(canvas: Control, rect: Rect2, text: String) -> void:
 	canvas.draw_style_box(STYLE.box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4.ZERO, UiTokens.RADIUS_CHIP), rect)
 	var font := _chip_font()
-	var baseline := rect.position.y + (rect.size.y + font.get_ascent(UiTokens.FONT_14) - font.get_descent(UiTokens.FONT_14)) * 0.5
-	canvas.draw_string(font, Vector2(rect.position.x + UiTokens.SPACE_8, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEXT)
+	var baseline := rect.position.y + (rect.size.y + font.get_ascent(CHIP_FONT) - font.get_descent(CHIP_FONT)) * 0.5
+	canvas.draw_string(font, Vector2(rect.position.x + UiTokens.SPACE_8, baseline), text, HORIZONTAL_ALIGNMENT_LEFT, -1, CHIP_FONT, UiTokens.TEXT)
 
 
 ## Für Prüfer: aktuelle Weglinie (Bildschirmpunkte), Zielmarke, Randpfeile und Schilder liegender Leute.
@@ -674,7 +688,7 @@ func situation_snapshot() -> Dictionary:
 	if not _eta_label.is_empty() and _target_point.is_finite():
 		var eta_size := _chip_size(_eta_label)
 		eta_rect = Rect2(_target_point + Vector2(TARGET_HEX * 0.5 + UiTokens.SPACE_8, -eta_size.y * 0.5), eta_size)
-	return {"path": _path_points, "target": _target_point, "arrows": _arrows.duplicate(true), "map_rect": _map_rect, "eta": _eta_label, "eta_rect": eta_rect, "down_marks": _down_marks.duplicate(true), "target_size": TARGET_HEX, "chip_font_size": UiTokens.FONT_14, "read_only": true}
+	return {"path": _path_points, "target": _target_point, "arrows": _arrows.duplicate(true), "map_rect": _map_rect, "eta": _eta_label, "eta_rect": eta_rect, "down_marks": _down_marks.duplicate(true), "target_size": TARGET_HEX, "chip_font_size": CHIP_FONT, "chip_scale": _edges.get_global_transform().get_scale().y, "read_only": true}
 
 
 func _draw_situation() -> void:

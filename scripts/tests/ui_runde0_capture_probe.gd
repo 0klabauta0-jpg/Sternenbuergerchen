@@ -212,7 +212,8 @@ func _o10_shots() -> void:
 		if shell != null: print("UI_O10_PATH ", var_to_str(shell.call("situation_snapshot")).replace("\n", " "), " anchor=", anchor.global_position)
 		await _shoot_named("o10_befehl")
 		# Runde 4: Kamera nach links unten, damit Trupp und Ziel oben rechts außerhalb der Sicht liegen (Pfeile am oberen/rechten Rand).
-		view.call("focus_world_position", anchor.global_position + Vector2(-1500.0, 1100.0))
+		# Runde 5: Kamera nach rechts oben, damit Trupp und Ziel links/unten außerhalb liegen (Pfeile am linken/unteren Rand).
+		view.call("focus_world_position", anchor.global_position + Vector2(1700.0, -900.0))
 		for i in 20: await process_frame
 		if shell != null: print("UI_O10_ARROWS ", var_to_str(shell.call("situation_snapshot")).replace("\n", " "))
 		await _shoot_named("o10_randpfeil")

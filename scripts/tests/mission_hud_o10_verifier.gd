@@ -112,7 +112,8 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 			var tile_rect := button.get_global_rect()
 			_check(tile_rect.encloses(cap_rect), p + name + ": Kappe liegt in der Kachel")
 			_check(cap_rect.size.x >= A5.KEY_CAP_MIN.x and cap_rect.size.y >= A5.KEY_CAP_MIN.y, p + name + ": Kappe mindestens 20 x 18 (%s)" % cap_rect.size)
-			_check(cap.get_theme_font_size("font_size") >= UiTokens.FONT_14, p + name + ": Kappe in Schrift >= 14")
+			_check(float(cap.get_theme_font_size("font_size")) * cap.get_global_transform().get_scale().y >= 14.0, p + name + ": Kappe effektiv >= 14 px (Schrift x Skalierung)")
+			_check(float(button.get_theme_font_size("font_size")) * button.get_global_transform().get_scale().y >= 14.0, p + name + ": Kachelwort effektiv >= 14 px")
 			if button.icon != null and button.icon_alignment == HORIZONTAL_ALIGNMENT_LEFT:
 				var icon_right: float = tile_rect.position.x + 4.0 + float(button.get_theme_constant("icon_max_width"))
 				_check(cap_rect.position.x >= icon_right, p + name + ": Kappe liegt nicht über dem Zeichen (%.0f >= %.0f)" % [cap_rect.position.x, icon_right])
@@ -141,6 +142,14 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 	controller.call("_set_selected_fireteams", PackedStringArray([String(controller.call("_get_displayable_fireteam_ids")[0])]), false)
 	await _frames(10)
 	await create_timer(0.3).timeout
+	# Runde 5: an der Truppkarte nur eine Amber-Ebene je Bedeutung – Kartenrand und Knopf „Alle" ohne Amber.
+	var card_box := (team as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	_check(card_box != null and card_box.border_color != UiTokens.AMBER, p + "Truppkarte ohne Amber-Kartenrahmen (nur Eckwinkel)")
+	var all_button := scene.get_node_or_null(TEAM_PATH + "/FireteamMargin/FireteamVBox/FireteamHeaderRow/AllFireteamsButton") as Button
+	if all_button != null:
+		for state in ["normal", "pressed"]:
+			var all_box := all_button.get_theme_stylebox(state) as StyleBoxFlat
+			_check(all_box != null and all_box.border_color != UiTokens.AMBER, p + "Knopf „Alle\" ohne Amber-Rand (%s)" % state)
 	var team_corners := team.get_node_or_null("SelectionCorners") as Control
 	_check(team_corners != null and team_corners.visible and (team_corners as UiSelectionCorners).corner_color == UiTokens.AMBER, p + "gewählter Trupp: amberfarbene Eckwinkel statt Vollrahmen")
 	var team_id := String(controller.call("_get_selected_fireteam_id"))
@@ -263,7 +272,7 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 					_check(not hidden, p + "Randpfeil %s liegt nicht unter einer Karte (z. B. Protokoll)" % arrow.label)
 					_check(arrow_rect.size.x >= 32.0, p + "Randpfeil ist ein 32-px-Zeichen")
 					_check(map_area.grow(-15.0).encloses(arrow_rect), p + "Randpfeil hält 16 px Innenabstand zum Rand der Kartenfläche")
-					_check(int(snapshot.chip_font_size) >= UiTokens.FONT_14, p + "Schild in FONT_14")
+					_check(float(snapshot.chip_font_size) * float(snapshot.chip_scale) >= 14.0, p + "Schild effektiv >= 14 px (Schrift x Skalierung)")
 					_check(String(arrow.text).begins_with(String(arrow.label)) and String(arrow.text).ends_with(" m"), p + "Schild nennt Name und Entfernung: " + String(arrow.text))
 					_check(Color(arrow.color) == (UiTokens.AMBER if arrow.kind == "target" else UiTokens.TEAL), p + "Farbe: Teal für Trupps, Amber nur fürs Ziel")
 				for first in range(arrows.size()):
@@ -307,21 +316,22 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 			_check(danger_box.border_color == UiTokens.RED and danger_box.border_width_left == 2, p + "Gefahr: Rand RED 2 px")
 			var warn := (tiers.gefahr as Node).find_children("*", "TextureRect", true, false)
 			_check(not warn.is_empty() and (warn[0] as TextureRect).modulate == UiTokens.RED and (warn[0] as TextureRect).custom_minimum_size.x >= 24.0, p + "Gefahr: rotes Warnzeichen 24 px")
-			_check((tiers.gefahr as Control).size.y >= 56.0, p + "Gefahr mindestens 56 hoch")
+			_check((tiers.gefahr as Control).size.y >= 96.0, p + "Gefahr mindestens 96 hoch (Runde 5)")
 			# Runde 4: Gefahr klar dominant – 420 breit, Titel FONT_20, Fläche rötlich, Zeichen 32.
 			var danger_title := (tiers.gefahr as Node).find_child("Titel", true, false) as Label
-			_check((tiers.gefahr as Control).size.x >= 420.0, p + "Gefahr mindestens 420 breit (%.0f)" % (tiers.gefahr as Control).size.x)
+			_check((tiers.gefahr as Control).size.x >= 480.0, p + "Gefahr mindestens 480 breit (%.0f)" % (tiers.gefahr as Control).size.x)
 			_check(danger_title != null and danger_title.get_theme_font_size("font_size") == UiTokens.FONT_20, p + "Gefahr mit Titel in FONT_20")
 			_check(danger_box.bg_color != UiTokens.SURFACE_1 and danger_box.bg_color.r > UiTokens.SURFACE_1.r, p + "Gefahr-Fläche rötlich getönt")
 			_check(not warn.is_empty() and (warn[0] as TextureRect).custom_minimum_size.x >= 32.0, p + "Gefahr-Warnzeichen 32 px")
 			var ship_panel := layer.get_node_or_null("MissionDropshipPanel") as Control
 			if ship_panel != null and ship_panel.is_visible_in_tree():
-				_check(toasts.get_global_rect().position.y >= ship_panel.get_global_rect().end.y + 15.0, p + "Meldungen mit 16 px Abstand unter der Schiffskarte")
+				_check(toasts.get_global_rect().position.y >= ship_panel.get_global_rect().end.y + 23.0, p + "Meldungen mit 24 px Abstand unter der Schiffskarte")
+			_check(toasts.get_theme_constant("separation") >= UiTokens.SPACE_12, p + "Meldungen mit 12 px Abstand untereinander")
 			if tiers.has("wichtig"):
 				var important_box := (tiers.wichtig as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
 				_check(important_box.border_color == UiTokens.TEXT and important_box.border_width_left == 1, p + "Wichtig: Rand TEXT (hebt sich ab)")
 			# Runde 4: Stapel 420 breit (Gefahr), rechts oben unter der Schiffskarte.
-			_check(toasts.size.x <= 420.0 and toasts.get_global_rect().end.x >= viewport_rect.size.x * 0.75 and toasts.get_global_rect().position.y < viewport_rect.size.y * 0.4, p + "Meldungsstapel rechts oben, höchstens 420 breit (%s)" % toasts.get_global_rect())
+			_check(toasts.size.x <= 480.0 and toasts.get_global_rect().end.x >= viewport_rect.size.x * 0.75 and toasts.get_global_rect().position.y < viewport_rect.size.y * 0.4, p + "Meldungsstapel rechts oben, höchstens 480 breit (%s)" % toasts.get_global_rect())
 			var close := (tiers.gefahr as Node).find_child("Bestaetigen", true, false) as Button
 			_check(close != null and close.text == "Verstanden" and close.icon == null, p + "Gefahr: Knopf „Verstanden\" statt ×")
 			_check((tiers.info as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, p + "Info-Meldung fängt keine Klicks")

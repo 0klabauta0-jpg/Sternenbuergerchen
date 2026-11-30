@@ -317,7 +317,8 @@ static func _present_primary_action(button: Button, state: Dictionary) -> void:
 	# Schrift mindestens FONT_14 in der Kachelgröße des Spiels (64, logisch immer 1920x1080). Die kleine 52er-Stufe des Vertrags
 	# (echte Bildhöhe unter 900, nur in Prüfern) behält ihre alte Größe, sonst passt „ausführen" nicht in das Quadrat.
 	var action_font: int = int(button.get_meta("native_a5_action_font", 12))
-	var font_size: int = maxi(UiTokens.FONT_14, action_font) if int(button.get_meta("native_a5_action_edge", 52)) >= 64 else action_font
+	# Runde 5: in der 64er-Kachel FONT_16 (14 in Barlow Condensed wirkte im Bild wie 11–12 px).
+	var font_size: int = UiTokens.FONT_16 if int(button.get_meta("native_a5_action_edge", 52)) >= 64 else action_font
 	if _button_style_dirty(button, selected, font_size):
 		_style_tile(button, selected, name == "GoCommandMatrixButton", font_size)
 		button.self_modulate = Color.WHITE
@@ -1178,7 +1179,7 @@ static func _ensure_key_cap(button: Button) -> void:
 			cap.visible = false
 		return
 	if cap == null:
-		cap = STYLE.label(text, UiTokens.FONT_14, UiTokens.TEXT_MUTED, true)
+		cap = STYLE.label(text, UiTokens.FONT_16, UiTokens.TEXT, true)
 		cap.name = "A5KeyCap"
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1249,12 +1250,25 @@ static func _style_plan_mode_switch(go: Button) -> void:
 	var switch := go.get_node_or_null("PlanModeSwitch") as CheckButton
 	if switch == null:
 		return
-	# Auf der Amber-Fläche dunkel, auf der ruhenden Kachel gedämpft hell (Runde 4).
-	var tint: Color = UiTokens.TEXT_MUTED if go.disabled else UiTokens.INK
-	if switch.self_modulate != tint:
-		switch.self_modulate = tint
+	# Runde 5: Der Planmodus-Schalter ist ein eigener kleiner Knopf „Plan" im freien Platz UNTER „Ausführen" (zweite Reihe,
+	# fünfte Spalte); die Ausführen-Kachel zeigt nur ihr eigenes Zeichen. Funktion und Signal bleiben beim Controller.
+	var edge := float(go.get_meta("native_a5_action_edge", 52))
+	var place := Rect2(Vector2(0.0, edge + 8.0 + (edge - 32.0) * 0.5), Vector2(edge, 32.0))
+	if switch.scale != Vector2.ONE:
+		switch.scale = Vector2.ONE
+	if switch.position != place.position or switch.size != place.size:
+		switch.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		switch.custom_minimum_size = place.size
+		switch.position = place.position
+		switch.size = place.size
+	if switch.self_modulate != Color.WHITE:
+		switch.self_modulate = Color.WHITE
 	if bool(switch.get_meta("o10_switch_styled", false)):
 		return
+	switch.text = "Plan"
+	STYLE.style_button(switch, UiTokens.SURFACE_1, UiTokens.LINE, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_4, 0))
+	switch.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	switch.add_theme_constant_override("h_separation", UiTokens.SPACE_4)
 	switch.set_meta("o10_switch_styled", true)
 	var on: Texture2D = SHELL_ICONS.get_icon("schalter_an")
 	var off: Texture2D = SHELL_ICONS.get_icon("schalter_aus")
