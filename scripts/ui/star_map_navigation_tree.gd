@@ -68,10 +68,10 @@ func refresh(campaign: Dictionary, travel: Dictionary) -> void:
 		visible_locations[id] = {"body_id":body_id, "orbit_id":orbit_id}
 	for entry: Dictionary in entries:
 		var entry_id := String(entry.entry)
-		var map_body := String(visible_locations[entry_id].body_id)
+		var map_body := WORLD_MAPS.body_of_entry(entry, travel)
 		for id: String in entry.locations:
 			var place := String(Dictionary(entry.place_names).get(id, location_names[id]))
-			topology.append(["location:" + id, map_body if not bool(entry.implicit) else String(visible_locations[id].body_id), place, "map:" + String(entry.id) + ":" + String(entry.name)])
+			topology.append(["location:" + id, map_body, place, "map:" + String(entry.id) + ":" + String(entry.name)])
 	var orbits: Dictionary = travel.get("orbits", {})
 	for id: String in orbits:
 		var markers: Array = []
@@ -114,8 +114,8 @@ func refresh(campaign: Dictionary, travel: Dictionary) -> void:
 			body_item.set_metadata(0, metadata)
 		for entry: Dictionary in entries:
 			var entry_id := String(entry.entry)
-			var parent: TreeItem = _items.get("body:" + String(visible_locations[entry_id].body_id), system)
-			if not bool(entry.implicit):
+			var parent: TreeItem = _items.get("body:" + WORLD_MAPS.body_of_entry(entry, travel), system)
+			if not bool(entry.implicit) and not bool(entry.flat):
 				# Karte (Welt): Zeile mit Auge; ein Klick waehlt den Einstiegsort, Doppelklick zoomt, das Auge zeigt die Ansicht.
 				var map_item := create_item(parent)
 				map_item.set_text(0, String(entry.name))
@@ -149,7 +149,7 @@ func refresh(campaign: Dictionary, travel: Dictionary) -> void:
 		var reason := String(available_here.get("message", "Zuerst den zugehörigen Orbit erreichen"))
 		item.set_tooltip_text(0, String(metadata.get("place", DISPLAY.location_name(id, locations[id]))) + (" · Ziel wählen, ohne abzufliegen" if can_select else " · Nur ansehen: " + reason) + " · Auge / Enter: Ansicht")
 	for entry: Dictionary in entries:
-		if bool(entry.implicit): continue
+		if bool(entry.implicit) or bool(entry.flat): continue
 		var map_item: TreeItem = _items["map:" + String(entry.id)]
 		var entry_data: Dictionary = Dictionary(_items["location:" + String(entry.entry)].get_metadata(0))
 		var map_data: Dictionary = map_item.get_metadata(0)
@@ -175,6 +175,10 @@ func _create_body(id: String, bodies: Dictionary, system: TreeItem, depth: int) 
 	if not bodies.has(id) or depth > bodies.size(): return system
 	var body: Dictionary = bodies[id]
 	var parent := _create_body(String(body.get("parent_id", "sun")), bodies, system, depth + 1)
+	if String(body.get("kind", "")) == "station":
+		# Freie Raumstation: keine eigene Ebene, ihre Karte/ihr Ort haengt am Planeten (Eldaron > Polisa).
+		_items["body:" + id] = parent
+		return parent
 	var item := create_item(parent)
 	item.set_text(0, DISPLAY.body_name(id, body))
 	item.set_metadata(0, {"kind":"body", "id":id})

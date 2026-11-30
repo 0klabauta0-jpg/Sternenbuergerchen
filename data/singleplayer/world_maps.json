@@ -25,6 +25,7 @@
     },
     {
       "id": "relaisgrat",
+      "body_id": "planet",
       "name": "Relaisgrat",
       "map_file_path": "res://maps/Ground_Mission02_128x128.json",
       "locations": ["relay_ridge", "shady_lab"],
@@ -39,13 +40,16 @@
     },
     {
       "id": "polisa",
+      "body_id": "polisa",
+      "flat": true,
       "name": "Polisa",
       "map_file_path": "res://maps/polisa_station.json",
       "locations": ["polisa"],
-      "place_names": {"polisa": "Raumstation"}
+      "place_names": {"polisa": "Polisa"}
     },
     {
       "id": "fernwacht",
+      "body_id": "planet",
       "name": "Fernwacht",
       "map_file_path": "res://maps/distress_orbit.json",
       "locations": ["distress_orbit"],

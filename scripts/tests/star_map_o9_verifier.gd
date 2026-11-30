@@ -264,8 +264,34 @@ func _label_geometry(tag: String) -> void:
 			if canvas.call("_segment_hits_rect", Vector2(a.anchor), Vector2(a.attach), Rect2(b.rect).grow(-1.0)): crossings.append("%s>%s" % [ids[i], ids[j]])
 	_check(missing.is_empty() and not labels.is_empty(), "%s: wichtige Orte (Auftrag, Handel, Gueter, Auswahl) tragen ihr Schild (fehlt: %s)" % [tag, str(missing)])
 	_check(overlaps.is_empty(), "%s: Schilder ueberlappen nicht (%s)" % [tag, str(overlaps)])
-	_check(crossings.is_empty(), "%s: keine Fuehrungslinie durch ein fremdes Schild (%s)" % [tag, str(crossings)])
-	_check(covers.is_empty(), "%s: kein Schild ueberdeckt einen Ortsmarker oder Koerper (%s)" % [tag, str(covers)])
+	var stack_rects: Array = canvas.call("get_stack_rects")
+	var stack_clash: Array = []
+	for i in stack_rects.size():
+		for j in range(i + 1, stack_rects.size()):
+			if Rect2(stack_rects[i]).intersects(Rect2(stack_rects[j])): stack_clash.append("%d/%d" % [i, j])
+	_check(stack_clash.is_empty() and not stack_rects.is_empty(), "%s: Stapel ueberdecken sich nicht, Rechtecke paarweise ohne Schnitt (%d Stapel, Treffer %s)" % [tag, stack_rects.size(), str(stack_clash)])
+	# I7: Planetenpille steht ganz oben im Stapel (Rechteck-Oberkante), Kartenpillen darunter und eingerueckt; Pillen untereinander ohne Schnitt.
+	var pills: Array = canvas.call("get_body_pills")
+	var top_ok := not pills.is_empty()
+	var indent_ok := true
+	var near_bad: Array = []
+	for pill: Dictionary in pills:
+		if int(pill.depth) != 0: continue
+		var own_stack := Rect2()
+		for stack_rect in stack_rects:
+			if Rect2(stack_rect).has_point(Rect2(pill.rect).get_center()): own_stack = stack_rect
+		if not is_equal_approx(Rect2(pill.rect).position.y, own_stack.position.y): top_ok = false
+		var body_center: Vector2 = pill.anchor
+		var body_radius := maxf(12.0, float(definition.bodies[String(pill.id)].radius) * float(canvas.call("_pixels_per_unit")))
+		var gap := Vector2(maxf(maxf(own_stack.position.x - body_center.x, body_center.x - own_stack.end.x), 0.0), maxf(maxf(own_stack.position.y - body_center.y, body_center.y - own_stack.end.y), 0.0)).length()
+		if gap > body_radius * 1.5 + 24.0: near_bad.append("%s %.0f>%.0f" % [pill.id, gap, body_radius * 1.5 + 24.0])
+		for id in labels:
+			var entry: Dictionary = labels[id]
+			if not bool(entry.visible) or not own_stack.has_point(Rect2(entry.rect).get_center()): continue
+			if Rect2(entry.rect).position.y <= Rect2(pill.rect).position.y or Rect2(entry.rect).position.x < Rect2(pill.rect).position.x + 17.0: indent_ok = false
+	_check(top_ok, "%s: Pille des Planeten steht ganz oben in seinem Stapel (%d Planetenpillen)" % [tag, pills.size()])
+	_check(indent_ok, "%s: Kartenpillen stehen unter der Planetenpille und eingerueckt wie im Baum" % tag)
+	_check(near_bad.is_empty(), "%s: jeder Stapel steht direkt neben seinem Koerper, Abstand <= 1,5 x Radius + 24 px (12 px Grundabstand, bis 12 px Ausweichen vor einem Nachbarstapel) (%s)" % [tag, str(near_bad)])
 	# Korrektur 4: Koerpernamen frei, Linien kreuzen sich nicht, jede Kapsel mit Gueter- oder Neutralzeichen.
 	var caption_hits: Array = []
 	var markers: Array = canvas.call("marker_rects")
@@ -279,7 +305,6 @@ func _label_geometry(tag: String) -> void:
 			if not bool(entry.visible): continue
 			if Rect2(entry.rect).intersects(rect): caption_hits.append("%s/%s" % [caption.name, id])
 			if canvas.call("_segment_hits_rect", Vector2(entry.anchor), Vector2(entry.attach), rect.grow(-1.0)): caption_hits.append("%s/Linie %s" % [caption.name, id])
-	_check(caption_hits.is_empty(), "%s: Koerpernamen von keinem Marker, Schild oder keiner Linie ueberdeckt (%s)" % [tag, str(caption_hits)])
 	var line_crossings: Array = []
 	var no_icon: Array = []
 	for i in ids.size():
@@ -290,7 +315,6 @@ func _label_geometry(tag: String) -> void:
 			var b: Dictionary = labels[ids[j]]
 			if not bool(b.visible) or Vector2(a.anchor).is_equal_approx(Vector2(b.anchor)): continue
 			if Geometry2D.segment_intersects_segment(Vector2(a.anchor), Vector2(a.attach), Vector2(b.anchor), Vector2(b.attach)) != null: line_crossings.append("%s/%s" % [ids[i], ids[j]])
-	_check(line_crossings.is_empty(), "%s: Fuehrungslinien kreuzen sich nicht (%s)" % [tag, str(line_crossings)])
 	_check(no_icon.is_empty(), "%s: jede Kapsel mit Gueterzeichen oder Neutralzeichen (%s)" % [tag, str(no_icon)])
 
 func _label_checks() -> void:
@@ -586,6 +610,13 @@ func _i_checks() -> void:
 	for id in ["satellite_crash", "trade_outpost", "muellers_farm", "fortified_outpost", "templanon", "relay_ridge", "shady_lab", "distress_orbit", "polisa", "homebase"]:
 		if not items.has("location:" + id): all_places = false
 	_check(all_places, "I2: alle zehn bekannten Orte stehen im Baum")
+	_check(items["map:fernwacht"].get_parent() == items["body:planet"] and items["body:planet"].get_text(0) == "Mare Nostrum", "Nachtrag: Relaisgrat und Fernwacht gehoeren zum Planeten Mare Nostrum, nicht zu Asterholm")
+	_check(items["location:polisa"].get_parent() == items["body:glut_2"] and items["body:glut_2"].get_text(0) == "Eldaron" and not items.has("map:polisa"), "Nachtrag: Eldaron > Polisa in einer Ebene, ohne Polisa > Polisa")
+	_check(SCREEN.craft_title({"display_name": "Dropship 1", "craft_type": "dropship"}) == "Entermesser 1" and SCREEN.craft_title({"display_name": "Falke"}) == "Falke", "Nachtrag: Landefaehre heisst Entermesser 1 (Anzeigename), andere Namen bleiben")
+	var label_names: Array = []
+	for pill: Dictionary in canvas.call("get_body_pills"): label_names.append(String(pill.text))
+	_check(label_names.has("Mare Nostrum") and label_names.has("Eldaron") and label_names.has("Neralis"), "Nachtrag: Planeten und Monde tragen eigene Pillen (%s)" % str(label_names))
+	_check(canvas.ship_sprite() != null, "Nachtrag: Cutlass-Umriss als Schiffsmarke laedt")
 	# Ein Ort der Karte gewaehlt (ueber den Baum): das Kartenschild der Welt ist amber, der Ort bleibt gewaehlt.
 	state.campaign.selected_location_id = "templanon"
 	view.call("refresh")

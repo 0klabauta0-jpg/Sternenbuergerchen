@@ -635,8 +635,20 @@ func get_ship_marks() -> Array:
 				if option.intersects(other): hit = true; break
 			rect = option
 			if not hit: break
-		marks.append({"craft_id": key, "name": text, "point": center, "at_site": at_site, "rect": rect})
+		marks.append({"craft_id": key, "name": text, "point": center, "at_site": at_site, "rect": rect, "heading": float(route.get("heading", 0.0))})
 	return marks
+
+## Schiffsmarke unterwegs: gebackener Cutlass-Umriss aus O8 (Nase oben); fehlt die Datei, bleibt das Strichzeichen.
+const SHIP_SPRITE_PATH := "res://Assets/curated/ui_umrisse_20261130/cutlass_01.png"
+const SHIP_SPRITE_HEIGHT := 64.0
+var _ship_sprite: Texture2D
+var _ship_sprite_tried := false
+
+func ship_sprite() -> Texture2D:
+	if not _ship_sprite_tried:
+		_ship_sprite_tried = true
+		if ResourceLoader.exists(SHIP_SPRITE_PATH): _ship_sprite = load(SHIP_SPRITE_PATH) as Texture2D
+	return _ship_sprite
 
 ## Ziele der wandernden Schiffsmarken: craft_id -> gemeldete Kartenposition (nur Schiffe unterwegs).
 func _route_targets() -> Dictionary:
@@ -675,9 +687,18 @@ func _draw_ship_marks() -> void:
 		var color := UiTokens.AMBER if String(mark.craft_id) == _selected_ship_id else UiTokens.TEAL
 		# Schiffsmarke (O9 Korrektur 3): helles Strichzeichen "schiff" (TEXT, 32 px) auf SURFACE_1-Kreis mit Teal-Rand
 		# (gewaehlt: Amber-Rand), Namensschild als Kapsel mit Teal-Rand.
-		draw_circle(center, 20.0, UiTokens.SURFACE_1, true, -1.0, true)
-		draw_arc(center, 20.0, 0.0, TAU, 32, color, 2.0, true)
-		_draw_icon("schiff", Rect2(center - Vector2(14, 14), Vector2(28, 28)), ship_icon_color())
+		var sprite := ship_sprite()
+		if sprite != null and not bool(mark.at_site):
+			# Mini-Modell der Cutlass (Entermesser, Draufsicht, Nase oben): dreht sich in Flugrichtung.
+			var forward := (Vector2.from_angle(float(mark.heading)) * Vector2(1.0, WORLD.TILT)).normalized()
+			var factor := SHIP_SPRITE_HEIGHT / float(sprite.get_height())
+			draw_set_transform(center, forward.angle() + PI * 0.5, Vector2(factor, factor))
+			draw_texture(sprite, -Vector2(sprite.get_width(), sprite.get_height()) * 0.5, color if color == UiTokens.AMBER else ship_icon_color())
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			draw_circle(center, 20.0, UiTokens.SURFACE_1, true, -1.0, true)
+			draw_arc(center, 20.0, 0.0, TAU, 32, color, 2.0, true)
+			_draw_icon("schiff", Rect2(center - Vector2(14, 14), Vector2(28, 28)), ship_icon_color())
 		var rect: Rect2 = mark.rect
 		draw_style_box(_plate_box(UiTokens.TEAL), rect)
 		draw_string(ThemeDB.fallback_font, rect.position + Vector2(10.0, 17.0), String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
@@ -914,17 +935,11 @@ func _draw() -> void:
 		var dim := 1.0 if location_matches_filters(String(id)) else 0.25
 		var mark := location_marker_color(String(id))
 		var point := Vector2.ZERO
-		if body.is_empty():
-			# Ort ohne Koerperflaeche: Ring mit Punkt (statt des alten Schriftzeichens).
-			point = _location_anchor(String(id))
-			draw_circle(point, 8.0, Color(UiTokens.SURFACE_1, 0.9 * dim), true, -1.0, true)
-			draw_arc(point, 8.0, 0.0, TAU, 24, Color(mark, dim), 1.6, true)
-			draw_circle(point, 3.0, Color(mark, dim), true, -1.0, true)
-		else:
-			var hex: PackedVector2Array = _location_marker_polygon(body)
-			point = _hex_center(hex)
-			draw_colored_polygon(hex, Color(mark, 0.3 * dim))
-			_outline(hex, Color(mark, dim))
+		# Karten (Welten) sind Punkte (Ring mit Punkt); das Sechseck gibt es nur noch als grossen OM-Marker um den Planeten (I3).
+		point = _location_anchor(String(id))
+		draw_circle(point, 8.0, Color(UiTokens.SURFACE_1, 0.9 * dim), true, -1.0, true)
+		draw_arc(point, 8.0, 0.0, TAU, 24, Color(mark, dim), 1.6, true)
+		draw_circle(point, 3.0, Color(mark, dim), true, -1.0, true)
 		if bool(_locations[id].get("accepted_job", false)):
 			# Angenommener Auftrag: Strich mit Auftragszeichen (Strichzeichen "jobs") ueber dem Ort.
 			draw_line(point + Vector2(0, -16), point + Vector2(0, -20), Color(UiTokens.TEXT, dim), 2.0)
@@ -988,100 +1003,155 @@ static func _attach_point(rect: Rect2, p: Vector2) -> Vector2:
 var _labels_cache: Dictionary = {}
 var _labels_signature := ""
 
-## Namensschilder der Orte (id -> {text, rect, visible, goods, anchor, attach}) im Leinwandraum. O9 Korrektur 2: Kapsel-Schilder,
-## radial nach aussen gefaechert (vom Planeten bzw. von der Sonne weg), ohne Ueberlappung und ohne Fuehrungslinie durch ein fremdes
-## Schild. Wichtige Orte zuerst; findet ein unwichtiger Ort keinen Platz, bleibt sein Schild weg (Name als Tooltip am Marker).
-## Orte, die nicht zum Filter passen, haben kein Schild. Die Heimatbasis hat ihr eigenes Schild.
+## I7 (Nachtrag Bjoern 30.11.): Pillen stehen sauber untereinander gestapelt, je Planet ein Stapel. Oben die Pille des Planeten, darunter
+## die Pillen seiner Monde und Karten, eingerueckt wie der Systembaum (Planet > Mond > Karte). Die Stapel liegen neben ihrem Planetensystem
+## und ueberschneiden sich nie (Seite und Hoehe werden gewaehlt, bis kein Stapel einen anderen schneidet). Nur Anzeige.
+const STACK_ROW := 36.0
+const STACK_INDENT := 18.0
+const STACK_GAP := 12.0
+var _body_pills: Array = []
+var _stack_rects: Array = []
+
+## Koerper, an dessen Seite der Stapel steht: der Koerper selbst; Stationen teilen den Stapel ihres Planeten (Eldaron > Polisa).
+func _stack_root(body_id: String) -> String:
+	var body: Dictionary = _bodies.get(body_id, {})
+	if String(body.get("kind", "")) == "station" and _bodies.has(String(body.get("parent_id", ""))): return String(body.parent_id)
+	return body_id
+
+func _entry_body(id: String) -> String:
+	var wanted := String(Dictionary(_locations.get(id, {})).get("body_id", ""))
+	if not wanted.is_empty() and _bodies.has(wanted): return wanted
+	var surface := _body_for_location(id)
+	if not surface.is_empty(): return String(surface.id)
+	return "planet" if _bodies.has("planet") else ""
+
+## Zeilen eines Stapels: oben die Pille des Koerpers, darunter eingerueckt die Karten an diesem Koerper (Stationen zaehlen zu ihrem Planeten).
+func _emit_stack_rows(body_id: String, _depth: int, entries_by_body: Dictionary, rows: Array) -> void:
+	rows.append({"kind": "body", "id": body_id, "depth": 0})
+	var here: Array = []
+	for key: String in entries_by_body:
+		if _stack_root(key) == body_id: here.append_array(entries_by_body[key])
+	here.sort()
+	for id in here: rows.append({"kind": "map", "id": String(id), "depth": 1})
+
+## Namensschilder der Karten (id -> {text, rect, visible, goods, anchor, attach, depth}) im Leinwandraum; dazu get_body_pills() fuer die Planeten-
+## und Mondpillen und get_stack_rects() fuer die Stapel. Karten, die nicht zum Filter passen, haben keine Pille.
 func get_location_labels() -> Dictionary:
 	if _world == null: return {}
-	var signature := str([_camera_zoom, _camera_pan, _view(), size, _filters, _locations.hash(), _bodies.size(), _site_centers.hash(), _preview_points.size(), _preview_target])
+	var signature := str([_camera_zoom, _camera_pan, _view(), size, _filters, _locations.hash(), _bodies.size(), _site_centers.hash()])
 	if signature == _labels_signature: return _labels_cache
 	var result := {}
-	var placed: Array[Rect2] = []
-	var lines: Array = []
-	var home_plate := get_home_marker_rect()
-	if home_plate.has_area(): placed.append(home_plate)
-	for caption: Label in _body_labels.values():
-		if caption.visible and not caption.text.is_empty(): placed.append(Rect2(caption.position, caption.size))
-	# O9 Korrektur 3: Schilder ueberdecken weder Ortsmarker noch Koerper, und sie weichen der Kurslinie aus.
-	var markers: Array[Rect2] = label_obstacles()
-	var course: Array = []
-	for index in range(_preview_points.size() - 1):
-		course.append([map_to_screen(_preview_points[index]), map_to_screen(_preview_points[index + 1])])
-	var ids: Array = _location_buttons.keys()
-	ids.sort()
-	ids.sort_custom(func(a, b) -> bool:
-		var pa := _label_priority(String(a))
-		var pb := _label_priority(String(b))
-		return pa < pb if pa != pb else String(a) < String(b))
+	_body_pills = []
+	_stack_rects = []
 	var bounds := _view().grow(-4.0)
 	if bounds.size.x < 40.0 or bounds.size.y < 40.0 or size.x < 48.0 or size.y < 48.0:
-		# Keine Flaeche (z. B. verborgen oder noch nicht angeordnet): keine Schilder, nichts zu rechnen.
 		_labels_cache = {}
 		_labels_signature = signature
 		return {}
-	var sun := map_to_screen(GRID.pair(_bodies.sun.position)) if _bodies.has("sun") else bounds.get_center()
-	var planet := map_to_screen(GRID.pair(_bodies.planet.position)) if _bodies.has("planet") else sun
-	for id in ids:
+	var entries_by_body := {}
+	var groups := {}
+	for id in _location_buttons.keys():
 		if String(id) == "homebase": continue
-		var text := _location_label_text(String(id))
-		var goods: Array = location_goods(String(id))
-		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
-		# Ohne Gueterdaten ein kleines neutrales Zeichen (20 px), damit jede Kapsel gleich aufgebaut ist.
-		var icons_width := (GOODS_ICON_SIZE + 2.0) * goods.size() + 4.0 if not goods.is_empty() else UNKNOWN_ICON_SIZE + 6.0
-		var plate := Vector2(text_size.x + 24.0 + icons_width, PLATE_HEIGHT)
-		var anchor := _location_anchor(String(id))
-		var on_body := not _body_for_location(String(id)).is_empty()
-		var reference := sun if on_body else planet
-		var direction := (anchor - reference).normalized() if anchor.distance_to(reference) > 1.0 else Vector2.RIGHT
-		var priority := _label_priority(String(id))
-		var wanted := location_matches_filters(String(id))
-		var found := Rect2()
-		var attach := anchor
-		# Zweiter Durchgang nur fuer wichtige Orte: fremde Marker duerfen verdeckt werden, das Schild darf bis an den Leinwandrand.
-		for pass_index in (2 if wanted and priority <= 2 else (1 if wanted else 0)):
-			if found.has_area(): break
-			var area := bounds if pass_index == 0 else Rect2(Vector2.ZERO, size).grow(-4.0)
-			for step in range(12 if priority <= 2 else 6):
-				for angle in [0.0, 25.0, -25.0, 50.0, -50.0, 80.0, -80.0, 115.0, -115.0, 180.0]:
-					var d: Vector2 = direction.rotated(deg_to_rad(angle))
-					var tip: Vector2 = anchor + d * (MIN_LOCATION_DIAMETER_PX * 0.5 + 12.0 + float(step) * 18.0)
-					var candidate := Rect2(tip + Vector2(0.0, -plate.y * 0.5), plate)
-					if absf(d.y) > 0.85: candidate.position = tip - Vector2(plate.x * 0.5, plate.y if d.y < 0.0 else 0.0)
-					elif d.x < 0.0: candidate.position = tip - Vector2(plate.x, plate.y * 0.5)
-					if not area.encloses(candidate): continue
-					var grown := candidate.grow(2.0)
-					var clash := false
-					for other in placed:
-						if grown.intersects(other): clash = true; break
-					if not clash:
-						for marker in markers:
-							if grown.intersects(marker) and not marker.has_point(anchor): clash = true; break
-					if not clash and pass_index == 0:
-						for segment: Array in course:
-							if _segment_hits_rect(segment[0], segment[1], grown): clash = true; break
-					var point := _attach_point(candidate, anchor)
-					if not clash:
-						for other in placed:
-							if _segment_hits_rect(anchor, point, other.grow(-1.0)): clash = true; break
-					if not clash:
-						for line: Array in lines:
-							if _segment_hits_rect(line[0], line[1], grown): clash = true; break
-							# O9 Korrektur 4: Fuehrungslinien kreuzen sich nicht (sonst andere Seite/Abstand probieren).
-							if Geometry2D.segment_intersects_segment(anchor, point, line[0], line[1]) != null and not Vector2(line[0]).is_equal_approx(anchor): clash = true; break
-					if not clash:
-						found = candidate
-						attach = point
-						break
-				if found.has_area(): break
-		var shown := found.has_area()
-		if shown:
-			placed.append(found)
-			lines.append([anchor, attach])
-		result[String(id)] = {"text": text, "rect": found if shown else Rect2(anchor, plate), "visible": shown, "goods": goods, "unknown_goods": goods.is_empty(), "anchor": anchor, "attach": attach, "priority": priority}
+		if not location_matches_filters(String(id)): continue
+		var body_id := _entry_body(String(id))
+		if body_id.is_empty(): continue
+		if not entries_by_body.has(body_id): entries_by_body[body_id] = []
+		entries_by_body[body_id].append(String(id))
+		groups[_stack_root(body_id)] = true
+	var group_ids: Array = groups.keys()
+	group_ids.sort()
+	var placed: Array[Rect2] = []
+	var captioned := {}
+	for root_id in group_ids:
+		var rows: Array = []
+		_emit_stack_rows(String(root_id), 0, entries_by_body, rows)
+		var sized: Array = []
+		var width := 0.0
+		var group_bounds := Rect2()
+		var first := true
+		for row: Dictionary in rows:
+			var text := ""
+			var pill := Vector2.ZERO
+			var body_here := ""
+			if String(row.kind) == "body":
+				text = DISPLAY.body_name(String(row.id), _bodies[String(row.id)])
+				pill = Vector2(ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x + 24.0, PLATE_HEIGHT)
+				body_here = String(row.id)
+			else:
+				text = _location_label_text(String(row.id))
+				var goods: Array = location_goods(String(row.id))
+				var icons_width := (GOODS_ICON_SIZE + 2.0) * goods.size() + 4.0 if not goods.is_empty() else UNKNOWN_ICON_SIZE + 6.0
+				pill = Vector2(ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x + 24.0 + icons_width, PLATE_HEIGHT)
+				body_here = _entry_body(String(row.id))
+			width = maxf(width, float(row.depth) * STACK_INDENT + pill.x)
+			sized.append({"row": row, "text": text, "pill": pill})
+			if not body_here.is_empty() and _bodies.has(body_here):
+				var center := map_to_screen(GRID.pair(_bodies[body_here].position))
+				var reach := Rect2(center - Vector2.ONE * 14.0, Vector2.ONE * 28.0)
+				group_bounds = reach if first else group_bounds.merge(reach)
+				first = false
+			if String(row.kind) == "map":
+				var anchor_rect := Rect2(_location_anchor(String(row.id)) - Vector2.ONE * 10.0, Vector2.ONE * 20.0)
+				group_bounds = anchor_rect if first else group_bounds.merge(anchor_rect)
+				first = false
+		var height := STACK_ROW * float(sized.size()) - (STACK_ROW - PLATE_HEIGHT)
+		# Direkt neben dem Koerper (kleiner fester Abstand), Pille des Koerpers auf Hoehe seiner Mitte; bei Stoerung nur in der Hoehe verschoben.
+		var root_center := map_to_screen(GRID.pair(_bodies[String(root_id)].position))
+		var root_radius := maxf(12.0, float(_bodies[String(root_id)].radius) * _pixels_per_unit())
+		var stack_size := Vector2(width, height)
+		var area := bounds
+		var stack := Rect2()
+		var fallback := Rect2()
+		for step in [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0]:
+			for side in [1, -1]:
+				var x := root_center.x + root_radius + STACK_GAP if side > 0 else root_center.x - root_radius - STACK_GAP - stack_size.x
+				var option := Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size)
+				if not fallback.has_area(): fallback = option
+				var clash := not area.encloses(option)
+				for other in placed:
+					if option.grow(6.0).intersects(other): clash = true; break
+				if not clash and not stack.has_area(): stack = option
+			if stack.has_area(): break
+		if not stack.has_area():
+			stack = fallback
+			stack.position.x = clampf(stack.position.x, area.position.x, maxf(area.end.x - stack_size.x, area.position.x))
+			stack.position.y = clampf(stack.position.y, area.position.y, maxf(area.end.y - stack_size.y, area.position.y))
+		placed.append(stack)
+		_stack_rects.append(stack)
+		for index in sized.size():
+			var item: Dictionary = sized[index]
+			var row: Dictionary = item.row
+			var rect := Rect2(stack.position + Vector2(float(row.depth) * STACK_INDENT, STACK_ROW * float(index)), item.pill)
+			if String(row.kind) == "body":
+				captioned[String(row.id)] = true
+				_body_pills.append({"id": String(row.id), "text": String(item.text), "rect": rect, "depth": int(row.depth), "anchor": map_to_screen(GRID.pair(_bodies[String(row.id)].position))})
+			else:
+				var id := String(row.id)
+				var goods: Array = location_goods(id)
+				var anchor := _location_anchor(id)
+				result[id] = {"text": String(item.text), "rect": rect, "visible": true, "goods": goods, "unknown_goods": goods.is_empty(), "anchor": anchor, "attach": _attach_point(rect, anchor), "priority": _label_priority(id), "depth": int(row.depth), "stack": stack}
+	for id in _location_buttons.keys():
+		if result.has(String(id)) or String(id) == "homebase": continue
+		var hidden := Rect2(_location_anchor(String(id)), Vector2(PLATE_HEIGHT, PLATE_HEIGHT))
+		var hidden_goods: Array = location_goods(String(id))
+		result[String(id)] = {"text": _location_label_text(String(id)), "rect": hidden, "visible": false, "goods": hidden_goods, "unknown_goods": hidden_goods.is_empty(), "anchor": _location_anchor(String(id)), "attach": _location_anchor(String(id)), "priority": _label_priority(String(id)), "depth": 0}
+	# Der Koerpername steht in der Pille; die frei schwebende Beschriftung am Koerper entfaellt dort.
+	for orbit_id in _body_labels:
+		var caption: Label = _body_labels[orbit_id]
+		caption.visible = not captioned.has(String(Dictionary(_orbits.get(orbit_id, {})).get("body_id", "")))
 	_labels_cache = result
 	_labels_signature = signature
 	return result
+
+## Pillen der Planeten und Monde (Pruefer, Zeichnen): [{id, text, rect, depth, anchor}]
+func get_body_pills() -> Array:
+	get_location_labels()
+	return _body_pills
+
+## Rechtecke der Stapel (je Planetensystem eines); sie schneiden sich nie.
+func get_stack_rects() -> Array:
+	get_location_labels()
+	return _stack_rects
 
 ## I4: Karte (Welt), deren sichtbares Namensschild diesen Leinwandpunkt deckt ("" sonst).
 func plate_at(point: Vector2) -> String:
@@ -1167,6 +1237,13 @@ func label_edge_color(id: String) -> Color:
 
 func _draw_location_labels() -> void:
 	var labels := get_location_labels()
+	for pill: Dictionary in _body_pills:
+		# Pille des Planeten/Mondes: oben im Stapel, duenne Linie zum Koerper.
+		var pill_rect: Rect2 = pill.rect
+		var pill_anchor: Vector2 = pill.anchor
+		draw_line(pill_anchor, _attach_point(pill_rect, pill_anchor), Color(UiTokens.TEXT_MUTED, 0.5), 1.0, true)
+		draw_style_box(_plate_box(UiTokens.LINE), pill_rect)
+		draw_string(ThemeDB.fallback_font, Vector2(pill_rect.position.x + 12.0, pill_rect.position.y + 21.0), String(pill.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT_MUTED)
 	for id in labels:
 		var entry: Dictionary = labels[id]
 		if not bool(entry.visible): continue
@@ -1177,8 +1254,9 @@ func _draw_location_labels() -> void:
 		var attach: Vector2 = entry.attach
 		# O9 Korrektur 3: Fuehrungslinie sichtbar (1,5 px, TEXT_MUTED 70 %) mit Ankerpunkt am Marker.
 		var line_color := Color(UiTokens.TEXT_MUTED, 0.7) if edge != UiTokens.AMBER else Color(UiTokens.AMBER, 0.85)
-		draw_line(anchor, attach, line_color, 1.5, true)
-		draw_circle(anchor, 3.0, line_color, true, -1.0, true)
+		# Nachtrag: nur ein ganz kurzer Strich (Marker nahe an der Pille); lange Verbindungslinien entfallen.
+		if anchor.distance_to(attach) <= 48.0: draw_line(anchor, attach, line_color, 1.5, true)
+		if anchor.distance_to(attach) <= 48.0: draw_circle(anchor, 3.0, line_color, true, -1.0, true)
 		draw_style_box(_plate_box(edge), rect)
 		var x := rect.position.x + 12.0
 		for good in Array(entry.goods):

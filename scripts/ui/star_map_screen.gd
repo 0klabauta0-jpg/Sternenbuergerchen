@@ -940,7 +940,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	if String(_fleet_selector.get_meta("fleet_signature",""))!=fleet_signature:
 		_fleet_selector.clear()
 		for craft: Dictionary in Array(_runtime.get("crafts",[])):
-			_fleet_selector.add_item(String(craft.get("display_name",craft.get("craft_id","Schiff"))))
+			_fleet_selector.add_item(craft_title(craft))
 			_fleet_selector.set_item_metadata(_fleet_selector.item_count-1,String(craft.get("craft_id","")))
 		_fleet_selector.set_meta("fleet_signature",fleet_signature)
 	for index in range(_fleet_selector.item_count):
@@ -1051,6 +1051,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		var marker: Dictionary = Dictionary(place_markers[entry_id]).duplicate(true)
 		marker["name"] = String(entry.name)
 		marker["map_id"] = String(entry.id)
+		marker["body_id"] = WORLD_MAPS.body_of_entry(entry, travel)
 		marker["places"] = entry.locations
 		var all_tags: Array = Array(marker.get("tags", []))
 		var all_goods: Array = Array(marker.get("goods", []))
@@ -1101,7 +1102,7 @@ func _ship_names() -> Array:
 		var id := String(craft.get("craft_id", ""))
 		if id.is_empty(): continue
 		if bool(craft.get("service_only", false)): hidden.append(id)
-		else: names[id] = String(craft.get("display_name", id))
+		else: names[id] = craft_title(craft)
 	return [names, hidden]
 
 func _place_name(location_id: String) -> String:
@@ -1713,3 +1714,9 @@ func _notification(what: int) -> void:
 
 func get_ui_snapshot() -> Dictionary:
 	return {"phase": String(Dictionary(_runtime.get("space_travel", {})).get("phase", "grounded")), "status": _status.text, "load_boundary": _boundary.text if _boundary.visible else "", "error": _error.text, "trade_reason": _lock_reason("trade_outpost"), "orbit_marker_count": _navigation.orbit_marker_count, "navigation_rebuilds": _navigation.rebuild_count}
+
+## Anzeigename eines Schiffs: Landefaehren (Typ dropship) sind die Entermesser; die Startkonfiguration nennt sie noch "Dropship N".
+static func craft_title(craft: Dictionary) -> String:
+	var shown := String(craft.get("display_name", craft.get("craft_id", "Schiff")))
+	if String(craft.get("craft_type", "dropship")) == "dropship" and shown.begins_with("Dropship"): shown = "Entermesser" + shown.trim_prefix("Dropship")
+	return shown

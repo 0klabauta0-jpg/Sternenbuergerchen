@@ -29,13 +29,13 @@ static func entries_for(present: Array, names: Dictionary = {}) -> Array:
 				members.append(String(id))
 				used[String(id)] = true
 		if members.is_empty(): continue
-		result.append({"id": String(map.id), "name": String(map.get("name", map.id)), "entry": String(members[0]), "locations": members, "place_names": Dictionary(map.get("place_names", {})), "implicit": false})
+		result.append({"id": String(map.id), "name": String(map.get("name", map.id)), "entry": String(members[0]), "locations": members, "place_names": Dictionary(map.get("place_names", {})), "implicit": false, "body_id": String(map.get("body_id", "")), "flat": bool(map.get("flat", false))})
 	var rest: Array = []
 	for id: Variant in present:
 		if not used.has(String(id)): rest.append(String(id))
 	rest.sort()
 	for id: String in rest:
-		result.append({"id": id, "name": String(names.get(id, id)), "entry": id, "locations": [id], "place_names": {}, "implicit": true})
+		result.append({"id": id, "name": String(names.get(id, id)), "entry": id, "locations": [id], "place_names": {}, "implicit": true, "body_id": "", "flat": false})
 	return result
 
 ## Karte, zu der ein Ort gehoert ({} ohne Eintrag).
@@ -43,3 +43,17 @@ static func entry_of(location_id: String, entries: Array) -> Dictionary:
 	for entry: Dictionary in entries:
 		if Array(entry.locations).has(location_id): return entry
 	return {}
+
+## Koerper, auf dem oder an dem der Ort liegt (Oberflaechenort eines Koerpers, sonst Koerper seines Orbits); "" wenn unbekannt.
+static func body_of_location(id: String, travel: Dictionary) -> String:
+	var bodies: Dictionary = travel.get("bodies", {})
+	for key: String in bodies:
+		if String(bodies[key].get("surface_location_id", "")) == id: return key
+	var orbit_id := String(Dictionary(travel.get("location_orbits", {})).get(id, ""))
+	return String(Dictionary(Dictionary(travel.get("orbits", {})).get(orbit_id, {})).get("body_id", ""))
+
+## Koerper einer Karte: ausdrueckliches body_id der Datei (wenn der Koerper existiert), sonst der Koerper des Einstiegsortes.
+static func body_of_entry(entry: Dictionary, travel: Dictionary) -> String:
+	var wanted := String(entry.get("body_id", ""))
+	if not wanted.is_empty() and Dictionary(travel.get("bodies", {})).has(wanted): return wanted
+	return body_of_location(String(entry.entry), travel)
