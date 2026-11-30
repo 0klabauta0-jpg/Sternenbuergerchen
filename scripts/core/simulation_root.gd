@@ -8215,6 +8215,8 @@ var _air_cas_clock := 0.0
 const AIR_FUEL_STOP_TEXT := "Treibstoff reicht nur noch für den Abflug vom Ort – das Schiff landet."
 var _air_role_elapsed := 0.0
 var _air_sortie_serial := 0
+## Blocker 0.1 (30.11.2026): Landeaufrufe, die fuer nach dem Tick vorgemerkt sind (craft_id -> true). Nur Laufzeit, kein Speicherformat.
+var _air_landing_calls_queued: Dictionary = {}
 var _air_role_data_cache: Dictionary = {}
 const AIR_GROUND_DISPERSION = preload("res://scripts/mission/air_support_dispersion.gd")
 const AIR_GROUND_ADAPTER = preload("res://scripts/mission/air_support_ground_adapter.gd")
@@ -8435,8 +8437,10 @@ func request_air_support_landing(craft_id: String) -> Dictionary:
 	var pilot: Dictionary = _resolve_air_support_pilot(craft_id)
 	if not pilot.get("ok", false): return pilot
 	var pose: Dictionary = binding.flight.get_snapshot()
-	if is_air_support_craft_airborne(craft_id) and (not Array(sortie.get("waypoints", [])).is_empty() or not String(sortie.get("returning", "")).is_empty()) and (pose.position_plane.distance_to(SPACE_GRID.HEX.axial_to_plane(Vector2(sortie.landing_grid))) > 0.15 or pose.velocity_plane.length() > 0.1):
-		# Luftrollen 1b: aus der Rundbahn (oder im Rueckflug) fliegt das Schiff selbst zur Landezone und landet dort. Von Hand weggeflogen: weiter not_at_landing_site.
+	if is_air_support_craft_airborne(craft_id) and (pose.position_plane.distance_to(SPACE_GRID.HEX.axial_to_plane(Vector2(sortie.landing_grid))) > 0.15 or pose.velocity_plane.length() > 0.1):
+		# Luftrollen 1b: aus der Rundbahn (oder im Rueckflug) fliegt das Schiff selbst zur Landezone und landet dort.
+		# Blocker 0.1 (30.11.2026, Spielrunde r09): auch von Hand weggeflogen (Fliegen) fliegt "Landen" zur Landezone zurueck und landet; vorher blieb es bei not_at_landing_site
+		# und das Schiff haengte in der Luft.
 		if String(sortie.get("returning", "")).is_empty():
 			var begun: Dictionary = _air_begin_return(craft_id, "player")
 			if not begun.get("ok", false): return begun
@@ -8450,7 +8454,10 @@ func request_air_support_landing(craft_id: String) -> Dictionary:
 			if not ground.get("ok", false): return ground
 			if not String(ground.unit_id).is_empty(): return {"ok":false, "reason":"ground_landing_occupied"}
 	var controller: Node = get_parent().get_node_or_null("TacticalController")
-	if controller == null or not controller.has_method("_ground_ship_touchdown_ready") or not controller.call("_ground_ship_touchdown_ready", craft_id, sortie.landing_position, false): return {"ok":false, "reason":"ground_landing_occupied"}
+	if controller == null or not controller.has_method("_ground_ship_touchdown_ready"): return {"ok":false, "reason":"ground_landing_occupied"}
+	if not controller.call("_ground_ship_touchdown_ready", craft_id, sortie.landing_position, false):
+		# Blocker 0.1: Scheitert die Pruefung nur an der Bodenuhr (mitten im Tick), ist die Landezone nicht belegt: eigener Grund, der Aufrufer versucht es nach dem Tick erneut.
+		return {"ok":false, "reason":"hex_clock_unsynced"} if str(controller.get("_touchdown_refusal_reason")) == "hex_clock_unsynced" else {"ok":false, "reason":"ground_landing_occupied"}
 	var ended: Dictionary = _end_air_sortie(craft_id, sortie, binding, source, pose)
 	if ended.get("ok", false): _air_emit_role_event(craft_id, "landed", "Gelandet.")
 	return ended
@@ -9286,6 +9293,23 @@ func _air_nose_hold(craft_id: String, sortie: Dictionary, pose: Dictionary, elap
 	sortie["nose_hold_seconds"] = held
 	return true
 
+## Landung am Ende des Rueckflugs (aus dem Takt oder, bei laufender Bodenuhr, nach dem Tick). Meldet "Landezone belegt" einmal je Sortie.
+func _air_try_return_landing(craft_id: String) -> void:
+	_air_landing_calls_queued.erase(craft_id)
+	if not _air_support_sorties.has(craft_id): return
+	var sortie: Dictionary = _air_support_sorties[craft_id]
+	var landed: Dictionary = request_air_support_landing(craft_id)
+	if not landed.get("ok", false) and String(landed.get("reason", "")) == "hex_clock_unsynced":
+		# Blocker 0.1: Mitten im Tick laeuft die Bodenuhr (hex_ground) einen Takt hinterher; can_block_hex_ground_cells lehnt dann jede Landung ab
+		# und das Schiff haengte ewig ueber der Landezone. Das ist keine belegte Landezone: die Landung nach dem Tick wiederholen (dann ist die Uhr gleich).
+		if not _air_landing_calls_queued.has(craft_id):
+			_air_landing_calls_queued[craft_id] = true
+			call_deferred("_air_try_return_landing", craft_id)
+		return
+	if not landed.get("ok", false) and String(landed.get("reason", "")) == "ground_landing_occupied" and not bool(sortie.get("landing_blocked_reported", false)):
+		sortie["landing_blocked_reported"] = true
+		_air_emit_role_event(craft_id, "landing_blocked", "Landezone belegt; das Schiff wartet über der Landezone.")
+
 ## Takt 0,2 s (kehrt sofort zurueck, wenn keine Sortie fliegt): naechster Wegpunkt der Rundbahn bzw. Landung am Ende des Rueckflugs.
 func _advance_air_roles(delta: float) -> void:
 	_advance_air_fuel(delta)
@@ -9323,10 +9347,7 @@ func _advance_air_roles(delta: float) -> void:
 		if not returning.is_empty():
 			var site: Vector2 = SPACE_GRID.HEX.axial_to_plane(Vector2(sortie.landing_grid))
 			if pose.position_plane.distance_to(site) <= 0.15 and pose.velocity_plane.length() <= 0.1:
-				var landed: Dictionary = request_air_support_landing(craft_id)
-				if not landed.get("ok", false) and String(landed.get("reason", "")) == "ground_landing_occupied" and not bool(sortie.get("landing_blocked_reported", false)):
-					sortie["landing_blocked_reported"] = true
-					_air_emit_role_event(craft_id, "landing_blocked", "Landezone belegt; das Schiff wartet über der Landezone.")
+				_air_try_return_landing(craft_id)
 			elif not has_control and _resolve_air_support_pilot(craft_id).get("ok", false):
 				_air_set_goal(craft_id, sortie.landing_grid)
 			continue

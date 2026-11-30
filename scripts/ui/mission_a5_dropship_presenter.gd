@@ -263,16 +263,20 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 	_set_readout_minimum_height(status, 100000.0)
 	title.tooltip_text = title.text
 	var landed: bool = not selected_card.is_empty() and bool(controller.call("_is_parked_campaign_dropship", craft_id))
+	# Blocker 0.1 (30.11.2026): Hebt das Schiff ueber den Luftweg ab (Start der Detailkarte), muss die kleine Karte den Weg zurueck zeigen:
+	# "Landen" (ruft den Luft-Landebefehl, das Schiff fliegt selbst zur Landezone zurueck); "Abheben" (Rueckzug) und "Landezone waehlen" gehen in der Luft nicht.
+	var simulation: Node = controller.get_node_or_null("../SimulationRoot")
+	var airborne: bool = not selected_card.is_empty() and not landed and simulation != null and simulation.has_method("is_air_support_craft_airborne") and bool(simulation.call("is_air_support_craft_airborne", craft_id))
 	for action in ["set_lz", "drop", "board", "return", "pilot"]:
 		var button := card.get_node(("Contents/PilotRow/" if action == "pilot" else "Contents/Actions/") + action) as Button
 		var method: String = {"set_lz":"_on_mission_dropship_card_set_lz_pressed", "drop":"_on_mission_dropship_card_drop_pressed", "board":"_on_campaign_extraction_pressed", "return":"_on_mission_dropship_return_pressed", "pilot":"_on_mission_dropship_pilot_disembark_pressed"}[action]
 		var allowed := false
 		if not selected_card.is_empty():
 			match action:
-				"set_lz": allowed = bool(controller.call("_can_request_mission_dropship_card_lz", selected_card))
-				"drop": allowed = bool(controller.call("_can_request_mission_dropship_card_drop", selected_card))
+				"set_lz": allowed = not airborne and bool(controller.call("_can_request_mission_dropship_card_lz", selected_card))
+				"drop": allowed = airborne or bool(controller.call("_can_request_mission_dropship_card_drop", selected_card))
 				"board": allowed = landed
-				"return": allowed = bool(controller.call("_can_request_mission_dropship_return", selected_card)) and (not landed or bool(controller.call("get_campaign_pilot_flight_guard", craft_id).get("ok", false)))
+				"return": allowed = not airborne and bool(controller.call("_can_request_mission_dropship_return", selected_card)) and (not landed or bool(controller.call("get_campaign_pilot_flight_guard", craft_id).get("ok", false)))
 				"pilot": allowed = not String(selected_card.get("pilot_unit_id", "")).strip_edges().is_empty()
 		button.disabled = pending or not allowed
 		button.text = {"set_lz":"Landezone wählen", "drop":"Trupp absetzen" if landed else "Landen", "board":"Einsteigen", "return":"Abheben", "pilot":"Pilot bleibt an Bord"}[action]
@@ -284,15 +288,19 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 			button.tooltip_text = String(controller.call("_dropship_return_button_tooltip", craft_id, button.tooltip_text))
 		button.set_meta("mission_dropship_craft_id", craft_id)
 		var callback := Callable(controller, method).bind(craft_id)
+		if action == "drop" and airborne:
+			button.text = "Landen"
+			button.tooltip_text = "Das Schiff fliegt zur Landezone zurück und landet. Danach kann der Trupp aussteigen."
+			callback = Callable(controller, "_on_air_support_card_action").bind(craft_id, "land")
 		if not button.pressed.is_connected(callback):
 			for connection in button.get_signal_connection_list("pressed"):
 				button.pressed.disconnect(connection.callable)
 			button.pressed.connect(callback)
 		match action:
-			"set_lz": button.visible = not landed
-			"drop": button.visible = landed or (bool(selected_card.get("has_lz_position", false)) and bool(selected_card.get("has_embarked_payload", false)))
+			"set_lz": button.visible = not landed and not airborne
+			"drop": button.visible = landed or airborne or (bool(selected_card.get("has_lz_position", false)) and bool(selected_card.get("has_embarked_payload", false)))
 			"board": button.visible = false # Aufsitzen belongs to the selected troop card.
-			"return": button.visible = allowed or landed
+			"return": button.visible = (allowed or landed) and not airborne
 			"pilot":
 				button.visible = allowed
 				(button.get_parent() as Control).visible = allowed
@@ -301,7 +309,7 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 				button.text = "Pilot bleibt an Bord"
 				button.tooltip_text = "Mit Häkchen bleibt der Pilot beim Absetzen an Bord. Ohne Häkchen steigt er mit aus."
 	var approach_row := card.get_node("Contents/ApproachRow") as Control
-	approach_row.visible = not landed and not selected_card.is_empty()
+	approach_row.visible = not landed and not airborne and not selected_card.is_empty()
 	approach_row.get_node("ApproachDial").call("set_direction", String(selected_card.get("approach_angle", "NW")))
 	_style_primary_action(card, int(hud_layout.body_font_size))
 	var feedback := card.get_node("Contents/MissionDropshipCardFeedbackLabel") as Label

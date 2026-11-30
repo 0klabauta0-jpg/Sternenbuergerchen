@@ -5488,20 +5488,35 @@ func _parked_campaign_crew_id_set() -> Dictionary:
 	var crew: Dictionary = {}
 	for craft_id_variant in craft_ids:
 		var craft_id: String = String(craft_id_variant)
-		if not _is_parked_campaign_dropship(craft_id):
+		if not _is_campaign_craft_holding_crew(craft_id):
 			continue
 		for unit_id_variant in _campaign_craft_crew_ids(craft_id):
 			crew[String(unit_id_variant)] = true
 	return crew
 
 
+## Blocker 0.2 (30.11.2026): Das Kampagnenschiff haelt seine Besatzung, solange es gelandet ist ODER ueber den Luftweg (Start der Schiffskarte) in der Luft fliegt.
+## Vorher zaehlte nur "gelandet": hob das Schiff mit aufgesessenem Trupp ab, war die Truppkarte links leer, obwohl der Trupp weiter besteht.
+func _is_campaign_craft_holding_crew(craft_id: String) -> bool:
+	var normalized_craft_id: String = craft_id.strip_edges()
+	if normalized_craft_id.is_empty():
+		return false
+	if _is_parked_campaign_dropship(normalized_craft_id):
+		return true
+	if _is_air_craft_crashed(normalized_craft_id) or not _should_keep_campaign_dropship_landed():
+		return false
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	return simulation != null and simulation.has_method("is_air_support_craft_airborne") and bool(simulation.call("is_air_support_craft_airborne", normalized_craft_id))
+
+
+## Name aus der Zeit vor dem Luftweg: gemeint ist "irgendein Kampagnenschiff haelt seine Besatzung" (gelandet oder im Luftweg in der Luft).
 func _is_any_campaign_dropship_parked() -> bool:
 	if not _should_keep_campaign_dropship_landed():
 		return false
-	if _is_parked_campaign_dropship(_mission_drop_craft_id):
+	if _is_campaign_craft_holding_crew(_mission_drop_craft_id):
 		return true
 	for card_variant in _mission_drop_cards:
-		if typeof(card_variant) == TYPE_DICTIONARY and _is_parked_campaign_dropship(String(Dictionary(card_variant).get("craft_id", "")).strip_edges()):
+		if typeof(card_variant) == TYPE_DICTIONARY and _is_campaign_craft_holding_crew(String(Dictionary(card_variant).get("craft_id", "")).strip_edges()):
 			return true
 	return false
 
@@ -14983,7 +14998,11 @@ func request_campaign_crew_deployment(craft_id: String) -> Dictionary:
 	var embarked:Dictionary={}
 	for unit in _campaign_craft_crew(craft_id):
 		if unit == null or not _embarked_unit_ids.has(String(unit.call("get_unit_id"))) or int(unit.call("get_health")) <= 0: continue
-		if _is_pilot_kept_aboard(craft_id, String(unit.call("get_unit_id"))): continue
+		if _is_pilot_kept_aboard(craft_id, String(unit.call("get_unit_id"))):
+			# Blocker 0.1 (30.11.2026): Der bleibende Pilot gehoert weiter zu den Eingestiegenen der Abfolge. Die Hex-Absetzung uebernimmt dieses Verzeichnis
+			# als "eingestiegen"; ohne ihn sah der Flugwaechter nach Absetzen und Aufsitzen "Pilot nicht an Bord" und das Schiff kam nicht mehr hoch.
+			embarked[String(unit.call("get_unit_id"))]=true
+			continue
 		crew.append(unit); embarked[String(unit.call("get_unit_id"))]=true
 	if crew.is_empty(): return {"ok":false,"reason":"only_pilot_aboard","message":"Kein Trupp zum Absetzen, nur der Pilot ist an Bord"}
 	var card:=_find_mission_dropship_card_entry(craft_id)
@@ -40463,16 +40482,24 @@ func _check_ground_ship_landing_site(craft:Dictionary,position:Vector2,profile:D
 		if foreign_cells.has(grid):return {"ok":false,"reason":"ground_landing_occupied","message":"Landeplatz ist belegt"}
 	for start in range(0,raster.blocked_cells.size(),64):
 		var claims:Dictionary=simulation_root.call("can_block_hex_ground_cells",raster.blocked_cells.slice(start,start+64),registry)
+		# Blocker 0.1: Mitten im Tick steht die Bodenuhr einen Takt zurueck: das ist keine belegte Landezone (Aufrufer versucht es nach dem Tick erneut).
+		if not claims.ok and String(claims.get("reason",""))=="hex_clock_unsynced":return {"ok":false,"reason":"hex_clock_unsynced"}
 		if not claims.ok or not claims.can_block:return {"ok":false,"reason":"ground_landing_occupied","message":"Landeplatz ist belegt"}
 	return {"ok":true}
 
 
+## Grund der letzten abgelehnten Landepruefung (leer = nicht abgelehnt); nur Laufzeit.
+var _touchdown_refusal_reason: String = ""
+
 func _ground_ship_touchdown_ready(craft_id:String,position:Vector2,visual_only:bool)->bool:
+	_touchdown_refusal_reason=""
 	if visual_only or not _requires_hex_deployment_owner():return true
 	var craft:Dictionary=_find_mission_dropship_card_entry(craft_id)
 	var bound:Dictionary=HEX_SHIP_PROFILE_SCRIPT.read_bound(craft,Dictionary(_field_landing_by_craft.get(craft_id,{})).get("ground_body_profile"))
-	if not bound.ok or not _check_ground_ship_landing_site(craft,position,bound.profile).ok:
-		_last_command_text="Landefläche belegt: Anflug wartet"
+	var site:Dictionary=_check_ground_ship_landing_site(craft,position,bound.profile) if bound.ok else {"ok":false}
+	if not bound.ok or not site.ok:
+		_touchdown_refusal_reason=String(site.get("reason",""))
+		if _touchdown_refusal_reason!="hex_clock_unsynced":_last_command_text="Landefläche belegt: Anflug wartet"
 		return false
 	return true
 
