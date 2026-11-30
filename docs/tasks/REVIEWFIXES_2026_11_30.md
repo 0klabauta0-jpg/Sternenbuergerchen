@@ -68,6 +68,22 @@ Branch `task/reviewfixes-20261130`. Läufe auf dem integrierten Stand (isolierte
 | side_job_report_b1 | 40/0 |
 | connectivity_cold_tick_probe | 37/0 |
 
+**Runde 3 · HEAD aaf9b8e77 (zusätzlich P1/P3) · 19:00–19:09** – lief versehentlich ohne `SB_GELAENDE_LANDSCHAFT=1`: `rf_p1_anflug_einrichtung` 20/2 und `rf_p3_uebersicht_zoom` 11/1 (FAIL „Landschaft aktiv“ bzw. Höhenfeld nicht gebacken – Umgebungsfehler, kein Codefehler); Mesh-Determinismus 16/0, m2b_autosave_flow 52/0, pilot_aboard_save 53/0, review_n1 57/0, side_job_report_b1 40/0. Wiederholt in Runde 4.
+
+**Runde 4 · HEAD d37782482 (vollständiger Kandidat inkl. P1b) · `SB_GELAENDE_LANDSCHAFT=1` · 19:45–19:59**
+| Verifier | Ergebnis |
+|---|---|
+| rf_p1_anflug_einrichtung | 26/0 |
+| rf_p3_uebersicht_zoom_probe | 12/0 |
+| landscape_mesh_determinism | 16/0 |
+| review_completion_map_preparation | 67/0 |
+| connectivity_cold_tick_probe | 37/0 |
+| flight_command_ack_enet | 39/0 |
+| campaign_active_mission_continue | 89/0 |
+| m2_active_autosave_probe | 63/0 |
+
+Alle Kandidatenläufe: Debug-Engine, kopflos, isoliertes Profil je Skript, parallel laufende fremde Godot-Prozesse eines anderen Chats (nicht unter der Sperre). Fenster-/Release-Messungen stehen aus.
+
 ## Pflichtnachweis Zustandsbesitz (Übergabe an den Controller-Task)
 | Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlässt den Missionscontroller? | Verbleibender Zugriff | Nachweis |
 |---|---|---|---|---|---|
@@ -105,3 +121,27 @@ Branch `task/reviewfixes-20261130`. Läufe auf dem integrierten Stand (isolierte
 - Testumgebung: Worktrees brauchen die `.import`-Deskriptoren unversionierter Assets aus dem Hauptcheckout, sonst lädt die Meta-Szene nicht (B1-Befund).
 - Parallele UI-Arbeit an `homebase_screen.gd` und `meta_layer_flow.gd`.
 - Messwerte aus `docs/gelaende/a4-*` sind historische Projektwerte und werden von eigenen Messungen getrennt ausgewiesen.
+
+## Abschlussbericht an Björn (30.11.2026)
+**Stand:** Alle elf Pakete des Auftrags plus Zusatz M2b und Folgeaufträge P1b/P2b sind abgenommen und in `task/reviewfixes-20261130` integriert (Kandidat `d37782482`, danach nur Doku). Vier Integrationsrunden, zuletzt vollständig grün. Nichts gepusht, nichts nach `main` übernommen.
+
+**Die drei Vorrangziele:**
+1. *Alle sechs angebotenen Produktkarten funktionieren mit identischen Installationen im Multiplayer* – erfüllt (N1, ENet Satellit + Handel bis READY).
+2. *Client kann nach bestätigtem Flugauftrag sofort den nächsten Befehl geben* – erfüllt (N2, zwei Peers).
+3. *Erster Anflug und erster Bewegungsauftrag auf großer Karte halten die Simulation bedienbar* – **während der Geländevorbereitung und beim ersten Bewegungsauftrag erfüllt** (P1 max. Bild 131 ms; P2 erster Tick 13–17 ms). **Nicht erfüllt beim Ankunftsbild selbst**: der Missionsaufbau bei der Landung steht weiterhin ~6,9 s in einem Bild (vorher 8,8 s) → Folge-Task `ANKUNFT_MISSIONSAUFBAU_HAENGER_2026_11_30.md`.
+
+**Neue Befunde aus der Arbeit (nicht im Review):**
+- Wiederanflug nach Benutzerabbruch scheitert mit `request_id_conflict` (vorbestehend, belegt auf 5cf155cba) – spielerrelevant.
+- Deckungs-/Sichtänderung ⇒ ~1,2 s Neuaufbau des nativen Navigations-Snapshots (P2b) → Folge-Task `NATIVE_SNAPSHOT_TEILAKTUALISIERUNG_2026_11_30.md`.
+- Unveränderter Host-Snapshot quittierte einen wiederholten Flugbefehl nie (N2, behoben).
+- Rekrutenname der Meldung wich vom aufgenommenen Namen ab (B1, behoben).
+- Vorbestehend rote Tests: `task_1113_…double_submit_guard` (Fixture ohne Laufzeitkontext), `multiplayer_runtime_context_verifier` (aus Code geschlossen); `orbit_quantum_safety_verifier` vermutlich veraltet.
+
+**Strukturfragen für den Missionscontroller-Task** (`MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md`, Start auf dem integrierten Stand dieser Reviewfixes):
+- Transport-Owner im Einsatz fehlt: alle `transport_checkpoint.FIELDS` inkl. der neuen Pilotenwahl liegen im Controller (S2).
+- Flugbefehl-Quittung (`_pending_network_dropship_commands_by_craft`) und Anflugzustand (`_current_approach_*`) sind Controllerfelder (N2).
+- Ankunftsbild: Controller-`_ready`, erster Kriegsnebel-Abgleich und `prewarm_navigation` laufen synchron im Aufbaubild.
+- Zwei synchrone `TerrainConnectivity.for_registry`-Aufrufe im Controller (Einsteigeprüfung, Nachabsetz-Platzierung) können kalt bauen (P2b-Lesebefund).
+- An der Heimatbasis liegen Trupp-Payload und Pilotzuteilung weiter im HomebaseScreen; BasePersonnelRuntime liest sie von dort (S1).
+
+**Prozessnotizen:** Godot-Läufe über eine gemeinsame Sperre seriell (Wartezeiten bis >60 min bei 9 parallelen Bearbeitern). Ein Paketcommit enthielt versehentlich 351 `.import`-Dateien; vor der Integration neu gebaut (keine `.import`-Datei im Kandidaten).
