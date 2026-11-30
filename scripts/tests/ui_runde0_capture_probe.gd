@@ -7,7 +7,8 @@ extends "res://scripts/tests/campaign_first_sortie_player_path_probe.gd"
 ## Umgebungsvariable SB_UI_OUT = Zielordner der PNG (Vorgabe C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0).
 ## Umgebungsvariable SB_UI_PHASE = "menu_base" (nur Menue und Basis) | "o5b" (nur die drei Basis-Zustaende nach E1, Dateien
 ## o5b_e1a/o5b_e1b/o5b_angenommen_<breite>.png, ohne Hauptmenue) | "o6" (Smart Mobile mit den neuen Auftragskarten:
-## o6_offen/o6_angenommen/o6_laufend_<breite>.png, ohne Hauptmenue) | "all" (Vorgabe).
+## o6_offen/o6_angenommen/o6_laufend_<breite>.png, ohne Hauptmenue) | "o7" (Leute und Material: o7_leer/o7_person/o7_lager/
+## o7_ziehen/o7_blatt_<breite>.png, ohne Hauptmenue) | "all" (Vorgabe).
 const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
 const DEFAULT_OUT := "C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0"
 const BAD_SHOTS_PREFIX := "UI_SHOT"
@@ -124,6 +125,106 @@ func _o6_shots() -> void:
 	for i in 12: await process_frame
 	await _shoot_named("o6_laufend")
 	await _nav("base")
+
+## SB_UI_PHASE=o7: Leute und Material (Paket O7) im Rahmen. o7_leer = Streifen ueber "Trupp" offen, niemand gewaehlt;
+## o7_person = Person gewaehlt; o7_lager = ueber den Leisteneintrag "Lager" geoeffnet; o7_ziehen = ein Gegenstand aus dem
+## Basislager ist angehoben und steht ueber einem gueltigen Fach (per Code: force_drag + Mausbewegung); o7_blatt = Charakterblatt
+## (Befehl "details" wie der Doppelklick). Dateien o7_<zustand>_<breite>.png.
+func _o7_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("o7", "kein _operations_presenter")
+		return
+	var base: Control = presenter.get("_base")
+	await _nav("base")
+	base.call("clear_world_selection")
+	presenter.call("set_nav_collapsed", false)
+	presenter.call("_on_rail_entry", "squad")
+	for i in 12: await process_frame
+	_screen.set("_focused_unit_id", "")
+	presenter.call("refresh")
+	for i in 12: await process_frame
+	await _shoot_named("o7_leer")
+	print("UI_FOCUS_UNIT ", var_to_str(_screen.call("request_operation", "focus_unit", {"unit_id": "campaign_leader"})).replace("\n", " "))
+	for i in 12: await process_frame
+	await _shoot_named("o7_person")
+	await _nav("base")
+	presenter.call("_on_rail_entry", "inventory")
+	_screen.call("request_operation", "focus_unit", {"unit_id": "campaign_leader"})
+	for i in 12: await process_frame
+	await create_timer(0.5, true, false, true).timeout
+	await _shoot_named("o7_lager")
+	var source: Control = _o7_drag_source(presenter)
+	var target: Control = presenter.find_child("InventorySlot_weapon_2", true, false) as Control
+	if source == null or target == null:
+		_missing_shot("o7_ziehen", "keine Quelle im Basislager (%s) oder kein Fach InventorySlot_weapon_2 (%s)" % [source != null, target != null])
+	else:
+		await _shoot_dragging("o7_ziehen", source, target)
+	print("UI_DETAILS ", var_to_str(_screen.call("request_operation", "details", {"unit_id": "campaign_leader"})).replace("\n", " "))
+	for i in 12: await process_frame
+	await create_timer(0.5, true, false, true).timeout
+	await _shoot_named("o7_blatt")
+	_screen.call("_on_close_sheet_button_pressed")
+	await _nav("base")
+
+## Erste ziehbare Kachel im Basislager (Zieh-Daten "inventory_item").
+func _o7_drag_source(presenter: Control) -> Control:
+	var box: Node = presenter.find_child("Inventory_base_homebase", true, false)
+	if box == null:
+		return null
+	var stack: Array[Node] = [box]
+	while not stack.is_empty():
+		var node: Node = stack.pop_front()
+		if node != box and node is Control and (node as Control).is_visible_in_tree() and "drag_payload" in node and not Dictionary(node.get("drag_payload")).is_empty():
+			return node as Control
+		stack.append_array(node.get_children())
+	return null
+
+## Aufnahme waehrend eines Ziehvorgangs: Quelle anheben (wie beim echten Ziehen), Maus ueber das Ziel, Bild; danach ins Leere loslassen.
+func _shoot_dragging(shot_name: String, source: Control, target: Control) -> void:
+	var payload: Dictionary = Dictionary(source.get("drag_payload")).duplicate(true)
+	if source.has_method("begin_drag"):
+		source.call("begin_drag")
+	else:
+		var preview := Label.new()
+		preview.text = String(payload.get("label", payload.get("item_id", "")))
+		source.force_drag(payload, preview)
+	for size: Vector2i in SIZES:
+		root.size = size
+		for i in 10: await process_frame
+		var point: Vector2 = root.get_final_transform() * target.get_global_rect().get_center()
+		_move_mouse(point)
+		for i in 4: await process_frame
+		_move_mouse(point + Vector2(1, 1))
+		await create_timer(0.35, true, false, true).timeout
+		await RenderingServer.frame_post_draw
+		var image: Image = root.get_texture().get_image()
+		var path := "%s/%s_%d.png" % [_out_dir, shot_name, size.x]
+		var ok := image != null and not image.is_empty() and image.get_width() == size.x and image.get_height() == size.y
+		if ok: image.save_png(path)
+		_shot_count += 1
+		if not ok: _shot_bad += 1
+		print("%s %s size_ok=%s dragging=%s" % [BAD_SHOTS_PREFIX, path.get_file(), ok, root.gui_is_dragging()])
+	root.size = SIZES[0]
+	for i in 6: await process_frame
+	# Ins Leere loslassen (leere Mitte der Kopfzeile): erst die Maus dorthin, dann loslassen.
+	var neutral := Vector2(SIZES[0].x * 0.45, 16)
+	_move_mouse(neutral)
+	for i in 4: await process_frame
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = neutral
+	release.global_position = neutral
+	Input.parse_input_event(release)
+	for i in 30: await process_frame
+
+func _move_mouse(point: Vector2) -> void:
+	Input.warp_mouse(point)
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	Input.parse_input_event(motion)
 
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
@@ -294,7 +395,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase != "o5b" and phase != "o6": await _menu_shots()
+	if phase not in ["o5b", "o6", "o7"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -316,6 +417,10 @@ func _run() -> void:
 		return
 	if phase == "o6":
 		await _o6_shots()
+		await _end(started)
+		return
+	if phase == "o7":
+		await _o7_shots()
 		await _end(started)
 		return
 	await _base_shots()

@@ -7,8 +7,9 @@ const OLD_NAMES: Dictionary = {"jobs": "Navigate_jobs", "base": "Navigate_base",
 	"inventory": "BaseAction_inventory", "data": "BaseAction_data", "personnel": "Navigate_personnel", "squad": "Navigate_squad",
 	"mission": "Navigate_mission", "service": "OpenBaseServices", "map": "Navigate_map"}
 ## Erwartetes Fenster je Leisteneintrag: [Kennung im Rahmen, Art].
-const WINDOWS: Dictionary = {"jobs": ["jobs", "floating"], "build": ["build", "strip"], "workshop": ["workshop", "strip"], "inventory": ["inventory", "strip"],
-	"data": ["data", "strip"], "personnel": ["personnel", "strip"], "squad": ["squad", "strip"], "mission": ["mission", "strip"], "service": ["service", "strip"]}
+## O7 (30.11.): Lager, Personal und Trupp oeffnen denselben Streifen "Leute und Material" (Kennung "people").
+const WINDOWS: Dictionary = {"jobs": ["jobs", "floating"], "build": ["build", "strip"], "workshop": ["workshop", "strip"], "inventory": ["people", "strip"],
+	"data": ["data", "strip"], "personnel": ["people", "strip"], "squad": ["people", "strip"], "mission": ["mission", "strip"], "service": ["service", "strip"]}
 var passed := 0
 var failed := 0
 

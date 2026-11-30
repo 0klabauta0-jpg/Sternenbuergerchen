@@ -36,6 +36,10 @@ const RAIL_ENTRIES: Array = [
 	["personnel", "Personal", "", true, "Navigate_personnel"], ["squad", "Trupp", "", false, "Navigate_squad"],
 	["mission", "Flugdeck", "", true, "Navigate_mission"], ["service", "RRR-Service", "mission", false, "OpenBaseServices"],
 	["map", "Sternkarte", "", true, "Navigate_map"], ["shop", "Aufbau & Einkauf", "", true, "ToggleSkirmishShop"]]
+## Paket O7: Personal, Trupp und Lager oeffnen denselben Streifen mit drei Spalten (links Leute, Mitte Person, rechts Lager).
+const PEOPLE_WINDOW_ID := "people"
+const PEOPLE_WINDOW_TITLE := "Leute und Material"
+const LOADOUT_STATS_SCRIPT: GDScript = preload("res://scripts/ui/components/loadout_stats_panel.gd")
 const WINDOW_TITLES: Dictionary = {"build": "Bauen", "workshop": "Werkstatt", "data": "Datenterminal", "ship": "RRR-Service",
 	"personnel": "Personal", "squad": "Trupp & Ausrüstung", "mission": "Flugdeck"}
 
@@ -196,6 +200,8 @@ var _hint_button: Button = null
 var _hint_corners: Control = null
 var _step_applied := ""
 var _skirmish_points_base := false
+var _loadout_stats: VBoxContainer
+var _people_empty_hint: Label
 
 
 func configure(screen: Control) -> void:
@@ -367,8 +373,11 @@ func _build() -> void:
 	_base.connect("terminal_open_requested", _terminal_requested)
 	_base.connect("command_dock_geometry_changed", _on_command_dock_geometry_changed)
 	_base.connect("exploration_exit_requested", func(): _act("navigate", {"mode": "squad"}))
-	_base.set("side_window_open_probe", is_workspace_flyout_open)
-	_base.connect("side_window_close_requested", _close_workspace_flyout)
+	# O7: Esc schliesst zuerst ein offenes Charakterblatt, dann das Seitenfenster.
+	_base.set("side_window_open_probe", func() -> bool: return _character_sheet_visible() or is_workspace_flyout_open())
+	_base.connect("side_window_close_requested", func() -> void:
+		if not _close_character_sheet_if_open():
+			_close_workspace_flyout())
 	_base.connect("person_feedback_posted", post_radio)
 	_skirmish_shop = load("res://scripts/ui/skirmish_base_shop.gd").new()
 	_skirmish_shop.name = "SkirmishBaseShop"
@@ -472,7 +481,25 @@ func _build_shell() -> void:
 	_shell_drawer.name = "ShellDrawer"
 	_shell_area.add_child(_shell_drawer)
 	_shell_drawer.connect("closed", _on_shell_drawer_closed)
+	_shell_drawer.set("escape_override", _close_character_sheet_if_open)
 	_apply_rail_state()
+
+
+## Charakterblatt (Fenster des Bildschirms) offen und sichtbar?
+func _character_sheet_visible() -> bool:
+	var screen: Control = _owner_screen()
+	if screen == null or not bool(screen.get("_character_sheet_open")):
+		return false
+	var popup: Control = screen.get_node_or_null("CharacterSheetPopup") as Control
+	return popup != null and popup.is_visible_in_tree()
+
+
+## Esc: offenes Charakterblatt schliessen (wie sein Knopf "Schliessen"); true, wenn es offen war.
+func _close_character_sheet_if_open() -> bool:
+	if not _character_sheet_visible():
+		return false
+	_owner_screen().call("_on_close_sheet_button_pressed")
+	return true
 
 
 func _on_rail_entry(id: String) -> void:
@@ -511,9 +538,33 @@ func _active_rail_id() -> String:
 	return "base"
 
 
+## Spalte, die zum geoeffneten Leisteneintrag gehoert (Personal -> roster, Trupp -> squad, Lager -> storage).
+func _people_focus_column() -> String:
+	match _active_rail_id():
+		"personnel":
+			return "roster"
+		"squad":
+			return "squad"
+		"inventory":
+			return "storage"
+	return ""
+
+
+func _apply_people_focus() -> void:
+	if _columns.size() < 5:
+		return
+	var focus_key: String = _people_focus_column()
+	for key in ["roster", "squad", "equipment", "storage"]:
+		var title: Label = _columns[key].get_meta("title_label") as Label
+		var wanted: Color = GOLD if key == focus_key else CREAM
+		if title.get_theme_color("font_color") != wanted:
+			title.add_theme_color_override("font_color", wanted)
+
+
 func _apply_rail_state() -> void:
 	if _shell_rail == null:
 		return
+	_apply_people_focus()
 	if String(_shell_rail.call("active_id")) != _active_rail_id():
 		_shell_rail.call("set_active", _active_rail_id())
 	for button: Button in _nav_items:
@@ -530,9 +581,10 @@ func _desired_window() -> Dictionary:
 		var width: float = 440.0 if kind == "build" else clampf(area_w * 0.55, 640.0, 960.0)
 		return {"id": "service" if kind == "ship" else kind, "kind": "strip", "content": _services_view,
 			"width": int(minf(width, area_w - 16.0)), "title": String(WINDOW_TITLES.get(kind, "Versorgung"))}
-	if _mode == "squad" and _right_flyout_active and _flyout_kind == "inventory" and _columns.has("equipment"):
-		return {"id": "inventory", "kind": "strip", "content": _columns.equipment, "width": int(minf(840.0, area_w - 16.0)), "title": "Lager"}
-	if _mode in ["personnel", "squad", "mission"] and _columns_host != null:
+	# O7: Personal, Trupp und Lager = ein Streifen "Leute und Material" (gleiche Kennung: Wechsel zwischen den drei baut nichts neu auf).
+	if _mode in ["personnel", "squad"] and _columns_host != null:
+		return {"id": PEOPLE_WINDOW_ID, "kind": "strip", "content": _columns_host, "width": _page_strip_width(), "title": PEOPLE_WINDOW_TITLE}
+	if _mode == "mission" and _columns_host != null:
 		return {"id": _mode, "kind": "strip", "content": _columns_host, "width": _page_strip_width(), "title": String(WINDOW_TITLES.get(_mode, ""))}
 	if _mode == "base" and _skirmish_shop != null and _skirmish_points_base and _skirmish_shop_open:
 		return {"id": "shop", "kind": "strip", "content": _skirmish_shop, "width": 380, "title": "Aufbau & Einkauf"}
@@ -798,7 +850,8 @@ func _update_shell_ships(snapshot: Dictionary, singleplayer: Dictionary) -> void
 func _column(key: String, heading: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	panel.name = key.capitalize() + "Column"
-	panel.add_theme_stylebox_override("panel", _style(UiTokens.SURFACE_1, UiTokens.LINE))
+	# O7: Spalten ohne Rand (eine Linie nur an Anklickbarem; Streifen > Spalte > Karte waeren sonst drei Rahmen ineinander).
+	panel.add_theme_stylebox_override("panel", _style(UiTokens.SURFACE_1, UiTokens.SURFACE_1))
 	_columns_host.add_child(panel)
 	_columns[key] = panel
 	var margin := MarginContainer.new()
@@ -808,8 +861,8 @@ func _column(key: String, heading: String) -> VBoxContainer:
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 10)
 	margin.add_child(content)
-	var title: Label = _label(heading, 23, CREAM)
-	THEME.style_section_heading(title, 26)
+	var title: Label = _label(heading, UiTokens.FONT_26, CREAM)
+	THEME.style_section_heading(title, UiTokens.FONT_26)
 	content.add_child(title)
 	panel.set_meta("title_label", title)
 	return content
@@ -978,6 +1031,16 @@ func _build_equipment() -> void:
 	_inventory_panel.set("bag_below_when_narrow", true)
 	list.add_child(_inventory_panel)
 	_inventory_panel.operation_requested.connect(_act)
+	# O7: Gewicht, Tragen und Waffenbalken unter der Figur; Hinweis, wenn niemand gewaehlt ist.
+	_loadout_stats = LOADOUT_STATS_SCRIPT.new()
+	list.add_child(_loadout_stats)
+	_people_empty_hint = _label("Niemand gewählt. Links eine Person anklicken.", UiTokens.FONT_16, MUTED)
+	_people_empty_hint.name = "PeopleEmptyHint"
+	_people_empty_hint.visible = false
+	list.add_child(_people_empty_hint)
+	# O7: Lager als eigene rechte Spalte, ohne Scrollen (Kaesten, Auswahl, Verschieben, Anlegen aus PersonnelInventory).
+	var storage_content: VBoxContainer = _column("storage", "Lager")
+	storage_content.add_child(_inventory_panel.call("detach_storage"))
 	_remove_member = _button("Aus Trupp entfernen", false)
 	_remove_member.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	list.add_child(_remove_member)
@@ -1370,6 +1433,17 @@ func refresh() -> void:
 		var view: Dictionary = screen.call("get_personnel_inventory_view", _focused_id, snapshot)
 		_inventory_panel.update_snapshot(view.inventory, view.unit, view.craft_id, view.accessible, view.equipment_allowed,view.actor)
 		_inventory_panel.update_rest_snapshot(view.person)
+		_loadout_stats.call("update_stats", Dictionary(view.unit) if not _focused_id.is_empty() else {}, Dictionary(Dictionary(view.inventory).get("unit:%s:backpack" % _focused_id, {})))
+	# O7: ohne gewaehlte Person zeigt die Mitte nur den Hinweis; das Lager rechts bleibt.
+	var nobody: bool = _focused_id.is_empty()
+	_people_empty_hint.visible = nobody and _mode != "mission"
+	if nobody:
+		_inventory_panel.visible = false
+	_loadout_stats.visible = not nobody and not inventory.is_empty()
+	# Keine toten Knoepfe ohne Person: Personenknoepfe und Verschieben/Anlegen erst mit Auswahl.
+	for control: Control in [_remove_member, _focused_details, _inventory_panel.get("_transfer_row"), _inventory_panel.get("_equip_row")]:
+		if control != null and control.visible == nobody:
+			control.visible = not nobody
 	if bool(screen.get("_character_sheet_open")):
 		screen.call("_update_character_inventory", snapshot)
 	_update_flight(Dictionary(snapshot.get("selected_craft", {})), snapshot)
@@ -2083,7 +2157,7 @@ func _set_options(selector: OptionButton, options: Array, selected: String) -> v
 
 
 func _layout_columns() -> void:
-	if _workspace == null or _columns.size() != 4 or _layout_columns_busy:
+	if _workspace == null or _columns.size() < 5 or _layout_columns_busy:
 		return
 	_layout_columns_busy = true
 	_layout_columns_inner()
@@ -2121,20 +2195,19 @@ func _layout_columns_inner() -> void:
 func _page_column_rects(mode: String, available: Vector2) -> Dictionary:
 	var gap: float = 12.0
 	var rects: Dictionary = {}
-	if mode == "personnel":
-		var roster_width: float = clampf(available.x * 0.25, 280.0, 380.0)
-		var equipment_width: float = clampf(available.x * 0.36, 420.0, 620.0)
-		rects["roster"] = Rect2(0, 0, roster_width, available.y)
-		rects["equipment"] = Rect2(roster_width + gap, 0, equipment_width, available.y)
+	if mode in ["personnel", "squad"]:
+		# O7 "Leute und Material": links Personal (oben) und Trupp (darunter), Mitte Person mit Ausruestung (hoechstens 620),
+		# rechts das Lager mit dem Rest der Breite.
+		var left_width: float = clampf(available.x * 0.22, 300.0, 380.0)
+		var middle_width: float = clampf(available.x * 0.36, 400.0, 600.0)
+		var right_width: float = maxf(available.x - left_width - middle_width - gap * 2.0, 300.0)
+		var roster_height: float = floorf((available.y - gap) * 0.46)
+		rects["roster"] = Rect2(0, 0, left_width, roster_height)
+		rects["squad"] = Rect2(0, roster_height + gap, left_width, maxf(available.y - roster_height - gap, 0.0))
+		rects["equipment"] = Rect2(left_width + gap, 0, middle_width, available.y)
+		rects["storage"] = Rect2(left_width + middle_width + gap * 2.0, 0, right_width, available.y)
 	elif mode in ["base", "jobs", "map", "services"]:
 		pass
-	elif mode == "squad":
-		var roster_width: float = clampf(available.x*0.18,280.0,320.0)
-		var squad_width: float = clampf(available.x*0.20,250.0,320.0)
-		rects["roster"] = Rect2(0,0,roster_width,available.y)
-		rects["squad"] = Rect2(roster_width+gap,0,squad_width,available.y)
-		var right_x: float=roster_width+squad_width+gap*2
-		rects["equipment"] = Rect2(right_x,0,clampf(available.x*0.36,420.0,620.0),available.y)
 	elif mode == "mission":
 		# Flugdeck v2, von links: Schiffsdetail, Schiffsleiste, Liste Trupps, Liste Personal (Vorschau rechts neben dem Streifen).
 		var large: bool = available.x >= 1500.0
@@ -2155,8 +2228,9 @@ func _page_column_rects(mode: String, available: Vector2) -> Dictionary:
 
 
 func _apply_column_rects(rects: Dictionary, scene_rect: Rect2, available: Vector2, narrow: bool) -> void:
+	# O7: Schiffswahl gehoert zum Flugdeck; im Streifen "Leute und Material" bleiben die Knoten unsichtbar.
 	for control in [_squad_craft_selector, _squad_craft_image, _squad_craft_caption]:
-		control.visible = _mode != "mission"
+		control.visible = false
 	var flight_view: bool = _mode == "mission"
 	_equipment_scroll.visible = not flight_view
 	_ship_detail.get_parent().visible = flight_view
@@ -2165,8 +2239,13 @@ func _apply_column_rects(rects: Dictionary, scene_rect: Rect2, available: Vector
 	# Flugdeck: jeder Trupp ist eine Karte, Auswahlliste und Kopfzeile bleiben als Knoten, sind aber unsichtbar.
 	_team_selector.visible = not flight_view
 	_team_drag_source.visible = not flight_view
-	(_columns.equipment.get_meta("title_label") as Label).text = "Schiffsdetail" if flight_view else "Lager & Ausrüstung"
+	(_columns.equipment.get_meta("title_label") as Label).text = "Schiffsdetail" if flight_view else "Ausrüstung"
 	(_columns.squad.get_meta("title_label") as Label).text = "Trupps" if flight_view else "Trupp"
+	# O7: die Spalte, ueber deren Leisteneintrag der Streifen geoeffnet wurde, traegt eine amberfarbene Ueberschrift.
+	_apply_people_focus()
+	if rects.has("storage") and _inventory_panel != null:
+		# Inhaltsbreite = Spalte minus Rand (2 x 12) minus Innenabstand der Spaltenflaeche (2 x 8).
+		_inventory_panel.call("set_storage_width", (rects["storage"] as Rect2).size.x - 40.0)
 	_compact_rows(flight_view)
 	for key in _columns:
 		var panel: Control = _columns[key]

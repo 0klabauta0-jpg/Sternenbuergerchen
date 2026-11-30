@@ -12,7 +12,8 @@ const META_REST: String = "ui_motion_rest"
 const META_KIND: String = "ui_motion_kind"
 const META_LIFT_REST: String = "ui_motion_lift_rest_scale"
 
-const LIFT_SCALE: Vector2 = Vector2(1.04, 1.04)
+## Paket O7: Abheben beim Ziehen 1,05 (vorher 1,04; Auftrag O7 „Objekt hebt sich leicht, scale 1.05“).
+const LIFT_SCALE: Vector2 = Vector2(1.05, 1.05)
 ## Press: 1 px nach unten und zurück.
 const PRESS_PIXELS: float = 1.0
 ## Pulsieren: Deckkraft sinkt auf diesen Anteil und kehrt zurück; eine Hälfte dauert 3 x T_300 (ruhig).

@@ -10,12 +10,15 @@ const NPC_RANK_BADGE_RESOLVER_SCRIPT: GDScript = preload("res://scripts/meta/npc
 const PORTRAIT_IDENTITY_CATALOG_SCRIPT: GDScript = preload("res://scripts/meta/portrait_identity_catalog.gd")
 const WEAPON_DATA_SCRIPT: GDScript = preload("res://scripts/core/weapon_data.gd")
 const COPY: GDScript = preload("res://scripts/meta/character_sheet_copy.gd")
+const VALUE_DOTS_SCRIPT: GDScript = preload("res://scripts/ui/components/ui_value_dots.gd")
+const RING_SCRIPT: GDScript = preload("res://scripts/ui/shell/ui_shell_ring.gd")
+const RECOVERY_SCRIPT: GDScript = preload("res://scripts/core/personnel_recovery_runtime.gd")
 const COMPACT_SHEET_WIDTH: float = 660.0
 const SECTION_TITLES := {
 	"TRAIT:": "EIGENSCHAFTEN", "KURZBESCHREIBUNG:": "HINTERGRUND", "ROLLE / LOADOUT:": "AUFGABE & EIGNUNG",
 	"LETZTE AUSRUESTUNG:": "LETZTE AUSRÜSTUNG", "STATUS / RECOVERY:": "STATUS & ERHOLUNG", "TEAMFIT:": "ZUSAMMENARBEIT",
 	"PROGRESS:": "ENTWICKLUNG", "WERTE / BUDGETS:": "WERTE & PUNKTE", "STATUSWERTE:": "STATUSWERTE",
-	"KERNWERTE (0,00 - 1,00):": "KERNWERTE · 0 BIS 1", "KOMMUNIKATION:": "KOMMUNIKATION",
+	"KERNWERTE (0,00 - 1,00):": "KERNWERTE", "KOMMUNIKATION:": "KOMMUNIKATION",
 	"PLATTFORM-SKILLS (nur falls relevant):": "FAHRZEUGE", "ABGELEITET:": "ARBEITSWEISE & SPEZIALISIERUNG", "VERHALTENSPROFIL:": "VERHALTEN",
 }
 const SHEET_WIDTH: float = 280.0
@@ -168,6 +171,7 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 	compact_options["show_badge_progress"] = false
 	if not bool(options.get("hide_identity_overview",false)):_add_compact_identity_overview(sheet, model, profile, compact_options)
 	if not options.has("inventory_view"):_add_carried_inventory(sheet,options)
+	_add_wound_overview(sheet, profile)
 	_add_post_mission_award_alert(sheet, model, profile, options)
 	var suitability: Array = Array(model.get("suitability_rows", []))
 	var overview:=HBoxContainer.new();overview.add_theme_constant_override("separation",10);sheet.add_child(overview)
@@ -226,6 +230,34 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 		var background := _add_foldout(sheet, "background", "Hintergrund")
 		_add_text_section(background, "KURZBESCHREIBUNG:", String(model.get("short_description", "Keine Angaben hinterlegt.")))
 	_apply_compact_readability(sheet)
+
+
+## Paket O7: Verwundung oben im Blatt, nur wenn verwundet. Stufe und Restzeit stehen im Erholungsstand der Person
+## (recovery_state: severity, seconds_remaining, seconds_total); der Satz kommt aus personnel_recovery_runtime.describe,
+## der Ring zeigt den verbleibenden Anteil (Restzeit / Gesamtzeit). Nichts wird hier gerechnet ausser diesem Anteil.
+static func _add_wound_overview(host: VBoxContainer, profile) -> void:
+	if profile == null or not (profile is Object) or not ("availability_status" in profile) or not ("recovery_state" in profile):
+		return
+	var entry: Dictionary = {"availability_status": profile.availability_status, "recovery_state": profile.recovery_state}
+	var text: String = RECOVERY_SCRIPT.describe(entry)
+	if text.is_empty() or not RECOVERY_SCRIPT.is_wounded(entry):
+		return
+	var state: Dictionary = Dictionary(profile.recovery_state)
+	var section := _overview_section(host, "VERWUNDUNG", "CharacterWoundOverview")
+	var row := HBoxContainer.new()
+	row.name = "WoundRow"
+	row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	section.add_child(row)
+	var ring: Control = RING_SCRIPT.new()
+	ring.name = "WoundRing"
+	var total: float = float(state.get("seconds_total", 0.0))
+	var left: float = float(state.get("seconds_remaining", 0.0))
+	ring.call("set_fraction", left / total if total > 0.0 else 1.0)
+	ring.tooltip_text = "Verbleibender Anteil der Erholungszeit"
+	row.add_child(ring)
+	var label := _overview_label(row, "WoundRemaining", text + " min", UiTokens.FONT_16)
+	label.add_theme_color_override("font_color", UiTokens.RED)
+	label.tooltip_text = "Restzeit aus dem Erholungsstand der Person (Minuten:Sekunden). Stufen und Zeiten legt die Kampagnenregel fest."
 
 
 static func _add_derivation_tree(host:VBoxContainer,model:Dictionary,profile,options:Dictionary)->void:
@@ -1180,20 +1212,17 @@ static func _add_metric_read_only_row(host: VBoxContainer, row_data: Dictionary)
 	_set_help_id(value_label, help_id)
 	value_label.tooltip_text = detail_text
 	META_UI_SKIN_SCRIPT.style_body_label(value_label, 10)
+	# Paket O7: Werte als Punkte statt Zahl und Balken. Die Zahl bleibt als unsichtbarer Knoten (Tooltip der Punkte nennt sie).
+	value_label.visible = false
 	row.add_child(value_label)
 
-	var bar := ProgressBar.new()
-	bar.name = "ReadOnlyMetricBar_%s" % metric_fragment
-	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	bar.custom_minimum_size = Vector2(96.0, 18.0)
-	bar.min_value = 0.0
-	bar.max_value = 1.0
-	bar.value = normalized_value
-	bar.show_percentage = false
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_set_help_id(bar, help_id)
-	bar.tooltip_text = detail_text
-	row.add_child(bar)
+	var dots: Control = VALUE_DOTS_SCRIPT.new()
+	dots.name = "ReadOnlyMetricBar_%s" % metric_fragment
+	dots.call("set_value", normalized_value)
+	_set_help_id(dots, help_id)
+	var exact: String = "%s: %s von 1 · %d von %d Punkten" % [String(row_data.get("label", "Wert")), value_label.text, int(dots.call("filled_count")), VALUE_DOTS_SCRIPT.COUNT]
+	dots.tooltip_text = exact if detail_text.is_empty() else exact + "\n" + detail_text
+	row.add_child(dots)
 
 
 static func _add_metric_editor_row(host: VBoxContainer, row_data: Dictionary, profile = null, options: Dictionary = {}) -> void:

@@ -134,7 +134,8 @@ func _check_visible_without_scrolling(presenter: Control, column: Control, tag: 
 		"Primaer": column.find_child("InventorySlot_weapon_1", true, false),
 		"Sekundaer": column.find_child("InventorySlot_weapon_2", true, false),
 		"Fach-Block": column.find_child("CarriedBackpack", true, false),
-		"Basislager": column.find_child("Inventory_base_homebase", true, false),
+		# O7 (30.11.): das Basislager steht jetzt in der eigenen Lager-Spalte rechts (drei Spalten "Leute und Material").
+		"Basislager": presenter.find_child("Inventory_base_homebase", true, false),
 	}
 	if parts["Figur"] == null:
 		for candidate in column.find_children("*", "Control", true, false):
