@@ -46,7 +46,8 @@ func _run() -> void:
 	operations.call("refresh")
 	for frame in range(4): await process_frame
 	var slots: Array = operations.get("_slots")
-	for key in ["portrait","focus","status"]:
+	# O7 (30.11.): Trupp-Plaetze sind im Streifen "Leute und Material" einzeilig (Name · Rolle); die Statuszeile ist dort aus.
+	for key in ["portrait","focus"]:
 		var slot: Dictionary = slots[0]
 		var control: Control = slot[key]
 		await _doubleclick(control.get_global_rect().get_center())
@@ -102,6 +103,8 @@ func _campaign_inventory() -> void:
 	var adapter: Node = flow.get("_singleplayer_runtime")
 	var runtime: Node = adapter.call("get_base_personnel_runtime")
 	runtime.call("get_simulation_root").set_physics_process(false)
+	# O7 (30.11.): ueber dem offenen Streifen "Leute und Material" zeigt das Blatt kein zweites Lager; hier das Blatt vom Basisbild aus.
+	screen.call("request_operation","navigate",{"mode":"base"})
 	screen.call("request_operation","details",{"unit_id":"campaign_pilot"})
 	var panel: Node = screen.find_child("CharacterInventoryPanel",true,false)
 	_check(panel != null and bool(panel.visible) and panel.get("_unit_id")=="campaign_pilot","Campaign details show actual selected pilot inventory")

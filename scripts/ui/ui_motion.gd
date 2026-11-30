@@ -127,8 +127,10 @@ static func fill_to(bar: Range, to: float, duration: float = UiTokens.T_200) -> 
 	_track(bar, tween, {}, "fill_to")
 
 
-## Beim Ziehen: etwas größer (Faktor 1,04), bleibt so, bis settle oder fly_back aufgerufen wird.
-static func lift(control: Control) -> void:
+## Beim Ziehen: etwas größer (Faktor 1,05), bleibt so, bis settle oder fly_back aufgerufen wird.
+## tilt_degrees: kleine Drehung des angehobenen Gegenstands (Paket O7, Korrektur 1: gezogene Kachel ~4°). Ausnahme von der
+## Regel "nur Position, Größe, Deckkraft": nur beim Ziehen, settle und fly_back drehen zurück auf 0.
+static func lift(control: Control, tilt_degrees: float = 0.0) -> void:
 	if control == null or not is_instance_valid(control):
 		return
 	_stop(control)
@@ -137,9 +139,12 @@ static func lift(control: Control) -> void:
 		control.set_meta(META_LIFT_REST, control.scale)
 	if _instant(control):
 		control.scale = LIFT_SCALE
+		control.rotation_degrees = tilt_degrees
 		return
-	var tween: Tween = control.create_tween()
-	tween.tween_property(control, "scale", LIFT_SCALE, UiTokens.T_100).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var tween: Tween = control.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(control, "scale", LIFT_SCALE, UiTokens.T_100)
+	if not is_zero_approx(tilt_degrees):
+		tween.tween_property(control, "rotation_degrees", tilt_degrees, UiTokens.T_100)
 	_track(control, tween, {}, "lift")
 
 
@@ -152,9 +157,12 @@ static func settle(control: Control) -> void:
 	var rest_scale: Vector2 = _take_rest_scale(control)
 	if _instant(control):
 		control.scale = rest_scale
+		control.rotation_degrees = 0.0
 		return
-	var tween: Tween = control.create_tween()
+	var tween: Tween = control.create_tween().set_parallel(true)
 	tween.tween_property(control, "scale", rest_scale, UiTokens.T_150).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if not is_zero_approx(control.rotation_degrees):
+		tween.tween_property(control, "rotation_degrees", 0.0, UiTokens.T_150)
 	_track(control, tween, {}, "settle")
 
 
@@ -167,12 +175,15 @@ static func fly_back(control: Control, to_global: Vector2) -> void:
 	var rest_scale: Vector2 = _take_rest_scale(control)
 	if _instant(control):
 		control.scale = rest_scale
+		control.rotation_degrees = 0.0
 		control.position = _local_of(control, to_global)
 		return
 	# Über "position" fliegen (nicht über global_position): die Größe ändert sich dabei, und global_position würde den Drehpunkt mitrechnen.
 	var tween: Tween = control.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(control, "position", _local_of(control, to_global), UiTokens.T_200)
 	tween.tween_property(control, "scale", rest_scale, UiTokens.T_200)
+	if not is_zero_approx(control.rotation_degrees):
+		tween.tween_property(control, "rotation_degrees", 0.0, UiTokens.T_200)
 	_track(control, tween, {}, "fly_back")
 
 

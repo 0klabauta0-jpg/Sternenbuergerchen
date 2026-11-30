@@ -2769,7 +2769,7 @@ func _ensure_character_sheet_popup() -> void:
 	var header_label := Label.new()
 	header_label.name = "PopupHeaderLabel"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	META_UI_SKIN_SCRIPT.style_header_label(header_label, 13)
+	META_UI_SKIN_SCRIPT.style_header_label(header_label, UiTokens.FONT_26)  # O7: Ueberschrift des Charakterblatts FONT_26
 	header_row.add_child(header_label)
 
 	var close_button := Button.new()
@@ -6016,6 +6016,7 @@ func _update_character_sheet() -> void:
 			"show_badge_progress": true,
 			"hide_loadout_dropdowns": true,
 			"hide_identity_overview":_singleplayer_snapshot_provider.is_valid(),
+			"o7_sections": true,  # O7: feste Abschnitte statt Klappknoepfe, keine Erklaerabsaetze
 		}
 	# Respawn (R5): Die Zeile "Respawns: n von m" gibt es nur in der Kampagne. Das Kennzeichen ist das Meta, das der Kampagnenstart
 	# an dieser Ansicht setzt (campaign_start_configuration); die Singleplayer-Bruecke gibt es auch im Skirmish.

@@ -197,11 +197,16 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 		for row: Dictionary in Array(model.get("relationship_overview_rows", [])):
 			_add_overview_relationship(relationships, row)
 		_overview_label(relationships, "RelationshipSource", "Gespeicherte Affinität · −1 bis +1", 12, true)
-	var values := _add_foldout(sheet, "values", "Werte & Zusammenhänge", bool(options.get("expand_details", false)))
-	_add_text_section(values, "WERTE:", "Gezeigt werden wirksame Profilwerte. Eigenschaften sind bereits berücksichtigt. Frühere Basiswerte und spätere Vorgaben sind nicht vollständig protokolliert.")
+	# Paket O7, Korrektur 1 (Option "o7_sections", nur das Charakterblatt der Heimatbasis): keine Erklaerabsaetze, Werte immer offen
+	# als feste Abschnitte (Ueberschrift statt Klappknopf), Herleitungen zu (ein Knopf). Ohne die Option bleibt alles wie bisher.
+	var o7: bool = bool(options.get("o7_sections", false))
+	var values := _add_foldout(sheet, "values", "Werte & Zusammenhänge", bool(options.get("expand_details", false)) or o7)
+	if not o7:
+		_add_text_section(values, "WERTE:", "Gezeigt werden wirksame Profilwerte. Eigenschaften sind bereits berücksichtigt. Frühere Basiswerte und spätere Vorgaben sind nicht vollständig protokolliert.")
 	if not String(experience_readout.effects_text).is_empty():
-		var effects := _overview_label(values, "ProfileContribution", String(experience_readout.effects_text), 13)
-		effects.tooltip_text = String(experience_readout.effects_detail)
+		if not o7:
+			var effects := _overview_label(values, "ProfileContribution", String(experience_readout.effects_text), 13)
+			effects.tooltip_text = String(experience_readout.effects_detail)
 		experience.tooltip_text += "\n\n" + String(experience_readout.effects_text) + "\n" + String(experience_readout.effects_detail)
 	var metric_columns:=HBoxContainer.new();metric_columns.add_theme_constant_override("separation",10);values.add_child(metric_columns)
 	var core_column:=VBoxContainer.new();core_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;metric_columns.add_child(core_column)
@@ -214,9 +219,27 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 	_add_value_section(behavior, "VERHALTENSPROFIL:", Array(model.get("behavior_rows", [])), profile, options)
 	var vehicles:=_add_foldout(values,"vehicles","Fahrzeuge")
 	_add_value_rows(vehicles,Array(model.get("platform_rows",[])),profile,options)
-	var why := _add_foldout(sheet, "suitability", "Alle Eignungen & genaue Herleitung", bool(options.get("expand_details", false)))
+	var why := _add_foldout(sheet, "suitability", "Alle Eignungen & genaue Herleitung", bool(options.get("expand_details", false)) and not o7)
 	_add_derivation_tree(why,model,profile,options)
-	_add_text_section(why, "ROLLE / LOADOUT:", "Die Startrolle ist gespeichert. Die aktuelle Aufgabe kommt aus der Zuteilung. Eignung ist eine Berechnung; sie ändert weder Rolle noch Aufgabe.")
+	if not o7:
+		_add_text_section(why, "ROLLE / LOADOUT:", "Die Startrolle ist gespeichert. Die aktuelle Aufgabe kommt aus der Zuteilung. Eignung ist eine Berechnung; sie ändert weder Rolle noch Aufgabe.")
+	if o7:
+		# Feste Abschnitte: Klappknoepfe der immer offenen Werte-Gruppen werden zu Ueberschriften.
+		for key: String in ["values", "core", "communication", "behavior"]:
+			var toggle: Button = sheet.find_child("CharacterSheetToggle_" + key, true, false) as Button
+			if toggle == null:
+				continue
+			toggle.visible = false
+			if key != "values":
+				continue  # Kern, Kommunikation, Verhalten tragen schon eine Abschnittsueberschrift
+			var heading := Label.new()
+			heading.name = "SectionHeading_" + key
+			heading.text = "WERTE"
+			heading.add_theme_font_override("font", UiTokens.font_heading())
+			heading.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+			heading.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+			toggle.get_parent().add_child(heading)
+			toggle.get_parent().move_child(heading, toggle.get_index())
 	var all_relationships: Array = Array(model.get("relationship_entries", []))
 	if all_relationships.size() > 2:
 		var relationship_details := _add_foldout(sheet, "relationships", "Alle %d Beziehungen" % all_relationships.size())

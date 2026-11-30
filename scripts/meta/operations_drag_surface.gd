@@ -13,6 +13,12 @@ const PREVIEW_MAX := Vector2(240, 88)
 const MARK_NAME := "DropHighlight"
 const GHOST_LAYER_NAME := "UiDragLayer"
 const GHOST_LAYER := 120
+const GAP_NAME := "DragGap"
+## Karte oben rechts neben dem Zeiger (Abstand zur Spitze) und leicht gedreht (Grad).
+const PREVIEW_OFFSET := Vector2(18, -10)
+const PREVIEW_TILT := 4.0
+const MARK_WIDTH := 2.0
+const MARK_DASH := 6.0
 
 var drag_payload: Dictionary = {}
 var accepted_type: String = ""
@@ -54,9 +60,12 @@ func begin_drag() -> bool:
 func _mark_as_source() -> void:
 	_drag_source = weakref(self)
 	_drag_origin = get_global_rect() if is_inside_tree() else Rect2()
+	# Erst im naechsten Takt: nur wenn wirklich gezogen wird (ein Pruefer kann _get_drag_data auch ohne Ziehen rufen).
+	_show_gap.call_deferred()
 
 
-## Vorschau: Halter an der Mausspitze, darin die Karte mittig unter dem Zeiger (Abheben: Schatten und lift).
+## Vorschau: Halter an der Mausspitze; die Karte steht oben rechts neben dem Zeiger (das Zielfach bleibt sichtbar),
+## Abheben = Schatten, Groesse 1,05 und ~4° Drehung (UiMotion.lift).
 func make_drag_preview() -> Control:
 	var holder := Control.new()
 	holder.name = "DragPreview"
@@ -64,41 +73,76 @@ func make_drag_preview() -> Control:
 	var card: PanelContainer = _build_card()
 	card.name = "DragCard"
 	holder.add_child(card)
-	card.position = -card.size * 0.5
-	card.tree_entered.connect(func() -> void: UiMotion.lift(card), CONNECT_ONE_SHOT)
+	card.position = PREVIEW_OFFSET - Vector2(0.0, card.size.y)
+	card.tree_entered.connect(func() -> void: UiMotion.lift(card, PREVIEW_TILT), CONNECT_ONE_SHOT)
 	return holder
 
 
-## Karte mit Bild und Namen des gezogenen Gegenstands; Groesse wie die Quelle (begrenzt).
+## Karte des gezogenen Gegenstands: Lager-Kachel in Kachelgroesse (Zeichen gross, Name klein), sonst Zeichen und Name in einer Zeile.
 func _build_card() -> PanelContainer:
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_theme_stylebox_override("panel", THEME.new_shadow_box(UiTokens.SURFACE_3, UiTokens.AMBER, 1,
-		Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4), UiTokens.RADIUS, 12, 4, 0.45))
-	var row := HBoxContainer.new()
+		Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4), UiTokens.RADIUS, 18, 8, 0.6))
+	var tile: bool = String(drag_payload.get("type", "")) in ["inventory_item", "equipped_item"] and size.x > 0.0 and absf(size.x - size.y) < 4.0
+	var row: BoxContainer = VBoxContainer.new() if tile else HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	row.add_theme_constant_override("separation", UiTokens.SPACE_4 if tile else UiTokens.SPACE_8)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(row)
 	var texture: Texture2D = _find_texture(self)
 	if texture != null:
 		var icon := TextureRect.new()
 		icon.texture = texture
-		icon.custom_minimum_size = Vector2(32, 32)
+		var edge: float = size.x * 0.5 if tile else 32.0
+		icon.custom_minimum_size = Vector2(edge, edge)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(icon)
 	var label := Label.new()
 	label.text = String(drag_payload.get("label", drag_payload.get("unit_id", drag_payload.get("fireteam_id", drag_payload.get("item_id", "")))))
-	label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_14 if tile else UiTokens.FONT_16)
 	label.add_theme_color_override("font_color", UiTokens.TEXT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.clip_text = tile
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(label)
-	var wanted: Vector2 = size.clamp(PREVIEW_MIN, PREVIEW_MAX) if size.x > 0.0 else PREVIEW_MIN
+	var wanted: Vector2 = size if tile else (size.clamp(PREVIEW_MIN, PREVIEW_MAX) if size.x > 0.0 else PREVIEW_MIN)
 	card.custom_minimum_size = wanted
 	card.size = card.get_combined_minimum_size().max(wanted)
 	return card
+
+
+## Quelle als Luecke: waehrend des Ziehens liegt ueber ihr eine leere Flaeche mit gestricheltem Rand.
+func _show_gap() -> void:
+	if not is_inside_tree() or get_node_or_null(GAP_NAME) != null or not get_viewport().gui_is_dragging():
+		return
+	var source: Object = _drag_source.get_ref() if _drag_source != null else null
+	if source != self:
+		return
+	var gap := Panel.new()
+	gap.name = GAP_NAME
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.add_theme_stylebox_override("panel", THEME.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0))
+	add_child(gap, false, Node.INTERNAL_MODE_BACK)
+	gap.position = Vector2.ZERO
+	gap.size = size
+	var dashes := UiShellDashedFrame.new()
+	gap.add_child(dashes)
+
+
+func _hide_gap() -> void:
+	var gap: Node = get_node_or_null(GAP_NAME)
+	if gap != null:
+		remove_child(gap)
+		gap.queue_free()
+
+
+## Liegt gerade die Luecke ueber der Quelle? (fuer Pruefer)
+func is_gap_shown() -> bool:
+	return get_node_or_null(GAP_NAME) != null
 
 
 static func _find_texture(node: Node) -> Texture2D:
@@ -177,9 +221,15 @@ func _show_drop_state(ok: bool) -> void:
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		# Interner Knoten hinten: wird ueber dem Inhalt gezeichnet, zaehlt nicht zu get_children() und nicht zum Layout.
 		add_child(mark, false, Node.INTERNAL_MODE_BACK)
+		# Gueltig: gestrichelter AMBER-Rand (Einrasten); ungueltig: durchgehender RED-Rand.
 		mark.draw.connect(func() -> void:
-			var color: Color = UiTokens.AMBER if get_drop_state() == "valid" else UiTokens.RED
-			mark.draw_style_box(THEME.new_box(Color(UiTokens.INK, 0.0), color, 2, Vector4.ZERO, UiTokens.RADIUS), Rect2(Vector2.ZERO, mark.size)))
+			if get_drop_state() == "valid":
+				var r := Rect2(Vector2.ONE * MARK_WIDTH * 0.5, mark.size - Vector2.ONE * MARK_WIDTH)
+				var corners: Array = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+				for index in 4:
+					mark.draw_dashed_line(corners[index], corners[(index + 1) % 4], UiTokens.AMBER, MARK_WIDTH, MARK_DASH, false)
+			else:
+				mark.draw_style_box(THEME.new_box(Color(UiTokens.INK, 0.0), UiTokens.RED, int(MARK_WIDTH), Vector4.ZERO, UiTokens.RADIUS), Rect2(Vector2.ZERO, mark.size)))
 	mark.position = Vector2.ZERO
 	mark.size = size
 	mark.queue_redraw()
@@ -200,6 +250,7 @@ func _notification(what: int) -> void:
 			_clear_drop_state()
 	elif what == NOTIFICATION_DRAG_END:
 		_clear_drop_state()
+		_hide_gap()
 		var source: Object = _drag_source.get_ref() if _drag_source != null else null
 		if source == self:
 			_drag_source = null

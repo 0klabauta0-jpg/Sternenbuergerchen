@@ -160,6 +160,16 @@ func _o7_shots() -> void:
 		_missing_shot("o7_ziehen", "keine Quelle im Basislager (%s) oder kein Fach InventorySlot_weapon_2 (%s)" % [source != null, target != null])
 	else:
 		await _shoot_dragging("o7_ziehen", source, target)
+		# Korrektur 1: dieselbe Kachel ueber dem Ruestungsfach (passt nicht -> RED).
+		var invalid: Control = presenter.find_child("InventorySlot_armor", true, false) as Control
+		source = _o7_drag_source(presenter)
+		if invalid != null and source != null:
+			await _shoot_dragging("o7_ziehen_ungueltig", source, invalid)
+	# Korrektur 1: Testaufbau Verwundung (nur im Profil dieser Aufnahme, kein Spielcode): Abschnitt VERWUNDUNG mit Restzeit im Bild.
+	var profile: Variant = Dictionary(_screen.get("_profiles_by_id")).get("campaign_leader")
+	if profile != null:
+		profile.availability_status = "wounded"
+		profile.recovery_state = {"state": "wounded", "severity": "medium", "seconds_total": 900.0, "seconds_remaining": 512.0, "source": "campaign_casualty"}
 	print("UI_DETAILS ", var_to_str(_screen.call("request_operation", "details", {"unit_id": "campaign_leader"})).replace("\n", " "))
 	for i in 12: await process_frame
 	await create_timer(0.5, true, false, true).timeout
@@ -172,6 +182,9 @@ func _o7_drag_source(presenter: Control) -> Control:
 	var box: Node = presenter.find_child("Inventory_base_homebase", true, false)
 	if box == null:
 		return null
+	var pistol: Control = box.find_child("StorageTile_pistol", true, false) as Control
+	if pistol != null and pistol.is_visible_in_tree():
+		return pistol
 	var stack: Array[Node] = [box]
 	while not stack.is_empty():
 		var node: Node = stack.pop_front()

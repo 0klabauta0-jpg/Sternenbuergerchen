@@ -92,13 +92,59 @@ func _check_entries(tag: String) -> void:
 		_check(String((drawer.get("_title_label") as Label).text) == "Leute und Material", "%s %s: Titel 'Leute und Material'" % [tag, entry])
 		_check(String(rail.call("active_id")) == entry, "%s %s: Leisteneintrag aktiv" % [tag, entry])
 		var focus: Dictionary = {"personnel": "roster", "squad": "squad", "inventory": "storage"}
-		var title: Label = (presenter.get("_columns") as Dictionary)[focus[entry]].get_meta("title_label")
-		_check(title.get_theme_color("font_color") == UiTokens.AMBER, "%s %s: Ueberschrift der passenden Spalte ist amber" % [tag, entry])
+		var amber_titles := 0
+		var lines_on: Array = []
+		for key: String in ["roster", "squad", "equipment", "storage"]:
+			var column: Control = (presenter.get("_columns") as Dictionary)[key]
+			amber_titles += int((column.get_meta("title_label") as Label).get_theme_color("font_color") == UiTokens.AMBER)
+			if (column.get_meta("focus_line") as ColorRect).color == UiTokens.AMBER:
+				lines_on.append(key)
+		_check(amber_titles == 0, "%s %s: keine Spaltenueberschrift ist amber" % [tag, entry])
+		_check(lines_on == [focus[entry]], "%s %s: nur die passende Spalte traegt den AMBER-Strich (%s)" % [tag, entry, str(lines_on)])
+		var marked: Array = []
+		for id: String in rail.call("entry_ids"):
+			var box: StyleBox = (rail.call("entry_button", id) as Button).get_theme_stylebox("normal")
+			if box is StyleBoxFlat and (box as StyleBoxFlat).border_color == UiTokens.AMBER:
+				marked.append(id)
+		_check(marked == [entry], "%s %s: genau ein Leisteneintrag ist markiert (%s)" % [tag, entry, str(marked)])
+		_check_raster("%s %s" % [tag, entry])
 		_check_columns("%s %s" % [tag, entry], Rect2(Vector2.ZERO, root.get_visible_rect().size))
 	var names_ok := true
 	for pair: Array in [["personnel", "Navigate_personnel"], ["squad", "Navigate_squad"], ["inventory", "BaseAction_inventory"]]:
 		names_ok = names_ok and presenter.find_child(String(pair[1]), true, false) == rail.call("entry_button", pair[0])
 	_check(names_ok, "%s: Knotennamen der Leisteneintraege bleiben" % tag)
+
+
+## Lager als Raster: quadratische Faecher, leere Faecher sichtbar, Schiffsfracht auch als Raster, Belegung in der Kopfzeile.
+func _check_raster(tag: String) -> void:
+	var base: Control = _base_box()
+	var grid: GridContainer = base.find_child("StorageGrid", true, false) as GridContainer if base != null else null
+	_check(grid != null and grid.columns >= 3, "%s: Basislager ist ein Raster (%d Spalten)" % [tag, grid.columns if grid != null else 0])
+	if grid == null:
+		return
+	var squares := true
+	var empties := 0
+	var tiles := 0
+	for cell: Control in grid.get_children():
+		squares = squares and absf(cell.size.x - cell.size.y) <= 1.0
+		empties += int(cell.name.begins_with("EmptyCell"))
+		tiles += int(cell.name.begins_with("StorageTile_"))
+	_check(squares and tiles > 0 and empties > 0, "%s: Faecher quadratisch, belegte (%d) und leere (%d) sichtbar" % [tag, tiles, empties])
+	var amount: Label = grid.find_child("TileAmount", true, false) as Label
+	_check(amount != null and amount.get_theme_font_size("font_size") >= UiTokens.FONT_16, "%s: Menge gross in der Kachel" % tag)
+	var ship: Control = null
+	for node in presenter.find_children("Inventory_craft_*", "", true, false):
+		if (node as Control).is_visible_in_tree():
+			ship = node
+	_check(ship == null or ship.find_child("StorageGrid", true, false) != null, "%s: Schiffsfracht ebenfalls als Raster" % tag)
+	var header_ok := false
+	for label in base.find_children("*", "Label", true, false):
+		header_ok = header_ok or (label as Label).text.begins_with("Basislager · ") and (label as Label).text.contains(" / ")
+	_check(header_ok, "%s: Kopfzeile 'Basislager · n / m'" % tag)
+	var small := 0
+	for label in (presenter.get("_columns") as Dictionary).storage.find_children("*", "Label", true, false):
+		small += int((label as Label).is_visible_in_tree() and not (label as Label).text.is_empty() and (label as Label).get_theme_font_size("font_size") < UiTokens.FONT_14)
+	_check(small == 0, "%s: keine Schrift unter 14 im Lager (%d)" % [tag, small])
 
 
 func _check_columns(tag: String, view: Rect2) -> void:
@@ -299,6 +345,10 @@ func _check_fly_back() -> void:
 	_check(preview_card != null and preview_card.get_theme_stylebox("panel") is StyleBoxFlat and (preview_card.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size > 0, "Vorschau ist eine Karte mit Schatten")
 	await create_timer(UiTokens.T_100 + 0.1).timeout
 	_check(preview_card != null and preview_card.scale.is_equal_approx(UiMotion.LIFT_SCALE), "Vorschau ist angehoben (scale %s)" % str(preview_card.scale if preview_card != null else Vector2.ZERO))
+	_check(preview_card != null and absf(preview_card.rotation_degrees - 4.0) < 0.5, "Vorschau leicht gedreht (~4°)")
+	_check(preview_card != null and preview_card.size.is_equal_approx(source.size), "gezogene Kachel hat Kachelgroesse (%s / %s)" % [str(preview_card.size if preview_card != null else Vector2.ZERO), str(source.size)])
+	_check(preview_card != null and preview_card.position.x > 0.0 and preview_card.position.y + preview_card.size.y <= 0.0, "Vorschau steht oben rechts neben dem Zeiger")
+	_check(bool(source.call("is_gap_shown")), "Quelle zeigt eine gestrichelte Luecke")
 	var fits: bool = ITEMS.compatible(String(payload.get("item_id", "")), "weapon_2")
 	_slot("weapon_2").call("_can_drop_data", Vector2(4, 4), payload)
 	_check(String(_slot("weapon_2").call("get_drop_state")) == ("valid" if fits else "invalid"), "Sekundaer zeigt %s beim Darueberziehen" % ("AMBER" if fits else "RED"))
@@ -311,6 +361,7 @@ func _check_fly_back() -> void:
 	_check(not root.gui_is_dragging(), "Ziehen ist beendet")
 	_check(DRAG.flights_started == started + 1, "Ablage ins Leere startet den Rueckflug")
 	_check(String(_slot("armor").call("get_drop_state")) == "", "Markierung nach dem Ziehen entfernt")
+	_check(not bool(source.call("is_gap_shown")), "Luecke nach dem Ziehen entfernt")
 	var layer: Node = root.get_node_or_null("UiDragLayer")
 	var ghost: Control = layer.get_node_or_null("DragGhost") as Control if layer != null else null
 	_check(ghost != null, "Abbild fliegt zurueck")
@@ -405,6 +456,18 @@ func _check_double_click_and_escape() -> void:
 		await _settle(10)
 	_check(_sheet_open() and String(screen.get("_focused_unit_id")) == LEADER, "Doppelklick in der Personalliste oeffnet das Charakterblatt")
 	var popup: Control = screen.get_node("CharacterSheetPopup")
+	await _settle(3)
+	var scrim: Control = presenter.find_child("CharacterSheetScrim", true, false) as Control
+	_check(scrim != null and scrim.is_visible_in_tree() and scrim.get_global_rect().encloses(drawer.call("panel").get_global_rect()), "Blatt dunkelt den Streifen darunter ab (kein Anschnitt)")
+	var inventory_column: Control = popup.find_child("CharacterInventoryScroll", true, false) as Control
+	_check(inventory_column != null and not inventory_column.visible, "Blatt zeigt im Streifen kein zweites Lager mit Faechern")
+	var header: Label = popup.find_child("PopupHeaderLabel", true, false) as Label
+	_check(header != null and header.get_theme_font_size("font_size") == UiTokens.FONT_26, "Ueberschrift des Blatts FONT_26")
+	var toggles := 0
+	for key: String in ["values", "core", "communication", "behavior"]:
+		var toggle: Control = popup.find_child("CharacterSheetToggle_" + key, true, false) as Control
+		toggles += int(toggle != null and toggle.is_visible_in_tree())
+	_check(toggles == 0, "Werte als feste Abschnitte ohne Klappknoepfe (%d sichtbar)" % toggles)
 	var dots: Control = popup.find_child("ReadOnlyMetricBar_accuracy", true, false) as Control
 	_check(dots != null and dots.has_method("filled_count") and dots.is_visible_in_tree(), "Kernwert als Punkte gezeichnet (Treffsicherheit)")
 	var numbers := 0

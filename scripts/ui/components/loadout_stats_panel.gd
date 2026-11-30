@@ -11,7 +11,7 @@ extends VBoxContainer
 const RESOLVER_SCRIPT: GDScript = preload("res://scripts/command/loadout_modifier_resolver.gd")
 const WEAPONS: GDScript = preload("res://scripts/core/weapon_data.gd")
 const ITEMS: GDScript = preload("res://scripts/mission/inventory_transfer_contract.gd")
-const BAR_HEIGHT: float = 6.0
+const BAR_HEIGHT: float = 10.0
 const ZONES: Array = [["near", "nah"], ["mid", "mittel"], ["far", "fern"]]
 
 
@@ -19,7 +19,7 @@ const ZONES: Array = [["near", "nah"], ["mid", "mittel"], ["far", "fern"]]
 class StatBar extends Control:
 	var parts: Array = []
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 6)
+		custom_minimum_size = Vector2(0, 10)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_PASS
@@ -154,6 +154,8 @@ func _add_weapon(key: String, slot_label: String, weapon_id: String) -> void:
 		bar.name = "ZoneBar_" + zone_id
 		var modifier: float = float(Dictionary(weapon.get("range_band_hit_modifier", {})).get(zone_id, 0.0))
 		var share: float = clampf(base + modifier, 0.0, 1.0) if in_reach else 0.0
+		# Wert am Ende der Beschriftung (Korrektur 1): "nah 50 %" bzw. "fern: zu weit".
+		label.text = "%s %d %%" % [String(zone[1]), roundi(share * 100.0)] if in_reach else "%s: zu weit" % String(zone[1])
 		bar.set_parts([[share, UiTokens.TEAL]])
 		var end_text: String = "bis %d Felder" % int(bounds[zone_id][1]) if int(bounds[zone_id][1]) > 0 else "über %d Felder" % start
 		if in_reach:
