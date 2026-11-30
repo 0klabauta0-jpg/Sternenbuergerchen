@@ -270,6 +270,25 @@ func _test_services() -> void:
 	close_button.pressed.emit()
 	terminal.call("_input", _escape_event())
 	check(closes[0] == 2, "Eigenständig: Schließen und Esc senden close_requested (%d)" % closes[0])
+	# Ortsbesuch-Terminal: breiter als das alte 330er-Panel, mittig, überdeckt die rechte Spalte (Kampagnenkarte, Funk) nicht
+	for stage_size: Vector2 in STAGE_SIZES:
+		root.size = Vector2i(stage_size)
+		root.content_scale_size = Vector2i(stage_size)
+		_stage.size = stage_size
+		services.call("fit_to_viewport")
+		for i in 4:
+			await process_frame
+		var rect: Rect2 = services.get_global_rect()
+		check(rect.size.x >= 500.0, "Ortsbesuch-Terminal bei %dx%d: mindestens 500 px breit (%.0f)" % [int(stage_size.x), int(stage_size.y), rect.size.x])
+		check(rect.end.x <= stage_size.x - 352.0, "Ortsbesuch-Terminal bei %dx%d: rechte Spalte (352 px) bleibt frei (Ende %.0f)" % [int(stage_size.x), int(stage_size.y), rect.end.x])
+		check(rect.position.y >= 32.0 and rect.end.y <= stage_size.y - 100.0, "Ortsbesuch-Terminal bei %dx%d: unter der Kopfzeile, über dem Band (%.0f bis %.0f)" % [int(stage_size.x), int(stage_size.y), rect.position.y, rect.end.y])
+		var scroll_node: ScrollContainer = terminal.call("scroll")
+		check(scroll_node.size.y >= 240.0, "Ortsbesuch-Terminal bei %dx%d: Inhaltsbereich mindestens 240 px hoch (%.0f)" % [int(stage_size.x), int(stage_size.y), scroll_node.size.y])
+	root.size = Vector2i(1920, 1080)
+	root.content_scale_size = Vector2i(1920, 1080)
+	# Kein Außenrand am Terminal
+	var frame: StyleBoxFlat = terminal.get_theme_stylebox("panel") as StyleBoxFlat
+	check(frame != null and frame.border_width_left == 0 and frame.border_width_top == 0 and frame.border_width_right == 0 and frame.border_width_bottom == 0, "Terminal: kein eigener Außenrand")
 	# Eingebettet (Fenster des Rahmens): kein eigenes Schließen, Esc gehört dem Fenster
 	services.set_standalone(false)
 	await process_frame
@@ -287,6 +306,43 @@ func _test_services() -> void:
 	for section_name: String in ["workshop", "data"]:
 		services.call("set_section", section_name)
 		await process_frame
-		check(not back.visible and not (footer as Control).visible, "Abschnitt %s: keine leere Fußzeile" % section_name)
+		check(not back.visible and not refuel.is_visible_in_tree(), "Abschnitt %s: weder Zur Heimatbasis noch Auftanken" % section_name)
+		var section_amber: Array[String] = []
+		for node: Node in services.find_children("*", "Button", true, false):
+			var section_button: Button = node as Button
+			if section_button.is_visible_in_tree() and section_button.get_theme_stylebox("normal") is StyleBoxFlat \
+					and (section_button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == UiTokens.AMBER:
+				section_amber.append(String(section_button.name))
+		var action: Button = services.find_child("TerminalAction", true, false)
+		check(action != null, "Abschnitt %s: Hauptaktion der Fußzeile vorhanden" % section_name)
+		if action != null and action.is_visible_in_tree():
+			check(section_amber == ["TerminalAction"], "Abschnitt %s: genau ein Hauptknopf in der Fußzeile %s" % [section_name, str(section_amber)])
+			check(not action.text.is_empty(), "Abschnitt %s: Hauptaktion hat Text (%s)" % [section_name, action.text])
+			if action.disabled:
+				var note: Label = services.find_child("TerminalLockNote", true, false)
+				check(note != null and note.visible and note.text.begins_with("Gesperrt:"), "Abschnitt %s: gesperrte Aktion nennt den Grund als Text" % section_name)
+		else:
+			check(section_amber.is_empty(), "Abschnitt %s: ohne Karte kein Hauptknopf %s" % [section_name, str(section_amber)])
+	# Karten der Werkstatt: wählbar (Klick), gewählte Karte mit amberfarbenem Rand
+	services.call("set_section", "workshop")
+	await process_frame
+	var visible_cards: Array[Control] = []
+	for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
+		if (entry.card as Control).visible:
+			visible_cards.append(entry.card as Control)
+	check(visible_cards.size() >= 2, "Werkstatt: mindestens zwei Karten sichtbar (%d)" % visible_cards.size())
+	if visible_cards.size() >= 2:
+		var second: Control = visible_cards[1]
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		second.gui_input.emit(click)
+		await process_frame
+		var edge: StyleBoxFlat = second.get_theme_stylebox("panel") as StyleBoxFlat
+		var other: StyleBoxFlat = visible_cards[0].get_theme_stylebox("panel") as StyleBoxFlat
+		check(edge != null and edge.border_color == UiTokens.AMBER, "Werkstatt: gewählte Karte hat Rand in AMBER")
+		check(other != null and other.border_width_left == 0, "Werkstatt: nicht gewählte Karte ohne Rand")
+		for card: Control in visible_cards:
+			check(card.size.y >= 259.0, "Werkstatt: Karte mindestens 260 px hoch (%.0f)" % card.size.y)
 	services.queue_free()
 	await process_frame

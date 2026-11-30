@@ -46,7 +46,7 @@ func _init() -> void:
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	names.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(names)
-	_title = style_label(Label.new(), UiTokens.FONT_20, false, true)
+	_title = style_label(Label.new(), UiTokens.FONT_26, false, true)
 	_title.name = "TerminalTitle"
 	_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_title.clip_text = true
@@ -74,6 +74,7 @@ func _init() -> void:
 	_scroll.custom_minimum_size = SCROLL_MIN
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	style_scrollbar(_scroll)
 	column.add_child(_scroll)
 	_content = VBoxContainer.new()
 	_content.name = "TerminalContent"
@@ -188,24 +189,53 @@ func _input(event: InputEvent) -> void:
 static func style_label(label: Label, font_size: int = UiTokens.FONT_16, muted: bool = false, heading: bool = false) -> Label:
 	label.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD) if heading else UiTokens.font_body(UiTokens.WEIGHT_REGULAR))
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", Color(UiTokens.TERMINAL_TEXT, 0.72) if muted else UiTokens.TERMINAL_TEXT)
+	label.add_theme_color_override("font_color", Color(UiTokens.TERMINAL_TEXT, 0.7) if muted else UiTokens.TERMINAL_TEXT)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
 
-## Abschnittsueberschrift im Inhaltsbereich (Barlow Condensed, FONT_16).
+## Abschnittsueberschrift im Inhaltsbereich: Barlow Condensed, FONT_20, volle Schrift, ohne Rand (ein Knopf hat Rand, sie nicht).
 static func section_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
-	style_label(label, UiTokens.FONT_16, true, true)
+	style_label(label, UiTokens.FONT_20, false, true)
 	return label
+
+
+## Schmaler Rollbalken im Terminalstil (Laufbahn leer, Griff gedaempft, beim Ueberfahren heller).
+static func style_scrollbar(scroll: ScrollContainer) -> void:
+	var bar: VScrollBar = scroll.get_v_scroll_bar()
+	bar.custom_minimum_size.x = UiTokens.SPACE_8
+	bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+	bar.add_theme_stylebox_override("scroll_focus", StyleBoxEmpty.new())
+	bar.add_theme_stylebox_override("grabber", TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.35), Color(UiTokens.TERMINAL_TEXT, 0.0), 0, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+	bar.add_theme_stylebox_override("grabber_highlight", TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.6), Color(UiTokens.TERMINAL_TEXT, 0.0), 0, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+	bar.add_theme_stylebox_override("grabber_pressed", TUI.new_box(UiTokens.TERMINAL_TEXT, Color(UiTokens.TERMINAL_TEXT, 0.0), 0, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+
+
+## Zwei kleine Pfeile (hoch, runter) fuer das Zahlenfeld, in TERMINAL_TEXT gezeichnet (statt der Standardpfeile).
+static var _updown_icon: ImageTexture = null
+
+static func updown_icon() -> ImageTexture:
+	if _updown_icon != null:
+		return _updown_icon
+	var image := Image.create(12, 18, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	var ink: Color = UiTokens.TERMINAL_TEXT
+	for step in 4:
+		# Oben: Spitze nach oben, y waechst nach unten; unten: Spitze nach unten.
+		for x in range(5 - step, 7 + step):
+			image.set_pixel(x, 1 + step, ink)
+			image.set_pixel(x, 16 - step, ink)
+	_updown_icon = ImageTexture.create_from_image(image)
+	return _updown_icon
 
 
 ## Knopf im Terminal. Normal: heller Terminalgrund mit Rand; primary = der eine amberfarbene Hauptknopf (Schrift INK).
 ## Ueberfahren heller, gedrueckt dunkler mit 3 px oberem Rand, gesperrt gedaempft. Kein Leuchten, kein Verlauf.
 static func style_button(button: Button, primary: bool = false) -> void:
 	var margin := Vector4(UiTokens.SPACE_12, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)
-	var edge := Color(UiTokens.TERMINAL_TEXT, 0.5)
+	var edge := Color(UiTokens.TERMINAL_TEXT, 0.35)
 	var normal: StyleBoxFlat
 	var hover: StyleBoxFlat
 	var pressed: StyleBoxFlat
@@ -214,16 +244,17 @@ static func style_button(button: Button, primary: bool = false) -> void:
 		hover = TUI.new_box(UiTokens.AMBER.lightened(0.12), UiTokens.AMBER, 1, margin)
 		pressed = TUI.new_box(UiTokens.AMBER.darkened(0.15), UiTokens.AMBER, 1, margin)
 	else:
-		normal = TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.10), edge, 1, margin)
-		hover = TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.22), UiTokens.TERMINAL_TEXT, 1, margin)
-		pressed = TUI.new_box(UiTokens.TERMINAL_BG, UiTokens.TERMINAL_TEXT, 1, margin)
+		# Flaechen neutral (heller Grund aus TEXT), nicht gruen eingefaerbt; nur Schrift und Rand tragen TERMINAL_TEXT.
+		normal = TUI.new_box(Color(UiTokens.TEXT, 0.06), edge, 1, margin)
+		hover = TUI.new_box(Color(UiTokens.TEXT, 0.12), Color(UiTokens.TERMINAL_TEXT, 0.7), 1, margin)
+		pressed = TUI.new_box(UiTokens.TERMINAL_BG, Color(UiTokens.TERMINAL_TEXT, 0.7), 1, margin)
 	pressed.border_width_top = 3
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("hover_pressed", pressed)
-	button.add_theme_stylebox_override("disabled", TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.04), Color(UiTokens.TERMINAL_TEXT, 0.2), 1, margin))
+	button.add_theme_stylebox_override("disabled", TUI.new_box(Color(UiTokens.TEXT, 0.03), Color(UiTokens.TERMINAL_TEXT, 0.2), 1, margin))
 	button.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
 	button.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 	var ink: Color = UiTokens.INK if primary else UiTokens.TERMINAL_TEXT
@@ -233,25 +264,40 @@ static func style_button(button: Button, primary: bool = false) -> void:
 	button.custom_minimum_size.y = UiTokens.H_PRIMARY if primary else UiTokens.H_NORMAL
 
 
-## Karte im Terminal (nur Grund, keine Linie: nicht anklickbar).
-static func style_card(card: PanelContainer) -> void:
-	card.add_theme_stylebox_override("panel", TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.07), Color(UiTokens.TERMINAL_TEXT, 0.0), 0,
-		Vector4(UiTokens.SPACE_12, UiTokens.SPACE_12, UiTokens.SPACE_12, UiTokens.SPACE_12)))
+## Karte im Terminal: nur Grund (neutral, nicht gruen), kein Rand. selected = amberfarbener Rand (Auswahl).
+static func style_card(card: PanelContainer, selected: bool = false) -> void:
+	var margin := Vector4(UiTokens.SPACE_12, UiTokens.SPACE_12, UiTokens.SPACE_12, UiTokens.SPACE_12)
+	if selected:
+		card.add_theme_stylebox_override("panel", TUI.new_box(Color(UiTokens.TEXT, 0.06), UiTokens.AMBER, 2, margin))
+	else:
+		card.add_theme_stylebox_override("panel", TUI.new_box(Color(UiTokens.TEXT, 0.05), Color(UiTokens.TEXT, 0.0), 0, margin))
 
 
 ## Eingabefeld und Auswahl: wie ein Knopf (anklickbar = Rand).
 static func style_field(control: Control) -> void:
 	var margin := Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4)
 	if control is OptionButton:
-		style_button(control as Button)
-		(control as Button).alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var option := control as OptionButton
+		style_button(option)
+		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		# Eigener Pfeil nach unten (Zeichen aus ui_icons), in der Farbe der Schrift.
+		var arrow: Texture2D = load("res://Assets/curated/ui_icons/pfeil_unten.svg") as Texture2D
+		if arrow != null:
+			option.add_theme_icon_override("arrow", arrow)
+			option.add_theme_constant_override("modulate_arrow", 1)
+		var popup: PopupMenu = option.get_popup()
+		popup.add_theme_stylebox_override("panel", TUI.new_box(UiTokens.TERMINAL_BG, Color(UiTokens.TERMINAL_TEXT, 0.35), 1, Vector4(4, 4, 4, 4)))
+		popup.add_theme_stylebox_override("hover", TUI.new_box(Color(UiTokens.TEXT, 0.12), Color(UiTokens.TERMINAL_TEXT, 0.0), 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4)))
+		for color_name: String in ["font_color", "font_hover_color", "font_focus_color", "font_accelerator_color"]:
+			popup.add_theme_color_override(color_name, UiTokens.TERMINAL_TEXT)
+		popup.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		return
 	var edit: LineEdit = control as LineEdit
 	if edit == null:
 		return
-	edit.add_theme_stylebox_override("normal", TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.06), Color(UiTokens.TERMINAL_TEXT, 0.5), 1, margin))
-	edit.add_theme_stylebox_override("focus", TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.10), UiTokens.TERMINAL_TEXT, 1, margin))
-	edit.add_theme_stylebox_override("read_only", TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.04), Color(UiTokens.TERMINAL_TEXT, 0.2), 1, margin))
+	edit.add_theme_stylebox_override("normal", TUI.new_box(Color(UiTokens.TEXT, 0.06), Color(UiTokens.TERMINAL_TEXT, 0.35), 1, margin))
+	edit.add_theme_stylebox_override("focus", TUI.new_box(Color(UiTokens.TEXT, 0.10), Color(UiTokens.TERMINAL_TEXT, 0.7), 1, margin))
+	edit.add_theme_stylebox_override("read_only", TUI.new_box(Color(UiTokens.TEXT, 0.03), Color(UiTokens.TERMINAL_TEXT, 0.2), 1, margin))
 	edit.add_theme_font_override("font", UiTokens.font_body(UiTokens.WEIGHT_MEDIUM))
 	edit.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 	edit.add_theme_color_override("font_color", UiTokens.TERMINAL_TEXT)

@@ -130,6 +130,8 @@ func _o12_shots() -> void:
 	var visit: Control = load("res://scripts/meta/singleplayer_services_presenter.gd").new()
 	parent_host.add_child(visit)
 	visit.call("configure", Callable(self, "_o12_visit_snapshot"), Callable(_runtime, "request_operation"))
+	# Seit O12 ist die Ortsbesuch-Versorgung ein eigenstaendiges Terminal (wie im Spiel, meta_layer_flow).
+	if visit.has_method("set_standalone"): visit.call("set_standalone", true)
 	visit.show()
 	var fit := func() -> void:
 		visit.call("refresh")
