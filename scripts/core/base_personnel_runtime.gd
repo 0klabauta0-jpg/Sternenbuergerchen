@@ -1874,7 +1874,10 @@ func assign_gunner(craft_id:String,unit_id:String)->Dictionary:
 	if _gunner_seat_count(craft_id)<=0:return _gunner_reject("no_gunner_seat","Dieses Schiff hat keinen Turmschützenplatz.")
 	if unit_id==_gunner_pilot_id(craft_id):return _gunner_reject("pilot_seat","Der Pilot sitzt im Pilotplatz.")
 	var payload:Variant=_gunner_payload_ids(craft_id)
-	if payload!=null and not PackedStringArray(payload).has(unit_id):return _gunner_reject("not_in_payload","Die Person steht nicht im Schiff.")
+	# Auch wer gerade in einer Einstiegsgruppe zu genau diesem Schiff unterwegs ist (Ziehen von aussen auf den Turmplatz, Flugdeck O8):
+	# die Wahl gilt sofort; Anzeige und Speicherstand zeigen den Sitz erst, wenn die Person im Payload steht (wie vor RF-S1).
+	var boarding_here:bool=_board_groups.has(craft_id) and Array(_board_groups[craft_id].get("ids",[])).has(unit_id)
+	if payload!=null and not PackedStringArray(payload).has(unit_id) and not boarding_here:return _gunner_reject("not_in_payload","Die Person steht nicht im Schiff.")
 	for other in _gunner_by_craft:
 		if other!=craft_id and _gunner_by_craft[other]==unit_id:return _gunner_reject("gunner_elsewhere","Die Person ist schon Turmschütze eines anderen Schiffs.")
 	var current:String=String(_gunner_by_craft.get(craft_id,""))
