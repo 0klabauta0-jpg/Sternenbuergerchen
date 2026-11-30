@@ -28,6 +28,25 @@ Die Befunde aus dem Review des Main `cbc63dc49` beheben oder messen: Multiplayer
 | M2 Autosave | `RF_M2_AUTOSAVE_2026_11_30.md` | `task/rf-m2-autosave-20261130` | Subagent I (Sonnet, mittel) | in Arbeit | offen |
 | M2b Autosave-Einstellung (Zusatz Björn 30.11.) | `RF_M2B_AUTOSAVE_EINSTELLUNG_2026_11_30.md` | (wie M2, danach) | Subagent I | in Arbeit | offen |
 
+## Integrationskandidat
+Branch `task/reviewfixes-20261130`. Läufe auf dem integrierten Stand (isoliertes Profil je Skript, gemeinsame Sperre), getrennt von den Arbeitszweig-Läufen der Pakete:
+
+**Runde 1 · HEAD 4d7521567 (S1, S2, B1, P2, M1) · 30.11.2026 17:10–17:19**
+| Verifier | Ergebnis |
+|---|---|
+| gunner_owner_rf_s1 | 21/0 |
+| gunner_checkpoint_20261128 | 23/0 |
+| transport_pilot_choice_20261130 | 24/0 |
+| transport_checkpoint | 66/0 |
+| pilot_choice_continue_20261130 | 66/0 |
+| pilot_aboard_save_20261128 | 53/0 |
+| side_job_report_b1 | 40/0 |
+| side_jobs_rewards | 99/0 |
+| connectivity_cold_tick_probe | 37/0 |
+| hex_movement | PASS |
+| native_navigation_main | 668/0 |
+| shared_team_multimap_enet | 113/0 |
+
 ## Pflichtnachweis Zustandsbesitz (Übergabe an den Controller-Task)
 | Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlässt den Missionscontroller? | Verbleibender Zugriff | Nachweis |
 |---|---|---|---|---|---|
