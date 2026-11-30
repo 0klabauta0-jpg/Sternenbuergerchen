@@ -6,10 +6,11 @@ extends RefCounted
 ## Name         action_type   Ereignis     Datei (Kenney, res://Assets/used/audio/kenney_all_in_one/ui/)
 ## Klick        click         ui_click     ui_click_soft_01.ogg
 ## Ablegen      switch        ui_switch    ui_switch_soft_01.ogg
-## Bestätigen   confirm       ui_confirm   ui_confirm_01.ogg
-## Abgelehnt    reject        ui_cancel    ui_cancel_back_01.ogg
-## Meldung      hover         ui_hover     ui_hover_soft_01.ogg   (einziger freier Ton; Zuordnung offen, siehe Bericht O3)
-## Alarm        warning       ui_warning   ui_warning_error_01.ogg
+## Bestätigen   confirm       ui_confirm   ui_click_soft_01.ogg          (wie Klick, Auswahl Björn 30.11.2026)
+## Abgelehnt    reject        ui_cancel    ui_cancel_back_01_fein.ogg
+## Meldung      hover         ui_hover     ui_notify_bong_01_fein.ogg
+## Alarm        warning       ui_warning   ui_warning_error_05_fein.ogg
+## Die Dateien und Lautstärken stehen in data/audio_sfx_catalog.json (Auswahl: docs/reports/ui_toene_werkbank_20261130.html).
 
 const KLICK: String = "klick"
 const ABLEGEN: String = "ablegen"
