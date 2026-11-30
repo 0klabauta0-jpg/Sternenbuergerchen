@@ -187,7 +187,8 @@ func _first_transition(view: Node, focus: Vector2, rep: int) -> Dictionary:
 	var checksum := _overview_checksum(view)
 	print("RF_P3_ZOOM pruefsumme_uebersicht=%s" % checksum)
 	var prof: Dictionary = view.call("get_load_profile")
-	print("RF_P3_ZOOM profil overview_wait_ms=%.1f overview_finish_ms=%.1f" % [float(prof.get("overview_wait_usec", 0)) / 1000.0, float(prof.get("overview_finish_usec", 0)) / 1000.0])
+	print("RF_P3_ZOOM profil overview_wait_ms=%.1f overview_finish_ms=%.1f uebernahme_ms=%.1f uebernahme_bilder=%d uebernahme_max_ms=%.2f" % [float(prof.get("overview_wait_usec", 0)) / 1000.0,
+		float(prof.get("overview_finish_usec", 0)) / 1000.0, float(prof.get("overview_adopt_usec", 0)) / 1000.0, int(prof.get("overview_adopt_frames", 0)), float(prof.get("overview_adopt_max_usec", 0)) / 1000.0])
 	return {"first_max": first.max, "steady_p95": steady.p95, "checksum": checksum}
 
 

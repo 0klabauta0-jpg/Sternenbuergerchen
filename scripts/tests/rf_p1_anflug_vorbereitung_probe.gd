@@ -43,6 +43,9 @@ func _run() -> void:
 
 
 func _one(rep: int) -> Dictionary:
+	# Freigaben der vorigen Wiederholung (Ansicht, Karte) liegen ausserhalb der Messung.
+	for i in 10:
+		await process_frame
 	var approach_t0 := Time.get_ticks_usec()
 	var frames_all: Array = []
 	var frames_parse: Array = []

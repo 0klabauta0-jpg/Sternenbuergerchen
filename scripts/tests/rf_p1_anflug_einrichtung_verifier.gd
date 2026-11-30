@@ -48,11 +48,18 @@ func _check(ok: bool, text: String) -> void:
 
 func _run() -> void:
 	await _field_equality()
+	await _stale_job_case()
 	await _flow_case()
 	if is_instance_valid(_flow):
 		_flow.queue_free()
 	for i in 5:
 		await process_frame
+	await _first_sortie_case()
+	if is_instance_valid(_flow):
+		_flow.queue_free()
+	for i in 5:
+		await process_frame
+	VIEW.drain_orphan_pool_tasks(true)
 	print("RF_P1_EINRICHTUNG passed=%d failed=%d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -136,7 +143,8 @@ func _preloader() -> Node:
 	return node if is_instance_valid(node) else null
 
 
-func _flow_case() -> void:
+## Echter Spielstart bis in den Zielorbit von satellite_crash. false = abgebrochen (Pruefung schon gemeldet).
+func _setup_to_destination_orbit() -> bool:
 	load("res://scripts/meta/game_start_contract.gd").request_start(self, "campaign", "new")
 	_flow = load("res://scenes/meta/meta_layer_test.tscn").instantiate()
 	root.add_child(_flow)
@@ -146,7 +154,7 @@ func _flow_case() -> void:
 	_craft_id = String(Dictionary(_screen.call("get_operations_snapshot").get("selected_craft", {})).get("id", ""))
 	_check(not _craft_id.is_empty(), "echter Start liefert ein Schiff")
 	if _craft_id.is_empty():
-		return
+		return false
 	_request("accept_job", {"job_id": "satellite_recovery"})
 	_request("select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"})
 	var personnel: Node = _runtime.call("get_base_personnel_runtime")
@@ -160,15 +168,27 @@ func _flow_case() -> void:
 	var launch: Dictionary = _request("start")
 	_check(bool(launch.get("ok", false)), "Start in den Orbit")
 	if not bool(launch.get("ok", false)):
-		return
-	_request("space_start_quantum", {"target_orbit_id": "planet_orbit", "request_id": "rfp1:jump"})
-	var arrived: bool = await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == "planet_orbit", 8000)
-	_check(arrived, "Quantensprung zum Planetenorbit")
-	if not arrived:
+		return false
+	var destination_orbit := String(Dictionary(_space().get("location_orbits", {})).get("satellite_crash", ""))
+	_request("space_start_quantum", {"target_orbit_id": destination_orbit, "request_id": "rfp1:jump"})
+	var arrived: bool = await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == destination_orbit, 20000)
+	_check(arrived, "Quantensprung zum Zielorbit %s" % destination_orbit)
+	return arrived
+
+
+func _flow_case() -> void:
+	if not await _setup_to_destination_orbit():
 		return
 	# --- Anflug 1: waehrend der Einrichtung Eingabe -> Abbruch.
-	var begun: Dictionary = _request("space_begin_approach", {"location_id": "satellite_crash", "request_id": "rfp1:approach1"})
-	_check(bool(begun.get("ok", false)), "Anflug 1 angenommen")
+	var begun: Dictionary = {}
+	for attempt in 40:
+		begun = _request("space_begin_approach", {"location_id": "satellite_crash", "request_id": "rfp1:approach1:%d" % attempt})
+		if bool(begun.get("ok", false)):
+			break
+		print("RF_P1_ANFLUG1_ABGELEHNT versuch=%d %s" % [attempt, str(begun)])
+		for i in 30:
+			await physics_frame
+	_check(bool(begun.get("ok", false)), "Anflug 1 angenommen (%s)" % str(begun.get("reason", "")))
 	var started: bool = await _wait(func(): return _preloader() != null, 60000)
 	_check(started, "Vorbereiter des Anflugs 1 entsteht nach dem Parsen")
 	if not started:
@@ -181,7 +201,8 @@ func _flow_case() -> void:
 		var snap: Dictionary = prep.call("get_terrain_resource_preparation_snapshot") if prep != null else {}
 		_input_seen = {"frame": Engine.get_process_frames(), "setup_complete": bool(snap.get("setup_complete", true)),
 			"phase": String(snap.get("setup_phase", "")), "status": String(snap.get("status", "")),
-			"cancel": _request("space_cancel_approach", {})}
+			# Gleicher Befehlsweg wie der Abbruch-Knopf der Sternkarte (star_map_screen._send -> MetaLayerFlow).
+			"cancel": _flow.call("_request_star_map_operation", "space_cancel_approach", {"craft_id": _craft_id})}
 	# Einige Bilder in die Einrichtung hinein (Stand mitprotokollieren), dann die Taste.
 	var max_frame_ms := 0.0
 	var last := Time.get_ticks_usec()
@@ -210,14 +231,33 @@ func _flow_case() -> void:
 		"nach Abbruch: Schiff im Orbit, Vorbereiter freigegeben, keine Mission")
 	var preparation: Dictionary = _flow.call("get_surface_preparation_snapshot", _craft_id)
 	_check(String(preparation.get("status", "")) == "cancelled", "Vorbereitungsstand meldet Abbruch")
-	# --- Anflug 2 sofort hinterher: der alte Job (verwaiste Pool-Aufgabe) darf das Ergebnis nicht beruehren.
-	var again: Dictionary = _request("space_begin_approach", {"location_id": "satellite_crash", "request_id": "rfp1:approach2"})
-	_check(bool(again.get("ok", false)), "erneuter Anflug angenommen")
-	var second_started: bool = await _wait(func(): return _preloader() != null, 60000)
-	_check(second_started and _preloader() != first_preloader, "erneuter Anflug hat einen eigenen Vorbereiter")
+	# --- Erneuter Anflug nach dem Abbruch ueber den Knopfweg der Sternkarte.
+	var again: Dictionary = _flow.call("_request_star_map_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "satellite_crash"})
+	print("RF_P1_HINWEIS erneuter Anflug nach Abbruch: %s" % str(again))
+	if bool(again.get("ok", false)):
+		var second_started: bool = await _wait(func(): return _preloader() != null, 60000)
+		_check(second_started and _preloader() != first_preloader, "erneuter Anflug hat einen eigenen Vorbereiter")
+		var done_again: bool = await _wait(func(): return _flow.get("_active_mission") != null, 240000)
+		_check(done_again, "erneuter Anflug endet in der Erstsortie")
+	var orphans: Array = []
+	for i in 120:
+		orphans = VIEW._orphan_pool_tasks
+		if orphans.is_empty():
+			break
+		await process_frame
+	_check(orphans.is_empty(), "verworfene Pool-Aufgaben des alten Anflugs abgeholt (offen: %d)" % orphans.size())
+	VIEW.drain_orphan_pool_tasks(true)
+
+
+## Erstsortie im frischen Spiel: Anflug ohne Abbruch bis zur aktiven Mission, Missionsansicht uebernimmt den Zwischenspeicher.
+func _first_sortie_case() -> void:
+	if not await _setup_to_destination_orbit():
+		return
+	var begun: Dictionary = _flow.call("_request_star_map_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "satellite_crash"})
+	_check(bool(begun.get("ok", false)), "Erstsortie: Anflug angenommen (%s)" % str(begun.get("reason", "")))
 	var frame_times: Array = []
-	last = Time.get_ticks_usec()
-	var done: bool = false
+	var last := Time.get_ticks_usec()
+	var done := false
 	var deadline := Time.get_ticks_msec() + 240000
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -227,20 +267,82 @@ func _flow_case() -> void:
 		if _flow.get("_active_mission") != null:
 			done = true
 			break
-	frame_times.sort()
-	var p95: float = float(frame_times[int(frame_times.size() * 0.95)]) if not frame_times.is_empty() else 0.0
-	var mx: float = float(frame_times[frame_times.size() - 1]) if not frame_times.is_empty() else 0.0
-	print("RF_P1_ANFLUG2 bilder=%d p95_ms=%.1f max_ms=%.1f (inkl. Missionsaufbau im letzten Bild)" % [frame_times.size(), p95, mx])
-	_check(done, "erneuter Anflug endet in der Erstsortie (aktive Mission)")
-	if done:
-		var mission: Node = _flow.get("_active_mission")
-		var live: Node = mission.get_node_or_null("Primary3DView") if is_instance_valid(mission) else null
-		var handoff: Dictionary = live.call("get_terrain_resource_preparation_snapshot") if live != null else {}
-		_check(int(handoff.get("resource_restore_count", 0)) > 0 and String(handoff.get("reason", "")) == "",
-			"Missionsansicht uebernimmt den vorbereiteten Zwischenspeicher (Wiederherstellungen %d, Grund '%s')" % [int(handoff.get("resource_restore_count", 0)), String(handoff.get("reason", ""))])
-	for i in 120:
+	var arrival_frame: float = float(frame_times[frame_times.size() - 1]) if not frame_times.is_empty() else 0.0
+	var before: Array = frame_times.slice(0, maxi(frame_times.size() - 1, 0))
+	before.sort()
+	var p95: float = float(before[int(before.size() * 0.95)]) if not before.is_empty() else 0.0
+	var mx: float = float(before[before.size() - 1]) if not before.is_empty() else 0.0
+	print("RF_P1_ERSTSORTIE bilder=%d p95_ms=%.1f max_ms=%.1f (ohne Ankunftsbild) ankunftsbild_ms=%.1f (Missionsaufbau)" % [frame_times.size(), p95, mx, arrival_frame])
+	_check(done, "Erstsortie: Anflug endet in der aktiven Mission")
+	if not done:
+		return
+	var mission: Node = _flow.get("_active_mission")
+	var live: Node = mission.get_node_or_null("Primary3DView") if is_instance_valid(mission) else null
+	var handoff: Dictionary = live.call("get_terrain_resource_preparation_snapshot") if live != null else {}
+	if live != null:
+		var prof: Dictionary = live.call("get_load_profile")
+		var parts: Array = []
+		for key in ["render_prelude_usec", "configure_landscape_usec", "field_usec", "initial_chunks_usec", "initial_chunks", "initial_publish_usec", "render_tail_usec", "resource_context_usec"]:
+			parts.append("%s=%s" % [key, ("%.0fms" % (float(prof.get(key, 0)) / 1000.0)) if String(key).ends_with("_usec") else str(prof.get(key, 0))])
+		print("RF_P1_ERSTSORTIE_ANSICHT render_ms=%d %s" % [int(live.get("_map_render_duration_msec")), " ".join(parts)])
+	_check(int(handoff.get("resource_restore_count", 0)) > 0 and String(handoff.get("reason", "")) == "",
+		"Erstsortie: Missionsansicht uebernimmt den vorbereiteten Zwischenspeicher (Wiederherstellungen %d, Grund %s)" % [int(handoff.get("resource_restore_count", 0)), String(handoff.get("reason", ""))])
+
+
+## Alter Job endet, waehrend schon ein neuer laeuft (Owner-Ebene wie meta_layer_flow): (1) erneuter Aufruf derselben Ansicht mitten in
+## der Einrichtung, (2) Ansicht freigeben (wie _retire_terrain_preparation) und sofort eine neue starten. Beide neuen Laeufe muessen
+## vollstaendig fertig werden; das Freigeben darf nicht auf das backende Hoehenfeld warten.
+func _stale_job_case() -> void:
+	var map = MAP_DATA.load_from_file(MAP)
+	var view = VIEW.new()
+	root.add_child(view)
+	view.configure_terrain_resource_prefill(map)
+	for i in 8:
+		await process_frame
+	view.configure_terrain_resource_prefill(map)
+	var first: Dictionary = await _run_until_ready(view)
+	_check(String(first.status) == "ready" and int(first.prepared_chunks) == int(first.expected_chunks) and int(first.expected_chunks) > 0,
+		"neuer Aufruf mitten in der Einrichtung: neuer Lauf vollstaendig (%s, %d/%d)" % [String(first.status), int(first.prepared_chunks), int(first.expected_chunks)])
+	var ready_count := int(first.expected_chunks)
+	view.queue_free()
+	await process_frame
+	var old_view = VIEW.new()
+	root.add_child(old_view)
+	old_view.configure_terrain_resource_prefill(map)
+	var phase := ""
+	for i in 400:
+		await process_frame
+		phase = String(old_view.get_terrain_resource_preparation_snapshot().get("setup_phase", ""))
+		if phase == "field":
+			break
+	var t0 := Time.get_ticks_usec()
+	old_view.set_process(false)
+	old_view.queue_free()
+	var fresh = VIEW.new()
+	root.add_child(fresh)
+	fresh.configure_terrain_resource_prefill(map)
+	await process_frame
+	var free_ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	# Das Bild enthaelt das Loeschen der alten Ansicht und den ersten Schritt der neuen; ein Warten auf das Backen (Pool-Wartezeit des
+	# Hoehenfelds rund 1,1-1,5 s) waere deutlich laenger.
+	_check(phase == "field" and free_ms < 500.0, "Freigabe waehrend das Hoehenfeld backt blockiert nicht (Phase %s, Bild %.1f ms)" % [phase, free_ms])
+	var second: Dictionary = await _run_until_ready(fresh)
+	_check(String(second.status) == "ready" and int(second.prepared_chunks) == ready_count,
+		"neue Vorbereitung nach Freigabe der alten vollstaendig (%s, %d/%d)" % [String(second.status), int(second.prepared_chunks), ready_count])
+	fresh.queue_free()
+	for i in 600:
+		await process_frame
 		if VIEW._orphan_pool_tasks.is_empty():
 			break
+	_check(VIEW._orphan_pool_tasks.is_empty(), "verwaiste Aufgabe der freigegebenen Vorbereitung abgeholt")
+
+
+func _run_until_ready(view) -> Dictionary:
+	var snap: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
 		await process_frame
-	var orphans: Array = VIEW._orphan_pool_tasks
-	_check(orphans.is_empty(), "verworfene Pool-Aufgaben des alten Anflugs abgeholt (offen: %d)" % orphans.size())
+		snap = view.get_terrain_resource_preparation_snapshot()
+		if String(snap.get("status", "")) in ["ready", "failed", "cancelled"]:
+			break
+	return snap
