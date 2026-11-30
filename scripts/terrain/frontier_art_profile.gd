@@ -625,8 +625,9 @@ static func shadow_distance_for_size(size: float, previous: float) -> float:
 	var lowered := _shadow_distance_stage(size / SHADOW_DISTANCE_SHRINK_MARGIN)
 	return minf(previous, lowered)
 
-func configure_surface_blend(tiles: Array, axis_q: Vector2, axis_r: Vector2) -> void:
-	_blend=load("res://scripts/terrain/terrain_surface_blend.gd").build(tiles)
+## prebuilt: Ergebnis von terrain_surface_blend.build(tiles), wenn schon im Pool gerechnet (Reviewfix P1, Kartenvorbereitung).
+func configure_surface_blend(tiles: Array, axis_q: Vector2, axis_r: Vector2, prebuilt = null) -> void:
+	_blend=prebuilt if prebuilt is Dictionary else load("res://scripts/terrain/terrain_surface_blend.gd").build(tiles)
 	if _blend.is_empty(): return
 	var sand_cells := 0
 	for tile in tiles:

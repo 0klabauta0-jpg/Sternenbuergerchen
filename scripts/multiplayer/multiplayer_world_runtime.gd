@@ -46,7 +46,7 @@ func start_world(assignments: Dictionary, primary_path: String) -> bool:
 	if multiplayer.is_server():
 		if _entries.is_empty():
 			var session_manifest: Dictionary = _session.call("get_session_snapshot").get("map_manifest", {})
-			var manifest: Dictionary = MANIFEST.build_manifest_for_map(primary_path, String(session_manifest.get("scenario_file_path", "")))
+			var manifest: Dictionary = MANIFEST.build_manifest_for_map(primary_path, String(session_manifest.get("scenario_file_path", "")), "", true)
 			if not _context_matches_manifest(context, manifest): return false
 			var entry: Dictionary = {"id": epoch, "context": context, "manifest": MANIFEST.normalize_manifest(manifest), "teams": _all_teams(), "finished": false}
 			_entries[epoch] = entry
@@ -61,7 +61,7 @@ func start_world(assignments: Dictionary, primary_path: String) -> bool:
 func open_location(map_path: String, allowed_teams: PackedStringArray = PackedStringArray()) -> Dictionary:
 	if not multiplayer.is_server() or _epoch.is_empty(): return {"ok":false, "reason":"host_required"}
 	if not _known_map_paths.has(map_path): return {"ok":false, "reason":"unknown_product_map"}
-	var manifest: Dictionary = MANIFEST.build_manifest_for_map(map_path)
+	var manifest: Dictionary = MANIFEST.build_manifest_for_map(map_path, "", "", true)
 	if not bool(manifest.get("valid", false)): return {"ok":false, "reason":"invalid_map_manifest"}
 	for entry: Dictionary in _entries.values():
 		if not entry.finished and entry.manifest.map_hash == manifest.map_hash:
@@ -361,7 +361,7 @@ func _valid_entry(entry: Dictionary) -> bool:
 	return _peer_allowed(entry, multiplayer.get_unique_id())
 
 func _context_matches_manifest(context: Dictionary, manifest: Dictionary) -> bool:
-	if not bool(MANIFEST.verify_manifest(manifest).get("valid", false)): return false
+	if not bool(MANIFEST.verify_identity(manifest).get("valid", false)): return false
 	for key: Variant in context:
 		if key not in ["schema", "runtime_token", "map_id", "map_hash", "scenario_hash"] or not context[key] is String: return false
 	var token: String = String(context.get("runtime_token", ""))

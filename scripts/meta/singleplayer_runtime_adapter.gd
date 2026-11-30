@@ -21,8 +21,6 @@ class HexCheckpointReadContext extends Node:
 		get: return definitions
 	var pilots: Dictionary = {}
 	var payload_teams: Dictionary = {}
-	## Turmschuetze je Schiff aus dem gespeicherten Transportzeugnis (Feld "gunner", fehlt in alten Staenden).
-	var gunners: Dictionary = {}
 	var member_reader: Control
 	func is_campaign_start() -> bool: return true
 	func _find_homebase_aircraft_definition(id: String) -> Dictionary:
@@ -33,7 +31,6 @@ class HexCheckpointReadContext extends Node:
 	func get_space_travel_snapshot(id: String = "") -> Dictionary:
 		return {"phase":"grounded"} if id.is_empty() or _aircraft_location_by_craft.has(id) else {}
 	func _get_assigned_pilot_id(id: String) -> String: return String(pilots.get(id, ""))
-	func get_checkpoint_gunner_id(id: String) -> String: return String(gunners.get(id, ""))
 	func _get_homebase_direct_payload_fireteam_ids_for_craft_raw(id: String) -> PackedStringArray:
 		return PackedStringArray(payload_teams.get(id, []))
 	func _get_member_unit_ids_for_fireteam(id: String) -> PackedStringArray:
@@ -61,7 +58,6 @@ static func preflight_campaign_hex_checkpoint(flow: Node, payload: Dictionary) -
 		candidate._aircraft_location_by_craft[id] = String(ship.get("location", "homebase"))
 	for id in payload.hex_tactical.transport:
 		candidate.payload_teams[id] = Dictionary(payload.hex_tactical.transport[id].teams).keys()
-		if String(payload.hex_tactical.transport[id].get("gunner", "")) != "": candidate.gunners[id] = String(payload.hex_tactical.transport[id].gunner)
 	candidate.member_reader = load("res://scripts/meta/homebase_screen.gd").new()
 	candidate.member_reader.set("_fireteam_definitions", Array(payload.craft.get("fireteam_definitions", [])).duplicate(true))
 	candidate.set_meta("campaign_pad2_built", bool(payload.campaign.get("progress", {}).get("second_pad_built", false)))
@@ -105,6 +101,9 @@ static func preflight_campaign_hex_checkpoint(flow: Node, payload: Dictionary) -
 	simulation.set_physics_process(false)
 	adapter.sync_crafts()
 	base._refresh_home_craft_blockers()
+	# Turmschuetzensitz (Feld "gunner", fehlt in alten Staenden) beim Owner der Wegwerf-Basis wiederherstellen.
+	for gunner_craft_id in payload.hex_tactical.transport:
+		base.call("restore_checkpoint_gunner", String(gunner_craft_id), String(payload.hex_tactical.transport[gunner_craft_id].get("gunner", "")))
 	var result: Dictionary
 	if not simulation.has_method("prepare_hex_checkpoint_restore"):
 		result = {"ok":false,"reason":"hex_checkpoint_api_unavailable"}
@@ -352,8 +351,8 @@ func _restore_campaign_hex_checkpoint(checkpoint: Dictionary) -> Dictionary:
 	# Turmschuetzenplatz (additives Feld "gunner", fehlt in alten Staenden): erst jetzt, wenn die Trupps im Schiff stehen.
 	for gunner_craft_id in state.transport:
 		var saved_gunner: String = String(Dictionary(state.transport[gunner_craft_id]).get("gunner", ""))
-		if not saved_gunner.is_empty() and _screen.has_method("restore_checkpoint_gunner"):
-			_screen.call("restore_checkpoint_gunner", String(gunner_craft_id), saved_gunner)
+		if _base_personnel != null:
+			_base_personnel.call("restore_checkpoint_gunner", String(gunner_craft_id), saved_gunner)
 	var prepared: Dictionary = _simulation.call("prepare_hex_checkpoint_restore", state)
 	if not prepared.get("ok", false): return prepared
 	var checked: Dictionary = _simulation.call("validate_prepared_hex_checkpoint_restore", prepared.prepared)
@@ -1543,29 +1542,12 @@ func record_mission_result(result: Dictionary, authoritative_mission_identity: D
 		if bool(receipt.get("side", false)) and bool(reward_result.get("ok", false)) and not bool(reward_result.get("already_rewarded", false)):
 			result["side_job_message"] = _side_job_message(receipt, reward_result)
 
-## Nebenauftraege (N1): "Nebenauftrag erledigt: +100 Cr · Leichte Rüstung · 1 neue Person · Ruf Templer +5" (+ "Lager voll – <Name> liegt bereit").
+## Nebenauftraege (N1): Meldung fuer die Auswertung. Der Text kommt aus dem BUCHUNGSERGEBNIS der Versorgung (side_items_booked / side_items_pending),
+## nicht aus der versprochenen Menge; Formatter und Namen liegen im Versorgungsstand (SUPPLY.side_job_message).
 func _side_job_message(receipt: Dictionary, reward_result: Dictionary) -> String:
-	var reward: Dictionary = Dictionary(receipt.get("reward", {}))
 	var labels: Dictionary = load("res://scripts/ui/components/personnel_inventory_panel.gd").LABELS
-	var parts: PackedStringArray = []
-	if int(reward.get("credits", 0)) > 0: parts.append("+%d Cr" % int(reward.credits))
-	for entry_variant: Variant in Array(reward.get("items", [])):
-		if typeof(entry_variant) != TYPE_DICTIONARY: continue
-		var entry: Dictionary = entry_variant
-		var label := String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", ""))))
-		parts.append(label if int(entry.get("quantity", 1)) <= 1 else "%d× %s" % [int(entry.quantity), label])
-	var recruits := int(reward.get("recruits", 0))
-	if recruits == 1: parts.append("1 neue Person")
-	elif recruits > 1: parts.append("%d neue Personen" % recruits)
 	var factions: Dictionary = Dictionary(_campaign.get_campaign_snapshot().get("factions", {})) if _campaign != null else {}
-	var gains: Dictionary = Dictionary(reward.get("reputation", {}))
-	for faction: Variant in gains:
-		if int(gains[faction]) == 0: continue
-		parts.append("Ruf %s %s%d" % [String(factions.get(String(faction), faction)), "+" if int(gains[faction]) > 0 else "−", absi(int(gains[faction]))])
-	for entry_variant: Variant in Array(reward_result.get("side_items_pending", [])):
-		var entry: Dictionary = Dictionary(entry_variant)
-		parts.append("Lager voll – %s liegt bereit" % String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", "")))))
-	return "Nebenauftrag erledigt: " + " · ".join(parts)
+	return SUPPLY.side_job_message(receipt, reward_result, labels, factions)
 
 ## Interaction runtime states of the live mission of this craft ({} when the mission is already gone).
 func _completed_interaction_states(craft_id: String) -> Dictionary:
@@ -2575,15 +2557,14 @@ func _settle_side_recruits() -> Array:
 		for index in range(1, count + 1):
 			var unit_id := "%s_%d_%d" % [String(receipt.get("job_id", "")), number, index]  # Auftragskennung beginnt mit "side_"
 			if known.has(unit_id): continue
-			if _admit_side_recruit(unit_id, number + index):
+			if _admit_side_recruit(unit_id, SUPPLY.side_recruit_name(String(receipt.get("job_id", "")), number, index)):
 				created.append(unit_id)
 	return created
 
 ## Eine Person fuer die Basis anlegen (Weg des Polisa-Anwerbens ohne Stationsaufenthalt: Profil, Kader, Ausruestung, volles Fach).
-func _admit_side_recruit(unit_id: String, name_seed: int) -> bool:
-	var names: Array = ["Jonas Falk", "Mara Voss", "Teo Brandt", "Lena Krüger", "Ilja Roth", "Nora Henning", "Bruno Keller", "Sana Vogt"]
+func _admit_side_recruit(unit_id: String, display_name: String) -> bool:
 	var profile: Dictionary = load("res://scripts/meta/campaign_start_configuration.gd").new()._initial_roster()[0].duplicate(true)
-	profile.merge({"unit_id": unit_id, "display_name": String(names[name_seed % names.size()]), "fireteam_id": "", "armor": "light", "armor_id": "light", "weapon_1": "pistol", "weapon_1_id": "pistol", "weapon_2": "none", "weapon_2_id": "none"}, true)
+	profile.merge({"unit_id": unit_id, "display_name": display_name, "fireteam_id": "", "armor": "light", "armor_id": "light", "weapon_1": "pistol", "weapon_1_id": "pistol", "weapon_2": "none", "weapon_2_id": "none"}, true)
 	var registered: Dictionary = _flow.call("register_campaign_recruit", profile)
 	if not bool(registered.get("ok", false)): return false
 	_supply.configure_inventory([unit_id], [], true)

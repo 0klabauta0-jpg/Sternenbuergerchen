@@ -277,7 +277,7 @@ func is_mission_peer_authenticated(peer_id: int) -> bool:
 
 
 func _create_multiplayer_runtime_context() -> Dictionary:
-	var verification: Dictionary = MAP_MANIFEST_SCRIPT.call("verify_manifest", _host_map_manifest)
+	var verification: Dictionary = MAP_MANIFEST_SCRIPT.call("verify_identity", _host_map_manifest)
 	if not bool(verification.get("valid", false)):
 		return {} # Legacy starts without a manifest do not acquire a fabricated identity.
 	var manifest: Dictionary = verification["manifest"]
@@ -308,7 +308,7 @@ func _is_valid_runtime_context_for_manifest(value: Variant, raw_manifest: Dictio
 	var token: String = context.get("runtime_token", "")
 	if token.length() != 32 or not token.is_valid_hex_number(false):
 		return false
-	var verification: Dictionary = MAP_MANIFEST_SCRIPT.call("verify_manifest", raw_manifest)
+	var verification: Dictionary = MAP_MANIFEST_SCRIPT.call("verify_identity", raw_manifest)
 	if not bool(verification.get("valid", false)):
 		return false
 	var manifest: Dictionary = verification["manifest"]
@@ -492,9 +492,12 @@ func set_peer_ready_for_test(peer_id: int, ready: bool) -> void:
 func set_host_map_manifest(manifest: Dictionary) -> Dictionary:
 	if _has_received_host_map_manifest and not _is_authority_session():
 		return _map_transfer_state.duplicate(true)
-	var verification: Dictionary = Dictionary(MAP_MANIFEST_SCRIPT.call("verify_manifest", manifest))
+	var verification: Dictionary = Dictionary(MAP_MANIFEST_SCRIPT.call("verify_identity", manifest))
 	if bool(verification.get("valid", false)):
-		_host_map_manifest = Dictionary(verification.get("manifest", {})).duplicate(true)
+		var verified: Dictionary = Dictionary(verification.get("manifest", {}))
+		if verified == _host_map_manifest and String(_map_transfer_state.get("state", "")) == "host_manifest_ready":
+			return _map_transfer_state.duplicate(true) # unchanged offer: no new snapshot
+		_host_map_manifest = verified.duplicate(true)
 		_map_transfer_state = {
 			"state": "host_manifest_ready",
 			"requires_consent": false,
@@ -975,7 +978,7 @@ func _apply_incoming_host_map_manifest(value: Variant) -> void:
 		return
 	var manifest: Dictionary = Dictionary(value) if typeof(value) == TYPE_DICTIONARY else {}
 	# Validate the raw offer before normalization can remove unsafe path components.
-	var verification: Dictionary = Dictionary(MAP_MANIFEST_SCRIPT.call("verify_manifest", manifest))
+	var verification: Dictionary = Dictionary(MAP_MANIFEST_SCRIPT.call("verify_identity", manifest))
 	if not bool(verification.get("valid", false)):
 		_host_map_manifest = Dictionary(verification.get("manifest", {})).duplicate(true)
 		_map_transfer_state = {"state": "invalid_manifest", "requires_consent": false, "can_start_client": false, "errors": PackedStringArray(verification.get("errors", PackedStringArray()))}
@@ -997,7 +1000,7 @@ func _apply_incoming_host_map_manifest(value: Variant) -> void:
 func _is_stale_client_map_manifest(manifest: Dictionary) -> bool:
 	if not _has_received_host_map_manifest:
 		return false
-	var verification: Dictionary = Dictionary(MAP_MANIFEST_SCRIPT.call("verify_manifest", manifest))
+	var verification: Dictionary = Dictionary(MAP_MANIFEST_SCRIPT.call("verify_identity", manifest))
 	return not bool(verification.get("valid", false)) or Dictionary(verification.get("manifest", {})) != _host_map_manifest
 
 

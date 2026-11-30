@@ -94,7 +94,7 @@ func _settle(view: Node, zoom: float, focus: Vector2) -> Dictionary:
 		if view.has_method("get_kulisse_debug_snapshot"):
 			var ksnap: Dictionary = view.call("get_kulisse_debug_snapshot")
 			lod_busy = lod_busy or (bool(ksnap.get("active", false)) and (int(ksnap.get("ring_pending", 0)) > 0 or not bool(ksnap.get("nodes_built", true))))
-		if pending.is_empty() and key == last_key and not lod_busy:
+		if pending.is_empty() and key == last_key and not lod_busy and not _overview_pending(view):
 			stable += 1
 		else:
 			stable = 0
@@ -244,3 +244,10 @@ func _run() -> void:
 		await process_frame
 	print("MEASURE_DONE")
 	quit(0)
+
+
+## Reviewfix P3 (30.11.): die Uebersicht wird ueber mehrere Bilder uebernommen; beim Einschwingen auf sie warten (Obergrenze =
+## SETTLE_FRAMES_MAX), damit wie vor P3 die fertige Uebersicht gemessen/aufgenommen wird.
+func _overview_pending(view: Node) -> bool:
+	return view.has_method("_regional_overview_requested") and bool(view.call("_regional_overview_requested")) \
+		and bool(view.get("_landscape_active")) and not bool(view.get("_landscape_overview_built"))

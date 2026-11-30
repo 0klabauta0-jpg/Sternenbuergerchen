@@ -1381,6 +1381,25 @@ var _terrain_resource_restore_count := 0
 var _terrain_resource_handoff_pending := false
 var _terrain_resource_memory_before := 0
 var _terrain_resource_memory_peak := 0
+## Reviewfix P1 (30.11.2026): die Einrichtung der Ganzkarten-Vorbereitung (render_map im Vorbereitungsmodus) laeuft in Schritten,
+## je Bild ein Schritt (_process sendet _prefill_setup_tick). Reine Datenrechnung (Hoehenfeld backen, Pruefsumme der Felder, Splat-Maske,
+## Landmarkenplan) laeuft im WorkerThreadPool auf den Feldern der vorbereiteten Karte, die bis zur Uebergabe allein dem Anflug gehoert;
+## Szenenknoten, Materialien, Texturen und die Veroeffentlichung bleiben im Hauptfaden. Eine neue Generation (neuer Aufruf, Abbruch,
+## Freigabe der Ansicht) beendet laufende Schritte ohne Ergebnis; ihre Pool-Aufgaben werden ohne Warten verwaist abgeholt.
+signal _prefill_setup_tick
+var _prefill_setup_pending := false
+var _prefill_setup_phase := ""
+var _prefill_generation := 0
+## Laufende Pool-Aufgaben der Einrichtung: Aufgaben-ID -> Ablage {"r": Ergebnis}.
+var _prefill_pool_jobs: Dictionary = {}
+## Ergebnisse fuer _configure_landscape/_setup_kulisse/_begin_terrain_resource_context (nur waehrend einer Einrichtung gefuellt).
+var _prefill_results: Dictionary = {}
+## Reviewfix P1b: Ergebnisse der Einrichtung, die am Ende in den Zwischenspeicher fuer die empfangende Missionsansicht gelegt werden
+## (Feld-Pruefsumme, Hoehenfeld, Landmarkenplan, Splat-Maske).
+var _prefill_handoff: Dictionary = {}
+## Pool-Aufgaben verworfener Einrichtungen: von irgendeiner Ansicht spaeter ohne Warten abgeholt (jede Aufgabe des Pools muss einmal
+## abgewartet werden; ein Abbruch oder neuer Anflug soll den Hauptfaden nicht blockieren).
+static var _orphan_pool_tasks: Array = []
 var _regional_surface_profiles: Dictionary = {}
 var _regional_loading_label: Label
 var _regional_chunk_build_count: int = 0
@@ -1459,8 +1478,13 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _orphan_pool_tasks.is_empty():
+		_collect_orphan_pool_tasks()
 	if _terrain_resource_prefill_only:
-		_process_terrain_resource_prefill()
+		if _prefill_setup_pending:
+			_prefill_setup_tick.emit()
+		else:
+			_process_terrain_resource_prefill()
 		return
 	var profile_enabled: bool = _runtime_frame_timing_debug_enabled
 	var frame_started_usec: int = Time.get_ticks_usec() if profile_enabled else 0
@@ -1484,6 +1508,8 @@ func _process(delta: float) -> void:
 		_update_landscape_command_grid(delta)
 		_update_kulisse()
 		_landscape_start_overview_job()
+		if not _landscape_overview_built and _regional_overview_requested():
+			_landscape_overview_pump()
 	var prof_t2 := Time.get_ticks_usec()
 	_load_profile_add("frame_chunks_usec", prof_t1 - prof_t0)
 	_load_profile_add("frame_kulisse_usec", prof_t2 - prof_t1)
@@ -1839,6 +1865,14 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		_order_dynamic_visual_signature = ""
 		_fire_sector_los_cache.clear()
 		_fire_sector_los_cache_signature = ""
+	var prefill_gen := _prefill_generation if _terrain_resource_prefill_only and _prefill_setup_pending else -1
+	if prefill_gen >= 0:
+		var stepped: bool = await _prefill_step(prefill_gen, "kopf")
+		if not stepped:
+			return
+	else:
+		_take_prepared_view_data()
+	_prof_step_usec = Time.get_ticks_usec()
 	_read_map_transform()
 	_configure_arid_pebble_exclusions()
 	_homebase_rock_heights.clear()
@@ -1855,7 +1889,19 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		for formation: Dictionary in rules.formations():
 			_homebase_rock_heights[formation.center] = rules.visual_height_at(formation.center)
 			for side: Vector2i in formation.sides: _homebase_rock_heights[side] = rules.visual_height_at(side)
+	_prof_step("render_head_usec")
+	var blend_task := -1
+	if prefill_gen >= 0 and _frontier_art_enabled and _terrain_map_data != null:
+		blend_task = _prefill_pool_begin(Callable(load("res://scripts/terrain/terrain_surface_blend.gd"), "build").bind(Array(_terrain_map_data.call("get_tiles"))))
+	if prefill_gen >= 0:
+		var stepped: bool = await _prefill_step(prefill_gen, "knoten")
+		if not stepped:
+			return
+		_prof_step_usec = Time.get_ticks_usec()
 	_ensure_nodes()
+	if prefill_gen >= 0 and _subviewport != null:
+		# Versteckte Vorbereitung zeichnet nie (vorher setzte configure_terrain_resource_prefill das nach dem synchronen Aufbau).
+		_subviewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if initial_focus is Vector2:
 		_focus_grid_position = _world_to_grid_float(initial_focus)
 		if is_finite(initial_camera_size) and initial_camera_size > 0.0:
@@ -1867,11 +1913,48 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		_frontier_art_profile.road_paint_strength = 0.14 if _built_road_deck_applies() else 1.0
 		var q_axis := _grid_to_3d_position(Vector2(1,0),0)
 		var r_axis := _grid_to_3d_position(Vector2(0,1),0)
-		_frontier_art_profile.configure_surface_blend(Array(_terrain_map_data.call("get_tiles")),Vector2(q_axis.x,q_axis.z),Vector2(r_axis.x,r_axis.z))
+		var prebuilt_blend = null
+		if blend_task >= 0:
+			_prof_step("render_surface_blend_usec")
+			var taken: Dictionary = await _prefill_pool_take(blend_task, prefill_gen, "oberflaeche")
+			if not taken.ok:
+				return
+			prebuilt_blend = taken.value
+			_prefill_handoff["blend"] = prebuilt_blend
+			_prof_step_usec = Time.get_ticks_usec()
+		elif _prefill_results.has("blend"):
+			prebuilt_blend = _prefill_results["blend"]
+		_frontier_art_profile.configure_surface_blend(Array(_terrain_map_data.call("get_tiles")),Vector2(q_axis.x,q_axis.z),Vector2(r_axis.x,r_axis.z),prebuilt_blend)
+	_prof_step("render_surface_blend_usec")
+	if prefill_gen >= 0:
+		var stepped: bool = await _prefill_step(prefill_gen, "layout")
+		if not stepped:
+			return
+		_prof_step_usec = Time.get_ticks_usec()
 	_sync_authored_visual_layout()
+	_prof_step("render_authored_layout_usec")
+	if prefill_gen >= 0:
+		var stepped: bool = await _prefill_step(prefill_gen, "ausstattung")
+		if not stepped:
+			return
+		_prof_step_usec = Time.get_ticks_usec()
 	_sync_place_reference_dressing()
+	_prof_step("render_place_dressing_usec")
+	if prefill_gen >= 0:
+		var stepped: bool = await _prefill_step(prefill_gen, "deck")
+		if not stepped:
+			return
+		_prof_step_usec = Time.get_ticks_usec()
 	_configure_visual_deck_lift(_collect_raised_pad_specs())
 	_index_authored_rock_surfaces()
+	_prof_step("render_deck_lift_usec")
+	if prefill_gen >= 0:
+		_prefill_start_data_jobs()
+	if prefill_gen >= 0:
+		var stepped: bool = await _prefill_step(prefill_gen, "leeren")
+		if not stepped:
+			return
+		_prof_step_usec = Time.get_ticks_usec()
 	_clear_children(_map_root)
 	_hex_grid_parents.clear()
 	_hex_grid_dirty_chunks.clear()
@@ -1900,6 +1983,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_regional_retained_chunks.clear()
 	_regional_chunk_build_count = 0
 	_regional_overview_root = null
+	_landscape_overview_built = false
 	_landscape_discard_all_prep()
 	_landscape_active = false
 	_landscape_field = null
@@ -1999,6 +2083,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	if _terrain_map_data == null:
 		_map_render_duration_msec = Time.get_ticks_msec() - render_started_at_msec
 		_is_rendering_map = false
+		_prefill_setup_pending = false
 		return
 
 	var tiles: Array = Array(_terrain_map_data.call("get_tiles"))
@@ -2009,8 +2094,16 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	var detail_bounds: Array = Array(_terrain_map_data.get_place_presentation().get("cliff_detail_bounds", []))
 	if detail_bounds.size() == 4:
 		_cliff_detail_bounds = Rect2(float(detail_bounds[0]), float(detail_bounds[1]), float(detail_bounds[2]) - float(detail_bounds[0]), float(detail_bounds[3]) - float(detail_bounds[1]))
+	_prof_step_usec = Time.get_ticks_usec()
 	_rebuild_render_tile_index(tiles)
+	_prof_step("render_tile_index_usec")
+	if prefill_gen >= 0:
+		var stepped: bool = await _prefill_step(prefill_gen, "felder")
+		if not stepped:
+			return
+		_prof_step_usec = Time.get_ticks_usec()
 	_sync_built_road_deck(tiles)
+	_prof_step("render_road_deck_usec")
 	if _uses_hex_grid() and _regional_height_step > 0.0 and not is_instance_valid(_authored_visual_layout_root):
 		_visual_streaming_active = true
 		for tile in tiles:
@@ -2018,12 +2111,32 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			if not _regional_tiles_by_chunk.has(chunk):
 				_regional_tiles_by_chunk[chunk] = []
 			_regional_tiles_by_chunk[chunk].append(tile)
+		_prof_step("render_chunk_partition_usec")
+		if prefill_gen >= 0:
+			# Reviewfix P1: auf die Pool-Rechnungen warten (je Bild nur abfragen), dann ihre Ergebnisse im Hauptfaden uebernehmen.
+			var collected: bool = await _prefill_collect_data_jobs(prefill_gen)
+			if not collected:
+				return
 		var prof_t0 := Time.get_ticks_usec()
 		_configure_landscape(tiles)
 		_load_profile_add("configure_landscape_usec", Time.get_ticks_usec() - prof_t0)
-		if _terrain_resource_cache != null and not _begin_terrain_resource_context(tiles):
+		if prefill_gen >= 0:
+			var stepped: bool = await _prefill_step(prefill_gen, "kontext")
+			if not stepped:
+				return
+			_prof_step_usec = Time.get_ticks_usec()
+		_prof_step_usec = Time.get_ticks_usec()
+		var context_ok: bool = _terrain_resource_cache == null or _begin_terrain_resource_context(tiles, String(_prefill_results.get("digest", "")))
+		_prefill_results.clear()
+		if not context_ok:
 			_is_rendering_map = false
+			_prefill_setup_pending = false
 			return
+		_prof_step("resource_context_usec")
+		if prefill_gen >= 0:
+			var stepped: bool = await _prefill_step(prefill_gen, "abschluss")
+			if not stepped:
+				return
 		if _terrain_resource_prefill_only:
 			_terrain_resource_prefill_queue = _regional_tiles_by_chunk.keys()
 			_terrain_resource_memory_before = int(Performance.get_monitor(Performance.MEMORY_STATIC))
@@ -2064,6 +2177,12 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_request_viewport_redraw(true, CONTINUOUS_REDRAW_AFTER_BOOTSTRAP_MSEC)
 	_map_render_duration_msec = Time.get_ticks_msec() - render_started_at_msec
 	_is_rendering_map = false
+	if prefill_gen >= 0:
+		_prefill_setup_pending = false
+		_prefill_setup_phase = "stuecke"
+		_prefill_orphan_pool_jobs()
+		_store_prepared_view_data()
+		if _subviewport != null: _subviewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if _regional_overview_requested():
 		_queue_visual_streaming_refresh_if_needed()
 
@@ -4740,13 +4859,18 @@ func _set_regional_overview(enabled: bool) -> bool:
 		return enabled
 	if enabled:
 		_set_regional_loading_visible(false)
+	if enabled and _landscape_active and not _landscape_overview_built:
+		# Reviewfix P3: Uebersicht noch nicht fertig. Rechnung anstossen bzw. abfragen und Netze zeitlich begrenzt uebernehmen
+		# (_landscape_overview_pump, auch je Bild aus _process); bis dahin bleibt der gueltige Ausschnitt sichtbar und es werden keine
+		# Stuecke fuer den grossen Zoom angefordert.
+		_landscape_overview_pump()
+		if not _landscape_overview_built:
+			return true
 	if enabled and not is_instance_valid(_regional_overview_root):
 		_regional_overview_root = Node3D.new()
 		_regional_overview_root.name = "RegionalTerrainOverview"
 		_map_root.add_child(_regional_overview_root)
-	if enabled and _landscape_active and _regional_overview_root.get_child_count() == 0:
-		_build_landscape_overview(_regional_overview_root)
-	elif enabled and _regional_overview_root.get_child_count() == 0:
+	if enabled and not _landscape_active and _regional_overview_root.get_child_count() == 0:
 		var cell_size := _get_3d_cell_size()
 		var height_step := _get_3d_height_step()
 		var batches = HEX_GROUND_BATCH_SCRIPT.new()
@@ -4904,6 +5028,7 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 
 ## Paket L1: Schalter lesen. Die Hoehenfunktion wird erst beim ersten Netz gebacken (Vorbereitung ohne Netz braucht sie nicht).
 func _configure_landscape(_tiles: Array) -> void:
+	var prof_t0 := Time.get_ticks_usec()
 	_landscape_active = LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
 	_landscape_discard_all_prep()
 	_landscape_field = null
@@ -4922,6 +5047,15 @@ func _configure_landscape(_tiles: Array) -> void:
 		_l2_cloud_next_update = 0.0
 	else:
 		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
+	if _landscape_active and _prefill_results.has("field"):
+		# Reviewfix P1: im Pool gebacken (gleiche Eingaben wie _landscape_height_field()). P1b: aus der Vorbereitung uebernommen nur,
+		# wenn auch Hoehenschritt, Feldgroesse, Decklift, Kartenname und Kulisse-Schalter gleich sind.
+		if not _prefill_results.has("field_args_bytes") or PackedByteArray(_prefill_results["field_args_bytes"]) == var_to_bytes(_landscape_field_args()):
+			_landscape_field = _prefill_results["field"]
+			_load_profile_add("handoff_field_used", 1 if _prefill_results.has("field_args_bytes") else 0)
+		else:
+			_load_profile_add("handoff_field_args_mismatch", 1)
+	_load_profile_add("landscape_head_usec", Time.get_ticks_usec() - prof_t0)
 	_setup_kulisse()
 
 
@@ -4937,7 +5071,9 @@ func _setup_kulisse() -> void:
 		return
 	var cs: float = _get_3d_cell_size()
 	var rect: Rect2 = field.plane_rect
+	prof_t0 = Time.get_ticks_usec()
 	_frontier_art_profile.set_landscape_haze(Rect2(rect.position * cs, rect.size * cs))
+	_load_profile_add("kulisse_haze_usec", Time.get_ticks_usec() - prof_t0)
 	_kulisse_root = Node3D.new()
 	_kulisse_root.name = "LandscapeKulisse"
 	_world_root.add_child(_kulisse_root)
@@ -4951,7 +5087,9 @@ func _setup_kulisse() -> void:
 	var started := Time.get_ticks_usec()
 	# Ladezeit 29.11.: Modelle der Kulisse im Hintergrund laden; _update_kulisse setzt ein Modell erst, wenn es geladen ist.
 	LANDSCAPE_KULISSE_SCRIPT.preload_scenes()
-	_kulisse_plan = LANDSCAPE_KULISSE_SCRIPT.plan_landmarks(_terrain_map_data, cs)
+	_load_profile_add("kulisse_preload_usec", Time.get_ticks_usec() - started)
+	# Reviewfix P1: in der Vorbereitung im Pool vorgeplant (reine Rechnung auf der Karte, gleiche Eingaben).
+	_kulisse_plan = _prefill_results["landmarks"] if _prefill_results.has("landmarks") else LANDSCAPE_KULISSE_SCRIPT.plan_landmarks(_terrain_map_data, cs)
 	_kulisse_hidden_cells = Dictionary(_kulisse_plan.get("hidden_cells", {}))
 	_kulisse_stats = {"plan_usec": Time.get_ticks_usec() - started, "landmarks": Array(_kulisse_plan.get("landmarks", [])).size(), "ring_rocks": 0,
 		"placed": 0, "nodes_built": false}
@@ -5235,6 +5373,9 @@ func _update_landscape_clouds(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	# Reviewfix P1: laufende Einrichtungsrechnungen nicht abwarten (Abbruch/neuer Anflug ohne Haenger); Schritte enden ohne Ergebnis.
+	_prefill_generation += 1
+	_prefill_orphan_pool_jobs()
 	# Ladezeit 29.11.: jede Vorrechnung im Pool einmal abwarten (die Ergebnisse brauchen die Ansicht nicht).
 	_landscape_discard_all_prep()
 	if _kulisse_ring != null:
@@ -5414,7 +5555,7 @@ func _landscape_start_overview_job() -> void:
 	# Mit Nebel des Krieges gibt es keine Uebersicht (_regional_overview_requested): dann nichts vorrechnen.
 	if _is_fog_of_war_visual_filter_active():
 		return
-	if is_instance_valid(_regional_overview_root) and _regional_overview_root.get_child_count() > 0:
+	if _landscape_overview_built:
 		return
 	if is_instance_valid(_kulisse_root) and not bool(_kulisse_stats.get("nodes_built", false)):
 		return
@@ -5456,6 +5597,16 @@ const KULISSE_SHARE_CHUNK_USEC := 3000
 
 func _load_profile_add(key: String, value: int) -> void:
 	_load_profile[key] = int(_load_profile.get(key, 0)) + value
+
+
+## Reviewfix P1 (30.11.): Teilzeiten von render_map fuer das Ladeprofil (nur Zahlen; aendert nichts am Ablauf).
+var _prof_step_usec := 0
+
+
+func _prof_step(key: String) -> void:
+	var now := Time.get_ticks_usec()
+	_load_profile_add(key, now - _prof_step_usec)
+	_prof_step_usec = now
 
 
 func get_load_profile() -> Dictionary:
@@ -5579,32 +5730,75 @@ func _update_landscape_lod() -> void:
 
 
 ## Uebersicht (ab REGIONAL_OVERVIEW_MIN_SIZE) aus dem Landschafts-Netz: 2 Punkte je Feld, flache Stuecke 1.
-func _build_landscape_overview(root: Node3D) -> void:
-	var field = _landscape_height_field()
-	if field == null:
+## Reviewfix P3 (30.11.2026): Uebersicht ohne blockierendes Warten. Die Rechnung laeuft im Pool (meist schon im Hintergrund
+## gestartet, _landscape_start_overview_job); hier wird nur abgefragt, ob sie fertig ist, und die Netze werden je Bild hoechstens
+## OVERVIEW_ADOPT_BUDGET_USEC lang in einen verborgenen Knoten uebernommen (gleiche Reihenfolge, Namen und Daten wie vorher
+## overview_finish). Erst wenn alle Netze da sind, schaltet _set_regional_overview um.
+const OVERVIEW_ADOPT_BUDGET_USEC := 4000
+var _landscape_overview_built := false
+
+
+func _landscape_overview_pump() -> void:
+	if _landscape_overview_built:
 		return
-	# Ladezeit 29.11.: meist schon im Hintergrund gerechnet (_landscape_start_overview_job), sonst jetzt auf allen Kernen.
+	var field = _landscape_height_field()
+	if field == null or _map_root == null:
+		return
 	var job: Dictionary = _landscape_overview_job
-	_landscape_overview_job = {}
 	if job.is_empty() or job.get("field") != field:
 		if not job.is_empty():
 			_landscape_overview_stale.append(job)
 		job = LANDSCAPE_MESH_SCRIPT.overview_begin(field, _regional_tiles_by_chunk.keys(), 4, true, true)
+		job["field"] = field
+		_landscape_overview_job = job
+		_load_profile_add("overview_foreground_started", 1)
+	if not LANDSCAPE_MESH_SCRIPT.overview_ready(job):
+		return
+	# Hoechstens ein Uebernahme-Budget je Bild (Aufruf aus _process und aus der Zoom-Umschaltung).
+	if int(job.get("adopt_frame", -1)) == Engine.get_process_frames():
+		return
+	job["adopt_frame"] = Engine.get_process_frames()
+	LANDSCAPE_MESH_SCRIPT.overview_wait(job) # fertig: kein Warten, gibt die Aufgabe frei
+	if not is_instance_valid(_regional_overview_root):
+		_regional_overview_root = Node3D.new()
+		_regional_overview_root.name = "RegionalTerrainOverview"
+		_regional_overview_root.visible = false
+		_map_root.add_child(_regional_overview_root)
 	var prof_t0 := Time.get_ticks_usec()
-	LANDSCAPE_MESH_SCRIPT.overview_wait(job)
-	_load_profile_add("overview_wait_usec", Time.get_ticks_usec() - prof_t0)
-	var result: Dictionary = LANDSCAPE_MESH_SCRIPT.overview_finish(job, _landscape_material())
-	_load_profile_add("overview_finish_usec", Time.get_ticks_usec() - prof_t0)
-	var index := 0
-	for mesh: ArrayMesh in result["meshes"]:
+	var slots: Array = job["slots"]
+	var next := int(job.get("adopt_next", 0))
+	var made := int(job.get("adopt_meshes", 0))
+	var triangles := int(job.get("adopt_triangles", 0))
+	var material := _landscape_material()
+	while next < slots.size():
+		var data: Dictionary = slots[next]["data"]
+		next += 1
+		var indices: PackedInt32Array = data["indices"]
+		if indices.is_empty():
+			continue
 		var instance := MeshInstance3D.new()
-		instance.name = "LandscapeOverview_%03d" % index
-		instance.mesh = mesh
-		root.add_child(instance)
-		index += 1
-	_landscape_stats["overview_usec"] = int(result["usec"])
-	_landscape_stats["overview_triangles"] = int(result["triangles"])
-	_landscape_stats["overview_meshes"] = index
+		instance.name = "LandscapeOverview_%03d" % made
+		instance.mesh = LANDSCAPE_MESH_SCRIPT.arrays_to_mesh(data, material)
+		_regional_overview_root.add_child(instance)
+		made += 1
+		triangles += indices.size() / 3
+		if Time.get_ticks_usec() - prof_t0 >= OVERVIEW_ADOPT_BUDGET_USEC:
+			break
+	job["adopt_next"] = next
+	job["adopt_meshes"] = made
+	job["adopt_triangles"] = triangles
+	var spent := Time.get_ticks_usec() - prof_t0
+	_load_profile_add("overview_adopt_usec", spent)
+	_load_profile_add("overview_adopt_frames", 1)
+	_load_profile["overview_adopt_max_usec"] = maxi(int(_load_profile.get("overview_adopt_max_usec", 0)), spent)
+	if next < slots.size():
+		return
+	_landscape_overview_job = {}
+	_landscape_overview_built = true
+	_landscape_stats["overview_usec"] = Time.get_ticks_usec() - int(job["started"])
+	_landscape_stats["overview_triangles"] = triangles
+	_landscape_stats["overview_meshes"] = made
+	_queue_visual_streaming_refresh_if_needed()
 
 
 func get_landscape_debug_snapshot() -> Dictionary:
@@ -18733,9 +18927,17 @@ func configure_terrain_resource_prefill(map, max_payload_bytes: int = TERRAIN_RE
 	_terrain_resource_cache = TERRAIN_CHUNK_RESOURCE_CACHE_SCRIPT.new()
 	_terrain_resource_handoff_pending = false
 	_terrain_resource_prefill_queue.clear()
+	# Reviewfix P1: eine noch laufende Einrichtung (frueherer Aufruf) endet beim naechsten Schritt ohne Ergebnis.
+	_prefill_generation += 1
+	_prefill_orphan_pool_jobs()
+	_prefill_handoff = {}
+	_prefill_setup_tick.emit()
+	_prefill_setup_pending = true
+	_prefill_setup_phase = "start"
 	hide()
-	configure_from_map(map)
 	if _subviewport != null: _subviewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	# Kehrt sofort zurueck; render_map richtet in den folgenden Bildern ein (Stand: get_terrain_resource_preparation_snapshot).
+	configure_from_map(map)
 
 func set_prepared_terrain_resource_cache(cache: RefCounted) -> void:
 	_terrain_resource_cache = cache
@@ -18752,6 +18954,175 @@ func cancel_terrain_resource_prefill() -> void:
 	_terrain_resource_prefill_queue.clear()
 	_terrain_resource_status = "cancelled"
 	if _terrain_resource_cache != null: _terrain_resource_cache.clear()
+	# Reviewfix P1: laufende Einrichtungsschritte enden sofort ohne Ergebnis; ihre Pool-Aufgaben werden verwaist abgeholt.
+	_prefill_generation += 1
+	_prefill_setup_pending = false
+	_prefill_orphan_pool_jobs()
+	_prefill_setup_tick.emit()
+
+
+## Reviewfix P1: ein Einrichtungsschritt der Vorbereitung. Wartet auf das naechste Bild; false = Einrichtung verworfen (neue Generation,
+## Abbruch, Fehler) - der Aufrufer kehrt dann ohne weitere Aenderung zurueck.
+func _prefill_step(generation: int, phase: String) -> bool:
+	if generation == _prefill_generation:
+		_prefill_setup_phase = phase
+	await _prefill_setup_tick
+	if generation == _prefill_generation and _terrain_resource_prefill_only and _terrain_resource_status == "preparing_resources":
+		return true
+	if generation == _prefill_generation:
+		_prefill_setup_pending = false
+		_is_rendering_map = false
+		_prefill_orphan_pool_jobs()
+	return false
+
+
+## Reviewfix P1: Aufgabe im Pool starten (niedrige Prioritaet wie die Netze, A4: zu viele Faeden bremsen den Hauptfaden mit).
+## Die Aufgabe kennt nur ihre Ablage und den Aufruf (keine Ansicht); Rueckgabe = Aufgaben-ID.
+func _prefill_pool_begin(job: Callable) -> int:
+	var holder := {}
+	var task := WorkerThreadPool.add_task(_pool_job_runner(job, holder), false, "terrain_prefill_setup")
+	_prefill_pool_jobs[task] = holder
+	return task
+
+
+static func _pool_job_runner(job: Callable, holder: Dictionary) -> Callable:
+	return func() -> void:
+		holder["r"] = job.call()
+
+
+## Reviewfix P1: Ergebnis einer Pool-Aufgabe abholen; je Bild nur abfragen. {"ok": false} = Einrichtung verworfen.
+func _prefill_pool_take(task: int, generation: int, phase: String) -> Dictionary:
+	var started := Time.get_ticks_usec()
+	while not WorkerThreadPool.is_task_completed(task):
+		var stepped: bool = await _prefill_step(generation, phase)
+		if not stepped:
+			return {"ok": false}
+	if not _prefill_pool_jobs.has(task):
+		return {"ok": false}
+	WorkerThreadPool.wait_for_task_completion(task)
+	var holder: Dictionary = _prefill_pool_jobs[task]
+	_prefill_pool_jobs.erase(task)
+	_load_profile_add("prefill_pool_wait_usec_" + phase, Time.get_ticks_usec() - started)
+	return {"ok": true, "value": holder.get("r")}
+
+
+## Reviewfix P1: Datenaufgaben nach dem Decklift starten (dann stehen Kartenart, Decklift und Gestaltungslayout fest):
+## Hoehenfeld backen, Pruefsumme der Felder, Landmarkenplan der Kulisse. Jede bekommt ihre eigene Feldliste.
+func _prefill_start_data_jobs() -> void:
+	_prefill_results.clear()
+	var streams: bool = _uses_hex_grid() and _regional_height_step > 0.0 and not is_instance_valid(_authored_visual_layout_root)
+	if not streams or _terrain_map_data == null:
+		return
+	if _terrain_resource_cache != null:
+		_prefill_results["digest_task"] = _prefill_pool_begin(Callable(get_script(), "_terrain_tiles_digest").bind(Array(_terrain_map_data.call("get_tiles"))))
+	if LANDSCAPE_FIELD_SCRIPT.is_enabled() and LANDSCAPE_MESH_SCRIPT.threads_enabled():
+		var field = LANDSCAPE_FIELD_SCRIPT.new()
+		field.prepare_threads() # statische Tabellen im Hauptfaden
+		_prefill_results["field_object"] = field
+		_prefill_results["field_task"] = _prefill_pool_begin(Callable(field, "configure").bind(Array(_terrain_map_data.call("get_tiles")),
+			_get_3d_height_step(), _get_3d_cell_size(), _visual_deck_lift_by_cell.duplicate(), String(_terrain_map_data.call("get_map_name"))))
+		if LANDSCAPE_KULISSE_SCRIPT.is_enabled():
+			_prefill_results["landmarks_task"] = _prefill_pool_begin(Callable(LANDSCAPE_KULISSE_SCRIPT, "plan_landmarks").bind(_terrain_map_data, _get_3d_cell_size()))
+
+
+## Reviewfix P1: auf die Datenaufgaben warten (bildweise) und die Ergebnisse fuer die Uebernahme ablegen. false = verworfen.
+func _prefill_collect_data_jobs(generation: int) -> bool:
+	for name: String in ["field", "digest", "landmarks"]:
+		if not _prefill_results.has(name + "_task"):
+			continue
+		var taken: Dictionary = await _prefill_pool_take(int(_prefill_results[name + "_task"]), generation, name)
+		if not taken.ok:
+			return false
+		_prefill_results.erase(name + "_task")
+		_prefill_results[name] = _prefill_results.get("field_object") if name == "field" else taken.value
+		_prefill_handoff[name] = _prefill_results[name]
+	_prefill_results.erase("field_object")
+	return true
+
+
+## Reviewfix P1b: Eingaben des Hoehenfelds (wie _landscape_height_field); Vergleich zwischen Vorbereitung und Missionsansicht.
+## Das Feld liest von der Decklift-Tabelle nur, welche Zellen enthalten sind (landscape_height_field.configure: flat_cells.has), und
+## nur fuer vorhandene Felder ohne Strassenoberflaeche (Strassen sind dort und in massif_layout.build ohnehin flach bzw. ausgenommen).
+## Die Strassen-Decke der Live-Ansicht (_sync_built_road_deck, nicht in der Vorbereitung) aendert das Feld daher nicht; verglichen
+## wird die sortierte Liste der wirksamen Zellen.
+func _landscape_field_args() -> Array:
+	var flat: Array = []
+	for cell: Vector2i in _visual_deck_lift_by_cell:
+		var tile = _render_tile_by_grid.get(cell)
+		if tile != null and String(tile.surface_type) != "road":
+			flat.append(cell)
+	flat.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
+	return [_get_3d_height_step(), _get_3d_cell_size(), flat, String(_terrain_map_data.call("get_map_name")),
+		LANDSCAPE_FIELD_SCRIPT.kulisse_enabled()]
+
+
+## Reviewfix P1b: Ende der Einrichtung - Feld-Pruefsumme, Hoehenfeld (mit seinen Eingaben), Landmarkenplan und Splat-Maske fuer die
+## Missionsansicht in den Zwischenspeicher legen (gehoert zur selben Karte; die Ansicht prueft Karte und Pruefsumme vor der Nutzung).
+func _store_prepared_view_data() -> void:
+	var handoff := _prefill_handoff
+	_prefill_handoff = {}
+	if _terrain_resource_cache == null or _terrain_map_data == null or _terrain_resource_status != "preparing_resources" \
+			or String(handoff.get("digest", "")).is_empty():
+		return
+	var data := {"map_id": _terrain_map_data.get_instance_id(), "tiles_digest": String(handoff["digest"])}
+	if handoff.get("field") != null and handoff.get("field") == _landscape_field:
+		data["field"] = _landscape_field
+		data["field_args_bytes"] = var_to_bytes(_landscape_field_args())
+	if handoff.get("landmarks") is Dictionary:
+		data["landmarks"] = Dictionary(handoff["landmarks"]).duplicate(true)
+	if handoff.get("blend") is Dictionary:
+		data["blend"] = handoff["blend"]
+	_terrain_resource_cache.set("prepared_view_data", data)
+
+
+## Reviewfix P1b: in der empfangenden Ansicht (Live, mit uebergebenem Zwischenspeicher) die Ergebnisse der Vorbereitung uebernehmen,
+## statt sie neu zu rechnen - nur fuer dieselbe Kartendatei-Instanz und nur bei gleicher Feld-Pruefsumme (die hier einmal gerechnet
+## und danach fuer die Kartenrevision weiterverwendet wird). Sonst bleibt der bisherige Weg.
+func _take_prepared_view_data() -> void:
+	_prefill_results.clear()
+	if not _terrain_resource_handoff_pending or _terrain_resource_cache == null or _terrain_map_data == null:
+		return
+	var data: Dictionary = _terrain_resource_cache.get("prepared_view_data") if _terrain_resource_cache.get("prepared_view_data") is Dictionary else {}
+	_terrain_resource_cache.set("prepared_view_data", {})
+	if data.is_empty() or int(data.get("map_id", 0)) != _terrain_map_data.get_instance_id():
+		return
+	var started := Time.get_ticks_usec()
+	var digest := _terrain_tiles_digest(Array(_terrain_map_data.call("get_tiles")))
+	_load_profile_add("handoff_digest_usec", Time.get_ticks_usec() - started)
+	if digest != String(data.get("tiles_digest", "")):
+		_load_profile_add("handoff_rejected", 1)
+		return
+	_prefill_results["digest"] = digest
+	for key: String in ["field", "landmarks", "blend"]:
+		if data.get(key) != null:
+			_prefill_results[key] = data[key]
+	if data.has("field_args_bytes"):
+		_prefill_results["field_args_bytes"] = data["field_args_bytes"]
+	_load_profile_add("handoff_with_field", 1 if data.has("field") else 0)
+	_load_profile_add("handoff_accepted", 1)
+
+
+## Reviewfix P1: offene Pool-Aufgaben der Einrichtung verwaisen (ohne Warten; abgeholt von _collect_orphan_pool_tasks).
+func _prefill_orphan_pool_jobs() -> void:
+	for task: int in _prefill_pool_jobs:
+		_orphan_pool_tasks.append(task)
+	_prefill_pool_jobs.clear()
+	_prefill_results.clear()
+
+
+static func _collect_orphan_pool_tasks() -> void:
+	drain_orphan_pool_tasks(false)
+
+
+## Reviewfix P1: verwaiste Pool-Aufgaben abgebrochener Vorbereitungen abholen. wait_all=false: nur fertige (ohne Warten, je Bild
+## vom Anflug-Owner aufrufbar, auch wenn gerade keine Ansicht laeuft); true: alle abwarten (Szenenende, damit beim Beenden keine
+## Aufgabe offen im Pool liegt).
+static func drain_orphan_pool_tasks(wait_all: bool) -> void:
+	for index in range(_orphan_pool_tasks.size() - 1, -1, -1):
+		var task: int = _orphan_pool_tasks[index]
+		if wait_all or WorkerThreadPool.is_task_completed(task):
+			WorkerThreadPool.wait_for_task_completion(task)
+			_orphan_pool_tasks.remove_at(index)
 
 func get_terrain_resource_preparation_snapshot() -> Dictionary:
 	var cached: Dictionary = _terrain_resource_cache.get_debug_snapshot() if _terrain_resource_cache != null else {}
@@ -18763,7 +19134,7 @@ func get_terrain_resource_preparation_snapshot() -> Dictionary:
 		"geometry_build_count": _regional_chunk_build_count, "resource_restore_count": _terrain_resource_restore_count,
 		"memory_static_baseline_bytes": _terrain_resource_memory_before, "memory_static_peak_bytes": _terrain_resource_memory_peak,
 		"memory_static_delta_bytes": maxi(0, _terrain_resource_memory_peak - _terrain_resource_memory_before),
-		"is_total_gpu_memory_measurement": false}
+		"is_total_gpu_memory_measurement": false, "setup_complete": not _prefill_setup_pending, "setup_phase": _prefill_setup_phase}
 
 func _process_terrain_resource_prefill() -> void:
 	if _terrain_resource_status != "preparing_resources": return
@@ -18789,12 +19160,21 @@ func _process_terrain_resource_prefill() -> void:
 			_terrain_resource_status = "failed"
 			_terrain_resource_failure = "incomplete_resource_prefill"
 
-func _begin_terrain_resource_context(tiles: Array) -> bool:
+## Reviewfix P1: Pruefsumme der Felder (erster Teil der Kartenrevision). Reine Rechnung; in der Vorbereitung im Pool.
+## P1b: als Text (die Missionsansicht vergleicht damit, ob die Vorbereitung zu genau diesen Feldern gehoert).
+static func _terrain_tiles_digest(tiles: Array) -> String:
 	var digest := HashingContext.new()
 	digest.start(HashingContext.HASH_SHA256)
 	for tile in tiles:
 		digest.update(var_to_bytes([tile.grid_position, tile.type_id, tile.height_level, tile.surface_type, tile.edge_type,
 			tile.object_type_id, tile.object_height, tile.walkable, tile.blocks_los, tile.cover_value, tile.object_rotation_degrees, tile.object_scale, tile.explicit_hex_ramps, tile.ramp_direction]))
+	return digest.finish().hex_encode()
+
+
+func _begin_terrain_resource_context(tiles: Array, tiles_digest: String = "") -> bool:
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update((tiles_digest if not tiles_digest.is_empty() else _terrain_tiles_digest(tiles)).to_utf8_buffer())
 	var owned: Array = _external_terrain_object_visuals.keys()
 	owned.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
 	digest.update(var_to_bytes(owned))

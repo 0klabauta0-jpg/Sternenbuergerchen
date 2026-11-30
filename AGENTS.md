@@ -96,6 +96,8 @@ Jede neue oder aktualisierte Task-Datei soll enthalten:
 - Risiken / offene Punkte
 
 Bei Tasks aus Reviews gilt:
+- Reviews duerfen und sollen strukturelle Probleme frei benennen. Dabei die betroffenen Zustaendigkeiten, einen konkreten Spielpfad und die Auswirkung beschreiben.
+- Die Umsetzung struktureller Umbauten wird als eigener Task mit Ziel, Zustandsbesitz, Umfang, Vertraeglichkeit und Abnahmekriterien geplant. Ein fachlicher Fix dokumentiert, welchen Zustand er aus dem betroffenen Controller herausloest oder weshalb sein Zustandsbesitz unveraendert bleibt.
 - Review-Befunde erst gegen den aktuellen Code pruefen.
 - Nur sinnvolle, aktuelle Befunde in Tasks uebernehmen.
 - Keine Review-Vorschlaege blind implementieren, wenn der Code inzwischen anders geloest ist.

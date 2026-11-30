@@ -46,6 +46,10 @@ var _modular_base: Dictionary = {"rooms":[], "beds":[]}
 var _home_craft_blocker_signature := ""
 var _home_craft_blocker_rectangles:Array[Rect2] = []
 var _home_craft_geometry_valid:=true
+## Turmschuetzensitz je Schiff (craft_id -> unit_id), RF-S1: dieser Owner besitzt die Zuordnung Person - Sitz - Schiff.
+## Der Heimatbildschirm sendet nur Befehle (assign_gunner/release_gunner*) und liest get_gunner_id. Export im Transportzeugnis
+## (Feld "gunner") und Wiederherstellung laufen ueber get_checkpoint_gunner_id/restore_checkpoint_gunner; alter Stand = leer.
+var _gunner_by_craft:Dictionary={}
 
 ## Called once after checkpoint restoration and pad ownership reconstruction.
 ## Only idle, locally restored people are eligible; no live paths or payloads.
@@ -1840,6 +1844,70 @@ func _checkpoint_away_craft_member(id:String,craft_id:String,state:Dictionary)->
 	var proof: Dictionary = load("res://scripts/mission/campaign_active_bootstrap_validation.gd").validate({"schema":"campaign_active_checkpoint.v1","components":pending})
 	return proof.get("ok",false)
 
+## Turmschuetzensitz (RF-S1). Rohprojektion: die gespeicherte Belegung, ohne Payload-Pruefung (der Bildschirm filtert fuer die Anzeige).
+func get_gunner_id(craft_id:String)->String:
+	return String(_gunner_by_craft.get(craft_id,""))
+func _gunner_seat_count(craft_id:String)->int:
+	if not is_instance_valid(_flow) or not _flow.has_method("_find_homebase_aircraft_definition"):return 0
+	var definition:Dictionary=Dictionary(_flow.call("_find_homebase_aircraft_definition",craft_id))
+	if definition.is_empty():return 0
+	# Startschiff ohne model_id/crew_capacity ist die Cutlass (Katalogwert 8), gleiche Vorgabe wie in der Schiffskarte.
+	var model_id:String=String(definition.get("model_id",""))
+	var capacity:int=int(definition.get("crew_capacity",0))
+	if capacity<=0 and model_id in ["","cutlass"] and String(definition.get("craft_type",""))=="dropship":
+		model_id="cutlass";capacity=8
+	return int(preload("res://scripts/ui/components/ship_detail_panel.gd").seat_layout({"model_id":model_id,"crew_capacity":capacity}).gunner)
+## Unit ids im Trupp-Payload des Schiffs; null, wenn kein Payload-Leser da ist (dann gilt der Owner-Zustand unveraendert).
+func _gunner_payload_ids(craft_id:String)->Variant:
+	if not is_instance_valid(_screen) or not _screen.has_method("_get_homebase_direct_payload_fireteam_ids_for_craft_raw") or not _screen.has_method("_get_member_unit_ids_for_fireteam"):return null
+	var ids:PackedStringArray=PackedStringArray()
+	for team in _screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw",craft_id):ids.append_array(PackedStringArray(_screen.call("_get_member_unit_ids_for_fireteam",String(team))))
+	return ids
+func _gunner_pilot_id(craft_id:String)->String:
+	return String(_screen.call("_get_assigned_pilot_id",craft_id)) if is_instance_valid(_screen) and _screen.has_method("_get_assigned_pilot_id") else ""
+func _gunner_reject(reason:String,message:String)->Dictionary:
+	return {"ok":false,"reason":reason,"message":message}
+## Turmschuetze setzen oder wechseln. Gleiche Person auf gleichem Schiff = ok (unveraendert). Ein belegter Platz wird erst
+## frei, wenn der Besetzer nicht mehr im Payload des Schiffs steht.
+func assign_gunner(craft_id:String,unit_id:String)->Dictionary:
+	if craft_id.is_empty() or unit_id.is_empty():return _gunner_reject("invalid_gunner","Platz nicht verfügbar")
+	if _gunner_seat_count(craft_id)<=0:return _gunner_reject("no_gunner_seat","Dieses Schiff hat keinen Turmschützenplatz.")
+	if unit_id==_gunner_pilot_id(craft_id):return _gunner_reject("pilot_seat","Der Pilot sitzt im Pilotplatz.")
+	var payload:Variant=_gunner_payload_ids(craft_id)
+	# Auch wer gerade in einer Einstiegsgruppe zu genau diesem Schiff unterwegs ist (Ziehen von aussen auf den Turmplatz, Flugdeck O8):
+	# die Wahl gilt sofort; Anzeige und Speicherstand zeigen den Sitz erst, wenn die Person im Payload steht (wie vor RF-S1).
+	var boarding_here:bool=_board_groups.has(craft_id) and Array(_board_groups[craft_id].get("ids",[])).has(unit_id)
+	if payload!=null and not PackedStringArray(payload).has(unit_id) and not boarding_here:return _gunner_reject("not_in_payload","Die Person steht nicht im Schiff.")
+	for other in _gunner_by_craft:
+		if other!=craft_id and _gunner_by_craft[other]==unit_id:return _gunner_reject("gunner_elsewhere","Die Person ist schon Turmschütze eines anderen Schiffs.")
+	var current:String=String(_gunner_by_craft.get(craft_id,""))
+	if current==unit_id:return {"ok":true,"unchanged":true}
+	if not current.is_empty() and (payload==null or PackedStringArray(payload).has(current)):return _gunner_reject("gunner_taken","Der Turmschützenplatz ist besetzt.")
+	_gunner_by_craft[craft_id]=unit_id
+	return {"ok":true,"unchanged":false}
+func release_gunner(craft_id:String)->bool:
+	return _gunner_by_craft.erase(craft_id)
+## Austritt aus dem Payload: jede Person der Liste verliert ihren Turmschuetzensitz. Rueckgabe: Zahl der freigegebenen Plaetze.
+func release_gunner_units(unit_ids:PackedStringArray)->int:
+	var released:int=0
+	for craft in _gunner_by_craft.keys():
+		if unit_ids.has(String(_gunner_by_craft[craft])):
+			_gunner_by_craft.erase(craft);released+=1
+	return released
+## Speicherstand-Auskunft: nur wer noch im Payload steht und nicht Pilot ist; ohne Payload-Leser der Owner-Zustand selbst.
+func get_checkpoint_gunner_id(craft_id:String)->String:
+	var gunner:String=String(_gunner_by_craft.get(craft_id,""))
+	if gunner.is_empty() or gunner==_gunner_pilot_id(craft_id):return ""
+	var payload:Variant=_gunner_payload_ids(craft_id)
+	if payload!=null and not PackedStringArray(payload).has(gunner):return ""
+	return gunner
+## Aus dem Speicherstand zurueck; leere Kennung oder ungueltiger Eintrag = Platz leer (Person sitzt dann als Passagier).
+func restore_checkpoint_gunner(craft_id:String,unit_id:String)->bool:
+	_gunner_by_craft.erase(craft_id)
+	if craft_id.is_empty() or unit_id.is_empty():return false
+	if not assign_gunner(craft_id,unit_id).get("ok",false):return false
+	return true
+
 func _checkpoint_transport_context(state:Dictionary)->Dictionary:
 	var result:Dictionary={}
 	for value in state.units.values():
@@ -1851,8 +1919,8 @@ func _checkpoint_transport_context(state:Dictionary)->Dictionary:
 			for team in _screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw",craft):teams[String(team)]=PackedStringArray(_screen.call("_get_member_unit_ids_for_fireteam",String(team))).duplicate()
 		result[craft]={"pilot":_screen.call("_get_assigned_pilot_id",craft) if _screen.has_method("_get_assigned_pilot_id") else "","teams":teams,"home":_checkpoint_home_craft(craft)}
 		# Turmschuetzenplatz: additives Feld, nur fuer ein Schiff zuhause und nur, wenn besetzt (alte Staende und leere Plaetze haben es nicht).
-		if result[craft].home and _screen.has_method("get_checkpoint_gunner_id"):
-			var gunner:String=String(_screen.call("get_checkpoint_gunner_id",craft))
+		if result[craft].home:
+			var gunner:String=get_checkpoint_gunner_id(craft)
 			if not gunner.is_empty():result[craft]["gunner"]=gunner
 	return result
 

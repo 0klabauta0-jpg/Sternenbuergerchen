@@ -158,6 +158,11 @@ var _campaign_start: RefCounted
 # Task 5b: Der Malus nach Totalverlust ist angewendet, der Basis-Checkpoint dazu aber noch nicht geschrieben.
 var _total_loss_penalty_unsaved: bool = false
 var _active_autosave_next_msec: int = 0
+## RF-M2b: Einstellung "Autosave im Einsatz" (Schalter, Abstand). Einmal beim Start gelesen, danach nur noch ueber apply_autosave_settings
+## (Gruppe "autosave_settings_listeners", vom Einstellungsmenue beim Speichern gerufen); nie pro Frame aus der Datei.
+const AUTOSAVE_RETRY_MSEC := 30000
+var _autosave_enabled: bool = true
+var _autosave_interval_msec: int = 300000
 var _campaign_tutorial: Control
 var _active_singleplayer_identity: Dictionary = {}
 var _location_registry = preload("res://scripts/mission/location_runtime_registry.gd").new()
@@ -170,6 +175,7 @@ var _space_approaches: Dictionary = {}
 var _surface_preparation_results: Dictionary = {}
 var _retired_terrain_workers: Array[Thread] = []
 const TERRAIN_PREPARATION_TIMEOUT_MSEC := 180000
+const TERRAIN_PREPARATION_VIEW_SCRIPT = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 var _location_callback_active := false
 var _polisa_station_screen: Control
 var _singleplayer_services: Control
@@ -267,6 +273,8 @@ var _release_first_exchange_exported_status_trace_samples: Array = []
 
 func _ready() -> void:
 	_ladezeit("Basis _ready Beginn")
+	add_to_group("autosave_settings_listeners")
+	apply_autosave_settings(Dictionary(GAME_SETTINGS_CONTRACT_SCRIPT.call("load_settings")))
 	set_process(true)
 	var homebase_screen = _get_homebase_screen()
 	var fob_screen = _get_fob_screen()
@@ -626,12 +634,13 @@ func _process(_delta: float) -> void:
 			_check_bankruptcy()
 			if is_instance_valid(_active_mission) and not _bankrupt and not bool(_campaign_start.get("active_restore_in_progress")):
 				var now := Time.get_ticks_msec()
-				if _active_autosave_next_msec == 0: _active_autosave_next_msec = now + 300000
+				if not _autosave_enabled: _active_autosave_next_msec = 0
+				elif _active_autosave_next_msec == 0: _active_autosave_next_msec = now + _autosave_interval_msec
 				elif now >= _active_autosave_next_msec:
 					var auto_result: Dictionary = _campaign_start.call("save_active_checkpoint",self,_singleplayer_runtime)
 					set_meta("campaign_active_autosave_result",auto_result)
 					set_meta("campaign_active_checkpoint_result",auto_result)
-					_active_autosave_next_msec = now + (300000 if auto_result.get("ok",false) else 30000)
+					_active_autosave_next_msec = now + (_autosave_interval_msec if auto_result.get("ok",false) else AUTOSAVE_RETRY_MSEC)
 			else: _active_autosave_next_msec = 0
 			if not is_instance_valid(_active_mission): _reopen_retreated_jobs_before_home_checkpoint()
 			var saved: Dictionary = _campaign_start.call("save_home_checkpoint", self, _singleplayer_runtime)
@@ -646,6 +655,21 @@ func _process(_delta: float) -> void:
 			if profile_enabled: scopes["tutorial_usec"] = Time.get_ticks_usec() - scope_started_usec
 	if profile_enabled:
 		_runtime_frame_timing_debug.record_sample(Engine.get_process_frames(), Time.get_ticks_usec() - frame_started_usec, scopes)
+
+
+## RF-M2b: uebernimmt Schalter und Abstand des zeitgesteuerten Einsatz-Autosaves aus einem Einstellungsstand. Eine Aenderung setzt den Takt
+## zurueck: Der naechste Autosave kommt ein volles (neues) Intervall spaeter, auch nach dem Wiedereinschalten. Ereignisbasierte Checkpoints
+## (Heim-Checkpoint, Speichern-Befehl) sind davon nicht beruehrt.
+func apply_autosave_settings(settings: Dictionary) -> void:
+	var enabled: bool = bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_autosave_enabled", settings))
+	var interval_msec: int = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_autosave_interval_minutes", settings)) * 60000
+	if enabled != _autosave_enabled or interval_msec != _autosave_interval_msec: _active_autosave_next_msec = 0
+	_autosave_enabled = enabled
+	_autosave_interval_msec = interval_msec
+
+
+func get_autosave_settings_snapshot() -> Dictionary:
+	return {"enabled": _autosave_enabled, "interval_msec": _autosave_interval_msec, "next_msec": _active_autosave_next_msec}
 
 
 func set_runtime_frame_timing_debug_enabled(enabled: bool) -> void:
@@ -9386,7 +9410,7 @@ func _finish_space_approach(craft_id: String = "") -> void:
 			# Only one resource builder is admitted; other craft keep real loading state.
 			for other_id: String in _space_approaches:
 				if other_id != craft_id and is_instance_valid(_space_approaches[other_id].get("preloader")): return
-			preloader = load("res://scripts/terrain/terrain_map_3d_view.gd").new()
+			preloader = TERRAIN_PREPARATION_VIEW_SCRIPT.new()
 			preloader.name = "TerrainResourcePreparation_" + craft_id.validate_node_name()
 			preloader.hide()
 			add_child(preloader)
@@ -9522,6 +9546,8 @@ func _poll_retired_terrain_workers() -> void:
 		if not worker.is_alive():
 			worker.wait_to_finish()
 			_retired_terrain_workers.remove_at(index)
+	# Reviewfix P1: Pool-Aufgaben abgebrochener Kartenvorbereitungen abholen, auch wenn gerade keine Ansicht laeuft.
+	TERRAIN_PREPARATION_VIEW_SCRIPT.drain_orphan_pool_tasks(false)
 
 
 func _exit_tree() -> void:
@@ -9535,6 +9561,7 @@ func _exit_tree() -> void:
 		var worker := approach.get("map_worker") as Thread
 		if worker != null and worker.is_started():
 			worker.wait_to_finish()
+	TERRAIN_PREPARATION_VIEW_SCRIPT.drain_orphan_pool_tasks(true)
 
 
 
@@ -9984,7 +10011,7 @@ func request_campaign_save() -> Dictionary:
 	if result.get("ok",false):
 		set_meta("campaign_save_successes", int(get_meta("campaign_save_successes", 0)) + 1)
 		result["message"] = "Kampagne gespeichert."
-		if is_instance_valid(_active_mission): _active_autosave_next_msec = Time.get_ticks_msec() + 300000
+		if is_instance_valid(_active_mission): _active_autosave_next_msec = Time.get_ticks_msec() + _autosave_interval_msec
 	else:
 		var reason := String(result.get("reason",""))
 		# Speichern, erster Teil / 21.11.: der Satz nennt Grund und Zeitpunkt; "home" trennt den Basis-Satz vom Einsatz-Satz.

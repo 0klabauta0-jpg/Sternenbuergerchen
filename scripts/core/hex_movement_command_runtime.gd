@@ -8,6 +8,8 @@ const TILE=preload("res://scripts/terrain/terrain_tile_data.gd")
 const HEX=preload("res://scripts/terrain/hex_grid.gd")
 const CONNECTIVITY=preload("res://scripts/terrain/terrain_connectivity.gd")
 const MAX_NAV_JOBS:=4
+## Zeitbudget je Tick fuer den schrittweisen Aufbau der Erreichbarkeitstabelle (Mikrosekunden); nur bis sie fertig ist.
+const CONNECTIVITY_SLICE_USEC:=2000
 const MAX_NAV_EXPANSIONS:=96
 const MAX_PLAN_REQUESTS:=16
 # Producer diagnostics duplicate the effective UnitCommand fields. Retaining
@@ -247,6 +249,8 @@ func tick(delta:float)->void:
 	var owner=_owner()
 	var now:int=owner.tick_counter
 	var revision:int=_registry.call("get_revision")
+	# P2: Erreichbarkeitstabelle der Karte in kleinen Zeitscheiben vorbereiten (kein synchroner Aufbau im Befehlstick, kein Aufbau je Befehl).
+	CONNECTIVITY.advance(_registry,CONNECTIVITY_SLICE_USEC)
 	_audit={"tick":now,"navigation_slices":0,"native_navigation_slices":0,"gdscript_navigation_slices":0,"navigation_jobs_created":0,"navigation_expansions":0,"reservation_requests":0,"accepted_steps":0,"plan_calls":0,"timing_edge_reads":0,"backoff_routes_started":0,"backoff_examined_cells":0}
 	for id in _orders:
 		var order:Dictionary=_orders[id]
@@ -359,8 +363,12 @@ func tick(delta:float)->void:
 		if order.path.is_empty():
 			# A4: Start und Ziel in verschiedenen Gelaende-Komponenten (z. B. Ziel auf einer Massiv-Oberseite): nie erreichbar, sofort melden
 			# statt die ganze Bodenflaeche abzusuchen. Gleicher Ausgang wie die Suche ohne Weg (blocked/unreachable_target).
-			if order.search==null and CONNECTIVITY.for_registry(_registry).connected(state.grid,navigation_goal)==0:
+			# P2: nur eine bereits fertige, fuer die oeffnende Revision gueltige Tabelle entscheidet (ready_table baut nie, veraltet nie).
+			# Fehlt sie noch, bleibt die budgetierte Suche der korrekte Weg; ein laufender Suchjob wird abgebrochen, sobald die Tabelle fertig ist.
+			var link=CONNECTIVITY.ready_table(_registry)
+			if link!=null and link.connected(state.grid,navigation_goal)==0:
 				_audit.navigation_component_rejects=int(_audit.get("navigation_component_rejects",0))+1
+				order.search=null
 				if not order.recovery.is_empty():_abort_recovery(id,order,"backoff_unreachable");continue
 				order.status="blocked";order.reason="unreachable_target";continue
 			if nav_jobs>=nav_limit or expansions>=MAX_NAV_EXPANSIONS:

@@ -92,3 +92,30 @@ Main-Paritaet prueft zusaetzlich Rampen, Blocker, interleavte Suchjobs und jeden
 Slice, echte HexGround-Commands bis Ankunft und Checkpoint-Vorbereitung.
 Historische HPA-Evidenz: `docs/qa/native_navigation_runtime_20261114/README.md`.
 Aktuelle Mainintegration: `docs/qa/native_navigation_main_20261114/README.md`.
+
+## Erreichbarkeitstabelle (A4) · Lebenszyklus und Invalidierung (Reviewfix P2)
+`terrain_connectivity.gd` (Zusammenhangskomponenten des begehbaren Bodens, nur Gelaende) ist abgeleitete Navigationsdaten wie der
+native Snapshot, aber **nicht** Teil der GDExtension. Regeln:
+
+- **Besitz:** je konkreter `TerrainRegistry` (ein Ort/eine Karte), als Meta an der Registry. Kein statischer Ein-Eintrag-Cache:
+  zwei gleichzeitig aktive Orte verdraengen sich nicht, die Tabelle wird mit der Registry freigegeben; `release(registry)` gibt sie
+  bei Ortsende sofort frei.
+- **Gueltigkeit:** gebunden an `TerrainRegistry.get_navigation_open_revision()`, nicht an `get_revision()`. Sie steigt nur bei
+  Aenderungen, die Verbindungen oeffnen koennen: Kacheln registrieren/leeren, `notify_tile_data_changed`, Rastertopologie, ein
+  `walkable_override` macht ein Feld begehbar (auch Rueckkehr zum begehbaren Kachelwert, Checkpoint-Veroeffentlichung).
+  Deckung, Sicht (`blocks_los`), Objekthoehe und reines Schliessen (Tor zu) aendern sie nicht: eine fertige Tabelle
+  ueberschaetzt dann nur den Zusammenhang und weist nie einen moeglichen Weg ab. (`get_revision()` und damit der native
+  Terrain-Snapshot und Routen-Zuruecksetzen reagieren weiter auf jede Aenderung.)
+- **Vorbereitung:** `HexMovementCommandRuntime.tick` ruft `advance(registry, 2 ms)` auf, bis eine gueltige Tabelle existiert
+  (danach nur ein Revisionsvergleich). Der erste Bewegungsbefehl baut nicht mehr synchron. Bis die Tabelle fertig ist (rund
+  160-190 Takte auf 131.072 Feldern, gemessen), gilt allein die budgetierte Suche; eine laufende Suche wird abgebrochen, sobald die Tabelle
+  "unerreichbar" meldet. Eine veraltete oder unfertige Tabelle entscheidet nie (`ready_table` liefert dann null).
+  `for_registry()` bleibt der synchrone Weg fuer Werkzeuge/Pruefer.
+- **Offen:** Oeffnende Aenderungen waehrend des Spiels (Tor auf) verwerfen die Tabelle und starten den schrittweisen Aufbau neu;
+  bis dahin sucht die Wegsuche. Tore, die schneller als der Aufbau oeffnen, halten sie dauerhaft im Rueckfall (korrekt, langsamer).
+  Messung/Abnahme: `docs/tasks/RF_P2_ERREICHBARKEIT_2026_11_30.md`, `scripts/tests/connectivity_cold_tick_probe.gd`.
+- **Nativer Snapshot bleibt an `get_revision()` gebunden (P2b):** Der Snapshot enthaelt Deckung, Sicht und Objekthoehe, die deckungsbewusste/Korridor-
+  Abfragen (Fireteam-Etappen) in die Kosten einrechnen; auch Ergebnis-Cache, `RegionalSearch` und die Ground-Revisionspruefungen haengen an derselben Revision.
+  Eine reine Deckungs-/Sichtaenderung baut ihn daher weiterhin synchron neu (Satellit: ~1,2-1,3 s, davon ~1,19 s Extraktion). Folgetask: siehe
+  `docs/tasks/RF_P2_ERREICHBARKEIT_2026_11_30.md`, Abschnitt P2b.
+

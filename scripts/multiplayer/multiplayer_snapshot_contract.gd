@@ -10,6 +10,7 @@ const TRANSFER_START_LOAD: String = "reliable"
 const SNAPSHOT_COMPRESSION_MODE: int = FileAccess.COMPRESSION_ZSTD
 const SNAPSHOT_CHUNK_PAYLOAD_BYTES: int = 1000
 const MULTIPLAYER_ROSTER_CONTRACT_SCRIPT: GDScript = preload("res://scripts/multiplayer/multiplayer_roster_contract.gd")
+const AIR_DEFENSE_PLAN = preload("res://scripts/mission/air_defense_approach_plan.gd")
 
 
 func build_state_snapshot(data: Dictionary) -> Dictionary:
@@ -343,6 +344,14 @@ func _normalize_mission_drop_cards(value: Variant) -> Array:
 			"has_lz_position": bool(source.get("has_lz_position", false)),
 			"approach_angle": String(source.get("approach_angle", "")).strip_edges().to_upper(),
 		}
+		# Anflugstil, Anflugart und Ankunft je Schiff (RF-N2): optional, fehlend bleibt fehlend (aeltere Hosts), ein
+		# unbekannter Wert wird wie im Controller zum Standardwert. Die Clientquittung vergleicht genau diese Felder.
+		if source.has("approach_style"):
+			card["approach_style"] = AIR_DEFENSE_PLAN.sanitize_style(String(source.get("approach_style", "")))
+		if source.has("approach_path"):
+			card["approach_path"] = AIR_DEFENSE_PLAN.sanitize_path(String(source.get("approach_path", "")))
+		if source.has("arrival_mode"):
+			card["arrival_mode"] = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(source.get("arrival_mode", "")))
 		_copy_string_if_present(source, card, "display_name")
 		_copy_string_if_present(source, card, "title_text")
 		_copy_string_if_present(source, card, "source")
