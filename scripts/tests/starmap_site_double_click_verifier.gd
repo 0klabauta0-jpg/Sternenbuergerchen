@@ -168,6 +168,8 @@ func _run() -> void:
 	_mouse(center, true, true)
 	_mouse(center, false)
 	await _frames(3)
+	# Paket O9: der Zoom gleitet ueber T_300 (0,3 s) zum Ziel; erst danach steht die Endansicht.
+	await create_timer(0.4, true, false, true).timeout
 	_check(float(canvas.call("get_camera_snapshot").zoom) > zoom_before * 1.5, "Doppelklick: Ansicht zoomt auf den Ort (%.2f -> %.2f)" % [zoom_before, float(canvas.call("get_camera_snapshot").zoom)])
 	_check(String(_pending().get("orbit_id", "")) == target_orbit, "Doppelklick: Kurs zum Orbit %s ist vorgemerkt (%s)" % [target_orbit, str(_pending())])
 	_check(int(_course().get("line_points", 0)) >= 2, "Doppelklick: Kurslinie wird gezeigt")
@@ -192,6 +194,7 @@ func _run() -> void:
 	_mouse(center, true, true)
 	_mouse(center, false)
 	await _frames(3)
+	await create_timer(0.4, true, false, true).timeout
 	_check(float(canvas.call("get_camera_snapshot").zoom) > zoom_before * 1.5, "Im Orbit des Ortes: Doppelklick zoomt auf den Ort")
 	_check(_pending().is_empty() and _count("space_start_quantum") == 0 and _count("space_begin_approach") == 0, "Im Orbit des Ortes: Doppelklick merkt keinen Sprung vor, startet weder Sprung noch Anflug")
 	await _close()

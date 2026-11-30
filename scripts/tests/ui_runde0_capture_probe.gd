@@ -471,6 +471,92 @@ func _o12_shots() -> void:
 	visit.queue_free()
 	await process_frame
 
+## --- Block O9 (Paket O9 Sternkarte, eigener Abschnitt; andere Baeume erweitern diese Datei auch) ---
+## SB_UI_PHASE=o9: Start in den Mondorbit, dann o9_sternkarte (Ueberblick), o9_sternkarte_kurs (Ziel per Doppelklick-Weg
+## gewaehlt: Kurslinie und Reichweitenring), o9_sternkarte_filter (Filter "Auftraege" an; fehlt die Funktion, wird das gemeldet),
+## o9_om_karte (OM-Karte mit den Schiffskarten links). Dateien <zustand>_<breite>.png.
+func _o9_shots() -> void:
+	var accepted: Dictionary = _screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})
+	print("UI_ACCEPT_JOB ", var_to_str(accepted).replace("\n", " "))
+	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "UI o9: Ziel Absturzstelle")
+	Engine.time_scale = 4.0
+	_screen.call("request_operation", "craft", {"craft_id": _craft_id})
+	_screen.call("request_operation", "focus_fireteam", {"fireteam_id": _team_id})
+	var craft: Dictionary = Dictionary(_screen.call("get_operations_snapshot").get("selected_craft", {}))
+	if String(craft.get("pilot_id", "")).is_empty():
+		_screen.call("request_operation", "pilot", {"craft_id": _craft_id, "unit_id": _pilot_id})
+	if not Array(craft.get("payload_fireteam_ids", [])).has(_team_id):
+		_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+	if _screen.call("get_base_personnel_runtime") != null:
+		if not await _prepare_sortie_base():
+			_missing_shot("o9", "Basis nicht startbereit")
+			Engine.time_scale = 1.0
+			return
+	var launch: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
+	Engine.time_scale = 1.0
+	if not _check(bool(launch.get("ok", false)) and String(_space().get("phase", "")) == "orbit", "UI o9: Start in den Orbit"):
+		_missing_shot("o9", "Start abgelehnt")
+		return
+	_flow.call("_show_star_map")
+	for i in 20: await process_frame
+	var screen: Control = _flow.get("_star_map_screen") as Control
+	# Leiste eingeklappt wie E1a (geteilter Zustand mit der Basis).
+	if screen.has_method("shell_rail") and screen.call("shell_rail") != null: screen.call("shell_rail").call("set_collapsed", true)
+	for i in 6: await process_frame
+	await _shoot_named("o9_sternkarte")
+	screen.call("_on_location_activated", "satellite_crash")
+	if screen.has_method("fit_course_view"): screen.call("fit_course_view")
+	for i in 12: await process_frame
+	await create_timer(0.5, true, false, true).timeout
+	await _shoot_named("o9_sternkarte_kurs")
+	if screen.has_method("set_map_filter"):
+		screen.call("set_map_filter", "jobs", true)
+		for i in 12: await process_frame
+		await _shoot_named("o9_sternkarte_filter")
+		screen.call("set_map_filter", "jobs", false)
+		screen.call("set_map_filter", "trade", true)
+		for i in 12: await process_frame
+		await _shoot_named("o9_sternkarte_filter_handel")
+		screen.call("set_map_filter", "trade", false)
+		screen.call("set_map_filter", "reach", true)
+		for i in 12: await process_frame
+		await _shoot_named("o9_sternkarte_filter_erreichbar")
+		screen.call("set_map_filter", "reach", false)
+	else:
+		_missing_shot("o9_sternkarte_filter", "Sternkarte ohne Filter (Stand vorher)")
+	screen.call("_discard_preview")
+	# OM-Karte gibt es nur mit lokalem Orbitbereich: Sprung zum Zielorbit, dann Anflug (wie Runde 0, om_karte_anflug).
+	var destination_orbit := String(Dictionary(_space().get("location_orbits", {})).get("satellite_crash", ""))
+	Engine.time_scale = 4.0
+	var jump: Dictionary = _screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": destination_orbit, "request_id": "ui-o9:jump"})
+	if not bool(jump.get("ok", false)) or not await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == destination_orbit, 20000, "UI o9: Zielorbit erreicht"):
+		Engine.time_scale = 1.0
+		_missing_shot("o9_om_karte", "Sprung zum Zielorbit nicht gelungen")
+		return
+	Engine.time_scale = 1.0
+	_flow.call("_show_star_map")
+	for i in 20: await process_frame
+	var approach: Dictionary = await _begin_orbit_approach("satellite_recovery", "satellite_crash")
+	if not bool(approach.get("ok", false)):
+		_missing_shot("o9_om_karte", "Anflug abgelehnt")
+		return
+	var button: Button = screen.get("_orbit_button") as Button
+	var deadline := Time.get_ticks_msec() + 6000
+	while button != null and button.disabled and Time.get_ticks_msec() < deadline:
+		screen.set("_orbit_craft_id", _craft_id)
+		screen.set("_orbit_availability_signature", "")
+		screen.call("refresh")
+		for i in 10: await process_frame
+	if button == null or button.disabled:
+		_missing_shot("o9_om_karte", "Knopf Orbit ansehen gesperrt")
+		return
+	button.pressed.emit()
+	for i in 20: await process_frame
+	await create_timer(1.0, true, false, true).timeout
+	await _shoot_named("o9_om_karte")
+	screen.call("_show_system_view")
+## --- Ende Block O9 ---
+
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
 	print("UI_MISSING ", label, " ", reason)
@@ -640,7 +726,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase not in ["o5b", "o6", "o7", "o10", "o11", "o12"]: await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o9", "o10", "o11", "o12"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -674,6 +760,10 @@ func _run() -> void:
 		return
 	if phase == "o7":
 		await _o7_shots()
+		await _end(started)
+		return
+	if phase == "o9":
+		await _o9_shots()
 		await _end(started)
 		return
 	if phase != "o10": await _base_shots()

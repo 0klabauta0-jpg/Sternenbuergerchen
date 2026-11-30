@@ -9,8 +9,31 @@ const WING_PANEL = preload("res://scripts/ui/space_wing_panel.gd")
 const GRID = preload("res://scripts/core/strategic_hex_grid.gd")
 const SERVICE_ROUTE_PROJECTION = preload("res://scripts/ui/polisa_service_route_projection.gd")
 const TANKER_PANEL = preload("res://scripts/ui/emergency_tanker_panel.gd")
-const MODE_BUTTON_WIDTH := 92.0
-const MODE_BUTTON_HEIGHT := 26.0
+const SHELL_HEADER = preload("res://scripts/ui/shell/ui_shell_header.gd")
+const SHELL_RAIL = preload("res://scripts/ui/shell/ui_shell_rail.gd")
+const SHELL_DRAWER = preload("res://scripts/ui/shell/ui_shell_drawer.gd")
+const SHELL_ICONS = preload("res://scripts/ui/shell/ui_shell_icons.gd")
+const SHELL_STYLE = preload("res://scripts/ui/shell/ui_shell_style.gd")
+const MODE_BUTTON_WIDTH := 112.0
+const MODE_BUTTON_HEIGHT := float(UiTokens.H_COMPACT)
+## Paket O5c: Leiste der Sternkarte (Kennung, Zeichen, Name, Elternpunkt, neue Gruppe). Gleicher Baustein wie in der Heimatbasis.
+const RAIL_ENTRIES: Array = [
+	["base", "base", "Basis", "", false],
+	["mission", "mission", "Flugdeck", "", true],
+	["squad", "squad", "Trupp", "", false],
+	["map", "map", "Sternkarte", "", true],
+	["orbit", "orbit", "OM-Karte", "map", false],
+	["fuel", "treibstoff", "Reichweite", "map", false],
+]
+## Schubladen-Breite (Plan: 360 / 560 / 840).
+const DRAWER_WIDTH := 360
+## Paket O9: drei Kartenfilter (Kennung, Zeichen, Text). Daten: Auftraege (campaign.jobs), Handel (trade_offers.json),
+## Erreichbar (space_travel.fuel_reachability: ganzer Hinweg gedeckt).
+const MAP_FILTERS: Array = [["jobs", "jobs", "Aufträge"], ["trade", "gut_waren", "Handel"], ["reach", "treibstoff", "Erreichbar"]]
+const HELP_TEXT := "Systembaum: Orte ansehen oder Ziel wählen.\nOrbitmarker anklicken: Kurs ansehen, dann Start (Enter).\nDoppelklick auf Körper oder Ort: hineinzoomen, bei fernen Orten Kurs setzen.\nRechtsklick auf freie Fläche oder Esc: Kurs verwerfen.\nAlt halten: Treibstoff und Reichweite.\nFilter oben an der Karte: Aufträge, Handel, Erreichbar."
+## Gueterzeichen je Ort, einmal aus den eingefrorenen Daten gelesen (nur lesen).
+static var _goods_cache: Dictionary = {}
+static var _goods_loaded := false
 ## Klick auf einen Orbitmarker merkt das Ziel nur vor (orbit_previewed); erst "Start" fliegt los und sendet orbit_requested.
 signal orbit_previewed(orbit_id: String, marker_id: String)
 signal orbit_requested(orbit_id: String, marker_id: String)
@@ -85,6 +108,21 @@ var _map_column: VBoxContainer
 var _destination_picture: TextureRect
 var _picture_location := ""
 var _destination_heading: Label
+## Rahmen (O5c): nur im Vollbild (Elternknoten CanvasLayer oder Fenster); die eingebettete RegionMap bleibt ohne Rahmen.
+var _framed := false
+var _heading_row: HBoxContainer
+var _shell_header: Control
+var _shell_rail: Control
+var _shell_area: Control
+var _shell_drawer: Control
+var _help_label: Label
+var _stats_signature := ""
+var _wing_forced_open := false
+## Kartenfilter (O9): Kennung -> an/aus, Knoepfe je Kennung.
+var _map_filters: Dictionary = {}
+var _filter_buttons: Dictionary = {}
+var _filter_row: HBoxContainer
+var _filter_count: Label
 
 ## tanker_view_provider (optional): rein lesender Zugang zur Auskunft des Nottankdienstes, Aufruf mit der Schiffskennung
 ## (craft_id) -> Dictionary. Ohne ihn (eingebettete Karte, Test-Stubs) bleibt das Tankerfeld verborgen und fragt nichts.
@@ -147,24 +185,34 @@ func _build() -> void:
 	name = "StarMapScreen"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = APP_THEME.get_theme()
-	add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.INK, UiTokens.LINE, 1, Vector4(1, 1, 1, 1)))
+	var parent_node: Node = get_parent()
+	_framed = parent_node is CanvasLayer or parent_node is Window
+	add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.INK, UiTokens.INK if _framed else UiTokens.LINE, 0 if _framed else 1, Vector4.ZERO if _framed else Vector4(1, 1, 1, 1)))
 	var scroll := ScrollContainer.new()
 	scroll.name = "MapScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
+	if _framed:
+		# Im Rahmen keine Bildlaufleiste am Bildrand (die Spalten passen ihre Hoehe selbst an).
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		_build_shell(scroll)
+	else:
+		add_child(scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 8)
+		# Im Rahmen schweben Spalten und Zielkarte mit SPACE_16 Abstand zum Rand ueber der randlosen Karte.
+		margin.add_theme_constant_override("margin_" + side, UiTokens.SPACE_16 if _framed else UiTokens.SPACE_8)
 	scroll.add_child(margin)
 	var column := VBoxContainer.new()
 	column.name = "Content"
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	margin.add_child(column)
 	var heading := HBoxContainer.new()
+	heading.name = "StarMapHeading"
+	_heading_row = heading
 	column.add_child(heading)
-	var title := _label("KURSBUCH  /  STERNKARTE", 24)
+	var title := _label("KURSBUCH  /  STERNKARTE", UiTokens.FONT_26)
 	title.add_theme_font_override("font", APP_THEME.HEADING)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
@@ -181,6 +229,12 @@ func _build() -> void:
 	system_caption.tooltip_text = "Baum: Orte ansehen oder Ziel wählen. Kartenmarker: Kurs ansehen, dann Start. Doppelklick zoomt auf Körper oder Ort."
 	column.add_child(system_caption)
 	_system_caption = system_caption
+	if _framed:
+		# Im Rahmen uebernehmen Kopfzeile (Ort, "?") und Leiste (Basis, Flugdeck/Trupp) diese Aufgaben; die Knoten bleiben fuer Pruefer.
+		title.hide()
+		_close.hide()
+		_view_homebase.hide()
+		system_caption.hide()
 	var body := HBoxContainer.new()
 	body.name = "SystemAndDetails"
 	body.add_theme_constant_override("separation", 8)
@@ -194,12 +248,14 @@ func _build() -> void:
 	_navigation.location_inspection_requested.connect(func(id: String): _send("inspect_location", {"location_id":id}))
 	_navigation.orbit_inspection_requested.connect(func(body_id: String, orbit_id: String): _send("inspect_orbit", {"body_id":body_id, "orbit_id":orbit_id}))
 	body.add_child(_navigation)
+	if _framed: _style_tree_column(_navigation)
 	# Nur in der Orbit-Ansicht sichtbar: nimmt dort die Schiffsliste auf (siehe _place_wing_panel).
 	_orbit_left = PanelContainer.new()
 	_orbit_left.name = "OrbitShipColumn"
 	_orbit_left.custom_minimum_size = Vector2(250, 300)
-	_orbit_left.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_orbit_left.add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(8, 8, 8, 8)))
+	_orbit_left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if _framed else Control.SIZE_EXPAND_FILL
+	# Flaeche ohne Rand (eine Linie nur an Anklickbarem); die Schiffs- und Gruppenkarten darin tragen ihren Rand selbst.
+	_orbit_left.add_theme_stylebox_override("panel", TacticalUITheme.new_box(_column_fill(), _column_fill(), 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
 	var left_scroll := ScrollContainer.new()
 	left_scroll.name = "OrbitShipScroll"
 	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -236,6 +292,7 @@ func _build() -> void:
 	_station_dock.disabled = true
 	_station_dock.tooltip_text = "Dockauftrag senden; Gate, Besatzung und Besuch werden vom Spiel geprueft."
 	map_views.add_child(_station_dock)
+	_build_filter_row(map_views)
 	visibility_changed.connect(_refresh_station_dock_button)
 	# Wieder sichtbar: sofort den Stand lesen (nicht erst nach dem naechsten 0,1-s-Takt), damit z. B. die Ankunft nicht verpasst wird.
 	visibility_changed.connect(func(): if is_visible_in_tree(): refresh())
@@ -266,8 +323,11 @@ func _build() -> void:
 	_orbit_canvas.hide()
 	_details = PanelContainer.new()
 	_details.name = "DetailsPanel"
-	_details.add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(1, 1, 1, 1)))
+	_details.add_theme_stylebox_override("panel", TacticalUITheme.new_box(_column_fill(), _column_fill(), 0, Vector4(1, 1, 1, 1)))
 	body.add_child(_details)
+	if _framed:
+		# Zielkarte schwebt: so hoch wie ihr Inhalt (_fit_details_height), darunter laeuft die Karte bis zum Bildrand.
+		_details.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	# Navigation left, native map centre, destination readout right.
 	var detail_scroll := ScrollContainer.new()
 	detail_scroll.name = "DetailsScroll"
@@ -299,7 +359,8 @@ func _build() -> void:
 	_destination_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_destination_picture.tooltip_text = "Gebietsillustration"
 	information.add_child(_destination_picture)
-	_job_guidance = _label("", 14, UiTokens.TEAL)
+	# O9 Korrektur 3: Auftrag als normaler Text (Teal nur fuer die Route im Kursblock).
+	_job_guidance = _label("", UiTokens.FONT_16, UiTokens.TEXT if _framed else UiTokens.TEAL)
 	_job_guidance.name = "AcceptedJobGuidance"
 	information.add_child(_job_guidance)
 	_fuel_toggle = _button("FuelReachabilityToggle", "Treibstoff & Reichweite", func(): pass)
@@ -309,15 +370,15 @@ func _build() -> void:
 		_fuel_pinned = pressed
 		_update_fuel_help())
 	information.add_child(_fuel_toggle)
-	_fuel_help = _label("", 13, UiTokens.AMBER)
+	_fuel_help = _label("", UiTokens.FONT_14, UiTokens.TEXT)
 	_fuel_help.name = "FuelReachability"
 	_fuel_help.hide()
 	information.add_child(_fuel_help)
 	# Nottankdienst (T3): erscheint nur bei Treibstoffproblem oder offenem Auftrag; liest und bestellt ueber den Befehlsweg.
 	_tanker_panel = TANKER_PANEL.new()
 	information.add_child(_tanker_panel)
-	_tanker_panel.configure(Callable(self, "_tanker_view"), func(operation: String, payload: Dictionary) -> Variant: return _commands.call(operation, payload) if _commands.is_valid() else {}, 13)
-	_status = _label("", 15)
+	_tanker_panel.configure(Callable(self, "_tanker_view"), func(operation: String, payload: Dictionary) -> Variant: return _commands.call(operation, payload) if _commands.is_valid() else {}, UiTokens.FONT_14)
+	_status = _label("", UiTokens.FONT_16)
 	_status.tooltip_text = "Am Flugdeck abheben, dann den Zielorbit wählen. Ein Zielort wird erst mit Anflug starten betreten."
 	_status.name = "TravelStatus"
 	information.add_child(_status)
@@ -331,7 +392,7 @@ func _build() -> void:
 	_progress.show_percentage = false
 	information.add_child(_progress)
 
-	_selection = _label("", 14, UiTokens.TEXT_MUTED)
+	_selection = _label("", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
 	_selection.name = "SelectedDestination"
 	information.add_child(_selection)
 	var actions := VBoxContainer.new()
@@ -342,7 +403,7 @@ func _build() -> void:
 	_land = _button("LandHomebase", "An Mondbasis landen", func(): _send("space_land_homebase", {"craft_id": _craft_id()}))
 	_land.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(_land)
-	_boundary = _label("Ortskarte wird geladen.", 14, UiTokens.TEAL)
+	_boundary = _label("Ortskarte wird geladen.", UiTokens.FONT_16, UiTokens.TEAL)
 	_boundary.name = "LoadBoundary"
 	information.add_child(_boundary)
 	_error = _label("", 14, UiTokens.RED)
@@ -355,6 +416,7 @@ func _build() -> void:
 	_wing_panel.wing_focus_requested.connect(_on_map_craft_selected)
 	_wing_panel.configure(_provider, _commands)
 	_style_buttons()
+	if _framed: _float_map_behind()
 	resized.connect(_layout_details)
 	_layout_details()
 
@@ -362,13 +424,407 @@ func _layout_details() -> void:
 	if _details != null:
 		_details.custom_minimum_size.x = clampf(size.x * 0.23, 260, 320)
 	if _navigation != null:
-		_navigation.custom_minimum_size.x = clampf(size.x * 0.18, 210, 276)
+		# Im Rahmen schmale schwebende Baumspalte (240), sonst wie bisher.
+		_navigation.custom_minimum_size.x = 240.0 if _framed else clampf(size.x * 0.18, 210, 276)
 		var narrow := size.x < 1000
 		# OM-Karte: keine Systemliste (und kein Umschalter dafuer); die Karte bleibt immer sichtbar.
 		_navigation_toggle.visible = narrow and not _orbit_visible
 		_navigation.visible = not _orbit_visible and (not narrow or _navigation_toggle.button_pressed)
 		_map_column.visible = _orbit_visible or not narrow or not _navigation_toggle.button_pressed
+	if _framed and _heading_row != null:
+		# Im Rahmen bleibt von der alten Kopfzeile nur der Systembaum-Umschalter (schmale Ansicht).
+		_heading_row.visible = _navigation_toggle.visible
+	if _filter_row != null:
+		_filter_row.visible = _framed and not _orbit_visible
 	_place_wing_panel()
+	_fit_details_height()
+	# Lage der freien Flaeche steht erst nach dem Anordnen fest (Groessenwechsel verschiebt sie, ohne sie zu vergroessern).
+	if _framed: call_deferred("_update_map_view_rect")
+
+
+# ---------------------------------------------------------------- Rahmen (Paket O5c)
+
+## Kopfzeile oben, darunter Leiste links und die Kartenflaeche mit der Schublade daneben (wie Heimatbasis, Entwurf E1).
+## Die Schublade liegt ueber der Kartenflaeche und nimmt Klicks nur auf ihrem eigenen Fenster.
+func _build_shell(scroll: ScrollContainer) -> void:
+	var overlay := VBoxContainer.new()
+	overlay.name = "ShellOverlay"
+	overlay.add_theme_constant_override("separation", 0)
+	add_child(overlay)
+	_shell_header = SHELL_HEADER.new()
+	_shell_header.name = "ShellHeader"
+	overlay.add_child(_shell_header)
+	_shell_header.call("set_data_provider", func() -> Dictionary: return _runtime)
+	var help: Button = _shell_header.call("help_button")
+	help.tooltip_text = "Hilfe zur Sternkarte"
+	_shell_header.connect("help_requested", _toggle_help)
+	var body := HBoxContainer.new()
+	body.name = "ShellBody"
+	body.add_theme_constant_override("separation", 0)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	overlay.add_child(body)
+	_shell_rail = SHELL_RAIL.new()
+	_shell_rail.name = "NavigationColumn"
+	body.add_child(_shell_rail)
+	for entry: Array in RAIL_ENTRIES:
+		var id := String(entry[0])
+		_shell_rail.call("add_entry", id, SHELL_ICONS.get_icon(String(entry[1])), String(entry[2]), "", String(entry[3]), bool(entry[4]))
+		var button: Button = _shell_rail.call("entry_button", id)
+		button.name = "StarRail_" + id
+		button.tooltip_text = String(entry[2])
+	(_shell_rail.call("entry_button", "orbit") as Button).tooltip_text = "OM-Karte: lokaler Orbit des gewählten Schiffs"
+	(_shell_rail.call("entry_button", "fuel") as Button).tooltip_text = "Treibstoff & Reichweite je Ziel"
+	_shell_rail.connect("entry_pressed", _on_rail_entry)
+	_shell_area = Control.new()
+	_shell_area.name = "ShellArea"
+	_shell_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shell_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shell_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(_shell_area)
+	_shell_area.add_child(scroll)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shell_drawer = SHELL_DRAWER.new()
+	_shell_drawer.name = "ShellDrawer"
+	_shell_area.add_child(_shell_drawer)
+	_shell_drawer.connect("closed", _on_drawer_closed)
+	_help_label = _label(HELP_TEXT, UiTokens.FONT_14, UiTokens.TEXT)
+	_help_label.name = "StarMapHelp"
+
+## Grund der Spalten (Systembaum, Zielfeld, Schiffsspalte): im Rahmen halbdurchsichtig ueber der randlosen Karte.
+func _column_fill() -> Color:
+	# O9 Korrektur 4: dunkel und durchscheinend (INK 60 %), damit Sterne und Bahnen dahinter sichtbar bleiben.
+	return Color(UiTokens.INK, 0.6) if _framed else UiTokens.SURFACE_1
+
+## Systembaum im Rahmen: keine Linien zwischen den Zeilen, kein Rand je Eintrag; nur der gewaehlte Eintrag SURFACE_3 mit Amber-Rand.
+func _style_tree_column(tree: Tree) -> void:
+	var clear := StyleBoxEmpty.new()
+	var tree_fill := Color(UiTokens.INK, 0.55)
+	tree.add_theme_stylebox_override("panel", TacticalUITheme.new_box(tree_fill, tree_fill, 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
+	tree.add_theme_stylebox_override("focus", clear)
+	for state in ["cursor", "cursor_unfocused", "hovered", "hovered_dimmed", "button_hover", "button_pressed", "custom_button", "custom_button_hover", "custom_button_pressed"]:
+		tree.add_theme_stylebox_override(state, clear)
+	for state in ["selected", "selected_focus", "hovered_selected", "hovered_selected_focus"]:
+		tree.add_theme_stylebox_override(state, TacticalUITheme.new_box(Color(UiTokens.SURFACE_3, 0.8), UiTokens.AMBER, 1, Vector4(UiTokens.SPACE_4, 0, UiTokens.SPACE_4, 0)))
+	tree.add_theme_constant_override("draw_guides", 0)
+	tree.add_theme_constant_override("draw_relationship_lines", 0)
+	tree.add_theme_color_override("guide_color", Color(UiTokens.LINE, 0.0))
+	tree.add_theme_constant_override("v_separation", UiTokens.SPACE_8)
+
+## Rahmen wie in der Heimatbasis: die Systemkarte liegt randlos HINTER Kopfzeile, Leiste und Spalten. Alle Behaelter dazwischen
+## lassen Klicks durch; die freie Flaeche der Kartenspalte wird der Leinwand als Ansicht gemeldet (Mitte, Gesamtansicht, Rechtsklick).
+func _float_map_behind() -> void:
+	var backdrop := Control.new()
+	backdrop.name = "MapBackdrop"
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
+	move_child(backdrop, 0)
+	_canvas.reparent(backdrop, false)
+	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_canvas.custom_minimum_size = Vector2.ZERO
+	var spacer := Control.new()
+	spacer.name = "MapFreeArea"
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_column.add_child(spacer)
+	_map_column.move_child(spacer, _orbit_canvas.get_index())
+	for node: Node in [find_child("ShellOverlay", true, false), find_child("ShellBody", true, false), find_child("MapScroll", true, false), find_child("StarMapHeading", true, false), find_child("SystemAndDetails", true, false), find_child("SpaceMapViews", true, false), _map_column, _filter_row]:
+		if node is Control: (node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var content: Control = find_child("Content", true, false)
+	if content != null:
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(content.get_parent() as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.resized.connect(_update_map_view_rect)
+	spacer.item_rect_changed.connect(_update_map_view_rect)
+	_map_column.item_rect_changed.connect(_update_map_view_rect)
+	_canvas.resized.connect(_update_map_view_rect)
+
+## Schwebende Zielkarte (Rahmen): so hoch wie ihr Inhalt, hoechstens so hoch wie der Platz; darueber hinaus scrollt sie.
+func _fit_details_height() -> void:
+	if not _framed or _details == null or _details_information == null: return
+	var body: Control = _details.get_parent() as Control
+	if body == null: return
+	var wanted := _details_information.get_combined_minimum_size().y + float(UiTokens.SPACE_8 * 2) + 2.0
+	# Zu wenig Hoehe (z. B. 1280 x 720): zuerst das Gebietsbild verkleinern (124 bis 64 px), damit alles ohne Bildlauf passt.
+	if _destination_picture != null:
+		var overflow := wanted - body.size.y
+		if overflow > 0.0 or _destination_picture.custom_minimum_size.y < 124.0:
+			var picture := clampf(_destination_picture.custom_minimum_size.y - overflow, 64.0, 124.0)
+			if absf(picture - _destination_picture.custom_minimum_size.y) > 0.5:
+				wanted -= _destination_picture.custom_minimum_size.y - picture
+				_destination_picture.custom_minimum_size.y = picture
+	var height := minf(wanted, maxf(body.size.y, 120.0))
+	if absf(_details.custom_minimum_size.y - height) > 0.5: _details.custom_minimum_size.y = height
+	# Gleiches fuer die Schiffsspalte der OM-Karte: Hoehe nach Inhalt statt leerer Flaeche darunter.
+	if _orbit_left != null and _orbit_left_box != null:
+		var column := minf(_orbit_left_box.get_combined_minimum_size().y + float(UiTokens.SPACE_8 * 2) + 2.0, maxf(body.size.y, 120.0))
+		if absf(_orbit_left.custom_minimum_size.y - column) > 0.5: _orbit_left.custom_minimum_size.y = column
+
+func _refresh_flight_status() -> void:
+	var travel: Dictionary = _runtime.get("space_travel", {})
+	_update_flight_status(travel, String(travel.get("phase", "grounded")))
+
+func _set_free_area_visible(on: bool) -> void:
+	if _map_column == null: return
+	var spacer: Control = _map_column.find_child("MapFreeArea", false, false)
+	if spacer != null: spacer.visible = on
+
+## Freie Kartenflaeche = Platz der Kartenspalte unter Knopfreihe und Statuszeile (Leinwandraum).
+func _update_map_view_rect() -> void:
+	if not _framed or _canvas == null or _map_column == null: return
+	var spacer: Control = _map_column.find_child("MapFreeArea", false, false)
+	if spacer == null or not _map_column.is_visible_in_tree() or spacer.size.y < 50.0: return
+	var rect := spacer.get_global_rect()
+	_canvas.call("set_view_rect", Rect2(rect.position - _canvas.get_global_rect().position, rect.size))
+
+func is_framed() -> bool:
+	return _framed
+
+func shell_header() -> Control:
+	return _shell_header
+
+func shell_rail() -> Control:
+	return _shell_rail
+
+func shell_drawer() -> Control:
+	return _shell_drawer
+
+func _on_rail_entry(id: String) -> void:
+	match id:
+		"base":
+			_send("open_location_view", {"location_id": "homebase"})
+		"mission", "squad":
+			_open_operations()
+		"map":
+			if _orbit_visible: _show_system_view()
+		"orbit":
+			if not _orbit_visible: _show_orbit_view()
+		"fuel":
+			_fuel_toggle.button_pressed = not _fuel_toggle.button_pressed
+	_sync_shell()
+
+## "?" der Kopfzeile: Hilfe als Schublade (zweiter Klick schliesst sie).
+func _toggle_help() -> void:
+	if _shell_drawer == null: return
+	if String(_shell_drawer.call("current_id")) == "help":
+		_shell_drawer.call("close")
+	else:
+		# Immer nur eine Schublade: die angeheftete Treibstoff-Tafel gilt dann als geschlossen.
+		_fuel_toggle.set_pressed_no_signal(false)
+		_fuel_pinned = false
+		_help_label.visible = true
+		_shell_drawer.call("open", "help", _help_label, DRAWER_WIDTH, "Sternkarte · Hilfe")
+	_sync_shell()
+
+func _on_drawer_closed(id: String) -> void:
+	if id == "fuel" and _fuel_pinned:
+		_fuel_toggle.set_pressed_no_signal(false)
+		_fuel_pinned = false
+		_update_fuel_help()
+	_sync_shell()
+
+## Leiste, Kopfzeile und Schublade an den Stand angleichen (nur Aenderungen schreiben).
+func _sync_shell() -> void:
+	if not _framed or _shell_rail == null: return
+	var travel: Dictionary = _runtime.get("space_travel", {})
+	var phase := String(travel.get("phase", "grounded"))
+	(_shell_rail.call("entry_button", "mission") as Button).get_parent().visible = phase == "grounded"
+	(_shell_rail.call("entry_button", "squad") as Button).get_parent().visible = phase in ["orbit", "quantum", "stopped"]
+	var orbit_entry: Button = _shell_rail.call("entry_button", "orbit")
+	orbit_entry.disabled = _orbit_button.disabled and not _orbit_visible
+	var drawer_id := String(_shell_drawer.call("current_id"))
+	var active := "fuel" if drawer_id == "fuel" else ("orbit" if _orbit_visible else "map")
+	if String(_shell_rail.call("active_id")) != active:
+		_shell_rail.call("set_active", active)
+	var path := PackedStringArray([DISPLAY.SYSTEM_NAME, _system_caption.text if _orbit_visible else "Sternkarte"])
+	if String(_shell_header.call("path_text")) != " › ".join(path):
+		_shell_header.call("set_location_path", path)
+	var stats := _header_stats(travel)
+	var signature := JSON.stringify(stats)
+	if signature != _stats_signature:
+		_stats_signature = signature
+		_shell_header.call("set_stats", stats)
+
+## Kennzahlen der Kopfzeile aus dem Schnappschuss (gleiche Schluessel wie in der Heimatbasis): Credits, Schiffe in der Basis /
+## unterwegs (Flugzustand), Treibstoff aller Schiffe. Fehlende Werte bleiben weg.
+func _header_stats(travel: Dictionary) -> Dictionary:
+	var stats := {}
+	var supply: Dictionary = Dictionary(_runtime.get("supply", {}))
+	if supply.has("credits"): stats["credits"] = int(supply.credits)
+	var routes: Dictionary = travel.get("routes", {})
+	var hidden: Array = _ship_names()[1]
+	var ships_in := 0
+	var ships_out := 0
+	for craft: Variant in Array(_runtime.get("crafts", [])):
+		if not craft is Dictionary or bool(craft.get("service_only", false)): continue
+		var id := String(craft.get("craft_id", ""))
+		if id in hidden: continue
+		var route: Dictionary = Dictionary(routes.get(id, travel if id == String(travel.get("craft_id", "")) else {}))
+		var away := String(route.get("phase", "grounded")) != "grounded" or (not String(route.get("location_id", "homebase")).is_empty() and String(route.get("location_id", "homebase")) != "homebase")
+		if away: ships_out += 1
+		else: ships_in += 1
+	if ships_in + ships_out > 0:
+		stats["ships_base"] = ships_in
+		stats["ships_away"] = ships_out
+	var fuel_values: Dictionary = Dictionary(supply.get("fuel_by_craft_id", {}))
+	if not fuel_values.is_empty():
+		var total := 0.0
+		for id in fuel_values: total += float(fuel_values[id])
+		stats["fuel"] = roundi(total)
+		var capacity := float(supply.get("fuel_capacity", 0.0)) * fuel_values.size()
+		if capacity > 0.0: stats["fuel_max"] = roundi(capacity)
+	return stats
+
+
+# ---------------------------------------------------------------- Filter, Gueter, Reichweite (Paket O9)
+
+func _build_filter_row(parent: HBoxContainer) -> void:
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(spacer)
+	_filter_row = HBoxContainer.new()
+	_filter_row.name = "MapFilters"
+	_filter_row.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	parent.add_child(_filter_row)
+	for entry: Array in MAP_FILTERS:
+		var id := String(entry[0])
+		var button := Button.new()
+		button.name = "MapFilter_" + id
+		button.text = String(entry[2])
+		button.toggle_mode = true
+		button.icon = SHELL_ICONS.get_icon(String(entry[1]))
+		button.add_theme_constant_override("icon_max_width", 16)
+		button.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		button.custom_minimum_size.y = UiTokens.H_COMPACT
+		# Umschalt-Chip (O9 Korrektur 1): Aus = SURFACE_1 ohne Rand, Ein = SURFACE_3 mit Amber-Rand und Haken-Zeichen.
+		var pad := Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)
+		var off_box := SHELL_STYLE.box(Color(UiTokens.SURFACE_1, 0.92), UiTokens.LINE, 1, pad, UiTokens.RADIUS)
+		var off_hover := SHELL_STYLE.box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, pad, UiTokens.RADIUS)
+		var on_box := SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, pad, UiTokens.RADIUS)
+		button.add_theme_stylebox_override("normal", off_box)
+		button.add_theme_stylebox_override("hover", off_hover)
+		button.add_theme_stylebox_override("pressed", on_box)
+		button.add_theme_stylebox_override("hover_pressed", on_box)
+		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		button.focus_mode = Control.FOCUS_NONE
+		for color_name in ["font_color", "font_hover_color", "icon_normal_color", "icon_hover_color"]:
+			button.add_theme_color_override(color_name, UiTokens.TEXT_MUTED)
+		for color_name in ["font_pressed_color", "font_hover_pressed_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+			button.add_theme_color_override(color_name, UiTokens.TEXT)
+		button.set_meta("icon_off", String(entry[1]))
+		button.tooltip_text = {"jobs": "Nur Orte mit Aufträgen zeigen", "trade": "Nur Orte mit Händlern zeigen", "reach": "Nur Orte zeigen, deren ganzer Hinweg mit dem Treibstoff gedeckt ist"}[id]
+		button.toggled.connect(func(pressed: bool) -> void: set_map_filter(id, pressed))
+		_filter_row.add_child(button)
+		_filter_buttons[id] = button
+	_filter_row.visible = _framed
+	# Zeile unter den Chips: wie viele Orte der Filter zeigt (nur bei aktivem Filter).
+	_filter_count = _label("", UiTokens.FONT_14, UiTokens.TEXT)
+	_filter_count.name = "MapFilterCount"
+	# Abstand SPACE_8 unter den Chips (Spaltenabstand 6 + 2).
+	var gap := StyleBoxEmpty.new()
+	gap.content_margin_top = UiTokens.SPACE_8 - 6
+	_filter_count.add_theme_stylebox_override("normal", gap)
+	_filter_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_filter_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_filter_count.hide()
+	parent.get_parent().add_child(_filter_count)
+
+## Kartenfilter an/aus (Kennungen aus MAP_FILTERS). Nur Anzeige: Orte ohne Treffer werden gedaempft und verlieren ihr Schild.
+func set_map_filter(id: String, enabled: bool) -> void:
+	if not _filter_buttons.has(id): return
+	_map_filters[id] = enabled
+	var chip := _filter_buttons[id] as Button
+	chip.set_pressed_no_signal(enabled)
+	chip.icon = SHELL_ICONS.get_icon("haken" if enabled else String(chip.get_meta("icon_off", "filter")))
+	_canvas.call("set_filters", get_map_filters())
+	_update_reach_ring()
+	_update_filter_count()
+
+## "3 von 11 Orten" unter den Chips, solange ein Filter an ist.
+func _update_filter_count() -> void:
+	if _filter_count == null: return
+	var active := not get_map_filters().is_empty() and _framed and not _orbit_visible
+	if active:
+		var counts: Vector2i = _canvas.call("filter_counts")
+		var kinds := {"jobs": "mit Aufträgen", "trade": "mit Handel", "reach": "erreichbar"}
+		var parts: PackedStringArray = []
+		for id in get_map_filters(): parts.append(String(kinds.get(id, id)))
+		var text := "%d von %d Orten %s" % [counts.x, counts.y, ", ".join(parts)]
+		if _filter_count.text != text: _filter_count.text = text
+	_filter_count.visible = active
+
+func filter_count_text() -> String:
+	return _filter_count.text if _filter_count != null and _filter_count.visible else ""
+
+func get_map_filters() -> Array:
+	var active: Array = []
+	for entry: Array in MAP_FILTERS:
+		if bool(_map_filters.get(String(entry[0]), false)): active.append(String(entry[0]))
+	return active
+
+## Gueterzeichen je Ort aus location_resources.json (kind ore -> gut_erz, wreck -> gut_bergung) und trade_offers.json (Kategorie ->
+## Zeichen; Angebote ohne Kategorie = Werkzeug/Waren). Nur gelesen, einmal je Spiel.
+static func goods_for(location_id: String) -> Array:
+	if not _goods_loaded:
+		_goods_loaded = true
+		var order := ["gut_erz", "gut_bergung", "gut_waffen", "gut_schiffsteile", "gut_waren"]
+		var found := {}
+		var resources: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/location_resources.json"))
+		if resources is Dictionary:
+			for place in resources:
+				for entry: Variant in Dictionary(resources[place]).values():
+					if not entry is Dictionary: continue
+					var kind := String(entry.get("kind", ""))
+					if kind == "ore": found[String(place) + ":gut_erz"] = true
+					elif kind == "wreck": found[String(place) + ":gut_bergung"] = true
+		var trade: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/trade_offers.json"))
+		if trade is Dictionary:
+			for offer: Variant in Dictionary(trade.get("offers", {})).values():
+				if not offer is Dictionary: continue
+				var icon := "gut_waren"
+				match String(offer.get("category", "")):
+					"infantry", "armor": icon = "gut_waffen"
+					"ship_equipment", "ships": icon = "gut_schiffsteile"
+				for place: Variant in Array(offer.get("location_ids", [])):
+					found[String(place) + ":" + icon] = true
+					found[String(place) + ":trade"] = true
+		var places := {}
+		for key: String in found: places[key.get_slice(":", 0)] = true
+		for place: String in places:
+			var icons: Array = []
+			for icon: String in order:
+				if found.has(place + ":" + icon): icons.append(icon)
+			_goods_cache[place] = {"goods": icons, "trade": found.has(place + ":trade")}
+	return Array(Dictionary(_goods_cache.get(location_id, {})).get("goods", []))
+
+static func has_trade(location_id: String) -> bool:
+	goods_for(location_id)
+	return bool(Dictionary(_goods_cache.get(location_id, {})).get("trade", false))
+
+## Reichweitenring: um das Schiff bis zum fernsten Ort, dessen ganzer Hinweg laut fuel_reachability gedeckt ist (ok und route_ok).
+## Sichtbar bei vorgemerktem Kurs oder Filter "Erreichbar". Die Spritkosten sind je Strecke festgelegt, nicht nach Entfernung:
+## der Ring zeigt also die Ausdehnung der erreichbaren Ziele, er rechnet keinen eigenen Sprit.
+func _update_reach_ring() -> void:
+	if _canvas == null: return
+	var travel: Dictionary = _runtime.get("space_travel", {})
+	var wanted := (not _pending_jump.is_empty() or bool(_map_filters.get("reach", false))) and not _orbit_visible
+	var position: Variant = travel.get("position", [])
+	if not wanted or not position is Array or position.size() != 2:
+		_canvas.call("set_reach_ring", Vector2.ZERO, 0.0)
+		return
+	var origin := GRID.pair(position)
+	var radius := 0.0
+	var reach: Dictionary = travel.get("fuel_reachability", {})
+	for id in reach:
+		var outcome: Dictionary = reach[id]
+		if not bool(outcome.get("ok", false)) or not bool(outcome.get("route_ok", true)): continue
+		var point: Vector2 = _canvas.call("location_map_point", String(id))
+		if point == Vector2.ZERO: continue
+		radius = maxf(radius, ((point - origin) * GRID.EXTENT).length())
+	_canvas.call("set_reach_ring", origin, radius + (1.5 if radius > 0.0 else 0.0))
+
+func get_reach_ring() -> Dictionary:
+	return _canvas.call("get_reach_ring") if _canvas != null else {}
 
 ## OM-Karte, breite Ansicht: Die Liste der Schiffe/Schiffsgruppen steht links (statt der Systemliste). Sonst, und in der schmalen
 ## Ansicht, bleibt sie wie bisher im Zielfeld rechts. Es ist dasselbe Bedienelement, es wird nur umgehaengt.
@@ -378,6 +834,12 @@ func _place_wing_panel() -> void:
 	var target: Control = _orbit_left_box if left else _details_information
 	if _wing_panel.get_parent() != target: _wing_panel.reparent(target, false)
 	_orbit_left.visible = left
+	# O5c: Links in der OM-Karte stehen Schiffe und Rotten als Karten, also aufgeklappt. Zurueck rechts gilt wieder die alte Wahl.
+	if left != _wing_forced_open:
+		_wing_forced_open = left
+		_wing_panel.set("_open_override", true if left else null)
+		_wing_panel.call("_apply_open_state")
+		_wing_panel.call("set_rich_cards", left)
 
 ## Titel der OM-Karte: Name des Orbits (z. B. "Vespa Orbit"); ausserhalb der Orbit-Ansicht die gewohnte Systemzeile.
 func _update_orbit_caption() -> void:
@@ -387,9 +849,17 @@ func _update_orbit_caption() -> void:
 		var visual: Dictionary = _orbit_body_visual(_orbit_canvas.call("get_projection"))
 		var body_name := String(visual.get("name", ""))
 		text = (body_name + " Orbit") if not body_name.is_empty() else "Orbit"
+	if _framed:
+		# Im Rahmen: Systemzeile steht in der Kopfzeile; in der OM-Karte zusaetzlich als Titel FONT_26 ueber der Karte.
+		_system_caption.visible = _orbit_visible
+		_system_caption.add_theme_font_override("font", APP_THEME.HEADING)
 	if _system_caption.text == text: return
 	_system_caption.text = text
-	_system_caption.add_theme_font_size_override("font_size", 24 if _orbit_visible else 16)
+	if _framed:
+		_system_caption.add_theme_font_size_override("font_size", UiTokens.FONT_26)
+		_system_caption.add_theme_color_override("font_color", UiTokens.TEXT)
+		return
+	_system_caption.add_theme_font_size_override("font_size", UiTokens.FONT_20 if _orbit_visible else UiTokens.FONT_16)
 	_system_caption.add_theme_color_override("font_color", UiTokens.AMBER if _orbit_visible else APP_THEME.MUTED)
 
 func _label(text: String, font_size: int, color: Color = UiTokens.TEXT) -> Label:
@@ -397,21 +867,55 @@ func _label(text: String, font_size: int, color: Color = UiTokens.TEXT) -> Label
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", _font_step(font_size))
 	return label
+
+## Alte Schriftgroessen auf die fuenf Stufen (Plan: 8-15 -> 14, 16-19 -> 16, 20-24 -> 20, 26-30 -> 26, ab 32 -> 34).
+static func _font_step(font_size: int) -> int:
+	if font_size < 16: return UiTokens.FONT_14
+	if font_size < 20: return UiTokens.FONT_16
+	if font_size < 26: return UiTokens.FONT_20
+	if font_size < 32: return UiTokens.FONT_26
+	return UiTokens.FONT_34
 
 func _button(node_name: String, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.text = text
-	button.custom_minimum_size.y = 34
-	button.add_theme_font_size_override("font_size", 16)
+	button.custom_minimum_size.y = UiTokens.H_NORMAL
+	button.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 	button.pressed.connect(action)
 	return button
 
 func _style_buttons() -> void:
 	# Theme resources are cached once, including repeated projection refreshes.
 	APP_THEME.primary(_approach)
+	if _framed:
+		# O9 Korrektur 2: Knoepfe im Zielfeld einheitlich mit genau einem Rand (keine doppelten Rahmen aus dem Geraete-Stil).
+		# O9 Korrektur 4: alle Knoepfe, Reiter und "Gesamtansicht" einheitlich im Chip-Stil (der Hauptknopf "Anflug starten" bleibt Amber);
+		# Tastaturfokus bleibt (die Enter-Regel der Karte haengt daran).
+		for button: Button in [_fuel_toggle, _course_start, _land, _abort, _mode_auto, _mode_manual, _system_button, _orbit_button, _orbit_center, _station_dock, _canvas.get("_recenter")]:
+			if button != null: _chip_style(button)
+		for button: Button in [_fuel_toggle, _course_start, _land, _abort, _mode_auto, _mode_manual]:
+			button.focus_mode = Control.FOCUS_ALL
+			button.custom_minimum_size.y = UiTokens.H_COMPACT if button in [_mode_auto, _mode_manual] else UiTokens.H_NORMAL
+
+## Chip-Stil (Filter, Reiter, Gesamtansicht): Ruhe SURFACE_1 92 % mit Rand LINE, ueberfahren SURFACE_2, gedrueckt/aktiv
+## SURFACE_3 mit Amber-Rand; Schrift FONT_14 TEXT.
+func _chip_style(button: Button) -> void:
+	var pad := Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)
+	var on_box := SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, pad, UiTokens.RADIUS)
+	button.add_theme_stylebox_override("normal", SHELL_STYLE.box(Color(UiTokens.SURFACE_1, 0.92), UiTokens.LINE, 1, pad, UiTokens.RADIUS))
+	button.add_theme_stylebox_override("hover", SHELL_STYLE.box(UiTokens.SURFACE_2, UiTokens.LINE, 1, pad, UiTokens.RADIUS))
+	button.add_theme_stylebox_override("pressed", on_box)
+	button.add_theme_stylebox_override("hover_pressed", on_box)
+	button.add_theme_stylebox_override("disabled", SHELL_STYLE.box(Color(UiTokens.SURFACE_1, 0.92), UiTokens.LINE, 1, pad, UiTokens.RADIUS))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(color_name, UiTokens.TEXT)
+	button.add_theme_color_override("font_disabled_color", UiTokens.TEXT_DISABLED)
+	button.custom_minimum_size.y = UiTokens.H_COMPACT
 
 func _focus_body(body_id: String) -> void:
 	_canvas.call("focus_body", body_id)
@@ -478,7 +982,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		_error.text = String(preparation.get("error", "Ortskarte konnte nicht vorbereitet werden."))
 	elif phase == "orbit" and String(preparation.get("status", "")) == "cancelled":
 		_error.text = ""
-	_close.visible = phase in ["grounded", "orbit", "quantum", "stopped"]
+	_close.visible = phase in ["grounded", "orbit", "quantum", "stopped"] and not _framed
 	_close.text = "Abflug vorbereiten" if phase == "grounded" else "Trupp"
 	var campaign: Dictionary = _runtime.get("campaign", {})
 	_update_fuel_help()
@@ -488,6 +992,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	var selected: String = String(campaign.get("selected_location_id", ""))
 	var location_orbits: Dictionary = travel.get("location_orbits", {})
 	var accepted_locations := {}
+	var job_locations := {}
 	var guidance: PackedStringArray = []
 	var job_availability: Dictionary = campaign.get("job_availability", {})
 	for id: String in Dictionary(campaign.get("jobs", {})):
@@ -495,13 +1000,18 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		var job_location := String(job_data.get("location_id", ""))
 		var status := String(job_data.get("status", ""))
 		if status in ["accepted", "active"]: accepted_locations[job_location] = true
+		if bool(Dictionary(job_availability.get(id, {})).get("visible", false)) and status not in ["completed", "failed"]: job_locations[job_location] = true
 		if job_location != selected or not bool(Dictionary(job_availability.get(id, {})).get("visible", false)): continue
 		var job_orbit := String(location_orbits.get(job_location, ""))
 		var job_body := String(Dictionary(Dictionary(travel.get("orbits", {})).get(job_orbit, {})).get("body_id", ""))
 		var body_name := DISPLAY.body_name(job_body, Dictionary(travel.get("bodies", {})).get(job_body, {}))
 		var job_state := Dictionary(job_availability.get(id, {}))
 		var state_text := ("Gesperrt: " + String(job_state.get("message", ""))) if bool(job_state.get("shown_as_locked", false)) else String(DISPLAY.STATUS.get(status, status))
-		guidance.append("%s\n%s · %s\nBelohnung: %d Kredite" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
+		if _framed:
+			# Werte als Zeilen "Bezeichnung: Wert" (Hierarchie: Ort-Titel oben, dann Auftrag, dann Werte).
+			guidance.append("Auftrag: %s\nKörper: %s\nStand: %s\nBelohnung: %d Kredite" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
+		else:
+			guidance.append("%s\n%s · %s\nBelohnung: %d Kredite" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
 	_job_guidance.text = "\n".join(guidance)
 	_job_guidance.visible = not guidance.is_empty()
 	var marker_locations: Dictionary={}
@@ -513,8 +1023,17 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		var selectable: bool = (phase == "grounded" or at_site_orbit) and reason.is_empty()
 		# Ferner Ort: freigeschaltet, aber das Schiff steht im Orbit woanders. Einfachklick bleibt wirkungslos, Doppelklick merkt den Kurs vor.
 		var course_target: bool = not selectable and reason.is_empty() and phase in ["orbit", "stopped"] and not required_orbit.is_empty() and required_orbit != orbit
-		if reason.is_empty(): marker_locations[id]={"name":DISPLAY.location_name(id, location),"available":selectable,"selected":selected==id,"accepted_job":accepted_locations.has(id),"reason":reason,"region_position":location.get("region_position",[]),"course_target":course_target}
+		if reason.is_empty():
+			# O9: Gueterzeichen und Filter-Kennungen je Ort (nur gelesen: Auftraege, Handelsdaten, Treibstoff-Erreichbarkeit).
+			var tags: Array = []
+			if accepted_locations.has(id) or job_locations.has(id): tags.append("jobs")
+			if has_trade(id): tags.append("trade")
+			var outcome: Dictionary = Dictionary(Dictionary(travel.get("fuel_reachability", {})).get(id, {}))
+			if bool(outcome.get("ok", false)) and bool(outcome.get("route_ok", true)): tags.append("reach")
+			marker_locations[id]={"name":DISPLAY.location_name(id, location),"available":selectable,"selected":selected==id,"accepted_job":accepted_locations.has(id),"reason":reason,"region_position":location.get("region_position",[]),"course_target":course_target,"goods":goods_for(id),"tags":tags,
+				"course_goal":not _pending_jump.is_empty() and String(location_orbits.get(id, "")) == String(_pending_jump.get("orbit_id", ""))}
 	_canvas.call("set_location_snapshot",marker_locations)
+	_update_reach_ring()
 	var selected_location: Dictionary = locations.get(selected, {})
 	_destination_heading.text = DISPLAY.location_name(selected, selected_location)
 	if selected != _picture_location:
@@ -529,9 +1048,14 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	_approach.disabled = not _lock_reason(selected).is_empty() or not at_selected_orbit
 	_approach.text = "Anflug starten"
 	_land.visible = phase == "orbit" and orbit == "moon_orbit"
-	_boundary.visible = _approach.visible or phase == "approach"
+	# Im Rahmen nur, solange wirklich geladen wird (Anflug); kein Dauerhinweis neben "Anflug starten".
+	_boundary.visible = phase == "approach" if _framed else (_approach.visible or phase == "approach")
 	_error.visible = not _error.text.is_empty()
 	_try_orbit_view()
+	_sync_shell()
+	_update_map_view_rect()
+	_fit_details_height()
+	_update_filter_count()
 
 ## Namen der Spielerschiffe (craft_id -> Name) und Schiffe ohne Marke (nur Stationsshuttle).
 func _ship_names() -> Array:
@@ -592,6 +1116,13 @@ func _update_flight_status(travel: Dictionary, phase: String) -> void:
 	if phase == "orbit" and not _arrival_note.is_empty(): lines.append(_arrival_note)
 	_flight_status.text = "\n".join(lines)
 	_flight_status.visible = not lines.is_empty()
+	# O9 Korrektur 4: In der OM-Karte steht die Fluglinie als Statuszeile in der Schiffskarte links, nicht lose ueber der Karte.
+	var per_craft := {}
+	for id: Variant in names:
+		for line: String in lines:
+			if line.begins_with(String(names[id]) + " fliegt"): per_craft[String(id)] = "Fliegt" + line.trim_prefix(String(names[id]) + " fliegt")
+	if _wing_panel != null: _wing_panel.call("set_status_lines", per_craft)
+	if _framed and _orbit_visible and _orbit_left != null and _orbit_left.visible: _flight_status.visible = false
 
 func _update_fuel_help() -> void:
 	if _fuel_help == null: return
@@ -617,6 +1148,15 @@ func _update_fuel_help() -> void:
 		lines.append(("Erreichbar: " if next_ok else "Nicht erreichbar: ") + name + detail)
 	if lines.size() == 1: lines.append("Keine Routendaten für verfügbare Ziele.")
 	_fuel_help.text = "\n".join(lines)
+	# O5c: Im Rahmen steht die angeheftete Tafel in der Schublade (Leiste "Reichweite" oder Knopf "Treibstoff & Reichweite");
+	# Alt halten zeigt sie wie bisher kurz im Zielfeld.
+	if _framed and _shell_drawer != null:
+		var open_id := String(_shell_drawer.call("current_id"))
+		if _fuel_pinned and open_id != "fuel":
+			_fuel_help.visible = true
+			_shell_drawer.call("open", "fuel", _fuel_help, DRAWER_WIDTH, "Treibstoff & Reichweite")
+		elif not _fuel_pinned and open_id == "fuel":
+			_shell_drawer.call("close")
 	_fuel_help.visible = (_show_fuel_help or _fuel_pinned) and is_visible_in_tree()
 
 ## Auskunft des Nottankdienstes fuer das Schiff, das die Karte gerade zeigt (im Orbitbild das gewaehlte). Nur lesend.
@@ -650,6 +1190,8 @@ func _refresh_orbit_projection() -> void:
 	if not _orbit_craft_id.is_empty() and _area_provider.is_valid():
 		var result: Variant = _area_provider.call(_orbit_craft_id)
 		if result is Dictionary: projection = result
+	# Anzeige: Schiffsnamen statt Kennungen an den Marken der OM-Karte.
+	_orbit_canvas.set("ship_names", _ship_names()[0])
 	_orbit_canvas.call("set_projection",projection,_orbit_craft_id,_orbit_body_visual(projection))
 	var available: bool = not _orbit_craft_id.is_empty() and String(_orbit_canvas.call("get_selected_craft_id")) == _orbit_craft_id
 	_orbit_button.disabled = not available
@@ -657,6 +1199,7 @@ func _refresh_orbit_projection() -> void:
 	if _orbit_visible and not available: _show_system_view()
 	_update_orbit_caption()
 	_refresh_station_dock_button()
+	if _orbit_visible: _fit_details_height()
 
 func _refresh_station_dock_button() -> void:
 	if not is_instance_valid(_station_dock) or not is_instance_valid(_orbit_canvas): return
@@ -684,23 +1227,36 @@ func _orbit_body_visual(projection: Dictionary) -> Dictionary:
 func _show_orbit_view() -> void:
 	_refresh_orbit_projection()
 	if _orbit_button.disabled: return
+	var was_visible := _orbit_visible
 	_orbit_visible = true
 	_canvas.hide()
 	_orbit_canvas.show()
 	_orbit_center.show()
+	# O9 Zoom System -> Planet -> Karte: die OM-Karte blendet weich ein (reduziert sofort).
+	if not was_visible: UiMotion.fade_in(_orbit_canvas)
+	_set_free_area_visible(false)
+	call_deferred("_refresh_flight_status")
 	_update_orbit_caption()
 	_layout_details()
 	_refresh_station_dock_button()
+	_update_reach_ring()
+	_sync_shell()
 	_elapsed = 0.0
 
 func _show_system_view() -> void:
+	var was_orbit := _orbit_visible
 	_orbit_visible = false
 	_canvas.show()
 	_orbit_canvas.hide()
 	_orbit_center.hide()
+	if was_orbit: UiMotion.fade_in(_canvas)
+	_set_free_area_visible(true)
+	call_deferred("_refresh_flight_status")
 	_update_orbit_caption()
 	_layout_details()
 	_refresh_station_dock_button()
+	_update_reach_ring()
+	_sync_shell()
 	_elapsed = 0.0
 
 func _on_orbit_move_requested(craft_id: String, target_hex: Vector2i) -> void:
@@ -714,17 +1270,17 @@ func _build_course_box(parent: VBoxContainer) -> void:
 	_course_box.name = "CoursePanel"
 	_course_box.add_theme_constant_override("separation", 6)
 	parent.add_child(_course_box)
-	var heading := _label("KURS", 16, UiTokens.TEXT)
+	var heading := _label("KURS", UiTokens.FONT_20, UiTokens.TEXT)
 	heading.add_theme_font_override("font", APP_THEME.HEADING)
 	_course_box.add_child(heading)
-	_course_text = _label("", 14, UiTokens.TEAL)
+	_course_text = _label("", UiTokens.FONT_16, UiTokens.TEAL)
 	_course_text.name = "CourseText"
 	_course_box.add_child(_course_text)
 	_mode_row = HBoxContainer.new()
 	_mode_row.name = "OrbitModeRow"
 	_mode_row.add_theme_constant_override("separation", 4)
 	_course_box.add_child(_mode_row)
-	var caption := _label("Flug:", 12, APP_THEME.MUTED)
+	var caption := _label("Flug:", UiTokens.FONT_16, APP_THEME.MUTED)
 	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
 	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_mode_row.add_child(caption)
@@ -737,7 +1293,7 @@ func _build_course_box(parent: VBoxContainer) -> void:
 		button.toggle_mode = true
 		button.button_group = group
 		# Schmal: eine Zeile, kleine Schrift, nur so breit wie der Text (beide gleich breit), so niedrig wie noetig.
-		button.add_theme_font_size_override("font_size", 12)
+		button.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		button.custom_minimum_size = Vector2(MODE_BUTTON_WIDTH, MODE_BUTTON_HEIGHT)
@@ -749,12 +1305,24 @@ func _build_course_box(parent: VBoxContainer) -> void:
 	_course_box.add_child(_course_start)
 	_course_box.hide()
 
-func _preview_jump(orbit_id: String, marker_id: String) -> void:
+func _preview_jump(orbit_id: String, marker_id: String, fit_view: bool = true) -> void:
 	var travel: Dictionary = _runtime.get("space_travel", {})
 	if not GRID.can_jump_to_marker(travel, orbit_id, marker_id): return
+	var changed := String(_pending_jump.get("orbit_id", "")) != orbit_id or String(_pending_jump.get("marker_id", "")) != marker_id
 	_pending_jump = {"orbit_id": orbit_id, "marker_id": marker_id, "craft_id": String(travel.get("craft_id", "")), "wings": _selected_wings()}
 	orbit_previewed.emit(orbit_id, marker_id)
 	_update_course(travel, String(travel.get("phase", "grounded")))
+	# O9 Korrektur 1: nach der Zielwahl passen Kurs und Reichweitenring ganz ins Bild (im Rahmen).
+	if fit_view and changed: fit_course_view()
+
+## Kamera auf Kurslinie und Reichweitenring (gleitet, reduziert sofort). Nur im Rahmen.
+func fit_course_view() -> void:
+	if not _framed or _canvas == null or _pending_jump.is_empty(): return
+	var bounds: Rect2 = _canvas.call("course_bounds")
+	var free: Rect2 = _canvas.call("get_view_rect")
+	# Passt beides schon ins Bild, bleibt die Kamera stehen (kein unnoetiges Springen der Karte unter der Maus).
+	if free.has_point(_canvas.call("map_to_screen", bounds.position)) and free.has_point(_canvas.call("map_to_screen", bounds.end)): return
+	_canvas.call("fit_map_rect", bounds)
 
 func _discard_preview() -> void:
 	if _pending_jump.is_empty(): return
@@ -877,6 +1445,7 @@ func _update_course(travel: Dictionary, phase: String) -> void:
 		_canvas.call("clear_preview_course")
 		_course_start_ok = true
 	_update_arrival(phase)
+	_update_reach_ring()
 
 ## "Selbst fliegen": Kommt das Schiff an, oeffnet sich die Orbit-Ansicht von selbst (wenn der lokale Orbit schon bereitsteht).
 func _update_arrival(phase: String) -> void:
@@ -1026,7 +1595,8 @@ func _on_location_activated(location_id: String) -> void:
 			best_distance = distance
 			best_id = marker_id
 	if not best_id.is_empty():
-		_preview_jump(orbit_id, best_id)
+		# Doppelklick hat schon auf den Ort gezoomt: diese Ansicht bleibt (kein Einpassen auf den Kurs).
+		_preview_jump(orbit_id, best_id, false)
 		if not _pending_jump.is_empty():
 			var site_name := DISPLAY.location_name(location_id, Dictionary(Dictionary(_runtime.get("campaign", {})).get("locations", {})).get(location_id, {}))
 			_course_notice = "Kurs zu %s gesetzt – Start drücken" % site_name
@@ -1076,6 +1646,11 @@ func _send(operation: String, payload: Dictionary = {}) -> void:
 		_refresh_orbit_projection()
 		_error.visible = not _error.text.is_empty()
 	else: refresh()
+
+func _notification(what: int) -> void:
+	# Die Hilfe-Tafel lebt ausserhalb des Baums, solange die Schublade zu ist.
+	if what == NOTIFICATION_PREDELETE and _help_label != null and is_instance_valid(_help_label) and _help_label.get_parent() == null:
+		_help_label.free()
 
 func get_ui_snapshot() -> Dictionary:
 	return {"phase": String(Dictionary(_runtime.get("space_travel", {})).get("phase", "grounded")), "status": _status.text, "load_boundary": _boundary.text if _boundary.visible else "", "error": _error.text, "trade_reason": _lock_reason("trade_outpost"), "orbit_marker_count": _navigation.orbit_marker_count, "navigation_rebuilds": _navigation.rebuild_count}
