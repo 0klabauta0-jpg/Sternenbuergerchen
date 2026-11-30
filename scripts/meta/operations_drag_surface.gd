@@ -88,7 +88,7 @@ func make_drag_preview() -> Control:
 		if a == Vector2.INF or b == Vector2.INF:
 			return
 		var to_local: Transform2D = guide.get_global_transform().affine_inverse()
-		guide.draw_dashed_line(to_local * a, to_local * b, UiTokens.AMBER, MARK_WIDTH, MARK_DASH * 1.5, false))
+		guide.draw_dashed_line(to_local * a, to_local * b, Color(UiTokens.AMBER, 0.5), MARK_WIDTH, MARK_DASH * 1.5, false))
 	var card: PanelContainer = _build_card()
 	card.name = "DragCard"
 	holder.add_child(card)
@@ -100,16 +100,32 @@ func make_drag_preview() -> Control:
 
 
 ## Vorschau an den Zielzustand anpassen: gueltig = AMBER-Rand + Fuehrungslinie zum Ziel, ungueltig = RED-Rand ohne Linie.
-static func _update_preview(state: String, target_center: Vector2) -> void:
+## Korrektur 4: die Linie endet am naechsten Randpunkt des Ziels (nicht im Fachtext); liegt das Ziel in der linken Bildhaelfte,
+## steht die Karte links vom Zeiger (sie verdeckt dann weder Figur noch Kopfzeile der Personenkarte).
+static func _update_preview(state: String, target_rect: Rect2) -> void:
 	var guide: Control = _preview_guide.get_ref() as Control if _preview_guide != null else null
 	var card: PanelContainer = _preview_card.get_ref() as PanelContainer if _preview_card != null else null
+	var from: Vector2 = _drag_origin.get_center()
 	if guide != null:
 		guide.visible = state == "valid"
-		guide.set_meta("from", _drag_origin.get_center())
-		guide.set_meta("to", target_center)
+		guide.set_meta("from", from)
+		guide.set_meta("to", nearest_edge_point(target_rect, from) if target_rect.has_area() else Vector2.INF)
 		guide.queue_redraw()
 	if card != null:
 		_style_card(card, UiTokens.RED if state == "invalid" else UiTokens.AMBER)
+		if target_rect.has_area():
+			var left_side: bool = target_rect.get_center().x < card.get_viewport_rect().size.x * 0.5
+			card.position.x = -PREVIEW_OFFSET.x - card.size.x if left_side else PREVIEW_OFFSET.x
+
+
+## Naechster Punkt auf dem Rand eines Rechtecks zu einem Punkt ausserhalb (innen: naechste Kante).
+static func nearest_edge_point(rect: Rect2, point: Vector2) -> Vector2:
+	var inside: Vector2 = point.clamp(rect.position, rect.end)
+	if inside != point:
+		return inside
+	var distances: Array = [point.x - rect.position.x, rect.end.x - point.x, point.y - rect.position.y, rect.end.y - point.y]
+	var index: int = distances.find(distances.min())
+	return [Vector2(rect.position.x, point.y), Vector2(rect.end.x, point.y), Vector2(point.x, rect.position.y), Vector2(point.x, rect.end.y)][index]
 
 
 static func _style_card(card: PanelContainer, border: Color) -> void:
@@ -258,7 +274,7 @@ func _show_drop_state(ok: bool) -> void:
 	_marked = weakref(self)
 	var state: String = "valid" if ok else "invalid"
 	# Vorschau: gueltig = Fuehrungslinie zum Ziel (unter der Karte) und AMBER, ungueltig = RED-Karte ohne Linie.
-	_update_preview(state, get_global_rect().get_center())
+	_update_preview(state, get_global_rect())
 	if get_drop_state() == state:
 		return
 	set_meta("drop_state", state)
@@ -283,7 +299,7 @@ func _show_drop_state(ok: bool) -> void:
 		reason.queue_free()
 
 
-## Marke "Passt nicht: <Fach>" am ungueltigen Ziel: RED FONT_14 auf SURFACE_1, oben links am Fach (ragt leicht darueber hinaus).
+## Marke "Passt nicht: <Fach>" am ungueltigen Ziel: RED FONT_14 auf SURFACE_1, rechts neben dem Fach.
 func _build_reason() -> Control:
 	# Halter ohne eigene Groesse (ein Container streckt seine Kinder); die Marke sitzt darin oben links.
 	var holder := Control.new()
@@ -302,15 +318,19 @@ func _build_reason() -> Control:
 	label.add_theme_color_override("font_color", UiTokens.RED)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.add_child(label)
+	# Korrektur 4: die Marke steht AUSSERHALB des Fachs, rechts daneben (eigene Flaeche, verdeckt keinen Fachtext).
+	badge.top_level = true
+	badge.z_index = 20
 	badge.size = badge.get_combined_minimum_size()
-	badge.position = Vector2(UiTokens.SPACE_4, -badge.size.y * 0.5)
+	var slot_rect: Rect2 = get_global_rect()
+	badge.global_position = Vector2(slot_rect.end.x + UiTokens.SPACE_8, slot_rect.position.y + (slot_rect.size.y - badge.size.y) * 0.5)
 	return holder
 
 
 func _clear_drop_state() -> void:
 	if has_meta("drop_state"):
 		remove_meta("drop_state")
-		_update_preview("", Vector2.INF)
+		_update_preview("", Rect2())
 	for node_name: String in [MARK_NAME, REASON_NAME]:
 		var node: Node = get_node_or_null(node_name)
 		if node != null:
@@ -356,6 +376,12 @@ func _fly_back(from_global: Vector2) -> void:
 static func guide_visible(_tree: SceneTree = null) -> bool:
 	var guide: Control = _preview_guide.get_ref() as Control if _preview_guide != null else null
 	return guide != null and guide.visible
+
+
+## Endpunkt der Fuehrungslinie in Bildschirmlage (fuer Pruefer; Vector2.INF, wenn keine).
+static func guide_end() -> Vector2:
+	var guide: Control = _preview_guide.get_ref() as Control if _preview_guide != null else null
+	return Vector2(guide.get_meta("to", Vector2.INF)) if guide != null else Vector2.INF
 
 
 ## Randfarbe der laufenden Vorschau-Karte (fuer Pruefer).

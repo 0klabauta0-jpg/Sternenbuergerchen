@@ -246,7 +246,8 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 ## keine Schrift unter FONT_14.
 static func _apply_o7_sections(sheet: VBoxContainer) -> void:
 	sheet.add_theme_constant_override("separation", UiTokens.SPACE_16)
-	var headings: Dictionary = {"values": "WERTE", "vehicles": "FAHRZEUGE", "history": "STATUS & VERLAUF", "relationships": "BEZIEHUNGEN"}
+	# Korrektur 4: kein eigener (leerer) Abschnitt "Status & Verlauf" – seine Gruppen tragen eigene Ueberschriften.
+	var headings: Dictionary = {"values": "WERTE", "vehicles": "FAHRZEUGE", "relationships": "BEZIEHUNGEN"}
 	for node in sheet.find_children("CharacterSheetToggle_*", "Button", true, false):
 		var toggle := node as Button
 		var key: String = String(toggle.name).trim_prefix("CharacterSheetToggle_")
@@ -279,13 +280,50 @@ static func _apply_o7_sections(sheet: VBoxContainer) -> void:
 			_style_o7_heading(label)
 		if label.get_theme_font_size("font_size") < UiTokens.FONT_14:
 			label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		if String(label.name).begins_with("ValueText_"):
+			_score_list_as_dots(label)
+
+
+## Korrektur 4: eine Zahlenreihe "Name 0,86" je Zeile (z. B. "Berechnete Eignung") wird zu Zeilen mit Punkten (Wert in Fuenfteln);
+## der Text bleibt unsichtbar am Knoten (Tooltip und Pruefer), die Werte selbst kommen unveraendert aus dem Profil.
+static func _score_list_as_dots(label: Label) -> void:
+	var pattern := RegEx.new()
+	pattern.compile("^(.+) (\\d+,\\d+)$")
+	var lines: PackedStringArray = label.text.split("\n", false)
+	var rows: Array = []
+	for line: String in lines:
+		var found: RegExMatch = pattern.search(line.strip_edges())
+		if found != null:
+			rows.append([found.get_string(1), found.get_string(2).replace(",", ".").to_float()])
+	if rows.size() < 2 or rows.size() != lines.size():
+		return
+	var list := VBoxContainer.new()
+	list.name = "ScoreDots_" + String(label.name).trim_prefix("ValueText_")
+	list.add_theme_constant_override("separation", 2)
+	for row: Array in rows:
+		var line_box := HBoxContainer.new()
+		line_box.add_theme_constant_override("separation", UiTokens.SPACE_8)
+		list.add_child(line_box)
+		var name_label := Label.new()
+		name_label.text = String(row[0])
+		name_label.custom_minimum_size.x = 120
+		name_label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		name_label.add_theme_color_override("font_color", UiTokens.TEXT)
+		line_box.add_child(name_label)
+		var dots: Control = VALUE_DOTS_SCRIPT.new()
+		dots.call("set_value", float(row[1]))
+		dots.tooltip_text = "%s %s" % [String(row[0]), _format_decimal_comma(float(row[1]))]
+		line_box.add_child(dots)
+	label.get_parent().add_child(list)
+	label.get_parent().move_child(list, label.get_index() + 1)
+	label.visible = false
 
 
 static func _style_o7_heading(label: Label) -> void:
 	label.text = label.text.to_upper()
 	label.add_theme_font_override("font", UiTokens.font_heading())
-	label.add_theme_font_size_override("font_size", UiTokens.FONT_16)  # Korrektur 3: Zwischenueberschriften 16
-	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_16)  # Korrektur 3/4: Zwischenueberschriften 16, TEXT
+	label.add_theme_color_override("font_color", UiTokens.TEXT)
 
 
 ## Paket O7: Verwundung oben im Blatt, nur wenn verwundet. Stufe und Restzeit stehen im Erholungsstand der Person

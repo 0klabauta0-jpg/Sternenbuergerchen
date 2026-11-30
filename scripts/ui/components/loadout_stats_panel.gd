@@ -103,9 +103,7 @@ func _add_carry(carried: Dictionary) -> void:
 		bar.set_parts([[float(used) / float(capacity), UiTokens.TEAL]])
 		bar.tooltip_text = "Belegte Rucksackplätze"
 		add_child(bar)
-	else:
-		# Korrektur 3: ohne Rucksack nur eine kurze Zeile, kein leerer Balken.
-		_head("BackpackRow", "Kein Rucksack", "")
+	# Korrektur 4: ohne Rucksack hier nichts ("Kein Rucksack" steht schon im Fach-Block der Personenkarte).
 	if carried.has("armor_chip_capacity"):
 		var slots: int = int(carried.get("armor_chip_capacity", 0))
 		if slots > 0:
@@ -147,8 +145,8 @@ func _add_weapon(key: String, slot_label: String, weapon_id: String) -> void:
 		var in_reach: bool = reach > start
 		var label := Label.new()
 		label.text = String(zone[1])
-		label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
-		label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED if in_reach else UiTokens.TEXT_DISABLED)
+		label.add_theme_font_size_override("font_size", UiTokens.FONT_16)  # Korrektur 4: Balkenbeschriftung 16, TEXT
+		label.add_theme_color_override("font_color", UiTokens.TEXT if in_reach else UiTokens.TEXT_MUTED)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(label)
 		var bar := StatBar.new()
@@ -177,8 +175,8 @@ func _head(node_name: String, title: String, value: String) -> Control:
 	add_child(row)
 	var left := Label.new()
 	left.text = title
-	left.add_theme_font_size_override("font_size", UiTokens.FONT_14)
-	left.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	left.add_theme_font_size_override("font_size", UiTokens.FONT_16)  # Korrektur 4: 16 in TEXT
+	left.add_theme_color_override("font_color", UiTokens.TEXT)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(left)

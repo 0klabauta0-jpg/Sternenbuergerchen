@@ -398,12 +398,16 @@ func _check_fly_back() -> void:
 	_slot("weapon_2").call("_can_drop_data", Vector2(4, 4), payload)
 	_check(String(_slot("weapon_2").call("get_drop_state")) == ("valid" if fits else "invalid"), "Sekundaer zeigt %s beim Darueberziehen" % ("AMBER" if fits else "RED"))
 	_check(bool(DRAG.guide_visible(self)) == fits, "Fuehrungslinie Quelle -> Ziel nur bei gueltigem Ziel")
-	# Karte oben rechts neben dem Zeiger: steht der Zeiger in der oberen rechten Ecke des Ziels, bleibt das Ziel frei.
+	# Korrektur 4: Zeiger am linken Fachrand; die Karte steht links daneben und verdeckt das Ziel nicht.
 	if preview_card != null:
 		var target_rect: Rect2 = _slot("weapon_2").get_global_rect()
-		var cursor := Vector2(target_rect.end.x - 6.0, target_rect.position.y + 6.0)
+		var cursor := Vector2(target_rect.position.x + 4.0, target_rect.get_center().y)
 		var card_rect := Rect2(cursor + preview_card.position, preview_card.size * preview_card.scale.x)
 		_check(not card_rect.grow(-4.0).intersects(target_rect), "gezogene Karte verdeckt das Zielfach nicht (%s / %s)" % [str(card_rect), str(target_rect)])
+		if fits:
+			var end: Vector2 = DRAG.guide_end()
+			var on_edge: bool = target_rect.grow(0.5).has_point(end) and not target_rect.grow(-0.5).has_point(end)
+			_check(on_edge, "Fuehrungslinie endet am Rand des Zielfachs (%s)" % str(end))
 	_check(_slot("weapon_2").get_node_or_null("DropHighlight") != null, "Markierung ist gezeichnet")
 	_slot("armor").call("_can_drop_data", Vector2(4, 4), payload)
 	_check(String(_slot("armor").call("get_drop_state")) == "invalid", "Ruestungsfach zeigt RED fuer %s" % String(payload.get("item_id", "")))
@@ -412,6 +416,12 @@ func _check_fly_back() -> void:
 	var reason: Control = _slot("armor").get_node_or_null("DropReason") as Control
 	var reason_text: Label = reason.find_child("ReasonText", true, false) as Label if reason != null else null
 	_check(reason_text != null and reason_text.text.begins_with("Passt nicht") and reason_text.get_theme_font_size("font_size") >= UiTokens.FONT_14 and reason_text.get_theme_color("font_color") == UiTokens.RED, "ungueltig: Marke mit Grund am Fach (%s)" % (reason_text.text if reason_text != null else "-"))
+	var badge: Control = reason.find_child("ReasonBadge", true, false) as Control if reason != null else null
+	_check(badge != null and not badge.get_global_rect().intersects(_slot("armor").get_global_rect()), "ungueltig: Marke steht ausserhalb des Fachs (%s)" % str(badge.get_global_rect() if badge != null else Rect2()))
+	var image: TextureRect = null
+	for node in _slot("weapon_1").find_children("*", "TextureRect", true, false):
+		image = node
+	_check(image != null and image.texture != null, "belegtes Fach (Primaer) zeigt das Gegenstandsbild")
 	_check(String(_slot("weapon_2").call("get_drop_state")) == "", "vorige Markierung ist weg, wenn ein anderes Ziel markiert wird")
 	await _release_in_void()
 	await _settle(4)

@@ -253,7 +253,7 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 				var head_name:=Label.new(); head_name.text=String(spec[1]); head_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 				head_name.add_theme_font_override("font",UiTokens.font_heading()); head_name.add_theme_font_size_override("font_size",UiTokens.FONT_16); head.add_child(head_name)
 				var head_count:=Label.new(); head_count.name="RasterCount"; head_count.text="%d / %d" % [ITEMS.used(data.get("items", {})), int(data.get("capacity", 0))]
-				head_count.add_theme_font_override("font",UiTokens.font_heading()); head_count.add_theme_font_size_override("font_size",UiTokens.FONT_16); head_count.add_theme_color_override("font_color",UiTokens.TEXT_MUTED); head.add_child(head_count)
+				head_count.add_theme_font_override("font",UiTokens.font_heading()); head_count.add_theme_font_size_override("font_size",UiTokens.FONT_16); head_count.add_theme_color_override("font_color",UiTokens.TEXT); head.add_child(head_count)
 			if not far_ship and id!=personal_id: _build_raster(body,box,id,String(spec[1]),Dictionary(data.get("items",{})),allowed)
 			# Steuerleiste direkt unter dem Basislager-Raster.
 			if id=="base:homebase" and _storage_bar!=null:
@@ -535,7 +535,7 @@ func detach_storage() -> VBoxContainer:
 		remove_child(node)
 		_storage_area.add_child(node)
 	_containers.add_theme_constant_override("v_separation", UiTokens.SPACE_16)
-	_selected.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	_selected.add_theme_font_size_override("font_size", UiTokens.FONT_16)  # Korrektur 4: Hinweis 16
 	# Korrektur 1: EINE schmale Leiste unter den Rastern wie in der Vorlage: "Menge − 1 +", Ziel, Verschieben (Zweitknopf),
 	# Fach, Ausruesten (Amber). Die alten Knoten (_amount, _target, _transfer, _slot_target, _equip) bleiben dieselben.
 	var bar := HFlowContainer.new()
@@ -643,6 +643,12 @@ func raster_layout() -> Dictionary:
 	var base_items: int = Dictionary(Dictionary(_inventory_data.get("base:homebase", {})).get("items", {})).size()
 	var base_rows: int = maxi(maxi(1, ceili(float(base_items) / float(columns))), int(floor(free * 0.5 / per_row)))
 	var other_rows: int = maxi(1, int(floor((free - base_rows * per_row) / per_row)))
+	# Korrektur 4: eine leere Schiffsfracht hoechstens zwei Reihen (keine riesige dunkle Flaeche); belegt waechst sie mit.
+	var ship_items: int = 0
+	for key: Variant in _inventory_data:
+		if String(key).begins_with("craft:"):
+			ship_items = maxi(ship_items, Dictionary(Dictionary(_inventory_data[key]).get("items", {})).size())
+	other_rows = mini(other_rows, maxi(2, ceili(float(ship_items) / float(columns))))
 	return {"columns": columns, "cell": cell, "base_rows": base_rows, "other_rows": other_rows}
 
 

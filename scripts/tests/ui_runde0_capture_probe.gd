@@ -205,9 +205,9 @@ func _shoot_dragging(shot_name: String, source: Control, target: Control) -> voi
 	for size: Vector2i in SIZES:
 		root.size = size
 		for i in 10: await process_frame
-		# Zeiger in die obere rechte Ecke des Ziels: die Karte steht oben rechts daneben und verdeckt das Ziel nicht.
+		# Korrektur 4: Zeiger am linken Fachrand innen, mittig: die Karte steht links daneben (nicht auf Figur oder Kopfzeile).
 		var r: Rect2 = target.get_global_rect()
-		var point: Vector2 = root.get_final_transform() * Vector2(r.end.x - 6.0, r.position.y + 6.0)
+		var point: Vector2 = root.get_final_transform() * Vector2(r.position.x + 4.0, r.get_center().y)
 		_move_mouse(point)
 		for i in 4: await process_frame
 		_move_mouse(point + Vector2(1, 1))
