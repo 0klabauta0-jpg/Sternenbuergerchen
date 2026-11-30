@@ -10,7 +10,9 @@ extends RefCounted
 const DIR: String = "res://Assets/curated/ui_icons/"
 const RAIL_IDS: Array[String] = ["jobs", "base", "build", "workshop", "inventory", "data", "personnel", "squad", "mission", "service", "map"]
 const COMMAND_IDS: Array[String] = ["bewegen", "einsteigen", "aussteigen", "ausruesten", "pilot", "schlafen", "aufwecken", "details", "abbrechen"]
-const SMALL_IDS: Array[String] = ["einklappen", "ausklappen", "schliessen", "hilfe", "stift", "pfeil_unten", "haken"]
+const SMALL_IDS: Array[String] = ["einklappen", "ausklappen", "schliessen", "hilfe", "stift", "pfeil_unten", "haken", "kasse", "termine", "minus", "plus"]
+## Sternkarte (Paket O9): Orbit, Treibstoff, Filter und Gueterzeichen der Ortsschilder.
+const MAP_IDS: Array[String] = ["orbit", "treibstoff", "filter", "gut_erz", "gut_bergung", "gut_waffen", "gut_schiffsteile", "gut_waren"]
 
 static var _cache: Dictionary = {}
 
@@ -20,6 +22,7 @@ static func all_ids() -> Array[String]:
 	ids.append_array(RAIL_IDS)
 	ids.append_array(COMMAND_IDS)
 	ids.append_array(SMALL_IDS)
+	ids.append_array(MAP_IDS)
 	return ids
 
 

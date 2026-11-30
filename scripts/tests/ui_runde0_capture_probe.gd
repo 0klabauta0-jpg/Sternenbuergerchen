@@ -7,7 +7,9 @@ extends "res://scripts/tests/campaign_first_sortie_player_path_probe.gd"
 ## Umgebungsvariable SB_UI_OUT = Zielordner der PNG (Vorgabe C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0).
 ## Umgebungsvariable SB_UI_PHASE = "menu_base" (nur Menue und Basis) | "o5b" (nur die drei Basis-Zustaende nach E1, Dateien
 ## o5b_e1a/o5b_e1b/o5b_angenommen_<breite>.png, ohne Hauptmenue) | "o6" (Smart Mobile mit den neuen Auftragskarten:
-## o6_offen/o6_angenommen/o6_laufend_<breite>.png, ohne Hauptmenue) | "all" (Vorgabe).
+## o6_offen/o6_angenommen/o6_laufend_<breite>.png, ohne Hauptmenue) | "o7" (Leute und Material: o7_leer/o7_person/o7_lager/
+## o7_ziehen/o7_blatt_<breite>.png, ohne Hauptmenue) | "o10" (Einsatz: Start, Landung, dann die Zustaende aus
+## _o10_shots, ohne Hauptmenue und Basisbilder) | "all" (Vorgabe).
 const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
 const DEFAULT_OUT := "C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0"
 const BAD_SHOTS_PREFIX := "UI_SHOT"
@@ -41,9 +43,10 @@ func _shoot(number: int, shot_name: String) -> void:
 	for i in 6: await process_frame
 
 ## Wie _shoot, aber Dateiname ohne Nummer: <name>_<breite>.png (Paket O5b).
-func _shoot_named(shot_name: String) -> void:
+func _shoot_named(shot_name: String, prepare: Callable = Callable()) -> void:
 	for size: Vector2i in SIZES:
 		root.size = size
+		if prepare.is_valid(): prepare.call()
 		# Maus auf eine neutrale Stelle: leere Mitte der Kopfzeile (kein Knopf, kein Tooltip, kein Ueberfahr-Schild der Karte).
 		Input.warp_mouse(Vector2(size.x * 0.45, 16))
 		for i in 10: await process_frame
@@ -124,6 +127,435 @@ func _o6_shots() -> void:
 	for i in 12: await process_frame
 	await _shoot_named("o6_laufend")
 	await _nav("base")
+
+## SB_UI_PHASE=o11 (Paket O11): Kopfzeile, Kasse (Klick auf die Credits), Terminleiste (Klick auf die Uhr), Einsatzbericht (fertig aufgebaut).
+## Dateien o11_kopfzeile / o11_kasse / o11_termine / o11_bericht_<breite>.png. Vorher-Stand: Kasse und Termine gibt es noch nicht (UI_MISSING).
+func _o11_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("o11", "kein _operations_presenter")
+		return
+	await _nav("base")
+	presenter.call("set_nav_collapsed", false)
+	var header: Control = presenter.get("_shell_header")
+	for i in 12: await process_frame
+	await _shoot_named("o11_kopfzeile")
+	if header != null and header.has_method("open_cash"):
+		header.call("open_cash")
+		for i in 20: await process_frame
+		await _shoot_named("o11_kasse")
+		header.call("close_popover")
+		header.call("open_calendar")
+		for i in 20: await process_frame
+		await _shoot_named("o11_termine")
+		header.call("close_popover")
+	else:
+		_missing_shot("o11 Kasse/Termine", "Kopfzeile ohne open_cash (Stand vorher)")
+	var debrief: Node = _flow.call("_get_debrief_screen")
+	if debrief == null:
+		_missing_shot("o11 Bericht", "kein Debrief-Bildschirm")
+		return
+	var fixtures: Object = load("res://scripts/tests/ui_native_r3_debrief_verifier.gd")
+	var fixture: Dictionary = Dictionary(fixtures.call("build_fixture", "rich"))
+	# Nur Aufnahme-Testaufbau: plausible Namen und Messwerte statt "Person 00" / "Protokollwert 00".
+	var crew_names: Array[String] = ["Anja Voss", "Tomas Ibarra", "Mira Kell", "Jonas Brandt", "Lea Winter", "Karim Aziz", "Nora Falk", "Ben Okafor", "Ida Lund", "Paul Reyes", "Sana Iqbal", "Theo Marsh"]
+	var crew_index := 0
+	for member: Variant in Array(fixture.get("team_states", [])):
+		if typeof(member) == TYPE_DICTIONARY:
+			(member as Dictionary)["display_name"] = crew_names[crew_index % crew_names.size()]
+			crew_index += 1
+	var metric_names: Array[String] = ["Schüsse gesamt", "Treffer", "Eigenbeschuss", "Unterdrückung", "Verwundete", "Ausgeflogen", "Kontakte gemeldet", "Magazine verbraucht"]
+	var aar_block: Dictionary = Dictionary(fixture.get("mini_aar_debrief", {}))
+	var metric_index := 0
+	for metric: Variant in Array(aar_block.get("rows", [])):
+		if typeof(metric) == TYPE_DICTIONARY:
+			(metric as Dictionary)["label"] = metric_names[metric_index % metric_names.size()]
+			metric_index += 1
+	debrief.call("set_mission_result", fixture)
+	_flow.call("_show_debrief")
+	for i in 20: await process_frame
+	await create_timer(1.5, true, false, true).timeout
+	await _shoot_named("o11_bericht")
+
+## SB_UI_PHASE=o7: Leute und Material (Paket O7) im Rahmen. o7_leer = Streifen ueber "Trupp" offen, niemand gewaehlt;
+## o7_person = Person gewaehlt; o7_lager = ueber den Leisteneintrag "Lager" geoeffnet; o7_ziehen = ein Gegenstand aus dem
+## Basislager ist angehoben und steht ueber einem gueltigen Fach (per Code: force_drag + Mausbewegung); o7_blatt = Charakterblatt
+## (Befehl "details" wie der Doppelklick). Dateien o7_<zustand>_<breite>.png.
+func _o7_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("o7", "kein _operations_presenter")
+		return
+	var base: Control = presenter.get("_base")
+	await _nav("base")
+	base.call("clear_world_selection")
+	presenter.call("set_nav_collapsed", false)
+	presenter.call("_on_rail_entry", "squad")
+	for i in 12: await process_frame
+	_screen.set("_focused_unit_id", "")
+	presenter.call("refresh")
+	for i in 12: await process_frame
+	await _shoot_named("o7_leer")
+	print("UI_FOCUS_UNIT ", var_to_str(_screen.call("request_operation", "focus_unit", {"unit_id": "campaign_leader"})).replace("\n", " "))
+	for i in 12: await process_frame
+	await _shoot_named("o7_person")
+	await _nav("base")
+	presenter.call("_on_rail_entry", "inventory")
+	_screen.call("request_operation", "focus_unit", {"unit_id": "campaign_leader"})
+	for i in 12: await process_frame
+	await create_timer(0.5, true, false, true).timeout
+	await _shoot_named("o7_lager")
+	var source: Control = _o7_drag_source(presenter)
+	var target: Control = presenter.find_child("InventorySlot_weapon_2", true, false) as Control
+	if source == null or target == null:
+		_missing_shot("o7_ziehen", "keine Quelle im Basislager (%s) oder kein Fach InventorySlot_weapon_2 (%s)" % [source != null, target != null])
+	else:
+		await _shoot_dragging("o7_ziehen", source, target)
+		# Korrektur 1: dieselbe Kachel ueber dem Ruestungsfach (passt nicht -> RED).
+		var invalid: Control = presenter.find_child("InventorySlot_armor", true, false) as Control
+		source = _o7_drag_source(presenter)
+		if invalid != null and source != null:
+			await _shoot_dragging("o7_ziehen_ungueltig", source, invalid)
+	# Korrektur 1: Testaufbau Verwundung (nur im Profil dieser Aufnahme, kein Spielcode): Abschnitt VERWUNDUNG mit Restzeit im Bild.
+	var profile: Variant = Dictionary(_screen.get("_profiles_by_id")).get("campaign_leader")
+	if profile != null:
+		profile.availability_status = "wounded"
+		profile.recovery_state = {"state": "wounded", "severity": "medium", "seconds_total": 900.0, "seconds_remaining": 512.0, "source": "campaign_casualty"}
+	print("UI_DETAILS ", var_to_str(_screen.call("request_operation", "details", {"unit_id": "campaign_leader"})).replace("\n", " "))
+	for i in 12: await process_frame
+	await create_timer(0.5, true, false, true).timeout
+	await _shoot_named("o7_blatt")
+	_screen.call("_on_close_sheet_button_pressed")
+	await _nav("base")
+
+## Erste ziehbare Kachel im Basislager (Zieh-Daten "inventory_item").
+func _o7_drag_source(presenter: Control) -> Control:
+	var box: Node = presenter.find_child("Inventory_base_homebase", true, false)
+	if box == null:
+		return null
+	var pistol: Control = box.find_child("StorageTile_pistol", true, false) as Control
+	if pistol != null and pistol.is_visible_in_tree():
+		return pistol
+	var stack: Array[Node] = [box]
+	while not stack.is_empty():
+		var node: Node = stack.pop_front()
+		if node != box and node is Control and (node as Control).is_visible_in_tree() and "drag_payload" in node and not Dictionary(node.get("drag_payload")).is_empty():
+			return node as Control
+		stack.append_array(node.get_children())
+	return null
+
+## Aufnahme waehrend eines Ziehvorgangs: Quelle anheben (wie beim echten Ziehen), Maus ueber das Ziel, Bild; danach ins Leere loslassen.
+func _shoot_dragging(shot_name: String, source: Control, target: Control) -> void:
+	var payload: Dictionary = Dictionary(source.get("drag_payload")).duplicate(true)
+	if source.has_method("begin_drag"):
+		source.call("begin_drag")
+	else:
+		var preview := Label.new()
+		preview.text = String(payload.get("label", payload.get("item_id", "")))
+		source.force_drag(payload, preview)
+	for size: Vector2i in SIZES:
+		root.size = size
+		for i in 10: await process_frame
+		# Korrektur 4: Zeiger am linken Fachrand innen, mittig: die Karte steht links daneben (nicht auf Figur oder Kopfzeile).
+		var r: Rect2 = target.get_global_rect()
+		var point: Vector2 = root.get_final_transform() * Vector2(r.position.x + 4.0, r.get_center().y)
+		_move_mouse(point)
+		for i in 4: await process_frame
+		_move_mouse(point + Vector2(1, 1))
+		await create_timer(0.35, true, false, true).timeout
+		await RenderingServer.frame_post_draw
+		var image: Image = root.get_texture().get_image()
+		var path := "%s/%s_%d.png" % [_out_dir, shot_name, size.x]
+		var ok := image != null and not image.is_empty() and image.get_width() == size.x and image.get_height() == size.y
+		if ok: image.save_png(path)
+		_shot_count += 1
+		if not ok: _shot_bad += 1
+		print("%s %s size_ok=%s dragging=%s" % [BAD_SHOTS_PREFIX, path.get_file(), ok, root.gui_is_dragging()])
+	root.size = SIZES[0]
+	for i in 6: await process_frame
+	# Ins Leere loslassen (leere Mitte der Kopfzeile): erst die Maus dorthin, dann loslassen.
+	var neutral := Vector2(SIZES[0].x * 0.45, 16)
+	_move_mouse(neutral)
+	for i in 4: await process_frame
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = neutral
+	release.global_position = neutral
+	Input.parse_input_event(release)
+	for i in 30: await process_frame
+
+func _move_mouse(point: Vector2) -> void:
+	Input.warp_mouse(point)
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	Input.parse_input_event(motion)
+
+# ------------------------------------------------------------------ SB_UI_PHASE=o10 (Pakete O5d und O10, Einsatz)
+## Abgegrenzter Block, nur fuer diese Phase. Dateien o10_<zustand>_<breite>.png:
+## ohne_auswahl, trupp_gewaehlt (Band offen), befehl (Zielmarke und Weglinie), randpfeil (Kamera weg vom Trupp),
+## meldung_gefahr (je eine Meldung Info/Wichtig/Gefahr im Protokoll), verwundet (eine Person liegt, Verblutungsring).
+## Testaufbau nur hier: Meldungen werden ins vorhandene Protokoll gegeben, die Verwundung per apply_damage gesetzt und
+## die Liegezeit im Treiber auf 150 s zurueckgestellt (sonst waere der Ring voll und nichts zu sehen).
+func _o10_shots() -> void:
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	var view: Node = mission.get_node("Primary3DView")
+	await create_timer(1.0, true, false, true).timeout
+	controller.call("_set_selected_fireteams", PackedStringArray(), false)
+	for i in 20: await process_frame
+	await _shoot_named("o10_ohne_auswahl")
+	# Testaufbau (nur Aufnahme): jede Person mit Waffe bekommt 3 Reservemagazine in ihren Behälter (Kampagnen-Vorrat), damit die
+	# Magazinpunkte als Reihe (1 geladen + 3) zu sehen sind.
+	_o10_give_magazines(controller, 3)
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	for i in 10: await process_frame
+	# Eine Person wählen: Amber-Rand am Bild (Auswahl je Person).
+	var leader_id := "campaign_leader"
+	if not _crew_ids.is_empty(): leader_id = _crew_ids[0]
+	print("UI_O10_SELECT_PERSON ", leader_id, " ", controller.call("select_single_unit", leader_id))
+	for i in 20: await process_frame
+	await _shoot_named("o10_trupp_gewaehlt")
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	for i in 6: await process_frame
+	var anchor: Node2D = controller.call("_get_selection_anchor_for_fireteam", _team_id) as Node2D
+	if anchor != null:
+		# Runde 3: Ziel auf freier Fläche links unterhalb des Landefelds (vorher lag es auf dem Schiff).
+		var ordered: bool = bool(controller.call("issue_right_click_command_for_test", anchor.global_position + Vector2(-360.0, 220.0), "move"))
+		print("UI_O10_ORDER ", ordered)
+		for i in 20: await process_frame
+		var shell: Node = mission.find_child("MissionShellHud", true, false)
+		if shell != null: print("UI_O10_PATH ", var_to_str(shell.call("situation_snapshot")).replace("\n", " "), " anchor=", anchor.global_position)
+		await _shoot_named("o10_befehl")
+		# Runde 4: Kamera nach links unten, damit Trupp und Ziel oben rechts außerhalb der Sicht liegen (Pfeile am oberen/rechten Rand).
+		# Runde 5: Kamera nach rechts oben, damit Trupp und Ziel links/unten außerhalb liegen (Pfeile am linken/unteren Rand).
+		view.call("focus_world_position", anchor.global_position + Vector2(1700.0, -900.0))
+		for i in 20: await process_frame
+		if shell != null: print("UI_O10_ARROWS ", var_to_str(shell.call("situation_snapshot")).replace("\n", " "))
+		await _shoot_named("o10_randpfeil")
+		view.call("focus_world_position", anchor.global_position)
+		for i in 10: await process_frame
+	else:
+		_missing_shot("o10 befehl", "kein Anker fuer den Trupp")
+	var log_model: Object = controller.get("_tactical_event_log")
+	if log_model == null:
+		controller.call("_ensure_tactical_event_log")
+		log_model = controller.get("_tactical_event_log")
+	if log_model != null:
+		var now := Time.get_ticks_msec()
+		var events: Array = [
+			{"event_id": "o10_info", "event_type": "phase_completed", "priority": 50, "short_text": "Abschnitt erreicht", "fireteam_id": _team_id, "created_msec": now},
+			{"event_id": "o10_wichtig", "event_type": "needs_orders", "priority": 80, "short_text": "Trupp wartet auf Befehle", "fireteam_id": _team_id, "created_msec": now + 1},
+			{"event_id": "o10_gefahr", "event_type": "contact_report", "priority": 100, "short_text": "Feindkontakt Nordost · unter Beschuss", "fireteam_id": _team_id, "created_msec": now + 2},
+		]
+		log_model.call("ingest_events", events)
+		controller.call("_update_ui")
+		for i in 20: await process_frame
+		await _shoot_named("o10_meldung_gefahr")
+	else:
+		_missing_shot("o10 meldung", "kein Protokoll")
+	var driver: Node = controller.call("_get_combat_loop_driver")
+	var wounded: Node = null
+	for unit in Array(controller.call("_get_fireteam_units", _team_id, true)):
+		if unit != null and unit.has_method("apply_damage"):
+			wounded = unit
+	if wounded != null and driver != null:
+		var unit_id := String(wounded.call("get_unit_id"))
+		wounded.call("apply_damage", int(wounded.call("get_health")) + 5, {})
+		for i in 30: await process_frame
+		var starts: Dictionary = driver.get("_down_state_started_tick_by_unit_id")
+		if starts != null and starts.has(unit_id):
+			starts[unit_id] = int(driver.call("get_game_tick")) - 150 * 60
+		print("UI_O10_WOUNDED ", unit_id, " state=", wounded.call("get_vital_state"), " down_s=", driver.call("get_unit_down_seconds", unit_id))
+		controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+		for i in 20: await process_frame
+		await _shoot_named("o10_verwundet")
+	else:
+		_missing_shot("o10 verwundet", "keine Einheit oder kein Treiber")
+
+## Testaufbau der Phase o10: Reservemagazine der passenden Sorte in den Behälter jeder bewaffneten Person des Trupps legen.
+func _o10_give_magazines(controller: Node, count: int) -> void:
+	var driver: Node = controller.call("_get_combat_loop_driver")
+	var mission: Node = _flow.get("_active_mission")
+	var root_node: Node = mission.get_node_or_null("SimulationRoot")
+	if driver == null or root_node == null or not root_node.has_method("_magazine_owner"):
+		_missing_shot("o10 magazine", "kein Treiber/Vorrat")
+		return
+	var supply: Object = root_node.call("_magazine_owner")
+	if supply == null:
+		_missing_shot("o10 magazine", "kein Kampagnen-Vorrat")
+		return
+	var inventory: Dictionary = supply.get("_inventory")
+	for unit in Array(controller.call("_get_fireteam_units", _team_id, true)):
+		var unit_id := String(unit.call("get_unit_id"))
+		var info: Dictionary = driver.call("_ammo_tracker").call("weapon_info", String(driver.call("_ammo_weapon_id", unit)))
+		if not bool(info.get("needs_ammo", false)):
+			continue
+		var bag_key := "unit:" + unit_id + ":backpack"
+		if not inventory.has(bag_key):
+			continue
+		var bag: Dictionary = inventory[bag_key]
+		if not bag.has("items"):
+			bag["items"] = {}
+		bag["items"][String(info.get("ammo_class", ""))] = count
+		print("UI_O10_MAGAZINES ", unit_id, " ", info.get("ammo_class", ""), " = ", driver.call("get_unit_ammo_status", unit_id))
+
+## SB_UI_PHASE=o12 (Paket O12 Terminal): RRR-Service (Tanken) und Werkstatt als Streifen der Basis; Haendler und Frachtaufzug als
+## Ortsbesuch-Versorgung (eigene Instanz mit Schnappschuss "Schiff am Handelsposten", gleiche Platzierung wie im Spiel).
+## Dateien o12_rrr_service / o12_werkstatt / o12_haendler / o12_frachtaufzug_<breite>.png.
+func _o12_visit_snapshot() -> Dictionary:
+	var snap: Dictionary = Dictionary(_runtime.call("get_snapshot")).duplicate(true)
+	snap["location_view"] = {"location_id": "trade_outpost", "craft_id": _craft_id}
+	for craft: Dictionary in Array(snap.get("crafts", [])):
+		if String(craft.get("craft_id", craft.get("id", ""))) == _craft_id:
+			craft["location_id"] = "trade_outpost"
+			craft["busy"] = false
+	snap["service_contexts_by_craft_id"] = {_craft_id: {"location_id": "trade_outpost", "craft_busy": false, "ground_service_verified": true,
+		"services": ["refuel", "repair", "cargo", "trade"], "cargo_lift_container_id": "cargo_lift_1"}}
+	return snap
+
+func _o12_scroll_to(host: Node, node_name: String) -> void:
+	var target: Control = host.find_child(node_name, true, false) as Control
+	if target == null: return
+	var parent: Node = target.get_parent()
+	while parent != null and not (parent is ScrollContainer): parent = parent.get_parent()
+	if parent != null: (parent as ScrollContainer).ensure_control_visible(target)
+
+func _o12_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("o12", "kein _operations_presenter")
+		return
+	await _nav("base")
+	presenter.call("_open_base_management", "ship")
+	for i in 20: await process_frame
+	# Ein Schiff wahlen, damit die Hauptaktion (Auftanken) im echten, aktiven Zustand zu sehen ist.
+	var base_services: Control = presenter.get("_services_view")
+	if base_services != null: base_services.call("set_selected_craft", _craft_id)
+	for i in 20: await process_frame
+	await create_timer(0.6, true, false, true).timeout
+	await _shoot_named("o12_rrr_service")
+	presenter.call("_open_base_management", "workshop")
+	for i in 20: await process_frame
+	# Eine NICHT gesperrte Karte waehlen, falls es eine gibt; sonst bleibt nichts vorgewaehlt (gesperrte Hauptaktion).
+	if base_services != null:
+		for key: String in base_services.get("_campaign_buttons"):
+			var entry: Dictionary = base_services.get("_campaign_buttons")[key]
+			if (entry.card as Control).visible and not (entry.button as Button).disabled:
+				base_services.call("select_card", key)
+				break
+	for i in 10: await process_frame
+	await create_timer(0.6, true, false, true).timeout
+	await _shoot_named("o12_werkstatt")
+	await _nav("base")
+	var parent_host: Node = (_flow.get("_singleplayer_services") as Node).get_parent()
+	var visit: Control = load("res://scripts/meta/singleplayer_services_presenter.gd").new()
+	parent_host.add_child(visit)
+	visit.call("configure", Callable(self, "_o12_visit_snapshot"), Callable(_runtime, "request_operation"))
+	# Seit O12 ist die Ortsbesuch-Versorgung ein eigenstaendiges Terminal (wie im Spiel, meta_layer_flow).
+	if visit.has_method("set_standalone"): visit.call("set_standalone", true)
+	visit.show()
+	var fit := func() -> void:
+		visit.call("refresh")
+		visit.call("fit_to_viewport")
+	fit.call()
+	for i in 20: await process_frame
+	visit.call("select_tab", "trade")
+	for i in 10: await process_frame
+	await _shoot_named("o12_haendler", fit)
+	# Reiter Frachtaufzug waehlen (sonst waere das Bild gleich dem Haendlerbild)
+	visit.call("select_tab", "lift")
+	for i in 10: await process_frame
+	await _shoot_named("o12_frachtaufzug", fit)
+	visit.queue_free()
+	await process_frame
+
+## --- Block O9 (Paket O9 Sternkarte, eigener Abschnitt; andere Baeume erweitern diese Datei auch) ---
+## SB_UI_PHASE=o9: Start in den Mondorbit, dann o9_sternkarte (Ueberblick), o9_sternkarte_kurs (Ziel per Doppelklick-Weg
+## gewaehlt: Kurslinie und Reichweitenring), o9_sternkarte_filter (Filter "Auftraege" an; fehlt die Funktion, wird das gemeldet),
+## o9_om_karte (OM-Karte mit den Schiffskarten links). Dateien <zustand>_<breite>.png.
+func _o9_shots() -> void:
+	var accepted: Dictionary = _screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})
+	print("UI_ACCEPT_JOB ", var_to_str(accepted).replace("\n", " "))
+	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "UI o9: Ziel Absturzstelle")
+	Engine.time_scale = 4.0
+	_screen.call("request_operation", "craft", {"craft_id": _craft_id})
+	_screen.call("request_operation", "focus_fireteam", {"fireteam_id": _team_id})
+	var craft: Dictionary = Dictionary(_screen.call("get_operations_snapshot").get("selected_craft", {}))
+	if String(craft.get("pilot_id", "")).is_empty():
+		_screen.call("request_operation", "pilot", {"craft_id": _craft_id, "unit_id": _pilot_id})
+	if not Array(craft.get("payload_fireteam_ids", [])).has(_team_id):
+		_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+	if _screen.call("get_base_personnel_runtime") != null:
+		if not await _prepare_sortie_base():
+			_missing_shot("o9", "Basis nicht startbereit")
+			Engine.time_scale = 1.0
+			return
+	var launch: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
+	Engine.time_scale = 1.0
+	if not _check(bool(launch.get("ok", false)) and String(_space().get("phase", "")) == "orbit", "UI o9: Start in den Orbit"):
+		_missing_shot("o9", "Start abgelehnt")
+		return
+	_flow.call("_show_star_map")
+	for i in 20: await process_frame
+	var screen: Control = _flow.get("_star_map_screen") as Control
+	# Leiste eingeklappt wie E1a (geteilter Zustand mit der Basis).
+	if screen.has_method("shell_rail") and screen.call("shell_rail") != null: screen.call("shell_rail").call("set_collapsed", true)
+	for i in 6: await process_frame
+	await _shoot_named("o9_sternkarte")
+	screen.call("_on_location_activated", "satellite_crash")
+	if screen.has_method("fit_course_view"): screen.call("fit_course_view")
+	for i in 12: await process_frame
+	await create_timer(0.5, true, false, true).timeout
+	await _shoot_named("o9_sternkarte_kurs")
+	if screen.has_method("set_map_filter"):
+		screen.call("set_map_filter", "jobs", true)
+		for i in 12: await process_frame
+		await _shoot_named("o9_sternkarte_filter")
+		screen.call("set_map_filter", "jobs", false)
+		screen.call("set_map_filter", "trade", true)
+		for i in 12: await process_frame
+		await _shoot_named("o9_sternkarte_filter_handel")
+		screen.call("set_map_filter", "trade", false)
+		screen.call("set_map_filter", "reach", true)
+		for i in 12: await process_frame
+		await _shoot_named("o9_sternkarte_filter_erreichbar")
+		screen.call("set_map_filter", "reach", false)
+	else:
+		_missing_shot("o9_sternkarte_filter", "Sternkarte ohne Filter (Stand vorher)")
+	screen.call("_discard_preview")
+	# OM-Karte gibt es nur mit lokalem Orbitbereich: Sprung zum Zielorbit, dann Anflug (wie Runde 0, om_karte_anflug).
+	var destination_orbit := String(Dictionary(_space().get("location_orbits", {})).get("satellite_crash", ""))
+	Engine.time_scale = 4.0
+	var jump: Dictionary = _screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": destination_orbit, "request_id": "ui-o9:jump"})
+	if not bool(jump.get("ok", false)) or not await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == destination_orbit, 20000, "UI o9: Zielorbit erreicht"):
+		Engine.time_scale = 1.0
+		_missing_shot("o9_om_karte", "Sprung zum Zielorbit nicht gelungen")
+		return
+	Engine.time_scale = 1.0
+	_flow.call("_show_star_map")
+	for i in 20: await process_frame
+	var approach: Dictionary = await _begin_orbit_approach("satellite_recovery", "satellite_crash")
+	if not bool(approach.get("ok", false)):
+		_missing_shot("o9_om_karte", "Anflug abgelehnt")
+		return
+	var button: Button = screen.get("_orbit_button") as Button
+	var deadline := Time.get_ticks_msec() + 6000
+	while button != null and button.disabled and Time.get_ticks_msec() < deadline:
+		screen.set("_orbit_craft_id", _craft_id)
+		screen.set("_orbit_availability_signature", "")
+		screen.call("refresh")
+		for i in 10: await process_frame
+	if button == null or button.disabled:
+		_missing_shot("o9_om_karte", "Knopf Orbit ansehen gesperrt")
+		return
+	button.pressed.emit()
+	for i in 20: await process_frame
+	await create_timer(1.0, true, false, true).timeout
+	await _shoot_named("o9_om_karte")
+	screen.call("_show_system_view")
+## --- Ende Block O9 ---
 
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
@@ -294,7 +726,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase != "o5b" and phase != "o6": await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o9", "o10", "o11", "o12"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -310,21 +742,40 @@ func _run() -> void:
 	for team: Dictionary in Array(operations.fireteams):
 		if String(team.id) == _team_id:
 			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
+	if phase == "o12":
+		await _o12_shots()
+		await _end(started)
+		return
 	if phase == "o5b":
 		await _o5b_shots()
+		await _end(started)
+		return
+	if phase == "o11":
+		await _o11_shots()
 		await _end(started)
 		return
 	if phase == "o6":
 		await _o6_shots()
 		await _end(started)
 		return
-	await _base_shots()
+	if phase == "o7":
+		await _o7_shots()
+		await _end(started)
+		return
+	if phase == "o9":
+		await _o9_shots()
+		await _end(started)
+		return
+	if phase != "o10": await _base_shots()
+	else: print("UI_ACCEPT_JOB ", var_to_str(_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})).replace("\n", " "))
 	if phase == "menu_base": await _end(started); return
 	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "UI: Ziel Absturzstelle")
 	Engine.time_scale = 4.0
 	var landed: bool = await _launch_for_shots()
 	Engine.time_scale = 1.0
-	if landed:
+	if landed and phase == "o10":
+		await _o10_shots()
+	elif landed:
 		await _mission_shots()
 	else:
 		_missing_shot("07-12 ab Start", "Start/Landung nicht gelungen (siehe FAIL-Zeilen)")

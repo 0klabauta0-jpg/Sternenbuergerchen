@@ -174,10 +174,12 @@ func _close() -> void:
 
 
 func _free_point() -> Vector2:
-	for candidate in [Vector2(24, 24), Vector2(24, canvas.size.y - 24), Vector2(canvas.size.x * 0.5, canvas.size.y - 24), Vector2(canvas.size.x * 0.5, 24)]:
+	# Paket O9 (Korrektur 1): Im Rahmen liegt die Karte hinter Leiste und Spalten; frei ist nur die Kartenflaeche (get_view_rect).
+	var view: Rect2 = canvas.call("get_view_rect") if canvas.has_method("get_view_rect") else Rect2(Vector2.ZERO, canvas.size)
+	for candidate in [view.position + Vector2(24, 24), view.position + Vector2(24, view.size.y - 24), view.position + Vector2(view.size.x * 0.5, view.size.y - 24), view.position + Vector2(view.size.x * 0.5, 24)]:
 		if String(canvas.call("body_at", candidate)) == "" and Dictionary(canvas.call("orbit_marker_at", candidate)).is_empty():
 			return canvas.get_global_rect().position + candidate
-	return canvas.get_global_rect().position + Vector2(24, 24)
+	return canvas.get_global_rect().position + view.position + Vector2(24, 24)
 
 
 func _run() -> void:
@@ -249,10 +251,14 @@ func _run() -> void:
 	_mouse(planet_point, MOUSE_BUTTON_LEFT, true, true)
 	_mouse(planet_point, MOUSE_BUTTON_LEFT, false)
 	await _frames(3)
+	# Paket O9: der Zoom gleitet ueber T_300 (0,3 s) zum Koerper; erst danach steht die Endansicht.
+	await create_timer(0.4, true, false, true).timeout
 	var zoom_after: float = float(canvas.call("get_camera_snapshot").zoom)
 	var middle: Vector2 = canvas.call("map_to_screen", GRID.pair(definition.bodies.planet.position))
 	_check(zoom_after > zoom_before * 1.5, "Doppelklick auf Koerper zoomt hinein (%.2f -> %.2f)" % [zoom_before, zoom_after])
-	_check(middle.distance_to(canvas.size * 0.5) <= 6.0, "Doppelklick: Koerper liegt in der Bildmitte (%s / %s)" % [str(middle), str(canvas.size * 0.5)])
+	# O9 Korrektur 1: Bildmitte = Mitte der freien Kartenflaeche (im Rahmen liegen Leiste und Spalten ueber der Karte).
+	var view_middle: Vector2 = canvas.call("view_center") if canvas.has_method("view_center") else canvas.size * 0.5
+	_check(middle.distance_to(view_middle) <= 6.0, "Doppelklick: Koerper liegt in der Bildmitte (%s / %s)" % [str(middle), str(view_middle)])
 	var labels: Dictionary = canvas.call("get_location_labels") if canvas.has_method("get_location_labels") else {}
 	_check(labels.has("fortified_outpost") and labels.has("relay_ridge"), "Leinwand liefert Ortsnamen (get_location_labels: %s)" % str(labels.keys()))
 	for id in ["fortified_outpost", "relay_ridge"]:

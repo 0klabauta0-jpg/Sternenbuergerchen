@@ -128,8 +128,10 @@ func _run() -> void:
 	_button(cursor, MOUSE_BUTTON_LEFT, true)
 	_button(cursor, MOUSE_BUTTON_LEFT, false)
 	await process_frame
+	# Paket O9: "Gesamtansicht" gleitet ueber T_300 (0,3 s) zurueck; danach steht die Endansicht.
+	await create_timer(0.4, true, false, true).timeout
 	_check(is_equal_approx(float(canvas.call("get_camera_snapshot").zoom), 1.0), "Gesamtansicht restores fitting zoom")
-	_check(Vector2(canvas.call("get_camera_snapshot").pan).is_zero_approx(), "Gesamtansicht restores the system center")
+	_check(Vector2(canvas.call("get_camera_snapshot").pan).length() < 0.01, "Gesamtansicht restores the system center")
 	_check(targets.size() == count_before, "Recenter click cannot start a jump on a marker behind the button")
 	_check(canvas.find_child("Future_planet_orbit_sector_03", true, false) == null, "Reserved encounter labels do not compete with active targets")
 	canvas.free()

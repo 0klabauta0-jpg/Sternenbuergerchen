@@ -161,7 +161,12 @@ func _run() -> void:
 		_check(automatic.size.y <= MIN_BUTTON_HEIGHT + 4.0 and manual.size.y <= MIN_BUTTON_HEIGHT + 4.0, "(d) Hoehe hoechstens %.0f px (%.1f / %.1f)" % [MIN_BUTTON_HEIGHT + 4.0, automatic.size.y, manual.size.y])
 		_check(absf(automatic.get_global_rect().position.y - manual.get_global_rect().position.y) <= 2.0 and automatic.get_global_rect().end.x <= manual.get_global_rect().position.x + 1.0, "(d) beide in einer Zeile nebeneinander")
 		_check(absf(automatic.size.x - manual.size.x) <= 2.0 and automatic.size.x <= 130.0, "(d) gleich breit und schmal (%.1f / %.1f)" % [automatic.size.x, manual.size.x])
-		_check(not automatic.get_global_rect().intersects(canvas.get_global_rect()) and not manual.get_global_rect().intersects(canvas.get_global_rect()), "(d) die Knoepfe liegen nicht ueber der Systemkarte")
+		# O9 Korrektur 1: Im Rahmen liegt die Karte randlos hinter allen Spalten; gemeint ist die freie Kartenflaeche (get_view_rect).
+		var map_rect: Rect2 = canvas.get_global_rect()
+		if canvas.has_method("get_view_rect"):
+			var free: Rect2 = canvas.call("get_view_rect")
+			map_rect = Rect2(canvas.get_global_rect().position + free.position, free.size)
+		_check(not automatic.get_global_rect().intersects(map_rect) and not manual.get_global_rect().intersects(map_rect), "(d) die Knoepfe liegen nicht ueber der Systemkarte")
 		manual.pressed.emit()
 		await _frames(2)
 		var toggles: Array = []

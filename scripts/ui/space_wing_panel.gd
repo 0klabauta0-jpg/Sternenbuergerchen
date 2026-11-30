@@ -31,6 +31,33 @@ var _heading: Button
 var _body: VBoxContainer
 var _open_override = null
 var _ship_count := 0
+## O5c/O9 Korrektur 1: OM-Karte links = echte Schiffskarten (Name FONT_20, Typ und Zustand, Spritbalken) und schmale gestrichelte
+## Ablageflaechen. Nur Darstellung; Befehle und Knotennamen (ShipCard_*, WingTab_*, WingFreeShips) bleiben.
+var rich_cards := false
+var _zones: Dictionary = {}
+const RICH_ZONE_TEXT := {"WingNewZone": "Neue Schiffsgruppe: hierher ziehen", "WingFreeZone": "Ohne Gruppe: hierher ziehen"}
+const CRAFT_TYPES := {"dropship": "Landungsschiff", "fighter": "Jäger", "cutlass": "Landungsschiff", "buccaneer": "Jäger"}
+const PHASE_TEXT := {"grounded": "Gelandet", "orbit": "Im Orbit", "quantum": "Im Sprung", "stopped": "Sprung gestoppt", "approach": "Im Anflug", "surface": "Am Ort"}
+
+## Statuszeilen je Schiff (craft_id -> Text, z. B. "Fliegt: Neralis · Orbit OM-1 → Aschental"); nur in den Schiffskarten der OM-Karte.
+var status_lines: Dictionary = {}
+
+func set_status_lines(lines: Dictionary) -> void:
+	if lines == status_lines: return
+	status_lines = lines.duplicate()
+	if rich_cards:
+		_signature = ""
+		refresh(_snapshot)
+
+func set_rich_cards(on: bool) -> void:
+	if on == rich_cards: return
+	rich_cards = on
+	for zone_name in _zones:
+		_style_zone(_zones[zone_name], String(zone_name))
+	_apply_open_state()
+	if not on: _heading.remove_theme_color_override("icon_normal_color")
+	_signature = ""
+	refresh(_snapshot)
 
 ## Anzeige: Ein-Schiff-Gruppen heissen wie ihr Schiff, die technische Kennung ("solo:...") wird nie gezeigt.
 func _wing_label(id, wing: Dictionary, names: Dictionary) -> String:
@@ -59,7 +86,7 @@ func _wing_of(craft_id: String) -> String:
 
 ## Mit mehreren Schiffen sind die Gruppen anfangs aufgeklappt (die Schiffskarten sind dann zu sehen); ein Klick auf den Reiter schaltet um.
 func _is_expanded(id) -> bool:
-	return bool(_expanded_wings.get(id, _ship_count > 1))
+	return bool(_expanded_wings.get(id, _ship_count > 1 or rich_cards))
 
 func _apply_open_state() -> void:
 	if _body == null: return
@@ -67,6 +94,10 @@ func _apply_open_state() -> void:
 	_body.visible = open
 	_heading.text = "SCHIFFSGRUPPEN"
 	_set_fold_icon(_heading, open)
+	if rich_cards:
+		# OM-Karte: Strichzeichen des Rahmens statt Doppelpfeil-Glyphe.
+		_heading.icon = UiShellIcons.get_icon("einklappen" if open else "ausklappen")
+		_heading.add_theme_color_override("icon_normal_color", UiTokens.TEXT_MUTED)
 
 ## Auf-/Zuklapp-Zeichen aus dem Symbolsatz (statt ▾ ▸ im Text): offen = nav_collapse, zu = nav_expand.
 static func _set_fold_icon(button: Button, expanded: bool) -> void:
@@ -98,7 +129,7 @@ func _build() -> void:
 	_cards.name = "WingCards"
 	_body.add_child(_cards)
 	# Ablageflaeche "Neue Schiffsgruppe": ein Schiff hierher ziehen legt eine eigene Gruppe an.
-	var new_zone := _zone("WingNewZone", "＋ Neue Schiffsgruppe: Schiff hierher ziehen", NEW_WING)
+	var new_zone := _zone("WingNewZone", "Neue Schiffsgruppe: Schiff hierher ziehen", NEW_WING)
 	_body.add_child(new_zone)
 	# Ablageflaeche "Ohne Gruppe": zeigt Schiffe ohne Gruppe; ein Schiff hierher ziehen nimmt es aus seiner Gruppe.
 	var free_zone := _zone("WingFreeZone", "Ohne Gruppe (hierher ziehen: aus der Gruppe nehmen)", FREE_SHIPS)
@@ -146,26 +177,52 @@ func _add_button(label: String, action: Callable) -> void:
 func _zone(node_name: String, title: String, target: String) -> PanelContainer:
 	var zone := PanelContainer.new()
 	zone.name = node_name
-	zone.add_theme_stylebox_override("panel", TacticalUITheme.new_box(Color(UiTokens.SURFACE_1, 0.7), UiTokens.LINE, 1, Vector4(6, 6, 6, 6)))
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_PASS
 	zone.add_child(box)
 	var caption := Label.new()
+	caption.name = "ZoneCaption"
 	caption.text = title
+	caption.set_meta("plain_text", title)
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	caption.add_theme_font_size_override("font_size", 12)
+	caption.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 	box.add_child(caption)
+	var dashed := UiShellDashedFrame.new()
+	dashed.name = "ZoneDashes"
+	zone.add_child(dashed)
+	_zones[node_name] = zone
+	_style_zone(zone, node_name)
 	_make_drop_target(zone, target)
 	_make_drop_target(box, target)
 	return zone
+
+## Ablageflaeche: normal Kasten mit Rand; mit Schiffskarten (OM-Karte) schmale gestrichelte Flaeche mit Kurztext FONT_14.
+func _style_zone(zone: PanelContainer, node_name: String) -> void:
+	var caption := zone.find_child("ZoneCaption", true, false) as Label
+	var dashed := zone.find_child("ZoneDashes", false, false) as Control
+	if rich_cards:
+		zone.add_theme_stylebox_override("panel", TacticalUITheme.new_box(Color(UiTokens.SURFACE_1, 0.0), Color(UiTokens.SURFACE_1, 0.0), 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4)))
+		if caption != null:
+			caption.text = String(RICH_ZONE_TEXT.get(node_name, caption.get_meta("plain_text", caption.text)))
+			caption.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	else:
+		zone.add_theme_stylebox_override("panel", TacticalUITheme.new_box(Color(UiTokens.SURFACE_1, 0.7), UiTokens.LINE, 1, Vector4(6, 6, 6, 6)))
+		if caption != null:
+			caption.text = String(caption.get_meta("plain_text", caption.text))
+			caption.remove_theme_color_override("font_color")
+	if dashed != null: dashed.visible = rich_cards
 
 func refresh(snapshot: Dictionary) -> void:
 	_snapshot = snapshot
 	var craft_labels: Array = []
 	for craft: Dictionary in Array(snapshot.get("crafts", [])):
 		craft_labels.append([craft.get("craft_id", ""), craft.get("display_name", craft.get("craft_id", ""))])
-	var signature := var_to_str([snapshot.get("space_wings", {}), craft_labels])
+	var rich_state: Array = []
+	if rich_cards:
+		# Schiffskarten zeigen Sprit und Flugzustand: diese Werte gehoeren dann zur Signatur (nur bei Aenderung neu bauen).
+		rich_state = [Dictionary(Dictionary(snapshot.get("supply", {})).get("fuel_by_craft_id", {})).values().map(func(v): return roundi(float(v))), _phase_signature(snapshot)]
+	var signature := var_to_str([snapshot.get("space_wings", {}), craft_labels, rich_cards, rich_state])
 	if signature == _signature: return
 	_signature = signature
 	var ships := Array(snapshot.get("crafts", [])).size()
@@ -319,6 +376,8 @@ func _rebuild_cards() -> void:
 		button.tooltip_text = "Klicken: auswählen und öffnen · Strg: Auswahl ergänzen · Schiffe hierher ziehen: zuordnen"
 		button.gui_input.connect(_card_input.bind(String(id)))
 		card.add_child(button)
+		# OM-Karte: Ein-Schiff-Gruppe braucht keinen eigenen Kopf, der Name steht schon in der Schiffskarte.
+		if rich_cards and String(wing.get("name", "")).begins_with("solo:"): button.visible = false
 		_make_drop_target(button, String(id))
 		_make_drop_target(card, String(id))
 		if _is_expanded(id):
@@ -339,8 +398,93 @@ func _rebuild_cards() -> void:
 		if craft_id.is_empty() or assigned.has(craft_id) or bool(craft.get("service_only", false)): continue
 		_free_cards.add_child(_ship_card(craft_id, FREE_SHIPS, false, names))
 
+func _phase_signature(snapshot: Dictionary) -> Array:
+	var result: Array = []
+	var travel: Dictionary = Dictionary(snapshot.get("space_travel", {}))
+	var routes: Dictionary = Dictionary(travel.get("routes", {}))
+	for craft: Dictionary in Array(snapshot.get("crafts", [])):
+		var id := String(craft.get("craft_id", ""))
+		result.append(String(Dictionary(routes.get(id, travel if id == String(travel.get("craft_id", "")) else {})).get("phase", "grounded")))
+	return result
+
+## Zustandstext eines Schiffs aus dem Flugzustand (nur Anzeige).
+func _craft_phase(craft_id: String) -> String:
+	var travel: Dictionary = Dictionary(_snapshot.get("space_travel", {}))
+	var route: Dictionary = Dictionary(Dictionary(travel.get("routes", {})).get(craft_id, travel if craft_id == String(travel.get("craft_id", "")) else {}))
+	var phase := String(route.get("phase", "grounded"))
+	return String(PHASE_TEXT.get(phase, phase))
+
+## Schiffskarte im Stil der rechten Spalte der Basis (UiShellSide): Name FONT_20, darunter Typ und Zustand, Spritbalken.
+func _rich_ship_card(craft_id: String, wing_id: String, leader: bool, names: Dictionary) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.name = "ShipCard_" + craft_id.validate_node_name()
+	card.set_meta("craft_id", craft_id)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.tooltip_text = "Klicken: Schiff wählen · Ziehen: in eine andere Schiffsgruppe legen"
+	var chosen := craft_id == _selected_craft
+	card.add_theme_stylebox_override("panel", UiShellStyle.tile_box(UiTokens.SURFACE_3 if chosen else UiTokens.SURFACE_1, UiTokens.AMBER if chosen else UiTokens.LINE, 1, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_8, UiTokens.SPACE_12, UiTokens.SPACE_8)))
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	card.add_child(column)
+	var title: Label = UiShellStyle.label(String(names.get(craft_id, craft_id)), UiTokens.FONT_20, UiTokens.TEXT, true)
+	title.name = "Name"
+	title.clip_text = true
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(title)
+	var craft: Dictionary = {}
+	for entry: Dictionary in Array(_snapshot.get("crafts", [])):
+		if String(entry.get("craft_id", "")) == craft_id: craft = entry
+	var kind := String(craft.get("craft_type", ""))
+	var parts: PackedStringArray = []
+	if not kind.is_empty(): parts.append(String(CRAFT_TYPES.get(kind, kind.capitalize())))
+	parts.append(_craft_phase(craft_id))
+	if leader: parts.append("Anführer")
+	var info: Label = UiShellStyle.label(" · ".join(parts), UiTokens.FONT_14, UiTokens.TEXT_MUTED)
+	info.name = "Zustand"
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(info)
+	if status_lines.has(craft_id):
+		# Fluglinie (Route) als Statuszeile in der Karte: Teal, FONT_14, umbricht.
+		var route: Label = UiShellStyle.label(String(status_lines[craft_id]), UiTokens.FONT_14, UiTokens.TEAL)
+		route.name = "Statuszeile"
+		route.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		route.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(route)
+	var supply: Dictionary = Dictionary(_snapshot.get("supply", {}))
+	var fuel_values: Dictionary = Dictionary(supply.get("fuel_by_craft_id", {}))
+	if fuel_values.has(craft_id):
+		var capacity := float(supply.get("fuel_capacity", 0.0))
+		var row := HBoxContainer.new()
+		row.name = "Sprit"
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+		column.add_child(row)
+		var caption: Label = UiShellStyle.label("Sprit", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
+		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(caption)
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.max_value = maxf(capacity, 1.0)
+		bar.value = clampf(float(fuel_values[craft_id]), 0.0, maxf(capacity, 1.0))
+		bar.custom_minimum_size = Vector2(0, 6)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_theme_stylebox_override("background", UiShellStyle.box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+		bar.add_theme_stylebox_override("fill", UiShellStyle.box(UiTokens.TEAL, UiTokens.TEAL, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+		row.add_child(bar)
+		var value: Label = UiShellStyle.label("%d / %d" % [roundi(float(fuel_values[craft_id])), roundi(capacity)] if capacity > 0.0 else str(roundi(float(fuel_values[craft_id]))), UiTokens.FONT_14, UiTokens.TEXT)
+		value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(value)
+	card.gui_input.connect(_ship_card_input.bind(craft_id))
+	card.set_drag_forwarding(_ship_drag.bind(card, craft_id, wing_id), _can_drop_craft, _drop_craft.bind(wing_id))
+	return card
+
 ## Schiffskarte: Klick waehlt das Schiff, Ziehen nimmt es mit. wing_id ist die Gruppe, in der es steht ("" = ohne Gruppe).
 func _ship_card(craft_id: String, wing_id: String, leader: bool, names: Dictionary) -> PanelContainer:
+	if rich_cards: return _rich_ship_card(craft_id, wing_id, leader, names)
 	var card := PanelContainer.new()
 	card.name = "ShipCard_" + craft_id.validate_node_name()
 	card.set_meta("craft_id", craft_id)

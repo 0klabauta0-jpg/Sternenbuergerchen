@@ -339,6 +339,11 @@ func _ready() -> void:
 	_singleplayer_services.position = Vector2(get_viewport().get_visible_rect().size.x - 350, 80)
 	_singleplayer_services.size = Vector2(330, 0)
 	_singleplayer_services.call("configure", Callable(_singleplayer_runtime, "get_snapshot"), Callable(_singleplayer_runtime, "request_operation"))
+	# O12: die Ortsbesuch-Versorgung ist ein eigenstaendiges Terminal (eigenes Schliessen und Esc = wie "Versorgung schliessen").
+	_singleplayer_services.call("set_standalone", true)
+	_singleplayer_services.connect("close_requested", func() -> void:
+		_singleplayer_services_open = false
+		_refresh_singleplayer_services())
 	_singleplayer_services.hide()
 	_singleplayer_services_toggle = Button.new()
 	_singleplayer_services_toggle.name = "ServicePanelToggle"

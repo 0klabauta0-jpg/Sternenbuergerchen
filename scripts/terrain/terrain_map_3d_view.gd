@@ -952,6 +952,9 @@ var _network_preview_root: Node3D = null
 var _selection_root: Node3D = null
 var _unit_root: Node3D = null
 var _order_root: Node3D = null
+## O10 Runde 4: Zeichnet der Einsatz-Rahmen (MissionShellHud) Weglinie und Zielmarke selbst, entfallen hier die dünnen
+## Linien des Plans und der Wegvorschau (sonst liefen zwei Parallellinien neben der Teal-Linie). Marker und Felder bleiben.
+var hud_draws_order_path: bool = false
 var _weapon_fire_feedback_root: Node3D = null
 var _contact_root: Node3D = null
 var _contact_density_root: Node3D = null
@@ -10447,7 +10450,7 @@ func _add_plan_visual(plan_data: Dictionary, phase_index: int, anchor_by_firetea
 			continue
 		var target_position: Vector2 = Vector2(waypoint.get("target_position", Vector2.ZERO))
 		var command_color: Color = _get_command_color(String(waypoint.get("command_type", "move")))
-		if typeof(last_position) == TYPE_VECTOR2:
+		if typeof(last_position) == TYPE_VECTOR2 and not hud_draws_order_path:
 			_add_line3d(_order_root, _world_to_surface_3d_position(Vector2(last_position), 0.36), _world_to_surface_3d_position(target_position, 0.36), command_color, "WaypointLine")
 		if _add_world_tile_marker(_order_root, target_position, Color(command_color.r, command_color.g, command_color.b, 0.42), "WaypointTile", 0.05, 0.82):
 			_waypoint_tile_marker_count += 1
@@ -10977,6 +10980,8 @@ func _add_waypoint_intent_preview_visuals() -> void:
 		var entry_role_counts: Dictionary = {}
 		var entry_color_counts: Dictionary = {}
 		for index in range(1, points.size()):
+			if hud_draws_order_path:
+				break
 			_add_line3d(
 				_order_root,
 				_world_to_surface_3d_position(Vector2(points[index - 1]), 0.92),
@@ -11137,15 +11142,18 @@ func _world_radius_to_3d_radius(radius_world: float) -> float:
 	return maxf((radius_world / half_extent) * _get_3d_cell_size(), 0.35)
 
 
+## O10 Runde 2 (30.11.2026): deutscher Text, nur das Risiko. Die Ankunftszeit steht als Schild neben der Zielmarke des
+## Einsatz-Rahmens (MissionShellHud), nicht mehr über dem Sechseck. Unbekanntes Risiko = kein Schild. Nur Anzeige, keine Regel.
 func _build_waypoint_preview_label(preview: Dictionary) -> String:
-	var risk_state: String = String(preview.get("risk_state", "unknown")).strip_edges().to_upper()
-	var eta_seconds: int = maxi(int(ceil(float(preview.get("eta_seconds_estimate", 0.0)))), 0)
+	var risk_state: String = String(preview.get("risk_state", "unknown")).strip_edges().to_lower()
 	var exposure_count: int = int(preview.get("enemy_exposure_count", 0))
-	if risk_state.is_empty():
-		risk_state = "UNKNOWN"
+	var risk_words := {"safe": "sicher", "risky": "riskant", "suicidal": "sehr gefährlich"}
+	if not risk_words.has(risk_state):
+		return ""
+	var text: String = String(risk_words[risk_state])
 	if exposure_count > 0:
-		return "%s E%d ETA~%ds" % [risk_state, exposure_count, eta_seconds]
-	return "%s ETA~%ds" % [risk_state, eta_seconds]
+		text += " · %d Gegner mit Sicht" % exposure_count
+	return text
 
 
 func _get_waypoint_preview_risk_color(risk_state: String) -> Color:
@@ -14102,7 +14110,9 @@ func _apply_mission_interaction_visual_state_label_style(label: Label3D) -> void
 	label.width=180.0
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.outline_size = 3 if _reference_place_enabled else MISSION_INTERACTION_VISUAL_STATE_LABEL_OUTLINE_SIZE
-	label.outline_modulate = Color(0.0, 0.0, 0.0, 0.96)
+	# O10 Runde 3: Schrift des Einsatz-Markers wie die Oberfläche (TEXT mit INK-Kontur); der Zustand steckt in Marker und Farbring.
+	label.modulate = UiTokens.TEXT
+	label.outline_modulate = UiTokens.INK
 	label.set_meta("mission_interaction_visual_state_style_id", MISSION_INTERACTION_VISUAL_STATE_STYLE_ID)
 	label.set_meta("mission_interaction_visual_state_backplate_style_id", MISSION_INTERACTION_VISUAL_STATE_LABEL_BACKPLATE_STYLE_ID)
 
@@ -15272,6 +15282,10 @@ func _update_unit_status_badge(proxy: Node3D, unit: Node, cached_label: Label3D 
 		label.text = badge_text
 		label.modulate = _get_unit_status_badge_color(unit)
 		label.visible = true
+	# O10 Runde 2: Für Liegende/Verblutende zeigt der Einsatz-Rahmen ein deutsches Schild („Liegt") im Rahmenstil;
+	# das englische 3D-Wort entfällt, das Zeichen über der Figur bleibt.
+	if badge_text in ["DOWN", "BLEEDOUT"]:
+		label.visible = false
 	var badge_color: Color = _get_unit_status_badge_color(unit)
 	var icons_script: GDScript = preload("res://scripts/terrain/unit_feedback_icons.gd")
 	var icon_id: String = String(icons_script.call("icon_id_for_badge", badge_text))

@@ -37,7 +37,9 @@ func _check_size(size_value: Vector2i, action_edge: float, card_width: float, po
 	var mini := scene.get_node("TacticalUI/FireteamMiniPanel") as Control
 	var target := scene.get_node("TacticalUI/A5TargetOrderPanel") as Control
 	var card_scroll := scene.get_node(MINI) as ScrollContainer
-	_expect(viewport_rect.encloses(team.get_global_rect()) and team.get_global_rect().position.x <= 32 and team.get_global_rect().end.y < band.get_global_rect().position.y, "%s: actual selected-team panel occupies its native left slot" % size_value)
+	# O5d (30.11.2026): links steht jetzt die Leiste des Einsatz-Rahmens; der linke Platz beginnt rechts von ihr (Einzug im Vertrag).
+	var rail_inset: int = DropLightLayoutContract.mission_shell_inset.x
+	_expect(viewport_rect.encloses(team.get_global_rect()) and team.get_global_rect().position.x <= rail_inset + 32 and team.get_global_rect().end.y < band.get_global_rect().position.y, "%s: actual selected-team panel occupies its native left slot" % size_value)
 	_expect(not team.get_global_rect().intersects(mini.get_global_rect()), "%s: actual card stack and parameter controls remain separate" % size_value)
 	_expect(card_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO and card_scroll.clip_contents, "%s: many teams have an actual bounded scroll owner" % size_value)
 	var action_rects: Array[Rect2] = []
@@ -71,9 +73,10 @@ func _check_size(size_value: Vector2i, action_edge: float, card_width: float, po
 	var selected_seen: bool = false
 	for card in cards.get_children():
 		if card is PanelContainer and bool(card.get_meta("mission_fireteam_mini_card_selected", false)):
-			var style := card.get_theme_stylebox("panel") as StyleBoxFlat
-			selected_seen = style != null and style.border_width_left >= 3 and style.border_color.r > 0.8
-	_expect(selected_seen, "%s: selected original team has a clear yellow outline" % size_value)
+			# O5d (30.11.2026): Auswahl = amberfarbene Eckwinkel (UiSelectionCorners) statt gelbem Vollrahmen (Entscheidung O2/O5b).
+			var corners := card.get_node_or_null("SelectionCorners") as UiSelectionCorners
+			selected_seen = corners != null and corners.corner_color == UiTokens.AMBER
+	_expect(selected_seen, "%s: selected original team has clear amber selection corners" % size_value)
 	var raw_status := scene.get_node(TEAM + "/FireteamMargin/FireteamVBox/FireteamHeaderRow/FireteamStatusLabel") as Label
 	var raw_text_before: String = raw_status.text
 	controller.call("_apply_combat_hud_detail_tooltip_label_contract", raw_status)

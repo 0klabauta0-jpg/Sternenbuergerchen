@@ -18,7 +18,9 @@ signal crafts_box_selected(craft_ids: Array, additive: bool)
 ## Ab so vielen Pixeln Bewegung bei gedrueckter linker Maustaste gilt es als Rahmen, darunter als Klick (verwackelter Klick bleibt Klick).
 const BOX_THRESHOLD := 10.0
 ## Kurzer Bedienhinweis, unten auf der Karte eingeblendet.
-const HINT_TEXT := "Rechtsklick: Kurs setzen  |  Linksklick: Schiff wählen  |  Ziehen: Rahmen  |  Mittlere Taste: Karte verschieben"
+## Fusszeile als Tastenkappen (Taste, Wirkung); HINT_TEXT bleibt als Wortlaut fuer Pruefer.
+const HINT_KEYS: Array = [["Rechtsklick", "Kurs setzen"], ["Linksklick", "Schiff wählen"], ["Ziehen", "Rahmen"], ["Mittlere Taste", "Karte verschieben"]]
+const HINT_TEXT :="Rechtsklick: Kurs setzen  |  Linksklick: Schiff wählen  |  Ziehen: Rahmen  |  Mittlere Taste: Karte verschieben"
 var _press_active := false
 var _box_active := false
 var _press_position := Vector2.ZERO
@@ -48,6 +50,8 @@ const BACKGROUND_PLANET_EDGE := "top"
 ## Deckwert des Bildes (1 = unverdunkelt); der Rest wird von der dunklen Grundfarbe gedeckt.
 const BACKGROUND_OPACITY := 0.55
 const MAP_PLANE_SIZE := Vector2(512.0, 221.7025033689)
+## Anzeigenamen der Schiffe (craft_id -> Name), von der Sternkarte gesetzt; ohne Eintrag steht die Kennung an der Marke.
+var ship_names: Dictionary = {}
 var _background_texture: Texture2D
 var _background_tried := false
 
@@ -273,11 +277,11 @@ func _draw_static() -> void:
 	var planet_radius := 90.0 * _scale()
 	var has_background := get_background_texture() != null
 	if not has_background: _static_layer.draw_circle(upper_center - Vector2(0, planet_radius + 3.0), planet_radius, Color(body_color, 0.45))
-	_static_layer.draw_string(ThemeDB.fallback_font, upper_center + Vector2(-30, -8), "Planet", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEXT_MUTED)
+	_static_layer.draw_string(ThemeDB.fallback_font, upper_center + Vector2(-30, -8), "Planet", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEXT_MUTED)
 	var lower_left := hex_to_screen(GRID.from_offset(Vector2i(0, 255)))
 	var lower_right := hex_to_screen(GRID.from_offset(Vector2i(511, 255)))
 	_static_layer.draw_line(lower_left, lower_right, UiTokens.MAP_ORBIT_LINE, 2.0, true)
-	_static_layer.draw_string(ThemeDB.fallback_font, (lower_left + lower_right) * 0.5 + Vector2(-60, 17), "Weltraum / System", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEAL)
+	_static_layer.draw_string(ThemeDB.fallback_font, (lower_left + lower_right) * 0.5 + Vector2(-60, 17), "Weltraum / System", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEAL)
 	var grid := get_visible_grid_projection()
 	var bounds: Rect2i = grid.offset_bounds
 	for y in range(bounds.position.y,bounds.end.y,grid.stride):
@@ -300,8 +304,10 @@ func _draw_static() -> void:
 			_static_layer.draw_colored_polygon(corners,zone_fill)
 			_outline(corners,Color(0.57,0.89,0.93,0.35),_static_layer)
 		else: _static_layer.draw_circle(center,0.8,Color(0.57,0.89,0.93,0.55))
-	var zone_label := hex_to_screen(GRID.from_offset(Vector2i(24, LAYOUT.ZONE_DEPTH + 2)))
-	_static_layer.draw_string(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEAL)
+	# O9 Korrektur 3: Beschriftung unter die Punktlinie der Zone versetzt (nicht auf ihr), mit dunkler Kontur.
+	var zone_label := hex_to_screen(GRID.from_offset(Vector2i(24, LAYOUT.ZONE_DEPTH + 2))) + Vector2(0.0, 18.0)
+	_static_layer.draw_string_outline(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, 4, UiTokens.INK)
+	_static_layer.draw_string(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEAL)
 
 	_draw_station_target()
 
@@ -316,13 +322,13 @@ func _draw_station_target() -> void:
 	_static_layer.draw_colored_polygon(station,Color(0.12,0.25,0.30,0.92))
 	_outline(station,UiTokens.TEAL,_static_layer)
 	var anchor := plane_to_screen(_dock_projection.anchor_plane)
-	_static_layer.draw_string(ThemeDB.fallback_font,anchor+Vector2(-18,4),"Polisa",HORIZONTAL_ALIGNMENT_LEFT,-1,13,UiTokens.TEXT_MUTED)
+	_static_layer.draw_string(ThemeDB.fallback_font,anchor+Vector2(-18,4),"Polisa",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.TEXT_MUTED)
 	var gate := _screen_polygon(_dock_projection.gate_polygon_plane)
 	_static_layer.draw_colored_polygon(gate,Color(UiTokens.AMBER,0.2))
 	_outline(gate,UiTokens.AMBER,_static_layer)
 	var gate_center := hex_to_screen(_dock_projection.gate_axial)
 	_static_layer.draw_circle(gate_center,maxf(2.0,_scale()*0.15),UiTokens.AMBER)
-	_static_layer.draw_string(ThemeDB.fallback_font,gate_center+Vector2(8,4),"Andocktor",HORIZONTAL_ALIGNMENT_LEFT,-1,11,UiTokens.AMBER)
+	_static_layer.draw_string(ThemeDB.fallback_font,gate_center+Vector2(8,4),"Andocktor",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.AMBER)
 
 func _draw() -> void:
 	if _layout.is_empty(): return
@@ -338,7 +344,7 @@ func _draw() -> void:
 		var heading: float = actor.flight.get("heading_rad",0.0)
 		var forward := (Vector2.from_angle(heading)*Vector2(1,TILT)).normalized()
 		var side := forward.orthogonal()
-		var radius := clampf(_scale()*1.5,5.0,14.0)
+		var radius := clampf(_scale()*1.5,10.0,18.0)
 		var drawn_sprite := false
 		var model_id := str(actor.get("model_id",""))
 		if _sprites != null and SPRITES.fields_for(model_id) > 0:
@@ -353,7 +359,13 @@ func _draw() -> void:
 				draw_arc(point,maxf(length_px*0.6,8.0),0.0,TAU,24,Color(color,0.8 if selected else 0.35),2.0 if selected else 1.0,true)
 				drawn_sprite = true
 		if not drawn_sprite: draw_colored_polygon(PackedVector2Array([point+forward*radius,point-forward*radius*0.65+side*radius*0.65,point-forward*radius*0.3,point-forward*radius*0.65-side*radius*0.65]),color)
-		draw_string(ThemeDB.fallback_font,point+Vector2(10,-10),id,HORIZONTAL_ALIGNMENT_LEFT,-1,12,UiTokens.TEXT_MUTED)
+		# Name auf eigener Flaeche neben der Marke (O9 Korrektur 1: groesser, lesbar).
+		var ship_label := String(ship_names.get(id,id))
+		var label_size := ThemeDB.fallback_font.get_string_size(ship_label,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16)
+		# O9 Korrektur 3: Schiffsschild als Kapsel mit Teal-Rand (eigenes Schiff), kein eckiger Amber-Rahmen.
+		var plate := Rect2(point+Vector2(radius+6.0,-radius-14.0),Vector2(label_size.x+24.0,26.0))
+		draw_style_box(TacticalUITheme.new_box(Color(UiTokens.SURFACE_1,0.92),UiTokens.TEAL,1,Vector4.ZERO,13),plate)
+		draw_string(ThemeDB.fallback_font,plate.position+Vector2(12.0,19.0),ship_label,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT)
 	var course := get_course_line()
 	if course.size() == 2:
 		draw_dashed_line(course[0],course[1],UiTokens.AMBER,2.0,8.0,true)
@@ -365,10 +377,20 @@ func _draw() -> void:
 		draw_rect(frame,Color(UiTokens.TEAL,0.18),true)
 		draw_rect(frame,UiTokens.TEAL,false,1.0)
 	var name: String = str(_body_visual.get("name",_layout.body_id))
-	draw_string(ThemeDB.fallback_font,Vector2(16,22),name+" Orbit",HORIZONTAL_ALIGNMENT_LEFT,-1,14,UiTokens.TEXT_MUTED)
+	draw_string(ThemeDB.fallback_font,Vector2(16,22),name+" Orbit",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT_MUTED)
 	if size.y > 60.0:
-		draw_string(ThemeDB.fallback_font,Vector2(17,size.y-9),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),14,Color(0,0,0,0.8))
-		draw_string(ThemeDB.fallback_font,Vector2(16,size.y-10),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),14,UiTokens.TEXT_MUTED)
+		# O9 Korrektur 3: Fusszeile mit Tastenkappen (Kappe: Rand LINE, Text TEXT; Erklaerung TEXT_MUTED, beides FONT_14).
+		var x := 16.0
+		var y := size.y - 34.0
+		for pair: Array in HINT_KEYS:
+			var key_text := String(pair[0])
+			var key_width := ThemeDB.fallback_font.get_string_size(key_text,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14).x + 16.0
+			draw_style_box(TacticalUITheme.new_box(UiTokens.SURFACE_2,UiTokens.LINE,1,Vector4.ZERO,UiTokens.RADIUS_CHIP),Rect2(Vector2(x,y),Vector2(key_width,24.0)))
+			draw_string(ThemeDB.fallback_font,Vector2(x+8.0,y+17.0),key_text,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.TEXT)
+			x += key_width + 6.0
+			var what := String(pair[1])
+			draw_string(ThemeDB.fallback_font,Vector2(x,y+17.0),what,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.TEXT_MUTED)
+			x += ThemeDB.fallback_font.get_string_size(what,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14).x + 20.0
 
 ## Schiffe, deren Mittelpunkt im Bildschirmrechteck liegt (Rahmenauswahl). Nur Schiffe dieses Orbitbereichs.
 func crafts_in_rect(box: Rect2) -> Array:

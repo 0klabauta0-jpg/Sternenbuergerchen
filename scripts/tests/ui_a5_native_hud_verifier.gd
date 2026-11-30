@@ -3,7 +3,8 @@ extends SceneTree
 const MISSION_SCENE := preload("res://scenes/tests/mission_reactivity_test.tscn")
 const GRID_PATH := "TacticalUI/BottomDock/BottomMargin/BottomRow/CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid"
 const TEAM_PATH := "TacticalUI/BottomDock/BottomMargin/BottomRow/FireteamPanel"
-const FIRST_ROW: PackedStringArray = ["MoveButton", "TakeButton", "HoldButton", "FlankButton", "GoCommandMatrixButton"]
+# O10 Runde 2 (30.11.2026): erste Reihe nach Tasten geordnet (1 Bewegen, 2 Halten, 3 Flanke, 4 Nehmen, G Plan ausführen).
+const FIRST_ROW: PackedStringArray = ["MoveButton", "HoldButton", "FlankButton", "TakeButton", "GoCommandMatrixButton"]
 const SECOND_ROW: PackedStringArray = ["TargetButton", "ClearTargetButton", "DeleteOrderButton", "SortCommandMatrixButton"]
 const FIRE_RULES: PackedStringArray = ["FireRuleHoldButton", "FireRuleReturnButton", "FireRuleFreeButton", "FireRuleSuppressButton"]
 

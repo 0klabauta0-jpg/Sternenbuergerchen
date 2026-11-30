@@ -12,6 +12,11 @@ const SCREEN_FOB := "fob"
 const SCREEN_HOMEBASE := "homebase"
 const SCREEN_MISSION_HUD := "mission_hud"
 
+## Einzug des Einsatz-Rahmens (Paket O5d): x = Breite der Leiste links (48 oder 208), y = Höhe der Kopfzeile (32).
+## Gesetzt vom MissionShellHud, solange er lebt; ohne Rahmen 0 (dann gelten die alten Lagen unverändert).
+## Karten links (Truppkarten, gewählter Trupp) rücken um x nach rechts, Karten oben (Einsatzziel, Schiffskarte) um y nach unten.
+static var mission_shell_inset: Vector2i = Vector2i.ZERO
+
 
 static func get_component_names() -> PackedStringArray:
 	return PackedStringArray([
@@ -91,7 +96,10 @@ static func get_mission_hud_layout(viewport_size: Vector2i = TARGET_VIEWPORT) ->
 	var band_top: int = viewport_size.y - band_height
 	var team_height: int = portrait_height + 48
 	var team_top: int = band_top - team_height - 12
-	var mini_top: int = 96 if medium else 88
+	var shell: Vector2i = mission_shell_inset
+	var top: int = edge + shell.y
+	var left: int = edge + shell.x
+	var mini_top: int = (96 if medium else 88) + shell.y
 	var mini_height: int = mini(680 if large else 480, maxi(120, team_top - mini_top - 12))
 	var command_width: int = 5 * action + 4 * gap + 2 * inset
 	var transport_width: int = 376 if large else (320 if medium else 304)
@@ -100,17 +108,17 @@ static func get_mission_hud_layout(viewport_size: Vector2i = TARGET_VIEWPORT) ->
 	var event_log_height: int = 152 if large else (120 if medium else 104)
 	return {
 		"viewport": Rect2i(Vector2i.ZERO, viewport_size),
-		"mission_identity": Rect2i(viewport_size.x - transport_width - objective_width - 2 * edge - 12, edge, objective_width, 72 if large else (64 if medium else 56)),
-		"top_nav": Rect2i(edge, edge, 528 if large else (440 if medium else 384), 72 if large else (64 if medium else 56)),
-		"fireteam_mini": Rect2i(edge, team_top - mini_height - 12, card_width + 16, mini_height),
+		"mission_identity": Rect2i(viewport_size.x - transport_width - objective_width - 2 * edge - 12, top, objective_width, 72 if large else (64 if medium else 56)),
+		"top_nav": Rect2i(left, top, 528 if large else (440 if medium else 384), 72 if large else (64 if medium else 56)),
+		"fireteam_mini": Rect2i(left, team_top - mini_height - 12, card_width + 16, mini_height),
 		"event_log": Rect2i(viewport_size.x - transport_width - edge, band_top - event_log_height - (12 if large else 16), transport_width, event_log_height),
 		"bottom_dock": Rect2i(0, band_top, viewport_size.x, band_height),
 		"command_matrix": Rect2i(0, band_top, command_width, band_height),
 		"target_order": Rect2i(command_width + gap, band_top, target_width, band_height),
 		"team_parameters": Rect2i(command_width + gap + target_width + gap, band_top, 528, band_height),
-		"selected_fireteam": Rect2i(edge, team_top, card_width, team_height),
-		"selected_members": Rect2i(edge, team_top, card_width, portrait_height),
-		"mission_control": Rect2i(viewport_size.x - transport_width - edge, edge, transport_width, 200 if large else (176 if medium else 160)),
+		"selected_fireteam": Rect2i(left, team_top, card_width, team_height),
+		"selected_members": Rect2i(left, team_top, card_width, portrait_height),
+		"mission_control": Rect2i(viewport_size.x - transport_width - edge, top, transport_width, 200 if large else (176 if medium else 160)),
 		"action_edge": action, "action_gap": gap, "action_inset": inset,
 		"card_width": card_width, "portrait_height": portrait_height,
 		"body_font_size": 18 if large else (16 if medium else 14),

@@ -9,6 +9,7 @@ const BADGES=preload("res://scripts/meta/npc_rank_badge_resolver.gd")
 const COPY=preload("res://scripts/meta/character_sheet_copy.gd")
 const PORTRAITS=preload("res://scripts/meta/portrait_identity_catalog.gd")
 const HATCH = preload("res://scripts/ui/components/hatched_slot_background.gd")
+const THEME = preload("res://scripts/ui/tactical_ui_theme.gd")
 const FAR_SHIP_HINT := "Schiffsfracht nur in der Nähe des Schiffs erreichbar."
 const PORTRAIT_SIZE := Vector2(112, 140)
 const MODEL_HEIGHT := 500.0
@@ -55,6 +56,22 @@ var _bag_grid:GridContainer
 var _bag_heading: Label
 var _personal_storage: Dictionary = {}
 var _accessible:Array=[]
+## Paket O7: Lager-Teil (Kaesten, Auswahlzeile, Verschieben, Anlegen) kann als eigener Block in die Lager-Spalte wandern.
+var _transfer_row: HFlowContainer
+var _equip_row: HFlowContainer
+var _storage_area: VBoxContainer
+var _storage_width := 0.0
+var _storage_height := 0.0
+var _amount_text: Label
+var _storage_bar: HFlowContainer
+## Raster-Kacheln der Lager-Spalte: "<behaelter>|<gegenstand>" -> Kachel (fuer die Auswahl-Markierung).
+var _raster_tiles: Dictionary = {}
+const RASTER_COLUMNS := 5
+const RASTER_MIN_CELL := 64.0
+const RASTER_MAX_CELL := 120.0
+## Feste Hoehen in der Lager-Spalte ausser den Rastern: zwei Kopfzeilen, Auswahlzeile, Leiste (zweizeilig), Abstaende.
+const RASTER_FIXED_HEIGHT := 230.0
+const STORAGE_GRID_GAP := 6
 
 ## Gesetzt von der Heimatbasis-Spalte: unter 820 Breite steht der Block für Rüstungsfach und Rucksack unter den Fächern statt rechts neben der Figur.
 var bag_below_when_narrow := false
@@ -86,13 +103,13 @@ func _ready() -> void:
 	_selected=Label.new(); _selected.text="Gegenstand anklicken oder ziehen"; add_child(_selected)
 	SKIN.label(_selected,15,true)
 	_selected.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var row:=HFlowContainer.new(); add_child(row)
+	var row:=HFlowContainer.new(); add_child(row); _transfer_row=row; row.name="TransferRow"
 	_amount=SpinBox.new(); _amount.min_value=1; _amount.max_value=200; _amount.value=1; row.add_child(_amount)
 	_target=OptionButton.new(); row.add_child(_target)
 	_transfer=Button.new(); _transfer.text="Verschieben →"; row.add_child(_transfer)
 	SKIN.button(_transfer)
 	_transfer.pressed.connect(func(): _move(String(_selection.get("source_container_id","")),String(_selection.get("item_id","")),String(_target.get_item_metadata(_target.selected)),int(_amount.value)) if _target.selected>=0 else null)
-	var equipment_row:=HFlowContainer.new(); add_child(equipment_row)
+	var equipment_row:=HFlowContainer.new(); add_child(equipment_row); _equip_row=equipment_row; equipment_row.name="EquipRow"
 	_slot_target=OptionButton.new(); equipment_row.add_child(_slot_target)
 	for spec in [["armor","Rüstung"],["weapon_1","Primär"],["weapon_2","Sekundär"],["backpack","Rucksack"]]:
 		_slot_target.add_item(spec[1]); _slot_target.set_item_metadata(_slot_target.item_count-1,spec[0])
@@ -143,9 +160,13 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 	for child in _slots.get_children():
 		if child not in [_body_preview,_body_frame,_identity,_bag_preview]:
 			_slots.remove_child(child);child.queue_free()
+	# Die Steuerleiste steht im Basislager-Kasten (Korrektur 2): vor dem Neuaufbau zuruecknehmen, sonst wird sie mit freigegeben.
+	if _storage_bar != null and _storage_bar.get_parent() != _storage_area:
+		_storage_bar.get_parent().remove_child(_storage_bar)
+		_storage_area.add_child(_storage_bar)
 	for child in _containers.get_children():
 		_containers.remove_child(child);child.queue_free()
-	_target.clear(); _bodies.clear()
+	_target.clear(); _bodies.clear(); _raster_tiles.clear()
 	var loadout: Dictionary=unit.get("loadout",{})
 	var personal_id := "unit:" + _unit_id + ":backpack"
 	_personal_storage = inventory.get(personal_id, {})
@@ -168,6 +189,16 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 		var icon:=TextureRect.new(); icon.texture=_item_icon(item); icon.custom_minimum_size=SLOT_ICON; icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; icon.mouse_filter=Control.MOUSE_FILTER_IGNORE; slot_body.add_child(icon)
 		var label:=Label.new(); label.text=spec[1]+"\n"+String(LABELS.get(item,item));label.custom_minimum_size.x=130;label.add_theme_font_size_override("font_size",16);label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.mouse_filter=Control.MOUSE_FILTER_IGNORE; slot_body.add_child(label)
 		slot.payload_dropped.connect(func(data:Dictionary): _wear(data,key))
+		slot.set_meta("slot_label", String(spec[1]))  # Grund-Marke beim ungueltigen Ziehen: "Passt nicht: Rüstung"
+		if _storage_area!=null: slot.add_theme_stylebox_override("panel",THEME.new_box(UiTokens.SURFACE_3,UiTokens.LINE,1,Vector4(8,6,8,6)))
+		# O7 Einrasten: das Fach zeigt RED, wenn der Gegenstand laut Gegenstandsvertrag nicht hineinpasst (Besitzer prueft weiter).
+		slot.drop_validator=func(data:Dictionary)->bool: return ITEMS.compatible(String(data.get("item_id","")),key)
+		# O7 Leeren per Ziehen: nur Faecher, die die Regel leeren kann (Ruestung -> Anzug, Sekundaer -> leer); Primaer wird nur getauscht.
+		var removable: bool = equipment_allowed and ((key=="armor" and item!="suit") or (key=="weapon_2" and item!="none"))
+		slot.drag_payload={"type":"equipped_item","slot":key,"item_id":item,"label":String(LABELS.get(item,item))} if removable else {}
+		slot.mouse_default_cursor_shape=Control.CURSOR_DRAG if removable else Control.CURSOR_ARROW
+		if removable: slot.tooltip_text="%s · in ein Lager ziehen zum Ablegen" % String(LABELS.get(item,item))
+		elif key=="weapon_1" and equipment_allowed: slot.tooltip_text="Primärwaffe tauschen: eine andere Waffe hierher ziehen"
 		# Der getragene Anzug ist belegt (Grundausstattung, zaehlt als Basisruestung): keine graue Schraffur wie bei einem leeren Fach,
 		# das Fach bleibt aber Ablageziel fuer eine bessere Ruestung.
 		if key=="armor" and item=="suit":
@@ -180,7 +211,12 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 		var id: String=spec[0]
 		var data: Dictionary=inventory.get(id,{})
 		var box: PanelContainer=SURFACE.new(); box.name="Inventory_"+id.validate_node_name(); box.accepted_type="inventory_item"; box.custom_minimum_size=Vector2(280 if id=="base:homebase" else 200,160); _containers.add_child(box)
-		box.payload_dropped.connect(func(item:Dictionary): _drop_to(item,id))
+		# O7: Kaesten nehmen auch ein aus einem Fach gezogenes Ausruestungsteil an (Ablegen in diesen Kasten).
+		box.accept_any=true
+		box.drop_validator=func(data:Dictionary)->bool: return _storage_accepts(data) and String(data.get("source_container_id",""))!=id
+		box.payload_dropped.connect(func(item:Dictionary): _unequip_to(item,id) if String(item.get("type",""))=="equipped_item" else _drop_to(item,id))
+		# Lager-Spalte: mehr als halbe Breite -> je Zeile ein Kasten, der sich auf die volle Breite streckt.
+		if _storage_area!=null: box.custom_minimum_size=Vector2(_storage_width*0.6,0); box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		SKIN.panel(box,true)
 		var body:=VBoxContainer.new(); box.add_child(body); _bodies[id]=body
 		var header := Label.new()
@@ -191,12 +227,39 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 		var allowed: bool=accessible.has(id)
 		# M6b (B4): im Einsatz bleibt die Schiffsfracht auch ausser Reichweite sichtbar, mit dem Hinweis statt des Bestands.
 		var far_ship: bool = not equipment_allowed and not allowed and craft_id != "" and id == "craft:" + craft_id
-		if not equipment_allowed and id!="unit:"+_unit_id+":backpack" and not allowed and not far_ship:box.hide()
+		# O7: ohne gewaehlte Person bleibt das Lager sichtbar (nur lesen), statt leer zu wirken.
+		var nobody: bool = _unit_id.is_empty() and _storage_area != null
+		if not equipment_allowed and id!="unit:"+_unit_id+":backpack" and not allowed and not far_ship and not nobody:box.hide()
+		if nobody and id=="unit::backpack": box.hide()
 		if not allowed:
-			var locked:=Label.new(); locked.text=FAR_SHIP_HINT if far_ship else "Hier nicht erreichbar"; locked.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; body.add_child(locked)
+			var locked:=Label.new(); locked.text=FAR_SHIP_HINT if far_ship else ("Zum Ziehen erst links eine Person wählen" if nobody else "Hier nicht erreichbar"); locked.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; body.add_child(locked)
 			if far_ship: data={"items":{}}  # statt der Schiffsfracht nur der Hinweis
 		else:
 			_target.add_item(spec[1]); _target.set_item_metadata(_target.item_count-1,id)
+		if _storage_area!=null:
+			# Korrektur 1: Lager als Raster gleich grosser quadratischer Faecher, Kopfzeile mit Belegung.
+			box.add_theme_stylebox_override("panel",THEME.new_box(Color(UiTokens.INK,0.0),Color(UiTokens.INK,0.0),0))
+			if id!=personal_id: header.text="%s · %d / %d" % [spec[1], ITEMS.used(data.get("items", {})), int(data.get("capacity", 0))]
+			header.add_theme_font_override("font",UiTokens.font_heading())
+			header.add_theme_font_size_override("font_size",UiTokens.FONT_16)
+			header.autowrap_mode=TextServer.AUTOWRAP_OFF
+			for child in body.get_children():
+				if child is Label and child!=header: child.add_theme_font_size_override("font_size",UiTokens.FONT_14)
+			if id!=personal_id:
+				# Korrektur 2: Kopfzeile mit Zeichen, Name links und Zaehler rechts ("26 / 200"); die alte Zeile bleibt als Text fuer Pruefer.
+				header.visible=false
+				var head:=HBoxContainer.new(); head.name="RasterHeader"; head.add_theme_constant_override("separation",UiTokens.SPACE_8); body.add_child(head); body.move_child(head,0)
+				head.add_child(UiShellIcons.icon_rect("inventory" if id=="base:homebase" else "mission",20,UiTokens.TEXT_MUTED))
+				var head_name:=Label.new(); head_name.text=String(spec[1]); head_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+				head_name.add_theme_font_override("font",UiTokens.font_heading()); head_name.add_theme_font_size_override("font_size",UiTokens.FONT_16); head.add_child(head_name)
+				var head_count:=Label.new(); head_count.name="RasterCount"; head_count.text="%d / %d" % [ITEMS.used(data.get("items", {})), int(data.get("capacity", 0))]
+				head_count.add_theme_font_override("font",UiTokens.font_heading()); head_count.add_theme_font_size_override("font_size",UiTokens.FONT_16); head_count.add_theme_color_override("font_color",UiTokens.TEXT); head.add_child(head_count)
+			if not far_ship and id!=personal_id: _build_raster(body,box,id,String(spec[1]),Dictionary(data.get("items",{})),allowed)
+			# Steuerleiste direkt unter dem Basislager-Raster.
+			if id=="base:homebase" and _storage_bar!=null:
+				_storage_bar.get_parent().remove_child(_storage_bar)
+				body.add_child(_storage_bar)
+			continue
 		var grid:=GridContainer.new(); grid.columns=2; body.add_child(grid)
 		for item in Dictionary(data.get("items",{})):
 			var source: PanelContainer=SURFACE.new(); source.drag_payload={"type":"inventory_item","source_container_id":id,"item_id":item,"label":String(LABELS.get(item,item))} if allowed else {}; grid.add_child(source)
@@ -216,10 +279,18 @@ func update_snapshot(inventory: Dictionary, unit: Dictionary, craft_id: String, 
 
 ## Graue Schraffur (eigener Baustein, keine Mausereignisse) fuer ein leeres Fach, in das man etwas ziehen kann; Aufschrift ausgegraut.
 func _add_hatch(target: Control, label: Label = null) -> void:
+	# Leute und Material (Korrektur 3): statt Schraffur eine ruhige leere Flaeche wie ein leeres Lagerfach (Merker "o7_empty").
+	if _storage_area != null:
+		target.add_theme_stylebox_override("panel", THEME.new_box(Color(UiTokens.INK, 0.55), Color(UiTokens.INK, 0.0), 0, Vector4(8, 6, 8, 6)))
+		target.set_meta("o7_empty", true)
+		if label != null:
+			label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+		return
 	var hatch: Control = HATCH.new()
 	target.add_child(hatch)
 	if label != null:
-		label.add_theme_color_override("font_color", HATCH.MUTED_TEXT)
+		# Leute und Material (Korrektur 2): Schrift auf der Schraffur hell genug (TEXT_MUTED statt der Schraffurfarbe).
+		label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED if _storage_area != null else HATCH.MUTED_TEXT)
 
 func _compact_tile(button: Button) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:
@@ -271,6 +342,9 @@ func _layout_body_slots() -> void:
 		# Schmale Spalte: Rüstungs-/Munitionsfach und Rucksack stehen in der Fächerspalte direkt unter dem Sekundär-Fach,
 		# so schmal wie die Fächer und neben der Figur; die Gesamthöhe wächst dadurch nicht.
 		var bag_height := maxf(BAG_MIN_HEIGHT, model_top + MODEL_HEIGHT - slot_y)
+		# Leute und Material (Korrektur 1): der Block ist nur so hoch wie sein Inhalt.
+		if _storage_area != null:
+			bag_height = _bag_preview.get_combined_minimum_size().y
 		_bag_preview.position = Vector2(12, slot_y)
 		_bag_preview.size = Vector2(minf(left - 24, SLOT_WIDTH_WIDE if wide else SLOT_WIDTH_NARROW), bag_height)
 		height = maxf(height, slot_y + bag_height + 6)
@@ -348,6 +422,8 @@ func _update_identity(unit: Dictionary) -> void:
 	_secondary_role.text = "Nebenrolle: " + (secondary if not secondary.is_empty() else "—")
 	_condition.text = "Status: " + status
 	_condition.visible = not status.is_empty()
+	# O7 Korrektur 3: Verwundung als RED-Marke auch an der Personenkarte.
+	_condition.add_theme_color_override("font_color", UiTokens.RED if status.contains("erwundet") else SKIN.CREAM)
 	_readiness.text = "Bereitschaft: " + condition
 	_readiness.visible = not condition.is_empty() and condition != status
 	for child in _badges.get_children():
@@ -358,7 +434,7 @@ func _update_identity(unit: Dictionary) -> void:
 		var caption := Label.new()
 		caption.name = "BadgesCaption"
 		caption.text = "Eignung:"
-		SKIN.label(caption, 13, true)
+		SKIN.label(caption, UiTokens.FONT_14, true)
 		caption.autowrap_mode = TextServer.AUTOWRAP_OFF
 		caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		caption.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -406,6 +482,10 @@ func _refresh_bag_preview()->void:
 	_bag_preview.accepted_type="inventory_item" if allowed else ""
 	var old_hatch:=_bag_preview.get_node_or_null("Hatch")
 	if old_hatch!=null:_bag_preview.remove_child(old_hatch);old_hatch.queue_free()
+	if _storage_area!=null:
+		# Korrektur 3: belegter Block als Flaeche SURFACE_3, leerer Block als ruhige Flaeche (setzt _add_hatch).
+		if _bag_preview.has_meta("o7_empty"): _bag_preview.remove_meta("o7_empty")
+		_bag_preview.add_theme_stylebox_override("panel",THEME.new_box(UiTokens.SURFACE_3,UiTokens.LINE,1,Vector4(10,8,10,8)))
 	if allowed and carried_items.is_empty():_add_hatch(_bag_preview,_bag_heading)
 	else:_bag_heading.remove_theme_color_override("font_color")
 	for item:String in carried_items:
@@ -419,7 +499,8 @@ func _refresh_bag_preview()->void:
 		var empty:=Label.new();empty.text="Leer";SKIN.label(empty,14,true);empty.autowrap_mode=TextServer.AUTOWRAP_OFF;_bag_grid.add_child(empty)
 
 func _draw_equipment_guides()->void:
-	if _body_preview==null:return
+	# Leute und Material (Korrektur 1): keine Verbindungslinien, die Faecher stehen links neben der Figur.
+	if _body_preview==null or _storage_area!=null:return
 	var target:Vector2=_body_preview.position+_body_preview.size*Vector2(.5,.44)
 	for key:String in ["armor","weapon_1","weapon_2"]:
 		var slot:=_slots.get_node_or_null("InventorySlot_"+key) as Control
@@ -442,6 +523,262 @@ func _drop_to(data: Dictionary, target: String, one_only: bool = false) -> void:
 	_move(source,item,target,maxi(1,amount))
 func _move(source: String, item: String, target: String, amount: int) -> void:
 	operation_requested.emit("inventory_transfer",{"unit_id":_unit_id,"craft_id":_craft_id,"source_container_id":source,"destination_container_id":target,"item_id":item,"amount":amount})
+## Paket O7 (Leute und Material): Lager-Teil als eigener Block fuer die Lager-Spalte. Die Knoten bleiben dieselben
+## (_containers, _selected, _transfer, _equip), nur ihr Elternknoten wechselt; das Detailfenster ruft das nie auf.
+func detach_storage() -> VBoxContainer:
+	if _storage_area != null:
+		return _storage_area
+	_storage_area = VBoxContainer.new()
+	_storage_area.name = "StorageArea"
+	_storage_area.add_theme_constant_override("separation", UiTokens.SPACE_12)
+	for node: Control in [_containers, _selected]:
+		remove_child(node)
+		_storage_area.add_child(node)
+	_containers.add_theme_constant_override("v_separation", UiTokens.SPACE_16)
+	_selected.add_theme_font_size_override("font_size", UiTokens.FONT_16)  # Korrektur 4: Hinweis 16
+	# Korrektur 1: EINE schmale Leiste unter den Rastern wie in der Vorlage: "Menge − 1 +", Ziel, Verschieben (Zweitknopf),
+	# Fach, Ausruesten (Amber). Die alten Knoten (_amount, _target, _transfer, _slot_target, _equip) bleiben dieselben.
+	var bar := HFlowContainer.new()
+	bar.name = "StorageActions"
+	bar.add_theme_constant_override("h_separation", UiTokens.SPACE_8)
+	bar.add_theme_constant_override("v_separation", UiTokens.SPACE_8)
+	_storage_area.add_child(bar)
+	_storage_bar = bar
+	var amount_label := Label.new()
+	amount_label.text = "Menge"
+	amount_label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	amount_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	amount_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	amount_label.custom_minimum_size.y = UiTokens.H_NORMAL
+	bar.add_child(amount_label)
+	var stepper := HBoxContainer.new()
+	stepper.name = "AmountStepper"
+	stepper.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	bar.add_child(stepper)
+	var minus := _icon_button("minus", "Eins weniger")
+	minus.name = "AmountMinus"
+	stepper.add_child(minus)
+	_amount_text = Label.new()
+	_amount_text.name = "AmountValue"
+	_amount_text.text = str(int(_amount.value))
+	_amount_text.custom_minimum_size = Vector2(32, UiTokens.H_NORMAL)
+	_amount_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_amount_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_amount_text.add_theme_font_override("font", UiTokens.font_heading())
+	_amount_text.add_theme_font_size_override("font_size", UiTokens.FONT_20)
+	stepper.add_child(_amount_text)
+	var plus := _icon_button("plus", "Eins mehr")
+	plus.name = "AmountPlus"
+	stepper.add_child(plus)
+	minus.pressed.connect(func() -> void: _amount.value = maxf(_amount.min_value, _amount.value - 1.0))
+	plus.pressed.connect(func() -> void: _amount.value = minf(_amount.max_value, _amount.value + 1.0))
+	_amount.value_changed.connect(func(value: float) -> void: _amount_text.text = str(int(value)))
+	_amount.get_parent().remove_child(_amount)
+	_amount.visible = false
+	bar.add_child(_amount)
+	for node: Control in [_target, _transfer, _slot_target, _equip, _remove_backpack, _remove_armor]:
+		node.get_parent().remove_child(node)
+		bar.add_child(node)
+		if node is Button:
+			(node as Button).custom_minimum_size.y = UiTokens.H_NORMAL
+			node.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	for option: OptionButton in [_target, _slot_target]:
+		# Einheitliche Hoehe und gleiche Rahmen wie die Knoepfe der Leiste (Korrektur 2).
+		SKIN.button(option)
+		option.custom_minimum_size.y = UiTokens.H_NORMAL
+		option.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		option.tooltip_text = "Ziel zum Verschieben" if option == _target else "Fach zum Ausrüsten"
+	_transfer.text = "Verschieben"
+	_equip.text = "Ausrüsten"
+	_transfer_row.queue_free()
+	_equip_row.queue_free()
+	# Korrektur 3: Ausruestungskarte ohne Rand (Flaeche SURFACE_2 reicht).
+	_body_frame.add_theme_stylebox_override("panel", THEME.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0))
+	_bag_heading.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	_bag_heading.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	# Ruestungsfach/Rucksack-Block in der Mitte nur so hoch wie sein Inhalt (Korrektur 1).
+	for scroll in _bag_preview.find_children("*", "ScrollContainer", true, false):
+		(scroll as Control).custom_minimum_size.y = 64
+	_transfer_row = bar
+	_equip_row = bar
+	_signature = ""
+	return _storage_area
+
+
+func _icon_button(icon_id: String, tip: String) -> Button:
+	var button := Button.new()
+	button.icon = UiShellIcons.get_icon(icon_id)
+	button.tooltip_text = tip
+	button.custom_minimum_size = Vector2(UiTokens.H_NORMAL, UiTokens.H_NORMAL)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.expand_icon = false
+	SKIN.button(button)
+	return button
+
+
+## Groesse der Lager-Spalte (Inhalt): daraus Fachgroesse, Spalten und Reihen der Raster (ohne Scrollen).
+func set_storage_size(width: float, height: float) -> void:
+	if _storage_area == null or (is_equal_approx(width, _storage_width) and is_equal_approx(height, _storage_height)):
+		return
+	_storage_width = maxf(width, 160.0)
+	_storage_height = maxf(height, 200.0)
+	# Schmale Spalte (kleines Fenster): die Leiste bricht auf mehrere Zeilen um; dafuer entfaellt die Hinweiszeile
+	# "Gegenstand anklicken oder ziehen" (die Auswahl zeigt die AMBER-Kachel).
+	_selected.visible = _storage_width >= 420.0
+	_signature = ""
+
+
+## Raster: Spalten und Kantenlaenge der quadratischen Faecher aus der Breite (5 Spalten, bei schmaler Spalte weniger).
+func raster_layout() -> Dictionary:
+	var columns: int = RASTER_COLUMNS
+	var cell: float = floorf((_storage_width - STORAGE_GRID_GAP * (columns - 1)) / float(columns))
+	if cell < RASTER_MIN_CELL:
+		columns = maxi(2, int(floor((_storage_width + STORAGE_GRID_GAP) / (RASTER_MIN_CELL + STORAGE_GRID_GAP))))
+		cell = floorf((_storage_width - STORAGE_GRID_GAP * (columns - 1)) / float(columns))
+	cell = minf(cell, RASTER_MAX_CELL)
+	# Reihen nach der Hoehe (Korrektur 2): Basislager mindestens so viele wie belegt, etwa die Haelfte des freien Platzes;
+	# die Schiffsfracht bekommt den ganzen Rest (so viele Faecher, wie Platz ist).
+	var free: float = maxf(_storage_height - RASTER_FIXED_HEIGHT, 0.0)
+	var per_row: float = cell + STORAGE_GRID_GAP
+	var base_items: int = Dictionary(Dictionary(_inventory_data.get("base:homebase", {})).get("items", {})).size()
+	var base_rows: int = maxi(maxi(1, ceili(float(base_items) / float(columns))), int(floor(free * 0.5 / per_row)))
+	var other_rows: int = maxi(1, int(floor((free - base_rows * per_row) / per_row)))
+	# Korrektur 4: eine leere Schiffsfracht hoechstens zwei Reihen (keine riesige dunkle Flaeche); belegt waechst sie mit.
+	var ship_items: int = 0
+	for key: Variant in _inventory_data:
+		if String(key).begins_with("craft:"):
+			ship_items = maxi(ship_items, Dictionary(Dictionary(_inventory_data[key]).get("items", {})).size())
+	other_rows = mini(other_rows, maxi(2, ceili(float(ship_items) / float(columns))))
+	return {"columns": columns, "cell": cell, "base_rows": base_rows, "other_rows": other_rows}
+
+
+func _build_raster(body: VBoxContainer, box: Control, id: String, title: String, items: Dictionary, allowed: bool) -> void:
+	var layout: Dictionary = raster_layout()
+	var columns: int = int(layout.columns)
+	var cell: float = float(layout.cell)
+	var grid := GridContainer.new()
+	grid.name = "StorageGrid"
+	grid.columns = columns
+	grid.add_theme_constant_override("h_separation", STORAGE_GRID_GAP)
+	grid.add_theme_constant_override("v_separation", STORAGE_GRID_GAP)
+	body.add_child(grid)
+	var rows: int = maxi(int(layout.base_rows if id == "base:homebase" else layout.other_rows), ceili(float(items.size()) / float(columns)))
+	for item: String in items:
+		grid.add_child(_raster_tile(box, id, title, item, int(items[item]), allowed, cell))
+	for index in rows * columns - items.size():
+		var empty: PanelContainer = SURFACE.new()
+		empty.name = "EmptyCell_%d" % index
+		empty.custom_minimum_size = Vector2(cell, cell)
+		# Korrektur 3: leer deutlich dunkler als belegt (INK 55 %, ohne Rand).
+		empty.add_theme_stylebox_override("panel", THEME.new_box(Color(UiTokens.INK, 0.55), Color(UiTokens.INK, 0.0), 0))
+		_make_storage_target(empty, id)
+		grid.add_child(empty)
+
+
+## Ein Fach mit Gegenstand: Zeichen in der Mitte, Name klein oben links (FONT_14), Menge gross unten rechts (FONT_16, Ueberschrift).
+func _raster_tile(box: Control, id: String, title: String, item: String, amount: int, allowed: bool, cell: float) -> PanelContainer:
+	var tile: PanelContainer = SURFACE.new()
+	tile.name = "StorageTile_" + item
+	tile.custom_minimum_size = Vector2(cell, cell)
+	tile.drag_payload = {"type": "inventory_item", "source_container_id": id, "item_id": item, "label": String(LABELS.get(item, item))} if allowed else {}
+	_make_storage_target(tile, id)
+	var button := Button.new()
+	button.name = "TileButton"
+	button.flat = true
+	button.disabled = not allowed
+	button.tooltip_text = "%s × %d · %s" % [String(LABELS.get(item, item)), amount, title]
+	button.mouse_default_cursor_shape = Control.CURSOR_DRAG if allowed else Control.CURSOR_ARROW
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	tile.add_child(button)
+	tile.forward_drag_from(button)
+	var icon := TextureRect.new()
+	icon.texture = _item_icon(item)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Korrektur 3: Bild gross (60 % der Kachelbreite) oben mittig; Name ungekuerzt bis zu zwei Zeilen unten; Menge oben rechts.
+	var with_name: bool = cell >= 96.0
+	var edge: float = floorf(cell * 0.6)
+	icon.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	icon.offset_left = -edge * 0.5
+	icon.offset_right = edge * 0.5
+	icon.offset_top = UiTokens.SPACE_4 if with_name else (cell - edge) * 0.5
+	icon.offset_bottom = icon.offset_top + edge
+	icon.modulate = Color(1, 1, 1, 1.0 if allowed else 0.5)
+	button.add_child(icon)
+	if with_name:
+		var name_label := Label.new()
+		name_label.name = "TileName"
+		name_label.text = String(LABELS.get(item, item))
+		name_label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		name_label.add_theme_color_override("font_color", UiTokens.TEXT)
+		name_label.add_theme_constant_override("line_spacing", -2)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.max_lines_visible = 2
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		name_label.offset_left = 2
+		name_label.offset_right = -2
+		name_label.offset_top = -(cell - edge - UiTokens.SPACE_4 - 2)
+		name_label.offset_bottom = -2
+		button.add_child(name_label)
+	var count := Label.new()
+	count.name = "TileAmount"
+	count.text = str(amount)
+	count.add_theme_font_override("font", UiTokens.font_heading())
+	count.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	count.add_theme_color_override("font_color", UiTokens.TEXT)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	count.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	count.offset_left = -40
+	count.offset_right = -UiTokens.SPACE_4
+	count.offset_top = 0
+	count.offset_bottom = 22
+	button.add_child(count)
+	var key: String = id + "|" + item
+	_raster_tiles[key] = tile
+	_style_raster_tile(tile, key == String(_selection.get("source_container_id", "")) + "|" + String(_selection.get("item_id", "")))
+	button.pressed.connect(func() -> void:
+		_selection = {"source_container_id": id, "item_id": item}
+		_selected.text = String(LABELS.get(item, item)) + " · " + title
+		for other: String in _raster_tiles:
+			if is_instance_valid(_raster_tiles[other]):
+				_style_raster_tile(_raster_tiles[other], other == key))
+	return tile
+
+
+func _style_raster_tile(tile: PanelContainer, selected: bool) -> void:
+	# Belegt = SURFACE_3 mit Rand LINE (klickbar), gewaehlt = AMBER-Rand; leer = SURFACE_2 ohne Rand.
+	tile.add_theme_stylebox_override("panel", THEME.new_box(UiTokens.SURFACE_3, UiTokens.AMBER if selected else UiTokens.LINE, 2 if selected else 1))
+
+
+## Fach oder Kachel im Raster ist Ablageziel des Behaelters (wie der ganze Kasten): gleiche Pruefung, gleicher Befehl.
+func _make_storage_target(cell: PanelContainer, id: String) -> void:
+	cell.accept_any = true
+	cell.drop_validator = func(data: Dictionary) -> bool: return _storage_accepts(data) and String(data.get("source_container_id", "")) != id
+	cell.payload_dropped.connect(func(item: Dictionary) -> void: _unequip_to(item, id) if String(item.get("type", "")) == "equipped_item" else _drop_to(item, id))
+
+
+func _storage_accepts(data: Dictionary) -> bool:
+	match String(data.get("type", "")):
+		"inventory_item":
+			return not String(data.get("source_container_id", "")).is_empty() and not String(data.get("item_id", "")).is_empty()
+		"equipped_item":
+			return String(data.get("slot", "")) in ["armor", "weapon_2"]
+	return false
+
+
+## Aus einem Fach in einen Kasten gezogen: derselbe Befehl wie "Ruestung ablegen" (Anzug) bzw. Sekundaer leeren (none).
+func _unequip_to(data: Dictionary, container_id: String) -> void:
+	var slot := String(data.get("slot", ""))
+	_wear({"source_container_id": container_id, "item_id": "suit" if slot == "armor" else "none"}, slot)
+
+
 func _wear(data: Dictionary, slot: String) -> void:
 	operation_requested.emit("inventory_equip",{"unit_id":_unit_id,"craft_id":_craft_id,"source_container_id":String(data.get("source_container_id","")),"item_id":String(data.get("item_id","")),"slot":slot})
 

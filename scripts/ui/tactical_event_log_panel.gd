@@ -11,12 +11,13 @@ const TASK_1159_EVENT_LOG_1280_READABILITY_STYLE_ID: String = "task_1159_tactica
 const RELEASE_FIRST_EXCHANGE_EVENT_LOG_MAX_VISIBLE_EVENTS: int = 4
 const RELEASE_FIRST_EXCHANGE_EVENT_LOG_MIN_SIZE: Vector2 = Vector2(360.0, 220.0)
 const RELEASE_FIRST_EXCHANGE_EVENT_LOG_ROW_MIN_HEIGHT: float = 32.0
-const RELEASE_FIRST_EXCHANGE_EVENT_LOG_HEADER_FONT_SIZE: int = 13
-const RELEASE_FIRST_EXCHANGE_EVENT_LOG_COUNT_FONT_SIZE: int = 12
-const LEFT_TACTICAL_STACK_DETAIL_EVENT_FILTER_FONT_SIZE: int = 13
+# O10 Runde 2 (30.11.2026): Schrift im Einsatz nie unter FONT_14 (vorher 13/12).
+const RELEASE_FIRST_EXCHANGE_EVENT_LOG_HEADER_FONT_SIZE: int = 14
+const RELEASE_FIRST_EXCHANGE_EVENT_LOG_COUNT_FONT_SIZE: int = 14
+const LEFT_TACTICAL_STACK_DETAIL_EVENT_FILTER_FONT_SIZE: int = 14
 const LEFT_TACTICAL_STACK_DETAIL_EVENT_FILTER_MIN_WIDTH: float = 96.0
-const RELEASE_FIRST_EXCHANGE_EVENT_LOG_ROW_FONT_SIZE: int = 13
-const RELEASE_FIRST_EXCHANGE_EVENT_LOG_TIME_FONT_SIZE: int = 12
+const RELEASE_FIRST_EXCHANGE_EVENT_LOG_ROW_FONT_SIZE: int = 14
+const RELEASE_FIRST_EXCHANGE_EVENT_LOG_TIME_FONT_SIZE: int = 14
 const RELEASE_FIRST_EXCHANGE_EVENT_LOG_STRIP_WIDTH: float = 5.0
 const TASK_1159_EVENT_LOG_BACKGROUND_COLOR: Color = Color(UI_THEME.COLOR_PANEL, 0.98)
 const TASK_1159_EVENT_LOG_BORDER_COLOR: Color = UI_THEME.COLOR_BORDER
@@ -321,7 +322,7 @@ func _add_event_row(entry: Dictionary) -> void:
 	time_label.custom_minimum_size = Vector2(44.0 if _release_first_exchange_hud_density_fire_visual_polish_active else 38.0, row_min_height)
 	time_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	time_label.add_theme_font_size_override("font_size", _get_time_font_size())
-	time_label.add_theme_color_override("font_color", Color(0.70, 0.78, 0.82, 0.96))
+	time_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	time_label.text = _format_time(int(entry.get("created_msec", 0)))
 	row.add_child(time_label)
 
@@ -468,30 +469,24 @@ func _format_time(created_msec: int) -> String:
 	return "%02d:%02d" % [floori(float(total_seconds) / 60.0), total_seconds % 60]
 
 
+## O10 Runde 3 (30.11.2026): Farben aus UiTokens. Amber nur fürs Handeln – Warnung und Gefahr zeigen den roten Streifen,
+## der Text bleibt TEXT; Auskunft TEAL-Streifen, übrige Zeilen gedämpft.
 func _color_for_severity(severity: String) -> Color:
 	match severity.strip_edges().to_lower():
-		"critical":
-			return Color(1.0, 0.34, 0.28, 0.88)
-		"warning":
-			return Color(1.0, 0.76, 0.30, 0.84)
+		"critical", "warning":
+			return UiTokens.RED
 		"tactical":
-			return Color(0.45, 0.78, 1.0, 0.82)
-		"low":
-			return Color(0.52, 0.60, 0.66, 0.78)
+			return UiTokens.TEAL
 		_:
-			return Color(0.66, 0.92, 0.76, 0.82)
+			return UiTokens.LINE
 
 
 func _text_color_for_severity(severity: String) -> Color:
 	match severity.strip_edges().to_lower():
-		"critical":
-			return Color(1.0, 0.72, 0.68, 0.96)
-		"warning":
-			return Color(1.0, 0.86, 0.56, 0.96)
-		"tactical":
-			return Color(0.72, 0.88, 1.0, 0.95)
+		"critical", "warning", "tactical":
+			return UiTokens.TEXT
 		_:
-			return Color(0.82, 0.90, 0.88, 0.95)
+			return UiTokens.TEXT_MUTED
 
 
 func _normalize_fireteam_ids(fireteam_ids: PackedStringArray) -> PackedStringArray:

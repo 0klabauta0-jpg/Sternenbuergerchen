@@ -15,6 +15,10 @@ static func credit_offer_line(credits_after: int, interest_rate: float, interest
 static func interest_message(amount: int, credits: int) -> String:
 	return "Zinsen: -%d Cr. Kontostand %d Cr." % [amount, credits]
 
+## Zinssatz als Satz fuer die Kasse (O11), z. B. "5 % alle 10 Minuten".
+static func interest_rule_text(interest_rate: float, interest_period_seconds: float) -> String:
+	return "%s alle %s" % [_percent(interest_rate), _period(interest_period_seconds)]
+
 static func _percent(rate: float) -> String:
 	var percent: float = roundf(rate * 1000.0) / 10.0
 	if is_equal_approx(percent, floorf(percent)): return "%d %%" % int(percent)

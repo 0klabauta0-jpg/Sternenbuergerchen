@@ -134,7 +134,8 @@ func _check_visible_without_scrolling(presenter: Control, column: Control, tag: 
 		"Primaer": column.find_child("InventorySlot_weapon_1", true, false),
 		"Sekundaer": column.find_child("InventorySlot_weapon_2", true, false),
 		"Fach-Block": column.find_child("CarriedBackpack", true, false),
-		"Basislager": column.find_child("Inventory_base_homebase", true, false),
+		# O7 (30.11.): das Basislager steht jetzt in der eigenen Lager-Spalte rechts (drei Spalten "Leute und Material").
+		"Basislager": presenter.find_child("Inventory_base_homebase", true, false),
 	}
 	if parts["Figur"] == null:
 		for candidate in column.find_children("*", "Control", true, false):
@@ -158,12 +159,14 @@ func _check_visible_without_scrolling(presenter: Control, column: Control, tag: 
 func _check_hatch(column: Control, owner: Control, bag: Control, tag: String) -> void:
 	var secondary := column.find_child("InventorySlot_weapon_2", true, false) as Control
 	var primary := column.find_child("InventorySlot_weapon_1", true, false) as Control
+	# O7 Korrektur 3 (30.11.): im Streifen "Leute und Material" ist ein leeres Fach eine ruhige leere Flaeche (Merker o7_empty)
+	# statt Schraffur; geprueft wird deshalb "als leer gekennzeichnet" (Schraffur oder Merker).
 	var sec_hatch := secondary.get_node_or_null("Hatch") as Control
-	_check(sec_hatch != null and sec_hatch.mouse_filter == Control.MOUSE_FILTER_IGNORE, tag + ": leeres Sekundaer-Fach hat Schraffur ohne Mausfang")
-	_check(primary.get_node_or_null("Hatch") == null, tag + ": belegtes Primaer-Fach hat keine Schraffur")
+	_check((sec_hatch != null and sec_hatch.mouse_filter == Control.MOUSE_FILTER_IGNORE) or bool(secondary.get_meta("o7_empty", false)), tag + ": leeres Sekundaer-Fach ist als leer gekennzeichnet (ohne Mausfang)")
+	_check(primary.get_node_or_null("Hatch") == null and not bool(primary.get_meta("o7_empty", false)), tag + ": belegtes Primaer-Fach ist nicht als leer gekennzeichnet")
 	var items: Dictionary = owner.inventory["unit:fixture_alpha:backpack"].items
-	var bag_hatch := bag.get_node_or_null("Hatch")
-	_check((bag_hatch != null) == items.is_empty(), tag + ": Fach-Block hat Schraffur genau wenn leer")
+	var bag_empty: bool = bag.get_node_or_null("Hatch") != null or bool(bag.get_meta("o7_empty", false))
+	_check(bag_empty == items.is_empty(), tag + ": Fach-Block ist genau dann als leer gekennzeichnet, wenn er leer ist")
 
 
 ## Jedes Fach nimmt ein passendes Ablegen an; Rüstung und Waffe werden wirklich abgelegt (Equip-Anfrage mit richtigem Fach).

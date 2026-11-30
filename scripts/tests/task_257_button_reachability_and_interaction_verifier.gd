@@ -207,9 +207,11 @@ func _test_mission_hud_buttons() -> void:
 		return
 	await _wait_frames(6)
 	_check_required_controls("mission_hud", mission, [
-		_button_spec("HomebaseNavButton", "TacticalUI/TopNavPanel/NavMargin/NavRow/HomebaseNavButton", ["pressed"], "enabled", "required"),
-		_button_spec("FOBNavButton", "TacticalUI/TopNavPanel/NavMargin/NavRow/FOBNavButton", ["pressed"], "enabled", "required"),
-		_button_spec("MissionNavButton", "TacticalUI/TopNavPanel/NavMargin/NavRow/MissionNavButton", ["pressed"], "enabled", "required"),
+		# O5d (30.11.2026): Die Navigation steht in der Leiste des Einsatz-Rahmens (MissionShellHud); die alten Knöpfe bleiben als Knoten
+		# mit Befehl, sind aber unsichtbar. Die Leisteneinträge werden unten eigens geprüft.
+		_button_spec("HomebaseNavButton", "TacticalUI/TopNavPanel/NavMargin/NavRow/HomebaseNavButton", ["pressed"], "enabled", "contextual_hidden_ok", {"reason": "bedient über die Leiste des Einsatz-Rahmens"}),
+		_button_spec("FOBNavButton", "TacticalUI/TopNavPanel/NavMargin/NavRow/FOBNavButton", ["pressed"], "enabled", "contextual_hidden_ok", {"reason": "bedient über die Leiste des Einsatz-Rahmens"}),
+		_button_spec("MissionNavButton", "TacticalUI/TopNavPanel/NavMargin/NavRow/MissionNavButton", ["pressed"], "enabled", "contextual_hidden_ok", {"reason": "bedient über die Leiste des Einsatz-Rahmens"}),
 		_button_spec("MoveButton", "TacticalUI/BottomDock/BottomMargin/BottomRow/CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/MoveButton", ["pressed"], "conditional", "required", {"reason": "requires selected fireteam command context"}),
 		_button_spec("HoldButton", "TacticalUI/BottomDock/BottomMargin/BottomRow/CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/HoldButton", ["pressed"], "conditional", "required", {"reason": "requires selected fireteam command context"}),
 		_button_spec("FlankButton", "TacticalUI/BottomDock/BottomMargin/BottomRow/CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/FlankButton", ["pressed"], "conditional", "required", {"reason": "requires selected fireteam command context"}),
@@ -224,6 +226,16 @@ func _test_mission_hud_buttons() -> void:
 		_button_spec("NWButton", "TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/ApproachGrid/NWButton", ["pressed"], "conditional", "contextual_hidden_ok", {"reason": "planning controls are hidden after the compact mission-control handoff"}),
 		_button_spec("NEButton", "TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/ApproachGrid/NEButton", ["pressed"], "conditional", "contextual_hidden_ok", {"reason": "planning controls are hidden after the compact mission-control handoff"}),
 	], Vector2(target_viewport))
+	var shell: Node = mission.get_node_or_null("TacticalUI/MissionShellHud")
+	_assert(shell != null, "mission_hud/Einsatz-Rahmen vorhanden")
+	if shell != null:
+		var rail: Node = shell.call("rail")
+		for entry_id in ["base", "mission"]:
+			var entry := rail.call("entry_button", entry_id) as Button
+			_inventory_count += 1
+			_assert(entry != null and entry.is_visible_in_tree() and HARNESS_SCRIPT.has_signal_connection(entry, "pressed"), "mission_hud/Leiste %s ist sichtbar und belegt" % entry_id)
+			if entry != null and entry.is_visible_in_tree():
+				_assert(HARNESS_SCRIPT.is_control_reachable_in_viewport(entry, Vector2(target_viewport), 1.0), "mission_hud/Leiste %s ist im Bild" % entry_id)
 	mission.queue_free()
 	await process_frame
 

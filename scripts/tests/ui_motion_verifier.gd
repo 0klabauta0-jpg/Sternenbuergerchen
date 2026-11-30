@@ -133,7 +133,8 @@ func _test_end_states() -> void:
 	MOTION.lift(l)
 	check(_near_v(l.pivot_offset, l.size * 0.5), "lift: Drehpunkt in der Mitte")
 	await _wait(UiTokens.T_100 + 0.15)
-	check(_near_v(l.scale, Vector2(1.04, 1.04), 0.001) and not _has_tween(l), "lift: Ende Größe 1,04, kein Tween")
+	# O7: Abheben 1,05 (Auftrag O7), vorher 1,04.
+	check(_near_v(l.scale, MOTION.LIFT_SCALE, 0.001) and is_equal_approx(MOTION.LIFT_SCALE.x, 1.05) and not _has_tween(l), "lift: Ende Größe 1,05, kein Tween")
 	check(_near_v(l.position, Vector2(20, 30)), "lift: Lage unverändert")
 	MOTION.settle(l)
 	await _wait(UiTokens.T_150 + 0.15)
@@ -235,7 +236,7 @@ func _test_reduced() -> void:
 	check(_near(bar.value, 0.8, 0.002) and not _has_tween(bar), "reduziert fill_to: sofort 0,8")
 	var l := _panel()
 	MOTION.lift(l)
-	check(_near_v(l.scale, Vector2(1.04, 1.04), 0.001) and not _has_tween(l), "reduziert lift: sofort 1,04")
+	check(_near_v(l.scale, MOTION.LIFT_SCALE, 0.001) and not _has_tween(l), "reduziert lift: sofort 1,05")
 	MOTION.settle(l)
 	check(_near_v(l.scale, Vector2.ONE, 0.001) and not _has_tween(l), "reduziert settle: sofort 1")
 	var f := _panel(Vector2(300, 200))

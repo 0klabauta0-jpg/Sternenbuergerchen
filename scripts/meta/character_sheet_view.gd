@@ -10,12 +10,15 @@ const NPC_RANK_BADGE_RESOLVER_SCRIPT: GDScript = preload("res://scripts/meta/npc
 const PORTRAIT_IDENTITY_CATALOG_SCRIPT: GDScript = preload("res://scripts/meta/portrait_identity_catalog.gd")
 const WEAPON_DATA_SCRIPT: GDScript = preload("res://scripts/core/weapon_data.gd")
 const COPY: GDScript = preload("res://scripts/meta/character_sheet_copy.gd")
+const VALUE_DOTS_SCRIPT: GDScript = preload("res://scripts/ui/components/ui_value_dots.gd")
+const RING_SCRIPT: GDScript = preload("res://scripts/ui/shell/ui_shell_ring.gd")
+const RECOVERY_SCRIPT: GDScript = preload("res://scripts/core/personnel_recovery_runtime.gd")
 const COMPACT_SHEET_WIDTH: float = 660.0
 const SECTION_TITLES := {
 	"TRAIT:": "EIGENSCHAFTEN", "KURZBESCHREIBUNG:": "HINTERGRUND", "ROLLE / LOADOUT:": "AUFGABE & EIGNUNG",
 	"LETZTE AUSRUESTUNG:": "LETZTE AUSRÜSTUNG", "STATUS / RECOVERY:": "STATUS & ERHOLUNG", "TEAMFIT:": "ZUSAMMENARBEIT",
 	"PROGRESS:": "ENTWICKLUNG", "WERTE / BUDGETS:": "WERTE & PUNKTE", "STATUSWERTE:": "STATUSWERTE",
-	"KERNWERTE (0,00 - 1,00):": "KERNWERTE · 0 BIS 1", "KOMMUNIKATION:": "KOMMUNIKATION",
+	"KERNWERTE (0,00 - 1,00):": "KERNWERTE", "KOMMUNIKATION:": "KOMMUNIKATION",
 	"PLATTFORM-SKILLS (nur falls relevant):": "FAHRZEUGE", "ABGELEITET:": "ARBEITSWEISE & SPEZIALISIERUNG", "VERHALTENSPROFIL:": "VERHALTEN",
 }
 const SHEET_WIDTH: float = 280.0
@@ -168,6 +171,7 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 	compact_options["show_badge_progress"] = false
 	if not bool(options.get("hide_identity_overview",false)):_add_compact_identity_overview(sheet, model, profile, compact_options)
 	if not options.has("inventory_view"):_add_carried_inventory(sheet,options)
+	_add_wound_overview(sheet, profile)
 	_add_post_mission_award_alert(sheet, model, profile, options)
 	var suitability: Array = Array(model.get("suitability_rows", []))
 	var overview:=HBoxContainer.new();overview.add_theme_constant_override("separation",10);sheet.add_child(overview)
@@ -193,11 +197,16 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 		for row: Dictionary in Array(model.get("relationship_overview_rows", [])):
 			_add_overview_relationship(relationships, row)
 		_overview_label(relationships, "RelationshipSource", "Gespeicherte Affinität · −1 bis +1", 12, true)
-	var values := _add_foldout(sheet, "values", "Werte & Zusammenhänge", bool(options.get("expand_details", false)))
-	_add_text_section(values, "WERTE:", "Gezeigt werden wirksame Profilwerte. Eigenschaften sind bereits berücksichtigt. Frühere Basiswerte und spätere Vorgaben sind nicht vollständig protokolliert.")
+	# Paket O7, Korrektur 1 (Option "o7_sections", nur das Charakterblatt der Heimatbasis): keine Erklaerabsaetze, Werte immer offen
+	# als feste Abschnitte (Ueberschrift statt Klappknopf), Herleitungen zu (ein Knopf). Ohne die Option bleibt alles wie bisher.
+	var o7: bool = bool(options.get("o7_sections", false))
+	var values := _add_foldout(sheet, "values", "Werte & Zusammenhänge", bool(options.get("expand_details", false)) or o7)
+	if not o7:
+		_add_text_section(values, "WERTE:", "Gezeigt werden wirksame Profilwerte. Eigenschaften sind bereits berücksichtigt. Frühere Basiswerte und spätere Vorgaben sind nicht vollständig protokolliert.")
 	if not String(experience_readout.effects_text).is_empty():
-		var effects := _overview_label(values, "ProfileContribution", String(experience_readout.effects_text), 13)
-		effects.tooltip_text = String(experience_readout.effects_detail)
+		if not o7:
+			var effects := _overview_label(values, "ProfileContribution", String(experience_readout.effects_text), 13)
+			effects.tooltip_text = String(experience_readout.effects_detail)
 		experience.tooltip_text += "\n\n" + String(experience_readout.effects_text) + "\n" + String(experience_readout.effects_detail)
 	var metric_columns:=HBoxContainer.new();metric_columns.add_theme_constant_override("separation",10);values.add_child(metric_columns)
 	var core_column:=VBoxContainer.new();core_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;metric_columns.add_child(core_column)
@@ -210,9 +219,11 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 	_add_value_section(behavior, "VERHALTENSPROFIL:", Array(model.get("behavior_rows", [])), profile, options)
 	var vehicles:=_add_foldout(values,"vehicles","Fahrzeuge")
 	_add_value_rows(vehicles,Array(model.get("platform_rows",[])),profile,options)
-	var why := _add_foldout(sheet, "suitability", "Alle Eignungen & genaue Herleitung", bool(options.get("expand_details", false)))
-	_add_derivation_tree(why,model,profile,options)
-	_add_text_section(why, "ROLLE / LOADOUT:", "Die Startrolle ist gespeichert. Die aktuelle Aufgabe kommt aus der Zuteilung. Eignung ist eine Berechnung; sie ändert weder Rolle noch Aufgabe.")
+	# O7 Korrektur 2: in der Heimatbasis keine Herleitungs-Baeume (Arbeitsweise, Einsatzeignung, Eignungen, Spezialisierung).
+	if not o7:
+		var why := _add_foldout(sheet, "suitability", "Alle Eignungen & genaue Herleitung", bool(options.get("expand_details", false)))
+		_add_derivation_tree(why,model,profile,options)
+		_add_text_section(why, "ROLLE / LOADOUT:", "Die Startrolle ist gespeichert. Die aktuelle Aufgabe kommt aus der Zuteilung. Eignung ist eine Berechnung; sie ändert weder Rolle noch Aufgabe.")
 	var all_relationships: Array = Array(model.get("relationship_entries", []))
 	if all_relationships.size() > 2:
 		var relationship_details := _add_foldout(sheet, "relationships", "Alle %d Beziehungen" % all_relationships.size())
@@ -226,6 +237,121 @@ static func _render_compact_read_only(host: VBoxContainer, model: Dictionary, pr
 		var background := _add_foldout(sheet, "background", "Hintergrund")
 		_add_text_section(background, "KURZBESCHREIBUNG:", String(model.get("short_description", "Keine Angaben hinterlegt.")))
 	_apply_compact_readability(sheet)
+	if o7:
+		_apply_o7_sections(sheet)
+
+
+## Paket O7, Korrekturen 1 und 2 (nur Charakterblatt der Heimatbasis): alles offen, keine Klappknoepfe (die Knoten bleiben unsichtbar);
+## Abschnitte ohne eigenen Rahmen, nur Ueberschrift (TEXT_MUTED, FONT_14, Grossbuchstaben) und Inhalt, getrennt durch SPACE_16;
+## keine Schrift unter FONT_14.
+static func _apply_o7_sections(sheet: VBoxContainer) -> void:
+	sheet.add_theme_constant_override("separation", UiTokens.SPACE_16)
+	# Korrektur 4: kein eigener (leerer) Abschnitt "Status & Verlauf" – seine Gruppen tragen eigene Ueberschriften.
+	var headings: Dictionary = {"values": "WERTE", "vehicles": "FAHRZEUGE", "relationships": "BEZIEHUNGEN"}
+	for node in sheet.find_children("CharacterSheetToggle_*", "Button", true, false):
+		var toggle := node as Button
+		var key: String = String(toggle.name).trim_prefix("CharacterSheetToggle_")
+		toggle.visible = false
+		var details: Control = toggle.get_parent().get_node_or_null("CharacterSheetDetails_" + key) as Control
+		if details != null:
+			details.visible = true
+		if headings.has(key):
+			var heading := Label.new()
+			heading.name = "SectionHeading_" + key
+			heading.text = String(headings[key])
+			toggle.get_parent().add_child(heading)
+			toggle.get_parent().move_child(heading, toggle.get_index())
+			_style_o7_heading(heading)
+	for node in sheet.find_children("*", "PanelContainer", true, false):
+		var panel := node as PanelContainer
+		if String(panel.name).begins_with("Character") or String(panel.name) == "CarriedInventory":
+			var flat := StyleBoxEmpty.new()
+			panel.add_theme_stylebox_override("panel", flat)
+			var heading: Label = panel.find_child(String(panel.name) + "Heading", true, false) as Label
+			if heading != null:
+				_style_o7_heading(heading)
+	for node in sheet.find_children("*", "Label", true, false):
+		var label := node as Label
+		# Erklaerabsaetze unter den Werten stehen schon im Tooltip derselben Zeile.
+		if String(label.name).begins_with("DerivedDetail_"):
+			label.visible = false
+			continue
+		if SECTION_TITLES.values().has(label.text):
+			_style_o7_heading(label)
+		if label.get_theme_font_size("font_size") < UiTokens.FONT_14:
+			label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		if String(label.name).begins_with("ValueText_"):
+			_score_list_as_dots(label)
+
+
+## Korrektur 4: eine Zahlenreihe "Name 0,86" je Zeile (z. B. "Berechnete Eignung") wird zu Zeilen mit Punkten (Wert in Fuenfteln);
+## der Text bleibt unsichtbar am Knoten (Tooltip und Pruefer), die Werte selbst kommen unveraendert aus dem Profil.
+static func _score_list_as_dots(label: Label) -> void:
+	var pattern := RegEx.new()
+	pattern.compile("^(.+) (\\d+,\\d+)$")
+	var lines: PackedStringArray = label.text.split("\n", false)
+	var rows: Array = []
+	for line: String in lines:
+		var found: RegExMatch = pattern.search(line.strip_edges())
+		if found != null:
+			rows.append([found.get_string(1), found.get_string(2).replace(",", ".").to_float()])
+	if rows.size() < 2 or rows.size() != lines.size():
+		return
+	var list := VBoxContainer.new()
+	list.name = "ScoreDots_" + String(label.name).trim_prefix("ValueText_")
+	list.add_theme_constant_override("separation", 2)
+	for row: Array in rows:
+		var line_box := HBoxContainer.new()
+		line_box.add_theme_constant_override("separation", UiTokens.SPACE_8)
+		list.add_child(line_box)
+		var name_label := Label.new()
+		name_label.text = String(row[0])
+		name_label.custom_minimum_size.x = 120
+		name_label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		name_label.add_theme_color_override("font_color", UiTokens.TEXT)
+		line_box.add_child(name_label)
+		var dots: Control = VALUE_DOTS_SCRIPT.new()
+		dots.call("set_value", float(row[1]))
+		dots.tooltip_text = "%s %s" % [String(row[0]), _format_decimal_comma(float(row[1]))]
+		line_box.add_child(dots)
+	label.get_parent().add_child(list)
+	label.get_parent().move_child(list, label.get_index() + 1)
+	label.visible = false
+
+
+static func _style_o7_heading(label: Label) -> void:
+	label.text = label.text.to_upper()
+	label.add_theme_font_override("font", UiTokens.font_heading())
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_16)  # Korrektur 3/4: Zwischenueberschriften 16, TEXT
+	label.add_theme_color_override("font_color", UiTokens.TEXT)
+
+
+## Paket O7: Verwundung oben im Blatt, nur wenn verwundet. Stufe und Restzeit stehen im Erholungsstand der Person
+## (recovery_state: severity, seconds_remaining, seconds_total); der Satz kommt aus personnel_recovery_runtime.describe,
+## der Ring zeigt den verbleibenden Anteil (Restzeit / Gesamtzeit). Nichts wird hier gerechnet ausser diesem Anteil.
+static func _add_wound_overview(host: VBoxContainer, profile) -> void:
+	if profile == null or not (profile is Object) or not ("availability_status" in profile) or not ("recovery_state" in profile):
+		return
+	var entry: Dictionary = {"availability_status": profile.availability_status, "recovery_state": profile.recovery_state}
+	var text: String = RECOVERY_SCRIPT.describe(entry)
+	if text.is_empty() or not RECOVERY_SCRIPT.is_wounded(entry):
+		return
+	var state: Dictionary = Dictionary(profile.recovery_state)
+	var section := _overview_section(host, "VERWUNDUNG", "CharacterWoundOverview")
+	var row := HBoxContainer.new()
+	row.name = "WoundRow"
+	row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	section.add_child(row)
+	var ring: Control = RING_SCRIPT.new()
+	ring.name = "WoundRing"
+	var total: float = float(state.get("seconds_total", 0.0))
+	var left: float = float(state.get("seconds_remaining", 0.0))
+	ring.call("set_fraction", left / total if total > 0.0 else 1.0)
+	ring.tooltip_text = "Verbleibender Anteil der Erholungszeit"
+	row.add_child(ring)
+	var label := _overview_label(row, "WoundRemaining", text + " min", UiTokens.FONT_16)
+	label.add_theme_color_override("font_color", UiTokens.RED)
+	label.tooltip_text = "Restzeit aus dem Erholungsstand der Person (Minuten:Sekunden). Stufen und Zeiten legt die Kampagnenregel fest."
 
 
 static func _add_derivation_tree(host:VBoxContainer,model:Dictionary,profile,options:Dictionary)->void:
@@ -1180,20 +1306,17 @@ static func _add_metric_read_only_row(host: VBoxContainer, row_data: Dictionary)
 	_set_help_id(value_label, help_id)
 	value_label.tooltip_text = detail_text
 	META_UI_SKIN_SCRIPT.style_body_label(value_label, 10)
+	# Paket O7: Werte als Punkte statt Zahl und Balken. Die Zahl bleibt als unsichtbarer Knoten (Tooltip der Punkte nennt sie).
+	value_label.visible = false
 	row.add_child(value_label)
 
-	var bar := ProgressBar.new()
-	bar.name = "ReadOnlyMetricBar_%s" % metric_fragment
-	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	bar.custom_minimum_size = Vector2(96.0, 18.0)
-	bar.min_value = 0.0
-	bar.max_value = 1.0
-	bar.value = normalized_value
-	bar.show_percentage = false
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_set_help_id(bar, help_id)
-	bar.tooltip_text = detail_text
-	row.add_child(bar)
+	var dots: Control = VALUE_DOTS_SCRIPT.new()
+	dots.name = "ReadOnlyMetricBar_%s" % metric_fragment
+	dots.call("set_value", normalized_value)
+	_set_help_id(dots, help_id)
+	var exact: String = "%s: %s von 1 · %d von %d Punkten" % [String(row_data.get("label", "Wert")), value_label.text, int(dots.call("filled_count")), VALUE_DOTS_SCRIPT.COUNT]
+	dots.tooltip_text = exact if detail_text.is_empty() else exact + "\n" + detail_text
+	row.add_child(dots)
 
 
 static func _add_metric_editor_row(host: VBoxContainer, row_data: Dictionary, profile = null, options: Dictionary = {}) -> void:
