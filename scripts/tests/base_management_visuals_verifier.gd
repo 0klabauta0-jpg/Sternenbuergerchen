@@ -89,7 +89,9 @@ func _run()->void:
  var floating:Control=flow.get("_singleplayer_services")
  floating.show();floating.fit_to_viewport()
  for i in 8:await process_frame
- check(floating.size.x<=340,"compact floating service view retains narrow width")
+ # O12 (30.11.2026): die Ortsbesuch-Versorgung ist ein eigenstaendiges Terminal, 560 breit und mittig (vorher 330 oben rechts ueber der
+ # Kampagnenkarte). Erwartung neu: hoechstens 600 breit und die rechte Spalte (352 px) bleibt frei.
+ check(floating.size.x<=600 and floating.get_global_rect().end.x<=root.get_visible_rect().size.x-352,"floating service terminal stays compact and leaves the right column free")
  flow.queue_free();await process_frame
  print("MANAGEMENT_VISUALS checks=%d failures=%d"%[checks,failures]);quit(1 if failures else 0)
 
