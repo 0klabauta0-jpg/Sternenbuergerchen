@@ -84,6 +84,27 @@ Branch `task/reviewfixes-20261130`. Läufe auf dem integrierten Stand (isolierte
 
 Alle Kandidatenläufe: Debug-Engine, kopflos, isoliertes Profil je Skript, parallel laufende fremde Godot-Prozesse eines anderen Chats (nicht unter der Sperre). Fenster-/Release-Messungen stehen aus.
 
+**Runde 5 · HEAD 06b58d739 (Kandidat + aktueller `main` 9415ef2c4 mit O5c/O7/O9/O10/O11/O12) · 20:01–20:24**
+Merge ohne Konflikte (homebase_screen, meta_layer_flow, terrain_map_3d_view, Missionscontroller automatisch zusammengeführt).
+| Verifier | Ergebnis |
+|---|---|
+| review_n1_product_map_identity | 57/0 |
+| review_n3_manifest_identity_cache | 17/0 |
+| flight_command_ack_enet | 39/0 |
+| shared_team_multimap_enet | 113/0 |
+| connectivity_cold_tick_probe | 37/0 |
+| native_navigation_main | 668/0 |
+| rf_p1_anflug_einrichtung | 26/0 |
+| rf_p3_uebersicht_zoom_probe | 12/0 |
+| landscape_mesh_determinism | 16/0 |
+| gunner_owner_rf_s1 / gunner_checkpoint | 21/0 · 23/0 |
+| pilot_choice_continue_20261130 | 66/0 |
+| side_job_report_b1 | 40/0 |
+| m2_active_autosave_probe / m2b_setting / m2b_flow | 63/0 · 85/0 · 52/0 |
+| task_226_main_menu_settings | 31/0 |
+| people_material_o7 / cash_calendar_o11 / homebase_shell | 200/0 · 202/0 · 106/0 |
+| star_map_o9 / mission_hud_o10 / terminal_panel | 97/0 · 298 Prüfungen 0 Fehler · 214/0 (nach `--import`; erster Lauf scheiterte an veraltetem Klassen-/Importcache im Worktree: fehlende `class_name` der neuen Main-Klassen und nicht importierte SVG-Zeichen) |
+
 ## Pflichtnachweis Zustandsbesitz (Übergabe an den Controller-Task)
 | Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlässt den Missionscontroller? | Verbleibender Zugriff | Nachweis |
 |---|---|---|---|---|---|
@@ -123,7 +144,7 @@ Alle Kandidatenläufe: Debug-Engine, kopflos, isoliertes Profil je Skript, paral
 - Messwerte aus `docs/gelaende/a4-*` sind historische Projektwerte und werden von eigenen Messungen getrennt ausgewiesen.
 
 ## Abschlussbericht an Björn (30.11.2026)
-**Stand:** Alle elf Pakete des Auftrags plus Zusatz M2b und Folgeaufträge P1b/P2b sind abgenommen und in `task/reviewfixes-20261130` integriert (Kandidat `d37782482`, danach nur Doku). Vier Integrationsrunden, zuletzt vollständig grün. Nichts gepusht, nichts nach `main` übernommen.
+**Stand:** Kandidat `task/reviewfixes-20261130` enthält den aktuellen `main` (9415ef2c4) und ist darauf in Runde 5 grün. Alle elf Pakete des Auftrags plus Zusatz M2b und Folgeaufträge P1b/P2b sind abgenommen und in `task/reviewfixes-20261130` integriert (Kandidat `d37782482`, danach nur Doku). Vier Integrationsrunden, zuletzt vollständig grün. Nichts gepusht, nichts nach `main` übernommen.
 
 **Die drei Vorrangziele:**
 1. *Alle sechs angebotenen Produktkarten funktionieren mit identischen Installationen im Multiplayer* – erfüllt (N1, ENet Satellit + Handel bis READY).
