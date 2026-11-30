@@ -23,8 +23,8 @@ Die Befunde aus dem Review des Main `cbc63dc49` beheben oder messen: Multiplayer
 | P3 Übersichtszoom | `RF_P3_UEBERSICHT_ZOOM_2026_11_30.md` | (wie P1, sequenziell) | Subagent F | in Arbeit | offen |
 | S1 Turmschützensitz | `RF_S1_TURMSCHUETZE_2026_11_30.md` | `task/rf-s1-turmschuetze-20261130` (e2aca33df) | Subagent E (Sonnet, mittel) | **abgenommen**: BasePersonnelRuntime besitzt den Sitz; Screen-Feld entfernt, Screen-Methoden delegieren; ohne Runtime wird der Turmplatz abgelehnt | `GUNNER_OWNER_RF_S1 21/0` (ohne Screen), `GUNNER_CHECKPOINT 23/0` unverändert, Flugdeck 24/0 und 150/0 |
 | S2 Pilotenwahl | `RF_S2_PILOTENWAHL_2026_11_30.md` | `task/rf-s2-pilotenwahl-20261130` | Subagent G (Sonnet, hoch: Save/Continue); Owner-Entscheidung Orchestrator: Transport-Checkpointfeld, Owner bleibt Controller | in Arbeit | offen |
-| B1 Nebenauftragsmeldung | `RF_B1_NEBENAUFTRAG_MELDUNG_2026_11_30.md` | `task/rf-b1-nebenauftrag-20261130` | Subagent D (Sonnet, mittel) | in Arbeit | Ausgangslauf side_jobs_nachtrag 46/0 |
-| M1 Host-Tick Mehrort | `RF_M1_HOSTTICK_2026_11_30.md` | `task/rf-m1-hosttick-20261130` | Subagent H (Sonnet, mittel) | in Arbeit | offen |
+| B1 Nebenauftragsmeldung | `RF_B1_NEBENAUFTRAG_MELDUNG_2026_11_30.md` | `task/rf-b1-nebenauftrag-20261130` (bcd48efd1, 7a5aaf412, 8d7cbe61b) | Subagent D (Sonnet, mittel) | **abgenommen**: ein Formatter (`SUPPLY.side_job_message`) für Spiel und Test, Mengen aus `side_items_booked/pending`; Rekrutenname = angekündigter Name (`side_recruit_name`); sichtbare Textänderung „<Name> trifft bei der Heimlandung ein“ | `SIDE_JOB_REPORT_B1` 37/3 → 40/0 über Missionsabschluss (leer/teilweise/voll, Wiederholung); Nachtrag 46/0, Rules 119/0, Campaign-Flow 71/0, Rewards 99/0 |
+| M1 Host-Tick Mehrort | `RF_M1_HOSTTICK_2026_11_30.md` | `task/rf-m1-hosttick-20261130` (b0d7b6a4f, 615f69a00) | Subagent H (Sonnet, mittel) | Messung **abgenommen**; begrenzter Fix (teamunabhängige Projektion einmal je Tick/Root) beauftragt | A p95 12,5 ms, C 14,4 ms, B (2 Orte/2 Teams) 22,9 ms > 16,7 ms Budget; Projektion je Team 50 % von B; 0 verfallene Teilstände; Multimap-ENet 113/0 |
 | M2 Autosave | `RF_M2_AUTOSAVE_2026_11_30.md` | `task/rf-m2-autosave-20261130` | Subagent I (Sonnet, mittel) | in Arbeit | offen |
 | M2b Autosave-Einstellung (Zusatz Björn 30.11.) | `RF_M2B_AUTOSAVE_EINSTELLUNG_2026_11_30.md` | (wie M2, danach) | Subagent I | in Arbeit | offen |
 
@@ -32,7 +32,8 @@ Die Befunde aus dem Review des Main `cbc63dc49` beheben oder messen: Multiplayer
 | Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlässt den Missionscontroller? | Verbleibender Zugriff | Nachweis |
 |---|---|---|---|---|---|
 | S1 e2aca33df | Turmschützensitz je Schiff an der Heimatbasis, Speichern/Laden im Basis-Checkpoint | HomebaseScreen `_gunner_by_craft` → BasePersonnelRuntime `_gunner_by_craft` (assign/release/get, Checkpoint-Export/-Restore) | keiner – der Zustand verlässt den HomebaseScreen | Screen sendet Befehle, liest `get_gunner_id`; Runtime liest Pilot und Trupp-Payload weiter über den Screen (Folgepunkt) | Owner-Test ohne Screen 21/0, Checkpoint-Rundlauf 23/0 |
-| P2 ed97cffa4 | Erreichbarkeitstabelle je Karte, erster Bewegungsauftrag | statischer Einzel-Cache in TerrainConnectivity → Meta an der konkreten TerrainRegistry, Freigabe mit ihr | keiner – der Fix betrifft Terrain-Konnektivität | Controller ruft weiter synchron `for_registry` an zwei Stellen (Folgepunkt in P2b geprüft) | Kalter Tick 454 → 13–17 ms, 0 Verdrängungen |
+| P2 ed97cffa4 | Erreichbarkeitstabelle je Karte, erster Bewegungsauftrag | statischer Einzel-Cache in TerrainConnectivity → Meta an der konkreten TerrainRegistry, Freigabe mit ihr | keiner – der Fix betrifft Terrain-Konnektivität | Controller ruft weiter synchron `for_registry` an zwei Stellen (Folgepunkt in P2b geprüft) | Kalter Tick 454 → 13–17 ms, 0 Verdrängungen || B1 7a5aaf412 | Abschlussmeldung eines Nebenauftrags | Meldung aus versprochener Menge im Adapter → Meldung aus Buchungsergebnis der Versorgung | keiner – der Fix betrifft die Abschlussmeldung im Runtime-Adapter | Adapter ruft Formatter | 40/0 über Missionsabschluss |
+| M1 b0d7b6a4f | Host-Sendepfad (Messhaken, standardmäßig aus) | unverändert | keiner – Messung/Sendepfad SimulationRoot | – | Mehrort-ENet-Probe |
 
 ## Entscheidungen des Orchestrators
 - **S1 Owner:** `BasePersonnelRuntime` (besitzt Basispositionen, Bordgruppen und den Basis-Checkpoint mit Transportzeugnis). Nur die Turmschützenbelegung wandert; Trupp-Payload (`_homebase_dropship_staged_fireteam_ids_by_craft`) und Pilotzuteilung bleiben vorerst im HomebaseScreen (Folgepunkt, kein Auftrag dieses Pakets).
@@ -41,5 +42,7 @@ Die Befunde aus dem Review des Main `cbc63dc49` beheben oder messen: Multiplayer
 - **Godot-Läufe:** serialisiert über `run_godot.sh` mit Sperrdatei und isoliertem Profil je Lauf; ein paralleler fremder Chat kann zusätzliche Rechnerlast erzeugen (bei Messungen vermerkt).
 
 ## Risiken / offene Punkte
+- Folge-Task `NATIVE_SNAPSHOT_TEILAKTUALISIERUNG_2026_11_30.md`: Deckungs-/Sichtänderung löst ~1,2 s synchronen Neuaufbau des nativen Snapshots aus (P2b, Deckung geht in Kosten ein).
+- Testumgebung: Worktrees brauchen die `.import`-Deskriptoren unversionierter Assets aus dem Hauptcheckout, sonst lädt die Meta-Szene nicht (B1-Befund).
 - Parallele UI-Arbeit an `homebase_screen.gd` und `meta_layer_flow.gd`.
 - Messwerte aus `docs/gelaende/a4-*` sind historische Projektwerte und werden von eigenen Messungen getrennt ausgewiesen.
