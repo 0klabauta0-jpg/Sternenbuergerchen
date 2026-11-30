@@ -393,6 +393,25 @@ func _fuel_reachability(craft_id: String, locations: Dictionary) -> Dictionary:
 		result[id] = _outbound_fuel_check(craft_id, String(id), travel)
 	return result
 
+## Nur Lesen (Smart Mobile, Auftragskarte): Sprit fuer Hin- und Rueckflug ab der Heimatbasis je Ort, aus denselben Etappenkosten wie die
+## Flugpruefung (Abheben, Sprung, Anflug hin; Ortsabflug, Sprung, Landung zurueck). Fehlt eine Etappe, fehlt der Ort in der Antwort.
+func _round_trip_fuel(locations: Dictionary) -> Dictionary:
+	var result := {}
+	if _supply == null: return result
+	for id: Variant in locations:
+		var location_id := String(id)
+		if location_id == "homebase": continue
+		var legs: Array = [["launch", "homebase", ""], ["jump", "homebase", location_id], ["approach", "homebase", location_id], ["surface_exit", location_id, "homebase"], ["jump", location_id, "homebase"], ["landing", "", "homebase"]]
+		var total := 0.0
+		for leg: Array in legs:
+			var cost: float = _supply.get_leg_fuel_cost(String(leg[1]), String(leg[2]), String(leg[0]))
+			if cost < 0.0:
+				total = -1.0
+				break
+			total += cost
+		if total >= 0.0: result[location_id] = total
+	return result
+
 static func _location_for_orbit(location_orbits: Dictionary, orbit_id: String, preferred: String = "") -> String:
 	# Regel an EINER Stelle: orbit_location_priority.gd (gleiche Auswahl wie SimulationRoot._location_at_orbit).
 	return ORBIT_LOCATION_PRIORITY.location_at_orbit(location_orbits, orbit_id, preferred)
@@ -649,6 +668,7 @@ func get_snapshot() -> Dictionary:
 	campaign["location_availability"] = location_availability
 	var travel: Dictionary = get_space_travel_snapshot()
 	travel["fuel_reachability"] = _fuel_reachability(String(travel.get("craft_id", "")), Dictionary(campaign.get("locations", {})))
+	travel["round_trip_fuel"] = _round_trip_fuel(Dictionary(campaign.get("locations", {})))
 	var economy: Dictionary = _skirmish_economy.get_snapshot() if _skirmish_economy != null else {}
 	if not economy.is_empty(): economy["recruits"] = _get_skirmish_recruits(economy)
 	var crafts: Array = []

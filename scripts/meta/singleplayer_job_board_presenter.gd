@@ -53,6 +53,10 @@ var _item_labels: Dictionary = {}
 ## Knoepfen in der Karte, dann LAEUFT GERADE und DAUERAUFTRAEGE. Ohne Geraet (Pruefer, alte Ansicht) bleibt alles wie vorher.
 signal help_requested
 const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
+const RING: GDScript = preload("res://scripts/ui/shell/ui_shell_ring.gd")
+## O6: Zeilenhoehe einer Auftragskarte im Geraet ohne / mit Sperrgrund-Zeile.
+const ROW_HEIGHT := 60
+const ROW_HEIGHT_REASON := 84
 const DEVICE_TABS: Array = [["jobs", "Aufträge"], ["market", "Börse"], ["routes", "Routen"], ["messages", "Nachrichten"], ["help", "Hilfe"]]
 var _device_mode := false
 var _heading: Label
@@ -66,6 +70,13 @@ const DEVICE_BUTTON_MIN_W: float = 120.0
 var _scroll_gap: Control
 var _facts_row: HBoxContainer
 var _fact_values: Dictionary = {}
+var _fact_columns: Dictionary = {}
+var _running_box: VBoxContainer
+var _running_heading: Label
+var _more_heading: Label
+var _reason_label: Label
+var _detail_ring: Control
+var _device_side_shown := 0
 const CARD_WIDTH := 230
 const CARD_HEIGHT := 72
 const SIDE_CARD_HEIGHT := 140
@@ -129,6 +140,20 @@ func configure(screen: Control) -> void:
 	_jobs.fit_to_longest_item = false
 	selector.add_child(_jobs)
 	_jobs.item_selected.connect(func(index: int): _job_id = String(_jobs.get_item_metadata(index)); _standing_id = ""; _details_expanded = true; refresh())
+	# Geraet (O6): LAEUFT GERADE steht ueber allen Listen (angenommene Auftraege, die nicht gerade gross offen sind, und laufende
+	# Dauerauftraege), danach WEITERE AUFTRAEGE (uebrige Kampagnenauftraege). Ausserhalb des Geraets bleiben beide Kaesten leer/unsichtbar.
+	_running_box = VBoxContainer.new()
+	_running_box.name = "RunningOrders"
+	_running_box.add_theme_constant_override("separation", 6)
+	_running_box.visible = false
+	selector.add_child(_running_box)
+	_running_heading = _section_label("LÄUFT GERADE")
+	_running_heading.name = "RunningOrdersHeading"
+	_running_box.add_child(_running_heading)
+	_more_heading = _section_label("WEITERE AUFTRÄGE")
+	_more_heading.name = "OtherJobsHeading"
+	_more_heading.visible = false
+	selector.add_child(_more_heading)
 	_job_cards = VBoxContainer.new()
 	_job_cards.add_theme_constant_override("separation", 6)
 	selector.add_child(_job_cards)
@@ -191,12 +216,25 @@ func configure(screen: Control) -> void:
 	_reward_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_reward_label.visible = false
 	title_row.add_child(_reward_label)
+	# Ablaufring (O6): nur bei einem Auftrag mit Frist sichtbar.
+	_detail_ring = RING.new()
+	_detail_ring.name = "DossierExpiryRing"
+	_detail_ring.visible = false
+	title_row.add_child(_detail_ring)
 	_dossier = dossier
 	_summary = Label.new()
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary.add_theme_font_size_override("font_size", 16)
 	_summary.max_lines_visible = 3
 	dossier.add_child(_summary)
+	# Sperrgrund (O6, nur Geraet): eigene kleine Zeile, gedaempft, bei gesperrtem Auftrag / Rueckzug / Wartezeit.
+	_reason_label = Label.new()
+	_reason_label.name = "DeviceReason"
+	_reason_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reason_label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	_reason_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	_reason_label.visible = false
+	dossier.add_child(_reason_label)
 	var briefing_columns := HBoxContainer.new()
 	briefing_columns.name = "BriefingColumns"
 	briefing_columns.add_theme_constant_override("separation", 12)
@@ -226,14 +264,16 @@ func configure(screen: Control) -> void:
 	_facts_row.add_theme_constant_override("separation", UiTokens.SPACE_16)
 	_facts_row.visible = false
 	dossier.add_child(_facts_row)
-	for key: String in ["place", "issuer", "status"]:
+	# O6: Ort, Auftraggeber, Sprit hin und zurueck (nur mit Daten). "Gefahr" fehlt: es gibt keine Gefahrenangabe je Auftrag im Spielstand.
+	for key: String in ["place", "issuer", "fuel"]:
 		var column := VBoxContainer.new()
 		column.name = "Fact_" + key
 		column.add_theme_constant_override("separation", 0)
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var caption := Label.new()
 		caption.name = "Caption"
-		caption.text = String({"place": "Ort", "issuer": "Auftraggeber", "status": "Status"}[key])
+		caption.text = String({"place": "Ort", "issuer": "Auftraggeber", "fuel": "Sprit hin und zurück"}[key])
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		caption.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		caption.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 		column.add_child(caption)
@@ -244,6 +284,8 @@ func configure(screen: Control) -> void:
 		column.add_child(value)
 		_facts_row.add_child(column)
 		_fact_values[key] = value
+		_fact_columns[key] = column
+	(_fact_columns["fuel"] as Control).visible = false
 	_objectives = Label.new()
 	_objectives.name = "MissionObjectives"
 	_objectives.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -251,6 +293,10 @@ func configure(screen: Control) -> void:
 	_objectives.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_illustration_column.add_child(_objectives)
 	_detail_card.resized.connect(_layout_dossier)
+	# Die ganze Karte ist ein Klickziel (O6): Klick auf eine freie Stelle waehlt den Auftrag (wie ein Klick auf sein Feld in der Liste);
+	# die Knoepfe in der Karte bleiben eigene Klickziele und bekommen ihre Klicks zuerst.
+	_detail_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	_detail_card.gui_input.connect(_on_detail_card_input)
 	# Fussleiste: ohne eigenen Rahmen und Innenabstand, damit NUR die Knoepfe als Felder sichtbar sind.
 	# Die Knoepfe sind gleich breit (gleiches Streckverhaeltnis, Text wird gekuerzt) und schliessen links und rechts
 	# buendig mit dem Inhalt der Karte darueber ab (der Platzhalter folgt der Karte, siehe _align_footer).
@@ -393,6 +439,16 @@ func set_device_mode(enabled: bool) -> void:
 		action.custom_minimum_size.x = DEVICE_BUTTON_MIN_W if enabled else 0.0
 	# Unten etwas Abstand unter der scrollenden Liste, damit ein angeschnittener Eintrag nicht am Geraeterand klebt.
 	_scroll_gap.visible = enabled
+	# O6: Abschnittszeilen im Geraet in Grossbuchstaben und gedaempft (wie KAMPAGNE), ausserhalb wie bisher.
+	_side_heading.text = "NEBENAUFTRÄGE" if enabled else "Nebenaufträge"
+	if enabled:
+		_side_heading.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+		_side_heading.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	else:
+		_side_heading.remove_theme_font_override("font")
+		_side_heading.remove_theme_color_override("font_color")
+		_running_box.visible = false
+		_more_heading.visible = false
 	_footer_slot.get_parent().remove_child(_footer_slot)
 	if enabled:
 		_dossier.add_child(_footer_slot)
@@ -431,7 +487,8 @@ func _layout_device() -> void:
 		_device.custom_minimum_size.x = maxf(size.x - bar - 4.0, 280)
 		_body.columns = 1
 		_jobs.visible = false
-		_job_cards.visible = not _details_expanded or _visible_job_ids.size() - _side_visible_count > 1
+		# Geraet (O6): die Karten entscheiden einzeln (die gerade gross offene steht nur oben in der Karte); ein Kasten ohne sichtbare Karte braucht keinen Platz.
+		_job_cards.visible = true
 		_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		return
 	# Platz fuer die senkrechte Bildlaufleiste freihalten: sonst ist der Inhalt um ihre Breite zu breit und die Liste
@@ -511,6 +568,7 @@ func refresh() -> void:
 	var campaign: Dictionary = singleplayer.get("campaign", {})
 	var jobs: Dictionary = campaign.get("jobs", {})
 	var availability: Dictionary = campaign.get("job_availability", {})
+	var travel: Dictionary = singleplayer.get("space_travel", {})
 	_refresh_standing_orders(Array(campaign.get("standing_orders", [])))
 	# Verschwindet der gewaehlte Dauerauftrag, wird die Wahl zurueckgesetzt (sonst blieben alle Auftragsfelder grau).
 	if not _standing_id.is_empty() and _standing_entry(_standing_id).is_empty(): _standing_id = ""
@@ -523,6 +581,11 @@ func refresh() -> void:
 			if _card_buttons[id].has_focus(): focused_job = id; break
 		_jobs.clear()
 		for child:Node in _job_cards.get_children():_job_cards.remove_child(child);child.queue_free()
+		# Geraet (O6): angenommene Karten koennen im Kasten LAEUFT GERADE stehen.
+		for old_card: Variant in _card_buttons.values():
+			if is_instance_valid(old_card) and (old_card as Node).get_parent() == _running_box:
+				_running_box.remove_child(old_card as Node)
+				(old_card as Node).queue_free()
 		_card_buttons.clear()
 		_visible_job_ids.clear()
 		for child:Node in _side_cards.get_children():_side_cards.remove_child(child);child.queue_free()
@@ -542,6 +605,12 @@ func refresh() -> void:
 			else:
 				_job_cards.add_child(card)
 			card.alignment=HORIZONTAL_ALIGNMENT_LEFT;card.icon=MENU_ICONS.get_icon("satellite_chip");card.expand_icon=true;card.add_theme_constant_override("icon_max_width",30)
+			if _device_mode:
+				# Geraet (O6): Zeile wie die Dauerauftraege (Titel, Ort, Sperrgrund, Lohn rechts, Ring bei Frist); der Knopf selbst traegt keinen Text.
+				card.text = ""
+				card.icon = null
+				card.custom_minimum_size = Vector2(CARD_WIDTH, ROW_HEIGHT)
+				_build_card_row(card)
 			# Das ganze Feld ist der Treffer (Maus ueberall im Feld, Fokus + Enter); das Zeichen vor dem Titel ist nur Zierde.
 			var locked_card: bool = bool(Dictionary(availability.get(id, {})).get("shown_as_locked", false)) or bool(Dictionary(availability.get(id, {})).get("waiting", false)) or bool(jobs[id].get("locked", false))
 			_style_card(card, locked_card)
@@ -570,6 +639,10 @@ func refresh() -> void:
 		_jobs.select(-1)
 	var job: Dictionary = jobs.get(_job_id, {})
 	for id:String in _card_buttons:
+		if _device_mode:
+			_card_buttons[id].modulate = Color.WHITE
+			_fill_job_row(_card_buttons[id], Dictionary(jobs[id]), Dictionary(availability.get(id, {})), campaign)
+			continue
 		_card_buttons[id].modulate=Color.WHITE if id==_job_id and _standing_id.is_empty() else UiTokens.TEXT_MUTED
 		var opened: bool = id==_job_id and _details_expanded and _standing_id.is_empty()
 		_card_buttons[id].icon = NAV_ICONS.get_icon("nav_collapse" if opened else "nav_expand")
@@ -602,7 +675,7 @@ func refresh() -> void:
 		if not issuer.is_empty():_details.text+="\nAuftraggeber: "+String(issuer.display_name)
 	if bool(job.get("side", false)):
 		_details.text = _side_facts(job, Dictionary(availability.get(_job_id, {})), campaign)
-	# Geraet: drei Spalten aus denselben Daten (Ort, Auftraggeber, Status); Belohnung steht im Titel.
+	# Geraet: Spalten aus denselben Daten (Ort, Auftraggeber, Sprit hin und zurueck); Belohnung steht im Titel, der Sperrgrund in einer eigenen Zeile.
 	if _device_mode:
 		var place: String = DISPLAY.location_name(location_id, location)
 		if not body_name.is_empty():
@@ -610,7 +683,7 @@ func refresh() -> void:
 		(_fact_values["place"] as Label).text = place
 		var issuer_name: String = String(issuer.get("display_name", "")) if not issuer.is_empty() else (_side_faction_name(job, campaign) if bool(job.get("side", false)) else "—")
 		(_fact_values["issuer"] as Label).text = issuer_name
-		(_fact_values["status"] as Label).text = "Vorherigen Auftrag abschließen" if bool(job.get("locked", false)) else _lock_text(availability, _job_id, _status_text(job))
+		_fill_fuel_fact(location_id, travel)
 	var objectives:PackedStringArray=PackedStringArray()
 	for objective:String in briefing.get("objectives",[]):objectives.append("- "+objective)
 	_objectives.text="ZIELE\n" + "\n".join(objectives) if not objectives.is_empty() else ""
@@ -660,22 +733,49 @@ func refresh() -> void:
 	_accept.visible = not taken and (bounty_open or status != "completed")
 	_abandon.visible = taken
 	if _device_mode:
-		_apply_device_card(job, standing_open, taken)
+		_arrange_device_lists(jobs)
+		_apply_device_card(job, standing_open, taken, Dictionary(availability.get(_job_id, {})), campaign)
 	_detail_card.visible=_details_expanded;_objectives.visible=_details_expanded and not standing_open;_actions.visible=_details_expanded and (not standing_open or bounty_open)
 	_footer.visible = _details_expanded and (not standing_open or bounty_open)
 	_layout_device()
 
 ## Geraet: Abschnittszeile, Belohnung rechts im Titel, gruene Marke "Angenommen", Eckwinkel um die Kampagnenkarte,
 ## Nebenauftraege nur, wenn es welche gibt.
-func _apply_device_card(job: Dictionary, standing_open: bool, taken: bool) -> void:
+func _apply_device_card(job: Dictionary, standing_open: bool, taken: bool, entry: Dictionary, campaign: Dictionary) -> void:
 	var side_selected: bool = bool(job.get("side", false))
 	_campaign_heading.text = "DAUERAUFTRAG" if standing_open else ("NEBENAUFTRAG" if side_selected else "KAMPAGNE")
 	var credits: int = int(Dictionary(job.get("reward", {})).get("credits", 0))
 	_reward_label.text = "%d Cr" % credits if credits > 0 and not standing_open else ""
 	_reward_label.visible = not _reward_label.text.is_empty()
 	_accepted_marker.visible = taken
-	_side_box.visible = _side_box.visible and _side_visible_count > 0
-	var want_corners: bool = _details_expanded and not standing_open and not side_selected and not job.is_empty()
+	# Nebenauftraege: ohne sichtbare Karte (nur der gerade gross offene) braucht der Abschnitt keinen Platz.
+	_side_box.visible = _side_box.visible and _side_visible_count > 0 and _device_side_shown > 0
+	# Sperrgrund und Frist der gewaehlten Karte.
+	var standing_entry: Dictionary = _standing_entry(_standing_id) if standing_open else {}
+	var reason: String = ""
+	var deadline: Dictionary = {}
+	if standing_open:
+		if String(standing_entry.get("status", "")) in ["locked", "unavailable"]: reason = _standing_message(standing_entry)
+		# Ort der Karte = Weg des Auftrags; Auftraggeber und Sprit gibt es fuer Dauerauftraege nicht.
+		var locations: Dictionary = Dictionary(campaign.get("locations", {}))
+		var origin: String = String(standing_entry.get("origin", ""))
+		var destination: String = String(standing_entry.get("destination", ""))
+		var route: String = DISPLAY.location_name(origin, Dictionary(locations.get(origin, {})))
+		if not destination.is_empty(): route += " → " + DISPLAY.location_name(destination, Dictionary(locations.get(destination, {})))
+		(_fact_values["place"] as Label).text = route
+	else:
+		reason = _job_reason(job, entry, false)
+		deadline = _deadline(job, entry)
+	_summary.visible = _summary.visible and not (standing_open and not reason.is_empty())
+	if _reason_label.text != reason: _reason_label.text = reason
+	_reason_label.visible = not reason.is_empty()
+	(_fact_columns["issuer"] as Control).visible = not standing_open
+	if standing_open: (_fact_columns["fuel"] as Control).visible = false
+	_detail_ring.visible = not deadline.is_empty()
+	if not deadline.is_empty():
+		_detail_ring.call("set_fraction", float(deadline.fraction))
+		_detail_ring.tooltip_text = String(deadline.tooltip)
+	var want_corners: bool = _details_expanded and (standing_open or not job.is_empty())
 	if want_corners and (_card_corners == null or not is_instance_valid(_card_corners)):
 		_card_corners = CORNERS.new().configure(10, 2, 3).attach(_detail_card)
 	elif not want_corners and _card_corners != null and is_instance_valid(_card_corners):
@@ -782,7 +882,7 @@ func _refresh_standing_orders(entries: Array) -> void:
 	for entry: Dictionary in entries:
 		ids.append(String(entry.get("id", "")))
 		# Geraet: laufende Auftraege stehen in einem eigenen Abschnitt, ein Wechsel des Zustands baut die Felder neu.
-		if _device_mode: ids.append(String(entry.get("status", "")) == "active")
+		if _device_mode: ids.append(String(entry.get("status", "")))
 	var signature: String = JSON.stringify(ids)
 	if signature == _standing_signature:
 		for entry: Dictionary in entries:
@@ -797,8 +897,14 @@ func _refresh_standing_orders(entries: Array) -> void:
 			if locked != bool(existing.get_meta("locked", false)): _style_card(existing, locked)
 		return
 	_standing_signature = signature
-	_standing_buttons.clear()
 	var focused_standing := ""
+	# Geraet (O6): laufende Dauerauftraege stehen im Kasten LAEUFT GERADE, auch sie werden neu gebaut.
+	for old_line: Variant in _standing_buttons.values():
+		if is_instance_valid(old_line) and (old_line as Node).get_parent() == _running_box:
+			if (old_line as Button).has_focus(): focused_standing = String((old_line as Node).name)
+			_running_box.remove_child(old_line as Node)
+			(old_line as Node).queue_free()
+	_standing_buttons.clear()
 	for child: Node in _standing_box.get_children():
 		if child is Button and (child as Button).has_focus(): focused_standing = String(child.name)
 		_standing_box.remove_child(child)
@@ -810,10 +916,6 @@ func _refresh_standing_orders(entries: Array) -> void:
 		var running: Array = entries.filter(func(entry: Dictionary) -> bool: return String(entry.get("status", "")) == "active")
 		var rest: Array = entries.filter(func(entry: Dictionary) -> bool: return String(entry.get("status", "")) != "active")
 		ordered = running + rest
-		if not running.is_empty():
-			var running_heading: Label = _section_label("LÄUFT GERADE")
-			running_heading.name = "RunningOrdersHeading"
-			_standing_box.add_child(running_heading)
 	# Index des ersten nicht laufenden Eintrags: dort steht die Zeile "Daueraufträge" (-1 = alle laufen, keine Zeile).
 	var rest_start: int = -1
 	for index in ordered.size():
@@ -839,18 +941,24 @@ func _refresh_standing_orders(entries: Array) -> void:
 		_style_card(line, String(entry.get("status", "")) in ["locked", "unavailable"])
 		if _device_mode:
 			# Geraet (E1b): Zeile mit Titel links, Preis rechtsbuendig, darunter eine kleine gedaempfte Zeile (ganzer Satz im Tooltip).
-			line.custom_minimum_size = Vector2(CARD_WIDTH, 60)
-			_build_standing_row(line)
+			line.custom_minimum_size = Vector2(CARD_WIDTH, ROW_HEIGHT)
+			_build_card_row(line)
 			_fill_standing_row(line, entry)
 		else:
 			line.custom_minimum_size = Vector2(CARD_WIDTH, STANDING_CARD_HEIGHT)
 			line.text = String(entry.get("title", "")) + "\n" + _standing_message(entry)
 		line.pressed.connect(_open_standing.bind(entry_id))
-		_standing_box.add_child(line)
+		# Geraet: laufende Dauerauftraege in den Kasten LAEUFT GERADE, sonst in den Dauerauftrags-Kasten.
+		if _device_mode and String(entry.get("status", "")) == "active":
+			_running_box.add_child(line)
+		else:
+			_standing_box.add_child(line)
 		_standing_buttons[entry_id] = line
 		if String(line.name) == focused_standing: line.call_deferred("grab_focus")
 
-func _build_standing_row(line: Button) -> void:
+## Zeile einer Auftragskarte im Geraet (Dauerauftraege und Auftraege): Titel, Unterzeile, Sperrgrund-Zeile, rechts Ablaufring,
+## Knopf (nur laufender Kopfgeld-Dauerauftrag: "Abgeben", eigenes Klickziel) und Lohn. Alle Teile ausser dem Knopf fangen keine Maus.
+func _build_card_row(line: Button) -> void:
 	var row := HBoxContainer.new()
 	row.name = "Row"
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -865,7 +973,7 @@ func _build_standing_row(line: Button) -> void:
 	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	texts.add_theme_constant_override("separation", 0)
 	row.add_child(texts)
-	for part: String in ["Title", "Sub"]:
+	for part: String in ["Title", "Sub", "Reason"]:
 		var label := Label.new()
 		label.name = part
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -873,7 +981,23 @@ func _build_standing_row(line: Button) -> void:
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		label.add_theme_color_override("font_color", UiTokens.TEXT if part == "Title" else UiTokens.TEXT_MUTED)
+		label.visible = part != "Reason"
 		texts.add_child(label)
+	var ring: Control = RING.new()
+	ring.visible = false
+	row.add_child(ring)
+	var action := Button.new()
+	action.name = "RowAction"
+	action.text = "Abgeben"
+	action.focus_mode = Control.FOCUS_ALL
+	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	action.custom_minimum_size = Vector2(0, UiTokens.H_COMPACT)
+	action.clip_text = false
+	action.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	action.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	action.visible = false
+	action.pressed.connect(func() -> void: _request("standing_abandon", {"order_id": String(line.get_meta("order_id", ""))}))
+	row.add_child(action)
 	var price := Label.new()
 	price.name = "Price"
 	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -883,11 +1007,51 @@ func _build_standing_row(line: Button) -> void:
 	row.add_child(price)
 
 
-## Titel ohne angehaengten Preis (" · 30 Cr"), Preis aus pay / pay_per_unit, Unterzeile = Satz des Besitzers.
-func _fill_standing_row(line: Button, entry: Dictionary) -> void:
+## Zeile fuellen: spec = {title, sub, reason, price, locked, deadline {fraction, tooltip}, action (Text des Knopfes) und tooltip}.
+## Setzt nur, was sich aendert (laeuft bei jedem Lesen, die Sperrzeit tickt).
+func _set_row(line: Button, spec: Dictionary) -> void:
 	var row: Node = line.get_node_or_null("Row")
 	if row == null:
 		return
+	var locked: bool = bool(spec.get("locked", false))
+	var ink: Color = UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT
+	var title_label := row.find_child("Title", true, false) as Label
+	var sub_label := row.find_child("Sub", true, false) as Label
+	var reason_label := row.find_child("Reason", true, false) as Label
+	var price_label := row.get_node("Price") as Label
+	if title_label.text != String(spec.get("title", "")): title_label.text = String(spec.get("title", ""))
+	title_label.add_theme_color_override("font_color", ink)
+	var sub: String = String(spec.get("sub", ""))
+	if sub_label.text != sub: sub_label.text = sub
+	sub_label.visible = not sub.is_empty()
+	var reason: String = String(spec.get("reason", ""))
+	if reason_label.text != reason: reason_label.text = reason
+	reason_label.visible = not reason.is_empty()
+	reason_label.add_theme_color_override("font_color", UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT_MUTED)
+	var has_action: bool = not String(spec.get("action", "")).is_empty()
+	var price: String = "" if has_action else String(spec.get("price", ""))
+	if price_label.text != price: price_label.text = price
+	price_label.visible = not price.is_empty()
+	price_label.add_theme_color_override("font_color", ink)
+	var ring: Control = row.get_child(1) as Control
+	var deadline: Dictionary = Dictionary(spec.get("deadline", {}))
+	ring.visible = not deadline.is_empty()
+	if not deadline.is_empty():
+		ring.call("set_fraction", float(deadline.fraction))
+		ring.tooltip_text = String(deadline.tooltip)
+	var action := row.get_node("RowAction") as Button
+	action.visible = has_action
+	if has_action:
+		action.text = String(spec.action)
+		action.tooltip_text = String(spec.action)
+	var height: float = float(ROW_HEIGHT_REASON if not reason.is_empty() else ROW_HEIGHT)
+	if not is_equal_approx(line.custom_minimum_size.y, height): line.custom_minimum_size.y = height
+	line.tooltip_text = String(spec.get("tooltip", ""))
+
+
+## Titel ohne angehaengten Preis (" · 30 Cr"), Preis aus pay / pay_per_unit, Unterzeile = Satz des Besitzers.
+## Gesperrt: Unterzeile "Gesperrt", darunter in eigener Zeile der Sperrgrund (erster Satz; der ganze Text steht im Tooltip).
+func _fill_standing_row(line: Button, entry: Dictionary) -> void:
 	var price: String = ""
 	if int(entry.get("pay", 0)) > 0: price = "%d Cr" % int(entry.get("pay", 0))
 	elif int(entry.get("pay_per_unit", 0)) > 0: price = "%d Cr je Stück" % int(entry.get("pay_per_unit", 0))
@@ -895,13 +1059,133 @@ func _fill_standing_row(line: Button, entry: Dictionary) -> void:
 	var cut: int = title.rfind(" · ")
 	if cut > 0 and title.substr(cut + 3).contains("Cr"):
 		title = title.substr(0, cut)
-	var locked: bool = String(entry.get("status", "")) in ["locked", "unavailable"]
-	(row.get_node("Price") as Label).text = price
-	(row.get_node("Price") as Label).add_theme_color_override("font_color", UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT)
-	(row.find_child("Title", true, false) as Label).text = title
-	(row.find_child("Title", true, false) as Label).add_theme_color_override("font_color", UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT)
-	(row.find_child("Sub", true, false) as Label).text = _standing_message(entry)
-	line.tooltip_text = title + "\n" + _standing_message(entry)
+	var status: String = String(entry.get("status", ""))
+	var locked: bool = status in ["locked", "unavailable"]
+	var message: String = String(entry.get("message", ""))
+	line.set_meta("order_id", String(entry.get("id", "")))
+	_set_row(line, {"title": title, "sub": "Gesperrt" if locked else message, "reason": _first_sentence(message) if locked else "", "price": price, "locked": locked,
+		"action": "Abgeben" if status == "active" and String(entry.get("kind", "")) == "bounty" else "", "tooltip": title + "\n" + _standing_message(entry)})
+
+
+## Auftragskarte (Kampagne oder Neben) als Zeile: Titel, Ort (bei Nebenauftraegen mit Auftraggeber), Sperrgrund bzw. Zustand, Lohn, Ring bei Frist.
+func _fill_job_row(card: Button, job: Dictionary, entry: Dictionary, campaign: Dictionary) -> void:
+	var location_id: String = String(job.get("location_id", ""))
+	var place: String = DISPLAY.location_name(location_id, Dictionary(Dictionary(campaign.get("locations", {})).get(location_id, {})))
+	var is_side: bool = bool(job.get("side", false))
+	var credits: int = int(Dictionary(job.get("reward", {})).get("credits", 0))
+	var locked: bool = bool(entry.get("shown_as_locked", false)) or bool(entry.get("waiting", false)) or bool(job.get("locked", false))
+	var tooltip: String = String(job.get("title", "")) + "\n" + (_side_card_lines(job, entry, campaign) if is_side else _lock_text({String(job.get("id", "")): entry}, String(job.get("id", "")), _status_text(job)))
+	_set_row(card, {"title": String(job.get("title", "")), "sub": "%s · %s" % [_side_faction_name(job, campaign), place] if is_side else place, "reason": _job_reason(job, entry, true),
+		"price": "%d Cr" % credits if credits > 0 else "", "locked": locked, "deadline": _deadline(job, entry), "tooltip": tooltip})
+
+
+## Sperrgrund bzw. Zustand einer Karte; leer, wenn nichts sperrt. Zeilen (for_row) nennen auch laufende Zustaende ("Angenommen"),
+## die grosse Karte nur, was nicht schon die Marke / der Knopf sagt.
+func _job_reason(job: Dictionary, entry: Dictionary, for_row: bool) -> String:
+	if bool(entry.get("waiting", false)):
+		return String(entry.get("message", ""))
+	if bool(entry.get("shown_as_locked", false)) and not String(entry.get("message", "")).is_empty():
+		return "Gesperrt: " + String(entry.message)
+	if bool(job.get("locked", false)):
+		var hint: String = String(job.get("locked_hint", ""))
+		return "Gesperrt: " + (hint if not hint.is_empty() else "Vorherigen Auftrag abschließen")
+	var status: String = String(job.get("status", "offered"))
+	var text: String = _status_text(job)
+	if status == "offered":
+		return text if int(job.get("retreat_count", 0)) > 0 else ""
+	if for_row or status in ["failed", "pending_upload"]:
+		return text
+	return ""
+
+
+## Frist einer Karte als Anteil (verbleibend / gesamt) fuer den Ablaufring; leer ohne Frist. Einzige Quelle im Spielstand: das Angebot eines
+## Nebenauftrags (landings_left von offer_landings Heimlandungen). Kampagnen- und Dauerauftraege haben keine Frist.
+func _deadline(job: Dictionary, entry: Dictionary) -> Dictionary:
+	if not bool(job.get("side", false)) or String(job.get("status", "offered")) != "offered":
+		return {}
+	var total: int = int(job.get("offer_landings", 0))
+	var left: int = int(entry.get("landings_left", -1))
+	if total <= 0 or left < 0:
+		return {}
+	return {"fraction": clampf(float(left) / float(total), 0.0, 1.0), "tooltip": "Noch %d von %d Heimlandung%s" % [left, total, "" if total == 1 else "en"]}
+
+
+static func _first_sentence(text: String) -> String:
+	var cut: int = text.find(". ")
+	return text.substr(0, cut + 1) if cut > 0 else text
+
+
+static func _fuel_number(value: float) -> String:
+	return "%d" % int(round(value)) if is_equal_approx(value, round(value)) else "%.1f" % value
+
+
+## Spalte "Sprit hin und zurueck": Bedarf ab der Heimatbasis (round_trip_fuel des Adapters) und, wenn bekannt, der Tankstand des Schiffs
+## (fuel_reachability.available). Ohne Bedarfswert fuer den Ort bleibt die Spalte weg.
+func _fill_fuel_fact(location_id: String, travel: Dictionary) -> void:
+	var column: Control = _fact_columns["fuel"]
+	var table: Dictionary = Dictionary(travel.get("round_trip_fuel", {}))
+	if location_id.is_empty() or not table.has(location_id):
+		column.visible = false
+		return
+	var need: float = float(table[location_id])
+	var reach: Dictionary = Dictionary(Dictionary(travel.get("fuel_reachability", {})).get(location_id, {}))
+	var value: Label = _fact_values["fuel"]
+	var text: String = _fuel_number(need)
+	var enough: bool = true
+	if reach.has("available"):
+		var have: float = float(reach.available)
+		text += " von " + _fuel_number(have)
+		enough = have + 0.00001 >= need
+		column.tooltip_text = "Sprit für Hin- und Rückflug ab der Heimatbasis, im Tank: %s" % _fuel_number(have)
+	else:
+		column.tooltip_text = "Sprit für Hin- und Rückflug ab der Heimatbasis"
+	if value.text != text: value.text = text
+	value.add_theme_color_override("font_color", UiTokens.TEXT if enough else UiTokens.RED)
+	column.visible = true
+
+
+## Karten auf die Kaesten verteilen (Geraet): die gerade gross offene Karte steht nur oben (ihre Zeile ist unsichtbar), angenommene Karten
+## stehen unter LAEUFT GERADE (zuerst, vor den laufenden Dauerauftraegen), die uebrigen Kampagnenkarten unter WEITERE AUFTRAEGE, Nebenauftraege
+## in ihrem Abschnitt. Umhaengen nur, wenn sich der Kasten aendert.
+func _arrange_device_lists(jobs: Dictionary) -> void:
+	var selected_job: String = _job_id if _details_expanded and _standing_id.is_empty() else ""
+	var next_index: Dictionary = {_running_box: 1, _job_cards: 0, _side_cards: 0}
+	var running_shown: int = 0
+	var other_shown: int = 0
+	_device_side_shown = 0
+	for id: String in _card_buttons:
+		var card: Button = _card_buttons[id]
+		var job: Dictionary = Dictionary(jobs.get(id, {}))
+		var is_side: bool = bool(job.get("side", false))
+		var running: bool = String(job.get("status", "")) in ["accepted", "active", "pending_upload"]
+		var target: Container = _running_box if running else (_side_cards if is_side else _job_cards)
+		if card.get_parent() != target:
+			card.get_parent().remove_child(card)
+			target.add_child(card)
+		target.move_child(card, mini(int(next_index[target]), target.get_child_count() - 1))
+		next_index[target] = int(next_index[target]) + 1
+		card.visible = id != selected_job
+		if card.visible:
+			if running: running_shown += 1
+			elif is_side: _device_side_shown += 1
+			else: other_shown += 1
+	for line: Variant in _standing_buttons.values():
+		if is_instance_valid(line) and (line as Node).get_parent() == _running_box:
+			running_shown += 1
+	_running_box.visible = running_shown > 0
+	_more_heading.visible = other_shown > 0
+
+
+func _on_detail_card_input(event: InputEvent) -> void:
+	if not _device_mode or not (event is InputEventMouseButton):
+		return
+	var click: InputEventMouseButton = event
+	if click.button_index != MOUSE_BUTTON_LEFT or not click.pressed:
+		return
+	_detail_card.accept_event()
+	if not _details_expanded:
+		_details_expanded = true
+		refresh()
 
 
 ## Satz des Besitzers; gesperrt und nicht verfuegbar mit "Gesperrt: " davor (wie bisher).

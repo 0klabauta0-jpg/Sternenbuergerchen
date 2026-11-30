@@ -6,7 +6,8 @@ extends "res://scripts/tests/campaign_first_sortie_player_path_probe.gd"
 ##   godot.exe --path . -s res://scripts/tests/ui_runde0_capture_probe.gd
 ## Umgebungsvariable SB_UI_OUT = Zielordner der PNG (Vorgabe C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0).
 ## Umgebungsvariable SB_UI_PHASE = "menu_base" (nur Menue und Basis) | "o5b" (nur die drei Basis-Zustaende nach E1, Dateien
-## o5b_e1a/o5b_e1b/o5b_angenommen_<breite>.png, ohne Hauptmenue) | "all" (Vorgabe).
+## o5b_e1a/o5b_e1b/o5b_angenommen_<breite>.png, ohne Hauptmenue) | "o6" (Smart Mobile mit den neuen Auftragskarten:
+## o6_offen/o6_angenommen/o6_laufend_<breite>.png, ohne Hauptmenue) | "all" (Vorgabe).
 const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
 const DEFAULT_OUT := "C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0"
 const BAD_SHOTS_PREFIX := "UI_SHOT"
@@ -87,6 +88,41 @@ func _o5b_shots() -> void:
 	board.call("refresh")
 	for i in 12: await process_frame
 	await _shoot_named("o5b_angenommen")
+	await _nav("base")
+
+## SB_UI_PHASE=o6: Smart Mobile im Rahmen (E1b) mit den neuen Auftragskarten. o6_offen = Kampagnenauftrag nicht angenommen;
+## o6_angenommen = Kampagnenauftrag angenommen; o6_laufend = zusaetzlich der Kopfgeld-Dauerauftrag angenommen (LAEUFT GERADE mit
+## "Abgeben", darunter die Dauerauftraege, darunter ein gesperrter mit Sperrgrund). Dateien o6_<zustand>_<breite>.png.
+func _o6_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("o6", "kein _operations_presenter")
+		return
+	var base: Control = presenter.get("_base")
+	await _nav("base")
+	presenter.call("set_nav_collapsed", false)
+	base.call("_select_person", "campaign_leader")
+	await _nav("jobs")
+	var board: Control = presenter.get("_job_board")
+	board.set("_job_id", "satellite_recovery")
+	board.set("_details_expanded", true)
+	board.call("refresh")
+	for i in 12: await process_frame
+	await _shoot_named("o6_offen")
+	var accepted: Dictionary = _screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})
+	print("UI_ACCEPT_JOB ", var_to_str(accepted).replace("\n", " "))
+	await _nav("jobs")
+	board.set("_signature", "")
+	board.call("refresh")
+	for i in 12: await process_frame
+	await _shoot_named("o6_angenommen")
+	var bounty: Dictionary = _screen.call("request_operation", "standing_accept", {"order_id": "bounty:rebels"})
+	print("UI_ACCEPT_BOUNTY ", var_to_str(bounty).replace("\n", " "))
+	await _nav("jobs")
+	board.set("_signature", "")
+	board.call("refresh")
+	for i in 12: await process_frame
+	await _shoot_named("o6_laufend")
 	await _nav("base")
 
 func _missing_shot(label: String, reason: String) -> void:
@@ -258,7 +294,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase != "o5b": await _menu_shots()
+	if phase != "o5b" and phase != "o6": await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -276,6 +312,10 @@ func _run() -> void:
 			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
 	if phase == "o5b":
 		await _o5b_shots()
+		await _end(started)
+		return
+	if phase == "o6":
+		await _o6_shots()
 		await _end(started)
 		return
 	await _base_shots()
