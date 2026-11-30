@@ -235,6 +235,10 @@ func _o8_shots() -> void:
 		return
 	await _nav("mission")
 	presenter.call("set_nav_collapsed", false)
+	# Ohne Auswahl aufnehmen (kein Amber an Trupp oder Person): die Auswahl der Vorbereitung wird zurueckgenommen.
+	_screen.set("_focused_unit_id", "")
+	_screen.set("_focused_fireteam_id", "")
+	presenter.call("refresh")
 	for i in 12: await process_frame
 	await _shoot_named("o8_flugdeck")
 	var detail: Control = presenter.find_child("ShipDetail", true, false) as Control
@@ -276,7 +280,7 @@ func _o8_shots() -> void:
 	for i in 20: await process_frame
 	if detail != null:
 		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_ready), {})
-	for i in 2: await process_frame
+	for i in 3: await process_frame
 	await RenderingServer.frame_post_draw
 	var snap_image: Image = root.get_texture().get_image()
 	if snap_image != null and not snap_image.is_empty():

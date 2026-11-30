@@ -44,6 +44,10 @@ var pilot_validator: Callable = Callable()
 ## Callable(fireteam_id) -> String: leer = Trupp passt, sonst die Ablehnungsmeldung.
 var fireteam_check: Callable = Callable()
 var pilot_host: VBoxContainer
+## O8: Aufnahmeplaetze fuer den Aufrufer: Kopf (Flugdeck-/Schiffswahl) oben, Aktionen (Kraefte, Knoepfe) unter dem Deck.
+var header_host: VBoxContainer
+var primary_host: VBoxContainer
+var actions_host: VBoxContainer
 var _preview: TextureRect
 var _name: Label
 var _status: Label
@@ -58,6 +62,8 @@ var _troops: GridContainer
 var _gunner_box: PanelContainer
 var _gunner_label: Label
 var _gunner_hatch: Control
+var _gunner_portrait: TextureRect
+var _gunner_info: Label
 var _message: Label
 var _cargo_title: Label
 var _cargo: Label
@@ -84,11 +90,18 @@ func _init() -> void:
 	name = "ShipDetail"
 	add_theme_constant_override("separation", 8)
 	_labels = INVENTORY_PANEL.get_script_constant_map().get("LABELS", {})
+	# Kopf: der Aufrufer haengt hier Flugdeck- und Schiffswahl ein (Dropdowns).
+	header_host = VBoxContainer.new()
+	header_host.name = "ShipHeader"
+	header_host.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	add_child(header_host)
 	_preview = TextureRect.new()
 	_preview.name = "CraftPreview"
 	_preview.custom_minimum_size = Vector2(0, 96)
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	# O8: das Schiff zeigt die 3D-Vorschau rechts und der Umriss im Deck; kein drittes Schiffsbild im Kopf (Knoten bleibt).
+	_preview.visible = false
 	add_child(_preview)
 	_name = _label("Kein Schiff", UiTokens.FONT_20, CREAM)
 	_name.name = "CraftName"
@@ -106,6 +119,11 @@ func _init() -> void:
 		var lamp := Lamp.new(String(lamp_def[0]), String(lamp_def[1]))
 		_lamps[String(lamp_def[0])] = lamp
 		_lamps_row.add_child(lamp)
+	# Hauptaktion (Abheben) und ihr Grund stehen gleich unter den Lampen: so bleibt sie ohne Scrollen erreichbar.
+	primary_host = VBoxContainer.new()
+	primary_host.name = "ShipPrimaryAction"
+	primary_host.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	add_child(primary_host)
 	# Ein auf das Schiffsdetail gezogener Trupp geht wie bei der Schiffskarte an Bord.
 	set_drag_forwarding(Callable(), _can_drop_fireteam, _drop_fireteam)
 	# Plaetze auf dem Schiffsumriss: Deck = ruhige Flaeche, darauf der Umriss (Nase oben) und die Plaetze.
@@ -117,21 +135,22 @@ func _init() -> void:
 	_outline.name = "ShipOutline"
 	_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_outline.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	# Der Umriss dehnt sich auf das ganze Deck (Deck und Umriss haben fast das gleiche Seitenverhaeltnis); so liegen alle Plaetze sicher darin.
-	_outline.stretch_mode = TextureRect.STRETCH_SCALE
-	# Fuellung LINE mit Deckkraft 0,35, darueber die Kontur in TEXT_MUTED (2 px im Bild).
-	_outline.self_modulate = Color(UiTokens.LINE, 0.35)
+	# Der Umriss wird mit Seitenverhaeltnis eingepasst (zentriert, so gross wie das Deck zulaesst); das Deck waechst mit der Breite mit.
+	_outline.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	# Fuellung LINE mit Deckkraft 0,25, darueber eine Kontur von 1 px in TEXT_MUTED (Deckkraft 0,5).
+	_outline.self_modulate = Color(UiTokens.LINE, 0.25)
 	_outline.visible = false
 	_deck.add_child(_outline)
 	_contour = TextureRect.new()
 	_contour.name = "ShipContour"
 	_contour.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_contour.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_contour.stretch_mode = TextureRect.STRETCH_SCALE
-	_contour.self_modulate = UiTokens.TEXT_MUTED
+	_contour.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_contour.self_modulate = Color(UiTokens.TEXT_MUTED, 0.5)
 	_contour.visible = false
 	_deck.add_child(_contour)
 	_deck.custom_minimum_size.y = DECK_MIN_HEIGHT
+	_deck.resized.connect(_fit_deck)
 	# Der Umriss fuellt das ganze Deck; die Plaetze sitzen mit Rand darauf (oben die Nase, unten das Heck bleiben frei).
 	var deck_margin := MarginContainer.new()
 	deck_margin.name = "SeatDeckMargin"
@@ -199,13 +218,14 @@ func _init() -> void:
 	_pilot_clear = _clear_button("PilotClear", "Pilot entfernen")
 	_pilot_clear.pressed.connect(func(): pilot_cleared.emit())
 	pilot_line.add_child(_pilot_clear)
+	_hover_only(_pilot_clear, _pilot_box)
 	pilot_host = VBoxContainer.new()
 	pilot_host.name = "PilotHost"
 	pilot_inner.add_child(pilot_host)
 	_gunner_box = DRAG_SURFACE.new()
 	_gunner_box.name = "GunnerSlot"
 	_gunner_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_gunner_box.custom_minimum_size = Vector2(SEAT_WIDTH * 1.6, 0)
+	_gunner_box.custom_minimum_size = Vector2(SEAT_WIDTH * 1.6, SEAT_HEIGHT)
 	_gunner_box.set_meta("guide_short", true)
 	# Turmschuetzenplatz: belegbar (Person sitzt dort und zaehlt als an Bord); eine Schusslogik gibt es dazu noch nicht.
 	_gunner_box.set("accepted_type", "homebase_unit_card")
@@ -215,12 +235,32 @@ func _init() -> void:
 	_gunner_box.add_theme_stylebox_override("panel", _empty_box())
 	_gunner_hatch = Hatch.new()
 	_gunner_box.add_child(_gunner_hatch)
+	# Turmschuetze wie die anderen Karten: Portraet, Name, Rolle/Status (leer: nur "Turmschuetze").
+	var gunner_card := VBoxContainer.new()
+	gunner_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gunner_card.alignment = BoxContainer.ALIGNMENT_CENTER
+	gunner_card.add_theme_constant_override("separation", 2)
+	_gunner_box.add_child(gunner_card)
+	_gunner_portrait = _portrait(Vector2(PORTRAIT, PORTRAIT))
+	_gunner_portrait.name = "GunnerPortrait"
+	_gunner_portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_gunner_portrait.visible = false
+	gunner_card.add_child(_gunner_portrait)
 	_gunner_label = _label("Turmschütze", UiTokens.FONT_16, MUTED)
 	_gunner_label.name = "GunnerName"
 	_gunner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gunner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_gunner_box.add_child(_gunner_label)
+	gunner_card.add_child(_gunner_label)
+	_gunner_info = _compact_label("", UiTokens.FONT_14, CYAN)
+	_gunner_info.name = "GunnerInfo"
+	_gunner_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gunner_info.visible = false
+	gunner_card.add_child(_gunner_info)
 	row.add_child(_gunner_box)
+	# Aktionen (Kraefte-Balken, Knoepfe) unter dem Deck; der Aufrufer haengt sie hier ein.
+	actions_host = VBoxContainer.new()
+	actions_host.name = "ShipActions"
+	actions_host.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	var cabin_title := _label("Passagierplätze", UiTokens.FONT_14, MUTED)
 	cabin_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	deck_body.add_child(cabin_title)
@@ -231,6 +271,7 @@ func _init() -> void:
 	_troops.add_theme_constant_override("h_separation", 6)
 	_troops.add_theme_constant_override("v_separation", 4)
 	deck_body.add_child(_troops)
+	add_child(actions_host)
 	# Meldung "passt nicht": RED ab 16 px (Amber bleibt dem Handeln).
 	_message = _label("", UiTokens.FONT_16, UiTokens.RED)
 	_message.name = "SeatMessage"
@@ -259,6 +300,17 @@ func _update_outline(model_id: String) -> void:
 		_contour.texture = load(contour_path) as Texture2D if not path.is_empty() and ResourceLoader.exists(contour_path) else null
 	_outline.visible = _outline.texture != null
 	_contour.visible = _contour.texture != null and _outline.visible
+	_fit_deck.call_deferred()
+
+## Das Deck ist mindestens so hoch wie der Umriss bei voller Deckbreite (Seitenverhaeltnis): so fuellt der Umriss die Breite
+## und die Plaetze liegen in Nase und Kabine.
+func _fit_deck() -> void:
+	if _outline == null or _outline.texture == null or _deck.size.x <= 0.0:
+		return
+	var texture_size: Vector2 = _outline.texture.get_size()
+	var wanted: float = maxf(DECK_MIN_HEIGHT, floorf(_deck.size.x * texture_size.y / texture_size.x))
+	if not is_equal_approx(_deck.custom_minimum_size.y, wanted):
+		_deck.custom_minimum_size.y = wanted
 
 ## Lampen aus den Eintraegen {id, state, reason, tip} des Aufrufers; ohne Eintraege bleibt die Zeile weg.
 ## Rueckgabe: Gesamtzustand fuer die Zeile "Bereit" / "Nicht bereit: <erster Grund>" ({ready, text}); leer ohne Lampen.
@@ -326,7 +378,7 @@ func _pulse_free_seats(on: bool) -> void:
 		_set_mark(seat, true)
 
 ## Gestrichelter Amber-Rand ueber einem annehmenden Platz (interner Knoten, zaehlt nicht zu get_children und nicht zum Layout).
-func _set_mark(seat: Control, on: bool, color: Color = UiTokens.AMBER) -> Control:
+func _set_mark(seat: Control, on: bool, color: Color = UiTokens.AMBER, solid: bool = false) -> Control:
 	var mark: Control = seat.get_node_or_null(MARK_NAME) as Control
 	if not on:
 		if mark != null:
@@ -338,8 +390,20 @@ func _set_mark(seat: Control, on: bool, color: Color = UiTokens.AMBER) -> Contro
 		mark.name = MARK_NAME
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		seat.add_child(mark, false, Node.INTERNAL_MODE_BACK)
-		mark.draw.connect(func() -> void: DRAG_SURFACE._draw_dashed_rect(mark, Color(mark.get_meta("mark_color", UiTokens.AMBER)), 2.0))
+		mark.draw.connect(func() -> void:
+			var mark_color := Color(mark.get_meta("mark_color", UiTokens.AMBER))
+			if bool(mark.get_meta("solid", false)):
+				mark.draw_rect(Rect2(Vector2.ONE, mark.size - Vector2(2, 2)), mark_color, false, 2.0)
+			else:
+				DRAG_SURFACE._draw_dashed_rect(mark, mark_color, 2.0))
 	mark.set_meta("mark_color", color)
+	mark.set_meta("solid", solid)
+	if solid and mark.get_node_or_null("Check") == null:
+		# Eingerastet: durchgezogener Rand und ein Haken (unterscheidbar vom gestrichelten "passt hierher").
+		var check := UiShellIcons.icon_rect("haken", 16, color)
+		check.name = "Check"
+		mark.add_child(check)
+		check.position = Vector2(maxf(seat.size.x - 22.0, 0.0), 6.0)
 	mark.position = Vector2.ZERO
 	mark.size = seat.size
 	mark.queue_redraw()
@@ -356,7 +420,7 @@ func _snap_in(seat: Control) -> void:
 	UiMotion.settle(seat)
 	# Der Amber-Rand verblasst beim Einrasten (reduziert: gar nicht erst gezeigt).
 	if not UiMotion.is_reduced():
-		var mark: Control = _set_mark(seat, true)
+		var mark: Control = _set_mark(seat, true, UiTokens.AMBER, true)
 		if mark != null:
 			var fade: Tween = mark.create_tween()
 			fade.tween_property(mark, "modulate:a", 0.0, UiTokens.T_300 * 2.0).from(1.0)
@@ -526,7 +590,12 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 	var text := _compact_label(occupant if filled else "Passagier", UiTokens.FONT_14, CREAM if filled else MUTED)
 	text.name = "SeatName"
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	text_box.add_child(text)
+	var name_row := HBoxContainer.new()
+	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_row.add_theme_constant_override("separation", 4)
+	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_row.add_child(text)
+	text_box.add_child(name_row)
 	var status_text: String = String(unit.get("status", ""))
 	if filled and not unit.is_empty() and status_text.is_empty():
 		status_text = "An Bord" if bool(entry.aboard) else "Nicht an Bord"
@@ -549,21 +618,34 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 		clear.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		clear.offset_left = -28.0
 		clear.offset_bottom = 28.0
+		_hover_only(clear, slot)
 	if filled and team_color.a > 0.0:
-		# Die Truppfarbe bleibt als Merker (team_color); gezeigt wird ein ruhiger Teal-Punkt mit Tooltip "Trupp".
+		# Die Truppfarbe bleibt als Merker (team_color); gezeigt wird ein 8-px-Teal-Punkt rechts neben dem Namen (nur bei Trupp).
 		var stripe := ColorRect.new()
 		stripe.name = "TeamStripe"
 		stripe.color = CYAN
 		stripe.custom_minimum_size = Vector2(8, 8)
-		stripe.size = Vector2(8, 8)
-		stripe.position = Vector2(4, 4)
+		stripe.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stripe.tooltip_text = "Trupp"
 		slot.set_meta("team_id", team_id)
 		slot.set_meta("team_color", team_color)
 		stripe.set_meta("team_color", team_color)
-		corner.add_child(stripe)
+		name_row.add_child(stripe)
 	slot.set_meta("guide_short", true)
 	return slot
+
+## Das Schliessen-Zeichen eines Platzes ist nur beim Ueberfahren des Platzes sichtbar (Deckkraft 0, sonst 1; der Knopf bleibt sichtbar/klickbar).
+func _hover_only(button: Control, owner_slot: Control) -> void:
+	button.modulate.a = 0.0
+	var on_enter := func() -> void: button.modulate.a = 1.0
+	var hide_if_outside := func() -> void:
+		if not is_instance_valid(owner_slot) or not owner_slot.get_global_rect().has_point(owner_slot.get_global_mouse_position()):
+			button.modulate.a = 0.0
+	owner_slot.mouse_entered.connect(on_enter)
+	button.mouse_entered.connect(on_enter)
+	owner_slot.mouse_exited.connect(hide_if_outside)
+	button.mouse_exited.connect(hide_if_outside)
 
 ## Pilotplatz: Personen aus dem Auswahlkasten (`pilot_validator`) oder von einem Passagierplatz (wird bei Nichteignung gemeldet statt still verworfen).
 func _pilot_payload_ok(payload: Dictionary) -> bool:
@@ -675,6 +757,13 @@ func _update_gunner(craft: Dictionary) -> void:
 	_gunner_label.text = occupant if filled else "Turmschütze"
 	_gunner_label.add_theme_color_override("font_color", CREAM if filled else MUTED)
 	_gunner_hatch.visible = not filled
+	var gunner_units: Array = Array(craft.get("seat_units", []))
+	var gunner_unit: Dictionary = Dictionary(gunner_units[index]) if filled and index < gunner_units.size() and typeof(gunner_units[index]) == TYPE_DICTIONARY else {}
+	_gunner_portrait.visible = filled and not gunner_unit.is_empty()
+	_set_portrait(_gunner_portrait, gunner_unit)
+	var gunner_line: String = _info_line(gunner_unit)
+	_gunner_info.text = gunner_line
+	_gunner_info.visible = filled and not gunner_line.is_empty()
 	_gunner_box.add_theme_stylebox_override("panel", _filled_box() if filled else _empty_box())
 	var aboard: Array = Array(craft.get("payload_aboard", []))
 	var is_aboard: bool = bool(aboard[index]) if index >= 0 and index < aboard.size() else true
@@ -716,12 +805,12 @@ func _box(background: Color, border: Color) -> StyleBoxFlat:
 ## Leerer Platz: ruhige, halbdurchsichtige Flaeche ohne Rand und ohne Schraffur (der Schiffsumriss scheint durch).
 ## Beim Ziehen zeigt ein gestrichelter Amber-Rand (PulseMark), welche Plaetze annehmen.
 func _empty_box() -> StyleBoxFlat:
-	var empty_fill := Color(UiTokens.INK, 0.55)
-	return TACTICAL_UI_THEME.new_box(empty_fill, empty_fill, 0, Vector4(8, 5, 8, 5))
+	# Deckend: keine Umrisslinie laeuft durch den Text der Karte.
+	return TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(8, 5, 8, 5))
 
 ## Besetzter Platz: SURFACE_2 mit TEAL-Rand (eigene Kraft), leicht durchsichtig.
 func _filled_box() -> StyleBoxFlat:
-	return _box(Color(UiTokens.SURFACE_2, 0.9), UiTokens.TEAL)
+	return _box(UiTokens.SURFACE_2, UiTokens.TEAL)
 
 ## Eine Bereitschafts-Lampe: Punkt (bereit = gefuellt GREEN, fehlt = Ring TEXT_MUTED, gesperrt = gefuellt RED mit Kreuz) und Name.
 ## Der Zustand steht auch im Meta "state" und als Tooltip, damit er nicht nur an der Farbe haengt.
@@ -753,7 +842,7 @@ class Lamp extends HBoxContainer:
 		_reason = Label.new()
 		_reason.name = "LampReason"
 		_reason.add_theme_font_size_override("font_size", UiTokens.FONT_14)
-		_reason.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+		_reason.add_theme_color_override("font_color", UiTokens.TEXT)
 		_reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_reason.clip_text = true
 		_reason.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -767,7 +856,7 @@ class Lamp extends HBoxContainer:
 		set_meta("state", new_state)
 		tooltip_text = tip
 		_reason.text = reason
-		_reason.add_theme_color_override("font_color", UiTokens.TEXT if new_state == "blocked" else UiTokens.TEXT_MUTED)
+		_reason.add_theme_color_override("font_color", UiTokens.TEXT)
 		_dot.queue_redraw()
 	func _draw_dot() -> void:
 		var center: Vector2 = _dot.size * 0.5
@@ -775,11 +864,14 @@ class Lamp extends HBoxContainer:
 			"ready":
 				_dot.draw_circle(center, 6.0, UiTokens.GREEN)
 			"blocked":
-				_dot.draw_circle(center, 7.0, UiTokens.RED)
-				_dot.draw_line(center + Vector2(-3, -3), center + Vector2(3, 3), UiTokens.INK, 2.0)
-				_dot.draw_line(center + Vector2(-3, 3), center + Vector2(3, -3), UiTokens.INK, 2.0)
+				# Rotes Kreuz im 16-px-Kreis
+				_dot.draw_circle(center, 8.0, UiTokens.RED)
+				_dot.draw_line(center + Vector2(-3.5, -3.5), center + Vector2(3.5, 3.5), UiTokens.INK, 2.0)
+				_dot.draw_line(center + Vector2(-3.5, 3.5), center + Vector2(3.5, -3.5), UiTokens.INK, 2.0)
 			_:
-				_dot.draw_arc(center, 5.5, 0.0, TAU, 24, UiTokens.TEXT_MUTED, 2.0)
+				# Fehlt etwas: gefuellter TEXT_MUTED-Punkt mit Ring
+				_dot.draw_circle(center, 3.5, UiTokens.TEXT_MUTED)
+				_dot.draw_arc(center, 6.5, 0.0, TAU, 24, UiTokens.TEXT_MUTED, 1.5)
 
 ## Karteninhalt eines Platzes. `waiting` = zugewiesen, aber noch nicht an Bord: ausgegraut und sanft pulsierend
 ## (Deckkraft WAIT_ALPHA_LOW <-> WAIT_ALPHA_HIGH, rund 1 s je Zyklus). Sonst Vollfarbe ohne Blinken.

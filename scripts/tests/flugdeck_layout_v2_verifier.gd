@@ -313,7 +313,8 @@ func _run() -> void:
 	screen.request_operation("navigate", {"mode": "mission"})
 	var presenter: Node = screen.get("_operations_presenter")
 	# O8 Korrekturrunde 1: Spalte Trupps schmal (eine Karte je Trupp braucht wenig Platz): 260 statt 330 bzw. 230 statt 280.
-	var specs := {Vector2i(1920, 1080): [400, 240, 260, 250], Vector2i(1280, 720): [340, 200, 230, 220]}
+	# O8 Korrekturrunde 2: die Spalte "Flugdeck" ist ins Schiffsdetail eingegangen (Schiff 440 | Trupps 260 | Personal 250, bei 1280: 380 | 230 | 220).
+	var specs := {Vector2i(1920, 1080): [440, 260, 250], Vector2i(1280, 720): [380, 230, 220]}
 	for resolution in specs:
 		root.size = resolution
 		(screen as Control).set_deferred("size", Vector2(resolution))
@@ -324,7 +325,8 @@ func _run() -> void:
 		for i in 4: await process_frame
 		var tag := "%s" % resolution
 		var columns: Dictionary = presenter.get("_columns")
-		var order: Array = ["equipment", "flight", "squad", "roster"]
+		var order: Array = ["equipment", "squad", "roster"]
+		check(not (columns["flight"] as Control).visible and presenter.find_child("StartMission", true, false) != null and presenter.find_child("ShipDetail", true, false).is_ancestor_of(presenter.find_child("StartMission", true, false)) and presenter.find_child("ShipDetail", true, false).is_ancestor_of(presenter.find_child("CraftSelector", true, false)), "Spalte Flugdeck leer und ausgeblendet; Schiffswahl und Abheben liegen im Schiffsdetail %s" % tag)
 		var spec: Array = specs[resolution]
 		var previous_end := -1.0
 		var in_order := true
@@ -340,7 +342,7 @@ func _run() -> void:
 					if (node as Control).get_combined_minimum_size().x > float(spec[index]) - 30.0: print("MINWIDE ", node.get_path(), " ", (node as Control).get_combined_minimum_size())
 			check(rect.size.x <= float(spec[index]) + 1.0, "column %s width <= %d %s" % [order[index], spec[index], tag])
 			if resolution.x == 1920: check(absf(rect.size.x - float(spec[index])) <= 1.0, "column %s width is %d at 1920" % [order[index], spec[index]])
-		check(in_order, "columns run equipment, flight, squad (Trupps), roster (Personal) from the left %s" % tag)
+		check(in_order, "columns run equipment (Schiff), squad (Trupps), roster (Personal) from the left %s" % tag)
 		var workspace: Control = presenter.get("_workspace")
 		print("WORKSPACE %s=%s flow=%s" % [tag, workspace.size, (flow as Control).size if flow is Control else "-"])
 		check(columns.roster.get_global_rect().end.x <= workspace.get_global_rect().end.x + 1.0, "columns fit the workspace %s" % tag)
@@ -355,12 +357,13 @@ func _run() -> void:
 			check(preview.position.x >= columns.roster.position.x + columns.roster.size.x - 1.0, "preview right of the lists %s" % tag)
 		else:
 			check(preview.size.x == 0.0 and not stage.visible, "preview hidden when narrow %s" % tag)
-		var flight: Control = columns.flight
+		var flight: Control = presenter.find_child("ShipDetail", true, false)  # O8: die Knoepfe liegen im Schiffsdetail
 		for button_name in ["BoardFireteam", "UnboardFireteam", "StartMission"]:
 			var button: Button = presenter.find_child(button_name, true, false)
 			check(button != null, "button %s exists %s" % [button_name, tag])
 			if button == null: continue
-			check(button.size.x <= 200.0 and button.size.y <= (56.0 if button_name == "StartMission" else 40.0), "button %s is small %s" % [button_name, tag])
+			# Abheben ist jetzt der breite Hauptknopf unter den Lampen (hoechstens 56 hoch); die anderen bleiben kleine Knoepfe.
+			check((button_name == "StartMission" or button.size.x <= 200.0) and button.size.y <= (56.0 if button_name == "StartMission" else 40.0), "button %s is small %s" % [button_name, tag])
 			check(button.mouse_filter != Control.MOUSE_FILTER_IGNORE and button.pressed.get_connections().size() > 0, "button %s clickable %s" % [button_name, tag])
 			if button.is_visible_in_tree():
 				check(flight.get_global_rect().grow(1).encloses(button.get_global_rect()), "button %s inside flight column %s" % [button_name, tag])

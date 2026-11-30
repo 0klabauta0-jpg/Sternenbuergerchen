@@ -108,6 +108,8 @@ var _equipment_palette_key: String = "armor"
 var _team_selector: OptionButton
 var _team_title: Label
 var _team_note: Label
+var _squad_add_row: Control
+var _team_new_row: Control
 var _focused_portrait: TextureRect
 var _focused_name: Label
 var _focused_role: Label
@@ -1017,9 +1019,17 @@ func _build_squad() -> void:
 	content.add_child(_team_note)
 	var row := HBoxContainer.new()
 	content.add_child(row)
+	_squad_add_row = row
 	var add: Button = _button("Neuer Trupp", false)
 	row.add_child(add)
 	add.pressed.connect(func(): _act("add_fireteam"))
+	# O8: im Flugdeck steht "Neuer Trupp" direkt unter der Truppliste (letzte Zeile in der Liste), nicht am Spaltenende.
+	_team_new_row = HBoxContainer.new()
+	_team_new_row.name = "NewTeamInList"
+	var add_in_list: Button = _button("Neuer Trupp", false)
+	_team_new_row.add_child(add_in_list)
+	add_in_list.pressed.connect(func(): _act("add_fireteam"))
+	_team_rows_host.add_child(_team_new_row)
 	_squad_craft_selector=_option(content,"SquadCraftSelector")
 	_squad_craft_selector.item_selected.connect(func(index:int): _act("craft",{"craft_id":String(_squad_craft_selector.get_item_metadata(index))}))
 	_squad_craft_image=_portrait(Vector2(180,110))
@@ -1279,6 +1289,18 @@ func _build_flightdeck() -> void:
 	_launch_reason = _label("Abflugbereitschaft wird geprüft …", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
 	_launch_reason.name = "LaunchReadiness"
 	content.add_child(_launch_reason)
+	# O8 Korrekturrunde 2: Schiffswahl (Kopf), Kraefte, Knoepfe und Abflug-Grund gehoeren zum Schiff: die Knoten (Namen bleiben) wandern
+	# ins Schiffsdetail; die Spalte "Flugdeck" bleibt leer und wird im Flugdeck nicht mehr angezeigt.
+	selection.reparent(_ship_detail.header_host, false)
+	status.reparent(_ship_detail.actions_host, false)
+	_mission_name.reparent(_ship_detail.actions_host, false)
+	_mission_selector.reparent(_ship_detail.actions_host, false)
+	# Abheben (Hauptknopf), sein Grund und die Trupp-Knoepfe stehen gleich unter den Lampen, nicht erst unter dem Deck:
+	# so liegen sie im sichtbaren Teil der Spalte (Hinweispfeile zeigen auf sie) und muessen nicht erst gescrollt werden.
+	_start.reparent(_ship_detail.primary_host, false)
+	_launch_reason.reparent(_ship_detail.primary_host, false)
+	_flight_actions.reparent(_ship_detail.primary_host, false)
+	_ship_strip.visible = false  # die Schiffskarten ersetzt das Auswahlfeld im Kopf des Schiffsdetails (Knoten bleiben)
 	_build_reference_stage()
 
 
@@ -1915,6 +1937,8 @@ func _update_team_rows(teams: Array) -> void:
 		if not live.has(id):
 			(_team_rows[id] as Control).queue_free()
 			_team_rows.erase(id)
+	if _team_new_row != null:
+		_team_rows_host.move_child(_team_new_row, -1)
 
 
 ## Mitgliederzeilen `TeamMember_<unit_id>` einer Trupp-Karte: je Mitglied ziehbar (Person-Zieh-Daten, Herkunft "team");
@@ -2398,21 +2422,21 @@ func _page_column_rects(mode: String, available: Vector2) -> Dictionary:
 	elif mode in ["base", "jobs", "map", "services"]:
 		pass
 	elif mode == "mission":
-		# Flugdeck v2, von links: Schiffsdetail, Schiffsleiste, Liste Trupps, Liste Personal (Vorschau rechts neben dem Streifen).
+		# O8 Korrekturrunde 2, von links: Schiff (Schiffsdetail mit Schiffswahl, Kraeften und Knoepfen), Liste Trupps, Liste Personal
+		# (Vorschau rechts daneben). Die Spalte "flight" ist leer und bekommt kein Rechteck mehr: ihre Knoten sind ins Schiffsdetail umgehaengt.
 		var large: bool = available.x >= 1500.0
-		# O8: die Spalte Trupps ist schmal (wenig Inhalt: eine Karte je Trupp); der Platz geht an die Vorschau rechts.
-		var widths: Array = [400.0, 240.0, 260.0, 250.0] if large else [340.0, 200.0, 230.0, 220.0]
+		var widths: Array = [440.0, 260.0, 250.0] if large else [380.0, 230.0, 220.0]
 		var column_gap: float = 8.0
 		var total: float = 0.0
 		for width in widths:
 			total += float(width)
-		var room: float = maxf(available.x - column_gap * 3.0, 0.0)
+		var room: float = maxf(available.x - column_gap * 2.0, 0.0)
 		if total > room:
 			for index in widths.size():
 				widths[index] = float(widths[index]) * room / total
 		var cursor: float = 0.0
-		for index in 4:
-			rects[["equipment", "flight", "squad", "roster"][index]] = Rect2(cursor, 0, float(widths[index]), available.y)
+		for index in 3:
+			rects[["equipment", "squad", "roster"][index]] = Rect2(cursor, 0, float(widths[index]), available.y)
 			cursor += float(widths[index]) + column_gap
 	return rects
 
@@ -2426,6 +2450,8 @@ func _apply_column_rects(rects: Dictionary, scene_rect: Rect2, available: Vector
 	_ship_detail.get_parent().visible = flight_view
 	_slots_scroll.visible = not flight_view
 	_team_list_scroll.visible = flight_view
+	_squad_add_row.visible = not flight_view
+	_team_new_row.visible = flight_view
 	# Flugdeck: jeder Trupp ist eine Karte, Auswahlliste und Kopfzeile bleiben als Knoten, sind aber unsichtbar.
 	_team_selector.visible = not flight_view
 	_team_drag_source.visible = not flight_view

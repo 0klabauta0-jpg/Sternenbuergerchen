@@ -25,14 +25,15 @@ func _run()->void:
 		var base:Node=presenter.get("_base")
 		check(base.is_visible_in_tree() and base.get("_pad_preview"),"direct flightdeck entry shows actual pad %s"%resolution)
 		check(base.get("_viewport").render_target_update_mode==SubViewport.UPDATE_WHEN_VISIBLE,"outer pad compositor stays live for inner dirty-render completion")
-		var footer:Control=presenter.get("_columns").flight
+		# O8 Korrekturrunde 2: Knoepfe und Abflug-Grund stehen im Schiffsdetail (die Spalte "Flugdeck" ist leer); "Abheben" liegt als Hauptaktion ueber "Trupp einsteigen".
+		var footer:Control=presenter.find_child("ShipDetail", true, false)
 		var pilot:Control=presenter.get("_pilot_selector")
 		var board:Control=presenter.get("_board")
 		var start:Control=presenter.get("_start")
 		var craft:Control=presenter.get("_craft_selector")
 		var pad:Control=presenter.get("_pad_selector")
 		check(pilot.size.x<=220,"pilot choice bounded and compact %s"%resolution)
-		check(absf(board.global_position.x-start.global_position.x)<2 and board.global_position.y<start.global_position.y,"boarding above launch in one compact column %s"%resolution)
+		check(absf(board.global_position.x-start.global_position.x)<2 and start.global_position.y<board.global_position.y,"launch (main action) above boarding in one column %s"%resolution)
 		check(craft.global_position.x>pad.global_position.x,"ship dropdown to right of pad dropdown")
 		check(footer.get_global_rect().grow(1).encloses(start.get_global_rect()),"launch stays inside compact footer %s"%resolution)
 		check(footer.get_global_rect().grow(1).encloses(presenter.get("_launch_reason").get_global_rect()),"readiness reason stays inside footer %s"%resolution)

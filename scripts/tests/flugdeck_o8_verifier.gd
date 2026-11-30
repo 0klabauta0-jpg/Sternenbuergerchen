@@ -74,12 +74,30 @@ func _layout(presenter: Node, tag: String) -> void:
 	var deck_rect: Rect2 = deck.get_global_rect()
 	check(outline.get_global_rect().size.is_equal_approx(deck_rect.size), "Umriss fuellt das ganze Deck " + tag)
 	var contour: TextureRect = detail.find_child("ShipContour", true, false) as TextureRect
-	check(contour != null and contour.texture != null and contour.visible and contour.self_modulate.is_equal_approx(UiTokens.TEXT_MUTED), "Kontur in TEXT_MUTED liegt ueber der Fuellung " + tag)
-	check(outline.self_modulate.is_equal_approx(Color(UiTokens.LINE, 0.35)), "Fuellung LINE mit Deckkraft 0,35 " + tag)
-	# Das Rechteck des Umrisses selbst (Bild mit Seitenverhaeltnis in der Mitte des Decks).
+	check(contour != null and contour.texture != null and contour.visible and contour.self_modulate.is_equal_approx(Color(UiTokens.TEXT_MUTED, 0.5)), "Kontur 1 px in TEXT_MUTED (0,5) liegt ueber der Fuellung " + tag)
+	check(outline.self_modulate.is_equal_approx(Color(UiTokens.LINE, 0.25)), "Fuellung LINE mit Deckkraft 0,25 " + tag)
+	# Das Rechteck des Umrisses selbst: Bild mit Seitenverhaeltnis eingepasst, zentriert im Deck.
 	var texture_size: Vector2 = outline.texture.get_size()
-	check(outline.stretch_mode == TextureRect.STRETCH_SCALE and texture_size.x > 0.0, "Umriss ist auf das Deck gedehnt " + tag)
-	var hull: Rect2 = outline.get_global_rect()
+	check(outline.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED and texture_size.x > 0.0, "Umriss behaelt das Seitenverhaeltnis " + tag)
+	var fit: float = minf(deck_rect.size.x / texture_size.x, deck_rect.size.y / texture_size.y)
+	var hull := Rect2(deck_rect.get_center() - texture_size * fit * 0.5, texture_size * fit)
+	check(hull.size.x >= deck_rect.size.x - 1.5, "Umriss fuellt die Deckbreite (so gross wie das Deck zulaesst) %s: %s von %s" % [tag, hull.size.x, deck_rect.size.x])
+	# Karten deckend: keine Linie laeuft durch Kartentext.
+	var opaque := true
+	var all_seats: Array = detail.find_children("TroopSlot_*", "", true, false)
+	all_seats.append(detail.find_child("PilotSlot", true, false))
+	all_seats.append(detail.find_child("GunnerSlot", true, false))
+	for seat_node: Node in all_seats:
+		var seat_box := (seat_node as Control).get_theme_stylebox("panel") as StyleBoxFlat
+		if seat_box == null or seat_box.bg_color.a < 0.999:
+			opaque = false
+	check(opaque, "alle Platzkarten sind deckend (kein Umriss unter dem Text) " + tag)
+	var gunner_card: Control = detail.find_child("GunnerSlot", true, false) as Control
+	check(gunner_card.find_child("GunnerPortrait", true, false) != null and gunner_card.find_child("GunnerInfo", true, false) != null, "Turmschuetze ist eine Karte mit Portraet, Name und Rolle " + tag)
+	check(detail.is_ancestor_of(presenter.find_child("CraftSelector", true, false)) and detail.is_ancestor_of(presenter.find_child("PadSelector", true, false)) and detail.is_ancestor_of(presenter.find_child("StartMission", true, false)), "Schiffswahl, Flugdeckwahl und Abheben liegen im Schiffsdetail " + tag)
+	var header: Control = detail.find_child("ShipHeader", true, false) as Control
+	var name_node: Control = detail.find_child("CraftName", true, false) as Control
+	check(header.get_index() < name_node.get_index() and name_node.get_index() < deck.get_index() and deck.get_index() < detail.find_child("ShipActions", true, false).get_index(), "Reihenfolge im Schiff: Kopf, Name, Lampen, Deck, Knoepfe " + tag)
 	var seats: Array = [detail.find_child("PilotSlot", true, false)]
 	if (detail.find_child("GunnerSlot", true, false) as Control).visible:
 		seats.append(detail.find_child("GunnerSlot", true, false))
@@ -87,7 +105,8 @@ func _layout(presenter: Node, tag: String) -> void:
 	var inside := true
 	for seat: Control in seats:
 		var seat_rect: Rect2 = seat.get_global_rect()
-		if not hull.grow(0.5).encloses(seat_rect):
+		# Seitlich im Umriss; senkrecht im Deck (Nase und Heck des Umrisses reichen bis an den Deckrand).
+		if not Rect2(hull.position.x, deck_rect.position.y, hull.size.x, deck_rect.size.y).grow(0.5).encloses(seat_rect):
 			inside = false
 			print("AUSSERHALB ", seat.name, " ", seat_rect, " Umriss ", hull)
 	check(seats.size() >= 3 and inside, "alle %d Plaetze liegen innerhalb des Umriss-Rechtecks %s" % [seats.size(), tag])
@@ -110,11 +129,17 @@ func _layout(presenter: Node, tag: String) -> void:
 	check(borderless, "%d leere Plaetze ohne Rand %s" % [empties, tag])
 	# Kein Debug-Name im Bild: kein 3D-Schiffsname mit Kennung.
 	var debug_text := false
+	var signs := 0
+	for node: Node in (presenter.get("_base") as Node).find_children("ShipSign", "Sprite3D", true, false):
+		signs += 1
+		if String(node.get_meta("sign_text", "")).contains("dropship_"):
+			debug_text = true
+			print("DEBUGNAME ", node.get_meta("sign_text", ""))
 	for node: Node in (presenter.get("_base") as Node).find_children("*", "Label3D", true, false):
 		if String((node as Label3D).text).contains("dropship_"):
 			debug_text = true
 			print("DEBUGNAME ", (node as Label3D).text)
-	check(not debug_text, "Schiffsname im Bild ohne Kennung " + tag)
+	check(not debug_text and signs >= 1, "Schiffsschild im Bild (%d) ohne Kennung %s" % [signs, tag])
 	var status_node: Label = detail.find_child("CraftStatus", true, false) as Label
 	check(not (presenter.get("_craft_status") as Control).visible and (status_node.text == "Bereit" or status_node.text.begins_with("Nicht bereit: ")), "'Bereit' steht nur im Schiffsdetail: '%s' %s" % [status_node.text, tag])
 	var scroll: Control = presenter.find_child("ShipDetailScroll", true, false) as Control
@@ -344,6 +369,17 @@ func _standalone() -> void:
 	await process_frame
 	var cleo: Control = solo.find_child("TroopSlot_2", true, false) as Control
 	check(cleo.find_child("SeatName", true, false).text == "Cleo" and (cleo.scale.x > 1.001 or UiMotion.is_moving(cleo)), "neu besetzter Platz rastet ein (%s)" % cleo.scale)
+	var snap_mark: Control = cleo.get_node_or_null("PulseMark") as Control
+	check(snap_mark != null and bool(snap_mark.get_meta("solid", false)) and snap_mark.get_node_or_null("Check") != null, "Einrasten: durchgezogener Amber-Rand mit Haken (nicht gestrichelt wie 'passt hierher')")
+	var clear_x: Control = solo.find_child("SeatClear_0", true, false) as Control
+	var seat_0: Control = solo.find_child("TroopSlot_0", true, false) as Control
+	check(clear_x != null and clear_x.modulate.a == 0.0, "Schliessen-Zeichen im Ruhezustand unsichtbar")
+	seat_0.mouse_entered.emit()
+	check(clear_x.modulate.a == 1.0, "Schliessen-Zeichen beim Ueberfahren sichtbar")
+	seat_0.mouse_exited.emit()
+	check(clear_x.modulate.a == 0.0, "Schliessen-Zeichen nach dem Verlassen wieder unsichtbar")
+	var dots := solo.find_children("TeamStripe", "", true, false)
+	check(dots.size() >= 3 and (dots[0] as Control).custom_minimum_size == Vector2(8, 8) and (dots[0] as ColorRect).color.is_equal_approx(UiTokens.TEAL), "Teal-Punkt (8 px) nur bei Trupp-Zugehoerigkeit: %d Punkte" % dots.size())
 	var anna: Control = solo.find_child("TroopSlot_0", true, false) as Control
 	check(anna.scale.is_equal_approx(Vector2.ONE) and not UiMotion.is_moving(anna), "unveraendert besetzter Platz bleibt ruhig")
 	source.queue_free()

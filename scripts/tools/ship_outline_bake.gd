@@ -69,7 +69,7 @@ func _bake(ship: String, path: String) -> bool:
 	_close_gaps(image)
 	var target: String = ProjectSettings.globalize_path("%s/%s.png" % [OUT_DIR, ship])
 	var saved: int = image.save_png(target)
-	# Kontur: der Rand der Flaeche (2 Pixel breit), getrennt abgelegt, damit Fuellung und Strich getrennte Farben bekommen.
+	# Kontur: der Rand der Flaeche (1 Pixel breit), getrennt abgelegt, damit Fuellung und Strich getrennte Farben bekommen.
 	var contour := Image.create(width, height, false, Image.FORMAT_RGBA8)
 	contour.fill(Color(1, 1, 1, 0))
 	for y in height:
@@ -77,8 +77,8 @@ func _bake(ship: String, path: String) -> bool:
 			if image.get_pixel(x, y).a < 0.5:
 				continue
 			var edge := false
-			for dy in range(-2, 3):
-				for dx in range(-2, 3):
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
 					var nx: int = x + dx
 					var ny: int = y + dy
 					if nx < 0 or ny < 0 or nx >= width or ny >= height or image.get_pixel(nx, ny).a < 0.5:
