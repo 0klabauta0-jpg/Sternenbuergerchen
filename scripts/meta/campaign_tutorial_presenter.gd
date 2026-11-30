@@ -468,6 +468,10 @@ func _show_compact_help() -> void:
 func _show_help(pinned: bool) -> void:
 	if not visible or _hints_hidden or _help_id.is_empty():
 		return
+	# Rahmen: ohne sichtbare Auftragskarte (z. B. breiter Streifen Personal/Trupp/Flugdeck offen) erscheint der Erklaerkasten
+	# nicht von selbst, nur auf ausdruecklichen Wunsch ("Hilfe zeigen"); er soll keine Leiste und keinen Streifen verdecken.
+	if not pinned and _in_shell() and not (_shell_ops.call("get_campaign_step_rect") as Rect2).has_area():
+		return
 	var payload: Dictionary = _service.request_help(_help_id, HELP_SERVICE.DEFAULT_COMPACT_DELAY_SECONDS, pinned)
 	if String(payload.get("level", "none")) == "none":
 		_dismiss_popup()
@@ -659,6 +663,11 @@ func _place_popup_host() -> void:
 			_popup_host.size = window_size
 			return
 	# A cramped view keeps the help in the left reading column with scrolling.
+	# Im Rahmen liegt links die Leiste: dann rechts am Rand unter der Kopfzeile.
+	if _shell_ops != null and is_instance_valid(_shell_ops):
+		_popup_host.position = Vector2(maxf(viewport_size.x - window_size.x - 16.0, 64.0), 48.0)
+		_popup_host.size = window_size
+		return
 	_popup_host.position = Vector2(16, preferred_y)
 	_popup_host.size = window_size
 
