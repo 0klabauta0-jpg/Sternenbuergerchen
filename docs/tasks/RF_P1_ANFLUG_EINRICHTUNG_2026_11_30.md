@@ -122,4 +122,4 @@ Ohne A/B (getrennte Läufe, unterschiedliche Last): vorher 19:10 9 250 / 5 961 /
 ### Pflichtnachweis P1b
 | Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlässt den Missionscontroller? | Verbleibender Zugriff | Nachweis |
 |---|---|---|---|---|---|
-| P1b (Commit siehe Rückgabe) | Ankunft nach Anflug → Live-Ansicht übernimmt Rechenergebnisse der Vorbereitung (reine Darstellungsdaten) | `TerrainMap3DView` (Vorbereitung) → `TerrainChunkResourceCache` (Übergabe) → `TerrainMap3DView` (Mission) | keiner – der Fix betrifft Geländeansicht/Anflugvorbereitung | `MissionSetup` reicht den Zwischenspeicher wie bisher an die Ansicht | Prüfer 26/0 (Bitgleichheit), A/B-Messung Ankunftsbild |
+| P1b `07bd7e70f` (Proben `f04933c7e`) | Ankunft nach Anflug → Live-Ansicht übernimmt Rechenergebnisse der Vorbereitung (reine Darstellungsdaten) | `TerrainMap3DView` (Vorbereitung) → `TerrainChunkResourceCache` (Übergabe) → `TerrainMap3DView` (Mission) | keiner – der Fix betrifft Geländeansicht/Anflugvorbereitung | `MissionSetup` reicht den Zwischenspeicher wie bisher an die Ansicht | Prüfer 26/0 (Bitgleichheit), A/B-Messung Ankunftsbild |
