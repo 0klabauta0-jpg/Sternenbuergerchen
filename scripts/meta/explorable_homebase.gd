@@ -894,7 +894,7 @@ func _update_craft_projection() -> void:
 				if String(identity.get("asset_id",""))=="cutlass_01" or String(identity.get("model_id","")).contains("cutlass") or model_path.to_lower().contains("cutlass"):
 					var exhaust: Node3D=FLIGHT_VISUAL_SCRIPT.new(); exhaust.name="ReadOnlyFlightVisual"; model.add_child(exhaust); exhaust.configure_cutlass_ref03()
 		var label := Label3D.new()
-		label.text = SHIP_VISUALS.get_ui_display_name(craft) + " · " + craft_id
+		label.text = SHIP_VISUALS.get_ui_display_name(craft)  # O8: Anzeigename ohne technische Kennung
 		label.font_size = 38
 		label.pixel_size = 0.005
 		label.position = Vector3(0.0, 1.65, 0.0)

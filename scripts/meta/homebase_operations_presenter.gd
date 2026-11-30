@@ -1231,13 +1231,16 @@ func _build_flightdeck() -> void:
 	_ship_detail.fireteam_dropped.connect(func(team_id: String): _act("board", {"fireteam_id": team_id, "craft_id": _craft_id}))
 	_ship_detail.person_dropped.connect(_board_person)
 	_ship_detail.find_child("PilotSlot", true, false).call("forward_drag_from", _pilot_selector)
-	_pilot_status = _label("Nicht an Bord", 14, UiTokens.AMBER)
+	_pilot_status = _label("Nicht an Bord", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
+	_pilot_status.visible = false  # O8: Pilot-Zustand steht schon in der Pilotkarte (Rolle · Status); Knoten bleibt fuer Pruefer
 	pilot.add_child(_pilot_status)
 	var status := VBoxContainer.new()
 	status.name = "FlightdeckReadiness"
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_child(status)
 	_craft_status = _label("Kein Schiff verfügbar", 16, THEME.status_color("neutral"))
+	# O8: "Bereit" steht nur im Schiffsdetail (aus den drei Lampen); der Knoten bleibt fuer Pruefer.
+	_craft_status.visible = false
 	status.add_child(_craft_status)
 	_payload_label = _label("", 14, CREAM)
 	status.add_child(_payload_label)
@@ -1273,7 +1276,7 @@ func _build_flightdeck() -> void:
 		button.add_theme_font_size_override("font_size", DENSITY.nav_font)
 		button.clip_text = true
 	_start.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # volle Spaltenbreite, damit der Text ganz lesbar ist
-	_launch_reason = _label("Abflugbereitschaft wird geprüft …", 13, UiTokens.AMBER)
+	_launch_reason = _label("Abflugbereitschaft wird geprüft …", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
 	_launch_reason.name = "LaunchReadiness"
 	content.add_child(_launch_reason)
 	_build_reference_stage()
@@ -1840,7 +1843,7 @@ func _update_team_rows(teams: Array) -> void:
 			card_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			card_box.add_theme_constant_override("separation", 2)
 			row.add_child(card_box)
-			var card_title := _label("", 15, CREAM)
+			var card_title := _label("", UiTokens.FONT_16, CREAM)
 			card_title.name = "TeamTitle"
 			card_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 			card_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1939,13 +1942,15 @@ func _sync_team_members(host: VBoxContainer, members: Array, leader_id: String, 
 		panel.set("drag_payload", {"type": "homebase_unit_card", "unit_id": unit_id, "source_context": "team", "label": String(member.get("name", ""))})
 		panel.mouse_default_cursor_shape = Control.CURSOR_DRAG
 		panel.tooltip_text = "%s · auf die Spalte Personal ziehen, um aus dem Trupp zu lösen" % String(member.get("name", ""))
-		panel.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_3, UiTokens.LINE))
+		# O8: Mitglied ohne eigenen Rahmen in der Trupp-Karte (Flaeche SURFACE_3, Rand in gleicher Farbe): keine Leiste in der Karte.
+		var member_fill := Color(UiTokens.INK, 0.0)
+		panel.add_theme_stylebox_override("panel", _card_style(member_fill, member_fill))
 		var line := HBoxContainer.new()
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_theme_constant_override("separation", 6)
 		panel.add_child(line)
 		if unit_id == leader_id:
-			var star := _label("Leiter", 13, MUTED)
+			var star := _label("Leiter", UiTokens.FONT_14, MUTED)
 			star.autowrap_mode = TextServer.AUTOWRAP_OFF
 			star.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			line.add_child(star)
@@ -1958,7 +1963,7 @@ func _sync_team_members(host: VBoxContainer, members: Array, leader_id: String, 
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(name_label)
-		var role_label := _label(String(member.get("role", "")), 12, MUTED)
+		var role_label := _label(String(member.get("role", "")), UiTokens.FONT_14, MUTED)
 		role_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		role_label.clip_text = true
 		role_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1999,7 +2004,7 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 	_set_options(_pilot_selector, Array(craft.get("pilot_options", [])), String(craft.get("pilot_id", "")))
 	_pilot_selector.disabled = bool(craft.get("busy", false)) or craft.is_empty()
 	_pilot_status.text = "An Bord" if bool(craft.get("pilot_aboard", false)) else "Nicht an Bord"
-	_pilot_status.add_theme_color_override("font_color", UiTokens.GREEN if bool(craft.get("pilot_aboard", false)) else UiTokens.AMBER)
+	_pilot_status.add_theme_color_override("font_color", UiTokens.GREEN if bool(craft.get("pilot_aboard", false)) else UiTokens.TEXT_MUTED)
 	_set_texture(_craft_image, String(craft.get("texture_path", "")))
 	_stage_name.text = String(craft.get("name", "Heimatbasis"))
 	_craft_status.text = String(craft.get("status", "Kein Schiff verfügbar"))
@@ -2023,7 +2028,7 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 		elif not _start.disabled:
 			launch_message = "Bereit zum Abheben in den Mondorbit."
 	_launch_reason.text = launch_message
-	_launch_reason.add_theme_color_override("font_color", UiTokens.AMBER if _start.disabled else UiTokens.GREEN)
+	_launch_reason.add_theme_color_override("font_color", UiTokens.TEXT_MUTED if _start.disabled else UiTokens.GREEN)
 	_start.tooltip_text = launch_message
 	_start.text = "Abheben\nMondorbit" if space_route else "Einsatz starten"
 	# A location catalogue also exists in ordinary Skirmish. Only the active
@@ -2072,45 +2077,57 @@ func _flight_lamps(craft: Dictionary, singleplayer: Dictionary, start_enabled: b
 	var capacity: float = float(supply.get("fuel_capacity", 0.0))
 	var fuel_state: String = "missing"
 	var fuel_tip: String = "Spritstand nicht gemeldet"
+	var fuel_reason: String = "unbekannt"
 	if fuel_values.has(_craft_id):
 		var fuel: float = float(fuel_values[_craft_id])
 		var amount: String = "%d / %d" % [roundi(fuel), roundi(capacity)]
 		if fuel <= 0.001:
 			fuel_state = "blocked"
 			fuel_tip = "Tank leer"
+			fuel_reason = "leer"
 		elif capacity > 0.0 and fuel < capacity - 0.001:
 			fuel_tip = "Tank nicht voll: %s" % amount
+			fuel_reason = amount
 		else:
 			fuel_state = "ready"
 			fuel_tip = "Tank voll: %s" % amount
-	lamps.append({"id": "fuel", "state": fuel_state, "tip": "Sprit: " + fuel_tip})
+			fuel_reason = "Bereit"
+	lamps.append({"id": "fuel", "state": fuel_state, "reason": fuel_reason, "tip": "Sprit: " + fuel_tip})
 	var crew_state: String = "ready"
 	var crew_tip: String = "Pilot und Trupp an Bord"
+	var crew_reason: String = "Bereit"
 	var passengers: int = int(craft.get("passenger_count", 0))
 	var aboard: int = int(craft.get("aboard_count", 0))
 	if busy:
 		crew_state = "blocked"
 		crew_tip = "Schiff ist unterwegs"
+		crew_reason = "unterwegs"
 	elif String(craft.get("pilot_id", "")).is_empty():
 		crew_state = "missing"
 		crew_tip = "Pilot fehlt"
+		crew_reason = "Pilot fehlt"
 	elif not bool(craft.get("pilot_aboard", false)):
 		crew_state = "missing"
 		crew_tip = "Pilot noch nicht an Bord"
+		crew_reason = "Pilot nicht an Bord"
 	elif bool(craft.get("has_payload", false)) and aboard < passengers:
 		crew_state = "missing"
 		crew_tip = "%d von %d an Bord" % [aboard, passengers]
+		crew_reason = "%d von %d" % [aboard, passengers]
 	elif not bool(craft.get("has_payload", false)):
 		crew_tip = "Pilot an Bord, kein Trupp"
-	lamps.append({"id": "crew", "state": crew_state, "tip": "Besatzung: " + crew_tip})
+	lamps.append({"id": "crew", "state": crew_state, "reason": crew_reason, "tip": "Besatzung: " + crew_tip})
 	var launch_state: String = "ready"
 	var launch_tip: String = launch_message
+	var launch_reason_short: String = "Bereit"
 	if busy:
 		launch_state = "blocked"
 		launch_tip = "Schiff ist unterwegs"
+		launch_reason_short = "unterwegs"
 	elif not start_enabled:
 		launch_state = "blocked" if fuel_state == "ready" and crew_state == "ready" else "missing"
-	lamps.append({"id": "launch", "state": launch_state, "tip": "Abflug: " + launch_tip})
+		launch_reason_short = "gesperrt" if launch_state == "blocked" else "wartet"
+	lamps.append({"id": "launch", "state": launch_state, "reason": launch_reason_short, "tip": "Abflug: " + launch_tip})
 	return lamps
 
 
@@ -2178,6 +2195,7 @@ func _update_ship_strip(crafts: Array) -> void:
 			card.add_child(body)
 			var picture := _portrait(Vector2(0, 88))
 			picture.name = "Picture"
+			picture.visible = false  # O8: keine Bildkachel; das Schiff steht im Schiffsdetail und auf dem Bild
 			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			body.add_child(picture)
 			var caption := _label("", 14, CREAM)
@@ -2200,7 +2218,9 @@ func _update_ship_strip(crafts: Array) -> void:
 		item.tooltip_text = "%s · %s" % [String(craft.get("name", id)), String(craft.get("status", ""))]
 		var selected: bool = id == _craft_id
 		if not item.has_meta("selected") or bool(item.get_meta("selected")) != selected:
-			item.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_2, UiTokens.AMBER if selected else UiTokens.LINE))
+			# O8: Schiffswahl als schlichte Liste ohne Kachel im Rahmen: das gewaehlte Schiff liegt auf SURFACE_3, die anderen ohne Flaeche.
+			var card_fill: Color = UiTokens.SURFACE_3 if selected else Color(UiTokens.INK, 0.0)
+			item.add_theme_stylebox_override("panel", _card_style(card_fill, card_fill))
 			item.set_meta("selected", selected)
 	for id in _ship_cards.keys():
 		if not live.has(id):
@@ -2380,7 +2400,8 @@ func _page_column_rects(mode: String, available: Vector2) -> Dictionary:
 	elif mode == "mission":
 		# Flugdeck v2, von links: Schiffsdetail, Schiffsleiste, Liste Trupps, Liste Personal (Vorschau rechts neben dem Streifen).
 		var large: bool = available.x >= 1500.0
-		var widths: Array = [400.0, 240.0, 330.0, 250.0] if large else [340.0, 200.0, 280.0, 220.0]
+		# O8: die Spalte Trupps ist schmal (wenig Inhalt: eine Karte je Trupp); der Platz geht an die Vorschau rechts.
+		var widths: Array = [400.0, 240.0, 260.0, 250.0] if large else [340.0, 200.0, 230.0, 220.0]
 		var column_gap: float = 8.0
 		var total: float = 0.0
 		for width in widths:

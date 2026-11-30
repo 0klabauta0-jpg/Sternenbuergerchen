@@ -225,7 +225,8 @@ func _seat_cards(solo: Node, dropped: Array, presenter: Node) -> void:
 	cleo = solo.find_child("TroopSlot_2", true, false)
 	var stripes: Array = []
 	for slot in [anna, ben, cleo]: stripes.append(slot.find_child("TeamStripe", true, false))
-	check(not stripes.has(null) and (stripes[0] as ColorRect).color == (stripes[1] as ColorRect).color and (stripes[0] as ColorRect).color != (stripes[2] as ColorRect).color, "Plaetze desselben Trupps haben denselben Streifen, anderer Trupp eine andere Farbe")
+	# O8 Korrekturrunde 1: der Streifen ist ein kleiner Teal-Punkt (Amber/Blau-Balken entfallen); die Truppzugehoerigkeit steht im Meta team_color.
+	check(not stripes.has(null) and (stripes[0] as ColorRect).get_meta("team_color") == (stripes[1] as ColorRect).get_meta("team_color") and (stripes[0] as ColorRect).get_meta("team_color") != (stripes[2] as ColorRect).get_meta("team_color"), "Plaetze desselben Trupps haben denselben Merker, anderer Trupp einen anderen (Punkt zeigt Teal)")
 	check(solo.find_child("TroopSlot_3", true, false).find_child("TeamStripe", true, false) == null, "leerer Platz ohne Trupp-Streifen")
 	# Ziehen vom Passagierplatz auf den Pilotplatz.
 	var drag: Dictionary = Dictionary(anna.get("drag_payload"))
@@ -311,7 +312,8 @@ func _run() -> void:
 	var screen: Node = flow.get_node("HomebaseScreen")
 	screen.request_operation("navigate", {"mode": "mission"})
 	var presenter: Node = screen.get("_operations_presenter")
-	var specs := {Vector2i(1920, 1080): [400, 240, 330, 250], Vector2i(1280, 720): [340, 200, 280, 220]}
+	# O8 Korrekturrunde 1: Spalte Trupps schmal (eine Karte je Trupp braucht wenig Platz): 260 statt 330 bzw. 230 statt 280.
+	var specs := {Vector2i(1920, 1080): [400, 240, 260, 250], Vector2i(1280, 720): [340, 200, 230, 220]}
 	for resolution in specs:
 		root.size = resolution
 		(screen as Control).set_deferred("size", Vector2(resolution))

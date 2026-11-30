@@ -69,8 +69,25 @@ func _bake(ship: String, path: String) -> bool:
 	_close_gaps(image)
 	var target: String = ProjectSettings.globalize_path("%s/%s.png" % [OUT_DIR, ship])
 	var saved: int = image.save_png(target)
-	print("OUTLINE_BAKE ", ship, " ", width, "x", height, " Dreiecke ", triangles.size(), " save=", saved)
-	return saved == OK
+	# Kontur: der Rand der Flaeche (2 Pixel breit), getrennt abgelegt, damit Fuellung und Strich getrennte Farben bekommen.
+	var contour := Image.create(width, height, false, Image.FORMAT_RGBA8)
+	contour.fill(Color(1, 1, 1, 0))
+	for y in height:
+		for x in width:
+			if image.get_pixel(x, y).a < 0.5:
+				continue
+			var edge := false
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var nx: int = x + dx
+					var ny: int = y + dy
+					if nx < 0 or ny < 0 or nx >= width or ny >= height or image.get_pixel(nx, ny).a < 0.5:
+						edge = true
+			if edge:
+				contour.set_pixel(x, y, Color(1, 1, 1, 1))
+	var saved_contour: int = contour.save_png(ProjectSettings.globalize_path("%s/%s_kontur.png" % [OUT_DIR, ship]))
+	print("OUTLINE_BAKE ", ship, " ", width, "x", height, " Dreiecke ", triangles.size(), " save=", saved, " kontur=", saved_contour)
+	return saved == OK and saved_contour == OK
 
 
 func _world_of(nodes: Array, index: int) -> Transform3D:

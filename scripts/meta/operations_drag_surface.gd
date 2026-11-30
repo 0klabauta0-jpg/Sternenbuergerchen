@@ -102,10 +102,13 @@ func make_drag_preview() -> Control:
 ## Vorschau an den Zielzustand anpassen: gueltig = AMBER-Rand + Fuehrungslinie zum Ziel, ungueltig = RED-Rand ohne Linie.
 ## Korrektur 4: die Linie endet am naechsten Randpunkt des Ziels (nicht im Fachtext); liegt das Ziel in der linken Bildhaelfte,
 ## steht die Karte links vom Zeiger (sie verdeckt dann weder Figur noch Kopfzeile der Personenkarte).
-static func _update_preview(state: String, target_rect: Rect2) -> void:
+static func _update_preview(state: String, target_rect: Rect2, short_guide: bool = false) -> void:
 	var guide: Control = _preview_guide.get_ref() as Control if _preview_guide != null else null
 	var card: PanelContainer = _preview_card.get_ref() as PanelContainer if _preview_card != null else null
 	var from: Vector2 = _drag_origin.get_center()
+	# O8: Plaetze des Schiffsdetails (guide_short) bekommen nur eine kurze Linie vom Zeiger zum Platzrand statt quer ueber die Seite.
+	if short_guide and card != null and card.get_viewport() != null:
+		from = card.get_viewport().get_mouse_position()
 	if guide != null:
 		guide.visible = state == "valid"
 		guide.set_meta("from", from)
@@ -156,10 +159,17 @@ func _build_card() -> PanelContainer:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(icon)
 	var label := Label.new()
-	label.text = String(drag_payload.get("label", drag_payload.get("unit_id", drag_payload.get("fireteam_id", drag_payload.get("item_id", "")))))
+	label.text = String(drag_payload.get("label", ""))
+	if label.text.is_empty():
+		# Ohne Namen in den Zieh-Daten: der erste sichtbare Text der Quelle (Name der Person), zuletzt die Kennung.
+		label.text = _find_label_text(self)
+	if label.text.is_empty():
+		label.text = String(drag_payload.get("unit_id", drag_payload.get("fireteam_id", drag_payload.get("item_id", ""))))
 	label.add_theme_font_size_override("font_size", UiTokens.FONT_14 if tile else UiTokens.FONT_16)
 	label.add_theme_color_override("font_color", UiTokens.TEXT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Ein Text mit Auslassungspunkten hat die Mindestbreite 0: ohne Dehnen verschwindet der Name neben dem Bild (O8: Zieh-Karte mit Bild UND Name).
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.clip_text = tile
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -205,6 +215,19 @@ func _hide_gap() -> void:
 ## Liegt gerade die Luecke ueber der Quelle? (fuer Pruefer)
 func is_gap_shown() -> bool:
 	return get_node_or_null(GAP_NAME) != null
+
+
+## Erster sichtbarer, nicht leerer Text unterhalb der Quelle (Beschriftung oder Knopftext).
+static func _find_label_text(node: Node) -> String:
+	for child in node.get_children():
+		if child is Label and (child as Control).visible and not (child as Label).text.strip_edges().is_empty():
+			return (child as Label).text.strip_edges()
+		if child is Button and (child as Control).visible and not (child as Button).text.strip_edges().is_empty():
+			return (child as Button).text.strip_edges()
+		var inner: String = _find_label_text(child)
+		if not inner.is_empty():
+			return inner
+	return ""
 
 
 static func _find_texture(node: Node) -> Texture2D:
@@ -279,7 +302,7 @@ func _show_drop_state(ok: bool) -> void:
 	_marked = weakref(self)
 	var state: String = "valid" if ok else "invalid"
 	# Vorschau: gueltig = Fuehrungslinie zum Ziel (unter der Karte) und AMBER, ungueltig = RED-Karte ohne Linie.
-	_update_preview(state, get_global_rect())
+	_update_preview(state, get_global_rect(), bool(get_meta("guide_short", false)))
 	if get_drop_state() == state:
 		return
 	set_meta("drop_state", state)

@@ -254,32 +254,72 @@ func _o8_shots() -> void:
 	# sechs Passagieren und drei gruenen Lampen (Testaufbau, kein Spielzustand; das naechste Auffrischen stellt den echten Stand wieder her).
 	var snapshot: Dictionary = _screen.call("get_operations_snapshot")
 	var full: Dictionary = Dictionary(snapshot.get("selected_craft", {})).duplicate(true)
-	var crew_names: Array = ["Mira Kell", "Jonas Brandt", "Lea Winter", "Karim Aziz", "Nora Falk", "Ben Okafor", "Ida Lund"]
-	var ids: Array = []
-	var teams: Array = []
-	var units: Array = []
-	var aboard: Array = []
-	for i in crew_names.size():
-		ids.append("fx_%d" % i)
-		teams.append("ft_a" if i < 4 else "ft_b")
-		units.append({"status": "An Bord"})
-		aboard.append(true)
-	full["payload_names"] = crew_names
-	full["payload_unit_ids"] = ids
-	full["seat_team_ids"] = teams
-	full["seat_units"] = units
-	full["payload_aboard"] = aboard
-	full["gunner_id"] = "fx_0"
-	full["lamps"] = [{"id": "fuel", "state": "ready", "tip": "Sprit: Tank voll"}, {"id": "crew", "state": "ready", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "ready", "tip": "Abflug: bereit"}]
+	var roster: Array = Array(snapshot.get("roster", []))
+	var lamps_ready: Array = [{"id": "fuel", "state": "ready", "reason": "Bereit", "tip": "Sprit: Tank voll: 60 / 60"}, {"id": "crew", "state": "ready", "reason": "Bereit", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "ready", "reason": "Bereit", "tip": "Abflug: bereit"}]
+	var lamps_blocked: Array = [{"id": "fuel", "state": "missing", "reason": "45 / 60", "tip": "Sprit: Tank nicht voll: 45 / 60"}, {"id": "crew", "state": "ready", "reason": "Bereit", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "blocked", "reason": "gesperrt", "tip": "Abflug: Satellitenauftrag im Mobilgeraet annehmen"}]
 	# Auffrischen anhalten, sonst ueberschreibt der Takt des Flugdecks den Testaufbau.
 	presenter.set_process(false)
 	if detail != null:
-		detail.call("update_craft", full, {})
+		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_ready), {})
 	for i in 20: await process_frame
 	await create_timer(1.0, true, false, true).timeout
 	await _shoot_named("o8_voll")
+	# Gesperrt: rotes Kreuz an "Abflug", graue Lampe beim Sprit (Testaufbau nur im Baustein).
+	if detail != null:
+		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_blocked), {})
+	for i in 20: await process_frame
+	await _shoot_named("o8_gesperrt")
+	# Einrasten: ein Platz wird neu besetzt; Bild zwei Takte nach dem Ablegen (Platz federt noch, Amber-Rand verblasst).
+	root.size = SIZES[0]
+	if detail != null:
+		detail.call("update_craft", _o8_fixture(full, roster, 6, lamps_ready), {})
+	for i in 20: await process_frame
+	if detail != null:
+		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_ready), {})
+	for i in 2: await process_frame
+	await RenderingServer.frame_post_draw
+	var snap_image: Image = root.get_texture().get_image()
+	if snap_image != null and not snap_image.is_empty():
+		snap_image.save_png("%s/o8_einrasten_%d.png" % [_out_dir, SIZES[0].x])
+		_shot_count += 1
+		print("%s o8_einrasten_%d.png size_ok=true" % [BAD_SHOTS_PREFIX, SIZES[0].x])
+	else:
+		_shot_bad += 1
 	presenter.set_process(true)
 	await _nav("base")
+
+## Testaufbau fuer die Aufnahme: das gewaehlte Schiff mit Turmschuetze und `count - 1` Passagieren (Namen frei, Portraets aus der Liste).
+func _o8_fixture(selected: Dictionary, roster: Array, count: int, lamps: Array) -> Dictionary:
+	var crafted: Dictionary = selected.duplicate(true)
+	var crew_names: Array = ["Mira Kell", "Jonas Brandt", "Lea Winter", "Karim Aziz", "Nora Falk", "Ben Okafor", "Ida Lund"]
+	var ids: Array = []
+	var names: Array = []
+	var teams: Array = []
+	var units: Array = []
+	var aboard: Array = []
+	for i in mini(count, crew_names.size()):
+		ids.append("fx_%d" % i)
+		names.append(crew_names[i])
+		teams.append("ft_a" if i < 4 else "ft_b")
+		var unit: Dictionary = {"status": "An Bord"}
+		if not roster.is_empty():
+			var source_unit: Dictionary = Dictionary(roster[i % roster.size()])
+			unit["portrait_id"] = source_unit.get("portrait_id", "")
+			unit["portrait_path"] = source_unit.get("portrait_path", "")
+		units.append(unit)
+		aboard.append(true)
+	crafted["payload_names"] = names
+	crafted["payload_unit_ids"] = ids
+	crafted["seat_team_ids"] = teams
+	crafted["seat_units"] = units
+	crafted["payload_aboard"] = aboard
+	crafted["gunner_id"] = "fx_0"
+	crafted["lamps"] = lamps
+	# Pilotkarte mit Portraet und Rolle wie im echten Zustand (der Schnappschuss liefert die Person ueber die Liste).
+	for roster_unit: Variant in roster:
+		if String(Dictionary(roster_unit).get("id", "")) == String(selected.get("pilot_id", "?")):
+			crafted["pilot_unit"] = Dictionary(roster_unit)
+	return crafted
 
 ## Erste ziehbare Person (Zieh-Daten "homebase_unit_card") ausserhalb des Schiffsdetails.
 func _o8_person_source(presenter: Control, detail: Control) -> Control:
