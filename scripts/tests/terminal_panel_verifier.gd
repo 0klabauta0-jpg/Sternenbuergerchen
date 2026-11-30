@@ -1,0 +1,292 @@
+extends SceneTree
+## Prüfer Terminal-Baustein (Paket O12), kopflos: Kopf mit Gerätename, Schließen, Esc, Knöpfe mit Text und mindestens Textbreite,
+## nichts ragt bei 1280x720 heraus, Öffnen schluckt keine Klicks daneben; dazu die Versorgungsansicht im Terminal
+## (alte Knotennamen, Abschnitte, Fußzeile, genau ein Hauptknopf, Schließen/Esc nur im eigenständigen Terminal).
+## Schreibt nichts. Start: godot_console.exe --headless --path . -s scripts/tests/terminal_panel_verifier.gd  (über nachlauf.ps1)
+const TERMINAL: GDScript = preload("res://scripts/ui/shell/ui_terminal_panel.gd")
+const SERVICES: GDScript = preload("res://scripts/meta/singleplayer_services_presenter.gd")
+const STAGE_SIZES: Array[Vector2] = [Vector2(1280, 720), Vector2(1920, 1080)]
+
+var passed: int = 0
+var failed: int = 0
+var _stage: Control = null
+var _closed: int = 0
+var _side_presses: int = 0
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func check(ok: bool, label: String) -> void:
+	if ok:
+		passed += 1
+	else:
+		failed += 1
+	print("PASS: " if ok else "FAIL: ", label)
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds, true, false, true).timeout
+
+
+func _escape_event() -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = KEY_ESCAPE
+	event.pressed = true
+	return event
+
+
+## Bedienelement, das die Maus an diesem Punkt bekommt (wie button_click_coverage_verifier: Bewegung, dann Abfrage).
+func _hover(point: Vector2) -> Control:
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion)
+	var hit: Control = root.gui_get_hovered_control()
+	if hit == null:
+		await process_frame
+		hit = root.gui_get_hovered_control()
+	return hit
+
+
+## Alle sichtbaren Steuerelemente im Baum: Rechteck liegt im Rechteck der Bühne.
+func _protruding(node: Node, bounds: Rect2) -> Array[String]:
+	var found: Array[String] = []
+	for child: Node in node.find_children("*", "Control", true, false):
+		var control: Control = child as Control
+		if not control.is_visible_in_tree() or control.get_global_rect().size == Vector2.ZERO:
+			continue
+		# Inhalt eines ScrollContainers darf nach unten weiterlaufen (er scrollt); die Breite darf nie herausragen.
+		var rect: Rect2 = control.get_global_rect()
+		if rect.position.x < bounds.position.x - 0.5 or rect.end.x > bounds.end.x + 0.5:
+			found.append("%s %s" % [control.name, str(rect)])
+	return found
+
+
+func _text_fits(button: Button) -> bool:
+	var font: Font = button.get_theme_font("font")
+	var size_px: int = button.get_theme_font_size("font_size")
+	var text_width: float = font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+	return button.size.x + 0.5 >= text_width or button.autowrap_mode != TextServer.AUTOWRAP_OFF
+
+
+func _run() -> void:
+	root.size = Vector2i(1920, 1080)
+	root.content_scale_size = Vector2i(1920, 1080)
+	_stage = Control.new()
+	_stage.size = STAGE_SIZES[0]
+	root.add_child(_stage)
+	await process_frame
+	await _test_block()
+	await _test_services()
+	print("TERMINAL_PANEL passed=%d failed=%d" % [passed, failed])
+	quit(1 if failed > 0 else 0)
+
+
+# ---------------------------------------------------------------- Baustein
+
+func _test_block() -> void:
+	var side := Button.new()
+	side.text = "Nebenknopf"
+	side.position = Vector2(100, 100)
+	side.size = Vector2(160, 40)
+	side.pressed.connect(func() -> void: _side_presses += 1)
+	_stage.add_child(side)
+	var terminal: PanelContainer = TERMINAL.new()
+	_stage.add_child(terminal)
+	terminal.call("set_device_name", "Frachtaufzug · Landepad 1", "FA-01  /  LANDEPAD")
+	var content: VBoxContainer = terminal.call("content")
+	content.add_child(TERMINAL.section_label("Frachtaufzug"))
+	var load_button := Button.new()
+	load_button.text = "Fracht ins Schiff laden"
+	TERMINAL.style_button(load_button)
+	content.add_child(load_button)
+	var note := Label.new()
+	note.text = "Ein langer deutscher Satz über Kisten, Schiffe und Frachtaufzüge, der bei 330 Pixel Breite umbrechen muss, ohne herauszuragen."
+	TERMINAL.style_label(note, UiTokens.FONT_16)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(note)
+	var go := Button.new()
+	go.text = "Fracht abliefern"
+	TERMINAL.style_button(go, true)
+	var back := Button.new()
+	back.text = "Zur Heimatbasis"
+	TERMINAL.style_button(back)
+	terminal.call("footer").add_child(back)
+	terminal.call("footer").add_child(go)
+	terminal.close_requested.connect(func() -> void: _closed += 1)
+	terminal.position = Vector2(STAGE_SIZES[0].x - 350.0, 80.0)
+	terminal.size = Vector2(330, 0)
+	for i in 4:
+		await process_frame
+	var title: Label = terminal.call("title_label")
+	check(title.text == "Frachtaufzug · Landepad 1", "Kopf: Name des Geräts steht im Titel")
+	check((terminal.call("subtitle_label") as Label).visible, "Kopf: Unterzeile sichtbar, wenn gesetzt")
+	terminal.call("set_device_name", "Händler")
+	check(not (terminal.call("subtitle_label") as Label).visible, "Kopf: leere Unterzeile ist ausgeblendet")
+	terminal.call("set_device_name", "Frachtaufzug · Landepad 1", "FA-01  /  LANDEPAD")
+	check(title.get_theme_color("font_color") == UiTokens.TERMINAL_TEXT, "Kopf: Titel in TERMINAL_TEXT")
+	var box: StyleBoxFlat = terminal.get_theme_stylebox("panel") as StyleBoxFlat
+	check(box != null and box.bg_color == UiTokens.TERMINAL_BG, "Rahmen: Grund ist TERMINAL_BG")
+	check(box != null and box.border_width_left == 0, "Rahmen: keine Linie am Nicht-Anklickbaren")
+	var heading_font: Font = title.get_theme_font("font")
+	check(heading_font == UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD), "Kopf: Barlow Condensed")
+	check(go.get_theme_font("font") == UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD), "Knopf: Barlow Condensed")
+	# Schließen: eingebettet aus, eigenständig sichtbar, Signal und Esc
+	var close_button: Button = terminal.call("close_button")
+	check(not close_button.visible, "Schließen: eingebettet gibt es keinen eigenen Knopf (das Fenster schließt)")
+	terminal.call("_input", _escape_event())
+	check(_closed == 0, "Esc: eingebettet verbraucht der Baustein Esc nicht")
+	terminal.call("set_standalone", true)
+	await process_frame
+	check(close_button.visible and close_button.text == "Schließen", "Schließen: eigenständig sichtbarer Knopf mit Text")
+	close_button.pressed.emit()
+	check(_closed == 1, "Schließen: Knopf sendet close_requested")
+	terminal.call("_input", _escape_event())
+	check(_closed == 2, "Esc: eigenständig sendet close_requested")
+	terminal.hide()
+	terminal.call("_input", _escape_event())
+	check(_closed == 2, "Esc: ein verstecktes Terminal reagiert nicht")
+	# Öffnen über UiMotion: nach dem Einblenden Endzustand, und Klicks daneben kommen am Nebenknopf an
+	terminal.show()
+	for i in 4:
+		await process_frame
+	await _wait(0.4)
+	check(not UiMotion.is_moving(terminal) and is_equal_approx(terminal.modulate.a, 1.0), "Öffnen: nach T_150 steht das Terminal voll sichtbar (UiMotion)")
+	terminal.call("close_terminal")
+	await _wait(0.3)
+	check(not terminal.visible, "Schließen: UiMotion blendet aus und versteckt")
+	terminal.call("open_terminal")
+	await _wait(0.4)
+	check(terminal.visible and is_equal_approx(terminal.modulate.a, 1.0), "Öffnen: open_terminal zeigt wieder")
+	var hit: Control = await _hover(side.position + side.size * 0.5)
+	check(hit == side, "Klick daneben: unter dem Nebenknopf liegt bei offenem Terminal der Nebenknopf (%s)" % [str(hit.get_path()) if hit != null else "nichts"])
+	var over_terminal: Vector2 = terminal.get_global_rect().get_center()
+	hit = await _hover(over_terminal)
+	check(hit != null and (hit == terminal or terminal.is_ancestor_of(hit)), "Klick auf das Terminal: es fängt den eigenen Klick ab (nichts dahinter)")
+	# Fußzeile
+	var footer: HBoxContainer = terminal.call("footer")
+	terminal.call("refresh_footer")
+	check(footer.visible, "Fußzeile: sichtbar, solange eine Aktion in ihr sichtbar ist")
+	back.hide()
+	go.hide()
+	terminal.call("refresh_footer")
+	check(not footer.visible, "Fußzeile: ohne sichtbare Aktion verschwindet sie")
+	back.show()
+	go.show()
+	terminal.call("refresh_footer")
+	# Knöpfe: Text, Textbreite, ein Hauptknopf
+	for button: Button in [load_button, go, back, close_button]:
+		check(not button.text.is_empty(), "Knopf hat Text: %s" % button.text)
+		check(_text_fits(button), "Knopf ist mindestens so breit wie sein Text: %s (%.0f px)" % [button.text, button.size.x])
+		check(button.size.y >= UiTokens.H_COMPACT, "Knopf ist mindestens %d px hoch: %s" % [UiTokens.H_COMPACT, button.text])
+	var amber_buttons: int = 0
+	for button: Button in [load_button, go, back, close_button]:
+		if (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == UiTokens.AMBER:
+			amber_buttons += 1
+	check(amber_buttons == 1, "Genau ein amberfarbener Hauptknopf (%d)" % amber_buttons)
+	check(go.get_theme_color("font_color") == UiTokens.INK, "Hauptknopf: Schrift INK")
+	check(load_button.get_theme_color("font_color") == UiTokens.TERMINAL_TEXT, "Normaler Knopf: Schrift TERMINAL_TEXT")
+	# Nichts ragt heraus (1280x720 und 1920x1080)
+	for stage_size: Vector2 in STAGE_SIZES:
+		_stage.size = stage_size
+		terminal.position = Vector2(stage_size.x - 350.0, 80.0)
+		terminal.size = Vector2(330, 0)
+		for i in 4:
+			await process_frame
+		var out: Array[String] = _protruding(terminal, Rect2(Vector2.ZERO, stage_size))
+		check(out.is_empty(), "Bei %dx%d ragt nichts seitlich heraus %s" % [int(stage_size.x), int(stage_size.y), str(out)])
+		check(terminal.get_global_rect().end.y <= stage_size.y, "Bei %dx%d endet das Terminal im Bild (%.0f)" % [int(stage_size.x), int(stage_size.y), terminal.get_global_rect().end.y])
+	_stage.size = STAGE_SIZES[0]
+	terminal.queue_free()
+	side.queue_free()
+	await process_frame
+
+
+# ---------------------------------------------------------------- Versorgungsansicht im Terminal
+
+func _fixture() -> Dictionary:
+	return {
+		"mode": "campaign",
+		"location_view": {"location_id": "trade_outpost", "craft_id": "craft_one"},
+		"crafts": [{"craft_id": "craft_one", "id": "craft_one", "location_id": "trade_outpost", "busy": false}],
+		"service_contexts_by_craft_id": {"craft_one": {"location_id": "trade_outpost", "craft_busy": false, "ground_service_verified": true,
+			"services": ["refuel", "repair", "cargo", "trade"], "cargo_lift_container_id": "cargo_lift_1"}},
+		"supply": {"credits": 500, "revision": 1, "fuel_capacity": 100.0, "fuel_price_per_unit": 2.0,
+			"fuel_by_craft_id": {"craft_one": 40.0}, "offers": {}, "stock_by_offer_id": {}, "item_quantities": {}, "inventory": {}}}
+
+
+func _test_services() -> void:
+	var services: PanelContainer = SERVICES.new()
+	services.configure(Callable(self, "_fixture"), func(_operation: String, _payload: Dictionary = {}) -> Dictionary: return {"ok": true})
+	services.set_standalone(true)
+	_stage.add_child(services)
+	services.size = Vector2(330, 0)
+	services.position = Vector2(STAGE_SIZES[0].x - 350.0, 80.0)
+	for i in 6:
+		await process_frame
+	services.call("refresh")
+	await _wait(0.4)
+	var terminal: Node = services.find_child("ServiceTerminal", true, false)
+	check(terminal != null and terminal.get_script() == TERMINAL, "Versorgung: steht im Terminal-Baustein")
+	if terminal == null:
+		services.queue_free()
+		return
+	for node_name: String in ["RefuelCraft", "RepairCraft", "LoadGroundCargo", "UnloadGroundCargo", "ServiceReturnHomebase", "ServiceCraftSelector",
+			"SupplyCredits", "ServiceFeedback", "StandingOrders", "BuySupply", "SellBenit", "ShipServiceCard"]:
+		check(services.find_child(node_name, true, false) != null, "Versorgung: Knoten %s bleibt" % node_name)
+	var refuel: Button = services.find_child("RefuelCraft", true, false)
+	var lift: Button = services.find_child("LoadGroundCargo", true, false)
+	var back: Button = services.find_child("ServiceReturnHomebase", true, false)
+	check(lift.visible, "Frachtaufzug: Knopf sichtbar am Handelsposten")
+	var footer: Node = terminal.call("footer")
+	check(back.get_parent() == footer and footer.visible, "Fußzeile: Zur Heimatbasis steht in der Fußzeile")
+	var head_credits: Node = terminal.find_child("TerminalStatus", true, false).get_node_or_null("SupplyCredits")
+	check(head_credits != null and (head_credits as Label).text.begins_with("Kredite"), "Kopf: Kredite stehen rechts im Kopf")
+	var sections: Array[String] = []
+	for label: Node in services.find_children("*", "Label", true, false):
+		if (label as Label).is_visible_in_tree() and (label as Label).text in ["Tanken & Reparatur", "Händler", "Frachtaufzug"]:
+			sections.append((label as Label).text)
+	check(sections.has("Tanken & Reparatur") and sections.has("Frachtaufzug"), "Abschnitte: Tanken & Reparatur und Frachtaufzug sichtbar %s" % str(sections))
+	var amber: Array[String] = []
+	var dead: Array[String] = []
+	for node: Node in services.find_children("*", "Button", true, false):
+		var button: Button = node as Button
+		if not button.is_visible_in_tree():
+			continue
+		if button.get_theme_stylebox("normal") is StyleBoxFlat and (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == UiTokens.AMBER:
+			amber.append(button.name)
+		if button.text.is_empty() and button.icon == null and button.name != "TerminalClose":
+			dead.append(String(button.name))
+	check(amber == ["RefuelCraft"], "Genau ein Hauptknopf: Auftanken %s" % str(amber))
+	check(dead.is_empty(), "Kein sichtbarer Knopf ohne Text oder Zeichen %s" % str(dead))
+	check(_text_fits(refuel) and _text_fits(lift) and _text_fits(back), "Knöpfe der Versorgung: mindestens Textbreite")
+	# Eigenständig: Schließen und Esc melden nach außen
+	var closes: Array[int] = [0]
+	services.close_requested.connect(func() -> void: closes[0] += 1)
+	var close_button: Button = terminal.call("close_button")
+	check(close_button.visible, "Eigenständig: Schließen-Knopf sichtbar")
+	close_button.pressed.emit()
+	terminal.call("_input", _escape_event())
+	check(closes[0] == 2, "Eigenständig: Schließen und Esc senden close_requested (%d)" % closes[0])
+	# Eingebettet (Fenster des Rahmens): kein eigenes Schließen, Esc gehört dem Fenster
+	services.set_standalone(false)
+	await process_frame
+	check(not close_button.visible, "Eingebettet: kein eigener Schließen-Knopf")
+	terminal.call("_input", _escape_event())
+	check(closes[0] == 2, "Eingebettet: Esc wird nicht verbraucht")
+	for stage_size: Vector2 in STAGE_SIZES:
+		_stage.size = stage_size
+		services.size = Vector2(330, 0)
+		services.position = Vector2(stage_size.x - 350.0, 80.0)
+		for i in 4:
+			await process_frame
+		var out: Array[String] = _protruding(services, Rect2(Vector2.ZERO, stage_size))
+		check(out.is_empty(), "Versorgung bei %dx%d: nichts ragt seitlich heraus %s" % [int(stage_size.x), int(stage_size.y), str(out)])
+	for section_name: String in ["workshop", "data"]:
+		services.call("set_section", section_name)
+		await process_frame
+		check(not back.visible and not (footer as Control).visible, "Abschnitt %s: keine leere Fußzeile" % section_name)
+	services.queue_free()
+	await process_frame

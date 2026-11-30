@@ -1,14 +1,16 @@
 extends PanelContainer
 ## Compact read-only service view; transactions are committed by the bound owner.
 
-const THEME: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 const SHIP_VISUALS: GDScript = preload("res://scripts/terrain/frontier_ship_visuals.gd")
-const SKIN=preload("res://scripts/ui/base_management_skin.gd")
+## Rahmen (Paket O12): Terminal-Baustein mit Kopf, Inhaltsbereich und Fusszeile; Knopf-, Text- und Kartenstil kommen von dort.
+const TERMINAL: GDScript = preload("res://scripts/ui/shell/ui_terminal_panel.gd")
 const MENU_ICONS=preload("res://scripts/ui/menu_equipment_icons.gd")
 const RESEARCH = preload("res://scripts/mission/campaign_research_catalog.gd")
 const CREDIT_TEXT = preload("res://scripts/core/credit_text.gd")
 const OFFER_ID := "medictool_supply"
 const DEBOUNCE_SECONDS := 0.35
+## Nur im eigenstaendigen Terminal (Ortsbesuch, set_standalone(true)): der Spieler hat "Schliessen" gedrueckt oder Esc.
+signal close_requested
 
 var _snapshot_provider: Callable
 var _command_handler: Callable
@@ -68,6 +70,17 @@ var _cards:GridContainer
 var _ship_panel:PanelContainer
 var _ship_image:TextureRect
 var _modular_builder: Control
+var _terminal: PanelContainer
+## Abschnittsueberschriften im Inhaltsbereich (nur sichtbar, wenn ihr Abschnitt etwas zeigt).
+var _section_fuel: Label
+var _section_trade: Label
+var _section_lift: Label
+
+## Eigenstaendiges Terminal (Ortsbesuch): eigener Schliessen-Knopf, Esc schliesst, Einblenden ueber UiMotion. Im Fenster des
+## Rahmens (RRR-Service, Werkstatt, Datenterminal, Bauen) bleibt es aus: dort schliesst das Fenster.
+func set_standalone(enabled: bool) -> void:
+	_build()
+	_terminal.call("set_standalone", enabled)
 
 func configure(snapshot_provider: Callable, command_handler: Callable) -> void:
 	_snapshot_provider = snapshot_provider
@@ -85,27 +98,26 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
-	SKIN.panel(self)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(270,240)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(scroll)
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 14)
-	scroll.add_child(content)
-	_eyebrow=_label("SC-06  /  TRANSPORT",14);SKIN.eyebrow(_eyebrow);content.add_child(_eyebrow)
-	_heading = _label("Versorgung", 21)
-	THEME.style_section_heading(_heading, 30)
-	content.add_child(_heading)
-	_section_note = _label("", 16)
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_terminal = TERMINAL.new()
+	_terminal.name = "ServiceTerminal"
+	_terminal.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_terminal)
+	_terminal.connect("close_requested", func() -> void: close_requested.emit())
+	var content: VBoxContainer = _terminal.call("content")
+	# Kopf des Terminals: Titel und Unterzeile sind die bisherige Ueberschrift und Kennzeile; die Kredite stehen rechts im Kopf.
+	_heading = _terminal.call("title_label")
+	_heading.text = "Versorgung"
+	_eyebrow = _terminal.call("subtitle_label")
+	_eyebrow.text = "SC-06  /  TRANSPORT"
+	_section_note = _label("", UiTokens.FONT_16)
 	content.add_child(_section_note)
-	_credits = _label("Kredite: —", 18)
+	_credits = _label("Kredite: —", UiTokens.FONT_16)
+	TERMINAL.style_label(_credits, UiTokens.FONT_16, false, true)
+	_credits.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_credits.name = "SupplyCredits"
-	content.add_child(_credits)
-	SKIN.rule(content)
-	_ship_panel=PanelContainer.new();_ship_panel.name="ShipServiceCard";SKIN.panel(_ship_panel,true);content.add_child(_ship_panel)
+	_terminal.call("set_status_node", _credits)
+	_ship_panel=PanelContainer.new();_ship_panel.name="ShipServiceCard";TERMINAL.style_card(_ship_panel);content.add_child(_ship_panel)
 	var ship_row:=HBoxContainer.new();ship_row.add_theme_constant_override("separation",22);_ship_panel.add_child(ship_row)
 	_ship_image=TextureRect.new();_ship_image.custom_minimum_size=Vector2(210,180);_ship_image.size_flags_vertical=Control.SIZE_SHRINK_BEGIN;_ship_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_ship_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;ship_row.add_child(_ship_image)
 	var ship_content:=VBoxContainer.new();ship_content.size_flags_horizontal=Control.SIZE_EXPAND_FILL;ship_content.add_theme_constant_override("separation",10);ship_row.add_child(ship_content)
@@ -113,9 +125,8 @@ func _build() -> void:
 	ship_content.add_child(_items)
 	_craft_selector = OptionButton.new()
 	_craft_selector.name = "ServiceCraftSelector"
-	_craft_selector.custom_minimum_size.y = 38
 	_craft_selector.fit_to_longest_item = false
-	_craft_selector.add_theme_font_size_override("font_size", 15)
+	TERMINAL.style_field(_craft_selector)
 	ship_content.add_child(_craft_selector)
 	_craft_selector.item_selected.connect(func(index: int): set_selected_craft(String(_craft_selector.get_item_metadata(index))))
 	_fuel = _label("Treibstoff: —", 16)
@@ -168,13 +179,13 @@ func _build() -> void:
 	_amount.max_value = 100.0
 	_amount.step = 1.0
 	_amount.value = 10.0
-	_amount.get_line_edit().add_theme_font_size_override("font_size", 15)
+	TERMINAL.style_field(_amount.get_line_edit())
 	_amount.custom_minimum_size.x = 110
 	_amount.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	fuel_row.add_child(_amount)
 	_amount.value_changed.connect(func(_value: float): refresh())
 	_refuel = _button("Auftanken", "RefuelCraft")
-	ship_content.add_child(_refuel);SKIN.button(_refuel,true)
+	ship_content.add_child(_refuel);TERMINAL.style_button(_refuel,true)
 	_refuel.pressed.connect(func(): _submit("refuel"))
 	_repair=_button("Reparaturservice", "RepairCraft");ship_content.add_child(_repair)
 	_repair.pressed.connect(func():_ground_request("repair",{}))
@@ -183,8 +194,15 @@ func _build() -> void:
 	_cargo_load.pressed.connect(func():_ground_cargo_request(true))
 	_cargo_unload.pressed.connect(func():_ground_cargo_request(false))
 	_return = _button("Zur Heimatbasis", "ServiceReturnHomebase")
-	ship_content.add_child(_return)
+	# Zur Heimatbasis steht in der Fusszeile des Terminals (die Aktion des ganzen Geraets, nicht eines Abschnitts).
+	_terminal.call("footer").add_child(_return)
+	_return.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	ship_content.move_child(_craft_selector,0);ship_content.move_child(_fuel,1);ship_content.move_child(fuel_row,2);ship_content.move_child(_refuel,3)
+	ship_content.move_child(_repair,4)
+	# Abschnitte: Tanken & Reparatur (nach der Schiffswahl), Haendler (vor dem Bestand), Frachtaufzug (vor seinen Knoepfen).
+	_section_fuel = TERMINAL.section_label("Tanken & Reparatur");ship_content.add_child(_section_fuel);ship_content.move_child(_section_fuel,1)
+	_section_trade = TERMINAL.section_label("Händler");ship_content.add_child(_section_trade);ship_content.move_child(_section_trade,_items.get_index())
+	_section_lift = TERMINAL.section_label("Frachtaufzug");ship_content.add_child(_section_lift);ship_content.move_child(_section_lift,_cargo_load.get_index())
 	_return.pressed.connect(func(): _submit("return_homebase"))
 	_modular_builder = load("res://scripts/ui/modular_base_builder.gd").new()
 	content.add_child(_modular_builder)
@@ -218,7 +236,7 @@ func _build() -> void:
 		var key := String(action[0])+String(Dictionary(action[2]).get("blueprint_id",Dictionary(action[2]).get("research_id","")))
 		var button := _button(String(action[1]),key)
 		button.visible = false
-		var card:=PanelContainer.new();card.size_flags_horizontal=Control.SIZE_EXPAND_FILL;SKIN.panel(card,true);_cards.add_child(card)
+		var card:=PanelContainer.new();card.size_flags_horizontal=Control.SIZE_EXPAND_FILL;TERMINAL.style_card(card);_cards.add_child(card)
 		var body:=VBoxContainer.new();body.add_theme_constant_override("separation",8);card.add_child(body)
 		var title_text:String=String(action[1]).trim_suffix(" herstellen")
 		if String(action[0])=="campaign_upload":title_text="Missionsdaten"
@@ -239,7 +257,7 @@ func _build() -> void:
 			var node: Dictionary = RESEARCH.definitions().nodes[String(action[2].research_id)]
 			body.add_child(_label("Einmalige Entwicklung: %d Cr\n%s" % [int(node.cost), String(node.description)], 14))
 		var state:=_label("",15);state.custom_minimum_size.y=42;body.add_child(state)
-		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(button);SKIN.button(button,true)
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(button);TERMINAL.style_button(button,String(action[0])=="campaign_upload")
 		if String(action[0])=="campaign_fabricate":button.text="Herstellen"
 		if String(action[0])=="campaign_research":button.text="Entwickeln"
 		_campaign_buttons[key] = {"button":button,"operation":action[0],"payload":action[2],"card":card,"state_label":state,"title_label":title_label}
@@ -535,6 +553,14 @@ func _apply_section() -> void:
 				action.state_label.text="Gebaut: %d / 20 Betten" % built_beds
 	for craft:Dictionary in _snapshot.get("crafts",[]):
 		if String(craft.get("craft_id",""))==_selected_craft_id:_ship_image.texture=SHIP_VISUALS.get_ui_preview_texture(craft)
+	# Abschnittsueberschriften nur, wenn der Abschnitt etwas zeigt; die Fusszeile nur, wenn eine Aktion in ihr sichtbar ist.
+	var trade_shown: bool = false
+	for trade_control: Control in [_buy, _items, _sell, _post_note] + _tool_buttons.values() + _sell_extra + _market_buttons.values():
+		if trade_control != null and trade_control.visible: trade_shown = true
+	_section_fuel.visible = ship
+	_section_trade.visible = ship and trade_shown
+	_section_lift.visible = _cargo_load.visible
+	_terminal.call("refresh_footer")
 	_layout_cards()
 
 static func get_blueprint_details(blueprint_id:String)->String:
@@ -831,22 +857,19 @@ func get_presentation_snapshot() -> Dictionary:
 func _label(value: String, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = value
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", UiTokens.TEXT)
+	# Alte Groessen auf die Stufen der Stilquelle: bis 15 -> 14, 16-19 -> 16, ab 20 -> 20.
+	var step: int = UiTokens.FONT_14 if font_size < 16 else (UiTokens.FONT_16 if font_size < 20 else UiTokens.FONT_20)
+	TERMINAL.style_label(label, step)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	SKIN.label(label,font_size)
 	return label
 
 func _button(value: String, node_name: String) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.text = value
-	button.custom_minimum_size.y = 42
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	button.add_theme_font_size_override("font_size", 15)
-	SKIN.button(button)
+	TERMINAL.style_button(button)
 	return button
 
 func fit_to_viewport() -> void:
