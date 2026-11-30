@@ -21,8 +21,6 @@ class HexCheckpointReadContext extends Node:
 		get: return definitions
 	var pilots: Dictionary = {}
 	var payload_teams: Dictionary = {}
-	## Turmschuetze je Schiff aus dem gespeicherten Transportzeugnis (Feld "gunner", fehlt in alten Staenden).
-	var gunners: Dictionary = {}
 	var member_reader: Control
 	func is_campaign_start() -> bool: return true
 	func _find_homebase_aircraft_definition(id: String) -> Dictionary:
@@ -33,7 +31,6 @@ class HexCheckpointReadContext extends Node:
 	func get_space_travel_snapshot(id: String = "") -> Dictionary:
 		return {"phase":"grounded"} if id.is_empty() or _aircraft_location_by_craft.has(id) else {}
 	func _get_assigned_pilot_id(id: String) -> String: return String(pilots.get(id, ""))
-	func get_checkpoint_gunner_id(id: String) -> String: return String(gunners.get(id, ""))
 	func _get_homebase_direct_payload_fireteam_ids_for_craft_raw(id: String) -> PackedStringArray:
 		return PackedStringArray(payload_teams.get(id, []))
 	func _get_member_unit_ids_for_fireteam(id: String) -> PackedStringArray:
@@ -61,7 +58,6 @@ static func preflight_campaign_hex_checkpoint(flow: Node, payload: Dictionary) -
 		candidate._aircraft_location_by_craft[id] = String(ship.get("location", "homebase"))
 	for id in payload.hex_tactical.transport:
 		candidate.payload_teams[id] = Dictionary(payload.hex_tactical.transport[id].teams).keys()
-		if String(payload.hex_tactical.transport[id].get("gunner", "")) != "": candidate.gunners[id] = String(payload.hex_tactical.transport[id].gunner)
 	candidate.member_reader = load("res://scripts/meta/homebase_screen.gd").new()
 	candidate.member_reader.set("_fireteam_definitions", Array(payload.craft.get("fireteam_definitions", [])).duplicate(true))
 	candidate.set_meta("campaign_pad2_built", bool(payload.campaign.get("progress", {}).get("second_pad_built", false)))
@@ -105,6 +101,9 @@ static func preflight_campaign_hex_checkpoint(flow: Node, payload: Dictionary) -
 	simulation.set_physics_process(false)
 	adapter.sync_crafts()
 	base._refresh_home_craft_blockers()
+	# Turmschuetzensitz (Feld "gunner", fehlt in alten Staenden) beim Owner der Wegwerf-Basis wiederherstellen.
+	for gunner_craft_id in payload.hex_tactical.transport:
+		base.call("restore_checkpoint_gunner", String(gunner_craft_id), String(payload.hex_tactical.transport[gunner_craft_id].get("gunner", "")))
 	var result: Dictionary
 	if not simulation.has_method("prepare_hex_checkpoint_restore"):
 		result = {"ok":false,"reason":"hex_checkpoint_api_unavailable"}
@@ -352,8 +351,8 @@ func _restore_campaign_hex_checkpoint(checkpoint: Dictionary) -> Dictionary:
 	# Turmschuetzenplatz (additives Feld "gunner", fehlt in alten Staenden): erst jetzt, wenn die Trupps im Schiff stehen.
 	for gunner_craft_id in state.transport:
 		var saved_gunner: String = String(Dictionary(state.transport[gunner_craft_id]).get("gunner", ""))
-		if not saved_gunner.is_empty() and _screen.has_method("restore_checkpoint_gunner"):
-			_screen.call("restore_checkpoint_gunner", String(gunner_craft_id), saved_gunner)
+		if _base_personnel != null:
+			_base_personnel.call("restore_checkpoint_gunner", String(gunner_craft_id), saved_gunner)
 	var prepared: Dictionary = _simulation.call("prepare_hex_checkpoint_restore", state)
 	if not prepared.get("ok", false): return prepared
 	var checked: Dictionary = _simulation.call("validate_prepared_hex_checkpoint_restore", prepared.prepared)

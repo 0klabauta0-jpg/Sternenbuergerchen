@@ -111,10 +111,7 @@ var _homebase_dropship_staged_fireteam_ids: PackedStringArray = []
 var _homebase_dropship_payload_craft_id: String = ""
 var _homebase_dropship_staged_fireteam_ids_by_craft: Dictionary = {}
 var _homebase_dispatch_target_by_craft: Dictionary = {}
-## Turmschuetzenplatz je Schiff (craft_id -> unit_id). Wird im Heimat-Speicherstand additiv als Feld "gunner" im Transportzeugnis des
-## Schiffs mitgeschrieben (get_checkpoint_gunner_id / restore_checkpoint_gunner); alte Staende ohne Feld laden mit leerem Platz.
-## Zaehlt als an Bord, weil die Person im Trupp-Payload des Schiffs bleibt; Schusslogik gibt es dazu (noch) nicht.
-var _gunner_by_craft: Dictionary = {}
+## Turmschuetzensitz: Owner ist BasePersonnelRuntime (assign_gunner/release_gunner/get_gunner_id); der Schirm haelt keine Kopie.
 var _homebase_direct_boarding_state_by_fireteam_id: Dictionary = {}
 var _homebase_direct_boarding_refresh_seconds: float = 0.0
 var _homebase_direct_boarding_force_refresh: bool = false
@@ -6364,9 +6361,9 @@ func _remove_homebase_direct_payload_fireteam(fireteam_id: String, craft_id: Str
 	_homebase_direct_boarding_state_by_fireteam_id.erase(normalized_fireteam_id)
 	# Wer den Trupp-Payload verlaesst, verliert auch den Turmschuetzenplatz.
 	var leaving_members: PackedStringArray = _get_member_unit_ids_for_fireteam(normalized_fireteam_id)
-	for gunner_craft in _gunner_by_craft.keys():
-		if leaving_members.has(String(_gunner_by_craft[gunner_craft])):
-			_gunner_by_craft.erase(gunner_craft)
+	var gunner_owner: Node = get_base_personnel_runtime()
+	if gunner_owner != null:
+		gunner_owner.call("release_gunner_units", leaving_members)
 	_sync_homebase_direct_legacy_payload_list()
 	if _homebase_dropship_staged_fireteam_ids.is_empty():
 		_homebase_dropship_payload_craft_id = ""
@@ -9557,46 +9554,22 @@ func _operations_rejected(reason: String, message: String) -> Dictionary:
 
 ## Turmschuetze des Schiffs, solange die Person noch im Trupp-Payload dieses Schiffs steht (sonst leer). Nur lesen.
 func _gunner_id_for_craft(craft_id: String, payload_ids: PackedStringArray) -> String:
-	var gunner_id: String = String(_gunner_by_craft.get(craft_id, ""))
+	var gunner_owner: Node = get_base_personnel_runtime()
+	var gunner_id: String = String(gunner_owner.call("get_gunner_id", craft_id)) if gunner_owner != null else ""
 	if gunner_id.is_empty() or not payload_ids.has(gunner_id) or gunner_id == _get_assigned_pilot_id(craft_id):
 		return ""
 	return gunner_id
 
 
-## Turmschuetze fuer den Speicherstand: nur wer noch im Trupp-Payload des Schiffs steht und nicht Pilot ist (sonst leer).
+## Duenne Delegation an den Owner (BasePersonnelRuntime); ohne Laufzeit gibt es keinen Turmschuetzen.
 func get_checkpoint_gunner_id(craft_id: String) -> String:
-	if not _gunner_by_craft.has(craft_id):
-		return ""
-	var payload_ids: PackedStringArray = PackedStringArray()
-	for team_variant in _get_homebase_direct_payload_fireteam_ids_for_craft_raw(craft_id):
-		payload_ids.append_array(_get_member_unit_ids_for_fireteam(String(team_variant)))
-	return _gunner_id_for_craft(craft_id, payload_ids)
+	var gunner_owner: Node = get_base_personnel_runtime()
+	return String(gunner_owner.call("get_checkpoint_gunner_id", craft_id)) if gunner_owner != null else ""
 
 
-## Turmschuetzenplatz aus dem Speicherstand zurueck: gilt nur, wenn das Schiff einen Turmplatz hat, die Person im Trupp-Payload
-## dieses Schiffs steht und nicht Pilot ist. Sonst bleibt der Platz leer (die Person sitzt dann als Passagier).
 func restore_checkpoint_gunner(craft_id: String, unit_id: String) -> bool:
-	_gunner_by_craft.erase(craft_id)
-	if craft_id.is_empty() or unit_id.is_empty() or unit_id == _get_assigned_pilot_id(craft_id):
-		return false
-	var definition: Dictionary = _get_aircraft_definition_by_id(craft_id)
-	if definition.is_empty():
-		return false
-	# Gleiche Vorgabe wie in der Schiffskarte: das Startschiff ohne model_id/crew_capacity ist die Cutlass (Katalogwert 8).
-	var model_id: String = String(definition.get("model_id", ""))
-	var capacity: int = int(definition.get("crew_capacity", 0))
-	if capacity <= 0 and model_id in ["", "cutlass"] and String(definition.get("craft_type", "")) == "dropship":
-		model_id = "cutlass"
-		capacity = 8
-	if int(SHIP_SEATS_SCRIPT.seat_layout({"model_id": model_id, "crew_capacity": capacity}).gunner) <= 0:
-		return false
-	var payload_ids: PackedStringArray = PackedStringArray()
-	for team_variant in _get_homebase_direct_payload_fireteam_ids_for_craft_raw(craft_id):
-		payload_ids.append_array(_get_member_unit_ids_for_fireteam(String(team_variant)))
-	if not payload_ids.has(unit_id):
-		return false
-	_gunner_by_craft[craft_id] = unit_id
-	return true
+	var gunner_owner: Node = get_base_personnel_runtime()
+	return bool(gunner_owner.call("restore_checkpoint_gunner", craft_id, unit_id)) if gunner_owner != null else false
 
 
 func _snapshot_craft_entry(craft_id: String) -> Dictionary:
@@ -9634,9 +9607,16 @@ func _boarding_team_for_person(craft_id: String, unit_id: String) -> String:
 	return ""
 
 
+## Turmschuetzenplatz beim Owner belegen (ohne Laufzeit abgelehnt, keine zweite Wahrheit im Schirm).
+func _assign_gunner_seat(seat_owner: Node, craft_id: String, unit_id: String) -> Dictionary:
+	if seat_owner == null:
+		return {"ok": false, "reason": "no_personnel_runtime", "message": "Der Turmschützenplatz braucht die Basis-Laufzeit."}
+	return Dictionary(seat_owner.call("assign_gunner", craft_id, unit_id))
+
+
 ## Einzelperson (aus Personal-Liste, Trupp oder anderem Platz) auf einen Platz des Schiffs: seat "passenger" oder "gunner".
 ## Die Person wird in einen Trupp gelegt (siehe _boarding_team_for_person) und geht ueber das gewohnte Einsteigen an Bord;
-## beim Turmschuetzen merkt sich der Schirm nur die Belegung (Sitzung, kein Speicherstand). Rueckgabe wie request_operation.
+## beim Turmschuetzen traegt der Owner (BasePersonnelRuntime) die Belegung ein. Rueckgabe wie request_operation.
 func _board_person(payload: Dictionary) -> Dictionary:
 	var unit_id: String = String(payload.get("unit_id", "")).strip_edges()
 	var craft_id: String = String(payload.get("craft_id", _get_selected_aircraft_id())).strip_edges()
@@ -9658,21 +9638,26 @@ func _board_person(payload: Dictionary) -> Dictionary:
 	var payload_ids: Array = Array(craft.get("payload_unit_ids", []))
 	var gunner_id: String = String(craft.get("gunner_id", ""))
 	# Eine Person, die nicht mehr im Schiff steht, behaelt keinen alten Turmschuetzenplatz.
-	if gunner_id.is_empty() and _gunner_by_craft.has(craft_id):
-		_gunner_by_craft.erase(craft_id)
+	var seat_owner: Node = get_base_personnel_runtime()
+	if gunner_id.is_empty() and seat_owner != null:
+		seat_owner.call("release_gunner", craft_id)
 	if payload_ids.has(unit_id):
 		# Schon an Bord (oder auf dem Weg): nur der Platz wechselt.
 		if seat == "gunner":
 			if not gunner_id.is_empty() and gunner_id != unit_id:
 				return _operations_rejected("gunner_taken", "Der Turmschützenplatz ist besetzt.")
-			_gunner_by_craft[craft_id] = unit_id
+			var seated: Dictionary = _assign_gunner_seat(seat_owner, craft_id, unit_id)
+			if not bool(seated.get("ok", false)):
+				return _operations_rejected(String(seated.get("reason", "gunner_taken")), String(seated.get("message", "Der Turmschützenplatz ist besetzt.")))
 		elif unit_id == gunner_id:
 			if _free_passenger_seats(craft) < 1:
 				return _operations_rejected("seats_full", "Kein freier Passagierplatz.")
-			_gunner_by_craft.erase(craft_id)
+			seat_owner.call("release_gunner", craft_id)
 		return {"ok": true, "operation": "board_person", "message": "", "unchanged": seat == "passenger" and unit_id != gunner_id}
 	if seat == "gunner" and not gunner_id.is_empty():
 		return _operations_rejected("gunner_taken", "Der Turmschützenplatz ist besetzt.")
+	if seat == "gunner" and seat_owner == null:
+		return _operations_rejected("no_personnel_runtime", "Der Turmschützenplatz braucht die Basis-Laufzeit.")
 	if seat == "passenger" and _free_passenger_seats(craft) < 1:
 		return _operations_rejected("seats_full", "Nicht genug Plätze: frei sind 0.")
 	var current_team: String = _get_fireteam_id_for_unit(unit_id)
@@ -9712,7 +9697,9 @@ func _board_person(payload: Dictionary) -> Dictionary:
 			result["message"] = "Einsteigen gerade nicht möglich."
 		return result
 	if seat == "gunner":
-		_gunner_by_craft[craft_id] = unit_id
+		var boarded_seat: Dictionary = _assign_gunner_seat(seat_owner, craft_id, unit_id)
+		if not bool(boarded_seat.get("ok", false)):
+			return _operations_rejected(String(boarded_seat.get("reason", "gunner_taken")), String(boarded_seat.get("message", "Der Turmschützenplatz ist besetzt.")))
 	if runtime != null:
 		runtime.call("claim_manual_control", unit_id)
 	_rebuild_ui()
