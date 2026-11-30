@@ -10,6 +10,9 @@ const HASH_LENGTH: int = 64
 # The current authored 9408-cell GM01 is 2.43 MB. Keep a bounded allowance
 # covering the shipped default in both manifest and payload verification.
 const MAX_MAP_BYTES: int = 4 * 1024 * 1024
+# Identity of an INSTALLED product map is not a transfer. Shipped terrain maps
+# reach ~25 MB. This is only a plausibility cap; downloads keep MAX_MAP_BYTES.
+const MAX_PRODUCT_MAP_BYTES: int = 64 * 1024 * 1024
 const FORBIDDEN_MAP_PAYLOAD_KEYS: PackedStringArray = [
 	"script",
 	"resource_path",
@@ -48,7 +51,7 @@ static func build_manifest_for_map(map_path: String, scenario_path: String = "",
 		manifest["scenario_file_path"] = scenario_path.strip_edges()
 		manifest["scenario_hash"] = scenario_text.sha256_text()
 		manifest["scenario_size_bytes"] = scenario_text.to_utf8_buffer().size()
-	var verification: Dictionary = verify_manifest(manifest)
+	var verification: Dictionary = verify_identity(manifest)
 	manifest["valid"] = bool(verification.get("valid", false))
 	manifest["errors"] = PackedStringArray(verification.get("errors", PackedStringArray()))
 	return manifest
@@ -71,7 +74,18 @@ static func normalize_manifest(manifest: Dictionary) -> Dictionary:
 	}
 
 
+## Strict check for transferred map data (download prompt, accept_download).
 static func verify_manifest(manifest: Dictionary) -> Dictionary:
+	return _verify(manifest, MAX_MAP_BYTES)
+
+
+## Identity of a locally installed, known product map. Same checks, larger size
+## cap. Never grants a download: "known" requires a local file with the same hash.
+static func verify_identity(manifest: Dictionary) -> Dictionary:
+	return _verify(manifest, MAX_PRODUCT_MAP_BYTES)
+
+
+static func _verify(manifest: Dictionary, max_bytes: int) -> Dictionary:
 	var normalized: Dictionary = normalize_manifest(manifest)
 	var errors: PackedStringArray = PackedStringArray()
 	var raw_map_id: String = String(manifest.get("map_id", "")).strip_edges()
@@ -86,7 +100,7 @@ static func verify_manifest(manifest: Dictionary) -> Dictionary:
 	if not _is_hash(String(normalized.get("map_hash", ""))):
 		errors.append("map_hash_invalid")
 	var size_bytes: int = int(normalized.get("map_size_bytes", 0))
-	if size_bytes <= 0 or size_bytes > MAX_MAP_BYTES:
+	if size_bytes <= 0 or size_bytes > max_bytes:
 		errors.append("map_size_invalid")
 	var raw_scenario_path: String = String(manifest.get("scenario_file_path", "")).strip_edges()
 	var scenario_path: String = String(normalized.get("scenario_file_path", ""))
@@ -100,7 +114,7 @@ static func verify_manifest(manifest: Dictionary) -> Dictionary:
 
 
 static func check_local_map(manifest: Dictionary, local_map_paths: Array) -> Dictionary:
-	var verification: Dictionary = verify_manifest(manifest)
+	var verification: Dictionary = verify_identity(manifest)
 	if not bool(verification.get("valid", false)):
 		return {
 			"state": "invalid_manifest",
@@ -125,6 +139,13 @@ static func check_local_map(manifest: Dictionary, local_map_paths: Array) -> Dic
 				"local_path": path,
 				"manifest": normalized,
 			}
+	if int(normalized.get("map_size_bytes", 0)) > MAX_MAP_BYTES:
+		# Not installed (or different content) and too big to transfer: no consent prompt.
+		return {
+			"state": "too_large_for_transfer",
+			"requires_consent": false,
+			"manifest": normalized,
+		}
 	if candidate_found:
 		return {
 			"state": "hash_mismatch",

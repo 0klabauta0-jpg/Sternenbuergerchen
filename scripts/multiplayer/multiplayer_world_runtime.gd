@@ -361,7 +361,7 @@ func _valid_entry(entry: Dictionary) -> bool:
 	return _peer_allowed(entry, multiplayer.get_unique_id())
 
 func _context_matches_manifest(context: Dictionary, manifest: Dictionary) -> bool:
-	if not bool(MANIFEST.verify_manifest(manifest).get("valid", false)): return false
+	if not bool(MANIFEST.verify_identity(manifest).get("valid", false)): return false
 	for key: Variant in context:
 		if key not in ["schema", "runtime_token", "map_id", "map_hash", "scenario_hash"] or not context[key] is String: return false
 	var token: String = String(context.get("runtime_token", ""))

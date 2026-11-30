@@ -20,6 +20,7 @@ Editor-Maps werden im Multiplayer nur vor der Mission abgeglichen. Die laufenden
 - `missing`: keine lokale Map mit gleicher ID, Consent-Prompt.
 - `hash_mismatch`: gleiche ID, anderer Hash, Consent-Prompt.
 - `invalid_manifest`: kein Download, kein Missionsstart auf Clientseite.
+- `too_large_for_transfer`: Manifest ist als Identitaet gueltig, die Karte liegt aber ueber der Transfergrenze und ist lokal nicht (mit gleichem Hash) installiert. Kein Prompt, kein Download, `can_start_client = false`.
 
 ## Consent
 Download ist nie automatisch. Die Lobby zeigt Name, Hash/Groesse und Host-Hinweis. Erst `accept_download()` validiert Hash, Groesse und JSON-Struktur und schreibt nach `user://downloaded_maps/`.
@@ -41,3 +42,8 @@ Download ist nie automatisch. Die Lobby zeigt Name, Hash/Groesse und Host-Hinwei
 - Wie in TASK228 bleibt der Netzwerk-Payloadtransport ausserhalb V1. Der
   Acceptbutton wartet auf Payload; `accept_pending_map_download(payload)` ist
   die vorhandene explizite Annahmegrenze. Dieser Fix fuehrt keinen Download-RPC ein.
+
+## Identitaet installierter Karten vs. Annahme uebertragener Daten (RF-N1)
+- `verify_identity()` belegt die Identitaet einer lokal installierten, bekannten Produktkarte (ID, kanonischer SHA-256, Groesse bis `MAX_PRODUCT_MAP_BYTES` = 64 MiB als Plausibilitaetsdeckel). Sie wird von `build_manifest_for_map`, `check_local_map`, Session und `MultiplayerWorldRuntime` genutzt. `known` entsteht nur durch lokalen Hashabgleich.
+- `verify_manifest()` bleibt die strenge Pruefung fuer uebertragene Daten (`MAX_MAP_BYTES` = 4 MiB) und gilt weiter fuer `build_download_prompt`, `accept_download` und `validate_map_json_text`. Die Transfergrenze wird nicht angehoben; Zustimmung und Inhaltspruefung bleiben verbindlich.
+- Produktkarten ueber 4 MiB (Satellit, Handel, Windbruch) sind nur lokal nutzbar, nie per Download.
