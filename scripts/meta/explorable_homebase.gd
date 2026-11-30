@@ -2023,7 +2023,7 @@ func _apply_pad_flight_display(entry: Dictionary, craft: Dictionary) -> void:
 ## Ablauf des Aufrufers: arm_liftoff(schiff) VOR dem Abflugbefehl, nach gelungenem Befehl start_liftoff(schiff) (liefert die Dauer, 0 =
 ## nichts zu zeigen), bei Ablehnung cancel_liftoff(). Mit "Bewegungen reduzieren" und ohne sichtbare Basis gibt es keine Darstellung (0).
 const LIFTOFF_SECONDS: float = 2.2
-const LIFTOFF_HEIGHT: float = 15.0
+const LIFTOFF_HEIGHT: float = 20.0
 const LIFTOFF_DRIFT: float = 5.0
 const LIFTOFF_TILT_DEGREES: float = 9.0
 const LIFTOFF_END_SCALE: float = 0.45
@@ -2074,7 +2074,16 @@ func get_liftoff_state() -> Dictionary:
 	var node: Node3D = ghost.node
 	return {"running": true, "craft_id": String(ghost.craft_id), "progress": clampf(float(ghost.elapsed) / float(ghost.duration), 0.0, 1.0),
 		"height": node.position.y - float(ghost.base.y), "scale": node.scale.x, "tilt_degrees": float(ghost.get("tilt", 0.0)), "duration": float(ghost.duration),
-		"haze": ghost.haze != null and (ghost.haze as CPUParticles3D).emitting, "last": _liftoff_last.duplicate()}
+		"haze": ghost.haze != null and (ghost.haze as CPUParticles3D).emitting, "last": _liftoff_last.duplicate()}.merged(_liftoff_screen(node))
+
+
+## Bildschirmlage des Schiffs in Pixeln des 3D-Bildes (y nach unten) und Hoehe dieses Bildes; fuer Pruefer.
+func _liftoff_screen(node: Node3D) -> Dictionary:
+	var camera: Camera3D = _view.get("_camera") as Camera3D if _view != null else null
+	if camera == null or not node.is_inside_tree():
+		return {}
+	var point: Vector2 = camera.unproject_position(node.global_position)
+	return {"screen_y": point.y, "screen_x": point.x, "view_height": camera.get_viewport().get_visible_rect().size.y}
 
 
 func start_liftoff(craft_id: String) -> float:
@@ -2146,7 +2155,7 @@ func _advance_liftoff(delta: float) -> void:
 		var base: Vector3 = ghost.base
 		var forward: Vector3 = ghost.forward
 		# Erst langsam anheben, dann schneller steigen; Drift nach vorn und leichtes Kippen mit der Nase nach oben.
-		var rise: float = pow(t, 2.2)
+		var rise: float = pow(t, 1.6)
 		var tilt: float = LIFTOFF_TILT_DEGREES * sin(minf(t * 1.6, 1.0) * PI * 0.5)
 		node.position = base + Vector3.UP * (LIFTOFF_HEIGHT * rise) + forward * (LIFTOFF_DRIFT * rise)
 		node.basis = Basis(Vector3.UP.cross(forward).normalized(), -deg_to_rad(tilt)).scaled(Vector3(ghost.start_scale) * lerpf(1.0, LIFTOFF_END_SCALE, rise))

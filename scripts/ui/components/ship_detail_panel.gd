@@ -122,13 +122,15 @@ static func boarding_summary(craft: Dictionary) -> Dictionary:
 			walking += 1
 	var text: String = ""
 	if total > 0:
-		if aboard >= total:
+		if bool(craft.get("busy", false)):
+			text = "Im Flug · %d an Bord" % aboard
+		elif aboard >= total:
 			text = "Alle %d an Bord" % total
 		elif walking > 0:
 			text = "Einsteigen: %d von %d an Bord · %d %s zum Schiff" % [aboard, total, walking, "geht" if walking == 1 else "gehen"]
 		else:
 			text = "Einsteigen: %d von %d an Bord" % [aboard, total]
-	return {"visible": total > 0 and not bool(craft.get("busy", false)), "total": total, "aboard": aboard, "walking": walking,
+	return {"visible": total > 0, "total": total, "aboard": aboard, "walking": walking,
 		"ratio": float(aboard) / float(total) if total > 0 else 0.0, "text": text}
 
 ## Sitzaufteilung aus dem Schnappschuss-Eintrag eines Schiffs: {gunner, passengers}.

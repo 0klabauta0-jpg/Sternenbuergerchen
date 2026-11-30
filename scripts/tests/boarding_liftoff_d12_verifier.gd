@@ -68,7 +68,7 @@ func _pure_summary() -> void:
 	var doubled: Dictionary = SHIP_DETAIL.boarding_summary(_craft([true, true, false], ["aboard", "aboard", ""], true, "aboard", {"payload_unit_ids": ["p", "b", "c"]}))
 	check(int(doubled.total) == 3, "Pilot im Trupp wird nicht doppelt gezaehlt (%d)" % int(doubled.total))
 	var away: Dictionary = SHIP_DETAIL.boarding_summary(_craft([true, true, true], ["aboard", "aboard", "aboard"], true, "aboard", {"busy": true}))
-	check(not bool(away.visible), "Schiff unterwegs: kein Einsteigestreifen")
+	check(bool(away.visible) and String(away.text) == "Im Flug · 4 an Bord", "Schiff unterwegs: Streifen sagt '%s'" % away.text)
 	var empty: Dictionary = SHIP_DETAIL.boarding_summary({"id": "c2", "pilot_id": "", "payload_unit_ids": []})
 	check(not bool(empty.visible) and int(empty.total) == 0 and String(empty.text).is_empty(), "Leeres Schiff: kein Streifen")
 	var no_runtime: Dictionary = SHIP_DETAIL.boarding_summary({"id": "c3", "pilot_id": "p", "pilot_aboard": false, "payload_unit_ids": ["a"], "payload_aboard": [false]})
@@ -104,7 +104,7 @@ func _standalone_panel() -> void:
 	check(seat_status, "Platzkarte zeigt je Person 'Geht zum Schiff'")
 	panel.call("update_craft", _craft([true, true, true], ["aboard", "aboard", "aboard"], true, "aboard", {"busy": true}), {})
 	await process_frame
-	check(not (panel.find_child("BoardingProgress", true, false) as Control).visible, "Schiff unterwegs: Streifen weg")
+	check((panel.find_child("BoardingProgress", true, false) as Control).visible and String(panel.call("boarding_state").text) == "Im Flug · 4 an Bord", "Schiff unterwegs: Streifen 'Im Flug'")
 	panel.queue_free()
 	await process_frame
 
@@ -235,7 +235,27 @@ func _liftoff(base: Control) -> void:
 		check(not bool(base.call("is_liftoff_running")), "reduzierte Bewegung: keine Abhebe-Darstellung")
 		return
 	check(String(_flow.get("_current_meta_view")) == "homebase" and not star_map.visible, "direkt nach Abheben: noch die Basis, Sternkarte noch nicht da")
-	var peak := {"running": false, "height": 0.0, "min_scale": 1.0, "tilt": 0.0, "haze": false, "frames": 0}
+	# Im Flug (Basisansicht noch offen): Daten und Anzeige sagen, dass alle mitfliegen.
+	var presence: Dictionary = _flow.get("_singleplayer_runtime").call("get_base_personnel_runtime").call("get_payload_presence", _craft_id)
+	check(int(presence.member_count) > 0 and int(presence.aboard_count) == int(presence.member_count), "Daten: alle Trupp-Mitglieder sind an Bord des fliegenden Schiffs (%s)" % str(presence))
+	_presenter.call("refresh")
+	await process_frame
+	var flight: Dictionary = _presenter.find_child("ShipDetail", true, false).call("boarding_state")
+	check(String(flight.text).begins_with("Im Flug") and bool(flight.visible), "im Flug zeigt das Flugdeck '%s'" % flight.text)
+	var wrong_seat := false
+	var right_seat := false
+	for node: Node in _presenter.find_child("ShipDetail", true, false).find_children("SeatStatus", "Label", true, false):
+		wrong_seat = wrong_seat or (node as Label).text.contains("Nicht an Bord")
+		right_seat = right_seat or (node as Label).text.contains("Im Flug") or (node as Label).text.contains("An Bord")
+	check(right_seat and not wrong_seat, "im Flug steht auf den Platzkarten nie 'Nicht an Bord'")
+	var legacy: Control = _presenter.find_child("FlightdeckReadiness", true, false) as Control
+	check(legacy == null or not legacy.visible, "im Flug erscheint die alte Zeile 'Kraefte an Bord' nicht")
+	var roster_wrong := false
+	for node: Node in _presenter.find_children("*", "Label", true, false):
+		if (node as Label).is_visible_in_tree() and (node as Label).text.contains("Nicht an Bord"):
+			roster_wrong = true
+	check(not roster_wrong, "im Flug steht nirgends im Flugdeck 'Nicht an Bord' (Platz und Personalliste)")
+	var peak := {"running": false, "height": 0.0, "min_scale": 1.0, "tilt": 0.0, "haze": false, "frames": 0, "y0": INF, "y_half": INF, "y_late": INF, "view_h": 0.0}
 	var t_star: int = -1
 	var was_homebase_whole_time := true
 	while Time.get_ticks_msec() - t0 < 6000:
@@ -249,6 +269,14 @@ func _liftoff(base: Control) -> void:
 			peak.min_scale = minf(float(peak.min_scale), float(state.scale))
 			peak.tilt = maxf(float(peak.tilt), float(state.tilt_degrees))
 			peak.haze = bool(peak.haze) or bool(state.haze)
+			if state.has("screen_y"):
+				peak.view_h = float(state.view_height)
+				if is_inf(float(peak.y0)):
+					peak.y0 = float(state.screen_y)
+				if is_inf(float(peak.y_half)) and float(state.progress) >= 0.5:
+					peak.y_half = float(state.screen_y)
+				if float(state.progress) >= 0.9:
+					peak.y_late = float(state.screen_y)
 			if star_map.visible:
 				was_homebase_whole_time = false
 		if star_map.visible and t_star < 0:
@@ -258,6 +286,9 @@ func _liftoff(base: Control) -> void:
 	print("LIFTOFF_PEAK ", peak, " star_map_after_ms=", t_star)
 	check(bool(peak.running) and int(peak.frames) > 10, "Schiff hebt in der Basis ab (%d Bilder)" % int(peak.frames))
 	check(float(peak.height) > 5.0, "Schiff steigt sichtbar (hoechstens %.1f Einheiten ueber dem Platz)" % float(peak.height))
+	var view_h: float = maxf(float(peak.view_h), 1.0)
+	check(not is_inf(float(peak.y0)) and not is_inf(float(peak.y_half)) and float(peak.y0) - float(peak.y_half) >= 0.25 * view_h, "Mitte des Abhebens: Schiff ist auf dem Bild deutlich hoeher (%.0f px von %.0f px Bildhoehe)" % [float(peak.y0) - float(peak.y_half), view_h])
+	check(not is_inf(float(peak.y_late)) and float(peak.y0) - float(peak.y_late) >= 0.7 * view_h, "kurz vor Schluss: Schiff ist weitgehend oben aus dem Bild (%.0f px)" % (float(peak.y0) - float(peak.y_late)))
 	check(float(peak.min_scale) < 0.7, "Schiff wird kleiner (Massstab %.2f)" % float(peak.min_scale))
 	check(float(peak.tilt) > 3.0, "Schiff kippt leicht (%.1f Grad)" % float(peak.tilt))
 	check(bool(peak.haze), "sparsamer Abgasdunst laeuft")

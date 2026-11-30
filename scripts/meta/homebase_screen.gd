@@ -9203,7 +9203,7 @@ func _operations_unit_entry(unit_data: Dictionary) -> Dictionary:
 	if in_transit:
 		status = "Unterwegs"
 	elif not payload_craft.is_empty():
-		status = ("An Bord" if physical_status == "aboard" else ("Geht zum Schiff" if physical_walking_to_ship or physical_status == "boarding" else "Nicht an Bord")) if base_runtime != null else ("An Bord" if _are_homebase_payload_fireteams_boarded(PackedStringArray([fireteam_id])) else "Geht zum Schiff")
+		status = ("An Bord" if physical_status == "aboard" else ("Im Flug" if physical_status == "away" else ("Geht zum Schiff" if physical_walking_to_ship or physical_status == "boarding" else "Nicht an Bord"))) if base_runtime != null else ("An Bord" if _are_homebase_payload_fireteams_boarded(PackedStringArray([fireteam_id])) else "Geht zum Schiff")
 	elif not pilot_craft.is_empty():
 		status = "An Bord · Pilot" if base_runtime != null and bool(base_runtime.call("is_pilot_aboard", pilot_craft)) else ("Geht zum Schiff · Pilot" if physical_walking_to_ship else "Nicht an Bord · Pilot")
 	elif not fireteam_id.is_empty():
@@ -9285,7 +9285,7 @@ func _operations_boarding_states(runtime: Node) -> Dictionary:
 		return states
 	for person: Dictionary in runtime.call("get_snapshot").get("units", []):
 		var status: String = String(person.get("status", ""))
-		states[String(person.get("unit_id", ""))] = "aboard" if status == "aboard" else ("arrived" if status == "boarding" else ("walking" if _operations_walking_to_ship(person) else ""))
+		states[String(person.get("unit_id", ""))] = "aboard" if status in ["aboard", "away"] else ("arrived" if status == "boarding" else ("walking" if _operations_walking_to_ship(person) else ""))
 	return states
 
 
@@ -9336,7 +9336,8 @@ func get_operations_snapshot(include_runtime: bool = true) -> Dictionary:
 	var snapshot_runtime: Node = get_base_personnel_runtime()
 	if snapshot_runtime != null:
 		for person: Dictionary in snapshot_runtime.call("get_snapshot").get("units", []):
-			if String(person.get("status", "")) == "aboard":
+			# "away" = mit dem Schiff unterwegs (die Person ist also an Bord, nur nicht mehr in der Basis).
+			if String(person.get("status", "")) in ["aboard", "away"]:
 				aboard_unit_ids[String(person.get("unit_id", ""))] = true
 	var boarding_states: Dictionary = _operations_boarding_states(snapshot_runtime)
 	for craft_variant in _aircraft_manager.get_aircraft_definitions():

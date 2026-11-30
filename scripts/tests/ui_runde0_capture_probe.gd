@@ -804,16 +804,19 @@ func _d12_shots() -> void:
 	await _d12_quick("d12_abheben_0")
 	var started: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
 	print("UI_D12_START ", var_to_str(started).replace("\n", " "))
-	var t0 := Time.get_ticks_msec()
-	var next_ms := 350
+	# Aufnahmen nach Fortschritt des Abhebens (nicht nach Uhr: das Fenster rendert beim Speichern langsam): 0,12 / 0,3 / 0,5 / 0,7 / 0,9.
+	var targets: Array[float] = [0.12, 0.3, 0.5, 0.7, 0.9]
 	var shot_index := 1
-	while Time.get_ticks_msec() - t0 < 3600 and shot_index <= 5:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 30000 and shot_index <= targets.size():
 		await process_frame
-		if Time.get_ticks_msec() - t0 >= next_ms:
-			print("UI_D12_LIFTOFF t=%d view=%s state=%s" % [Time.get_ticks_msec() - t0, String(_flow.get("_current_meta_view")), var_to_str(base.call("get_liftoff_state")).replace("\n", " ")])
+		var lift_state: Dictionary = base.call("get_liftoff_state")
+		if not bool(lift_state.get("running", false)):
+			break
+		if float(lift_state.get("progress", 0.0)) >= targets[shot_index - 1]:
+			print("UI_D12_LIFTOFF n=%d progress=%.2f screen_y=%s view=%s" % [shot_index, float(lift_state.progress), str(lift_state.get("screen_y", "-")), String(_flow.get("_current_meta_view"))])
 			await _d12_quick("d12_abheben_%d" % shot_index)
 			shot_index += 1
-			next_ms += 450
 	await _d12_wait(func() -> bool: return String(_flow.get("_current_meta_view")) == "star_map", 4000)
 	for i in 20: await process_frame
 	await _d12_quick("d12_sternkarte")
