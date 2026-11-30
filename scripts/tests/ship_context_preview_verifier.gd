@@ -122,6 +122,8 @@ func _check_campaign_shared_simulation() -> void:
 	var grid: Vector2i = terrain.call("world_to_grid", start)
 	var target: Vector2 = terrain.call("grid_to_world", grid + Vector2i(1, 0))
 	_check(base.get("_sim") == sim and bool(sim.is_physics_processing()), "Campaign view borrows the running authoritative base simulation")
+	# O5b: die Basis startet ohne Auswahl (E1a); wie ein Spieler zuerst die Person waehlen, dann den Laufbefehl geben.
+	base.call("_select_person", "campaign_leader")
 	_check(bool(base.call("request_walk_to", target)), "Actual campaign actor receives a real movement intent before preview")
 	# This flag represents an active keyboard walk; changing views must release
 	# input ownership without cancelling the already accepted runtime command.
