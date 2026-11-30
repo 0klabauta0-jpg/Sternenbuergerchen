@@ -22,6 +22,10 @@ const SHELL_DEVICE_W: int = 520
 const SHELL_SIDE_W: int = 320
 const RADIO_KEEP: int = 20
 const RADIO_SHOWN: int = 2
+## Smart Mobile: Rahmen des Geraets um den Inhalt (Gehaeuse, Kopf, Bildschirmrand) und Grenzen der Inhaltshoehe.
+const DEVICE_CHROME_H: float = 84.0
+const DEVICE_MAX_BOARD_H: float = 528.0
+const DEVICE_MIN_BOARD_H: float = 300.0
 const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
 ## Leiste: Kennung, Name, Elternpunkt, neue Gruppe, Knotenname (Altnamen fuer Hinweispfeile und Pruefer). Reihenfolge wie vor O5b.
 ## "shop" (Aufbau & Einkauf) gibt es nur im Punktemodus (Skirmish).
@@ -622,14 +626,21 @@ func _layout_shell() -> void:
 	var strip_right: float = float(_shell_drawer.call("current_width")) if kind == "strip" else 0.0
 	var side_room: bool = strip_right <= _shell_area.size.x - float(SHELL_SIDE_W + UiTokens.SPACE_16 * 2)
 	_shell_side.visible = _mode != "map" and side_room and not (_mode == "mission" and kind == "strip")
+	var people_hidden: bool = not open_id.is_empty() and kind == "strip"
 	if _job_board != null and open_id == "jobs":
-		# Hoehe nach Platz: das Geraet endet ueber dem Band, sehr hoher Inhalt scrollt im Smart Mobile.
-		# Hoehe nach Inhalt (bei 1080 ohne Bildlauf), hoechstens bis ueber das Band; darueber scrollt der Inhalt.
-		var room: float = _shell_area.size.y - float(UiTokens.SPACE_16 * 2 + inset) - 96.0
-		var wanted: float = float(_job_board.call("device_content_height")) if _job_board.has_method("device_content_height") else 560.0
-		_job_board.custom_minimum_size = Vector2(0, clampf(minf(wanted, room), 240.0, maxf(room, 240.0)))
+		# Geraet nach E1b: feste Hoechsthoehe (Unterkante bei 1080 etwa y 660) und immer ueber den Leute-Karten samt Titel;
+		# der Inhalt scrollt darin. Reicht der Platz ueber den Leute-Karten nicht (kleines Bild), sind die Leute-Karten aus
+		# und das Geraet endet ueber dem Band.
+		var device_top: float = float(SHELL_HEADER_H + UiTokens.SPACE_16)
+		var people_top: float = float(_base.call("get_people_top")) if _base != null else -1.0
+		var limit: float = people_top - float(UiTokens.SPACE_12) if people_top > 0.0 else view_h - float(inset + UiTokens.SPACE_16)
+		var board_h: float = minf(limit - device_top - DEVICE_CHROME_H, DEVICE_MAX_BOARD_H)
+		if board_h < DEVICE_MIN_BOARD_H:
+			people_hidden = true
+			board_h = minf(view_h - float(inset + UiTokens.SPACE_16) - device_top - DEVICE_CHROME_H, DEVICE_MAX_BOARD_H)
+		_job_board.custom_minimum_size = Vector2(0, maxf(board_h, 200.0))
 	if _base != null:
-		_base.call("set_people_hidden", not open_id.is_empty() and (kind == "strip" or view_h < 900.0))
+		_base.call("set_people_hidden", people_hidden)
 	_apply_campaign_step()
 	_layout_shell_busy = false
 
@@ -736,16 +747,15 @@ func post_radio(text: String) -> void:
 	_radio_lines.append({"time": Time.get_time_string_from_system().substr(0, 5), "text": line})
 	while _radio_lines.size() > RADIO_KEEP:
 		_radio_lines.pop_front()
-	# Funk zeigt hoechstens zwei Meldungen, jede einzeilig (zu lang = mit Auslassungspunkten, ganzer Text im Tooltip).
+	# Funk zeigt hoechstens zwei Meldungen, jede mit Umbruch auf hoechstens zwei Zeilen (ganzer Text im Tooltip).
 	_shell_side.call("set_radio_lines", _radio_lines.slice(maxi(_radio_lines.size() - RADIO_SHOWN, 0)))
 	var radio: Control = _shell_side.call("radio_card")
 	for label_node: Node in radio.find_children("Text", "Label", true, false):
 		var label: Label = label_node
 		label.tooltip_text = label.text
 		label.mouse_filter = Control.MOUSE_FILTER_PASS
-		label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		label.clip_text = true
-		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.max_lines_visible = 2
 
 
 func get_radio_lines() -> Array:

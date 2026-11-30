@@ -206,6 +206,20 @@ func _run() -> void:
 	_check(String((board.get("_reward_label") as Label).text).ends_with("Cr"), "Smart Mobile: Belohnung rechts im Titel (%s)" % (board.get("_reward_label") as Label).text)
 	_check((board.get("_facts_row") as Control).is_visible_in_tree() and not (board.get("_details") as Control).is_visible_in_tree(), "Smart Mobile: Angaben als drei kleine Spalten (Ort, Auftraggeber, Status)")
 	_check(not (board.get("_show_map") as Button).disabled, "Smart Mobile: 'Auf Karte zeigen' ist ein normaler Zweitknopf")
+	# Geraet nach E1b: feste Hoehe, Unterkante ueber den Leute-Karten samt Titel (die bleiben bei 1080 sichtbar).
+	await create_timer(0.3).timeout
+	var device_bottom: float = (drawer.call("device_panel") as Control).get_global_rect().end.y
+	var people_node: Control = base.get("_people")
+	_check(people_node.is_visible_in_tree() and device_bottom <= people_node.get_global_rect().position.y - 4.0, "1080: Geraet endet ueber den Leute-Karten (Unterkante %.0f, Leute ab %.0f)" % [device_bottom, people_node.get_global_rect().position.y])
+	# Keine verwaisten Eckwinkel: jeder sichtbare Winkel hat ein sichtbares Ziel.
+	var orphan := ""
+	var corners_script: Script = load("res://scripts/ui/components/ui_selection_corners.gd")
+	for node: Node in root.find_children("*", "Control", true, false):
+		if node.get_script() == corners_script and (node as Control).visible:
+			var corner_target: Control = node.get("target")
+			if corner_target == null or not is_instance_valid(corner_target) or not corner_target.is_visible_in_tree():
+				orphan = String(node.get_path())
+	_check(orphan.is_empty(), "keine sichtbaren Eckwinkel ohne sichtbares Ziel (%s)" % orphan)
 	# Hinweis bei offenem Geraet: Pfeil/Schild verdecken weder das Geraet noch eine Leistenbeschriftung.
 	var tutorial: Node = flow.get("_campaign_tutorial")
 	for i in 6:

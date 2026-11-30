@@ -274,7 +274,7 @@ func _build_personnel_controls() -> void:
 	alt_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alt_row.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	_alt_hint.add_child(alt_row)
-	var key_cap: Label = SHELL_STYLE.label("Alt", UiTokens.FONT_14, UiTokens.TEXT, true)
+	var key_cap: Label = SHELL_STYLE.label("Alt", UiTokens.FONT_16, UiTokens.TEXT, true)
 	key_cap.add_theme_stylebox_override("normal", SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0), UiTokens.RADIUS_CHIP))
 	alt_row.add_child(key_cap)
 	alt_row.add_child(SHELL_STYLE.label("halten zeigt alle Namen", UiTokens.FONT_16, UiTokens.TEXT_MUTED))
@@ -410,6 +410,14 @@ func set_people_hidden(hidden: bool) -> void:
 		return
 	_people_hidden = hidden
 	_update_personnel_controls()
+
+
+## Oberkante der Leute-Karten samt Titel (global), so wie sie stehen, wenn sie sichtbar sind; -1 ohne Leute.
+func get_people_top() -> float:
+	if _people == null or Array(_people.call("person_ids")).is_empty():
+		return -1.0
+	var inset: float = BAND_H if is_band_visible() else 0.0
+	return get_viewport_rect().size.y - float(UiTokens.SPACE_16) - inset - _people.get_combined_minimum_size().y
 
 
 func is_band_visible() -> bool:
@@ -1894,7 +1902,8 @@ func _place_selection_marker(rect: Rect2) -> void:
 		_selection_marker.name = "SelectedPersonMarker"
 		_selection_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_screen_labels_host.add_child(_selection_marker)
-		CORNERS.new().configure(10, 2, 3).attach(_selection_marker)
+		# z_index 0: die Marke liegt in der Karte und darf nicht ueber Fenstern des Rahmens gezeichnet werden.
+		(CORNERS.new().configure(10, 2, 3).attach(_selection_marker) as Control).z_index = 0
 	_selection_marker.visible = rect.has_area() and _active and not _pad_preview
 	if _selection_marker.visible:
 		_selection_marker.position = rect.position

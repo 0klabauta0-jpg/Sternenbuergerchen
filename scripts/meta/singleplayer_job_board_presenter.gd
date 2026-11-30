@@ -226,7 +226,7 @@ func configure(screen: Control) -> void:
 		var caption := Label.new()
 		caption.name = "Caption"
 		caption.text = String({"place": "Ort", "issuer": "Auftraggeber", "status": "Status"}[key])
-		caption.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		caption.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		caption.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 		column.add_child(caption)
 		var value := Label.new()
@@ -317,7 +317,8 @@ func _build_device_tabs(layout: VBoxContainer) -> void:
 		for state: String in ["normal", "pressed", "hover_pressed", "disabled", "focus"]:
 			tab.add_theme_stylebox_override(state, normal)
 		tab.add_theme_stylebox_override("hover", hover)
-		tab.add_theme_color_override("font_color", UiTokens.TEXT if active else UiTokens.TEXT_MUTED)
+		# Bedienbare Reiter normal hell; nur die gesperrten (Börse, Nachrichten) gedaempft (font_disabled_color).
+		tab.add_theme_color_override("font_color", UiTokens.TEXT)
 		tab.add_theme_color_override("font_hover_color", UiTokens.TEXT)
 		tab.add_theme_color_override("font_disabled_color", UiTokens.TEXT_DISABLED)
 		match id:
@@ -360,9 +361,25 @@ func set_device_mode(enabled: bool) -> void:
 	var device_box := StyleBoxEmpty.new()
 	device_box.content_margin_bottom = UiTokens.SPACE_8 if enabled else 0
 	_device.add_theme_stylebox_override("panel", device_box)
-	# Karte zuerst (KAMPAGNE), dann Liste und Abschnitte.
-	_body.move_child(_detail_card, 0 if enabled else _body.get_child_count() - 1)
-	# Knoepfe in die Karte (unter die Angaben) bzw. zurueck unter das Fenster.
+	# Geraet: Abschnitt KAMPAGNE und Kampagnenkarte stehen fest ueber der Liste (ausserhalb des Bildlaufs, die Eckwinkel
+	# ragen so nie aus dem sichtbaren Ausschnitt); darunter scrollen Liste und Dauerauftraege.
+	var layout: Control = _heading.get_parent() as Control
+	_campaign_heading.get_parent().remove_child(_campaign_heading)
+	_detail_card.get_parent().remove_child(_detail_card)
+	if enabled:
+		layout.add_child(_campaign_heading)
+		layout.move_child(_campaign_heading, _tabs.get_index() + 1)
+		layout.add_child(_detail_card)
+		layout.move_child(_detail_card, _tabs.get_index() + 2)
+	else:
+		_content.add_child(_campaign_heading)
+		_content.move_child(_campaign_heading, 0)
+		_body.add_child(_detail_card)
+	# Knoepfe in die Karte (unter die Angaben, in eigener Breite linksbuendig) bzw. zurueck unter das Fenster (gleich breit).
+	for action: Button in [_accept, _show_map, _abandon]:
+		action.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if enabled else Control.SIZE_EXPAND_FILL
+		action.clip_text = not enabled
+		action.custom_minimum_size.x = 0.0
 	_footer_slot.get_parent().remove_child(_footer_slot)
 	if enabled:
 		_dossier.add_child(_footer_slot)
@@ -758,8 +775,11 @@ func _refresh_standing_orders(entries: Array) -> void:
 		for entry: Dictionary in entries:
 			var existing: Button = _standing_buttons.get(String(entry.get("id", "")), null)
 			if existing == null: continue
-			var text: String = String(entry.get("title", "")) + "\n" + _standing_message(entry)
-			if existing.text != text: existing.text = text
+			if _device_mode:
+				_fill_standing_row(existing, entry)
+			else:
+				var text: String = String(entry.get("title", "")) + "\n" + _standing_message(entry)
+				if existing.text != text: existing.text = text
 			var locked: bool = String(entry.get("status", "")) in ["locked", "unavailable"]
 			if locked != bool(existing.get_meta("locked", false)): _style_card(existing, locked)
 		return
@@ -803,15 +823,73 @@ func _refresh_standing_orders(entries: Array) -> void:
 		line.name = "StandingOrder_" + entry_id.replace(":", "_")
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		# Geraet: etwas niedriger (bis drei Zeilen Text), sonst feste Hoehe wie bisher.
-		var device_lines: int = 2 if _standing_message(entry).length() <= 52 else 3
-		line.custom_minimum_size = Vector2(CARD_WIDTH, device_lines * 22 + 16 if _device_mode else STANDING_CARD_HEIGHT)
-		line.text = String(entry.get("title", "")) + "\n" + _standing_message(entry)
 		_style_card(line, String(entry.get("status", "")) in ["locked", "unavailable"])
+		if _device_mode:
+			# Geraet (E1b): Zeile mit Titel links, Preis rechtsbuendig, darunter eine kleine gedaempfte Zeile (ganzer Satz im Tooltip).
+			line.custom_minimum_size = Vector2(CARD_WIDTH, 60)
+			_build_standing_row(line)
+			_fill_standing_row(line, entry)
+		else:
+			line.custom_minimum_size = Vector2(CARD_WIDTH, STANDING_CARD_HEIGHT)
+			line.text = String(entry.get("title", "")) + "\n" + _standing_message(entry)
 		line.pressed.connect(_open_standing.bind(entry_id))
 		_standing_box.add_child(line)
 		_standing_buttons[entry_id] = line
 		if String(line.name) == focused_standing: line.call_deferred("grab_focus")
+
+func _build_standing_row(line: Button) -> void:
+	var row := HBoxContainer.new()
+	row.name = "Row"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = UiTokens.SPACE_12
+	row.offset_right = -UiTokens.SPACE_12
+	row.add_theme_constant_override("separation", UiTokens.SPACE_12)
+	line.add_child(row)
+	var texts := VBoxContainer.new()
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	texts.add_theme_constant_override("separation", 0)
+	row.add_child(texts)
+	for part: String in ["Title", "Sub"]:
+		var label := Label.new()
+		label.name = part
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.clip_text = true
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		label.add_theme_color_override("font_color", UiTokens.TEXT if part == "Title" else UiTokens.TEXT_MUTED)
+		texts.add_child(label)
+	var price := Label.new()
+	price.name = "Price"
+	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+	price.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	row.add_child(price)
+
+
+## Titel ohne angehaengten Preis (" · 30 Cr"), Preis aus pay / pay_per_unit, Unterzeile = Satz des Besitzers.
+func _fill_standing_row(line: Button, entry: Dictionary) -> void:
+	var row: Node = line.get_node_or_null("Row")
+	if row == null:
+		return
+	var price: String = ""
+	if int(entry.get("pay", 0)) > 0: price = "%d Cr" % int(entry.get("pay", 0))
+	elif int(entry.get("pay_per_unit", 0)) > 0: price = "%d Cr je Stück" % int(entry.get("pay_per_unit", 0))
+	var title: String = String(entry.get("title", ""))
+	var cut: int = title.rfind(" · ")
+	if cut > 0 and title.substr(cut + 3).contains("Cr"):
+		title = title.substr(0, cut)
+	var locked: bool = String(entry.get("status", "")) in ["locked", "unavailable"]
+	(row.get_node("Price") as Label).text = price
+	(row.get_node("Price") as Label).add_theme_color_override("font_color", UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT)
+	(row.find_child("Title", true, false) as Label).text = title
+	(row.find_child("Title", true, false) as Label).add_theme_color_override("font_color", UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT)
+	(row.find_child("Sub", true, false) as Label).text = _standing_message(entry)
+	line.tooltip_text = title + "\n" + _standing_message(entry)
+
 
 ## Satz des Besitzers; gesperrt und nicht verfuegbar mit "Gesperrt: " davor (wie bisher).
 func _standing_message(entry: Dictionary) -> String:
