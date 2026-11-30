@@ -55,7 +55,15 @@ Alle Läufe über das serialisierte Godot-Skript im isolierten Profil.
 
 Ergebnisse (vorher = Basis `5cf155cba` plus neue Verifier, nachher = mit Fix):
 
-ERGEBNISSE_PLATZHALTER
+| Lauf | vorher (Basis + neue Verifier) | nachher (mit Fix) |
+|---|---|---|
+| `transport_pilot_choice_20261130_verifier` (Besitzerebene, 7 s) | `TRANSPORT_PILOT_CHOICE checks=24 failures=10` | `TRANSPORT_PILOT_CHOICE checks=24 failures=0` |
+| `pilot_choice_continue_20261130_verifier` (Menü-Speichern, Szenenneuaufbau, Continue, 2 Zyklen, Absetzung; ca. 160-250 s) | `PILOT_CHOICE_CONTINUE passed=59 failed=5` (Entscheidung nach Zyklus 1/2 verloren, Absetzen `only_pilot_aboard`, Absetzfolge leer, Pilot steigt nicht aus) | `PILOT_CHOICE_CONTINUE passed=66 failed=0` |
+| `transport_checkpoint_verifier` | nicht vorher gelaufen | `TRANSPORT_CHECKPOINT checks=66 failures=0` |
+| `pilot_aboard_save_20261128_verifier` | nicht vorher gelaufen | `PILOT_ABOARD_SAVE passed=53 failed=0` |
+| `pilot_stays_aboard_20261127_verifier` | nicht vorher gelaufen | `PILOT_STAYS_ABOARD passed=61 failed=0` |
+
+Hinweise: Der „vorher“-Lauf des Menüverifiers war noch ohne den Schritt, der den Truppführer vom Ausstiegsfeld wegschickt (Befehl `move_to_position`), die fünf Fehlschläge betrafen genau die Entscheidung. `review_completion_command_save_verifier.gd` bricht ohne `SB_REVIEW2_USER_DIR` am Isolationswächter ab und wurde nicht bewertet; er nutzt `transport_checkpoint.gd` nur als Konstante. Die Worktree-Läufe melden Importfehler für SVG/Fonts (Worktree ohne vollständigen Import); sie betreffen die Szenen nicht. Grün bezieht sich auf den Arbeitszweig, nicht auf einen integrierten Kandidaten.
 
 ## Risiken / offene Punkte
 - Das Feld bleibt im Missionscontroller (Folgepunkt Controller-Task). Der Checkpoint-Stand ist abwärtskompatibel (Feld optional); ein Stand **mit** Feld lässt sich von einem älteren Build nicht laden (Feldanzahl) – nach Projektregel verfallen alte Spielstände mit neuer Version.

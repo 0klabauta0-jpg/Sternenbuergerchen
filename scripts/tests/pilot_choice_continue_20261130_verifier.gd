@@ -72,6 +72,19 @@ func _run() -> void:
 	rc = await _save_and_continue("Zyklus 2")
 	if rc == null: await _end(); return
 	_check_choice_survived(rc, "Zyklus 2")
+	# Der Trupp steht nach dem Fortsetzen noch auf den Ausstiegsfeldern (vorhandenes Verhalten: "Ausstieg wartet auf freie Felder").
+	# Der Truppfuehrer geht ueber den normalen Bewegungsbefehl ein Stueck vom Schiff weg, damit der Pilot ein freies Feld findet.
+	var simulation: Node = _flow.get("_active_mission").get_node("SimulationRoot")
+	var leader_id := ""
+	for id: String in _crew_ids:
+		if id != _pilot_id: leader_id = id
+	var leader: Node2D = rc.call("_get_campaign_sortie_unit", leader_id)
+	var ship_position: Vector2 = rc.call("_campaign_landed_craft_position", _craft_id)
+	var away: Vector2 = (leader.global_position - ship_position).normalized()
+	if away.length() < 0.5: away = Vector2.RIGHT
+	var leader_start: Vector2 = leader.global_position
+	simulation.enqueue_command({"type": "move_to_position", "unit_id": leader_id, "team_id": "team_alpha", "target_position": leader_start + away * 320.0, "command_token": "s2_leader_clear", "move_speed_factor": 1.0, "source_command_type": "s2_probe"})
+	_check(await _wait(func(): return leader.global_position.distance_to(leader_start) > 120.0, 20000, "Truppfuehrer raeumt das Ausstiegsfeld"), "Truppfuehrer hat das Ausstiegsfeld geraeumt")
 	# Naechste Absetzung: statt "only_pilot_aboard" laeuft der Pilot-Ausstieg als Abfolge, mit der gespeicherten Person.
 	var out: Dictionary = rc.call("request_campaign_crew_deployment", _craft_id)
 	_check(bool(out.get("ok", false)) and String(out.get("reason", "")) != "only_pilot_aboard", "Nach dem Fortsetzen: Absetzen wird angenommen (%s)" % str(out))

@@ -13,6 +13,10 @@ const FIELDS = [
 	"_drop_ship_cooldown_remaining", "_live_drop_bootstrap_consumed", "_drop_ship_requested",
 	"_runtime_activation_pending_fireteam_ids", "_post_drop_security_pending_fireteam_ids"
 ]
+## RF-S2 (30.11.2026): Felder, die in aelteren Staenden fehlen duerfen. Der Wert ist der Rueckfall beim Laden eines Standes ohne das Feld.
+## "_pilot_stays_aboard_by_craft": Entscheidung je Schiff ueber die NAECHSTE Absetzung (leer = Standard "Pilot bleibt an Bord").
+## Sie ist bewusst getrennt von der aktuellen Position des Piloten (_embarked_unit_ids / _deployed_unit_ids).
+const OPTIONAL_FIELDS = {"_pilot_stays_aboard_by_craft": {}}
 
 static func capture(owner: Node) -> Dictionary:
 	var root: Node = owner.get_node_or_null("../SimulationRoot")
@@ -32,6 +36,7 @@ static func capture(owner: Node) -> Dictionary:
 		var id: String = card.get("craft_id", "")
 		if id.is_empty() or data.craft_identities.has(id): return bad("transport_craft_duplicate")
 		data.craft_identities[id] = {"model_id":card.get("model_id", "")}
+	for field in OPTIONAL_FIELDS: data.fields[field] = _optional_field_for_capture(owner, field, data.craft_identities)
 	var encoded := encode_data(data)
 	if not encoded.ok: return encoded
 	var actors := {}
@@ -43,6 +48,15 @@ static func capture(owner: Node) -> Dictionary:
 	var checked := validate_data(owner, data, {"actors":actors, "simulation_root":root, "visits":data.visits, "craft_identities":data.craft_identities})
 	if not checked.ok: return checked
 	return {"schema":"mission_transport_checkpoint.v1", "value":encoded.value}
+
+## Nur Schiffe mit Karte und bool-Werte; alles andere ist kein gueltiger Entscheidungsstand und wird nicht gesichert.
+static func _optional_field_for_capture(owner: Node, field: String, craft_identities: Dictionary) -> Variant:
+	var current: Variant = owner.get(field)
+	if not current is Dictionary: return OPTIONAL_FIELDS[field].duplicate(true)
+	var result := {}
+	for craft in current:
+		if craft is String and craft_identities.has(craft) and current[craft] is bool: result[craft] = current[craft]
+	return result
 
 static func stable(owner: Node, root: Node) -> bool:
 	if not is_instance_valid(root): return false
@@ -89,9 +103,14 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -
 	if data.size() != 5: return bad("transport_fields_invalid")
 	for name in ["fields", "primary", "parallel", "visits", "craft_identities"]:
 		if not data.get(name) is Dictionary: return bad("transport_fields_invalid")
-	if data.fields.size() != FIELDS.size(): return bad("transport_fields_invalid")
+	var optional_present := 0
+	for field in OPTIONAL_FIELDS:
+		if data.fields.has(field): optional_present += 1
+	if data.fields.size() != FIELDS.size() + optional_present: return bad("transport_fields_invalid")
 	for field in FIELDS:
 		if not data.fields.has(field) or typeof(data.fields[field]) != typeof(owner.get(field)): return bad("transport_field_type")
+	for field in OPTIONAL_FIELDS:
+		if data.fields.has(field) and typeof(data.fields[field]) != typeof(OPTIONAL_FIELDS[field]): return bad("transport_field_type")
 	if bindings.get("visits") != data.visits or bindings.get("craft_identities") != data.craft_identities: return bad("transport_identity_mismatch")
 	var root: Variant = bindings.get("simulation_root")
 	var actors: Variant = bindings.get("actors")
@@ -106,6 +125,9 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -
 		if card.get("state", "") in ["inbound", "landed", "unloading", "outbound", "to_mission", "to_homebase", "to_fob"]: return bad("transport_transition_pending")
 		cards[craft] = card
 	if cards.size() != data.craft_identities.size(): return bad("transport_craft_missing")
+	if data.fields.has("_pilot_stays_aboard_by_craft"):
+		for craft in data.fields._pilot_stays_aboard_by_craft:
+			if not craft is String or not cards.has(craft) or not data.fields._pilot_stays_aboard_by_craft[craft] is bool: return bad("transport_pilot_choice_invalid")
 	for craft in data.fields._field_landing_by_craft:
 		var landing: Variant = data.fields._field_landing_by_craft[craft]
 		if not cards.has(craft) or not landing is Dictionary: return bad("transport_landing_invalid")
@@ -215,6 +237,7 @@ static func binding_stamp(bindings: Dictionary) -> Dictionary:
 static func owner_stamp(owner: Node) -> Dictionary:
 	var fields := {}
 	for field in FIELDS: fields[field] = owner.get(field)
+	for field in OPTIONAL_FIELDS: fields[field] = owner.get(field)
 	return {"fields":fields.duplicate(true), "primary":owner.call("_capture_active_drop_sequence"), "parallel":Dictionary(owner.get("_parallel_drop_sequences_by_craft")).duplicate(true), "visits":Dictionary(owner.get_parent().get_meta("singleplayer_visit_identities", {})).duplicate(true)}
 
 ## Only this existing profile slot contains 3D values; never deserialize objects.
@@ -269,6 +292,8 @@ static func decode_geometry(data: Dictionary) -> Dictionary:
 static func publish(owner: Node, candidate: Dictionary) -> void:
 	var data: Dictionary = candidate.data
 	for field in FIELDS: owner.set(field, data.fields[field])
+	# Optionale Felder: aus dem Stand, sonst der Rueckfallwert (alter Stand ohne Feld => Standard).
+	for field in OPTIONAL_FIELDS: owner.set(field, data.fields[field].duplicate(true) if data.fields.has(field) else OPTIONAL_FIELDS[field].duplicate(true))
 	owner.get_parent().set_meta("singleplayer_visit_identities", data.visits)
 	var primary := unpack_sequence(data.primary, candidate.bindings.actors)
 	for key in ["phase", "units", "unit_index", "hex_admission", "timer", "position", "fireteam_name", "visual_only", "craft_id", "display_name", "lz_position", "approach_angle", "embarked_unit_ids"]:
