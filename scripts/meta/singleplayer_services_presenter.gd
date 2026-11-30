@@ -362,22 +362,10 @@ func _build() -> void:
 		title_row.add_child(lock_icon)
 		var icon:=TextureRect.new();icon.custom_minimum_size=Vector2(80,80);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;body.add_child(icon)
 		var blueprint:String=String(Dictionary(action[2]).get("blueprint_id",""))
-		var paths:Dictionary={"light_armor":"res://Assets/curated/ui/campaign_inventory/armor_light.svg","mining_tool":"res://Assets/curated/ui/campaign_inventory/benit.svg","assault_rifle":"res://Assets/used/npc/blaster_kit/previews/blaster-a.png"}
-		var path:String=String(paths.get(blueprint,"res://Assets/curated/ui/campaign_inventory/chip.svg"))
-		if String(action[0])=="campaign_build_pad":path="res://Assets/kenney_space-kit/Isometric/platform_center_SE.png"
-		if String(action[0])=="campaign_build_housing":path="res://Assets/curated/kenney/space_station/previews_all/bed-single.png"
-		if ResourceLoader.exists(path):icon.texture=load(path)
-		var menu_item:String={"light_armor":"armor_light","medium_armor":"armor_medium","heavy_armor":"armor_heavy","mining_tool":"mining_tool","salvage_tool":"mining_tool","backpack_recycling":"backpack","assault_rifle":"rifle","ammo_light":"ammo_light","ammo_rifle":"ammo_rifle","ammo_rail":"ammo_rail","ammo_rocket":"ammo_rocket"}.get(blueprint,"satellite_chip")
-		if String(action[0]) not in ["campaign_build_pad", "campaign_build_housing"]:
-			# Fehlt das Menuebild, bleibt das Ersatzbild: jeder Bildplatz ist gefuellt.
-			icon.texture = MENU_ICONS.get_icon(menu_item)
-		# Terminal bleibt einfarbig: bunte Gegenstandsbilder werden in Terminalfarbe getoent; fehlt ein Bild, steht ein
-		# Strichzeichen des Gegenstandstyps (kein grauer Chip).
-		if icon.texture != null:
-			icon.modulate = Color(UiTokens.TERMINAL_TEXT, 0.9)
-		else:
-			icon.texture = TERMINAL.icon(_card_line_icon(String(action[0]), blueprint))
-			icon.modulate = UiTokens.TERMINAL_TEXT
+		# Terminal bleibt einfarbig und einheitlich: jede Karte traegt ein Strichzeichen ihres Gegenstandstyps in TERMINAL_TEXT
+		# (keine bunten oder getoenten Bilder, kein grauer Chip).
+		icon.texture = TERMINAL.icon(_card_line_icon(String(action[0]), blueprint))
+		icon.modulate = UiTokens.TERMINAL_TEXT
 		if not blueprint.is_empty():body.add_child(_label(get_blueprint_details(blueprint),14))
 		if String(action[0]) == "campaign_research":
 			var node: Dictionary = RESEARCH.definitions().nodes[String(action[2].research_id)]
@@ -398,11 +386,15 @@ func _build() -> void:
 		if String(action[0])=="campaign_research":button.text="Entwickeln"
 		_campaign_buttons[key] = {"button":button,"operation":action[0],"payload":action[2],"card":card,"state_label":state,"title_label":title_label,"lock_icon":lock_icon}
 		button.pressed.connect(_submit_campaign.bind(key))
-	# Meldezeile des Terminals: steht oben in der Flaeche (unter der Notiz), nicht verwaist unter den Karten.
-	_feedback = _label("", UiTokens.FONT_16)
+	# Meldezeile des Terminals ("Versorgung bereit", Ergebnisse): Statuszeile rechts im Kopf (Knoten bleibt ServiceFeedback).
+	_feedback = _label("", UiTokens.FONT_14)
+	TERMINAL.style_hint(_feedback)
 	_feedback.name = "ServiceFeedback"
-	content.add_child(_feedback)
-	content.move_child(_feedback, _section_note.get_index() + 1)
+	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_feedback.custom_minimum_size.x = 120.0
+	_feedback.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_terminal.call("set_status_node", _feedback)
 	resized.connect(_layout_cards)
 	_layout_cards()
 
@@ -411,6 +403,7 @@ func _build() -> void:
 ## (und ihre Namen) werden nur umgehaengt.
 func _arrange_terminal(ship_content: VBoxContainer, fuel_row: HBoxContainer) -> void:
 	_ship_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_ship_image.modulate = Color(UiTokens.TERMINAL_TEXT, 0.9)  # Schiffsbild in Terminalfarbe getoent (Terminal bleibt einfarbig)
 	ship_content.add_theme_constant_override("separation", UiTokens.SPACE_12)
 	_tab_fuel = _tab_box("TabFuel", UiTokens.SPACE_12)
 	_tab_trade = _tab_box("TabTrade", UiTokens.SPACE_8)
@@ -462,6 +455,10 @@ func _arrange_terminal(ship_content: VBoxContainer, fuel_row: HBoxContainer) -> 
 	_sec_buy = TERMINAL.section_label("Kaufen")
 	_sec_sell = TERMINAL.section_label("Verkaufen")
 	_sec_cargo = TERMINAL.section_label("Fracht")
+	# Abschnittskopf mit SPACE_16 Luft nach oben (Schrift unten in einer hoeheren Zeile)
+	for section_head: Label in [_sec_buy, _sec_sell, _sec_cargo]:
+		section_head.custom_minimum_size.y = 20.0 + UiTokens.SPACE_16
+		section_head.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_tab_trade.add_child(_sec_buy)
 	_tab_trade.add_child(items_row)
 	_post_note.reparent(_tab_trade)
@@ -514,6 +511,7 @@ func _trade_row(button: Button, container: VBoxContainer) -> void:
 	box.add_theme_constant_override("separation", 0)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	line.custom_minimum_size.y = UiTokens.H_NORMAL  # einheitliche Zeilenhoehe
 	box.add_child(line)
 	var item_name: Label = _label("", UiTokens.FONT_16)
 	item_name.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -528,7 +526,7 @@ func _trade_row(button: Button, container: VBoxContainer) -> void:
 	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(price)
 	var stock: Label = _label("", UiTokens.FONT_14)
-	TERMINAL.style_label(stock, UiTokens.FONT_14, true)
+	TERMINAL.style_hint(stock)
 	stock.autowrap_mode = TextServer.AUTOWRAP_OFF
 	stock.custom_minimum_size.x = 96.0
 	stock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -561,7 +559,7 @@ func _sync_trade_rows() -> void:
 		var button: Button = entry.button
 		var shown: bool = button.visible and not (entry.name as Label).text.is_empty()
 		(entry.box as Control).visible = shown
-		var dim: float = 0.55 if button.disabled else 1.0
+		var dim: float = 0.9 if button.disabled else 1.0
 		for part: String in ["name", "price", "stock"]:
 			(entry[part] as Control).modulate.a = dim
 		var reason_text: String = button.tooltip_text if button.disabled else ""
@@ -686,7 +684,8 @@ func _sync_selection() -> void:
 			common_count = int(reasons[reason_key])
 			common_reason = reason_key
 	_lock_summary.text = "Gesperrt: " + common_reason if not common_reason.is_empty() else ""
-	_lock_summary.visible = card_section and not common_reason.is_empty()
+	# Der Sperrgrund steht nur noch einmal: in der Fusszeile neben dem gesperrten Knopf (oben entfaellt er).
+	_lock_summary.visible = false
 	for key: String in _campaign_buttons:
 		var shown_entry: Dictionary = _campaign_buttons[key]
 		var is_locked: bool = (shown_entry.button as Button).disabled
@@ -1017,7 +1016,16 @@ func _apply_section() -> void:
 	_sec_sell.visible = sell_shown
 	_sec_cargo.visible = cargo_shown
 	_sync_tabs(ship, trade_shown)
-	_heading.text = _device_title(trade_context)
+	var device_title: String = _device_title(trade_context)
+	_heading.text = device_title
+	if bool(_terminal.call("is_standalone")):
+		_heading.visible = true
+	else:
+		# Im Streifen traegt der Streifenkopf schon "RRR-Service"/"Werkstatt": das Terminal zeigt nur die Kennzeile
+		# ("Landepad 01", "Heimatbasis"), nicht noch einmal den Geraetenamen.
+		var parts: PackedStringArray = device_title.split(" · ", true, 1)
+		_heading.visible = false
+		_eyebrow.text = parts[1] if parts.size() > 1 else device_title
 	# Kredite stehen schon in der Kopfzeile des Spiels: im Terminal weder eigenstaendig noch eingebettet doppelt (Knoten bleibt).
 	_credits.visible = false
 	_sync_selection()

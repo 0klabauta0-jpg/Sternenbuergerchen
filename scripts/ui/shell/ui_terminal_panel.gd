@@ -24,6 +24,8 @@ const ICON_DIR: String = "res://Assets/curated/ui_icons/"
 const SCROLL_MIN: Vector2 = Vector2(270, 240)
 const CLOSE_NAME: String = "TerminalClose"
 const TABS_NAME: String = "TerminalTabs"
+## Gedaempfter Text im Terminal (Bezeichnungen, Hinweise, Kennzeile): nie unter 0,85 - lesbar, aber klar leiser als der volle Wert.
+const MUTED_ALPHA: float = 0.85
 
 var _tabs: HBoxContainer
 var _tabs_gap: Control
@@ -64,7 +66,7 @@ func _init() -> void:
 	names.add_child(_title)
 	_subtitle = style_label(Label.new(), UiTokens.FONT_14, true)
 	_subtitle.name = "TerminalSubtitle"
-	_subtitle.add_theme_color_override("font_color", Color(UiTokens.TERMINAL_TEXT, 0.8))
+	_subtitle.add_theme_color_override("font_color", Color(UiTokens.TERMINAL_TEXT, MUTED_ALPHA))
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_subtitle.clip_text = true
 	names.add_child(_subtitle)
@@ -112,7 +114,14 @@ func _init() -> void:
 	_content.name = "TerminalContent"
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", UiTokens.SPACE_12)
-	_scroll.add_child(_content)
+	# Inhalt mit Rand rechts: der Rollbalken (8 px) hat 8 px Abstand zum Text, aber nur solange er zu sehen ist.
+	var content_margin := MarginContainer.new()
+	content_margin.name = "TerminalContentMargin"
+	content_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_margin.add_child(_content)
+	_scroll.add_child(content_margin)
+	var bar: VScrollBar = _scroll.get_v_scroll_bar()
+	bar.visibility_changed.connect(func() -> void: content_margin.add_theme_constant_override("margin_right", UiTokens.SPACE_16 if bar.visible else 0))
 	_content.minimum_size_changed.connect(func() -> void: content_changed.emit())
 	_footer = HBoxContainer.new()
 	_footer.name = "TerminalFooter"
@@ -294,7 +303,7 @@ func _input(event: InputEvent) -> void:
 static func style_label(label: Label, font_size: int = UiTokens.FONT_16, muted: bool = false, heading: bool = false) -> Label:
 	label.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD) if heading else UiTokens.font_body(UiTokens.WEIGHT_REGULAR))
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", Color(UiTokens.TERMINAL_TEXT, 0.7) if muted else UiTokens.TERMINAL_TEXT)
+	label.add_theme_color_override("font_color", Color(UiTokens.TERMINAL_TEXT, MUTED_ALPHA) if muted else UiTokens.TERMINAL_TEXT)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
@@ -309,10 +318,10 @@ static func section_label(text: String) -> Label:
 	return label
 
 
-## Hinweistext (FONT_14, Kontrast 0,8): Sperrgruende, Notizen.
+## Hinweistext (FONT_14, Kontrast 0,85): Sperrgruende, Notizen.
 static func style_hint(label: Label) -> Label:
 	style_label(label, UiTokens.FONT_14)
-	label.add_theme_color_override("font_color", Color(UiTokens.TERMINAL_TEXT, 0.8))
+	label.add_theme_color_override("font_color", Color(UiTokens.TERMINAL_TEXT, MUTED_ALPHA))
 	return label
 
 
@@ -424,7 +433,8 @@ static func style_button(button: Button, primary: bool = false, compact_margin: 
 		pressed = TUI.new_box(UiTokens.AMBER.darkened(0.15), UiTokens.AMBER, 1, margin)
 	else:
 		# Flaechen neutral (heller Grund aus TEXT), nicht gruen eingefaerbt; nur Schrift und Rand tragen TERMINAL_TEXT.
-		normal = TUI.new_box(Color(UiTokens.TEXT, 0.06), edge, 1, margin)
+		# Knopf: nur Rand, keine Flaeche (Auswahlfelder haben Flaeche + Pfeil, so sind beide unterscheidbar).
+		normal = TUI.new_box(Color(UiTokens.TEXT, 0.0), edge, 1, margin)
 		hover = TUI.new_box(Color(UiTokens.TEXT, 0.12), Color(UiTokens.TERMINAL_TEXT, 0.7), 1, margin)
 		pressed = TUI.new_box(UiTokens.TERMINAL_BG, Color(UiTokens.TERMINAL_TEXT, 0.7), 1, margin)
 	pressed.border_width_top = 3
@@ -433,7 +443,8 @@ static func style_button(button: Button, primary: bool = false, compact_margin: 
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("hover_pressed", pressed)
-	button.add_theme_stylebox_override("disabled", TUI.new_box(Color(UiTokens.TEXT, 0.03), Color(UiTokens.TERMINAL_TEXT, 0.15), 1, margin))
+	# Gesperrt: kein Rand, nur gedimmter Text (eine Linie nur an Anklickbarem).
+	button.add_theme_stylebox_override("disabled", TUI.new_box(Color(UiTokens.TEXT, 0.03), Color(UiTokens.TERMINAL_TEXT, 0.0), 0, margin))
 	button.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
 	button.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 	var ink: Color = UiTokens.INK if primary else UiTokens.TERMINAL_TEXT
@@ -484,6 +495,10 @@ static func style_field(control: Control, flat: bool = false) -> void:
 	if control is OptionButton:
 		var option := control as OptionButton
 		style_button(option)
+		# Auswahlfeld: Flaeche Color(TERMINAL_TEXT, 0,06) und Pfeil rechts; Rand wie ein Knopf.
+		var field_margin := Vector4(UiTokens.SPACE_12, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)
+		option.add_theme_stylebox_override("normal", TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.06), Color(UiTokens.TERMINAL_TEXT, 0.35), 1, field_margin))
+		option.add_theme_stylebox_override("hover", TUI.new_box(Color(UiTokens.TERMINAL_TEXT, 0.12), Color(UiTokens.TERMINAL_TEXT, 0.7), 1, field_margin))
 		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		option.custom_minimum_size.y = UiTokens.H_NORMAL
 		option.add_theme_constant_override("arrow_margin", UiTokens.SPACE_12)

@@ -64,6 +64,36 @@ func _protruding(node: Node, bounds: Rect2) -> Array[String]:
 	return found
 
 
+## Wirksamer Alpha-Wert eines Textes: Schriftfarbe mal alle Modulate bis zur Bühne.
+func _effective_alpha(label: Label) -> float:
+	var alpha: float = label.get_theme_color("font_color").a
+	var node: Node = label
+	while node is CanvasItem and node != _stage:
+		alpha *= (node as CanvasItem).modulate.a
+		node = node.get_parent()
+	return alpha
+
+
+## Sichtbare Texte unter 14 (Schrift) oder unter 0,75 (wirksames Alpha) und gesperrte Knöpfe mit Rand.
+func _legibility_issues(host: Node) -> Array[String]:
+	var issues: Array[String] = []
+	for node: Node in host.find_children("*", "Control", true, false):
+		var control: Control = node as Control
+		if not control.is_visible_in_tree():
+			continue
+		if control is Label and not (control as Label).text.is_empty():
+			var label: Label = control as Label
+			if label.get_theme_font_size("font_size") < UiTokens.FONT_14:
+				issues.append("%s: Schrift %d" % [label.name, label.get_theme_font_size("font_size")])
+			elif _effective_alpha(label) < 0.749:
+				issues.append("%s: Alpha %.2f (%s)" % [label.name, _effective_alpha(label), label.text])
+		elif control is Button and (control as Button).disabled and not (control is OptionButton):
+			var box: StyleBoxFlat = control.get_theme_stylebox("disabled") as StyleBoxFlat
+			if box != null and box.border_width_left > 0 and box.border_color.a > 0.101:
+				issues.append("%s: gesperrter Knopf mit Rand" % control.name)
+	return issues
+
+
 ## Amberfarbene Fläche, wie sie gerade gezeichnet wird (gesperrt: Sperr-Stil, nie Amber).
 func _is_amber(button: Button) -> bool:
 	var style: StyleBox = button.get_theme_stylebox("disabled" if button.disabled else "normal")
@@ -313,6 +343,9 @@ func _test_services() -> void:
 		check(arrows.is_empty(), "Reiter %s: kein Pfeil-Zeichen als Text %s" % [tab_id, str(arrows)])
 		check(internal.is_empty(), "Reiter %s: keine interne Kennung sichtbar %s" % [tab_id, str(internal)])
 		check(tiny.is_empty(), "Reiter %s: jede Schrift mindestens %d %s" % [tab_id, UiTokens.FONT_14, str(tiny)])
+		var legibility: Array[String] = _legibility_issues(services)
+		check(legibility.is_empty(), "Reiter %s: Schrift mindestens 14, Alpha mindestens 0,75, gesperrte Knöpfe ohne Rand %s" % [tab_id, str(legibility)])
+		check(refuel.get_parent() == terminal.call("footer") and refuel.is_visible_in_tree(), "Reiter %s: Hauptaktion Auftanken steht in der Fußzeile" % tab_id)
 	# Händlertabelle: Zeile = Name, Preis, Bestand, kleiner Knopf (Kaufen/Verkaufen)
 	terminal.call("select_tab", "trade")
 	await process_frame
@@ -331,6 +364,13 @@ func _test_services() -> void:
 	terminal.call("select_tab", "fuel")
 	await process_frame
 	check(_text_fits(refuel) and _text_fits(lift) and _text_fits(back), "Knöpfe der Versorgung: mindestens Textbreite")
+	# Auswahlfeld mit Fläche und Pfeil, Knopf nur mit Rand: unterscheidbar
+	var picker: OptionButton = services.find_child("ServiceCraftSelector", true, false)
+	var picker_box: StyleBoxFlat = picker.get_theme_stylebox("normal") as StyleBoxFlat
+	var button_box: StyleBoxFlat = (services.find_child("RepairCraft", true, false) as Button).get_theme_stylebox("normal") as StyleBoxFlat
+	check(picker_box.bg_color.a >= 0.05 and button_box.bg_color.a < 0.01 and picker.has_theme_icon("arrow"), "Auswahlfeld hat Fläche und Pfeil, ein Knopf nur den Rand")
+	var feedback_label: Label = services.find_child("ServiceFeedback", true, false)
+	check(feedback_label.get_parent() == terminal.find_child("TerminalStatus", true, false), "Statuszeile (Meldung) steht rechts im Kopf")
 	var minus: Button = services.find_child("RefuelAmountMinus", true, false)
 	var plus: Button = services.find_child("RefuelAmountPlus", true, false)
 	var amount: SpinBox = services.find_child("RefuelAmount", true, false)
@@ -417,8 +457,18 @@ func _test_services() -> void:
 			var section_button: Button = node as Button
 			if section_button.is_visible_in_tree() and _is_amber(section_button):
 				section_amber.append(String(section_button.name))
+		# Im Streifen trägt der Streifenkopf den Gerätenamen: das Terminal zeigt nur die Kennzeile, kein doppelter Name
 		var expected_title: String = "Werkstatt · Heimatbasis" if section_name == "workshop" else "Datenterminal · Heimatbasis"
-		check((terminal.call("title_label") as Label).text == expected_title, "Abschnitt %s: Kopf heißt '%s'" % [section_name, expected_title])
+		check((terminal.call("title_label") as Label).text == expected_title and not (terminal.call("title_label") as Control).visible, "Abschnitt %s: eingebettet kein doppelter Gerätename (Titel versteckt)" % section_name)
+		check((terminal.call("subtitle_label") as Label).text == "Heimatbasis" and (terminal.call("subtitle_label") as Control).is_visible_in_tree(), "Abschnitt %s: eingebettet nur die Kennzeile 'Heimatbasis' (%s)" % [section_name, (terminal.call("subtitle_label") as Label).text])
+		var locked_notes: int = 0
+		for label_node: Node in services.find_children("*", "Label", true, false):
+			var note_label: Label = label_node as Label
+			if note_label.is_visible_in_tree() and note_label.text.begins_with("Gesperrt:"):
+				locked_notes += 1
+		check(locked_notes <= 1, "Abschnitt %s: der Sperrgrund steht höchstens einmal (%d)" % [section_name, locked_notes])
+		var section_issues: Array[String] = _legibility_issues(services)
+		check(section_issues.is_empty(), "Abschnitt %s: Schrift mindestens 14, Alpha mindestens 0,75, gesperrte Knöpfe ohne Rand %s" % [section_name, str(section_issues)])
 		var action: Button = services.find_child("TerminalAction", true, false)
 		check(action != null, "Abschnitt %s: Hauptaktion der Fußzeile vorhanden" % section_name)
 		if action != null and action.is_visible_in_tree():
@@ -462,17 +512,16 @@ func _test_services() -> void:
 			if (entry.card as Control).visible and (entry.button as Button).disabled:
 				locked_icons += 1
 				check((entry.lock_icon as Control).visible, "Werkstatt: gesperrte Karte trägt ein Schloss-Zeichen")
-		var reason_counts: Dictionary = {}
+		# Sperrgrund nur in der Fußzeile (oben keine Zeile), Kartenbilder einheitlich als Strichzeichen in TERMINAL_TEXT
+		var summary: Label = services.find_child("TerminalLockSummary", true, false)
+		check(summary != null and not summary.visible, "Werkstatt: oben keine zweite Sperrgrund-Zeile")
+		var unified: bool = true
 		for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
-			if (entry.card as Control).visible and (entry.button as Button).disabled:
-				var reason_text: String = String(entry.state_label.text).trim_prefix("Gesperrt · ")
-				reason_counts[reason_text] = int(reason_counts.get(reason_text, 0)) + 1
-		var has_common: bool = false
-		for reason_text: String in reason_counts:
-			if int(reason_counts[reason_text]) >= 2: has_common = true
-		if has_common:
-			var summary: Label = services.find_child("TerminalLockSummary", true, false)
-			check(summary != null and summary.visible and summary.text.begins_with("Gesperrt:"), "Werkstatt: gemeinsamer Sperrgrund steht einmal oben (%s)" % [summary.text if summary != null else "-"])
+			if (entry.card as Control).visible:
+				var card_picture: TextureRect = (entry.card as Control).find_children("*", "TextureRect", true, false).filter(func(node: Node) -> bool: return (node as TextureRect).custom_minimum_size.x >= 80.0).front() as TextureRect
+				if card_picture == null or card_picture.texture == null or card_picture.modulate != UiTokens.TERMINAL_TEXT:
+					unified = false
+		check(unified, "Werkstatt: jede Karte trägt ein Strichzeichen in TERMINAL_TEXT (keine bunten Bilder)")
 		# Gesperrte Karten ohne Rand (nur Fläche), wählbare mit Rand 0,35, die gewählte 2 px
 		for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
 			if not (entry.card as Control).visible or entry.card == second:
