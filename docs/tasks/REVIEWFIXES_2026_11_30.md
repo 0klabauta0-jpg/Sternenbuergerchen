@@ -24,8 +24,9 @@ Die Befunde aus dem Review des Main `cbc63dc49` beheben oder messen: Multiplayer
 | S1 Turmschützensitz | `RF_S1_TURMSCHUETZE_2026_11_30.md` | `task/rf-s1-turmschuetze-20261130` | Subagent E (Sonnet, mittel); Owner-Entscheidung Orchestrator: BasePersonnelRuntime | in Arbeit | offen |
 | S2 Pilotenwahl | `RF_S2_PILOTENWAHL_2026_11_30.md` | `task/rf-s2-pilotenwahl-20261130` | Subagent G (Sonnet, hoch: Save/Continue); Owner-Entscheidung Orchestrator: Transport-Checkpointfeld, Owner bleibt Controller | in Arbeit | offen |
 | B1 Nebenauftragsmeldung | `RF_B1_NEBENAUFTRAG_MELDUNG_2026_11_30.md` | `task/rf-b1-nebenauftrag-20261130` | Subagent D (Sonnet, mittel) | in Arbeit | Ausgangslauf side_jobs_nachtrag 46/0 |
-| M1 Host-Tick Mehrort | offen | offen | offen | offen | offen |
-| M2 Autosave | offen | offen | offen | offen | offen |
+| M1 Host-Tick Mehrort | `RF_M1_HOSTTICK_2026_11_30.md` | `task/rf-m1-hosttick-20261130` | Subagent H (Sonnet, mittel) | in Arbeit | offen |
+| M2 Autosave | `RF_M2_AUTOSAVE_2026_11_30.md` | `task/rf-m2-autosave-20261130` | Subagent I (Sonnet, mittel) | in Arbeit | offen |
+| M2b Autosave-Einstellung (Zusatz Björn 30.11.) | `RF_M2B_AUTOSAVE_EINSTELLUNG_2026_11_30.md` | (wie M2, danach) | Subagent I | in Arbeit | offen |
 
 ## Pflichtnachweis Zustandsbesitz (Übergabe an den Controller-Task)
 | Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlässt den Missionscontroller? | Verbleibender Zugriff | Nachweis |
