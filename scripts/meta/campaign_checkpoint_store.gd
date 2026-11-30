@@ -386,7 +386,39 @@ static func _validate_hex_payload(payload: Dictionary, roster_ids: Array) -> Dic
 
 static func _valid_path(path: String) -> bool:
 	return path.begins_with("user://campaigns/") and not path.contains("..") and path.ends_with(".json")
+## RF-M2: Lesebereich fuer EINEN synchronen Speichervorgang des aktiven Einsatzstands. Innerhalb des Bereichs liefert load_checkpoint
+## den Heimstand nur dann aus dem Speicher (tiefe Kopie), wenn die SHA-256 der Datei der des zuletzt wirklich gelesenen Stands gleicht;
+## sonst wird neu von der Platte gelesen. Der Bereich endet mit end_read_scope und verwirft den Merker. real_loads zaehlt echte Lesevorgaenge.
+static var real_loads: int = 0
+static var _scope_depth: int = 0
+static var _memo_path: String = ""
+static var _memo_digest: String = ""
+static var _memo_result: Dictionary = {}
+
+static func begin_read_scope() -> void:
+	_scope_depth += 1
+
+static func end_read_scope() -> void:
+	_scope_depth = maxi(_scope_depth - 1, 0)
+	if _scope_depth == 0:
+		_memo_path = ""
+		_memo_digest = ""
+		_memo_result = {}
+
 static func load_checkpoint(path: String = DEFAULT_PATH) -> Dictionary:
+	if _scope_depth <= 0 or not _valid_path(path) or not FileAccess.file_exists(path):
+		return _load_checkpoint_from_disk(path)
+	var digest := FileAccess.get_sha256(path)
+	if path == _memo_path and digest == _memo_digest and not _memo_digest.is_empty():
+		return _memo_result.duplicate(true)
+	var loaded := _load_checkpoint_from_disk(path)
+	_memo_path = path
+	_memo_digest = digest
+	_memo_result = loaded.duplicate(true)
+	return loaded
+
+static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH) -> Dictionary:
+	real_loads += 1
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
 	if not FileAccess.file_exists(path):

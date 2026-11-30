@@ -325,6 +325,14 @@ func _remember_hex_save_failure(scope: String, result: Dictionary) -> Dictionary
 
 
 func save_active_checkpoint(flow: Node, runtime: Node, _force: bool = false) -> Dictionary:
+	# RF-M2: Der Heimstand ist waehrend dieses einen synchronen Speichervorgangs unveraendert; Capture und beide Pruefungen
+	# lesen ihn ueber den Lesebereich nur einmal von der Platte (Gleichheit je Zugriff ueber die SHA-256 der Datei gesichert).
+	STORE.begin_read_scope()
+	var result: Dictionary = _save_active_checkpoint_scoped(flow, runtime)
+	STORE.end_read_scope()
+	return result
+
+func _save_active_checkpoint_scoped(flow: Node, runtime: Node) -> Dictionary:
 	var capture = load("res://scripts/mission/campaign_active_mission_capture.gd")
 	var collected: Dictionary = capture.capture_components(flow,runtime)
 	if not collected.get("ok",false): return collected
