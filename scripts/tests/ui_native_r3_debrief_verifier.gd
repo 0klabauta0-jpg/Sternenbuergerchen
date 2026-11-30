@@ -209,7 +209,7 @@ static func build_fixture(variant: String) -> Dictionary:
 
 
 func _check_aar_chip_values(screen: Control, report: Dictionary, prefix: String) -> void:
-	var strip := screen.get_node("Panel/Margin/VBox/AARChipStrip") as HBoxContainer
+	var strip := screen.get_node("Panel/Margin/VBox/AARChipStrip") as Container
 	var chips: Array = Dictionary(report.get("mini_aar_debrief", {})).get("chips", [])
 	for index in range(mini(chips.size(), strip.get_child_count())):
 		var source: Dictionary = chips[index]
@@ -222,7 +222,8 @@ func _check_aar_chip_values(screen: Control, report: Dictionary, prefix: String)
 		var required := font.get_string_size(value + " · ...", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		print("R3 AAR VALUE %s %s available=%.2f required=%.2f text=%s" % [prefix, source.get("id", ""), available, required, label.text])
 		_check(label.is_visible_in_tree() and label.text.begins_with(value + " · ") and available >= required, prefix + "%s keeps its complete value before any ellipsis within actual content width" % source.get("id", ""))
-		_check(font_size == 11 and label.size.y - padding.y >= font.get_height(font_size), prefix + "%s retains the existing readable type size and line height" % source.get("id", ""))
+		# O11: Schrift nach Plan-Größen (Kennzahlen FONT_16 statt 11).
+		_check(font_size == UiTokens.FONT_16 and label.size.y - padding.y >= font.get_height(font_size), prefix + "%s uses the plan type size (FONT_16) and keeps its line height" % source.get("id", ""))
 		_check(label.mouse_filter != Control.MOUSE_FILTER_IGNORE and label.tooltip_text.contains(value) and label.tooltip_text.contains(String(source.get("label", ""))), prefix + "%s exposes full metric/value context through an enabled tooltip" % source.get("id", ""))
 
 

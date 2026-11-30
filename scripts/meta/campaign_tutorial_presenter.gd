@@ -396,7 +396,8 @@ func _push_shell_step(onboarding: Dictionary, sentence: String) -> void:
 
 func refresh() -> void:
 	_update_hint_arrows()
-	if is_instance_valid(_flow) and String(_flow.get("_current_meta_view")) == "inspection":
+	# O11: Bei offenem Einsatzbericht bleibt die Hinweiskarte aus (sie darf den Bericht nicht überlappen).
+	if is_instance_valid(_flow) and String(_flow.get("_current_meta_view")) in ["inspection", "debrief"]:
 		visible = false
 		return
 	if not is_instance_valid(_runtime) or not _runtime.has_method("get_snapshot") or _strip == null:

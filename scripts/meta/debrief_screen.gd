@@ -149,7 +149,7 @@ func get_debrief_visual_polish_snapshot() -> Dictionary:
 func get_debrief_aar_data_bridge_snapshot() -> Dictionary:
 	var payload: Dictionary = _extract_debrief_aar_payload()
 	var summary_label := get_node_or_null("Panel/Margin/VBox/AARSummaryLabel") as Label
-	var chip_strip := get_node_or_null("Panel/Margin/VBox/AARChipStrip") as HBoxContainer
+	var chip_strip := get_node_or_null("Panel/Margin/VBox/AARChipStrip") as Container
 	var rows_label := get_node_or_null("Panel/Margin/VBox/AARRowsLabel") as Label
 	var limit_label := get_node_or_null("Panel/Margin/VBox/AARLimitLabel") as Label
 	var chips: Array = []
@@ -211,7 +211,7 @@ func get_debrief_aar_visual_evidence_snapshot() -> Dictionary:
 	var bridge_snapshot: Dictionary = get_debrief_aar_data_bridge_snapshot()
 	var panel := get_node_or_null("Panel") as Control
 	var summary_label := get_node_or_null("Panel/Margin/VBox/AARSummaryLabel") as Label
-	var chip_strip := get_node_or_null("Panel/Margin/VBox/AARChipStrip") as HBoxContainer
+	var chip_strip := get_node_or_null("Panel/Margin/VBox/AARChipStrip") as Container
 	var rows_label := get_node_or_null("Panel/Margin/VBox/AARRowsLabel") as Label
 	var limit_label := get_node_or_null("Panel/Margin/VBox/AARLimitLabel") as Label
 	var button_row := get_node_or_null("Panel/Margin/VBox/ButtonRow") as HBoxContainer
@@ -279,7 +279,7 @@ func get_debrief_aar_layout_polish_snapshot() -> Dictionary:
 	var bridge_snapshot: Dictionary = get_debrief_aar_data_bridge_snapshot()
 	var visual_snapshot: Dictionary = get_debrief_aar_visual_evidence_snapshot()
 	var summary_label := get_node_or_null("Panel/Margin/VBox/AARSummaryLabel") as Label
-	var chip_strip := get_node_or_null("Panel/Margin/VBox/AARChipStrip") as HBoxContainer
+	var chip_strip := get_node_or_null("Panel/Margin/VBox/AARChipStrip") as Container
 	var rows_label := get_node_or_null("Panel/Margin/VBox/AARRowsLabel") as Label
 	var limit_label := get_node_or_null("Panel/Margin/VBox/AARLimitLabel") as Label
 	var summary_text: String = _diagnostic_text(summary_label).strip_edges()
@@ -479,7 +479,7 @@ func _render_result() -> void:
 	var air_asset_label: Label = _ensure_air_asset_events_label()
 	var ftl_feedback_label: Label = _ensure_ftl_feedback_label()
 	var aar_summary_label: Label = _ensure_aar_summary_label()
-	var aar_chip_strip: HBoxContainer = _ensure_aar_chip_strip()
+	var aar_chip_strip: Container = _ensure_aar_chip_strip()
 	var aar_rows_label: Label = _ensure_aar_rows_label()
 	var aar_limit_label: Label = _ensure_aar_limit_label()
 	var skill_preview_label: Label = _ensure_skill_progress_preview_label()
@@ -626,7 +626,7 @@ func _refresh_native_review_cards() -> void:
 		card.name = "PersonCard_%d" % _native_review_people.get_child_count()
 		card.set_meta("debrief_member_id", String(member.get("unit_id", "")))
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 1, TACTICAL_UI_THEME_SCRIPT.CARD_PADDING, UiTokens.RADIUS))
+		card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4), UiTokens.RADIUS))
 		_native_review_people.add_child(card)
 		var contents := VBoxContainer.new()
 		contents.name = "Contents"
@@ -658,7 +658,7 @@ func _refresh_native_review_cards() -> void:
 		identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		identity.clip_text = true
 		identity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		TACTICAL_UI_THEME_SCRIPT.style_section_heading(identity, 18)
+		TACTICAL_UI_THEME_SCRIPT.style_section_heading(identity, UiTokens.FONT_16)
 		identity_row.add_child(identity)
 		var status := Label.new()
 		status.name = "StatusLabel"
@@ -672,24 +672,27 @@ func _refresh_native_review_cards() -> void:
 		elif casualty_kind == "dead":
 			status_head = _dead_status_text(Dictionary(dead_entries.get(String(member.get("unit_id", "")), {})))
 		status.text = "%s%s" % [status_head, " · " + fireteam if not fireteam.is_empty() else ""]
-		TACTICAL_UI_THEME_SCRIPT.style_label(status, true, 12)
+		TACTICAL_UI_THEME_SCRIPT.style_label(status, true, UiTokens.FONT_14)
+		status.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 		if vital in ["wounded", "down", "dead"] or not casualty_kind.is_empty():
-			status.add_theme_color_override("font_color", TACTICAL_UI_THEME_SCRIPT.COLOR_WARNING if (vital == "wounded" or casualty_kind == "wounded") else TACTICAL_UI_THEME_SCRIPT.COLOR_DANGER)
+			# O11: Zustände nur über RED (Text ab 16) oder gedämpft, kein Amber.
+			status.add_theme_color_override("font_color", UiTokens.RED)
+			status.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		contents.add_child(status)
 		var health := Label.new()
 		health.name = "HealthLabel"
 		var hp := int(member.get("health_points", -1))
 		health.text = "%d HP" % hp if hp >= 0 else "Gesundheit unbekannt"
-		TACTICAL_UI_THEME_SCRIPT.style_label(health, false, 13)
+		TACTICAL_UI_THEME_SCRIPT.style_label(health, false, UiTokens.FONT_16)
 		contents.add_child(health)
 	if _native_review_people.get_child_count() == 0:
 		var empty := Label.new()
 		empty.text = "Keine Personendaten im Einsatzbericht."
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		TACTICAL_UI_THEME_SCRIPT.style_label(empty, true, 14)
+		TACTICAL_UI_THEME_SCRIPT.style_label(empty, true, UiTokens.FONT_16)
 		_native_review_people.add_child(empty)
 	var people_scroll := _native_review_people.get_parent() as ScrollContainer
-	people_scroll.custom_minimum_size.y = minf(260.0, maxf(34.0, _native_review_people.get_combined_minimum_size().y))
+	people_scroll.custom_minimum_size.y = minf(200.0, maxf(34.0, _native_review_people.get_combined_minimum_size().y))
 	_refresh_native_report_sections()
 	for source_name in _native_review_slots:
 		var source := get_node_or_null("Panel/Margin/VBox/" + source_name) as Control
@@ -802,7 +805,7 @@ func _apply_player_readout_texts() -> void:
 	var failed := result_code in ["defeat", "failure"]
 	_native_review_outcome_symbol.text = "Sieg" if successful else ("Aus" if failed else ("Ende" if ended else "?"))
 	_native_review_outcome_symbol.tooltip_text = "Erfolg" if successful else ("Niederlage" if failed else ("Einsatz abgebrochen" if aborted else ("Einsatz beendet" if ended else "Ergebnis noch offen")))
-	_native_review_outcome_symbol.add_theme_color_override("font_color", TACTICAL_UI_THEME_SCRIPT.COLOR_DANGER if failed else TACTICAL_UI_THEME_SCRIPT.COLOR_ACCENT)
+	_native_review_outcome_symbol.add_theme_color_override("font_color", UiTokens.RED if failed else (UiTokens.TEAL if successful else UiTokens.TEXT_MUTED))
 	(vbox.get_node("ResultLabel") as Label).text = "Noch kein Einsatzbericht übergeben." if not has_report else "Ergebnis und Folgen des abgeschlossenen Einsatzes."
 	(vbox.get_node("SummaryStrip") as Control).visible = has_report
 	var result_names := {"victory": "Erfolg", "success": "Erfolg", "defeat": "Niederlage", "failure": "Niederlage", "draw": "Unentschieden", "ended": "Beendet", "aborted": "Abgebrochen"}
@@ -821,7 +824,8 @@ func _apply_player_readout_texts() -> void:
 	var summaries: Array = [outcome, "Seite: " + String(side), "Dauer: " + duration_text, "Auftrag: " + condition, "Ziel: " + objective]
 	var summary_strip := vbox.get_node("SummaryStrip") as HBoxContainer
 	for index in range(mini(summary_strip.get_child_count(), summaries.size())):
-		(summary_strip.get_child(index) as Label).text = summaries[index]
+		# O11: eine Textzeile "Erfolg · Seite: Alpha · …" (Trenner am Ende der Teile).
+		(summary_strip.get_child(index) as Label).text = String(summaries[index]) + (" ·" if index < summaries.size() - 1 else "")
 	var counts: Dictionary = {}
 	var state_names := {"fit": "einsatzfähig", "wounded": "verletzt", "down": "ausgefallen", "dead": "verstorben"}
 	var count_casualties: Dictionary = _casualty_kinds_by_unit()
@@ -853,7 +857,7 @@ func _apply_player_readout_texts() -> void:
 	(vbox.get_node("AARLimitLabel") as Label).text = "Diese Auswertung vergibt selbst keine Erfahrung."
 	var chip_names := {"shots": "Schüsse", "hits": "Treffer", "ff": "Eigenbeschuss", "sup": "Unterdrückung", "wounded": "Verwundete", "extracted": "Ausgeflogen"}
 	var chips: Array = aar.get("chips", [])
-	var strip := vbox.get_node("AARChipStrip") as HBoxContainer
+	var strip := vbox.get_node("AARChipStrip") as Container
 	for index in range(mini(chips.size(), strip.get_child_count())):
 		var chip: Dictionary = chips[index]
 		var label := strip.get_child(index) as Label
@@ -1035,6 +1039,7 @@ func _refresh_native_report_sections() -> void:
 	for child in details.get_children():
 		if child is Control and child.visible:
 			active_cards += 1
+	# O11: Auch bei schmaler Fläche zwei Spalten (eine Spalte würde die Höhe sprengen); die Schrift bleibt gleich groß, die Listen scrollen.
 	details.columns = 2 if active_cards >= 3 else 1
 	details.visible = active_cards > 0
 	var missing := PackedStringArray()
@@ -1046,7 +1051,7 @@ func _refresh_native_report_sections() -> void:
 		missing.append("keine besonderen Vorkommnisse")
 	_native_review_missing.text = "Berichtumfang: " + " · ".join(missing)
 	_native_review_missing.visible = has_report and not missing.is_empty()
-	var heights := {"TeamStateLabel": 22, "FTLFeedbackLabel": 72 if Array(_mission_result.get("fireteam_tactical_debrief", [])).size() > 1 else 44, "CharacterEventsLabel": 22, "PersonnelEventsLabel": 22, "SkillProgressPreviewLabel": 36, "SkillAwardSummaryLabel": 40, "AARSummaryLabel": 18, "AARChipStrip": 26, "AARRowsLabel": 18}
+	var heights := {"TeamStateLabel": 26, "FTLFeedbackLabel": 96 if Array(_mission_result.get("fireteam_tactical_debrief", [])).size() > 1 else 52, "CharacterEventsLabel": 26, "PersonnelEventsLabel": 26, "SkillProgressPreviewLabel": 40, "SkillAwardSummaryLabel": 44, "AARSummaryLabel": 24, "AARChipStrip": 60, "AARRowsLabel": 24}
 	for source_name in heights:
 		var slot := _native_review_slots[source_name] as Control
 		slot.custom_minimum_size.y = heights[source_name]
@@ -1059,10 +1064,10 @@ func _refresh_native_report_sections() -> void:
 		var label := Label.new()
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.text = "%s: %s" % [_player_metric_text(String(row.get("label", row.get("id", "Kennzahl")))), _player_metric_text(String(row.get("value_text", "Keine Angabe")))]
-		TACTICAL_UI_THEME_SCRIPT.style_label(label, false, 13)
+		TACTICAL_UI_THEME_SCRIPT.style_label(label, false, UiTokens.FONT_16)
 		_native_review_aar_rows.add_child(label)
 	var aar_scroll := _native_review_aar_rows.get_parent() as ScrollContainer
-	aar_scroll.custom_minimum_size.y = minf(64.0, maxf(24.0, _native_review_aar_rows.get_combined_minimum_size().y))
+	aar_scroll.custom_minimum_size.y = minf(30.0, maxf(24.0, _native_review_aar_rows.get_combined_minimum_size().y))
 
 
 func _player_metric_text(text: String) -> String:
@@ -1293,15 +1298,17 @@ func _ensure_native_review_cards() -> void:
 	_native_review_outcome_symbol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_native_review_outcome_symbol.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_native_review_outcome_symbol.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	TACTICAL_UI_THEME_SCRIPT.style_screen_heading(_native_review_outcome_symbol, 30)
-	_native_review_outcome_symbol.add_theme_stylebox_override("normal", TACTICAL_UI_THEME_SCRIPT.build_flat_stylebox(TACTICAL_UI_THEME_SCRIPT.COLOR_PANEL_ALT, TACTICAL_UI_THEME_SCRIPT.COLOR_ACCENT, 8, 2, Vector4(3, 0, 3, 0)))
+	TACTICAL_UI_THEME_SCRIPT.style_screen_heading(_native_review_outcome_symbol, UiTokens.FONT_26)
+	# O11: Marke ohne Rand (nicht anklickbar), nur Fläche SURFACE_1 auf der Kachel.
+	_native_review_outcome_symbol.add_theme_stylebox_override("normal", TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(8, 0, 8, 0), UiTokens.RADIUS))
+	_native_review_outcome_symbol.custom_minimum_size = Vector2(64, 44)
 	outcome_row.add_child(_native_review_outcome_symbol)
 	_native_review_heading = Label.new()
 	_native_review_heading.name = "OutcomeHeading"
 	_native_review_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_native_review_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_native_review_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	TACTICAL_UI_THEME_SCRIPT.style_screen_heading(_native_review_heading, 32)
+	TACTICAL_UI_THEME_SCRIPT.style_screen_heading(_native_review_heading, UiTokens.FONT_34)
 	outcome_row.add_child(_native_review_heading)
 	var hero := TextureRect.new()
 	hero.name = "NativeFrontierHero"
@@ -1313,12 +1320,12 @@ func _ensure_native_review_cards() -> void:
 	hero.set_meta("visual_only", true)
 	hero.set_meta("source_resource", FRONTIER_STAGE_PATH)
 	outcome_row.add_child(hero)
-	_add_review_slot(result, "ResultLabel", 20)
-	_add_review_slot(result, "SummaryStrip", 28)
+	_add_review_slot(result, "ResultLabel", 26)
+	_add_review_slot(result, "SummaryStrip", 30)
 	_native_review_missing = Label.new()
 	_native_review_missing.name = "ReportScopeLabel"
 	_native_review_missing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	TACTICAL_UI_THEME_SCRIPT.style_label(_native_review_missing, true, 13)
+	TACTICAL_UI_THEME_SCRIPT.style_label(_native_review_missing, true, UiTokens.FONT_14)
 	result.add_child(_native_review_missing)
 	var body := HBoxContainer.new()
 	body.name = "BodyRow"
@@ -1356,9 +1363,9 @@ func _ensure_native_review_cards() -> void:
 	_add_review_slot(feedback, "FTLFeedbackLabel", 64)
 	var aar := _make_review_card(details, "AARCard", "Gefechtsauswertung")
 	_add_review_slot(aar, "AARSummaryLabel", 20)
-	_add_review_slot(aar, "AARChipStrip", 26)
+	_add_review_slot(aar, "AARChipStrip", 60)
 	_add_review_slot(aar, "AARRowsLabel", 32)
-	_add_review_slot(aar, "AARLimitLabel", 28)
+	_add_review_slot(aar, "AARLimitLabel", 24)
 	var aar_scroll := ScrollContainer.new()
 	aar_scroll.name = "DebriefAARRowsScroll"
 	aar_scroll.custom_minimum_size = Vector2(0, 64)
@@ -1381,11 +1388,11 @@ func _ensure_native_review_cards() -> void:
 	_native_review_confirmation = Label.new()
 	_native_review_confirmation.name = "ConfirmedConsequencesStatus"
 	_native_review_confirmation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	TACTICAL_UI_THEME_SCRIPT.style_label(_native_review_confirmation, true, 13)
+	TACTICAL_UI_THEME_SCRIPT.style_label(_native_review_confirmation, true, UiTokens.FONT_16)
 	progress.add_child(_native_review_confirmation)
 	_add_review_empty(progress, "Keine Entwicklungsdaten oder bestätigten Auszeichnungen im Bericht.")
 	var returns := _make_review_card(layout, "ReturnCard", "Weiter nach dem Einsatz")
-	_add_review_slot(returns, "AirAssetEventsLabel", 22)
+	_add_review_slot(returns, "AirAssetEventsLabel", 26)
 	_add_review_slot(returns, "ButtonRow", 40)
 	var details_button := Button.new()
 	details_button.name = "DebriefDetailsButton"
@@ -1404,7 +1411,7 @@ func _make_review_card(parent: Node, card_name: String, heading: String) -> VBox
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	# O11: Tafel im Rahmenstil (SURFACE_2, Ecke 4, keine Linie, da nicht anklickbar), gleiche Innenabstände wie vorher.
-	card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.new_shadow_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 1, TACTICAL_UI_THEME_SCRIPT.CARD_PADDING, UiTokens.RADIUS, 8, 2, 0.35))
+	card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_12, 6, UiTokens.SPACE_12, 6), UiTokens.RADIUS))
 	parent.add_child(card)
 	var contents := VBoxContainer.new()
 	contents.name = "Contents"
@@ -1447,7 +1454,7 @@ func _add_review_empty(parent: VBoxContainer, text: String) -> void:
 	empty.name = "EmptyLabel"
 	empty.text = text
 	empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	TACTICAL_UI_THEME_SCRIPT.style_label(empty, true, 13)
+	TACTICAL_UI_THEME_SCRIPT.style_label(empty, true, UiTokens.FONT_14)
 	parent.add_child(empty)
 
 
@@ -1581,15 +1588,17 @@ func _ensure_debrief_label_before_button_row(label_name: String) -> Label:
 	return label
 
 
-func _ensure_aar_chip_strip() -> HBoxContainer:
+func _ensure_aar_chip_strip() -> Container:
 	var vbox := get_node("Panel/Margin/VBox") as VBoxContainer
-	var existing := vbox.get_node_or_null("AARChipStrip") as HBoxContainer
+	var existing := vbox.get_node_or_null("AARChipStrip") as Container
 	if existing != null:
 		return existing
-	var strip := HBoxContainer.new()
+	# O11: Kennzahlen umbrechen in eine zweite Zeile statt gekürzt zu werden.
+	var strip := HFlowContainer.new()
 	strip.name = "AARChipStrip"
 	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	strip.add_theme_constant_override("separation", 8)
+	strip.add_theme_constant_override("h_separation", 8)
+	strip.add_theme_constant_override("v_separation", 6)
 	var rows_label := vbox.get_node_or_null("AARRowsLabel")
 	if rows_label != null:
 		vbox.add_child(strip)
@@ -1616,12 +1625,12 @@ func _apply_contextual_help_ids() -> void:
 func _apply_readability_style() -> void:
 	var panel := get_node_or_null("Panel") as PanelContainer
 	if panel != null:
-		META_UI_SKIN_SCRIPT.style_tactical_panel(panel, "frame")
+		# O11: kein Referenzrahmen-Streifen mehr; eine Fensterfläche (siehe _apply_debrief_panel_style).
 		_apply_debrief_panel_style(panel)
 		panel.set_meta("debrief_contrast_policy", "translucent_high_contrast_panel")
 		panel.set_meta("background_readability_policy", "dimmed_catalog_background")
 
-	META_UI_SKIN_SCRIPT.style_header_label(get_node_or_null("Panel/Margin/VBox/TitleLabel"), 18)
+	META_UI_SKIN_SCRIPT.style_header_label(get_node_or_null("Panel/Margin/VBox/TitleLabel"), UiTokens.FONT_16)
 	var title_label := get_node_or_null("Panel/Margin/VBox/TitleLabel") as Label
 	if title_label != null:
 		title_label.text = "Einsatznachbesprechung"
@@ -1643,12 +1652,12 @@ func _apply_readability_style() -> void:
 		var label := get_node_or_null(path) as Label
 		if label == null:
 			continue
-		META_UI_SKIN_SCRIPT.style_body_label(label, 13)
+		META_UI_SKIN_SCRIPT.style_body_label(label, UiTokens.FONT_16)
 		label.add_theme_color_override("font_color", UiTokens.TEXT)
 	var aar_limit_label := get_node_or_null("Panel/Margin/VBox/AARLimitLabel") as Label
 	if aar_limit_label != null:
 		aar_limit_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
-		aar_limit_label.add_theme_font_size_override("font_size", 12)
+		aar_limit_label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 	_apply_aar_layout_polish_style()
 	_apply_skill_progress_preview_style()
 	_apply_skill_award_summary_style()
@@ -1721,7 +1730,7 @@ func _extract_debrief_aar_payload() -> Dictionary:
 	return {}
 
 
-func _render_aar_bridge(payload: Dictionary, summary_label: Label, chip_strip: HBoxContainer, rows_label: Label, limit_label: Label) -> void:
+func _render_aar_bridge(payload: Dictionary, summary_label: Label, chip_strip: Container, rows_label: Label, limit_label: Label) -> void:
 	var has_payload: bool = String(payload.get("schema", "")) == "sternenbuergerchen.mini_aar_debrief_screen_stub.v1"
 	if not has_payload:
 		if summary_label != null:
@@ -1770,7 +1779,7 @@ func _render_aar_bridge(payload: Dictionary, summary_label: Label, chip_strip: H
 	_apply_aar_layout_polish_style()
 
 
-func _render_aar_chips(strip: HBoxContainer, chips: Array) -> void:
+func _render_aar_chips(strip: Container, chips: Array) -> void:
 	if strip == null:
 		return
 	while strip.get_child_count() > chips.size():
@@ -1941,7 +1950,7 @@ func _apply_aar_layout_polish_style() -> void:
 		summary_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		summary_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		summary_label.add_theme_color_override("font_color", UiTokens.TEAL)
-		summary_label.add_theme_font_size_override("font_size", 14)
+		summary_label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		summary_label.set_meta("debrief_aar_layout_style_id", DEBRIEF_AAR_LAYOUT_STYLE_ID)
 		summary_label.set_meta("debrief_aar_summary_style_id", "debrief_aar_summary_v2")
 	if rows_label != null:
@@ -1949,7 +1958,7 @@ func _apply_aar_layout_polish_style() -> void:
 		rows_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		rows_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		rows_label.add_theme_color_override("font_color", UiTokens.TEXT)
-		rows_label.add_theme_font_size_override("font_size", 12)
+		rows_label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		rows_label.set_meta("debrief_aar_layout_style_id", DEBRIEF_AAR_LAYOUT_STYLE_ID)
 		rows_label.set_meta("debrief_aar_rows_style_id", "debrief_aar_rows_v2")
 	if limit_label != null:
@@ -1957,7 +1966,7 @@ func _apply_aar_layout_polish_style() -> void:
 		limit_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		limit_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		limit_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
-		limit_label.add_theme_font_size_override("font_size", 11)
+		limit_label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 		limit_label.set_meta("debrief_aar_layout_style_id", DEBRIEF_AAR_LAYOUT_STYLE_ID)
 		limit_label.set_meta("debrief_aar_limit_style_id", "debrief_aar_limit_v2")
 
@@ -1969,8 +1978,8 @@ func _apply_skill_progress_preview_style() -> void:
 	label.clip_text = true
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.add_theme_color_override("font_color", UiTokens.GREEN)
-	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 	label.set_meta("debrief_skill_preview_style_id", DEBRIEF_SKILL_PREVIEW_STYLE_ID)
 
 
@@ -1982,12 +1991,12 @@ func _apply_skill_award_summary_style() -> void:
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.add_theme_color_override("font_color", UiTokens.TEAL)
-	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 	label.set_meta("debrief_skill_award_style_id", DEBRIEF_SKILL_AWARD_STYLE_ID)
 
 
 func _apply_aar_chip_style() -> void:
-	var strip := get_node_or_null("Panel/Margin/VBox/AARChipStrip") as HBoxContainer
+	var strip := get_node_or_null("Panel/Margin/VBox/AARChipStrip") as Container
 	if strip == null:
 		return
 	for child in strip.get_children():
@@ -1995,27 +2004,22 @@ func _apply_aar_chip_style() -> void:
 		if chip == null:
 			continue
 		var style_key: String = String(chip.get_meta("style_key", "neutral"))
-		chip.add_theme_color_override("font_color", TACTICAL_UI_THEME_SCRIPT.COLOR_TEXT_DARK if style_key in ["good", "warn", "accent"] else TACTICAL_UI_THEME_SCRIPT.COLOR_TEXT)
-		chip.add_theme_font_size_override("font_size", 11)
+		# O11: Kennzahlen als Flächen ohne Rand; Zustand nur über Schriftfarbe (TEAL eigene, RED Warnung, sonst TEXT), nie Amber.
+		var chip_color: Color = UiTokens.TEXT
+		if style_key in ["good", "accent"]:
+			chip_color = UiTokens.TEAL
+		elif style_key == "warn":
+			chip_color = UiTokens.RED
+		chip.add_theme_color_override("font_color", chip_color)
+		chip.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		chip.add_theme_stylebox_override("normal", _build_aar_chip_stylebox(style_key))
+		chip.clip_text = false
+		chip.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
 
-func _build_aar_chip_stylebox(style_key: String) -> StyleBoxFlat:
-	var stylebox := _build_chip_stylebox()
-	match style_key:
-		"good":
-			stylebox.bg_color = UiTokens.GREEN
-			stylebox.border_color = UiTokens.GREEN.lightened(0.2)
-		"warn":
-			stylebox.bg_color = UiTokens.AMBER
-			stylebox.border_color = UiTokens.AMBER.lightened(0.2)
-		"accent":
-			stylebox.bg_color = UiTokens.TEAL
-			stylebox.border_color = UiTokens.TEAL.lightened(0.2)
-		_:
-			stylebox.bg_color = TACTICAL_UI_THEME_SCRIPT.COLOR_PANEL_ALT
-			stylebox.border_color = TACTICAL_UI_THEME_SCRIPT.COLOR_BORDER
-	return stylebox
+func _build_aar_chip_stylebox(_style_key: String) -> StyleBoxFlat:
+	return TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_8, UiTokens.SPACE_4), UiTokens.RADIUS_CHIP)
 
 
 func _format_debrief_quality_bucket(value: float) -> String:
@@ -2093,13 +2097,18 @@ func _apply_summary_chip_style() -> void:
 		var chip := child as Label
 		if chip == null:
 			continue
-		chip.add_theme_color_override("font_color", TACTICAL_UI_THEME_SCRIPT.COLOR_TEXT)
-		chip.add_theme_font_size_override("font_size", 11)
+		# O11: Statuszeile als Text (kein Feld, kein Rand): erster Teil hell, Rest gedämpft.
+		chip.add_theme_color_override("font_color", UiTokens.TEXT if chip.get_index() == 0 else UiTokens.TEXT_MUTED)
+		chip.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		chip.add_theme_stylebox_override("normal", _build_chip_stylebox())
+		chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		chip.clip_text = false
+		chip.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
 
 func _build_chip_stylebox() -> StyleBoxFlat:
-	return TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.LINE, 1, Vector4(8, 5, 8, 5))
+	return TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(0, 2, 0, 2))
 
 
 func _format_debrief_seconds(seconds: float) -> String:

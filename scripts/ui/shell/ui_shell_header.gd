@@ -64,6 +64,7 @@ var _popover_title: Label
 var _popover_icon: TextureRect
 var _popover_kind: String = ""
 var _popover_signature: String = ""
+var _anchor_x: float = -100.0
 var _refresh_timer: Timer
 
 
@@ -161,7 +162,15 @@ func set_stats(stats: Dictionary) -> void:
 			inner.add_theme_constant_override("separation", UiTokens.SPACE_4)
 			inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pair.add_child(inner)
-			_fill_pair(inner, parts)
+			var coin: TextureRect = STYLE.ICONS.icon_rect("kasse", 16, UiTokens.TEXT_MUTED)
+			coin.name = "Zeichen"
+			inner.add_child(coin)
+			inner.add_theme_constant_override("separation", UiTokens.SPACE_8)
+			var words := HBoxContainer.new()
+			words.add_theme_constant_override("separation", UiTokens.SPACE_4)
+			words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			inner.add_child(words)
+			_fill_pair(words, parts)
 		else:
 			pair = HBoxContainer.new()
 			pair.name = "Zahl_" + key
@@ -333,7 +342,7 @@ func _make_chip(chip_name: String, tip: String) -> PanelContainer:
 
 
 func _chip_box(lit: bool) -> StyleBoxFlat:
-	return STYLE.box(UiTokens.SURFACE_3 if lit else UiTokens.INK, UiTokens.TEXT_DISABLED if lit else UiTokens.LINE, 1, CHIP_MARGIN)
+	return STYLE.box(UiTokens.SURFACE_3 if lit else UiTokens.INK, UiTokens.TEXT_MUTED if lit else UiTokens.TEXT_DISABLED, 1, CHIP_MARGIN)
 
 
 func _update_chip_styles() -> void:
@@ -388,6 +397,7 @@ func _build_popover() -> void:
 	_popover.custom_minimum_size = Vector2(POPOVER_WIDTH, 0)
 	_popover.add_theme_stylebox_override("panel", STYLE.shadow_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_12, UiTokens.SPACE_16, UiTokens.SPACE_16), UiTokens.RADIUS, 20, 6, 0.45))
 	add_child(_popover)
+	_popover.draw.connect(_draw_anchor)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", UiTokens.SPACE_12)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -468,12 +478,21 @@ func _fill_cash(cash: Dictionary) -> void:
 		caption.name = "Wort"
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(caption)
-		var value: Label = STYLE.label(String(data.value), UiTokens.FONT_16, _tone_color(String(data.tone)), true)
+		# Stand hervorgehoben (TEXT, halbfett), die übrigen Werte normal.
+		var is_stand: bool = String(data.label) == "Stand"
+		var value: Label = STYLE.label(String(data.value), UiTokens.FONT_16, _tone_color(String(data.tone)), is_stand)
+		if is_stand:
+			caption.add_theme_color_override("font_color", UiTokens.TEXT)
 		value.name = "Wert"
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(value)
 		_popover_body.add_child(row)
 	for gap_variant: Variant in Array(cash.gaps):
+		# Hinweissatz mit SPACE_12 Abstand zu den Werten (Körperabstand 8 plus 4).
+		var spacer := Control.new()
+		spacer.custom_minimum_size = Vector2(0, UiTokens.SPACE_4)
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_popover_body.add_child(spacer)
 		_popover_body.add_child(_note(String(gap_variant)))
 
 
@@ -529,7 +548,46 @@ func _place_popover() -> void:
 	var rect: Rect2 = chip.get_global_rect()
 	var width: float = float(POPOVER_WIDTH)
 	var x: float = clampf(rect.end.x - width, float(POPOVER_EDGE), maxf(float(POPOVER_EDGE), viewport_size.x - width - float(POPOVER_EDGE)))
-	_popover.position = Vector2(x, rect.end.y + float(POPOVER_GAP))
+	var y: float = rect.end.y + float(POPOVER_GAP)
+	# Liegt dort eine andere Fläche der Rahmen-Ebene (z. B. die Kampagnenkarte rechts), rückt das Fenster links daneben.
+	var wanted := Rect2(Vector2(x, y), Vector2(width, maxf(_popover.size.y, 40.0)))
+	if get_parent() != null:
+		var blockers: Array[Rect2] = []
+		_collect_blockers(get_parent(), wanted, viewport_size.x * 0.5, blockers)
+		for other_rect: Rect2 in blockers:
+			x = maxf(float(POPOVER_EDGE), minf(x, other_rect.position.x - width - float(POPOVER_GAP)))
+		wanted.position.x = x
+	_popover.position = Vector2(x, y)
+	_anchor_x = rect.get_center().x - x
+	_popover.queue_redraw()
+
+
+## Sichtbare Tafeln (PanelContainer, 80 bis max_width breit) unter parent, die wanted schneiden; die Kopfzeile selbst zählt nicht.
+func _collect_blockers(parent: Node, wanted: Rect2, max_width: float, out: Array[Rect2]) -> void:
+	for child: Node in parent.get_children():
+		if child == self:
+			continue
+		var control := child as Control
+		if control != null and not control.visible:
+			continue
+		if control is PanelContainer and not control.top_level:
+			var rect: Rect2 = control.get_global_rect()
+			if rect.size.x >= 80.0 and rect.size.x <= max_width and rect.intersects(wanted):
+				out.append(rect)
+				continue
+		_collect_blockers(child, wanted, max_width, out)
+
+
+## Kleiner Anker (Dreieck 8 px, SURFACE_1 mit LINE-Kanten) oben am Fenster, zeigt auf den Auslöser; fehlt, wenn das Fenster zur Seite rückte.
+func _draw_anchor() -> void:
+	if _anchor_x < 16.0 or _anchor_x > float(POPOVER_WIDTH) - 16.0:
+		return
+	var tip := Vector2(_anchor_x, -8.0)
+	var left := Vector2(_anchor_x - 8.0, 0.0)
+	var right := Vector2(_anchor_x + 8.0, 0.0)
+	_popover.draw_colored_polygon(PackedVector2Array([left, tip, right]), UiTokens.SURFACE_1)
+	_popover.draw_polyline(PackedVector2Array([left, tip, right]), UiTokens.LINE, 1.0)
+	_popover.draw_line(left + Vector2(1, 0), right - Vector2(1, 0), UiTokens.SURFACE_1, 2.0)
 
 
 func _input(event: InputEvent) -> void:

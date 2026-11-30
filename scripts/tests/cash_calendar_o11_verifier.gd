@@ -146,6 +146,13 @@ func _header_flow(size: Vector2i) -> void:
 	var header: Control = HEADER.new()
 	host.add_child(header)
 	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	# Eine Karte rechts auf der Rahmen-Ebene (wie die Kampagnenkarte): das Fenster darf sie nicht verdecken.
+	var side_card := PanelContainer.new()
+	side_card.name = "Seitenkarte"
+	side_card.position = Vector2(size.x - 330, 44)
+	side_card.size = Vector2(320, 260)
+	side_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.add_child(side_card)
 	var behind := Button.new()
 	behind.text = "Darunter"
 	behind.position = Vector2(60, 500)
@@ -167,6 +174,9 @@ func _header_flow(size: Vector2i) -> void:
 	var time_chip: Control = header.call("time_chip")
 	var viewport_rect := Rect2(Vector2.ZERO, Vector2(size))
 	_check(credits_chip != null and time_chip != null, prefix + "beide Knöpfe der Kopfzeile sind da")
+	_check(credits_chip.find_child("Zeichen", true, false) != null and time_chip.find_children("*", "TextureRect", true, false).size() == 1, prefix + "Credits und Uhr tragen beide ein Zeichen")
+	var rest_box := credits_chip.get_theme_stylebox("panel") as StyleBoxFlat
+	_check(rest_box != null and rest_box.border_width_left == 1 and rest_box.border_color == UiTokens.TEXT_DISABLED, prefix + "Ruherand der Knöpfe ist deutlich (TEXT_DISABLED)")
 	_check(viewport_rect.encloses(credits_chip.get_global_rect()) and viewport_rect.encloses(time_chip.get_global_rect()), prefix + "Credits- und Uhr-Knopf liegen ganz im Bild")
 	_check(header.get_global_rect().size.y <= 32.5 and (header.call("help_button") as Control).get_global_rect().end.x <= float(size.x), prefix + "Kopfzeile bleibt 32 hoch, Hilfe-Knopf im Bild")
 	_check(not bool(header.call("is_popover_open")) and String(header.call("popover_kind")).is_empty(), prefix + "am Anfang ist nichts offen")
@@ -197,6 +207,7 @@ func _header_flow(size: Vector2i) -> void:
 	var calendar_text: String = String(header.call("popover_text"))
 	for token: String in ["Kommendes", "Erzlieferung wieder verfügbar", "in 1:30", "Nottanker für Entermesser 1", "in 2:05", "Kuriergang wieder verfügbar", "in 1 Heimlandung", "Wrackbergung: Angebot endet", "in 2 Heimlandungen"]:
 		_check(calendar_text.contains(token), prefix + "Termine zeigen " + token)
+	_check(not (header.call("popover") as Control).get_global_rect().intersects(side_card.get_global_rect()), prefix + "Terminleiste verdeckt die Karte rechts nicht (%s gegen %s)" % [str((header.call("popover") as Control).get_global_rect()), str(side_card.get_global_rect())])
 	_check(not calendar_text.contains("Hauptauftrag") and not calendar_text.contains("Offener Auftrag"), prefix + "Termine zeigen nur Fristen, keine offenen Aufträge")
 	popover = header.call("popover")
 	_check(viewport_rect.encloses(popover.get_global_rect()), prefix + "Terminleiste liegt ganz im Bild (%s)" % str(popover.get_global_rect()))
@@ -268,6 +279,66 @@ func _nothing_cut(panel: Control) -> bool:
 	return ok
 
 
+## Rahmenstil des Berichts: ein Fenster (SURFACE_1, Rand LINE), Kacheln SURFACE_2 ohne Rand, Statuszeile als Text, nichts mit Auslassungspunkten,
+## keine Schrift unter FONT_14, kein Amber außer am Hauptknopf.
+func _check_report_style(screen: Control, prefix: String) -> void:
+	var window := screen.get_node("Panel") as PanelContainer
+	var window_box := window.get_theme_stylebox("panel") as StyleBoxFlat
+	_check(window_box != null and window_box.bg_color == UiTokens.SURFACE_1 and window_box.border_color == UiTokens.LINE and window_box.border_width_left == 1, prefix + "Fenster: eine Fläche SURFACE_1 mit einem Rand LINE")
+	_check(window.get_meta("reference_panel_frame", null) == null and not _has_frame_painter(window), prefix + "Fenster: kein Referenzrahmen-Streifen")
+	var tiles_ok := true
+	for card_name: String in ["ResultCard", "PeopleCard", "FeedbackCard", "AARCard", "EventsCard", "ProgressCard", "ReturnCard"]:
+		var card := screen.find_child(card_name, true, false) as PanelContainer
+		var box := card.get_theme_stylebox("panel") as StyleBoxFlat if card != null else null
+		if box == null or box.bg_color != UiTokens.SURFACE_2 or box.border_width_left != 0 or box.border_width_top != 0:
+			tiles_ok = false
+			print("  Kachel falsch: ", card_name)
+	_check(tiles_ok, prefix + "Kacheln: Fläche SURFACE_2 ohne Rand")
+	var strip := screen.get_node("Panel/Margin/VBox/SummaryStrip") as HBoxContainer
+	var line := PackedStringArray()
+	var strip_ok := strip.get_child_count() >= 5
+	for chip: Node in strip.get_children():
+		var chip_label := chip as Label
+		line.append(chip_label.text)
+		var chip_box := chip_label.get_theme_stylebox("normal") as StyleBoxFlat
+		if chip_box == null or chip_box.border_width_left != 0 or chip_label.get_theme_font_size("font_size") != UiTokens.FONT_16:
+			strip_ok = false
+	_check(strip_ok, prefix + "Statuszeile: Text ohne Feldrand in FONT_16")
+	_check(" ".join(line).contains("Erfolg ·") and " ".join(line).contains("Dauer: 3:05 ·"), prefix + "Statuszeile liest sich als Zeile (%s)" % " ".join(line))
+	var cut_text := ""
+	var small_font := ""
+	var amber_text := ""
+	for node: Node in screen.find_children("*", "Label", true, false):
+		var label := node as Label
+		if not label.is_visible_in_tree() or label.text.is_empty():
+			continue
+		if label.text.contains("…") or label.text.contains("..."):
+			cut_text += label.text + "|"
+		if label.get_theme_font_size("font_size") < UiTokens.FONT_14 and label.get_theme_font_size("font_size") > 0:
+			small_font += "%s:%d|" % [label.name, label.get_theme_font_size("font_size")]
+		if label.has_theme_color_override("font_color") and label.get_theme_color("font_color") == UiTokens.AMBER:
+			amber_text += label.name + "|"
+	_check(cut_text.is_empty(), prefix + "keine Beschriftung mit Auslassungspunkten (%s)" % cut_text)
+	_check(small_font.is_empty(), prefix + "keine Schrift unter FONT_14 (%s)" % small_font)
+	_check(amber_text.is_empty(), prefix + "kein Amber in Berichtstexten (%s)" % amber_text)
+	var aar_card := screen.find_child("AARCard", true, false) as Control
+	var chips_inside := true
+	for chip: Node in screen.get_node("Panel/Margin/VBox/AARChipStrip").get_children():
+		var chip_label := chip as Label
+		if chip_label.clip_text or chip_label.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING:
+			chips_inside = false
+		if chip_label.get_minimum_size().x > chip_label.size.x + 0.5:
+			chips_inside = false
+	_check(chips_inside and aar_card != null, prefix + "Gefechts-Kennzahlen stehen voll da (nicht gekürzt)")
+
+
+func _has_frame_painter(control: Control) -> bool:
+	for connection: Dictionary in control.draw.get_connections():
+		if String(Dictionary(connection).get("callable", "")).contains("_paint"):
+			return true
+	return false
+
+
 func _debrief_flow() -> void:
 	var report: Dictionary = FIXTURES.call("build_fixture", "rich")
 	for size: Vector2i in SIZES:
@@ -299,6 +370,7 @@ func _debrief_flow() -> void:
 				all_full = false
 				print("  nicht voll: ", source_name, " ", source.modulate.a)
 		_check(all_full, prefix + "alle Tafeln und ihre Beschriftungen sind nach dem Aufbau voll sichtbar")
+		_check_report_style(screen, prefix)
 		var panel_rect: Rect2 = (screen.get_node("Panel") as Control).get_global_rect()
 		_check(Rect2(Vector2.ZERO, Vector2(size)).encloses(panel_rect), prefix + "Fenster liegt im Bild")
 		var home_button := screen.get_node("Panel/Margin/VBox/ButtonRow/ReturnToHomebaseButton") as Button
