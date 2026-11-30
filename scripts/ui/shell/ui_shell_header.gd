@@ -39,6 +39,7 @@ const PATH_SEPARATOR: String = "›"
 ## Kasse und Terminleiste (O11).
 const POPOVER_WIDTH: int = 360
 const POPOVER_GAP: int = UiTokens.SPACE_4
+const ANCHOR_SIZE: int = 12
 const POPOVER_EDGE: int = UiTokens.SPACE_8
 const POPOVER_Z: int = 60
 const CHIP_MARGIN: Vector4 = Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0)
@@ -98,8 +99,8 @@ func _init() -> void:
 	# Runde 3: Die Speicherzeit ist wieder reiner Text ohne Rahmen; daneben ein kleiner Zeichen-Knopf (Kalender) öffnet "Kommendes".
 	row.add_child(_saved_label)
 	_time_chip = _make_chip("Zeit", "Kommendes")
-	_time_chip.custom_minimum_size = Vector2(UiTokens.H_COMPACT, UiTokens.H_COMPACT - 4)
-	var time_icon: TextureRect = STYLE.ICONS.icon_rect("termine", 16, UiTokens.TEXT)
+	_time_chip.custom_minimum_size = Vector2(UiTokens.H_COMPACT, HELP_SIZE)
+	var time_icon: TextureRect = STYLE.ICONS.icon_rect("termine", 20, UiTokens.TEXT)
 	time_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	time_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_time_chip.add_child(time_icon)
@@ -331,6 +332,7 @@ func _make_chip(chip_name: String, tip: String) -> PanelContainer:
 	chip.mouse_filter = Control.MOUSE_FILTER_STOP
 	chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chip.custom_minimum_size.y = HELP_SIZE  # gleiche Höhe wie der Knopf "?"
 	chip.add_theme_stylebox_override("panel", _chip_box(false))
 	chip.mouse_entered.connect(_update_chip_styles)
 	chip.mouse_exited.connect(_update_chip_styles)
@@ -512,8 +514,6 @@ func _fill_cash(cash: Dictionary) -> void:
 			block_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_popover_body.add_child(block_gap)
 		var value: Label = STYLE.label(String(data.value), UiTokens.FONT_20 if is_stand else UiTokens.FONT_16, _tone_color(String(data.tone)), is_stand)
-		if is_stand:
-			caption.add_theme_color_override("font_color", UiTokens.TEXT)
 		value.name = "Wert"
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(value)
@@ -560,8 +560,6 @@ func _tone_color(tone: String) -> Color:
 			return UiTokens.RED
 		"good":
 			return UiTokens.GREEN
-		"muted":
-			return UiTokens.TEXT_MUTED
 	return UiTokens.TEXT
 
 
@@ -577,20 +575,50 @@ func _place_popover() -> void:
 	_popover.size = Vector2(width, 0)
 	var rect: Rect2 = chip.get_global_rect()
 	var x: float = clampf(rect.end.x - width, float(POPOVER_EDGE), maxf(float(POPOVER_EDGE), viewport_size.x - width - float(POPOVER_EDGE)))
-	# 4 unter der Kopfzeile; das Fenster hängt sichtbar am Auslöser und darf Karten darunter überdecken (ein Fenster liegt oben).
-	var y: float = maxf(rect.end.y, get_global_rect().end.y) + float(POPOVER_GAP)
+	# Unter dem Auslöser (Platz für den 12-px-Zipfel), mindestens 4 unter der Kopfzeile; ein Fenster liegt oben und darf Karten darunter überdecken.
+	var y: float = maxf(rect.end.y + float(ANCHOR_SIZE) + 2.0, get_global_rect().end.y + float(POPOVER_GAP))
+	if _popover_kind == KIND_CALENDAR and get_parent() != null:
+		# Die Terminleiste deckt die Kampagnenkarte darunter ganz ab (Breite und rechte Kante der Karte, keine Buchstabenreste).
+		var card: Rect2 = _card_below(Vector2(rect.get_center().x, y + 8.0), viewport_size.x * 0.5)
+		if card.size.x > 0.0:
+			width = maxf(width, card.size.x)
+			_popover.custom_minimum_size.x = width
+			_popover.size = Vector2(width, 0)
+			x = clampf(maxf(card.end.x, rect.end.x) - width, float(POPOVER_EDGE), maxf(float(POPOVER_EDGE), viewport_size.x - width - float(POPOVER_EDGE)))
 	_popover.position = Vector2(x, y)
 	_anchor_x = rect.get_center().x - x
 	_popover.queue_redraw()
 
 
-## Kleiner Anker (Dreieck 8 px, SURFACE_1 mit LINE-Kanten) oben am Fenster, zeigt auf den Auslöser; fehlt, wenn das Fenster zur Seite rückte.
+## Die sichtbare Tafel (PanelContainer, 80 bis max_width breit) unter der Kopfzeile, die den Punkt enthält; leer, wenn es keine gibt.
+func _card_below(point: Vector2, max_width: float) -> Rect2:
+	return _find_card(get_parent(), point, max_width)
+
+
+func _find_card(node: Node, point: Vector2, max_width: float) -> Rect2:
+	for child: Node in node.get_children():
+		if child == self:
+			continue
+		var control := child as Control
+		if control != null and not control.visible:
+			continue
+		if control is PanelContainer and not control.top_level:
+			var rect: Rect2 = control.get_global_rect()
+			if rect.has_point(point) and rect.size.x >= 80.0 and rect.size.x <= max_width:
+				return rect
+		var inner: Rect2 = _find_card(child, point, max_width)
+		if inner.size.x > 0.0:
+			return inner
+	return Rect2()
+
+
+## Zipfel (Dreieck 12 px hoch, SURFACE_1 mit LINE-Kanten) oben am Fenster, zeigt mittig auf den Auslöser.
 func _draw_anchor() -> void:
 	if _anchor_x < 16.0 or _anchor_x > _popover_width - 16.0:
 		return
-	var tip := Vector2(_anchor_x, -8.0)
-	var left := Vector2(_anchor_x - 8.0, 0.0)
-	var right := Vector2(_anchor_x + 8.0, 0.0)
+	var tip := Vector2(_anchor_x, -float(ANCHOR_SIZE))
+	var left := Vector2(_anchor_x - float(ANCHOR_SIZE), 0.0)
+	var right := Vector2(_anchor_x + float(ANCHOR_SIZE), 0.0)
 	_popover.draw_colored_polygon(PackedVector2Array([left, tip, right]), UiTokens.SURFACE_1)
 	_popover.draw_polyline(PackedVector2Array([left, tip, right]), UiTokens.LINE, 1.0)
 	_popover.draw_line(left + Vector2(1, 0), right - Vector2(1, 0), UiTokens.SURFACE_1, 2.0)

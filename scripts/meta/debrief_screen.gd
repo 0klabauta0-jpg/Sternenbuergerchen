@@ -700,7 +700,7 @@ func _refresh_native_review_cards() -> void:
 	else:
 		var row_gap: float = float(_native_review_people.get_theme_constant("separation"))
 		var row_height: float = (person_rows[0] as Control).get_combined_minimum_size().y
-		var shown_rows: int = mini(person_rows.size(), 2)
+		var shown_rows: int = 1  # Grundmaß; die Liste wächst beim Layout bis zum Rest der Spalte (siehe _snap_list)
 		people_scroll.custom_minimum_size.y = float(shown_rows) * row_height + float(shown_rows - 1) * row_gap
 	_refresh_native_report_sections()
 	for source_name in _native_review_slots:
@@ -814,7 +814,10 @@ func _apply_player_readout_texts() -> void:
 	var failed := result_code in ["defeat", "failure"]
 	_native_review_outcome_symbol.text = "Sieg" if successful else ("Aus" if failed else ("Ende" if ended else "?"))
 	_native_review_outcome_symbol.tooltip_text = "Erfolg" if successful else ("Niederlage" if failed else ("Einsatz abgebrochen" if aborted else ("Einsatz beendet" if ended else "Ergebnis noch offen")))
-	_native_review_outcome_symbol.add_theme_color_override("font_color", UiTokens.RED if failed else (UiTokens.TEXT if successful else UiTokens.TEXT_MUTED))
+	# Runde 4: Marke vor dem Titel mit Fläche Color(Ton, 0,18), Text im Ton (Erfolg GREEN, Niederlage RED, sonst TEXT_MUTED), RADIUS_CHIP.
+	var mark_color: Color = UiTokens.RED if failed else (UiTokens.GREEN if successful else UiTokens.TEXT_MUTED)
+	_native_review_outcome_symbol.add_theme_color_override("font_color", mark_color)
+	_native_review_outcome_symbol.add_theme_stylebox_override("normal", TACTICAL_UI_THEME_SCRIPT.new_box(Color(mark_color, 0.18), Color(mark_color, 0.18), 0, Vector4(12, 0, 12, 0), UiTokens.RADIUS_CHIP))
 	(vbox.get_node("ResultLabel") as Label).text = "Noch kein Einsatzbericht übergeben." if not has_report else "Ergebnis und Folgen des abgeschlossenen Einsatzes."
 	(vbox.get_node("SummaryStrip") as Control).visible = has_report
 	var result_names := {"victory": "Erfolg", "success": "Erfolg", "defeat": "Niederlage", "failure": "Niederlage", "draw": "Unentschieden", "ended": "Beendet", "aborted": "Abgebrochen"}
@@ -1047,21 +1050,27 @@ func _refresh_native_report_sections() -> void:
 	# O11: Bei niedriger Fläche (unter 800 logisch hoch) entfällt die Erklärzeile des Ergebnisses, damit Fenster und Knöpfe ganz ins Bild passen.
 	var compact: bool = get_viewport_rect().size.y < 800.0
 	(get_node("Panel/Margin/VBox/ResultLabel") as Control).visible = has_report and not compact
+	# Runde 4: die Zeile "24 Kennzahlen" entfällt, die Liste darunter zeigt es selbst.
+	(get_node("Panel/Margin/VBox/AARRowsLabel") as Control).hide()
 	var active_cards := 0
 	for child in details.get_children():
 		if child is Control and child.visible:
 			active_cards += 1
 	# O11 Runde 3: Spaltenunterkanten bündig: die letzte sichtbare Kachel jeder Spalte füllt den Rest (Inhalt oben), die anderen bleiben auf Inhaltshöhe.
+	# Runde 4: links füllt die Personenliste, rechts die Kennzahlenliste (sie wachsen zeilenweise), "Entwicklung" und die übrigen bleiben auf Inhaltshöhe.
 	for column: Container in [body.get_node("LeftColumn") as Container, details]:
-		var filled := false
-		for index in range(column.get_child_count() - 1, -1, -1):
-			var tile := column.get_child(index) as Control
-			if tile == null:
-				continue
-			tile.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			if not filled and tile.visible:
-				tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
-				filled = true
+		var filler := column.get_node_or_null("PeopleCard" if column.name == "LeftColumn" else "AARCard") as Control
+		if filler == null or not filler.visible:
+			filler = null
+			for index in range(column.get_child_count() - 1, -1, -1):
+				var candidate := column.get_child(index) as Control
+				if candidate != null and candidate.visible:
+					filler = candidate
+					break
+		for tile_node: Node in column.get_children():
+			var tile := tile_node as Control
+			if tile != null:
+				tile.size_flags_vertical = Control.SIZE_EXPAND_FILL if tile == filler else Control.SIZE_SHRINK_BEGIN
 	# O11: Rechte Spalte (eine Spalte im Gitter); die Schrift bleibt bei jeder Breite gleich groß, die Listen scrollen.
 	details.columns = 1
 	details.visible = active_cards > 0
@@ -1096,7 +1105,7 @@ func _refresh_native_report_sections() -> void:
 		aar_scroll.custom_minimum_size.y = 24.0
 	else:
 		var metric_height: float = ceilf((_native_review_aar_rows.get_child(0) as Label).get_theme_font("font").get_height(UiTokens.FONT_16)) + 2.0
-		var metric_shown: int = mini(metric_rows, 4 if get_viewport_rect().size.y >= 900.0 else 2)
+		var metric_shown: int = 1  # Grundmaß; wächst beim Layout bis zum Rest der Spalte
 		aar_scroll.custom_minimum_size.y = float(metric_shown) * metric_height + float(metric_shown - 1) * 6.0
 
 
@@ -1331,7 +1340,8 @@ func _ensure_native_review_cards() -> void:
 	TACTICAL_UI_THEME_SCRIPT.style_screen_heading(_native_review_outcome_symbol, UiTokens.FONT_26)
 	# O11: Marke ohne Fläche und ohne Rand: nur Text (FONT_26) auf der Kachel.
 	_native_review_outcome_symbol.add_theme_stylebox_override("normal", TACTICAL_UI_THEME_SCRIPT.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(4, 0, 12, 0), UiTokens.RADIUS))
-	_native_review_outcome_symbol.custom_minimum_size = Vector2(56, 44)
+	_native_review_outcome_symbol.custom_minimum_size = Vector2(64, 46)
+	_native_review_outcome_symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	outcome_row.add_child(_native_review_outcome_symbol)
 	_native_review_heading = Label.new()
 	_native_review_heading.name = "OutcomeHeading"
@@ -1370,7 +1380,7 @@ func _ensure_native_review_cards() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.name = "PeopleScroll"
 	scroll.custom_minimum_size = Vector2(0, 96)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	people.add_child(scroll)
@@ -1400,6 +1410,7 @@ func _ensure_native_review_cards() -> void:
 	aar_scroll.name = "DebriefAARRowsScroll"
 	aar_scroll.custom_minimum_size = Vector2(0, 64)
 	aar_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	aar_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	aar_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	aar_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	aar.add_child(aar_scroll)
@@ -1413,6 +1424,8 @@ func _ensure_native_review_cards() -> void:
 	var events := _make_review_card(left, "EventsCard", "Gemeldete Ereignisse")
 	_add_review_slot(events, "CharacterEventsLabel", 52)
 	_add_review_slot(events, "PersonnelEventsLabel", 52)
+	# Runde 4: Reihenfolge links Rückmeldung, Ereignisse, zuletzt Personenfolgen (die Personenliste füllt den Rest der Spalte).
+	left.move_child(people_card, left.get_child_count() - 1)
 	var progress := _make_review_card(details, "ProgressCard", "Entwicklung")
 	_add_review_slot(progress, "SkillProgressPreviewLabel", 44)
 	_add_review_slot(progress, "SkillAwardSummaryLabel", 44)
@@ -1544,10 +1557,10 @@ func _apply_native_review_geometry() -> void:
 			# O11 Runde 3: Der Platz folgt dem Text (kein leeres Loch unter kurzen Texten): Höhe des Umbruchs bei der Breite des Platzes.
 			label.max_lines_visible = -1
 			label.size = Vector2(rect.size.x, 0.0)
-			# Mit clip_text meldet ein Label nur 1 x 1; für das Maß kurz ohne Beschneiden messen.
-			label.clip_text = false
-			var needed_height: float = ceilf(label.get_minimum_size().y)
-			label.clip_text = true
+			# Ein Label mit clip_text meldet nur 1 x 1 als Mindestmaß; darum aus der Zeilenzahl bei dieser Breite rechnen.
+			var measure_size: int = label.get_theme_font_size("font_size")
+			var line_height: float = label.get_theme_font("font").get_height(measure_size) + float(label.get_theme_constant("line_spacing"))
+			var needed_height: float = ceilf(float(maxi(1, label.get_line_count())) * line_height)
 			if source_name == "AirAssetEventsLabel":
 				# Fußleiste: Satz mittig neben den Knöpfen, feste Höhe.
 				label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1571,6 +1584,54 @@ func _apply_native_review_geometry() -> void:
 			if needed >= 20.0 and absf(slot.custom_minimum_size.y - needed) > 1.0:
 				slot.custom_minimum_size.y = needed
 				_queue_native_review_layout()
+	# Runde 4: die beiden Listen zeigen so viele ganze Zeilen, wie der Rest ihrer Kachel hergibt (Liste endet an einer Zeilengrenze).
+	var people_row_height := 0.0
+	if _native_review_people.get_child_count() > 0:
+		people_row_height = (_native_review_people.get_child(0) as Control).get_combined_minimum_size().y
+	var metric_row_height := 0.0
+	if _native_review_aar_rows.get_child_count() > 0:
+		var metric_label := _native_review_aar_rows.get_child(0) as Label
+		metric_row_height = ceilf(metric_label.get_theme_font("font").get_height(UiTokens.FONT_16)) + float(metric_label.get_theme_constant("line_spacing"))
+		# Sobald die Zeile ein Maß hat, gilt ihr echtes (die Schätzung aus der Schrifthöhe fällt etwas zu groß aus).
+		if metric_label.size.y > 0.0:
+			metric_row_height = metric_label.size.y
+	_snap_lists(people_row_height, metric_row_height)
+
+
+## Beide Spalten sind gleich hoch (die höhere bestimmt); die Personenliste links und die Kennzahlenliste rechts zeigen so viele
+## ganze Zeilen, wie dann in ihre Spalte passen. Gerechnet wird nur aus Mindestmaßen (nicht aus der aktuellen Größe), damit nichts aufschaukelt.
+func _snap_lists(people_row: float, metric_row: float) -> void:
+	var left := find_child("LeftColumn", true, false) as Container
+	var right := find_child("DetailsGrid", true, false) as Container
+	var people_scroll := _native_review_people.get_parent() as ScrollContainer
+	var aar_scroll := _native_review_aar_rows.get_parent() as ScrollContainer
+	var people_card := find_child("PeopleCard", true, false) as Control
+	var aar_card := find_child("AARCard", true, false) as Control
+	if left == null or right == null or people_scroll == null or aar_scroll == null:
+		return
+	var people_on: bool = people_card != null and people_card.is_visible_in_tree() and _native_review_people.get_child_count() > 0 and people_row > 0.0
+	var aar_on: bool = aar_card != null and aar_card.is_visible_in_tree() and _native_review_aar_rows.get_child_count() > 0 and metric_row > 0.0
+	var left_base: float = left.get_combined_minimum_size().y - (people_scroll.custom_minimum_size.y if people_on else 0.0)
+	var right_base: float = right.get_combined_minimum_size().y - (aar_scroll.custom_minimum_size.y if aar_on else 0.0)
+	# Mindestens sichtbar: Personen 3 Zeilen, Kennzahlen 4 Zeilen (bei niedriger Fläche je 2), soweit es so viele gibt.
+	var tall: bool = get_viewport_rect().size.y >= 900.0
+	var want_people: int = mini(_native_review_people.get_child_count(), 3 if tall else 2)
+	var want_metrics: int = mini(_native_review_aar_rows.get_child_count(), 4 if tall else 2)
+	var people_want_height: float = float(want_people) * people_row + float(maxi(0, want_people - 1)) * 8.0 if people_on else 0.0
+	var metric_want_height: float = float(want_metrics) * metric_row + float(maxi(0, want_metrics - 1)) * 6.0 if aar_on else 0.0
+	var column_height: float = maxf(left_base + people_want_height, right_base + metric_want_height)
+	if people_on:
+		_set_list_rows(people_scroll, column_height - left_base, people_row, 8.0, _native_review_people.get_child_count())
+	if aar_on:
+		_set_list_rows(aar_scroll, column_height - right_base, metric_row, 6.0, _native_review_aar_rows.get_child_count())
+
+
+func _set_list_rows(scroll: ScrollContainer, free: float, row_height: float, gap: float, count: int) -> void:
+	var fit: int = clampi(int(floorf((free + gap) / (row_height + gap))), 1, count)
+	var target: float = float(fit) * row_height + float(fit - 1) * gap
+	if absf(scroll.custom_minimum_size.y - target) > 0.5:
+		scroll.custom_minimum_size.y = target
+		_queue_native_review_layout()
 
 
 func _ensure_character_events_label() -> Label:
@@ -2087,7 +2148,7 @@ func _apply_aar_chip_style() -> void:
 		var style_key: String = String(chip.get_meta("style_key", "neutral"))
 		# O11: Kennzahlen als Flächen ohne Rand; Zustand nur über Schriftfarbe (TEAL eigene, RED Warnung, sonst TEXT), nie Amber.
 		# Runde 3: kein Teal-Wechsel; nur Verlust-Zahlen RED (Text ab 16), sonst TEXT.
-		var chip_color: Color = UiTokens.RED if style_key == "warn" else UiTokens.TEXT
+		var chip_color: Color = UiTokens.TEXT  # Runde 4: auch Eigenbeschuss nicht rot; rot nur bei echten Verlusten (Personen, Fahrzeug)
 		chip.add_theme_color_override("font_color", chip_color)
 		chip.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		chip.add_theme_stylebox_override("normal", _build_aar_chip_stylebox(style_key))

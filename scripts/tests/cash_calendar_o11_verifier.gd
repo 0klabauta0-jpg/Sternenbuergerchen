@@ -175,6 +175,8 @@ func _header_flow(size: Vector2i) -> void:
 	var viewport_rect := Rect2(Vector2.ZERO, Vector2(size))
 	_check(credits_chip != null and time_chip != null, prefix + "beide Knöpfe der Kopfzeile sind da")
 	_check(credits_chip.find_child("Zeichen", true, false) != null and time_chip.find_children("*", "TextureRect", true, false).size() == 1, prefix + "Credits und Uhr tragen beide ein Zeichen")
+	var help_height: float = (header.call("help_button") as Control).size.y
+	_check(absf(credits_chip.size.y - help_height) <= 0.5 and absf(time_chip.size.y - help_height) <= 0.5, prefix + "Credits-Knopf und Kalender-Knopf haben die Höhe des Knopfs \"?\" (%.0f / %.0f / %.0f)" % [credits_chip.size.y, time_chip.size.y, help_height])
 	var rest_box := credits_chip.get_theme_stylebox("panel") as StyleBoxFlat
 	_check(rest_box != null and rest_box.border_width_left == 1 and rest_box.border_color == UiTokens.TEXT_MUTED, prefix + "Ruherand der Knöpfe ist deutlich (TEXT_MUTED)")
 	var saved_plain := header.find_child("Gespeichert", true, false) as Label
@@ -217,6 +219,8 @@ func _header_flow(size: Vector2i) -> void:
 	_check(cal_trigger.end.y < cal_rect.position.y and cal_rect.position.x < cal_trigger.end.x and cal_rect.end.x > cal_trigger.position.x, prefix + "Terminleiste hängt unter der Uhr (Unterkante Auslöser < Oberkante Fenster, horizontal überlappend): %s unter %s" % [str(cal_rect), str(cal_trigger)])
 	_check(is_equal_approx(cal_rect.end.x, minf(cal_trigger.end.x, float(size.x) - 8.0)) or cal_rect.end.x <= float(size.x), prefix + "Terminleiste schließt rechtsbündig mit der Uhr ab")
 	_check(cal_rect.position.y - header.get_global_rect().end.y >= 4.0 - 0.5, prefix + "Terminleiste hat 4 Abstand zur Kopfzeile")
+	_check(cal_rect.size.x >= side_card.size.x - 0.5 and cal_rect.position.x <= side_card.get_global_rect().position.x + 0.5 and cal_rect.end.x >= side_card.get_global_rect().end.x - 0.5, prefix + "Terminleiste deckt die Karte darunter in ganzer Breite ab (keine Buchstabenreste): %s gegen %s" % [str(cal_rect), str(side_card.get_global_rect())])
+	_check(cal_rect.position.y >= cal_trigger.end.y + 12.0, prefix + "Platz für den 12-px-Zipfel zwischen Knopf und Fenster")
 	_check(not calendar_text.contains("Hauptauftrag") and not calendar_text.contains("Offener Auftrag"), prefix + "Termine zeigen nur Fristen, keine offenen Aufträge")
 	popover = header.call("popover")
 	_check(viewport_rect.encloses(popover.get_global_rect()), prefix + "Terminleiste liegt ganz im Bild (%s)" % str(popover.get_global_rect()))
@@ -345,8 +349,12 @@ func _check_report_style(screen: Control, prefix: String) -> void:
 		if tile != null and tile.is_visible_in_tree():
 			right_tiles.append(tile)
 	if not left_tiles.is_empty() and not right_tiles.is_empty():
-		var left_end: float = left_tiles[left_tiles.size() - 1].get_global_rect().end.y
-		var right_end: float = right_tiles[right_tiles.size() - 1].get_global_rect().end.y
+		var left_end: float = 0.0
+		for left_tile: Control in left_tiles:
+			left_end = maxf(left_end, left_tile.get_global_rect().end.y)
+		var right_end: float = 0.0
+		for right_tile: Control in right_tiles:
+			right_end = maxf(right_end, right_tile.get_global_rect().end.y)
 		_check(absf(left_end - right_end) <= 4.0, prefix + "Spaltenunterkanten bündig (links %.0f, rechts %.0f)" % [left_end, right_end])
 	var empty_gap := ""
 	for tile_variant: Control in left_tiles + right_tiles:
@@ -358,7 +366,8 @@ func _check_report_style(screen: Control, prefix: String) -> void:
 		for tile_label: Node in tile_variant.find_children("*", "Label", true, false):
 			if (tile_label as Label).is_visible_in_tree() and not (tile_label as Label).text.is_empty():
 				content_bottom = maxf(content_bottom, (tile_label as Label).get_global_rect().end.y)
-		if content_bottom > 0.0 and tile_variant.name != "PeopleCard" and tile_variant != left_tiles[left_tiles.size() - 1] and tile_variant != right_tiles[right_tiles.size() - 1] and tile_variant.get_global_rect().end.y - content_bottom > 24.0:
+		# Personen- und Kennzahlenkachel füllen den Rest ihrer Spalte mit einer Liste (eigene Prüfung: Zeilengrenze); alle anderen Kacheln: höchstens 24 px unter dem Inhalt.
+		if content_bottom > 0.0 and not (tile_variant.name in ["PeopleCard", "AARCard"]) and tile_variant.get_global_rect().end.y - content_bottom > 24.0:
 			empty_gap += "%s:%.0f|" % [tile_variant.name, tile_variant.get_global_rect().end.y - content_bottom]
 	_check(empty_gap.is_empty(), prefix + "keine Leerflächen unter dem Inhalt der Kacheln (%s)" % empty_gap)
 	var people_scroll := screen.find_child("PeopleScroll", true, false) as ScrollContainer
@@ -366,6 +375,25 @@ func _check_report_style(screen: Control, prefix: String) -> void:
 	var row_step: float = first_person.get_combined_minimum_size().y + 8.0
 	var rows_shown: float = (people_scroll.custom_minimum_size.y + 8.0) / row_step
 	_check(absf(rows_shown - roundf(rows_shown)) < 0.05, prefix + "Personenliste endet an einer Zeilengrenze (%.2f Zeilen)" % rows_shown)
+	var people_card_node := screen.find_child("PeopleCard", true, false) as Control
+	var left_column := screen.find_child("LeftColumn", true, false) as Control
+	_check(left_column.get_child(left_column.get_child_count() - 1) == people_card_node and left_column.get_child(0).name == "FeedbackCard", prefix + "linke Spalte: Rückmeldung, Ereignisse, zuletzt Personenfolgen")
+	_check(rows_shown >= 2.0 or prefix.contains("1280"), prefix + "Personenliste zeigt mehrere Zeilen (%.0f)" % rows_shown)
+	var aar_scroll_node := screen.find_child("DebriefAARRowsScroll", true, false) as ScrollContainer
+	var metric_step: float = aar_scroll_node.get_node("Rows").get_child(0).get_combined_minimum_size().y
+	_check(aar_scroll_node.custom_minimum_size.y >= metric_step * 2.0, prefix + "Kennzahlenliste zeigt mindestens 2 Zeilen (wächst mit der Spalte)")
+	var metric_height: float = (aar_scroll_node.get_node("Rows").get_child(0) as Control).size.y
+	var metric_shown: float = (aar_scroll_node.size.y + 6.0) / (metric_height + 6.0)
+	_check(absf(metric_shown - roundf(metric_shown)) < 0.05, prefix + "Kennzahlenliste endet an einer Zeilengrenze (%.2f Zeilen bei Zeilenhöhe %.0f)" % [metric_shown, metric_height])
+	_check(not (screen.get_node("Panel/Margin/VBox/AARRowsLabel") as Control).visible, prefix + "keine Zeile \"24 Kennzahlen\"")
+	var mark := screen.find_child("OutcomeSymbol", true, false) as Label
+	var mark_box := mark.get_theme_stylebox("normal") as StyleBoxFlat
+	_check(mark != null and mark.get_theme_color("font_color") == UiTokens.GREEN and mark.get_theme_font_size("font_size") == UiTokens.FONT_26 and mark_box != null and is_equal_approx(mark_box.bg_color.a, 0.18) and mark_box.corner_radius_top_left == UiTokens.RADIUS_CHIP, prefix + "Sieg-Marke: GREEN auf Color(GREEN, 0,18), FONT_26, RADIUS_CHIP")
+	var chip_red := false
+	for chip_node: Node in screen.get_node("Panel/Margin/VBox/AARChipStrip").get_children():
+		if (chip_node as Label).get_theme_color("font_color") == UiTokens.RED:
+			chip_red = true
+	_check(not chip_red, prefix + "Kennzahlen nicht rot (Eigenbeschuss ist kein Verlust)")
 	var home_font := (screen.get_node("Panel/Margin/VBox/ButtonRow/ReturnToHomebaseButton") as Button).get_theme_font_size("font_size")
 	var more_font := (screen.find_child("DebriefDetailsButton", true, false) as Button).get_theme_font_size("font_size")
 	_check(home_font == UiTokens.FONT_16 and more_font == UiTokens.FONT_16, prefix + "Knopftexte im Bericht in FONT_16")
