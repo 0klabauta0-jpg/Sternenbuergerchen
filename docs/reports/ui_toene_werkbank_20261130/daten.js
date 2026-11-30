@@ -1,0 +1,1321 @@
+window.UI_TOENE_DATEN = {
+ "roles": {
+  "klick": {
+   "ziel_rms_dbfs": -26.0,
+   "items": [
+    {
+     "id": "klick_00_ui_click_soft_01",
+     "quelle": "Ist im Spiel: ui_click_soft_01",
+     "ist": true,
+     "ist_katalog_db": -9.0,
+     "roh": "klick_00_ui_click_soft_01_roh.ogg",
+     "fein": "klick_00_ui_click_soft_01_fein.ogg",
+     "mess_roh": {
+      "datei": "ui_click_soft_01.ogg",
+      "laenge_s": 0.091,
+      "hoerbar_s": 0.02,
+      "stille_vorn_ms": 7.6,
+      "anstieg_ms": 10.0,
+      "spitze_dbfs": -13.5,
+      "rms_dbfs": -29.0,
+      "schwerpunkt_hz": 3891,
+      "anteil_unter_500hz": 0.25,
+      "anteil_ueber_4khz": 0.39
+     },
+     "mess_fein": {
+      "datei": "klick_00_ui_click_soft_01_fein.ogg",
+      "laenge_s": 0.075,
+      "hoerbar_s": 0.015,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 6.1,
+      "spitze_dbfs": -13.3,
+      "rms_dbfs": -26.0,
+      "schwerpunkt_hz": 2647,
+      "anteil_unter_500hz": 0.28,
+      "anteil_ueber_4khz": 0.27
+     },
+     "gain_db": 3.4
+    },
+    {
+     "id": "klick_01_back_002",
+     "quelle": "Kenney Interface Sounds: back_002",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "klick_01_back_002_roh.ogg",
+     "fein": "klick_01_back_002_fein.ogg",
+     "mess_roh": {
+      "datei": "back_002.ogg",
+      "laenge_s": 0.091,
+      "hoerbar_s": 0.054,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -14.8,
+      "schwerpunkt_hz": 1575,
+      "anteil_unter_500hz": 0.35,
+      "anteil_ueber_4khz": 0.09
+     },
+     "mess_fein": {
+      "datei": "klick_01_back_002_fein.ogg",
+      "laenge_s": 0.111,
+      "hoerbar_s": 0.056,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -14.2,
+      "rms_dbfs": -25.9,
+      "schwerpunkt_hz": 1294,
+      "anteil_unter_500hz": 0.33,
+      "anteil_ueber_4khz": 0.06
+     },
+     "gain_db": -10.1
+    },
+    {
+     "id": "klick_02_back_004",
+     "quelle": "Kenney Interface Sounds: back_004",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "klick_02_back_004_roh.ogg",
+     "fein": "klick_02_back_004_fein.ogg",
+     "mess_roh": {
+      "datei": "back_004.ogg",
+      "laenge_s": 0.094,
+      "hoerbar_s": 0.055,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -15.4,
+      "schwerpunkt_hz": 1741,
+      "anteil_unter_500hz": 0.2,
+      "anteil_ueber_4khz": 0.09
+     },
+     "mess_fein": {
+      "datei": "klick_02_back_004_fein.ogg",
+      "laenge_s": 0.092,
+      "hoerbar_s": 0.055,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -13.1,
+      "rms_dbfs": -26.0,
+      "schwerpunkt_hz": 1451,
+      "anteil_unter_500hz": 0.19,
+      "anteil_ueber_4khz": 0.06
+     },
+     "gain_db": -10.2
+    },
+    {
+     "id": "klick_03_click_002",
+     "quelle": "Kenney Interface Sounds: click_002",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "klick_03_click_002_roh.ogg",
+     "fein": "klick_03_click_002_fein.ogg",
+     "mess_roh": {
+      "datei": "click_002.ogg",
+      "laenge_s": 0.012,
+      "hoerbar_s": 0.004,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -0.8,
+      "rms_dbfs": -12.0,
+      "schwerpunkt_hz": 1460,
+      "anteil_unter_500hz": 0.09,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "klick_03_click_002_fein.ogg",
+      "laenge_s": 0.013,
+      "hoerbar_s": 0.005,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -14.5,
+      "rms_dbfs": -26.3,
+      "schwerpunkt_hz": 1248,
+      "anteil_unter_500hz": 0.16,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -13.0
+    },
+    {
+     "id": "klick_04_click_005",
+     "quelle": "Kenney Interface Sounds: click_005",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "klick_04_click_005_roh.ogg",
+     "fein": "klick_04_click_005_fein.ogg",
+     "mess_roh": {
+      "datei": "click_005.ogg",
+      "laenge_s": 0.007,
+      "hoerbar_s": 0.005,
+      "stille_vorn_ms": 0.6,
+      "anstieg_ms": 2.4,
+      "spitze_dbfs": -0.6,
+      "rms_dbfs": -9.9,
+      "schwerpunkt_hz": 2630,
+      "anteil_unter_500hz": 0.54,
+      "anteil_ueber_4khz": 0.19
+     },
+     "mess_fein": {
+      "datei": "klick_04_click_005_fein.ogg",
+      "laenge_s": 0.017,
+      "hoerbar_s": 0.007,
+      "stille_vorn_ms": 0.7,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -18.2,
+      "rms_dbfs": -26.3,
+      "schwerpunkt_hz": 1391,
+      "anteil_unter_500hz": 0.51,
+      "anteil_ueber_4khz": 0.11
+     },
+     "gain_db": -14.3
+    },
+    {
+     "id": "klick_05_select_002",
+     "quelle": "Kenney Interface Sounds: select_002",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "klick_05_select_002_roh.ogg",
+     "fein": "klick_05_select_002_fein.ogg",
+     "mess_roh": {
+      "datei": "select_002.ogg",
+      "laenge_s": 0.04,
+      "hoerbar_s": 0.021,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.8,
+      "spitze_dbfs": 2.1,
+      "rms_dbfs": -10.1,
+      "schwerpunkt_hz": 2568,
+      "anteil_unter_500hz": 0.02,
+      "anteil_ueber_4khz": 0.17
+     },
+     "mess_fein": {
+      "datei": "klick_05_select_002_fein.ogg",
+      "laenge_s": 0.038,
+      "hoerbar_s": 0.02,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.7,
+      "spitze_dbfs": -14.8,
+      "rms_dbfs": -26.0,
+      "schwerpunkt_hz": 2254,
+      "anteil_unter_500hz": 0.03,
+      "anteil_ueber_4khz": 0.13
+     },
+     "gain_db": -16.1
+    },
+    {
+     "id": "klick_07_click2",
+     "quelle": "Kenney UI Audio: click2",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "klick_07_click2_roh.ogg",
+     "fein": "klick_07_click2_fein.ogg",
+     "mess_roh": {
+      "datei": "click2.ogg",
+      "laenge_s": 0.053,
+      "hoerbar_s": 0.047,
+      "stille_vorn_ms": 5.6,
+      "anstieg_ms": 11.1,
+      "spitze_dbfs": -18.2,
+      "rms_dbfs": -32.6,
+      "schwerpunkt_hz": 3144,
+      "anteil_unter_500hz": 0.34,
+      "anteil_ueber_4khz": 0.25
+     },
+     "mess_fein": {
+      "datei": "klick_07_click2_fein.ogg",
+      "laenge_s": 0.04,
+      "hoerbar_s": 0.02,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -15.2,
+      "rms_dbfs": -25.9,
+      "schwerpunkt_hz": 2035,
+      "anteil_unter_500hz": 0.32,
+      "anteil_ueber_4khz": 0.15
+     },
+     "gain_db": 5.7
+    }
+   ]
+  },
+  "bestaetigen": {
+   "ziel_rms_dbfs": -22.0,
+   "items": [
+    {
+     "id": "bestaetigen_00_ui_confirm_01",
+     "quelle": "Ist im Spiel: ui_confirm_01",
+     "ist": true,
+     "ist_katalog_db": -8.0,
+     "roh": "bestaetigen_00_ui_confirm_01_roh.ogg",
+     "fein": "bestaetigen_00_ui_confirm_01_fein.ogg",
+     "mess_roh": {
+      "datei": "ui_confirm_01.ogg",
+      "laenge_s": 0.29,
+      "hoerbar_s": 0.267,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -11.0,
+      "schwerpunkt_hz": 679,
+      "anteil_unter_500hz": 0.19,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "bestaetigen_00_ui_confirm_01_fein.ogg",
+      "laenge_s": 0.287,
+      "hoerbar_s": 0.265,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 3.6,
+      "spitze_dbfs": -11.1,
+      "rms_dbfs": -22.0,
+      "schwerpunkt_hz": 669,
+      "anteil_unter_500hz": 0.19,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -11.1
+    },
+    {
+     "id": "bestaetigen_01_confirmation_002",
+     "quelle": "Kenney Interface Sounds: confirmation_002",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "bestaetigen_01_confirmation_002_roh.ogg",
+     "fein": "bestaetigen_01_confirmation_002_fein.ogg",
+     "mess_roh": {
+      "datei": "confirmation_002.ogg",
+      "laenge_s": 0.539,
+      "hoerbar_s": 0.378,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -13.4,
+      "schwerpunkt_hz": 2882,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.16
+     },
+     "mess_fein": {
+      "datei": "bestaetigen_01_confirmation_002_fein.ogg",
+      "laenge_s": 0.536,
+      "hoerbar_s": 0.364,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -9.0,
+      "rms_dbfs": -22.0,
+      "schwerpunkt_hz": 2794,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.13
+     },
+     "gain_db": -8.7
+    },
+    {
+     "id": "bestaetigen_02_confirmation_004",
+     "quelle": "Kenney Interface Sounds: confirmation_004",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "bestaetigen_02_confirmation_004_roh.ogg",
+     "fein": "bestaetigen_02_confirmation_004_fein.ogg",
+     "mess_roh": {
+      "datei": "confirmation_004.ogg",
+      "laenge_s": 0.49,
+      "hoerbar_s": 0.416,
+      "stille_vorn_ms": 8.7,
+      "anstieg_ms": 158.3,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -11.1,
+      "schwerpunkt_hz": 1444,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "bestaetigen_02_confirmation_004_fein.ogg",
+      "laenge_s": 0.485,
+      "hoerbar_s": 0.416,
+      "stille_vorn_ms": 6.0,
+      "anstieg_ms": 158.3,
+      "spitze_dbfs": -11.8,
+      "rms_dbfs": -21.9,
+      "schwerpunkt_hz": 1439,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -10.9
+    },
+    {
+     "id": "bestaetigen_03_question_002",
+     "quelle": "Kenney Interface Sounds: question_002",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "bestaetigen_03_question_002_roh.ogg",
+     "fein": "bestaetigen_03_question_002_fein.ogg",
+     "mess_roh": {
+      "datei": "question_002.ogg",
+      "laenge_s": 0.333,
+      "hoerbar_s": 0.283,
+      "stille_vorn_ms": 2.8,
+      "anstieg_ms": 45.7,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -9.3,
+      "schwerpunkt_hz": 723,
+      "anteil_unter_500hz": 0.02,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "bestaetigen_03_question_002_fein.ogg",
+      "laenge_s": 0.329,
+      "hoerbar_s": 0.283,
+      "stille_vorn_ms": 1.9,
+      "anstieg_ms": 45.7,
+      "spitze_dbfs": -13.6,
+      "rms_dbfs": -22.0,
+      "schwerpunkt_hz": 716,
+      "anteil_unter_500hz": 0.02,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -12.7
+    },
+    {
+     "id": "bestaetigen_04_maximize_009",
+     "quelle": "Kenney Interface Sounds: maximize_009",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "bestaetigen_04_maximize_009_roh.ogg",
+     "fein": "bestaetigen_04_maximize_009_fein.ogg",
+     "mess_roh": {
+      "datei": "maximize_009.ogg",
+      "laenge_s": 0.222,
+      "hoerbar_s": 0.161,
+      "stille_vorn_ms": 1.1,
+      "anstieg_ms": 28.1,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -9.2,
+      "schwerpunkt_hz": 1309,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "bestaetigen_04_maximize_009_fein.ogg",
+      "laenge_s": 0.219,
+      "hoerbar_s": 0.161,
+      "stille_vorn_ms": 0.5,
+      "anstieg_ms": 28.1,
+      "spitze_dbfs": -13.7,
+      "rms_dbfs": -22.0,
+      "schwerpunkt_hz": 1304,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -12.8
+    },
+    {
+     "id": "bestaetigen_05_glass_006",
+     "quelle": "Kenney Interface Sounds: glass_006",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "bestaetigen_05_glass_006_roh.ogg",
+     "fein": "bestaetigen_05_glass_006_fein.ogg",
+     "mess_roh": {
+      "datei": "glass_006.ogg",
+      "laenge_s": 0.132,
+      "hoerbar_s": 0.026,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -12.3,
+      "schwerpunkt_hz": 1776,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "bestaetigen_05_glass_006_fein.ogg",
+      "laenge_s": 0.129,
+      "hoerbar_s": 0.027,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.6,
+      "spitze_dbfs": -11.1,
+      "rms_dbfs": -22.4,
+      "schwerpunkt_hz": 1767,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -9.6
+    },
+    {
+     "id": "bestaetigen_06_select_005",
+     "quelle": "Kenney Interface Sounds: select_005",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "bestaetigen_06_select_005_roh.ogg",
+     "fein": "bestaetigen_06_select_005_fein.ogg",
+     "mess_roh": {
+      "datei": "select_005.ogg",
+      "laenge_s": 0.38,
+      "hoerbar_s": 0.085,
+      "stille_vorn_ms": 14.4,
+      "anstieg_ms": 7.6,
+      "spitze_dbfs": -1.3,
+      "rms_dbfs": -12.2,
+      "schwerpunkt_hz": 2007,
+      "anteil_unter_500hz": 0.16,
+      "anteil_ueber_4khz": 0.1
+     },
+     "mess_fein": {
+      "datei": "bestaetigen_06_select_005_fein.ogg",
+      "laenge_s": 0.363,
+      "hoerbar_s": 0.085,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 7.5,
+      "spitze_dbfs": -11.2,
+      "rms_dbfs": -22.3,
+      "schwerpunkt_hz": 1577,
+      "anteil_unter_500hz": 0.16,
+      "anteil_ueber_4khz": 0.06
+     },
+     "gain_db": -9.8
+    }
+   ]
+  },
+  "abgelehnt": {
+   "ziel_rms_dbfs": -24.0,
+   "items": [
+    {
+     "id": "abgelehnt_00_ui_cancel_back_01",
+     "quelle": "Ist im Spiel: ui_cancel_back_01",
+     "ist": true,
+     "ist_katalog_db": -10.0,
+     "roh": "abgelehnt_00_ui_cancel_back_01_roh.ogg",
+     "fein": "abgelehnt_00_ui_cancel_back_01_fein.ogg",
+     "mess_roh": {
+      "datei": "ui_cancel_back_01.ogg",
+      "laenge_s": 0.061,
+      "hoerbar_s": 0.054,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -20.7,
+      "schwerpunkt_hz": 3827,
+      "anteil_unter_500hz": 0.09,
+      "anteil_ueber_4khz": 0.32
+     },
+     "mess_fein": {
+      "datei": "abgelehnt_00_ui_cancel_back_01_fein.ogg",
+      "laenge_s": 0.058,
+      "hoerbar_s": 0.054,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -4.3,
+      "rms_dbfs": -24.1,
+      "schwerpunkt_hz": 2837,
+      "anteil_unter_500hz": 0.1,
+      "anteil_ueber_4khz": 0.23
+     },
+     "gain_db": -2.7
+    },
+    {
+     "id": "abgelehnt_01_back_002",
+     "quelle": "Kenney Interface Sounds: back_002",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "abgelehnt_01_back_002_roh.ogg",
+     "fein": "abgelehnt_01_back_002_fein.ogg",
+     "mess_roh": {
+      "datei": "back_002.ogg",
+      "laenge_s": 0.091,
+      "hoerbar_s": 0.054,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -14.8,
+      "schwerpunkt_hz": 1575,
+      "anteil_unter_500hz": 0.35,
+      "anteil_ueber_4khz": 0.09
+     },
+     "mess_fein": {
+      "datei": "abgelehnt_01_back_002_fein.ogg",
+      "laenge_s": 0.111,
+      "hoerbar_s": 0.056,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -12.0,
+      "rms_dbfs": -23.9,
+      "schwerpunkt_hz": 1295,
+      "anteil_unter_500hz": 0.33,
+      "anteil_ueber_4khz": 0.06
+     },
+     "gain_db": -8.1
+    },
+    {
+     "id": "abgelehnt_02_back_004",
+     "quelle": "Kenney Interface Sounds: back_004",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "abgelehnt_02_back_004_roh.ogg",
+     "fein": "abgelehnt_02_back_004_fein.ogg",
+     "mess_roh": {
+      "datei": "back_004.ogg",
+      "laenge_s": 0.094,
+      "hoerbar_s": 0.055,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -15.4,
+      "schwerpunkt_hz": 1741,
+      "anteil_unter_500hz": 0.2,
+      "anteil_ueber_4khz": 0.09
+     },
+     "mess_fein": {
+      "datei": "abgelehnt_02_back_004_fein.ogg",
+      "laenge_s": 0.092,
+      "hoerbar_s": 0.055,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -11.1,
+      "rms_dbfs": -24.0,
+      "schwerpunkt_hz": 1444,
+      "anteil_unter_500hz": 0.2,
+      "anteil_ueber_4khz": 0.06
+     },
+     "gain_db": -8.2
+    },
+    {
+     "id": "abgelehnt_03_minimize_007",
+     "quelle": "Kenney Interface Sounds: minimize_007",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "abgelehnt_03_minimize_007_roh.ogg",
+     "fein": "abgelehnt_03_minimize_007_fein.ogg",
+     "mess_roh": {
+      "datei": "minimize_007.ogg",
+      "laenge_s": 0.183,
+      "hoerbar_s": 0.161,
+      "stille_vorn_ms": 21.5,
+      "anstieg_ms": 158.9,
+      "spitze_dbfs": -1.3,
+      "rms_dbfs": -13.6,
+      "schwerpunkt_hz": 2558,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.01
+     },
+     "mess_fein": {
+      "datei": "abgelehnt_03_minimize_007_fein.ogg",
+      "laenge_s": 0.165,
+      "hoerbar_s": 0.158,
+      "stille_vorn_ms": 0.5,
+      "anstieg_ms": 139.4,
+      "spitze_dbfs": -13.4,
+      "rms_dbfs": -24.2,
+      "schwerpunkt_hz": 2600,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.01
+     },
+     "gain_db": -5.6
+    },
+    {
+     "id": "abgelehnt_04_minimize_008",
+     "quelle": "Kenney Interface Sounds: minimize_008",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "abgelehnt_04_minimize_008_roh.ogg",
+     "fein": "abgelehnt_04_minimize_008_fein.ogg",
+     "mess_roh": {
+      "datei": "minimize_008.ogg",
+      "laenge_s": 0.225,
+      "hoerbar_s": 0.203,
+      "stille_vorn_ms": 20.3,
+      "anstieg_ms": 51.5,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -12.3,
+      "schwerpunkt_hz": 378,
+      "anteil_unter_500hz": 0.99,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "abgelehnt_04_minimize_008_fein.ogg",
+      "laenge_s": 0.203,
+      "hoerbar_s": 0.196,
+      "stille_vorn_ms": 1.8,
+      "anstieg_ms": 50.5,
+      "spitze_dbfs": -12.6,
+      "rms_dbfs": -23.9,
+      "schwerpunkt_hz": 351,
+      "anteil_unter_500hz": 1.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -11.8
+    },
+    {
+     "id": "abgelehnt_05_error_008",
+     "quelle": "Kenney Interface Sounds: error_008",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "abgelehnt_05_error_008_roh.ogg",
+     "fein": "abgelehnt_05_error_008_fein.ogg",
+     "mess_roh": {
+      "datei": "error_008.ogg",
+      "laenge_s": 0.139,
+      "hoerbar_s": 0.138,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 15.7,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -20.5,
+      "schwerpunkt_hz": 2269,
+      "anteil_unter_500hz": 0.35,
+      "anteil_ueber_4khz": 0.17
+     },
+     "mess_fein": {
+      "datei": "abgelehnt_05_error_008_fein.ogg",
+      "laenge_s": 0.137,
+      "hoerbar_s": 0.133,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 18.0,
+      "spitze_dbfs": -3.8,
+      "rms_dbfs": -24.0,
+      "schwerpunkt_hz": 1648,
+      "anteil_unter_500hz": 0.36,
+      "anteil_ueber_4khz": 0.11
+     },
+     "gain_db": -2.3
+    }
+   ]
+  },
+  "ablegen": {
+   "ziel_rms_dbfs": -24.0,
+   "items": [
+    {
+     "id": "ablegen_00_ui_switch_soft_01",
+     "quelle": "Ist im Spiel: ui_switch_soft_01",
+     "ist": true,
+     "ist_katalog_db": -11.0,
+     "roh": "ablegen_00_ui_switch_soft_01_roh.ogg",
+     "fein": "ablegen_00_ui_switch_soft_01_fein.ogg",
+     "mess_roh": {
+      "datei": "ui_switch_soft_01.ogg",
+      "laenge_s": 0.315,
+      "hoerbar_s": 0.046,
+      "stille_vorn_ms": 76.0,
+      "anstieg_ms": 3.2,
+      "spitze_dbfs": -2.3,
+      "rms_dbfs": -18.9,
+      "schwerpunkt_hz": 6078,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.65
+     },
+     "mess_fein": {
+      "datei": "ablegen_00_ui_switch_soft_01_fein.ogg",
+      "laenge_s": 0.235,
+      "hoerbar_s": 0.042,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -6.0,
+      "rms_dbfs": -23.7,
+      "schwerpunkt_hz": 4450,
+      "anteil_unter_500hz": 0.02,
+      "anteil_ueber_4khz": 0.53
+     },
+     "gain_db": -4.1
+    },
+    {
+     "id": "ablegen_01_drop_002",
+     "quelle": "Kenney Interface Sounds: drop_002",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "ablegen_01_drop_002_roh.ogg",
+     "fein": "ablegen_01_drop_002_fein.ogg",
+     "mess_roh": {
+      "datei": "drop_002.ogg",
+      "laenge_s": 0.188,
+      "hoerbar_s": 0.046,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.7,
+      "spitze_dbfs": 1.9,
+      "rms_dbfs": -10.6,
+      "schwerpunkt_hz": 780,
+      "anteil_unter_500hz": 0.02,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "ablegen_01_drop_002_fein.ogg",
+      "laenge_s": 0.186,
+      "hoerbar_s": 0.048,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 2.7,
+      "spitze_dbfs": -12.9,
+      "rms_dbfs": -24.0,
+      "schwerpunkt_hz": 784,
+      "anteil_unter_500hz": 0.02,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -13.0
+    },
+    {
+     "id": "ablegen_02_drop_003",
+     "quelle": "Kenney Interface Sounds: drop_003",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "ablegen_02_drop_003_roh.ogg",
+     "fein": "ablegen_02_drop_003_fein.ogg",
+     "mess_roh": {
+      "datei": "drop_003.ogg",
+      "laenge_s": 0.188,
+      "hoerbar_s": 0.048,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.6,
+      "spitze_dbfs": 1.9,
+      "rms_dbfs": -10.6,
+      "schwerpunkt_hz": 715,
+      "anteil_unter_500hz": 0.03,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "ablegen_02_drop_003_fein.ogg",
+      "laenge_s": 0.185,
+      "hoerbar_s": 0.05,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.7,
+      "spitze_dbfs": -12.9,
+      "rms_dbfs": -24.0,
+      "schwerpunkt_hz": 719,
+      "anteil_unter_500hz": 0.03,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -13.1
+    },
+    {
+     "id": "ablegen_03_drop_004",
+     "quelle": "Kenney Interface Sounds: drop_004",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "ablegen_03_drop_004_roh.ogg",
+     "fein": "ablegen_03_drop_004_fein.ogg",
+     "mess_roh": {
+      "datei": "drop_004.ogg",
+      "laenge_s": 0.284,
+      "hoerbar_s": 0.06,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.7,
+      "spitze_dbfs": 2.1,
+      "rms_dbfs": -10.9,
+      "schwerpunkt_hz": 913,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "ablegen_03_drop_004_fein.ogg",
+      "laenge_s": 0.281,
+      "hoerbar_s": 0.066,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.7,
+      "spitze_dbfs": -12.0,
+      "rms_dbfs": -24.1,
+      "schwerpunkt_hz": 937,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -12.7
+    },
+    {
+     "id": "ablegen_04_select_004",
+     "quelle": "Kenney Interface Sounds: select_004",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "ablegen_04_select_004_roh.ogg",
+     "fein": "ablegen_04_select_004_fein.ogg",
+     "mess_roh": {
+      "datei": "select_004.ogg",
+      "laenge_s": 0.38,
+      "hoerbar_s": 0.078,
+      "stille_vorn_ms": 14.4,
+      "anstieg_ms": 8.9,
+      "spitze_dbfs": -0.7,
+      "rms_dbfs": -12.4,
+      "schwerpunkt_hz": 2660,
+      "anteil_unter_500hz": 0.07,
+      "anteil_ueber_4khz": 0.13
+     },
+     "mess_fein": {
+      "datei": "ablegen_04_select_004_fein.ogg",
+      "laenge_s": 0.363,
+      "hoerbar_s": 0.078,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 8.7,
+      "spitze_dbfs": -12.3,
+      "rms_dbfs": -24.0,
+      "schwerpunkt_hz": 2136,
+      "anteil_unter_500hz": 0.07,
+      "anteil_ueber_4khz": 0.08
+     },
+     "gain_db": -11.6
+    },
+    {
+     "id": "ablegen_05_maximize_007",
+     "quelle": "Kenney Interface Sounds: maximize_007",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "ablegen_05_maximize_007_roh.ogg",
+     "fein": "ablegen_05_maximize_007_fein.ogg",
+     "mess_roh": {
+      "datei": "maximize_007.ogg",
+      "laenge_s": 0.183,
+      "hoerbar_s": 0.164,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 2.8,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -13.1,
+      "schwerpunkt_hz": 2542,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.01
+     },
+     "mess_fein": {
+      "datei": "ablegen_05_maximize_007_fein.ogg",
+      "laenge_s": 0.18,
+      "hoerbar_s": 0.162,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 3.5,
+      "spitze_dbfs": -11.8,
+      "rms_dbfs": -24.0,
+      "schwerpunkt_hz": 2529,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.01
+     },
+     "gain_db": -10.9
+    }
+   ]
+  },
+  "meldung": {
+   "ziel_rms_dbfs": -22.0,
+   "items": [
+    {
+     "id": "meldung_00_ui_hover_soft_01",
+     "quelle": "Ist im Spiel: ui_hover_soft_01",
+     "ist": true,
+     "ist_katalog_db": -13.0,
+     "roh": "meldung_00_ui_hover_soft_01_roh.ogg",
+     "fein": "meldung_00_ui_hover_soft_01_fein.ogg",
+     "mess_roh": {
+      "datei": "ui_hover_soft_01.ogg",
+      "laenge_s": 0.227,
+      "hoerbar_s": 0.125,
+      "stille_vorn_ms": 0.8,
+      "anstieg_ms": 60.5,
+      "spitze_dbfs": -19.2,
+      "rms_dbfs": -41.3,
+      "schwerpunkt_hz": 4680,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.55
+     },
+     "mess_fein": {
+      "datei": "meldung_00_ui_hover_soft_01_fein.ogg",
+      "laenge_s": 0.165,
+      "hoerbar_s": 0.066,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -22.1,
+      "schwerpunkt_hz": 3768,
+      "anteil_unter_500hz": 0.06,
+      "anteil_ueber_4khz": 0.43
+     },
+     "gain_db": 17.9
+    },
+    {
+     "id": "meldung_01_question_001",
+     "quelle": "Kenney Interface Sounds: question_001",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "meldung_01_question_001_roh.ogg",
+     "fein": "meldung_01_question_001_fein.ogg",
+     "mess_roh": {
+      "datei": "question_001.ogg",
+      "laenge_s": 0.491,
+      "hoerbar_s": 0.416,
+      "stille_vorn_ms": 8.5,
+      "anstieg_ms": 158.1,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -11.1,
+      "schwerpunkt_hz": 1414,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "meldung_01_question_001_fein.ogg",
+      "laenge_s": 0.485,
+      "hoerbar_s": 0.415,
+      "stille_vorn_ms": 5.5,
+      "anstieg_ms": 158.8,
+      "spitze_dbfs": -11.7,
+      "rms_dbfs": -21.9,
+      "schwerpunkt_hz": 1406,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -10.9
+    },
+    {
+     "id": "meldung_02_question_003",
+     "quelle": "Kenney Interface Sounds: question_003",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "meldung_02_question_003_roh.ogg",
+     "fein": "meldung_02_question_003_fein.ogg",
+     "mess_roh": {
+      "datei": "question_003.ogg",
+      "laenge_s": 0.33,
+      "hoerbar_s": 0.283,
+      "stille_vorn_ms": 2.4,
+      "anstieg_ms": 45.9,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -9.4,
+      "schwerpunkt_hz": 2401,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "meldung_02_question_003_fein.ogg",
+      "laenge_s": 0.326,
+      "hoerbar_s": 0.283,
+      "stille_vorn_ms": 1.7,
+      "anstieg_ms": 46.7,
+      "spitze_dbfs": -13.6,
+      "rms_dbfs": -22.0,
+      "schwerpunkt_hz": 2396,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -12.6
+    },
+    {
+     "id": "meldung_03_glass_001",
+     "quelle": "Kenney Interface Sounds: glass_001",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "meldung_03_glass_001_roh.ogg",
+     "fein": "meldung_03_glass_001_fein.ogg",
+     "mess_roh": {
+      "datei": "glass_001.ogg",
+      "laenge_s": 0.276,
+      "hoerbar_s": 0.104,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -1.1,
+      "rms_dbfs": -15.8,
+      "schwerpunkt_hz": 1925,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "meldung_03_glass_001_fein.ogg",
+      "laenge_s": 0.273,
+      "hoerbar_s": 0.104,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -8.0,
+      "rms_dbfs": -22.0,
+      "schwerpunkt_hz": 1929,
+      "anteil_unter_500hz": 0.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -6.1
+    },
+    {
+     "id": "meldung_04_glass_002",
+     "quelle": "Kenney Interface Sounds: glass_002",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "meldung_04_glass_002_roh.ogg",
+     "fein": "meldung_04_glass_002_fein.ogg",
+     "mess_roh": {
+      "datei": "glass_002.ogg",
+      "laenge_s": 0.122,
+      "hoerbar_s": 0.035,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -13.5,
+      "schwerpunkt_hz": 1947,
+      "anteil_unter_500hz": 0.02,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "meldung_04_glass_002_fein.ogg",
+      "laenge_s": 0.143,
+      "hoerbar_s": 0.035,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -10.0,
+      "rms_dbfs": -22.0,
+      "schwerpunkt_hz": 1945,
+      "anteil_unter_500hz": 0.02,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -8.4
+    },
+    {
+     "id": "meldung_05_bong_001",
+     "quelle": "Kenney Interface Sounds: bong_001",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "meldung_05_bong_001_roh.ogg",
+     "fein": "meldung_05_bong_001_fein.ogg",
+     "mess_roh": {
+      "datei": "bong_001.ogg",
+      "laenge_s": 0.12,
+      "hoerbar_s": 0.043,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 3.2,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -11.7,
+      "schwerpunkt_hz": 223,
+      "anteil_unter_500hz": 1.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "meldung_05_bong_001_fein.ogg",
+      "laenge_s": 0.14,
+      "hoerbar_s": 0.042,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 3.3,
+      "spitze_dbfs": -11.8,
+      "rms_dbfs": -21.9,
+      "schwerpunkt_hz": 229,
+      "anteil_unter_500hz": 1.0,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -9.8
+    },
+    {
+     "id": "meldung_06_maximize_006",
+     "quelle": "Kenney Interface Sounds: maximize_006",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "meldung_06_maximize_006_roh.ogg",
+     "fein": "meldung_06_maximize_006_fein.ogg",
+     "mess_roh": {
+      "datei": "maximize_006.ogg",
+      "laenge_s": 0.38,
+      "hoerbar_s": 0.349,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 64.0,
+      "spitze_dbfs": -0.9,
+      "rms_dbfs": -13.8,
+      "schwerpunkt_hz": 390,
+      "anteil_unter_500hz": 0.9,
+      "anteil_ueber_4khz": 0.0
+     },
+     "mess_fein": {
+      "datei": "meldung_06_maximize_006_fein.ogg",
+      "laenge_s": 0.399,
+      "hoerbar_s": 0.349,
+      "stille_vorn_ms": 0.1,
+      "anstieg_ms": 65.5,
+      "spitze_dbfs": -9.1,
+      "rms_dbfs": -21.9,
+      "schwerpunkt_hz": 382,
+      "anteil_unter_500hz": 0.9,
+      "anteil_ueber_4khz": 0.0
+     },
+     "gain_db": -8.1
+    }
+   ]
+  },
+  "alarm": {
+   "ziel_rms_dbfs": -20.0,
+   "items": [
+    {
+     "id": "alarm_00_ui_warning_error_01",
+     "quelle": "Ist im Spiel: ui_warning_error_01",
+     "ist": true,
+     "ist_katalog_db": -7.0,
+     "roh": "alarm_00_ui_warning_error_01_roh.ogg",
+     "fein": "alarm_00_ui_warning_error_01_fein.ogg",
+     "mess_roh": {
+      "datei": "ui_warning_error_01.ogg",
+      "laenge_s": 0.162,
+      "hoerbar_s": 0.112,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": 3.7,
+      "rms_dbfs": -14.4,
+      "schwerpunkt_hz": 7803,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.65
+     },
+     "mess_fein": {
+      "datei": "alarm_00_ui_warning_error_01_fein.ogg",
+      "laenge_s": 0.159,
+      "hoerbar_s": 0.12,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -5.4,
+      "rms_dbfs": -20.2,
+      "schwerpunkt_hz": 4367,
+      "anteil_unter_500hz": 0.01,
+      "anteil_ueber_4khz": 0.43
+     },
+     "gain_db": -4.2
+    },
+    {
+     "id": "alarm_01_error_004",
+     "quelle": "Kenney Interface Sounds: error_004",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "alarm_01_error_004_roh.ogg",
+     "fein": "alarm_01_error_004_fein.ogg",
+     "mess_roh": {
+      "datei": "error_004.ogg",
+      "laenge_s": 0.104,
+      "hoerbar_s": 0.086,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": 1.8,
+      "rms_dbfs": -12.5,
+      "schwerpunkt_hz": 3417,
+      "anteil_unter_500hz": 0.18,
+      "anteil_ueber_4khz": 0.36
+     },
+     "mess_fein": {
+      "datei": "alarm_01_error_004_fein.ogg",
+      "laenge_s": 0.102,
+      "hoerbar_s": 0.08,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.8,
+      "spitze_dbfs": -7.1,
+      "rms_dbfs": -20.1,
+      "schwerpunkt_hz": 2638,
+      "anteil_unter_500hz": 0.2,
+      "anteil_ueber_4khz": 0.28
+     },
+     "gain_db": -7.5
+    },
+    {
+     "id": "alarm_02_error_005",
+     "quelle": "Kenney Interface Sounds: error_005",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "alarm_02_error_005_roh.ogg",
+     "fein": "alarm_02_error_005_fein.ogg",
+     "mess_roh": {
+      "datei": "error_005.ogg",
+      "laenge_s": 0.497,
+      "hoerbar_s": 0.115,
+      "stille_vorn_ms": 35.8,
+      "anstieg_ms": 13.6,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -12.4,
+      "schwerpunkt_hz": 1001,
+      "anteil_unter_500hz": 0.74,
+      "anteil_ueber_4khz": 0.07
+     },
+     "mess_fein": {
+      "datei": "alarm_02_error_005_fein.ogg",
+      "laenge_s": 0.459,
+      "hoerbar_s": 0.112,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 12.9,
+      "spitze_dbfs": -6.8,
+      "rms_dbfs": -19.9,
+      "schwerpunkt_hz": 845,
+      "anteil_unter_500hz": 0.68,
+      "anteil_ueber_4khz": 0.05
+     },
+     "gain_db": -3.1
+    },
+    {
+     "id": "alarm_03_error_006",
+     "quelle": "Kenney Interface Sounds: error_006",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "alarm_03_error_006_roh.ogg",
+     "fein": "alarm_03_error_006_fein.ogg",
+     "mess_roh": {
+      "datei": "error_006.ogg",
+      "laenge_s": 0.5,
+      "hoerbar_s": 0.148,
+      "stille_vorn_ms": 23.8,
+      "anstieg_ms": 66.8,
+      "spitze_dbfs": -0.8,
+      "rms_dbfs": -12.7,
+      "schwerpunkt_hz": 1435,
+      "anteil_unter_500hz": 0.63,
+      "anteil_ueber_4khz": 0.12
+     },
+     "mess_fein": {
+      "datei": "alarm_03_error_006_fein.ogg",
+      "laenge_s": 0.474,
+      "hoerbar_s": 0.15,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 65.8,
+      "spitze_dbfs": -10.0,
+      "rms_dbfs": -20.0,
+      "schwerpunkt_hz": 1086,
+      "anteil_unter_500hz": 0.63,
+      "anteil_ueber_4khz": 0.08
+     },
+     "gain_db": -6.2
+    },
+    {
+     "id": "alarm_04_error_007",
+     "quelle": "Kenney Interface Sounds: error_007",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "alarm_04_error_007_roh.ogg",
+     "fein": "alarm_04_error_007_fein.ogg",
+     "mess_roh": {
+      "datei": "error_007.ogg",
+      "laenge_s": 0.192,
+      "hoerbar_s": 0.169,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 2.5,
+      "spitze_dbfs": -0.2,
+      "rms_dbfs": -12.5,
+      "schwerpunkt_hz": 4312,
+      "anteil_unter_500hz": 0.35,
+      "anteil_ueber_4khz": 0.32
+     },
+     "mess_fein": {
+      "datei": "alarm_04_error_007_fein.ogg",
+      "laenge_s": 0.212,
+      "hoerbar_s": 0.17,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 5.8,
+      "spitze_dbfs": -4.5,
+      "rms_dbfs": -19.8,
+      "schwerpunkt_hz": 2157,
+      "anteil_unter_500hz": 0.34,
+      "anteil_ueber_4khz": 0.18
+     },
+     "gain_db": -4.7
+    },
+    {
+     "id": "alarm_05_error_008",
+     "quelle": "Kenney Interface Sounds: error_008",
+     "ist": false,
+     "ist_katalog_db": null,
+     "roh": "alarm_05_error_008_roh.ogg",
+     "fein": "alarm_05_error_008_fein.ogg",
+     "mess_roh": {
+      "datei": "error_008.ogg",
+      "laenge_s": 0.139,
+      "hoerbar_s": 0.138,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 15.7,
+      "spitze_dbfs": -1.0,
+      "rms_dbfs": -20.5,
+      "schwerpunkt_hz": 2269,
+      "anteil_unter_500hz": 0.35,
+      "anteil_ueber_4khz": 0.17
+     },
+     "mess_fein": {
+      "datei": "alarm_05_error_008_fein.ogg",
+      "laenge_s": 0.137,
+      "hoerbar_s": 0.133,
+      "stille_vorn_ms": 0.0,
+      "anstieg_ms": 18.0,
+      "spitze_dbfs": -1.1,
+      "rms_dbfs": -21.3,
+      "schwerpunkt_hz": 1638,
+      "anteil_unter_500hz": 0.36,
+      "anteil_ueber_4khz": 0.11
+     },
+     "gain_db": 0.3
+    }
+   ]
+  }
+ }
+};
