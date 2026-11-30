@@ -1,5 +1,20 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-11-30 - Reviewfixes zum Main cbc63dc49
+Sammel-Task und Bericht: `docs/tasks/REVIEWFIXES_2026_11_30.md` (Auftrag `REVIEWFIXES_AUFTRAG_2026_11_30.md`), Branch `task/reviewfixes-20261130` mit je einem Paketzweig `task/rf-*-20261130`.
+- N1: Installierte Produktkarten werden im Multiplayer über `MultiplayerMapManifest.verify_identity` (Deckel 64 MiB) erkannt; `verify_manifest` bleibt die 4-MiB-Transferprüfung; neuer Zustand `too_large_for_transfer`. Satellit, Handel und Windbruch starten im MP (ENet bis READY belegt).
+- N2: Snapshotvertrag repliziert `approach_style`/`approach_path`/`arrival_mode`; unveränderter Host-Snapshot prüft die ausstehende Clientquittung. Kein 8-s-Sperren nach „HOST OK“ mehr.
+- N3: Lobby cached die Kartenidentität je Dateistand; Namens-/Team-/Portänderungen laden kein Terrain mehr.
+- P1/P1b: Kartenvorbereitung beim Anflug rechnet Höhenfeld, Prüfsumme, Splat-Maske und Landmarkenplan im WorkerThreadPool und verteilt die Ansichtsarbeit über Bilder (max. Bild 2,4 s → 131 ms); die Missionsansicht übernimmt diese Daten bei der Ankunft (Ankunftsbild A/B 8,8 → 6,9 s). Rest: Folge-Task `ANKUNFT_MISSIONSAUFBAU_HAENGER_2026_11_30.md`.
+- P2: Erreichbarkeitstabelle je TerrainRegistry mit öffnender Revision (`get_navigation_open_revision`), Aufbau in 2-ms-Zeitscheiben (kalter Erstbefehl 454 → 13–17 ms). Befund P2b: nativer Snapshot baut bei Deckungs-/Sichtänderung ~1,2 s neu (Deckung geht in Kosten ein) → Folge-Task `NATIVE_SNAPSHOT_TEILAKTUALISIERUNG_2026_11_30.md`.
+- P3: Erster Wechsel auf die Geländeübersicht ohne blockierendes Warten (1,3 s → ~7 ms).
+- S1: `BasePersonnelRuntime` besitzt den Turmschützensitz (vorher `HomebaseScreen._gunner_by_craft`).
+- S2: Pilotenwahl „Pilot steigt mit aus“ als optionales Transport-Checkpointfeld; übersteht Speichern/Continue.
+- B1: Nebenauftragsmeldung aus dem Buchungsergebnis, ein gemeinsamer Formatter; Rekrutenname wie angekündigt.
+- M1: Host-Tick bei mehreren Orten gemessen (2 Orte/2 Teams p95 über Budget, Projektion je Team dominant); begrenzter Fix unter Schwelle zurückgenommen; inaktiver Messhaken `host_tick_probe_enabled`.
+- M2/M2b: Autosave liest den Heimstand je Speichervorgang einmal (453 → 394 ms); Autosave im Einsatz in Einstellungs- und Hauptmenü an-/abschaltbar, Intervall 2/5/10/15/30 min.
+- AGENTS.md: Reviews benennen strukturelle Probleme frei; Umsetzung als eigener Task. Geplanter Strukturtask: `MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md`.
+
 ## 2026-11-15 - Alte Karten und Einsaetze aus der Spielerauswahl
 - `ProductiveGroundMaps.selectable_paths()` ist jetzt eine explizite Allow-List (Ground_Mission01/02, satellite_crash_site, trade_outpost, windbruch_outpost, polisa_station); `TEST_ONLY` dokumentiert alle nicht angebotenen Karten, Dateien bleiben liegen.
 - Die Einsaetze `frontier_probe`, `frontier_probe_vertical_slice`, `station_route_one_screen_multiplayer_drill` tragen `player_visible: false` und fehlen in Missionsauswahl und Operations-Snapshot; per ID bleiben sie startbar. Kampagne unberuehrt.
