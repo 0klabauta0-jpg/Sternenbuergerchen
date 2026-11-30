@@ -952,6 +952,9 @@ var _network_preview_root: Node3D = null
 var _selection_root: Node3D = null
 var _unit_root: Node3D = null
 var _order_root: Node3D = null
+## O10 Runde 4: Zeichnet der Einsatz-Rahmen (MissionShellHud) Weglinie und Zielmarke selbst, entfallen hier die dünnen
+## Linien des Plans und der Wegvorschau (sonst liefen zwei Parallellinien neben der Teal-Linie). Marker und Felder bleiben.
+var hud_draws_order_path: bool = false
 var _weapon_fire_feedback_root: Node3D = null
 var _contact_root: Node3D = null
 var _contact_density_root: Node3D = null
@@ -10253,7 +10256,7 @@ func _add_plan_visual(plan_data: Dictionary, phase_index: int, anchor_by_firetea
 			continue
 		var target_position: Vector2 = Vector2(waypoint.get("target_position", Vector2.ZERO))
 		var command_color: Color = _get_command_color(String(waypoint.get("command_type", "move")))
-		if typeof(last_position) == TYPE_VECTOR2:
+		if typeof(last_position) == TYPE_VECTOR2 and not hud_draws_order_path:
 			_add_line3d(_order_root, _world_to_surface_3d_position(Vector2(last_position), 0.36), _world_to_surface_3d_position(target_position, 0.36), command_color, "WaypointLine")
 		if _add_world_tile_marker(_order_root, target_position, Color(command_color.r, command_color.g, command_color.b, 0.42), "WaypointTile", 0.05, 0.82):
 			_waypoint_tile_marker_count += 1
@@ -10783,6 +10786,8 @@ func _add_waypoint_intent_preview_visuals() -> void:
 		var entry_role_counts: Dictionary = {}
 		var entry_color_counts: Dictionary = {}
 		for index in range(1, points.size()):
+			if hud_draws_order_path:
+				break
 			_add_line3d(
 				_order_root,
 				_world_to_surface_3d_position(Vector2(points[index - 1]), 0.92),

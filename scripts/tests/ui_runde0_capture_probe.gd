@@ -189,9 +189,19 @@ func _o10_shots() -> void:
 	controller.call("_set_selected_fireteams", PackedStringArray(), false)
 	for i in 20: await process_frame
 	await _shoot_named("o10_ohne_auswahl")
+	# Testaufbau (nur Aufnahme): jede Person mit Waffe bekommt 3 Reservemagazine in ihren Behälter (Kampagnen-Vorrat), damit die
+	# Magazinpunkte als Reihe (1 geladen + 3) zu sehen sind.
+	_o10_give_magazines(controller, 3)
 	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	for i in 10: await process_frame
+	# Eine Person wählen: Amber-Rand am Bild (Auswahl je Person).
+	var leader_id := "campaign_leader"
+	if not _crew_ids.is_empty(): leader_id = _crew_ids[0]
+	print("UI_O10_SELECT_PERSON ", leader_id, " ", controller.call("select_single_unit", leader_id))
 	for i in 20: await process_frame
 	await _shoot_named("o10_trupp_gewaehlt")
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	for i in 6: await process_frame
 	var anchor: Node2D = controller.call("_get_selection_anchor_for_fireteam", _team_id) as Node2D
 	if anchor != null:
 		# Runde 3: Ziel auf freier Fläche links unterhalb des Landefelds (vorher lag es auf dem Schiff).
@@ -201,7 +211,8 @@ func _o10_shots() -> void:
 		var shell: Node = mission.find_child("MissionShellHud", true, false)
 		if shell != null: print("UI_O10_PATH ", var_to_str(shell.call("situation_snapshot")).replace("\n", " "), " anchor=", anchor.global_position)
 		await _shoot_named("o10_befehl")
-		view.call("focus_world_position", anchor.global_position + Vector2(-1800.0, -900.0))
+		# Runde 4: Kamera nach links unten, damit Trupp und Ziel oben rechts außerhalb der Sicht liegen (Pfeile am oberen/rechten Rand).
+		view.call("focus_world_position", anchor.global_position + Vector2(-1500.0, 1100.0))
 		for i in 20: await process_frame
 		if shell != null: print("UI_O10_ARROWS ", var_to_str(shell.call("situation_snapshot")).replace("\n", " "))
 		await _shoot_named("o10_randpfeil")
@@ -244,6 +255,33 @@ func _o10_shots() -> void:
 		await _shoot_named("o10_verwundet")
 	else:
 		_missing_shot("o10 verwundet", "keine Einheit oder kein Treiber")
+
+## Testaufbau der Phase o10: Reservemagazine der passenden Sorte in den Behälter jeder bewaffneten Person des Trupps legen.
+func _o10_give_magazines(controller: Node, count: int) -> void:
+	var driver: Node = controller.call("_get_combat_loop_driver")
+	var mission: Node = _flow.get("_active_mission")
+	var root_node: Node = mission.get_node_or_null("SimulationRoot")
+	if driver == null or root_node == null or not root_node.has_method("_magazine_owner"):
+		_missing_shot("o10 magazine", "kein Treiber/Vorrat")
+		return
+	var supply: Object = root_node.call("_magazine_owner")
+	if supply == null:
+		_missing_shot("o10 magazine", "kein Kampagnen-Vorrat")
+		return
+	var inventory: Dictionary = supply.get("_inventory")
+	for unit in Array(controller.call("_get_fireteam_units", _team_id, true)):
+		var unit_id := String(unit.call("get_unit_id"))
+		var info: Dictionary = driver.call("_ammo_tracker").call("weapon_info", String(driver.call("_ammo_weapon_id", unit)))
+		if not bool(info.get("needs_ammo", false)):
+			continue
+		var bag_key := "unit:" + unit_id + ":backpack"
+		if not inventory.has(bag_key):
+			continue
+		var bag: Dictionary = inventory[bag_key]
+		if not bag.has("items"):
+			bag["items"] = {}
+		bag["items"][String(info.get("ammo_class", ""))] = count
+		print("UI_O10_MAGAZINES ", unit_id, " ", info.get("ammo_class", ""), " = ", driver.call("get_unit_ammo_status", unit_id))
 
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)

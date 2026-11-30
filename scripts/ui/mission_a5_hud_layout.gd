@@ -1143,6 +1143,11 @@ static func _style_tile(button: Button, selected: bool, primary: bool, font_size
 		button.add_theme_color_override(color_name, text_color)
 	button.add_theme_color_override("font_disabled_color", UiTokens.TEXT_DISABLED)
 	button.add_theme_color_override("icon_disabled_color", UiTokens.TEXT_DISABLED)
+	if primary:
+		# Runde 4: „Ausführen" ohne Plan = normaler Knopf (SURFACE_1, Rand LINE) mit Text TEXT_MUTED, nicht fast unsichtbar.
+		button.add_theme_stylebox_override("disabled", STYLE.box(UiTokens.SURFACE_1, UiTokens.LINE, 1, margin))
+		button.add_theme_color_override("font_disabled_color", UiTokens.TEXT_MUTED)
+		button.add_theme_color_override("icon_disabled_color", UiTokens.TEXT_MUTED)
 	button.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
 	button.add_theme_font_size_override("font_size", font_size)
 
@@ -1242,7 +1247,13 @@ static func _style_icon_button(button: Button, icon_id: String) -> void:
 ## (schalter_an / schalter_aus) statt des alten Schalter-Bildes.
 static func _style_plan_mode_switch(go: Button) -> void:
 	var switch := go.get_node_or_null("PlanModeSwitch") as CheckButton
-	if switch == null or bool(switch.get_meta("o10_switch_styled", false)):
+	if switch == null:
+		return
+	# Auf der Amber-Fläche dunkel, auf der ruhenden Kachel gedämpft hell (Runde 4).
+	var tint: Color = UiTokens.TEXT_MUTED if go.disabled else UiTokens.INK
+	if switch.self_modulate != tint:
+		switch.self_modulate = tint
+	if bool(switch.get_meta("o10_switch_styled", false)):
 		return
 	switch.set_meta("o10_switch_styled", true)
 	var on: Texture2D = SHELL_ICONS.get_icon("schalter_an")
@@ -1253,7 +1264,6 @@ static func _style_plan_mode_switch(go: Button) -> void:
 		switch.add_theme_icon_override(state, on)
 	for state in ["unchecked", "unchecked_mirrored", "unchecked_disabled", "unchecked_disabled_mirrored"]:
 		switch.add_theme_icon_override(state, off)
-	switch.self_modulate = UiTokens.INK
 
 
 ## Gewählter Trupp (O5d): Karte im Rahmenstil (Tafel SURFACE_1, Rand LINE). Die amberfarbenen Eckwinkel setzt der

@@ -16,6 +16,7 @@ const DOT_GAP: float = 4.0
 const PAD: float = 4.0
 const MAX_DOTS: int = 6
 const BLEED_STROKE: float = 3.0
+const BLEED_INSET: float = 4.0
 const SELECT_STROKE: float = 2.0
 const DOWN_DIM: float = 0.4
 
@@ -124,7 +125,8 @@ func _draw() -> void:
 			color = Color(UiTokens.TEXT, 0.25)
 		draw_circle(dot_center(index), DOT * 0.5, color)
 	if bleed >= 0.0:
-		var frame := _frame_points(BLEED_STROKE * 0.5)
+		# Runde 4: 4 px Abstand zum Bildrand (der Rand stieß sonst an den Kartenrand).
+		var frame := _frame_points(BLEED_INSET + BLEED_STROKE * 0.5)
 		draw_polyline(frame, UiTokens.LINE, BLEED_STROKE)
 		if bleed > 0.0:
 			draw_polyline(_partial(frame, bleed), UiTokens.RED, BLEED_STROKE)

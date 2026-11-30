@@ -28,12 +28,14 @@ const TOAST_INFO_SECONDS: float = 3.0
 const TOAST_IMPORTANT_SECONDS: float = 6.0
 const TOAST_DANGER_SECONDS: float = 30.0
 const TOAST_MAX: int = 3
-const TOAST_WIDTH: float = 360.0
-const TOAST_DANGER_HEIGHT: float = 56.0
-## Randpfeil: Strichzeichen 24 px, Abstand zum Rand der Kartenfläche, Schild daneben.
-const ARROW_ICON: float = 24.0
-## Mittelpunkt des Pfeils 28 px vom Rand der Kartenfläche = 16 px Innenabstand bis zur Pfeilkante (Runde 3).
-const ARROW_INSET: float = 28.0
+## Runde 4: Stapel 420 breit (Gefahr klar dominant), Info und Wichtig 360 rechtsbündig darin.
+const TOAST_WIDTH: float = 420.0
+const TOAST_SMALL_WIDTH: float = 360.0
+const TOAST_DANGER_HEIGHT: float = 64.0
+## Randpfeil: Strichzeichen 32 px (Runde 4), Abstand zum Rand der Kartenfläche, Schild daneben.
+const ARROW_ICON: float = 32.0
+## Mittelpunkt des Pfeils 32 px vom Rand der Kartenfläche = 16 px Innenabstand bis zur Pfeilkante.
+const ARROW_INSET: float = 32.0
 ## Mindestabstand zwischen zwei Randpfeilen samt Schild.
 const ARROW_GAP: float = 16.0
 const TARGET_HEX: float = 40.0
@@ -65,6 +67,8 @@ var _base_rail_collapsed: bool = false
 var _eta_label: String = ""
 var _stats_signature: String = ""
 var _down_marks: Array = []
+var _other_paths: Array = []
+var _other_paths_signature: String = ""
 var _chip_font_cache: Font = null
 ## Eigener Leistenzustand des Einsatzes (gilt, solange das Spiel läuft); die Basis behält ihren geteilten Zustand.
 static var mission_rail_collapsed: bool = true
@@ -200,16 +204,29 @@ func _apply_geometry() -> void:
 	# Runde 2: Meldungen oben rechts unter der Kopfzeile, rechtsbündig unter dem Einsatzziel, höchstens TOAST_WIDTH breit
 	# (Runde 1 standen sie über dem Protokoll auf der Straße unten rechts).
 	var identity: Rect2i = layout.mission_identity
-	var width: float = minf(TOAST_WIDTH, float(identity.size.x))
 	_toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_toasts.position = Vector2(float(identity.end.x) - width, float(identity.end.y + UiTokens.SPACE_8))
-	_toasts.size = Vector2(width, 0)
+	_place_toasts()
 	_map_rect = Rect2(Vector2(inset.x, inset.y), Vector2(viewport_size.x - inset.x, band.position.y - inset.y))
 	if changed and _controller != null and is_instance_valid(_controller):
 		# Karten links und oben folgen der Leistenbreite: der Controller legt die festen Fenster neu an.
 		_controller.remove_meta("native_a5_window_viewport")
 		if _controller.has_method("_enforce_drop_light_fixed_hud_layout"):
 			_controller.call_deferred("_enforce_drop_light_fixed_hud_layout")
+
+
+## Runde 4: Meldungen rechtsbündig mit SPACE_16 Abstand unter der Schiffskarte (deren Höhe wechselt, darum je Auffrischung).
+func _place_toasts() -> void:
+	var viewport_size := Vector2i(get_viewport().get_visible_rect().size)
+	var layout: Dictionary = LAYOUT.get_mission_hud_layout(viewport_size)
+	var ship_rect := Rect2(layout.mission_control)
+	var ship := get_node_or_null("../MissionDropshipPanel") as Control
+	if ship != null and ship.is_visible_in_tree():
+		ship_rect = ship.get_global_rect()
+	var place := Vector2(ship_rect.end.x - TOAST_WIDTH, ship_rect.end.y + UiTokens.SPACE_16)
+	if not _toasts.position.is_equal_approx(place):
+		_toasts.position = place
+	if not is_equal_approx(_toasts.size.x, TOAST_WIDTH):
+		_toasts.size = Vector2(TOAST_WIDTH, 0)
 
 
 func _on_rail_collapsed(collapsed: bool) -> void:
@@ -377,6 +394,9 @@ func _refresh() -> void:
 		return
 	if shell_inset() != _inset:
 		_apply_geometry()
+	var view := _controller.get_parent().get_node_or_null("Primary3DView") if _controller.get_parent() != null else null
+	if view != null and "hud_draws_order_path" in view and not bool(view.get("hud_draws_order_path")):
+		view.set("hud_draws_order_path", true)
 	_refresh_shell()
 	_refresh_team_corners()
 	_refresh_funk_switches()
@@ -473,22 +493,23 @@ func _refresh_situation() -> void:
 	var selected: String = String(_controller.call("_get_selected_fireteam_id")) if _controller.has_method("_get_selected_fireteam_id") else ""
 	selected = selected.strip_edges().to_lower()
 	var visualizer := _controller.get_node_or_null("../FireteamOrderVisualizer")
-	if not selected.is_empty() and visualizer != null and visualizer.has_method("get_visible_waypoints"):
-		var points: Array = []
-		for waypoint in Array(visualizer.call("get_visible_waypoints")):
-			var entry := Dictionary(waypoint)
-			if String(entry.get("fireteam_id", "")).to_lower() == selected:
-				points.append(entry)
-		points.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return int(a.get("phase", 0)) * 1000 + int(a.get("index", 0)) < int(b.get("phase", 0)) * 1000 + int(b.get("index", 0)))
-		if not points.is_empty():
-			var anchor = _controller.call("_get_selection_anchor_for_fireteam", selected) if _controller.has_method("_get_selection_anchor_for_fireteam") else null
-			if anchor is Node2D and is_instance_valid(anchor):
-				path.append(_to_screen((anchor as Node2D).global_position))
-			for entry in points:
-				target_world = Vector2(entry.get("raw_position", entry.get("position", Vector2.ZERO)))
-				path.append(_to_screen(target_world))
+	var waypoints: Array = Array(visualizer.call("get_visible_waypoints")) if visualizer != null and visualizer.has_method("get_visible_waypoints") else []
+	if not selected.is_empty():
+		var own := _team_path(waypoints, selected)
+		path = own.path
+		target_world = own.target_world
+		if path.size() >= 1 and own.has_target:
 			target = path[path.size() - 1]
+	# Runde 4: Die 3D-Ansicht zeichnet keine eigenen Planlinien mehr (hud_draws_order_path); andere Trupps bekommen hier ihre
+	# Weglinie blasser (ohne Zielmarke), damit kein Plan unsichtbar wird.
+	var others: Array = []
+	if _controller.has_method("_get_displayable_fireteam_ids"):
+		for other_id in PackedStringArray(_controller.call("_get_displayable_fireteam_ids")):
+			if String(other_id).to_lower() != selected:
+				var other := _team_path(waypoints, String(other_id).to_lower())
+				if PackedVector2Array(other.path).size() >= 2:
+					others.append(other.path)
+	_other_paths = others
 	if _controller.has_method("_get_displayable_fireteam_ids"):
 		for fireteam_id in PackedStringArray(_controller.call("_get_displayable_fireteam_ids")):
 			var anchor = _controller.call("_get_selection_anchor_for_fireteam", String(fireteam_id)) if _controller.has_method("_get_selection_anchor_for_fireteam") else null
@@ -519,7 +540,9 @@ func _refresh_situation() -> void:
 			var point := _to_screen((unit as Node2D).global_position)
 			if point.is_finite() and _map_rect.has_point(point):
 				down_marks.append({"point": point, "text": "Liegt" if state == "down" else "Verblutet"})
-	if path != _path_points or target != _target_point or str(arrows) != str(_arrows) or eta_text != _eta_label or str(down_marks) != str(_down_marks):
+	var others_signature := str(_other_paths)
+	if path != _path_points or target != _target_point or str(arrows) != str(_arrows) or eta_text != _eta_label or str(down_marks) != str(_down_marks) or others_signature != _other_paths_signature:
+		_other_paths_signature = others_signature
 		_path_points = path
 		_target_point = target
 		_arrows = arrows
@@ -527,6 +550,30 @@ func _refresh_situation() -> void:
 		_down_marks = down_marks
 		_drawing.queue_redraw()
 		_edges.queue_redraw()
+
+
+## Bildpunkte der Weglinie eines Trupps aus den vorhandenen Wegpunkten (Anker der Truppführung, dann die Wegpunkte in Reihenfolge).
+func _team_path(waypoints: Array, fireteam_id: String) -> Dictionary:
+	var result := {"path": PackedVector2Array(), "target_world": Vector2.INF, "has_target": false}
+	var points: Array = []
+	for waypoint in waypoints:
+		var entry := Dictionary(waypoint)
+		if String(entry.get("fireteam_id", "")).to_lower() == fireteam_id:
+			points.append(entry)
+	if points.is_empty():
+		return result
+	points.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("phase", 0)) * 1000 + int(a.get("index", 0)) < int(b.get("phase", 0)) * 1000 + int(b.get("index", 0)))
+	var path := PackedVector2Array()
+	var anchor = _controller.call("_get_selection_anchor_for_fireteam", fireteam_id) if _controller.has_method("_get_selection_anchor_for_fireteam") else null
+	if anchor is Node2D and is_instance_valid(anchor):
+		path.append(_to_screen((anchor as Node2D).global_position))
+	for entry in points:
+		result.target_world = Vector2(entry.get("raw_position", entry.get("position", Vector2.ZERO)))
+		path.append(_to_screen(result.target_world))
+	result.path = path
+	result.has_target = true
+	return result
 
 
 func _to_world(screen_position: Vector2) -> Vector2:
@@ -631,6 +678,12 @@ func situation_snapshot() -> Dictionary:
 
 
 func _draw_situation() -> void:
+	for other in _other_paths:
+		var points := PackedVector2Array(other)
+		for index in range(1, points.size()):
+			if points[index - 1].is_finite() and points[index].is_finite():
+				_drawing.draw_dashed_line(points[index - 1], points[index], Color(UiTokens.INK, 0.5), 6.0, 14.0, true)
+				_drawing.draw_dashed_line(points[index - 1], points[index], Color(UiTokens.TEAL, 0.55), 3.0, 14.0, true)
 	if _path_points.size() >= 2:
 		for index in range(1, _path_points.size()):
 			var from := _path_points[index - 1]
@@ -695,6 +748,7 @@ static func tier_for_severity(severity: String) -> String:
 
 
 func _refresh_toasts() -> void:
+	_place_toasts()
 	var now: float = Time.get_ticks_msec() / 1000.0
 	for toast in _toasts.get_children():
 		var until: float = float(_toast_until.get(toast.get_instance_id(), 0.0))
@@ -740,7 +794,8 @@ func show_toast(text: String, tier: String) -> Control:
 	var margin := Vector4(UiTokens.SPACE_12, UiTokens.SPACE_8, UiTokens.SPACE_8 if danger else UiTokens.SPACE_12, UiTokens.SPACE_8)
 	var box: StyleBoxFlat
 	if danger:
-		box = STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.RED, 2, margin)
+		# Runde 4: Fläche Color(RED, 0.12) auf SURFACE_1 (deckend gemischt), Rand RED 2 px – klar dominant.
+		box = STYLE.tile_box(UiTokens.SURFACE_1.lerp(UiTokens.RED, 0.12), UiTokens.RED, 2, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_12, UiTokens.SPACE_12, UiTokens.SPACE_12))
 	elif tier == TIER_IMPORTANT:
 		# Runde 3: Rand TEXT, damit sich „Wichtig" sichtbar von „Info" abhebt.
 		box = STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.TEXT, 1, margin)
@@ -749,23 +804,37 @@ func show_toast(text: String, tier: String) -> Control:
 		box = STYLE.box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4))
 	card.add_theme_stylebox_override("panel", box)
 	if danger:
-		card.custom_minimum_size = Vector2(0, TOAST_DANGER_HEIGHT)
+		card.custom_minimum_size = Vector2(TOAST_WIDTH, TOAST_DANGER_HEIGHT)
+	else:
+		# Info und Wichtig schmaler, rechtsbündig unter der Gefahr.
+		card.custom_minimum_size = Vector2(TOAST_SMALL_WIDTH, 0)
+		card.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	row.add_theme_constant_override("separation", UiTokens.SPACE_12 if danger else UiTokens.SPACE_8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(row)
 	if danger:
-		var icon: TextureRect = ICONS.icon_rect("warnung", 24, UiTokens.RED)
+		var icon: TextureRect = ICONS.icon_rect("warnung", 32, UiTokens.RED)
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(icon)
 	var color: Color = UiTokens.TEXT_MUTED if tier == TIER_INFO else UiTokens.TEXT
-	var label: Label = STYLE.label(text, UiTokens.FONT_14 if tier == TIER_INFO else UiTokens.FONT_16, color, danger)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(column)
+	if danger:
+		# Runde 4: Titel FONT_20 über dem Satz (FONT_16).
+		var title: Label = STYLE.label("Gefahr", UiTokens.FONT_20, UiTokens.RED, true)
+		title.name = "Titel"
+		column.add_child(title)
+	var label: Label = STYLE.label(text, UiTokens.FONT_14 if tier == TIER_INFO else UiTokens.FONT_16, color, false)
 	label.name = "Text"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.max_lines_visible = 2
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(label)
+	column.add_child(label)
 	var seconds: float = TOAST_INFO_SECONDS
 	if tier == TIER_IMPORTANT:
 		seconds = TOAST_IMPORTANT_SECONDS
