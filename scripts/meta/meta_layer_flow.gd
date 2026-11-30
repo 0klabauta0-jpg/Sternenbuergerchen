@@ -7695,6 +7695,8 @@ func _show_homebase(allow_remote_operations: bool = false) -> void:
 	_sync_mission_host_visibility()
 	_set_navigation_visible(true)
 	_refresh_navigation_state()
+	if _singleplayer_runtime != null:
+		_singleplayer_runtime.call("show_pending_job_success")  # D3: Erfolgsfenster eines im Einsatz gebuchten Auftrags
 
 
 func get_release_singleplayer_normal_click_homebase_guard_snapshot() -> Dictionary:

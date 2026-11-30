@@ -128,6 +128,36 @@ func _o6_shots() -> void:
 	await _shoot_named("o6_laufend")
 	await _nav("base")
 
+## SB_UI_PHASE=d3 (Paket D3): Erfolgsfenster nach Abschluss von Mission 1. Testaufbau ueber den Regelweg: Auftrag annehmen, Abflug binden und
+## aktivieren, geborgenen Chip ins Basislager legen, Datenterminal oeffnen, Hochladen druecken. Dateien d3_terminal / d3_erfolg / d3_nach_weiter_<breite>.png.
+func _d3_shots() -> void:
+	var contract: GDScript = load("res://scripts/mission/singleplayer_campaign_command_contract.gd")
+	var campaign: RefCounted = _runtime.get("_campaign")
+	var presenter: Control = _screen.get("_operations_presenter")
+	_check(bool(_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"}).get("ok", false)), "D3: Mission 1 angenommen")
+	var departure := {"craft_id": _craft_id, "origin_location_id": "homebase", "destination_location_id": "satellite_crash", "landing_pad_id": "homebase_pad_01", "job_id": "satellite_recovery"}
+	campaign.apply_command(contract.build_command("bind_departure", departure, "d3:bind"), {"departure_authorized": true})
+	campaign.apply_command(contract.build_command("activate_job", {"job_id": "satellite_recovery", "craft_id": _craft_id}, "d3:activate"), {"departure_authorized": true})
+	var grant: Dictionary = _runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": "base:homebase", "item_id": "satellite_chip", "amount": 1}, "d3:chip", {"campaign_authorized": true})
+	_check(bool(grant.get("ok", false)), "D3: Chip im Basislager")
+	await _nav("base")
+	presenter.call("_open_base_management", "data")
+	for i in 20: await process_frame
+	await create_timer(0.6, true, false, true).timeout
+	await _shoot_named("d3_terminal")
+	var services: Node = presenter.get("_services_view")
+	var upload: Button = services.get("_campaign_buttons").campaign_upload.button
+	_check(upload.is_visible_in_tree() and not upload.disabled, "D3: Hochladen bereit")
+	upload.pressed.emit()
+	for i in 20: await process_frame
+	var window: CanvasLayer = _runtime.call("get_job_success_window")
+	_check(window != null and bool(window.call("is_open")), "D3: Erfolgsfenster offen")
+	print("D3_WINDOW ", var_to_str(window.call("get_snapshot") if window != null else {}).replace("\n", " "))
+	await _shoot_named("d3_erfolg")
+	if window != null: window.call("close")
+	for i in 12: await process_frame
+	await _shoot_named("d3_nach_weiter")
+
 ## SB_UI_PHASE=o11 (Paket O11): Kopfzeile, Kasse (Klick auf die Credits), Terminleiste (Klick auf die Uhr), Einsatzbericht (fertig aufgebaut).
 ## Dateien o11_kopfzeile / o11_kasse / o11_termine / o11_bericht_<breite>.png. Vorher-Stand: Kasse und Termine gibt es noch nicht (UI_MISSING).
 func _o11_shots() -> void:
@@ -870,7 +900,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12"]: await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "d3"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -886,6 +916,10 @@ func _run() -> void:
 	for team: Dictionary in Array(operations.fireteams):
 		if String(team.id) == _team_id:
 			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
+	if phase == "d3":
+		await _d3_shots()
+		await _end(started)
+		return
 	if phase == "o12":
 		await _o12_shots()
 		await _end(started)
