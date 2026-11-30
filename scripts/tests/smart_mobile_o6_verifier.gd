@@ -117,12 +117,19 @@ func _run() -> void:
 	board.call("refresh")
 	await _settle(3)
 	# --- Angaben: kein Umbruch in den Beschriftungen, Sprit-Beschriftung ganz sichtbar
-	for column_name: String in ["Fact_place", "Fact_fuel", "Fact_issuer"]:
+	var place_value: Label = (board.find_child("Fact_place", true, false) as Control).find_child("Value", true, false) as Label
+	var place_width: float = place_value.get_theme_font("font").get_string_size(place_value.text, HORIZONTAL_ALIGNMENT_LEFT, -1, place_value.get_theme_font_size("font_size")).x
+	_check(not place_value.clip_text and place_value.text == "Neralis · Aschental" and place_value.get_line_count() == 1 and place_value.size.x + 1.0 >= place_width, "Ort-Wert steht vollstaendig, eine Zeile (\"%s\", %.0f >= %.0f)" % [place_value.text, place_value.size.x, place_width])
+	var issuer_line: Label = board.get("_issuer_label")
+	_check(issuer_line.is_visible_in_tree() and issuer_line.text.begins_with("Auftraggeber: ") and issuer_line.get_line_count() <= 2, "Auftraggeber als eigene Zeile (\"%s\")" % issuer_line.text)
+	_check(board.find_child("Fact_issuer", true, false) == null, "keine Spalte Auftraggeber mehr")
+	for column_name: String in ["Fact_place", "Fact_fuel"]:
 		var caption: Label = (board.find_child(column_name, true, false) as Control).find_child("Caption", true, false) as Label
 		var font: Font = caption.get_theme_font("font")
 		var needed_caption: float = font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size("font_size")).x
 		_check(caption.get_line_count() == 1 and caption.size.x + 1.0 >= needed_caption, "%s: Beschriftung '%s' ohne Umbruch und nicht abgeschnitten (%.0f >= %.0f)" % [column_name, caption.text, caption.size.x, needed_caption])
-	_check((board.get("_summary") as Control).is_visible_in_tree() and not String((board.get("_summary") as Label).text).is_empty(), "Kampagnenkarte zeigt den Kurztext (\"%s\")" % String((board.get("_summary") as Label).text))
+	var summary_text: String = String((board.get("_summary") as Label).text)
+	_check((board.get("_summary") as Control).is_visible_in_tree() and summary_text.ends_with(".") and not summary_text.contains(" · ") and (board.get("_summary") as Label).get_line_count() <= 2, "Kampagnenkarte zeigt den Kurztext als Satz, hoechstens 2 Zeilen (\"%s\")" % summary_text)
 	# --- Reiter: nur der aktive hell
 	var tab_colors := ""
 	for tab_id: String in ["jobs", "market", "routes", "messages", "help"]:
@@ -203,6 +210,22 @@ func _run() -> void:
 	var action: Button = bounty.find_child("RowAction", true, false) as Button
 	_check(action != null and action.is_visible_in_tree() and action.text == "Abgeben", "laufender Kopfgeld-Auftrag hat den Knopf 'Abgeben'")
 	_check(_row_label(bounty, "Price") != null and not _row_label(bounty, "Price").visible, "statt des Lohns steht der Knopf")
+	var bounty_sub: Label = _row_label(bounty, "Sub")
+	var bounty_sub_width: float = bounty_sub.get_theme_font("font").get_string_size(bounty_sub.text, HORIZONTAL_ALIGNMENT_LEFT, -1, bounty_sub.get_theme_font_size("font_size")).x
+	_check(bounty_sub.text == "Läuft · 50 Cr je Gegner" and bounty_sub.size.x + 1.0 >= bounty_sub_width, "LAEUFT GERADE: kurze Zustandszeile, nicht gekuerzt (\"%s\")" % bounty_sub.text)
+	var action_height: float = action.size.y
+	_check(absf(action_height - float(UiTokens.H_COMPACT)) < 1.0, "'Abgeben' ist H_COMPACT hoch (%.0f)" % action_height)
+	# Liste endet an einer Zeilengrenze: keine Zeile ist von der Unterkante der Liste angeschnitten
+	(board.get("_scroll") as ScrollContainer).scroll_vertical = 0
+	await _settle(4)
+	var list_rect: Rect2 = (board.get("_scroll") as Control).get_global_rect()
+	var cut_row := ""
+	for row_node: Node in board.find_children("*", "Button", true, false):
+		var row_button := row_node as Button
+		if row_button.is_visible_in_tree() and row_button.get_node_or_null("Row") != null:
+			var rr: Rect2 = row_button.get_global_rect()
+			if rr.position.y < list_rect.end.y - 0.5 and rr.end.y > list_rect.end.y + 0.5: cut_row += " " + String(row_button.name)
+	_check(cut_row.is_empty(), "Liste endet an einer Zeilengrenze, keine angeschnittene Zeile (%s)" % cut_row)
 	(board.get("_scroll") as ScrollContainer).scroll_vertical = 0
 	await _settle(3)
 	commands_before = screen.commands.size()
@@ -285,10 +308,11 @@ func _run() -> void:
 		var label := node as Label
 		if label.is_visible_in_tree() and label.clip_text and label.autowrap_mode == TextServer.AUTOWRAP_OFF and not label.text.is_empty():
 			var needed_width: float = label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
-			if label.size.x + 1.0 < needed_width and (label.name == "Price" or label.name == "Reason" or label.name == "Title"):
+			# Nur Unterzeilen der Listenzeilen duerfen gekuerzt enden (voller Text im Tooltip); alles andere im Geraet steht ganz.
+			if label.size.x + 1.0 < needed_width and label.name != "Sub":
 				cut_text += " %s \"%s\"" % [label.name, label.text]
 	print("INFO Zeilentexte abgeschnitten: ", cut_text if not cut_text.is_empty() else "keine")
-	_check(not cut_text.contains("Price"), "kein Lohn wird abgeschnitten")
+	_check(cut_text.is_empty(), "kein sichtbares Label im Geraet endet mit Auslassungspunkten (ausser Unterzeilen): %s" % cut_text)
 	screen.queue_free()
 	await process_frame
 	print("SMART_MOBILE_O6 passed=%d failed=%d" % [passed, failed])

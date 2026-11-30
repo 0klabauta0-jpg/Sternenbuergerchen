@@ -78,6 +78,8 @@ var _more_heading: Label
 var _reason_label: Label
 var _detail_ring: Control
 var _device_side_shown := 0
+var _issuer_label: Label
+var _snap_pending := false
 const CARD_WIDTH := 230
 const CARD_HEIGHT := 72
 const SIDE_CARD_HEIGHT := 140
@@ -276,31 +278,36 @@ func configure(screen: Control) -> void:
 	# O6: Ort, Auftraggeber, Sprit hin und zurueck (nur mit Daten). "Gefahr" fehlt: es gibt keine Gefahrenangabe je Auftrag im Spielstand.
 	# Korrektur 1: kein Umbruch; Beschriftung 14 gedaempft, Wert 16; lange Werte mit Auslassungspunkten und Tooltip. Die Spalte Sprit ist
 	# mindestens so breit wie ihre Beschriftung.
-	for key: String in ["place", "fuel", "issuer"]:
+	# Korrektur 2: nur zwei Spalten (Ort, Sprit); Werte brechen bei Platzmangel um (kein "..."). Der Auftraggeber steht als eigene
+	# gedaempfte Zeile darunter.
+	for key: String in ["place", "fuel"]:
 		var column := VBoxContainer.new()
 		column.name = "Fact_" + key
 		column.add_theme_constant_override("separation", 0)
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		column.size_flags_stretch_ratio = 1.4 if key == "issuer" else 1.0
 		column.mouse_filter = Control.MOUSE_FILTER_STOP
 		var caption := Label.new()
 		caption.name = "Caption"
-		caption.text = String({"place": "Ort", "issuer": "Auftraggeber", "fuel": "Sprit hin und zurück"}[key])
-		caption.clip_text = true
-		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		caption.text = String({"place": "Ort", "fuel": "Sprit hin und zurück"}[key])
 		caption.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 		caption.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 		column.add_child(caption)
 		var value := Label.new()
 		value.name = "Value"
-		value.clip_text = true
-		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		value.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		column.add_child(value)
 		_facts_row.add_child(column)
 		_fact_values[key] = value
 		_fact_columns[key] = column
 	(_fact_columns["fuel"] as Control).visible = false
+	_issuer_label = Label.new()
+	_issuer_label.name = "DeviceIssuer"
+	_issuer_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_issuer_label.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	_issuer_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	_issuer_label.visible = false
+	dossier.add_child(_issuer_label)
 	_objectives = Label.new()
 	_objectives.name = "MissionObjectives"
 	_objectives.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -475,6 +482,23 @@ func set_device_mode(enabled: bool) -> void:
 	# Karte: Titel und Lohn 20, Kurztext 14 gedaempft (max. 2 Zeilen), Zeilentitel 16, Unterzeilen 14.
 	for big: Label in [_dossier_heading, _reward_label]:
 		big.add_theme_font_size_override("font_size", UiTokens.FONT_20 if enabled else 21)
+		big.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD) if enabled else SKIN.HEADING)
+	# Marke "Angenommen" (Korrektur 2): GREEN als Rand und Text auf SURFACE_2 statt voller gruener Flaeche.
+	_accepted_marker.add_theme_color_override("font_color", UiTokens.GREEN if enabled else UiTokens.INK)
+	_accepted_marker.add_theme_stylebox_override("normal", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2 if enabled else UiTokens.GREEN, UiTokens.GREEN, 1, Vector4(UiTokens.SPACE_12, 2, UiTokens.SPACE_12, 2), UiTokens.RADIUS_CHIP))
+	# Abstaende (Korrektur 2): Abschnitte SPACE_16 (Abstand SPACE_8 plus Kopfrand SPACE_8), Zeilen und Kopf-zu-Inhalt SPACE_8.
+	var gap: int = UiTokens.SPACE_8 if enabled else 6
+	_selector.add_theme_constant_override("separation", gap)
+	for list: BoxContainer in [_job_cards, _side_cards, _running_box, _standing_box, _side_box]:
+		list.add_theme_constant_override("separation", gap)
+	(_heading.get_parent() as BoxContainer).add_theme_constant_override("separation", gap)
+	for section: Label in [_running_heading, _more_heading, _side_heading, _campaign_heading]:
+		if enabled:
+			var head_box := StyleBoxEmpty.new()
+			head_box.content_margin_top = UiTokens.SPACE_8
+			section.add_theme_stylebox_override("normal", head_box)
+		else:
+			section.remove_theme_stylebox_override("normal")
 	_summary.max_lines_visible = 2 if enabled else 3
 	_summary.add_theme_font_size_override("font_size", UiTokens.FONT_14 if enabled else UiTokens.FONT_16)
 	if enabled: _summary.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
@@ -496,7 +520,7 @@ func set_device_mode(enabled: bool) -> void:
 		_dossier.add_child(_footer_slot)
 		for side: String in ["margin_left", "margin_right"]:
 			_footer_slot.add_theme_constant_override(side, 0)
-		_detail_card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_12, UiTokens.SPACE_16, UiTokens.SPACE_12)))
+		_detail_card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_16, UiTokens.SPACE_16, UiTokens.SPACE_16)))
 		_details_expanded = true
 	else:
 		(_heading.get_parent() as Control).add_child(_footer_slot)
@@ -531,6 +555,7 @@ func _layout_device() -> void:
 		_jobs.visible = false
 		# Geraet (O6): die Karten entscheiden einzeln (die gerade gross offene steht nur oben in der Karte); ein Kasten ohne sichtbare Karte braucht keinen Platz.
 		_job_cards.visible = true
+		_snap_later()
 		_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		return
 	# Platz fuer die senkrechte Bildlaufleiste freihalten: sonst ist der Inhalt um ihre Breite zu breit und die Liste
@@ -724,11 +749,12 @@ func refresh() -> void:
 			place = "%s · %s" % [body_name, String(briefing.get("site_label", location.get("name", "—")))]
 		_set_fact("place", place)
 		var issuer_name: String = String(issuer.get("display_name", "")) if not issuer.is_empty() else (_side_faction_name(job, campaign) if bool(job.get("side", false)) else "—")
-		_set_fact("issuer", issuer_name)
+		var issuer_text: String = "Auftraggeber: " + issuer_name if issuer_name != "—" else ""
+		if _issuer_label.text != issuer_text: _issuer_label.text = issuer_text
 		_fill_fuel_fact(location_id, travel)
 		# Kurztext unter dem Titel (E1b): hat der Auftrag nur den Platzhalter-Satz, stehen die Ziele (max. 2 Zeilen, gedaempft).
 		if not _summary.visible and not Array(briefing.get("objectives", [])).is_empty():
-			_summary.text = " · ".join(PackedStringArray(briefing.get("objectives", [])))
+			_summary.text = ", ".join(PackedStringArray(briefing.get("objectives", []))) + "."
 			_summary.tooltip_text = _summary.text
 			_summary.visible = true
 	var objectives:PackedStringArray=PackedStringArray()
@@ -816,7 +842,7 @@ func _apply_device_card(job: Dictionary, standing_open: bool, taken: bool, entry
 	_summary.visible = _summary.visible and not (standing_open and not reason.is_empty())
 	if _reason_label.text != reason: _reason_label.text = reason
 	_reason_label.visible = not reason.is_empty()
-	(_fact_columns["issuer"] as Control).visible = not standing_open
+	_issuer_label.visible = not standing_open and not _issuer_label.text.is_empty()
 	if standing_open: (_fact_columns["fuel"] as Control).visible = false
 	_detail_ring.visible = not deadline.is_empty()
 	if not deadline.is_empty():
@@ -974,6 +1000,10 @@ func _refresh_standing_orders(entries: Array) -> void:
 		if entry_index == rest_start:
 			var heading: Label = _section_label("DAUERAUFTRÄGE") if _device_mode else Label.new()
 			heading.name = "StandingOrdersHeading"
+			if _device_mode:
+				var head_box := StyleBoxEmpty.new()
+				head_box.content_margin_top = UiTokens.SPACE_8
+				heading.add_theme_stylebox_override("normal", head_box)
 			if not _device_mode:
 				heading.text = "Daueraufträge"
 				heading.add_theme_font_size_override("font_size", 16)
@@ -1043,6 +1073,11 @@ func _build_card_row(line: Button) -> void:
 	action.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	action.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 	action.visible = false
+	# Innenabstand SPACE_12 links und rechts, Hoehe H_COMPACT (Entwurf).
+	var action_pad := Vector4(UiTokens.SPACE_12, 0, UiTokens.SPACE_12, 0)
+	action.add_theme_stylebox_override("normal", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, action_pad))
+	action.add_theme_stylebox_override("hover", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_3, UiTokens.TEXT_DISABLED, 1, action_pad))
+	action.add_theme_stylebox_override("pressed", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_3, UiTokens.TEXT_DISABLED, 1, action_pad))
 	action.pressed.connect(func() -> void: _request("standing_abandon", {"order_id": String(line.get_meta("order_id", ""))}))
 	row.add_child(action)
 	var price := Label.new()
@@ -1091,6 +1126,11 @@ func _set_row(line: Button, spec: Dictionary) -> void:
 	if has_action:
 		action.text = String(spec.action)
 		action.tooltip_text = String(spec.action)
+		# SPACE_12 Abstand zwischen Text und Rand, H_COMPACT hoch, rechts mittig.
+		var action_font: Font = action.get_theme_font("font")
+		var text_width: float = action_font.get_string_size(action.text, HORIZONTAL_ALIGNMENT_LEFT, -1, action.get_theme_font_size("font_size")).x
+		var action_width: float = ceilf(text_width) + float(UiTokens.SPACE_12 * 2) + 4.0
+		if not is_equal_approx(action.custom_minimum_size.x, action_width): action.custom_minimum_size.x = action_width
 	# Alle Zeilen gleich hoch (zwei Zeilen): der Sperrgrund steht in der Unterzeile ("Gesperrt. Braucht: ...").
 	if not is_equal_approx(line.custom_minimum_size.y, float(ROW_HEIGHT)): line.custom_minimum_size.y = float(ROW_HEIGHT)
 	# Gesperrt: gestrichelter Rand (statt des durchgezogenen), gedaempfter Text.
@@ -1115,8 +1155,15 @@ func _fill_standing_row(line: Button, entry: Dictionary) -> void:
 	var status: String = String(entry.get("status", ""))
 	var locked: bool = status in ["locked", "unavailable"]
 	var message: String = String(entry.get("message", ""))
+	var sub: String = message
+	if String(entry.get("kind", "")) == "bounty":
+		# Kopfgeld: kurzer Titel und Zustandszeile statt des ganzen Satzes (der steht im Tooltip).
+		var colon: int = title.find(": ")
+		if colon > 0: title = title.substr(0, colon)
+		price = "%d Cr je Gegner" % int(entry.get("pay_per_unit", 0))
+		sub = "Läuft · %d Cr je Gegner" % int(entry.get("pay_per_unit", 0)) if status == "active" else _first_sentence(message)
 	line.set_meta("order_id", String(entry.get("id", "")))
-	_set_row(line, {"title": title, "sub": _locked_sub(message) if locked else message, "reason": "", "price": price, "locked": locked,
+	_set_row(line, {"title": title, "sub": _locked_sub(message) if locked else sub, "reason": "", "price": price, "locked": locked,
 		"action": "Abgeben" if status == "active" and String(entry.get("kind", "")) == "bounty" else "", "tooltip": title + "\n" + _standing_message(entry)})
 
 
@@ -1248,6 +1295,53 @@ func _arrange_device_lists(jobs: Dictionary) -> void:
 			running_shown += 1
 	_running_box.visible = running_shown > 0
 	_more_heading.visible = other_shown > 0
+
+
+func _snap_later() -> void:
+	if _snap_pending: return
+	_snap_pending = true
+	_snap_list_height.call_deferred()
+
+
+## Liste endet an einer Zeilengrenze (Korrektur 2): die sichtbare Listenhoehe wird auf den letzten ganz passenden Eintrag (Zeile oder
+## Abschnittskopf) gerundet, der Rest des Geraets bleibt unten als Innenabstand. Passt alles, entfaellt das Runden (kein Rollbalken).
+func _snap_list_height() -> void:
+	_snap_pending = false
+	if not _device_mode or _scroll == null or _content == null or not is_inside_tree():
+		return
+	var layout: BoxContainer = _scroll.get_parent() as BoxContainer
+	var used: float = 0.0
+	var shown: int = 0
+	for child: Node in layout.get_children():
+		var control: Control = child as Control
+		if control == null or not control.visible: continue
+		shown += 1
+		if control != _scroll: used += control.get_combined_minimum_size().y
+	# Gesamthoehe: die vom Rahmen vorgegebene Hoehe (nicht die aktuelle Groesse, die waechst mit einem zu hohen Listenwert mit).
+	var outer: float = custom_minimum_size.y if custom_minimum_size.y > 0.0 else size.y
+	var box: StyleBox = get_theme_stylebox("panel")
+	var inner: float = outer - (box.get_margin(SIDE_TOP) + box.get_margin(SIDE_BOTTOM) if box != null else 0.0)
+	var avail: float = inner - used - float(layout.get_theme_constant("separation")) * float(maxi(shown - 1, 0))
+	var content_height: float = _content.get_combined_minimum_size().y + (_device.get_theme_stylebox("panel").get_margin(SIDE_BOTTOM))
+	var target: float = 0.0
+	if content_height > avail and avail > 0.0:
+		var origin: float = _content.get_global_rect().position.y
+		var best: float = 0.0
+		for section: Control in [_running_box, _job_cards, _side_box, _side_cards, _standing_box, _more_heading]:
+			if not section.is_visible_in_tree(): continue
+			var items: Array = section.get_children() if section in [_running_box, _job_cards, _side_cards, _standing_box, _side_box] else [section]
+			for item: Variant in items:
+				var control: Control = item as Control
+				if control == null or not control.is_visible_in_tree(): continue
+				var bottom: float = control.get_global_rect().end.y - origin
+				if bottom <= avail + 0.5 and bottom > best: best = bottom
+		target = best if best > 0.0 else avail
+	if target > 0.0:
+		_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		if not is_equal_approx(_scroll.custom_minimum_size.y, target): _scroll.custom_minimum_size.y = target
+	else:
+		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		if not is_zero_approx(_scroll.custom_minimum_size.y): _scroll.custom_minimum_size.y = 0.0
 
 
 func _on_detail_card_input(event: InputEvent) -> void:
