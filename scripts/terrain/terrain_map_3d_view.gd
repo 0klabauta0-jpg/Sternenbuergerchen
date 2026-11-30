@@ -1836,6 +1836,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		_order_dynamic_visual_signature = ""
 		_fire_sector_los_cache.clear()
 		_fire_sector_los_cache_signature = ""
+	_prof_step_usec = Time.get_ticks_usec()
 	_read_map_transform()
 	_configure_arid_pebble_exclusions()
 	_homebase_rock_heights.clear()
@@ -1852,6 +1853,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		for formation: Dictionary in rules.formations():
 			_homebase_rock_heights[formation.center] = rules.visual_height_at(formation.center)
 			for side: Vector2i in formation.sides: _homebase_rock_heights[side] = rules.visual_height_at(side)
+	_prof_step("render_head_usec")
 	_ensure_nodes()
 	if initial_focus is Vector2:
 		_focus_grid_position = _world_to_grid_float(initial_focus)
@@ -1865,10 +1867,14 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		var q_axis := _grid_to_3d_position(Vector2(1,0),0)
 		var r_axis := _grid_to_3d_position(Vector2(0,1),0)
 		_frontier_art_profile.configure_surface_blend(Array(_terrain_map_data.call("get_tiles")),Vector2(q_axis.x,q_axis.z),Vector2(r_axis.x,r_axis.z))
+	_prof_step("render_surface_blend_usec")
 	_sync_authored_visual_layout()
+	_prof_step("render_authored_layout_usec")
 	_sync_place_reference_dressing()
+	_prof_step("render_place_dressing_usec")
 	_configure_visual_deck_lift(_collect_raised_pad_specs())
 	_index_authored_rock_surfaces()
+	_prof_step("render_deck_lift_usec")
 	_clear_children(_map_root)
 	_hex_grid_parents.clear()
 	_hex_grid_dirty_chunks.clear()
@@ -2006,8 +2012,11 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	var detail_bounds: Array = Array(_terrain_map_data.get_place_presentation().get("cliff_detail_bounds", []))
 	if detail_bounds.size() == 4:
 		_cliff_detail_bounds = Rect2(float(detail_bounds[0]), float(detail_bounds[1]), float(detail_bounds[2]) - float(detail_bounds[0]), float(detail_bounds[3]) - float(detail_bounds[1]))
+	_prof_step_usec = Time.get_ticks_usec()
 	_rebuild_render_tile_index(tiles)
+	_prof_step("render_tile_index_usec")
 	_sync_built_road_deck(tiles)
+	_prof_step("render_road_deck_usec")
 	if _uses_hex_grid() and _regional_height_step > 0.0 and not is_instance_valid(_authored_visual_layout_root):
 		_visual_streaming_active = true
 		for tile in tiles:
@@ -2015,12 +2024,15 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			if not _regional_tiles_by_chunk.has(chunk):
 				_regional_tiles_by_chunk[chunk] = []
 			_regional_tiles_by_chunk[chunk].append(tile)
+		_prof_step("render_chunk_partition_usec")
 		var prof_t0 := Time.get_ticks_usec()
 		_configure_landscape(tiles)
 		_load_profile_add("configure_landscape_usec", Time.get_ticks_usec() - prof_t0)
+		_prof_step_usec = Time.get_ticks_usec()
 		if _terrain_resource_cache != null and not _begin_terrain_resource_context(tiles):
 			_is_rendering_map = false
 			return
+		_prof_step("resource_context_usec")
 		if _terrain_resource_prefill_only:
 			_terrain_resource_prefill_queue = _regional_tiles_by_chunk.keys()
 			_terrain_resource_memory_before = int(Performance.get_monitor(Performance.MEMORY_STATIC))
@@ -5453,6 +5465,16 @@ const KULISSE_SHARE_CHUNK_USEC := 3000
 
 func _load_profile_add(key: String, value: int) -> void:
 	_load_profile[key] = int(_load_profile.get(key, 0)) + value
+
+
+## Reviewfix P1 (30.11.): Teilzeiten von render_map fuer das Ladeprofil (nur Zahlen; aendert nichts am Ablauf).
+var _prof_step_usec := 0
+
+
+func _prof_step(key: String) -> void:
+	var now := Time.get_ticks_usec()
+	_load_profile_add(key, now - _prof_step_usec)
+	_prof_step_usec = now
 
 
 func get_load_profile() -> Dictionary:
