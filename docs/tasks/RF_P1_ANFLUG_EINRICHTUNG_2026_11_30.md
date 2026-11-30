@@ -78,7 +78,7 @@ Weitere Läufe nachher (gleiche Probe): 16:20 Max 463 / 128 / 120 ms, Gesamt 13 
 ## Pflichtnachweis Zustandsbesitz
 | Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlässt den Missionscontroller? | Verbleibender Zugriff | Nachweis |
 |---|---|---|---|---|---|
-| P1 (Commit siehe unten) | Anflug → versteckte Vorbereitungsansicht → Ressourcen-Zwischenspeicher der Karte (reine Darstellungsressourcen, kein Gameplay-Zustand) | `TerrainMap3DView` (Vorbereitungsmodus) → unverändert `TerrainMap3DView`; Anflugeintrag in `MetaLayerFlow` besitzt weiterhin Vorbereiter, Karte und Identität | keiner – der Fix betrifft Geländeansicht/Anflugvorbereitung | `MetaLayerFlow` pollt den Vorbereitungsstand und übergibt Karte und Zwischenspeicher wie bisher an die Mission | `rf_p1_anflug_einrichtung_verifier` (Eingabe während Einrichtung, Abbruch, erneuter Anflug, Erstsortie, Übernahme) |
+| P1 `24d8c3cfe` (Messpunkte `9565dfa4d`) | Anflug → versteckte Vorbereitungsansicht → Ressourcen-Zwischenspeicher der Karte (reine Darstellungsressourcen, kein Gameplay-Zustand) | `TerrainMap3DView` (Vorbereitungsmodus) → unverändert `TerrainMap3DView`; Anflugeintrag in `MetaLayerFlow` besitzt weiterhin Vorbereiter, Karte und Identität | keiner – der Fix betrifft Geländeansicht/Anflugvorbereitung | `MetaLayerFlow` pollt den Vorbereitungsstand und übergibt Karte und Zwischenspeicher wie bisher an die Mission | `rf_p1_anflug_einrichtung_verifier` (Eingabe während Einrichtung, Abbruch, erneuter Anflug, Erstsortie, Übernahme) |
 
 ## Endstand (Prüferlauf 18:54, P1-Stand vor dem Commit)
 - `rf_p1_anflug_einrichtung_verifier.gd`: **`RF_P1_EINRICHTUNG passed=24 failed=0`**.
