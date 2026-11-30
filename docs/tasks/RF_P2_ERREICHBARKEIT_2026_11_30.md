@@ -57,7 +57,7 @@ begehbaren Bodens, A4) **synchron im Befehlstick und vor dem Navigationsbudget**
 ## Pflichtnachweis Zustandsbesitz
 | Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlaesst den Missionscontroller? | Verbleibender Zugriff | Nachweis |
 |---|---|---|---|---|---|
-| P2 Erreichbarkeitstabelle (Commits siehe unten) | Gegnerbefehl mit Ziel auf unerreichbarer Insel: Entscheidung "unerreichbar" aus Komponententabelle des Bodens (abgeleitete Navigationsdaten, keine Gameplay-Wahrheit) | statischer Ein-Eintrag-Cache in `TerrainConnectivity` → Meta an der konkreten `TerrainRegistry` (Ort); Gueltigkeit an neue Registry-Revision `get_navigation_open_revision` | keiner – der Fix betrifft Terrain-Konnektivitaet | `mission_tactical_sandbox_controller.gd` ruft weiter synchron `for_registry` (Signatur unveraendert) | `connectivity_cold_tick_probe.gd`: Zwei Orte, Kalt, Deckung, Verbindung offen/zu, Entladen |
+| P2 Erreichbarkeitstabelle (`846331290`, `ed97cffa4`, `b94761050`) | Gegnerbefehl mit Ziel auf unerreichbarer Insel: Entscheidung "unerreichbar" aus Komponententabelle des Bodens (abgeleitete Navigationsdaten, keine Gameplay-Wahrheit) | statischer Ein-Eintrag-Cache in `TerrainConnectivity` → Meta an der konkreten `TerrainRegistry` (Ort); Gueltigkeit an neue Registry-Revision `get_navigation_open_revision` | keiner – der Fix betrifft Terrain-Konnektivitaet | `mission_tactical_sandbox_controller.gd` ruft weiter synchron `for_registry` (Signatur unveraendert) | `connectivity_cold_tick_probe.gd`: Zwei Orte, Kalt, Deckung, Verbindung offen/zu, Entladen |
 
 ## Lokale Pruefung (Godot 4.6.2 headless, isoliertes Profil, serielle Sperre)
 Szenario: `res://maps/satellite_crash_site.json` (131.072 Felder), echte `SimulationRoot` + `TerrainRegistry` + Sechseck-Bewegungslaufzeit je Ort, nach
@@ -92,7 +92,9 @@ Regression (Nachher, gleicher Stand):
 | `air_defense_massif_route_verifier` | `MASSIF_ROUTE passed=76 failed=0` |
 | `native_navigation_main_verifier` | `NATIVE_NAVIGATION_MAIN 668/0` |
 | `native_navigation_runtime_verifier` | `NATIVE_NAVIGATION_RUNTIME 172/0` |
-| `frontier_hex_movement_verifier`, `hex_door_guard_verifier`, `native_navigation_load_verifier` | siehe unten (Ergaenzung) |
+| `frontier_hex_movement_verifier` | JSON-Zeile mit `passed:25`, `failed:0` |
+| `hex_door_guard_verifier` | `RESULTS: 63 passed, 0 failed` / `HEX_DOOR_GUARD_PASS` |
+| `native_navigation_load_verifier` | `NATIVE_NAVIGATION_LOAD 24/0` |
 
 ## Risiken / offene Punkte
 - **Nicht in meinem Zustaendigkeitsbereich, aber im Messlauf sichtbar (C4b):** Jede Registry-Aenderung (auch reine Deckung/Sicht oder Tor zu) macht
