@@ -1502,6 +1502,8 @@ func _process(delta: float) -> void:
 		_update_landscape_command_grid(delta)
 		_update_kulisse()
 		_landscape_start_overview_job()
+		if not _landscape_overview_built and _regional_overview_requested():
+			_landscape_overview_pump()
 	var prof_t2 := Time.get_ticks_usec()
 	_load_profile_add("frame_chunks_usec", prof_t1 - prof_t0)
 	_load_profile_add("frame_kulisse_usec", prof_t2 - prof_t1)
@@ -1970,6 +1972,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_regional_retained_chunks.clear()
 	_regional_chunk_build_count = 0
 	_regional_overview_root = null
+	_landscape_overview_built = false
 	_landscape_discard_all_prep()
 	_landscape_active = false
 	_landscape_field = null
@@ -4844,13 +4847,18 @@ func _set_regional_overview(enabled: bool) -> bool:
 		return enabled
 	if enabled:
 		_set_regional_loading_visible(false)
+	if enabled and _landscape_active and not _landscape_overview_built:
+		# Reviewfix P3: Uebersicht noch nicht fertig. Rechnung anstossen bzw. abfragen und Netze zeitlich begrenzt uebernehmen
+		# (_landscape_overview_pump, auch je Bild aus _process); bis dahin bleibt der gueltige Ausschnitt sichtbar und es werden keine
+		# Stuecke fuer den grossen Zoom angefordert.
+		_landscape_overview_pump()
+		if not _landscape_overview_built:
+			return true
 	if enabled and not is_instance_valid(_regional_overview_root):
 		_regional_overview_root = Node3D.new()
 		_regional_overview_root.name = "RegionalTerrainOverview"
 		_map_root.add_child(_regional_overview_root)
-	if enabled and _landscape_active and _regional_overview_root.get_child_count() == 0:
-		_build_landscape_overview(_regional_overview_root)
-	elif enabled and _regional_overview_root.get_child_count() == 0:
+	if enabled and not _landscape_active and _regional_overview_root.get_child_count() == 0:
 		var cell_size := _get_3d_cell_size()
 		var height_step := _get_3d_height_step()
 		var batches = HEX_GROUND_BATCH_SCRIPT.new()
@@ -5530,7 +5538,7 @@ func _landscape_start_overview_job() -> void:
 	# Mit Nebel des Krieges gibt es keine Uebersicht (_regional_overview_requested): dann nichts vorrechnen.
 	if _is_fog_of_war_visual_filter_active():
 		return
-	if is_instance_valid(_regional_overview_root) and _regional_overview_root.get_child_count() > 0:
+	if _landscape_overview_built:
 		return
 	if is_instance_valid(_kulisse_root) and not bool(_kulisse_stats.get("nodes_built", false)):
 		return
@@ -5705,32 +5713,75 @@ func _update_landscape_lod() -> void:
 
 
 ## Uebersicht (ab REGIONAL_OVERVIEW_MIN_SIZE) aus dem Landschafts-Netz: 2 Punkte je Feld, flache Stuecke 1.
-func _build_landscape_overview(root: Node3D) -> void:
-	var field = _landscape_height_field()
-	if field == null:
+## Reviewfix P3 (30.11.2026): Uebersicht ohne blockierendes Warten. Die Rechnung laeuft im Pool (meist schon im Hintergrund
+## gestartet, _landscape_start_overview_job); hier wird nur abgefragt, ob sie fertig ist, und die Netze werden je Bild hoechstens
+## OVERVIEW_ADOPT_BUDGET_USEC lang in einen verborgenen Knoten uebernommen (gleiche Reihenfolge, Namen und Daten wie vorher
+## overview_finish). Erst wenn alle Netze da sind, schaltet _set_regional_overview um.
+const OVERVIEW_ADOPT_BUDGET_USEC := 4000
+var _landscape_overview_built := false
+
+
+func _landscape_overview_pump() -> void:
+	if _landscape_overview_built:
 		return
-	# Ladezeit 29.11.: meist schon im Hintergrund gerechnet (_landscape_start_overview_job), sonst jetzt auf allen Kernen.
+	var field = _landscape_height_field()
+	if field == null or _map_root == null:
+		return
 	var job: Dictionary = _landscape_overview_job
-	_landscape_overview_job = {}
 	if job.is_empty() or job.get("field") != field:
 		if not job.is_empty():
 			_landscape_overview_stale.append(job)
 		job = LANDSCAPE_MESH_SCRIPT.overview_begin(field, _regional_tiles_by_chunk.keys(), 4, true, true)
+		job["field"] = field
+		_landscape_overview_job = job
+		_load_profile_add("overview_foreground_started", 1)
+	if not LANDSCAPE_MESH_SCRIPT.overview_ready(job):
+		return
+	# Hoechstens ein Uebernahme-Budget je Bild (Aufruf aus _process und aus der Zoom-Umschaltung).
+	if int(job.get("adopt_frame", -1)) == Engine.get_process_frames():
+		return
+	job["adopt_frame"] = Engine.get_process_frames()
+	LANDSCAPE_MESH_SCRIPT.overview_wait(job) # fertig: kein Warten, gibt die Aufgabe frei
+	if not is_instance_valid(_regional_overview_root):
+		_regional_overview_root = Node3D.new()
+		_regional_overview_root.name = "RegionalTerrainOverview"
+		_regional_overview_root.visible = false
+		_map_root.add_child(_regional_overview_root)
 	var prof_t0 := Time.get_ticks_usec()
-	LANDSCAPE_MESH_SCRIPT.overview_wait(job)
-	_load_profile_add("overview_wait_usec", Time.get_ticks_usec() - prof_t0)
-	var result: Dictionary = LANDSCAPE_MESH_SCRIPT.overview_finish(job, _landscape_material())
-	_load_profile_add("overview_finish_usec", Time.get_ticks_usec() - prof_t0)
-	var index := 0
-	for mesh: ArrayMesh in result["meshes"]:
+	var slots: Array = job["slots"]
+	var next := int(job.get("adopt_next", 0))
+	var made := int(job.get("adopt_meshes", 0))
+	var triangles := int(job.get("adopt_triangles", 0))
+	var material := _landscape_material()
+	while next < slots.size():
+		var data: Dictionary = slots[next]["data"]
+		next += 1
+		var indices: PackedInt32Array = data["indices"]
+		if indices.is_empty():
+			continue
 		var instance := MeshInstance3D.new()
-		instance.name = "LandscapeOverview_%03d" % index
-		instance.mesh = mesh
-		root.add_child(instance)
-		index += 1
-	_landscape_stats["overview_usec"] = int(result["usec"])
-	_landscape_stats["overview_triangles"] = int(result["triangles"])
-	_landscape_stats["overview_meshes"] = index
+		instance.name = "LandscapeOverview_%03d" % made
+		instance.mesh = LANDSCAPE_MESH_SCRIPT.arrays_to_mesh(data, material)
+		_regional_overview_root.add_child(instance)
+		made += 1
+		triangles += indices.size() / 3
+		if Time.get_ticks_usec() - prof_t0 >= OVERVIEW_ADOPT_BUDGET_USEC:
+			break
+	job["adopt_next"] = next
+	job["adopt_meshes"] = made
+	job["adopt_triangles"] = triangles
+	var spent := Time.get_ticks_usec() - prof_t0
+	_load_profile_add("overview_adopt_usec", spent)
+	_load_profile_add("overview_adopt_frames", 1)
+	_load_profile["overview_adopt_max_usec"] = maxi(int(_load_profile.get("overview_adopt_max_usec", 0)), spent)
+	if next < slots.size():
+		return
+	_landscape_overview_job = {}
+	_landscape_overview_built = true
+	_landscape_stats["overview_usec"] = Time.get_ticks_usec() - int(job["started"])
+	_landscape_stats["overview_triangles"] = triangles
+	_landscape_stats["overview_meshes"] = made
+	_queue_visual_streaming_refresh_if_needed()
 
 
 func get_landscape_debug_snapshot() -> Dictionary:
