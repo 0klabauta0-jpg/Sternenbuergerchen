@@ -3,6 +3,7 @@ extends RefCounted
 const THEME = preload("res://scripts/ui/tactical_ui_theme.gd")
 const LAYOUT = preload("res://scripts/meta/drop_light_layout_contract.gd")
 const SHIPS = preload("res://scripts/terrain/frontier_ship_visuals.gd")
+const SHELL_STYLE = preload("res://scripts/ui/shell/ui_shell_style.gd")
 const PANEL_PATH := "../TacticalUI/MissionDropshipPanel"
 const FULL_PATH := "../TacticalUI/A5DropshipDetailsPopup/Contents/Scroll/A5DropshipFullPanel"
 
@@ -328,7 +329,8 @@ static func _apply_readable_geometry(panel: VBoxContainer, rect: Rect2i, metrics
 	panel.set_meta("native_a5_readable_metrics", signature)
 	var tier: int = 2 if font_size >= 18 else (1 if font_size >= 16 else 0)
 	var card := panel.get_node("CompactCard") as PanelContainer
-	card.add_theme_stylebox_override("panel", THEME.build_flat_stylebox(THEME.COLOR_PANEL, THEME.COLOR_ACCENT.darkened(0.38), 6, 2, Vector4(8, 6, 8, 6)))
+	# O5d: Schiffskarte wie die Schiffskarten der Basis (UiShellSide): Tafel SURFACE_1 mit Rand LINE und leichtem Schatten.
+	card.add_theme_stylebox_override("panel", SHELL_STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(8, 6, 8, 6)))
 	var image := card.get_node("Contents/Header/ShipTexture") as TextureRect
 	image.custom_minimum_size = [Vector2(84, 48), Vector2(96, 56), Vector2(112, 64)][tier]
 	var details := card.get_node("Contents/Header/DetailsButton") as Button

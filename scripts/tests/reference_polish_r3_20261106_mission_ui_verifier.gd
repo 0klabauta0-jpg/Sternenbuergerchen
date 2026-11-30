@@ -64,7 +64,9 @@ func _run() -> void:
 			_check(button.get_instance_id() == identities[name] and button.get_signal_connection_list("pressed") == callbacks[name], "%s %s preserves original node and callback" % [viewport_size, name])
 			_check(button.size.x <= float(metrics.action_edge) + 0.5 and button.size.y <= float(metrics.action_edge) + 0.5, "%s %s stays inside its square slot" % [viewport_size, name])
 			if NEW_IDS.has(name):
-				_check(button.icon == ICONS.get_icon(NEW_IDS[name]), "%s %s uses the explicit native glyph owner" % [viewport_size, name])
+				# O5d/O10 (30.11.2026): Kacheln tragen die einfarbigen Strichzeichen des Rahmens (UiShellIcons, Satz HUD.STROKE_ICON_IDS)
+				# statt der alten Bildzeichen; geprüft wird weiter, dass das Zeichen aus der festen Quelle kommt.
+				_check(button.icon == UiShellIcons.get_icon(String(HUD.STROKE_ICON_IDS.get(name, ""))), "%s %s uses the explicit stroke glyph owner" % [viewport_size, name])
 		var team := scene.get_node(BASE + "FireteamPanel") as Control
 		var title := team.get_node("A5TeamIdentity") as Label
 		_check(bool(team.get_meta("native_a5_quiet_frame", false)), "%s uses the quiet native frame without a short legacy header divider" % viewport_size)

@@ -24,6 +24,14 @@ const IDENTITY_SOURCES := IDENTITY + "/MissionIdentityMargin/MissionIdentityVBox
 const STRATEGIC := BASE + "StrategicPanel"
 const STRATEGIC_SOURCES := STRATEGIC + "/StrategicMargin/StrategicScroll/StrategicVBox/"
 const EVACUATION_SOURCE := STRATEGIC_SOURCES + "StrategicActionRow/MissionEvacuationButton"
+# O5d/O10 (30.11.2026): Rahmen, Kachelstil wie im Band der Basis, Strichzeichen, Tastenkappen, Auswahl mit Eckwinkeln.
+const STYLE := preload("res://scripts/ui/shell/ui_shell_style.gd")
+const SHELL_ICONS := preload("res://scripts/ui/shell/ui_shell_icons.gd")
+const SHELL_HUD := preload("res://scripts/ui/mission_shell_hud.gd")
+const STROKE_ICON_IDS := {"MoveButton": "bewegen", "TakeButton": "nehmen", "HoldButton": "halten", "FlankButton": "flanke", "GoCommandMatrixButton": "plan", "TargetButton": "ziel", "ClearTargetButton": "leeren", "DeleteOrderButton": "loeschen", "SortCommandMatrixButton": "ordnen"}
+## Kachel -> Eingabe-Aktion (project.godot). Ziel und Leeren haben keine Taste und darum keine Kappe.
+const KEY_ACTIONS := {"MoveButton": "tactical_issue_move", "TakeButton": "tactical_issue_take", "HoldButton": "tactical_issue_defend", "FlankButton": "tactical_issue_flank", "GoCommandMatrixButton": "tactical_execute_orders", "DeleteOrderButton": "tactical_delete_order", "SortCommandMatrixButton": "tactical_sort_fireteam"}
+const KEY_WORDS := {"Delete": "Entf", "Escape": "Esc", "Space": "Leer", "Enter": "Enter", "Tab": "Tab"}
 
 
 static func configure(controller: Node, state: Dictionary = {}) -> void:
@@ -38,6 +46,8 @@ static func configure(controller: Node, state: Dictionary = {}) -> void:
 	var grid := controller.get_node_or_null(GRID) as GridContainer
 	if layer == null or grid == null:
 		return
+	# O5d: Kopfzeile und Leiste des Einsatzes (einmal angelegt; setzt den Einzug für die Lagen unten).
+	SHELL_HUD.ensure(controller, layer)
 	var viewport_size := Vector2i(viewport.get_visible_rect().size)
 	var character_overlay := layer.get_node_or_null("CharacterOverlay") as Control
 	if character_overlay != null:
@@ -78,10 +88,9 @@ static func configure(controller: Node, state: Dictionary = {}) -> void:
 			band_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 			band_panel.focus_mode = Control.FOCUS_NONE
 			band_panel.theme = THEME.get_theme()
-			var style: StyleBoxFlat = THEME.build_flat_stylebox(THEME.COLOR_PANEL, THEME.COLOR_ACCENT.darkened(0.55), 0, 1, Vector4.ZERO).duplicate()
-			style.border_width_left = 0
-			style.border_width_right = 0
-			style.border_width_bottom = 0
+			# O5d: Grund wie Band und Leiste der Basis (INK), oben eine Trennlinie LINE.
+			var style: StyleBoxFlat = STYLE.box(UiTokens.INK, UiTokens.LINE, 0, Vector4.ZERO, 0)
+			style.border_width_top = 1
 			band_panel.add_theme_stylebox_override("panel", style)
 			band_root.add_child(band_panel)
 			band_root.move_child(band_panel, 0)
@@ -223,7 +232,7 @@ static func _geometry_signature(controller: Node, grid: GridContainer, viewport_
 			context.append("%s:%s" % [child.name, child.text])
 	var craft := controller.get_node_or_null("../TacticalUI/MissionDropshipPanel") as Control
 	var transport := str(craft.get_global_rect()) if craft != null and craft.visible else "hidden"
-	return "playtest_a5_readable_left_v1|%s|%d|%s|%s" % [viewport_size, grid.get_child_count(), "|".join(context), transport]
+	return "playtest_a5_readable_left_v1|%s|%d|%s|%s|%s" % [viewport_size, grid.get_child_count(), "|".join(context), transport, LAYOUT.mission_shell_inset]
 
 
 static func _is_active_context_button(button: Button) -> bool:
@@ -292,14 +301,13 @@ static func _present_primary_action(button: Button, state: Dictionary) -> void:
 		selected = bool(state.get("delete_active", false))
 	elif name == "SortCommandMatrixButton":
 		selected = bool(state.get("sort_active", false))
-	var font_size: int = int(button.get_meta("native_a5_action_font", 12))
+	# Schrift mindestens FONT_14 in der Kachelgröße des Spiels (64, logisch immer 1920x1080). Die kleine 52er-Stufe des Vertrags
+	# (echte Bildhöhe unter 900, nur in Prüfern) behält ihre alte Größe, sonst passt „ausführen" nicht in das Quadrat.
+	var action_font: int = int(button.get_meta("native_a5_action_font", 12))
+	var font_size: int = maxi(UiTokens.FONT_14, action_font) if int(button.get_meta("native_a5_action_edge", 52)) >= 64 else action_font
 	if _button_style_dirty(button, selected, font_size):
-		THEME.style_action_tile(button, selected, name == "GoCommandMatrixButton")
-		if name == "GoCommandMatrixButton":
-			_style_execute_tile(button)
+		_style_tile(button, selected, name == "GoCommandMatrixButton", font_size)
 		button.self_modulate = Color.WHITE
-		button.add_theme_font_override("font", THEME.get_heading_font())
-		button.add_theme_font_size_override("font_size", font_size)
 		_remember_button_style(button, selected)
 	if button.text != LABELS[name]:
 		button.text = LABELS[name]
@@ -311,18 +319,22 @@ static func _present_primary_action(button: Button, state: Dictionary) -> void:
 		button.custom_minimum_size = native_size
 	if button.size != native_size:
 		button.size = native_size
-	if ICON_IDS.has(name):
-		var icon: Texture2D = ICONS.get_icon(ICON_IDS[name])
+	if STROKE_ICON_IDS.has(name):
+		# Einfarbige Strichzeichen (Assets/curated/ui_icons); vor dem ersten Import fällt es auf das alte Zeichen zurück.
+		var icon: Texture2D = SHELL_ICONS.get_icon(STROKE_ICON_IDS[name])
+		if icon == null and ICON_IDS.has(name):
+			icon = ICONS.get_icon(ICON_IDS[name])
 		if button.icon != icon:
 			button.icon = icon
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	button.expand_icon = true
-	var icon_width: int = maxi(12, roundi(edge * 0.22)) if name == "GoCommandMatrixButton" else maxi(22, roundi(edge * 0.43))
+	var icon_width: int = maxi(12, roundi(edge * 0.22)) if name == "GoCommandMatrixButton" else maxi(20, roundi(edge * 0.34))
 	if button.get_theme_constant("icon_max_width") != icon_width:
 		button.add_theme_constant_override("icon_max_width", icon_width)
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.clip_text = false
+	_ensure_key_cap(button)
 
 
 static func _present_fire_rule(button: Button, state: Dictionary) -> void:
@@ -343,10 +355,10 @@ static func _present_fire_rule(button: Button, state: Dictionary) -> void:
 static func _present_context_button(button: Button) -> void:
 	if not button.visible:
 		button.visible = true
-	if _button_style_dirty(button, false, 12):
+	if _button_style_dirty(button, false, UiTokens.FONT_14):
 		THEME.style_command_button(button, "accent")
 		button.self_modulate = Color.WHITE
-		button.add_theme_font_size_override("font_size", 12)
+		button.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 		_remember_button_style(button, false)
 
 
@@ -706,6 +718,7 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	_place(status,Rect2(params.position+Vector2(360,inset+66),Vector2(160,36)))
 	team.mouse_filter = Control.MOUSE_FILTER_STOP
 	THEME.style_card(team, true)
+	_style_team_card(team)
 	team.set_meta("native_a5_parameter_group_left", true)
 	team.set_meta("native_a5_parameter_group_band", true)
 
@@ -992,15 +1005,6 @@ static func _ensure_readout_icon(panel: Control, icon_id: String) -> TextureRect
 	return icon
 
 
-static func _style_execute_tile(button: Button) -> void:
-	# The condensed native face keeps the complete two-line label inside the
-	# compact square. Cached styles leave shared boxes and other buttons intact.
-	button.icon = null
-	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		var base := button.get_theme_stylebox(state) as StyleBoxFlat
-		button.add_theme_stylebox_override(state, THEME.build_flat_stylebox(base.bg_color, base.border_color, base.corner_radius_top_left, base.border_width_left, Vector4(2, 3, 2, 3)))
-
-
 static func _layout_team_readouts(controller: Node, _rect: Rect2) -> void:
 	var members := controller.get_node_or_null(BASE + "FireteamPanel/FireteamMargin/FireteamVBox/FireteamBodyRow/FireteamCardsScroll") as Control
 	if members != null:
@@ -1072,10 +1076,10 @@ static func _place_context_tool(controller: Node, name: String, rect: Rect2, int
 	button.visible = (not String(button.get_meta("mission_interaction_type", "")).is_empty()) if interaction else not button.disabled
 	if not button.visible:
 		return
-	if _button_style_dirty(button, false, 12):
+	if _button_style_dirty(button, false, UiTokens.FONT_14):
 		THEME.style_command_button(button)
 		button.self_modulate = Color.WHITE
-		button.add_theme_font_size_override("font_size", 12)
+		button.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 		_remember_button_style(button, false)
 	_place(button, rect)
 
@@ -1083,3 +1087,83 @@ static func _place_context_tool(controller: Node, name: String, rect: Rect2, int
 static func _set_text(label: Label, text: String) -> void:
 	if label.text != text:
 		label.text = text
+
+
+# ------------------------------------------------------------------ O5d / O10: Kacheln im Rahmenstil, Tastenkappen
+
+## Kachel wie im Band der Basis (UiShellBand): Grund SURFACE_1, Rand LINE; gewählt SURFACE_3 mit Rand AMBER;
+## „Plan ausführen" ist der eine amberfarbene Hauptknopf des Bildschirms (Schrift INK).
+static func _style_tile(button: Button, selected: bool, primary: bool, font_size: int) -> void:
+	# „Plan ausführen" trägt Zeichen und zwei Zeilen: schmalerer Innenrand wie bisher (2/3), damit alles im Quadrat bleibt.
+	var margin := Vector4(2, 3, 2, 3) if primary else Vector4(4, 4, 4, 4)
+	STYLE.style_button(button, UiTokens.SURFACE_1, UiTokens.LINE, margin)
+	var text_color: Color = UiTokens.TEXT
+	if primary:
+		button.add_theme_stylebox_override("normal", STYLE.box(UiTokens.AMBER, UiTokens.AMBER, 1, margin))
+		button.add_theme_stylebox_override("hover", STYLE.box(UiTokens.AMBER, UiTokens.TEXT, 1, margin))
+		text_color = UiTokens.INK
+	elif selected:
+		button.add_theme_stylebox_override("normal", STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, margin))
+		button.add_theme_stylebox_override("hover", STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, margin))
+	button.add_theme_stylebox_override("disabled", STYLE.box(UiTokens.SURFACE_1, UiTokens.SURFACE_2, 1, margin))
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+		button.add_theme_color_override(color_name, text_color)
+	button.add_theme_color_override("font_disabled_color", UiTokens.TEXT_DISABLED)
+	button.add_theme_color_override("icon_disabled_color", UiTokens.TEXT_DISABLED)
+	button.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+	button.add_theme_font_size_override("font_size", font_size)
+
+
+## Text der ersten Taste einer Eingabe-Aktion (InputMap), z. B. „1", „G", „Entf"; leer ohne Taste.
+static func key_text(action: String) -> String:
+	if action.is_empty() or not InputMap.has_action(StringName(action)):
+		return ""
+	for event in InputMap.action_get_events(StringName(action)):
+		var key := event as InputEventKey
+		if key == null:
+			continue
+		var code: Key = key.keycode if key.keycode != KEY_NONE else key.physical_keycode
+		if code == KEY_NONE:
+			continue
+		var text := OS.get_keycode_string(code)
+		return String(KEY_WORDS.get(text, text))
+	return ""
+
+
+## Kleine Kappe an der Kachel (FONT_14, Rand LINE), nur für Kacheln mit Taste. Fängt keine Klicks.
+static func _ensure_key_cap(button: Button) -> void:
+	var name := String(button.name)
+	var cap := button.get_node_or_null("A5KeyCap") as Label
+	var text: String = key_text(String(KEY_ACTIONS.get(name, "")))
+	if text.is_empty():
+		if cap != null:
+			cap.visible = false
+		return
+	if cap == null:
+		cap = STYLE.label(text, UiTokens.FONT_14, UiTokens.TEXT_MUTED, true)
+		cap.name = "A5KeyCap"
+		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		cap.add_theme_stylebox_override("normal", STYLE.box(UiTokens.INK, UiTokens.LINE, 1, Vector4(3, 0, 3, 0), UiTokens.RADIUS_CHIP))
+		cap.set_meta("ui_sets_gameplay_truth", false)
+		button.add_child(cap)
+	if cap.text != text:
+		cap.text = text
+	if not cap.visible:
+		cap.visible = true
+	var minimum := cap.get_combined_minimum_size()
+	var cap_size := Vector2(maxf(16.0, minimum.x), maxf(16.0, minimum.y))
+	var edge := float(button.get_meta("native_a5_action_edge", 52))
+	# Kappe sitzt halb auf der oberen Kante (wie ein Abzeichen), damit sie das Zeichen der Kachel nicht verdeckt.
+	var place := Vector2(edge - cap_size.x - 2.0, -6.0)
+	if cap.position != place or cap.size != cap_size:
+		cap.position = place
+		cap.size = cap_size
+
+
+## Gewählter Trupp (O5d): Karte im Rahmenstil (Tafel SURFACE_1, Rand LINE). Die amberfarbenen Eckwinkel setzt der
+## MissionShellHud nur, solange wirklich ein Trupp gewählt ist.
+static func _style_team_card(team: PanelContainer) -> void:
+	if not team.has_meta("o5d_card_style"):
+		team.set_meta("o5d_card_style", STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(8, 8, 8, 8)))
+	team.add_theme_stylebox_override("panel", team.get_meta("o5d_card_style"))

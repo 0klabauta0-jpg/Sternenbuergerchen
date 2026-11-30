@@ -7,7 +7,8 @@ extends "res://scripts/tests/campaign_first_sortie_player_path_probe.gd"
 ## Umgebungsvariable SB_UI_OUT = Zielordner der PNG (Vorgabe C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0).
 ## Umgebungsvariable SB_UI_PHASE = "menu_base" (nur Menue und Basis) | "o5b" (nur die drei Basis-Zustaende nach E1, Dateien
 ## o5b_e1a/o5b_e1b/o5b_angenommen_<breite>.png, ohne Hauptmenue) | "o6" (Smart Mobile mit den neuen Auftragskarten:
-## o6_offen/o6_angenommen/o6_laufend_<breite>.png, ohne Hauptmenue) | "all" (Vorgabe).
+## o6_offen/o6_angenommen/o6_laufend_<breite>.png, ohne Hauptmenue) | "o10" (Einsatz: Start, Landung, dann die Zustaende aus
+## _o10_shots, ohne Hauptmenue und Basisbilder) | "all" (Vorgabe).
 const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
 const DEFAULT_OUT := "C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0"
 const BAD_SHOTS_PREFIX := "UI_SHOT"
@@ -173,6 +174,75 @@ func _o11_shots() -> void:
 	for i in 20: await process_frame
 	await create_timer(1.5, true, false, true).timeout
 	await _shoot_named("o11_bericht")
+
+# ------------------------------------------------------------------ SB_UI_PHASE=o10 (Pakete O5d und O10, Einsatz)
+## Abgegrenzter Block, nur fuer diese Phase. Dateien o10_<zustand>_<breite>.png:
+## ohne_auswahl, trupp_gewaehlt (Band offen), befehl (Zielmarke und Weglinie), randpfeil (Kamera weg vom Trupp),
+## meldung_gefahr (je eine Meldung Info/Wichtig/Gefahr im Protokoll), verwundet (eine Person liegt, Verblutungsring).
+## Testaufbau nur hier: Meldungen werden ins vorhandene Protokoll gegeben, die Verwundung per apply_damage gesetzt und
+## die Liegezeit im Treiber auf 150 s zurueckgestellt (sonst waere der Ring voll und nichts zu sehen).
+func _o10_shots() -> void:
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	var view: Node = mission.get_node("Primary3DView")
+	await create_timer(1.0, true, false, true).timeout
+	controller.call("_set_selected_fireteams", PackedStringArray(), false)
+	for i in 20: await process_frame
+	await _shoot_named("o10_ohne_auswahl")
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	for i in 20: await process_frame
+	await _shoot_named("o10_trupp_gewaehlt")
+	var anchor: Node2D = controller.call("_get_selection_anchor_for_fireteam", _team_id) as Node2D
+	if anchor != null:
+		var ordered: bool = bool(controller.call("issue_right_click_command_for_test", anchor.global_position + Vector2(320.0, 96.0), "move"))
+		print("UI_O10_ORDER ", ordered)
+		for i in 20: await process_frame
+		var shell: Node = mission.find_child("MissionShellHud", true, false)
+		if shell != null: print("UI_O10_PATH ", var_to_str(shell.call("situation_snapshot")).replace("\n", " "), " anchor=", anchor.global_position)
+		await _shoot_named("o10_befehl")
+		view.call("focus_world_position", anchor.global_position + Vector2(-1800.0, -900.0))
+		for i in 20: await process_frame
+		if shell != null: print("UI_O10_ARROWS ", var_to_str(shell.call("situation_snapshot")).replace("\n", " "))
+		await _shoot_named("o10_randpfeil")
+		view.call("focus_world_position", anchor.global_position)
+		for i in 10: await process_frame
+	else:
+		_missing_shot("o10 befehl", "kein Anker fuer den Trupp")
+	var log_model: Object = controller.get("_tactical_event_log")
+	if log_model == null:
+		controller.call("_ensure_tactical_event_log")
+		log_model = controller.get("_tactical_event_log")
+	if log_model != null:
+		var now := Time.get_ticks_msec()
+		var events: Array = [
+			{"event_id": "o10_info", "event_type": "phase_completed", "priority": 50, "short_text": "Abschnitt erreicht", "fireteam_id": _team_id, "created_msec": now},
+			{"event_id": "o10_wichtig", "event_type": "needs_orders", "priority": 80, "short_text": "Trupp wartet auf Befehle", "fireteam_id": _team_id, "created_msec": now + 1},
+			{"event_id": "o10_gefahr", "event_type": "contact_report", "priority": 100, "short_text": "Feindkontakt Nordost · unter Beschuss", "fireteam_id": _team_id, "created_msec": now + 2},
+		]
+		log_model.call("ingest_events", events)
+		controller.call("_update_ui")
+		for i in 20: await process_frame
+		await _shoot_named("o10_meldung_gefahr")
+	else:
+		_missing_shot("o10 meldung", "kein Protokoll")
+	var driver: Node = controller.call("_get_combat_loop_driver")
+	var wounded: Node = null
+	for unit in Array(controller.call("_get_fireteam_units", _team_id, true)):
+		if unit != null and unit.has_method("apply_damage"):
+			wounded = unit
+	if wounded != null and driver != null:
+		var unit_id := String(wounded.call("get_unit_id"))
+		wounded.call("apply_damage", int(wounded.call("get_health")) + 5, {})
+		for i in 30: await process_frame
+		var starts: Dictionary = driver.get("_down_state_started_tick_by_unit_id")
+		if starts != null and starts.has(unit_id):
+			starts[unit_id] = int(driver.call("get_game_tick")) - 150 * 60
+		print("UI_O10_WOUNDED ", unit_id, " state=", wounded.call("get_vital_state"), " down_s=", driver.call("get_unit_down_seconds", unit_id))
+		controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+		for i in 20: await process_frame
+		await _shoot_named("o10_verwundet")
+	else:
+		_missing_shot("o10 verwundet", "keine Einheit oder kein Treiber")
 
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
@@ -343,7 +413,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase != "o5b" and phase != "o6" and phase != "o11": await _menu_shots()
+	if phase != "o5b" and phase != "o6" and phase != "o11" and phase != "o10": await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -371,13 +441,16 @@ func _run() -> void:
 		await _o6_shots()
 		await _end(started)
 		return
-	await _base_shots()
+	if phase != "o10": await _base_shots()
+	else: print("UI_ACCEPT_JOB ", var_to_str(_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})).replace("\n", " "))
 	if phase == "menu_base": await _end(started); return
 	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "UI: Ziel Absturzstelle")
 	Engine.time_scale = 4.0
 	var landed: bool = await _launch_for_shots()
 	Engine.time_scale = 1.0
-	if landed:
+	if landed and phase == "o10":
+		await _o10_shots()
+	elif landed:
 		await _mission_shots()
 	else:
 		_missing_shot("07-12 ab Start", "Start/Landung nicht gelungen (siehe FAIL-Zeilen)")

@@ -80,6 +80,9 @@ func _check_live(vp: Vector2i) -> void:
 	controller.call("_update_ui")
 	for _i in range(12):
 		await process_frame
+	# O5d (30.11.2026): Der Vertrag rückt Karten links/oben um Leiste und Kopfzeile des Einsatz-Rahmens ein. Den Einzug gibt es erst,
+	# wenn der Einsatz im Baum ist; darum die Soll-Lage hier (mit Rahmen) neu holen statt vor dem Laden.
+	layout = LAYOUT.get_mission_hud_layout(vp)
 	var dock := mission.get_node("TacticalUI/BottomDock") as Control
 	var target := mission.get_node("TacticalUI/A5TargetOrderPanel") as Control
 	_near((mission.get_node(TEAM) as Control).get_global_rect(), layout.selected_fireteam, "%s: FireteamPanel == selected_fireteam" % tag)
