@@ -80,8 +80,9 @@ func _active() -> String:
 	return String(_arrows.call("get_active_hint_id"))
 
 
+## Gezeigt = Pfeil sichtbar ODER (O5b, offenes Fenster im Rahmen) Eckwinkel am Leisteneintrag des Ziels.
 func _showing() -> bool:
-	return bool(_arrow.call("is_showing"))
+	return bool(_arrow.call("is_showing")) or (_tut.call("get_hint_highlight_rect") as Rect2).has_area()
 
 
 ## Wartet, bis der Hinweis `id` aktiv ist und der Pfeil gezeigt wird.
@@ -139,6 +140,10 @@ func _wait_frames(count: int) -> void:
 func _points_at(target: Control, label: String) -> bool:
 	if target == null or not is_instance_valid(target):
 		return _check(false, label + ": Zielknoten vorhanden")
+	var highlight: Rect2 = _tut.call("get_hint_highlight_rect")
+	if not bool(_arrow.call("is_showing")) and highlight.has_area():
+		# O5b: bei offenem Fenster steht der Hinweis als Eckwinkel am Leisteneintrag (kein Pfeil ueber Fenster oder Beschriftungen).
+		return _check(highlight == target.get_global_rect(), "%s: Eckwinkel markiert das Ziel %s" % [label, str(highlight)])
 	var snap: Dictionary = _arrow.call("get_layout_snapshot")
 	if snap.is_empty():
 		_explain(label)
@@ -244,6 +249,12 @@ func _part_a_full_order() -> void:
 	_check(await _wait_hint("accept_job"), "A3: Hinweis bleibt, nachdem die Auftragstafel offen ist")
 	# Die Auftragstafel zeigt die Annehmen-Schaltflaeche erst, wenn die Auftragskarte aufgeklappt ist (Klick auf die Karte).
 	# Bis dahin zeigt der Pfeil auf die Karte (Knotenname JobCard_<Auftrag>), danach auf AcceptJob.
+	# O5b (Geraet nach E1b): die Kampagnenkarte steht schon aufgeklappt mit "Auftrag annehmen" in der Karte. Erst zuklappen
+	# (Liste mit JobCard_), damit der alte Weg Karte -> Annehmen weiter geprueft wird.
+	await _wait_frames(10)
+	var job_board: Node = _presenter.get("_job_board")
+	if bool(job_board.get("_details_expanded")):
+		job_board.call("_toggle_job_details", JOB)
 	await _wait_until(func(): return _node("JobCard_" + JOB) != null and _node("JobCard_" + JOB).is_visible_in_tree())
 	await _wait_frames(10)
 	var card: Control = _node("JobCard_" + JOB)

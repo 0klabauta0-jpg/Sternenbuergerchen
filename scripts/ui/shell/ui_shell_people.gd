@@ -203,6 +203,8 @@ func _refresh_selection() -> void:
 		return
 	var target: Button = _cards[_selected]
 	_corners = CORNERS.new().configure(10, 2, 3).attach(target)
+	# Nicht ueber anderen Fenstern zeichnen (ein offenes Geraet verdeckt Karte und Winkel gemeinsam).
+	_corners.z_index = 0
 
 
 func _remove_corners() -> void:

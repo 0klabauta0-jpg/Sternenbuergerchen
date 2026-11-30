@@ -181,6 +181,24 @@ func set_bottom_inset(px: int) -> void:
 		_apply_geometry()
 
 
+## Breite des offenen Fensters ändern (z. B. nach einer Größenänderung des Bildes), ohne es neu zu öffnen.
+func set_width(width: int) -> void:
+	if width <= 0 or width == _width:
+		return
+	_width = width
+	if is_open():
+		_apply_geometry()
+
+
+func current_width() -> int:
+	return _width
+
+
+## Der Inhalt des offenen Fensters (null, wenn zu).
+func current_content() -> Control:
+	return _content
+
+
 func open(id: String, content: Control, width: int, title: String = "") -> void:
 	_open(KIND_STRIP, id, content, width, title)
 

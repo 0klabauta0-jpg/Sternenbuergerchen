@@ -60,7 +60,9 @@ func _run()->void:
    if section=="jobs":
     var board:Node=presenter.get("_job_board")
     check(board.get("_job_cards").get_child_count()==1,"Smart Mobile initially shows only the unlocked satellite mission")
-    check(board.get("_details").get_global_rect().size.x>=250,"selected mission retains readable detail column")
+    # O5b: im Geraet stehen die Angaben in drei kleinen Spalten (DeviceFacts) statt in der Zeilenliste _details.
+    var facts_node:Control=board.get("_facts_row") if bool(board.call("is_device_mode")) else board.get("_details")
+    check(facts_node.get_global_rect().size.x>=250,"selected mission retains readable detail column")
     check(root.get_visible_rect().encloses(board.get("_accept").get_global_rect()),"first mission acceptance is visible without scrolling")
     # Der Himmelskoerper heisst im Spiel Neralis (campaign_display_catalog.gd BODY_NAMES; auch review_completion_job_briefing_verifier), nicht mehr "Glut (Planet)".
     var briefing_text:String=String(board.get("_details").text)

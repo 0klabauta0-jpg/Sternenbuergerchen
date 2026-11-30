@@ -7,6 +7,8 @@ signal exploration_exit_requested
 ## Esc bei offenem Seitenfenster: wirkt wie dessen "x" (der Besitzer schliesst das Fenster), sonst nichts.
 signal side_window_close_requested
 signal command_dock_geometry_changed
+## Rueckmeldung eines Personenbefehls (O5b: steht im Funk der rechten Spalte, die Zeile _person_feedback ist unsichtbar).
+signal person_feedback_posted(text: String)
 
 ## Vom Besitzer gesetzt: liefert wahr, solange ein Seitenfenster (Smart Mobile, Bauen, Lager, ...) ueber dem Basisbild offen ist.
 var side_window_open_probe: Callable = Callable()
@@ -36,6 +38,27 @@ const BASE_NAV: GDScript = preload("res://scripts/meta/base_interior_navigation.
 const TACTICAL_THEME: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
 const TACTICAL_ICONS: GDScript = preload("res://scripts/ui/native_ui_icons.gd")
 const RANK_BADGES: GDScript = preload("res://scripts/meta/npc_rank_badge_resolver.gd")
+## Rahmen nach Entwurf E1 (Paket O5b): Band, Leute-Karten, Auswahlmarke.
+const SHELL_BAND: GDScript = preload("res://scripts/ui/shell/ui_shell_band.gd")
+const SHELL_PEOPLE: GDScript = preload("res://scripts/ui/shell/ui_shell_people.gd")
+const SHELL_STYLE: GDScript = preload("res://scripts/ui/shell/ui_shell_style.gd")
+const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
+const BAND_H: float = 120.0
+## Auswahlmarke um die gewaehlte Person (Bildschirmpunkt = Fuesse, Marke reicht nach oben).
+const MARKER_SIZE: Vector2 = Vector2(36, 60)
+## Kacheln im Band: Reihe 1 Bewegen, Einsteigen, Aussteigen, Ausruesten, Pilot; Reihe 2 Schlafen, Aufwecken, Details, Abbrechen.
+const BAND_COMMANDS: Array = [["move", "Bewegen", "bewegen"], ["base_board", "Einsteigen", "einsteigen"], ["base_unboard", "Aussteigen", "aussteigen"],
+	["equipment", "Ausrüsten", "ausruesten"], ["pilot", "Pilot", "pilot"], ["base_sleep", "Schlafen", "schlafen"], ["base_wake", "Aufwecken", "aufwecken"],
+	["details", "Details", "details"], ["base_cancel", "Abbrechen", "abbrechen"]]
+const COMMAND_TIPS: Dictionary = {"move": "Ziel mit Linksklick auswählen. Rechtsklick funktioniert weiterhin.",
+	"base_board": "Zum Schiff gehen und bestätigt einsteigen. Truppmitglieder bleiben im bestehenden Trupp.",
+	"base_unboard": "Das verfügbare Schiff verlassen. Die Pilotenplatzzuweisung bleibt erhalten.",
+	"equipment": "Vorhandene Personalausrüstung für diese Person öffnen.",
+	"base_sleep": "Ein freies Bett reservieren und zu Fuß aufsuchen. Führt keine Sofortheilung aus.",
+	"base_wake": "Aufwecken und Bett freigeben.", "details": "Das vorhandene Charakterblatt dieser Person öffnen.",
+	"pilot": "Dieser Person den Pilotenplatz zuweisen. Eine Truppperson zuerst im Truppmenü freigeben.",
+	"base_cancel": "Den laufenden Basisweg abbrechen und die Bettreservierung freigeben."}
+const STATUS_LABELS: Dictionary = {"outside": "In der Basis", "moving": "Unterwegs", "sleeping": "Schläft", "aboard": "An Bord", "boarding": "Geht zum Schiff", "away": "Im Einsatz"}
 
 var _personnel_owner: WeakRef
 var _personnel_command: Callable
@@ -50,8 +73,24 @@ var _person_portrait: TextureRect
 var _portrait_person_id := ""
 var _person_badges: VBoxContainer
 var _badge_signature := ""
-var _other_people: HBoxContainer
+## O5b: Leute-Karten (UiShellPeople) unten links; _other_people ist deren Kartenliste, _other_people_scroll deren Bildlauf.
+var _other_people: Container
 var _other_people_scroll: ScrollContainer
+var _people: Control
+var _band: Control
+var _person_name_label: Label
+var _person_gear: Label
+## Rolle und Ausruestung je Person aus der Operationsansicht (hoechstens einmal je Sekunde gelesen).
+var _person_facts: Dictionary = {}
+var _person_facts_msec: int = -1000000
+var _item_labels: Dictionary = {}
+var _rename_button: Button
+var _selection_marker: Control
+var _alt_hint: PanelContainer
+var _shell_left: float = 0.0
+var _shell_top: float = 0.0
+var _people_hidden := false
+var _hover_key := ""
 var _other_people_signature := ""
 var _person_state: Label
 var _person_feedback: Label
@@ -105,9 +144,15 @@ func _personnel_action(operation: String, payload: Dictionary = {}) -> Dictionar
 	elif not data.has("craft_id") and not _transport_projection.is_empty():
 		data["craft_id"] = String(_transport_projection[0].get("craft_id", ""))
 	var result: Dictionary = _personnel_command.call(operation, data)
-	if _person_feedback != null:
-		_person_feedback.text = String(result.get("message", ""))
+	_set_person_feedback(String(result.get("message", "")))
 	return result
+
+
+func _set_person_feedback(text: String) -> void:
+	if _person_feedback != null:
+		_person_feedback.text = text
+	if not text.is_empty():
+		person_feedback_posted.emit(text)
 
 
 func _build_personnel_visuals(stage: Node3D) -> void:
@@ -189,143 +234,194 @@ func _build_personnel_controls() -> void:
 	_person_panel.name = "BasePersonnelActions"
 	_person_panel.resized.connect(func(): command_dock_geometry_changed.emit())
 	_person_panel.visibility_changed.connect(func(): command_dock_geometry_changed.emit())
-	_person_panel.resized.connect(_layout_exploration_help)
-	_person_panel.visibility_changed.connect(_layout_exploration_help)
 	add_child(_person_panel)
-	_person_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	var dock := PanelContainer.new()
-	dock.name = "BaseCommandDock"
-	dock.add_theme_stylebox_override("panel", TACTICAL_THEME.build_flat_stylebox(UiTokens.SURFACE_1, UiTokens.LINE, UiTokens.RADIUS, 1, Vector4(8, 6, 8, 6)))
-	_person_panel.add_child(dock)
-	var dock_row := HBoxContainer.new()
-	dock_row.add_theme_constant_override("separation", 12)
-	dock.add_child(dock_row)
-	var selection := VBoxContainer.new()
-	selection.name = "SelectedPersonCard"
-	selection.custom_minimum_size.x = 300
-	selection.add_theme_constant_override("separation", 3)
-	dock_row.add_child(selection)
-	var caption := Label.new()
-	caption.text = "AUSGEWÄHLTE PERSON"
-	caption.add_theme_font_size_override("font_size", 15)
-	caption.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
-	selection.add_child(caption)
-	var identity := HBoxContainer.new()
-	identity.add_theme_constant_override("separation", 6)
-	selection.add_child(identity)
-	_person_portrait = TextureRect.new()
-	_person_portrait.name = "SelectedPersonPortrait"
-	_person_portrait.custom_minimum_size = Vector2(68, 88)
-	_person_portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_person_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_person_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_person_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	identity.add_child(_person_portrait)
-	_person_badges = VBoxContainer.new()
-	_person_badges.name = "SelectedPersonBadges"
-	_person_badges.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_person_badges.add_theme_constant_override("separation", 4)
-	identity.add_child(_person_badges)
-	var details := VBoxContainer.new()
-	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	details.add_theme_constant_override("separation", 3)
-	identity.add_child(details)
-	_person_name = LineEdit.new()
-	_person_name.name = "SelectedPersonName"
-	_person_name.tooltip_text = "Name bearbeiten · Enter übernimmt den Namen"
-	_person_name.max_length = 48
-	_person_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_person_name.add_theme_font_size_override("font_size", 15)
-	_person_name.text_changed.connect(func(_text: String):
-		if not _syncing_name: _name_dirty = true)
-	_person_name.text_submitted.connect(_commit_person_name)
-	details.add_child(_person_name)
-	_person_state = Label.new()
-	_person_state.add_theme_font_size_override("font_size", 15)
-	details.add_child(_person_state)
-	var rest := CheckButton.new()
-	rest.name = "AutomaticRest"
-	rest.text = "Automatisch ruhen"
-	rest.tooltip_text = "Bei Leerlauf zu einem freien Bett gehen. Aus: nach manuellen Befehlen stehen bleiben."
-	rest.toggled.connect(func(enabled: bool): _personnel_action("base_auto_rest", {"enabled":enabled}))
-	rest.add_theme_font_size_override("font_size", 14)
-	details.add_child(rest)
-	_person_buttons["auto_rest"] = rest
-	var commands := VBoxContainer.new()
-	commands.add_theme_constant_override("separation", 3)
-	dock_row.add_child(commands)
-	dock_row.move_child(commands, 0)
-	var commands_separator := _personnel_separator("CommandsSelectionSeparator")
-	dock_row.add_child(commands_separator)
-	dock_row.move_child(commands_separator, 1)
-	var commands_title := Label.new()
-	commands_title.text = "BASISBEFEHLE"
-	commands_title.add_theme_font_size_override("font_size", 15)
-	commands_title.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
-	commands.add_child(commands_title)
-	var actions := GridContainer.new()
-	actions.columns = 5
-	commands.add_child(actions)
-	for spec: Array in [["move", "Bewegen"], ["base_board", "Einsteigen"], ["base_unboard", "Aussteigen"], ["equipment", "Ausrüsten"], ["details", "Details"], ["base_sleep", "Schlafen"], ["base_wake", "Aufwecken"], ["pilot", "Pilot"], ["base_cancel", "Abbrechen"]]:
-		var operation: String = String(spec[0])
-		var button := Button.new()
-		button.text = String(spec[1])
-		var tips: Dictionary = {"base_board":"Zum Schiff gehen und bestätigt einsteigen. Truppmitglieder bleiben im bestehenden Trupp.", "base_unboard":"Das verfügbare Schiff verlassen. Die Pilotenplatzzuweisung bleibt erhalten.", "equipment":"Vorhandene Personalausrüstung für diese Person öffnen.", "base_sleep":"Ein freies Bett reservieren und zu Fuß aufsuchen. Führt keine Sofortheilung aus.", "base_wake":"Aufwecken und Bett freigeben.", "details":"Das vorhandene Charakterblatt dieser Person öffnen.", "pilot":"Dieser Person den Pilotenplatz zuweisen. Eine Truppperson zuerst im Truppmenü freigeben.", "base_cancel":"Den laufenden Basisweg abbrechen und die Bettreservierung freigeben."}
-		button.tooltip_text = String(tips.get(operation, ""))
-		TACTICAL_THEME.style_action_tile(button)
-		button.custom_minimum_size = Vector2(75, 58)
-		button.add_theme_font_size_override("font_size", 14)
-		var icons := {"move":"move", "base_board":"dropship", "equipment":"loadout", "base_cancel":"order_delete"}
-		if icons.has(operation):
-			button.icon = TACTICAL_ICONS.get_icon(String(icons[operation]))
-			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-			button.expand_icon = true
-		if operation == "move": button.tooltip_text = "Bewegen: Ziel mit Linksklick auswählen. Rechtsklick funktioniert weiterhin."
-		button.pressed.connect(func():
-			if operation == "move":
-				_move_armed = true
-				_person_feedback.text = "Bewegen: Ziel auf dem Boden anklicken."
-				_host.grab_focus()
-			elif operation == "equipment":
-				_personnel_action("focus_unit")
-				_personnel_action("navigate", {"mode": "personnel"})
-			else:
-				_personnel_action(operation))
-		actions.add_child(button)
-		_person_buttons[operation] = button
-	var others := VBoxContainer.new()
-	others.name = "OtherPeople"
-	others.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dock_row.add_child(_personnel_separator("SelectionPeopleSeparator"))
-	dock_row.add_child(others)
-	var others_label := Label.new()
-	others_label.text = "WEITERE PERSONEN"
-	others_label.add_theme_font_size_override("font_size", 12)
-	others.add_child(others_label)
-	_other_people_scroll = ScrollContainer.new()
-	_other_people_scroll.custom_minimum_size = Vector2(100, 90)
-	_other_people_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_other_people_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	others.add_child(_other_people_scroll)
-	_other_people = HBoxContainer.new()
-	_other_people_scroll.add_child(_other_people)
-	_person_feedback = Label.new()
-	_person_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	others.add_child(_person_feedback)
+	_person_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_person_panel.add_theme_constant_override("separation", 0)
+	# O5b (Entwurf E1): das Band unten (UiShellBand, 120 hoch) von der rechten Kante der Leiste bis zum rechten Bildrand.
+	# Links die Kacheln der Basisbefehle (5 x 2), daneben die Detailkarte der gewaehlten Person.
+	_band = SHELL_BAND.new()
+	_band.name = "BaseCommandDock"
+	_band.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_person_panel.add_child(_band)
+	var commands: Array = []
+	for spec: Array in BAND_COMMANDS:
+		commands.append({"id": String(spec[0]), "label": String(spec[1]), "icon": String(spec[2])})
+	_band.call("set_commands", commands)
+	_band.connect("command_pressed", _on_band_command)
+	for spec: Array in BAND_COMMANDS:
+		var tile: Button = _band.call("command_tile", String(spec[0]))
+		tile.tooltip_text = String(spec[1]) + " · " + String(COMMAND_TIPS.get(String(spec[0]), ""))
+		_person_buttons[String(spec[0])] = tile
+	_build_selection_card()
+	# Leute-Karten unten links (links Leistenbreite + 16, unten 16; mit Band unten 136). Alle Leute, die gewaehlte hervorgehoben.
+	_people = SHELL_PEOPLE.new()
+	_people.name = "OtherPeople"
+	_people.call("set_title", "Leute in der Basis")
+	_people.connect("person_pressed", func(id: String) -> void: _select_person(id))
+	add_child(_people)
+	_people.anchor_top = 1.0
+	_people.anchor_bottom = 1.0
+	_people.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_other_people_scroll = _people.call("scroll_container")
+	_other_people = _people.get("_list")
+	# Hinweis unten Mitte (E1a): ohne Auswahl, gehaltene Alt-Taste zeigt alle Namen.
+	# Lesbarer Chip wie E1a: Grund SURFACE_1, Taste "Alt" als Kapsel, dann der Satz.
+	_alt_hint = PanelContainer.new()
+	_alt_hint.name = "AltNamesHint"
+	_alt_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alt_hint.add_theme_stylebox_override("panel", SHELL_STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)))
+	var alt_row := HBoxContainer.new()
+	alt_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	alt_row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	_alt_hint.add_child(alt_row)
+	var key_cap: Label = SHELL_STYLE.label("Alt", UiTokens.FONT_16, UiTokens.TEXT, true)
+	key_cap.add_theme_stylebox_override("normal", SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0), UiTokens.RADIUS_CHIP))
+	alt_row.add_child(key_cap)
+	alt_row.add_child(SHELL_STYLE.label("halten zeigt alle Namen", UiTokens.FONT_16, UiTokens.TEXT_MUTED))
+	add_child(_alt_hint)
 	_hint.tooltip_text = "Person anklicken · Rechtsklick Ziel · E Konsole"
 	_resize_personnel_panel()
 	_update_personnel_controls()
 
-func _personnel_separator(node_name: String) -> VSeparator:
-	var line := VSeparator.new()
-	line.name = node_name
-	var style := StyleBoxLine.new()
-	style.color = UiTokens.LINE
-	style.thickness = 1
-	style.vertical = true
-	line.add_theme_stylebox_override("separator", style)
-	return line
+
+## Detailkarte im Band: Portraet 96 (Doppelklick = Charakterblatt), Name mit Stift-Knopf (Umbenennen), Status, Rangabzeichen,
+## "Automatisch ruhen". Das Namensfeld (SelectedPersonName) erscheint erst nach dem Stift und uebernimmt mit Enter.
+func _build_selection_card() -> void:
+	var card := HBoxContainer.new()
+	card.name = "SelectedPersonCard"
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_constant_override("separation", UiTokens.SPACE_12)
+	_person_portrait = TextureRect.new()
+	_person_portrait.name = "SelectedPersonPortrait"
+	_person_portrait.custom_minimum_size = Vector2(96, 96)
+	_person_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_person_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_person_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_person_portrait.mouse_filter = Control.MOUSE_FILTER_STOP
+	_person_portrait.tooltip_text = "Doppelklick: Charakterblatt"
+	_person_portrait.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).double_click and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_personnel_action("details"))
+	card.add_child(_person_portrait)
+	# Rangabzeichen: Knoten und Inhalt bleiben (Pruefer zaehlen sie), im Band nach E1b nicht sichtbar (stehen im Charakterblatt).
+	_person_badges = VBoxContainer.new()
+	_person_badges.name = "SelectedPersonBadges"
+	_person_badges.visible = false
+	card.add_child(_person_badges)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	details.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	details.add_theme_constant_override("separation", 2)
+	card.add_child(details)
+	var name_row := HBoxContainer.new()
+	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	details.add_child(name_row)
+	_person_name_label = SHELL_STYLE.label("", UiTokens.FONT_20, UiTokens.TEXT, true)
+	_person_name_label.name = "SelectedPersonTitle"
+	_person_name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_row.add_child(_person_name_label)
+	_person_name = LineEdit.new()
+	_person_name.name = "SelectedPersonName"
+	_person_name.tooltip_text = "Name bearbeiten · Enter übernimmt den Namen"
+	_person_name.max_length = 48
+	_person_name.custom_minimum_size = Vector2(220, UiTokens.H_COMPACT)
+	_person_name.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	_person_name.visible = false
+	_person_name.text_changed.connect(func(_text: String):
+		if not _syncing_name: _name_dirty = true)
+	_person_name.text_submitted.connect(_commit_person_name)
+	_person_name.focus_exited.connect(func() -> void:
+		if _person_name.visible and not _name_dirty: _show_name_editor(false))
+	name_row.add_child(_person_name)
+	_rename_button = SHELL_STYLE.icon_button("stift", Vector2(UiTokens.H_COMPACT, UiTokens.H_COMPACT), 16, UiTokens.TEXT_MUTED)
+	_rename_button.name = "RenamePerson"
+	_rename_button.tooltip_text = "Umbenennen"
+	_rename_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_rename_button.pressed.connect(func() -> void: _show_name_editor(not _person_name.visible))
+	name_row.add_child(_rename_button)
+	# Zeile 1: Rolle · Ort/Zustand; Zeile 2: Ausruestung (E1b).
+	_person_state = SHELL_STYLE.label("", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
+	_person_state.name = "SelectedPersonState"
+	details.add_child(_person_state)
+	_person_gear = SHELL_STYLE.label("", UiTokens.FONT_16, UiTokens.TEXT)
+	_person_gear.name = "SelectedPersonGear"
+	details.add_child(_person_gear)
+	var rest := CheckBox.new()
+	rest.name = "AutomaticRest"
+	rest.text = "Automatisch ruhen"
+	rest.tooltip_text = "Bei Leerlauf zu einem freien Bett gehen. Aus: nach manuellen Befehlen stehen bleiben."
+	rest.toggled.connect(func(enabled: bool): _personnel_action("base_auto_rest", {"enabled":enabled}))
+	rest.add_theme_font_override("font", UiTokens.font_body(UiTokens.WEIGHT_REGULAR))
+	rest.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		rest.add_theme_color_override(color_name, UiTokens.TEXT)
+	rest.focus_mode = Control.FOCUS_NONE
+	details.add_child(rest)
+	_person_buttons["auto_rest"] = rest
+	var hint: Label = SHELL_STYLE.label("Doppelklick auf das Porträt: Charakterblatt", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
+	hint.name = "PortraitHint"
+	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.add_child(hint)
+	# Rueckmeldung: unsichtbar (steht im Funk), Pruefer lesen den Text.
+	_person_feedback = Label.new()
+	_person_feedback.name = "PersonFeedback"
+	_person_feedback.visible = false
+	details.add_child(_person_feedback)
+	_band.call("set_detail", card)
+
+
+func _show_name_editor(show_editor: bool) -> void:
+	_person_name.visible = show_editor
+	_person_name_label.visible = not show_editor
+	if show_editor:
+		_person_name.grab_focus()
+		_person_name.select_all()
+	else:
+		_name_dirty = false
+		_update_personnel_controls()
+
+
+func _on_band_command(operation: String) -> void:
+	if operation == "move":
+		_move_armed = true
+		_set_person_feedback("Bewegen: Ziel auf dem Boden anklicken.")
+		_host.grab_focus()
+	elif operation == "equipment":
+		_personnel_action("focus_unit")
+		_personnel_action("navigate", {"mode": "personnel"})
+	else:
+		_personnel_action(operation)
+
+
+## Vom Rahmen gesetzt: Breite der Leiste (das Band beginnt dort) und Hoehe der Kopfzeile.
+func set_shell_insets(left: float, top: float) -> void:
+	if is_equal_approx(left, _shell_left) and is_equal_approx(top, _shell_top):
+		return
+	_shell_left = left
+	_shell_top = top
+	_resize_personnel_panel()
+
+
+## Waehrend ein Fenster des Rahmens die Ecke unten links belegt, sind die Leute-Karten aus.
+func set_people_hidden(hidden: bool) -> void:
+	if hidden == _people_hidden:
+		return
+	_people_hidden = hidden
+	_update_personnel_controls()
+
+
+## Oberkante der Leute-Karten samt Titel (global), so wie sie stehen, wenn sie sichtbar sind; -1 ohne Leute.
+func get_people_top() -> float:
+	if _people == null or Array(_people.call("person_ids")).is_empty():
+		return -1.0
+	var inset: float = BAND_H if is_band_visible() else 0.0
+	return get_viewport_rect().size.y - float(UiTokens.SPACE_16) - inset - _people.get_combined_minimum_size().y
+
+
+func is_band_visible() -> bool:
+	return _band != null and _person_panel != null and _person_panel.is_visible_in_tree() and bool(_band.call("has_selection"))
 
 func _commit_person_name(value: String) -> void:
 	if _name_person_id != _selected_person_id: return
@@ -335,26 +431,57 @@ func _commit_person_name(value: String) -> void:
 		_update_personnel_controls()
 
 
+## Rechteck des Bandes (Unterkante fuer Charakterblatt, Fenster und Hinweise); leer ohne Auswahl.
 func get_command_dock_rect() -> Rect2:
-	return _person_panel.get_global_rect() if _person_panel != null and _person_panel.is_visible_in_tree() else Rect2()
+	return _person_panel.get_global_rect() if is_band_visible() else Rect2()
 
 
+## Band: von der Leistenkante (global _shell_left) bis zum rechten Bildrand, unten buendig, 120 hoch.
+## Leute-Karten und Alt-Hinweis: links Leistenbreite + 16, unten 16 (mit Band 136).
 func _resize_personnel_panel() -> void:
 	if _person_panel == null: return
 	var viewport_size := get_viewport_rect().size
 	var origin := global_position
-	_person_panel.offset_left = -origin.x
+	_person_panel.anchor_left = 0.0
+	_person_panel.anchor_right = 1.0
+	_person_panel.anchor_top = 1.0
+	_person_panel.anchor_bottom = 1.0
+	_person_panel.offset_left = _shell_left - origin.x
 	_person_panel.offset_right = viewport_size.x - (origin.x + size.x)
 	_person_panel.offset_bottom = viewport_size.y - (origin.y + size.y)
-	_person_panel.offset_top = _person_panel.offset_bottom - maxf(180.0, _person_panel.get_combined_minimum_size().y)
+	_person_panel.offset_top = _person_panel.offset_bottom - BAND_H
+	_layout_people()
+
+
+func _layout_people() -> void:
+	if _people == null: return
+	var viewport_size := get_viewport_rect().size
+	var origin := global_position
+	var inset: float = BAND_H if is_band_visible() else 0.0
+	_people.offset_left = _shell_left + float(UiTokens.SPACE_16) - origin.x
+	_people.offset_bottom = viewport_size.y - (origin.y + size.y) - float(UiTokens.SPACE_16) - inset
+	_people.offset_top = _people.offset_bottom
+	if _alt_hint != null:
+		_alt_hint.reset_size()
+		_alt_hint.position = Vector2(_shell_left + (viewport_size.x - _shell_left - _alt_hint.size.x) * 0.5 - origin.x, viewport_size.y - origin.y - float(UiTokens.SPACE_16) - _alt_hint.size.y - inset)
 
 
 func _update_personnel_controls() -> void:
 	if _person_panel == null or _personnel_runtime() == null:
 		return
-	_person_panel.visible = _active and not _pad_preview and not _selected_person_id.is_empty()
+	var band_wanted: bool = _active and not _pad_preview and not _selected_person_id.is_empty()
+	_person_panel.visible = band_wanted
+	if band_wanted and not bool(_band.call("has_selection")):
+		_band.call("show_selection", _selected_person_id, _band.call("content") if _band.call("content") != null else _person_portrait.get_parent())
+	elif not band_wanted and bool(_band.call("has_selection")):
+		_band.call("clear_selection", false)
+		if _person_name.visible: _show_name_editor(false)
 	var units: Array = _personnel_runtime().call("get_snapshot").get("units", [])
+	_refresh_person_facts()
 	_refresh_person_cards(units)
+	_people.visible = _active and not _pad_preview and not _people_hidden and not units.is_empty()
+	_alt_hint.visible = _active and not _pad_preview and _selected_person_id.is_empty()
+	_layout_people()
 	for person: Dictionary in units:
 		var id := String(person.unit_id)
 		if not _person_visuals.has(id): continue
@@ -374,19 +501,50 @@ func _update_personnel_controls() -> void:
 			_name_person_id = _selected_person_id
 			_name_dirty = false
 			_person_name.release_focus()
+		var display_name: String = String(person.get("name", person.get("display_name", person.unit_id)))
 		if not _name_dirty:
 			_syncing_name = true
-			_person_name.text = String(person.get("name", person.get("display_name", person.unit_id)))
+			_person_name.text = display_name
 			_syncing_name = false
+		_person_name_label.text = display_name
 		var status: String = String(person.get("status", "outside"))
-		var labels: Dictionary = {"outside": "In der Basis", "moving": "Unterwegs", "sleeping": "Schläft", "aboard": "An Bord", "boarding": "Geht zum Schiff", "away": "Im Einsatz"}
-		_person_state.text = String(labels.get(status, status))
-		(_person_buttons.base_board as Button).disabled = status in ["aboard", "away"]
-		(_person_buttons.move as Button).disabled = status in ["aboard", "away", "boarding"]
-		(_person_buttons.auto_rest as CheckButton).set_pressed_no_signal(bool(person.get("auto_rest_enabled",true)))
-		(_person_buttons.base_unboard as Button).disabled = status != "aboard"
-		(_person_buttons.base_wake as Button).disabled = status != "sleeping"
-		(_person_buttons.base_sleep as Button).disabled = status in ["aboard", "sleeping", "away"]
+		var facts: Dictionary = Dictionary(_person_facts.get(_selected_person_id, {}))
+		var role: String = String(facts.get("role", ""))
+		_person_state.text = (role + " · " if not role.is_empty() else "") + String(STATUS_LABELS.get(status, status))
+		_person_gear.text = String(facts.get("gear", ""))
+		_person_gear.visible = not _person_gear.text.is_empty()
+		# Gesperrte Kacheln bleiben stehen (Rand SURFACE_2, Schrift TEXT_DISABLED).
+		_band.call("set_command_enabled", "base_board", not status in ["aboard", "away"])
+		_band.call("set_command_enabled", "move", not status in ["aboard", "away", "boarding"])
+		(_person_buttons.auto_rest as BaseButton).set_pressed_no_signal(bool(person.get("auto_rest_enabled",true)))
+		_band.call("set_command_enabled", "base_unboard", status == "aboard")
+		_band.call("set_command_enabled", "base_wake", status == "sleeping")
+		_band.call("set_command_enabled", "base_sleep", not status in ["aboard", "sleeping", "away"])
+
+
+## Rolle und Ausruestungszeile ("Anzug · Pistole") je Person aus der Operationsansicht des Bildschirms (nur Anzeige).
+func _refresh_person_facts() -> void:
+	var now: int = Time.get_ticks_msec()
+	if now - _person_facts_msec < 1000:
+		return
+	_person_facts_msec = now
+	var owner := _personnel_runtime()
+	var screen: Node = owner.get("_screen") if owner != null else null
+	if not is_instance_valid(screen) or not screen.has_method("get_operations_snapshot"):
+		return
+	if _item_labels.is_empty():
+		_item_labels = load("res://scripts/ui/components/personnel_inventory_panel.gd").LABELS
+	var facts: Dictionary = {}
+	for unit_variant in Array(screen.call("get_operations_snapshot", false).get("roster", [])):
+		var unit: Dictionary = Dictionary(unit_variant)
+		var gear: PackedStringArray = PackedStringArray()
+		var loadout: Dictionary = Dictionary(unit.get("loadout", {}))
+		for key: String in ["armor", "weapon_1", "weapon_2"]:
+			var item: String = String(loadout.get(key, ""))
+			if not item.is_empty() and item != "none":
+				gear.append(String(_item_labels.get(item, item)))
+		facts[String(unit.get("id", ""))] = {"role": String(unit.get("role", "")), "gear": " · ".join(gear)}
+	_person_facts = facts
 
 
 func _portrait_path_for_person(id: String) -> String:
@@ -408,31 +566,30 @@ func _refresh_person_cards(units: Array) -> void:
 	if _portrait_person_id != _selected_person_id:
 		_person_portrait.texture = _portrait_for_person(_selected_person_id)
 		_portrait_person_id = _selected_person_id
-	var signature := _selected_person_id
-	for person: Dictionary in units:
-		signature += "|%s:%s" % [String(person.get("unit_id", "")), String(person.get("name", ""))]
-	if signature == _other_people_signature: return
-	_other_people_signature = signature
-	for child in _other_people.get_children():
-		_other_people.remove_child(child)
-		child.queue_free()
+	if _people == null: return
+	var entries: Array = []
+	var signature := ""
 	for person: Dictionary in units:
 		var id := String(person.get("unit_id", ""))
-		if id.is_empty() or id == _selected_person_id: continue
-		var card := Button.new()
-		card.name = "SelectPerson_" + id.validate_node_name()
-		card.text = String(person.get("name", id))
-		card.tooltip_text = "Person auswählen: " + card.text
-		card.icon = _portrait_for_person(id)
-		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		card.expand_icon = true
-		TACTICAL_THEME.style_action_tile(card)
-		card.custom_minimum_size = Vector2(88, 85)
-		card.add_theme_constant_override("icon_max_width", 42)
-		card.add_theme_font_size_override("font_size", 12)
-		card.pressed.connect(_select_person.bind(id))
-		_other_people.add_child(card)
+		if id.is_empty(): continue
+		var status: String = String(person.get("status", "outside"))
+		var role: String = String(Dictionary(_person_facts.get(id, {})).get("role", ""))
+		var entry: Dictionary = {"id": id, "name": String(person.get("name", person.get("display_name", id))), "status": (role + " · " if not role.is_empty() else "") + String(STATUS_LABELS.get(status, status))}
+		signature += "|%s:%s:%s" % [id, entry.name, entry.status]
+		entries.append(entry)
+	if signature != _other_people_signature:
+		_other_people_signature = signature
+		for entry: Dictionary in entries:
+			entry["portrait"] = _portrait_for_person(String(entry.id))
+		_people.call("set_people", entries)
+		# Altnamen der Karten (Pruefer und Wegweiser suchen SelectPerson_<id>).
+		for entry: Dictionary in entries:
+			var card: Button = _people.call("card", String(entry.id))
+			if card != null:
+				card.name = "SelectPerson_" + String(entry.id).validate_node_name()
+				card.tooltip_text = "Person auswählen: " + String(entry.name)
+	if String(_people.call("selected_id")) != _selected_person_id:
+		_people.call("set_selected", _selected_person_id)
 
 
 func _refresh_person_badges() -> void:
@@ -479,10 +636,13 @@ func _update_personnel_visuals() -> void:
 		entry.model.queue_free()
 		entry.marker.queue_free()
 		_person_visuals.erase(id)
-	if not current_ids.has(_selected_person_id):
-		_selected_person_id = String(units[0].unit_id) if not units.is_empty() else ""
-		_avatar = _personnel_runtime().call("get_actor", _selected_person_id) if not _selected_person_id.is_empty() else _camera_anchor
+	# O5b: keine stille Wiederwahl. Verschwindet die gewaehlte Person (oder ist keine gewaehlt), bleibt die Auswahl leer und das
+	# Band weg; die Kamera haelt sich an die erste Person (oder den Ankerpunkt), gewaehlt wird nur durch einen Klick.
+	if not _selected_person_id.is_empty() and not current_ids.has(_selected_person_id):
+		_selected_person_id = ""
 		_model = null
+	if _selected_person_id.is_empty() and (_avatar == null or not is_instance_valid(_avatar)):
+		_avatar = _personnel_runtime().call("get_actor", String(units[0].unit_id)) if not units.is_empty() else _camera_anchor
 	if _authored_stage != null and needs_visuals: _build_personnel_visuals(_authored_stage)
 	if _person_visuals.has(_selected_person_id): _model = _person_visuals[_selected_person_id].model
 	for person: Dictionary in units:
@@ -798,7 +958,8 @@ func set_active(active: bool) -> void:
 			_model.visible = true
 	_host.focus_mode = Control.FOCUS_ALL
 	_host.mouse_filter = Control.MOUSE_FILTER_STOP
-	get_node("ExplorationHelp").visible = true
+	# O5b: die Tastenhilfe steht im Tooltip des "?" der Kopfzeile; das kleine "?" bleibt als Knoten (unsichtbar).
+	get_node("ExplorationHelp").visible = false
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
 	if _drone_helper != null:
 		_drone_helper.call("set_operating_visual", active)
@@ -877,9 +1038,9 @@ func _initialize_runtime() -> void:
 		_camera_anchor.position = _world_at_grid(_layout.get("avatar_spawn_grid", [36, 40]))
 		_avatar = _camera_anchor
 		var people: Array = personnel.call("get_snapshot").get("units", [])
+		# O5b: Start ohne Auswahl (E1a, Band weg); die Kamera schaut auf die erste Person.
 		if not people.is_empty():
-			_selected_person_id = String(people[0].unit_id)
-			_avatar = personnel.call("get_actor", _selected_person_id)
+			_avatar = personnel.call("get_actor", String(people[0].unit_id))
 	_view = VIEW_SCRIPT.new()
 	_view.name = "Primary3DView"
 	_runtime.add_child(_view)
@@ -889,7 +1050,8 @@ func _initialize_runtime() -> void:
 	_view.call("set_authoring_markers_visible",false)
 	_view.call("configure_from_map", _map_data)
 	var points_base := not Dictionary(_layout.get("paid_infrastructure", {})).is_empty()
-	_view.set("_camera_size", 26.0 if points_base else 16.0)
+	# O5b (E1a): Basisstart etwas weiter heraus, damit Landeplatz und Gebaeude ganz im Bild sind (vorher 16).
+	_view.set("_camera_size", 26.0 if points_base else 22.0)
 	_view.set("_camera_yaw_degrees", 24.0)
 	_view.set("_camera_pitch_degrees", VIEW_SCRIPT.DEFAULT_CAMERA_PITCH_DEGREES)
 	_view.call("focus_world_position", _world_at_grid([68, 52]) if points_base else _avatar.position)
@@ -1581,8 +1743,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if _move_armed:
 			_move_armed = false
-			if _person_feedback != null:
-				_person_feedback.text = ""
+			_set_person_feedback("")
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE and not event.pressed:
@@ -1638,6 +1799,8 @@ func _refresh_base_context() -> void:
 		_world_context_hint.add_theme_font_size_override("font_size",16); add_child(_world_context_hint)
 	var point := _host.get_local_mouse_position()
 	var action:=get_base_world_context(point) if Rect2(Vector2.ZERO,_host.size).has_point(point) and get_viewport().gui_get_hovered_control()==_host and not _camera_dragging else {}
+	# O5b: das Namensschild eines Gebaeudes/Schiffs erscheint nur beim Ueberfahren (siehe _refresh_screen_world_labels).
+	_hover_key = "" if action.is_empty() else String(action.kind) + ":" + String(action.id)
 	if action.is_empty(): _clear_base_context(); return
 	_world_context_hint.text="Schiffdetails · Linksklick" if action.kind=="ship" and _selected_person_id.is_empty() else String(action.label)+(" · nicht verfügbar" if action.get("blocked",false) else " · Rechtsklick")
 	_world_context_hint.position=get_local_mouse_position()+Vector2(18,22); _world_context_hint.show()
@@ -1698,26 +1861,58 @@ func _refresh_screen_world_labels() -> void:
 	var shown: Dictionary={}
 	var occupied: Array[Rect2]=[]
 	var scale := _host.size.max(Vector2.ONE)/Vector2(_viewport.size).max(Vector2.ONE)
+	# O5b (E1): Gebaeude- und Schiffsnamen nur beim Ueberfahren, Personenname nur bei der gewaehlten Person; gehaltene Alt-Taste zeigt alle.
+	var show_all: bool = Input.is_key_pressed(KEY_ALT)
+	var marker_rect := Rect2()
 	for entry: Dictionary in entries:
 		var point: Vector2=Vector2(_view.call("world_to_screen_position",entry.position))*scale+_host.position
 		if not Rect2(_host.position,_host.size).has_point(point): continue
 		var label: Label=_screen_world_labels.get(entry.id)
 		if label==null:
 			label=Label.new(); label.name="WorldLabel_"+String(entry.id).validate_node_name(); label.mouse_filter=Control.MOUSE_FILTER_IGNORE
-			label.add_theme_font_size_override("font_size",16); label.add_theme_color_override("font_shadow_color",Color.BLACK); label.add_theme_constant_override("shadow_outline_size",3)
+			label.add_theme_font_size_override("font_size",16); label.add_theme_color_override("font_shadow_color",UiTokens.INK); label.add_theme_constant_override("shadow_outline_size",3)
 			_screen_labels_host.add_child(label); _screen_world_labels[entry.id]=label
+		var key: String = String(entry.id)
+		var selected_person: bool = key == "person:" + _selected_person_id and not _selected_person_id.is_empty()
+		var allowed: bool = show_all or selected_person or key == _hover_key or key == "ship:" + _selected_world_craft_id
 		label.text=String(entry.text); label.reset_size(); label.size=label.get_combined_minimum_size()
-		var rect:=Rect2(point-Vector2(label.size.x*.5,label.size.y+10),label.size)
+		label.add_theme_color_override("font_color", UiTokens.AMBER if selected_person else UiTokens.TEXT)
+		if not allowed: continue
+		var lift: float = 10.0
+		if selected_person:
+			marker_rect = Rect2(point - Vector2(MARKER_SIZE.x * 0.5, MARKER_SIZE.y), MARKER_SIZE)
+			lift = MARKER_SIZE.y + 6.0
+		var rect:=Rect2(point-Vector2(label.size.x*.5,label.size.y+lift),label.size)
 		for attempt in range(mini(entries.size()+1,48)):
 			if not occupied.any(func(other:Rect2):return other.grow(3).intersects(rect)): break
 			rect.position.y-=maxf(label.size.y+6,22.0)
 		label.position=rect.position; label.show(); shown[entry.id]=true; occupied.append(rect)
 	for id in _screen_world_labels:
 		if not shown.has(id): (_screen_world_labels[id] as Label).hide()
+	_place_selection_marker(marker_rect)
 
 	if removed_world_text:
 		_view.call("_request_viewport_redraw")
 		_viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+
+## Eckwinkel (AMBER, 10 lang, 2 stark, 3 aussen) um die gewaehlte Person auf der Karte; leeres Rechteck = aus.
+func _place_selection_marker(rect: Rect2) -> void:
+	if _selection_marker == null:
+		_selection_marker = Control.new()
+		_selection_marker.name = "SelectedPersonMarker"
+		_selection_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_screen_labels_host.add_child(_selection_marker)
+		# z_index 0: die Marke liegt in der Karte und darf nicht ueber Fenstern des Rahmens gezeichnet werden.
+		(CORNERS.new().configure(10, 2, 3).attach(_selection_marker) as Control).z_index = 0
+	_selection_marker.visible = rect.has_area() and _active and not _pad_preview
+	if _selection_marker.visible:
+		_selection_marker.position = rect.position
+		_selection_marker.size = rect.size
+
+
+func get_selection_marker() -> Control:
+	return _selection_marker
+
 
 func _find_projected_craft(id: String) -> Dictionary:
 	for craft: Dictionary in _transport_projection:

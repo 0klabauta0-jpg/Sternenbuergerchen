@@ -13,12 +13,20 @@ func _run()->void:
 	var screen:Node=flow.get_node("HomebaseScreen")
 	screen.request_operation("navigate",{"mode":"base"})
 	var presenter:Node=screen.get("_operations_presenter")
-	var bar:Control=presenter.get("_base_management_bar")
-	presenter.call("set_interface_settings_path_for_tests","user://nav_groups_fixture.cfg")
-	presenter.call("set_nav_group_open","base",true)
-	check(bar.is_visible_in_tree() and bar.get_parent()==presenter.get("_base_navigation_group"),"base submenu is unfolded directly below Basis")
+	# O5b (Rahmen E1): die Unterpunkte stehen als Eintraege der Leiste (UiShellRail) unter Basis, immer offen, ohne Klappknopf.
+	var rail:Control=presenter.get("_shell_rail")
+	var sub_ids:Array=["build","workshop","inventory","data"]
+	var rail_ids:Array=rail.call("entry_ids")
+	var subs_ok:=rail_ids.find("base")>=0
+	for index in sub_ids.size():
+		subs_ok=subs_ok and rail_ids.find(sub_ids[index])==rail_ids.find("base")+1+index and String(rail.call("parent_of",sub_ids[index]))=="base"
+	check(subs_ok,"base submenu is unfolded directly below Basis")
 	for i in 12:await process_frame
-	check(Rect2(Vector2.ZERO,Vector2(root.size)).encloses(bar.get_global_rect()),"expanded submenu stays within the 1280 viewport")
+	var bar_rect:=Rect2()
+	for id:String in sub_ids:
+		var entry:Button=rail.call("entry_button",id)
+		bar_rect=entry.get_global_rect() if not bar_rect.has_area() else bar_rect.merge(entry.get_global_rect())
+	check(Rect2(Vector2.ZERO,Vector2(root.size)).encloses(bar_rect),"expanded submenu stays within the 1280 viewport")
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("C:/dev/SternenBuergerchen/output/compact_team_20261110/base_submenu.png")
@@ -26,19 +34,21 @@ func _run()->void:
 	motion.position=Vector2(1100,300)
 	root.push_input(motion)
 	await create_timer(0.2).timeout
-	check(bar.visible,"leaving the navigation keeps the submenu open")
-	var toggle:Button=presenter.get("_nav_group_toggles").base
-	check(toggle.get_global_rect().size.x>=32 and toggle.get_global_rect().size.y>=32,"submenu toggle has a full-size click area")
-	toggle.pressed.emit()
-	check(not bar.visible,"explicit toggle folds the submenu")
-	toggle.pressed.emit()
-	check(bar.visible,"explicit toggle unfolds the submenu again")
+	check((rail.call("entry_button","build") as Button).is_visible_in_tree(),"leaving the navigation keeps the submenu open")
+	check(presenter.find_child("ToggleSubmenu_base",true,false)==null,"E1: no fold toggle, the submenu is always open")
+	var full_size:=true
+	for id:String in sub_ids:
+		var entry_rect:Rect2=(rail.call("entry_button",id) as Button).get_global_rect()
+		full_size=full_size and entry_rect.size.x>=32 and entry_rect.size.y>=32
+	check(full_size,"every submenu entry has a full-size click area")
 	var actions:Dictionary={}
-	for button:Button in bar.get_children():actions[button.text]=button
+	for id:String in sub_ids:
+		var entry:Button=rail.call("entry_button",id)
+		actions[String(entry.get_meta("nav_label",""))]=entry
 	check(actions.has("Bauen") and actions.has("Werkstatt") and actions.has("Datenterminal"),"base exposes build workshop and upload directly")
 	var before:Dictionary=flow.get("_singleplayer_runtime").get("_supply").export_state()
 	actions["Datenterminal"].pressed.emit()
-	check(bar.visible,"choosing a submenu entry keeps the submenu open")
+	check((rail.call("entry_button","build") as Button).is_visible_in_tree(),"choosing a submenu entry keeps the submenu open")
 	var services:Node=presenter.get("_services_view")
 	check(services.is_visible_in_tree() and services.get("_section")=="data","actual data-terminal button opens canonical upload view")
 	check(services.get("_campaign_buttons").campaign_upload.button.is_visible_in_tree(),"upload location stays discoverable without a chip")

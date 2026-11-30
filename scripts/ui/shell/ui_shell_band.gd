@@ -118,6 +118,25 @@ func command_enabled(id: String) -> bool:
 	return bool(_enabled.get(id, false))
 
 
+## Sperrt oder gibt eine Kachel frei, ohne das Raster neu zu bauen (die Kachel behält Platz und Knoten).
+func set_command_enabled(id: String, enabled: bool) -> void:
+	var tile: Button = _commands.get(id, null) as Button
+	if tile == null or (bool(_enabled.get(id, false)) == enabled and tile.disabled == not enabled):
+		return
+	_enabled[id] = enabled
+	tile.disabled = not enabled
+	tile.add_theme_stylebox_override("disabled", STYLE.box(UiTokens.SURFACE_1, UiTokens.SURFACE_2, 1, Vector4.ZERO))
+	var color: Color = UiTokens.TEXT if enabled else UiTokens.TEXT_DISABLED
+	var column: Node = tile.get_node_or_null("Inhalt")
+	if column != null:
+		var icon_rect := column.get_node_or_null("Icon") as TextureRect
+		if icon_rect != null:
+			icon_rect.modulate = color
+		var word := column.get_node_or_null("Wort") as Label
+		if word != null:
+			word.add_theme_color_override("font_color", color)
+
+
 func _make_tile(id: String, label: String, icon: Variant, enabled: bool) -> Button:
 	var tile := Button.new()
 	tile.name = "Kachel_" + id
@@ -212,6 +231,11 @@ func _restore_after_motion(saved: Array[float]) -> void:
 	var tween: Tween = UiMotion.tween_of(self)
 	if tween != null and tween.is_valid():
 		tween.finished.connect(func() -> void:
+			# In einem Container ordnet der Elternknoten Lage und Groesse: neu ordnen lassen statt alte Werte zurueckschreiben
+			# (sonst bliebe die Groesse von vor dem ersten Anordnen stehen, das Band waere zu schmal).
+			if get_parent() is Container:
+				(get_parent() as Container).queue_sort()
+				return
 			offset_left = saved[0]
 			offset_top = saved[1]
 			offset_right = saved[2]

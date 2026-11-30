@@ -49,6 +49,23 @@ var _side_empty: Label
 var _side_cards: VBoxContainer
 var _side_visible_count := 0
 var _item_labels: Dictionary = {}
+## Geraete-Ansicht im Rahmen (O5b, Entwurf E1b): Reiter oben, Abschnitt KAMPAGNE mit hervorgehobener Auftragskarte und den
+## Knoepfen in der Karte, dann LAEUFT GERADE und DAUERAUFTRAEGE. Ohne Geraet (Pruefer, alte Ansicht) bleibt alles wie vorher.
+signal help_requested
+const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
+const DEVICE_TABS: Array = [["jobs", "Aufträge"], ["market", "Börse"], ["routes", "Routen"], ["messages", "Nachrichten"], ["help", "Hilfe"]]
+var _device_mode := false
+var _heading: Label
+var _tabs: HBoxContainer
+var _reward_label: Label
+var _dossier: VBoxContainer
+var _accepted_marker: Label
+var _campaign_heading: Label
+var _card_corners: Control = null
+const DEVICE_BUTTON_MIN_W: float = 120.0
+var _scroll_gap: Control
+var _facts_row: HBoxContainer
+var _fact_values: Dictionary = {}
 const CARD_WIDTH := 230
 const CARD_HEIGHT := 72
 const SIDE_CARD_HEIGHT := 140
@@ -77,11 +94,19 @@ func configure(screen: Control) -> void:
 	heading.add_theme_font_override("font", SKIN.HEADING)
 	heading.add_theme_font_size_override("font_size", 24)
 	layout.add_child(heading)
+	_heading = heading
+	_build_device_tabs(layout)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	layout.add_child(scroll)
 	_scroll = scroll
+	_scroll_gap = Control.new()
+	_scroll_gap.name = "DeviceScrollGap"
+	_scroll_gap.custom_minimum_size = Vector2(0, UiTokens.SPACE_8)
+	_scroll_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll_gap.visible = false
+	layout.add_child(_scroll_gap)
 	_device = PanelContainer.new()
 	_device.name = "MobileDevice"
 	_device.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -153,7 +178,20 @@ func configure(screen: Control) -> void:
 	_dossier_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dossier_heading.add_theme_font_override("font", SKIN.HEADING)
 	_dossier_heading.add_theme_font_size_override("font_size", 21)
-	dossier.add_child(_dossier_heading)
+	_dossier_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Titelzeile: Titel links, im Geraet (O5b) die Belohnung rechts ("150 Cr").
+	var title_row := HBoxContainer.new()
+	title_row.name = "DossierTitleRow"
+	dossier.add_child(title_row)
+	title_row.add_child(_dossier_heading)
+	_reward_label = Label.new()
+	_reward_label.name = "DossierReward"
+	_reward_label.add_theme_font_override("font", SKIN.HEADING)
+	_reward_label.add_theme_font_size_override("font_size", 21)
+	_reward_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_reward_label.visible = false
+	title_row.add_child(_reward_label)
+	_dossier = dossier
 	_summary = Label.new()
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary.add_theme_font_size_override("font_size", 16)
@@ -182,6 +220,30 @@ func configure(screen: Control) -> void:
 	_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_details.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	briefing_columns.add_child(_details)
+	# Geraet (E1b): drei kleine Spalten unter dem Kurztext (Beschriftung gedaempft, Wert darunter). Nur im Geraet sichtbar.
+	_facts_row = HBoxContainer.new()
+	_facts_row.name = "DeviceFacts"
+	_facts_row.add_theme_constant_override("separation", UiTokens.SPACE_16)
+	_facts_row.visible = false
+	dossier.add_child(_facts_row)
+	for key: String in ["place", "issuer", "status"]:
+		var column := VBoxContainer.new()
+		column.name = "Fact_" + key
+		column.add_theme_constant_override("separation", 0)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var caption := Label.new()
+		caption.name = "Caption"
+		caption.text = String({"place": "Ort", "issuer": "Auftraggeber", "status": "Status"}[key])
+		caption.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		caption.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+		column.add_child(caption)
+		var value := Label.new()
+		value.name = "Value"
+		value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		value.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		column.add_child(value)
+		_facts_row.add_child(column)
+		_fact_values[key] = value
 	_objectives = Label.new()
 	_objectives.name = "MissionObjectives"
 	_objectives.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -215,11 +277,163 @@ func configure(screen: Control) -> void:
 	_show_map.pressed.connect(_show_selected_on_map)
 	_abandon = _button("AbandonJob", "Auftrag abbrechen")
 	_abandon.pressed.connect(func(): _request("standing_abandon", {"order_id": _standing_id}) if not _standing_id.is_empty() else _request("abandon_job", {"job_id": _job_id}))
+	# Geraet (O5b, Entwurf E1b): gruene Marke "Angenommen" vor den Knoepfen, Abschnittszeile "KAMPAGNE" ueber der Karte.
+	_accepted_marker = Label.new()
+	_accepted_marker.name = "AcceptedMarker"
+	_accepted_marker.text = "Angenommen"
+	_accepted_marker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_accepted_marker.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+	_accepted_marker.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	_accepted_marker.add_theme_color_override("font_color", UiTokens.INK)
+	_accepted_marker.add_theme_stylebox_override("normal", TACTICAL_UI_THEME.new_box(UiTokens.GREEN, UiTokens.GREEN, 0, Vector4(UiTokens.SPACE_8, 2, UiTokens.SPACE_8, 2), UiTokens.RADIUS_CHIP))
+	_accepted_marker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_accepted_marker.visible = false
+	_actions.add_child(_accepted_marker)
+	_actions.move_child(_accepted_marker, 0)
+	_campaign_heading = _section_label("KAMPAGNE")
+	_campaign_heading.name = "CampaignSectionHeading"
+	_campaign_heading.visible = false
+	_content.add_child(_campaign_heading)
+	_content.move_child(_campaign_heading, 0)
 	resized.connect(_layout_device)
 	_layout_device()
 
+## Reiterzeile des Geraets: Aufträge (aktiv), Routen (Sternkarte), Hilfe (Hilfemenue des Rahmens); Börse und Nachrichten sind
+## sichtbar, aber noch ohne Ziel (gesperrt, Tooltip).
+func _build_device_tabs(layout: VBoxContainer) -> void:
+	_tabs = HBoxContainer.new()
+	_tabs.name = "DeviceTabs"
+	_tabs.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	_tabs.visible = false
+	layout.add_child(_tabs)
+	for entry: Array in DEVICE_TABS:
+		var id: String = String(entry[0])
+		var tab := Button.new()
+		tab.name = "DeviceTab_" + id
+		tab.text = String(entry[1])
+		tab.custom_minimum_size = Vector2(0, UiTokens.H_NORMAL)
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+		tab.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		var active: bool = id == "jobs"
+		var normal: StyleBoxFlat = TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_1, UiTokens.AMBER if active else UiTokens.SURFACE_1, 0, Vector4(UiTokens.SPACE_12, 0, UiTokens.SPACE_12, 0), 0)
+		if active:
+			normal.border_width_bottom = 2
+		var hover: StyleBoxFlat = TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.AMBER if active else UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_12, 0, UiTokens.SPACE_12, 0), 0)
+		if active:
+			hover.border_width_bottom = 2
+		for state: String in ["normal", "pressed", "hover_pressed", "disabled", "focus"]:
+			tab.add_theme_stylebox_override(state, normal)
+		tab.add_theme_stylebox_override("hover", hover)
+		# Bedienbare Reiter normal hell; nur die gesperrten (Börse, Nachrichten) gedaempft (font_disabled_color).
+		tab.add_theme_color_override("font_color", UiTokens.TEXT)
+		tab.add_theme_color_override("font_hover_color", UiTokens.TEXT)
+		tab.add_theme_color_override("font_disabled_color", UiTokens.TEXT_DISABLED)
+		match id:
+			"routes":
+				tab.tooltip_text = "Routen auf der Sternkarte"
+				tab.pressed.connect(func() -> void: _request("navigate", {"mode": "map"}))
+			"help":
+				tab.tooltip_text = "Hilfe zeigen"
+				tab.pressed.connect(func() -> void: help_requested.emit())
+			"market", "messages":
+				tab.disabled = true
+				tab.tooltip_text = "Kommt später"
+		_tabs.add_child(tab)
+
+
+func _section_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+	label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
+	return label
+
+
+## Vom Rahmen beim Oeffnen als Geraet gesetzt (O5b). Schaltet Kopf, Reiter, Kartenreihenfolge und Knoepfe in der Karte um.
+func set_device_mode(enabled: bool) -> void:
+	if _content == null:
+		return
+	if enabled == _device_mode:
+		return
+	_device_mode = enabled
+	_heading.visible = not enabled
+	_tabs.visible = enabled
+	_campaign_heading.visible = enabled
+	_illustration_column.visible = not enabled
+	# Angaben als drei kleine Spalten statt der Zeilenliste (die Zeilen bleiben als Text in _details, unsichtbar).
+	(_details.get_parent() as Control).visible = not enabled
+	_facts_row.visible = enabled
+	# Etwas Luft unter dem letzten Feld, damit beim Bildlauf nichts am Rand klebt.
+	var device_box := StyleBoxEmpty.new()
+	device_box.content_margin_bottom = UiTokens.SPACE_8 if enabled else 0
+	_device.add_theme_stylebox_override("panel", device_box)
+	# Geraet: Abschnitt KAMPAGNE und Kampagnenkarte stehen fest ueber der Liste (ausserhalb des Bildlaufs, die Eckwinkel
+	# ragen so nie aus dem sichtbaren Ausschnitt); darunter scrollen Liste und Dauerauftraege.
+	var layout: Control = _heading.get_parent() as Control
+	_campaign_heading.get_parent().remove_child(_campaign_heading)
+	_detail_card.get_parent().remove_child(_detail_card)
+	if enabled:
+		layout.add_child(_campaign_heading)
+		layout.move_child(_campaign_heading, _tabs.get_index() + 1)
+		layout.add_child(_detail_card)
+		layout.move_child(_detail_card, _tabs.get_index() + 2)
+	else:
+		_content.add_child(_campaign_heading)
+		_content.move_child(_campaign_heading, 0)
+		_body.add_child(_detail_card)
+	# Knoepfe in die Karte (unter die Angaben, in eigener Breite linksbuendig) bzw. zurueck unter das Fenster (gleich breit).
+	# Wichtig: Mit Kuerzen (Auslassungspunkte) oder clip_text zaehlt Godot den Text NICHT zur Mindestbreite – im Geraet daher
+	# ohne Kuerzen, damit die Breite = Text + Innenabstand ist (mindestens 120).
+	for action: Button in [_accept, _show_map, _abandon]:
+		action.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if enabled else Control.SIZE_EXPAND_FILL
+		action.clip_text = not enabled
+		action.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if enabled else TextServer.OVERRUN_TRIM_ELLIPSIS
+		action.custom_minimum_size.x = DEVICE_BUTTON_MIN_W if enabled else 0.0
+	# Unten etwas Abstand unter der scrollenden Liste, damit ein angeschnittener Eintrag nicht am Geraeterand klebt.
+	_scroll_gap.visible = enabled
+	_footer_slot.get_parent().remove_child(_footer_slot)
+	if enabled:
+		_dossier.add_child(_footer_slot)
+		for side: String in ["margin_left", "margin_right"]:
+			_footer_slot.add_theme_constant_override(side, 0)
+		_detail_card.add_theme_stylebox_override("panel", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_12, UiTokens.SPACE_16, UiTokens.SPACE_12)))
+		_details_expanded = true
+	else:
+		(_heading.get_parent() as Control).add_child(_footer_slot)
+		_detail_card.remove_theme_stylebox_override("panel")
+	_standing_signature = ""
+	_signature = ""
+	refresh()
+
+
+func is_device_mode() -> bool:
+	return _device_mode
+
+
+## Hoehe, die das Geraet fuer seinen ganzen Inhalt braucht (Reiter + Inhalt + Fussleiste); der Rahmen begrenzt sie.
+func device_content_height() -> float:
+	if _content == null:
+		return 0.0
+	var height: float = _content.get_combined_minimum_size().y + float(UiTokens.SPACE_8)
+	if _tabs != null and _tabs.visible:
+		height += _tabs.get_combined_minimum_size().y + 6.0
+	if _heading != null and _heading.visible:
+		height += _heading.get_combined_minimum_size().y + 6.0
+	return height
+
+
 func _layout_device() -> void:
 	if _device == null: return
+	if _device_mode:
+		var bar: float = _scroll.get_v_scroll_bar().get_combined_minimum_size().x if _scroll != null else 0.0
+		_device.custom_minimum_size.x = maxf(size.x - bar - 4.0, 280)
+		_body.columns = 1
+		_jobs.visible = false
+		_job_cards.visible = not _details_expanded or _visible_job_ids.size() - _side_visible_count > 1
+		_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		return
 	# Platz fuer die senkrechte Bildlaufleiste freihalten: sonst ist der Inhalt um ihre Breite zu breit und die Liste
 	# rutscht seitlich (unsichtbarer waagerechter Bildlauf), sobald die Liste laenger als die Tafel ist (N1, 28.11.).
 	var bar_width: float = _scroll.get_v_scroll_bar().get_combined_minimum_size().x if _scroll != null else 0.0
@@ -233,7 +447,11 @@ func _layout_device() -> void:
 
 func _layout_dossier() -> void:
 	if _illustration_column == null: return
-	_illustration_column.custom_minimum_size.x = clampf((_detail_card.size.x - 32.0) * 0.5, 180.0, 300.0)
+	# Schmales Geraet (O5b: Smart Mobile 520 breit): das Bild etwas schmaler, damit die Angaben daneben lesbar breit bleiben.
+	if size.x < 640.0:
+		_illustration_column.custom_minimum_size.x = clampf((_detail_card.size.x - 32.0) * 0.36, 150.0, 300.0)
+	else:
+		_illustration_column.custom_minimum_size.x = clampf((_detail_card.size.x - 32.0) * 0.5, 180.0, 300.0)
 
 func _button(node_name: String, text: String) -> Button:
 	var button := Button.new()
@@ -257,7 +475,7 @@ func _align_footer_later() -> void:
 
 func _align_footer() -> void:
 	_footer_align_pending = false
-	if _footer_slot == null or _detail_card == null or not is_inside_tree(): return
+	if _footer_slot == null or _detail_card == null or not is_inside_tree() or _device_mode: return
 	var style: StyleBox = _detail_card.get_theme_stylebox("panel")
 	var host: Rect2 = (_footer_slot.get_parent() as Control).get_global_rect()
 	var card: Rect2 = _detail_card.get_global_rect()
@@ -384,6 +602,15 @@ func refresh() -> void:
 		if not issuer.is_empty():_details.text+="\nAuftraggeber: "+String(issuer.display_name)
 	if bool(job.get("side", false)):
 		_details.text = _side_facts(job, Dictionary(availability.get(_job_id, {})), campaign)
+	# Geraet: drei Spalten aus denselben Daten (Ort, Auftraggeber, Status); Belohnung steht im Titel.
+	if _device_mode:
+		var place: String = DISPLAY.location_name(location_id, location)
+		if not body_name.is_empty():
+			place = "%s · %s" % [body_name, String(briefing.get("site_label", location.get("name", "—")))]
+		(_fact_values["place"] as Label).text = place
+		var issuer_name: String = String(issuer.get("display_name", "")) if not issuer.is_empty() else (_side_faction_name(job, campaign) if bool(job.get("side", false)) else "—")
+		(_fact_values["issuer"] as Label).text = issuer_name
+		(_fact_values["status"] as Label).text = "Vorherigen Auftrag abschließen" if bool(job.get("locked", false)) else _lock_text(availability, _job_id, _status_text(job))
 	var objectives:PackedStringArray=PackedStringArray()
 	for objective:String in briefing.get("objectives",[]):objectives.append("- "+objective)
 	_objectives.text="ZIELE\n" + "\n".join(objectives) if not objectives.is_empty() else ""
@@ -394,6 +621,9 @@ func refresh() -> void:
 	var accept_message := String(Dictionary(availability.get(_job_id, {})).get("message", ""))
 	_accept.tooltip_text = _accept.text if accept_message.is_empty() else accept_message
 	_show_map.disabled = not status in ["accepted", "active", "completed"]
+	# Geraet (E1b): "Auf Karte zeigen" ist auch vor der Annahme ein normaler Zweitknopf (zeigt den Zielort, ohne Auftrag).
+	if _device_mode and not location_id.is_empty():
+		_show_map.disabled = false
 	_show_map.text = "Ort erneut besuchen" if status == "completed" else "Auf Karte zeigen"
 	_show_map.tooltip_text = _show_map.text
 	_abandon.disabled = not status in ["accepted", "active"]
@@ -424,9 +654,34 @@ func refresh() -> void:
 		_abandon.text = "Auftrag abgeben" if side_selected else "Auftrag abbrechen"
 		_abandon.tooltip_text = "Auftrag abgeben: er kommt nach der Sperrzeit wieder ins Angebot." if side_selected else _abandon.text  # nach der Kopfgeld-Karte nicht den alten Tooltip behalten (Nachpruefung S3)
 		_accept.tooltip_text = _accept.text if accept_message.is_empty() else accept_message
+	# O5b (E1): "Auftrag annehmen" nur bei einem nicht angenommenen Auftrag, "Auftrag abbrechen"/"abgeben" nur bei einem angenommenen.
+	# Die Knoten bleiben (gesperrt/frei wie bisher), nur das jeweils unpassende ist ausgeblendet.
+	var taken: bool = String(standing_entry.get("status", "")) == "active" if bounty_open else status in ["accepted", "active"]
+	_accept.visible = not taken and (bounty_open or status != "completed")
+	_abandon.visible = taken
+	if _device_mode:
+		_apply_device_card(job, standing_open, taken)
 	_detail_card.visible=_details_expanded;_objectives.visible=_details_expanded and not standing_open;_actions.visible=_details_expanded and (not standing_open or bounty_open)
 	_footer.visible = _details_expanded and (not standing_open or bounty_open)
 	_layout_device()
+
+## Geraet: Abschnittszeile, Belohnung rechts im Titel, gruene Marke "Angenommen", Eckwinkel um die Kampagnenkarte,
+## Nebenauftraege nur, wenn es welche gibt.
+func _apply_device_card(job: Dictionary, standing_open: bool, taken: bool) -> void:
+	var side_selected: bool = bool(job.get("side", false))
+	_campaign_heading.text = "DAUERAUFTRAG" if standing_open else ("NEBENAUFTRAG" if side_selected else "KAMPAGNE")
+	var credits: int = int(Dictionary(job.get("reward", {})).get("credits", 0))
+	_reward_label.text = "%d Cr" % credits if credits > 0 and not standing_open else ""
+	_reward_label.visible = not _reward_label.text.is_empty()
+	_accepted_marker.visible = taken
+	_side_box.visible = _side_box.visible and _side_visible_count > 0
+	var want_corners: bool = _details_expanded and not standing_open and not side_selected and not job.is_empty()
+	if want_corners and (_card_corners == null or not is_instance_valid(_card_corners)):
+		_card_corners = CORNERS.new().configure(10, 2, 3).attach(_detail_card)
+	elif not want_corners and _card_corners != null and is_instance_valid(_card_corners):
+		_card_corners.queue_free()
+		_card_corners = null
+
 
 ## Nebenauftraege (N1): Abschnitt ein-/ausblenden, Rufzeile setzen. Die Karten baut refresh() bei Signaturwechsel.
 func _refresh_side_section(jobs: Dictionary, campaign: Dictionary) -> void:
@@ -524,14 +779,20 @@ func _refresh_standing_orders(entries: Array) -> void:
 	# Die Felder werden nur neu gebaut, wenn sich Reihenfolge/Kennungen aendern. Tickende Werte (Sperrzeit) aendern Text und Zustand
 	# der vorhandenen Felder an Ort und Stelle: dieselben Knoten, kein verlorener Klick, kein Flackern.
 	var ids: Array = []
-	for entry: Dictionary in entries: ids.append(String(entry.get("id", "")))
+	for entry: Dictionary in entries:
+		ids.append(String(entry.get("id", "")))
+		# Geraet: laufende Auftraege stehen in einem eigenen Abschnitt, ein Wechsel des Zustands baut die Felder neu.
+		if _device_mode: ids.append(String(entry.get("status", "")) == "active")
 	var signature: String = JSON.stringify(ids)
 	if signature == _standing_signature:
 		for entry: Dictionary in entries:
 			var existing: Button = _standing_buttons.get(String(entry.get("id", "")), null)
 			if existing == null: continue
-			var text: String = String(entry.get("title", "")) + "\n" + _standing_message(entry)
-			if existing.text != text: existing.text = text
+			if _device_mode:
+				_fill_standing_row(existing, entry)
+			else:
+				var text: String = String(entry.get("title", "")) + "\n" + _standing_message(entry)
+				if existing.text != text: existing.text = text
 			var locked: bool = String(entry.get("status", "")) in ["locked", "unavailable"]
 			if locked != bool(existing.get_meta("locked", false)): _style_card(existing, locked)
 		return
@@ -543,25 +804,105 @@ func _refresh_standing_orders(entries: Array) -> void:
 		_standing_box.remove_child(child)
 		child.queue_free()
 	if entries.is_empty(): return
-	var heading := Label.new()
-	heading.name = "StandingOrdersHeading"
-	heading.text = "Daueraufträge"
-	heading.add_theme_font_size_override("font_size", 16)
-	_standing_box.add_child(heading)
-	for entry: Dictionary in entries:
+	var ordered: Array = entries
+	if _device_mode:
+		# Geraet (E1b): zuerst LAEUFT GERADE (angenommene Dauerauftraege), dann DAUERAUFTRAEGE.
+		var running: Array = entries.filter(func(entry: Dictionary) -> bool: return String(entry.get("status", "")) == "active")
+		var rest: Array = entries.filter(func(entry: Dictionary) -> bool: return String(entry.get("status", "")) != "active")
+		ordered = running + rest
+		if not running.is_empty():
+			var running_heading: Label = _section_label("LÄUFT GERADE")
+			running_heading.name = "RunningOrdersHeading"
+			_standing_box.add_child(running_heading)
+	# Index des ersten nicht laufenden Eintrags: dort steht die Zeile "Daueraufträge" (-1 = alle laufen, keine Zeile).
+	var rest_start: int = -1
+	for index in ordered.size():
+		if not _device_mode or String(Dictionary(ordered[index]).get("status", "")) != "active":
+			rest_start = index
+			break
+	var entry_index: int = 0
+	for entry: Dictionary in ordered:
+		if entry_index == rest_start:
+			var heading: Label = _section_label("DAUERAUFTRÄGE") if _device_mode else Label.new()
+			heading.name = "StandingOrdersHeading"
+			if not _device_mode:
+				heading.text = "Daueraufträge"
+				heading.add_theme_font_size_override("font_size", 16)
+			_standing_box.add_child(heading)
+		entry_index += 1
 		# Jeder Dauerauftrag ist ein eigenes Feld; das ganze Feld ist anklickbar und oeffnet die grosse Ansicht dieses Auftrags.
 		var line := Button.new()
 		var entry_id: String = String(entry.get("id", ""))
 		line.name = "StandingOrder_" + entry_id.replace(":", "_")
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		line.custom_minimum_size = Vector2(CARD_WIDTH, STANDING_CARD_HEIGHT)
-		line.text = String(entry.get("title", "")) + "\n" + _standing_message(entry)
 		_style_card(line, String(entry.get("status", "")) in ["locked", "unavailable"])
+		if _device_mode:
+			# Geraet (E1b): Zeile mit Titel links, Preis rechtsbuendig, darunter eine kleine gedaempfte Zeile (ganzer Satz im Tooltip).
+			line.custom_minimum_size = Vector2(CARD_WIDTH, 60)
+			_build_standing_row(line)
+			_fill_standing_row(line, entry)
+		else:
+			line.custom_minimum_size = Vector2(CARD_WIDTH, STANDING_CARD_HEIGHT)
+			line.text = String(entry.get("title", "")) + "\n" + _standing_message(entry)
 		line.pressed.connect(_open_standing.bind(entry_id))
 		_standing_box.add_child(line)
 		_standing_buttons[entry_id] = line
 		if String(line.name) == focused_standing: line.call_deferred("grab_focus")
+
+func _build_standing_row(line: Button) -> void:
+	var row := HBoxContainer.new()
+	row.name = "Row"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = UiTokens.SPACE_12
+	row.offset_right = -UiTokens.SPACE_12
+	row.add_theme_constant_override("separation", UiTokens.SPACE_12)
+	line.add_child(row)
+	var texts := VBoxContainer.new()
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	texts.add_theme_constant_override("separation", 0)
+	row.add_child(texts)
+	for part: String in ["Title", "Sub"]:
+		var label := Label.new()
+		label.name = part
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.clip_text = true
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		label.add_theme_color_override("font_color", UiTokens.TEXT if part == "Title" else UiTokens.TEXT_MUTED)
+		texts.add_child(label)
+	var price := Label.new()
+	price.name = "Price"
+	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
+	price.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+	row.add_child(price)
+
+
+## Titel ohne angehaengten Preis (" · 30 Cr"), Preis aus pay / pay_per_unit, Unterzeile = Satz des Besitzers.
+func _fill_standing_row(line: Button, entry: Dictionary) -> void:
+	var row: Node = line.get_node_or_null("Row")
+	if row == null:
+		return
+	var price: String = ""
+	if int(entry.get("pay", 0)) > 0: price = "%d Cr" % int(entry.get("pay", 0))
+	elif int(entry.get("pay_per_unit", 0)) > 0: price = "%d Cr je Stück" % int(entry.get("pay_per_unit", 0))
+	var title: String = String(entry.get("title", ""))
+	var cut: int = title.rfind(" · ")
+	if cut > 0 and title.substr(cut + 3).contains("Cr"):
+		title = title.substr(0, cut)
+	var locked: bool = String(entry.get("status", "")) in ["locked", "unavailable"]
+	(row.get_node("Price") as Label).text = price
+	(row.get_node("Price") as Label).add_theme_color_override("font_color", UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT)
+	(row.find_child("Title", true, false) as Label).text = title
+	(row.find_child("Title", true, false) as Label).add_theme_color_override("font_color", UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT)
+	(row.find_child("Sub", true, false) as Label).text = _standing_message(entry)
+	line.tooltip_text = title + "\n" + _standing_message(entry)
+
 
 ## Satz des Besitzers; gesperrt und nicht verfuegbar mit "Gesperrt: " davor (wie bisher).
 func _standing_message(entry: Dictionary) -> String:

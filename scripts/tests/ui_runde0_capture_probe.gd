@@ -5,7 +5,8 @@ extends "res://scripts/tests/campaign_first_sortie_player_path_probe.gd"
 ## Start (Fenster, nicht kopflos), APPDATA auf einen Wegwerf-Ordner umbiegen:
 ##   godot.exe --path . -s res://scripts/tests/ui_runde0_capture_probe.gd
 ## Umgebungsvariable SB_UI_OUT = Zielordner der PNG (Vorgabe C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0).
-## Umgebungsvariable SB_UI_PHASE = "menu_base" (nur Menue und Basis) | "all" (Vorgabe).
+## Umgebungsvariable SB_UI_PHASE = "menu_base" (nur Menue und Basis) | "o5b" (nur die drei Basis-Zustaende nach E1, Dateien
+## o5b_e1a/o5b_e1b/o5b_angenommen_<breite>.png, ohne Hauptmenue) | "all" (Vorgabe).
 const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(1280, 720)]
 const DEFAULT_OUT := "C:/dev/SternenBuergerchen-builds/oberflaeche-2026-11-29/runde_0"
 const BAD_SHOTS_PREFIX := "UI_SHOT"
@@ -37,6 +38,56 @@ func _shoot(number: int, shot_name: String) -> void:
 		print("%s %s size_ok=%s varied=%s image=%s" % [BAD_SHOTS_PREFIX, path.get_file(), ok, varied, "%dx%d" % [image.get_width(), image.get_height()] if image != null else "-"])
 	root.size = SIZES[0]
 	for i in 6: await process_frame
+
+## Wie _shoot, aber Dateiname ohne Nummer: <name>_<breite>.png (Paket O5b).
+func _shoot_named(shot_name: String) -> void:
+	for size: Vector2i in SIZES:
+		root.size = size
+		# Maus auf eine neutrale Stelle: leere Mitte der Kopfzeile (kein Knopf, kein Tooltip, kein Ueberfahr-Schild der Karte).
+		Input.warp_mouse(Vector2(size.x * 0.45, 16))
+		for i in 10: await process_frame
+		await create_timer(0.35, true, false, true).timeout
+		await RenderingServer.frame_post_draw
+		var image: Image = root.get_texture().get_image()
+		var path := "%s/%s_%d.png" % [_out_dir, shot_name, size.x]
+		var ok := image != null and not image.is_empty() and image.get_width() == size.x and image.get_height() == size.y
+		if ok: image.save_png(path)
+		_shot_count += 1
+		if not ok: _shot_bad += 1
+		print("%s %s size_ok=%s" % [BAD_SHOTS_PREFIX, path.get_file(), ok])
+	root.size = SIZES[0]
+	for i in 6: await process_frame
+
+## SB_UI_PHASE=o5b: die drei Zustaende des Entwurfs E1 im echten Spiel. E1a Leiste zu, nichts gewaehlt; E1b Leiste auf,
+## Smart Mobile offen, Person gewaehlt; "angenommen" wie E1b mit angenommenem Kampagnenauftrag.
+func _o5b_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("o5b", "kein _operations_presenter")
+		return
+	var base: Control = presenter.get("_base")
+	await _nav("base")
+	base.call("clear_world_selection")
+	presenter.call("set_nav_collapsed", true)
+	for i in 12: await process_frame
+	await _shoot_named("o5b_e1a")
+	presenter.call("set_nav_collapsed", false)
+	base.call("_select_person", "campaign_leader")
+	await _nav("jobs")
+	var board: Control = presenter.get("_job_board")
+	board.set("_job_id", "satellite_recovery")
+	board.set("_details_expanded", true)
+	board.call("refresh")
+	for i in 12: await process_frame
+	await _shoot_named("o5b_e1b")
+	var accepted: Dictionary = _screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})
+	print("UI_ACCEPT_JOB ", var_to_str(accepted).replace("\n", " "))
+	await _nav("jobs")
+	board.set("_signature", "")
+	board.call("refresh")
+	for i in 12: await process_frame
+	await _shoot_named("o5b_angenommen")
+	await _nav("base")
 
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
@@ -206,7 +257,8 @@ func _run() -> void:
 	root.borderless = true
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
-	await _menu_shots()
+	var phase := OS.get_environment("SB_UI_PHASE")
+	if phase != "o5b": await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -222,8 +274,12 @@ func _run() -> void:
 	for team: Dictionary in Array(operations.fireteams):
 		if String(team.id) == _team_id:
 			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
+	if phase == "o5b":
+		await _o5b_shots()
+		await _end(started)
+		return
 	await _base_shots()
-	if OS.get_environment("SB_UI_PHASE") == "menu_base": await _end(started); return
+	if phase == "menu_base": await _end(started); return
 	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "UI: Ziel Absturzstelle")
 	Engine.time_scale = 4.0
 	var landed: bool = await _launch_for_shots()

@@ -10,6 +10,37 @@ const BADGES: GDScript = preload("res://scripts/meta/npc_rank_badge_resolver.gd"
 const NAV_ICONS: GDScript = preload("res://scripts/ui/homebase_navigation_icons.gd")
 const CREDIT_TEXT: GDScript = preload("res://scripts/core/credit_text.gd")
 const SERVICE_TOOLTIP := "Tanken · Reparieren · Aufmunitionieren"
+## Rahmen nach Entwurf E1 (Paket O5b).
+const SHELL_HEADER: GDScript = preload("res://scripts/ui/shell/ui_shell_header.gd")
+const SHELL_RAIL: GDScript = preload("res://scripts/ui/shell/ui_shell_rail.gd")
+const SHELL_SIDE: GDScript = preload("res://scripts/ui/shell/ui_shell_side.gd")
+const SHELL_DRAWER: GDScript = preload("res://scripts/ui/shell/ui_shell_drawer.gd")
+const SHELL_ICONS: GDScript = preload("res://scripts/ui/shell/ui_shell_icons.gd")
+const SHELL_HEADER_H: int = 32
+const SHELL_BAND_H: int = 120
+const SHELL_DEVICE_W: int = 520
+const SHELL_SIDE_W: int = 320
+const RADIO_KEEP: int = 20
+const RADIO_SHOWN: int = 2
+## Smart Mobile: Rahmen des Geraets um den Inhalt (Gehaeuse, Kopf, Bildschirmrand) und Grenzen der Inhaltshoehe.
+const DEVICE_CHROME_H: float = 84.0
+const DEVICE_MAX_BOARD_H: float = 528.0
+const DEVICE_MIN_BOARD_H: float = 300.0
+const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
+## Leiste: Kennung, Name, Elternpunkt, neue Gruppe, Knotenname (Altnamen fuer Hinweispfeile und Pruefer). Reihenfolge wie vor O5b.
+## "shop" (Aufbau & Einkauf) gibt es nur im Punktemodus (Skirmish).
+const RAIL_ENTRIES: Array = [
+	["jobs", "Smart Mobile", "", false, "Navigate_jobs"], ["base", "Basis", "", true, "Navigate_base"],
+	["build", "Bauen", "base", false, "BaseAction_build"], ["workshop", "Werkstatt", "base", false, "BaseAction_workshop"],
+	["inventory", "Lager", "base", false, "BaseAction_inventory"], ["data", "Datenterminal", "base", false, "BaseAction_data"],
+	["personnel", "Personal", "", true, "Navigate_personnel"], ["squad", "Trupp", "", false, "Navigate_squad"],
+	["mission", "Flugdeck", "", true, "Navigate_mission"], ["service", "RRR-Service", "mission", false, "OpenBaseServices"],
+	["map", "Sternkarte", "", true, "Navigate_map"], ["shop", "Aufbau & Einkauf", "", true, "ToggleSkirmishShop"]]
+const WINDOW_TITLES: Dictionary = {"build": "Bauen", "workshop": "Werkstatt", "data": "Datenterminal", "ship": "RRR-Service",
+	"personnel": "Personal", "squad": "Trupp & Ausrüstung", "mission": "Flugdeck"}
+
+## Knopf "?" der Kopfzeile (der Kampagnenhinweis haengt sein kleines Menue daran).
+signal shell_help_requested
 const INK := UiTokens.INK
 const PANEL := UiTokens.SURFACE_2
 const CREAM := UiTokens.TEXT
@@ -133,12 +164,10 @@ var _base_management_bar: VBoxContainer
 var _base_navigation_group: VBoxContainer
 var _flight_navigation_group: VBoxContainer
 var _flight_management_bar: VBoxContainer
+## Seit O5b leer (keine Klappknoepfe mehr); bleibt als Huelle fuer Pruefer und get_launch_action_rects.
 var _nav_group_toggles: Dictionary = {}
-var _nav_column: VBoxContainer
-var _nav_dock_spacer: Control
-# Linke Leiste ein-/ausgeklappt (Sitzungszustand, kein Speicherstand): eingeklappt nur Icons mit Tooltip.
+# Linke Leiste ein-/ausgeklappt (UiShellRail, geteilter Sitzungszustand, kein Speicherstand): eingeklappt nur Zeichen mit Tooltip.
 var _nav_toggle: Button
-var _nav_inner: VBoxContainer
 var _nav_collapsed := false
 var _nav_items: Array[Button] = []
 var _nav_group_open: Dictionary = {"base": true, "mission": true}
@@ -147,8 +176,26 @@ var _right_flyout_active:=false
 var _flyout_kind:String=""
 var _flyout_scrim:ColorRect
 var _flyout_close:Button
-var _flyout_tween:Tween
 var _services_view: Control
+var _legacy_nav: Control
+var _columns_host: Control
+var _shell_overlay: Control
+var _shell_header: Control
+var _shell_rail: Control
+var _shell_area: Control
+var _shell_side: Control
+var _shell_drawer: Control
+var _drawer_syncing := false
+var _layout_shell_busy := false
+var _layout_columns_busy := false
+var _radio_lines: Array = []
+var _ships_signature := ""
+var _stats_signature := ""
+var _step_args: Dictionary = {}
+var _hint_button: Button = null
+var _hint_corners: Control = null
+var _step_applied := ""
+var _skirmish_points_base := false
 
 
 func configure(screen: Control) -> void:
@@ -206,6 +253,9 @@ func _act(operation: String, payload: Dictionary = {}) -> void:
 	var result: Dictionary = screen.call("request_operation", operation, payload)
 	if _feedback != null:
 		_feedback.text = String(result.get("message", ""))
+	# Rueckmeldung steht jetzt im Funk der rechten Spalte (die Zeile _feedback lebt unsichtbar weiter).
+	if operation != "navigate":
+		post_radio(String(result.get("message", "")))
 	refresh()
 
 
@@ -218,6 +268,7 @@ func _board_person(unit_id: String, seat: String) -> void:
 	var message: String = String(result.get("message", ""))
 	if _feedback != null:
 		_feedback.text = message
+	post_radio(message)
 	if not bool(result.get("ok", false)) and not message.is_empty() and _ship_detail != null:
 		_ship_detail.call("show_message", message)
 	refresh()
@@ -229,14 +280,17 @@ func _build() -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var margin := MarginContainer.new()
-	add_child(margin)
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
+	# O5b (Entwurf E1): Die Karte ist randlos (Workspace = ganzes Fenster), Kopfzeile, Leiste, Fenster und rechte Spalte liegen
+	# als Ueberlagerung darueber. Die alte Kopfzeile, die Reiter 01/02/03 und die Rueckmeldezeile leben als unsichtbare Knoten
+	# weiter (Pruefer lesen sie), ihr Inhalt steht jetzt in UiShellHeader bzw. im Funk.
+	_legacy_nav = Control.new()
+	_legacy_nav.name = "LegacyNavigation"
+	_legacy_nav.visible = false
+	_legacy_nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_legacy_nav)
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 12)
-	margin.add_child(outer)
+	outer.name = "LegacyHeader"
+	_legacy_nav.add_child(outer)
 	var header := HBoxContainer.new()
 	header.custom_minimum_size.y = 56
 	outer.add_child(header)
@@ -256,7 +310,6 @@ func _build() -> void:
 	_header_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header_status.clip_text = true
 	_header_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_header_status.resized.connect(_fit_header_status)
 	header.add_child(_header_status)
 	_homebase_location = _label("", 16, MUTED)
 	_homebase_location.name = "HomebaseLocation"
@@ -275,103 +328,33 @@ func _build() -> void:
 		step.autowrap_mode = TextServer.AUTOWRAP_OFF
 		_workflow.add_child(step)
 		_workflow_labels[String(entry.id)] = step
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 12)
-	outer.add_child(body)
-	var nav := VBoxContainer.new()
-	nav.custom_minimum_size.x = DENSITY.nav_width
-	nav.add_theme_constant_override("separation", 4)
-	# Playtest L04: the navigation ends above the full-width base command dock and scrolls
-	# instead of sliding underneath it when the unfolded submenus need more height.
-	_nav_column = VBoxContainer.new()
-	_nav_column.name = "NavigationColumn"
-	_nav_column.custom_minimum_size.x = DENSITY.nav_width
-	_nav_column.add_theme_constant_override("separation", 0)
-	body.add_child(_nav_column)
-	_nav_inner = nav
-	# Umschalter oben: Leiste ein-/ausklappen. Heisst "Toggle…", damit er nicht als Leistenknopf der Reihenfolge zaehlt.
-	_nav_toggle = _nav_button("Einklappen", "nav_collapse", DENSITY.nav_collapsed_button, DENSITY.nav_icon)
-	_nav_toggle.name = "ToggleNavigation"
-	_nav_toggle.tooltip_text = "Leiste einklappen"
-	_nav_toggle.pressed.connect(func(): set_nav_collapsed(not _nav_collapsed))
-	_nav_column.add_child(_nav_toggle)
-	var nav_gap := Control.new()
-	nav_gap.custom_minimum_size.y = 4
-	nav_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_nav_column.add_child(nav_gap)
-	var nav_scroll := ScrollContainer.new()
-	nav_scroll.name = "NavigationScroll"
-	nav_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	nav_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_nav_column.add_child(nav_scroll)
-	nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nav.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	nav_scroll.add_child(nav)
-	_nav_dock_spacer = Control.new()
-	_nav_dock_spacer.name = "NavigationDockSpacer"
-	_nav_dock_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_nav_column.add_child(_nav_dock_spacer)
-	# Wunsch 24.11.: Smart Mobile oben, dann Basis (mit Unterpunkten), Personal, Trupp, Flugdeck (mit RRR-Service), Sternkarte.
-	# Alle Knoepfe: eine Schrift, eine Groesse, einzeilig, Icon links, dieselbe Rahmenform.
-	for item in [{"id": "jobs", "label": "Smart Mobile"}, {"id": "base", "label": "Basis"}, {"id": "personnel", "label": "Personal"}, {"id": "squad", "label": "Trupp"}, {"id": "mission", "label": "Flugdeck"}, {"id": "map", "label": "Sternkarte"}]:
-		var key: String = String(item.id)
-		var button: Button = _nav_button(String(item.label), key, DENSITY.nav_base_height if key == "base" else DENSITY.nav_button_height, DENSITY.nav_icon)
-		button.name = "Navigate_" + key
-		if key == "base":
-			_base_navigation_group = VBoxContainer.new()
-			_base_navigation_group.name = "BaseNavigationGroup"
-			_base_navigation_group.add_theme_constant_override("separation", 3)
-			nav.add_child(_base_navigation_group)
-			_base_navigation_group.add_child(_nav_group_header(button, "base"))
-		elif key == "mission":
-			_flight_navigation_group = VBoxContainer.new()
-			_flight_navigation_group.name = "FlightNavigationGroup"
-			nav.add_child(_flight_navigation_group)
-			_flight_navigation_group.add_child(_nav_group_header(button, "mission"))
-			_flight_management_bar = VBoxContainer.new()
-			_flight_management_bar.name = "FlightManagementActions"
-			_flight_navigation_group.add_child(_flight_management_bar)
-			_flight_management_bar.hide()
-		else:
-			nav.add_child(button)
-		button.pressed.connect(_navigate_from_sidebar.bind(key))
-		button.disabled = key in ["jobs", "map"]
-		if button.disabled:
-			button.tooltip_text = "Noch nicht verfügbar"
-		_nav[key] = button
-		_register_nav_item(button, String(item.label), key, button.tooltip_text)
-	var nav_spacer := Control.new()
-	_skirmish_shop_toggle = _button("Aufbau & Einkauf", false)
-	_register_nav_item(_skirmish_shop_toggle, "Aufbau & Einkauf", "build")
-	_skirmish_shop_toggle.name = "ToggleSkirmishShop"
-	nav.add_child(_skirmish_shop_toggle)
-	_skirmish_shop_toggle.hide()
-	_skirmish_shop_toggle.pressed.connect(func():
-		_skirmish_shop_open = not _skirmish_shop.visible
-		_act("navigate", {"mode": "base"})
-		refresh())
-	nav_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	nav.add_child(nav_spacer)
-	var detail_button: Button = _button("Charakterdetails", false)
-	# RRR = Refuel, Repair, Restock. Heute bietet das Fenster Tanken und Reparieren (siehe Bericht); die Funktion bleibt unveraendert.
-	var refuel := _nav_sub_button("RRR-Service", "service")
-	refuel.name = "OpenBaseServices"
-	refuel.tooltip_text = SERVICE_TOOLTIP
-	_register_nav_item(refuel, "RRR-Service", "service", SERVICE_TOOLTIP)
-	_flight_management_bar.add_child(refuel)
-	refuel.pressed.connect(func(): _open_base_management("ship"))
-	_register_nav_item(detail_button, "Charakterdetails", "details")
-	nav.add_child(detail_button)
-	detail_button.pressed.connect(func(): _act("details", {"unit_id": _focused_id}))
-	# Keep Smart Mobile with the other navigation entries. A bottom-pinned
-	# button sits underneath the full-width base command dock.
+	# Alte Leistengruppen bleiben als leere, unsichtbare Huellen (Pruefer und Hinweiskarte lesen ihre Rechtecke).
+	_base_navigation_group = VBoxContainer.new()
+	_base_navigation_group.name = "BaseNavigationGroup"
+	_legacy_nav.add_child(_base_navigation_group)
+	_base_management_bar = VBoxContainer.new()
+	_base_management_bar.name = "BaseManagementActions"
+	_base_navigation_group.add_child(_base_management_bar)
+	_flight_navigation_group = VBoxContainer.new()
+	_flight_navigation_group.name = "FlightNavigationGroup"
+	_legacy_nav.add_child(_flight_navigation_group)
+	_flight_management_bar = VBoxContainer.new()
+	_flight_management_bar.name = "FlightManagementActions"
+	_flight_navigation_group.add_child(_flight_management_bar)
+	# Randlose Flaeche: Karte, Seiten und Fensterinhalte. Die Spalten von Personal/Trupp/Flugdeck liegen in ColumnsHost,
+	# der als Ganzes in den Streifen wandert (_layout_columns rechnet dort).
 	_workspace = Control.new()
 	_workspace.name = "Workspace"
-	_workspace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_workspace.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(_workspace)
+	_workspace.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_workspace)
+	_workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_workspace.resized.connect(_layout_columns)
+	_columns_host = Control.new()
+	_columns_host.name = "ColumnsHost"
+	_columns_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_columns_host.visible = false
+	_workspace.add_child(_columns_host)
+	_columns_host.resized.connect(_layout_columns)
 	_build_roster()
 	_build_squad()
 	_build_equipment()
@@ -386,20 +369,20 @@ func _build() -> void:
 	_base.connect("exploration_exit_requested", func(): _act("navigate", {"mode": "squad"}))
 	_base.set("side_window_open_probe", is_workspace_flyout_open)
 	_base.connect("side_window_close_requested", _close_workspace_flyout)
+	_base.connect("person_feedback_posted", post_radio)
 	_skirmish_shop = load("res://scripts/ui/skirmish_base_shop.gd").new()
 	_skirmish_shop.name = "SkirmishBaseShop"
 	_skirmish_shop.call("configure", _singleplayer_snapshot, _singleplayer_request)
 	_workspace.add_child(_skirmish_shop)
-	_skirmish_shop.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	_skirmish_shop.offset_right = 360
-	_skirmish_shop.resized.connect(_layout_base_surface)
-	_skirmish_shop.z_index = 1
+	_skirmish_shop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_skirmish_shop.hide()
 	_job_board = load("res://scripts/meta/singleplayer_job_board_presenter.gd").new()
 	_workspace.add_child(_job_board)
 	_job_board.call("configure", _owner_screen() if _owner_screen() != null else get_parent())
 	_job_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_job_board.hide()
+	# Reiter "Hilfe" im Geraet = "?" der Kopfzeile.
+	_job_board.connect("help_requested", func() -> void: shell_help_requested.emit())
 	_region_map = load("res://scripts/meta/singleplayer_region_map_presenter.gd").new()
 	_workspace.add_child(_region_map)
 	_region_map.call("configure", _owner_screen() if _owner_screen() != null else get_parent())
@@ -411,35 +394,412 @@ func _build() -> void:
 	_services_view.call("configure", _singleplayer_snapshot, _singleplayer_request)
 	_services_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_services_view.hide()
-	_base_management_bar = VBoxContainer.new()
-	_base_management_bar.name = "BaseManagementActions"
-	_base_management_bar.add_theme_constant_override("separation", 3)
-	_base_navigation_group.add_child(_base_management_bar)
-	for entry in [["Bauen", "build"], ["Werkstatt", "workshop"], ["Lager", "inventory"], ["Datenterminal", "data"]]:
-		var action := _nav_sub_button(String(entry[0]), String(entry[1]))
-		action.name = "BaseAction_" + String(entry[1])
-		_register_nav_item(action, String(entry[0]), String(entry[1]))
-		_base_management_bar.add_child(action)
-		action.pressed.connect(_open_base_management.bind(String(entry[1])))
-	_load_nav_groups()
-	_apply_nav_groups()
-	_flyout_scrim=ColorRect.new();_flyout_scrim.name="BaseFlyoutBackdrop";_flyout_scrim.color=Color(UiTokens.INK,.16);_flyout_scrim.z_index=1;_workspace.add_child(_flyout_scrim);_flyout_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);_flyout_scrim.hide()
-	_flyout_scrim.gui_input.connect(func(event:InputEvent):
-		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:_close_workspace_flyout())
-	_flyout_close=_button("",false);_flyout_close.icon=NAV_ICONS.get_icon("nav_expand");_flyout_close.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;_flyout_close.add_theme_constant_override("icon_max_width",16);_flyout_close.name="CloseBaseFlyout";_flyout_close.tooltip_text="Seitenfenster schließen";_flyout_close.z_index=3;_workspace.add_child(_flyout_close);_flyout_close.hide();_flyout_close.pressed.connect(_close_workspace_flyout)
-
+	# Abdunklung und Schliessknopf der alten Seitenfenster: unsichtbare Huellen (das Fenster des Rahmens hat sein eigenes "x",
+	# ein Klick daneben geht an die Karte). Der Knopf schliesst weiterhin, wenn man ihn drueckt.
+	_flyout_scrim=ColorRect.new();_flyout_scrim.name="BaseFlyoutBackdrop";_flyout_scrim.color=Color(UiTokens.INK,.16);_flyout_scrim.mouse_filter=Control.MOUSE_FILTER_IGNORE;_legacy_nav.add_child(_flyout_scrim);_flyout_scrim.hide()
+	_flyout_close=_button("",false);_flyout_close.name="CloseBaseFlyout";_flyout_close.tooltip_text="Seitenfenster schließen";_legacy_nav.add_child(_flyout_close);_flyout_close.hide();_flyout_close.pressed.connect(_close_workspace_flyout)
 	_feedback = _label("", 15, UiTokens.TEAL)
+	_feedback.name = "OperationsFeedback"
 	_feedback.custom_minimum_size.y = 24
 	outer.add_child(_feedback)
+	_build_shell()
 	_built = true
 	_layout_columns()
+
+
+## Rahmen nach Entwurf E1: Kopfzeile oben (32), darunter Leiste (48/208) und die Flaeche rechts daneben mit rechter Spalte und
+## Fenster (Streifen oder schwebendes Geraet). Band und Leute-Karten gehoeren der Karte (ExplorableBase), weil sie deren Auswahl zeigen.
+func _build_shell() -> void:
+	_shell_overlay = VBoxContainer.new()
+	_shell_overlay.name = "ShellOverlay"
+	_shell_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shell_overlay.add_theme_constant_override("separation", 0)
+	add_child(_shell_overlay)
+	_shell_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shell_header = SHELL_HEADER.new()
+	_shell_header.name = "ShellHeader"
+	_shell_overlay.add_child(_shell_header)
+	var help: Button = _shell_header.call("help_button")
+	help.tooltip_text = "Hilfe · WASD gehen · Rechtsklick Ziel · E Konsole"
+	_shell_header.connect("help_requested", func() -> void: shell_help_requested.emit())
+	var body := HBoxContainer.new()
+	body.name = "ShellBody"
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_theme_constant_override("separation", 0)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_shell_overlay.add_child(body)
+	_shell_rail = SHELL_RAIL.new()
+	_shell_rail.name = "NavigationColumn"
+	body.add_child(_shell_rail)
+	for entry: Array in RAIL_ENTRIES:
+		var id: String = String(entry[0])
+		_shell_rail.call("add_entry", id, SHELL_ICONS.get_icon("build" if id == "shop" else id), String(entry[1]), "", String(entry[2]), bool(entry[3]))
+		var button: Button = _shell_rail.call("entry_button", id)
+		# Altnamen fuer Hinweispfeile (data/campaign_hint_arrows.json) und Pruefer.
+		button.name = String(entry[4])
+		button.set_meta("nav_id", id)
+		var tip: String = SERVICE_TOOLTIP if id == "service" else ""
+		_register_nav_item(button, String(entry[1]), id, tip)
+		if id in ["jobs", "base", "personnel", "squad", "mission", "map"]:
+			_nav[id] = button
+		if id == "shop":
+			_skirmish_shop_toggle = button
+	(_shell_rail.call("entry_button", "shop") as Button).get_parent().visible = false
+	for key in ["jobs", "map"]:
+		(_nav[key] as Button).disabled = true
+		_set_nav_tip(_nav[key], "Noch nicht verfügbar")
+	_shell_rail.connect("entry_pressed", _on_rail_entry)
+	_shell_rail.connect("collapsed_changed", _on_rail_collapsed)
+	_nav_toggle = _shell_rail.call("toggle_button")
+	_nav_toggle.name = "ToggleNavigation"
+	_nav_collapsed = bool(_shell_rail.call("is_collapsed"))
+	_shell_area = Control.new()
+	_shell_area.name = "ShellArea"
+	_shell_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shell_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shell_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(_shell_area)
+	_shell_area.resized.connect(_layout_shell)
+	_shell_side = SHELL_SIDE.new()
+	_shell_area.add_child(_shell_side)
+	_shell_side.call("set_part_visible", "step", false)
+	_shell_side.connect("ship_pressed", _on_shell_ship_pressed)
+	# Sichtbarer Abstand zwischen Auftragskarte und Schiffskarte (Schatten der Tafeln liefen sonst ineinander).
+	var side_top: Control = _shell_side.get("_top")
+	if side_top != null:
+		side_top.add_theme_constant_override("separation", UiTokens.SPACE_12)
+	_shell_drawer = SHELL_DRAWER.new()
+	_shell_drawer.name = "ShellDrawer"
+	_shell_area.add_child(_shell_drawer)
+	_shell_drawer.connect("closed", _on_shell_drawer_closed)
+	_apply_rail_state()
+
+
+func _on_rail_entry(id: String) -> void:
+	match id:
+		"build", "workshop", "inventory", "data":
+			_open_base_management(id)
+		"service":
+			_open_base_management("ship")
+		"shop":
+			_skirmish_shop_open = not (_shell_drawer != null and String(_shell_drawer.call("current_id")) == "shop")
+			_act("navigate", {"mode": "base"})
+			refresh()
+		_:
+			_navigate_from_sidebar(id)
+
+
+func _on_rail_collapsed(collapsed: bool) -> void:
+	_nav_collapsed = collapsed
+	_apply_nav_collapsed()
+
+
+## Aktiver Leisteneintrag aus Modus und Fensterart (Lager und Trupp teilen den Modus squad).
+func _active_rail_id() -> String:
+	match _mode:
+		"jobs":
+			return "jobs"
+		"services":
+			return "service" if _flyout_kind == "ship" else (_flyout_kind if _flyout_kind in ["build", "workshop", "data"] else "base")
+		"squad":
+			return "inventory" if _right_flyout_active and _flyout_kind == "inventory" else "squad"
+		"personnel", "mission", "map":
+			return _mode
+		"base":
+			if _shell_drawer != null and String(_shell_drawer.call("current_id")) == "shop":
+				return "shop"
+	return "base"
+
+
+func _apply_rail_state() -> void:
+	if _shell_rail == null:
+		return
+	if String(_shell_rail.call("active_id")) != _active_rail_id():
+		_shell_rail.call("set_active", _active_rail_id())
+	for button: Button in _nav_items:
+		_update_nav_tooltip(button)
+
+
+## Gewuenschtes Fenster aus Modus und Fensterart: {id, kind ("strip"/"floating"), content, width, title} oder leer.
+func _desired_window() -> Dictionary:
+	var area_w: float = _shell_area.size.x if _shell_area != null else size.x
+	if _mode == "jobs" and _job_board != null:
+		return {"id": "jobs", "kind": "floating", "content": _job_board, "width": SHELL_DEVICE_W, "title": "Smart Mobile · SM-01"}
+	if _mode == "services" and _services_view != null:
+		var kind: String = _flyout_kind if _flyout_kind in ["build", "workshop", "data", "ship"] else "ship"
+		var width: float = 440.0 if kind == "build" else clampf(area_w * 0.55, 640.0, 960.0)
+		return {"id": "service" if kind == "ship" else kind, "kind": "strip", "content": _services_view,
+			"width": int(minf(width, area_w - 16.0)), "title": String(WINDOW_TITLES.get(kind, "Versorgung"))}
+	if _mode == "squad" and _right_flyout_active and _flyout_kind == "inventory" and _columns.has("equipment"):
+		return {"id": "inventory", "kind": "strip", "content": _columns.equipment, "width": int(minf(840.0, area_w - 16.0)), "title": "Lager"}
+	if _mode in ["personnel", "squad", "mission"] and _columns_host != null:
+		return {"id": _mode, "kind": "strip", "content": _columns_host, "width": _page_strip_width(), "title": String(WINDOW_TITLES.get(_mode, ""))}
+	if _mode == "base" and _skirmish_shop != null and _skirmish_points_base and _skirmish_shop_open:
+		return {"id": "shop", "kind": "strip", "content": _skirmish_shop, "width": 380, "title": "Aufbau & Einkauf"}
+	return {}
+
+
+## Fenster des Rahmens an Modus und Fensterart angleichen (oeffnen, wechseln, schliessen). Nur wenn sich die Kennung aendert,
+## wird geoeffnet; gleiche Kennung = nur die Breite nachfuehren (UiShellDrawer.open mit gleicher Kennung wuerde umschalten).
+func _sync_shell_window() -> void:
+	if _shell_drawer == null:
+		return
+	var want: Dictionary = _desired_window()
+	var current: String = String(_shell_drawer.call("current_id"))
+	var want_id: String = String(want.get("id", ""))
+	_drawer_syncing = true
+	if want_id.is_empty():
+		if not current.is_empty():
+			_shell_drawer.call("close")
+	elif want_id != current:
+		var content: Control = want.content
+		if want.content == _job_board:
+			_job_board.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+			_job_board.call("set_device_mode", true)
+		content.visible = true
+		_shell_drawer.call("open_floating" if String(want.kind) == "floating" else "open", want_id, content, int(want.width), String(want.title))
+	else:
+		_shell_drawer.call("set_width", int(want.width))
+	_drawer_syncing = false
+	# Inhalte, die gerade nicht im Fenster stehen, liegen unsichtbar in der Flaeche.
+	for node: Control in [_job_board, _services_view, _skirmish_shop, _columns_host]:
+		if node != null and node.get_parent() == _workspace:
+			node.visible = false
+	if _columns_host != null and _columns_host.get_parent() != _workspace:
+		_columns_host.visible = true
+
+
+func _on_shell_drawer_closed(id: String) -> void:
+	if _drawer_syncing:
+		return
+	# Vom Spieler geschlossen ("x" oder Esc): zurueck aufs Basisbild.
+	if id == "shop":
+		_skirmish_shop_open = false
+		refresh()
+		return
+	_close_workspace_flyout()
+
+
+## Schiffskarte der rechten Spalte: Schiff waehlen und den RRR-Service-Streifen oeffnen.
+func _on_shell_ship_pressed(id: String) -> void:
+	_act("craft", {"craft_id": id})
+	_open_base_management("ship")
+
+
+## Breite des Streifens fuer Personal, Trupp und Flugdeck: so breit wie die Spalten (gerechnet mit der Bezugsbreite der Flaeche).
+func _page_strip_width() -> int:
+	var area_w: float = _shell_area.size.x if _shell_area != null else size.x
+	var rects: Dictionary = _page_column_rects(_mode, Vector2(_columns_reference_width(), maxf(_columns_host.size.y, 1.0)))
+	var right: float = 0.0
+	for key in rects:
+		right = maxf(right, (rects[key] as Rect2).end.x)
+	return int(clampf(right + float(UiTokens.SPACE_12 * 2), 320.0, maxf(area_w - 16.0, 320.0)))
+
+
+## Bezugsbreite der Spalten (vor O5b die Breite des Workspace neben der Leiste): Flaeche minus Rand und Streifen-Innenabstand.
+func _columns_reference_width() -> float:
+	var area_w: float = _shell_area.size.x if _shell_area != null and _shell_area.size.x > 1.0 else size.x
+	return maxf(area_w - 16.0 - float(UiTokens.SPACE_12 * 2), 320.0)
+
+
+## Lage der Ueberlagerungen: Band und Leute-Karten der Karte (links Leistenbreite), Funk und Streifen ueber dem Band,
+## Sternkarte rechts neben der Leiste, Hoehe des Smart Mobile nach dem freien Platz.
+func _layout_shell() -> void:
+	if _shell_rail == null or _shell_area == null or _layout_shell_busy:
+		return
+	_layout_shell_busy = true
+	var rail_w: float = float(_shell_rail.call("current_width"))
+	var view_h: float = get_viewport_rect().size.y
+	if _base != null:
+		_base.call("set_shell_insets", rail_w, float(SHELL_HEADER_H))
+	var band_visible: bool = _base != null and bool(_base.call("is_band_visible"))
+	var inset: int = SHELL_BAND_H if band_visible else 0
+	_shell_drawer.call("set_bottom_inset", inset)
+	_shell_side.call("set_bottom_inset", inset)
+	_shell_drawer.set("float_origin", Vector2(UiTokens.SPACE_16, UiTokens.SPACE_16))
+	if _region_map != null:
+		_region_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_region_map.offset_left = rail_w
+		_region_map.offset_top = SHELL_HEADER_H
+	var open_id: String = String(_shell_drawer.call("current_id"))
+	var kind: String = String(_shell_drawer.call("current_kind"))
+	var strip_right: float = float(_shell_drawer.call("current_width")) if kind == "strip" else 0.0
+	var side_room: bool = strip_right <= _shell_area.size.x - float(SHELL_SIDE_W + UiTokens.SPACE_16 * 2)
+	_shell_side.visible = _mode != "map" and side_room and not (_mode == "mission" and kind == "strip")
+	var people_hidden: bool = not open_id.is_empty() and kind == "strip"
+	if _job_board != null and open_id == "jobs":
+		# Geraet nach E1b: feste Hoechsthoehe (Unterkante bei 1080 etwa y 660) und immer ueber den Leute-Karten samt Titel;
+		# der Inhalt scrollt darin. Reicht der Platz ueber den Leute-Karten nicht (kleines Bild), sind die Leute-Karten aus
+		# und das Geraet endet ueber dem Band.
+		var device_top: float = float(SHELL_HEADER_H + UiTokens.SPACE_16)
+		var people_top: float = float(_base.call("get_people_top")) if _base != null else -1.0
+		var limit: float = people_top - float(UiTokens.SPACE_12) if people_top > 0.0 else view_h - float(inset + UiTokens.SPACE_16)
+		var board_h: float = minf(limit - device_top - DEVICE_CHROME_H, DEVICE_MAX_BOARD_H)
+		if board_h < DEVICE_MIN_BOARD_H:
+			people_hidden = true
+			board_h = minf(view_h - float(inset + UiTokens.SPACE_16) - device_top - DEVICE_CHROME_H, DEVICE_MAX_BOARD_H)
+		_job_board.custom_minimum_size = Vector2(0, maxf(board_h, 200.0))
+	if _base != null:
+		_base.call("set_people_hidden", people_hidden)
+	_apply_campaign_step()
+	_layout_shell_busy = false
+
+
+## Kampagnenschritt in der Auftragskarte der rechten Spalte (vom Kampagnenhinweis gesetzt). Leer = Karte aus.
+## next_text: kurze Zeile "Als Nächstes: …" (aus dem aktiven Hinweis); steht statt des Satzes, solange ein Fenster offen ist (E1b).
+func set_campaign_step(overline: String, title: String, steps: Array, collapsed: bool = false, next_text: String = "") -> void:
+	if _shell_side == null:
+		return
+	_step_args = {"overline": overline, "title": title, "steps": steps, "collapsed": collapsed, "next": next_text}
+	_step_applied = ""
+	_apply_campaign_step()
+
+
+func _apply_campaign_step() -> void:
+	if _shell_side == null or _step_args.is_empty():
+		return
+	var window_open: bool = _shell_drawer != null and bool(_shell_drawer.call("is_open"))
+	var next_text: String = String(_step_args.get("next", ""))
+	var short: bool = window_open and not next_text.is_empty()
+	var steps: Array = [{"text": "Als Nächstes: " + next_text, "plain": true}] if short else Array(_step_args.get("steps", []))
+	var signature: String = JSON.stringify([_step_args.get("overline"), _step_args.get("title"), steps, _step_args.get("collapsed")])
+	if signature == _step_applied:
+		return
+	_step_applied = signature
+	_shell_side.call("set_step", String(_step_args.get("overline", "")), String(_step_args.get("title", "")), steps)
+	_shell_side.call("set_step_collapsed", bool(_step_args.get("collapsed", false)))
+	_shell_side.call("set_part_visible", "step", not String(_step_args.get("title", "")).is_empty())
+
+
+## Hinweis bei offenem Fenster: statt Pfeil und Schild (die Leistenbeschriftungen verdecken wuerden) Eckwinkel in AMBER am
+## Leisteneintrag, auf den der Hinweis zeigt. Gibt zurueck, ob ein Leisteneintrag mit diesem Rechteck gefunden wurde.
+func set_hint_highlight(target_rect: Rect2) -> bool:
+	var found: Button = null
+	for button: Button in _nav_items:
+		if button.is_visible_in_tree() and button.get_global_rect().grow(1.0).encloses(target_rect) and target_rect.grow(1.0).encloses(button.get_global_rect()):
+			found = button
+			break
+	if found == _hint_button and _hint_corners != null and is_instance_valid(_hint_corners):
+		return found != null
+	clear_hint_highlight()
+	if found == null:
+		return false
+	_hint_button = found
+	_hint_corners = CORNERS.new().configure(10, 2, 3).attach(found)
+	_hint_corners.name = "HintHighlight"
+	return true
+
+
+func clear_hint_highlight() -> void:
+	if _hint_corners != null and is_instance_valid(_hint_corners):
+		_hint_corners.queue_free()
+	_hint_corners = null
+	_hint_button = null
+
+
+## Rechteck des per Eckwinkel markierten Leisteneintrags (leer = keiner).
+func get_hint_highlight_rect() -> Rect2:
+	return _hint_button.get_global_rect() if _hint_button != null and is_instance_valid(_hint_button) and _hint_corners != null else Rect2()
+
+
+## Rechteck des offenen Fensters (Geraet oder Streifen); leer, wenn keines offen ist.
+func get_shell_window_rect() -> Rect2:
+	if _shell_drawer == null or not bool(_shell_drawer.call("is_open")) or not is_visible_in_tree():
+		return Rect2()
+	var panel: Control = _shell_drawer.call("active_panel")
+	return panel.get_global_rect() if panel != null and panel.is_visible_in_tree() else Rect2()
+
+
+func clear_campaign_step() -> void:
+	if _shell_side != null:
+		_shell_side.call("set_part_visible", "step", false)
+
+
+## Rechteck der Auftragskarte (fuer die Lage des Erklaerkastens); leer, wenn unsichtbar.
+func get_campaign_step_rect() -> Rect2:
+	if _shell_side == null or not _shell_side.is_visible_in_tree():
+		return Rect2()
+	var card: Control = _shell_side.call("step_card")
+	return card.get_global_rect() if card != null and card.is_visible_in_tree() else Rect2()
+
+
+## Rechteck des Knopfs "?" der Kopfzeile (dort haengt das kleine Hilfemenue).
+func get_shell_help_rect() -> Rect2:
+	if _shell_header == null or not _shell_header.is_visible_in_tree():
+		return Rect2()
+	return (_shell_header.call("help_button") as Control).get_global_rect()
+
+
+func set_shell_saved_text(text: String) -> void:
+	if _shell_header != null:
+		_shell_header.call("set_saved_time", text)
+
+
+## Neue Funkzeile (Rueckmeldungen der Befehle, Speichermeldungen). Gleiche Zeile direkt hintereinander nur einmal.
+func post_radio(text: String) -> void:
+	var line: String = text.strip_edges()
+	if line.is_empty() or _shell_side == null:
+		return
+	if not _radio_lines.is_empty() and String(Dictionary(_radio_lines.back()).get("text", "")) == line:
+		return
+	# Gleiche Meldung nur einmal: eine aeltere gleiche wird entfernt, die neue steht oben.
+	_radio_lines = _radio_lines.filter(func(entry: Dictionary) -> bool: return String(entry.get("text", "")) != line)
+	_radio_lines.append({"time": Time.get_time_string_from_system().substr(0, 5), "text": line})
+	while _radio_lines.size() > RADIO_KEEP:
+		_radio_lines.pop_front()
+	# Funk zeigt hoechstens zwei Meldungen, jede mit Umbruch auf hoechstens zwei Zeilen (ganzer Text im Tooltip).
+	_shell_side.call("set_radio_lines", _radio_lines.slice(maxi(_radio_lines.size() - RADIO_SHOWN, 0)))
+	var radio: Control = _shell_side.call("radio_card")
+	for label_node: Node in radio.find_children("Text", "Label", true, false):
+		var label: Label = label_node
+		label.tooltip_text = label.text
+		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.max_lines_visible = 2
+
+
+func get_radio_lines() -> Array:
+	return _radio_lines.duplicate(true)
+
+
+## Schiffskarten der rechten Spalte aus der Operationsansicht (Name, Zustand, Sprit, Plaetze).
+func _update_shell_ships(snapshot: Dictionary, singleplayer: Dictionary) -> void:
+	if _shell_side == null:
+		return
+	var supply: Dictionary = Dictionary(singleplayer.get("supply", {}))
+	var fuel_values: Dictionary = Dictionary(supply.get("fuel_by_craft_id", {}))
+	var capacity: float = float(supply.get("fuel_capacity", 0.0))
+	var crafts: Array = Array(snapshot.get("crafts", []))
+	var entries: Array = []
+	for craft_variant in crafts:
+		var craft: Dictionary = Dictionary(craft_variant)
+		var id: String = String(craft.get("id", ""))
+		if id.is_empty():
+			continue
+		var seats: int = maxi(int(craft.get("crew_capacity", 0)) - 2, 0)
+		var pilot_text: String = "1 Pilot" if not String(craft.get("pilot_id", "")).is_empty() else "kein Pilot"
+		var entry: Dictionary = {"id": id, "name": String(craft.get("name", id)),
+			"state": String(craft.get("status", "")) if bool(craft.get("away", false)) else "am Boden",
+			"seats_text": "%s · %d / %d" % [pilot_text, int(craft.get("passenger_count", 0)), seats],
+			"seats_compact": "%d / %d" % [int(craft.get("passenger_count", 0)), seats]}
+		if fuel_values.has(id):
+			entry["fuel"] = float(fuel_values[id])
+			entry["fuel_max"] = capacity
+		entries.append(entry)
+	# Kompakt (eine Zeile) bei vielen Schiffen, kleinem Bild oder offenem Fenster (E1b).
+	var compact: bool = crafts.size() > 2 or get_viewport_rect().size.y < 900.0 or (_shell_drawer != null and bool(_shell_drawer.call("is_open")))
+	var signature: String = JSON.stringify([entries, compact])
+	if signature == _ships_signature:
+		return
+	_ships_signature = signature
+	_shell_side.call("set_ships", entries, compact)
 
 
 func _column(key: String, heading: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	panel.name = key.capitalize() + "Column"
 	panel.add_theme_stylebox_override("panel", _style(UiTokens.SURFACE_1, UiTokens.LINE))
-	_workspace.add_child(panel)
+	_columns_host.add_child(panel)
 	_columns[key] = panel
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -948,9 +1308,20 @@ func refresh() -> void:
 	if _right_flyout_active:
 		var expected:String="squad" if _flyout_kind=="inventory" else ("jobs" if _flyout_kind=="jobs" else "services")
 		if _mode!=expected:_right_flyout_active=false
+	# O5b: Smart Mobile und Versorgungsfenster liegen immer ueber der Karte, auch wenn der Modus von anderswo gesetzt wurde
+	# (Hinweise, Terminal, Pruefer): die Karte bleibt darunter aktiv.
+	if not _right_flyout_active and _mode == "jobs":
+		_right_flyout_active = true
+		_flyout_kind = "jobs"
+	elif not _right_flyout_active and _mode == "services":
+		_right_flyout_active = true
+		var section: String = String(_services_view.get("_section")) if _services_view != null else ""
+		_flyout_kind = section if section in ["build", "workshop", "data"] else "ship"
 	var campaign_ready: bool = not Dictionary(snapshot.get("singleplayer", {})).is_empty()
 	var points_base := not Dictionary(snapshot.get("singleplayer", {}).get("skirmish_economy", {})).is_empty()
-	_skirmish_shop_toggle.visible = points_base
+	_skirmish_points_base = points_base
+	# Leisteneintrag "Aufbau & Einkauf" nur im Punktemodus (die Zeile des Eintrags wird ein- und ausgeblendet).
+	_skirmish_shop_toggle.get_parent().visible = points_base
 	_skirmish_shop.visible = points_base and _mode == "base" and _skirmish_shop_open
 	if _skirmish_shop.visible: _skirmish_shop.call("refresh")
 	for key in ["jobs", "map"]:
@@ -972,15 +1343,10 @@ func refresh() -> void:
 	_focused_id = String(focused.get("id", ""))
 	_fireteam_id = String(snapshot.get("focused_fireteam_id", ""))
 	if changed_mode or _refresh_count == 1:
-		for key in _nav:
-			var button: Button = _nav[key]
-			THEME.style_command_button(button, "selected" if key == _mode else "neutral")
-			button.add_theme_font_size_override("font_size", DENSITY.nav_font)
+		# Die Reiter 01/02/03 sind ersetzt durch den aktiven Leisteneintrag; die Knoten leben unsichtbar weiter.
 		for key in _workflow_labels:
 			(_workflow_labels[key] as Label).add_theme_color_override("font_color", GOLD if key == _mode else MUTED)
-		_workflow.visible = _mode != "base" and not _right_flyout_active
-	if _nav_collapsed:
-		_apply_nav_collapsed()
+		_workflow.visible = false
 	_set_options(_sort_selector, Array(snapshot.get("roster_sort_options", [])), String(snapshot.get("roster_sort_mode", "name_asc")))
 	_update_roster(Array(snapshot.get("roster", [])))
 	var team: Dictionary = Dictionary(snapshot.get("focused_fireteam", {}))
@@ -1010,7 +1376,10 @@ func refresh() -> void:
 	_update_pad_options(snapshot)
 	if changed_mode:
 		_layout_columns()
+	else:
+		_layout_workspace_flyout()
 	_update_base_surface(snapshot)
+	_apply_rail_state()
 
 
 ## Kopfzeile: "<System> / <Himmelskoerper> / HEIMATBASIS" und die Statuszeile. Nur Anzeige aus den vorhandenen Besitzern:
@@ -1034,6 +1403,15 @@ func _update_header(snapshot: Dictionary, singleplayer: Dictionary) -> void:
 		parts.append(place_name.to_upper())
 	parts.append("HEIMATBASIS")
 	_header_title.text = "  /  ".join(parts)
+	# Kopfzeile des Rahmens: Pfad in normaler Schreibung mit "›" (E1).
+	if _shell_header != null:
+		var path: PackedStringArray = PackedStringArray()
+		for part: String in [system_name, place_name]:
+			if not part.is_empty():
+				path.append(part)
+		path.append("Heimatbasis")
+		if String(_shell_header.call("path_text")) != " › ".join(path):
+			_shell_header.call("set_location_path", path)
 	# "Unterwegs" nur, wer/was die Basis wirklich verlassen hat (Feld "away"); an Bord eines Schiffs, das noch am Pad steht, zaehlt als in der Basis.
 	var people_in := 0
 	var people_out := 0
@@ -1061,14 +1439,38 @@ func _update_header(snapshot: Dictionary, singleplayer: Dictionary) -> void:
 		var capacity: float = float(supply.get("fuel_capacity", 0.0)) * fuel_values.size()
 		fuel_long = "Treibstoff %d / %d" % [roundi(fuel_sum), roundi(capacity)] if capacity > 0.0 else "Treibstoff %d" % roundi(fuel_sum)
 		fuel_short = "Tank %d/%d" % [roundi(fuel_sum), roundi(capacity)] if capacity > 0.0 else "Tank %d" % roundi(fuel_sum)
-	# Drei Fassungen, von ausfuehrlich bis kurz; gewaehlt wird die erste, die in die Zeile passt (_fit_header_status).
+	# Drei Fassungen, von ausfuehrlich bis kurz (Tooltip und unsichtbare Altzeile nutzen die erste).
 	_status_variants = [
 		_join_status([credits_text, "Personal %d in der Basis, %d unterwegs" % [people_in, people_out], "Schiffe %d in der Basis, %d unterwegs" % [crafts_in, crafts_out], fuel_long]),
 		_join_status([credits_text, "Personal %d Basis / %d weg" % [people_in, people_out], "Schiffe %d Basis / %d weg" % [crafts_in, crafts_out], fuel_long]),
 		_join_status([credits_text, "Personal %d/%d" % [people_in, people_out], "Schiffe %d/%d" % [crafts_in, crafts_out], fuel_short]),
 	]
 	_header_status.tooltip_text = "%s\nTreibstoff: Summe der registrierten Schiffe / Gesamtfassungsvermögen. Unterwegs/weg = hat die Basis verlassen (Flug, Orbit, Einsatz, anderer Ort); in der Kurzform steht Basis/weg." % _status_variants[0]
-	_fit_header_status()
+	# Die alte Statuszeile ist unsichtbar (Pruefer lesen den Wortlaut): immer die ausfuehrliche Fassung.
+	if _header_status.text != _status_variants[0]:
+		_header_status.text = _status_variants[0]
+	if _shell_header != null:
+		var stats: Dictionary = {"people_base": people_in, "people_away": people_out, "ships_base": crafts_in, "ships_away": crafts_out}
+		if supply.has("credits"):
+			stats["credits"] = int(supply.credits)
+		if not fuel_values.is_empty():
+			var fuel_total := 0.0
+			for craft_id in fuel_values:
+				fuel_total += float(fuel_values[craft_id])
+			stats["fuel"] = roundi(fuel_total)
+			var fuel_capacity: float = float(supply.get("fuel_capacity", 0.0)) * fuel_values.size()
+			if fuel_capacity > 0.0:
+				stats["fuel_max"] = roundi(fuel_capacity)
+		var stats_signature: String = JSON.stringify(stats)
+		if stats_signature != _stats_signature:
+			_stats_signature = stats_signature
+			_shell_header.call("set_stats", stats)
+			# Erklaerung nur an den Zahlen (beim Darueberfahren), nicht an der ganzen Kopfzeile.
+			var stats_box: Control = _shell_header.find_child("Zahlen", true, false) as Control
+			if stats_box != null:
+				stats_box.mouse_filter = Control.MOUSE_FILTER_PASS
+				stats_box.tooltip_text = "Unterwegs = hat die Basis verlassen (Flug, Orbit, Einsatz, anderer Ort). Sprit: Summe der Schiffe / Gesamtfassungsvermögen."
+	_update_shell_ships(snapshot, singleplayer)
 
 
 func _join_status(entries: Array) -> String:
@@ -1077,25 +1479,6 @@ func _join_status(entries: Array) -> String:
 		if not String(entry).is_empty():
 			kept.append(String(entry))
 	return "  ·  ".join(kept)
-
-
-## Waehlt die laengste Fassung der Statuszeile, die ganz in die Zeile passt (kein Abschneiden der vier Angaben).
-func _fit_header_status() -> void:
-	if _header_status == null or _status_variants.is_empty():
-		return
-	var font: Font = _header_status.get_theme_font("font")
-	var font_size: int = _header_status.get_theme_font_size("font_size")
-	var available: float = _header_status.size.x
-	var chosen: String = _status_variants[_status_variants.size() - 1]
-	if available <= 1.0:
-		chosen = _status_variants[0]
-	else:
-		for variant in _status_variants:
-			if font.get_string_size(String(variant), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= available:
-				chosen = String(variant)
-				break
-	if _header_status.text != chosen:
-		_header_status.text = chosen
 
 
 ## Nur die Kopfzeile neu (Basisbild): kein Neuaufbau der Ansicht.
@@ -1634,7 +2017,11 @@ func _pad_selected(index: int) -> void:
 func get_launch_action_rects() -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	# Also used by the campaign hint card: it must not cover any of these actions (Playtest L04).
-	var controls: Array = [_start, _board, _unboard, _launch_reason, _base_management_bar, _flight_management_bar, _team_selector, _flyout_close, _nav_toggle] + _nav.values() + _nav_group_toggles.values()
+	var controls: Array = [_start, _board, _unboard, _launch_reason, _base_management_bar, _flight_management_bar, _team_selector, _flyout_close, _nav_toggle] + _nav_items + _nav_group_toggles.values()
+	if _shell_header != null:
+		controls.append(_shell_header.call("help_button"))
+	if _shell_drawer != null and bool(_shell_drawer.call("is_open")):
+		controls.append(_shell_drawer.call("active_panel"))
 	if _job_board != null:
 		controls.append(_job_board.get("_footer"))
 	if _inventory_panel != null:
@@ -1696,29 +2083,60 @@ func _set_options(selector: OptionButton, options: Array, selected: String) -> v
 
 
 func _layout_columns() -> void:
-	if _workspace == null or _columns.size() != 4:
+	if _workspace == null or _columns.size() != 4 or _layout_columns_busy:
 		return
-	var available: Vector2 = _workspace.size
-	var gap: float = 12.0
+	_layout_columns_busy = true
+	_layout_columns_inner()
+	_layout_columns_busy = false
+
+
+func _layout_columns_inner() -> void:
+	# O5b: die Spalten liegen im Streifen (ColumnsHost). Gerechnet wird mit der Bezugsbreite der Flaeche neben der Leiste;
+	# ist der Streifen schmaler (kleines Bild), werden Lage und Breite gleichmaessig gestaucht.
+	var available := Vector2(_columns_reference_width(), maxf(_columns_host.size.y, 1.0))
 	var narrow: bool = available.x < 1450.0 and size.x < 1600.0
-	var rects: Dictionary = {}
+	var rects: Dictionary = _page_column_rects(_mode, available)
+	var needed: float = 0.0
+	for key in rects:
+		needed = maxf(needed, (rects[key] as Rect2).end.x)
+	var host_w: float = _columns_host.size.x
+	if needed > 0.0 and host_w > 1.0 and host_w < needed:
+		var factor: float = host_w / needed
+		for key in rects:
+			var rect: Rect2 = rects[key]
+			rects[key] = Rect2(rect.position.x * factor, rect.position.y, rect.size.x * factor, rect.size.y)
 	var scene_rect := Rect2()
-	if _mode == "personnel":
+	if _mode == "mission" and _shell_area != null:
+		# Vorschau rechts neben dem Flugdeck-Streifen (Flaechenkoordinaten), nur bei genug Platz.
+		var rail_w: float = float(_shell_rail.call("current_width"))
+		var strip_w: float = float(_page_strip_width())
+		var free_x: float = rail_w + strip_w + 8.0
+		var free_w: float = _workspace.size.x - free_x - float(UiTokens.SPACE_16)
+		if available.x >= 1400.0 and free_w >= 280.0:
+			scene_rect = Rect2(free_x, float(SHELL_HEADER_H + UiTokens.SPACE_16), free_w, maxf(_workspace.size.y - float(SHELL_HEADER_H + UiTokens.SPACE_16 * 2), 0.0))
+	_apply_column_rects(rects, scene_rect, available, narrow)
+
+
+## Spaltenrechtecke je Seite (Personal, Trupp, Flugdeck) in Koordinaten des ColumnsHost. Unveraenderte Regeln von vor O5b.
+func _page_column_rects(mode: String, available: Vector2) -> Dictionary:
+	var gap: float = 12.0
+	var rects: Dictionary = {}
+	if mode == "personnel":
 		var roster_width: float = clampf(available.x * 0.25, 280.0, 380.0)
 		var equipment_width: float = clampf(available.x * 0.36, 420.0, 620.0)
 		rects["roster"] = Rect2(0, 0, roster_width, available.y)
 		rects["equipment"] = Rect2(roster_width + gap, 0, equipment_width, available.y)
-	elif _mode in ["base", "jobs", "map", "services"]:
+	elif mode in ["base", "jobs", "map", "services"]:
 		pass
-	elif _mode == "squad":
+	elif mode == "squad":
 		var roster_width: float = clampf(available.x*0.18,280.0,320.0)
 		var squad_width: float = clampf(available.x*0.20,250.0,320.0)
 		rects["roster"] = Rect2(0,0,roster_width,available.y)
 		rects["squad"] = Rect2(roster_width+gap,0,squad_width,available.y)
 		var right_x: float=roster_width+squad_width+gap*2
 		rects["equipment"] = Rect2(right_x,0,clampf(available.x*0.36,420.0,620.0),available.y)
-	elif _mode == "mission":
-		# Flugdeck v2, von links: Schiffsdetail, Schiffsleiste, Liste Trupps, Liste Personal, Rest = Vorschau (nur wenn >= 280).
+	elif mode == "mission":
+		# Flugdeck v2, von links: Schiffsdetail, Schiffsleiste, Liste Trupps, Liste Personal (Vorschau rechts neben dem Streifen).
 		var large: bool = available.x >= 1500.0
 		var widths: Array = [400.0, 240.0, 330.0, 250.0] if large else [340.0, 200.0, 280.0, 220.0]
 		var column_gap: float = 8.0
@@ -1733,24 +2151,10 @@ func _layout_columns() -> void:
 		for index in 4:
 			rects[["equipment", "flight", "squad", "roster"][index]] = Rect2(cursor, 0, float(widths[index]), available.y)
 			cursor += float(widths[index]) + column_gap
-		if large and available.x - cursor >= 280.0:
-			scene_rect = Rect2(cursor, 0, available.x - cursor, available.y)
-	else:
-		var start_x: float = 0.0
-		if _mode != "mission":
-			var roster_width: float = clampf(available.x * 0.20, 304.0, 560.0)
-			rects["roster"] = Rect2(start_x, 0, roster_width, available.y)
-			start_x += roster_width + gap
-		var squad_width: float = clampf(available.x * (0.25 if narrow else 0.18), 260.0 if narrow else 280.0, 480.0)
-		rects["squad"] = Rect2(start_x, 0, squad_width, available.y)
-		start_x += squad_width + gap
-		var right_width: float = maxf(available.x - start_x, 0.0)
-		var footer_height: float = minf(250.0, available.y)
-		var top_height: float = maxf(available.y - footer_height - gap, 0.0)
-		var equipment_width: float = clampf(right_width * 0.38, 380.0, 520.0)
-		rects["equipment"] = Rect2(start_x, 0, equipment_width, available.y)
-		scene_rect = Rect2(start_x + equipment_width + gap, 0, maxf(right_width - equipment_width - gap, 0.0), top_height)
-		rects["flight"] = Rect2(scene_rect.position.x, top_height + gap, scene_rect.size.x, footer_height)
+	return rects
+
+
+func _apply_column_rects(rects: Dictionary, scene_rect: Rect2, available: Vector2, narrow: bool) -> void:
 	for control in [_squad_craft_selector, _squad_craft_image, _squad_craft_caption]:
 		control.visible = _mode != "mission"
 	var flight_view: bool = _mode == "mission"
@@ -1766,6 +2170,10 @@ func _layout_columns() -> void:
 	_compact_rows(flight_view)
 	for key in _columns:
 		var panel: Control = _columns[key]
+		# Die Lager-Spalte steht als eigenes Fenster im Streifen: dort ordnet der Streifen sie an.
+		if panel.get_parent() != _columns_host:
+			panel.visible = true
+			continue
 		panel.visible = rects.has(key)
 		if panel.visible:
 			var rect: Rect2 = rects[key]
@@ -1823,6 +2231,7 @@ func _navigate_from_sidebar(mode:String)->void:
 
 func _close_workspace_flyout()->void:
 	_right_flyout_active=false
+	_flyout_kind=""
 	_act("navigate",{"mode":"base"})
 
 
@@ -1845,116 +2254,31 @@ func get_overlay_safe_rect() -> Rect2:
 
 func _on_command_dock_geometry_changed() -> void:
 	call_deferred("_layout_workspace_flyout")
+	call_deferred("_layout_shell")
 	var screen := _owner_screen()
 	if screen != null and bool(screen.get("_character_sheet_open")):
 		screen.call_deferred("_apply_character_popup_rect")
 
 
+## Fenster des Rahmens nachfuehren (Name aus der Zeit vor O5b, viele Stellen rufen ihn). Die alte Abdunklung bleibt unsichtbar.
 func _layout_workspace_flyout()->void:
 	if _flyout_scrim==null:return
-	_layout_nav_dock_spacer()
-	_flyout_scrim.visible=_right_flyout_active;_flyout_close.visible=_right_flyout_active
+	_flyout_scrim.visible=false;_flyout_close.visible=false
 	_focused_portrait.visible=true
-	for node:Control in [_services_view,_job_board,_columns.equipment]:node.z_index=0
-	if not _right_flyout_active:
-		for node:Control in [_services_view,_job_board]:node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		return
-	var panel:=_workspace_flyout_panel()
-	# GUI picking follows sibling order, not CanvasItem z_index.
-	# Keep the displayed flyout ahead of the outside-click scrim for input too.
-	_workspace.move_child(panel, _workspace.get_child_count() - 1)
-	_workspace.move_child(_flyout_close, _workspace.get_child_count() - 1)
-	var width:float=minf(_workspace.size.x,clampf(_workspace.size.x*.72,720,1040))
-	if _flyout_kind == "build": width = minf(_workspace.size.x, clampf(_workspace.size.x * 0.38, 380.0, 500.0))
-	if _flyout_kind=="inventory":width=minf(_workspace.size.x,840)
-	for column:Control in _columns.values():column.visible=column==panel
-	_reference_stage.hide()
-	var available_height: float = maxf(1.0, minf(_workspace.size.y, get_overlay_safe_rect().end.y - _workspace.global_position.y))
-	# The job dossier keeps its readable picture strip at either resolution;
-	# extra desktop height should not push its actions below a blank half-page.
-	if _flyout_kind == "jobs": available_height = minf(available_height, 500.0)
-	panel.z_index=2;panel.set_anchors_preset(Control.PRESET_TOP_LEFT);panel.size=Vector2(width,available_height)
-	if _flyout_tween==null or not _flyout_tween.is_running():panel.position=Vector2.ZERO
-	_flyout_close.position=Vector2(width-44,8);_flyout_close.size=Vector2(34,30)
+	_sync_shell_window()
+	_layout_shell()
 
 
+## Fenster erscheinen mit UiMotion.appear (das macht UiShellDrawer selbst).
 func _start_workspace_flyout_animation()->void:
 	_layout_workspace_flyout()
-	if _flyout_tween!=null:_flyout_tween.kill()
-	var panel:=_workspace_flyout_panel();panel.position.x=-36;panel.modulate.a=.3
-	_flyout_tween=create_tween().set_parallel(true)
-	_flyout_tween.tween_property(panel,"position:x",0.0,.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_flyout_tween.tween_property(panel,"modulate:a",1.0,.18)
 
 
-func _layout_nav_dock_spacer() -> void:
-	if _nav_dock_spacer == null or _nav_column == null:
-		return
-	var overlap := maxf(0.0, _nav_column.get_global_rect().end.y - get_overlay_safe_rect().end.y)
-	if not is_equal_approx(_nav_dock_spacer.custom_minimum_size.y, overlap):
-		_nav_dock_spacer.custom_minimum_size.y = overlap
-
-
-## Gemeinsame Form aller Leistenknoepfe: Schrift, Groesse, einzeilig, linksbuendig, Icon links, gleiche Rahmenform.
-func _nav_style(button: Button, icon_key: String, icon_size: int) -> void:
-	THEME.style_command_button(button, "neutral")
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.add_theme_font_override("font", THEME.get_heading_font())
-	button.add_theme_font_size_override("font_size", DENSITY.nav_font)
-	button.icon = NAV_ICONS.get_icon(icon_key)
-	button.expand_icon = true
-	button.add_theme_constant_override("icon_max_width", icon_size)
-	button.autowrap_mode = TextServer.AUTOWRAP_OFF
-	button.clip_text = true
-
-
-func _nav_button(text: String, icon_key: String, height: float, icon_size: int) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size.y = height
-	_nav_style(button, icon_key, icon_size)
-	return button
-
-
-## Unterpunkt (Basis: Bauen, Werkstatt, Lager, Datenterminal; Flugdeck: RRR-Service): alle gleich gross, leicht eingerueckt.
-func _nav_sub_button(text: String, icon_key: String) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(DENSITY.nav_sub_width, DENSITY.nav_sub_height)
-	button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_nav_style(button, icon_key, DENSITY.nav_sub_icon)
-	return button
-
-
-func _nav_group_header(button: Button, key: String) -> HBoxContainer:
-	# Playtest L16: a submenu folds only on an explicit click, never on pointer exit.
-	var row := HBoxContainer.new()
-	row.name = "NavigationHeader_" + key
-	row.add_theme_constant_override("separation", 2)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(button)
-	var toggle := _button("", false)
-	toggle.icon = NAV_ICONS.get_icon("nav_collapse")
-	toggle.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toggle.add_theme_constant_override("icon_max_width", 16)
-	toggle.name = "ToggleSubmenu_" + key
-	toggle.custom_minimum_size = Vector2(DENSITY.nav_toggle_size.x, button.custom_minimum_size.y)
-	toggle.pressed.connect(_toggle_nav_group.bind(key))
-	row.add_child(toggle)
-	_nav_group_toggles[key] = toggle
-	return row
-
-
-## Leistenknopf fuer das Ein-/Ausklappen anmelden: Beschriftung, Icon, Hilfetext und Ausgangsform merken.
+## Leistenknopf anmelden: Beschriftung, Kennung und Hilfetext merken (Tooltip je nach eingeklappt/ausgeklappt).
 func _register_nav_item(button: Button, label: String, icon_key: String, tip: String = "") -> void:
 	button.set_meta("nav_label", label)
 	button.set_meta("nav_icon_key", icon_key)
 	button.set_meta("nav_tip", tip)
-	button.set_meta("nav_expanded_icon", button.icon)
-	button.set_meta("nav_min", button.custom_minimum_size)
-	button.set_meta("nav_hflags", button.size_flags_horizontal)
-	button.set_meta("nav_align", button.alignment)
-	button.set_meta("nav_icon_max", button.get_theme_constant("icon_max_width"))
 	_nav_items.append(button)
 
 
@@ -1965,6 +2289,8 @@ func _set_nav_tip(button: Button, tip: String) -> void:
 
 func _update_nav_tooltip(button: Button) -> void:
 	var tip := String(button.get_meta("nav_tip", ""))
+	if button.disabled and tip.is_empty():
+		tip = "Noch nicht verfügbar"
 	if _nav_collapsed:
 		var label := String(button.get_meta("nav_label", ""))
 		button.tooltip_text = label if tip.is_empty() else "%s · %s" % [label, tip]
@@ -1977,87 +2303,31 @@ func is_nav_collapsed() -> bool:
 
 
 func set_nav_collapsed(collapsed: bool) -> void:
+	if _shell_rail != null:
+		_shell_rail.call("set_collapsed", collapsed)
 	_nav_collapsed = collapsed
 	_apply_nav_collapsed()
 
 
-## Eingeklappt: nur Icons (alle gleich gross, mindestens 44 x 44), Beschriftung als Tooltip, Leiste nur so breit wie Icon + Rand.
-## Der frei gewordene Platz faellt dem Inhalt rechts zu (Workspace dehnt sich).
+## Eingeklappt (UiShellRail): 48 breit, je Eintrag 36 x 36 nur Zeichen, Name als Tooltip; "Einklappen" steht unten.
+## Die Karte liegt randlos darunter, die Ueberlagerungen (Band, Leute, Fenster) ruecken mit der Leistenbreite.
 func _apply_nav_collapsed() -> void:
-	if _nav_column == null or _nav_toggle == null:
+	if _nav_toggle == null:
 		return
-	var width: float = float(DENSITY.nav_collapsed_width if _nav_collapsed else DENSITY.nav_width)
-	_nav_column.custom_minimum_size.x = width
-	_nav_inner.custom_minimum_size.x = width
 	for button: Button in _nav_items:
-		if _nav_collapsed:
-			button.text = ""
-			button.icon = NAV_ICONS.get_icon(String(button.get_meta("nav_icon_key")))
-			button.expand_icon = true
-			button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-			button.custom_minimum_size = Vector2(DENSITY.nav_collapsed_button, DENSITY.nav_collapsed_button)
-			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.add_theme_constant_override("icon_max_width", DENSITY.nav_icon)
-		else:
-			button.text = String(button.get_meta("nav_label"))
-			button.icon = button.get_meta("nav_expanded_icon")
-			button.alignment = button.get_meta("nav_align")
-			button.custom_minimum_size = button.get_meta("nav_min")
-			button.size_flags_horizontal = int(button.get_meta("nav_hflags"))
-			button.add_theme_constant_override("icon_max_width", int(button.get_meta("nav_icon_max")))
 		_update_nav_tooltip(button)
-	for toggle: Button in _nav_group_toggles.values():
-		toggle.visible = not _nav_collapsed
-	# Ohne Pfeile liesse sich eine zugeklappte Gruppe nicht mehr oeffnen: eingeklappt sind alle Gruppen offen dargestellt,
-	# ausgeklappt gilt wieder der gemerkte Zustand (_nav_group_open bleibt unberuehrt).
-	_apply_nav_groups()
-	_nav_toggle.text = "" if _nav_collapsed else "Einklappen"
-	_nav_toggle.icon = NAV_ICONS.get_icon("nav_expand" if _nav_collapsed else "nav_collapse")
-	_nav_toggle.alignment = HORIZONTAL_ALIGNMENT_CENTER if _nav_collapsed else HORIZONTAL_ALIGNMENT_LEFT
 	_nav_toggle.tooltip_text = "Leiste ausklappen" if _nav_collapsed else "Leiste einklappen"
+	_layout_shell()
+	call_deferred("_layout_columns")
 
 
-func _toggle_nav_group(key: String) -> void:
-	set_nav_group_open(key, not bool(_nav_group_open.get(key, true)))
-
-
+## O5b: Die Unterpunkte der Leiste sind immer offen (E1 hat keine Klappknoepfe). Der Wunsch wird nur gemerkt (Huelle fuer Pruefer).
 func set_nav_group_open(key: String, open: bool) -> void:
 	_nav_group_open[key] = open
-	_apply_nav_groups()
-	_save_nav_groups()
 
 
 func set_interface_settings_path_for_tests(path: String) -> void:
 	_interface_settings_path = path
-
-
-func _apply_nav_groups() -> void:
-	for key: String in _nav_group_toggles:
-		var open := bool(_nav_group_open.get(key, true))
-		var bar: Control = _base_management_bar if key == "base" else _flight_management_bar
-		if bar != null:
-			bar.visible = open or _nav_collapsed
-		var toggle: Button = _nav_group_toggles[key]
-		toggle.icon = NAV_ICONS.get_icon("nav_collapse" if open else "nav_expand")
-		toggle.tooltip_text = "Untermenü einklappen" if open else "Untermenü aufklappen"
-
-
-func _load_nav_groups() -> void:
-	var config := ConfigFile.new()
-	if config.load(_interface_settings_path) != OK:
-		return
-	for key: String in _nav_group_open:
-		_nav_group_open[key] = bool(config.get_value("interface", "nav_open_" + key, _nav_group_open[key]))
-
-
-func _save_nav_groups() -> void:
-	var config := ConfigFile.new()
-	var error := config.load(_interface_settings_path)
-	if error != OK and error != ERR_FILE_NOT_FOUND:
-		return
-	for key: String in _nav_group_open:
-		config.set_value("interface", "nav_open_" + key, bool(_nav_group_open[key]))
-	config.save(_interface_settings_path)
 
 
 func _terminal_requested(id: String) -> void:
@@ -2105,9 +2375,8 @@ func _layout_base_surface() -> void:
 	var has_preview: bool = _mode in ["squad", "mission"] and _preview_layout_rect.size.x >= 32.0 and _preview_layout_rect.size.y >= 32.0 and is_visible_in_tree()
 	if (_mode == "base" or _right_flyout_active) and is_visible_in_tree():
 		_reference_stage.hide()
+		# Randlos: die Karte fuellt das ganze Fenster (auch neben einem offenen Streifen wie "Aufbau & Einkauf").
 		_base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		if _skirmish_shop != null and _skirmish_shop.visible:
-			_base.offset_left = _skirmish_shop.size.x + 12
 		_base.call("set_active", true)
 	elif has_preview and String(_ship_preview_context.get("kind", "")) == "base_pad":
 		_base.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -2176,7 +2445,9 @@ func get_presentation_snapshot() -> Dictionary:
 		minimum_portrait_width = minf(minimum_portrait_width, portrait.size.x)
 		minimum_assign_width = minf(minimum_assign_width, assign.size.x)
 		single_line_roles = single_line_roles and role.autowrap_mode == TextServer.AUTOWRAP_OFF and status.autowrap_mode == TextServer.AUTOWRAP_OFF
-	var mission_navigation: Button = _nav.mission
+	var mission_navigation: Button = _nav.get("mission") as Button
+	if mission_navigation == null:
+		return {"presenter": "homebase_operations_20261105", "mode": _mode, "visible": false, "refresh_count": _refresh_count}
 	return {"presenter": "homebase_operations_20261105", "refresh_count": _refresh_count,
 		"row_create_count": _row_create_count, "cached_row_count": _rows.size(),
 		"team_slot_count": _slots.size(), "loadout_selector_count": _selectors.size(),

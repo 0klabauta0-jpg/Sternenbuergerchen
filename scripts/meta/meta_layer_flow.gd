@@ -175,6 +175,8 @@ var _polisa_station_screen: Control
 var _singleplayer_services: Control
 var _singleplayer_services_toggle: Button
 var _singleplayer_services_open := false
+## O5b: der RRR-Service-Streifen der Basis wurde durch einen Schiffsklick auf der Karte geoeffnet (schliesst bei Abwahl).
+var _base_service_opened_by_ship := false
 var _singleplayer_services_elapsed: float = 0.0
 ## Ausfallzeit der Verwundeten (nur Kampagne): echte Sekunden werden gesammelt, je volle Sekunde einmal auf den Kader angewendet.
 const PERSONNEL_RECOVERY_SCRIPT = preload("res://scripts/core/personnel_recovery_runtime.gd")
@@ -10123,7 +10125,10 @@ func _refresh_singleplayer_services() -> void:
 	if base!=null and not base.is_connected("world_selection_changed",_on_base_world_selection_changed): base.connect("world_selection_changed",_on_base_world_selection_changed)
 	var at_home := _current_meta_view == "homebase" and presenter!=null and String(presenter.get("_mode"))=="base"
 	var remote := _current_meta_view == "mission" and not Dictionary(snapshot.get("service_contexts_by_craft_id",{})).is_empty()
-	var service_available := (at_home or remote) and not at_polisa and not overlays_blocked
+	# O5b: im Basisbild gibt es "Versorgung öffnen" nicht mehr; Tanken/Reparieren steht dort als Leisteneintrag RRR-Service
+	# (Streifen, auch beim Klick auf ein Schiff). Im Ortsbesuch bleibt der Knopf mit dem Versorgungsfenster (Handel) unveraendert.
+	if at_home: _singleplayer_services_open = false
+	var service_available := remote and not at_polisa and not overlays_blocked
 	if _singleplayer_services_toggle != null:
 		_singleplayer_services_toggle.visible = service_available
 		_singleplayer_services_toggle.text = "Versorgung schließen" if _singleplayer_services_open else "Versorgung öffnen"
@@ -10994,10 +10999,21 @@ func rename_campaign_person(unit_id: String, display_name: String) -> Dictionary
 
 func _on_base_world_selection_changed(kind: String, id: String) -> void:
 	if kind=="ship":
-		_singleplayer_services_open = true
 		select_location_view_craft("homebase", id)
 		get_node("HomebaseScreen").call("request_operation","craft",{"craft_id":id})
+		# O5b: Schiffsklick in der Basis oeffnet den RRR-Service-Streifen (frueher das Versorgungsfenster oben rechts).
+		var presenter: Node = get_node("HomebaseScreen").get("_operations_presenter")
+		if presenter != null and presenter.has_method("_open_base_management"):
+			presenter.call("_open_base_management", "ship")
+			_base_service_opened_by_ship = true
+		else:
+			_singleplayer_services_open = true
 	else:
+		# Abwahl (leerer Boden, andere Auswahl): ein per Schiffsklick geoeffneter RRR-Streifen geht wieder zu, wie frueher das Fenster.
+		var presenter: Node = get_node("HomebaseScreen").get("_operations_presenter")
+		if _base_service_opened_by_ship and presenter != null and String(presenter.get("_mode")) == "services" and String(presenter.get("_flyout_kind")) == "ship":
+			presenter.call("_close_workspace_flyout")
+		_base_service_opened_by_ship = false
 		_singleplayer_services_open = false
 	_refresh_singleplayer_services()
 
