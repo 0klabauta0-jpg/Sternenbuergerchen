@@ -80,8 +80,8 @@ var _filters: Array = []
 var _ship_display: Dictionary = {}
 const SHIP_FOLLOW_RATE := 10.0
 const SHIP_SNAP_DISTANCE := 0.06
-const PLATE_HEIGHT := 28.0
-const GOODS_ICON_SIZE := 20.0
+const PLATE_HEIGHT := 32.0
+const GOODS_ICON_SIZE := 24.0
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(maxf(custom_minimum_size.x, 350), 250)
@@ -205,10 +205,12 @@ func _sync_body_labels() -> void:
 		var label := Label.new()
 		label.name = String(names.get(id,id.validate_node_name())) + "Caption"
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_font_size_override("font_size",UiTokens.FONT_16)
+		# O9 Korrektur 3: Koerpernamen OHNE Kapsel (klar anders als Ortsschilder): Grossbuchstaben, TEXT_MUTED, FONT_14, dunkle Kontur.
+		label.add_theme_font_size_override("font_size",UiTokens.FONT_14)
 		label.add_theme_color_override("font_color",UiTokens.TEXT_MUTED)
-		# O9 Korrektur 1: kein Klartext ohne Schild – Koerpernamen auf eigener Flaeche (ohne Rand, nicht anklickbar).
-		label.add_theme_stylebox_override("normal", TacticalUITheme.new_box(Color(UiTokens.SURFACE_1, 0.85), Color(UiTokens.SURFACE_1, 0.85), 0, Vector4(6, 2, 6, 2)))
+		label.add_theme_color_override("font_outline_color", UiTokens.INK)
+		label.add_theme_constant_override("outline_size", 4)
+		label.uppercase = true
 		add_child(label)
 		_body_labels[id] = label
 
@@ -441,6 +443,16 @@ func set_filters(ids: Array) -> void:
 func get_filters() -> Array:
 	return _filters.duplicate()
 
+## (passende Orte, alle Orte) ohne die Heimatbasis.
+func filter_counts() -> Vector2i:
+	var total := 0
+	var matching := 0
+	for id in _locations:
+		if String(id) == "homebase": continue
+		total += 1
+		if location_matches_filters(String(id)): matching += 1
+	return Vector2i(matching, total)
+
 ## Passt der Ort zu allen aktiven Filtern?
 func location_matches_filters(id: String) -> bool:
 	if _filters.is_empty(): return true
@@ -584,7 +596,7 @@ func get_ship_marks() -> Array:
 		var center := point + offset + Vector2(0.0, 30.0 * slot)
 		var text := String(_ship_names.get(key, key))
 		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
-		var rect := Rect2(center + Vector2(20.0, -12.0), Vector2(text_size.x + 20.0, 24.0))
+		var rect := Rect2(center + Vector2(24.0, -12.0), Vector2(text_size.x + 20.0, 24.0))
 		# Nicht auf das Heimatbasis-Schild oder einen Koerpernamen legen: dann nach unten ausweichen.
 		var blocked: Array[Rect2] = []
 		var home := get_home_marker_rect()
@@ -631,13 +643,19 @@ func _sync_ship_display() -> void:
 func ship_display_point(craft_id: String, reported: Vector2) -> Vector2:
 	return Vector2(_ship_display.get(craft_id, reported))
 
+## Farbe des Schiffszeichens (hell, gut sichtbar).
+func ship_icon_color() -> Color:
+	return UiTokens.TEXT
+
 func _draw_ship_marks() -> void:
 	for mark: Dictionary in get_ship_marks():
 		var center: Vector2 = mark.point
 		var color := UiTokens.AMBER if String(mark.craft_id) == _selected_ship_id else UiTokens.TEAL
-		# Schiffsmarke (O9 Korrektur 2): Strichzeichen "schiff" 32 px, Namensschild als Kapsel mit Teal-Rand (eigenes Schiff).
-		draw_circle(center, 17.0, Color(UiTokens.MAP_SPACE_BG, 0.85), true, -1.0, true)
-		_draw_icon("schiff", Rect2(center - Vector2(16, 16), Vector2(32, 32)), color)
+		# Schiffsmarke (O9 Korrektur 3): helles Strichzeichen "schiff" (TEXT, 32 px) auf SURFACE_1-Kreis mit Teal-Rand
+		# (gewaehlt: Amber-Rand), Namensschild als Kapsel mit Teal-Rand.
+		draw_circle(center, 20.0, UiTokens.SURFACE_1, true, -1.0, true)
+		draw_arc(center, 20.0, 0.0, TAU, 32, color, 2.0, true)
+		_draw_icon("schiff", Rect2(center - Vector2(14, 14), Vector2(28, 28)), ship_icon_color())
 		var rect: Rect2 = mark.rect
 		draw_style_box(_plate_box(UiTokens.TEAL), rect)
 		draw_string(ThemeDB.fallback_font, rect.position + Vector2(10.0, 17.0), String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
@@ -791,7 +809,7 @@ func _grid_opacity() -> float:
 ## Hintergrundbild der Systemkarte: Die Bildmitte (Leuchten) liegt auf der Sonne und wandert und zoomt mit der Karte.
 const BACKGROUND_PATH := "res://art/orbit_backgrounds/sternkarte01.jpg"
 ## Deckwert des Bildes (1 = unverdunkelt); der Rest wird von der dunklen Grundfarbe gedeckt.
-const BACKGROUND_OPACITY := 0.25
+const BACKGROUND_OPACITY := 0.15
 ## Kantenlaenge des Bildes in Kartenebenen-Einheiten: doppelte Diagonale der Karte, damit es bei kleinstem Zoom alles deckt.
 const BACKGROUND_SIDE_UNITS := 680.0
 var _background_texture: Texture2D
@@ -862,33 +880,32 @@ func _draw() -> void:
 		if String(route.get("phase", "grounded")) not in ["grounded", "surface"] and route.get("position") is Array and route.position.size() == 2:
 			draw_arc(map_to_screen(ship_display_point(_selected_ship_id, GRID.pair(route.position))), 12.0, 0.0, TAU, 24, UiTokens.AMBER, 2.0, true)
 	if not _body_labels.has("sun_orbit"):
-		var sun_name := DISPLAY.body_name("sun", _bodies.sun)
-		var sun_size := ThemeDB.fallback_font.get_string_size(sun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14)
-		var sun_plate := Rect2(sun_center + Vector2(sun_radius + 6, -13), Vector2(sun_size.x + 12, 22))
-		draw_rect(sun_plate, Color(UiTokens.SURFACE_1, 0.85), true)
-		draw_string(ThemeDB.fallback_font, sun_plate.position + Vector2(6, 16), sun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEXT)
+		# Sonnenname wie die Koerpernamen: nur Text (Grossbuchstaben, gedaempft), keine Kapsel.
+		var sun_name := DISPLAY.body_name("sun", _bodies.sun).to_upper()
+		var sun_at := sun_center + Vector2(sun_radius + 8, 5)
+		draw_string_outline(ThemeDB.fallback_font, sun_at, sun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, 4, UiTokens.INK)
+		draw_string(ThemeDB.fallback_font, sun_at, sun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEXT_MUTED)
 	for id in _location_buttons:
 		var body: Dictionary = _body_for_location(id)
-		var selected: bool = _locations[id].get("selected", false)
-		var far_site: bool = bool(_locations[id].get("course_target", false))
-		var dim := 1.0 if location_matches_filters(String(id)) else 0.3
+		# O9 Korrektur 3: Marker gedaempft (TEXT_MUTED), Amber nur gewaehlter Ort und Kursziel; Filter-Treffer voll, sonst 0,25.
+		var dim := 1.0 if location_matches_filters(String(id)) else 0.25
+		var mark := location_marker_color(String(id))
 		var point := Vector2.ZERO
 		if body.is_empty():
 			# Ort ohne Koerperflaeche: Ring mit Punkt (statt des alten Schriftzeichens).
 			point = _location_anchor(String(id))
-			var ring := UiTokens.AMBER if selected or far_site else UiTokens.TEAL
 			draw_circle(point, 8.0, Color(UiTokens.SURFACE_1, 0.9 * dim), true, -1.0, true)
-			draw_arc(point, 8.0, 0.0, TAU, 24, Color(ring, dim), 1.6, true)
-			draw_circle(point, 3.0, Color(UiTokens.TEXT if selected else ring, dim), true, -1.0, true)
+			draw_arc(point, 8.0, 0.0, TAU, 24, Color(mark, dim), 1.6, true)
+			draw_circle(point, 3.0, Color(mark, dim), true, -1.0, true)
 		else:
 			var hex: PackedVector2Array = _location_marker_polygon(body)
 			point = _hex_center(hex)
-			draw_colored_polygon(hex, Color(UiTokens.AMBER, 0.38 * dim) if far_site else Color(UiTokens.TEAL, 0.42 * dim))
-			_outline(hex, Color(UiTokens.TEXT if selected else (UiTokens.AMBER if far_site else UiTokens.TEAL), dim))
+			draw_colored_polygon(hex, Color(mark, 0.3 * dim))
+			_outline(hex, Color(mark, dim))
 		if bool(_locations[id].get("accepted_job", false)):
 			# Angenommener Auftrag: Strich mit Auftragszeichen (Strichzeichen "jobs") ueber dem Ort.
-			draw_line(point + Vector2(0, -16), point + Vector2(0, -20), UiTokens.AMBER, 2.0)
-			_draw_icon("jobs", Rect2(point + Vector2(-9, -38), Vector2(18, 18)), Color(UiTokens.AMBER, dim))
+			draw_line(point + Vector2(0, -16), point + Vector2(0, -20), Color(UiTokens.TEXT, dim), 2.0)
+			_draw_icon("jobs", Rect2(point + Vector2(-9, -38), Vector2(18, 18)), Color(UiTokens.TEXT, dim))
 	_draw_location_labels()
 	_draw_home_marker()
 	_draw_ship_marks()
@@ -952,7 +969,7 @@ var _labels_signature := ""
 ## Orte, die nicht zum Filter passen, haben kein Schild. Die Heimatbasis hat ihr eigenes Schild.
 func get_location_labels() -> Dictionary:
 	if _world == null: return {}
-	var signature := str([_camera_zoom, _camera_pan, _view(), size, _filters, _locations.hash(), _bodies.size(), _site_centers.hash()])
+	var signature := str([_camera_zoom, _camera_pan, _view(), size, _filters, _locations.hash(), _bodies.size(), _site_centers.hash(), _preview_points.size(), _preview_target])
 	if signature == _labels_signature: return _labels_cache
 	var result := {}
 	var placed: Array[Rect2] = []
@@ -961,11 +978,13 @@ func get_location_labels() -> Dictionary:
 	if home_plate.has_area(): placed.append(home_plate)
 	for caption: Label in _body_labels.values():
 		if caption.visible and not caption.text.is_empty(): placed.append(Rect2(caption.position, caption.size))
-	var markers: Array[Rect2] = []
+	# O9 Korrektur 3: Schilder ueberdecken weder Ortsmarker noch Koerper, und sie weichen der Kurslinie aus.
+	var markers: Array[Rect2] = label_obstacles()
+	var course: Array = []
+	for index in range(_preview_points.size() - 1):
+		course.append([map_to_screen(_preview_points[index]), map_to_screen(_preview_points[index + 1])])
 	var ids: Array = _location_buttons.keys()
 	ids.sort()
-	for id in ids:
-		markers.append(Rect2(_location_anchor(String(id)) - Vector2(10, 10), Vector2(20, 20)))
 	ids.sort_custom(func(a, b) -> bool:
 		var pa := _label_priority(String(a))
 		var pb := _label_priority(String(b))
@@ -1009,9 +1028,12 @@ func get_location_labels() -> Dictionary:
 					var clash := false
 					for other in placed:
 						if grown.intersects(other): clash = true; break
-					if not clash and pass_index == 0:
+					if not clash:
 						for marker in markers:
 							if grown.intersects(marker) and not marker.has_point(anchor): clash = true; break
+					if not clash and pass_index == 0:
+						for segment: Array in course:
+							if _segment_hits_rect(segment[0], segment[1], grown): clash = true; break
 					var point := _attach_point(candidate, anchor)
 					if not clash:
 						for other in placed:
@@ -1033,6 +1055,17 @@ func get_location_labels() -> Dictionary:
 	_labels_signature = signature
 	return result
 
+## Flaechen, die kein Ortsschild ueberdecken darf: jeder Ortsmarker (34 x 34) und jeder Himmelskoerper (Kreis, mindestens 12 px Radius).
+func label_obstacles() -> Array[Rect2]:
+	var result: Array[Rect2] = []
+	for id in _location_buttons:
+		result.append(Rect2(_location_anchor(String(id)) - Vector2(17, 17), Vector2(34, 34)))
+	for body: Dictionary in _bodies.values():
+		var radius := maxf(12.0, float(body.get("radius", 0.0)) * _pixels_per_unit())
+		var center := map_to_screen(GRID.pair(body.position))
+		result.append(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0))
+	return result
+
 var _plate_boxes: Dictionary = {}
 
 ## Kapsel-Grund der Schilder: SURFACE_1 92 %, Rand 1 px, voll gerundet (halbe Hoehe).
@@ -1041,6 +1074,11 @@ func _plate_box(edge: Color) -> StyleBoxFlat:
 	if not _plate_boxes.has(key):
 		_plate_boxes[key] = TacticalUITheme.new_box(Color(UiTokens.SURFACE_1, 0.92), edge, 1, Vector4.ZERO, int(PLATE_HEIGHT * 0.5))
 	return _plate_boxes[key]
+
+## Markerfarbe eines Ortes: Amber nur am gewaehlten Ort und am Kursziel, sonst TEXT_MUTED.
+func location_marker_color(id: String) -> Color:
+	var data: Dictionary = _locations.get(id, {})
+	return UiTokens.AMBER if bool(data.get("selected", false)) or bool(data.get("course_goal", false)) else UiTokens.TEXT_MUTED
 
 ## Randfarbe eines Ortsschilds: Amber nur am gewaehlten Ort und am Kursziel, sonst LINE.
 func label_edge_color(id: String) -> Color:
@@ -1058,15 +1096,17 @@ func _draw_location_labels() -> void:
 		# Fuehrungslinie vom Marker zur naechsten Schildkante.
 		var anchor: Vector2 = entry.anchor
 		var attach: Vector2 = entry.attach
-		var start := anchor + (attach - anchor).normalized() * 9.0
-		draw_line(start, attach, Color(edge, 0.9), 1.0, true)
+		# O9 Korrektur 3: Fuehrungslinie sichtbar (1,5 px, TEXT_MUTED 70 %) mit Ankerpunkt am Marker.
+		var line_color := Color(UiTokens.TEXT_MUTED, 0.7) if edge != UiTokens.AMBER else Color(UiTokens.AMBER, 0.85)
+		draw_line(anchor, attach, line_color, 1.5, true)
+		draw_circle(anchor, 3.0, line_color, true, -1.0, true)
 		draw_style_box(_plate_box(edge), rect)
 		var x := rect.position.x + 12.0
 		for good in Array(entry.goods):
-			_draw_icon(String(good), Rect2(Vector2(x, rect.position.y + (rect.size.y - GOODS_ICON_SIZE) * 0.5), Vector2.ONE * GOODS_ICON_SIZE), UiTokens.TEXT_MUTED)
+			_draw_icon(String(good), Rect2(Vector2(x, rect.position.y + (rect.size.y - GOODS_ICON_SIZE) * 0.5), Vector2.ONE * GOODS_ICON_SIZE), UiTokens.TEXT)
 			x += GOODS_ICON_SIZE + 2.0
 		if not Array(entry.goods).is_empty(): x += 4.0
-		draw_string(ThemeDB.fallback_font, Vector2(x, rect.position.y + 19.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
+		draw_string(ThemeDB.fallback_font, Vector2(x, rect.position.y + 21.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
 
 
 ## Strichzeichen aus UiShellIcons in Farbe color zeichnen (fehlt die Datei, wird nichts gezeichnet).
@@ -1082,7 +1122,7 @@ func _draw_preview_course() -> void:
 	var shown := clampi(int(ceil(_preview_reveal * float(_preview_points.size() - 1))), 1, _preview_points.size() - 1)
 	for index in range(shown + 1): line.append(map_to_screen(_preview_points[index]))
 	var gold := UiTokens.AMBER
-	_draw_dashed(line, gold, 2.0, 9.0, 6.0)
+	_draw_dashed(line, gold, 3.0, 10.0, 6.0)
 	if shown < _preview_points.size() - 1: return
 	var end := line[line.size() - 1]
 	# Zielmarke (O9 Korrektur 2): Amber-Sechseck 32 px mit Ring, klar erkennbar.
@@ -1094,8 +1134,9 @@ func _draw_preview_course() -> void:
 	var back := line[maxi(line.size() - 4, 0)]
 	var tangent := (end - back).normalized()
 	var side := tangent.orthogonal()
+	# Pfeilspitze 12 px am Zielsechseck.
 	var tip := end - tangent * 17.0
-	draw_colored_polygon(PackedVector2Array([tip + tangent * 6.0, tip - tangent * 8.0 + side * 6.0, tip - tangent * 8.0 - side * 6.0]), gold)
+	draw_colored_polygon(PackedVector2Array([tip + tangent * 6.0, tip - tangent * 6.0 + side * 6.0, tip - tangent * 6.0 - side * 6.0]), gold)
 
 
 ## Gestrichelte Linie entlang eines Polygonzugs (Strich dash, Luecke gap, in Pixeln).
@@ -1199,7 +1240,8 @@ func _draw_orbit_markers() -> void:
 		# Legacy marker IDs are travel aliases of the same body orbit map.
 		var occupied: bool = target.orbit_id == _travel.get("orbit_id")
 		var destination: bool = String(_travel.get("phase", "")) == "quantum" and target.orbit_id == _travel.get("target_orbit_id")
-		var color := UiTokens.AMBER if occupied or destination else UiTokens.TEAL
+		# O9 Korrektur 3: eigener Standort Teal, Sprungziel Amber, sonst gedaempft.
+		var color := UiTokens.AMBER if destination else (UiTokens.TEAL if occupied else UiTokens.TEXT_MUTED)
 		var polygon := _orbit_marker_polygon(cell)
 		draw_colored_polygon(polygon, UiTokens.SURFACE_1)
 		_outline(polygon, color)

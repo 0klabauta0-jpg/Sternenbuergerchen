@@ -244,11 +244,15 @@ func _label_geometry(tag: String) -> void:
 	var missing: Array = []
 	var overlaps: Array = []
 	var crossings: Array = []
+	var covers: Array = []
+	var obstacles: Array = canvas.call("label_obstacles")
 	var ids: Array = labels.keys()
 	for i in ids.size():
 		var a: Dictionary = labels[ids[i]]
 		if int(a.get("priority", 3)) <= 2 and not bool(a.visible): missing.append(ids[i])
 		if not bool(a.visible): continue
+		for obstacle: Rect2 in obstacles:
+			if Rect2(a.rect).intersects(obstacle) and not obstacle.has_point(Vector2(a.anchor)): covers.append(String(ids[i]))
 		for j in ids.size():
 			if i == j: continue
 			var b: Dictionary = labels[ids[j]]
@@ -258,6 +262,7 @@ func _label_geometry(tag: String) -> void:
 	_check(missing.is_empty() and not labels.is_empty(), "%s: wichtige Orte (Auftrag, Handel, Gueter, Auswahl) tragen ihr Schild (fehlt: %s)" % [tag, str(missing)])
 	_check(overlaps.is_empty(), "%s: Schilder ueberlappen nicht (%s)" % [tag, str(overlaps)])
 	_check(crossings.is_empty(), "%s: keine Fuehrungslinie durch ein fremdes Schild (%s)" % [tag, str(crossings)])
+	_check(covers.is_empty(), "%s: kein Schild ueberdeckt einen Ortsmarker oder Koerper (%s)" % [tag, str(covers)])
 
 func _label_checks() -> void:
 	await _open(_build_state("grounded", "moon_orbit", "satellite_crash"))
@@ -274,6 +279,15 @@ func _label_checks() -> void:
 	for id in labels:
 		if bool(labels[id].visible) and Color(canvas.call("label_edge_color", String(id))).is_equal_approx(UiTokens.AMBER) and String(id) != "satellite_crash": amber.append(id)
 	_check(amber.is_empty(), "Schilder ohne Amber ausser am gewaehlten Ort (%s)" % str(amber))
+	var amber_markers: Array = []
+	for id in labels:
+		if Color(canvas.call("location_marker_color", String(id))).is_equal_approx(UiTokens.AMBER) and String(id) != "satellite_crash": amber_markers.append(id)
+	_check(amber_markers.is_empty() and Color(canvas.call("location_marker_color", "satellite_crash")).is_equal_approx(UiTokens.AMBER), "Ortsmarker gedaempft, Amber nur am gewaehlten Ort (%s)" % str(amber_markers))
+	var capsules: Array = []
+	for caption in canvas.find_children("*Caption", "Label", false, false):
+		if (caption as Label).has_theme_stylebox_override("normal"): capsules.append(caption.name)
+	_check(capsules.is_empty(), "Koerpernamen ohne Kapsel (%s)" % str(capsules))
+	_check(Color(canvas.call("ship_icon_color")).is_equal_approx(UiTokens.TEXT), "Schiffsmarke hell (TEXT)")
 	var tree_icon := FileAccess.get_file_as_string("res://Assets/curated/smart_mobile_icons/orbit_map.svg")
 	_check(not tree_icon.contains("M14 15V7") and tree_icon.contains("ellipse"), "Systembaum: OM-Plakette ist ein Strichzeichen, keine Buchstaben")
 	_check(int(canvas.get("LABEL_FONT_SIZE")) >= 14 and int(canvas.get("HOME_FONT_SIZE")) >= 14, "Gezeichnete Schriften der Karte >= 14")
@@ -330,6 +344,7 @@ func _filter_checks() -> void:
 	view.call("set_map_filter", "trade", true)
 	await _frames(2)
 	_check(bool(canvas.call("location_matches_filters", "trade_outpost")) and not bool(canvas.call("location_matches_filters", "satellite_crash")), "Filter Handel: Kestrel passt, Aschental nicht")
+	_check(String(view.call("filter_count_text")) == "1 von 4 Orten", "Filter-Zaehlzeile unter den Chips (%s)" % String(view.call("filter_count_text")))
 	var labels: Dictionary = canvas.call("get_location_labels")
 	_check(bool(Dictionary(labels.get("trade_outpost", {})).get("visible", false)) and not bool(Dictionary(labels.get("satellite_crash", {})).get("visible", true)), "Filter Handel: nur passende Orte tragen ein Schild")
 	view.call("set_map_filter", "trade", false)

@@ -122,6 +122,7 @@ var _wing_forced_open := false
 var _map_filters: Dictionary = {}
 var _filter_buttons: Dictionary = {}
 var _filter_row: HBoxContainer
+var _filter_count: Label
 
 ## tanker_view_provider (optional): rein lesender Zugang zur Auskunft des Nottankdienstes, Aufruf mit der Schiffskennung
 ## (craft_id) -> Dictionary. Ohne ihn (eingebettete Karte, Test-Stubs) bleibt das Tankerfeld verborgen und fragt nichts.
@@ -358,7 +359,8 @@ func _build() -> void:
 	_destination_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_destination_picture.tooltip_text = "Gebietsillustration"
 	information.add_child(_destination_picture)
-	_job_guidance = _label("", UiTokens.FONT_16, UiTokens.TEAL)
+	# O9 Korrektur 3: Auftrag als normaler Text (Teal nur fuer die Route im Kursblock).
+	_job_guidance = _label("", UiTokens.FONT_16, UiTokens.TEXT if _framed else UiTokens.TEAL)
 	_job_guidance.name = "AcceptedJobGuidance"
 	information.add_child(_job_guidance)
 	_fuel_toggle = _button("FuelReachabilityToggle", "Treibstoff & Reichweite", func(): pass)
@@ -422,7 +424,8 @@ func _layout_details() -> void:
 	if _details != null:
 		_details.custom_minimum_size.x = clampf(size.x * 0.23, 260, 320)
 	if _navigation != null:
-		_navigation.custom_minimum_size.x = clampf(size.x * 0.18, 210, 276)
+		# Im Rahmen schmale schwebende Baumspalte (240), sonst wie bisher.
+		_navigation.custom_minimum_size.x = 240.0 if _framed else clampf(size.x * 0.18, 210, 276)
 		var narrow := size.x < 1000
 		# OM-Karte: keine Systemliste (und kein Umschalter dafuer); die Karte bleibt immer sichtbar.
 		_navigation_toggle.visible = narrow and not _orbit_visible
@@ -540,6 +543,14 @@ func _fit_details_height() -> void:
 	var body: Control = _details.get_parent() as Control
 	if body == null: return
 	var wanted := _details_information.get_combined_minimum_size().y + float(UiTokens.SPACE_8 * 2) + 2.0
+	# Zu wenig Hoehe (z. B. 1280 x 720): zuerst das Gebietsbild verkleinern (124 bis 64 px), damit alles ohne Bildlauf passt.
+	if _destination_picture != null:
+		var overflow := wanted - body.size.y
+		if overflow > 0.0 or _destination_picture.custom_minimum_size.y < 124.0:
+			var picture := clampf(_destination_picture.custom_minimum_size.y - overflow, 64.0, 124.0)
+			if absf(picture - _destination_picture.custom_minimum_size.y) > 0.5:
+				wanted -= _destination_picture.custom_minimum_size.y - picture
+				_destination_picture.custom_minimum_size.y = picture
 	var height := minf(wanted, maxf(body.size.y, 120.0))
 	if absf(_details.custom_minimum_size.y - height) > 0.5: _details.custom_minimum_size.y = height
 	# Gleiches fuer die Schiffsspalte der OM-Karte: Hoehe nach Inhalt statt leerer Flaeche darunter.
@@ -701,6 +712,13 @@ func _build_filter_row(parent: HBoxContainer) -> void:
 		_filter_row.add_child(button)
 		_filter_buttons[id] = button
 	_filter_row.visible = _framed
+	# Zeile unter den Chips: wie viele Orte der Filter zeigt (nur bei aktivem Filter).
+	_filter_count = _label("", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
+	_filter_count.name = "MapFilterCount"
+	_filter_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_filter_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_filter_count.hide()
+	parent.get_parent().add_child(_filter_count)
 
 ## Kartenfilter an/aus (Kennungen aus MAP_FILTERS). Nur Anzeige: Orte ohne Treffer werden gedaempft und verlieren ihr Schild.
 func set_map_filter(id: String, enabled: bool) -> void:
@@ -711,6 +729,20 @@ func set_map_filter(id: String, enabled: bool) -> void:
 	chip.icon = SHELL_ICONS.get_icon("haken" if enabled else String(chip.get_meta("icon_off", "filter")))
 	_canvas.call("set_filters", get_map_filters())
 	_update_reach_ring()
+	_update_filter_count()
+
+## "3 von 11 Orten" unter den Chips, solange ein Filter an ist.
+func _update_filter_count() -> void:
+	if _filter_count == null: return
+	var active := not get_map_filters().is_empty() and _framed and not _orbit_visible
+	if active:
+		var counts: Vector2i = _canvas.call("filter_counts")
+		var text := "%d von %d Orten" % [counts.x, counts.y]
+		if _filter_count.text != text: _filter_count.text = text
+	_filter_count.visible = active
+
+func filter_count_text() -> String:
+	return _filter_count.text if _filter_count != null and _filter_count.visible else ""
 
 func get_map_filters() -> Array:
 	var active: Array = []
@@ -848,7 +880,7 @@ func _style_buttons() -> void:
 	APP_THEME.primary(_approach)
 	if _framed:
 		# O9 Korrektur 2: Knoepfe im Zielfeld einheitlich mit genau einem Rand (keine doppelten Rahmen aus dem Geraete-Stil).
-		for button: Button in [_fuel_toggle, _course_start, _land, _abort, _system_button, _orbit_button, _orbit_center, _station_dock]:
+		for button: Button in [_fuel_toggle, _course_start, _land, _abort]:
 			SHELL_STYLE.style_button(button)
 			button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 			# Tastaturbedienung bleibt (style_button nimmt den Fokus weg; die Enter-Regel der Karte haengt am Fokus).
@@ -858,6 +890,26 @@ func _style_buttons() -> void:
 			button.add_theme_stylebox_override("pressed", SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0)))
 			button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 			button.focus_mode = Control.FOCUS_ALL
+		# O9 Korrektur 3: Reiter ueber der Karte und "Gesamtansicht" im selben Stil wie die Filter-Chips.
+		for button: Button in [_system_button, _orbit_button, _orbit_center, _station_dock, _canvas.get("_recenter")]:
+			if button != null: _chip_style(button)
+
+## Chip-Stil (Filter, Reiter, Gesamtansicht): Ruhe SURFACE_1 92 % mit Rand LINE, ueberfahren SURFACE_2, gedrueckt/aktiv
+## SURFACE_3 mit Amber-Rand; Schrift FONT_14 TEXT.
+func _chip_style(button: Button) -> void:
+	var pad := Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)
+	var on_box := SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, pad, UiTokens.RADIUS)
+	button.add_theme_stylebox_override("normal", SHELL_STYLE.box(Color(UiTokens.SURFACE_1, 0.92), UiTokens.LINE, 1, pad, UiTokens.RADIUS))
+	button.add_theme_stylebox_override("hover", SHELL_STYLE.box(UiTokens.SURFACE_2, UiTokens.LINE, 1, pad, UiTokens.RADIUS))
+	button.add_theme_stylebox_override("pressed", on_box)
+	button.add_theme_stylebox_override("hover_pressed", on_box)
+	button.add_theme_stylebox_override("disabled", SHELL_STYLE.box(Color(UiTokens.SURFACE_1, 0.92), UiTokens.LINE, 1, pad, UiTokens.RADIUS))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(color_name, UiTokens.TEXT)
+	button.add_theme_color_override("font_disabled_color", UiTokens.TEXT_DISABLED)
+	button.custom_minimum_size.y = UiTokens.H_COMPACT
 
 func _focus_body(body_id: String) -> void:
 	_canvas.call("focus_body", body_id)
@@ -949,7 +1001,11 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		var body_name := DISPLAY.body_name(job_body, Dictionary(travel.get("bodies", {})).get(job_body, {}))
 		var job_state := Dictionary(job_availability.get(id, {}))
 		var state_text := ("Gesperrt: " + String(job_state.get("message", ""))) if bool(job_state.get("shown_as_locked", false)) else String(DISPLAY.STATUS.get(status, status))
-		guidance.append("%s\n%s · %s\nBelohnung: %d Kredite" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
+		if _framed:
+			# Werte als Zeilen "Bezeichnung: Wert" (Hierarchie: Ort-Titel oben, dann Auftrag, dann Werte).
+			guidance.append("Auftrag: %s\nKörper: %s\nStand: %s\nBelohnung: %d Kredite" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
+		else:
+			guidance.append("%s\n%s · %s\nBelohnung: %d Kredite" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
 	_job_guidance.text = "\n".join(guidance)
 	_job_guidance.visible = not guidance.is_empty()
 	var marker_locations: Dictionary={}
@@ -993,6 +1049,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	_sync_shell()
 	_update_map_view_rect()
 	_fit_details_height()
+	_update_filter_count()
 
 ## Namen der Spielerschiffe (craft_id -> Name) und Schiffe ohne Marke (nur Stationsshuttle).
 func _ship_names() -> Array:

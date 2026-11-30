@@ -18,7 +18,9 @@ signal crafts_box_selected(craft_ids: Array, additive: bool)
 ## Ab so vielen Pixeln Bewegung bei gedrueckter linker Maustaste gilt es als Rahmen, darunter als Klick (verwackelter Klick bleibt Klick).
 const BOX_THRESHOLD := 10.0
 ## Kurzer Bedienhinweis, unten auf der Karte eingeblendet.
-const HINT_TEXT := "Rechtsklick: Kurs setzen  |  Linksklick: Schiff wählen  |  Ziehen: Rahmen  |  Mittlere Taste: Karte verschieben"
+## Fusszeile als Tastenkappen (Taste, Wirkung); HINT_TEXT bleibt als Wortlaut fuer Pruefer.
+const HINT_KEYS: Array = [["Rechtsklick", "Kurs setzen"], ["Linksklick", "Schiff wählen"], ["Ziehen", "Rahmen"], ["Mittlere Taste", "Karte verschieben"]]
+const HINT_TEXT :="Rechtsklick: Kurs setzen  |  Linksklick: Schiff wählen  |  Ziehen: Rahmen  |  Mittlere Taste: Karte verschieben"
 var _press_active := false
 var _box_active := false
 var _press_position := Vector2.ZERO
@@ -302,7 +304,9 @@ func _draw_static() -> void:
 			_static_layer.draw_colored_polygon(corners,zone_fill)
 			_outline(corners,Color(0.57,0.89,0.93,0.35),_static_layer)
 		else: _static_layer.draw_circle(center,0.8,Color(0.57,0.89,0.93,0.55))
-	var zone_label := hex_to_screen(GRID.from_offset(Vector2i(24, LAYOUT.ZONE_DEPTH + 2)))
+	# O9 Korrektur 3: Beschriftung unter die Punktlinie der Zone versetzt (nicht auf ihr), mit dunkler Kontur.
+	var zone_label := hex_to_screen(GRID.from_offset(Vector2i(24, LAYOUT.ZONE_DEPTH + 2))) + Vector2(0.0, 18.0)
+	_static_layer.draw_string_outline(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, 4, UiTokens.INK)
 	_static_layer.draw_string(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEAL)
 
 	_draw_station_target()
@@ -358,10 +362,10 @@ func _draw() -> void:
 		# Name auf eigener Flaeche neben der Marke (O9 Korrektur 1: groesser, lesbar).
 		var ship_label := String(ship_names.get(id,id))
 		var label_size := ThemeDB.fallback_font.get_string_size(ship_label,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16)
-		var plate := Rect2(point+Vector2(radius+6.0,-radius-14.0),Vector2(label_size.x+12.0,24.0))
-		draw_rect(plate,Color(UiTokens.SURFACE_1,0.92),true)
-		draw_rect(plate,color,false,1.0)
-		draw_string(ThemeDB.fallback_font,plate.position+Vector2(6.0,18.0),ship_label,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT)
+		# O9 Korrektur 3: Schiffsschild als Kapsel mit Teal-Rand (eigenes Schiff), kein eckiger Amber-Rahmen.
+		var plate := Rect2(point+Vector2(radius+6.0,-radius-14.0),Vector2(label_size.x+24.0,26.0))
+		draw_style_box(TacticalUITheme.new_box(Color(UiTokens.SURFACE_1,0.92),UiTokens.TEAL,1,Vector4.ZERO,13),plate)
+		draw_string(ThemeDB.fallback_font,plate.position+Vector2(12.0,19.0),ship_label,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT)
 	var course := get_course_line()
 	if course.size() == 2:
 		draw_dashed_line(course[0],course[1],UiTokens.AMBER,2.0,8.0,true)
@@ -375,9 +379,18 @@ func _draw() -> void:
 	var name: String = str(_body_visual.get("name",_layout.body_id))
 	draw_string(ThemeDB.fallback_font,Vector2(16,22),name+" Orbit",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT_MUTED)
 	if size.y > 60.0:
-		# O9 Korrektur 2: Fusshinweis FONT_16 (lesbar auch bei 1280).
-		draw_string(ThemeDB.fallback_font,Vector2(17,size.y-9),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),UiTokens.FONT_16,Color(0,0,0,0.8))
-		draw_string(ThemeDB.fallback_font,Vector2(16,size.y-10),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),UiTokens.FONT_16,UiTokens.TEXT_MUTED)
+		# O9 Korrektur 3: Fusszeile mit Tastenkappen (Kappe: Rand LINE, Text TEXT; Erklaerung TEXT_MUTED, beides FONT_14).
+		var x := 16.0
+		var y := size.y - 34.0
+		for pair: Array in HINT_KEYS:
+			var key_text := String(pair[0])
+			var key_width := ThemeDB.fallback_font.get_string_size(key_text,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14).x + 16.0
+			draw_style_box(TacticalUITheme.new_box(UiTokens.SURFACE_2,UiTokens.LINE,1,Vector4.ZERO,UiTokens.RADIUS_CHIP),Rect2(Vector2(x,y),Vector2(key_width,24.0)))
+			draw_string(ThemeDB.fallback_font,Vector2(x+8.0,y+17.0),key_text,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.TEXT)
+			x += key_width + 6.0
+			var what := String(pair[1])
+			draw_string(ThemeDB.fallback_font,Vector2(x,y+17.0),what,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.TEXT_MUTED)
+			x += ThemeDB.fallback_font.get_string_size(what,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14).x + 20.0
 
 ## Schiffe, deren Mittelpunkt im Bildschirmrechteck liegt (Rahmenauswahl). Nur Schiffe dieses Orbitbereichs.
 func crafts_in_rect(box: Rect2) -> Array:
