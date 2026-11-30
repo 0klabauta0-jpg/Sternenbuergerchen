@@ -36,6 +36,7 @@ Unit-Felder:
 Anzeige-/Mission-Felder:
 - `objective`: Owner, Capture-Fortschritt, Capturing-Team, Contest-State, optional Position/Radius.
 - `dropship`: Sichtbarkeit, State, LZ, Position, Zielposition, Fortschritt.
+  - Je Schiffskarte (`mission_drop_cards`) werden zusaetzlich `approach_angle`, `approach_style` (vorsichtig/normal/aggressiv), `approach_path` (steil/normal/tief) und `arrival_mode` (land/circle) repliziert (RF-N2, `docs/tasks/RF_N2_FLUGBEFEHLE_2026_11_30.md`). Die drei letzten Felder sind optional: fehlen sie, bleiben sie fehlend (Altstand); ein unbekannter Wert wird mit `AirDefenseApproachPlan.sanitize_*` zum Standardwert. Die Clientquittung eines Schiffsbefehls vergleicht genau diese Karte; der Host bleibt Owner.
 - `contacts`: Fireteam, Contact-Unit, Team, Detection-State, letzte bekannte Position, letzter Tick.
 - `mission_result`: Ergebnis, Gewinnerteam, Win-Condition, Dauer und optionale Teamstates.
 
