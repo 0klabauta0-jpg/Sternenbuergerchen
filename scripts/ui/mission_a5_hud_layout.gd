@@ -15,7 +15,7 @@ const FIRST: PackedStringArray = ["MoveButton", "HoldButton", "FlankButton", "Ta
 const SECOND: PackedStringArray = ["TargetButton", "ClearTargetButton", "DeleteOrderButton", "SortCommandMatrixButton"]
 const RULES: PackedStringArray = ["FireRuleHoldButton", "FireRuleReturnButton", "FireRuleFreeButton", "FireRuleSuppressButton"]
 const RULE_LABELS := {"FireRuleHoldButton": "FH", "FireRuleReturnButton": "AF", "FireRuleFreeButton": "FF", "FireRuleSuppressButton": "UN"}
-const LABELS := {"MoveButton": "Bewegen", "TakeButton": "Nehmen", "HoldButton": "Halten", "FlankButton": "Flanke", "GoCommandMatrixButton": "Plan\nausführen", "TargetButton": "Ziel", "ClearTargetButton": "Leeren", "DeleteOrderButton": "Löschen", "SortCommandMatrixButton": "Ordnen"}
+const LABELS := {"MoveButton": "Bewegen", "TakeButton": "Nehmen", "HoldButton": "Halten", "FlankButton": "Flanke", "GoCommandMatrixButton": "Ausführen", "TargetButton": "Ziel", "ClearTargetButton": "Leeren", "DeleteOrderButton": "Löschen", "SortCommandMatrixButton": "Ordnen"}
 const ICON_IDS := {"MoveButton": "move", "TakeButton": "take", "HoldButton": "defend", "FlankButton": "flank", "TargetButton": "order_target", "ClearTargetButton": "order_clear", "DeleteOrderButton": "order_delete", "SortCommandMatrixButton": "order_sort", "GoCommandMatrixButton": "order_go"}
 const CHARACTER_OVERLAY_Z := 64
 const FIRE_CODES: PackedStringArray = ["hold", "return", "free", "suppress"]
@@ -36,7 +36,7 @@ const KEY_WORDS := {"Delete": "Entf", "Escape": "Esc", "Space": "Leer", "Enter":
 ## Zeichen-Knöpfe der Truppkarten-Kopfzeile (O10 Runde 2).
 const ICON_BUTTON := 28.0
 ## Tastenkappe: Mindestgröße (O10 Runde 2).
-const KEY_CAP_MIN := Vector2(20, 18)
+const KEY_CAP_MIN := Vector2(24, 20)
 
 
 static func configure(controller: Node, state: Dictionary = {}) -> void:
@@ -96,10 +96,17 @@ static func configure(controller: Node, state: Dictionary = {}) -> void:
 			# O5d: Grund wie Band und Leiste der Basis (INK), oben eine Trennlinie LINE.
 			var style: StyleBoxFlat = STYLE.box(UiTokens.INK, UiTokens.LINE, 0, Vector4.ZERO, 0)
 			style.border_width_top = 1
+			style.border_width_right = 1
+			style.corner_radius_top_right = UiTokens.RADIUS
 			band_panel.add_theme_stylebox_override("panel", style)
 			band_root.add_child(band_panel)
 			band_root.move_child(band_panel, 0)
-		_place(band_panel, Rect2(band))
+		# O10 Runde 3: Die Fläche des Bandes ist nur so breit wie sein Inhalt (Befehle, Ziel/Auftrag, Trupp-Einstellungen);
+		# rechts daneben bleibt die Karte frei. Der Knoten BottomDock behält seine volle Lage (Vertrag, Prüfer).
+		var params_rect: Rect2i = layout.team_parameters
+		var surface := Rect2(band)
+		surface.size.x = minf(surface.size.x, float(params_rect.end.x + UiTokens.SPACE_16) - surface.position.x)
+		_place(band_panel, surface)
 		band_panel.z_as_relative = false
 		band_panel.z_index = 0
 		band_root.set_meta("native_r4_continuous_instrument_surface", true)
@@ -733,11 +740,12 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	_place(board,Rect2(params.position+Vector2(360,inset+30),Vector2(104,28)))
 	var status:=team.get_node("A5BoardStatus") as Label
 	# Runde 2: Schrift 14 statt 13 – höchstens zwei Zeilen, damit der Text im Feld bleibt (ganzer Satz im Tooltip).
+	# Runde 3: zweizeilig ohne Abschneiden (Feld 40 hoch für zwei Zeilen in 14 px).
 	status.max_lines_visible = 2
-	status.clip_text = true
+	status.clip_text = false
 	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	status.tooltip_text = status.text
-	_place(status,Rect2(params.position+Vector2(360,inset+66),Vector2(160,36)))
+	_place(status,Rect2(params.position+Vector2(360,inset+62),Vector2(160,42)))
 	team.mouse_filter = Control.MOUSE_FILTER_STOP
 	THEME.style_card(team, true)
 	_style_team_card(team)

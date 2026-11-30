@@ -194,7 +194,8 @@ func _o10_shots() -> void:
 	await _shoot_named("o10_trupp_gewaehlt")
 	var anchor: Node2D = controller.call("_get_selection_anchor_for_fireteam", _team_id) as Node2D
 	if anchor != null:
-		var ordered: bool = bool(controller.call("issue_right_click_command_for_test", anchor.global_position + Vector2(320.0, 96.0), "move"))
+		# Runde 3: Ziel auf freier Fläche links unterhalb des Landefelds (vorher lag es auf dem Schiff).
+		var ordered: bool = bool(controller.call("issue_right_click_command_for_test", anchor.global_position + Vector2(-360.0, 220.0), "move"))
 		print("UI_O10_ORDER ", ordered)
 		for i in 20: await process_frame
 		var shell: Node = mission.find_child("MissionShellHud", true, false)

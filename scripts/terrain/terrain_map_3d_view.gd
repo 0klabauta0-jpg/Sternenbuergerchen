@@ -13911,7 +13911,9 @@ func _apply_mission_interaction_visual_state_label_style(label: Label3D) -> void
 	label.width=180.0
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.outline_size = 3 if _reference_place_enabled else MISSION_INTERACTION_VISUAL_STATE_LABEL_OUTLINE_SIZE
-	label.outline_modulate = Color(0.0, 0.0, 0.0, 0.96)
+	# O10 Runde 3: Schrift des Einsatz-Markers wie die Oberfläche (TEXT mit INK-Kontur); der Zustand steckt in Marker und Farbring.
+	label.modulate = UiTokens.TEXT
+	label.outline_modulate = UiTokens.INK
 	label.set_meta("mission_interaction_visual_state_style_id", MISSION_INTERACTION_VISUAL_STATE_STYLE_ID)
 	label.set_meta("mission_interaction_visual_state_backplate_style_id", MISSION_INTERACTION_VISUAL_STATE_LABEL_BACKPLATE_STYLE_ID)
 

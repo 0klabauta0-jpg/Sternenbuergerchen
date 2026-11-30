@@ -1,23 +1,23 @@
 class_name UiUnitVitals
 extends Control
-## Zustand einer Person auf ihrem Bild in der Truppkarte (Paket O10): Gesundheitsring, Magazinpunkte, Verblutungsring.
+## Zustand einer Person auf ihrem Bild in der Truppkarte (Paket O10): Gesundheit, Magazine, Verbluten, Auswahl.
 ## Zeigt nur, was der Einsatz schon weiß (set_state); rechnet keine Regel nach. Gezeichnet in _draw, fängt keine Maus ab.
-##   health      Anteil 0..1 (Lebenspunkte / Höchstwert der Einheit), < 0 = unbekannt (kein Ring).
-##               Runde 2: Ring um das ganze Bild (3 px, läuft oben in der Mitte los im Uhrzeigersinn), Rest in LINE.
-##               Über der Hälfte GREEN, ab einem Viertel TEXT_MUTED, darunter RED (Amber bleibt Handeln und Auswahl).
-##   magazines   Punkte: geladenes Magazin + Reservemagazine (Munitionsstand der Einheit); -1 = Waffe ohne Munition (keine Punkte).
-##               Runde 2: Kreise 8 px in einer Reihe, Abstand 4, unten am Bild auf dunkler Leiste.
-##   loaded      ob im geladenen Magazin noch Schuss ist (sonst ist der erste Punkt hohl).
-##   bleed       Anteil der Zeit bis zur letzten Verblutungsstufe, der noch bleibt (1 = gerade gefallen, 0 = letzte Stufe);
-##               < 0 = liegt nicht (kein Ring). marks = Lage der Stufen (0..1 der Gesamtzeit), aus der Regel.
+## Runde 3 (Bildkritik): kein Rahmen um das Bild mehr. Unten auf dunkler Leiste:
+##   Magazinpunkte  Reihe 8-px-Punkte (geladenes Magazin + Reservemagazine aus dem Munitionsstand), gefüllt TEXT; ist das geladene
+##                  Magazin leer, ist der erste Punkt Color(TEXT, 0.25). -1 = Waffe ohne Munition (keine Punkte).
+##   Gesundheit     Balken 6 px über die Bildbreite, Füllung nach Anteil: über der Hälfte GREEN, ab einem Viertel TEXT_MUTED, darunter RED.
+## Gewählte Person: Rand AMBER 2 px am Bild. Liegt: Bild höchstens 40 % abgedunkelt, Verblutungsring = roter Lauf-Rand um das Bild
+## (Rest bis zur letzten Stufe der Regel), Stufen als kurze Striche.
 
 const NODE_NAME: String = "O10Vitals"
-const FRAME: float = 3.0
+const BAR: float = 6.0
 const DOT: float = 8.0
 const DOT_GAP: float = 4.0
+const PAD: float = 4.0
 const MAX_DOTS: int = 6
-const BLEED_STROKE: float = 4.0
-const SEGMENTS: int = 40
+const BLEED_STROKE: float = 3.0
+const SELECT_STROKE: float = 2.0
+const DOWN_DIM: float = 0.4
 
 var health: float = -1.0
 var magazines: int = -1
@@ -25,6 +25,7 @@ var loaded: bool = true
 var down: bool = false
 var bleed: float = -1.0
 var marks: PackedFloat32Array = PackedFloat32Array()
+var selected: bool = false
 var _signature: String = ""
 
 
@@ -36,8 +37,8 @@ func _init() -> void:
 
 
 ## Neuer Stand; zeichnet nur neu, wenn sich etwas sichtbar ändert (Gesundheit/Verbluten auf 1/100 gerundet).
-func set_state(next_health: float, next_magazines: int, next_loaded: bool, next_down: bool, next_bleed: float, next_marks: PackedFloat32Array) -> void:
-	var signature: String = "%d|%d|%s|%s|%d|%s" % [roundi(next_health * 100.0), next_magazines, next_loaded, next_down, roundi(next_bleed * 100.0), str(next_marks)]
+func set_state(next_health: float, next_magazines: int, next_loaded: bool, next_down: bool, next_bleed: float, next_marks: PackedFloat32Array, next_selected: bool = false) -> void:
+	var signature: String = "%d|%d|%s|%s|%d|%s|%s" % [roundi(next_health * 100.0), next_magazines, next_loaded, next_down, roundi(next_bleed * 100.0), str(next_marks), next_selected]
 	if signature == _signature:
 		return
 	_signature = signature
@@ -47,10 +48,11 @@ func set_state(next_health: float, next_magazines: int, next_loaded: bool, next_
 	down = next_down
 	bleed = next_bleed
 	marks = next_marks
+	selected = next_selected
 	queue_redraw()
 
 
-## Farbe des Gesundheitsrings (für Prüfer lesbar).
+## Farbe der Gesundheitsfüllung (für Prüfer lesbar).
 func health_color() -> Color:
 	if health > 0.5:
 		return UiTokens.GREEN
@@ -63,15 +65,20 @@ func dot_count() -> int:
 	return mini(magazines, MAX_DOTS) if magazines >= 0 else 0
 
 
-## Umriss des Bildes als Linienzug, oben in der Mitte beginnend im Uhrzeigersinn (für den Ring nach Anteil).
-func _frame_points() -> PackedVector2Array:
-	var inset: float = FRAME * 0.5
-	var left := inset
-	var top := inset
-	var right := size.x - inset
-	var bottom := size.y - inset
+## Rechteck des Gesundheitsbalkens (für Prüfer).
+func health_bar_rect() -> Rect2:
+	return Rect2(PAD, size.y - PAD - BAR, size.x - PAD * 2.0, BAR)
+
+
+## Mittelpunkt des Magazinpunkts Nummer index (für Prüfer).
+func dot_center(index: int) -> Vector2:
+	var bar := health_bar_rect()
+	return Vector2(PAD + DOT * 0.5 + float(index) * (DOT + DOT_GAP), bar.position.y - DOT_GAP - DOT * 0.5)
+
+
+func _frame_points(inset: float) -> PackedVector2Array:
 	var mid := size.x * 0.5
-	return PackedVector2Array([Vector2(mid, top), Vector2(right, top), Vector2(right, bottom), Vector2(left, bottom), Vector2(left, top), Vector2(mid, top)])
+	return PackedVector2Array([Vector2(mid, inset), Vector2(size.x - inset, inset), Vector2(size.x - inset, size.y - inset), Vector2(inset, size.y - inset), Vector2(inset, inset), Vector2(mid, inset)])
 
 
 func _partial(points: PackedVector2Array, fraction: float) -> PackedVector2Array:
@@ -91,36 +98,38 @@ func _partial(points: PackedVector2Array, fraction: float) -> PackedVector2Array
 	return result
 
 
+func _point_at(points: PackedVector2Array, fraction: float) -> Vector2:
+	var part := _partial(points, fraction)
+	return part[part.size() - 1]
+
+
 func _draw() -> void:
-	if size.x < 24.0 or size.y < 24.0:
+	if size.x < 24.0 or size.y < 32.0:
 		return
 	if down:
-		# Liegt: Bild abdunkeln, damit der Ring lesbar bleibt.
-		draw_rect(Rect2(Vector2.ZERO, size), Color(UiTokens.INK, 0.55))
-	if health >= 0.0:
-		var frame := _frame_points()
-		draw_polyline(frame, UiTokens.LINE, FRAME)
-		if health > 0.0:
-			draw_polyline(_partial(frame, health), health_color(), FRAME)
-	if bleed >= 0.0:
-		var center: Vector2 = size * 0.5
-		var radius: float = minf(size.x, size.y) * 0.3
-		draw_arc(center, radius, 0.0, TAU, SEGMENTS, UiTokens.LINE, BLEED_STROKE, true)
-		if bleed > 0.0:
-			draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * clampf(bleed, 0.0, 1.0), SEGMENTS, UiTokens.RED, BLEED_STROKE, true)
-		# Stufen der Regel als kurze Striche auf dem Ring (Lage = verbleibender Anteil beim Erreichen der Stufe).
-		for mark in marks:
-			var angle: float = -PI * 0.5 + TAU * clampf(1.0 - mark, 0.0, 1.0)
-			var direction := Vector2(cos(angle), sin(angle))
-			draw_line(center + direction * (radius - BLEED_STROKE), center + direction * (radius + BLEED_STROKE), UiTokens.TEXT, 1.5, true)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(UiTokens.INK, DOWN_DIM))
 	var count: int = dot_count()
-	if count > 0:
-		var row_width: float = float(count) * DOT + float(count - 1) * DOT_GAP
-		var plate := Rect2(FRAME + 2.0, size.y - FRAME - DOT - 6.0, row_width + 6.0, DOT + 4.0)
-		draw_rect(plate, Color(UiTokens.INK, 0.85))
-		for index in range(count):
-			var center := Vector2(plate.position.x + 3.0 + DOT * 0.5 + float(index) * (DOT + DOT_GAP), plate.position.y + 2.0 + DOT * 0.5)
-			if index == 0 and not loaded:
-				draw_arc(center, DOT * 0.5 - 0.75, 0.0, TAU, 16, UiTokens.TEXT_MUTED, 1.5, true)
-			else:
-				draw_circle(center, DOT * 0.5, UiTokens.TEAL)
+	var has_bar: bool = health >= 0.0
+	if has_bar or count > 0:
+		var plate_top: float = size.y - PAD - BAR - (DOT_GAP + DOT if count > 0 else 0.0) - PAD
+		draw_rect(Rect2(0.0, plate_top, size.x, size.y - plate_top), Color(UiTokens.INK, 0.7))
+	if has_bar:
+		var bar := health_bar_rect()
+		draw_rect(bar, UiTokens.SURFACE_2)
+		if health > 0.0:
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(health, 0.0, 1.0), bar.size.y)), health_color())
+	for index in range(count):
+		var color: Color = UiTokens.TEXT
+		if index == 0 and not loaded:
+			color = Color(UiTokens.TEXT, 0.25)
+		draw_circle(dot_center(index), DOT * 0.5, color)
+	if bleed >= 0.0:
+		var frame := _frame_points(BLEED_STROKE * 0.5)
+		draw_polyline(frame, UiTokens.LINE, BLEED_STROKE)
+		if bleed > 0.0:
+			draw_polyline(_partial(frame, bleed), UiTokens.RED, BLEED_STROKE)
+		for mark in marks:
+			var at := _point_at(frame, clampf(1.0 - mark, 0.0, 1.0))
+			draw_circle(at, 2.5, UiTokens.TEXT)
+	elif selected:
+		draw_rect(Rect2(Vector2.ONE * SELECT_STROKE * 0.5, size - Vector2.ONE * SELECT_STROKE), UiTokens.AMBER, false, SELECT_STROKE)

@@ -29,13 +29,18 @@ const TOAST_IMPORTANT_SECONDS: float = 6.0
 const TOAST_DANGER_SECONDS: float = 30.0
 const TOAST_MAX: int = 3
 const TOAST_WIDTH: float = 360.0
+const TOAST_DANGER_HEIGHT: float = 56.0
 ## Randpfeil: Strichzeichen 24 px, Abstand zum Rand der Kartenfläche, Schild daneben.
 const ARROW_ICON: float = 24.0
-const ARROW_INSET: float = 36.0
-const TARGET_HEX: float = 32.0
+## Mittelpunkt des Pfeils 28 px vom Rand der Kartenfläche = 16 px Innenabstand bis zur Pfeilkante (Runde 3).
+const ARROW_INSET: float = 28.0
+## Mindestabstand zwischen zwei Randpfeilen samt Schild.
+const ARROW_GAP: float = 16.0
+const TARGET_HEX: float = 40.0
 ## Zeichen-Knöpfe der Truppkarten-Kopfzeile (Funk, Details, Alle).
 const ICON_BUTTON: float = 28.0
 const FUNK_SWITCH_NAME: String = "A5FunkSwitch"
+const RAIL_TOOLTIPS: Dictionary = {"base": "Heimatbasis zeigen (Einsatz läuft weiter)", "fob": "FOB zeigen (Einsatz läuft weiter)", "mission": "Einsatz (hier)"}
 const TIER_INFO: String = "info"
 const TIER_IMPORTANT: String = "wichtig"
 const TIER_DANGER: String = "gefahr"
@@ -58,6 +63,7 @@ var _map_rect: Rect2 = Rect2()
 var _nav_signature: String = ""
 var _base_rail_collapsed: bool = false
 var _eta_label: String = ""
+var _stats_signature: String = ""
 var _down_marks: Array = []
 var _chip_font_cache: Font = null
 ## Eigener Leistenzustand des Einsatzes (gilt, solange das Spiel läuft); die Basis behält ihren geteilten Zustand.
@@ -239,15 +245,65 @@ func _refresh_shell() -> void:
 	var place: String = heading.text.strip_edges().capitalize() if heading != null else ""
 	var timer := get_node_or_null(NAV_ROW + "MissionTimerLabel") as Label
 	var time_text: String = timer.text.strip_edges() if timer != null else ""
+	var stats := mission_stats()
+	if str(stats) != _stats_signature:
+		_stats_signature = str(stats)
+		_fill_stats(stats)
 	var signature := "%s|%s" % [place, time_text]
 	if signature == _nav_signature:
 		return
 	_nav_signature = signature
+	for entry_id in RAIL_TOOLTIPS.keys():
+		var entry := _rail.call("entry_button", String(entry_id)) as Button
+		if entry != null:
+			entry.tooltip_text = String(RAIL_TOOLTIPS[entry_id])
 	var parts := PackedStringArray(["Einsatz"])
 	if not place.is_empty():
 		parts.append(place)
 	_header.call("set_location_path", parts)
 	_header.call("set_saved_time", ("Einsatzzeit " + time_text) if not time_text.is_empty() else "")
+
+
+## Zahlen des Einsatzes für die Kopfzeile (Runde 3), nur gelesen: Trupps, Leute im Einsatz, Verwundete (weniger als volle
+## Lebenspunkte oder liegend).
+func mission_stats() -> Dictionary:
+	var teams := 0
+	if _controller.has_method("_get_displayable_fireteam_ids"):
+		teams = PackedStringArray(_controller.call("_get_displayable_fireteam_ids")).size()
+	var people := 0
+	var wounded := 0
+	for unit in _units_by_id().values():
+		people += 1
+		var state: String = String(unit.call("get_vital_state")) if unit.has_method("get_vital_state") else "fit"
+		var hurt: bool = unit.has_method("get_health") and unit.has_method("get_max_health_points") and int(unit.call("get_health")) < int(unit.call("get_max_health_points"))
+		if state != "fit" or hurt:
+			wounded += 1
+	return {"teams": teams, "people": people, "wounded": wounded}
+
+
+## Zahlen rechts in der Kopfzeile wie in der Basis (Wert TEXT, Wort TEXT_MUTED, FONT_16) – in die Zahlen-Zeile des Bausteins.
+func _fill_stats(stats: Dictionary) -> void:
+	var box := _header.find_child("Zahlen", true, false) as HBoxContainer
+	if box == null:
+		return
+	STYLE.clear_children(box)
+	var pairs: Array = [
+		[str(int(stats.teams)), "Trupp" if int(stats.teams) == 1 else "Trupps"],
+		[str(int(stats.people)), "Person im Einsatz" if int(stats.people) == 1 else "Leute im Einsatz"],
+		[str(int(stats.wounded)), "verwundet"],
+	]
+	for pair_parts in pairs:
+		var pair := HBoxContainer.new()
+		pair.name = "Einsatzzahl"
+		pair.add_theme_constant_override("separation", UiTokens.SPACE_4)
+		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var number: Label = STYLE.label(String(pair_parts[0]), UiTokens.FONT_16, UiTokens.TEXT, true)
+		number.name = "Wert"
+		pair.add_child(number)
+		var word: Label = STYLE.label(String(pair_parts[1]), UiTokens.FONT_16, UiTokens.TEXT_MUTED)
+		word.name = "Wort"
+		pair.add_child(word)
+		box.add_child(pair)
 
 
 ## Karte des gewählten Trupps: amberfarbene Eckwinkel nur, solange ein Trupp gewählt ist (ohne Auswahl keine Auswahlmarke).
@@ -344,6 +400,7 @@ func _refresh_vitals() -> void:
 		return
 	var units := _units_by_id()
 	var driver = _controller.call("_get_combat_loop_driver") if _controller.has_method("_get_combat_loop_driver") else null
+	var selected_unit: String = String(_controller.get("_selected_unit_id")) if "_selected_unit_id" in _controller else ""
 	for portrait_variant in portraits:
 		var portrait := portrait_variant as Control
 		if portrait == null or not portrait.is_visible_in_tree():
@@ -354,7 +411,8 @@ func _refresh_vitals() -> void:
 			vitals = VITALS_SCRIPT.new()
 			portrait.add_child(vitals)
 		var state := unit_vitals(unit_id, units.get(unit_id, null), driver)
-		vitals.call("set_state", float(state.health), int(state.magazines), bool(state.loaded), bool(state.down), float(state.bleed), PackedFloat32Array(state.marks))
+		var person_selected: bool = not unit_id.is_empty() and unit_id == selected_unit
+		vitals.call("set_state", float(state.health), int(state.magazines), bool(state.loaded), bool(state.down), float(state.bleed), PackedFloat32Array(state.marks), person_selected)
 		vitals.set_meta("o10_unit_id", unit_id)
 
 
@@ -450,8 +508,8 @@ func _refresh_situation() -> void:
 		arrow["text"] = "%s · %d m" % [String(arrow.label), roundi(distance)] if distance >= 0.0 else String(arrow.label)
 		_place_edge_arrow(arrow, obstacles)
 		# Folgende Pfeile weichen diesem aus (Runde 2: Trupp- und Zielpfeil lagen in derselben Richtung übereinander).
-		obstacles.append(Rect2(arrow.arrow_rect).grow(float(UiTokens.SPACE_4)))
-		obstacles.append(Rect2(arrow.chip_rect).grow(float(UiTokens.SPACE_4)))
+		obstacles.append(Rect2(arrow.arrow_rect).grow(ARROW_GAP))
+		obstacles.append(Rect2(arrow.chip_rect).grow(ARROW_GAP))
 	var eta_text := _eta_text(selected) if target.is_finite() else ""
 	# Liegende eigene Leute: deutsches Schild „Liegt"/„Verblutet" über der Figur (statt des englischen 3D-Schilds DOWN).
 	var down_marks: Array = []
@@ -513,14 +571,24 @@ func _place_edge_arrow(arrow: Dictionary, obstacles: Array[Rect2]) -> void:
 		direction = Vector2.RIGHT
 	var scale_x: float = (inner.size.x * 0.5) / maxf(absf(direction.x), 0.0001)
 	var scale_y: float = (inner.size.y * 0.5) / maxf(absf(direction.y), 0.0001)
-	var anchor := center + direction * minf(scale_x, scale_y)
+	var edge_point := center + direction * minf(scale_x, scale_y)
+	# Runde 3: Der Pfeil bleibt am Rand der freien Kartenfläche. Liegt dort eine Karte oder ein anderer Pfeil, rutscht er ENTLANG
+	# des Randes (nicht nach innen); das Schild klebt immer direkt am eigenen Pfeil, zur Bildmitte hin.
+	var on_side_edge: bool = scale_x <= scale_y
+	var tangent := Vector2(0.0, 1.0) if on_side_edge else Vector2(1.0, 0.0)
 	var chip_size := _chip_size(String(arrow.text))
 	var arrow_rect := Rect2()
 	var chip_rect := Rect2()
-	for _step in range(80):
+	var offsets: Array[float] = [0.0]
+	for step in range(1, 70):
+		offsets.append(float(step) * UiTokens.SPACE_12)
+		offsets.append(-float(step) * UiTokens.SPACE_12)
+	for offset in offsets:
+		var anchor := edge_point + tangent * offset
+		anchor = Vector2(clampf(anchor.x, inner.position.x, inner.end.x), clampf(anchor.y, inner.position.y, inner.end.y))
 		arrow_rect = Rect2(anchor - Vector2(ARROW_ICON, ARROW_ICON) * 0.5, Vector2(ARROW_ICON, ARROW_ICON))
-		# Schild auf der Innenseite des Pfeils (zur Bildmitte hin).
-		var chip_center := anchor - direction * (ARROW_ICON * 0.5 + float(UiTokens.SPACE_8) + absf(direction.x) * chip_size.x * 0.5 + absf(direction.y) * chip_size.y * 0.5)
+		var inward := -direction
+		var chip_center := anchor + inward * (ARROW_ICON * 0.5 + float(UiTokens.SPACE_4) + absf(inward.x) * chip_size.x * 0.5 + absf(inward.y) * chip_size.y * 0.5)
 		chip_rect = Rect2(chip_center - chip_size * 0.5, chip_size)
 		var blocked := false
 		for rect in obstacles:
@@ -529,7 +597,6 @@ func _place_edge_arrow(arrow: Dictionary, obstacles: Array[Rect2]) -> void:
 				break
 		if not blocked and _map_rect.encloses(arrow_rect) and _map_rect.encloses(chip_rect):
 			break
-		anchor -= direction * float(UiTokens.SPACE_12)
 	arrow["direction"] = direction
 	arrow["arrow_rect"] = arrow_rect
 	arrow["chip_rect"] = chip_rect
@@ -556,7 +623,11 @@ func _draw_chip(canvas: Control, rect: Rect2, text: String) -> void:
 
 ## Für Prüfer: aktuelle Weglinie (Bildschirmpunkte), Zielmarke, Randpfeile und Schilder liegender Leute.
 func situation_snapshot() -> Dictionary:
-	return {"path": _path_points, "target": _target_point, "arrows": _arrows.duplicate(true), "map_rect": _map_rect, "eta": _eta_label, "down_marks": _down_marks.duplicate(true), "target_size": TARGET_HEX, "read_only": true}
+	var eta_rect := Rect2()
+	if not _eta_label.is_empty() and _target_point.is_finite():
+		var eta_size := _chip_size(_eta_label)
+		eta_rect = Rect2(_target_point + Vector2(TARGET_HEX * 0.5 + UiTokens.SPACE_8, -eta_size.y * 0.5), eta_size)
+	return {"path": _path_points, "target": _target_point, "arrows": _arrows.duplicate(true), "map_rect": _map_rect, "eta": _eta_label, "eta_rect": eta_rect, "down_marks": _down_marks.duplicate(true), "target_size": TARGET_HEX, "chip_font_size": UiTokens.FONT_14, "read_only": true}
 
 
 func _draw_situation() -> void:
@@ -565,17 +636,19 @@ func _draw_situation() -> void:
 			var from := _path_points[index - 1]
 			var to := _path_points[index]
 			if from.is_finite() and to.is_finite():
-				# Weglinie 3 px TEAL gestrichelt, darunter ein dunkler Saum für hellen Boden und das Schiff.
-				_drawing.draw_dashed_line(from, to, Color(UiTokens.INK, 0.75), 5.0, 12.0, true)
-				_drawing.draw_dashed_line(from, to, UiTokens.TEAL, 3.0, 12.0, true)
+				# Runde 3: Weglinie 4 px TEAL gestrichelt mit 2 px INK-Kontur auf jeder Seite (sichtbar auf Landefeld und Schiff).
+				_drawing.draw_dashed_line(from, to, UiTokens.INK, 8.0, 14.0, true)
+				_drawing.draw_dashed_line(from, to, UiTokens.TEAL, 4.0, 14.0, true)
 	if _target_point.is_finite() and _map_rect.has_point(_target_point):
-		# Zielmarke: Sechseck-Strichzeichen 32 px in AMBER (mit dunklem Hof), daneben das Schild mit der Ankunftszeit.
-		var hex_rect := Rect2(_target_point - Vector2(TARGET_HEX, TARGET_HEX) * 0.5, Vector2(TARGET_HEX, TARGET_HEX))
-		var hex_icon: Texture2D = ICONS.get_icon("sechseck")
-		if hex_icon != null:
-			_drawing.draw_texture_rect(hex_icon, hex_rect.grow(2.0), false, Color(UiTokens.INK, 0.8))
-			_drawing.draw_texture_rect(hex_icon, hex_rect, false, UiTokens.AMBER)
-		_drawing.draw_circle(_target_point, 3.0, UiTokens.AMBER)
+		# Runde 3: Zielmarke Sechseck 40 px, Strich AMBER 3 px über 2 px INK-Kontur; daneben das Schild mit der Ankunftszeit.
+		var hexagon := PackedVector2Array()
+		for corner in range(7):
+			var angle := TAU * float(corner) / 6.0 - PI * 0.5
+			hexagon.append(_target_point + Vector2(cos(angle), sin(angle)) * TARGET_HEX * 0.5)
+		_drawing.draw_polyline(hexagon, UiTokens.INK, 7.0, true)
+		_drawing.draw_polyline(hexagon, UiTokens.AMBER, 3.0, true)
+		_drawing.draw_circle(_target_point, 4.0, UiTokens.INK)
+		_drawing.draw_circle(_target_point, 2.5, UiTokens.AMBER)
 		if not _eta_label.is_empty():
 			var size := _chip_size(_eta_label)
 			_draw_chip(_drawing, Rect2(_target_point + Vector2(TARGET_HEX * 0.5 + UiTokens.SPACE_8, -size.y * 0.5), size), _eta_label)
@@ -669,16 +742,20 @@ func show_toast(text: String, tier: String) -> Control:
 	if danger:
 		box = STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.RED, 2, margin)
 	elif tier == TIER_IMPORTANT:
-		box = STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, margin)
+		# Runde 3: Rand TEXT, damit sich „Wichtig" sichtbar von „Info" abhebt.
+		box = STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.TEXT, 1, margin)
 	else:
+		# Info: deckende Fläche SURFACE_1 ohne Rand, Text TEXT_MUTED.
 		box = STYLE.box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4))
 	card.add_theme_stylebox_override("panel", box)
+	if danger:
+		card.custom_minimum_size = Vector2(0, TOAST_DANGER_HEIGHT)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(row)
 	if danger:
-		var icon: TextureRect = ICONS.icon_rect("warnung", 20, UiTokens.RED)
+		var icon: TextureRect = ICONS.icon_rect("warnung", 24, UiTokens.RED)
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(icon)
 	var color: Color = UiTokens.TEXT_MUTED if tier == TIER_INFO else UiTokens.TEXT
@@ -694,10 +771,20 @@ func show_toast(text: String, tier: String) -> Control:
 		seconds = TOAST_IMPORTANT_SECONDS
 	elif danger:
 		seconds = TOAST_DANGER_SECONDS
-		card.mouse_filter = Control.MOUSE_FILTER_PASS
-		var close: Button = STYLE.icon_button("schliessen", Vector2(UiTokens.H_COMPACT, UiTokens.H_COMPACT), 16, UiTokens.TEXT)
+		# Runde 3: kein „×" – bestätigt wird mit „Verstanden" oder per Klick auf die Meldung selbst.
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.tooltip_text = "Klick bestätigt die Meldung"
+		card.gui_input.connect(func(event: InputEvent) -> void:
+			var mouse := event as InputEventMouseButton
+			if mouse != null and mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
+				_close_toast(card))
+		var close := Button.new()
 		close.name = "Bestaetigen"
+		close.text = "Verstanden"
 		close.tooltip_text = "Meldung bestätigen"
+		close.custom_minimum_size = Vector2(0, UiTokens.H_COMPACT)
+		STYLE.style_button(close, UiTokens.SURFACE_2, UiTokens.LINE, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0))
+		close.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 		close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		close.pressed.connect(func() -> void: _close_toast(card))
 		row.add_child(close)

@@ -165,6 +165,11 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 					var ammo: Dictionary = driver.call("get_unit_ammo_status", unit_id)
 					var want := -1 if String(ammo.get("state", "none")) == "none" or int(ammo.get("reserve", -1)) < 0 else 1 + int(ammo.reserve)
 					_check(int(vitals.get("magazines")) == want, p + "Magazinpunkte aus dem Munitionsstand (%s: %d / %d)" % [unit_id, int(vitals.get("magazines")), want])
+			# Runde 3: kein Quadratrahmen am Bild (Rand nur bei gewählter Person), Gesundheit als 6-px-Balken, Punkte ≥ 8 px.
+			var person_selected: bool = String(vitals.get_meta("o10_unit_id", "")) == String(controller.get("_selected_unit_id"))
+			_check(bool(vitals.get("selected")) == person_selected, p + "Bild hat nur bei gewählter Person einen Rand")
+			_check(absf((vitals.call("health_bar_rect") as Rect2).size.y - 6.0) <= 0.1, p + "Gesundheitsbalken 6 px")
+			_check(UiUnitVitals.DOT >= 8.0, p + "Magazinpunkte mindestens 8 px")
 			_check((vitals as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, p + "Zustandsanzeige fängt keine Klicks")
 	_check(vitals_count > 0, p + "gewählter Trupp zeigt Zustand je Person (%d)" % vitals_count)
 	if deep and driver != null:
@@ -199,7 +204,10 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 			var snapshot: Dictionary = shell.call("situation_snapshot")
 			_check(ordered and PackedVector2Array(snapshot.path).size() >= 2, p + "Befehl zeichnet die Weglinie (%d Punkte)" % PackedVector2Array(snapshot.path).size())
 			_check(Vector2(snapshot.target).is_finite(), p + "Befehl setzt die Zielmarke")
-			_check(float(snapshot.target_size) >= 32.0, p + "Zielmarke mindestens 32 px")
+			_check(float(snapshot.target_size) >= 40.0, p + "Zielmarke mindestens 40 px")
+			if not String(snapshot.eta).is_empty():
+				var eta_rect: Rect2 = snapshot.eta_rect
+				_check(absf(eta_rect.position.x - (Vector2(snapshot.target).x + float(snapshot.target_size) * 0.5) - 8.0) <= 0.5, p + "Ankunftsschild direkt rechts an der Zielmarke (Abstand 8)")
 			var view: Node = scene.get_node_or_null("Primary3DView")
 			if view != null and view.has_method("focus_world_position"):
 				view.call("focus_world_position", anchor.global_position + Vector2(-2400.0, -1400.0))
@@ -223,8 +231,15 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 						hidden = hidden or panel_rect.intersects(arrow_rect) or panel_rect.intersects(chip_rect)
 					_check(not hidden, p + "Randpfeil %s liegt nicht unter einer Karte (z. B. Protokoll)" % arrow.label)
 					_check(arrow_rect.size.x >= 24.0, p + "Randpfeil ist ein 24-px-Zeichen")
+					_check(map_area.grow(-15.0).encloses(arrow_rect), p + "Randpfeil hält 16 px Innenabstand zum Rand der Kartenfläche")
+					_check(int(snapshot.chip_font_size) >= UiTokens.FONT_14, p + "Schild in FONT_14")
 					_check(String(arrow.text).begins_with(String(arrow.label)) and String(arrow.text).ends_with(" m"), p + "Schild nennt Name und Entfernung: " + String(arrow.text))
 					_check(Color(arrow.color) == (UiTokens.AMBER if arrow.kind == "target" else UiTokens.TEAL), p + "Farbe: Teal für Trupps, Amber nur fürs Ziel")
+				for first in range(arrows.size()):
+					for second in range(first + 1, arrows.size()):
+						var a: Rect2 = Rect2(arrows[first].arrow_rect).merge(arrows[first].chip_rect)
+						var b: Rect2 = Rect2(arrows[second].arrow_rect).merge(arrows[second].chip_rect)
+						_check(not a.grow(15.0).intersects(b), p + "Randpfeile mit Schild mindestens 16 px auseinander")
 				view.call("focus_world_position", anchor.global_position)
 				await _frames(4)
 	# --- Meldungen in drei Stufen
@@ -260,13 +275,14 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 			_check(danger_label.get_theme_color("font_color") == UiTokens.TEXT and danger_label.get_theme_font_size("font_size") >= UiTokens.FONT_16, p + "Gefahr: Text TEXT (nicht rot auf rot), ab 16 px")
 			_check(danger_box.border_color == UiTokens.RED and danger_box.border_width_left == 2, p + "Gefahr: Rand RED 2 px")
 			var warn := (tiers.gefahr as Node).find_children("*", "TextureRect", true, false)
-			_check(not warn.is_empty() and (warn[0] as TextureRect).modulate == UiTokens.RED, p + "Gefahr: rotes Warnzeichen")
+			_check(not warn.is_empty() and (warn[0] as TextureRect).modulate == UiTokens.RED and (warn[0] as TextureRect).custom_minimum_size.x >= 24.0, p + "Gefahr: rotes Warnzeichen 24 px")
+			_check((tiers.gefahr as Control).size.y >= 56.0, p + "Gefahr mindestens 56 hoch")
 			if tiers.has("wichtig"):
 				var important_box := (tiers.wichtig as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
-				_check(important_box.border_color == UiTokens.LINE and important_box.border_width_left == 1, p + "Wichtig: Rand LINE")
+				_check(important_box.border_color == UiTokens.TEXT and important_box.border_width_left == 1, p + "Wichtig: Rand TEXT (hebt sich ab)")
 			_check(toasts.size.x <= 360.0 and toasts.get_global_rect().position.y < float(HEADER.HEIGHT) + 140.0, p + "Meldungsstapel oben rechts, höchstens 360 breit (%s)" % toasts.get_global_rect())
 			var close := (tiers.gefahr as Node).find_child("Bestaetigen", true, false) as Button
-			_check(close != null, p + "Gefahr hat einen Bestätigen-Knopf")
+			_check(close != null and close.text == "Verstanden" and close.icon == null, p + "Gefahr: Knopf „Verstanden\" statt ×")
 			_check((tiers.info as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, p + "Info-Meldung fängt keine Klicks")
 			if deep:
 				await create_timer(3.4).timeout
@@ -317,6 +333,23 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 			english.append("%s '%s'" % [control.name, text.left(30)])
 	_check(small.is_empty(), p + "sichtbare Schrift >= 14: " + ", ".join(small.slice(0, 12)))
 	_check(english.is_empty(), p + "keine englischen Reste: " + ", ".join(english.slice(0, 8)))
+	# Runde 3: Protokoll ohne Amber (Amber nur Handeln); Band nur so breit wie sein Inhalt; Zahlen in der Kopfzeile.
+	var amber_rows: PackedStringArray = []
+	var log_panel := layer.get_node_or_null("TacticalEventLogPanel")
+	if log_panel != null:
+		for node in log_panel.find_children("*", "", true, false):
+			if node is Label and (node as Label).get_theme_color("font_color") == UiTokens.AMBER:
+				amber_rows.append(String(node.name))
+			elif node is ColorRect and (node as ColorRect).color == UiTokens.AMBER:
+				amber_rows.append(String(node.name))
+	_check(amber_rows.is_empty(), p + "Protokoll ohne Amber: " + ", ".join(amber_rows))
+	var surface := layer.get_node_or_null("BottomDock/A5InstrumentSurface") as Control
+	var params_rect: Rect2i = LAYOUT.get_mission_hud_layout(Vector2i(viewport_rect.size)).team_parameters
+	_check(surface != null and surface.get_global_rect().end.x <= float(params_rect.end.x + UiTokens.SPACE_16) + 1.0, p + "Befehlsband nur so breit wie sein Inhalt, rechts bleibt die Karte frei")
+	var stat_words: PackedStringArray = []
+	for node in header.find_children("Wort", "Label", true, false):
+		stat_words.append((node as Label).text)
+	_check(" ".join(stat_words).contains("Trupp") and " ".join(stat_words).contains("verwundet"), p + "Kopfzeile zeigt Zahlen des Einsatzes: " + ", ".join(stat_words))
 	var funk := team.get_node_or_null("A5FunkSwitch") as Button
 	_check(funk != null and funk.icon != null and absf(funk.size.x - SHELL.ICON_BUTTON) <= 1.0, p + "Funk an der Truppkarte als Zeichen-Knopf")
 	_check(outside.is_empty(), p + "nichts ragt aus dem Bild: " + ", ".join(outside.slice(0, 6)))
