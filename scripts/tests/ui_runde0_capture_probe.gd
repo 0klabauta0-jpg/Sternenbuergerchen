@@ -119,10 +119,22 @@ func _o12_shots() -> void:
 	await _nav("base")
 	presenter.call("_open_base_management", "ship")
 	for i in 20: await process_frame
+	# Ein Schiff wahlen, damit die Hauptaktion (Auftanken) im echten, aktiven Zustand zu sehen ist.
+	var base_services: Control = presenter.get("_services_view")
+	if base_services != null: base_services.call("set_selected_craft", _craft_id)
+	for i in 20: await process_frame
 	await create_timer(0.6, true, false, true).timeout
 	await _shoot_named("o12_rrr_service")
 	presenter.call("_open_base_management", "workshop")
 	for i in 20: await process_frame
+	# Eine NICHT gesperrte Karte waehlen, falls es eine gibt; sonst bleibt nichts vorgewaehlt (gesperrte Hauptaktion).
+	if base_services != null:
+		for key: String in base_services.get("_campaign_buttons"):
+			var entry: Dictionary = base_services.get("_campaign_buttons")[key]
+			if (entry.card as Control).visible and not (entry.button as Button).disabled:
+				base_services.call("select_card", key)
+				break
+	for i in 10: await process_frame
 	await create_timer(0.6, true, false, true).timeout
 	await _shoot_named("o12_werkstatt")
 	await _nav("base")
@@ -138,8 +150,11 @@ func _o12_shots() -> void:
 		visit.call("fit_to_viewport")
 	fit.call()
 	for i in 20: await process_frame
+	visit.call("select_tab", "trade")
+	for i in 10: await process_frame
 	await _shoot_named("o12_haendler", fit)
-	_o12_scroll_to(visit, "LoadGroundCargo")
+	# Reiter Frachtaufzug waehlen (sonst waere das Bild gleich dem Haendlerbild)
+	visit.call("select_tab", "lift")
 	for i in 10: await process_frame
 	await _shoot_named("o12_frachtaufzug", fit)
 	visit.queue_free()

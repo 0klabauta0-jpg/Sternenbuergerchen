@@ -107,6 +107,51 @@ var _lock_summary: Label
 func set_standalone(enabled: bool) -> void:
 	_build()
 	_terminal.call("set_standalone", enabled)
+	_set_outer_margin(0 if enabled else STRIP_PAD)
+
+## Terminal im Streifen: SPACE_16 Abstand zum Streifenrand (der Streifen hat selbst 12 px Innenabstand, hier kommen STRIP_PAD dazu),
+## nicht buendig. Eigenstaendig liegt das Terminal ohne Rand um sich.
+const STRIP_PAD: int = UiTokens.SPACE_4
+func _set_outer_margin(pixels: int) -> void:
+	var frame := StyleBoxEmpty.new()
+	frame.set_content_margin_all(pixels)
+	add_theme_stylebox_override("panel", frame)
+
+## Von aussen waehlbar (Aufnahme, Pruefer): Reiter und Karte.
+func select_tab(id: String) -> void:
+	_build()
+	_tab_user_choice = id
+	_terminal.call("select_tab", id)
+
+func select_card(key: String) -> void:
+	_selected_key = key
+	_sync_selection()
+	_terminal.call("refresh_footer")
+
+var _refit_pending: bool = false
+
+func _on_content_changed() -> void:
+	if _refit_pending: return
+	_refit_pending = true
+	_refit.call_deferred()
+
+func _refit() -> void:
+	_refit_pending = false
+	if _terminal == null: return
+	if bool(_terminal.call("is_standalone")): fit_to_viewport()
+	else: _fit_terminal()
+
+## Das Terminal so hoch wie sein Inhalt (Fusszeile direkt darunter), hoechstens so hoch wie dieser Block.
+func _layout_terminal() -> void:
+	if _terminal == null: return
+	var host: Control = _terminal.get_parent() as Control
+	_terminal.position = Vector2.ZERO
+	_terminal.size = Vector2(host.size.x, 0.0)  # Hoehe klemmt auf das Minimum des Terminals (so hoch wie der Inhalt)
+
+func _fit_terminal() -> void:
+	if _terminal == null or bool(_terminal.call("is_standalone")): return
+	_terminal.call("fit_to_height", size.y - STRIP_PAD * 2.0)
+	_layout_terminal()
 
 func configure(snapshot_provider: Callable, command_handler: Callable) -> void:
 	_snapshot_provider = snapshot_provider
@@ -124,11 +169,23 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
-	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_set_outer_margin(STRIP_PAD)
 	_terminal = TERMINAL.new()
 	_terminal.name = "ServiceTerminal"
-	_terminal.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(_terminal)
+	# Oben ausgerichtet und so hoch wie der Inhalt (kein Loch zwischen Werten und Hauptaktion); laengerer Inhalt scrollt.
+	# Das Terminal liegt in einer Huelle ohne eigene Mindesthoehe und wird hier von Hand ausgelegt (oben, volle Breite, Hoehe = sein
+	# Minimum): so waechst dieser Block nie wegen des Inhalts, sondern der Inhalt scrollt, wenn der Platz endet.
+	var terminal_host := Control.new()
+	terminal_host.name = "TerminalHost"
+	terminal_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	terminal_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	terminal_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(terminal_host)
+	terminal_host.add_child(_terminal)
+	# Ohne Anker (ein Anker mit erzwungenem Minimum verschiebt die Abstaende): Lage und Breite folgen der Huelle von Hand.
+	terminal_host.resized.connect(_layout_terminal)
+	resized.connect(_fit_terminal)
+	_terminal.connect("content_changed", _on_content_changed)
 	_terminal.connect("close_requested", func() -> void: close_requested.emit())
 	var content: VBoxContainer = _terminal.call("content")
 	# Kopf des Terminals: Titel und Unterzeile sind die bisherige Ueberschrift und Kennzeile; die Kredite stehen rechts im Kopf.
@@ -209,7 +266,7 @@ func _build() -> void:
 	_amount.max_value = 100.0
 	_amount.step = 1.0
 	_amount.value = 10.0
-	TERMINAL.style_field(_amount.get_line_edit())
+	TERMINAL.style_field(_amount.get_line_edit(), true)
 	_amount.custom_minimum_size.x = 110
 	_amount.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	fuel_row.add_child(_amount)
@@ -229,7 +286,9 @@ func _build() -> void:
 	# Fusszeile: Sperrgrund als Text (links, fuellt), dann Zur Heimatbasis, dann die EINE amberfarbene Hauptaktion
 	# (Auftanken im Schiffsabschnitt; Herstellen/Entwickeln/Hochladen/Bauen fuer die gewaehlte Karte).
 	var footer_row: HBoxContainer = _terminal.call("footer")
+	footer_row.alignment = BoxContainer.ALIGNMENT_END  # Hauptaktion rechts unten
 	_lock_note = _label("", UiTokens.FONT_14)
+	TERMINAL.style_hint(_lock_note)
 	_lock_note.name = "TerminalLockNote"
 	_lock_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lock_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -377,14 +436,22 @@ func _arrange_terminal(ship_content: VBoxContainer, fuel_row: HBoxContainer) -> 
 	amount_label.custom_minimum_size.x = 0.0
 	amount_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	amount_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var minus: Button = _stepper_button("minus", "RefuelAmountMinus", -1.0)
-	fuel_row.add_child(minus)
-	fuel_row.move_child(minus, 1)
-	fuel_row.add_child(_stepper_button("plus", "RefuelAmountPlus", 1.0))
-	# Standardpfeile des Zahlenfelds weg (eigene Knoepfe), Zahl mittig
+	# Minus | Zahl | Plus als eine Gruppe: gemeinsamer Rand, gleiche Hoehe H_NORMAL; die Standardpfeile des Zahlenfelds sind weg.
+	var stepper_frame := PanelContainer.new()
+	stepper_frame.name = "RefuelAmountGroup"
+	TERMINAL.style_group_frame(stepper_frame)
+	stepper_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var stepper_line := HBoxContainer.new()
+	stepper_line.add_theme_constant_override("separation", 0)
+	stepper_frame.add_child(stepper_line)
+	fuel_row.add_child(stepper_frame)
+	stepper_line.add_child(_stepper_button("minus", "RefuelAmountMinus", -1.0))
+	_amount.reparent(stepper_line)
+	stepper_line.add_child(_stepper_button("plus", "RefuelAmountPlus", 1.0))
 	_amount.add_theme_icon_override("updown", TERMINAL.blank_icon())
-	_amount.custom_minimum_size.x = 72.0
-	_amount.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_amount.custom_minimum_size = Vector2(64.0, UiTokens.H_NORMAL - 2.0)
+	_amount.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_amount.size_flags_vertical = Control.SIZE_FILL
 	_amount.get_line_edit().alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_repair.reparent(_tab_fuel)
 	# Reiter Haendler: Kaufen | Verkaufen | Fracht
@@ -398,7 +465,7 @@ func _arrange_terminal(ship_content: VBoxContainer, fuel_row: HBoxContainer) -> 
 	_tab_trade.add_child(_sec_buy)
 	_tab_trade.add_child(items_row)
 	_post_note.reparent(_tab_trade)
-	TERMINAL.style_label(_post_note, UiTokens.FONT_14, true)
+	TERMINAL.style_hint(_post_note)
 	_post_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_trade_row(_buy, _tab_trade)
 	for tool_button: Button in _tool_buttons.values():
@@ -427,8 +494,8 @@ func _stepper_button(icon_id: String, node_name: String, direction: float) -> Bu
 	var button := Button.new()
 	button.name = node_name
 	button.tooltip_text = "Weniger" if direction < 0.0 else "Mehr"
-	TERMINAL.style_button(button, false, true)
-	button.custom_minimum_size = Vector2(UiTokens.H_NORMAL, UiTokens.H_NORMAL)
+	TERMINAL.style_button_flat(button)
+	button.custom_minimum_size = Vector2(UiTokens.H_NORMAL, UiTokens.H_NORMAL - 2.0)
 	button.icon = TERMINAL.icon(icon_id)
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.expand_icon = false
@@ -472,7 +539,7 @@ func _trade_row(button: Button, container: VBoxContainer) -> void:
 	button.autowrap_mode = TextServer.AUTOWRAP_OFF
 	button.custom_minimum_size = Vector2(96.0, UiTokens.H_COMPACT)
 	var reason: Label = _label("", UiTokens.FONT_14)
-	TERMINAL.style_label(reason, UiTokens.FONT_14, true)
+	TERMINAL.style_hint(reason)
 	reason.visible = false
 	box.add_child(reason)
 	container.add_child(box)
@@ -584,17 +651,24 @@ func _sync_selection() -> void:
 	# Im Schiffsabschnitt (Tanken, Haendler, Frachtaufzug) stehen keine Bau-/Werkstattkarten; die Knoten bleiben im Baum.
 	_cards.visible = card_section
 	var first_key: String = ""
+	var first_enabled: String = ""
+	var enabled_keys: String = ""
 	var selected_ok: bool = false
 	for key: String in _campaign_buttons:
 		if (_campaign_buttons[key].card as Control).visible:
 			if first_key.is_empty(): first_key = key
+			if not (_campaign_buttons[key].button as Button).disabled:
+				enabled_keys += key + ","
+				if first_enabled.is_empty(): first_enabled = key
 			if key == _selected_key: selected_ok = true
-	if not selected_ok: _selected_key = first_key
-	var signature: String = "%s|%s" % [_section if card_section else "", _selected_key]
+	# Ohne Wahl gilt die erste herstellbare Karte; gibt es keine, ist nichts vorgewaehlt (keine Scheinauswahl).
+	if not selected_ok: _selected_key = first_enabled
+	var signature: String = "%s|%s|%s" % [_section if card_section else "", _selected_key, enabled_keys]
 	if signature != _card_style_signature:
 		_card_style_signature = signature
 		for key: String in _campaign_buttons:
-			TERMINAL.style_card(_campaign_buttons[key].card, card_section and key == _selected_key)
+			var styled: Dictionary = _campaign_buttons[key]
+			TERMINAL.style_card(styled.card, card_section and key == _selected_key, card_section and not (styled.button as Button).disabled)
 	# Gesperrte Karten: Schloss-Zeichen an der Karte; haben alle gesperrten denselben Grund, steht er einmal oben.
 	var reasons: Dictionary = {}
 	var locked_count: int = 0
@@ -619,13 +693,13 @@ func _sync_selection() -> void:
 		(shown_entry.lock_icon as Control).visible = is_locked
 		var own_reason: String = String(shown_entry.state_label.text).trim_prefix("Gesperrt · ")
 		(shown_entry.state_label as Control).visible = not (is_locked and card_section and own_reason == common_reason)
-	var chosen: Dictionary = _campaign_buttons.get(_selected_key, {})
+	var chosen: Dictionary = _campaign_buttons.get(_selected_key, _campaign_buttons.get(first_key, {}))
 	_footer_action.visible = card_section and not chosen.is_empty()
 	var lock_reason: String = ""
 	if _footer_action.visible:
 		var chosen_button: Button = chosen.button
 		_footer_action.text = String(ACTION_VERBS.get(String(chosen.operation), "Ausführen"))
-		_footer_action.disabled = chosen_button.disabled or not _pending.is_empty()
+		_footer_action.disabled = chosen_button.disabled or not _pending.is_empty() or _selected_key.is_empty()
 		if chosen_button.disabled:
 			lock_reason = String(chosen.state_label.text).trim_prefix("Gesperrt · ")
 			if lock_reason.is_empty(): lock_reason = chosen_button.tooltip_text
@@ -944,10 +1018,12 @@ func _apply_section() -> void:
 	_sec_cargo.visible = cargo_shown
 	_sync_tabs(ship, trade_shown)
 	_heading.text = _device_title(trade_context)
-	_credits.visible = not bool(_terminal.call("is_standalone"))
+	# Kredite stehen schon in der Kopfzeile des Spiels: im Terminal weder eigenstaendig noch eingebettet doppelt (Knoten bleibt).
+	_credits.visible = false
 	_sync_selection()
 	_terminal.call("refresh_footer")
 	_layout_cards()
+	_refit()
 
 static func get_blueprint_details(blueprint_id:String)->String:
 	var recipe:Dictionary=load("res://scripts/core/singleplayer_supply_state.gd").get_campaign_recipe(blueprint_id)
@@ -1266,9 +1342,13 @@ func fit_to_viewport() -> void:
 		# Ortsbesuch-Terminal (O12): eigenes, breiteres Geraet in der Mitte; die rechte Spalte (Kampagnenkarte, Funk) bleibt frei.
 		# Hoehe: so, dass Tanken, Haendler und Frachtaufzug ohne Scrollen sichtbar sind, aber das untere Band frei bleibt.
 		var width: float = minf(TERMINAL_WIDTH, viewport.size.x - 32.0)
-		var height: float = clampf(viewport.size.y - TERMINAL_TOP - 120.0, 360.0, 760.0)
-		size = Vector2(width, height)
+		var max_height: float = clampf(viewport.size.y - TERMINAL_TOP - 120.0, 360.0, 760.0)
+		size = Vector2(width, max_height)
 		position = Vector2(roundf((viewport.size.x - width) * 0.5), TERMINAL_TOP)
+		# So hoch wie der Inhalt (Fusszeile direkt darunter), hoechstens max_height; laengerer Inhalt scrollt im Terminal.
+		_terminal.call("fit_to_height", max_height)
+		_layout_terminal()
+		size.y = minf(max_height, float(_terminal.call("get_combined_minimum_size").y))
 		return
 	size=Vector2(330,0)
 	position=Vector2(maxf(viewport.size.x-size.x-20,16),196)

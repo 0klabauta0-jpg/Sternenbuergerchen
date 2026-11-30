@@ -267,6 +267,15 @@ func _test_services() -> void:
 			var box: Control = services.find_child("Tab" + other.capitalize(), true, false)
 			check(box != null and box.visible == (other == tab_id), "Reiter %s: Behälter %s %s" % [tab_id, other, "sichtbar" if other == tab_id else "versteckt"])
 		check(services.find_child(String(tab_expect[tab_id][1]), true, false) != null, "Reiter %s: Knoten %s bleibt im Baum" % [tab_id, String(tab_expect[tab_id][1])])
+		# Aktiver Reiter: Fläche Color(TERMINAL_TEXT, 0,15) und Unterstrich 2 px; inaktive ohne Rand
+		for tab_name: String in ["fuel", "trade", "lift"]:
+			var tab_button: Button = tabs_row.get_node("Tab_" + tab_name) as Button
+			if tab_name == tab_id:
+				var active_box: StyleBoxFlat = tab_button.get_theme_stylebox("pressed") as StyleBoxFlat
+				check(tab_button.button_pressed and active_box.border_width_bottom == 2 and active_box.border_color == UiTokens.TERMINAL_TEXT and is_equal_approx(active_box.bg_color.a, 0.15), "Reiter %s: aktiv mit Fläche 0,15 und Unterstrich 2 px" % tab_name)
+			else:
+				var idle_box: StyleBoxFlat = tab_button.get_theme_stylebox("normal") as StyleBoxFlat
+				check(not tab_button.button_pressed and idle_box.border_width_bottom == 0 and idle_box.border_width_left == 0 and is_equal_approx(idle_box.bg_color.a, 0.0), "Reiter %s: inaktiv ohne Rand und Fläche" % tab_name)
 		var amber: Array[String] = []
 		var dead: Array[String] = []
 		var arrows: Array[String] = []
@@ -354,7 +363,12 @@ func _test_services() -> void:
 		check(rect.end.x <= stage_size.x - 352.0, "Ortsbesuch-Terminal bei %dx%d: rechte Spalte (352 px) bleibt frei (Ende %.0f)" % [int(stage_size.x), int(stage_size.y), rect.end.x])
 		check(rect.position.y >= 32.0 and rect.end.y <= stage_size.y - 100.0, "Ortsbesuch-Terminal bei %dx%d: unter der Kopfzeile, über dem Band (%.0f bis %.0f)" % [int(stage_size.x), int(stage_size.y), rect.position.y, rect.end.y])
 		var scroll_node: ScrollContainer = terminal.call("scroll")
-		check(scroll_node.size.y >= 240.0, "Ortsbesuch-Terminal bei %dx%d: Inhaltsbereich mindestens 240 px hoch (%.0f)" % [int(stage_size.x), int(stage_size.y), scroll_node.size.y])
+		check(scroll_node.size.y >= 96.0, "Ortsbesuch-Terminal bei %dx%d: Inhaltsbereich mindestens 96 px hoch (%.0f)" % [int(stage_size.x), int(stage_size.y), scroll_node.size.y])
+		# Fußzeile direkt unter dem Inhalt (kein Loch), Terminal endet gleich nach der Fußzeile
+		var footer_row: Control = terminal.call("footer")
+		var gap: float = footer_row.get_global_rect().position.y - scroll_node.get_global_rect().end.y
+		check(gap <= 16.5, "Ortsbesuch-Terminal bei %dx%d: Fußzeile direkt unter dem Inhalt (Abstand %.0f)" % [int(stage_size.x), int(stage_size.y), gap])
+		check(rect.end.y - footer_row.get_global_rect().end.y <= 24.5, "Ortsbesuch-Terminal bei %dx%d: kein Leerraum unter der Fußzeile (%.0f)" % [int(stage_size.x), int(stage_size.y), rect.end.y - footer_row.get_global_rect().end.y])
 	root.size = Vector2i(1920, 1080)
 	root.content_scale_size = Vector2i(1920, 1080)
 	# Kein Außenrand am Terminal
@@ -366,6 +380,26 @@ func _test_services() -> void:
 	check(not close_button.visible, "Eingebettet: kein eigener Schließen-Knopf")
 	terminal.call("_input", _escape_event())
 	check(closes[0] == 2, "Eingebettet: Esc wird nicht verbraucht")
+	check(not (services.find_child("SupplyCredits", true, false) as Control).is_visible_in_tree(), "Eingebettet: keine Kredite im Terminal (die Kopfzeile des Spiels zeigt sie)")
+	# Im Streifen des Rahmens: SPACE_16 Abstand zum Streifenrand (nicht bündig)
+	var drawer: Control = load("res://scripts/ui/shell/ui_shell_drawer.gd").new()
+	_stage.add_child(drawer)
+	_stage.size = STAGE_SIZES[1]
+	drawer.call("open", "service", services, 640, "RRR-Service")
+	for i in 6:
+		await process_frame
+	await _wait(0.4)
+	var strip: Control = drawer.find_child("Feld", true, false)
+	var edge_left: float = terminal.get_global_rect().position.x - strip.get_global_rect().position.x
+	var edge_right: float = strip.get_global_rect().end.x - terminal.get_global_rect().end.x
+	check(absf(edge_left - float(UiTokens.SPACE_16)) <= 1.5 and absf(edge_right - float(UiTokens.SPACE_16)) <= 1.5, "Im Streifen: Terminal %d px vom Streifenrand, nicht bündig (links %.0f, rechts %.0f)" % [UiTokens.SPACE_16, edge_left, edge_right])
+	var frame_box: StyleBoxFlat = terminal.get_theme_stylebox("panel") as StyleBoxFlat
+	check(frame_box != null and frame_box.corner_radius_top_left == UiTokens.RADIUS, "Im Streifen: Ecken RADIUS (%d)" % UiTokens.RADIUS)
+	check(terminal.get_global_rect().position.y - strip.get_global_rect().position.y <= 100.0, "Im Streifen: Terminal oben ausgerichtet (unter der Titelzeile des Streifens)")
+	drawer.call("close")
+	await _wait(0.3)
+	drawer.queue_free()
+	_stage.size = STAGE_SIZES[0]
 	for stage_size: Vector2 in STAGE_SIZES:
 		_stage.size = stage_size
 		services.size = Vector2(330, 0)
@@ -399,7 +433,15 @@ func _test_services() -> void:
 			check(section_amber.is_empty(), "Abschnitt %s: ohne Karte kein Hauptknopf %s" % [section_name, str(section_amber)])
 	# Karten der Werkstatt: wählbar (Klick), gewählte Karte mit amberfarbenem Rand
 	services.call("set_section", "workshop")
+	services.set("_selected_key", "")
+	services.call("_sync_selection")
 	await process_frame
+	var any_enabled: bool = false
+	for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
+		if (entry.card as Control).visible and not (entry.button as Button).disabled:
+			any_enabled = true
+	check(any_enabled or String(services.get("_selected_key")) == "", "Werkstatt: ohne herstellbare Karte ist nichts vorgewählt (keine Scheinauswahl)")
+	check(not any_enabled or String(services.get("_selected_key")) != "", "Werkstatt: mit herstellbarer Karte ist die erste davon gewählt")
 	var visible_cards: Array[Control] = []
 	for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
 		if (entry.card as Control).visible:
@@ -431,7 +473,16 @@ func _test_services() -> void:
 		if has_common:
 			var summary: Label = services.find_child("TerminalLockSummary", true, false)
 			check(summary != null and summary.visible and summary.text.begins_with("Gesperrt:"), "Werkstatt: gemeinsamer Sperrgrund steht einmal oben (%s)" % [summary.text if summary != null else "-"])
-		check(other != null and other.border_width_left == 0, "Werkstatt: nicht gewählte Karte ohne Rand")
+		# Gesperrte Karten ohne Rand (nur Fläche), wählbare mit Rand 0,35, die gewählte 2 px
+		for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
+			if not (entry.card as Control).visible or entry.card == second:
+				continue
+			var box: StyleBoxFlat = (entry.card as Control).get_theme_stylebox("panel") as StyleBoxFlat
+			if (entry.button as Button).disabled:
+				check(box.border_width_left == 0, "Werkstatt: gesperrte Karte ohne Rand")
+			else:
+				check(box.border_width_left == 1 and is_equal_approx(box.border_color.a, 0.35), "Werkstatt: wählbare Karte mit Rand 0,35")
+		check(other != null, "Werkstatt: erste Karte vorhanden")
 		for card: Control in visible_cards:
 			check(card.size.y >= 259.0, "Werkstatt: Karte mindestens 260 px hoch (%.0f)" % card.size.y)
 	services.queue_free()
