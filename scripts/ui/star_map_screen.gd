@@ -244,13 +244,14 @@ func _build() -> void:
 	_navigation.location_inspection_requested.connect(func(id: String): _send("inspect_location", {"location_id":id}))
 	_navigation.orbit_inspection_requested.connect(func(body_id: String, orbit_id: String): _send("inspect_orbit", {"body_id":body_id, "orbit_id":orbit_id}))
 	body.add_child(_navigation)
+	if _framed: _style_tree_column(_navigation)
 	# Nur in der Orbit-Ansicht sichtbar: nimmt dort die Schiffsliste auf (siehe _place_wing_panel).
 	_orbit_left = PanelContainer.new()
 	_orbit_left.name = "OrbitShipColumn"
 	_orbit_left.custom_minimum_size = Vector2(250, 300)
 	_orbit_left.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# Flaeche ohne Rand (eine Linie nur an Anklickbarem); die Schiffs- und Gruppenkarten darin tragen ihren Rand selbst.
-	_orbit_left.add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
+	_orbit_left.add_theme_stylebox_override("panel", TacticalUITheme.new_box(_column_fill(), _column_fill(), 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
 	var left_scroll := ScrollContainer.new()
 	left_scroll.name = "OrbitShipScroll"
 	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -318,7 +319,7 @@ func _build() -> void:
 	_orbit_canvas.hide()
 	_details = PanelContainer.new()
 	_details.name = "DetailsPanel"
-	_details.add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.SURFACE_1, UiTokens.SURFACE_1, 0, Vector4(1, 1, 1, 1)))
+	_details.add_theme_stylebox_override("panel", TacticalUITheme.new_box(_column_fill(), _column_fill(), 0, Vector4(1, 1, 1, 1)))
 	body.add_child(_details)
 	# Navigation left, native map centre, destination readout right.
 	var detail_scroll := ScrollContainer.new()
@@ -351,7 +352,7 @@ func _build() -> void:
 	_destination_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_destination_picture.tooltip_text = "Gebietsillustration"
 	information.add_child(_destination_picture)
-	_job_guidance = _label("", 14, UiTokens.TEAL)
+	_job_guidance = _label("", UiTokens.FONT_16, UiTokens.TEAL)
 	_job_guidance.name = "AcceptedJobGuidance"
 	information.add_child(_job_guidance)
 	_fuel_toggle = _button("FuelReachabilityToggle", "Treibstoff & Reichweite", func(): pass)
@@ -394,7 +395,7 @@ func _build() -> void:
 	_land = _button("LandHomebase", "An Mondbasis landen", func(): _send("space_land_homebase", {"craft_id": _craft_id()}))
 	_land.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(_land)
-	_boundary = _label("Ortskarte wird geladen.", 14, UiTokens.TEAL)
+	_boundary = _label("Ortskarte wird geladen.", UiTokens.FONT_16, UiTokens.TEAL)
 	_boundary.name = "LoadBoundary"
 	information.add_child(_boundary)
 	_error = _label("", 14, UiTokens.RED)
@@ -407,6 +408,7 @@ func _build() -> void:
 	_wing_panel.wing_focus_requested.connect(_on_map_craft_selected)
 	_wing_panel.configure(_provider, _commands)
 	_style_buttons()
+	if _framed: _float_map_behind()
 	resized.connect(_layout_details)
 	_layout_details()
 
@@ -426,6 +428,8 @@ func _layout_details() -> void:
 	if _filter_row != null:
 		_filter_row.visible = _framed and not _orbit_visible
 	_place_wing_panel()
+	# Lage der freien Flaeche steht erst nach dem Anordnen fest (Groessenwechsel verschiebt sie, ohne sie zu vergroessern).
+	if _framed: call_deferred("_update_map_view_rect")
 
 
 # ---------------------------------------------------------------- Rahmen (Paket O5c)
@@ -475,6 +479,65 @@ func _build_shell(scroll: ScrollContainer) -> void:
 	_shell_drawer.connect("closed", _on_drawer_closed)
 	_help_label = _label(HELP_TEXT, UiTokens.FONT_14, UiTokens.TEXT)
 	_help_label.name = "StarMapHelp"
+
+## Grund der Spalten (Systembaum, Zielfeld, Schiffsspalte): im Rahmen halbdurchsichtig ueber der randlosen Karte.
+func _column_fill() -> Color:
+	return Color(UiTokens.SURFACE_1, 0.92) if _framed else UiTokens.SURFACE_1
+
+## Systembaum im Rahmen: keine Linien zwischen den Zeilen, kein Rand je Eintrag; nur der gewaehlte Eintrag SURFACE_3 mit Amber-Rand.
+func _style_tree_column(tree: Tree) -> void:
+	var clear := StyleBoxEmpty.new()
+	tree.add_theme_stylebox_override("panel", TacticalUITheme.new_box(_column_fill(), _column_fill(), 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
+	tree.add_theme_stylebox_override("focus", clear)
+	for state in ["cursor", "cursor_unfocused", "hovered", "hovered_dimmed", "button_hover", "button_pressed", "custom_button", "custom_button_hover", "custom_button_pressed"]:
+		tree.add_theme_stylebox_override(state, clear)
+	for state in ["selected", "selected_focus", "hovered_selected", "hovered_selected_focus"]:
+		tree.add_theme_stylebox_override(state, TacticalUITheme.new_box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, Vector4(UiTokens.SPACE_4, 0, UiTokens.SPACE_4, 0)))
+	tree.add_theme_constant_override("draw_guides", 0)
+	tree.add_theme_constant_override("draw_relationship_lines", 0)
+	tree.add_theme_color_override("guide_color", Color(UiTokens.LINE, 0.0))
+	tree.add_theme_constant_override("v_separation", UiTokens.SPACE_8)
+
+## Rahmen wie in der Heimatbasis: die Systemkarte liegt randlos HINTER Kopfzeile, Leiste und Spalten. Alle Behaelter dazwischen
+## lassen Klicks durch; die freie Flaeche der Kartenspalte wird der Leinwand als Ansicht gemeldet (Mitte, Gesamtansicht, Rechtsklick).
+func _float_map_behind() -> void:
+	var backdrop := Control.new()
+	backdrop.name = "MapBackdrop"
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
+	move_child(backdrop, 0)
+	_canvas.reparent(backdrop, false)
+	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_canvas.custom_minimum_size = Vector2.ZERO
+	var spacer := Control.new()
+	spacer.name = "MapFreeArea"
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_column.add_child(spacer)
+	_map_column.move_child(spacer, _orbit_canvas.get_index())
+	for node: Node in [find_child("ShellOverlay", true, false), find_child("ShellBody", true, false), find_child("MapScroll", true, false), find_child("StarMapHeading", true, false), find_child("SystemAndDetails", true, false), find_child("SpaceMapViews", true, false), _map_column, _filter_row]:
+		if node is Control: (node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var content: Control = find_child("Content", true, false)
+	if content != null:
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(content.get_parent() as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.resized.connect(_update_map_view_rect)
+	spacer.item_rect_changed.connect(_update_map_view_rect)
+	_map_column.item_rect_changed.connect(_update_map_view_rect)
+	_canvas.resized.connect(_update_map_view_rect)
+
+func _set_free_area_visible(on: bool) -> void:
+	if _map_column == null: return
+	var spacer: Control = _map_column.find_child("MapFreeArea", false, false)
+	if spacer != null: spacer.visible = on
+
+## Freie Kartenflaeche = Platz der Kartenspalte unter Knopfreihe und Statuszeile (Leinwandraum).
+func _update_map_view_rect() -> void:
+	if not _framed or _canvas == null or _map_column == null: return
+	var spacer: Control = _map_column.find_child("MapFreeArea", false, false)
+	if spacer == null or not _map_column.is_visible_in_tree() or spacer.size.y < 50.0: return
+	var rect := spacer.get_global_rect()
+	_canvas.call("set_view_rect", Rect2(rect.position - _canvas.get_global_rect().position, rect.size))
 
 func is_framed() -> bool:
 	return _framed
@@ -596,10 +659,22 @@ func _build_filter_row(parent: HBoxContainer) -> void:
 		button.add_theme_constant_override("icon_max_width", 16)
 		button.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 		button.custom_minimum_size.y = UiTokens.H_COMPACT
-		SHELL_STYLE.style_button(button)
-		button.add_theme_color_override("font_pressed_color", UiTokens.AMBER)
-		button.add_theme_color_override("icon_pressed_color", UiTokens.AMBER)
-		button.add_theme_color_override("icon_normal_color", UiTokens.TEXT_MUTED)
+		# Umschalt-Chip (O9 Korrektur 1): Aus = SURFACE_1 ohne Rand, Ein = SURFACE_3 mit Amber-Rand und Haken-Zeichen.
+		var pad := Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)
+		var off_box := SHELL_STYLE.box(Color(UiTokens.SURFACE_1, 0.92), Color(UiTokens.SURFACE_1, 0.92), 0, pad, UiTokens.RADIUS)
+		var off_hover := SHELL_STYLE.box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, pad, UiTokens.RADIUS)
+		var on_box := SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, pad, UiTokens.RADIUS)
+		button.add_theme_stylebox_override("normal", off_box)
+		button.add_theme_stylebox_override("hover", off_hover)
+		button.add_theme_stylebox_override("pressed", on_box)
+		button.add_theme_stylebox_override("hover_pressed", on_box)
+		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		button.focus_mode = Control.FOCUS_NONE
+		for color_name in ["font_color", "font_hover_color", "icon_normal_color", "icon_hover_color"]:
+			button.add_theme_color_override(color_name, UiTokens.TEXT_MUTED)
+		for color_name in ["font_pressed_color", "font_hover_pressed_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+			button.add_theme_color_override(color_name, UiTokens.TEXT)
+		button.set_meta("icon_off", String(entry[1]))
 		button.tooltip_text = {"jobs": "Nur Orte mit Aufträgen zeigen", "trade": "Nur Orte mit Händlern zeigen", "reach": "Nur Orte zeigen, deren ganzer Hinweg mit dem Treibstoff gedeckt ist"}[id]
 		button.toggled.connect(func(pressed: bool) -> void: set_map_filter(id, pressed))
 		_filter_row.add_child(button)
@@ -610,7 +685,9 @@ func _build_filter_row(parent: HBoxContainer) -> void:
 func set_map_filter(id: String, enabled: bool) -> void:
 	if not _filter_buttons.has(id): return
 	_map_filters[id] = enabled
-	(_filter_buttons[id] as Button).set_pressed_no_signal(enabled)
+	var chip := _filter_buttons[id] as Button
+	chip.set_pressed_no_signal(enabled)
+	chip.icon = SHELL_ICONS.get_icon("haken" if enabled else String(chip.get_meta("icon_off", "filter")))
 	_canvas.call("set_filters", get_map_filters())
 	_update_reach_ring()
 
@@ -697,6 +774,7 @@ func _place_wing_panel() -> void:
 		_wing_forced_open = left
 		_wing_panel.set("_open_override", true if left else null)
 		_wing_panel.call("_apply_open_state")
+		_wing_panel.call("set_rich_cards", left)
 
 ## Titel der OM-Karte: Name des Orbits (z. B. "Vespa Orbit"); ausserhalb der Orbit-Ansicht die gewohnte Systemzeile.
 func _update_orbit_caption() -> void:
@@ -706,8 +784,16 @@ func _update_orbit_caption() -> void:
 		var visual: Dictionary = _orbit_body_visual(_orbit_canvas.call("get_projection"))
 		var body_name := String(visual.get("name", ""))
 		text = (body_name + " Orbit") if not body_name.is_empty() else "Orbit"
+	if _framed:
+		# Im Rahmen: Systemzeile steht in der Kopfzeile; in der OM-Karte zusaetzlich als Titel FONT_26 ueber der Karte.
+		_system_caption.visible = _orbit_visible
+		_system_caption.add_theme_font_override("font", APP_THEME.HEADING)
 	if _system_caption.text == text: return
 	_system_caption.text = text
+	if _framed:
+		_system_caption.add_theme_font_size_override("font_size", UiTokens.FONT_26)
+		_system_caption.add_theme_color_override("font_color", UiTokens.TEXT)
+		return
 	_system_caption.add_theme_font_size_override("font_size", UiTokens.FONT_20 if _orbit_visible else UiTokens.FONT_16)
 	_system_caption.add_theme_color_override("font_color", UiTokens.AMBER if _orbit_visible else APP_THEME.MUTED)
 
@@ -866,10 +952,12 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	_approach.disabled = not _lock_reason(selected).is_empty() or not at_selected_orbit
 	_approach.text = "Anflug starten"
 	_land.visible = phase == "orbit" and orbit == "moon_orbit"
-	_boundary.visible = _approach.visible or phase == "approach"
+	# Im Rahmen nur, solange wirklich geladen wird (Anflug); kein Dauerhinweis neben "Anflug starten".
+	_boundary.visible = phase == "approach" if _framed else (_approach.visible or phase == "approach")
 	_error.visible = not _error.text.is_empty()
 	_try_orbit_view()
 	_sync_shell()
+	_update_map_view_rect()
 
 ## Namen der Spielerschiffe (craft_id -> Name) und Schiffe ohne Marke (nur Stationsshuttle).
 func _ship_names() -> Array:
@@ -1040,6 +1128,7 @@ func _show_orbit_view() -> void:
 	_orbit_center.show()
 	# O9 Zoom System -> Planet -> Karte: die OM-Karte blendet weich ein (reduziert sofort).
 	if not was_visible: UiMotion.fade_in(_orbit_canvas)
+	_set_free_area_visible(false)
 	_update_orbit_caption()
 	_layout_details()
 	_refresh_station_dock_button()
@@ -1054,6 +1143,7 @@ func _show_system_view() -> void:
 	_orbit_canvas.hide()
 	_orbit_center.hide()
 	if was_orbit: UiMotion.fade_in(_canvas)
+	_set_free_area_visible(true)
 	_update_orbit_caption()
 	_layout_details()
 	_refresh_station_dock_button()
@@ -1075,7 +1165,7 @@ func _build_course_box(parent: VBoxContainer) -> void:
 	var heading := _label("KURS", 16, UiTokens.TEXT)
 	heading.add_theme_font_override("font", APP_THEME.HEADING)
 	_course_box.add_child(heading)
-	_course_text = _label("", 14, UiTokens.TEAL)
+	_course_text = _label("", UiTokens.FONT_16, UiTokens.TEAL)
 	_course_text.name = "CourseText"
 	_course_box.add_child(_course_text)
 	_mode_row = HBoxContainer.new()
@@ -1107,12 +1197,24 @@ func _build_course_box(parent: VBoxContainer) -> void:
 	_course_box.add_child(_course_start)
 	_course_box.hide()
 
-func _preview_jump(orbit_id: String, marker_id: String) -> void:
+func _preview_jump(orbit_id: String, marker_id: String, fit_view: bool = true) -> void:
 	var travel: Dictionary = _runtime.get("space_travel", {})
 	if not GRID.can_jump_to_marker(travel, orbit_id, marker_id): return
+	var changed := String(_pending_jump.get("orbit_id", "")) != orbit_id or String(_pending_jump.get("marker_id", "")) != marker_id
 	_pending_jump = {"orbit_id": orbit_id, "marker_id": marker_id, "craft_id": String(travel.get("craft_id", "")), "wings": _selected_wings()}
 	orbit_previewed.emit(orbit_id, marker_id)
 	_update_course(travel, String(travel.get("phase", "grounded")))
+	# O9 Korrektur 1: nach der Zielwahl passen Kurs und Reichweitenring ganz ins Bild (im Rahmen).
+	if fit_view and changed: fit_course_view()
+
+## Kamera auf Kurslinie und Reichweitenring (gleitet, reduziert sofort). Nur im Rahmen.
+func fit_course_view() -> void:
+	if not _framed or _canvas == null or _pending_jump.is_empty(): return
+	var bounds: Rect2 = _canvas.call("course_bounds")
+	var free: Rect2 = _canvas.call("get_view_rect")
+	# Passt beides schon ins Bild, bleibt die Kamera stehen (kein unnoetiges Springen der Karte unter der Maus).
+	if free.has_point(_canvas.call("map_to_screen", bounds.position)) and free.has_point(_canvas.call("map_to_screen", bounds.end)): return
+	_canvas.call("fit_map_rect", bounds)
 
 func _discard_preview() -> void:
 	if _pending_jump.is_empty(): return
@@ -1385,7 +1487,8 @@ func _on_location_activated(location_id: String) -> void:
 			best_distance = distance
 			best_id = marker_id
 	if not best_id.is_empty():
-		_preview_jump(orbit_id, best_id)
+		# Doppelklick hat schon auf den Ort gezoomt: diese Ansicht bleibt (kein Einpassen auf den Kurs).
+		_preview_jump(orbit_id, best_id, false)
 		if not _pending_jump.is_empty():
 			var site_name := DISPLAY.location_name(location_id, Dictionary(Dictionary(_runtime.get("campaign", {})).get("locations", {})).get(location_id, {}))
 			_course_notice = "Kurs zu %s gesetzt – Start drücken" % site_name

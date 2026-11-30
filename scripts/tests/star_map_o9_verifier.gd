@@ -141,6 +141,7 @@ func _run() -> void:
 	await _ship_and_zoom_checks()
 	await _orbit_checks()
 	await _embedded_checks()
+	await _layer_checks()
 	UiMotion.set_reduced(false)
 	print("STAR_MAP_O9 passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed else 0)
@@ -184,6 +185,15 @@ func _frame_checks() -> void:
 	(rail.call("entry_button", "base") as Button).pressed.emit()
 	await _frames(2)
 	_check(String(calls[-1].operation) == "open_location_view" and String(calls[-1].payload.get("location_id", "")) == "homebase", "Leiste Basis: open_location_view homebase")
+	# Korrektur 1: Karte randlos HINTER Kopfzeile und Leiste (wie die Heimatbasis).
+	var backdrop: Control = view.find_child("MapBackdrop", true, false)
+	_check(backdrop != null and backdrop.is_ancestor_of(canvas) and backdrop.get_index() < header.get_parent().get_index(), "Karte liegt in einer Ebene hinter Kopfzeile und Leiste")
+	_check(canvas.get_global_rect().position.distance_to(Vector2.ZERO) <= 1.0 and canvas.size.x >= 1279.0 and canvas.size.y >= 719.0, "Karte fuellt den ganzen Bildschirm (%s)" % str(canvas.get_global_rect()))
+	var free: Rect2 = canvas.call("get_view_rect")
+	_check(free.position.x >= float(rail.call("current_width")) and free.position.y >= 32.0 and free.has_area(), "Freie Kartenflaeche liegt rechts der Leiste und unter der Kopfzeile (%s)" % str(free))
+	var tree_box: StyleBox = (view.get("_navigation") as Control).get_theme_stylebox("panel")
+	_check(tree_box is StyleBoxFlat and (tree_box as StyleBoxFlat).bg_color.a < 1.0 and (tree_box as StyleBoxFlat).border_width_left == 0, "Systembaum: halbdurchsichtige Spalte ohne Rand")
+	_check(int((view.get("_navigation") as Tree).get_theme_constant("draw_guides")) == 0, "Systembaum: keine Linie unter jeder Zeile")
 	var old_title: Node = view.find_child("CloseStarMap", true, false)
 	_check(old_title != null and not (old_title as Control).is_visible_in_tree(), "Alter Kopf-Knopf CloseStarMap bleibt als Knoten, ist im Rahmen unsichtbar")
 	await _close()
@@ -203,9 +213,11 @@ func _drawer_click_checks() -> void:
 	var panel: Control = drawer.call("active_panel")
 	var panel_rect: Rect2 = panel.get_global_rect()
 	var target := ""
-	for orbit_id in ["planet_orbit", "glut_1a_orbit", "glut_1b_orbit", "polisa_orbit"]:
+	var view_rect: Rect2 = canvas.call("get_view_rect")
+	var free := Rect2(canvas.get_global_rect().position + view_rect.position, view_rect.size)
+	for orbit_id in ["planet_orbit", "glut_1a_orbit", "glut_1b_orbit", "polisa_orbit", "moon_orbit"]:
 		var point := _marker_point(orbit_id)
-		if not panel_rect.has_point(point) and canvas.get_global_rect().has_point(point):
+		if not panel_rect.has_point(point) and free.grow(-12.0).has_point(point):
 			target = orbit_id
 			break
 	_check(not target.is_empty(), "Ein Orbitmarker liegt neben der offenen Schublade")
@@ -228,7 +240,23 @@ func _drawer_click_checks() -> void:
 # ---------------------------------------------------------------- Ortsschilder
 func _label_checks() -> void:
 	await _open(_build_state("grounded", "moon_orbit", "satellite_crash"))
+	canvas.call("show_overview", false)
+	await _frames(2)
+	var view_rect: Rect2 = canvas.call("get_view_rect")
+	var cut: Array = []
+	for body_id in definition.bodies:
+		if not view_rect.has_point(canvas.map_to_screen(GRID.pair(definition.bodies[body_id].position))): cut.append(body_id)
+	_check(cut.is_empty(), "Gesamtansicht bei 1280: alle Koerper in der freien Kartenflaeche (angeschnitten: %s)" % str(cut))
 	var labels: Dictionary = canvas.call("get_location_labels")
+	var all_shown := not labels.is_empty()
+	var overlaps: Array = []
+	var ids: Array = labels.keys()
+	for i in ids.size():
+		if not bool(Dictionary(labels[ids[i]]).get("visible", false)): all_shown = false
+		for j in range(i + 1, ids.size()):
+			if Rect2(labels[ids[i]].rect).intersects(Rect2(labels[ids[j]].rect)): overlaps.append("%s/%s" % [ids[i], ids[j]])
+	_check(all_shown, "Uebersicht: jeder Ort traegt sein Schild (%d Orte)" % labels.size())
+	_check(overlaps.is_empty(), "Schilder ueberlappen nicht (%s)" % str(overlaps))
 	var crash: Dictionary = labels.get("satellite_crash", {})
 	_check(bool(crash.get("visible", false)), "Uebersicht: gewaehlter Ort mit Auftrag traegt sein Schild")
 	_check(Array(crash.get("goods", [])).has("gut_erz") and Array(crash.get("goods", [])).has("gut_bergung"), "Aschental: Gueterzeichen Erz und Bergung aus location_resources (%s)" % str(crash.get("goods", [])))
@@ -239,7 +267,7 @@ func _label_checks() -> void:
 		if ICONS.get_icon(id) == null: all_icons = false
 	_check(all_icons, "Alle Zeichen der Sternkarte laden (Strichzeichen 24x24)")
 	var rect: Rect2 = crash.get("rect", Rect2())
-	_check(rect.size.x >= 2.0 * 16.0 + 40.0 and rect.size.y >= 24.0, "Schild hat Platz fuer zwei Zeichen und den Namen (%s)" % str(rect.size))
+	_check(rect.size.x >= 2.0 * 20.0 + 40.0 and rect.size.y >= 28.0, "Schild hat Platz fuer zwei Gueterzeichen (20 px) und den Namen (%s)" % str(rect.size))
 	_check(SCREEN.goods_for("fortified_outpost").is_empty(), "Ort ohne Daten bekommt keine erfundenen Gueter")
 	await _close()
 
@@ -259,6 +287,10 @@ func _course_checks() -> void:
 	_check(is_equal_approx(float(canvas.call("get_preview_reveal")), 1.0), "Auffrischen mit demselben Ziel setzt die Linie nicht neu an")
 	var ring: Dictionary = view.call("get_reach_ring")
 	_check(bool(ring.get("visible", false)) and float(ring.get("radius", 0.0)) > 0.0, "Nach Zielwahl: Reichweitenring sichtbar (%s)" % str(ring))
+	await _wait(0.2)
+	var bounds: Rect2 = canvas.call("course_bounds")
+	var free: Rect2 = canvas.call("get_view_rect")
+	_check(free.grow(2.0).has_point(canvas.map_to_screen(bounds.position)) and free.grow(2.0).has_point(canvas.map_to_screen(bounds.end)), "Nach Zielwahl: Kurs und Ring passen ganz in die freie Kartenflaeche")
 	view.call("_discard_preview")
 	await _frames(2)
 	_check(not bool(Dictionary(view.call("get_reach_ring")).get("visible", true)), "Ziel verworfen: Ring weg")
@@ -289,7 +321,12 @@ func _filter_checks() -> void:
 	await _frames(2)
 	_check(not bool(canvas.call("location_matches_filters", "fortified_outpost")) and not bool(canvas.call("location_matches_filters", "relay_ridge")) and bool(canvas.call("location_matches_filters", "trade_outpost")), "Filter Erreichbar: nur Orte mit gedecktem Hinweg")
 	_check(bool(Dictionary(view.call("get_reach_ring")).get("visible", false)), "Filter Erreichbar zeigt den Ring")
-	_check((view.find_child("MapFilter_reach", true, false) as Button).button_pressed, "Filterknopf zeigt seinen Zustand")
+	var chip := view.find_child("MapFilter_reach", true, false) as Button
+	_check(chip.button_pressed and chip.icon == ICONS.get_icon("haken"), "Filter-Chip Ein: gedrueckt mit Haken-Zeichen")
+	var on_box := chip.get_theme_stylebox("pressed") as StyleBoxFlat
+	var off_box := chip.get_theme_stylebox("normal") as StyleBoxFlat
+	_check(on_box != null and on_box.border_color.is_equal_approx(UiTokens.AMBER) and on_box.border_width_left >= 1 and on_box.bg_color.is_equal_approx(UiTokens.SURFACE_3), "Filter-Chip Ein: SURFACE_3 mit Amber-Rand")
+	_check(off_box != null and off_box.border_width_left == 0, "Filter-Chip Aus: ohne Rand")
 	view.call("set_map_filter", "reach", false)
 	await _frames(2)
 	_check(Array(canvas.call("get_filters")).is_empty(), "Alle Filter aus")
@@ -357,7 +394,7 @@ func _ship_and_zoom_checks() -> void:
 	_check(bool(canvas.call("is_camera_gliding")), "Zoom System -> Planet gleitet")
 	await _wait(0.45)
 	var middle: Vector2 = canvas.call("map_to_screen", GRID.pair(definition.bodies.planet.position))
-	_check(float(canvas.call("get_camera_snapshot").zoom) > zoom_before * 1.5 and middle.distance_to(canvas.size * 0.5) <= 6.0, "Nach dem Gleiten: hineingezoomt, Planet in der Mitte")
+	_check(float(canvas.call("get_camera_snapshot").zoom) > zoom_before * 1.5 and middle.distance_to(Vector2(canvas.call("view_center"))) <= 6.0, "Nach dem Gleiten: hineingezoomt, Planet in der Mitte der freien Flaeche")
 	canvas.call("reset_camera")
 	UiMotion.set_reduced(true)
 	canvas.call("zoom_to_body", "planet")
@@ -386,11 +423,53 @@ func _orbit_checks() -> void:
 	var card: Control = view.find_child("ShipCard_ship", true, false)
 	var column: Control = view.find_child("OrbitShipColumn", true, false)
 	_check(column != null and column.is_visible_in_tree() and card != null and card.is_visible_in_tree() and column.is_ancestor_of(card), "OM-Karte: links Schiffe als Karten (aufgeklappt)")
+	var card_name := card.find_child("Name", true, false) as Label if card != null else null
+	_check(card_name != null and card_name.get_theme_font_size("font_size") == UiTokens.FONT_20 and card.find_child("Sprit", true, false) != null and card.find_child("Zustand", true, false) != null, "OM-Schiffskarte: Name FONT_20, Zustand, Spritbalken")
+	var caption := view.find_child("SystemCaption", true, false) as Label
+	_check(caption != null and caption.is_visible_in_tree() and caption.get_theme_font_size("font_size") == UiTokens.FONT_26 and caption.text.ends_with("Orbit"), "OM-Karte: Titel FONT_26 ueber der Karte")
 	_check(not view.find_child("MapFilters", true, false).is_visible_in_tree(), "OM-Karte: Filter nur auf der Sternkarte")
 	(rail.call("entry_button", "map") as Button).pressed.emit()
 	await _frames(2)
 	_check(not bool(view.get("_orbit_visible")) and String(rail.call("active_id")) == "map", "Leiste Sternkarte fuehrt zurueck zur Systemansicht")
 	await _close()
+
+
+# ---------------------------------------------------------------- Wie im Spiel: eigene Ebene, erst verborgen, dann Leiste zu, dann 1280
+func _bodies_in_view(tag: String) -> void:
+	var free: Rect2 = canvas.call("get_view_rect")
+	var cut: Array = []
+	for body_id in definition.bodies:
+		if not free.has_point(canvas.map_to_screen(GRID.pair(definition.bodies[body_id].position))): cut.append(body_id)
+	_check(cut.is_empty(), "%s: alle Koerper in der freien Kartenflaeche (angeschnitten %s, Flaeche %s)" % [tag, str(cut), str(free)])
+
+func _layer_checks() -> void:
+	root.size = Vector2i(1920, 1080)
+	root.content_scale_size = Vector2i(1920, 1080)
+	state = _build_state("orbit", "moon_orbit", "satellite_crash")
+	var layer := CanvasLayer.new()
+	root.add_child(layer)
+	view = SCREEN.new()
+	layer.add_child(view)
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	view.configure(_snapshot, _command)
+	view.hide()
+	canvas = view.find_child("SystemMap", true, false)
+	await _frames(6)
+	view.show()
+	view.call("refresh")
+	await _frames(6)
+	_bodies_in_view("Ebene, gezeigt")
+	view.call("shell_rail").call("set_collapsed", true)
+	await _frames(6)
+	_bodies_in_view("Leiste eingeklappt")
+	root.size = Vector2i(1280, 720)
+	await _frames(10)
+	_bodies_in_view("Fenster 1280")
+	view.call("shell_rail").call("set_collapsed", false)
+	layer.queue_free()
+	root.size = Vector2i(1280, 720)
+	root.content_scale_size = Vector2i(1280, 720)
+	await process_frame
 
 
 # ---------------------------------------------------------------- Eingebettet (RegionMap)

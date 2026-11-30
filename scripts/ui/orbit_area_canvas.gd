@@ -340,7 +340,7 @@ func _draw() -> void:
 		var heading: float = actor.flight.get("heading_rad",0.0)
 		var forward := (Vector2.from_angle(heading)*Vector2(1,TILT)).normalized()
 		var side := forward.orthogonal()
-		var radius := clampf(_scale()*1.5,5.0,14.0)
+		var radius := clampf(_scale()*1.5,10.0,18.0)
 		var drawn_sprite := false
 		var model_id := str(actor.get("model_id",""))
 		if _sprites != null and SPRITES.fields_for(model_id) > 0:
@@ -355,7 +355,13 @@ func _draw() -> void:
 				draw_arc(point,maxf(length_px*0.6,8.0),0.0,TAU,24,Color(color,0.8 if selected else 0.35),2.0 if selected else 1.0,true)
 				drawn_sprite = true
 		if not drawn_sprite: draw_colored_polygon(PackedVector2Array([point+forward*radius,point-forward*radius*0.65+side*radius*0.65,point-forward*radius*0.3,point-forward*radius*0.65-side*radius*0.65]),color)
-		draw_string(ThemeDB.fallback_font,point+Vector2(10,-10),String(ship_names.get(id,id)),HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.TEXT_MUTED)
+		# Name auf eigener Flaeche neben der Marke (O9 Korrektur 1: groesser, lesbar).
+		var ship_label := String(ship_names.get(id,id))
+		var label_size := ThemeDB.fallback_font.get_string_size(ship_label,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16)
+		var plate := Rect2(point+Vector2(radius+6.0,-radius-14.0),Vector2(label_size.x+12.0,24.0))
+		draw_rect(plate,Color(UiTokens.SURFACE_1,0.92),true)
+		draw_rect(plate,color,false,1.0)
+		draw_string(ThemeDB.fallback_font,plate.position+Vector2(6.0,18.0),ship_label,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT)
 	var course := get_course_line()
 	if course.size() == 2:
 		draw_dashed_line(course[0],course[1],UiTokens.AMBER,2.0,8.0,true)

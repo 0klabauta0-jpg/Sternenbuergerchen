@@ -203,9 +203,14 @@ func _o9_shots() -> void:
 	_flow.call("_show_star_map")
 	for i in 20: await process_frame
 	var screen: Control = _flow.get("_star_map_screen") as Control
+	# Leiste eingeklappt wie E1a (geteilter Zustand mit der Basis).
+	if screen.has_method("shell_rail") and screen.call("shell_rail") != null: screen.call("shell_rail").call("set_collapsed", true)
+	for i in 6: await process_frame
 	await _shoot_named("o9_sternkarte")
 	screen.call("_on_location_activated", "satellite_crash")
+	if screen.has_method("fit_course_view"): screen.call("fit_course_view")
 	for i in 12: await process_frame
+	await create_timer(0.5, true, false, true).timeout
 	await _shoot_named("o9_sternkarte_kurs")
 	if screen.has_method("set_map_filter"):
 		screen.call("set_map_filter", "jobs", true)
