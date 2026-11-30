@@ -494,7 +494,10 @@ func set_host_map_manifest(manifest: Dictionary) -> Dictionary:
 		return _map_transfer_state.duplicate(true)
 	var verification: Dictionary = Dictionary(MAP_MANIFEST_SCRIPT.call("verify_identity", manifest))
 	if bool(verification.get("valid", false)):
-		_host_map_manifest = Dictionary(verification.get("manifest", {})).duplicate(true)
+		var verified: Dictionary = Dictionary(verification.get("manifest", {}))
+		if verified == _host_map_manifest and String(_map_transfer_state.get("state", "")) == "host_manifest_ready":
+			return _map_transfer_state.duplicate(true) # unchanged offer: no new snapshot
+		_host_map_manifest = verified.duplicate(true)
 		_map_transfer_state = {
 			"state": "host_manifest_ready",
 			"requires_consent": false,
