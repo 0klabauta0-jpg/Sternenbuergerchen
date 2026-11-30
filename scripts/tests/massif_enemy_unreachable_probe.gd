@@ -3,7 +3,9 @@ extends SceneTree
 ## SimulationRoot mit Sechseck-Bewegungslaufzeit (Muster hex_movement_verifier). Ein Gegner steht am Boden unter einem Plateau, die Figur steht
 ## oben auf dem Randfeld. Der Gegner bekommt Marschbefehle auf die Figur (Randfeld) und tief ins Plateau (Landemitte).
 ##  1. Der Befehl wird sofort als blockiert gemeldet (status blocked, reason unreachable_target), ohne Wegsuche (navigation_jobs <= 1),
-##     der Gegner bleibt stehen und kein Takt dauert laenger als TICK_MSEC_MAX (der erste baut einmal die Komponenten, FIRST_MSEC_MAX).
+##     der Gegner bleibt stehen und kein Takt dauert laenger als TICK_MSEC_MAX. WARMER Fall: die Ortswahl (_pick_site) baut die
+##     Komponententabelle synchron vor; der KALTE Fall (Tabelle fehlt noch, Aufbau in Zeitscheiben, Wegsuche bis dahin) steht in
+##     connectivity_cold_tick_probe.gd und wird hier nicht verdeckt, sondern nicht beansprucht.
 ##  2. Kontrolle: ein erreichbares Bodenziel wird auf demselben Boden angelaufen (der Pruefer misst wirklich Bewegung).
 ##  3. Sichtlinie Gegner <-> Figur: vom Randfeld frei (die Gefechtsschleife haelt dann die Feuerstellung), tief im Plateau gesperrt.
 ## Ausgabe: MASSIF_ENEMY passed=N failed=M
@@ -18,9 +20,9 @@ const LOS = preload("res://scripts/core/los_system.gd")
 const CONNECTIVITY = preload("res://scripts/terrain/terrain_connectivity.gd")
 const MAP_PATH := "res://maps/satellite_crash_site.json"
 const PAD := Vector2i(7, 11)
-## Obergrenze fuer einen Takt in Millisekunden (nach dem ersten); der erste baut die Komponenten (gemessen 373 ms).
+## Obergrenze fuer einen Takt in Millisekunden. Die Tabelle ist hier vorgewaermt (siehe Kopf); auch der erste Takt darf nicht aufbauen.
 const TICK_MSEC_MAX := 100.0
-const FIRST_MSEC_MAX := 1500.0
+const FIRST_MSEC_MAX := 100.0
 
 class Actor extends Node2D:
 	var unit_id: String
@@ -148,12 +150,12 @@ func _run() -> void:
 	var rb: Dictionary = sim.get_hex_movement_readout("red_b")
 	print("INFO red_a ", ra)
 	print("INFO red_b ", rb)
-	print("INFO erster Takt %.1f ms, laengster weiterer Takt %.1f ms, navigation_component_rejects=%d navigation_jobs_created=%d (ueber 60 Takte)" % [first_msec, max_msec, rejects, jobs])
+	print("INFO WARM (Tabelle durch Ortswahl vorbereitet): erster Takt %.1f ms, laengster weiterer Takt %.1f ms, navigation_component_rejects=%d navigation_jobs_created=%d (ueber 60 Takte)" % [first_msec, max_msec, rejects, jobs])
 	_check(String(ra.get("status", "")) == "blocked" and String(ra.get("reason", "")) == "unreachable_target", "Gegner mit Ziel freies Feld neben der Figur auf dem Randfeld: sofort blockiert / unreachable_target (%s / %s)" % [str(ra.get("status", "")), str(ra.get("reason", ""))])
 	_check(String(rb.get("status", "")) == "blocked" and String(rb.get("reason", "")) == "unreachable_target", "Gegner mit Ziel tief im Plateau: sofort blockiert / unreachable_target (%s / %s)" % [str(rb.get("status", "")), str(rb.get("reason", ""))])
 	_check(int(ra.get("navigation_jobs", 9)) <= 1 and int(rb.get("navigation_jobs", 9)) <= 1 and jobs == 0, "keine Wegsuche ueber die Bodenflaeche (navigation_jobs %s / %s, angelegt %d)" % [str(ra.get("navigation_jobs", "?")), str(rb.get("navigation_jobs", "?")), jobs])
 	_check(rejects >= 2, "Komponenten-Vergleich hat beide Befehle abgelehnt (%d)" % rejects)
-	_check(first_msec <= FIRST_MSEC_MAX, "erster Takt (baut die Komponenten einmal) %.0f ms <= %.0f" % [first_msec, FIRST_MSEC_MAX])
+	_check(first_msec <= FIRST_MSEC_MAX, "erster Takt (Tabelle vorgewaermt, kein Aufbau im Takt) %.0f ms <= %.0f" % [first_msec, FIRST_MSEC_MAX])
 	_check(max_msec <= TICK_MSEC_MAX, "kein Takt danach laenger als %.0f ms (%.1f ms) – 60 Takte = 15 s Spielzeit ohne Einfrieren" % [TICK_MSEC_MAX, max_msec])
 	_check(sim.get_hex_unit_state("red_a").grid == site.ground and sim.get_hex_unit_state("red_b").grid == site.ground2, "beide Gegner bleiben stehen (kein Teleport, keine Bewegung ueber die Wand)")
 

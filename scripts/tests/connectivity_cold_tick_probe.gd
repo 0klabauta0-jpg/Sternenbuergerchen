@@ -197,7 +197,6 @@ func _run() -> void:
 		_finish()
 		return
 	picker.free()
-	CONNECTIVITY.clear_cache()
 	CONNECTIVITY.reset_stats()
 	print("INFO Ort: Randfeld %s, Boden unten %s, Boden2 %s, Laufziel %s, Landemitte %s, Massiv %d" % [str(site.edge), str(site.ground), str(site.ground2), str(site.ground_walk), str(site.center), int(site.massif)])
 	var records := [
@@ -238,6 +237,29 @@ func _run() -> void:
 	_check(arrived_b.call() and loc_b.sim.get_hex_unit_state("red_a").grid == site.ground_walk, "C2: kalter erreichbarer Befehl laeuft bis zur Ankunft")
 	_check(r2.max <= TICK_MSEC_MAX, "C2: kein Takt laenger als %.0f ms (max %.1f ms)" % [TICK_MSEC_MAX, r2.max])
 
+	# C2b: die Vorbereitung laeuft in Zeitscheiben mit: beide Orte takten, bis ihre Tabelle fertig ist (Dauer in Takten, laengster Takt).
+	var prep_ticks := 0
+	var prep_max := 0.0
+	var prep_sum := 0.0
+	var ready_after := {"A": -1, "B": -1}
+	var s_prep: Dictionary = CONNECTIVITY.get_stats()
+	while prep_ticks < 1500 and (ready_after.A < 0 or ready_after.B < 0):
+		for loc in [loc_a, loc_b]:
+			var t0 := Time.get_ticks_usec()
+			loc.sim._physics_process(TICK_DELTA)
+			var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+			prep_max = maxf(prep_max, ms)
+			prep_sum += ms
+		prep_ticks += 1
+		if ready_after.A < 0 and CONNECTIVITY.ready_table(terrain_a) != null:
+			ready_after.A = prep_ticks
+		if ready_after.B < 0 and CONNECTIVITY.ready_table(terrain_b) != null:
+			ready_after.B = prep_ticks
+	print("INFO C2b Vorbereitung: Tabelle A nach %d Takten, B nach %d Takten (je Takt beide Orte), laengster gesamter Tick %.1f ms, Summe beider Orte %.0f ms" % [ready_after.A, ready_after.B, prep_max, prep_sum])
+	print(_stats_line("C2b", s_prep, CONNECTIVITY.get_stats()))
+	_check(ready_after.A >= 0 and ready_after.B >= 0, "C2b: beide Orte bekommen ihre Tabelle in Zeitscheiben (A %d, B %d Takte)" % [ready_after.A, ready_after.B])
+	_check(prep_max <= TICK_MSEC_MAX, "C2b: kein Takt waehrend der schrittweisen Vorbereitung laenger als %.0f ms (max %.1f ms)" % [TICK_MSEC_MAX, prep_max])
+
 	# C3: abwechselnd Befehle an die zwei aktiven Orte
 	var rounds_builds: Array[int] = []
 	var rounds_restarts: Array[int] = []
@@ -268,14 +290,16 @@ func _run() -> void:
 		total_builds += v
 	var late_builds := 0
 	var late_restarts := 0
-	for i in range(4, rounds_builds.size()):
+	for i in range(rounds_builds.size()):
 		late_builds += rounds_builds[i]
 		late_restarts += rounds_restarts[i]
-	_check(late_builds == 0 and late_restarts == 0, "C3: ab der 5. Runde (beide Orte vorbereitet) kein Neuaufbau und kein Abbruch durch Ortswechsel (+%d/+%d)" % [late_builds, late_restarts])
-	_check(total_builds <= 2, "C3: abwechselnde Befehle an zwei Orte verdraengen sich nicht: hoechstens 1 Aufbau je Ort, gemessen %d" % total_builds)
+	_check(late_builds == 0 and late_restarts == 0, "C3: abwechselnde Befehle an zwei vorbereitete Orte: in keiner Runde Neuaufbau oder Abbruch durch Ortswechsel (+%d/+%d)" % [late_builds, late_restarts])
+	_check(total_builds == 0, "C3: die zwei Orte verdraengen sich nicht (Neuaufbauten gesamt %d)" % total_builds)
 	_check(c3_max <= TICK_MSEC_MAX, "C3: kein Takt laenger als %.0f ms (max %.1f ms, %d Takte, Summe %.0f ms)" % [TICK_MSEC_MAX, c3_max, c3_ticks, c3_sum])
 
-	# C4: reine Deckungs-/Sichtaenderung an A (walkable bleibt, Rampen/Kanten unveraendert)
+	# C4: reine Deckungs-/Sichtaenderung an A (walkable bleibt, Rampen/Kanten unveraendert). Vorher laufende Wege zu Ende fuehren, damit C4a
+	# keine Wegsuche samt revisionsgebundener nativer Snapshot-Neuvorbereitung (Navigation, nicht Konnektivitaet) enthaelt.
+	_ticks(loc_a, 200, func() -> bool: return loc_a.sim.has_hex_destination_arrived("red_b", String(loc_a.sim.get_hex_movement_readout("red_b").get("source_command_id", ""))))
 	var s3: Dictionary = CONNECTIVITY.get_stats()
 	var rev_before: int = terrain_a.get_revision()
 	terrain_a.set_runtime_tile_overrides([{"grid_position": site.center, "blocks_los_override": true, "cover_value_override": 60, "object_height_override": 2}])
@@ -367,13 +391,33 @@ func _run_connection_probe() -> void:
 	print(_stats_line("C5 geschlossen", s_close, CONNECTIVITY.get_stats()))
 	var r3: Dictionary = loc.sim.get_hex_movement_readout("u")
 	_check(String(r3.get("status", "")) == "blocked" and String(r3.get("reason", "")) == "unreachable_target" and loc.sim.get_hex_unit_state("u").grid == Vector2i(8, 1), "C5: wieder gesperrt: blockiert/unreachable_target, Einheit bleibt (%s / %s)" % [str(r3.get("status", "")), str(r3.get("reason", ""))])
-	# Tabelle selbst: Entscheidung entspricht dem aktuellen Gelaende (nach Vollaufbau)
-	var table = CONNECTIVITY.for_registry(terrain)
-	_check(table != null and table.connected(Vector2i(1, 1), Vector2i(8, 1)) == 0, "C5: Tabelle (jetzt vollstaendig aufgebaut) trennt die Haelften")
+	# Schliessen laesst die fertige Tabelle gueltig: sie ueberschaetzt nur ("moeglich" = 1, die Wegsuche entscheidet, siehe oben) und weist nichts ab.
+	var table_closed = CONNECTIVITY.ready_table(terrain)
+	_check(table_closed != null and table_closed.connected(Vector2i(1, 1), Vector2i(8, 1)) == 1, "C5: nach dem Schliessen bleibt die Tabelle gueltig und ueberschaetzt nur (kein Neuaufbau, nie eine falsche Abweisung)")
+	CONNECTIVITY.release(terrain)
+	var table_fresh = CONNECTIVITY.for_registry(terrain)
+	_check(table_fresh != null and table_fresh.connected(Vector2i(1, 1), Vector2i(8, 1)) == 0, "C5: frisch gebaut auf dem geschlossenen Gelaende trennt die Tabelle die Haelften")
 	terrain.set_runtime_tile_overrides([{"grid_position": Vector2i(5, 1), "walkable_override": true}])
+	_check(CONNECTIVITY.ready_table(terrain) == null, "C5: nach dem Oeffnen liefert ready_table keine veraltete Tabelle")
 	var table_open = CONNECTIVITY.for_registry(terrain)
-	_check(table_open != null and table_open.connected(Vector2i(1, 1), Vector2i(8, 1)) == 1, "C5: nach dem Oeffnen verbindet die Tabelle die Haelften")
+	_check(table_open != null and table_open.connected(Vector2i(1, 1), Vector2i(8, 1)) == 1, "C5: nach dem Oeffnen verbindet die neu gebaute Tabelle die Haelften")
 	print("INFO C5 Neuaufbauten vor dem ersten Oeffnen: %d" % builds_closed)
+	# Registry-Revisionen: welche Aenderungen sind begehbarkeitsrelevant (oeffnend)?
+	terrain.clear_runtime_tile_overrides()
+	var nav0: int = terrain.get_navigation_open_revision()
+	var rev0: int = terrain.get_revision()
+	terrain.set_runtime_tile_overrides([{"grid_position": Vector2i(2, 1), "blocks_los_override": true, "cover_value_override": 40, "object_height_override": 2}])
+	_check(terrain.get_navigation_open_revision() == nav0 and terrain.get_revision() != rev0, "C5 Revision: Deckung/Sicht/Objekthoehe aendern get_revision, aber nicht die oeffnende Revision")
+	terrain.set_runtime_tile_overrides([{"grid_position": Vector2i(2, 1), "walkable_override": false}])
+	_check(terrain.get_navigation_open_revision() == nav0, "C5 Revision: ein Feld per Override sperren oeffnet nichts (Revision unveraendert)")
+	terrain.clear_runtime_tile_overrides()
+	_check(terrain.get_navigation_open_revision() == nav0 + 1, "C5 Revision: den Sperr-Override aufheben oeffnet wieder (Revision +1)")
+	terrain.set_runtime_tile_overrides([{"grid_position": Vector2i(5, 1), "walkable_override": true}])
+	var nav1: int = terrain.get_navigation_open_revision()
+	terrain.set_runtime_tile_overrides([{"grid_position": Vector2i(5, 1), "walkable_override": true, "cover_value_override": 10}])
+	_check(terrain.get_navigation_open_revision() == nav1, "C5 Revision: gleiche Begehbarkeit mit anderer Deckung oeffnet nichts")
+	terrain.register_tile(TILE.new({"tile_id": "c_new", "grid_position": Vector2i(20, 1), "explicit_hex_ramps": true}))
+	_check(terrain.get_navigation_open_revision() == nav1 + 1, "C5 Revision: neue Kachel oeffnet (Revision +1)")
 	_free_location(loc)
 
 
