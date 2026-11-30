@@ -153,7 +153,22 @@ func _o11_shots() -> void:
 		_missing_shot("o11 Bericht", "kein Debrief-Bildschirm")
 		return
 	var fixtures: Object = load("res://scripts/tests/ui_native_r3_debrief_verifier.gd")
-	debrief.call("set_mission_result", Dictionary(fixtures.call("build_fixture", "rich")))
+	var fixture: Dictionary = Dictionary(fixtures.call("build_fixture", "rich"))
+	# Nur Aufnahme-Testaufbau: plausible Namen und Messwerte statt "Person 00" / "Protokollwert 00".
+	var crew_names: Array[String] = ["Anja Voss", "Tomas Ibarra", "Mira Kell", "Jonas Brandt", "Lea Winter", "Karim Aziz", "Nora Falk", "Ben Okafor", "Ida Lund", "Paul Reyes", "Sana Iqbal", "Theo Marsh"]
+	var crew_index := 0
+	for member: Variant in Array(fixture.get("team_states", [])):
+		if typeof(member) == TYPE_DICTIONARY:
+			(member as Dictionary)["display_name"] = crew_names[crew_index % crew_names.size()]
+			crew_index += 1
+	var metric_names: Array[String] = ["Schüsse gesamt", "Treffer", "Eigenbeschuss", "Unterdrückung", "Verwundete", "Ausgeflogen", "Kontakte gemeldet", "Magazine verbraucht"]
+	var aar_block: Dictionary = Dictionary(fixture.get("mini_aar_debrief", {}))
+	var metric_index := 0
+	for metric: Variant in Array(aar_block.get("rows", [])):
+		if typeof(metric) == TYPE_DICTIONARY:
+			(metric as Dictionary)["label"] = metric_names[metric_index % metric_names.size()]
+			metric_index += 1
+	debrief.call("set_mission_result", fixture)
 	_flow.call("_show_debrief")
 	for i in 20: await process_frame
 	await create_timer(1.5, true, false, true).timeout

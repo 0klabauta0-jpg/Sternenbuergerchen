@@ -176,7 +176,10 @@ func _header_flow(size: Vector2i) -> void:
 	_check(credits_chip != null and time_chip != null, prefix + "beide Knöpfe der Kopfzeile sind da")
 	_check(credits_chip.find_child("Zeichen", true, false) != null and time_chip.find_children("*", "TextureRect", true, false).size() == 1, prefix + "Credits und Uhr tragen beide ein Zeichen")
 	var rest_box := credits_chip.get_theme_stylebox("panel") as StyleBoxFlat
-	_check(rest_box != null and rest_box.border_width_left == 1 and rest_box.border_color == UiTokens.TEXT_DISABLED, prefix + "Ruherand der Knöpfe ist deutlich (TEXT_DISABLED)")
+	_check(rest_box != null and rest_box.border_width_left == 1 and rest_box.border_color == UiTokens.TEXT_MUTED, prefix + "Ruherand der Knöpfe ist deutlich (TEXT_MUTED)")
+	var saved_plain := header.find_child("Gespeichert", true, false) as Label
+	_check(saved_plain != null and saved_plain.visible and not (saved_plain.get_parent() is PanelContainer), prefix + "Speicherzeit ist reiner Text ohne Rahmen")
+	_check(time_chip.custom_minimum_size.y <= float(UiTokens.H_COMPACT) and time_chip.tooltip_text == "Kommendes" and time_chip.find_children("*", "Label", true, false).is_empty(), prefix + "Uhr-Auslöser ist ein kleiner Zeichen-Knopf mit Tooltip Kommendes")
 	_check(viewport_rect.encloses(credits_chip.get_global_rect()) and viewport_rect.encloses(time_chip.get_global_rect()), prefix + "Credits- und Uhr-Knopf liegen ganz im Bild")
 	_check(header.get_global_rect().size.y <= 32.5 and (header.call("help_button") as Control).get_global_rect().end.x <= float(size.x), prefix + "Kopfzeile bleibt 32 hoch, Hilfe-Knopf im Bild")
 	_check(not bool(header.call("is_popover_open")) and String(header.call("popover_kind")).is_empty(), prefix + "am Anfang ist nichts offen")
@@ -319,9 +322,45 @@ func _check_report_style(screen: Control, prefix: String) -> void:
 	_check(person_rows_ok, prefix + "Personenzeilen ohne eigenen Rahmen und ohne eigene Fläche")
 	var window_flat := (screen.get_node("Panel") as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
 	_check(window_flat != null and window_flat.shadow_size == 0, prefix + "Berichtsfenster ohne Schlagschatten")
-	var more_button := screen.find_child("EventsDetailsButton", true, false) as Button
-	var more_box := more_button.get_theme_stylebox("normal") as StyleBoxFlat if more_button != null else null
-	_check(more_button != null and more_box != null and more_box.border_color == UiTokens.LINE and more_button.get_minimum_size().y >= float(UiTokens.H_COMPACT), prefix + "Originalbericht öffnen ist ein echter Zweitknopf (Rand LINE, H_COMPACT)")
+	var original_buttons := 0
+	for button_node: Node in screen.find_children("*", "Button", true, false):
+		var original_button := button_node as Button
+		if original_button.is_visible_in_tree() and original_button.text.begins_with("Originalbericht"):
+			original_buttons += 1
+	_check(original_buttons == 1 and screen.find_child("EventsDetailsButton", true, false) == null, prefix + "genau ein Originalbericht-Knopf (im Fuß), kein doppelter (%d)" % original_buttons)
+	var foot_box := (screen.find_child("DebriefDetailsButton", true, false) as Button).get_theme_stylebox("normal") as StyleBoxFlat
+	_check(foot_box != null and foot_box.border_color == UiTokens.LINE, prefix + "Originalbericht im Fuß: Zweitknopf mit Rand LINE")
+	_check(screen.find_child("NativeFrontierHero", true, false) == null, prefix + "kein Vorschaubild im Berichtskopf")
+	var footer_card := screen.find_child("ReturnCard", true, false) as Control
+	var result_card := screen.find_child("ResultCard", true, false) as Control
+	_check(footer_card.size.y <= 64.0 and absf(footer_card.size.x - result_card.size.x) <= 2.0, prefix + "Fußleiste über die volle Breite und schmal (%s)" % str(footer_card.size))
+	var left_tiles: Array[Control] = []
+	var right_tiles: Array[Control] = []
+	for tile_name: String in ["PeopleCard", "FeedbackCard", "EventsCard"]:
+		var tile := screen.find_child(tile_name, true, false) as Control
+		if tile != null and tile.is_visible_in_tree():
+			left_tiles.append(tile)
+	for tile_name: String in ["AARCard", "ProgressCard"]:
+		var tile := screen.find_child(tile_name, true, false) as Control
+		if tile != null and tile.is_visible_in_tree():
+			right_tiles.append(tile)
+	if not left_tiles.is_empty() and not right_tiles.is_empty():
+		var left_end: float = left_tiles[left_tiles.size() - 1].get_global_rect().end.y
+		var right_end: float = right_tiles[right_tiles.size() - 1].get_global_rect().end.y
+		_check(absf(left_end - right_end) <= 4.0, prefix + "Spaltenunterkanten bündig (links %.0f, rechts %.0f)" % [left_end, right_end])
+	var empty_gap := ""
+	for tile_variant: Control in left_tiles + right_tiles:
+		var content_bottom := 0.0
+		# Die Beschriftungen liegen als eigene Ebene über den Kacheln; ihr Platz sind die "...Slot"-Flächen in der Kachel.
+		for tile_slot: Node in tile_variant.find_children("*Slot", "Control", true, false):
+			if (tile_slot as Control).is_visible_in_tree():
+				content_bottom = maxf(content_bottom, (tile_slot as Control).get_global_rect().end.y)
+		for tile_label: Node in tile_variant.find_children("*", "Label", true, false):
+			if (tile_label as Label).is_visible_in_tree() and not (tile_label as Label).text.is_empty():
+				content_bottom = maxf(content_bottom, (tile_label as Label).get_global_rect().end.y)
+		if content_bottom > 0.0 and tile_variant.name != "PeopleCard" and tile_variant != left_tiles[left_tiles.size() - 1] and tile_variant != right_tiles[right_tiles.size() - 1] and tile_variant.get_global_rect().end.y - content_bottom > 24.0:
+			empty_gap += "%s:%.0f|" % [tile_variant.name, tile_variant.get_global_rect().end.y - content_bottom]
+	_check(empty_gap.is_empty(), prefix + "keine Leerflächen unter dem Inhalt der Kacheln (%s)" % empty_gap)
 	var people_scroll := screen.find_child("PeopleScroll", true, false) as ScrollContainer
 	var first_person := screen.find_child("DebriefPeopleList", true, false).get_child(0) as Control
 	var row_step: float = first_person.get_combined_minimum_size().y + 8.0
@@ -339,12 +378,12 @@ func _check_report_style(screen: Control, prefix: String) -> void:
 			continue
 		if label.text.contains("…") or label.text.contains("..."):
 			cut_text += label.text + "|"
-		if label.get_theme_font_size("font_size") < UiTokens.FONT_14 and label.get_theme_font_size("font_size") > 0:
+		if label.get_theme_font_size("font_size") < UiTokens.FONT_16 and label.get_theme_font_size("font_size") > 0:
 			small_font += "%s:%d|" % [label.name, label.get_theme_font_size("font_size")]
 		if label.has_theme_color_override("font_color") and label.get_theme_color("font_color") == UiTokens.AMBER:
 			amber_text += label.name + "|"
 	_check(cut_text.is_empty(), prefix + "keine Beschriftung mit Auslassungspunkten (%s)" % cut_text)
-	_check(small_font.is_empty(), prefix + "keine Schrift unter FONT_14 (%s)" % small_font)
+	_check(small_font.is_empty(), prefix + "alle Berichtstexte mindestens FONT_16 (%s)" % small_font)
 	_check(amber_text.is_empty(), prefix + "kein Amber in Berichtstexten (%s)" % amber_text)
 	var aar_card := screen.find_child("AARCard", true, false) as Control
 	var chips_inside := true

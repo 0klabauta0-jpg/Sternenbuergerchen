@@ -175,8 +175,9 @@ func _test_layout_changes(initial_size: Vector2i) -> void:
 
 func _check_return_row_geometry(screen: Control, prefix: String) -> void:
 	var row := screen.get_node("Panel/Margin/VBox/ButtonRow") as Control
-	var slot := screen.get_node("Panel/Margin/VBox/NativeReviewLayout/ReturnCard/Contents/ButtonRowSlot") as Control
-	var card := slot.get_parent().get_parent() as Control
+	# O11: Die Knöpfe stehen in der Fußleiste (ReturnCard/Contents/FooterRow), nicht mehr unter einer Überschrift.
+	var slot := screen.get_node("Panel/Margin/VBox/NativeReviewLayout/ReturnCard/Contents/FooterRow/ButtonRowSlot") as Control
+	var card := slot.get_parent().get_parent().get_parent() as Control
 	var actual := row.get_global_rect()
 	var expected := slot.get_global_rect()
 	print("R3 RETURN GEOMETRY %s row=%s slot=%s card=%s" % [prefix, actual, expected, card.get_global_rect()])

@@ -57,7 +57,7 @@ var _help_button: Button
 var _data_provider: Callable = Callable()
 var _credits_chip: PanelContainer
 var _time_chip: PanelContainer
-var _time_word: Label
+var _popover_width: float = 360.0
 var _popover: PanelContainer
 var _popover_body: VBoxContainer
 var _popover_title: Label
@@ -95,17 +95,14 @@ func _init() -> void:
 	_saved_label.name = "Gespeichert"
 	_saved_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_saved_label.visible = false
+	# Runde 3: Die Speicherzeit ist wieder reiner Text ohne Rahmen; daneben ein kleiner Zeichen-Knopf (Kalender) öffnet "Kommendes".
+	row.add_child(_saved_label)
 	_time_chip = _make_chip("Zeit", "Kommendes")
-	var time_row := HBoxContainer.new()
-	time_row.add_theme_constant_override("separation", UiTokens.SPACE_8)
-	time_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	time_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	time_row.add_child(STYLE.ICONS.icon_rect("termine", 16, UiTokens.TEXT_MUTED))
-	time_row.add_child(_saved_label)
-	_time_word = STYLE.label("Termine", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
-	_time_word.name = "TermineWort"
-	time_row.add_child(_time_word)
-	_time_chip.add_child(time_row)
+	_time_chip.custom_minimum_size = Vector2(UiTokens.H_COMPACT, UiTokens.H_COMPACT - 4)
+	var time_icon: TextureRect = STYLE.ICONS.icon_rect("termine", 16, UiTokens.TEXT)
+	time_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	time_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_time_chip.add_child(time_icon)
 	_time_chip.gui_input.connect(_on_chip_input.bind(KIND_CALENDAR))
 	row.add_child(_time_chip)
 	_locations_box = HBoxContainer.new()
@@ -224,7 +221,6 @@ func _stat_parts(key: String, stats: Dictionary) -> Array[String]:
 func set_saved_time(text: String) -> void:
 	_saved_label.text = text
 	_saved_label.visible = not text.is_empty()
-	_time_word.visible = text.is_empty()
 
 
 func saved_text() -> String:
@@ -342,7 +338,7 @@ func _make_chip(chip_name: String, tip: String) -> PanelContainer:
 
 
 func _chip_box(lit: bool) -> StyleBoxFlat:
-	return STYLE.box(UiTokens.SURFACE_3 if lit else UiTokens.INK, UiTokens.TEXT_MUTED if lit else UiTokens.TEXT_DISABLED, 1, CHIP_MARGIN)
+	return STYLE.box(UiTokens.SURFACE_3 if lit else UiTokens.INK, UiTokens.TEXT if lit else UiTokens.TEXT_MUTED, 1, CHIP_MARGIN)
 
 
 func _update_chip_styles() -> void:
@@ -394,7 +390,7 @@ func _build_popover() -> void:
 	_popover.z_index = POPOVER_Z
 	_popover.visible = false
 	_popover.mouse_filter = Control.MOUSE_FILTER_STOP
-	_popover.custom_minimum_size = Vector2(POPOVER_WIDTH, 0)
+	_popover.custom_minimum_size = Vector2(240, 0)
 	_popover.add_theme_stylebox_override("panel", STYLE.shadow_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_16, UiTokens.SPACE_12, UiTokens.SPACE_16, UiTokens.SPACE_16), UiTokens.RADIUS, 20, 6, 0.45))
 	add_child(_popover)
 	_popover.draw.connect(_draw_anchor)
@@ -461,7 +457,36 @@ func _refresh_popover() -> void:
 		_fill_cash(cash)
 	else:
 		_fill_calendar(entries)
+	# Breite nach Inhalt (240 bis 360), damit das Fenster Karten darunter möglichst wenig verdeckt.
+	_popover_width = _measure_popover_width()
+	_popover.custom_minimum_size = Vector2(_popover_width, 0)
+	for wrapped: Node in _popover_body.find_children("*", "Label", true, false):
+		if (wrapped as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+			(wrapped as Label).custom_minimum_size = Vector2(_popover_width - 2.0 * float(UiTokens.SPACE_16) - 2.0, 0)
 	_place_popover.call_deferred()
+
+
+func _text_width(label: Label) -> float:
+	return label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+
+
+## Breite des Inhalts: Zeile der Kasse = beide Texte nebeneinander, sonst der breiteste Text; dazu Fensterkopf und Ränder.
+func _measure_popover_width() -> float:
+	var widest: float = 20.0 + 2.0 * float(UiTokens.SPACE_8) + _text_width(_popover_title) + float(UiTokens.H_COMPACT)
+	for child: Node in _popover_body.get_children():
+		var width: float = 0.0
+		if child is Label:
+			width = _text_width(child as Label)
+		elif child is HBoxContainer:
+			for part: Node in child.get_children():
+				if part is Label:
+					width += _text_width(part as Label) + float(UiTokens.SPACE_12)
+		else:
+			for part: Node in child.get_children():
+				if part is Label:
+					width = maxf(width, _text_width(part as Label))
+		widest = maxf(widest, width)
+	return clampf(ceilf(widest) + 2.0 * float(UiTokens.SPACE_16) + 2.0, 240.0, float(POPOVER_WIDTH))
 
 
 func _fill_cash(cash: Dictionary) -> void:
@@ -515,7 +540,6 @@ func _fill_calendar(entries: Array) -> void:
 		var text: Label = STYLE.label(String(data.text), UiTokens.FONT_16, UiTokens.TEXT)
 		text.name = "Text"
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.custom_minimum_size = Vector2(POPOVER_WIDTH - 2 * UiTokens.SPACE_16 - 2, 0)
 		item.add_child(text)
 		var rest: Label = STYLE.label(String(data.rest), UiTokens.FONT_16, UiTokens.TEAL, true)
 		rest.name = "Rest"
@@ -527,7 +551,6 @@ func _note(text: String) -> Label:
 	var label: Label = STYLE.label(text, UiTokens.FONT_16, UiTokens.TEXT_MUTED)
 	label.name = "Hinweis"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(POPOVER_WIDTH - 2 * UiTokens.SPACE_16 - 2, 0)
 	return label
 
 
@@ -550,9 +573,9 @@ func _place_popover() -> void:
 	if chip == null or not is_instance_valid(chip) or not chip.is_inside_tree():
 		return
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	_popover.size = Vector2(POPOVER_WIDTH, 0)
+	var width: float = _popover_width
+	_popover.size = Vector2(width, 0)
 	var rect: Rect2 = chip.get_global_rect()
-	var width: float = float(POPOVER_WIDTH)
 	var x: float = clampf(rect.end.x - width, float(POPOVER_EDGE), maxf(float(POPOVER_EDGE), viewport_size.x - width - float(POPOVER_EDGE)))
 	# 4 unter der Kopfzeile; das Fenster hängt sichtbar am Auslöser und darf Karten darunter überdecken (ein Fenster liegt oben).
 	var y: float = maxf(rect.end.y, get_global_rect().end.y) + float(POPOVER_GAP)
@@ -563,7 +586,7 @@ func _place_popover() -> void:
 
 ## Kleiner Anker (Dreieck 8 px, SURFACE_1 mit LINE-Kanten) oben am Fenster, zeigt auf den Auslöser; fehlt, wenn das Fenster zur Seite rückte.
 func _draw_anchor() -> void:
-	if _anchor_x < 16.0 or _anchor_x > float(POPOVER_WIDTH) - 16.0:
+	if _anchor_x < 16.0 or _anchor_x > _popover_width - 16.0:
 		return
 	var tip := Vector2(_anchor_x, -8.0)
 	var left := Vector2(_anchor_x - 8.0, 0.0)
