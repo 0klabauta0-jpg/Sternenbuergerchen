@@ -64,6 +64,12 @@ func _protruding(node: Node, bounds: Rect2) -> Array[String]:
 	return found
 
 
+## Amberfarbene Fläche, wie sie gerade gezeichnet wird (gesperrt: Sperr-Stil, nie Amber).
+func _is_amber(button: Button) -> bool:
+	var style: StyleBox = button.get_theme_stylebox("disabled" if button.disabled else "normal")
+	return style is StyleBoxFlat and (style as StyleBoxFlat).bg_color == UiTokens.AMBER
+
+
 func _text_fits(button: Button) -> bool:
 	var font: Font = button.get_theme_font("font")
 	var size_px: int = button.get_theme_font_size("font_size")
@@ -140,7 +146,9 @@ func _test_block() -> void:
 	check(_closed == 0, "Esc: eingebettet verbraucht der Baustein Esc nicht")
 	terminal.call("set_standalone", true)
 	await process_frame
-	check(close_button.visible and close_button.text == "Schließen", "Schließen: eigenständig sichtbarer Knopf mit Text")
+	check(close_button.visible and close_button.icon != null and close_button.text.is_empty(), "Schließen: eigenständig sichtbarer X-Knopf (Zeichen, kein Text)")
+	check(absf(close_button.size.x - close_button.size.y) < 1.0 and close_button.size.x >= UiTokens.H_COMPACT - 0.5, "Schließen: quadratisch, mindestens %d px (%s)" % [UiTokens.H_COMPACT, str(close_button.size)])
+	check(close_button.get_theme_color("icon_normal_color") == UiTokens.TERMINAL_TEXT, "Schließen: Zeichen in Terminalfarbe")
 	close_button.pressed.emit()
 	check(_closed == 1, "Schließen: Knopf sendet close_requested")
 	terminal.call("_input", _escape_event())
@@ -178,12 +186,13 @@ func _test_block() -> void:
 	terminal.call("refresh_footer")
 	# Knöpfe: Text, Textbreite, ein Hauptknopf
 	for button: Button in [load_button, go, back, close_button]:
-		check(not button.text.is_empty(), "Knopf hat Text: %s" % button.text)
+		check(not button.text.is_empty() or button.icon != null, "Knopf hat Text oder Zeichen: %s" % button.name)
 		check(_text_fits(button), "Knopf ist mindestens so breit wie sein Text: %s (%.0f px)" % [button.text, button.size.x])
-		check(button.size.y >= UiTokens.H_COMPACT, "Knopf ist mindestens %d px hoch: %s" % [UiTokens.H_COMPACT, button.text])
+		check(button.size.y >= UiTokens.H_COMPACT, "Knopf ist mindestens %d px hoch: %s" % [UiTokens.H_COMPACT, button.name])
+	check(go.size.y >= UiTokens.H_PRIMARY - 0.5, "Hauptknopf ist %d px hoch (%.0f)" % [UiTokens.H_PRIMARY, go.size.y])
 	var amber_buttons: int = 0
 	for button: Button in [load_button, go, back, close_button]:
-		if (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == UiTokens.AMBER:
+		if _is_amber(button):
 			amber_buttons += 1
 	check(amber_buttons == 1, "Genau ein amberfarbener Hauptknopf (%d)" % amber_buttons)
 	check(go.get_theme_color("font_color") == UiTokens.INK, "Hauptknopf: Schrift INK")
@@ -244,24 +253,86 @@ func _test_services() -> void:
 	check(back.get_parent() == footer and footer.visible, "Fußzeile: Zur Heimatbasis steht in der Fußzeile")
 	var head_credits: Node = terminal.find_child("TerminalStatus", true, false).get_node_or_null("SupplyCredits")
 	check(head_credits != null and (head_credits as Label).text.begins_with("Kredite"), "Kopf: Kredite stehen rechts im Kopf")
-	var sections: Array[String] = []
-	for label: Node in services.find_children("*", "Label", true, false):
-		if (label as Label).is_visible_in_tree() and (label as Label).text in ["Tanken & Reparatur", "Händler", "Frachtaufzug"]:
-			sections.append((label as Label).text)
-	check(sections.has("Tanken & Reparatur") and sections.has("Frachtaufzug"), "Abschnitte: Tanken & Reparatur und Frachtaufzug sichtbar %s" % str(sections))
-	var amber: Array[String] = []
-	var dead: Array[String] = []
-	for node: Node in services.find_children("*", "Button", true, false):
-		var button: Button = node as Button
-		if not button.is_visible_in_tree():
+	# Reiter: Tanken | Händler | Frachtaufzug; jeder Reiter zeigt nur sein Gerät, alle Knoten bleiben im Baum
+	var tabs_row: Control = terminal.call("tabs_row")
+	check(tabs_row.visible and tabs_row.name == "TerminalTabs", "Reiter: Zeile TerminalTabs sichtbar")
+	var tab_expect: Dictionary = {"fuel": ["Tankstelle · ", "RefuelAmount"], "trade": ["Händler · ", "BuySupply"], "lift": ["Frachtaufzug · Landepad", "LoadGroundCargo"]}
+	for tab_id: String in ["fuel", "trade", "lift"]:
+		check(tabs_row.get_node_or_null("Tab_" + tab_id) != null, "Reiter: Knopf Tab_%s vorhanden" % tab_id)
+		terminal.call("select_tab", tab_id)
+		await process_frame
+		var title_now: String = (terminal.call("title_label") as Label).text
+		check(title_now.begins_with(String(tab_expect[tab_id][0])), "Reiter %s: Kopf nennt das Gerät (%s)" % [tab_id, title_now])
+		for other: String in ["fuel", "trade", "lift"]:
+			var box: Control = services.find_child("Tab" + other.capitalize(), true, false)
+			check(box != null and box.visible == (other == tab_id), "Reiter %s: Behälter %s %s" % [tab_id, other, "sichtbar" if other == tab_id else "versteckt"])
+		check(services.find_child(String(tab_expect[tab_id][1]), true, false) != null, "Reiter %s: Knoten %s bleibt im Baum" % [tab_id, String(tab_expect[tab_id][1])])
+		var amber: Array[String] = []
+		var dead: Array[String] = []
+		var arrows: Array[String] = []
+		var tiny: Array[String] = []
+		var internal: Array[String] = []
+		var identifier := RegEx.new()
+		identifier.compile("[a-z]+_[a-z_]+")
+		for node: Node in services.find_children("*", "Control", true, false):
+			var control: Control = node as Control
+			if not control.is_visible_in_tree():
+				continue
+			var shown_text: String = ""
+			if control is OptionButton:
+				# Schiffsname aus dem Prüfstand-Schnappschuss (ohne Namensdaten steht die Kennung des Prüfschiffs da); nicht Teil der Anzeige-Regel.
+				continue
+			if control is Button:
+				var button: Button = control as Button
+				shown_text = button.text
+				if _is_amber(button):
+					amber.append(String(button.name))
+				if button.text.is_empty() and button.icon == null:
+					dead.append(String(button.name))
+			elif control is Label:
+				shown_text = (control as Label).text
+			if shown_text.is_empty():
+				continue
+			if shown_text.contains("→"):
+				arrows.append(shown_text)
+			if identifier.search(shown_text) != null:
+				internal.append(shown_text)
+			if control.get_theme_font_size("font_size") < UiTokens.FONT_14:
+				tiny.append(String(control.name))
+		check(amber == ["RefuelCraft"], "Reiter %s: genau ein Hauptknopf (Auftanken, rechts unten) %s" % [tab_id, str(amber)])
+		check(dead.is_empty(), "Reiter %s: kein sichtbarer Knopf ohne Text oder Zeichen %s" % [tab_id, str(dead)])
+		check(arrows.is_empty(), "Reiter %s: kein Pfeil-Zeichen als Text %s" % [tab_id, str(arrows)])
+		check(internal.is_empty(), "Reiter %s: keine interne Kennung sichtbar %s" % [tab_id, str(internal)])
+		check(tiny.is_empty(), "Reiter %s: jede Schrift mindestens %d %s" % [tab_id, UiTokens.FONT_14, str(tiny)])
+	# Händlertabelle: Zeile = Name, Preis, Bestand, kleiner Knopf (Kaufen/Verkaufen)
+	terminal.call("select_tab", "trade")
+	await process_frame
+	var table_rows: int = 0
+	for node: Node in services.find_children("Row_*", "VBoxContainer", true, false):
+		var row: Control = node as Control
+		if not row.is_visible_in_tree():
 			continue
-		if button.get_theme_stylebox("normal") is StyleBoxFlat and (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == UiTokens.AMBER:
-			amber.append(button.name)
-		if button.text.is_empty() and button.icon == null and button.name != "TerminalClose":
-			dead.append(String(button.name))
-	check(amber == ["RefuelCraft"], "Genau ein Hauptknopf: Auftanken %s" % str(amber))
-	check(dead.is_empty(), "Kein sichtbarer Knopf ohne Text oder Zeichen %s" % str(dead))
+		table_rows += 1
+		var row_button: Button = null
+		for sub: Node in row.find_children("*", "Button", true, false):
+			row_button = sub as Button
+		check(row_button != null and row_button.text in ["Kaufen", "Verkaufen"] and row_button.size.y >= UiTokens.H_COMPACT - 0.5 and row_button.size.y < UiTokens.H_NORMAL, "Händlerzeile %s: kleiner Knopf Kaufen/Verkaufen (%s)" % [row.name, str(row_button.size) if row_button != null else "-"])
+	check(table_rows >= 1, "Händlertabelle: mindestens eine Zeile (%d)" % table_rows)
+	check(not (services.find_child("SupplyCredits", true, false) as Control).is_visible_in_tree(), "Ortsbesuch-Terminal: Kredite stehen nicht doppelt (Kopfzeile zeigt sie)")
+	terminal.call("select_tab", "fuel")
+	await process_frame
 	check(_text_fits(refuel) and _text_fits(lift) and _text_fits(back), "Knöpfe der Versorgung: mindestens Textbreite")
+	var minus: Button = services.find_child("RefuelAmountMinus", true, false)
+	var plus: Button = services.find_child("RefuelAmountPlus", true, false)
+	var amount: SpinBox = services.find_child("RefuelAmount", true, false)
+	var before: float = amount.value
+	plus.pressed.emit()
+	check(amount.value == before + amount.step, "Tankmenge: Plus-Knopf erhöht um einen Schritt")
+	minus.pressed.emit()
+	minus.pressed.emit()
+	check(amount.value == before - amount.step, "Tankmenge: Minus-Knopf verringert um einen Schritt")
+	plus.pressed.emit()
+	check(plus.icon != null and minus.icon != null and plus.size.y >= UiTokens.H_COMPACT, "Tankmenge: eigene Knöpfe mit Zeichen")
 	# Eigenständig: Schließen und Esc melden nach außen
 	var closes: Array[int] = [0]
 	services.close_requested.connect(func() -> void: closes[0] += 1)
@@ -310,13 +381,16 @@ func _test_services() -> void:
 		var section_amber: Array[String] = []
 		for node: Node in services.find_children("*", "Button", true, false):
 			var section_button: Button = node as Button
-			if section_button.is_visible_in_tree() and section_button.get_theme_stylebox("normal") is StyleBoxFlat \
-					and (section_button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == UiTokens.AMBER:
+			if section_button.is_visible_in_tree() and _is_amber(section_button):
 				section_amber.append(String(section_button.name))
+		var expected_title: String = "Werkstatt · Heimatbasis" if section_name == "workshop" else "Datenterminal · Heimatbasis"
+		check((terminal.call("title_label") as Label).text == expected_title, "Abschnitt %s: Kopf heißt '%s'" % [section_name, expected_title])
 		var action: Button = services.find_child("TerminalAction", true, false)
 		check(action != null, "Abschnitt %s: Hauptaktion der Fußzeile vorhanden" % section_name)
 		if action != null and action.is_visible_in_tree():
-			check(section_amber == ["TerminalAction"], "Abschnitt %s: genau ein Hauptknopf in der Fußzeile %s" % [section_name, str(section_amber)])
+			# Gesperrt: Knopf ohne Amber-Fläche (Sperr-Stil), Grund daneben; frei: genau ein Amber-Knopf.
+			check(section_amber == ([] if action.disabled else ["TerminalAction"]), "Abschnitt %s: Hauptaktion %s %s" % [section_name, "gesperrt ohne Amber" if action.disabled else "als einziger Amber-Knopf", str(section_amber)])
+			check(action.size.y >= UiTokens.H_PRIMARY - 0.5, "Abschnitt %s: Hauptaktion ist %d px hoch (%.0f)" % [section_name, UiTokens.H_PRIMARY, action.size.y])
 			check(not action.text.is_empty(), "Abschnitt %s: Hauptaktion hat Text (%s)" % [section_name, action.text])
 			if action.disabled:
 				var note: Label = services.find_child("TerminalLockNote", true, false)
@@ -340,7 +414,23 @@ func _test_services() -> void:
 		await process_frame
 		var edge: StyleBoxFlat = second.get_theme_stylebox("panel") as StyleBoxFlat
 		var other: StyleBoxFlat = visible_cards[0].get_theme_stylebox("panel") as StyleBoxFlat
-		check(edge != null and edge.border_color == UiTokens.AMBER, "Werkstatt: gewählte Karte hat Rand in AMBER")
+		check(edge != null and edge.border_color == UiTokens.TERMINAL_TEXT and edge.border_width_left == 2, "Werkstatt: gewählte Karte hat Rand in TERMINAL_TEXT, 2 px (Amber nur am Hauptknopf)")
+		var locked_icons: int = 0
+		for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
+			if (entry.card as Control).visible and (entry.button as Button).disabled:
+				locked_icons += 1
+				check((entry.lock_icon as Control).visible, "Werkstatt: gesperrte Karte trägt ein Schloss-Zeichen")
+		var reason_counts: Dictionary = {}
+		for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
+			if (entry.card as Control).visible and (entry.button as Button).disabled:
+				var reason_text: String = String(entry.state_label.text).trim_prefix("Gesperrt · ")
+				reason_counts[reason_text] = int(reason_counts.get(reason_text, 0)) + 1
+		var has_common: bool = false
+		for reason_text: String in reason_counts:
+			if int(reason_counts[reason_text]) >= 2: has_common = true
+		if has_common:
+			var summary: Label = services.find_child("TerminalLockSummary", true, false)
+			check(summary != null and summary.visible and summary.text.begins_with("Gesperrt:"), "Werkstatt: gemeinsamer Sperrgrund steht einmal oben (%s)" % [summary.text if summary != null else "-"])
 		check(other != null and other.border_width_left == 0, "Werkstatt: nicht gewählte Karte ohne Rand")
 		for card: Control in visible_cards:
 			check(card.size.y >= 259.0, "Werkstatt: Karte mindestens 260 px hoch (%.0f)" % card.size.y)

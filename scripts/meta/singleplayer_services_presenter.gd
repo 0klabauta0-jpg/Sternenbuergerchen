@@ -83,10 +83,24 @@ var _ship_panel:PanelContainer
 var _ship_image:TextureRect
 var _modular_builder: Control
 var _terminal: PanelContainer
-## Abschnittsueberschriften im Inhaltsbereich (nur sichtbar, wenn ihr Abschnitt etwas zeigt).
-var _section_fuel: Label
-var _section_trade: Label
-var _section_lift: Label
+## Reiter des Schiffsabschnitts: Tanken | Haendler | Frachtaufzug. Je Reiter ein Behaelter; nicht gewaehlte sind nur visible = false
+## (alle Knoten bleiben im Baum). Ohne Wahl des Spielers gilt der Haendler, wenn er etwas zeigt, sonst Tanken.
+const TAB_FUEL: String = "fuel"
+const TAB_TRADE: String = "trade"
+const TAB_LIFT: String = "lift"
+var _tab_fuel: VBoxContainer
+var _tab_trade: VBoxContainer
+var _tab_lift: VBoxContainer
+var _tab_user_choice: String = ""
+var _fuel_row: HBoxContainer
+var _fuel_bar: ProgressBar
+var _sec_buy: Label
+var _sec_sell: Label
+var _sec_cargo: Label
+## Haendlerzeilen: Knopf-Instanz-Id -> {box, name, price, stock, reason}; die Knoepfe der Tabelle behalten ihre Knotennamen.
+var _trade_rows: Dictionary = {}
+## Sperrgrund ueber der Kartenliste, wenn alle gesperrten Karten denselben haben (einmal statt je Karte).
+var _lock_summary: Label
 
 ## Eigenstaendiges Terminal (Ortsbesuch): eigener Schliessen-Knopf, Esc schliesst, Einblenden ueber UiMotion. Im Fenster des
 ## Rahmens (RRR-Service, Werkstatt, Datenterminal, Bauen) bleibt es aus: dort schliesst das Fenster.
@@ -124,6 +138,10 @@ func _build() -> void:
 	_eyebrow.text = "SC-06  /  TRANSPORT"
 	_section_note = _label("", UiTokens.FONT_16)
 	content.add_child(_section_note)
+	_lock_summary = _label("", UiTokens.FONT_16)
+	_lock_summary.name = "TerminalLockSummary"
+	_lock_summary.visible = false
+	content.add_child(_lock_summary)
 	_credits = _label("Kredite: —", UiTokens.FONT_16)
 	TERMINAL.style_label(_credits, UiTokens.FONT_16, false, true)
 	_credits.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -202,8 +220,8 @@ func _build() -> void:
 	_refuel.pressed.connect(func(): _submit("refuel"))
 	_repair=_button("Reparaturservice", "RepairCraft");ship_content.add_child(_repair)
 	_repair.pressed.connect(func():_ground_request("repair",{}))
-	_cargo_load=_button("Frachtaufzug → Schiff", "LoadGroundCargo");ship_content.add_child(_cargo_load)
-	_cargo_unload=_button("Schiff → Frachtaufzug", "UnloadGroundCargo");ship_content.add_child(_cargo_unload)
+	_cargo_load=_button("Fracht ins Schiff laden", "LoadGroundCargo");ship_content.add_child(_cargo_load)
+	_cargo_unload=_button("Fracht aus dem Schiff entladen", "UnloadGroundCargo");ship_content.add_child(_cargo_unload)
 	_cargo_load.pressed.connect(func():_ground_cargo_request(true))
 	_cargo_unload.pressed.connect(func():_ground_cargo_request(false))
 	_return = _button("Zur Heimatbasis", "ServiceReturnHomebase")
@@ -232,11 +250,7 @@ func _build() -> void:
 	footer_row.add_child(_footer_action)
 	ship_content.move_child(_craft_selector,0);ship_content.move_child(_fuel,1);ship_content.move_child(fuel_row,2)
 	ship_content.move_child(_repair,3)
-	_amount.add_theme_icon_override("updown", TERMINAL.updown_icon())
-	# Abschnitte: Tanken & Reparatur (nach der Schiffswahl), Haendler (vor dem Bestand), Frachtaufzug (vor seinen Knoepfen).
-	_section_fuel = TERMINAL.section_label("Tanken & Reparatur");ship_content.add_child(_section_fuel);ship_content.move_child(_section_fuel,1)
-	_section_trade = TERMINAL.section_label("Händler");ship_content.add_child(_section_trade);ship_content.move_child(_section_trade,_items.get_index())
-	_section_lift = TERMINAL.section_label("Frachtaufzug");ship_content.add_child(_section_lift);ship_content.move_child(_section_lift,_cargo_load.get_index())
+	_arrange_terminal(ship_content, fuel_row)
 	_return.pressed.connect(func(): _submit("return_homebase"))
 	_modular_builder = load("res://scripts/ui/modular_base_builder.gd").new()
 	content.add_child(_modular_builder)
@@ -279,8 +293,14 @@ func _build() -> void:
 		var title_text:String=String(action[1]).trim_suffix(" herstellen")
 		if String(action[0])=="campaign_upload":title_text="Missionsdaten"
 		if String(action[0])=="campaign_build_pad":title_text="Zweites Landepad"
-		var title_label:=_label(title_text,18)
-		body.add_child(title_label)
+		var title_row:=HBoxContainer.new();title_row.add_theme_constant_override("separation",UiTokens.SPACE_8);body.add_child(title_row)
+		var title_label:=_label(title_text,20)
+		title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		title_row.add_child(title_label)
+		# Gesperrt: nur ein kleines Schloss-Strichzeichen an der Karte (der Grund steht einmal oben und in der Fusszeile).
+		var lock_icon:TextureRect=TERMINAL.icon_rect("typ_schloss",UiTokens.SPACE_16,0.7)
+		lock_icon.visible=false
+		title_row.add_child(lock_icon)
 		var icon:=TextureRect.new();icon.custom_minimum_size=Vector2(80,80);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;body.add_child(icon)
 		var blueprint:String=String(Dictionary(action[2]).get("blueprint_id",""))
 		var paths:Dictionary={"light_armor":"res://Assets/curated/ui/campaign_inventory/armor_light.svg","mining_tool":"res://Assets/curated/ui/campaign_inventory/benit.svg","assault_rifle":"res://Assets/used/npc/blaster_kit/previews/blaster-a.png"}
@@ -291,8 +311,14 @@ func _build() -> void:
 		var menu_item:String={"light_armor":"armor_light","medium_armor":"armor_medium","heavy_armor":"armor_heavy","mining_tool":"mining_tool","salvage_tool":"mining_tool","backpack_recycling":"backpack","assault_rifle":"rifle","ammo_light":"ammo_light","ammo_rifle":"ammo_rifle","ammo_rail":"ammo_rail","ammo_rocket":"ammo_rocket"}.get(blueprint,"satellite_chip")
 		if String(action[0]) not in ["campaign_build_pad", "campaign_build_housing"]:
 			# Fehlt das Menuebild, bleibt das Ersatzbild: jeder Bildplatz ist gefuellt.
-			var menu_icon: Texture2D = MENU_ICONS.get_icon(menu_item)
-			if menu_icon != null: icon.texture = menu_icon
+			icon.texture = MENU_ICONS.get_icon(menu_item)
+		# Terminal bleibt einfarbig: bunte Gegenstandsbilder werden in Terminalfarbe getoent; fehlt ein Bild, steht ein
+		# Strichzeichen des Gegenstandstyps (kein grauer Chip).
+		if icon.texture != null:
+			icon.modulate = Color(UiTokens.TERMINAL_TEXT, 0.9)
+		else:
+			icon.texture = TERMINAL.icon(_card_line_icon(String(action[0]), blueprint))
+			icon.modulate = UiTokens.TERMINAL_TEXT
 		if not blueprint.is_empty():body.add_child(_label(get_blueprint_details(blueprint),14))
 		if String(action[0]) == "campaign_research":
 			var node: Dictionary = RESEARCH.definitions().nodes[String(action[2].research_id)]
@@ -311,7 +337,7 @@ func _build() -> void:
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if String(action[0])=="campaign_fabricate":button.text="Herstellen"
 		if String(action[0])=="campaign_research":button.text="Entwickeln"
-		_campaign_buttons[key] = {"button":button,"operation":action[0],"payload":action[2],"card":card,"state_label":state,"title_label":title_label}
+		_campaign_buttons[key] = {"button":button,"operation":action[0],"payload":action[2],"card":card,"state_label":state,"title_label":title_label,"lock_icon":lock_icon}
 		button.pressed.connect(_submit_campaign.bind(key))
 	# Meldezeile des Terminals: steht oben in der Flaeche (unter der Notiz), nicht verwaist unter den Karten.
 	_feedback = _label("", UiTokens.FONT_16)
@@ -320,6 +346,229 @@ func _build() -> void:
 	content.move_child(_feedback, _section_note.get_index() + 1)
 	resized.connect(_layout_cards)
 	_layout_cards()
+
+## Schiffsabschnitt im Terminal: drei Behaelter (Reiter Tanken | Haendler | Frachtaufzug), Werte als Zeile Bezeichnung links / Wert rechts,
+## Haendlerliste als Tabelle (Name, Preis, Bestand, kleiner Knopf), Tankmenge mit eigenen Minus-/Plus-Knoepfen. Die bestehenden Knoten
+## (und ihre Namen) werden nur umgehaengt.
+func _arrange_terminal(ship_content: VBoxContainer, fuel_row: HBoxContainer) -> void:
+	_ship_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	ship_content.add_theme_constant_override("separation", UiTokens.SPACE_12)
+	_tab_fuel = _tab_box("TabFuel", UiTokens.SPACE_12)
+	_tab_trade = _tab_box("TabTrade", UiTokens.SPACE_8)
+	_tab_lift = _tab_box("TabLift", UiTokens.SPACE_12)
+	for tab: VBoxContainer in [_tab_fuel, _tab_trade, _tab_lift]:
+		ship_content.add_child(tab)
+	_terminal.connect("tab_changed", _on_tab_changed)
+	# Reiter Tanken: Zustand (Wert + Balken), Tankmenge, Reparatur
+	ship_content.remove_child(_fuel)
+	_fuel.queue_free()
+	_fuel_row = TERMINAL.value_row("Treibstoff", "—")
+	_fuel = TERMINAL.row_value(_fuel_row)
+	_tab_fuel.add_child(_fuel_row)
+	_fuel_bar = ProgressBar.new()
+	_fuel_bar.name = "FuelBar"
+	_fuel_bar.max_value = 100.0
+	TERMINAL.style_bar(_fuel_bar)
+	_tab_fuel.add_child(_fuel_bar)
+	fuel_row.reparent(_tab_fuel)
+	fuel_row.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	var amount_label: Label = fuel_row.get_child(0) as Label
+	TERMINAL.style_label(amount_label, UiTokens.FONT_16, true)
+	amount_label.custom_minimum_size.x = 0.0
+	amount_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	amount_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var minus: Button = _stepper_button("minus", "RefuelAmountMinus", -1.0)
+	fuel_row.add_child(minus)
+	fuel_row.move_child(minus, 1)
+	fuel_row.add_child(_stepper_button("plus", "RefuelAmountPlus", 1.0))
+	# Standardpfeile des Zahlenfelds weg (eigene Knoepfe), Zahl mittig
+	_amount.add_theme_icon_override("updown", TERMINAL.blank_icon())
+	_amount.custom_minimum_size.x = 72.0
+	_amount.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_amount.get_line_edit().alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_repair.reparent(_tab_fuel)
+	# Reiter Haendler: Kaufen | Verkaufen | Fracht
+	ship_content.remove_child(_items)
+	_items.queue_free()
+	var items_row: HBoxContainer = TERMINAL.value_row("Sanitätswerkzeug im Bestand", "—")
+	_items = TERMINAL.row_value(items_row)
+	_sec_buy = TERMINAL.section_label("Kaufen")
+	_sec_sell = TERMINAL.section_label("Verkaufen")
+	_sec_cargo = TERMINAL.section_label("Fracht")
+	_tab_trade.add_child(_sec_buy)
+	_tab_trade.add_child(items_row)
+	_post_note.reparent(_tab_trade)
+	TERMINAL.style_label(_post_note, UiTokens.FONT_14, true)
+	_post_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_trade_row(_buy, _tab_trade)
+	for tool_button: Button in _tool_buttons.values():
+		_trade_row(tool_button, _tab_trade)
+	for market_button: Button in _market_buttons.values():
+		_trade_row(market_button, _tab_trade)
+	_tab_trade.add_child(_sec_sell)
+	_trade_row(_sell, _tab_trade)
+	for sell_button: Button in _sell_extra:
+		_trade_row(sell_button, _tab_trade)
+	_tab_trade.add_child(_sec_cargo)
+	_standing_box.reparent(_tab_trade)
+	# Reiter Frachtaufzug
+	_cargo_load.reparent(_tab_lift)
+	_cargo_unload.reparent(_tab_lift)
+
+func _tab_box(box_name: String, separation: int) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.name = box_name
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", separation)
+	return box
+
+## Kleiner quadratischer Knopf mit Zeichen (minus/plus) fuer die Tankmenge.
+func _stepper_button(icon_id: String, node_name: String, direction: float) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.tooltip_text = "Weniger" if direction < 0.0 else "Mehr"
+	TERMINAL.style_button(button, false, true)
+	button.custom_minimum_size = Vector2(UiTokens.H_NORMAL, UiTokens.H_NORMAL)
+	button.icon = TERMINAL.icon(icon_id)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.expand_icon = false
+	button.add_theme_constant_override("icon_max_width", 16)
+	for color_name: String in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+		button.add_theme_color_override(color_name, UiTokens.TERMINAL_TEXT)
+	button.add_theme_color_override("icon_disabled_color", Color(UiTokens.TERMINAL_TEXT, 0.55))
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.pressed.connect(func() -> void: _amount.value = clampf(_amount.value + direction * _amount.step, _amount.min_value, _amount.max_value))
+	return button
+
+## Tabellenzeile fuer einen Kauf-/Verkaufsknopf: Name links, Preis, Bestand, rechts der kleine Knopf; darunter der Sperrgrund.
+func _trade_row(button: Button, container: VBoxContainer) -> void:
+	var box := VBoxContainer.new()
+	box.name = "Row_" + String(button.name)
+	box.add_theme_constant_override("separation", 0)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	box.add_child(line)
+	var item_name: Label = _label("", UiTokens.FONT_16)
+	item_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	item_name.clip_text = true
+	item_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(item_name)
+	var price: Label = _label("", UiTokens.FONT_16)
+	price.autowrap_mode = TextServer.AUTOWRAP_OFF
+	price.custom_minimum_size.x = 64.0
+	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(price)
+	var stock: Label = _label("", UiTokens.FONT_14)
+	TERMINAL.style_label(stock, UiTokens.FONT_14, true)
+	stock.autowrap_mode = TextServer.AUTOWRAP_OFF
+	stock.custom_minimum_size.x = 96.0
+	stock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(stock)
+	button.reparent(line)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.autowrap_mode = TextServer.AUTOWRAP_OFF
+	button.custom_minimum_size = Vector2(96.0, UiTokens.H_COMPACT)
+	var reason: Label = _label("", UiTokens.FONT_14)
+	TERMINAL.style_label(reason, UiTokens.FONT_14, true)
+	reason.visible = false
+	box.add_child(reason)
+	container.add_child(box)
+	_trade_rows[button.get_instance_id()] = {"button": button, "box": box, "name": item_name, "price": price, "stock": stock, "reason": reason}
+
+## Text einer Haendlerzeile setzen (Name, Preis, Bestand) und den Knopf beschriften. Ohne Namen bleibt die Zeile weg
+## (interne Kennungen werden nie gezeigt).
+func _row_set(button: Button, item_name: String, price_text: String, stock_text: String, verb: String) -> void:
+	button.text = verb
+	var entry: Dictionary = _trade_rows.get(button.get_instance_id(), {})
+	if entry.is_empty():
+		return
+	(entry.name as Label).text = item_name
+	(entry.price as Label).text = price_text
+	(entry.stock as Label).text = stock_text
+
+func _sync_trade_rows() -> void:
+	for entry: Dictionary in _trade_rows.values():
+		var button: Button = entry.button
+		var shown: bool = button.visible and not (entry.name as Label).text.is_empty()
+		(entry.box as Control).visible = shown
+		var dim: float = 0.55 if button.disabled else 1.0
+		for part: String in ["name", "price", "stock"]:
+			(entry[part] as Control).modulate.a = dim
+		var reason_text: String = button.tooltip_text if button.disabled else ""
+		(entry.reason as Label).text = reason_text
+		(entry.reason as Label).visible = shown and not reason_text.is_empty()
+
+func _on_tab_changed(id: String) -> void:
+	_apply_tab_visibility()
+	if _tab_syncing:
+		return
+	# Wahl des Spielers: merken und Kopf (Name des Geraets) neu setzen.
+	_tab_user_choice = id
+	_apply_section()
+
+var _tab_syncing: bool = false
+
+func _apply_tab_visibility() -> void:
+	var tab: String = String(_terminal.call("current_tab"))
+	_tab_fuel.visible = tab == TAB_FUEL
+	_tab_trade.visible = tab == TAB_TRADE
+	_tab_lift.visible = tab == TAB_LIFT
+
+## Reiterzeile und Gewaehlter Reiter: Haendler und Frachtaufzug erscheinen nur, wenn sie etwas zeigen. Ohne Wahl des Spielers gilt
+## der Haendler (wenn vorhanden), sonst Tanken.
+func _sync_tabs(ship: bool, trade_shown: bool) -> void:
+	var items: Array = [[TAB_FUEL, "Tanken"]]
+	if ship and trade_shown:
+		items.append([TAB_TRADE, "Händler"])
+	if ship and _cargo_load.visible:
+		items.append([TAB_LIFT, "Frachtaufzug"])
+	var ids: Array[String] = []
+	for item: Array in items:
+		ids.append(String(item[0]))
+	_tab_syncing = true
+	_terminal.call("set_tabs", items)
+	var wanted: String = _tab_user_choice if ids.has(_tab_user_choice) else (TAB_TRADE if ids.has(TAB_TRADE) else TAB_FUEL)
+	_terminal.call("select_tab", wanted)
+	_tab_syncing = false
+	_apply_tab_visibility()
+
+## Name des Geraets im Kopf: gewaehlter Reiter und Ort.
+func _device_title(trade_context: Dictionary) -> String:
+	match _section:
+		"build": return "Bauterminal · Heimatbasis"
+		"workshop": return "Werkstatt · Heimatbasis"
+		"data": return "Datenterminal · Heimatbasis"
+	var location: String = String(trade_context.get("location_id", ""))
+	var place: String = String(load("res://scripts/mission/campaign_display_catalog.gd").LOCATION_NAMES.get(location, ""))
+	var tab: String = String(_terminal.call("current_tab"))
+	if tab == TAB_TRADE:
+		return "Händler · " + place if not place.is_empty() else "Händler"
+	if tab == TAB_LIFT:
+		return "Frachtaufzug · Landepad"
+	if location == "homebase" or location.is_empty():
+		var pad_digits: String = ""
+		for craft: Dictionary in _snapshot.get("crafts", []):
+			if String(craft.get("craft_id", "")) == _selected_craft_id:
+				for letter: String in String(craft.get("landing_pad_id", "")):
+					if letter >= "0" and letter <= "9": pad_digits += letter
+		return "RRR-Service · Landepad " + pad_digits if not pad_digits.is_empty() else "RRR-Service · Landepad"
+	return "Tankstelle · " + place if not place.is_empty() else "Tankstelle"
+
+## Strichzeichen des Gegenstandstyps fuer Karten ohne Bild.
+func _card_line_icon(operation: String, blueprint: String) -> String:
+	if operation == "campaign_research": return "typ_forschung"
+	if operation == "campaign_upload": return "typ_chip"
+	if operation in ["campaign_build_pad", "campaign_build_housing"]: return "typ_bau"
+	if operation == "campaign_recruit": return "personnel"
+	if operation == "campaign_load_crate": return "inventory"
+	if blueprint.ends_with("_armor"): return "typ_ruestung"
+	if blueprint.begins_with("ammo_"): return "typ_magazin"
+	if blueprint == "backpack_recycling": return "typ_rucksack"
+	if blueprint == "assault_rifle": return "typ_waffe"
+	return "typ_werkzeug"
 
 func _on_card_input(event: InputEvent, key: String) -> void:
 	var click := event as InputEventMouseButton
@@ -332,6 +581,8 @@ func _on_card_input(event: InputEvent, key: String) -> void:
 ## Karte (Herstellen, Entwickeln, Hochladen, Bauen). Gesperrt: der Grund steht als Text "Gesperrt: ..." statt eines toten Knopfs.
 func _sync_selection() -> void:
 	var card_section: bool = _section in ["build", "workshop", "data"]
+	# Im Schiffsabschnitt (Tanken, Haendler, Frachtaufzug) stehen keine Bau-/Werkstattkarten; die Knoten bleiben im Baum.
+	_cards.visible = card_section
 	var first_key: String = ""
 	var selected_ok: bool = false
 	for key: String in _campaign_buttons:
@@ -344,6 +595,30 @@ func _sync_selection() -> void:
 		_card_style_signature = signature
 		for key: String in _campaign_buttons:
 			TERMINAL.style_card(_campaign_buttons[key].card, card_section and key == _selected_key)
+	# Gesperrte Karten: Schloss-Zeichen an der Karte; haben alle gesperrten denselben Grund, steht er einmal oben.
+	var reasons: Dictionary = {}
+	var locked_count: int = 0
+	for key: String in _campaign_buttons:
+		var candidate: Dictionary = _campaign_buttons[key]
+		if (candidate.card as Control).visible and (candidate.button as Button).disabled:
+			locked_count += 1
+			var reason_key: String = String(candidate.state_label.text).trim_prefix("Gesperrt · ")
+			reasons[reason_key] = int(reasons.get(reason_key, 0)) + 1
+	# Haeufigster Grund (mindestens zweimal): steht einmal oben statt an jeder Karte.
+	var common_reason: String = ""
+	var common_count: int = 1
+	for reason_key: String in reasons:
+		if int(reasons[reason_key]) > common_count:
+			common_count = int(reasons[reason_key])
+			common_reason = reason_key
+	_lock_summary.text = "Gesperrt: " + common_reason if not common_reason.is_empty() else ""
+	_lock_summary.visible = card_section and not common_reason.is_empty()
+	for key: String in _campaign_buttons:
+		var shown_entry: Dictionary = _campaign_buttons[key]
+		var is_locked: bool = (shown_entry.button as Button).disabled
+		(shown_entry.lock_icon as Control).visible = is_locked
+		var own_reason: String = String(shown_entry.state_label.text).trim_prefix("Gesperrt · ")
+		(shown_entry.state_label as Control).visible = not (is_locked and card_section and own_reason == common_reason)
 	var chosen: Dictionary = _campaign_buttons.get(_selected_key, {})
 	_footer_action.visible = card_section and not chosen.is_empty()
 	var lock_reason: String = ""
@@ -356,6 +631,9 @@ func _sync_selection() -> void:
 			if lock_reason.is_empty(): lock_reason = chosen_button.tooltip_text
 	elif _section in ["all", "ship"] and _refuel.visible and _refuel.disabled:
 		lock_reason = _fuel_lock_reason
+		# Das Auswahlfeld sagt "Serviceschiff auswählen" schon; der Sperrgrund ist dann kurz, die Meldezeile oben entfaellt.
+		if lock_reason == "Serviceschiff auswählen": lock_reason = "erst ein Schiff wählen"
+	if _feedback.text == "Serviceschiff auswählen": _feedback.visible = false
 	_lock_note.text = "Gesperrt: " + lock_reason if not lock_reason.is_empty() else ""
 	_lock_note.visible = not lock_reason.is_empty()
 
@@ -402,12 +680,14 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	_refresh_campaign_actions(supply)
 	_credits.text = "Kredite: " + CREDIT_TEXT.format(int(supply.get("credits", 0))) if not supply.is_empty() else "Kredite: —"
 	var quantities: Dictionary = Dictionary(supply.get("item_quantities", {}))
-	_items.text = "Sanitätswerkzeug: %d" % int(quantities.get("medictool", 0)) if not supply.is_empty() else "Bestand: —"
+	_items.text = "%d" % int(quantities.get("medictool", 0)) if not supply.is_empty() else "—"
 	var fuel_values: Dictionary = Dictionary(supply.get("fuel_by_craft_id", {}))
 	var has_fuel: bool = fuel_values.has(_selected_craft_id)
 	var fuel: float = float(fuel_values.get(_selected_craft_id, 0.0))
 	var capacity: float = float(supply.get("fuel_capacity", 0.0))
-	_fuel.text = "Treibstoff: %s / %s" % [str(fuel), str(capacity)] if has_fuel else "Treibstoff: Schiff nicht registriert"
+	_fuel.text = "%s / %s" % [str(fuel), str(capacity)] if has_fuel else "Schiff nicht registriert"
+	_fuel_bar.max_value = maxf(capacity, 1.0)
+	_fuel_bar.value = fuel if has_fuel else 0.0
 	var contexts: Dictionary = Dictionary(_snapshot.get("service_contexts_by_craft_id", {}))
 	var context: Dictionary = Dictionary(contexts.get(_selected_craft_id, {}))
 	var location: String = String(context.get("location_id", ""))
@@ -431,7 +711,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	var offer: Dictionary = Dictionary(Dictionary(supply.get("offers", {})).get(OFFER_ID, {}))
 	var price: int = int(offer.get("unit_price", 0))
 	var stock: int = int(Dictionary(supply.get("stock_by_offer_id", {})).get(OFFER_ID, 0))
-	_buy.text = "Sanitätswerkzeug · %d Cr · %d verfügbar" % [price, stock]
+	_row_set(_buy, "Sanitätswerkzeug", "%d Cr" % price, "%d verfügbar" % stock, "Kaufen")
 	var buy_reason: String = ""
 	if not available or not local_service or not Array(context.get("services",[])).has("trade"):
 		buy_reason = unavailable_reason
@@ -448,7 +728,8 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		var tool_stock:=int(Dictionary(supply.get("stock_by_offer_id",{})).get(id,0))
 		var tool_price:=int(tool_offer.get("unit_price",0))
 		var button: Button=_tool_buttons[id]
-		button.text="%s · %d Cr · %d verfügbar" % [tool_offer.get("name",id),tool_price,tool_stock]
+		# Anzeigename nur aus den Angebotsdaten; ohne Namen bleibt die Zeile weg (nie eine interne Kennung zeigen).
+		_row_set(button, String(tool_offer.get("name","")), "%d Cr" % tool_price, "%d verfügbar" % tool_stock, "Kaufen")
 		button.disabled=not available or not local_service or not Array(context.get("services",[])).has("trade") or not Array(tool_offer.get("location_ids",[])).has(location) or tool_stock<1 or int(supply.get("credits",0))<tool_price or _pending.has("buy")
 		if id == "mining_tool_supply" and String(_snapshot.get("mode","")) == "campaign" and not Array(supply.get("blueprints",[])).has("mining_tool"): button.disabled = true
 		button.tooltip_text = ("Kauf wird im lokalen Frachtaufzug bereitgestellt" if not lift.is_empty() else "Kauf wird in dieses Schiff geliefert") if not button.disabled else "Schiff muss am Handelsservice sein. Credits und Bestand erforderlich."
@@ -473,14 +754,14 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		sell_button.visible = not slot_item.is_empty() and (location in ["satellite_crash","trade_outpost","relay_ridge"] or location in POST_IDS)
 		if slot_item.is_empty(): continue
 		var sell_price: int = _market_buy_price(supply, location, slot_item)
-		sell_button.text = "1 × %s verkaufen · %d Cr" % [MARKET_NAMES.get(slot_item, slot_item), sell_price]
+		_row_set(sell_button, String(MARKET_NAMES.get(slot_item, "")), "%d Cr" % sell_price, "im Schiff: %d" % int(cargo.get(slot_item, 0)), "Verkaufen")
 		sell_button.disabled = not trade_ready or int(cargo.get(slot_item,0)) < 1
 		sell_button.tooltip_text = "Verkauf aus lokaler Schiffsfracht oder dem Frachtaufzug" if not sell_button.disabled else ("Keine %s im Schiff oder Frachtaufzug" % MARKET_NAMES.get(slot_item, slot_item) if trade_ready else trade_reason)
 		# Gueter-Dreieck: der Haendler nimmt je Heimlandung nur eine feste Menge ab; die Zahl steht am Knopf.
 		var demand_entry: Dictionary = Dictionary(market_here.get(slot_item, {}))
 		if demand_entry.has("buy_limit"):
 			var demand: int = int(demand_entry.get("demand", 0))
-			sell_button.text += " · nimmt noch %d" % demand
+			((_trade_rows[sell_button.get_instance_id()] as Dictionary).stock as Label).text = "nimmt noch %d" % demand
 			if demand <= 0:
 				sell_button.disabled = true
 				sell_button.tooltip_text = "Der Händler nimmt davon nichts mehr ab – nach der Heimlandung wieder"
@@ -491,7 +772,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		if not market_button.visible: continue
 		var market_price: int = int(market_entry.sell_price)
 		var market_stock: int = int(market_entry.get("stock", 0))
-		market_button.text = "%s · %d Cr · %d verfügbar" % [MARKET_NAMES.get(market_item, market_item), market_price, market_stock]
+		_row_set(market_button, String(MARKET_NAMES.get(market_item, "")), "%d Cr" % market_price, "%d verfügbar" % market_stock, "Kaufen")
 		var market_reason: String = ""
 		if not trade_ready: market_reason = trade_reason
 		elif market_stock <= 0: market_reason = "Ausverkauft – füllt sich nach der Heimlandung wieder auf"
@@ -647,9 +928,23 @@ func _apply_section() -> void:
 	var trade_shown: bool = false
 	for trade_control: Control in [_buy, _items, _sell, _post_note] + _tool_buttons.values() + _sell_extra + _market_buttons.values():
 		if trade_control != null and trade_control.visible: trade_shown = true
-	_section_fuel.visible = ship
-	_section_trade.visible = ship and trade_shown
-	_section_lift.visible = _cargo_load.visible
+	_sync_trade_rows()
+	var buy_shown: bool = false
+	var sell_shown: bool = false
+	for entry: Dictionary in _trade_rows.values():
+		if (entry.box as Control).visible:
+			if (entry.button as Button) == _sell or _sell_extra.has(entry.button): sell_shown = true
+			else: buy_shown = true
+	var cargo_shown: bool = _standing_abandon.visible
+	for standing_button: Button in _standing_buttons.values():
+		if standing_button.visible: cargo_shown = true
+	(_items.get_parent() as Control).visible = _items.visible
+	_sec_buy.visible = buy_shown
+	_sec_sell.visible = sell_shown
+	_sec_cargo.visible = cargo_shown
+	_sync_tabs(ship, trade_shown)
+	_heading.text = _device_title(trade_context)
+	_credits.visible = not bool(_terminal.call("is_standalone"))
 	_sync_selection()
 	_terminal.call("refresh_footer")
 	_layout_cards()
