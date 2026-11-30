@@ -2563,6 +2563,9 @@ var _snapshot_transport_next_prune_msec: int = 0
 var _snapshot_transport_last_pack_usec: int = 0
 var _snapshot_transport_last_reassembly_usec: int = 0
 var _snapshot_broadcast_paused: bool = false
+## M1-Messhaken (Reviewfixes 30.11.): standardmaessig aus, dann kostet er je Tick nur eine Bool-Pruefung. Probe: scripts/tests/m1_host_tick_multilocation_probe.gd
+var host_tick_probe_enabled: bool = false
+var host_tick_probe_samples: Array = []
 var _snapshot_blocked_peer_ids: Dictionary = {}
 var _combat_rng := RandomNumberGenerator.new()
 var _hpa_navigation_graph = null
@@ -4901,6 +4904,7 @@ func _physics_process(delta: float) -> void:
 		_space_runtime_tick.call(delta)
 		_space_combat_state.sync_moved_actors()
 
+	var host_probe_started_usec: int = Time.get_ticks_usec() if host_tick_probe_enabled else 0
 	_last_tick_delta = maxf(delta, 0.0)
 	var profile_enabled: bool = runtime_tick_budget_debug_enabled
 	var tick_started_usec: int = Time.get_ticks_usec() if profile_enabled else 0
@@ -4974,6 +4978,8 @@ func _physics_process(delta: float) -> void:
 	# Effekte oder Abstandspruefung nach der Bewegung etwas verschoben haben.
 	_project_hex_ground_actors(0.0)
 	tick_processed.emit(tick_counter)
+	if host_tick_probe_enabled:
+		_record_host_tick_probe_sample(Time.get_ticks_usec() - host_probe_started_usec)
 	if profile_enabled:
 		profile_scopes["tick_signal_emit_usec"] = Time.get_ticks_usec() - scope_started_usec
 		_record_runtime_tick_budget_debug_snapshot(delta, tick_started_usec, profile_scopes, command_count, effect_count)
@@ -5101,8 +5107,10 @@ func _broadcast_tick_state() -> void:
 	if recipient_peer_ids.is_empty():
 		return
 	if not _multiplayer_runtime_context.is_empty():
+		var probe_usec: int = Time.get_ticks_usec() if host_tick_probe_enabled else 0
 		var raw: Dictionary = _build_raw_multiplayer_tick_state()
 		var updates: Array = _build_vital_state_updates()
+		if host_tick_probe_enabled: _host_tick_probe_phase("raw_build_usec", probe_usec)
 		var recipients_by_team: Dictionary={}
 		for peer_id in recipient_peer_ids:
 			var team: String=get_peer_team(peer_id)
@@ -5110,16 +5118,22 @@ func _broadcast_tick_state() -> void:
 			team_peers.append(peer_id)
 			recipients_by_team[team]=team_peers
 		for team: String in recipients_by_team:
+			if host_tick_probe_enabled: probe_usec = Time.get_ticks_usec()
 			var visibility: Dictionary=_get_multiplayer_visibility_context(raw,team)
+			if host_tick_probe_enabled: _host_tick_probe_phase("visibility_usec", probe_usec); probe_usec = Time.get_ticks_usec()
 			var projected: Dictionary=VISIBLE_MULTIPLAYER_PROJECTION.new().project_state(raw,team,visibility)
 			if not projected.get("ok",false): continue
 			projected["runtime_context"]=_multiplayer_runtime_context.duplicate(true)
+			if host_tick_probe_enabled: _host_tick_probe_phase("project_state_usec", probe_usec); probe_usec = Time.get_ticks_usec()
 			_attach_multiplayer_terrain_fog(projected,team,true)
+			if host_tick_probe_enabled: _host_tick_probe_phase("terrain_fog_usec", probe_usec)
 			_broadcast_tick_state_chunks(projected,recipients_by_team[team])
+			if host_tick_probe_enabled: probe_usec = Time.get_ticks_usec()
 			var reliable: Dictionary=VISIBLE_MULTIPLAYER_PROJECTION.new().project_reliable_vitals(updates,raw,team,visibility) if not updates.is_empty() else {}
 			if reliable.get("ok",false):
 				for peer_id in recipients_by_team[team]:
 					_receive_vital_state_updates.rpc_id(peer_id,reliable.vital_updates,_multiplayer_runtime_context.duplicate(true),team)
+			if host_tick_probe_enabled: _host_tick_probe_phase("vitals_usec", probe_usec)
 		return
 	var state_dict: Dictionary = _build_tick_state()
 	_broadcast_tick_state_chunks(state_dict, recipient_peer_ids)
@@ -5140,6 +5154,12 @@ func _broadcast_tick_state_chunks(state_dict: Dictionary, recipient_peer_ids: Pa
 	var compressed_bytes: PackedByteArray = raw_bytes.compress(SNAPSHOT_COMPRESSION_MODE)
 	var use_compression: bool = not compressed_bytes.is_empty() and compressed_bytes.size() < raw_bytes.size()
 	var wire_bytes: PackedByteArray = compressed_bytes if use_compression else raw_bytes
+	if host_tick_probe_enabled:
+		_host_tick_probe_phase("serialize_compress_usec", pack_started_usec)
+		_host_tick_probe_phase("raw_bytes", 0, raw_bytes.size())
+		_host_tick_probe_phase("wire_bytes", 0, wire_bytes.size() * recipient_peer_ids.size())
+		_host_tick_probe_phase("snapshots_sent", 0, recipient_peer_ids.size())
+	var send_started_usec: int = Time.get_ticks_usec() if host_tick_probe_enabled else 0
 	var chunk_count: int = maxi((wire_bytes.size() + SNAPSHOT_CHUNK_PAYLOAD_BYTES - 1) / SNAPSHOT_CHUNK_PAYLOAD_BYTES, 1)
 	if chunk_count > SNAPSHOT_MAX_CHUNK_COUNT:
 		push_warning("SimulationRoot snapshot exceeds chunk transport capacity: %d chunks." % chunk_count)
@@ -5159,6 +5179,23 @@ func _broadcast_tick_state_chunks(state_dict: Dictionary, recipient_peer_ids: Pa
 			else:
 				_receive_bound_tick_state_chunk.rpc_id(peer_id, tick_counter, chunk_index, chunk_count, raw_bytes.size(), use_compression, chunk, String(_multiplayer_runtime_context.runtime_token))
 	_snapshot_transport_last_pack_usec = Time.get_ticks_usec() - pack_started_usec
+	if host_tick_probe_enabled: _host_tick_probe_phase("chunk_send_usec", send_started_usec)
+
+
+var _host_tick_probe_phases: Dictionary = {}
+
+
+func _host_tick_probe_phase(key: String, started_usec: int, value: int = -1) -> void:
+	_host_tick_probe_phases[key] = int(_host_tick_probe_phases.get(key, 0)) + (value if value >= 0 else Time.get_ticks_usec() - started_usec)
+
+
+func _record_host_tick_probe_sample(total_usec: int) -> void:
+	var sample: Dictionary = _host_tick_probe_phases
+	sample["tick"] = tick_counter
+	sample["total_usec"] = total_usec
+	sample["frame"] = Engine.get_physics_frames()
+	host_tick_probe_samples.append(sample)
+	_host_tick_probe_phases = {}
 
 
 func _get_snapshot_recipient_peer_ids() -> PackedInt32Array:
