@@ -56,9 +56,11 @@ func _run() -> void:
 		screen.call("_update_character_sheet_visibility")
 	var create_team: Button
 	for button in operations.find_children("*", "Button", true, false):
-		if String(button.text) == "Neuer Trupp":
+		# O8: es gibt zwei Knoepfe "Neuer Trupp" (Trupp-Ansicht und unter der Truppliste im Flugdeck); der sichtbare zaehlt.
+		if String(button.text) == "Neuer Trupp" and (create_team == null or button.is_visible_in_tree()):
 			create_team = button
-			break
+			if button.is_visible_in_tree():
+				break
 	_expect(create_team != null and create_team.is_visible_in_tree(), "New group has a visible creation button in Operations")
 	if create_team != null:
 		create_team.pressed.emit()

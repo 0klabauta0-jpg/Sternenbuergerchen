@@ -108,6 +108,8 @@ var _equipment_palette_key: String = "armor"
 var _team_selector: OptionButton
 var _team_title: Label
 var _team_note: Label
+var _squad_add_row: Control
+var _team_new_row: Control
 var _focused_portrait: TextureRect
 var _focused_name: Label
 var _focused_role: Label
@@ -598,6 +600,8 @@ func _people_focus_column() -> String:
 			return "squad"
 		"inventory":
 			return "storage"
+		"mission":
+			return "equipment"  # O8: im Flugdeck ist das Schiff (Schiffsdetail) die aktive Spalte
 	return ""
 
 
@@ -958,12 +962,22 @@ func _build_roster() -> void:
 	_roster_return_target = DRAG_SURFACE.new()
 	_roster_return_target.name = "ReturnPersonToRoster"
 	_roster_return_target.set("accepted_type", "homebase_unit_card")
-	_roster_return_target.custom_minimum_size.y = DENSITY.input_height
+	_roster_return_target.custom_minimum_size.y = maxf(DENSITY.input_height, 64.0)  # O8: Platz fuer die zweizeilige Beschriftung in der schmalen Spalte
 	_roster_return_target.tooltip_text = "Truppmitglied hierher ziehen, um es aus dem Trupp zu lösen"
 	# O7 Korrektur 1: Ablageflaeche, kein Knopf -> ohne Rand (eine Linie nur an Anklickbarem).
 	_roster_return_target.add_theme_stylebox_override("panel", _style(PANEL, PANEL))
 	content.add_child(_roster_return_target)
-	_roster_return_target.add_child(_label("Person hierher ziehen: zurück ins Personal", UiTokens.FONT_14, MUTED))
+	# O8: Rueckgabe-Zone mit gestricheltem TEXT_MUTED-Rand (ruhige Flaeche, kein Knopf) und klarer Beschriftung.
+	var return_frame := Control.new()
+	return_frame.name = "ReturnZoneFrame"
+	return_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return_frame.draw.connect(func() -> void: DRAG_SURFACE._draw_dashed_rect(return_frame, UiTokens.TEXT_MUTED, 1.5))
+	_roster_return_target.add_child(return_frame)
+	var return_label := _label("Hierher: zurück ins Personal", UiTokens.FONT_16, MUTED)
+	return_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_roster_return_target.add_child(return_label)
 	_roster_return_target.connect("payload_dropped", func(data: Dictionary): _act("remove", {"unit_id": String(data.unit_id)}))
 	_roster_list = _scroll(content)
 	# Auch die freie Fläche der Liste nimmt ein Truppmitglied an (Zeilen selbst werden einzeln in _update_roster angebunden).
@@ -1017,9 +1031,17 @@ func _build_squad() -> void:
 	content.add_child(_team_note)
 	var row := HBoxContainer.new()
 	content.add_child(row)
+	_squad_add_row = row
 	var add: Button = _button("Neuer Trupp", false)
 	row.add_child(add)
 	add.pressed.connect(func(): _act("add_fireteam"))
+	# O8: im Flugdeck steht "Neuer Trupp" direkt unter der Truppliste (letzte Zeile in der Liste), nicht am Spaltenende.
+	_team_new_row = HBoxContainer.new()
+	_team_new_row.name = "NewTeamInList"
+	var add_in_list: Button = _button("Neuer Trupp", false)
+	_team_new_row.add_child(add_in_list)
+	add_in_list.pressed.connect(func(): _act("add_fireteam"))
+	_team_rows_host.add_child(_team_new_row)
 	_squad_craft_selector=_option(content,"SquadCraftSelector")
 	_squad_craft_selector.item_selected.connect(func(index:int): _act("craft",{"craft_id":String(_squad_craft_selector.get_item_metadata(index))}))
 	_squad_craft_image=_portrait(Vector2(180,110))
@@ -1190,9 +1212,10 @@ func _build_flightdeck() -> void:
 	var content: VBoxContainer = _column("flight", "Flugdeck")
 	content.add_theme_constant_override("separation", 5)
 	# Untereinander statt nebeneinander: beide Auswahlfelder bekommen die volle Spaltenbreite ("Flugdeck 1", "Entermesser 1" lesbar).
-	var selection := VBoxContainer.new()
+	# O8 Korrekturrunde 3: Flugdeck- und Schiffswahl nebeneinander in EINER Zeile.
+	var selection := HBoxContainer.new()
 	selection.name = "FlightdeckSelection"
-	selection.add_theme_constant_override("separation", 10)
+	selection.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	content.add_child(selection)
 	_pad_selector = _option(selection, "PadSelector")
 	_pad_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1202,6 +1225,7 @@ func _build_flightdeck() -> void:
 	_craft_drop_target.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_craft_drop_target.set("accepted_type", "fob_fireteam_card")
 	_craft_drop_target.tooltip_text = "Kompletten Trupp auf das ausgewählte Schiff ziehen"
+	_craft_drop_target.add_theme_stylebox_override("panel", StyleBoxEmpty.new())  # O8: kein Aussenrahmen um das Schiffsfeld
 	selection.add_child(_craft_drop_target)
 	_craft_drop_target.connect("payload_dropped", func(data: Dictionary): _act("board", {"fireteam_id": String(data.get("fireteam_id", "")), "craft_id": _craft_id}))
 	_craft_selector = _option(_craft_drop_target, "CraftSelector")
@@ -1231,13 +1255,16 @@ func _build_flightdeck() -> void:
 	_ship_detail.fireteam_dropped.connect(func(team_id: String): _act("board", {"fireteam_id": team_id, "craft_id": _craft_id}))
 	_ship_detail.person_dropped.connect(_board_person)
 	_ship_detail.find_child("PilotSlot", true, false).call("forward_drag_from", _pilot_selector)
-	_pilot_status = _label("Nicht an Bord", 14, UiTokens.AMBER)
+	_pilot_status = _label("Nicht an Bord", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
+	_pilot_status.visible = false  # O8: Pilot-Zustand steht schon in der Pilotkarte (Rolle · Status); Knoten bleibt fuer Pruefer
 	pilot.add_child(_pilot_status)
 	var status := VBoxContainer.new()
 	status.name = "FlightdeckReadiness"
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_child(status)
 	_craft_status = _label("Kein Schiff verfügbar", 16, THEME.status_color("neutral"))
+	# O8: "Bereit" steht nur im Schiffsdetail (aus den drei Lampen); der Knoten bleibt fuer Pruefer.
+	_craft_status.visible = false
 	status.add_child(_craft_status)
 	_payload_label = _label("", 14, CREAM)
 	status.add_child(_payload_label)
@@ -1249,9 +1276,9 @@ func _build_flightdeck() -> void:
 	content.add_child(_mission_name)
 	_mission_selector = _option(content, "MissionSelector")
 	_mission_selector.item_selected.connect(func(index: int): _act("mission", {"mission_id": String(_mission_selector.get_item_metadata(index))}))
-	_flight_actions = VBoxContainer.new()
+	_flight_actions = HBoxContainer.new()  # O8: "Trupp einsteigen" und "Trupp absetzen" nebeneinander als Zweitknoepfe
 	_flight_actions.name = "FlightdeckActions"
-	_flight_actions.add_theme_constant_override("separation", 6)
+	_flight_actions.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	content.add_child(_flight_actions)
 	_board = _button("Trupp einsteigen", false)
 	_board.name = "BoardFireteam"
@@ -1268,14 +1295,30 @@ func _build_flightdeck() -> void:
 	for button in [_board, _unboard, _start]:
 		# Kleine Knoepfe in der Form der linken Leiste (kein Spaltenbreit-Knopf mehr).
 		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		button.custom_minimum_size = Vector2(150, DENSITY.nav_button_height)
+		# O8: Abheben = Hauptknopf (H_PRIMARY, volle Breite, AMBER mit INK-Schrift wenn moeglich); Einsteigen/Absetzen = Zweitknoepfe (H_COMPACT).
+		button.custom_minimum_size = Vector2(0, UiTokens.H_PRIMARY) if button == _start else Vector2(150, UiTokens.H_COMPACT)
 		THEME.style_command_button(button, "go" if button == _start else "neutral")
-		button.add_theme_font_size_override("font_size", DENSITY.nav_font)
+		button.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		button.clip_text = true
 	_start.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # volle Spaltenbreite, damit der Text ganz lesbar ist
-	_launch_reason = _label("Abflugbereitschaft wird geprüft …", 13, UiTokens.AMBER)
+	# Der Grund steht im Knopf; ein langer Satz bricht um statt abgeschnitten zu werden.
+	_start.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_start.clip_text = false
+	_launch_reason = _label("Abflugbereitschaft wird geprüft …", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
 	_launch_reason.name = "LaunchReadiness"
 	content.add_child(_launch_reason)
+	# O8 Korrekturrunde 2: Schiffswahl (Kopf), Kraefte, Knoepfe und Abflug-Grund gehoeren zum Schiff: die Knoten (Namen bleiben) wandern
+	# ins Schiffsdetail; die Spalte "Flugdeck" bleibt leer und wird im Flugdeck nicht mehr angezeigt.
+	selection.reparent(_ship_detail.header_host, false)
+	_mission_name.reparent(_ship_detail.actions_host, false)
+	_mission_selector.reparent(_ship_detail.actions_host, false)
+	# Abheben (Hauptknopf), sein Grund und die Trupp-Knoepfe stehen gleich unter den Lampen, nicht erst unter dem Deck:
+	# so liegen sie im sichtbaren Teil der Spalte (Hinweispfeile zeigen auf sie) und muessen nicht erst gescrollt werden.
+	_start.reparent(_ship_detail.primary_host, false)
+	_launch_reason.reparent(_ship_detail.primary_host, false)
+	_flight_actions.reparent(_ship_detail.primary_host, false)
+	status.reparent(_ship_detail.primary_host, false)  # Kraefte-Balken ueber dem Deck
+	_ship_strip.visible = false  # die Schiffskarten ersetzt das Auswahlfeld im Kopf des Schiffsdetails (Knoten bleiben)
 	_build_reference_stage()
 
 
@@ -1396,7 +1439,11 @@ func _person_row(parent: Control, id: String, with_assign: bool) -> Dictionary:
 	var action: Button
 	if with_assign:
 		action = _button("", false)
-		action.icon = NAV_ICONS.get_icon("assign_add")
+		action.icon = UiShellIcons.get_icon("plus")
+		action.add_theme_color_override("icon_normal_color", UiTokens.TEXT_MUTED)
+		action.add_theme_color_override("icon_hover_color", UiTokens.TEXT)
+		action.add_theme_color_override("icon_disabled_color", UiTokens.TEXT_DISABLED)
+		action.tooltip_text = "Zum Trupp hinzufügen"
 		action.expand_icon = true
 		action.add_theme_constant_override("icon_max_width", 18)
 		action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1679,8 +1726,9 @@ func _update_roster(roster: Array) -> void:
 		var action: Button = item.assign
 		action.disabled = not bool(unit.get("can_assign", false))
 		var in_team: bool = String(unit.get("fireteam_id", "")) == _fireteam_id
-		action.icon = NAV_ICONS.get_icon("assign_done" if in_team else "assign_add")
-		action.tooltip_text = "Gehört schon zu diesem Trupp" if in_team else ("Diesem Trupp zuweisen" if not action.disabled else String(unit.get("status", "")))
+		# O8: Strichzeichen (plus / haken) mit Tooltip statt der alten Zeichen.
+		action.icon = UiShellIcons.get_icon("haken" if in_team else "plus")
+		action.tooltip_text = "Im Trupp" if in_team else ("Zum Trupp hinzufügen" if not action.disabled else String(unit.get("status", "")))
 	for key in _rows.keys():
 		if not live.has(key):
 			Dictionary(_rows[key]).root.queue_free()
@@ -1840,7 +1888,7 @@ func _update_team_rows(teams: Array) -> void:
 			card_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			card_box.add_theme_constant_override("separation", 2)
 			row.add_child(card_box)
-			var card_title := _label("", 15, CREAM)
+			var card_title := _label("", UiTokens.FONT_16, CREAM)
 			card_title.name = "TeamTitle"
 			card_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 			card_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1912,6 +1960,8 @@ func _update_team_rows(teams: Array) -> void:
 		if not live.has(id):
 			(_team_rows[id] as Control).queue_free()
 			_team_rows.erase(id)
+	if _team_new_row != null:
+		_team_rows_host.move_child(_team_new_row, -1)
 
 
 ## Mitgliederzeilen `TeamMember_<unit_id>` einer Trupp-Karte: je Mitglied ziehbar (Person-Zieh-Daten, Herkunft "team");
@@ -1939,13 +1989,15 @@ func _sync_team_members(host: VBoxContainer, members: Array, leader_id: String, 
 		panel.set("drag_payload", {"type": "homebase_unit_card", "unit_id": unit_id, "source_context": "team", "label": String(member.get("name", ""))})
 		panel.mouse_default_cursor_shape = Control.CURSOR_DRAG
 		panel.tooltip_text = "%s · auf die Spalte Personal ziehen, um aus dem Trupp zu lösen" % String(member.get("name", ""))
-		panel.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_3, UiTokens.LINE))
+		# O8: Mitglied ohne eigenen Rahmen in der Trupp-Karte (Flaeche SURFACE_3, Rand in gleicher Farbe): keine Leiste in der Karte.
+		var member_fill := Color(UiTokens.INK, 0.0)
+		panel.add_theme_stylebox_override("panel", _card_style(member_fill, member_fill))
 		var line := HBoxContainer.new()
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_theme_constant_override("separation", 6)
 		panel.add_child(line)
 		if unit_id == leader_id:
-			var star := _label("Leiter", 13, MUTED)
+			var star := _label("Leiter", UiTokens.FONT_14, MUTED)
 			star.autowrap_mode = TextServer.AUTOWRAP_OFF
 			star.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			line.add_child(star)
@@ -1958,7 +2010,7 @@ func _sync_team_members(host: VBoxContainer, members: Array, leader_id: String, 
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(name_label)
-		var role_label := _label(String(member.get("role", "")), 12, MUTED)
+		var role_label := _label(String(member.get("role", "")), UiTokens.FONT_14, MUTED)
 		role_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		role_label.clip_text = true
 		role_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1999,7 +2051,7 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 	_set_options(_pilot_selector, Array(craft.get("pilot_options", [])), String(craft.get("pilot_id", "")))
 	_pilot_selector.disabled = bool(craft.get("busy", false)) or craft.is_empty()
 	_pilot_status.text = "An Bord" if bool(craft.get("pilot_aboard", false)) else "Nicht an Bord"
-	_pilot_status.add_theme_color_override("font_color", UiTokens.GREEN if bool(craft.get("pilot_aboard", false)) else UiTokens.AMBER)
+	_pilot_status.add_theme_color_override("font_color", UiTokens.GREEN if bool(craft.get("pilot_aboard", false)) else UiTokens.TEXT_MUTED)
 	_set_texture(_craft_image, String(craft.get("texture_path", "")))
 	_stage_name.text = String(craft.get("name", "Heimatbasis"))
 	_craft_status.text = String(craft.get("status", "Kein Schiff verfügbar"))
@@ -2023,9 +2075,13 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 		elif not _start.disabled:
 			launch_message = "Bereit zum Abheben in den Mondorbit."
 	_launch_reason.text = launch_message
-	_launch_reason.add_theme_color_override("font_color", UiTokens.AMBER if _start.disabled else UiTokens.GREEN)
+	_launch_reason.add_theme_color_override("font_color", UiTokens.TEXT_MUTED if _start.disabled else UiTokens.GREEN)
 	_start.tooltip_text = launch_message
 	_start.text = "Abheben\nMondorbit" if space_route else "Einsatz starten"
+	# O8 K4: gesperrt zeigt der Knopf den Grund selbst als zweite Zeile (gleiche Hoehe, keine Zeile darunter).
+	if _start.disabled and not launch_message.is_empty():
+		_start.text = "Abheben\n" + launch_message
+	_launch_reason.visible = not _start.disabled
 	# A location catalogue also exists in ordinary Skirmish. Only the active
 	# orbital-route projection changes its selector and launch requirements.
 	_mission_selector.visible = not space_route
@@ -2053,8 +2109,83 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 	seat_craft["seat_team_ids"] = seat_teams
 	seat_craft["seat_units"] = seat_units
 	seat_craft["pilot_unit"] = Dictionary(roster_by_id.get(String(craft.get("pilot_id", "")), {}))
+	seat_craft["lamps"] = _flight_lamps(craft, Dictionary(snapshot.get("singleplayer", {})), not _start.disabled, launch_message)
 	_ship_detail.update_craft(seat_craft, Dictionary(inventory.get("craft:" + _craft_id, {})))
 	_update_ship_strip(Array(snapshot.get("crafts", [])))
+
+
+## Paket O8: drei Bereitschafts-Lampen des gewaehlten Schiffs, nur aus dem Schnappschuss (keine eigenen Regeln).
+## bereit (GREEN) / fehlt etwas (TEXT_MUTED) / gesperrt (RED). Amber bleibt dem Handeln (Knoepfe, Auswahl).
+## Sprit: Spritstand des Schiffs gegen die Tankgroesse. Besatzung: Pilot da und an Bord, Trupp vollstaendig an Bord.
+## Abflug: Abheben freigegeben; gesperrt, wenn das Schiff unterwegs ist oder bei vollem Tank und voller Besatzung trotzdem nichts frei ist.
+func _flight_lamps(craft: Dictionary, singleplayer: Dictionary, start_enabled: bool, launch_message: String) -> Array:
+	var lamps: Array = []
+	if craft.is_empty():
+		return lamps
+	var busy: bool = bool(craft.get("busy", false))
+	var supply: Dictionary = Dictionary(singleplayer.get("supply", {}))
+	var fuel_values: Dictionary = Dictionary(supply.get("fuel_by_craft_id", {}))
+	var capacity: float = float(supply.get("fuel_capacity", 0.0))
+	var fuel_state: String = "missing"
+	var fuel_tip: String = "Spritstand nicht gemeldet"
+	var fuel_reason: String = "unbekannt"
+	if fuel_values.has(_craft_id):
+		var fuel: float = float(fuel_values[_craft_id])
+		var amount: String = "%d / %d" % [roundi(fuel), roundi(capacity)]
+		if fuel <= 0.001:
+			fuel_state = "blocked"
+			fuel_tip = "Tank leer"
+			fuel_reason = "leer"
+		elif capacity > 0.0 and fuel < capacity - 0.001:
+			fuel_tip = "Tank nicht voll: %s" % amount
+			fuel_reason = amount
+		else:
+			fuel_state = "ready"
+			fuel_tip = "Tank voll: %s" % amount
+			fuel_reason = amount
+	lamps.append({"id": "fuel", "state": fuel_state, "reason": fuel_reason, "tip": "Sprit: " + fuel_tip})
+	var crew_state: String = "ready"
+	var crew_tip: String = "Pilot und Trupp an Bord"
+	var crew_reason: String = "Pilot an Bord"
+	var passengers: int = int(craft.get("passenger_count", 0))
+	var aboard: int = int(craft.get("aboard_count", 0))
+	if busy:
+		crew_state = "blocked"
+		crew_tip = "Schiff ist unterwegs"
+		crew_reason = "unterwegs"
+	elif String(craft.get("pilot_id", "")).is_empty():
+		crew_state = "missing"
+		crew_tip = "Pilot fehlt"
+		crew_reason = "wartet auf Pilot"
+	elif not bool(craft.get("pilot_aboard", false)):
+		crew_state = "missing"
+		crew_tip = "Pilot noch nicht an Bord"
+		crew_reason = "Pilot geht an Bord"
+	elif bool(craft.get("has_payload", false)) and aboard < passengers:
+		crew_state = "missing"
+		crew_tip = "%d von %d an Bord" % [aboard, passengers]
+		crew_reason = "%d von %d" % [aboard, passengers]
+	elif not bool(craft.get("has_payload", false)):
+		crew_tip = "Pilot an Bord, kein Trupp"
+	lamps.append({"id": "crew", "state": crew_state, "reason": crew_reason, "tip": "Besatzung: " + crew_tip})
+	var launch_state: String = "ready"
+	var launch_tip: String = launch_message
+	var launch_reason_short: String = "frei"
+	if busy:
+		launch_state = "blocked"
+		launch_tip = "Schiff ist unterwegs"
+		launch_reason_short = "unterwegs"
+	elif not start_enabled:
+		launch_state = "blocked" if fuel_state == "ready" and crew_state == "ready" else "missing"
+		if launch_state == "blocked":
+			# Der vorhandene Pruefgrund, voll (zweizeilig erlaubt, ohne Auslassung).
+			launch_reason_short = "gesperrt: " + launch_message.strip_edges()
+		elif fuel_state != "ready":
+			launch_reason_short = "wartet auf Sprit"
+		else:
+			launch_reason_short = "wartet auf Besatzung"
+	lamps.append({"id": "launch", "state": launch_state, "reason": launch_reason_short, "tip": "Abflug: " + launch_tip})
+	return lamps
 
 
 ## Pilotplatz nimmt nur Personen an, die auch im Auswahlkasten stehen (gleiche Regeln wie Befehl `pilot`); belegtes oder unterwegs befindliches Schiff nimmt nichts an.
@@ -2121,6 +2252,7 @@ func _update_ship_strip(crafts: Array) -> void:
 			card.add_child(body)
 			var picture := _portrait(Vector2(0, 88))
 			picture.name = "Picture"
+			picture.visible = false  # O8: keine Bildkachel; das Schiff steht im Schiffsdetail und auf dem Bild
 			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			body.add_child(picture)
 			var caption := _label("", 14, CREAM)
@@ -2143,7 +2275,9 @@ func _update_ship_strip(crafts: Array) -> void:
 		item.tooltip_text = "%s · %s" % [String(craft.get("name", id)), String(craft.get("status", ""))]
 		var selected: bool = id == _craft_id
 		if not item.has_meta("selected") or bool(item.get_meta("selected")) != selected:
-			item.add_theme_stylebox_override("panel", _card_style(UiTokens.SURFACE_2, UiTokens.AMBER if selected else UiTokens.LINE))
+			# O8: Schiffswahl als schlichte Liste ohne Kachel im Rahmen: das gewaehlte Schiff liegt auf SURFACE_3, die anderen ohne Flaeche.
+			var card_fill: Color = UiTokens.SURFACE_3 if selected else Color(UiTokens.INK, 0.0)
+			item.add_theme_stylebox_override("panel", _card_style(card_fill, card_fill))
 			item.set_meta("selected", selected)
 	for id in _ship_cards.keys():
 		if not live.has(id):
@@ -2321,20 +2455,21 @@ func _page_column_rects(mode: String, available: Vector2) -> Dictionary:
 	elif mode in ["base", "jobs", "map", "services"]:
 		pass
 	elif mode == "mission":
-		# Flugdeck v2, von links: Schiffsdetail, Schiffsleiste, Liste Trupps, Liste Personal (Vorschau rechts neben dem Streifen).
+		# O8 Korrekturrunde 2, von links: Schiff (Schiffsdetail mit Schiffswahl, Kraeften und Knoepfen), Liste Trupps, Liste Personal
+		# (Vorschau rechts daneben). Die Spalte "flight" ist leer und bekommt kein Rechteck mehr: ihre Knoten sind ins Schiffsdetail umgehaengt.
 		var large: bool = available.x >= 1500.0
-		var widths: Array = [400.0, 240.0, 330.0, 250.0] if large else [340.0, 200.0, 280.0, 220.0]
+		var widths: Array = [480.0, 200.0, 250.0] if large else [400.0, 200.0, 230.0]
 		var column_gap: float = 8.0
 		var total: float = 0.0
 		for width in widths:
 			total += float(width)
-		var room: float = maxf(available.x - column_gap * 3.0, 0.0)
+		var room: float = maxf(available.x - column_gap * 2.0, 0.0)
 		if total > room:
 			for index in widths.size():
 				widths[index] = float(widths[index]) * room / total
 		var cursor: float = 0.0
-		for index in 4:
-			rects[["equipment", "flight", "squad", "roster"][index]] = Rect2(cursor, 0, float(widths[index]), available.y)
+		for index in 3:
+			rects[["equipment", "squad", "roster"][index]] = Rect2(cursor, 0, float(widths[index]), available.y)
 			cursor += float(widths[index]) + column_gap
 	return rects
 
@@ -2348,6 +2483,8 @@ func _apply_column_rects(rects: Dictionary, scene_rect: Rect2, available: Vector
 	_ship_detail.get_parent().visible = flight_view
 	_slots_scroll.visible = not flight_view
 	_team_list_scroll.visible = flight_view
+	_squad_add_row.visible = not flight_view
+	_team_new_row.visible = flight_view
 	# Flugdeck: jeder Trupp ist eine Karte, Auswahlliste und Kopfzeile bleiben als Knoten, sind aber unsichtbar.
 	_team_selector.visible = not flight_view
 	_team_drag_source.visible = not flight_view
@@ -2402,6 +2539,13 @@ func _compact_rows(compact: bool) -> void:
 		var card_row: Node = (item.root as Control).get_child(0) if (item.root as Control).get_child_count() > 0 else null
 		if card_row is BoxContainer:
 			(card_row as BoxContainer).add_theme_constant_override("separation", 4 if compact else 9)
+		# O8: im Flugdeck steht der Name in einer Zeile (FONT_16, notfalls mit Auslassung; der Tooltip nennt den ganzen Namen).
+		var name_button: Button = item.focus as Button
+		if name_button != null:
+			name_button.autowrap_mode = TextServer.AUTOWRAP_OFF if compact else TextServer.AUTOWRAP_WORD
+			name_button.clip_text = compact
+			name_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
+			name_button.add_theme_font_size_override("font_size", UiTokens.FONT_16 if compact else DENSITY.card_name_font)
 
 
 func _open_base_management(section: String) -> void:
