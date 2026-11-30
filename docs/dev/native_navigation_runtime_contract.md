@@ -114,3 +114,8 @@ native Snapshot, aber **nicht** Teil der GDExtension. Regeln:
 - **Offen:** Oeffnende Aenderungen waehrend des Spiels (Tor auf) verwerfen die Tabelle und starten den schrittweisen Aufbau neu;
   bis dahin sucht die Wegsuche. Tore, die schneller als der Aufbau oeffnen, halten sie dauerhaft im Rueckfall (korrekt, langsamer).
   Messung/Abnahme: `docs/tasks/RF_P2_ERREICHBARKEIT_2026_11_30.md`, `scripts/tests/connectivity_cold_tick_probe.gd`.
+- **Nativer Snapshot bleibt an `get_revision()` gebunden (P2b):** Der Snapshot enthaelt Deckung, Sicht und Objekthoehe, die deckungsbewusste/Korridor-
+  Abfragen (Fireteam-Etappen) in die Kosten einrechnen; auch Ergebnis-Cache, `RegionalSearch` und die Ground-Revisionspruefungen haengen an derselben Revision.
+  Eine reine Deckungs-/Sichtaenderung baut ihn daher weiterhin synchron neu (Satellit: ~1,2-1,3 s, davon ~1,19 s Extraktion). Folgetask: siehe
+  `docs/tasks/RF_P2_ERREICHBARKEIT_2026_11_30.md`, Abschnitt P2b.
+

@@ -108,3 +108,60 @@ Regression (Nachher, gleicher Stand):
   inkrementelles Nachfuehren oeffnender Aenderungen als eigener Task.
 - Kein Aufbau im Ladevorgang: Vorbereitung beginnt mit dem ersten Takt der Bewegungslaufzeit. Wer sie sofort braucht, nutzt `for_registry()`.
 - Der Vorher-Lauf verwendete einen Zwischenstand der Probe (ohne die Vorbereitungsphase C2b und das Abwarten vor C4); die Fallzahlen oben sind davon unberuehrt.
+
+## P2b · Native Snapshot und Routenruecksetzung bei Deckung/Sicht (Folgeauftrag, 30.11.2026)
+
+Auftrag: pruefen, ob der native Terrain-Snapshot und `must_reset` an eine Navigationsrevision (ohne Deckung/Sicht) gebunden werden duerfen.
+**Ergebnis: nein, nicht ohne Eingriff in die Kostenberechnung. Befund dokumentiert, Code unveraendert** (Vorgabe: gehen Deckung/Sicht in Kosten ein, nicht aendern).
+
+### Was der native Snapshot extrahiert (`native_navigation.gd::_load_terrain`, je Kachel)
+`is_walkable`, **`_oracle._get_cover_score`** (Deckung), **`blocks_los_at_grid`** (Sicht), `height_level`, **`get_object_height_at_grid`**, `stand_height`
+(Rampen), `surface_cost`, Rampenrichtung und Merkmale. Daraus entstehen Kanten/Kosten (nativ gebaut) und die Felder `cover`, `blocks_los`, `object_height`
+im Kernel.
+
+### Wo Deckung/Sicht/Objekthoehe in Kosten oder Routen eingehen (Beleg)
+- Kern `native_costs.cpp:189`: bei `cover_aware` `cost + exposure_weight*exposure - cover_weight*cover[target]`; `exposure_score` nutzt `line_of_sight`
+  (`blocks_los_[id]`, `height_ + object_height_`, Z. 309–311); `clearance_penalty` (Z. 260) nutzt `blocks_los_` auch ohne `cover_aware`
+  (Korridor/Spur/Blocker-Abstand `blocker_clearance_weight`). GDScript-Gegenstueck: `terrain_pathfinder.gd` Z. 202/354/521/548/557–566/619/679–687.
+- Produktiver Einsatz: `fireteam_movement_controller.gd` Z. 1375 setzt fuer Fireteam-Etappen (move/engage/take/defend) `navigation_cover_aware: true`
+  zusammen mit Korridor/Spur; `hex_movement_command_runtime` baut die Optionen daraus (`_build_navigation_cost_options`). Fuer einfache Einzelbefehle
+  ist `navigation_cover_aware_enabled` standardmaessig `false`.
+- Folge: Der **Snapshot ist fuer alle Abfragen gemeinsam**, einzelne Abfragen lesen Deckung/Sicht/Objekthoehe tatsaechlich. Eine Ausnahme dieser Daten aus der
+  Invalidierung machte Fireteam-Routen und den Ergebnis-Cache (`_result_cache`, nach Revision) stillschweigend falsch bzw. veraltet. Gleiches gilt fuer
+  `RegionalSearch.advance` (bricht bei jeder `get_revision()`-Aenderung ab) und die Ground-/Reservierungs-Revisionspruefungen
+  (`hex_ground_runtime.gd`, `hex_checkpoint_transaction.gd`, `bottleneck_reservation_resolver.gd`, `hex_ground_admission.gd`: `terrain_revision == get_revision()`).
+  `must_reset` (`hex_movement_command_runtime.gd`) haengt daran; es allein zu lockern waere nur fuer nicht-deckungsbewusste Auftraege richtig, wuerde aber an den
+  Revisionsgleichheiten der Ground-Schicht scheitern. **Daher keine Aenderung** und keine neue "Navigationsrevision" ohne Verbraucher.
+- Einbahn der Aenderung: Die in P2 eingefuehrte `get_navigation_open_revision()` bleibt allein fuer die Erreichbarkeitstabelle richtig (Tabelle kennt nur
+  begehbar/Hoehe/Rampe, nicht Kosten).
+
+### Messung (unveraendert gegenueber P2, Stand `0beb01473`)
+Probe C4b (`connectivity_cold_tick_probe`): reine Deckungs-/Sichtaenderung auf der Satelliten-Karte, naechster erreichbarer Befehl: gesamter Tick **1189–1305 ms**
+(Lauf `…145934`: 1305 ms, Lauf `…152035`: 1189 ms), davon `terrain_extract_usec` ≈ 1193 ms (GDScript-Schleife ueber 131.072 Kacheln, vier Registry-Lesungen je Kachel),
+`terrain_edges_usec` ≈ 57 ms (nativ), `terrain_load_usec` ≈ 41 ms. Die Konnektivitaetstabelle ist an diesem Tick nicht beteiligt (Probe prueft +0 Aufbauten).
+Rechnerlast wie oben (76–97 %, fremde Godot-Laeufe).
+
+### Inkrementell/budgetiert moeglich? (kurz geprueft, nicht umgesetzt)
+- Die Extraktion (91 % der Zeit) ist eine reine, fortsetzbare Schleife ueber `get_all_tiles()`; eine Zeitscheiben-Variante (wie `terrain_connectivity.gd`) ist
+  technisch moeglich. Nicht trivial, weil (a) waehrend des Aufbaus jede Suche einen Rueckfall braucht, und der GDScript-Rueckfall ist die ~4-s-Suche,
+  (b) `RegionalSearch`-Jobs, Ergebnis-Cache, HPA-Graph-Cache und der Ground-/Reservierungspfad an derselben Revision haengen, (c) `load_terrain` den Kernel
+  atomar ersetzt (laufende Jobs werden dabei ungueltig).
+- Naeherliegende Folgeoptionen (eigener Task, mit Zustandsbesitz): 1. Deckungs-/Sicht-/Objekthoehen-Arrays je Zelle patchen (braucht neue Kernel-API
+  `update_cells`, Kanten bleiben), 2. Extraktion pro Kachel auf vorhandene Registry-Dirty-Grids stuetzen (`get_dirty_grid_positions` wird von anderen
+  Verbrauchern geleert, daher eigener Zeitstempel noetig), 3. Extraktion im Worker auf stabiler Eingabekopie.
+
+### Lesebefund Controller (nur gelesen, nichts geaendert) – synchrones `for_registry`
+- `_campaign_same_ground_component` (`mission_tactical_sandbox_controller.gd` ~Z. 14774) wird von `_campaign_unit_near_boarding_ship` (Z. 14761, Einsteigepruefung)
+  und `_campaign_level_mismatch_text_for_cells` (Z. 14795; Aufrufer Z. 14860, 39881, 40007, 40028: Einsteigen/Absetzen) aufgerufen – Spielerpfad der Oberflaeche,
+  nicht des Bewegungstick.
+- `_post_drop_reachable_position` (Z. 36040) wird in der Nachabsetz-Sicherung (Z. 35917, fuer Einheiten mit Index > 0) vor dem Erteilen der Bewegungsbefehle gerufen,
+  also **vor** dem ersten Bewegungsbefehl der Absetzung.
+- Kalter Synchronaufbau (360–520 ms) ist dort nur moeglich, wenn bis dahin keine gueltige Tabelle existiert: Die Bewegungslaufzeit baut ab ihrem ersten Tick
+  (`advance` in `tick()`, ~160–190 Takte); die Flugzeit bis zur Landung liegt vermutlich weit darueber, ist aber **nicht gemessen**. Sicher moeglich: nach
+  einer oeffnenden Aenderung (Tor auf) und bei Landung/Einsteigepruefung kurz nach Missionsstart oder in Tests ohne Bewegungstakt.
+- Empfehlung Folgepunkt (Controller-Task): `ready_table()` verwenden und bei `null` "unbekannt" behandeln (`_campaign_same_ground_component` liefert dann
+  schon `true`; `_post_drop_reachable_position` gaebe das Ziel unveraendert zurueck, was den A4-Schutz gegen blockierte Auftraege nur bis zur fertigen Tabelle aussetzt) oder
+  `advance(registry, groesseres Budget)` aufrufen. Nicht Teil von P2b.
+
+### Regression
+Kein Code seit `ed97cffa4` geaendert; die P2-Laeufe (alle gruen) gelten unveraendert fuer den Stand. Es wurden keine erneuten Godot-Laeufe gestartet.
