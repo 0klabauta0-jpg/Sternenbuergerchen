@@ -13,6 +13,8 @@ const RAMP_NONE := 255
 static var _cache_owner_id := 0
 static var _cache_revision := -1
 static var _cache = null
+## Messzaehler fuer Pruefer: Anzahl und Anlass der Neuaufbauten (kein Gameplay-Zustand).
+static var _stats := {"builds": 0, "build_msec": 0.0, "log": []}
 
 var supported := false
 var build_msec := 0.0
@@ -32,12 +34,32 @@ static func for_registry(registry):
 	var rev: int = int(registry.get_revision())
 	if _cache != null and _cache_owner_id == owner_id and _cache_revision == rev:
 		return _cache
+	var reason := "erster_aufbau"
+	if _cache != null:
+		reason = "andere_registry" if _cache_owner_id != owner_id else "revision"
 	var result = load(SELF_PATH).new()
 	result.build(registry)
+	_note_build(reason, owner_id, rev, result.build_msec)
 	_cache = result
 	_cache_owner_id = owner_id
 	_cache_revision = rev
 	return result
+
+
+static func get_stats() -> Dictionary:
+	return _stats.duplicate(true)
+
+
+static func reset_stats() -> void:
+	_stats = {"builds": 0, "build_msec": 0.0, "log": []}
+
+
+static func _note_build(reason: String, owner_id: int, rev: int, msec: float) -> void:
+	_stats["builds"] = int(_stats["builds"]) + 1
+	_stats["build_msec"] = float(_stats["build_msec"]) + msec
+	var log: Array = _stats["log"]
+	if log.size() < 64:
+		log.append({"reason": reason, "owner_id": owner_id, "revision": rev, "msec": msec})
 
 
 static func clear_cache() -> void:
