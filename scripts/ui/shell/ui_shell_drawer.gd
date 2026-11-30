@@ -37,6 +37,8 @@ const DEVICE_CLOSE: int = UiTokens.H_COMPACT
 var dock_right: bool = false
 ## Lage des schwebenden Geräts (links oben) vom Feld dieser Überlagerung aus.
 var float_origin: Vector2 = Vector2(UiTokens.SPACE_16, UiTokens.SPACE_16)
+## Esc zuerst anderswo verbrauchen (z. B. ein Fenster über dem Streifen schließen): liefert true, dann bleibt der Streifen offen.
+var escape_override: Callable = Callable()
 
 var _panel: PanelContainer
 var _title_label: Label
@@ -274,6 +276,9 @@ func _input(event: InputEvent) -> void:
 		if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
 			var menu: Node = get_tree().root.get_node_or_null("GlobalEscapeMenu")
 			if menu != null and menu.has_method("is_overlay_open") and bool(menu.call("is_overlay_open")):
+				return
+			if escape_override.is_valid() and bool(escape_override.call()):
+				get_viewport().set_input_as_handled()
 				return
 			close()
 			get_viewport().set_input_as_handled()

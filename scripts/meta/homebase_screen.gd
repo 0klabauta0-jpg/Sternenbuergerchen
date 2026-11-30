@@ -2769,7 +2769,7 @@ func _ensure_character_sheet_popup() -> void:
 	var header_label := Label.new()
 	header_label.name = "PopupHeaderLabel"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	META_UI_SKIN_SCRIPT.style_header_label(header_label, 13)
+	META_UI_SKIN_SCRIPT.style_header_label(header_label, UiTokens.FONT_26)  # O7: Ueberschrift des Charakterblatts FONT_26
 	header_row.add_child(header_label)
 
 	var close_button := Button.new()
@@ -2777,6 +2777,7 @@ func _ensure_character_sheet_popup() -> void:
 	close_button.text = "Schließen"
 	close_button.custom_minimum_size = Vector2(72.0, 32.0)
 	META_UI_SKIN_SCRIPT.style_secondary_button(close_button)
+	close_button.add_theme_font_size_override("font_size", UiTokens.FONT_14)  # O7: keine Schrift unter 14
 	if not close_button.pressed.is_connected(_on_close_sheet_button_pressed):
 		close_button.pressed.connect(_on_close_sheet_button_pressed)
 	header_row.add_child(close_button)
@@ -2828,6 +2829,13 @@ func _apply_character_popup_rect() -> void:
 	if popup == null:
 		return
 	var rect: Rect2i = get_native_r2_layout_snapshot().character_popup
+	# O7 Korrektur 2: ueber dem Streifen "Leute und Material" (Meta vom Presenter) ist das Blatt hoechstens 760 breit und mittig.
+	if bool(popup.get_meta("o7_narrow", false)) and rect.size.x > 760:
+		# Korrektur 3: so hoch wie der Inhalt, hoechstens Bildhoehe - 48, senkrecht mittig (nichts angeschnitten; laengeres Blatt scrollt).
+		var content := popup.find_child("GeneratedSheetContent", true, false) as Control
+		var view_h: float = get_viewport_rect().size.y
+		var wanted_h: float = minf(content.get_combined_minimum_size().y + 110.0 if content != null else float(rect.size.y), view_h - 48.0)
+		rect = Rect2i(Vector2i(int((get_viewport_rect().size.x - 760.0) * 0.5), int((view_h - wanted_h) * 0.5)), Vector2i(760, int(wanted_h)))
 	_apply_fixed_window_contract("CharacterSheetPopup", rect)
 	popup.set_meta("homebase_character_popup_rect", rect)
 	var inventory_scroll:=popup.find_child("CharacterInventoryScroll",true,false) as Control
@@ -6016,6 +6024,7 @@ func _update_character_sheet() -> void:
 			"show_badge_progress": true,
 			"hide_loadout_dropdowns": true,
 			"hide_identity_overview":_singleplayer_snapshot_provider.is_valid(),
+			"o7_sections": true,  # O7: feste Abschnitte statt Klappknoepfe, keine Erklaerabsaetze
 		}
 	# Respawn (R5): Die Zeile "Respawns: n von m" gibt es nur in der Kampagne. Das Kennzeichen ist das Meta, das der Kampagnenstart
 	# an dieser Ansicht setzt (campaign_start_configuration); die Singleplayer-Bruecke gibt es auch im Skirmish.

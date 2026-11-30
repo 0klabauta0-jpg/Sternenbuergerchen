@@ -60,12 +60,14 @@ func _run()->void:
  check(int(after["base:homebase"].items.get("medictool",0))==int(before["base:homebase"].items.get("medictool",0))-1,"equipping consumes one actual free item")
  check(int(after["base:homebase"].items.get("pistol",0))==int(before["base:homebase"].items.get("pistol",0))+1,"previously carried pistol returns once to free base stock")
  check(String(screen.get_personnel_inventory_view("campaign_leader").unit.loadout.weapon_1)=="medictool","equipment slot calls existing authoritative equip operation")
- check(popup.find_child("CharacterSheetDetails_vehicles",true,false)!=null and not popup.find_child("CharacterSheetDetails_vehicles",true,false).visible,"vehicle values begin folded")
+ # O7 Korrektur 2 (30.11.): Das Blatt der Heimatbasis hat keine Klappknoepfe mehr (alles offen, Fahrzeuge sichtbar) und keine
+ # Herleitungs-Baeume (Arbeitsweise, Einsatzeignung, Eignungen, Spezialisierung). Frueher: Fahrzeuge zu, vier aufklappbare Zweige.
+ check(popup.find_child("CharacterSheetDetails_vehicles",true,false)!=null and popup.find_child("CharacterSheetDetails_vehicles",true,false).visible,"O7: vehicle values are an open section")
+ var visible_toggles:=0
+ for node in popup.find_children("CharacterSheetToggle_*","Button",true,false):visible_toggles+=int((node as Button).is_visible_in_tree())
+ check(visible_toggles==0,"O7: no fold buttons in the homebase character sheet")
  for key:String in ["methods","functions","roles","specialty"]:
-  var toggle:Button=popup.find_child("CharacterSheetToggle_"+key,true,false)
-  var branch:Control=popup.find_child("CharacterSheetDetails_"+key,true,false)
-  check(toggle!=null and branch!=null,"derived tree has "+key+" branch")
-  if toggle!=null:toggle.pressed.emit();check(branch.visible,"tree branch expands independently")
+  check(popup.find_child("CharacterSheetToggle_"+key,true,false)==null,"O7: derivation tree "+key+" is not part of the homebase sheet")
  var resolver=load("res://scripts/meta/npc_rank_badge_resolver.gd")
  var hover:String=resolver.format_badge_tooltip({"label":"Pilot","score":0.6,"reason":"Piloteneignung: bester Fahrzeugwert 0.70, Wahrnehmung 0.60, Disziplin 0.55 und Meldequalität 0.50."})
  check(hover.contains("\nWahrnehmung") and hover.contains("\nDisziplin") and hover.contains("\nMeldequalität"),"badge hover lists real factor names and values vertically")

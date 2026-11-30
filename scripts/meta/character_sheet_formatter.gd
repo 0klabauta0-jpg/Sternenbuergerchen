@@ -850,6 +850,11 @@ static func _format_recovery_state(recovery_state: Dictionary) -> String:
 	if recovery_state.is_empty():
 		return "Keine"
 	var state: String = String(recovery_state.get("state", recovery_state.get("status", "recovering"))).strip_edges()
+	# Paket O7: Kampagnen-Verwundung traegt Stufe und Restzeit in Sekunden; Satz wie in der Truppzusammenstellung.
+	if state == "wounded" and recovery_state.has("seconds_remaining"):
+		var wounded_text: String = PERSONNEL_RECOVERY_RUNTIME_SCRIPT.describe({"availability_status": "wounded", "recovery_state": recovery_state})
+		if not wounded_text.is_empty():
+			return wounded_text + " min"
 	var turns_remaining: int = int(recovery_state.get("turns_remaining", recovery_state.get("days_remaining", -1)))
 	if turns_remaining >= 0:
 		return "%s | %d verbleibend" % [COPY.text(_optional_text(state, "recovering")), turns_remaining]
