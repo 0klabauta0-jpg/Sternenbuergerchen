@@ -1,0 +1,408 @@
+extends SceneTree
+## Kopflos: Pakete O5c und O9 (Sternkarte). Echte Sternkarte als Vollbild (Elternknoten = Fenster) mit Stub-Befehlsweg.
+## Prueft: Rahmen vorhanden (Kopfzeile, Leiste, Schublade), Leiste gleich wie in der Basis (Baustein, Masse, geteilter Zustand),
+## offene Schublade verschluckt keinen Kartenklick daneben, Ortsschilder mit Gueterzeichen, Kurslinie waechst und Ring nach
+## Zielwahl (reduziert sofort), Filter wirken, keine Schriftzeichen-Marker, Knoepfe so breit wie ihr Text, nichts ragt bei 1280
+## heraus, wanderndes Schiff gleitet nach, Zoom gleitet, OM-Karte mit Ortsnamen oben und Schiffskarten links,
+## eingebettete Karte ohne Rahmen.
+const SCREEN = preload("res://scripts/ui/star_map_screen.gd")
+const GRID = preload("res://scripts/core/strategic_hex_grid.gd")
+const RAIL = preload("res://scripts/ui/shell/ui_shell_rail.gd")
+const ICONS = preload("res://scripts/ui/shell/ui_shell_icons.gd")
+const GLYPHS: Array[String] = ["◆", "◈", "⌂", "◇", "＋", "▸", "▾", "★", "●", "○", "•", "✕"]
+var passed := 0
+var failed := 0
+var definition: Dictionary = {}
+var state: Dictionary = {}
+var calls: Array = []
+var view: Control
+var canvas: Control
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _check(value: bool, label: String) -> void:
+	if value: passed += 1
+	else: failed += 1
+	print(("PASS " if value else "FAIL ") + label)
+
+
+func _frames(count: int = 3) -> void:
+	for i in count: await process_frame
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds, true, false, true).timeout
+	await process_frame
+
+
+func _snapshot() -> Dictionary:
+	return state.duplicate(true)
+
+
+func _command(operation: String, payload: Dictionary = {}) -> Dictionary:
+	calls.append({"operation": operation, "payload": payload.duplicate(true)})
+	return {"ok": true}
+
+
+func _area(craft_id: String) -> Dictionary:
+	var area_id := "orbit_approach:planet"
+	return {"ok": true, "space_area_id": area_id, "actors": [{"craft_id": craft_id, "flight": {"craft_id": craft_id, "coordinate_frame": "local", "space_area_id": area_id, "motion_mode": "tactical", "position_plane": Vector2(256, 100), "heading_rad": 0.0}}]}
+
+
+func _build_state(phase: String, orbit_id: String, selected: String) -> Dictionary:
+	var marker: Dictionary = definition.orbits[orbit_id].markers[0]
+	var position: Vector2 = GRID.normalized(GRID.cell_from_record(marker))
+	var names := {"satellite_crash": "Aschental", "trade_outpost": "Kestrel", "fortified_outpost": "Bastion Silex", "relay_ridge": "Relaisgrat"}
+	var locations := {}
+	var availability := {}
+	for id in names:
+		locations[id] = {"name": names[id]}
+		if id == "relay_ridge": locations[id]["region_position"] = [0.42578125, 0.1875]
+		availability[id] = {"ok": true}
+	var jobs := {"satellite_recovery": {"title": "Satellitendaten bergen", "location_id": "satellite_crash", "status": "accepted", "reward": {"credits": 150}}}
+	return {"mode": "campaign", "crafts": [{"craft_id": "ship", "display_name": "Dropship 1"}], "space_wings": {"wings": {}},
+		"supply": {"credits": 500, "fuel_by_craft_id": {"ship": 60.0}, "fuel_capacity": 100.0},
+		"campaign": {"selected_location_id": selected, "selected_job_id": "satellite_recovery", "locations": locations, "location_availability": availability, "jobs": jobs,
+			"job_availability": {"satellite_recovery": {"visible": true}}},
+		"space_travel": {"phase": phase, "craft_id": "ship", "orbit_id": orbit_id, "orbit_marker_id": "orbit_1", "position": [position.x, position.y],
+			"system_version": 2, "bodies": definition.bodies, "orbits": definition.orbits, "location_orbits": definition.location_orbits,
+			"target_orbit_id": "", "origin_position": [position.x, position.y], "progress": 0.0, "duration_seconds": 3.0,
+			"orbit_transit_automatic": true, "orbit_transit_available": true,
+			"fuel_reachability": {"satellite_crash": {"ok": true, "route_ok": true}, "trade_outpost": {"ok": true, "route_ok": true},
+				"fortified_outpost": {"ok": false, "message": "Zu wenig Treibstoff"}, "relay_ridge": {"ok": true, "route_ok": false, "needed_total": 80, "available": 60}}}}
+
+
+func _mouse(point: Vector2, index: MouseButton, pressed: bool, double_click: bool = false) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = point
+	event.global_position = point
+	event.button_index = index
+	event.pressed = pressed
+	event.double_click = double_click
+	event.button_mask = (1 << (int(index) - 1)) if pressed else 0
+	root.push_input(event, true)
+
+
+func _move(point: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	event.global_position = point
+	root.push_input(event, true)
+
+
+func _click(point: Vector2) -> void:
+	_move(point)
+	_mouse(point, MOUSE_BUTTON_LEFT, true)
+	_mouse(point, MOUSE_BUTTON_LEFT, false)
+
+
+func _marker_point(orbit_id: String) -> Vector2:
+	var cell := GRID.cell_from_record(definition.orbits[orbit_id].markers[0])
+	return canvas.get_global_rect().position + canvas.map_to_screen(GRID.normalized(cell))
+
+
+func _pending() -> Dictionary:
+	return Dictionary(Dictionary(view.call("get_course_snapshot")).get("pending", {}))
+
+
+func _open(test_state: Dictionary, with_area: bool = false) -> void:
+	state = test_state
+	calls.clear()
+	view = SCREEN.new()
+	root.add_child(view)
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if with_area: view.configure(_snapshot, _command, _area)
+	else: view.configure(_snapshot, _command)
+	await _frames(4)
+	canvas = view.find_child("SystemMap", true, false)
+	canvas.call("reset_camera")
+	await _frames(2)
+
+
+func _close() -> void:
+	view.queue_free()
+	await process_frame
+
+
+func _run() -> void:
+	root.size = Vector2i(1280, 720)
+	root.content_scale_size = Vector2i(1280, 720)
+	definition = JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/star_system.json"))
+	UiMotion.set_reduced(false)
+	await _frame_checks()
+	await _drawer_click_checks()
+	await _label_checks()
+	await _course_checks()
+	await _filter_checks()
+	await _glyph_and_width_checks()
+	await _ship_and_zoom_checks()
+	await _orbit_checks()
+	await _embedded_checks()
+	UiMotion.set_reduced(false)
+	print("STAR_MAP_O9 passed=%d failed=%d" % [passed, failed])
+	quit(1 if failed else 0)
+
+
+# ---------------------------------------------------------------- Rahmen und Leiste
+func _frame_checks() -> void:
+	await _open(_build_state("orbit", "moon_orbit", "satellite_crash"))
+	var header: Control = view.find_child("ShellHeader", true, false)
+	var rail: Control = view.find_child("NavigationColumn", true, false)
+	var drawer: Control = view.find_child("ShellDrawer", true, false)
+	_check(bool(view.call("is_framed")) and header != null and rail != null and drawer != null, "O5c: Vollbild-Sternkarte hat Kopfzeile, Leiste und Schublade")
+	_check(header != null and header.is_visible_in_tree() and absf(header.size.y - 32.0) <= 1.0, "Kopfzeile sichtbar, 32 hoch (%.1f)" % (header.size.y if header != null else -1.0))
+	_check(String(header.call("path_text")).ends_with("Sternkarte"), "Kopfzeile: Pfad endet auf Sternkarte (%s)" % String(header.call("path_text")))
+	_check(String(header.call("stat_text", "credits")).contains("500"), "Kopfzeile zeigt die Credits (%s)" % String(header.call("stat_text", "credits")))
+	_check(rail.get_script() == RAIL, "Leiste ist derselbe Baustein wie in der Basis (UiShellRail)")
+	var basis_rail: Control = RAIL.new()
+	root.add_child(basis_rail)
+	basis_rail.call("add_entry", "base", ICONS.get_icon("base"), "Basis")
+	await _frames(2)
+	_check(int(rail.call("current_width")) == int(basis_rail.call("current_width")), "Leiste gleich breit wie eine Basis-Leiste (%d / %d)" % [int(rail.call("current_width")), int(basis_rail.call("current_width"))])
+	var star_entry: Button = rail.call("entry_button", "base")
+	var basis_entry: Button = basis_rail.call("entry_button", "base")
+	_check(absf(star_entry.size.y - basis_entry.size.y) <= 1.0, "Eintraege gleich hoch (%.1f / %.1f)" % [star_entry.size.y, basis_entry.size.y])
+	var was_collapsed := bool(rail.call("is_collapsed"))
+	rail.call("toggle_collapsed")
+	var fresh: Control = RAIL.new()
+	root.add_child(fresh)
+	await _frames(2)
+	_check(bool(fresh.call("is_collapsed")) == (not was_collapsed) and int(rail.call("current_width")) == int(fresh.call("current_width")), "Einklappen gilt geteilt: neue Basis-Leiste uebernimmt den Zustand der Sternkarte")
+	rail.call("set_collapsed", was_collapsed)
+	fresh.queue_free()
+	basis_rail.queue_free()
+	_check(String(rail.call("active_id")) == "map", "Leiste: Sternkarte ist aktiv (%s)" % String(rail.call("active_id")))
+	var mission_row: Control = (rail.call("entry_button", "mission") as Control).get_parent()
+	var squad_row: Control = (rail.call("entry_button", "squad") as Control).get_parent()
+	_check(not mission_row.visible and squad_row.visible, "Im Orbit: Leiste zeigt Trupp statt Flugdeck")
+	(rail.call("entry_button", "squad") as Button).pressed.emit()
+	await _frames(2)
+	_check(calls.size() > 0 and String(calls[-1].operation) == "space_open_operations", "Leiste Trupp: alter Befehlsweg space_open_operations (%s)" % str(calls.back() if not calls.is_empty() else {}))
+	(rail.call("entry_button", "base") as Button).pressed.emit()
+	await _frames(2)
+	_check(String(calls[-1].operation) == "open_location_view" and String(calls[-1].payload.get("location_id", "")) == "homebase", "Leiste Basis: open_location_view homebase")
+	var old_title: Node = view.find_child("CloseStarMap", true, false)
+	_check(old_title != null and not (old_title as Control).is_visible_in_tree(), "Alter Kopf-Knopf CloseStarMap bleibt als Knoten, ist im Rahmen unsichtbar")
+	await _close()
+
+
+# ---------------------------------------------------------------- Schublade verschluckt keinen Kartenklick
+func _drawer_click_checks() -> void:
+	await _open(_build_state("orbit", "moon_orbit", "satellite_crash"))
+	var rail: Control = view.find_child("NavigationColumn", true, false)
+	var drawer: Control = view.find_child("ShellDrawer", true, false)
+	(rail.call("entry_button", "fuel") as Button).pressed.emit()
+	await _wait(0.3)
+	_check(String(drawer.call("current_id")) == "fuel", "Leiste Reichweite oeffnet die Schublade (%s)" % String(drawer.call("current_id")))
+	var fuel: Control = view.find_child("FuelReachability", true, false)
+	_check(fuel != null and fuel.is_visible_in_tree() and drawer.is_ancestor_of(fuel), "Treibstoff-Tafel steht in der Schublade")
+	_check(String(rail.call("active_id")) == "fuel", "Leiste markiert Reichweite als aktiv")
+	var panel: Control = drawer.call("active_panel")
+	var panel_rect: Rect2 = panel.get_global_rect()
+	var target := ""
+	for orbit_id in ["planet_orbit", "glut_1a_orbit", "glut_1b_orbit", "polisa_orbit"]:
+		var point := _marker_point(orbit_id)
+		if not panel_rect.has_point(point) and canvas.get_global_rect().has_point(point):
+			target = orbit_id
+			break
+	_check(not target.is_empty(), "Ein Orbitmarker liegt neben der offenen Schublade")
+	if not target.is_empty():
+		_click(_marker_point(target))
+		await _frames(2)
+		_check(String(_pending().get("orbit_id", "")) == target, "Klick neben der offenen Schublade erreicht die Karte (Ziel %s vorgemerkt: %s)" % [target, str(_pending())])
+	view.call("_discard_preview")
+	await _frames(1)
+	var inside := panel_rect.position + Vector2(panel_rect.size.x * 0.5, panel_rect.size.y - 20.0)
+	_click(inside)
+	await _frames(2)
+	_check(_pending().is_empty(), "Klick in die Schublade geht nicht an die Karte darunter")
+	(rail.call("entry_button", "fuel") as Button).pressed.emit()
+	await _wait(0.3)
+	_check(String(drawer.call("current_id")).is_empty() and fuel.get_parent() != null and not drawer.is_ancestor_of(fuel), "Zweiter Klick schliesst die Schublade, Tafel ist zurueck im Zielfeld")
+	await _close()
+
+
+# ---------------------------------------------------------------- Ortsschilder
+func _label_checks() -> void:
+	await _open(_build_state("grounded", "moon_orbit", "satellite_crash"))
+	var labels: Dictionary = canvas.call("get_location_labels")
+	var crash: Dictionary = labels.get("satellite_crash", {})
+	_check(bool(crash.get("visible", false)), "Uebersicht: gewaehlter Ort mit Auftrag traegt sein Schild")
+	_check(Array(crash.get("goods", [])).has("gut_erz") and Array(crash.get("goods", [])).has("gut_bergung"), "Aschental: Gueterzeichen Erz und Bergung aus location_resources (%s)" % str(crash.get("goods", [])))
+	var trade_goods: Array = Array(Dictionary(labels.get("trade_outpost", {})).get("goods", []))
+	_check(trade_goods.has("gut_waren") and trade_goods.has("gut_erz"), "Kestrel: Handelsware und Erz (%s)" % str(trade_goods))
+	var all_icons := true
+	for id in ["gut_erz", "gut_bergung", "gut_waffen", "gut_schiffsteile", "gut_waren", "orbit", "treibstoff", "jobs", "base"]:
+		if ICONS.get_icon(id) == null: all_icons = false
+	_check(all_icons, "Alle Zeichen der Sternkarte laden (Strichzeichen 24x24)")
+	var rect: Rect2 = crash.get("rect", Rect2())
+	_check(rect.size.x >= 2.0 * 16.0 + 40.0 and rect.size.y >= 24.0, "Schild hat Platz fuer zwei Zeichen und den Namen (%s)" % str(rect.size))
+	_check(SCREEN.goods_for("fortified_outpost").is_empty(), "Ort ohne Daten bekommt keine erfundenen Gueter")
+	await _close()
+
+
+# ---------------------------------------------------------------- Kurslinie und Reichweitenring
+func _course_checks() -> void:
+	await _open(_build_state("orbit", "moon_orbit", "satellite_crash"))
+	_check(not bool(Dictionary(view.call("get_reach_ring")).get("visible", true)), "Ohne Ziel kein Reichweitenring")
+	_click(_marker_point("planet_orbit"))
+	await process_frame
+	var reveal := float(canvas.call("get_preview_reveal"))
+	_check(not _pending().is_empty() and reveal < 1.0, "Kurslinie beginnt zu wachsen (%.2f)" % reveal)
+	await _wait(0.45)
+	_check(is_equal_approx(float(canvas.call("get_preview_reveal")), 1.0), "Kurslinie steht nach T_300 ganz")
+	view.call("refresh")
+	await _frames(2)
+	_check(is_equal_approx(float(canvas.call("get_preview_reveal")), 1.0), "Auffrischen mit demselben Ziel setzt die Linie nicht neu an")
+	var ring: Dictionary = view.call("get_reach_ring")
+	_check(bool(ring.get("visible", false)) and float(ring.get("radius", 0.0)) > 0.0, "Nach Zielwahl: Reichweitenring sichtbar (%s)" % str(ring))
+	view.call("_discard_preview")
+	await _frames(2)
+	_check(not bool(Dictionary(view.call("get_reach_ring")).get("visible", true)), "Ziel verworfen: Ring weg")
+	UiMotion.set_reduced(true)
+	_click(_marker_point("glut_1a_orbit"))
+	await process_frame
+	_check(is_equal_approx(float(canvas.call("get_preview_reveal")), 1.0), "Bewegungen reduziert: Kurslinie sofort ganz")
+	UiMotion.set_reduced(false)
+	await _close()
+
+
+# ---------------------------------------------------------------- Filter
+func _filter_checks() -> void:
+	await _open(_build_state("orbit", "moon_orbit", "satellite_crash"))
+	var row: Control = view.find_child("MapFilters", true, false)
+	_check(row != null and row.is_visible_in_tree() and row.get_child_count() == 3, "Drei Filterknoepfe ueber der Karte")
+	view.call("set_map_filter", "trade", true)
+	await _frames(2)
+	_check(bool(canvas.call("location_matches_filters", "trade_outpost")) and not bool(canvas.call("location_matches_filters", "satellite_crash")), "Filter Handel: Kestrel passt, Aschental nicht")
+	var labels: Dictionary = canvas.call("get_location_labels")
+	_check(bool(Dictionary(labels.get("trade_outpost", {})).get("visible", false)) and not bool(Dictionary(labels.get("satellite_crash", {})).get("visible", true)), "Filter Handel: nur passende Orte tragen ein Schild")
+	view.call("set_map_filter", "trade", false)
+	view.call("set_map_filter", "jobs", true)
+	await _frames(2)
+	_check(bool(canvas.call("location_matches_filters", "satellite_crash")) and not bool(canvas.call("location_matches_filters", "fortified_outpost")), "Filter Auftraege: Ort mit Auftrag passt")
+	view.call("set_map_filter", "jobs", false)
+	view.call("set_map_filter", "reach", true)
+	await _frames(2)
+	_check(not bool(canvas.call("location_matches_filters", "fortified_outpost")) and not bool(canvas.call("location_matches_filters", "relay_ridge")) and bool(canvas.call("location_matches_filters", "trade_outpost")), "Filter Erreichbar: nur Orte mit gedecktem Hinweg")
+	_check(bool(Dictionary(view.call("get_reach_ring")).get("visible", false)), "Filter Erreichbar zeigt den Ring")
+	_check((view.find_child("MapFilter_reach", true, false) as Button).button_pressed, "Filterknopf zeigt seinen Zustand")
+	view.call("set_map_filter", "reach", false)
+	await _frames(2)
+	_check(Array(canvas.call("get_filters")).is_empty(), "Alle Filter aus")
+	await _close()
+
+
+# ---------------------------------------------------------------- Schriftzeichen, Knopfbreiten, 1280
+func _glyph_and_width_checks() -> void:
+	await _open(_build_state("orbit", "moon_orbit", "satellite_crash"))
+	_click(_marker_point("planet_orbit"))
+	await _wait(0.4)
+	var glyph_hits: Array = []
+	var narrow: Array = []
+	var outside: Array = []
+	var bounds := Rect2(Vector2.ZERO, Vector2(1280, 720)).grow(1.0)
+	for node in view.find_children("*", "Control", true, false):
+		var control := node as Control
+		if not control.is_visible_in_tree(): continue
+		var text := ""
+		if control is Button: text = (control as Button).text
+		elif control is Label: text = (control as Label).text
+		for glyph in GLYPHS:
+			if text.contains(glyph): glyph_hits.append(String(control.name) + ":" + text.left(20))
+		if control is Button and not text.is_empty() and not (control as Button).clip_text:
+			var button := control as Button
+			var font: Font = button.get_theme_font("font")
+			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+			if button.size.x + 1.0 < width: narrow.append("%s %.0f<%.0f" % [button.name, button.size.x, width])
+		if (control is Button or control is Label) and not canvas.is_ancestor_of(control) and not bounds.encloses(control.get_global_rect()):
+			outside.append("%s %s" % [control.name, str(control.get_global_rect())])
+	_check(glyph_hits.is_empty(), "Keine Schriftzeichen als Zeichen/Marker (%s)" % str(glyph_hits))
+	var site_texts := true
+	for node in canvas.find_children("PlanetSite_*", "Button", true, false):
+		if not (node as Button).text.is_empty(): site_texts = false
+	_check(site_texts, "Ortsmarker-Knoepfe tragen keinen Text mehr (Marker werden gezeichnet)")
+	_check(narrow.is_empty(), "Knoepfe mindestens so breit wie ihr Text (%s)" % str(narrow))
+	_check(outside.is_empty(), "Bei 1280 x 720 ragt nichts aus dem Bild (%s)" % str(outside))
+	await _close()
+
+
+# ---------------------------------------------------------------- Wanderndes Schiff, Zoom
+func _ship_and_zoom_checks() -> void:
+	var travel_state := _build_state("quantum", "moon_orbit", "satellite_crash")
+	await _open(travel_state)
+	var start: Vector2 = GRID.pair(state.space_travel.position)
+	var moved := start + Vector2(0.02, 0.0)
+	state.space_travel.position = [moved.x, moved.y]
+	view.call("refresh")
+	await process_frame
+	var shown: Vector2 = canvas.call("ship_display_point", "ship", moved)
+	_check(shown.distance_to(moved) > 0.0005, "Wanderndes Schiff: Marke gleitet zur neuen Position (noch %.4f entfernt)" % shown.distance_to(moved))
+	await _wait(0.8)
+	shown = canvas.call("ship_display_point", "ship", moved)
+	_check(shown.distance_to(moved) < 0.0005, "Wanderndes Schiff: Marke erreicht die gemeldete Position (%.5f)" % shown.distance_to(moved))
+	var far := moved + Vector2(0.2, 0.0)
+	state.space_travel.position = [far.x, far.y]
+	view.call("refresh")
+	await process_frame
+	_check(Vector2(canvas.call("ship_display_point", "ship", far)).distance_to(far) < 0.0005, "Grosser Sprung: Marke springt sofort")
+	await _close()
+	await _open(_build_state("orbit", "moon_orbit", "satellite_crash"))
+	var zoom_before := float(canvas.call("get_camera_snapshot").zoom)
+	canvas.call("zoom_to_body", "planet")
+	await process_frame
+	_check(bool(canvas.call("is_camera_gliding")), "Zoom System -> Planet gleitet")
+	await _wait(0.45)
+	var middle: Vector2 = canvas.call("map_to_screen", GRID.pair(definition.bodies.planet.position))
+	_check(float(canvas.call("get_camera_snapshot").zoom) > zoom_before * 1.5 and middle.distance_to(canvas.size * 0.5) <= 6.0, "Nach dem Gleiten: hineingezoomt, Planet in der Mitte")
+	canvas.call("reset_camera")
+	UiMotion.set_reduced(true)
+	canvas.call("zoom_to_body", "planet")
+	_check(not bool(canvas.call("is_camera_gliding")) and float(canvas.call("get_camera_snapshot").zoom) > zoom_before * 1.5, "Reduziert: Zoom sofort am Ziel")
+	UiMotion.set_reduced(false)
+	await _close()
+
+
+# ---------------------------------------------------------------- OM-Karte
+func _orbit_checks() -> void:
+	var orbit_state := _build_state("orbit", "moon_orbit", "satellite_crash")
+	await _open(orbit_state, true)
+	view.set("_orbit_craft_id", "ship")
+	view.call("_refresh_orbit_projection")
+	var rail: Control = view.find_child("NavigationColumn", true, false)
+	var orbit_entry: Button = rail.call("entry_button", "orbit")
+	view.call("refresh")
+	await _frames(2)
+	_check(not orbit_entry.disabled, "Leiste OM-Karte frei, wenn ein lokaler Orbitbereich da ist")
+	orbit_entry.pressed.emit()
+	await _wait(0.3)
+	_check(bool(view.get("_orbit_visible")), "Leiste OM-Karte oeffnet die Orbit-Ansicht")
+	var header: Control = view.find_child("ShellHeader", true, false)
+	_check(String(header.call("path_text")).ends_with("Orbit"), "Kopfzeile: oben der Name des OM (%s)" % String(header.call("path_text")))
+	_check(String(rail.call("active_id")) == "orbit", "Leiste markiert OM-Karte")
+	var card: Control = view.find_child("ShipCard_ship", true, false)
+	var column: Control = view.find_child("OrbitShipColumn", true, false)
+	_check(column != null and column.is_visible_in_tree() and card != null and card.is_visible_in_tree() and column.is_ancestor_of(card), "OM-Karte: links Schiffe als Karten (aufgeklappt)")
+	_check(not view.find_child("MapFilters", true, false).is_visible_in_tree(), "OM-Karte: Filter nur auf der Sternkarte")
+	(rail.call("entry_button", "map") as Button).pressed.emit()
+	await _frames(2)
+	_check(not bool(view.get("_orbit_visible")) and String(rail.call("active_id")) == "map", "Leiste Sternkarte fuehrt zurueck zur Systemansicht")
+	await _close()
+
+
+# ---------------------------------------------------------------- Eingebettet (RegionMap)
+func _embedded_checks() -> void:
+	state = _build_state("grounded", "moon_orbit", "satellite_crash")
+	var host := PanelContainer.new()
+	root.add_child(host)
+	host.size = Vector2(900, 600)
+	var embedded: Control = SCREEN.new()
+	host.add_child(embedded)
+	embedded.configure(_snapshot, _command)
+	await _frames(3)
+	_check(not bool(embedded.call("is_framed")) and embedded.find_child("NavigationColumn", true, false) == null, "Eingebettete Karte bleibt ohne Rahmen")
+	host.queue_free()
+	await process_frame

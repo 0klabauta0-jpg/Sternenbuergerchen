@@ -249,6 +249,8 @@ func _run() -> void:
 	_mouse(planet_point, MOUSE_BUTTON_LEFT, true, true)
 	_mouse(planet_point, MOUSE_BUTTON_LEFT, false)
 	await _frames(3)
+	# Paket O9: der Zoom gleitet ueber T_300 (0,3 s) zum Koerper; erst danach steht die Endansicht.
+	await create_timer(0.4, true, false, true).timeout
 	var zoom_after: float = float(canvas.call("get_camera_snapshot").zoom)
 	var middle: Vector2 = canvas.call("map_to_screen", GRID.pair(definition.bodies.planet.position))
 	_check(zoom_after > zoom_before * 1.5, "Doppelklick auf Koerper zoomt hinein (%.2f -> %.2f)" % [zoom_before, zoom_after])

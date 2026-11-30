@@ -55,8 +55,26 @@ const MIN_LOCATION_DIAMETER_PX := 20.0
 ## Mindestabstand zweier Ortsmarker (Mittelpunkt zu Mittelpunkt); naeher beieinander liegende Marker ruecken auseinander.
 const SITE_MIN_SEPARATION_PX := 22.0
 const HOME_LABEL := "Heimatbasis"
-const HOME_FONT_SIZE := 12
+const HOME_FONT_SIZE := UiTokens.FONT_14
 var _home_marker_draws := 0
+## Paket O9: Strichzeichen (Gueter, Auftrag, Orbit) statt Schriftzeichen; Farben ueber modulate.
+const ICONS = preload("res://scripts/ui/shell/ui_shell_icons.gd")
+## Kamera gleitet beim Zoom System -> Planet (Doppelklick) und bei "Gesamtansicht" (T_300, reduziert sofort).
+var _camera_tween: Tween
+## Kurslinie "zeichnet sich": Anteil 0..1 der sichtbaren Vorschau-Strecke (vom Schiff zum Ziel).
+var _preview_reveal := 1.0
+var _reveal_tween: Tween
+## Reichweitenring in Kartenkoordinaten (Mitte, Radius); Radius 0 = kein Ring. Werte liefert die Sternkarte aus fuel_reachability.
+var _reach_center := Vector2.ZERO
+var _reach_radius := 0.0
+## Aktive Kartenfilter (Kennungen); ein Ort passt, wenn er alle Kennungen in seinen "tags" traegt.
+var _filters: Array = []
+## Wanderndes Schiff: angezeigte Kartenposition je Schiff, folgt der gemeldeten Position weich (kein eigenes Simulieren).
+var _ship_display: Dictionary = {}
+const SHIP_FOLLOW_RATE := 10.0
+const SHIP_SNAP_DISTANCE := 0.06
+const PLATE_HEIGHT := 24.0
+const GOODS_ICON_SIZE := 16.0
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(maxf(custom_minimum_size.x, 350), 250)
@@ -68,9 +86,10 @@ func _ready() -> void:
 	_recenter = Button.new()
 	_recenter.name = "RecenterMap"
 	_recenter.text = "Gesamtansicht"
-	_recenter.custom_minimum_size = Vector2(124, 30)
-	_recenter.add_theme_font_size_override("font_size", 12)
-	_recenter.pressed.connect(reset_camera)
+	_recenter.custom_minimum_size = Vector2(124, UiTokens.H_COMPACT)
+	_recenter.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+	UiShellStyle.style_button(_recenter)
+	_recenter.pressed.connect(func() -> void: _glide_camera(1.0, Vector2(0.5, 0.5)))
 	_recenter.gui_input.connect(_child_gui_input.bind(_recenter))
 	add_child(_recenter)
 	resized.connect(_layout_buttons)
@@ -101,6 +120,7 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 		set_process(true)
 	_travel = travel.duplicate(true)
 	_snapshot_applied = true
+	_sync_ship_display()
 	var previous_version := _catalog_version
 	_catalog_version = int(travel.get("system_version",travel.get("version",_catalog_version)))
 	var bodies: Dictionary = travel.get("bodies", _bodies)
@@ -178,7 +198,7 @@ func _sync_body_labels() -> void:
 		var label := Label.new()
 		label.name = String(names.get(id,id.validate_node_name())) + "Caption"
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_font_size_override("font_size",15)
+		label.add_theme_font_size_override("font_size",UiTokens.FONT_16)
 		label.add_theme_color_override("font_color",UiTokens.TEXT_MUTED)
 		label.add_theme_color_override("font_outline_color", UiTokens.INK)
 		label.add_theme_constant_override("outline_size", 4)
@@ -213,6 +233,7 @@ func screen_to_hex(point: Vector2) -> Vector2i:
 func zoom_at(cursor: Vector2, requested_zoom: float) -> void:
 	if not is_finite(requested_zoom) or requested_zoom <= 0:
 		return
+	_stop_camera_glide()
 	var fixed_point := screen_to_map(cursor)
 	_camera_zoom = clampf(requested_zoom, MIN_ZOOM, MAX_ZOOM)
 	_camera_pan += cursor - map_to_screen(fixed_point)
@@ -220,6 +241,7 @@ func zoom_at(cursor: Vector2, requested_zoom: float) -> void:
 
 func pan_by(movement: Vector2) -> void:
 	if is_finite(movement.x) and is_finite(movement.y):
+		_stop_camera_glide()
 		_camera_pan += movement
 		_layout_buttons()
 
@@ -230,27 +252,55 @@ func focus_body(body_id: String) -> void:
 	_camera_pan = (Vector2(0.5, 0.5) - GRID.pair(body.position)) * _screen_scale()
 	_layout_buttons()
 
-## Zoomt auf den Koerper (Doppelklick): Zoomstufe setzen, dann den Koerper in die Bildmitte.
-func zoom_to_body(body_id: String, requested_zoom: float = FOCUS_ZOOM) -> void:
+## Zoomt auf den Koerper (Doppelklick): Zoomstufe setzen, dann den Koerper in die Bildmitte. Paket O9: die Kamera gleitet dorthin
+## (T_300, hinein CUBIC/EASE_OUT); mit "Bewegungen reduzieren" oder animated = false sofort.
+func zoom_to_body(body_id: String, requested_zoom: float = FOCUS_ZOOM, animated: bool = true) -> void:
 	if not _bodies.has(body_id): return
-	_camera_zoom = clampf(maxf(requested_zoom, _camera_zoom), MIN_ZOOM, MAX_ZOOM)
-	focus_body(body_id)
+	var target_zoom := clampf(maxf(requested_zoom, _camera_zoom), MIN_ZOOM, MAX_ZOOM)
+	_glide_camera(target_zoom, GRID.pair(_bodies[body_id].position), animated)
 
 ## Zoomt auf einen Ort: Orte auf einem Koerper zoomen auf diesen Koerper, die uebrigen auf ihren Kartenpunkt.
-func zoom_to_location(location_id: String, requested_zoom: float = FOCUS_ZOOM) -> void:
+func zoom_to_location(location_id: String, requested_zoom: float = FOCUS_ZOOM, animated: bool = true) -> void:
 	var body: Dictionary = _body_for_location(location_id)
 	if not body.is_empty():
-		zoom_to_body(String(body.id), requested_zoom)
+		zoom_to_body(String(body.id), requested_zoom, animated)
 		return
 	var point := location_map_point(location_id)
 	if point == Vector2.ZERO: return
-	_camera_zoom = clampf(maxf(requested_zoom, _camera_zoom), MIN_ZOOM, MAX_ZOOM)
+	_glide_camera(clampf(maxf(requested_zoom, _camera_zoom), MIN_ZOOM, MAX_ZOOM), point, animated)
+
+## Kamera auf Zoom und Kartenmitte (Kartenkoordinaten 0..1) fuehren; Zoom logarithmisch, Mitte linear.
+func _glide_camera(target_zoom: float, target_center: Vector2, animated: bool = true) -> void:
+	_stop_camera_glide()
 	_initial_camera_framed = true
-	_camera_pan = (Vector2(0.5, 0.5) - point) * _screen_scale()
+	if not animated or UiMotion.is_reduced() or not is_inside_tree() or size.x < 1.0:
+		_apply_camera(target_zoom, target_center)
+		return
+	var from_zoom := _camera_zoom
+	var from_center := screen_to_map(size * 0.5)
+	_camera_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_camera_tween.tween_method(func(t: float) -> void:
+		_apply_camera(exp(lerpf(log(from_zoom), log(target_zoom), t)), from_center.lerp(target_center, t)), 0.0, 1.0, UiTokens.T_300)
+
+func _apply_camera(zoom: float, center: Vector2) -> void:
+	_camera_zoom = clampf(zoom, MIN_ZOOM, MAX_ZOOM)
+	_camera_pan = (Vector2(0.5, 0.5) - center) * _screen_scale()
 	_layout_buttons()
 
+func _stop_camera_glide() -> void:
+	if _camera_tween != null and _camera_tween.is_valid():
+		_camera_tween.kill()
+	_camera_tween = null
+
+## Laeuft gerade ein Kameragleiten? (Pruefer)
+func is_camera_gliding() -> bool:
+	return _camera_tween != null and _camera_tween.is_valid() and _camera_tween.is_running()
+
 ## Kurs-Vorschau (vor dem Start): Linie vom Schiff zum vorgemerkten Ziel, beides in Kartenkoordinaten (0..1).
+## Paket O9: Ein NEUES Ziel laesst die Linie vom Schiff zum Ziel wachsen (T_300, reduziert sofort ganz); dasselbe Ziel bei jedem
+## Auffrischen (10 Hz) setzt die Bewegung nicht neu an.
 func set_preview_course(origin: Vector2, destination: Vector2) -> void:
+	var same := not _preview_points.is_empty() and _preview_target.is_equal_approx(destination) and _preview_points[0].distance_to(origin) < 0.0005
 	var control := GRID.route_control(origin, destination)
 	var points := PackedVector2Array()
 	for index in range(65):
@@ -258,13 +308,58 @@ func set_preview_course(origin: Vector2, destination: Vector2) -> void:
 	_preview_points = points
 	_preview_target = destination
 	_preview_cells = GRID.route(origin, control, destination).size()
+	if not same: _start_reveal()
 	queue_redraw()
+
+func _start_reveal() -> void:
+	if _reveal_tween != null and _reveal_tween.is_valid(): _reveal_tween.kill()
+	_reveal_tween = null
+	if UiMotion.is_reduced() or not is_inside_tree():
+		_preview_reveal = 1.0
+		return
+	_preview_reveal = 0.0
+	_reveal_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_reveal_tween.tween_method(func(t: float) -> void:
+		_preview_reveal = t
+		queue_redraw(), 0.0, 1.0, UiTokens.T_300)
+
+## Sichtbarer Anteil der Kurslinie (0..1).
+func get_preview_reveal() -> float:
+	return _preview_reveal
 
 func clear_preview_course() -> void:
 	if _preview_points.is_empty(): return
 	_preview_points = PackedVector2Array()
 	_preview_cells = 0
 	queue_redraw()
+
+## Reichweitenring: Mitte in Kartenkoordinaten, Radius in Ebenen-Einheiten (wie die Bahnen; Radius <= 0 = kein Ring). Nur Anzeige, die Sternkarte rechnet ihn aus
+## fuel_reachability.
+func set_reach_ring(center: Vector2, radius: float) -> void:
+	if center.is_equal_approx(_reach_center) and is_equal_approx(radius, _reach_radius): return
+	_reach_center = center
+	_reach_radius = maxf(radius, 0.0)
+	queue_redraw()
+
+func get_reach_ring() -> Dictionary:
+	return {"center": _reach_center, "radius": _reach_radius, "visible": _reach_radius > 0.0}
+
+## Kartenfilter setzen (Kennungen wie "jobs", "trade", "reach"); Orte ohne passende tags werden gedaempft und ohne Schild gezeigt.
+func set_filters(ids: Array) -> void:
+	if ids == _filters: return
+	_filters = ids.duplicate()
+	_layout_buttons()
+
+func get_filters() -> Array:
+	return _filters.duplicate()
+
+## Passt der Ort zu allen aktiven Filtern?
+func location_matches_filters(id: String) -> bool:
+	if _filters.is_empty(): return true
+	var tags: Array = Array(Dictionary(_locations.get(id, {})).get("tags", []))
+	for filter_id in _filters:
+		if not tags.has(filter_id): return false
+	return true
 
 func get_preview_course() -> PackedVector2Array:
 	return _preview_points
@@ -280,6 +375,7 @@ func body_at(point: Vector2) -> String:
 	return ""
 
 func reset_camera() -> void:
+	_stop_camera_glide()
 	_initial_camera_framed = true
 	_camera_zoom = 1.0
 	_camera_pan = Vector2.ZERO
@@ -394,15 +490,42 @@ func get_ship_marks() -> Array:
 		else:
 			var position: Variant = route.get("position", [])
 			if not position is Array or position.size() != 2: continue
-			point = map_to_screen(GRID.pair(position))
+			point = map_to_screen(ship_display_point(key, GRID.pair(position)))
 		var slot := int(slots.get(slot_key, 0))
 		slots[slot_key] = slot + 1
 		var center := point + offset + Vector2(0.0, 16.0 * slot)
 		var text := String(_ship_names.get(key, key))
 		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
 		marks.append({"craft_id": key, "name": text, "point": center, "at_site": at_site,
-			"rect": Rect2(center + Vector2(8.0, -9.0), Vector2(text_size.x + 10.0, 18.0))})
+			"rect": Rect2(center + Vector2(8.0, -10.0), Vector2(text_size.x + 10.0, 20.0))})
 	return marks
+
+## Ziele der wandernden Schiffsmarken: craft_id -> gemeldete Kartenposition (nur Schiffe unterwegs).
+func _route_targets() -> Dictionary:
+	var targets := {}
+	var routes: Dictionary = _travel.get("routes", {String(_travel.get("craft_id", "")): _travel})
+	for id in routes:
+		var route: Dictionary = routes[id]
+		if String(id).is_empty() or String(route.get("phase", "grounded")) in ["grounded", "surface"]: continue
+		var position: Variant = route.get("position", [])
+		if position is Array and position.size() == 2: targets[String(id)] = GRID.pair(position)
+	return targets
+
+## Neue Meldung: Marken springen bei neuem Schiff, grossem Sprung oder reduzierter Bewegung, sonst gleiten sie in _process nach.
+func _sync_ship_display() -> void:
+	var targets := _route_targets()
+	for id in _ship_display.keys():
+		if not targets.has(id): _ship_display.erase(id)
+	for id in targets:
+		var target: Vector2 = targets[id]
+		if not _ship_display.has(id) or Vector2(_ship_display[id]).distance_to(target) > SHIP_SNAP_DISTANCE or UiMotion.is_reduced():
+			_ship_display[id] = target
+		elif not Vector2(_ship_display[id]).is_equal_approx(target):
+			set_process(true)
+
+## Angezeigte Kartenposition eines Schiffs (folgt der gemeldeten Position); ohne Eintrag die gemeldete Position selbst.
+func ship_display_point(craft_id: String, reported: Vector2) -> Vector2:
+	return Vector2(_ship_display.get(craft_id, reported))
 
 func _draw_ship_marks() -> void:
 	for mark: Dictionary in get_ship_marks():
@@ -413,7 +536,7 @@ func _draw_ship_marks() -> void:
 		var rect: Rect2 = mark.rect
 		draw_rect(rect, Color(UiTokens.MAP_SPACE_BG,0.85), true)
 		draw_rect(rect, color, false, 1.0)
-		draw_string(ThemeDB.fallback_font, rect.position + Vector2(5.0, 13.0), String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
+		draw_string(ThemeDB.fallback_font, rect.position + Vector2(5.0, 15.0), String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
 
 
 func orbit_marker_at(point: Vector2) -> Dictionary:
@@ -617,6 +740,7 @@ func _draw() -> void:
 	for factor in [2.6, 2.1, 1.65, 1.3]:
 		draw_circle(sun_center, sun_radius * factor, Color(0.99, 0.48, 0.1, 0.036), true, -1, true)
 	_draw_route()
+	_draw_reach_ring()
 	_draw_preview_course()
 	_draw_warp_effect()
 	_draw_cutlass_exhaust()
@@ -628,7 +752,7 @@ func _draw() -> void:
 		if String(id).is_empty() or String(route.get("phase", "grounded")) in ["grounded", "surface"]: continue
 		var position: Variant = route.get("position", [])
 		if not position is Array or position.size() != 2 or _pixels_per_unit() * 0.84 >= 10.0: continue
-		var point := map_to_screen(GRID.pair(position))
+		var point := map_to_screen(ship_display_point(String(id), GRID.pair(position)))
 		# Screen-space locator supplements the unchanged, correctly scaled ship.
 		var direction := (Vector2.from_angle(float(route.get("heading", 0.0))) * Vector2(1.0, WORLD.TILT)).normalized()
 		var side := direction.orthogonal()
@@ -637,22 +761,31 @@ func _draw() -> void:
 	if not _selected_ship_id.is_empty() and routes.has(_selected_ship_id):
 		var route: Dictionary = routes[_selected_ship_id]
 		if String(route.get("phase", "grounded")) not in ["grounded", "surface"] and route.get("position") is Array and route.position.size() == 2:
-			draw_arc(map_to_screen(GRID.pair(route.position)), 12.0, 0.0, TAU, 24, UiTokens.AMBER, 2.0, true)
+			draw_arc(map_to_screen(ship_display_point(_selected_ship_id, GRID.pair(route.position))), 12.0, 0.0, TAU, 24, UiTokens.AMBER, 2.0, true)
 	if not _body_labels.has("sun_orbit"):
-		draw_string(ThemeDB.fallback_font, sun_center + Vector2(sun_radius + 7, -3), DISPLAY.body_name("sun", _bodies.sun), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEXT)
+		draw_string(ThemeDB.fallback_font, sun_center + Vector2(sun_radius + 7, -3), DISPLAY.body_name("sun", _bodies.sun), HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEXT)
 	for id in _location_buttons:
 		var body: Dictionary = _body_for_location(id)
-		if body.is_empty():
-			continue
-		var hex: PackedVector2Array = _location_marker_polygon(body)
 		var selected: bool = _locations[id].get("selected", false)
 		var far_site: bool = bool(_locations[id].get("course_target", false))
-		draw_colored_polygon(hex, Color(0.67, 0.5, 0.18, 0.38) if far_site else Color(0.12, 0.57, 0.67, 0.42))
-		_outline(hex, UiTokens.TEXT if selected else (UiTokens.AMBER if far_site else UiTokens.TEAL))
+		var dim := 1.0 if location_matches_filters(String(id)) else 0.3
+		var point := Vector2.ZERO
+		if body.is_empty():
+			# Ort ohne Koerperflaeche: Ring mit Punkt (statt des alten Schriftzeichens).
+			point = _location_anchor(String(id))
+			var ring := UiTokens.AMBER if selected or far_site else UiTokens.TEAL
+			draw_circle(point, 6.0, Color(UiTokens.SURFACE_1, 0.9 * dim), true, -1.0, true)
+			draw_arc(point, 6.0, 0.0, TAU, 24, Color(ring, dim), 1.6, true)
+			draw_circle(point, 2.2, Color(UiTokens.TEXT if selected else ring, dim), true, -1.0, true)
+		else:
+			var hex: PackedVector2Array = _location_marker_polygon(body)
+			point = _hex_center(hex)
+			draw_colored_polygon(hex, Color(UiTokens.AMBER, 0.38 * dim) if far_site else Color(UiTokens.TEAL, 0.42 * dim))
+			_outline(hex, Color(UiTokens.TEXT if selected else (UiTokens.AMBER if far_site else UiTokens.TEAL), dim))
 		if bool(_locations[id].get("accepted_job", false)):
-			var point := _hex_center(hex)
-			draw_line(point + Vector2(0, -5), point + Vector2(0, -20), UiTokens.AMBER, 2.0)
-			draw_string(ThemeDB.fallback_font, point + Vector2(-5, -22), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UiTokens.AMBER)
+			# Angenommener Auftrag: Strich mit Auftragszeichen (Strichzeichen "jobs") ueber dem Ort.
+			draw_line(point + Vector2(0, -5), point + Vector2(0, -10), UiTokens.AMBER, 2.0)
+			_draw_icon("jobs", Rect2(point + Vector2(-8, -26), Vector2(16, 16)), Color(UiTokens.AMBER, dim))
 	_draw_location_labels()
 	_draw_home_marker()
 	_draw_ship_marks()
@@ -662,7 +795,7 @@ func _draw() -> void:
 		draw_rect(box, UiTokens.TEAL, false, 1.0)
 
 
-const LABEL_FONT_SIZE := 12
+const LABEL_FONT_SIZE := UiTokens.FONT_14
 
 ## Anzeigename eines Ortes (aus dem Anzeige-Katalog, vom Aufrufer im Orts-Snapshot mitgegeben). Nie nur ein Buchstabe.
 func _location_label_text(id: String) -> String:
@@ -678,8 +811,19 @@ func _location_anchor(id: String) -> Vector2:
 	if _site_centers.has(id): return _site_centers[id]
 	return map_to_screen(location_map_point(id))
 
-## Namensschilder der Orte (id -> {text, rect, visible}) im Leinwandraum. Ab LABEL_ZOOM sichtbar; die Heimatbasis hat ihr eigenes Schild.
-## Das Schild steht rechts vom Marker; liegen zwei Schilder uebereinander, rutscht das spaetere nach unten.
+## Ortsschild auch in der Uebersicht (unter LABEL_ZOOM): gewaehlter Ort, Ort mit angenommenem Auftrag und bei aktivem Filter die
+## passenden Orte (sonst stapeln sich die vielen Orte um einen Planeten). Ab LABEL_ZOOM tragen alle (passenden) Orte ihr Schild.
+func _label_in_overview(id: String) -> bool:
+	var data: Dictionary = _locations.get(id, {})
+	return bool(data.get("selected", false)) or bool(data.get("accepted_job", false)) or not _filters.is_empty()
+
+## Gueterzeichen eines Ortes (Kennungen aus UiShellIcons, z. B. gut_erz); kommen von der Sternkarte im Orts-Snapshot ("goods").
+func location_goods(id: String) -> Array:
+	return Array(Dictionary(_locations.get(id, {})).get("goods", []))
+
+## Namensschilder der Orte (id -> {text, rect, visible, goods, anchor}) im Leinwandraum. Paket O9: Schild mit Gueterzeichen links
+## vom Namen und einer Fuehrungslinie zum Marker. Sichtbar ab LABEL_ZOOM oder nach _label_in_overview; Orte, die nicht zum Filter
+## passen, haben kein Schild. Die Heimatbasis hat ihr eigenes Schild. Liegen zwei Schilder uebereinander, rutscht das spaetere nach unten.
 func get_location_labels() -> Dictionary:
 	var result := {}
 	if _world == null: return result
@@ -689,10 +833,12 @@ func get_location_labels() -> Dictionary:
 	for id in ids:
 		if String(id) == "homebase": continue
 		var text := _location_label_text(String(id))
+		var goods: Array = location_goods(String(id))
 		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
-		var plate := Vector2(text_size.x + 10.0, 18.0)
+		var icons_width := (GOODS_ICON_SIZE + 2.0) * goods.size() + (4.0 if not goods.is_empty() else 0.0)
+		var plate := Vector2(text_size.x + 16.0 + icons_width, PLATE_HEIGHT)
 		var anchor := _location_anchor(String(id))
-		var rect := Rect2(anchor + Vector2(MIN_LOCATION_DIAMETER_PX * 0.5 + 4.0, -plate.y * 0.5), plate)
+		var rect := Rect2(anchor + Vector2(MIN_LOCATION_DIAMETER_PX * 0.5 + 10.0, -plate.y * 0.5), plate)
 		for guard in range(8):
 			var clash := false
 			for other in placed:
@@ -700,8 +846,9 @@ func get_location_labels() -> Dictionary:
 					clash = true
 					rect.position.y = other.end.y + 2.0
 			if not clash: break
-		placed.append(rect)
-		result[String(id)] = {"text": text, "rect": rect, "visible": _camera_zoom >= LABEL_ZOOM}
+		var shown := (_camera_zoom >= LABEL_ZOOM or _label_in_overview(String(id))) and location_matches_filters(String(id))
+		if shown: placed.append(rect)
+		result[String(id)] = {"text": text, "rect": rect, "visible": shown, "goods": goods, "anchor": anchor}
 	return result
 
 
@@ -711,24 +858,77 @@ func _draw_location_labels() -> void:
 		var entry: Dictionary = labels[id]
 		if not bool(entry.visible): continue
 		var rect: Rect2 = entry.rect
-		draw_rect(rect, Color(UiTokens.MAP_SPACE_BG,0.82), true)
-		var far_site: bool = bool(Dictionary(_locations.get(id, {})).get("course_target", false))
-		draw_rect(rect, UiTokens.AMBER if far_site else UiTokens.TEAL, false, 1.0)
-		draw_string(ThemeDB.fallback_font, rect.position + Vector2(5.0, 13.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT if far_site else UiTokens.TEXT)
+		var data: Dictionary = _locations.get(id, {})
+		var far_site: bool = bool(data.get("course_target", false))
+		var edge := UiTokens.AMBER if far_site or bool(data.get("selected", false)) else UiTokens.LINE
+		# Fuehrungslinie vom Marker zur Schildkante.
+		var anchor: Vector2 = entry.anchor
+		draw_line(anchor + Vector2(7.0, 0.0), Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5), Color(edge, 0.9), 1.0, true)
+		draw_rect(rect, Color(UiTokens.SURFACE_1, 0.92), true)
+		draw_rect(rect, edge, false, 1.0)
+		var x := rect.position.x + 8.0
+		for good in Array(entry.goods):
+			_draw_icon(String(good), Rect2(Vector2(x, rect.position.y + (rect.size.y - GOODS_ICON_SIZE) * 0.5), Vector2.ONE * GOODS_ICON_SIZE), UiTokens.TEXT_MUTED)
+			x += GOODS_ICON_SIZE + 2.0
+		if not Array(entry.goods).is_empty(): x += 4.0
+		draw_string(ThemeDB.fallback_font, Vector2(x, rect.position.y + 17.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
 
 
+## Strichzeichen aus UiShellIcons in Farbe color zeichnen (fehlt die Datei, wird nichts gezeichnet).
+func _draw_icon(icon_id: String, rect: Rect2, color: Color) -> void:
+	var texture: Texture2D = ICONS.get_icon(icon_id)
+	if texture != null: draw_texture_rect(texture, rect, false, color)
+
+
+## Kurslinie (gestrichelt, amber) vom Schiff zum Ziel; waechst mit _preview_reveal. Pfeil und Zielring erst, wenn sie ganz steht.
 func _draw_preview_course() -> void:
 	if _preview_points.size() < 2: return
 	var line := PackedVector2Array()
-	for point in _preview_points: line.append(map_to_screen(point))
+	var shown := clampi(int(ceil(_preview_reveal * float(_preview_points.size() - 1))), 1, _preview_points.size() - 1)
+	for index in range(shown + 1): line.append(map_to_screen(_preview_points[index]))
 	var gold := UiTokens.AMBER
-	draw_polyline(line, Color(gold, 0.85), 2.0, true)
+	_draw_dashed(line, gold, 2.0, 9.0, 6.0)
+	if shown < _preview_points.size() - 1: return
 	var end := line[line.size() - 1]
 	draw_arc(end, 13.0, 0.0, TAU, 28, gold, 2.0, true)
-	var back := line[line.size() - 4]
+	var back := line[maxi(line.size() - 4, 0)]
 	var tangent := (end - back).normalized()
 	var side := tangent.orthogonal()
 	draw_colored_polygon(PackedVector2Array([end + tangent * 6.0, end - tangent * 8.0 + side * 6.0, end - tangent * 8.0 - side * 6.0]), gold)
+
+
+## Gestrichelte Linie entlang eines Polygonzugs (Strich dash, Luecke gap, in Pixeln).
+func _draw_dashed(line: PackedVector2Array, color: Color, width: float, dash: float, gap: float) -> void:
+	var drawing := true
+	var left := dash
+	for index in range(line.size() - 1):
+		var a := line[index]
+		var b := line[index + 1]
+		var length := a.distance_to(b)
+		var done := 0.0
+		while done < length - 0.001:
+			var step := minf(left, length - done)
+			var p := a.lerp(b, done / length)
+			var q := a.lerp(b, (done + step) / length)
+			if drawing: draw_line(p, q, color, width, true)
+			done += step
+			left -= step
+			if left <= 0.001:
+				drawing = not drawing
+				left = dash if drawing else gap
+
+
+## Reichweitenring: gestrichelter TEAL-Kreis um das Schiff, waechst mit der Kurslinie; beschriftet mit "Reichweite".
+func _draw_reach_ring() -> void:
+	if _reach_radius <= 0.0: return
+	var grow := lerpf(0.85, 1.0, _preview_reveal)
+	var points := PackedVector2Array()
+	for index in range(97):
+		var angle := TAU * float(index) / 96.0
+		points.append(map_to_screen(_reach_center + Vector2.from_angle(angle) * _reach_radius * grow / GRID.EXTENT))
+	_draw_dashed(points, Color(UiTokens.TEAL, 0.7), 1.5, 6.0, 6.0)
+	var top := points[72]
+	draw_string(ThemeDB.fallback_font, top + Vector2(6.0, -6.0), "Reichweite", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEAL)
 
 
 ## Rechteck des Auftragsmarkers ("!" mit Strich ueber dem Ort), im Leinwandraum. Leer, wenn der Ort keinen angenommenen Auftrag hat.
@@ -754,7 +954,7 @@ func get_home_marker_rect() -> Rect2:
 	for point in polygon:
 		radius = maxf(radius, point.distance_to(center))
 	var text_size := ThemeDB.fallback_font.get_string_size(HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE)
-	var plate := Vector2(26.0 + text_size.x + 8.0, 22.0)
+	var plate := Vector2(26.0 + text_size.x + 8.0, 24.0)
 	var gap := radius + 8.0
 	var candidates: Array[Rect2] = [
 		Rect2(center + Vector2(-gap - plate.x, -plate.y * 0.5), plate),
@@ -784,12 +984,9 @@ func _draw_home_marker() -> void:
 	var gold := UiTokens.AMBER
 	draw_rect(rect, Color(UiTokens.MAP_SPACE_BG,0.9), true)
 	draw_rect(rect, gold, false, 1.5)
-	var origin := rect.position + Vector2(5.0, 2.0)
-	# Haus: Dach (Dreieck), Wand, Tuer.
-	draw_colored_polygon(PackedVector2Array([origin + Vector2(9, 1), origin + Vector2(0, 9), origin + Vector2(18, 9)]), gold)
-	draw_rect(Rect2(origin + Vector2(3, 9), Vector2(12, 9)), UiTokens.TEXT, true)
-	draw_rect(Rect2(origin + Vector2(7, 12), Vector2(4, 6)), UiTokens.SURFACE_1, true)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(26.0, 15.0), HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE, UiTokens.TEXT)
+	# Heimat-Zeichen: Strichzeichen "base" (wie in der Leiste).
+	_draw_icon("base", Rect2(rect.position + Vector2(5.0, (rect.size.y - 18.0) * 0.5), Vector2(18, 18)), gold)
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(26.0, 17.0), HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE, UiTokens.TEXT)
 
 
 func _draw_orbit_markers() -> void:
@@ -803,7 +1000,9 @@ func _draw_orbit_markers() -> void:
 		draw_colored_polygon(polygon, UiTokens.SURFACE_1)
 		_outline(polygon, color)
 		var center := map_to_screen(GRID.normalized(cell))
-		draw_string(ThemeDB.fallback_font, center + Vector2(-8, 3), "OM", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, color)
+		# Orbitmarker: Strichzeichen "orbit" statt der Kleinschrift "OM".
+		var icon := clampf(_pixels_per_unit() * GRID.HEX.DEFAULT_RADIUS * 1.3, 10.0, 18.0)
+		_draw_icon("orbit", Rect2(center - Vector2.ONE * icon * 0.5, Vector2.ONE * icon), color)
 
 
 func _orbit_marker_polygon(cell: Vector2i) -> PackedVector2Array:
@@ -824,8 +1023,20 @@ func _location_marker_polygon(body: Dictionary) -> PackedVector2Array:
 
 func _process(delta: float) -> void:
 	_warp_afterglow = maxf(0.0, _warp_afterglow - delta)
+	var moving := false
+	var targets := _route_targets()
+	var weight := 1.0 - exp(-SHIP_FOLLOW_RATE * delta)
+	for id in _ship_display.keys():
+		if not targets.has(id): continue
+		var now: Vector2 = _ship_display[id]
+		var target: Vector2 = targets[id]
+		if now.distance_to(target) < 0.00002:
+			_ship_display[id] = target
+			continue
+		_ship_display[id] = now.lerp(target, weight)
+		moving = true
 	queue_redraw()
-	if _warp_afterglow == 0.0:
+	if _warp_afterglow == 0.0 and not moving:
 		set_process(false)
 
 
@@ -956,7 +1167,8 @@ func set_location_snapshot(locations: Dictionary) -> void:
 			add_child(created); _location_buttons[id]=created
 		var data: Dictionary=locations[id]
 		var button: Button=_location_buttons[id]
-		button.text="◆" if bool(data.get("selected",false)) else ("◈" if String(id)=="satellite_crash" else "⌂")
+		# Paket O9: keine Schriftzeichen als Marker; die Leinwand zeichnet Marker und Schild selbst.
+		button.text=""
 		button.disabled=not bool(data.get("available",false))
 		button.tooltip_text=String(data.get("name",id))+"\n"+(COURSE_SITE_HINT if bool(data.get("course_target",false)) else String(data.get("reason","Ort auswaehlen")))
 	_layout_location_buttons()
@@ -1036,6 +1248,6 @@ func _layout_location_buttons() -> void:
 		button.size = Vector2.ONE * extent
 		button.position = (_site_centers[id] if _site_centers.has(id) else map_to_screen(location_map_point(id))) - button.size * 0.5
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE if button.disabled else Control.MOUSE_FILTER_STOP
-		button.text = "" if is_surface else "◇"
+		button.text = ""
 	if _recenter != null:
 		move_child(_recenter, get_child_count() - 1)

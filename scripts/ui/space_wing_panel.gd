@@ -98,7 +98,7 @@ func _build() -> void:
 	_cards.name = "WingCards"
 	_body.add_child(_cards)
 	# Ablageflaeche "Neue Schiffsgruppe": ein Schiff hierher ziehen legt eine eigene Gruppe an.
-	var new_zone := _zone("WingNewZone", "＋ Neue Schiffsgruppe: Schiff hierher ziehen", NEW_WING)
+	var new_zone := _zone("WingNewZone", "Neue Schiffsgruppe: Schiff hierher ziehen", NEW_WING)
 	_body.add_child(new_zone)
 	# Ablageflaeche "Ohne Gruppe": zeigt Schiffe ohne Gruppe; ein Schiff hierher ziehen nimmt es aus seiner Gruppe.
 	var free_zone := _zone("WingFreeZone", "Ohne Gruppe (hierher ziehen: aus der Gruppe nehmen)", FREE_SHIPS)
@@ -154,7 +154,7 @@ func _zone(node_name: String, title: String, target: String) -> PanelContainer:
 	caption.text = title
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	caption.add_theme_font_size_override("font_size", 12)
+	caption.add_theme_font_size_override("font_size", UiTokens.FONT_14)
 	box.add_child(caption)
 	_make_drop_target(zone, target)
 	_make_drop_target(box, target)

@@ -48,6 +48,8 @@ const BACKGROUND_PLANET_EDGE := "top"
 ## Deckwert des Bildes (1 = unverdunkelt); der Rest wird von der dunklen Grundfarbe gedeckt.
 const BACKGROUND_OPACITY := 0.55
 const MAP_PLANE_SIZE := Vector2(512.0, 221.7025033689)
+## Anzeigenamen der Schiffe (craft_id -> Name), von der Sternkarte gesetzt; ohne Eintrag steht die Kennung an der Marke.
+var ship_names: Dictionary = {}
 var _background_texture: Texture2D
 var _background_tried := false
 
@@ -273,11 +275,11 @@ func _draw_static() -> void:
 	var planet_radius := 90.0 * _scale()
 	var has_background := get_background_texture() != null
 	if not has_background: _static_layer.draw_circle(upper_center - Vector2(0, planet_radius + 3.0), planet_radius, Color(body_color, 0.45))
-	_static_layer.draw_string(ThemeDB.fallback_font, upper_center + Vector2(-30, -8), "Planet", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEXT_MUTED)
+	_static_layer.draw_string(ThemeDB.fallback_font, upper_center + Vector2(-30, -8), "Planet", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEXT_MUTED)
 	var lower_left := hex_to_screen(GRID.from_offset(Vector2i(0, 255)))
 	var lower_right := hex_to_screen(GRID.from_offset(Vector2i(511, 255)))
 	_static_layer.draw_line(lower_left, lower_right, UiTokens.MAP_ORBIT_LINE, 2.0, true)
-	_static_layer.draw_string(ThemeDB.fallback_font, (lower_left + lower_right) * 0.5 + Vector2(-60, 17), "Weltraum / System", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEAL)
+	_static_layer.draw_string(ThemeDB.fallback_font, (lower_left + lower_right) * 0.5 + Vector2(-60, 17), "Weltraum / System", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEAL)
 	var grid := get_visible_grid_projection()
 	var bounds: Rect2i = grid.offset_bounds
 	for y in range(bounds.position.y,bounds.end.y,grid.stride):
@@ -301,7 +303,7 @@ func _draw_static() -> void:
 			_outline(corners,Color(0.57,0.89,0.93,0.35),_static_layer)
 		else: _static_layer.draw_circle(center,0.8,Color(0.57,0.89,0.93,0.55))
 	var zone_label := hex_to_screen(GRID.from_offset(Vector2i(24, LAYOUT.ZONE_DEPTH + 2)))
-	_static_layer.draw_string(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTokens.TEAL)
+	_static_layer.draw_string(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEAL)
 
 	_draw_station_target()
 
@@ -316,13 +318,13 @@ func _draw_station_target() -> void:
 	_static_layer.draw_colored_polygon(station,Color(0.12,0.25,0.30,0.92))
 	_outline(station,UiTokens.TEAL,_static_layer)
 	var anchor := plane_to_screen(_dock_projection.anchor_plane)
-	_static_layer.draw_string(ThemeDB.fallback_font,anchor+Vector2(-18,4),"Polisa",HORIZONTAL_ALIGNMENT_LEFT,-1,13,UiTokens.TEXT_MUTED)
+	_static_layer.draw_string(ThemeDB.fallback_font,anchor+Vector2(-18,4),"Polisa",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.TEXT_MUTED)
 	var gate := _screen_polygon(_dock_projection.gate_polygon_plane)
 	_static_layer.draw_colored_polygon(gate,Color(UiTokens.AMBER,0.2))
 	_outline(gate,UiTokens.AMBER,_static_layer)
 	var gate_center := hex_to_screen(_dock_projection.gate_axial)
 	_static_layer.draw_circle(gate_center,maxf(2.0,_scale()*0.15),UiTokens.AMBER)
-	_static_layer.draw_string(ThemeDB.fallback_font,gate_center+Vector2(8,4),"Andocktor",HORIZONTAL_ALIGNMENT_LEFT,-1,11,UiTokens.AMBER)
+	_static_layer.draw_string(ThemeDB.fallback_font,gate_center+Vector2(8,4),"Andocktor",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.AMBER)
 
 func _draw() -> void:
 	if _layout.is_empty(): return
@@ -353,7 +355,7 @@ func _draw() -> void:
 				draw_arc(point,maxf(length_px*0.6,8.0),0.0,TAU,24,Color(color,0.8 if selected else 0.35),2.0 if selected else 1.0,true)
 				drawn_sprite = true
 		if not drawn_sprite: draw_colored_polygon(PackedVector2Array([point+forward*radius,point-forward*radius*0.65+side*radius*0.65,point-forward*radius*0.3,point-forward*radius*0.65-side*radius*0.65]),color)
-		draw_string(ThemeDB.fallback_font,point+Vector2(10,-10),id,HORIZONTAL_ALIGNMENT_LEFT,-1,12,UiTokens.TEXT_MUTED)
+		draw_string(ThemeDB.fallback_font,point+Vector2(10,-10),String(ship_names.get(id,id)),HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_14,UiTokens.TEXT_MUTED)
 	var course := get_course_line()
 	if course.size() == 2:
 		draw_dashed_line(course[0],course[1],UiTokens.AMBER,2.0,8.0,true)
