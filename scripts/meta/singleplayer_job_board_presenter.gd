@@ -62,6 +62,8 @@ var _dossier: VBoxContainer
 var _accepted_marker: Label
 var _campaign_heading: Label
 var _card_corners: Control = null
+const DEVICE_BUTTON_MIN_W: float = 120.0
+var _scroll_gap: Control
 var _facts_row: HBoxContainer
 var _fact_values: Dictionary = {}
 const CARD_WIDTH := 230
@@ -99,6 +101,12 @@ func configure(screen: Control) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	layout.add_child(scroll)
 	_scroll = scroll
+	_scroll_gap = Control.new()
+	_scroll_gap.name = "DeviceScrollGap"
+	_scroll_gap.custom_minimum_size = Vector2(0, UiTokens.SPACE_8)
+	_scroll_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll_gap.visible = false
+	layout.add_child(_scroll_gap)
 	_device = PanelContainer.new()
 	_device.name = "MobileDevice"
 	_device.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -376,10 +384,15 @@ func set_device_mode(enabled: bool) -> void:
 		_content.move_child(_campaign_heading, 0)
 		_body.add_child(_detail_card)
 	# Knoepfe in die Karte (unter die Angaben, in eigener Breite linksbuendig) bzw. zurueck unter das Fenster (gleich breit).
+	# Wichtig: Mit Kuerzen (Auslassungspunkte) oder clip_text zaehlt Godot den Text NICHT zur Mindestbreite – im Geraet daher
+	# ohne Kuerzen, damit die Breite = Text + Innenabstand ist (mindestens 120).
 	for action: Button in [_accept, _show_map, _abandon]:
 		action.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if enabled else Control.SIZE_EXPAND_FILL
 		action.clip_text = not enabled
-		action.custom_minimum_size.x = 0.0
+		action.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if enabled else TextServer.OVERRUN_TRIM_ELLIPSIS
+		action.custom_minimum_size.x = DEVICE_BUTTON_MIN_W if enabled else 0.0
+	# Unten etwas Abstand unter der scrollenden Liste, damit ein angeschnittener Eintrag nicht am Geraeterand klebt.
+	_scroll_gap.visible = enabled
 	_footer_slot.get_parent().remove_child(_footer_slot)
 	if enabled:
 		_dossier.add_child(_footer_slot)

@@ -47,6 +47,35 @@ func _click_at(point: Vector2) -> void:
 		await process_frame
 
 
+## Jeder sichtbare Knopf unter `host` hat Text (eigenen oder in einem Kind-Label; reine Zeichen-Knoepfe mit Icon ausgenommen)
+## und ist mindestens so breit wie sein eigener Text samt Innenabstand.
+func _check_button_texts(host: Control, label: String) -> void:
+	var empty := ""
+	var narrow := ""
+	for node: Node in host.find_children("*", "BaseButton", true, false):
+		var button := node as Button
+		if button == null or not button.is_visible_in_tree():
+			continue
+		var own: String = button.text
+		var child_text := ""
+		for label_node: Node in button.find_children("*", "Label", true, false):
+			child_text += (label_node as Label).text
+		if own.is_empty() and child_text.is_empty() and button.icon == null and button.find_child("Icon", true, false) == null:
+			empty += " " + String(button.name)
+		if not own.is_empty() and button.autowrap_mode == TextServer.AUTOWRAP_OFF and not own.contains("\n"):
+			var font: Font = button.get_theme_font("font")
+			var needed: float = font.get_string_size(own, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+			var box: StyleBox = button.get_theme_stylebox("normal")
+			if box != null:
+				needed += box.get_margin(SIDE_LEFT) + box.get_margin(SIDE_RIGHT)
+			if button is CheckBox:
+				continue
+			if button.size.x + 1.0 < needed:
+				narrow += " %s(%.0f<%.0f)" % [button.name, button.size.x, needed]
+	_check(empty.is_empty(), "%s: jeder sichtbare Knopf hat Text oder Zeichen (%s)" % [label, empty])
+	_check(narrow.is_empty(), "%s: jeder Knopf ist so breit wie sein Text samt Innenabstand (%s)" % [label, narrow])
+
+
 func _visible_in_view(control: Control) -> bool:
 	return control != null and control.is_visible_in_tree() and Rect2(Vector2.ZERO, Vector2(root.size)).encloses(control.get_global_rect())
 
@@ -238,7 +267,14 @@ func _run() -> void:
 	_check(not arrow_rect.has_area() or device_window.grow(2.0).encloses(target_rect) or not arrow_rect.intersects(device_window), "Hinweis bei offenem Geraet: Pfeil/Schild liegt nicht ueber dem Geraet")
 	var device_rect: Rect2 = (drawer.call("device_panel") as Control).get_global_rect()
 	_check(absf(device_rect.size.x - 520.0) < 1.0 and absf(device_rect.position.x - (rail_w + 16.0)) < 1.0 and absf(device_rect.position.y - 48.0) < 1.0, "Smart Mobile: Geraet 520 breit, links Leiste + 16, oben 48 (%s)" % str(device_rect))
-	_check(screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"}).get("ok", false), "Auftrag annehmen nimmt an")
+	# Knoepfe im Geraet und im Band zeigen ihren Text in voller Breite (Rueckschritt Feilrunde: leere Kaestchen).
+	_check_button_texts(drawer.call("device_panel") as Control, "Geraet")
+	_check_button_texts(base.get("_person_panel") as Control, "Band")
+	# Echter Klick auf die Mitte von "Auftrag annehmen" nimmt den Auftrag an.
+	await _click_at(accept.get_global_rect().get_center())
+	await _settle(6)
+	var job_status: String = String(Dictionary(Dictionary(Dictionary(flow.get("_singleplayer_runtime").call("get_snapshot")).get("campaign", {})).get("jobs", {})).get("satellite_recovery", {}).get("status", ""))
+	_check(job_status in ["accepted", "active"], "Klick auf die Mitte von 'Auftrag annehmen' nimmt den Auftrag an (%s)" % job_status)
 	board.set("_signature", "")
 	board.call("refresh")
 	await _settle(4)
