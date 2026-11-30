@@ -136,6 +136,9 @@ var _contextual_help_mode_label: Label = null
 var _contextual_help_option: OptionButton = null
 var _respawn_limit_label: Label = null
 var _respawn_limit_spin: SpinBox = null
+## RF-M2b: zeitgesteuerter Autosave im Einsatz (Schalter, Abstand in Minuten).
+var _autosave_check: CheckButton = null
+var _autosave_interval_option: OptionButton = null
 ## Funk (Paket 5): Truppführer-Funk und Sätze der Mitglieder je Aus / Minimiert / An, dazu Funk im Meldungsfenster An / Aus.
 var _funk_ftl_label: Label = null
 var _funk_ftl_option: OptionButton = null
@@ -1011,6 +1014,10 @@ func _connect_signals() -> void:
 		_contextual_help_option.item_selected.connect(_on_contextual_help_mode_selected)
 	if _respawn_limit_spin != null:
 		_respawn_limit_spin.value_changed.connect(_on_respawn_limit_changed)
+	if _autosave_check != null:
+		_autosave_check.toggled.connect(_on_autosave_toggled)
+	if _autosave_interval_option != null:
+		_autosave_interval_option.item_selected.connect(_on_autosave_interval_selected)
 	if _settings_apply_button != null:
 		_settings_apply_button.pressed.connect(apply_settings)
 	if _settings_reset_button != null:
@@ -1060,6 +1067,9 @@ func _ensure_settings_screen_nodes() -> void:
 	_respawn_limit_spin.step = 1.0
 	_respawn_limit_spin.custom_minimum_size = Vector2(360.0, 38.0)
 	_respawn_limit_spin.tooltip_text = "So oft kommt eine zurückgelassene Person wieder. Danach ist ihr nächster Tod endgültig. 0 = kein Respawn."
+	_autosave_check = _ensure_settings_check("AutosaveEnabledCheckButton", "Automatisch speichern (im Einsatz)")
+	_autosave_interval_option = _ensure_settings_option("AutosaveIntervalOptionButton", Vector2(360.0, 38.0))
+	_autosave_interval_option.tooltip_text = "Abstand zwischen zwei automatischen Speicherungen im Einsatz."
 	if _bubble_mode_option != null:
 		_bubble_mode_option.custom_minimum_size = Vector2(360.0, 38.0)
 	_funk_ftl_label = _ensure_settings_label("FunkFtlLabel", "Truppführer-Funk", 14)
@@ -3451,6 +3461,8 @@ func _order_settings_nodes(action_row: HBoxContainer) -> void:
 		_contextual_help_option,
 		_respawn_limit_label,
 		_respawn_limit_spin,
+		_autosave_check,
+		_autosave_interval_option,
 		_settings_vbox.get_node_or_null("BubbleModeLabel"),
 		_bubble_mode_option,
 		_funk_ftl_label,
@@ -3581,6 +3593,16 @@ func _refresh_settings_controls(gameplay_settings: Dictionary, comic_settings: D
 		)
 	if _respawn_limit_spin != null:
 		_respawn_limit_spin.set_value_no_signal(int(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_campaign_respawn_limit", gameplay)))
+	if _autosave_check != null:
+		_autosave_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_autosave_enabled", gameplay)))
+	if _autosave_interval_option != null:
+		var interval_values := PackedStringArray()
+		var interval_labels := {}
+		for minutes: int in GAME_SETTINGS_CONTRACT_SCRIPT.AUTOSAVE_INTERVAL_CHOICES:
+			interval_values.append(str(minutes))
+			interval_labels[str(minutes)] = "Alle %d Minuten" % minutes
+		SETTINGS_SCREEN_SCRIPT.call("configure_option_button", _autosave_interval_option, interval_values, str(int(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_autosave_interval_minutes", gameplay))), interval_labels)
+		_autosave_interval_option.disabled = not (_autosave_check != null and _autosave_check.button_pressed)
 	_apply_contextual_help_mode_to_service(gameplay)
 	_refresh_thought_hold_label(comic)
 	if _input_actions_label != null:
@@ -5477,6 +5499,17 @@ func _on_contextual_help_mode_selected(index: int) -> void:
 	_apply_contextual_help_mode_to_service(_draft_gameplay_settings)
 	_status_label.text = "Einstellung geändert – mit Anwenden übernehmen."
 	_play_ui_sfx("switch", "contextual_help_mode")
+
+
+func _on_autosave_toggled(pressed: bool) -> void:
+	_draft_gameplay_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_AUTOSAVE_ENABLED] = pressed
+	if _autosave_interval_option != null: _autosave_interval_option.disabled = not pressed
+	_status_label.text = "Einstellung geändert – mit Anwenden übernehmen."
+
+
+func _on_autosave_interval_selected(index: int) -> void:
+	_draft_gameplay_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_AUTOSAVE_INTERVAL_MINUTES] = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_autosave_interval_minutes", int(String(_autosave_interval_option.get_item_metadata(index)))))
+	_status_label.text = "Einstellung geändert – mit Anwenden übernehmen."
 
 
 func _on_respawn_limit_changed(value: float) -> void:

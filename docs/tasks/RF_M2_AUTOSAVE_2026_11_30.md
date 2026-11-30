@@ -63,7 +63,7 @@ Nicht angefasst, begründeter Verzicht: Asynchrone Verarbeitung. Der Verbleibend
 
 ### Umfang
 - `game_settings_contract.gd`: Schlüssel `autosave_enabled` (Standard an) und `autosave_interval_minutes` (Standard 5, erlaubt 2/5/10/15/30, andere endliche Zahlen auf den nächsten erlaubten Wert, sonst 5), Abschnitt `gameplay` der Einstellungsdatei, Leser `get_autosave_enabled` / `get_autosave_interval_minutes`, Schnappschuss. Einstellung, kein Spielstand.
-- `global_escape_menu.gd` (Einstellungen im Spiel): Kontrollkästchen „Automatisch speichern (im Einsatz)“ und Auswahl „Alle N Minuten“ (bei Aus gesperrt) nach dem Muster der vorhandenen Schalter. Beim Anwenden wird der normalisierte Stand per Gruppenaufruf `autosave_settings_listeners` an den Fluss gegeben. Das Hauptmenü (`main_menu_screen.gd`) hat eine eigene, getrennte Oberfläche und wurde nicht verändert (paralleler UI-Strang); beide lesen und schreiben dieselbe Datei, das Hauptmenü reicht die neuen Schlüssel beim Speichern unverändert durch (`save_settings` normalisiert alle bekannten Schlüssel aus dem geladenen Stand).
+- `global_escape_menu.gd` (Einstellungen im Spiel): Kontrollkästchen „Automatisch speichern (im Einsatz)“ und Auswahl „Alle N Minuten“ (bei Aus gesperrt) nach dem Muster der vorhandenen Schalter. Beim Anwenden wird der normalisierte Stand per Gruppenaufruf `autosave_settings_listeners` an den Fluss gegeben. Das Hauptmenü (`main_menu_screen.gd`, eigene Oberfläche, Gameplay-Abschnitt direkt nach „Respawns je Person“) hat dieselben zwei Bedienelemente: `AutosaveEnabledCheckButton` und `AutosaveIntervalOptionButton` (bei Aus gesperrt); „Auf Standard zurücksetzen“ setzt sie auf an / 5. Beide Menüs schreiben dieselbe Datei. Keine weiteren Layoutänderungen.
 - `meta_layer_flow.gd`: Fluss liest beide Werte einmal in `_ready` und danach nur über `apply_autosave_settings`, nie pro Frame. Aus: kein zeitgesteuerter Einsatz-Autosave. Jede Änderung von Schalter oder Abstand setzt den Termin zurück, der nächste Autosave kommt also ein volles Intervall nach Wiedereinschalten bzw. Änderung. Der Wiederholungswert nach Fehlschlag (30 s) bleibt intern (`AUTOSAVE_RETRY_MSEC`). Das manuelle Speichern setzt den Termin auf ein volles Intervall.
 
 ### Abgrenzung: zeitgesteuerte Speicherungen
@@ -72,7 +72,16 @@ Nicht angefasst, begründeter Verzicht: Asynchrone Verarbeitung. Der Verbleibend
 - Ereignisbasierte Speicherungen (Landung, Speichern-Befehl, Beenden): unverändert.
 
 ### Tests
-`m2b_autosave_setting_verifier.gd` (Vertrag: Standard, ungültige Werte, Speichern/Laden, kaputte Datei, Schnappschuss; Menü: Bedienelemente vorhanden, schreiben den Wert) und `m2b_autosave_flow_verifier.gd` (echte Landung; Aus: kein Autosave bei vorgestelltem Termin; Wiedereinschalten: Termin ein volles Intervall später; fälliger Termin: echter Autosave, Folgetermin im eingestellten Abstand; Menü gibt Stand an den Fluss). Bestehende Verifier: `task_226_main_menu_settings_shell_display_audio_input_gameplay`, `campaign_respawn_limit_setting_verifier`, `astra_menu_fixes_20261113`, `campaign_hex_autosave_interval_verifier`, `pilot_aboard_save_20261128_verifier`, `campaign_active_mission_continue_verifier`. Ergebnisse im Übergabebericht.
+`m2b_autosave_setting_verifier.gd` (Vertrag: Standard, ungültige Werte, Speichern/Laden, kaputte Datei, Schnappschuss; Menü: Bedienelemente vorhanden, schreiben den Wert) und `m2b_autosave_flow_verifier.gd` (echte Landung; Aus: kein Autosave bei vorgestelltem Termin; Wiedereinschalten: Termin ein volles Intervall später; fälliger Termin: echter Autosave, Folgetermin im eingestellten Abstand; Menü gibt Stand an den Fluss). Bestehende Verifier: `task_226_main_menu_settings_shell_display_audio_input_gameplay`, `campaign_respawn_limit_setting_verifier`, `astra_menu_fixes_20261113`, `campaign_hex_autosave_interval_verifier`, `pilot_aboard_save_20261128_verifier`, `campaign_active_mission_continue_verifier`. Schlusszeilen (Arbeitszweig, isoliertes Profil mit `SB_REVIEW2_USER_DIR`):
+- `m2b_autosave_setting_verifier`: `M2B_AUTOSAVE_SETTING passed=85 failed=0` (Vertrag, Escape-Menü, Hauptmenü inklusive Zurücksetzen)
+- `m2b_autosave_flow_verifier`: `M2B_AUTOSAVE_FLOW passed=52 failed=0`
+- `task_226_main_menu_settings_shell_display_audio_input_gameplay`: `=== RESULTS: 31 passed, 0 failed ===` (nach der Hauptmenü-Änderung)
+- `campaign_respawn_limit_setting_verifier`: `CAMPAIGN_RESPAWN_LIMIT_SETTING passed=66 failed=0`
+- `astra_menu_fixes_20261113`: `ASTRA_MENU_FIXES passed=60 failed=0`
+- `campaign_hex_autosave_interval_verifier`: `CAMPAIGN_HEX_AUTOSAVE_INTERVAL passed=17 failed=0`
+- `pilot_aboard_save_20261128_verifier`: `PILOT_ABOARD_SAVE passed=53 failed=0`
+- `campaign_active_mission_continue_verifier`: `CAMPAIGN_ACTIVE_CONTINUE passed=89 failed=0`
+- `m2_active_autosave_probe`: `M2_AUTOSAVE passed=63 failed=0`
 
 ## Pflichttabelle
 

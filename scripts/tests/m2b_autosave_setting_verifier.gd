@@ -7,6 +7,8 @@ const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const CONTRACT = preload("res://scripts/ui/game_settings_contract.gd")
 const CONTRACT_PATH := "user://sb_m2b_autosave_contract.cfg"
 const MENU_PATH := "user://sb_m2b_autosave_menu.cfg"
+const MAIN_MENU_PATH := "user://sb_m2b_autosave_main_menu.cfg"
+const MAIN_MENU_SCENE_PATH := "res://scenes/ui/main_menu.tscn"
 var passed := 0
 var failed := 0
 
@@ -26,10 +28,11 @@ func _run() -> void:
 		print("M2B_AUTOSAVE_SETTING refused: needs a throwaway profile, nothing written")
 		quit(2)
 		return
-	_remove(CONTRACT_PATH); _remove(MENU_PATH)
+	_remove(CONTRACT_PATH); _remove(MENU_PATH); _remove(MAIN_MENU_PATH)
 	_contract()
 	await _menu()
-	_remove(CONTRACT_PATH); _remove(MENU_PATH)
+	await _main_menu()
+	_remove(CONTRACT_PATH); _remove(MENU_PATH); _remove(MAIN_MENU_PATH)
 	print("M2B_AUTOSAVE_SETTING passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed else 0)
 
@@ -95,6 +98,40 @@ func _menu() -> void:
 	check(saved.autosave_enabled == true and saved.autosave_interval_minutes == 2, "zweites Anwenden: an / 2")
 	menu.set_settings_path_for_tests(CONTRACT.CONFIG_PATH)
 
-func check_node(node: Node, label: String) -> bool:
+func check_node(node: Object, label: String) -> bool:
 	check(node != null, label)
 	return node != null
+
+func _main_menu() -> void:
+	var packed := ResourceLoader.load(MAIN_MENU_SCENE_PATH) as PackedScene
+	if not check_node(packed, "Hauptmenue-Szene laedt"): return
+	var menu := packed.instantiate()
+	root.add_child(menu)
+	await process_frame
+	menu.call("set_settings_path_for_tests", MAIN_MENU_PATH)
+	await process_frame
+	menu.call("open_settings_panel")
+	await process_frame
+	var box := menu.find_child("AutosaveEnabledCheckButton", true, false) as CheckButton
+	var option := menu.find_child("AutosaveIntervalOptionButton", true, false) as OptionButton
+	check(box != null and option != null, "Hauptmenue (Gameplay): Schalter und Abstandsauswahl vorhanden")
+	if box == null or option == null:
+		menu.queue_free(); await process_frame
+		return
+	var minutes: Array = []
+	for i in option.item_count: minutes.append(int(String(option.get_item_metadata(i))))
+	check(box.button_pressed and minutes == [2, 5, 10, 15, 30] and int(String(option.get_item_metadata(option.selected))) == 5, "Hauptmenue zeigt Standard: an, 5 Minuten, Auswahl 2/5/10/15/30")
+	box.button_pressed = false
+	check(option.disabled, "Hauptmenue: Abstandsauswahl bei Aus gesperrt")
+	option.select(4); option.item_selected.emit(4)
+	check(int(menu.call("apply_settings")) == OK, "Hauptmenue: Anwenden speichert")
+	var saved: Dictionary = CONTRACT.load_settings(MAIN_MENU_PATH)
+	check(saved.autosave_enabled == false and saved.autosave_interval_minutes == 30, "Hauptmenue schrieb aus / 30 in die Datei")
+	menu.call("reset_settings_defaults")
+	await process_frame
+	check(box.button_pressed and int(String(option.get_item_metadata(option.selected))) == 5 and not option.disabled, "Auf Standard zuruecksetzen: an / 5 Minuten in den Bedienelementen")
+	menu.call("apply_settings")
+	saved = CONTRACT.load_settings(MAIN_MENU_PATH)
+	check(saved.autosave_enabled == true and saved.autosave_interval_minutes == 5, "nach Zuruecksetzen und Anwenden steht an / 5 in der Datei")
+	menu.queue_free()
+	await process_frame
