@@ -242,6 +242,16 @@ func _o8_shots() -> void:
 	for i in 12: await process_frame
 	await _shoot_named("o8_flugdeck")
 	var detail: Control = presenter.find_child("ShipDetail", true, false) as Control
+	# Fuer das Ziehen soll eine Person noch NICHT an Bord sein: im Testcode wird der Trupp vorher abgesetzt (echter Befehl unboard).
+	var before: Dictionary = _screen.call("get_operations_snapshot")
+	var before_craft: Dictionary = Dictionary(before.get("selected_craft", {}))
+	for team_id: Variant in Array(before_craft.get("payload_fireteam_ids", [])):
+		print("UI_O8_UNBOARD ", var_to_str(_screen.call("request_operation", "unboard", {"fireteam_id": String(team_id), "craft_id": String(before_craft.get("id", ""))})).replace("\n", " "))
+	for i in 20: await process_frame
+	_screen.set("_focused_unit_id", "")
+	_screen.set("_focused_fireteam_id", "")
+	presenter.call("refresh")
+	for i in 12: await process_frame
 	var source: Control = _o8_person_source(presenter, detail)
 	var target: Control = null
 	if detail != null:
@@ -259,13 +269,16 @@ func _o8_shots() -> void:
 	var snapshot: Dictionary = _screen.call("get_operations_snapshot")
 	var full: Dictionary = Dictionary(snapshot.get("selected_craft", {})).duplicate(true)
 	var roster: Array = Array(snapshot.get("roster", []))
-	var lamps_ready: Array = [{"id": "fuel", "state": "ready", "reason": "Bereit", "tip": "Sprit: Tank voll: 60 / 60"}, {"id": "crew", "state": "ready", "reason": "Bereit", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "ready", "reason": "Bereit", "tip": "Abflug: bereit"}]
-	var lamps_blocked: Array = [{"id": "fuel", "state": "missing", "reason": "45 / 60", "tip": "Sprit: Tank nicht voll: 45 / 60"}, {"id": "crew", "state": "ready", "reason": "Bereit", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "blocked", "reason": "gesperrt: Satellitenauftrag im …", "tip": "Abflug: Satellitenauftrag im Mobilgerät annehmen"}]
+	var lamps_ready: Array = [{"id": "fuel", "state": "ready", "reason": "60 / 60", "tip": "Sprit: Tank voll: 60 / 60"}, {"id": "crew", "state": "ready", "reason": "Pilot an Bord", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "ready", "reason": "frei", "tip": "Abflug: bereit"}]
+	var lamps_blocked: Array = [{"id": "fuel", "state": "missing", "reason": "45 / 60", "tip": "Sprit: Tank nicht voll: 45 / 60"}, {"id": "crew", "state": "ready", "reason": "Pilot an Bord", "tip": "Besatzung: Pilot und Trupp an Bord"}, {"id": "launch", "state": "blocked", "reason": "gesperrt: Satellitenauftrag im Mobilgerät annehmen", "tip": "Abflug: Satellitenauftrag im Mobilgerät annehmen"}]
 	# Auffrischen anhalten, sonst ueberschreibt der Takt des Flugdecks den Testaufbau.
 	presenter.set_process(false)
 	# Testaufbau: bereit = Abheben moeglich (der Knopf wird AMBER); nur im Testcode, nicht im Spielzustand.
 	var start_button: Button = presenter.get("_start")
 	start_button.disabled = false
+	start_button.text = "Abheben\nMondorbit"
+	(presenter.get("_launch_reason") as Label).visible = true
+	(presenter.get("_launch_reason") as Label).text = "Bereit zum Abheben in den Mondorbit."
 	start_button.tooltip_text = "Bereit zum Abheben in den Mondorbit."
 	if detail != null:
 		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_ready), {})
@@ -274,7 +287,8 @@ func _o8_shots() -> void:
 	await _shoot_named("o8_voll")
 	# Gesperrt: rotes Kreuz an "Abflug", halbe Lampe beim Sprit, Abheben gedimmt (Testaufbau nur im Baustein).
 	start_button.disabled = true
-	(presenter.get("_launch_reason") as Label).text = "Satellitenauftrag im Mobilgerät annehmen"
+	start_button.text = "Abheben\nSatellitenauftrag im Mobilgerät annehmen"  # wie _update_flight: der Grund steht im Knopf
+	(presenter.get("_launch_reason") as Label).visible = false
 	if detail != null:
 		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_blocked), {})
 	for i in 20: await process_frame
@@ -282,9 +296,19 @@ func _o8_shots() -> void:
 	# Einrasten: ein Platz der oberen Reihe wird neu besetzt; Bild drei Takte danach (Platz federt noch, Amber-Rand mit Haken verblasst).
 	root.size = SIZES[0]
 	start_button.disabled = false
+	start_button.text = "Abheben\nMondorbit"
+	(presenter.get("_launch_reason") as Label).visible = true
 	if detail != null:
 		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_ready, 1), {})
 	for i in 20: await process_frame
+	await create_timer(0.5, true, false, true).timeout
+	# Vorher: der Platz ist noch frei (gestrichelter LINE-Rand).
+	await RenderingServer.frame_post_draw
+	var before_image: Image = root.get_texture().get_image()
+	if before_image != null and not before_image.is_empty():
+		before_image.save_png("%s/o8_einrasten_vorher_%d.png" % [_out_dir, SIZES[0].x])
+		_shot_count += 1
+		print("%s o8_einrasten_vorher_%d.png size_ok=true" % [BAD_SHOTS_PREFIX, SIZES[0].x])
 	if detail != null:
 		detail.call("update_craft", _o8_fixture(full, roster, 7, lamps_ready), {})
 	for i in 3: await process_frame

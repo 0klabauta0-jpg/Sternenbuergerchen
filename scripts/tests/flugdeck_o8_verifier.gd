@@ -75,7 +75,7 @@ func _layout(presenter: Node, tag: String) -> void:
 	var deck_rect: Rect2 = deck.get_global_rect()
 	check(outline.get_global_rect().size.is_equal_approx(deck_rect.size), "Umriss fuellt das ganze Deck " + tag)
 	var contour: TextureRect = detail.find_child("ShipContour", true, false) as TextureRect
-	check(contour != null and contour.texture != null and contour.visible and contour.self_modulate.is_equal_approx(Color(UiTokens.TEXT_MUTED, 0.5)), "Kontur 1 px in TEXT_MUTED (0,5) liegt ueber der Fuellung " + tag)
+	check(contour != null and contour.texture != null and contour.visible and contour.self_modulate.is_equal_approx(Color(UiTokens.TEXT_MUTED, 0.7)), "Kontur in TEXT_MUTED (0,7) liegt ueber der Fuellung " + tag)
 	check(outline.self_modulate.is_equal_approx(Color(UiTokens.LINE, 0.25)), "Fuellung LINE mit Deckkraft 0,25 " + tag)
 	# Das Rechteck des Umrisses selbst: Bild mit Seitenverhaeltnis eingepasst, zentriert im Deck.
 	var texture_size: Vector2 = outline.texture.get_size()
@@ -142,7 +142,7 @@ func _layout(presenter: Node, tag: String) -> void:
 			print("DEBUGNAME ", (node as Label3D).text)
 	check(not debug_text and signs >= 1, "Schiffsschild im Bild (%d) ohne Kennung %s" % [signs, tag])
 	var status_node: Label = detail.find_child("CraftStatus", true, false) as Label
-	check(not (presenter.get("_craft_status") as Control).visible and (status_node.text == "Bereit" or status_node.text.begins_with("Nicht bereit: ")), "'Bereit' steht nur im Schiffsdetail: '%s' %s" % [status_node.text, tag])
+	check(not (presenter.get("_craft_status") as Control).visible and (status_node.text == "Bereit" or status_node.text == "Nicht bereit"), "Kopfzeile nur 'Bereit' / 'Nicht bereit' (ohne Grund, den zeigen die Lampen): '%s' %s" % [status_node.text, tag])
 	var scroll: Control = presenter.find_child("ShipDetailScroll", true, false) as Control
 	var limit: float = scroll.get_global_rect().end.x + 0.5
 	var sticks_out := false
@@ -178,6 +178,17 @@ func _layout(presenter: Node, tag: String) -> void:
 	for lamp_row: Node in detail.find_child("ReadinessLamps", true, false).get_children():
 		var reason_node: Label = lamp_row.find_child("LampReason", true, false) as Label
 		check(not reason_node.text.is_empty() and (lamp_row.find_child("LampDot", true, false) as Control).custom_minimum_size == Vector2(18, 18), "Lampe %s: Kurzgrund '%s' und Punkt 18 px %s" % [lamp_row.name, reason_node.text, tag])
+	# Schrift: jeder sichtbare Text im Schiffsdetail mindestens FONT_14; Platzstatus und Knoepfe FONT_16.
+	var small_text := 0
+	for label_node: Node in detail.find_children("*", "Label", true, false):
+		var text_label := label_node as Label
+		if text_label.is_visible_in_tree() and not text_label.text.is_empty() and text_label.get_theme_font_size("font_size") < UiTokens.FONT_14:
+			small_text += 1
+			print("KLEINE SCHRIFT ", text_label.get_path(), " ", text_label.text)
+	check(small_text == 0, "kein sichtbarer Text im Schiffsdetail unter FONT_14 " + tag)
+	check(start_node.get_theme_font_size("font_size") == UiTokens.FONT_16 and (presenter.find_child("BoardFireteam", true, false) as Button).get_theme_font_size("font_size") == UiTokens.FONT_16, "Abheben und Trupp-Knoepfe in FONT_16 " + tag)
+	var cargo_box: StyleBox = (detail.find_child("Cargo", true, false) as Control).get_theme_stylebox("panel")
+	check(cargo_box is StyleBoxEmpty, "Fracht ist reiner Text ohne Eingabe-Linie " + tag)
 	var heading: Label = (presenter.get("_columns")["equipment"] as Control).get_meta("title_label") as Label
 	var focus_line: ColorRect = (presenter.get("_columns")["equipment"] as Control).get_meta("focus_line") as ColorRect
 	check(focus_line.color.is_equal_approx(UiTokens.AMBER), "Ueberschrift der aktiven Spalte (Schiff) mit Amber-Strich %s" % tag)
@@ -200,7 +211,8 @@ func _layout(presenter: Node, tag: String) -> void:
 		var button_font: Font = button.get_theme_font("font")
 		for line in button.text.split("\n"):
 			widest = maxf(widest, button_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x)
-		check(button.size.x + 0.5 >= widest, "Knopf %s zeigt seinen Text ganz (%d >= %d) %s" % [button_name, int(button.size.x), int(widest), tag])
+		# Mit Zeilenumbruch (Abheben mit Grund) darf die laengste Zeile breiter sein; dann zaehlt, dass nichts abgeschnitten wird.
+		check(button.size.x + 0.5 >= widest or (button.autowrap_mode != TextServer.AUTOWRAP_OFF and not button.clip_text), "Knopf %s zeigt seinen Text ganz (%d >= %d) %s" % [button_name, int(button.size.x), int(widest), tag])
 
 
 ## Deck ganz sichtbar ohne Scrollen: unterstes Platz-Rect im sichtbaren Spaltenbereich, keine Scrollleiste noetig.
@@ -269,11 +281,13 @@ func _lamp_rules(presenter: Node) -> void:
 	var all_ready: Array = presenter.call("_flight_lamps", good, supply_full, true, "bereit")
 	check(_states(all_ready) == ["ready", "ready", "ready"], "voller Tank, volle Besatzung, Abheben frei: drei gruene Lampen " + str(_states(all_ready)))
 	var part_lamps: Array = presenter.call("_flight_lamps", good, supply_part, false, "x")
-	check(String(Dictionary(part_lamps[0]).reason) == "60 / 100" and String(Dictionary(part_lamps[1]).reason) == "Bereit", "Lampen nennen den kurzen Grund (Sprit '%s')" % str(Dictionary(part_lamps[0]).reason))
+	check(String(Dictionary(part_lamps[0]).reason) == "60 / 100" and String(Dictionary(part_lamps[1]).reason) == "Pilot an Bord", "Lampen nennen den Wert/Grund (Sprit '%s')" % str(Dictionary(part_lamps[0]).reason))
 	var no_pilot_lamps: Array = presenter.call("_flight_lamps", {"id": craft_id, "pilot_id": ""}, supply_full, false, "x")
 	check(String(Dictionary(no_pilot_lamps[1]).reason) == "wartet auf Pilot", "Besatzungs-Grund 'wartet auf Pilot'")
 	var blocked_lamps: Array = presenter.call("_flight_lamps", good, supply_full, false, "Satellitenauftrag im Mobilgerät annehmen")
-	check(String(Dictionary(blocked_lamps[2]).reason).begins_with("gesperrt: Satellitenauftrag") and String(Dictionary(blocked_lamps[2]).reason).length() <= 40, "Abflug-Grund aus dem Pruefgrund gekuerzt: '%s'" % str(Dictionary(blocked_lamps[2]).reason))
+	check(String(Dictionary(blocked_lamps[2]).reason) == "gesperrt: Satellitenauftrag im Mobilgerät annehmen" and not String(Dictionary(blocked_lamps[2]).reason).contains("…"), "Abflug-Grund voll, ohne Auslassungspunkte: '%s'" % str(Dictionary(blocked_lamps[2]).reason))
+	var ready_lamps: Array = presenter.call("_flight_lamps", good, supply_full, true, "bereit")
+	check(String(Dictionary(ready_lamps[0]).reason) == "100 / 100" and String(Dictionary(ready_lamps[1]).reason) == "Pilot an Bord" and String(Dictionary(ready_lamps[2]).reason) == "frei", "bereit: die Lampen zeigen Werte ('100 / 100', 'Pilot an Bord', 'frei')")
 	check(String(Dictionary(presenter.call("_flight_lamps", good, supply_part, false, "x")[2]).reason) == "wartet auf Sprit", "Abflug wartet auf Sprit")
 	check(_states(presenter.call("_flight_lamps", good, supply_part, false, "x")) == ["missing", "ready", "missing"], "Tank nicht voll: Sprit fehlt, Abflug fehlt (nicht gesperrt)")
 	check(_states(presenter.call("_flight_lamps", good, supply_empty, false, "x"))[0] == "blocked", "Tank leer: Sprit gesperrt")
@@ -333,7 +347,7 @@ func _standalone() -> void:
 	check(solo.call("lamp_state", "fuel") == "ready" and solo.call("lamp_state", "crew") == "missing" and solo.call("lamp_state", "launch") == "blocked", "Baustein: Lampen zeigen die gelieferten Zustaende")
 	check((solo.find_child("ReadinessLamps", true, false) as Control).visible and solo.find_child("Lamp_fuel", true, false).tooltip_text == "Sprit: Tank voll", "Baustein: Lampenzeile sichtbar, Tooltip erklaert")
 	var status_label: Label = solo.find_child("CraftStatus", true, false) as Label
-	check(status_label.text == "Nicht bereit: Besatzung" and status_label.get_theme_color("font_color").is_equal_approx(UiTokens.TEXT_MUTED), "Statuszeile: 'Nicht bereit: <erster Grund>' in TEXT_MUTED (%s)" % status_label.text)
+	check(status_label.text == "Nicht bereit" and status_label.get_theme_color("font_color").is_equal_approx(UiTokens.TEXT_MUTED), "Kopfzeile: nur 'Nicht bereit' in TEXT_MUTED (%s)" % status_label.text)
 	var ready_craft := rich.duplicate()
 	ready_craft["lamps"] = [{"id": "fuel", "state": "ready", "reason": "Bereit", "tip": "a"}, {"id": "crew", "state": "ready", "reason": "Bereit", "tip": "b"}, {"id": "launch", "state": "ready", "reason": "Bereit", "tip": "c"}]
 	solo.call("update_craft", ready_craft, {})
@@ -368,15 +382,37 @@ func _standalone() -> void:
 	var marked_all := moving.size() == 5
 	for seat_name: String in moving:
 		var seat_node: Node = solo.find_child(seat_name, true, false)
-		if seat_node.get_node_or_null("PulseMark") == null:
+		if solo.call("mark_of", seat_node) == null:
 			marked_all = false
 	check(marked_all, "alle 5 passenden freien Plaetze pulsieren zugleich, jeder mit PulseMark " + str(moving))
-	check(solo.find_child("TroopSlot_0", true, false).get_node_or_null("PulseMark") == null, "besetzter Platz ohne PulseMark")
+	check(solo.call("mark_of", solo.find_child("TroopSlot_0", true, false)) == null, "besetzter Platz ohne Amber-Rand")
+	# Der Amber-Rand pulsiert nicht mit dem Platz mit: er liegt auf der Rand-Ebene des Decks, volle Deckkraft, 2 px gestrichelt.
+	var first_mark: Control = solo.call("mark_of", solo.find_child("TroopSlot_3", true, false))
+	check(first_mark != null and first_mark.get_parent().name == "MarkLayer" and first_mark.modulate.a == 1.0 and float(first_mark.get_meta("mark_width")) == 2.0 and Color(first_mark.get_meta("mark_color")).is_equal_approx(UiTokens.AMBER) and not bool(first_mark.get_meta("solid")), "Zielrand: AMBER voll, 2 px gestrichelt, nicht im pulsierenden Platz")
+	# Freie Plaetze sind Ablageziele: gestrichelter LINE-Rand (Stylebox bleibt ohne Rand).
+	var free_ok := true
+	for seat_free: Node in solo.find_children("TroopSlot_*", "", true, false):
+		var seat_hatch: Control = seat_free.find_child("Hatch", true, false) as Control
+		if seat_hatch.visible != (solo.call("free_mark_of", seat_free) != null):
+			free_ok = false
+	check(free_ok, "freie Plaetze haben den gestrichelten LINE-Rand, belegte nicht")
+	# Fuehrungslinie und Karte: der Zeiger steht ueber einem Zielplatz; die Linie endet an dessen Rand, die Karte verdeckt keinen Platz.
+	var target_seat: Control = solo.find_child("TroopSlot_3", true, false) as Control
+	target_seat.call("_can_drop_data", Vector2.ZERO, {"type": "homebase_unit_card", "unit_id": "u_new", "label": "Neu"})
+	await process_frame
+	var drag_card: Control = DRAG_SURFACE._preview_card.get_ref() as Control if DRAG_SURFACE._preview_card != null else null
+	check(DRAG_SURFACE.guide_visible() and target_seat.get_global_rect().grow(2.0).has_point(DRAG_SURFACE.guide_end()), "Fuehrungslinie endet am Rand des Zielplatzes unter dem Zeiger (%s in %s)" % [DRAG_SURFACE.guide_end(), target_seat.get_global_rect()])
+	var card_covers := false
+	if drag_card != null:
+		for seat_name2: String in ["PilotSlot", "GunnerSlot", "TroopSlot_0", "TroopSlot_1", "TroopSlot_2", "TroopSlot_3", "TroopSlot_4", "TroopSlot_5"]:
+			if drag_card.get_global_rect().intersects((solo.find_child(seat_name2, true, false) as Control).get_global_rect()):
+				card_covers = true
+	check(drag_card != null and not card_covers, "Ziehkarte verdeckt keinen Platz (steht neben der Spalte)")
 	var pulse_seat: Control = solo.find_child("TroopSlot_4", true, false) as Control
 	await create_timer(0.4).timeout
 	check(pulse_seat.modulate.a < 0.999 and pulse_seat.modulate.a >= UiMotion.PULSE_LOW - 0.01, "Pulsieren veraendert nur die Deckkraft, nicht unter %s (%s)" % [UiMotion.PULSE_LOW, pulse_seat.modulate.a])
 	await _wait_drag_cancel()
-	check(_moving_seats(solo).is_empty() and is_equal_approx(pulse_seat.modulate.a, 1.0) and pulse_seat.get_node_or_null("PulseMark") == null, "Ziehen zu Ende: Ruhe, Deckkraft 1, Rand weg")
+	check(_moving_seats(solo).is_empty() and is_equal_approx(pulse_seat.modulate.a, 1.0) and solo.call("mark_of", pulse_seat) == null, "Ziehen zu Ende: Ruhe, Deckkraft 1, Rand weg")
 	# Ein Trupp wird gezogen: Pilotplatz nimmt keinen Trupp an und pulsiert deshalb nicht.
 	var team_source: Control = DRAG_SURFACE.new()
 	team_source.set("drag_payload", {"type": "fob_fireteam_card", "fireteam_id": "ft_x", "label": "Trupp"})
@@ -432,9 +468,9 @@ func _standalone() -> void:
 	await process_frame
 	var cleo: Control = solo.find_child("TroopSlot_2", true, false) as Control
 	check(cleo.find_child("SeatName", true, false).text == "Cleo" and (cleo.scale.x > 1.001 or UiMotion.is_moving(cleo)), "neu besetzter Platz rastet ein (%s)" % cleo.scale)
-	var snap_mark: Control = cleo.get_node_or_null("PulseMark") as Control
+	var snap_mark: Control = solo.call("mark_of", cleo) as Control
 	check(snap_mark != null and bool(snap_mark.get_meta("solid", false)) and snap_mark.get_node_or_null("Check") != null, "Einrasten: durchgezogener Amber-Rand mit Haken (nicht gestrichelt wie 'passt hierher')")
-	check(snap_mark != null and (snap_mark.get_node("Check") as Control).custom_minimum_size == Vector2(16, 16), "Einrasten-Haken ist 16 px")
+	check(snap_mark != null and (snap_mark.get_node("Check") as Control).custom_minimum_size == Vector2(20, 20) and (snap_mark.get_node("Check") as Control).position.x >= snap_mark.size.x - 30.0, "Einrasten-Haken ist 20 px in der Ecke oben rechts")
 	var role_craft := more.duplicate(true)
 	role_craft["seat_units"] = [{"status": "An Bord"}, {"status": "An Bord"}, {"status": "An Bord"}, {"status": "An Bord"}]
 	role_craft["gunner_id"] = "u_cleo"

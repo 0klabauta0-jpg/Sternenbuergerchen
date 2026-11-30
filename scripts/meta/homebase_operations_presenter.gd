@@ -962,7 +962,7 @@ func _build_roster() -> void:
 	_roster_return_target = DRAG_SURFACE.new()
 	_roster_return_target.name = "ReturnPersonToRoster"
 	_roster_return_target.set("accepted_type", "homebase_unit_card")
-	_roster_return_target.custom_minimum_size.y = maxf(DENSITY.input_height, 48.0)  # O8: Platz fuer die zweizeilige Beschriftung in der schmalen Spalte
+	_roster_return_target.custom_minimum_size.y = maxf(DENSITY.input_height, 64.0)  # O8: Platz fuer die zweizeilige Beschriftung in der schmalen Spalte
 	_roster_return_target.tooltip_text = "Truppmitglied hierher ziehen, um es aus dem Trupp zu lösen"
 	# O7 Korrektur 1: Ablageflaeche, kein Knopf -> ohne Rand (eine Linie nur an Anklickbarem).
 	_roster_return_target.add_theme_stylebox_override("panel", _style(PANEL, PANEL))
@@ -973,8 +973,10 @@ func _build_roster() -> void:
 	return_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return_frame.draw.connect(func() -> void: DRAG_SURFACE._draw_dashed_rect(return_frame, UiTokens.TEXT_MUTED, 1.5))
 	_roster_return_target.add_child(return_frame)
-	var return_label := _label("Hierher: zurück ins Personal", UiTokens.FONT_14, MUTED)
+	var return_label := _label("Hierher: zurück ins Personal", UiTokens.FONT_16, MUTED)
 	return_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_roster_return_target.add_child(return_label)
 	_roster_return_target.connect("payload_dropped", func(data: Dictionary): _act("remove", {"unit_id": String(data.unit_id)}))
 	_roster_list = _scroll(content)
@@ -1294,12 +1296,15 @@ func _build_flightdeck() -> void:
 		# Kleine Knoepfe in der Form der linken Leiste (kein Spaltenbreit-Knopf mehr).
 		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		# O8: Abheben = Hauptknopf (H_PRIMARY, volle Breite, AMBER mit INK-Schrift wenn moeglich); Einsteigen/Absetzen = Zweitknoepfe (H_COMPACT).
-		button.custom_minimum_size = Vector2(0, UiTokens.H_PRIMARY) if button == _start else Vector2(140, UiTokens.H_COMPACT)
+		button.custom_minimum_size = Vector2(0, UiTokens.H_PRIMARY) if button == _start else Vector2(150, UiTokens.H_COMPACT)
 		THEME.style_command_button(button, "go" if button == _start else "neutral")
-		button.add_theme_font_size_override("font_size", UiTokens.FONT_16 if button == _start else UiTokens.FONT_14)
+		button.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		button.clip_text = true
 	_start.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # volle Spaltenbreite, damit der Text ganz lesbar ist
-	_launch_reason = _label("Abflugbereitschaft wird geprüft …", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
+	# Der Grund steht im Knopf; ein langer Satz bricht um statt abgeschnitten zu werden.
+	_start.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_start.clip_text = false
+	_launch_reason = _label("Abflugbereitschaft wird geprüft …", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
 	_launch_reason.name = "LaunchReadiness"
 	content.add_child(_launch_reason)
 	# O8 Korrekturrunde 2: Schiffswahl (Kopf), Kraefte, Knoepfe und Abflug-Grund gehoeren zum Schiff: die Knoten (Namen bleiben) wandern
@@ -2073,6 +2078,10 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 	_launch_reason.add_theme_color_override("font_color", UiTokens.TEXT_MUTED if _start.disabled else UiTokens.GREEN)
 	_start.tooltip_text = launch_message
 	_start.text = "Abheben\nMondorbit" if space_route else "Einsatz starten"
+	# O8 K4: gesperrt zeigt der Knopf den Grund selbst als zweite Zeile (gleiche Hoehe, keine Zeile darunter).
+	if _start.disabled and not launch_message.is_empty():
+		_start.text = "Abheben\n" + launch_message
+	_launch_reason.visible = not _start.disabled
 	# A location catalogue also exists in ordinary Skirmish. Only the active
 	# orbital-route projection changes its selector and launch requirements.
 	_mission_selector.visible = not space_route
@@ -2133,11 +2142,11 @@ func _flight_lamps(craft: Dictionary, singleplayer: Dictionary, start_enabled: b
 		else:
 			fuel_state = "ready"
 			fuel_tip = "Tank voll: %s" % amount
-			fuel_reason = "Bereit"
+			fuel_reason = amount
 	lamps.append({"id": "fuel", "state": fuel_state, "reason": fuel_reason, "tip": "Sprit: " + fuel_tip})
 	var crew_state: String = "ready"
 	var crew_tip: String = "Pilot und Trupp an Bord"
-	var crew_reason: String = "Bereit"
+	var crew_reason: String = "Pilot an Bord"
 	var passengers: int = int(craft.get("passenger_count", 0))
 	var aboard: int = int(craft.get("aboard_count", 0))
 	if busy:
@@ -2161,7 +2170,7 @@ func _flight_lamps(craft: Dictionary, singleplayer: Dictionary, start_enabled: b
 	lamps.append({"id": "crew", "state": crew_state, "reason": crew_reason, "tip": "Besatzung: " + crew_tip})
 	var launch_state: String = "ready"
 	var launch_tip: String = launch_message
-	var launch_reason_short: String = "Bereit"
+	var launch_reason_short: String = "frei"
 	if busy:
 		launch_state = "blocked"
 		launch_tip = "Schiff ist unterwegs"
@@ -2169,12 +2178,8 @@ func _flight_lamps(craft: Dictionary, singleplayer: Dictionary, start_enabled: b
 	elif not start_enabled:
 		launch_state = "blocked" if fuel_state == "ready" and crew_state == "ready" else "missing"
 		if launch_state == "blocked":
-			# Der vorhandene Pruefgrund, gekuerzt auf einen Satzanfang (voller Satz im Tooltip).
-			var reason_text: String = launch_message.strip_edges()
-			if reason_text.length() > 28:
-				reason_text = reason_text.substr(0, 28)
-				reason_text = reason_text.substr(0, maxi(reason_text.rfind(" "), 12)) + " …"
-			launch_reason_short = "gesperrt: " + reason_text
+			# Der vorhandene Pruefgrund, voll (zweizeilig erlaubt, ohne Auslassung).
+			launch_reason_short = "gesperrt: " + launch_message.strip_edges()
 		elif fuel_state != "ready":
 			launch_reason_short = "wartet auf Sprit"
 		else:
@@ -2453,7 +2458,7 @@ func _page_column_rects(mode: String, available: Vector2) -> Dictionary:
 		# O8 Korrekturrunde 2, von links: Schiff (Schiffsdetail mit Schiffswahl, Kraeften und Knoepfen), Liste Trupps, Liste Personal
 		# (Vorschau rechts daneben). Die Spalte "flight" ist leer und bekommt kein Rechteck mehr: ihre Knoten sind ins Schiffsdetail umgehaengt.
 		var large: bool = available.x >= 1500.0
-		var widths: Array = [480.0, 220.0, 220.0] if large else [400.0, 200.0, 200.0]
+		var widths: Array = [480.0, 200.0, 250.0] if large else [400.0, 200.0, 230.0]
 		var column_gap: float = 8.0
 		var total: float = 0.0
 		for width in widths:
@@ -2534,6 +2539,13 @@ func _compact_rows(compact: bool) -> void:
 		var card_row: Node = (item.root as Control).get_child(0) if (item.root as Control).get_child_count() > 0 else null
 		if card_row is BoxContainer:
 			(card_row as BoxContainer).add_theme_constant_override("separation", 4 if compact else 9)
+		# O8: im Flugdeck steht der Name in einer Zeile (FONT_16, notfalls mit Auslassung; der Tooltip nennt den ganzen Namen).
+		var name_button: Button = item.focus as Button
+		if name_button != null:
+			name_button.autowrap_mode = TextServer.AUTOWRAP_OFF if compact else TextServer.AUTOWRAP_WORD
+			name_button.clip_text = compact
+			name_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
+			name_button.add_theme_font_size_override("font_size", UiTokens.FONT_16 if compact else DENSITY.card_name_font)
 
 
 func _open_base_management(section: String) -> void:

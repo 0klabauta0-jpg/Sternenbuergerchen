@@ -36,7 +36,9 @@ func _run()->void:
 		check(absf(board.global_position.x-start.global_position.x)<2 and start.global_position.y<board.global_position.y,"launch (main action) above boarding in one column %s"%resolution)
 		check(craft.global_position.x>pad.global_position.x,"ship dropdown to right of pad dropdown")
 		check(footer.get_global_rect().grow(1).encloses(start.get_global_rect()),"launch stays inside compact footer %s"%resolution)
-		check(footer.get_global_rect().grow(1).encloses(presenter.get("_launch_reason").get_global_rect()),"readiness reason stays inside footer %s"%resolution)
+		# O8 K4: bei gesperrtem Abheben steht der Grund im Knopf (die Zeile darunter ist dann ausgeblendet).
+		var reason_label: Control = presenter.get("_launch_reason")
+		check(not reason_label.visible or footer.get_global_rect().grow(1).encloses(reason_label.get_global_rect()),"readiness reason stays inside footer (oder steht im Knopf) %s"%resolution)
 		check(not presenter.get("_squad_craft_image").is_visible_in_tree(),"duplicate lower-left craft card hidden on flightdeck")
 		if DisplayServer.get_name()!="headless":
 			await RenderingServer.frame_post_draw

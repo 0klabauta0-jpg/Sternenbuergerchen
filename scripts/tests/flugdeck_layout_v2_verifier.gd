@@ -315,7 +315,8 @@ func _run() -> void:
 	# O8 Korrekturrunde 1: Spalte Trupps schmal (eine Karte je Trupp braucht wenig Platz): 260 statt 330 bzw. 230 statt 280.
 	# O8 Korrekturrunde 2: die Spalte "Flugdeck" ist ins Schiffsdetail eingegangen (Schiff 440 | Trupps 260 | Personal 250, bei 1280: 380 | 230 | 220).
 	# Korrekturrunde 3: Schiff breiter, Trupps und Personal schmaler: 480 | 220 | 220 (bei 1280: 400 | 200 | 200).
-	var specs := {Vector2i(1920, 1080): [480, 220, 220], Vector2i(1280, 720): [400, 200, 200]}
+	# Korrekturrunde 4: Personal 250 (Name in einer Zeile), Trupps 200: 480 | 200 | 250 (bei 1280: 400 | 180 | 230).
+	var specs := {Vector2i(1920, 1080): [480, 200, 250], Vector2i(1280, 720): [400, 200, 230]}
 	for resolution in specs:
 		root.size = resolution
 		(screen as Control).set_deferred("size", Vector2(resolution))
@@ -364,7 +365,8 @@ func _run() -> void:
 			check(button != null, "button %s exists %s" % [button_name, tag])
 			if button == null: continue
 			# Abheben ist jetzt der breite Hauptknopf unter den Lampen (hoechstens 56 hoch); die anderen bleiben kleine Knoepfe.
-			check((button_name == "StartMission" or button.size.x <= 200.0) and button.size.y <= (56.0 if button_name == "StartMission" else 40.0), "button %s is small %s" % [button_name, tag])
+			# K4: der Grund steht im Knopf (umbrochen), daher darf Abheben bis 3 Zeilen hoch sein (80).
+			check((button_name == "StartMission" or button.size.x <= 200.0) and button.size.y <= (80.0 if button_name == "StartMission" else 40.0), "button %s is small %s" % [button_name, tag])
 			check(button.mouse_filter != Control.MOUSE_FILTER_IGNORE and button.pressed.get_connections().size() > 0, "button %s clickable %s" % [button_name, tag])
 			if button.is_visible_in_tree():
 				check(flight.get_global_rect().grow(1).encloses(button.get_global_rect()), "button %s inside flight column %s" % [button_name, tag])

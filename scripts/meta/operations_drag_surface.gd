@@ -102,7 +102,7 @@ func make_drag_preview() -> Control:
 ## Vorschau an den Zielzustand anpassen: gueltig = AMBER-Rand + Fuehrungslinie zum Ziel, ungueltig = RED-Rand ohne Linie.
 ## Korrektur 4: die Linie endet am naechsten Randpunkt des Ziels (nicht im Fachtext); liegt das Ziel in der linken Bildhaelfte,
 ## steht die Karte links vom Zeiger (sie verdeckt dann weder Figur noch Kopfzeile der Personenkarte).
-static func _update_preview(state: String, target_rect: Rect2, short_guide: bool = false) -> void:
+static func _update_preview(state: String, target_rect: Rect2, short_guide: bool = false, anchor_x: float = INF) -> void:
 	var guide: Control = _preview_guide.get_ref() as Control if _preview_guide != null else null
 	var card: PanelContainer = _preview_card.get_ref() as PanelContainer if _preview_card != null else null
 	var from: Vector2 = _drag_origin.get_center()
@@ -116,7 +116,15 @@ static func _update_preview(state: String, target_rect: Rect2, short_guide: bool
 	if card != null:
 		_style_card(card, UiTokens.RED if state == "invalid" else UiTokens.AMBER)
 		if target_rect.has_area() and short_guide:
-			card.position = Vector2(-card.size.x * 0.5, -card.size.y - PREVIEW_OFFSET.x * 0.5)
+			# O8 K4: die Karte steht neben der Spalte des Ziels (linker Rand am Anker), damit sie keinen Platz verdeckt; die Linie
+			# geht von der Karte zum Rand des Zielplatzes unter dem Zeiger.
+			var holder_x: float = (card.get_parent() as Control).get_global_transform().origin.x if card.get_parent() is Control else 0.0
+			card.position = Vector2((anchor_x - holder_x) if anchor_x != INF else PREVIEW_OFFSET.x, -card.size.y * 0.5)
+			if guide != null:
+				from = card.get_global_transform() * Vector2(0.0, card.size.y * 0.5)
+				guide.set_meta("from", from)
+				guide.set_meta("to", nearest_edge_point(target_rect, from))
+				guide.queue_redraw()
 		elif target_rect.has_area():
 			var left_side: bool = target_rect.get_center().x < card.get_viewport_rect().size.x * 0.5
 			card.position.x = -PREVIEW_OFFSET.x - card.size.x if left_side else PREVIEW_OFFSET.x
@@ -303,7 +311,7 @@ func _show_drop_state(ok: bool) -> void:
 	_marked = weakref(self)
 	var state: String = "valid" if ok else "invalid"
 	# Vorschau: gueltig = Fuehrungslinie zum Ziel (unter der Karte) und AMBER, ungueltig = RED-Karte ohne Linie.
-	_update_preview(state, get_global_rect(), bool(get_meta("guide_short", false)))
+	_update_preview(state, get_global_rect(), bool(get_meta("guide_short", false)), float(get_meta("card_anchor_x", INF)))
 	if get_drop_state() == state:
 		return
 	set_meta("drop_state", state)

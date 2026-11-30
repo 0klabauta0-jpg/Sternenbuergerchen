@@ -26,12 +26,13 @@ const OUTLINES := {
 }
 ## Lampen-Zustaende: bereit (GREEN, gefuellt), fehlt etwas (TEXT_MUTED, Ring), gesperrt (RED, gefuellt mit Kreuz). Amber bleibt dem Handeln.
 ## Kompakte Platzkarten: Porträt 40, Name darunter.
-const SEAT_WIDTH := 140.0
-const SEAT_HEIGHT := 72.0
+const SEAT_WIDTH := 164.0
+const SEAT_HEIGHT := 80.0
 const PORTRAIT := 32.0
-const MARK_NAME := "PulseMark"
-## Das Deck ist so hoch wie sein Inhalt; der Umriss wird im Deck eingepasst (Seitenverhaeltnis, zentriert).
-const DECK_MIN_HEIGHT := 0.0
+const MARK_NAME := "Mark_"
+## Das Deck fuellt die Spalte (Mindesthoehe); der Umriss wird im Deck eingepasst (Seitenverhaeltnis, zentriert) und ist so breit, dass
+## alle Plaetze im Umriss-Rechteck liegen (460 hoch: Umriss rund 350 breit, das Platzgitter 2 x 164 + 6 = 334).
+const DECK_MIN_HEIGHT := 460.0
 const LAMP_READY := "ready"
 const LAMP_MISSING := "missing"
 const LAMP_BLOCKED := "blocked"
@@ -79,6 +80,9 @@ var _deck: PanelContainer
 var _lamps_row: VBoxContainer
 var _contour: TextureRect
 var _lamps: Dictionary = {}
+var _mark_layer: Control
+var _marks: Dictionary = {}
+var _free_marks: Dictionary = {}
 ## Personen, die beim letzten Stand auf einem Platz sassen (fuer das Einrasten neu besetzter Plaetze).
 var _seated_known: Dictionary = {}
 var _snap_armed: bool = false
@@ -150,7 +154,7 @@ func _init() -> void:
 	_contour.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_contour.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_contour.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_contour.self_modulate = Color(UiTokens.TEXT_MUTED, 0.5)
+	_contour.self_modulate = Color(UiTokens.TEXT_MUTED, 0.7)
 	_contour.visible = false
 	_deck.add_child(_contour)
 	_deck.custom_minimum_size.y = DECK_MIN_HEIGHT
@@ -167,6 +171,13 @@ func _init() -> void:
 	deck_body.name = "SeatDeckBody"
 	deck_body.add_theme_constant_override("separation", UiTokens.SPACE_8)
 	deck_margin.add_child(deck_body)
+	# Ebene fuer die Raender der Plaetze (ueber den Plaetzen, faengt keine Klicks).
+	_mark_layer = Control.new()
+	_mark_layer.name = "MarkLayer"
+	_mark_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_deck.add_child(_mark_layer)
+	_deck.resized.connect(_sync_marks)
+	deck_body.alignment = BoxContainer.ALIGNMENT_CENTER
 	# Pilot- und Turmschuetzenplatz untereinander statt nebeneinander: der Pilot bekommt die volle Breite (Name und Rolle/Status ohne Abschneiden).
 	var row := VBoxContainer.new()
 	row.name = "SeatRow"
@@ -218,7 +229,7 @@ func _init() -> void:
 	_pilot_dot = _team_dot("PilotTeamDot")
 	pilot_name_row.add_child(_pilot_dot)
 	pilot_text.add_child(pilot_name_row)
-	_pilot_info = _compact_label("", UiTokens.FONT_14, CYAN)
+	_pilot_info = _compact_label("", UiTokens.FONT_16, CYAN)
 	_pilot_info.name = "PilotInfo"
 	_pilot_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pilot_info.visible = false
@@ -267,7 +278,7 @@ func _init() -> void:
 	_gunner_dot = _team_dot("GunnerTeamDot")
 	gunner_name_row.add_child(_gunner_dot)
 	gunner_card.add_child(gunner_name_row)
-	_gunner_info = _compact_label("", UiTokens.FONT_14, CYAN)
+	_gunner_info = _compact_label("", UiTokens.FONT_16, CYAN)
 	_gunner_info.name = "GunnerInfo"
 	_gunner_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gunner_info.visible = false
@@ -294,13 +305,14 @@ func _init() -> void:
 	_message.name = "SeatMessage"
 	_message.visible = false
 	add_child(_message)
-	_cargo_title = _label("Fracht", UiTokens.FONT_14, MUTED)
+	_cargo_title = _label("Fracht", UiTokens.FONT_16, MUTED)
 	add_child(_cargo_title)
 	var cargo_box := PanelContainer.new()
 	cargo_box.name = "Cargo"
-	cargo_box.add_theme_stylebox_override("panel", _box(UiTokens.SURFACE_1, UiTokens.LINE))
+	# O8: reiner Text ohne Eingabe-Linie (Fracht ist Anzeige, kein Feld).
+	cargo_box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(cargo_box)
-	_cargo = _label("Leer", UiTokens.FONT_14, CREAM)
+	_cargo = _label("Leer", UiTokens.FONT_16, CREAM)
 	cargo_box.add_child(_cargo)
 
 func show_message(text: String) -> void:
@@ -346,7 +358,8 @@ func _update_lamps(entries: Array) -> Dictionary:
 				first_reason = "%s %s" % [lamp.caption_text() if lamp != null else "", String(entry.get("reason", ""))]
 	if entries.is_empty():
 		return {}
-	return {"ready": all_ready, "text": "Bereit" if all_ready else "Nicht bereit: " + first_reason.strip_edges()}
+	# Kopfzeile nur "Bereit" / "Nicht bereit"; die Gruende zeigen die Lampen darunter.
+	return {"ready": all_ready, "text": "Bereit" if all_ready else "Nicht bereit", "first_reason": first_reason.strip_edges()}
 
 ## Zustand einer Lampe: "ready" / "missing" / "blocked" (leer, wenn es die Lampe nicht gibt). Fuer Pruefer und Aufnahmen.
 func lamp_state(lamp_id: String) -> String:
@@ -393,37 +406,89 @@ func _pulse_free_seats(on: bool) -> void:
 		seat.set_meta("pulsing", true)
 		_set_mark(seat, true)
 
-## Gestrichelter Amber-Rand ueber einem annehmenden Platz (interner Knoten, zaehlt nicht zu get_children und nicht zum Layout).
+## Amber-Rand eines annehmenden Platzes (gestrichelt 2 px = "passt hierher", durchgezogen mit Haken = eingerastet).
+## Die Raender liegen auf einer eigenen Ebene ueber dem Deck, nicht im Platz: so pulsiert der Rand nicht mit dem Platz mit und bleibt voll AMBER.
 func _set_mark(seat: Control, on: bool, color: Color = UiTokens.AMBER, solid: bool = false) -> Control:
-	var mark: Control = seat.get_node_or_null(MARK_NAME) as Control
+	return _mark_for(_marks, seat, on, color, solid, 2.0, solid)
+
+## Gestrichelter LINE-Rand an freien Plaetzen (Ablageziele).
+func _set_free_mark(seat: Control, on: bool) -> void:
+	_mark_for(_free_marks, seat, on and seat != null, UiTokens.LINE, false, 1.5, false)
+
+## Der Amber-Rand des Platzes (null, wenn keiner da ist). Fuer Pruefer.
+func mark_of(seat: Control) -> Control:
+	var mark: Control = _marks.get(seat.get_instance_id()) as Control
+	return mark if mark != null and is_instance_valid(mark) else null
+
+## Der gestrichelte LINE-Rand eines freien Platzes (null, wenn der Platz belegt ist). Fuer Pruefer.
+func free_mark_of(seat: Control) -> Control:
+	var mark: Control = _free_marks.get(seat.get_instance_id()) as Control
+	return mark if mark != null and is_instance_valid(mark) else null
+
+func _mark_for(book: Dictionary, seat: Control, on: bool, color: Color, solid: bool, width: float, with_check: bool) -> Control:
+	var key: int = seat.get_instance_id()
+	var mark: Control = book.get(key) as Control
+	if mark != null and not is_instance_valid(mark):
+		mark = null
+		book.erase(key)
 	if not on:
 		if mark != null:
-			seat.remove_child(mark)
+			book.erase(key)
+			mark.get_parent().remove_child(mark)
 			mark.queue_free()
 		return null
 	if mark == null:
 		mark = Control.new()
-		mark.name = MARK_NAME
+		mark.name = "Mark_" + seat.name
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		seat.add_child(mark, false, Node.INTERNAL_MODE_BACK)
+		mark.set_meta("seat", seat)
+		_mark_layer.add_child(mark)
+		book[key] = mark
 		mark.draw.connect(func() -> void:
 			var mark_color := Color(mark.get_meta("mark_color", UiTokens.AMBER))
+			var line_width: float = float(mark.get_meta("mark_width", 2.0))
 			if bool(mark.get_meta("solid", false)):
-				mark.draw_rect(Rect2(Vector2.ONE, mark.size - Vector2(2, 2)), mark_color, false, 2.0)
+				mark.draw_rect(Rect2(Vector2.ONE, mark.size - Vector2(2, 2)), mark_color, false, line_width)
 			else:
-				DRAG_SURFACE._draw_dashed_rect(mark, mark_color, 2.0))
+				DRAG_SURFACE._draw_dashed_rect(mark, mark_color, line_width))
+		if not seat.has_meta("marks_synced"):
+			seat.set_meta("marks_synced", true)
+			seat.item_rect_changed.connect(_sync_marks)
+			seat.visibility_changed.connect(_sync_marks)
 	mark.set_meta("mark_color", color)
 	mark.set_meta("solid", solid)
-	if solid and mark.get_node_or_null("Check") == null:
-		# Eingerastet: durchgezogener Rand und ein Haken (unterscheidbar vom gestrichelten "passt hierher").
-		var check := UiShellIcons.icon_rect("haken", 16, color)
+	mark.set_meta("mark_width", width)
+	if with_check and mark.get_node_or_null("Check") == null:
+		# Eingerastet: durchgezogener Rand und ein 20-px-Haken in der eigenen Ecke oben rechts (nicht auf Text).
+		var check := UiShellIcons.icon_rect("haken", 20, color)
 		check.name = "Check"
 		mark.add_child(check)
-		check.position = Vector2(maxf(seat.size.x - 22.0, 0.0), 6.0)
-	mark.position = Vector2.ZERO
-	mark.size = seat.size
-	mark.queue_redraw()
+	_place_mark(mark, seat)
 	return mark
+
+func _place_mark(mark: Control, seat: Control) -> void:
+	mark.visible = seat.is_visible_in_tree()
+	if not seat.is_inside_tree() or not mark.is_inside_tree():
+		return
+	mark.global_position = seat.global_position
+	mark.size = seat.size
+	var check: Control = mark.get_node_or_null("Check") as Control
+	if check != null:
+		check.position = Vector2(maxf(mark.size.x - 26.0, 0.0), 4.0)
+	mark.queue_redraw()
+
+## Raender mit ihren Plaetzen abgleichen; Raender verschwundener Plaetze (neu gebaute Liste) werden entfernt.
+func _sync_marks() -> void:
+	for book: Dictionary in [_marks, _free_marks]:
+		for key: Variant in book.keys():
+			var mark: Control = book[key] as Control
+			var seat: Control = mark.get_meta("seat") as Control if mark != null and is_instance_valid(mark) and is_instance_valid(mark.get_meta("seat", null)) else null
+			if seat == null or not seat.is_inside_tree():
+				book.erase(key)
+				if mark != null and is_instance_valid(mark):
+					mark.queue_free()
+				continue
+			_place_mark(mark, seat)
 
 ## Einrasten eines neu besetzten Platzes: erst eine Kleinigkeit angehoben, dann federnd zurueck (UiMotion.settle; reduziert: sofort).
 func _snap_in(seat: Control) -> void:
@@ -445,6 +510,13 @@ func _snap_in(seat: Control) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_DRAG_BEGIN:
 		_pulse_free_seats(true)
+		# Die Ziehkarte steht rechts neben der Schiffsspalte (verdeckt keinen Platz): ihr linker Rand liegt hier.
+		var anchor: float = get_global_rect().end.x + float(UiTokens.SPACE_8)
+		var anchored: Array = [_pilot_box, _gunner_box]
+		anchored.append_array(_troops.get_children())
+		for seat_node: Variant in anchored:
+			if seat_node is Control:
+				(seat_node as Control).set_meta("card_anchor_x", anchor)
 	elif what == NOTIFICATION_DRAG_END:
 		_pulse_free_seats(false)
 
@@ -474,6 +546,7 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 	_pilot_slot.text = pilot if not pilot.is_empty() else "Pilot"
 	_pilot_slot.add_theme_color_override("font_color", CREAM if not pilot.is_empty() else MUTED)
 	_pilot_hatch.visible = pilot.is_empty()
+	_set_free_mark(_pilot_box, pilot.is_empty())
 	_pilot_clear.visible = not pilot.is_empty() and not bool(craft.get("busy", false))
 	_pilot_box.add_theme_stylebox_override("panel", _filled_box() if not pilot.is_empty() else _empty_box())
 	var pilot_unit: Dictionary = Dictionary(craft.get("pilot_unit", {}))
@@ -544,6 +617,7 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 	for item in items:
 		lines.append("%s × %d" % [String(_labels.get(item, String(item).replace("_", " "))), int(items[item])])
 	_cargo.text = "\n".join(lines) if not lines.is_empty() else "Leer"
+	_sync_marks.call_deferred()
 
 ## Parallele Listen des Schnappschusses zu Plaetzen zusammengefuehrt: {id, name, team, unit, aboard}.
 ## Eintraege der Pilotperson entfallen (sie steht nur im Pilotplatz); ohne `payload_unit_ids` ist kein Abgleich moeglich.
@@ -584,6 +658,8 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 	var hatch := Hatch.new()
 	hatch.visible = not filled
 	slot.add_child(hatch)
+	# Freie Plaetze sind Ablageziele: gestrichelter LINE-Rand (auf der Rand-Ebene des Decks).
+	_set_free_mark(slot, not filled)
 	slot.custom_minimum_size = Vector2(SEAT_WIDTH, SEAT_HEIGHT)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 4)
@@ -606,7 +682,7 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 	text_box.add_theme_constant_override("separation", 0)
 	text_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(text_box)
-	var text := _compact_label(occupant if filled else "Passagier", UiTokens.FONT_14, CREAM if filled else MUTED)
+	var text := _compact_label(occupant if filled else "Passagier", UiTokens.FONT_16, CREAM if filled else MUTED)
 	text.name = "SeatName"
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var name_row := HBoxContainer.new()
@@ -620,7 +696,7 @@ func _passenger_slot(index: int, entry: Dictionary, team_color: Color) -> PanelC
 		status_text = "An Bord" if bool(entry.aboard) else "Nicht an Bord"
 	if filled and not status_text.is_empty():
 		# Rolle des Platzes vor dem Zustand: "Passagier · An Bord".
-		var status := _compact_label("Passagier · " + status_text, UiTokens.FONT_14, CYAN)
+		var status := _compact_label("Passagier · " + status_text, UiTokens.FONT_16, CYAN)
 		status.name = "SeatStatus"
 		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		text_box.add_child(status)
@@ -798,6 +874,7 @@ func _update_gunner(craft: Dictionary) -> void:
 	_gunner_label.text = occupant if filled else "Turmschütze"
 	_gunner_label.add_theme_color_override("font_color", CREAM if filled else MUTED)
 	_gunner_hatch.visible = not filled
+	_set_free_mark(_gunner_box, not filled)
 	var gunner_units: Array = Array(craft.get("seat_units", []))
 	var gunner_unit: Dictionary = Dictionary(gunner_units[index]) if filled and index < gunner_units.size() and typeof(gunner_units[index]) == TYPE_DICTIONARY else {}
 	_gunner_portrait.visible = filled and not gunner_unit.is_empty()
@@ -880,7 +957,7 @@ class Lamp extends HBoxContainer:
 		_caption = Label.new()
 		_caption.name = "LampName"
 		_caption.text = text
-		_caption.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		_caption.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		_caption.add_theme_color_override("font_color", UiTokens.TEXT)
 		_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_caption.custom_minimum_size.x = 88.0
@@ -888,11 +965,12 @@ class Lamp extends HBoxContainer:
 		# Kurzer Grund neben dem Namen ("45 / 60", "Pilot fehlt", "Bereit"); der volle Satz steht im Tooltip.
 		_reason = Label.new()
 		_reason.name = "LampReason"
-		_reason.add_theme_font_size_override("font_size", UiTokens.FONT_14)
+		_reason.add_theme_font_size_override("font_size", UiTokens.FONT_16)
 		_reason.add_theme_color_override("font_color", UiTokens.TEXT)
 		_reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_reason.clip_text = true
-		_reason.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		# Voller Grund ohne Auslassungspunkte; zweizeilig erlaubt.
+		_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_reason.custom_minimum_size.x = 120.0
 		_reason.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_reason)
 		set_meta("state", state)
