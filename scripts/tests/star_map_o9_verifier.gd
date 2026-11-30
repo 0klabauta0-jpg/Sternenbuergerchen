@@ -192,7 +192,9 @@ func _frame_checks() -> void:
 	var free: Rect2 = canvas.call("get_view_rect")
 	_check(free.position.x >= float(rail.call("current_width")) and free.position.y >= 32.0 and free.has_area(), "Freie Kartenflaeche liegt rechts der Leiste und unter der Kopfzeile (%s)" % str(free))
 	var tree_box: StyleBox = (view.get("_navigation") as Control).get_theme_stylebox("panel")
-	_check(tree_box is StyleBoxFlat and (tree_box as StyleBoxFlat).bg_color.a < 1.0 and (tree_box as StyleBoxFlat).border_width_left == 0, "Systembaum: halbdurchsichtige Spalte ohne Rand")
+	_check(tree_box is StyleBoxFlat and (tree_box as StyleBoxFlat).bg_color.a <= 0.6 and (tree_box as StyleBoxFlat).border_width_left == 0, "Systembaum: durchscheinende Spalte (Alpha <= 0,6) ohne Rand")
+	var details_box: StyleBox = (view.get("_details") as Control).get_theme_stylebox("panel")
+	_check(details_box is StyleBoxFlat and (details_box as StyleBoxFlat).bg_color.a <= 0.601,"Zielkarte rechts durchscheinend (Alpha <= 0,6)")
 	_check(int((view.get("_navigation") as Tree).get_theme_constant("draw_guides")) == 0, "Systembaum: keine Linie unter jeder Zeile")
 	var old_title: Node = view.find_child("CloseStarMap", true, false)
 	_check(old_title != null and not (old_title as Control).is_visible_in_tree(), "Alter Kopf-Knopf CloseStarMap bleibt als Knoten, ist im Rahmen unsichtbar")
@@ -263,6 +265,32 @@ func _label_geometry(tag: String) -> void:
 	_check(overlaps.is_empty(), "%s: Schilder ueberlappen nicht (%s)" % [tag, str(overlaps)])
 	_check(crossings.is_empty(), "%s: keine Fuehrungslinie durch ein fremdes Schild (%s)" % [tag, str(crossings)])
 	_check(covers.is_empty(), "%s: kein Schild ueberdeckt einen Ortsmarker oder Koerper (%s)" % [tag, str(covers)])
+	# Korrektur 4: Koerpernamen frei, Linien kreuzen sich nicht, jede Kapsel mit Gueter- oder Neutralzeichen.
+	var caption_hits: Array = []
+	var markers: Array = canvas.call("marker_rects")
+	for caption in canvas.find_children("*Caption", "Label", false, false):
+		var rect := Rect2((caption as Label).position, (caption as Label).size)
+		if not (caption as Label).visible or (caption as Label).text.is_empty(): continue
+		for marker: Rect2 in markers:
+			if rect.intersects(marker): caption_hits.append("%s/Marker" % caption.name)
+		for id in labels:
+			var entry: Dictionary = labels[id]
+			if not bool(entry.visible): continue
+			if Rect2(entry.rect).intersects(rect): caption_hits.append("%s/%s" % [caption.name, id])
+			if canvas.call("_segment_hits_rect", Vector2(entry.anchor), Vector2(entry.attach), rect.grow(-1.0)): caption_hits.append("%s/Linie %s" % [caption.name, id])
+	_check(caption_hits.is_empty(), "%s: Koerpernamen von keinem Marker, Schild oder keiner Linie ueberdeckt (%s)" % [tag, str(caption_hits)])
+	var line_crossings: Array = []
+	var no_icon: Array = []
+	for i in ids.size():
+		var a: Dictionary = labels[ids[i]]
+		if not bool(a.visible): continue
+		if Array(a.goods).is_empty() and not bool(a.get("unknown_goods", false)): no_icon.append(ids[i])
+		for j in range(i + 1, ids.size()):
+			var b: Dictionary = labels[ids[j]]
+			if not bool(b.visible) or Vector2(a.anchor).is_equal_approx(Vector2(b.anchor)): continue
+			if Geometry2D.segment_intersects_segment(Vector2(a.anchor), Vector2(a.attach), Vector2(b.anchor), Vector2(b.attach)) != null: line_crossings.append("%s/%s" % [ids[i], ids[j]])
+	_check(line_crossings.is_empty(), "%s: Fuehrungslinien kreuzen sich nicht (%s)" % [tag, str(line_crossings)])
+	_check(no_icon.is_empty(), "%s: jede Kapsel mit Gueterzeichen oder Neutralzeichen (%s)" % [tag, str(no_icon)])
 
 func _label_checks() -> void:
 	await _open(_build_state("grounded", "moon_orbit", "satellite_crash"))
@@ -344,7 +372,8 @@ func _filter_checks() -> void:
 	view.call("set_map_filter", "trade", true)
 	await _frames(2)
 	_check(bool(canvas.call("location_matches_filters", "trade_outpost")) and not bool(canvas.call("location_matches_filters", "satellite_crash")), "Filter Handel: Kestrel passt, Aschental nicht")
-	_check(String(view.call("filter_count_text")) == "1 von 4 Orten", "Filter-Zaehlzeile unter den Chips (%s)" % String(view.call("filter_count_text")))
+	_check(String(view.call("filter_count_text")) == "1 von 4 Orten mit Handel", "Filter-Zaehlzeile unter den Chips (%s)" % String(view.call("filter_count_text")))
+	_check(is_equal_approx(float(canvas.call("location_marker_alpha", "satellite_crash")), 0.25) and is_equal_approx(float(canvas.call("location_marker_alpha", "trade_outpost")), 1.0), "Gefilterte Orte bleiben als Marker mit 0,25 sichtbar")
 	var labels: Dictionary = canvas.call("get_location_labels")
 	_check(bool(Dictionary(labels.get("trade_outpost", {})).get("visible", false)) and not bool(Dictionary(labels.get("satellite_crash", {})).get("visible", true)), "Filter Handel: nur passende Orte tragen ein Schild")
 	view.call("set_map_filter", "trade", false)

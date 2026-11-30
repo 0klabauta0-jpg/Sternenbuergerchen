@@ -39,6 +39,16 @@ const RICH_ZONE_TEXT := {"WingNewZone": "Neue Schiffsgruppe: hierher ziehen", "W
 const CRAFT_TYPES := {"dropship": "Landungsschiff", "fighter": "Jäger", "cutlass": "Landungsschiff", "buccaneer": "Jäger"}
 const PHASE_TEXT := {"grounded": "Gelandet", "orbit": "Im Orbit", "quantum": "Im Sprung", "stopped": "Sprung gestoppt", "approach": "Im Anflug", "surface": "Am Ort"}
 
+## Statuszeilen je Schiff (craft_id -> Text, z. B. "Fliegt: Neralis · Orbit OM-1 → Aschental"); nur in den Schiffskarten der OM-Karte.
+var status_lines: Dictionary = {}
+
+func set_status_lines(lines: Dictionary) -> void:
+	if lines == status_lines: return
+	status_lines = lines.duplicate()
+	if rich_cards:
+		_signature = ""
+		refresh(_snapshot)
+
 func set_rich_cards(on: bool) -> void:
 	if on == rich_cards: return
 	rich_cards = on
@@ -435,6 +445,13 @@ func _rich_ship_card(craft_id: String, wing_id: String, leader: bool, names: Dic
 	info.name = "Zustand"
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(info)
+	if status_lines.has(craft_id):
+		# Fluglinie (Route) als Statuszeile in der Karte: Teal, FONT_14, umbricht.
+		var route: Label = UiShellStyle.label(String(status_lines[craft_id]), UiTokens.FONT_14, UiTokens.TEAL)
+		route.name = "Statuszeile"
+		route.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		route.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(route)
 	var supply: Dictionary = Dictionary(_snapshot.get("supply", {}))
 	var fuel_values: Dictionary = Dictionary(supply.get("fuel_by_craft_id", {}))
 	if fuel_values.has(craft_id):

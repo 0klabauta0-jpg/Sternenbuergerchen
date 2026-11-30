@@ -492,18 +492,19 @@ func _build_shell(scroll: ScrollContainer) -> void:
 
 ## Grund der Spalten (Systembaum, Zielfeld, Schiffsspalte): im Rahmen halbdurchsichtig ueber der randlosen Karte.
 func _column_fill() -> Color:
-	return Color(UiTokens.SURFACE_1, 0.92) if _framed else UiTokens.SURFACE_1
+	# O9 Korrektur 4: dunkel und durchscheinend (INK 60 %), damit Sterne und Bahnen dahinter sichtbar bleiben.
+	return Color(UiTokens.INK, 0.6) if _framed else UiTokens.SURFACE_1
 
 ## Systembaum im Rahmen: keine Linien zwischen den Zeilen, kein Rand je Eintrag; nur der gewaehlte Eintrag SURFACE_3 mit Amber-Rand.
 func _style_tree_column(tree: Tree) -> void:
 	var clear := StyleBoxEmpty.new()
-	var tree_fill := Color(UiTokens.SURFACE_1, 0.85)
+	var tree_fill := Color(UiTokens.INK, 0.55)
 	tree.add_theme_stylebox_override("panel", TacticalUITheme.new_box(tree_fill, tree_fill, 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
 	tree.add_theme_stylebox_override("focus", clear)
 	for state in ["cursor", "cursor_unfocused", "hovered", "hovered_dimmed", "button_hover", "button_pressed", "custom_button", "custom_button_hover", "custom_button_pressed"]:
 		tree.add_theme_stylebox_override(state, clear)
 	for state in ["selected", "selected_focus", "hovered_selected", "hovered_selected_focus"]:
-		tree.add_theme_stylebox_override(state, TacticalUITheme.new_box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, Vector4(UiTokens.SPACE_4, 0, UiTokens.SPACE_4, 0)))
+		tree.add_theme_stylebox_override(state, TacticalUITheme.new_box(Color(UiTokens.SURFACE_3, 0.8), UiTokens.AMBER, 1, Vector4(UiTokens.SPACE_4, 0, UiTokens.SPACE_4, 0)))
 	tree.add_theme_constant_override("draw_guides", 0)
 	tree.add_theme_constant_override("draw_relationship_lines", 0)
 	tree.add_theme_color_override("guide_color", Color(UiTokens.LINE, 0.0))
@@ -557,6 +558,10 @@ func _fit_details_height() -> void:
 	if _orbit_left != null and _orbit_left_box != null:
 		var column := minf(_orbit_left_box.get_combined_minimum_size().y + float(UiTokens.SPACE_8 * 2) + 2.0, maxf(body.size.y, 120.0))
 		if absf(_orbit_left.custom_minimum_size.y - column) > 0.5: _orbit_left.custom_minimum_size.y = column
+
+func _refresh_flight_status() -> void:
+	var travel: Dictionary = _runtime.get("space_travel", {})
+	_update_flight_status(travel, String(travel.get("phase", "grounded")))
 
 func _set_free_area_visible(on: bool) -> void:
 	if _map_column == null: return
@@ -713,8 +718,12 @@ func _build_filter_row(parent: HBoxContainer) -> void:
 		_filter_buttons[id] = button
 	_filter_row.visible = _framed
 	# Zeile unter den Chips: wie viele Orte der Filter zeigt (nur bei aktivem Filter).
-	_filter_count = _label("", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
+	_filter_count = _label("", UiTokens.FONT_14, UiTokens.TEXT)
 	_filter_count.name = "MapFilterCount"
+	# Abstand SPACE_8 unter den Chips (Spaltenabstand 6 + 2).
+	var gap := StyleBoxEmpty.new()
+	gap.content_margin_top = UiTokens.SPACE_8 - 6
+	_filter_count.add_theme_stylebox_override("normal", gap)
 	_filter_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_filter_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_filter_count.hide()
@@ -737,7 +746,10 @@ func _update_filter_count() -> void:
 	var active := not get_map_filters().is_empty() and _framed and not _orbit_visible
 	if active:
 		var counts: Vector2i = _canvas.call("filter_counts")
-		var text := "%d von %d Orten" % [counts.x, counts.y]
+		var kinds := {"jobs": "mit Aufträgen", "trade": "mit Handel", "reach": "erreichbar"}
+		var parts: PackedStringArray = []
+		for id in get_map_filters(): parts.append(String(kinds.get(id, id)))
+		var text := "%d von %d Orten %s" % [counts.x, counts.y, ", ".join(parts)]
 		if _filter_count.text != text: _filter_count.text = text
 	_filter_count.visible = active
 
@@ -880,19 +892,13 @@ func _style_buttons() -> void:
 	APP_THEME.primary(_approach)
 	if _framed:
 		# O9 Korrektur 2: Knoepfe im Zielfeld einheitlich mit genau einem Rand (keine doppelten Rahmen aus dem Geraete-Stil).
-		for button: Button in [_fuel_toggle, _course_start, _land, _abort]:
-			SHELL_STYLE.style_button(button)
-			button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-			# Tastaturbedienung bleibt (style_button nimmt den Fokus weg; die Enter-Regel der Karte haengt am Fokus).
-			button.focus_mode = Control.FOCUS_ALL
-		for button: Button in [_mode_auto, _mode_manual]:
-			SHELL_STYLE.style_button(button, UiTokens.SURFACE_2, UiTokens.LINE, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0))
-			button.add_theme_stylebox_override("pressed", SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0)))
-			button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-			button.focus_mode = Control.FOCUS_ALL
-		# O9 Korrektur 3: Reiter ueber der Karte und "Gesamtansicht" im selben Stil wie die Filter-Chips.
-		for button: Button in [_system_button, _orbit_button, _orbit_center, _station_dock, _canvas.get("_recenter")]:
+		# O9 Korrektur 4: alle Knoepfe, Reiter und "Gesamtansicht" einheitlich im Chip-Stil (der Hauptknopf "Anflug starten" bleibt Amber);
+		# Tastaturfokus bleibt (die Enter-Regel der Karte haengt daran).
+		for button: Button in [_fuel_toggle, _course_start, _land, _abort, _mode_auto, _mode_manual, _system_button, _orbit_button, _orbit_center, _station_dock, _canvas.get("_recenter")]:
 			if button != null: _chip_style(button)
+		for button: Button in [_fuel_toggle, _course_start, _land, _abort, _mode_auto, _mode_manual]:
+			button.focus_mode = Control.FOCUS_ALL
+			button.custom_minimum_size.y = UiTokens.H_COMPACT if button in [_mode_auto, _mode_manual] else UiTokens.H_NORMAL
 
 ## Chip-Stil (Filter, Reiter, Gesamtansicht): Ruhe SURFACE_1 92 % mit Rand LINE, ueberfahren SURFACE_2, gedrueckt/aktiv
 ## SURFACE_3 mit Amber-Rand; Schrift FONT_14 TEXT.
@@ -1110,6 +1116,13 @@ func _update_flight_status(travel: Dictionary, phase: String) -> void:
 	if phase == "orbit" and not _arrival_note.is_empty(): lines.append(_arrival_note)
 	_flight_status.text = "\n".join(lines)
 	_flight_status.visible = not lines.is_empty()
+	# O9 Korrektur 4: In der OM-Karte steht die Fluglinie als Statuszeile in der Schiffskarte links, nicht lose ueber der Karte.
+	var per_craft := {}
+	for id: Variant in names:
+		for line: String in lines:
+			if line.begins_with(String(names[id]) + " fliegt"): per_craft[String(id)] = "Fliegt" + line.trim_prefix(String(names[id]) + " fliegt")
+	if _wing_panel != null: _wing_panel.call("set_status_lines", per_craft)
+	if _framed and _orbit_visible and _orbit_left != null and _orbit_left.visible: _flight_status.visible = false
 
 func _update_fuel_help() -> void:
 	if _fuel_help == null: return
@@ -1222,6 +1235,7 @@ func _show_orbit_view() -> void:
 	# O9 Zoom System -> Planet -> Karte: die OM-Karte blendet weich ein (reduziert sofort).
 	if not was_visible: UiMotion.fade_in(_orbit_canvas)
 	_set_free_area_visible(false)
+	call_deferred("_refresh_flight_status")
 	_update_orbit_caption()
 	_layout_details()
 	_refresh_station_dock_button()
@@ -1237,6 +1251,7 @@ func _show_system_view() -> void:
 	_orbit_center.hide()
 	if was_orbit: UiMotion.fade_in(_canvas)
 	_set_free_area_visible(true)
+	call_deferred("_refresh_flight_status")
 	_update_orbit_caption()
 	_layout_details()
 	_refresh_station_dock_button()

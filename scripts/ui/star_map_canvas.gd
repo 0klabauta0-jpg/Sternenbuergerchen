@@ -82,6 +82,7 @@ const SHIP_FOLLOW_RATE := 10.0
 const SHIP_SNAP_DISTANCE := 0.06
 const PLATE_HEIGHT := 32.0
 const GOODS_ICON_SIZE := 24.0
+const UNKNOWN_ICON_SIZE := 20.0
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(maxf(custom_minimum_size.x, 350), 250)
@@ -787,6 +788,7 @@ func _layout_buttons() -> void:
 		label.reset_size()
 		label.position = center + Vector2(label_directions.get(id,Vector2.LEFT if String(body.id) == "sun" else Vector2.DOWN)) * (radius + 24.0) - label.size * 0.5
 	_layout_location_buttons()
+	_dodge_body_captions()
 	if _recenter != null:
 		_recenter.position = Vector2(maxf(_view().end.x - 138, 0), _view().position.y + 12)
 		_recenter.size = Vector2(124, UiTokens.H_COMPACT)
@@ -868,7 +870,6 @@ func _draw() -> void:
 	# O9 Korrektur 1: kein Leuchten um die Sonne (Regel: kein Glühen).
 	_draw_route()
 	_draw_reach_ring()
-	_draw_preview_course()
 	_draw_warp_effect()
 	_draw_cutlass_exhaust()
 	draw_texture_rect(_world.get_texture(), Rect2(Vector2.ZERO, size), false)
@@ -906,6 +907,8 @@ func _draw() -> void:
 			# Angenommener Auftrag: Strich mit Auftragszeichen (Strichzeichen "jobs") ueber dem Ort.
 			draw_line(point + Vector2(0, -16), point + Vector2(0, -20), Color(UiTokens.TEXT, dim), 2.0)
 			_draw_icon("jobs", Rect2(point + Vector2(-9, -38), Vector2(18, 18)), Color(UiTokens.TEXT, dim))
+	# Kurslinie ueber den Ortsmarkern (O9 Korrektur 4), Schilder darueber.
+	_draw_preview_course()
 	_draw_location_labels()
 	_draw_home_marker()
 	_draw_ship_marks()
@@ -1002,7 +1005,8 @@ func get_location_labels() -> Dictionary:
 		var text := _location_label_text(String(id))
 		var goods: Array = location_goods(String(id))
 		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
-		var icons_width := (GOODS_ICON_SIZE + 2.0) * goods.size() + (4.0 if not goods.is_empty() else 0.0)
+		# Ohne Gueterdaten ein kleines neutrales Zeichen (20 px), damit jede Kapsel gleich aufgebaut ist.
+		var icons_width := (GOODS_ICON_SIZE + 2.0) * goods.size() + 4.0 if not goods.is_empty() else UNKNOWN_ICON_SIZE + 6.0
 		var plate := Vector2(text_size.x + 24.0 + icons_width, PLATE_HEIGHT)
 		var anchor := _location_anchor(String(id))
 		var on_body := not _body_for_location(String(id)).is_empty()
@@ -1041,6 +1045,8 @@ func get_location_labels() -> Dictionary:
 					if not clash:
 						for line: Array in lines:
 							if _segment_hits_rect(line[0], line[1], grown): clash = true; break
+							# O9 Korrektur 4: Fuehrungslinien kreuzen sich nicht (sonst andere Seite/Abstand probieren).
+							if Geometry2D.segment_intersects_segment(anchor, point, line[0], line[1]) != null and not Vector2(line[0]).is_equal_approx(anchor): clash = true; break
 					if not clash:
 						found = candidate
 						attach = point
@@ -1050,10 +1056,47 @@ func get_location_labels() -> Dictionary:
 		if shown:
 			placed.append(found)
 			lines.append([anchor, attach])
-		result[String(id)] = {"text": text, "rect": found if shown else Rect2(anchor, plate), "visible": shown, "goods": goods, "anchor": anchor, "attach": attach, "priority": priority}
+		result[String(id)] = {"text": text, "rect": found if shown else Rect2(anchor, plate), "visible": shown, "goods": goods, "unknown_goods": goods.is_empty(), "anchor": anchor, "attach": attach, "priority": priority}
 	_labels_cache = result
 	_labels_signature = signature
 	return result
+
+## Rechtecke der Ortsmarker (34 x 34) im Leinwandraum.
+func marker_rects() -> Array[Rect2]:
+	var result: Array[Rect2] = []
+	for id in _location_buttons:
+		result.append(Rect2(_location_anchor(String(id)) - Vector2(17, 17), Vector2(34, 34)))
+	return result
+
+## O9 Korrektur 4: Koerpernamen weichen Ortsmarkern aus (unter, ueber, links, rechts vom Koerper; sonst weiter weg), damit
+## kein Marker sie ueberdeckt. Ortsschilder und Fuehrungslinien behandeln die Namen danach als Hindernis.
+func _dodge_body_captions() -> void:
+	var markers := marker_rects()
+	var taken: Array[Rect2] = []
+	for id in _body_labels:
+		var label: Label = _body_labels[id]
+		if not _orbits.has(id): continue
+		var body: Dictionary = _bodies.get(_orbits[id].body_id, {})
+		if body.is_empty(): continue
+		var center := map_to_screen(GRID.pair(body.position))
+		var radius: float = maxf(float(body.radius) * _pixels_per_unit(), 8.0)
+		var current := Rect2(label.position, label.size)
+		var candidates: Array[Rect2] = [current]
+		for distance in [radius + 22.0, radius + 44.0, radius + 70.0]:
+			for direction in [Vector2.DOWN, Vector2.UP, Vector2.LEFT, Vector2.RIGHT]:
+				candidates.append(Rect2(center + direction * distance - label.size * 0.5, label.size))
+		for candidate in candidates:
+			var free := true
+			for marker in markers:
+				if candidate.grow(2.0).intersects(marker): free = false; break
+			if free:
+				for other in taken:
+					if candidate.intersects(other): free = false; break
+			if free:
+				current = candidate
+				break
+		label.position = current.position
+		taken.append(current)
 
 ## Flaechen, die kein Ortsschild ueberdecken darf: jeder Ortsmarker (34 x 34) und jeder Himmelskoerper (Kreis, mindestens 12 px Radius).
 func label_obstacles() -> Array[Rect2]:
@@ -1074,6 +1117,10 @@ func _plate_box(edge: Color) -> StyleBoxFlat:
 	if not _plate_boxes.has(key):
 		_plate_boxes[key] = TacticalUITheme.new_box(Color(UiTokens.SURFACE_1, 0.92), edge, 1, Vector4.ZERO, int(PLATE_HEIGHT * 0.5))
 	return _plate_boxes[key]
+
+## Deckkraft eines Ortsmarkers: 1, gefilterte Orte 0,25 (bleiben als Kontext sichtbar).
+func location_marker_alpha(id: String) -> float:
+	return 1.0 if location_matches_filters(id) else 0.25
 
 ## Markerfarbe eines Ortes: Amber nur am gewaehlten Ort und am Kursziel, sonst TEXT_MUTED.
 func location_marker_color(id: String) -> Color:
@@ -1106,6 +1153,9 @@ func _draw_location_labels() -> void:
 			_draw_icon(String(good), Rect2(Vector2(x, rect.position.y + (rect.size.y - GOODS_ICON_SIZE) * 0.5), Vector2.ONE * GOODS_ICON_SIZE), UiTokens.TEXT)
 			x += GOODS_ICON_SIZE + 2.0
 		if not Array(entry.goods).is_empty(): x += 4.0
+		else:
+			_draw_icon("gut_unbekannt", Rect2(Vector2(x, rect.position.y + (rect.size.y - UNKNOWN_ICON_SIZE) * 0.5), Vector2.ONE * UNKNOWN_ICON_SIZE), Color(UiTokens.TEXT_MUTED, 0.6))
+			x += UNKNOWN_ICON_SIZE + 6.0
 		draw_string(ThemeDB.fallback_font, Vector2(x, rect.position.y + 21.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
 
 
@@ -1122,21 +1172,27 @@ func _draw_preview_course() -> void:
 	var shown := clampi(int(ceil(_preview_reveal * float(_preview_points.size() - 1))), 1, _preview_points.size() - 1)
 	for index in range(shown + 1): line.append(map_to_screen(_preview_points[index]))
 	var gold := UiTokens.AMBER
-	_draw_dashed(line, gold, 3.0, 10.0, 6.0)
-	if shown < _preview_points.size() - 1: return
+	var complete := shown >= _preview_points.size() - 1
 	var end := line[line.size() - 1]
+	if complete:
+		# O9 Korrektur 4: Linie endet am Rand der Zielmarke; davor die gefuellte Pfeilspitze (14 px).
+		var stop := 30.0
+		while line.size() > 2 and line[line.size() - 2].distance_to(end) < stop: line.remove_at(line.size() - 1)
+		var last := line[line.size() - 2]
+		line[line.size() - 1] = end + (last - end).normalized() * stop
+	_draw_dashed(line, gold, 3.0, 10.0, 6.0)
+	if not complete: return
 	# Zielmarke (O9 Korrektur 2): Amber-Sechseck 32 px mit Ring, klar erkennbar.
 	var hexagon := PackedVector2Array()
 	for corner in 7: hexagon.append(end + Vector2.from_angle(PI / 6.0 + float(corner) * PI / 3.0) * 16.0)
 	draw_colored_polygon(hexagon.slice(0, 6), Color(UiTokens.AMBER, 0.15))
 	draw_polyline(hexagon, gold, 2.0, true)
 	draw_arc(end, 6.0, 0.0, TAU, 20, gold, 2.0, true)
-	var back := line[maxi(line.size() - 4, 0)]
-	var tangent := (end - back).normalized()
+	var tangent := (end - line[line.size() - 1]).normalized()
 	var side := tangent.orthogonal()
-	# Pfeilspitze 12 px am Zielsechseck.
-	var tip := end - tangent * 17.0
-	draw_colored_polygon(PackedVector2Array([tip + tangent * 6.0, tip - tangent * 6.0 + side * 6.0, tip - tangent * 6.0 - side * 6.0]), gold)
+	# Pfeilspitze 14 px, Spitze am Sechseckrand.
+	var tip := end - tangent * 16.0
+	draw_colored_polygon(PackedVector2Array([tip, tip - tangent * 14.0 + side * 7.0, tip - tangent * 14.0 - side * 7.0]), gold)
 
 
 ## Gestrichelte Linie entlang eines Polygonzugs (Strich dash, Luecke gap, in Pixeln).
@@ -1175,7 +1231,8 @@ func _draw_reach_ring() -> void:
 	draw_polyline(closed, Color(UiTokens.TEAL, 0.85), 1.5, true)
 	# O9 Korrektur 2: "Reichweite" waagerecht, aussen am Ring oben rechts (Punkt bei -45 Grad).
 	var anchor := map_to_screen(_reach_center + Vector2.from_angle(-PI * 0.25) * _reach_radius * grow / GRID.EXTENT)
-	draw_string(ThemeDB.fallback_font, anchor + Vector2(8.0, -6.0), "Reichweite", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEAL)
+	# Direkt am Ring (Abstand hoechstens 8 px).
+	draw_string(ThemeDB.fallback_font, anchor + Vector2(5.0, -3.0), "Reichweite", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEAL)
 
 
 ## Rechteck des Auftragsmarkers ("!" mit Strich ueber dem Ort), im Leinwandraum. Leer, wenn der Ort keinen angenommenen Auftrag hat.
@@ -1416,7 +1473,7 @@ func set_location_snapshot(locations: Dictionary) -> void:
 		# Paket O9: keine Schriftzeichen als Marker; die Leinwand zeichnet Marker und Schild selbst.
 		button.text=""
 		button.disabled=not bool(data.get("available",false))
-		button.tooltip_text=String(data.get("name",id))+"\n"+(COURSE_SITE_HINT if bool(data.get("course_target",false)) else String(data.get("reason","Ort auswaehlen")))
+		button.tooltip_text=String(data.get("name",id))+"\n"+(COURSE_SITE_HINT if bool(data.get("course_target",false)) else String(data.get("reason","Ort auswaehlen")))+("\nKeine Güterdaten" if Array(data.get("goods",[])).is_empty() else "")
 	_layout_location_buttons()
 
 func _body_for_location(id: String) -> Dictionary:
