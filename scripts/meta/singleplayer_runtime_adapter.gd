@@ -1542,29 +1542,12 @@ func record_mission_result(result: Dictionary, authoritative_mission_identity: D
 		if bool(receipt.get("side", false)) and bool(reward_result.get("ok", false)) and not bool(reward_result.get("already_rewarded", false)):
 			result["side_job_message"] = _side_job_message(receipt, reward_result)
 
-## Nebenauftraege (N1): "Nebenauftrag erledigt: +100 Cr · Leichte Rüstung · 1 neue Person · Ruf Templer +5" (+ "Lager voll – <Name> liegt bereit").
+## Nebenauftraege (N1): Meldung fuer die Auswertung. Der Text kommt aus dem BUCHUNGSERGEBNIS der Versorgung (side_items_booked / side_items_pending),
+## nicht aus der versprochenen Menge; Formatter und Namen liegen im Versorgungsstand (SUPPLY.side_job_message).
 func _side_job_message(receipt: Dictionary, reward_result: Dictionary) -> String:
-	var reward: Dictionary = Dictionary(receipt.get("reward", {}))
 	var labels: Dictionary = load("res://scripts/ui/components/personnel_inventory_panel.gd").LABELS
-	var parts: PackedStringArray = []
-	if int(reward.get("credits", 0)) > 0: parts.append("+%d Cr" % int(reward.credits))
-	for entry_variant: Variant in Array(reward.get("items", [])):
-		if typeof(entry_variant) != TYPE_DICTIONARY: continue
-		var entry: Dictionary = entry_variant
-		var label := String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", ""))))
-		parts.append(label if int(entry.get("quantity", 1)) <= 1 else "%d× %s" % [int(entry.quantity), label])
-	var recruits := int(reward.get("recruits", 0))
-	if recruits == 1: parts.append("1 neue Person")
-	elif recruits > 1: parts.append("%d neue Personen" % recruits)
 	var factions: Dictionary = Dictionary(_campaign.get_campaign_snapshot().get("factions", {})) if _campaign != null else {}
-	var gains: Dictionary = Dictionary(reward.get("reputation", {}))
-	for faction: Variant in gains:
-		if int(gains[faction]) == 0: continue
-		parts.append("Ruf %s %s%d" % [String(factions.get(String(faction), faction)), "+" if int(gains[faction]) > 0 else "−", absi(int(gains[faction]))])
-	for entry_variant: Variant in Array(reward_result.get("side_items_pending", [])):
-		var entry: Dictionary = Dictionary(entry_variant)
-		parts.append("Lager voll – %s liegt bereit" % String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", "")))))
-	return "Nebenauftrag erledigt: " + " · ".join(parts)
+	return SUPPLY.side_job_message(receipt, reward_result, labels, factions)
 
 ## Interaction runtime states of the live mission of this craft ({} when the mission is already gone).
 func _completed_interaction_states(craft_id: String) -> Dictionary:
@@ -2574,15 +2557,14 @@ func _settle_side_recruits() -> Array:
 		for index in range(1, count + 1):
 			var unit_id := "%s_%d_%d" % [String(receipt.get("job_id", "")), number, index]  # Auftragskennung beginnt mit "side_"
 			if known.has(unit_id): continue
-			if _admit_side_recruit(unit_id, number + index):
+			if _admit_side_recruit(unit_id, SUPPLY.side_recruit_name(String(receipt.get("job_id", "")), number, index)):
 				created.append(unit_id)
 	return created
 
 ## Eine Person fuer die Basis anlegen (Weg des Polisa-Anwerbens ohne Stationsaufenthalt: Profil, Kader, Ausruestung, volles Fach).
-func _admit_side_recruit(unit_id: String, name_seed: int) -> bool:
-	var names: Array = ["Jonas Falk", "Mara Voss", "Teo Brandt", "Lena Krüger", "Ilja Roth", "Nora Henning", "Bruno Keller", "Sana Vogt"]
+func _admit_side_recruit(unit_id: String, display_name: String) -> bool:
 	var profile: Dictionary = load("res://scripts/meta/campaign_start_configuration.gd").new()._initial_roster()[0].duplicate(true)
-	profile.merge({"unit_id": unit_id, "display_name": String(names[name_seed % names.size()]), "fireteam_id": "", "armor": "light", "armor_id": "light", "weapon_1": "pistol", "weapon_1_id": "pistol", "weapon_2": "none", "weapon_2_id": "none"}, true)
+	profile.merge({"unit_id": unit_id, "display_name": display_name, "fireteam_id": "", "armor": "light", "armor_id": "light", "weapon_1": "pistol", "weapon_1_id": "pistol", "weapon_2": "none", "weapon_2_id": "none"}, true)
 	var registered: Dictionary = _flow.call("register_campaign_recruit", profile)
 	if not bool(registered.get("ok", false)): return false
 	_supply.configure_inventory([unit_id], [], true)
