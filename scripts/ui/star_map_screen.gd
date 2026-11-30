@@ -191,6 +191,8 @@ func _build() -> void:
 	scroll.name = "MapScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	if _framed:
+		# Im Rahmen keine Bildlaufleiste am Bildrand (die Spalten passen ihre Hoehe selbst an).
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 		_build_shell(scroll)
 	else:
 		add_child(scroll)
@@ -198,7 +200,8 @@ func _build() -> void:
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, UiTokens.SPACE_8)
+		# Im Rahmen schweben Spalten und Zielkarte mit SPACE_16 Abstand zum Rand ueber der randlosen Karte.
+		margin.add_theme_constant_override("margin_" + side, UiTokens.SPACE_16 if _framed else UiTokens.SPACE_8)
 	scroll.add_child(margin)
 	var column := VBoxContainer.new()
 	column.name = "Content"
@@ -249,7 +252,7 @@ func _build() -> void:
 	_orbit_left = PanelContainer.new()
 	_orbit_left.name = "OrbitShipColumn"
 	_orbit_left.custom_minimum_size = Vector2(250, 300)
-	_orbit_left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_orbit_left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if _framed else Control.SIZE_EXPAND_FILL
 	# Flaeche ohne Rand (eine Linie nur an Anklickbarem); die Schiffs- und Gruppenkarten darin tragen ihren Rand selbst.
 	_orbit_left.add_theme_stylebox_override("panel", TacticalUITheme.new_box(_column_fill(), _column_fill(), 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
 	var left_scroll := ScrollContainer.new()
@@ -321,6 +324,9 @@ func _build() -> void:
 	_details.name = "DetailsPanel"
 	_details.add_theme_stylebox_override("panel", TacticalUITheme.new_box(_column_fill(), _column_fill(), 0, Vector4(1, 1, 1, 1)))
 	body.add_child(_details)
+	if _framed:
+		# Zielkarte schwebt: so hoch wie ihr Inhalt (_fit_details_height), darunter laeuft die Karte bis zum Bildrand.
+		_details.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	# Navigation left, native map centre, destination readout right.
 	var detail_scroll := ScrollContainer.new()
 	detail_scroll.name = "DetailsScroll"
@@ -370,7 +376,7 @@ func _build() -> void:
 	_tanker_panel = TANKER_PANEL.new()
 	information.add_child(_tanker_panel)
 	_tanker_panel.configure(Callable(self, "_tanker_view"), func(operation: String, payload: Dictionary) -> Variant: return _commands.call(operation, payload) if _commands.is_valid() else {}, UiTokens.FONT_14)
-	_status = _label("", 15)
+	_status = _label("", UiTokens.FONT_16)
 	_status.tooltip_text = "Am Flugdeck abheben, dann den Zielorbit wählen. Ein Zielort wird erst mit Anflug starten betreten."
 	_status.name = "TravelStatus"
 	information.add_child(_status)
@@ -384,7 +390,7 @@ func _build() -> void:
 	_progress.show_percentage = false
 	information.add_child(_progress)
 
-	_selection = _label("", 14, UiTokens.TEXT_MUTED)
+	_selection = _label("", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
 	_selection.name = "SelectedDestination"
 	information.add_child(_selection)
 	var actions := VBoxContainer.new()
@@ -428,6 +434,7 @@ func _layout_details() -> void:
 	if _filter_row != null:
 		_filter_row.visible = _framed and not _orbit_visible
 	_place_wing_panel()
+	_fit_details_height()
 	# Lage der freien Flaeche steht erst nach dem Anordnen fest (Groessenwechsel verschiebt sie, ohne sie zu vergroessern).
 	if _framed: call_deferred("_update_map_view_rect")
 
@@ -487,7 +494,8 @@ func _column_fill() -> Color:
 ## Systembaum im Rahmen: keine Linien zwischen den Zeilen, kein Rand je Eintrag; nur der gewaehlte Eintrag SURFACE_3 mit Amber-Rand.
 func _style_tree_column(tree: Tree) -> void:
 	var clear := StyleBoxEmpty.new()
-	tree.add_theme_stylebox_override("panel", TacticalUITheme.new_box(_column_fill(), _column_fill(), 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
+	var tree_fill := Color(UiTokens.SURFACE_1, 0.85)
+	tree.add_theme_stylebox_override("panel", TacticalUITheme.new_box(tree_fill, tree_fill, 0, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
 	tree.add_theme_stylebox_override("focus", clear)
 	for state in ["cursor", "cursor_unfocused", "hovered", "hovered_dimmed", "button_hover", "button_pressed", "custom_button", "custom_button_hover", "custom_button_pressed"]:
 		tree.add_theme_stylebox_override(state, clear)
@@ -525,6 +533,19 @@ func _float_map_behind() -> void:
 	spacer.item_rect_changed.connect(_update_map_view_rect)
 	_map_column.item_rect_changed.connect(_update_map_view_rect)
 	_canvas.resized.connect(_update_map_view_rect)
+
+## Schwebende Zielkarte (Rahmen): so hoch wie ihr Inhalt, hoechstens so hoch wie der Platz; darueber hinaus scrollt sie.
+func _fit_details_height() -> void:
+	if not _framed or _details == null or _details_information == null: return
+	var body: Control = _details.get_parent() as Control
+	if body == null: return
+	var wanted := _details_information.get_combined_minimum_size().y + float(UiTokens.SPACE_8 * 2) + 2.0
+	var height := minf(wanted, maxf(body.size.y, 120.0))
+	if absf(_details.custom_minimum_size.y - height) > 0.5: _details.custom_minimum_size.y = height
+	# Gleiches fuer die Schiffsspalte der OM-Karte: Hoehe nach Inhalt statt leerer Flaeche darunter.
+	if _orbit_left != null and _orbit_left_box != null:
+		var column := minf(_orbit_left_box.get_combined_minimum_size().y + float(UiTokens.SPACE_8 * 2) + 2.0, maxf(body.size.y, 120.0))
+		if absf(_orbit_left.custom_minimum_size.y - column) > 0.5: _orbit_left.custom_minimum_size.y = column
 
 func _set_free_area_visible(on: bool) -> void:
 	if _map_column == null: return
@@ -661,7 +682,7 @@ func _build_filter_row(parent: HBoxContainer) -> void:
 		button.custom_minimum_size.y = UiTokens.H_COMPACT
 		# Umschalt-Chip (O9 Korrektur 1): Aus = SURFACE_1 ohne Rand, Ein = SURFACE_3 mit Amber-Rand und Haken-Zeichen.
 		var pad := Vector4(UiTokens.SPACE_8, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)
-		var off_box := SHELL_STYLE.box(Color(UiTokens.SURFACE_1, 0.92), Color(UiTokens.SURFACE_1, 0.92), 0, pad, UiTokens.RADIUS)
+		var off_box := SHELL_STYLE.box(Color(UiTokens.SURFACE_1, 0.92), UiTokens.LINE, 1, pad, UiTokens.RADIUS)
 		var off_hover := SHELL_STYLE.box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, pad, UiTokens.RADIUS)
 		var on_box := SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, pad, UiTokens.RADIUS)
 		button.add_theme_stylebox_override("normal", off_box)
@@ -825,6 +846,18 @@ func _button(node_name: String, text: String, action: Callable) -> Button:
 func _style_buttons() -> void:
 	# Theme resources are cached once, including repeated projection refreshes.
 	APP_THEME.primary(_approach)
+	if _framed:
+		# O9 Korrektur 2: Knoepfe im Zielfeld einheitlich mit genau einem Rand (keine doppelten Rahmen aus dem Geraete-Stil).
+		for button: Button in [_fuel_toggle, _course_start, _land, _abort, _system_button, _orbit_button, _orbit_center, _station_dock]:
+			SHELL_STYLE.style_button(button)
+			button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+			# Tastaturbedienung bleibt (style_button nimmt den Fokus weg; die Enter-Regel der Karte haengt am Fokus).
+			button.focus_mode = Control.FOCUS_ALL
+		for button: Button in [_mode_auto, _mode_manual]:
+			SHELL_STYLE.style_button(button, UiTokens.SURFACE_2, UiTokens.LINE, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0))
+			button.add_theme_stylebox_override("pressed", SHELL_STYLE.box(UiTokens.SURFACE_3, UiTokens.AMBER, 1, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_8, 0)))
+			button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+			button.focus_mode = Control.FOCUS_ALL
 
 func _focus_body(body_id: String) -> void:
 	_canvas.call("focus_body", body_id)
@@ -935,7 +968,8 @@ func refresh(snapshot: Dictionary = {}) -> void:
 			if has_trade(id): tags.append("trade")
 			var outcome: Dictionary = Dictionary(Dictionary(travel.get("fuel_reachability", {})).get(id, {}))
 			if bool(outcome.get("ok", false)) and bool(outcome.get("route_ok", true)): tags.append("reach")
-			marker_locations[id]={"name":DISPLAY.location_name(id, location),"available":selectable,"selected":selected==id,"accepted_job":accepted_locations.has(id),"reason":reason,"region_position":location.get("region_position",[]),"course_target":course_target,"goods":goods_for(id),"tags":tags}
+			marker_locations[id]={"name":DISPLAY.location_name(id, location),"available":selectable,"selected":selected==id,"accepted_job":accepted_locations.has(id),"reason":reason,"region_position":location.get("region_position",[]),"course_target":course_target,"goods":goods_for(id),"tags":tags,
+				"course_goal":not _pending_jump.is_empty() and String(location_orbits.get(id, "")) == String(_pending_jump.get("orbit_id", ""))}
 	_canvas.call("set_location_snapshot",marker_locations)
 	_update_reach_ring()
 	var selected_location: Dictionary = locations.get(selected, {})
@@ -958,6 +992,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	_try_orbit_view()
 	_sync_shell()
 	_update_map_view_rect()
+	_fit_details_height()
 
 ## Namen der Spielerschiffe (craft_id -> Name) und Schiffe ohne Marke (nur Stationsshuttle).
 func _ship_names() -> Array:
@@ -1094,6 +1129,7 @@ func _refresh_orbit_projection() -> void:
 	if _orbit_visible and not available: _show_system_view()
 	_update_orbit_caption()
 	_refresh_station_dock_button()
+	if _orbit_visible: _fit_details_height()
 
 func _refresh_station_dock_button() -> void:
 	if not is_instance_valid(_station_dock) or not is_instance_valid(_orbit_canvas): return
@@ -1162,7 +1198,7 @@ func _build_course_box(parent: VBoxContainer) -> void:
 	_course_box.name = "CoursePanel"
 	_course_box.add_theme_constant_override("separation", 6)
 	parent.add_child(_course_box)
-	var heading := _label("KURS", 16, UiTokens.TEXT)
+	var heading := _label("KURS", UiTokens.FONT_20, UiTokens.TEXT)
 	heading.add_theme_font_override("font", APP_THEME.HEADING)
 	_course_box.add_child(heading)
 	_course_text = _label("", UiTokens.FONT_16, UiTokens.TEAL)
@@ -1172,7 +1208,7 @@ func _build_course_box(parent: VBoxContainer) -> void:
 	_mode_row.name = "OrbitModeRow"
 	_mode_row.add_theme_constant_override("separation", 4)
 	_course_box.add_child(_mode_row)
-	var caption := _label("Flug:", 12, APP_THEME.MUTED)
+	var caption := _label("Flug:", UiTokens.FONT_16, APP_THEME.MUTED)
 	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
 	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_mode_row.add_child(caption)

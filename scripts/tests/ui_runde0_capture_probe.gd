@@ -217,6 +217,10 @@ func _o9_shots() -> void:
 		for i in 12: await process_frame
 		await _shoot_named("o9_sternkarte_filter")
 		screen.call("set_map_filter", "jobs", false)
+		screen.call("set_map_filter", "trade", true)
+		for i in 12: await process_frame
+		await _shoot_named("o9_sternkarte_filter_handel")
+		screen.call("set_map_filter", "trade", false)
 	else:
 		_missing_shot("o9_sternkarte_filter", "Sternkarte ohne Filter (Stand vorher)")
 	screen.call("_discard_preview")

@@ -238,6 +238,27 @@ func _drawer_click_checks() -> void:
 
 
 # ---------------------------------------------------------------- Ortsschilder
+## Wichtige Orte haben ein Schild; kein Schild ueberlappt ein anderes; keine Fuehrungslinie kreuzt ein fremdes Schild.
+func _label_geometry(tag: String) -> void:
+	var labels: Dictionary = canvas.call("get_location_labels")
+	var missing: Array = []
+	var overlaps: Array = []
+	var crossings: Array = []
+	var ids: Array = labels.keys()
+	for i in ids.size():
+		var a: Dictionary = labels[ids[i]]
+		if int(a.get("priority", 3)) <= 2 and not bool(a.visible): missing.append(ids[i])
+		if not bool(a.visible): continue
+		for j in ids.size():
+			if i == j: continue
+			var b: Dictionary = labels[ids[j]]
+			if not bool(b.visible): continue
+			if j > i and Rect2(a.rect).intersects(Rect2(b.rect)): overlaps.append("%s/%s" % [ids[i], ids[j]])
+			if canvas.call("_segment_hits_rect", Vector2(a.anchor), Vector2(a.attach), Rect2(b.rect).grow(-1.0)): crossings.append("%s>%s" % [ids[i], ids[j]])
+	_check(missing.is_empty() and not labels.is_empty(), "%s: wichtige Orte (Auftrag, Handel, Gueter, Auswahl) tragen ihr Schild (fehlt: %s)" % [tag, str(missing)])
+	_check(overlaps.is_empty(), "%s: Schilder ueberlappen nicht (%s)" % [tag, str(overlaps)])
+	_check(crossings.is_empty(), "%s: keine Fuehrungslinie durch ein fremdes Schild (%s)" % [tag, str(crossings)])
+
 func _label_checks() -> void:
 	await _open(_build_state("grounded", "moon_orbit", "satellite_crash"))
 	canvas.call("show_overview", false)
@@ -248,15 +269,14 @@ func _label_checks() -> void:
 		if not view_rect.has_point(canvas.map_to_screen(GRID.pair(definition.bodies[body_id].position))): cut.append(body_id)
 	_check(cut.is_empty(), "Gesamtansicht bei 1280: alle Koerper in der freien Kartenflaeche (angeschnitten: %s)" % str(cut))
 	var labels: Dictionary = canvas.call("get_location_labels")
-	var all_shown := not labels.is_empty()
-	var overlaps: Array = []
-	var ids: Array = labels.keys()
-	for i in ids.size():
-		if not bool(Dictionary(labels[ids[i]]).get("visible", false)): all_shown = false
-		for j in range(i + 1, ids.size()):
-			if Rect2(labels[ids[i]].rect).intersects(Rect2(labels[ids[j]].rect)): overlaps.append("%s/%s" % [ids[i], ids[j]])
-	_check(all_shown, "Uebersicht: jeder Ort traegt sein Schild (%d Orte)" % labels.size())
-	_check(overlaps.is_empty(), "Schilder ueberlappen nicht (%s)" % str(overlaps))
+	_label_geometry("1280")
+	var amber: Array = []
+	for id in labels:
+		if bool(labels[id].visible) and Color(canvas.call("label_edge_color", String(id))).is_equal_approx(UiTokens.AMBER) and String(id) != "satellite_crash": amber.append(id)
+	_check(amber.is_empty(), "Schilder ohne Amber ausser am gewaehlten Ort (%s)" % str(amber))
+	var tree_icon := FileAccess.get_file_as_string("res://Assets/curated/smart_mobile_icons/orbit_map.svg")
+	_check(not tree_icon.contains("M14 15V7") and tree_icon.contains("ellipse"), "Systembaum: OM-Plakette ist ein Strichzeichen, keine Buchstaben")
+	_check(int(canvas.get("LABEL_FONT_SIZE")) >= 14 and int(canvas.get("HOME_FONT_SIZE")) >= 14, "Gezeichnete Schriften der Karte >= 14")
 	var crash: Dictionary = labels.get("satellite_crash", {})
 	_check(bool(crash.get("visible", false)), "Uebersicht: gewaehlter Ort mit Auftrag traegt sein Schild")
 	_check(Array(crash.get("goods", [])).has("gut_erz") and Array(crash.get("goods", [])).has("gut_bergung"), "Aschental: Gueterzeichen Erz und Bergung aus location_resources (%s)" % str(crash.get("goods", [])))
@@ -326,7 +346,7 @@ func _filter_checks() -> void:
 	var on_box := chip.get_theme_stylebox("pressed") as StyleBoxFlat
 	var off_box := chip.get_theme_stylebox("normal") as StyleBoxFlat
 	_check(on_box != null and on_box.border_color.is_equal_approx(UiTokens.AMBER) and on_box.border_width_left >= 1 and on_box.bg_color.is_equal_approx(UiTokens.SURFACE_3), "Filter-Chip Ein: SURFACE_3 mit Amber-Rand")
-	_check(off_box != null and off_box.border_width_left == 0, "Filter-Chip Aus: ohne Rand")
+	_check(off_box != null and off_box.border_width_left >= 1 and off_box.border_color.is_equal_approx(UiTokens.LINE), "Filter-Chip Aus: Rand LINE (anklickbar)")
 	view.call("set_map_filter", "reach", false)
 	await _frames(2)
 	_check(Array(canvas.call("get_filters")).is_empty(), "Alle Filter aus")
@@ -339,6 +359,7 @@ func _glyph_and_width_checks() -> void:
 	_click(_marker_point("planet_orbit"))
 	await _wait(0.4)
 	var glyph_hits: Array = []
+	var small_fonts: Array = []
 	var narrow: Array = []
 	var outside: Array = []
 	var bounds := Rect2(Vector2.ZERO, Vector2(1280, 720)).grow(1.0)
@@ -350,6 +371,8 @@ func _glyph_and_width_checks() -> void:
 		elif control is Label: text = (control as Label).text
 		for glyph in GLYPHS:
 			if text.contains(glyph): glyph_hits.append(String(control.name) + ":" + text.left(20))
+		if text.strip_edges() in ["OM", "DM"]: glyph_hits.append(String(control.name) + ":" + text)
+		if (control is Button or control is Label) and not text.is_empty() and control.get_theme_font_size("font_size") < 14: small_fonts.append("%s %d" % [control.name, control.get_theme_font_size("font_size")])
 		if control is Button and not text.is_empty() and not (control as Button).clip_text:
 			var button := control as Button
 			var font: Font = button.get_theme_font("font")
@@ -357,7 +380,8 @@ func _glyph_and_width_checks() -> void:
 			if button.size.x + 1.0 < width: narrow.append("%s %.0f<%.0f" % [button.name, button.size.x, width])
 		if (control is Button or control is Label) and not canvas.is_ancestor_of(control) and not bounds.encloses(control.get_global_rect()):
 			outside.append("%s %s" % [control.name, str(control.get_global_rect())])
-	_check(glyph_hits.is_empty(), "Keine Schriftzeichen als Zeichen/Marker (%s)" % str(glyph_hits))
+	_check(glyph_hits.is_empty(), "Keine Schriftzeichen als Zeichen/Marker, kein OM/DM-Text (%s)" % str(glyph_hits))
+	_check(small_fonts.is_empty(), "Alle sichtbaren Schriften >= 14 (%s)" % str(small_fonts))
 	var site_texts := true
 	for node in canvas.find_children("PlanetSite_*", "Button", true, false):
 		if not (node as Button).text.is_empty(): site_texts = false
@@ -459,6 +483,7 @@ func _layer_checks() -> void:
 	view.call("refresh")
 	await _frames(6)
 	_bodies_in_view("Ebene, gezeigt")
+	_label_geometry("1920")
 	view.call("shell_rail").call("set_collapsed", true)
 	await _frames(6)
 	_bodies_in_view("Leiste eingeklappt")

@@ -373,10 +373,11 @@ func _draw() -> void:
 		draw_rect(frame,Color(UiTokens.TEAL,0.18),true)
 		draw_rect(frame,UiTokens.TEAL,false,1.0)
 	var name: String = str(_body_visual.get("name",_layout.body_id))
-	draw_string(ThemeDB.fallback_font,Vector2(16,22),name+" Orbit",HORIZONTAL_ALIGNMENT_LEFT,-1,14,UiTokens.TEXT_MUTED)
+	draw_string(ThemeDB.fallback_font,Vector2(16,22),name+" Orbit",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT_MUTED)
 	if size.y > 60.0:
-		draw_string(ThemeDB.fallback_font,Vector2(17,size.y-9),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),14,Color(0,0,0,0.8))
-		draw_string(ThemeDB.fallback_font,Vector2(16,size.y-10),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),14,UiTokens.TEXT_MUTED)
+		# O9 Korrektur 2: Fusshinweis FONT_16 (lesbar auch bei 1280).
+		draw_string(ThemeDB.fallback_font,Vector2(17,size.y-9),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),UiTokens.FONT_16,Color(0,0,0,0.8))
+		draw_string(ThemeDB.fallback_font,Vector2(16,size.y-10),HINT_TEXT,HORIZONTAL_ALIGNMENT_LEFT,maxf(size.x-24.0,100.0),UiTokens.FONT_16,UiTokens.TEXT_MUTED)
 
 ## Schiffe, deren Mittelpunkt im Bildschirmrechteck liegt (Rahmenauswahl). Nur Schiffe dieses Orbitbereichs.
 func crafts_in_rect(box: Rect2) -> Array:

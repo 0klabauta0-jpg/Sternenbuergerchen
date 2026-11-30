@@ -44,6 +44,8 @@ func set_rich_cards(on: bool) -> void:
 	rich_cards = on
 	for zone_name in _zones:
 		_style_zone(_zones[zone_name], String(zone_name))
+	_apply_open_state()
+	if not on: _heading.remove_theme_color_override("icon_normal_color")
 	_signature = ""
 	refresh(_snapshot)
 
@@ -82,6 +84,10 @@ func _apply_open_state() -> void:
 	_body.visible = open
 	_heading.text = "SCHIFFSGRUPPEN"
 	_set_fold_icon(_heading, open)
+	if rich_cards:
+		# OM-Karte: Strichzeichen des Rahmens statt Doppelpfeil-Glyphe.
+		_heading.icon = UiShellIcons.get_icon("einklappen" if open else "ausklappen")
+		_heading.add_theme_color_override("icon_normal_color", UiTokens.TEXT_MUTED)
 
 ## Auf-/Zuklapp-Zeichen aus dem Symbolsatz (statt ▾ ▸ im Text): offen = nav_collapse, zu = nav_expand.
 static func _set_fold_icon(button: Button, expanded: bool) -> void:
@@ -360,6 +366,8 @@ func _rebuild_cards() -> void:
 		button.tooltip_text = "Klicken: auswählen und öffnen · Strg: Auswahl ergänzen · Schiffe hierher ziehen: zuordnen"
 		button.gui_input.connect(_card_input.bind(String(id)))
 		card.add_child(button)
+		# OM-Karte: Ein-Schiff-Gruppe braucht keinen eigenen Kopf, der Name steht schon in der Schiffskarte.
+		if rich_cards and String(wing.get("name", "")).begins_with("solo:"): button.visible = false
 		_make_drop_target(button, String(id))
 		_make_drop_target(card, String(id))
 		if _is_expanded(id):
