@@ -893,12 +893,36 @@ func _update_craft_projection() -> void:
 				model.rotation_degrees.y = float(identity.get("root_rotation_y_degrees", 0.0))
 				if String(identity.get("asset_id",""))=="cutlass_01" or String(identity.get("model_id","")).contains("cutlass") or model_path.to_lower().contains("cutlass"):
 					var exhaust: Node3D=FLIGHT_VISUAL_SCRIPT.new(); exhaust.name="ReadOnlyFlightVisual"; model.add_child(exhaust); exhaust.configure_cutlass_ref03()
-		var label := Label3D.new()
-		label.text = SHIP_VISUALS.get_ui_display_name(craft) + " · " + craft_id
-		label.font_size = 38
-		label.pixel_size = 0.005
+		# O8: Schiffsschild im Rahmenstil: SURFACE_1-Schild mit LINE-Rand, Anzeigename in FONT_16 (ohne technische Kennung);
+		# gezeichnet in einem kleinen Viewport und als Sprite ueber das Schiff gestellt (kein Text mit Kontur ueber dem Modell).
+		var sign_text: String = SHIP_VISUALS.get_ui_display_name(craft)
+		var sign_view := SubViewport.new()
+		sign_view.name = "ShipSignView"
+		sign_view.transparent_bg = true
+		sign_view.disable_3d = true
+		sign_view.size = Vector2i(220, 36)
+		sign_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var sign_panel := PanelContainer.new()
+		sign_panel.add_theme_stylebox_override("panel", load("res://scripts/ui/tactical_ui_theme.gd").new_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)))
+		sign_view.add_child(sign_panel)
+		sign_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var sign_label := Label.new()
+		sign_label.text = sign_text
+		sign_label.add_theme_font_size_override("font_size", UiTokens.FONT_16)
+		sign_label.add_theme_color_override("font_color", UiTokens.TEXT)
+		sign_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sign_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		sign_panel.add_child(sign_label)
+		owner.add_child(sign_view)
+		var label := Sprite3D.new()
+		label.name = "ShipSign"
+		label.texture = sign_view.get_texture()
+		label.pixel_size = 0.0065
 		label.position = Vector3(0.0, 1.65, 0.0)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		label.shaded = false
+		label.set_meta("sign_text", sign_text)
 		owner.add_child(label)
 		_craft_visuals[craft_id] = {"node": owner, "landing_pad_id": pad_id, "model_path": model_path}
 		_apply_pad_flight_display(_craft_visuals[craft_id],craft)
