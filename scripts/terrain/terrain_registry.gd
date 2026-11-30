@@ -12,6 +12,9 @@ var _tile_id_lookup: Dictionary = {}
 var _sorted_tiles_cache: Array = []
 var _sorted_tiles_cache_dirty: bool = true
 var _revision: int = 0
+## Reviewfix P2: steigt NUR bei Aenderungen, die Verbindungen des begehbaren Bodens oeffnen koennen (Kacheln, Hoehen, Rampen, Raster,
+## ein Feld wird begehbar). Deckung/Sicht/Objekthoehe und reines Schliessen aendern sie nicht; _revision steigt weiterhin bei allem.
+var _navigation_open_revision: int = 0
 var _dirty_grid_lookup: Dictionary = {}
 var _runtime_tile_overrides: Dictionary = {}
 var _grid_origin_world: Vector2 = Vector2.ZERO
@@ -45,6 +48,8 @@ func configure_iso_grid(grid_origin_world: Vector2, half_tile_width: float, half
 	_half_tile_height = maxf(half_tile_height, 0.001)
 	if topology_changed or metric_changed:
 		_bump_revision()
+	if topology_changed:
+		_navigation_open_revision += 1
 
 
 func get_grid_topology() -> String:
@@ -138,6 +143,7 @@ func clear_tiles() -> void:
 	_cover_radius_index_tiles.clear()
 	_cover_radius_index_buckets.clear()
 	_cover_radius_index_dirty = true
+	_navigation_open_revision += 1
 	_bump_revision()
 
 
@@ -154,6 +160,7 @@ func register_tile(tile_data) -> void:
 	_cover_radius_index_dirty = true
 	_sorted_tiles_cache_dirty = true
 	_mark_dirty_grid(grid_position)
+	_navigation_open_revision += 1
 	_bump_revision()
 
 
@@ -170,11 +177,19 @@ func notify_tile_data_changed(changed_grids: Array = []) -> void:
 				_mark_dirty_grid(Vector2i(grid_variant))
 			elif typeof(grid_variant) == TYPE_VECTOR2:
 				_mark_dirty_grid(Vector2i(roundi(Vector2(grid_variant).x), roundi(Vector2(grid_variant).y)))
+	# Kachelwerte (begehbar, Hoehe, Rampe) koennen sich geaendert haben: konservativ wie "oeffnend".
+	_navigation_open_revision += 1
 	_bump_revision()
 
 
 func get_revision() -> int:
 	return _revision
+
+
+## Revision der oeffnenden Begehbarkeitsaenderungen (siehe _navigation_open_revision). Abgeleitete Erreichbarkeitsdaten
+## (terrain_connectivity.gd) sind an sie gebunden, nicht an get_revision().
+func get_navigation_open_revision() -> int:
+	return _navigation_open_revision
 
 
 func get_dirty_grid_positions() -> Array:
@@ -208,6 +223,8 @@ func set_runtime_tile_overrides(overrides: Array) -> void:
 		_mark_dirty_grid(Vector2i(grid_variant))
 	for grid_variant in next_overrides.keys():
 		_mark_dirty_grid(Vector2i(grid_variant))
+	if _overrides_may_open_walkability(_runtime_tile_overrides, next_overrides):
+		_navigation_open_revision += 1
 	_runtime_tile_overrides = next_overrides
 	_bump_revision()
 
@@ -217,6 +234,8 @@ func clear_runtime_tile_overrides() -> void:
 		return
 	for grid_variant in _runtime_tile_overrides.keys():
 		_mark_dirty_grid(Vector2i(grid_variant))
+	if _overrides_may_open_walkability(_runtime_tile_overrides, {}):
+		_navigation_open_revision += 1
 	_runtime_tile_overrides.clear()
 	_bump_revision()
 
@@ -312,6 +331,7 @@ func _publish_checkpoint_preparation(prepared:RefCounted)->void:
 	var target=_checkpoint_prepared[prepared.get_instance_id()].target
 	for grid in _runtime_tile_overrides:_dirty_grid_lookup[grid]=true
 	for grid in target._runtime_tile_overrides:_dirty_grid_lookup[grid]=true
+	if _overrides_may_open_walkability(_runtime_tile_overrides,target._runtime_tile_overrides):_navigation_open_revision+=1
 	_runtime_tile_overrides=target._runtime_tile_overrides.duplicate(true)
 	_revision=target._revision
 	_hex_neighbor_cache={};_hex_neighbor_cache_keys=[];_hex_neighbor_cache_cursor=0
@@ -668,6 +688,27 @@ func _rebuild_tile_id_lookup() -> void:
 
 func _bump_revision() -> void:
 	_revision += 1
+
+
+## true, wenn der Wechsel der Overrides ein Feld begehbar macht, das es vorher nicht war (nur walkable_override zaehlt).
+func _overrides_may_open_walkability(old_overrides: Dictionary, new_overrides: Dictionary) -> bool:
+	for grid_variant in new_overrides.keys():
+		if _override_walkable(grid_variant, new_overrides) and not _override_walkable(grid_variant, old_overrides):
+			return true
+	for grid_variant in old_overrides.keys():
+		if not new_overrides.has(grid_variant) and _override_walkable(grid_variant, {}) and not _override_walkable(grid_variant, old_overrides):
+			return true
+	return false
+
+
+func _override_walkable(grid_pos: Vector2i, overrides: Dictionary) -> bool:
+	var tile_data = _tiles.get(grid_pos, null)
+	if tile_data == null:
+		return false
+	var override: Dictionary = overrides.get(grid_pos, {})
+	if override.has("walkable_override"):
+		return bool(override.get("walkable_override", false))
+	return bool(tile_data.walkable)
 
 
 func _mark_dirty_grid(grid_position: Vector2i) -> void:
