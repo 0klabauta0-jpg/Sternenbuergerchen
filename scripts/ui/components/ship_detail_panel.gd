@@ -78,6 +78,10 @@ var _craft_name: String = ""
 var _outline: TextureRect
 var _deck: PanelContainer
 var _lamps_row: VBoxContainer
+var _boarding_strip: VBoxContainer
+var _boarding_text: Label
+var _boarding_bar: ProgressBar
+var _boarding_ratio_seen: float = -1.0
 var _contour: TextureRect
 var _lamps: Dictionary = {}
 var _mark_layer: Control
@@ -86,6 +90,46 @@ var _free_marks: Dictionary = {}
 ## Personen, die beim letzten Stand auf einem Platz sassen (fuer das Einrasten neu besetzter Plaetze).
 var _seated_known: Dictionary = {}
 var _snap_armed: bool = false
+
+## D1: Einsteigefortschritt aus dem Schnappschuss-Eintrag eines Schiffs (nur Zaehlen, keine eigenen Regeln):
+## {visible, total, aboard, walking, ratio, text}. Gezaehlt werden der Pilot (falls zugewiesen) und die Trupp-Personen ohne Doppelzaehlung.
+## `walking` = Personen, die zum Schiff gehen oder schon am Schiff auf die Gruppe warten (payload_boarding / pilot_boarding).
+static func boarding_summary(craft: Dictionary) -> Dictionary:
+	var total: int = 0
+	var aboard: int = 0
+	var walking: int = 0
+	var seen: Dictionary = {}
+	var pilot_id: String = String(craft.get("pilot_id", ""))
+	if not pilot_id.is_empty():
+		seen[pilot_id] = true
+		total += 1
+		if bool(craft.get("pilot_aboard", false)):
+			aboard += 1
+		elif String(craft.get("pilot_boarding", "")) in ["walking", "arrived"]:
+			walking += 1
+	var ids: Array = Array(craft.get("payload_unit_ids", []))
+	var flags: Array = Array(craft.get("payload_aboard", []))
+	var states: Array = Array(craft.get("payload_boarding", []))
+	for index in ids.size():
+		var id: String = String(ids[index])
+		if seen.has(id):
+			continue
+		seen[id] = true
+		total += 1
+		if index < flags.size() and bool(flags[index]):
+			aboard += 1
+		elif index < states.size() and String(states[index]) in ["walking", "arrived"]:
+			walking += 1
+	var text: String = ""
+	if total > 0:
+		if aboard >= total:
+			text = "Alle %d an Bord" % total
+		elif walking > 0:
+			text = "Einsteigen: %d von %d an Bord · %d %s zum Schiff" % [aboard, total, walking, "geht" if walking == 1 else "gehen"]
+		else:
+			text = "Einsteigen: %d von %d an Bord" % [aboard, total]
+	return {"visible": total > 0 and not bool(craft.get("busy", false)), "total": total, "aboard": aboard, "walking": walking,
+		"ratio": float(aboard) / float(total) if total > 0 else 0.0, "text": text}
 
 ## Sitzaufteilung aus dem Schnappschuss-Eintrag eines Schiffs: {gunner, passengers}.
 static func seat_layout(craft: Dictionary) -> Dictionary:
@@ -127,6 +171,25 @@ func _init() -> void:
 		var lamp := Lamp.new(String(lamp_def[0]), String(lamp_def[1]))
 		_lamps[String(lamp_def[0])] = lamp
 		_lamps_row.add_child(lamp)
+	# D1: Einsteigen sichtbar: "Einsteigen: 2 von 4 an Bord" mit Balken, aus dem Zustand des Schnappschusses (nichts gerechnet ausser Zaehlen).
+	_boarding_strip = VBoxContainer.new()
+	_boarding_strip.name = "BoardingProgress"
+	_boarding_strip.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	_boarding_strip.visible = false
+	add_child(_boarding_strip)
+	_boarding_text = _label("", UiTokens.FONT_16, CREAM)
+	_boarding_text.name = "BoardingText"
+	_boarding_strip.add_child(_boarding_text)
+	_boarding_bar = ProgressBar.new()
+	_boarding_bar.name = "BoardingBar"
+	_boarding_bar.custom_minimum_size.y = UiTokens.SPACE_8
+	_boarding_bar.show_percentage = false
+	_boarding_bar.min_value = 0.0
+	_boarding_bar.max_value = 1.0
+	_boarding_bar.step = 0.001
+	_boarding_bar.add_theme_stylebox_override("background", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.LINE, 1, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+	_boarding_bar.add_theme_stylebox_override("fill", TACTICAL_UI_THEME.new_box(UiTokens.AMBER, UiTokens.AMBER, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP))
+	_boarding_strip.add_child(_boarding_bar)
 	# Hauptaktion (Abheben) und ihr Grund stehen gleich unter den Lampen: so bleibt sie ohne Scrollen erreichbar.
 	primary_host = VBoxContainer.new()
 	primary_host.name = "ShipPrimaryAction"
@@ -361,7 +424,35 @@ func _update_lamps(entries: Array) -> Dictionary:
 	# Kopfzeile nur "Bereit" / "Nicht bereit"; die Gruende zeigen die Lampen darunter.
 	return {"ready": all_ready, "text": "Bereit" if all_ready else "Nicht bereit", "first_reason": first_reason.strip_edges()}
 
-## Zustand einer Lampe: "ready" / "missing" / "blocked" (leer, wenn es die Lampe nicht gibt). Fuer Pruefer und Aufnahmen.
+## D1: Zeile und Balken "Einsteigen" nachziehen. Der Balken fuellt sich weich (UiMotion.fill_to, mit "Bewegungen reduzieren" sofort);
+## Amber solange jemand fehlt, Gruen wenn alle an Bord sind. Ohne Personen am Schiff bleibt der Streifen weg.
+func _update_boarding(craft: Dictionary) -> void:
+	var summary: Dictionary = boarding_summary(craft)
+	_boarding_strip.visible = bool(summary.visible)
+	# Die alte Kraefte-Zeile mit duennem Balken (Knoten "FlightdeckReadiness" des Aufrufers) ersetzt dieser Streifen, solange er da ist.
+	var legacy: Control = primary_host.get_node_or_null("FlightdeckReadiness") as Control
+	if legacy != null:
+		legacy.visible = not _boarding_strip.visible
+	_boarding_text.text = String(summary.text)
+	var done: bool = int(summary.total) > 0 and int(summary.aboard) >= int(summary.total)
+	_boarding_text.add_theme_color_override("font_color", UiTokens.GREEN if done else CREAM)
+	var fill: StyleBoxFlat = _boarding_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if fill != null:
+		fill.bg_color = UiTokens.GREEN if done else UiTokens.AMBER
+		fill.border_color = fill.bg_color
+	var ratio: float = float(summary.ratio)
+	_boarding_bar.set_meta("ratio", ratio)
+	_boarding_bar.tooltip_text = String(summary.text)
+	if not is_equal_approx(ratio, _boarding_ratio_seen):
+		_boarding_ratio_seen = ratio
+		UiMotion.fill_to(_boarding_bar, ratio)
+
+## Aktueller Einsteigefortschritt als Zahl/Text fuer Pruefer und Aufnahmen: {visible, total, aboard, walking, ratio, text}.
+func boarding_state() -> Dictionary:
+	var result: Dictionary = {"visible": _boarding_strip.visible, "text": _boarding_text.text, "ratio": float(_boarding_bar.get_meta("ratio", 0.0)), "bar_value": _boarding_bar.value}
+	return result
+
+## Zustand einer Lampe: "ready" / "missing" / "blocked"(leer, wenn es die Lampe nicht gibt). Fuer Pruefer und Aufnahmen.
 func lamp_state(lamp_id: String) -> String:
 	var lamp: Lamp = _lamps.get(lamp_id) as Lamp
 	return lamp.state if lamp != null else ""
@@ -542,6 +633,7 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 		# "Bereit" steht nur hier, und nur wenn alle drei Lampen gruen sind.
 		_status.text = String(overall.text)
 		_status.add_theme_color_override("font_color", UiTokens.GREEN if bool(overall.ready) else UiTokens.TEXT_MUTED)
+	_update_boarding(craft)
 	var pilot: String = String(craft.get("pilot_name", ""))
 	_pilot_slot.text = pilot if not pilot.is_empty() else "Pilot"
 	_pilot_slot.add_theme_color_override("font_color", CREAM if not pilot.is_empty() else MUTED)

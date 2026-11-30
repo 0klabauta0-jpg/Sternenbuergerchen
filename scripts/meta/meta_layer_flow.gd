@@ -4250,6 +4250,21 @@ func _on_homebase_team_confirmed(selected_unit_ids: PackedStringArray) -> void:
 	_ensure_transport_timer_state()
 
 
+## D2: Die Sternkarte erscheint erst, wenn das Schiff in der Basis abgehoben hat (hoechstens 2,5 s). Wechselt der Spieler in der
+## Zwischenzeit die Ansicht, oder startet ein neuer Abflug, entfaellt der verspaetete Wechsel.
+const LIFTOFF_WAIT_MAX_SECONDS: float = 2.5
+var _liftoff_wait_serial: int = 0
+
+
+func _show_star_map_after_liftoff(seconds: float) -> void:
+	_liftoff_wait_serial += 1
+	var serial: int = _liftoff_wait_serial
+	var view_before: String = _current_meta_view
+	get_tree().create_timer(seconds).timeout.connect(func() -> void:
+		if serial == _liftoff_wait_serial and _current_meta_view == view_before:
+			_show_star_map())
+
+
 func _on_homebase_mission_start_requested() -> void:
 	if _active_mission == null and _singleplayer_runtime != null and not bool(_singleplayer_runtime.call("is_campaign_mission")):
 		_active_singleplayer_identity.clear()
@@ -4265,15 +4280,24 @@ func _on_homebase_mission_start_requested() -> void:
 	if not _has_mission_start_payload():
 		return
 	if _singleplayer_runtime != null and bool(_singleplayer_runtime.call("is_campaign_mission")):
+		# D2: Das Schiff soll in der 3D-Basis sichtbar abheben, bevor die Sternkarte kommt (nur Darstellung und Zeitpunkt des Ansichtswechsels).
+		var liftoff_screen: Control = _get_homebase_screen()
+		var liftoff_armed: bool = liftoff_screen != null and liftoff_screen.has_method("arm_liftoff") and bool(liftoff_screen.call("arm_liftoff", requested_direct_craft_id))
 		var launch: Dictionary = _singleplayer_runtime.call("launch_to_moon_orbit", requested_direct_craft_id)
 		if not bool(launch.get("ok", false)):
+			if liftoff_armed:
+				liftoff_screen.call("cancel_liftoff")
 			_get_homebase_screen().set_meta("singleplayer_departure_error", launch)
 			return
 		_homecoming_forget_craft(requested_direct_craft_id) # the craft left the base for the star map
 		_last_mission_result.clear()
 		# Speichern, erster Teil, Fix-Runde 1 (W1): der Spieler erfaehrt, was mit dem Speichern vor dem Abheben geschah; M4c (W2/W4): dieselbe Zeile nennt "Munition knapp", wenn beim Abflug Magazine fehlten
 		_report_launch_save(Dictionary(launch.get("pre_launch_save", {})), String(launch.get("ammo_message", "")))
-		_show_star_map()
+		var liftoff_seconds: float = float(liftoff_screen.call("start_liftoff", requested_direct_craft_id)) if liftoff_armed else 0.0
+		if liftoff_seconds > 0.0:
+			_show_star_map_after_liftoff(minf(liftoff_seconds, LIFTOFF_WAIT_MAX_SECONDS))
+		else:
+			_show_star_map()
 		return
 	if payload_source == MISSION_DROP_SOURCE_HOMEBASE_DIRECT:
 		_begin_homebase_direct_mission_transfer_from_planning()

@@ -701,6 +701,124 @@ func _o9_shots() -> void:
 	screen.call("_show_system_view")
 ## --- Ende Block O9 ---
 
+# ------------------------------------------------------------------ SB_UI_PHASE=d12 (Spielfluss D1 + D2: Einsteigen und Abheben sichtbar)
+## Ohne die vorbereitete Besatzung an Bord (die Phase d12 startet vor _prepare_initial_base). Dateien:
+## d12_vor_einsteigen / d12_einsteigen_a / d12_einsteigen_b / d12_alle_an_bord (Flugdeck, <breite>) und d12_basis_gehen_1920 (3D-Basis,
+## Leute gehen zum Schiff), d12_abheben_0..5_1920 (Abheben in der Basis, Abstand je ~0,45 s), d12_sternkarte_1920 (danach).
+func _d12_state() -> Dictionary:
+	var presenter: Control = _screen.get("_operations_presenter")
+	var detail: Control = presenter.find_child("ShipDetail", true, false) as Control if presenter != null else null
+	return Dictionary(detail.call("boarding_state")) if detail != null else {}
+
+func _d12_refresh() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter != null: presenter.call("refresh")
+
+## Ein Bild in 1920x1080 ohne Warten (fuer die schnellen Folgen beim Abheben).
+func _d12_quick(shot_name: String) -> void:
+	root.size = SIZES[0]
+	await RenderingServer.frame_post_draw
+	var image: Image = root.get_texture().get_image()
+	var path := "%s/%s_%d.png" % [_out_dir, shot_name, SIZES[0].x]
+	var ok := image != null and not image.is_empty()
+	if ok: image.save_png(path)
+	_shot_count += 1
+	if not ok: _shot_bad += 1
+	print("%s %s size_ok=%s" % [BAD_SHOTS_PREFIX, path.get_file(), ok])
+
+func _d12_wait(condition: Callable, limit_msec: int) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < limit_msec:
+		if bool(condition.call()): return true
+		await process_frame
+	return bool(condition.call())
+
+func _d12_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("d12", "kein _operations_presenter")
+		return
+	var operations: Dictionary = _screen.call("get_operations_snapshot")
+	_craft_id = String(Dictionary(operations.get("selected_craft", {})).get("id", ""))
+	_team_id = ""
+	for team: Dictionary in Array(operations.get("fireteams", [])):
+		if not Array(team.get("members", [])).is_empty():
+			_team_id = String(team.id)
+			break
+	if _craft_id.is_empty() or _team_id.is_empty():
+		_missing_shot("d12", "kein Schiff oder Trupp")
+		return
+	var base: Control = presenter.get("_base") as Control
+	await _nav("mission")
+	presenter.call("set_nav_collapsed", false)
+	_screen.set("_focused_unit_id", "")
+	_screen.set("_focused_fireteam_id", "")
+	_d12_refresh()
+	for i in 12: await process_frame
+	await _shoot_named("d12_vor_einsteigen")
+	# --- Flugdeck: Trupp einsteigen, Fortschritt in zwei Zwischenstaenden und am Ende ---
+	var board: Dictionary = _screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+	print("UI_D12_BOARD ", var_to_str(board).replace("\n", " "))
+	var got_a: bool = await _d12_wait(func() -> bool:
+		_d12_refresh()
+		return String(_d12_state().get("text", "")).contains("zum Schiff"), 20000)
+	if got_a: await _shoot_named("d12_einsteigen_a")
+	else: _missing_shot("d12_einsteigen_a", "kein Zwischenstand mit 'zum Schiff'")
+	var got_b: bool = await _d12_wait(func() -> bool:
+		_d12_refresh()
+		var state := _d12_state()
+		return float(state.get("ratio", 0.0)) > 0.0 and float(state.get("ratio", 0.0)) < 1.0, 25000)
+	if got_b: await _shoot_named("d12_einsteigen_b")
+	else: print("UI_D12_NOTE kein zweiter Zwischenstand (alle gleichzeitig angekommen)")
+	var all_in: bool = await _d12_wait(func() -> bool:
+		_d12_refresh()
+		return String(_d12_state().get("text", "")).begins_with("Alle"), 60000)
+	for i in 30: await process_frame
+	_d12_refresh()
+	for i in 12: await process_frame
+	if all_in: await _shoot_named("d12_alle_an_bord")
+	else: _missing_shot("d12_alle_an_bord", "nicht alle an Bord geworden")
+	# --- 3D-Basis: nochmal einsteigen lassen und die gehenden Leute von oben zeigen ---
+	print("UI_D12_UNBOARD ", var_to_str(_screen.call("request_operation", "unboard", {"fireteam_id": _team_id, "craft_id": _craft_id})).replace("\n", " "))
+	for i in 90: await process_frame
+	await _nav("base")
+	base.call("clear_world_selection")
+	presenter.call("set_nav_collapsed", false)
+	print("UI_D12_BOARD2 ", var_to_str(_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})).replace("\n", " "))
+	var walking: bool = await _d12_wait(func() -> bool: return not Array(base.call("get_boarding_person_ids")).is_empty(), 15000)
+	if walking:
+		for i in 45: await process_frame
+		await _d12_quick("d12_basis_gehen")
+	else:
+		_missing_shot("d12_basis_gehen", "niemand geht zum Schiff")
+	# --- Abheben: Schiff steigt in der Basis, danach die Sternkarte (erst warten, bis alle wieder an Bord sind) ---
+	await _nav("mission")
+	await _d12_wait(func() -> bool:
+		_d12_refresh()
+		return String(_d12_state().get("text", "")).begins_with("Alle") and Array(base.call("get_boarding_person_ids")).is_empty(), 90000)
+	for i in 30: await process_frame
+	print("UI_D12_ACCEPT ", var_to_str(_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})).replace("\n", " "))
+	print("UI_D12_DEST ", var_to_str(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"})).replace("\n", " "))
+	_d12_refresh()
+	for i in 20: await process_frame
+	await _d12_quick("d12_abheben_0")
+	var started: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
+	print("UI_D12_START ", var_to_str(started).replace("\n", " "))
+	var t0 := Time.get_ticks_msec()
+	var next_ms := 350
+	var shot_index := 1
+	while Time.get_ticks_msec() - t0 < 3600 and shot_index <= 5:
+		await process_frame
+		if Time.get_ticks_msec() - t0 >= next_ms:
+			print("UI_D12_LIFTOFF t=%d view=%s state=%s" % [Time.get_ticks_msec() - t0, String(_flow.get("_current_meta_view")), var_to_str(base.call("get_liftoff_state")).replace("\n", " ")])
+			await _d12_quick("d12_abheben_%d" % shot_index)
+			shot_index += 1
+			next_ms += 450
+	await _d12_wait(func() -> bool: return String(_flow.get("_current_meta_view")) == "star_map", 4000)
+	for i in 20: await process_frame
+	await _d12_quick("d12_sternkarte")
+## --- Ende Block D12 ---
+
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
 	print("UI_MISSING ", label, " ", reason)
@@ -870,12 +988,16 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12"]: await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "d12"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
 	_screen = _flow.get_node("HomebaseScreen"); _runtime = _flow.get("_singleplayer_runtime")
 	for i in 30: await process_frame
+	if phase == "d12":
+		await _d12_shots()
+		await _end(started)
+		return
 	var initial: Dictionary = _screen.call("get_operations_snapshot")
 	_pilot_id = String(Dictionary(initial.get("selected_craft", {})).get("pilot_id", ""))
 	if not await _prepare_initial_base(): await _end(started); return
