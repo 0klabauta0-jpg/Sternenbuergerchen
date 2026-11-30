@@ -38,8 +38,10 @@ func run()->void:
  var screen:Node=flow.get_node("HomebaseScreen")
  var presenter:Node=screen.get("_operations_presenter")
  var board:Node=presenter.get("_job_board")
- presenter.get("_flyout_scrim").gui_input.connect(func(event:InputEvent):
-  if event is InputEventMouseButton and event.pressed:print("SCRIM_PRESS ",event.position))
+ # O5b (Rahmen E1): das Band unten gibt es nur mit gewaehlter Person; wie im Spiel zuerst eine Person auf dem Basisbild waehlen.
+ screen.request_operation("navigate",{"mode":"base"})
+ for i in 4:await process_frame
+ presenter.get("_base").call("_select_person","campaign_leader")
  for resolution:Vector2i in [Vector2i(1920,1080),Vector2i(1280,720)]:
   root.size=resolution;root.content_scale_size=resolution
   presenter.call("_navigate_from_sidebar","jobs")
@@ -82,14 +84,23 @@ func run()->void:
  var campaign:Dictionary=runtime.get("_campaign").get_campaign_snapshot()
  check(campaign.jobs.satellite_recovery.status=="accepted","actual accept button reaches campaign owner")
  check(board.is_visible_in_tree(),"accept keeps selected job visible")
- await click_control(presenter.get("_flyout_close"))
+ # O5b: das Geraet hat sein eigenes "x" (Schliessen) im Gehaeuse; die alte Abdunklung gibt es nicht mehr.
+ var device:Control=presenter.get("_shell_drawer").call("device_panel")
+ await click_control(device.find_child("Schliessen",true,false))
+ for i in 8:await process_frame
  check(not presenter.is_workspace_flyout_open() and not board.is_visible_in_tree(),"explicit app close remains functional")
+ # O5b (E1): ein Klick neben das Geraet geht an die Karte darunter (nichts wird verschluckt); das Geraet bleibt offen, Esc schliesst es.
  presenter.call("_navigate_from_sidebar","jobs")
  await create_timer(.3).timeout
- var scrim:Control=presenter.get("_flyout_scrim")
- var outside:=Vector2(scrim.get_global_rect().end.x-16,scrim.get_global_rect().position.y+40)
+ var host:Control=presenter.get("_base").get("_host")
+ var hits:=[0]
+ var counter:=func(event:InputEvent):
+  if event is InputEventMouseButton and event.pressed:hits[0]+=1
+ host.gui_input.connect(counter)
+ var outside:=Vector2(device.get_global_rect().end.x+120,device.get_global_rect().position.y+40)
  await click_point(outside)
- check(not presenter.is_workspace_flyout_open(),"outside click still closes the app")
+ host.gui_input.disconnect(counter)
+ check(hits[0]>=1 and presenter.is_workspace_flyout_open(),"outside click reaches the map beside the app (%d)"%hits[0])
  flow.queue_free();current_scene=null
  for i in 4:await process_frame
  print("JOB_APP_SAFE_AREA checks=%d failed=%d"%[checks,failed])

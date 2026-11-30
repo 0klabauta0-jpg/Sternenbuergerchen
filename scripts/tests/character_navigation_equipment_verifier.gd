@@ -15,12 +15,16 @@ func _run()->void:
  var screen:Node=flow.get_node("HomebaseScreen")
  var presenter:Node=screen.get("_operations_presenter")
  check(presenter.find_child("OperationsBack",true,false)==null,"duplicate Zur Truppansicht button removed")
- var flight:Control=presenter.get("_flight_management_bar")
- presenter.call("set_interface_settings_path_for_tests","user://nav_groups_fixture.cfg")
- presenter.call("set_nav_group_open","mission",true)
- check(flight.visible and flight.find_child("OpenBaseServices",true,false)!=null,"Flugdeck reveals its Tankservice child")
- flight.find_child("OpenBaseServices",true,false).pressed.emit()
- check(flight.visible and presenter.get("_services_view").get("_section")=="ship","Tankservice opens real ship service and keeps the submenu open")
+ # O5b (Rahmen E1): RRR-Service ist ein Unterpunkt des Flugdecks in der Leiste (UiShellRail), immer offen.
+ var rail:Control=presenter.get("_shell_rail")
+ var service:Button=presenter.find_child("OpenBaseServices",true,false)
+ check(service!=null and service.is_visible_in_tree() and String(rail.call("parent_of","service"))=="mission","Flugdeck reveals its Tankservice child")
+ service.pressed.emit()
+ check(service.is_visible_in_tree() and presenter.get("_services_view").get("_section")=="ship","Tankservice opens real ship service and keeps the submenu open")
+ # O5b: das Band (Befehlsfeld) gibt es nur mit gewaehlter Person (E1); wie im Spiel zuerst die Person auf dem Basisbild waehlen.
+ screen.request_operation("navigate",{"mode":"base"})
+ for i in 4:await process_frame
+ presenter.get("_base").call("_select_person","campaign_leader")
  screen.request_operation("details",{"unit_id":"campaign_leader"})
  for i in 12:await process_frame
  var popup:Control=screen.get_node("CharacterSheetPopup")

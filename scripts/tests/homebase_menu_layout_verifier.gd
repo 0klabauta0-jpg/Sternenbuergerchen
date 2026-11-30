@@ -1,7 +1,10 @@
 extends SceneTree
 ## Heimatbasis, Bedienung (Wunsch 24.11.): linke Leiste neu geordnet und einheitlich, Kopfzeile mit Stand, zwei schwebende Knoepfe weg.
 ## Echter Bildschirm, echter Kampagnenstand, kopflos. Es wird nur gelesen und eine Anzeigezahl (Guthaben) im Besitzer veraendert.
-const EXPECTED_ORDER: Array = ["Smart Mobile", "Basis", "Bauen", "Werkstatt", "Lager", "Datenterminal", "Personal", "Trupp", "Flugdeck", "RRR-Service", "Sternkarte", "Charakterdetails"]
+## Seit O5b (Rahmen nach Entwurf E1): Leiste = UiShellRail (Eintraege 36 hoch, eingeklappt 48 breit mit 36 x 36, "Einklappen" unten,
+## Unterpunkte immer offen), "Charakterdetails" entfaellt (Kachel "Details" im Band, Doppelklick aufs Portraet), Kopfzeile = UiShellHeader.
+## Die Beschriftung eines Leisteneintrags steht in seinem Kind-Label, der Name in meta "nav_label".
+const EXPECTED_ORDER: Array = ["Smart Mobile", "Basis", "Bauen", "Werkstatt", "Lager", "Datenterminal", "Personal", "Trupp", "Flugdeck", "RRR-Service", "Sternkarte"]
 var passed := 0
 var failed := 0
 
@@ -75,17 +78,27 @@ func _settle(frames: int = 10) -> void:
 
 
 func _bar_state(presenter: Control) -> Dictionary:
-	var scroll: Node = presenter.find_child("NavigationScroll", true, false)
+	var column: Node = presenter.find_child("NavigationColumn", true, false)
 	var bar_buttons: Array = []
-	_collect_buttons(scroll, bar_buttons)
+	_collect_buttons(column, bar_buttons)
 	var bar_labels: Array = []
-	_find_labels(presenter.find_child("NavigationColumn", true, false), bar_labels)
+	_find_labels(column, bar_labels)
 	var visible_labels := 0
 	for label: Label in bar_labels:
 		if label.is_visible_in_tree() and not label.text.is_empty():
 			visible_labels += 1
-	var workspace: Control = presenter.find_child("Workspace", true, false)
-	return {"buttons": bar_buttons, "labels": visible_labels, "width": (presenter.find_child("NavigationColumn", true, false) as Control).size.x, "workspace": workspace.size.x}
+	# Seit O5b ist die Karte randlos: "Inhalt rechts" ist die Flaeche neben der Leiste (ShellArea), in der Band und Fenster liegen.
+	var area: Control = presenter.find_child("ShellArea", true, false)
+	return {"buttons": bar_buttons, "labels": visible_labels, "width": (column as Control).size.x, "workspace": area.size.x}
+
+
+func _names(buttons: Array) -> Array:
+	return buttons.map(func(b: Button) -> String: return String(b.get_meta("nav_label", b.text)))
+
+
+func _icon_of(button: Button) -> Texture2D:
+	var icon: TextureRect = button.find_child("Icon", true, false) as TextureRect
+	return icon.texture if icon != null else button.icon
 
 
 func _check_collapsible_bar(screen: Node, presenter: Control) -> void:
@@ -96,8 +109,9 @@ func _check_collapsible_bar(screen: Node, presenter: Control) -> void:
 	if toggle == null:
 		return
 	var open_state: Dictionary = _bar_state(presenter)
-	var open_texts: Array = Array(open_state.buttons).map(func(b: Button) -> String: return b.text)
+	var open_texts: Array = _names(open_state.buttons)
 	_check(open_texts == EXPECTED_ORDER, "ausgeklappt (Vorgabe): Beschriftungen wie bisher (beobachtet %s)" % str(open_texts))
+	_check(toggle.get_global_rect().position.y > (open_state.buttons.back() as Button).get_global_rect().end.y, "E1: 'Einklappen' steht unten, unter dem letzten Eintrag")
 	# Klick auf die Ecke des Umschalters (ganze Flaeche klickbar), nicht nur auf die Mitte.
 	var rect: Rect2 = toggle.get_global_rect()
 	await _click_at(rect.position + Vector2(3, 3))
@@ -111,18 +125,19 @@ func _check_collapsible_bar(screen: Node, presenter: Control) -> void:
 	var bad := ""
 	var index := 0
 	for b: Button in closed.buttons:
-		var size_ok: bool = b.get_global_rect().size.x >= 43.5 and b.get_global_rect().size.y >= 43.5
+		# E1: eingeklappt 36 x 36 je Eintrag (frueher 44 x 44), nur das Zeichen, Name als Tooltip.
+		var size_ok: bool = b.get_global_rect().size.x >= 35.5 and b.get_global_rect().size.y >= 35.5
 		var tip_ok: bool = not b.tooltip_text.strip_edges().is_empty()
-		var text_ok: bool = b.text.is_empty() and b.icon != null
+		var text_ok: bool = b.text.is_empty() and _icon_of(b) != null
 		if not (size_ok and tip_ok and text_ok):
 			all_ok = false
 			bad += " [%d: %s %s tip='%s' text='%s']" % [index, str(b.get_global_rect().size), str(b.icon != null), b.tooltip_text, b.text]
 		if index < EXPECTED_ORDER.size() and not b.tooltip_text.begins_with(String(EXPECTED_ORDER[index])):
 			order_ok = false
 		index += 1
-	_check(all_ok, "eingeklappt: jeder Knopf mindestens 44 x 44, mit Icon, ohne Text, mit Tooltip%s" % bad)
+	_check(all_ok, "eingeklappt: jeder Knopf mindestens 36 x 36, mit Zeichen, ohne Text, mit Tooltip%s" % bad)
 	_check(order_ok, "eingeklappt: Reihenfolge der Knoepfe unveraendert (Tooltips beginnen mit den Namen)")
-	_check(toggle.get_global_rect().size.x >= 43.5 and toggle.get_global_rect().size.y >= 43.5 and not toggle.tooltip_text.is_empty(), "eingeklappt: auch der Umschalter ist mindestens 44 x 44 und hat einen Tooltip")
+	_check(toggle.get_global_rect().size.x >= 35.5 and toggle.get_global_rect().size.y >= 27.5 and not toggle.tooltip_text.is_empty(), "eingeklappt: der Umschalter ist mindestens 36 x 28 und hat einen Tooltip (%s)" % str(toggle.get_global_rect().size))
 	_check(float(closed.workspace) > float(open_state.workspace) + 50.0, "eingeklappt: Inhalt rechts ist breiter geworden (%.0f px statt %.0f px)" % [closed.workspace, open_state.workspace])
 	# Zustand bleibt beim Ansichtswechsel (Basis -> Lager -> Basis) und ueber refresh().
 	screen.call("request_operation", "navigate", {"mode": "squad"})
@@ -143,13 +158,13 @@ func _check_collapsible_bar(screen: Node, presenter: Control) -> void:
 	await _click_at(toggle.get_global_rect().get_center())
 	await _settle()
 	var reopened: Dictionary = _bar_state(presenter)
-	var reopened_texts: Array = Array(reopened.buttons).map(func(b: Button) -> String: return b.text)
+	var reopened_texts: Array = _names(reopened.buttons)
 	_check(absf(float(reopened.width) - float(open_state.width)) < 1.0, "zweiter Klick: Ausgangsbreite (%.0f px, vorher %.0f px)" % [reopened.width, open_state.width])
 	_check(reopened_texts == EXPECTED_ORDER, "zweiter Klick: Beschriftungen und Reihenfolge wie vorher (beobachtet %s)" % str(reopened_texts))
 	_check(absf(float(reopened.workspace) - float(open_state.workspace)) < 1.0, "zweiter Klick: Inhalt wieder so breit wie vorher")
 	var tip_restored := true
 	for b: Button in reopened.buttons:
-		if b.text == "RRR-Service" and b.tooltip_text != "Tanken · Reparieren · Aufmunitionieren":
+		if String(b.get_meta("nav_label", "")) == "RRR-Service" and b.tooltip_text != "Tanken · Reparieren · Aufmunitionieren":
 			tip_restored = false
 	_check(tip_restored, "zweiter Klick: Hilfetext des RRR-Service wieder wie vorher")
 
@@ -173,6 +188,8 @@ func _check_collapsed_groups(screen: Node, presenter: Control) -> void:
 	if bool(presenter.call("is_nav_collapsed")):
 		toggle.pressed.emit()
 		await _settle()
+	# O5b (E1): Unterpunkte sind immer offen; ein (alter) Wunsch "Gruppe zu" aendert daran nichts. Eingeklappt und ausgeklappt ist
+	# jeder Unterpunkt sichtbar und per echtem Mausklick bedienbar.
 	var groups := {"base": ["Bauen", "Werkstatt", "Lager", "Datenterminal"], "mission": ["RRR-Service"]}
 	var group_names := {"base": "Basis", "mission": "Flugdeck"}
 	for closed_key: String in groups:
@@ -181,9 +198,9 @@ func _check_collapsed_groups(screen: Node, presenter: Control) -> void:
 		presenter.call("set_nav_group_open", other_key, true)
 		await _settle()
 		var closed_items: Array = groups[closed_key]
-		var tag := "Gruppe %s zugeklappt" % group_names[closed_key]
+		var tag := "Gruppe %s (Wunsch zu)" % group_names[closed_key]
 		for label: String in closed_items:
-			_check(not _nav_item(presenter, label).is_visible_in_tree(), "W2 %s, Leiste offen: %s ist verborgen (Testlage)" % [tag, label])
+			_check(_nav_item(presenter, label).is_visible_in_tree(), "W2 %s, Leiste offen: %s bleibt sichtbar (immer offen)" % [tag, label])
 		toggle.pressed.emit()
 		await _settle()
 		_check(bool(presenter.call("is_nav_collapsed")), "W2 %s: Leiste ist eingeklappt" % tag)
@@ -212,11 +229,9 @@ func _check_collapsed_groups(screen: Node, presenter: Control) -> void:
 		toggle.pressed.emit()
 		await _settle()
 		_check(not bool(presenter.call("is_nav_collapsed")), "W2 %s: Leiste ist wieder ausgeklappt" % tag)
-		for label: String in closed_items:
-			_check(not _nav_item(presenter, label).is_visible_in_tree(), "W2 %s, wieder ausgeklappt: %s ist wieder zugeklappt (gemerkter Zustand)" % [tag, label])
-		for label: String in groups[other_key]:
-			_check(_nav_item(presenter, label).is_visible_in_tree(), "W2 %s, wieder ausgeklappt: %s der offenen Gruppe bleibt sichtbar" % [tag, label])
-		_check(not bool(Dictionary(presenter.get("_nav_group_open")).get(closed_key, true)) and bool(Dictionary(presenter.get("_nav_group_open")).get(other_key, false)), "W2 %s: gemerkter Gruppenzustand unveraendert" % tag)
+		for label: String in closed_items + groups[other_key]:
+			_check(_nav_item(presenter, label).is_visible_in_tree(), "W2 %s, wieder ausgeklappt: %s bleibt sichtbar" % [tag, label])
+		_check(presenter.find_child("ToggleSubmenu_" + closed_key, true, false) == null, "W2 %s: kein Klappknopf der Untermenues (E1)" % tag)
 	presenter.call("set_nav_group_open", "base", true)
 	presenter.call("set_nav_group_open", "mission", true)
 	await _settle()
@@ -225,7 +240,7 @@ func _check_collapsed_groups(screen: Node, presenter: Control) -> void:
 func _by_text(buttons: Array) -> Dictionary:
 	var result: Dictionary = {}
 	for button: Button in buttons:
-		result[button.text] = button
+		result[String(button.get_meta("nav_label", button.text))] = button
 	return result
 
 
@@ -246,10 +261,12 @@ func _run() -> void:
 	for i in 14:
 		await process_frame
 	# --- Reihenfolge und Texte
-	var scroll: Node = presenter.find_child("NavigationScroll", true, false)
+	presenter.call("set_nav_collapsed", false)
+	await _settle(4)
+	var scroll: Node = presenter.find_child("NavigationColumn", true, false)
 	var buttons: Array = []
 	_collect_buttons(scroll, buttons)
-	var texts: Array = buttons.map(func(b: Button) -> String: return b.text)
+	var texts: Array = _names(buttons)
 	_check(texts == EXPECTED_ORDER, "Leiste von oben: %s (beobachtet %s)" % [str(EXPECTED_ORDER), str(texts)])
 	var by_text: Dictionary = _by_text(buttons)
 	var main_names: Array = ["Smart Mobile", "Personal", "Trupp", "Flugdeck", "Sternkarte"]
@@ -260,8 +277,9 @@ func _run() -> void:
 		print("HOMEBASE_MENU_LAYOUT passed=%d failed=%d" % [passed, failed])
 		quit(1)
 		return
-	# --- Einheitliche Schrift, Groesse, einzeilig, Icon
+	# --- Einheitliche Schrift, Groesse, einzeilig, Zeichen (Beschriftung = Label "Name" im Eintrag)
 	var ref: Button = by_text["Personal"]
+	var ref_label: Label = ref.find_child("Name", true, false) as Label
 	var same_font := true
 	var same_size := true
 	var one_line := true
@@ -269,20 +287,22 @@ func _run() -> void:
 	var rounded_same := true
 	for name: String in all_names:
 		var b: Button = by_text[name]
-		if b.get_theme_font("font") != ref.get_theme_font("font"):
+		var label: Label = b.find_child("Name", true, false) as Label
+		if label == null or ref_label == null or label.get_theme_font("font") != ref_label.get_theme_font("font"):
 			same_font = false
-		if b.get_theme_font_size("font_size") != ref.get_theme_font_size("font_size"):
+		if label == null or ref_label == null or label.get_theme_font_size("font_size") != ref_label.get_theme_font_size("font_size"):
 			same_size = false
-		if b.text.contains("\n") or b.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		if label == null or label.text.contains("\n") or label.autowrap_mode != TextServer.AUTOWRAP_OFF:
 			one_line = false
-		if b.icon == null:
+		if _icon_of(b) == null:
 			all_icons = false
-		if b.alignment != HORIZONTAL_ALIGNMENT_LEFT:
+		var row: BoxContainer = b.find_child("Inhalt", true, false) as BoxContainer
+		if row == null or row.alignment != BoxContainer.ALIGNMENT_BEGIN:
 			rounded_same = false
 	_check(same_font, "alle Leistenknoepfe: dieselbe Schrift")
 	_check(same_size, "alle Leistenknoepfe: dieselbe Schriftgroesse")
 	_check(one_line, "alle Leistenknoepfe: einzeilig (kein Zeilenumbruch, kein Autowrap)")
-	_check(all_icons, "alle Leistenknoepfe haben ein Icon")
+	_check(all_icons, "alle Leistenknoepfe haben ein Zeichen")
 	_check(rounded_same, "alle Leistenknoepfe: linksbuendig")
 	var same_box := true
 	var ref_box: StyleBox = ref.get_theme_stylebox("normal")
@@ -294,10 +314,10 @@ func _run() -> void:
 			if (box as StyleBoxFlat).corner_radius_top_left != (ref_box as StyleBoxFlat).corner_radius_top_left or (box as StyleBoxFlat).border_width_left != (ref_box as StyleBoxFlat).border_width_left:
 				same_box = false
 	_check(same_box, "alle Leistenknoepfe: dieselbe Rahmenform (Ecken, Rahmenbreite)")
-	# --- Groessen
+	# --- Groessen (E1: alle Eintraege gleiche Form, 36 hoch; Unterpunkte 16 eingerueckt, sonst gleich)
 	var base_h: float = (by_text["Basis"] as Button).get_global_rect().size.y
 	var main_h: float = (by_text["Smart Mobile"] as Button).get_global_rect().size.y
-	_check(base_h >= main_h * 1.2 and base_h <= main_h * 1.35, "Basis ist etwa 25 Prozent hoeher (Basis %.1f, Haupt %.1f)" % [base_h, main_h])
+	_check(absf(base_h - 36.0) < 0.5 and absf(main_h - 36.0) < 0.5, "Basis und Haupteintraege sind 36 hoch (Basis %.1f, Haupt %.1f)" % [base_h, main_h])
 	var mains_equal := true
 	for name: String in main_names:
 		if not is_equal_approx((by_text[name] as Button).get_global_rect().size.y, main_h):
@@ -311,7 +331,7 @@ func _run() -> void:
 		if not is_equal_approx(r.size.y, sub_h) or not is_equal_approx(r.size.x, sub_w):
 			subs_equal = false
 	_check(subs_equal, "Bauen, Werkstatt, Lager, Datenterminal und RRR-Service sind genau gleich gross")
-	_check(sub_h < base_h, "Unterpunkte sind kleiner als Basis (%.1f < %.1f)" % [sub_h, base_h])
+	_check(is_equal_approx(sub_h, base_h), "Unterpunkte haben dieselbe Hoehe wie Basis (%.1f / %.1f)" % [sub_h, base_h])
 	var base_x: float = (by_text["Basis"] as Button).get_global_rect().position.x
 	var flight_x: float = (by_text["Flugdeck"] as Button).get_global_rect().position.x
 	_check((by_text["Bauen"] as Button).get_global_rect().position.x > base_x + 4.0, "Basis-Unterpunkte sind eingerueckt")
@@ -434,14 +454,22 @@ func _run() -> void:
 		if second_menu:
 			menu.call("close_menu")
 			await _settle(2)
-	# Ausserhalb der Basisansicht (Uebersicht Trupp) bleibt Esc beim Spielmenue wie bisher.
+	# O5b: die Trupp-Seite ist ein Streifen des Rahmens. Wie jedes Fenster schliesst ihn das erste Esc (zurueck aufs Basisbild),
+	# das Spielmenue bleibt dabei zu; das zweite Esc oeffnet das Spielmenue.
 	screen.call("request_operation", "navigate", {"mode": "squad"})
 	for i in 10:
 		await process_frame
 	var exits_before_squad: int = exits[0]
 	await _key(KEY_ESCAPE)
+	for i in 4:
+		await process_frame
 	var squad_menu: bool = menu != null and bool(menu.call("is_overlay_open"))
-	_check(squad_menu and exits[0] == exits_before_squad, "Esc ausserhalb der Basisansicht oeffnet weiter das Spielmenue (Menue offen %s, Wechsel %d)" % [str(squad_menu), exits[0] - exits_before_squad])
+	_check(not squad_menu and String(presenter.get("_mode")) == "base" and exits[0] == exits_before_squad, "Esc auf der Trupp-Seite schliesst den Streifen, Spielmenue bleibt zu (Modus '%s', Menue offen %s)" % [String(presenter.get("_mode")), str(squad_menu)])
+	await _key(KEY_ESCAPE)
+	for i in 4:
+		await process_frame
+	squad_menu = menu != null and bool(menu.call("is_overlay_open"))
+	_check(squad_menu, "zweites Esc oeffnet das Spielmenue")
 	if squad_menu:
 		menu.call("close_menu")
 		await process_frame
@@ -575,21 +603,25 @@ func _run() -> void:
 	for craft: Dictionary in snapshot.get("crafts", []):
 		real_entry_keys = real_entry_keys and craft.has("away")
 	_check(real_entry_keys, "Besitzer-Eintraege von Personal und Schiffen tragen das Feld 'away'")
-	# K2: Standort-Zeile ist im Kopf weg; alle vier Angaben passen vollstaendig in die Statuszeile bei 1920 und bei 1280.
+	# K2 (seit O5b in der Kopfzeile UiShellHeader, 32 hoch): Standort-Zeile ist weg; Ort und alle vier Kennzahlen stehen vollstaendig
+	# und ueberlappungsfrei im Kopf bei 1920 und bei 1280 (Zahl fett, Wort gedaempft: "2 Leute, 0 unterwegs", "60 / 100 Sprit").
+	var shell_header: Control = presenter.get("_shell_header")
 	for resolution: Vector2i in [Vector2i(1920, 1080), Vector2i(1280, 720)]:
 		root.size = resolution
 		root.content_scale_size = resolution
 		presenter.call("refresh")
 		for i in 8:
 			await process_frame
-		status = presenter.find_child("HomebaseStatus", true, false) as Label
 		var location_label: Label = presenter.find_child("HomebaseLocation", true, false) as Label
-		_check(location_label != null and not location_label.visible, "%s: Standort-Zeile nimmt im Kopf keinen Platz" % str(resolution))
-		var font: Font = status.get_theme_font("font")
-		var text_width: float = font.get_string_size(status.text, HORIZONTAL_ALIGNMENT_LEFT, -1, status.get_theme_font_size("font_size")).x
-		_check(text_width <= status.size.x + 0.5, "%s: Statuszeile ist ganz lesbar (Text %.0f px, Feld %.0f px, \"%s\")" % [str(resolution), text_width, status.size.x, status.text])
-		_check(status.text.contains("Credits ") and status.text.contains("Personal ") and status.text.contains("Schiffe ") and (status.text.contains("Treibstoff") or status.text.contains("Tank")), "%s: Credits, Personal, Schiffe und Treibstoff stehen in der Zeile" % str(resolution))
-		_check(status.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS, "%s: zu lange Zeile wird mit Auslassungspunkten gekuerzt" % str(resolution))
+		_check(location_label != null and not location_label.is_visible_in_tree(), "%s: Standort-Zeile nimmt im Kopf keinen Platz" % str(resolution))
+		var stats_box: Control = shell_header.find_child("Zahlen", true, false) as Control
+		var path_box: Control = shell_header.find_child("Pfad", true, false) as Control
+		var header_rect: Rect2 = shell_header.get_global_rect()
+		_check(absf(header_rect.size.y - 32.0) < 0.5 and absf(header_rect.size.x - float(resolution.x)) < 0.5, "%s: Kopfzeile 32 hoch ueber die ganze Breite (%s)" % [str(resolution), str(header_rect)])
+		_check(stats_box != null and header_rect.encloses(stats_box.get_global_rect()) and stats_box.get_combined_minimum_size().x <= stats_box.size.x + 0.5, "%s: Kennzahlen stehen ganz im Kopf (%s)" % [str(resolution), str(stats_box.get_global_rect() if stats_box != null else Rect2())])
+		_check(path_box != null and path_box.get_global_rect().end.x <= stats_box.get_global_rect().position.x + 0.5, "%s: Ort und Kennzahlen ueberlappen nicht" % str(resolution))
+		var stat_texts: Array = ["credits", "people", "ships", "fuel"].map(func(key: String) -> String: return String(shell_header.call("stat_text", key)))
+		_check(String(stat_texts[0]).contains("Credit") and String(stat_texts[1]).contains("unterwegs") and String(stat_texts[2]).contains("unterwegs") and String(stat_texts[3]).contains("Sprit"), "%s: Credits, Leute, Schiffe und Sprit stehen im Kopf (%s)" % [str(resolution), str(stat_texts)])
 	root.size = Vector2i(1920, 1080)
 	root.content_scale_size = Vector2i(1920, 1080)
 	flow.queue_free()

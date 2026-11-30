@@ -14,7 +14,8 @@ func _run()->void:
 	screen.request_operation("navigate",{"mode":"mission"})
 	var presenter:Node=screen.get("_operations_presenter")
 	var nav:Dictionary=presenter.get("_nav")
-	check(nav.mission.text=="Flugdeck","navigation calls launch view Flugdeck")
+	# O5b: Leisteneintraege von UiShellRail tragen ihre Beschriftung im Kind-Label, den Namen in meta "nav_label".
+	check(String(nav.mission.get_meta("nav_label",nav.mission.text))=="Flugdeck","navigation calls launch view Flugdeck")
 	check(nav.mission.get_index()+1==nav.map.get_index(),"Flugdeck immediately precedes Sternkarte")
 	for resolution in [Vector2i(1280,720),Vector2i(1920,1080),Vector2i(3440,1440)]:
 		root.size=resolution
@@ -56,7 +57,15 @@ func _run()->void:
 	flow.get("_campaign_tutorial").refresh()
 	presenter.get("_nav").base.mouse_entered.emit()
 	for i in 3:await process_frame
-	check(not flow.get("_campaign_tutorial").get("_strip").get_global_rect().intersects(presenter.get("_base_management_bar").get_global_rect()),"campaign help leaves base management buttons unobscured")
+	# O5b: die Basis-Unterpunkte sind Eintraege der Leiste; der Hinweis (auch als offenes Hilfemenue) darf keinen davon verdecken.
+	var tutorial_node:Node=flow.get("_campaign_tutorial")
+	if not bool(tutorial_node.call("is_help_menu_open")): tutorial_node.call("toggle_help_menu")
+	var help_rect:Rect2=tutorial_node.get("_strip").get_global_rect()
+	var covered:=false
+	for sub_id:String in ["build","workshop","inventory","data"]:
+		covered=covered or help_rect.intersects((presenter.get("_shell_rail").call("entry_button",sub_id) as Control).get_global_rect())
+	check(not covered,"campaign help leaves base management buttons unobscured")
+	tutorial_node.call("toggle_help_menu")
 	var base_view:Node=presenter.get("_base")
 	var terrain_view:Node=base_view.get("_view")
 	check(float(terrain_view.get_camera_size())>20,"exploring restores overview instead of close pad preview")

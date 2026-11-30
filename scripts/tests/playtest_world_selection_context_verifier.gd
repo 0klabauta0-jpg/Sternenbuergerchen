@@ -28,10 +28,13 @@ func _run() -> void:
 	var craft_id:=String(craft.craft_id)
 	var before: Dictionary=people.export_state()
 	check(base.select_world_craft(craft_id),"left selection can identify actual visible ship")
-	check(flow.get("_singleplayer_services").visible,"selected ship opens actual right service/details panel")
+	# O5b: der Schiffsklick oeffnet den RRR-Service-Streifen des Rahmens (frueher das Versorgungsfenster oben rechts).
+	var drawer: Node=presenter.get("_shell_drawer")
+	check(String(drawer.call("current_id"))=="service" and presenter.get("_services_view").is_visible_in_tree() and not flow.get("_singleplayer_services").visible,"selected ship opens actual ship service strip (one window)")
 	check(people.export_state()==before,"selection never orders someone to board")
 	base.clear_world_selection()
-	check(not flow.get("_singleplayer_services").visible,"empty world click/deselect hides ship panel")
+	for i in 4: await process_frame
+	check(String(drawer.call("current_id")).is_empty() and not flow.get("_singleplayer_services").visible,"empty world click/deselect hides ship panel")
 	var id:=String(Array(flow.get("_all_team_units"))[0].unit_id)
 	base.call("_select_person",id)
 	var view: Node=base.get("_view")

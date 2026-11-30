@@ -214,7 +214,10 @@ func _job_board(width: int) -> void:
 				await process_frame
 		var label := "%s/%s" % [tag, state]
 		var buttons := _visible_buttons(actions)
-		_check(buttons.size() == 3, "%s: drei sichtbare Fussleisten-Knoepfe (beobachtet %d)" % [label, buttons.size()])
+		# O5b (E1): "Auftrag annehmen" nur bei offenem, "Auftrag abbrechen" nur bei angenommenem Auftrag; "Auf Karte zeigen" immer.
+		var expected_names: Array = ["AcceptJob", "ShowOnMap"] if state == "available" else ["ShowOnMap", "AbandonJob"]
+		var visible_names: Array = buttons.map(func(b: Control) -> String: return String(b.name))
+		_check(visible_names == expected_names, "%s: sichtbare Fussleisten-Knoepfe %s (beobachtet %s)" % [label, str(expected_names), str(visible_names)])
 		if buttons.is_empty(): continue
 		var first: Rect2 = (buttons[0] as Control).get_global_rect()
 		var last: Rect2 = (buttons[buttons.size() - 1] as Control).get_global_rect()

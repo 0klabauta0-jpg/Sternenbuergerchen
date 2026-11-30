@@ -233,7 +233,11 @@ func _layout_device() -> void:
 
 func _layout_dossier() -> void:
 	if _illustration_column == null: return
-	_illustration_column.custom_minimum_size.x = clampf((_detail_card.size.x - 32.0) * 0.5, 180.0, 300.0)
+	# Schmales Geraet (O5b: Smart Mobile 520 breit): das Bild etwas schmaler, damit die Angaben daneben lesbar breit bleiben.
+	if size.x < 640.0:
+		_illustration_column.custom_minimum_size.x = clampf((_detail_card.size.x - 32.0) * 0.36, 150.0, 300.0)
+	else:
+		_illustration_column.custom_minimum_size.x = clampf((_detail_card.size.x - 32.0) * 0.5, 180.0, 300.0)
 
 func _button(node_name: String, text: String) -> Button:
 	var button := Button.new()
@@ -424,6 +428,11 @@ func refresh() -> void:
 		_abandon.text = "Auftrag abgeben" if side_selected else "Auftrag abbrechen"
 		_abandon.tooltip_text = "Auftrag abgeben: er kommt nach der Sperrzeit wieder ins Angebot." if side_selected else _abandon.text  # nach der Kopfgeld-Karte nicht den alten Tooltip behalten (Nachpruefung S3)
 		_accept.tooltip_text = _accept.text if accept_message.is_empty() else accept_message
+	# O5b (E1): "Auftrag annehmen" nur bei einem nicht angenommenen Auftrag, "Auftrag abbrechen"/"abgeben" nur bei einem angenommenen.
+	# Die Knoten bleiben (gesperrt/frei wie bisher), nur das jeweils unpassende ist ausgeblendet.
+	var taken: bool = String(standing_entry.get("status", "")) == "active" if bounty_open else status in ["accepted", "active"]
+	_accept.visible = not taken and (bounty_open or status != "completed")
+	_abandon.visible = taken
 	_detail_card.visible=_details_expanded;_objectives.visible=_details_expanded and not standing_open;_actions.visible=_details_expanded and (not standing_open or bounty_open)
 	_footer.visible = _details_expanded and (not standing_open or bounty_open)
 	_layout_device()

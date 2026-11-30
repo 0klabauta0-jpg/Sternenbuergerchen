@@ -56,6 +56,12 @@ var _hint_facts_msec: int = -1000000
 var _hint_retired: bool = false
 var _arrow_rect_seen: Rect2 = Rect2()
 var hint_update_interval_msec: int = 50
+## O5b (Rahmen E1): Solange die Heimatbasis sichtbar ist, steht der Kampagnenschritt in der Auftragskarte der rechten Spalte
+## (UiShellSide im Operations-Presenter). Diese Karte (_strip) wird dann zum kleinen Hilfemenue am "?" der Kopfzeile:
+## "Hilfe zeigen", "Hinweise aus", "Hinweis schließen" (Knotennamen unveraendert). Ausserhalb der Basis bleibt alles wie vorher.
+var _shell_ops: Node = null
+var _menu_open := false
+var _saved_signature := ""
 
 func _exit_tree() -> void:
 	# The arrow is a sibling of this card (not a child), so it must be released with it.
@@ -114,6 +120,10 @@ func _build_ui() -> void:
 	_dismiss_button = Button.new()
 	_dismiss_button.text = "Hinweis schließen"
 	_dismiss_button.pressed.connect(_dismiss_popup)
+	_dismiss_button.pressed.connect(func() -> void:
+		if _menu_open:
+			_menu_open = false
+			_layout())
 	buttons.add_child(_dismiss_button)
 	_guidance = Label.new()
 	_guidance.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -292,6 +302,57 @@ func get_hint_arrows() -> RefCounted:
 func _variant_text(value: Variant) -> String:
 	return "" if value == null else String(value)
 
+## Operations-Presenter der Heimatbasis, wenn er sichtbar ist und den Rahmen traegt; sonst null.
+func _shell_operations() -> Node:
+	if not is_instance_valid(_flow):
+		return null
+	var screen: Control = _flow.get_node_or_null("HomebaseScreen")
+	if screen == null or not screen.is_visible_in_tree():
+		return null
+	var operations: Control = screen.get("_operations_presenter")
+	if operations == null or not operations.is_visible_in_tree() or not operations.has_method("set_campaign_step"):
+		return null
+	if not operations.is_connected("shell_help_requested", toggle_help_menu):
+		operations.connect("shell_help_requested", toggle_help_menu)
+	return operations
+
+
+func _in_shell() -> bool:
+	_shell_ops = _shell_operations()
+	return _shell_ops != null
+
+
+## Knopf "?" der Kopfzeile: kleines Hilfemenue auf/zu.
+func toggle_help_menu() -> void:
+	_menu_open = not _menu_open
+	if _menu_open and _hints_hidden:
+		_hide_button.hide()
+	_layout()
+
+
+func is_help_menu_open() -> bool:
+	return _menu_open
+
+
+## Kampagnenschritt in die Auftragskarte: Ueberzeile "Kampagne · Schritt N von M", Titel = Satzanfang bis zum Doppelpunkt,
+## darunter der Rest des Satzes (ein Satz je Schritt, keine erfundenen Teilschritte). Hinweise aus = Karte eingeklappt.
+func _push_shell_step(onboarding: Dictionary, sentence: String) -> void:
+	if _shell_ops == null:
+		return
+	var completed: bool = bool(onboarding.get("completed", false))
+	var overline: String = "Kampagne · Kapitel abgeschlossen" if completed else "Kampagne · Schritt %d von %d" % [int(onboarding.get("stage_index", 0)) + 1, int(onboarding.get("stage_count", 7))]
+	var title: String = sentence
+	var rest: String = ""
+	var split: int = sentence.find(": ")
+	if split > 0 and split <= 40:
+		title = sentence.substr(0, split)
+		rest = sentence.substr(split + 2)
+	var steps: Array = []
+	if not rest.is_empty():
+		steps.append({"text": rest, "plain": true})
+	_shell_ops.call("set_campaign_step", overline, title, steps, _hints_hidden)
+
+
 func refresh() -> void:
 	_update_hint_arrows()
 	if is_instance_valid(_flow) and String(_flow.get("_current_meta_view")) == "inspection":
@@ -343,6 +404,15 @@ func refresh() -> void:
 	_service.register_control(_guidance, _help_id)
 	_service.register_control(_help_button, _help_id)
 	_guidance.visible = not _hints_hidden
+	if _in_shell():
+		_push_shell_step(onboarding, _guidance.text)
+		# Speichermeldung: Zeit in der Kopfzeile, Text im Funk.
+		var saved_signature: String = _checkpoint_label.text
+		if saved_signature != _saved_signature:
+			_saved_signature = saved_signature
+			_shell_ops.call("post_radio", "Basis: " + _checkpoint_label.text)
+			if bool(checkpoint.get("ok", false)):
+				_shell_ops.call("set_shell_saved_text", "Gespeichert " + Time.get_time_string_from_system().substr(0, 5))
 	_layout()
 	if not _hints_hidden and not _seen.has(_help_id):
 		_seen[_help_id] = true
@@ -354,6 +424,9 @@ func hide_hints() -> void:
 	_guidance.hide()
 	_hide_button.hide()
 	_dismiss_popup()
+	if _in_shell():
+		_signature = ""
+		refresh()
 	_layout()
 
 func reopen_help() -> void:
@@ -361,6 +434,10 @@ func reopen_help() -> void:
 	if _hint_arrows != null: _hint_arrows.call("set_enabled", true)
 	_guidance.show()
 	_hide_button.show()
+	if _in_shell():
+		_menu_open = true
+		_signature = ""
+		refresh()
 	_show_help(true)
 
 func set_help_mode(mode: String) -> void:
@@ -416,6 +493,13 @@ func _dismiss_popup() -> void:
 func _layout() -> void:
 	if _strip == null:
 		return
+	if _in_shell():
+		_layout_shell_menu()
+		return
+	_strip.visible = true
+	_checkpoint_label.visible = true
+	_guidance.visible = not _hints_hidden
+	_help_button.text = "?"
 	if not _guidance_moved: _strip.position = Vector2(210, 88)
 	# UI-Paket Trupp-Kleinfehler: Karte nur so breit wie der freie Streifen rechts neben den Fenstern der Basis
 	# (1920: ca. 460 px frei -> 440; 1280: ca. 300 px frei -> 280), Knoepfe umbrechen in eigener Zeile.
@@ -431,6 +515,24 @@ func _layout() -> void:
 		_strip.position = _free_guidance_position(_launch_action_rects())
 		var limit: Vector2 = (get_viewport_rect().size - _strip.size - Vector2(8, 8)).max(Vector2(8, 8))
 		_strip.position = _strip.position.clamp(Vector2(8, 8), limit)
+	if _popup_host.visible:
+		_place_popup_host()
+
+
+## Rahmen: die Karte ist ein kleines Menue unter dem "?" der Kopfzeile (rechts buendig), nur offen nach Klick auf "?".
+func _layout_shell_menu() -> void:
+	_guidance.visible = false
+	_checkpoint_label.visible = false
+	_help_button.text = "Hilfe zeigen"
+	_help_button.custom_minimum_size = Vector2(0, 28)
+	_strip.visible = _menu_open
+	_strip.size.x = 0.0
+	_strip.reset_size()
+	var anchor: Rect2 = _shell_ops.call("get_shell_help_rect")
+	var view: Vector2 = get_viewport_rect().size
+	var x: float = (anchor.end.x if anchor.has_area() else view.x - 16.0) - _strip.size.x
+	var y: float = (anchor.end.y if anchor.has_area() else 32.0) + 6.0
+	_strip.position = Vector2(clampf(x, 8.0, maxf(view.x - _strip.size.x - 8.0, 8.0)), y)
 	if _popup_host.visible:
 		_place_popup_host()
 
@@ -533,6 +635,16 @@ func _place_popup_host() -> void:
 	var window_size := Vector2(minf(content_width, viewport_size.x - 32), height)
 	var forbidden: Array[Rect2] = _launch_action_rects()
 	var candidates := [Vector2(_strip.position.x, preferred_y), Vector2(viewport_size.x - window_size.x - 16, preferred_y), Vector2(_strip.position.x, viewport_size.y - height - 16)]
+	if _shell_ops != null and is_instance_valid(_shell_ops):
+		# Rahmen: der Erklaerkasten steht links neben der Auftragskarte der rechten Spalte (oder darunter).
+		var card: Rect2 = _shell_ops.call("get_campaign_step_rect")
+		var top: float = card.position.y if card.has_area() else 48.0
+		var left_edge: float = card.position.x if card.has_area() else viewport_size.x - 336.0
+		height = minf(minf(_popup.custom_minimum_size.y, viewport_size.y * 0.45), maxf(viewport_size.y - top - 16.0, 96.0))
+		window_size = Vector2(minf(content_width, viewport_size.x - 32), height)
+		candidates = [Vector2(left_edge - window_size.x - 8.0, top), Vector2(left_edge - window_size.x - 8.0, viewport_size.y - height - 152.0)]
+		if _menu_open:
+			forbidden.append(_strip.get_global_rect())
 	for point in candidates:
 		var candidate := Rect2(point, window_size)
 		if not Rect2(Vector2.ZERO, viewport_size).encloses(candidate):

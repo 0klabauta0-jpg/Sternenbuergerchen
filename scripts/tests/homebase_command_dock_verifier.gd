@@ -18,10 +18,16 @@ func run() -> void:
 	var base: Control = screen.get("_operations_presenter").get("_base")
 	var dock: Control = base.find_child("BaseCommandDock", true, false)
 	var buttons: Dictionary = base.get("_person_buttons")
+	# O5b (E1a): ohne Auswahl ist das Band weg; die Leute-Karte waehlt wie ein Kartenklick, dann erscheint es.
+	check(dock != null and not dock.is_visible_in_tree() and String(base.get("_selected_person_id")).is_empty(), "base starts without selection and without command band")
+	var leader_card: Button = base.find_child("SelectPerson_campaign_leader", true, false)
+	check(leader_card != null and leader_card.is_visible_in_tree(), "people card of the leader is visible without selection")
+	if leader_card != null: leader_card.pressed.emit()
+	await process_frame
 	check(dock != null and dock.is_visible_in_tree(), "visible command dock in actual base")
 	check(dock.find_child("SelectedPersonCard", true, false) != null, "selection card is part of dock")
 	check(buttons.has("move") and buttons.has("base_board") and buttons.has("base_sleep") and buttons.has("equipment"), "actual base commands available")
-	var pilot_card: Button = dock.find_child("SelectPerson_campaign_pilot", true, false)
+	var pilot_card: Button = base.find_child("SelectPerson_campaign_pilot", true, false)
 	check(pilot_card != null, "another person has an individual selection card")
 	if pilot_card != null: pilot_card.pressed.emit()
 	check(base.get("_selected_person_id") == "campaign_pilot", "selection preserves canonical unit id")
