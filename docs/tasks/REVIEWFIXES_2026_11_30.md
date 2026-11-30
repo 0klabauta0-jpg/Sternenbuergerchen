@@ -47,6 +47,26 @@ Branch `task/reviewfixes-20261130`. Läufe auf dem integrierten Stand (isolierte
 | native_navigation_main | 668/0 |
 | shared_team_multimap_enet | 113/0 |
 
+**Runde 2 · HEAD 34032ded8 (zusätzlich N1/N3, N2, M2/M2b) · 30.11.2026 18:26–18:49**
+| Verifier | Ergebnis |
+|---|---|
+| review_n1_product_map_identity | 57/0 (ENet Satellit + Handel bis READY, 92 s) |
+| review_n3_manifest_identity_cache | 17/0 |
+| playtest_20261105_multiplayer_gm01_manifest | 7/0 |
+| shared_team_multimap_enet | 113/0 |
+| flight_command_ack_enet | 39/0 |
+| task_168_multiplayer_snapshot_contract | 20/0 |
+| air_arrival_circle | 166/0 |
+| m2_active_autosave_probe | M2_AUTOSAVE grün |
+| m2b_autosave_setting | 85/0 |
+| m2b_autosave_flow | M2B_AUTOSAVE_FLOW grün |
+| task_226_main_menu_settings | 31/0 |
+| campaign_active_mission_continue | PASS |
+| pilot_choice_continue_20261130 | grün (68/0 Gesamtlauf) |
+| gunner_checkpoint_20261128 | 23/0 |
+| side_job_report_b1 | 40/0 |
+| connectivity_cold_tick_probe | 37/0 |
+
 ## Pflichtnachweis Zustandsbesitz (Übergabe an den Controller-Task)
 | Fix / Commit | Spielpfad und fachlicher Zustand | Owner vorher → nachher | Was verlässt den Missionscontroller? | Verbleibender Zugriff | Nachweis |
 |---|---|---|---|---|---|
