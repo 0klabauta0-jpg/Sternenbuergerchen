@@ -318,7 +318,8 @@ func configure(flow: Node, screen: Control) -> void:
 	_flow.set("_mission_catalog", catalog)
 	if _flow.has_meta("skirmish_preset_id"):
 		for item: Dictionary in catalog: item["slot_count"] = maxi(int(item.get("slot_count",4)),inventory_units.size())
-	if _skirmish_economy != null:
+	# A1: Ein neues Spiel (Kampagne oder Punktemodus) beginnt auf dem ruhigen Basisbild, ohne offenen Streifen.
+	if _skirmish_economy != null or _campaign_mode:
 		_screen.set("_operations_mode", "base")
 
 func _restore_campaign_hex_checkpoint(checkpoint: Dictionary) -> Dictionary:

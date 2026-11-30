@@ -200,7 +200,8 @@ func _part_a_full_order() -> void:
 	# --- 1: Ausruesten. Wegweiser, dann der Platz.
 	_screen.call("request_operation", "navigate", {"mode": "base"})
 	_check(await _wait_hint("equip_weapon"), "A1: Hinweis 'equip_weapon' wird gezeigt (Start, Pistole im Lager, niemand bewaffnet)")
-	_points_at(_node("Navigate_squad"), "A1 Wegweiser")
+	# A2: Navigate_squad ist ein unsichtbares Ziel; der Pfeil zeigt auf den einen sichtbaren Eintrag "Leute & Material".
+	_points_at(_node("Navigate_personnel"), "A1 Wegweiser")
 	_node("Navigate_squad").pressed.emit()
 	_check(await _wait_hint("equip_weapon"), "A1: Hinweis bleibt, nachdem die Ausruestungsansicht offen ist")
 	await _wait_frames(6)

@@ -4,7 +4,8 @@ extends SceneTree
 ## Seit O5b (Rahmen nach Entwurf E1): Leiste = UiShellRail (Eintraege 36 hoch, eingeklappt 48 breit mit 36 x 36, "Einklappen" unten,
 ## Unterpunkte immer offen), "Charakterdetails" entfaellt (Kachel "Details" im Band, Doppelklick aufs Portraet), Kopfzeile = UiShellHeader.
 ## Die Beschriftung eines Leisteneintrags steht in seinem Kind-Label, der Name in meta "nav_label".
-const EXPECTED_ORDER: Array = ["Smart Mobile", "Basis", "Bauen", "Werkstatt", "Lager", "Datenterminal", "Personal", "Trupp", "Flugdeck", "RRR-Service", "Sternkarte"]
+## A2 (30.11.): "Lager", "Personal" und "Trupp" sind EIN sichtbarer Eintrag "Leute & Material" (die alten Knoten bleiben unsichtbar).
+const EXPECTED_ORDER: Array = ["Smart Mobile", "Basis", "Bauen", "Werkstatt", "Datenterminal", "Leute & Material", "Flugdeck", "RRR-Service", "Sternkarte"]
 var passed := 0
 var failed := 0
 
@@ -190,7 +191,7 @@ func _check_collapsed_groups(screen: Node, presenter: Control) -> void:
 		await _settle()
 	# O5b (E1): Unterpunkte sind immer offen; ein (alter) Wunsch "Gruppe zu" aendert daran nichts. Eingeklappt und ausgeklappt ist
 	# jeder Unterpunkt sichtbar und per echtem Mausklick bedienbar.
-	var groups := {"base": ["Bauen", "Werkstatt", "Lager", "Datenterminal"], "mission": ["RRR-Service"]}
+	var groups := {"base": ["Bauen", "Werkstatt", "Datenterminal"], "mission": ["RRR-Service"]}
 	var group_names := {"base": "Basis", "mission": "Flugdeck"}
 	for closed_key: String in groups:
 		var other_key: String = "mission" if closed_key == "base" else "base"
@@ -269,16 +270,16 @@ func _run() -> void:
 	var texts: Array = _names(buttons)
 	_check(texts == EXPECTED_ORDER, "Leiste von oben: %s (beobachtet %s)" % [str(EXPECTED_ORDER), str(texts)])
 	var by_text: Dictionary = _by_text(buttons)
-	var main_names: Array = ["Smart Mobile", "Personal", "Trupp", "Flugdeck", "Sternkarte"]
-	var sub_names: Array = ["Bauen", "Werkstatt", "Lager", "Datenterminal"]
-	var all_names: Array = ["Smart Mobile", "Basis", "Bauen", "Werkstatt", "Lager", "Datenterminal", "Personal", "Trupp", "Flugdeck", "RRR-Service", "Sternkarte"]
+	var main_names: Array = ["Smart Mobile", "Leute & Material", "Flugdeck", "Sternkarte"]
+	var sub_names: Array = ["Bauen", "Werkstatt", "Datenterminal"]
+	var all_names: Array = ["Smart Mobile", "Basis", "Bauen", "Werkstatt", "Datenterminal", "Leute & Material", "Flugdeck", "RRR-Service", "Sternkarte"]
 	if not by_text.has("Basis") or not by_text.has("Smart Mobile") or not by_text.has("RRR-Service") or not by_text.has("Bauen"):
 		_check(false, "Leistenknoepfe fehlen, Rest nicht pruefbar")
 		print("HOMEBASE_MENU_LAYOUT passed=%d failed=%d" % [passed, failed])
 		quit(1)
 		return
 	# --- Einheitliche Schrift, Groesse, einzeilig, Zeichen (Beschriftung = Label "Name" im Eintrag)
-	var ref: Button = by_text["Personal"]
+	var ref: Button = by_text["Leute & Material"]
 	var ref_label: Label = ref.find_child("Name", true, false) as Label
 	var same_font := true
 	var same_size := true
@@ -322,7 +323,7 @@ func _run() -> void:
 	for name: String in main_names:
 		if not is_equal_approx((by_text[name] as Button).get_global_rect().size.y, main_h):
 			mains_equal = false
-	_check(mains_equal, "Smart Mobile, Personal, Trupp, Flugdeck, Sternkarte sind gleich gross")
+	_check(mains_equal, "Smart Mobile, Leute & Material, Flugdeck, Sternkarte sind gleich gross")
 	var sub_h: float = (by_text["Bauen"] as Button).get_global_rect().size.y
 	var sub_w: float = (by_text["Bauen"] as Button).get_global_rect().size.x
 	var subs_equal := true
@@ -361,7 +362,7 @@ func _run() -> void:
 	# Basisbild und auf Leistenknoepfen (nach einem Klick auf Bauen/Lager hat der Knopf den Fokus). Wirkung wie vorher die zwei Knoepfe.
 	var menu: Node = root.get_node_or_null("GlobalEscapeMenu")
 	_check(menu != null, "Autoload GlobalEscapeMenu ist im Baum (Esc geht durch denselben Weg wie im Spiel)")
-	for focus_case: String in ["Basisbild", "Bauen", "Lager"]:
+	for focus_case: String in ["Basisbild", "Bauen", "Datenterminal"]:
 		if menu != null and bool(menu.call("is_overlay_open")):
 			menu.call("close_menu")
 		# Jeder Fall beginnt frisch auf dem Basisbild ohne Seitenfenster (Esc oeffnet dort das Spielmenue).
@@ -386,7 +387,7 @@ func _run() -> void:
 		if menu_opened:
 			menu.call("close_menu")
 	# N1: Esc bei offenem Seitenfenster (Smart Mobile, Bauen, Lager) schliesst NUR das Fenster, wie das "x"; erst das zweite Esc wirkt wie ohne Fenster.
-	for window_case: String in ["Smart Mobile", "Bauen", "Lager"]:
+	for window_case: String in ["Smart Mobile", "Bauen", "Datenterminal"]:
 		if menu != null and bool(menu.call("is_overlay_open")):
 			menu.call("close_menu")
 		screen.call("request_operation", "navigate", {"mode": "base"})

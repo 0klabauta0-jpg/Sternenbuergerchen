@@ -8,7 +8,8 @@
       "text": "Hier per Drag and Drop ausrüsten",
       "target": [
         {"node": "InventorySlot_weapon_1", "within": "PersonnelInventory"},
-        {"node": "Navigate_squad"}
+        {"node": "Navigate_squad"},
+        {"node": "Navigate_personnel"}
       ],
       "show_when": ["stage:0", "pistol_in_store"],
       "done_when": ["weapon_carried"]

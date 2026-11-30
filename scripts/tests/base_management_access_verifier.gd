@@ -25,6 +25,7 @@ func _run()->void:
 	var bar_rect:=Rect2()
 	for id:String in sub_ids:
 		var entry:Button=rail.call("entry_button",id)
+		if not entry.is_visible_in_tree():continue
 		bar_rect=entry.get_global_rect() if not bar_rect.has_area() else bar_rect.merge(entry.get_global_rect())
 	check(Rect2(Vector2.ZERO,Vector2(root.size)).encloses(bar_rect),"expanded submenu stays within the 1280 viewport")
 	if DisplayServer.get_name()!="headless":
@@ -38,6 +39,7 @@ func _run()->void:
 	check(presenter.find_child("ToggleSubmenu_base",true,false)==null,"E1: no fold toggle, the submenu is always open")
 	var full_size:=true
 	for id:String in sub_ids:
+		if id=="inventory":continue  # A2: Lager ist ein unsichtbares Ziel (der Weg steht unten); sichtbar ist "Leute & Material".
 		var entry_rect:Rect2=(rail.call("entry_button",id) as Button).get_global_rect()
 		full_size=full_size and entry_rect.size.x>=32 and entry_rect.size.y>=32
 	check(full_size,"every submenu entry has a full-size click area")
