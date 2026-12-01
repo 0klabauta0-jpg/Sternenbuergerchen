@@ -263,7 +263,7 @@ static func is_enabled() -> bool:
 	if _switch_state < 0:
 		var contract = load("res://scripts/ui/game_settings_contract.gd")
 		var settings: Dictionary = contract.call("load_settings")
-		_switch_state = 1 if bool(settings.get(SETTINGS_KEY, false)) else 0
+		_switch_state = 1 if bool(settings.get(SETTINGS_KEY, true)) else 0
 	return _switch_state == 1
 
 

@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Landschaft als Standard, abschaltbar
+- Neue Geländegrafik (Landschaft) ist standardmäßig an; Schalter „Gelände: Landschaft (aus = Hexfelder)“ im Einstellungsmenü bleibt. Ältere Einstellungsdateien (mit nur mitgespeichertem `terrain_landscape=false`) werden einmalig umgestellt (Revision `terrain_landscape_revision` 2), danach zählt die Wahl im Menü. Task: `docs/tasks/LANDSCHAFT_STANDARD_2026_12_01.md`.
+- Prüfung: `landschaft_standard_verifier` 12/0; Einstellungs- und Landschaftsprüfer grün (Liste in der Task).
+
 ## 2026-12-01 - Editor: Gebäude nachträglich skalieren (S2)
 - Ein gesetztes Gebäude lässt sich über das Maßstab-Feld (0,25–2,5) skalieren; reservierte Felder, Überschneidung und Untergrund werden wie beim Drehen geprüft, je Änderung ein Undo-Schritt. Neue Gebäudeaktion `scale` in `building_layout_authoring.gd`. Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`.
 - Prüfung: `editor_building_scale_verifier` 27/0, `editor_building_controls_verifier` 29/0, `gm01_frontier_editor_guard_verifier` 24/0; `task_483_map_editor_asset_workflow_polish` 23/1 (Palettensortierung, vorbestehend).
