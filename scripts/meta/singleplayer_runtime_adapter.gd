@@ -2829,6 +2829,7 @@ func register_location_resources(mission: Node, location_id: String) -> void:
 		var presenter: Node = load("res://scripts/meta/location_resource_presenter.gd").new()
 		var layer := CanvasLayer.new()
 		layer.layer = 75
+		layer.add_to_group("world_pause_presentation") # Rohstoffanzeige bleibt in der manuellen Pause bedienbar
 		mission.add_child(layer)
 		layer.add_child(presenter)
 		presenter.call("configure",owner)

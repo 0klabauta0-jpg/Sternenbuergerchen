@@ -2,6 +2,7 @@ class_name TacticalInputController
 extends Node
 
 const META_UI_SKIN_SCRIPT: GDScript = preload("res://scripts/meta/meta_ui_skin.gd")
+const WORLD_PAUSE_SCRIPT: GDScript = preload("res://scripts/core/world_pause_runtime.gd")
 const POLISA_GLOBE_ACCESS = preload("res://scripts/mission/polisa_globe_access.gd")
 const BASE_PERSONNEL_SCRIPT = preload("res://scripts/core/base_personnel_runtime.gd")
 const POLISA_GLOBE_HEX = preload("res://scripts/terrain/hex_grid.gd")
@@ -807,6 +808,8 @@ func _ready() -> void:
 	add_child(context_cursor)
 	set_process(true)
 	set_process_unhandled_input(true)
+	# Manuelle Pause (MANUELLE_PAUSE_2026_12_01): Eingabe, HUD, Kamera und Ansicht laufen weiter (Planen), _process haelt die Uhren an.
+	add_to_group(WORLD_PAUSE_SCRIPT.GROUP_PRESENTATION)
 	_ensure_mission_runtime_read_models()
 	_last_target_position = _get_target_position()
 	if not _has_lz_position:
@@ -879,24 +882,30 @@ func _process(delta: float) -> void:
 	# G5b: Mit tickender Simulation laufen Einsteigen, Abkuehlzeit, Absetzfolge, Phasenstart und Sicherungs-Auffrischung je
 	# Tick (_run_game_time_steps); je Bild nur als Rueckfall, nie beides.
 	var on_sim_tick: bool = _orders_run_on_simulation_tick()
-	if not on_sim_tick:
+	# Manuelle Pause: der Controller laeuft nur fuer Eingabe und Anzeige weiter (WorldPause hebt ihn an); alle Uhren dieses
+	# Knotens (Absetzfolge, Befehle, Abkuehlung, Bergung, Sicherung) stehen. Die Simulation selbst steht mit dem Baum.
+	var world_running: bool = not get_tree().paused
+	if world_running and not on_sim_tick:
 		_advance_campaign_extraction(delta)
-	_advance_direct_unit_control(delta)
+	if world_running:
+		_advance_direct_unit_control(delta)
 	var profile_enabled: bool = _mission_visible_frame_timing_debug_enabled
 	var frame_started_usec: int = Time.get_ticks_usec() if profile_enabled else 0
 	var scopes_usec: Dictionary = {}
 	var scope_started_usec: int = 0
 	if profile_enabled:
 		scope_started_usec = Time.get_ticks_usec()
-	if not on_sim_tick and _drop_ship_cooldown_remaining > 0.0:
+	if world_running and not on_sim_tick and _drop_ship_cooldown_remaining > 0.0:
 		_drop_ship_cooldown_remaining = maxf(_drop_ship_cooldown_remaining - delta, 0.0)
-	_advance_network_dropship_pending(delta)
+	if world_running:
+		_advance_network_dropship_pending(delta)
 	if not on_sim_tick:
-		_update_drop_sequence(delta)
+		if world_running:
+			_update_drop_sequence(delta)
 	else:
 		_present_drop_sequence_interpolated()
 	# G5a: Mit tickender Simulation laufen die Befehle je Tick (_on_simulation_tick_for_orders); je Bild nur als Rueckfall.
-	if not on_sim_tick:
+	if world_running and not on_sim_tick:
 		_run_order_execution_step(delta)
 	_update_npc_thought_peek_visuals()
 	_update_funk_band_visuals()
@@ -907,12 +916,12 @@ func _process(delta: float) -> void:
 		scope_started_usec = Time.get_ticks_usec()
 	if _prune_fireteamleader_feedback_bubbles():
 		_refresh_order_visuals()
-	if not on_sim_tick:
+	if world_running and not on_sim_tick:
 		_flush_pending_drop_runtime_phase_starts()
 	_refresh_fireteam_runtime_ui_if_pending()
 	if not _default_fireteam_selection_initialized:
 		_ensure_default_fireteam_selection()
-	if not on_sim_tick:
+	if world_running and not on_sim_tick:
 		_fireteam_security_refresh_time_remaining -= delta
 		if _fireteam_security_refresh_time_remaining <= 0.0:
 			_fireteam_security_refresh_time_remaining = FIRETEAM_SECURITY_REFRESH_INTERVAL_SECONDS
@@ -946,6 +955,19 @@ func _process(delta: float) -> void:
 		if heavy_refresh_due:
 			_mission_visible_frame_timing_debug_snapshot["periodic_hud_request_only"] = _periodic_hud_last_request_external
 			_mission_visible_frame_timing_debug_snapshot["periodic_hud_work_timing_owner"] = "UpdateManager.refresh_hud" if _periodic_hud_last_request_external else "controller_synchronous_manager_fallback"
+
+
+## Manuelle Pause: Knoten neben dem Controller, die zum Planen weiterlaufen (HUD, Kamera, 3D-Ansicht). Nur WorldPause liest das.
+func get_world_pause_extra_presentation_nodes() -> Array:
+	var nodes: Array = []
+	var mission_root: Node = get_parent()
+	if mission_root == null:
+		return nodes
+	for node_name in ["TacticalUI", "MissionCamera", "Primary3DView"]:
+		var node: Node = mission_root.get_node_or_null(node_name)
+		if node != null:
+			nodes.append(node)
+	return nodes
 
 
 func _advance_mission_dropship_runtime_feedback_timer(delta: float) -> void:

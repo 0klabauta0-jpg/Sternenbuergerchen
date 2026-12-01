@@ -1,5 +1,14 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Manuelle Pause der ganzen Welt
+Task `docs/tasks/MANUELLE_PAUSE_2026_12_01.md`, Vertrag `docs/dev/world_pause_contract.md`, Branch `task/manuelle-pause-20261201`.
+- Entscheidung des Users: Echtzeit mit manueller Pause (nur Host im MP, Menü pausiert nicht); ersetzt "Echtzeit ohne Pause" in `PROJECT_BRIEF.md` und `DECISIONS.md`.
+- Neuer Autoload `WorldPause` (`scripts/core/world_pause_runtime.gd`) besitzt den Pausenzustand und schaltet als einziger `SceneTree.paused`; Pleite und Ladedienst laufen als Systemhalte darüber.
+- Taste P (und Pause), Knopf "Pause (P)"/"Fortsetzen (P)" oben mittig, Band "PAUSE" bzw. "PAUSE · pausiert von <Name>" (`scripts/ui/world_pause_indicator.gd`).
+- In der Pause stehen Einsatz, Basis, Reise und Meta-Uhren; Planen (Wegpunkte, GO/Plan), HUD, Kamera und Menüs bleiben bedienbar (Gruppen `world_pause_presentation`/`world_pause_world`). Autosave-Abstand, Missionsuhr und Wanduhr-Rückfall der Kampfschleife laufen auf der Weltuhr ohne Pausen.
+- MP: nur der Host; Clients erhalten den Stand per zuverlässigem RPC (auch beim Verbinden), Client-Anfragen lehnt der Host ab (`host_only`). Offen: Verbindungsverlust während der Pause.
+- Verifier: `world_pause_verifier` 36/0, `world_pause_meta_verifier` 23/0, `world_pause_multiplayer_verifier` 21/0; Planmodus-, Pleite-, Autosave-, Ladedienst-, Kampagnen- und MP-Verifier grün (Liste in der Task).
+
 ## 2026-12-01 - Neues Handbuch mit Bildplaetzen
 Task `docs/tasks/HANDBUCH_NEU_2026_12_01.md`, Branch `task/handbuch-neu-20261201` (vom main 3513a922b).
 - `docs/handbook/handbuch.html`: eine Datei ohne externe Abhaengigkeiten, drei Teile (Ueberblick, Spielen mit Werten, Technik), 29 Kapitel plus Glossar, Bildliste, Suche. Werte aus Code/Daten gelesen; Abweichungen zu aelteren Dokumenten sind im Text markiert (Respawn-Zeiten, Kampagnen-Respawn, Anflugstil-Faktoren, mittlere Maustaste).

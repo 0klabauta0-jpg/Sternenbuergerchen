@@ -2,6 +2,7 @@ extends Node
 
 const MISSION_TEST_SCENE_PATH: String = "res://scenes/tests/mission_reactivity_test.tscn" # nicht mehr per preload (Paket Z): Hintergrundladen, siehe _get_mission_test_scene
 const MISSION_TEST_SCENE_PRELOAD_FRAMES: int = 4
+const WORLD_PAUSE_SCRIPT: GDScript = preload("res://scripts/core/world_pause_runtime.gd")
 const META_UI_SKIN_SCRIPT: GDScript = preload("res://scripts/meta/meta_ui_skin.gd")
 const PORTRAIT_IDENTITY_CATALOG_SCRIPT: GDScript = preload("res://scripts/meta/portrait_identity_catalog.gd")
 const UNIT_ROSTER_PRESETS_SCRIPT: GDScript = preload("res://scripts/npc/unit_roster_presets.gd")
@@ -274,6 +275,13 @@ var _release_first_exchange_exported_status_trace_samples: Array = []
 func _ready() -> void:
 	_ladezeit("Basis _ready Beginn")
 	add_to_group("autosave_settings_listeners")
+	# Manuelle Pause (MANUELLE_PAUSE_2026_12_01): die Meta-Ebene ist Spielwelt-Kontext und Darstellung (Menues bleiben in der Pause
+	# bedienbar); ihre Uhren in _process stehen dann. Einsatzorte (MissionHost) und Reise/Basis (SingleplayerRuntime) bleiben stehen.
+	add_to_group(WORLD_PAUSE_SCRIPT.GROUP_CONTEXT)
+	add_to_group(WORLD_PAUSE_SCRIPT.GROUP_PRESENTATION)
+	for world_child in ["MissionHost", "TransportTimer"]:
+		var world_node := get_node_or_null(world_child)
+		if world_node != null: world_node.add_to_group(WORLD_PAUSE_SCRIPT.GROUP_WORLD)
 	apply_autosave_settings(Dictionary(GAME_SETTINGS_CONTRACT_SCRIPT.call("load_settings")))
 	set_process(true)
 	var homebase_screen = _get_homebase_screen()
@@ -301,6 +309,7 @@ func _ready() -> void:
 	_ensure_homebase_aircraft_locations()
 	_singleplayer_runtime = load("res://scripts/meta/singleplayer_runtime_adapter.gd").new()
 	_singleplayer_runtime.name = "SingleplayerRuntime"
+	_singleplayer_runtime.add_to_group(WORLD_PAUSE_SCRIPT.GROUP_WORLD)
 	add_child(_singleplayer_runtime)
 	_singleplayer_runtime.call("configure", self, homebase_screen)
 	# Task 5b: ein ausstehender Malus nach Totalverlust gilt auf dem eben wiederhergestellten Basisstand.
@@ -592,6 +601,10 @@ func _restore_active_campaign() -> void:
 
 
 func _process(_delta: float) -> void:
+	# Manuelle Pause: die Meta-Ebene laeuft nur fuer ihre Menues weiter (WorldPause hebt sie an); Uhren, Reise, Speichern stehen.
+	if get_tree().paused:
+		_refresh_meta_mission_timer_labels()
+		return
 	var profile_enabled := _runtime_frame_timing_debug_enabled
 	var frame_started_usec := Time.get_ticks_usec() if profile_enabled else 0
 	var scope_started_usec := frame_started_usec
@@ -633,7 +646,7 @@ func _process(_delta: float) -> void:
 				scope_started_usec = Time.get_ticks_usec()
 			_check_bankruptcy()
 			if is_instance_valid(_active_mission) and not _bankrupt and not bool(_campaign_start.get("active_restore_in_progress")):
-				var now := Time.get_ticks_msec()
+				var now: int = WORLD_PAUSE_SCRIPT.world_now_msec(get_tree()) # Pausen zaehlen nicht zum Autosave-Abstand
 				if not _autosave_enabled: _active_autosave_next_msec = 0
 				elif _active_autosave_next_msec == 0: _active_autosave_next_msec = now + _autosave_interval_msec
 				elif now >= _active_autosave_next_msec:
@@ -6305,7 +6318,7 @@ func _enter_bankruptcy(credits: int, cause: String = "") -> void:
 	_bankruptcy_screen.connect("action_requested", _on_bankruptcy_action)
 	var tree := get_tree()
 	if tree != null:
-		tree.paused = true # die Kampagnenzeit steht; der Bildschirm laeuft weiter (PROCESS_MODE_ALWAYS)
+		WORLD_PAUSE_SCRIPT.set_hold(tree, WORLD_PAUSE_SCRIPT.HOLD_BANKRUPTCY, true) # die Kampagnenzeit steht; der Bildschirm laeuft weiter (PROCESS_MODE_ALWAYS)
 		_bankruptcy_paused_tree = true
 
 
@@ -6316,7 +6329,7 @@ func _on_bankruptcy_action(action: String) -> void:
 	var tree := get_tree()
 	_close_game_menu_for_bankruptcy() # gleiche Aufraeumung wie vor den Szenenwechseln des Menues (_end_modal_input, Feld schliessen)
 	if tree != null and _bankruptcy_paused_tree:
-		tree.paused = false
+		WORLD_PAUSE_SCRIPT.set_hold(tree, WORLD_PAUSE_SCRIPT.HOLD_BANKRUPTCY, false)
 		_bankruptcy_paused_tree = false
 	var scene := ""
 	match action:
@@ -6336,7 +6349,7 @@ func _on_bankruptcy_action(action: String) -> void:
 	var error: Error = _change_scene_via_service(tree, scene, "campaign")
 	if error != OK:
 		# k1: Wechsel gescheitert: der Bildschirm bleibt bedienbar, die Zeit steht wieder.
-		tree.paused = true
+		WORLD_PAUSE_SCRIPT.set_hold(tree, WORLD_PAUSE_SCRIPT.HOLD_BANKRUPTCY, true)
 		_bankruptcy_paused_tree = true
 		if is_instance_valid(_bankruptcy_screen) and _bankruptcy_screen.has_method("set_buttons_disabled"):
 			_bankruptcy_screen.call("set_buttons_disabled", false)
@@ -8867,7 +8880,7 @@ func _sync_homebase_direct_staging_from_screen() -> void:
 
 
 func _begin_active_mission_timer() -> void:
-	_active_mission_started_at_msec = Time.get_ticks_msec()
+	_active_mission_started_at_msec = WORLD_PAUSE_SCRIPT.world_now_msec(get_tree()) # Weltuhr: Pausen zaehlen nicht
 	_active_mission_time_limit_seconds = float(_get_selected_mission_definition().get("time_limit_seconds", 1200.0))
 	_last_meta_timer_text = ""
 	_refresh_meta_mission_timer_labels()
@@ -8917,7 +8930,7 @@ func _build_meta_mission_timer_text() -> String:
 		return "--:--"
 	var total_seconds: int = int(round(float(_get_selected_mission_definition().get("time_limit_seconds", 1200.0))))
 	if _active_mission_started_at_msec > 0 and _active_mission_time_limit_seconds > 0.0:
-		var elapsed_seconds: int = maxi(int(float(Time.get_ticks_msec() - _active_mission_started_at_msec) / 1000.0), 0)
+		var elapsed_seconds: int = maxi(int(float(WORLD_PAUSE_SCRIPT.world_now_msec(get_tree()) - _active_mission_started_at_msec) / 1000.0), 0)
 		total_seconds = maxi(int(round(_active_mission_time_limit_seconds)) - elapsed_seconds, 0)
 	return _format_timer_seconds(total_seconds)
 
@@ -9578,7 +9591,7 @@ func _poll_retired_terrain_workers() -> void:
 
 func _exit_tree() -> void:
 	if _bankruptcy_paused_tree and get_tree() != null:
-		get_tree().paused = false # Abschnitt P: die Pleite-Pause endet mit der Szene
+		WORLD_PAUSE_SCRIPT.set_hold(get_tree(), WORLD_PAUSE_SCRIPT.HOLD_BANKRUPTCY, false) # Abschnitt P: die Pleite-Pause endet mit der Szene
 		_bankruptcy_paused_tree = false
 	for worker: Thread in _retired_terrain_workers:
 		if worker.is_started(): worker.wait_to_finish()
@@ -10037,7 +10050,7 @@ func request_campaign_save() -> Dictionary:
 	if result.get("ok",false):
 		set_meta("campaign_save_successes", int(get_meta("campaign_save_successes", 0)) + 1)
 		result["message"] = "Kampagne gespeichert."
-		if is_instance_valid(_active_mission): _active_autosave_next_msec = Time.get_ticks_msec() + _autosave_interval_msec
+		if is_instance_valid(_active_mission): _active_autosave_next_msec = WORLD_PAUSE_SCRIPT.world_now_msec(get_tree()) + _autosave_interval_msec
 	else:
 		var reason := String(result.get("reason",""))
 		# Speichern, erster Teil / 21.11.: der Satz nennt Grund und Zeitpunkt; "home" trennt den Basis-Satz vom Einsatz-Satz.

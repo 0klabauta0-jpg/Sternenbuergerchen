@@ -173,17 +173,28 @@ func _switch_to_loaded_scene() -> void:
 
 
 ## Entscheidung 6: Waehrend des Hintergrundladens steht die alte Szene (Baum angehalten; der Dienst und sein Bildschirm laufen weiter).
+## Der Halt laeuft ueber den Pausenbesitzer WorldPause (MANUELLE_PAUSE_2026_12_01), damit er Pleite und manuelle Pause nicht ueberschreibt;
+## ohne den Autoload (Skripttests) wie bisher direkt am Baum.
 func _pause_old_scene(tree: SceneTree) -> void:
 	_was_paused = tree.paused
 	_pause_applied = true
-	tree.paused = true
+	var world_pause: Node = tree.root.get_node_or_null("WorldPause")
+	if world_pause != null:
+		world_pause.call("set_system_hold", "scene_loading", true)
+	else:
+		tree.paused = true
 
 
 func _restore_pause(tree: SceneTree) -> void:
 	if not _pause_applied:
 		return
 	_pause_applied = false
-	if tree != null:
+	if tree == null:
+		return
+	var world_pause: Node = tree.root.get_node_or_null("WorldPause")
+	if world_pause != null:
+		world_pause.call("set_system_hold", "scene_loading", false)
+	else:
 		tree.paused = _was_paused
 
 

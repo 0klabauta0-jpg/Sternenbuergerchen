@@ -213,6 +213,7 @@ func clear_world() -> void:
 		var instance: Node = get_location_instance(id)
 		if instance != null:
 			instance.get_node("SimulationRoot").call("set_snapshot_broadcast_paused", true)
+			instance.remove_from_group("world_pause_context") # die Welt endet jetzt, nicht erst nach dem Netzabfluss
 			_set_local_presentation(instance, false)
 			instance.process_mode = Node.PROCESS_MODE_DISABLED
 			_free_after_network_drain(instance, id, _registry)
@@ -235,6 +236,8 @@ func _instantiate_location(entry: Dictionary, map_path: String) -> bool:
 		return false
 	var instance: Node = MISSION.instantiate()
 	instance.name = "Place_" + String(entry.id)
+	# Manuelle Pause (MANUELLE_PAUSE_2026_12_01): laufende Einsatzorte sind die MP-Spielwelt; ohne sie endet eine Pause.
+	instance.add_to_group("world_pause_context")
 	var setup: Node = instance.get_node("MissionSetup")
 	setup.set("map_file_path", map_path)
 	setup.set("scenario_file_path", scenario_path)

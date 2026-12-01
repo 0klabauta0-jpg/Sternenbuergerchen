@@ -11,12 +11,18 @@
 - Codex arbeitet lokal gegen `C:\dev\SternenBuergerchen`
 - Spieler ist Commander
 - direkte Steuerung nur bis FTL
-- Echtzeit ohne Pause
+- Echtzeit mit manueller Pause (nur Host im MP, Menue pausiert nicht) — ersetzt am 01.12.2026 "Echtzeit ohne Pause", siehe unten
 - Heimatbasis und FOB bleiben menügetrieben
 - Multiplayer-Prototyp V1 mit Testteams
 - Friendly Fire ist an
 - Damage ist datenbasiert
 - Respawn ist unbegrenzt mit Zeitverzögerung
+
+## Echtzeit mit manueller Pause [B, 01.12.2026]
+- Datum: 01.12.2026
+- Entscheidung: SternenBuergerchen ist eine durchgaengig simulierte Echtzeitwelt mit manueller Pause, die die ganze Welt anhaelt (Einsatz, Basis, Reise, alle Echtzeit-Uhren). Die Pause gilt nur, wenn der Spieler sie ausdruecklich einschaltet; Esc-Menue und Einstellungen pausieren nicht. Im Mehrspieler kann nur der Host pausieren und fortsetzen; alle anderen sehen eine Pausenanzeige mit dem Namen. Waehrend der Pause kann man planen (Wegpunkte, Menues). Verbindungsverlust waehrend der Pause ist bewusst offen.
+- Warum: "Echtzeit ohne Pause" wirkt abschreckend (Entscheidung beim Ueberarbeiten des Handbuchs).
+- Auswirkung: ersetzt die harte Designentscheidung "Echtzeit ohne Pause". Besitzer ist der Autoload `WorldPause`; Vertrag `docs/dev/world_pause_contract.md`, Task `docs/tasks/MANUELLE_PAUSE_2026_12_01.md`. Pleite-Bildschirm und Ladedienst halten die Welt ueber denselben Besitzer an (Systemhalte).
 
 ## Architektur-Entscheidungen
 - SimulationRoot ist die einzige autoritative Stelle fuer State-Mutationen; keine Gameplay-Wahrheit in UI oder Szenen-Glue

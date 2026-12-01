@@ -1103,6 +1103,8 @@ func _initialize_runtime() -> void:
 	_navigation_data = BASE_NAV.load_map(_map_path) if personnel == null else _map_data
 	_runtime = Node.new()
 	_runtime.name = "HomebaseRuntime"
+	# Manuelle Pause: die Basisansicht bleibt fuer Kamera und Menues bedienbar, ihr Laufzeitteil steht (MANUELLE_PAUSE_2026_12_01).
+	_runtime.add_to_group("world_pause_world")
 	_viewport.add_child(_runtime)
 	if personnel != null:
 		_terrain = personnel.call("get_terrain_registry")
@@ -1418,6 +1420,10 @@ func _escape_belongs_to_base() -> bool:
 func _physics_process(delta: float) -> void:
 	if not _active or not _initialized:
 		return
+	if get_tree().paused:
+		# Manuelle Pause: kein Laufen per Tastatur; nach dem Fortsetzen gilt wieder, was gedrueckt ist.
+		_move_cadence = 0.0
+		return
 	var direction := Vector2(float(bool(_keys.get(KEY_D, false))) - float(bool(_keys.get(KEY_A, false))), float(bool(_keys.get(KEY_S, false))) - float(bool(_keys.get(KEY_W, false))))
 	if direction.is_zero_approx() or not _host.has_focus():
 		if _keyboard_move:
@@ -1448,11 +1454,15 @@ func _clear_keyboard_input(stop_legacy_movement: bool = true) -> void:
 
 func _process(delta: float) -> void:
 	if not _active or not _initialized: return
-	_advance_pad_flight_effects(delta)
-	_advance_liftoff(delta)
+	# Manuelle Pause: Abhebe-/Landeeffekte der Pads, Abflug und Laufanimation stehen mit der Welt.
+	var world_running: bool = not get_tree().paused
+	if world_running:
+		_advance_pad_flight_effects(delta)
+		_advance_liftoff(delta)
 	if _pad_preview:
 		# D1: Auch in der Flugdeck-Vorschau sieht man, wie Besatzung und Pilot zum Schiff gehen (und dort verschwinden).
-		_advance_preview_figures(delta)
+		if world_running:
+			_advance_preview_figures(delta)
 		_preview_people_elapsed -= delta
 		if _personnel_runtime() != null and _preview_people_elapsed <= 0.0:
 			_preview_people_elapsed = 0.05

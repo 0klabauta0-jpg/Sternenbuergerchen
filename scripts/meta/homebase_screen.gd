@@ -235,7 +235,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var boarding_advanced: bool = _advance_homebase_direct_boarding(delta)
+	# Manuelle Pause (MANUELLE_PAUSE_2026_12_01): der Bildschirm bleibt bedienbar, das Einsteigen steht.
+	var boarding_advanced: bool = _advance_homebase_direct_boarding(0.0 if get_tree().paused else delta)
 	if not boarding_advanced and not _homebase_direct_boarding_force_refresh:
 		return
 	if _homebase_direct_boarding_force_refresh:

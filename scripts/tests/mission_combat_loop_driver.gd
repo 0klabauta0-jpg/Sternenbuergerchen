@@ -1,6 +1,7 @@
 extends Node
 
 const LOS_SYSTEM_SCRIPT: GDScript = preload("res://scripts/core/los_system.gd")
+const WORLD_PAUSE_SCRIPT: GDScript = preload("res://scripts/core/world_pause_runtime.gd")
 const COMBAT_VISIBILITY_CACHE_SCRIPT: GDScript = preload("res://scripts/mission/combat_visibility_cache.gd")
 const HEX_SIGHT_ADAPTER_SCRIPT = preload("res://scripts/core/hex_sight_runtime_adapter.gd")
 const OVERWATCH_CONTROLLER_SCRIPT: GDScript = preload("res://scripts/tactical/overwatch_controller.gd")
@@ -334,7 +335,7 @@ func _ready() -> void:
 		call_deferred("_finish_readability_setup")
 	if mission_timer_started_at_msec != 0:
 		# Der Stempel kommt als Wanduhr von aussen (Meta-Ebene); in die Spielzeit des Treibers umrechnen.
-		_mission_started_at_msec = _game_now_msec() - (Time.get_ticks_msec() - mission_timer_started_at_msec)
+		_mission_started_at_msec = _game_now_msec() - (WORLD_PAUSE_SCRIPT.world_now_msec(get_tree()) - mission_timer_started_at_msec)
 		if _mission_started_at_msec == 0:
 			_mission_started_at_msec = -1
 	elif preview_mode:
@@ -5502,13 +5503,14 @@ func _get_duration_seconds() -> float:
 	return maxf(float(_game_now_msec() - _mission_started_at_msec + _checkpoint_elapsed_offset_msec) / 1000.0, 0.0)
 
 
-## Spielzeit in Millisekunden (G5b): Ticks der Simulation zu 1/60 s. Ohne lokal rechnende Simulation die Wanduhr.
+## Spielzeit in Millisekunden (G5b): Ticks der Simulation zu 1/60 s. Ohne lokal rechnende Simulation die Weltuhr
+## (Wanduhr ohne manuelle Pausen und Systemhalte, MANUELLE_PAUSE_2026_12_01).
 func _game_now_msec() -> int:
 	if _runs_local_authority:
 		var simulation_root = get_node_or_null(simulation_root_path)
 		if simulation_root != null and simulation_root.has_method("get_game_msec"):
 			return maxi(int(simulation_root.call("get_game_msec")), 1)
-	return Time.get_ticks_msec()
+	return WORLD_PAUSE_SCRIPT.world_now_msec(get_tree())
 
 
 func get_remaining_time_limit_seconds() -> float:
