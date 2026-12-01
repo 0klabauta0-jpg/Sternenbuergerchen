@@ -29,6 +29,7 @@ const FRONTIER_REFERENCE_DRESSING_SCRIPT: GDScript = preload("res://scripts/terr
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
 # Tripo-Soldaten je Ruestungsstufe (nur Darstellung); Rueckfall auf Kenney ueber data/visual/personnel_tripo_soldiers.json.
 const PERSONNEL_MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
+const FIGURE_BUILDER = preload("res://scripts/terrain/personnel_figure_builder.gd")
 
 const VIEWPORT_CONTAINER_NAME: String = "ViewportContainer"
 const VIEWPORT_NAME: String = "SubViewport"
@@ -8316,66 +8317,20 @@ func _normalize_asset_model_instance(model_instance: Node3D) -> void:
 		var has_authoring_z: bool = absf(absf(child_position.z) - KENNEY_AUTHORING_OFFSET_Z) <= KENNEY_OFFSET_EPSILON
 		if has_authoring_x and has_authoring_z:
 			anchor_child.position = Vector3.ZERO
-	var bounds: Dictionary = _get_local_visual_bounds(model_instance)
-	if bool(bounds.get("valid", false)):
-		var min_value: Vector3 = Vector3(bounds.get("min", Vector3.ZERO))
-		var max_value: Vector3 = Vector3(bounds.get("max", Vector3.ZERO))
-		var center: Vector3 = (min_value + max_value) * 0.5
-		model_instance.position = Vector3(-center.x, -min_value.y, -center.z)
+	FIGURE_BUILDER.floor_and_center(model_instance)
 
 
+# Grenzen-Hilfen liegen im Figurenbaustein (D5); hier nur Durchreicher fuer die vielen Aufrufer.
 func _get_local_visual_bounds(node: Node3D) -> Dictionary:
-	var bounds: Dictionary = {
-		"valid": false,
-		"min": Vector3.ZERO,
-		"max": Vector3.ZERO,
-	}
-	_accumulate_local_visual_bounds(node, Transform3D.IDENTITY, bounds)
-	return bounds
+	return FIGURE_BUILDER.local_visual_bounds(node)
 
 
 func _accumulate_local_visual_bounds(node: Node, parent_transform: Transform3D, bounds: Dictionary) -> void:
-	var current_transform := parent_transform
-	var node_3d := node as Node3D
-	if node_3d != null:
-		current_transform = parent_transform * node_3d.transform
-	var mesh_instance := node as MeshInstance3D
-	if mesh_instance != null and mesh_instance.mesh != null:
-		_merge_transformed_aabb(bounds, current_transform, mesh_instance.get_aabb())
-	for child in node.get_children():
-		_accumulate_local_visual_bounds(child, current_transform, bounds)
+	FIGURE_BUILDER.accumulate_bounds(node, parent_transform, bounds)
 
 
 func _merge_transformed_aabb(bounds: Dictionary, source_transform: Transform3D, aabb: AABB) -> void:
-	var corners: Array[Vector3] = [
-		aabb.position,
-		aabb.position + Vector3(aabb.size.x, 0.0, 0.0),
-		aabb.position + Vector3(0.0, aabb.size.y, 0.0),
-		aabb.position + Vector3(0.0, 0.0, aabb.size.z),
-		aabb.position + Vector3(aabb.size.x, aabb.size.y, 0.0),
-		aabb.position + Vector3(aabb.size.x, 0.0, aabb.size.z),
-		aabb.position + Vector3(0.0, aabb.size.y, aabb.size.z),
-		aabb.position + aabb.size,
-	]
-	for corner in corners:
-		var transformed_corner: Vector3 = source_transform * corner
-		if not bool(bounds.get("valid", false)):
-			bounds["valid"] = true
-			bounds["min"] = transformed_corner
-			bounds["max"] = transformed_corner
-			continue
-		var min_value: Vector3 = Vector3(bounds.get("min", Vector3.ZERO))
-		var max_value: Vector3 = Vector3(bounds.get("max", Vector3.ZERO))
-		bounds["min"] = Vector3(
-			minf(min_value.x, transformed_corner.x),
-			minf(min_value.y, transformed_corner.y),
-			minf(min_value.z, transformed_corner.z)
-		)
-		bounds["max"] = Vector3(
-			maxf(max_value.x, transformed_corner.x),
-			maxf(max_value.y, transformed_corner.y),
-			maxf(max_value.z, transformed_corner.z)
-		)
+	FIGURE_BUILDER.merge_transformed_aabb(bounds, source_transform, aabb)
 
 
 func _apply_map_asset_material_override(model_instance: Node3D, visual_type_id: String) -> void:
@@ -15540,11 +15495,8 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 		var model_instance := model_scene.instantiate() as Node3D
 		if model_instance != null:
 			_normalize_asset_model_instance(model_instance)
-			var model_root := Node3D.new()
-			model_root.name = "UnitModel_%s" % _get_unit_visual_name(unit, unit_visual_entry)
 			var model_scale: float = _get_unit_model_scale(unit_visual_entry)
-			model_root.scale = Vector3.ONE * model_scale
-			model_root.rotation_degrees.y = _get_unit_model_root_rotation_y(unit_visual_entry)
+			var model_root: Node3D = FIGURE_BUILDER.make_model_root("UnitModel_%s" % _get_unit_visual_name(unit, unit_visual_entry), model_scale, _get_unit_model_root_rotation_y(unit_visual_entry))
 			root.set_meta("unit_model_scale", model_scale)
 			root.set_meta("unit_model_root_rotation_y_degrees", model_root.rotation_degrees.y)
 			var is_tripo_soldier: bool = String(unit_visual_entry.get("model_family", "")) == PERSONNEL_MODELS.FAMILY
@@ -15711,10 +15663,8 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 	proxy_root.set_meta("unit_death_clip_available", false)
 	if animation_paths.is_empty():
 		return true
-	var animation_player := AnimationPlayer.new()
-	animation_player.name = "UnitVisualAnimationPlayer"
-	animation_player.set("callback_mode_process", AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL)
 	var library := AnimationLibrary.new()
+	var source_animation_names: Dictionary = {}
 	var expected_count: int = 0
 	var imported_count: int = 0
 	var heading_sanitized_track_count: int = 0
@@ -15732,19 +15682,15 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		var duplicated := animation.duplicate(true) as Animation
 		if duplicated == null:
 			continue
-		# Der Tod-Clip laeuft einmal und bleibt am Ende stehen; alle anderen Clips sind Schleifen.
-		duplicated.loop_mode = Animation.LOOP_NONE if animation_name == UNIT_DEATH_ANIMATION_NAME else Animation.LOOP_LINEAR
+		# Der Tod-Clip laeuft einmal und bleibt am Ende stehen; alle anderen Clips sind Schleifen (FIGURE_BUILDER.finish_clip).
 		if animation_name == UNIT_DEATH_ANIMATION_NAME:
 			proxy_root.set_meta("unit_death_clip_available", true)
 		# Kenney-Clips drehen die Huefte weg (Bereinigung); die Bibliotheks-Clips nicht (Pruefer: Gier < 10 Grad).
 		if bool(unit_visual_entry.get("sanitize_heading_tracks", true)):
 			heading_sanitized_track_count += _sanitize_unit_locomotion_heading_tracks(duplicated, animation_name)
-		duplicated.set_meta("unit_animation_catalog_name", animation_name)
-		# Tripo: Zielhaltung aus dem Pistolen-Clip mit Knochen-Versaetzen zur Gewehrhaltung (Stuetzhand vorn).
-		var aim_offsets: Dictionary = Dictionary(unit_visual_entry.get("aim_pose_bone_offsets_degrees", {}))
-		if animation_name == UNIT_AIM_POSE_ANIMATION_NAME and not aim_offsets.is_empty():
-			duplicated.set_meta("unit_aim_pose_bone_offsets", aim_offsets)
-		animation_player.set_meta("source_animation_%s" % animation_name, String(duplicated.get_meta("source_animation_name", "")))
+		# Schleife, Katalogname und (Tripo) Zielhaltung mit Knochen-Versaetzen: im Figurenbaustein.
+		FIGURE_BUILDER.finish_clip(duplicated, animation_name, unit_visual_entry)
+		source_animation_names[animation_name] = String(duplicated.get_meta("source_animation_name", ""))
 		library.add_animation(animation_name, duplicated)
 		imported_count += 1
 	var combat_case_result: Dictionary = _add_unit_visual_combat_animation_cases(library, unit_visual_entry)
@@ -15758,15 +15704,14 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		proxy_root.set_meta("unit_animation_combat_case_imported_count", combat_case_imported_count)
 		proxy_root.set_meta("unit_animation_combat_case_expected_count", combat_case_expected_count)
 		proxy_root.set_meta("unit_animation_shoot_pose_track_override_count", shoot_pose_track_override_count)
+		var animation_player: AnimationPlayer = FIGURE_BUILDER.attach_player(model_root, model_instance, library, true)
+		for source_name in source_animation_names.keys():
+			animation_player.set_meta("source_animation_%s" % source_name, source_animation_names[source_name])
 		animation_player.set_meta("unit_animation_heading_sanitized_track_count", heading_sanitized_track_count)
 		animation_player.set_meta("unit_animation_raw_imported_count", imported_count)
 		animation_player.set_meta("unit_animation_combat_case_imported_count", combat_case_imported_count)
 		animation_player.set_meta("unit_animation_combat_case_expected_count", combat_case_expected_count)
 		animation_player.set_meta("unit_animation_shoot_pose_track_override_count", shoot_pose_track_override_count)
-		animation_player.add_animation_library("", library)
-		model_root.add_child(animation_player)
-		animation_player.root_node = animation_player.get_path_to(model_instance)
-		model_root.set_meta("unit_animation_player_node", String(animation_player.name))
 		if animation_player.has_animation("idle"):
 			animation_player.play("idle")
 	if expected_count == 0 or imported_count < expected_count:

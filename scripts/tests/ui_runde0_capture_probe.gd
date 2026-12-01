@@ -822,6 +822,67 @@ func _d12_shots() -> void:
 	await _d12_quick("d12_sternkarte")
 ## --- Ende Block D12 ---
 
+# ------------------------------------------------------------------ SB_UI_PHASE=d5 (Spielfluss D5: neue Figuren in der 3D-Basis)
+## Dateien (1920): d5_basis_figuren_nah (Basis, Kamera dicht an einer Person), d5_basis_figuren_gruppe (mittlere Naehe),
+## d5_gehen_zum_schiff_nah / d5_gehen_zum_schiff_weit (Leute gehen zum Schiff).
+func _d5_focus(base: Control, zoom_steps: float, person_index: int = 0) -> void:
+	var view: Node = base.get("_view")
+	var visuals: Dictionary = base.get("_person_visuals")
+	var runtime: Node = base.call("_personnel_runtime")
+	var ids: Array = visuals.keys()
+	if ids.is_empty() or view == null: return
+	var id: String = String(ids[clampi(person_index, 0, ids.size() - 1)])
+	var actor: Node2D = runtime.call("get_actor", id)
+	base.set("_manual_camera", true)
+	view.call("focus_world_position", actor.position)
+	view.call("zoom_camera_by_factor_steps", zoom_steps)
+	view.call("focus_world_position", actor.position)
+
+func _d5_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("d5", "kein _operations_presenter")
+		return
+	var operations: Dictionary = _screen.call("get_operations_snapshot")
+	_craft_id = String(Dictionary(operations.get("selected_craft", {})).get("id", ""))
+	_team_id = ""
+	for team: Dictionary in Array(operations.get("fireteams", [])):
+		if not Array(team.get("members", [])).is_empty():
+			_team_id = String(team.id)
+			break
+	if _craft_id.is_empty() or _team_id.is_empty():
+		_missing_shot("d5", "kein Schiff oder Trupp")
+		return
+	var base: Control = presenter.get("_base") as Control
+	await _nav("base")
+	base.call("clear_world_selection")
+	presenter.call("set_nav_collapsed", true)
+	for i in 30: await process_frame
+	_d5_focus(base, 10.0, 0)
+	for i in 40: await process_frame
+	await _d12_quick("d5_basis_figuren_nah")
+	_d5_focus(base, 4.0, 1)
+	for i in 40: await process_frame
+	await _d12_quick("d5_basis_figuren_gruppe")
+	print("UI_D5_BOARD ", var_to_str(_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})).replace("\n", " "))
+	var walking: bool = await _d12_wait(func() -> bool: return not Array(base.call("get_boarding_person_ids")).is_empty(), 15000)
+	if walking:
+		for i in 25: await process_frame
+		var boarding: Array = base.call("get_boarding_person_ids")
+		var visuals: Dictionary = base.get("_person_visuals")
+		var index := visuals.keys().find(boarding[0])
+		_d5_focus(base, 4.0, maxi(index, 0))
+		for i in 6: await process_frame
+		await _d12_quick("d5_gehen_zum_schiff_nah")
+		for i in 20: await process_frame
+		base.set("_manual_camera", false)
+		_d5_focus(base, -3.0, maxi(index, 0))
+		for i in 6: await process_frame
+		await _d12_quick("d5_gehen_zum_schiff_weit")
+	else:
+		_missing_shot("d5_gehen_zum_schiff", "niemand geht zum Schiff")
+## --- Ende Block D5 ---
+
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
 	print("UI_MISSING ", label, " ", reason)
@@ -991,7 +1052,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "d12"]: await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "d12", "d5"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -999,6 +1060,10 @@ func _run() -> void:
 	for i in 30: await process_frame
 	if phase == "d12":
 		await _d12_shots()
+		await _end(started)
+		return
+	if phase == "d5":
+		await _d5_shots()
 		await _end(started)
 		return
 	var initial: Dictionary = _screen.call("get_operations_snapshot")

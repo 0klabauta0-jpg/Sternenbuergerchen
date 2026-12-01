@@ -19,6 +19,7 @@ var _map_path: String = MAP_PATH
 const MAP_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
 const VIEW_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
+const FIGURE_BUILDER = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const TERRAIN_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_registry.gd")
 const UNITS_SCRIPT: GDScript = preload("res://scripts/registries/unit_registry.gd")
 const SIM_SCRIPT: GDScript = preload("res://scripts/core/simulation_root.gd")
@@ -159,37 +160,79 @@ func _build_personnel_visuals(stage: Node3D) -> void:
 	for person: Dictionary in _personnel_runtime().call("get_snapshot").get("units", []):
 		var id: String = String(person.unit_id)
 		if _person_visuals.has(id):continue
-		var visual: Node3D = _load_visual(Dictionary(_layout.get("avatar_visual", {})))
+		# D5: dieselben Tripo-Soldaten wie im Einsatz (Figurenbaustein, Modell je Ruestungsstufe); avatar_visual nur als Rueckfall.
+		var visual: Node3D = FIGURE_BUILDER.build_figure(_person_armor_id(id), true)
+		var is_figure: bool = visual != null
+		if visual == null:
+			visual = _load_visual(Dictionary(_layout.get("avatar_visual", {})))
 		if visual == null:
 			continue
 		visual.name = "RosterPerson_" + id.validate_node_name()
 		visual.set_meta("unit_id", id)
 		stage.add_child(visual)
-		PERSONNEL_IDENTITY.apply_to_model(visual, {"portrait_path": _portrait_path_for_person(id)})
-		var players: Array[Node] = visual.find_children("*", "AnimationPlayer", true, false)
-		var player: AnimationPlayer = players[0] as AnimationPlayer if not players.is_empty() else null
+		var player: AnimationPlayer = null
 		var idle: String = ""
 		var walk: String = ""
-		if player != null:
-			for clip in player.get_animation_list():
-				if String(clip).to_lower().ends_with("idle"):
-					idle = String(clip)
-				if String(clip).to_lower().ends_with("walk"):
-					walk = String(clip)
-			if not idle.is_empty():
-				player.play(idle)
+		if is_figure:
+			player = FIGURE_BUILDER.figure_player(visual)
+			idle = String(visual.get_meta("figure_idle_clip", ""))
+			walk = String(visual.get_meta("figure_walk_clip", ""))
+		else:
+			PERSONNEL_IDENTITY.apply_to_model(visual, {"portrait_path": _portrait_path_for_person(id)})
+			var players: Array[Node] = visual.find_children("*", "AnimationPlayer", true, false)
+			player = players[0] as AnimationPlayer if not players.is_empty() else null
+			if player != null:
+				for clip in player.get_animation_list():
+					if String(clip).to_lower().ends_with("idle"):
+						idle = String(clip)
+					if String(clip).to_lower().ends_with("walk"):
+						walk = String(clip)
+				if not idle.is_empty():
+					player.play(idle)
 		var label := Label3D.new()
 		label.text = String(person.get("name", person.get("display_name", id)))
 		label.font_size = 30
 		label.pixel_size = 0.003
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.position.y = 0.85
+		label.position.y = float(visual.get_meta("figure_height", 0.6)) + 0.38 if is_figure else 0.85
 		var marker := Node3D.new()
 		stage.add_child(marker)
 		marker.add_child(label)
-		_person_visuals[id] = {"model": visual, "marker": marker, "label": label, "player": player, "idle": idle, "walk": walk, "previous": Vector2.INF, "moving": false}
+		_person_visuals[id] = {"model": visual, "marker": marker, "label": label, "player": player, "idle": idle, "walk": walk, "previous": Vector2.INF, "moving": false, "figure": is_figure}
 	if _person_visuals.has(_selected_person_id):
 		_model = _person_visuals[_selected_person_id].model
+
+
+func _person_armor_id(id: String) -> String:
+	var actor: Node = _personnel_runtime().call("get_actor", id) if _personnel_runtime() != null else null
+	return String(actor.call("get_armor_id")) if actor != null and actor.has_method("get_armor_id") else "suit"
+
+
+## Ruestungswechsel: die ganze Figur wird getauscht (wie im Einsatz), Stand und Blickrichtung bleiben.
+func _swap_person_figure(id: String, armor_id: String) -> void:
+	var entry: Dictionary = _person_visuals[id]
+	var old: Node3D = entry.model
+	var fresh: Node3D = FIGURE_BUILDER.build_figure(armor_id, true)
+	if fresh == null or old.get_parent() == null:
+		return
+	fresh.name = old.name
+	fresh.set_meta("unit_id", id)
+	fresh.position = old.position
+	fresh.rotation = old.rotation
+	fresh.visible = old.visible
+	old.get_parent().add_child(fresh)
+	old.get_parent().remove_child(old)
+	old.queue_free()
+	entry["model"] = fresh
+	entry["player"] = FIGURE_BUILDER.figure_player(fresh)
+	entry["idle"] = String(fresh.get_meta("figure_idle_clip", ""))
+	entry["walk"] = String(fresh.get_meta("figure_walk_clip", ""))
+	(entry.label as Label3D).position.y = float(fresh.get_meta("figure_height", 0.6)) + 0.38
+	if bool(entry.moving) and entry.player != null and not String(entry.walk).is_empty():
+		(entry.player as AnimationPlayer).play(String(entry.walk))
+	if _model == old:
+		_model = fresh
+	_view.call("_request_viewport_redraw")
 
 
 func _select_person(id: String) -> bool:
@@ -488,6 +531,10 @@ func _update_personnel_controls() -> void:
 		var actor: Node = _personnel_runtime().call("get_actor", id)
 		var armor_id := String(actor.call("get_armor_id"))
 		var model: Node3D = _person_visuals[id].model
+		if bool(_person_visuals[id].get("figure", false)):
+			if String(model.get_meta("figure_requested_armor_id", "")) != armor_id:
+				_swap_person_figure(id, armor_id)
+			continue
 		if PERSONNEL_IDENTITY.apply_to_model(model, {"portrait_path": _portrait_path_for_person(id)}):
 			_view.call("_request_viewport_redraw")
 		if String(model.get_meta("worn_armor_id", "")) != armor_id:
@@ -1405,6 +1452,7 @@ func _process(delta: float) -> void:
 	_advance_liftoff(delta)
 	if _pad_preview:
 		# D1: Auch in der Flugdeck-Vorschau sieht man, wie Besatzung und Pilot zum Schiff gehen (und dort verschwinden).
+		_advance_preview_figures(delta)
 		_preview_people_elapsed -= delta
 		if _personnel_runtime() != null and _preview_people_elapsed <= 0.0:
 			_preview_people_elapsed = 0.05
@@ -1428,6 +1476,16 @@ func _process(delta: float) -> void:
 	_update_nearby_terminal()
 	if _drone_helper != null and bool(_drone_helper.call("advance_visual", delta)):
 		_view.call("_request_viewport_redraw")
+
+
+## D5: In der Flugdeck-Vorschau ist _runtime abgeschaltet (PROCESS_MODE_DISABLED), die Player der Figuren stuenden still;
+## wer sichtbar ist, bekommt den Takt von Hand (Gehen zum Schiff soll Beine bewegen, nicht gleiten).
+func _advance_preview_figures(delta: float) -> void:
+	for id in _person_visuals.keys():
+		var entry: Dictionary = _person_visuals[id]
+		var player: AnimationPlayer = entry.get("player") as AnimationPlayer
+		if player != null and bool(entry.get("figure", false)) and (entry.model as Node3D).visible and not player.can_process():
+			player.advance(delta)
 
 
 func _update_avatar_visual() -> void:
