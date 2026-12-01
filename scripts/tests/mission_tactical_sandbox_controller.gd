@@ -35995,6 +35995,27 @@ func validate_transport_checkpoint_candidate(candidate: Dictionary, bindings: Di
 
 func _publish_transport_checkpoint(candidate: Dictionary) -> void:
 	TRANSPORT_CHECKPOINT.publish(self, candidate)
+	_load_approach_choice_from_selected_card()
+
+
+## Anflugwahl nach Continue (MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md, Schritt A): Die gespeicherte Quelle ist die Karte des
+## ausgewaehlten Schiffs (_mission_drop_cards steht im Checkpoint, die Einzelfelder nicht). Die Arbeitskopie wird deshalb direkt nach dem
+## Veroeffentlichen aus der Karte geladen, bevor irgendein Zurueckschreiben (z. B. get_planning_state) die Deklarationswerte in die Karte traegt.
+## Gelesen wird die gespeicherte Karte in _mission_drop_cards, nicht _find_mission_dropship_card_entry: Der Lesepfad
+## (_get_mission_dropship_card_entries) legt die Arbeitskopie ueber die ausgewaehlte Karte und lieferte hier deren Deklarationswerte zurueck.
+## Fehlt ein Wert (aelterer Stand oder keine Karte), gilt der Standard.
+func _load_approach_choice_from_selected_card() -> void:
+	var selected_craft_id: String = _mission_drop_craft_id.strip_edges()
+	var card: Dictionary = {}
+	for card_variant in _mission_drop_cards:
+		if card_variant is Dictionary and String(Dictionary(card_variant).get("craft_id", "")).strip_edges() == selected_craft_id and not selected_craft_id.is_empty():
+			card = card_variant
+			break
+	var angle_index: int = APPROACH_ANGLES.find(_sanitize_approach_angle_name(String(card.get("approach_angle", APPROACH_ANGLES[0]))))
+	_current_approach_index = maxi(angle_index, 0)
+	_current_approach_style = AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", AIR_DEFENSE_PLAN.DEFAULT_APPROACH_STYLE)))
+	_current_approach_path = AIR_DEFENSE_PLAN.sanitize_path(String(card.get("approach_path", AIR_DEFENSE_PLAN.DEFAULT_APPROACH_PATH)))
+	_current_arrival_mode = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(card.get("arrival_mode", AIR_DEFENSE_PLAN.DEFAULT_ARRIVAL_MODE)))
 
 
 func _campaign_craft_crew_ids(craft_id: String) -> PackedStringArray:

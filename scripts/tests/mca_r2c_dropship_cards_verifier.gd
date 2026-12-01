@@ -250,7 +250,20 @@ func _checkpoint_section() -> void:
 		_assert(bool(validated.get("ok", false)), "Laden: Validieren (%s)" % str(validated.get("reason", "")))
 		b.call("_publish_transport_checkpoint", prepared.candidate)
 		_assert(b.call("export_transport_checkpoint") == exported, "Laden: erneuter Export ist identisch")
-		_assert(_card_key(_planning_cards(b)) == _card_key(live_cards), "Laden: get_planning_state liefert dieselben Karten")
+		# Anflugwahl-Fix (MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md, Schritt A): Stil/Anflugart/Ankunft der ausgewaehlten Karte kommen nach dem
+		# Laden aus der GESPEICHERTEN Karte. Die Fixture laesst die Arbeitskopie der Quelle auf dem Standard, waehrend die gespeicherte Karte
+		# aggressiv/tief/circle traegt; frueher war "dieselben Karten wie live_cards" nur gruen, weil das Laden diese Wahl verwarf.
+		# Alles Uebrige (Zustand, LZ, Winkel aus der Absetzfolge, geparkte Schiffe) bleibt wie in der Quelle.
+		var expected_cards: Array = []
+		for live_card in live_cards:
+			var expected: Dictionary = Dictionary(live_card).duplicate(true)
+			if String(expected.get("craft_id", "")) == "craft":
+				var stored: Dictionary = _card(Array(fields.get("_mission_drop_cards", [])), "craft")
+				for key in ["approach_style", "approach_path", "arrival_mode"]:
+					expected[key] = stored.get(key, "")
+			expected_cards.append(expected)
+		_assert(_card_key(_planning_cards(b)) == _card_key(expected_cards), "Laden: get_planning_state liefert dieselben Karten, Anflugwahl aus der gespeicherten Karte")
+		_assert(String(_card(_planning_cards(b), "craft").get("arrival_mode", "")) == "circle" and String(_card(_planning_cards(b), "craft").get("approach_style", "")) == "aggressiv", "Laden: Anflugwahl der ausgewaehlten Karte bleibt erhalten")
 		_assert(_selected(b) == "craft", "Laden: Auswahl wie gespeichert (%s)" % _selected(b))
 	# Altstand ohne Kartenzusatzfelder (approach_style/path/arrival_mode) laedt.
 	var old_data: Dictionary = Dictionary(CODEC.decode_value(exported.value).value)

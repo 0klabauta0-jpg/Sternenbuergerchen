@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Anflugwahl übersteht Datei-Continue
+- Stil, Anflugart und Ankunft (z. B. Kreisen) eines Schiffs gingen beim Continue verloren. Die Karten-Lesepfade legen die noch leere Arbeitskopie über die gespeicherte Karte. Fix: Nach dem Laden eines Transport-Checkpoints wird die Wahl aus der gespeicherten Karte geladen. Speicherformat unverändert. Verifier `anflugwahl_continue_20261201_verifier` (vorher rot, nachher 55/0). Task: `docs/tasks/MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md` (Schritt A; Winkel und Arbeitskopie in Schritt B).
+
+
 ## 2026-12-01 - Missionscontroller-Aufteilung Runde 2c (Missionsschiff-Karten): Befund statt Verlagerung
 - Die Kartenfelder des ausgewählten Schiffs sind eine bidirektionale Arbeitskopie der Kartenliste. Eine 1:1-Verlagerung wurde verworfen.
 - Bestätigter, vorbestehender Spielfehler: Anflugstil, Anflugart und Ankunft gehen beim Datei-Continue verloren (Probe `mca_r2c_approach_continue_probe`).

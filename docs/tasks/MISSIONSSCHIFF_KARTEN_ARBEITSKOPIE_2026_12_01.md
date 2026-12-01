@@ -1,6 +1,6 @@
 # Missionsschiff-Karten: Arbeitskopie auflösen und Anflugwahl über Continue erhalten
 
-**Status 01.12.2026:** geplant. Entstanden aus der Missionscontroller-Aufteilung, Runde 2c (`MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md`). Dort wurde G6 bewusst nicht verlagert.
+**Status 01.12.2026:** Schritt A umgesetzt (Branch `task/anflugwahl-continue-20261201`), Schritt B offen. Entstanden aus der Missionscontroller-Aufteilung, Runde 2c (`MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md`). Dort wurde G6 bewusst nicht verlagert.
 
 ## Ziel / Problem
 
@@ -55,3 +55,33 @@ Der Winkel-Handler setzt `_current_approach_index`, übernimmt den Winkel aber b
 
 - Schritt B berührt rund 116 Controllerfunktionen. Er braucht dieselbe Vorher/Nachher-Disziplin wie die Aufteilung.
 - Kartenwechsel und Host-Snapshot laufen heute über dieselbe Arbeitskopie.
+
+## Durchführung Schritt A (01.12.2026)
+
+**Tatsächliche Ursache (enger als oben vermutet).** Die gespeicherte Karte behält die Wahl über Speichern, Codec, `prepare` und `publish` hinweg. Gemessen wurde das mit Zwischenausgaben an jeder Station: Export `circle`, Rundlauf `circle`, `prepare` `circle`.
+- Jeder **Lesezugriff** auf die Karten, also `_get_mission_dropship_card_entries` und damit `_find_mission_dropship_card_entry` und `get_planning_state`, legt die Arbeitskopie über eine Kopie der ausgewählten Karte.
+- Direkt nach `publish` steht die Arbeitskopie noch auf den Deklarationswerten. Jeder Leser sieht deshalb normal/normal/land.
+- Das nächste Zurückschreiben, zuerst `get_planning_state` in der Continue-Transaktion, trägt diesen Stand in die gespeicherte Karte ein.
+
+**Fix.**
+- `_publish_transport_checkpoint` ruft nach `TRANSPORT_CHECKPOINT.publish` die Funktion `_load_approach_choice_from_selected_card()` auf.
+- Diese lädt Winkel, Stil, Anflugart und Ankunft aus der **gespeicherten** Karte in `_mission_drop_cards`, nicht über den Lesepfad.
+- Fehlt ein Wert, gilt der Standard.
+- Speicherformat, `transport_checkpoint.gd` und Drahtformat bleiben unverändert.
+
+**Nachweise (vorher = Controller ohne Fix, sonst gleicher Stand):**
+- `anflugwahl_continue_20261201_verifier`: echter Menü-Speichern- und Datei-Continue-Pfad, Kreisen angeboten.
+  - Vorher: 8 FAIL, danach Abbruch am fehlenden Ladeaufruf.
+  - Nachher: 55/0.
+  - Geprüft werden Karte, Arbeitskopie und Flow-Planungsstand nach Continue, Auswahl und `get_planning_state` danach, die effektive Ankunft und der Absetzstart (`circle`) sowie ein Altstand ohne Werte (Standard).
+- `mca_r2c_dropship_cards_verifier`: vorher 41/2, nachher 43/0.
+  - Die Ladeprüfung wurde berichtigt. Die Fixture speichert die Karte mit aggressiv/tief/circle, die Arbeitskopie bleibt auf dem Standard.
+  - Der alte Vergleich „dieselben Karten wie die Quelle“ war nur grün, weil das Laden die gespeicherte Wahl verwarf.
+  - Jetzt gilt: alles wie die Quelle, nur Stil/Art/Ankunft aus der gespeicherten Karte.
+- Unverändert grün: `controller_api_surface` 2272/0, `transport_checkpoint` 66/0, `pilot_choice_continue_20261130` 66/0, `flight_command_ack_enet` 39/0, `mca_g1` 39/0, `air_arrival_circle` 166/0.
+- Unverändert vorbestehend rot (auf blankem `main` gleich): `campaign_active_mission_continue` 87/2, Hochladen in der Heimatbasis.
+
+**Bleibt offen (Schritt B).**
+- Der Winkel: Bei gelandetem Schiff übernimmt der Winkel-Handler den Winkel weder in die Karte noch in das Feld. Nach dem Laden zeigt die Karte den Winkel aus der Absetzfolge.
+- Die Probe `mca_r2c_approach_continue_probe` meldet deshalb weiter `BESTAETIGT_KARTE_NACH_CONTINUE_VERLOREN`. Sie verlangt Winkel SE, und der Winkel wurde schon vor dem Speichern nicht übernommen.
+- Die Lese-Überlagerung selbst ist die Arbeitskopie, die Schritt B auflöst.
