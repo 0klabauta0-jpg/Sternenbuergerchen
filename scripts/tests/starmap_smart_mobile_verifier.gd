@@ -332,6 +332,8 @@ func run() -> void:
 	# Additive Auftraege (ADDITIVE_JOB_IDS) haengen nicht an der Kette, sondern bleiben nach der Kette offen; ohne echten Abschluss waere "lesbar, keine zweite Auszahlung" fuer sie nur eine offene Annahme.
 	finish_job("wreck_crater_salvage")
 	for id: String in owner.get_campaign_snapshot().jobs:
+		# Nebenauftraege (side_jobs.json) sind wiederholbar (repeatable: true): nach dem Abschluss wieder annehmbar, das ist gewollt.
+		if id.begins_with("side_"): continue
 		check(owner.get_job_availability().get(id).visible and not owner.get_job_availability().get(id).can_accept and not command("accept_job",{"job_id":id}).ok, "completed job remains readable without repeat payout " + id)
 	var failed_owner := CAMPAIGN.new(); failed_owner.configure()
 	owner = failed_owner

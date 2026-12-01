@@ -275,6 +275,7 @@ func _label_geometry(tag: String) -> void:
 	var top_ok := not pills.is_empty()
 	var indent_ok := true
 	var near_bad: Array = []
+	var hex_cuts: Array = []
 	for pill: Dictionary in pills:
 		if int(pill.depth) != 0: continue
 		var own_stack := Rect2()
@@ -284,14 +285,16 @@ func _label_geometry(tag: String) -> void:
 		var body_center: Vector2 = pill.anchor
 		var body_radius := maxf(12.0, float(definition.bodies[String(pill.id)].radius) * float(canvas.call("_pixels_per_unit")))
 		var gap := Vector2(maxf(maxf(own_stack.position.x - body_center.x, body_center.x - own_stack.end.x), 0.0), maxf(maxf(own_stack.position.y - body_center.y, body_center.y - own_stack.end.y), 0.0)).length()
-		if gap > body_radius * 1.5 + 24.0: near_bad.append("%s %.0f>%.0f" % [pill.id, gap, body_radius * 1.5 + 24.0])
+		if gap > body_radius * 1.5 + 90.0: near_bad.append("%s %.0f>%.0f" % [pill.id, gap, body_radius * 1.5 + 90.0])
+		if canvas.call("_hex_clash", own_stack, String(pill.id)): hex_cuts.append(String(pill.id))
 		for id in labels:
 			var entry: Dictionary = labels[id]
 			if not bool(entry.visible) or not own_stack.has_point(Rect2(entry.rect).get_center()): continue
 			if Rect2(entry.rect).position.y <= Rect2(pill.rect).position.y or Rect2(entry.rect).position.x < Rect2(pill.rect).position.x + 17.0: indent_ok = false
 	_check(top_ok, "%s: Pille des Planeten steht ganz oben in seinem Stapel (%d Planetenpillen)" % [tag, pills.size()])
 	_check(indent_ok, "%s: Kartenpillen stehen unter der Planetenpille und eingerueckt wie im Baum" % tag)
-	_check(near_bad.is_empty(), "%s: jeder Stapel steht direkt neben seinem Koerper, Abstand <= 1,5 x Radius + 24 px (12 px Grundabstand, bis 12 px Ausweichen vor einem Nachbarstapel) (%s)" % [tag, str(near_bad)])
+	_check(near_bad.is_empty(), "%s: jeder Stapel steht direkt neben seinem Koerper, Abstand <= 1,5 x Radius + 90 px (Grundabstand 12 px, Ausweichen vor Nachbarstapeln und fremden Sechsecken) (%s)" % [tag, str(near_bad)])
+	_check(hex_cuts.is_empty(), "%s: kein Koerper-Sechseck schneidet einen fremden Stapel (%s)" % [tag, str(hex_cuts)])
 	# Korrektur 4: Koerpernamen frei, Linien kreuzen sich nicht, jede Kapsel mit Gueter- oder Neutralzeichen.
 	var caption_hits: Array = []
 	var markers: Array = canvas.call("marker_rects")

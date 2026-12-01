@@ -625,10 +625,18 @@ func get_ship_marks() -> Array:
 		if home.has_area(): blocked.append(home)
 		for caption: Label in _body_labels.values():
 			if caption.visible and not caption.text.is_empty(): blocked.append(Rect2(caption.position, caption.size))
+		for plate_entry: Dictionary in get_location_labels().values():
+			if bool(plate_entry.visible): blocked.append(Rect2(plate_entry.rect))
+		for body_pill: Dictionary in _body_pills: blocked.append(Rect2(body_pill.rect))
 		# Die Marke selbst bleibt an der Schiffsposition; nur das Namensschild weicht aus (rechts, links, unten, oben).
 		var base_rect := rect
 		var options: Array[Rect2] = [base_rect, Rect2(center + Vector2(-20.0 - base_rect.size.x, -12.0), base_rect.size),
 			Rect2(center + Vector2(-base_rect.size.x * 0.5, 20.0), base_rect.size), Rect2(center + Vector2(-base_rect.size.x * 0.5, -44.0), base_rect.size)]
+		for lift in [36.0, 72.0, 108.0]:
+			options.append(Rect2(center + Vector2(24.0, -12.0 - lift), base_rect.size))
+			options.append(Rect2(center + Vector2(-20.0 - base_rect.size.x, -12.0 - lift), base_rect.size))
+			options.append(Rect2(center + Vector2(24.0, -12.0 + lift), base_rect.size))
+			options.append(Rect2(center + Vector2(-20.0 - base_rect.size.x, -12.0 + lift), base_rect.size))
 		for option in options:
 			var hit := false
 			for other in blocked:
@@ -640,7 +648,7 @@ func get_ship_marks() -> Array:
 
 ## Schiffsmarke unterwegs: gebackener Cutlass-Umriss aus O8 (Nase oben); fehlt die Datei, bleibt das Strichzeichen.
 const SHIP_SPRITE_PATH := "res://Assets/curated/ui_umrisse_20261130/cutlass_01.png"
-const SHIP_SPRITE_HEIGHT := 64.0
+const SHIP_SPRITE_HEIGHT := 32.0
 var _ship_sprite: Texture2D
 var _ship_sprite_tried := false
 
@@ -693,7 +701,11 @@ func _draw_ship_marks() -> void:
 			var forward := (Vector2.from_angle(float(mark.heading)) * Vector2(1.0, WORLD.TILT)).normalized()
 			var factor := SHIP_SPRITE_HEIGHT / float(sprite.get_height())
 			draw_set_transform(center, forward.angle() + PI * 0.5, Vector2(factor, factor))
-			draw_texture(sprite, -Vector2(sprite.get_width(), sprite.get_height()) * 0.5, color if color == UiTokens.AMBER else ship_icon_color())
+			var corner := -Vector2(sprite.get_width(), sprite.get_height()) * 0.5
+			# Duenne dunkle Kontur (vier Versaetze in INK), darueber die Silhouette in Teal (eigenes Schiff) bzw. Amber (gewaehlt).
+			for shift in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
+				draw_texture(sprite, corner + shift / factor, UiTokens.INK)
+			draw_texture(sprite, corner, UiTokens.AMBER if color == UiTokens.AMBER else UiTokens.TEAL)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
 			draw_circle(center, 20.0, UiTokens.SURFACE_1, true, -1.0, true)
@@ -1102,15 +1114,18 @@ func get_location_labels() -> Dictionary:
 		var area := bounds
 		var stack := Rect2()
 		var fallback := Rect2()
-		for step in [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0]:
-			for side in [1, -1]:
-				var x := root_center.x + root_radius + STACK_GAP if side > 0 else root_center.x - root_radius - STACK_GAP - stack_size.x
-				var option := Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size)
-				if not fallback.has_area(): fallback = option
-				var clash := not area.encloses(option)
-				for other in placed:
-					if option.grow(6.0).intersects(other): clash = true; break
-				if not clash and not stack.has_area(): stack = option
+		# Naechste freie Stelle: erst nah am Koerper, dann weiter weg (extra), nie in einem fremden Stapel oder fremden OM-Sechseck.
+		for extra in [0.0, 14.0, 28.0, 48.0, 72.0]:
+			for step in [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0]:
+				for side in [1, -1]:
+					var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
+					var option := Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size)
+					if not fallback.has_area(): fallback = option
+					var clash := not area.encloses(option) or _hex_clash(option, String(root_id))
+					for other in placed:
+						if option.grow(6.0).intersects(other): clash = true; break
+					if not clash and not stack.has_area(): stack = option
+				if stack.has_area(): break
 			if stack.has_area(): break
 		if not stack.has_area():
 			stack = fallback
@@ -1142,6 +1157,19 @@ func get_location_labels() -> Dictionary:
 	_labels_cache = result
 	_labels_signature = signature
 	return result
+
+## Schneidet das Rechteck das grosse OM-Sechseck eines anderen Koerpers (als Kreis genaehert)? Der eigene Koerper und seine Stationen zaehlen nicht.
+func _hex_clash(rect: Rect2, own_root: String) -> bool:
+	for orbit_id: String in _orbits:
+		var body_id := String(Dictionary(_orbits[orbit_id]).get("body_id", ""))
+		if body_id.is_empty() or _stack_root(body_id) == own_root or not _bodies.has(body_id): continue
+		var polygon := orbit_hex_polygon(orbit_id)
+		if polygon.is_empty(): continue
+		var center := (polygon[0] + polygon[3]) * 0.5
+		var radius := polygon[0].distance_to(center)
+		var nearest := Vector2(clampf(center.x, rect.position.x, rect.end.x), clampf(center.y, rect.position.y, rect.end.y))
+		if nearest.distance_to(center) < radius: return true
+	return false
 
 ## Pillen der Planeten und Monde (Pruefer, Zeichnen): [{id, text, rect, depth, anchor}]
 func get_body_pills() -> Array:
@@ -1547,8 +1575,9 @@ func get_warp_bubbles() -> Array:
 		var tangent := (Vector2.from_angle(float(route.get("heading", 0.0))) * Vector2(1.0, WORLD.TILT)).normalized()
 		var radius := clampf(_pixels_per_unit() * 6.0, 44.0, 90.0)
 		var build := 1.0 if UiMotion.is_reduced() else smoothstep(0.0, 0.2, progress)
-		var center := map_to_screen(ship_display_point(String(id), GRID.pair(position))) + tangent * (radius * 1.1)
-		result.append({"craft_id": String(id), "center": center, "radius": radius * lerpf(0.35, 1.0, build), "full_radius": radius, "progress": progress, "label": label, "animated": not UiMotion.is_reduced()})
+		var ship_point := map_to_screen(ship_display_point(String(id), GRID.pair(position)))
+		var center := ship_point + tangent * (radius * 1.1)
+		result.append({"craft_id": String(id), "ship": ship_point, "center": center, "radius": radius * lerpf(0.35, 1.0, build), "full_radius": radius, "progress": progress, "label": label, "animated": not UiMotion.is_reduced()})
 	return result
 
 func _draw_warp_bubbles() -> void:
@@ -1569,9 +1598,11 @@ func _draw_warp_bubbles() -> void:
 		draw_arc(center, radius + 5.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 64, UiTokens.TEAL, 3.0, true)
 		var text := "%s · %d %%" % [String(bubble.label), roundi(progress * 100.0)]
 		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE)
-		var at := center + Vector2(-text_size.x * 0.5, radius + 24.0)
-		draw_string_outline(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE, 4, UiTokens.INK)
-		draw_string(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE, UiTokens.TEXT)
+		# Text auf eigener Kapsel ausserhalb des Rings, auf der dem Schiff abgewandten Seite (das Schiff deckt ihn nie ab).
+		var below: bool = Vector2(bubble.ship).y <= center.y
+		var plate := Rect2(Vector2(center.x - (text_size.x + 20.0) * 0.5, center.y + (radius + 12.0 if below else -radius - 12.0 - 26.0)), Vector2(text_size.x + 20.0, 26.0))
+		draw_style_box(_plate_box(UiTokens.TEAL), plate)
+		draw_string(ThemeDB.fallback_font, plate.position + Vector2(10.0, 19.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE, UiTokens.TEXT)
 
 func _draw_warp_gate(point: Vector2, opening: float, opacity: float) -> void:
 	var center := map_to_screen(point)
