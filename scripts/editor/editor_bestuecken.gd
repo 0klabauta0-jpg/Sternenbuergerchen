@@ -38,6 +38,18 @@ const TYPES: Dictionary = {
 	"e2_gegnergruppe": {"kind": KIND_GEGNERGRUPPE, "label": "Gegnergruppe"},
 	"e2_haendler": {"kind": KIND_HAENDLER, "label": "Händler"},
 	"e2_vorkommen": {"kind": KIND_VORKOMMEN, "label": "Vorkommen"},
+	"e2_benit_gruen_01": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "a_benit"},
+	"e2_benit_gruen_02": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "a_benit"},
+	"e2_benit_gruen_03": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "a_benit"},
+	"e2_benit_gruen_04": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "a_benit"},
+	"e2_benit_rot_01": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "b_benit"},
+	"e2_benit_rot_02": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "b_benit"},
+	"e2_benit_rot_03": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "b_benit"},
+	"e2_benit_rot_04": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "b_benit"},
+	"e2_benit_blau_01": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "c_benit"},
+	"e2_benit_blau_02": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "c_benit"},
+	"e2_benit_blau_03": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "c_benit"},
+	"e2_benit_blau_04": {"kind": KIND_VORKOMMEN, "label": "Benit", "fixed_item": "c_benit"},
 	"e2_blut_fleck": {"kind": KIND_SPUR, "label": "Blutfleck"},
 	"e2_blut_schleif": {"kind": KIND_SPUR, "label": "Schleifspur"},
 	"e2_huelsen": {"kind": KIND_SPUR, "label": "Patronenhülsen"},
@@ -130,6 +142,10 @@ static func is_e2_type(type_id: String) -> bool:
 
 static func get_kind(type_id: String) -> String:
 	return String(Dictionary(TYPES.get(type_id.strip_edges().to_lower(), {})).get("kind", ""))
+
+
+static func fixed_vorkommen_item(type_id: String) -> String:
+	return String(Dictionary(TYPES.get(type_id.strip_edges().to_lower(), {})).get("fixed_item", ""))
 
 
 static func get_type_ids() -> PackedStringArray:
@@ -355,7 +371,11 @@ static func get_values(map_data: Object, scenario: Object, tile: Object) -> Dict
 		KIND_HAENDLER:
 			return _read_haendler(scenario, suffix)
 		KIND_VORKOMMEN:
-			return _read_vorkommen(scenario, suffix)
+			var values: Dictionary = _read_vorkommen(scenario, suffix)
+			var fixed_item: String = fixed_vorkommen_item(type_key)
+			if not fixed_item.is_empty():
+				values["art"] = fixed_item
+			return values
 	return {}
 
 
@@ -365,6 +385,8 @@ static func set_value(map_data: Object, scenario: Object, tile: Object, key: Str
 		return false
 	var type_key: String = String(tile.get("object_type_id")).strip_edges().to_lower()
 	var kind: String = get_kind(type_key)
+	if key == "art" and not fixed_vorkommen_item(type_key).is_empty():
+		return false
 	if kind.is_empty() or kind == KIND_SPUR or kind == KIND_MARKER:
 		return false
 	var values: Dictionary = get_values(map_data, scenario, tile)
@@ -745,6 +767,11 @@ static func _write_site(scenario: Object, tile: Object, suffix: String, values: 
 		"grid": [grid.x, grid.y],
 		"kind": "wreck" if wreck else "ore",
 	}
+	var visual_type: String = String(tile.get("object_type_id"))
+	if not fixed_vorkommen_item(visual_type).is_empty():
+		site["visual_type_id"] = visual_type
+		site["visual_rotation_degrees"] = float(tile.get("object_rotation_degrees"))
+		site["visual_scale"] = float(tile.get("object_scale"))
 	var sites: Array = Array(Dictionary(scenario.get("vertical_slice")).get("resource_sites", [])).duplicate(true)
 	var replaced: bool = false
 	for index in range(sites.size()):

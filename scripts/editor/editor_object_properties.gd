@@ -113,6 +113,8 @@ static func get_schema(type_id: String) -> Array:
 				{"key": "menge", "label": "Menge (Bestand)", "kind": "int", "default": 8, "min": 1.0, "max": 99.0},
 			]
 		"vorkommen":
+			if not BESTUECKEN.fixed_vorkommen_item(type_id).is_empty():
+				return [{"key": "menge", "label": "Menge", "kind": "int", "default": 8, "min": 1.0, "max": 99.0}]
 			return [
 				{"key": "art", "label": "Art", "kind": "enum", "options": BESTUECKEN.VORKOMMEN_ARTEN.duplicate(true), "default": "a_benit"},
 				{"key": "menge", "label": "Menge", "kind": "int", "default": 8, "min": 1.0, "max": 99.0},

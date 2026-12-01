@@ -10,7 +10,7 @@ const SETTINGS_SCRIPT: GDScript = preload("res://scripts/ui/game_settings_contra
 
 const BLOOD_TYPE_IDS: PackedStringArray = ["e2_blut_fleck", "e2_blut_schleif"]
 const EDITOR_ONLY_TYPE_IDS: PackedStringArray = ["e2_gegnergruppe", "e2_vorkommen"]
-const EDITOR_ONLY_PREFIXES: PackedStringArray = ["e2_marker_"]
+const EDITOR_ONLY_PREFIXES: PackedStringArray = ["e2_marker_", "e2_benit_"]
 
 ## Für Prüfläufe: -1 = Einstellungsdatei lesen, 0 = Blut aus, 1 = Blut an.
 static var blood_override: int = -1

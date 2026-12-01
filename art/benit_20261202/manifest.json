@@ -1,0 +1,62 @@
+[
+  {
+    "file": "benit_gruen_01.glb",
+    "triangles": 604,
+    "sha256": "0d8451a51cc2b52715e1b153ba9ecdc83300ecb37a29ca410d9141b3f23ee55c"
+  },
+  {
+    "file": "benit_rot_01.glb",
+    "triangles": 604,
+    "sha256": "d2176eb1d0e8f73ee2f01681df12593c9072987a12e261424ecbab5ee3b3be8a"
+  },
+  {
+    "file": "benit_blau_01.glb",
+    "triangles": 604,
+    "sha256": "9f9b8304c54e2c08884a4fcd6563bd73bb36674588beda3fd2cf4b066665552f"
+  },
+  {
+    "file": "benit_gruen_02.glb",
+    "triangles": 764,
+    "sha256": "61b0806fcdd8b3234cc9178ec32cc3afca502371ccea3f676810e070492dfdfe"
+  },
+  {
+    "file": "benit_rot_02.glb",
+    "triangles": 764,
+    "sha256": "3d027c59f7f4cde8130534bdf15227033eb6f3684a00277bcb60bb84e4aa6a12"
+  },
+  {
+    "file": "benit_blau_02.glb",
+    "triangles": 764,
+    "sha256": "f563f95126d7e8a92fd303ba6323a0216f683c381b78f9ad34992f0ac8eaf0e3"
+  },
+  {
+    "file": "benit_gruen_03.glb",
+    "triangles": 862,
+    "sha256": "84aa08e5558babee2d371e883ff2783b6a6d9c40fd124a8cc84ba60d0f27b875"
+  },
+  {
+    "file": "benit_rot_03.glb",
+    "triangles": 862,
+    "sha256": "bbcbd0597a7e39c9a430c5f568572e7bd1eb62a8eb6d6eee858f253cdc1c7d13"
+  },
+  {
+    "file": "benit_blau_03.glb",
+    "triangles": 862,
+    "sha256": "c457866ced6d74402a302278084b7da48ad7e25883f86b25a134466c33bdf2f1"
+  },
+  {
+    "file": "benit_gruen_04.glb",
+    "triangles": 972,
+    "sha256": "9afe668ffb62545198491a83c70700c2ab556b6dbc1da8076e9bd7b698698418"
+  },
+  {
+    "file": "benit_rot_04.glb",
+    "triangles": 972,
+    "sha256": "52d281289f49fedf74fe9fe5cfd1d3229e2e898e76a9cf676fdf74d92042a58e"
+  },
+  {
+    "file": "benit_blau_04.glb",
+    "triangles": 972,
+    "sha256": "24261ddba90106b3f736e9633569d758873de36b37ec1070fcc392ce6f20d59b"
+  }
+]

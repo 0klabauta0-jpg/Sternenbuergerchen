@@ -1987,6 +1987,102 @@
 			"scale": 0.2908,
 			"y_offset": 0,
 			"rotation_degrees_offset": 0
+		},
+		"e2_benit_gruen_01": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_gruen_01.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_gruen_02": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_gruen_02.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_gruen_03": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_gruen_03.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_gruen_04": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_gruen_04.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_rot_01": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_rot_01.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_rot_02": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_rot_02.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_rot_03": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_rot_03.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_rot_04": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_rot_04.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_blau_01": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_blau_01.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_blau_02": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_blau_02.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_blau_03": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_blau_03.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
+		},
+		"e2_benit_blau_04": {
+			"layer": "object",
+			"source_id": "benit_20261202",
+			"model_path": "res://art/benit_20261202/benit_blau_04.glb",
+			"scale": 1.0,
+			"y_offset": 0,
+			"rotation_degrees_offset": 0
 		}
 	}
 }
