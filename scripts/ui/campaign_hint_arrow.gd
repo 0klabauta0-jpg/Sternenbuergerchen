@@ -1,10 +1,15 @@
 extends Control
-## Dicker Hinweispfeil mit kurzem Text fuer das Kampagnen-Tutorial.
-## Reine Anzeige: faengt keine Eingabe, nimmt keinen Fokus, pausiert nichts.
-## Der Baustein deckt das ganze Fenster ab (Vollbild-Control im eigenen CanvasLayer);
-## alle Rechtecke sind Fensterkoordinaten.
+## Hinweispfeil der Kampagnenfuehrung (Block C, 30.11.): ein Amber-Strichpfeil auf das Ziel und EINE Hinweiskarte im Rahmenstil
+## (UiTokens): Ueberzeile "Mission 1 · Schritt 3/19", Text, optional ein Erklaersatz, Knopf "Hinweise aus" (bei Erklaerkarten
+## zusaetzlich "Verstanden"). Ohne Ziel steht nur die Karte (oben mittig, show_card). Keine Schriftzeichen als Icon.
+## Reine Anzeige: faengt keine Eingabe ausser den beiden Knoepfen der Karte, nimmt keinen Fokus, pausiert nichts.
+## Der Baustein deckt das ganze Fenster ab (Vollbild-Control im eigenen CanvasLayer); alle Rechtecke sind Fensterkoordinaten.
+
+signal hints_off_requested
+signal dismiss_requested
 
 const THEME: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
+const STYLE: GDScript = preload("res://scripts/ui/shell/ui_shell_style.gd")
 
 const EDGE_MARGIN: float = 16.0
 const TARGET_GAP: float = 6.0
@@ -12,10 +17,17 @@ const ARROW_LENGTH: float = 64.0
 const SHAFT_WIDTH: float = 18.0
 const HEAD_WIDTH: float = 40.0
 const HEAD_LENGTH: float = 28.0
-const BOX_PAD_X: float = 10.0
-const BOX_PAD_Y: float = 8.0
-const MAX_TEXT_WIDTH: float = 220.0
-const FONT_SIZE: int = 15
+const BOX_PAD_X: float = 12.0
+const BOX_PAD_Y: float = 10.0
+const MAX_TEXT_WIDTH: float = 260.0
+const FONT_SIZE: int = 16
+const SMALL_FONT_SIZE: int = 14
+const ROW_GAP: float = 6.0
+const BUTTON_HEIGHT: float = 28.0
+const BUTTON_GAP: float = 8.0
+const STROKE_WIDTH: float = 3.0
+## Karte ohne Ziel: oben mittig unter Kopfzeile bzw. Einsatzkopf.
+const CARD_TOP: float = 64.0
 const PULSE_DISTANCE: float = 4.0
 const FALLBACK_VIEW: Vector2 = Vector2(1280.0, 720.0)
 
@@ -31,16 +43,29 @@ var _last_avoid: Array[Rect2] = []
 ## Der Rahmen (O5b) setzt bei offenem Fenster "below"/"above", damit Pfeil und Kasten an der Leiste bleiben.
 var preferred_sides: Array[String] = []
 var _last_sides: Array[String] = []
+## Kurzform der Karte (nur Text, ohne Ueberzeile, Erklaerung und Knoepfe); der Rahmen setzt sie bei offenem Fenster.
+var compact_card: bool = false
 var _label: Label = null
+var _overline_label: Label = null
+var _explain_label: Label = null
+var _off_button: Button = null
+var _dismiss_button: Button = null
 var _showing: bool = false
+var _card_only: bool = false
 var _target: Rect2 = Rect2()
 var _text: String = ""
+var _overline: String = ""
+var _explain: String = ""
+var _dismissable: bool = false
+var _card_key: String = ""
+var _last_card_key: String = ""
 var _layout: Dictionary = {}
 var _layout_count: int = 0
 var _box_style: StyleBoxFlat = null
 var _has_last: bool = false
 var _unfit: bool = false
 var _last_view: Vector2 = Vector2.ZERO
+var _parts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -48,23 +73,38 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	visible = _showing
+	visible = _showing or _card_only
 	var viewport: Viewport = get_viewport()
 	if viewport != null and not viewport.size_changed.is_connected(_relayout):
 		viewport.size_changed.connect(_relayout)
+
+
+## Ueberzeile, Erklaersatz und "Verstanden" fuer die naechste Anzeige (show_at / show_card).
+func set_card(overline: String, explain: String, dismissable: bool) -> void:
+	if compact_card:
+		# Rahmen mit offenem Fenster: nur der Satz am Pfeil (Schritt und "Hinweise aus" stehen in Auftragskarte und "?"-Menue).
+		overline = ""
+		explain = ""
+		dismissable = false
+	_overline = overline
+	_explain = explain
+	_dismissable = dismissable
+	_card_key = "%s|%s|%s|%s" % [overline, explain, str(dismissable), str(compact_card)]
 
 
 func show_at(target_rect: Rect2, text: String) -> void:
 	_ensure_label()
 	var view: Vector2 = _view_size()
 	# Gleiche Eingaben wie zuletzt (gezeigt oder wegen Platzmangel bewusst ausgeblendet): nichts neu rechnen.
-	if _has_last and (_showing or _unfit) and target_rect == _target and text == _text and view == _last_view and avoid_rects == _last_avoid and preferred_sides == _last_sides:
+	if _has_last and not _card_only and (_showing or _unfit) and target_rect == _target and text == _text and view == _last_view and avoid_rects == _last_avoid and preferred_sides == _last_sides and _card_key == _last_card_key:
 		return
+	_card_only = false
 	_target = target_rect
 	_text = text
 	_last_view = view
 	_last_avoid = avoid_rects.duplicate()
 	_last_sides = preferred_sides.duplicate()
+	_last_card_key = _card_key
 	_has_last = true
 	_showing = true
 	_unfit = false
@@ -74,12 +114,30 @@ func show_at(target_rect: Rect2, text: String) -> void:
 		_layout = {}
 		visible = false
 		set_process(false)
-		if _label != null:
-			_label.visible = false
+		_hide_parts()
 		queue_redraw()
 		return
 	visible = true
 	set_process(pulse_enabled)
+
+
+## Nur die Hinweiskarte, ohne Pfeil (Schritt ohne sichtbares Ziel oder Erklaerkarte). is_showing() bleibt false.
+func show_card(text: String) -> void:
+	_ensure_label()
+	var view: Vector2 = _view_size()
+	if _has_last and _card_only and text == _text and view == _last_view and _card_key == _last_card_key:
+		return
+	_showing = false
+	_unfit = false
+	_card_only = true
+	_target = Rect2()
+	_text = text
+	_last_view = view
+	_last_card_key = _card_key
+	_has_last = true
+	_relayout()
+	visible = true
+	set_process(false)
 
 
 ## Wie oft das Layout tatsaechlich gerechnet wurde (Tests).
@@ -94,23 +152,33 @@ func get_box_style() -> StyleBoxFlat:
 
 func hide_arrow() -> void:
 	_showing = false
+	_card_only = false
 	_unfit = false
 	_has_last = false
 	_layout = {}
 	visible = false
 	set_process(false)
-	if _label != null:
-		_label.visible = false
+	_hide_parts()
 	queue_redraw()
 
 
+## Pfeil sichtbar (zeigt auf ein Ziel). Die Karte allein zaehlt nicht (siehe is_card_only / has_content).
 func is_showing() -> bool:
 	return _showing
 
 
-## Kasten samt Pfeil in Fensterkoordinaten (ohne Pulsieren). Leer, wenn nichts gezeigt wird.
+func is_card_only() -> bool:
+	return _card_only
+
+
+## Irgendetwas sichtbar: Pfeil mit Karte oder Karte allein.
+func has_content() -> bool:
+	return _showing or _card_only
+
+
+## Kasten samt Pfeil (bzw. die Karte allein) in Fensterkoordinaten (ohne Pulsieren). Leer, wenn nichts gezeigt wird.
 func get_arrow_rect() -> Rect2:
-	if not _showing or _layout.is_empty():
+	if not has_content() or _layout.is_empty():
 		return Rect2()
 	return Rect2(_layout["rect"])
 
@@ -119,9 +187,48 @@ func get_layout_snapshot() -> Dictionary:
 	return _layout.duplicate(true)
 
 
+## Rechteck der Karte (Kasten) allein; leer ohne Kasten.
+func get_card_rect() -> Rect2:
+	if not has_content() or _layout.is_empty() or not bool(_layout.get("has_box", false)):
+		return Rect2()
+	return Rect2(_layout["box"])
+
+
 func _process(_delta: float) -> void:
 	if _showing and pulse_enabled:
 		queue_redraw()
+
+
+func _make_label(node_name: String, font_size: int, color: Color, heading: bool) -> Label:
+	var label := Label.new()
+	label.name = node_name
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.focus_mode = Control.FOCUS_NONE
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var font: Font = UiTokens.font_heading() if heading else UiTokens.font_body()
+	if font != null:
+		label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("line_spacing", 0)
+	label.visible = false
+	add_child(label)
+	return label
+
+
+func _make_button(node_name: String, text: String, emit: Signal) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	STYLE.style_button(button)
+	button.add_theme_font_size_override("font_size", SMALL_FONT_SIZE)
+	button.visible = false
+	button.pressed.connect(func() -> void: emit.emit())
+	add_child(button)
+	return button
 
 
 func _ensure_label() -> void:
@@ -129,17 +236,18 @@ func _ensure_label() -> void:
 		return
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
-	_label = Label.new()
-	_label.name = "HintText"
-	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.focus_mode = Control.FOCUS_NONE
-	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_label.add_theme_font_size_override("font_size", FONT_SIZE)
-	_label.add_theme_color_override("font_color", THEME.COLOR_TEXT)
-	_label.add_theme_constant_override("line_spacing", 0)
-	_label.visible = false
-	add_child(_label)
+	_overline_label = _make_label("HintStep", SMALL_FONT_SIZE, UiTokens.TEXT_MUTED, true)
+	_label = _make_label("HintText", FONT_SIZE, UiTokens.TEXT, false)
+	_explain_label = _make_label("HintExplain", SMALL_FONT_SIZE, UiTokens.TEXT_MUTED, false)
+	_off_button = _make_button("HintsOff", "Hinweise aus", hints_off_requested)
+	_off_button.tooltip_text = "Führung ausblenden. Über „?“ oben rechts wieder einschalten."
+	_dismiss_button = _make_button("HintDismiss", "Verstanden", dismiss_requested)
+
+
+func _hide_parts() -> void:
+	for node: Control in [_label, _overline_label, _explain_label, _off_button, _dismiss_button]:
+		if node != null:
+			node.visible = false
 
 
 func _view_size() -> Vector2:
@@ -152,55 +260,123 @@ func _view_size() -> Vector2:
 	return FALLBACK_VIEW
 
 
-func _measure_text(text: String) -> Vector2:
+func _measure_text(text: String, font_size: int = FONT_SIZE, label: Label = null) -> Vector2:
 	if text.strip_edges().is_empty():
 		return Vector2.ZERO
-	var font: Font = _label.get_theme_font("font")
-	var single_line: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE)
+	var font: Font = (label if label != null else _label).get_theme_font("font")
+	var single_line: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
 	var width: float = minf(MAX_TEXT_WIDTH, ceilf(single_line.x) + 2.0)
 	var flags: int = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
-	var wrapped: Vector2 = font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, FONT_SIZE, -1, flags)
+	var wrapped: Vector2 = font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, -1, flags)
 	return Vector2(width, ceilf(wrapped.y) + 2.0)
+
+
+func _button_width(button: Button) -> float:
+	var font: Font = button.get_theme_font("font")
+	return ceilf(font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, SMALL_FONT_SIZE).x) + 2.0 * UiTokens.SPACE_8 + 4.0
+
+
+## Inhalt der Karte ohne Rand: Groessen der Teile (Ueberzeile, Text, Erklaerung, Knopfzeile) und Gesamtgroesse.
+func _measure_card() -> Vector2:
+	_parts = {}
+	var width: float = 0.0
+	var height: float = 0.0
+	var rows: Array = []
+	for entry: Array in [["overline", _overline, SMALL_FONT_SIZE, _overline_label], ["text", _text, FONT_SIZE, _label], ["explain", _explain, SMALL_FONT_SIZE, _explain_label]]:
+		var size: Vector2 = _measure_text(String(entry[1]), int(entry[2]), entry[3])
+		if size == Vector2.ZERO:
+			continue
+		_parts[entry[0]] = size
+		rows.append(size)
+	if rows.is_empty():
+		return Vector2.ZERO
+	if not compact_card:
+		var buttons_w: float = _button_width(_off_button) + ((_button_width(_dismiss_button) + BUTTON_GAP) if _dismissable else 0.0)
+		_parts["buttons"] = Vector2(buttons_w, BUTTON_HEIGHT)
+		rows.append(_parts["buttons"])
+	for size: Vector2 in rows:
+		width = maxf(width, size.x)
+		height += size.y
+	height += ROW_GAP * float(rows.size() - 1)
+	return Vector2(width, height)
 
 
 func _ensure_style() -> void:
 	if _box_style == null:
-		_box_style = THEME.build_flat_stylebox(THEME.COLOR_PANEL, THEME.COLOR_WARNING, THEME.CORNER_RADIUS, 2, Vector4.ZERO, 0.96)
+		# Rahmenstil: Flaeche SURFACE_1, feiner Amber-Rand, Amber-Kante links (wie Auswahl), Schatten 0/2/8.
+		_box_style = StyleBoxFlat.new()
+		_box_style.bg_color = Color(UiTokens.SURFACE_1, 0.97)
+		_box_style.border_color = Color(UiTokens.AMBER, 0.85)
+		_box_style.set_border_width_all(1)
+		_box_style.border_width_left = 3
+		_box_style.set_corner_radius_all(UiTokens.RADIUS)
+		_box_style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+		_box_style.shadow_size = 8
+		_box_style.shadow_offset = Vector2(0.0, 2.0)
 
 
 func _relayout() -> void:
-	if not _showing or _label == null:
+	if not has_content() or _label == null:
 		return
-	var text_size: Vector2 = _measure_text(_text)
+	var content: Vector2 = _measure_card()
 	_layout_count += 1
-	_layout = compute_layout(_target, _view_size(), text_size, avoid_rects, preferred_sides)
-	if not bool(_layout["fits"]):
-		# Lieber kein Pfeil als einer, der das Ziel verdeckt oder aus dem Fenster ragt.
-		_unfit = true
-		_showing = false
-		_layout = {}
-		visible = false
-		_label.visible = false
-		queue_redraw()
-		return
-	var box: Rect2 = Rect2(_layout["box"])
-	var has_box: bool = bool(_layout["has_box"])
-	_label.visible = has_box
-	if has_box:
-		_label.text = _text
-		_label.custom_minimum_size = text_size
-		_label.position = box.position + Vector2(BOX_PAD_X, BOX_PAD_Y)
-		_label.size = text_size
+	var view: Vector2 = _view_size()
+	if _card_only:
+		_layout = card_layout(view, content)
+	else:
+		_layout = compute_layout(_target, view, content, avoid_rects, preferred_sides)
+		if not bool(_layout["fits"]):
+			# Lieber kein Pfeil als einer, der das Ziel verdeckt oder aus dem Fenster ragt.
+			_unfit = true
+			_showing = false
+			_layout = {}
+			visible = false
+			_hide_parts()
+			queue_redraw()
+			return
+	_place_parts(content)
 	queue_redraw()
 
 
+func _place_parts(content: Vector2) -> void:
+	var has_box: bool = bool(_layout["has_box"])
+	_hide_parts()
+	if not has_box:
+		return
+	var box: Rect2 = Rect2(_layout["box"])
+	var y: float = box.position.y + BOX_PAD_Y
+	var x: float = box.position.x + BOX_PAD_X
+	for entry: Array in [["overline", _overline_label, _overline], ["text", _label, _text], ["explain", _explain_label, _explain]]:
+		if not _parts.has(entry[0]):
+			continue
+		var size: Vector2 = _parts[entry[0]]
+		var label: Label = entry[1]
+		label.text = String(entry[2])
+		label.custom_minimum_size = Vector2(content.x, size.y)
+		label.position = Vector2(x, y)
+		label.size = Vector2(content.x, size.y)
+		label.visible = true
+		y += size.y + ROW_GAP
+	if not _parts.has("buttons"):
+		return
+	_off_button.position = Vector2(x, y)
+	_off_button.size = Vector2(_button_width(_off_button), BUTTON_HEIGHT)
+	_off_button.visible = true
+	if _dismissable:
+		_dismiss_button.position = Vector2(x + _off_button.size.x + BUTTON_GAP, y)
+		_dismiss_button.size = Vector2(_button_width(_dismiss_button), BUTTON_HEIGHT)
+		_dismiss_button.visible = true
+
+
 func _draw() -> void:
-	if not _showing or _layout.is_empty():
+	if not has_content() or _layout.is_empty():
 		return
 	var box: Rect2 = Rect2(_layout["box"])
 	if bool(_layout["has_box"]):
 		_ensure_style()
 		draw_style_box(_box_style, box)
+	if _card_only:
+		return
 	var direction: Vector2 = _layout["dir"]
 	var shift: Vector2 = Vector2.ZERO
 	if pulse_enabled:
@@ -209,13 +385,23 @@ func _draw() -> void:
 	var poly: PackedVector2Array = PackedVector2Array()
 	for point: Vector2 in PackedVector2Array(_layout["poly"]):
 		poly.append(point + shift)
-	draw_colored_polygon(poly, THEME.COLOR_WARNING)
+	# Strichpfeil: dunkle, halbdurchsichtige Fuellung, Amber-Kontur (kein Vollflaechen-Pfeil).
+	draw_colored_polygon(poly, Color(UiTokens.INK, 0.55))
 	var outline: PackedVector2Array = poly.duplicate()
 	outline.append(poly[0])
-	draw_polyline(outline, THEME.COLOR_TEXT_DARK, 2.0, true)
+	draw_polyline(outline, UiTokens.AMBER, STROKE_WIDTH, true)
 
 
-## Reine Rechenfunktion (ohne Baum testbar). `text_size` ist die Groesse des Textblocks
+## Karte ohne Pfeil: oben mittig (unter Kopfzeile), im Fenster gehalten.
+static func card_layout(view: Vector2, content: Vector2) -> Dictionary:
+	var box_size: Vector2 = content + Vector2(BOX_PAD_X * 2.0, BOX_PAD_Y * 2.0)
+	var x: float = clampf((view.x - box_size.x) * 0.5, EDGE_MARGIN, maxf(EDGE_MARGIN, view.x - EDGE_MARGIN - box_size.x))
+	var y: float = clampf(CARD_TOP, EDGE_MARGIN, maxf(EDGE_MARGIN, view.y - EDGE_MARGIN - box_size.y))
+	var box := Rect2(Vector2(x, y), box_size)
+	return {"side": "card", "dir": Vector2.ZERO, "tip": Vector2.ZERO, "tail": Vector2.ZERO, "poly": PackedVector2Array(), "bounds": Rect2(), "box": box, "has_box": content != Vector2.ZERO, "rect": box, "fits": true}
+
+
+## Reine Rechenfunktion (ohne Baum testbar). `text_size` ist die Groesse des Karteninhalts
 ## ohne Kastenrand; Vector2.ZERO heisst: kein Kasten.
 static func compute_layout(target: Rect2, view: Vector2, text_size: Vector2, avoid: Array[Rect2] = [], sides: Array[String] = []) -> Dictionary:
 	var box_size: Vector2 = Vector2.ZERO
@@ -303,6 +489,14 @@ static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2, avoid: 
 			tip = Vector2(tx, target.position.y - TARGET_GAP)
 			tail = tip - direction * ARROW_LENGTH
 			box_pos = Vector2(clampf(tx - box_size.x * 0.5, EDGE_MARGIN, maxf(EDGE_MARGIN, view.x - EDGE_MARGIN - box_size.x)), tail.y - box_size.y)
+	if best_side in ["below", "above"] and box_size != Vector2.ZERO and not avoid.is_empty():
+		# Block C: Kasten unter/ueber dem Ziel darf links liegende Beschriftungen (z. B. Leiste) nicht verdecken: nach rechts ruecken,
+		# solange er im Fenster bleibt und das Pfeilende noch beruehrt.
+		for other: Rect2 in avoid:
+			if other.end.x <= tx and Rect2(box_pos, box_size).intersects(other):
+				var shifted: float = other.end.x + 4.0
+				if shifted <= tail.x - 4.0 and shifted + box_size.x <= view.x - EDGE_MARGIN:
+					box_pos.x = maxf(box_pos.x, shifted)
 	var normal: Vector2 = direction.orthogonal()
 	var base: Vector2 = tip - direction * HEAD_LENGTH
 	var poly: PackedVector2Array = PackedVector2Array([

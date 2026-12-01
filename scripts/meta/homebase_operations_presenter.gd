@@ -39,6 +39,10 @@ const RAIL_ENTRIES: Array = [
 ## Paket A2 (30.11.): Personal, Trupp und Lager sind ein Eintrag "Leute & Material" (Kennung personnel). Die Eintraege squad und inventory
 ## bleiben als unsichtbare Ziele (Knoten Navigate_squad, BaseAction_inventory) fuer Hinweispfeile und Pruefer; sie loesen weiter aus.
 const HIDDEN_RAIL_IDS: Array[String] = ["squad", "inventory"]
+## Block C2b: Hover-Hilfe je Leisteneintrag (Kennung wie RAIL_ENTRIES).
+const RAIL_HELP: Dictionary = {"jobs": "Hier nimmst du Aufträge an", "base": "Bauen, Werkstatt, Lager und Datenterminal",
+	"personnel": "Hier rüstest du deine Leute aus und stellst den Trupp zusammen", "mission": "Hier tankst du, setzt den Piloten, lässt den Trupp einsteigen und hebst ab",
+	"map": "Hier wählst du ein Ziel und springst von Orbit zu Orbit", "data": "Hier lädst du Missionsdaten hoch", "workshop": "Hier stellst du Ausrüstung her"}
 ## Paket O7: Personal, Trupp und Lager oeffnen denselben Streifen mit drei Spalten (links Leute, Mitte Person, rechts Lager).
 const PEOPLE_WINDOW_ID := "people"
 const PEOPLE_WINDOW_TITLE := "Leute und Material"
@@ -2639,6 +2643,9 @@ func _update_nav_tooltip(button: Button) -> void:
 	var tip := String(button.get_meta("nav_tip", ""))
 	if button.disabled and tip.is_empty():
 		tip = "Noch nicht verfügbar"
+	# Block C2b (30.11.): kurze Hover-Hilfe, was man dort tut (nur wenn kein eigener Hinweis gesetzt ist).
+	if tip.is_empty():
+		tip = String(RAIL_HELP.get(String(button.get_meta("nav_icon_key", "")), ""))
 	if _nav_collapsed:
 		var label := String(button.get_meta("nav_label", ""))
 		button.tooltip_text = label if tip.is_empty() else "%s · %s" % [label, tip]

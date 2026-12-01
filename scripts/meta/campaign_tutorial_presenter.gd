@@ -6,15 +6,18 @@ const SETTINGS = preload("res://scripts/ui/game_settings_contract.gd")
 const THEME = preload("res://scripts/ui/tactical_ui_theme.gd")
 const HINT_ARROW = preload("res://scripts/ui/campaign_hint_arrow.gd")
 const HINT_ARROWS = preload("res://scripts/meta/campaign_hint_arrows.gd")
+## Block C1 (30.11.): ein Auftragssatz mit Ortsnamen, darunter der Einfuehrungssatz (Mission 1-3). Ortsnamen wie in
+## scripts/mission/campaign_display_catalog.gd (Aschental/Neralis, Kestrel/Vesper, Windbruch und Fernwacht/Mare Nostrum).
+const INTRO_SENTENCE := "Dies ist eine Einführungsmission – ich zeige dir jeden Schritt."
 const STEPS := {
-	"base_ready":["campaign.boarding","Mondbasis vorbereiten: zwei Personen ausrüsten, Satellitenauftrag im Smart Mobile annehmen, Pilot und Trupp an Bord nehmen, abheben."],
-	"satellite_uploaded":["campaign.return","Mission 1: Satellitenchip bergen, zum Schiff zurückbringen und wirklich heimfliegen. An der Basis unter Basis → Datenterminal den Chip hochladen."],
-	"outpost_completed":["campaign.movement","Mission 2: Außenpostenauftrag annehmen, auf Karte B einen Gegner besiegen und die C-Benit-Kiste bergen."],
-	"outpost_recruited":["campaign.trade","Den Handelsposten auf Karte B erreichen und ansprechen. Im Versorgungsfenster die neue Person aufnehmen; das Team wächst auf drei."],
-	"crate_loaded":["campaign.use","C-Benit-Kiste am gesicherten Außenposten bergen und ins Schiff bringen."],
-	"delivery_completed":["campaign.trade","Mission 3: Lieferauftrag annehmen, mit der Kiste zur Satellitenkarte zurückkehren und am dortigen Händler abgeben. Belohnung: Hand-Mining-Erwerbserlaubnis."],
-	"outpost_chip_uploaded":["campaign.return","Mission 4: Auf Karte C zwei Gegner besiegen, Chip bergen, heimbringen und unter Basis → Datenterminal abgeben. Belohnung: Sturmgewehr-Erwerbserlaubnis."],
-	"rescue_completed":["campaign.movement","Mission 5: Notruf annehmen und im Planetenorbit anfliegen. Feindliche Cutlass bekämpfen; neutrale Buccaneer retten."],
+	"base_ready":["campaign.boarding","Mission 1 vorbereiten: Im Smart Mobile den Auftrag „Satellitendaten bergen“ annehmen, deine Leute ausrüsten, Pilot und Trupp an Bord nehmen und abheben. " + INTRO_SENTENCE],
+	"satellite_uploaded":["campaign.return","Mission 1: Fliege zur Satelliten-Absturzstelle Aschental auf dem Mond Neralis, berge die Satellitendaten und bring sie zum Schiff. Zurück in der Basis lädst du sie am Datenterminal hoch. " + INTRO_SENTENCE],
+	"outpost_completed":["campaign.movement","Mission 2: Fliege zum Außenposten Kestrel auf dem Mond Vesper, besiege dort den Gegner und berge die C-Benit-Kiste. " + INTRO_SENTENCE],
+	"outpost_recruited":["campaign.trade","Mission 2: Sprich in Kestrel (Mond Vesper) den Händler an und nimm im Versorgungsfenster die neue Person auf – dein Team wächst auf drei."],
+	"crate_loaded":["campaign.use","Mission 2: Bring die geborgene C-Benit-Kiste in Kestrel (Mond Vesper) ins Schiff."],
+	"delivery_completed":["campaign.trade","Mission 3: Fliege mit der C-Benit-Kiste nach Aschental (Mond Neralis) und gib sie beim Händler ab. Belohnung: Hand-Mining-Erlaubnis. " + INTRO_SENTENCE],
+	"outpost_chip_uploaded":["campaign.return","Mission 4: Fliege zum gesicherten Außenposten Windbruch auf dem Planeten Mare Nostrum, besiege zwei Gegner, berge den Chip und lade ihn in der Basis am Datenterminal hoch. Belohnung: Sturmgewehr-Erlaubnis."],
+	"rescue_completed":["campaign.movement","Mission 5: Nimm den Notruf an und fliege nach Fernwacht in den Orbit des Planeten Mare Nostrum. Besiege die feindliche Cutlass und rette die neutrale Buccaneer."],
 	"pilot_recruited":["campaign.use","Nach dem Sieg den Buccaneer-Piloten retten. Er schließt sich mit seinem Schiff an; das Team wächst auf vier."],
 	"second_pad_built":["campaign.return","Zur Basis heimkehren: Kein freies Landepad für die Buccaneer. Unter Basis → Bauen das zweite Landepad für 100 Credits bauen."],
 	"completed":["campaign.complete","Erstes Kampagnenkapitel abgeschlossen: vier Personen, zwei Schiffe und zwei Landepads. Orte bleiben besuchbar; sichere Basisstände können fortgesetzt werden."]
@@ -172,6 +175,8 @@ func _build_ui() -> void:
 	_hint_arrow.name = "CampaignHintArrow"
 	_hint_arrows = HINT_ARROWS.new()
 	_hint_arrows.call("attach_arrow", _hint_arrow)
+	# Knopf "Hinweise aus" auf der Hinweiskarte (Block C): wie "Hinweise aus" im Hilfemenue.
+	_hint_arrow.connect("hints_off_requested", hide_hints)
 
 func _process(_delta: float) -> void:
 	# Between two refresh() calls (the flow ticks at 4 Hz) only the target rectangle moves, e.g. while a side
@@ -254,6 +259,8 @@ func _apply_hint_arrows() -> void:
 	if _in_shell() and (_shell_ops.call("get_shell_window_rect") as Rect2).has_area():
 		sides = ["below", "above"]
 	_hint_arrow.set("preferred_sides", sides)
+	# Block C: bei offenem Fenster im Rahmen nur der kurze Satz am Pfeil (die Karte darf keine Leistenbeschriftung verdecken).
+	_hint_arrow.set("compact_card", not sides.is_empty())
 	_hint_arrows.call("refresh", search_root, _hint_facts)
 	_keep_arrow_off_shell_window()
 	# Aktiver Hinweis gewechselt: Zeile "Als Nächstes" der Auftragskarte nachfuehren.
@@ -261,7 +268,7 @@ func _apply_hint_arrows() -> void:
 		_push_shell_step(Dictionary(_last_step_push.onboarding), String(_last_step_push.sentence))
 	# The arrow counts as a protected area for the card (see _launch_action_rects): re-place the card when it moved.
 	var arrow_rect: Rect2 = Rect2()
-	if bool(_hint_arrow.call("is_showing")):
+	if bool(_hint_arrow.call("has_content")):
 		arrow_rect = _hint_arrow.call("get_arrow_rect")
 	if arrow_rect != _arrow_rect_seen:
 		_arrow_rect_seen = arrow_rect
@@ -276,6 +283,12 @@ func _keep_arrow_off_shell_window() -> void:
 		return
 	var window: Rect2 = _shell_ops.call("get_shell_window_rect")
 	var target: Rect2 = _hint_arrow.get("_target") if bool(_hint_arrow.call("is_showing")) else Rect2()
+	if bool(_hint_arrow.call("is_card_only")):
+		# Karte ohne Ziel: sie darf ein offenes Fenster nicht verdecken; der Satz steht dann als "Als Nächstes" in der Auftragskarte.
+		_shell_ops.call("clear_hint_highlight")
+		if window.has_area() and window.intersects(_hint_arrow.call("get_arrow_rect")):
+			_hint_arrow.call("hide_arrow")
+		return
 	if not window.has_area() or not target.has_area() or window.grow(2.0).encloses(target):
 		_shell_ops.call("clear_hint_highlight")
 		return
@@ -327,9 +340,73 @@ func _build_hint_facts() -> void:
 	facts["runtime"] = snapshot
 	if homebase != null and homebase.has_method("get_operations_snapshot"):
 		facts["operations"] = homebase.call("get_operations_snapshot", false)
+	_add_mission_facts(facts)
+	_add_standing_places(facts, snapshot)
+	# Block C: Leute laufen gerade zum Schiff bzw. steigen ein (Basis-Personal, nur lesen) -> Wartekarte statt Pfeil auf "Einsteigen".
+	facts["base_boarding"] = false
+	var personnel: Node = _runtime.call("get_base_personnel_runtime") if _runtime.has_method("get_base_personnel_runtime") else null
+	if personnel != null and personnel.has_method("get_snapshot"):
+		for person: Variant in Array(Dictionary(personnel.call("get_snapshot")).get("units", [])):
+			if person is Dictionary and String((person as Dictionary).get("status", "")) in ["boarding", "moving"] and not String((person as Dictionary).get("craft_id", "")).is_empty():
+				facts["base_boarding"] = true
+				break
 	_hint_facts = facts
 	# Search root = the flow: the ship service card (MissionServices) lives next to the homebase screen, not below it.
 	_hint_root = _flow if is_instance_valid(_flow) else homebase
+
+## Block C: Einsatz-Fakten fuer die Fuehrungskette, nur lesend (Steuerung, Treiber und Schiffskarte werden nicht veraendert).
+## m_landed (Schiff steht), m_team_selected, m_waypoints (Wegpunkte sichtbar), m_moving (Trupp fuehrt Befehle aus), m_planning
+## (Planmodus an: erst "Ausfuehren"), m_ship_ready (Pilot und Trupp an Bord, Abheben moeglich), mission_steps (erledigte Schritte).
+func _add_mission_facts(facts: Dictionary) -> void:
+	if not bool(facts.get("in_mission", false)):
+		return
+	var mission: Node = _flow.get("_active_mission")
+	var driver: Node = mission.get_node_or_null("CombatLoopDriver")
+	if driver != null and driver.has_method("get_mission_scenario_runtime_gate_snapshot"):
+		var gates: Variant = driver.call("get_mission_scenario_runtime_gate_snapshot")
+		if gates is Dictionary:
+			facts["mission_steps"] = Array((gates as Dictionary).get("completed_step_ids", []))
+	var controller: Node = mission.get_node_or_null("TacticalController")
+	if controller == null:
+		return
+	if controller.has_method("get_selected_fireteam_ids"):
+		facts["m_team_selected"] = PackedStringArray(controller.call("get_selected_fireteam_ids")).size() > 0
+	if controller.has_method("get_visualized_waypoints_snapshot"):
+		facts["m_waypoints"] = not Array(controller.call("get_visualized_waypoints_snapshot")).is_empty()
+	if controller.has_method("get_fireteam_movement_snapshot"):
+		facts["m_moving"] = not Array(controller.call("get_fireteam_movement_snapshot")).is_empty()
+	if controller.has_method("is_planning_enabled"):
+		facts["m_planning"] = bool(controller.call("is_planning_enabled"))
+	var craft_id: String = String(Dictionary(mission.get_meta("singleplayer_mission_identity", {})).get("craft_id", ""))
+	if craft_id.is_empty():
+		return
+	if controller.has_method("_is_parked_campaign_dropship"):
+		facts["m_landed"] = bool(controller.call("_is_parked_campaign_dropship", craft_id))
+	if controller.has_method("get_campaign_pilot_flight_guard"):
+		var guard: Variant = controller.call("get_campaign_pilot_flight_guard", craft_id)
+		facts["m_ship_ready"] = guard is Dictionary and bool((guard as Dictionary).get("ok", false))
+
+
+## Ortsnamen der laufenden Dauerauftraege fuer die Erklaerkarten ({freight.origin}, {freight.destination}, {mining.origin}).
+func _add_standing_places(facts: Dictionary, snapshot: Dictionary) -> void:
+	var campaign: Dictionary = snapshot.get("campaign", {}) if snapshot.get("campaign") is Dictionary else {}
+	var orders: Variant = campaign.get("standing_orders", [])
+	if not orders is Array:
+		return
+	var locations: Dictionary = campaign.get("locations", {}) if campaign.get("locations") is Dictionary else {}
+	var places: Dictionary = {}
+	for order: Variant in orders:
+		if not order is Dictionary or String((order as Dictionary).get("status", "")) != "active":
+			continue
+		var entry: Dictionary = {}
+		for field: String in ["origin", "destination"]:
+			var id: String = String((order as Dictionary).get(field, ""))
+			if not id.is_empty():
+				entry[field] = String(Dictionary(locations.get(id, {})).get("name", id))
+		places[String((order as Dictionary).get("kind", ""))] = entry
+	if not places.is_empty():
+		facts["standing_places"] = places
+
 
 ## Read access for tests and later hint content: the arrow node and its controller.
 func get_hint_arrow() -> Control:
@@ -391,7 +468,11 @@ func _push_shell_step(onboarding: Dictionary, sentence: String) -> void:
 		steps.append({"text": rest, "plain": true})
 	_last_step_push = {"onboarding": onboarding, "sentence": sentence}
 	_pushed_hint_id = String(_hint_arrows.call("get_active_hint_id")) if _hint_arrows != null else ""
-	_shell_ops.call("set_campaign_step", overline, title, steps, _hints_hidden, String(NEXT_STEP_TEXT.get(_pushed_hint_id, "")))
+	# Block C: ohne eigenen Kurztext steht der Text des aktiven Schritts der Fuehrungskette dort.
+	var next_text: String = String(NEXT_STEP_TEXT.get(_pushed_hint_id, ""))
+	if next_text.is_empty() and _hint_arrows != null:
+		next_text = String(_hint_arrows.call("get_active_text"))
+	_shell_ops.call("set_campaign_step", overline, title, steps, _hints_hidden, next_text)
 
 
 func refresh() -> void:
@@ -507,8 +588,15 @@ func _show_expanded_help() -> void:
 func _show_compact_help() -> void:
 	_show_help(false)
 
+func _guide_card_visible() -> bool:
+	return not _hints_hidden and _hint_arrow != null and is_instance_valid(_hint_arrow) and bool(_hint_arrow.call("has_content"))
+
+
 func _show_help(pinned: bool) -> void:
 	if not visible or _hints_hidden or _help_id.is_empty():
+		return
+	# Block C: neben der Hinweiskarte kein zweiter Erklaerkasten von selbst (nur auf Wunsch).
+	if not pinned and not _in_shell() and _guide_card_visible():
 		return
 	# Rahmen: ohne sichtbare Auftragskarte (z. B. breiter Streifen Personal/Trupp/Flugdeck offen) erscheint der Erklaerkasten
 	# nicht von selbst, nur auf ausdruecklichen Wunsch ("Hilfe zeigen"); er soll keine Leiste und keinen Streifen verdecken.
@@ -542,7 +630,9 @@ func _layout() -> void:
 	if _in_shell():
 		_layout_shell_menu()
 		return
-	_strip.visible = true
+	# Block C: zeigt die Fuehrung ihre Hinweiskarte (Einsatz, Sternkarte), gibt es nur diese eine Karte; die alte Kampagnenkarte
+	# erscheint wieder, sobald keine Hinweiskarte steht oder die Hinweise aus sind (dort liegt "?" zum Wiedereinschalten).
+	_strip.visible = not _guide_card_visible()
 	_checkpoint_label.visible = true
 	_guidance.visible = not _hints_hidden
 	_help_button.text = "?"
@@ -623,7 +713,7 @@ func _base_squad_view_visible() -> bool:
 func _launch_action_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = _operations_action_rects().duplicate()
 	# The hint arrow is protected like the launch actions: the card must not cover it.
-	if is_instance_valid(_hint_arrow) and bool(_hint_arrow.call("is_showing")):
+	if is_instance_valid(_hint_arrow) and bool(_hint_arrow.call("has_content")):
 		var arrow_rect: Rect2 = _hint_arrow.call("get_arrow_rect")
 		if arrow_rect.size.x > 0.0 and arrow_rect.size.y > 0.0:
 			rects.append(arrow_rect)

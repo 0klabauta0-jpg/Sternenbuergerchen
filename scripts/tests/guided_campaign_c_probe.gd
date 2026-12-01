@@ -1,0 +1,379 @@
+extends "res://scripts/tests/campaign_first_sortie_player_path_probe.gd"
+## Probe Block C (Spielfluss 30.11.): folgt der Fuehrungskette (data/campaign_hint_arrows.json) durch Mission 1 einer NEUEN Kampagne.
+## Je Schritt: aktiven Hinweis lesen -> Ziel des Pfeils finden -> ausloesen (pressed / Auswahl) -> auf den naechsten Hinweis warten.
+## Wo der Pfeil kein Ziel hat (nur Karte) oder die Handlung keinen Knopf hat (Kartenklick, Ziehen), loest die Probe die Handlung
+## so aus wie die vorhandenen Ablaufproben (request_operation / Steuerung) und zaehlt das als "Ersatzhandlung".
+## Prueft dabei laufend: hoechstens EIN Hinweis sichtbar (ein Pfeil oder eine Karte, nie Pfeil und Eckwinkel zugleich).
+## Abschlusszeilen: GUIDED_C_STEPS ... und GUIDED_CAMPAIGN_C passed=%d failed=%d
+const ARROW_SCRIPT: GDScript = preload("res://scripts/ui/campaign_hint_arrow.gd")
+const HINTS_SCRIPT: GDScript = preload("res://scripts/meta/campaign_hint_arrows.gd")
+
+var _tut: Control = null
+var _arrows: RefCounted = null
+var _arrow: Control = null
+var _seen: Array[String] = []
+var _with_arrow: Dictionary = {}
+var _card_only: Dictionary = {}
+var _fallbacks: Array[String] = []
+var _pressed: Array[String] = []
+var _max_visible := 0
+var _observations := 0
+
+
+# --- Beobachtung -------------------------------------------------------------------------------------------------------
+
+func _active() -> String:
+	return String(_arrows.call("get_active_hint_id")) if _arrows != null else ""
+
+
+func _visible_hint_count() -> int:
+	var count := 0
+	for node: Node in root.find_children("*", "Control", true, false):
+		if node.get_script() == ARROW_SCRIPT and bool(node.call("has_content")):
+			count += 1
+	var highlight: Rect2 = _tut.call("get_hint_highlight_rect") if _tut != null else Rect2()
+	if highlight.has_area():
+		count += 1
+	return count
+
+
+func _observe(label: String) -> void:
+	_observations += 1
+	var count: int = _visible_hint_count()
+	_max_visible = maxi(_max_visible, count)
+	if count > 1:
+		_check(false, "Hoechstens ein Hinweis sichtbar (%s: %d)" % [label, count])
+	var id: String = _active()
+	if id.is_empty():
+		return
+	if not _seen.has(id):
+		_seen.append(id)
+		var step: Dictionary = _arrows.call("get_active_step")
+		var target: Control = _arrows.call("get_active_target")
+		print("GUIDED_C_STEP %s %s/%s ziel=%s text='%s' (%s)" % [id, str(step.get("index", "?")), str(step.get("count", "?")), str(target.name) if target != null else "-", String(_arrows.call("get_active_text")), label])
+	var target_now: Control = _arrows.call("get_active_target")
+	if target_now != null:
+		_with_arrow[id] = String(target_now.name)
+	elif not bool(Dictionary(_arrows.call("get_active_step")).get("wait", false)) and not _with_arrow.has(id):
+		_card_only[id] = String(_arrows.call("get_active_text"))
+
+
+## Wartet (Wanduhr) bis `predicate` gilt, beobachtet dabei alle 15 Bilder die Fuehrung.
+func _wait_guided(predicate: Callable, milliseconds: int, label: String) -> bool:
+	var deadline: int = Time.get_ticks_msec() + milliseconds
+	var frame := 0
+	while Time.get_ticks_msec() < deadline:
+		if frame % 15 == 0:
+			_observe(label)
+		frame += 1
+		if bool(predicate.call()):
+			_observe(label)
+			return true
+		await process_frame
+	_observe(label)
+	return false
+
+
+func _wait_hint(id: String, milliseconds: int = 10000) -> bool:
+	return await _wait_guided(func(): return _active() == id, milliseconds, "warte " + id)
+
+
+## Drueckt das Ziel des aktiven Pfeils (Knopf: pressed, Auswahlfeld: erster Eintrag). false: kein druckbares Ziel.
+func _press_active() -> bool:
+	var target: Control = _arrows.call("get_active_target")
+	if target == null or not target.is_visible_in_tree():
+		return false
+	if target is OptionButton:
+		var chooser: OptionButton = target
+		if chooser.item_count < 2:
+			return false
+		chooser.select(1)
+		chooser.item_selected.emit(1)
+	elif target is BaseButton:
+		if (target as BaseButton).disabled:
+			return false
+		(target as BaseButton).pressed.emit()
+	else:
+		return false
+	_pressed.append("%s:%s" % [_active(), String(target.name)])
+	return true
+
+
+func _fallback(label: String) -> void:
+	_fallbacks.append("%s (%s)" % [label, _active()])
+	print("GUIDED_C_ERSATZ ", label, " aktiv=", _active())
+
+
+# --- Basis -------------------------------------------------------------------------------------------------------------
+
+func _job_status_of(job: String) -> String:
+	return String(Dictionary(Dictionary(_campaign().get("jobs", {})).get(job, {})).get("status", ""))
+
+
+func _fuel_is_full() -> bool:
+	var supply: Dictionary = _supply()
+	return float(Dictionary(supply.get("fuel_by_craft_id", {})).get(_craft_id, 0.0)) >= float(supply.get("fuel_capacity", 1.0)) - 0.001
+
+
+## Folgt der Kette in der Basis bis zum Abheben. Jeder Schritt: hoechstens 8 Druecke auf das jeweilige Pfeilziel.
+func _follow_base() -> bool:
+	var guard := 0
+	var last_key := ""
+	var repeats := 0
+	while guard < 60:
+		guard += 1
+		await _wait_guided(func(): return not _active().is_empty(), 6000, "basis")
+		var id: String = _active()
+		var now_target: Control = _arrows.call("get_active_target")
+		var key: String = id + "/" + (String(now_target.name) if now_target != null else "-")
+		repeats = repeats + 1 if key == last_key else 0
+		last_key = key
+		if repeats >= 4 and id != "m1_boarding":
+			# Derselbe Pfeil nach 4 Druecken unveraendert: Schritt per Ersatzhandlung erledigen und weiter.
+			_fallback("Schritt haengt bei " + key)
+			match id:
+				"equip_weapon":
+					_screen.call("request_operation", "navigate", {"mode": "squad"})
+					await _wait_frames_c(20)
+					var slot: Control = _screen.get("_operations_presenter").get("_inventory_panel").get("_slots").get_node_or_null("InventorySlot_weapon_1") as Control
+					if slot != null: slot.emit_signal("payload_dropped", {"source_container_id": "base:homebase", "item_id": "pistol"})
+				"refuel_ship":
+					_screen.call("request_operation", "refuel", {"craft_id": _craft_id, "amount": 9999})
+				"board_ship":
+					_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+				"accept_job":
+					_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})
+			repeats = 0
+			await _wait_frames_c(20)
+			continue
+		if id in ["m1_jump", "m1_approach"] or bool(_craft(_flow.call("get_singleplayer_snapshot")).get("busy", false)) and id.is_empty():
+			return true
+		match id:
+			"":
+				_check(false, "Basis: kein Hinweis aktiv (Kette abgerissen)")
+				return false
+			"equip_weapon":
+				var target: Control = _arrows.call("get_active_target")
+				if target != null and target.has_signal("payload_dropped"):
+					target.emit_signal("payload_dropped", {"source_container_id": "base:homebase", "item_id": "pistol"})
+					_pressed.append("equip_weapon:%s (Ziehen)" % String(target.name))
+				elif not _press_active():
+					_fallback("Ausruesten per Ziehen")
+					_screen.call("request_operation", "navigate", {"mode": "squad"})
+			"refuel_ship":
+				var target: Control = _arrows.call("get_active_target")
+				if target != null and String(target.name) == "RefuelCraft":
+					for i in 40:
+						if _fuel_is_full(): break
+						(target as Button).pressed.emit()
+						await _wait_frames_c(3)
+					_pressed.append("refuel_ship:RefuelCraft")
+				elif not _press_active():
+					_fallback("Tanken")
+					_screen.call("request_operation", "refuel", {"craft_id": _craft_id})
+			"board_ship":
+				var board_target: Control = _arrows.call("get_active_target")
+				var is_board: bool = board_target != null and String(board_target.name) == "BoardFireteam"
+				var pressed_board: bool = _press_active()
+				if is_board:
+					await _wait_frames_c(30)
+					var personnel: Node = _runtime.call("get_base_personnel_runtime")
+					var people: Array = personnel.call("get_snapshot").get("units", []) if personnel != null else []
+					var light: Dictionary = Dictionary(Dictionary(_screen.call("get_operations_snapshot", false)).get("selected_craft", {}))
+					var feedback: Node = _flow.find_child("OperationsFeedback", true, false)
+					print("GUIDED_C_DEBUG board pressed=%s people=%s has_payload=%s aboard=%s/%s status=%s feedback=%s" % [str(pressed_board), str(people.map(func(p): return "%s:%s:%s" % [p.get("unit_id"), p.get("status"), p.get("craft_id")])), str(light.get("has_payload")), str(light.get("aboard_count")), str(light.get("passenger_count")), str(light.get("status")), str(feedback.get("text")) if feedback != null else "-"])
+					await _wait_guided(func(): return _active() != "board_ship" or _base_crew_ready(), 90000, "einsteigen")
+			"m1_boarding":
+				# Warteschritt: die Leute gehen wirklich zum Schiff (wie im Spiel).
+				await _wait_guided(func(): return _base_crew_ready() or _active() != "m1_boarding", 90000, "einsteigen")
+			"take_off":
+				if not _press_active():
+					_fallback("Abheben")
+					_screen.call("request_operation", "start", {"craft_id": _craft_id})
+				return await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit", 20000, "abheben")
+			_:
+				if not _press_active():
+					_fallback("Basisschritt " + id)
+					if id == "accept_job":
+						_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})
+		await _wait_frames_c(12)
+	return _check(false, "Basis: Kette nach 60 Schritten nicht beim Abheben")
+
+
+func _wait_frames_c(count: int) -> void:
+	for i in count:
+		await process_frame
+
+
+# --- Flug, Einsatz, Rueckflug ------------------------------------------------------------------------------------------
+
+func _follow_flight() -> bool:
+	var destination := "satellite_crash"
+	var destination_orbit := String(Dictionary(_space().get("location_orbits", {})).get(destination, ""))
+	_flow.call("_show_star_map")
+	_check(await _wait_hint("m1_jump"), "Nach dem Abheben zeigt die Kette 'm1_jump' (Sternkarte)")
+	# Ziel anklicken (PlanetSite_), dann Start (StartCourse): bis zu 4 Druecke auf das jeweilige Pfeilziel.
+	var jumping := func(): return String(_space().get("phase", "")) in ["quantum", "stopped"] or String(_space().get("orbit_id", "")) == destination_orbit
+	for i in 4:
+		if bool(jumping.call()) or not _press_active(): break
+		await _wait_guided(jumping, 1500, "sprung-knopf")
+	if not bool(jumping.call()):
+		_fallback("Sprung ins Ziel (Sternkarte: Ziel anklicken und Start)")
+		_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": destination_orbit, "request_id": "guided-c:jump"})
+	if not _check(await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == destination_orbit, 30000, "sprung"), "Zielorbit erreicht"):
+		return false
+	_flow.call("_show_star_map")
+	_check(await _wait_hint("m1_approach"), "Im Zielorbit zeigt die Kette 'm1_approach' (Orbit erklaert)")
+	var approaching := func(): return _flow.get("_active_mission") != null or String(_space().get("phase", "")) == "approach" or String(Dictionary(_space().get("orbit_transit", {})).get("status", "")) == "flying"
+	for i in 4:
+		if bool(approaching.call()) or not _press_active(): break
+		await _wait_guided(approaching, 2000, "anflug-knopf")
+	if not await _wait_guided(approaching, 6000, "anflug"):
+		_fallback("Anflug starten")
+		var star_map: Node = _flow.get("_star_map_screen")
+		if star_map != null and star_map.has_method("_on_location_activated"):
+			star_map.call("_on_location_activated", destination)
+		print("GUIDED_C_ZIEL ", var_to_str(_screen.call("request_operation", "select_destination", {"location_id": destination, "job_id": "satellite_recovery"})).replace("\n", " "))
+		var approach: Dictionary = await _begin_orbit_approach("satellite_recovery", destination)
+		print("GUIDED_C_ANFLUG ", var_to_str(approach).replace("\n", " "))
+	if not _check(await _wait_guided(func(): return _flow.get("_active_mission") != null, 180000, "einsatz laedt"), "Einsatz geladen"):
+		return false
+	_flow.call("_show_mission")
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	if not _check(await _wait_guided(func(): return String(Dictionary(controller.call("_find_mission_dropship_card_entry", _craft_id)).get("state", "")) == "waiting", 30000, "schiff wartet"), "Schiff wartet ueber dem Einsatzort"):
+		return false
+	if _pilot_disembarks_in_fixture() and not bool(controller.call("_is_pilot_disembark_selected", _craft_id)):
+		controller.call("request_campaign_pilot_disembark_toggle", _craft_id)
+	# Landen: Pfeil auf "Landezone waehlen", dann Kartenklick (Ersatz), dann Pfeil auf "Landen".
+	_check(await _wait_hint("m1_land"), "Im Einsatz zeigt die Kette 'm1_land'")
+	if not _press_active():
+		_fallback("Landezone waehlen")
+		controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
+	var map = MAP.load_from_file(MAP_PATH)
+	var view: Node = mission.get_node("Primary3DView")
+	var lz: Vector2 = _landing_target(map)
+	view.call("focus_world_position", lz)
+	await _wait_frames_c(4)
+	_fallback("Landezone auf der Karte anklicken")
+	_check(bool(controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", lz))), "Landezone gesetzt")
+	await _wait_guided(func():
+		var t: Control = _arrows.call("get_active_target")
+		return t != null and String(t.name) == "drop", 4000, "landen-knopf")
+	if not _press_active():
+		_fallback("Landen")
+		controller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
+	if not _check(await _wait_guided(func(): return _all_crew_deployed(controller), 40000, "absetzen"), "Trupp ist abgesetzt"):
+		return false
+	# Trupp waehlen.
+	if await _wait_hint("m1_select", 8000):
+		if not _press_active():
+			_fallback("Trupp waehlen (Truppkarte)")
+			controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	else:
+		controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	await _wait_guided(func(): return _active() != "m1_select", 4000, "trupp gewaehlt")
+	# Wegpunkt: Pfeil auf "Bewegen"; der Wegpunkt selbst ist ein Rechtsklick auf die Karte (Ersatz).
+	if _active() == "m1_waypoint":
+		_press_active()
+	_observe("vor dem Daten-Bergen")
+	if not await _move_and_use(mission, "satellite_data", "secure_satellite", MAP_PATH):
+		return false
+	_fallback("Daten bergen (Benutzen der Datenstelle)")
+	_check(await _wait_guided(func(): return _active() in ["m1_mount", "m1_lift"] or _departed(), 10000, "nach daten"), "Nach dem Bergen zeigt die Kette 'Aufsitzen'/'Abheben' (aktiv '%s')" % _active())
+	if _active() == "m1_mount" and not _press_active():
+		_fallback("Aufsitzen")
+		controller.call("request_campaign_extraction", _craft_id)
+	await _wait_guided(func(): return _departed() or _active() == "m1_lift", 150000, "aufsitzen")
+	if _active() == "m1_lift" and not _departed():
+		if not _press_active():
+			_fallback("Abheben im Einsatz")
+	if not _check(await _wait_guided(func(): return _departed(), 90000, "abheben im einsatz"), "Schiff hebt nach dem Aufsitzen ab"):
+		return false
+	# Rueckflug.
+	var home_orbit := String(Dictionary(_space().get("location_orbits", {})).get("homebase", ""))
+	await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit", 60000, "orbit nach einsatz")
+	_flow.call("_show_star_map")
+	_check(await _wait_hint("m1_fly_home"), "Nach dem Einsatz zeigt die Kette 'm1_fly_home'")
+	if not _press_active():
+		_fallback("Rueckflug (Sternkarte: Mondbasis anklicken)")
+		_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": home_orbit, "request_id": "guided-c:home"})
+	if not _check(await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == home_orbit, 30000, "heimsprung"), "Mondorbit erreicht"):
+		return false
+	await _wait_frames_c(20)
+	if not _press_active():
+		_fallback("An der Mondbasis landen")
+		_screen.call("request_operation", "space_land_homebase", {"craft_id": _craft_id})
+	if not _check(await _wait_guided(func():
+		var craft: Dictionary = _craft(_flow.call("get_singleplayer_snapshot"))
+		return String(craft.get("location_id", "")) == "homebase" and not bool(craft.get("busy", true)), 60000, "landung basis"), "Schiff wieder an der Basis"):
+		return false
+	_flow.call("_show_homebase")
+	_runtime.call("observe_campaign_progress")
+	# Hochladen: Pfeil Basis -> Datenterminal -> Hochladen.
+	_check(await _wait_hint("m1_upload"), "Zuhause zeigt die Kette 'm1_upload'")
+	for i in 6:
+		if _job_status_of("satellite_recovery") == "completed": break
+		if not _press_active(): break
+		await _wait_guided(func(): return false, 800, "hochladen")
+	if _job_status_of("satellite_recovery") != "completed":
+		_fallback("Hochladen")
+		_screen.call("request_operation", "campaign_upload", {"job_id": "satellite_recovery"})
+	_check(_job_status_of("satellite_recovery") == "completed", "Mission 1 abgeschlossen (Status %s)" % _job_status_of("satellite_recovery"))
+	_check(await _wait_hint("m2_accept", 15000), "Danach fuehrt die Kette zu Mission 2 ('m2_accept', aktiv '%s')" % _active())
+	return true
+
+
+func _run() -> void:
+	HINTS_SCRIPT.reset_session_memory()
+	root.size = Vector2i(1920, 1080)
+	_configure_entry()
+	_flow = FLOW.instantiate(); root.add_child(_flow)
+	await process_frame
+	_screen = _flow.get_node("HomebaseScreen"); _runtime = _flow.get("_singleplayer_runtime")
+	_tut = _flow.get("_campaign_tutorial")
+	if not _check(_tut != null, "Kampagnenfuehrung vorhanden"):
+		await _finish(); return
+	_arrows = _tut.call("get_hint_arrows")
+	_arrow = _tut.call("get_hint_arrow")
+	for i in 20: await process_frame
+	var operations: Dictionary = _screen.call("get_operations_snapshot")
+	var craft: Dictionary = operations.get("selected_craft", {})
+	_craft_id = String(craft.get("id", "")); _pilot_id = String(craft.get("pilot_id", ""))
+	for team: Dictionary in Array(operations.get("fireteams", [])):
+		if not Array(team.get("members", [])).is_empty():
+			_team_id = String(team.id)
+			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
+			break
+	_screen.call("request_operation", "navigate", {"mode": "base"})
+	_check(await _wait_hint("accept_job"), "Neues Spiel: erster Schritt 'accept_job'")
+	var base_ok: bool = await _follow_base()
+	_check(base_ok, "Basisteil der Kette bis zum Abheben gefolgt")
+	_check(_seen.has("m1_boarding"), "Waehrend des Einsteigens stand die Wartekarte 'm1_boarding' (ohne Pfeil)")
+	if base_ok:
+		Engine.time_scale = 4.0
+		await _follow_flight()
+		Engine.time_scale = 1.0
+	await _finish()
+
+
+func _finish() -> void:
+	var chain: Array = []
+	var all_hints: Array = _arrows.call("get_hints") if _arrows != null else []
+	for hint: Dictionary in all_hints:
+		if String(hint.get("chain", "")) == "Mission 1":
+			chain.append(String(hint.id))
+	var unseen: Array = chain.filter(func(id: String): return not _seen.has(id))
+	print("GUIDED_C_STEPS gesehen=%d von %d (Mission 1): %s" % [_seen.filter(func(id: String): return chain.has(id)).size(), chain.size(), str(_seen)])
+	print("GUIDED_C_NICHT_GESEHEN ", str(unseen))
+	print("GUIDED_C_MIT_PFEIL ", str(_with_arrow))
+	print("GUIDED_C_OHNE_ZIEL %d %s" % [_card_only.size(), str(_card_only)])
+	print("GUIDED_C_ERSATZHANDLUNGEN %d %s" % [_fallbacks.size(), str(_fallbacks)])
+	print("GUIDED_C_GEDRUECKT %d %s" % [_pressed.size(), str(_pressed)])
+	print("GUIDED_C_SICHTBAR max=%d beobachtet=%d" % [_max_visible, _observations])
+	_check(_max_visible <= 1, "Immer hoechstens ein Hinweis sichtbar (max %d)" % _max_visible)
+	if is_instance_valid(_flow):
+		_flow.queue_free()
+	await process_frame
+	print("GUIDED_CAMPAIGN_C passed=%d failed=%d" % [_passed, _failed])
+	quit(1 if _failed else 0)

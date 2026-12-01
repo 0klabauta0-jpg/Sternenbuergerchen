@@ -265,6 +265,7 @@ func _run() -> void:
 		var rail_label: Label = label_node
 		if rail_label.is_visible_in_tree() and arrow_rect.has_area() and arrow_rect.intersects(rail_label.get_global_rect()):
 			covered_label = rail_label.text
+	print("INFO Hinweis bei offenem Geraet: aktiv=%s Pfeil=%s Ziel=%s Layout=%s" % [String(tutorial.call("get_hint_arrows").call("get_active_hint_id")), str(arrow_rect), str(hint_arrow.get("_target")), str(Dictionary(hint_arrow.call("get_layout_snapshot")).get("box", ""))])
 	_check(covered_label.is_empty(), "Hinweis bei offenem Geraet: Pfeil/Schild verdeckt keine Leistenbeschriftung (%s)" % covered_label)
 	var device_window: Rect2 = presenter.call("get_shell_window_rect")
 	var target_rect: Rect2 = hint_arrow.get("_target")
