@@ -1538,10 +1538,81 @@ func record_mission_result(result: Dictionary, authoritative_mission_identity: D
 				result["loot_items"] = loot_items
 	var receipt: Dictionary = committed.get("completion_receipt", {})
 	if not receipt.is_empty():
-		var reward_result: Dictionary = _commit("singleplayer_supply", "apply_reward", {"completion_id": receipt.completion_id}, "reward:" + String(receipt.completion_id), {"completion_receipt": receipt})
+		var reward_result: Dictionary = _book_job_reward(receipt, Array(result.get("loot_items", [])))
 		# Nebenauftraege (N1): Gegenstaende bucht der Versorgungsstand in derselben Buchung; hier nur die Meldung fuer die Auswertung.
 		if bool(receipt.get("side", false)) and bool(reward_result.get("ok", false)) and not bool(reward_result.get("already_rewarded", false)):
 			result["side_job_message"] = _side_job_message(receipt, reward_result)
+
+## Paket D3: Belohnung eines abgeschlossenen Auftrags buchen (Kampagne wie Nebenauftrag) und, wenn WIRKLICH neu gebucht, das Erfolgsfenster einreihen.
+## Eine zweite Buchung desselben Belegs (already_rewarded) meldet nichts. Gezeigt wird nur, was die Buchung ergeben hat: Credits aus credits_added,
+## Baupaene als Unterschied der Versorgungs-Erlaubnisse vor/nach der Buchung, Gegenstaende aus side_items_booked/pending, Freischaltungen als Unterschied "gesperrt".
+func _book_job_reward(receipt: Dictionary, loot_items: Array = []) -> Dictionary:
+	var before: Dictionary = _job_success_state()
+	var reward_result: Dictionary = _commit("singleplayer_supply", "apply_reward", {"completion_id": receipt.completion_id}, "reward:" + String(receipt.completion_id), {"completion_receipt": receipt})
+	if bool(reward_result.get("ok", false)) and not bool(reward_result.get("already_rewarded", false)) and not bool(reward_result.get("replayed", false)):
+		_job_success_queue.append(_build_job_success_notice(receipt, reward_result, before, loot_items))
+	return reward_result
+
+func _job_success_state() -> Dictionary:
+	return {"blueprints": Array(_supply.get_supply_snapshot().get("blueprints", [])) if _supply != null else []}
+
+func _build_job_success_notice(receipt: Dictionary, reward_result: Dictionary, before: Dictionary, loot_items: Array) -> Dictionary:
+	var labels: Dictionary = load("res://scripts/ui/components/personnel_inventory_panel.gd").LABELS
+	var campaign_snapshot: Dictionary = _campaign.get_campaign_snapshot() if _campaign != null else {}
+	var jobs: Dictionary = Dictionary(campaign_snapshot.get("jobs", {}))
+	var job_id: String = String(receipt.get("job_id", ""))
+	var reward: Dictionary = Dictionary(receipt.get("reward", {}))
+	var notice: Dictionary = {"job_id": job_id, "completion_id": String(receipt.get("completion_id", "")), "side": bool(receipt.get("side", false)), "title": String(Dictionary(jobs.get(job_id, {})).get("title", job_id)), "credits": int(reward_result.get("credits_added", 0)), "blueprints": [], "items": [], "recruits": [], "reputation": [], "unlocks": []}
+	var grant_labels: Dictionary = SUPPLY.blueprint_grants().labels
+	var owned_before: Array = Array(before.get("blueprints", []))
+	for id: Variant in Array(_supply.get_supply_snapshot().get("blueprints", [])):
+		if owned_before.has(id): continue
+		var item: String = String(SUPPLY.get_campaign_recipe(String(id)).get("item", ""))
+		notice.blueprints.append(String(grant_labels.get(String(id), labels.get(item, labels.get(String(id), String(id))))))
+	for entry_variant: Variant in Array(reward_result.get("side_items_booked", [])):
+		var entry: Dictionary = Dictionary(entry_variant)
+		notice.items.append({"label": String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", "")))), "quantity": int(entry.get("quantity", 1)), "pending": false})
+	for entry_variant: Variant in Array(reward_result.get("side_items_pending", [])):
+		var entry: Dictionary = Dictionary(entry_variant)
+		notice.items.append({"label": String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", "")))), "quantity": int(entry.get("quantity", 1)), "pending": true})
+	for entry_variant: Variant in loot_items:
+		var entry: Dictionary = Dictionary(entry_variant)
+		if int(entry.get("quantity", 0)) > 0:
+			notice.items.append({"label": String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", "")))), "quantity": int(entry.quantity), "pending": false})
+	var number: int = String(receipt.get("completion_id", "")).get_slice(":", 2).to_int()
+	for index in range(1, int(reward.get("recruits", 0)) + 1):
+		notice.recruits.append("%s (kommt bei der Heimlandung an)" % SUPPLY.side_recruit_name(job_id, number, index))
+	var factions: Dictionary = Dictionary(campaign_snapshot.get("factions", {}))
+	var gains: Dictionary = Dictionary(reward.get("reputation", {}))
+	for faction: Variant in gains:
+		if int(gains[faction]) != 0:
+			notice.reputation.append("%s %s%d" % [String(factions.get(String(faction), faction)), "+" if int(gains[faction]) > 0 else "−", absi(int(gains[faction]))])
+	# Der Auftrag steht beim Buchen schon als erledigt im Kampagnenstand: frei ist, wer ihn als Vorgaenger hat, angeboten wird und nicht mehr gesperrt ist.
+	for id: String in jobs:
+		var job: Dictionary = jobs[id]
+		var follows: bool = String(job.get("prerequisite_job_id", "")) == job_id or Array(job.get("prerequisite_job_ids", [])).has(job_id)
+		if follows and not bool(job.get("locked", false)) and String(job.get("status", "")) == "offered":
+			notice.unlocks.append("Auftrag: " + String(job.get("title", id)))
+	return notice
+
+## Wartende Erfolgsmeldungen (nicht im Spielstand, reine Anzeige). Nur sichtbar, wenn die Basis offen ist; "Weiter" zeigt die naechste.
+var _job_success_queue: Array = []
+var _job_success_window: CanvasLayer
+
+func show_pending_job_success() -> bool:
+	if _job_success_queue.is_empty() or (_job_success_window != null and bool(_job_success_window.call("is_open"))):
+		return false
+	if _flow != null and String(_flow.get("_current_meta_view")) != "homebase":
+		return false
+	if _job_success_window == null:
+		_job_success_window = load("res://scripts/ui/job_success_window.gd").new()
+		add_child(_job_success_window)
+		_job_success_window.connect("continued", show_pending_job_success)
+	_job_success_window.call("show_notice", _job_success_queue.pop_front())
+	return true
+
+func get_job_success_window() -> CanvasLayer:
+	return _job_success_window
 
 ## Nebenauftraege (N1): Meldung fuer die Auswertung. Der Text kommt aus dem BUCHUNGSERGEBNIS der Versorgung (side_items_booked / side_items_pending),
 ## nicht aus der versprochenen Menge; Formatter und Namen liegen im Versorgungsstand (SUPPLY.side_job_message).
@@ -2941,7 +3012,8 @@ func _request_campaign_action(operation: String, payload: Dictionary, request_id
 		var result := _commit("singleplayer_campaign","upload_job",{"job_id":job_id},"upload:"+job_id,{"at_station":true,"chip_at_home":true})
 		if bool(result.get("ok",false)):
 			var receipt: Dictionary = result.get("completion_receipt",{})
-			_commit("singleplayer_supply","apply_reward",{"completion_id":receipt.completion_id},"reward:"+String(receipt.completion_id),{"completion_receipt":receipt})
+			_book_job_reward(receipt)
+			show_pending_job_success()
 		observe_campaign_progress()
 		return result
 	if operation in ["campaign_fabricate", "campaign_research"]:
