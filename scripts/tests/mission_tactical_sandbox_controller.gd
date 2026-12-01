@@ -979,7 +979,17 @@ var _area_order_preview_last_update_msec: int = 0
 var _waypoint_menu_append_mode: bool = false
 var _area_order_menu_append_mode: bool = false
 var _order_visualizer_pending: bool = false
-var _phase_execution_by_fireteam: Dictionary = {}
+## MCA-G11: Was ein Trupp gerade ausfuehrt (Planwegpunkt, Sofortbefehl und Rueckkehr, Gebietsverteidigung/-angriff,
+## Unterdrueckung) besitzt FireteamExecutionState (eine Instanz je Controller/Ortsinstanz). Zustandswechsel laufen ueber
+## Commands; gelesen wird typisiert ueber _exec. Die Feldnamen bleiben als Referenz-Properties fuer Altverifier und die
+## ausgelagerten Pruefer-Schnappschuesse (Getter = Tabelle des Owners, Setter = Ersetzen ohne Kopie).
+const FIRETEAM_EXECUTION_STATE = preload("res://scripts/tactical/fireteam_execution_state.gd")
+var _exec: FIRETEAM_EXECUTION_STATE = FIRETEAM_EXECUTION_STATE.new()
+var _phase_execution_by_fireteam: Dictionary:
+	get:
+		return _exec.phase_by_fireteam
+	set(value):
+		_exec.replace_table("phase", value)
 var _active_behavior_profiles_by_fireteam: Dictionary = {}
 var _fire_rule_by_fireteam: Dictionary = {}
 var _fire_rule_authority_revision_by_fireteam: Dictionary = {}
@@ -988,12 +998,36 @@ var _ad_hoc_order_controller = null
 var _area_order_resolver = null
 var _multi_fireteam_plan_resolver = null
 var _tactical_stance_controller = null
-var _ad_hoc_execution_by_fireteam: Dictionary = {}
-var _ad_hoc_resume_state_by_fireteam: Dictionary = {}
-var _area_defense_execution_by_fireteam: Dictionary = {}
-var _area_attack_execution_by_fireteam: Dictionary = {}
-var _suppression_state_by_fireteam: Dictionary = {}
-var _suppression_interrupt_pending_by_fireteam: Dictionary = {}
+var _ad_hoc_execution_by_fireteam: Dictionary:
+	get:
+		return _exec.ad_hoc_by_fireteam
+	set(value):
+		_exec.replace_table("ad_hoc", value)
+var _ad_hoc_resume_state_by_fireteam: Dictionary:
+	get:
+		return _exec.ad_hoc_resume_by_fireteam
+	set(value):
+		_exec.replace_table("ad_hoc_resume", value)
+var _area_defense_execution_by_fireteam: Dictionary:
+	get:
+		return _exec.area_defense_by_fireteam
+	set(value):
+		_exec.replace_table("area_defense", value)
+var _area_attack_execution_by_fireteam: Dictionary:
+	get:
+		return _exec.area_attack_by_fireteam
+	set(value):
+		_exec.replace_table("area_attack", value)
+var _suppression_state_by_fireteam: Dictionary:
+	get:
+		return _exec.suppression_by_fireteam
+	set(value):
+		_exec.replace_table("suppression", value)
+var _suppression_interrupt_pending_by_fireteam: Dictionary:
+	get:
+		return _exec.suppression_interrupt_pending_by_fireteam
+	set(value):
+		_exec.replace_table("suppression_interrupt_pending", value)
 var _suppression_rules_cache: Dictionary = {}
 var _coordination_manager = null
 var _fireteam_movement_controller = null
@@ -1658,11 +1692,7 @@ func set_planning_state(planning_state: Dictionary) -> void:
 		phase_controller.call("load_from_planning_state", planning_state, _get_max_order_plan_phase(), false)
 	_sync_phase_selection_from_controller()
 	if not preserve_live_execution:
-		_phase_execution_by_fireteam.clear()
-		_ad_hoc_execution_by_fireteam.clear()
-		_ad_hoc_resume_state_by_fireteam.clear()
-		_area_defense_execution_by_fireteam.clear()
-		_area_attack_execution_by_fireteam.clear()
+		_exec.clear_orders()
 		_active_coordination_by_id.clear()
 		# Unterdrueckung bleibt beim Planabgleich im Einsatz stehen (Stufen, Vormerkung); nur fehlende Eintraege anlegen.
 		_ensure_fireteam_suppression_state_entries()
@@ -1753,7 +1783,7 @@ func apply_meta_transport_planning_delta(delta: Dictionary) -> bool:
 func _should_preserve_live_execution_during_planning_sync(planning_state: Dictionary) -> bool:
 	if preview_mode:
 		return false
-	if _phase_execution_by_fireteam.is_empty() and _ad_hoc_execution_by_fireteam.is_empty():
+	if _exec.has_no_plan_or_ad_hoc():
 		return false
 	if not planning_state.has("order_plans"):
 		return false
@@ -1931,7 +1961,7 @@ func execute_selected_fireteam_orders() -> bool:
 	scope_started_usec = _command_commit_timing_clock(timing)
 	for fireteam_id_variant in _selected_fireteam_ids:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
-		if _area_defense_execution_by_fireteam.has(fireteam_id):
+		if _exec.area_defense_by_fireteam.has(fireteam_id):
 			if _try_continue_active_area_defense(fireteam_id):
 				if not _has_pending_waypoint_order(fireteam_id, target_phase_index):
 					continued_fireteams.append(fireteam_id.to_upper())
@@ -1939,7 +1969,7 @@ func execute_selected_fireteam_orders() -> bool:
 			else:
 				already_active_fireteams.append(fireteam_id.to_upper())
 				continue
-		if _area_attack_execution_by_fireteam.has(fireteam_id):
+		if _exec.area_attack_by_fireteam.has(fireteam_id):
 			if _try_continue_active_area_attack(fireteam_id):
 				if not _has_pending_waypoint_order(fireteam_id, target_phase_index):
 					continued_fireteams.append(fireteam_id.to_upper())
@@ -1950,7 +1980,7 @@ func execute_selected_fireteam_orders() -> bool:
 		if _try_replace_arrived_computer_approach(fireteam_id, target_phase_index):
 			issued_fireteams.append(fireteam_id.to_upper())
 			continue
-		if _phase_execution_by_fireteam.has(fireteam_id):
+		if _exec.phase_by_fireteam.has(fireteam_id):
 			if _try_continue_active_fireteam_order(fireteam_id):
 				continued_fireteams.append(fireteam_id.to_upper())
 				continue
@@ -2099,8 +2129,8 @@ func get_fireteam_runtime_execution_path_snapshot() -> Dictionary:
 	snapshot["order_plan_count"] = _plans.order_plans_by_key.size()
 	snapshot["area_order_count"] = _plans.area_orders_by_id.size()
 	snapshot["multi_fireteam_plan_count"] = _plans.multi_fireteam_plans_by_id.size()
-	snapshot["phase_execution_count"] = _phase_execution_by_fireteam.size()
-	snapshot["ad_hoc_execution_count"] = _ad_hoc_execution_by_fireteam.size()
+	snapshot["phase_execution_count"] = _exec.phase_by_fireteam.size()
+	snapshot["ad_hoc_execution_count"] = _exec.ad_hoc_by_fireteam.size()
 	snapshot["live_order_phase_index"] = _get_live_order_phase_index()
 	return snapshot
 
@@ -3144,7 +3174,7 @@ func _apply_authoritative_fireteam_intent(command: Dictionary) -> bool:
 		metadata["phase"] = phase_index
 		behavior_profile.metadata = metadata
 	_set_active_behavior_profile(fireteam_id, behavior_profile)
-	_phase_execution_by_fireteam[fireteam_id] = {
+	_exec.set_phase(fireteam_id, {
 		"hex_execution_scope":_new_hex_execution_scope(fireteam_id),
 		"phase": phase_index,
 		"waypoint_index": 0,
@@ -3153,10 +3183,10 @@ func _apply_authoritative_fireteam_intent(command: Dictionary) -> bool:
 		"started_msec": _game_now_msec(),
 		"execution_owner": "standalone_network_intent",
 		"standalone_network_intent": true,
-	}
+	})
 	var started: bool = _issue_waypoint_for_fireteam(fireteam_id, waypoint, phase_index, behavior_profile)
 	if not started:
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 	return started
 
 
@@ -3571,10 +3601,10 @@ func get_fireteam_orientation_snapshot() -> Array:
 
 func get_active_area_defense_snapshot() -> Array:
 	var result: Array = []
-	var fireteam_ids: Array = _area_defense_execution_by_fireteam.keys()
+	var fireteam_ids: Array = _exec.area_defense_by_fireteam.keys()
 	fireteam_ids.sort()
 	for fireteam_id_variant in fireteam_ids:
-		var state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id_variant, {})).duplicate(true)
+		var state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id_variant, {})).duplicate(true)
 		if state.is_empty():
 			continue
 		state.erase("hex_execution_scope")
@@ -3584,10 +3614,10 @@ func get_active_area_defense_snapshot() -> Array:
 
 func get_active_area_attack_snapshot() -> Array:
 	var result: Array = []
-	var fireteam_ids: Array = _area_attack_execution_by_fireteam.keys()
+	var fireteam_ids: Array = _exec.area_attack_by_fireteam.keys()
 	fireteam_ids.sort()
 	for fireteam_id_variant in fireteam_ids:
-		var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id_variant, {})).duplicate(true)
+		var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id_variant, {})).duplicate(true)
 		if state.is_empty():
 			continue
 		state.erase("hex_execution_scope")
@@ -3597,7 +3627,7 @@ func get_active_area_attack_snapshot() -> Array:
 
 func get_fireteam_attack_area_context(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if state.is_empty():
 		return {}
 	return Dictionary(state.get("target_area", {})).duplicate(true)
@@ -3646,7 +3676,7 @@ func refresh_fireteam_security_state(refresh_visuals: bool = true) -> bool:
 				_resolve_fireteam_leader_for_behavior(fireteam_id),
 				behavior_profile_dict,
 				get_fireteam_movement_state(fireteam_id),
-				Dictionary(_suppression_state_by_fireteam.get(fireteam_id, {})).duplicate(true),
+				Dictionary(_exec.suppression_by_fireteam.get(fireteam_id, {})).duplicate(true),
 				Dictionary(_ad_hoc_order_controller.call("get_active_order", fireteam_id)) if _ad_hoc_order_controller != null else {},
 				get_fireteam_contact_snapshot(fireteam_id),
 				security_context
@@ -3708,11 +3738,11 @@ func get_current_fireteam_lead_unit(fireteam_id: String):
 func get_fireteam_suppression_snapshot(fireteam_id: String = "") -> Dictionary:
 	if fireteam_id.strip_edges().is_empty():
 		var aggregated: Dictionary = {}
-		for known_fireteam_id in _suppression_state_by_fireteam.keys():
-			aggregated[String(known_fireteam_id)] = Dictionary(_suppression_state_by_fireteam[known_fireteam_id]).duplicate(true)
+		for known_fireteam_id in _exec.suppression_by_fireteam.keys():
+			aggregated[String(known_fireteam_id)] = Dictionary(_exec.suppression_by_fireteam[known_fireteam_id]).duplicate(true)
 		return aggregated
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	return Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	return Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 
 
 func get_selected_tile_snapshot() -> Dictionary:
@@ -5368,9 +5398,9 @@ func _can_return_fireteam_to_plan(fireteam_id: String) -> bool:
 		return false
 	if _has_pending_plan_for_fireteam(normalized_fireteam_id):
 		return true
-	if _ad_hoc_execution_by_fireteam.has(normalized_fireteam_id):
+	if _exec.ad_hoc_by_fireteam.has(normalized_fireteam_id):
 		return true
-	if bool(_suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
+	if bool(_exec.suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
 		return true
 	return _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", normalized_fireteam_id))
 
@@ -5395,9 +5425,9 @@ func _is_fireteam_go_recovery_context(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	if normalized_fireteam_id.is_empty():
 		return false
-	if _ad_hoc_execution_by_fireteam.has(normalized_fireteam_id):
+	if _exec.ad_hoc_by_fireteam.has(normalized_fireteam_id):
 		return true
-	if bool(_suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
+	if bool(_exec.suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
 		return true
 	if _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", normalized_fireteam_id)):
 		return true
@@ -5409,7 +5439,7 @@ func _is_fireteam_go_recovery_blocked(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	if normalized_fireteam_id.is_empty():
 		return true
-	var suppression_state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {}))
+	var suppression_state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {}))
 	if suppression_state.is_empty():
 		return false
 	# FT-0b: gesperrt ab Stufe 2 (Niedergehalten) - passend dazu, dass der Plan erst unter Stufe 2 automatisch weiterlaeuft.
@@ -5430,9 +5460,9 @@ func _selected_fireteams_have_ad_hoc_panel_context() -> bool:
 		var normalized_fireteam_id: String = String(fireteam_id).strip_edges().to_lower()
 		if normalized_fireteam_id.is_empty():
 			continue
-		if _ad_hoc_execution_by_fireteam.has(normalized_fireteam_id) or _ad_hoc_resume_state_by_fireteam.has(normalized_fireteam_id):
+		if _exec.ad_hoc_by_fireteam.has(normalized_fireteam_id) or _exec.ad_hoc_resume_by_fireteam.has(normalized_fireteam_id):
 			return true
-		if bool(_suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
+		if bool(_exec.suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
 			return true
 		if _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", normalized_fireteam_id)):
 			return true
@@ -6069,7 +6099,7 @@ func _build_fireteam_mini_cards_runtime_signature() -> String:
 		if fireteam_id.is_empty():
 			continue
 		var units: Array = _get_fireteam_mini_card_units(fireteam_id)
-		var suppression_state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(fireteam_id, {}))
+		var suppression_state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(fireteam_id, {}))
 		var movement_state: Dictionary = get_fireteam_movement_state(fireteam_id)
 		var contact_context: Dictionary = _build_fireteam_contact_badge_context(fireteam_id)
 		var behavior_profile: Dictionary = get_active_behavior_profile(fireteam_id)
@@ -7531,7 +7561,7 @@ func _build_fireteam_member_status_row_entry(fireteam_id: String, units: Array =
 	var resolved_units: Array = units.duplicate()
 	if resolved_units.is_empty():
 		resolved_units = _get_fireteam_units(normalized_fireteam_id, true)
-	var suppression_state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {}))
+	var suppression_state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {}))
 	var is_suppressed: bool = bool(suppression_state.get("is_suppressed", false)) or bool(suppression_state.get("is_heavily_suppressed", false))
 	var members: Array = []
 	for unit in resolved_units:
@@ -7734,7 +7764,7 @@ func _build_fireteam_status_readiness_context(readiness_snapshot: Dictionary) ->
 
 func _build_fireteam_suppression_status_context(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {}))
+	var state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {}))
 	var threshold: float = maxf(float(state.get("threshold", 1.0)), 1.0)
 	var value: float = maxf(float(state.get("value", 0.0)), 0.0)
 	var is_heavily_suppressed: bool = bool(state.get("is_heavily_suppressed", false))
@@ -9353,7 +9383,7 @@ func _build_fireteam_waypoint_info_text(fireteam_id: String) -> String:
 	if not area_attack_text.is_empty():
 		return area_attack_text
 	var phase_index: int = _get_live_order_phase_index()
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(normalized_fireteam_id, {}))
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(normalized_fireteam_id, {}))
 	if not execution_state.is_empty():
 		phase_index = int(execution_state.get("phase", phase_index))
 	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
@@ -9526,7 +9556,7 @@ func _build_suppress_fire_preview_entry(fireteam_id: String, entry: Dictionary) 
 
 
 func _build_fireteam_area_defense_info_text(fireteam_id: String) -> String:
-	var state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id, {})).duplicate(true)
 	if not state.is_empty():
 		return _build_area_order_feedback_line(fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, state, _plans.area_orders_by_id.get(String(state.get("area_order_id", "")), null))
 	var area_order = _find_next_defend_area_order(fireteam_id)
@@ -9536,7 +9566,7 @@ func _build_fireteam_area_defense_info_text(fireteam_id: String) -> String:
 
 
 func _build_fireteam_area_attack_info_text(fireteam_id: String) -> String:
-	var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id, {})).duplicate(true)
 	if not state.is_empty():
 		var command_type: String = String(state.get("command_type", AREA_ORDER_SCRIPT.COMMAND_TYPE_ENGAGE)).strip_edges().to_lower()
 		return _build_area_order_feedback_line(fireteam_id, command_type, state, _plans.area_orders_by_id.get(String(state.get("area_order_id", "")), null))
@@ -9875,7 +9905,7 @@ func _resolve_fireteam_current_decision_context(fireteam_id: String, include_pla
 	if normalized_fireteam_id.is_empty():
 		return {}
 	var phase_index: int = _get_live_order_phase_index()
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(normalized_fireteam_id, {}))
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(normalized_fireteam_id, {}))
 	if not execution_state.is_empty():
 		phase_index = int(execution_state.get("phase", phase_index))
 		var active_plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
@@ -9885,10 +9915,10 @@ func _resolve_fireteam_current_decision_context(fireteam_id: String, include_pla
 			if waypoint != null and typeof(waypoint.target_position) == TYPE_VECTOR2:
 				var target_position: Vector2 = Vector2(execution_state.get("resolved_target_position", waypoint.target_position))
 				return _build_order_decision_context(normalized_fireteam_id, String(waypoint.command_type), target_position, false, 1)
-	var area_defense_state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(normalized_fireteam_id, {}))
+	var area_defense_state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(normalized_fireteam_id, {}))
 	if not area_defense_state.is_empty():
 		return _build_area_decision_context(normalized_fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, area_defense_state, _plans.area_orders_by_id.get(String(area_defense_state.get("area_order_id", "")), null))
-	var area_attack_state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(normalized_fireteam_id, {}))
+	var area_attack_state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(normalized_fireteam_id, {}))
 	if not area_attack_state.is_empty():
 		var area_command_type: String = String(area_attack_state.get("command_type", AREA_ORDER_SCRIPT.COMMAND_TYPE_ENGAGE)).strip_edges().to_lower()
 		return _build_area_decision_context(normalized_fireteam_id, area_command_type, area_attack_state, _plans.area_orders_by_id.get(String(area_attack_state.get("area_order_id", "")), null))
@@ -17959,19 +17989,19 @@ func _build_native_player_readout_context() -> Dictionary:
 	var active_order_labels: PackedStringArray = []
 	for fireteam_id_variant in _selected_fireteam_ids:
 		var fireteam_id := String(fireteam_id_variant).strip_edges().to_lower()
-		var executing := not Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).is_empty() \
-			or not Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id, {})).is_empty() \
-			or not Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id, {})).is_empty() \
-			or not Dictionary(_ad_hoc_execution_by_fireteam.get(fireteam_id, {})).is_empty()
+		var executing := not Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).is_empty() \
+			or not Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id, {})).is_empty() \
+			or not Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id, {})).is_empty() \
+			or not Dictionary(_exec.ad_hoc_by_fireteam.get(fireteam_id, {})).is_empty()
 		if not executing and is_instance_valid(_fireteam_movement_controller) and _fireteam_movement_controller.has_method("has_active_execution"):
 			executing = bool(_fireteam_movement_controller.call("has_active_execution", fireteam_id))
 		if executing:
 			executing_count += 1
 			var active_command_type := String(get_fireteam_movement_state(fireteam_id).get("command_type", "")).strip_edges().to_lower()
 			if active_command_type.is_empty():
-				var area_execution: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id, {}))
+				var area_execution: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id, {}))
 				if area_execution.is_empty():
-					area_execution = Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id, {}))
+					area_execution = Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id, {}))
 				active_command_type = String(area_execution.get("command_type", "")).strip_edges().to_lower()
 			if active_command_type.is_empty():
 				var profile: Dictionary = get_active_behavior_profile(fireteam_id)
@@ -20105,7 +20135,7 @@ func _refresh_dynamic_button_styles() -> void:
 		COMMAND_GRID_PATH + "/GoCommandMatrixButton": can_issue_commands and _has_selected_fireteam_orders_to_execute(),
 		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/StrategicActionRow/SetLZButton": _is_lz_placement_armed,
 		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/StrategicActionRow/CallDropshipButton": _drop_ship_requested,
-		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/PhaseControlPanel/PhaseControlMargin/PhaseControlVBox/PhaseActionRow/NextPhaseButton": PHASE_PLANNING_ENABLED and can_issue_commands and not _phase_execution_by_fireteam.is_empty(),
+		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/PhaseControlPanel/PhaseControlMargin/PhaseControlVBox/PhaseActionRow/NextPhaseButton": PHASE_PLANNING_ENABLED and can_issue_commands and not _exec.phase_by_fireteam.is_empty(),
 		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/ApproachGrid/%sButton" % _get_approach_angle_name(): true,
 	}
 	for path in [
@@ -22991,8 +23021,7 @@ func _get_suppression_rules() -> Dictionary:
 ## Der Wert lebt nur im Lauf (nicht im Speicherstand): beim Start und beim Missionsneustart leer (das Laden eines
 ## Zwischenstands leert den Treiber ueber stable_mission_lifecycle_checkpoint). NICHT bei einem Planabgleich im laufenden Einsatz.
 func _initialize_fireteam_suppression_state() -> void:
-	_suppression_state_by_fireteam.clear()
-	_suppression_interrupt_pending_by_fireteam.clear()
+	_exec.clear_suppression()
 	var combat_driver = _get_combat_loop_driver()
 	if combat_driver != null and combat_driver.has_method("reset_suppression"):
 		combat_driver.call("reset_suppression")
@@ -23004,17 +23033,17 @@ func _initialize_fireteam_suppression_state() -> void:
 func _ensure_fireteam_suppression_state_entries() -> void:
 	for fireteam_id in _get_available_fireteam_ids():
 		var normalized_fireteam_id: String = String(fireteam_id).strip_edges().to_lower()
-		if _suppression_state_by_fireteam.has(normalized_fireteam_id):
+		if _exec.suppression_by_fireteam.has(normalized_fireteam_id):
 			continue
-		_suppression_state_by_fireteam[normalized_fireteam_id] = {
+		_exec.set_suppression(normalized_fireteam_id, {
 			"value": 0.0,
 			"threshold": 1.0,
 			"level": 0,
 			"is_suppressed": false,
 			"is_heavily_suppressed": false,
 			"driver_fed": true,
-		}
-		_suppression_interrupt_pending_by_fireteam[normalized_fireteam_id] = false
+		})
+		_exec.set_suppression_interrupt_pending(normalized_fireteam_id, false)
 
 
 ## Anzeige- und Planstand der eigenen Fireteams aus dem Wert des Gefechtstreibers: Ein Wert je Gruppe, gerechnet in Spiel-Ticks
@@ -23024,7 +23053,7 @@ func _ensure_fireteam_suppression_state_entries() -> void:
 func _update_fireteam_suppression(_delta: float) -> void:
 	if preview_mode:
 		return
-	if _suppression_state_by_fireteam.is_empty():
+	if _exec.suppression_by_fireteam.is_empty():
 		_ensure_fireteam_suppression_state_entries()
 	var combat_driver = _get_combat_loop_driver()
 	if combat_driver == null or not combat_driver.has_method("get_suppression_snapshot"):
@@ -23032,7 +23061,7 @@ func _update_fireteam_suppression(_delta: float) -> void:
 	var rules: Dictionary = _get_suppression_rules()
 	for fireteam_id in _get_available_fireteam_ids():
 		var normalized_fireteam_id: String = String(fireteam_id).strip_edges().to_lower()
-		var state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+		var state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 		if state.is_empty() or not bool(state.get("driver_fed", false)):
 			continue
 		var snapshot: Dictionary = Dictionary(combat_driver.call("get_suppression_snapshot", String(combat_driver.call("suppression_own_key", normalized_fireteam_id))))
@@ -23043,12 +23072,12 @@ func _update_fireteam_suppression(_delta: float) -> void:
 		state["level"] = level
 		state["is_suppressed"] = level >= 1
 		state["is_heavily_suppressed"] = level >= 2
-		_suppression_state_by_fireteam[normalized_fireteam_id] = state
+		_exec.set_suppression(normalized_fireteam_id, state)
 		if SUPPRESSION_MATH_SCRIPT.interrupts_plan(rules, level) and not SUPPRESSION_MATH_SCRIPT.interrupts_plan(rules, was_level) and not _should_ignore_suppression(normalized_fireteam_id):
 			_interrupt_plan_for_suppression(normalized_fireteam_id)
 		if was_level != level:
 			_notify_suppression_changed(normalized_fireteam_id, state)
-		if level < 2 and bool(_suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
+		if level < 2 and bool(_exec.suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
 			_try_auto_resume_after_suppression(normalized_fireteam_id)
 
 
@@ -23076,7 +23105,7 @@ func _should_ignore_suppression(fireteam_id: String) -> bool:
 
 
 func _interrupt_plan_for_suppression(fireteam_id: String) -> void:
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {}))
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {}))
 	if execution_state.is_empty():
 		return
 	var phase_index: int = int(execution_state.get("phase", _current_phase_index))
@@ -23087,14 +23116,12 @@ func _interrupt_plan_for_suppression(fireteam_id: String) -> void:
 	if waypoint_index >= 0 and waypoint_index < plan.waypoints.size():
 		plan.waypoints[waypoint_index].status = FIRETEAM_WAYPOINT_SCRIPT.STATUS_INTERRUPTED
 	plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_INTERRUPTED
-	_ad_hoc_resume_state_by_fireteam[fireteam_id]={"phase":phase_index,"waypoint_index":waypoint_index,"hex_execution_scope":execution_state.get("hex_execution_scope")}
-	_phase_execution_by_fireteam.erase(fireteam_id)
-	_area_defense_execution_by_fireteam.erase(fireteam_id)
-	_area_attack_execution_by_fireteam.erase(fireteam_id)
+	_exec.set_ad_hoc_resume(fireteam_id, {"phase":phase_index,"waypoint_index":waypoint_index,"hex_execution_scope":execution_state.get("hex_execution_scope")})
+	_exec.interrupt_plan(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
-	_suppression_interrupt_pending_by_fireteam[fireteam_id] = true
+	_exec.set_suppression_interrupt_pending(fireteam_id, true)
 	var anchor = _get_selection_anchor_for_fireteam(fireteam_id)
 	# Funk Paket 4: Die Schwelle der Unterdrueckung (je nach Persoenlichkeit des Trupps frueher oder spaeter erreicht) ist der Rueckzug.
 	# Der Breakout bleibt "suppressed_pinned"; gesprochen wird der Anlass Rueckzug, einmal je Uebergang, vom Truppfuehrer.
@@ -23122,9 +23149,9 @@ func build_retreat_event_options(fireteam_id: String) -> Dictionary:
 
 
 func _try_auto_resume_after_suppression(fireteam_id: String) -> void:
-	if not bool(_suppression_interrupt_pending_by_fireteam.get(fireteam_id, false)):
+	if not bool(_exec.suppression_interrupt_pending_by_fireteam.get(fireteam_id, false)):
 		return
-	_suppression_interrupt_pending_by_fireteam[fireteam_id] = false
+	_exec.set_suppression_interrupt_pending(fireteam_id, false)
 	_return_fireteam_to_plan(fireteam_id, false)
 	var breakout_id_to_resolve: String = ""
 	for record_variant in _tactical_breakout_records:
@@ -27630,13 +27657,13 @@ func _find_first_visualized_waypoint_for_fireteams(fireteam_ids: Array, entries:
 
 func _find_first_phase_execution_for_fireteams(fireteam_ids: Array) -> Dictionary:
 	var lookup: Dictionary = _build_fireteam_lookup_from_array(fireteam_ids)
-	var keys: Array = _phase_execution_by_fireteam.keys()
+	var keys: Array = _exec.phase_by_fireteam.keys()
 	keys.sort()
 	for fireteam_id_variant in keys:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
 		if not lookup.has(fireteam_id):
 			continue
-		var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+		var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if execution_state.is_empty():
 			continue
 		execution_state.erase("hex_execution_scope")
@@ -29156,11 +29183,11 @@ func _has_selected_fireteam_orders_to_execute() -> bool:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
 		if fireteam_id.is_empty() or not _is_fireteam_runtime_active(fireteam_id):
 			continue
-		if _area_defense_execution_by_fireteam.has(fireteam_id):
+		if _exec.area_defense_by_fireteam.has(fireteam_id):
 			return true
-		if _area_attack_execution_by_fireteam.has(fireteam_id):
+		if _exec.area_attack_by_fireteam.has(fireteam_id):
 			return true
-		if _phase_execution_by_fireteam.has(fireteam_id):
+		if _exec.phase_by_fireteam.has(fireteam_id):
 			return true
 		if _has_go_recovery_action_for_fireteam(fireteam_id):
 			return true
@@ -29251,7 +29278,7 @@ func _remove_empty_completed_order_plan(plan) -> void:
 
 func _try_continue_active_fireteam_order(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if execution_state.is_empty():
 		return false
 	var phase_index: int = int(execution_state.get("phase", _get_live_order_phase_index()))
@@ -29599,7 +29626,7 @@ func _try_replace_arrived_computer_approach(fireteam_id: String, phase_index: in
 	# Use is queued while the previous MOVE may still be dressing its formation.
 	# On explicit GO only, a usable computer can replace that same-target approach;
 	# it does not complete the MOVE or change ordinary queued order semantics.
-	var execution: Dictionary = _phase_execution_by_fireteam.get(fireteam_id,{})
+	var execution: Dictionary = _exec.phase_by_fireteam.get(fireteam_id,{})
 	if execution.is_empty() or int(execution.get("phase",-1)) != phase_index or execution.has("interaction_waypoint_id"):
 		return false
 	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id,phase_index),null)
@@ -29619,7 +29646,7 @@ func _try_replace_arrived_computer_approach(fireteam_id: String, phase_index: in
 		approach.status = FIRETEAM_WAYPOINT_SCRIPT.STATUS_CANCELLED
 		plan.waypoints.remove_at(active_index)
 		var inherited_scope:Variant=execution.get("hex_execution_scope")
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 		_ensure_fireteam_movement_controller()
 		if _fireteam_movement_controller != null: _fireteam_movement_controller.call("reset_fireteam",fireteam_id)
 		return _activate_next_waypoint_for_plan(plan,fireteam_id,index-1,inherited_scope)
@@ -29690,13 +29717,13 @@ func _is_fireteam_center_near_position(fireteam_id: String, target_position: Vec
 
 func _try_continue_active_area_defense(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var execution_state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var execution_state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if execution_state.is_empty() or not bool(execution_state.get("waiting_for_go", false)):
 		return false
 	var area_order = _plans.area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
 	if area_order != null:
 		area_order.status = AREA_ORDER_SCRIPT.STATUS_COMPLETED
-	_area_defense_execution_by_fireteam.erase(normalized_fireteam_id)
+	_exec.clear_area_defense(normalized_fireteam_id)
 	_set_active_behavior_profile(normalized_fireteam_id, null)
 	_last_command_text = "AREA DEFENSE RELEASED %s" % normalized_fireteam_id.to_upper()
 	_refresh_order_visuals()
@@ -29706,14 +29733,14 @@ func _try_continue_active_area_defense(fireteam_id: String) -> bool:
 
 func _try_continue_active_area_attack(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var execution_state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var execution_state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if execution_state.is_empty() or not bool(execution_state.get("waiting_for_go", false)):
 		return false
 	var phase_index: int = int(execution_state.get("phase", _get_live_order_phase_index()))
 	var area_order = _plans.area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
 	if area_order != null:
 		area_order.status = AREA_ORDER_SCRIPT.STATUS_COMPLETED
-	_area_attack_execution_by_fireteam.erase(normalized_fireteam_id)
+	_exec.clear_area_attack(normalized_fireteam_id)
 	_set_active_behavior_profile(normalized_fireteam_id, null)
 	if _has_pending_waypoint_order(normalized_fireteam_id, phase_index):
 		_last_command_text = "AREA COMPLETE %s" % normalized_fireteam_id.to_upper()
@@ -29803,7 +29830,7 @@ func _hex_execution_units(fireteam_id:String,scope:Dictionary)->Array:
 
 
 func _current_hex_execution_scope(fireteam_id:String)->Variant:
-	for states in [_ad_hoc_execution_by_fireteam,_phase_execution_by_fireteam,_area_defense_execution_by_fireteam,_area_attack_execution_by_fireteam]:
+	for states in [_exec.ad_hoc_by_fireteam,_exec.phase_by_fireteam,_exec.area_defense_by_fireteam,_exec.area_attack_by_fireteam]:
 		var state:Dictionary=states.get(fireteam_id,{})
 		if state.has("hex_execution_scope"):return state.hex_execution_scope
 	return null
@@ -29883,7 +29910,7 @@ func _start_defend_area_order(fireteam_id: String, area_order, phase_index: int,
 		_set_active_behavior_profile(fireteam_id, null)
 		return false
 	area_order.status = AREA_ORDER_SCRIPT.STATUS_ACTIVE
-	_area_defense_execution_by_fireteam[fireteam_id] = {
+	_exec.set_area_defense(fireteam_id, {
 		"hex_execution_scope": execution_scope,
 		"fireteam_id": fireteam_id,
 		"phase": phase_index,
@@ -29894,7 +29921,7 @@ func _start_defend_area_order(fireteam_id: String, area_order, phase_index: int,
 		"center_position": center_position,
 		"assignments": assignments.duplicate(true),
 		"issued_count": issued_count,
-	}
+	})
 	_refresh_order_visuals()
 	refresh_fireteam_security_state()
 	return true
@@ -29942,7 +29969,7 @@ func _start_attack_area_order(fireteam_id: String, area_order, phase_index: int,
 		_set_active_behavior_profile(fireteam_id, null)
 		return false
 	area_order.status = AREA_ORDER_SCRIPT.STATUS_ACTIVE
-	_area_attack_execution_by_fireteam[fireteam_id] = {
+	_exec.set_area_attack(fireteam_id, {
 		"hex_execution_scope": execution_scope,
 		"fireteam_id": fireteam_id,
 		"phase": phase_index,
@@ -29956,7 +29983,7 @@ func _start_attack_area_order(fireteam_id: String, area_order, phase_index: int,
 		"target_area": target_area,
 		"assignments": assignments.duplicate(true),
 		"issued_count": issued_count,
-	}
+	})
 	_refresh_order_visuals()
 	refresh_fireteam_security_state()
 	return true
@@ -29967,7 +29994,7 @@ func _complete_waypoint_and_activate_next(fireteam_id: String, plan, waypoint_in
 		return false
 	var inherited_scope:Variant=_current_hex_execution_scope(fireteam_id)
 	var next_waypoint_index: int = _complete_and_remove_waypoint_from_plan(plan, waypoint_index)
-	_phase_execution_by_fireteam.erase(fireteam_id)
+	_exec.clear_phase(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
@@ -30100,7 +30127,7 @@ func _format_security_state_text(state: Dictionary) -> String:
 
 func _get_area_defense_security_context(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if state.is_empty():
 		return {}
 	return {
@@ -30114,7 +30141,7 @@ func _get_area_defense_security_context(fireteam_id: String) -> Dictionary:
 
 func _get_area_attack_security_context(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if state.is_empty():
 		return {}
 	var status: String = String(state.get("status", "approaching")).strip_edges().to_lower()
@@ -30548,18 +30575,13 @@ func _clear_fireteam_runtime_execution_for_post_drop(fireteam_id: String) -> voi
 		return
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller!=null:_fireteam_movement_controller.call("reset_fireteam",normalized_fireteam_id)
-	_phase_execution_by_fireteam.erase(normalized_fireteam_id)
-	_ad_hoc_execution_by_fireteam.erase(normalized_fireteam_id)
-	_ad_hoc_resume_state_by_fireteam.erase(normalized_fireteam_id)
-	_area_defense_execution_by_fireteam.erase(normalized_fireteam_id)
-	_area_attack_execution_by_fireteam.erase(normalized_fireteam_id)
-	_suppression_interrupt_pending_by_fireteam.erase(normalized_fireteam_id)
+	_exec.clear_fireteam(normalized_fireteam_id)
 	for key in _active_coordination_by_id.keys():
 		var assignment:Dictionary=_active_coordination_by_id[key]
 		if String(assignment.get("advance_fireteam_id",""))!=normalized_fireteam_id and String(assignment.get("cover_fireteam_id",""))!=normalized_fireteam_id:continue
 		_active_coordination_by_id.erase(key)
 		for other_id in [String(assignment.get("advance_fireteam_id","")),String(assignment.get("cover_fireteam_id",""))]:
-			var other:Dictionary=_phase_execution_by_fireteam.get(other_id,{})
+			var other:Dictionary=_exec.phase_by_fireteam.get(other_id,{})
 			if bool(other.get("hex_coordination_cover",false)):
 				other.erase("hex_coordination_cover")
 				other["hex_coordination_resume"]=true
@@ -30934,12 +30956,7 @@ func _resolve_default_defend_360_sector_angle(index: int, member_count: int, obj
 
 
 func _start_active_phase_execution(active_phase_index: int) -> void:
-	_phase_execution_by_fireteam.clear()
-	_ad_hoc_execution_by_fireteam.clear()
-	_ad_hoc_resume_state_by_fireteam.clear()
-	_area_defense_execution_by_fireteam.clear()
-	_area_attack_execution_by_fireteam.clear()
-	_suppression_interrupt_pending_by_fireteam.clear()
+	_exec.clear_orders_for_phase_start()
 	_active_coordination_by_id.clear()
 	_active_behavior_profiles_by_fireteam.clear()
 	_ensure_fireteam_movement_controller()
@@ -31012,8 +31029,8 @@ func _apply_fireteam_coordination_for_phase(phase_index: int) -> void:
 		return
 	var execution_targets: Array = []
 	var leadership_by_fireteam: Dictionary = {}
-	for fireteam_id in _phase_execution_by_fireteam.keys():
-		var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {}))
+	for fireteam_id in _exec.phase_by_fireteam.keys():
+		var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {}))
 		if int(execution_state.get("phase", -1)) != phase_index:
 			continue
 		var resolved_target_position: Variant = execution_state.get("resolved_target_position", null)
@@ -31038,9 +31055,9 @@ func _apply_fireteam_coordination_for_phase(phase_index: int) -> void:
 		var cover_fireteam_id: String = String(assignment.get("cover_fireteam_id", "")).strip_edges().to_lower()
 		if cover_fireteam_id.is_empty():
 			continue
-		var cover_state:Dictionary=_phase_execution_by_fireteam.get(cover_fireteam_id,{})
+		var cover_state:Dictionary=_exec.phase_by_fireteam.get(cover_fireteam_id,{})
 		if not Dictionary(cover_state.get("hex_execution_scope",{})).is_empty():cover_state["hex_coordination_cover"]=true
-		else:_phase_execution_by_fireteam.erase(cover_fireteam_id)
+		else:_exec.clear_phase(cover_fireteam_id)
 		_issue_cover_hold_for_fireteam(cover_fireteam_id, phase_index)
 		_active_coordination_by_id[coordination_id] = assignment
 		if event_router != null and event_router.has_method("request_fireteam_coordination"):
@@ -31084,7 +31101,7 @@ func _notify_fireteam_ready_for_coordination(fireteam_id: String) -> void:
 		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(next_advancing_fireteam_id, phase_index), null)
 		if plan == null:
 			continue
-		var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(next_advancing_fireteam_id, {}))
+		var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(next_advancing_fireteam_id, {}))
 		var waypoint_index: int = int(execution_state.get("waypoint_index", plan.active_waypoint_index))
 		if waypoint_index < 0:
 			waypoint_index = 0
@@ -31186,27 +31203,25 @@ func _resolve_fireteam_anchor_position_for_feedback(fireteam_id: String, fallbac
 func _interrupt_active_plan_for_ad_hoc(fireteam_id: String) -> bool:
 	var active_phase_index: int = _get_live_order_phase_index()
 	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).duplicate(true)
 	var resume_state: Dictionary = {
 		"hex_execution_scope":_current_hex_execution_scope(fireteam_id),
 		"phase": active_phase_index,
 		"waypoint_index": int(execution_state.get("waypoint_index", -1)),
 	}
-	_ad_hoc_resume_state_by_fireteam[fireteam_id] = resume_state
+	_exec.set_ad_hoc_resume(fireteam_id, resume_state)
 	if plan != null:
 		plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_INTERRUPTED
 		var current_waypoint_index: int = int(execution_state.get("waypoint_index", -1))
 		if current_waypoint_index >= 0 and current_waypoint_index < plan.waypoints.size():
 			plan.waypoints[current_waypoint_index].status = FIRETEAM_WAYPOINT_SCRIPT.STATUS_PENDING
-	_phase_execution_by_fireteam.erase(fireteam_id)
-	_area_defense_execution_by_fireteam.erase(fireteam_id)
-	_area_attack_execution_by_fireteam.erase(fireteam_id)
+	_exec.interrupt_plan(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
 	if _ad_hoc_order_controller != null:
 		_ad_hoc_order_controller.call("cancel_order", fireteam_id, "superseded")
-	_ad_hoc_execution_by_fireteam.erase(fireteam_id)
+	_exec.clear_ad_hoc(fireteam_id)
 	return true
 
 
@@ -31220,9 +31235,9 @@ func _start_ad_hoc_order_for_fireteam(fireteam_id: String, order_type: String, t
 	var execution_target: Vector2 = _get_target_position()
 	if typeof(target_position) == TYPE_VECTOR2:
 		execution_target = Vector2(target_position)
-	var resume_state: Dictionary = Dictionary(_ad_hoc_resume_state_by_fireteam.get(fireteam_id, {
+	var resume_state: Dictionary = Dictionary(_exec.ad_hoc_resume_by_fireteam.get(fireteam_id, {
 		"phase": active_phase_index,
-		"waypoint_index": int(Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).get("waypoint_index", -1)),
+		"waypoint_index": int(Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).get("waypoint_index", -1)),
 	})).duplicate(true)
 	var portable_resume:Dictionary=resume_state.duplicate(true)
 	portable_resume.erase("hex_execution_scope")
@@ -31230,17 +31245,17 @@ func _start_ad_hoc_order_for_fireteam(fireteam_id: String, order_type: String, t
 	if order_dict.is_empty():
 		return false
 	var execution_scope:Dictionary=_new_hex_execution_scope(fireteam_id)
-	_ad_hoc_execution_by_fireteam[fireteam_id]={"hex_execution_scope":execution_scope}
+	_exec.set_ad_hoc(fireteam_id, {"hex_execution_scope":execution_scope})
 	if not _issue_ad_hoc_order_for_fireteam(fireteam_id, order_dict):
-		_ad_hoc_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_ad_hoc(fireteam_id)
 		_ad_hoc_order_controller.call("cancel_order", fireteam_id, "issue_failed")
 		return false
-	_ad_hoc_execution_by_fireteam[fireteam_id] = {
+	_exec.set_ad_hoc(fireteam_id, {
 		"hex_execution_scope":execution_scope,
 		"target_position": execution_target,
 		"hold_elapsed": 0.0,
 		"order_type": order_type,
-	}
+	})
 	return true
 
 
@@ -31271,25 +31286,25 @@ func _activate_next_waypoint_for_plan(plan, fireteam_id: String, waypoint_index:
 		var behavior_metadata: Dictionary = Dictionary(behavior_profile.metadata)
 		if typeof(behavior_metadata.get("resolved_target_position", null)) == TYPE_VECTOR2:
 			resolved_target_position = Vector2(behavior_metadata.get("resolved_target_position", waypoint.target_position))
-	_phase_execution_by_fireteam[fireteam_id] = {
+	_exec.set_phase(fireteam_id, {
 		"hex_execution_scope": execution_scope,
 		"phase": int(plan.phase),
 		"waypoint_index": waypoint_index,
 		"hold_elapsed": 0.0,
 		"resolved_target_position": resolved_target_position,
 		"started_msec": _game_now_msec(),
-	}
+	})
 	if String(Dictionary(waypoint.metadata).get("source", "")) == "mission_interaction_use_intent":
-		var interaction_state: Dictionary = _phase_execution_by_fireteam[fireteam_id]
+		var interaction_state: Dictionary = _exec.phase_by_fireteam[fireteam_id]
 		interaction_state["interaction_waypoint_id"] = String(waypoint.waypoint_id)
 		interaction_state["interaction_id"] = String(Dictionary(waypoint.metadata).get("interaction_id",""))
 		interaction_state["interaction_hold_radius"] = float(Dictionary(waypoint.metadata).get("interaction_radius_world", 0.0))
 		interaction_state["interaction_marker_position"] = waypoint.target_position
 	_record_command_commit_timing_scope(timing, "activation_profile_and_plan_commit_usec", scope_started_usec, true)
 	scope_started_usec = _command_commit_timing_clock(timing)
-	var issued: bool = _start_campaign_return_gather(waypoint,_phase_execution_by_fireteam[fireteam_id])
+	var issued: bool = _start_campaign_return_gather(waypoint,_exec.phase_by_fireteam[fireteam_id])
 	if not issued:
-		issued = _try_start_stationary_interaction(fireteam_id, waypoint, int(plan.phase), _phase_execution_by_fireteam[fireteam_id])
+		issued = _try_start_stationary_interaction(fireteam_id, waypoint, int(plan.phase), _exec.phase_by_fireteam[fireteam_id])
 	if not issued:
 		issued = _issue_waypoint_for_fireteam(fireteam_id, waypoint, int(plan.phase), behavior_profile)
 	_record_command_commit_timing_scope(timing, "activation_issue_waypoint_usec", scope_started_usec, true)
@@ -31558,16 +31573,16 @@ func _notify_fireteam_bound_complete(fireteam_id: String, bound_data: Dictionary
 
 
 func _update_area_defense_execution(_delta: float) -> void:
-	if preview_mode or _area_defense_execution_by_fireteam.is_empty():
+	if preview_mode or _exec.area_defense_by_fireteam.is_empty():
 		return
 	var did_change: bool = false
-	for fireteam_id in _area_defense_execution_by_fireteam.keys().duplicate():
-		var state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	for fireteam_id in _exec.area_defense_by_fireteam.keys().duplicate():
+		var state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if not _refresh_hex_execution_members(String(fireteam_id),state):
-			_area_defense_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_area_defense(fireteam_id)
 			did_change=true
 			continue
-		_area_defense_execution_by_fireteam[fireteam_id]=state
+		_exec.set_area_defense(fireteam_id, state)
 		if state.is_empty() or bool(state.get("waiting_for_go", false)):
 			continue
 		if not _are_area_defense_assignments_reached(state):
@@ -31576,7 +31591,7 @@ func _update_area_defense_execution(_delta: float) -> void:
 			_issue_area_defense_unit_command(String(fireteam_id), Dictionary(assignment_variant), int(state.get("phase", _get_live_order_phase_index())), true, String(state.get("area_order_id", "")))
 		state["status"] = "holding"
 		state["waiting_for_go"] = true
-		_area_defense_execution_by_fireteam[fireteam_id] = state
+		_exec.set_area_defense(fireteam_id, state)
 		did_change = true
 	if not did_change:
 		return
@@ -31657,19 +31672,19 @@ func _issue_area_defense_unit_command(fireteam_id: String, assignment: Dictionar
 
 
 func _update_area_attack_execution(_delta: float) -> void:
-	if preview_mode or _area_attack_execution_by_fireteam.is_empty():
+	if preview_mode or _exec.area_attack_by_fireteam.is_empty():
 		return
 	var did_change: bool = false
 	var did_start_occupation: bool = false
 	var did_secure_area: bool = false
 	var did_engage_area: bool = false
-	for fireteam_id in _area_attack_execution_by_fireteam.keys().duplicate():
-		var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	for fireteam_id in _exec.area_attack_by_fireteam.keys().duplicate():
+		var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if not _refresh_hex_execution_members(String(fireteam_id),state):
-			_area_attack_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_area_attack(fireteam_id)
 			did_change=true
 			continue
-		_area_attack_execution_by_fireteam[fireteam_id]=state
+		_exec.set_area_attack(fireteam_id, state)
 		if state.is_empty() or bool(state.get("waiting_for_go", false)):
 			continue
 		var status: String = String(state.get("status", "approaching")).strip_edges().to_lower()
@@ -31691,7 +31706,7 @@ func _update_area_attack_execution(_delta: float) -> void:
 				)
 			state["status"] = "engaged" if is_engage_order else "secured"
 			state["waiting_for_go"] = true
-			_area_attack_execution_by_fireteam[fireteam_id] = state
+			_exec.set_area_attack(fireteam_id, state)
 			did_change = true
 			if is_engage_order:
 				did_engage_area = true
@@ -31722,7 +31737,7 @@ func _update_area_attack_execution(_delta: float) -> void:
 				state["status"] = "engaged"
 				state["waiting_for_go"] = true
 				did_engage_area = true
-			_area_attack_execution_by_fireteam[fireteam_id] = state
+			_exec.set_area_attack(fireteam_id, state)
 			did_change = true
 			continue
 		var occupation_assignments: Array = _build_attack_area_occupation_assignments(String(fireteam_id), state)
@@ -31741,7 +31756,7 @@ func _update_area_attack_execution(_delta: float) -> void:
 				String(state.get("area_order_id", "")),
 				command_type
 			)
-		_area_attack_execution_by_fireteam[fireteam_id] = state
+		_exec.set_area_attack(fireteam_id, state)
 		did_change = true
 		did_start_occupation = true
 	if not did_change:
@@ -31847,14 +31862,14 @@ func _issue_area_attack_unit_command(fireteam_id: String, assignment: Dictionary
 
 
 func _update_active_phase_execution(delta: float) -> void:
-	if preview_mode or _phase_execution_by_fireteam.is_empty():
+	if preview_mode or _exec.phase_by_fireteam.is_empty():
 		return
 	var did_change: bool = false
 	var did_apply_default_defense: bool = false
-	for fireteam_id in _phase_execution_by_fireteam.keys().duplicate():
+	for fireteam_id in _exec.phase_by_fireteam.keys().duplicate():
 		if _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", String(fireteam_id))):
 			continue
-		var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+		var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if not _refresh_hex_execution_members(String(fireteam_id),execution_state):
 			_clear_fireteam_runtime_execution_for_post_drop(String(fireteam_id))
 			did_change=true
@@ -31866,14 +31881,14 @@ func _update_active_phase_execution(delta: float) -> void:
 			if String(execution_state.get("execution_owner", "")) == "standalone_network_intent":
 				did_change = _update_standalone_network_intent_execution(String(fireteam_id), execution_state) or did_change
 				continue
-			_phase_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_phase(fireteam_id)
 			_ensure_fireteam_movement_controller()
 			if _fireteam_movement_controller != null:
 				_fireteam_movement_controller.call("reset_fireteam", String(fireteam_id))
 			continue
 		var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
 		if waypoint_index < 0 or waypoint_index >= plan.waypoints.size():
-			_phase_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_phase(fireteam_id)
 			_ensure_fireteam_movement_controller()
 			if _fireteam_movement_controller != null:
 				_fireteam_movement_controller.call("reset_fireteam", String(fireteam_id))
@@ -31886,7 +31901,7 @@ func _update_active_phase_execution(delta: float) -> void:
 			execution_state.erase("interaction_stop_pending")
 			execution_state.erase("interaction_arrival_receipt")
 			execution_state["hold_elapsed"]=0.0
-			_phase_execution_by_fireteam[fireteam_id]=execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			_issue_waypoint_for_fireteam(String(fireteam_id),waypoint,phase_index,_resolve_fireteam_behavior_profile(String(fireteam_id),String(waypoint.command_type),waypoint.target_position))
 			continue
 		if bool(execution_state.get("campaign_return_gather",false)):
@@ -31908,16 +31923,16 @@ func _update_active_phase_execution(delta: float) -> void:
 				continue
 			if not _try_start_stationary_interaction(String(fireteam_id),waypoint,phase_index,execution_state): continue
 			execution_state.erase("campaign_return_gather")
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 		# An explicit Use may begin outside the interaction radius. Once its real
 		# residents arrive, stop the approach and run the same timed stationary
 		# interaction as a Use issued from an adjacent field.
 		if String(Dictionary(waypoint.metadata).get("source", "")) == "mission_interaction_use_intent" and Dictionary(execution_state.get("interaction_arrival_receipt", {})).is_empty():
 			if _try_start_stationary_interaction(String(fireteam_id), waypoint, phase_index, execution_state):
-				_phase_execution_by_fireteam[fireteam_id] = execution_state
+				_exec.set_phase(fireteam_id, execution_state)
 		# A contested or jammed TAKE whose area stays clear ends here, even if the squad cannot enter the held fields.
 		if _update_take_tracking(String(fireteam_id), execution_state, waypoint, delta):
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			if _is_take_waypoint_secured(String(fireteam_id), execution_state, waypoint):
 				if _finish_phase_waypoint(String(fireteam_id), plan, waypoint_index, phase_index, execution_state):
 					did_apply_default_defense = true
@@ -31940,7 +31955,7 @@ func _update_active_phase_execution(delta: float) -> void:
 			execution_state["contact_halt_context"] = next_halt_context
 			execution_state["hold_elapsed"] = 0.0
 			execution_state.erase("interaction_arrival_receipt")
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			if not was_contact_halted or previous_halt_target != next_halt_target:
 				did_change = true
 			continue
@@ -31952,14 +31967,14 @@ func _update_active_phase_execution(delta: float) -> void:
 		if execution_state.has("interaction_arrival_receipt") and not _is_interaction_arrival_receipt_valid(String(fireteam_id), resolved_target_position, execution_state):
 			execution_state.erase("interaction_arrival_receipt")
 			execution_state["hold_elapsed"] = 0.0
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			if not had_movement_execution:
 				if bool(_hex_interaction_stop_state(String(fireteam_id),execution_state).get("active",false)):
 					execution_state.erase("interaction_stop_pending")
 					_issue_waypoint_for_fireteam(String(fireteam_id),waypoint,phase_index,_resolve_fireteam_behavior_profile(String(fireteam_id),String(waypoint.command_type),waypoint.target_position))
 				continue
 		if execution_state.has("interaction_waypoint_id") and String(Dictionary(waypoint.metadata).get("interaction_type",""))=="computer" and not execution_state.has("interaction_arrival_receipt") and bool(_hex_interaction_stop_state(String(fireteam_id),execution_state).get("active",false)):
-			_phase_execution_by_fireteam[fireteam_id]=execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			continue
 		var waypoint_target_reached: bool = _is_phase_waypoint_target_reached(String(fireteam_id), resolved_target_position, movement_result, execution_state, had_movement_execution)
 		if had_movement_execution and not waypoint_target_reached:
@@ -31974,7 +31989,7 @@ func _update_active_phase_execution(delta: float) -> void:
 			execution_state["interaction_arrival_receipt"] = {"waypoint_id": String(waypoint.waypoint_id), "target_position": resolved_target_position, "member_positions": member_positions}
 			if not _is_interaction_arrival_receipt_valid(String(fireteam_id), resolved_target_position, execution_state):
 				execution_state.erase("interaction_arrival_receipt")
-				_phase_execution_by_fireteam[fireteam_id] = execution_state
+				_exec.set_phase(fireteam_id, execution_state)
 				continue
 		execution_state["hold_elapsed"] = float(execution_state.get("hold_elapsed", 0.0)) + delta
 		var required_hold: float = maxf(float(waypoint.hold_duration_seconds), 0.0)
@@ -31983,14 +31998,14 @@ func _update_active_phase_execution(delta: float) -> void:
 			execution_state["interaction_progress_started"]=true
 		_publish_mission_interaction_runtime_progress_for_waypoint(String(fireteam_id), waypoint, execution_state, interaction_progress_complete)
 		if float(execution_state.get("hold_elapsed", 0.0)) + 0.001 < required_hold:
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			continue
 		if _finish_phase_waypoint(String(fireteam_id), plan, waypoint_index, phase_index, execution_state):
 			did_apply_default_defense = true
 		did_change = true
 	if not did_change:
 		return
-	if not did_apply_default_defense and _phase_execution_by_fireteam.is_empty() and _area_defense_execution_by_fireteam.is_empty() and _area_attack_execution_by_fireteam.is_empty():
+	if not did_apply_default_defense and _exec.phase_by_fireteam.is_empty() and _exec.area_defense_by_fireteam.is_empty() and _exec.area_attack_by_fireteam.is_empty():
 		var phase_controller = _get_phase_controller()
 		if phase_controller != null and phase_controller.has_method("get_active_phase_name"):
 			_last_command_text = "%s COMPLETE" % String(phase_controller.call("get_active_phase_name"))
@@ -32003,7 +32018,7 @@ func _update_active_phase_execution(delta: float) -> void:
 ## waypoint or the follow-up behaviour. Returns true when the default fireteam behaviour was applied.
 func _finish_phase_waypoint(fireteam_id: String, plan, waypoint_index: int, phase_index: int, execution_state: Dictionary) -> bool:
 	var next_waypoint_index: int = _complete_and_remove_waypoint_from_plan(plan, waypoint_index)
-	_phase_execution_by_fireteam.erase(fireteam_id)
+	_exec.clear_phase(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
@@ -32022,19 +32037,19 @@ func _finish_phase_waypoint(fireteam_id: String, plan, waypoint_index: int, phas
 func _update_standalone_network_intent_execution(fireteam_id: String, execution_state: Dictionary) -> bool:
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller == null:
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 		return true
 	var had_active_execution: bool = bool(_fireteam_movement_controller.call("has_active_execution", fireteam_id))
 	if not had_active_execution:
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 		return true
 	var movement_result: Dictionary = _update_fireteam_movement_execution(fireteam_id)
 	var still_active: bool = bool(_fireteam_movement_controller.call("has_active_execution", fireteam_id))
 	if bool(movement_result.get("finished", false)) or not still_active:
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 		_notify_fireteam_ready_for_coordination(fireteam_id)
 		return true
-	_phase_execution_by_fireteam[fireteam_id] = execution_state
+	_exec.set_phase(fireteam_id, execution_state)
 	return not Dictionary(movement_result.get("bound_complete", {})).is_empty()
 
 
@@ -32084,18 +32099,18 @@ func _publish_mission_interaction_runtime_progress_for_waypoint(fireteam_id: Str
 
 func _update_ad_hoc_execution(delta: float) -> void:
 	_ensure_ad_hoc_order_controller()
-	if preview_mode or _ad_hoc_order_controller == null or _ad_hoc_execution_by_fireteam.is_empty():
+	if preview_mode or _ad_hoc_order_controller == null or _exec.ad_hoc_by_fireteam.is_empty():
 		return
 	var did_change: bool = false
-	for fireteam_id in _ad_hoc_execution_by_fireteam.keys().duplicate():
+	for fireteam_id in _exec.ad_hoc_by_fireteam.keys().duplicate():
 		var order_dict: Dictionary = Dictionary(_ad_hoc_order_controller.call("get_active_order", String(fireteam_id)))
 		if order_dict.is_empty():
-			_ad_hoc_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_ad_hoc(fireteam_id)
 			_ensure_fireteam_movement_controller()
 			if _fireteam_movement_controller != null:
 				_fireteam_movement_controller.call("reset_fireteam", String(fireteam_id))
 			continue
-		var execution_state: Dictionary = Dictionary(_ad_hoc_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+		var execution_state: Dictionary = Dictionary(_exec.ad_hoc_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if not _refresh_hex_execution_members(String(fireteam_id),execution_state):
 			_return_fireteam_to_plan(String(fireteam_id),false)
 			did_change=true
@@ -32117,7 +32132,7 @@ func _update_ad_hoc_execution(delta: float) -> void:
 			continue
 		execution_state["hold_elapsed"] = float(execution_state.get("hold_elapsed", 0.0)) + delta
 		if float(execution_state.get("hold_elapsed", 0.0)) < 0.25:
-			_ad_hoc_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_ad_hoc(fireteam_id, execution_state)
 			continue
 		_return_fireteam_to_plan(String(fireteam_id), false)
 		did_change = true
@@ -32147,7 +32162,7 @@ func _is_fireteam_eligible_for_ad_hoc(fireteam_id: String) -> bool:
 		return false
 	if _is_fireteam_in_combat(fireteam_id):
 		return true
-	var suppression_state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(fireteam_id, {}))
+	var suppression_state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(fireteam_id, {}))
 	return float(suppression_state.get("value", 0.0)) > 0.25
 
 
@@ -32171,7 +32186,7 @@ func _count_fit_units_for_fireteam(fireteam_id: String) -> int:
 
 
 func _return_fireteam_to_plan(fireteam_id: String, manual_return: bool) -> bool:
-	var inherited_scope:Variant=Dictionary(_ad_hoc_resume_state_by_fireteam.get(fireteam_id,{})).get("hex_execution_scope")
+	var inherited_scope:Variant=Dictionary(_exec.ad_hoc_resume_by_fireteam.get(fireteam_id,{})).get("hex_execution_scope")
 	if inherited_scope==null:inherited_scope=_current_hex_execution_scope(fireteam_id)
 	_ensure_ad_hoc_order_controller()
 	var had_active_ad_hoc: bool = _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", fireteam_id))
@@ -32182,12 +32197,11 @@ func _return_fireteam_to_plan(fireteam_id: String, manual_return: bool) -> bool:
 	var event_router = get_node_or_null("../EventRouter")
 	if event_router != null and event_router.has_method("request_return_to_plan"):
 		event_router.call("request_return_to_plan", fireteam_id, "manual" if manual_return else "auto")
-	_ad_hoc_execution_by_fireteam.erase(fireteam_id)
-	_ad_hoc_resume_state_by_fireteam.erase(fireteam_id)
+	_exec.end_ad_hoc(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
-	_suppression_interrupt_pending_by_fireteam[fireteam_id] = false
+	_exec.set_suppression_interrupt_pending(fireteam_id, false)
 	var active_phase_index: int = _get_live_order_phase_index()
 	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
 	if plan == null or plan.waypoints.is_empty():
@@ -34365,7 +34379,7 @@ func _maybe_start_active_phase_for_fireteam(fireteam_id: String) -> bool:
 		if applied_post_drop_security:
 			_transport_state.clear_security(fireteam_id)
 		return applied_post_drop_security
-	if _phase_execution_by_fireteam.has(fireteam_id):
+	if _exec.phase_by_fireteam.has(fireteam_id):
 		return true
 	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
 	if plan != null and not plan.waypoints.is_empty():

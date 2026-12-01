@@ -1,5 +1,8 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-02 - Missionscontroller G11 Truppausführung
+- Ausführungs- und Unterdrückungszustand an `FireteamExecutionState` verlagert. API 2272/0, Tick 16/0, Unterdrückung 203/0, ausgewählte Truppprüfungen grün. Hotpath-Performance nicht gesondert gemessen.
+
 ## 2026-12-02 - Missionscontroller G10 Befehlspläne
 - Tabellen und Zähler an `MissionOrderPlanStore` verlagert; gezielte API-, Owner-, Lifecycle-, Rechtsklick-, Tick- und Wegpunktprüfungen grün. Vollständiger Vergleich folgt auf Endstand.
 

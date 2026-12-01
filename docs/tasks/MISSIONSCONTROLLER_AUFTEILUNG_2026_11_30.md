@@ -262,3 +262,9 @@ Nachweise nach dem Merge:
 | Gruppe | Verlagerung und Zustandsbesitz | Verbleib / Kompatibilität | Vergleich |
 |---|---|---|---|
 | G10 | `MissionOrderPlanStore` besitzt Tabellen und Zähler; Änderungen über Commands. | Planobjekte bleiben veränderliche Referenzen; Properties für Checkpoint und Prüfer. | API 2272/0, Owner 57/0, Lifecycle 27/0, Rechtsklick 21/0, Tick 16/0, Wegpunkt 17/0; Details `sum_nachher_g10.txt`. Vollständige Serie folgt auf Endstand. |
+
+## Runde 3: G11 Truppausführung (02.12.2026)
+
+| Gruppe | Verlagerung und Zustandsbesitz | Verbleib / Kompatibilität | Vergleich |
+|---|---|---|---|
+| G11 | `FireteamExecutionState` besitzt Ausführungs- und Unterdrückungstabellen; Übergänge über Commands. | Tickorchestrierung und abgeleiteter Regelcache bleiben am Controller; Properties für bestehende Leser. | API 2272/0, Owner 57/0, Tick 16/0, Unterdrückung 203/0, Wegpunkt 17/0, Konflikt 23/0. Gesamtlaufdauer 55 s vorher / 63 s nachher ist kein Hotpath-Profil; separate Laufzeitmessung offen. `sum_nachher_g11.txt`. |

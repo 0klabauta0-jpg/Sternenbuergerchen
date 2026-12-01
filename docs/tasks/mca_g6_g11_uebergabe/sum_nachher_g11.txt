@@ -1,0 +1,8 @@
+HEAD a972c7527 dirty=1 Wed Dec  2 00:22:12     2026
+controller_api_surface_verifier | RUN_GODOT exit=0 dauer=11s | FAILzeilen=0 scriptfehler=0 | CONTROLLER_API_SURFACE passed=2272 failed=0|
+mca_g6_g11_owner_units_verifier | RUN_GODOT exit=0 dauer=1s | FAILzeilen=0 scriptfehler=0 | MCA_G6_G11_OWNER passed=57 failed=0|
+order_execution_tick_verifier | RUN_GODOT exit=0 dauer=63s | FAILzeilen=0 scriptfehler=0 | ORDER_EXECUTION_TICK passed=16 failed=0|
+suppression_combat_verifier | RUN_GODOT exit=0 dauer=46s | FAILzeilen=0 scriptfehler=0 | suppression_combat_verifier passed=203 failed=0|
+task_417_fireteam_waypoint_completion_cleanup | RUN_GODOT exit=0 dauer=6s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 17 passed, 0 failed ===|ALL TESTS PASSED|
+task_468_fireteam_engage_live_command_conflict_audit | RUN_GODOT exit=0 dauer=12s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 23 passed, 0 failed ===|ALL TESTS PASSED|
+FERTIG Wed Dec  2 00:24:35     2026
