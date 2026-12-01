@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Editor: Drehen in 15-Grad-Schritten (S3)
+- Objekte und Gebäude drehen im Editor in 15°-Schritten: Drehwerkzeug-Klick +15°, Umschalt 90°, Strg zurück; Knöpfe −15/+15 neben −90/+90. Rampen bleiben bei 60°. Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`.
+- Prüfung: `editor_rotation_fine_verifier` 25/0, Gebäude-, Skalier-, E3-Layout- und GM01-Prüfer grün; drei Editor-Prüfer sind auf main bereits vorher rot (Liste in der Task).
+
 ## 2026-12-01 - Editor: Gebäude nachträglich skalieren (S2)
 - Ein gesetztes Gebäude lässt sich über das Maßstab-Feld (0,25–2,5) skalieren; reservierte Felder, Überschneidung und Untergrund werden wie beim Drehen geprüft, je Änderung ein Undo-Schritt. Neue Gebäudeaktion `scale` in `building_layout_authoring.gd`. Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`.
 - Prüfung: `editor_building_scale_verifier` 27/0, `editor_building_controls_verifier` 29/0, `gm01_frontier_editor_guard_verifier` 24/0; `task_483_map_editor_asset_workflow_polish` 23/1 (Palettensortierung, vorbestehend).

@@ -40,7 +40,7 @@ Dieser Contract beschreibt den ersten stabilen Asset-Authoring-Workflow fuer den
 - Der Usability-Snapshot nennt Override-Liste, Count, Selected-Override und weiter `ui_sets_gameplay_truth = false`.
 
 ## Asset Rotation Override Presets
-- Placement-Rotation ist ein lokaler Authoring-Default in 90-Grad-Schritten fuer neue Brush-Platzierungen.
+- Placement-Rotation ist ein lokaler Authoring-Default fuer neue Brush-Platzierungen (Knoepfe in 90-Grad-Schritten, gespeicherte Werte auf dem 15-Grad-Raster).
 - Pro Palette-`type_id` darf ein lokaler `asset_rotation_override` gespeichert werden, damit haeufig ausgerichtete Door-, Wall-, Factory- oder Station-Teile beim Auswaehlen automatisch ihre Placement-Rotation setzen.
 - Rotation-Overrides leben in derselben `user://`-Authoring-Praeferenz wie Favoriten, Recent und Scale-Overrides. Sie werden nicht in Map-JSON geschrieben und sind keine Gameplay-Wahrheit.
 - Neue Brush-Platzierungen schreiben den aktuellen Placement-Default nach `object_rotation_degrees`; bereits gesetzte Tiles bleiben unveraendert.
@@ -59,7 +59,8 @@ Dieser Contract beschreibt den ersten stabilen Asset-Authoring-Workflow fuer den
 - Wasser ist ein Surface-Typ fuer Editor- und Pfadkosten-Wahrheit. Spezielle Schiff-, Schwimm- oder Kai-Walkability-Regeln gehoeren in einen separaten Dock-/Harbor-Task.
 
 ## Rotation
-- Manuelle Rotation bleibt in 90-Grad-Schritten.
+- Manuelle Rotation laeuft in 15-Grad-Schritten (Editor S3, 01.12.2026): Drehwerkzeug-Klick +15 Grad, Umschalt-Klick 90 Grad, Strg dreht zurueck; Knoepfe -15/+15 und -90/+90 im Eigenschaftsbereich und bei Gebaeuden. Hex-Rampen drehen weiter in 60-Grad-Schritten.
+- Placement-Rotation rastet auf das 15-Grad-Raster; alte 90-Grad-Werte bleiben gueltig.
 - Rotierbare Assets speichern Rotation pro Tile in `object_rotation_degrees`.
 - Rotation ist visuell und authoring-relevant, aber keine zweite Gameplay-Wahrheit.
 

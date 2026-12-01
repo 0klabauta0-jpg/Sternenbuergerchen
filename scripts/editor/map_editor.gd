@@ -194,6 +194,9 @@ const OBJECT_SCALE_DEFAULT: float = 1.0
 const OBJECT_SCALE_MIN: float = 0.25
 const OBJECT_SCALE_MAX: float = 2.5
 const OBJECT_SCALE_STEP: float = 0.05
+## Editor S3 (01.12.2026): Objekte und Gebaeude in 15-Grad-Schritten drehen; Umschalt bzw. die 90-Knoepfe drehen grob.
+const ROTATION_FINE_STEP_DEGREES: float = 15.0
+const ROTATION_COARSE_STEP_DEGREES: float = 90.0
 const RIGHT_CONTEXT_DRAG_THRESHOLD_PX: float = 6.0
 const CONTEXT_MENU_ROTATE_LEFT_ID: int = 101
 const CONTEXT_MENU_ROTATE_RIGHT_ID: int = 102
@@ -680,7 +683,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_apply_height_tool_at_world_position(world_position)
 				return
 			if _rotate_tool_enabled:
-				_rotate_at_world_position(world_position, mouse_button_event.shift_pressed)
+				_rotate_at_world_position(world_position, mouse_button_event.ctrl_pressed or mouse_button_event.meta_pressed, mouse_button_event.shift_pressed)
 				return
 			if _eraser_tool_enabled:
 				if _erase_marker_or_waypoint_at(world_position):
@@ -979,14 +982,16 @@ func _ensure_building_controls() -> void:
 	var heading:=Label.new(); heading.text="Gebäude"; TACTICAL_UI_THEME_SCRIPT.style_section_heading(heading,18); panel.add_child(heading)
 	var status:=Label.new(); status.name="Status"; status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; panel.add_child(status)
 	var buttons:=GridContainer.new(); buttons.name="Buttons"; buttons.columns=2; panel.add_child(buttons)
-	for action in ["move","remove","left","right"]:
-		var button:=Button.new(); button.name=action; button.text={"move":"Verschieben","remove":"Entfernen","left":"-90°","right":"+90°"}[action]
+	for action in ["move","remove","left","right","left_fine","right_fine"]:
+		var button:=Button.new(); button.name=action; button.text={"move":"Verschieben","remove":"Entfernen","left":"-90°","right":"+90°","left_fine":"-15°","right_fine":"+15°"}[action]
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL; buttons.add_child(button)
 		match action:
 			"move": button.pressed.connect(_begin_building_move)
 			"remove": button.pressed.connect(func(): request_building_operation("remove",{"building_id":_building_id_at_selected()}))
 			"left": button.pressed.connect(func(): _rotate_selected_object(-90.0))
 			"right": button.pressed.connect(func(): _rotate_selected_object(90.0))
+			"left_fine": button.pressed.connect(func(): _rotate_selected_object(-ROTATION_FINE_STEP_DEGREES))
+			"right_fine": button.pressed.connect(func(): _rotate_selected_object(ROTATION_FINE_STEP_DEGREES))
 	_refresh_building_controls()
 
 
@@ -2994,6 +2999,16 @@ func _ensure_object_rotation_controls() -> void:
 	rotate_left.text = "-90"
 	rotate_left.tooltip_text = "Das gewählte Objekt oder Wandteil um 90 Grad nach links drehen."
 	row.add_child(rotate_left)
+	var rotate_left_fine := Button.new()
+	rotate_left_fine.name = "ObjectRotateLeftFineButton"
+	rotate_left_fine.text = "-15"
+	rotate_left_fine.tooltip_text = "Das gewählte Objekt oder Gebäude um 15 Grad nach links drehen."
+	row.add_child(rotate_left_fine)
+	var rotate_right_fine := Button.new()
+	rotate_right_fine.name = "ObjectRotateRightFineButton"
+	rotate_right_fine.text = "+15"
+	rotate_right_fine.tooltip_text = "Das gewählte Objekt oder Gebäude um 15 Grad nach rechts drehen."
+	row.add_child(rotate_right_fine)
 	var rotate_right := Button.new()
 	rotate_right.name = "ObjectRotateRightButton"
 	rotate_right.text = "+90"
@@ -7228,17 +7243,19 @@ func _erase_marker_or_waypoint_at(world_position: Vector2) -> bool:
 	return false
 
 
-## Drehen: Klick dreht ein Objekt um 90 Grad (Umschalt: zurueck), eine Rampe um 60 Grad.
-func _rotate_at_world_position(world_position: Vector2, backwards: bool) -> bool:
+## Drehen: Klick dreht ein Objekt oder Gebaeude um 15 Grad, mit Umschalt um 90 Grad, mit Strg zurueck.
+## Eine Rampe dreht um 60 Grad (zurueck mit Strg oder wie bisher mit Umschalt).
+func _rotate_at_world_position(world_position: Vector2, backwards: bool, coarse: bool = false) -> bool:
 	var tile_data = _resolve_tile_at_world_position(world_position)
 	if tile_data == null:
 		return false
 	_set_selected_grid_position(tile_data.grid_position)
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES)
-	if _rotate_selected_object(-90.0 if backwards else 90.0):
+	var step: float = ROTATION_COARSE_STEP_DEGREES if coarse else ROTATION_FINE_STEP_DEGREES
+	if _rotate_selected_object(-step if backwards else step):
 		return true
 	if _uses_explicit_hex_terrain() and int(tile_data.ramp_direction) >= 0:
-		_rotate_explicit_terrain_selection(-1 if backwards else 1)
+		_rotate_explicit_terrain_selection(-1 if (backwards or coarse) else 1)
 		return true
 	_set_status_note("Hier ist nichts drehbar.")
 	return false
@@ -7537,6 +7554,9 @@ func _refresh_object_rotation_controls(tile_data) -> void:
 		UI_LOCK_SCRIPT.set_locked(left_button, not has_rotatable_object, rotation_reason)
 	if right_button != null:
 		UI_LOCK_SCRIPT.set_locked(right_button, not has_rotatable_object, rotation_reason)
+	for fine_button in [_get_object_rotate_fine_button(false), _get_object_rotate_fine_button(true)]:
+		if fine_button != null:
+			UI_LOCK_SCRIPT.set_locked(fine_button, not has_rotatable_object, rotation_reason)
 	if value_label != null:
 		# Ohne drehbares Objekt bleibt das Feld leer (vorher stand dort ein abgeschnittener Strich am rechten Rand).
 		value_label.text = "%d°" % int(round(_get_tile_object_rotation_degrees(tile_data))) if has_rotatable_object else ""
@@ -7635,7 +7655,7 @@ func _normalize_object_scale(value: float) -> float:
 func _normalize_object_rotation_degrees(value: float) -> float:
 	if is_nan(value) or is_inf(value):
 		return 0.0
-	return fposmod(snappedf(value, 90.0), 360.0)
+	return fposmod(snappedf(value, ROTATION_FINE_STEP_DEGREES), 360.0)
 
 
 func _rotate_selected_object(delta_degrees: float) -> bool:
@@ -8178,6 +8198,14 @@ func _on_object_rotate_left_pressed() -> void:
 
 func _on_object_rotate_right_pressed() -> void:
 	_rotate_selected_object(90.0)
+
+
+func _on_object_rotate_left_fine_pressed() -> void:
+	_rotate_selected_object(-ROTATION_FINE_STEP_DEGREES)
+
+
+func _on_object_rotate_right_fine_pressed() -> void:
+	_rotate_selected_object(ROTATION_FINE_STEP_DEGREES)
 
 
 func _apply_property_controls_to_selected_tile() -> void:
@@ -8929,6 +8957,11 @@ func _connect_ui_signals() -> void:
 		object_rotate_left_button.pressed.connect(_on_object_rotate_left_pressed)
 	if object_rotate_right_button != null and not object_rotate_right_button.pressed.is_connected(_on_object_rotate_right_pressed):
 		object_rotate_right_button.pressed.connect(_on_object_rotate_right_pressed)
+	for fine_right in [false, true]:
+		var fine_button := _get_object_rotate_fine_button(fine_right)
+		var fine_handler: Callable = _on_object_rotate_right_fine_pressed if fine_right else _on_object_rotate_left_fine_pressed
+		if fine_button != null and not fine_button.pressed.is_connected(fine_handler):
+			fine_button.pressed.connect(fine_handler)
 	if object_scale_spinbox != null and not object_scale_spinbox.value_changed.is_connected(_on_object_scale_value_changed):
 		object_scale_spinbox.value_changed.connect(_on_object_scale_value_changed)
 	if object_scale_reset_button != null and not object_scale_reset_button.pressed.is_connected(_on_object_scale_reset_pressed):
@@ -10069,6 +10102,10 @@ func _get_object_rotate_left_button() -> Button:
 
 func _get_object_rotate_right_button() -> Button:
 	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/ObjectRotationRow/ObjectRotateRightButton") as Button
+
+
+func _get_object_rotate_fine_button(right: bool) -> Button:
+	return get_node_or_null("UI/ObjectPanel/Scroll/VBox/ObjectRotationRow/" + ("ObjectRotateRightFineButton" if right else "ObjectRotateLeftFineButton")) as Button
 
 
 func _get_object_rotation_value_label() -> Label:
