@@ -89,6 +89,7 @@ func _ready() -> void:
 	set_meta("image_status", "native_hex_projection")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_world = WORLD.new()
+	_world.project = display_point
 	add_child(_world)
 	set_process(false)
 	_recenter = Button.new()
@@ -146,6 +147,7 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 
 func _set_bodies(bodies: Dictionary) -> void:
 	_bodies = bodies.duplicate(true)
+	_build_spread_systems()
 	_world.update_bodies(bodies)
 
 
@@ -185,6 +187,7 @@ func _set_orbits(orbits: Dictionary) -> void:
 	if valid:
 		_orbits = orbits.duplicate(true)
 		_orbit_by_hex = projected_cells
+	_build_spread_systems()
 	_sync_body_labels()
 
 static func _display_cell_valid(pair: Variant) -> bool:
@@ -235,7 +238,7 @@ func set_view_rect(rect: Rect2) -> void:
 	var center := screen_to_map(_view().get_center())
 	var first := not _view_rect.has_area()
 	_view_rect = rect
-	_camera_pan = (Vector2(0.5, 0.5) - center) * _screen_scale()
+	_camera_pan = (Vector2(0.5, 0.5) - display_point(center)) * _screen_scale()
 	# Erste freie Flaeche: Startansicht neu waehlen (Gesamtansicht in der freien Flaeche).
 	if first: _initial_camera_framed = false
 	elif _overview_mode and _world != null and not _bodies.is_empty():
@@ -260,9 +263,30 @@ func fit_map_rect(bounds: Rect2, animated: bool = true) -> void:
 	if not bounds.has_area() or _world == null: return
 	var base := _pixels_per_unit() / _camera_zoom
 	var room := _view().size * 0.86
-	var zoom := minf(room.x / maxf(bounds.size.x * GRID.EXTENT.x * base, 1.0), room.y / maxf(bounds.size.y * GRID.EXTENT.y * WORLD.TILT * base, 1.0))
-	_glide_camera(clampf(zoom, MIN_ZOOM, MAX_ZOOM), bounds.get_center(), animated)
+	# I8: eingepasst wird das Rechteck der ANZEIGE (gespreizte Monde); die Spreizung haengt am Zoom, darum einige Durchgaenge.
+	var shown := bounds
+	var zoom := _camera_zoom
+	for pass_index in 4:
+		zoom = clampf(minf(room.x / maxf(shown.size.x * GRID.EXTENT.x * base, 1.0), room.y / maxf(shown.size.y * GRID.EXTENT.y * WORLD.TILT * base, 1.0)), MIN_ZOOM, MAX_ZOOM)
+		shown = _shown_bounds(bounds, base * zoom)
+	_glide_camera(zoom, data_point(shown.get_center(), base * zoom), animated)
 	_fit_bounds = bounds
+
+## Anzeige-Rechteck (0..1) zu einem Kartenrechteck bei gegebenem Massstab: Ecken abgebildet, dazu waechst der Rand um die
+## Verschiebung der Koerper im Rechteck (Schilder an gespreizten Monden behalten ihren Platz).
+func _shown_bounds(bounds: Rect2, ppu: float) -> Rect2:
+	var corners := [bounds.position, Vector2(bounds.end.x, bounds.position.y), bounds.end, Vector2(bounds.position.x, bounds.end.y)]
+	var result := Rect2(display_point(corners[0], ppu), Vector2.ZERO)
+	for corner: Vector2 in corners: result = result.expand(display_point(corner, ppu))
+	var low := Vector2.ZERO
+	var high := Vector2.ZERO
+	for body: Dictionary in _bodies.values():
+		var point := GRID.pair(body.position)
+		if not bounds.has_point(point): continue
+		var shift := display_point(point, ppu) - point
+		low = low.min(shift)
+		high = high.max(shift)
+	return result.grow_individual(-low.x, -low.y, high.x, high.y)
 
 ## Rechteck (Kartenkoordinaten) um alle Koerper und Orte (Gesamtansicht im Rahmen), mit etwas Rand fuer die Schilder.
 func overview_bounds() -> Rect2:
@@ -304,12 +328,160 @@ func _screen_scale() -> Vector2:
 	return GRID.EXTENT * Vector2(1, WORLD.TILT) * _pixels_per_unit()
 
 
+## Kartenpunkt (0..1, Daten) -> Leinwand. Laeuft ueber die Anzeige-Spreizung (display_point); ALLE Zeichen- und Klickwege nutzen
+## diese beiden Funktionen, Klicks kehren sie exakt um (screen_to_map).
 func map_to_screen(point: Vector2) -> Vector2:
-	return (point - Vector2(0.5, 0.5)) * _screen_scale() + _view().get_center() + _camera_pan
+	return _shown_to_screen(display_point(point))
 
 
 func screen_to_map(point: Vector2) -> Vector2:
+	return data_point(_screen_to_shown(point))
+
+## Anzeigepunkt (0..1, schon gespreizt) -> Leinwand: reine Kamera (Zoom, Verschiebung, Neigung).
+func _shown_to_screen(shown: Vector2) -> Vector2:
+	return (shown - Vector2(0.5, 0.5)) * _screen_scale() + _view().get_center() + _camera_pan
+
+func _screen_to_shown(point: Vector2) -> Vector2:
 	return (point - _view().get_center() - _camera_pan) / _screen_scale() + Vector2(0.5, 0.5)
+
+
+## I8 (Bjoern 01.12.2026): Anzeige-Spreizung der Planetensysteme. Monde stehen in der ANZEIGE weiter weg von ihrem Planeten
+## (Mondbahnen groesser), damit die Pillen-Stapel direkt neben jedem Koerper Platz haben. Nur Anzeige: Reisezeit, Sprit, Zellen
+## und Routen kommen weiter aus den Daten (Hexzellen), Klicks werden exakt zurueckgerechnet.
+## Je Planet mit Monden eine radiale Abbildung um den Planeten (Abstand r -> g(r), Richtung bleibt):
+##   r <= r0 (Planet mit seinen Markern): unveraendert;  r0..r1: Verschiebung steigt weich auf c;  r1..r2 (alle Mondbahnen mit
+##   ihren Markern): r + c, Bahnen bleiben Kreise;  r2..r3 (r3 = r2 + SPREAD_FALLOFF_UNITS, ueber Sonne und Nachbarplaneten
+##   hinaus): Verschiebung faellt linear auf 0, der Rest der Karte rueckt also etwas vom Planetensystem ab;  ab r3 unveraendert.
+##   g ist stetig und streng steigend (c < r3 - r2), also umkehrbar.
+## Danach wird alles so verschoben, dass die Sonne (Wurzel) an ihrem Platz bleibt (Gesamtansicht, Hintergrundbild): in der Anzeige
+## ruecken die Planetensysteme von der Sonne ab, statt dass die Sonne wandert.
+## c = SPREAD_PX Bildpunkte in Karteneinheiten: in der Uebersicht kraeftig (die Monde gewinnen gut 110 px Abstand), hineingezoomt
+## fast die echte Lage.
+const SPREAD_PX := 110.0
+const SPREAD_FALLOFF_UNITS := 160.0
+const SPREAD_ROOM_USE := 0.9
+var _spread_systems: Array = []
+## Ebenenpunkt der Wurzel (Sonne); bleibt in der Anzeige fest.
+var _spread_anchor := Vector2.INF
+
+## Reichweite eines Koerpers in Ebenen-Einheiten: Radius bzw. weitester eigener Orbitmarker, plus eine Zelle Rand.
+func _body_zone(body_id: String) -> float:
+	var body: Dictionary = _bodies.get(body_id, {})
+	var reach := float(body.get("radius", 0.0))
+	var center := GRID.pair(body.get("position", [])) * GRID.EXTENT
+	for orbit: Dictionary in _orbits.values():
+		if String(orbit.get("body_id", "")) != body_id: continue
+		for marker: Variant in Array(orbit.get("markers", [])):
+			if marker is Dictionary: reach = maxf(reach, GRID.HEX.axial_to_plane(Vector2(GRID.cell_from_record(marker))).distance_to(center))
+	return reach + GRID.HEX.DEFAULT_RADIUS + 0.5
+
+func _descends_from(body_id: String, ancestor_id: String) -> bool:
+	var current := body_id
+	for step in 8:
+		current = String(Dictionary(_bodies.get(current, {})).get("parent_id", ""))
+		if current.is_empty(): return false
+		if current == ancestor_id: return true
+	return false
+
+## Spreizungen aus den Daten ableiten (Koerper, Bahnen, Marker); neu bei jeder Aenderung von Koerpern oder Orbits.
+func _build_spread_systems() -> void:
+	_spread_systems = []
+	_spread_anchor = Vector2.INF
+	var ids: Array = _bodies.keys()
+	ids.sort()
+	for parent_id: String in ids:
+		var parent: Dictionary = _bodies[parent_id]
+		if String(parent.get("parent_id", "")).is_empty():
+			if _spread_anchor == Vector2.INF: _spread_anchor = GRID.pair(parent.get("position", [])) * GRID.EXTENT
+			continue
+		var center := GRID.pair(parent.position) * GRID.EXTENT
+		var inner := INF
+		var outer := 0.0
+		for id: String in ids:
+			var body: Dictionary = _bodies[id]
+			if String(body.get("parent_id", "")) != parent_id or String(body.get("kind", "")) == "station": continue
+			var distance := (GRID.pair(body.position) * GRID.EXTENT).distance_to(center)
+			inner = minf(inner, distance - _body_zone(id))
+			outer = maxf(outer, distance + _body_zone(id))
+		if outer <= 0.0: continue
+		var limit := INF
+		for id: String in ids:
+			if id == parent_id or _descends_from(id, parent_id): continue
+			limit = minf(limit, (GRID.pair(_bodies[id].position) * GRID.EXTENT).distance_to(center) - _body_zone(id) - 1.0)
+		var start := _body_zone(parent_id)
+		# Kein fremder Koerper darf in der Mondzone liegen (er wuerde mitgeschoben); dann keine Spreizung.
+		if inner <= start + 0.5 or limit <= outer + 1.0: continue
+		_spread_systems.append({"id": parent_id, "center": center, "r0": start, "r1": inner, "r2": outer, "r3": outer + SPREAD_FALLOFF_UNITS,
+			"max": SPREAD_FALLOFF_UNITS * SPREAD_ROOM_USE})
+
+## Spreizungen (Pruefer): [{id, center (Ebene), r0, r1, r2, r3, max, amount (Ebenen-Einheiten beim jetzigen Zoom)}]
+func get_spread_systems() -> Array:
+	var result: Array = []
+	for system: Dictionary in _spread_systems:
+		var entry := system.duplicate()
+		entry["amount"] = _spread_amount(system, _pixels_per_unit())
+		result.append(entry)
+	return result
+
+func _spread_amount(system: Dictionary, ppu: float) -> float:
+	return clampf(spread_pixels() / maxf(ppu, 0.0001), 0.0, float(system.max))
+
+## Spreizung in Bildpunkten: SPREAD_PX bei voller Kartenflaeche (ab SPREAD_FULL_VIEW_PX breit), in schmalen Flaechen weniger (sonst
+## zoomt die Gesamtansicht nur weiter heraus und gewinnt nichts).
+const SPREAD_FULL_VIEW_PX := 1200.0
+func spread_pixels() -> float:
+	return SPREAD_PX * clampf(_view().size.x / SPREAD_FULL_VIEW_PX, 0.4, 1.0)
+
+static func _spread_radius(r: float, system: Dictionary, amount: float) -> float:
+	var r0 := float(system.r0)
+	var r1 := float(system.r1)
+	var r2 := float(system.r2)
+	var r3 := float(system.r3)
+	if r <= r0 or r >= r3: return r
+	if r < r1: return r + amount * smoothstep(r0, r1, r)
+	if r <= r2: return r + amount
+	return r + amount * (r3 - r) / (r3 - r2)
+
+## Kartenpunkt (0..1) -> Anzeigepunkt (0..1). ppu < 0: Massstab der jetzigen Kamera.
+func display_point(point: Vector2, ppu: float = -1.0) -> Vector2:
+	if _spread_systems.is_empty(): return point
+	var units := ppu if ppu > 0.0 else _pixels_per_unit()
+	return (_spread_forward(point * GRID.EXTENT, units) - _anchor_shift(units)) / GRID.EXTENT
+
+## Verschiebung der Wurzel durch die Spreizungen (wird wieder abgezogen, damit die Sonne stehen bleibt).
+func _anchor_shift(units: float) -> Vector2:
+	if _spread_anchor == Vector2.INF: return Vector2.ZERO
+	return _spread_forward(_spread_anchor, units) - _spread_anchor
+
+func _spread_forward(start: Vector2, units: float) -> Vector2:
+	var plane := start
+	for system: Dictionary in _spread_systems:
+		var amount := _spread_amount(system, units)
+		var offset: Vector2 = plane - Vector2(system.center)
+		var r := offset.length()
+		if amount <= 0.0 or r <= float(system.r0) or r >= float(system.r3): continue
+		plane = Vector2(system.center) + offset * (_spread_radius(r, system, amount) / r)
+	return plane
+
+## Umkehrung von display_point (Klicks, Hover): je Strahl die eindeutige Loesung von g(r) = Anzeigeabstand (Halbierung).
+func data_point(shown: Vector2, ppu: float = -1.0) -> Vector2:
+	if _spread_systems.is_empty(): return shown
+	var units := ppu if ppu > 0.0 else _pixels_per_unit()
+	var plane := shown * GRID.EXTENT + _anchor_shift(units)
+	for index in range(_spread_systems.size() - 1, -1, -1):
+		var system: Dictionary = _spread_systems[index]
+		var amount := _spread_amount(system, units)
+		var offset: Vector2 = plane - Vector2(system.center)
+		var target := offset.length()
+		if amount <= 0.0 or target <= float(system.r0) or target >= float(system.r3): continue
+		var low := float(system.r0)
+		var high := float(system.r3)
+		for step in 56:
+			var middle := (low + high) * 0.5
+			if _spread_radius(middle, system, amount) < target: low = middle
+			else: high = middle
+		plane = Vector2(system.center) + offset * (((low + high) * 0.5) / target)
+	return plane / GRID.EXTENT
 
 
 func screen_to_hex(point: Vector2) -> Vector2i:
@@ -337,7 +509,7 @@ func focus_body(body_id: String) -> void:
 	_initial_camera_framed = true
 	_overview_mode = false
 	_fit_bounds = Rect2()
-	_camera_pan = (Vector2(0.5, 0.5) - GRID.pair(body.position)) * _screen_scale()
+	_camera_pan = (Vector2(0.5, 0.5) - display_point(GRID.pair(body.position))) * _screen_scale()
 	_layout_buttons()
 
 ## Zoomt auf den Koerper (Doppelklick): Zoomstufe setzen, dann den Koerper in die Bildmitte. Paket O9: die Kamera gleitet dorthin
@@ -374,7 +546,8 @@ func _glide_camera(target_zoom: float, target_center: Vector2, animated: bool = 
 
 func _apply_camera(zoom: float, center: Vector2) -> void:
 	_camera_zoom = clampf(zoom, MIN_ZOOM, MAX_ZOOM)
-	_camera_pan = (Vector2(0.5, 0.5) - center) * _screen_scale()
+	# Kartenmitte (Daten) erst nach dem neuen Zoom in die Anzeige abbilden: die Spreizung haengt am Zoom.
+	_camera_pan = (Vector2(0.5, 0.5) - display_point(center)) * _screen_scale()
 	_layout_buttons()
 
 func _stop_camera_glide() -> void:
@@ -587,9 +760,11 @@ func set_ship_names(names: Dictionary, hidden: Array = []) -> void:
 
 ## Schiffsmarken im Leinwandraum: [{craft_id, name, point, rect, at_site}]. Unterwegs sitzt die Marke an der Schiffsposition,
 ## an einem Ort (gelandet/am Zielort) leicht versetzt neben dem Ortssymbol, damit dieses klickbar bleibt.
-func get_ship_marks() -> Array:
-	var marks: Array = []
-	if _world == null: return marks
+## Mittelpunkte der Schiffsmarken ohne Namensschild (haengen nicht an den Schildern; die Stapel weichen ihnen aus):
+## [{craft_id, center, at_site, heading}]
+func _ship_mark_centers() -> Array:
+	var result: Array = []
+	if _world == null: return result
 	var routes: Dictionary = _travel.get("routes", {String(_travel.get("craft_id", "")): _travel})
 	var ids: Array = routes.keys()
 	ids.sort()
@@ -615,7 +790,18 @@ func get_ship_marks() -> Array:
 			point = map_to_screen(ship_display_point(key, GRID.pair(position)))
 		var slot := int(slots.get(slot_key, 0))
 		slots[slot_key] = slot + 1
-		var center := point + offset + Vector2(0.0, 30.0 * slot)
+		result.append({"craft_id": key, "center": point + offset + Vector2(0.0, 30.0 * slot), "at_site": at_site, "heading": float(route.get("heading", 0.0))})
+	return result
+
+## Flaeche der Schiffsmarke selbst (Umriss bzw. Kreis, 40 x 40) um ihren Mittelpunkt.
+const SHIP_MARK_HALF := 20.0
+
+func get_ship_marks() -> Array:
+	var marks: Array = []
+	for base: Dictionary in _ship_mark_centers():
+		var key := String(base.craft_id)
+		var at_site := bool(base.at_site)
+		var center: Vector2 = base.center
 		var text := String(_ship_names.get(key, key))
 		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
 		var rect := Rect2(center + Vector2(24.0, -12.0), Vector2(text_size.x + 20.0, 24.0))
@@ -643,7 +829,8 @@ func get_ship_marks() -> Array:
 				if option.intersects(other): hit = true; break
 			rect = option
 			if not hit: break
-		marks.append({"craft_id": key, "name": text, "point": center, "at_site": at_site, "rect": rect, "heading": float(route.get("heading", 0.0))})
+		marks.append({"craft_id": key, "name": text, "point": center, "at_site": at_site, "rect": rect, "heading": float(base.heading),
+			"mark_rect": Rect2(center - Vector2.ONE * SHIP_MARK_HALF, Vector2.ONE * SHIP_MARK_HALF * 2.0)})
 	return marks
 
 ## Schiffsmarke unterwegs: gebackener Cutlass-Umriss aus O8 (Nase oben); fehlt die Datei, bleibt das Strichzeichen.
@@ -826,9 +1013,17 @@ func _layout_buttons() -> void:
 			fit_map_rect(overview_bounds(), false)
 			_overview_mode = true
 		else:
-			_camera_zoom = 1.45
-			_camera_pan = (Vector2(0.5, 0.5) - Vector2(0.57, 0.5)) * _screen_scale()
-	_world.update_camera(size, _pixels_per_unit(), screen_to_map(size * 0.5) * GRID.EXTENT)
+			# Ohne Rahmen (eingebettete Karte): alle Koerper eingepasst. I8: die gespreizten Monde brauchen mehr Platz als die
+			# fruehere feste Startansicht (Zoom 1,45 um 0,57/0,5); eingepasst bleibt sie naeher als die Grundansicht (Zoom 1).
+			var bodies_rect := Rect2()
+			var first_body := true
+			for body: Dictionary in _bodies.values():
+				var body_point := GRID.pair(body.position)
+				if first_body: bodies_rect = Rect2(body_point, Vector2.ZERO); first_body = false
+				else: bodies_rect = bodies_rect.expand(body_point)
+			fit_map_rect(bodies_rect.grow_individual(bodies_rect.size.x * 0.04, bodies_rect.size.y * 0.06, bodies_rect.size.x * 0.04, bodies_rect.size.y * 0.06), false)
+			_fit_bounds = Rect2()
+	_world.update_camera(size, _pixels_per_unit(), _screen_to_shown(size * 0.5) * GRID.EXTENT)
 	var label_directions := {
 		"moon_orbit": Vector2.DOWN, "planet_orbit": Vector2.DOWN, "polisa_orbit": Vector2.DOWN,
 		"glut_1a_orbit": Vector2.UP, "glut_1b_orbit": Vector2(0.8, -0.6),
@@ -909,15 +1104,16 @@ func _draw() -> void:
 	_draw_background()
 	if _grid_mesh != null:
 		var scale_2d := _screen_scale()
-		draw_mesh(_grid_mesh, null, Transform2D(Vector2(scale_2d.x, 0), Vector2(0, scale_2d.y), map_to_screen(Vector2.ZERO)), Color(0.25, 0.48, 0.58, _grid_opacity()))
+		draw_mesh(_grid_mesh, null, Transform2D(Vector2(scale_2d.x, 0), Vector2(0, scale_2d.y), _shown_to_screen(Vector2.ZERO)), Color(0.25, 0.48, 0.58, _grid_opacity()))
 	for i in range(110):
 		var point := Vector2(float((i * 149 + 37) % 997) / 997.0 * size.x, float((i * 241 + 71) % 619) / 619.0 * size.y)
 		draw_circle(point, 0.55, Color(0.6, 0.72, 0.88, 0.25))
 	for body: Dictionary in _bodies.values():
-		var center: Vector2 = GRID.pair(body.position)
+		var center: Vector2 = display_point(GRID.pair(body.position))
 		var parent_id := String(body.parent_id)
 		if not parent_id.is_empty():
-			var parent := GRID.pair(_bodies[parent_id].position)
+			# I8: Bahn als Kreis in der Anzeige (Mondbahnen gespreizt, Radius + c); die Bahn des Planeten bleibt ein glatter Kreis.
+			var parent := display_point(GRID.pair(_bodies[parent_id].position))
 			_draw_orbit(parent, ((center - parent) * GRID.EXTENT).length())
 	var sun_center := map_to_screen(GRID.pair(_bodies.sun.position))
 	var sun_radius: float = float(_bodies.sun.radius) * _pixels_per_unit()
@@ -1050,7 +1246,8 @@ func _emit_stack_rows(body_id: String, _depth: int, entries_by_body: Dictionary,
 ## und Mondpillen und get_stack_rects() fuer die Stapel. Karten, die nicht zum Filter passen, haben keine Pille.
 func get_location_labels() -> Dictionary:
 	if _world == null: return {}
-	var signature := str([_camera_zoom, _camera_pan, _view(), size, _filters, _locations.hash(), _bodies.size(), _site_centers.hash()])
+	var blockers := _stack_blockers()
+	var signature := str([_camera_zoom, _camera_pan, _view(), size, _filters, _locations.hash(), _bodies.size(), _site_centers.hash(), blockers])
 	if signature == _labels_signature: return _labels_cache
 	var result := {}
 	_body_pills = []
@@ -1114,18 +1311,36 @@ func get_location_labels() -> Dictionary:
 		var area := bounds
 		var stack := Rect2()
 		var fallback := Rect2()
-		# Naechste freie Stelle: erst nah am Koerper, dann weiter weg (extra), nie in einem fremden Stapel oder fremden OM-Sechseck.
-		for extra in [0.0, 14.0, 28.0, 48.0, 72.0]:
-			for step in [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0]:
-				for side in [1, -1]:
-					var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
-					var option := Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size)
-					if not fallback.has_area(): fallback = option
-					var clash := not area.encloses(option) or _hex_clash(option, String(root_id))
-					for other in placed:
-						if option.grow(6.0).intersects(other): clash = true; break
-					if not clash and not stack.has_area(): stack = option
-				if stack.has_area(): break
+		# I8: Stapel DIREKT neben dem Koerper: Abstand Koerpermitte -> Stapel hoechstens 1,5 x Radius + 16 px. Platz schafft die
+		# Anzeige-Spreizung der Monde, nicht ein weites Ausweichen. Frei bleiben fremde Stapel, fremde OM-Sechsecke, Ortsmarker,
+		# Schiffsmarken, Warpblasen-Text und Heimat-Schild. Erst wenn eng nichts frei ist, weiter weg (Notweg, Pruefer meldet ihn).
+		var near_limit := root_radius * 1.5 + 16.0
+		# Durchgaenge: eng mit allen Hindernissen; eng, Ortsmarker-Punkte duerfen unter einer Pille liegen (nur sehr enge Flaechen);
+		# weiter weg mit allen Hindernissen; weiter weg ohne Ortsmarker. Schiffsmarke, Warptext, Heimat-Schild bleiben immer frei.
+		for pass_index in 4:
+			var near_only := pass_index < 2
+			var with_markers := pass_index % 2 == 0
+			for extra in ([0.0, 4.0, 8.0] if near_only else [14.0, 28.0, 48.0, 72.0]):
+				for step in [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.25, -1.25, 1.5, -1.5, 2.0, -2.0, 2.5, -2.5, 3.0, -3.0, 3.5, -3.5, 4.0, -4.0, 5.0, -5.0]:
+					for side in [1, -1]:
+						var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
+						var option := Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size)
+						if not fallback.has_area(): fallback = option
+						if near_only and _rect_gap(option, root_center) > near_limit: continue
+						var clash := not area.encloses(option) or _hex_clash(option, String(root_id))
+						for other in placed:
+							if option.grow(6.0).intersects(other): clash = true; break
+						if not clash:
+							for blocker: Rect2 in blockers.hard:
+								if option.intersects(blocker): clash = true; break
+						if not clash and with_markers:
+							for blocker: Rect2 in blockers.markers:
+								if option.intersects(blocker): clash = true; break
+						if clash: continue
+						# Eng: erste freie Stelle (Reihenfolge = Vorrang). Weiter weg: die naechste freie Stelle ueberhaupt.
+						if not stack.has_area() or (not near_only and _rect_gap(option, root_center) < _rect_gap(stack, root_center)): stack = option
+					if near_only and stack.has_area(): break
+				if near_only and stack.has_area(): break
 			if stack.has_area(): break
 		if not stack.has_area():
 			stack = fallback
@@ -1157,6 +1372,26 @@ func get_location_labels() -> Dictionary:
 	_labels_cache = result
 	_labels_signature = signature
 	return result
+
+## Abstand Punkt -> Rechteck (0, wenn der Punkt darin liegt).
+static func _rect_gap(rect: Rect2, point: Vector2) -> float:
+	return Vector2(maxf(maxf(rect.position.x - point.x, point.x - rect.end.x), 0.0), maxf(maxf(rect.position.y - point.y, point.y - rect.end.y), 0.0)).length()
+
+## Flaechen, die kein Pillen-Stapel deckt: "hard" = Schiffsmarken, Warpblasen-Text, Heimat-Schild (immer frei); "markers" = jeder
+## Ortsmarker-Punkt (16 x 16), frei, solange es eng irgendwo geht.
+func _stack_blockers() -> Dictionary:
+	var hard: Array[Rect2] = []
+	for base: Dictionary in _ship_mark_centers():
+		hard.append(Rect2(Vector2(base.center) - Vector2.ONE * SHIP_MARK_HALF, Vector2.ONE * SHIP_MARK_HALF * 2.0))
+	for bubble: Dictionary in get_warp_bubbles():
+		hard.append(Rect2(bubble.plate))
+	var home := get_home_marker_rect()
+	if home.has_area(): hard.append(home)
+	var markers: Array[Rect2] = []
+	for id in _location_buttons:
+		if String(id) == "homebase": continue
+		markers.append(Rect2(_location_anchor(String(id)) - Vector2.ONE * 8.0, Vector2.ONE * 16.0))
+	return {"hard": hard, "markers": markers}
 
 ## Schneidet das Rechteck das grosse OM-Sechseck eines anderen Koerpers (als Kreis genaehert)? Der eigene Koerper und seine Stationen zaehlen nicht.
 func _hex_clash(rect: Rect2, own_root: String) -> bool:
@@ -1577,7 +1812,13 @@ func get_warp_bubbles() -> Array:
 		var build := 1.0 if UiMotion.is_reduced() else smoothstep(0.0, 0.2, progress)
 		var ship_point := map_to_screen(ship_display_point(String(id), GRID.pair(position)))
 		var center := ship_point + tangent * (radius * 1.1)
-		result.append({"craft_id": String(id), "ship": ship_point, "center": center, "radius": radius * lerpf(0.35, 1.0, build), "full_radius": radius, "progress": progress, "label": label, "animated": not UiMotion.is_reduced()})
+		var shown_radius := radius * lerpf(0.35, 1.0, build)
+		var text := "%s · %d %%" % [label, roundi(progress * 100.0)]
+		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE)
+		# Text auf eigener Kapsel ausserhalb des Rings, auf der dem Schiff abgewandten Seite (das Schiff deckt ihn nie ab).
+		var below: bool = ship_point.y <= center.y
+		var plate := Rect2(Vector2(center.x - (text_size.x + 20.0) * 0.5, center.y + (shown_radius + 12.0 if below else -shown_radius - 12.0 - 26.0)), Vector2(text_size.x + 20.0, 26.0))
+		result.append({"craft_id": String(id), "ship": ship_point, "center": center, "radius": shown_radius, "full_radius": radius, "progress": progress, "label": label, "animated": not UiMotion.is_reduced(), "text": text, "plate": plate})
 	return result
 
 func _draw_warp_bubbles() -> void:
@@ -1596,11 +1837,8 @@ func _draw_warp_bubbles() -> void:
 				draw_arc(center, radius * wave, 0.0, TAU, 48, Color(UiTokens.TEAL, 0.35 * (1.0 - wave)), 1.5, true)
 		# Fortschrittsring (beginnt oben, im Uhrzeigersinn).
 		draw_arc(center, radius + 5.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 64, UiTokens.TEAL, 3.0, true)
-		var text := "%s · %d %%" % [String(bubble.label), roundi(progress * 100.0)]
-		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE)
-		# Text auf eigener Kapsel ausserhalb des Rings, auf der dem Schiff abgewandten Seite (das Schiff deckt ihn nie ab).
-		var below: bool = Vector2(bubble.ship).y <= center.y
-		var plate := Rect2(Vector2(center.x - (text_size.x + 20.0) * 0.5, center.y + (radius + 12.0 if below else -radius - 12.0 - 26.0)), Vector2(text_size.x + 20.0, 26.0))
+		var text := String(bubble.text)
+		var plate: Rect2 = bubble.plate
 		draw_style_box(_plate_box(UiTokens.TEAL), plate)
 		draw_string(ThemeDB.fallback_font, plate.position + Vector2(10.0, 19.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE, UiTokens.TEXT)
 
@@ -1657,7 +1895,7 @@ func _draw_orbit(center: Vector2, radius: float) -> void:
 	var points := PackedVector2Array()
 	for i in range(193):
 		var angle := TAU * float(i) / 192.0
-		points.append(map_to_screen(center + Vector2.from_angle(angle) * radius / GRID.EXTENT))
+		points.append(_shown_to_screen(center + Vector2.from_angle(angle) * radius / GRID.EXTENT))
 	draw_polyline(points, Color(0.47, 0.68, 0.78, 0.30), 1.0, true)
 
 

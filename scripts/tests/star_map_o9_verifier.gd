@@ -143,6 +143,7 @@ func _run() -> void:
 	await _i_checks()
 	await _embedded_checks()
 	await _layer_checks()
+	await _wide_checks()
 	UiMotion.set_reduced(false)
 	print("STAR_MAP_O9 passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed else 0)
@@ -285,7 +286,8 @@ func _label_geometry(tag: String) -> void:
 		var body_center: Vector2 = pill.anchor
 		var body_radius := maxf(12.0, float(definition.bodies[String(pill.id)].radius) * float(canvas.call("_pixels_per_unit")))
 		var gap := Vector2(maxf(maxf(own_stack.position.x - body_center.x, body_center.x - own_stack.end.x), 0.0), maxf(maxf(own_stack.position.y - body_center.y, body_center.y - own_stack.end.y), 0.0)).length()
-		if gap > body_radius * 1.5 + 90.0: near_bad.append("%s %.0f>%.0f" % [pill.id, gap, body_radius * 1.5 + 90.0])
+		# I8: eng (1,5 x Radius + 16 px statt + 90 px). Platz schafft die Anzeige-Spreizung der Monde, nicht weites Ausweichen.
+		if gap > body_radius * 1.5 + 16.0: near_bad.append("%s %.0f>%.0f Koerper %s Stapel %s Flaeche %s alle %s" % [pill.id, gap, body_radius * 1.5 + 16.0, str(body_center.round()), str(own_stack), str(canvas.call("get_view_rect")), str(stack_rects)])
 		if canvas.call("_hex_clash", own_stack, String(pill.id)): hex_cuts.append(String(pill.id))
 		for id in labels:
 			var entry: Dictionary = labels[id]
@@ -293,8 +295,22 @@ func _label_geometry(tag: String) -> void:
 			if Rect2(entry.rect).position.y <= Rect2(pill.rect).position.y or Rect2(entry.rect).position.x < Rect2(pill.rect).position.x + 17.0: indent_ok = false
 	_check(top_ok, "%s: Pille des Planeten steht ganz oben in seinem Stapel (%d Planetenpillen)" % [tag, pills.size()])
 	_check(indent_ok, "%s: Kartenpillen stehen unter der Planetenpille und eingerueckt wie im Baum" % tag)
-	_check(near_bad.is_empty(), "%s: jeder Stapel steht direkt neben seinem Koerper, Abstand <= 1,5 x Radius + 90 px (Grundabstand 12 px, Ausweichen vor Nachbarstapeln und fremden Sechsecken) (%s)" % [tag, str(near_bad)])
+	_check(near_bad.is_empty(), "%s: jeder Stapel steht direkt neben seinem Koerper, Abstand <= 1,5 x Radius + 16 px (%s)" % [tag, str(near_bad)])
+	if not near_bad.is_empty():
+		var where := {}
+		for body_id in definition.bodies: where[body_id] = Vector2(canvas.map_to_screen(GRID.pair(definition.bodies[body_id].position))).round()
+		print("  Lage %s: Koerper %s Hindernisse %s Spreizung %s" % [tag, str(where), str(canvas.call("_stack_blockers")), str(canvas.call("get_spread_systems"))])
 	_check(hex_cuts.is_empty(), "%s: kein Koerper-Sechseck schneidet einen fremden Stapel (%s)" % [tag, str(hex_cuts)])
+	# I8: Stapel decken weder Schiffsmarken noch Warpblasen-Text; Schiffsnamen-Schilder liegen nicht auf Stapeln.
+	var ship_hits: Array = []
+	for mark: Dictionary in canvas.call("get_ship_marks"):
+		for stack_rect in stack_rects:
+			if Rect2(stack_rect).intersects(Rect2(mark.mark_rect)): ship_hits.append("%s Marke" % mark.craft_id)
+			if Rect2(stack_rect).intersects(Rect2(mark.rect)): ship_hits.append("%s Name" % mark.craft_id)
+	for bubble: Dictionary in canvas.call("get_warp_bubbles"):
+		for stack_rect in stack_rects:
+			if Rect2(stack_rect).intersects(Rect2(bubble.plate)): ship_hits.append("%s Warptext" % bubble.craft_id)
+	_check(ship_hits.is_empty(), "%s: kein Stapel ueber Schiffsmarke, Schiffsname oder Warpblasen-Text (%s)" % [tag, str(ship_hits)])
 	# Korrektur 4: Koerpernamen frei, Linien kreuzen sich nicht, jede Kapsel mit Gueter- oder Neutralzeichen.
 	var caption_hits: Array = []
 	var markers: Array = canvas.call("marker_rects")
@@ -319,6 +335,78 @@ func _label_geometry(tag: String) -> void:
 			if not bool(b.visible) or Vector2(a.anchor).is_equal_approx(Vector2(b.anchor)): continue
 			if Geometry2D.segment_intersects_segment(Vector2(a.anchor), Vector2(a.attach), Vector2(b.anchor), Vector2(b.attach)) != null: line_crossings.append("%s/%s" % [ids[i], ids[j]])
 	_check(no_icon.is_empty(), "%s: jede Kapsel mit Gueterzeichen oder Neutralzeichen (%s)" % [tag, str(no_icon)])
+	_spread_checks(tag)
+
+
+## I8: Anzeige-Spreizung. Umkehrbar (Rundweg), Klicks treffen dieselben Zellen wie ohne Spreizung, Monde in der Uebersicht gespreizt.
+func _spread_checks(tag: String) -> void:
+	var systems: Array = canvas.call("get_spread_systems")
+	var planet_system: Dictionary = {}
+	for system: Dictionary in systems:
+		if String(system.id) == "planet": planet_system = system
+	_check(not planet_system.is_empty() and float(planet_system.amount) > 1.0, "%s: Mare Nostrum hat eine Anzeige-Spreizung (%s)" % [tag, str(planet_system)])
+	var free: Rect2 = canvas.call("get_view_rect")
+	var worst_screen := 0.0
+	for ix in 17:
+		for iy in 11:
+			var point := free.position + free.size * Vector2(float(ix) / 16.0, float(iy) / 10.0)
+			worst_screen = maxf(worst_screen, Vector2(canvas.map_to_screen(canvas.screen_to_map(point))).distance_to(point))
+	_check(worst_screen < 0.05, "%s: Rundweg Leinwand -> Karte -> Leinwand ist die Identitaet (groesster Fehler %.4f px)" % [tag, worst_screen])
+	var data_points: Array = []
+	for body_id in definition.bodies: data_points.append(GRID.pair(definition.bodies[body_id].position))
+	for orbit_id in definition.orbits:
+		for marker: Dictionary in definition.orbits[orbit_id].markers: data_points.append(GRID.normalized(GRID.cell_from_record(marker)))
+	var worst_map := 0.0
+	for point: Vector2 in data_points:
+		worst_map = maxf(worst_map, ((Vector2(canvas.screen_to_map(canvas.map_to_screen(point))) - point) * GRID.EXTENT).length())
+	_check(worst_map < 0.001, "%s: Rundweg Karte -> Leinwand -> Karte ist die Identitaet (groesster Fehler %.6f Einheiten)" % [tag, worst_map])
+	# Streng steigend je Strahl (umkehrbar): Anzeigeabstand waechst mit dem Datenabstand, in jeder Richtung um den Planeten.
+	var monotone := true
+	if not planet_system.is_empty():
+		var center: Vector2 = planet_system.center
+		var shown_center: Vector2 = Vector2(canvas.call("display_point", center / GRID.EXTENT)) * GRID.EXTENT
+		for angle_index in 24:
+			var direction := Vector2.from_angle(TAU * float(angle_index) / 24.0)
+			var last := -1.0
+			for step in 160:
+				var radius := float(planet_system.r3) * 1.05 * float(step) / 159.0
+				var shown: Vector2 = canvas.call("display_point", (center + direction * radius) / GRID.EXTENT)
+				var distance := (shown * GRID.EXTENT).distance_to(shown_center)
+				if distance <= last: monotone = false
+				last = distance
+	_check(monotone, "%s: Spreizung streng steigend in jeder Richtung (also umkehrbar)" % tag)
+	# Klick auf Koerper, Orbitmarker und Kartenpunkte trifft dieselbe Zelle wie vor der Spreizung.
+	var missed: Array = []
+	for body_id in definition.bodies:
+		var point := GRID.pair(definition.bodies[body_id].position)
+		if canvas.screen_to_hex(canvas.map_to_screen(point)) != GRID.cell_at(point): missed.append(body_id)
+		if String(canvas.call("body_at", canvas.map_to_screen(point))) != String(body_id) and String(definition.bodies[body_id].get("kind", "")) != "station": missed.append("%s body_at" % body_id)
+	for orbit_id in definition.orbits:
+		var body_point := GRID.pair(definition.bodies[definition.orbits[orbit_id].body_id].position)
+		var hex_target: Dictionary = canvas.call("orbit_hex_at", canvas.map_to_screen(body_point))
+		if String(hex_target.get("orbit_id", "")) != String(orbit_id): missed.append("%s Sechseck" % orbit_id)
+		for marker: Dictionary in definition.orbits[orbit_id].markers:
+			var cell := GRID.cell_from_record(marker)
+			if canvas.screen_to_hex(canvas.map_to_screen(GRID.normalized(cell))) != cell: missed.append("%s %s" % [orbit_id, marker.id])
+	for node in canvas.find_children("PlanetSite_*", "Button", true, false):
+		var id := String(node.name).trim_prefix("PlanetSite_")
+		var point: Vector2 = canvas.call("location_map_point", id)
+		if point == Vector2.ZERO: continue
+		if canvas.screen_to_hex(canvas.map_to_screen(point)) != GRID.cell_at(point): missed.append("Karte %s" % id)
+	_check(missed.is_empty(), "%s: Klick auf jeden Koerper, OM-Marker und Kartenpunkt trifft ihn (gleiche Zelle wie ohne Spreizung) (%s)" % [tag, str(missed)])
+	# In der Uebersicht stehen die Monde weiter weg als ohne Spreizung; Mondbahnen bleiben Kreise (Radius + Spreizung).
+	if not planet_system.is_empty():
+		var planet := GRID.pair(definition.bodies.planet.position)
+		var shown_planet: Vector2 = canvas.call("display_point", planet)
+		var spread_ok := true
+		for moon_id in ["glut_1a", "glut_1b", "moon"]:
+			var moon := GRID.pair(definition.bodies[moon_id].position)
+			var plane_true := ((moon - planet) * GRID.EXTENT).length()
+			var plane_shown := ((Vector2(canvas.call("display_point", moon)) - shown_planet) * GRID.EXTENT).length()
+			if absf(plane_shown - plane_true - float(planet_system.amount)) > 0.01: spread_ok = false
+		_check(spread_ok, "%s: Monde von Mare Nostrum um genau die Spreizung (%.1f Einheiten) weiter draussen, Bahnen bleiben Kreise" % [tag, float(planet_system.amount)])
+		var sun := GRID.pair(definition.bodies.sun.position)
+		_check(Vector2(canvas.call("display_point", sun)).distance_to(sun) < 0.000001, "%s: die Sonne bleibt in der Anzeige an ihrem Platz" % tag)
 
 func _label_checks() -> void:
 	await _open(_build_state("grounded", "moon_orbit", "satellite_crash"))
@@ -485,12 +573,18 @@ func _ship_and_zoom_checks() -> void:
 	await _close()
 	await _open(_build_state("orbit", "moon_orbit", "satellite_crash"))
 	var zoom_before := float(canvas.call("get_camera_snapshot").zoom)
+	var overview_amount := 0.0
+	for system: Dictionary in canvas.call("get_spread_systems"): overview_amount = maxf(overview_amount, float(system.amount))
 	canvas.call("zoom_to_body", "planet")
 	await process_frame
 	_check(bool(canvas.call("is_camera_gliding")), "Zoom System -> Planet gleitet")
 	await _wait(0.45)
 	var middle: Vector2 = canvas.call("map_to_screen", GRID.pair(definition.bodies.planet.position))
 	_check(float(canvas.call("get_camera_snapshot").zoom) > zoom_before * 1.5 and middle.distance_to(Vector2(canvas.call("view_center"))) <= 6.0, "Nach dem Gleiten: hineingezoomt, Planet in der Mitte der freien Flaeche")
+	var close_amount := 0.0
+	for system: Dictionary in canvas.call("get_spread_systems"): close_amount = maxf(close_amount, float(system.amount))
+	_check(close_amount * float(canvas.call("_pixels_per_unit")) <= float(canvas.call("spread_pixels")) + 0.01 and close_amount < overview_amount, "I8: hineingezoomt weniger gespreizt als in der Uebersicht (Spreizung %.2f gegen %.2f Einheiten, hoechstens SPREAD_PX Bildpunkte)" % [close_amount, overview_amount])
+	_spread_checks("Zoom Planet")
 	canvas.call("reset_camera")
 	UiMotion.set_reduced(true)
 	canvas.call("zoom_to_body", "planet")
@@ -569,6 +663,30 @@ func _layer_checks() -> void:
 	await process_frame
 
 
+# ---------------------------------------------------------------- I8: 1920 x 1080 (wie im Spiel: canvas_items-Streckung, Grundmass 1920 x 1080)
+func _wide_checks() -> void:
+	root.size = Vector2i(1920, 1080)
+	root.content_scale_size = Vector2i(1920, 1080)
+	await _open(_build_full_state("grounded", "moon_orbit", "satellite_crash"))
+	canvas.call("show_overview", false)
+	await _frames(2)
+	_bodies_in_view("1920 alle Karten")
+	_label_geometry("1920 alle Karten")
+	await _close()
+	var flying := _build_full_state("quantum", "moon_orbit", "satellite_crash")
+	flying.space_travel.progress = 0.5
+	flying.space_travel.target_orbit_id = "planet_orbit"
+	await _open(flying)
+	canvas.call("show_overview", false)
+	await _frames(2)
+	_check(Array(canvas.call("get_warp_bubbles")).size() == 1, "1920 Quantumflug: Warpblase da")
+	_label_geometry("1920 Quantumflug")
+	await _close()
+	root.size = Vector2i(1280, 720)
+	root.content_scale_size = Vector2i(1280, 720)
+	await process_frame
+
+
 # ---------------------------------------------------------------- Block I (30.11.2026): Welten statt Orte, grosser OM-Marker, Doppelklick, Warpblase, Schiffsdrehung
 ## Zustand mit allen zehn Orten aus locations.json (wie im Spiel), alle freigeschaltet.
 func _build_full_state(phase: String, orbit_id: String, selected: String) -> Dictionary:
@@ -590,6 +708,7 @@ func _i_checks() -> void:
 	canvas.call("show_overview", false)
 	await _frames(2)
 	var labels: Dictionary = canvas.call("get_location_labels")
+	_label_geometry("1280 alle Karten")
 	var keys: Array = labels.keys()
 	keys.sort()
 	_check(keys == ["distress_orbit", "fortified_outpost", "polisa", "relay_ridge", "satellite_crash", "trade_outpost"], "I2: Uebersicht hat nur sechs Kartenschilder, keine Ortsschilder (%s)" % str(keys))
@@ -683,6 +802,9 @@ func _i_checks() -> void:
 	flying.space_travel.progress = 0.5
 	flying.space_travel.target_orbit_id = "planet_orbit"
 	await _open(flying)
+	canvas.call("show_overview", false)
+	await _frames(2)
+	_label_geometry("1280 Quantumflug")
 	var bubbles: Array = canvas.call("get_warp_bubbles")
 	_check(bubbles.size() == 1 and absf(float(bubbles[0].progress) - 0.5) < 0.001 and bool(bubbles[0].animated) and String(bubbles[0].label).begins_with("Quantum vorbereiten"), "I5: Quantumflug zeigt eine animierte Warpblase mit Fortschritt (%s)" % str(bubbles))
 	var early := flying.duplicate(true)

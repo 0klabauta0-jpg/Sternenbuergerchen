@@ -10,6 +10,25 @@ var _camera: Camera3D
 var _world: Node3D
 var _spheres: Dictionary = {}
 var _ships: Dictionary = {}
+## I8: Anzeige-Abbildung der Sternkarte (Kartenpunkt 0..1 -> Anzeigepunkt 0..1, Monde gespreizt). Leer = unveraendert.
+var project: Callable
+## Datenpositionen (0..1) der Kugeln und Schiffe; bei jeder Kamera neu in die Anzeige abgebildet (die Spreizung haengt am Zoom).
+var _body_points: Dictionary = {}
+var _ship_points: Dictionary = {}
+
+## Ebenenpunkt der Anzeige fuer einen Kartenpunkt (0..1).
+func shown_plane(point: Vector2) -> Vector2:
+	return (Vector2(project.call(point)) if project.is_valid() else point) * GRID.EXTENT
+
+func _place_all() -> void:
+	for id in _body_points:
+		if _spheres.has(id):
+			var plane := shown_plane(_body_points[id])
+			_spheres[id].position = Vector3(plane.x, 0, plane.y)
+	for id in _ship_points:
+		if _ships.has(id):
+			var plane := shown_plane(_ship_points[id])
+			_ships[id].position = Vector3(plane.x, 0, plane.y)
 
 func _ready() -> void:
 	transparent_bg = true
@@ -36,6 +55,7 @@ func _ready() -> void:
 
 func update_camera(pixel_size: Vector2, pixels_per_unit: float, center: Vector2) -> void:
 	size = Vector2i(pixel_size).max(Vector2i(32, 32))
+	_place_all()
 	_camera.size = float(size.y) / pixels_per_unit
 	var focus := Vector3(center.x, 0, center.y)
 	_camera.look_at_from_position(focus + DISTANCE * Vector3(0, TILT, sqrt(1.0 - TILT * TILT)), focus)
@@ -75,7 +95,8 @@ func update_bodies(bodies: Dictionary) -> void:
 		material.set_shader_parameter("surface_color", Color(String(body.color)))
 		material.set_shader_parameter("seed", float(String(id).hash() % 997))
 		material.set_shader_parameter("star", id == "sun")
-		var plane: Vector2 = GRID.pair(body.position) * GRID.EXTENT
+		_body_points[id] = GRID.pair(body.position)
+		var plane := shown_plane(_body_points[id])
 		sphere.position = Vector3(plane.x, 0, plane.y)
 		sphere.scale = Vector3.ONE * float(body.radius)
 	render_target_update_mode = UPDATE_ONCE
@@ -102,7 +123,8 @@ func update_ships(travel: Dictionary) -> void:
 			_world.add_child(model)
 			_ships[id] = model
 		var ship: Node3D = _ships[id]
-		var plane: Vector2 = GRID.pair(route.get("position", [])) * GRID.EXTENT
+		_ship_points[id] = GRID.pair(route.get("position", []))
+		var plane := shown_plane(_ship_points[id])
 		ship.position = Vector3(plane.x, 0, plane.y)
 		ship.rotation.y = PI * 0.5 - float(route.get("heading", 0.0))
 		ship.show()
@@ -110,7 +132,7 @@ func update_ships(travel: Dictionary) -> void:
 
 func surface_hex(body: Dictionary) -> PackedVector2Array:
 	var projected := PackedVector2Array()
-	var plane: Vector2 = GRID.pair(body.position) * GRID.EXTENT
+	var plane := shown_plane(GRID.pair(body.position))
 	var center := Vector3(plane.x, 0.0, plane.y)
 	var radius := float(body.radius)
 	var u := Vector3.RIGHT.slide(SURFACE_NORMAL).normalized()
