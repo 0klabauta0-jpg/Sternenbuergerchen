@@ -688,33 +688,123 @@ var _fireteam_security_refresh_timing_totals: Dictionary = {}
 var _fireteam_security_refresh_timing_count: int = 0
 var _lz_drop_timing_debug_enabled: bool = false
 var _lz_drop_timing_debug_snapshot: Dictionary = {}
-var _drop_sequence_phase: String = ""
-var _drop_sequence_units: Array = []
-var _drop_sequence_unit_index: int = 0
-var _drop_sequence_hex_admission:Dictionary={}
+const MISSION_DROP_SEQUENCE_STATE = preload("res://scripts/mission/mission_drop_sequence_state.gd")
+# MCA-R2b: Absetzfolge liegt allein in _drop_seq; die Felder unten sind Kompatibilitaets-Properties (Checkpoint/Tests).
+var _drop_seq: MISSION_DROP_SEQUENCE_STATE = MISSION_DROP_SEQUENCE_STATE.new()
+var _drop_sequence_phase: String:
+	get:
+		return _drop_seq.phase
+	set(value):
+		_drop_seq.phase = value
+var _drop_sequence_units: Array:
+	get:
+		return _drop_seq.units
+	set(value):
+		_drop_seq.units = value
+var _drop_sequence_unit_index: int:
+	get:
+		return _drop_seq.unit_index
+	set(value):
+		_drop_seq.unit_index = value
+var _drop_sequence_hex_admission: Dictionary:
+	get:
+		return _drop_seq.hex_admission
+	set(value):
+		_drop_seq.hex_admission = value
 var _hex_ship_footprint_cache:Dictionary={}
 var _hex_ship_body_cells_cache:Dictionary={}
 var _hex_ship_footprint_raster_jobs:=0
 var _hex_ship_footprint_cache_hits:=0
-var _drop_sequence_timer: float = 0.0
-var _drop_sequence_position: Vector2 = Vector2.ZERO
+var _drop_sequence_timer: float:
+	get:
+		return _drop_seq.timer
+	set(value):
+		_drop_seq.timer = value
+var _drop_sequence_position: Vector2:
+	get:
+		return _drop_seq.position
+	set(value):
+		_drop_seq.position = value
 # G5d: Darstellung des Absetzschiffs zwischen den Ticks. Die Regel-Lage (_drop_sequence_position) wird je Tick fortgeschrieben;
 # fuer die Anzeige wird zwischen dem Stand VOR dem letzten Tick und dem Stand danach interpoliert. Regeln lesen nie diese Lage.
-var _drop_sequence_prev_position: Vector2 = Vector2.ZERO
-var _drop_sequence_tick_position: Vector2 = Vector2.INF
-var _drop_sequence_step_limit: float = 0.0
-var _drop_sequence_last_presented: Vector2 = Vector2.INF
-var _drop_sequence_fireteam_name: String = "ALL"
-var _drop_sequence_visual_only: bool = false
-var _drop_sequence_circle_reason: String = "" # root refusal reason behind the sentence below (kept for diagnosis and tests)
-var _drop_sequence_circle_note: String = "" # sentence "Kreisen nicht möglich: ..." shown instead of "Touchdown" after a refused circling arrival
-var _drop_sequence_arrival_mode: String = "land" # fixed when the sequence starts (task LB); "circle" = stay airborne at the end of inbound
-var _drop_sequence_craft_id: String = ""
-var _drop_sequence_display_name: String = ""
-var _drop_sequence_lz_position: Vector2 = Vector2.ZERO
-var _drop_sequence_approach_angle: String = "NW"
-var _drop_sequence_embarked_unit_ids: Dictionary = {}
-var _parallel_drop_sequences_by_craft: Dictionary = {}
+var _drop_sequence_prev_position: Vector2:
+	get:
+		return _drop_seq.prev_position
+	set(value):
+		_drop_seq.prev_position = value
+var _drop_sequence_tick_position: Vector2:
+	get:
+		return _drop_seq.tick_position
+	set(value):
+		_drop_seq.tick_position = value
+var _drop_sequence_step_limit: float:
+	get:
+		return _drop_seq.step_limit
+	set(value):
+		_drop_seq.step_limit = value
+var _drop_sequence_last_presented: Vector2:
+	get:
+		return _drop_seq.last_presented
+	set(value):
+		_drop_seq.last_presented = value
+var _drop_sequence_fireteam_name: String:
+	get:
+		return _drop_seq.fireteam_name
+	set(value):
+		_drop_seq.fireteam_name = value
+var _drop_sequence_visual_only: bool:
+	get:
+		return _drop_seq.visual_only
+	set(value):
+		_drop_seq.visual_only = value
+# root refusal reason behind the sentence below (kept for diagnosis and tests)
+var _drop_sequence_circle_reason: String:
+	get:
+		return _drop_seq.circle_reason
+	set(value):
+		_drop_seq.circle_reason = value
+# sentence "Kreisen nicht möglich: ..." shown instead of "Touchdown" after a refused circling arrival
+var _drop_sequence_circle_note: String:
+	get:
+		return _drop_seq.circle_note
+	set(value):
+		_drop_seq.circle_note = value
+# fixed when the sequence starts (task LB); "circle" = stay airborne at the end of inbound
+var _drop_sequence_arrival_mode: String:
+	get:
+		return _drop_seq.arrival_mode
+	set(value):
+		_drop_seq.arrival_mode = value
+var _drop_sequence_craft_id: String:
+	get:
+		return _drop_seq.craft_id
+	set(value):
+		_drop_seq.craft_id = value
+var _drop_sequence_display_name: String:
+	get:
+		return _drop_seq.display_name
+	set(value):
+		_drop_seq.display_name = value
+var _drop_sequence_lz_position: Vector2:
+	get:
+		return _drop_seq.lz_position
+	set(value):
+		_drop_seq.lz_position = value
+var _drop_sequence_approach_angle: String:
+	get:
+		return _drop_seq.approach_angle
+	set(value):
+		_drop_seq.approach_angle = value
+var _drop_sequence_embarked_unit_ids: Dictionary:
+	get:
+		return _drop_seq.embarked_unit_ids
+	set(value):
+		_drop_seq.embarked_unit_ids = value
+var _parallel_drop_sequences_by_craft: Dictionary:
+	get:
+		return _drop_seq.parallel_by_craft
+	set(value):
+		_drop_seq.replace_parallel(value)
 # Laufzeit-only (kein Speicherformat): craft_id -> true, wenn der Pilot beim Absetzen an Bord bleibt. Vorgabe (Eintrag fehlt) seit 28.11. (Paket I, Bjoern): Pilot bleibt an Bord;
 # Speichern im Einsatz sichert den eingeschifften Piloten mit. Verifier mit der alten Vorgabe stellen auf "steigt aus" um.
 const PILOT_STAYS_ABOARD_DEFAULT := true
@@ -5446,6 +5536,7 @@ func _fireteam_has_embarked_payload(fireteam_id: String) -> bool:
 
 
 func _build_hud_embarked_unit_state() -> Dictionary:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var result: Dictionary = _embarked_unit_ids.duplicate(true)
 	for card_variant in _mission_drop_cards:
 		if typeof(card_variant) != TYPE_DICTIONARY:
@@ -5455,9 +5546,9 @@ func _build_hud_embarked_unit_state() -> Dictionary:
 			if not unit_id.is_empty():
 				result[unit_id] = true
 	if _is_drop_sequence_active():
-		for unit_id_variant in _drop_sequence_embarked_unit_ids.keys():
+		for unit_id_variant in dseq.embarked_unit_ids.keys():
 			result[String(unit_id_variant)] = true
-	for sequence_variant in _parallel_drop_sequences_by_craft.values():
+	for sequence_variant in dseq.parallel_by_craft.values():
 		if typeof(sequence_variant) != TYPE_DICTIONARY:
 			continue
 		for unit_id_variant in Dictionary(Dictionary(sequence_variant).get("embarked_unit_ids", {})).keys():
@@ -12573,16 +12664,18 @@ func _store_selected_mission_dropship_plan() -> void:
 
 
 func _store_active_drop_sequence_card() -> void:
-	if not _is_drop_sequence_active() or _drop_sequence_craft_id.strip_edges().is_empty():
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	if not _is_drop_sequence_active() or dseq.craft_id.strip_edges().is_empty():
 		return
 	_mission_drop_cards = _sanitize_mission_dropship_cards(_merge_active_drop_sequence_into_cards(_sanitize_mission_dropship_cards(_mission_drop_cards)))
 
 
 func _merge_active_drop_sequence_into_cards(cards: Array) -> Array:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var active_sequences: Array = []
-	if _is_drop_sequence_active() and not _drop_sequence_craft_id.strip_edges().is_empty():
+	if _is_drop_sequence_active() and not dseq.craft_id.strip_edges().is_empty():
 		active_sequences.append(_capture_active_drop_sequence())
-	for sequence_variant in _parallel_drop_sequences_by_craft.values():
+	for sequence_variant in dseq.parallel_by_craft.values():
 		if typeof(sequence_variant) != TYPE_DICTIONARY:
 			continue
 		var sequence: Dictionary = Dictionary(sequence_variant)
@@ -14517,12 +14610,12 @@ func _publish_polisa_service_transfer(source_craft_id: String, target_craft_id: 
 	get_parent().set_meta("singleplayer_visit_identities", visits)
 	var actor := _get_campaign_sortie_unit(unit_id)
 	var pilot := _get_campaign_sortie_unit(pilot_id)
-	if _is_active_drop_sequence_for_craft(source_craft_id): _drop_sequence_units.erase(actor)
-	elif _parallel_drop_sequences_by_craft.has(source_craft_id):
-		var old: Array = Array(_parallel_drop_sequences_by_craft[source_craft_id].get("units", [])).duplicate()
+	if _is_active_drop_sequence_for_craft(source_craft_id): _drop_seq.remove_unit(actor)
+	elif _drop_seq.parallel_by_craft.has(source_craft_id):
+		var old: Array = Array(_drop_seq.parallel_by_craft[source_craft_id].get("units", [])).duplicate()
 		old.erase(actor)
-		_parallel_drop_sequences_by_craft[source_craft_id]["units"] = old
-	_parallel_drop_sequences_by_craft[target_craft_id]["units"] = [pilot,actor]
+		_drop_seq.set_parallel_field(source_craft_id, "units", old)
+	_drop_seq.set_parallel_field(target_craft_id, "units", [pilot,actor])
 	_update_mission_dropship_card_fields(target_craft_id, {"pilot_unit_id":pilot_id,"service_shuttle":true})
 
 
@@ -14583,13 +14676,13 @@ func cancel_polisa_service_transfer(source_id: String, target_id: String, person
 	source["unit_ids"] = ids; visits[source_id] = source; visits.erase(target_id)
 	get_parent().set_meta("singleplayer_visit_identities", visits)
 	if _is_active_drop_sequence_for_craft(source_id):
-		if not _drop_sequence_units.has(person): _drop_sequence_units.append(person)
-	elif _parallel_drop_sequences_by_craft.has(source_id):
-		var units: Array = Array(_parallel_drop_sequences_by_craft[source_id].get("units", [])).duplicate()
+		_drop_seq.add_unit(person)
+	elif _drop_seq.parallel_by_craft.has(source_id):
+		var units: Array = Array(_drop_seq.parallel_by_craft[source_id].get("units", [])).duplicate()
 		if not units.has(person): units.append(person)
-		_parallel_drop_sequences_by_craft[source_id]["units"] = units
-	_parallel_drop_sequences_by_craft.erase(target_id); _transport_state.forget_landing(target_id)
-	if _drop_sequence_craft_id == target_id: _clear_drop_sequence_context()
+		_drop_seq.set_parallel_field(source_id, "units", units)
+	_drop_seq.forget_parallel(target_id); _transport_state.forget_landing(target_id)
+	if _drop_seq.craft_id == target_id: _clear_drop_sequence_context()
 	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != target_id)
 	_transport_state.register_ground(person_id); _transport_state.forget_deployed(pilot_id)
 	var result := {"ok":true,"source_id":source_id,"person_id":person_id,"pilot_id":pilot_id}
@@ -14732,7 +14825,7 @@ func request_campaign_crew_boarding(craft_id: String, boarding_fireteam_id: Stri
 	if bool(flight_guard.get("ok", false)) and not has_ground_crew: return flight_guard
 	if not _is_parked_campaign_dropship(craft_id):
 		return {"ok": false, "reason": "craft_not_landed", "message": "Schiff muss zum Einsteigen gelandet sein"}
-	var ship_position: Vector2 = _drop_sequence_position if _is_active_drop_sequence_for_craft(craft_id) else _coerce_vector2_value(Dictionary(_parallel_drop_sequences_by_craft.get(craft_id, {})).get("position", Vector2.INF), Vector2.INF)
+	var ship_position: Vector2 = _drop_seq.position if _is_active_drop_sequence_for_craft(craft_id) else _coerce_vector2_value(Dictionary(_drop_seq.parallel_by_craft.get(craft_id, {})).get("position", Vector2.INF), Vector2.INF)
 	var crew: Array = []
 	var rules_on: bool = _campaign_casualty_rules_active()
 	var casualties := PackedStringArray()
@@ -14776,10 +14869,10 @@ func request_campaign_crew_boarding(craft_id: String, boarding_fireteam_id: Stri
 		_transport_state.mark_embarked(id)
 		report_member_funk_event(unit, "eingestiegen")
 		if _is_active_drop_sequence_for_craft(craft_id):
-			_drop_sequence_embarked_unit_ids[id] = true
-		elif _parallel_drop_sequences_by_craft.has(craft_id):
-			_parallel_drop_sequences_by_craft[craft_id]["embarked_unit_ids"][id] = true
-	if _parallel_drop_sequences_by_craft.has(craft_id): _update_mission_dropship_card_fields(craft_id, _build_drop_sequence_card_fields(_parallel_drop_sequences_by_craft[craft_id]))
+			_drop_seq.add_embarked(id)
+		elif _drop_seq.parallel_by_craft.has(craft_id):
+			_drop_seq.add_parallel_embarked(craft_id, id)
+	if _drop_seq.parallel_by_craft.has(craft_id): _update_mission_dropship_card_fields(craft_id, _build_drop_sequence_card_fields(_drop_seq.parallel_by_craft[craft_id]))
 	if craft_id == _mission_drop_craft_id: _mission_drop_passenger_count = _campaign_craft_crew_ids(craft_id).size()
 	_store_active_drop_sequence_card()
 	_store_selected_mission_dropship_plan()
@@ -14866,12 +14959,12 @@ func request_campaign_crew_deployment(craft_id: String) -> Dictionary:
 	# Use the existing SimulationRoot deploy effects and presence bookkeeping.
 	for i in crew.size(): _deploy_next_embarked_unit_for_sequence(sequence)
 	if _is_active_drop_sequence_for_craft(craft_id):
-		for unit in crew: _drop_sequence_embarked_unit_ids.erase(String(unit.call("get_unit_id")))
+		for unit in crew: _drop_seq.remove_embarked(String(unit.call("get_unit_id")))
 		_store_active_drop_sequence_card()
-	elif _parallel_drop_sequences_by_craft.has(craft_id):
-		var remaining:Dictionary=Dictionary(_parallel_drop_sequences_by_craft[craft_id].get("embarked_unit_ids",{}))
+	elif _drop_seq.parallel_by_craft.has(craft_id):
+		var remaining:Dictionary=Dictionary(_drop_seq.parallel_by_craft[craft_id].get("embarked_unit_ids",{}))
 		for unit in crew: remaining.erase(String(unit.call("get_unit_id")))
-		_parallel_drop_sequences_by_craft[craft_id]["embarked_unit_ids"]=remaining
+		_drop_seq.set_parallel_field(craft_id, "embarked_unit_ids", remaining)
 	_mission_drop_passenger_count=_embarked_unit_ids.size()
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
@@ -15559,9 +15652,9 @@ func _apply_selected_mission_dropship_return(craft_id: String) -> bool:
 		if _is_active_drop_sequence_for_craft(normalized_craft_id):
 			_begin_drop_sequence_outbound()
 		else:
-			var sequence: Dictionary = Dictionary(_parallel_drop_sequences_by_craft[normalized_craft_id]).duplicate(true)
+			var sequence: Dictionary = Dictionary(_drop_seq.parallel_by_craft[normalized_craft_id]).duplicate(true)
 			_begin_drop_sequence_outbound_for_sequence(sequence)
-			_parallel_drop_sequences_by_craft[normalized_craft_id] = sequence
+			_drop_seq.set_parallel(normalized_craft_id, sequence)
 			_update_mission_dropship_card_fields(normalized_craft_id, _build_drop_sequence_card_fields(sequence))
 			_store_selected_mission_dropship_plan()
 			_emit_planning_state_changed()
@@ -15799,22 +15892,23 @@ func _build_mission_dropship_progress_value(card: Dictionary = {}) -> float:
 
 
 func _build_active_drop_sequence_progress_value() -> float:
-	if _drop_sequence_phase == DROP_SEQUENCE_INBOUND:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	if dseq.phase == DROP_SEQUENCE_INBOUND:
 		var staging_position: Vector2 = _get_drop_sequence_staging_position()
-		var total_distance: float = staging_position.distance_to(_drop_sequence_lz_position)
+		var total_distance: float = staging_position.distance_to(dseq.lz_position)
 		if total_distance > 0.001:
-			var covered_distance: float = total_distance - _drop_sequence_position.distance_to(_drop_sequence_lz_position)
+			var covered_distance: float = total_distance - dseq.position.distance_to(dseq.lz_position)
 			return clampf((covered_distance / total_distance) * 100.0, 0.0, 100.0)
 		return 0.0
-	if _drop_sequence_phase == DROP_SEQUENCE_OUTBOUND:
+	if dseq.phase == DROP_SEQUENCE_OUTBOUND:
 		var exit_position: Vector2 = _get_drop_sequence_exit_position()
-		var total_return_distance: float = _drop_sequence_lz_position.distance_to(exit_position)
+		var total_return_distance: float = dseq.lz_position.distance_to(exit_position)
 		if total_return_distance > 0.001:
-			var covered_return_distance: float = total_return_distance - _drop_sequence_position.distance_to(exit_position)
+			var covered_return_distance: float = total_return_distance - dseq.position.distance_to(exit_position)
 			return clampf((covered_return_distance / total_return_distance) * 100.0, 0.0, 100.0)
 		return 0.0
-	if _drop_sequence_phase == DROP_SEQUENCE_UNLOADING:
-		return _build_drop_unload_progress_value(_drop_sequence_unit_index, _drop_sequence_units.size(), _drop_sequence_timer)
+	if dseq.phase == DROP_SEQUENCE_UNLOADING:
+		return _build_drop_unload_progress_value(dseq.unit_index, dseq.units.size(), dseq.timer)
 	return _mission_drop_progress
 
 
@@ -16867,9 +16961,10 @@ func _get_label_tooltip_text(label_path: Variant) -> String:
 
 
 func _refresh_world_overlays() -> void:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var primary_has_live_drop_state: bool = not _mission_drop_state.is_empty()
-	var primary_has_live_drop_sequence: bool = not _drop_sequence_phase.is_empty()
-	var dropship_position: Vector2 = _drop_sequence_position if primary_has_live_drop_sequence else _get_drop_staging_position()
+	var primary_has_live_drop_sequence: bool = not dseq.phase.is_empty()
+	var dropship_position: Vector2 = dseq.position if primary_has_live_drop_sequence else _get_drop_staging_position()
 	# G5d: Bild und Marke zeigen die zwischen den Ticks interpolierte Lage; Schnappschuss/Netz und Regeln bleiben bei der Tick-Lage.
 	var shown_dropship_position: Vector2 = get_drop_sequence_display_position(Engine.get_physics_interpolation_fraction()) if primary_has_live_drop_sequence else dropship_position
 	var dropship_visuals: Array = _build_mission_dropship_visual_entries(primary_has_live_drop_state or primary_has_live_drop_sequence, shown_dropship_position)
@@ -16883,9 +16978,9 @@ func _refresh_world_overlays() -> void:
 	_publish_dropship_snapshot_context(
 		{
 			"visible": dropship_visible,
-			"state": _drop_sequence_phase if primary_has_live_drop_sequence else _mission_drop_state,
+			"state": dseq.phase if primary_has_live_drop_sequence else _mission_drop_state,
 			"has_lz": _has_lz_position,
-			"show_lz_marker": _has_lz_position and _should_show_lz_marker_for_state(_drop_sequence_phase if primary_has_live_drop_sequence else _mission_drop_state),
+			"show_lz_marker": _has_lz_position and _should_show_lz_marker_for_state(dseq.phase if primary_has_live_drop_sequence else _mission_drop_state),
 			"lz_position": _lz_position,
 			"position": primary_dropship_position,
 			"target_position": primary_dropship_target,
@@ -16906,7 +17001,7 @@ func _refresh_world_overlays() -> void:
 			get_parent(),
 			{
 				"has_lz_position": _has_lz_position,
-				"show_lz_marker": _has_lz_position and _should_show_lz_marker_for_state(_drop_sequence_phase if primary_has_live_drop_sequence else _mission_drop_state),
+				"show_lz_marker": _has_lz_position and _should_show_lz_marker_for_state(dseq.phase if primary_has_live_drop_sequence else _mission_drop_state),
 				"lz_position": _lz_position,
 				"lz_label": _build_mission_dropship_lz_name(_mission_drop_craft_id, _mission_drop_display_name, _get_mission_dropship_card_order_number(_mission_drop_craft_id)) if _has_lz_position else "",
 				"dropship_visible": dropship_visible,
@@ -16920,7 +17015,7 @@ func _refresh_world_overlays() -> void:
 			return
 
 	var lz_marker := get_node_or_null("../LZMarker") as Node2D
-	var show_primary_lz_marker: bool = _has_lz_position and _should_show_lz_marker_for_state(_drop_sequence_phase if primary_has_live_drop_sequence else _mission_drop_state)
+	var show_primary_lz_marker: bool = _has_lz_position and _should_show_lz_marker_for_state(dseq.phase if primary_has_live_drop_sequence else _mission_drop_state)
 	if lz_marker != null:
 		lz_marker.visible = show_primary_lz_marker
 		if show_primary_lz_marker:
@@ -16929,13 +17024,13 @@ func _refresh_world_overlays() -> void:
 	var dropship_marker := get_node_or_null("../DropshipPlanMarker") as Node2D
 	if dropship_marker != null:
 		var has_live_drop_state: bool = not _mission_drop_state.is_empty()
-		var has_live_drop_sequence: bool = not _drop_sequence_phase.is_empty()
+		var has_live_drop_sequence: bool = not dseq.phase.is_empty()
 		if not has_live_drop_state and not has_live_drop_sequence:
 			dropship_marker.visible = false
 		else:
 			var sprite := dropship_marker.get_node_or_null("Sprite") as Sprite2D
 			dropship_marker.visible = true
-			if has_live_drop_sequence and (_drop_sequence_phase == DROP_SEQUENCE_INBOUND or _drop_sequence_phase == DROP_SEQUENCE_LANDED or _drop_sequence_phase == DROP_SEQUENCE_UNLOADING or _drop_sequence_phase == DROP_SEQUENCE_COMPLETE or _drop_sequence_phase == DROP_SEQUENCE_OUTBOUND):
+			if has_live_drop_sequence and (dseq.phase == DROP_SEQUENCE_INBOUND or dseq.phase == DROP_SEQUENCE_LANDED or dseq.phase == DROP_SEQUENCE_UNLOADING or dseq.phase == DROP_SEQUENCE_COMPLETE or dseq.phase == DROP_SEQUENCE_OUTBOUND):
 				dropship_marker.global_position = shown_dropship_position
 			elif not _has_lz_position:
 				dropship_marker.global_position = _get_drop_staging_position()
@@ -16959,6 +17054,7 @@ var _air_radar_projection_cache: Dictionary = {}
 var _air_radar_projection_expires_ms := 0
 
 func _build_mission_dropship_visual_entries(primary_visible: bool, primary_position: Vector2) -> Array:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var entries: Array = []
 	var seen_craft_ids: Dictionary = {}
 	var selected_craft_id: String = _mission_drop_craft_id.strip_edges()
@@ -16972,7 +17068,7 @@ func _build_mission_dropship_visual_entries(primary_visible: bool, primary_posit
 			craft_id = "mission_drop_%d" % index
 		if seen_craft_ids.has(craft_id):
 			continue
-		var entry: Dictionary = _build_mission_dropship_visual_entry(card, index, primary_visible, primary_position, craft_id == selected_craft_id, craft_id == _drop_sequence_craft_id.strip_edges(), cards.size())
+		var entry: Dictionary = _build_mission_dropship_visual_entry(card, index, primary_visible, primary_position, craft_id == selected_craft_id, craft_id == dseq.craft_id.strip_edges(), cards.size())
 		if entry.is_empty():
 			continue
 		seen_craft_ids[craft_id] = true
@@ -16983,13 +17079,13 @@ func _build_mission_dropship_visual_entries(primary_visible: bool, primary_posit
 			{
 				"craft_id": selected_craft_id if not selected_craft_id.is_empty() else "mission_drop_sequence",
 				"display_name": _mission_drop_display_name if not _mission_drop_display_name.is_empty() else "Dropship",
-				"state": _drop_sequence_phase if not _drop_sequence_phase.is_empty() else _mission_drop_state,
+				"state": dseq.phase if not dseq.phase.is_empty() else _mission_drop_state,
 				"dropship_visible": true,
 				"dropship_position": primary_position,
 				"dropship_target_position": target_position,
-				"flight_heading_origin": _get_drop_sequence_staging_position() if _has_lz_position and _drop_sequence_phase != DROP_SEQUENCE_OUTBOUND else primary_position,
+				"flight_heading_origin": _get_drop_sequence_staging_position() if _has_lz_position and dseq.phase != DROP_SEQUENCE_OUTBOUND else primary_position,
 				"has_lz_position": _has_lz_position,
-				"show_lz_marker": _has_lz_position and _should_show_lz_marker_for_state(_drop_sequence_phase if not _drop_sequence_phase.is_empty() else _mission_drop_state),
+				"show_lz_marker": _has_lz_position and _should_show_lz_marker_for_state(dseq.phase if not dseq.phase.is_empty() else _mission_drop_state),
 				"lz_position": _lz_position,
 				"lz_label": _build_mission_dropship_lz_name(selected_craft_id, _mission_drop_display_name, _get_mission_dropship_card_order_number(selected_craft_id)),
 				"dropship_texture": _get_mission_dropship_texture(),
@@ -17162,9 +17258,10 @@ func _should_show_mission_cargo_touchdown_body_for_state(state: String) -> bool:
 
 
 func _build_mission_dropship_visual_entry(card: Dictionary, index: int, primary_visible: bool, primary_position: Vector2, is_selected: bool, is_active_sequence_card: bool, card_count: int = 1) -> Dictionary:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var state: String = String(card.get("state", "")).strip_edges().to_lower()
 	if is_active_sequence_card and _is_drop_sequence_active():
-		state = _drop_sequence_phase
+		state = dseq.phase
 	if state.is_empty() and not (is_active_sequence_card and primary_visible):
 		return {}
 	if not _is_mission_dropship_state_visible_on_map(state) and not (is_active_sequence_card and primary_visible):
@@ -17213,7 +17310,7 @@ func _build_mission_dropship_visual_entry(card: Dictionary, index: int, primary_
 		"state": state,
 		"dropship_visible": body_visible,
 		"dropship_position": ship_position,
-		"touchdown_progress": clampf(_drop_sequence_timer / 1.25, 0.0, 1.0) if _is_active_drop_sequence_for_craft(craft_id) else clampf(float(Dictionary(_parallel_drop_sequences_by_craft.get(craft_id, {})).get("timer", 0.0)) / 1.25, 0.0, 1.0),
+		"touchdown_progress": clampf(dseq.timer / 1.25, 0.0, 1.0) if _is_active_drop_sequence_for_craft(craft_id) else clampf(float(Dictionary(dseq.parallel_by_craft.get(craft_id, {})).get("timer", 0.0)) / 1.25, 0.0, 1.0),
 		"requested_lz_position": Dictionary(_field_landing_by_craft.get(craft_id, {})).get("requested_lz_position", lz_position),
 		"resolved_lz_position": Dictionary(_field_landing_by_craft.get(craft_id, {})).get("resolved_lz_position", lz_position),
 		"dropship_target_position": target_position,
@@ -20761,9 +20858,9 @@ func apply_air_crash(craft_id: String, site: Dictionary, results: Dictionary, or
 				continue
 			_transport_state.forget_embarked(id)
 			if active_sequence:
-				_drop_sequence_embarked_unit_ids.erase(id)
-			elif _parallel_drop_sequences_by_craft.has(craft_id):
-				Dictionary(_parallel_drop_sequences_by_craft[craft_id].get("embarked_unit_ids", {})).erase(id)
+				_drop_seq.remove_embarked(id)
+			elif _drop_seq.parallel_by_craft.has(craft_id):
+				_drop_seq.remove_parallel_embarked(craft_id, id)
 			_transport_state.mark_deployed(id, positions.get(id, Vector2.ZERO))
 			var unit: Node = units[id]
 			var fireteam_id: String = String(unit.call("get_fireteam_id")).strip_edges().to_lower() if unit.has_method("get_fireteam_id") else ""
@@ -21133,8 +21230,9 @@ func _get_air_asset_feedback_fireteam_id() -> String:
 
 
 func _get_air_asset_position() -> Vector2:
-	if _drop_sequence_phase == DROP_SEQUENCE_INBOUND or _drop_sequence_phase == DROP_SEQUENCE_LANDED or _drop_sequence_phase == DROP_SEQUENCE_UNLOADING or _drop_sequence_phase == DROP_SEQUENCE_COMPLETE or _drop_sequence_phase == DROP_SEQUENCE_OUTBOUND:
-		return _drop_sequence_position
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	if dseq.phase == DROP_SEQUENCE_INBOUND or dseq.phase == DROP_SEQUENCE_LANDED or dseq.phase == DROP_SEQUENCE_UNLOADING or dseq.phase == DROP_SEQUENCE_COMPLETE or dseq.phase == DROP_SEQUENCE_OUTBOUND:
+		return dseq.position
 	if _has_lz_position:
 		return _lz_position
 	return _get_drop_staging_position()
@@ -38203,7 +38301,7 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 			_drop_refusal_text = _last_command_text
 			return false
 		pending_landing=validation
-	if _drop_sequence_phase == DROP_SEQUENCE_OUTBOUND:
+	if _drop_seq.phase == DROP_SEQUENCE_OUTBOUND:
 		_handoff_active_drop_sequence_to_card()
 	if _has_live_drop_sequence_for_craft(_mission_drop_craft_id):
 		return false
@@ -38213,7 +38311,7 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 		return false
 	if not ignore_global_cooldown and not preview_mode and _drop_ship_cooldown_remaining > 0.0:
 		return false
-	if not preview_mode and _live_drop_bootstrap_consumed and _drop_sequence_phase == DROP_SEQUENCE_COMPLETE:
+	if not preview_mode and _live_drop_bootstrap_consumed and _drop_seq.phase == DROP_SEQUENCE_COMPLETE:
 		return false
 	var pending_units: Array = []
 	for unit in _get_units_for_drop_operation():
@@ -38229,15 +38327,8 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 		if not pending_landing.is_empty():_transport_state.set_landing(_mission_drop_craft_id,pending_landing)
 		_prepare_drop_sequence_context()
 		_embark_units_for_drop(pending_units)
-		_drop_sequence_units = _drop_units_without_kept_pilot(pending_units)
-		_drop_sequence_fireteam_name = _get_drop_fireteam_name_for_units(pending_units)
-		_drop_sequence_unit_index = 0
-		_drop_sequence_timer = 0.0
-		_drop_sequence_phase = DROP_SEQUENCE_INBOUND
 		_drop_ship_staged = true
-		_drop_sequence_visual_only = false
-		_drop_sequence_embarked_unit_ids = _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids))
-		_drop_sequence_position = _get_drop_sequence_staging_position()
+		_drop_seq.start(_drop_units_without_kept_pilot(pending_units), _get_drop_fireteam_name_for_units(pending_units), _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids)), _get_drop_sequence_staging_position())
 		_mission_drop_progress = _build_active_drop_sequence_progress_value()
 		_store_selected_mission_dropship_plan()
 		_store_active_drop_sequence_card()
@@ -38257,15 +38348,8 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 	if landing.has("resolved_lz_position"):_transport_state.set_landing(_mission_drop_craft_id,landing)
 	_prepare_drop_sequence_context()
 	_embark_units_for_drop(pending_units)
-	_drop_sequence_units = _drop_units_without_kept_pilot(pending_units)
-	_drop_sequence_fireteam_name = _get_drop_fireteam_name_for_units(pending_units)
-	_drop_sequence_unit_index = 0
-	_drop_sequence_timer = 0.0
-	_drop_sequence_phase = DROP_SEQUENCE_INBOUND
 	_drop_ship_staged = true
-	_drop_sequence_visual_only = false
-	_drop_sequence_embarked_unit_ids = _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids))
-	_drop_sequence_position = _get_drop_sequence_staging_position()
+	_drop_seq.start(_drop_units_without_kept_pilot(pending_units), _get_drop_fireteam_name_for_units(pending_units), _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids)), _get_drop_sequence_staging_position())
 	_live_drop_bootstrap_consumed = true
 	_mission_drop_progress = _build_active_drop_sequence_progress_value()
 	_store_selected_mission_dropship_plan()
@@ -38294,13 +38378,13 @@ func _embark_units_for_drop(units: Array) -> void:
 
 
 func _update_drop_sequence(delta: float) -> void:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	_advance_mission_dropship_runtime_feedback_timer(delta)
 	# G5d: Stand vor diesem Schritt merken (Anzeige interpoliert von hier zum Stand danach). Waehrend des Schritts gilt die
 	# Anzeige-Lage als "nicht fortgeschrieben" (_drop_sequence_tick_position ungleich Regel-Lage) und zeigt direkt die Regel-Lage.
-	_drop_sequence_prev_position = _drop_sequence_position
+	dseq.mark_tick_start()
 	_update_primary_drop_sequence(delta)
-	_drop_sequence_tick_position = _drop_sequence_position
-	_drop_sequence_step_limit = DROP_SHIP_SPEED * delta * 1.05 + 0.5
+	dseq.mark_tick_end(DROP_SHIP_SPEED * delta * 1.05 + 0.5)
 	_update_parallel_drop_sequences(delta)
 
 
@@ -38309,90 +38393,88 @@ func _update_drop_sequence(delta: float) -> void:
 ## wurde ausserhalb des Tick-Schritts gesetzt, z. B. Start/Laden/Neustart, oder der Schritt war groesser als die Fluggeschwindigkeit
 ## erlaubt, z. B. Phasenwechsel mit Versatz).
 func get_drop_sequence_display_position(fraction: float) -> Vector2:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	if not _orders_run_on_simulation_tick():
-		return _drop_sequence_position
-	if not _drop_sequence_tick_position.is_finite() or not _drop_sequence_position.is_equal_approx(_drop_sequence_tick_position):
-		return _drop_sequence_position
-	if _drop_sequence_prev_position.distance_to(_drop_sequence_position) > _drop_sequence_step_limit:
-		return _drop_sequence_position
-	return _drop_sequence_prev_position.lerp(_drop_sequence_position, clampf(fraction, 0.0, 1.0))
+		return dseq.position
+	if not dseq.tick_position.is_finite() or not dseq.position.is_equal_approx(dseq.tick_position):
+		return dseq.position
+	if dseq.prev_position.distance_to(dseq.position) > dseq.step_limit:
+		return dseq.position
+	return dseq.prev_position.lerp(dseq.position, clampf(fraction, 0.0, 1.0))
 
 
 ## G5d: Je Bild, solange das Schiff fliegt: Marke und Schiffsbild auf die interpolierte Lage setzen (nur Darstellung).
 func _present_drop_sequence_interpolated() -> void:
-	if _drop_sequence_phase != DROP_SEQUENCE_INBOUND and _drop_sequence_phase != DROP_SEQUENCE_OUTBOUND:
-		_drop_sequence_last_presented = Vector2.INF
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	if dseq.phase != DROP_SEQUENCE_INBOUND and dseq.phase != DROP_SEQUENCE_OUTBOUND:
+		dseq.last_presented = Vector2.INF
 		return
 	var shown: Vector2 = get_drop_sequence_display_position(Engine.get_physics_interpolation_fraction())
-	if shown.is_equal_approx(_drop_sequence_last_presented):
+	if shown.is_equal_approx(dseq.last_presented):
 		return
-	_drop_sequence_last_presented = shown
+	dseq.last_presented = shown
 	_refresh_world_overlays()
 
 
 func _update_primary_drop_sequence(delta: float) -> void:
-	match _drop_sequence_phase:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	match dseq.phase:
 		DROP_SEQUENCE_INBOUND:
-			var arrival_speed: float = FLIGHT_MOTION.normal_arrival_speed(_drop_sequence_position.distance_to(_drop_sequence_lz_position)) if _should_keep_campaign_dropship_landed() else DROP_SHIP_SPEED
-			_drop_sequence_position = _drop_sequence_position.move_toward(_drop_sequence_lz_position, arrival_speed * delta)
-			if _should_keep_campaign_dropship_landed() and _drop_sequence_position.distance_to(_drop_sequence_lz_position) <= 2.0:
-				_drop_sequence_timer += delta
+			var arrival_speed: float = FLIGHT_MOTION.normal_arrival_speed(dseq.position.distance_to(dseq.lz_position)) if _should_keep_campaign_dropship_landed() else DROP_SHIP_SPEED
+			dseq.position = dseq.position.move_toward(dseq.lz_position, arrival_speed * delta)
+			if _should_keep_campaign_dropship_landed() and dseq.position.distance_to(dseq.lz_position) <= 2.0:
+				dseq.timer += delta
 			if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
 				_mission_drop_progress = _build_active_drop_sequence_progress_value()
 			_store_active_drop_sequence_card()
-			if _drop_sequence_arrival_mode == AIR_DEFENSE_PLAN.ARRIVAL_CIRCLE and not _drop_sequence_visual_only and _drop_sequence_position.distance_to(_drop_sequence_lz_position) <= 2.0 and _drop_sequence_timer >= 1.25:
+			if dseq.arrival_mode == AIR_DEFENSE_PLAN.ARRIVAL_CIRCLE and not dseq.visual_only and dseq.position.distance_to(dseq.lz_position) <= 2.0 and dseq.timer >= 1.25:
 				# Task LB: arrive in the air. No landed/unloading phase, the troop stays aboard.
-				var circle: Dictionary = _begin_circling_arrival(_drop_sequence_craft_id, _drop_sequence_lz_position)
+				var circle: Dictionary = _begin_circling_arrival(dseq.craft_id, dseq.lz_position)
 				if bool(circle.get("ok", false)):
-					_drop_sequence_position = _drop_sequence_lz_position
-					_drop_sequence_phase = DROP_SEQUENCE_COMPLETE
-					_drop_sequence_timer = 0.0
+					dseq.set_position(dseq.lz_position)
+					dseq.set_phase(DROP_SEQUENCE_COMPLETE)
 					_mission_drop_progress = 100.0
 					_last_command_text = "Schiff kreist über der Landezone"
-					_set_mission_dropship_card_feedback(_drop_sequence_craft_id, "Kreist über der Landezone")
+					_set_mission_dropship_card_feedback(dseq.craft_id, "Kreist über der Landezone")
 					_store_active_drop_sequence_card()
 					_store_selected_mission_dropship_plan()
 					_emit_planning_state_changed()
 					_update_ui()
 					_refresh_world_overlays()
 					return
-				_drop_sequence_arrival_mode = AIR_DEFENSE_PLAN.ARRIVAL_LAND
-				_drop_sequence_circle_reason = String(circle.get("reason", ""))
-				_drop_sequence_circle_note = _circle_refusal_message(_drop_sequence_circle_reason)
-				_last_command_text = _drop_sequence_circle_note
-				_set_mission_dropship_card_feedback(_drop_sequence_craft_id, _drop_sequence_circle_note)
-			if _drop_sequence_position.distance_to(_drop_sequence_lz_position) <= 2.0 and (not _should_keep_campaign_dropship_landed() or _drop_sequence_timer >= 1.25) and _ground_ship_touchdown_ready(_drop_sequence_craft_id,_drop_sequence_lz_position,_drop_sequence_visual_only):
-				_drop_sequence_position = _drop_sequence_lz_position
-				_drop_sequence_phase = DROP_SEQUENCE_LANDED
-				_drop_sequence_timer = 0.0
-				_last_command_text = "DROPSHIP LANDED" if _drop_sequence_visual_only else "TOUCHDOWN %s" % _drop_sequence_fireteam_name
-				if not _drop_sequence_visual_only:
+				var circle_reason: String = String(circle.get("reason", ""))
+				dseq.refuse_circle(circle_reason, _circle_refusal_message(circle_reason))
+				_last_command_text = dseq.circle_note
+				_set_mission_dropship_card_feedback(dseq.craft_id, dseq.circle_note)
+			if dseq.position.distance_to(dseq.lz_position) <= 2.0 and (not _should_keep_campaign_dropship_landed() or dseq.timer >= 1.25) and _ground_ship_touchdown_ready(dseq.craft_id,dseq.lz_position,dseq.visual_only):
+				dseq.set_position(dseq.lz_position)
+				dseq.set_phase(DROP_SEQUENCE_LANDED)
+				_last_command_text = "DROPSHIP LANDED" if dseq.visual_only else "TOUCHDOWN %s" % dseq.fireteam_name
+				if not dseq.visual_only:
 					# A refused circling arrival keeps its sentence on the card instead of the plain "Touchdown".
-					if not _drop_sequence_circle_note.is_empty():
-						_last_command_text = _drop_sequence_circle_note
-					_set_mission_dropship_card_feedback(_drop_sequence_craft_id, _drop_sequence_circle_note if not _drop_sequence_circle_note.is_empty() else "Touchdown")
-					_drop_sequence_circle_note = ""
+					if not dseq.circle_note.is_empty():
+						_last_command_text = dseq.circle_note
+					_set_mission_dropship_card_feedback(dseq.craft_id, dseq.circle_note if not dseq.circle_note.is_empty() else "Touchdown")
+					dseq.clear_circle_note()
 				_store_active_drop_sequence_card()
 				_update_ui()
 			_refresh_world_overlays()
 		DROP_SEQUENCE_LANDED:
-			if _drop_sequence_visual_only:
+			if dseq.visual_only:
 				_refresh_world_overlays()
 				return
-			_drop_sequence_timer += delta
-			if _drop_sequence_timer >= DROP_LANDING_HOLD_SECONDS:
-				_drop_sequence_phase = DROP_SEQUENCE_UNLOADING
-				_drop_sequence_timer = 0.0
+			dseq.timer += delta
+			if dseq.timer >= DROP_LANDING_HOLD_SECONDS:
+				dseq.set_phase(DROP_SEQUENCE_UNLOADING)
 				_mission_drop_progress = _build_active_drop_sequence_progress_value()
 				_store_active_drop_sequence_card()
 				_update_ui()
 		DROP_SEQUENCE_UNLOADING:
 			if _advance_primary_drop_sequence_unloading(delta):
-				_drop_sequence_phase = DROP_SEQUENCE_COMPLETE
-				_drop_sequence_timer = 0.0
+				dseq.set_phase(DROP_SEQUENCE_COMPLETE)
 				_mission_drop_progress = 100.0
 				_last_command_text = "Trupp ab"
-				_set_mission_dropship_card_feedback(_drop_sequence_craft_id, "Trupp ab")
+				_set_mission_dropship_card_feedback(dseq.craft_id, "Trupp ab")
 				_store_active_drop_sequence_card()
 				_store_selected_mission_dropship_plan()
 				_emit_planning_state_changed()
@@ -38402,22 +38484,22 @@ func _update_primary_drop_sequence(delta: float) -> void:
 				_begin_drop_sequence_outbound()
 		DROP_SEQUENCE_OUTBOUND:
 			var exit_position: Vector2 = _get_drop_sequence_exit_position()
-			_drop_sequence_position = _drop_sequence_position.move_toward(exit_position, DROP_SHIP_SPEED * delta)
+			dseq.position = dseq.position.move_toward(exit_position, DROP_SHIP_SPEED * delta)
 			if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
 				_mission_drop_progress = _build_active_drop_sequence_progress_value()
 			_store_active_drop_sequence_card()
-			if _drop_sequence_position.distance_to(exit_position) <= 2.0:
+			if dseq.position.distance_to(exit_position) <= 2.0:
 				_drop_ship_cooldown_remaining = DROP_SHIP_RECALL_COOLDOWN_SECONDS
-				var completed_craft_id: String = _drop_sequence_craft_id.strip_edges()
+				var completed_craft_id: String = dseq.craft_id.strip_edges()
 				# Keep the actual per-ship embark binding through the synchronous
 				# return callback. The cleared sequence must not erase pilot proof
 				# before Flow asks the travel owner to commit the departure.
 				var return_binding: Dictionary = _capture_active_drop_sequence()
 				record_polisa_service_departure(return_binding)
 				return_binding["phase"] = ""
-				var hold_binding := not completed_craft_id.is_empty() and not _parallel_drop_sequences_by_craft.has(completed_craft_id)
+				var hold_binding := not completed_craft_id.is_empty() and not dseq.parallel_by_craft.has(completed_craft_id)
 				if hold_binding:
-					_parallel_drop_sequences_by_craft[completed_craft_id] = return_binding
+					dseq.set_parallel(completed_craft_id, return_binding)
 				var completed_selected: bool = _is_active_drop_sequence_for_craft(_mission_drop_craft_id)
 				var return_state: String = _get_mission_drop_return_state(completed_craft_id)
 				if completed_selected:
@@ -38436,31 +38518,32 @@ func _update_primary_drop_sequence(delta: float) -> void:
 							"drop_ship_staged": false,
 						}
 					)
-				_drop_sequence_position = Vector2.ZERO
+				dseq.set_position(Vector2.ZERO)
 				_clear_drop_sequence_context()
 				_live_drop_bootstrap_consumed = false
 				_last_command_text = "DROPSHIP CLEARED"
 				_store_selected_mission_dropship_plan()
 				_emit_planning_state_changed()
-				if hold_binding and is_same(_parallel_drop_sequences_by_craft.get(completed_craft_id), return_binding):
-					_parallel_drop_sequences_by_craft.erase(completed_craft_id)
+				if hold_binding and is_same(dseq.parallel_by_craft.get(completed_craft_id), return_binding):
+					dseq.forget_parallel(completed_craft_id)
 				_update_ui()
 				_refresh_world_overlays()
 			_refresh_world_overlays()
 
 
 func _update_parallel_drop_sequences(delta: float) -> void:
-	if _parallel_drop_sequences_by_craft.is_empty():
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	if dseq.parallel_by_craft.is_empty():
 		return
 	var completed_craft_ids: Array = []
 	var changed: bool = false
 	var force_feedback_flush: bool = false
-	for craft_id_variant in _parallel_drop_sequences_by_craft.keys():
+	for craft_id_variant in dseq.parallel_by_craft.keys():
 		var craft_id: String = String(craft_id_variant).strip_edges()
 		if craft_id.is_empty():
 			completed_craft_ids.append(craft_id_variant)
 			continue
-		var sequence_variant = _parallel_drop_sequences_by_craft.get(craft_id_variant, {})
+		var sequence_variant = dseq.parallel_by_craft.get(craft_id_variant, {})
 		if typeof(sequence_variant) != TYPE_DICTIONARY:
 			completed_craft_ids.append(craft_id_variant)
 			continue
@@ -38477,12 +38560,12 @@ func _update_parallel_drop_sequences(delta: float) -> void:
 			if next_phase != previous_phase or next_unit_index != previous_unit_index:
 				force_feedback_flush = true
 		if _is_drop_sequence_dict_active(sequence):
-			_parallel_drop_sequences_by_craft[craft_id] = sequence
+			dseq.set_parallel(craft_id, sequence)
 			_update_mission_dropship_card_fields(craft_id, _build_drop_sequence_card_fields(sequence))
 		else:
 			completed_craft_ids.append(craft_id)
 	for completed_craft_id in completed_craft_ids:
-		_parallel_drop_sequences_by_craft.erase(completed_craft_id)
+		dseq.forget_parallel(completed_craft_id)
 	if changed:
 		if force_feedback_flush:
 			_flush_mission_dropship_runtime_feedback(true, true)
@@ -38572,18 +38655,19 @@ func _update_drop_sequence_dict(sequence: Dictionary, delta: float) -> bool:
 
 
 func _advance_primary_drop_sequence_unloading(delta: float) -> bool:
-	if _drop_sequence_units.is_empty():
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	if dseq.units.is_empty():
 		return true
-	_drop_sequence_timer += maxf(delta, 0.0)
-	var previous_unit_index: int = _drop_sequence_unit_index
+	dseq.timer += maxf(delta, 0.0)
+	var previous_unit_index: int = dseq.unit_index
 	var hex_active:bool=_has_live_hex_deployment_owner()
-	if hex_active and not String(_drop_sequence_hex_admission.get("pending_unit_id","")).is_empty():_deploy_next_embarked_unit()
-	while _drop_sequence_timer >= DROP_UNLOAD_INTERVAL_SECONDS and _drop_sequence_unit_index < _drop_sequence_units.size() and (not hex_active or String(_drop_sequence_hex_admission.get("pending_unit_id","")).is_empty()):
-		_drop_sequence_timer -= DROP_UNLOAD_INTERVAL_SECONDS
-		var before_index:int=_drop_sequence_unit_index
+	if hex_active and not String(dseq.hex_admission.get("pending_unit_id","")).is_empty():_deploy_next_embarked_unit()
+	while dseq.timer >= DROP_UNLOAD_INTERVAL_SECONDS and dseq.unit_index < dseq.units.size() and (not hex_active or String(dseq.hex_admission.get("pending_unit_id","")).is_empty()):
+		dseq.timer -= DROP_UNLOAD_INTERVAL_SECONDS
+		var before_index:int=dseq.unit_index
 		_deploy_next_embarked_unit()
-		if _drop_sequence_unit_index==before_index:break
-	var deployed_this_tick: bool = _drop_sequence_unit_index != previous_unit_index
+		if dseq.unit_index==before_index:break
+	var deployed_this_tick: bool = dseq.unit_index != previous_unit_index
 	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
 		_mission_drop_passenger_count = _embarked_unit_ids.size()
 		_mission_drop_progress = _build_active_drop_sequence_progress_value()
@@ -38591,7 +38675,7 @@ func _advance_primary_drop_sequence_unloading(delta: float) -> bool:
 	var did_flush_feedback: bool = _flush_mission_dropship_runtime_feedback(deployed_this_tick, false)
 	if deployed_this_tick and not did_flush_feedback:
 		_refresh_world_overlays()
-	return _drop_sequence_unit_index >= _drop_sequence_units.size()
+	return dseq.unit_index >= dseq.units.size()
 
 
 func _advance_drop_sequence_unloading_for_sequence(sequence: Dictionary, delta: float) -> bool:
@@ -38674,9 +38758,9 @@ func _complete_parallel_drop_sequence_return(sequence: Dictionary, exit_position
 
 
 func _begin_hex_campaign_crew_deployment(craft_id:String,sequence:Dictionary)->Dictionary:
-	if _is_active_drop_sequence_for_craft(craft_id) and _drop_sequence_phase==DROP_SEQUENCE_UNLOADING:
+	if _is_active_drop_sequence_for_craft(craft_id) and _drop_seq.phase==DROP_SEQUENCE_UNLOADING:
 		return {"ok":true,"pending":true,"message":"Trupp steigt aus"}
-	var previous:Dictionary=_parallel_drop_sequences_by_craft.get(craft_id,{})
+	var previous:Dictionary=_drop_seq.parallel_by_craft.get(craft_id,{})
 	if String(previous.get("phase",""))==DROP_SEQUENCE_UNLOADING:
 		return {"ok":true,"pending":true,"message":"Trupp steigt aus"}
 	var ids:=PackedStringArray()
@@ -38684,18 +38768,12 @@ func _begin_hex_campaign_crew_deployment(craft_id:String,sequence:Dictionary)->D
 	var checked:Dictionary=get_node_or_null("../SimulationRoot").call("_validate_hex_ground_actor_group",ids,true)
 	if not checked.ok:return checked
 	if _is_active_drop_sequence_for_craft(craft_id):
-		_drop_sequence_units=sequence.units
-		_drop_sequence_unit_index=0
-		_drop_sequence_embarked_unit_ids=sequence.embarked_unit_ids
-		_drop_sequence_hex_admission={}
-		_drop_sequence_phase=DROP_SEQUENCE_UNLOADING
-		_drop_sequence_timer=0.0
-		_drop_sequence_visual_only=false
+		_drop_seq.begin_unloading(sequence.units, sequence.embarked_unit_ids)
 	else:
 		var next:Dictionary=previous.duplicate(false)
 		next.merge(sequence,true)
 		next.merge({"craft_id":craft_id,"phase":DROP_SEQUENCE_UNLOADING,"timer":0.0,"visual_only":false,"hex_admission":{}},true)
-		_parallel_drop_sequences_by_craft[craft_id]=next
+		_drop_seq.set_parallel(craft_id, next)
 	_mission_drop_passenger_count=_embarked_unit_ids.size()
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
@@ -38821,34 +38899,32 @@ func _show_drop_team_event_text_for_sequence(sequence: Dictionary, event_text: S
 
 
 func _complete_drop_sequence_deployment() -> void:
-	if _drop_sequence_visual_only:
+	if _drop_seq.visual_only:
 		return
-	if _drop_sequence_phase != DROP_SEQUENCE_UNLOADING:
-		_drop_sequence_phase = DROP_SEQUENCE_UNLOADING
-		_drop_sequence_timer = 0.0
-		_last_command_text = "TOUCHDOWN %s" % _drop_sequence_fireteam_name
-		_set_mission_dropship_card_feedback(_drop_sequence_craft_id, "Touchdown")
+	if _drop_seq.phase != DROP_SEQUENCE_UNLOADING:
+		_drop_seq.set_phase(DROP_SEQUENCE_UNLOADING)
+		_last_command_text = "TOUCHDOWN %s" % _drop_seq.fireteam_name
+		_set_mission_dropship_card_feedback(_drop_seq.craft_id, "Touchdown")
 		_update_ui()
 	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
 		_mission_drop_passenger_count = _embarked_unit_ids.size()
-	_drop_sequence_position = _drop_sequence_lz_position
+	_drop_seq.set_position(_drop_seq.lz_position)
 	_store_active_drop_sequence_card()
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
 
 
 func _begin_drop_sequence_outbound() -> void:
-	if _drop_sequence_visual_only:
+	if _drop_seq.visual_only:
 		return
 	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		_mission_drop_state = _get_mission_drop_return_state(_drop_sequence_craft_id)
+		_mission_drop_state = _get_mission_drop_return_state(_drop_seq.craft_id)
 		_mission_drop_passenger_count = _embarked_unit_ids.size()
 		_mission_drop_return_requested = false
-	_drop_sequence_phase = DROP_SEQUENCE_OUTBOUND
-	_drop_sequence_timer = 0.0
+	_drop_seq.set_phase(DROP_SEQUENCE_OUTBOUND)
 	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
 		_mission_drop_progress = _build_active_drop_sequence_progress_value()
-	_last_command_text = "%s AB | DROPSHIP RTB" % _drop_sequence_fireteam_name
+	_last_command_text = "%s AB | DROPSHIP RTB" % _drop_seq.fireteam_name
 	_store_active_drop_sequence_card()
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
@@ -38859,16 +38935,16 @@ func _begin_drop_sequence_outbound() -> void:
 func _handoff_active_drop_sequence_to_card() -> void:
 	if not _is_drop_sequence_active():
 		return
-	var was_outbound: bool = _drop_sequence_phase == DROP_SEQUENCE_OUTBOUND
+	var was_outbound: bool = _drop_seq.phase == DROP_SEQUENCE_OUTBOUND
 	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
 		_mission_drop_progress = _build_active_drop_sequence_progress_value()
 		if was_outbound:
-			_mission_drop_state = _get_mission_drop_return_state(_drop_sequence_craft_id)
+			_mission_drop_state = _get_mission_drop_return_state(_drop_seq.craft_id)
 	_store_active_drop_sequence_card()
-	if was_outbound and not _drop_sequence_craft_id.strip_edges().is_empty():
-		var return_state: String = _get_mission_drop_return_state(_drop_sequence_craft_id)
+	if was_outbound and not _drop_seq.craft_id.strip_edges().is_empty():
+		var return_state: String = _get_mission_drop_return_state(_drop_seq.craft_id)
 		_update_mission_dropship_card_fields(
-			_drop_sequence_craft_id,
+			_drop_seq.craft_id,
 			{
 				"state": return_state,
 				"progress": _build_active_drop_sequence_progress_value(),
@@ -38876,7 +38952,7 @@ func _handoff_active_drop_sequence_to_card() -> void:
 				"drop_ship_staged": false,
 			}
 		)
-	_drop_sequence_position = Vector2.ZERO
+	_drop_seq.set_position(Vector2.ZERO)
 	_clear_drop_sequence_context()
 	_live_drop_bootstrap_consumed = false
 	if was_outbound or _mission_drop_state == "to_fob" or _mission_drop_state == "to_homebase":
@@ -38889,26 +38965,24 @@ func _handoff_active_drop_sequence_to_card() -> void:
 
 
 func _deploy_next_embarked_unit() -> void:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	if _requires_hex_deployment_owner():
 		if not _has_live_hex_deployment_owner():
 			_last_command_text="Ausstieg wartet"
 			return
-		var sequence:Dictionary={"units":_drop_sequence_units,"unit_index":_drop_sequence_unit_index,"embarked_unit_ids":_drop_sequence_embarked_unit_ids,"lz_position":_drop_sequence_lz_position,"approach_angle":_drop_sequence_approach_angle,"hex_admission":_drop_sequence_hex_admission,"craft_id":_drop_sequence_craft_id}
+		var sequence:Dictionary={"units":dseq.units,"unit_index":dseq.unit_index,"embarked_unit_ids":dseq.embarked_unit_ids,"lz_position":dseq.lz_position,"approach_angle":dseq.approach_angle,"hex_admission":dseq.hex_admission,"craft_id":dseq.craft_id}
 		_advance_hex_drop_unit(sequence)
-		_drop_sequence_unit_index=int(sequence.unit_index)
-		_drop_sequence_embarked_unit_ids=sequence.embarked_unit_ids
-		_drop_sequence_hex_admission=sequence.get("hex_admission",{})
+		dseq.apply_hex_progress(int(sequence.unit_index), sequence.embarked_unit_ids, sequence.get("hex_admission",{}))
 		return
-	if _drop_sequence_unit_index >= _drop_sequence_units.size():
+	if dseq.unit_index >= dseq.units.size():
 		return
-	var unit = _drop_sequence_units[_drop_sequence_unit_index]
-	var unload_index: int = _drop_sequence_unit_index
-	_drop_sequence_unit_index += 1
+	var unit = dseq.units[dseq.unit_index]
+	var unload_index: int = dseq.advance_unit_index()
 	if unit == null or not unit.has_method("get_unit_id"):
 		return
 	var unit_id: String = String(unit.call("get_unit_id"))
-	_drop_sequence_embarked_unit_ids.erase(unit_id)
-	var deploy_position: Vector2 = _drop_sequence_lz_position + _get_unload_offset(unload_index, _get_drop_sequence_approach_angle_name())
+	dseq.remove_embarked(unit_id)
+	var deploy_position: Vector2 = dseq.lz_position + _get_unload_offset(unload_index, _get_drop_sequence_approach_angle_name())
 	_transport_state.mark_deployed(unit_id, deploy_position)
 	if preview_mode:
 		if unit is Node2D:
@@ -38931,7 +39005,7 @@ func _deploy_next_embarked_unit() -> void:
 			_maybe_start_active_phase_for_fireteam(fireteam_id)
 		else:
 			_transport_state.mark_activation_pending(fireteam_id)
-	_last_command_text = "AB %d/%d" % [_drop_sequence_unit_index, _drop_sequence_units.size()]
+	_last_command_text = "AB %d/%d" % [dseq.unit_index, dseq.units.size()]
 	_update_ui()
 
 
@@ -38943,23 +39017,23 @@ func _show_drop_team_event_text(event_text: String, color: Color, duration_secon
 
 
 func _is_drop_sequence_active() -> bool:
-	return _drop_sequence_phase == DROP_SEQUENCE_INBOUND or _drop_sequence_phase == DROP_SEQUENCE_LANDED or _drop_sequence_phase == DROP_SEQUENCE_UNLOADING or _drop_sequence_phase == DROP_SEQUENCE_COMPLETE or _drop_sequence_phase == DROP_SEQUENCE_OUTBOUND
+	return _drop_seq.is_active()
 
 
 func _is_active_drop_sequence_for_craft(craft_id: String) -> bool:
-	var normalized_craft_id: String = craft_id.strip_edges()
-	return _is_drop_sequence_active() and not normalized_craft_id.is_empty() and normalized_craft_id == _drop_sequence_craft_id.strip_edges()
+	return _drop_seq.is_active_for_craft(craft_id)
 
 
 func _has_live_drop_sequence_for_craft(craft_id: String) -> bool:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var normalized_craft_id: String = craft_id.strip_edges()
 	if normalized_craft_id.is_empty():
 		return false
 	if _is_active_drop_sequence_for_craft(normalized_craft_id):
 		return true
-	if not _parallel_drop_sequences_by_craft.has(normalized_craft_id):
+	if not dseq.parallel_by_craft.has(normalized_craft_id):
 		return false
-	var sequence_variant = _parallel_drop_sequences_by_craft.get(normalized_craft_id, {})
+	var sequence_variant = dseq.parallel_by_craft.get(normalized_craft_id, {})
 	return typeof(sequence_variant) == TYPE_DICTIONARY and _is_drop_sequence_dict_active(Dictionary(sequence_variant))
 
 
@@ -38969,31 +39043,15 @@ func _is_drop_sequence_dict_active(sequence: Dictionary) -> bool:
 
 
 func _capture_active_drop_sequence() -> Dictionary:
-	return {
-		"phase": _drop_sequence_phase,
-		"units": _drop_sequence_units.duplicate(),
-		"unit_index": _drop_sequence_unit_index,
-		"hex_admission":_drop_sequence_hex_admission.duplicate(true),
-		"timer": _drop_sequence_timer,
-		"position": _drop_sequence_position,
-		"fireteam_name": _drop_sequence_fireteam_name,
-		"visual_only": _drop_sequence_visual_only,
-		"arrival_mode": _drop_sequence_arrival_mode,
-		"craft_id": _drop_sequence_craft_id,
-		"display_name": _drop_sequence_display_name,
-		"lz_position": _drop_sequence_lz_position,
-		"approach_angle": _drop_sequence_approach_angle,
-		"embarked_unit_ids": _drop_sequence_embarked_unit_ids.duplicate(true),
-		"card_feedback_text": _get_mission_dropship_card_feedback_text(_find_raw_mission_dropship_card_entry(_drop_sequence_craft_id)),
-	}
+	return _drop_seq.capture(_get_mission_dropship_card_feedback_text(_find_raw_mission_dropship_card_entry(_drop_seq.craft_id)))
 
 
 func _store_primary_drop_sequence_as_parallel() -> bool:
-	if not _is_drop_sequence_active() or _drop_sequence_craft_id.strip_edges().is_empty():
+	if not _is_drop_sequence_active() or _drop_seq.craft_id.strip_edges().is_empty():
 		return false
 	var sequence: Dictionary = _capture_active_drop_sequence()
 	var craft_id: String = String(sequence.get("craft_id", "")).strip_edges()
-	_parallel_drop_sequences_by_craft[craft_id] = sequence
+	_drop_seq.set_parallel(craft_id, sequence)
 	_update_mission_dropship_card_fields(craft_id, _build_drop_sequence_card_fields(sequence))
 	_clear_drop_sequence_context(true)
 	_live_drop_bootstrap_consumed = false
@@ -39001,14 +39059,7 @@ func _store_primary_drop_sequence_as_parallel() -> bool:
 
 
 func _prepare_drop_sequence_context() -> void:
-	_drop_sequence_craft_id = _mission_drop_craft_id.strip_edges()
-	if _drop_sequence_craft_id.is_empty():
-		_drop_sequence_craft_id = "mission_drop_sequence"
-	_drop_sequence_display_name = _mission_drop_display_name if not _mission_drop_display_name.is_empty() else "Dropship"
-	_drop_sequence_lz_position = Vector2(Dictionary(_field_landing_by_craft.get(_mission_drop_craft_id, {})).get("resolved_lz_position", _lz_position))
-	_drop_sequence_approach_angle = _get_approach_angle_name()
-	_drop_sequence_arrival_mode = _effective_arrival_mode()
-	_drop_sequence_embarked_unit_ids = _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids))
+	_drop_seq.prepare(_mission_drop_craft_id, _mission_drop_display_name if not _mission_drop_display_name.is_empty() else "Dropship", Vector2(Dictionary(_field_landing_by_craft.get(_mission_drop_craft_id, {})).get("resolved_lz_position", _lz_position)), _get_approach_angle_name(), _effective_arrival_mode(), _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids)))
 
 
 ## "circle" only where the arrival can really stay airborne: campaign landings that offer air support (E1). Else "land".
@@ -39064,27 +39115,14 @@ func _circle_refusal_message(reason: String) -> String:
 
 
 func _clear_drop_sequence_context(preserve_hex_admission:bool=false) -> void:
-	if not preserve_hex_admission and not _drop_sequence_hex_admission.is_empty() and _has_live_hex_deployment_owner():
-		HEX_DEPLOYMENT_ADAPTER_SCRIPT.new().cancel(get_node_or_null("../SimulationRoot"),{"hex_admission":_drop_sequence_hex_admission},"transport_context_cleared")
-	_drop_sequence_hex_admission={}
-	_drop_sequence_phase = ""
-	_drop_sequence_units = []
-	_drop_sequence_unit_index = 0
-	_drop_sequence_timer = 0.0
-	_drop_sequence_fireteam_name = "ALL"
-	_drop_sequence_visual_only = false
-	_drop_sequence_arrival_mode = AIR_DEFENSE_PLAN.ARRIVAL_LAND
-	_drop_sequence_circle_note = ""
-	_drop_sequence_circle_reason = ""
-	_drop_sequence_craft_id = ""
-	_drop_sequence_display_name = ""
-	_drop_sequence_lz_position = Vector2.ZERO
-	_drop_sequence_approach_angle = "NW"
-	_drop_sequence_embarked_unit_ids.clear()
+	if not preserve_hex_admission and not _drop_seq.hex_admission.is_empty() and _has_live_hex_deployment_owner():
+		HEX_DEPLOYMENT_ADAPTER_SCRIPT.new().cancel(get_node_or_null("../SimulationRoot"),{"hex_admission":_drop_seq.hex_admission},"transport_context_cleared")
+	_drop_seq.clear()
 
 
 func _get_drop_sequence_approach_angle_name() -> String:
-	return _sanitize_approach_angle_name(_drop_sequence_approach_angle, _get_approach_angle_name())
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	return _sanitize_approach_angle_name(dseq.approach_angle, _get_approach_angle_name())
 
 
 func _get_drop_approach_offset() -> Vector2:
@@ -39099,10 +39137,11 @@ func _get_drop_staging_position() -> Vector2:
 
 
 func _get_drop_sequence_staging_position() -> Vector2:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var offset: Vector2 = Vector2(APPROACH_OFFSETS.get(_get_drop_sequence_approach_angle_name(), Vector2(180.0, -112.0)))
 	if offset.length_squared() <= 0.001:
 		offset = Vector2(180.0, -112.0)
-	return _drop_sequence_lz_position + offset.normalized() * _get_drop_offmap_distance()
+	return dseq.lz_position + offset.normalized() * _get_drop_offmap_distance()
 
 
 func _get_drop_offmap_distance() -> float:
@@ -39112,7 +39151,8 @@ func _get_drop_offmap_distance() -> float:
 
 
 func _get_primary_dropship_target_position(current_dropship_position: Vector2) -> Vector2:
-	if _drop_sequence_phase == DROP_SEQUENCE_OUTBOUND or _mission_drop_state == "to_fob" or _mission_drop_state == "to_homebase":
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	if dseq.phase == DROP_SEQUENCE_OUTBOUND or _mission_drop_state == "to_fob" or _mission_drop_state == "to_homebase":
 		return _get_drop_exit_position()
 	if _has_lz_position:
 		return _lz_position
@@ -39183,7 +39223,8 @@ func _store_map_world_bounds_cache(bounds: Rect2, terrain_revision: int) -> Rect
 
 
 func _get_dropship_marker_texture() -> Texture2D:
-	match _drop_sequence_phase:
+	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
+	match dseq.phase:
 		DROP_SEQUENCE_OUTBOUND:
 			return _get_dropship_texture_for_angle(_get_drop_sequence_approach_angle_name())
 		_:
@@ -40497,10 +40538,10 @@ func retire_location_craft_visit(craft_id: String, unit_ids: PackedStringArray,r
 		_clear_fireteam_runtime_execution_for_post_drop(team)
 		for key in _order_plans_by_key.keys():
 			if String(key).begins_with(team+"|"): _order_plans_by_key.erase(key)
-	_cancel_hex_deployment_sequence(Dictionary(_parallel_drop_sequences_by_craft.get(craft_id,{})),"visit_retired")
-	_parallel_drop_sequences_by_craft.erase(craft_id)
+	_cancel_hex_deployment_sequence(Dictionary(_drop_seq.parallel_by_craft.get(craft_id,{})),"visit_retired")
+	_drop_seq.forget_parallel(craft_id)
 	_transport_state.forget_landing(craft_id)
-	if _drop_sequence_craft_id==craft_id: _clear_drop_sequence_context()
+	if _drop_seq.craft_id==craft_id: _clear_drop_sequence_context()
 	for card: Dictionary in _mission_drop_cards:
 		if String(card.get("craft_id",""))==craft_id:
 			card.state="ready"; card.has_lz_position=false; card.drop_ship_requested=false
@@ -40653,9 +40694,9 @@ func retire_polisa_service_ship(craft_id: String, person_id: String, disembark_r
 	visits.erase(craft_id)
 	get_parent().set_meta("singleplayer_station_personnel", residents)
 	get_parent().set_meta("singleplayer_visit_identities", visits)
-	_parallel_drop_sequences_by_craft.erase(craft_id)
+	_drop_seq.forget_parallel(craft_id)
 	_transport_state.forget_landing(craft_id)
-	if _drop_sequence_craft_id == craft_id: _clear_drop_sequence_context()
+	if _drop_seq.craft_id == craft_id: _clear_drop_sequence_context()
 	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != craft_id)
 	if _mission_drop_craft_id == craft_id:
 		_mission_drop_craft_id = ""
@@ -40704,11 +40745,11 @@ func retire_polisa_service_after_home(craft_id: String, person_id: String, owner
 	var visits: Dictionary = Dictionary(get_parent().get_meta("singleplayer_visit_identities", {})).duplicate(true)
 	visits.erase(craft_id)
 	get_parent().set_meta("singleplayer_visit_identities", visits)
-	_parallel_drop_sequences_by_craft.erase(craft_id)
+	_drop_seq.forget_parallel(craft_id)
 	_transport_state.forget_landing(craft_id)
 	_transport_state.forget_embarked(person_id); _transport_state.forget_embarked(String(pending.pilot_id))
 	_transport_state.forget_deployed(person_id); _transport_state.forget_deployed(String(pending.pilot_id))
-	if _drop_sequence_craft_id == craft_id: _clear_drop_sequence_context()
+	if _drop_seq.craft_id == craft_id: _clear_drop_sequence_context()
 	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != craft_id)
 	if _mission_drop_craft_id == craft_id:
 		_mission_drop_craft_id = ""; _mission_drop_state = "ready"; _has_lz_position = false
@@ -40732,7 +40773,7 @@ func begin_polisa_service_return_landing(craft_id: String, person_id: String, ow
 	if travel.get("phase") != "station_landing_required" or travel.get("craft_id") != craft_id or travel.get("person_id") != person_id: return {"ok":false,"reason":"service_not_at_station_orbit"}
 	var departure: Dictionary = get_polisa_service_departure(craft_id)
 	if not verify_polisa_service_departure(person_id, craft_id, departure): return {"ok":false,"reason":"service_crew_binding_changed"}
-	var existing: Dictionary = _parallel_drop_sequences_by_craft.get(craft_id, {})
+	var existing: Dictionary = _drop_seq.parallel_by_craft.get(craft_id, {})
 	if not existing.is_empty() and _is_drop_sequence_dict_active(existing):
 		return {"ok":true,"pending":true,"replayed":true} if bool(existing.get("service_reentry", false)) else {"ok":false,"reason":"station_craft_already_present"}
 	var visit: Dictionary = Dictionary(get_parent().get_meta("singleplayer_visit_identities", {})).get(craft_id, {})
@@ -40751,7 +40792,7 @@ func begin_polisa_service_return_landing(craft_id: String, person_id: String, ow
 	sequence["units"] = [pilot, person]
 	sequence["embarked_unit_ids"] = {pilot_id:true, person_id:true}
 	sequence["service_reentry"] = true
-	_parallel_drop_sequences_by_craft[craft_id] = sequence
+	_drop_seq.set_parallel(craft_id, sequence)
 	_transport_state.set_landing(craft_id, {"ok":true,"requested_lz_position":admission.position,"resolved_lz_position":admission.position,"station_pad_id":String(admission.pad_id),"ground_body_profile":Dictionary(admission.get("ground_body_profile", {})).duplicate(true)})
 	_transport_state.note_embarked(pilot_id)
 	_transport_state.note_embarked(person_id)
@@ -40822,7 +40863,7 @@ func admit_station_craft(craft: Dictionary, pad_id: String, request_id: String) 
 	# Everything above is read-only. No signals/await until Flow/Travel/Supply publish.
 	var id := String(craft.craft_id)
 	var sequence: Dictionary = POLISA_CRAFT.parked_sequence(craft, admission)
-	_parallel_drop_sequences_by_craft[id] = sequence
+	_drop_seq.set_parallel(id, sequence)
 	_transport_state.set_landing(id, {"ok":true,"requested_lz_position":admission.position,"resolved_lz_position":admission.position,"station_pad_id":pad_id,"ground_body_profile":admission.ground_body_profile.duplicate(true)})
 	var fields := _build_drop_sequence_card_fields(sequence)
 	fields.merge({"model_id":String(craft.model_id),"craft_type":String(craft.get("craft_type", "")),
@@ -40914,8 +40955,8 @@ func commit_station_crew_handoff(source: String, target: String, unit_ids: Packe
 		for unit_id in ids:
 			var actor = _get_campaign_sortie_unit(unit_id)
 			if actor != null: actors.append(actor)
-		if _is_active_drop_sequence_for_craft(id): _drop_sequence_units = actors
-		elif _parallel_drop_sequences_by_craft.has(id): _parallel_drop_sequences_by_craft[id]["units"] = actors
+		if _is_active_drop_sequence_for_craft(id): _drop_seq.set_units(actors)
+		elif _drop_seq.parallel_by_craft.has(id): _drop_seq.set_parallel_field(id, "units", actors)
 		var old_pilot := String(card.get("pilot_unit_id", ""))
 		var new_pilot := pilot_id if id == target else ("" if unit_ids.has(old_pilot) else old_pilot)
 		var pilot = _get_campaign_sortie_unit(new_pilot)

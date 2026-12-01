@@ -57,4 +57,6 @@ Drei Zustandsgruppen haben den produktiven Missionscontroller (`scripts/tests/mi
 
 - Runde 2a (01.12.2026): `MissionTransportState` (`mission_transport_state.gd`) besitzt die Transportplanung im Einsatz: an Bord/abgesetzt je Person, Absetzpositionen, Truppflags nach der Landung, Landeplätze je Schiff, laufende Einstiegs- und Extraktionsvorgänge. Er setzt weder Actor-Meta noch Effekte; die bestätigte Präsenz bleibt bei `SimulationRoot`. `TransportNextDropChoice` ist dort als `next_drop_choice` eingehängt.
 
+- Runde 2b (01.12.2026): `MissionDropSequenceState` (`mission_drop_sequence_state.gd`) besitzt die aktive Absetzsequenz und die geparkten Sequenzen je Schiff (Phase, Einheiten, Position/Timer, Hex-Aufnahme, Ankunftsmodus, an Bord in der Sequenz). Der Controller orchestriert den Tick über eine typisierte Referenz; Zustandswechsel laufen über Commands.
+
 Kompatibilitäts-Properties am Controller halten keinen eigenen Speicher. Weitere Gruppen und ihre Reihenfolge stehen in der Matrix von `docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md`.

@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Missionscontroller-Aufteilung Runde 2b (Absetzfolge)
+- Aktive und geparkte Absetzsequenzen besitzt `scripts/mission/mission_drop_sequence_state.gd`; Tickpfad über typisierte Referenz ohne Property-Getter, Zustandswechsel über Commands. Checkpointform unverändert. Vorher/nachher identisch (u. a. Landeablehnung in echter Szene 121/0, Kreisen 166/0, Datei-Continue 89/0). Befund: Tick wächst überlinear mit geparkten Schiffen (vorbestehend).
+
+
 ## 2026-12-01 - Missionscontroller-Aufteilung Runde 2a (Transportpräsenz)
 - Transportplanung (an Bord/abgesetzt/Positionen, Truppflags nach Landung, Landeplätze, Einstiegs- und Extraktionsvorgänge) besitzt `scripts/mission/mission_transport_state.gd`; physische Präsenz bleibt bei `SimulationRoot`. Controller stellt 42 Schreibstellen auf Commands um; Feldnamen bleiben als Referenz-Properties. Vorher/nachher identisch (u. a. Datei-Continue 89/0, Transport-Checkpoint 66/0, Einsteigen mit Verwundeten 247/0). Task: `docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md`.
 
