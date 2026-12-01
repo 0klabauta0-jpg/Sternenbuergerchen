@@ -1317,30 +1317,36 @@ func get_location_labels() -> Dictionary:
 		var near_limit := root_radius * 1.5 + 16.0
 		# Durchgaenge: eng mit allen Hindernissen; eng, Ortsmarker-Punkte duerfen unter einer Pille liegen (nur sehr enge Flaechen);
 		# weiter weg mit allen Hindernissen; weiter weg ohne Ortsmarker. Schiffsmarke, Warptext, Heimat-Schild bleiben immer frei.
+		# I8 (Bjoern: auch 1280 loesen): eng geht auch direkt UNTER oder UEBER dem Koerper (Stapel liegt an, Koerper ueber/unter
+		# dem Stapel), wenn seitlich kein Platz ist. Abstand dann der Rand des eigenen OM-Sechsecks.
+		var own_hex := maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, ORBIT_HEX_MIN_RADIUS_PX)
+		var vertical_gap := maxf(root_radius + STACK_GAP, own_hex + 2.0)
+		var near_options: Array[Rect2] = []
+		for extra in [0.0, 4.0, 8.0]:
+			for step in [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.25, -1.25, 1.5, -1.5, 2.0, -2.0, 2.5, -2.5, 3.0, -3.0, 3.5, -3.5, 4.0, -4.0, 5.0, -5.0]:
+				for side in [1, -1]:
+					var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
+					near_options.append(Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size))
+		for below in [true, false]:
+			var y: float = root_center.y + vertical_gap if below else root_center.y - vertical_gap - stack_size.y
+			for share in [0.15, 0.5, 0.85, 0.0, 1.0, 0.3, 0.7]:
+				near_options.append(Rect2(Vector2(root_center.x - stack_size.x * float(share), y), stack_size))
+		var far_options: Array[Rect2] = []
+		for extra in [14.0, 28.0, 48.0, 72.0]:
+			for step in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0]:
+				for side in [1, -1]:
+					var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
+					far_options.append(Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size))
+		fallback = near_options[0]
 		for pass_index in 4:
 			var near_only := pass_index < 2
 			var with_markers := pass_index % 2 == 0
-			for extra in ([0.0, 4.0, 8.0] if near_only else [14.0, 28.0, 48.0, 72.0]):
-				for step in [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.25, -1.25, 1.5, -1.5, 2.0, -2.0, 2.5, -2.5, 3.0, -3.0, 3.5, -3.5, 4.0, -4.0, 5.0, -5.0]:
-					for side in [1, -1]:
-						var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
-						var option := Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size)
-						if not fallback.has_area(): fallback = option
-						if near_only and _rect_gap(option, root_center) > near_limit: continue
-						var clash := not area.encloses(option) or _hex_clash(option, String(root_id))
-						for other in placed:
-							if option.grow(6.0).intersects(other): clash = true; break
-						if not clash:
-							for blocker: Rect2 in blockers.hard:
-								if option.intersects(blocker): clash = true; break
-						if not clash and with_markers:
-							for blocker: Rect2 in blockers.markers:
-								if option.intersects(blocker): clash = true; break
-						if clash: continue
-						# Eng: erste freie Stelle (Reihenfolge = Vorrang). Weiter weg: die naechste freie Stelle ueberhaupt.
-						if not stack.has_area() or (not near_only and _rect_gap(option, root_center) < _rect_gap(stack, root_center)): stack = option
-					if near_only and stack.has_area(): break
-				if near_only and stack.has_area(): break
+			for option: Rect2 in (near_options if near_only else far_options):
+				if near_only and _rect_gap(option, root_center) > near_limit: continue
+				if not _stack_option_free(option, String(root_id), area, placed, blockers, with_markers): continue
+				# Eng: erste freie Stelle (Reihenfolge = Vorrang). Weiter weg: die naechste freie Stelle ueberhaupt.
+				if not stack.has_area() or (not near_only and _rect_gap(option, root_center) < _rect_gap(stack, root_center)): stack = option
+				if near_only: break
 			if stack.has_area(): break
 		if not stack.has_area():
 			stack = fallback
@@ -1372,6 +1378,19 @@ func get_location_labels() -> Dictionary:
 	_labels_cache = result
 	_labels_signature = signature
 	return result
+
+## Ist die Stelle fuer einen Stapel frei? In der freien Flaeche, kein fremdes OM-Sechseck, kein anderer Stapel (6 px Luft),
+## keine Schiffsmarke/Warptext/Heimat-Schild, auf Wunsch kein Ortsmarker.
+func _stack_option_free(option: Rect2, root_id: String, area: Rect2, placed: Array[Rect2], blockers: Dictionary, with_markers: bool) -> bool:
+	if not area.encloses(option) or _hex_clash(option, root_id): return false
+	for other in placed:
+		if option.grow(6.0).intersects(other): return false
+	for blocker: Rect2 in blockers.hard:
+		if option.intersects(blocker): return false
+	if with_markers:
+		for blocker: Rect2 in blockers.markers:
+			if option.intersects(blocker): return false
+	return true
 
 ## Abstand Punkt -> Rechteck (0, wenn der Punkt darin liegt).
 static func _rect_gap(rect: Rect2, point: Vector2) -> float:
