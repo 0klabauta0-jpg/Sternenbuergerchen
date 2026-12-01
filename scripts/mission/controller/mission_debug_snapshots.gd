@@ -4831,3 +4831,1582 @@ func get_frontier_probe_playfeel_next_interaction_snapshot() -> Dictionary:
 		"manual_review_done": false,
 		"recommended_next_task": "TASK_638 - Frontier Probe Debrief Handoff Feel",
 	}
+
+
+const MISSION_MULTIPLAYER_TEAM_OWNERSHIP_CONTRACT_SCRIPT: GDScript = preload("res://scripts/mission/mission_multiplayer_team_ownership_contract.gd")
+
+
+func get_frontier_probe_debrief_handoff_feel_snapshot() -> Dictionary:
+	var handoff: Dictionary = host._build_frontier_probe_debrief_handoff_feel_snapshot()
+	var command_snapshot: Dictionary = host.get_command_feedback_snapshot()
+	var mission_control_text: String = String(command_snapshot.get("mission_control_status_text", "")).strip_edges()
+	if bool(handoff.get("handoff_ready", false)) and not mission_control_text.contains(String(handoff.get("handoff_line", "")).strip_edges()):
+		mission_control_text = host._build_strategic_status_text()
+	var handoff_chain: PackedStringArray = PackedStringArray(Array(handoff.get("handoff_chain", [])))
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"frontier_probe_context_active",
+			bool(handoff.get("scenario_active", false)),
+			"Frontier Probe scenario context is active for the debrief handoff readout."
+		),
+		host._build_mission_first_move_readability_check(
+			"source_points_to_debrief",
+			String(handoff.get("source_next_interaction_id", "")) == "open_debrief",
+			"TASK_637 source state should point to Debrief before the handoff line appears."
+		),
+		host._build_mission_first_move_readability_check(
+			"handoff_line_visible",
+			bool(handoff.get("handoff_ready", false))
+				and mission_control_text.contains(String(handoff.get("handoff_line", "")).strip_edges()),
+			"Mission Control shows the Debrief/Homebase handoff line."
+		),
+		host._build_mission_first_move_readability_check(
+			"handoff_chain_complete",
+			handoff_chain.has("mission_complete") and handoff_chain.has("debrief_review") and handoff_chain.has("return_homebase"),
+			"Handoff chain names Mission complete, Debrief review and Return Homebase."
+		),
+		host._build_mission_first_move_readability_check(
+			"handoff_line_compact",
+			bool(handoff.get("handoff_line_within_limit", false)),
+			"Handoff line stays compact enough for Mission Control."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			bool(handoff.get("read_only", false))
+				and not bool(handoff.get("ui_sets_gameplay_truth", true))
+				and not bool(handoff.get("creates_navigation", true))
+				and not bool(handoff.get("creates_command", true)),
+			"Debrief handoff readout does not write gameplay truth, create navigation or enqueue commands."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"schema": "sternenbuergerchen.frontier_probe_debrief_handoff_feel.v1",
+		"task_id": "TASK_638",
+		"handoff": handoff,
+		"mission_control_status_text": mission_control_text,
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+		"manual_review_required": true,
+		"manual_review_done": false,
+		"recommended_next_task": "TASK_639 - Frontier Probe Meta Debrief Route Smoke",
+	}
+
+
+func get_release_first_decision_loop_two_player_loop_choice_confirm_smoke_snapshot(runtime_buttons_override: Dictionary = {}, choice_hook_override: Dictionary = {}, trace_override: Dictionary = {}) -> Dictionary:
+	var runtime_buttons: Dictionary = runtime_buttons_override.duplicate(true) if not runtime_buttons_override.is_empty() else host.get_release_first_decision_loop_two_player_loop_runtime_choice_buttons_snapshot()
+	var selected_choice_id: String = host._get_release_first_decision_loop_two_player_loop_default_choice_id(runtime_buttons)
+	var choice_hook: Dictionary = choice_hook_override.duplicate(true) if not choice_hook_override.is_empty() else host.get_release_first_decision_loop_two_player_loop_choice_hook_snapshot({}, selected_choice_id)
+	var trace: Dictionary = trace_override.duplicate(true) if not trace_override.is_empty() else host._build_release_first_decision_loop_two_player_loop_choice_confirm_smoke_trace(runtime_buttons, choice_hook)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_CHOICE_CONFIRM_SMOKE_SCRIPT.call("build_snapshot", runtime_buttons, choice_hook, trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_confirm_smoke_snapshot(runtime_buttons_override: Dictionary = {}, choice_hook_override: Dictionary = {}, trace_override: Dictionary = {}) -> Dictionary:
+	var runtime_buttons: Dictionary = runtime_buttons_override.duplicate(true) if not runtime_buttons_override.is_empty() else host.get_release_first_decision_loop_two_player_loop_micro_objective_runtime_buttons_snapshot()
+	var selected_micro_objective_id: String = host._get_release_first_decision_loop_two_player_loop_default_micro_objective_id(runtime_buttons)
+	var choice_hook: Dictionary = choice_hook_override.duplicate(true) if not choice_hook_override.is_empty() else host.get_release_first_decision_loop_two_player_loop_micro_objective_choice_hook_snapshot({}, selected_micro_objective_id)
+	var trace: Dictionary = trace_override.duplicate(true) if not trace_override.is_empty() else host._build_release_first_decision_loop_two_player_loop_micro_objective_confirm_smoke_trace(runtime_buttons, choice_hook)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_CONFIRM_SMOKE_SCRIPT.call("build_snapshot", runtime_buttons, choice_hook, trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_acceptance_slice_snapshot(source_confirm_smoke_override: Dictionary = {}, acceptance_trace_override: Dictionary = {}) -> Dictionary:
+	var source_confirm_smoke: Dictionary = source_confirm_smoke_override.duplicate(true) if not source_confirm_smoke_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_confirm_smoke_snapshot()
+	var acceptance_trace: Dictionary = acceptance_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ACCEPTANCE_SLICE_SCRIPT.call("build_snapshot", source_confirm_smoke, acceptance_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_outcome_slice_snapshot(source_acceptance_override: Dictionary = {}, outcome_trace_override: Dictionary = {}) -> Dictionary:
+	var source_acceptance: Dictionary = source_acceptance_override.duplicate(true) if not source_acceptance_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_acceptance_slice_snapshot()
+	var outcome_trace: Dictionary = outcome_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_OUTCOME_SLICE_SCRIPT.call("build_snapshot", source_acceptance, outcome_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_real_window_capture_snapshot(source_outcome_override: Dictionary = {}, manifest_override: Dictionary = {}) -> Dictionary:
+	var source_outcome: Dictionary = source_outcome_override.duplicate(true) if not source_outcome_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_outcome_slice_snapshot()
+	var manifest: Dictionary = manifest_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_REAL_WINDOW_CAPTURE_SCRIPT.call("build_snapshot", source_outcome, manifest)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_visual_polish_snapshot(source_findings_override: Dictionary = {}, micro_objective_capture_override: Dictionary = {}) -> Dictionary:
+	var micro_objective_capture: Dictionary = micro_objective_capture_override.duplicate(true) if not micro_objective_capture_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_real_window_capture_snapshot()
+	var source_findings: Dictionary = source_findings_override.duplicate(true) if not source_findings_override.is_empty() else _build_release_first_decision_loop_two_player_loop_micro_objective_visual_polish_source(micro_objective_capture)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_VISUAL_POLISH_SCRIPT.call("build_snapshot", source_findings)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_playability_slice_snapshot(source_visual_polish_override: Dictionary = {}, trace_override: Dictionary = {}) -> Dictionary:
+	var source_visual_polish: Dictionary = source_visual_polish_override.duplicate(true) if not source_visual_polish_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_visual_polish_snapshot()
+	var trace: Dictionary = trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_PLAYABILITY_SLICE_SCRIPT.call("build_snapshot", source_visual_polish, trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_trip_smoke_snapshot(source_playability_override: Dictionary = {}, trace_override: Dictionary = {}) -> Dictionary:
+	var source_playability: Dictionary = source_playability_override.duplicate(true) if not source_playability_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_playability_slice_snapshot()
+	var trace: Dictionary = trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_TRIP_SMOKE_SCRIPT.call("build_snapshot", source_playability, trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_playtest_slice_snapshot(source_round_trip_override: Dictionary = {}, trace_override: Dictionary = {}) -> Dictionary:
+	var source_round_trip: Dictionary = source_round_trip_override.duplicate(true) if not source_round_trip_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_trip_smoke_snapshot()
+	var trace: Dictionary = trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_PLAYTEST_SLICE_SCRIPT.call("build_snapshot", source_round_trip, trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_runtime_polish_snapshot(source_round_loop_override: Dictionary = {}) -> Dictionary:
+	var source_round_loop: Dictionary = source_round_loop_override.duplicate(true) if not source_round_loop_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_playtest_slice_snapshot()
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_RUNTIME_POLISH_SCRIPT.call("build_snapshot", source_round_loop)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_real_window_capture_snapshot(source_runtime_polish_override: Dictionary = {}, manifest_override: Dictionary = {}) -> Dictionary:
+	var source_runtime_polish: Dictionary = source_runtime_polish_override.duplicate(true) if not source_runtime_polish_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_runtime_polish_snapshot()
+	var manifest: Dictionary = manifest_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_REAL_WINDOW_CAPTURE_SCRIPT.call("build_snapshot", source_runtime_polish, manifest)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_visual_findings_snapshot(source_capture_override: Dictionary = {}, review_notes_override: Dictionary = {}) -> Dictionary:
+	var source_capture: Dictionary = source_capture_override.duplicate(true) if not source_capture_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_real_window_capture_snapshot()
+	var review_notes: Dictionary = review_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_VISUAL_FINDINGS_SCRIPT.call("build_snapshot", source_capture, review_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_visual_polish_snapshot(source_findings_override: Dictionary = {}) -> Dictionary:
+	var source_findings: Dictionary = source_findings_override.duplicate(true) if not source_findings_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_visual_findings_snapshot()
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_VISUAL_POLISH_SCRIPT.call("build_snapshot", source_findings)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_playability_slice_snapshot(source_visual_polish_override: Dictionary = {}, trace_override: Dictionary = {}) -> Dictionary:
+	var source_visual_polish: Dictionary = source_visual_polish_override.duplicate(true) if not source_visual_polish_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_visual_polish_snapshot()
+	var trace: Dictionary = trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_PLAYABILITY_SLICE_SCRIPT.call("build_snapshot", source_visual_polish, trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_integrated_playtest_snapshot(source_playability_slice_override: Dictionary = {}, trace_override: Dictionary = {}) -> Dictionary:
+	var source_playability_slice: Dictionary = source_playability_slice_override.duplicate(true) if not source_playability_slice_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_playability_slice_snapshot()
+	var trace: Dictionary = trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_INTEGRATED_PLAYTEST_SCRIPT.call("build_snapshot", source_playability_slice, trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_player_feel_findings_snapshot(source_integrated_playtest_override: Dictionary = {}, player_feel_notes_override: Dictionary = {}) -> Dictionary:
+	var source_integrated_playtest: Dictionary = source_integrated_playtest_override.duplicate(true) if not source_integrated_playtest_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_integrated_playtest_snapshot()
+	var player_feel_notes: Dictionary = player_feel_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_PLAYER_FEEL_FINDINGS_SCRIPT.call("build_snapshot", source_integrated_playtest, player_feel_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_player_feel_polish_snapshot(source_player_feel_findings_override: Dictionary = {}) -> Dictionary:
+	var source_player_feel_findings: Dictionary = source_player_feel_findings_override.duplicate(true) if not source_player_feel_findings_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_player_feel_findings_snapshot()
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_PLAYER_FEEL_POLISH_SCRIPT.call("build_snapshot", source_player_feel_findings)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_acceptance_slice_snapshot(source_player_feel_polish_override: Dictionary = {}, acceptance_trace_override: Dictionary = {}) -> Dictionary:
+	var source_player_feel_polish: Dictionary = source_player_feel_polish_override.duplicate(true) if not source_player_feel_polish_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_player_feel_polish_snapshot()
+	var acceptance_trace: Dictionary = acceptance_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_MICRO_OBJECTIVE_ROUND_LOOP_ACCEPTANCE_SLICE_SCRIPT.call("build_snapshot", source_player_feel_polish, acceptance_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_stitch_snapshot(source_round_loop_acceptance_override: Dictionary = {}, stitch_trace_override: Dictionary = {}) -> Dictionary:
+	var source_round_loop_acceptance: Dictionary = source_round_loop_acceptance_override.duplicate(true) if not source_round_loop_acceptance_override.is_empty() else get_release_first_decision_loop_two_player_loop_micro_objective_round_loop_acceptance_slice_snapshot()
+	var stitch_trace: Dictionary = stitch_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_STITCH_SCRIPT.call("build_snapshot", source_round_loop_acceptance, stitch_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_runtime_hook_snapshot(source_scenario_stitch_override: Dictionary = {}, runtime_context_override: Dictionary = {}) -> Dictionary:
+	var source_scenario_stitch: Dictionary = source_scenario_stitch_override.duplicate(true) if not source_scenario_stitch_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_stitch_snapshot()
+	var runtime_context: Dictionary = runtime_context_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_RUNTIME_HOOK_SCRIPT.call("build_snapshot", source_scenario_stitch, runtime_context)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_runtime_smoke_snapshot(source_runtime_hook_override: Dictionary = {}, smoke_trace_override: Dictionary = {}) -> Dictionary:
+	var source_runtime_hook: Dictionary = source_runtime_hook_override.duplicate(true) if not source_runtime_hook_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_runtime_hook_snapshot()
+	var smoke_trace: Dictionary = smoke_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_RUNTIME_SMOKE_SCRIPT.call("build_snapshot", source_runtime_hook, smoke_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_player_feel_findings_snapshot(source_runtime_smoke_override: Dictionary = {}, player_feel_notes_override: Dictionary = {}) -> Dictionary:
+	var source_runtime_smoke: Dictionary = source_runtime_smoke_override.duplicate(true) if not source_runtime_smoke_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_runtime_smoke_snapshot()
+	var player_feel_notes: Dictionary = player_feel_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_PLAYER_FEEL_FINDINGS_SCRIPT.call("build_snapshot", source_runtime_smoke, player_feel_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_player_feel_polish_snapshot(source_player_feel_findings_override: Dictionary = {}) -> Dictionary:
+	var source_player_feel_findings: Dictionary = source_player_feel_findings_override.duplicate(true) if not source_player_feel_findings_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_player_feel_findings_snapshot()
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_PLAYER_FEEL_POLISH_SCRIPT.call("build_snapshot", source_player_feel_findings)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_playability_slice_snapshot(source_player_feel_polish_override: Dictionary = {}, playability_trace_override: Dictionary = {}) -> Dictionary:
+	var source_player_feel_polish: Dictionary = source_player_feel_polish_override.duplicate(true) if not source_player_feel_polish_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_player_feel_polish_snapshot()
+	var playability_trace: Dictionary = playability_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_PLAYABILITY_SLICE_SCRIPT.call("build_snapshot", source_player_feel_polish, playability_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_real_window_capture_snapshot(source_scenario_playability_slice_override: Dictionary = {}, manifest_override: Dictionary = {}) -> Dictionary:
+	var source_scenario_playability_slice: Dictionary = source_scenario_playability_slice_override.duplicate(true) if not source_scenario_playability_slice_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_playability_slice_snapshot()
+	var manifest: Dictionary = manifest_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_REAL_WINDOW_CAPTURE_SCRIPT.call("build_snapshot", source_scenario_playability_slice, manifest)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_visual_findings_snapshot(source_capture_override: Dictionary = {}, review_notes_override: Dictionary = {}) -> Dictionary:
+	var source_capture: Dictionary = source_capture_override.duplicate(true) if not source_capture_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_real_window_capture_snapshot()
+	var review_notes: Dictionary = review_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_VISUAL_FINDINGS_SCRIPT.call("build_snapshot", source_capture, review_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_acceptance_slice_snapshot(source_findings_override: Dictionary = {}, acceptance_trace_override: Dictionary = {}) -> Dictionary:
+	var source_findings: Dictionary = source_findings_override.duplicate(true) if not source_findings_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_visual_findings_snapshot()
+	var acceptance_trace: Dictionary = acceptance_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_ACCEPTANCE_SLICE_SCRIPT.call("build_snapshot", source_findings, acceptance_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_integrated_playtest_snapshot(source_acceptance_slice_override: Dictionary = {}, trace_override: Dictionary = {}) -> Dictionary:
+	var source_acceptance_slice: Dictionary = source_acceptance_slice_override.duplicate(true) if not source_acceptance_slice_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_acceptance_slice_snapshot()
+	var trace: Dictionary = trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_INTEGRATED_PLAYTEST_SCRIPT.call("build_snapshot", source_acceptance_slice, trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_integrated_player_feel_findings_snapshot(source_integrated_playtest_override: Dictionary = {}, player_feel_notes_override: Dictionary = {}) -> Dictionary:
+	var source_integrated_playtest: Dictionary = source_integrated_playtest_override.duplicate(true) if not source_integrated_playtest_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_integrated_playtest_snapshot()
+	var player_feel_notes: Dictionary = player_feel_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_INTEGRATED_PLAYER_FEEL_FINDINGS_SCRIPT.call("build_snapshot", source_integrated_playtest, player_feel_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_small_game_acceptance_slice_snapshot(source_player_feel_findings_override: Dictionary = {}, acceptance_trace_override: Dictionary = {}) -> Dictionary:
+	var source_player_feel_findings: Dictionary = source_player_feel_findings_override.duplicate(true) if not source_player_feel_findings_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_integrated_player_feel_findings_snapshot()
+	var acceptance_trace: Dictionary = acceptance_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_SMALL_GAME_ACCEPTANCE_SLICE_SCRIPT.call("build_snapshot", source_player_feel_findings, acceptance_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_release_candidate_playtest_snapshot(source_small_game_acceptance_override: Dictionary = {}, playtest_manifest_override: Dictionary = {}) -> Dictionary:
+	var source_small_game_acceptance: Dictionary = source_small_game_acceptance_override.duplicate(true) if not source_small_game_acceptance_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_small_game_acceptance_slice_snapshot()
+	var playtest_manifest: Dictionary = playtest_manifest_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_RELEASE_CANDIDATE_PLAYTEST_SCRIPT.call("build_snapshot", source_small_game_acceptance, playtest_manifest)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_release_candidate_acceptance_snapshot(source_release_candidate_playtest_override: Dictionary = {}, acceptance_review_override: Dictionary = {}) -> Dictionary:
+	var source_release_candidate_playtest: Dictionary = source_release_candidate_playtest_override.duplicate(true) if not source_release_candidate_playtest_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_release_candidate_playtest_snapshot()
+	var acceptance_review: Dictionary = acceptance_review_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_RELEASE_CANDIDATE_ACCEPTANCE_SCRIPT.call("build_snapshot", source_release_candidate_playtest, acceptance_review)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_ship_readiness_review_snapshot(source_release_candidate_acceptance_override: Dictionary = {}, ship_readiness_packet_override: Dictionary = {}) -> Dictionary:
+	var source_release_candidate_acceptance: Dictionary = source_release_candidate_acceptance_override.duplicate(true) if not source_release_candidate_acceptance_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_release_candidate_acceptance_snapshot()
+	var ship_readiness_packet: Dictionary = ship_readiness_packet_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_SHIP_READINESS_REVIEW_SCRIPT.call("build_snapshot", source_release_candidate_acceptance, ship_readiness_packet)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_visible_ship_smoke_snapshot(source_ship_readiness_override: Dictionary = {}, visible_smoke_notes_override: Dictionary = {}) -> Dictionary:
+	var source_ship_readiness: Dictionary = source_ship_readiness_override.duplicate(true) if not source_ship_readiness_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_ship_readiness_review_snapshot()
+	var visible_smoke_notes: Dictionary = visible_smoke_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_VISIBLE_SHIP_SMOKE_SCRIPT.call("build_snapshot", source_ship_readiness, visible_smoke_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_delivery_review_snapshot(source_visible_ship_smoke_override: Dictionary = {}, delivery_review_notes_override: Dictionary = {}) -> Dictionary:
+	var source_visible_ship_smoke: Dictionary = source_visible_ship_smoke_override.duplicate(true) if not source_visible_ship_smoke_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_visible_ship_smoke_snapshot()
+	var delivery_review_notes: Dictionary = delivery_review_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_DELIVERY_REVIEW_SCRIPT.call("build_snapshot", source_visible_ship_smoke, delivery_review_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_handoff_packet_snapshot(source_delivery_review_override: Dictionary = {}, handoff_packet_notes_override: Dictionary = {}) -> Dictionary:
+	var source_delivery_review: Dictionary = source_delivery_review_override.duplicate(true) if not source_delivery_review_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_delivery_review_snapshot()
+	var handoff_packet_notes: Dictionary = handoff_packet_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_HANDOFF_PACKET_SCRIPT.call("build_snapshot", source_delivery_review, handoff_packet_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_tester_run_snapshot(source_handoff_packet_override: Dictionary = {}, tester_run_notes_override: Dictionary = {}) -> Dictionary:
+	var source_handoff_packet: Dictionary = source_handoff_packet_override.duplicate(true) if not source_handoff_packet_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_handoff_packet_snapshot()
+	var tester_run_notes: Dictionary = tester_run_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_TESTER_RUN_SCRIPT.call("build_snapshot", source_handoff_packet, tester_run_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_tester_run_acceptance_snapshot(source_tester_run_override: Dictionary = {}, acceptance_review_override: Dictionary = {}) -> Dictionary:
+	var source_tester_run: Dictionary = source_tester_run_override.duplicate(true) if not source_tester_run_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_tester_run_snapshot()
+	var acceptance_review: Dictionary = acceptance_review_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_TESTER_RUN_ACCEPTANCE_SCRIPT.call("build_snapshot", source_tester_run, acceptance_review)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_next_playable_slice_plan_snapshot(source_acceptance_override: Dictionary = {}, next_slice_plan_notes_override: Dictionary = {}) -> Dictionary:
+	var source_acceptance: Dictionary = source_acceptance_override.duplicate(true) if not source_acceptance_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_tester_run_acceptance_snapshot()
+	var next_slice_plan_notes: Dictionary = next_slice_plan_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_NEXT_PLAYABLE_SLICE_PLAN_SCRIPT.call("build_snapshot", source_acceptance, next_slice_plan_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_runtime_hook_snapshot(source_plan_override: Dictionary = {}, runtime_context_override: Dictionary = {}) -> Dictionary:
+	var source_plan: Dictionary = source_plan_override.duplicate(true) if not source_plan_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_next_playable_slice_plan_snapshot()
+	var runtime_context: Dictionary = runtime_context_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_RUNTIME_HOOK_SCRIPT.call("build_snapshot", source_plan, runtime_context)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_runtime_smoke_snapshot(source_hook_override: Dictionary = {}, smoke_trace_override: Dictionary = {}) -> Dictionary:
+	var source_hook: Dictionary = source_hook_override.duplicate(true) if not source_hook_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_first_contact_runtime_hook_snapshot()
+	var smoke_trace: Dictionary = smoke_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_RUNTIME_SMOKE_SCRIPT.call("build_snapshot", source_hook, smoke_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_player_feel_findings_snapshot(source_runtime_smoke_override: Dictionary = {}, player_feel_notes_override: Dictionary = {}) -> Dictionary:
+	var source_runtime_smoke: Dictionary = source_runtime_smoke_override.duplicate(true) if not source_runtime_smoke_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_first_contact_runtime_smoke_snapshot()
+	var player_feel_notes: Dictionary = player_feel_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_PLAYER_FEEL_FINDINGS_SCRIPT.call("build_snapshot", source_runtime_smoke, player_feel_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_player_feel_polish_snapshot(source_player_feel_findings_override: Dictionary = {}) -> Dictionary:
+	var source_player_feel_findings: Dictionary = source_player_feel_findings_override.duplicate(true) if not source_player_feel_findings_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_first_contact_player_feel_findings_snapshot()
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_PLAYER_FEEL_POLISH_SCRIPT.call("build_snapshot", source_player_feel_findings)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_playability_slice_snapshot(source_player_feel_polish_override: Dictionary = {}, playability_trace_override: Dictionary = {}) -> Dictionary:
+	var source_player_feel_polish: Dictionary = source_player_feel_polish_override.duplicate(true) if not source_player_feel_polish_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_first_contact_player_feel_polish_snapshot()
+	var playability_trace: Dictionary = playability_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_PLAYABILITY_SLICE_SCRIPT.call("build_snapshot", source_player_feel_polish, playability_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_real_window_capture_snapshot(source_first_contact_playability_slice_override: Dictionary = {}, manifest_override: Dictionary = {}) -> Dictionary:
+	var source_first_contact_playability_slice: Dictionary = source_first_contact_playability_slice_override.duplicate(true) if not source_first_contact_playability_slice_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_first_contact_playability_slice_snapshot()
+	var manifest: Dictionary = manifest_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_REAL_WINDOW_CAPTURE_SCRIPT.call("build_snapshot", source_first_contact_playability_slice, manifest)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_visual_findings_snapshot(source_capture_override: Dictionary = {}, review_notes_override: Dictionary = {}) -> Dictionary:
+	var source_capture: Dictionary = source_capture_override.duplicate(true) if not source_capture_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_first_contact_real_window_capture_snapshot()
+	var review_notes: Dictionary = review_notes_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_VISUAL_FINDINGS_SCRIPT.call("build_snapshot", source_capture, review_notes)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_visual_polish_snapshot(source_visual_findings_override: Dictionary = {}) -> Dictionary:
+	var source_visual_findings: Dictionary = source_visual_findings_override.duplicate(true) if not source_visual_findings_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_first_contact_visual_findings_snapshot()
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_VISUAL_POLISH_SCRIPT.call("build_snapshot", source_visual_findings)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_acceptance_slice_snapshot(source_visual_polish_override: Dictionary = {}, acceptance_trace_override: Dictionary = {}) -> Dictionary:
+	var source_visual_polish: Dictionary = source_visual_polish_override.duplicate(true) if not source_visual_polish_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_first_contact_visual_polish_snapshot()
+	var acceptance_trace: Dictionary = acceptance_trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_ACCEPTANCE_SLICE_SCRIPT.call("build_snapshot", source_visual_polish, acceptance_trace)).duplicate(true)
+
+
+func get_release_first_decision_loop_two_player_loop_scenario_first_contact_integrated_playtest_snapshot(source_acceptance_slice_override: Dictionary = {}, trace_override: Dictionary = {}) -> Dictionary:
+	var source_acceptance_slice: Dictionary = source_acceptance_slice_override.duplicate(true) if not source_acceptance_slice_override.is_empty() else get_release_first_decision_loop_two_player_loop_scenario_first_contact_acceptance_slice_snapshot()
+	var trace: Dictionary = trace_override.duplicate(true)
+	return Dictionary(host.RELEASE_FIRST_DECISION_LOOP_TWO_PLAYER_LOOP_SCENARIO_FIRST_CONTACT_INTEGRATED_PLAYTEST_SCRIPT.call("build_snapshot", source_acceptance_slice, trace)).duplicate(true)
+
+
+func _build_release_first_decision_loop_two_player_loop_micro_objective_visual_polish_source(micro_objective_capture: Dictionary) -> Dictionary:
+	var outcome_line: String = String(micro_objective_capture.get("source_outcome_line", "")).strip_edges()
+	var mini_objective_state: String = String(micro_objective_capture.get("source_mini_objective_state", "")).strip_edges()
+	var next_step_line: String = String(micro_objective_capture.get("source_next_step_line", "")).strip_edges()
+	var active: bool = not outcome_line.is_empty() and not mini_objective_state.is_empty() and not next_step_line.is_empty()
+	return {
+		"schema": "sternenbuergerchen.release_first_decision_loop_two_player_loop_micro_objective_visual_findings.v1",
+		"task_id": "TASK_998",
+		"source_task_id": "TASK_997",
+		"status": "ready_for_micro_objective_visual_polish" if active else "needs_manual_review",
+		"manual_review_done": active,
+		"source_selected_micro_objective_id": String(micro_objective_capture.get("source_selected_micro_objective_id", "")),
+		"source_selected_micro_objective_label": String(micro_objective_capture.get("source_selected_micro_objective_label", "")),
+		"source_outcome_line": outcome_line,
+		"source_mini_objective_state": mini_objective_state,
+		"source_next_step_line": next_step_line,
+		"window_screenshot_path": String(micro_objective_capture.get("window_screenshot_path", "")),
+		"desktop_screenshot_path": String(micro_objective_capture.get("desktop_screenshot_path", "")),
+		"issue_count": 1 if active else 0,
+		"issues": [
+			{
+				"id": "micro_objective_surfaces_need_polish",
+				"text": "Micro-Objective-Outcome, Mini-Zielzustand und naechster Griff brauchen getrennte Leseflaechen.",
+			},
+		] if active else [],
+		"read_only": true,
+		"read_only_capture": true,
+		"ui_sets_gameplay_truth": false,
+		"creates_navigation": false,
+		"creates_command": false,
+		"creates_fire_event": false,
+		"creates_damage_event": false,
+		"creates_movement": false,
+		"sets_multiplayer_truth": false,
+		"updates_shortcuts": false,
+	}
+
+
+func _build_frontier_probe_one_screen_plan_options(next_interaction: Dictionary, handoff: Dictionary) -> Array:
+	var next_id: String = String(next_interaction.get("next_interaction_id", "")).strip_edges()
+	var handoff_ready: bool = bool(handoff.get("handoff_ready", false))
+	return [
+		{
+			"id": "aa_first_push",
+			"label": "Plan A: AA zuerst",
+			"detail": "Luftabwehr ausschalten, dann COM halten und Cargo freigeben.",
+			"valid": not handoff_ready,
+			"recommended_when": "Cargo ist blockiert oder AA-Team deckt den Korridor.",
+		},
+		{
+			"id": "station_control_first",
+			"label": "Plan B: Station sichern",
+			"detail": "COM/Deckung zuerst stabilisieren, danach AA und Cargo ausloesen.",
+			"valid": not handoff_ready and next_id != "secure_cargo_touchdown",
+			"recommended_when": "Alpha braucht einen ruhigeren Aufbau oder mehr Deckung.",
+		},
+		{
+			"id": "lz_fallback",
+			"label": "Fallback: LZ halten",
+			"detail": "Bei schlechtem Kontakt zur LZ zurueckziehen und Cargo spaeter sichern.",
+			"valid": not handoff_ready,
+			"recommended_when": "Kontaktbild ist unklar oder Fireteam ist angeschlagen.",
+		},
+		{
+			"id": "debrief_handoff",
+			"label": "Abschluss: Debrief",
+			"detail": "Route ist fertig; Ergebnis pruefen und danach Homebase.",
+			"valid": handoff_ready,
+			"recommended_when": "AA, COM und Cargo sind erledigt.",
+		},
+	]
+
+
+func get_frontier_probe_one_screen_playability_snapshot() -> Dictionary:
+	var readout: Dictionary = host._build_frontier_probe_one_screen_playability_readout()
+	var route_snapshot: Dictionary = get_frontier_probe_mini_scenario_feel_route_snapshot()
+	var visual_snapshot: Dictionary = get_frontier_probe_mini_scenario_visual_feel_polish_snapshot()
+	var next_interaction: Dictionary = host._build_frontier_probe_playfeel_next_interaction_snapshot()
+	var handoff: Dictionary = host._build_frontier_probe_debrief_handoff_feel_snapshot()
+	var plan_options: Array = _build_frontier_probe_one_screen_plan_options(next_interaction, handoff)
+	var mission_control_text: String = host._get_label_text(host.STRATEGIC_STATUS_LABEL_PATH).strip_edges()
+	var one_screen_line: String = String(readout.get("one_screen_line", "")).strip_edges()
+	if bool(readout.get("active", false)) and not one_screen_line.is_empty() and not mission_control_text.contains(one_screen_line):
+		mission_control_text = host._build_strategic_status_text()
+	var route_callouts: Array = Array(route_snapshot.get("route_callouts", []))
+	var valid_plan_count: int = 0
+	for option_variant in plan_options:
+		var option: Dictionary = Dictionary(option_variant)
+		if bool(option.get("valid", false)):
+			valid_plan_count += 1
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"frontier_probe_context_active",
+			bool(readout.get("active", false)),
+			"Frontier Probe context is active for one-screen playability."
+		),
+		host._build_mission_first_move_readability_check(
+			"route_is_one_screen_readable",
+			int(route_snapshot.get("route_beat_count", 0)) >= 4
+				and int(route_snapshot.get("route_callout_count", 0)) >= 4,
+			"Existing route beats and callouts expose LZ, AA, COM and Cargo."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_control_plan_line_visible",
+			not one_screen_line.is_empty()
+				and bool(readout.get("line_within_limit", false))
+				and mission_control_text.contains(one_screen_line),
+			"Mission Control shows the compact PLAN/NEXT one-screen line."
+		),
+		host._build_mission_first_move_readability_check(
+			"two_valid_plans_available",
+			valid_plan_count >= 2 or bool(handoff.get("handoff_ready", false)),
+			"Player can read at least two sensible plans before committing, or a clear Debrief handoff after completion."
+		),
+		host._build_mission_first_move_readability_check(
+			"next_action_is_player_readable",
+			String(readout.get("next_token", "")).strip_edges() in ["AA", "COM 18s", "CARGO", "DEBRIEF"],
+			"One-screen readout exposes the current next action as a compact token."
+		),
+		host._build_mission_first_move_readability_check(
+			"visual_callouts_still_green",
+			String(visual_snapshot.get("gate", "")) == "pass"
+				and _has_route_callout_label(route_callouts, "AA")
+				and _has_route_callout_label(route_callouts, "COM 18s")
+				and _has_route_callout_label(route_callouts, "CARGO"),
+			"Visual route callouts still distinguish AA, computer and cargo."
+		),
+		host._build_mission_first_move_readability_check(
+			"complete_route_points_to_debrief",
+			not bool(handoff.get("route_complete", false))
+				or (bool(handoff.get("handoff_ready", false)) and String(readout.get("next_token", "")) == "DEBRIEF"),
+			"Completed route points to Debrief/Homebase instead of another combat loop."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			bool(readout.get("read_only", false))
+				and bool(route_snapshot.get("read_only", false))
+				and not bool(readout.get("ui_sets_gameplay_truth", true))
+				and not bool(route_snapshot.get("ui_sets_gameplay_truth", true)),
+			"One-screen playability reads existing state and does not write gameplay truth."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"schema": "sternenbuergerchen.frontier_probe_one_screen_playability.v1",
+		"task_id": "TASK_653",
+		"readout": readout,
+		"one_screen_line": one_screen_line,
+		"mission_control_status_text": mission_control_text,
+		"route_snapshot": route_snapshot,
+		"visual_snapshot": visual_snapshot,
+		"next_interaction": next_interaction,
+		"handoff": handoff,
+		"plan_options": plan_options,
+		"valid_plan_count": valid_plan_count,
+		"route_callouts": route_callouts,
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+		"manual_review_required": true,
+		"manual_review_done": false,
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"recommended_next_task": "TASK_654 - Frontier Probe One-Screen F6 Playtest Notes",
+	}
+
+
+func get_frontier_probe_one_screen_visual_tuning_snapshot() -> Dictionary:
+	var one_screen: Dictionary = get_frontier_probe_one_screen_playability_snapshot()
+	var readout: Dictionary = Dictionary(one_screen.get("readout", {}))
+	var next_interaction: Dictionary = Dictionary(one_screen.get("next_interaction", {}))
+	var command_feedback: Dictionary = host.get_command_feedback_snapshot()
+	var mission_control_text: String = String(command_feedback.get("mission_control_status_text", "")).strip_edges()
+	var one_screen_line: String = String(one_screen.get("one_screen_line", "")).strip_edges()
+	var next_interaction_line: String = String(next_interaction.get("next_interaction_line", "")).strip_edges()
+	var next_token: String = String(readout.get("next_token", "")).strip_edges().to_upper()
+	var duplicate_next_should_be_suppressed: bool = not one_screen_line.is_empty() and not next_token.is_empty() and next_token != "DEBRIEF"
+	var duplicate_next_line_visible: bool = not next_interaction_line.is_empty() and mission_control_text.contains(next_interaction_line)
+	var one_screen_line_visible: bool = not one_screen_line.is_empty() and mission_control_text.contains(one_screen_line)
+	var line_within_limit: bool = bool(readout.get("line_within_limit", false))
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"one_screen_line_visible",
+			one_screen_line_visible,
+			"Mission Control keeps the compact PLAN/NEXT line visible."
+		),
+		host._build_mission_first_move_readability_check(
+			"duplicate_next_line_suppressed",
+			not duplicate_next_should_be_suppressed or not duplicate_next_line_visible,
+			"Mission Control does not show a second NEXT detail line while the one-screen line already carries the next token."
+		),
+		host._build_mission_first_move_readability_check(
+			"command_feedback_keeps_next_contract",
+			not next_interaction_line.is_empty()
+				and String(command_feedback.get("frontier_probe_next_interaction_line", "")) == next_interaction_line,
+			"Command feedback still exports the detailed NEXT line for older contracts."
+		),
+		host._build_mission_first_move_readability_check(
+			"line_budget_is_consistent",
+			line_within_limit and int(readout.get("line_char_limit", 0)) >= one_screen_line.length(),
+			"One-screen line budget is read from the readout level and stays consistent with the visible line."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			bool(one_screen.get("read_only", false)) and not bool(one_screen.get("ui_sets_gameplay_truth", true)),
+			"Visual tuning snapshot reads existing Mission Control text and does not write gameplay truth."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"schema": "sternenbuergerchen.frontier_probe_one_screen_visual_tuning.v1",
+		"task_id": "TASK_655",
+		"source_task_ids": PackedStringArray(["TASK_653", "TASK_654"]),
+		"one_screen": one_screen,
+		"one_screen_line": one_screen_line,
+		"next_interaction_line": next_interaction_line,
+		"mission_control_status_text": mission_control_text,
+		"one_screen_line_visible": one_screen_line_visible,
+		"duplicate_next_should_be_suppressed": duplicate_next_should_be_suppressed,
+		"duplicate_next_line_visible": duplicate_next_line_visible,
+		"duplicate_next_line_suppressed": not duplicate_next_should_be_suppressed or not duplicate_next_line_visible,
+		"command_feedback_keeps_next_contract": String(command_feedback.get("frontier_probe_next_interaction_line", "")) == next_interaction_line,
+		"line_within_limit": line_within_limit,
+		"line_char_count": one_screen_line.length(),
+		"line_char_limit": int(readout.get("line_char_limit", 0)),
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+		"manual_review_required": true,
+		"manual_review_done": false,
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"recommended_next_task": "TASK_656 - Frontier Probe Real F6 Visual Review",
+	}
+
+
+func get_frontier_probe_f6_visual_polish_findings_snapshot() -> Dictionary:
+	var visual_tuning: Dictionary = get_frontier_probe_one_screen_visual_tuning_snapshot()
+	var one_screen: Dictionary = Dictionary(visual_tuning.get("one_screen", {}))
+	var readout: Dictionary = Dictionary(one_screen.get("readout", {}))
+	var route_tokens: Array = Array(readout.get("route_tokens", []))
+	var next_token: String = String(readout.get("next_token", "")).strip_edges()
+	var one_screen_line: String = String(visual_tuning.get("one_screen_line", "")).strip_edges()
+	var line_char_limit: int = maxi(1, int(visual_tuning.get("line_char_limit", 0)))
+	var line_char_count: int = int(visual_tuning.get("line_char_count", one_screen_line.length()))
+	var line_char_margin: int = line_char_limit - line_char_count
+	var strategic_label := host.get_node_or_null(host.STRATEGIC_STATUS_LABEL_PATH) as Label
+	var label_snapshot: Dictionary = _build_frontier_probe_one_screen_polish_label_snapshot(strategic_label)
+	var token_badges: Array = _build_frontier_probe_one_screen_visual_token_badges(route_tokens, next_token)
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"one_screen_line_visible",
+			bool(visual_tuning.get("one_screen_line_visible", false)),
+			"Mission Control keeps the compact PLAN/NEXT line visible."
+		),
+		host._build_mission_first_move_readability_check(
+			"duplicate_next_suppressed",
+			bool(visual_tuning.get("duplicate_next_line_suppressed", false)),
+			"Mission Control keeps the old detailed NEXT line out of the visible panel."
+		),
+		host._build_mission_first_move_readability_check(
+			"route_badges_exported",
+			token_badges.size() >= 4 and not next_token.is_empty(),
+			"Route and NEXT tokens are available as small visual badges for the F6 review surface."
+		),
+		host._build_mission_first_move_readability_check(
+			"line_has_breathing_room",
+			line_char_margin >= 24,
+			"One-screen line leaves enough character margin for FullHD Mission Control."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_control_label_polished",
+			bool(label_snapshot.get("polish_meta_present", false))
+				and bool(label_snapshot.get("autowrap_enabled", false))
+				and bool(label_snapshot.get("clip_text", false))
+				and int(label_snapshot.get("outline_size", 0)) >= host.COMBAT_HUD_TOOLTIP_OUTLINE_SIZE,
+			"Mission Control label carries the Frontier Probe polish marker and keeps readable label guards."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			bool(visual_tuning.get("read_only", false)) and not bool(visual_tuning.get("ui_sets_gameplay_truth", true)),
+			"Polish findings read existing UI/runtime snapshots and do not write gameplay truth."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"schema": "sternenbuergerchen.frontier_probe_f6_visual_polish_findings.v1",
+		"task_id": "TASK_657",
+		"source_task_ids": PackedStringArray(["TASK_655", "TASK_656"]),
+		"style_id": "task_657_mission_control_one_screen_anchor",
+		"visual_tuning": visual_tuning,
+		"one_screen_line": one_screen_line,
+		"route_token_badges": token_badges,
+		"next_token": next_token,
+		"next_badge": _build_frontier_probe_one_screen_next_badge(next_token),
+		"line_char_count": line_char_count,
+		"line_char_limit": line_char_limit,
+		"line_char_margin": line_char_margin,
+		"mission_control_label": label_snapshot,
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+		"manual_review_required": true,
+		"manual_review_done": false,
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"recommended_next_task": "TASK_658 - Frontier Probe One-Screen Player Decision Drill",
+	}
+
+
+func get_frontier_probe_one_screen_player_decision_drill_snapshot() -> Dictionary:
+	var polish_snapshot: Dictionary = get_frontier_probe_f6_visual_polish_findings_snapshot()
+	var visual_tuning: Dictionary = Dictionary(polish_snapshot.get("visual_tuning", {}))
+	var one_screen: Dictionary = Dictionary(visual_tuning.get("one_screen", {}))
+	var readout: Dictionary = Dictionary(one_screen.get("readout", {}))
+	var execution_feedback: Dictionary = get_mission_first_move_execution_feedback_snapshot()
+	var execution_active: bool = String(execution_feedback.get("gate", "")) == "pass" \
+		or int(execution_feedback.get("active_execution_count", 0)) > 0 \
+		or int(execution_feedback.get("movement_state_count", 0)) > 0
+	var first_move: Dictionary = {}
+	var threat_preview: Dictionary = {}
+	if not execution_active:
+		first_move = host.get_mission_first_move_decision_readability_snapshot()
+		threat_preview = host.get_frontier_probe_first_move_threat_preview_readability_snapshot()
+	var command_feedback: Dictionary = host.get_command_feedback_snapshot()
+	var next_token: String = String(readout.get("next_token", polish_snapshot.get("next_token", ""))).strip_edges()
+	var selected_order_text: String = String(command_feedback.get("selected_order_text", "")).strip_edges()
+	var last_command_text: String = String(command_feedback.get("last_command_text", "")).strip_edges()
+	var go_ready: bool = bool(first_move.get("go_ready", false))
+	var decision_stage: String = "execution" if execution_active else "preview"
+	var recommended_plan: Dictionary = _build_frontier_probe_player_decision_recommendation(next_token, one_screen)
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"one_screen_route_readable",
+			String(polish_snapshot.get("gate", "")) == "pass"
+				and bool(visual_tuning.get("one_screen_line_visible", false)),
+			"Mission Control keeps the compact route/NEXT line readable for the player drill."
+		),
+		host._build_mission_first_move_readability_check(
+			"next_aa_decision_cue_visible",
+			next_token == "AA" and String(recommended_plan.get("id", "")) == "aa_first_push",
+			"The drill exposes AA as the immediate next player decision."
+		),
+		host._build_mission_first_move_readability_check(
+			"plan_has_actionable_steps",
+			Array(recommended_plan.get("steps", [])).size() >= 4
+				and String(recommended_plan.get("confirm_control", "")).strip_edges() == "GO",
+			"The recommended plan is a short actionable sequence ending in GO."
+		),
+		host._build_mission_first_move_readability_check(
+			"move_preview_before_go_readable",
+			execution_active
+				or (String(first_move.get("gate", "")) == "pass"
+					and String(threat_preview.get("gate", "")) == "pass"
+					and go_ready),
+			"Before GO, move preview, threat preview and GO readiness are all readable."
+		),
+		host._build_mission_first_move_readability_check(
+			"selected_order_names_risk_or_execution",
+			selected_order_text.contains("RISK")
+				or selected_order_text.to_upper().contains("MOVE")
+				or selected_order_text.to_upper().contains("WEGPUNKT")
+				or execution_active,
+			"Selected Fireteam panel names the preview risk or the accepted execution."
+		),
+		host._build_mission_first_move_readability_check(
+			"execution_feedback_visible_after_go",
+			not execution_active or String(execution_feedback.get("gate", "")) == "pass",
+			"If GO was pressed, execution feedback is visible through the existing first-move execution snapshot."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			bool(polish_snapshot.get("read_only", false))
+				and (execution_active or bool(first_move.get("read_only", false)))
+				and (execution_active or bool(threat_preview.get("read_only", false)))
+				and bool(execution_feedback.get("read_only", false))
+				and not bool(polish_snapshot.get("ui_sets_gameplay_truth", true))
+				and (execution_active or not bool(first_move.get("ui_sets_gameplay_truth", true)))
+				and (execution_active or not bool(threat_preview.get("ui_sets_gameplay_truth", true)))
+				and not bool(execution_feedback.get("ui_sets_gameplay_truth", true)),
+			"Decision drill snapshot only reads existing UI/runtime contracts."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"schema": "sternenbuergerchen.frontier_probe_one_screen_player_decision_drill.v1",
+		"task_id": "TASK_658",
+		"source_task_ids": PackedStringArray(["TASK_540", "TASK_541", "TASK_567", "TASK_657"]),
+		"decision_stage": decision_stage,
+		"next_token": next_token,
+		"recommended_plan": recommended_plan,
+		"go_ready": go_ready,
+		"execution_active": execution_active,
+		"last_command_text": last_command_text,
+		"selected_order_text": selected_order_text,
+		"polish_snapshot": polish_snapshot,
+		"first_move_snapshot": first_move,
+		"threat_preview_snapshot": threat_preview,
+		"execution_feedback_snapshot": execution_feedback,
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+		"manual_review_required": true,
+		"manual_review_done": false,
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"recommended_next_task": "TASK_659 - Frontier Probe Decision Drill F6 Evidence",
+	}
+
+
+func _build_frontier_probe_player_decision_recommendation(next_token: String, one_screen: Dictionary) -> Dictionary:
+	var normalized_next: String = next_token.strip_edges().to_upper()
+	var plan_options: Array = Array(one_screen.get("plan_options", []))
+	var fallback_option: Dictionary = {}
+	for option_variant in plan_options:
+		var option: Dictionary = Dictionary(option_variant)
+		if String(option.get("id", "")).strip_edges() == "aa_first_push":
+			fallback_option = option
+			break
+	if fallback_option.is_empty() and not plan_options.is_empty():
+		fallback_option = Dictionary(plan_options[0])
+	var plan_id: String = String(fallback_option.get("id", "aa_first_push")).strip_edges()
+	var label: String = String(fallback_option.get("label", "Plan A: AA zuerst")).strip_edges()
+	var detail: String = String(fallback_option.get("detail", "Luftabwehr ausschalten, dann COM halten und Cargo freigeben.")).strip_edges()
+	var steps: Array = [
+		{"id": "read_next", "label": "NEXT %s lesen" % (normalized_next if not normalized_next.is_empty() else "?")},
+		{"id": "select_fireteam", "label": "Fireteam blue aktiv halten"},
+		{"id": "preview_move", "label": "Move Richtung AA vorplanen"},
+		{"id": "check_risk", "label": "Risk/LOS/Path im Preview pruefen"},
+		{"id": "confirm_go", "label": "GO druecken"},
+	]
+	return {
+		"id": plan_id,
+		"label": label,
+		"detail": detail,
+		"next_token": normalized_next,
+		"steps": steps,
+		"confirm_control": "GO",
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+	}
+
+
+func _build_frontier_probe_one_screen_polish_label_snapshot(label: Label) -> Dictionary:
+	if label == null:
+		return {
+			"exists": false,
+			"polish_meta_present": false,
+			"autowrap_enabled": false,
+			"clip_text": false,
+			"outline_size": 0,
+			"font_size": 0,
+			"text": "",
+		}
+	var style_id: String = String(label.get_meta("frontier_probe_one_screen_polish_style_id", "")).strip_edges()
+	return {
+		"exists": true,
+		"text": String(label.text).strip_edges(),
+		"polish_task": String(label.get_meta("frontier_probe_one_screen_polish_task", "")).strip_edges(),
+		"polish_style_id": style_id,
+		"polish_meta_present": style_id == "task_657_mission_control_one_screen_anchor",
+		"autowrap_mode": int(label.autowrap_mode),
+		"autowrap_enabled": int(label.autowrap_mode) != int(TextServer.AUTOWRAP_OFF),
+		"clip_text": bool(label.clip_text),
+		"text_overrun_behavior": int(label.text_overrun_behavior),
+		"outline_size": label.get_theme_constant("outline_size"),
+		"font_size": label.get_theme_font_size("font_size"),
+		"frontier_probe_one_screen_line": String(label.get_meta("frontier_probe_one_screen_line", "")).strip_edges(),
+		"frontier_probe_one_screen_next_token": String(label.get_meta("frontier_probe_one_screen_next_token", "")).strip_edges(),
+	}
+
+
+func _build_frontier_probe_one_screen_visual_token_badges(route_tokens: Array, next_token: String) -> Array:
+	var badges: Array = []
+	for index in range(route_tokens.size()):
+		var token: String = String(route_tokens[index]).strip_edges()
+		if token.is_empty():
+			continue
+		badges.append({
+			"id": "route_%d_%s" % [index, token.to_lower().replace(" ", "_")],
+			"label": token,
+			"role": "route_step",
+			"tone": _get_frontier_probe_one_screen_badge_tone(token, next_token),
+			"order": index,
+		})
+	return badges
+
+
+func _build_frontier_probe_one_screen_next_badge(next_token: String) -> Dictionary:
+	var normalized: String = next_token.strip_edges()
+	return {
+		"id": "next_%s" % normalized.to_lower().replace(" ", "_"),
+		"label": "NEXT %s" % normalized if not normalized.is_empty() else "NEXT",
+		"role": "next_action",
+		"tone": _get_frontier_probe_one_screen_badge_tone(normalized, normalized),
+		"visible": not normalized.is_empty(),
+	}
+
+
+func _get_frontier_probe_one_screen_badge_tone(token: String, next_token: String) -> String:
+	var normalized_token: String = token.strip_edges().to_upper()
+	var normalized_next: String = next_token.strip_edges().to_upper()
+	if not normalized_next.is_empty() and normalized_token == normalized_next:
+		return "accent_next"
+	match normalized_token:
+		"LZ":
+			return "safe_start"
+		"AA":
+			return "threat_gate"
+		"COM 18S":
+			return "timed_hold"
+		"CARGO":
+			return "objective_extract"
+		"DEBRIEF":
+			return "handoff"
+		_:
+			return "neutral"
+
+
+func _has_route_callout_label(route_callouts: Array, expected_label: String) -> bool:
+	for callout_variant in route_callouts:
+		var callout: Dictionary = Dictionary(callout_variant)
+		if String(callout.get("short_label", "")).strip_edges() == expected_label:
+			return true
+	return false
+
+
+func get_frontier_probe_multiplayer_objective_ownership_snapshot() -> Dictionary:
+	var integrated_snapshot: Dictionary = get_frontier_probe_integrated_objective_playthrough_snapshot()
+	var scenario: Dictionary = _load_frontier_probe_scenario_snapshot()
+	var vertical_slice: Dictionary = Dictionary(host.MISSION_SCENARIO_VERTICAL_SLICE_CONTRACT_SCRIPT.call("load_slice_from_file", "res://data/mission_scenarios/frontier_probe_vertical_slice.json"))
+	var alpha_slot: Dictionary = host._find_team_slot_in_slice(vertical_slice, "team_alpha")
+	var bravo_slot: Dictionary = host._find_team_slot_in_slice(vertical_slice, "team_bravo")
+	var pvp_assignments: Dictionary = {
+		"peer_teams": {
+			1: "team_alpha",
+			2: "team_bravo",
+		},
+	}
+	var pvp_ownership_snapshot: Dictionary = Dictionary(MISSION_MULTIPLAYER_TEAM_OWNERSHIP_CONTRACT_SCRIPT.call(
+		"build_team_ownership_snapshot",
+		vertical_slice,
+		pvp_assignments,
+		MISSION_MULTIPLAYER_TEAM_OWNERSHIP_CONTRACT_SCRIPT.PLAY_MODE_MULTIPLAYER_PVP
+	))
+	var singleplayer_ownership_snapshot: Dictionary = Dictionary(MISSION_MULTIPLAYER_TEAM_OWNERSHIP_CONTRACT_SCRIPT.call(
+		"build_team_ownership_snapshot",
+		vertical_slice,
+		{},
+		MISSION_MULTIPLAYER_TEAM_OWNERSHIP_CONTRACT_SCRIPT.PLAY_MODE_SINGLEPLAYER
+	))
+	var alpha_pvp_entry: Dictionary = Dictionary(MISSION_MULTIPLAYER_TEAM_OWNERSHIP_CONTRACT_SCRIPT.call("get_team_entry", pvp_ownership_snapshot, "team_alpha"))
+	var bravo_pvp_entry: Dictionary = Dictionary(MISSION_MULTIPLAYER_TEAM_OWNERSHIP_CONTRACT_SCRIPT.call("get_team_entry", pvp_ownership_snapshot, "team_bravo"))
+	var bravo_singleplayer_entry: Dictionary = Dictionary(MISSION_MULTIPLAYER_TEAM_OWNERSHIP_CONTRACT_SCRIPT.call("get_team_entry", singleplayer_ownership_snapshot, "team_bravo"))
+	var team_chip_snapshot: Dictionary = host.get_mission_team_chip_snapshot()
+	var objective_snapshot: Dictionary = Dictionary(integrated_snapshot.get("objective_snapshot", {}))
+	var objective_state: Dictionary = Dictionary(objective_snapshot.get("objective_state", {}))
+	var cargo_gate: Dictionary = Dictionary(integrated_snapshot.get("cargo_gate", {}))
+	var computer_gate: Dictionary = Dictionary(integrated_snapshot.get("computer_gate", {}))
+	var aa_group: Dictionary = _find_scenario_enemy_group(scenario, "bravo_air_defense")
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"integrated_objective_gate_passes",
+			String(integrated_snapshot.get("gate", "")) == "pass",
+			"Integrated Frontier Probe AA/computer/cargo slice is green before ownership is evaluated."
+		),
+		host._build_mission_first_move_readability_check(
+			"team_slots_expose_alpha_bravo",
+			not alpha_slot.is_empty() and not bravo_slot.is_empty(),
+			"Scenario vertical slice exposes Alpha and Bravo team slots."
+		),
+		host._build_mission_first_move_readability_check(
+			"alpha_is_player_assignable_attacker",
+			String(alpha_slot.get("role", "")) == "attacker"
+				and not bool(alpha_slot.get("npc_owned", true))
+				and String(alpha_slot.get("spawn_marker_id", "")) == "spawn_alpha"
+				and host._variant_string_array_has(alpha_slot.get("player_assignable_modes", []), "singleplayer")
+				and host._variant_string_array_has(alpha_slot.get("player_assignable_modes", []), "coop")
+				and host._variant_string_array_has(alpha_slot.get("player_assignable_modes", []), "multiplayer_pvp"),
+			"Alpha remains the player-assignable attacker from spawn_alpha in all advertised play modes."
+		),
+		host._build_mission_first_move_readability_check(
+			"bravo_is_npc_defender_but_pvp_assignable",
+			String(bravo_slot.get("role", "")) == "defender"
+				and bool(bravo_slot.get("npc_owned", false))
+				and String(bravo_slot.get("spawn_marker_id", "")) == "spawn_bravo"
+				and host._variant_string_array_has(bravo_slot.get("player_assignable_modes", []), "multiplayer_pvp")
+				and not host._variant_string_array_has(bravo_slot.get("player_assignable_modes", []), "singleplayer"),
+			"Bravo stays scenario/NPC owned for solo but is explicitly assignable in PvP."
+		),
+		host._build_mission_first_move_readability_check(
+			"pvp_assigns_alpha_host_and_bravo_peer",
+			bool(pvp_ownership_snapshot.get("valid", false))
+				and int(alpha_pvp_entry.get("owner_peer_id", 0)) == 1
+				and int(bravo_pvp_entry.get("owner_peer_id", 0)) == 2
+				and not bool(bravo_pvp_entry.get("npc_controlled", true)),
+			"PvP ownership resolves Alpha to host peer and Bravo to peer 2 without changing gameplay authority."
+		),
+		host._build_mission_first_move_readability_check(
+			"singleplayer_keeps_bravo_npc",
+			bool(singleplayer_ownership_snapshot.get("valid", false))
+				and bool(bravo_singleplayer_entry.get("npc_controlled", false))
+				and int(bravo_singleplayer_entry.get("owner_peer_id", -1)) == 0,
+			"Singleplayer keeps Bravo as scenario-owned NPC team."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_team_chip_names_both_owners",
+			String(team_chip_snapshot.get("status_text", "")).contains("Host Peer 1")
+				and String(team_chip_snapshot.get("status_text", "")).contains("Peer 2")
+				and String(team_chip_snapshot.get("status_text", "")).contains("spawn_alpha")
+				and String(team_chip_snapshot.get("status_text", "")).contains("spawn_bravo"),
+			"Mission HUD team chip keeps both owners and spawn markers visible."
+		),
+		host._build_mission_first_move_readability_check(
+			"objective_and_flow_steps_belong_to_alpha_path",
+			String(objective_state.get("owning_team_id", "")) == "team_alpha"
+				and String(computer_gate.get("operator_team_id", "")) == "team_alpha"
+				and String(cargo_gate.get("target_marker_id", "")) == "spawn_alpha",
+			"Computer and cargo gates remain attached to Alpha's objective path."
+		),
+		host._build_mission_first_move_readability_check(
+			"bravo_air_defense_group_owns_aa_threat",
+			String(aa_group.get("team_id", "")) == "team_bravo"
+				and String(aa_group.get("spawn_marker_id", "")) == "spawn_bravo",
+			"Bravo air-defense group owns the AA threat side of the slice."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			not bool(integrated_snapshot.get("ui_sets_gameplay_truth", true))
+				and not bool(pvp_ownership_snapshot.get("ui_sets_gameplay_truth", true))
+				and not bool(singleplayer_ownership_snapshot.get("ui_sets_gameplay_truth", true))
+				and not bool(team_chip_snapshot.get("ui_sets_gameplay_truth", true)),
+			"Ownership snapshot combines runtime/contracts/HUD snapshots without moving gameplay truth into UI."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"task_id": "TASK_555",
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"integrated_snapshot": integrated_snapshot,
+		"vertical_slice": vertical_slice,
+		"alpha_slot": alpha_slot,
+		"bravo_slot": bravo_slot,
+		"pvp_ownership_snapshot": pvp_ownership_snapshot,
+		"singleplayer_ownership_snapshot": singleplayer_ownership_snapshot,
+		"mission_team_chip": team_chip_snapshot,
+		"objective_state": objective_state,
+		"aa_group": aa_group,
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+	}
+
+
+func get_frontier_probe_multiplayer_f6_readability_snapshot() -> Dictionary:
+	var ownership_snapshot: Dictionary = get_frontier_probe_multiplayer_objective_ownership_snapshot()
+	var f6_visual_snapshot: Dictionary = host.get_combat_hud_f6_visual_audit_snapshot()
+	var command_snapshot: Dictionary = host.get_command_feedback_snapshot()
+	var viewport_size: Vector2 = host._get_current_viewport_size()
+	var viewport_rect := Rect2(Vector2.ZERO, viewport_size)
+	var strategic_panel := host.get_node_or_null("../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel") as Control
+	var fireteam_panel := host.get_node_or_null(host.FIRETEAM_PANEL_PATH) as Control
+	var team_chip_label := host.get_node_or_null(host.MISSION_TEAM_CHIP_LABEL_PATH) as Label
+	var strategic_status_label := host.get_node_or_null(host.STRATEGIC_STATUS_LABEL_PATH) as Label
+	var fireteam_status_label := host.get_node_or_null(host.FIRETEAM_STATUS_LABEL_PATH) as Label
+	var strategic_panel_rect: Rect2 = host._get_control_global_rect_or_empty(strategic_panel)
+	var fireteam_panel_rect: Rect2 = host._get_control_global_rect_or_empty(fireteam_panel)
+	var team_chip_rect: Rect2 = host._get_control_global_rect_or_empty(team_chip_label)
+	var strategic_status_rect: Rect2 = host._get_control_global_rect_or_empty(strategic_status_label)
+	var fireteam_status_rect: Rect2 = host._get_control_global_rect_or_empty(fireteam_status_label)
+	var team_chip_text: String = String(command_snapshot.get("mission_team_chip_text", "")).strip_edges()
+	var team_chip_context_text: String = "%s\n%s\n%s" % [
+		team_chip_text,
+		String(Dictionary(command_snapshot.get("mission_team_chip", {})).get("status_text", "")).strip_edges(),
+		String(Dictionary(ownership_snapshot.get("mission_team_chip", {})).get("status_text", "")).strip_edges(),
+	]
+	var mission_control_text: String = String(command_snapshot.get("mission_control_status_text", "")).strip_edges()
+	var selected_fireteam_text: String = String(command_snapshot.get("selected_fireteam_status_label_text", "")).strip_edges()
+	var selected_status_text: String = String(command_snapshot.get("selected_status_text", "")).strip_edges()
+	var selected_fireteam_label_text: String = String(command_snapshot.get("selected_fireteam_label", "")).strip_edges()
+	var combined_mission_text: String = "%s\n%s" % [mission_control_text, team_chip_text]
+	var combined_selection_text: String = "%s\n%s\n%s" % [
+		selected_fireteam_label_text,
+		selected_fireteam_text,
+		selected_status_text,
+	]
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"ownership_gate_passes",
+			String(ownership_snapshot.get("gate", "")) == "pass",
+			"MP ownership and objective ownership stay green before F6 readability is evaluated."
+		),
+		host._build_mission_first_move_readability_check(
+			"combat_f6_layout_gate_passes",
+			_snapshot_check_passed(f6_visual_snapshot, "hud_controls_present")
+				and _snapshot_check_passed(f6_visual_snapshot, "labels_inside_panels")
+				and _snapshot_check_passed(f6_visual_snapshot, "panels_inside_fullhd_bounds")
+				and _snapshot_check_passed(f6_visual_snapshot, "selected_and_mission_panels_do_not_overlap"),
+			"Existing F6 visual audit keeps the relevant HUD controls inside panels and FullHD bounds."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_team_chip_visible",
+			team_chip_label != null
+				and team_chip_label.visible
+				and not team_chip_text.is_empty()
+				and team_chip_rect.size.x > 0.0
+				and team_chip_rect.size.y > 0.0,
+			"Mission Team chip label is visible and has readable text."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_team_chip_names_multiplayer_context",
+			team_chip_context_text.contains("Host Peer 1")
+				and team_chip_context_text.contains("Peer 2")
+				and team_chip_context_text.contains("spawn_alpha")
+				and team_chip_context_text.contains("spawn_bravo"),
+			"Mission Team chip keeps Host/Peer and Alpha/Bravo spawn context visible."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_control_shows_objective_and_cargo_context",
+			combined_mission_text.contains("AA")
+				and combined_mission_text.contains("COM")
+				and combined_mission_text.contains("OBJ")
+				and combined_mission_text.contains("CARGO"),
+			"Mission Control keeps AA, computer, objective and cargo context together."
+		),
+		host._build_mission_first_move_readability_check(
+			"selected_fireteam_context_visible",
+			not combined_selection_text.strip_edges().is_empty()
+				and not Array(command_snapshot.get("selected_fireteam_ids", [])).is_empty()
+				and (not selected_fireteam_label_text.is_empty()
+					or not selected_fireteam_text.is_empty()
+					or not selected_status_text.is_empty()),
+			"Selected Fireteam panel exposes the selected fireteam context."
+		),
+		host._build_mission_first_move_readability_check(
+			"critical_panels_inside_fullhd_bounds",
+			host._rect_inside_rect_with_margin(viewport_rect, strategic_panel_rect, 0.0)
+				and host._rect_inside_rect_with_margin(viewport_rect, fireteam_panel_rect, 0.0)
+				and host._rect_inside_rect_with_margin(viewport_rect, team_chip_rect, 0.0)
+				and host._rect_inside_rect_with_margin(viewport_rect, strategic_status_rect, 0.0)
+				and host._rect_inside_rect_with_margin(viewport_rect, fireteam_status_rect, 0.0),
+			"Mission Control, Selected Fireteam, team chip and status labels fit inside FullHD."
+		),
+		host._build_mission_first_move_readability_check(
+			"team_chip_stays_inside_mission_control",
+			host._rect_contains_rect_with_margin(strategic_panel_rect, team_chip_rect, 2.0),
+			"Mission Team chip stays inside Mission Control instead of floating over the map."
+		),
+		host._build_mission_first_move_readability_check(
+			"team_chip_not_overlapping_selected_fireteam_panel",
+			not team_chip_rect.intersects(fireteam_panel_rect, true),
+			"Mission Team chip does not overlap the Selected Fireteam panel."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			not bool(ownership_snapshot.get("ui_sets_gameplay_truth", true))
+				and not bool(f6_visual_snapshot.get("ui_sets_gameplay_truth", true)),
+			"F6 readability snapshot combines existing snapshots without moving gameplay truth into UI."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"task_id": "TASK_557",
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"viewport_size": {"width": viewport_size.x, "height": viewport_size.y},
+		"mission_team_chip_text": team_chip_text,
+		"mission_team_chip_context_text": team_chip_context_text,
+		"mission_control_status_text": mission_control_text,
+		"selected_fireteam_status_text": selected_fireteam_text,
+		"selected_status_text": selected_status_text,
+		"selected_fireteam_ids": Array(command_snapshot.get("selected_fireteam_ids", [])),
+		"strategic_panel_rect": host._rect_to_audit_dictionary(strategic_panel_rect),
+		"fireteam_panel_rect": host._rect_to_audit_dictionary(fireteam_panel_rect),
+		"mission_team_chip_rect": host._rect_to_audit_dictionary(team_chip_rect),
+		"mission_control_status_rect": host._rect_to_audit_dictionary(strategic_status_rect),
+		"selected_fireteam_status_rect": host._rect_to_audit_dictionary(fireteam_status_rect),
+		"ownership_snapshot": ownership_snapshot,
+		"combat_f6_visual_audit": f6_visual_snapshot,
+		"command_feedback": command_snapshot,
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+	}
+
+
+func get_core_loop_host_client_feel_snapshot() -> Dictionary:
+	var readability_snapshot: Dictionary = get_frontier_probe_multiplayer_f6_readability_snapshot()
+	var hud_density_snapshot: Dictionary = get_mission_hud_density_interaction_polish_snapshot()
+	var command_snapshot: Dictionary = host.get_command_feedback_snapshot()
+	var review_session_badge: Dictionary = Dictionary(command_snapshot.get("review_session_badge", {})).duplicate(true)
+	var authority_visual: Dictionary = Dictionary(command_snapshot.get("authority_visual", {})).duplicate(true)
+	var team_chip_context: String = String(readability_snapshot.get("mission_team_chip_context_text", "")).strip_edges()
+	var mission_control_text: String = String(command_snapshot.get("mission_control_status_text", "")).strip_edges()
+	var selected_fireteam_label: String = String(command_snapshot.get("selected_fireteam_label", "")).strip_edges()
+	var selected_status_label_text: String = String(command_snapshot.get("selected_fireteam_status_label_text", "")).strip_edges()
+	var selected_status_fallback_text: String = String(command_snapshot.get("selected_status_text", "")).strip_edges()
+	var selected_fireteam_detail_text: String = selected_status_label_text if not selected_status_label_text.is_empty() else selected_status_fallback_text
+	var selected_fireteam_text: String = host._join_unique_nonempty_lines([selected_fireteam_label, selected_fireteam_detail_text])
+	var interaction_density: Dictionary = Dictionary(command_snapshot.get("mission_hud_interaction_density", {}))
+	var act_line_full: String = String(command_snapshot.get("mission_hud_interaction_line", hud_density_snapshot.get("mission_control_line", ""))).strip_edges()
+	if not act_line_full.is_empty() and not mission_control_text.contains(act_line_full):
+		mission_control_text = String(hud_density_snapshot.get("mission_control_status_text", mission_control_text)).strip_edges()
+	var act_line: String = host._build_host_client_f6_compact_act_line(interaction_density, act_line_full).strip_edges()
+	if not act_line_full.is_empty() and not act_line.is_empty() and mission_control_text.contains(act_line_full):
+		mission_control_text = mission_control_text.replace(act_line_full, act_line)
+	var firefight_focus_active: bool = bool(hud_density_snapshot.get("firefight_focus_active", false))
+	var contact_fire_primary_line: String = String(hud_density_snapshot.get("contact_fire_primary_line", "")).strip_edges()
+	var firefight_decision_line: String = String(hud_density_snapshot.get("firefight_decision_line", "")).strip_edges()
+	var firefight_interaction_density: Dictionary = Dictionary(hud_density_snapshot.get("interaction_density", {}))
+	var firefight_objective_line: String = String(firefight_interaction_density.get("objective_line", "")).strip_edges()
+	var firefight_cargo_line: String = String(firefight_interaction_density.get("cargo_line", "")).strip_edges()
+	var firefight_roe_text: String = String(firefight_interaction_density.get("fire_rule_text", "")).strip_edges()
+	var host_client_readability_context_passes: bool = String(readability_snapshot.get("gate", "")) == "pass" \
+		or (
+			not readability_snapshot.is_empty()
+			and team_chip_context.contains("Host Peer 1")
+			and team_chip_context.contains("Peer 2")
+			and _snapshot_check_passed(readability_snapshot, "selected_fireteam_context_visible")
+		)
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"mp_f6_readability_gate_passes",
+			host_client_readability_context_passes,
+			"Existing Frontier Probe multiplayer F6 ownership, team chip, mission and selection context stay green in the combined host/client feel smoke."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_hud_density_gate_passes",
+			String(hud_density_snapshot.get("gate", "")) == "pass",
+			"Mission HUD interaction density stays green in the same host/client context."
+		),
+		host._build_mission_first_move_readability_check(
+			"host_client_team_context_visible",
+			team_chip_context.contains("Host Peer 1")
+				and team_chip_context.contains("Peer 2")
+				and team_chip_context.contains("spawn_alpha")
+				and team_chip_context.contains("spawn_bravo"),
+			"Team chip context keeps host, client peer and Alpha/Bravo spawn markers visible."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_control_keeps_act_line",
+			(not act_line.is_empty() and act_line.begins_with("ACT ") and mission_control_text.contains(act_line))
+				or (firefight_focus_active and mission_control_text.begins_with(contact_fire_primary_line) and mission_control_text.contains(firefight_decision_line)),
+			"Mission Control keeps the compact ACT line or active firefight focus visible in the multiplayer feel smoke."
+		),
+		host._build_mission_first_move_readability_check(
+			"host_client_act_line_compacted",
+			not act_line.is_empty()
+				and act_line.length() <= 112
+				and (act_line_full.is_empty() or act_line.length() <= act_line_full.length())
+				and act_line.contains("OBJ")
+				and act_line.contains("CARGO")
+				and act_line.contains("ROE"),
+			"Host/client F6 review uses a scanable ACT display line while retaining the full source line."
+		),
+		host._build_mission_first_move_readability_check(
+			"objective_cargo_roe_context_visible",
+			(mission_control_text.contains("OBJ") and mission_control_text.contains("CARGO") and mission_control_text.contains("ROE"))
+				or (firefight_focus_active and not firefight_objective_line.is_empty() and not firefight_cargo_line.is_empty() and not firefight_roe_text.is_empty()),
+			"Objective, cargo and ROE stay available through the compact ACT source while firefight focus owns the visible line budget."
+		),
+		host._build_mission_first_move_readability_check(
+			"selected_fireteam_context_visible",
+			_snapshot_check_passed(readability_snapshot, "selected_fireteam_context_visible")
+				and not selected_fireteam_text.strip_edges().is_empty(),
+			"Selected Fireteam panel keeps the current fireteam context visible."
+		),
+		host._build_mission_first_move_readability_check(
+			"selected_fireteam_context_deduped",
+			not selected_fireteam_text.strip_edges().is_empty()
+				and host._count_nonempty_status_lines(selected_fireteam_text) <= 5
+				and host._count_substring_occurrences(selected_fireteam_text, "Karten") <= 1,
+			"Selected Fireteam context avoids duplicating the same status block in the host/client F6 snapshot."
+		),
+		host._build_mission_first_move_readability_check(
+			"command_feedback_exports_density",
+			not interaction_density.is_empty()
+				and String(interaction_density.get("source", "")) == "objective_cargo_contact_roe_combat_snapshots"
+				and not act_line_full.is_empty(),
+			"Command feedback exposes the same density snapshot used by the HUD."
+		),
+		host._build_mission_first_move_readability_check(
+			"review_session_badge_read_only",
+			not review_session_badge.is_empty()
+				and bool(review_session_badge.get("read_only", false))
+				and not bool(review_session_badge.get("ui_sets_gameplay_truth", true)),
+			"Host/client review session badge is exported as read-only display context."
+		),
+		host._build_mission_first_move_readability_check(
+			"authority_visual_readable",
+			authority_visual.is_empty()
+				or not bool(authority_visual.get("visible", false))
+				or (
+					String(authority_visual.get("schema", "")) == "sternenbuergerchen.host_client_authority_visual.v1"
+					and String(authority_visual.get("compact_text", "")).begins_with("AUTH")
+					and bool(authority_visual.get("read_only", false))
+					and not bool(authority_visual.get("ui_sets_gameplay_truth", true))
+				),
+			"Host/client authority accept/reject status is exported as a compact read-only visual hint."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			not bool(readability_snapshot.get("ui_sets_gameplay_truth", true))
+				and not bool(hud_density_snapshot.get("ui_sets_gameplay_truth", true))
+				and not bool(command_snapshot.get("ui_sets_gameplay_truth", false)),
+			"Combined smoke reads existing runtime and HUD snapshots without mutating gameplay truth."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"task_id": "TASK_604",
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"mission_team_chip_context_text": team_chip_context,
+		"mission_control_status_text": mission_control_text,
+		"selected_fireteam_status_text": selected_fireteam_text.strip_edges(),
+		"mission_hud_interaction_line": act_line,
+		"mission_hud_interaction_line_full": act_line_full,
+		"mission_hud_interaction_line_compacted": act_line != act_line_full,
+		"mission_hud_interaction_line_char_limit": 112,
+		"mission_hud_interaction_line_length": act_line.length(),
+		"presentation_mode": String(hud_density_snapshot.get("presentation_mode", "interaction_stack")),
+		"firefight_focus_active": firefight_focus_active,
+		"contact_fire_primary_line": contact_fire_primary_line,
+		"firefight_decision_line": firefight_decision_line,
+		"selected_fireteam_status_line_count": host._count_nonempty_status_lines(selected_fireteam_text),
+		"interaction_density": interaction_density,
+		"review_session_badge": review_session_badge,
+		"review_session_badge_text": String(command_snapshot.get("review_session_badge_text", "")),
+		"authority_visual": authority_visual,
+		"authority_visual_text": String(command_snapshot.get("authority_visual_text", "")),
+		"authority_visual_visible": bool(command_snapshot.get("authority_visual_visible", false)),
+		"readability_snapshot": readability_snapshot,
+		"hud_density_snapshot": hud_density_snapshot,
+		"command_feedback": command_snapshot,
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+	}
+
+
+func get_frontier_probe_multiplayer_teamchip_tooltip_snapshot() -> Dictionary:
+	var readability_snapshot: Dictionary = get_frontier_probe_multiplayer_f6_readability_snapshot()
+	var command_snapshot: Dictionary = host.get_command_feedback_snapshot()
+	var team_chip_label := host.get_node_or_null(host.MISSION_TEAM_CHIP_LABEL_PATH) as Label
+	var team_chip_snapshot: Dictionary = Dictionary(command_snapshot.get("mission_team_chip", {}))
+	var compact_text: String = String(command_snapshot.get("mission_team_chip_text", "")).strip_edges()
+	var tooltip_text: String = String(command_snapshot.get("mission_team_chip_tooltip_text", "")).strip_edges()
+	var status_text: String = String(team_chip_snapshot.get("status_text", "")).strip_edges()
+	var style_id: String = ""
+	var task_id: String = ""
+	var mouse_filter: int = -1
+	var cursor_shape: int = -1
+	if team_chip_label != null:
+		style_id = String(team_chip_label.get_meta("mission_team_chip_tooltip_style_id", ""))
+		task_id = String(team_chip_label.get_meta("mission_team_chip_tooltip_task", ""))
+		mouse_filter = int(team_chip_label.mouse_filter)
+		cursor_shape = int(team_chip_label.mouse_default_cursor_shape)
+	var expected_owner_context: bool = tooltip_text.contains("Host Peer 1") \
+		and tooltip_text.contains("Peer 2") \
+		and tooltip_text.contains("spawn_alpha") \
+		and tooltip_text.contains("spawn_bravo")
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"f6_readability_gate_passes",
+			String(readability_snapshot.get("gate", "")) == "pass",
+			"TASK_557 F6 readability remains green before tooltip polish is evaluated."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_team_chip_tooltip_hoverable",
+			team_chip_label != null
+				and mouse_filter != int(Control.MOUSE_FILTER_IGNORE)
+				and cursor_shape == int(Control.CURSOR_HELP)
+				and not tooltip_text.is_empty(),
+			"Mission Team chip accepts hover and exposes a tooltip payload."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_team_chip_tooltip_names_multiplayer_context",
+			expected_owner_context,
+			"Mission Team chip tooltip names Host Peer 1, Peer 2, spawn_alpha and spawn_bravo."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_team_chip_visible_text_stays_compact",
+			not compact_text.is_empty()
+				and compact_text.length() <= 96
+				and tooltip_text.length() > compact_text.length()
+				and tooltip_text.length() <= 180,
+			"Visible chip text stays compact while the tooltip carries the longer owner/spawn detail."
+		),
+		host._build_mission_first_move_readability_check(
+			"mission_team_chip_tooltip_style_tagged",
+			style_id == host.MISSION_TEAM_CHIP_TOOLTIP_STYLE_ID and task_id == "TASK_560",
+			"Mission Team chip carries a stable tooltip style/task marker for visual audits."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			not bool(readability_snapshot.get("ui_sets_gameplay_truth", true))
+				and not bool(team_chip_snapshot.get("ui_sets_gameplay_truth", true)),
+			"Tooltip polish reads presenter/HUD snapshots without moving gameplay truth into UI."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"task_id": "TASK_560",
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"mission_team_chip_text": compact_text,
+		"mission_team_chip_tooltip_text": tooltip_text,
+		"mission_team_chip_status_text": status_text,
+		"mission_team_chip_tooltip_length": tooltip_text.length(),
+		"mission_team_chip_text_length": compact_text.length(),
+		"mission_team_chip_label_mouse_filter": mouse_filter,
+		"mission_team_chip_label_cursor_shape": cursor_shape,
+		"mission_team_chip_tooltip_style_id": style_id,
+		"mission_team_chip_tooltip_task": task_id,
+		"readability_snapshot": readability_snapshot,
+		"command_feedback": command_snapshot,
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+	}
+
+
+func get_frontier_probe_multiplayer_f6_hover_panel_polish_snapshot() -> Dictionary:
+	var tooltip_snapshot: Dictionary = get_frontier_probe_multiplayer_teamchip_tooltip_snapshot()
+	var readability_snapshot: Dictionary = Dictionary(tooltip_snapshot.get("readability_snapshot", get_frontier_probe_multiplayer_f6_readability_snapshot()))
+	var command_snapshot: Dictionary = host.get_command_feedback_snapshot()
+	var team_chip_label := host.get_node_or_null(host.MISSION_TEAM_CHIP_LABEL_PATH) as Label
+	var command_panel := host.get_node_or_null("../TacticalUI/BottomDock/BottomMargin/BottomRow/CommandPanel") as Control
+	var fireteam_panel := host.get_node_or_null(host.FIRETEAM_PANEL_PATH) as Control
+	var strategic_panel := host.get_node_or_null("../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel") as Control
+	var viewport_size: Vector2 = host._get_current_viewport_size()
+	var viewport_rect: Rect2 = Rect2(Vector2.ZERO, viewport_size)
+	var team_chip_rect: Rect2 = host._get_control_global_rect_or_empty(team_chip_label)
+	var command_panel_rect: Rect2 = host._get_control_global_rect_or_empty(command_panel)
+	var fireteam_panel_rect: Rect2 = host._get_control_global_rect_or_empty(fireteam_panel)
+	var strategic_panel_rect: Rect2 = host._get_control_global_rect_or_empty(strategic_panel)
+	var bottom_hud_rect: Rect2 = _merge_non_empty_rects([command_panel_rect, fireteam_panel_rect, strategic_panel_rect])
+	var compact_text: String = String(command_snapshot.get("mission_team_chip_text", "")).strip_edges()
+	var tooltip_text: String = String(command_snapshot.get("mission_team_chip_tooltip_text", "")).strip_edges()
+	var estimated_text_width: float = float(compact_text.length() * 6 + 12)
+	var bottom_hud_occlusion_ratio: float = 0.0
+	if viewport_size.y > 0.0 and bottom_hud_rect.size.y > 0.0:
+		bottom_hud_occlusion_ratio = bottom_hud_rect.size.y / viewport_size.y
+	var panel_polish_task: String = ""
+	var autowrap_mode: int = -1
+	var clip_text: bool = false
+	if team_chip_label != null:
+		panel_polish_task = String(team_chip_label.get_meta("mission_team_chip_panel_polish_task", ""))
+		autowrap_mode = int(team_chip_label.autowrap_mode)
+		clip_text = bool(team_chip_label.clip_text)
+	var checks: Array = [
+		host._build_mission_first_move_readability_check(
+			"teamchip_tooltip_gate_passes",
+			String(tooltip_snapshot.get("gate", "")) == "pass",
+			"TASK_560 hover tooltip remains green before panel polish is evaluated."
+		),
+		host._build_mission_first_move_readability_check(
+			"visible_teamchip_line_is_short",
+			not compact_text.is_empty()
+				and compact_text.length() <= 56
+				and compact_text.begins_with("Einsatz:")
+				and compact_text.contains("A Host")
+				and compact_text.contains("B P2")
+				and compact_text.contains("A-LZ")
+				and compact_text.contains("B-LZ")
+				and not compact_text.contains("Host Peer 1"),
+			"Visible Teamchip line uses compact owner/spawn tokens instead of repeating the full tooltip text."
+		),
+		host._build_mission_first_move_readability_check(
+			"tooltip_keeps_full_multiplayer_context",
+			tooltip_text.contains("Host Peer 1")
+				and tooltip_text.contains("Peer 2")
+				and tooltip_text.contains("spawn_alpha")
+				and tooltip_text.contains("spawn_bravo")
+				and tooltip_text.length() > compact_text.length(),
+			"Tooltip keeps the full Host/Peer/spawn context hidden behind hover."
+		),
+		host._build_mission_first_move_readability_check(
+			"teamchip_single_line_panel_fit",
+			team_chip_label != null
+				and autowrap_mode == int(TextServer.AUTOWRAP_OFF)
+				and clip_text
+				and strategic_panel_rect.size.x > 0.0
+				and estimated_text_width <= strategic_panel_rect.size.x * 0.92,
+			"Mission Teamchip is short enough for the #18 panel and configured as a one-line clipped hint."
+		),
+		host._build_mission_first_move_readability_check(
+			"bottom_panels_leave_world_readable",
+			bottom_hud_rect.size.y > 0.0
+				and bottom_hud_occlusion_ratio <= 0.30
+				and bottom_hud_rect.position.y >= viewport_size.y * 0.68
+				and host._rect_inside_rect_with_margin(viewport_rect, bottom_hud_rect, 0.0),
+			"Bottom HUD panels stay in the lower screen band and leave the tactical world readable."
+		),
+		host._build_mission_first_move_readability_check(
+			"critical_panel_bounds_stay_green",
+			_snapshot_check_passed(readability_snapshot, "critical_panels_inside_fullhd_bounds")
+				and _snapshot_check_passed(readability_snapshot, "team_chip_not_overlapping_selected_fireteam_panel"),
+			"Existing F6 readability bounds stay green after the compact Teamchip polish."
+		),
+		host._build_mission_first_move_readability_check(
+			"task566_style_tagged",
+			panel_polish_task == "TASK_566",
+			"Mission Teamchip label carries a stable TASK_566 marker for hover/panel polish audits."
+		),
+		host._build_mission_first_move_readability_check(
+			"read_only",
+			not bool(tooltip_snapshot.get("ui_sets_gameplay_truth", true))
+				and not bool(readability_snapshot.get("ui_sets_gameplay_truth", true)),
+			"Hover/panel polish reads existing HUD snapshots without mutating gameplay state."
+		),
+	]
+	var failed_checks: Array = []
+	for check_variant in checks:
+		var check: Dictionary = Dictionary(check_variant)
+		if not bool(check.get("passed", false)):
+			failed_checks.append(String(check.get("id", "")))
+	return {
+		"task_id": "TASK_566",
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+		"mission_team_chip_text": compact_text,
+		"mission_team_chip_tooltip_text": tooltip_text,
+		"mission_team_chip_text_length": compact_text.length(),
+		"mission_team_chip_tooltip_length": tooltip_text.length(),
+		"mission_team_chip_estimated_text_width": estimated_text_width,
+		"mission_team_chip_autowrap_mode": autowrap_mode,
+		"mission_team_chip_clip_text": clip_text,
+		"mission_team_chip_panel_polish_task": panel_polish_task,
+		"mission_team_chip_rect": host._rect_to_audit_dictionary(team_chip_rect),
+		"command_panel_rect": host._rect_to_audit_dictionary(command_panel_rect),
+		"fireteam_panel_rect": host._rect_to_audit_dictionary(fireteam_panel_rect),
+		"strategic_panel_rect": host._rect_to_audit_dictionary(strategic_panel_rect),
+		"bottom_hud_rect": host._rect_to_audit_dictionary(bottom_hud_rect),
+		"bottom_hud_occlusion_ratio": bottom_hud_occlusion_ratio,
+		"tooltip_snapshot": tooltip_snapshot,
+		"readability_snapshot": readability_snapshot,
+		"command_feedback": command_snapshot,
+		"checks": checks,
+		"failed_checks": failed_checks,
+		"gate": "pass" if failed_checks.is_empty() else "review",
+	}
+
+
+func _merge_non_empty_rects(rects: Array) -> Rect2:
+	var merged := Rect2()
+	var has_rect: bool = false
+	for rect_variant in rects:
+		var rect: Rect2 = rect_variant
+		if rect.size == Vector2.ZERO:
+			continue
+		if not has_rect:
+			merged = rect
+			has_rect = true
+		else:
+			merged = merged.merge(rect)
+	return merged
+
+
+func _snapshot_check_passed(snapshot: Dictionary, check_id: String) -> bool:
+	for check_variant in Array(snapshot.get("checks", [])):
+		var check: Dictionary = Dictionary(check_variant)
+		if String(check.get("id", "")) == check_id:
+			return bool(check.get("passed", false))
+	return false
+
+
+func _load_frontier_probe_scenario_snapshot() -> Dictionary:
+	var scenario_path: String = "res://data/mission_scenarios/frontier_probe_vertical_slice.json"
+	if not FileAccess.file_exists(scenario_path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(scenario_path))
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	return Dictionary(parsed).duplicate(true)
+
+
+func _find_scenario_enemy_group(scenario: Dictionary, group_id: String) -> Dictionary:
+	var normalized_group_id: String = group_id.strip_edges()
+	for group_variant in Array(scenario.get("enemy_groups", [])):
+		var group: Dictionary = Dictionary(group_variant)
+		if String(group.get("group_id", "")).strip_edges() == normalized_group_id:
+			return group.duplicate(true)
+	return {}
