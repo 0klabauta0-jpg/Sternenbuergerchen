@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Editor: Gebäude nachträglich skalieren (S2)
+- Ein gesetztes Gebäude lässt sich über das Maßstab-Feld (0,25–2,5) skalieren; reservierte Felder, Überschneidung und Untergrund werden wie beim Drehen geprüft, je Änderung ein Undo-Schritt. Neue Gebäudeaktion `scale` in `building_layout_authoring.gd`. Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`.
+- Prüfung: `editor_building_scale_verifier` 27/0, `editor_building_controls_verifier` 29/0, `gm01_frontier_editor_guard_verifier` 24/0; `task_483_map_editor_asset_workflow_polish` 23/1 (Palettensortierung, vorbestehend).
+
 ## 2026-12-01 - Tankstation 5 m hoch (Editor S1)
 - Wunsch Björn: Tankstation `basis_treibstofftank_01` war zu klein (3,0 m). Jetzt 5,0 m: Editor-Szene, Register, Gebäudehülle, Heimatbasis (`scale` 2.0612, Rahmen 1,24 nach Norden, Abstand zum Landepad bleibt) und sieben Einsatzkarten-Props (`scale` 1.77145). Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md` (S1; S2–S5 offen).
 - Prüfung: `editor_e4_modelle_verifier` 276/0, `editor_e1_eight_maps_load_verifier` 24/0, `structure_model_overrides_verifier` 152/2. Die zwei Fehler kommen von der kleineren Basisfigur (0,520 statt 0,609 Einheiten, auf die die Basismaßstäbe gebaut sind); betroffen auch das unveränderte Tor von `lager_werkstatt`. Folgepunkt in der Task.
