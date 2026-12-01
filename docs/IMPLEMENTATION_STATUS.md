@@ -1,5 +1,13 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Neues Handbuch mit Bildplaetzen
+Task `docs/tasks/HANDBUCH_NEU_2026_12_01.md`, Branch `task/handbuch-neu-20261201` (vom main 3513a922b).
+- `docs/handbook/handbuch.html`: eine Datei ohne externe Abhaengigkeiten, drei Teile (Ueberblick, Spielen mit Werten, Technik), 29 Kapitel plus Glossar, Bildliste, Suche. Werte aus Code/Daten gelesen; Abweichungen zu aelteren Dokumenten sind im Text markiert (Respawn-Zeiten, Kampagnen-Respawn, Anflugstil-Faktoren, mittlere Maustaste).
+- Kapitel 1 erklaert Wachstum (Truppe, Basis, Flotte, Auftraege; Stufen Kampagne -> Frueh/Mittel/Spaet) und die lebende Welt (Fraktionen, Ruf, Gegner, laufende Zeit), jeweils getrennt nach spielbar und noch nicht drin.
+- 48 Bildstellen `<figure data-shot>`: Bild aus `docs/handbook/shots/<id>.png`, sonst Platzhalter mit Motiv und Weg. Liste `docs/handbook/SCREENSHOTS.md`; `shots/.gdignore` verhindert Godot-Import.
+- Screenshots bewusst zurueckgestellt (Aufnahme bei spaeteren Durchgaengen). Alte Handbuecher unveraendert.
+- Geprueft: 375/1920 px ohne Querscrollen, Suche, Platzhalter, Probebild ueber lokalen HTTP-Server (Eintrag `handbuch` in `.claude/launch.json`).
+
 ## 2026-11-30 - Reviewfixes zum Main cbc63dc49
 Sammel-Task und Bericht: `docs/tasks/REVIEWFIXES_2026_11_30.md` (Auftrag `REVIEWFIXES_AUFTRAG_2026_11_30.md`), Branch `task/reviewfixes-20261130` mit je einem Paketzweig `task/rf-*-20261130`.
 - N1: Installierte Produktkarten werden im Multiplayer über `MultiplayerMapManifest.verify_identity` (Deckel 64 MiB) erkannt; `verify_manifest` bleibt die 4-MiB-Transferprüfung; neuer Zustand `too_large_for_transfer`. Satellit, Handel und Windbruch starten im MP (ENet bis READY belegt).
