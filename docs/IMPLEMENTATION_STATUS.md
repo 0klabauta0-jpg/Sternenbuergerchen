@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Editor: Objekte verschieben (S4)
+- Gesetzte Einfeld-Objekte (Kisten, Deckung, Bauteile) lassen sich per Knopf `Verschieben` oder Kontextmenü auf ein freies Feld setzen; Drehung, Maßstab und Missionseigenschaften wandern mit, ein Undo-Schritt. Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`.
+- Prüfung: `editor_object_move_verifier` 26/0, Editor-Prüfer (Gebäude, Drehen, Skalieren, E2, E3-Layout, GM01) grün; `bugfix_map_editor_asset_rotation_context_menu` 40/1 vorbestehend.
+
 ## 2026-12-01 - Landschaft als Standard, abschaltbar
 - Neue Geländegrafik (Landschaft) ist standardmäßig an; Schalter „Gelände: Landschaft (aus = Hexfelder)“ im Einstellungsmenü bleibt. Ältere Einstellungsdateien (mit nur mitgespeichertem `terrain_landscape=false`) werden einmalig umgestellt (Revision `terrain_landscape_revision` 2), danach zählt die Wahl im Menü. Task: `docs/tasks/LANDSCHAFT_STANDARD_2026_12_01.md`.
 - Prüfung: `landschaft_standard_verifier` 12/0; Einstellungs- und Landschaftsprüfer grün (Liste in der Task).

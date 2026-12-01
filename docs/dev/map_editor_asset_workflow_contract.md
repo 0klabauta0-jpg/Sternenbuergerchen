@@ -58,6 +58,12 @@ Dieser Contract beschreibt den ersten stabilen Asset-Authoring-Workflow fuer den
 - Wasser-/Flussplatten schreiben `surface_type = water`; spaeter gesetzte Hafen-, Kai-, Gebaeude- oder Objekt-Assets duerfen diese Surface-Wahrheit nicht auf `ground` zuruecksetzen.
 - Wasser ist ein Surface-Typ fuer Editor- und Pfadkosten-Wahrheit. Spezielle Schiff-, Schwimm- oder Kai-Walkability-Regeln gehoeren in einen separaten Dock-/Harbor-Task.
 
+## Objekte verschieben
+- Ein gesetztes Einfeld-Objekt (Kachel mit `object_type_id`, kein Gebaeude) laesst sich ueber den Knopf `Verschieben` im Eigenschaftsbereich oder das Kontextmenue `Verschieben` auf ein anderes Feld setzen (Editor S4, 01.12.2026): Zielfeld anklicken, Esc bricht ab.
+- Drehung, Massstab und Missionseigenschaften (E2, z. B. Kisteninhalt) wandern mit; das Quellfeld erhaelt wieder seine Bodenwerte.
+- Abgelehnt werden belegte Felder, Gebaeudefelder, Felder ausserhalb der Karte und Felder ohne freien Boden (nicht begehbar, Wand/Fels/Klippe/Hang). Ein Undo-Schritt fuer beide Felder.
+- Ein Objekt sitzt weiterhin immer in der Feldmitte; eine freie Position zwischen Feldmitten gibt es nicht.
+
 ## Rotation
 - Manuelle Rotation laeuft in 15-Grad-Schritten (Editor S3, 01.12.2026): Drehwerkzeug-Klick +15 Grad, Umschalt-Klick 90 Grad, Strg dreht zurueck; Knoepfe -15/+15 und -90/+90 im Eigenschaftsbereich und bei Gebaeuden. Hex-Rampen drehen weiter in 60-Grad-Schritten.
 - Placement-Rotation rastet auf das 15-Grad-Raster; alte 90-Grad-Werte bleiben gueltig.
