@@ -1,0 +1,238 @@
+{
+  "schema": "sternenbuergerchen.html_workbench.v1",
+  "report_id": "ui_toene_werkbank_20261130",
+  "title": "UI-Töne Werkbank",
+  "exported_at": "2026-11-30T19:55:16.257Z",
+  "controls": {
+    "status": {
+      "alle_rollen_gehoert": false,
+      "satz_im_verhaeltnis": false,
+      "keiner_passt": false
+    },
+    "bewertung": {
+      "klick_00_ui_click_soft_01": "3",
+      "klick_01_back_002": "",
+      "klick_02_back_004": "",
+      "klick_03_click_002": "",
+      "klick_04_click_005": "",
+      "klick_05_select_002": "",
+      "klick_07_click2": "1",
+      "bestaetigen_00_ui_confirm_01": "",
+      "bestaetigen_01_confirmation_002": "",
+      "bestaetigen_02_confirmation_004": "",
+      "bestaetigen_03_question_002": "",
+      "bestaetigen_04_maximize_009": "",
+      "bestaetigen_05_glass_006": "",
+      "bestaetigen_06_select_005": "",
+      "abgelehnt_00_ui_cancel_back_01": "",
+      "abgelehnt_01_back_002": "",
+      "abgelehnt_02_back_004": "",
+      "abgelehnt_03_minimize_007": "",
+      "abgelehnt_04_minimize_008": "",
+      "abgelehnt_05_error_008": "",
+      "ablegen_00_ui_switch_soft_01": "2",
+      "ablegen_01_drop_002": "",
+      "ablegen_02_drop_003": "",
+      "ablegen_03_drop_004": "",
+      "ablegen_04_select_004": "",
+      "ablegen_05_maximize_007": "",
+      "meldung_00_ui_hover_soft_01": "",
+      "meldung_01_question_001": "",
+      "meldung_02_question_003": "",
+      "meldung_03_glass_001": "",
+      "meldung_04_glass_002": "",
+      "meldung_05_bong_001": "3",
+      "meldung_06_maximize_006": "",
+      "alarm_00_ui_warning_error_01": "",
+      "alarm_01_error_004": "",
+      "alarm_02_error_005": "2",
+      "alarm_03_error_006": "",
+      "alarm_04_error_007": "",
+      "alarm_05_error_008": ""
+    },
+    "abstimmung": {
+      "streuung_aktiv": true,
+      "klick": {
+        "lautstaerke_db": 0,
+        "tonhoehe_prozent": 0
+      },
+      "bestaetigen": {
+        "lautstaerke_db": 0,
+        "tonhoehe_prozent": 0
+      },
+      "abgelehnt": {
+        "lautstaerke_db": 0,
+        "tonhoehe_prozent": 0
+      },
+      "ablegen": {
+        "lautstaerke_db": 0,
+        "tonhoehe_prozent": 0
+      },
+      "meldung": {
+        "lautstaerke_db": 0,
+        "tonhoehe_prozent": 0
+      },
+      "alarm": {
+        "lautstaerke_db": 0,
+        "tonhoehe_prozent": 0
+      }
+    }
+  },
+  "notes": {
+    "notizen": {
+      "klangwunsch": ""
+    }
+  },
+  "active_choices": {
+    "fassung": {
+      "klick": "roh",
+      "bestaetigen": "fein",
+      "abgelehnt": "fein",
+      "ablegen": "roh",
+      "meldung": "fein",
+      "alarm": "fein"
+    },
+    "wahl": {
+      "klick": "klick_00_ui_click_soft_01",
+      "bestaetigen": "bestaetigen_00_ui_confirm_01",
+      "abgelehnt": "abgelehnt_00_ui_cancel_back_01",
+      "ablegen": "ablegen_00_ui_switch_soft_01",
+      "meldung": "meldung_05_bong_001",
+      "alarm": "alarm_02_error_005"
+    }
+  },
+  "computed": {
+    "auswahl": {
+      "klick": {
+        "kandidat": "klick_00_ui_click_soft_01",
+        "quelle": "Ist im Spiel: ui_click_soft_01",
+        "fassung": "roh",
+        "datei": "ui_toene_werkbank_20261130/klick_00_ui_click_soft_01_roh.ogg",
+        "feinschliff_gain_db": 3.4,
+        "lautstaerke_db": 0,
+        "tonhoehe_faktor": 1,
+        "mess_gewaehlt": {
+          "datei": "ui_click_soft_01.ogg",
+          "laenge_s": 0.091,
+          "hoerbar_s": 0.02,
+          "stille_vorn_ms": 7.6,
+          "anstieg_ms": 10,
+          "spitze_dbfs": -13.5,
+          "rms_dbfs": -29,
+          "schwerpunkt_hz": 3891,
+          "anteil_unter_500hz": 0.25,
+          "anteil_ueber_4khz": 0.39
+        }
+      },
+      "bestaetigen": {
+        "kandidat": "bestaetigen_00_ui_confirm_01",
+        "quelle": "Ist im Spiel: ui_confirm_01",
+        "fassung": "fein",
+        "datei": "ui_toene_werkbank_20261130/bestaetigen_00_ui_confirm_01_fein.ogg",
+        "feinschliff_gain_db": -11.1,
+        "lautstaerke_db": 0,
+        "tonhoehe_faktor": 1,
+        "mess_gewaehlt": {
+          "datei": "bestaetigen_00_ui_confirm_01_fein.ogg",
+          "laenge_s": 0.287,
+          "hoerbar_s": 0.265,
+          "stille_vorn_ms": 0,
+          "anstieg_ms": 3.6,
+          "spitze_dbfs": -11.1,
+          "rms_dbfs": -22,
+          "schwerpunkt_hz": 669,
+          "anteil_unter_500hz": 0.19,
+          "anteil_ueber_4khz": 0
+        }
+      },
+      "abgelehnt": {
+        "kandidat": "abgelehnt_00_ui_cancel_back_01",
+        "quelle": "Ist im Spiel: ui_cancel_back_01",
+        "fassung": "fein",
+        "datei": "ui_toene_werkbank_20261130/abgelehnt_00_ui_cancel_back_01_fein.ogg",
+        "feinschliff_gain_db": -2.7,
+        "lautstaerke_db": 0,
+        "tonhoehe_faktor": 1,
+        "mess_gewaehlt": {
+          "datei": "abgelehnt_00_ui_cancel_back_01_fein.ogg",
+          "laenge_s": 0.058,
+          "hoerbar_s": 0.054,
+          "stille_vorn_ms": 0,
+          "anstieg_ms": 2.5,
+          "spitze_dbfs": -4.3,
+          "rms_dbfs": -24.1,
+          "schwerpunkt_hz": 2837,
+          "anteil_unter_500hz": 0.1,
+          "anteil_ueber_4khz": 0.23
+        }
+      },
+      "ablegen": {
+        "kandidat": "ablegen_00_ui_switch_soft_01",
+        "quelle": "Ist im Spiel: ui_switch_soft_01",
+        "fassung": "roh",
+        "datei": "ui_toene_werkbank_20261130/ablegen_00_ui_switch_soft_01_roh.ogg",
+        "feinschliff_gain_db": -4.1,
+        "lautstaerke_db": 0,
+        "tonhoehe_faktor": 1,
+        "mess_gewaehlt": {
+          "datei": "ui_switch_soft_01.ogg",
+          "laenge_s": 0.315,
+          "hoerbar_s": 0.046,
+          "stille_vorn_ms": 76,
+          "anstieg_ms": 3.2,
+          "spitze_dbfs": -2.3,
+          "rms_dbfs": -18.9,
+          "schwerpunkt_hz": 6078,
+          "anteil_unter_500hz": 0.01,
+          "anteil_ueber_4khz": 0.65
+        }
+      },
+      "meldung": {
+        "kandidat": "meldung_05_bong_001",
+        "quelle": "Kenney Interface Sounds: bong_001",
+        "fassung": "fein",
+        "datei": "ui_toene_werkbank_20261130/meldung_05_bong_001_fein.ogg",
+        "feinschliff_gain_db": -9.8,
+        "lautstaerke_db": 0,
+        "tonhoehe_faktor": 1,
+        "mess_gewaehlt": {
+          "datei": "meldung_05_bong_001_fein.ogg",
+          "laenge_s": 0.14,
+          "hoerbar_s": 0.042,
+          "stille_vorn_ms": 0.1,
+          "anstieg_ms": 3.3,
+          "spitze_dbfs": -11.8,
+          "rms_dbfs": -21.9,
+          "schwerpunkt_hz": 229,
+          "anteil_unter_500hz": 1,
+          "anteil_ueber_4khz": 0
+        }
+      },
+      "alarm": {
+        "kandidat": "alarm_02_error_005",
+        "quelle": "Kenney Interface Sounds: error_005",
+        "fassung": "fein",
+        "datei": "ui_toene_werkbank_20261130/alarm_02_error_005_fein.ogg",
+        "feinschliff_gain_db": -3.1,
+        "lautstaerke_db": 0,
+        "tonhoehe_faktor": 1,
+        "mess_gewaehlt": {
+          "datei": "alarm_02_error_005_fein.ogg",
+          "laenge_s": 0.459,
+          "hoerbar_s": 0.112,
+          "stille_vorn_ms": 0,
+          "anstieg_ms": 12.9,
+          "spitze_dbfs": -6.8,
+          "rms_dbfs": -19.9,
+          "schwerpunkt_hz": 845,
+          "anteil_unter_500hz": 0.68,
+          "anteil_ueber_4khz": 0.05
+        }
+      }
+    }
+  },
+  "metadata": {
+    "url": "file:///C:/dev/SternenBuergerchen/docs/reports/ui_toene_werkbank_20261130.html",
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+  }
+}

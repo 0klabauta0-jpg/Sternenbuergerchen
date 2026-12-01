@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sound-Bibliothek</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10161a; --panel: #182129; --panel-2: #202b35; --line: #3b4d5c;
+      --text: #edf5f8; --muted: #9fb0bb; --accent: #ffd34d; --cyan: #55d6dc; --green: #70db9d; --red: #ff7a6b;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
+    header { padding: 22px clamp(16px, 3vw, 40px) 14px; border-bottom: 1px solid var(--line); background: #141d24; }
+    h1 { margin: 0; font-size: clamp(26px, 3vw, 36px); line-height: 1.15; }
+    h2 { margin: 0; font-size: 18px; }
+    p { margin: 6px 0 0; color: var(--muted); }
+    button, input, select, textarea { font: inherit; }
+    button { border: 1px solid var(--line); background: #dce5ef; color: #10161a; border-radius: 6px; min-height: 32px; padding: 4px 12px; cursor: pointer; }
+    button.secondary { background: transparent; color: var(--text); }
+    input, select, textarea, [contenteditable="true"] { width: 100%; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; background: #0d1318; color: var(--text); padding: 4px 8px; }
+    input[type="range"], input[type="checkbox"] { width: auto; min-height: auto; padding: 0; }
+    textarea { min-height: 70px; resize: vertical; }
+    .pill { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--muted); font-size: 13px; }
+    .pill.warn { color: var(--accent); border-color: rgba(255,211,77,0.55); }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .layout { display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; gap: 14px; width: min(1600px, calc(100vw - 24px)); margin: 14px auto 0; align-items: start; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+    .side { position: sticky; top: 10px; display: grid; gap: 10px; }
+    .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+    .row-check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+    .tune { display: grid; grid-template-columns: 1fr 64px; gap: 8px; align-items: center; }
+    .tune output { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; }
+    .count { font-size: 13px; color: var(--muted); }
+    .list-wrap { max-height: calc(100vh - 260px); overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; text-align: left; padding: 8px; z-index: 1; cursor: pointer; user-select: none; }
+    td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: nowrap; }
+    td.name { white-space: normal; overflow-wrap: anywhere; min-width: 170px; }
+    td.num { font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; }
+    tr { cursor: pointer; }
+    tr:hover td { background: rgba(255,255,255,0.03); }
+    tr.sel td { background: rgba(85,214,220,0.14); }
+    tr.playing td.name { color: var(--cyan); }
+    .star { background: transparent; border: 0; color: #5d6e79; font-size: 18px; min-height: 0; padding: 0 4px; }
+    .star.on { color: var(--accent); }
+    .tag { font-size: 12px; color: var(--accent); }
+    .bad { color: var(--red) !important; }
+    .muted { color: var(--muted); }
+    .kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; color: var(--text); }
+    .toolbar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: rgba(16,22,26,0.95); border-top: 1px solid var(--line); padding: 10px clamp(16px, 3vw, 40px); margin-top: 14px; }
+    .toolbar textarea { min-height: 54px; max-height: 140px; flex: 1 1 380px; font-family: Consolas, monospace; font-size: 12px; }
+    .export-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .export-status { color: var(--muted); font-size: 12px; }
+    .export-status[data-tone="good"] { color: var(--green); }
+    .export-status[data-tone="warn"] { color: var(--accent); }
+    .empty { padding: 24px; color: var(--muted); }
+    @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .side { position: static; } .list-wrap { max-height: 60vh; } }
+  </style>
+</head>
+<body data-report-id="sound_bibliothek" data-report-schema="sternenbuergerchen.html_workbench.v1">
+  <header>
+    <h1>Sound-Bibliothek</h1>
+    <p>Alle Töne aus Bilder (Kenney), Downloads, Dokumente und dem Projekt an einer Stelle. Zeile anklicken oder mit den Pfeiltasten blättern, dann spielt der Ton sofort. Mit dem Stern merkst du dir einen Ton und ordnest ihm eine Rolle zu. Am Ende <b>JSON exportieren</b>.</p>
+    <div class="meta-row">
+      <span class="pill">Tasten: <span class="kbd">↑</span> <span class="kbd">↓</span> blättern · <span class="kbd">Leertaste</span> nochmal · <span class="kbd">F</span> Stern · <span class="kbd">/</span> Suche</span>
+      <span class="pill warn">Daten lokal: scripts/tools/build_sound_bibliothek.py</span>
+      <span class="pill" id="statPill">–</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="side">
+      <div class="panel" style="display: grid; gap: 10px;">
+        <h2>Filter</h2>
+        <label class="field">Suche (Name, Ordner)
+          <input id="suche" type="search" placeholder="z. B. engine, laser, click" data-export-key="filter.suche"></label>
+        <label class="field">Sammlung
+          <select id="sammlung" data-export-key="filter.sammlung"><option value="">Alle</option></select></label>
+        <label class="field">Ordner
+          <select id="ordner" data-export-key="filter.ordner"><option value="">Alle</option></select></label>
+        <label class="field">Länge höchstens
+          <select id="laenge" data-export-key="filter.laenge_max">
+            <option value="">beliebig</option><option value="0.5">0,5 s (Bedienung)</option><option value="2">2 s</option><option value="10">10 s</option></select></label>
+        <label class="row-check"><input type="checkbox" id="nurStern" data-export-key="filter.nur_markiert"> Nur markierte</label>
+      </div>
+      <div class="panel" style="display: grid; gap: 10px;">
+        <h2>Abspielen</h2>
+        <label class="row-check"><input type="checkbox" id="autoplay" data-export-key="abspielen.beim_blaettern" checked> Beim Blättern abspielen</label>
+        <label class="row-check"><input type="checkbox" id="angleichen" data-export-key="abspielen.lautheit_angleichen" checked> Lautheit angleichen (auf −24 dBFS)</label>
+        <div class="field">Lautstärke
+          <div class="tune"><input type="range" id="laut" min="-30" max="0" step="1" value="-6" data-export-key="abspielen.lautstaerke_db"><output></output></div></div>
+        <div class="field">Tonhöhe
+          <div class="tune"><input type="range" id="pitch" min="-50" max="50" step="1" value="0" data-export-key="abspielen.tonhoehe_prozent"><output></output></div></div>
+        <label class="row-check"><input type="checkbox" id="loop" data-export-key="abspielen.schleife"> In Schleife (für Triebwerk, Umgebung)</label>
+        <button type="button" class="secondary" id="stopButton">Stopp</button>
+      </div>
+    </aside>
+
+    <main>
+      <div class="list-wrap" id="listWrap">
+        <table>
+          <thead><tr>
+            <th style="width: 34px;"></th><th data-sort="name">Name</th><th data-sort="ordner">Sammlung / Ordner</th>
+            <th data-sort="laenge_s" style="text-align:right">Länge</th><th data-sort="rms_dbfs" style="text-align:right">Lautheit</th>
+            <th data-sort="hell" style="text-align:right">Hell</th><th>Rolle</th>
+          </tr></thead>
+          <tbody id="liste"></tbody>
+        </table>
+        <div class="empty" id="leer" hidden>Keine Daten. Erst <code>python -I scripts/tools/build_sound_bibliothek.py</code> im Projektordner ausführen, dann die Seite neu laden.</div>
+      </div>
+      <p class="count" id="zaehler"></p>
+    </main>
+
+    <aside class="side">
+      <div class="panel" style="display: grid; gap: 10px;">
+        <h2>Ausgewählt</h2>
+        <div id="detail" class="muted">Noch nichts gewählt.</div>
+        <label class="field">Rolle
+          <select id="rolle">
+            <option value="">–</option><option>Klick</option><option>Bestätigen</option><option>Abgelehnt</option><option>Ablegen</option>
+            <option>Meldung</option><option>Alarm</option><option>Triebwerk / Anflug</option><option>Waffe</option><option>Einschlag</option>
+            <option>Explosion</option><option>Schritte</option><option>Umgebung</option><option>Funk / Stimme</option><option>Musik</option><option>Sonstiges</option>
+          </select></label>
+        <label class="field">Notiz
+          <textarea id="notiz" placeholder="z. B. gut, aber 20 % tiefer"></textarea></label>
+        <button type="button" id="sternButton">Markieren (F)</button>
+      </div>
+      <div class="panel">
+        <h2>Markiert <span class="count" id="markZahl"></span></h2>
+        <div id="markListe" style="display: grid; gap: 4px; margin-top: 8px; font-size: 13px;"></div>
+      </div>
+      <div class="panel">
+        <h2>Notizen</h2>
+        <div style="margin-top: 8px;" contenteditable="true" data-note-key="notizen.allgemein" data-placeholder="Was suchst du noch? Was fehlt?"></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="toolbar">
+    <div class="export-actions">
+      <button id="exportJsonButton" type="button">JSON exportieren</button>
+      <button id="chooseExportFolderButton" class="secondary" type="button">Reports-Ordner verbinden</button>
+      <button id="copyJsonButton" class="secondary" type="button">JSON kopieren</button>
+      <label style="display: inline-flex; gap: 8px; align-items: center;">JSON importieren
+        <input id="importJsonInput" type="file" accept="application/json,.json" style="width: 180px;"></label>
+      <span id="exportStatus" class="export-status">Markierungen bleiben in diesem Browser gespeichert; Export für die Übergabe.</span>
+    </div>
+    <textarea id="jsonOutput" readonly placeholder="Export erscheint hier..."></textarea>
+  </footer>
+
+  <script src="sound_bibliothek/daten.local.js"></script>
+  <script>
+    (function () {
+      const ALL = ((window.SOUND_BIBLIOTHEK || {}).dateien || []).map((d, i) => Object.assign({ idx: i, key: d.sammlung + "|" + d.ordner + "|" + d.name }, d));
+      const STORE_KEY = "sternenbuergerchen.sound_bibliothek.v1";
+      let marks = {};   // key -> { rolle, notiz }
+      try { marks = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch (_e) { marks = {}; }
+      function saveMarks() { try { localStorage.setItem(STORE_KEY, JSON.stringify(marks)); } catch (_e) { /* ohne Speicher weiter */ } }
+
+      const $ = (id) => document.getElementById(id);
+      let view = [];
+      let selIdx = -1;
+      let sortKey = "";
+      let sortDir = 1;
+      let current = null;
+
+      // ---------- Filter-Auswahl ----------
+      const sammlungen = [...new Set(ALL.map((d) => d.sammlung))];
+      sammlungen.forEach((s) => $("sammlung").insertAdjacentHTML("beforeend", `<option>${s}</option>`));
+      function fillOrdner() {
+        const s = $("sammlung").value;
+        const ord = [...new Set(ALL.filter((d) => !s || d.sammlung === s).map((d) => d.ordner).filter(Boolean))].sort();
+        const keep = $("ordner").value;
+        $("ordner").innerHTML = `<option value="">Alle</option>` + ord.map((o) => `<option>${o}</option>`).join("");
+        if (ord.includes(keep)) $("ordner").value = keep;
+      }
+      fillOrdner();
+      $("statPill").textContent = `${ALL.length} Töne aus ${sammlungen.length} Sammlungen`;
+      if (!ALL.length) $("leer").hidden = false;
+
+      // ---------- Liste ----------
+      function esc(t) { return String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c])); }
+      function applyFilter() {
+        const q = $("suche").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const s = $("sammlung").value, o = $("ordner").value, lmax = Number($("laenge").value) || 0, nur = $("nurStern").checked;
+        view = ALL.filter((d) => {
+          if (s && d.sammlung !== s) return false;
+          if (o && d.ordner !== o) return false;
+          if (lmax && d.laenge_s > lmax) return false;
+          if (nur && !marks[d.key]) return false;
+          const hay = (d.name + " " + d.ordner + " " + d.sammlung).toLowerCase();
+          return q.every((w) => hay.includes(w));
+        });
+        if (sortKey) view.sort((a, b) => ((a[sortKey] ?? -999) > (b[sortKey] ?? -999) ? 1 : (a[sortKey] ?? -999) < (b[sortKey] ?? -999) ? -1 : 0) * sortDir);
+        render();
+      }
+      function render() {
+        const rows = view.map((d, i) => {
+          const m = marks[d.key];
+          const quiet = d.rms_dbfs !== null && d.rms_dbfs < -40;
+          const hell = d.hell !== null && d.hell > 0.5;
+          return `<tr data-i="${i}" class="${i === selIdx ? "sel" : ""}">
+            <td><button type="button" class="star${m ? " on" : ""}" data-star="${i}" title="Markieren">${m ? "★" : "☆"}</button></td>
+            <td class="name">${esc(d.name)}</td>
+            <td class="muted">${esc(d.sammlung)}${d.ordner ? " / " + esc(d.ordner) : ""}</td>
+            <td class="num">${d.laenge_s ? d.laenge_s.toFixed(2) + " s" : "–"}</td>
+            <td class="num${quiet ? " bad" : ""}">${d.rms_dbfs ?? "–"}</td>
+            <td class="num${hell ? " bad" : ""}">${d.hell === null ? "–" : Math.round(d.hell * 100) + " %"}</td>
+            <td class="tag">${m && m.rolle ? esc(m.rolle) : ""}</td></tr>`;
+        }).join("");
+        $("liste").innerHTML = rows;
+        $("zaehler").textContent = `${view.length} von ${ALL.length} angezeigt. Lautheit in dBFS RMS (rot: sehr leise); Hell = Anteil über 4 kHz (rot: blechern).`;
+        renderMarks();
+      }
+      function renderMarks() {
+        const keys = Object.keys(marks);
+        $("markZahl").textContent = `(${keys.length})`;
+        $("markListe").innerHTML = keys.length ? keys.map((k) => {
+          const d = ALL.find((x) => x.key === k);
+          const m = marks[k];
+          return `<div><a href="#" data-mark="${esc(k)}" style="color: var(--cyan);">${esc(d ? d.name : k.split("|").pop())}</a> <span class="tag">${esc(m.rolle || "")}</span></div>`;
+        }).join("") : `<span class="muted">Noch nichts markiert.</span>`;
+        $("markListe").querySelectorAll("[data-mark]").forEach((a) => a.addEventListener("click", (e) => {
+          e.preventDefault();
+          const d = ALL.find((x) => x.key === a.dataset.mark);
+          if (d) play(d);
+        }));
+      }
+
+      // ---------- Abspielen ----------
+      function play(d) {
+        if (current) { current.pause(); current = null; }
+        const a = new Audio(d.url);
+        let db = Number($("laut").value);
+        if ($("angleichen").checked && d.rms_dbfs !== null) db += Math.min(12, -24 - d.rms_dbfs);
+        a.volume = Math.max(0, Math.min(1, Math.pow(10, db / 20)));
+        if ("preservesPitch" in a) a.preservesPitch = false;
+        a.playbackRate = Math.max(0.5, Math.min(2, 1 + Number($("pitch").value) / 100));
+        a.loop = $("loop").checked;
+        a.play().catch(() => {});
+        current = a;
+        document.querySelectorAll("tr.playing").forEach((r) => r.classList.remove("playing"));
+        const row = document.querySelector(`tr[data-i="${view.indexOf(d)}"]`);
+        if (row) row.classList.add("playing");
+      }
+      function select(i, doPlay) {
+        if (i < 0 || i >= view.length) return;
+        selIdx = i;
+        document.querySelectorAll("tr.sel").forEach((r) => r.classList.remove("sel"));
+        const row = document.querySelector(`tr[data-i="${i}"]`);
+        if (row) { row.classList.add("sel"); row.scrollIntoView({ block: "nearest" }); }
+        const d = view[i];
+        const m = marks[d.key] || {};
+        $("detail").innerHTML = `<b>${esc(d.name)}</b><br><span class="muted">${esc(d.sammlung)}${d.ordner ? " / " + esc(d.ordner) : ""}</span><br>
+          <span class="muted">${d.laenge_s} s · ${d.rms_dbfs ?? "–"} dBFS · Stille vorn ${d.stille_vorn_ms ?? "–"} ms</span><br>
+          <span class="muted">Lizenz: ${esc(d.lizenz)}</span>`;
+        $("rolle").value = m.rolle || "";
+        $("notiz").value = m.notiz || "";
+        $("sternButton").textContent = marks[d.key] ? "Markierung entfernen (F)" : "Markieren (F)";
+        if (doPlay) play(d);
+      }
+      function toggleMark(i) {
+        const d = view[i];
+        if (!d) return;
+        if (marks[d.key]) delete marks[d.key]; else marks[d.key] = { rolle: $("rolle").value, notiz: $("notiz").value };
+        saveMarks();
+        const keep = selIdx;
+        render();
+        select(keep, false);
+      }
+
+      $("liste").addEventListener("click", (e) => {
+        const star = e.target.closest("[data-star]");
+        if (star) { selIdx = Number(star.dataset.star); toggleMark(selIdx); return; }
+        const tr = e.target.closest("tr[data-i]");
+        if (tr) select(Number(tr.dataset.i), true);
+      });
+      document.querySelectorAll("th[data-sort]").forEach((th) => th.addEventListener("click", () => {
+        sortDir = sortKey === th.dataset.sort ? -sortDir : 1;
+        sortKey = th.dataset.sort;
+        selIdx = -1;
+        applyFilter();
+      }));
+      ["suche", "sammlung", "ordner", "laenge", "nurStern"].forEach((id) => $(id).addEventListener("input", () => {
+        if (id === "sammlung") fillOrdner();
+        selIdx = -1;
+        applyFilter();
+      }));
+      ["laut", "pitch"].forEach((id) => {
+        const inp = $(id), out = inp.parentElement.querySelector("output");
+        const upd = () => { out.textContent = (Number(inp.value) > 0 ? "+" : "") + inp.value + (id === "laut" ? " dB" : " %"); };
+        inp.addEventListener("input", upd); upd();
+      });
+      $("stopButton").addEventListener("click", () => { if (current) current.pause(); });
+      $("sternButton").addEventListener("click", () => toggleMark(selIdx));
+      ["rolle", "notiz"].forEach((id) => $(id).addEventListener("input", () => {
+        const d = view[selIdx];
+        if (!d) return;
+        if (!marks[d.key]) marks[d.key] = { rolle: "", notiz: "" };
+        marks[d.key][id] = $(id).value;
+        saveMarks();
+        const row = document.querySelector(`tr[data-i="${selIdx}"]`);
+        if (row) { row.querySelector(".tag").textContent = marks[d.key].rolle || ""; row.querySelector(".star").classList.add("on"); row.querySelector(".star").textContent = "★"; }
+        renderMarks();
+      }));
+      document.addEventListener("keydown", (e) => {
+        const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable;
+        if (e.key === "/" && !typing) { e.preventDefault(); $("suche").focus(); return; }
+        if (typing && e.key !== "Escape") return;
+        if (e.key === "Escape") { e.target.blur && e.target.blur(); return; }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          select(Math.max(0, Math.min(view.length - 1, selIdx + (e.key === "ArrowDown" ? 1 : -1))), $("autoplay").checked);
+        } else if (e.key === " ") {
+          e.preventDefault();
+          if (view[selIdx]) play(view[selIdx]);
+        } else if (e.key === "f" || e.key === "F") {
+          toggleMark(selIdx);
+        }
+      });
+      applyFilter();
+
+      // ---------- Workbench-Export (aus _html_workbench_template.html) ----------
+      const reportId = document.body.dataset.reportId;
+      const schema = document.body.dataset.reportSchema;
+      const output = $("jsonOutput");
+      const exportStatus = $("exportStatus");
+      let exportDirectoryHandle = null;
+      let exportSequence = 0;
+      function setPath(t, path, v) { const p = String(path).split(".").filter(Boolean); let c = t; for (let i = 0; i < p.length - 1; i += 1) { if (!c[p[i]] || typeof c[p[i]] !== "object") c[p[i]] = {}; c = c[p[i]]; } c[p[p.length - 1]] = v; }
+      function getPath(s, path) { let c = s; for (const p of String(path).split(".").filter(Boolean)) { if (!c || typeof c !== "object" || !(p in c)) return undefined; c = c[p]; } return c; }
+      function readControlValue(el) { if (el.type === "checkbox") return el.checked; if (el.type === "range" || el.type === "number") return Number(el.value); return el.value; }
+      function setExportStatus(msg, tone) { exportStatus.textContent = msg; exportStatus.dataset.tone = tone || ""; }
+      async function requestExportFolder() {
+        if (typeof window.showDirectoryPicker !== "function") { setExportStatus("Ordner-Export nicht verfügbar: Browser-Download bleibt aktiv.", "warn"); return null; }
+        try { exportDirectoryHandle = await window.showDirectoryPicker({ id: "sternenbuergerchen-reports", mode: "readwrite" }); setExportStatus(`Export-Ordner verbunden: ${exportDirectoryHandle.name}.`, "good"); return exportDirectoryHandle; }
+        catch (err) { setExportStatus("Ordner-Auswahl abgebrochen: Browser-Download bleibt aktiv.", "warn"); return null; }
+      }
+      async function hasWritePermission(h) { if (typeof h.queryPermission !== "function") return true; if (await h.queryPermission({ mode: "readwrite" }) === "granted") return true; return await h.requestPermission({ mode: "readwrite" }) === "granted"; }
+      async function writeToExportFolder(text, name, prompt) {
+        if (!exportDirectoryHandle && prompt) await requestExportFolder();
+        if (!exportDirectoryHandle || !(await hasWritePermission(exportDirectoryHandle))) return false;
+        try { const fh = await exportDirectoryHandle.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); setExportStatus(`Gespeichert: ${exportDirectoryHandle.name}/${name}`, "good"); return true; }
+        catch (err) { setExportStatus(`Ordner-Export fehlgeschlagen: ${err && err.message ? err.message : err}`, "warn"); return false; }
+      }
+      function downloadExport(text, name) {
+        const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+        const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+        setExportStatus(`Download gestartet: ${name}`, "good");
+      }
+      function buildExport() {
+        const payload = { schema, report_id: reportId, title: document.title, exported_at: new Date().toISOString(), controls: {}, notes: {}, active_choices: {}, computed: {}, metadata: { url: window.location.href, user_agent: navigator.userAgent } };
+        document.querySelectorAll("[data-export-key]").forEach((el) => setPath(payload.controls, el.dataset.exportKey, readControlValue(el)));
+        document.querySelectorAll("[data-note-key]").forEach((el) => setPath(payload.notes, el.dataset.noteKey, el.innerText.trim()));
+        payload.computed.markiert = Object.keys(marks).map((k) => {
+          const d = ALL.find((x) => x.key === k) || {};
+          return { schluessel: k, sammlung: d.sammlung, ordner: d.ordner, name: d.name, datei: d.url, lizenz: d.lizenz, rolle: marks[k].rolle, notiz: marks[k].notiz, laenge_s: d.laenge_s, rms_dbfs: d.rms_dbfs, hell: d.hell };
+        });
+        payload.computed.anzahl_markiert = payload.computed.markiert.length;
+        return payload;
+      }
+      async function writeExport(download) {
+        const payload = buildExport();
+        const text = JSON.stringify(payload, null, 2);
+        output.value = text;
+        if (download) {
+          exportSequence += 1;
+          const name = `${reportId}_${payload.exported_at.replace(/[:.]/g, "-")}_${String(exportSequence).padStart(2, "0")}.json`;
+          if (!(await writeToExportFolder(text, name, true))) downloadExport(text, name);
+        }
+        return text;
+      }
+      function applyImport(payload) {
+        document.querySelectorAll("[data-export-key]").forEach((el) => {
+          const v = getPath(payload.controls || {}, el.dataset.exportKey);
+          if (v === undefined) return;
+          if (el.type === "checkbox") el.checked = Boolean(v); else { el.value = v; el.dispatchEvent(new Event("input")); }
+        });
+        document.querySelectorAll("[data-note-key]").forEach((el) => { const v = getPath(payload.notes || {}, el.dataset.noteKey); if (v !== undefined) el.innerText = String(v); });
+        ((payload.computed || {}).markiert || []).forEach((m) => { if (m.schluessel) marks[m.schluessel] = { rolle: m.rolle || "", notiz: m.notiz || "" }; });
+        saveMarks();
+        applyFilter();
+        writeExport(false);
+      }
+      $("exportJsonButton").addEventListener("click", () => writeExport(true));
+      $("chooseExportFolderButton").addEventListener("click", () => requestExportFolder());
+      $("copyJsonButton").addEventListener("click", async () => { const t = await writeExport(false); try { await navigator.clipboard.writeText(t); } catch (_e) { output.focus(); output.select(); } });
+      $("importJsonInput").addEventListener("change", async (e) => { const f = e.target.files && e.target.files[0]; if (f) applyImport(JSON.parse(await f.text())); });
+    })();
+  </script>
+</body>
+</html>

@@ -35,3 +35,6 @@ spikes/**/*.sln
 spikes/**/*.user
 spikes/**/bin/
 spikes/**/obj/
+
+# Lokale Sound-Bibliothek (enthaelt lokale Pfade)
+docs/reports/sound_bibliothek/daten.local.js
