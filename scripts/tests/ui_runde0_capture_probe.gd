@@ -518,6 +518,73 @@ func _o10_shots() -> void:
 	else:
 		_missing_shot("o10 verwundet", "keine Einheit oder kein Treiber")
 
+# ------------------------------------------------------------------ SB_UI_PHASE=b1d4 (B1 Zoom/Kamera, D4 Sprechblasen, Einsatz)
+## Abgegrenzter Block, nur fuer diese Phase. Dateien b1d4_<zustand>_<breite>.png: start (Einpass-Blick des Einsatzstarts), zoom_max (weitester
+## Zoom, Karte vollstaendig geladen), blase_truppkarte (Bestaetigung rechts neben der Truppkarte), schiff_anflug / schiff_rueckkehr
+## (Schiffsmeldungen neben der Schiffskarte). Testaufbau nur hier: die Meldungen werden ueber die Beobachtungsfunktion des Controllers
+## vorgegeben, die Kartenbeobachtung ruht dabei.
+func _b1d4_wait_terrain(view: Node, max_seconds: float) -> float:
+	var started := Time.get_ticks_msec()
+	while float(Time.get_ticks_msec() - started) / 1000.0 < max_seconds:
+		await process_frame
+		if Array(view.get("_regional_pending_chunks")).is_empty() and not bool(view.get("_visual_streaming_refresh_queued")):
+			break
+	for i in 20: await process_frame
+	return float(Time.get_ticks_msec() - started) / 1000.0
+
+func _b1d4_shots() -> void:
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	var view: Node = mission.get_node("Primary3DView")
+	await create_timer(1.0, true, false, true).timeout
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	for i in 20: await process_frame
+	# 1) Einsatzstart: der Einpass-Blick (die Pruefvorlage hat den Blick schon auf die Landezone gesetzt; hier wie beim Start neu eingepasst)
+	root.size = SIZES[0]
+	var fit: Dictionary = view.call("_apply_start_fit")
+	var waited: float = await _b1d4_wait_terrain(view, 60.0)
+	print("UI_B1D4_START fit=", fit, " size=", view.call("get_camera_size"), " geladen_nach_s=", waited, " chunks=", Dictionary(view.get("_visual_streaming_active_chunks")).size())
+	await _shoot_named("b1d4_start")
+	# 2) weitester Zoom
+	var center := Vector2(root.size) * 0.5
+	for i in 40:
+		view.call("zoom_camera_wheel_at_screen_position", -1.0, center)
+		await process_frame
+	waited = await _b1d4_wait_terrain(view, 120.0)
+	print("UI_B1D4_ZOOM size=", view.call("get_camera_size"), " limit=", view.call("get_camera_zoom_limit"), " geladen_nach_s=", waited, " chunks=", Dictionary(view.get("_visual_streaming_active_chunks")).size(), " ausstehend=", Array(view.get("_regional_pending_chunks")).size())
+	await _shoot_named("b1d4_zoom_max")
+	# zurueck zum Einsatzbild
+	view.call("_apply_start_fit")
+	await _b1d4_wait_terrain(view, 60.0)
+	# 3) Bestaetigung an der Truppkarte
+	await _shoot_named("b1d4_blase_truppkarte", func(): _b1d4_trupp_say(controller))
+	# 4) Schiffsmeldungen
+	controller.set("_ship_speech_next_poll_msec", Time.get_ticks_msec() + 600000)
+	await _shoot_named("b1d4_schiff_anflug", func(): _b1d4_ship_say(controller, {"state": "inbound", "progress": 5.0, "airborne": false, "returning": ""}, {"state": "waiting", "progress": 0.0, "airborne": false, "returning": ""}))
+	await _shoot_named("b1d4_schiff_rueckkehr", func(): _b1d4_ship_say(controller, {"state": "complete", "progress": 100.0, "airborne": true, "returning": "player"}, {"state": "complete", "progress": 100.0, "airborne": true, "returning": ""}))
+
+func _b1d4_trupp_say(controller: Node) -> void:
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	var recorded: Variant = controller.call("_record_fireteamleader_feedback_for_fireteam", _team_id, "move", "accepted", "accepted")
+	controller.call("_refresh_order_visuals")
+	print("UI_B1D4_TRUPPBLASE ", var_to_str(recorded).replace("\n", " ").substr(0, 160), " sichtbar=", Array(controller.call("get_fireteamleader_feedback_bubble_snapshot")).size())
+	var host := controller.get_node_or_null("../TacticalUI/FireteamMiniPanel/MiniMargin/MiniVBox/MiniCardsScroll/MiniCardsVBox") as Control
+	var panel := controller.get_node_or_null("../TacticalUI/FireteamMiniPanel") as Control
+	var rects: Array = []
+	if host != null:
+		for card in host.get_children():
+			if card is Control: rects.append([String((card as Control).get_meta("fireteam_id", "")), (card as Control).get_global_rect(), (card as Control).is_visible_in_tree()])
+	print("UI_B1D4_TRUPPKARTE anker=", controller.call("_resolve_fireteam_mini_card_bubble_anchor_position", _team_id), " panel=", panel.get_global_rect() if panel != null else "-", " karten=", rects)
+	for bubble in Array(controller.call("get_fireteamleader_feedback_bubble_snapshot")):
+		print("UI_B1D4_TRUPPBLASE_LAGE hud_anker=", Dictionary(bubble).get("hud_anchor_position", "-"), " avoid=", Dictionary(bubble).get("hud_avoid_rects", []))
+
+func _b1d4_ship_say(controller: Node, now: Dictionary, before: Dictionary) -> void:
+	controller.call("_observe_ship_speech", _craft_id, before)
+	controller.call("_observe_ship_speech", _craft_id, now)
+	controller.call("_layout_card_speech")
+	var bubble: Variant = Dictionary(controller.get("_card_speech_bubbles")).get(_craft_id)
+	print("UI_B1D4_SCHIFFSBLASE ", "keine" if bubble == null or not is_instance_valid(bubble) else str((bubble as Control).get_meta("speech_text", "")) + " " + str((bubble as Control).get_global_rect()))
+
 ## Testaufbau der Phase o10: Reservemagazine der passenden Sorte in den Behälter jeder bewaffneten Person des Trupps legen.
 func _o10_give_magazines(controller: Node, count: int) -> void:
 	var driver: Node = controller.call("_get_combat_loop_driver")
@@ -870,7 +937,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12"]: await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "b1d4"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -914,14 +981,16 @@ func _run() -> void:
 		await _o9_shots()
 		await _end(started)
 		return
-	if phase != "o10": await _base_shots()
+	if phase != "o10" and phase != "b1d4": await _base_shots()
 	else: print("UI_ACCEPT_JOB ", var_to_str(_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})).replace("\n", " "))
 	if phase == "menu_base": await _end(started); return
 	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "UI: Ziel Absturzstelle")
 	Engine.time_scale = 4.0
 	var landed: bool = await _launch_for_shots()
 	Engine.time_scale = 1.0
-	if landed and phase == "o10":
+	if landed and phase == "b1d4":
+		await _b1d4_shots()
+	elif landed and phase == "o10":
 		await _o10_shots()
 	elif landed:
 		await _mission_shots()

@@ -140,6 +140,8 @@ const FIRETEAM_MOVEMENT_CONTROLLER_SCRIPT: GDScript = preload("res://scripts/tac
 const FIRETEAM_SECURITY_CONTROLLER_SCRIPT: GDScript = preload("res://scripts/tactical/fireteam_security_controller.gd")
 const CONTACT_MAP_OVERLAY_SCRIPT: GDScript = preload("res://scripts/tactical/visuals/contact_map_overlay.gd")
 const FIRETEAMLEADER_FEEDBACK_BUBBLE_RESOLVER_SCRIPT: GDScript = preload("res://scripts/ui/fireteamleader_feedback_bubble_resolver.gd")
+const SHIP_SPEECH_RULES_SCRIPT: GDScript = preload("res://scripts/ui/ship_speech_rules.gd")
+const CARD_SPEECH_BUBBLE_SCRIPT: GDScript = preload("res://scripts/ui/card_speech_bubble.gd")
 const TACTICAL_COMMUNICATION_EVENT_SCRIPT: GDScript = preload("res://scripts/tactical/tactical_communication_event.gd")
 const TACTICAL_COMMUNICATION_RESOLVER_SCRIPT: GDScript = preload("res://scripts/tactical/tactical_communication_resolver.gd")
 const TACTICAL_EVENT_LOG_SCRIPT: GDScript = preload("res://scripts/tactical/tactical_event_log.gd")
@@ -329,6 +331,8 @@ const FIRETEAM_ALL_BUTTON_PATH: String = "../TacticalUI/BottomDock/BottomMargin/
 const FIRETEAM_INFO_VBOX_PATH: String = "../TacticalUI/BottomDock/BottomMargin/BottomRow/FireteamPanel/FireteamMargin/FireteamVBox/FireteamBodyRow/FireteamInfoScroll/FireteamInfoVBox"
 const FIRETEAM_SELECTED_CARDS_ROW_PATH: String = "../TacticalUI/BottomDock/BottomMargin/BottomRow/FireteamPanel/FireteamMargin/FireteamVBox/FireteamBodyRow/FireteamCardsScroll/FireteamCardsBody/FireteamCardsRow"
 const FIRETEAM_MINI_PANEL_PATH: String = "../TacticalUI/FireteamMiniPanel"
+## D4: Karte des gewaehlten Trupps (links unten); Anker der Truppblase, wenn die Kleinkarte dieses Trupps ausgeblendet ist.
+const FIRETEAM_SELECTED_PANEL_PATH: String = "../TacticalUI/BottomDock/BottomMargin/BottomRow/FireteamPanel"
 const FIRETEAM_MINI_HEADER_LABEL_PATH: String = "../TacticalUI/FireteamMiniPanel/MiniMargin/MiniVBox/MiniHeaderLabel"
 const FIRETEAM_MINI_CARDS_VBOX_PATH: String = "../TacticalUI/FireteamMiniPanel/MiniMargin/MiniVBox/MiniCardsScroll/MiniCardsVBox"
 const FIRETEAM_BUBBLE_AVOID_PANEL_PATHS: PackedStringArray = [
@@ -530,6 +534,10 @@ var _fire_sector_overlay_enabled: bool = false
 var _los_debug_overlay_enabled: bool = false
 var _contact_density_heatmap_enabled: bool = false
 var _fireteamleader_feedback_bubbles: Array = []
+## D4: Schiffsmeldungen an der Schiffskarte. Letzter beobachteter Zustand je Schiff und die stehenden Blasen (craft_id -> CardSpeechBubble).
+var _ship_speech_last: Dictionary = {}
+var _card_speech_bubbles: Dictionary = {}
+var _ship_speech_next_poll_msec: int = 0
 var _fireteamleader_feedback_sequence: int = 0
 var _tactical_communication_resolver = null
 var _tactical_communication_events: Array = []
@@ -897,6 +905,7 @@ func _process(delta: float) -> void:
 		_run_order_execution_step(delta)
 	_update_npc_thought_peek_visuals()
 	_update_funk_band_visuals()
+	_update_ship_speech()
 	if profile_enabled:
 		scopes_usec["execution_updates_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
@@ -14172,6 +14181,135 @@ func _append_emergency_tanker_row(host: VBoxContainer, card: Dictionary) -> void
 	panel.call("configure", Callable(adapter, "get_emergency_tanker_view").bind(craft_id), Callable(adapter, "request_operation"), 9)
 
 
+## D4 (Spielfluss 01.12.2026): Schiffsmeldungen an der Schiffskarte ("Starte Anflug", "Anflug tief", "Gelandet", "Hebe ab", "Kehre zur
+## Landezone zurück"). Beobachtet je Schiff vier Mal je Sekunde den Kartenzustand und die Luftdaten der SimulationRoot (nur Lesen) und
+## spricht bei einem Wechsel nach der Regel ShipSpeechRules. Reine Darstellung: kein Befehl, keine Spielregel.
+func _update_ship_speech(force: bool = false) -> void:
+	var now: int = Time.get_ticks_msec()
+	if not _card_speech_bubbles.is_empty():
+		_layout_card_speech()
+	if not force and now < _ship_speech_next_poll_msec:
+		return
+	_ship_speech_next_poll_msec = now + 250
+	if _mission_drop_cards.is_empty() and _mission_drop_craft_id.is_empty() and _ship_speech_last.is_empty():
+		return
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	var sorties: Variant = simulation.get("_air_support_sorties") if simulation != null else null
+	for card_variant in _get_mission_dropship_card_entries():
+		var card: Dictionary = Dictionary(card_variant)
+		var craft_id: String = String(card.get("craft_id", "")).strip_edges()
+		if craft_id.is_empty():
+			continue
+		var airborne: bool = simulation != null and simulation.has_method("is_air_support_craft_airborne") and bool(simulation.call("is_air_support_craft_airborne", craft_id))
+		var returning: String = ""
+		if typeof(sorties) == TYPE_DICTIONARY and Dictionary(sorties).has(craft_id):
+			returning = String(Dictionary(Dictionary(sorties)[craft_id]).get("returning", ""))
+		_observe_ship_speech(craft_id, {"state": String(card.get("state", "")), "progress": float(card.get("progress", 0.0)), "airborne": airborne, "returning": returning})
+
+
+## Ein beobachteter Schiffszustand: {state, progress (0..100), airborne, returning}. Meldet bei einem Wechsel (Aufruf auch von Pruefern).
+func _observe_ship_speech(craft_id: String, snapshot: Dictionary) -> void:
+	var current: Dictionary = SHIP_SPEECH_RULES_SCRIPT.call("make_state", String(snapshot.get("state", "")), float(snapshot.get("progress", 0.0)), bool(snapshot.get("airborne", false)), String(snapshot.get("returning", "")))
+	var previous: Dictionary = Dictionary(_ship_speech_last.get(craft_id, {}))
+	_ship_speech_last[craft_id] = current
+	var text: String = String(SHIP_SPEECH_RULES_SCRIPT.call("message", previous, current))
+	if not text.is_empty():
+		_show_card_speech(craft_id, text)
+
+
+func _card_speech_layer() -> Control:
+	var host: Node = get_node_or_null("../TacticalUI")
+	if host == null:
+		return null
+	var layer := host.get_node_or_null("CardSpeechLayer") as Control
+	if layer == null:
+		layer = Control.new()
+		layer.name = "CardSpeechLayer"
+		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+		host.add_child(layer)
+	return layer
+
+
+func _show_card_speech(craft_id: String, text: String) -> void:
+	var layer: Control = _card_speech_layer()
+	if layer == null:
+		return
+	var previous: Variant = _card_speech_bubbles.get(craft_id)
+	if previous != null and is_instance_valid(previous):
+		(previous as Node).queue_free()
+	var bubble: Control = CARD_SPEECH_BUBBLE_SCRIPT.call("create", craft_id, text)
+	layer.add_child(bubble)
+	_card_speech_bubbles[craft_id] = bubble
+	_layout_card_speech()
+
+
+## Stellt die stehenden Schiffsblasen neben die Schiffskarte (rechts, sonst links), auf ihre Hoehe; mehrere Schiffe untereinander. Blendet aus.
+func _layout_card_speech() -> void:
+	if _card_speech_bubbles.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	var panel := get_node_or_null("../TacticalUI/MissionDropshipPanel") as Control
+	var viewport_rect := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var avoid: Array = _card_speech_avoid_rects(panel)
+	var slot: int = 0
+	for craft_id in _card_speech_bubbles.keys():
+		var bubble: Control = _card_speech_bubbles[craft_id] as Control
+		if bubble == null or not is_instance_valid(bubble):
+			_card_speech_bubbles.erase(craft_id)
+			continue
+		if bool(bubble.call("is_expired", now)):
+			bubble.queue_free()
+			_card_speech_bubbles.erase(craft_id)
+			continue
+		bubble.modulate.a = float(bubble.call("alpha_at", now))
+		if panel == null or not panel.is_visible_in_tree():
+			bubble.visible = false
+			continue
+		bubble.visible = true
+		bubble.size = bubble.get_combined_minimum_size()
+		bubble.position = _card_speech_position(panel.get_global_rect(), bubble.size, viewport_rect, avoid, slot)
+		slot += 1
+
+
+func _card_speech_avoid_rects(own_card: Control) -> Array:
+	var rects: Array = []
+	for path in FIRETEAM_BUBBLE_AVOID_PANEL_PATHS:
+		var control := get_node_or_null(path) as Control
+		if control == null or control == own_card or not control.is_visible_in_tree():
+			continue
+		rects.append(control.get_global_rect())
+	for extra_path in [FIRETEAM_MINI_PANEL_PATH, "../TacticalUI/BottomDock"]:
+		var extra := get_node_or_null(extra_path) as Control
+		if extra != null and extra.is_visible_in_tree():
+			rects.append(extra.get_global_rect())
+	return rects
+
+
+func _card_speech_position(card_rect: Rect2, bubble_size: Vector2, viewport_rect: Rect2, avoid: Array, slot: int) -> Vector2:
+	var step: float = bubble_size.y + 4.0
+	var base_y: float = card_rect.position.y + (card_rect.size.y - bubble_size.y) * 0.5 + float(slot) * step
+	var first_choice := Vector2(card_rect.end.x + 8.0, base_y)
+	for side in [1, -1]:
+		var x: float = card_rect.end.x + 8.0 if side == 1 else card_rect.position.x - bubble_size.x - 8.0
+		if x < viewport_rect.position.x + 4.0 or x + bubble_size.x > viewport_rect.end.x - 4.0:
+			continue
+		for offset in [0.0, step, -step, step * 2.0, -step * 2.0]:
+			# Auf Hoehe der Karte bleiben: die Blase muss die senkrechte Spanne der Karte schneiden.
+			var y: float = clampf(base_y + float(offset), card_rect.position.y - bubble_size.y + 10.0, card_rect.end.y - 10.0)
+			var candidate := Vector2(x, y)
+			if side == 1 and offset == 0.0:
+				first_choice = candidate
+			var blocked: bool = false
+			for avoid_rect in avoid:
+				if Rect2(candidate, bubble_size).intersects(Rect2(avoid_rect)):
+					blocked = true
+					break
+			if not blocked:
+				return candidate
+	return first_choice
+
+
 func _on_air_support_card_action(craft_id: String, action: String) -> void:
 	if not _can_issue_local_commands(): return
 	var simulation: Node = get_node_or_null("../SimulationRoot")
@@ -21571,6 +21709,7 @@ func _collect_fireteam_bubble_avoid_rects() -> Array:
 		if rect.size.x * rect.size.y > viewport_area * 0.5:
 			continue
 		rects.append(rect)
+	rects.append_array(_selected_card_tool_rects())
 	return rects
 
 
@@ -21587,11 +21726,36 @@ func _resolve_fireteam_mini_card_bubble_anchor_position(fireteam_id: String) -> 
 			continue
 		if String(card.get_meta("fireteam_id", "")).strip_edges().to_lower() != normalized_fireteam_id:
 			continue
+		# D4: Die Kleinkarte eines gewaehlten Trupps ist im Einsatzrahmen ausgeblendet (die Karte des gewaehlten Trupps steht dann
+		# am linken Rand unten). Nur eine SICHTBARE Karte taugt als Anker; sonst die Karte des gewaehlten Trupps.
+		if not card.is_visible_in_tree():
+			continue
 		var rect: Rect2 = card.get_global_rect()
 		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 			return null
 		return rect.position + Vector2(rect.size.x + 6.0, clampf(rect.size.y * 0.42, 22.0, 38.0))
+	var selected_panel := get_node_or_null(FIRETEAM_SELECTED_PANEL_PATH) as Control
+	if selected_panel != null and selected_panel.is_visible_in_tree() and _selected_fireteam_ids.has(normalized_fireteam_id):
+		var panel_rect: Rect2 = selected_panel.get_global_rect()
+		if panel_rect.size.x > 0.0 and panel_rect.size.y > 0.0:
+			# Direkt rechts neben dieser Karte stehen (wenn benutzbar) die Werkzeugknoepfe "Tuer"/"Weg loeschen": die Blase beginnt rechts davon.
+			var edge_x: float = panel_rect.end.x
+			for tool_rect_variant in _selected_card_tool_rects():
+				var tool_rect: Rect2 = tool_rect_variant
+				if tool_rect.position.y < panel_rect.end.y and tool_rect.end.y > panel_rect.position.y:
+					edge_x = maxf(edge_x, tool_rect.end.x)
+			return Vector2(edge_x + 6.0, panel_rect.position.y + clampf(panel_rect.size.y * 0.42, 22.0, 38.0))
 	return null
+
+
+## D4: Sichtbare Werkzeugknoepfe neben der Karte des gewaehlten Trupps (Tuer aufbrechen, Wegpunkt loeschen).
+func _selected_card_tool_rects() -> Array:
+	var rects: Array = []
+	for path in [DOOR_BREACH_BUTTON_PATH, WAYPOINT_ERASE_BUTTON_PATH]:
+		var button := get_node_or_null(path) as Control
+		if button != null and button.is_visible_in_tree():
+			rects.append(button.get_global_rect())
+	return rects
 
 
 func _store_fireteamleader_feedback_bubble(payload: Dictionary) -> void:

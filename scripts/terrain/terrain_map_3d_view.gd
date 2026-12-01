@@ -94,6 +94,12 @@ const CAMERA_MIN_SIZE: float = 5.5
 const CAMERA_MAX_SIZE: float = 120.0
 const REGIONAL_OVERVIEW_MIN_SIZE: float = 84.0
 const REGIONAL_OVERVIEW_MAX_SIZE: float = 520.0
+# B1 (Spielfluss 01.12.2026): Einsatzstart einpassen (Landezone + Ziele), nie naeher als die Kartenvorgabe und nie weiter als dieser Wert
+# (jede Kameragroesse kostet Kartenstuecke: 60 -> ca. 500 Stuecke); Rand in Bildanteilen; Stuecke je Bild und Zwischenanzeige beim Laden.
+const START_FIT_MAX_SIZE: float = 60.0
+const START_FIT_MARGIN: float = 0.14
+const REGIONAL_CHUNKS_PER_FRAME: int = 8
+const REGIONAL_INTERIM_PUBLISH_MIN_CHUNKS: int = 24
 const CAMERA_ZOOM_STEP: float = 2.2
 const CAMERA_PAN_UNITS_PER_SECOND: float = 9.0
 # Einsatz-Mausrad: multiplikativer Zoom je Raste. 1.2 -> von 5,5 bis 120 in ~17 Rasten, bis 520 in ~25.
@@ -1368,6 +1374,7 @@ var _regional_tiles_by_chunk: Dictionary = {}
 var _regional_chunk_nodes: Dictionary = {}
 var _regional_requested_chunks: Dictionary = {}
 var _regional_pending_chunks: Array[Vector2i] = []
+var _regional_built_since_publish: int = 0
 var _regional_chunk_stats: Dictionary = {}
 var _regional_fow_render_cache: Dictionary = {}
 var _regional_retained_chunks: Dictionary = {}
@@ -1843,6 +1850,7 @@ func _sync_fire_sector_los_revision() -> void:
 
 func configure_from_map(terrain_map_data, initial_focus: Variant = null, initial_camera_size: float = 0.0) -> void:
 	_terrain_map_data = terrain_map_data
+	_start_fit_points.clear()
 	_dynamic_unit_source_signatures.clear()
 	_dynamic_sources_dirty = true
 	_order_visual_signature = ""
@@ -1907,6 +1915,8 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		if is_finite(initial_camera_size) and initial_camera_size > 0.0:
 			_camera_size = clampf(initial_camera_size, 5.5, get_camera_zoom_limit() if _orbital_station_view else CAMERA_MAX_SIZE)
 		_update_camera_transform()
+		if not _start_fit_points.is_empty():
+			_apply_start_fit()
 	if _frontier_art_enabled and _terrain_map_data != null:
 		_frontier_art_profile.quiet_tactical_surface=_is_arid_terrain_visual_context()
 		# Under a built road deck the ground keeps only a faint dusty shoulder.
@@ -2859,6 +2869,66 @@ func frame_world_positions(world_positions: Array, padding: float = 6.0, minimum
 	}
 
 
+## B1: Einsatzstart einpassen. `points` = Weltpunkte (Landezone zuerst, dann Ziele). Groesse: so, dass alle mit START_FIT_MARGIN Rand ins Bild
+## passen, mindestens `minimum_size`, hoechstens START_FIT_MAX_SIZE. Reicht das Maximum nicht, bleibt die Landezone im Bild und der Blick
+## ist so weit wie moeglich zu den Zielen verschoben. Merkt sich die Anfrage, falls die Karte gerade neu aufgebaut wird.
+var _start_fit_points: Array = []
+var _start_fit_minimum: float = CAMERA_DEFAULT_SIZE
+
+
+func fit_start_view(points: Array, minimum_size: float) -> void:
+	_start_fit_points = points.duplicate()
+	_start_fit_minimum = minimum_size
+	if not _is_rendering_map:
+		_apply_start_fit()
+
+
+func _apply_start_fit() -> Dictionary:
+	if _start_fit_points.is_empty():
+		return {"fitted": false}
+	var yaw_rad: float = deg_to_rad(_camera_yaw_degrees)
+	var right := Vector2(cos(yaw_rad), -sin(yaw_rad))
+	var forward := Vector2(-sin(yaw_rad), -cos(yaw_rad))
+	var plane: Array[Vector2] = []
+	for point_variant in _start_fit_points:
+		var p3: Vector3 = _grid_to_3d_position(_world_to_grid_float(Vector2(point_variant)), 0.0)
+		plane.append(Vector2(p3.x, p3.z))
+	var min_r := INF
+	var max_r := -INF
+	var min_f := INF
+	var max_f := -INF
+	for p in plane:
+		min_r = minf(min_r, p.dot(right))
+		max_r = maxf(max_r, p.dot(right))
+		min_f = minf(min_f, p.dot(forward))
+		max_f = maxf(max_f, p.dot(forward))
+	var viewport_size := Vector2(_get_viewport_size())
+	var aspect: float = maxf(viewport_size.x / maxf(viewport_size.y, 1.0), 1.0)
+	var usable: float = 1.0 - 2.0 * START_FIT_MARGIN
+	var sin_e: float = _camera_ground_sin_elevation()
+	var needed: float = maxf((max_r - min_r) / (aspect * usable), (max_f - min_f) * sin_e / usable)
+	var size: float = clampf(needed, _start_fit_minimum, START_FIT_MAX_SIZE)
+	var center_r: float = (min_r + max_r) * 0.5
+	var center_f: float = (min_f + max_f) * 0.5
+	var focus_r: float = center_r
+	var focus_f: float = center_f
+	if needed > START_FIT_MAX_SIZE:
+		# Landezone (erster Punkt) bleibt im Bild: den Blick von ihr aus nur so weit zu den Zielen schieben, wie es hineinpasst.
+		var home: Vector2 = plane[0]
+		var limit_r: float = 0.5 * usable * size * aspect
+		var limit_f: float = 0.5 * usable * size / sin_e
+		focus_r = home.dot(right) + clampf(center_r - home.dot(right), -limit_r, limit_r)
+		focus_f = home.dot(forward) + clampf(center_f - home.dot(forward), -limit_f, limit_f)
+	var focus_plane: Vector2 = right * focus_r + forward * focus_f
+	_camera_size = clampf(size, CAMERA_MIN_SIZE, CAMERA_MAX_SIZE)
+	var focus_world: Vector2 = _position_3d_to_world(Vector3(focus_plane.x, 0.0, focus_plane.y))
+	_focus_grid_position = _world_to_grid_float(focus_world)
+	_clamp_focus_to_map()
+	_update_camera_transform()
+	_request_viewport_redraw(true)
+	return {"fitted": true, "size": _camera_size, "needed": needed, "capped": needed > START_FIT_MAX_SIZE}
+
+
 func focus_map_center() -> void:
 	if _uses_hex_grid() and _map_plane_bounds.has_area():
 		_focus_grid_position = HEX_GRID_SCRIPT.plane_to_axial(_map_plane_bounds.get_center())
@@ -2915,7 +2985,30 @@ func get_camera_zoom_limit() -> float:
 			station_limit = float(_terrain_map_data.call("get_place_presentation").get("station_camera_max_size", 280.0))
 		if not is_finite(station_limit): station_limit = 280.0
 		limit = maxf(limit, clampf(station_limit, 280.0, 2048.0))
+	elif _mission_atmosphere_requested:
+		# B1: Im Einsatz nie weiter heraus, als die ganze Karte ins Bild passt (kleine Karten zeigen sonst leeren Rand).
+		limit = minf(limit, maxf(_map_fit_camera_size(), CAMERA_DEFAULT_SIZE))
 	return limit
+
+
+## B1: Kameragroesse, bei der die ganze Karte (Umkreis ihrer Ebene) ins Bild passt, bei jeder Drehung. INF ohne Karte.
+func _map_fit_camera_size() -> float:
+	if _terrain_map_data == null or not _uses_hex_grid() or not _map_plane_bounds.has_area():
+		return INF
+	var corner_a: Vector3 = _grid_to_3d_position(HEX_GRID_SCRIPT.plane_to_axial(_map_plane_bounds.position), 0.0)
+	var corner_b: Vector3 = _grid_to_3d_position(HEX_GRID_SCRIPT.plane_to_axial(_map_plane_bounds.end), 0.0)
+	var radius: float = Vector2(corner_a.x - corner_b.x, corner_a.z - corner_b.z).length() * 0.5
+	var viewport_size := Vector2(_get_viewport_size())
+	var aspect: float = maxf(viewport_size.x / maxf(viewport_size.y, 1.0), 1.0)
+	return maxf(2.0 * radius / aspect, 2.0 * radius * _camera_ground_sin_elevation()) + 4.0
+
+
+## B1: Sinus der Blickhoehe der Kamera (Boden-Tiefe im Bild = Strecke * Sinus); unabhaengig von der Groesse (gleiche Blickrichtung).
+func _camera_ground_sin_elevation() -> float:
+	var pitch_rad: float = deg_to_rad(_camera_pitch_degrees)
+	var height: float = sin(pitch_rad) * 1.18
+	var distance: float = 1.08
+	return height / sqrt(height * height + distance * distance)
 
 
 func zoom_camera(delta_steps: float) -> void:
@@ -4938,7 +5031,7 @@ func _process_regional_pending_chunks() -> void:
 	if _regional_pending_chunks.is_empty() or _regional_overview_requested():
 		return
 	var until := Time.get_ticks_usec() + 4000
-	for index in range(3):
+	for index in range(REGIONAL_CHUNKS_PER_FRAME):
 		var chunk: Vector2i = _regional_pending_chunks[0]
 		if _landscape_active:
 			# Ladezeit 29.11.: das naechste Stueck nehmen, dessen Vorrechnung fertig ist (der Hauptfaden wartet nicht auf die Faeden).
@@ -4956,11 +5049,21 @@ func _process_regional_pending_chunks() -> void:
 		_build_regional_chunk(chunk)
 		# Newly loaded fog cells are revealed only after the overlay admits them.
 		_regional_chunk_nodes[chunk].visible = not _is_fog_of_war_visual_filter_active()
+		_regional_built_since_publish += 1
 		if _regional_pending_chunks.is_empty() or Time.get_ticks_usec() >= until:
 			break
 	if _regional_pending_chunks.is_empty():
 		_set_regional_loading_visible(false)
 		_publish_regional_chunks(_regional_requested_chunks)
+	elif _regional_built_since_publish >= maxi(REGIONAL_INTERIM_PUBLISH_MIN_CHUNKS, _visual_streaming_active_chunks.size() / 3):
+		# B1: Beim Herauszoomen erscheint das Gelaende von der Mitte nach aussen schon waehrend des Ladens (Zwischenstand), nicht erst,
+		# wenn alle angeforderten Stuecke fertig sind (vorher blieb der neue Bildrand bis zu einigen Sekunden leer). Die Schwelle waechst
+		# mit der Menge (ein Drittel des Bestands), damit der Nebel-Neuaufbau je Zwischenstand insgesamt nur wenige Male so viel kostet wie der Endstand.
+		var built: Dictionary = {}
+		for requested_chunk: Vector2i in _regional_requested_chunks:
+			if _regional_chunk_nodes.has(requested_chunk):
+				built[requested_chunk] = true
+		_publish_regional_chunks(built)
 	_request_viewport_redraw()
 
 
@@ -5855,6 +5958,7 @@ func _prune_regional_retained_chunks() -> void:
 
 
 func _publish_regional_chunks(next: Dictionary) -> void:
+	_regional_built_since_publish = 0
 	var publish_started_usec := Time.get_ticks_usec() if _runtime_frame_timing_debug_enabled else 0
 	for chunk: Vector2i in _regional_chunk_nodes.keys():
 		if next.has(chunk):
@@ -12660,7 +12764,8 @@ func _add_hud_feedback_bubble_visual(feedback_bubble: Dictionary) -> void:
 	var bubble_root := Control.new()
 	bubble_root.name = "HudFeedbackBubble_%s_%d" % [_sanitize_node_name(bubble_id), _feedback_bubble_visual_count]
 	bubble_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bubble_root.position = bubble_position
+	# D4: bubble_position ist eine Bildschirmlage (Karte im HUD); die Wurzel der Blasen kann gegen den Bildschirm versetzt liegen.
+	bubble_root.position = bubble_position - _feedback_bubble_hud_root.get_global_rect().position
 	bubble_root.size = bubble_size
 	bubble_root.z_as_relative = false
 	bubble_root.z_index = int(feedback_bubble.get("z_index", 76))
@@ -12673,7 +12778,7 @@ func _add_hud_feedback_bubble_visual(feedback_bubble: Dictionary) -> void:
 		Vector2(11.0, bubble_size.y * 0.54 - 6.0),
 		Vector2(11.0, bubble_size.y * 0.54 + 6.0),
 	])
-	tail.color = Color(0.94, 0.97, 0.98, 0.96)
+	tail.color = UiTokens.SURFACE_2
 	tail.position = Vector2(-8.0, 0.0)
 	bubble_root.add_child(tail)
 
@@ -12691,7 +12796,7 @@ func _add_hud_feedback_bubble_visual(feedback_bubble: Dictionary) -> void:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	label.add_theme_color_override("font_color", TACTICAL_UI_THEME_SCRIPT.COLOR_FEEDBACK_BUBBLE_TEXT)
+	label.add_theme_color_override("font_color", UiTokens.TEXT)
 	var hud_font_size: int = 12
 	label.add_theme_font_size_override("font_size", hud_font_size)
 	label.position = Vector2(8.0, 6.0)
@@ -12835,16 +12940,8 @@ func _hud_feedback_bubble_position_overlaps(position: Vector2, bubble_size: Vect
 
 
 func _build_hud_bubble_stylebox() -> StyleBoxFlat:
-	var stylebox := StyleBoxFlat.new()
-	stylebox.bg_color = Color(0.94, 0.97, 0.98, 0.96)
-	stylebox.border_color = Color(0.08, 0.13, 0.16, 0.85)
-	stylebox.set_border_width_all(1)
-	stylebox.set_corner_radius_all(6)
-	stylebox.content_margin_left = 10.0
-	stylebox.content_margin_top = 8.0
-	stylebox.content_margin_right = 10.0
-	stylebox.content_margin_bottom = 8.0
-	return stylebox
+	# D4: Rahmenstil (UiTokens ueber TacticalUITheme.new_box), kein eigener Farbwert.
+	return TACTICAL_UI_THEME_SCRIPT.call("new_box", UiTokens.SURFACE_2, UiTokens.TEAL, 1, Vector4(10.0, 8.0, 10.0, 8.0)) as StyleBoxFlat
 
 
 func _add_tactical_communication_event_visual(communication_event: Dictionary) -> void:
