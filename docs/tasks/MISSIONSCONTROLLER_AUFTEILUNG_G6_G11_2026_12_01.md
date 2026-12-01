@@ -214,6 +214,32 @@ bash docs/tasks/mca_g6_g11_uebergabe/batch.sh nachher_g8 docs/tasks/mca_g6_g11_u
 
 Der Stapel schreibt `sum_<name>.txt` neben das Skript. Die ganze Liste braucht über eine Stunde. Während eines Stapels den Controller nicht ändern, sonst mischen sich Stände.
 
+## Vorher-Werte (01.12.2026, `main` `0d9212b46`, Controller unverändert)
+
+Vollständig in `docs/tasks/mca_g6_g11_uebergabe/sum_vorher.txt`. 59 Prüfer, 39 grün, 20 nicht grün. Maßstab für „nachher" ist Gleichheit mit dieser Liste, nicht „alles grün".
+
+**Grün und als Beleg brauchbar (Auswahl):** `controller_api_surface` 2272/0, `mca_r2c_dropship_cards` 43/0, `transport_checkpoint` 66/0, `mca_r2a` 26/0, `mca_r2b` 20/0, `mca_g2` 21/0, `mca_g3` 30/0, `flight_command_ack_enet` 39/0, `anflugwahl_continue` 55/0, `mission_ship_flight_h_probe` 82/0, `mission_dropship_reland_probe` 69/0, `air_fuel` 183/0, `air_sortie_checkpoint` 249/0, `air_arrival_circle` 166/0, `pilot_aboard_save` 53/0, `pilot_choice_continue` 66/0, `tanker_emergency_ui` 124/0, `mission_hud_o10` 298/0, `stable_mission_lifecycle_checkpoint` 27/0, `order_execution_tick` 16/0, `suppression_combat` 203/0, `task_417` 17/0, `task_419` 19/0, `task_420` 17/0, `task_468` 23/0, `task_432` 34/0, `hud_architecture_20261106_active_order_readout` 46/0, `bugfix_mission_right_click_order_flow` 21/0.
+
+**Schon vorher nicht grün:**
+
+| Prüfer | Vorher | Bemerkung |
+|---|---|---|
+| `mca_g1_client_ack_verifier` | 32/7 | dokumentiert war 39/0; einzeln wiederholen, bevor er als Beleg zählt |
+| `mca_r2c_approach_continue_probe` | rot | Winkelwahl, siehe G6 Punkt 2 |
+| `bugfix_dropship_mission_flow_verifier` | rot | stillgelegter Altprüfer, verweist auf `run_task_1145_player_flow_regression_gate.ps1`; aus der Liste nehmen |
+| `bugfix_mission_multi_dropship_cards` | 41/20 | zweites Schiff startet in der Testszene nicht |
+| `polisa_actual_station_collision_verifier` | 10 Fehler | |
+| `mission_drop_refusal_message_verifier` | 66/2 | erwartet noch das Hochladen in der Heimatbasis |
+| `campaign_active_mission_continue_verifier` | 87/2 | wie oben |
+| `task_110` 42/26, `task_418` 16/3, `task_422` 20/1, `task_462` 14/6, `task_463` 17/4, `task_465` 28/5, `task_466` 18/4, `task_467` 12/2, `task_473` 23/1 | rot | ältere Trupp-Prüfer; für G10/G11 nur als „gleich rot" verwendbar |
+| `campaign_craft_loss_crew_verifier`, `campaign_casualty_departure_verifier` | Zeitgrenze 900 s | hängen; für G8 fehlt damit ein grüner Abflug-Prüfer außer `tanker_emergency_ui` und `campaign_casualty_final_fix` |
+| `cpu_hud_r8_20261108_waypoint_verifier` | Zeitgrenze 900 s | Übersetzungsfehler in einem abhängigen Skript |
+| `playtest_20261105_move_after_autodefend_verifier` | Abbruch nach 1 s | startet nicht |
+
+Die Prüfer mit Zeitgrenze kosten je 15 Minuten. Für die Nachher-Läufe aus `prueferliste.txt` nehmen oder die Zeitgrenze in `batch.sh` senken.
+
+Während des Laufs wurde zwischen 21:29 und 21:35 Uhr zusätzlich eine Windows-Exe aus dem Hauptordner gebaut und kurz gestartet. Der Bau lief in derselben Sperre, also nicht gleichzeitig mit einem Prüfer; der Starttest (18 s) lief parallel zu einem Prüfer.
+
 ## Risiken / offene Punkte
 
 - Die Umstellskripte sind nur textlich geprüft. Der erste Godot-Lauf nach dem Anwenden kann Übersetzungsfehler zeigen (Typen der Command-Argumente, Konstantenausdruck in G8).
