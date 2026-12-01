@@ -282,6 +282,17 @@ const AIR_LAYER_ID: String = "mission_air"
 const AIR_LAYER_DEFAULT_TEAM_ID: String = "team_alpha"
 const AIR_LAYER_MIN_CLEARANCE: float = 0.72
 const AIR_LAYER_DEFAULT_CLEARANCE: float = 1.28
+## H4/H7: Zeitkonstanten der fluessigen Schiffsdarstellung (Sekunden), Grenzen der Neigung (Grad), Abgasspur (Teilchen je Triebwerk).
+const AIR_FOLLOW_SECONDS: float = 0.10
+const AIR_EXTRAPOLATE_MAX_SECONDS: float = 0.8
+const AIR_TURN_SECONDS: float = 0.30
+const AIR_MIN_TURN_SPEED: float = 0.45
+const AIR_MAX_BANK_DEGREES: float = 18.0
+const AIR_MAX_PITCH_DEGREES: float = 6.0
+const AIR_FX_PARTICLES_PER_ENGINE: int = 10
+const AIR_FX_LIFETIME: float = 1.6
+## Triebwerksmuendungen des Cutlass im Modellraum (wie mission_flight_visual.gd, Ref03): zwei grosse Duesen.
+const AIR_FX_ENGINE_ANCHORS: Array[Vector3] = [Vector3(-4.86, 2.8, -8.0), Vector3(4.86, 2.8, -8.0)]
 const FOW_OVERLAY_HEIGHT: float = 0.032
 const FOW_OVERLAY_SURFACE_Y_OFFSET: float = 0.074
 const FOW_BLACKOUT_COVER_Y_OFFSET: float = 0.42
@@ -1160,6 +1171,17 @@ var _dropship_air_y: float = 0.0
 var _dropship_surface_y: float = 0.0
 var _dropship_air_clearance: float = 0.0
 var _dropship_rotation_y: float = 0.0
+## H4/H7 (Spielfluss 01.12.2026): fluessige Darstellung des Schiffs im Luftweg. Die Regeln liefern die Lage nur im Takt; die Anzeige folgt ihr
+## weich (Lage, Drehung nach Flugrichtung, Neigung in Kurven, Hoehe) und zieht eine sparsame Abgasspur. Nur Darstellung, setzt keine Regel.
+## Je Schiff: pos, vel, yaw, yaw_rate, roll, pitch, speed, alt, target, target_vel, target_msec, entry, seen.
+var _air_motion: Dictionary = {}
+var _air_ground_seen: Dictionary = {}
+var _air_fx_root: Node3D = null
+var _air_fx_mesh: QuadMesh = null
+var _air_fx_material: StandardMaterial3D = null
+var _air_fx_curve: Curve = null
+var _air_fx_ramp: Gradient = null
+var _air_select_ring_mesh: TorusMesh = null
 var _map_render_duration_msec: int = 0
 var _runtime_frame_timing_debug_enabled: bool = false
 var _runtime_frame_timing_debug_snapshot: Dictionary = {}
@@ -1540,6 +1562,7 @@ func _process(delta: float) -> void:
 	if profile_enabled:
 		scopes_usec["dynamic_order_visuals_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
+	_update_air_motion(delta)
 	_update_air_visual_animation(delta)
 	if _subviewport != null and _subviewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS and Time.get_ticks_msec() > _continuous_redraw_until_msec:
 		_subviewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -1979,6 +2002,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_clear_children(_contact_root)
 	_clear_children(_contact_density_root)
 	_clear_children(_drop_root)
+	_air_motion_clear()
 	_clear_children(_feedback_bubble_hud_root)
 	_render_tile_by_grid.clear()
 	_regional_surface_profiles.clear()
@@ -2742,6 +2766,7 @@ func set_mission_drop_visual_state(drop_payload: Dictionary) -> void:
 	else:
 		_drop_visual_static_signature = next_static_signature
 		_rebuild_drop_visuals()
+	_air_motion_prune()
 	_refresh_drop_visual_visibility_for_fow_delta()
 	_request_viewport_redraw()
 
@@ -9911,6 +9936,8 @@ func _build_drop_visual_static_signature(payload: Dictionary) -> String:
 			_vector2_signature(entry.get("dropship_target_position", null)),
 			String(entry.get("lz_label", entry.get("lz_name", ""))).strip_edges(),
 		])
+		# H4/H5: Luftflug, gewaehltes Schiff und Flugziel aendern das Bild von Grund auf (Marken), nicht nur die Lage.
+		parts.append("air:%s:%s:%s:%s" % [str(bool(entry.get("air_flight", false))), str(bool(entry.get("ship_selected", false))), String(entry.get("air_goal_kind", "")), _vector2_signature(entry.get("air_goal_position", null))])
 	return "|".join(parts)
 
 
@@ -9931,13 +9958,17 @@ func _texture_signature(value: Variant) -> String:
 func _can_update_drop_visual_motion(payload: Dictionary) -> bool:
 	if _drop_root == null:
 		return false
-	if _is_fog_of_war_visual_filter_active():
-		return false
+	var fog_active: bool = _is_fog_of_war_visual_filter_active()
 	var entries: Array = Array(payload.get("dropship_visuals", []))
 	if entries.is_empty():
 		return false
 	for index in range(entries.size()):
 		var entry: Dictionary = Dictionary(entries[index])
+		if fog_active:
+			# H4: eigene Schiffe im Luftweg sind im Nebel immer zu sehen; ihre Lage bewegt nur den vorhandenen Knoten (kein Neuaufbau des Modells im Takt).
+			var own_team: bool = _fog_of_war_team_id.is_empty() or String(entry.get("team_id", AIR_LAYER_DEFAULT_TEAM_ID)).strip_edges() == _fog_of_war_team_id
+			if not (own_team and _air_is_flight_entry(entry)):
+				return false
 		var visual_id: String = _get_dropship_visual_id(entry, index)
 		if not bool(entry.get("dropship_visible", false)):
 			if not _dropship_approach_lines_by_id.has(visual_id):
@@ -9960,7 +9991,15 @@ func _update_drop_visual_motion() -> void:
 			continue
 		var world_position: Vector2 = Vector2(entry.get("dropship_position", Vector2.ZERO))
 		var node := _dropship_visual_nodes_by_id.get(visual_id, null) as Node3D
+		if _air_is_flight_entry(entry):
+			# H4: im Luftweg setzt _update_air_motion die Lage in jedem Bild; hier kommt nur das neue Ziel der Regeln an.
+			_air_motion_feed(visual_id, entry, world_position)
+			if node != null and is_instance_valid(node):
+				_sync_ship_select_marker(node, entry)
+			_update_dropship_approach_line(entry, visual_id, Vector2(_air_motion[visual_id].pos))
+			continue
 		if node != null and is_instance_valid(node):
+			_sync_ship_select_marker(node, entry)
 			var extra_y_offset: float = float(node.get_meta("dropship_extra_y_offset", 0.0))
 			node.position = _world_to_air_layer_3d_position_for_payload(entry, world_position, extra_y_offset)
 			if String(node.get_meta("dropship_visual_mode", "")).strip_edges() != "texture":
@@ -13410,6 +13449,8 @@ func _rebuild_drop_visuals() -> void:
 			_cargo_touchdown_approach_line_count += 1
 		if is_cargo_visual:
 			_add_cargo_touchdown_status_label(entry, visual_id, ship_position)
+		if _air_is_flight_entry(entry) and typeof(entry.get("air_goal_position", null)) == TYPE_VECTOR2:
+			_add_air_goal_marker(entry, visual_id)
 		if not bool(entry.get("dropship_visible", false)):
 			continue
 		if bool(entry.get("radar_contact", false)):
@@ -13419,9 +13460,17 @@ func _rebuild_drop_visuals() -> void:
 			_dropship_visual_nodes_by_id[visual_id] = marker
 			continue
 		if _air_layer_allows_air_visual_for_payload(entry, ship_position):
-			var visual_node := _add_dropship_proxy(ship_position, entry, visual_id)
+			var proxy_position: Vector2 = ship_position
+			if _air_is_flight_entry(entry):
+				proxy_position = _air_motion_feed(visual_id, entry, ship_position)
+			var visual_node := _add_dropship_proxy(proxy_position, entry, visual_id)
 			if visual_node != null:
 				_dropship_visual_nodes_by_id[visual_id] = visual_node
+				if MISSION_FLIGHT_VISUAL_SCRIPT.GROUND_PHASES.has(String(entry.get("state", "")).strip_edges().to_lower()):
+					_air_ground_seen[visual_id] = visual_node.rotation_degrees.y # H4: das naechste Abheben beginnt in dieser Lage am Boden
+				_sync_ship_select_marker(visual_node, entry)
+				if _air_is_flight_entry(entry):
+					_air_apply_node(visual_id, visual_node)
 				if is_cargo_visual:
 					_cargo_touchdown_visual_count += 1
 		else:
@@ -13522,6 +13571,9 @@ func _world_to_air_layer_3d_position_for_payload(payload: Dictionary, world_posi
 	var visual_clearance: float = MISSION_FLIGHT_VISUAL_SCRIPT.clearance_for_phase(phase, distance_from_lz, legacy_clearance)
 	if phase == "inbound" and payload.has("touchdown_progress"):
 		visual_clearance = MISSION_FLIGHT_VISUAL_SCRIPT.arrival_clearance(distance_from_lz, float(payload.touchdown_progress))
+	if payload.has("air_altitude_factor"):
+		# H4: im Luftweg steigt und sinkt das Schiff mit dem Faktor der Darstellung (Abheben, Landeanflug), nicht mit dem Abstand zur Landezone.
+		visual_clearance = lerpf(MISSION_FLIGHT_VISUAL_SCRIPT.TOUCHDOWN_CLEARANCE, maxf(MISSION_FLIGHT_VISUAL_SCRIPT.CRUISE_CLEARANCE, legacy_clearance), smoothstep(0.0, 1.0, float(payload.air_altitude_factor)))
 	var minimum: float = 0.0 if MISSION_FLIGHT_VISUAL_SCRIPT.AIR_PHASES.has(phase) or MISSION_FLIGHT_VISUAL_SCRIPT.GROUND_PHASES.has(phase) else AIR_LAYER_MIN_CLEARANCE
 	_dropship_air_clearance = maxf(visual_clearance + extra_y_offset, minimum)
 	_dropship_air_y = _dropship_surface_y + _dropship_air_clearance
@@ -13550,6 +13602,10 @@ func _update_dropship_flight_visual(node: Node3D, payload: Dictionary, world_pos
 			distance=_world_to_3d_position(world_position,0.0).distance_to(_world_to_3d_position(Vector2(target),0.0))
 		var progress: float=clampf(1.0-distance/MISSION_FLIGHT_VISUAL_SCRIPT.APPROACH_DISTANCE,0.0,1.0) if distance>=0.0 else 0.5
 		var response: Dictionary=MISSION_FLIGHT_VISUAL_SCRIPT.sample_maneuver(phase,progress)
+		if bool(payload.get("air_flight", false)):
+			# H4: im Luftweg bestimmen Fahrt und Beschleunigung (_update_air_motion) Neigung und Schub, nicht der Anflugweg zur Landezone.
+			helper.call("set_flight_response",phase,float(payload.get("air_thrust", 0.6)))
+			return
 		node.rotation.x=deg_to_rad(float(response.pitch_degrees)) if phase in ["inbound","outbound","departing"] else 0.0
 		helper.call("set_flight_response",phase,float(response.thrust_fraction))
 
@@ -13582,6 +13638,337 @@ func _get_air_visual_motion_snapshot() -> Dictionary:
 			"exhaust": Dictionary(helper.call("get_visual_snapshot")) if helper != null else {},
 		})
 	return {"entries": entries, "read_only": true, "sets_gameplay_truth": false}
+
+
+# ------------------------------------------------------------------ H4 / H7 / H5: fluessiger Luftweg, Neigung, Abgasspur, Auswahlmarke
+## Reine Darstellung. Die Regeln setzen die Lage des Schiffs nur im Takt (feldweise Regel-Lage bleibt); die Anzeige liest sie als Ziel und folgt
+## ihr in jedem Bild weich: Lage mit Fortschreibung der Fahrt, Nase in Flugrichtung, Neigung in Kurven, leichtes Nicken beim Beschleunigen,
+## Hoehe beim Abheben und Landen. Mit "Bewegungen reduzieren" bleibt nur das weiche Folgen (keine Neigung, keine Abgasspur).
+var _air_clock: float = 0.0
+
+func _air_is_flight_entry(entry: Dictionary) -> bool:
+	return bool(entry.get("air_flight", false)) and typeof(entry.get("dropship_position", null)) == TYPE_VECTOR2
+
+
+## Nimmt die neueste Lage der Regeln als Ziel der Darstellung (kein Sprung) und liefert die gerade gezeigte Lage.
+func _air_motion_feed(visual_id: String, entry: Dictionary, world_position: Vector2) -> Vector2:
+	var velocity: Vector2 = Vector2(entry.get("air_velocity", Vector2.ZERO)) if typeof(entry.get("air_velocity", null)) == TYPE_VECTOR2 else Vector2.ZERO
+	var st: Dictionary = _air_motion.get(visual_id, {})
+	if st.is_empty():
+		# Stand das Schiff gerade am Boden, beginnt der Flug in dessen Drehung und Hoehe (Abheben); sonst in Reiseflughoehe.
+		var from_ground: bool = _air_ground_seen.has(visual_id)
+		st = {
+			"pos": world_position, "vel": velocity, "yaw": float(_air_ground_seen[visual_id]) if from_ground else _get_dropship_rotation_y_for_payload(entry, world_position), "yaw_rate": 0.0,
+			"roll": 0.0, "pitch": 0.0, "speed": 0.0, "accel": 0.0, "thrust": 0.5,
+			"alt": 0.0 if from_ground else 1.0, "fx": [],
+		}
+		_air_ground_seen.erase(visual_id)
+	var live_source: Variant = entry.get("air_pose_source", null)
+	if not (live_source is Callable and (live_source as Callable).is_valid()) or not st.has("target"):
+		# ohne frische Lage jedes Bild (Callable "air_pose_source") gilt die Lage des Auftrags als Ziel
+		st["target"] = world_position
+		st["target_vel"] = velocity
+		st["target_clock"] = _air_clock
+	st["entry"] = entry
+	st["seen"] = _drop_payload_apply_count
+	entry["air_altitude_factor"] = float(st.alt)
+	entry["air_thrust"] = float(st.thrust)
+	_air_motion[visual_id] = st
+	return Vector2(st.pos)
+
+
+## Nach jedem Auftrag der Regeln: Schiffe, die nicht mehr im Luftweg gezeigt werden, verlieren ihren Zustand und ihre Abgasspur.
+func _air_motion_prune() -> void:
+	for visual_id in _air_motion.keys():
+		if int(Dictionary(_air_motion[visual_id]).get("seen", -1)) != _drop_payload_apply_count:
+			_air_motion_drop(visual_id)
+
+
+func _air_motion_drop(visual_id: Variant) -> void:
+	var st: Dictionary = _air_motion.get(visual_id, {})
+	for emitter in Array(st.get("fx", [])):
+		if is_instance_valid(emitter):
+			(emitter as Node).queue_free()
+	_air_motion.erase(visual_id)
+
+
+func _air_motion_clear() -> void:
+	for visual_id in _air_motion.keys():
+		_air_motion_drop(visual_id)
+	_air_ground_seen.clear()
+
+
+func _update_air_motion(delta: float) -> void:
+	if _air_motion.is_empty():
+		return
+	var dt: float = maxf(delta, 0.0001)
+	_air_clock += dt
+	var reduced: bool = UiMotion.is_reduced()
+	var hex_world: float = maxf(_grid_float_to_world(Vector2(1.0, 0.0)).distance_to(_grid_float_to_world(Vector2.ZERO)), 0.001)
+	for visual_id in _air_motion.keys():
+		var st: Dictionary = _air_motion[visual_id]
+		var entry: Dictionary = st.entry
+		# Die Regeln setzen die Lage im Takt der Simulation, der Auftrag an die Ansicht kommt seltener: die Lage wird jedes Bild frisch gelesen.
+		var pose_source: Variant = entry.get("air_pose_source", null)
+		if pose_source is Callable and (pose_source as Callable).is_valid():
+			var live: Variant = (pose_source as Callable).call()
+			if typeof(live) == TYPE_DICTIONARY and typeof(Dictionary(live).get("position", null)) == TYPE_VECTOR2:
+				var fresh: Vector2 = Vector2(Dictionary(live).position)
+				if not fresh.is_equal_approx(Vector2(st.target)):
+					# nur wenn die Regeln die Lage wirklich neu gesetzt haben, beginnt die Fortschreibung der Fahrt von vorn
+					st["target"] = fresh
+					st["target_clock"] = _air_clock
+				st["target_vel"] = Vector2(Dictionary(live).get("velocity", Vector2.ZERO))
+		var age: float = clampf(_air_clock - float(st.target_clock), 0.0, AIR_EXTRAPOLATE_MAX_SECONDS)
+		var goal: Vector2 = Vector2(st.target) + Vector2(st.target_vel) * age
+		var old_pos: Vector2 = st.pos
+		var new_pos: Vector2 = old_pos.lerp(goal, 1.0 - exp(-dt / AIR_FOLLOW_SECONDS))
+		var vel: Vector2 = Vector2(st.vel).lerp((new_pos - old_pos) / dt, 1.0 - exp(-dt / 0.15))
+		var speed_cells: float = vel.length() / hex_world
+		# Nase in Flugrichtung (erst ab einer kleinen Fahrt, sonst bleibt sie stehen).
+		var yaw: float = float(st.yaw)
+		var yaw_rate: float = float(st.yaw_rate)
+		if speed_cells > AIR_MIN_TURN_SPEED:
+			var want: float = _get_dropship_model_yaw(new_pos, new_pos + vel / vel.length() * hex_world, yaw, entry)
+			var next_yaw: float = rad_to_deg(lerp_angle(deg_to_rad(yaw), deg_to_rad(want), 1.0 - exp(-dt / AIR_TURN_SECONDS)))
+			yaw_rate = lerpf(yaw_rate, wrapf(next_yaw - yaw, -180.0, 180.0) / dt, 1.0 - exp(-dt / 0.12))
+			yaw = next_yaw
+		else:
+			yaw_rate = lerpf(yaw_rate, 0.0, 1.0 - exp(-dt / 0.2))
+		# Neigung: in Kurven zur Kurveninnenseite, beim Beschleunigen leicht nach vorn, beim Bremsen leicht zurueck.
+		var accel: float = lerpf(float(st.accel), (speed_cells - float(st.speed)) / dt, 1.0 - exp(-dt / 0.25))
+		var motion_scale: float = 0.0 if reduced else 1.0
+		var roll_target: float = clampf(-yaw_rate * 0.16, -AIR_MAX_BANK_DEGREES, AIR_MAX_BANK_DEGREES) * motion_scale
+		var pitch_target: float = clampf(accel * 1.6, -AIR_MAX_PITCH_DEGREES, AIR_MAX_PITCH_DEGREES) * motion_scale
+		var tilt_blend: float = 1.0 - exp(-dt / 0.22)
+		# Hoehe: beim Abheben steigt das Schiff aus dem Boden, im Landeanflug sinkt es mit dem Abstand zum Ziel.
+		var alt_target: float = 1.0
+		if String(entry.get("air_goal_kind", "")) == "land" and typeof(entry.get("air_goal_position", null)) == TYPE_VECTOR2:
+			var to_goal: float = _world_to_3d_position(new_pos, 0.0).distance_to(_world_to_3d_position(Vector2(entry.air_goal_position), 0.0))
+			alt_target = clampf(to_goal / MISSION_FLIGHT_VISUAL_SCRIPT.APPROACH_DISTANCE, 0.0, 1.0)
+		var alt: float = float(st.alt)
+		var alt_before: float = alt
+		alt = alt_target if reduced else move_toward(alt, alt_target, dt * (0.6 if alt_target > alt else 1.3))
+		var thrust_target: float = clampf(0.3 + speed_cells / 4.0 + maxf(accel, 0.0) * 0.12, 0.3, 1.0)
+		if absf(alt - alt_before) > 0.0001 and alt > alt_before:
+			thrust_target = 1.0
+		st["pos"] = new_pos
+		st["vel"] = vel
+		st["yaw"] = wrapf(yaw, 0.0, 360.0)
+		st["yaw_rate"] = yaw_rate
+		st["roll"] = lerpf(float(st.roll), roll_target, tilt_blend)
+		st["pitch"] = lerpf(float(st.pitch), pitch_target, tilt_blend)
+		st["speed"] = speed_cells
+		st["accel"] = accel
+		st["alt"] = alt
+		st["thrust"] = lerpf(float(st.thrust), thrust_target, 1.0 - exp(-dt / 0.3))
+		entry["air_altitude_factor"] = alt
+		entry["air_thrust"] = float(st.thrust)
+		st["rising"] = alt > alt_before + 0.0001
+		var node := _dropship_visual_nodes_by_id.get(visual_id, null) as Node3D
+		if node != null and is_instance_valid(node) and node.is_inside_tree():
+			_air_apply_node(visual_id, node)
+			_air_update_fx(st, node, reduced)
+	_request_viewport_redraw()
+
+
+## Setzt Lage, Drehung und Schub des Schiffsknotens aus dem Zustand der Darstellung.
+func _air_apply_node(visual_id: Variant, node: Node3D) -> void:
+	var st: Dictionary = _air_motion.get(visual_id, {})
+	if st.is_empty() or node == null or not is_instance_valid(node):
+		return
+	var entry: Dictionary = st.entry
+	var extra_y_offset: float = float(node.get_meta("dropship_extra_y_offset", 0.0))
+	node.position = _world_to_air_layer_3d_position_for_payload(entry, Vector2(st.pos), extra_y_offset)
+	if String(node.get_meta("dropship_visual_mode", "")).strip_edges() != "texture":
+		node.rotation = Vector3(deg_to_rad(float(st.pitch)), deg_to_rad(float(st.yaw)), deg_to_rad(float(st.roll)))
+	node.set_meta("flight_visual_phase", String(entry.get("state", "")).strip_edges().to_lower())
+	node.set_meta("flight_visual_clearance", node.position.y - _get_world_surface_y(Vector2(st.pos)))
+	var helper := node.get_node_or_null("ReadOnlyFlightVisual")
+	if helper != null and absf(float(node.get_meta("air_thrust_set", -1.0)) - float(st.thrust)) > 0.03:
+		node.set_meta("air_thrust_set", float(st.thrust))
+		helper.call("set_flight_response", String(entry.get("state", "inbound")).strip_edges().to_lower(), float(st.thrust))
+
+
+func _air_fx_get_material() -> StandardMaterial3D:
+	if _air_fx_material == null:
+		var texture := GradientTexture2D.new()
+		var soft := Gradient.new()
+		soft.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+		soft.offsets = PackedFloat32Array([0.0, 1.0])
+		texture.gradient = soft
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(0.5, 0.5)
+		texture.fill_to = Vector2(1.0, 0.5)
+		texture.width = 32
+		texture.height = 32
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.vertex_color_use_as_albedo = true
+		material.albedo_texture = texture
+		material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		material.disable_receive_shadows = true
+		_air_fx_material = material
+	return _air_fx_material
+
+
+## Sparsamer Dunst hinter den Triebwerken: wenige Teilchen, ein gemeinsames Material, Netz, Verlauf und Kurve fuer alle Schiffe.
+func _air_make_emitter(visual_id: Variant, index: int) -> CPUParticles3D:
+	if _air_fx_mesh == null:
+		_air_fx_mesh = QuadMesh.new()
+		_air_fx_mesh.size = Vector2(1.0, 1.0)
+		_air_fx_curve = Curve.new()
+		_air_fx_curve.add_point(Vector2(0.0, 0.45))
+		_air_fx_curve.add_point(Vector2(1.0, 1.0))
+		_air_fx_ramp = Gradient.new()
+		_air_fx_ramp.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+		_air_fx_ramp.colors = PackedColorArray([Color(UiTokens.TEXT_MUTED, 0.0), Color(UiTokens.TEXT_MUTED, 0.26), Color(UiTokens.TEXT_MUTED, 0.0)])
+	var emitter := CPUParticles3D.new()
+	emitter.name = "AirHaze_%s_%d" % [_sanitize_node_name(String(visual_id)), index]
+	emitter.amount = AIR_FX_PARTICLES_PER_ENGINE
+	emitter.lifetime = AIR_FX_LIFETIME
+	emitter.local_coords = false
+	emitter.emitting = false
+	emitter.randomness = 0.5
+	emitter.mesh = _air_fx_mesh
+	emitter.material_override = _air_fx_get_material()
+	emitter.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	emitter.emission_sphere_radius = 0.12
+	emitter.direction = Vector3(0.0, 1.0, 0.0)
+	emitter.spread = 180.0
+	emitter.initial_velocity_min = 0.05
+	emitter.initial_velocity_max = 0.35
+	emitter.gravity = Vector3(0.28, 0.12, 0.08)
+	emitter.damping_min = 0.2
+	emitter.damping_max = 0.5
+	emitter.scale_amount_min = 0.55
+	emitter.scale_amount_max = 0.9
+	emitter.scale_amount_curve = _air_fx_curve
+	emitter.color_ramp = _air_fx_ramp
+	emitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return emitter
+
+
+func _air_update_fx(st: Dictionary, node: Node3D, reduced: bool) -> void:
+	var emitters: Array = st.fx
+	var has_engines: bool = node.get_node_or_null("ReadOnlyFlightVisual") != null
+	var active: bool = has_engines and not reduced and (float(st.speed) > 0.5 or bool(st.get("rising", false)))
+	if emitters.is_empty():
+		if not active:
+			return
+		if _air_fx_root == null or not is_instance_valid(_air_fx_root):
+			_air_fx_root = _ensure_node3d(_world_root, "AirFxRoot")
+		for index in range(AIR_FX_ENGINE_ANCHORS.size()):
+			var emitter := _air_make_emitter(st.entry.get("craft_id", "ship"), index)
+			_air_fx_root.add_child(emitter)
+			emitters.append(emitter)
+	for index in range(emitters.size()):
+		var emitter := emitters[index] as CPUParticles3D
+		if emitter == null or not is_instance_valid(emitter):
+			continue
+		emitter.global_position = node.to_global(AIR_FX_ENGINE_ANCHORS[index])
+		if emitter.emitting != active:
+			emitter.emitting = active
+
+
+## Zahlen fuer Pruefer: Abgasspur (Triebwerke, Teilchen, strahlende Triebwerke, verschiedene Materialien).
+func get_air_fx_snapshot() -> Dictionary:
+	var emitters := 0
+	var particles := 0
+	var emitting := 0
+	var materials: Dictionary = {}
+	for visual_id in _air_motion:
+		for emitter_variant in Array(Dictionary(_air_motion[visual_id]).get("fx", [])):
+			var emitter := emitter_variant as CPUParticles3D
+			if emitter == null or not is_instance_valid(emitter):
+				continue
+			emitters += 1
+			particles += emitter.amount
+			if emitter.emitting:
+				emitting += 1
+			if emitter.material_override != null:
+				materials[emitter.material_override.get_instance_id()] = true
+	return {"emitters": emitters, "particles": particles, "emitting": emitting, "materials": materials.size(), "reduced": UiMotion.is_reduced(), "ships": _air_motion.size()}
+
+
+## Zustand der Darstellung eines Schiffs im Luftweg (Pruefer): gezeigte Lage, Drehung, Neigung, Hoehe.
+func get_air_motion_state(visual_id: String) -> Dictionary:
+	var st: Dictionary = _air_motion.get(visual_id, {})
+	if st.is_empty():
+		return {}
+	return {"position": st.pos, "yaw": st.yaw, "roll": st.roll, "pitch": st.pitch, "speed_cells": st.speed, "altitude_factor": st.alt}
+
+
+## Bildschirmlage des Schiffsknotens (fuer Klick und Rahmen auf das Schiff in der Luft); null ohne Schiffsknoten.
+func get_dropship_screen_position(visual_id: String) -> Variant:
+	_ensure_nodes()
+	var node := _dropship_visual_nodes_by_id.get(visual_id, null) as Node3D
+	if _camera == null or node == null or not is_instance_valid(node) or not node.is_inside_tree():
+		return null
+	return _camera.unproject_position(node.global_position)
+
+
+## Auswahlmarke am gewaehlten Schiff (H5): flacher Amber-Ring am Rumpf, nur beim Modell mit Auswahl.
+func _sync_ship_select_marker(node: Node3D, entry: Dictionary) -> void:
+	var marker := node.get_node_or_null("ShipSelectMarker") as MeshInstance3D
+	var wanted: bool = bool(entry.get("ship_selected", false)) and String(node.get_meta("dropship_visual_mode", "")) == "model"
+	if wanted and marker == null:
+		if _air_select_ring_mesh == null:
+			_air_select_ring_mesh = TorusMesh.new()
+			_air_select_ring_mesh.inner_radius = 9.0
+			_air_select_ring_mesh.outer_radius = 10.8
+			_air_select_ring_mesh.rings = 48
+			_air_select_ring_mesh.ring_segments = 6
+		marker = MeshInstance3D.new()
+		marker.name = "ShipSelectMarker"
+		marker.mesh = _air_select_ring_mesh
+		marker.material_override = _make_unshaded_material(Color(UiTokens.AMBER, 0.9), true)
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.position = Vector3(0.0, 0.6, 0.0)
+		node.add_child(marker)
+	elif not wanted and marker != null:
+		node.remove_child(marker)
+		marker.queue_free()
+
+
+## Zielmarke eines Flugs im Luftweg (H3): Amber fuer die Landung, Teal fuer einen Kurs; Kachel am Boden und kurzes Wort.
+func _add_air_goal_marker(entry: Dictionary, visual_id: String) -> void:
+	var goal: Vector2 = Vector2(entry.get("air_goal_position", Vector2.ZERO))
+	var landing: bool = String(entry.get("air_goal_kind", "")) == "land"
+	var color: Color = Color(UiTokens.AMBER, 0.5) if landing else Color(UiTokens.TEAL, 0.46)
+	var safe_id: String = _sanitize_node_name(visual_id)
+	if _add_world_tile_marker(_drop_root, goal, color, "AirGoal_%s" % safe_id, 0.1, 0.9):
+		_add_label3d(_drop_root, "Landung" if landing else "Kurs", _world_to_surface_3d_position(goal, 0.7), "AirGoalLabel_%s" % safe_id, color.lightened(0.25), 13)
+		# Ring um das Zielfeld, ohne Tiefenpruefung: bleibt auch ueber Landeplatz und Gebaeuden zu sehen.
+		var cell: float = _get_3d_cell_size()
+		var ring_mesh := TorusMesh.new()
+		ring_mesh.inner_radius = cell * 0.9
+		ring_mesh.outer_radius = cell * 1.1
+		ring_mesh.rings = 40
+		ring_mesh.ring_segments = 5
+		var ring := MeshInstance3D.new()
+		ring.name = "AirGoalRing_%s" % safe_id
+		ring.mesh = ring_mesh
+		ring.material_override = _air_goal_ring_material(landing)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.position = _world_to_surface_3d_position(goal, 0.3)
+		_drop_root.add_child(ring)
+
+
+var _air_goal_ring_materials: Dictionary = {}
+
+func _air_goal_ring_material(landing: bool) -> StandardMaterial3D:
+	if not _air_goal_ring_materials.has(landing):
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(UiTokens.AMBER, 0.85) if landing else Color(UiTokens.TEAL, 0.85)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.no_depth_test = true
+		material.disable_receive_shadows = true
+		_air_goal_ring_materials[landing] = material
+	return _air_goal_ring_materials[landing] as StandardMaterial3D
 
 
 func _get_dropship_visual_id(entry: Dictionary, index: int) -> String:

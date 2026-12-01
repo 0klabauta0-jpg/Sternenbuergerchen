@@ -102,7 +102,7 @@ func _visit_part() -> void:
 		_dump("small_outpost_card_return")
 		return
 	var card_button: Button = _ship_card_return_button()
-	_check(card_button.text == "Abheben", "C4: der Knopf der Schiffskarte heisst Abheben (%s)" % card_button.text)
+	_check(card_button.text == "Rückzug", "C4: der Knopf der Schiffskarte heisst Rückzug (%s)" % card_button.text)
 	card_button.pressed.emit()
 	print("SV_RETURN_BUTTON Abheben der Schiffskarte gedrueckt")
 	if not await _wait_homebase():

@@ -29,6 +29,8 @@ static func ensure(controller: Node) -> Control:
 		var card := PanelContainer.new()
 		card.name = "CompactCard"
 		card.set_meta("native_a5_quiet_frame", true)
+		# H5: ein Klick auf die Schiffskarte wählt das Schiff (Schiffsband, Eckwinkel); die Knöpfe der Karte behalten ihren Klick.
+		card.gui_input.connect(Callable(controller, "_on_ship_card_gui_input").bind(card))
 		panel.add_child(card)
 		card.add_theme_stylebox_override("panel", THEME.build_flat_stylebox(THEME.COLOR_PANEL, THEME.COLOR_BORDER, 2, 1, Vector4(8, 6, 8, 6)))
 		var box := VBoxContainer.new()
@@ -279,9 +281,10 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 				"return": allowed = not airborne and bool(controller.call("_can_request_mission_dropship_return", selected_card)) and (not landed or bool(controller.call("get_campaign_pilot_flight_guard", craft_id).get("ok", false)))
 				"pilot": allowed = not String(selected_card.get("pilot_unit_id", "")).strip_edges().is_empty()
 		button.disabled = pending or not allowed
-		button.text = {"set_lz":"Landezone wählen", "drop":"Trupp absetzen" if landed else "Landen", "board":"Einsteigen", "return":"Abheben", "pilot":"Pilot bleibt an Bord"}[action]
+		button.text = {"set_lz":"Landezone wählen", "drop":"Trupp absetzen" if landed else "Landen", "board":"Einsteigen", "return":"Rückzug", "pilot":"Pilot bleibt an Bord"}[action]
 		if action == "set_lz": button.text = "Landezone wählen"
-		button.tooltip_text = "Alle Bodenpersonen müssen zum Schiff. Einsteigen wird nach Ankunft bestätigt." if action == "board" else ("Pilot und Besatzung müssen an Bord sein." if action == "return" else "Landezone und Anflug des ausgewählten Schiffs")
+		# H3 (Spielfluss 01.12.2026): der Knopf beendet den Einsatz (Rückzug) und ist kein Luftstart; Starten und Landen stehen im Schiffsband.
+		button.tooltip_text = "Alle Bodenpersonen müssen zum Schiff. Einsteigen wird nach Ankunft bestätigt." if action == "board" else ("Rückzug: das Schiff verlässt den Einsatz. Pilot und Besatzung müssen an Bord sein. Zum Starten oder Landen im Einsatz das Schiff wählen (Schiffsband)." if action == "return" else "Landezone und Anflug des ausgewählten Schiffs")
 		if action == "return" and not selected_card.is_empty():
 			# Scharfe Rueckfrage vor einem Rueckzug: der Knopf heisst "Rückzug?" und der Hinweis nennt die offenen Schritte.
 			button.text = String(controller.call("_dropship_return_button_text", craft_id, button.text))

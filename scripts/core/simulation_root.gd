@@ -8298,7 +8298,22 @@ func get_air_support_world_pose(craft_id: String) -> Dictionary:
 	var origin: Vector2 = terrain.call("grid_to_world", Vector2i.ZERO)
 	var q: Vector2 = Vector2(terrain.call("grid_to_world", Vector2i(1, 0))) - origin
 	var r: Vector2 = Vector2(terrain.call("grid_to_world", Vector2i(0, 1))) - origin
-	return {"position":origin + q * axial.x + r * axial.y, "heading_rad":pose.heading_rad}
+	var result := {"position":origin + q * axial.x + r * axial.y, "heading_rad":pose.heading_rad}
+	# H4 (Spielfluss 01.12.2026): Fahrt in Weltfeldern je Sekunde und Ziel des Flugs, nur zum Anzeigen (fluessige Darstellung, Zielmarke).
+	var velocity_axial: Vector2 = SPACE_GRID.HEX.plane_to_axial(pose.velocity_plane)
+	result["velocity"] = q * velocity_axial.x + r * velocity_axial.y
+	var sortie: Dictionary = _air_support_sorties.get(craft_id, {})
+	if typeof(sortie.get("goal_plane")) == TYPE_VECTOR2:
+		var goal_axial: Vector2 = SPACE_GRID.HEX.plane_to_axial(sortie.goal_plane)
+		var goal_world: Vector2 = origin + q * goal_axial.x + r * goal_axial.y
+		var role_active: bool = not Array(sortie.get("waypoints", [])).is_empty() or not Dictionary(sortie.get("air_role", {})).is_empty()
+		var kind := ""
+		if not String(sortie.get("returning", "")).is_empty(): kind = "land"
+		elif not role_active and pose.position_plane.distance_to(sortie.goal_plane) > 0.6: kind = "course"
+		if not kind.is_empty():
+			result["goal_position"] = goal_world
+			result["goal_kind"] = kind
+	return result
 
 func get_air_support_ground_target(grid: Vector2i) -> String:
 	return String(_air_ground_occupant(grid).get("unit_id", ""))
@@ -8542,6 +8557,8 @@ func _air_set_goal_plane(id: String, target_plane: Vector2, face_plane: Variant 
 	var claim: Dictionary = binding.combat.record_navigation_claim(id, pose.space_area_id, cells)
 	if not claim.get("ok", false): return claim
 	binding.combat.set_flight_control(id, {"goal":goal, "hull":profile.hull, "power":profile.power, "air_support_move":true, "mission_root":weakref(self), "equipment_snapshot":binding.equipment.get_snapshot(id), "area_id":pose.space_area_id})
+	# H4: das Flugziel nur fuer die Anzeige merken (get_air_support_world_pose); steht nicht im Speicherstand.
+	if _air_support_sorties.has(id): _air_support_sorties[id]["goal_plane"] = target_plane
 	return {"ok":true}
 
 ## Fussabdruck am Zielfeld fuer die Ausrichtung, die face_plane dem Schiff dort gibt: Blick vom Zielfeld zum Zielpunkt, liegt dieser auf dem Zielfeld

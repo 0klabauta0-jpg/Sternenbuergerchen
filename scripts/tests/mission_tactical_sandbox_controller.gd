@@ -906,6 +906,7 @@ func _process(delta: float) -> void:
 	_update_npc_thought_peek_visuals()
 	_update_funk_band_visuals()
 	_update_ship_speech()
+	_update_ship_band()
 	if profile_enabled:
 		scopes_usec["execution_updates_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
@@ -998,6 +999,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mouse_button_event.is_action_pressed(ACTION_ORDER):
 			if _is_pointer_over_control(mouse_button_event.position) or _is_lz_placement_armed or _is_target_placement_armed:
 				return
+			if not _ship_selected_craft_id.is_empty() and _ship_right_click(mouse_button_event.position):
+				get_viewport().set_input_as_handled()
+				return
 			if _begin_right_order_context_interaction(mouse_button_event.position, mouse_button_event.is_action_pressed(ACTION_ORDER_APPEND, false, true)):
 				get_viewport().set_input_as_handled()
 			return
@@ -1083,9 +1087,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key_event := event as InputEventKey
 	if not key_event.pressed or key_event.echo:
 		return
+	if key_event.keycode == KEY_ESCAPE and not _ship_selected_craft_id.is_empty() and _selected_unit_id.is_empty():
+		# H5: Esc geht vom Schiff zurueck zur Truppwahl.
+		clear_ship_selection(true)
+		get_viewport().set_input_as_handled()
+		return
 	if key_event.keycode == KEY_ESCAPE and not _selected_unit_id.is_empty():
 		_clear_single_unit_selection()
 	if _has_tactical_ui_focus():
+		return
+	if not _ship_selected_craft_id.is_empty() and _handle_ship_band_hotkey(key_event):
+		get_viewport().set_input_as_handled()
 		return
 	if key_event.is_action_pressed(ACTION_DELETE_ORDER):
 		if _delete_selected_order():
@@ -17519,6 +17531,23 @@ func _build_mission_dropship_visual_entry(card: Dictionary, index: int, primary_
 		"selected": is_selected,
 	}
 
+	# H4/H5 (Spielfluss 01.12.2026): Luftweg-Flug (fluessige Darstellung, Zielmarke) und gewaehltes Schiff (Auswahlmarke) nur als Anzeigefelder.
+	result["ship_selected"] = not _ship_selected_craft_id.is_empty() and _ship_selected_craft_id == craft_id
+	if not air_pose.is_empty():
+		result["air_flight"] = true
+		result["air_velocity"] = Vector2(air_pose.get("velocity", Vector2.ZERO))
+		# Die Ansicht liest die Lage der Regeln jedes Bild frisch (der Auftrag an die Ansicht kommt nur im Takt der Karte).
+		result["air_pose_source"] = Callable(simulation, "get_air_support_world_pose").bind(craft_id)
+		# Feste Anflugwerte im Flug: sonst wuerde die wandernde Schiffslage den statischen Teil der Ansicht jeden Takt neu aufbauen (Neuaufbau des Modells = Ruckeln).
+		result["show_approach_vector"] = false
+		result["approach_origin_position"] = lz_position
+		result["approach_vector_origin_position"] = lz_position
+		result["approach_vector_target_position"] = lz_position
+		result["dropship_target_position"] = lz_position
+		result["flight_heading_origin"] = lz_position
+		if typeof(air_pose.get("goal_position")) == TYPE_VECTOR2:
+			result["air_goal_position"] = Vector2(air_pose.goal_position)
+			result["air_goal_kind"] = String(air_pose.get("goal_kind", ""))
 	if state in [DROP_SEQUENCE_LANDED,DROP_SEQUENCE_UNLOADING,DROP_SEQUENCE_COMPLETE]:
 		var profile_contract = preload("res://scripts/mission/polisa_ground_body_profile.gd")
 		var landing: Dictionary = _field_landing_by_craft.get(craft_id,{})
@@ -22581,6 +22610,7 @@ func _begin_selection_interaction(screen_position: Vector2, ctrl_pressed: bool) 
 	_selection_press_ctrl = ctrl_pressed
 	var unit = _find_selectable_unit_at_screen_position(screen_position)
 	_selection_press_unit_id = String(unit.call("get_unit_id")) if unit != null else ""
+	_selection_press_ship_id = "" if unit != null else _ship_id_at_screen_position(screen_position)
 	_update_selection_overlay(Rect2())
 
 
@@ -22625,6 +22655,7 @@ func _cancel_selection_interaction() -> void:
 	_selection_press_active = false
 	_selection_drag_active = false
 	_selection_press_unit_id = ""
+	_selection_press_ship_id = ""
 	_selection_press_ctrl = false
 	_update_selection_overlay(Rect2())
 
@@ -22635,10 +22666,12 @@ func _finish_selection_interaction(screen_position: Vector2) -> bool:
 
 	var ctrl_pressed: bool = _selection_press_ctrl
 	var unit_id: String = _selection_press_unit_id
+	var ship_id: String = _selection_press_ship_id
 	var was_dragging: bool = _selection_drag_active
 	_selection_press_active = false
 	_selection_drag_active = false
 	_selection_press_unit_id = ""
+	_selection_press_ship_id = ""
 	_update_selection_overlay(Rect2())
 
 	if was_dragging:
@@ -22650,6 +22683,11 @@ func _finish_selection_interaction(screen_position: Vector2) -> bool:
 		if unit != null:
 			_apply_unit_click_selection(unit, ctrl_pressed)
 			return true
+
+	# H5: Klick auf das Schiff in der Luft waehlt das Schiff (am Boden geschieht das schon beim Druecken).
+	if not ship_id.is_empty() and not ctrl_pressed and select_mission_dropship_craft(ship_id):
+		select_ship(ship_id)
+		return true
 
 	if not ctrl_pressed:
 		_clear_single_unit_selection()
@@ -22717,6 +22755,12 @@ func _apply_lasso_selection(selection_rect: Rect2, ctrl_pressed: bool) -> void:
 			continue
 		lasso_fireteam_ids.append(fireteam_id)
 
+	# H5: liegt nur das Schiff im Rahmen (kein Trupp), waehlt der Rahmen das Schiff.
+	if lasso_fireteam_ids.is_empty() and not ctrl_pressed:
+		var ship_in_rect: String = _ship_id_in_screen_rect(selection_rect)
+		if not ship_in_rect.is_empty() and select_mission_dropship_craft(ship_in_rect):
+			select_ship(ship_in_rect)
+			return
 	_set_selected_fireteams(PackedStringArray(_selection_adapter.call("merge_lasso_selection", _selected_fireteam_ids, lasso_fireteam_ids, ctrl_pressed)))
 
 
@@ -22734,6 +22778,12 @@ func apply_local_multiplayer_fireteam_perspective(fireteam_ids: Variant) -> Pack
 
 func _set_selected_fireteams(next_selected_fireteam_ids: PackedStringArray, should_emit_signal: bool = true) -> void:
 	var sanitized_selection: PackedStringArray = _sanitize_fireteam_ids(next_selected_fireteam_ids)
+	if not _ship_hook_paused and not sanitized_selection.is_empty() and not _ship_selected_craft_id.is_empty():
+		# H5: die Wahl eines Trupps waehlt das Schiff ab (Schiffsband und Eckwinkel gehen im naechsten Bild).
+		_ship_selected_craft_id = ""
+		_ship_prev_fireteam_ids = PackedStringArray()
+		_ship_band_signature = ""
+		_ship_band_next_msec = 0
 	if not _selected_unit_id.is_empty() and sanitized_selection != _selected_fireteam_ids:
 		_selected_unit_id = ""
 	_selected_fireteam_ids = sanitized_selection
@@ -39984,11 +40034,287 @@ func _landed_craft_id_at_screen_position(screen_position: Vector2) -> String:
 	return ""
 
 func select_landed_craft_at_screen_position(screen_position: Vector2) -> bool:
-	var craft_id := _landed_craft_id_at_screen_position(screen_position)
+	# H5: auch das Schiff in der Luft ist anklickbar; das Schiff wird als eigene Auswahl gewaehlt (Schiffsband), nicht der Trupp.
+	var craft_id := _ship_id_at_screen_position(screen_position)
 	if craft_id.is_empty() or not select_mission_dropship_craft(craft_id):
 		return false
 	_clear_single_unit_selection()
+	select_ship(craft_id)
 	return true
+
+
+# ---------------------------------------------------------------- H5 (Spielfluss 01.12.2026): Schiff als eigene Auswahl
+## Ein gewaehltes Schiff ersetzt die Truppwahl: Schiffskarte mit Amber-Eckwinkeln, Auswahlmarke am Schiff in der Welt, Schiffsband statt der
+## Truppkacheln (scripts/ui/mission_ship_band.gd). Die Befehle selbst sind die vorhandenen Schiffsbefehle (_on_air_support_card_action,
+## Absetzen, Aufsitzen); neue Regeln gibt es hier nicht. Esc oder die Wahl eines Trupps geht zurueck zur Truppwahl.
+const MISSION_SHIP_BAND_SCRIPT: GDScript = preload("res://scripts/ui/mission_ship_band.gd")
+const SHIP_PICK_RADIUS: float = 64.0
+var _ship_selected_craft_id: String = ""
+var _ship_prev_fireteam_ids: PackedStringArray = PackedStringArray()
+var _ship_hook_paused: bool = false
+var _ship_band_next_msec: int = 0
+var _ship_band_signature: String = ""
+var _selection_press_ship_id: String = ""
+
+func get_selected_ship_id() -> String:
+	return _ship_selected_craft_id
+
+
+## Auswahlmarke am Schiff in der Welt (Pruefer): ob der Schiffsknoten der Ansicht den Auswahlring traegt.
+func get_ship_world_marker_state() -> Dictionary:
+	var view = _get_primary_3d_view()
+	var visuals: Variant = view.get("_dropship_visual_nodes_by_id") if view != null else null
+	var node: Variant = Dictionary(visuals).get(_ship_selected_craft_id, null) if typeof(visuals) == TYPE_DICTIONARY else null
+	var has_marker: bool = node is Node and is_instance_valid(node) and (node as Node).get_node_or_null("ShipSelectMarker") != null
+	return {"craft_id": _ship_selected_craft_id, "marker": has_marker}
+
+
+func select_ship(craft_id: String) -> bool:
+	var id: String = craft_id.strip_edges()
+	if id.is_empty() or _find_mission_dropship_card_entry(id).is_empty():
+		return false
+	if _ship_selected_craft_id.is_empty():
+		_ship_prev_fireteam_ids = _selected_fireteam_ids.duplicate()
+	if _mission_drop_craft_id != id:
+		_select_mission_dropship_craft(id, false, false)
+	_clear_single_unit_selection()
+	_ship_hook_paused = true
+	_set_selected_fireteams(PackedStringArray(), false)
+	_ship_hook_paused = false
+	_ship_selected_craft_id = id
+	_last_command_text = "SHIP SELECTED: %s" % _mission_drop_display_name
+	_ship_band_signature = ""
+	_update_ship_band(true)
+	_refresh_world_overlays()
+	return true
+
+
+## Zurueck zur Truppwahl (Esc, Wahl eines Trupps): die Truppwahl von vorher kommt wieder, wenn restore_fireteams gilt.
+func clear_ship_selection(restore_fireteams: bool = true) -> void:
+	if _ship_selected_craft_id.is_empty():
+		return
+	_ship_selected_craft_id = ""
+	var previous: PackedStringArray = _ship_prev_fireteam_ids
+	_ship_prev_fireteam_ids = PackedStringArray()
+	if restore_fireteams and not previous.is_empty():
+		_set_selected_fireteams(previous, false)
+	_ship_band_signature = ""
+	_update_ship_band(true)
+	_refresh_world_overlays()
+	_update_ui()
+
+
+func _ship_screen_position(craft_id: String) -> Vector2:
+	var view = _get_primary_3d_view()
+	if view == null or craft_id.is_empty():
+		return Vector2.INF
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	if simulation != null and simulation.has_method("is_air_support_craft_airborne") and bool(simulation.call("is_air_support_craft_airborne", craft_id)):
+		if view.has_method("get_dropship_screen_position"):
+			var shown: Variant = view.call("get_dropship_screen_position", craft_id)
+			if typeof(shown) == TYPE_VECTOR2:
+				return Vector2(shown)
+		return Vector2.INF
+	if _is_parked_campaign_dropship(craft_id) and view.has_method("world_to_screen_position"):
+		var position: Vector2 = _campaign_landed_craft_position(craft_id)
+		if position.is_finite():
+			return Vector2(view.call("world_to_screen_position", position))
+	return Vector2.INF
+
+
+func _ship_id_at_screen_position(screen_position: Vector2) -> String:
+	var best_id: String = ""
+	var best_distance: float = SHIP_PICK_RADIUS
+	for card: Dictionary in _get_mission_dropship_card_entries():
+		var craft_id := String(card.get("craft_id", ""))
+		var screen: Vector2 = _ship_screen_position(craft_id)
+		if screen.is_finite() and screen.distance_to(screen_position) <= best_distance:
+			best_distance = screen.distance_to(screen_position)
+			best_id = craft_id
+	return best_id
+
+
+func _ship_id_in_screen_rect(rect: Rect2) -> String:
+	for card: Dictionary in _get_mission_dropship_card_entries():
+		var craft_id := String(card.get("craft_id", ""))
+		var screen: Vector2 = _ship_screen_position(craft_id)
+		if screen.is_finite() and rect.has_point(screen):
+			return craft_id
+	return ""
+
+
+func _on_ship_card_gui_input(event: InputEvent, card: Control) -> void:
+	var click := event as InputEventMouseButton
+	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var craft_id := String(card.get_meta("mission_dropship_craft_id", ""))
+	if not craft_id.is_empty() and select_ship(craft_id):
+		card.accept_event()
+
+
+## Rechtsklick auf ein Feld bei gewaehltem Schiff: Feld markieren und dorthin fliegen (wie die Kachel "Fliegen").
+func _ship_right_click(screen_position: Vector2) -> bool:
+	if _ship_selected_craft_id.is_empty() or not _select_tile_from_screen_position(screen_position, "COURSE"):
+		return false
+	_on_air_support_card_action(_ship_selected_craft_id, "move")
+	_update_ship_band(true)
+	return true
+
+
+## Tasten 1 bis 4 gehoeren bei gewaehltem Schiff den Schiffskacheln (Starten, Fliegen, Landen, Kreisen), wie bei den Truppkacheln.
+func _handle_ship_band_hotkey(key_event: InputEventKey) -> bool:
+	var tile_id: String = ""
+	if key_event.is_action_pressed(ACTION_ISSUE_MOVE): tile_id = "start"
+	elif key_event.is_action_pressed(ACTION_ISSUE_DEFEND): tile_id = "move"
+	elif key_event.is_action_pressed(ACTION_ISSUE_FLANK): tile_id = "land"
+	elif key_event.is_action_pressed(ACTION_ISSUE_TAKE): tile_id = "circle"
+	if tile_id.is_empty():
+		return false
+	press_ship_tile(tile_id)
+	return true
+
+
+func _ship_board_team_id() -> String:
+	var available: PackedStringArray = _get_available_fireteam_ids()
+	var candidates: Array = []
+	for id in _ship_prev_fireteam_ids:
+		if available.has(id): candidates.append(String(id))
+	for id in available:
+		if not candidates.has(String(id)): candidates.append(String(id))
+	var fallback: String = ""
+	for id in candidates:
+		if bool(_ship_boarding_snapshot_for(String(id)).get("can_board", false)):
+			return String(id)
+		if fallback.is_empty():
+			fallback = String(id)
+	return fallback
+
+
+## Auskunft "kann dieser Trupp jetzt aufsitzen" ohne die Wahl wirklich zu aendern (nur Lesen, kein Neuzeichnen).
+func _ship_boarding_snapshot_for(team: String) -> Dictionary:
+	var saved: PackedStringArray = _selected_fireteam_ids
+	_selected_fireteam_ids = PackedStringArray([team])
+	var snapshot: Dictionary = get_selected_team_boarding_snapshot()
+	_selected_fireteam_ids = saved
+	return snapshot
+
+
+## Auskunft fuer die Kacheln: {selected, craft_id, tiles: {id: {disabled, reason}}}. Liest nur.
+func _ship_band_state() -> Dictionary:
+	var craft_id: String = _ship_selected_craft_id
+	if craft_id.is_empty():
+		return {"selected": false}
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	var airborne: bool = simulation != null and bool(simulation.call("is_air_support_craft_airborne", craft_id))
+	var parked: bool = _is_parked_campaign_dropship(craft_id)
+	var tiles: Dictionary = {}
+	var local_commands: bool = _can_issue_local_commands()
+	for id in ["start", "move", "land", "circle"]:
+		var refusal: String = "Keine Befehlsberechtigung"
+		if local_commands:
+			refusal = "Das Schiff ist schon in der Luft" if id == "start" and airborne else _air_support_button_refusal(craft_id, id)
+		tiles[id] = {"disabled": not refusal.is_empty(), "reason": refusal}
+	var ground_reason: String = ""
+	if not local_commands:
+		ground_reason = "Keine Befehlsberechtigung"
+	elif airborne:
+		ground_reason = "Erst landen"
+	elif not parked:
+		ground_reason = "Das Schiff steht nicht am Boden bereit"
+	var drop_reason: String = ground_reason
+	if drop_reason.is_empty() and not _can_request_mission_dropship_card_drop(_find_mission_dropship_card_entry(craft_id)):
+		drop_reason = "Niemand an Bord, der aussteigen kann"
+	var board_reason: String = ground_reason
+	if board_reason.is_empty():
+		var board_team: String = _ship_board_team_id()
+		if board_team.is_empty():
+			board_reason = "Kein Trupp zum Aufnehmen"
+		else:
+			var snapshot: Dictionary = _ship_boarding_snapshot_for(board_team)
+			if not bool(snapshot.get("can_board", false)):
+				board_reason = String(snapshot.get("message", "Aufnehmen nicht möglich"))
+	tiles["drop"] = {"disabled": not drop_reason.is_empty(), "reason": drop_reason}
+	tiles["board"] = {"disabled": not board_reason.is_empty(), "reason": board_reason}
+	# Schiffstafel neben den Kacheln: Name und Zustand, Treibstoff und Besatzung, letzte Meldung der Schiffskarte.
+	var card: Dictionary = _find_mission_dropship_card_entry(craft_id)
+	var status_text: String = "Am Boden"
+	if airborne:
+		var role_snapshot: Dictionary = simulation.call("get_air_support_role_snapshot", craft_id)
+		status_text = "Im Landeanflug" if not String(role_snapshot.get("returning", "")).is_empty() else ("Kreist" if role_snapshot.get("center_hex") != null or int(role_snapshot.get("waypoint_index", 0)) > 0 else "In der Luft")
+	var detail_parts: PackedStringArray = PackedStringArray()
+	var fuel_line: String = _air_support_fuel_line(craft_id)
+	if not fuel_line.is_empty():
+		detail_parts.append(fuel_line)
+	var occupancy: Dictionary = Dictionary(get_campaign_craft_occupancy(craft_id))
+	if bool(occupancy.get("known", false)) and not String(occupancy.get("line", "")).is_empty():
+		detail_parts.append(String(occupancy.get("line", "")))
+	return {"selected": true, "craft_id": craft_id, "airborne": airborne, "tiles": tiles, "title": "%s · %s" % [String(FRONTIER_SHIP_VISUALS_SCRIPT.call("get_ui_display_name", card, "dropship")) if not card.is_empty() else "Schiff", status_text], "detail": "\n".join(detail_parts), "message": "" if card.is_empty() else _get_mission_dropship_card_feedback_text(card)}
+
+
+func get_ship_band_snapshot() -> Dictionary:
+	return _ship_band_state()
+
+
+## Stand des Schiffsbands (4 Mal je Sekunde und bei jeder Aenderung): Kacheln, Truppkacheln, Eckwinkel an der Schiffskarte.
+func _update_ship_band(force: bool = false) -> void:
+	var now: int = Time.get_ticks_msec()
+	if not force and now < _ship_band_next_msec:
+		return
+	_ship_band_next_msec = now + 250
+	if _ship_selected_craft_id.is_empty() and _ship_band_signature == "off":
+		return
+	if not _ship_selected_craft_id.is_empty() and _find_mission_dropship_card_entry(_ship_selected_craft_id).is_empty():
+		clear_ship_selection(true)
+		return
+	var state: Dictionary = _ship_band_state()
+	var signature: String = "off" if not bool(state.get("selected", false)) else "%s|%s|%s" % [JSON.stringify(state), str(get_viewport().get_visible_rect().size), str(_has_selected_tile)]
+	if not force and signature == _ship_band_signature:
+		return
+	_ship_band_signature = signature
+	MISSION_SHIP_BAND_SCRIPT.call("refresh", self, state)
+
+
+## Druck auf eine Schiffskachel (Starten, Fliegen, Landen, Kreisen, Absetzen, Aufnehmen): ruft die vorhandenen Schiffsbefehle.
+func press_ship_tile(tile_id: String) -> Dictionary:
+	var craft_id: String = _ship_selected_craft_id
+	if craft_id.is_empty():
+		return {"ok": false, "reason": "no_ship_selected"}
+	var state: Dictionary = _ship_band_state()
+	var tile: Dictionary = Dictionary(Dictionary(state.get("tiles", {})).get(tile_id, {}))
+	var reason: String = String(tile.get("reason", ""))
+	match tile_id:
+		"start", "move", "land", "circle":
+			_on_air_support_card_action(craft_id, tile_id)
+		"drop":
+			if reason.is_empty():
+				_on_mission_dropship_card_drop_pressed(craft_id)
+			else:
+				_last_command_text = reason
+				_set_mission_dropship_card_feedback(craft_id, reason)
+		"board":
+			if reason.is_empty():
+				_ship_request_board(craft_id)
+			else:
+				_last_command_text = reason
+				_set_mission_dropship_card_feedback(craft_id, reason)
+		_:
+			return {"ok": false, "reason": "unknown_tile"}
+	_refresh_mission_dropship_panel()
+	_update_ship_band(true)
+	return {"ok": true, "text": _last_command_text}
+
+
+func _ship_request_board(craft_id: String) -> void:
+	var team: String = _ship_board_team_id()
+	var result: Dictionary = {"ok": false, "message": "Kein Trupp zum Aufnehmen"}
+	if not team.is_empty():
+		_ship_hook_paused = true
+		_set_selected_fireteams(PackedStringArray([team]), false)
+		result = request_selected_team_boarding()
+		_set_selected_fireteams(PackedStringArray(), false)
+		_ship_hook_paused = false
+	_last_command_text = String(result.get("message", "Aufsitzen nicht möglich"))
+	_set_mission_dropship_card_feedback(craft_id, _last_command_text)
 
 ## Right click (no drag) on the own landed ship with exactly one fireteam
 ## selected is the same request as the "Aufsitzen" button.
