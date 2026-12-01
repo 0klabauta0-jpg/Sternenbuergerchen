@@ -689,7 +689,7 @@ func _build_settings_panel() -> PanelContainer:
 	if not _window_mode_option.item_selected.is_connected(_on_window_mode_selected):
 		_window_mode_option.item_selected.connect(_on_window_mode_selected)
 
-	# Paket L1: Gelaende als durchgehende Landschaft (an) oder als Hexfelder (aus, Vorgabe). Nur Darstellung.
+	# Paket L1: Gelaende als durchgehende Landschaft (an, Vorgabe seit 01.12.2026) oder als Hexfelder (aus). Nur Darstellung.
 	_terrain_landscape_check = CheckButton.new()
 	_terrain_landscape_check.name = "TerrainLandscapeCheckButton"
 	_terrain_landscape_check.text = "Gelände: Landschaft (aus = Hexfelder)"
@@ -951,7 +951,7 @@ func _refresh_settings_controls() -> void:
 			}
 		)
 	if _terrain_landscape_check != null:
-		_terrain_landscape_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, false)))
+		_terrain_landscape_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, GAME_SETTINGS_CONTRACT_SCRIPT.DEFAULT_TERRAIN_LANDSCAPE)))
 	if _terrain_grid_check != null:
 		_terrain_grid_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_GRID_ALWAYS, false)))
 
@@ -1075,7 +1075,7 @@ func _apply_runtime_settings(settings: Dictionary) -> void:
 		bus.call("apply_settings", normalized_settings)
 	UiMotion.set_reduced(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_REDUCE_MOTION, false)))
 	# Paket L1: Schalter "Gelaende: Landschaft / Hexfelder" an alle offenen Kartenansichten weitergeben.
-	load("res://scripts/terrain/landscape_height_field.gd").set_enabled(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, false)))
+	load("res://scripts/terrain/landscape_height_field.gd").set_enabled(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, GAME_SETTINGS_CONTRACT_SCRIPT.DEFAULT_TERRAIN_LANDSCAPE)))
 	load("res://scripts/terrain/landscape_height_field.gd").set_grid_always(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_GRID_ALWAYS, false)))
 	var tree := get_tree()
 	if tree != null:

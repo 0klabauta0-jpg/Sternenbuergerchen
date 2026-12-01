@@ -13,6 +13,12 @@ const KEY_WINDOW_MODE: String = "window_mode"
 const KEY_VSYNC_ENABLED: String = "vsync_enabled"
 ## Paket L1 (Gelaende Stufe 4): "Gelaende: Landschaft / Hexfelder". Vorgabe AUS (Hexfelder). Nur Darstellung.
 const KEY_TERRAIN_LANDSCAPE: String = "terrain_landscape"
+## Landschaft ist seit 01.12.2026 Standard. Aeltere Einstellungsdateien haben "terrain_landscape=false" nur deshalb
+## gespeichert, weil beim Speichern alle Werte geschrieben werden. Ohne diese Revision gilt deren Wert nicht,
+## einmalig gilt der neue Standard; ab dem naechsten Speichern zaehlt wieder die Wahl im Menue.
+const KEY_TERRAIN_LANDSCAPE_REVISION: String = "terrain_landscape_revision"
+const TERRAIN_LANDSCAPE_REVISION: int = 2
+const DEFAULT_TERRAIN_LANDSCAPE: bool = true
 ## Paket L3: "Gitter immer zeigen" (nur mit Landschaft). Vorgabe AUS: das Gitter erscheint nur beim Befehlen.
 const KEY_TERRAIN_GRID_ALWAYS: String = "terrain_grid_always"
 const KEY_MASTER_VOLUME: String = "master_volume"
@@ -58,7 +64,7 @@ static func get_default_settings() -> Dictionary:
 		KEY_RESOLUTION_PRESET: "1920x1080",
 		KEY_WINDOW_MODE: WINDOW_MODE_WINDOWED,
 		KEY_VSYNC_ENABLED: true,
-		KEY_TERRAIN_LANDSCAPE: false,
+		KEY_TERRAIN_LANDSCAPE: DEFAULT_TERRAIN_LANDSCAPE,
 		KEY_TERRAIN_GRID_ALWAYS: false,
 		KEY_MASTER_VOLUME: 80.0,
 		KEY_MUSIC_VOLUME: 80.0,
@@ -86,7 +92,7 @@ static func normalize_settings(raw_settings: Dictionary = {}) -> Dictionary:
 	result[KEY_RESOLUTION_PRESET] = normalize_resolution_preset(String(result.get(KEY_RESOLUTION_PRESET, "1920x1080")))
 	result[KEY_WINDOW_MODE] = normalize_window_mode(String(result.get(KEY_WINDOW_MODE, WINDOW_MODE_WINDOWED)))
 	result[KEY_VSYNC_ENABLED] = bool(result.get(KEY_VSYNC_ENABLED, true))
-	result[KEY_TERRAIN_LANDSCAPE] = bool(result.get(KEY_TERRAIN_LANDSCAPE, false))
+	result[KEY_TERRAIN_LANDSCAPE] = bool(result.get(KEY_TERRAIN_LANDSCAPE, DEFAULT_TERRAIN_LANDSCAPE))
 	result[KEY_TERRAIN_GRID_ALWAYS] = bool(result.get(KEY_TERRAIN_GRID_ALWAYS, false))
 	result[KEY_MASTER_VOLUME] = clampf(float(result.get(KEY_MASTER_VOLUME, 80.0)), 0.0, 100.0)
 	result[KEY_MUSIC_VOLUME] = clampf(float(result.get(KEY_MUSIC_VOLUME, 80.0)), 0.0, 100.0)
@@ -212,6 +218,8 @@ static func load_settings(config_path: String = CONFIG_PATH) -> Dictionary:
 	for key_variant in settings.keys():
 		var key: String = String(key_variant)
 		settings[key] = config.get_value(_section_for_key(key), key, settings[key])
+	if int(config.get_value(DISPLAY_SECTION, KEY_TERRAIN_LANDSCAPE_REVISION, 0)) < TERRAIN_LANDSCAPE_REVISION:
+		settings[KEY_TERRAIN_LANDSCAPE] = DEFAULT_TERRAIN_LANDSCAPE
 	return normalize_settings(settings)
 
 
@@ -226,6 +234,7 @@ static func save_settings(settings: Dictionary, config_path: String = CONFIG_PAT
 		if key == "fog_of_war_enabled":
 			continue
 		config.set_value(_section_for_key(key), key, normalized_settings[key])
+	config.set_value(DISPLAY_SECTION, KEY_TERRAIN_LANDSCAPE_REVISION, TERRAIN_LANDSCAPE_REVISION)
 	return config.save(config_path)
 
 
@@ -255,7 +264,7 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 			KEY_WINDOW_MODE: String(normalized_settings.get(KEY_WINDOW_MODE, WINDOW_MODE_WINDOWED)),
 			KEY_VSYNC_ENABLED: bool(normalized_settings.get(KEY_VSYNC_ENABLED, true)),
 			KEY_REDUCE_MOTION: bool(normalized_settings.get(KEY_REDUCE_MOTION, false)),
-			KEY_TERRAIN_LANDSCAPE: bool(normalized_settings.get(KEY_TERRAIN_LANDSCAPE, false)),
+			KEY_TERRAIN_LANDSCAPE: bool(normalized_settings.get(KEY_TERRAIN_LANDSCAPE, DEFAULT_TERRAIN_LANDSCAPE)),
 			KEY_TERRAIN_GRID_ALWAYS: bool(normalized_settings.get(KEY_TERRAIN_GRID_ALWAYS, false)),
 			"resolution_presets": RESOLUTION_PRESETS,
 			"valid_window_modes": VALID_WINDOW_MODES,
