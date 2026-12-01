@@ -1,5 +1,11 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Missionscontroller-Aufteilung Runde 2c (Missionsschiff-Karten): Befund statt Verlagerung
+- Die Kartenfelder des ausgewählten Schiffs sind eine bidirektionale Arbeitskopie der Kartenliste. Eine 1:1-Verlagerung wurde verworfen.
+- Bestätigter, vorbestehender Spielfehler: Anflugstil, Anflugart und Ankunft gehen beim Datei-Continue verloren (Probe `mca_r2c_approach_continue_probe`).
+- Folgetask: `docs/tasks/MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md`.
+
+
 ## 2026-12-01 - Missionscontroller-Aufteilung Runde 2b (Absetzfolge)
 - Aktive und geparkte Absetzsequenzen besitzt `scripts/mission/mission_drop_sequence_state.gd`; Tickpfad über typisierte Referenz ohne Property-Getter, Zustandswechsel über Commands. Checkpointform unverändert. Vorher/nachher identisch (u. a. Landeablehnung in echter Szene 121/0, Kreisen 166/0, Datei-Continue 89/0). Befund: Tick wächst überlinear mit geparkten Schiffen (vorbestehend).
 

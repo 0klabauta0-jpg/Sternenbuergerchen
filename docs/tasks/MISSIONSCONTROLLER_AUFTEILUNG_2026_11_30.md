@@ -1,6 +1,6 @@
 # Eigener Task für Opus · Den produktiven Missionscontroller aufteilen
 
-> **Status 30.11.2026:** begonnen auf Branch `task/missionscontroller-aufteilung-20261130` (Basis main `3513a922b`, Reviewfixes N2/S1/S2 integriert). Phase A (Matrix unten) erstellt; Runde 1 (E1–E3) integriert und vorher/nachher belegt. R2a (G4) und R2b (G5) integriert. Gesamtaufteilung offen (G6–G11). Übernommen aus der Begleitdatei zum Reviewfix-Auftrag (`REVIEWFIXES_AUFTRAG_2026_11_30.md`).
+> **Status 30.11.2026:** begonnen auf Branch `task/missionscontroller-aufteilung-20261130` (Basis main `3513a922b`, Reviewfixes N2/S1/S2 integriert). Phase A (Matrix unten) erstellt; Runde 1 (E1–E3) integriert und vorher/nachher belegt. R2a (G4) und R2b (G5) integriert; R2c (G6) nach Belegen bewusst nicht verlagert, Folgetask `MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md`. Gesamtaufteilung offen (G6–G11). Übernommen aus der Begleitdatei zum Reviewfix-Auftrag (`REVIEWFIXES_AUFTRAG_2026_11_30.md`).
 > **Abhängigkeiten:** Startet erst auf dem integrierten Stand der Reviewfixes, insbesondere **N2** (Anflugstil/-pfad/Ankunftsmodus im Snapshot, Clientquittung), **S1** (Turmschützensitz aus HomebaseScreen in Personal-/Transport-Owner) und **S2** (Pilotenwahl `_pilot_stays_aboard_by_craft` in Transport-Owner/Checkpoint). Die Tabelle „Was verlässt den Missionscontroller?“ in `REVIEWFIXES_2026_11_30.md` ist die Eingangsliste für Phase A.
 > **Während der Reviewfixes** sind nur die für den jeweiligen Befund nötigen Eingriffe in den Controller erlaubt.
 
@@ -185,3 +185,43 @@ Zusätzlich delegieren die bisher doppelten reinen Helfer `_build_dropship_comma
 **Vorbestehend rot (gleich vorher/nachher):** `hex_admission_slots` 68/1 (`invalid H8 ramp cannot be an admission anchor`), `bugfix_mission_multi_dropship_cards` 41/20 (zweites Schiff startet in `mission_reactivity_test` nicht: „Landeplatz ist noch nicht bereit“, `_prepare_ground_ship_landing`), `polisa_shuttle_full_loop` 16/2.
 
 **Befunde / Lücken.** (1) `_update_drop_sequence` wächst überlinear mit geparkten Sequenzen (4 → 8: ×3,3; 8 geparkt ≈ 2,5 ms je Tick) – vorbestehend, Ursache nicht die Zugriffsform; Folgepunkt. (2) Zwei Schiffe lassen sich in der echten Testszene nicht starten (siehe oben); Mehrschiffpfade sind über Fixture- und Kampagnenläufe abgedeckt. (3) Kein grüner ENet-Lauf für die Clientsicht der Absetzfolge (`task_1115` vorbestehend 8/17). (4) Der Checkpoint setzt die aktive Sequenz weiter dynamisch per Namen; eine explizite Einlese-Methode am Owner wäre auffindbarer (Folgepunkt, kein Formatwechsel).
+
+## Durchführung · Runde 2, Teilgrenze R2c (Missionsschiff-Karten), 01.12.2026 – bewusst nicht verlagert
+
+**Befund (Belege `MISSIONSCONTROLLER_AUFTEILUNG_BESITZBELEGE_R2C_2026_12_01.md`):**
+- Die Einzelfelder `_mission_drop_*`, `_current_approach_*` und `_current_arrival_mode` sind keine abgeleitete Projektion der Karte. Sie bilden eine **bidirektionale Arbeitskopie** der Karte des ausgewählten Schiffs:
+  - Die Karte wird beim Auswahlwechsel, beim Host-Snapshot und bei der Planung in die Felder geladen.
+  - Die Felder werden über `_store_selected_mission_dropship_plan` zurückgeschrieben. 21 von 45 Schreibern verlassen sich auf dieses spätere Zurückschreiben.
+  - `get_planning_state` hat Nebenwirkungen.
+  - `commit_station_crew_handoff` schreibt beide Seiten.
+- Eine 1:1-Verlagerung hätte einen Datenbehälter mit 26 öffentlichen Feldern und 160 freien Controller-Schreibstellen ergeben. Das wäre eine Doppelhaltung ohne geklärten Besitz und verfehlt die Abnahme. Der vorbereitete Owner und der Patchplan (142 Einträge) wurden deshalb verworfen und **nicht** ins Repository übernommen.
+
+**Spielfehler bestätigt (vorbestehend, Stand `607769922` = main für diesen Pfad):**
+- Die im Einsatz gewählten Werte für Anflugstil, Anflugart und Ankunft gehen beim Datei-Continue verloren. Nach dem Laden stehen Karte, Einzelfelder und Flow-Planungsstand wieder auf normal / normal / land.
+- Ursache:
+  - Die Einzelfelder stehen nicht in `transport_checkpoint.FIELDS`.
+  - Danach schreibt `get_planning_state` (über `campaign_active_world_transaction.gd:94`) ihre Standardwerte in die Karte.
+- Reproduktion: `scripts/tests/mca_r2c_approach_continue_probe.gd` (Ausgabe `PROBE_RESULT=BESTAETIGT_KARTE_NACH_CONTINUE_VERLOREN`).
+- Kartenverhalten auf dem Ausgangsstand: `scripts/tests/mca_r2c_dropship_cards_verifier.gd` 42/0. Er meldet `export_changes_after_get_planning_state=true`.
+
+**Folgetask:** `docs/tasks/MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md`
+- Schritt A: Fix der Anflugwahl über Continue.
+- Schritt B: Arbeitskopie auflösen, Karte als einzige Quelle, Auswahl getrennt.
+- Erst danach wird G6 verlagert.
+
+## Stand nach Runde 2 (01.12.2026)
+
+- **Verlagert und belegt:**
+  - G1–G3 (Runde 1): Client-Quittungen, Pilotenwahl, Stationsshuttle-Belege.
+  - G4 (R2a): Transportpräsenz.
+  - G5 (R2b): Absetzfolge.
+- **Bewusst offen:** G6 Missionsschiff-Karten, siehe Folgetask, sowie G7–G11 laut Matrix.
+- **Bewusst am Szeneneinstieg:** G12–G18 laut Matrix.
+- **Commits auf `task/missionscontroller-aufteilung-20261130`:**
+  - Basis `3513a922b`
+  - `0927262e4` (Runde 1)
+  - `94096c922` (R2a)
+  - `607769922` (R2b)
+  - Abschluss-Doku R2c
+- **Nicht in `main` gemergt.**
+- **Die Gesamtaufteilung ist nicht abgeschlossen.**
