@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Missionscontroller G8 Rückzug und Abflug
+- G8 an `MissionDepartureState` verlagert; Controller behält Abflugablauf und lesende Kompatibilitäts-Properties. G6/G7 und G9–G11 sind noch offen.
+- Vergleich: API 2272/0, Tanker 124/0, `campaign_casualty_final_fix` bestanden; 56 Prüfer mit Vorherwerten verglichen. Drei vorbestehende Timeouts ausgelassen, Client-ACK 32/7 → 39/0.
+
 ## 2026-12-01 - Missionscontroller-Aufteilung G6–G11: vorbereitet, Übergabe an Codex
 - Noch nicht umgesetzt; der Controller ist unverändert. Vorbereitet sind fünf Owner (Schiffskarten mit Anflugentscheidung, Rückzug/Abflug, Einzelbefehle, Befehlspläne, Trupp-Ausführung), Umstellskripte für G8–G11, ein Umstellplan für G6 und die Vorher-Werte der Prüfer.
 - Befund G6: Die Einzelfelder des ausgewählten Schiffs halten während einer laufenden Absetzfolge die Wahl für den nächsten Flug, die Karte zeigt den laufenden. G7 gehört deshalb zu G6.

@@ -248,3 +248,11 @@ Während des Laufs wurde zwischen 21:29 und 21:35 Uhr zusätzlich eine Windows-E
 - `mca_g1_client_ack_verifier` war im Vorher-Lauf rot (32/7, viele Skriptfehlermeldungen), dokumentiert ist 39/0. Vor G6 einzeln wiederholen und klären, ob ein zweiter Godot-Prozess den ENet-Port belegt hatte.
 - `bugfix_mission_multi_dropship_cards` (zweites Schiff startet in der Testszene nicht) und `mca_r2c_approach_continue_probe` sind vorbestehend rot.
 - Parallele Arbeit am Controller in anderen Zweigen macht Zeilennummern und Trefferzahlen der Skripte ungültig. Die Skripte brechen dann mit der betroffenen Ersetzung ab.
+
+## Ausführung G8
+
+G8 umgesetzt; Vergleich `sum_nachher_g8.txt`: 56 Prüfer stimmen in Ergebnissen mit dem Vorherlauf überein, außer `mca_g1_client_ack` (vorher 32/7, nachher 39/0, Ursache unklar). Drei vorbestehende 900-s-Hänger wurden auf Nutzerhinweis ausgelassen; kein Nachherbeleg. `tanker_emergency_ui` 124/0 und `campaign_casualty_final_fix` bestanden, API 2272/0, Owner 57/0.
+
+Für G9 wurde `playtest_direct_unit_control_verifier` gefunden. Vorher 100/101: Multiplayer-Hinweismeldung vorbestehend rot; Bewegung, Ankunft und Rückkehr in den Trupp bestanden.
+
+Nutzerentscheidung: Während einer laufenden Absetzfolge zeigt die Karte den Winkel des laufenden Flugs.

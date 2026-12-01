@@ -15404,25 +15404,35 @@ func _on_mission_dropship_card_drop_pressed(craft_id: String) -> void:
 	_request_selected_mission_dropship_drop(true)
 
 
-var _polisa_service_return_gate: Callable
+## MCA-G8: Abflug-Pruefungen des Metaflusses, Rueckfrage vor dem Rueckzug und die letzte Ablehnung des Rueckkehr-Schritts
+## besitzt MissionDepartureState (eine Instanz je Controller/Ortsinstanz). Der Controller ruft die Pruefungen auf,
+## setzt Karten/Meldungen und fliegt ab. Die Feldnamen bleiben nur als lesende Weiterleiter (eingefrorene Oberflaeche).
+const MISSION_DEPARTURE_STATE = preload("res://scripts/mission/mission_departure_state.gd")
+var _departure: MISSION_DEPARTURE_STATE = MISSION_DEPARTURE_STATE.new()
+var _polisa_service_return_gate: Callable:
+	get:
+		return _departure.get_polisa_service_return_gate()
 
 func set_polisa_service_return_gate(gate: Callable) -> void:
-	_polisa_service_return_gate = gate
+	_departure.set_polisa_service_return_gate(gate)
 
 # Kampagne (Task 5c): der Flow wertet einen Abflug mit Ausfaellen aus, solange das Schiff noch gelandet ist.
-var _campaign_departure_gate: Callable
+var _campaign_departure_gate: Callable:
+	get:
+		return _departure.get_campaign_departure_gate()
 
 func set_campaign_departure_gate(gate: Callable) -> void:
-	_campaign_departure_gate = gate
+	_departure.set_campaign_departure_gate(gate)
 
 func _on_mission_dropship_return_pressed(craft_id: String, confirmed: bool = false) -> void:
 	var normalized_craft_id: String = craft_id.strip_edges()
 	if normalized_craft_id.is_empty():
 		return
-	if _polisa_service_return_gate.is_valid() and String(get_parent().get_meta("location_id", "")) == "polisa":
+	var polisa_return_gate: Callable = _departure.get_polisa_service_return_gate()
+	if polisa_return_gate.is_valid() and String(get_parent().get_meta("location_id", "")) == "polisa":
 		var visit: Dictionary = Dictionary(get_parent().get_meta("singleplayer_visit_identities", {})).get(normalized_craft_id, {})
 		if String(visit.get("origin_kind", "")) != "station_service":
-			var result: Variant = _polisa_service_return_gate.call(normalized_craft_id)
+			var result: Variant = polisa_return_gate.call(normalized_craft_id)
 			if typeof(result) != TYPE_DICTIONARY or not result.get("ok", false) or result.get("handled", false):
 				_set_mission_dropship_card_feedback(normalized_craft_id, String(result.get("message", result.get("reason", "Shuttle wird vorbereitet"))) if typeof(result) == TYPE_DICTIONARY else "Shuttle nicht verfügbar")
 				return
@@ -15441,13 +15451,19 @@ func _on_mission_dropship_return_pressed(craft_id: String, confirmed: bool = fal
 ## Rueckfrage vor einem Rueckzug (Kampagnenauftrag, Schiffskarte). Erster Klick: 4 s Echtzeit "scharf", Beschriftung und Meldung nennen den offenen Schritt;
 ## zweiter Klick (fruehestens 0,4 s spaeter) fliegt ab. Ohne Kampagnenauftrag, ohne offenen Schritt oder wenn nur noch der Rueckkehr-Schritt offen ist
 ## (dann zaehlt der Abflug als erfuellt) gibt es keine Rueckfrage.
-var _retreat_armed_until: Dictionary = {}
-var _retreat_armed_text: Dictionary = {}
-const RETREAT_ARM_MSEC: int = 4000
-const RETREAT_ARM_MIN_GAP_MSEC: int = 400
+var _retreat_armed_until: Dictionary:
+	get:
+		return _departure.get("_retreat_armed_until")
+var _retreat_armed_text: Dictionary:
+	get:
+		return _departure.get("_retreat_armed_text")
+const RETREAT_ARM_MSEC: int = MISSION_DEPARTURE_STATE.RETREAT_ARM_MSEC
+const RETREAT_ARM_MIN_GAP_MSEC: int = MISSION_DEPARTURE_STATE.RETREAT_ARM_MIN_GAP_MSEC
 const CAMPAIGN_RETURN_MARKER_ID: String = "ship_return"
 const CAMPAIGN_RETURN_PROMPT_SCRIPT: GDScript = preload("res://scripts/mission/campaign_return_prompt.gd")
-var _retreat_armed_signature: Dictionary = {}
+var _retreat_armed_signature: Dictionary:
+	get:
+		return _departure.get("_retreat_armed_signature")
 
 ## Namensquellen des laufenden Einsatzszenarios (Wachen, Briefing, Schritte) fuer die lesbaren Schrittnamen der Rueckfrage.
 func _campaign_scenario_data_for_prompt() -> Dictionary:
@@ -15463,41 +15479,23 @@ func _confirm_campaign_retreat_press(craft_id: String) -> bool:
 	# Ein anderes Schiff als das des Auftrags beruehrt den Auftrag nicht: keine Rueckfrage (W4).
 	var other_craft: bool = not CAMPAIGN_RETURN_PROMPT_SCRIPT.is_job_craft(Dictionary(get_parent().get_meta("singleplayer_mission_identity", {})), craft_id)
 	if other_craft or Array(summary.get("open_names", [])).is_empty() or not Dictionary(summary.get("return_binding", {})).is_empty():
-		_retreat_armed_until.erase(craft_id)
-		_retreat_armed_text.erase(craft_id)
-		_retreat_armed_signature.erase(craft_id)
+		_departure.disarm_retreat(craft_id)
 		return true
-	var now: int = Time.get_ticks_msec()
-	var armed_until: int = int(_retreat_armed_until.get(craft_id, 0))
 	var signature: String = CAMPAIGN_RETURN_PROMPT_SCRIPT.open_signature(Array(summary.get("open_step_ids", [])))
-	# K5: Haben sich die offenen Schritte seit der Rueckfrage geaendert, ist es eine neue Rueckfrage mit der neuen Liste.
-	if armed_until > now and String(_retreat_armed_signature.get(craft_id, signature)) != signature:
-		armed_until = 0
-	if armed_until <= now:
-		var text: String = "Rückzug? Auftrag gilt als abgebrochen. Offen: %s. Noch einmal drücken = Rückzug." % ", ".join(PackedStringArray(summary.get("open_names", [])))
-		_retreat_armed_until[craft_id] = now + RETREAT_ARM_MSEC
-		_retreat_armed_text[craft_id] = text
-		_retreat_armed_signature[craft_id] = signature
+	var text: String = "Rückzug? Auftrag gilt als abgebrochen. Offen: %s. Noch einmal drücken = Rückzug." % ", ".join(PackedStringArray(summary.get("open_names", [])))
+	# K5: Haben sich die offenen Schritte seit der Rueckfrage geaendert, ist es eine neue Rueckfrage mit der neuen Liste (im Owner).
+	var press: int = _departure.press_retreat(craft_id, signature, text, Time.get_ticks_msec())
+	if press == MISSION_DEPARTURE_STATE.PRESS_ARMED:
 		_last_command_text = text
 		_set_mission_dropship_card_feedback(craft_id, text)
 		_refresh_mission_dropship_panel()
 		get_tree().create_timer(float(RETREAT_ARM_MSEC) / 1000.0 + 0.05, true, false, true).timeout.connect(_on_retreat_arm_expired.bind(craft_id))
 		return false
-	if now - (armed_until - RETREAT_ARM_MSEC) < RETREAT_ARM_MIN_GAP_MSEC:
-		return false
-	_retreat_armed_until.erase(craft_id)
-	_retreat_armed_text.erase(craft_id)
-	_retreat_armed_signature.erase(craft_id)
-	return true
+	return press == MISSION_DEPARTURE_STATE.PRESS_CONFIRMED
 
 
 func _on_retreat_arm_expired(craft_id: String) -> void:
-	if int(_retreat_armed_until.get(craft_id, 0)) > Time.get_ticks_msec():
-		return
-	var own_text: String = String(_retreat_armed_text.get(craft_id, ""))
-	_retreat_armed_until.erase(craft_id)
-	_retreat_armed_text.erase(craft_id)
-	_retreat_armed_signature.erase(craft_id)
+	var own_text: String = _departure.expire_retreat(craft_id, Time.get_ticks_msec())
 	if own_text.is_empty():
 		return
 	# K5: nur die EIGENE Rueckfrage-Meldung loeschen, keine neuere Meldung der Karte.
@@ -15512,11 +15510,11 @@ func _on_retreat_arm_expired(craft_id: String) -> void:
 func request_player_retreat_confirmation(craft_id: String) -> Dictionary:
 	var normalized: String = craft_id.strip_edges()
 	var confirmed: bool = _confirm_campaign_retreat_press(normalized)
-	return {"confirmed": confirmed, "message": "" if confirmed else String(_retreat_armed_text.get(normalized, "Rückzug? Auftrag gilt als abgebrochen."))}
+	return {"confirmed": confirmed, "message": "" if confirmed else _departure.get_retreat_text(normalized)}
 
 
 func _is_retreat_armed(craft_id: String) -> bool:
-	return int(_retreat_armed_until.get(craft_id, 0)) > Time.get_ticks_msec()
+	return _departure.is_retreat_armed(craft_id, Time.get_ticks_msec())
 
 
 ## Beschriftung und Hinweis des Rueckflug-Knopfs der Schiffskarte; scharf geschaltet fragt er nach dem Rueckzug.
@@ -15527,7 +15525,7 @@ func _dropship_return_button_text(craft_id: String, default_text: String) -> Str
 func _dropship_return_button_tooltip(craft_id: String, default_text: String) -> String:
 	if not _is_retreat_armed(craft_id):
 		return default_text
-	return "%s Zum Abfliegen erneut drücken." % String(_retreat_armed_text.get(craft_id, "Rückzug? Auftrag gilt als abgebrochen."))
+	return "%s Zum Abfliegen erneut drücken." % _departure.get_retreat_text(craft_id)
 
 
 ## Welche Auftragsschritte des laufenden Kampagnenauftrags sind noch offen? open_names: Anzeigenamen der offenen Schritte.
@@ -15573,7 +15571,7 @@ func _campaign_open_step_summary() -> Dictionary:
 ## der Schritt wird wie an der Benutzen-Stelle gesetzt; der Driver loest im naechsten Takt als Sieg auf, und der Flow bucht und fliegt ab
 ## (_on_mission_combat_resolved, derselbe Weg wie nach der Benutzen-Stelle). true: Schritt wurde gesetzt (dann nicht selbst abheben).
 func _campaign_complete_return_step_on_departure(craft_id: String = "") -> bool:
-	_return_step_refusal = ""
+	_departure.clear_return_step_refusal()
 	# Nur das Schiff des Auftrags setzt den Rueckkehr-Schritt; ein anderes Schiff hebt ab, ohne den Auftrag zu beruehren (W4).
 	if not CAMPAIGN_RETURN_PROMPT_SCRIPT.is_job_craft(Dictionary(get_parent().get_meta("singleplayer_mission_identity", {})), craft_id):
 		return false
@@ -15601,16 +15599,20 @@ func _campaign_complete_return_step_on_departure(craft_id: String = "") -> bool:
 	if not bool(state.get("complete", false)):
 		# K2: lehnt der Treiber das Setzen ab (z. B. Schiff nicht am Landeplatz des Auftrags), passiert nichts ausser einer Meldung mit dem Grund.
 		var reason: String = String(state.get("reason", "return_step_refused"))
-		_return_step_refusal = "Abflug nicht möglich: Das Schiff steht nicht auf dem Landeplatz des Auftrags." if reason == "return_craft_not_at_authored_pad" else "Abflug nicht möglich: Der Auftrag lässt den Abschluss gerade nicht zu (%s)." % reason
+		_departure.set_return_step_refusal("Abflug nicht möglich: Das Schiff steht nicht auf dem Landeplatz des Auftrags." if reason == "return_craft_not_at_authored_pad" else "Abflug nicht möglich: Der Auftrag lässt den Abschluss gerade nicht zu (%s)." % reason)
 		return false
 	return true
 
 
-var _return_step_refusal: String = ""
-var _campaign_departure_fuel_check: Callable
+var _return_step_refusal: String:
+	get:
+		return _departure.get_return_step_refusal()
+var _campaign_departure_fuel_check: Callable:
+	get:
+		return _departure.get_campaign_departure_fuel_check()
 
 func set_campaign_departure_fuel_check(check: Callable) -> void:
-	_campaign_departure_fuel_check = check
+	_departure.set_campaign_departure_fuel_check(check)
 
 
 ## Meldung nach gesetztem Rueckkehr-Schritt: Rueckflug laeuft, oder (K1) SOFORT die Sperre, wenn der Treibstoff fuer den Abflug nicht reicht.
@@ -15623,9 +15625,10 @@ func _campaign_return_step_done_text(craft_id: String, fuel_block: Dictionary) -
 
 
 func _campaign_departure_fuel_block_for(craft_id: String) -> Dictionary:
-	if not _campaign_departure_fuel_check.is_valid():
+	var fuel_check: Callable = _departure.get_campaign_departure_fuel_check()
+	if not fuel_check.is_valid():
 		return {}
-	var block: Variant = _campaign_departure_fuel_check.call(craft_id)
+	var block: Variant = fuel_check.call(craft_id)
 	return Dictionary(block) if typeof(block) == TYPE_DICTIONARY else {}
 
 
@@ -15645,13 +15648,14 @@ func _apply_selected_mission_dropship_return(craft_id: String) -> bool:
 		_last_command_text = _campaign_return_step_done_text(normalized_craft_id, fuel_block)
 		_set_mission_dropship_card_feedback(normalized_craft_id, _last_command_text)
 		return true
-	if not _return_step_refusal.is_empty():
+	if _departure.has_return_step_refusal():
 		# K2: der Treiber hat das Setzen abgelehnt: nur die Meldung mit dem Grund, kein stiller Rueckzug.
-		_last_command_text = _return_step_refusal
+		_last_command_text = _departure.get_return_step_refusal()
 		_set_mission_dropship_card_feedback(normalized_craft_id, _last_command_text)
 		return false
-	if _campaign_departure_gate.is_valid():
-		var gate_result: Variant = _campaign_departure_gate.call(normalized_craft_id)
+	var departure_gate: Callable = _departure.get_campaign_departure_gate()
+	if departure_gate.is_valid():
+		var gate_result: Variant = departure_gate.call(normalized_craft_id)
 		if typeof(gate_result) == TYPE_DICTIONARY and bool(gate_result.get("handled", false)):
 			var gate_message: String = String(gate_result.get("message", "")).strip_edges()
 			if not gate_message.is_empty():
@@ -35003,8 +35007,8 @@ func _advance_campaign_extraction(delta: float) -> void:
 		var extraction_fuel_block: Dictionary = _campaign_departure_fuel_block_for(craft_id)
 		if _campaign_complete_return_step_on_departure(craft_id):
 			_set_mission_dropship_card_feedback(craft_id, _campaign_return_step_done_text(craft_id, extraction_fuel_block))
-		elif not _return_step_refusal.is_empty():
-			_set_mission_dropship_card_feedback(craft_id, _return_step_refusal)
+		elif _departure.has_return_step_refusal():
+			_set_mission_dropship_card_feedback(craft_id, _departure.get_return_step_refusal())
 	elif reason not in ["pilot_not_at_ship", "crew_not_at_ship", "pilot_boarding_pending"] or _campaign_extraction_elapsed > 180.0:
 		_transport_state.end_extraction()
 		_set_mission_dropship_card_feedback(craft_id, String(result.get("message", "Rueckweg unterbrochen")))

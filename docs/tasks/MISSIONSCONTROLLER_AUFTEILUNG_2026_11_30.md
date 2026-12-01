@@ -116,7 +116,7 @@ Bei einem reinen Aufrufumbau ausdrücklich „kein Zustand übertragen“ eintra
 | G5 Absetzfolge | `_drop_sequence_*` (683–708), `_parallel_drop_sequences_by_craft` (709) | Ablauf je Schiff | in dieser Aufteilung, Folgeschritt | gehört zum Transport-Owner; `transport_checkpoint.publish` setzt per String |
 | G6 Missionsschiff-Karte/Anzeige | `_mission_drop_*` (626–641), `_drop_ship_*`, `_lz_*` (616–625, 647) | Anzeige + ausgewähltes Schiff, Checkpoint | in dieser Aufteilung, Folgeschritt | Karten sind Projektion der Hostwahrheit; Trennung Auswahl (Präsentation) vs. Kartenstand (Transport) |
 | G7 Anflugentscheidung | `_current_approach_index/style/path`, `_current_arrival_mode` (522–525) | Auswahl für den nächsten Flugbefehl | Folgeschritt | nach E1 (Quittung) zu entscheiden |
-| G8 Kampagnen-Rückzug/Abflug | `_campaign_departure_gate`, `_retreat_armed_*`, `_polisa_service_return_gate`, `_return_step_refusal`, `_campaign_extraction_*` (15431–15634, 39784–39786) | Szene | Folgeschritt | eigener Lebenszyklus mit Metafluss |
+| G8 Kampagnen-Rückzug/Abflug | `_campaign_departure_gate`, `_retreat_armed_*`, `_polisa_service_return_gate`, `_return_step_refusal`, `_campaign_extraction_*` (15431–15634, 39784–39786) | Szene | G8 verlagert | eigener Lebenszyklus mit Metafluss |
 | G9 Direkte Einzelbefehle | `_selected_unit_id`, `_detached_units`, `_pending_direct_moves`, `_direct_*` (40083–40088) | Szene | Folgeschritt | Befehlsweitergabe an Bewegungsruntime |
 | G10 Befehlspläne | `_order_plans_by_key`, `_area_orders_by_id`, `_multi_fireteam_plans_by_id`, Sequenzen (741–746) | pro Trupp, Szene | Folgeschritt | taktischer Plan-Owner (`scripts/tactical/`) |
 | G11 Ausführungszustand Trupps | `_phase_execution_by_fireteam`, `_ad_hoc_*`, `_area_*_execution_by_fireteam`, `_suppression_*` (769–784) | pro Trupp | Folgeschritt | teils bereits Controller-Objekte (`_ad_hoc_order_controller`, `_tactical_stance_controller`) |
@@ -244,3 +244,9 @@ Nachweise nach dem Merge:
   - `campaign_active_mission_continue` 87/2
   - `mission_drop_refusal_message` 66/2
   - Beide erwarten noch das Hochladen in der Heimatbasis, das seit `950f4c3f5` nur noch in Polisa geht.
+
+## Runde 3: G8 Rückzug und Abflug (01.12.2026)
+
+| Gruppe | Verlagerung und Zustandsbesitz | Verbleib am Controller / Kompatibilität | Vergleich |
+|---|---|---|---|
+| G8 | `MissionDepartureState` besitzt Gates, Rückfrage je Schiff und Ablehnungstext; Änderungen laufen über Commands. | Karten, Timer, Meldungen und Abflug bleiben; bisherige Felder sind lesende Properties. | API 2272/0, Owner 57/0, Tanker 124/0 und `campaign_casualty_final_fix` bestanden. 56 Prüfer gegen `sum_vorher.txt`: gleiche Zähler außer `mca_g1_client_ack` 32/7 → 39/0; Ursache unklar. Drei vorbestehende Timeouts nicht erneut ausgeführt. Details: `sum_nachher_g8.txt`. |
