@@ -25,3 +25,12 @@ campaign_craft_loss_crew_verifier | RUN_GODOT exit=124 dauer=901s | FAILzeilen=0
 polisa_actual_station_collision_verifier | RUN_GODOT exit=1 dauer=7s | FAILzeilen=10 scriptfehler=0 | FAIL: polisa_pad_07 controller uses actual footprint|RESULT: 10 failures|
 polisa_shuttle_real_ground_verifier | RUN_GODOT exit=0 dauer=9s | FAILzeilen=0 scriptfehler=0 | RESULTS: 16 passed, 0 failed|POLISA_SHUTTLE_REAL_GROUND_PASS|
 polisa_real_visit_board_retire_probe | RUN_GODOT exit=0 dauer=8s | FAILzeilen=0 scriptfehler=11 | POLISA_REAL_VISIT_BOARD_RETIRE passed=37 failed=0|
+speech_bubble_d4_verifier | RUN_GODOT exit=0 dauer=30s | FAILzeilen=0 scriptfehler=0 | SPEECH_BUBBLE_D4 passed=159 failed=0|
+game_time_rules_verifier | RUN_GODOT exit=0 dauer=38s | FAILzeilen=0 scriptfehler=0 | GAME_TIME_RULES passed=32 failed=0|
+world_pause_verifier | RUN_GODOT exit=0 dauer=13s | FAILzeilen=0 scriptfehler=0 | WORLD_PAUSE passed=36 failed=0|
+campaign_casualty_departure_verifier | RUN_GODOT exit=124 dauer=900s | FAILzeilen=0 scriptfehler=0 | DEPARTURE_G_RESULT result=defeat outcome=defeat wc=departure reason=ground_team_down total_loss=true retry=true started_phase= phase_now= location=satellite_crash view=debrief job=failed|DEPARTURE_H_OBSERVED job=failed view=mission location=starmap released=fa
+campaign_casualty_final_fix_verifier | RUN_GODOT exit=0 dauer=431s | FAILzeilen=0 scriptfehler=0 | I3_RESULT casualties=[{ "unit_id": "campaign_leader", "outcome": "wounded", "severity": "light", "display_name": "Anja Voss", "recovery_severity": "light", "recovery_seconds_remaining": 180.0, "recovery_seconds_total": 180.0 }]|CAMPAIGN_CASUALTY_FINAL_FIX pass
+tanker_emergency_ui_verifier | RUN_GODOT exit=0 dauer=341s | FAILzeilen=0 scriptfehler=0 | TANKER_EMERGENCY_UI passed=124 failed=0|
+mission_hud_o10_verifier | RUN_GODOT exit=0 dauer=26s | FAILzeilen=0 scriptfehler=0 | mission_hud_o10: 298 checks, 0 failures|
+stable_mission_lifecycle_checkpoint_verifier | RUN_GODOT exit=0 dauer=5s | FAILzeilen=0 scriptfehler=0 | RESULTS: 27 passed, 0 failed|STABLE_MISSION_LIFECYCLE_CHECKPOINT_PASS|
+bugfix_mission_right_click_order_flow | RUN_GODOT exit=0 dauer=20s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 21 passed, 0 failed ===|
