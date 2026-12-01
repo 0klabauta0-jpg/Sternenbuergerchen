@@ -4273,7 +4273,8 @@ func _show_star_map_after_liftoff(seconds: float) -> void:
 	_liftoff_wait_serial += 1
 	var serial: int = _liftoff_wait_serial
 	var view_before: String = _current_meta_view
-	get_tree().create_timer(seconds).timeout.connect(func() -> void:
+	# Manuelle Pause: Timer pausierbar (process_always=false), damit die Sternkarte nicht vor Ende des angehaltenen Abflugs kommt.
+	get_tree().create_timer(seconds, false).timeout.connect(func() -> void:
 		if serial == _liftoff_wait_serial and _current_meta_view == view_before:
 			_show_star_map())
 
