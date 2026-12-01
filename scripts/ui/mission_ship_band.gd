@@ -16,8 +16,8 @@ const CARD_PATH := "../TacticalUI/MissionDropshipPanel/CompactCard"
 const TILES: Array = [
 	{"id": "start", "label": "Starten", "icon": "schiff", "action": "tactical_issue_move", "tip": "Das Schiff hebt ab und bleibt in der Luft."},
 	{"id": "move", "label": "Fliegen", "icon": "bewegen", "action": "tactical_issue_defend", "tip": "Das Schiff fliegt zum markierten Feld. Rechtsklick auf ein Feld setzt Marke und Kurs."},
-	{"id": "land", "label": "Landen", "icon": "pfeil_unten", "action": "tactical_issue_flank", "tip": "Das Schiff fliegt zur Landezone zurück und landet."},
-	{"id": "circle", "label": "Kreisen", "icon": "sechseck", "action": "tactical_issue_take", "tip": "Das Schiff kreist um das markierte Feld und wartet."},
+	{"id": "land", "label": "Landen", "icon": "pfeil_unten", "action": "tactical_issue_flank", "tip": "Das Schiff fliegt zur Landezone und landet. Danach Rechtsklick auf ein Feld: dort landen (wenn der Platz taugt)."},
+	{"id": "circle", "label": "Kreisen", "icon": "sechseck", "action": "tactical_issue_take", "tip": "Das Schiff kreist um das markierte Feld. Mit Waffe und Pilot unterstützt es den Trupp (greift sichtbare Gegner im Umkreis an)."},
 	{"id": "drop", "label": "Absetzen", "icon": "aussteigen", "action": "", "tip": "Der Trupp steigt aus. Nur am Boden."},
 	{"id": "board", "label": "Aufnehmen", "icon": "einsteigen", "action": "", "tip": "Der Trupp geht zum Schiff und steigt ein. Nur am Boden."},
 ]
@@ -107,10 +107,12 @@ static func refresh(controller: Node, state: Dictionary) -> void:
 	var inset: int = int(layout.action_inset)
 	var origin := Vector2(dock.position)
 	band.position = origin
-	band.size = Vector2(float(maxi(1, 5 * (edge + gap) + inset)), float(dock.size.y))
+	# Teil 2 (01.12.2026): alle Kacheln in EINER Zeile (vorher brach die 6. Kachel "Aufnehmen" in eine zweite Zeile um); die Schiffstafel rueckt rechts daneben.
+	var tiles_end: float = float(inset + TILES.size() * edge + (TILES.size() - 1) * gap)
+	band.size = Vector2(maxf(1.0, tiles_end + float(gap)), float(dock.size.y))
 	var info := band.get_node_or_null("ShipInfo") as PanelContainer
 	if info != null:
-		var from_x: float = float(Rect2i(layout.target_order).position.x)
+		var from_x: float = maxf(float(Rect2i(layout.target_order).position.x), tiles_end + float(gap))
 		var to_x: float = float(Rect2i(layout.team_parameters).end.x)
 		info.position = Vector2(from_x, 0.0)
 		info.size = Vector2(maxf(to_x - from_x, 100.0), float(dock.size.y))
@@ -118,6 +120,8 @@ static func refresh(controller: Node, state: Dictionary) -> void:
 		_set_label(info, "ShipInfoTitle", String(state.get("title", "")))
 		_set_label(info, "ShipInfoDetail", String(state.get("detail", "")))
 		_set_label(info, "ShipInfoMessage", String(state.get("message", "")))
+		if state.has("hint"):
+			_set_label(info, "ShipInfoHint", String(state.get("hint", "")))
 	var tiles: Dictionary = Dictionary(state.get("tiles", {}))
 	for index in range(TILES.size()):
 		var spec: Dictionary = TILES[index]
@@ -125,9 +129,7 @@ static func refresh(controller: Node, state: Dictionary) -> void:
 		if button == null:
 			continue
 		var tile: Dictionary = Dictionary(tiles.get(String(spec.id), {}))
-		var row: int = 0 if index < 5 else 1
-		var column: int = index if index < 5 else index - 5
-		var place := Vector2(float(inset + column * (edge + gap)), float(inset + row * (edge + inset)))
+		var place := Vector2(float(inset + index * (edge + gap)), float(inset))
 		button.position = place
 		button.size = Vector2(edge, edge)
 		button.custom_minimum_size = Vector2(edge, edge)

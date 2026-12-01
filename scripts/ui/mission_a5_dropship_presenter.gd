@@ -234,6 +234,11 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 	var occupancy_known: bool = bool(occupancy.get("known", false))
 	if occupancy_known and status.text in ["Abgesetzt", "Gelandet"]:
 		status.text = String(occupancy.get("status", status.text))
+	# H-Teil 2 (01.12.2026): im Luftweg zeigt die Karte den Flugzustand (vorher blieb der Ablaufzustand "complete" = "Abgesetzt" stehen);
+	# "Trupp abgesetzt" steht ohnehin in der Meldungszeile darunter.
+	var flight_text: String = _air_flight_state_text(controller, craft_id) if not selected_card.is_empty() else ""
+	if not flight_text.is_empty():
+		status.text = flight_text
 	var status_visual: Dictionary = _status_visual(selected_card, pending, status.text)
 	status.text = String(status_visual.symbol) + "  " + status.text
 	status.tooltip_text = ("Anfrage wird geprüft\n" if pending else "") + status.text + ("\n" + String(occupancy.get("line", "")) if occupancy_known else "")
@@ -512,6 +517,19 @@ static func _set_readout_minimum_height(label: Label, available_width: float) ->
 	if label.custom_minimum_size != minimum:
 		label.custom_minimum_size = minimum
 	label.set_meta("native_a5_readout_metrics", signature)
+
+
+## Flugzustand im Luftweg ("In der Luft", "Im Landeanflug", "Kreist"); leer, wenn das Schiff nicht ueber den Luftweg fliegt.
+static func _air_flight_state_text(controller: Node, craft_id: String) -> String:
+	var simulation: Node = controller.get_node_or_null("../SimulationRoot")
+	if craft_id.is_empty() or simulation == null or not simulation.has_method("is_air_support_craft_airborne") or not bool(simulation.call("is_air_support_craft_airborne", craft_id)):
+		return ""
+	var role: Dictionary = simulation.call("get_air_support_role_snapshot", craft_id) if simulation.has_method("get_air_support_role_snapshot") else {}
+	if not String(role.get("returning", "")).is_empty():
+		return "Im Landeanflug"
+	if role.get("center_hex") != null:
+		return "Kreist"
+	return "In der Luft"
 
 
 static func _state_text(card: Dictionary) -> String:

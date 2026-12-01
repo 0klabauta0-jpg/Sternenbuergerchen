@@ -13791,6 +13791,7 @@ func _populate_mission_dropship_passenger_content(card_panel: PanelContainer, ca
 	_append_mission_dropship_card_arrival_mode_row(host, card)
 	_append_air_support_card_row(host, card)
 	_append_emergency_tanker_row(host, card)
+	_apply_dropship_details_more(host, card)
 	var content_changed := _refresh_mission_dropship_card_command_row(host, card)
 	var feedback_text: String = _get_mission_dropship_card_feedback_text(card)
 	var feedback_label := host.get_node_or_null("MissionDropshipCardFeedbackLabel") as Label
@@ -13817,7 +13818,7 @@ func _populate_mission_dropship_passenger_content(card_panel: PanelContainer, ca
 		return content_changed
 	host.set_meta("mission_dropship_payload_rendered_fields", payload_fields)
 	for child in host.get_children():
-		if child.name in ["MissionDropshipCardCommandRow", "MissionDropshipApproachStyleRow", "MissionDropshipApproachPathRow", "MissionDropshipArrivalModeRow", "AirSupportCardRow", "EmergencyTankerPanel", "MissionDropshipCardFeedbackLabel"]:
+		if child.name in ["MissionDropshipCardCommandRow", "MissionDropshipApproachStyleRow", "MissionDropshipApproachPathRow", "MissionDropshipArrivalModeRow", "AirSupportCardRow", "EmergencyTankerPanel", "MissionDropshipCardFeedbackLabel", "AirSupportFuelLabel", "DetailsApproachRow", "DetailsMoreToggle"]:
 			continue
 		host.remove_child(child)
 		child.queue_free()
@@ -14057,6 +14058,84 @@ func _append_air_support_card_row(host: VBoxContainer, card: Dictionary) -> void
 	host.add_child(fuel_label)
 
 
+## H6 (Spielfluss 01.12.2026): Detailkarte entschlackt. Sichtbar bleibt das Noetige (Landezone/Absetzen, Anflugrichtung als Wahlscheibe wie auf der
+## Schiffskarte, Pilot einsteigen, Start, Fliegen, Landen, Kreisen, Treibstoff, Nottank); Anflugstil, Anflugweg, Ankunft, Feuer, Feuerstopp, Luftradar,
+## CAS, Luftschutz und Kreisen aus liegen hinter "Mehr" (eingeklappt, nichts entfernt). Die vier Richtungsknoepfe bleiben als Knoten (Pruefer, Befehlsweg).
+const DETAILS_MORE_AIR_ACTIONS: Array = ["air_fire", "air_cease", "air_radar", "air_role_cas", "air_role_air_defense", "air_role_clear"]
+const DETAILS_MORE_ROWS: Array = ["MissionDropshipApproachStyleRow", "MissionDropshipApproachPathRow", "MissionDropshipArrivalModeRow"]
+var _dropship_details_more_open: Dictionary = {}
+
+func _apply_dropship_details_more(host: VBoxContainer, card: Dictionary) -> void:
+	var craft_id: String = String(card.get("craft_id", "")).strip_edges()
+	if host == null or craft_id.is_empty():
+		return
+	var open: bool = bool(_dropship_details_more_open.get(craft_id, false))
+	var command_row := host.get_node_or_null("MissionDropshipCardCommandRow") as Control
+	# Anflugrichtung wie auf der Schiffskarte: Wahlscheibe statt der vier Knoepfe.
+	var dial_row := host.get_node_or_null("DetailsApproachRow") as HBoxContainer
+	if dial_row == null:
+		dial_row = HBoxContainer.new()
+		dial_row.name = "DetailsApproachRow"
+		var heading := Label.new()
+		heading.text = "Anflugrichtung"
+		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dial_row.add_child(heading)
+		var dial: Control = preload("res://scripts/ui/components/approach_dial.gd").new()
+		dial.name = "DetailsApproachDial"
+		dial.set_meta("mission_dropship_craft_id", craft_id)
+		dial.set_meta("mission_dropship_details_dial", true)
+		dial.direction_selected.connect(func(direction: String): _on_mission_dropship_card_approach_pressed(craft_id, direction))
+		dial_row.add_child(dial)
+		host.add_child(dial_row)
+		if command_row != null:
+			host.move_child(dial_row, command_row.get_index() + 1)
+	var dial_node: Control = dial_row.get_node_or_null("DetailsApproachDial") as Control
+	if dial_node != null:
+		dial_node.call("set_direction", _sanitize_approach_angle_name(String(card.get("approach_angle", _get_approach_angle_name()))))
+	dial_row.visible = _can_request_mission_dropship_card_lz(card) and not _is_network_dropship_command_pending(craft_id)
+	if command_row != null:
+		for child in command_row.get_children():
+			if child is GridContainer:
+				(child as Control).visible = false
+	var toggle := host.get_node_or_null("DetailsMoreToggle") as Button
+	if toggle == null:
+		toggle = Button.new()
+		toggle.name = "DetailsMoreToggle"
+		toggle.set_meta("mission_dropship_craft_id", craft_id)
+		toggle.set_meta("mission_dropship_card_command_button", true)
+		toggle.set_meta("mission_dropship_card_command", "details_more")
+		toggle.focus_mode = Control.FOCUS_ALL
+		toggle.mouse_filter = Control.MOUSE_FILTER_STOP
+		toggle.tooltip_text = "Weitere Schiffsbefehle: Anflugstil, Anflugweg, Ankunft, Feuer, Feuerstopp, Luftradar, Luftnahunterstützung, Luftschutz, Kreisen aus"
+		toggle.pressed.connect(func():
+			_dropship_details_more_open[craft_id] = not bool(_dropship_details_more_open.get(craft_id, false))
+			_apply_dropship_details_more(host, card)
+			NATIVE_A5_DROPSHIP_SCRIPT.fit_details_popup(self))
+		host.add_child(toggle)
+		META_UI_SKIN_SCRIPT.style_secondary_button(toggle)
+	toggle.text = "Weniger ▴" if open else "Mehr ▾"
+	var last_essential: Node = host.get_node_or_null("AirSupportFuelLabel")
+	if last_essential == null: last_essential = host.get_node_or_null("AirSupportCardRow")
+	if last_essential == null: last_essential = dial_row
+	var wanted_index: int = last_essential.get_index() + 1
+	if toggle.get_index() != wanted_index and toggle.get_index() != wanted_index - 1:
+		host.move_child(toggle, mini(wanted_index, host.get_child_count() - 1))
+	for row_name in DETAILS_MORE_ROWS:
+		var row := host.get_node_or_null(String(row_name)) as Control
+		if row != null:
+			row.visible = open
+			# Die eingeklappten Zeilen stehen unter "Mehr".
+			if row.get_index() < toggle.get_index():
+				host.move_child(row, toggle.get_index())
+	var air_row := host.get_node_or_null("AirSupportCardRow") as Control
+	if air_row != null:
+		for button in air_row.get_children():
+			if button is Button and String(button.get_meta("mission_dropship_card_command", "")) in DETAILS_MORE_AIR_ACTIONS:
+				(button as Button).visible = open
+
+
 ## Luftrollen F(b): Klartext (Deutsch) fuer die Ablehnungsgruende der Luftbefehle; nie ein roher Code auf dem Schirm.
 const AIR_SUPPORT_REASON_TEXTS := {
 	"craft_not_landed": "Erst landen und absetzen",
@@ -14153,6 +14232,11 @@ func _air_support_button_refusal(craft_id: String, action: String) -> String:
 			needs_tile = true
 			if not airborne:
 				return "Erst starten – das Schiff ist am Boden"
+			if action == "move" and simulation.has_method("get_air_support_flight_fuel_refusal"):
+				# H1a: jeder Flug kostet Treibstoff; reicht er nicht, ist die Kachel mit Grund gesperrt.
+				var fuel: Dictionary = simulation.call("get_air_support_flight_fuel_refusal", craft_id)
+				if not fuel.is_empty():
+					return _air_support_reason_text(fuel)
 		"land":
 			if not airborne:
 				return "Das Schiff ist nicht in der Luft"
@@ -15298,6 +15382,9 @@ func _restore_mission_dropship_action_button_mouse_filters(card_panel: PanelCont
 		var command_button := node as Button
 		if command_button != null and bool(command_button.get_meta("mission_dropship_card_command_button", false)):
 			command_button.mouse_filter = Control.MOUSE_FILTER_STOP
+		# H6: Wahlscheibe der Anflugrichtung in der Detailkarte bleibt klickbar.
+		if payload_card != null and bool(payload_card.get_meta("mission_dropship_details_dial", false)):
+			payload_card.mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func _on_mission_dropship_fireteam_payload_gui_input(event: InputEvent, craft_id: String, fireteam_id: String) -> void:
@@ -17548,6 +17635,12 @@ func _build_mission_dropship_visual_entry(card: Dictionary, index: int, primary_
 		if typeof(air_pose.get("goal_position")) == TYPE_VECTOR2:
 			result["air_goal_position"] = Vector2(air_pose.goal_position)
 			result["air_goal_kind"] = String(air_pose.get("goal_kind", ""))
+		# H1b: abgelehnte Landestelle als rote Zielmarke mit Grund (einige Sekunden), statt der Marke des laufenden Flugs.
+		var refusal: Dictionary = get_ship_landing_refusal_marker()
+		if not refusal.is_empty() and String(refusal.get("craft_id", "")) == craft_id and Vector2(refusal.get("position", Vector2.INF)).is_finite():
+			result["air_goal_position"] = Vector2(refusal.position)
+			result["air_goal_kind"] = "refused"
+			result["air_goal_text"] = String(refusal.get("text", ""))
 	if state in [DROP_SEQUENCE_LANDED,DROP_SEQUENCE_UNLOADING,DROP_SEQUENCE_COMPLETE]:
 		var profile_contract = preload("res://scripts/mission/polisa_ground_body_profile.gd")
 		var landing: Dictionary = _field_landing_by_craft.get(craft_id,{})
@@ -40153,12 +40246,169 @@ func _on_ship_card_gui_input(event: InputEvent, card: Control) -> void:
 
 
 ## Rechtsklick auf ein Feld bei gewaehltem Schiff: Feld markieren und dorthin fliegen (wie die Kachel "Fliegen").
+## H1b: Ist "Landen" gedrueckt (Schiff im Landeanflug), heisst der Rechtsklick "dort landen" statt Kurs.
 func _ship_right_click(screen_position: Vector2) -> bool:
-	if _ship_selected_craft_id.is_empty() or not _select_tile_from_screen_position(screen_position, "COURSE"):
+	if _ship_selected_craft_id.is_empty():
+		return false
+	if _ship_is_returning(_ship_selected_craft_id):
+		if not _select_tile_from_screen_position(screen_position, "LANDING"):
+			return false
+		request_ship_land_at(_ship_selected_craft_id, _selected_tile_grid_position)
+		_update_ship_band(true)
+		return true
+	if not _select_tile_from_screen_position(screen_position, "COURSE"):
 		return false
 	_on_air_support_card_action(_ship_selected_craft_id, "move")
 	_update_ship_band(true)
 	return true
+
+
+# ---------------------------------------------------------------- H1b (Spielfluss 01.12.2026): woanders landen
+## "Landen" + Rechtsklick auf ein Feld: das Schiff landet dort, wenn die Bodenflaeche taugt (gleiche Pruefung wie die Feldlandung beim Anflug:
+## ganzer Schiffsumriss auf der Karte, begehbar, eben, keine Wand/kein Hindernis/keine Rampe, kein fremdes Schiff, keine Einheit). Ungueltig: rote
+## Zielmarke mit Grund, kein Flug. Nach der Landung zieht das geparkte Schiff (Abfolge, Karte, Bodenmaske, Zugang) an die neue Stelle um.
+const SHIP_LAND_REFUSAL_MSEC: int = 5000
+var _ship_land_refusal: Dictionary = {}
+
+## H2: Kachel "Kreisen" = Rolle CAS, wenn das Schiff bewaffnet ist und der Pilot fliegen kann (SimulationRoot.get_air_support_cas_readiness); sonst nur kreisen.
+func _ship_circle_action(craft_id: String) -> String:
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	if simulation != null and simulation.has_method("get_air_support_cas_readiness") and bool(Dictionary(simulation.call("get_air_support_cas_readiness", craft_id)).get("ok", false)):
+		return "role_cas"
+	return "circle"
+
+
+func _ship_is_returning(craft_id: String) -> bool:
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	if simulation == null or not bool(simulation.call("is_air_support_craft_airborne", craft_id)):
+		return false
+	var sorties: Variant = simulation.get("_air_support_sorties")
+	return typeof(sorties) == TYPE_DICTIONARY and not String(Dictionary(Dictionary(sorties).get(craft_id, {})).get("returning", "")).is_empty()
+
+
+func _ship_ground_registry() -> Node:
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	if _has_live_hex_deployment_owner():
+		return simulation.call("get_hex_ground_terrain_registry")
+	return _get_terrain_registry()
+
+
+const SHIP_LAND_REASON_TEXTS := {
+	"outside_map": "Außerhalb der Karte",
+	"footprint_unavailable": "Hier passt das Schiff nicht hin",
+	"footprint_blocked": "Kein ebener, freier Platz (Wand, Hang oder Hindernis)",
+	"ground_landing_occupied": "Der Platz ist belegt",
+	"footprint_budget": "Hier passt das Schiff nicht hin",
+	"hex_ground_unavailable": "Landen ist gerade nicht möglich",
+	"hex_clock_unsynced": "Einen Augenblick – das Spiel rechnet gerade",
+	"ground_ship_registry_unavailable": "Landen ist gerade nicht möglich",
+	"ground_ship_position_unavailable": "Landen ist gerade nicht möglich",
+	"sortie_unavailable": "Das Schiff ist nicht in der Luft",
+	"invalid_landing_site": "Außerhalb der Karte",
+	"occupied": "Über der Stelle fliegt schon etwas",
+	"navigation_claimed": "Über der Stelle fliegt schon etwas",
+	"invalid_target": "Außerhalb der Karte",
+}
+
+## Prueft nur (aendert nichts): {ok, reason, message, position}. position = Weltlage der Feldmitte.
+func get_ship_landing_site_check(craft_id: String, grid: Vector2i) -> Dictionary:
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	var registry: Node = _ship_ground_registry()
+	var result: Dictionary = {"ok": false, "reason": "", "message": "", "position": Vector2.INF}
+	if simulation == null or registry == null:
+		result.reason = "hex_ground_unavailable"
+	elif not bool(simulation.call("is_air_support_craft_airborne", craft_id)):
+		result.reason = "sortie_unavailable"
+	elif registry.call("get_tile_at_grid", grid) == null:
+		result.reason = "outside_map"
+	else:
+		var position: Vector2 = registry.call("grid_to_world", grid)
+		result.position = position
+		var craft: Dictionary = _find_mission_dropship_card_entry(craft_id)
+		var site: Dictionary = {"ok": true}
+		if _requires_hex_deployment_owner():
+			var bound: Dictionary = HEX_SHIP_PROFILE_SCRIPT.read_bound(craft, Dictionary(_field_landing_by_craft.get(craft_id, {})).get("ground_body_profile"))
+			site = _check_ground_ship_landing_site(craft, position, bound.profile) if bound.get("ok", false) else {"ok": false, "reason": "footprint_unavailable"}
+		else:
+			site = FIELD_LANDING.validate_cells(registry, [grid])
+		if bool(site.get("ok", false)):
+			result.ok = true
+		else:
+			result.reason = String(site.get("reason", "footprint_blocked"))
+	if not bool(result.ok):
+		result.message = String(SHIP_LAND_REASON_TEXTS.get(String(result.reason), "Hier kann das Schiff nicht landen"))
+	return result
+
+
+func request_ship_land_at(craft_id: String, grid: Vector2i) -> Dictionary:
+	if not _can_issue_local_commands():
+		return {"ok": false, "reason": "not_authority"}
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	var check: Dictionary = get_ship_landing_site_check(craft_id, grid)
+	var result: Dictionary = check
+	if bool(check.get("ok", false)) and simulation != null and simulation.has_method("request_air_support_land_at"):
+		result = simulation.call("request_air_support_land_at", craft_id, grid, Vector2(check.position))
+		if not bool(result.get("ok", false)):
+			var reason: String = String(result.get("reason", ""))
+			result["message"] = String(SHIP_LAND_REASON_TEXTS.get(reason, _air_support_reason_text(result)))
+	if bool(result.get("ok", false)):
+		_ship_land_refusal = {}
+		_last_command_text = String(result.get("message", "Fliegt zur neuen Landestelle und landet."))
+	else:
+		var registry: Node = _ship_ground_registry()
+		var marker_position: Vector2 = Vector2(check.get("position", Vector2.INF))
+		if not marker_position.is_finite() and registry != null:
+			marker_position = registry.call("grid_to_world", grid)
+		_ship_land_refusal = {"craft_id": craft_id, "grid": grid, "position": marker_position, "text": String(result.get("message", "Hier kann das Schiff nicht landen")), "until_msec": Time.get_ticks_msec() + SHIP_LAND_REFUSAL_MSEC}
+		_last_command_text = "Hier nicht landen: %s" % String(_ship_land_refusal.text)
+	_set_mission_dropship_card_feedback(craft_id, _last_command_text)
+	_refresh_world_overlays()
+	_refresh_mission_dropship_panel()
+	return result
+
+
+## Rote Zielmarke einer abgelehnten Landestelle (leer, wenn keine steht): {craft_id, grid, position, text}.
+func get_ship_landing_refusal_marker() -> Dictionary:
+	if _ship_land_refusal.is_empty():
+		return {}
+	if Time.get_ticks_msec() > int(_ship_land_refusal.get("until_msec", 0)):
+		_ship_land_refusal = {}
+		return {}
+	return _ship_land_refusal.duplicate()
+
+
+## Von der SimulationRoot nach einer Landung aus dem Luftweg: liegt die Landestelle woanders als der Startplatz, zieht das geparkte Schiff um.
+## Nur Laufzeitwerte, die es schon gibt (Abfolge position/lz_position, Feldlandung, Kartenfelder); sie stehen im Transport-Speicherstand wie bisher.
+func _on_air_ship_touchdown(craft_id: String, position: Vector2) -> void:
+	_ship_land_refusal = {}
+	if not position.is_finite():
+		return
+	var current: Vector2 = _campaign_landed_craft_position(craft_id)
+	if current.is_finite() and current.distance_to(position) <= 1.0:
+		return
+	if _is_active_drop_sequence_for_craft(craft_id):
+		_drop_sequence_position = position
+		_drop_sequence_lz_position = position
+		_drop_sequence_prev_position = position
+		_drop_sequence_tick_position = Vector2.INF
+		_drop_sequence_last_presented = Vector2.INF
+	elif _parallel_drop_sequences_by_craft.has(craft_id):
+		var sequence: Dictionary = _parallel_drop_sequences_by_craft[craft_id]
+		sequence["position"] = position
+		sequence["lz_position"] = position
+	else:
+		return
+	if craft_id == _mission_drop_craft_id.strip_edges() and _has_lz_position:
+		_lz_position = position
+	if _field_landing_by_craft.has(craft_id):
+		var landing: Dictionary = _field_landing_by_craft[craft_id]
+		for key in ["requested_lz_position", "resolved_lz_position", "actual_landing_position"]:
+			if landing.has(key) or key == "resolved_lz_position":
+				landing[key] = position
+	_update_mission_dropship_card_fields(craft_id, {"lz_position": position, "drop_sequence_position": position, "dropship_position": position})
+	_campaign_ground_access_cache = {}
+	_refresh_world_overlays()
+	_refresh_mission_dropship_panel()
 
 
 ## Tasten 1 bis 4 gehoeren bei gewaehltem Schiff den Schiffskacheln (Starten, Fliegen, Landen, Kreisen), wie bei den Truppkacheln.
@@ -40212,8 +40462,10 @@ func _ship_band_state() -> Dictionary:
 	for id in ["start", "move", "land", "circle"]:
 		var refusal: String = "Keine Befehlsberechtigung"
 		if local_commands:
-			refusal = "Das Schiff ist schon in der Luft" if id == "start" and airborne else _air_support_button_refusal(craft_id, id)
+			refusal = "Das Schiff ist schon in der Luft" if id == "start" and airborne else _air_support_button_refusal(craft_id, _ship_circle_action(craft_id) if id == "circle" else id)
 		tiles[id] = {"disabled": not refusal.is_empty(), "reason": refusal}
+	if bool(tiles.land.get("disabled", false)) == false and _ship_is_returning(craft_id):
+		tiles.land["active"] = true
 	var ground_reason: String = ""
 	if not local_commands:
 		ground_reason = "Keine Befehlsberechtigung"
@@ -40248,7 +40500,10 @@ func _ship_band_state() -> Dictionary:
 	var occupancy: Dictionary = Dictionary(get_campaign_craft_occupancy(craft_id))
 	if bool(occupancy.get("known", false)) and not String(occupancy.get("line", "")).is_empty():
 		detail_parts.append(String(occupancy.get("line", "")))
-	return {"selected": true, "craft_id": craft_id, "airborne": airborne, "tiles": tiles, "title": "%s · %s" % [String(FRONTIER_SHIP_VISUALS_SCRIPT.call("get_ui_display_name", card, "dropship")) if not card.is_empty() else "Schiff", status_text], "detail": "\n".join(detail_parts), "message": "" if card.is_empty() else _get_mission_dropship_card_feedback_text(card)}
+	var hint: String = "Rechtsklick auf ein Feld: Kurs dorthin. Tasten 1 bis 4 wie die Kacheln. Esc: zurück zum Trupp."
+	if _ship_is_returning(craft_id):
+		hint = "Landeanflug: Rechtsklick auf ein Feld = dort landen (wenn der Platz taugt). Esc: zurück zum Trupp."
+	return {"selected": true, "craft_id": craft_id, "airborne": airborne, "tiles": tiles, "hint": hint, "title":"%s · %s" % [String(FRONTIER_SHIP_VISUALS_SCRIPT.call("get_ui_display_name", card, "dropship")) if not card.is_empty() else "Schiff", status_text], "detail": "\n".join(detail_parts), "message": "" if card.is_empty() else _get_mission_dropship_card_feedback_text(card)}
 
 
 func get_ship_band_snapshot() -> Dictionary:
@@ -40283,8 +40538,11 @@ func press_ship_tile(tile_id: String) -> Dictionary:
 	var tile: Dictionary = Dictionary(Dictionary(state.get("tiles", {})).get(tile_id, {}))
 	var reason: String = String(tile.get("reason", ""))
 	match tile_id:
-		"start", "move", "land", "circle":
+		"start", "move", "land":
 			_on_air_support_card_action(craft_id, tile_id)
+		"circle":
+			# H2 (01.12.2026): mit Waffe und Pilot kreist das Schiff als Luftnahunterstuetzung (vorhandene Rolle CAS), sonst nur kreisen.
+			_on_air_support_card_action(craft_id, _ship_circle_action(craft_id))
 		"drop":
 			if reason.is_empty():
 				_on_mission_dropship_card_drop_pressed(craft_id)

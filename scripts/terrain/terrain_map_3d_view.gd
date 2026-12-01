@@ -13936,11 +13936,15 @@ func _sync_ship_select_marker(node: Node3D, entry: Dictionary) -> void:
 ## Zielmarke eines Flugs im Luftweg (H3): Amber fuer die Landung, Teal fuer einen Kurs; Kachel am Boden und kurzes Wort.
 func _add_air_goal_marker(entry: Dictionary, visual_id: String) -> void:
 	var goal: Vector2 = Vector2(entry.get("air_goal_position", Vector2.ZERO))
-	var landing: bool = String(entry.get("air_goal_kind", "")) == "land"
-	var color: Color = Color(UiTokens.AMBER, 0.5) if landing else Color(UiTokens.TEAL, 0.46)
+	var kind: String = String(entry.get("air_goal_kind", ""))
+	var landing: bool = kind == "land"
+	# H1b (01.12.2026): abgelehnte Landestelle: rote Marke mit dem Grund.
+	var refused: bool = kind == "refused"
+	var color: Color = Color(UiTokens.RED, 0.55) if refused else (Color(UiTokens.AMBER, 0.5) if landing else Color(UiTokens.TEAL, 0.46))
 	var safe_id: String = _sanitize_node_name(visual_id)
+	var word: String = ("Nicht landen: " + String(entry.get("air_goal_text", ""))) if refused else ("Landung" if landing else "Kurs")
 	if _add_world_tile_marker(_drop_root, goal, color, "AirGoal_%s" % safe_id, 0.1, 0.9):
-		_add_label3d(_drop_root, "Landung" if landing else "Kurs", _world_to_surface_3d_position(goal, 0.7), "AirGoalLabel_%s" % safe_id, color.lightened(0.25), 13)
+		_add_label3d(_drop_root, word, _world_to_surface_3d_position(goal, 0.7), "AirGoalLabel_%s" % safe_id, color.lightened(0.25), 13)
 		# Ring um das Zielfeld, ohne Tiefenpruefung: bleibt auch ueber Landeplatz und Gebaeuden zu sehen.
 		var cell: float = _get_3d_cell_size()
 		var ring_mesh := TorusMesh.new()
@@ -13951,7 +13955,7 @@ func _add_air_goal_marker(entry: Dictionary, visual_id: String) -> void:
 		var ring := MeshInstance3D.new()
 		ring.name = "AirGoalRing_%s" % safe_id
 		ring.mesh = ring_mesh
-		ring.material_override = _air_goal_ring_material(landing)
+		ring.material_override = _air_goal_ring_material(kind)
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ring.position = _world_to_surface_3d_position(goal, 0.3)
 		_drop_root.add_child(ring)
@@ -13959,16 +13963,16 @@ func _add_air_goal_marker(entry: Dictionary, visual_id: String) -> void:
 
 var _air_goal_ring_materials: Dictionary = {}
 
-func _air_goal_ring_material(landing: bool) -> StandardMaterial3D:
-	if not _air_goal_ring_materials.has(landing):
+func _air_goal_ring_material(kind: String) -> StandardMaterial3D:
+	if not _air_goal_ring_materials.has(kind):
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.albedo_color = Color(UiTokens.AMBER, 0.85) if landing else Color(UiTokens.TEAL, 0.85)
+		material.albedo_color = Color(UiTokens.RED, 0.9) if kind == "refused" else (Color(UiTokens.AMBER, 0.85) if kind == "land" else Color(UiTokens.TEAL, 0.85))
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.no_depth_test = true
 		material.disable_receive_shadows = true
-		_air_goal_ring_materials[landing] = material
-	return _air_goal_ring_materials[landing] as StandardMaterial3D
+		_air_goal_ring_materials[kind] = material
+	return _air_goal_ring_materials[kind] as StandardMaterial3D
 
 
 func _get_dropship_visual_id(entry: Dictionary, index: int) -> String:
