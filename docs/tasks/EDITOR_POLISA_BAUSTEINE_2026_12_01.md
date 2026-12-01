@@ -48,6 +48,24 @@ Wunsch von Björn (01.12.2026):
   `art/polisar_r09_20261114/build_station.py`) als eigene GLBs exportieren und ebenso eintragen.
   Die Spielkarte `polisa_station` bleibt bis zu einem eigenen Umbau-Task beim festen Visual-Skript.
 
+## Durchführung S1 Tankstation (01.12.2026)
+Entscheidung Björn: 5 m hoch (vorher 3,0 m). Faktor 5/3 an allen Stellen:
+- Editor-Szene `basis_treibstofftank_01.tscn` 1.0641116 → 1.7735194; Register `massstab` 1.7735194, `hoehe_m` 5,0,
+  `hoehe_soll_m` [4,5; 5,5], `anker_versatz` z −1,24.
+- Heimatbasis `structure_model_overrides.json#treibstofftank`: `scale` 1.2367 → 2.0612, `real_height_range` [4,5; 5,5],
+  `offset` z −0,97 → −1,24 (größerer Rahmen hält weiter ≥ 1 Abstand zum Landepad-Rand z 12,59), `block_rects`
+  [25.6167, 10.2103, 2.1667, 1.3335] (alter Rahmen × 5/3 um die neue Mitte).
+- Gebäudekatalog-Hülle x ±0,932162, z −0,579991..0,567368, Höhe 1,455707.
+- Einsatzkarten (Ground_Mission02, fortified_outpost, satellite_crash_site, trade_outpost, windbruch_outpost ×3):
+  `scale` 1.06287 → 1.77145. Nächstes Nachbarobjekt je Tank ≥ 2,19 Einheiten entfernt, Tank reicht ≤ 0,89 → keine Überschneidung.
+
+Prüfung: `editor_e4_modelle_verifier` 276/0, `editor_e1_eight_maps_load_verifier` 24/0,
+`structure_model_overrides_verifier` 152/2. Die zwei Fehler kommen von der Basisfigur, nicht vom Tank:
+Der Prüfer misst gegen die heutige Basisfigur 0,520 Einheiten = 1,8 m. Alle Maßstäbe der Heimatbasis wurden mit
+Figur 0,609 gebaut (0,609 × K 0,860444 = 0,524 = Einsatzfigur). Gegen 0,520 wirkt der Tank 5,86 m und das Tor von
+`lager_werkstatt` (unverändert, vorbestehend) 2,46 m. Folgepunkt: Größe der Basisfiguren gegen den Maßstab der Gebäude klären
+(Figur wieder 0,609 oder alle Basisgebäude anpassen).
+
 ## Nicht-Ziele
 - Kein Umbau der Spielkarte Polisa auf Kartenbausteine in diesem Task (eigener Folgeschritt nach S5).
 - Keine freie Position zwischen Feldmitten, keine Kippung im Editor.

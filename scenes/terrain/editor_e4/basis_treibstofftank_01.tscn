@@ -5,4 +5,4 @@
 [node name="basis_treibstofftank_01" type="Node3D"]
 
 [node name="Modell" parent="." instance=ExtResource("1_modell")]
-transform = Transform3D(1.0641116, 0.0, 0.0, 0.0, 1.0641116, 0.0, 0.0, 0.0, 1.0641116, 0, 0, 0)
+transform = Transform3D(1.7735194, 0.0, 0.0, 0.0, 1.7735194, 0.0, 0.0, 0.0, 1.7735194, 0, 0, 0)

@@ -111,14 +111,14 @@
 	},
 	"basis_treibstofftank_01": {
 		"max": [
-			0.559289,
-			0.873424,
-			0.34043
+			0.932162,
+			1.455707,
+			0.567368
 		],
 		"min": [
-			-0.559289,
+			-0.932162,
 			0.0,
-			-0.347926
+			-0.579991
 		],
 		"model_path": "res://scenes/terrain/editor_e4/basis_treibstofftank_01.tscn",
 		"source_model": "res://art/tripo_models_20261124/basis_treibstofftank_01.glb",
