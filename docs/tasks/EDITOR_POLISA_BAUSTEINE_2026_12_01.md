@@ -1,0 +1,89 @@
+# Editor: Polisa-Bausteine, gesetzte Modelle frei drehen, verschieben, skalieren (01.12.2026)
+
+Status: **geplant**, nicht begonnen. Branch `task/editor-polisa-bausteine-20261201` (Basis main `5a8351bf9`).
+
+## Ziel / Problem
+Wunsch von Björn (01.12.2026):
+1. Alle Modelle der Raumstation Polisa (und weitere Stationsteile) sollen als Bausteine in den Karten-Editor.
+2. Ein gesetztes Modell soll sich nachträglich drehen, verschieben und skalieren lassen.
+3. Die neue Tankstation (`basis_treibstofftank_01`) ist zu klein.
+
+## Ursache / Bestand (Lesestand main `5a8351bf9`)
+- **Polisa ist kein Kartenbau.** `maps/polisa_station.json` hat nur flache Bodenkacheln und genau einen Prop
+  `res://scenes/terrain/polisa_station_visual.tscn` ohne `asset_id`; der Editor kann ihn weder auswählen noch bearbeiten
+  (`building_layout_authoring.gd::supported()` verlangt einen Eintrag im Gebäudekatalog).
+  Die Station selbst ist ein einziges Blender-Modell `Assets/curated/polisar_r09_20261114/polisar_station.glb`
+  (Teile laut `art/polisar_r09_20261114/model_manifest.json`). Die Läden (Waffen, Rüstung, Technik, Versorgung, Fracht)
+  sind keine eigenen Modelle, sondern Teil von `Struktur_Innenbereich`; ihre Grundrisse stehen in
+  `art/polisar_r09_20261114/layout_compiled.json` → `rooms`. Dazu kommen `ring.glb`, `verwaltung.glb`, `krankenstation.glb`
+  (`Assets/curated/polisa_raeume_20261201/`), fest im Skript `scripts/terrain/polisa_station_visual.gd` platziert.
+  Kein Polisa-Modell steht in `data/terrain_tile_catalog.json`, `data/terrain_3d_asset_mapping.json` oder
+  `data/frontier_building_visual_catalog.json`.
+- **Drehen:** nur 90°-Schritte (`map_editor.gd::_normalize_object_rotation_degrees` rundet mit `snappedf(…, 90)`;
+  Hex-Rampen 60°). Der Gebäudeplan (`building_layout_authoring.gd`, Aktion `rotate`) nimmt jeden Winkel an.
+  Vertrag `docs/dev/map_editor_asset_workflow_contract.md` § Rotation legt 90° fest → muss geändert werden.
+- **Verschieben:** nur Gebäude (`_begin_building_move`, rastet auf Feldmitte). Einfeld-Objekte nicht verschiebbar.
+- **Skalieren:** Einfeld-Objekte nachträglich über `ObjectScaleSpinBox` (0,25–2,5). Gebäude nachträglich gesperrt
+  (`set_selected_object_scale` bricht ab, `_tile_has_scalable_object` → false); Maßstab nur beim Platzieren.
+- **Laufzeit** übernimmt Drehung und Maßstab bereits: Gebäude über `place_reference_dressing.gd::build()`
+  (`scale`, `rotation_degrees`), Einfeld-Objekte über `terrain_map_3d_view.gd::_add_asset_model_visual`.
+- **Tankstation:** Modell `art/tripo_models_20261124/basis_treibstofftank_01.glb`, Editor-Szene
+  `scenes/terrain/editor_e4/basis_treibstofftank_01.tscn` (Faktor 1.0641116), Hülle in
+  `data/frontier_building_visual_catalog.json`, Register `data/visual/editor_e4_modelle.json` (`hoehe_m` 3,0,
+  `hoehe_soll_m` [2,5; 4,0]), Heimatbasis `data/visual/structure_model_overrides.json` (`scale` 1.2367, `block_rects`),
+  Einsatzkarten mit eigenem `scale` (`maps/fortified_outpost.json`, `maps/Ground_Mission02_128x128.json`).
+  Der Prüfer `editor_e4_modelle_verifier.gd` bindet Szenenfaktor, Register, Hülle und Höhenband aneinander.
+
+## Umfang (Vorschlag, Reihenfolge)
+- **S1 Tankstation größer:** Zielhöhe festlegen, Faktor in Szene, Register, Hülle, Heimatbasis-Override und
+  Kartenmaßstäben gemeinsam anheben; Höhenband im Register mitziehen.
+- **S2 Gebäude nachträglich skalieren:** Maßstab gesperrt aufheben; Skalieren läuft wie Drehen über `plan("scale")`,
+  rechnet reservierte Felder neu und lehnt ab, wenn die neue Hülle Felder anderer Objekte trifft. Ein Undo-Schritt.
+- **S3 Freier Drehwinkel:** Feinschritt (Vorschlag 15°, mit Umschalt 90°) für Gebäude und Einfeld-Objekte;
+  Vertrag anpassen. Reservierte Felder bei Gebäuden aus der gedrehten Hülle.
+- **S4 Einfeld-Objekte verschieben:** Ziehen/Klick-Ziel wie bei Gebäuden, Objekt wandert mit Drehung und Maßstab
+  auf ein freies Feld (keine Position außerhalb der Feldmitte, weil Kacheln keine eigene Position speichern).
+- **S5 Polisa-Bausteine:** Ring, Verwaltung, Krankenstation als Gebäude-Bausteine in eine neue Palettengruppe
+  `polisa`. Die Läden aus `Struktur_Innenbereich` je Raum aus dem Blender-Modell (`blender/polisar_r09.blend`,
+  `art/polisar_r09_20261114/build_station.py`) als eigene GLBs exportieren und ebenso eintragen.
+  Die Spielkarte `polisa_station` bleibt bis zu einem eigenen Umbau-Task beim festen Visual-Skript.
+
+## Nicht-Ziele
+- Kein Umbau der Spielkarte Polisa auf Kartenbausteine in diesem Task (eigener Folgeschritt nach S5).
+- Keine freie Position zwischen Feldmitten, keine Kippung im Editor.
+- Keine Änderung an Gameplay-Wahrheit: Editor schreibt nur Kartendaten.
+
+## Relevante Contracts / Dokumente
+- `docs/dev/map_editor_asset_workflow_contract.md` (Rotation, Scale, Gebäude)
+- `docs/dev/editor_building_authoring_contract.md` (Prop-Felder, reservierte Felder, Undo)
+- `docs/dev/graphics_reference_revision_contract.md` (Modellstatus, Maßstab)
+- `docs/tasks/EDITOR_BUILDINGS_2026_11_10.md`, `TASK_668_map_editor_asset_scale_override_presets.md`,
+  `TASK_669_map_editor_placement_rotation_overrides.md`, `TASK_296_map_editor_palette_taxonomy_space_station_assets.md`,
+  `TASK_493_map_editor_station_builder_focus.md`
+
+## Akzeptanzkriterien
+- Tankstation hat die festgelegte Höhe in Editor, Heimatbasis und Einsatzkarten; `editor_e4_modelle_verifier` grün.
+- Ein gesetztes Gebäude lässt sich nachträglich skalieren, frei drehen und verschieben; reservierte Felder folgen;
+  Überschneidungen werden abgelehnt; je Aktion ein Undo-Schritt; Speichern/Laden erhält alle Werte.
+- Ein gesetztes Einfeld-Objekt lässt sich frei drehen und auf ein anderes Feld verschieben, mit Maßstab und Drehung.
+- Die Einsatzansicht zeigt gedrehte/skalierte Objekte wie der Editor (gleicher Renderer).
+- Polisa-Bausteine stehen in der Palette mit Vorschaubild und deutschem Namen und lassen sich setzen.
+- Bestehende Karten laden unverändert (`editor_e1_eight_maps_load_verifier`), alte 90°-Werte bleiben gültig.
+
+## Betroffene Dateien (erwartet)
+`scripts/editor/map_editor.gd`, `scripts/editor/building_layout_authoring.gd`, `scripts/editor/editor_bauteil_namen.gd`,
+`data/terrain_tile_catalog.json`, `data/terrain_3d_asset_mapping.json`, `data/frontier_building_visual_catalog.json`,
+`data/visual/editor_e4_modelle.json`, `data/visual/structure_model_overrides.json`,
+`scenes/terrain/editor_e4/basis_treibstofftank_01.tscn`, neue Szenen/GLBs für Polisa-Bausteine, zwei Verträge, neue Prüfer.
+
+## Lokale Prüfung
+- Neue Prüfer je Schritt (Skalieren/Drehen/Verschieben über `building_layout_authoring` und die Editor-Szene, Speichern/Laden).
+- Bestehend: `editor_e1_eight_maps_load_verifier`, `editor_e3_ui_layout_verifier`, `editor_e4_modelle_verifier`,
+  Gebäude-Authoring-Prüfer.
+- Sichtprobe im Editor und in einer Einsatzkarte (Aufnahme).
+
+## Risiken / offene Punkte
+- Freier Winkel bei Gebäuden: reservierte Felder aus gedrehter Hülle sind bei 15° gröber als die Sicht; Wege/Sicht können
+  leicht vom Bild abweichen.
+- Läden aus dem Blender-Modell herauslösen braucht saubere Ursprünge und Hüllen je Raum; Aufwand höher als für die Tripo-Räume.
+- Entscheidungen Björn: Zielhöhe der Tankstation; Drehschritt (15° oder ganz frei); ob die Spielkarte Polisa später aus Bausteinen gebaut werden soll.
