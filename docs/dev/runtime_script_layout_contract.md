@@ -55,4 +55,6 @@ Drei Zustandsgruppen haben den produktiven Missionscontroller (`scripts/tests/mi
 - `TransportNextDropChoice` (`transport_next_drop_choice.gd`): Wahl je Schiff, ob der Pilot bei der nächsten Absetzung an Bord bleibt. Getrennt von der aktuellen Besatzung; der Transport-Checkpoint liest und schreibt sie weiter unter dem Feldnamen `_pilot_stays_aboard_by_craft`.
 - `PolisaStationServiceLedger` (`polisa_station_service_ledger.gd`): Idempotenz- und Dienstbelege der Polisa-Stationsshuttles, gebunden an die Instanz-ID des Controllers.
 
+- Runde 2a (01.12.2026): `MissionTransportState` (`mission_transport_state.gd`) besitzt die Transportplanung im Einsatz: an Bord/abgesetzt je Person, Absetzpositionen, Truppflags nach der Landung, Landeplätze je Schiff, laufende Einstiegs- und Extraktionsvorgänge. Er setzt weder Actor-Meta noch Effekte; die bestätigte Präsenz bleibt bei `SimulationRoot`. `TransportNextDropChoice` ist dort als `next_drop_choice` eingehängt.
+
 Kompatibilitäts-Properties am Controller halten keinen eigenen Speicher. Weitere Gruppen und ihre Reihenfolge stehen in der Matrix von `docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md`.

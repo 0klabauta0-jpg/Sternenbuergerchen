@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Missionscontroller-Aufteilung Runde 2a (Transportpräsenz)
+- Transportplanung (an Bord/abgesetzt/Positionen, Truppflags nach Landung, Landeplätze, Einstiegs- und Extraktionsvorgänge) besitzt `scripts/mission/mission_transport_state.gd`; physische Präsenz bleibt bei `SimulationRoot`. Controller stellt 42 Schreibstellen auf Commands um; Feldnamen bleiben als Referenz-Properties. Vorher/nachher identisch (u. a. Datei-Continue 89/0, Transport-Checkpoint 66/0, Einsteigen mit Verwundeten 247/0). Task: `docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md`.
+
+
 ## 2026-12-01 - Missionscontroller-Aufteilung Runde 1 (E1–E3)
 Task: `docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md` (Matrix, Nachweis), Branch `task/missionscontroller-aufteilung-20261130`, Basis main `3513a922b`.
 - E1: Client-Netzquittungen (ausstehende Flug-/Truppbefehle, Rückmeldung, Zähler) besitzt `scripts/mission/mission_network_command_receipts.gd`; Controller sendet und verteilt nur.

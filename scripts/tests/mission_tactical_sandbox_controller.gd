@@ -722,17 +722,40 @@ const PILOT_STAYS_ABOARD_DEFAULT := true
 ## Der Feldname bleibt als Zugriff fuer den Transport-Checkpoint (gespeicherter Feldname) und Altverifier;
 ## Speicher liegt nur im Owner, get liefert eine Kopie, set ersetzt den Stand gefiltert.
 const TRANSPORT_NEXT_DROP_CHOICE = preload("res://scripts/mission/transport_next_drop_choice.gd")
-var _next_drop_choice: RefCounted = TRANSPORT_NEXT_DROP_CHOICE.new()
+const MISSION_TRANSPORT_STATE = preload("res://scripts/mission/mission_transport_state.gd")
+# MCA-R2a: Transportbesatzung/Praesenz (Planung) liegt allein in _transport_state; die Felder unten sind Referenz-Properties.
+var _transport_state: RefCounted = MISSION_TRANSPORT_STATE.new()
+var _next_drop_choice: RefCounted = _transport_state.next_drop_choice
 var _pilot_stays_aboard_by_craft: Dictionary:
 	get:
 		return _next_drop_choice.export_all()
 	set(value):
 		_next_drop_choice.replace_all(value)
-var _embarked_unit_ids: Dictionary = {}
-var _deployed_unit_ids: Dictionary = {}
-var _deployed_unit_positions: Dictionary = {}
-var _runtime_activation_pending_fireteam_ids: Dictionary = {}
-var _post_drop_security_pending_fireteam_ids: Dictionary = {}
+var _embarked_unit_ids: Dictionary:
+	get:
+		return _transport_state.embarked_raw()
+	set(value):
+		_transport_state.replace_presence(value, null, null)
+var _deployed_unit_ids: Dictionary:
+	get:
+		return _transport_state.deployed_raw()
+	set(value):
+		_transport_state.replace_presence(null, value, null)
+var _deployed_unit_positions: Dictionary:
+	get:
+		return _transport_state.positions_raw()
+	set(value):
+		_transport_state.replace_presence(null, null, value)
+var _runtime_activation_pending_fireteam_ids: Dictionary:
+	get:
+		return _transport_state.activation_raw()
+	set(value):
+		_transport_state.replace_activation(value)
+var _post_drop_security_pending_fireteam_ids: Dictionary:
+	get:
+		return _transport_state.security_raw()
+	set(value):
+		_transport_state.replace_security(value)
 var _fireteam_runtime_ui_refresh_frames_remaining: int = 0
 var _mission_dropship_runtime_ui_refresh_remaining: float = 0.0
 var _mission_dropship_runtime_feedback_flush_count: int = 0
@@ -1382,11 +1405,11 @@ func set_planning_state(planning_state: Dictionary) -> void:
 	if planning_state.has("meta_transfer_routes"):
 		_meta_transfer_routes = _sanitize_meta_transfer_routes(Array(planning_state.get("meta_transfer_routes", [])))
 	if planning_state.has("embarked_unit_ids"):
-		_embarked_unit_ids = _build_drop_unit_state_dict(Array(planning_state.get("embarked_unit_ids", [])))
+		_transport_state.replace_presence(_build_drop_unit_state_dict(Array(planning_state.get("embarked_unit_ids", []))), null, null)
 	if planning_state.has("deployed_unit_ids"):
-		_deployed_unit_ids = _build_drop_unit_state_dict(Array(planning_state.get("deployed_unit_ids", [])))
+		_transport_state.replace_presence(null, _build_drop_unit_state_dict(Array(planning_state.get("deployed_unit_ids", []))), null)
 	if planning_state.has("deployed_unit_positions"):
-		_deployed_unit_positions = _sanitize_deployed_unit_positions(Dictionary(planning_state.get("deployed_unit_positions", {})))
+		_transport_state.replace_presence(null, null, _sanitize_deployed_unit_positions(Dictionary(planning_state.get("deployed_unit_positions", {}))))
 	_prune_deployed_unit_positions()
 	_sync_selected_mission_dropship_payload_presence_from_card()
 	if planning_state.has("selected_fireteam"):
@@ -1501,7 +1524,7 @@ func apply_meta_transport_planning_delta(delta: Dictionary) -> bool:
 	if delta.has("mission_drop_return_requested"):
 		_mission_drop_return_requested = bool(delta["mission_drop_return_requested"])
 	if delta.has("embarked_unit_ids"):
-		_embarked_unit_ids = _build_drop_unit_state_dict(Array(delta["embarked_unit_ids"]))
+		_transport_state.replace_presence(_build_drop_unit_state_dict(Array(delta["embarked_unit_ids"])), null, null)
 	if delta.has("mission_drop_cards"):
 		_mission_drop_cards = _sanitize_mission_dropship_cards(Array(delta["mission_drop_cards"]))
 		var selected_card: Dictionary = _find_raw_mission_dropship_card_entry(_mission_drop_craft_id)
@@ -2597,8 +2620,8 @@ func apply_authoritative_mission_dropship_snapshot(dropship_snapshot: Dictionary
 	var local_craft_id: String = _mission_drop_craft_id.strip_edges()
 	var local_selected_fireteams: PackedStringArray = _selected_fireteam_ids.duplicate()
 	_mission_drop_cards = _merge_authoritative_mission_dropship_cards(incoming_cards)
-	_deployed_unit_ids = _build_drop_unit_state_dict(Array(dropship_snapshot.get("deployed_unit_ids", [])))
-	_embarked_unit_ids = _build_drop_unit_state_dict(Array(dropship_snapshot.get("embarked_unit_ids", [])))
+	# Host-Snapshot ersetzt nur deployed/embarked; Positionen bleiben (wie bisher).
+	_transport_state.replace_presence(_build_drop_unit_state_dict(Array(dropship_snapshot.get("embarked_unit_ids", []))), _build_drop_unit_state_dict(Array(dropship_snapshot.get("deployed_unit_ids", []))), null)
 	var local_card: Dictionary = _find_raw_mission_dropship_card_entry(local_craft_id)
 	if local_card.is_empty():
 		local_card = Dictionary(_mission_drop_cards[0]).duplicate(true)
@@ -2899,7 +2922,7 @@ func _apply_authoritative_fireteam_intent(command: Dictionary) -> bool:
 	if fireteam_id.is_empty() or typeof(target_variant) != TYPE_VECTOR2 or not _is_fireteam_runtime_active(fireteam_id):
 		return false
 	var target_position := Vector2(target_variant)
-	_post_drop_security_pending_fireteam_ids.erase(fireteam_id)
+	_transport_state.clear_security(fireteam_id)
 	var phase_index: int = int(command.get("phase", LIVE_ORDER_PHASE_INDEX))
 	var waypoint = FIRETEAM_WAYPOINT_SCRIPT.new({
 		"waypoint_id": String(command.get("command_id", "")),
@@ -12865,13 +12888,7 @@ func _sync_selected_mission_dropship_payload_presence_from_card() -> void:
 	if selected_card.is_empty() or not bool(selected_card.get("has_embarked_payload", false)):
 		return
 	var payload_ids: Array = _sanitize_drop_payload_ids(Array(selected_card.get("embarked_unit_ids", [])))
-	var active_payload_ids: Array = []
-	for unit_id_variant in payload_ids:
-		var unit_id: String = String(unit_id_variant).strip_edges()
-		if unit_id.is_empty() or _deployed_unit_ids.has(unit_id):
-			continue
-		active_payload_ids.append(unit_id)
-	_embarked_unit_ids = _build_drop_unit_state_dict(active_payload_ids)
+	var active_payload_ids: Array = _transport_state.rebuild_embarked_from_payload(payload_ids)
 	if active_payload_ids.is_empty():
 		_mission_drop_passenger_count = 0
 	else:
@@ -12973,13 +12990,7 @@ func _apply_mission_dropship_card_selection(card: Dictionary) -> void:
 		_drop_ship_staged = false
 	if bool(card.get("has_embarked_payload", false)):
 		var payload_ids: Array = _sanitize_drop_payload_ids(Array(card.get("embarked_unit_ids", [])))
-		var active_payload_ids: Array = []
-		for unit_id_variant in payload_ids:
-			var unit_id: String = String(unit_id_variant).strip_edges()
-			if unit_id.is_empty() or _deployed_unit_ids.has(unit_id):
-				continue
-			active_payload_ids.append(unit_id)
-		_embarked_unit_ids = _build_drop_unit_state_dict(active_payload_ids)
+		var active_payload_ids: Array = _transport_state.rebuild_embarked_from_payload(payload_ids)
 		if active_payload_ids.is_empty():
 			_mission_drop_passenger_count = 0
 		else:
@@ -14469,8 +14480,7 @@ func register_polisa_recruit_person(unit_id: String, craft_id: String) -> Dictio
 	own["unit_ids"] = ids
 	visits[craft_id] = own
 	get_parent().set_meta("singleplayer_visit_identities", visits)
-	_deployed_unit_ids[unit_id] = true
-	_deployed_unit_positions[unit_id] = (actor as Node2D).global_position
+	_transport_state.register_ground(unit_id, (actor as Node2D).global_position)
 	_emit_planning_state_changed()
 	return {"ok":true,"unit_id":unit_id,"craft_id":craft_id,"actor_id":actor.get_instance_id()}
 
@@ -14578,10 +14588,10 @@ func cancel_polisa_service_transfer(source_id: String, target_id: String, person
 		var units: Array = Array(_parallel_drop_sequences_by_craft[source_id].get("units", [])).duplicate()
 		if not units.has(person): units.append(person)
 		_parallel_drop_sequences_by_craft[source_id]["units"] = units
-	_parallel_drop_sequences_by_craft.erase(target_id); _field_landing_by_craft.erase(target_id)
+	_parallel_drop_sequences_by_craft.erase(target_id); _transport_state.forget_landing(target_id)
 	if _drop_sequence_craft_id == target_id: _clear_drop_sequence_context()
 	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != target_id)
-	_deployed_unit_ids[person_id] = true; _deployed_unit_ids.erase(pilot_id)
+	_transport_state.register_ground(person_id); _transport_state.forget_deployed(pilot_id)
 	var result := {"ok":true,"source_id":source_id,"person_id":person_id,"pilot_id":pilot_id}
 	_station_ledger().put_receipt("cancel", target_id, result.duplicate(true))
 	_station_ledger().clear_pending("cancel", target_id)
@@ -14763,9 +14773,7 @@ func request_campaign_crew_boarding(craft_id: String, boarding_fireteam_id: Stri
 	for unit in crew:
 		var id: String = String(unit.call("get_unit_id"))
 		if not hex_required:_enqueue_dropship_embark_effect(unit,id,ship_position)
-		_deployed_unit_ids.erase(id)
-		_deployed_unit_positions.erase(id)
-		_embarked_unit_ids[id] = true
+		_transport_state.mark_embarked(id)
 		report_member_funk_event(unit, "eingestiegen")
 		if _is_active_drop_sequence_for_craft(craft_id):
 			_drop_sequence_embarked_unit_ids[id] = true
@@ -20295,8 +20303,7 @@ func register_polisa_resident(unit_id: String) -> Dictionary:
 	var replay := residents.has(unit_id)
 	residents[unit_id] = true
 	get_parent().set_meta("singleplayer_station_personnel", residents)
-	_deployed_unit_ids[unit_id] = true
-	_deployed_unit_positions[unit_id] = (actor as Node2D).global_position
+	_transport_state.register_ground(unit_id, (actor as Node2D).global_position)
 	if not replay: _emit_planning_state_changed()
 	return {"ok":true,"unit_id":unit_id,"actor_id":actor.get_instance_id(),"replayed":replay}
 
@@ -20322,7 +20329,7 @@ func claim_polisa_resident(unit_id: String, craft_id: String) -> Dictionary:
 	residents.erase(unit_id)
 	get_parent().set_meta("singleplayer_visit_identities", visits)
 	get_parent().set_meta("singleplayer_station_personnel", residents)
-	_deployed_unit_positions[unit_id] = (actor as Node2D).global_position
+	_transport_state.set_deployed_position(unit_id, (actor as Node2D).global_position)
 	_emit_planning_state_changed()
 	return {"ok":true,"unit_id":unit_id,"craft_id":craft_id,"actor_id":actor.get_instance_id()}
 
@@ -20752,18 +20759,16 @@ func apply_air_crash(craft_id: String, site: Dictionary, results: Dictionary, or
 		for id in ids:
 			if no_cell.has(id):
 				continue
-			_embarked_unit_ids.erase(id)
+			_transport_state.forget_embarked(id)
 			if active_sequence:
 				_drop_sequence_embarked_unit_ids.erase(id)
 			elif _parallel_drop_sequences_by_craft.has(craft_id):
 				Dictionary(_parallel_drop_sequences_by_craft[craft_id].get("embarked_unit_ids", {})).erase(id)
-			_deployed_unit_ids[id] = true
-			_deployed_unit_positions[id] = positions.get(id, Vector2.ZERO)
+			_transport_state.mark_deployed(id, positions.get(id, Vector2.ZERO))
 			var unit: Node = units[id]
 			var fireteam_id: String = String(unit.call("get_fireteam_id")).strip_edges().to_lower() if unit.has_method("get_fireteam_id") else ""
 			if not fireteam_id.is_empty():
-				_post_drop_security_pending_fireteam_ids[fireteam_id] = true
-				_runtime_activation_pending_fireteam_ids[fireteam_id] = true
+				_transport_state.mark_fireteam_landed(fireteam_id)
 			if unit.has_method("show_event_text"):
 				unit.call("show_event_text", "ABSTURZ", Color(1.0, 0.55, 0.35, 1.0), 1.5)
 			# W2: wie beim normalen Absetzen (_advance_hex_drop_unit): Ausruestungs-Modifikatoren der Person einreihen.
@@ -20795,7 +20800,7 @@ func apply_air_crash(craft_id: String, site: Dictionary, results: Dictionary, or
 ## LC2d A5: Wer beim Absturz kein Feld bekommt, ist nicht mehr an Bord des verlorenen Schiffs (eingeschifft = nein), aber auch nicht abgesetzt.
 func _leave_lost_craft_without_cell(unit: Node, id: String) -> void:
 	unit.set_meta("dropship_embarked", false)
-	_embarked_unit_ids.erase(id)
+	_transport_state.forget_embarked(id)
 
 
 ## LC2b Nachbesserung (K2): Felder rund um die Absturzstelle, ringfoermig nach aussen (Breitensuche ueber die Nachbarn, hoechstens 64 Felder,
@@ -22669,7 +22674,7 @@ func _sync_initial_runtime_active_units() -> void:
 		elif unit_registry.has_method("get_unit"):
 			is_registered = unit_registry.call("get_unit", unit_id) != null
 		if is_registered:
-			_deployed_unit_ids[unit_id] = true
+			_transport_state.register_ground(unit_id)
 
 
 func _get_fireteam_units(fireteam_id: String, include_hidden: bool = true) -> Array:
@@ -38221,7 +38226,7 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 			return false
 		if pending_units.is_empty():
 			return false
-		if not pending_landing.is_empty():_field_landing_by_craft[_mission_drop_craft_id]=pending_landing
+		if not pending_landing.is_empty():_transport_state.set_landing(_mission_drop_craft_id,pending_landing)
 		_prepare_drop_sequence_context()
 		_embark_units_for_drop(pending_units)
 		_drop_sequence_units = _drop_units_without_kept_pilot(pending_units)
@@ -38249,7 +38254,7 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 		return false
 	if not _resolve_air_defense_on_approach(Vector2(landing.get("resolved_lz_position", Dictionary(_field_landing_by_craft.get(_mission_drop_craft_id, {})).get("resolved_lz_position", _lz_position)))):
 		return false
-	if landing.has("resolved_lz_position"):_field_landing_by_craft[_mission_drop_craft_id]=landing
+	if landing.has("resolved_lz_position"):_transport_state.set_landing(_mission_drop_craft_id,landing)
 	_prepare_drop_sequence_context()
 	_embark_units_for_drop(pending_units)
 	_drop_sequence_units = _drop_units_without_kept_pilot(pending_units)
@@ -38277,9 +38282,7 @@ func _embark_units_for_drop(units: Array) -> void:
 		if unit == null or not unit.has_method("get_unit_id"):
 			continue
 		var unit_id: String = String(unit.call("get_unit_id"))
-		_embarked_unit_ids[unit_id] = true
-		_deployed_unit_ids.erase(unit_id)
-		_deployed_unit_positions.erase(unit_id)
+		_transport_state.mark_embarked(unit_id)
 		var embark_position: Vector2 = staging_position + Vector2(-18.0 * index, 10.0 * index)
 		if preview_mode:
 			if unit is Node2D:
@@ -38740,15 +38743,12 @@ func _advance_hex_drop_unit(sequence:Dictionary)->void:
 	var embarked:Dictionary=sequence.get("embarked_unit_ids",{})
 	embarked.erase(id)
 	sequence["embarked_unit_ids"]=embarked
-	_embarked_unit_ids.erase(id)
-	_deployed_unit_ids[id]=true
-	_deployed_unit_positions[id]=result.position_world
+	_transport_state.mark_deployed(id, result.position_world)
 	_fireteam_runtime_ui_refresh_frames_remaining=6
 	if unit.has_method("show_event_text"):unit.call("show_event_text","AB",Color(0.55,1.0,0.72,1.0),1.5)
 	var fireteam_id:String=String(unit.call("get_fireteam_id")).strip_edges().to_lower() if unit.has_method("get_fireteam_id") else ""
 	if not fireteam_id.is_empty():
-		_post_drop_security_pending_fireteam_ids[fireteam_id]=true
-		_runtime_activation_pending_fireteam_ids[fireteam_id]=true
+		_transport_state.mark_fireteam_landed(fireteam_id)
 	_last_command_text="AB %d/%d"%[index+1,units.size()]
 	_select_fireteam_after_deployment(units,fireteam_id)
 
@@ -38771,12 +38771,10 @@ func _deploy_next_embarked_unit_for_sequence(sequence: Dictionary) -> void:
 	var embarked_ids: Dictionary = Dictionary(sequence.get("embarked_unit_ids", {}))
 	embarked_ids.erase(unit_id)
 	sequence["embarked_unit_ids"] = embarked_ids
-	_embarked_unit_ids.erase(unit_id)
-	_deployed_unit_ids[unit_id] = true
 	var lz_position: Vector2 = _coerce_vector2_value(sequence.get("lz_position", Vector2.ZERO), Vector2.ZERO)
 	var approach_angle: String = _sanitize_approach_angle_name(String(sequence.get("approach_angle", "NW")))
 	var deploy_position: Vector2 = lz_position + _get_unload_offset(unload_index, approach_angle)
-	_deployed_unit_positions[unit_id] = deploy_position
+	_transport_state.mark_deployed(unit_id, deploy_position)
 	if preview_mode:
 		if unit is Node2D:
 			(unit as Node2D).global_position = deploy_position
@@ -38793,11 +38791,11 @@ func _deploy_next_embarked_unit_for_sequence(sequence: Dictionary) -> void:
 		unit.call("show_event_text", "AB", Color(0.55, 1.0, 0.72, 1.0), 1.5)
 	var fireteam_id: String = String(unit.call("get_fireteam_id")).strip_edges().to_lower() if unit.has_method("get_fireteam_id") else ""
 	if not fireteam_id.is_empty():
-		_post_drop_security_pending_fireteam_ids[fireteam_id] = true
+		_transport_state.mark_security_pending(fireteam_id)
 		if preview_mode:
 			_maybe_start_active_phase_for_fireteam(fireteam_id)
 		else:
-			_runtime_activation_pending_fireteam_ids[fireteam_id] = true
+			_transport_state.mark_activation_pending(fireteam_id)
 	_last_command_text = "AB %d/%d" % [int(sequence.get("unit_index", 0)), units.size()]
 	_select_fireteam_after_deployment(units, fireteam_id)
 
@@ -38910,10 +38908,8 @@ func _deploy_next_embarked_unit() -> void:
 		return
 	var unit_id: String = String(unit.call("get_unit_id"))
 	_drop_sequence_embarked_unit_ids.erase(unit_id)
-	_embarked_unit_ids.erase(unit_id)
-	_deployed_unit_ids[unit_id] = true
 	var deploy_position: Vector2 = _drop_sequence_lz_position + _get_unload_offset(unload_index, _get_drop_sequence_approach_angle_name())
-	_deployed_unit_positions[unit_id] = deploy_position
+	_transport_state.mark_deployed(unit_id, deploy_position)
 	if preview_mode:
 		if unit is Node2D:
 			(unit as Node2D).global_position = deploy_position
@@ -38930,11 +38926,11 @@ func _deploy_next_embarked_unit() -> void:
 		unit.call("show_event_text", "AB", Color(0.55, 1.0, 0.72, 1.0), 1.5)
 	var fireteam_id: String = String(unit.call("get_fireteam_id")).strip_edges().to_lower() if unit.has_method("get_fireteam_id") else ""
 	if not fireteam_id.is_empty():
-		_post_drop_security_pending_fireteam_ids[fireteam_id] = true
+		_transport_state.mark_security_pending(fireteam_id)
 		if preview_mode:
 			_maybe_start_active_phase_for_fireteam(fireteam_id)
 		else:
-			_runtime_activation_pending_fireteam_ids[fireteam_id] = true
+			_transport_state.mark_activation_pending(fireteam_id)
 	_last_command_text = "AB %d/%d" % [_drop_sequence_unit_index, _drop_sequence_units.size()]
 	_update_ui()
 
@@ -39405,17 +39401,18 @@ func _serialize_deployed_unit_positions() -> Dictionary:
 
 
 func _prune_deployed_unit_positions() -> void:
-	for unit_id_variant in _deployed_unit_positions.keys():
-		var unit_id: String = String(unit_id_variant).strip_edges()
-		if unit_id.is_empty() or not _deployed_unit_ids.has(unit_id):
-			_deployed_unit_positions.erase(unit_id_variant)
+	_transport_state.prune_positions()
 
 
 func _apply_drop_presence_state_to_units() -> void:
 	var mission_setup = get_node_or_null("../MissionSetup")
 	var uses_deferred_activation: bool = mission_setup != null and bool(mission_setup.get("defer_friendly_runtime_activation"))
 	var network_snapshot_client: bool = _is_connected_network_snapshot_client()
-	if not uses_deferred_activation and _embarked_unit_ids.is_empty() and _deployed_unit_ids.is_empty():
+	# MCA-R2a Hotpath: Referenzen einmal holen statt Property-Getter je Einheit.
+	var embarked_ids: Dictionary = _transport_state.embarked_raw()
+	var deployed_ids: Dictionary = _transport_state.deployed_raw()
+	var deployed_positions: Dictionary = _transport_state.positions_raw()
+	if not uses_deferred_activation and embarked_ids.is_empty() and deployed_ids.is_empty():
 		return
 	var deployed_index: int = 0
 	for unit in _get_all_friendly_units(true):
@@ -39424,9 +39421,9 @@ func _apply_drop_presence_state_to_units() -> void:
 		var unit_id: String = String(unit.call("get_unit_id")).strip_edges()
 		var desired_visible: bool = true
 		var should_apply_presence: bool = true
-		if _embarked_unit_ids.has(unit_id):
+		if embarked_ids.has(unit_id):
 			desired_visible = false
-		elif _deployed_unit_ids.has(unit_id):
+		elif deployed_ids.has(unit_id):
 			desired_visible = true
 		elif uses_deferred_activation:
 			desired_visible = false
@@ -39440,18 +39437,18 @@ func _apply_drop_presence_state_to_units() -> void:
 			# Remote snapshots already carry authoritative unit state. The client only mirrors visibility here.
 			(unit as CanvasItem).visible = desired_visible
 		else:
-			if _deployed_unit_ids.has(unit_id):
+			if deployed_ids.has(unit_id):
 				if not _is_unit_runtime_registered(unit_id):
 					var deploy_position: Vector2 = Vector2.ZERO
-					if _deployed_unit_positions.has(unit_id):
-						deploy_position = Vector2(_deployed_unit_positions[unit_id])
+					if deployed_positions.has(unit_id):
+						deploy_position = Vector2(deployed_positions[unit_id])
 					else:
 						var deploy_lz_position: Vector2 = _drop_sequence_lz_position if _is_drop_sequence_active() else _lz_position
 						var deploy_approach_angle: String = _get_drop_sequence_approach_angle_name() if _is_drop_sequence_active() else _get_approach_angle_name()
 						deploy_position = deploy_lz_position + _get_unload_offset(deployed_index, deploy_approach_angle)
-						_deployed_unit_positions[unit_id] = deploy_position
+						_transport_state.set_deployed_position(unit_id, deploy_position)
 					_enqueue_dropship_deploy_effect(unit, unit_id, deploy_position)
-					_runtime_activation_pending_fireteam_ids[String(unit.call("get_fireteam_id")).strip_edges().to_lower()] = true
+					_transport_state.mark_activation_pending(String(unit.call("get_fireteam_id")).strip_edges().to_lower())
 				elif unit is CanvasItem and not (unit as CanvasItem).visible:
 					_enqueue_dropship_presence_effect(unit, unit_id, true)
 				deployed_index += 1
@@ -39562,7 +39559,7 @@ func _flush_pending_drop_runtime_phase_starts() -> void:
 		if _post_drop_security_pending_fireteam_ids.has(fireteam_id) and not _fireteam_deploy_effects_are_applied(fireteam_id):
 			continue
 		if _maybe_start_active_phase_for_fireteam(fireteam_id):
-			_runtime_activation_pending_fireteam_ids.erase(fireteam_id_variant)
+			_transport_state.clear_activation(fireteam_id_variant)
 	_refresh_selected_fireteam_cards()
 	_refresh_fireteam_mini_cards()
 
@@ -39627,7 +39624,7 @@ func _maybe_start_active_phase_for_fireteam(fireteam_id: String) -> bool:
 	if _post_drop_security_pending_fireteam_ids.has(fireteam_id):
 		var applied_post_drop_security: bool = _apply_post_drop_360_security_behavior(fireteam_id, active_phase_index)
 		if applied_post_drop_security:
-			_post_drop_security_pending_fireteam_ids.erase(fireteam_id)
+			_transport_state.clear_security(fireteam_id)
 		return applied_post_drop_security
 	if _phase_execution_by_fireteam.has(fireteam_id):
 		return true
@@ -39639,15 +39636,27 @@ func _maybe_start_active_phase_for_fireteam(fireteam_id: String) -> bool:
 		plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_PENDING
 		plan.active_waypoint_index = -1
 		_activate_next_waypoint_for_plan(plan, fireteam_id, 0)
-		_post_drop_security_pending_fireteam_ids.erase(fireteam_id)
+		_transport_state.clear_security(fireteam_id)
 		return true
 	return _apply_default_fireteam_behavior(fireteam_id, active_phase_index)
 
 
 # Pending user extraction intent only; positions and boarding remain runtime-owned.
-var _campaign_extraction_craft_id: String = ""
-var _campaign_extraction_poll: float = 0.0
-var _campaign_extraction_elapsed: float = 0.0
+var _campaign_extraction_craft_id: String:
+	get:
+		return _transport_state.extraction_craft_id()
+	set(value):
+		_transport_state.set_extraction_craft_id(value)
+var _campaign_extraction_poll: float:
+	get:
+		return _transport_state.extraction_poll()
+	set(value):
+		_transport_state.set_extraction_timing(value, _transport_state.extraction_elapsed())
+var _campaign_extraction_elapsed: float:
+	get:
+		return _transport_state.extraction_elapsed()
+	set(value):
+		_transport_state.set_extraction_timing(_transport_state.extraction_poll(), value)
 
 ## Id of the parked own dropship within 56 px of the screen position, or "".
 func _landed_craft_id_at_screen_position(screen_position: Vector2) -> String:
@@ -39766,9 +39775,7 @@ func request_campaign_extraction(craft_id: String) -> Dictionary:
 		if _create_waypoints_for_selected_fireteams(access.position, true).is_empty():return {"ok":false,"reason":"movement_blocked","message":"Rueckweg zum Schiff ist noch nicht bereit"}
 		if not execute_selected_fireteam_orders():
 			return {"ok": false, "reason": "movement_blocked", "message": "Rueckweg zum Schiff ist noch nicht bereit"}
-	_campaign_extraction_craft_id = craft_id
-	_campaign_extraction_poll = 0.0
-	_campaign_extraction_elapsed = 0.0
+	_transport_state.begin_extraction(craft_id)
 	_set_mission_dropship_card_feedback(craft_id, "Trupp geht zum Schiff und steigt ein")
 	return {"ok": true, "pending": true, "message": "Trupp geht zum Schiff und steigt ein"}
 
@@ -39849,16 +39856,12 @@ func _campaign_person_protected_from_death(unit_id: String) -> bool:
 
 func _advance_campaign_extraction(delta: float) -> void:
 	_advance_selected_team_boarding(delta)
-	if _campaign_extraction_craft_id.is_empty(): return
-	_campaign_extraction_elapsed += delta
-	_campaign_extraction_poll -= delta
-	if _campaign_extraction_poll > 0.0: return
-	_campaign_extraction_poll = 0.25
-	var craft_id := _campaign_extraction_craft_id
+	var craft_id: String = _transport_state.advance_extraction(delta)
+	if craft_id.is_empty(): return
 	var result := request_campaign_crew_boarding(craft_id)
 	var reason := String(result.get("reason", ""))
 	if bool(result.get("ok", false)):
-		_campaign_extraction_craft_id = ""
+		_transport_state.end_extraction()
 		var casualty_text := _campaign_casualty_aboard_text(craft_id, PackedStringArray(result.get("casualty_unit_ids", PackedStringArray())))
 		_set_mission_dropship_card_feedback(craft_id, casualty_text if not casualty_text.is_empty() else "Alle an Bord. Rueckflug ist bereit.")
 		# Alle an Bord und nur noch der Rueckkehr-Schritt offen: der Schritt gilt als erledigt, der normale Sieg-Weg fliegt ab.
@@ -39868,11 +39871,15 @@ func _advance_campaign_extraction(delta: float) -> void:
 		elif not _return_step_refusal.is_empty():
 			_set_mission_dropship_card_feedback(craft_id, _return_step_refusal)
 	elif reason not in ["pilot_not_at_ship", "crew_not_at_ship", "pilot_boarding_pending"] or _campaign_extraction_elapsed > 180.0:
-		_campaign_extraction_craft_id = ""
+		_transport_state.end_extraction()
 		_set_mission_dropship_card_feedback(craft_id, String(result.get("message", "Rueckweg unterbrochen")))
 
 
-var _selected_team_boarding_requests:Dictionary={}
+var _selected_team_boarding_requests: Dictionary:
+	get:
+		return _transport_state.team_boarding_raw()
+	set(value):
+		_transport_state.replace_team_boarding(value)
 
 func get_selected_team_boarding_snapshot() -> Dictionary:
 	var team:=String(_get_selected_fireteam_id())
@@ -39911,28 +39918,25 @@ func request_selected_team_boarding() -> Dictionary:
 	if not level_text.is_empty():return {"ok":false,"reason":"ship_level_mismatch","message":level_text}
 	if _create_waypoints_for_selected_fireteams(access.position,true).is_empty():return {"ok":false,"reason":"movement_blocked","message":"Rueckweg zum Schiff ist noch nicht bereit"}
 	if not execute_selected_fireteam_orders():return {"ok":false,"message":"Trupp zuerst absetzen oder laufende Landung beenden"}
-	_selected_team_boarding_requests[String(state.fireteam_id)]={"craft_id":String(state.craft_id),"elapsed":0.0,"poll":0.0}
+	_transport_state.begin_team_boarding(String(state.fireteam_id), String(state.craft_id))
 	_last_command_text="Aufsitzen: "+String(state.fireteam_id).to_upper()
 	_update_ui()
 	return {"ok":true,"pending":true,"message":"Trupp geht zum Schiff und steigt ein"}
 
 func _advance_selected_team_boarding(delta:float) -> void:
-	for team:String in _selected_team_boarding_requests.keys():
-		var request:Dictionary=_selected_team_boarding_requests[team]
-		request.elapsed+=delta;request.poll-=delta
-		if float(request.poll)>0:continue
-		request.poll=.25
+	for team:String in _transport_state.advance_team_boarding(delta):
+		var request:Dictionary=_transport_state.get_team_boarding(team)
 		var result:=request_campaign_crew_boarding(String(request.craft_id),team)
 		var reason:=String(result.get("reason",""))
 		if bool(result.get("ok",false)):
-			_selected_team_boarding_requests.erase(team)
+			_transport_state.end_team_boarding(team)
 			_last_command_text=team.to_upper()+" an Bord"
 			var casualty_text:=_campaign_casualty_aboard_text(String(request.craft_id),PackedStringArray(result.get("casualty_unit_ids",PackedStringArray())))
 			if not casualty_text.is_empty():
 				_last_command_text=casualty_text
 				_set_mission_dropship_card_feedback(String(request.craft_id),casualty_text)
 		elif reason not in ["pilot_not_at_ship","crew_not_at_ship","pilot_boarding_pending"] or float(request.elapsed)>180:
-			_selected_team_boarding_requests.erase(team)
+			_transport_state.end_team_boarding(team)
 			_last_command_text=String(result.get("message","Aufsitzen unterbrochen"))
 
 
@@ -40217,7 +40221,11 @@ func request_immediate_move_from_screen(screen_position: Vector2) -> bool:
 	return execute_selected_fireteam_orders()
 
 
-var _field_landing_by_craft: Dictionary = {}
+var _field_landing_by_craft: Dictionary:
+	get:
+		return _transport_state.landings_raw()
+	set(value):
+		_transport_state.replace_landings(value)
 const FIELD_LANDING = preload("res://scripts/mission/field_landing_contract.gd")
 
 func get_ground_ship_footprint_audit()->Dictionary:
@@ -40477,7 +40485,7 @@ func retire_location_craft_visit(craft_id: String, unit_ids: PackedStringArray,r
 			var team:=String(unit.call("get_fireteam_id"))
 			if not teams.has(team): teams.append(team)
 			if not hex_required and _deployed_unit_ids.has(id):_enqueue_dropship_embark_effect(unit,id,position)
-		_deployed_unit_ids.erase(id); _deployed_unit_positions.erase(id); _embarked_unit_ids.erase(id)
+		_transport_state.forget_unit(id)
 	for team in teams:
 		var local_team_remains := false
 		for member in _get_campaign_sortie_units():
@@ -40491,7 +40499,7 @@ func retire_location_craft_visit(craft_id: String, unit_ids: PackedStringArray,r
 			if String(key).begins_with(team+"|"): _order_plans_by_key.erase(key)
 	_cancel_hex_deployment_sequence(Dictionary(_parallel_drop_sequences_by_craft.get(craft_id,{})),"visit_retired")
 	_parallel_drop_sequences_by_craft.erase(craft_id)
-	_field_landing_by_craft.erase(craft_id)
+	_transport_state.forget_landing(craft_id)
 	if _drop_sequence_craft_id==craft_id: _clear_drop_sequence_context()
 	for card: Dictionary in _mission_drop_cards:
 		if String(card.get("craft_id",""))==craft_id:
@@ -40646,7 +40654,7 @@ func retire_polisa_service_ship(craft_id: String, person_id: String, disembark_r
 	get_parent().set_meta("singleplayer_station_personnel", residents)
 	get_parent().set_meta("singleplayer_visit_identities", visits)
 	_parallel_drop_sequences_by_craft.erase(craft_id)
-	_field_landing_by_craft.erase(craft_id)
+	_transport_state.forget_landing(craft_id)
 	if _drop_sequence_craft_id == craft_id: _clear_drop_sequence_context()
 	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != craft_id)
 	if _mission_drop_craft_id == craft_id:
@@ -40697,9 +40705,9 @@ func retire_polisa_service_after_home(craft_id: String, person_id: String, owner
 	visits.erase(craft_id)
 	get_parent().set_meta("singleplayer_visit_identities", visits)
 	_parallel_drop_sequences_by_craft.erase(craft_id)
-	_field_landing_by_craft.erase(craft_id)
-	_embarked_unit_ids.erase(person_id); _embarked_unit_ids.erase(String(pending.pilot_id))
-	_deployed_unit_ids.erase(person_id); _deployed_unit_ids.erase(String(pending.pilot_id))
+	_transport_state.forget_landing(craft_id)
+	_transport_state.forget_embarked(person_id); _transport_state.forget_embarked(String(pending.pilot_id))
+	_transport_state.forget_deployed(person_id); _transport_state.forget_deployed(String(pending.pilot_id))
 	if _drop_sequence_craft_id == craft_id: _clear_drop_sequence_context()
 	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != craft_id)
 	if _mission_drop_craft_id == craft_id:
@@ -40744,9 +40752,9 @@ func begin_polisa_service_return_landing(craft_id: String, person_id: String, ow
 	sequence["embarked_unit_ids"] = {pilot_id:true, person_id:true}
 	sequence["service_reentry"] = true
 	_parallel_drop_sequences_by_craft[craft_id] = sequence
-	_field_landing_by_craft[craft_id] = {"ok":true,"requested_lz_position":admission.position,"resolved_lz_position":admission.position,"station_pad_id":String(admission.pad_id),"ground_body_profile":Dictionary(admission.get("ground_body_profile", {})).duplicate(true)}
-	_embarked_unit_ids[pilot_id] = true
-	_embarked_unit_ids[person_id] = true
+	_transport_state.set_landing(craft_id, {"ok":true,"requested_lz_position":admission.position,"resolved_lz_position":admission.position,"station_pad_id":String(admission.pad_id),"ground_body_profile":Dictionary(admission.get("ground_body_profile", {})).duplicate(true)})
+	_transport_state.note_embarked(pilot_id)
+	_transport_state.note_embarked(person_id)
 	_update_mission_dropship_card_fields(craft_id, _build_drop_sequence_card_fields(sequence))
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
@@ -40815,7 +40823,7 @@ func admit_station_craft(craft: Dictionary, pad_id: String, request_id: String) 
 	var id := String(craft.craft_id)
 	var sequence: Dictionary = POLISA_CRAFT.parked_sequence(craft, admission)
 	_parallel_drop_sequences_by_craft[id] = sequence
-	_field_landing_by_craft[id] = {"ok":true,"requested_lz_position":admission.position,"resolved_lz_position":admission.position,"station_pad_id":pad_id,"ground_body_profile":admission.ground_body_profile.duplicate(true)}
+	_transport_state.set_landing(id, {"ok":true,"requested_lz_position":admission.position,"resolved_lz_position":admission.position,"station_pad_id":pad_id,"ground_body_profile":admission.ground_body_profile.duplicate(true)})
 	var fields := _build_drop_sequence_card_fields(sequence)
 	fields.merge({"model_id":String(craft.model_id),"craft_type":String(craft.get("craft_type", "")),
 		"station_pad_id":pad_id,"crew_capacity":int(craft.crew_capacity),"pilot_unit_id":"","payload_source":"homebase_direct"},true)
