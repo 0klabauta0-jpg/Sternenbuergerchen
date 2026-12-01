@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://Assets/curated/polisa_bausteine_20261201/laden_engineering.glb" id="1_modell"]
+
+[node name="polisa_laden_technik" type="Node3D"]
+
+[node name="Modell" parent="." instance=ExtResource("1_modell")]
+transform = Transform3D(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0, 0, 0)

@@ -1,0 +1,144 @@
+{
+ "schema": "polisa_bausteine_manifest.v1",
+ "quelle": "art/polisar_r09_20261114/build_station.py#build_structure",
+ "layout_sha256": "7cb73ee349cdb3af5891e492096b17dc5f7bd843234c464588f291e0a87c6ed8",
+ "einheiten": "1 Einheit = 1 Kartenebeneneinheit (Hexfeldabstand), wie polisar_station.glb",
+ "rand": 0.3,
+ "laeden": {
+  "infantry": {
+   "titel": "INFANTERIE",
+   "raum_rect": [
+    -24,
+    -18,
+    -8,
+    -2
+   ],
+   "mitte_layout": [
+    -16.0,
+    -10.0
+   ],
+   "tuer_seite": "front",
+   "min": [
+    -8.3,
+    -0.48,
+    -8.3
+   ],
+   "max": [
+    8.3,
+    3.32,
+    8.3
+   ],
+   "dreiecke": 2844,
+   "glb": "Assets/curated/polisa_bausteine_20261201/laden_infantry.glb",
+   "sha256": "fae0aab08bf2c1f2827a12beb1befce9487a991c53af543c565c33702252d7d0"
+  },
+  "armor": {
+   "titel": "RÜSTUNG",
+   "raum_rect": [
+    -8,
+    -18,
+    8,
+    -2
+   ],
+   "mitte_layout": [
+    0.0,
+    -10.0
+   ],
+   "tuer_seite": "front",
+   "min": [
+    -8.3,
+    -0.48,
+    -8.3
+   ],
+   "max": [
+    8.3,
+    3.32,
+    8.3
+   ],
+   "dreiecke": 1660,
+   "glb": "Assets/curated/polisa_bausteine_20261201/laden_armor.glb",
+   "sha256": "c93daccef0532f53977059a3c6fb201115fe5b788c32c4081e8c9b3ee0a0e714"
+  },
+  "engineering": {
+   "titel": "TECHNIK",
+   "raum_rect": [
+    8,
+    -18,
+    24,
+    -2
+   ],
+   "mitte_layout": [
+    16.0,
+    -10.0
+   ],
+   "tuer_seite": "front",
+   "min": [
+    -8.3,
+    -0.48,
+    -8.3
+   ],
+   "max": [
+    8.3,
+    3.32,
+    8.3
+   ],
+   "dreiecke": 2844,
+   "glb": "Assets/curated/polisa_bausteine_20261201/laden_engineering.glb",
+   "sha256": "62c5657cff30b79dbd86e7aed314332faf64fcbd77b0dcd1d8d78ebfbb07f03e"
+  },
+  "supplies": {
+   "titel": "VERSORGUNG",
+   "raum_rect": [
+    -34,
+    2,
+    -18,
+    18
+   ],
+   "mitte_layout": [
+    -26.0,
+    10.0
+   ],
+   "tuer_seite": "right",
+   "min": [
+    -8.3,
+    -0.48,
+    -8.3
+   ],
+   "max": [
+    8.3,
+    2.22,
+    8.3
+   ],
+   "dreiecke": 2736,
+   "glb": "Assets/curated/polisa_bausteine_20261201/laden_supplies.glb",
+   "sha256": "06a7719f7c9d21757590db8a685c2e432ea20625d7e668a21530672ed0fd321f"
+  },
+  "freight": {
+   "titel": "FRACHT",
+   "raum_rect": [
+    18,
+    2,
+    34,
+    18
+   ],
+   "mitte_layout": [
+    26.0,
+    10.0
+   ],
+   "tuer_seite": "left",
+   "min": [
+    -8.3,
+    -0.48,
+    -8.3
+   ],
+   "max": [
+    8.3,
+    2.35,
+    8.3
+   ],
+   "dreiecke": 1840,
+   "glb": "Assets/curated/polisa_bausteine_20261201/laden_freight.glb",
+   "sha256": "ce53e7c4c5110e104e9798f676671906cd4709c333b92fac209ef28a217d19cd"
+  }
+ }
+}

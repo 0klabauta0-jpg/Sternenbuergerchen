@@ -140,5 +140,124 @@
 		"source_model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb",
 		"source_sha256": "6df9365525c42ca20e1b9931bd9ccd1fe19b2c661e1f3b135cfc2b1e863df308",
 		"footprint_source": "structure_model_overrides.json#frachtaufzug"
+	},
+	"polisa_laden_infanterie": {
+		"max": [
+			8.3,
+			3.32,
+			8.3
+		],
+		"min": [
+			-8.3,
+			0.0,
+			-8.3
+		],
+		"model_path": "res://scenes/terrain/editor_polisa/polisa_laden_infanterie.tscn",
+		"source_model": "res://Assets/curated/polisa_bausteine_20261201/laden_infantry.glb",
+		"source_sha256": "fae0aab08bf2c1f2827a12beb1befce9487a991c53af543c565c33702252d7d0",
+		"footprint_source": "manifest.json#infantry",
+		"begehbar": true
+	},
+	"polisa_laden_ruestung": {
+		"max": [
+			8.3,
+			3.32,
+			8.3
+		],
+		"min": [
+			-8.3,
+			0.0,
+			-8.3
+		],
+		"model_path": "res://scenes/terrain/editor_polisa/polisa_laden_ruestung.tscn",
+		"source_model": "res://Assets/curated/polisa_bausteine_20261201/laden_armor.glb",
+		"source_sha256": "c93daccef0532f53977059a3c6fb201115fe5b788c32c4081e8c9b3ee0a0e714",
+		"footprint_source": "manifest.json#armor",
+		"begehbar": true
+	},
+	"polisa_laden_technik": {
+		"max": [
+			8.3,
+			3.32,
+			8.3
+		],
+		"min": [
+			-8.3,
+			0.0,
+			-8.3
+		],
+		"model_path": "res://scenes/terrain/editor_polisa/polisa_laden_technik.tscn",
+		"source_model": "res://Assets/curated/polisa_bausteine_20261201/laden_engineering.glb",
+		"source_sha256": "62c5657cff30b79dbd86e7aed314332faf64fcbd77b0dcd1d8d78ebfbb07f03e",
+		"footprint_source": "manifest.json#engineering",
+		"begehbar": true
+	},
+	"polisa_laden_versorgung": {
+		"max": [
+			8.3,
+			2.22,
+			8.3
+		],
+		"min": [
+			-8.3,
+			0.0,
+			-8.3
+		],
+		"model_path": "res://scenes/terrain/editor_polisa/polisa_laden_versorgung.tscn",
+		"source_model": "res://Assets/curated/polisa_bausteine_20261201/laden_supplies.glb",
+		"source_sha256": "06a7719f7c9d21757590db8a685c2e432ea20625d7e668a21530672ed0fd321f",
+		"footprint_source": "manifest.json#supplies",
+		"begehbar": true
+	},
+	"polisa_laden_fracht": {
+		"max": [
+			8.3,
+			2.35,
+			8.3
+		],
+		"min": [
+			-8.3,
+			0.0,
+			-8.3
+		],
+		"model_path": "res://scenes/terrain/editor_polisa/polisa_laden_fracht.tscn",
+		"source_model": "res://Assets/curated/polisa_bausteine_20261201/laden_freight.glb",
+		"source_sha256": "ce53e7c4c5110e104e9798f676671906cd4709c333b92fac209ef28a217d19cd",
+		"footprint_source": "manifest.json#freight",
+		"begehbar": true
+	},
+	"polisa_verwaltung": {
+		"max": [
+			10.9157,
+			9.0095,
+			14.0003
+		],
+		"min": [
+			-10.9141,
+			0.0,
+			-14.0049
+		],
+		"model_path": "res://scenes/terrain/editor_polisa/polisa_verwaltung.tscn",
+		"source_model": "res://Assets/curated/polisa_raeume_20261201/verwaltung.glb",
+		"source_sha256": "e6561624a3d50d3b3547ef372e86108314331be00a9c6417e7698d7a76f30b24",
+		"footprint_source": "polisa_station_visual.gd#REAR_ROOMS",
+		"begehbar": false
+	},
+	"polisa_krankenstation": {
+		"max": [
+			10.0042,
+			9.285,
+			8.875
+		],
+		"min": [
+			-10.0014,
+			0.0,
+			-8.8766
+		],
+		"model_path": "res://scenes/terrain/editor_polisa/polisa_krankenstation.tscn",
+		"source_model": "res://Assets/curated/polisa_raeume_20261201/krankenstation.glb",
+		"source_sha256": "d208d67772c7e95d044f81e8a7d95103c7bd36849513264cbb19a0aee1c87d15",
+		"footprint_source": "polisa_station_visual.gd#REAR_ROOMS",
+		"begehbar": false
 	}
 }

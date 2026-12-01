@@ -1,0 +1,132 @@
+extends SceneTree
+## Editor S5 (EDITOR_POLISA_BAUSTEINE_2026_12_01): Polisa-Bausteine in der Palette.
+## Fuenf Laeden (aus dem Stationsmodell geschnitten, begehbar) und Verwaltung/Krankenstation (Tripo, sperren wie Gebaeude).
+const EDITOR = preload("res://scenes/editor/map_editor.tscn")
+const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
+const AUTHORING = preload("res://scripts/editor/building_layout_authoring.gd")
+const CATALOG: GDScript = preload("res://scripts/terrain/terrain_tile_catalog.gd")
+const SHOPS: PackedStringArray = ["polisa_laden_infanterie", "polisa_laden_ruestung", "polisa_laden_technik", "polisa_laden_versorgung", "polisa_laden_fracht"]
+const ROOMS: PackedStringArray = ["polisa_verwaltung", "polisa_krankenstation"]
+const HULL_TOLERANCE := 0.02
+var passed := 0
+var failed := 0
+var editor: Node
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func check(value: bool, label: String) -> void:
+	if value:
+		passed += 1
+	else:
+		failed += 1
+	print("PASS: " if value else "FAIL: ", label)
+
+
+func _bounds(node: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = mesh.global_transform * mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	return box
+
+
+func props() -> Array:
+	return editor.get("_terrain_map_data").get_place_presentation().get("props", [])
+
+
+func prop_of(id: String) -> Dictionary:
+	for p in props():
+		if String(p.building_id) == id:
+			return p
+	return {}
+
+
+func _run() -> void:
+	root.size = Vector2i(1600, 900)
+	var catalog = CATALOG.call("load_from_file")
+	var buildings: Dictionary = AUTHORING.catalog()
+	for id in SHOPS + ROOMS:
+		var entry: Dictionary = catalog.get_type(id)
+		check(not entry.is_empty() and String(entry.get("palette_group", "")) == "polisa" and bool(entry.get("palette_visible", false)), "%s: in der Palette, Gruppe Polisa" % id)
+		check(ResourceLoader.exists(String(entry.get("texture_path", ""))), "%s: Vorschaubild vorhanden" % id)
+		check(String(entry.get("display_name", "")).begins_with("Polisa: "), "%s: deutscher Anzeigename (%s)" % [id, entry.get("display_name", "")])
+		check(AUTHORING.supported(id), "%s: im Gebaeudekatalog" % id)
+		check(AUTHORING.walkable(id) == SHOPS.has(id), "%s: begehbar = %s" % [id, SHOPS.has(id)])
+		var spec: Dictionary = buildings.get(id, {})
+		var scene := load(String(spec.get("model_path", ""))) as PackedScene
+		check(scene != null, "%s: Szene laedt" % id)
+		if scene == null:
+			continue
+		var node: Node3D = scene.instantiate()
+		root.add_child(node)
+		var box := _bounds(node)
+		var lo: Array = spec.min
+		var hi: Array = spec.max
+		var same := absf(box.position.x - float(lo[0])) <= HULL_TOLERANCE and absf(box.end.x - float(hi[0])) <= HULL_TOLERANCE \
+			and absf(box.position.z - float(lo[2])) <= HULL_TOLERANCE and absf(box.end.z - float(hi[2])) <= HULL_TOLERANCE \
+			and absf(box.end.y - float(hi[1])) <= HULL_TOLERANCE
+		check(same, "%s: Huelle = Modellgrenzen (x %.2f..%.2f, z %.2f..%.2f, Hoehe %.2f)" % [id, box.position.x, box.end.x, box.position.z, box.end.z, box.end.y])
+		node.queue_free()
+
+	# In der echten Editor-Szene setzen
+	var path: String = "user://polisa_bausteine_%d/map.json" % OS.get_process_id()
+	var map = MAP.create_empty("Polisa Bausteine", Vector2i(90, 70), Vector2.ZERO, 64, 32, 3, "hex_axial_v1")
+	for tile in map.get_tiles():
+		tile.edge_type = "none"
+	map.set_terrain_visual_theme_id("frontier_illustrated_v1")
+	map.save_to_file(path)
+	editor = EDITOR.instantiate()
+	editor.set("map_file_path", path)
+	root.add_child(editor)
+	await process_frame
+	map = editor.get("_terrain_map_data")
+	var shop: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_laden_ruestung", "grid": Vector2i(30, 30), "scale": 1.0, "rotation_degrees": 0.0})
+	check(bool(shop.get("ok", false)), "Laden Ruestung gesetzt")
+	var shop_id := String(shop.get("building_id", ""))
+	var cells: Array = Array(prop_of(shop_id).get("reserved_grids", []))
+	check(cells.size() > 100, "Laden belegt eine grosse Flaeche fuer die Auswahl (%d Felder)" % cells.size())
+	var blocked := 0
+	for cell in cells:
+		var tile = map.get_tile_at_grid(Vector2i(cell[0], cell[1]))
+		if tile != null and (not bool(tile.walkable) or String(tile.object_type_id) == "frontier_scene_solid"):
+			blocked += 1
+	check(blocked == 0, "Laden sperrt keine Felder (begehbar wie Polisa)")
+	check(Dictionary(map.get_place_presentation().get("building_authoring", {})).get("base_tiles", {}).is_empty(), "Laden legt keine Untergrunddaten an")
+	editor.call("_select_grid_with_selection_tool", Vector2i(30, 30), false)
+	await process_frame
+	check(String(editor.call("_building_id_at_selected")) == shop_id, "Laden ist als Ganzes waehlbar")
+	check(bool(editor.call("_rotate_selected_object", 15.0)) and is_equal_approx(float(prop_of(shop_id).rotation_degrees), 15.0), "Laden dreht um 15 Grad")
+	check(bool(editor.call("set_selected_object_scale", 0.5)) and is_equal_approx(float(prop_of(shop_id).scale), 0.5), "Laden skaliert auf 0,5")
+	var moved: Dictionary = editor.call("request_building_operation", "move", {"building_id": shop_id, "grid": Vector2i(20, 20)})
+	check(bool(moved.get("ok", false)), "Laden verschoben")
+
+	var admin: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_verwaltung", "grid": Vector2i(60, 35), "scale": 1.0, "rotation_degrees": 0.0})
+	check(bool(admin.get("ok", false)), "Verwaltung gesetzt")
+	var admin_cells: Array = Array(prop_of(String(admin.get("building_id", ""))).get("reserved_grids", []))
+	var admin_blocked := 0
+	for cell in admin_cells:
+		var tile = map.get_tile_at_grid(Vector2i(cell[0], cell[1]))
+		if tile != null and String(tile.object_type_id) == "frontier_scene_solid" and not bool(tile.walkable):
+			admin_blocked += 1
+	check(admin_cells.size() > 100 and admin_blocked == admin_cells.size(), "Verwaltung sperrt ihre Felder wie ein Gebaeude (%d/%d)" % [admin_blocked, admin_cells.size()])
+	var over: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_krankenstation", "grid": Vector2i(60, 35), "scale": 1.0, "rotation_degrees": 0.0})
+	check(not bool(over.get("ok", false)), "Krankenstation auf der Verwaltung wird abgelehnt")
+	var shop_on_admin: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_laden_fracht", "grid": Vector2i(60, 35), "scale": 1.0, "rotation_degrees": 0.0})
+	check(bool(shop_on_admin.get("ok", false)), "begehbarer Laden darf sich mit Gebaeuden ueberschneiden")
+
+	var saved: String = "user://polisa_bausteine_%d/saved.json" % OS.get_process_id()
+	editor.call("_on_save_as_file_selected", saved)
+	editor.call("_load_map", saved)
+	check(props().size() == 3 and is_equal_approx(float(prop_of(shop_id).scale), 0.5), "Speichern und Laden erhaelt drei Bausteine und Massstab")
+	await process_frame
+	var snapshot: Dictionary = editor.get_node("Primary3DView").call("get_render_snapshot")
+	check(int(snapshot.get("missing_map_asset_mapping_count", -1)) == 0, "Ansicht hat keine fehlenden Modelle")
+	editor.queue_free()
+	await process_frame
+	print("EDITOR_POLISA_BAUSTEINE passed=%d failed=%d" % [passed, failed])
+	quit(1 if failed else 0)

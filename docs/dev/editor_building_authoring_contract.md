@@ -36,6 +36,13 @@ Reservierungen, Untergrund und vorherige Auswahl gemeinsam wieder her.
 Abgelehnte Operationen erzeugen keinen Undo-Schritt. Normale Terrain- und
 Gebaeudeaktionen koennen in derselben Historie abwechseln.
 
+Begehbare Bausteine (Katalogfeld `begehbar: true`, Editor S5 01.12.2026, z. B.
+die Polisa-Laeden) werden wie Gebaeude als Ganzes gesetzt, gewaehlt, gedreht,
+skaliert, verschoben und entfernt. Ihre `reserved_grids` dienen nur der Auswahl:
+Sie sperren keine Felder, legen keine Untergrunddaten an und duerfen sich mit
+anderen Gebaeuden ueberschneiden. Wie bei allen Gebaeudefeldern bleibt das
+Bepinseln einzelner Felder darunter gesperrt.
+
 ## Bedienung
 - Palette `Gebaeude`: Habitat oder Freihafenhalle auswaehlen, auf freien Boden klicken.
 - Auswahlwerkzeug oder Rechtsklick: eine reservierte Zelle waehlt das ganze Gebaeude.
