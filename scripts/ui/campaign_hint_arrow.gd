@@ -14,6 +14,10 @@ const STYLE: GDScript = preload("res://scripts/ui/shell/ui_shell_style.gd")
 const EDGE_MARGIN: float = 16.0
 const TARGET_GAP: float = 6.0
 const ARROW_LENGTH: float = 64.0
+## Runde 3: kurzer Pfeil, wenn der lange fremde Knoepfe schneiden wuerde; sonst Eckwinkel am Ziel (CORNER_*).
+const SHORT_ARROW_LENGTH: float = 36.0
+const CORNER_OUTSET: float = 3.0
+const CORNER_ARM: float = 12.0
 const SHAFT_WIDTH: float = 18.0
 const HEAD_WIDTH: float = 40.0
 const HEAD_LENGTH: float = 28.0
@@ -378,6 +382,13 @@ func _draw() -> void:
 		draw_style_box(_box_style, box)
 	if _card_only:
 		return
+	if bool(_layout.get("corners", false)):
+		# Eckwinkel in Amber am Ziel (wie die Auswahlmarke), statt eines Pfeils ueber fremden Knoepfen.
+		var frame: Rect2 = Rect2(_layout["bounds"])
+		for corner: Array in [[frame.position, Vector2.RIGHT, Vector2.DOWN], [Vector2(frame.end.x, frame.position.y), Vector2.LEFT, Vector2.DOWN], [Vector2(frame.position.x, frame.end.y), Vector2.RIGHT, Vector2.UP], [frame.end, Vector2.LEFT, Vector2.UP]]:
+			var p: Vector2 = corner[0]
+			draw_polyline(PackedVector2Array([p + (corner[1] as Vector2) * CORNER_ARM, p, p + (corner[2] as Vector2) * CORNER_ARM]), UiTokens.AMBER, STROKE_WIDTH, true)
+		return
 	var direction: Vector2 = _layout["dir"]
 	var shift: Vector2 = Vector2.ZERO
 	if pulse_enabled:
@@ -412,10 +423,59 @@ static func compute_layout(target: Rect2, view: Vector2, text_size: Vector2, avo
 	if text_size.x > 0.0 and text_size.y > 0.0:
 		box_size = text_size + Vector2(BOX_PAD_X * 2.0, BOX_PAD_Y * 2.0)
 	var with_box: Dictionary = _layout_for(target, view, box_size, avoid, sides)
-	if bool(with_box["fits"]) or box_size == Vector2.ZERO:
-		return with_box
-	# Zu wenig Platz fuer Kasten und Pfeil: Pfeil ohne Kasten.
-	return _layout_for(target, view, Vector2.ZERO, avoid, sides)
+	if avoid.is_empty() or (bool(with_box["fits"]) and not _arrow_blocked(Rect2(with_box["bounds"]), avoid, target)):
+		if bool(with_box["fits"]) or box_size == Vector2.ZERO:
+			return with_box
+		# Zu wenig Platz fuer Kasten und Pfeil: Pfeil ohne Kasten.
+		return _layout_for(target, view, Vector2.ZERO, avoid, sides)
+	# Runde 3: der Pfeil darf keine fremden Knoepfe schneiden. Zuerst die Seite, auf der die Karte steht, dann die uebrigen;
+	# je Seite langer, dann kurzer Pfeil. Geht nichts: nur Eckwinkel am Ziel (die Karte liegt in freier Flaeche).
+	var order: Array[String] = []
+	var box_side: String = _box_side(Rect2(with_box["box"]), target) if bool(with_box["has_box"]) else ""
+	for side: String in [box_side, String(with_box["side"]), "above", "below", "right", "left"]:
+		if not side.is_empty() and not order.has(side) and (sides.is_empty() or sides.has(side)):
+			order.append(side)
+	for length: float in [ARROW_LENGTH, SHORT_ARROW_LENGTH]:
+		for side: String in order:
+			var candidate: Dictionary = _layout_for(target, view, box_size, avoid, sides, length, side)
+			if bool(candidate["fits"]) and not _arrow_blocked(Rect2(candidate["bounds"]), avoid, target):
+				return candidate
+	return corners_layout(target, view, box_size, avoid)
+
+
+## Seite des Ziels, auf der die Karte ueberwiegend liegt ("above", "below", "left", "right").
+static func _box_side(box: Rect2, target: Rect2) -> String:
+	var d: Vector2 = box.get_center() - target.get_center()
+	if absf(d.y) >= absf(d.x):
+		return "above" if d.y < 0.0 else "below"
+	return "left" if d.x < 0.0 else "right"
+
+
+## Schneidet der Pfeil einen fremden Knopf? Rechtecke, die das Ziel selbst ueberdecken (Ziel, Eltern), zaehlen nicht;
+## Nachbarn mit gemeinsamer Kante auch nicht.
+static func _arrow_blocked(bounds: Rect2, avoid: Array[Rect2], target: Rect2) -> bool:
+	if not bounds.has_area():
+		return false
+	var inner_target: Rect2 = target.grow(-1.0)
+	for other: Rect2 in avoid:
+		if other.grow(-1.0).intersects(inner_target):
+			continue
+		if bounds.intersects(other.grow(-1.0)):
+			return true
+	return false
+
+
+## Kein Platz fuer einen freien Pfeil: Eckwinkel in Amber am Ziel, die Karte in freier Flaeche daneben.
+static func corners_layout(target: Rect2, view: Vector2, box_size: Vector2, avoid: Array[Rect2]) -> Dictionary:
+	var frame: Rect2 = target.grow(CORNER_OUTSET)
+	var has_box: bool = box_size != Vector2.ZERO
+	var box := Rect2()
+	if has_box:
+		var start := Vector2(clampf(target.position.x, EDGE_MARGIN, maxf(EDGE_MARGIN, view.x - EDGE_MARGIN - box_size.x)), clampf(target.position.y - box_size.y - 12.0, EDGE_MARGIN, maxf(EDGE_MARGIN, view.y - EDGE_MARGIN - box_size.y)))
+		box = Rect2(_free_box_pos(start, box_size, view, avoid, frame, Rect2()) if _box_blocked(Rect2(start, box_size), avoid) or Rect2(start, box_size).intersects(frame) else start, box_size)
+	var edge := Vector2(target.get_center().x, target.position.y - CORNER_OUTSET)
+	return {"side": "corners", "dir": Vector2.ZERO, "tip": edge, "tail": edge, "poly": PackedVector2Array(), "bounds": frame, "box": box, "has_box": has_box, "rect": frame.merge(box) if has_box else frame, "corners": true,
+		"fits": not has_box or not box.intersects(target)}
 
 
 static func _box_blocked(rect: Rect2, avoid: Array[Rect2]) -> bool:
@@ -460,15 +520,17 @@ static func _free_box_y(box_x: float, y_start: float, box_size: Vector2, view: V
 	return clampf(y_start, low, high)
 
 
-static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2, avoid: Array[Rect2] = [], allowed: Array[String] = []) -> Dictionary:
+static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2, avoid: Array[Rect2] = [], allowed: Array[String] = [], length: float = ARROW_LENGTH, only_side: String = "") -> Dictionary:
 	var sides: Array[String] = ["right", "left", "below", "above"]
 	if not allowed.is_empty():
 		sides = allowed
+	if not only_side.is_empty():
+		sides = [only_side]
 	var best_side: String = sides[0]
 	var best_slack: float = -INF
 	for side: String in sides:
 		var space: float = 0.0
-		var need: float = TARGET_GAP + ARROW_LENGTH
+		var need: float = TARGET_GAP + length
 		match side:
 			"right":
 				space = view.x - EDGE_MARGIN - target.end.x
@@ -498,24 +560,24 @@ static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2, avoid: 
 		"right":
 			direction = Vector2.LEFT
 			tip = Vector2(target.end.x + TARGET_GAP, ty)
-			tail = tip - direction * ARROW_LENGTH
+			tail = tip - direction * length
 			box_pos = Vector2(tail.x, clampf(ty - box_size.y * 0.5, EDGE_MARGIN, maxf(EDGE_MARGIN, view.y - EDGE_MARGIN - box_size.y)))
 			if not avoid.is_empty() and box_size != Vector2.ZERO:
 				box_pos.y = _free_box_y(box_pos.x, box_pos.y, box_size, view, avoid)
 		"left":
 			direction = Vector2.RIGHT
 			tip = Vector2(target.position.x - TARGET_GAP, ty)
-			tail = tip - direction * ARROW_LENGTH
+			tail = tip - direction * length
 			box_pos = Vector2(tail.x - box_size.x, clampf(ty - box_size.y * 0.5, EDGE_MARGIN, maxf(EDGE_MARGIN, view.y - EDGE_MARGIN - box_size.y)))
 		"below":
 			direction = Vector2.UP
 			tip = Vector2(tx, target.end.y + TARGET_GAP)
-			tail = tip - direction * ARROW_LENGTH
+			tail = tip - direction * length
 			box_pos = Vector2(clampf(tx - box_size.x * 0.5, EDGE_MARGIN, maxf(EDGE_MARGIN, view.x - EDGE_MARGIN - box_size.x)), tail.y)
 		_:
 			direction = Vector2.DOWN
 			tip = Vector2(tx, target.position.y - TARGET_GAP)
-			tail = tip - direction * ARROW_LENGTH
+			tail = tip - direction * length
 			box_pos = Vector2(clampf(tx - box_size.x * 0.5, EDGE_MARGIN, maxf(EDGE_MARGIN, view.x - EDGE_MARGIN - box_size.x)), tail.y - box_size.y)
 	if best_side in ["below", "above"] and box_size != Vector2.ZERO and not avoid.is_empty():
 		# Block C: Kasten unter/ueber dem Ziel darf links liegende Beschriftungen (z. B. Leiste) nicht verdecken: nach rechts ruecken,

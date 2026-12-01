@@ -51,9 +51,20 @@ func _visible_hint_count() -> int:
 func _card_covers_buttons() -> Array:
 	var covered: Array = []
 	var card: Rect2 = _arrow.call("get_card_rect")
-	if not card.has_area():
-		return covered
+	if card.has_area():
+		covered.append_array(_rect_covers_buttons(card, false))
+	# Runde 3: auch der Pfeil selbst schneidet keinen fremden Knopf (Ziel, es ueberdeckende Knoepfe und Kantennachbarn zaehlen nicht).
+	var layout: Dictionary = _arrow.call("get_layout_snapshot")
+	if bool(_arrow.call("is_showing")) and not bool(layout.get("corners", false)) and Rect2(layout.get("bounds", Rect2())).has_area():
+		for button_name: Variant in _rect_covers_buttons(Rect2(layout.bounds), true):
+			covered.append("Pfeil:" + String(button_name))
+	return covered
+
+
+func _rect_covers_buttons(area: Rect2, arrow_mode: bool) -> Array:
+	var covered: Array = []
 	var target: Control = _arrows.call("get_active_target")
+	var target_rect: Rect2 = target.get_global_rect().grow(-1.0) if target != null else Rect2()
 	for node: Node in root.find_children("*", "BaseButton", true, false):
 		var button: BaseButton = node
 		if button.disabled or not button.is_visible_in_tree() or button == target or _arrow.is_ancestor_of(button):
@@ -64,7 +75,11 @@ func _card_covers_buttons() -> Array:
 			if parent is Control and (parent as Control).clip_contents:
 				rect = rect.intersection((parent as Control).get_global_rect())
 			parent = parent.get_parent()
-		if rect.has_area() and rect.intersects(card):
+		if arrow_mode:
+			if target_rect.has_area() and rect.grow(-1.0).intersects(target_rect):
+				continue
+			rect = rect.grow(-1.0)
+		if rect.has_area() and rect.intersects(area):
 			covered.append(String(button.name))
 	return covered
 
