@@ -93,6 +93,20 @@ Figur 0,609 gebaut (0,609 × K 0,860444 = 0,524 = Einsatzfigur). Gegen 0,520 wir
   `task_483_map_editor_asset_workflow_polish` 23/1 (Palettensortierung).
 - Kontextmenü dreht weiter in 90°-Schritten.
 
+## Durchführung S4 Einfeld-Objekte verschieben (01.12.2026)
+- `map_editor.gd`: Objekt-Verschieben nutzt denselben Modus wie Gebäude (`_building_move_id` mit Präfix `obj:` + Quellfeld),
+  damit Esc, Werkzeug-/Vorlagenwechsel und Undo ihn über die bestehenden Stellen beenden. Start über Knopf `Verschieben`
+  (neue Zeile `ObjectMoveRow`, nur bei verschiebbarem Objekt sichtbar) oder Kontextmenü `Verschieben` (vorher „Gebäude verschieben“).
+  `_move_object_to_grid` prüft Ziel (frei, kein Gebäude, freier Boden, in der Karte), nimmt Drehung, Maßstab und
+  E2-Eigenschaften (`read_values`/`write_value`) mit; ein Undo-Schritt für beide Felder, Auswahl folgt.
+- Vertrag `map_editor_asset_workflow_contract.md` § Objekte verschieben.
+- Prüfung: neu `editor_object_move_verifier` 26/0 (Knopf, Zielklick, Werte wandern, Bodenwerte, Undo, vier Ablehnungen,
+  Esc, Kiste behält Art/Inhalt/Menge, Speichern/Laden); `editor_building_controls_verifier` 29/0,
+  `editor_rotation_fine_verifier` 25/0, `editor_building_scale_verifier` 27/0, `editor_e2_bestuecken_verifier` 84/0,
+  `editor_e3_ui_layout_verifier` 285/0, `gm01_frontier_editor_guard_verifier` 24/0;
+  `bugfix_map_editor_asset_rotation_context_menu` 40/1 (vorbestehend).
+- Grenze: Missionsanker (Marker, Gruppe) werden beim Umzug neu angelegt; ihr Undo läuft wie beim Löschen über das Szenario, nicht über die Kachel-Historie.
+
 ## Nicht-Ziele
 - Kein Umbau der Spielkarte Polisa auf Kartenbausteine in diesem Task (eigener Folgeschritt nach S5).
 - Keine freie Position zwischen Feldmitten, keine Kippung im Editor.

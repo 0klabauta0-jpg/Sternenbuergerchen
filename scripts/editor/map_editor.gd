@@ -8,6 +8,9 @@ const EXTERN_UNDO = preload("res://scripts/editor/editor_extern_undo.gd")
 var _regional_authoring_status: Dictionary = {}
 var _regional_authoring_status_key: Array = []
 var _building_move_id := ""
+## Editor S4: derselbe Verschiebe-Modus traegt auch ein Einfeld-Objekt ("obj:x,y" = Quellfeld). So brechen Esc,
+## Werkzeug-/Vorlagenwechsel und Undo das Objekt-Verschieben ueber dieselben Stellen ab wie bei Gebaeuden.
+const OBJECT_MOVE_PREFIX := "obj:"
 var _building_feedback_text := "Gebäude: Vorlage in der Palette wählen oder ein Gebäude auswählen."
 
 const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
@@ -670,6 +673,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _is_pointer_over_control():
 				return
 			if not _building_move_id.is_empty():
+				if _building_move_id.begins_with(OBJECT_MOVE_PREFIX):
+					if _move_object_to_grid(BUILDING_AUTHORING.grid_at(_building_move_id.trim_prefix(OBJECT_MOVE_PREFIX)),_terrain_registry.world_to_grid(world_position)): _building_move_id=""
+					return
 				var moved:=request_building_operation("move",{"building_id":_building_move_id,"grid":_terrain_registry.world_to_grid(world_position)})
 				if bool(moved.get("ok",false)): _building_move_id=""
 				return
@@ -829,7 +835,7 @@ func _refresh_editor_context_menu_actions() -> void:
 	_set_context_menu_item_disabled(menu, CONTEXT_MENU_ROTATE_LEFT_ID, not has_rotatable_object)
 	_set_context_menu_item_disabled(menu, CONTEXT_MENU_ROTATE_RIGHT_ID, not has_rotatable_object)
 	_set_context_menu_item_disabled(menu, CONTEXT_MENU_ERASE_OBJECT_ID, not can_erase_object)
-	_set_context_menu_item_disabled(menu, CONTEXT_MENU_MOVE_BUILDING_ID, not building_selected)
+	_set_context_menu_item_disabled(menu, CONTEXT_MENU_MOVE_BUILDING_ID, not (building_selected or _selected_object_is_movable()))
 
 
 func _set_context_menu_item_disabled(menu: PopupMenu, item_id: int, disabled: bool) -> void:
@@ -1006,10 +1012,101 @@ func _refresh_building_controls() -> void:
 
 func _begin_building_move() -> void:
 	var id:=_building_id_at_selected()
-	if id.is_empty(): return
+	if id.is_empty():
+		_begin_object_move()
+		return
 	set_authoring_tool(AUTHORING_TOOL_SELECT)
 	_building_move_id=id
 	_building_feedback("Verschieben: Ziel auf der Karte anklicken. Esc bricht ab.")
+
+
+## Editor S4: gesetztes Einfeld-Objekt (Kiste, Deckung, Bauteil) auf ein anderes Feld verschieben.
+func _selected_object_is_movable() -> bool:
+	var tile = _get_selected_tile()
+	if tile == null or _building_owns_grid(Vector2i(tile.grid_position)) or _is_fixed_authored_layout():
+		return false
+	return tile.object_type_id is String and not String(tile.object_type_id).strip_edges().is_empty()
+
+
+func _begin_object_move() -> bool:
+	if not _selected_object_is_movable():
+		return false
+	set_authoring_tool(AUTHORING_TOOL_SELECT)
+	_building_move_id = OBJECT_MOVE_PREFIX + BUILDING_AUTHORING.key_at(_selected_grid_position)
+	_building_feedback("Objekt verschieben: Zielfeld anklicken. Esc bricht ab.")
+	_set_status_note("Objekt verschieben: Zielfeld anklicken. Esc bricht ab.")
+	return true
+
+
+## Verschiebt das Objekt eines Feldes mit Drehung, Massstab und Missionseigenschaften (E2) auf ein freies Feld.
+## Ein Undo-Schritt fuer beide Felder. Abgelehnt: nichts geaendert, Rueckmeldung mit Grund.
+func move_selected_object_to_grid(target_grid: Vector2i) -> bool:
+	return _move_object_to_grid(_selected_grid_position, target_grid)
+
+
+func _move_object_to_grid(source_grid: Vector2i, target_grid: Vector2i) -> bool:
+	if _reject_fixed_authored_layout_edit() or _terrain_map_data == null:
+		return false
+	var source = _terrain_map_data.get_tile_at_grid(source_grid)
+	var target = _terrain_map_data.get_tile_at_grid(target_grid)
+	var reason := ""
+	var object_id := String(source.object_type_id).strip_edges().to_lower() if source != null and source.object_type_id is String else ""
+	if object_id.is_empty() or _building_owns_grid(source_grid):
+		reason = "Hier steht kein verschiebbares Objekt."
+	elif target == null:
+		reason = "Zielfeld liegt außerhalb der Karte."
+	elif target_grid == source_grid:
+		reason = "Objekt steht schon dort."
+	elif _building_owns_grid(target_grid):
+		reason = "Zielfeld gehört zu einem Gebäude."
+	elif target.object_type_id is String and not String(target.object_type_id).strip_edges().is_empty():
+		reason = "Zielfeld ist schon belegt."
+	elif not _object_move_target_is_free_ground(target):
+		reason = "Zielfeld ist kein freier Boden."
+	elif _tile_catalog == null or not _tile_catalog.has_type(object_id):
+		reason = "Unbekanntes Bauteil."
+	if not reason.is_empty():
+		_building_feedback(reason)
+		_set_status_note(reason)
+		return false
+	_bind_object_properties()
+	var values: Dictionary = OBJECT_PROPS.read_values(source)
+	var rotation := float(source.object_rotation_degrees)
+	var scale_value := float(source.object_scale)
+	var owns_undo_transaction: bool = _ensure_undo_transaction("move_object")
+	_store_undo_state(source)
+	_store_undo_state(target)
+	_erase_object_layer_from_tile(source)
+	_tile_catalog.apply_type_to_tile(target, object_id)
+	target.object_rotation_degrees = rotation
+	target.object_scale = scale_value
+	_on_object_placed(target, object_id)
+	for key in values.keys():
+		OBJECT_PROPS.write_value(target, String(key), values[key])
+	for tile in [source, target]:
+		_terrain_registry.register_tile(tile)
+		_refresh_tile_visual(tile)
+	if owns_undo_transaction:
+		commit_undo_transaction()
+	_set_selected_grid_position(target_grid)
+	_mark_dirty(true)
+	_building_feedback("Objekt verschoben. Strg+Z: rückgängig.")
+	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
+	return true
+
+
+func _object_move_target_is_free_ground(tile) -> bool:
+	if tile == null or not bool(tile.walkable):
+		return false
+	var type_id: String = String(tile.type_id).strip_edges().to_lower() if tile.type_id is String else ""
+	if _tile_catalog != null and _tile_catalog.has_method("is_object_layer_type") and bool(_tile_catalog.call("is_object_layer_type", type_id)):
+		return false
+	if _tile_catalog != null and _tile_catalog.has_method("is_structure_layer_type") and bool(_tile_catalog.call("is_structure_layer_type", type_id)):
+		return false
+	for prefix in ["wall_", "rock_", "cliff_", "slope_"]:
+		if type_id.begins_with(prefix):
+			return false
+	return true
 
 
 func request_building_operation(action: String, payload: Dictionary) -> Dictionary:
@@ -3024,6 +3121,20 @@ func _ensure_object_rotation_controls() -> void:
 	var insert_after := panel_parent.get_node_or_null("SurfaceRow")
 	if insert_after != null:
 		panel_parent.move_child(row, insert_after.get_index() + 1)
+	# Editor S4: Einfeld-Objekt verschieben (Gebaeude haben ihren eigenen Knopf im Gebaeudebereich).
+	var move_row := HBoxContainer.new()
+	move_row.name = "ObjectMoveRow"
+	move_row.custom_minimum_size = Vector2(0.0, 28.0)
+	var move_button := Button.new()
+	move_button.name = "ObjectMoveButton"
+	move_button.text = "Verschieben"
+	move_button.tooltip_text = "Das gewählte Objekt auf ein anderes freies Feld verschieben (Ziel anklicken, Esc bricht ab)."
+	move_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	move_button.pressed.connect(_begin_object_move)
+	move_row.add_child(move_button)
+	panel_parent.add_child(move_row)
+	panel_parent.move_child(move_row, row.get_index() + 1)
+	move_row.visible = false
 
 
 func _ensure_object_scale_controls() -> void:
@@ -3358,7 +3469,7 @@ func _ensure_editor_context_menu() -> PopupMenu:
 	_editor_context_menu.clear()
 	_editor_context_menu.add_item("Drehen links", CONTEXT_MENU_ROTATE_LEFT_ID)
 	_editor_context_menu.add_item("Drehen rechts", CONTEXT_MENU_ROTATE_RIGHT_ID)
-	_editor_context_menu.add_item("Gebäude verschieben", CONTEXT_MENU_MOVE_BUILDING_ID)
+	_editor_context_menu.add_item("Verschieben", CONTEXT_MENU_MOVE_BUILDING_ID)
 	_editor_context_menu.add_separator()
 	_editor_context_menu.add_item("Objekt entfernen", CONTEXT_MENU_ERASE_OBJECT_ID)
 	if not _editor_context_menu.id_pressed.is_connected(_on_editor_context_menu_id_pressed):
@@ -7557,6 +7668,9 @@ func _refresh_object_rotation_controls(tile_data) -> void:
 	for fine_button in [_get_object_rotate_fine_button(false), _get_object_rotate_fine_button(true)]:
 		if fine_button != null:
 			UI_LOCK_SCRIPT.set_locked(fine_button, not has_rotatable_object, rotation_reason)
+	var move_row := get_node_or_null("UI/ObjectPanel/Scroll/VBox/ObjectMoveRow") as Control
+	if move_row != null:
+		move_row.visible = _selected_object_is_movable()
 	if value_label != null:
 		# Ohne drehbares Objekt bleibt das Feld leer (vorher stand dort ein abgeschnittener Strich am rechten Rand).
 		value_label.text = "%d°" % int(round(_get_tile_object_rotation_degrees(tile_data))) if has_rotatable_object else ""
