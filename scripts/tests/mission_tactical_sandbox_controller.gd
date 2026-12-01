@@ -587,16 +587,24 @@ var _last_command_text: String = "AWAITING INPUT"
 var _last_mission_interaction_use_intent_snapshot: Dictionary = {}
 var _network_mission_interaction_feedback: Dictionary = {}
 var _network_mission_interaction_request_pending: bool = false
-var _network_dropship_command_sequence: int = 0
-var _network_fireteam_command_sequence: int = 0
-var _pending_network_fireteam_commands: Dictionary = {}
-var _network_fireteam_command_feedback: Dictionary = {}
+## MCA-E1: Ausstehende Client-Befehle (Schiff/Trupp), ihre Quittung und die kurze Rueckmeldung besitzt
+## MissionNetworkCommandReceipts (eine Instanz je Controller/Ortsinstanz). Der Controller sendet, verteilt
+## Hostresultate nach source_context und setzt Befehlszeile/UI. Bestaetigter Zustand bleibt beim Host.
+const NETWORK_COMMAND_RECEIPTS = preload("res://scripts/mission/mission_network_command_receipts.gd")
 const NETWORK_DROPSHIP_PENDING_TIMEOUT_SECONDS: float = 8.0
 const NETWORK_DROPSHIP_RESULT_FEEDBACK_SECONDS: float = 3.0
-var _pending_network_dropship_commands_by_craft: Dictionary = {}
-var _network_dropship_feedback_by_craft: Dictionary = {}
-var _network_dropship_pending_timeout_count: int = 0
-var _network_dropship_pending_blocked_submit_count: int = 0
+var _network_command_receipts: RefCounted = NETWORK_COMMAND_RECEIPTS.new()
+## Kompatibilitaetszugriff (Altverifier setzen/lesen per Name); Speicher nur im Owner.
+var _pending_network_dropship_commands_by_craft: Dictionary:
+	get:
+		return _network_command_receipts.pending_raw()
+	set(value):
+		_network_command_receipts.replace_dropship_pending(value)
+var _network_dropship_feedback_by_craft: Dictionary:
+	get:
+		return _network_command_receipts.feedback_raw()
+	set(value):
+		_network_command_receipts.replace_dropship_feedback(value)
 var _network_mission_interaction_progress_fingerprint: String = ""
 var _network_mission_interaction_progress_update_count: int = 0
 var _last_mission_interaction_door_use_breach_hook_snapshot: Dictionary = {}
@@ -710,7 +718,16 @@ var _parallel_drop_sequences_by_craft: Dictionary = {}
 # Laufzeit-only (kein Speicherformat): craft_id -> true, wenn der Pilot beim Absetzen an Bord bleibt. Vorgabe (Eintrag fehlt) seit 28.11. (Paket I, Bjoern): Pilot bleibt an Bord;
 # Speichern im Einsatz sichert den eingeschifften Piloten mit. Verifier mit der alten Vorgabe stellen auf "steigt aus" um.
 const PILOT_STAYS_ABOARD_DEFAULT := true
-var _pilot_stays_aboard_by_craft: Dictionary = {}
+## MCA-E2: Die Wahl fuer die naechste Absetzung besitzt TransportNextDropChoice (eine Instanz je Controller).
+## Der Feldname bleibt als Zugriff fuer den Transport-Checkpoint (gespeicherter Feldname) und Altverifier;
+## Speicher liegt nur im Owner, get liefert eine Kopie, set ersetzt den Stand gefiltert.
+const TRANSPORT_NEXT_DROP_CHOICE = preload("res://scripts/mission/transport_next_drop_choice.gd")
+var _next_drop_choice: RefCounted = TRANSPORT_NEXT_DROP_CHOICE.new()
+var _pilot_stays_aboard_by_craft: Dictionary:
+	get:
+		return _next_drop_choice.export_all()
+	set(value):
+		_next_drop_choice.replace_all(value)
 var _embarked_unit_ids: Dictionary = {}
 var _deployed_unit_ids: Dictionary = {}
 var _deployed_unit_positions: Dictionary = {}
@@ -1803,7 +1820,7 @@ func _try_submit_connected_client_fireteam_orders() -> Dictionary:
 	var submitted_count: int = 0
 	for fireteam_id_variant in _selected_fireteam_ids:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
-		if fireteam_id.is_empty() or _pending_network_fireteam_commands.has(fireteam_id):
+		if fireteam_id.is_empty() or _network_command_receipts.is_fireteam_pending(fireteam_id):
 			_last_command_text = "%s | WARTE AUF HOST" % fireteam_id.to_upper()
 			_update_ui()
 			return {"handled": true, "accepted": false}
@@ -2570,10 +2587,8 @@ func apply_authoritative_mission_dropship_snapshot(dropship_snapshot: Dictionary
 		_authoritative_dropship_snapshot_dedupe_count += 1
 		# Ein unveraenderter Host-Stand quittiert trotzdem einen ausstehenden Befehl, dessen Wert schon gilt (RF-N2);
 		# sonst bliebe das Schiff nach einem wiederholten Befehl bis zum Timeout gesperrt.
-		if not _pending_network_dropship_commands_by_craft.is_empty():
-			var pending_before: int = _pending_network_dropship_commands_by_craft.size()
-			_apply_authoritative_dropship_pending_snapshot(_sanitize_mission_dropship_cards(Array(dropship_snapshot.get("mission_drop_cards", []))))
-			if _pending_network_dropship_commands_by_craft.size() != pending_before:
+		if _network_command_receipts.get_pending_count() > 0:
+			if _network_command_receipts.apply_dropship_cards(_sanitize_mission_dropship_cards(Array(dropship_snapshot.get("mission_drop_cards", [])))):
 				_update_ui()
 		return false
 	var incoming_cards: Array = _sanitize_mission_dropship_cards(Array(dropship_snapshot.get("mission_drop_cards", [])))
@@ -2679,15 +2694,7 @@ func _apply_network_dropship_command_result(result: Dictionary) -> void:
 	var craft_id: String = String(result.get("craft_id", "")).strip_edges()
 	var reason: String = String(result.get("reason", "")).strip_edges()
 	var action_label: String = _build_dropship_command_action_label(command_type)
-	var command_id: String = String(result.get("command_id", "")).strip_edges()
-	var pending: Dictionary = Dictionary(_pending_network_dropship_commands_by_craft.get(craft_id, {}))
-	if not pending.is_empty() and (command_id.is_empty() or String(pending.get("command_id", "")) == command_id):
-		if accepted:
-			pending["phase"] = "accepted_waiting_snapshot"
-			pending["compact_line"] = "%s %s HOST OK" % [action_label, craft_id]
-			_pending_network_dropship_commands_by_craft[craft_id] = pending
-		else:
-			_pending_network_dropship_commands_by_craft.erase(craft_id)
+	_network_command_receipts.apply_dropship_result(result)
 	_last_command_text = "%s %s HOST OK" % [action_label, craft_id] if accepted else "%s BLOCKIERT | %s" % [action_label, _build_network_mission_interaction_reason_label(reason)]
 	if not accepted and not craft_id.is_empty():
 		_set_network_dropship_result_feedback(craft_id, _last_command_text, "blocked")
@@ -2695,127 +2702,36 @@ func _apply_network_dropship_command_result(result: Dictionary) -> void:
 
 
 func _is_network_dropship_command_pending(craft_id: String) -> bool:
-	return _pending_network_dropship_commands_by_craft.has(craft_id.strip_edges())
+	return _network_command_receipts.is_dropship_pending(craft_id)
 
 
 func get_network_dropship_pending_debug_snapshot() -> Dictionary:
-	return {
-		"pending_count": _pending_network_dropship_commands_by_craft.size(),
-		"entries": _pending_network_dropship_commands_by_craft.duplicate(true),
-		"timeout_count": _network_dropship_pending_timeout_count,
-		"blocked_submit_count": _network_dropship_pending_blocked_submit_count,
-		"read_only": true,
-		"ui_sets_gameplay_truth": false,
-	}
+	return _network_command_receipts.debug_snapshot()
 
 
 func _advance_network_dropship_pending(delta: float) -> void:
-	if delta <= 0.0:
-		return
-	var expired_craft_ids: Array[String] = []
-	for craft_id_variant in _pending_network_dropship_commands_by_craft.keys():
-		var craft_id: String = String(craft_id_variant)
-		var pending: Dictionary = Dictionary(_pending_network_dropship_commands_by_craft.get(craft_id, {}))
-		pending["remaining_seconds"] = maxf(float(pending.get("remaining_seconds", NETWORK_DROPSHIP_PENDING_TIMEOUT_SECONDS)) - delta, 0.0)
-		if float(pending.get("remaining_seconds", 0.0)) <= 0.0:
-			expired_craft_ids.append(craft_id)
-		else:
-			_pending_network_dropship_commands_by_craft[craft_id] = pending
-	for craft_id in expired_craft_ids:
-		_pending_network_dropship_commands_by_craft.erase(craft_id)
-		_network_dropship_pending_timeout_count += 1
-		_last_command_text = "DROPSHIP %s HOST TIMEOUT" % craft_id
-		_set_network_dropship_result_feedback(craft_id, _last_command_text, "blocked")
-	var expired_feedback_craft_ids: Array[String] = []
-	for craft_id_variant in _network_dropship_feedback_by_craft.keys():
-		var craft_id: String = String(craft_id_variant)
-		var feedback: Dictionary = Dictionary(_network_dropship_feedback_by_craft.get(craft_id, {}))
-		feedback["remaining_seconds"] = maxf(float(feedback.get("remaining_seconds", NETWORK_DROPSHIP_RESULT_FEEDBACK_SECONDS)) - delta, 0.0)
-		if float(feedback.get("remaining_seconds", 0.0)) <= 0.0:
-			expired_feedback_craft_ids.append(craft_id)
-		else:
-			_network_dropship_feedback_by_craft[craft_id] = feedback
-	for craft_id in expired_feedback_craft_ids:
-		_network_dropship_feedback_by_craft.erase(craft_id)
-	if not expired_craft_ids.is_empty() or not expired_feedback_craft_ids.is_empty():
+	var advanced: Dictionary = _network_command_receipts.advance(delta)
+	var expired: Array = advanced.get("expired", [])
+	if not expired.is_empty():
+		_last_command_text = NETWORK_COMMAND_RECEIPTS.timeout_line(String(expired[expired.size() - 1]))
+	if bool(advanced.get("changed", false)):
 		_update_ui()
 
 
 func _set_network_dropship_result_feedback(craft_id: String, compact_line: String, tone: String) -> void:
-	var normalized_craft_id: String = craft_id.strip_edges()
-	if normalized_craft_id.is_empty() or compact_line.strip_edges().is_empty():
-		return
-	_network_dropship_feedback_by_craft[normalized_craft_id] = {
-		"compact_line": compact_line.strip_edges(),
-		"tone": tone.strip_edges().to_lower(),
-		"remaining_seconds": NETWORK_DROPSHIP_RESULT_FEEDBACK_SECONDS,
-		"read_only": true,
-	}
+	_network_command_receipts.set_dropship_feedback(craft_id, compact_line, tone)
 
 
 func _apply_authoritative_dropship_pending_snapshot(incoming_cards: Array) -> void:
-	if _pending_network_dropship_commands_by_craft.is_empty():
-		return
-	var incoming_by_craft: Dictionary = {}
-	for card_variant in incoming_cards:
-		if typeof(card_variant) != TYPE_DICTIONARY:
-			continue
-		var card: Dictionary = Dictionary(card_variant)
-		var craft_id: String = String(card.get("craft_id", "")).strip_edges()
-		if not craft_id.is_empty():
-			incoming_by_craft[craft_id] = card
-	for craft_id_variant in _pending_network_dropship_commands_by_craft.keys():
-		var craft_id: String = String(craft_id_variant)
-		if not incoming_by_craft.has(craft_id):
-			continue
-		var pending: Dictionary = Dictionary(_pending_network_dropship_commands_by_craft.get(craft_id, {}))
-		if _does_authoritative_dropship_card_satisfy_pending(Dictionary(incoming_by_craft[craft_id]), pending):
-			var action_label: String = _build_dropship_command_action_label(String(pending.get("command_type", "")))
-			_set_network_dropship_result_feedback(craft_id, "%s %s HOST OK" % [action_label, craft_id], "success")
-			_pending_network_dropship_commands_by_craft.erase(craft_id)
+	_network_command_receipts.apply_dropship_cards(incoming_cards)
 
 
 func _does_authoritative_dropship_card_satisfy_pending(card: Dictionary, pending: Dictionary) -> bool:
-	var command_type: String = String(pending.get("command_type", "")).strip_edges().to_lower()
-	var payload: Dictionary = Dictionary(pending.get("payload", {}))
-	match command_type:
-		"set_lz":
-			var expected_position: Vector2 = Vector2(payload.get("lz_position", payload.get("target_position", Vector2.ZERO)))
-			return bool(card.get("has_lz_position", false)) and Vector2(card.get("lz_position", Vector2.ZERO)).is_equal_approx(expected_position)
-		"clear_lz":
-			return not bool(card.get("has_lz_position", false))
-		"set_dropship_approach":
-			return _sanitize_approach_angle_name(String(card.get("approach_angle", ""))) == _sanitize_approach_angle_name(String(payload.get("approach_angle", "")))
-		"set_dropship_approach_style":
-			return AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", ""))) == AIR_DEFENSE_PLAN.sanitize_style(String(payload.get("approach_style", "")))
-		"set_dropship_approach_path":
-			return AIR_DEFENSE_PLAN.sanitize_path(String(card.get("approach_path", ""))) == AIR_DEFENSE_PLAN.sanitize_path(String(payload.get("approach_path", "")))
-		"set_dropship_arrival_mode":
-			return AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(card.get("arrival_mode", ""))) == AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(payload.get("arrival_mode", "")))
-		"call_dropship":
-			return String(card.get("state", "")).strip_edges().to_lower() != "waiting"
-		"return_dropship":
-			return String(card.get("state", "")).strip_edges().to_lower().begins_with("to_")
-	return false
+	return NETWORK_COMMAND_RECEIPTS.card_satisfies_pending(card, pending)
 
 
 func _build_dropship_command_action_label(command_type: String) -> String:
-	match command_type.strip_edges().to_lower():
-		"set_lz":
-			return "LZ"
-		"set_dropship_approach":
-			return "APPROACH"
-		"set_dropship_approach_style":
-			return "ANFLUGSTIL"
-		"set_dropship_approach_path":
-			return "ANFLUGART"
-		"set_dropship_arrival_mode":
-			return "ANKUNFT"
-		"call_dropship":
-			return "DROP"
-		"return_dropship":
-			return "RETURN"
-	return "DROPSHIP"
+	return NETWORK_COMMAND_RECEIPTS.action_label(command_type)
 
 
 func _on_authoritative_dropship_command_committed(command: Dictionary) -> void:
@@ -2887,11 +2803,11 @@ func request_network_authoritative_dropship_command(command_type: String, craft_
 	if normalized_craft_id.is_empty() or normalized_fireteam_id.is_empty():
 		return false
 	if _is_network_dropship_command_pending(normalized_craft_id):
-		_network_dropship_pending_blocked_submit_count += 1
+		_network_command_receipts.note_blocked_dropship_submit()
 		_last_command_text = "%s %s | WARTE AUF HOST" % [_build_dropship_command_action_label(command_type), normalized_craft_id]
 		_update_ui()
 		return false
-	_network_dropship_feedback_by_craft.erase(normalized_craft_id)
+	_network_command_receipts.clear_dropship_feedback(normalized_craft_id)
 	var peer_id: int = multiplayer.get_unique_id()
 	var team_id: String = String(simulation_root.call("get_peer_team", peer_id)).strip_edges() if simulation_root.has_method("get_peer_team") else ""
 	if team_id.is_empty():
@@ -2904,17 +2820,9 @@ func request_network_authoritative_dropship_command(command_type: String, craft_
 		"craft_id": normalized_craft_id,
 		"source_context": "mission_dropship_ui",
 	}
-	_network_dropship_command_sequence += 1
-	command["command_id"] = "dropship:%d:%d:%s:%s" % [peer_id, _network_dropship_command_sequence, normalized_craft_id, command_type.strip_edges().to_lower()]
+	command["command_id"] = _network_command_receipts.next_dropship_command_id(peer_id, normalized_craft_id, command_type)
 	command.merge(payload, true)
-	_pending_network_dropship_commands_by_craft[normalized_craft_id] = {
-		"command_id": String(command.get("command_id", "")),
-		"command_type": String(command.get("command_type", "")),
-		"phase": "request_sent",
-		"remaining_seconds": NETWORK_DROPSHIP_PENDING_TIMEOUT_SECONDS,
-		"payload": payload.duplicate(true),
-		"compact_line": "%s %s -> HOST" % [_build_dropship_command_action_label(command_type), normalized_craft_id],
-	}
+	_network_command_receipts.begin_dropship(normalized_craft_id, String(command.get("command_id", "")), String(command.get("command_type", "")), payload, "%s %s -> HOST" % [_build_dropship_command_action_label(command_type), normalized_craft_id])
 	if multiplayer.is_server():
 		var result: Dictionary = Dictionary(simulation_root.call("submit_network_command_for_peer", command, peer_id))
 		if not bool(result.get("accepted", false)):
@@ -2935,7 +2843,7 @@ func request_network_authoritative_fireteam_intent(fireteam_id: String, command_
 	var normalized_command_type: String = command_type.strip_edges().to_lower()
 	if normalized_fireteam_id.is_empty() or not normalized_command_type in ["move", "defend", "take", "flank", "engage", "hold"]:
 		return false
-	if _pending_network_fireteam_commands.has(normalized_fireteam_id):
+	if _network_command_receipts.is_fireteam_pending(normalized_fireteam_id):
 		_last_command_text = "%s %s | WARTE AUF HOST" % [normalized_command_type.to_upper(), normalized_fireteam_id.to_upper()]
 		_update_ui()
 		return false
@@ -2943,8 +2851,7 @@ func request_network_authoritative_fireteam_intent(fireteam_id: String, command_
 	var team_id: String = String(simulation_root.call("get_peer_team", peer_id)).strip_edges() if simulation_root.has_method("get_peer_team") else ""
 	if team_id.is_empty():
 		team_id = FRIENDLY_TEAM_ID
-	_network_fireteam_command_sequence += 1
-	var command_id: String = "fireteam:%d:%d:%s:%s" % [peer_id, _network_fireteam_command_sequence, normalized_fireteam_id, normalized_command_type]
+	var command_id: String = _network_command_receipts.next_fireteam_command_id(peer_id, normalized_fireteam_id, normalized_command_type)
 	var command: Dictionary = {
 		"contract_category": "commander_intent",
 		"command_type": normalized_command_type,
@@ -2956,7 +2863,7 @@ func request_network_authoritative_fireteam_intent(fireteam_id: String, command_
 		"phase": phase_index,
 		"source_context": "mission_fireteam_go",
 	}
-	_pending_network_fireteam_commands[normalized_fireteam_id] = command.duplicate(true)
+	_network_command_receipts.begin_fireteam(normalized_fireteam_id, command)
 	if multiplayer.is_server():
 		var result: Dictionary = Dictionary(simulation_root.call("submit_network_command_for_peer", command, peer_id))
 		_apply_network_fireteam_command_result(result.merged({"source_context": "mission_fireteam_go", "command_id": command_id, "fireteam_id": normalized_fireteam_id, "command_type": normalized_command_type}, true))
@@ -2970,31 +2877,13 @@ func request_network_authoritative_fireteam_intent(fireteam_id: String, command_
 
 
 func _apply_network_fireteam_command_result(result: Dictionary) -> void:
-	var fireteam_id: String = String(result.get("fireteam_id", "")).strip_edges().to_lower()
-	var command_id: String = String(result.get("command_id", "")).strip_edges()
-	var pending: Dictionary = Dictionary(_pending_network_fireteam_commands.get(fireteam_id, {}))
-	if not pending.is_empty() and (command_id.is_empty() or String(pending.get("command_id", "")) == command_id):
-		_pending_network_fireteam_commands.erase(fireteam_id)
-	var accepted: bool = bool(result.get("accepted", false))
-	var command_type: String = String(result.get("command_type", pending.get("command_type", "move"))).strip_edges().to_lower()
-	var reason: String = String(result.get("reason", "")).strip_edges()
-	var compact_line: String = "%s %s HOST OK" % [command_type.to_upper(), fireteam_id.to_upper()] if accepted else "%s %s BLOCKIERT | %s" % [command_type.to_upper(), fireteam_id.to_upper(), _build_network_mission_interaction_reason_label(reason)]
-	_network_fireteam_command_feedback = {
-		"status": "accepted" if accepted else "blocked",
-		"accepted": accepted,
-		"fireteam_id": fireteam_id,
-		"command_type": command_type,
-		"reason": reason,
-		"compact_line": compact_line,
-		"read_only": true,
-		"ui_sets_gameplay_truth": false,
-	}
-	_last_command_text = compact_line
+	var feedback: Dictionary = _network_command_receipts.apply_fireteam_result(result)
+	_last_command_text = String(feedback.get("compact_line", ""))
 	_update_ui()
 
 
 func get_network_fireteam_command_feedback_snapshot() -> Dictionary:
-	return _network_fireteam_command_feedback.duplicate(true)
+	return _network_command_receipts.fireteam_feedback()
 
 
 func _on_authoritative_commander_intent_committed(command: Dictionary) -> void:
@@ -3310,25 +3199,7 @@ func _build_network_mission_interaction_display_token(interaction_id: String, in
 
 
 func _build_network_mission_interaction_reason_label(reason: String) -> String:
-	var normalized_reason: String = reason.strip_edges().to_lower()
-	match normalized_reason:
-		"peer_team_mismatch", "unit_team_mismatch":
-			return "FALSCHES TEAM"
-		"fireteam_not_assigned_to_peer":
-			return "FIRETEAM NICHT ZUGEWIESEN"
-		"interaction_reserved_by_other_fireteam":
-			return "ANDERES FIRETEAM AKTIV"
-		"spectator_cannot_command":
-			return "ZUSCHAUER KANN NICHT BEFEHLEN"
-		"request_on_non_authority", "host_required":
-			return "HOST ERFORDERLICH"
-		"command_not_whitelisted":
-			return "BEFEHL NICHT ERLAUBT"
-	if normalized_reason.begins_with("state_mutation_key:"):
-		return "UNGUELTIGE DATEN"
-	if normalized_reason.is_empty():
-		return "UNBEKANNT"
-	return normalized_reason.replace("_", " ").to_upper()
+	return NETWORK_COMMAND_RECEIPTS.reason_label(reason)
 
 
 func get_fire_rule_authority_feedback_snapshot() -> Dictionary:
@@ -12606,13 +12477,7 @@ func _sanitize_mission_dropship_card(card: Dictionary) -> Dictionary:
 
 
 func _sanitize_approach_angle_name(angle_name: String, fallback: String = "NW") -> String:
-	var normalized_name: String = angle_name.strip_edges().to_upper()
-	if APPROACH_ANGLES.has(normalized_name):
-		return normalized_name
-	var normalized_fallback: String = fallback.strip_edges().to_upper()
-	if APPROACH_ANGLES.has(normalized_fallback):
-		return normalized_fallback
-	return "NW"
+	return NETWORK_COMMAND_RECEIPTS.sanitize_approach_angle_name(angle_name, fallback)
 
 
 func _coerce_vector2_value(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vector2:
@@ -12966,7 +12831,7 @@ func _is_completed_empty_mission_dropship_card(card: Dictionary) -> bool:
 		return false
 	if not Array(card.get("embarked_unit_ids", [])).is_empty() or int(card.get("passenger_count", 0)) > 0:
 		return false
-	if not craft_id.is_empty() and _pending_network_dropship_commands_by_craft.has(craft_id):
+	if not craft_id.is_empty() and _network_command_receipts.is_dropship_pending(craft_id):
 		return false
 	return is_empty_departure or not _is_active_drop_sequence_for_craft(craft_id)
 
@@ -14673,7 +14538,7 @@ func can_cancel_polisa_service_transfer(source_id: String, target_id: String, pe
 ## Reverses a service transfer only while both ships and the recruit are still
 ## on the station ground. A partially committed pilot cleanup remains pending.
 func cancel_polisa_service_transfer(source_id: String, target_id: String, person_id: String, pilot_id: String) -> Dictionary:
-	var prior: Dictionary = _station_shuttle_cancel_receipts.get(target_id, {})
+	var prior: Dictionary = _station_ledger().get_receipt("cancel", target_id)
 	if not prior.is_empty():
 		return prior.duplicate(true) if prior.get("source_id") == source_id and prior.get("person_id") == person_id and prior.get("pilot_id") == pilot_id else {"ok":false,"reason":"service_cancel_conflict"}
 	var simulation: Node = get_node_or_null("../SimulationRoot")
@@ -14685,7 +14550,7 @@ func cancel_polisa_service_transfer(source_id: String, target_id: String, person
 	if String(get_parent().get_meta("location_id", "")) != "polisa" or not _is_parked_campaign_dropship(source_id) or not _is_parked_campaign_dropship(target_id) or String(target.get("origin_kind", "")) != "station_service" or not Array(target.get("unit_ids", [])).has(person_id) or not Array(target.get("unit_ids", [])).has(pilot_id) or Array(source.get("unit_ids", [])).has(person_id): return {"ok":false,"reason":"service_rollback_unavailable"}
 	var person: Node = _get_campaign_sortie_unit(person_id)
 	if not is_instance_valid(person) or bool(person.get_meta("dropship_embarked", false)) or Dictionary(simulation.call("get_hex_unit_state", person_id)).is_empty(): return {"ok":false,"reason":"service_person_not_on_ground"}
-	var pending: Dictionary = _station_shuttle_cancel_pending.get(target_id, {})
+	var pending: Dictionary = _station_ledger().get_pending("cancel", target_id)
 	if pending.is_empty():
 		var pilot: Node = _get_campaign_sortie_unit(pilot_id)
 		if not is_instance_valid(pilot) or bool(pilot.get_meta("dropship_embarked", false)) or Dictionary(simulation.call("get_hex_unit_state", pilot_id)).is_empty(): return {"ok":false,"reason":"service_pilot_not_on_ground"}
@@ -14694,7 +14559,7 @@ func cancel_polisa_service_transfer(source_id: String, target_id: String, person
 			for effect: Dictionary in effects:
 				if String(effect.get("unit_id", "")) in [person_id,pilot_id] and String(effect.get("effect_type", "")) in ["dropship_embark_unit", "dropship_deploy_unit"]: return {"ok":false,"reason":"service_boarding_pending"}
 		pending = {"source_id":source_id,"person_id":person_id,"pilot_id":pilot_id,"actor_id":person.get_instance_id()}
-		_station_shuttle_cancel_pending[target_id] = pending
+		_station_ledger().set_pending("cancel", target_id, pending)
 	elif pending.source_id != source_id or pending.person_id != person_id or pending.pilot_id != pilot_id or int(pending.actor_id) != person.get_instance_id(): return {"ok":false,"reason":"service_cancel_conflict"}
 	var removed: Dictionary = setup.call("retire_polisa_service_actors", PackedStringArray([pilot_id]))
 	if not removed.get("ok", false): return removed
@@ -14718,8 +14583,8 @@ func cancel_polisa_service_transfer(source_id: String, target_id: String, person
 	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != target_id)
 	_deployed_unit_ids[person_id] = true; _deployed_unit_ids.erase(pilot_id)
 	var result := {"ok":true,"source_id":source_id,"person_id":person_id,"pilot_id":pilot_id}
-	_station_shuttle_cancel_receipts[target_id] = result.duplicate(true)
-	_station_shuttle_cancel_pending.erase(target_id)
+	_station_ledger().put_receipt("cancel", target_id, result.duplicate(true))
+	_station_ledger().clear_pending("cancel", target_id)
 	finalize_station_craft_update()
 	return result
 
@@ -14942,7 +14807,7 @@ func _can_deploy_parked_campaign_crew(craft_id: String) -> bool:
 
 func _is_pilot_kept_aboard(craft_id: String, unit_id: String) -> bool:
 	var normalized_unit_id: String = unit_id.strip_edges()
-	if normalized_unit_id.is_empty() or not bool(_pilot_stays_aboard_by_craft.get(craft_id, PILOT_STAYS_ABOARD_DEFAULT)):
+	if normalized_unit_id.is_empty() or not _next_drop_choice.stays_aboard(craft_id):
 		return false
 	return normalized_unit_id == String(_find_mission_dropship_card_entry(craft_id).get("pilot_unit_id", "")).strip_edges()
 
@@ -14961,14 +14826,13 @@ func request_campaign_pilot_disembark_toggle(craft_id: String) -> Dictionary:
 	var normalized_craft_id: String = craft_id.strip_edges()
 	if normalized_craft_id.is_empty() or _find_mission_dropship_card_entry(normalized_craft_id).is_empty():
 		return {"ok":false,"reason":"craft_unavailable","message":"Schiff nicht gefunden"}
-	var stays_aboard: bool = not bool(_pilot_stays_aboard_by_craft.get(normalized_craft_id, PILOT_STAYS_ABOARD_DEFAULT))
-	_pilot_stays_aboard_by_craft[normalized_craft_id] = stays_aboard
+	var stays_aboard: bool = _next_drop_choice.toggle(normalized_craft_id)
 	_emit_planning_state_changed()
 	return {"ok":true,"pilot_disembarks":not stays_aboard}
 
 
 func _is_pilot_disembark_selected(craft_id: String) -> bool:
-	return not bool(_pilot_stays_aboard_by_craft.get(craft_id.strip_edges(), PILOT_STAYS_ABOARD_DEFAULT))
+	return _next_drop_choice.disembark_selected(craft_id)
 
 
 func _on_mission_dropship_pilot_disembark_pressed(craft_id: String) -> void:
@@ -15739,10 +15603,10 @@ func _should_show_mission_dropship_card_progress(card: Dictionary) -> bool:
 
 func _get_mission_dropship_card_feedback_text(card: Dictionary) -> String:
 	var craft_id: String = String(card.get("craft_id", "")).strip_edges()
-	var pending: Dictionary = Dictionary(_pending_network_dropship_commands_by_craft.get(craft_id, {}))
+	var pending: Dictionary = _network_command_receipts.get_dropship_pending(craft_id)
 	if not pending.is_empty():
 		return String(pending.get("compact_line", "WARTE AUF HOST")).strip_edges()
-	var feedback: Dictionary = Dictionary(_network_dropship_feedback_by_craft.get(craft_id, {}))
+	var feedback: Dictionary = _network_command_receipts.get_dropship_feedback(craft_id)
 	if not feedback.is_empty():
 		return String(feedback.get("compact_line", "")).strip_edges()
 	return String(card.get("card_feedback_text", "")).strip_edges()
@@ -15750,9 +15614,9 @@ func _get_mission_dropship_card_feedback_text(card: Dictionary) -> String:
 
 func _get_mission_dropship_card_feedback_tone(card: Dictionary) -> String:
 	var craft_id: String = String(card.get("craft_id", "")).strip_edges()
-	if _pending_network_dropship_commands_by_craft.has(craft_id):
+	if _network_command_receipts.is_dropship_pending(craft_id):
 		return "pending"
-	var feedback: Dictionary = Dictionary(_network_dropship_feedback_by_craft.get(craft_id, {}))
+	var feedback: Dictionary = _network_command_receipts.get_dropship_feedback(craft_id)
 	return String(feedback.get("tone", "neutral")).strip_edges().to_lower()
 
 
@@ -40651,16 +40515,17 @@ func retire_location_craft_visit(craft_id: String, unit_ids: PackedStringArray,r
 
 # Station admission reuses the existing local transport owner. No independent fleet.
 const POLISA_CRAFT = preload("res://scripts/mission/polisa_station_craft_runtime.gd")
-var _station_craft_requests: Dictionary = {}
-var _station_handoff_requests: Dictionary = {}
-var _station_shuttle_departure_receipts: Dictionary = {}
-var _station_shuttle_arrival_receipts: Dictionary = {}
-var _station_shuttle_retirement_receipts: Dictionary = {}
-var _station_shuttle_retirement_pending: Dictionary = {}
-var _station_shuttle_home_cleanup_pending: Dictionary = {}
-var _station_shuttle_home_cleanup_receipts: Dictionary = {}
-var _station_shuttle_cancel_pending: Dictionary = {}
-var _station_shuttle_cancel_receipts: Dictionary = {}
+## MCA-E3: Belege der Stationsshuttles liegen im eigenen Belegbuch (Lebenszeit = diese Controllerinstanz).
+const STATION_SERVICE_LEDGER = preload("res://scripts/mission/polisa_station_service_ledger.gd")
+var _station_service_ledger_instance: RefCounted = null
+
+func _station_ledger() -> RefCounted:
+	if _station_service_ledger_instance == null:
+		_station_service_ledger_instance = STATION_SERVICE_LEDGER.new(get_instance_id())
+	return _station_service_ledger_instance
+
+func get_station_service_ledger_debug_snapshot() -> Dictionary:
+	return _station_ledger().debug_snapshot()
 
 ## Called only at the real outbound sequence endpoint. The bound actor/hex
 ## facts are captured before the local sequence is retired.
@@ -40690,11 +40555,11 @@ func record_polisa_service_departure(sequence: Dictionary) -> Dictionary:
 		elif id.begins_with("station_shuttle_pilot_"): pilot_id = id
 	if person_id.is_empty() or pilot_id.is_empty(): return {"ok":false,"reason":"invalid_service_crew"}
 	var result := {"ok":true,"craft_id":craft_id,"person_id":person_id,"pilot_id":pilot_id,"controller_id":get_instance_id(),"actor_ids":actor_ids}
-	_station_shuttle_departure_receipts[craft_id] = result.duplicate(true)
+	_station_ledger().put_receipt("departure", craft_id, result.duplicate(true))
 	return result
 
 func verify_polisa_service_departure(person_id: String, craft_id: String, receipt: Dictionary) -> bool:
-	var stored: Dictionary = _station_shuttle_departure_receipts.get(craft_id, {})
+	var stored: Dictionary = _station_ledger().get_receipt("departure", craft_id)
 	if stored.is_empty() or stored != receipt or String(stored.get("person_id", "")) != person_id or int(stored.get("controller_id", 0)) != get_instance_id(): return false
 	for id in stored.actor_ids:
 		var actor: Node = _get_campaign_sortie_unit(String(id))
@@ -40702,25 +40567,25 @@ func verify_polisa_service_departure(person_id: String, craft_id: String, receip
 	return true
 
 func get_polisa_service_departure(craft_id: String) -> Dictionary:
-	return Dictionary(_station_shuttle_departure_receipts.get(craft_id, {})).duplicate(true)
+	return Dictionary(_station_ledger().get_receipt("departure", craft_id)).duplicate(true)
 
 func record_polisa_service_landing(sequence: Dictionary) -> Dictionary:
 	var craft_id := String(sequence.get("craft_id", ""))
 	if not bool(sequence.get("service_reentry", false)) or String(sequence.get("phase", "")) != DROP_SEQUENCE_LANDED: return {"ok":false,"reason":"service_touchdown_pending"}
-	var previous: Dictionary = _station_shuttle_departure_receipts.get(craft_id, {})
+	var previous: Dictionary = _station_ledger().get_receipt("departure", craft_id)
 	var person_id := String(previous.get("person_id", ""))
 	if person_id.is_empty() or not verify_polisa_service_departure(person_id, craft_id, previous): return {"ok":false,"reason":"service_crew_binding_changed"}
 	var position: Variant = sequence.get("position")
 	var lz: Variant = sequence.get("lz_position")
 	if not position is Vector2 or not lz is Vector2 or not position.is_finite() or not lz.is_finite() or position.distance_to(lz) > 2.0: return {"ok":false,"reason":"service_touchdown_pending"}
 	var receipt := {"ok":true,"kind":"landing_polisa","craft_id":craft_id,"person_id":person_id,"controller_id":get_instance_id(),"actor_ids":Dictionary(previous.actor_ids).duplicate(true)}
-	_station_shuttle_arrival_receipts[craft_id] = {"landing_polisa":receipt.duplicate(true)}
+	_station_ledger().put_receipt("arrival", craft_id, {"landing_polisa":receipt.duplicate(true)})
 	return receipt
 
 func record_polisa_service_disembark(sequence: Dictionary) -> Dictionary:
 	var craft_id := String(sequence.get("craft_id", ""))
 	if not bool(sequence.get("service_reentry", false)) or String(sequence.get("phase", "")) != DROP_SEQUENCE_COMPLETE: return {"ok":false,"reason":"service_disembark_pending"}
-	var existing: Dictionary = _station_shuttle_arrival_receipts.get(craft_id, {})
+	var existing: Dictionary = _station_ledger().get_receipt("arrival", craft_id)
 	var landing: Dictionary = existing.get("landing_polisa", {})
 	if landing.is_empty(): return {"ok":false,"reason":"service_landing_missing"}
 	var simulation: Node = get_node_or_null("../SimulationRoot")
@@ -40730,11 +40595,11 @@ func record_polisa_service_disembark(sequence: Dictionary) -> Dictionary:
 		if not is_instance_valid(actor) or actor.get_instance_id() != int(landing.actor_ids[id]) or bool(actor.get_meta("dropship_embarked", false)) or Dictionary(simulation.call("get_hex_unit_state", id)).is_empty() or not _deployed_unit_ids.has(id): return {"ok":false,"reason":"service_disembark_pending"}
 	var receipt := {"ok":true,"kind":"disembark_polisa","craft_id":craft_id,"person_id":landing.person_id,"controller_id":get_instance_id(),"actor_ids":Dictionary(landing.actor_ids).duplicate(true)}
 	existing["disembark_polisa"] = receipt.duplicate(true)
-	_station_shuttle_arrival_receipts[craft_id] = existing
+	_station_ledger().put_receipt("arrival", craft_id, existing)
 	return receipt
 
 func get_polisa_service_arrival(craft_id: String, kind: String) -> Dictionary:
-	return Dictionary(Dictionary(_station_shuttle_arrival_receipts.get(craft_id, {})).get(kind, {})).duplicate(true)
+	return _station_ledger().get_arrival(craft_id, kind)
 
 func verify_polisa_service_arrival(kind: String, person_id: String, craft_id: String, receipt: Dictionary) -> bool:
 	if kind not in ["landing_polisa", "disembark_polisa"]: return false
@@ -40748,13 +40613,13 @@ func verify_polisa_service_arrival(kind: String, person_id: String, craft_id: St
 ## Remove only the foreign craft/visit after verified station disembark. The
 ## recruit remains a real local actor, projected as a station resident.
 func retire_polisa_service_ship(craft_id: String, person_id: String, disembark_receipt: Dictionary) -> Dictionary:
-	var previous: Dictionary = _station_shuttle_retirement_receipts.get(craft_id, {})
+	var previous: Dictionary = _station_ledger().get_receipt("retirement", craft_id)
 	if not previous.is_empty():
 		return previous.duplicate(true) if verify_polisa_service_retirement(person_id, craft_id, previous) else {"ok":false,"reason":"service_retirement_stale"}
 	var simulation: Node = get_node_or_null("../SimulationRoot")
 	var setup: Node = get_node_or_null("../MissionSetup")
 	if simulation == null or not simulation.has_method("get_hex_unit_state") or setup == null or not setup.has_method("retire_polisa_service_actors"): return {"ok":false,"reason":"service_ground_unavailable"}
-	var pending: Dictionary = _station_shuttle_retirement_pending.get(craft_id, {})
+	var pending: Dictionary = _station_ledger().get_pending("retirement", craft_id)
 	if pending.is_empty():
 		if not verify_polisa_service_arrival("disembark_polisa", person_id, craft_id, disembark_receipt): return {"ok":false,"reason":"service_disembark_unverified"}
 		var pilot_id := ""
@@ -40764,7 +40629,7 @@ func retire_polisa_service_ship(craft_id: String, person_id: String, disembark_r
 			if String(id).begins_with("station_shuttle_pilot_"): pilot_id = String(id)
 		if pilot_id.is_empty(): return {"ok":false,"reason":"service_pilot_missing"}
 		pending = {"person_id":person_id,"pilot_id":pilot_id,"person_actor_id":int(disembark_receipt.actor_ids.get(person_id, 0)),"disembark_receipt":disembark_receipt.duplicate(true)}
-		_station_shuttle_retirement_pending[craft_id] = pending
+		_station_ledger().set_pending("retirement", craft_id, pending)
 	elif pending.person_id != person_id or pending.disembark_receipt != disembark_receipt:
 		return {"ok":false,"reason":"service_retirement_conflict"}
 	var person: Node = _get_campaign_sortie_unit(person_id)
@@ -40789,13 +40654,13 @@ func retire_polisa_service_ship(craft_id: String, person_id: String, disembark_r
 		_mission_drop_state = "ready"
 		_has_lz_position = false
 	var receipt := {"ok":true,"kind":"shuttle_retired_polisa","craft_id":craft_id,"person_id":person_id,"controller_id":get_instance_id(),"actor_ids":{person_id:int(pending.person_actor_id)}}
-	_station_shuttle_retirement_receipts[craft_id] = receipt.duplicate(true)
-	_station_shuttle_retirement_pending.erase(craft_id)
+	_station_ledger().put_receipt("retirement", craft_id, receipt.duplicate(true))
+	_station_ledger().clear_pending("retirement", craft_id)
 	finalize_station_craft_update()
 	return receipt
 
 func verify_polisa_service_retirement(person_id: String, craft_id: String, receipt: Dictionary) -> bool:
-	var saved: Dictionary = _station_shuttle_retirement_receipts.get(craft_id, {})
+	var saved: Dictionary = _station_ledger().get_receipt("retirement", craft_id)
 	if saved.is_empty() or saved != receipt or String(saved.get("person_id", "")) != person_id or int(saved.get("controller_id", 0)) != get_instance_id(): return false
 	if not Dictionary(get_parent().get_meta("singleplayer_station_personnel", {})).has(person_id) or Dictionary(get_parent().get_meta("singleplayer_visit_identities", {})).has(craft_id) or _parallel_drop_sequences_by_craft.has(craft_id): return false
 	for id in saved.actor_ids:
@@ -40806,7 +40671,7 @@ func verify_polisa_service_retirement(person_id: String, craft_id: String, recei
 ## On successful home arrival, remove both old station actors through the real
 ## selection/hex/registry owner before allowing a checkpoint or another trip.
 func retire_polisa_service_after_home(craft_id: String, person_id: String, owner: RefCounted, base: Node) -> Dictionary:
-	var previous: Dictionary = _station_shuttle_home_cleanup_receipts.get(craft_id, {})
+	var previous: Dictionary = _station_ledger().get_receipt("home_cleanup", craft_id)
 	if not previous.is_empty(): return previous.duplicate(true) if verify_polisa_service_home_cleanup(person_id, craft_id, previous) else {"ok":false,"reason":"service_cleanup_stale"}
 	if owner == null or not owner.has_method("get_snapshot") or not is_instance_valid(base) or not base.has_method("get_shuttle_person_status"): return {"ok":false,"reason":"service_home_owner_unavailable"}
 	var state: Dictionary = owner.call("get_snapshot")
@@ -40815,13 +40680,13 @@ func retire_polisa_service_after_home(craft_id: String, person_id: String, owner
 	var setup: Node = get_node_or_null("../MissionSetup")
 	var simulation: Node = get_node_or_null("../SimulationRoot")
 	if setup == null or simulation == null or not setup.has_method("retire_polisa_service_actors") or not simulation.has_method("get_hex_unit_state"): return {"ok":false,"reason":"service_cleanup_unavailable"}
-	var pending: Dictionary = _station_shuttle_home_cleanup_pending.get(craft_id, {})
+	var pending: Dictionary = _station_ledger().get_pending("home_cleanup", craft_id)
 	if pending.is_empty():
 		var departure: Dictionary = get_polisa_service_departure(craft_id)
 		if not verify_polisa_service_departure(person_id, craft_id, departure): return {"ok":false,"reason":"service_departure_unverified"}
 		pending = {"person_id":person_id,"pilot_id":String(departure.get("pilot_id", ""))}
 		if String(pending.pilot_id).is_empty(): return {"ok":false,"reason":"service_pilot_missing"}
-		_station_shuttle_home_cleanup_pending[craft_id] = pending
+		_station_ledger().set_pending("home_cleanup", craft_id, pending)
 	elif pending.person_id != person_id: return {"ok":false,"reason":"service_cleanup_conflict"}
 	var ids := PackedStringArray([person_id, String(pending.pilot_id)])
 	var removed: Dictionary = setup.call("retire_polisa_service_actors", ids)
@@ -40840,13 +40705,13 @@ func retire_polisa_service_after_home(craft_id: String, person_id: String, owner
 	if _mission_drop_craft_id == craft_id:
 		_mission_drop_craft_id = ""; _mission_drop_state = "ready"; _has_lz_position = false
 	var result := {"ok":true,"kind":"service_home_cleanup","craft_id":craft_id,"person_id":person_id,"pilot_id":String(pending.pilot_id),"controller_id":get_instance_id()}
-	_station_shuttle_home_cleanup_receipts[craft_id] = result.duplicate(true)
-	_station_shuttle_home_cleanup_pending.erase(craft_id)
+	_station_ledger().put_receipt("home_cleanup", craft_id, result.duplicate(true))
+	_station_ledger().clear_pending("home_cleanup", craft_id)
 	finalize_station_craft_update()
 	return result
 
 func verify_polisa_service_home_cleanup(person_id: String, craft_id: String, receipt: Dictionary) -> bool:
-	var saved: Dictionary = _station_shuttle_home_cleanup_receipts.get(craft_id, {})
+	var saved: Dictionary = _station_ledger().get_receipt("home_cleanup", craft_id)
 	if saved.is_empty() or saved != receipt or saved.get("person_id") != person_id or int(saved.get("controller_id", 0)) != get_instance_id(): return false
 	if Dictionary(get_parent().get_meta("singleplayer_visit_identities", {})).has(craft_id) or _parallel_drop_sequences_by_craft.has(craft_id): return false
 	return not is_instance_valid(_get_campaign_sortie_unit(person_id)) and not is_instance_valid(_get_campaign_sortie_unit(String(saved.pilot_id)))
@@ -40941,10 +40806,9 @@ func preview_station_craft_admission(craft: Dictionary, requested_pad_id: String
 func admit_station_craft(craft: Dictionary, pad_id: String, request_id: String) -> Dictionary:
 	if request_id.is_empty(): return {"ok":false,"reason":"request_id_required"}
 	var signature := JSON.stringify({"craft":craft,"pad_id":pad_id}, "", true)
-	if _station_craft_requests.has(request_id):
-		var previous: Dictionary = _station_craft_requests[request_id]
-		if String(previous.signature) != signature: return {"ok":false,"reason":"request_id_conflict"}
-		var replay: Dictionary = previous.result.duplicate(true); replay["replayed"] = true; return replay
+	var prior_request: Dictionary = _station_ledger().lookup_request("craft", request_id, signature)
+	if prior_request.state == "conflict": return {"ok":false,"reason":"request_id_conflict"}
+	if prior_request.state == "replay": return prior_request.result
 	var admission := preview_station_craft_admission(craft, pad_id)
 	if not bool(admission.get("ok", false)): return admission
 	# Everything above is read-only. No signals/await until Flow/Travel/Supply publish.
@@ -40957,7 +40821,7 @@ func admit_station_craft(craft: Dictionary, pad_id: String, request_id: String) 
 		"station_pad_id":pad_id,"crew_capacity":int(craft.crew_capacity),"pilot_unit_id":"","payload_source":"homebase_direct"},true)
 	_update_mission_dropship_card_fields(id, fields)
 	var result := {"ok":true,"craft_id":id,"pad_id":pad_id,"position":admission.position}
-	_station_craft_requests[request_id] = {"signature":signature,"result":result.duplicate(true)}
+	_station_ledger().store_request("craft", request_id, signature, result)
 	return result
 
 func finalize_station_craft_update() -> void:
@@ -41026,10 +40890,9 @@ func preview_station_crew_handoff(source: String, target: String, unit_ids: Pack
 func commit_station_crew_handoff(source: String, target: String, unit_ids: PackedStringArray, pilot_id: String, trusted_membership: Dictionary, request_id: String) -> Dictionary:
 	if request_id.is_empty(): return {"ok":false,"reason":"request_id_required"}
 	var signature := JSON.stringify({"source":source,"target":target,"unit_ids":Array(unit_ids),"pilot_id":pilot_id}, "", true)
-	if _station_handoff_requests.has(request_id):
-		var previous: Dictionary = _station_handoff_requests[request_id]
-		if String(previous.signature) != signature: return {"ok":false,"reason":"request_id_conflict"}
-		var replay: Dictionary = previous.result.duplicate(true); replay["replayed"] = true; return replay
+	var prior_request: Dictionary = _station_ledger().lookup_request("handoff", request_id, signature)
+	if prior_request.state == "conflict": return {"ok":false,"reason":"request_id_conflict"}
+	if prior_request.state == "replay": return prior_request.result
 	var result := preview_station_crew_handoff(source,target,unit_ids,pilot_id,trusted_membership)
 	if not bool(result.get("ok",false)): return result
 	# Local membership only. Flow commits visits/global pilot mapping before finalize.
@@ -41054,7 +40917,7 @@ func commit_station_crew_handoff(source: String, target: String, unit_ids: Packe
 			_mission_drop_pilot_display_name = String(pilot.call("get_display_name")) if pilot != null else ""
 			_mission_drop_pilot_portrait_path = String(pilot.call("get_portrait_path")) if pilot != null else ""
 			_mission_drop_pilot_text = "Pilot: " + _mission_drop_pilot_display_name if pilot != null else "Pilot fehlt"
-	_station_handoff_requests[request_id] = {"signature":signature,"result":result.duplicate(true)}
+	_station_ledger().store_request("handoff", request_id, signature, result)
 	return result
 
 

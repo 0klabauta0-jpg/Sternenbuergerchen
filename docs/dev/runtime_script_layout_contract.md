@@ -46,3 +46,13 @@ Missionswahrheit, keine zusätzliche Queue und kein SceneTree-Scan.
 Die vorhandenen echten ENet-/Stations-/Paralleltrupp-/Türprüfungen sichern die
 kompatible Schnittstelle. Ein Dateiumzug des gesamten Drivers gehört nicht zu
 dieser klar abgegrenzten Extraction.
+
+## Missionscontroller-Aufteilung · Runde 1 (01.12.2026)
+
+Drei Zustandsgruppen haben den produktiven Missionscontroller (`scripts/tests/mission_tactical_sandbox_controller.gd`, Szeneneinstieg bleibt) verlassen. Jeder Owner ist ein `RefCounted` unter `scripts/mission/`, wird vom Controller einmal je Instanz erzeugt und kennt weder Controller noch Nodes:
+
+- `MissionNetworkCommandReceipts` (`mission_network_command_receipts.gd`): ausstehende Client-Befehle für Missionsschiffe und Trupps, Hostquittung, kurzlebige Rückmeldung, command_id-Zähler. Bestätigter Zustand bleibt beim Host.
+- `TransportNextDropChoice` (`transport_next_drop_choice.gd`): Wahl je Schiff, ob der Pilot bei der nächsten Absetzung an Bord bleibt. Getrennt von der aktuellen Besatzung; der Transport-Checkpoint liest und schreibt sie weiter unter dem Feldnamen `_pilot_stays_aboard_by_craft`.
+- `PolisaStationServiceLedger` (`polisa_station_service_ledger.gd`): Idempotenz- und Dienstbelege der Polisa-Stationsshuttles, gebunden an die Instanz-ID des Controllers.
+
+Kompatibilitäts-Properties am Controller halten keinen eigenen Speicher. Weitere Gruppen und ihre Reihenfolge stehen in der Matrix von `docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md`.

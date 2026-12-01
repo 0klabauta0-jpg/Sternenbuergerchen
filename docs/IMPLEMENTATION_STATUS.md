@@ -1,5 +1,13 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Missionscontroller-Aufteilung Runde 1 (E1–E3)
+Task: `docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md` (Matrix, Nachweis), Branch `task/missionscontroller-aufteilung-20261130`, Basis main `3513a922b`.
+- E1: Client-Netzquittungen (ausstehende Flug-/Truppbefehle, Rückmeldung, Zähler) besitzt `scripts/mission/mission_network_command_receipts.gd`; Controller sendet und verteilt nur.
+- E2: Pilotenwahl für die nächste Absetzung besitzt `scripts/mission/transport_next_drop_choice.gd`; Checkpointfeld unverändert.
+- E3: Stationsshuttle-Belege besitzt `scripts/mission/polisa_station_service_ledger.gd`.
+- Nachweis vorher/nachher identisch (u. a. zwei ENet-Peers 39/0, Datei-Continue 66/0, Polisa-Shuttle 30/0); neue Verifier `mca_*`. Gesamtaufteilung offen (G4–G11).
+
+
 ## 2026-11-30 - Reviewfixes zum Main cbc63dc49
 Sammel-Task und Bericht: `docs/tasks/REVIEWFIXES_2026_11_30.md` (Auftrag `REVIEWFIXES_AUFTRAG_2026_11_30.md`), Branch `task/reviewfixes-20261130` mit je einem Paketzweig `task/rf-*-20261130`.
 - N1: Installierte Produktkarten werden im Multiplayer über `MultiplayerMapManifest.verify_identity` (Deckel 64 MiB) erkannt; `verify_manifest` bleibt die 4-MiB-Transferprüfung; neuer Zustand `too_large_for_transfer`. Satellit, Handel und Windbruch starten im MP (ENet bis READY belegt).
