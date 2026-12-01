@@ -9183,10 +9183,12 @@ func _operations_unit_entry(unit_data: Dictionary) -> Dictionary:
 	var base_runtime: Node = get_base_personnel_runtime()
 	var physically_busy: bool = false
 	var physical_status: String = ""
+	var physical_walking_to_ship: bool = false  # D1: Einsteigebefehl laeuft (geht zum Schiff), nur gelesen
 	if base_runtime != null:
 		for person: Dictionary in base_runtime.call("get_snapshot").get("units", []):
 			if String(person.unit_id) == id:
 				physical_status = String(person.status)
+				physical_walking_to_ship = _operations_walking_to_ship(person)
 				physically_busy = physical_status in ["aboard", "away", "boarding"]
 	var busy: bool = in_transit or not payload_craft.is_empty() or physically_busy or (not pilot_craft.is_empty() and (base_runtime == null or _operations_craft_busy(pilot_craft)))
 	var outside_campaign: bool = false
@@ -9201,9 +9203,9 @@ func _operations_unit_entry(unit_data: Dictionary) -> Dictionary:
 	if in_transit:
 		status = "Unterwegs"
 	elif not payload_craft.is_empty():
-		status = ("An Bord" if physical_status == "aboard" else ("Steigt ein" if physical_status in ["moving", "boarding"] else "Nicht an Bord")) if base_runtime != null else ("An Bord" if _are_homebase_payload_fireteams_boarded(PackedStringArray([fireteam_id])) else "Steigt ein")
+		status = ("An Bord" if physical_status == "aboard" else ("Im Flug" if physical_status == "away" else ("Geht zum Schiff" if physical_walking_to_ship or physical_status == "boarding" else "Nicht an Bord"))) if base_runtime != null else ("An Bord" if _are_homebase_payload_fireteams_boarded(PackedStringArray([fireteam_id])) else "Geht zum Schiff")
 	elif not pilot_craft.is_empty():
-		status = "An Bord · Pilot" if base_runtime != null and bool(base_runtime.call("is_pilot_aboard", pilot_craft)) else "Nicht an Bord · Pilot"
+		status = "An Bord · Pilot" if base_runtime != null and bool(base_runtime.call("is_pilot_aboard", pilot_craft)) else ("Geht zum Schiff · Pilot" if physical_walking_to_ship else "Nicht an Bord · Pilot")
 	elif not fireteam_id.is_empty():
 		status = "Im Trupp · %s" % _get_fireteam_label(fireteam_id)
 	var focused_members: PackedStringArray = _get_member_unit_ids_for_fireteam(_focused_fireteam_id)
@@ -9239,6 +9241,28 @@ func get_base_personnel_runtime() -> Node:
 	return _base_personnel_runtime.get_ref() if _base_personnel_runtime != null else null
 
 
+## D2: Abheben sichtbar. Reichen die Darstellung der 3D-Basis (Knoten "ExplorableBase") durch; Regeln bleiben beim Aufrufer.
+## arm vor dem Abflugbefehl, start danach (Dauer in Sekunden, 0 = nichts zu zeigen), cancel bei Ablehnung.
+func _liftoff_base() -> Node:
+	return find_child("ExplorableBase", true, false)
+
+
+func arm_liftoff(craft_id: String) -> bool:
+	var base: Node = _liftoff_base()
+	return base != null and base.has_method("arm_liftoff") and bool(base.call("arm_liftoff", craft_id))
+
+
+func start_liftoff(craft_id: String) -> float:
+	var base: Node = _liftoff_base()
+	return float(base.call("start_liftoff", craft_id)) if base != null and base.has_method("start_liftoff") else 0.0
+
+
+func cancel_liftoff() -> void:
+	var base: Node = _liftoff_base()
+	if base != null and base.has_method("cancel_liftoff"):
+		base.call("cancel_liftoff")
+
+
 func _operations_payload_names(unit_ids: PackedStringArray) -> Array:
 	var names: Array = []
 	for unit_id in unit_ids:
@@ -9248,6 +9272,30 @@ func _operations_payload_names(unit_ids: PackedStringArray) -> Array:
 
 ## Je Passagier: wirklich an Bord? Mit Basis-Laufzeit zaehlt der koerperliche Zustand `aboard` (Personen laufen erst zum Schiff);
 ## ohne Laufzeit gilt der Trupp-Stand des Boardings.
+## D1: Laeuft diese Person gerade zum Schiff (Einsteigebefehl Besatzung/Pilot)? Nur aus dem Zustand der Basispersonen gelesen.
+func _operations_walking_to_ship(person: Dictionary) -> bool:
+	return String(person.get("status", "")) == "moving" and String(Dictionary(person.get("action", {})).get("type", "")) in ["crew_board", "pilot_board"]
+
+
+## D1: Einsteigezustand je Person aus dem Zustand der Basispersonen: "aboard" / "walking" (geht zum Schiff) / "arrived" (am Schiff,
+## wartet auf die Gruppe) / "" (noch nichts). Ohne Laufzeit leer.
+func _operations_boarding_states(runtime: Node) -> Dictionary:
+	var states: Dictionary = {}
+	if runtime == null:
+		return states
+	for person: Dictionary in runtime.call("get_snapshot").get("units", []):
+		var status: String = String(person.get("status", ""))
+		states[String(person.get("unit_id", ""))] = "aboard" if status in ["aboard", "away"] else ("arrived" if status == "boarding" else ("walking" if _operations_walking_to_ship(person) else ""))
+	return states
+
+
+func _operations_payload_boarding(unit_ids: PackedStringArray, states: Dictionary) -> Array:
+	var result: Array = []
+	for unit_id in unit_ids:
+		result.append(String(states.get(String(unit_id), "")))
+	return result
+
+
 func _operations_payload_aboard(unit_ids: PackedStringArray, team_boarded: bool, aboard_unit_ids: Dictionary) -> Array:
 	var result: Array = []
 	var with_runtime: bool = get_base_personnel_runtime() != null
@@ -9288,8 +9336,10 @@ func get_operations_snapshot(include_runtime: bool = true) -> Dictionary:
 	var snapshot_runtime: Node = get_base_personnel_runtime()
 	if snapshot_runtime != null:
 		for person: Dictionary in snapshot_runtime.call("get_snapshot").get("units", []):
-			if String(person.get("status", "")) == "aboard":
+			# "away" = mit dem Schiff unterwegs (die Person ist also an Bord, nur nicht mehr in der Basis).
+			if String(person.get("status", "")) in ["aboard", "away"]:
 				aboard_unit_ids[String(person.get("unit_id", ""))] = true
+	var boarding_states: Dictionary = _operations_boarding_states(snapshot_runtime)
 	for craft_variant in _aircraft_manager.get_aircraft_definitions():
 		var definition: Dictionary = Dictionary(craft_variant)
 		var id: String = String(definition.get("craft_id", ""))
@@ -9344,6 +9394,7 @@ func get_operations_snapshot(include_runtime: bool = true) -> Dictionary:
 			"crew_capacity": seat_capacity, "model_id": seat_model_id, "payload_names": _operations_payload_names(payload_ids),
 			# Kennung und Anwesenheit je Passagier (gleiche Reihenfolge wie payload_names): fuer Ziehen vom Platz und Wartezustand.
 			"payload_unit_ids": Array(payload_ids), "payload_aboard": _operations_payload_aboard(payload_ids, boarded, aboard_unit_ids),
+			"payload_boarding": _operations_payload_boarding(payload_ids, boarding_states), "pilot_boarding": String(boarding_states.get(pilot_id, "")) if not pilot_id.is_empty() else "",
 			"gunner_id": _gunner_id_for_craft(id, payload_ids),
 			"can_board": not busy and bool(gate.get("can_stage", false)) and not Array(focused_team.get("members", [])).is_empty() and (not bool(focused_team.get("busy", false)) or (payload_teams.has(_focused_fireteam_id) and not pilot_present)),
 			"can_unboard": not busy and payload_teams.has(_focused_fireteam_id)}
