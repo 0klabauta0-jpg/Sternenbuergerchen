@@ -125,8 +125,9 @@ func show_at(target_rect: Rect2, text: String) -> void:
 func show_card(text: String) -> void:
 	_ensure_label()
 	var view: Vector2 = _view_size()
-	if _has_last and _card_only and text == _text and view == _last_view and _card_key == _last_card_key:
+	if _has_last and _card_only and text == _text and view == _last_view and _card_key == _last_card_key and avoid_rects == _last_avoid:
 		return
+	_last_avoid = avoid_rects.duplicate()
 	_showing = false
 	_unfit = false
 	_card_only = true
@@ -322,7 +323,7 @@ func _relayout() -> void:
 	_layout_count += 1
 	var view: Vector2 = _view_size()
 	if _card_only:
-		_layout = card_layout(view, content)
+		_layout = card_layout(view, content, avoid_rects)
 	else:
 		_layout = compute_layout(_target, view, content, avoid_rects, preferred_sides)
 		if not bool(_layout["fits"]):
@@ -393,11 +394,14 @@ func _draw() -> void:
 
 
 ## Karte ohne Pfeil: oben mittig (unter Kopfzeile), im Fenster gehalten.
-static func card_layout(view: Vector2, content: Vector2) -> Dictionary:
+static func card_layout(view: Vector2, content: Vector2, avoid: Array[Rect2] = []) -> Dictionary:
 	var box_size: Vector2 = content + Vector2(BOX_PAD_X * 2.0, BOX_PAD_Y * 2.0)
 	var x: float = clampf((view.x - box_size.x) * 0.5, EDGE_MARGIN, maxf(EDGE_MARGIN, view.x - EDGE_MARGIN - box_size.x))
 	var y: float = clampf(CARD_TOP, EDGE_MARGIN, maxf(EDGE_MARGIN, view.y - EDGE_MARGIN - box_size.y))
-	var box := Rect2(Vector2(x, y), box_size)
+	var pos := Vector2(x, y)
+	if _box_blocked(Rect2(pos, box_size), avoid):
+		pos = _free_box_pos(pos, box_size, view, avoid, Rect2(), Rect2())
+	var box := Rect2(pos, box_size)
 	return {"side": "card", "dir": Vector2.ZERO, "tip": Vector2.ZERO, "tail": Vector2.ZERO, "poly": PackedVector2Array(), "bounds": Rect2(), "box": box, "has_box": content != Vector2.ZERO, "rect": box, "fits": true}
 
 
@@ -412,6 +416,30 @@ static func compute_layout(target: Rect2, view: Vector2, text_size: Vector2, avo
 		return with_box
 	# Zu wenig Platz fuer Kasten und Pfeil: Pfeil ohne Kasten.
 	return _layout_for(target, view, Vector2.ZERO, avoid, sides)
+
+
+static func _box_blocked(rect: Rect2, avoid: Array[Rect2]) -> bool:
+	for other: Rect2 in avoid:
+		if rect.intersects(other):
+			return true
+	return false
+
+
+## Block C Runde 2: Karte in freie Flaeche legen (kein Knopf darunter). Sucht von `start` aus in wachsenden Ringen (12-px-Schritte)
+## die naechste Lage im Fenster, die keinen `avoid`-Rechteck, nicht das Ziel und nicht den Pfeil beruehrt. Nichts frei: `start`.
+static func _free_box_pos(start: Vector2, box_size: Vector2, view: Vector2, avoid: Array[Rect2], target: Rect2, arrow: Rect2) -> Vector2:
+	var low := Vector2(EDGE_MARGIN, EDGE_MARGIN)
+	var high: Vector2 = (view - Vector2(EDGE_MARGIN, EDGE_MARGIN) - box_size).max(low)
+	for ring in range(1, 90):
+		var d: float = float(ring) * 12.0
+		for offset: Vector2 in [Vector2(0.0, -d), Vector2(-d, 0.0), Vector2(d, 0.0), Vector2(0.0, d), Vector2(-d, -d), Vector2(d, -d), Vector2(-d, d), Vector2(d, d)]:
+			var pos: Vector2 = (start + offset).clamp(low, high)
+			var rect := Rect2(pos, box_size)
+			if (target.has_area() and rect.intersects(target)) or (arrow.has_area() and rect.intersects(arrow)):
+				continue
+			if not _box_blocked(rect, avoid):
+				return pos
+	return start
 
 
 ## Kasten senkrecht verschieben (abwechselnd nach unten und oben), bis er keinen der `avoid`-Rechtecke mehr beruehrt.
@@ -515,9 +543,19 @@ static func _layout_for(target: Rect2, view: Vector2, box_size: Vector2, avoid: 
 		high = Vector2(maxf(high.x, point.x), maxf(high.y, point.y))
 	var bounds: Rect2 = Rect2(low, high - low)
 	var has_box: bool = box_size != Vector2.ZERO
+	var moved := false
+	if has_box and _box_blocked(Rect2(box_pos, box_size), avoid):
+		# Runde 2: die Karte darf nie Knoepfe verdecken; sie rutscht in freie Flaeche, nur der Pfeil zeigt aufs Ziel.
+		var free_pos: Vector2 = _free_box_pos(box_pos, box_size, view, avoid, target, bounds)
+		moved = free_pos != box_pos
+		box_pos = free_pos
 	var box: Rect2 = Rect2(box_pos, box_size) if has_box else Rect2()
 	var full: Rect2 = bounds.merge(box) if has_box else bounds
 	var view_rect: Rect2 = Rect2(Vector2(EDGE_MARGIN, EDGE_MARGIN), view - Vector2(EDGE_MARGIN * 2.0, EDGE_MARGIN * 2.0))
+	if moved:
+		# Karte liegt abseits: Pfeil und Karte einzeln pruefen (die Huelle beider koennte das Ziel einschliessen).
+		return {"side": best_side, "dir": direction, "tip": tip, "tail": tail, "poly": poly, "bounds": bounds, "box": box, "has_box": has_box, "rect": full, "moved": true,
+			"fits": view_rect.encloses(bounds) and view_rect.encloses(box) and not bounds.intersects(target) and not box.intersects(target)}
 	return {
 		"side": best_side,
 		"dir": direction,

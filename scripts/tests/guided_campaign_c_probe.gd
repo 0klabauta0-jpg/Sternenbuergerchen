@@ -17,6 +17,7 @@ var _card_only: Dictionary = {}
 var _fallbacks: Array[String] = []
 var _pressed: Array[String] = []
 var _max_visible := 0
+var _covered: Dictionary = {}
 var _observations := 0
 
 
@@ -31,10 +32,41 @@ func _visible_hint_count() -> int:
 	for node: Node in root.find_children("*", "Control", true, false):
 		if node.get_script() == ARROW_SCRIPT and bool(node.call("has_content")):
 			count += 1
+	# Runde 2: auch die Kampagnenkarten zaehlen. Auftragskarte der Basis und Eckwinkel an der Leiste gehoeren zusammen (eine Fuehrung);
+	# die alte Kampagnenkarte ausserhalb der Basis (CampaignGuidance mit Text) zaehlt extra.
 	var highlight: Rect2 = _tut.call("get_hint_highlight_rect") if _tut != null else Rect2()
-	if highlight.has_area():
+	var step_card: Control = _flow.find_child("Auftragskarte", true, false) as Control
+	if highlight.has_area() or (step_card != null and step_card.is_visible_in_tree()):
 		count += 1
+	var strip: Control = _tut.get_node_or_null("CampaignGuidance") as Control if _tut != null else null
+	var strip_text: Control = _tut.get("_guidance") as Control if _tut != null else null
+	if strip != null and strip.is_visible_in_tree() and strip_text != null and strip_text.is_visible_in_tree():
+		count += 1
+	if count > 1:
+		print("GUIDED_C_ZWEI_KARTEN pfeil/karte=%s auftragskarte=%s eckwinkel=%s alte_karte=%s" % [str(_arrow.call("has_content")), str(step_card != null and step_card.is_visible_in_tree()), str(highlight.has_area()), str(strip != null and strip.is_visible_in_tree())])
 	return count
+
+
+## Runde 2: Die Hinweiskarte darf kein sichtbares, klickbares Control verdecken (ausser dem eigenen Ziel und ihren eigenen Knoepfen).
+func _card_covers_buttons() -> Array:
+	var covered: Array = []
+	var card: Rect2 = _arrow.call("get_card_rect")
+	if not card.has_area():
+		return covered
+	var target: Control = _arrows.call("get_active_target")
+	for node: Node in root.find_children("*", "BaseButton", true, false):
+		var button: BaseButton = node
+		if button.disabled or not button.is_visible_in_tree() or button == target or _arrow.is_ancestor_of(button):
+			continue
+		var rect: Rect2 = button.get_global_rect()
+		var parent: Node = button.get_parent()
+		while parent != null and rect.has_area():
+			if parent is Control and (parent as Control).clip_contents:
+				rect = rect.intersection((parent as Control).get_global_rect())
+			parent = parent.get_parent()
+		if rect.has_area() and rect.intersects(card):
+			covered.append(String(button.name))
+	return covered
 
 
 func _observe(label: String) -> void:
@@ -46,6 +78,13 @@ func _observe(label: String) -> void:
 	var id: String = _active()
 	if id.is_empty():
 		return
+	if not _seen.has(id) or _observations % 10 == 0:
+		var covered: Array = _card_covers_buttons()
+		if not covered.is_empty():
+			var key: String = id + ":" + ",".join(PackedStringArray(covered))
+			if not _covered.has(key):
+				_covered[key] = true
+				print("GUIDED_C_VERDECKT %s karte=%s knoepfe=%s" % [id, str(_arrow.call("get_card_rect")), str(covered)])
 	if not _seen.has(id):
 		_seen.append(id)
 		var step: Dictionary = _arrows.call("get_active_step")
@@ -215,6 +254,8 @@ func _follow_flight() -> bool:
 	# Ziel anklicken (PlanetSite_), dann Start (StartCourse): bis zu 4 Druecke auf das jeweilige Pfeilziel.
 	var jumping := func(): return String(_space().get("phase", "")) in ["quantum", "stopped"] or String(_space().get("orbit_id", "")) == destination_orbit
 	for i in 4:
+		# Runde 2: bis zu 4 s auf ein Pfeilziel warten (PlanetSite erscheint erst, wenn die Karte steht).
+		await _wait_guided(func(): return _arrows.call("get_active_target") != null or bool(jumping.call()), 4000, "sprung-ziel")
 		if bool(jumping.call()) or not _press_active(): break
 		await _wait_guided(jumping, 1500, "sprung-knopf")
 	if not bool(jumping.call()):
@@ -228,6 +269,10 @@ func _follow_flight() -> bool:
 	for i in 4:
 		if bool(approaching.call()) or not _press_active(): break
 		await _wait_guided(approaching, 2000, "anflug-knopf")
+		# Runde 2 (Befund c): was bewirkt der Klick auf den Ort im Orbit?
+		var sm: Node = _flow.get("_star_map_screen")
+		var begin: Button = sm.find_child("BeginApproach", true, false) as Button if sm != null else null
+		print("GUIDED_C_ANFLUG_DEBUG selected_location=%s begin_visible=%s begin_disabled=%s begin_tree=%s destinations=%s phase=%s orbit=%s" % [String(_campaign().get("selected_location_id", "")), str(begin.visible) if begin != null else "-", str(begin.disabled) if begin != null else "-", str(begin.is_visible_in_tree()) if begin != null else "-", str(sm.get("_destination_ids")) if sm != null else "-", String(_space().get("phase", "")), String(_space().get("orbit_id", ""))])
 	if not await _wait_guided(approaching, 6000, "anflug"):
 		_fallback("Anflug starten")
 		var star_map: Node = _flow.get("_star_map_screen")
@@ -281,6 +326,10 @@ func _follow_flight() -> bool:
 		return false
 	_fallback("Daten bergen (Benutzen der Datenstelle)")
 	_check(await _wait_guided(func(): return _active() in ["m1_mount", "m1_lift"] or _departed(), 10000, "nach daten"), "Nach dem Bergen zeigt die Kette 'Aufsitzen'/'Abheben' (aktiv '%s')" % _active())
+	# Runde 2 (Befund b): Zustand des Knopfs "Einsteigen" (board) nach dem Datenbergen.
+	var panel: Node = mission.find_child("MissionDropshipPanel", true, false)
+	var board_button: Button = panel.find_child("board", true, false) as Button if panel != null else null
+	print("GUIDED_C_AUFSITZEN_DEBUG board_vorhanden=%s sichtbar=%s gesperrt=%s geparkt=%s karte=%s pending=%s gewaehlte_karte=%s" % [str(board_button != null), str(board_button.is_visible_in_tree()) if board_button != null else "-", str(board_button.disabled) if board_button != null else "-", str(controller.call("_is_parked_campaign_dropship", _craft_id)), String(Dictionary(controller.call("_find_mission_dropship_card_entry", _craft_id)).get("state", "?")), str(controller.call("_is_network_dropship_command_pending", _craft_id)) if controller.has_method("_is_network_dropship_command_pending") else "-", str(panel.find_child("CraftSelector", true, false).get("selected")) if panel != null and panel.find_child("CraftSelector", true, false) != null else "-"])
 	if _active() == "m1_mount" and not _press_active():
 		_fallback("Aufsitzen")
 		controller.call("request_campaign_extraction", _craft_id)
@@ -372,6 +421,8 @@ func _finish() -> void:
 	print("GUIDED_C_GEDRUECKT %d %s" % [_pressed.size(), str(_pressed)])
 	print("GUIDED_C_SICHTBAR max=%d beobachtet=%d" % [_max_visible, _observations])
 	_check(_max_visible <= 1, "Immer hoechstens ein Hinweis sichtbar (max %d)" % _max_visible)
+	print("GUIDED_C_VERDECKT_SUMME %d %s" % [_covered.size(), str(_covered.keys())])
+	_check(_covered.is_empty(), "Hinweiskarte verdeckt in keinem Schritt einen sichtbaren, klickbaren Knopf (%d Faelle)" % _covered.size())
 	if is_instance_valid(_flow):
 		_flow.queue_free()
 	await process_frame

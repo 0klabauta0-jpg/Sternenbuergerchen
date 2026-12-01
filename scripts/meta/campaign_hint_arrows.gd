@@ -63,7 +63,7 @@ static var _passed_once: Dictionary = {}
 ## Nur fuer Tests: anderer Einstellungspfad / anderer Abstand der Neu-Lesung / der Neu-Suche fehlender Ziele.
 var settings_path: String = SETTINGS.CONFIG_PATH
 var poll_interval_msec: int = 2000
-var target_research_msec: int = 250
+var target_research_msec: int = 500
 
 var _hints: Array = []
 var _chains: Dictionary = {}
@@ -301,18 +301,22 @@ func _target_list(raw: Variant) -> Array:
 func _find_target_cached(search_root: Node, target_info: Dictionary) -> Control:
 	var key: String = String(target_info.get("within", "")) + "/" + String(target_info.get("node", ""))
 	var cached: Variant = _target_cache.get(key)
-	if cached != null and is_instance_valid(cached) and (cached as Node).is_inside_tree() and search_root.is_ancestor_of(cached as Node):
+	var cached_ok: bool = cached != null and is_instance_valid(cached) and (cached as Node).is_inside_tree() and search_root.is_ancestor_of(cached as Node)
+	if cached_ok and (cached as Control).is_visible_in_tree():
 		return cached as Control
-	_target_cache.erase(key)
+	# Runde 2: ein gemerktes, aber unsichtbares Ziel kann einen sichtbaren Namensvetter haben (z. B. zweite Sternkarte): neu suchen.
+	if not cached_ok:
+		_target_cache.erase(key)
 	var now: int = Time.get_ticks_msec()
 	if target_research_msec > 0 and now - int(_target_miss_msec.get(key, -1000000)) < target_research_msec:
-		return null
+		return cached as Control if cached_ok else null
 	var control: Control = _find_target(search_root, target_info)
 	if control != null:
 		_target_cache[key] = control
-		_target_miss_msec.erase(key)
-	else:
+	if control == null or not control.is_visible_in_tree():
 		_target_miss_msec[key] = now
+	else:
+		_target_miss_msec.erase(key)
 	return control
 
 
@@ -323,7 +327,15 @@ func _find_target(search_root: Node, target_info: Dictionary) -> Control:
 		scope = search_root.find_child(within, true, false)
 	if scope == null:
 		return null
-	return scope.find_child(String(target_info.get("node", "")), true, false) as Control
+	var node_name: String = String(target_info.get("node", ""))
+	var first: Control = scope.find_child(node_name, true, false) as Control
+	if first == null or first.is_visible_in_tree():
+		return first
+	# Erster Treffer unsichtbar: den ersten SICHTBAREN gleichen Namens nehmen (sonst den ersten).
+	for found: Node in scope.find_children(node_name, "Control", true, false):
+		if (found as Control).is_visible_in_tree():
+			return found as Control
+	return first
 
 
 func _hide() -> void:

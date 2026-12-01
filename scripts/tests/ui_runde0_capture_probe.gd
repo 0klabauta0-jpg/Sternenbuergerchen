@@ -757,11 +757,28 @@ func _c_shots() -> void:
 	_screen.call("request_operation", "navigate", {"mode": "base"})
 	await _c_shot("c_03_leute_material", ["equip_weapon", "refuel_ship", "m1_team"])
 	# Ausruesten/Tanken ohne Bild (wie die Flussprobe), dann Flugdeck.
-	_screen.call("request_operation", "refuel", {"craft_id": _craft_id, "amount": 9999})
+	_screen.call("request_operation", "navigate", {"mode": "squad"})
+	for i in 30: await process_frame
+	var slot: Control = _screen.get("_operations_presenter").get("_inventory_panel").get("_slots").get_node_or_null("InventorySlot_weapon_1") as Control
+	if slot != null: slot.emit_signal("payload_dropped", {"source_container_id": "base:homebase", "item_id": "pistol"})
+	for i in 10: await process_frame
+	# Tanken dem Pfeil nach (Servicefenster, Schiffswahl, Tankknopf), wie ein Spieler.
+	_screen.call("request_operation", "navigate", {"mode": "base"})
+	for i in 40:
+		if _c_active() != "refuel_ship": break
+		var tut: Node = _flow.get("_campaign_tutorial")
+		var target: Control = tut.call("get_hint_arrows").call("get_active_target")
+		if target is OptionButton and (target as OptionButton).item_count > 1:
+			(target as OptionButton).select(1)
+			(target as OptionButton).item_selected.emit(1)
+		elif target is BaseButton and not (target as BaseButton).disabled:
+			(target as BaseButton).pressed.emit()
+		for j in 12: await process_frame
 	_screen.call("request_operation", "navigate", {"mode": "base"})
 	for i in 30: await process_frame
 	await _c_shot("c_04_flugdeck", ["board_ship", "refuel_ship", "equip_weapon"])
 	_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+	await _c_wait(["m1_boarding"], 40.0)
 	await _c_shot("c_05_einsteigen_warten", ["m1_boarding"])
 	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "UI c: Ziel Absturzstelle")
 	Engine.time_scale = 4.0

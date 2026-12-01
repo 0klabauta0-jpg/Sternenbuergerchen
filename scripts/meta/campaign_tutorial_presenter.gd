@@ -67,6 +67,7 @@ var _menu_open := false
 var _saved_signature := ""
 var _last_step_push: Dictionary = {}
 var _pushed_hint_id := ""
+var _pushed_card_state := false
 ## Zeile "Als Nächstes: …" der Auftragskarte bei offenem Fenster, abgeleitet aus dem aktiven Hinweispfeil (data/campaign_hint_arrows.json).
 const NEXT_STEP_TEXT: Dictionary = {"equip_weapon": "Waffe ausrüsten", "refuel_ship": "Schiff auftanken",
 	"accept_job": "Satellitenauftrag annehmen", "board_ship": "Trupp einschiffen", "take_off": "Abheben"}
@@ -225,6 +226,18 @@ func _refresh_arrow_avoid() -> void:
 		var screen: Control = _flow.get_node_or_null("HomebaseScreen")
 		if screen != null and screen.is_visible_in_tree():
 			_append_text_rects(screen, rects)
+		# Block C Runde 2: die Hinweiskarte verdeckt nie Knoepfe, auch nicht im Einsatz, auf der Sternkarte oder im Versorgungsterminal.
+		var mission: Node = _flow.get("_active_mission")
+		if is_instance_valid(mission):
+			for child: Node in mission.get_children():
+				if child is CanvasLayer and (child as CanvasLayer).visible:
+					_append_button_rects(child, rects)
+		var star_map: Variant = _flow.get("_star_map_screen")
+		if star_map is Control and (star_map as Control).is_visible_in_tree():
+			_append_button_rects(star_map as Control, rects)
+		var services: Node = _flow.get_node_or_null("SingleplayerServiceLayer/MissionServices")
+		if services is Control and (services as Control).is_visible_in_tree():
+			_append_button_rects(services, rects)
 	_hint_arrow.set("avoid_rects", rects)
 
 
@@ -264,7 +277,7 @@ func _apply_hint_arrows() -> void:
 	_hint_arrows.call("refresh", search_root, _hint_facts)
 	_keep_arrow_off_shell_window()
 	# Aktiver Hinweis gewechselt: Zeile "Als Nächstes" der Auftragskarte nachfuehren.
-	if not _last_step_push.is_empty() and String(_hint_arrows.call("get_active_hint_id")) != _pushed_hint_id and _in_shell():
+	if not _last_step_push.is_empty() and (String(_hint_arrows.call("get_active_hint_id")) != _pushed_hint_id or _guide_card_visible() != _pushed_card_state) and _in_shell():
 		_push_shell_step(Dictionary(_last_step_push.onboarding), String(_last_step_push.sentence))
 	# The arrow counts as a protected area for the card (see _launch_action_rects): re-place the card when it moved.
 	var arrow_rect: Rect2 = Rect2()
@@ -472,6 +485,14 @@ func _push_shell_step(onboarding: Dictionary, sentence: String) -> void:
 	var next_text: String = String(NEXT_STEP_TEXT.get(_pushed_hint_id, ""))
 	if next_text.is_empty() and _hint_arrows != null:
 		next_text = String(_hint_arrows.call("get_active_text"))
+	# Block C Runde 2: genau EINE Fuehrung. Laeuft die Kette, zaehlt auch die Auftragskarte deren Schritte ("Mission 1 · Schritt 2/19");
+	# steht die Hinweiskarte selbst (Pfeil mit Karte oder Karte allein), ist die Auftragskarte ausgeblendet (leerer Titel).
+	var step: Dictionary = Dictionary(_hint_arrows.call("get_active_step")) if _hint_arrows != null and not _hints_hidden else {}
+	if not String(step.get("chain", "")).is_empty():
+		overline = "%s · Schritt %d/%d" % [String(step.chain), int(step.get("index", 1)), int(step.get("count", 1))]
+	_pushed_card_state = _guide_card_visible()
+	if _pushed_card_state:
+		title = ""
 	_shell_ops.call("set_campaign_step", overline, title, steps, _hints_hidden, next_text)
 
 
