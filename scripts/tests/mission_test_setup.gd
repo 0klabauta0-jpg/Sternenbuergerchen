@@ -1662,6 +1662,13 @@ func _configure_primary_3d_view(view: Node, unit_nodes: Array) -> void:
 			var presentation: Dictionary = _loaded_terrain_map_data.get_place_presentation()
 			var initial_size := float(presentation.get("initial_camera_size", 22.0))
 			view.call("configure_from_map", _loaded_terrain_map_data, _loaded_terrain_map_data.get_marker_position("spawn_alpha"), initial_size)
+			# B1: Einsatzstart einpassen - Landezone zuerst, dann Ziel und Handelsstelle (falls es sie gibt); nie naeher als die Kartenvorgabe.
+			var fit_points: Array = [_loaded_terrain_map_data.get_marker_position("spawn_alpha")]
+			for fit_marker_id in ["objective_point", "trade_service"]:
+				if _loaded_terrain_map_data.has_marker(fit_marker_id):
+					fit_points.append(_loaded_terrain_map_data.get_marker_position(fit_marker_id))
+			if fit_points.size() > 1 and view.has_method("fit_start_view"):
+				view.call("fit_start_view", fit_points, initial_size)
 		else:
 			view.call("configure_from_map", _loaded_terrain_map_data)
 	if view.has_method("set_unit_nodes"):

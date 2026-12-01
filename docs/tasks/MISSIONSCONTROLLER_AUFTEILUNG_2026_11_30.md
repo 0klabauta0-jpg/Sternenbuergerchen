@@ -225,3 +225,22 @@ Zusätzlich delegieren die bisher doppelten reinen Helfer `_build_dropship_comma
   - Abschluss-Doku R2c
 - **Nicht in `main` gemergt.**
 - **Die Gesamtaufteilung ist nicht abgeschlossen.**
+
+## Zusammenführung mit `main` (01.12.2026)
+
+Merge von `origin/main` (`30420fd89`, 33 Commits, u. a. Block H und G1 S0–S1d aus einer parallelen Controllerarbeit). Textkonflikt nur in `IMPLEMENTATION_STATUS.md`; dort wurden beide Seiten behalten. Semantisch nachgezogen:
+- `_on_air_ship_touchdown` (H1, Landung an anderer Stelle) schrieb Absetzfolge und Landeplatz am Owner vorbei. Neu: `MissionDropSequenceState.relocate_ship` und `MissionTransportState.relocate_landing`, gleiche Felder und Werte.
+- Die eingefrorene Oberfläche `controller_api_surface.json` (G1 S0, nur anhängen) enthält 16 Felder, die Runde 1 entfernt hatte. Sie stehen jetzt als **nur lesende Weiterleiter** auf `MissionNetworkCommandReceipts`/`PolisaStationServiceLedger` am Controller, ohne eigenen Speicher und ohne Setter.
+
+Nachweise nach dem Merge:
+- Grün:
+  - `controller_api_surface` 2272/0
+  - Owner-Tests 48/0, 34/0, 28/0
+  - `mca_r2a` 26/0, `mca_r2b` 20/0, `mca_g1` 39/0, `mca_g2` 21/0, `mca_g3` 30/0
+  - `transport_checkpoint` 66/0, `flight_command_ack_enet` 39/0, `mca_r2c` 42/0
+  - `air_arrival_circle` 166/0, `mission_ship_flight_h_probe` 82/0, `mission_dropship_reland_probe` 69/0
+  - `air_fuel` 183/0, `air_sortie_checkpoint` 249/0
+- Rot, aber auf blankem `origin/main` identisch rot, also nicht durch den Merge:
+  - `campaign_active_mission_continue` 87/2
+  - `mission_drop_refusal_message` 66/2
+  - Beide erwarten noch das Hochladen in der Heimatbasis, das seit `950f4c3f5` nur noch in Polisa geht.

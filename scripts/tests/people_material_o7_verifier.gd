@@ -90,7 +90,8 @@ func _check_entries(tag: String) -> void:
 		await _open(entry)
 		_check(String(drawer.call("current_id")) == "people" and String(drawer.call("current_kind")) == "strip", "%s %s oeffnet den Streifen 'people' (beobachtet %s)" % [tag, entry, String(drawer.call("current_id"))])
 		_check(String((drawer.get("_title_label") as Label).text) == "Leute und Material", "%s %s: Titel 'Leute und Material'" % [tag, entry])
-		_check(String(rail.call("active_id")) == entry, "%s %s: Leisteneintrag aktiv" % [tag, entry])
+		# A2: Personal, Trupp und Lager teilen den einen sichtbaren Leisteneintrag "Leute & Material" (personnel).
+		_check(String(rail.call("active_id")) == "personnel", "%s %s: Leisteneintrag 'Leute & Material' aktiv" % [tag, entry])
 		var focus: Dictionary = {"personnel": "roster", "squad": "squad", "inventory": "storage"}
 		var amber_titles := 0
 		var lines_on: Array = []
@@ -106,7 +107,7 @@ func _check_entries(tag: String) -> void:
 			var box: StyleBox = (rail.call("entry_button", id) as Button).get_theme_stylebox("normal")
 			if box is StyleBoxFlat and (box as StyleBoxFlat).border_color == UiTokens.AMBER:
 				marked.append(id)
-		_check(marked == [entry], "%s %s: genau ein Leisteneintrag ist markiert (%s)" % [tag, entry, str(marked)])
+		_check(marked == ["personnel"],"%s %s: genau ein Leisteneintrag ist markiert (%s)" % [tag, entry, str(marked)])
 		_check_raster("%s %s" % [tag, entry])
 		_check_columns("%s %s" % [tag, entry], Rect2(Vector2.ZERO, root.get_visible_rect().size))
 	var names_ok := true

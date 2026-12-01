@@ -494,7 +494,8 @@ func _case_11() -> void:
 	_check(_pose(env, "ship").position_plane.distance_to(_plane(Vector2i(14, 10))) < 0.5, tag + "das Schiff fliegt zum Feld (Abstand %.2f)" % _pose(env, "ship").position_plane.distance_to(_plane(Vector2i(14, 10))))
 	_check(_count(env, "ship", "role_ended") == 1, tag + "Ereignis role_ended genau einmal")
 	var far: Dictionary = mission_root.request_air_support_landing("ship")
-	_check(not bool(far.get("ok", true)) and String(far.get("reason", "")) == "not_at_landing_site" and String(_sortie(env, "ship").get("returning", "x")) == "", tag + "von Hand weggeflogen: Landen bleibt not_at_landing_site, kein Rueckflug")
+	# Blocker 0.1 (30.11.2026): Landen ist von Hand weggeflogen kein Hindernis mehr, das Schiff fliegt selbst zur Landezone zurueck.
+	_check(bool(far.get("ok", false)) and bool(far.get("landing_pending", false)) and String(_sortie(env, "ship").get("returning", "x")) == "player", tag + "von Hand weggeflogen: Landen fliegt zur Landezone zurueck (landing_pending, returning=player): " + str(far))
 	env.flow.free()
 
 

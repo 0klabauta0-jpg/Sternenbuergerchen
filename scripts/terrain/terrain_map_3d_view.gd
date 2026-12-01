@@ -29,6 +29,7 @@ const FRONTIER_REFERENCE_DRESSING_SCRIPT: GDScript = preload("res://scripts/terr
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
 # Tripo-Soldaten je Ruestungsstufe (nur Darstellung); Rueckfall auf Kenney ueber data/visual/personnel_tripo_soldiers.json.
 const PERSONNEL_MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
+const FIGURE_BUILDER = preload("res://scripts/terrain/personnel_figure_builder.gd")
 
 const VIEWPORT_CONTAINER_NAME: String = "ViewportContainer"
 const VIEWPORT_NAME: String = "SubViewport"
@@ -94,6 +95,12 @@ const CAMERA_MIN_SIZE: float = 5.5
 const CAMERA_MAX_SIZE: float = 120.0
 const REGIONAL_OVERVIEW_MIN_SIZE: float = 84.0
 const REGIONAL_OVERVIEW_MAX_SIZE: float = 520.0
+# B1 (Spielfluss 01.12.2026): Einsatzstart einpassen (Landezone + Ziele), nie naeher als die Kartenvorgabe und nie weiter als dieser Wert
+# (jede Kameragroesse kostet Kartenstuecke: 60 -> ca. 500 Stuecke); Rand in Bildanteilen; Stuecke je Bild und Zwischenanzeige beim Laden.
+const START_FIT_MAX_SIZE: float = 60.0
+const START_FIT_MARGIN: float = 0.14
+const REGIONAL_CHUNKS_PER_FRAME: int = 8
+const REGIONAL_INTERIM_PUBLISH_MIN_CHUNKS: int = 24
 const CAMERA_ZOOM_STEP: float = 2.2
 const CAMERA_PAN_UNITS_PER_SECOND: float = 9.0
 # Einsatz-Mausrad: multiplikativer Zoom je Raste. 1.2 -> von 5,5 bis 120 in ~17 Rasten, bis 520 in ~25.
@@ -276,6 +283,17 @@ const AIR_LAYER_ID: String = "mission_air"
 const AIR_LAYER_DEFAULT_TEAM_ID: String = "team_alpha"
 const AIR_LAYER_MIN_CLEARANCE: float = 0.72
 const AIR_LAYER_DEFAULT_CLEARANCE: float = 1.28
+## H4/H7: Zeitkonstanten der fluessigen Schiffsdarstellung (Sekunden), Grenzen der Neigung (Grad), Abgasspur (Teilchen je Triebwerk).
+const AIR_FOLLOW_SECONDS: float = 0.10
+const AIR_EXTRAPOLATE_MAX_SECONDS: float = 0.8
+const AIR_TURN_SECONDS: float = 0.30
+const AIR_MIN_TURN_SPEED: float = 0.45
+const AIR_MAX_BANK_DEGREES: float = 18.0
+const AIR_MAX_PITCH_DEGREES: float = 6.0
+const AIR_FX_PARTICLES_PER_ENGINE: int = 10
+const AIR_FX_LIFETIME: float = 1.6
+## Triebwerksmuendungen des Cutlass im Modellraum (wie mission_flight_visual.gd, Ref03): zwei grosse Duesen.
+const AIR_FX_ENGINE_ANCHORS: Array[Vector3] = [Vector3(-4.86, 2.8, -8.0), Vector3(4.86, 2.8, -8.0)]
 const FOW_OVERLAY_HEIGHT: float = 0.032
 const FOW_OVERLAY_SURFACE_Y_OFFSET: float = 0.074
 const FOW_BLACKOUT_COVER_Y_OFFSET: float = 0.42
@@ -1154,6 +1172,17 @@ var _dropship_air_y: float = 0.0
 var _dropship_surface_y: float = 0.0
 var _dropship_air_clearance: float = 0.0
 var _dropship_rotation_y: float = 0.0
+## H4/H7 (Spielfluss 01.12.2026): fluessige Darstellung des Schiffs im Luftweg. Die Regeln liefern die Lage nur im Takt; die Anzeige folgt ihr
+## weich (Lage, Drehung nach Flugrichtung, Neigung in Kurven, Hoehe) und zieht eine sparsame Abgasspur. Nur Darstellung, setzt keine Regel.
+## Je Schiff: pos, vel, yaw, yaw_rate, roll, pitch, speed, alt, target, target_vel, target_msec, entry, seen.
+var _air_motion: Dictionary = {}
+var _air_ground_seen: Dictionary = {}
+var _air_fx_root: Node3D = null
+var _air_fx_mesh: QuadMesh = null
+var _air_fx_material: StandardMaterial3D = null
+var _air_fx_curve: Curve = null
+var _air_fx_ramp: Gradient = null
+var _air_select_ring_mesh: TorusMesh = null
 var _map_render_duration_msec: int = 0
 var _runtime_frame_timing_debug_enabled: bool = false
 var _runtime_frame_timing_debug_snapshot: Dictionary = {}
@@ -1368,6 +1397,7 @@ var _regional_tiles_by_chunk: Dictionary = {}
 var _regional_chunk_nodes: Dictionary = {}
 var _regional_requested_chunks: Dictionary = {}
 var _regional_pending_chunks: Array[Vector2i] = []
+var _regional_built_since_publish: int = 0
 var _regional_chunk_stats: Dictionary = {}
 var _regional_fow_render_cache: Dictionary = {}
 var _regional_retained_chunks: Dictionary = {}
@@ -1533,6 +1563,7 @@ func _process(delta: float) -> void:
 	if profile_enabled:
 		scopes_usec["dynamic_order_visuals_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
+	_update_air_motion(delta)
 	_update_air_visual_animation(delta)
 	if _subviewport != null and _subviewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS and Time.get_ticks_msec() > _continuous_redraw_until_msec:
 		_subviewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -1843,6 +1874,7 @@ func _sync_fire_sector_los_revision() -> void:
 
 func configure_from_map(terrain_map_data, initial_focus: Variant = null, initial_camera_size: float = 0.0) -> void:
 	_terrain_map_data = terrain_map_data
+	_start_fit_points.clear()
 	_dynamic_unit_source_signatures.clear()
 	_dynamic_sources_dirty = true
 	_order_visual_signature = ""
@@ -1907,6 +1939,8 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		if is_finite(initial_camera_size) and initial_camera_size > 0.0:
 			_camera_size = clampf(initial_camera_size, 5.5, get_camera_zoom_limit() if _orbital_station_view else CAMERA_MAX_SIZE)
 		_update_camera_transform()
+		if not _start_fit_points.is_empty():
+			_apply_start_fit()
 	if _frontier_art_enabled and _terrain_map_data != null:
 		_frontier_art_profile.quiet_tactical_surface=_is_arid_terrain_visual_context()
 		# Under a built road deck the ground keeps only a faint dusty shoulder.
@@ -1969,6 +2003,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_clear_children(_contact_root)
 	_clear_children(_contact_density_root)
 	_clear_children(_drop_root)
+	_air_motion_clear()
 	_clear_children(_feedback_bubble_hud_root)
 	_render_tile_by_grid.clear()
 	_regional_surface_profiles.clear()
@@ -2732,6 +2767,7 @@ func set_mission_drop_visual_state(drop_payload: Dictionary) -> void:
 	else:
 		_drop_visual_static_signature = next_static_signature
 		_rebuild_drop_visuals()
+	_air_motion_prune()
 	_refresh_drop_visual_visibility_for_fow_delta()
 	_request_viewport_redraw()
 
@@ -2859,6 +2895,66 @@ func frame_world_positions(world_positions: Array, padding: float = 6.0, minimum
 	}
 
 
+## B1: Einsatzstart einpassen. `points` = Weltpunkte (Landezone zuerst, dann Ziele). Groesse: so, dass alle mit START_FIT_MARGIN Rand ins Bild
+## passen, mindestens `minimum_size`, hoechstens START_FIT_MAX_SIZE. Reicht das Maximum nicht, bleibt die Landezone im Bild und der Blick
+## ist so weit wie moeglich zu den Zielen verschoben. Merkt sich die Anfrage, falls die Karte gerade neu aufgebaut wird.
+var _start_fit_points: Array = []
+var _start_fit_minimum: float = CAMERA_DEFAULT_SIZE
+
+
+func fit_start_view(points: Array, minimum_size: float) -> void:
+	_start_fit_points = points.duplicate()
+	_start_fit_minimum = minimum_size
+	if not _is_rendering_map:
+		_apply_start_fit()
+
+
+func _apply_start_fit() -> Dictionary:
+	if _start_fit_points.is_empty():
+		return {"fitted": false}
+	var yaw_rad: float = deg_to_rad(_camera_yaw_degrees)
+	var right := Vector2(cos(yaw_rad), -sin(yaw_rad))
+	var forward := Vector2(-sin(yaw_rad), -cos(yaw_rad))
+	var plane: Array[Vector2] = []
+	for point_variant in _start_fit_points:
+		var p3: Vector3 = _grid_to_3d_position(_world_to_grid_float(Vector2(point_variant)), 0.0)
+		plane.append(Vector2(p3.x, p3.z))
+	var min_r := INF
+	var max_r := -INF
+	var min_f := INF
+	var max_f := -INF
+	for p in plane:
+		min_r = minf(min_r, p.dot(right))
+		max_r = maxf(max_r, p.dot(right))
+		min_f = minf(min_f, p.dot(forward))
+		max_f = maxf(max_f, p.dot(forward))
+	var viewport_size := Vector2(_get_viewport_size())
+	var aspect: float = maxf(viewport_size.x / maxf(viewport_size.y, 1.0), 1.0)
+	var usable: float = 1.0 - 2.0 * START_FIT_MARGIN
+	var sin_e: float = _camera_ground_sin_elevation()
+	var needed: float = maxf((max_r - min_r) / (aspect * usable), (max_f - min_f) * sin_e / usable)
+	var size: float = clampf(needed, _start_fit_minimum, START_FIT_MAX_SIZE)
+	var center_r: float = (min_r + max_r) * 0.5
+	var center_f: float = (min_f + max_f) * 0.5
+	var focus_r: float = center_r
+	var focus_f: float = center_f
+	if needed > START_FIT_MAX_SIZE:
+		# Landezone (erster Punkt) bleibt im Bild: den Blick von ihr aus nur so weit zu den Zielen schieben, wie es hineinpasst.
+		var home: Vector2 = plane[0]
+		var limit_r: float = 0.5 * usable * size * aspect
+		var limit_f: float = 0.5 * usable * size / sin_e
+		focus_r = home.dot(right) + clampf(center_r - home.dot(right), -limit_r, limit_r)
+		focus_f = home.dot(forward) + clampf(center_f - home.dot(forward), -limit_f, limit_f)
+	var focus_plane: Vector2 = right * focus_r + forward * focus_f
+	_camera_size = clampf(size, CAMERA_MIN_SIZE, CAMERA_MAX_SIZE)
+	var focus_world: Vector2 = _position_3d_to_world(Vector3(focus_plane.x, 0.0, focus_plane.y))
+	_focus_grid_position = _world_to_grid_float(focus_world)
+	_clamp_focus_to_map()
+	_update_camera_transform()
+	_request_viewport_redraw(true)
+	return {"fitted": true, "size": _camera_size, "needed": needed, "capped": needed > START_FIT_MAX_SIZE}
+
+
 func focus_map_center() -> void:
 	if _uses_hex_grid() and _map_plane_bounds.has_area():
 		_focus_grid_position = HEX_GRID_SCRIPT.plane_to_axial(_map_plane_bounds.get_center())
@@ -2915,7 +3011,30 @@ func get_camera_zoom_limit() -> float:
 			station_limit = float(_terrain_map_data.call("get_place_presentation").get("station_camera_max_size", 280.0))
 		if not is_finite(station_limit): station_limit = 280.0
 		limit = maxf(limit, clampf(station_limit, 280.0, 2048.0))
+	elif _mission_atmosphere_requested:
+		# B1: Im Einsatz nie weiter heraus, als die ganze Karte ins Bild passt (kleine Karten zeigen sonst leeren Rand).
+		limit = minf(limit, maxf(_map_fit_camera_size(), CAMERA_DEFAULT_SIZE))
 	return limit
+
+
+## B1: Kameragroesse, bei der die ganze Karte (Umkreis ihrer Ebene) ins Bild passt, bei jeder Drehung. INF ohne Karte.
+func _map_fit_camera_size() -> float:
+	if _terrain_map_data == null or not _uses_hex_grid() or not _map_plane_bounds.has_area():
+		return INF
+	var corner_a: Vector3 = _grid_to_3d_position(HEX_GRID_SCRIPT.plane_to_axial(_map_plane_bounds.position), 0.0)
+	var corner_b: Vector3 = _grid_to_3d_position(HEX_GRID_SCRIPT.plane_to_axial(_map_plane_bounds.end), 0.0)
+	var radius: float = Vector2(corner_a.x - corner_b.x, corner_a.z - corner_b.z).length() * 0.5
+	var viewport_size := Vector2(_get_viewport_size())
+	var aspect: float = maxf(viewport_size.x / maxf(viewport_size.y, 1.0), 1.0)
+	return maxf(2.0 * radius / aspect, 2.0 * radius * _camera_ground_sin_elevation()) + 4.0
+
+
+## B1: Sinus der Blickhoehe der Kamera (Boden-Tiefe im Bild = Strecke * Sinus); unabhaengig von der Groesse (gleiche Blickrichtung).
+func _camera_ground_sin_elevation() -> float:
+	var pitch_rad: float = deg_to_rad(_camera_pitch_degrees)
+	var height: float = sin(pitch_rad) * 1.18
+	var distance: float = 1.08
+	return height / sqrt(height * height + distance * distance)
 
 
 func zoom_camera(delta_steps: float) -> void:
@@ -4938,7 +5057,7 @@ func _process_regional_pending_chunks() -> void:
 	if _regional_pending_chunks.is_empty() or _regional_overview_requested():
 		return
 	var until := Time.get_ticks_usec() + 4000
-	for index in range(3):
+	for index in range(REGIONAL_CHUNKS_PER_FRAME):
 		var chunk: Vector2i = _regional_pending_chunks[0]
 		if _landscape_active:
 			# Ladezeit 29.11.: das naechste Stueck nehmen, dessen Vorrechnung fertig ist (der Hauptfaden wartet nicht auf die Faeden).
@@ -4956,11 +5075,21 @@ func _process_regional_pending_chunks() -> void:
 		_build_regional_chunk(chunk)
 		# Newly loaded fog cells are revealed only after the overlay admits them.
 		_regional_chunk_nodes[chunk].visible = not _is_fog_of_war_visual_filter_active()
+		_regional_built_since_publish += 1
 		if _regional_pending_chunks.is_empty() or Time.get_ticks_usec() >= until:
 			break
 	if _regional_pending_chunks.is_empty():
 		_set_regional_loading_visible(false)
 		_publish_regional_chunks(_regional_requested_chunks)
+	elif _regional_built_since_publish >= maxi(REGIONAL_INTERIM_PUBLISH_MIN_CHUNKS, _visual_streaming_active_chunks.size() / 3):
+		# B1: Beim Herauszoomen erscheint das Gelaende von der Mitte nach aussen schon waehrend des Ladens (Zwischenstand), nicht erst,
+		# wenn alle angeforderten Stuecke fertig sind (vorher blieb der neue Bildrand bis zu einigen Sekunden leer). Die Schwelle waechst
+		# mit der Menge (ein Drittel des Bestands), damit der Nebel-Neuaufbau je Zwischenstand insgesamt nur wenige Male so viel kostet wie der Endstand.
+		var built: Dictionary = {}
+		for requested_chunk: Vector2i in _regional_requested_chunks:
+			if _regional_chunk_nodes.has(requested_chunk):
+				built[requested_chunk] = true
+		_publish_regional_chunks(built)
 	_request_viewport_redraw()
 
 
@@ -5855,6 +5984,7 @@ func _prune_regional_retained_chunks() -> void:
 
 
 func _publish_regional_chunks(next: Dictionary) -> void:
+	_regional_built_since_publish = 0
 	var publish_started_usec := Time.get_ticks_usec() if _runtime_frame_timing_debug_enabled else 0
 	for chunk: Vector2i in _regional_chunk_nodes.keys():
 		if next.has(chunk):
@@ -8316,66 +8446,20 @@ func _normalize_asset_model_instance(model_instance: Node3D) -> void:
 		var has_authoring_z: bool = absf(absf(child_position.z) - KENNEY_AUTHORING_OFFSET_Z) <= KENNEY_OFFSET_EPSILON
 		if has_authoring_x and has_authoring_z:
 			anchor_child.position = Vector3.ZERO
-	var bounds: Dictionary = _get_local_visual_bounds(model_instance)
-	if bool(bounds.get("valid", false)):
-		var min_value: Vector3 = Vector3(bounds.get("min", Vector3.ZERO))
-		var max_value: Vector3 = Vector3(bounds.get("max", Vector3.ZERO))
-		var center: Vector3 = (min_value + max_value) * 0.5
-		model_instance.position = Vector3(-center.x, -min_value.y, -center.z)
+	FIGURE_BUILDER.floor_and_center(model_instance)
 
 
+# Grenzen-Hilfen liegen im Figurenbaustein (D5); hier nur Durchreicher fuer die vielen Aufrufer.
 func _get_local_visual_bounds(node: Node3D) -> Dictionary:
-	var bounds: Dictionary = {
-		"valid": false,
-		"min": Vector3.ZERO,
-		"max": Vector3.ZERO,
-	}
-	_accumulate_local_visual_bounds(node, Transform3D.IDENTITY, bounds)
-	return bounds
+	return FIGURE_BUILDER.local_visual_bounds(node)
 
 
 func _accumulate_local_visual_bounds(node: Node, parent_transform: Transform3D, bounds: Dictionary) -> void:
-	var current_transform := parent_transform
-	var node_3d := node as Node3D
-	if node_3d != null:
-		current_transform = parent_transform * node_3d.transform
-	var mesh_instance := node as MeshInstance3D
-	if mesh_instance != null and mesh_instance.mesh != null:
-		_merge_transformed_aabb(bounds, current_transform, mesh_instance.get_aabb())
-	for child in node.get_children():
-		_accumulate_local_visual_bounds(child, current_transform, bounds)
+	FIGURE_BUILDER.accumulate_bounds(node, parent_transform, bounds)
 
 
 func _merge_transformed_aabb(bounds: Dictionary, source_transform: Transform3D, aabb: AABB) -> void:
-	var corners: Array[Vector3] = [
-		aabb.position,
-		aabb.position + Vector3(aabb.size.x, 0.0, 0.0),
-		aabb.position + Vector3(0.0, aabb.size.y, 0.0),
-		aabb.position + Vector3(0.0, 0.0, aabb.size.z),
-		aabb.position + Vector3(aabb.size.x, aabb.size.y, 0.0),
-		aabb.position + Vector3(aabb.size.x, 0.0, aabb.size.z),
-		aabb.position + Vector3(0.0, aabb.size.y, aabb.size.z),
-		aabb.position + aabb.size,
-	]
-	for corner in corners:
-		var transformed_corner: Vector3 = source_transform * corner
-		if not bool(bounds.get("valid", false)):
-			bounds["valid"] = true
-			bounds["min"] = transformed_corner
-			bounds["max"] = transformed_corner
-			continue
-		var min_value: Vector3 = Vector3(bounds.get("min", Vector3.ZERO))
-		var max_value: Vector3 = Vector3(bounds.get("max", Vector3.ZERO))
-		bounds["min"] = Vector3(
-			minf(min_value.x, transformed_corner.x),
-			minf(min_value.y, transformed_corner.y),
-			minf(min_value.z, transformed_corner.z)
-		)
-		bounds["max"] = Vector3(
-			maxf(max_value.x, transformed_corner.x),
-			maxf(max_value.y, transformed_corner.y),
-			maxf(max_value.z, transformed_corner.z)
-		)
+	FIGURE_BUILDER.merge_transformed_aabb(bounds, source_transform, aabb)
 
 
 func _apply_map_asset_material_override(model_instance: Node3D, visual_type_id: String) -> void:
@@ -9807,6 +9891,8 @@ func _build_drop_visual_static_signature(payload: Dictionary) -> String:
 			_vector2_signature(entry.get("dropship_target_position", null)),
 			String(entry.get("lz_label", entry.get("lz_name", ""))).strip_edges(),
 		])
+		# H4/H5: Luftflug, gewaehltes Schiff und Flugziel aendern das Bild von Grund auf (Marken), nicht nur die Lage.
+		parts.append("air:%s:%s:%s:%s" % [str(bool(entry.get("air_flight", false))), str(bool(entry.get("ship_selected", false))), String(entry.get("air_goal_kind", "")), _vector2_signature(entry.get("air_goal_position", null))])
 	return "|".join(parts)
 
 
@@ -9827,13 +9913,17 @@ func _texture_signature(value: Variant) -> String:
 func _can_update_drop_visual_motion(payload: Dictionary) -> bool:
 	if _drop_root == null:
 		return false
-	if _is_fog_of_war_visual_filter_active():
-		return false
+	var fog_active: bool = _is_fog_of_war_visual_filter_active()
 	var entries: Array = Array(payload.get("dropship_visuals", []))
 	if entries.is_empty():
 		return false
 	for index in range(entries.size()):
 		var entry: Dictionary = Dictionary(entries[index])
+		if fog_active:
+			# H4: eigene Schiffe im Luftweg sind im Nebel immer zu sehen; ihre Lage bewegt nur den vorhandenen Knoten (kein Neuaufbau des Modells im Takt).
+			var own_team: bool = _fog_of_war_team_id.is_empty() or String(entry.get("team_id", AIR_LAYER_DEFAULT_TEAM_ID)).strip_edges() == _fog_of_war_team_id
+			if not (own_team and _air_is_flight_entry(entry)):
+				return false
 		var visual_id: String = _get_dropship_visual_id(entry, index)
 		if not bool(entry.get("dropship_visible", false)):
 			if not _dropship_approach_lines_by_id.has(visual_id):
@@ -9856,7 +9946,15 @@ func _update_drop_visual_motion() -> void:
 			continue
 		var world_position: Vector2 = Vector2(entry.get("dropship_position", Vector2.ZERO))
 		var node := _dropship_visual_nodes_by_id.get(visual_id, null) as Node3D
+		if _air_is_flight_entry(entry):
+			# H4: im Luftweg setzt _update_air_motion die Lage in jedem Bild; hier kommt nur das neue Ziel der Regeln an.
+			_air_motion_feed(visual_id, entry, world_position)
+			if node != null and is_instance_valid(node):
+				_sync_ship_select_marker(node, entry)
+			_update_dropship_approach_line(entry, visual_id, Vector2(_air_motion[visual_id].pos))
+			continue
 		if node != null and is_instance_valid(node):
+			_sync_ship_select_marker(node, entry)
 			var extra_y_offset: float = float(node.get_meta("dropship_extra_y_offset", 0.0))
 			node.position = _world_to_air_layer_3d_position_for_payload(entry, world_position, extra_y_offset)
 			if String(node.get_meta("dropship_visual_mode", "")).strip_edges() != "texture":
@@ -12660,7 +12758,8 @@ func _add_hud_feedback_bubble_visual(feedback_bubble: Dictionary) -> void:
 	var bubble_root := Control.new()
 	bubble_root.name = "HudFeedbackBubble_%s_%d" % [_sanitize_node_name(bubble_id), _feedback_bubble_visual_count]
 	bubble_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bubble_root.position = bubble_position
+	# D4: bubble_position ist eine Bildschirmlage (Karte im HUD); die Wurzel der Blasen kann gegen den Bildschirm versetzt liegen.
+	bubble_root.position = bubble_position - _feedback_bubble_hud_root.get_global_rect().position
 	bubble_root.size = bubble_size
 	bubble_root.z_as_relative = false
 	bubble_root.z_index = int(feedback_bubble.get("z_index", 76))
@@ -12673,7 +12772,7 @@ func _add_hud_feedback_bubble_visual(feedback_bubble: Dictionary) -> void:
 		Vector2(11.0, bubble_size.y * 0.54 - 6.0),
 		Vector2(11.0, bubble_size.y * 0.54 + 6.0),
 	])
-	tail.color = Color(0.94, 0.97, 0.98, 0.96)
+	tail.color = UiTokens.SURFACE_2
 	tail.position = Vector2(-8.0, 0.0)
 	bubble_root.add_child(tail)
 
@@ -12691,7 +12790,7 @@ func _add_hud_feedback_bubble_visual(feedback_bubble: Dictionary) -> void:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	label.add_theme_color_override("font_color", TACTICAL_UI_THEME_SCRIPT.COLOR_FEEDBACK_BUBBLE_TEXT)
+	label.add_theme_color_override("font_color", UiTokens.TEXT)
 	var hud_font_size: int = 12
 	label.add_theme_font_size_override("font_size", hud_font_size)
 	label.position = Vector2(8.0, 6.0)
@@ -12835,16 +12934,8 @@ func _hud_feedback_bubble_position_overlaps(position: Vector2, bubble_size: Vect
 
 
 func _build_hud_bubble_stylebox() -> StyleBoxFlat:
-	var stylebox := StyleBoxFlat.new()
-	stylebox.bg_color = Color(0.94, 0.97, 0.98, 0.96)
-	stylebox.border_color = Color(0.08, 0.13, 0.16, 0.85)
-	stylebox.set_border_width_all(1)
-	stylebox.set_corner_radius_all(6)
-	stylebox.content_margin_left = 10.0
-	stylebox.content_margin_top = 8.0
-	stylebox.content_margin_right = 10.0
-	stylebox.content_margin_bottom = 8.0
-	return stylebox
+	# D4: Rahmenstil (UiTokens ueber TacticalUITheme.new_box), kein eigener Farbwert.
+	return TACTICAL_UI_THEME_SCRIPT.call("new_box", UiTokens.SURFACE_2, UiTokens.TEAL, 1, Vector4(10.0, 8.0, 10.0, 8.0)) as StyleBoxFlat
 
 
 func _add_tactical_communication_event_visual(communication_event: Dictionary) -> void:
@@ -13313,6 +13404,8 @@ func _rebuild_drop_visuals() -> void:
 			_cargo_touchdown_approach_line_count += 1
 		if is_cargo_visual:
 			_add_cargo_touchdown_status_label(entry, visual_id, ship_position)
+		if _air_is_flight_entry(entry) and typeof(entry.get("air_goal_position", null)) == TYPE_VECTOR2:
+			_add_air_goal_marker(entry, visual_id)
 		if not bool(entry.get("dropship_visible", false)):
 			continue
 		if bool(entry.get("radar_contact", false)):
@@ -13322,9 +13415,17 @@ func _rebuild_drop_visuals() -> void:
 			_dropship_visual_nodes_by_id[visual_id] = marker
 			continue
 		if _air_layer_allows_air_visual_for_payload(entry, ship_position):
-			var visual_node := _add_dropship_proxy(ship_position, entry, visual_id)
+			var proxy_position: Vector2 = ship_position
+			if _air_is_flight_entry(entry):
+				proxy_position = _air_motion_feed(visual_id, entry, ship_position)
+			var visual_node := _add_dropship_proxy(proxy_position, entry, visual_id)
 			if visual_node != null:
 				_dropship_visual_nodes_by_id[visual_id] = visual_node
+				if MISSION_FLIGHT_VISUAL_SCRIPT.GROUND_PHASES.has(String(entry.get("state", "")).strip_edges().to_lower()):
+					_air_ground_seen[visual_id] = visual_node.rotation_degrees.y # H4: das naechste Abheben beginnt in dieser Lage am Boden
+				_sync_ship_select_marker(visual_node, entry)
+				if _air_is_flight_entry(entry):
+					_air_apply_node(visual_id, visual_node)
 				if is_cargo_visual:
 					_cargo_touchdown_visual_count += 1
 		else:
@@ -13425,6 +13526,9 @@ func _world_to_air_layer_3d_position_for_payload(payload: Dictionary, world_posi
 	var visual_clearance: float = MISSION_FLIGHT_VISUAL_SCRIPT.clearance_for_phase(phase, distance_from_lz, legacy_clearance)
 	if phase == "inbound" and payload.has("touchdown_progress"):
 		visual_clearance = MISSION_FLIGHT_VISUAL_SCRIPT.arrival_clearance(distance_from_lz, float(payload.touchdown_progress))
+	if payload.has("air_altitude_factor"):
+		# H4: im Luftweg steigt und sinkt das Schiff mit dem Faktor der Darstellung (Abheben, Landeanflug), nicht mit dem Abstand zur Landezone.
+		visual_clearance = lerpf(MISSION_FLIGHT_VISUAL_SCRIPT.TOUCHDOWN_CLEARANCE, maxf(MISSION_FLIGHT_VISUAL_SCRIPT.CRUISE_CLEARANCE, legacy_clearance), smoothstep(0.0, 1.0, float(payload.air_altitude_factor)))
 	var minimum: float = 0.0 if MISSION_FLIGHT_VISUAL_SCRIPT.AIR_PHASES.has(phase) or MISSION_FLIGHT_VISUAL_SCRIPT.GROUND_PHASES.has(phase) else AIR_LAYER_MIN_CLEARANCE
 	_dropship_air_clearance = maxf(visual_clearance + extra_y_offset, minimum)
 	_dropship_air_y = _dropship_surface_y + _dropship_air_clearance
@@ -13453,6 +13557,10 @@ func _update_dropship_flight_visual(node: Node3D, payload: Dictionary, world_pos
 			distance=_world_to_3d_position(world_position,0.0).distance_to(_world_to_3d_position(Vector2(target),0.0))
 		var progress: float=clampf(1.0-distance/MISSION_FLIGHT_VISUAL_SCRIPT.APPROACH_DISTANCE,0.0,1.0) if distance>=0.0 else 0.5
 		var response: Dictionary=MISSION_FLIGHT_VISUAL_SCRIPT.sample_maneuver(phase,progress)
+		if bool(payload.get("air_flight", false)):
+			# H4: im Luftweg bestimmen Fahrt und Beschleunigung (_update_air_motion) Neigung und Schub, nicht der Anflugweg zur Landezone.
+			helper.call("set_flight_response",phase,float(payload.get("air_thrust", 0.6)))
+			return
 		node.rotation.x=deg_to_rad(float(response.pitch_degrees)) if phase in ["inbound","outbound","departing"] else 0.0
 		helper.call("set_flight_response",phase,float(response.thrust_fraction))
 
@@ -13485,6 +13593,341 @@ func _get_air_visual_motion_snapshot() -> Dictionary:
 			"exhaust": Dictionary(helper.call("get_visual_snapshot")) if helper != null else {},
 		})
 	return {"entries": entries, "read_only": true, "sets_gameplay_truth": false}
+
+
+# ------------------------------------------------------------------ H4 / H7 / H5: fluessiger Luftweg, Neigung, Abgasspur, Auswahlmarke
+## Reine Darstellung. Die Regeln setzen die Lage des Schiffs nur im Takt (feldweise Regel-Lage bleibt); die Anzeige liest sie als Ziel und folgt
+## ihr in jedem Bild weich: Lage mit Fortschreibung der Fahrt, Nase in Flugrichtung, Neigung in Kurven, leichtes Nicken beim Beschleunigen,
+## Hoehe beim Abheben und Landen. Mit "Bewegungen reduzieren" bleibt nur das weiche Folgen (keine Neigung, keine Abgasspur).
+var _air_clock: float = 0.0
+
+func _air_is_flight_entry(entry: Dictionary) -> bool:
+	return bool(entry.get("air_flight", false)) and typeof(entry.get("dropship_position", null)) == TYPE_VECTOR2
+
+
+## Nimmt die neueste Lage der Regeln als Ziel der Darstellung (kein Sprung) und liefert die gerade gezeigte Lage.
+func _air_motion_feed(visual_id: String, entry: Dictionary, world_position: Vector2) -> Vector2:
+	var velocity: Vector2 = Vector2(entry.get("air_velocity", Vector2.ZERO)) if typeof(entry.get("air_velocity", null)) == TYPE_VECTOR2 else Vector2.ZERO
+	var st: Dictionary = _air_motion.get(visual_id, {})
+	if st.is_empty():
+		# Stand das Schiff gerade am Boden, beginnt der Flug in dessen Drehung und Hoehe (Abheben); sonst in Reiseflughoehe.
+		var from_ground: bool = _air_ground_seen.has(visual_id)
+		st = {
+			"pos": world_position, "vel": velocity, "yaw": float(_air_ground_seen[visual_id]) if from_ground else _get_dropship_rotation_y_for_payload(entry, world_position), "yaw_rate": 0.0,
+			"roll": 0.0, "pitch": 0.0, "speed": 0.0, "accel": 0.0, "thrust": 0.5,
+			"alt": 0.0 if from_ground else 1.0, "fx": [],
+		}
+		_air_ground_seen.erase(visual_id)
+	var live_source: Variant = entry.get("air_pose_source", null)
+	if not (live_source is Callable and (live_source as Callable).is_valid()) or not st.has("target"):
+		# ohne frische Lage jedes Bild (Callable "air_pose_source") gilt die Lage des Auftrags als Ziel
+		st["target"] = world_position
+		st["target_vel"] = velocity
+		st["target_clock"] = _air_clock
+	st["entry"] = entry
+	st["seen"] = _drop_payload_apply_count
+	entry["air_altitude_factor"] = float(st.alt)
+	entry["air_thrust"] = float(st.thrust)
+	_air_motion[visual_id] = st
+	return Vector2(st.pos)
+
+
+## Nach jedem Auftrag der Regeln: Schiffe, die nicht mehr im Luftweg gezeigt werden, verlieren ihren Zustand und ihre Abgasspur.
+func _air_motion_prune() -> void:
+	for visual_id in _air_motion.keys():
+		if int(Dictionary(_air_motion[visual_id]).get("seen", -1)) != _drop_payload_apply_count:
+			_air_motion_drop(visual_id)
+
+
+func _air_motion_drop(visual_id: Variant) -> void:
+	var st: Dictionary = _air_motion.get(visual_id, {})
+	for emitter in Array(st.get("fx", [])):
+		if is_instance_valid(emitter):
+			(emitter as Node).queue_free()
+	_air_motion.erase(visual_id)
+
+
+func _air_motion_clear() -> void:
+	for visual_id in _air_motion.keys():
+		_air_motion_drop(visual_id)
+	_air_ground_seen.clear()
+
+
+func _update_air_motion(delta: float) -> void:
+	if _air_motion.is_empty():
+		return
+	var dt: float = maxf(delta, 0.0001)
+	_air_clock += dt
+	var reduced: bool = UiMotion.is_reduced()
+	var hex_world: float = maxf(_grid_float_to_world(Vector2(1.0, 0.0)).distance_to(_grid_float_to_world(Vector2.ZERO)), 0.001)
+	for visual_id in _air_motion.keys():
+		var st: Dictionary = _air_motion[visual_id]
+		var entry: Dictionary = st.entry
+		# Die Regeln setzen die Lage im Takt der Simulation, der Auftrag an die Ansicht kommt seltener: die Lage wird jedes Bild frisch gelesen.
+		var pose_source: Variant = entry.get("air_pose_source", null)
+		if pose_source is Callable and (pose_source as Callable).is_valid():
+			var live: Variant = (pose_source as Callable).call()
+			if typeof(live) == TYPE_DICTIONARY and typeof(Dictionary(live).get("position", null)) == TYPE_VECTOR2:
+				var fresh: Vector2 = Vector2(Dictionary(live).position)
+				if not fresh.is_equal_approx(Vector2(st.target)):
+					# nur wenn die Regeln die Lage wirklich neu gesetzt haben, beginnt die Fortschreibung der Fahrt von vorn
+					st["target"] = fresh
+					st["target_clock"] = _air_clock
+				st["target_vel"] = Vector2(Dictionary(live).get("velocity", Vector2.ZERO))
+		var age: float = clampf(_air_clock - float(st.target_clock), 0.0, AIR_EXTRAPOLATE_MAX_SECONDS)
+		var goal: Vector2 = Vector2(st.target) + Vector2(st.target_vel) * age
+		var old_pos: Vector2 = st.pos
+		var new_pos: Vector2 = old_pos.lerp(goal, 1.0 - exp(-dt / AIR_FOLLOW_SECONDS))
+		var vel: Vector2 = Vector2(st.vel).lerp((new_pos - old_pos) / dt, 1.0 - exp(-dt / 0.15))
+		var speed_cells: float = vel.length() / hex_world
+		# Nase in Flugrichtung (erst ab einer kleinen Fahrt, sonst bleibt sie stehen).
+		var yaw: float = float(st.yaw)
+		var yaw_rate: float = float(st.yaw_rate)
+		if speed_cells > AIR_MIN_TURN_SPEED:
+			var want: float = _get_dropship_model_yaw(new_pos, new_pos + vel / vel.length() * hex_world, yaw, entry)
+			var next_yaw: float = rad_to_deg(lerp_angle(deg_to_rad(yaw), deg_to_rad(want), 1.0 - exp(-dt / AIR_TURN_SECONDS)))
+			yaw_rate = lerpf(yaw_rate, wrapf(next_yaw - yaw, -180.0, 180.0) / dt, 1.0 - exp(-dt / 0.12))
+			yaw = next_yaw
+		else:
+			yaw_rate = lerpf(yaw_rate, 0.0, 1.0 - exp(-dt / 0.2))
+		# Neigung: in Kurven zur Kurveninnenseite, beim Beschleunigen leicht nach vorn, beim Bremsen leicht zurueck.
+		var accel: float = lerpf(float(st.accel), (speed_cells - float(st.speed)) / dt, 1.0 - exp(-dt / 0.25))
+		var motion_scale: float = 0.0 if reduced else 1.0
+		var roll_target: float = clampf(-yaw_rate * 0.16, -AIR_MAX_BANK_DEGREES, AIR_MAX_BANK_DEGREES) * motion_scale
+		var pitch_target: float = clampf(accel * 1.6, -AIR_MAX_PITCH_DEGREES, AIR_MAX_PITCH_DEGREES) * motion_scale
+		var tilt_blend: float = 1.0 - exp(-dt / 0.22)
+		# Hoehe: beim Abheben steigt das Schiff aus dem Boden, im Landeanflug sinkt es mit dem Abstand zum Ziel.
+		var alt_target: float = 1.0
+		if String(entry.get("air_goal_kind", "")) == "land" and typeof(entry.get("air_goal_position", null)) == TYPE_VECTOR2:
+			var to_goal: float = _world_to_3d_position(new_pos, 0.0).distance_to(_world_to_3d_position(Vector2(entry.air_goal_position), 0.0))
+			alt_target = clampf(to_goal / MISSION_FLIGHT_VISUAL_SCRIPT.APPROACH_DISTANCE, 0.0, 1.0)
+		var alt: float = float(st.alt)
+		var alt_before: float = alt
+		alt = alt_target if reduced else move_toward(alt, alt_target, dt * (0.6 if alt_target > alt else 1.3))
+		var thrust_target: float = clampf(0.3 + speed_cells / 4.0 + maxf(accel, 0.0) * 0.12, 0.3, 1.0)
+		if absf(alt - alt_before) > 0.0001 and alt > alt_before:
+			thrust_target = 1.0
+		st["pos"] = new_pos
+		st["vel"] = vel
+		st["yaw"] = wrapf(yaw, 0.0, 360.0)
+		st["yaw_rate"] = yaw_rate
+		st["roll"] = lerpf(float(st.roll), roll_target, tilt_blend)
+		st["pitch"] = lerpf(float(st.pitch), pitch_target, tilt_blend)
+		st["speed"] = speed_cells
+		st["accel"] = accel
+		st["alt"] = alt
+		st["thrust"] = lerpf(float(st.thrust), thrust_target, 1.0 - exp(-dt / 0.3))
+		entry["air_altitude_factor"] = alt
+		entry["air_thrust"] = float(st.thrust)
+		st["rising"] = alt > alt_before + 0.0001
+		var node := _dropship_visual_nodes_by_id.get(visual_id, null) as Node3D
+		if node != null and is_instance_valid(node) and node.is_inside_tree():
+			_air_apply_node(visual_id, node)
+			_air_update_fx(st, node, reduced)
+	_request_viewport_redraw()
+
+
+## Setzt Lage, Drehung und Schub des Schiffsknotens aus dem Zustand der Darstellung.
+func _air_apply_node(visual_id: Variant, node: Node3D) -> void:
+	var st: Dictionary = _air_motion.get(visual_id, {})
+	if st.is_empty() or node == null or not is_instance_valid(node):
+		return
+	var entry: Dictionary = st.entry
+	var extra_y_offset: float = float(node.get_meta("dropship_extra_y_offset", 0.0))
+	node.position = _world_to_air_layer_3d_position_for_payload(entry, Vector2(st.pos), extra_y_offset)
+	if String(node.get_meta("dropship_visual_mode", "")).strip_edges() != "texture":
+		node.rotation = Vector3(deg_to_rad(float(st.pitch)), deg_to_rad(float(st.yaw)), deg_to_rad(float(st.roll)))
+	node.set_meta("flight_visual_phase", String(entry.get("state", "")).strip_edges().to_lower())
+	node.set_meta("flight_visual_clearance", node.position.y - _get_world_surface_y(Vector2(st.pos)))
+	var helper := node.get_node_or_null("ReadOnlyFlightVisual")
+	if helper != null and absf(float(node.get_meta("air_thrust_set", -1.0)) - float(st.thrust)) > 0.03:
+		node.set_meta("air_thrust_set", float(st.thrust))
+		helper.call("set_flight_response", String(entry.get("state", "inbound")).strip_edges().to_lower(), float(st.thrust))
+
+
+func _air_fx_get_material() -> StandardMaterial3D:
+	if _air_fx_material == null:
+		var texture := GradientTexture2D.new()
+		var soft := Gradient.new()
+		soft.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+		soft.offsets = PackedFloat32Array([0.0, 1.0])
+		texture.gradient = soft
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(0.5, 0.5)
+		texture.fill_to = Vector2(1.0, 0.5)
+		texture.width = 32
+		texture.height = 32
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.vertex_color_use_as_albedo = true
+		material.albedo_texture = texture
+		material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		material.disable_receive_shadows = true
+		_air_fx_material = material
+	return _air_fx_material
+
+
+## Sparsamer Dunst hinter den Triebwerken: wenige Teilchen, ein gemeinsames Material, Netz, Verlauf und Kurve fuer alle Schiffe.
+func _air_make_emitter(visual_id: Variant, index: int) -> CPUParticles3D:
+	if _air_fx_mesh == null:
+		_air_fx_mesh = QuadMesh.new()
+		_air_fx_mesh.size = Vector2(1.0, 1.0)
+		_air_fx_curve = Curve.new()
+		_air_fx_curve.add_point(Vector2(0.0, 0.45))
+		_air_fx_curve.add_point(Vector2(1.0, 1.0))
+		_air_fx_ramp = Gradient.new()
+		_air_fx_ramp.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+		_air_fx_ramp.colors = PackedColorArray([Color(UiTokens.TEXT_MUTED, 0.0), Color(UiTokens.TEXT_MUTED, 0.26), Color(UiTokens.TEXT_MUTED, 0.0)])
+	var emitter := CPUParticles3D.new()
+	emitter.name = "AirHaze_%s_%d" % [_sanitize_node_name(String(visual_id)), index]
+	emitter.amount = AIR_FX_PARTICLES_PER_ENGINE
+	emitter.lifetime = AIR_FX_LIFETIME
+	emitter.local_coords = false
+	emitter.emitting = false
+	emitter.randomness = 0.5
+	emitter.mesh = _air_fx_mesh
+	emitter.material_override = _air_fx_get_material()
+	emitter.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	emitter.emission_sphere_radius = 0.12
+	emitter.direction = Vector3(0.0, 1.0, 0.0)
+	emitter.spread = 180.0
+	emitter.initial_velocity_min = 0.05
+	emitter.initial_velocity_max = 0.35
+	emitter.gravity = Vector3(0.28, 0.12, 0.08)
+	emitter.damping_min = 0.2
+	emitter.damping_max = 0.5
+	emitter.scale_amount_min = 0.55
+	emitter.scale_amount_max = 0.9
+	emitter.scale_amount_curve = _air_fx_curve
+	emitter.color_ramp = _air_fx_ramp
+	emitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return emitter
+
+
+func _air_update_fx(st: Dictionary, node: Node3D, reduced: bool) -> void:
+	var emitters: Array = st.fx
+	var has_engines: bool = node.get_node_or_null("ReadOnlyFlightVisual") != null
+	var active: bool = has_engines and not reduced and (float(st.speed) > 0.5 or bool(st.get("rising", false)))
+	if emitters.is_empty():
+		if not active:
+			return
+		if _air_fx_root == null or not is_instance_valid(_air_fx_root):
+			_air_fx_root = _ensure_node3d(_world_root, "AirFxRoot")
+		for index in range(AIR_FX_ENGINE_ANCHORS.size()):
+			var emitter := _air_make_emitter(st.entry.get("craft_id", "ship"), index)
+			_air_fx_root.add_child(emitter)
+			emitters.append(emitter)
+	for index in range(emitters.size()):
+		var emitter := emitters[index] as CPUParticles3D
+		if emitter == null or not is_instance_valid(emitter):
+			continue
+		emitter.global_position = node.to_global(AIR_FX_ENGINE_ANCHORS[index])
+		if emitter.emitting != active:
+			emitter.emitting = active
+
+
+## Zahlen fuer Pruefer: Abgasspur (Triebwerke, Teilchen, strahlende Triebwerke, verschiedene Materialien).
+func get_air_fx_snapshot() -> Dictionary:
+	var emitters := 0
+	var particles := 0
+	var emitting := 0
+	var materials: Dictionary = {}
+	for visual_id in _air_motion:
+		for emitter_variant in Array(Dictionary(_air_motion[visual_id]).get("fx", [])):
+			var emitter := emitter_variant as CPUParticles3D
+			if emitter == null or not is_instance_valid(emitter):
+				continue
+			emitters += 1
+			particles += emitter.amount
+			if emitter.emitting:
+				emitting += 1
+			if emitter.material_override != null:
+				materials[emitter.material_override.get_instance_id()] = true
+	return {"emitters": emitters, "particles": particles, "emitting": emitting, "materials": materials.size(), "reduced": UiMotion.is_reduced(), "ships": _air_motion.size()}
+
+
+## Zustand der Darstellung eines Schiffs im Luftweg (Pruefer): gezeigte Lage, Drehung, Neigung, Hoehe.
+func get_air_motion_state(visual_id: String) -> Dictionary:
+	var st: Dictionary = _air_motion.get(visual_id, {})
+	if st.is_empty():
+		return {}
+	return {"position": st.pos, "yaw": st.yaw, "roll": st.roll, "pitch": st.pitch, "speed_cells": st.speed, "altitude_factor": st.alt}
+
+
+## Bildschirmlage des Schiffsknotens (fuer Klick und Rahmen auf das Schiff in der Luft); null ohne Schiffsknoten.
+func get_dropship_screen_position(visual_id: String) -> Variant:
+	_ensure_nodes()
+	var node := _dropship_visual_nodes_by_id.get(visual_id, null) as Node3D
+	if _camera == null or node == null or not is_instance_valid(node) or not node.is_inside_tree():
+		return null
+	return _camera.unproject_position(node.global_position)
+
+
+## Auswahlmarke am gewaehlten Schiff (H5): flacher Amber-Ring am Rumpf, nur beim Modell mit Auswahl.
+func _sync_ship_select_marker(node: Node3D, entry: Dictionary) -> void:
+	var marker := node.get_node_or_null("ShipSelectMarker") as MeshInstance3D
+	var wanted: bool = bool(entry.get("ship_selected", false)) and String(node.get_meta("dropship_visual_mode", "")) == "model"
+	if wanted and marker == null:
+		if _air_select_ring_mesh == null:
+			_air_select_ring_mesh = TorusMesh.new()
+			_air_select_ring_mesh.inner_radius = 9.0
+			_air_select_ring_mesh.outer_radius = 10.8
+			_air_select_ring_mesh.rings = 48
+			_air_select_ring_mesh.ring_segments = 6
+		marker = MeshInstance3D.new()
+		marker.name = "ShipSelectMarker"
+		marker.mesh = _air_select_ring_mesh
+		marker.material_override = _make_unshaded_material(Color(UiTokens.AMBER, 0.9), true)
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.position = Vector3(0.0, 0.6, 0.0)
+		node.add_child(marker)
+	elif not wanted and marker != null:
+		node.remove_child(marker)
+		marker.queue_free()
+
+
+## Zielmarke eines Flugs im Luftweg (H3): Amber fuer die Landung, Teal fuer einen Kurs; Kachel am Boden und kurzes Wort.
+func _add_air_goal_marker(entry: Dictionary, visual_id: String) -> void:
+	var goal: Vector2 = Vector2(entry.get("air_goal_position", Vector2.ZERO))
+	var kind: String = String(entry.get("air_goal_kind", ""))
+	var landing: bool = kind == "land"
+	# H1b (01.12.2026): abgelehnte Landestelle: rote Marke mit dem Grund.
+	var refused: bool = kind == "refused"
+	var color: Color = Color(UiTokens.RED, 0.55) if refused else (Color(UiTokens.AMBER, 0.5) if landing else Color(UiTokens.TEAL, 0.46))
+	var safe_id: String = _sanitize_node_name(visual_id)
+	var word: String = ("Nicht landen: " + String(entry.get("air_goal_text", ""))) if refused else ("Landung" if landing else "Kurs")
+	if _add_world_tile_marker(_drop_root, goal, color, "AirGoal_%s" % safe_id, 0.1, 0.9):
+		_add_label3d(_drop_root, word, _world_to_surface_3d_position(goal, 0.7), "AirGoalLabel_%s" % safe_id, color.lightened(0.25), 13)
+		# Ring um das Zielfeld, ohne Tiefenpruefung: bleibt auch ueber Landeplatz und Gebaeuden zu sehen.
+		var cell: float = _get_3d_cell_size()
+		var ring_mesh := TorusMesh.new()
+		ring_mesh.inner_radius = cell * 0.9
+		ring_mesh.outer_radius = cell * 1.1
+		ring_mesh.rings = 40
+		ring_mesh.ring_segments = 5
+		var ring := MeshInstance3D.new()
+		ring.name = "AirGoalRing_%s" % safe_id
+		ring.mesh = ring_mesh
+		ring.material_override = _air_goal_ring_material(kind)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.position = _world_to_surface_3d_position(goal, 0.3)
+		_drop_root.add_child(ring)
+
+
+var _air_goal_ring_materials: Dictionary = {}
+
+func _air_goal_ring_material(kind: String) -> StandardMaterial3D:
+	if not _air_goal_ring_materials.has(kind):
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(UiTokens.RED, 0.9) if kind == "refused" else (Color(UiTokens.AMBER, 0.85) if kind == "land" else Color(UiTokens.TEAL, 0.85))
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.no_depth_test = true
+		material.disable_receive_shadows = true
+		_air_goal_ring_materials[kind] = material
+	return _air_goal_ring_materials[kind] as StandardMaterial3D
 
 
 func _get_dropship_visual_id(entry: Dictionary, index: int) -> String:
@@ -15540,11 +15983,8 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 		var model_instance := model_scene.instantiate() as Node3D
 		if model_instance != null:
 			_normalize_asset_model_instance(model_instance)
-			var model_root := Node3D.new()
-			model_root.name = "UnitModel_%s" % _get_unit_visual_name(unit, unit_visual_entry)
 			var model_scale: float = _get_unit_model_scale(unit_visual_entry)
-			model_root.scale = Vector3.ONE * model_scale
-			model_root.rotation_degrees.y = _get_unit_model_root_rotation_y(unit_visual_entry)
+			var model_root: Node3D = FIGURE_BUILDER.make_model_root("UnitModel_%s" % _get_unit_visual_name(unit, unit_visual_entry), model_scale, _get_unit_model_root_rotation_y(unit_visual_entry))
 			root.set_meta("unit_model_scale", model_scale)
 			root.set_meta("unit_model_root_rotation_y_degrees", model_root.rotation_degrees.y)
 			var is_tripo_soldier: bool = String(unit_visual_entry.get("model_family", "")) == PERSONNEL_MODELS.FAMILY
@@ -15711,10 +16151,8 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 	proxy_root.set_meta("unit_death_clip_available", false)
 	if animation_paths.is_empty():
 		return true
-	var animation_player := AnimationPlayer.new()
-	animation_player.name = "UnitVisualAnimationPlayer"
-	animation_player.set("callback_mode_process", AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL)
 	var library := AnimationLibrary.new()
+	var source_animation_names: Dictionary = {}
 	var expected_count: int = 0
 	var imported_count: int = 0
 	var heading_sanitized_track_count: int = 0
@@ -15732,19 +16170,15 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		var duplicated := animation.duplicate(true) as Animation
 		if duplicated == null:
 			continue
-		# Der Tod-Clip laeuft einmal und bleibt am Ende stehen; alle anderen Clips sind Schleifen.
-		duplicated.loop_mode = Animation.LOOP_NONE if animation_name == UNIT_DEATH_ANIMATION_NAME else Animation.LOOP_LINEAR
+		# Der Tod-Clip laeuft einmal und bleibt am Ende stehen; alle anderen Clips sind Schleifen (FIGURE_BUILDER.finish_clip).
 		if animation_name == UNIT_DEATH_ANIMATION_NAME:
 			proxy_root.set_meta("unit_death_clip_available", true)
 		# Kenney-Clips drehen die Huefte weg (Bereinigung); die Bibliotheks-Clips nicht (Pruefer: Gier < 10 Grad).
 		if bool(unit_visual_entry.get("sanitize_heading_tracks", true)):
 			heading_sanitized_track_count += _sanitize_unit_locomotion_heading_tracks(duplicated, animation_name)
-		duplicated.set_meta("unit_animation_catalog_name", animation_name)
-		# Tripo: Zielhaltung aus dem Pistolen-Clip mit Knochen-Versaetzen zur Gewehrhaltung (Stuetzhand vorn).
-		var aim_offsets: Dictionary = Dictionary(unit_visual_entry.get("aim_pose_bone_offsets_degrees", {}))
-		if animation_name == UNIT_AIM_POSE_ANIMATION_NAME and not aim_offsets.is_empty():
-			duplicated.set_meta("unit_aim_pose_bone_offsets", aim_offsets)
-		animation_player.set_meta("source_animation_%s" % animation_name, String(duplicated.get_meta("source_animation_name", "")))
+		# Schleife, Katalogname und (Tripo) Zielhaltung mit Knochen-Versaetzen: im Figurenbaustein.
+		FIGURE_BUILDER.finish_clip(duplicated, animation_name, unit_visual_entry)
+		source_animation_names[animation_name] = String(duplicated.get_meta("source_animation_name", ""))
 		library.add_animation(animation_name, duplicated)
 		imported_count += 1
 	var combat_case_result: Dictionary = _add_unit_visual_combat_animation_cases(library, unit_visual_entry)
@@ -15758,15 +16192,14 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		proxy_root.set_meta("unit_animation_combat_case_imported_count", combat_case_imported_count)
 		proxy_root.set_meta("unit_animation_combat_case_expected_count", combat_case_expected_count)
 		proxy_root.set_meta("unit_animation_shoot_pose_track_override_count", shoot_pose_track_override_count)
+		var animation_player: AnimationPlayer = FIGURE_BUILDER.attach_player(model_root, model_instance, library, true)
+		for source_name in source_animation_names.keys():
+			animation_player.set_meta("source_animation_%s" % source_name, source_animation_names[source_name])
 		animation_player.set_meta("unit_animation_heading_sanitized_track_count", heading_sanitized_track_count)
 		animation_player.set_meta("unit_animation_raw_imported_count", imported_count)
 		animation_player.set_meta("unit_animation_combat_case_imported_count", combat_case_imported_count)
 		animation_player.set_meta("unit_animation_combat_case_expected_count", combat_case_expected_count)
 		animation_player.set_meta("unit_animation_shoot_pose_track_override_count", shoot_pose_track_override_count)
-		animation_player.add_animation_library("", library)
-		model_root.add_child(animation_player)
-		animation_player.root_node = animation_player.get_path_to(model_instance)
-		model_root.set_meta("unit_animation_player_node", String(animation_player.name))
 		if animation_player.has_animation("idle"):
 			animation_player.play("idle")
 	if expected_count == 0 or imported_count < expected_count:

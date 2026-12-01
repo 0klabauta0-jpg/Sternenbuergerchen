@@ -145,6 +145,16 @@ func set_landing(craft_id: String, landing: Dictionary) -> void:
 	_field_landing_by_craft[craft_id] = landing
 
 
+## Landung an anderer Stelle: vorhandene Landeplatzfelder zeigen auf die neue Stelle, resolved_lz_position immer.
+func relocate_landing(craft_id: String, new_position: Vector2) -> void:
+	if not _field_landing_by_craft.has(craft_id):
+		return
+	var landing: Dictionary = _field_landing_by_craft[craft_id]
+	for key in ["requested_lz_position", "resolved_lz_position", "actual_landing_position"]:
+		if landing.has(key) or key == "resolved_lz_position":
+			landing[key] = new_position
+
+
 func forget_landing(craft_id: String) -> void:
 	_field_landing_by_craft.erase(craft_id)
 

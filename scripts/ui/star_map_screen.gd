@@ -4,6 +4,7 @@ const APP_THEME = preload("res://scripts/ui/smart_mobile_theme.gd")
 const DISPLAY = preload("res://scripts/mission/campaign_display_catalog.gd")
 const NAVIGATION = preload("res://scripts/ui/star_map_navigation_tree.gd")
 const CANVAS = preload("res://scripts/ui/star_map_canvas.gd")
+const WORLD_MAPS = preload("res://scripts/ui/world_map_catalog.gd")
 const ORBIT_CANVAS = preload("res://scripts/ui/orbit_area_canvas.gd")
 const WING_PANEL = preload("res://scripts/ui/space_wing_panel.gd")
 const GRID = preload("res://scripts/core/strategic_hex_grid.gd")
@@ -30,7 +31,7 @@ const DRAWER_WIDTH := 360
 ## Paket O9: drei Kartenfilter (Kennung, Zeichen, Text). Daten: Auftraege (campaign.jobs), Handel (trade_offers.json),
 ## Erreichbar (space_travel.fuel_reachability: ganzer Hinweg gedeckt).
 const MAP_FILTERS: Array = [["jobs", "jobs", "Aufträge"], ["trade", "gut_waren", "Handel"], ["reach", "treibstoff", "Erreichbar"]]
-const HELP_TEXT := "Systembaum: Orte ansehen oder Ziel wählen.\nOrbitmarker anklicken: Kurs ansehen, dann Start (Enter).\nDoppelklick auf Körper oder Ort: hineinzoomen, bei fernen Orten Kurs setzen.\nRechtsklick auf freie Fläche oder Esc: Kurs verwerfen.\nAlt halten: Treibstoff und Reichweite.\nFilter oben an der Karte: Aufträge, Handel, Erreichbar."
+const HELP_TEXT := "Systembaum: Welten, Karten und ihre Orte ansehen oder Ziel wählen.\nPlanet oder Orbitmarker anklicken: Kurs ansehen, dann Start (Enter).\nDoppelklick auf Welt, Karte oder Kartenschild: hineinzoomen, bei fernen Karten Kurs setzen.\nRechtsklick auf freie Fläche oder Esc: Kurs verwerfen.\nAlt halten: Treibstoff und Reichweite.\nFilter oben an der Karte: Aufträge, Handel, Erreichbar."
 ## Gueterzeichen je Ort, einmal aus den eingefrorenen Daten gelesen (nur lesen).
 static var _goods_cache: Dictionary = {}
 static var _goods_loaded := false
@@ -245,6 +246,7 @@ func _build() -> void:
 	_navigation.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_navigation.body_focused.connect(_focus_body)
 	_navigation.location_requested.connect(_select)
+	_navigation.zoom_requested.connect(_on_tree_zoom_requested)
 	_navigation.location_inspection_requested.connect(func(id: String): _send("inspect_location", {"location_id":id}))
 	_navigation.orbit_inspection_requested.connect(func(body_id: String, orbit_id: String): _send("inspect_orbit", {"body_id":body_id, "orbit_id":orbit_id}))
 	body.add_child(_navigation)
@@ -305,7 +307,7 @@ func _build() -> void:
 	_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_canvas.orbit_previewed.connect(_preview_jump)
 	_canvas.preview_cleared.connect(_discard_preview)
-	_canvas.location_selected.connect(_select)
+	_canvas.location_selected.connect(_on_map_marker_selected)
 	_canvas.location_activated.connect(_on_location_activated)
 	_canvas.body_selected.connect(func(id: String): _navigation.focus_body(id))
 	_canvas.craft_selected.connect(_on_map_craft_selected)
@@ -749,7 +751,7 @@ func _update_filter_count() -> void:
 		var kinds := {"jobs": "mit Aufträgen", "trade": "mit Handel", "reach": "erreichbar"}
 		var parts: PackedStringArray = []
 		for id in get_map_filters(): parts.append(String(kinds.get(id, id)))
-		var text := "%d von %d Orten %s" % [counts.x, counts.y, ", ".join(parts)]
+		var text := "%d von %d Karten %s" % [counts.x, counts.y, ", ".join(parts)]
 		if _filter_count.text != text: _filter_count.text = text
 	_filter_count.visible = active
 
@@ -938,7 +940,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	if String(_fleet_selector.get_meta("fleet_signature",""))!=fleet_signature:
 		_fleet_selector.clear()
 		for craft: Dictionary in Array(_runtime.get("crafts",[])):
-			_fleet_selector.add_item(String(craft.get("display_name",craft.get("craft_id","Schiff"))))
+			_fleet_selector.add_item(craft_title(craft))
 			_fleet_selector.set_item_metadata(_fleet_selector.item_count-1,String(craft.get("craft_id","")))
 		_fleet_selector.set_meta("fleet_signature",fleet_signature)
 	for index in range(_fleet_selector.item_count):
@@ -978,6 +980,8 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	var preparing := phase == "approach" and String(preparation.get("status", "")) in ["preparing_resources", "ready"]
 	_progress.visible = phase in ["quantum", "stopped"] or preparing
 	_progress.value = clampf(float(preparation.get("progress", 0.0) if preparing else travel.get("progress", 0.0)) * 100.0, 0, 100)
+	# I5: Warpblase vor dem Schiff: Quantumflug (aus dem Reisestand) und Ortskarten-Vorbereitung (Fortschritt aus map_preparation).
+	_canvas.call("set_load_progress", preparing, float(preparation.get("progress", 0.0)), "Ortskarte wird geladen")
 	if phase == "orbit" and String(preparation.get("status", "")) == "failed":
 		_error.text = String(preparation.get("error", "Ortskarte konnte nicht vorbereitet werden."))
 	elif phase == "orbit" and String(preparation.get("status", "")) == "cancelled":
@@ -1014,7 +1018,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 			guidance.append("%s\n%s · %s\nBelohnung: %d Kredite" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
 	_job_guidance.text = "\n".join(guidance)
 	_job_guidance.visible = not guidance.is_empty()
-	var marker_locations: Dictionary={}
+	var place_markers: Dictionary={}
 	for id in _destination_ids:
 		var location: Dictionary = locations.get(id, {})
 		var reason := _lock_reason(id)
@@ -1030,8 +1034,40 @@ func refresh(snapshot: Dictionary = {}) -> void:
 			if has_trade(id): tags.append("trade")
 			var outcome: Dictionary = Dictionary(Dictionary(travel.get("fuel_reachability", {})).get(id, {}))
 			if bool(outcome.get("ok", false)) and bool(outcome.get("route_ok", true)): tags.append("reach")
-			marker_locations[id]={"name":DISPLAY.location_name(id, location),"available":selectable,"selected":selected==id,"accepted_job":accepted_locations.has(id),"reason":reason,"region_position":location.get("region_position",[]),"course_target":course_target,"goods":goods_for(id),"tags":tags,
+			place_markers[id]={"name":DISPLAY.location_name(id, location),"available":selectable,"selected":selected==id,"accepted_job":accepted_locations.has(id),"reason":reason,"region_position":location.get("region_position",[]),"course_target":course_target,"goods":goods_for(id),"tags":tags,
 				"course_goal":not _pending_jump.is_empty() and String(location_orbits.get(id, "")) == String(_pending_jump.get("orbit_id", ""))}
+	# I2: Die Sternkarte zeigt Karten (Welten) mit Namen, nicht die Orte darauf. Je Karte ein Marker am Einstiegsort (erster freigeschalteter
+	# Ort der Karte); Auswahl, Auftrag, Handel, Gueter und Kursziel aller Orte der Karte laufen im Marker zusammen. Die Orte stehen im Baum.
+	var location_names := {}
+	for id in _destination_ids: location_names[id] = DISPLAY.location_name(id, locations.get(id, {}))
+	var marker_locations: Dictionary={}
+	for entry: Dictionary in WORLD_MAPS.entries_for(Array(_destination_ids), location_names):
+		var entry_id := ""
+		for id: String in entry.locations:
+			if place_markers.has(id):
+				entry_id = id
+				break
+		if entry_id.is_empty(): continue
+		var marker: Dictionary = Dictionary(place_markers[entry_id]).duplicate(true)
+		marker["name"] = String(entry.name)
+		marker["map_id"] = String(entry.id)
+		marker["body_id"] = WORLD_MAPS.body_of_entry(entry, travel)
+		marker["places"] = entry.locations
+		var all_tags: Array = Array(marker.get("tags", []))
+		var all_goods: Array = Array(marker.get("goods", []))
+		for id: String in entry.locations:
+			if not place_markers.has(id): continue
+			var other: Dictionary = place_markers[id]
+			if bool(other.get("selected", false)): marker["selected"] = true
+			if bool(other.get("accepted_job", false)): marker["accepted_job"] = true
+			if bool(other.get("course_goal", false)): marker["course_goal"] = true
+			for tag: Variant in Array(other.get("tags", [])):
+				if not all_tags.has(tag): all_tags.append(tag)
+			for good: Variant in Array(other.get("goods", [])):
+				if not all_goods.has(good): all_goods.append(good)
+		marker["tags"] = all_tags
+		marker["goods"] = all_goods
+		marker_locations[entry_id] = marker
 	_canvas.call("set_location_snapshot",marker_locations)
 	_update_reach_ring()
 	var selected_location: Dictionary = locations.get(selected, {})
@@ -1066,7 +1102,7 @@ func _ship_names() -> Array:
 		var id := String(craft.get("craft_id", ""))
 		if id.is_empty(): continue
 		if bool(craft.get("service_only", false)): hidden.append(id)
-		else: names[id] = String(craft.get("display_name", id))
+		else: names[id] = craft_title(craft)
 	return [names, hidden]
 
 func _place_name(location_id: String) -> String:
@@ -1553,6 +1589,30 @@ func _jump(orbit_id: String, marker_id: String) -> void:
 		return
 	_send("space_start_quantum", {"craft_id": _craft_id(), "target_orbit_id": orbit_id, "target_orbit_marker_id": marker_id})
 
+## I2: Gehoeren die beiden Orte zur selben Karte (Welt)? Dann bleibt ein schon gewaehlter Ort stehen, wenn das Kartenschild angeklickt wird.
+func _same_map(first_id: String, second_id: String) -> bool:
+	if first_id.is_empty() or second_id.is_empty(): return false
+	if first_id == second_id: return true
+	var ids := Array(_destination_ids)
+	for entry: Dictionary in WORLD_MAPS.entries_for(ids):
+		if Array(entry.locations).has(first_id) and Array(entry.locations).has(second_id): return true
+	return false
+
+func _selected_location() -> String:
+	return String(Dictionary(_runtime.get("campaign", {})).get("selected_location_id", ""))
+
+func _on_map_marker_selected(location_id: String) -> void:
+	if _same_map(_selected_location(), location_id): return
+	_select(location_id)
+
+## I4: Doppelklick im Systembaum auf eine Welt (Koerper) oder Karte: Karte zoomt hinein (wie der Doppelklick auf der Karte selbst).
+func _on_tree_zoom_requested(kind: String, id: String) -> void:
+	if kind == "body":
+		_canvas.call("zoom_to_body", id)
+		return
+	_canvas.call("zoom_to_location", id)
+	_on_location_activated(id)
+
 func _select(location_id: String) -> void:
 	var runtime: Dictionary = _provider.call() if _provider.is_valid() else _runtime
 	var campaign: Dictionary = runtime.get("campaign", {})
@@ -1579,7 +1639,7 @@ func _on_location_activated(location_id: String) -> void:
 	var phase := String(travel.get("phase", "grounded"))
 	var orbit_id := String(Dictionary(travel.get("location_orbits", {})).get(location_id, "planet_orbit" if Dictionary(travel.get("location_orbits", {})).is_empty() else ""))
 	var at_site_orbit := phase == "orbit" and not orbit_id.is_empty() and orbit_id == String(travel.get("orbit_id", ""))
-	if (phase == "grounded" or at_site_orbit) and String(Dictionary(_runtime.get("campaign", {})).get("selected_location_id", "")) != location_id:
+	if (phase == "grounded" or at_site_orbit) and not _same_map(_selected_location(), location_id):
 		_select(location_id)
 	if orbit_id.is_empty() or at_site_orbit: return
 	var markers: Array = Dictionary(Dictionary(travel.get("orbits", {})).get(orbit_id, {})).get("markers", [])
@@ -1654,3 +1714,9 @@ func _notification(what: int) -> void:
 
 func get_ui_snapshot() -> Dictionary:
 	return {"phase": String(Dictionary(_runtime.get("space_travel", {})).get("phase", "grounded")), "status": _status.text, "load_boundary": _boundary.text if _boundary.visible else "", "error": _error.text, "trade_reason": _lock_reason("trade_outpost"), "orbit_marker_count": _navigation.orbit_marker_count, "navigation_rebuilds": _navigation.rebuild_count}
+
+## Anzeigename eines Schiffs: Landefaehren (Typ dropship) sind die Entermesser; die Startkonfiguration nennt sie noch "Dropship N".
+static func craft_title(craft: Dictionary) -> String:
+	var shown := String(craft.get("display_name", craft.get("craft_id", "Schiff")))
+	if String(craft.get("craft_type", "dropship")) == "dropship" and shown.begins_with("Dropship"): shown = "Entermesser" + shown.trim_prefix("Dropship")
+	return shown

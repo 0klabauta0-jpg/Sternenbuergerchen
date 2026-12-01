@@ -185,6 +185,16 @@ static func resolve_entry(entry: Dictionary, armor_id: String, friendly: bool, p
 	return result
 
 
+## Eintrag fuer eine Figur ohne Kenney-Vorlage (3D-Basis, Paket D5): dieselbe Aufloesung wie im Einsatz, mit einem
+## Platzhalter-Eintrag unter applies_to_model_prefix. Leer, wenn Tripo-Figuren aus sind oder das Modell fehlt.
+static func figure_entry(armor_id: String, friendly: bool) -> Dictionary:
+	if not is_enabled():
+		return {}
+	var prefix := String(_data().get("applies_to_model_prefix", "")).strip_edges()
+	var result := resolve_entry({"model_path": prefix + "base_figure.glb", "visual_id": "base_figure"}, armor_id, friendly)
+	return result if String(result.get("model_family", "")) == FAMILY else {}
+
+
 ## Gewehr-Weiche: fuer Gewehr-Ausruestungen (rifle_loadouts) eigene Clips (rifle_clips) statt der Pistolenhaltung,
 ## ohne die S8-Arm-Versaetze (die gehoeren zur Pistolenhaltung). Nur wenn rifle_clips_enabled (oder rifle_override = 1)
 ## und alle Gewehr-Clips laden; sonst bleibt die Pistolenhaltung.

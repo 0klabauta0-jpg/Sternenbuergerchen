@@ -19,7 +19,7 @@ Mondbasis erkunden / Personal -> Trupp und Ausruestung -> Auftrag annehmen -> Ab
 - Spieler ist Commander
 - Direkt steuerbar maximal bis Fire Team Leader (FTL)
 - Im taktischen Einsatz werden Einzel-NPCs nicht direkt gesteuert; in der Heimatbasis verwaltet der Spieler die beiden echten Personen ueber deren Basisaktionen.
-- Einsatz ist Echtzeit ohne Pause
+- Echtzeit mit manueller Pause (nur Host im MP, Menue pausiert nicht): die ganze Welt ist durchgaengig simuliert und steht nur, wenn der Spieler pausiert (Entscheidung 01.12.2026, Vertrag `docs/dev/world_pause_contract.md`)
 - Die Heimatbasis ist begehbar und bietet dieselben Personal-/Trupp-/Abflugfunktionen wie die Operationsnavigation. Der regulaere Einzelspielerweg verwendet Homebase Direct; FOB ist vorerst gesperrt. Keine zweite Gameplay-Wahrheit in UI oder Basisdarstellung.
 - PvP ist wichtig, aber Multiplayer-Prototyp V1 arbeitet zuerst mit Testteams
 - Damage ist datenbasiert, nicht physikbasiert

@@ -116,6 +116,7 @@ func start_host(port: int = DEFAULT_PORT) -> bool:
 		return false
 
 	multiplayer.multiplayer_peer = peer
+	_publish_world_pause_player_name()
 	_prepare_host_network_mode(port)
 	_configure_host_state()
 	_broadcast_snapshot()
@@ -380,6 +381,7 @@ func set_lobby_player_setup(setup: Dictionary) -> bool:
 		return false
 	var previous_setup: Dictionary = get_lobby_setup_snapshot()
 	_player_name = _normalize_player_name(String(setup.get("player_name", _player_name)))
+	_publish_world_pause_player_name()
 	_selected_roster_path = String(setup.get("roster_path", _selected_roster_path)).strip_edges()
 	_selected_team_slot = _normalize_team_slot(String(setup.get("team_slot", _selected_team_slot)))
 	if _connection_state == STATE_IDLE or _is_authority_session():
@@ -771,6 +773,13 @@ func _clear_multiplayer_peer() -> void:
 		return
 	_stop_owned_network_time()
 	multiplayer.multiplayer_peer = null
+
+
+## Manuelle Pause (MANUELLE_PAUSE_2026_12_01): der Pausenbesitzer zeigt Clients, wer pausiert hat; er kennt nur den Anzeigenamen.
+func _publish_world_pause_player_name() -> void:
+	var world_pause: Node = get_node_or_null("/root/WorldPause")
+	if world_pause != null:
+		world_pause.call("set_local_player_name", _player_name)
 
 
 func _stop_owned_network_time() -> void:

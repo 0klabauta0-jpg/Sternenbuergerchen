@@ -1156,6 +1156,7 @@ func _ensure_mission_host() -> void:
 		_mission_host = Node.new()
 		_mission_host.name = "MissionHost"
 		add_child(_mission_host)
+	_mission_host.add_to_group("world_pause_world")
 
 
 func _configure_default_inputs() -> void:
@@ -1335,6 +1336,10 @@ func _ensure_world_runtime() -> void:
 	if _world_runtime != null: return
 	_world_runtime = MULTIPLAYER_WORLD_RUNTIME_SCRIPT.new()
 	_world_runtime.name = "MultiplayerWorldRuntime"
+	# Manuelle Pause (MANUELLE_PAUSE_2026_12_01): der Weltlauf steht in der Pause; Lobby/Ortsleiste und die Darstellungsknoten der
+	# Einsatzorte bleiben bedienbar. Spielwelt-Kontext sind die Einsatzorte selbst (multiplayer_world_runtime.gd).
+	_world_runtime.add_to_group("world_pause_world")
+	add_to_group("world_pause_presentation")
 	add_child(_world_runtime)
 	_world_runtime.call("configure", _session, _mission_host)
 	_world_runtime.connect("locations_changed", _refresh_world_locations)

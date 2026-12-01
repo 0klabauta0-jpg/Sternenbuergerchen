@@ -95,6 +95,8 @@ func _run() -> void:
 	presenter.set("hint_update_interval_msec", 0)
 	arrows.set("settings_path", TEST_CFG)
 	arrows.set("poll_interval_msec", 0)
+	# Block C: fehlende Ziele sofort neu suchen (sonst wartet die Steuerung bis zu 250 ms, siehe target_research_msec).
+	arrows.set("target_research_msec", 0)
 	await process_frame
 
 	# Leere Liste: nichts geschieht.
@@ -151,7 +153,14 @@ func _run() -> void:
 	if shipped is Dictionary:
 		for entry: Variant in Array((shipped as Dictionary).get("hints", [])):
 			shipped_ids.append(String((entry as Dictionary).get("id", "")))
-	_check(shipped_ids == ["equip_weapon", "refuel_ship", "accept_job", "board_ship", "take_off"], "Datei data/campaign_hint_arrows.json hat die fuenf Basis-Hinweise: " + str(shipped_ids))
+	# Block C (30.11.): die Datei ist die Fuehrungskette Mission 1-3 (+ Dauerauftraege, Orbitkampf); die Basis-Hinweise bleiben mit
+	# ihren Kennungen darin, Mission 1 beginnt mit "Auftrag annehmen".
+	_check(shipped_ids.slice(0, 8) == ["accept_job", "equip_weapon", "m1_team", "refuel_ship", "m1_pilot", "board_ship", "m1_boarding", "take_off"], "Datei data/campaign_hint_arrows.json beginnt mit der Kette Mission 1: " + str(shipped_ids.slice(0, 8)))
+	_check(shipped_ids.has("m2_accept") and shipped_ids.has("m3_accept") and shipped_ids.has("standing_freight") and shipped_ids.has("first_orbit_fight"), "Kette reicht bis Mission 3, Dauerauftrag und Orbitkampf")
+	var unique: Dictionary = {}
+	for id: Variant in shipped_ids:
+		unique[id] = true
+	_check(unique.size() == shipped_ids.size(), "Kennungen der Kette sind eindeutig")
 
 	# Aufbau: Pfeil ist Geschwister, nicht Kind der Karte.
 	_check(arrow.get_parent() == presenter.get_parent(), "Pfeil ist Geschwister der Karte")

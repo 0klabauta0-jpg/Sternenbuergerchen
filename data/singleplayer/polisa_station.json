@@ -25,6 +25,14 @@
     {
       "id": "commodities",
       "name": "Warenhändler"
+    },
+    {
+      "id": "administration",
+      "name": "Verwaltung"
+    },
+    {
+      "id": "medical",
+      "name": "Krankenstation"
     }
   ],
   "ship_equipment_unavailable": "Schiffskomponenten sind noch nicht als spielbare Ausrüstung integriert. Hier werden keine wirkungslosen Teile verkauft.",

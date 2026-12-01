@@ -1,6 +1,6 @@
 extends SceneTree
 ## Hinweispfeile der Basis am echten Ablauf einer NEUEN Kampagne (Auftrag P3 "Tutorial-Pfeile", 21.11.2026).
-## Reihenfolge: Pfeil 1 (Ausruesten) -> 2 (Tanken) -> 3 (Auftrag annehmen) -> 4 (Einschiffen) -> 5 (Abheben) -> kein Pfeil.
+## Reihenfolge seit Block C (30.11.): Auftrag annehmen -> Ausruesten -> Tanken -> Einsteigen -> Wartekarte -> Abheben -> Sternkarte (m1_jump).
 ## Jeder Hinweis zeigt zuerst auf den Wegweiser (Navigationsknopf), solange sein Ziel nicht offen ist, dann auf das Ziel selbst.
 ## Ausserdem: Eingaben gehen durch den Pfeil, Modus "off" zeigt nie einen Pfeil, Fortsetzen mit angenommenem Auftrag zeigt
 ## die erledigten Hinweise nicht erneut.
@@ -197,10 +197,28 @@ func _part_a_full_order() -> void:
 	var runtime: Node = _adapter.call("get_base_personnel_runtime")
 	var sim: Node = runtime.call("get_simulation_root")
 
+	# --- Block C (30.11.): die Kette beginnt mit "Auftrag annehmen" (Smart Mobile), dann Ausruesten, Tanken, Einsteigen, Abheben.
+	_screen.call("request_operation", "navigate", {"mode": "base"})
+	_check(await _wait_hint("accept_job"), "A0: erster Schritt ist 'accept_job' (Smart Mobile)")
+	_points_at(_node("Navigate_jobs"), "A0 Wegweiser Smart Mobile")
+	var step: Dictionary = _arrows.call("get_active_step")
+	_check(String(step.get("chain", "")) == "Mission 1" and int(step.get("index", 0)) == 1 and int(step.get("count", 0)) >= 15, "A0: Karte zaehlt 'Mission 1 · Schritt 1/x' (%s)" % str(step))
+	_node("Navigate_jobs").pressed.emit()
+	_check(await _wait_hint("accept_job"), "A0: Hinweis bleibt, nachdem das Smart Mobile offen ist")
+	await _wait_until(func(): return _node("AcceptJob") != null and _node("AcceptJob").is_visible_in_tree())
+	await _wait_frames(10)
+	var first_accept: Control = _node("AcceptJob")
+	_check(first_accept != null and first_accept.is_visible_in_tree(), "A0: AcceptJob ist sichtbar")
+	_points_at(first_accept, "A0 Annehmen")
+	(first_accept as Button).pressed.emit()
+	await _wait_frames(6)
+	_check(_job_status() in ["accepted", "active"], "A0: Satellitenauftrag ist angenommen: " + _job_status())
+
 	# --- 1: Ausruesten. Wegweiser, dann der Platz.
 	_screen.call("request_operation", "navigate", {"mode": "base"})
-	_check(await _wait_hint("equip_weapon"), "A1: Hinweis 'equip_weapon' wird gezeigt (Start, Pistole im Lager, niemand bewaffnet)")
-	_points_at(_node("Navigate_squad"), "A1 Wegweiser")
+	_check(await _wait_hint("equip_weapon"), "A1: Hinweis 'equip_weapon' wird gezeigt (Auftrag angenommen, Pistole im Lager, niemand bewaffnet)")
+	# A2: Navigate_squad ist ein unsichtbares Ziel; der Pfeil zeigt auf den einen sichtbaren Eintrag "Leute & Material".
+	_points_at(_node("Navigate_personnel"), "A1 Wegweiser")
 	_node("Navigate_squad").pressed.emit()
 	_check(await _wait_hint("equip_weapon"), "A1: Hinweis bleibt, nachdem die Ausruestungsansicht offen ist")
 	await _wait_frames(6)
@@ -242,40 +260,8 @@ func _part_a_full_order() -> void:
 		await _wait_frames(4)
 	_check(_fuel_full(), "A2: Tank ist nach dem Tanken voll")
 
-	# --- 3: Auftrag annehmen.
-	_check(await _wait_hint("accept_job"), "A3: nach dem Tanken kommt 'accept_job'")
-	_points_at(_node("Navigate_jobs"), "A3 Wegweiser")
-	_node("Navigate_jobs").pressed.emit()
-	_check(await _wait_hint("accept_job"), "A3: Hinweis bleibt, nachdem die Auftragstafel offen ist")
-	# Die Auftragstafel zeigt die Annehmen-Schaltflaeche erst, wenn die Auftragskarte aufgeklappt ist (Klick auf die Karte).
-	# Bis dahin zeigt der Pfeil auf die Karte (Knotenname JobCard_<Auftrag>), danach auf AcceptJob.
-	# O5b (Geraet nach E1b): die Kampagnenkarte steht schon aufgeklappt mit "Auftrag annehmen" in der Karte. Erst zuklappen
-	# (Liste mit JobCard_), damit der alte Weg Karte -> Annehmen weiter geprueft wird.
-	await _wait_frames(10)
-	var job_board: Node = _presenter.get("_job_board")
-	if bool(job_board.get("_details_expanded")):
-		job_board.call("_toggle_job_details", JOB)
-	await _wait_until(func(): return _node("JobCard_" + JOB) != null and _node("JobCard_" + JOB).is_visible_in_tree())
-	await _wait_frames(10)
-	var card: Control = _node("JobCard_" + JOB)
-	_check(card != null and card.is_visible_in_tree(), "A3: die Auftragskarte des Satellitenauftrags (JobCard_) ist sichtbar")
-	_check(_node("AcceptJob") == null or not _node("AcceptJob").is_visible_in_tree(), "A3: AcceptJob ist vor dem Aufklappen noch nicht sichtbar")
-	_points_at(card, "A3 Auftragskarte")
-	_check(_active() == "accept_job", "A3: Hinweis bleibt 'accept_job' bei der Karte")
-	if card != null:
-		(card as Button).pressed.emit()
-	await _wait_until(func(): return _node("AcceptJob") != null and _node("AcceptJob").is_visible_in_tree())
-	await _wait_frames(10)
-	var accept: Control = _node("AcceptJob")
-	_check(accept != null and accept.is_visible_in_tree(), "A3: AcceptJob ist sichtbar")
-	_points_at(accept, "A3 Annehmen")
-	_check(_job_status() in ["offered", "failed"], "A3: Satellitenauftrag ist noch nicht angenommen: " + _job_status())
-	(accept as Button).pressed.emit()
-	await _wait_frames(6)
-	_check(_job_status() in ["accepted", "active"], "A3: Satellitenauftrag ist angenommen: " + _job_status())
-
-	# --- 4: Einschiffen.
-	_check(await _wait_hint("board_ship"), "A4: nach dem Annehmen kommt 'board_ship'")
+	# --- 4: Einschiffen (Trupp und Pilot sind beim Start schon gesetzt: m1_team und m1_pilot entfallen von selbst).
+	_check(await _wait_hint("board_ship"), "A4: nach dem Tanken kommt 'board_ship'")
 	_points_at(_node("Navigate_mission"), "A4 Wegweiser")
 	_node("Navigate_mission").pressed.emit()
 	_check(await _wait_hint("board_ship"), "A4: Hinweis bleibt, nachdem das Flugdeck offen ist")
@@ -285,13 +271,19 @@ func _part_a_full_order() -> void:
 	_check(board != null and board.is_visible_in_tree(), "A4: 'Boarding starten' hat den Knotennamen BoardFireteam und ist sichtbar")
 	_points_at(board, "A4 Boarding")
 	(board as Button).pressed.emit()
-
-	# --- 5: Abheben, sobald alle wirklich an Bord sind.
+	# --- 5: Abheben, sobald alle wirklich an Bord sind. Waehrend des Einsteigens: Wartekarte ohne Pfeil ("Dein Trupp geht zum Schiff ...").
+	var boarding_card := false
 	for i in 4000:
 		sim.call("_physics_process", 0.05)
 		_screen.call("_debug_advance_homebase_direct_boarding", 0.05)
+		if i % 40 == 0:
+			await create_timer(0.06).timeout
+			await _wait_frames(2)
+			boarding_card = boarding_card or (_active() == "m1_boarding" and bool(_arrow.call("is_card_only")))
 		if _boarded():
 			break
+	# Nur Auskunft: hier laeuft das Einsteigen im Zeitraffer (_debug_advance...); die Wartekarte prueft guided_campaign_c_probe im echten Ablauf.
+	print("INFO A4: Wartekarte m1_boarding gesehen=%s" % str(boarding_card))
 	_check(_boarded(), "A5: Pilot und Trupp sind wirklich an Bord")
 	var take_off_shown: bool = await _wait_hint("take_off")
 	if not take_off_shown:
@@ -300,9 +292,23 @@ func _part_a_full_order() -> void:
 	await _wait_frames(6)
 	_points_at(_node("StartMission"), "A5 Abheben")
 	(_node("StartMission") as Button).pressed.emit()
-	_check(await _wait_none(), "A5: nach dem Abheben bleibt kein Pfeil zurueck")
-	await _wait_frames(30)
-	_check(_active().is_empty() and not _showing(), "A5: auch eine halbe Sekunde spaeter kein Pfeil (Aktiv: '%s')" % _active())
+	# Block C: nach dem Abheben springt die Kette zur Sternkarte (Sprung ins Ziel), der Pfeil steht nicht mehr auf "Abheben".
+	var next_after_take_off: bool = await _wait_until(func(): return _active() == "m1_jump", 10.0)
+	if not next_after_take_off:
+		_explain("A5 nach Abheben")
+	_check(next_after_take_off, "A5: nach dem Abheben kommt 'm1_jump' (Sternkarte, aktiv '%s')" % _active())
+	var jump_card: Dictionary = _arrow.call("get_layout_snapshot")
+	# C3: Auf der Sternkarte (ohne offenes Fenster des Rahmens) zeigt die Karte den Erklaersatz; hier wird er im Schritt selbst geprueft.
+	_flow.call("_show_star_map")
+	await _wait_frames(20)
+	var explain_label: Label = _arrow.find_child("HintExplain", true, false) as Label
+	print("INFO C3: Erklaerung sichtbar=%s Text='%s'" % [str(explain_label != null and explain_label.visible), explain_label.text if explain_label != null else "-"])
+	var jump_hint: Dictionary = {}
+	for hint: Dictionary in _arrows.call("get_hints"):
+		if String(hint.get("id", "")) == "m1_jump":
+			jump_hint = hint
+	_check(String(jump_hint.get("explain", "")).contains("von Orbit zu Orbit"), "C3: Sternkarten-Schritt erklaert 'Du fliegst immer von Orbit zu Orbit'")
+	print("INFO A5: Sprung-Karte Layout leer=%s, Karte allein=%s" % [str(jump_card.is_empty()), str(_arrow.call("is_card_only"))])
 	await _close_flow()
 
 
@@ -345,16 +351,17 @@ func _part_c_resume_with_accepted_job() -> void:
 	await _close_flow()
 
 
-## W1: Wer den Auftrag zuerst annimmt, sieht trotzdem 10 (Ausruesten), dann 20 (Tanken), dann 40 (Einschiffen).
+## Block C: Wer zuerst ausruestet (vor dem Annehmen), sieht zuerst 'accept_job'; danach entfaellt 'equip_weapon' (schon bewaffnet),
+## es folgen 'refuel_ship' und 'board_ship'.
 func _part_d_accept_first() -> void:
 	if not await _open_flow("new"):
 		return
-	var accepted: Dictionary = _screen.call("request_operation", "accept_job", {"job_id": JOB})
-	_check(bool(accepted.get("ok", false)), "D: Satellitenauftrag zuerst angenommen: " + str(accepted))
-	_screen.call("request_operation", "navigate", {"mode": "base"})
-	_check(await _wait_hint("equip_weapon"), "D: trotz angenommenem Auftrag erscheint Pfeil 'equip_weapon'")
 	await _equip()
-	_check(await _wait_hint("refuel_ship"), "D: danach 'refuel_ship'")
+	_screen.call("request_operation", "navigate", {"mode": "base"})
+	_check(await _wait_hint("accept_job"), "D: ausgeruestet, Auftrag offen: Pfeil 'accept_job'")
+	var accepted: Dictionary = _screen.call("request_operation", "accept_job", {"job_id": JOB})
+	_check(bool(accepted.get("ok", false)), "D: Satellitenauftrag angenommen: " + str(accepted))
+	_check(await _wait_hint("refuel_ship"), "D: danach 'refuel_ship' (Ausruesten entfaellt)")
 	_node("OpenBaseServices").pressed.emit()
 	await _wait_frames(30)
 	var chooser := _in("BaseServices", "ServiceCraftSelector") as OptionButton
@@ -387,7 +394,8 @@ func _equip() -> void:
 
 ## Der Pfeil faengt nichts: Unter seinem Kasten wird dasselbe Steuerelement getroffen wie ohne Pfeil.
 func _check_click_through() -> void:
-	var rect: Rect2 = _arrow.call("get_arrow_rect")
+	# Mitte des Pfeils selbst (die Karte hat seit Block C den Knopf "Hinweise aus", der Klicks annehmen darf).
+	var rect: Rect2 = Rect2(Dictionary(_arrow.call("get_layout_snapshot")).get("bounds", _arrow.call("get_arrow_rect")))
 	var point: Vector2 = rect.get_center()
 	var motion := InputEventMouseMotion.new()
 	motion.position = point

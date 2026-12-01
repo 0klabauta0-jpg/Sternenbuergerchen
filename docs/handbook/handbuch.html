@@ -1,0 +1,1265 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sternenbürgerchen · Handbuch</title>
+<meta name="description" content="Was Sternenbürgerchen ist, wie man es spielt, mit allen Werten, und wie es technisch gebaut ist.">
+<style>
+:root{
+  --bg:#08141b;--panel:#0f222b;--panel2:#132b35;--ink:#e6ede9;--muted:#a3b6bb;--line:#2d4651;
+  --cyan:#6dc9ce;--amber:#e8b469;--red:#e07a6a;--green:#8fd18b;
+  --mono:Consolas,"Cascadia Mono",monospace;
+  --head:"Bahnschrift","Segoe UI",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{color-scheme:dark;scroll-behavior:smooth;scroll-padding-top:20px;scrollbar-color:#35505a #0a1b22}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Segoe UI",Arial,sans-serif}
+a{color:var(--cyan);text-underline-offset:3px}a:hover{color:#fff}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.skip{position:absolute;left:12px;top:-60px;background:#000;padding:10px;z-index:9}.skip:focus{top:8px}
+header.top{border-bottom:1px solid var(--line);background:#0a1b22;padding:18px 4vw;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.brand{font:600 30px/1 var(--head);letter-spacing:.04em}
+.brand small{display:block;font:13px/1.4 "Segoe UI",sans-serif;color:var(--muted);letter-spacing:.06em;margin-top:6px}
+.edition{font:12px/1.5 var(--mono);color:var(--amber);text-align:right}
+.layout{max-width:1480px;margin:auto;display:grid;grid-template-columns:270px minmax(0,1fr);gap:44px;padding:28px 4vw}
+aside.nav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;padding-right:6px}
+aside.nav label{font-size:13px;color:var(--muted)}
+#suche{width:100%;min-height:40px;margin:6px 0 14px;padding:8px 10px;background:#071a22;color:var(--ink);border:1px solid var(--line);border-radius:3px;font:inherit}
+aside.nav .teil{font:12px/1.4 var(--mono);color:var(--amber);letter-spacing:.08em;margin:18px 0 4px}
+aside.nav a{display:block;padding:5px 0;color:var(--muted);text-decoration:none;font-size:14.5px;border-bottom:1px solid #1c323b}
+aside.nav a:hover,aside.nav a.aktiv{color:var(--amber)}
+aside.nav a[hidden]{display:none}
+main{min-width:0}
+section{padding-bottom:34px;margin-bottom:34px;border-bottom:1px solid var(--line)}
+section[hidden]{display:none}
+.teilkopf{border:1px solid var(--line);background:var(--panel);padding:22px 26px;margin:10px 0 34px}
+.teilkopf .eyebrow{margin:0}
+.teilkopf h2{margin:6px 0 8px;font-size:40px}
+.teilkopf p{margin:0;color:var(--muted)}
+.eyebrow{font:12px/1.5 var(--mono);letter-spacing:.08em;color:var(--amber);margin-bottom:6px}
+h1,h2,h3,h4{font-family:var(--head);font-weight:600;line-height:1.15}
+h1{font-size:clamp(38px,5vw,64px);margin:6px 0 18px}
+h2{font-size:32px;margin:6px 0 16px}
+h3{font-size:22px;margin:26px 0 10px;color:#f3f6f3}
+h4{font-size:17px;margin:18px 0 6px;color:var(--cyan)}
+.lead{font-size:19px;color:#c9d7d6;max-width:820px}
+p{margin:10px 0 16px;max-width:900px}
+ul,ol{max-width:900px;padding-left:22px}li{margin-bottom:5px}
+strong{color:#fff}
+code,kbd{font-family:var(--mono);font-size:.9em}
+code{background:#0d1f27;border:1px solid #20363f;padding:0 4px;border-radius:3px;overflow-wrap:anywhere}
+kbd{border:1px solid #4a6873;border-bottom-width:2px;padding:0 6px;border-radius:3px;white-space:nowrap;background:#0c1d24}
+.note,.offen,.abw{border-left:3px solid var(--amber);background:#15262c;padding:10px 14px;font-size:14.5px;margin:16px 0;max-width:900px}
+.offen{border-color:var(--red)}
+.abw{border-color:var(--cyan)}
+.note b,.offen b,.abw b{display:block;font:12px/1.4 var(--mono);letter-spacing:.06em;margin-bottom:3px}
+.note b{color:var(--amber)}.offen b{color:var(--red)}.abw b{color:var(--cyan)}
+.src{font:12px/1.5 var(--mono);color:#7f979d;margin-top:-6px;overflow-wrap:anywhere}
+main p,main li,main dd,main td,.platzhalter div,figcaption{overflow-wrap:anywhere}
+.table-wrap{overflow-x:auto;margin:16px 0 20px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+caption{text-align:left;color:var(--muted);font:600 15px var(--head);padding-bottom:8px}
+th,td{text-align:left;border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}
+th{color:var(--amber);background:#10262f;font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);padding:14px 16px}
+.card h4{margin:0 0 6px}
+.card p{margin:0;font-size:14.5px;color:#c4d2d2}
+.formel{background:#0b1c23;border:1px solid var(--line);padding:14px 18px;font:14px/1.8 var(--mono);color:#d6e2e0;overflow-x:auto;max-width:900px}
+.formel ol{margin:0;padding-left:20px}
+.steps{list-style:none;padding:0;counter-reset:s;max-width:900px}
+.steps>li{counter-increment:s;display:flex;gap:14px;border-top:1px solid #243b45;padding:10px 0;margin:0}
+.steps>li::before{content:counter(s,decimal-leading-zero);font:600 22px var(--head);color:var(--amber);min-width:30px}
+figure.shot{margin:22px 0;max-width:980px}
+figure.shot .rahmen{border:1px solid var(--line);background:#061119;line-height:0;cursor:zoom-in;display:block;width:100%;padding:0}
+figure.shot img{display:block;width:100%;height:auto}
+figure.shot figcaption{font-size:13px;color:var(--muted);border-left:2px solid var(--amber);padding-left:10px;margin-top:8px}
+figure.shot figcaption .id{font:11px var(--mono);color:#6f8a90;margin-left:6px}
+.platzhalter{aspect-ratio:16/9;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:22px 26px;line-height:1.5;cursor:default;
+  background:repeating-linear-gradient(135deg,#0b1a21 0 14px,#0d1f27 14px 28px);border:1px dashed #4b6a75;color:var(--muted)}
+.platzhalter .ph-titel{font:600 13px var(--mono);letter-spacing:.08em;color:var(--amber)}
+.platzhalter .ph-motiv{font:600 19px/1.3 var(--head);color:var(--ink)}
+.platzhalter .ph-weg{font-size:14px}
+.platzhalter .ph-datei{font:12px var(--mono);color:#7f979d}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.two>*,.layout>*,.cards>*{min-width:0}
+dl.dir{display:grid;grid-template-columns:200px 1fr;margin:14px 0;max-width:980px}
+dl.dir dt,dl.dir dd{margin:0;padding:9px 0;border-top:1px solid #243b45}
+dl.dir dt{font:600 16px var(--head);color:var(--amber)}
+.status-ok{color:var(--green)}.status-fehlt{color:var(--red)}
+#suchtreffer{border:1px solid var(--amber);padding:8px 14px;margin-bottom:18px}
+dialog{background:#061119;color:var(--ink);border:1px solid var(--line);width:min(1600px,96vw);max-height:94vh;padding:14px}
+dialog::backdrop{background:#000c}
+dialog img{max-width:100%;max-height:80vh;margin:auto;display:block}
+dialog button{float:right;margin-bottom:10px;background:#0c1d24;color:var(--ink);border:1px solid var(--line);padding:6px 14px;font:inherit;cursor:pointer}
+footer{color:var(--muted);font-size:13px;padding:10px 0 40px}
+@media(max-width:980px){.layout{grid-template-columns:1fr;gap:10px}aside.nav{position:static;max-height:none}.nav-links{columns:2;column-gap:20px}.two{grid-template-columns:1fr}dl.dir{grid-template-columns:1fr}dl.dir dd{border-top:0;padding-top:0}}
+@media(max-width:520px){.layout{padding:18px 16px}header.top{padding:14px 16px}.nav-links{columns:1}h2{font-size:27px}.teilkopf h2{font-size:31px}.teilkopf{padding:16px}th,td{padding:7px 6px}.platzhalter{aspect-ratio:auto;min-height:190px;padding:16px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{
+  body{background:#fff;color:#111;font-size:10.5pt}aside.nav,.skip,dialog{display:none}
+  .layout{display:block;padding:0}section{break-inside:auto}h1,h2,h3,strong,th{color:#111}h4{color:#135}
+  th{background:#eee}.note,.offen,.abw,.formel,.card,.teilkopf{background:#fff;color:#111}
+  figure.shot{break-inside:avoid}.platzhalter{background:#f4f4f4;color:#333;border-color:#999}.platzhalter .ph-motiv{color:#111}
+  a{color:#135}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#inhalt">Zum Inhalt</a>
+<header class="top">
+  <div class="brand">STERNENBÜRGERCHEN<small>Handbuch · Spiel, Werte und Technik</small></div>
+  <div class="edition">Codestand main <span id="codestand">3513a922b</span> · 30.11.2026<br>Handbuch vom 01.12.2026 · Bilder folgen</div>
+</header>
+
+<div class="layout">
+<aside class="nav" aria-label="Inhalt">
+  <label for="suche">Thema suchen</label>
+  <input id="suche" type="search" placeholder="z. B. Deckung, Treibstoff, Pilot …" autocomplete="off">
+  <nav class="nav-links" id="navlinks">
+    <div class="teil">TEIL I · ÜBERBLICK</div>
+    <a href="#idee">1 Worum es geht</a>
+    <a href="#umfang">2 Was das Spiel kann</a>
+    <div class="teil">TEIL II · SPIELEN</div>
+    <a href="#menue">3 Hauptmenü und Modi</a>
+    <a href="#kampagne">4 Kampagne, Aufträge, Ruf</a>
+    <a href="#basis">5 Heimatbasis</a>
+    <a href="#personal">6 Personal und Entwicklung</a>
+    <a href="#ausruestung">7 Ausrüstung und Waffen</a>
+    <a href="#schiffe">8 Schiffe und Flugdeck</a>
+    <a href="#reise">9 Sternkarte und Reise</a>
+    <a href="#handel">10 Geld, Handel, Fracht</a>
+    <a href="#anflug">11 Anflug und Landung</a>
+    <a href="#steuerung">12 Einsatz: Steuerung und Befehle</a>
+    <a href="#gelaende">13 Gelände, Sicht, Deckung</a>
+    <a href="#gefecht">14 Treffer und Schaden</a>
+    <a href="#ziele">15 Ziele und Einsatzende</a>
+    <a href="#verluste">16 Verwundung und Verlust</a>
+    <a href="#raumkampf">17 Raumkampf</a>
+    <a href="#speichern">18 Speichern</a>
+    <a href="#mehrspieler">19 Mehrspieler</a>
+    <a href="#editor">20 Karteneditor</a>
+    <a href="#einstellungen">21 Einstellungen</a>
+    <div class="teil">TEIL III · TECHNIK</div>
+    <a href="#architektur">22 Architektur</a>
+    <a href="#ordner">23 Ordner und Skripte</a>
+    <a href="#nativ">24 Native Navigation</a>
+    <a href="#daten">25 Daten und Kartenformat</a>
+    <a href="#netz">26 Netzwerk intern</a>
+    <a href="#bauen">27 Starten, Exportieren, Testen</a>
+    <a href="#performance">28 Performance-Budgets</a>
+    <a href="#baustellen">29 Offene Baustellen</a>
+    <div class="teil">ANHANG</div>
+    <a href="#glossar">A Glossar</a>
+    <a href="#bildliste">B Bildliste</a>
+    <a href="#ueber">C Über dieses Handbuch</a>
+  </nav>
+</aside>
+
+<main id="inhalt">
+<p id="suchtreffer" role="status" hidden></p>
+
+<!-- ============================ TEIL I ============================ -->
+<div class="teilkopf" data-teil><div class="eyebrow">TEIL I</div><h2>Überblick</h2><p>Worum es geht und was heute schon drin ist.</p></div>
+
+<section id="idee" data-kapitel>
+  <div class="eyebrow">01 · WORUM ES GEHT</div>
+  <h1>Ein kleiner Trupp.<br>Ein ganzes Sternensystem.</h1>
+  <p class="lead">Sternenbürgerchen ist ein Echtzeit-Taktikspiel, in dem du als <strong>Commander</strong> eine kleine Söldner- und Pioniertruppe im System Börner führst. Du baust eine Mondbasis auf, rüstest deine Leute aus, fliegst sie mit eigenen Schiffen zu Aufträgen und bringst sie samt Beute wieder nach Hause.</p>
+  <p class="lead">Dabei <strong>wächst alles mit</strong>: Aus zwei Leuten und einem Schiff wird eine Truppe mit mehreren Trupps, einer Flotte und einer ausgebauten Basis. Mit der Truppe werden auch die Aufträge größer.</p>
+  <p class="lead">Und das System Börner <strong>lebt</strong>: Du bist nicht allein da draußen. Verwaltung, Bauern, Templer und zwielichtige Labore vergeben Aufträge und merken sich, für wen du arbeitest. Rebellen, Plünderer und feindliche Schiffe stellen sich dir in den Weg. Treibstoff, Schulden, Märkte und die Zeit laufen weiter, ob du hinsiehst oder nicht. Du musst mit den Gegebenheiten klarkommen und dir deinen Platz erarbeiten.</p>
+  <figure class="shot" data-shot="ueberblick_heimatbasis" data-motiv="Heimatbasis mit Gebäuden, zwei Landepads, Personen und linker Leiste" data-weg="Neue Kampagne starten, Leiste „Basis“ öffnen, Kamera so drehen, dass beide Pads und beide Gebäude sichtbar sind"></figure>
+  <h3>Der Kreislauf</h3>
+  <ol class="steps">
+    <li><span><strong>Basis und Personal.</strong> Die Mondbasis Heimathafen auf Asterholm ist begehbar. Hier schlafen, rüsten und steigen deine Leute ein.</span></li>
+    <li><span><strong>Auftrag annehmen.</strong> Über das Smart Mobile nimmst du Haupt-, Neben- und Daueraufträge an.</span></li>
+    <li><span><strong>Abheben und reisen.</strong> Vom Flugdeck in den Mondorbit, per Quantumsprung zum Ziel-Orbit, dann Anflug auf den Ort.</span></li>
+    <li><span><strong>Einsatz.</strong> Auf einer Hexkarte mit Höhe, Deckung und Sicht gibst du deinen Trupps Befehle. Alles läuft in Echtzeit, die Welt wird durchgehend simuliert.</span></li>
+    <li><span><strong>Heimkehr.</strong> Zurück an Bord, zurückfliegen, an der Basis landen. Erst die Landung zählt als Heimkehr.</span></li>
+    <li><span><strong>Ergebnis.</strong> Belohnung, Erfahrung und Verwundungen werden verbucht. Daten werden am Datenterminal hochgeladen.</span></li>
+    <li><span><strong>Wachsen.</strong> Mit Geld, Blaupausen und neuen Leuten baust du Basis, Truppe und Flotte aus. Das schaltet größere Aufträge frei, und der Kreislauf beginnt eine Nummer größer von vorn.</span></li>
+  </ol>
+  <h3>Die Truppe wächst</h3>
+  <p>Wachstum ist der rote Faden des Spiels. Es läuft auf vier Spuren gleichzeitig:</p>
+  <div class="cards">
+    <div class="card"><h4>Mehr Leute</h4><p>Rekruten aus Aufträgen, Freiwillige, Anwerbung auf Polisa. Jede Person braucht ein Bett. Aus einem Trupp werden mehrere Trupps zu je höchstens vier Personen.</p></div>
+    <div class="card"><h4>Bessere Leute</h4><p>Erfahrung aus jedem Einsatz hebt die Werte, Truppführer werden taktisch besser, Eignungsabzeichen kommen dazu.</p></div>
+    <div class="card"><h4>Mehr Schiffe und Basis</h4><p>Zweites Landepad, Wohncontainer, Lager, Werkstatt-Ausbau, gekaufte Schiffe. Mehr Pads heißt mehr Schiffe gleichzeitig.</p></div>
+    <div class="card"><h4>Größere Aufträge</h4><p>Vom Datenbergen mit zwei Leuten über Außenposten sichern bis zu Raumrettung und Plündererabwehr. Ausrüstung aus Blaupausen öffnet schwerere Einsätze.</p></div>
+  </div>
+  <div class="table-wrap"><table><caption>Wie groß es wird</caption>
+    <tr><th>Stufe</th><th class="num">Personen</th><th>Schiffe</th><th class="num">Betten / Pads</th><th>Stand</th></tr>
+    <tr><td>Kampagnenstart</td><td class="num">2</td><td>1 Cutlass</td><td class="num">– / 1</td><td>spielbar</td></tr>
+    <tr><td>Nach Auftrag 2 (Robin Seidel)</td><td class="num">3</td><td>1 Cutlass</td><td class="num">– / 1</td><td>spielbar</td></tr>
+    <tr><td>Nach Auftrag 5 (Mika Brandt)</td><td class="num">4</td><td>Cutlass + Buccaneer</td><td class="num">– / 2 (zweites Pad 100 Cr)</td><td>spielbar</td></tr>
+    <tr><td>Danach frei</td><td class="num">+ je 410–675 Cr</td><td>Kauf: Cutlass 850, Buccaneer 650</td><td class="num">Wohncontainer +4 Betten</td><td>spielbar</td></tr>
+    <tr><td>Früh</td><td class="num">8 (3 Piloten)</td><td>Cutlass, 2 Buccaneer</td><td class="num">8 / 3</td><td>als Gefecht-Start</td></tr>
+    <tr><td>Mittel</td><td class="num">20 (5 Piloten)</td><td>Vanguard, 2 Hornet, Valkyrie, Hercules</td><td class="num">20 / 5</td><td>Gefecht-Start, Schiffe als Platzhalter</td></tr>
+    <tr><td>Spät</td><td class="num">30 (6 Piloten)</td><td>Idris, Valkyrie, Hercules, 2 Hornet, Jagdbomber</td><td class="num">30 / 6</td><td>Gefecht-Start, Schiffe als Platzhalter</td></tr>
+  </table></div>
+  <p>Die Stufen Früh, Mittel und Spät zeigen heute schon als vorbereitete Gefecht-Starts, wohin die Kampagne wachsen soll. In der Kampagne selbst endet die geführte Strecke derzeit bei vier Personen und zwei Schiffen; ab da wächst die Truppe über Anwerbung und Käufe weiter.</p>
+  <div class="offen"><b>NOCH NICHT DRIN</b>Mobile FOB auf der Idris, Trägerhangar, Fahrzeugtransport (Jeep, Panzer), Wiederbewaffnung und Medic Bed sind als Ausbauziele vermerkt, aber nicht bedienbar. Die Schiffe der Stufen Mittel und Spät sind Modellplatzhalter. Größere Hauptaufträge über die sechs vorhandenen hinaus fehlen noch.</div>
+  <div class="note"><b>LANGFRISTIGE RICHTUNG</b>Das ursprüngliche Spieldesign (GDD-DOCX) denkt in 15 bis 100 Leuten und Truppführern mit 4 bis 15 Personen. Das ist Inspiration, keine Vorgabe; der aktuelle Stand arbeitet bewusst kleiner (siehe <code>docs/GDD_STATUS.md</code>).</div>
+  <p class="src">Quellen: data/skirmish/prepared_starts.json, docs/dev/skirmish_prepared_starts_contract.md, scripts/meta/campaign_start_configuration.gd, singleplayer_runtime_adapter.gd, polisa_recruit_offers.gd, singleplayer_supply_state.gd</p>
+  <h3>Eine lebende Welt</h3>
+  <p>Die Truppe wächst nicht im leeren Raum. Sie bewegt sich zwischen Mächten, Gegnern und Gegebenheiten, die ihre eigenen Regeln haben.</p>
+  <div class="cards">
+    <div class="card"><h4>Auftraggeber und Ruf</h4><p>Vier Fraktionen vergeben Aufträge: Verwaltung, Müllers Hof, Templer und das Shady Lab, dazu „Fragwürdige Geschäftsleute“. Jeder Auftrag verschiebt deinen Ruf, oft bei zwei Seiten gegenläufig. Manche Aufträge bekommst du nur mit genug Ruf.</p></div>
+    <div class="card"><h4>Gegner</h4><p>Rebellen halten Windbruch und haben ein Kopfgeld auf sich. Plünderer überfallen Müllers Farm und das Wrack am Krater. Im Orbit lauert eine feindliche Cutlass. Flugabwehr (Hagel, Donnerkeil) sichert feindliches Gebiet gegen deine Landungen.</p></div>
+    <div class="card"><h4>Die Welt läuft weiter</h4><p>Angebote kommen und gehen mit deinen Heimlandungen. Märkte füllen sich wieder auf. Zinsen laufen weiter, Verwundungen heilen in Echtzeit, Einheiten außerhalb der Sicht werden weiter simuliert.</p></div>
+    <div class="card"><h4>Gegebenheiten</h4><p>Treibstoff reicht nicht überall hin, Tanken und Reparieren gibt es nur an bestimmten Orten, Händler nicht überall. Unerkundetes bleibt im Dunkeln. Wer pleite ist, hebt nicht mehr ab.</p></div>
+  </div>
+  <div class="offen"><b>NOCH NICHT DRIN</b>Piraten als eigene Macht, konkurrierende Söldnertruppen, Fraktionen, die selbst handeln oder Gebiete verschieben, und Folgen des Rufs über die Freischaltung von Aufträgen hinaus (z. B. Preise, Feindschaft). Das ist die Richtung, in die die Welt wachsen soll, aber heute nicht spielbar.</div>
+  <p class="src">Quellen: data/singleplayer/side_jobs.json, jobs.json, standing_orders.json, commodity_market.json, docs/dev/side_jobs_n1_design.md, campaign_bankruptcy_rules.gd</p>
+  <figure class="shot" data-shot="wachstum_start_gegen_spaet" data-motiv="Zwei Basisaufnahmen nebeneinander: Kampagnenstart (2 Personen, 1 Cutlass, 1 Pad) und Gefecht-Start „Spät“ (30 Personen, volle Pads)" data-weg="Neue Kampagne → Basis aufnehmen; Hauptmenü → Gefecht → Spät → Basis aufnehmen; zusammensetzen"></figure>
+  <h3>Feste Grundregeln</h3>
+  <div class="cards">
+    <div class="card"><h4>Du bist Commander</h4><p>Im Einsatz befiehlst du Trupps über ihren Truppführer (Fire Team Leader). Einzelne Leute steuerst du nur ausnahmsweise.</p></div>
+    <div class="card"><h4>Echtzeit mit Pause</h4><p>Die ganze Welt läuft durchgehend in Echtzeit. Mit der Pause hältst du sie komplett an, um in Ruhe zu planen. Sie gilt nur, wenn du sie selbst einschaltest; Menü und Einstellungen halten nichts an. Im Mehrspieler pausiert der Host für alle. Taste <kbd>P</kbd> (oder <kbd>Pause</kbd>) oder der Knopf oben in der Mitte.</p></div>
+    <div class="card"><h4>Zahlen statt Physik</h4><p>Treffer und Schaden folgen festen Werten und einem Würfelwurf, nicht einer Ballistik-Simulation.</p></div>
+    <div class="card"><h4>Friendly Fire ist an</h4><p>Eigene Leute können getroffen werden, z. B. durch Verwechslung (3 % Grundchance).</p></div>
+    <div class="card"><h4>Die Welt läuft weiter</h4><p>Was außer Sicht ist, wird vereinfacht weiter simuliert.</p></div>
+    <div class="card"><h4>Echte Wege</h4><p>Abheben, Reise, Anflug, Einsteigen: Alles sind echte Zustandswechsel. Eine Ansicht zu öffnen bewegt nichts.</p></div>
+  </div>
+</section>
+
+<section id="umfang" data-kapitel>
+  <div class="eyebrow">02 · WAS DAS SPIEL KANN</div>
+  <h2>Was heute spielbar ist</h2>
+  <dl class="dir">
+    <dt>Wachstum</dt><dd>Die Truppe wächst von 2 Personen und einem Schiff auf mehrere Trupps und eine kleine Flotte; Basis und Aufträge wachsen mit (siehe „Die Truppe wächst“ in Kapitel 1).</dd>
+    <dt>Lebende Welt</dt><dd>Fraktionen mit Ruf, gegenläufige Interessen, Rebellen, Plünderer, feindliche Schiffe, Märkte und Angebote, die sich mit der Zeit ändern.</dd>
+    <dt>Kampagne</dt><dd>Geführter Einstieg in 7 Stufen, 6 Hauptaufträge, 4 wiederholbare Nebenaufträge, Fracht- und Kopfgeld-Daueraufträge, 10 Orte, Ruf bei vier Fraktionen.</dd>
+    <dt>Heimatbasis</dt><dd>Begehbar, mit Betten, automatischer Ruhe, Bauen, Werkstatt (Fertigen und Entwickeln), Lager, Datenterminal, Flugdeck und Tankservice.</dd>
+    <dt>Personal</dt><dd>Personen mit 10 Kernwerten, Verhaltenswerten, Traits, Persönlichkeiten, Eignungsabzeichen, Erfahrung und Moral.</dd>
+    <dt>Ausrüstung</dt><dd>6 Schusswaffen, Sanitätswerkzeug, 4 Rüstungsstufen, Rucksack, Munition nach Typ.</dd>
+    <dt>Schiffe</dt><dd>Cutlass (Truppentransport) und Buccaneer (Jäger), Flugdeck mit Sitzplänen, Anflugstil, Flugabwehr, Raumkampf.</dd>
+    <dt>Einsatz</dt><dd>Hexkarten bis 512×256 Felder mit Höhe, Deckung, Sicht und Nebel, Planmodus mit Wegpunkten, Feuerregeln, Haltungen, Unterdrückung, Flanken, Sanitäter, Interaktionen und Evakuierung.</dd>
+    <dt>Freies Spiel</dt><dd>Offene Welt ohne Kampagnenführung, Mehrspieler (Koop, PvP, Koop-PvP), Team-Editor.</dd>
+    <dt>Gefecht</dt><dd>5 Karten mit Zeitlimit, vorbereitete Starts (Früh/Mittel/Spät) oder Punktebudget.</dd>
+    <dt>Editor</dt><dd>Karteneditor für Gelände, Höhe, Objekte, Gebäude, Marker, Patrouillen und Szenarien, mit Probespiel.</dd>
+  </dl>
+  <div class="offen"><b>NOCH NICHT DRIN / GESPERRT</b>FOB (vorgeschobene Basis) ist im Einzelspieler gesperrt. „Gegen Computer“ im freien Spiel ist deaktiviert. Liegende Kameraden können noch nicht getragen werden. Der Turmschütze hat einen Sitz, schießt aber noch nicht. Kein Speichern während der Reise. Fahrzeuge, Idris-Hangar und mobile FOB sind vorgemerkt, aber nicht bedienbar. Balancewerte sind durchgehend vorläufig.</div>
+  <figure class="shot" data-shot="ueberblick_einsatz" data-motiv="Laufender Bodeneinsatz: Trupp in Deckung, Weglinie, Befehlsfeld unten, Meldungen oben" data-weg="Kampagne, Auftrag 1 (Aschental): nach der Landung Trupp wählen und einen Bewegungsbefehl setzen, Aufnahme kurz vor GO"></figure>
+</section>
+
+<!-- ============================ TEIL II ============================ -->
+<div class="teilkopf" data-teil><div class="eyebrow">TEIL II</div><h2>Spielen</h2><p>Wie es geht und welche Möglichkeiten es gibt, mit den Werten aus dem Code.</p></div>
+
+<section id="menue" data-kapitel>
+  <div class="eyebrow">03 · HAUPTMENÜ UND MODI</div>
+  <h2>Hauptmenü und Spielmodi</h2>
+  <p>Reihenfolge im Hauptmenü: <strong>Fortsetzen</strong>, Kampagne, Freies Spiel, Gefecht, Editor, Speichern/Laden, Einstellungen, Beenden.</p>
+  <figure class="shot" data-shot="hauptmenue_kampagne_offen" data-motiv="Hauptmenü mit aufgeklapptem Punkt „Kampagne“ und Fortsetzen-Infozeile (Ort · Datum · Credits)" data-weg="Mit vorhandenem Basisstand das Spiel starten, „Kampagne“ anklicken"></figure>
+  <dl class="dir">
+    <dt>Fortsetzen</dt><dd>Nur sichtbar, wenn ein Basisstand existiert. Die Infozeile zeigt „Ort · TT.MM.JJJJ hh:mm · N Credits“. Lädt den gültigen Einsatzstand, sonst den Basisstand.</dd>
+    <dt>Kampagne</dt><dd>„Neue Kampagne“ (fragt „Kampagne ersetzen?“, wenn schon ein Stand da ist) und „Basisstand laden“ (ein vorhandener Einsatzstand wird archiviert).</dd>
+    <dt>Freies Spiel</dt><dd>„Allein“: offene Welt ohne Kampagnenführung mit dem gespeicherten Team. „Gegen Computer“: deaktiviert („Kommt noch“). „Mehrspieler“: Host/Join-Lobby. „Teams“: Teamname, Team-Editor, Team-Bibliothek.</dd>
+    <dt>Gefecht</dt><dd>Erst Karte, dann Truppe wählen (siehe unten).</dd>
+    <dt>Editor</dt><dd>Öffnet den Karteneditor (Kapitel 20).</dd>
+    <dt>Speichern/Laden</dt><dd>„Speichern“ ist hier deaktiviert, gespeichert wird im Spiel über Esc. „Laden: neuester Stand“ und „Laden: Basisstand“.</dd>
+  </dl>
+  <h3>Gefecht</h3>
+  <div class="two">
+  <div class="table-wrap"><table><caption>Karten</caption>
+    <tr><th>Karte</th><th class="num">Zeitlimit</th></tr>
+    <tr><td>Patrouille und Verteidigung (klein)</td><td class="num">20 min</td></tr>
+    <tr><td>Relay Ridge (groß)</td><td class="num">30 min</td></tr>
+    <tr><td>Windbruch – Rebellenlager</td><td class="num">20 min</td></tr>
+    <tr><td>Absturzstelle</td><td class="num">40 min</td></tr>
+    <tr><td>Handelsposten</td><td class="num">20 min</td></tr>
+  </table></div>
+  <div class="table-wrap"><table><caption>Vorbereitete Starts</caption>
+    <tr><th>Start</th><th class="num">Personen</th><th class="num">Credits</th><th class="num">Pads</th><th>Schiffe</th></tr>
+    <tr><td>Früh</td><td class="num">8</td><td class="num">3.000</td><td class="num">3</td><td>Cutlass, 2× Buccaneer</td></tr>
+    <tr><td>Mittel</td><td class="num">20</td><td class="num">15.000</td><td class="num">5</td><td>Platzhalter</td></tr>
+    <tr><td>Spät</td><td class="num">30</td><td class="num">50.000</td><td class="num">6</td><td>Idris-Platzhalter</td></tr>
+  </table></div>
+  </div>
+  <p>Alternativ <strong>„Mit Punktebudget zusammenstellen“</strong> (1.000 oder 1.500 Punkte; Cutlass 340, Buccaneer 230, Habitat 180, Werkhalle 120) oder „Mit eigenem Team starten“.</p>
+  <p class="src">Quellen: scripts/ui/main_menu_screen.gd, scripts/meta/skirmish_start_configuration.gd, data/skirmish/prepared_starts.json, skirmish_points_catalog.gd</p>
+  <figure class="shot" data-shot="gefecht_karten_truppenwahl" data-motiv="Gefecht-Untermenü mit Kartenliste und den Starts Früh / Mittel / Spät" data-weg="Hauptmenü → Gefecht"></figure>
+</section>
+
+<section id="kampagne" data-kapitel>
+  <div class="eyebrow">04 · KAMPAGNE, AUFTRÄGE, RUF</div>
+  <h2>Kampagne, Aufträge und Ruf</h2>
+  <h3>Start</h3>
+  <ul>
+    <li><strong>Zwei Personen:</strong> Anja Voss (Truppführerin, Trupp „Pioniertrupp“, Persönlichkeit Profi) und eine Pilotin oder ein Pilot (Flugkönnen 0,70, Persönlichkeit Spaßvogel). Beide im Anzug, ohne Waffe.</li>
+    <li><strong>Ein Schiff:</strong> Cutlass.</li>
+    <li><strong>Versorgung:</strong> 500 Credits, 60 von 100 Treibstoff.</li>
+    <li><strong>Startlager:</strong> je 2 leichte, mittlere und schwere Rüstungen, 2 MP, 2 Sturmgewehre, 1 Sanitätswerkzeug, 1 Bergbau- und 1 Bergungswerkzeug; Munition 16 leichte Magazine, 8 Gewehrmagazine.</li>
+  </ul>
+  <p class="src">Quellen: campaign_start_configuration.gd, scripts/mission/inventory_transfer_contract.gd (START_STOCK), data/combat/ammo_rules.json, data/singleplayer/trade_offers.json</p>
+  <h3>Einführung in 7 Stufen</h3>
+  <p>Basis bereit → Satellit hochgeladen → Außenposten mit Rekrut und Kiste → Lieferung → Chip hochgeladen → Rettung und Pilot → zweites Pad. Hinweise und Pfeile lassen sich abschalten. Die Hinweise erscheinen bei laufender Zeit.</p>
+  <p>Die Einführung ist zugleich der erste Wachstumsschub: Mit jeder Stufe kommt etwas dazu, das den nächsten, größeren Auftrag möglich macht.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Nach</th><th>Kommt dazu</th><th>Macht möglich</th></tr>
+    <tr><td>Auftrag 1</td><td>150 Cr, Blaupause leichte Rüstung</td><td>Rüstung fertigen, Auftrag 2 und „Ein Freiwilliger“</td></tr>
+    <tr><td>Auftrag 2</td><td>Robin Seidel (3. Person), C-Benit-Kiste</td><td>Lieferauftrag 3, erste Nebenaufträge</td></tr>
+    <tr><td>Auftrag 3</td><td>Blaupause Bergbauwerkzeug</td><td>Abbau, „Proben ohne Fragen“</td></tr>
+    <tr><td>Auftrag 4</td><td>250 Cr, Blaupause Sturmgewehr</td><td>Werkstatt ausbauen, bessere Bewaffnung</td></tr>
+    <tr><td>Auftrag 5</td><td>Mika Brandt mit eigener Buccaneer (4. Person, 2. Schiff)</td><td>zweites Landepad, zwei Schiffe gleichzeitig</td></tr>
+    <tr><td>Auftrag 6</td><td>200 Cr</td><td>Ende der geführten Strecke; weiter wachsen über Anwerbung und Schiffskauf auf Polisa</td></tr>
+  </table></div>
+  <h3>Hauptaufträge</h3>
+  <div class="table-wrap"><table>
+    <tr><th>#</th><th>Auftrag</th><th>Ort</th><th>Belohnung</th><th>Ziele</th></tr>
+    <tr><td>1</td><td>Satellitendaten bergen</td><td>Aschental</td><td>150 Cr + Blaupause leichte Rüstung</td><td>Satellit finden, Daten bergen, heimbringen, hochladen</td></tr>
+    <tr><td>2</td><td>Ersten Außenposten sichern</td><td>Kestrel</td><td>100 Cr</td><td>Posten sichern, Kiste bergen, zum Schiff; dazu Rekrut Robin Seidel und C-Benit-Kiste</td></tr>
+    <tr><td>3</td><td>C-Benit zum Satelliten-Handelsposten liefern</td><td>Aschental</td><td>100 Cr + Blaupause Bergbauwerkzeug</td><td>nur mit der Kiste an Bord</td></tr>
+    <tr><td>4</td><td>Chip aus gesichertem Außenposten bergen</td><td>Windbruch</td><td>250 Cr + Blaupause Sturmgewehr</td><td>Chip bergen, zuhause hochladen</td></tr>
+    <tr><td>5</td><td>Buccaneer im Weltraum retten</td><td>Fernwacht (Orbit)</td><td>300 Cr</td><td>feindliche Cutlass besiegen, Buccaneer retten; Pilot Mika Brandt kommt mit Schiff dazu</td></tr>
+    <tr><td>6</td><td>Wrack am Krater bergen</td><td>Aschental</td><td>200 Cr</td><td>Schrott bergen, Plünderer abwehren, Frachtkiste bergen, zum Schiff</td></tr>
+  </table></div>
+  <p>Zeitlimit im Einsatz: Hauptaufträge 40 min, Nebenaufträge 30 min. Status-Texte: Verfügbar, Angenommen, Im Einsatz, Abgeschlossen, Erneut verfügbar, „Chip geborgen · zuhause hochladen“.</p>
+  <h3>Nebenaufträge (wiederholbar)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Auftrag</th><th>Ort</th><th>Belohnung</th><th>Ruf</th><th>Ab</th><th>Angebot / Pause / Wiederkehr*</th></tr>
+    <tr><td>Funkstille</td><td>Relaisgrat</td><td>100 Cr</td><td>Verwaltung +5</td><td>nach Auftrag 2</td><td>3 / 2 / 2</td></tr>
+    <tr><td>Nachtwache bei Müller</td><td>Müllers Farm</td><td>80 Cr + leichte Rüstung</td><td>Müller +5, Templer +2</td><td>nach Auftrag 2</td><td>4 / 2 / 2</td></tr>
+    <tr><td>Proben ohne Fragen</td><td>Shady Research Lab</td><td>120 Cr + Raketenwerfer + 2 Raketen</td><td>Labor +5, Templer −3</td><td>nach Auftrag 3</td><td>3 / 3 / 3</td></tr>
+    <tr><td>Ein Freiwilliger</td><td>Templanon</td><td>60 Cr + 1 Rekrut</td><td>Templer +5, Labor −2</td><td>nach Auftrag 1, Templer-Ruf ≥ 0</td><td>3 / 4 / 2</td></tr>
+  </table></div>
+  <p>* gezählt in Heimlandungen. Passt eine Gegenstandsbelohnung nicht ins Lager, landet sie im Schiff oder „liegt bereit“.</p>
+  <h3>Auftraggeber und Ruf</h3>
+  <p>Jeder Nebenauftrag kommt von einer Fraktion. Dein Ruf bei jeder Fraktion reicht von −100 bis +100, beginnt bei 0 und ändert sich mit jedem abgeschlossenen Auftrag. Die Wirkungen sind teils gegenläufig: Wer für das Shady Lab „Proben ohne Fragen“ erledigt, gewinnt dort 5 und verliert bei den Templern 3. Umgekehrt kostet „Ein Freiwilliger“ für die Templer 2 Ruf beim Labor. Die Templer geben ihren Freiwilligen nur her, wenn dein Ruf bei ihnen nicht unter 0 liegt.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Fraktion</th><th>Auftragsort</th><th>Aufträge</th></tr>
+    <tr><td>Verwaltung</td><td>Relaisgrat</td><td>Funkstille</td></tr>
+    <tr><td>Müllers Hof</td><td>Müllers Farm</td><td>Nachtwache bei Müller</td></tr>
+    <tr><td>Shady Lab</td><td>Shady Research Lab</td><td>Proben ohne Fragen</td></tr>
+    <tr><td>Templer</td><td>Templanon</td><td>Ein Freiwilliger</td></tr>
+    <tr><td>Fragwürdige Geschäftsleute</td><td>–</td><td>Hauptaufträge 1 und 6</td></tr>
+  </table></div>
+  <figure class="shot" data-shot="nebenauftrag_fraktion_ruf" data-motiv="Nebenauftrag im Smart Mobile mit Auftraggeber, Belohnung und Rufwirkung" data-weg="Nach Auftrag 2 heimkehren → Smart Mobile → „Nachtwache bei Müller“ auswählen"></figure>
+  <h3>Daueraufträge</h3>
+  <p>Fracht, je 4 Kisten: Kestrel → Aschental C-Benit (30), Aschental → Kestrel B-Benit (30), Farm → Templanon Heilkräuter (35), Labor → Farm Dünger (35), Templanon → Labor Aufputschmittel (40). Kopfgeld „Rebellen hetzen“: 50 Cr je Rebell. Bergbau- und Bergungsaufträge sind noch nicht spielbar.</p>
+  <p class="src">Quellen: data/singleplayer/jobs.json, side_jobs.json, standing_orders.json, campaign_onboarding_state.gd, campaign_display_catalog.gd</p>
+  <figure class="shot" data-shot="smart_mobile_auftraege" data-motiv="Smart Mobile mit Haupt-, Neben- und Daueraufträgen; „Satellitendaten bergen“ ausgewählt mit Zielen und Belohnung" data-weg="Heimatbasis → Leiste „Smart Mobile“ → Auftrag 1 auswählen"></figure>
+</section>
+
+<section id="basis" data-kapitel>
+  <div class="eyebrow">05 · HEIMATBASIS</div>
+  <h2>Heimatbasis</h2>
+  <p><strong>Heimathafen</strong> liegt auf dem Mond Asterholm: zwei möblierte Gebäude, zwei Landepads, Dienste Personal, Aufträge und Tanken.</p>
+  <h3>Die linke Leiste</h3>
+  <dl class="dir">
+    <dt>Smart Mobile</dt><dd>Aufträge ansehen und annehmen.</dd>
+    <dt>Basis</dt><dd>Begehbare Basis, darunter Bauen, Werkstatt, Lager, Datenterminal.</dd>
+    <dt>Personal</dt><dd>Personen auswählen, Zustand und Entwicklung prüfen, umbenennen (in den Namen schreiben, Enter).</dd>
+    <dt>Trupp</dt><dd>Trupp zusammenstellen (max. 4 Plätze) und ausrüsten.</dd>
+    <dt>Flugdeck</dt><dd>Schiff, Plätze und Abflug, darunter RRR-Service (Tanken, Reparieren).</dd>
+    <dt>Sternkarte</dt><dd>Orte ansehen und Reisen planen.</dd>
+  </dl>
+  <h3>Begehbare Basis</h3>
+  <p>Bewegen mit <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> und Rechtsklick, interagieren mit <kbd>E</kbd>. Ein Terminal öffnet seine Seite erst, wenn die Person wirklich dort angekommen ist. Basisaktionen: laufen, schlafen, aufwecken, „Automatisch ruhen“, ein- und aussteigen, ausrüsten.</p>
+  <figure class="shot" data-shot="heimatbasis_begehbar" data-motiv="Basisansicht mit Anja Voss und Pilot zwischen Gebäuden und Pads, eine Person ausgewählt mit Befehlsleiste" data-weg="Neue Kampagne → Leiste „Basis“ → Person anklicken"></figure>
+  <h3>Automatische Ruhe</h3>
+  <p>Nach <strong>20 s</strong> ohne Auftrag sucht eine Person ein freies Bett. Ein manueller Befehl hat <strong>30 s</strong> Vorrang. Schlaf heilt nicht.</p>
+  <p class="src">Quelle: scripts/core/base_personnel_runtime.gd</p>
+  <figure class="shot" data-shot="basis_bett_automatisch_ruhen" data-motiv="Person liegt im Bett, Schalter „Automatisch ruhen“ sichtbar" data-weg="Person auswählen, 20 s ohne Auftrag stehen lassen"></figure>
+  <h3>Bauen</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Bau</th><th class="num">Kosten</th><th>Hinweis</th></tr>
+    <tr><td>Zweites Landepad</td><td class="num">100 Cr</td><td>erst nach der Buccaneer-Rettung und der Heimkehr</td></tr>
+    <tr><td>Wohncontainer</td><td class="num">1.000 Cr</td><td>4 Betten</td></tr>
+    <tr><td>Ältere Unterkunft</td><td class="num">500 Cr</td><td>2 Betten</td></tr>
+    <tr><td>Einzelnes Bett</td><td class="num">100 Cr</td><td></td></tr>
+    <tr><td>Module: Schlafraum / Lagerraum / Gang</td><td class="num">300 / 300 / 100</td><td>Lagerraum fasst 100, Raster höchstens 8</td></tr>
+  </table></div>
+  <h3>Werkstatt</h3>
+  <div class="two">
+  <div class="table-wrap"><table><caption>Fertigen</caption>
+    <tr><th>Gegenstand</th><th class="num">Kosten</th></tr>
+    <tr><td>Leichte Rüstung</td><td class="num">20</td></tr>
+    <tr><td>Mittlere Rüstung</td><td class="num">40</td></tr>
+    <tr><td>Schwere Rüstung</td><td class="num">80</td></tr>
+    <tr><td>Bergbauwerkzeug</td><td class="num">30</td></tr>
+    <tr><td>Bergungswerkzeug</td><td class="num">40</td></tr>
+    <tr><td>Sturmgewehr</td><td class="num">60</td></tr>
+    <tr><td>Rucksack</td><td class="num">20 + 2 Bergungsgut</td></tr>
+    <tr><td>Leichte Munition (4 Stück)</td><td class="num">5</td></tr>
+  </table></div>
+  <div class="table-wrap"><table><caption>Entwickeln</caption>
+    <tr><th>Entwicklung</th><th class="num">Kosten</th><th>Voraussetzung</th></tr>
+    <tr><td>Werkstatt ausbauen</td><td class="num">180</td><td>Chip-Auftrag</td></tr>
+    <tr><td>Mittlere Rüstung</td><td class="num">120</td><td>1 leichte gefertigt</td></tr>
+    <tr><td>Schwere Rüstung</td><td class="num">240</td><td>Mittlere entwickelt</td></tr>
+    <tr><td>Bergungswerkzeug</td><td class="num">160</td><td>1 Bergbauwerkzeug gefertigt</td></tr>
+    <tr><td>Bergungsgut verarbeiten</td><td class="num">100</td><td>1 Bergungswerkzeug gefertigt</td></tr>
+  </table></div>
+  </div>
+  <p class="src">Quellen: scripts/core/singleplayer_supply_state.gd (CAMPAIGN_RECIPES), campaign_modular_plan.gd, data/singleplayer/research.json</p>
+  <figure class="shot" data-shot="werkstatt_entwicklung_fertigung" data-motiv="Werkstatt mit Entwicklungsbaum und Fertigungsliste samt Kosten" data-weg="Heimatbasis → Basis → Werkstatt (am besten nach dem Chip-Auftrag)"></figure>
+  <h3>Datenterminal und Einsatzsperre</h3>
+  <p>Geborgene Chips werden am <strong>Datenterminal</strong> hochgeladen, erst das zahlt solche Aufträge aus. Verwundete können an der Heimatbasis nicht einsteigen; die Meldung nennt Name, Stufe und Restzeit, z. B. „Verwundet (mittel), noch 9:55“.</p>
+  <figure class="shot" data-shot="datenterminal_chip_hochladen" data-motiv="Datenterminal mit Eintrag „Chip geborgen · zuhause hochladen“" data-weg="Nach Auftrag 1 heimkehren und landen → Basis → Datenterminal"></figure>
+</section>
+
+<section id="personal" data-kapitel>
+  <div class="eyebrow">06 · PERSONAL UND ENTWICKLUNG</div>
+  <h2>Personal und Entwicklung</h2>
+  <h3>Werte einer Person</h3>
+  <p>Werte liegen zwischen 0 und 1. Das Charakterblatt zeigt sie in Worten:</p>
+  <div class="table-wrap"><table>
+    <tr><th>bis 0,24</th><th>bis 0,44</th><th>bis 0,64</th><th>bis 0,84</th><th>darüber</th></tr>
+    <tr><td>schwach</td><td>begrenzt</td><td>solide</td><td>stark</td><td>prägend</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>Kernwerte:</strong> Treffsicherheit, Tempo, Belastbarkeit, Wahrnehmung, Erkennen, Tarnung, Disziplin, Führung, Meldequalität, Sprechhäufigkeit.</li>
+    <li><strong>Verhalten:</strong> Initiative, Befehlstreue, Unauffälligkeit, Ruhe im Kontakt, Selbstständigkeit.</li>
+    <li><strong>Fahrzeuge:</strong> Landefähre, Frachter, Jäger, Bodenfahrzeuge.</li>
+  </ul>
+  <figure class="shot" data-shot="charakterblatt_werte" data-motiv="Charakterblatt mit Portrait, Abzeichen, Kernwerten in Worten, XP und FTL Impact" data-weg="Heimatbasis → Personal → Doppelklick auf eine Personenkarte"></figure>
+  <h3>So wirken die Werte</h3>
+  <div class="formel">
+    Trefferfaktor &nbsp;&nbsp;&nbsp;= 0,5 + Treffsicherheit<br>
+    Schuss in Bewegung = 0,65 … 0,95 (linear mit Treffsicherheit)<br>
+    Tempo &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= (0,5 + Tempo) × (0,85 + 0,30 × Initiative)<br>
+    Trefferzuschlag &nbsp;= (Befehlstreue − 0,5) × 0,18 + (Selbstständigkeit − 0,5) × 0,10<br>
+    Ausweichen &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= (Unauffälligkeit − 0,5) × 0,18<br>
+    Erlittener Schaden = (1 − 0,4 × Belastbarkeit) × (1 − (Ruhe − 0,5) × 0,3)&nbsp; [letzter Faktor 0,85–1,15]
+  </div>
+  <p class="src">Quelle: scripts/npc/unit_profile_math.gd</p>
+  <h3>Traits und Persönlichkeiten</h3>
+  <div class="two">
+  <div class="table-wrap"><table><caption>Traits</caption>
+    <tr><th>Trait</th><th>Wirkung</th></tr>
+    <tr><td>Aggressiv</td><td>Treff +0,10, Belastb. −0,10</td></tr>
+    <tr><td>Vorsichtig</td><td>Treff −0,05, Belastb. +0,10, Tempo −0,10</td></tr>
+    <tr><td>Ruhig</td><td>Treff +0,05, Tempo +0,05</td></tr>
+    <tr><td>Waghalsig</td><td>Tempo +0,15, Belastb. −0,15</td></tr>
+    <tr><td>Gelassen</td><td>Führung +0,15, Treff +0,05</td></tr>
+  </table></div>
+  <div><h4>Persönlichkeiten</h4><p>Profi, Draufgänger, Vorsichtig, Spaßvogel, Brummbär. Sie prägen den Funk. Brummbären verlieren Moral langsamer, ihr Frust steigt aber schneller; bei Spaßvögeln steigt Frust langsamer.</p>
+  <h4>Eignungsabzeichen</h4><p>Sanität, Führung, Schwere Waffen, Pilot, Technik, Schütze. Ab Eignung 0,52, höchstens 3. Frische Profile zeigen höchstens 1. <strong>Es sind keine Dienstgrade.</strong></p></div>
+  </div>
+  <h3>Erfahrung nach dem Einsatz</h3>
+  <ul>
+    <li><strong>XP je Einsatz:</strong> Grundwert 2. Zuschläge: +1 nicht ausgefallen, +1 Erfolg, +2 am Ziel beteiligt, +1 geschossen, +2 Sanitäts-/Piloten-/Technikaktion, +1 behandelt worden, +1 ausgefallen. Gesamt 1 bis 8.</li>
+    <li><strong>Wertezuwachs:</strong> XP × 0,0015, höchstens <strong>0,018 je Einsatz</strong>, Obergrenze 0,95. Treffsicherheit steigt durch Schießen, Führung durch Zielbeteiligung oder als Truppführer, Belastbarkeit durch Sanitätsaktion oder Ausfall, Wahrnehmung durch Piloten- oder Technikaktion.</li>
+    <li><strong>Moral</strong> je Einsatz höchstens ±0,06 (Erfolg +0,010, Misserfolg −0,012, Ausfall −0,040). <strong>Frust</strong> −0,035 bis +0,075 (falsche Rolle +0,025). <strong>Beziehungen im Trupp</strong> ±0,035.</li>
+    <li><strong>Truppführer</strong> entwickeln zusätzlich Planqualität, Klarheit, Abstand, Meldungen, Reaktionszeit und Tempo (höchstens +0,014 je Einsatz, Zeile „FTL Impact“).</li>
+  </ul>
+  <div class="note"><b>GIBT ES NICHT</b>Beförderungen, Dienstgrade, XP-Stufen oder einen Talentbaum.</div>
+  <h3>Anwerben</h3>
+  <p>Feste Rekruten kommen aus Aufträgen (Robin Seidel, Mika Brandt) und aus „Ein Freiwilliger“. Auf <strong>Polisa</strong> bietet ein Anwerber immer 4 Leute an (Schütze, Sanität, Technik, Pilot) in den Stufen wenig / mittel / gut erfahren (0,40 / 0,55 / 0,72). Rekruten kommen mit Anzug und Pistole. Freie Betten sind nötig.</p>
+  <div class="formel">Preis = 200 + 3 × Erfahrung (70 / 100 / 145) + 2 × Rolle (Schütze 0, Sanität 20, Technik 15, Pilot 10)<br>→ 410 bis 675 Credits</div>
+  <p class="src">Quellen: scripts/meta/mission_progression_resolver.gd, npc_rank_badge_resolver.gd, polisa_recruit_offers.gd, scripts/npc/unit_trait.gd</p>
+  <figure class="shot" data-shot="polisa_anwerbung" data-motiv="Polisa-Anwerber mit vier Angeboten: Rolle, Erfahrung, Preis" data-weg="Zur Polisa fliegen, anlegen → Anwerbung"></figure>
+  <h3>Team-Generator (Freies Spiel, Gefecht)</h3>
+  <p>Erzeugt 20–30 Personen (Vorgabe 24) mit Werten zwischen 0,22 und 0,86 aus einem wiederholbaren Seed, in den Rollen Truppführer, Sanität, Schütze, Technik, Pilot, schwere Unterstützung und Späher-Scharfschütze. Der Team-Editor verteilt 30 Punkte auf 6 Werte (je 0–10).</p>
+</section>
+
+<section id="ausruestung" data-kapitel>
+  <div class="eyebrow">07 · AUSRÜSTUNG UND WAFFEN</div>
+  <h2>Ausrüstung und Waffen</h2>
+  <p><strong>Plätze je Person:</strong> Rüstung, Primärwaffe, Sekundärwaffe, Rucksack. Ausrüsten geht nur an der Heimatbasis bei ruhender Person.</p>
+  <p><strong>Lagergrößen</strong> (Einheiten): Basislager 200 (wächst mit), Schiff 48, Rucksack 12, Frachtaufzug am Handelsposten 256.</p>
+  <figure class="shot" data-shot="ausruestung_slots_lager" data-motiv="Personenausrüstung mit Rüstung, Primär, Sekundär, Rucksack und daneben das Basislager mit Mengen" data-weg="Heimatbasis → Trupp → Person wählen"></figure>
+  <h3>Waffen</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Waffe</th><th class="num">Basis-treffer</th><th class="num">Schaden</th><th class="num">Reichweite (Felder)</th><th>Zonen nah / mittel / fern</th><th class="num">ca. s je Schuss*</th><th class="num">Magazin</th><th class="num">Nachladen</th><th>Munition</th><th class="num">Preis</th></tr>
+    <tr><td>Pistole</td><td class="num">40 %</td><td class="num">18</td><td class="num">8</td><td>+10 / −15 / 0</td><td class="num">1,2</td><td class="num">12</td><td class="num">3 s</td><td>leicht</td><td class="num">30</td></tr>
+    <tr><td>Maschinenpistole</td><td class="num">40 %</td><td class="num">25</td><td class="num">10</td><td>+15 / −10 / 0</td><td class="num">0,8</td><td class="num">24</td><td class="num">3 s</td><td>leicht</td><td class="num">70</td></tr>
+    <tr><td>Sturmgewehr</td><td class="num">45 %</td><td class="num">40</td><td class="num">25</td><td>0 / +5 / −10</td><td class="num">1,6</td><td class="num">20</td><td class="num">3 s</td><td>Gewehr</td><td class="num">100</td></tr>
+    <tr><td>Scharfschützengewehr</td><td class="num">55 %</td><td class="num">60</td><td class="num">42</td><td>−20 / 0 / +10</td><td class="num">2,4</td><td class="num">5</td><td class="num">4,5 s</td><td>Gewehr</td><td>nicht im Laden</td></tr>
+    <tr><td>Schienenkanone</td><td class="num">35 %</td><td class="num">70</td><td class="num">20</td><td>−10 / 0 / −5</td><td class="num">2,4</td><td class="num">4</td><td class="num">6 s</td><td>Schiene</td><td class="num">320</td></tr>
+    <tr><td>Raketenwerfer</td><td class="num">30 %</td><td class="num">90</td><td class="num">18</td><td>−10 / 0 / 0</td><td class="num">3,6</td><td class="num">1</td><td class="num">7,5 s</td><td>Rakete</td><td class="num">260</td></tr>
+    <tr><td>Sanitätswerkzeug</td><td class="num">–</td><td class="num">0</td><td class="num">1</td><td>–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td>–</td><td class="num">50</td></tr>
+  </table></div>
+  <p>Zonen: <strong>nah</strong> bis 6 Felder, <strong>mittel</strong> bis 18, <strong>fern</strong> darüber, in Prozentpunkten auf die Trefferchance. Im Gefecht wird das Magazin verdoppelt. Panzerbrechend sind nur Schienenkanone und Raketenwerfer. Schienenkanone und Raketenwerfer brauchen im Laden eine Blaupause. Munitionspreise auf Polisa: leicht 12, Gewehr 20, Schiene 45, Rakete 60.</p>
+  <p class="muted">* Bei mittlerer Initiative (0,5) und 60 Ticks/s. Der Takt ist ⌈Waffentakt / 3⌉ × 8 × (1,30 − 0,6 × Initiative) Entscheidungsschritte zu je 3 Ticks. Schnelle Leute (Initiative 1,0) schießen 1,7-mal so oft wie langsame (0,0).</p>
+  <p class="src">Quellen: scripts/core/weapon_data.gd (WEAPON_CATALOG), scripts/combat/combat_cadence.gd, data/combat/combat_cadence.json, trade_offers.json</p>
+  <h3>Rüstungen</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Rüstung</th><th class="num">Tempo</th><th class="num">Schaden ×</th><th class="num">Deckung</th><th class="num">Munitionsfach</th><th class="num">Preis Polisa</th></tr>
+    <tr><td>Anzug</td><td class="num">+0,20</td><td class="num">1,00</td><td class="num">0</td><td class="num">1</td><td class="num">–</td></tr>
+    <tr><td>Leicht</td><td class="num">+0,15</td><td class="num">1,08</td><td class="num">−5</td><td class="num">3</td><td class="num">55</td></tr>
+    <tr><td>Mittel</td><td class="num">0</td><td class="num">1,00</td><td class="num">0</td><td class="num">5</td><td class="num">110</td></tr>
+    <tr><td>Schwer</td><td class="num">−0,14</td><td class="num">0,85</td><td class="num">+10</td><td class="num">7</td><td class="num">180</td></tr>
+  </table></div>
+  <p>Rüstungen im Laden brauchen die passende Blaupause. Das angezeigte Gewicht („Last“) hat derzeit <strong>keine Spielwirkung</strong>.</p>
+  <h3>Waffenzuschläge auf die Person</h3>
+  <p>Die Waffe verändert auch Werte der Person; die Sekundärwaffe zählt zur Hälfte.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Waffe</th><th class="num">Treffer</th><th class="num">Tempo</th><th class="num">Zähigkeit</th><th class="num">Deckung</th></tr>
+    <tr><td>Pistole</td><td class="num">+0,04</td><td class="num">0</td><td class="num">0</td><td class="num">+0,02</td></tr>
+    <tr><td>MP</td><td class="num">−0,06</td><td class="num">+0,12</td><td class="num">0</td><td class="num">+0,04</td></tr>
+    <tr><td>Sturmgewehr</td><td class="num">+0,04</td><td class="num">0</td><td class="num">0</td><td class="num">+0,02</td></tr>
+    <tr><td>Scharfschützengewehr</td><td class="num">+0,12</td><td class="num">−0,07</td><td class="num">−0,02</td><td class="num">+0,03</td></tr>
+    <tr><td>Schienenkanone</td><td class="num">+0,02</td><td class="num">−0,05</td><td class="num">+0,06</td><td class="num">+0,06</td></tr>
+    <tr><td>Raketenwerfer</td><td class="num">−0,04</td><td class="num">−0,14</td><td class="num">+0,06</td><td class="num">+0,05</td></tr>
+    <tr><td>Sanitätswerkzeug</td><td class="num">−0,03</td><td class="num">−0,02</td><td class="num">0</td><td class="num">0</td></tr>
+  </table></div>
+  <p class="src">Quelle: scripts/command/loadout_modifier_resolver.gd (ARMOR_FORMULAS, WEAPON_FORMULAS), data/combat/ammo_rules.json</p>
+  <figure class="shot" data-shot="ruestung_drei_stufen" data-motiv="Dieselbe Figur in leichter, mittlerer und schwerer Rüstung nebeneinander" data-weg="Eine Person dreimal umrüsten und jeweils in der Basis aufnehmen, danach zusammensetzen"></figure>
+</section>
+
+<section id="schiffe" data-kapitel>
+  <div class="eyebrow">08 · SCHIFFE UND FLUGDECK</div>
+  <h2>Schiffe und Flugdeck</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Schiff</th><th>Rolle</th><th class="num">Plätze</th><th>Bewaffnung (Raum)</th><th class="num">Schild</th><th class="num">Flares</th><th class="num">Preis</th></tr>
+    <tr><td>Cutlass „Entermesser“</td><td>Truppentransport</td><td class="num">8 (Pilot, Turmschütze, 6 Passagiere)</td><td>2× Panther S3, 2× Badger S2</td><td class="num">48</td><td class="num">2</td><td class="num">850</td></tr>
+    <tr><td>Buccaneer „Freibeuter“</td><td>Jäger</td><td class="num">1</td><td>2× Panther S3</td><td class="num">24</td><td class="num">2</td><td class="num">650</td></tr>
+  </table></div>
+  <p>Gekaufte Schiffe werden zur Heimatbasis geliefert, ein freies Pad ist nötig. Valkyrie, Vanguard, Hercules und ein Frachter existieren nur als Daten.</p>
+  <h3>Flugdeck</h3>
+  <ol class="steps">
+    <li><span><strong>Trupp zusammenstellen</strong> (max. 4 Plätze) und auf ein Schiff ziehen.</span></li>
+    <li><span><strong>Plätze belegen.</strong> Die Plätze liegen auf dem Schiffsumriss: Pilot, Turmschütze, Passagiere in 2×3. Personen oder ganze Trupps per Maus hineinziehen; freie Plätze pulsieren.</span></li>
+    <li><span><strong>Einsteigen.</strong> Die Leute laufen zum Schiff. Der Pilot muss wirklich auf dem Pilotenplatz sitzen; es zählt sein eigenes Flugkönnen.</span></li>
+    <li><span><strong>Bereitschaft prüfen.</strong> Drei Lampen: Sprit, Besatzung, Abflug (bereit / fehlt / gesperrt).</span></li>
+    <li><span><strong>„Abheben · Mondorbit“.</strong> Braucht Pilot, fertig eingeschiffte Ladung, ein echtes Pad und Treibstoff für die Etappe. Gesperrt zeigt der Knopf den Grund.</span></li>
+  </ol>
+  <p>Der Turmschütze darf nicht der Pilot sein und muss an Bord sein oder gerade einsteigen. Sein Sitz und die Option „Pilot steigt mit aus“ werden mitgespeichert.</p>
+  <div class="offen"><b>NOCH OFFEN</b>Der Turmschütze schießt noch nicht, es gibt nur den Sitz.</div>
+  <p class="src">Quellen: scripts/ui/components/ship_detail_panel.gd, scripts/core/base_personnel_runtime.gd, data/space/ship_components.json</p>
+  <figure class="shot" data-shot="flugdeck_plaetze" data-motiv="Flugdeck: Cutlass-Umriss mit Pilot, Turmschütze und 2×3 Passagieren, drei Bereitschaftslampen, Knopf „Abheben“" data-weg="Heimatbasis → Flugdeck, Trupp auf die Cutlass ziehen"></figure>
+  <figure class="shot" data-shot="flugdeck_abheben_gesperrt" data-motiv="Gesperrter Abheben-Knopf mit Grund (z. B. kein Pilot), rote Lampe" data-weg="Flugdeck ohne zugewiesenen Piloten öffnen"></figure>
+</section>
+
+<section id="reise" data-kapitel>
+  <div class="eyebrow">09 · STERNKARTE UND REISE</div>
+  <h2>Sternkarte und Reise</h2>
+  <p>Das System <strong>Börner</strong>: Planet Mare Nostrum mit den Monden Neralis, Vesper und Asterholm (Heimat), dazu der Planet Eidolon mit der Station Polisa.</p>
+  <h3>Ansehen ist nicht reisen</h3>
+  <p>Die Sternkarte zeigt links einen Baum aus Planeten und Monden, je Himmelskörper mit einem <strong>OM</strong>-Knopf für die Orbitansicht. Filter: „Nur Orte mit Aufträgen“ und „Nur Orte mit Händlern“. Der Schalter „Treibstoff &amp; Reichweite“ (Vorschau mit <kbd>Alt</kbd>) zeigt, was erreichbar ist. Eine Ansicht zu öffnen bewegt kein Schiff. Unerkundetes bleibt schwarz.</p>
+  <figure class="shot" data-shot="sternkarte_treibstoff_reichweite" data-motiv="Sternkarte Börner mit Ortsbaum, OM-Knöpfen und eingeschaltetem „Treibstoff & Reichweite“" data-weg="Nach dem Abheben Leiste „Sternkarte“ öffnen, Schalter einschalten"></figure>
+  <h3>Ablauf einer Reise</h3>
+  <ol class="steps">
+    <li><span><strong>Abheben</strong> in den Mondorbit.</span></li>
+    <li><span><strong>Quantumsprung</strong> (im Spiel „Warp-Sprung“) zum Ziel-Orbit. Dauer 3 s × Faktor des Antriebs (Odyssey ×1,0, Hemera ×0,73). „Sprung abbrechen“ hält die Position.</span></li>
+    <li><span><strong>Zielort wählen, „Anflug starten“.</strong> Landung am Ort (Kapitel 11).</span></li>
+    <li><span><strong>Rückweg:</strong> vom Ort abheben, Sprung zum Mondorbit, an der Basis landen. Erst die Landung zählt als Heimkehr.</span></li>
+  </ol>
+  <figure class="shot" data-shot="quantum_sprung_fortschritt" data-motiv="Anzeige „Warp-Sprung → Ziel · NN %“ mit Knopf „Sprung abbrechen“" data-weg="Im Mondorbit den Ziel-Planetenorbit anklicken und springen"></figure>
+  <h3>Treibstoff</h3>
+  <p>Treibstoff wird beim <strong>Start jeder Etappe</strong> gebucht. Beispiel Basis → Aschental: Abheben 1, Sprung 10, Anflug 1 = 12. Rückweg: Ortsabflug 2, Sprung 10, Landung 0. Ein abgebrochener Sprung wird nicht erstattet. Es gibt keine automatische Rückflugreserve.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Strecke (einfach)</th><th class="num">Treibstoff</th></tr>
+    <tr><td>Basis ↔ Kestrel</td><td class="num">8</td></tr>
+    <tr><td>Basis ↔ Farm</td><td class="num">9</td></tr>
+    <tr><td>Basis ↔ Windbruch, Fernwacht, Polisa, Relaisgrat, Labor, Templanon</td><td class="num">10</td></tr>
+    <tr><td>Basis ↔ Aschental</td><td class="num">12</td></tr>
+    <tr><td>Farm ↔ Kestrel</td><td class="num">6</td></tr>
+    <tr><td>Labor, Templanon ↔ Kestrel</td><td class="num">9</td></tr>
+    <tr><td>Aschental ↔ Kestrel</td><td class="num">10</td></tr>
+    <tr><td>Farm, Labor, Templanon ↔ Aschental</td><td class="num">11</td></tr>
+  </table></div>
+  <h3>Orte</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Ort</th><th>Lage</th><th>Was dort geht</th></tr>
+    <tr><td>Heimathafen</td><td>Asterholm</td><td>Heimatbasis</td></tr>
+    <tr><td>Aschental</td><td>Neralis</td><td>Aufträge 1, 3, 6; Handel, Tanken, freier Besuch</td></tr>
+    <tr><td>Kestrel</td><td>Vesper</td><td>Auftrag 2; Handel, Tanken, freier Besuch</td></tr>
+    <tr><td>Windbruch</td><td>Mare Nostrum</td><td>Auftrag 4; ohne Auftrag freies Gefecht „Rebellenlager“</td></tr>
+    <tr><td>Fernwacht</td><td>Orbit Mare Nostrum</td><td>Auftrag 5 (Raumkampf); sonst nur umsehen</td></tr>
+    <tr><td>Polisa</td><td>Station bei Eidolon</td><td>Handel, Tanken, Ausrüstung, Schiffe, Anwerber, Abholung Wiederkehrender</td></tr>
+    <tr><td>Relaisgrat</td><td>Mare Nostrum</td><td>Funkstille, Händler</td></tr>
+    <tr><td>Müllers Farm</td><td>Vesper</td><td>Nachtwache, Handel</td></tr>
+    <tr><td>Shady Research Lab</td><td>Mare Nostrum</td><td>Proben ohne Fragen, Handel</td></tr>
+    <tr><td>Templanon</td><td>Mare Nostrum</td><td>Ein Freiwilliger, Handel</td></tr>
+  </table></div>
+  <p class="src">Quellen: data/singleplayer/star_system.json, locations.json, trade_offers.json (leg_fuel_costs, route_fuel_costs), scripts/core/singleplayer_space_travel_state.gd</p>
+  <figure class="shot" data-shot="anflug_starten_ort" data-motiv="Orbit von Neralis, Zielort Aschental gewählt, Knopf „Anflug starten“" data-weg="Nach dem Sprung im Orbit von Neralis Aschental anklicken"></figure>
+</section>
+
+<section id="handel" data-kapitel>
+  <div class="eyebrow">10 · GELD, HANDEL, FRACHT</div>
+  <h2>Geld, Handel, Fracht</h2>
+  <h3>Tanken und Notdienst</h3>
+  <ul>
+    <li><strong>Tanken</strong> an Heimathafen, Kestrel, Aschental und Polisa: 2 Cr je Einheit.</li>
+    <li><strong>Nottankdienst:</strong> 100 Cr Anfahrt + 6 Cr je Einheit, liefert 30 Einheiten (mindestens 10), kommt nach 60 s, tankt 10 s.</li>
+    <li><strong>Reparatur</strong> am Servicepad mit Reparaturdienst: Systeme heil, Integrität wieder 100. Kostet derzeit nichts.</li>
+  </ul>
+  <h3>Schulden und Pleite</h3>
+  <p>Kreditrahmen <strong>1.500 Cr</strong>. Alle 10 min fallen 5 % Zinsen an (mindestens 5 Cr). Bei Pleite startet kein Schiff mehr und der Nottankdienst liefert nicht; es erscheint ein Pleite-Bildschirm mit „Neue Kampagne“.</p>
+  <h3>Preise auf Polisa</h3>
+  <p>Waffen: Pistole 30, MP 70, Gewehr 100, Raketenwerfer 260, Schienenkanone 320. Rüstung: leicht 55, mittel 110, schwer 180. Rucksack 40, Sanitätswerkzeug 50. Schiffe: Cutlass 850, Buccaneer 650. Schiffskomponenten 60–240.</p>
+  <h3>Warenbörse</h3>
+  <ul>
+    <li><strong>Benit A/B/C:</strong> Einkauf 10 (Kestrel, Aschental), 8 (B-Benit am Relaisgrat); Verkauf 15. Polisa kauft alles zu 15.</li>
+    <li><strong>Güter-Dreieck</strong> Heilkräuter, Dünger, Aufputschmittel: Einkauf 20, Verkauf 34, höchstens 12 Stück je Heimlandung.</li>
+    <li>Bestände füllen sich bei jeder Heimlandung wieder auf.</li>
+  </ul>
+  <h3>Fracht und Abbau</h3>
+  <p>Am Handelsposten beim Händler anmelden und das Schiff auf ein Servicepad stellen. Gekaufte Ware landet im <strong>Frachtaufzug</strong>: „Frachtaufzug → Schiff“ lädt ein, „Schiff → Frachtaufzug“ lädt aus. Gekauft heißt nicht ausgerüstet.</p>
+  <p>Abbau nur mit Werkzeug: Aschental (A-Benit, B-Benit, Transporterwrack), Kestrel (A-Benit, C-Benit). Je 8 Einheiten, Abbau 4 s, Wrack 6 s.</p>
+  <div class="note"><b>VORLÄUFIG</b>Alle Preise und Mengen sind als vorläufig markiert.</div>
+  <p class="src">Quellen: data/singleplayer/trade_offers.json, commodity_market.json, location_resources.json, campaign_bankruptcy_rules.gd</p>
+  <figure class="shot" data-shot="kestrel_frachtaufzug" data-motiv="Handelsposten Kestrel: Versorgung mit gewähltem Schiff, Frachtaufzug und Knöpfen „Frachtaufzug → Schiff“ / „Schiff → Frachtaufzug“" data-weg="Nach Kestrel fliegen, beim Händler anmelden, Schiff auf Servicepad, Versorgung öffnen"></figure>
+</section>
+
+<section id="anflug" data-kapitel>
+  <div class="eyebrow">11 · ANFLUG UND LANDUNG</div>
+  <h2>Anflug und Landung</h2>
+  <p>Jedes Schiff hat für den Anflug drei Einstellungen.</p>
+  <div class="table-wrap"><table><caption>Stil</caption>
+    <tr><th>Stil</th><th>Flug</th><th class="num">Landestreuung</th><th class="num">Abbruch bei Rumpf unter</th></tr>
+    <tr><td>Vorsichtig</td><td>Tiefflug</td><td class="num">× 0,75</td><td class="num">65 %</td></tr>
+    <tr><td>Normal</td><td>normal</td><td class="num">× 1,0</td><td class="num">50 %</td></tr>
+    <tr><td>Aggressiv</td><td>normal</td><td class="num">× 1,5</td><td class="num">10 %</td></tr>
+  </table></div>
+  <div class="table-wrap"><table><caption>Anflugart</caption>
+    <tr><th>Art</th><th>Wirkung</th><th class="num">Unfall höchstens</th></tr>
+    <tr><td>Steil</td><td>nur 60 % der Zeit im Feuer</td><td class="num">15 %</td></tr>
+    <tr><td>Normal</td><td>keine Änderung</td><td class="num">–</td></tr>
+    <tr><td>Tief</td><td>Gelände deckt, Umweg bis × 1,6</td><td class="num">25 %</td></tr>
+  </table></div>
+  <p>Unfallchance = Höchstwert × (1 − Pilotkönnen)². Ein Unfall kostet 20–40 Rumpfpunkte, die Landung geht weiter. <strong>Ankunft:</strong> Landen, oder Kreisen (der Trupp bleibt an Bord).</p>
+  <h3>Landegenauigkeit</h3>
+  <div class="formel">Streuradius = lerp(96, 12, 0,72 × Pilot + 0,28 × Team) × Stilfaktor&nbsp; [Welteinheiten, 1 Feld ≈ 72]</div>
+  <p>Gewünschte und tatsächliche Landezone werden beide angezeigt. Das Schiff landet echt, die ganze Schiffsfläche muss gültig sein. Danach steigt die Crew aus und sichert; erst dann nimmt der Trupp Befehle an („WAIT FOR INSERTION“).</p>
+  <figure class="shot" data-shot="schiffskarte_anflugstil" data-motiv="Schiffskarte in der Einsatzplanung mit Stil, Anflugart und Landen/Kreisen samt Tooltip" data-weg="Einsatz mit Landeanflug, Schiff vor GO auswählen"></figure>
+  <figure class="shot" data-shot="lz_soll_ist" data-motiv="Gewünschte und tatsächliche Landezone mit Streukreis" data-weg="Landezone setzen, Anflug starten, nach der Landung aufnehmen"></figure>
+  <h3>Flugabwehr</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Fahrzeug</th><th>Art</th><th class="num">Rumpf</th><th class="num">Waffe (Felder)</th><th class="num">Schuss/Salve</th><th class="num">Treffer</th><th class="num">Schaden</th><th>Besonderes</th></tr>
+    <tr><td>Hagel</td><td>Flak</td><td class="num">220</td><td class="num">16</td><td class="num">8</td><td class="num">0,30</td><td class="num">7</td><td>fällt ab halber Reichweite auf die Hälfte; trifft auch Bodenziele</td></tr>
+    <tr><td>Donnerkeil</td><td>Rakete</td><td class="num">180</td><td class="num">6–45</td><td class="num">1</td><td class="num">0,70</td><td class="num">55</td><td>braucht Aufschaltung, 2 Raketen, 3 Salven Nachladen</td></tr>
+  </table></div>
+  <ul>
+    <li>Entlang des Anflugwegs feuert jede Stellung <strong>alle 4 Felder</strong> eine Salve.</li>
+    <li>Der Pilot reagiert nach 3 Salven (Können 0) bis sofort (Können 1); Ausweichen 0,15 + 0,45 × Können.</li>
+    <li><strong>Flares</strong> (2 je Schiff): Reaktion 0,35 + 0,60 × Können, eine Flare lenkt die Rakete mit 0,75 ab.</li>
+    <li>Schaden trifft erst den Schild, dann den Rumpf. Bei Abbruch: „Flugabwehr: Anflug abgebrochen, Rumpf N %“.</li>
+    <li><strong>Infanterie gegen Luft:</strong> Raketenwerfer schalten in 4 s auf, Schienenkanone in 2,5 s; Trefferchance 5–60 %.</li>
+    <li>Fällt der Rumpf in der Luft auf 0: Notlandung, Bruchlandung oder Explosion (Todeschance der Insassen 5 % bzw. 60 %).</li>
+  </ul>
+  <p class="src">Quellen: scripts/mission/air_defense_approach_plan.gd, data/combat/air_defense_units.json, air_crash_rules.json, scripts/mission/dropship_lz_accuracy_contract.gd</p>
+  <div class="abw"><b>ABWEICHUNG ZUR ALTEN DOKU</b>IMPLEMENTATION_STATUS (15.11.) nennt „vorsichtig = Streukreis × 1,5“. Im Code ist vorsichtig × 0,75 und aggressiv × 1,5.</div>
+  <figure class="shot" data-shot="flugabwehr_meldung" data-motiv="Treffer oder Abbruchmeldung der Flugabwehr beim Anflug, Hagel/Donnerkeil im Bild" data-weg="Karte mit Flugabwehrstellung anfliegen (z. B. GM02)"></figure>
+</section>
+
+<section id="steuerung" data-kapitel>
+  <div class="eyebrow">12 · EINSATZ: STEUERUNG UND BEFEHLE</div>
+  <h2>Steuerung und Befehle</h2>
+  <figure class="shot" data-shot="taktik_hud_uebersicht" data-motiv="Einsatz-HUD: Kopfzeile, Truppkarten, Befehlsfeld #16 mit Tastenkappen, Mission Control #18" data-weg="Einsatz starten, Trupp per Doppelklick wählen"></figure>
+  <h3>Tasten und Maus</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Eingabe</th><th>Wirkung</th></tr>
+    <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Pfeile</td><td>Kamera verschieben</td></tr>
+    <tr><td><kbd>Q</kbd> / <kbd>E</kbd></td><td>Kamera drehen (80°/s)</td></tr>
+    <tr><td>Mittlere Maustaste ziehen</td><td>Kamera verschieben</td></tr>
+    <tr><td>Mausrad</td><td>Zoom auf den Mauszeiger</td></tr>
+    <tr><td>Linksklick</td><td>Person, Trupp, Feld oder gelandetes Schiff wählen; Wegpunkt ziehen</td></tr>
+    <tr><td>Linke Maustaste ziehen</td><td>Auswahlrahmen</td></tr>
+    <tr><td>Doppelklick auf Person</td><td>ganzen Trupp wählen</td></tr>
+    <tr><td><kbd>Strg</kbd> + Linksklick</td><td>Auswahl erweitern</td></tr>
+    <tr><td>Rechtsklick</td><td>Plan an: Befehlsmenü am Wegpunkt · Plan aus: sofort bewegen · auf eigenes Schiff: aufsitzen</td></tr>
+    <tr><td>Rechte Maustaste ziehen</td><td>Flächenbefehl (Verteidigen / Angreifen / Nehmen / Flankieren)</td></tr>
+    <tr><td><kbd>Umschalt</kbd> + Rechtsklick</td><td>Befehl anhängen</td></tr>
+    <tr><td><kbd>Tab</kbd> / <kbd>Umschalt</kbd>+<kbd>Tab</kbd></td><td>nächster / vorheriger Trupp</td></tr>
+    <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Bewegen / Halten / Flanke / Nehmen</td></tr>
+    <tr><td><kbd>G</kbd></td><td>Plan ausführen (GO)</td></tr>
+    <tr><td><kbd>Entf</kbd></td><td>gewählten Befehl löschen</td></tr>
+    <tr><td><kbd>B</kbd></td><td>Tür benutzen/aufbrechen (wenn verfügbar)</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Feuersektoren an/aus</td></tr>
+    <tr><td><kbd>L</kbd></td><td>Sichtlinien an/aus</td></tr>
+    <tr><td><kbd>T</kbd></td><td>„Ordnen“: Kamera auf gewählte Trupps</td></tr>
+    <tr><td><kbd>V</kbd> halten</td><td>Gedankenblasen zeigen</td></tr>
+    <tr><td><kbd>H</kbd></td><td>Hexgitter an/aus (bei Landschaftsdarstellung)</td></tr>
+    <tr><td><kbd>F9</kbd></td><td>Bodentexturen an/aus</td></tr>
+    <tr><td><kbd>F5</kbd></td><td>Schnellspeichern (Kampagne)</td></tr>
+    <tr><td><kbd>P</kbd> / <kbd>Pause</kbd></td><td>Pause an/aus (ganze Welt; im Mehrspieler nur der Host)</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Auswahl aufheben, sonst Menü</td></tr>
+  </table></div>
+  <p>Hat ein Bedienelement den Fokus, wirken die Taktiktasten nicht.</p>
+  <div class="abw"><b>ABWEICHUNG</b>Die Einstellungen beschriften die mittlere Maustaste mit „Kamera drehen“. Tatsächlich verschiebt sie die Kamera; gedreht wird mit Q/E. Bei der Gedanken-Taste nennt das Hauptmenü „T“, im Einsatz ist es V.</div>
+  <p class="src">Quellen: project.godot [input], scripts/tests/mission_tactical_sandbox_controller.gd (_unhandled_input), mission_map_camera_controller.gd — beide sind trotz des Ordners produktiv.</p>
+  <h3>Befehle</h3>
+  <dl class="dir">
+    <dt>Bewegen</dt><dd>Positionswechsel.</dd>
+    <dt>Halten / Verteidigen</dt><dd>Stellung halten und nach außen sichern. „DEF 360“ verteilt vier Leute auf N/O/S/W. Ohne Folgeauftrag fällt jeder Trupp automatisch in Halten.</dd>
+    <dt>Nehmen</dt><dd>Gebiet besitzen und danach halten.</dd>
+    <dt>Angreifen</dt><dd>Feind bekämpfen, ohne das Gebiet besitzen zu müssen. Nur über Wegpunkt- oder Flächenmenü.</dd>
+    <dt>Flankieren</dt><dd>Zielraum seitlich anlaufen (Flankenvorteil siehe Kapitel 14).</dd>
+  </dl>
+  <figure class="shot" data-shot="befehlsfeld_feuerregeln" data-motiv="Nahaufnahme Befehlsfeld (Bewegen … Ausführen, Ziel/Leeren/Löschen/Ordnen), Feuerregeln FH/AF/FF/UN und Haltung VORS/NORM/OFF" data-weg="Im Einsatz Trupp wählen, Ausschnitt unten aufnehmen"></figure>
+  <h3>Planmodus</h3>
+  <p>Standard ist <strong>Plan an</strong>: Wegpunkte setzen (Rechtsklick, mit <kbd>Umschalt</kbd> anhängen), Vorschau prüfen, mit <kbd>G</kbd> ausführen. Der Schalter am GO-Knopf stellt auf <strong>Plan aus</strong>: Dann bewegt ein Rechtsklick sofort. GO wird abgelehnt mit „NO FIRETEAM SELECTED“ oder „WAIT FOR INSERTION“. Geplant wird bei laufender Zeit. Mit <kbd>P</kbd> hältst du die Welt an und planst in Ruhe: Wegpunkte, Plan und GO bleiben bedienbar, die Befehle wirken nach dem Fortsetzen.</p>
+  <figure class="shot" data-shot="wegpunkt_kontextmenue" data-motiv="Rechtsklick-Menü am Wegpunkt: Bewegen, Verteidigen, Angreifen, Flankieren, Einnehmen, Löschen" data-weg="Plan an, Trupp wählen, Rechtsklick auf Boden"></figure>
+  <figure class="shot" data-shot="plan_vorschau_go" data-motiv="Mehrere Wegpunkte mit Weglinie vor dem Ausführen" data-weg="Umschalt+Rechtsklick mehrmals, vor G aufnehmen"></figure>
+  <figure class="shot" data-shot="flaechenbefehl_rahmen" data-motiv="Rechte Maustaste gezogen: Rahmen und Menü für Flächenbefehle" data-weg="Trupp wählen, mit rechter Maustaste ein Rechteck ziehen"></figure>
+  <h3>Feuerregeln</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Knopf</th><th>Regel</th><th>Wirkung</th></tr>
+    <tr><td>FH</td><td>Feuer halten</td><td>nie schießen</td></tr>
+    <tr><td>AF</td><td>Antwortfeuer</td><td>nur 0,3 s nach eigenem Beschuss</td></tr>
+    <tr><td>FF</td><td>Feuer frei</td><td>auf erkannte Feinde schießen</td></tr>
+    <tr><td>UN</td><td>Unterdrücken</td><td>niederhaltendes Feuer</td></tr>
+  </table></div>
+  <p>Ist die Regel nicht „Feuer halten“, bricht eine Person mit 8 % die Disziplin und schießt trotzdem.</p>
+  <h3>Haltung</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Haltung</th><th class="num">Tempo</th><th class="num">Sicht</th><th class="num">Deckungs-vorrang</th><th class="num">Ziel-bereitschaft</th><th class="num">Kontakt-reaktion</th><th class="num">Team-Zielhilfe</th></tr>
+    <tr><td>Vorsichtig (VORS)</td><td class="num">35 %</td><td class="num">100 %</td><td class="num">75 %</td><td class="num">75 %</td><td class="num">−0,3 s</td><td class="num">+5</td></tr>
+    <tr><td>Normal (NORM)</td><td class="num">65 %</td><td class="num">80 %</td><td class="num">45 %</td><td class="num">30 %</td><td class="num">+0,3 s</td><td class="num">0</td></tr>
+    <tr><td>Offensiv (OFF)</td><td class="num">100 %</td><td class="num">50 %</td><td class="num">20 %</td><td class="num">35 %</td><td class="num">0</td><td class="num">−3</td></tr>
+  </table></div>
+  <p>Je Haltung wählt der Truppführer eine Vorgehensweise, beim Nehmen z. B. Buddy-Eintritt (vorsichtig), Sprungweise räumen (normal) oder Sturmlinie (offensiv).</p>
+  <p class="src">Quellen: fireteam_movement_controller.gd (STANCE_*), combat_fire_decision_resolver.gd, docs/dev/fireteam_behavior_modes_contract.md, plan_mode_input_contract.md</p>
+  <h3>Einzelsteuerung</h3>
+  <p>Eine einzelne eigene Person lässt sich wählen; Rechtsklick auf einen sichtbaren Gegner greift ihn an, auf ein Feld bewegt sie. Im Mehrspieler gibt es das noch nicht.</p>
+</section>
+
+<section id="gelaende" data-kapitel>
+  <div class="eyebrow">13 · GELÄNDE, SICHT, DECKUNG</div>
+  <h2>Gelände, Sicht, Deckung</h2>
+  <h3>Hexfelder und Höhe</h3>
+  <ul>
+    <li>Jedes Feld hat 6 Nachbarn. Ein Schritt sind ≈ 72 Welteinheiten.</li>
+    <li><strong>Hang</strong> ist begehbar (+1 Kosten je Höhenstufe), <strong>Klippe</strong> blockiert.</li>
+    <li>Untergrund: Straße Tempo × 1,2, Fels × 0,8, Sand und Boden × 1,0.</li>
+    <li>Sicht wird von Bodenhöhe + Objekthöhe blockiert.</li>
+    <li>Höhe ist ein Vorteil im Gefecht (Kapitel 14).</li>
+  </ul>
+  <figure class="shot" data-shot="hex_hoehe_gitter" data-motiv="Hügeliges Gelände mit eingeschaltetem Hexgitter, Hangkanten sichtbar" data-weg="Landschaft an (Einstellungen), im Einsatz H drücken, Hang ins Bild nehmen"></figure>
+  <figure class="shot" data-shot="gelaende_hex_vs_landschaft" data-motiv="Dieselbe Szene zweimal: Hexfelder gegenüber Landschaft mit Gitter" data-weg="Esc → Einstellungen → „Gelände: Landschaft“ umschalten, beide Zustände aufnehmen"></figure>
+  <h3>Sicht und Erkennung</h3>
+  <ul>
+    <li><strong>Sichtkegel 120°</strong>, Standard-Sichtweite 640 Welteinheiten (≈ 9 Felder). Die Haltung verändert die Sicht.</li>
+    <li><strong>Erkennen dauert:</strong> bis 15 Ticks Verzögerung, dazu (0,5 − Initiative) × 90 Ticks.</li>
+    <li><strong>Kontaktstufen:</strong> gesichtet, bestätigt, vermutet (über Funk weitergegeben), verloren. Dazu Konfidenz und „zuletzt gesehen vor …“.</li>
+    <li>Wer einem Kontakt nur <strong>gesichtet</strong> (nicht bestätigt) gegenübersteht, trifft ihn 15 Punkte schlechter.</li>
+  </ul>
+  <h3>Nebel des Krieges</h3>
+  <dl class="dir">
+    <dt>Aus</dt><dd>Alles sichtbar.</dd>
+    <dt>Bekanntes Terrain</dt><dd>Standard. Gelände bekannt, Gegner nur bei Sicht oder als letzte Meldung.</dd>
+    <dt>Blackout</dt><dd>Ungesehenes bleibt schwarz.</dd>
+  </dl>
+  <figure class="shot" data-shot="fog_of_war_blackout" data-motiv="Einsatz mit Blackout: unerkundete Bereiche schwarz, Sichtkegel der eigenen Leute" data-weg="Einstellungen → Sichtnebel „Blackout“, Einsatz starten"></figure>
+  <figure class="shot" data-shot="sichtlinie_feuersektor" data-motiv="Sichtlinien (L) und Feuersektoren (C) eingeschaltet, Trupp in DEF 360" data-weg="Im Einsatz Trupp halten lassen, L und C drücken"></figure>
+  <h3>Deckung</h3>
+  <p>Deckung ist ein Zahlenwert aus Stellung und Gelände, zusammen höchstens 80. Rüstung und Waffe verschieben ihn (Kapitel 7). Flanke hebt die Deckung des Ziels auf.</p>
+  <p class="src">Quellen: docs/dev/hex_grid_v1_contract.md, terrain_height_hill_rules.md, fog_of_war_modes_contract.md, contact_report_contract.md, scripts/core/simulation_root.gd</p>
+</section>
+
+<section id="gefecht" data-kapitel>
+  <div class="eyebrow">14 · TREFFER UND SCHADEN</div>
+  <h2>Wie ein Treffer entsteht</h2>
+  <p>Das Gefecht entscheidet jeden 3. Tick. Geschossen wird nur auf einen erkannten Kontakt (gesichtet oder bestätigt), wenn die Feuerregel es erlaubt, die Waffe bereit ist, freie Sichtlinie besteht und das Ziel in Reichweite ist.</p>
+  <div class="formel"><ol>
+    <li><strong>Basis</strong> der Waffe (z. B. Sturmgewehr 0,45)</li>
+    <li>+ Team-Zielhilfe/100 &nbsp;· −0,15 wenn Ziel nur gesichtet &nbsp;· +0,20 bei Flanke &nbsp;→ begrenzt 0,02–0,98</li>
+    <li>× Trefferfaktor der Person (0,5 + Treffsicherheit)</li>
+    <li>+ Trefferzuschlag &nbsp;· − Unterdrückung des Schützen (0,05 / 0,10 / 0,15)<br>
+        + Höhe: +0,10 je Stufe Vorteil, −0,05 je Stufe Nachteil (höchstens 2 Stufen)<br>
+        + Entfernungszone der Waffe &nbsp;· +0,05 × eigene Deckung/100<br>
+        − Ausweichen des Ziels &nbsp;· −0,35 × Zieldeckung/100 &nbsp;→ begrenzt <strong>5–95 %</strong></li>
+    <li>× Bewegungsfaktor, wenn der Schütze läuft (0,65–0,95) &nbsp;→ begrenzt 5–95 %</li>
+    <li><strong>Wurf</strong> aus dem Zufallsstrom der Simulation: Treffer, wenn Wurf &lt; Chance</li>
+    <li><strong>Schaden</strong> = round(Grundschaden × max(1,0 × [1,3 bei Flanke] + Angriffsbonus − 0,20 × Zieldeckung/100 ; 0,10) × Schadensfaktor des Ziels)</li>
+  </ol></div>
+  <p><strong>Zieldeckung:</strong> Stellung + Gelände, 0–80. Bei Flanke 0. Ist das Ziel niedergehalten oder festgenagelt, gilt aber mindestens 24, auch bei Flanke.</p>
+  <h4>Rechenbeispiel</h4>
+  <p>Sturmgewehr, Schütze mit Treffsicherheit 0,6 steht still, Ziel in 10 Feldern mit Deckung 40, sonst alles neutral: 0,45 × 1,1 = 0,495; +0,05 (mittlere Zone) − 0,14 (Deckung) = <strong>40,5 %</strong>. Schaden: 40 × (1 − 0,08) = 36,8 → <strong>37</strong> von 100 Lebenspunkten.</p>
+  <h3>Flanke</h3>
+  <p>Ein Angriff gilt als Flanke ab 90° zur Blickrichtung, als Rückenangriff ab 135°. Die Verwundbarkeit hält 5 s. Wirkung: +0,20 Treffer, Schaden × 1,3, Zieldeckung 0, mehr Moraldruck (seitlich +0,6, hinten +1,0), Unterdrückungsschwelle halbiert.</p>
+  <h3>Unterdrückung</h3>
+  <p>Jeder Beschuss baut Druck auf: Treffer 0,4 + Schaden/30, Fehlschuss die Hälfte, höchstens 3 je Schuss, gesamt höchstens 6.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Stufe</th><th class="num">ab</th><th class="num">Treffer</th><th class="num">Deckung mind.</th><th class="num">Tempo</th><th class="num">Feuertakt</th><th>Folge</th></tr>
+    <tr><td>Unter Feuer</td><td class="num">1,0</td><td class="num">−0,05</td><td class="num">0</td><td class="num">× 0,8</td><td class="num">÷ 1,25</td><td></td></tr>
+    <tr><td>Niedergehalten</td><td class="num">2,5</td><td class="num">−0,10</td><td class="num">24</td><td class="num">× 0,6</td><td class="num">÷ 1,75</td><td>kein Vorrücken auf den Feind</td></tr>
+    <tr><td>Festgenagelt</td><td class="num">4,0</td><td class="num">−0,15</td><td class="num">24</td><td class="num">× 0,35</td><td class="num">÷ 3,0</td><td>unterbricht den Plan</td></tr>
+  </table></div>
+  <p><strong>Überwachungsfeuer:</strong> löst aus, wenn sich ein Feind mehr als 5 Einheiten bewegt (+0,10 Treffer). Ob Spielertrupps es nutzen, ist offen; Gegnerprofile nutzen es.</p>
+  <p class="src">Quellen: scripts/tactical/combat_fire_decision_resolver.gd (build_damage_effect), scripts/core/simulation_root.gd (_apply_damage_effect), damage_model.gd, flank_vulnerability_resolver.gd, data/combat/suppression_rules.json, overwatch_controller.gd</p>
+  <figure class="shot" data-shot="gefecht_unterdrueckt" data-motiv="Feuergefecht mit Zustand „Niedergehalten“ oder „Festgenagelt“ an einer Truppkarte und Treffermeldung" data-weg="Im Einsatz einen Trupp in offenes Gelände gegen eine Gegnerstellung schicken"></figure>
+  <h3>Gegner</h3>
+  <p>Gegnertrupps folgen Profilen: Wache halten (Standard bis 32×32), Patrouille und Abtasten (Standard ab 64×64), aggressiver Vorstoß, defensive Deckung, Scharfschützen-Wache. Vorgehen: halten, abtasten (96), vorstoßen (144), sprungweise (128 Welteinheiten), Deckungssuche im Umkreis 220.</p>
+</section>
+
+<section id="ziele" data-kapitel>
+  <div class="eyebrow">15 · ZIELE UND EINSATZENDE</div>
+  <h2>Ziele, Interaktionen, Einsatzende</h2>
+  <ul>
+    <li><strong>Siegbedingungen:</strong> alle Gegner ausschalten, Ziel einnehmen, Ziel verteidigen, Evakuierung.</li>
+    <li><strong>Einnehmen:</strong> Radius 80 Welteinheiten, nur kampffähige Leute zählen. Fortschritt +1 % je Simulationstick (bei 60 Ticks/s also ≈ 1,7 s). Wechselt das einnehmende Team, beginnt der Fortschritt bei 0. Mehrere Teams im Radius: umkämpft.</li>
+    <li><strong>Interaktionspunkte:</strong> Tür, Computer, Haltezone, Kiste/Fundort, Händler, Erkundungspunkt. Zustände nutzbar, außer Reichweite, gesperrt, läuft, unterbrochen, fertig. Benutzen braucht einen echten Befehl und GO und dauert eine Haltezeit. Das Wrack nur zu sehen reicht nicht.</li>
+    <li><strong>Zurück zum Schiff:</strong> Alle lebenden Leute müssen höchstens 128 Welteinheiten (≈ 2 Felder) vom gelandeten Schiff entfernt sein.</li>
+  </ul>
+  <figure class="shot" data-shot="tuer_interaktion" data-motiv="Trupp an einer Tür, Interaktion „B“ verfügbar" data-weg="Polisa betreten, Trupp an eine Tür führen"></figure>
+  <h3>Evakuieren und Aufgeben</h3>
+  <p><strong>„Evakuieren · Einsatz abbrechen“</strong> (Mission Control) geht, wenn eine Landezone existiert und alle gewählten Trupps in ihrem Radius stehen. Ergebnis: Abbruch, in der Kampagne ein Rückzug (Kapitel 16). Im Mehrspieler darf nur der Host evakuieren.</p>
+  <p><strong>„Aufgeben“</strong> an einer liegenden eigenen Person: erster Klick macht den Knopf 4 s scharf, zweiter bestätigt.</p>
+  <figure class="shot" data-shot="evakuieren_knopf" data-motiv="Trupp in der Landezone am Schiff, Knopf „Evakuieren · Einsatz abbrechen“ aktiv" data-weg="Im Einsatz alle Trupps zum gelandeten Schiff führen und wählen"></figure>
+  <h3>Meldungen und Funk</h3>
+  <p>Meldungen: Info 3 s, Wichtig 6 s, Gefahr bis 30 s oder bis bestätigt; höchstens 3 gleichzeitig. Randpfeile zeigen Trupps und Ziel außerhalb des Bildes. Sprechblasen: höchstens 4 gleichzeitig, eine je Person; Funk von Truppführern und Mitgliedern lässt sich getrennt schalten.</p>
+  <figure class="shot" data-shot="meldungen_randpfeile" data-motiv="Gefahrmeldung oben, Randpfeil für einen Trupp außerhalb des Bildes, Sprechblase" data-weg="Im Einsatz Kamera vom Trupp wegdrehen, während er Kontakt hat"></figure>
+</section>
+
+<section id="verluste" data-kapitel>
+  <div class="eyebrow">16 · VERWUNDUNG UND VERLUST</div>
+  <h2>Verwundung, Tod, Rückzug, Totalverlust</h2>
+  <h3>Im Einsatz</h3>
+  <ul>
+    <li><strong>Lebenspunkte</strong> 100. Bei 0 liegt die Person am Boden.</li>
+    <li><strong>Sanitäter</strong> (Rolle Sanität + Sanitätswerkzeug) helfen automatisch: heilen 35 LP auf ein angrenzendes Feld, laufen selbst bis 3 Felder hin (55 % Tempo). Vorrang haben Liegende, dann Verwundete unter 65 % (in der Nähe) bzw. unter 45 % (weiter weg). Liegende stehen nach der Heilung wieder auf.</li>
+    <li><strong>Kampagne:</strong> 60 s lang kann ein Sanitäter eine Liegende aufrichten, danach ist sie <strong>kritisch</strong>.</li>
+    <li><strong>Verbluten</strong> wird gestaffelt gewürfelt: nach 180 s 5 %, 300 s 25 %, 360 s 50 %, 390 s 100 %.</li>
+  </ul>
+  <figure class="shot" data-shot="person_liegt_sanitaeter" data-motiv="Liegende Person (Truppkarte gedimmt, Knopf „Aufgeben“), Sanitäter läuft heran" data-weg="Einsatz mit Sanitäter im Trupp, nach Beschuss"></figure>
+  <h3>Nach dem Einsatz (Kampagne)</h3>
+  <ul>
+    <li><strong>Gerettet</strong> ist bei Sieg jeder; sonst wer an Bord ist oder höchstens 180 Welteinheiten vom Schiff liegt. Wer zurückbleibt, stirbt.</li>
+    <li><strong>Verwundungsstufen:</strong> leicht 3 min (aufgerichtet), mittel 15 min (am Boden gerettet), schwer 40 min (kritisch gerettet). Die Zeit läuft nur bei laufendem Spiel. So lange gilt an der Basis die Einsatzsperre.</li>
+    <li><strong>Geschützte Personen</strong> sterben nie, sondern überleben schwer verwundet: der Pilot eines Schiffs, Robin Seidel, Mika Brandt, der Polisa-Anwerber.</li>
+    <li><strong>Wiederkehr:</strong> Ist „Respawns je Person“ (Einstellung, Vorgabe 3) größer 0, kehrt eine Gefallene nach 60 min zurück, jeder weitere Tod +30 min. Sie wartet dann mit Grundausstattung auf Polisa auf Abholung. Bei 0 ist der Tod endgültig (Gefallenenliste). Im Einsatz selbst gibt es für eigene Leute keinen Respawn.</li>
+    <li><strong>Rückzug:</strong> Evakuieren oder Abflug, nach dem niemand Einsatzfähiges am Ort bleibt. Der Auftrag bleibt offen („Rückzug · Auftrag bleibt offen“) und öffnet sich zu Hause wieder. Kein Fehlschlag.</li>
+    <li><strong>Fehlschlag:</strong> Niederlage oder Zeitablauf, wieder annehmbar über „Erneut annehmen“.</li>
+    <li><strong>Totalverlust:</strong> Pilot fällt aus, kein Bodentrupp einsatzfähig, oder es bliebe kein Truppführer oder Pilot. Niemand stirbt; Rücksprung zum letzten Basisstand mit <strong>Notbergung</strong>: 25 % des Guthabens, mindestens 400 Cr (auch ins Minus), leichte Verwundung der Liegenden, Moral −0,08.</li>
+  </ul>
+  <div class="abw"><b>ABWEICHUNG</b>Der Vertrag zu Verlusten und Rückzug (Regel 1) schließt Respawn in der Kampagne aus. Der Code hat inzwischen die Wiederkehr über Polisa.</div>
+  <h3>Außerhalb der Kampagne</h3>
+  <p>Respawn nach Ausfall: Rover 60 s, FOB 4 min, Heimatbasis 7 min.</p>
+  <div class="abw"><b>ABWEICHUNG</b>Der Projekt-Brief nennt 30 s / 2,5 min / 4–5 min. Der Code (respawn_manager.gd) hat 60 s / 240 s / 420 s.</div>
+  <p class="src">Quellen: data/singleplayer/casualty_rules.json, data/combat/bleedout_stages.json, scripts/core/campaign_casualty_rules.gd, scripts/tests/mission_combat_loop_driver.gd (MEDIC_SUPPORT_*), respawn_manager.gd</p>
+  <figure class="shot" data-shot="debrief_verwundet_rueckzug" data-motiv="Debrief „Rückzug · Auftrag bleibt offen“ mit Personenkarte „Verwundet (mittel) · Ausfall 15:00“" data-weg="Im Einsatz nach einem Ausfall evakuieren, heimkehren"></figure>
+</section>
+
+<section id="raumkampf" data-kapitel>
+  <div class="eyebrow">17 · RAUMKAMPF</div>
+  <h2>Raumkampf</h2>
+  <p>Die erste Begegnung kommt mit Auftrag 5 bei Fernwacht: Eine feindliche Cutlass greift eine neutrale Buccaneer an. Aktionen: angreifen, retten, zurückziehen.</p>
+  <ul>
+    <li>Rumpf 100, dazu Schild (Cutlass 48, Buccaneer 24).</li>
+    <li>Waffen: Panther S3 (Schaden 4, 2,5 Schuss/s, Reichweite 10), Badger S2 (3, 2,8/s, 9). Eine Schusslinie trifft das erste Schiff auf der Linie.</li>
+    <li>Luft gegen Luft: Spieler-Genauigkeit 0,6, Gegner 0,5.</li>
+  </ul>
+  <p class="src">Quellen: scripts/tactical/space_weapon_resolver.gd, data/space/ship_components.json, campaign_space_encounter.gd</p>
+  <figure class="shot" data-shot="raumkampf_erstbegegnung" data-motiv="Orbitbegegnung: feindliche Cutlass, bedrängte Buccaneer, Aktionen Angreifen/Retten/Rückzug" data-weg="Kampagne, Auftrag 5 annehmen und nach Fernwacht fliegen"></figure>
+</section>
+
+<section id="speichern" data-kapitel>
+  <div class="eyebrow">18 · SPEICHERN</div>
+  <h2>Speichern</h2>
+  <dl class="dir">
+    <dt>Basisstand</dt><dd>Entsteht nur, wenn alle Schiffe zu Hause sind. Nach jedem abgeschlossenen Auftrag an der Basis wird einmal erzwungen gespeichert.</dd>
+    <dt>Einsatzstand</dt><dd>Für stabile Bodeneinsätze mit einem Schiff.</dd>
+    <dt>Autosave</dt><dd>Im Einsatz nach Einstellung (an, alle 5 min; wählbar 2/5/10/15/30). An der Basis alle 5 min.</dd>
+    <dt>Schnellspeichern</dt><dd><kbd>F5</kbd> oder Esc → „Kampagne speichern“.</dd>
+    <dt>Nicht möglich</dt><dd>Während der Reise, im Orbit und bei Mehrschiff-Ständen unterwegs („Während der Reise kann noch nicht gespeichert werden …“).</dd>
+  </dl>
+  <p><strong>Esc-Menü:</strong> Weiter, Einstellungen, Kartensteuerung, Speichern/Laden, Hauptmenü, Spiel beenden. Beim Verlassen mit offenen Änderungen: „Speichern und beenden“ bzw. „… zum Hauptmenü“, „Ohne Speichern …“, „Zurück zum Spielmenü“. <strong>Das Menü hält die Zeit nicht an</strong>, auch beim Ändern von Einstellungen nicht. Anhalten geht nur über die Pause (<kbd>P</kbd>).</p>
+  <p>Ist der Einsatzstand defekt, wird Fortsetzen gesperrt und „Basisstand laden“ angeboten.</p>
+  <p class="src">Quellen: scripts/meta/campaign_save_projection.gd, scripts/ui/global_escape_menu.gd, game_settings_contract.gd</p>
+  <figure class="shot" data-shot="esc_speichern_ausstieg" data-motiv="Esc-Rückfrage mit „Speichern und zum Hauptmenü“, „Ohne Speichern …“, „Zurück zum Spielmenü“" data-weg="In der Kampagne mit ungespeicherten Änderungen Esc → Hauptmenü"></figure>
+</section>
+
+<section id="mehrspieler" data-kapitel>
+  <div class="eyebrow">19 · MEHRSPIELER</div>
+  <h2>Mehrspieler</h2>
+  <p>Host/Join ohne Matchmaking. Freies Spiel → Mehrspieler.</p>
+  <ul>
+    <li><strong>Verbindung:</strong> „LAN / VPN“, „Direct IP Internet“ oder „UPnP Internet“ (öffnet den Port automatisch und schließt ihn beim Trennen). Standardport <strong>7777 UDP</strong>.</li>
+    <li><strong>Plätze:</strong> Standard 16, einstellbar 2–64. Start ab 2 Spielern, wenn alle bereit sind.</li>
+    <li><strong>Modi:</strong> Koop gegen KI · PvP (Alpha gegen Bravo, Standard) · Koop-PvP. Die Trupps einer Seite werden geteilt.</li>
+    <li><strong>Rollen:</strong> Host (alles), Commander (eigenes Team), Fireteam (zugewiesene Trupps), Zuschauer (keine Befehle).</li>
+    <li><strong>Teams:</strong> Host-Team, jeder bringt sein eigenes Team mit, oder das Szenario stellt die Leute.</li>
+    <li><strong>Karten:</strong> Fehlt einem Client eine Karte, wird erst nach Zustimmung übertragen (bis 4 MiB). Die großen Kampagnenkarten (≈ 25 MB) müssen auf allen Rechnern installiert sein.</li>
+    <li>Mehrere Orte gleichzeitig: Jeder Spieler kann eine andere Karte ansehen, ohne andere umzuschalten.</li>
+    <li><strong>Pause:</strong> Nur der Host pausiert und setzt fort. Alle sehen das Band „PAUSE · pausiert von &lt;Name&gt;“; bei den anderen ist der Knopf gesperrt („Pause nur durch Host“).</li>
+  </ul>
+  <div class="offen"><b>NOCH NICHT</b>Einzelsteuerung, Evakuierung durch Nicht-Hosts, Rückzug einzelner Teams. Offen: was bei Verbindungsverlust während der Pause passiert.</div>
+  <figure class="shot" data-shot="mp_lobby_setup" data-motiv="Lobby „Spieler / Team / Map“ mit Teammodus, Spielerplätzen und Verbindungsart" data-weg="Freies Spiel → Mehrspieler"></figure>
+  <figure class="shot" data-shot="mp_lobby_host_bereit" data-motiv="Gehostete Lobby mit Spielerliste, Zuordnung und Bereit-Knopf" data-weg="Zwei Instanzen starten: eine Host, eine Join 127.0.0.1:7777"></figure>
+  <figure class="shot" data-shot="mp_karten_zustimmung" data-motiv="Kartenzustimmung mit Hash und Größe" data-weg="Client ohne passende Karte beitreten lassen (z. B. Editor-Testkarte beim Host)"></figure>
+</section>
+
+<section id="editor" data-kapitel>
+  <div class="eyebrow">20 · KARTENEDITOR</div>
+  <h2>Karteneditor</h2>
+  <p>Hauptmenü → Editor. Oben Kopfzeile und Werkzeugleiste, links eine Leiste mit Fenstern, rechts Eigenschaften, unten die Statuszeile.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Taste</th><th>Werkzeug</th><th>Wirkung</th></tr>
+    <tr><td><kbd>1</kbd></td><td>Setzen</td><td>Bauteil auf die Karte malen</td></tr>
+    <tr><td><kbd>2</kbd></td><td>Auswählen</td><td>Felder, Objekte, Marker wählen und verschieben</td></tr>
+    <tr><td><kbd>3</kbd></td><td>Drehen</td><td>Klick 90°, Umschalt-Klick zurück</td></tr>
+    <tr><td><kbd>4</kbd></td><td>Löschen</td><td>Objekte, Marker, Wegpunkte entfernen; Boden und Höhe bleiben</td></tr>
+    <tr><td><kbd>5</kbd></td><td>Boden</td><td>Erde, Straße, Sand, Fels, Wasser</td></tr>
+    <tr><td><kbd>6</kbd></td><td>Höhe</td><td>anheben, absenken oder H=0 bis H=8 setzen</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>Fenster:</strong> Bauteile (Suche, Favoriten, Zuletzt), Karte (Name, Raster, Einsatzplätze), Marker (Doppelklick benennt um, Patrouillen mit Wegpunkten), Auftrag (Szenario, Gegner, Ziele, Interaktionen), Prüfen (Kachelwerte, Nachbarprüfung).</li>
+    <li><strong>Linien:</strong> Straße, Rohr, Mauer, Mauer mit Tor, Klippe.</li>
+    <li><strong>Gebäude:</strong> Habitat, Freihafenhalle; verschieben, ±90° drehen, Skalierung 0,25–2,5, keine Überlappung.</li>
+    <li><kbd>Strg</kbd>+<kbd>Z</kbd> / <kbd>Strg</kbd>+<kbd>Y</kbd>, 32 Schritte zurück. Speichern nach <code>maps/</code>, Szenarien nach <code>data/mission_scenarios/</code>.</li>
+    <li><strong>„Probespiel“</strong> startet die Karte direkt als Testeinsatz. Die Statuszeile zeigt, ob die Karte mehrspielertauglich ist.</li>
+  </ul>
+  <figure class="shot" data-shot="editor_bauteile_setzen" data-motiv="Editor mit Werkzeugleiste 1–6, Fenster „Bauteile“ und Eigenschaftsfeld" data-weg="Hauptmenü → Editor, Taste 1"></figure>
+  <figure class="shot" data-shot="editor_marker_auftrag" data-motiv="Fenster „Marker“ bzw. „Auftrag“ mit Interaktions-Bindung und Patrouille" data-weg="Editor → Leiste „Marker“ / „Auftrag“, Marker wählen"></figure>
+  <figure class="shot" data-shot="editor_pruefen_overlay" data-motiv="„Prüfen“ mit eingeblendeten Kachelwerten und Statuszeile „Mehrspieler-Karte“" data-weg="Editor → Leiste „Prüfen“, Kachelwerte einblenden"></figure>
+</section>
+
+<section id="einstellungen" data-kapitel>
+  <div class="eyebrow">21 · EINSTELLUNGEN</div>
+  <h2>Einstellungen</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Bereich</th><th>Option</th><th>Werte (Vorgabe fett)</th></tr>
+    <tr><td>Anzeige</td><td>Auflösung</td><td>1280×720, 1600×900, <strong>1920×1080</strong>, 2560×1440</td></tr>
+    <tr><td></td><td>Fenstermodus</td><td><strong>Fenster</strong>, Randlos, Vollbild</td></tr>
+    <tr><td></td><td>VSync</td><td><strong>an</strong></td></tr>
+    <tr><td></td><td>Gelände: Landschaft (aus = Hexfelder)</td><td><strong>aus</strong></td></tr>
+    <tr><td></td><td>Gitter immer zeigen (mit Landschaft)</td><td><strong>aus</strong></td></tr>
+    <tr><td></td><td>Bewegungen reduzieren</td><td><strong>aus</strong></td></tr>
+    <tr><td>Audio</td><td>Gesamt / Musik / Effekte</td><td>je <strong>80 %</strong></td></tr>
+    <tr><td></td><td>UI / Kampf / Bewegung / Ambiente</td><td>je <strong>100 %</strong></td></tr>
+    <tr><td>Spiel</td><td>Sichtnebel</td><td>Aus, <strong>Bekanntes Terrain</strong>, Blackout</td></tr>
+    <tr><td></td><td>Kontexthilfe</td><td>Aus, <strong>Kompakt</strong>, Erweitert (Kurzhilfe nach 0,45 s, Details nach weiteren 3,5 s)</td></tr>
+    <tr><td></td><td>Respawns je Person (Kampagne)</td><td>0–9, <strong>3</strong></td></tr>
+    <tr><td></td><td>Blut anzeigen</td><td><strong>an</strong></td></tr>
+    <tr><td></td><td>Automatisch speichern (im Einsatz)</td><td><strong>an</strong>, alle 2/<strong>5</strong>/10/15/30 min</td></tr>
+    <tr><td>Sprechblasen</td><td>Modus</td><td>Aus, Minimal, <strong>Normal</strong>, Debug</td></tr>
+    <tr><td></td><td>Funk Truppführer / Mitglieder / Meldungsfenster</td><td>aus, minimiert, an</td></tr>
+  </table></div>
+  <p>Das Hauptmenü bietet alle Bereiche plus Tastenliste. Das Esc-Menü im Spiel bietet eine kürzere Auswahl (Lautstärken, Fenstermodus, Gelände, Gitter, Blut, Bewegungen, Autosave).</p>
+  <p class="src">Quelle: scripts/ui/game_settings_contract.gd · gespeichert in user://sternenbuergerchen_settings.cfg</p>
+  <figure class="shot" data-shot="einstellungen_hauptmenue" data-motiv="Einstellungen mit Anzeige, Audio, Tastenliste und Spiel (Sichtnebel, Respawns, Autosave, Funk)" data-weg="Hauptmenü → Einstellungen"></figure>
+</section>
+
+<!-- ============================ TEIL III ============================ -->
+<div class="teilkopf" data-teil><div class="eyebrow">TEIL III</div><h2>Technik</h2><p>Wie das Spiel gebaut ist: für alle, die am Code arbeiten.</p></div>
+
+<section id="architektur" data-kapitel>
+  <div class="eyebrow">22 · ARCHITEKTUR</div>
+  <h2>Architektur</h2>
+  <p>Godot 4.6.2, Renderer Forward Plus, Fenster 1920×1080 (Stretch canvas_items/expand), Hauptszene <code>scenes/ui/main_menu.tscn</code>. Grundsatz: <strong>Simulation, Darstellung und UI sind strikt getrennt.</strong></p>
+  <div class="formel">
+  Eingabe / UI ──Command──▶ SimulationRoot (einzige Gameplay-Wahrheit)<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│ Command Queue in _physics_process()<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├──▶ EventRouter (Signale) ──▶ HUD, Visuals, Audio<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├──▶ Registries (Lookup: Units, FTL, Terrain)<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└──▶ Snapshots ──▶ Mehrspieler-Clients
+  </div>
+  <div class="table-wrap"><table>
+    <tr><th>Baustein</th><th>Datei</th><th>Aufgabe</th></tr>
+    <tr><td>SimulationRoot</td><td><code>scripts/core/simulation_root.gd</code></td><td>Einzige Stelle, die Gameplay-State ändert. Arbeitet die Command Queue ab, prüft Peer-Rechte, baut und wendet Snapshots an.</td></tr>
+    <tr><td>EventRouter</td><td><code>scripts/core/event_router.gd</code></td><td>Signal-Drehscheibe (z. B. <code>unit_down</code>, <code>threat_detected</code>, <code>suppression_changed</code>).</td></tr>
+    <tr><td>UpdateManager</td><td><code>scripts/core/update_manager.gd</code></td><td>Dirty-Queues für KI und HUD, höchstens 20 Knoten je Queue und Frame.</td></tr>
+    <tr><td>Registries</td><td><code>scripts/registries/</code>, <code>scripts/terrain/terrain_registry.gd</code></td><td>Lookup statt SceneTree-Scans; keine zweite Autorität.</td></tr>
+    <tr><td>Mission-Tactical-Pfad</td><td>MissionTacticalSandboxController → Resolver → FireteamMovementController</td><td>Sichtbarer Ausführungspfad der Trupps, endet in <code>SimulationRoot.enqueue_command()</code>.</td></tr>
+    <tr><td>RuntimeLeader / FTLTask</td><td><code>scripts/ftl/</code></td><td>Nur noch Kompatibilität, Adapter und Basistests.</td></tr>
+    <tr><td>SingleplayerSpaceTravelState</td><td><code>scripts/core/singleplayer_space_travel_state.gd</code></td><td>Reisephase und Position (surface, grounded, orbit, quantum, approach).</td></tr>
+    <tr><td>BasePersonnelRuntime</td><td><code>scripts/core/base_personnel_runtime.gd</code></td><td>Positionen, Wege, Betten der Basispersonen und Turmschützensitz je Schiff.</td></tr>
+  </table></div>
+  <h3>Regeln für Änderungen</h3>
+  <ul>
+    <li>UI, HUD, Editor und Visuals lesen State und senden Commands; sie speichern keine zweite Wahrheit.</li>
+    <li>Keine SceneTree-Vollscans und keine per-frame Komplett-Rebuilds im Hotpath; Dirty-Flags und Batches.</li>
+    <li>Damage ist datenbasiert; Zufall kommt aus dem Zufallsstrom der Simulation, damit Host und Läufe reproduzierbar sind.</li>
+  </ul>
+  <p><strong>Autoloads:</strong> GlobalEscapeMenu, SceneLoadingService und elf Netfox-Dienste (NetworkTime, NetworkRollback, NetworkEvents …). <strong>Editor-Plugins:</strong> godot_mcp, netfox, terrain_3d, asset_placer, map_builder_workbench.</p>
+  <p class="src">Quellen: docs/ARCHITECTURE.md, project.godot</p>
+</section>
+
+<section id="ordner" data-kapitel>
+  <div class="eyebrow">23 · ORDNER UND SKRIPTE</div>
+  <h2>Ordner und Skripte</h2>
+  <dl class="dir">
+    <dt>scripts/core/</dt><dd>Runtime-Kern mit Autorität: SimulationRoot, DamageModel, Respawn, EventRouter, UpdateManager, Sicht und Nebel.</dd>
+    <dt>scripts/mission/</dt><dd>Mission-Verträge, Adapter, Bridges (z. B. Flugabwehr-Anflugplan, Kartenauswahl).</dd>
+    <dt>scripts/tactical/</dt><dd>Resolver für Trupps, Gegner, Bewegung, Deckung, Kontakt, Funk, Befehle.</dd>
+    <dt>scripts/meta/</dt><dd>Basis, Kampagne, Roster, Fortschritt, Gefecht-Start.</dd>
+    <dt>scripts/ui/</dt><dd>Menüs, HUD, Einstellungen, Lobby.</dd>
+    <dt>scripts/multiplayer/</dt><dd>Sitzung, Manifest, Weltlaufzeit.</dd>
+    <dt>scripts/editor/</dt><dd>Karteneditor mit Modulen.</dd>
+    <dt>scripts/tests/</dt><dd>Verifier und Harnesses. <strong>Achtung:</strong> Einige produktive Skripte liegen historisch hier (Taktik-Sandbox-Controller, Gefechtstreiber, Kamera).</dd>
+    <dt>scripts/simulation/</dt><dd>Reserviert und inaktiv, keine neuen Skripte.</dd>
+    <dt>scenes/</dt><dd>editor, maps, meta, terrain, tests, ui.</dd>
+    <dt>data/</dt><dd>JSON-Kataloge (Kapitel 25).</dd>
+    <dt>maps/</dt><dd>Karten als JSON.</dd>
+    <dt>Assets/, art/</dt><dd>Grafik, Modelle, Quellskripte für Modelle.</dd>
+    <dt>native/navigation/</dt><dd>C++-GDExtension (Kapitel 24).</dd>
+    <dt>tools/, scripts/tools/</dt><dd>Python-/Blender-Helfer, Export- und Aufnahmeskripte.</dd>
+    <dt>docs/</dt><dd>dev (Verträge), tasks, qa, performance, reviews, reports, player_guide, handbook.</dd>
+  </dl>
+  <p class="src">Quelle: docs/dev/runtime_script_layout_contract.md</p>
+</section>
+
+<section id="nativ" data-kapitel>
+  <div class="eyebrow">24 · NATIVE NAVIGATION</div>
+  <h2>Native Navigation (C++)</h2>
+  <p>Eine GDExtension-DLL für Windows x64 (<code>native_navigation.windows.template_release.x86_64.dll</code>) mit A*, lokalen Kostenkarten, HPA-Portalsuche, inkrementeller regionaler Hexsuche, Terrain-Builder und einem Sichtkern für exakte Hex-Sichtstrahlen. Kein Kern besitzt Gameplay-State.</p>
+  <ul>
+    <li>Standard an (<code>SimulationRoot.native_navigation_enabled = true</code>). Fehlt die DLL, läuft automatisch der GDScript-Referenzpfad.</li>
+    <li>Vorwärmen nach Missions-/Basisladen und nach Checkpoint-Wiederherstellung.</li>
+    <li>Grenzen: Koordinaten ±1.000.000, Clearance-Radius 64, HPA-Cache 64 Einträge, Sicht nativ bis 65.536 Schritte. <code>square8</code> und Wandsegmente laufen immer in GDScript.</li>
+  </ul>
+  <h4>Bauen</h4>
+  <pre class="formel">./native/navigation/build.ps1</pre>
+  <p>Braucht Python, Git und die MSVC C++ Build Tools. Das Skript installiert SCons 4.11.1 in ein venv, nutzt godot-cpp <code>godot-4.5-stable</code> und baut mit <code>/fp:strict</code>.</p>
+  <p class="src">Quellen: native/navigation/README.md, docs/dev/native_navigation_runtime_contract.md, native_visibility_runtime_contract.md</p>
+</section>
+
+<section id="daten" data-kapitel>
+  <div class="eyebrow">25 · DATEN UND KARTENFORMAT</div>
+  <h2>Daten und Kartenformat</h2>
+  <h3>Wichtige Datendateien</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Datei / Ordner</th><th>Inhalt</th></tr>
+    <tr><td><code>scripts/core/weapon_data.gd</code></td><td>Waffenkatalog (Kapitel 7)</td></tr>
+    <tr><td><code>data/singleplayer/</code></td><td>Aufträge, Nebenaufträge, Daueraufträge, Orte, Sternsystem, Preise, Börse, Rohstoffe, Verlustregeln, Forschung</td></tr>
+    <tr><td><code>data/combat/</code></td><td>Kadenz, Unterdrückung, Verbluten, Munition, Flugabwehr, Absturz, Luftrollen</td></tr>
+    <tr><td><code>data/space/</code></td><td>Flugumgebungen, Schiffskomponenten</td></tr>
+    <tr><td><code>data/skirmish/prepared_starts.json</code></td><td>Gefecht-Starts</td></tr>
+    <tr><td><code>data/mission_scenarios/</code>, <code>mission_presets/</code></td><td>Szenarien</td></tr>
+    <tr><td><code>data/comms/</code>, <code>comms_lines.json</code></td><td>Funksätze, Persönlichkeiten</td></tr>
+    <tr><td><code>contextual_help_catalog.json</code></td><td>Kontexthilfe</td></tr>
+    <tr><td><code>terrain_tile_catalog.json</code>, <code>terrain_object_catalog.json</code></td><td>Kacheln und Objekte für Editor und Terrain</td></tr>
+    <tr><td><code>portrait_identity_catalog.json</code>, <code>team_name_generator_catalog.json</code></td><td>Portraits, Teamnamen</td></tr>
+    <tr><td><code>performance_budget_contract.json</code></td><td>Performance-Budgets</td></tr>
+    <tr><td><code>export_runtime_package_contract.json</code></td><td>Was in den Export kommt</td></tr>
+  </table></div>
+  <h3>Kartenformat</h3>
+  <p>Karten sind JSON mit u. a. <code>grid_topology</code>, <code>grid_size</code>, <code>tiles</code>, <code>markers</code>, <code>patrol_paths</code>, <code>enemy_team_configs</code>, <code>mission_slot_count</code>, <code>terrain_height_rules</code>, optional <code>place_presentation</code> (Gebäude). Alle 22 Dateien in <code>maps/</code> nutzen <code>hex_axial_v1</code>.</p>
+  <div class="formel">hex_axial_v1: Koordinaten (q, r) · x = q + 0,5·r · z = √3/2·r<br>Nachbarn: (1,0) (1,−1) (0,−1) (−1,0) (−1,1) (0,1)<br>Distanz = max(|dq|, |dr|, |dq+dr|) · Schritt ≈ 71,55 Welteinheiten</div>
+  <p>Fehlt <code>grid_topology</code>, gilt die Karte als <code>square8</code> (Altformat). Eine unbekannte Topologie ist ein Ladefehler.</p>
+  <div class="table-wrap"><table><caption>Für Spieler auswählbare Karten</caption>
+    <tr><th>Datei</th><th class="num">Felder</th><th class="num">Größe</th></tr>
+    <tr><td>Ground_Mission01_32x32.json (GM01; Name irreführend)</td><td class="num">96×98</td><td class="num">2,4 MB</td></tr>
+    <tr><td>Ground_Mission02_128x128.json</td><td class="num">128×128</td><td class="num">3,1 MB</td></tr>
+    <tr><td>satellite_crash_site.json</td><td class="num">512×256</td><td class="num">≈ 25 MB</td></tr>
+    <tr><td>trade_outpost.json</td><td class="num">512×256</td><td class="num">≈ 25 MB</td></tr>
+    <tr><td>windbruch_outpost.json</td><td class="num">512×256</td><td class="num">≈ 25 MB</td></tr>
+    <tr><td>polisa_station.json</td><td class="num">512×256</td><td class="num">≈ 25 MB</td></tr>
+  </table></div>
+  <p>Alle übrigen Karten stehen unter <code>TEST_ONLY</code> in <code>scripts/mission/productive_ground_maps.gd</code>.</p>
+</section>
+
+<section id="netz" data-kapitel>
+  <div class="eyebrow">26 · NETZWERK INTERN</div>
+  <h2>Netzwerk intern</h2>
+  <ul>
+    <li><strong>Transport:</strong> ENet über UDP, Port 7777. Startparameter für Releases: <code>--release-multiplayer-host</code>, <code>--release-multiplayer-join</code>, <code>--release-multiplayer-address=</code>, <code>--release-multiplayer-port=</code>, <code>--release-multiplayer-auto-start</code>.</li>
+    <li><strong>Server-Autorität:</strong> Clients senden nur Befehle (<code>unit_command</code>, <code>commander_command</code>, <code>area_order</code>, <code>ad_hoc_order</code>, <code>dropship_command</code>). Health, Position oder Missionsstand vom Client werden abgelehnt.</li>
+    <li><strong>Snapshots</strong> (Schema v1): unreliable in komprimierten Stücken zu höchstens 1000 Byte; höchstens 256 Stücke und 8 MiB je Snapshot, 32 offene Ticks, Verfall nach 1,5 s. Vitalwerte und Missionsergebnis laufen reliable. Je Schiff werden auch Anflugstil, Anflugweg und Ankunftsart repliziert.</li>
+    <li><strong>Kartenmanifest:</strong> map_id, Name, Formatversion 1, SHA-256. Übertragung bis 4 MiB; Identitätsprüfung installierter Karten bis 64 MiB. Zustände: bekannt, fehlt, Hash falsch, Manifest ungültig, zu groß für Übertragung. Download nur nach Zustimmung nach <code>user://downloaded_maps/</code>.</li>
+    <li><strong>MultiplayerWorldRuntime:</strong> verwaltet mehrere Ortsinstanzen, jede mit eigenem SimulationRoot. Nur der Host öffnet Orte; Ortswechsel ist lokal. READY gilt je Ort.</li>
+  </ul>
+  <p class="src">Quellen: docs/dev/multiplayer_authority_command_contract.md, multiplayer_snapshot_replication_contract.md, multiplayer_world_runtime_contract.md, scripts/multiplayer/multiplayer_map_manifest.gd</p>
+</section>
+
+<section id="bauen" data-kapitel>
+  <div class="eyebrow">27 · STARTEN, EXPORTIEREN, TESTEN</div>
+  <h2>Starten, Exportieren, Testen</h2>
+  <h4>Starten (Godot 4.6.2)</h4>
+  <pre class="formel">godot.exe --path C:\dev\SternenBuergerchen</pre>
+  <h4>Windows-Export</h4>
+  <pre class="formel">powershell -ExecutionPolicy Bypass -File scripts/tools/export_runtime_release.ps1
+powershell -File scripts/tools/release_runtime_start_check.ps1
+powershell -File scripts/tools/start_release_runtime_checked.ps1 -Launch</pre>
+  <p>Preset „Windows Desktop“, x86_64, PCK nicht eingebettet. Der Export verweigert sich bei nicht committeten getrackten Änderungen und schreibt <code>release_build_provenance.json</code> (Commit, Branch, PCK-SHA-256). EXE, PCK und DLLs müssen zusammenbleiben.</p>
+  <h4>Tests</h4>
+  <pre class="formel">godot_console.exe --headless --path . --script scripts/tests/&lt;name&gt;_verifier.gd
+powershell -ExecutionPolicy Bypass -File scripts/tests/run_task_170_warning_gate.ps1
+python scripts/tests/run_native_navigation_prototype.py
+python scripts/tests/run_hex_enet_regression.py</pre>
+  <p>Verifier sind SceneTree-Skripte und melden „bestanden/fehlgeschlagen“ als N/0.</p>
+  <p class="src">Quellen: docs/tasks/WINDOWS_RELEASE_AND_PUBLIC_GUIDE_2026_11_14.md, data/export_runtime_package_contract.json</p>
+</section>
+
+<section id="performance" data-kapitel>
+  <div class="eyebrow">28 · PERFORMANCE-BUDGETS</div>
+  <h2>Performance-Budgets</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Bereich</th><th>Budget</th></tr>
+    <tr><td>Taktikkarte, Frame-Script</td><td>p95 ≤ 8 ms, p99 ≤ 16,7 ms, Maximum ≤ 33,3 ms</td></tr>
+    <tr><td>Simulations- und Kampf-Tick</td><td>p99 ≤ 8 ms</td></tr>
+    <tr><td>Befehl bis sichtbares Feedback</td><td>p95 ≤ 100 ms</td></tr>
+    <tr><td>Alter der Sicht-Revision</td><td>≤ 350 ms</td></tr>
+    <tr><td>Karte rendern</td><td>&lt; 8 s, 0 fehlende Assets, 0 Textur-Fallbacks</td></tr>
+    <tr><td>UI</td><td>≤ 20.000 Knoten, ≤ 4 Sprechblasen</td></tr>
+    <tr><td>Assets</td><td>VRAM ≤ 1 GiB, einzelne GLB ≤ 20 MiB</td></tr>
+    <tr><td>Audio</td><td>≤ 28 Player, ≤ 12 aktive Stimmen</td></tr>
+    <tr><td>Snapshots</td><td>große JSON p99 ≤ 256 KiB</td></tr>
+    <tr><td>Kartengröße</td><td>freigegeben bis 128×128, 256×256 zurückgehalten</td></tr>
+  </table></div>
+  <p>Gesperrte Log-Muster (Lecks): „ObjectDB instances leaked“, „RID allocations … leaked“, „Resources still in use at exit“, „Leaked instance“.</p>
+  <p class="src">Quellen: data/performance_budget_contract.json, docs/dev/performance_warning_gate.md</p>
+</section>
+
+<section id="baustellen" data-kapitel>
+  <div class="eyebrow">29 · OFFENE BAUSTELLEN</div>
+  <h2>Offene Baustellen (Stand 30.11.2026)</h2>
+  <ul>
+    <li><strong>Ankunftsbild:</strong> Beim Ankommen hängt das Bild noch ≈ 6,9 s (vorher 8,8 s). Folge-Task <code>ANKUNFT_MISSIONSAUFBAU_HAENGER_2026_11_30.md</code>.</li>
+    <li><strong>Nativer Snapshot:</strong> Eine Deckungs- oder Sichtänderung baut ihn ≈ 1,2 s neu. Folge-Task <code>NATIVE_SNAPSHOT_TEILAKTUALISIERUNG_2026_11_30.md</code>.</li>
+    <li><strong>Missionscontroller aufteilen:</strong> Transportfelder herauslösen. Strukturtask <code>MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md</code>.</li>
+    <li>Host-Tick bei 2 Orten und 2 Teams über Budget (p95).</li>
+    <li>Autosave verursacht einen Einzelframe von ≈ 0,4 s.</li>
+    <li>Wiederanflug nach Benutzerabbruch wird abgelehnt (<code>request_id_conflict</code>).</li>
+    <li>Rumpfintegrität nach dem Einsatz: Speicherung offen.</li>
+    <li><strong>Manuelle Pause:</strong> eingebaut (01.12.2026). Besitzer ist der Autoload <code>WorldPause</code> (<code>scripts/core/world_pause_runtime.gd</code>), Vertrag <code>docs/dev/world_pause_contract.md</code>. Er allein schaltet <code>get_tree().paused</code>; Pleite-Bildschirm und Ladeübergang laufen als Systemhalte darüber. Spielfristen auf der Wanduhr nehmen <code>WorldPause.world_now_msec()</code>. Offen: Verhalten bei Verbindungsverlust während der Pause.</li>
+  </ul>
+  <h3>Abweichungen zwischen Doku und Code</h3>
+  <p>Wo dieses Handbuch von älteren Dokumenten abweicht, gilt der Code:</p>
+  <ul>
+    <li>Respawn-Zeiten: Code 60 / 240 / 420 s, Projekt-Brief 30 s / 2,5 / 4–5 min.</li>
+    <li>Kampagnen-Respawn existiert (über Polisa), der Verlustvertrag schließt ihn aus.</li>
+    <li>Anflugstil: vorsichtig × 0,75, aggressiv × 1,5 (alte Notiz: vorsichtig × 1,5).</li>
+    <li>Mittlere Maustaste verschiebt, die Beschriftung sagt „drehen“.</li>
+    <li>6 Hauptaufträge (ältere Texte sprechen von 5).</li>
+    <li>Der öffentliche Leitfaden (<code>docs/player_guide/</code>, 24.11.) nennt teils alte Menünamen („Einzelspieler“).</li>
+  </ul>
+</section>
+
+<!-- ============================ ANHANG ============================ -->
+<section id="glossar" data-kapitel>
+  <div class="eyebrow">ANHANG A</div>
+  <h2>Glossar</h2>
+  <dl class="dir">
+    <dt>Commander</dt><dd>Du, auf oberster Befehlsebene.</dd>
+    <dt>FTL</dt><dd>Fire Team Leader, Truppführer. Direkt unter dem Commander.</dd>
+    <dt>Fireteam / Trupp</dt><dd>Kleine Einheit, die Befehle gemeinsam ausführt.</dd>
+    <dt>Am Boden</dt><dd>Ausgefallen, die ersten 60 s; ein Sanitäter kann aufrichten.</dd>
+    <dt>Kritisch</dt><dd>Nach Ablauf der 60 s; nicht mehr aufzurichten.</dd>
+    <dt>Einsatzsperre</dt><dd>Verwundete können an der Heimatbasis nicht einsteigen.</dd>
+    <dt>Rückzug</dt><dd>Abbruch ohne Fehlschlag; der Auftrag bleibt offen.</dd>
+    <dt>Totalverlust</dt><dd>Einsatz verloren, Rücksprung zum Basisstand mit Notbergung.</dd>
+    <dt>Notbergung</dt><dd>Kosten des Rücksprungs: 25 % Guthaben (mind. 400 Cr), leichte Verwundungen, Moral.</dd>
+    <dt>LZ</dt><dd>Landezone.</dd>
+    <dt>LOS</dt><dd>Line of Sight, Sichtlinie.</dd>
+    <dt>FOW</dt><dd>Fog of War, Nebel des Krieges.</dd>
+    <dt>FOB</dt><dd>Forward Operating Base; im Einzelspieler gesperrt.</dd>
+    <dt>Tick</dt><dd>Ein Simulationsschritt (60 je Sekunde); das Gefecht entscheidet jeden 3. Tick.</dd>
+    <dt>Welteinheit</dt><dd>Längenmaß der Simulation; ein Hexschritt ≈ 72.</dd>
+    <dt>SimulationRoot</dt><dd>Einzige Stelle, die Gameplay-Zustand ändert.</dd>
+  </dl>
+</section>
+
+<section id="bildliste" data-kapitel>
+  <div class="eyebrow">ANHANG B</div>
+  <h2>Bildliste</h2>
+  <p>Alle Bildstellen dieses Handbuchs. Ein Bild erscheint automatisch, sobald unter <code>docs/handbook/shots/</code> eine PNG mit der ID als Namen liegt (z. B. <code>shots/flugdeck_plaetze.png</code>, am besten 1920×1080). Die gleiche Liste steht in <code>docs/handbook/SCREENSHOTS.md</code>.</p>
+  <p id="bildzaehler" class="muted"></p>
+  <div class="table-wrap"><table id="bildtabelle"><tr><th>ID</th><th>Kapitel</th><th>Motiv</th><th>Weg im Spiel</th><th>Status</th></tr></table></div>
+</section>
+
+<section id="ueber" data-kapitel>
+  <div class="eyebrow">ANHANG C</div>
+  <h2>Über dieses Handbuch</h2>
+  <p>Stand: Code <code>main 3513a922b</code> vom 30.11.2026. Die Werte wurden aus Code und Daten gelesen; bei Widerspruch zu Verträgen gilt der Code. Die Werte sind Balancewerte und ändern sich; die Quellangaben unter jedem Kapitel zeigen, wo nachzusehen ist.</p>
+  <p>Ältere Handbücher: <code>docs/User-Handbuch.md</code> (Mai), <code>docs/handbook/spiel_handbuch.html</code> (Juli), <code>docs/player_guide/index.html</code> (öffentlicher Leitfaden, 24.11.). Task: <code>docs/tasks/HANDBUCH_NEU_2026_12_01.md</code>.</p>
+</section>
+
+<footer>Sternenbürgerchen · Handbuch · Codestand 3513a922b</footer>
+</main>
+</div>
+
+<dialog id="gross"><button type="button" id="gross-zu">Schließen</button><img alt=""><p id="gross-text"></p></dialog>
+
+<script>
+(function(){
+  "use strict";
+  // Bildstellen aufbauen: Bild laden, sonst Platzhalter
+  var figs = Array.prototype.slice.call(document.querySelectorAll("figure.shot"));
+  var tabelle = document.getElementById("bildtabelle");
+  var geladen = 0;
+  function kapitelVon(el){
+    var s = el.closest("section");
+    if(!s) return "";
+    var h = s.querySelector("h2,h1");
+    var eb = s.querySelector(".eyebrow");
+    return (eb ? eb.textContent.split("·")[0].trim() + " " : "") + (h ? h.textContent.replace(/\s+/g," ").trim() : "");
+  }
+  function zaehler(){
+    var z = document.getElementById("bildzaehler");
+    if(z) z.textContent = geladen + " von " + figs.length + " Bildern vorhanden.";
+  }
+  figs.forEach(function(f){
+    var id = f.getAttribute("data-shot"), motiv = f.getAttribute("data-motiv")||"", weg = f.getAttribute("data-weg")||"";
+    var datei = "shots/" + id + ".png";
+    var knopf = document.createElement("button");
+    knopf.type = "button"; knopf.className = "rahmen"; knopf.setAttribute("aria-label", "Bild vergrößern: " + motiv);
+    var img = document.createElement("img");
+    img.alt = motiv; img.width = 1920; img.height = 1080;
+    knopf.appendChild(img);
+    var cap = document.createElement("figcaption");
+    cap.textContent = motiv;
+    var idspan = document.createElement("span"); idspan.className = "id"; idspan.textContent = "[" + id + "]";
+    cap.appendChild(idspan);
+    f.appendChild(knopf); f.appendChild(cap);
+
+    var zeile = tabelle.insertRow(-1);
+    [id, kapitelVon(f), motiv, weg].forEach(function(t, i){
+      var c = zeile.insertCell(-1);
+      if(i === 0){ var a = document.createElement("a"); a.href = "#shot-" + id; a.textContent = id; c.appendChild(a); }
+      else c.textContent = t;
+    });
+    var statusZelle = zeile.insertCell(-1);
+    statusZelle.textContent = "fehlt"; statusZelle.className = "status-fehlt";
+    f.id = "shot-" + id;
+
+    img.addEventListener("load", function(){
+      geladen++; statusZelle.textContent = "vorhanden"; statusZelle.className = "status-ok"; zaehler();
+      knopf.addEventListener("click", function(){ zeige(datei, motiv); });
+    });
+    img.addEventListener("error", function(){
+      var ph = document.createElement("div");
+      ph.className = "platzhalter"; ph.setAttribute("role", "img"); ph.setAttribute("aria-label", "Bild folgt: " + motiv);
+      var t1 = document.createElement("div"); t1.className = "ph-titel"; t1.textContent = "BILD FOLGT";
+      var t2 = document.createElement("div"); t2.className = "ph-motiv"; t2.textContent = motiv;
+      var t3 = document.createElement("div"); t3.className = "ph-weg"; t3.textContent = "Weg: " + weg;
+      var t4 = document.createElement("div"); t4.className = "ph-datei"; t4.textContent = "docs/handbook/" + datei;
+      ph.appendChild(t1); ph.appendChild(t2); ph.appendChild(t3); ph.appendChild(t4);
+      f.replaceChild(ph, knopf);
+    });
+    img.src = datei;
+  });
+  zaehler();
+
+  // Großansicht
+  var dlg = document.getElementById("gross");
+  function zeige(src, text){
+    if(!dlg.showModal) return;
+    dlg.querySelector("img").src = src; dlg.querySelector("img").alt = text;
+    document.getElementById("gross-text").textContent = text;
+    dlg.showModal();
+  }
+  document.getElementById("gross-zu").addEventListener("click", function(){ dlg.close(); });
+  dlg.addEventListener("click", function(e){ if(e.target === dlg) dlg.close(); });
+
+  // Suche über Kapitel
+  var kapitel = Array.prototype.slice.call(document.querySelectorAll("section[data-kapitel]"));
+  var teile = Array.prototype.slice.call(document.querySelectorAll("[data-teil]"));
+  var links = Array.prototype.slice.call(document.querySelectorAll("#navlinks a"));
+  var treffer = document.getElementById("suchtreffer");
+  document.getElementById("suche").addEventListener("input", function(e){
+    var q = e.target.value.trim().toLowerCase();
+    var n = 0;
+    kapitel.forEach(function(s){
+      var passt = !q || s.textContent.toLowerCase().indexOf(q) !== -1;
+      s.hidden = !passt; if(passt && q) n++;
+      links.forEach(function(a){ if(a.getAttribute("href") === "#" + s.id) a.hidden = !passt; });
+    });
+    teile.forEach(function(t){ t.hidden = !!q; });
+    treffer.hidden = !q;
+    treffer.textContent = q ? (n ? n + " Kapitel enthalten „" + e.target.value.trim() + "“." : "Nichts gefunden zu „" + e.target.value.trim() + "“.") : "";
+  });
+
+  // Aktives Kapitel in der Navigation markieren
+  if("IntersectionObserver" in window){
+    var obs = new IntersectionObserver(function(eintraege){
+      eintraege.forEach(function(en){
+        if(en.isIntersecting){
+          links.forEach(function(a){ a.classList.toggle("aktiv", a.getAttribute("href") === "#" + en.target.id); });
+        }
+      });
+    }, {rootMargin: "0px 0px -70% 0px"});
+    kapitel.forEach(function(s){ obs.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

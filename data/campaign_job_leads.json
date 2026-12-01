@@ -1,0 +1,11 @@
+{
+  "_info": "Block C1 (30.11.2026): kurzer Auftragssatz mit Ortsnamen (Anzeigenamen wie campaign_display_catalog.gd) fuer das Smart Mobile; intro=true setzt den Einfuehrungssatz ueber die Ziele. Nur Anzeige, nicht eingefroren.",
+  "intro_sentence": "Dies ist eine Einführungsmission – ich zeige dir jeden Schritt.",
+  "jobs": {
+    "satellite_recovery": {"lead": "Fliege zur Satelliten-Absturzstelle Aschental auf dem Mond Neralis und berge die Satellitendaten.", "intro": true},
+    "outpost_recovery": {"lead": "Fliege zum Außenposten Kestrel auf dem Mond Vesper, besiege den Gegner und berge die C-Benit-Kiste.", "intro": true},
+    "benit_delivery": {"lead": "Bring die C-Benit-Kiste nach Aschental (Mond Neralis) und gib sie beim Händler ab.", "intro": true},
+    "outpost_chip_recovery": {"lead": "Fliege zum gesicherten Außenposten Windbruch auf dem Planeten Mare Nostrum und berge den Chip.", "intro": false},
+    "buccaneer_rescue": {"lead": "Fliege zum Notruf Fernwacht im Orbit des Planeten Mare Nostrum und rette die Buccaneer.", "intro": false}
+  }
+}

@@ -173,12 +173,13 @@ func _fly_home_and_report() -> void:
 		_check(not chip_note.contains("annehmen"), "Das Datenterminal verlangt bei einem schon angenommenen Auftrag kein erneutes Annehmen (Text: '%s')" % chip_note)
 		return
 	_check(int(job.get("retreat_count", 0)) == 0, "Der Abflug mit allen an Bord zaehlt nicht als Rueckzug (retreat_count=%d)" % int(job.get("retreat_count", 0)))
-	_check(not Array(services.get("upload_job_ids", [])).is_empty(), "Nach der Heimkehr ist das Datapad hochladbar (Knopf Hochladen ist anklickbar)")
-	_check(has_data_shown, "Das Datenterminal zeigt vorhandene Missionsdaten an (Auftrag wartet auf Hochladen)")
+	# Polisa-Verwaltung (01.12.2026): Das Hochladen gehoert nach Polisa; die Heimatbasis nimmt die Missionsdaten nicht mehr an.
+	# Der Hochlade-Abschluss in Polisa steht in polisa_verwaltung_verifier.
+	_check(has_data_shown, "Die Missionsdaten warten auf das Hochladen (Auftrag: pending_upload)")
 	var up: Dictionary = _screen.call("request_operation", "campaign_upload", {"job_id": "satellite_recovery"})
 	print("PROBE_UPLOAD ", var_to_str(up).replace("\n", " "))
-	_check(bool(up.get("ok", false)), "Hochladen nimmt das Datapad an (Antwort: %s)" % String(up.get("reason", up.get("message", "ok"))))
-	_check(String(Dictionary(Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {})).get("status", "")) == "completed", "Der erste Auftrag ist nach dem Hochladen abgeschlossen")
+	_check(not bool(up.get("ok", false)) and String(up.get("reason", "")) == "upload_requires_station", "Heimatbasis weist das Hochladen ab, es gehoert nach Polisa (Antwort: %s)" % String(up.get("reason", up.get("message", "ok"))))
+	_check(String(Dictionary(Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {})).get("status", "")) == "pending_upload", "Der erste Auftrag wartet in Polisa auf das Hochladen")
 
 func _finish() -> void:
 	print("FIRST_SORTIE_VARIANT ", _variant)
@@ -284,7 +285,7 @@ func _run() -> void:
 		if not _departed():
 			if _variant == "C":
 				var pre_button: Button = _return_button(mission)
-				_check(pre_button != null and pre_button.text == "Abheben", "Vor dem Druck steht am echten Kartenknopf 'Abheben' (Text: %s)" % ("kein Knopf" if pre_button == null else pre_button.text))
+				_check(pre_button != null and pre_button.text == "Rückzug", "Vor dem Druck steht am echten Kartenknopf 'Rückzug' (Text: %s)" % ("kein Knopf" if pre_button == null else pre_button.text))
 			# Der Spieler drueckt den ECHTEN Knopf der Schiffskarte (pressed), nicht die Methode des Controllers.
 			_check(_press_return_button(mission), "Der echte Knopf der Schiffskarte ist da und wird gedrueckt")
 			for i in 3: await physics_frame
@@ -306,7 +307,7 @@ func _run() -> void:
 			var lifted_early: bool = await _watch(5.0, "nach_erstem_Klick", func(): return _departed())
 			_check(not lifted_early, "Der erste Klick hebt nicht ab")
 			var expired_button: Button = _return_button(mission)
-			_check(expired_button != null and expired_button.text == "Abheben", "W1: nach Ablauf der Frist traegt der Kartenknopf wieder 'Abheben' (Text: %s)" % ("kein Knopf" if expired_button == null else expired_button.text))
+			_check(expired_button != null and expired_button.text == "Rückzug", "W1: nach Ablauf der Frist traegt der Kartenknopf wieder 'Rückzug' (Text: %s)" % ("kein Knopf" if expired_button == null else expired_button.text))
 			# W2: der Versorgungs-Knopf "Zur Heimatbasis" sendet return_homebase mit ask_retreat (wie die Bedienung): mit offenen Schritten
 			# fragt auch er nur nach, dieselbe Rueckfrage mit Text und Beschriftung; der Befehl ohne das Flag bleibt unveraendert (andere Pruefer).
 			var asked: Dictionary = Dictionary(_runtime.call("request_operation", "return_homebase", {"craft_id": _craft_id, "ask_retreat": true}))

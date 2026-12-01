@@ -128,6 +128,36 @@ func _o6_shots() -> void:
 	await _shoot_named("o6_laufend")
 	await _nav("base")
 
+## SB_UI_PHASE=d3 (Paket D3): Erfolgsfenster nach Abschluss von Mission 1. Testaufbau ueber den Regelweg: Auftrag annehmen, Abflug binden und
+## aktivieren, geborgenen Chip ins Basislager legen, Datenterminal oeffnen, Hochladen druecken. Dateien d3_terminal / d3_erfolg / d3_nach_weiter_<breite>.png.
+func _d3_shots() -> void:
+	var contract: GDScript = load("res://scripts/mission/singleplayer_campaign_command_contract.gd")
+	var campaign: RefCounted = _runtime.get("_campaign")
+	var presenter: Control = _screen.get("_operations_presenter")
+	_check(bool(_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"}).get("ok", false)), "D3: Mission 1 angenommen")
+	var departure := {"craft_id": _craft_id, "origin_location_id": "homebase", "destination_location_id": "satellite_crash", "landing_pad_id": "homebase_pad_01", "job_id": "satellite_recovery"}
+	campaign.apply_command(contract.build_command("bind_departure", departure, "d3:bind"), {"departure_authorized": true})
+	campaign.apply_command(contract.build_command("activate_job", {"job_id": "satellite_recovery", "craft_id": _craft_id}, "d3:activate"), {"departure_authorized": true})
+	var grant: Dictionary = _runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": "base:homebase", "item_id": "satellite_chip", "amount": 1}, "d3:chip", {"campaign_authorized": true})
+	_check(bool(grant.get("ok", false)), "D3: Chip im Basislager")
+	await _nav("base")
+	presenter.call("_open_base_management", "data")
+	for i in 20: await process_frame
+	await create_timer(0.6, true, false, true).timeout
+	await _shoot_named("d3_terminal")
+	var services: Node = presenter.get("_services_view")
+	var upload: Button = services.get("_campaign_buttons").campaign_upload.button
+	_check(upload.is_visible_in_tree() and not upload.disabled, "D3: Hochladen bereit")
+	upload.pressed.emit()
+	for i in 20: await process_frame
+	var window: CanvasLayer = _runtime.call("get_job_success_window")
+	_check(window != null and bool(window.call("is_open")), "D3: Erfolgsfenster offen")
+	print("D3_WINDOW ", var_to_str(window.call("get_snapshot") if window != null else {}).replace("\n", " "))
+	await _shoot_named("d3_erfolg")
+	if window != null: window.call("close")
+	for i in 12: await process_frame
+	await _shoot_named("d3_nach_weiter")
+
 ## SB_UI_PHASE=o11 (Paket O11): Kopfzeile, Kasse (Klick auf die Credits), Terminleiste (Klick auf die Uhr), Einsatzbericht (fertig aufgebaut).
 ## Dateien o11_kopfzeile / o11_kasse / o11_termine / o11_bericht_<breite>.png. Vorher-Stand: Kasse und Termine gibt es noch nicht (UI_MISSING).
 func _o11_shots() -> void:
@@ -518,6 +548,205 @@ func _o10_shots() -> void:
 	else:
 		_missing_shot("o10 verwundet", "keine Einheit oder kein Treiber")
 
+# ------------------------------------------------------------------ SB_UI_PHASE=b1d4 (B1 Zoom/Kamera, D4 Sprechblasen, Einsatz)
+## Abgegrenzter Block, nur fuer diese Phase. Dateien b1d4_<zustand>_<breite>.png: start (Einpass-Blick des Einsatzstarts), zoom_max (weitester
+## Zoom, Karte vollstaendig geladen), blase_truppkarte (Bestaetigung rechts neben der Truppkarte), schiff_anflug / schiff_rueckkehr
+## (Schiffsmeldungen neben der Schiffskarte). Testaufbau nur hier: die Meldungen werden ueber die Beobachtungsfunktion des Controllers
+## vorgegeben, die Kartenbeobachtung ruht dabei.
+func _b1d4_wait_terrain(view: Node, max_seconds: float) -> float:
+	var started := Time.get_ticks_msec()
+	while float(Time.get_ticks_msec() - started) / 1000.0 < max_seconds:
+		await process_frame
+		if Array(view.get("_regional_pending_chunks")).is_empty() and not bool(view.get("_visual_streaming_refresh_queued")):
+			break
+	for i in 20: await process_frame
+	return float(Time.get_ticks_msec() - started) / 1000.0
+
+func _b1d4_shots() -> void:
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	var view: Node = mission.get_node("Primary3DView")
+	await create_timer(1.0, true, false, true).timeout
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	for i in 20: await process_frame
+	# 1) Einsatzstart: der Einpass-Blick (die Pruefvorlage hat den Blick schon auf die Landezone gesetzt; hier wie beim Start neu eingepasst)
+	root.size = SIZES[0]
+	var fit: Dictionary = view.call("_apply_start_fit")
+	var waited: float = await _b1d4_wait_terrain(view, 60.0)
+	print("UI_B1D4_START fit=", fit, " size=", view.call("get_camera_size"), " geladen_nach_s=", waited, " chunks=", Dictionary(view.get("_visual_streaming_active_chunks")).size())
+	await _shoot_named("b1d4_start")
+	# 2) weitester Zoom
+	var center := Vector2(root.size) * 0.5
+	for i in 40:
+		view.call("zoom_camera_wheel_at_screen_position", -1.0, center)
+		await process_frame
+	waited = await _b1d4_wait_terrain(view, 120.0)
+	print("UI_B1D4_ZOOM size=", view.call("get_camera_size"), " limit=", view.call("get_camera_zoom_limit"), " geladen_nach_s=", waited, " chunks=", Dictionary(view.get("_visual_streaming_active_chunks")).size(), " ausstehend=", Array(view.get("_regional_pending_chunks")).size())
+	await _shoot_named("b1d4_zoom_max")
+	# zurueck zum Einsatzbild
+	view.call("_apply_start_fit")
+	await _b1d4_wait_terrain(view, 60.0)
+	# 3) Bestaetigung an der Truppkarte
+	await _shoot_named("b1d4_blase_truppkarte", func(): _b1d4_trupp_say(controller))
+	# 4) Schiffsmeldungen
+	controller.set("_ship_speech_next_poll_msec", Time.get_ticks_msec() + 600000)
+	await _shoot_named("b1d4_schiff_anflug", func(): _b1d4_ship_say(controller, {"state": "inbound", "progress": 5.0, "airborne": false, "returning": ""}, {"state": "waiting", "progress": 0.0, "airborne": false, "returning": ""}))
+	await _shoot_named("b1d4_schiff_rueckkehr", func(): _b1d4_ship_say(controller, {"state": "complete", "progress": 100.0, "airborne": true, "returning": "player"}, {"state": "complete", "progress": 100.0, "airborne": true, "returning": ""}))
+
+func _b1d4_trupp_say(controller: Node) -> void:
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	var recorded: Variant = controller.call("_record_fireteamleader_feedback_for_fireteam", _team_id, "move", "accepted", "accepted")
+	controller.call("_refresh_order_visuals")
+	print("UI_B1D4_TRUPPBLASE ", var_to_str(recorded).replace("\n", " ").substr(0, 160), " sichtbar=", Array(controller.call("get_fireteamleader_feedback_bubble_snapshot")).size())
+	var host := controller.get_node_or_null("../TacticalUI/FireteamMiniPanel/MiniMargin/MiniVBox/MiniCardsScroll/MiniCardsVBox") as Control
+	var panel := controller.get_node_or_null("../TacticalUI/FireteamMiniPanel") as Control
+	var rects: Array = []
+	if host != null:
+		for card in host.get_children():
+			if card is Control: rects.append([String((card as Control).get_meta("fireteam_id", "")), (card as Control).get_global_rect(), (card as Control).is_visible_in_tree()])
+	print("UI_B1D4_TRUPPKARTE anker=", controller.call("_resolve_fireteam_mini_card_bubble_anchor_position", _team_id), " panel=", panel.get_global_rect() if panel != null else "-", " karten=", rects)
+	for bubble in Array(controller.call("get_fireteamleader_feedback_bubble_snapshot")):
+		print("UI_B1D4_TRUPPBLASE_LAGE hud_anker=", Dictionary(bubble).get("hud_anchor_position", "-"), " avoid=", Dictionary(bubble).get("hud_avoid_rects", []))
+
+func _b1d4_ship_say(controller: Node, now: Dictionary, before: Dictionary) -> void:
+	controller.call("_observe_ship_speech", _craft_id, before)
+	controller.call("_observe_ship_speech", _craft_id, now)
+	controller.call("_layout_card_speech")
+	var bubble: Variant = Dictionary(controller.get("_card_speech_bubbles")).get(_craft_id)
+	print("UI_B1D4_SCHIFFSBLASE ", "keine" if bubble == null or not is_instance_valid(bubble) else str((bubble as Control).get_meta("speech_text", "")) + " " + str((bubble as Control).get_global_rect()))
+
+# ------------------------------------------------------------------ SB_UI_PHASE=h (Block H Teil 1: Schiff im Flug, Schiffswahl, Rueckzug)
+## In dieser Phase bleibt der Pilot an Bord (sonst koennte das Schiff nicht starten): "abgesetzt" gilt, wenn der Trupp draussen steht.
+func _all_crew_deployed(controller: Node) -> bool:
+	if OS.get_environment("SB_UI_PHASE") not in ["h", "h2"]:
+		return super._all_crew_deployed(controller)
+	var deployed: Dictionary = Dictionary(controller.get("_deployed_unit_ids"))
+	var others := 0
+	for id: String in _crew_ids:
+		if id == _pilot_id: continue
+		if not deployed.has(id): return false
+		others += 1
+	var done: bool = others > 0 and bool(controller.call("_fireteam_deploy_effects_are_applied", _team_id)) and not Dictionary(controller.get("_runtime_activation_pending_fireteam_ids")).has(_team_id) and not Dictionary(controller.get("_post_drop_security_pending_fireteam_ids")).has(_team_id)
+	if done: _insertion_guard_checked = true
+	return done
+
+## Abgegrenzter Block, nur fuer diese Phase. Dateien h_<zustand>_<breite>.png: schiffskarte_rueckzug (Trupp gewaehlt, Schiffskarte mit "Rueckzug"),
+## schiff_gewaehlt (Schiff gewaehlt, am Boden: Schiffsband, Eckwinkel, Auswahlring), schiff_kurs (Schiff in der Luft, Kursmarke),
+## schiff_flug_abgas (Schiff im Flug mit Abgasspur), schiff_landeanflug (Landemarke, Schiff sinkt).
+func _h_follow(view: Node, simulation: Node, lead_seconds: float = 0.6, toward_goal: float = 0.0) -> void:
+	var pose: Dictionary = simulation.call("get_air_support_world_pose", _craft_id)
+	if pose.is_empty(): return
+	var center: Vector2 = Vector2(pose.position) + Vector2(pose.get("velocity", Vector2.ZERO)) * lead_seconds
+	if toward_goal > 0.0 and typeof(pose.get("goal_position")) == TYPE_VECTOR2:
+		center = center.lerp(Vector2(pose.goal_position), toward_goal)
+	view.call("focus_world_position", center)
+
+func _h_wait(view: Node, simulation: Node, seconds: float, toward_goal: float = 0.0) -> void:
+	var started := Time.get_ticks_msec()
+	while float(Time.get_ticks_msec() - started) / 1000.0 < seconds:
+		await process_frame
+		_h_follow(view, simulation, 0.0, toward_goal)
+
+func _h_shots() -> void:
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	var simulation: Node = mission.get_node("SimulationRoot")
+	var view: Node = mission.get_node("Primary3DView")
+	await create_timer(1.0, true, false, true).timeout
+	view.call("focus_world_position", Vector2(controller.call("_campaign_landed_craft_position", _craft_id)))
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	for i in 20: await process_frame
+	await _shoot_named("h_schiffskarte_rueckzug")
+	print("UI_H_WAHL ", controller.call("select_ship", _craft_id), " band=", Dictionary(controller.call("get_ship_band_snapshot")).get("tiles", {}).keys())
+	for i in 20: await process_frame
+	await _shoot_named("h_schiff_gewaehlt")
+	print("UI_H_START ", var_to_str(simulation.call("request_air_support_takeoff", _craft_id)).replace("\n", " "))
+	await _h_wait(view, simulation, 2.5)
+	var home_grid := Vector2i(Dictionary(Dictionary(simulation.get("_air_support_sorties")).get(_craft_id, {})).get("landing_grid", Vector2i.ZERO))
+	var move: Dictionary = simulation.call("request_air_support_move", {"craft_id": _craft_id, "target_hex": home_grid + Vector2i(12, 8), "request_id": "h-shot-move"})
+	print("UI_H_KURS ", var_to_str(move).replace("\n", " "))
+	await _h_wait(view, simulation, 1.2, 0.5)
+	var goal_nodes: Array = []
+	for node in Array(view.get("_drop_root").get_children()):
+		if String(node.name).begins_with("AirGoal"): goal_nodes.append(String(node.name))
+	print("UI_H_ZIELMARKE ", goal_nodes, " pose=", var_to_str(simulation.call("get_air_support_world_pose", _craft_id)).replace("\n", " "))
+	await _shoot_named("h_schiff_kurs", func(): _h_follow(view, simulation, 0.0, 0.5))
+	await _h_wait(view, simulation, 1.5)
+	await _shoot_named("h_schiff_flug_abgas", func(): _h_follow(view, simulation, 0.6))
+	print("UI_H_FX ", var_to_str(view.call("get_air_fx_snapshot")).replace("\n", " "), " zustand=", var_to_str(view.call("get_air_motion_state", _craft_id)).replace("\n", " "))
+	await _h_wait(view, simulation, 4.0)
+	controller.call("press_ship_tile", "land")
+	await _h_wait(view, simulation, 1.0, 0.7)
+	await _shoot_named("h_schiff_landeanflug", func(): _h_follow(view, simulation, 0.4, 0.5))
+
+# ------------------------------------------------------------------ SB_UI_PHASE=h2 (Block H Teil 2: woanders landen, Band, Schiffskarte, Detailkarte)
+## Dateien h2_<zustand>_<breite>.png: detailkarte (eingeklappt), detailkarte_mehr (aufgeklappt), band_eine_zeile (Schiff gewaehlt am Boden),
+## schiffskarte_in_der_luft, landung_abgelehnt (rote Zielmarke mit Grund), landung_woanders_anflug (Zielmarke Landung an der neuen Stelle),
+## woanders_gelandet (Schiff steht an der neuen Stelle).
+func _h2_find_site(controller: Node, center: Vector2i, want_ok: bool, min_d: int) -> Vector2i:
+	for d in range(min_d, 16):
+		for dir: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, -1)]:
+			var grid: Vector2i = center + dir * d
+			var check: Dictionary = controller.call("get_ship_landing_site_check", _craft_id, grid)
+			if bool(check.get("ok", false)) == want_ok and (want_ok or String(check.get("reason", "")) == "footprint_blocked"):
+				return grid
+	return Vector2i(-99999, -99999)
+
+func _h2_right_click(controller: Node, view: Node, registry: Node, grid: Vector2i) -> void:
+	var world: Vector2 = registry.call("grid_to_world", grid)
+	view.call("focus_world_position", world)
+	for i in 3: await process_frame
+	controller.call("_ship_right_click", Vector2(view.call("world_to_screen_position", world)))
+
+func _h2_shots() -> void:
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	var simulation: Node = mission.get_node("SimulationRoot")
+	var view: Node = mission.get_node("Primary3DView")
+	var registry: Node = simulation.call("get_hex_ground_terrain_registry")
+	await create_timer(1.0, true, false, true).timeout
+	var home: Vector2 = controller.call("_campaign_landed_craft_position", _craft_id)
+	var home_grid: Vector2i = registry.call("world_to_grid", home)
+	view.call("focus_world_position", home)
+	controller.call("_refresh_mission_dropship_panel")
+	var details: Button = mission.get_node_or_null("TacticalUI/MissionDropshipPanel/CompactCard/Contents/Header/DetailsButton")
+	if details != null: details.pressed.emit()
+	for i in 20: await process_frame
+	await _shoot_named("h2_detailkarte")
+	for candidate in mission.find_children("DetailsMoreToggle", "Button", true, false): (candidate as Button).pressed.emit()
+	for i in 10: await process_frame
+	await _shoot_named("h2_detailkarte_mehr")
+	for candidate in mission.find_children("DetailsMoreToggle", "Button", true, false): (candidate as Button).pressed.emit()
+	var popup: PopupPanel = mission.get_node_or_null("TacticalUI/A5DropshipDetailsPopup")
+	if popup != null: popup.hide()
+	controller.call("select_ship", _craft_id)
+	for i in 20: await process_frame
+	await _shoot_named("h2_band_eine_zeile")
+	controller.call("press_ship_tile", "start")
+	await _h_wait(view, simulation, 1.5)
+	await _h2_right_click(controller, view, registry, home_grid + Vector2i(6, 0))
+	await _h_wait(view, simulation, 1.0)
+	await _shoot_named("h2_schiffskarte_in_der_luft", func(): _h_follow(view, simulation, 0.0))
+	var bad: Vector2i = _h2_find_site(controller, home_grid, false, 2)
+	var good: Vector2i = _h2_find_site(controller, home_grid, true, 6)
+	print("UI_H2_STELLEN ungueltig=", bad, " gueltig=", good)
+	controller.call("press_ship_tile", "land")
+	if bad.x > -9999:
+		await _h2_right_click(controller, view, registry, bad)
+		print("UI_H2_ABGELEHNT ", controller.get("_last_command_text"), " marke=", controller.call("get_ship_landing_refusal_marker"))
+		await _shoot_named("h2_landung_abgelehnt", func(): view.call("focus_world_position", Vector2(registry.call("grid_to_world", bad))))
+	if good.x > -9999:
+		await _h2_right_click(controller, view, registry, good)
+		print("UI_H2_WOANDERS ", controller.get("_last_command_text"))
+		await _shoot_named("h2_landung_woanders_anflug", func(): _h_follow(view, simulation, 0.0, 0.5))
+		var started := Time.get_ticks_msec()
+		while bool(simulation.call("is_air_support_craft_airborne", _craft_id)) and Time.get_ticks_msec() - started < 20000:
+			await process_frame
+		for i in 30: await process_frame
+		var landed: Vector2 = controller.call("_campaign_landed_craft_position", _craft_id)
+		print("UI_H2_GELANDET ", landed, " neu=", registry.call("grid_to_world", good), " alt=", home)
+		await _shoot_named("h2_woanders_gelandet", func(): view.call("focus_world_position", landed.lerp(home, 0.35)))
+
 ## Testaufbau der Phase o10: Reservemagazine der passenden Sorte in den Behälter jeder bewaffneten Person des Trupps legen.
 func _o10_give_magazines(controller: Node, count: int) -> void:
 	var driver: Node = controller.call("_get_combat_loop_driver")
@@ -669,10 +898,28 @@ func _o9_shots() -> void:
 	else:
 		_missing_shot("o9_sternkarte_filter", "Sternkarte ohne Filter (Stand vorher)")
 	screen.call("_discard_preview")
+	# Block I (30.11.): Baum kaskadiert (ein Ort der Karte Windbruch gewaehlt), Doppelklick auf eine Baumzeile zoomt zur Karte.
+	screen.call("_select", "templanon")
+	for i in 12: await process_frame
+	await _shoot_named("o9_sternkarte_baum")
+	var nav_items: Dictionary = Dictionary(screen.get("_navigation").get("_items"))
+	if nav_items.has("map:kestrel"):
+		screen.get("_navigation").call("activate_by_double_click", nav_items["map:kestrel"])
+		await create_timer(0.6, true, false, true).timeout
+		await _shoot_named("o9_sternkarte_zoom")
+		screen.get("_canvas").call("show_overview", false)
+	screen.call("_select", "satellite_crash")
+	for i in 6: await process_frame
 	# OM-Karte gibt es nur mit lokalem Orbitbereich: Sprung zum Zielorbit, dann Anflug (wie Runde 0, om_karte_anflug).
 	var destination_orbit := String(Dictionary(_space().get("location_orbits", {})).get("satellite_crash", ""))
 	Engine.time_scale = 4.0
 	var jump: Dictionary = _screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": destination_orbit, "request_id": "ui-o9:jump"})
+	# Block I: Warpblase mitten im Quantumflug.
+	if bool(jump.get("ok", false)) and await _wait(func(): return String(_space().get("phase", "")) == "quantum" and float(_space().get("progress", 0.0)) >= 0.4, 20000, "UI o9: Quantumflug halb"):
+		Engine.time_scale = 0.25
+		for i in 6: await process_frame
+		await _shoot_named("o9_sternkarte_warp")
+		Engine.time_scale = 4.0
 	if not bool(jump.get("ok", false)) or not await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == destination_orbit, 20000, "UI o9: Zielorbit erreicht"):
 		Engine.time_scale = 1.0
 		_missing_shot("o9_om_karte", "Sprung zum Zielorbit nicht gelungen")
@@ -700,6 +947,414 @@ func _o9_shots() -> void:
 	await _shoot_named("o9_om_karte")
 	screen.call("_show_system_view")
 ## --- Ende Block O9 ---
+
+# ------------------------------------------------------------------ SB_UI_PHASE=d12 (Spielfluss D1 + D2: Einsteigen und Abheben sichtbar)
+## Ohne die vorbereitete Besatzung an Bord (die Phase d12 startet vor _prepare_initial_base). Dateien:
+## d12_vor_einsteigen / d12_einsteigen_a / d12_einsteigen_b / d12_alle_an_bord (Flugdeck, <breite>) und d12_basis_gehen_1920 (3D-Basis,
+## Leute gehen zum Schiff), d12_abheben_0..5_1920 (Abheben in der Basis, Abstand je ~0,45 s), d12_sternkarte_1920 (danach).
+func _d12_state() -> Dictionary:
+	var presenter: Control = _screen.get("_operations_presenter")
+	var detail: Control = presenter.find_child("ShipDetail", true, false) as Control if presenter != null else null
+	return Dictionary(detail.call("boarding_state")) if detail != null else {}
+
+func _d12_refresh() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter != null: presenter.call("refresh")
+
+## Ein Bild in 1920x1080 ohne Warten (fuer die schnellen Folgen beim Abheben).
+func _d12_quick(shot_name: String) -> void:
+	root.size = SIZES[0]
+	await RenderingServer.frame_post_draw
+	var image: Image = root.get_texture().get_image()
+	var path := "%s/%s_%d.png" % [_out_dir, shot_name, SIZES[0].x]
+	var ok := image != null and not image.is_empty()
+	if ok: image.save_png(path)
+	_shot_count += 1
+	if not ok: _shot_bad += 1
+	print("%s %s size_ok=%s" % [BAD_SHOTS_PREFIX, path.get_file(), ok])
+
+func _d12_wait(condition: Callable, limit_msec: int) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < limit_msec:
+		if bool(condition.call()): return true
+		await process_frame
+	return bool(condition.call())
+
+func _d12_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("d12", "kein _operations_presenter")
+		return
+	var operations: Dictionary = _screen.call("get_operations_snapshot")
+	_craft_id = String(Dictionary(operations.get("selected_craft", {})).get("id", ""))
+	_team_id = ""
+	for team: Dictionary in Array(operations.get("fireteams", [])):
+		if not Array(team.get("members", [])).is_empty():
+			_team_id = String(team.id)
+			break
+	if _craft_id.is_empty() or _team_id.is_empty():
+		_missing_shot("d12", "kein Schiff oder Trupp")
+		return
+	var base: Control = presenter.get("_base") as Control
+	await _nav("mission")
+	presenter.call("set_nav_collapsed", false)
+	_screen.set("_focused_unit_id", "")
+	_screen.set("_focused_fireteam_id", "")
+	_d12_refresh()
+	for i in 12: await process_frame
+	await _shoot_named("d12_vor_einsteigen")
+	# --- Flugdeck: Trupp einsteigen, Fortschritt in zwei Zwischenstaenden und am Ende ---
+	var board: Dictionary = _screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+	print("UI_D12_BOARD ", var_to_str(board).replace("\n", " "))
+	var got_a: bool = await _d12_wait(func() -> bool:
+		_d12_refresh()
+		return String(_d12_state().get("text", "")).contains("zum Schiff"), 20000)
+	if got_a: await _shoot_named("d12_einsteigen_a")
+	else: _missing_shot("d12_einsteigen_a", "kein Zwischenstand mit 'zum Schiff'")
+	var got_b: bool = await _d12_wait(func() -> bool:
+		_d12_refresh()
+		var state := _d12_state()
+		return float(state.get("ratio", 0.0)) > 0.0 and float(state.get("ratio", 0.0)) < 1.0, 25000)
+	if got_b: await _shoot_named("d12_einsteigen_b")
+	else: print("UI_D12_NOTE kein zweiter Zwischenstand (alle gleichzeitig angekommen)")
+	var all_in: bool = await _d12_wait(func() -> bool:
+		_d12_refresh()
+		return String(_d12_state().get("text", "")).begins_with("Alle"), 60000)
+	for i in 30: await process_frame
+	_d12_refresh()
+	for i in 12: await process_frame
+	if all_in: await _shoot_named("d12_alle_an_bord")
+	else: _missing_shot("d12_alle_an_bord", "nicht alle an Bord geworden")
+	# --- 3D-Basis: nochmal einsteigen lassen und die gehenden Leute von oben zeigen ---
+	print("UI_D12_UNBOARD ", var_to_str(_screen.call("request_operation", "unboard", {"fireteam_id": _team_id, "craft_id": _craft_id})).replace("\n", " "))
+	for i in 90: await process_frame
+	await _nav("base")
+	base.call("clear_world_selection")
+	presenter.call("set_nav_collapsed", false)
+	print("UI_D12_BOARD2 ", var_to_str(_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})).replace("\n", " "))
+	var walking: bool = await _d12_wait(func() -> bool: return not Array(base.call("get_boarding_person_ids")).is_empty(), 15000)
+	if walking:
+		for i in 45: await process_frame
+		await _d12_quick("d12_basis_gehen")
+	else:
+		_missing_shot("d12_basis_gehen", "niemand geht zum Schiff")
+	# --- Abheben: Schiff steigt in der Basis, danach die Sternkarte (erst warten, bis alle wieder an Bord sind) ---
+	await _nav("mission")
+	await _d12_wait(func() -> bool:
+		_d12_refresh()
+		return String(_d12_state().get("text", "")).begins_with("Alle") and Array(base.call("get_boarding_person_ids")).is_empty(), 90000)
+	for i in 30: await process_frame
+	print("UI_D12_ACCEPT ", var_to_str(_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})).replace("\n", " "))
+	print("UI_D12_DEST ", var_to_str(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"})).replace("\n", " "))
+	_d12_refresh()
+	for i in 20: await process_frame
+	await _d12_quick("d12_abheben_0")
+	var started: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
+	print("UI_D12_START ", var_to_str(started).replace("\n", " "))
+	# Aufnahmen nach Fortschritt des Abhebens (nicht nach Uhr: das Fenster rendert beim Speichern langsam): 0,12 / 0,3 / 0,5 / 0,7 / 0,9.
+	var targets: Array[float] = [0.12, 0.3, 0.5, 0.7, 0.9]
+	var shot_index := 1
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 30000 and shot_index <= targets.size():
+		await process_frame
+		var lift_state: Dictionary = base.call("get_liftoff_state")
+		if not bool(lift_state.get("running", false)):
+			break
+		if float(lift_state.get("progress", 0.0)) >= targets[shot_index - 1]:
+			print("UI_D12_LIFTOFF n=%d progress=%.2f screen_y=%s view=%s" % [shot_index, float(lift_state.progress), str(lift_state.get("screen_y", "-")), String(_flow.get("_current_meta_view"))])
+			await _d12_quick("d12_abheben_%d" % shot_index)
+			shot_index += 1
+	await _d12_wait(func() -> bool: return String(_flow.get("_current_meta_view")) == "star_map", 4000)
+	for i in 20: await process_frame
+	await _d12_quick("d12_sternkarte")
+## --- Ende Block D12 ---
+
+# ------------------------------------------------------------------ SB_UI_PHASE=d5 (Spielfluss D5: neue Figuren in der 3D-Basis)
+## Dateien (1920): d5_basis_figuren_nah (Basis, Kamera dicht an einer Person), d5_basis_figuren_gruppe (mittlere Naehe),
+## d5_gehen_zum_schiff_nah / d5_gehen_zum_schiff_weit (Leute gehen zum Schiff).
+func _d5_focus(base: Control, zoom_steps: float, person_index: int = 0) -> void:
+	var view: Node = base.get("_view")
+	var visuals: Dictionary = base.get("_person_visuals")
+	var runtime: Node = base.call("_personnel_runtime")
+	var ids: Array = visuals.keys()
+	if ids.is_empty() or view == null: return
+	var id: String = String(ids[clampi(person_index, 0, ids.size() - 1)])
+	var actor: Node2D = runtime.call("get_actor", id)
+	base.set("_manual_camera", true)
+	view.call("focus_world_position", actor.position)
+	view.call("zoom_camera_by_factor_steps", zoom_steps)
+	view.call("focus_world_position", actor.position)
+
+func _d5_shots() -> void:
+	var presenter: Control = _screen.get("_operations_presenter")
+	if presenter == null:
+		_missing_shot("d5", "kein _operations_presenter")
+		return
+	var operations: Dictionary = _screen.call("get_operations_snapshot")
+	_craft_id = String(Dictionary(operations.get("selected_craft", {})).get("id", ""))
+	_team_id = ""
+	for team: Dictionary in Array(operations.get("fireteams", [])):
+		if not Array(team.get("members", [])).is_empty():
+			_team_id = String(team.id)
+			break
+	if _craft_id.is_empty() or _team_id.is_empty():
+		_missing_shot("d5", "kein Schiff oder Trupp")
+		return
+	var base: Control = presenter.get("_base") as Control
+	await _nav("base")
+	base.call("clear_world_selection")
+	presenter.call("set_nav_collapsed", true)
+	for i in 30: await process_frame
+	_d5_focus(base, 10.0, 0)
+	for i in 40: await process_frame
+	await _d12_quick("d5_basis_figuren_nah")
+	_d5_focus(base, 4.0, 1)
+	for i in 40: await process_frame
+	await _d12_quick("d5_basis_figuren_gruppe")
+	print("UI_D5_BOARD ", var_to_str(_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})).replace("\n", " "))
+	var walking: bool = await _d12_wait(func() -> bool: return not Array(base.call("get_boarding_person_ids")).is_empty(), 15000)
+	if walking:
+		for i in 25: await process_frame
+		var boarding: Array = base.call("get_boarding_person_ids")
+		var visuals: Dictionary = base.get("_person_visuals")
+		var index := visuals.keys().find(boarding[0])
+		_d5_focus(base, 4.0, maxi(index, 0))
+		for i in 6: await process_frame
+		await _d12_quick("d5_gehen_zum_schiff_nah")
+		for i in 20: await process_frame
+		base.set("_manual_camera", false)
+		_d5_focus(base, -3.0, maxi(index, 0))
+		for i in 6: await process_frame
+		await _d12_quick("d5_gehen_zum_schiff_weit")
+	else:
+		_missing_shot("d5_gehen_zum_schiff", "niemand geht zum Schiff")
+## --- Ende Block D5 ---
+## --- Paket Polisa-Verwaltung (SB_UI_PHASE=polisa): Basisleiste ohne Datenterminal, Polisa aussen (Ring, Raeume am Heck), Verwaltung
+## (Seite mit Hochladen), Krankenstation. Dateien polisa_<zustand>_<breite>.png. Route: Start, Sprung nach Polisa, Anflug, Landung.
+func _polisa_shots() -> void:
+	await _nav("base")
+	for i in 20: await process_frame
+	await _shoot_named("polisa_01_basisleiste")
+	_check(_screen.call("request_operation", "select_destination", {"location_id": "polisa", "job_id": ""}).get("ok", false), "UI polisa: Ziel Polisa")
+	Engine.time_scale = 4.0
+	_screen.call("request_operation", "craft", {"craft_id": _craft_id})
+	_screen.call("request_operation", "focus_fireteam", {"fireteam_id": _team_id})
+	var craft: Dictionary = Dictionary(_screen.call("get_operations_snapshot").get("selected_craft", {}))
+	if String(craft.get("pilot_id", "")).is_empty():
+		_screen.call("request_operation", "pilot", {"craft_id": _craft_id, "unit_id": _pilot_id})
+	if not Array(craft.get("payload_fireteam_ids", [])).has(_team_id):
+		_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+	if _screen.call("get_base_personnel_runtime") != null and not await _prepare_sortie_base():
+		_missing_shot("polisa", "Basis nicht startbereit")
+		Engine.time_scale = 1.0
+		return
+	var launch: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
+	if not _check(bool(launch.get("ok", false)), "UI polisa: Start"):
+		Engine.time_scale = 1.0
+		return
+	var jump: Dictionary = _screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": "polisa_orbit", "request_id": "ui-polisa:jump"})
+	if not bool(jump.get("ok", false)) or not await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == "polisa_orbit", 20000, "UI polisa: Orbit erreicht"):
+		Engine.time_scale = 1.0
+		_missing_shot("polisa", "Sprung nach Polisa nicht gelungen")
+		return
+	var approach: Dictionary = _screen.call("request_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "polisa"})
+	if not _check(bool(approach.get("ok", false)), "UI polisa: Anflug"):
+		Engine.time_scale = 1.0
+		return
+	if not await _wait(func(): return _flow.get("_active_mission") != null, 180000, "UI polisa: Einsatzinstanz"):
+		Engine.time_scale = 1.0
+		return
+	_flow.call("_show_mission")
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	if not await _wait(func(): return String(Dictionary(controller.call("_find_mission_dropship_card_entry", _craft_id)).get("state", "")) == "waiting", 45000, "UI polisa: Schiff wartet"):
+		Engine.time_scale = 1.0
+		return
+	var map = MAP.load_from_file("res://maps/polisa_station.json")
+	var view: Node = mission.get_node("Primary3DView")
+	var pad1: Vector2 = map.get_marker_position("polisa_pad_01")
+	var pad3: Vector2 = map.get_marker_position("polisa_pad_03")
+	view.call("focus_world_position", pad1)
+	controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
+	if not _check(bool(controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", pad1))), "UI polisa: Landezone"):
+		Engine.time_scale = 1.0
+		return
+	controller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
+	await _wait(func(): return bool(controller.call("_is_parked_campaign_dropship", _craft_id)), 60000, "UI polisa: Schiff gelandet")
+	Engine.time_scale = 1.0
+	# Polisa aussen: Mitte der Station, weit herausgezoomt; dann Heck mit Verwaltung und Krankenstation.
+	# Kartenebene (x, z) der Layoutfakten -> Weltposition: lineare Abbildung aus drei Landepads (Isometrie der Karte).
+	var pad6: Vector2 = map.get_marker_position("polisa_pad_06")
+	var la := Vector2(33, 2.0)
+	var lb := Vector2(14, 5.6603)
+	var det: float = la.x * lb.y - la.y * lb.x
+	var wa: Vector2 = pad3 - pad1
+	var wb: Vector2 = pad6 - pad3
+	var axis_x: Vector2 = (wa * lb.y - wb * la.y) / det
+	var axis_z: Vector2 = (wb * la.x - wa * lb.x) / det
+	var to_world := func(layout: Vector2) -> Vector2: return pad1 + axis_x * (layout.x + 33.0) + axis_z * (layout.y - 31.4641)
+	print("UI_POLISA_AXES x=", axis_x, " z=", axis_z, " camera_size=", view.call("get_camera_size"))
+	view.call("focus_world_position", to_world.call(Vector2(0, 6)))
+	view.call("zoom_camera", -14.0)
+	for i in 40: await process_frame
+	print("UI_POLISA_CAMERA ", view.call("get_camera_size"))
+	await _shoot_named("polisa_02_aussen")
+	view.call("focus_world_position", to_world.call(Vector2(3, -32)))
+	view.call("zoom_camera", 9.0)
+	for i in 40: await process_frame
+	print("UI_POLISA_CAMERA_REAR ", view.call("get_camera_size"))
+	await _shoot_named("polisa_03_heck_raeume")
+	# Verwaltung: wartender Datenauftrag mit Chip im Schiffslager.
+	var jobs: Dictionary = _runtime.get("_campaign").get("_jobs")
+	jobs["satellite_recovery"]["status"] = "pending_upload"
+	_runtime.call("_campaign_cargo", _craft_id, "satellite_chip", 1, "ui-polisa:chip")
+	_flow.call("select_location_view_craft", "polisa", _craft_id)
+	_flow.call("_refresh_singleplayer_services")
+	var station: Node = _flow.get("_polisa_station_screen")
+	if not is_instance_valid(station):
+		_missing_shot("polisa_04_verwaltung", "Stationsmenue fehlt")
+		return
+	station.call("_select_page", "administration")
+	station.call("refresh", _runtime.call("get_polisa_snapshot"))
+	for i in 20: await process_frame
+	await _shoot_named("polisa_04_verwaltung")
+	station.call("_select_page", "medical")
+	station.call("refresh", _runtime.call("get_polisa_snapshot"))
+	for i in 20: await process_frame
+	await _shoot_named("polisa_05_krankenstation")
+## --- Ende Paket Polisa-Verwaltung ---
+
+## --- Block C (SB_UI_PHASE=c): Fuehrungskette Mission 1 in mehreren Schritten. Dateien c_<schritt>_<breite>.png.
+## c_01_smart_mobile (Pfeil auf Smart Mobile), c_02_annehmen (Pfeil auf "Auftrag annehmen" mit Einfuehrungssatz), c_03_leute_material,
+## c_04_flugdeck, c_05_einsteigen_warten (Karte ohne Pfeil), dann Start: c_06_sternkarte (Erklaerung Orbit zu Orbit),
+## c_07_orbit_anflug (Erklaerung von unten nach oben), c_08_einsatz_trupp, c_09_einsatz_wegpunkt.
+func _c_active() -> String:
+	var tut: Node = _flow.get("_campaign_tutorial")
+	return String(tut.call("get_hint_arrows").call("get_active_hint_id")) if tut != null else ""
+
+
+func _c_press() -> bool:
+	var tut: Node = _flow.get("_campaign_tutorial")
+	var target: Control = tut.call("get_hint_arrows").call("get_active_target") if tut != null else null
+	if target is BaseButton and target.is_visible_in_tree() and not (target as BaseButton).disabled:
+		(target as BaseButton).pressed.emit()
+		return true
+	return false
+
+
+func _c_wait(ids: Array, seconds: float = 8.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < deadline:
+		if _c_active() in ids: return true
+		await process_frame
+	return false
+
+
+func _c_shot(shot_name: String, ids: Array) -> void:
+	if not await _c_wait(ids):
+		_missing_shot(shot_name, "Hinweis %s nicht aktiv (aktiv '%s')" % [str(ids), _c_active()])
+	for i in 12: await process_frame
+	await _shoot_named(shot_name)
+
+
+func _c_shots() -> void:
+	var operations: Dictionary = _screen.call("get_operations_snapshot")
+	var craft: Dictionary = operations.get("selected_craft", {})
+	_craft_id = String(craft.get("id", "")); _pilot_id = String(craft.get("pilot_id", ""))
+	for team: Dictionary in Array(operations.get("fireteams", [])):
+		if not Array(team.get("members", [])).is_empty():
+			_team_id = String(team.id)
+			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
+			break
+	_screen.call("request_operation", "navigate", {"mode": "base"})
+	await _c_shot("c_01_smart_mobile", ["accept_job"])
+	_c_press()
+	for i in 30: await process_frame
+	await _c_shot("c_02_annehmen", ["accept_job"])
+	for i in 4:
+		if _c_active() != "accept_job": break
+		_c_press()
+		for j in 20: await process_frame
+	if _c_active() == "accept_job":
+		_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})
+	_screen.call("request_operation", "navigate", {"mode": "base"})
+	await _c_shot("c_03_leute_material", ["equip_weapon", "refuel_ship", "m1_team"])
+	# Ausruesten/Tanken ohne Bild (wie die Flussprobe), dann Flugdeck.
+	_screen.call("request_operation", "navigate", {"mode": "squad"})
+	for i in 30: await process_frame
+	var slot: Control = _screen.get("_operations_presenter").get("_inventory_panel").get("_slots").get_node_or_null("InventorySlot_weapon_1") as Control
+	if slot != null: slot.emit_signal("payload_dropped", {"source_container_id": "base:homebase", "item_id": "pistol"})
+	for i in 10: await process_frame
+	# Tanken dem Pfeil nach (Servicefenster, Schiffswahl, Tankknopf), wie ein Spieler.
+	_screen.call("request_operation", "navigate", {"mode": "base"})
+	for i in 40:
+		if _c_active() != "refuel_ship": break
+		var tut: Node = _flow.get("_campaign_tutorial")
+		var target: Control = tut.call("get_hint_arrows").call("get_active_target")
+		if target is OptionButton and (target as OptionButton).item_count > 1:
+			(target as OptionButton).select(1)
+			(target as OptionButton).item_selected.emit(1)
+		elif target is BaseButton and not (target as BaseButton).disabled:
+			(target as BaseButton).pressed.emit()
+		for j in 12: await process_frame
+	_screen.call("request_operation", "navigate", {"mode": "base"})
+	for i in 30: await process_frame
+	await _c_shot("c_04_flugdeck", ["board_ship", "refuel_ship", "equip_weapon"])
+	_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+	await _c_wait(["m1_boarding"], 40.0)
+	await _c_shot("c_05_einsteigen_warten", ["m1_boarding"])
+	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "UI c: Ziel Absturzstelle")
+	Engine.time_scale = 4.0
+	if not await _prepare_sortie_base():
+		Engine.time_scale = 1.0
+		_missing_shot("c ab Start", "Basis nicht startbereit")
+		return
+	var launch: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
+	Engine.time_scale = 1.0
+	if not bool(launch.get("ok", false)):
+		_missing_shot("c ab Start", "Start abgelehnt")
+		return
+	_flow.call("_show_star_map")
+	await _c_shot("c_06_sternkarte", ["m1_jump"])
+	var destination_orbit := String(Dictionary(_space().get("location_orbits", {})).get("satellite_crash", ""))
+	Engine.time_scale = 4.0
+	_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": destination_orbit, "request_id": "ui-c:jump"})
+	var arrived: bool = await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == destination_orbit, 20000, "UI c: Zielorbit erreicht")
+	Engine.time_scale = 1.0
+	if not arrived:
+		_missing_shot("c_07 ff.", "Zielorbit nicht erreicht")
+		return
+	_flow.call("_show_star_map")
+	await _c_shot("c_07_orbit_anflug", ["m1_approach"])
+	Engine.time_scale = 4.0
+	await _begin_orbit_approach("satellite_recovery", "satellite_crash")
+	if not await _wait(func(): return _flow.get("_active_mission") != null, 180000, "UI c: Einsatz geladen"):
+		Engine.time_scale = 1.0
+		_missing_shot("c_08 ff.", "Einsatz nicht geladen")
+		return
+	_flow.call("_show_mission")
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	var waiting: bool = await _wait(func(): return String(Dictionary(controller.call("_find_mission_dropship_card_entry", _craft_id)).get("state", "")) == "waiting", 30000, "UI c: Schiff wartet")
+	Engine.time_scale = 1.0
+	if waiting:
+		await _c_shot("c_08_einsatz_landen", ["m1_land"])
+		controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
+		var map = MAP.load_from_file(MAP_PATH)
+		var view: Node = mission.get_node("Primary3DView")
+		var lz: Vector2 = _landing_target(map)
+		view.call("focus_world_position", lz)
+		controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", lz))
+		controller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
+		Engine.time_scale = 4.0
+		await _wait(func(): return _all_crew_deployed(controller), 60000, "UI c: Besatzung abgesetzt")
+		Engine.time_scale = 1.0
+		await _c_shot("c_09_einsatz_trupp", ["m1_select", "m1_waypoint"])
+		controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+		await _c_shot("c_10_einsatz_wegpunkt", ["m1_waypoint", "m1_execute", "m1_secure_satellite"])
+	else:
+		_missing_shot("c_08 ff.", "Schiff wartet nicht")
+
 
 func _missing_shot(label: String, reason: String) -> void:
 	_missing.append(label + ": " + reason)
@@ -791,7 +1446,8 @@ func _launch_for_shots() -> bool:
 	var mission: Node = _flow.get("_active_mission")
 	var controller: Node = mission.get_node("TacticalController")
 	if not await _wait(func(): return String(Dictionary(controller.call("_find_mission_dropship_card_entry", _craft_id)).get("state", "")) == "waiting", 30000, "UI: Schiff wartet"): return false
-	if not bool(controller.call("_is_pilot_disembark_selected", _craft_id)):
+	# Phase h (Schiff im Einsatz): der Pilot bleibt an Bord, sonst kann das Schiff nicht starten.
+	if OS.get_environment("SB_UI_PHASE") not in ["h", "h2"] and not bool(controller.call("_is_pilot_disembark_selected", _craft_id)):
 		controller.call("request_campaign_pilot_disembark_toggle", _craft_id)
 	var map = MAP.load_from_file(MAP_PATH)
 	var view: Node = mission.get_node("Primary3DView")
@@ -870,14 +1526,27 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12"]: await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "b1d4", "h", "h2", "d12", "d5", "c", "polisa", "d3"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
 	_screen = _flow.get_node("HomebaseScreen"); _runtime = _flow.get("_singleplayer_runtime")
 	for i in 30: await process_frame
+	if phase == "d12":
+		await _d12_shots()
+		await _end(started)
+		return
+	if phase == "d5":
+		await _d5_shots()
+		await _end(started)
+		return
 	var initial: Dictionary = _screen.call("get_operations_snapshot")
 	_pilot_id = String(Dictionary(initial.get("selected_craft", {})).get("pilot_id", ""))
+	if phase == "c":
+		# Block C: vor dem Vorbereiten der Basis (die Fuehrung beginnt beim frischen Spielstand).
+		await _c_shots()
+		await _end(started)
+		return
 	if not await _prepare_initial_base(): await _end(started); return
 	var operations: Dictionary = _screen.call("get_operations_snapshot")
 	var craft: Dictionary = operations.selected_craft
@@ -886,6 +1555,14 @@ func _run() -> void:
 	for team: Dictionary in Array(operations.fireteams):
 		if String(team.id) == _team_id:
 			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
+	if phase == "polisa":
+		await _polisa_shots()
+		await _end(started)
+		return
+	if phase == "d3":
+		await _d3_shots()
+		await _end(started)
+		return
 	if phase == "o12":
 		await _o12_shots()
 		await _end(started)
@@ -914,14 +1591,20 @@ func _run() -> void:
 		await _o9_shots()
 		await _end(started)
 		return
-	if phase != "o10": await _base_shots()
+	if phase != "o10" and phase != "b1d4" and phase != "h" and phase != "h2": await _base_shots()
 	else: print("UI_ACCEPT_JOB ", var_to_str(_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"})).replace("\n", " "))
 	if phase == "menu_base": await _end(started); return
 	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "UI: Ziel Absturzstelle")
 	Engine.time_scale = 4.0
 	var landed: bool = await _launch_for_shots()
 	Engine.time_scale = 1.0
-	if landed and phase == "o10":
+	if landed and phase == "h2":
+		await _h2_shots()
+	elif landed and phase == "h":
+		await _h_shots()
+	elif landed and phase == "b1d4":
+		await _b1d4_shots()
+	elif landed and phase == "o10":
 		await _o10_shots()
 	elif landed:
 		await _mission_shots()

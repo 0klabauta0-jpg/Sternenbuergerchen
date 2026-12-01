@@ -318,7 +318,8 @@ func configure(flow: Node, screen: Control) -> void:
 	_flow.set("_mission_catalog", catalog)
 	if _flow.has_meta("skirmish_preset_id"):
 		for item: Dictionary in catalog: item["slot_count"] = maxi(int(item.get("slot_count",4)),inventory_units.size())
-	if _skirmish_economy != null:
+	# A1: Ein neues Spiel (Kampagne oder Punktemodus) beginnt auf dem ruhigen Basisbild, ohne offenen Streifen.
+	if _skirmish_economy != null or _campaign_mode:
 		_screen.set("_operations_mode", "base")
 
 func _restore_campaign_hex_checkpoint(checkpoint: Dictionary) -> Dictionary:
@@ -1537,10 +1538,81 @@ func record_mission_result(result: Dictionary, authoritative_mission_identity: D
 				result["loot_items"] = loot_items
 	var receipt: Dictionary = committed.get("completion_receipt", {})
 	if not receipt.is_empty():
-		var reward_result: Dictionary = _commit("singleplayer_supply", "apply_reward", {"completion_id": receipt.completion_id}, "reward:" + String(receipt.completion_id), {"completion_receipt": receipt})
+		var reward_result: Dictionary = _book_job_reward(receipt, Array(result.get("loot_items", [])))
 		# Nebenauftraege (N1): Gegenstaende bucht der Versorgungsstand in derselben Buchung; hier nur die Meldung fuer die Auswertung.
 		if bool(receipt.get("side", false)) and bool(reward_result.get("ok", false)) and not bool(reward_result.get("already_rewarded", false)):
 			result["side_job_message"] = _side_job_message(receipt, reward_result)
+
+## Paket D3: Belohnung eines abgeschlossenen Auftrags buchen (Kampagne wie Nebenauftrag) und, wenn WIRKLICH neu gebucht, das Erfolgsfenster einreihen.
+## Eine zweite Buchung desselben Belegs (already_rewarded) meldet nichts. Gezeigt wird nur, was die Buchung ergeben hat: Credits aus credits_added,
+## Baupaene als Unterschied der Versorgungs-Erlaubnisse vor/nach der Buchung, Gegenstaende aus side_items_booked/pending, Freischaltungen als Unterschied "gesperrt".
+func _book_job_reward(receipt: Dictionary, loot_items: Array = []) -> Dictionary:
+	var before: Dictionary = _job_success_state()
+	var reward_result: Dictionary = _commit("singleplayer_supply", "apply_reward", {"completion_id": receipt.completion_id}, "reward:" + String(receipt.completion_id), {"completion_receipt": receipt})
+	if bool(reward_result.get("ok", false)) and not bool(reward_result.get("already_rewarded", false)) and not bool(reward_result.get("replayed", false)):
+		_job_success_queue.append(_build_job_success_notice(receipt, reward_result, before, loot_items))
+	return reward_result
+
+func _job_success_state() -> Dictionary:
+	return {"blueprints": Array(_supply.get_supply_snapshot().get("blueprints", [])) if _supply != null else []}
+
+func _build_job_success_notice(receipt: Dictionary, reward_result: Dictionary, before: Dictionary, loot_items: Array) -> Dictionary:
+	var labels: Dictionary = load("res://scripts/ui/components/personnel_inventory_panel.gd").LABELS
+	var campaign_snapshot: Dictionary = _campaign.get_campaign_snapshot() if _campaign != null else {}
+	var jobs: Dictionary = Dictionary(campaign_snapshot.get("jobs", {}))
+	var job_id: String = String(receipt.get("job_id", ""))
+	var reward: Dictionary = Dictionary(receipt.get("reward", {}))
+	var notice: Dictionary = {"job_id": job_id, "completion_id": String(receipt.get("completion_id", "")), "side": bool(receipt.get("side", false)), "title": String(Dictionary(jobs.get(job_id, {})).get("title", job_id)), "credits": int(reward_result.get("credits_added", 0)), "blueprints": [], "items": [], "recruits": [], "reputation": [], "unlocks": []}
+	var grant_labels: Dictionary = SUPPLY.blueprint_grants().labels
+	var owned_before: Array = Array(before.get("blueprints", []))
+	for id: Variant in Array(_supply.get_supply_snapshot().get("blueprints", [])):
+		if owned_before.has(id): continue
+		var item: String = String(SUPPLY.get_campaign_recipe(String(id)).get("item", ""))
+		notice.blueprints.append(String(grant_labels.get(String(id), labels.get(item, labels.get(String(id), String(id))))))
+	for entry_variant: Variant in Array(reward_result.get("side_items_booked", [])):
+		var entry: Dictionary = Dictionary(entry_variant)
+		notice.items.append({"label": String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", "")))), "quantity": int(entry.get("quantity", 1)), "pending": false})
+	for entry_variant: Variant in Array(reward_result.get("side_items_pending", [])):
+		var entry: Dictionary = Dictionary(entry_variant)
+		notice.items.append({"label": String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", "")))), "quantity": int(entry.get("quantity", 1)), "pending": true})
+	for entry_variant: Variant in loot_items:
+		var entry: Dictionary = Dictionary(entry_variant)
+		if int(entry.get("quantity", 0)) > 0:
+			notice.items.append({"label": String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", "")))), "quantity": int(entry.quantity), "pending": false})
+	var number: int = String(receipt.get("completion_id", "")).get_slice(":", 2).to_int()
+	for index in range(1, int(reward.get("recruits", 0)) + 1):
+		notice.recruits.append("%s (kommt bei der Heimlandung an)" % SUPPLY.side_recruit_name(job_id, number, index))
+	var factions: Dictionary = Dictionary(campaign_snapshot.get("factions", {}))
+	var gains: Dictionary = Dictionary(reward.get("reputation", {}))
+	for faction: Variant in gains:
+		if int(gains[faction]) != 0:
+			notice.reputation.append("%s %s%d" % [String(factions.get(String(faction), faction)), "+" if int(gains[faction]) > 0 else "−", absi(int(gains[faction]))])
+	# Der Auftrag steht beim Buchen schon als erledigt im Kampagnenstand: frei ist, wer ihn als Vorgaenger hat, angeboten wird und nicht mehr gesperrt ist.
+	for id: String in jobs:
+		var job: Dictionary = jobs[id]
+		var follows: bool = String(job.get("prerequisite_job_id", "")) == job_id or Array(job.get("prerequisite_job_ids", [])).has(job_id)
+		if follows and not bool(job.get("locked", false)) and String(job.get("status", "")) == "offered":
+			notice.unlocks.append("Auftrag: " + String(job.get("title", id)))
+	return notice
+
+## Wartende Erfolgsmeldungen (nicht im Spielstand, reine Anzeige). Nur sichtbar, wenn die Basis offen ist; "Weiter" zeigt die naechste.
+var _job_success_queue: Array = []
+var _job_success_window: CanvasLayer
+
+func show_pending_job_success() -> bool:
+	if _job_success_queue.is_empty() or (_job_success_window != null and bool(_job_success_window.call("is_open"))):
+		return false
+	if _flow != null and String(_flow.get("_current_meta_view")) != "homebase":
+		return false
+	if _job_success_window == null:
+		_job_success_window = load("res://scripts/ui/job_success_window.gd").new()
+		add_child(_job_success_window)
+		_job_success_window.connect("continued", show_pending_job_success)
+	_job_success_window.call("show_notice", _job_success_queue.pop_front())
+	return true
+
+func get_job_success_window() -> CanvasLayer:
+	return _job_success_window
 
 ## Nebenauftraege (N1): Meldung fuer die Auswertung. Der Text kommt aus dem BUCHUNGSERGEBNIS der Versorgung (side_items_booked / side_items_pending),
 ## nicht aus der versprochenen Menge; Formatter und Namen liegen im Versorgungsstand (SUPPLY.side_job_message).
@@ -2757,6 +2829,7 @@ func register_location_resources(mission: Node, location_id: String) -> void:
 		var presenter: Node = load("res://scripts/meta/location_resource_presenter.gd").new()
 		var layer := CanvasLayer.new()
 		layer.layer = 75
+		layer.add_to_group("world_pause_presentation") # Rohstoffanzeige bleibt in der manuellen Pause bedienbar
 		mission.add_child(layer)
 		layer.add_child(presenter)
 		presenter.call("configure",owner)
@@ -2815,6 +2888,36 @@ func _find_campaign_chip_container(item_id:String,craft_id:String)->String:
 	for id:String in inventory:
 		if int(Dictionary(inventory[id].get("items",{})).get(item_id,0))>0:return id
 	return ""
+
+## Polisa-Verwaltung: Behaelter, aus dem das Schiff in Polisa den Datenchip hochlaedt (Schiffslager oder Rucksack einer Person dieses Schiffs). "" = keiner.
+func _station_chip_container(item_id: String, craft_id: String) -> String:
+	if craft_id.is_empty() or _supply == null: return ""
+	var inventory: Dictionary = _supply.get_supply_snapshot().get("inventory", {})
+	var allowed: Array[String] = ["craft:" + craft_id]
+	if is_instance_valid(_base_personnel):
+		for person: Dictionary in Dictionary(_base_personnel.call("get_snapshot")).get("units", []):
+			if String(person.get("craft_id", "")) == craft_id: allowed.append("unit:" + String(person.get("unit_id", "")) + ":backpack")
+	for container: String in allowed:
+		if int(Dictionary(inventory.get(container, {})).get("items", {}).get(item_id, 0)) > 0: return container
+	return ""
+
+func _station_upload_container(job_id: String, job: Dictionary, craft_id: String) -> String:
+	var status := String(job.get("status", ""))
+	if status != "pending_upload" and not (status == "active" and bool(job.get("home_upload", false))): return ""
+	return _station_chip_container("satellite_chip" if job_id == "satellite_recovery" else "outpost_chip", craft_id)
+
+## Polisa-Verwaltung: Hochlade-Auftraege fuer die Verwaltungsseite (Titel, Chip liegt am gewaehlten Schiff).
+func _polisa_upload_rows(craft_id: String) -> Array:
+	var rows: Array = []
+	if _campaign == null or not _campaign_mode: return rows
+	var jobs: Dictionary = _campaign.get_campaign_snapshot().get("jobs", {})
+	for id: String in ["satellite_recovery", "outpost_chip_recovery"]:
+		var job: Dictionary = jobs.get(id, {})
+		if String(job.get("status", "")) not in ["pending_upload", "active"] or not bool(job.get("home_upload", false)): continue
+		var here := not _station_upload_container(id, job, craft_id).is_empty()
+		if not here and String(job.get("status", "")) == "active": continue
+		rows.append({"job_id":id, "title":String(job.get("title", id)), "chip_here":here})
+	return rows
 
 ## Fehlgeschlagene Chip-Aufnahmen, je Abflug einmal protokolliert (die Aufnahme wird bei jeder Beobachtung wiederholt).
 var _chip_pickup_warned:Dictionary={}
@@ -2890,26 +2993,28 @@ func _request_campaign_action(operation: String, payload: Dictionary, request_id
 			_flow.call("_refresh_homebase_screen")
 		return result
 	if operation == "campaign_upload":
-		if not _has_live_base_owner(): return _reject("upload_requires_home","Lokales Basisterminal nicht verfügbar")
+		# Polisa-Verwaltung (Wunsch 01.12.2026): Missionsdaten werden nur noch auf Polisa hochgeladen, nicht mehr am Heimatterminal.
+		if String(payload.get("service_location_id", "")) != "polisa" or String(_service_context(craft_id).get("location_id", "")) != "polisa":
+			return _reject("upload_requires_station","Missionsdaten werden in Polisa, in der Verwaltung, hochgeladen")
 		var job_id := String(payload.get("job_id",""))
 		if job_id.is_empty():
 			for id in snapshot.jobs:
-				if not _local_upload_container(String(id), snapshot.jobs[id]).is_empty():
+				if not _station_upload_container(String(id), snapshot.jobs[id], craft_id).is_empty():
 					job_id = String(id)
 					break
 		var job: Dictionary = snapshot.jobs.get(job_id,{})
 		var upload_status := String(job.get("status",""))
 		if upload_status != "pending_upload" and not (upload_status == "active" and bool(job.get("home_upload",false))): return _reject("no_chip","Kein geborgener Chip zum Hochladen")
-		craft_id = String(job.get("craft_id",craft_id))
 		var item_id := "satellite_chip" if job_id == "satellite_recovery" else "outpost_chip"
-		var container:String=_find_local_campaign_chip_container(item_id)
-		if container.is_empty():return _reject("missing_cargo","Geborgener Datenträger fehlt bei der Person, im Schiff oder im Basislager")
+		var container:String=_station_chip_container(item_id, craft_id)
+		if container.is_empty():return _reject("missing_cargo","Der Datenträger muss im Schiffslager oder bei einer Person dieses Schiffs in Polisa liegen")
 		var cargo := _commit("singleplayer_supply","campaign_cargo",{"container_id":container,"item_id":item_id,"amount":-1},"campaign-cargo:upload:"+job_id,{"campaign_authorized":true})
 		if not bool(cargo.get("ok",false)): return cargo
-		var result := _commit("singleplayer_campaign","upload_job",{"job_id":job_id},"upload:"+job_id,{"at_home":true,"chip_at_home":true})
+		var result := _commit("singleplayer_campaign","upload_job",{"job_id":job_id},"upload:"+job_id,{"at_station":true,"chip_at_home":true})
 		if bool(result.get("ok",false)):
 			var receipt: Dictionary = result.get("completion_receipt",{})
-			_commit("singleplayer_supply","apply_reward",{"completion_id":receipt.completion_id},"reward:"+String(receipt.completion_id),{"completion_receipt":receipt})
+			_book_job_reward(receipt)
+			show_pending_job_success()
 		observe_campaign_progress()
 		return result
 	if operation in ["campaign_fabricate", "campaign_research"]:
@@ -3298,7 +3403,7 @@ func get_polisa_snapshot(snapshot: Dictionary = {}) -> Dictionary:
 		"fuel_capacity":float(supply.get("fuel_capacity", 0.0)),"fuel_price_per_unit":float(supply.get("fuel_price_per_unit", 0.0)),
 		"credits":int(supply.get("credits", 0)),"offers":offers,"stock":supply.get("stock_by_offer_id", {}),"inventory":supply.get("inventory", {}),
 		"people":people,"station_residents":station_residents,"blueprints":supply.get("blueprints", []),"require_blueprints":_campaign_mode,"revision":int(supply.get("revision", 0)),
-		"cargo_transfer":_cargo_transfer.get_snapshot(),"free_home_pad":_polisa_free_home_pad(),"home_pad_count":int(supply.get("station_home_pads", 2)),"campaign_mode":_campaign_mode,"buy_orders":_polisa_buy_orders(supply)}
+		"cargo_transfer":_cargo_transfer.get_snapshot(),"free_home_pad":_polisa_free_home_pad(),"home_pad_count":int(supply.get("station_home_pads", 2)),"campaign_mode":_campaign_mode,"buy_orders":_polisa_buy_orders(supply),"uploads":_polisa_upload_rows(craft_id)}
 
 
 func _build_polisa_home_pad(count: int) -> Dictionary:

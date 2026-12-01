@@ -95,6 +95,12 @@ func _build(craft_ids: Array[String], accounts: Dictionary, spawn: Variant = nul
 	source.get("_space_wing_state").ensure_flying_wings("singleplayer", craft_ids, craft_ids, pilots)
 	var mission := Node.new(); mission.set_meta("location_id", LOC); flow.add_child(mission)
 	var mission_root = ROOT_SCRIPT.new(); mission_root.name = "SimulationRoot"; mission.add_child(mission_root); flow._active_mission = mission
+	# H1a (01.12.2026): Start und Flug-Auftraege kosten seither Treibstoff (air_roles.json fuel_per_order). Dieser Pruefer misst die Minutenuhr ueber
+	# Speichern/Laden mit festen Restwerten: hier kosten Start und Flug nichts (die Buchung je Auftrag prueft air_fuel_verifier Fall 17).
+	var role_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/combat/air_roles.json"))
+	if typeof(role_data) == TYPE_DICTIONARY:
+		role_data["fuel_per_order"] = {"start_units":0.0, "flight_units":0.0}
+		mission_root.set("_air_role_data_cache", role_data)
 	_check(bool(adapter.bind_mission_air_support(mission).ok), "Aufbau: Luftunterstuetzung ist an die Mission gebunden")
 	var terrain = TERRAIN.new(); terrain.name = "Terrain"; mission.add_child(terrain); terrain.configure_iso_grid(Vector2.ZERO, 64, 32, "hex_axial_v1")
 	terrain.register_tile(TILE.new({"tile_id":"zero", "grid_position":Vector2i.ZERO, "explicit_hex_ramps":true}))

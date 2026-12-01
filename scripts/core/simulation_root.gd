@@ -8215,6 +8215,8 @@ var _air_cas_clock := 0.0
 const AIR_FUEL_STOP_TEXT := "Treibstoff reicht nur noch für den Abflug vom Ort – das Schiff landet."
 var _air_role_elapsed := 0.0
 var _air_sortie_serial := 0
+## Blocker 0.1 (30.11.2026): Landeaufrufe, die fuer nach dem Tick vorgemerkt sind (craft_id -> true). Nur Laufzeit, kein Speicherformat.
+var _air_landing_calls_queued: Dictionary = {}
 var _air_role_data_cache: Dictionary = {}
 const AIR_GROUND_DISPERSION = preload("res://scripts/mission/air_support_dispersion.gd")
 const AIR_GROUND_ADAPTER = preload("res://scripts/mission/air_support_ground_adapter.gd")
@@ -8296,7 +8298,22 @@ func get_air_support_world_pose(craft_id: String) -> Dictionary:
 	var origin: Vector2 = terrain.call("grid_to_world", Vector2i.ZERO)
 	var q: Vector2 = Vector2(terrain.call("grid_to_world", Vector2i(1, 0))) - origin
 	var r: Vector2 = Vector2(terrain.call("grid_to_world", Vector2i(0, 1))) - origin
-	return {"position":origin + q * axial.x + r * axial.y, "heading_rad":pose.heading_rad}
+	var result := {"position":origin + q * axial.x + r * axial.y, "heading_rad":pose.heading_rad}
+	# H4 (Spielfluss 01.12.2026): Fahrt in Weltfeldern je Sekunde und Ziel des Flugs, nur zum Anzeigen (fluessige Darstellung, Zielmarke).
+	var velocity_axial: Vector2 = SPACE_GRID.HEX.plane_to_axial(pose.velocity_plane)
+	result["velocity"] = q * velocity_axial.x + r * velocity_axial.y
+	var sortie: Dictionary = _air_support_sorties.get(craft_id, {})
+	if typeof(sortie.get("goal_plane")) == TYPE_VECTOR2:
+		var goal_axial: Vector2 = SPACE_GRID.HEX.plane_to_axial(sortie.goal_plane)
+		var goal_world: Vector2 = origin + q * goal_axial.x + r * goal_axial.y
+		var role_active: bool = not Array(sortie.get("waypoints", [])).is_empty() or not Dictionary(sortie.get("air_role", {})).is_empty()
+		var kind := ""
+		if not String(sortie.get("returning", "")).is_empty(): kind = "land"
+		elif not role_active and pose.position_plane.distance_to(sortie.goal_plane) > 0.6: kind = "course"
+		if not kind.is_empty():
+			result["goal_position"] = goal_world
+			result["goal_kind"] = kind
+	return result
 
 func get_air_support_ground_target(grid: Vector2i) -> String:
 	return String(_air_ground_occupant(grid).get("unit_id", ""))
@@ -8341,7 +8358,84 @@ func _resolve_air_support_pilot(craft_id: String) -> Dictionary:
 	return {"ok":true, "pilot_id":pilot_id, "pilot":pilot}
 
 func request_air_support_takeoff(craft_id: String) -> Dictionary:
-	return _begin_air_sortie(craft_id, false, Vector2.INF)
+	var started: Dictionary = _begin_air_sortie(craft_id, false, Vector2.INF)
+	if started.get("ok", false): _air_book_order_fuel(craft_id, "start")
+	return started
+
+## ---------------------------------------------------------------- H1a (Spielfluss 01.12.2026): Treibstoff je Start und je Flug-Auftrag
+## Kosten je Auftrag aus data/combat/air_roles.json, Abschnitt fuel_per_order (start_units, flight_units); fehlt er, kostet der Auftrag nichts.
+func _air_order_fuel_cost(kind: String) -> float:
+	return maxf(float(_air_role_config("fuel_per_order").get(kind + "_units", 0.0)), 0.0)
+
+## Eine Buchung fuer einen Start oder einen Flug-Auftrag (gleicher Weg wie die Minutenbuchung), danach Warnung / Abbruch wie dort.
+func _air_book_order_fuel(craft_id: String, kind: String) -> void:
+	var supply: RefCounted = _air_fuel_supply()
+	var units: float = _air_order_fuel_cost(kind)
+	if supply == null or units <= 0.0 or not supply.has_fuel_account(craft_id) or not _air_support_sorties.has(craft_id): return
+	var sortie: Dictionary = _air_support_sorties[craft_id]
+	_air_book_fuel(supply, craft_id, sortie, units)
+	_air_fuel_evaluate(supply, craft_id, sortie, true)
+
+## Reicht der Treibstoff fuer einen Flug-Auftrag (Fliegen, woanders landen)? {} = ja; sonst Ablehnung air_fuel_low. Landen an der Landezone kostet nichts extra.
+func get_air_support_flight_fuel_refusal(craft_id: String) -> Dictionary:
+	var supply: RefCounted = _air_fuel_supply()
+	if supply == null or not supply.has_fuel_account(craft_id): return {}
+	if float(supply.get_fuel(craft_id)) - _air_order_fuel_cost("flight") <= float(_air_fuel_costs(supply).land_at) + 0.00001:
+		return {"ok":false, "reason":"air_fuel_low", "message":"Treibstoff reicht nicht für einen weiteren Flug – nur noch Landen an der Landezone."}
+	return {}
+
+## H2-Pruefung (01.12.2026): traegt das Schiff Luftnahunterstuetzung? Waffe mit Schaden und ein Pilot mit Flugwert > 0 (dieselben Werte wie Bodenfeuer).
+func get_air_support_cas_readiness(craft_id: String) -> Dictionary:
+	var binding: Dictionary = _resolve_air_support_craft(craft_id)
+	if not binding.get("ok", false): return binding
+	var stats: Dictionary = binding.equipment.get_space_combat_stats(craft_id)
+	if not stats.get("ok", false): return {"ok":false, "reason":"equipment_unavailable"}
+	var armed := false
+	for entry in Array(stats.get("weapons", [])):
+		if typeof(entry) == TYPE_DICTIONARY and typeof(entry.get("damage")) in [TYPE_INT, TYPE_FLOAT] and float(entry.damage) > 0.0: armed = true
+	if not armed: return {"ok":false, "reason":"weapon_unavailable"}
+	var pilot: Dictionary = _resolve_air_support_pilot(craft_id)
+	if not pilot.get("ok", false): return pilot
+	var key := "dropship_piloting" if binding.equipment.get_snapshot(craft_id).get("model_id") == "cutlass" else "fighter_piloting"
+	var profile: Variant = pilot.pilot.call("get_character_profile_bundle") if pilot.pilot.has_method("get_character_profile_bundle") else {}
+	var skill: Variant = Dictionary(Dictionary(profile).get("platform_values", {})).get(key) if typeof(profile) == TYPE_DICTIONARY else null
+	if typeof(skill) not in [TYPE_INT, TYPE_FLOAT] or float(skill) <= 0.0: return {"ok":false, "reason":"pilot_skill_unavailable"}
+	return {"ok":true}
+
+## H1b (01.12.2026): in der Luft an einer anderen Stelle landen. Der Aufrufer (Controller) hat die Bodenflaeche geprueft (Platz, eben, begehbar, frei);
+## hier: Luftfelder ueber der Stelle frei, Pilot, Treibstoff. Die Sortie bekommt die neue Landestelle (landing_grid/landing_position, gleiche Felder wie
+## bisher, kein neues Speicherfeld) und fliegt dorthin zurueck; die Landung selbst macht der Rueckflug (_advance_air_roles -> request_air_support_landing).
+func request_air_support_land_at(craft_id: String, grid: Vector2i, position: Vector2) -> Dictionary:
+	if _should_skip_local_tick_processing() or _air_ground_registry() == null: return {"ok":false, "reason":"ground_unavailable"}
+	if is_processing_tick or craft_id.strip_edges().is_empty(): return {"ok":false, "reason":"invalid_context"}
+	if not _air_support_sorties.has(craft_id): return {"ok":false, "reason":"sortie_unavailable"}
+	if _air_fuel_stop_active(craft_id): return _air_fuel_stop_refusal()
+	var sortie: Dictionary = _air_support_sorties[craft_id]
+	var binding: Dictionary = _resolve_air_support_craft(craft_id)
+	if not binding.get("ok", false): return binding
+	var pilot: Dictionary = _resolve_air_support_pilot(craft_id)
+	if not pilot.get("ok", false): return pilot
+	var source: Node = _air_support_source.get_ref()
+	if not is_instance_valid(source) or source.get("is_processing_tick") or sortie.source.get_ref() != source or binding.flight != sortie.flight or not is_air_support_craft_airborne(craft_id): return {"ok":false, "reason":"sortie_context_changed"}
+	var terrain: Node = _air_ground_registry()
+	if terrain.call("get_tile_at_grid", grid) == null or not position.is_finite() or terrain.call("world_to_grid", position) != grid: return {"ok":false, "reason":"invalid_landing_site"}
+	var moved: bool = grid != Vector2i(sortie.landing_grid)
+	if moved:
+		var fuel: Dictionary = get_air_support_flight_fuel_refusal(craft_id)
+		if not fuel.is_empty(): return fuel
+	var old_grid: Vector2i = sortie.landing_grid
+	var old_position: Vector2 = sortie.landing_position
+	sortie["landing_grid"] = grid
+	sortie["landing_position"] = position
+	var begun: Dictionary = _air_begin_return(craft_id, "player")
+	if not begun.get("ok", false):
+		sortie["landing_grid"] = old_grid
+		sortie["landing_position"] = old_position
+		# Der Rueckflug zur alten Landezone laeuft weiter, falls er schon lief (das Ziel blieb dort).
+		if not String(sortie.get("returning", "")).is_empty(): _air_set_goal(craft_id, old_grid)
+		return begun
+	if moved: _air_book_order_fuel(craft_id, "flight")
+	return {"ok":true, "craft_id":craft_id, "landing_grid":grid, "message":"Fliegt zur neuen Landestelle (%d, %d) und landet." % [grid.x, grid.y]}
 
 ## Luftrollen F(b): gemeinsame Vorpruefung fuer Start und Ankunft im Kreisen, ohne Seiteneffekt. Gilt fuer jedes Kampagnenschiff mit Pilot an Bord
 ## (keine Sperre nach Schiffsart). Bei Erfolg {"ok":true, "binding":...}, sonst {"ok":false, "reason":...} wie bisher.
@@ -8353,7 +8447,9 @@ func _air_start_gate(craft_id: String, arriving: bool) -> Dictionary:
 	if not pilot.get("ok", false): return pilot
 	# Luftrollen 2: mit Treibstoffkonto und Rest <= Ortsabflug + 1 kein Lufteinsatz (gilt auch fuer die Ankunft im Kreisen).
 	var fuel_supply: RefCounted = _air_fuel_supply()
-	if fuel_supply != null and fuel_supply.has_fuel_account(craft_id) and float(fuel_supply.get_fuel(craft_id)) <= float(_air_fuel_costs(fuel_supply).land_at) + 0.00001:
+	# H1a (01.12.2026): ein Start kostet selbst Treibstoff (air_roles.json fuel_per_order.start_units); nach dem Start muss der Ortsabflug + Reserve uebrig bleiben.
+	var start_cost: float = 0.0 if arriving else _air_order_fuel_cost("start")
+	if fuel_supply != null and fuel_supply.has_fuel_account(craft_id) and float(fuel_supply.get_fuel(craft_id)) - start_cost <= float(_air_fuel_costs(fuel_supply).land_at) + 0.00001:
 		return {"ok":false, "reason":"air_fuel_low", "message":"Treibstoff reicht nur noch für den Abflug vom Ort – kein Lufteinsatz."}
 	if not arriving:
 		var controller: Node = get_parent().get_node_or_null("TacticalController")
@@ -8435,8 +8531,10 @@ func request_air_support_landing(craft_id: String) -> Dictionary:
 	var pilot: Dictionary = _resolve_air_support_pilot(craft_id)
 	if not pilot.get("ok", false): return pilot
 	var pose: Dictionary = binding.flight.get_snapshot()
-	if is_air_support_craft_airborne(craft_id) and (not Array(sortie.get("waypoints", [])).is_empty() or not String(sortie.get("returning", "")).is_empty()) and (pose.position_plane.distance_to(SPACE_GRID.HEX.axial_to_plane(Vector2(sortie.landing_grid))) > 0.15 or pose.velocity_plane.length() > 0.1):
-		# Luftrollen 1b: aus der Rundbahn (oder im Rueckflug) fliegt das Schiff selbst zur Landezone und landet dort. Von Hand weggeflogen: weiter not_at_landing_site.
+	if is_air_support_craft_airborne(craft_id) and (pose.position_plane.distance_to(SPACE_GRID.HEX.axial_to_plane(Vector2(sortie.landing_grid))) > 0.15 or pose.velocity_plane.length() > 0.1):
+		# Luftrollen 1b: aus der Rundbahn (oder im Rueckflug) fliegt das Schiff selbst zur Landezone und landet dort.
+		# Blocker 0.1 (30.11.2026, Spielrunde r09): auch von Hand weggeflogen (Fliegen) fliegt "Landen" zur Landezone zurueck und landet; vorher blieb es bei not_at_landing_site
+		# und das Schiff haengte in der Luft.
 		if String(sortie.get("returning", "")).is_empty():
 			var begun: Dictionary = _air_begin_return(craft_id, "player")
 			if not begun.get("ok", false): return begun
@@ -8450,9 +8548,16 @@ func request_air_support_landing(craft_id: String) -> Dictionary:
 			if not ground.get("ok", false): return ground
 			if not String(ground.unit_id).is_empty(): return {"ok":false, "reason":"ground_landing_occupied"}
 	var controller: Node = get_parent().get_node_or_null("TacticalController")
-	if controller == null or not controller.has_method("_ground_ship_touchdown_ready") or not controller.call("_ground_ship_touchdown_ready", craft_id, sortie.landing_position, false): return {"ok":false, "reason":"ground_landing_occupied"}
+	if controller == null or not controller.has_method("_ground_ship_touchdown_ready"): return {"ok":false, "reason":"ground_landing_occupied"}
+	if not controller.call("_ground_ship_touchdown_ready", craft_id, sortie.landing_position, false):
+		# Blocker 0.1: Scheitert die Pruefung nur an der Bodenuhr (mitten im Tick), ist die Landezone nicht belegt: eigener Grund, der Aufrufer versucht es nach dem Tick erneut.
+		return {"ok":false, "reason":"hex_clock_unsynced"} if str(controller.get("_touchdown_refusal_reason")) == "hex_clock_unsynced" else {"ok":false, "reason":"ground_landing_occupied"}
 	var ended: Dictionary = _end_air_sortie(craft_id, sortie, binding, source, pose)
-	if ended.get("ok", false): _air_emit_role_event(craft_id, "landed", "Gelandet.")
+	if ended.get("ok", false):
+		# H1b (01.12.2026): Der Flug kehrt in seine Lage vor dem Start zurueck (Strategie-Lage, nicht die Karte). Wo das Schiff auf der Karte steht,
+		# fuehrt der Controller (geparkte Abfolge); liegt die Landestelle woanders als der Startplatz, zieht er das geparkte Schiff dorthin um.
+		if controller.has_method("_on_air_ship_touchdown"): controller.call("_on_air_ship_touchdown", craft_id, Vector2(sortie.landing_position))
+		_air_emit_role_event(craft_id, "landed", "Gelandet.")
 	return ended
 
 ## Shared tail of the landing: the craft leaves the air back to its pose before the sortie. LC2b: also used by the
@@ -8484,6 +8589,9 @@ func request_air_support_move(command: Dictionary) -> Dictionary:
 	if _air_support_move_receipts.size() >= 4096: return {"ok":false, "reason":"receipt_capacity"}
 	if not _air_support_sorties.has(id): return {"ok":false, "reason":"sortie_unavailable"}
 	if _air_fuel_stop_active(id): return _air_fuel_stop_refusal()
+	# H1a: jeder Flug-Auftrag kostet Treibstoff; reicht er nicht, bleibt nur das Landen an der Landezone.
+	var fuel_refusal: Dictionary = get_air_support_flight_fuel_refusal(id)
+	if not fuel_refusal.is_empty(): return fuel_refusal
 	var binding: Dictionary = _resolve_air_support_craft(id)
 	if not binding.get("ok", false): return binding
 	var pilot: Dictionary = _resolve_air_support_pilot(id)
@@ -8494,6 +8602,7 @@ func request_air_support_move(command: Dictionary) -> Dictionary:
 	if not goal_result.get("ok", false): return goal_result
 	_air_end_role(id, "Kreisen beendet.")
 	_air_support_move_receipts[command.request_id] = signature
+	_air_book_order_fuel(id, "flight")
 	return {"ok":true, "replayed":false}
 
 ## Luftrollen 1b: bisheriges Endstueck von request_air_support_move (Karte, Belegung, Navigationsanspruch, Masse, Lenkung,
@@ -8535,6 +8644,8 @@ func _air_set_goal_plane(id: String, target_plane: Vector2, face_plane: Variant 
 	var claim: Dictionary = binding.combat.record_navigation_claim(id, pose.space_area_id, cells)
 	if not claim.get("ok", false): return claim
 	binding.combat.set_flight_control(id, {"goal":goal, "hull":profile.hull, "power":profile.power, "air_support_move":true, "mission_root":weakref(self), "equipment_snapshot":binding.equipment.get_snapshot(id), "area_id":pose.space_area_id})
+	# H4: das Flugziel nur fuer die Anzeige merken (get_air_support_world_pose); steht nicht im Speicherstand.
+	if _air_support_sorties.has(id): _air_support_sorties[id]["goal_plane"] = target_plane
 	return {"ok":true}
 
 ## Fussabdruck am Zielfeld fuer die Ausrichtung, die face_plane dem Schiff dort gibt: Blick vom Zielfeld zum Zielpunkt, liegt dieser auf dem Zielfeld
@@ -8820,6 +8931,8 @@ func request_air_support_circle(command: Dictionary) -> Dictionary:
 		var failure: Dictionary = ring.duplicate()
 		failure["took_off"] = false
 		return failure
+	# H1a: ein Kreisen vom Boden aus ist ein Start (Buchung erst jetzt, ein abgebrochener Start bucht nichts).
+	if took_off: _air_book_order_fuel(id, "start")
 	_air_drop_role_order(id, request_id)
 	var message: String = {"none":"Kreist an Feld (%d, %d).", "cas":"Luftnahunterstützung an Feld (%d, %d).", "air_defense":"Luftschutz an Feld (%d, %d)."}[role] % [center.x, center.y]
 	var result := {"ok":true, "replayed":false, "craft_id":id, "role":role, "center_hex":center, "waypoint_index":int(ring.waypoint_index), "took_off":took_off, "message":message}
@@ -9286,6 +9399,23 @@ func _air_nose_hold(craft_id: String, sortie: Dictionary, pose: Dictionary, elap
 	sortie["nose_hold_seconds"] = held
 	return true
 
+## Landung am Ende des Rueckflugs (aus dem Takt oder, bei laufender Bodenuhr, nach dem Tick). Meldet "Landezone belegt" einmal je Sortie.
+func _air_try_return_landing(craft_id: String) -> void:
+	_air_landing_calls_queued.erase(craft_id)
+	if not _air_support_sorties.has(craft_id): return
+	var sortie: Dictionary = _air_support_sorties[craft_id]
+	var landed: Dictionary = request_air_support_landing(craft_id)
+	if not landed.get("ok", false) and String(landed.get("reason", "")) == "hex_clock_unsynced":
+		# Blocker 0.1: Mitten im Tick laeuft die Bodenuhr (hex_ground) einen Takt hinterher; can_block_hex_ground_cells lehnt dann jede Landung ab
+		# und das Schiff haengte ewig ueber der Landezone. Das ist keine belegte Landezone: die Landung nach dem Tick wiederholen (dann ist die Uhr gleich).
+		if not _air_landing_calls_queued.has(craft_id):
+			_air_landing_calls_queued[craft_id] = true
+			call_deferred("_air_try_return_landing", craft_id)
+		return
+	if not landed.get("ok", false) and String(landed.get("reason", "")) == "ground_landing_occupied" and not bool(sortie.get("landing_blocked_reported", false)):
+		sortie["landing_blocked_reported"] = true
+		_air_emit_role_event(craft_id, "landing_blocked", "Landezone belegt; das Schiff wartet über der Landezone.")
+
 ## Takt 0,2 s (kehrt sofort zurueck, wenn keine Sortie fliegt): naechster Wegpunkt der Rundbahn bzw. Landung am Ende des Rueckflugs.
 func _advance_air_roles(delta: float) -> void:
 	_advance_air_fuel(delta)
@@ -9323,10 +9453,7 @@ func _advance_air_roles(delta: float) -> void:
 		if not returning.is_empty():
 			var site: Vector2 = SPACE_GRID.HEX.axial_to_plane(Vector2(sortie.landing_grid))
 			if pose.position_plane.distance_to(site) <= 0.15 and pose.velocity_plane.length() <= 0.1:
-				var landed: Dictionary = request_air_support_landing(craft_id)
-				if not landed.get("ok", false) and String(landed.get("reason", "")) == "ground_landing_occupied" and not bool(sortie.get("landing_blocked_reported", false)):
-					sortie["landing_blocked_reported"] = true
-					_air_emit_role_event(craft_id, "landing_blocked", "Landezone belegt; das Schiff wartet über der Landezone.")
+				_air_try_return_landing(craft_id)
 			elif not has_control and _resolve_air_support_pilot(craft_id).get("ok", false):
 				_air_set_goal(craft_id, sortie.landing_grid)
 			continue

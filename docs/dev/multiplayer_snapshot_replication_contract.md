@@ -100,6 +100,14 @@ Debug:
 - `MissionTacticalSandboxController` publiziert Dropship-Anzeigezustand in den Snapshot-Kontext.
 - `SimulationRoot` bleibt die zentrale Stelle, die den finalen Multiplayer-Snapshot baut.
 
+## Manuelle Pause (01.12.2026)
+Waehrend einer Host-Pause stehen die Host-Ticks; es entstehen keine neuen Snapshots.
+Der Pausenstand (pausiert, von wem, Revision) laeuft deshalb nicht im Tick-Snapshot,
+sondern als eigener zuverlaessiger RPC des Autoloads `WorldPause`
+(`_receive_pause_state`, Host -> alle, auch beim Verbinden eines Peers). Clients
+setzen damit nur ihre lokale Pause und Anzeige; Client-Anfragen lehnt der Host ab
+(`host_only`). Vertrag: `world_pause_contract.md`.
+
 ## Nicht enthalten
 - Prediction/Rollback
 - Interest Management

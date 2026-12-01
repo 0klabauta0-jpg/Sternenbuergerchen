@@ -92,6 +92,25 @@ func set_position(new_position: Vector2) -> void:
 	position = new_position
 
 
+## Landung aus dem Luftweg an anderer Stelle: das Schiff der aktiven oder geparkten Sequenz steht jetzt dort.
+## Aktiv: Position, LZ und Vorposition springen, Tick- und Anzeigeposition werden ungueltig. Geparkt: position/lz_position.
+## Gibt false zurueck, wenn das Schiff keine Sequenz hat.
+func relocate_ship(target_craft_id: String, new_position: Vector2) -> bool:
+	if is_active_for_craft(target_craft_id):
+		position = new_position
+		lz_position = new_position
+		prev_position = new_position
+		tick_position = Vector2.INF
+		last_presented = Vector2.INF
+		return true
+	if parallel_by_craft.has(target_craft_id):
+		var sequence: Dictionary = parallel_by_craft[target_craft_id]
+		sequence["position"] = new_position
+		sequence["lz_position"] = new_position
+		return true
+	return false
+
+
 ## Kreisen abgelehnt: das Schiff landet; Grund und Satz bleiben fuer Karte/Diagnose.
 func refuse_circle(reason: String, note: String) -> void:
 	arrival_mode = AIR_DEFENSE_PLAN.ARRIVAL_LAND
