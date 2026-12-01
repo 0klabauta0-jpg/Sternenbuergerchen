@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Editor: Polisa-Bausteine (S5)
+- Neue Palettengruppe „Polisa“: fünf Läden (aus dem Stationsmodell in Blender geschnitten, `art/polisa_bausteine_20261201/export_laeden.py`) sowie Verwaltung und Krankenstation (Tripo). Läden sind begehbare Bausteine (neues Katalogfeld `begehbar`: als Ganzes bearbeitbar, sperren keine Felder); Verwaltung/Krankenstation sperren wie Gebäude. Ring (170 Einheiten) bewusst nicht übernommen. Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`.
+- Prüfung: `editor_polisa_bausteine_verifier` 63/0, Palette 63/0 (11 Gruppen, 164 sichtbar), Editor-, E4-, Außenposten- und Materialprüfer grün.
+
 ## 2026-12-01 - Editor: Objekte verschieben (S4)
 - Gesetzte Einfeld-Objekte (Kisten, Deckung, Bauteile) lassen sich per Knopf `Verschieben` oder Kontextmenü auf ein freies Feld setzen; Drehung, Maßstab und Missionseigenschaften wandern mit, ein Undo-Schritt. Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`.
 - Prüfung: `editor_object_move_verifier` 26/0, Editor-Prüfer (Gebäude, Drehen, Skalieren, E2, E3-Layout, GM01) grün; `bugfix_map_editor_asset_rotation_context_menu` 40/1 vorbestehend.

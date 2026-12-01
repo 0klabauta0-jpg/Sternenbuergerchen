@@ -8,10 +8,10 @@ const VIEW_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_3d_view
 const CATALOG: GDScript = preload("res://scripts/terrain/terrain_tile_catalog.gd")
 
 const EXPECTED_GROUPS: PackedStringArray = [
-	"terrain", "gelaende", "gebaeude", "space_station", "bodenstationen", "deckung", "kisten_fracht", "nature_props", "einheiten_gegner", "auftrag",
+	"terrain", "gelaende", "gebaeude", "space_station", "polisa", "bodenstationen", "deckung", "kisten_fracht", "nature_props", "einheiten_gegner", "auftrag",
 ]
 const EXPECTED_NAMES: PackedStringArray = [
-	"Boden", "Gelände", "Gebäude", "Station", "Bodenstationen", "Deckung", "Kisten und Fracht", "Natur", "Einheiten und Gegner", "Auftrag",
+	"Boden", "Gelände", "Gebäude", "Station", "Polisa", "Bodenstationen", "Deckung", "Kisten und Fracht", "Natur", "Einheiten und Gegner", "Auftrag",
 ]
 const FIXED_SOLID: String = "frontier_scene_solid"
 const PREFS_SCRATCH: String = "user://map_editor_hex_palette_verifier_prefs.json"
@@ -152,8 +152,8 @@ func _test_catalog() -> void:
 			unknown_group += 1
 		if bool(entry.get("palette_visible", true)):
 			visible_count += 1
-	_check(unknown_group == 0, "jeder Eintrag liegt in einer der zehn Gruppen")
-	_check(visible_count == 157, "157 sichtbare Eintraege (123 aus E1 + 15 aus Editor E2 + 10 aus Editor E4 + 9 Tripo-Felsen 29.11.), gezaehlt: %d" % visible_count)
+	_check(unknown_group == 0, "jeder Eintrag liegt in einer der elf Gruppen")
+	_check(visible_count == 164, "164 sichtbare Eintraege (123 aus E1 + 15 aus Editor E2 + 10 aus Editor E4 + 9 Tripo-Felsen 29.11. + 7 Polisa-Bausteine 01.12.), gezaehlt: %d" % visible_count)
 	var wreck: Dictionary = catalog.get_type("resource_wreck_solid")
 	var deck: Dictionary = catalog.get_type("glut_bridge_deck")
 	_check(not wreck.is_empty() and bool(wreck.get("palette_visible", true)), "Wrack ist sichtbar im Katalog")

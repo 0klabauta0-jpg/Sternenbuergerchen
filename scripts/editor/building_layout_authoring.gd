@@ -12,6 +12,11 @@ static func catalog() -> Dictionary:
 static func supported(asset_id: String) -> bool:
 	return catalog().has(asset_id)
 
+## Editor S5: begehbare Bausteine (Polisa-Laeden) sind als Ganzes waehl-, dreh-, skalier- und verschiebbar,
+## sperren aber keine Felder und kollidieren nicht mit anderen Gebaeuden (wie Polisa: reine Darstellung).
+static func walkable(asset_id: String) -> bool:
+	return bool(Dictionary(catalog().get(asset_id, {})).get("begehbar", false))
+
 static func fields(tile) -> Dictionary:
 	var result: Dictionary = {}
 	for key in FIELDS: result[key] = tile.get(key)
@@ -93,7 +98,7 @@ static func _error(message: String) -> Dictionary:
 static func _occupied(props: Array) -> Dictionary:
 	var cells: Dictionary={}
 	for prop in props:
-		if not supported(String(prop.get("asset_id",""))): continue
+		if not supported(String(prop.get("asset_id",""))) or walkable(String(prop.get("asset_id",""))): continue
 		for cell in Array(prop.get("reserved_grids",[])): cells[key_at(Vector2i(cell[0],cell[1]))]=true
 	return cells
 
@@ -169,12 +174,15 @@ static func plan(map, action: String, payload: Dictionary) -> Dictionary:
 		edited.reserved_grids=footprint(map,edited)
 		for cell in edited.reserved_grids: affected[key_at(Vector2i(cell[0],cell[1]))]=true
 		for other in props:
+			if walkable(String(edited.get("asset_id",""))) or walkable(String(other.get("asset_id",""))): continue
 			if String(other.get("building_id",""))!=id and supported(String(other.get("asset_id",""))) and _intersects(hull(edited),hull(other)): return _error("Gebaeude ueberlappt ein anderes Gebaeude.")
 		var protected:=_protected_points(map)
+		var edited_walkable:=walkable(String(edited.get("asset_id","")))
 		for cell in edited.reserved_grids:
 			var grid:=Vector2i(cell[0],cell[1]); var key:=key_at(grid)
 			var tile=map.get_tile_at_grid(grid)
 			if tile==null: return _error("Gebaeude reicht ueber den Kartenrand.")
+			if edited_walkable: continue
 			var substrate: Dictionary=base.get(key,fields(tile))
 			if bool(substrate.get("explicit_hex_ramps", false)) and int(substrate.get("ramp_direction", -1)) >= 0: return _error("Gebaeude braucht ein Plateau, keine Rampe.")
 			if not bool(substrate.walkable) or not String(substrate.object_type_id).is_empty() or String(substrate.surface_type)=="water": return _error("Gebaeude kollidiert mit Terrain oder einem Objekt.")
@@ -195,7 +203,7 @@ static func plan(map, action: String, payload: Dictionary) -> Dictionary:
 			new_base[key]=substrate
 			var height_class:=0
 			for prop in props:
-				if not supported(String(prop.get("asset_id",""))): continue
+				if not supported(String(prop.get("asset_id",""))) or walkable(String(prop.get("asset_id",""))): continue
 				for cell in Array(prop.get("reserved_grids",[])):
 					if Vector2i(int(cell[0]),int(cell[1]))==grid:
 						height_class=maxi(height_class,mini(3,ceili(float(catalog()[prop.asset_id].max[1])*float(prop.get("scale",1.0))/.42)))

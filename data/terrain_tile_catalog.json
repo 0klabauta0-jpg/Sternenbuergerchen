@@ -21,6 +21,11 @@
 			"collapsed": false
 		},
 		{
+			"group_id": "polisa",
+			"display_name": "Polisa",
+			"collapsed": false
+		},
+		{
 			"group_id": "bodenstationen",
 			"display_name": "Bodenstationen",
 			"collapsed": false
@@ -3328,6 +3333,104 @@
 			"edge_type": "none",
 			"preserve_hill_fields": true,
 			"texture_path": "res://Assets/curated/felsen_20261129/felsturm_02_vorschau.png"
+		},
+		{
+			"type_id": "polisa_laden_infanterie",
+			"display_name": "Polisa: Laden Infanterie",
+			"palette_group": "polisa",
+			"placement_layer": "object",
+			"surface_type": "ground",
+			"walkable": true,
+			"blocks_los": false,
+			"cover_value": 0,
+			"height_level": 0,
+			"object_height": 0,
+			"palette_visible": true,
+			"texture_path": "res://art/editor_polisa_20261201/vorschau_polisa_laden_infanterie.png"
+		},
+		{
+			"type_id": "polisa_laden_ruestung",
+			"display_name": "Polisa: Laden Rüstung",
+			"palette_group": "polisa",
+			"placement_layer": "object",
+			"surface_type": "ground",
+			"walkable": true,
+			"blocks_los": false,
+			"cover_value": 0,
+			"height_level": 0,
+			"object_height": 0,
+			"palette_visible": true,
+			"texture_path": "res://art/editor_polisa_20261201/vorschau_polisa_laden_ruestung.png"
+		},
+		{
+			"type_id": "polisa_laden_technik",
+			"display_name": "Polisa: Laden Technik",
+			"palette_group": "polisa",
+			"placement_layer": "object",
+			"surface_type": "ground",
+			"walkable": true,
+			"blocks_los": false,
+			"cover_value": 0,
+			"height_level": 0,
+			"object_height": 0,
+			"palette_visible": true,
+			"texture_path": "res://art/editor_polisa_20261201/vorschau_polisa_laden_technik.png"
+		},
+		{
+			"type_id": "polisa_laden_versorgung",
+			"display_name": "Polisa: Laden Versorgung",
+			"palette_group": "polisa",
+			"placement_layer": "object",
+			"surface_type": "ground",
+			"walkable": true,
+			"blocks_los": false,
+			"cover_value": 0,
+			"height_level": 0,
+			"object_height": 0,
+			"palette_visible": true,
+			"texture_path": "res://art/editor_polisa_20261201/vorschau_polisa_laden_versorgung.png"
+		},
+		{
+			"type_id": "polisa_laden_fracht",
+			"display_name": "Polisa: Laden Fracht",
+			"palette_group": "polisa",
+			"placement_layer": "object",
+			"surface_type": "ground",
+			"walkable": true,
+			"blocks_los": false,
+			"cover_value": 0,
+			"height_level": 0,
+			"object_height": 0,
+			"palette_visible": true,
+			"texture_path": "res://art/editor_polisa_20261201/vorschau_polisa_laden_fracht.png"
+		},
+		{
+			"type_id": "polisa_verwaltung",
+			"display_name": "Polisa: Verwaltung",
+			"palette_group": "polisa",
+			"placement_layer": "object",
+			"surface_type": "ground",
+			"walkable": false,
+			"blocks_los": true,
+			"cover_value": 80,
+			"height_level": 0,
+			"object_height": 3,
+			"palette_visible": true,
+			"texture_path": "res://art/editor_polisa_20261201/vorschau_polisa_verwaltung.png"
+		},
+		{
+			"type_id": "polisa_krankenstation",
+			"display_name": "Polisa: Krankenstation",
+			"palette_group": "polisa",
+			"placement_layer": "object",
+			"surface_type": "ground",
+			"walkable": false,
+			"blocks_los": true,
+			"cover_value": 80,
+			"height_level": 0,
+			"object_height": 3,
+			"palette_visible": true,
+			"texture_path": "res://art/editor_polisa_20261201/vorschau_polisa_krankenstation.png"
 		}
 	]
 }

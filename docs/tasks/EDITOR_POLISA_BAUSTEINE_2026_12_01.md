@@ -107,6 +107,29 @@ Figur 0,609 gebaut (0,609 × K 0,860444 = 0,524 = Einsatzfigur). Gegen 0,520 wir
   `bugfix_map_editor_asset_rotation_context_menu` 40/1 (vorbestehend).
 - Grenze: Missionsanker (Marker, Gruppe) werden beim Umzug neu angelegt; ihr Undo läuft wie beim Löschen über das Szenario, nicht über die Kachel-Historie.
 
+## Durchführung S5 Polisa-Bausteine (01.12.2026)
+- Neue Palettengruppe `polisa` mit sieben Bausteinen (Gebäudekatalog + Palette + Szene `scenes/terrain/editor_polisa/*.tscn`
+  + Vorschau `art/editor_polisa_20261201/vorschau_*.png`, gerendert mit `tools/render_editor_vorschau.py`):
+  - Fünf Läden Infanterie, Rüstung, Technik, Versorgung, Fracht: aus dem Stationsmodell geschnitten mit
+    `art/polisa_bausteine_20261201/export_laeden.py` (Blender 5.1 kopflos; nutzt `build_station.py#build_structure`,
+    Raumrechteck aus `layout.json` + 0,3 Rand, ab Deckplatte, um die Raummitte zentriert) → `Assets/curated/polisa_bausteine_20261201/laden_*.glb`,
+    Maße und Hashes in `art/polisa_bausteine_20261201/manifest.json`. Je 16,6 × 16,6 Einheiten (1 Einheit = Hexfeldabstand, wie Polisa).
+  - Verwaltung (21,8 × 28 × 9) und Krankenstation (20 × 17,8 × 9,3): Tripo-Modelle aus `polisa_raeume_20261201` mit den Breiten aus
+    `polisa_station_visual.gd` (`REAR_ROOMS`).
+- Läden sind **begehbar** (neues Katalogfeld `begehbar`, `building_layout_authoring.gd::walkable`): als Ganzes wählen, drehen,
+  skalieren, verschieben, entfernen; sperren keine Felder, keine Untergrunddaten, keine Überschneidungsprüfung — wie Polisa heute
+  (reine Darstellung). Verwaltung und Krankenstation sperren ihre Felder wie andere Gebäude. Vertrag `editor_building_authoring_contract.md`.
+- **Nicht übernommen:** der Tripo-Ring (170 Einheiten Durchmesser). Als Baustein würde seine Hülle fast jede Karte umfassen und alles
+  darin wäre „im Ring“ gewählt. Dafür bräuchte es eine eigene Regel (Auswahl nur über den Rand). Schilder, Schaufiguren und Beschriftungen
+  der Läden sind in Polisa Godot-Knoten des Visual-Skripts und fehlen den Bausteinen.
+- Prüfung: neu `editor_polisa_bausteine_verifier` 63/0 (Palette, Vorschau, Namen, Hülle = Modellgrenzen, Laden begehbar/wählbar/
+  drehen/skalieren/verschieben, Verwaltung sperrt 743/743 Felder, Überschneidung, Speichern/Laden); `map_editor_hex_palette_verifier`
+  63/0 (jetzt 11 Gruppen, 164 sichtbar), `editor_building_controls_verifier` 29/0, `editor_building_scale_verifier` 27/0,
+  `editor_rotation_fine_verifier` 25/0, `editor_object_move_verifier` 26/0, `editor_e4_modelle_verifier` 276/0,
+  `editor_e3_ui_layout_verifier` 287/0, `editor_e1_eight_maps_load_verifier` 24/0, `outpost_blocking_verifier` 130/0,
+  `review_completion_building_material_verifier` 30/0.
+- Folgepunkt: die Spielkarte Polisa aus diesen Bausteinen neu aufbauen (eigener Task, siehe Nicht-Ziele).
+
 ## Nicht-Ziele
 - Kein Umbau der Spielkarte Polisa auf Kartenbausteine in diesem Task (eigener Folgeschritt nach S5).
 - Keine freie Position zwischen Feldmitten, keine Kippung im Editor.
