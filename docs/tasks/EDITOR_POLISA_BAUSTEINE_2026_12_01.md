@@ -79,6 +79,20 @@ Figur 0,609 gebaut (0,609 × K 0,860444 = 0,524 = Einsatzfigur). Gegen 0,520 wir
   „Palette nach Anzeigenamen sortiert“ besteht auch ohne diese Änderung).
 - Hinweis: Die Drehknöpfe bleiben in diesem Schritt bei ±90° (S3).
 
+## Durchführung S3 Drehen in 15-Grad-Schritten (01.12.2026)
+- `map_editor.gd`: Konstanten `ROTATION_FINE_STEP_DEGREES` 15 und `ROTATION_COARSE_STEP_DEGREES` 90. Drehwerkzeug:
+  Klick +15°, Umschalt 90°, Strg zurück (Rampen weiter 60°, zurück mit Strg oder Umschalt). Neue Knöpfe −15/+15 im
+  Eigenschaftsbereich (gleiche Sperre wie ±90) und −15°/+15° bei Gebäuden. `_normalize_object_rotation_degrees` rastet
+  auf 15° statt 90°. Laden, Speichern und 3D-Ansicht übernehmen beliebige Winkel bereits (keine Rundung außerhalb des Editors).
+- Verträge `map_editor_asset_workflow_contract.md` (§ Rotation) und `editor_building_authoring_contract.md` angepasst.
+- Prüfung: neu `editor_rotation_fine_verifier` 25/0 (Objekt und Gebäude, Klick/Umschalt/Strg, Knöpfe, Sperre, Undo,
+  reservierte Felder = gedrehte Hülle, Speichern/Laden); `editor_building_scale_verifier` 27/0,
+  `editor_building_controls_verifier` 29/0, `editor_e3_ui_layout_verifier` 285/0, `gm01_frontier_editor_guard_verifier` 24/0.
+  Vorbestehend rot (auf main `c4aea50ab` ohne S3 gleich): `bugfix_map_editor_asset_rotation_context_menu` 40/1
+  (3D-Modell `factory_building_a`), `task_491_map_editor_runtime_builder_workbench` (Werkbank-Leiste fehlt),
+  `task_483_map_editor_asset_workflow_polish` 23/1 (Palettensortierung).
+- Kontextmenü dreht weiter in 90°-Schritten.
+
 ## Nicht-Ziele
 - Kein Umbau der Spielkarte Polisa auf Kartenbausteine in diesem Task (eigener Folgeschritt nach S5).
 - Keine freie Position zwischen Feldmitten, keine Kippung im Editor.
