@@ -355,7 +355,9 @@ func _follow_flight() -> bool:
 	if not _check(await _wait_guided(func(): return _departed(), 90000, "abheben im einsatz"), "Schiff hebt nach dem Aufsitzen ab"):
 		return false
 	# Rueckflug.
+	# 01.12.2026: Erst zurueck zur Heimatbasis (Besatzung und Schiff werden dort neu eingeplant), dann mit den Daten nach Polisa.
 	var home_orbit := String(Dictionary(_space().get("location_orbits", {})).get("homebase", ""))
+	var polisa_orbit := String(Dictionary(_space().get("location_orbits", {})).get("polisa", ""))
 	await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit", 60000, "orbit nach einsatz")
 	_flow.call("_show_star_map")
 	_check(await _wait_hint("m1_fly_home"), "Nach dem Einsatz zeigt die Kette 'm1_fly_home'")
@@ -374,16 +376,78 @@ func _follow_flight() -> bool:
 		return false
 	_flow.call("_show_homebase")
 	_runtime.call("observe_campaign_progress")
-	# Hochladen: Pfeil Basis -> Datenterminal -> Hochladen.
-	_check(await _wait_hint("m1_upload"), "Zuhause zeigt die Kette 'm1_upload'")
+	# Zweiter Flug: Basis -> Polisa. Die Kette fuehrt durch Pilot, Einsteigen, Abheben.
+	_check(await _wait_guided(func(): return _active() in ["m1_polisa_pilot", "m1_polisa_board", "m1_polisa_takeoff"], 15000, "polisa vorbereiten"), "Zuhause fuehrt die Kette zum Flug nach Polisa (aktiv '%s')" % _active())
+	_screen.call("request_operation", "select_destination", {"location_id": "polisa", "job_id": ""})
+	_screen.call("request_operation", "craft", {"craft_id": _craft_id})
+	_screen.call("request_operation", "focus_fireteam", {"fireteam_id": _team_id})
+	var polisa_craft: Dictionary = Dictionary(_screen.call("get_operations_snapshot").get("selected_craft", {}))
+	if String(polisa_craft.get("pilot_id", "")).is_empty():
+		_screen.call("request_operation", "pilot", {"craft_id": _craft_id, "unit_id": _pilot_id})
+	if not Array(polisa_craft.get("payload_fireteam_ids", [])).has(_team_id):
+		_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+	if _screen.call("get_base_personnel_runtime") != null and not await _prepare_sortie_base():
+		return false
+	var polisa_start: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
+	if not _check(bool(polisa_start.get("ok", false)), "Abheben mit Ziel Polisa nimmt an (%s)" % String(polisa_start.get("reason", "ok"))):
+		return false
+	_flow.call("_show_star_map")
+	_check(await _wait_hint("m1_polisa_jump"), "Im Mondorbit zeigt die Kette 'm1_polisa_jump'")
+	if not _press_active():
+		_fallback("Flug nach Polisa (Sternkarte: Polisa anklicken)")
+		_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": polisa_orbit, "request_id": "guided-c:polisa"})
+	if not _check(await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == polisa_orbit, 30000, "polisasprung"), "Polisa-Orbit erreicht"):
+		return false
+	await _wait_frames_c(20)
+	_check(await _wait_hint("m1_polisa_approach"), "Im Polisa-Orbit zeigt die Kette 'm1_polisa_approach'")
+	var approach: Dictionary = _screen.call("request_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "polisa"})
+	print("GUIDED_C_POLISA_APPROACH ", var_to_str(approach).replace("\n", " "))
+	if not _check(bool(approach.get("ok", false)), "Anflug auf Polisa nimmt an"):
+		return false
+	if not _check(await _wait_guided(func(): return is_instance_valid(_flow.get("_active_mission")), 60000, "polisa szene"), "Polisa-Szene laedt"):
+		return false
+	_flow.call("_show_mission")
+	var pmission: Node = _flow.get("_active_mission")
+	var pcontroller: Node = pmission.get_node("TacticalController")
+	if not _check(await _wait_guided(func(): return String(Dictionary(pcontroller.call("_find_mission_dropship_card_entry", _craft_id)).get("state", "")) == "waiting", 60000, "polisa karte"), "Schiff wartet auf die Landewahl in Polisa"):
+		return false
+	var pmap = load("res://scripts/terrain/terrain_map_data.gd").load_from_file("res://maps/polisa_station.json")
+	var pview: Node = pmission.get_node("Primary3DView")
+	var ppad: Vector2 = pmap.get_marker_position("polisa_pad_01")
+	pview.call("focus_world_position", ppad)
+	pcontroller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
+	pcontroller.call("_place_lz_from_screen_position", pview.call("world_to_screen_position", ppad))
+	pcontroller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
+	if not _check(await _wait_guided(func(): return bool(pcontroller.call("_is_parked_campaign_dropship", _craft_id)), 60000, "polisa landung"), "Schiff steht in Polisa"):
+		return false
+	_flow.call("select_location_view_craft", "polisa", _craft_id)
+	_flow.call("_refresh_singleplayer_services")
+	_runtime.call("observe_campaign_progress")
+	# Hochladen: Pfeil Stationsmenue -> Verwaltung -> Hochladen.
+	_check(await _wait_hint("m1_upload"), "In Polisa zeigt die Kette 'm1_upload'")
 	for i in 6:
 		if _job_status_of("satellite_recovery") == "completed": break
 		if not _press_active(): break
 		await _wait_guided(func(): return false, 800, "hochladen")
 	if _job_status_of("satellite_recovery") != "completed":
 		_fallback("Hochladen")
-		_screen.call("request_operation", "campaign_upload", {"job_id": "satellite_recovery"})
+		_flow.get("_polisa_station_screen").call("_request", "campaign_upload", {"job_id": "satellite_recovery"})
 	_check(_job_status_of("satellite_recovery") == "completed", "Mission 1 abgeschlossen (Status %s)" % _job_status_of("satellite_recovery"))
+	# Rueckflug von Polisa zur Heimatbasis, dann fuehrt die Kette zu Mission 2.
+	_runtime.call("request_operation", "station_board_crew", {"craft_id": _craft_id, "service_location_id": "polisa"})
+	await _wait_guided(func(): return bool(pcontroller.call("get_campaign_pilot_flight_guard", _craft_id).get("ok", false)), 90000, "polisa pilot an bord")
+	_runtime.call("request_operation", "return_homebase", {"craft_id": _craft_id, "service_location_id": "polisa"})
+	await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == polisa_orbit, 90000, "polisa abflug")
+	_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": home_orbit, "request_id": "guided-c:home2"})
+	if not _check(await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == home_orbit, 30000, "heimsprung 2"), "Mondorbit erreicht (zweiter Rueckflug)"):
+		return false
+	_screen.call("request_operation", "space_land_homebase", {"craft_id": _craft_id})
+	if not _check(await _wait_guided(func():
+		var craft: Dictionary = _craft(_flow.call("get_singleplayer_snapshot"))
+		return String(craft.get("location_id", "")) == "homebase" and not bool(craft.get("busy", true)), 60000, "landung basis"), "Schiff wieder an der Basis"):
+		return false
+	_flow.call("_show_homebase")
+	_runtime.call("observe_campaign_progress")
 	_check(await _wait_hint("m2_accept", 15000), "Danach fuehrt die Kette zu Mission 2 ('m2_accept', aktiv '%s')" % _active())
 	return true
 

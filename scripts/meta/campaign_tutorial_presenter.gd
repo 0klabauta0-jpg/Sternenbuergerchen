@@ -11,12 +11,12 @@ const HINT_ARROWS = preload("res://scripts/meta/campaign_hint_arrows.gd")
 const INTRO_SENTENCE := "Dies ist eine Einführungsmission – ich zeige dir jeden Schritt."
 const STEPS := {
 	"base_ready":["campaign.boarding","Mission 1 vorbereiten: Im Smart Mobile den Auftrag „Satellitendaten bergen“ annehmen, deine Leute ausrüsten, Pilot und Trupp an Bord nehmen und abheben. " + INTRO_SENTENCE],
-	"satellite_uploaded":["campaign.return","Mission 1: Fliege zur Satelliten-Absturzstelle Aschental auf dem Mond Neralis, berge die Satellitendaten und bring sie zum Schiff. Zurück in der Basis lädst du sie am Datenterminal hoch. " + INTRO_SENTENCE],
+	"satellite_uploaded":["campaign.return","Mission 1: Fliege zur Satelliten-Absturzstelle Aschental auf dem Mond Neralis, berge die Satellitendaten und bring sie zum Schiff. Zurück an der Basis fliegst du weiter zur Raumstation Polisa und lädst sie in der Verwaltung hoch. " + INTRO_SENTENCE],
 	"outpost_completed":["campaign.movement","Mission 2: Fliege zum Außenposten Kestrel auf dem Mond Vesper, besiege dort den Gegner und berge die C-Benit-Kiste. " + INTRO_SENTENCE],
 	"outpost_recruited":["campaign.trade","Mission 2: Sprich in Kestrel (Mond Vesper) den Händler an und nimm im Versorgungsfenster die neue Person auf – dein Team wächst auf drei."],
 	"crate_loaded":["campaign.use","Mission 2: Bring die geborgene C-Benit-Kiste in Kestrel (Mond Vesper) ins Schiff."],
 	"delivery_completed":["campaign.trade","Mission 3: Fliege mit der C-Benit-Kiste nach Aschental (Mond Neralis) und gib sie beim Händler ab. Belohnung: Hand-Mining-Erlaubnis. " + INTRO_SENTENCE],
-	"outpost_chip_uploaded":["campaign.return","Mission 4: Fliege zum gesicherten Außenposten Windbruch auf dem Planeten Mare Nostrum, besiege zwei Gegner, berge den Chip und lade ihn in der Basis am Datenterminal hoch. Belohnung: Sturmgewehr-Erlaubnis."],
+	"outpost_chip_uploaded":["campaign.return","Mission 4: Fliege zum gesicherten Außenposten Windbruch auf dem Planeten Mare Nostrum, besiege zwei Gegner, berge den Chip und lade ihn in Polisa in der Verwaltung hoch. Belohnung: Sturmgewehr-Erlaubnis."],
 	"rescue_completed":["campaign.movement","Mission 5: Nimm den Notruf an und fliege nach Fernwacht in den Orbit des Planeten Mare Nostrum. Besiege die feindliche Cutlass und rette die neutrale Buccaneer."],
 	"pilot_recruited":["campaign.use","Nach dem Sieg den Buccaneer-Piloten retten. Er schließt sich mit seinem Schiff an; das Team wächst auf vier."],
 	"second_pad_built":["campaign.return","Zur Basis heimkehren: Kein freies Landepad für die Buccaneer. Unter Basis → Bauen das zweite Landepad für 100 Credits bauen."],

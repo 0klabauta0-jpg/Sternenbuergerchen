@@ -115,7 +115,7 @@ func _run() -> void:
 	var subs_visible := true
 	for id: String in SUB_PARENTS:
 		# A2: "Lager" ist kein sichtbarer Unterpunkt mehr (steht in "Leute & Material"); der Knoten bleibt als unsichtbares Ziel.
-		subs_visible = subs_visible and (rail.call("entry_button", id) as Button).is_visible_in_tree() != (id == "inventory")
+		subs_visible = subs_visible and (rail.call("entry_button", id) as Button).is_visible_in_tree() != (id in ["inventory", "data"])  # 01.12.2026: auch "Datenterminal" ist unsichtbar (Verwaltung in Polisa)
 	_check(subs_visible, "Leiste: Unterpunkte sind immer offen")
 	_check(presenter.find_child("ToggleSubmenu_base", true, false) == null and presenter.find_child("ToggleSubmenu_mission", true, false) == null, "Leiste: keine Klappknoepfe der Untermenues")
 	_check(presenter.find_child("ToggleSkirmishShop", true, false) != null and not (presenter.find_child("ToggleSkirmishShop", true, false) as Control).is_visible_in_tree(), "Leiste: 'Aufbau & Einkauf' ist in der Kampagne unsichtbar")
@@ -197,7 +197,7 @@ func _run() -> void:
 			var active: Control = drawer.call("active_panel")
 			_check(active != null and Rect2(Vector2.ZERO, Vector2(1920, 1080)).encloses(active.get_global_rect()), "%s: Fenster liegt ganz im Bild (%s)" % [id, str(active.get_global_rect() if active != null else Rect2())])
 		# A2: Trupp und Lager sind unsichtbare Ziele; markiert wird der sichtbare Eintrag "Leute & Material" (personnel).
-		var marked_id: String = "personnel" if id in ["squad", "inventory"] else id
+		var marked_id: String = "personnel" if id in ["squad", "inventory", "data"] else id
 		_check(String(rail.call("active_id")) == marked_id, "%s: Leisteneintrag %s ist aktiv markiert (beobachtet %s)" % [id, marked_id, String(rail.call("active_id"))])
 	# --- Offenes Fenster verschluckt keinen Klick auf die Karte daneben (echte Eingabe)
 	screen.call("request_operation", "navigate", {"mode": "base"})

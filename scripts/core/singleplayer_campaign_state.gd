@@ -365,7 +365,7 @@ func validate_location_visit(location_id: String, retry_allowed: bool = false) -
 		if String(_jobs[id].location_id) == location_id and bool(availability[id].visible) and not bool(availability[id].shown_as_locked): return {"ok":true}
 	# Freigabe 25.11.2026: Orte mit freiem Besuchsszenario (open_outposts.json) sind auch ohne Auftrag anfliegbar.
 	if not free_visit_scenario_id(location_id).is_empty(): return {"ok":true}
-	return _reject("tutorial_locked", "Zuerst den vorherigen Kampagnenauftrag abschließen und Chips zuhause hochladen")
+	return _reject("tutorial_locked", "Zuerst den vorherigen Kampagnenauftrag abschließen und Chips in Polisa hochladen")
 
 ## Freigabe 25.11.2026: Szenario des freien Besuchs ohne Auftrag (open_outposts.json). Wie open_visit_scenario_id (nach abgeschlossenem Story-Auftrag),
 ## zusaetzlich auch VOR dem Auftrag, solange dort kein Auftrag angenommen/aktiv/hochzuladen ist (dann gilt nur dessen Szenario). Auch nach einem gescheiterten Auftrag
@@ -515,7 +515,7 @@ func _complete(payload: Dictionary, context: Dictionary) -> Dictionary:
 		if _selected_job_id == job_id:
 			_selected_job_id = ""
 		_revision += 1
-		return {"ok":true,"job_id":job_id,"pending_upload":true,"message":"Chip gesichert. Zur Basis bringen und am Terminal hochladen."}
+		return {"ok":true,"job_id":job_id,"pending_upload":true,"message":"Chip gesichert. Nach Polisa bringen und in der Verwaltung hochladen."}
 	return _finalize(job_id)
 
 func _finalize(job_id: String) -> Dictionary:
@@ -592,8 +592,9 @@ func _home_landing(payload: Dictionary) -> Dictionary:
 
 func _upload(payload: Dictionary, context: Dictionary) -> Dictionary:
 	var id := String(payload.get("job_id",""))
-	if not bool(context.get("at_home",false)):
-		return _reject("upload_requires_home","Chip-Upload nur am Terminal der Heimatbasis")
+	# Seit 01.12.2026 laedt man in der Polisa-Verwaltung hoch (at_station); at_home bleibt als Zustandsregel gueltig (Altpruefer).
+	if not bool(context.get("at_home",false)) and not bool(context.get("at_station",false)):
+		return _reject("upload_requires_home","Chip-Upload nur in der Verwaltung von Polisa")
 	var job: Dictionary = _jobs.get(id, {})
 	var status := String(job.get("status", ""))
 	# Playtest L01: a chip that physically reached the home base proves recovery and return,

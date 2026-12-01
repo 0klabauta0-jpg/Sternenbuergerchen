@@ -59,6 +59,9 @@ const DEFAULT_PATH: String = "res://data/campaign_hint_arrows.json"
 ## Erklaerkarten mit "Verstanden" und einmalige Schritte: nur fuer diese Sitzung (nichts im Spielstand).
 static var _dismissed: Dictionary = {}
 static var _passed_once: Dictionary = {}
+## Merker (nur diese Sitzung): Das Schiff mit den Missionsdaten stand nach dem Einsatz an der Heimatbasis (Wort chip_home_seen).
+## Danach gehen die Daten von dort nach Polisa; vorher gilt noch der Rueckflug zur Basis.
+static var _chip_home_seen: bool = false
 
 ## Nur fuer Tests: anderer Einstellungspfad / anderer Abstand der Neu-Lesung / der Neu-Suche fehlender Ziele.
 var settings_path: String = SETTINGS.CONFIG_PATH
@@ -184,6 +187,7 @@ func dismiss_active() -> void:
 static func reset_session_memory() -> void:
 	_dismissed = {}
 	_passed_once = {}
+	_chip_home_seen = false
 
 
 func refresh(search_root: Node, facts: Dictionary) -> void:
@@ -195,6 +199,7 @@ func refresh(search_root: Node, facts: Dictionary) -> void:
 	if not _enabled or _mode == "off" or search_root == null or not is_instance_valid(search_root) or _arrow == null or not is_instance_valid(_arrow):
 		_hide()
 		return
+	_note_chip_home(facts)
 	var chosen: Dictionary = {}
 	for hint: Dictionary in _hints:
 		var id: String = String(hint.get("id", ""))
@@ -457,6 +462,8 @@ func _holds(word: String, facts: Dictionary) -> bool:
 			return _w_launch_ready(facts)
 		"craft_away":
 			return bool(_selected_craft(facts).get("busy", false))
+		"chip_home_seen":
+			return _chip_home_seen
 		"team_ready":
 			return _w_team_ready(facts)
 		"pilot_set":
@@ -541,6 +548,14 @@ func _w_standing_active(facts: Dictionary, kind: String) -> bool:
 		if order is Dictionary and String((order as Dictionary).get("kind", "")) == kind and String((order as Dictionary).get("status", "")) == "active":
 			return true
 	return false
+
+
+## Merkt, dass das Schiff mit den Missionsdaten (Auftrag wartet aufs Hochladen) nach dem Einsatz an der Basis stand; nach dem Hochladen zurueck.
+func _note_chip_home(facts: Dictionary) -> void:
+	if _job_status(facts, "satellite_recovery") != "pending_upload":
+		_chip_home_seen = false
+	elif not _selected_craft(facts).is_empty() and not bool(_selected_craft(facts).get("busy", false)):
+		_chip_home_seen = true
 
 
 func _job_status(facts: Dictionary, job_id: String) -> String:

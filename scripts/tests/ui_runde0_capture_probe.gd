@@ -701,6 +701,101 @@ func _o9_shots() -> void:
 	screen.call("_show_system_view")
 ## --- Ende Block O9 ---
 
+## --- Paket Polisa-Verwaltung (SB_UI_PHASE=polisa): Basisleiste ohne Datenterminal, Polisa aussen (Ring, Raeume am Heck), Verwaltung
+## (Seite mit Hochladen), Krankenstation. Dateien polisa_<zustand>_<breite>.png. Route: Start, Sprung nach Polisa, Anflug, Landung.
+func _polisa_shots() -> void:
+	await _nav("base")
+	for i in 20: await process_frame
+	await _shoot_named("polisa_01_basisleiste")
+	_check(_screen.call("request_operation", "select_destination", {"location_id": "polisa", "job_id": ""}).get("ok", false), "UI polisa: Ziel Polisa")
+	Engine.time_scale = 4.0
+	_screen.call("request_operation", "craft", {"craft_id": _craft_id})
+	_screen.call("request_operation", "focus_fireteam", {"fireteam_id": _team_id})
+	var craft: Dictionary = Dictionary(_screen.call("get_operations_snapshot").get("selected_craft", {}))
+	if String(craft.get("pilot_id", "")).is_empty():
+		_screen.call("request_operation", "pilot", {"craft_id": _craft_id, "unit_id": _pilot_id})
+	if not Array(craft.get("payload_fireteam_ids", [])).has(_team_id):
+		_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
+	if _screen.call("get_base_personnel_runtime") != null and not await _prepare_sortie_base():
+		_missing_shot("polisa", "Basis nicht startbereit")
+		Engine.time_scale = 1.0
+		return
+	var launch: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
+	if not _check(bool(launch.get("ok", false)), "UI polisa: Start"):
+		Engine.time_scale = 1.0
+		return
+	var jump: Dictionary = _screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": "polisa_orbit", "request_id": "ui-polisa:jump"})
+	if not bool(jump.get("ok", false)) or not await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == "polisa_orbit", 20000, "UI polisa: Orbit erreicht"):
+		Engine.time_scale = 1.0
+		_missing_shot("polisa", "Sprung nach Polisa nicht gelungen")
+		return
+	var approach: Dictionary = _screen.call("request_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "polisa"})
+	if not _check(bool(approach.get("ok", false)), "UI polisa: Anflug"):
+		Engine.time_scale = 1.0
+		return
+	if not await _wait(func(): return _flow.get("_active_mission") != null, 180000, "UI polisa: Einsatzinstanz"):
+		Engine.time_scale = 1.0
+		return
+	_flow.call("_show_mission")
+	var mission: Node = _flow.get("_active_mission")
+	var controller: Node = mission.get_node("TacticalController")
+	if not await _wait(func(): return String(Dictionary(controller.call("_find_mission_dropship_card_entry", _craft_id)).get("state", "")) == "waiting", 45000, "UI polisa: Schiff wartet"):
+		Engine.time_scale = 1.0
+		return
+	var map = MAP.load_from_file("res://maps/polisa_station.json")
+	var view: Node = mission.get_node("Primary3DView")
+	var pad1: Vector2 = map.get_marker_position("polisa_pad_01")
+	var pad3: Vector2 = map.get_marker_position("polisa_pad_03")
+	view.call("focus_world_position", pad1)
+	controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
+	if not _check(bool(controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", pad1))), "UI polisa: Landezone"):
+		Engine.time_scale = 1.0
+		return
+	controller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
+	await _wait(func(): return bool(controller.call("_is_parked_campaign_dropship", _craft_id)), 60000, "UI polisa: Schiff gelandet")
+	Engine.time_scale = 1.0
+	# Polisa aussen: Mitte der Station, weit herausgezoomt; dann Heck mit Verwaltung und Krankenstation.
+	# Kartenebene (x, z) der Layoutfakten -> Weltposition: lineare Abbildung aus drei Landepads (Isometrie der Karte).
+	var pad6: Vector2 = map.get_marker_position("polisa_pad_06")
+	var la := Vector2(33, 2.0)
+	var lb := Vector2(14, 5.6603)
+	var det: float = la.x * lb.y - la.y * lb.x
+	var wa: Vector2 = pad3 - pad1
+	var wb: Vector2 = pad6 - pad3
+	var axis_x: Vector2 = (wa * lb.y - wb * la.y) / det
+	var axis_z: Vector2 = (wb * la.x - wa * lb.x) / det
+	var to_world := func(layout: Vector2) -> Vector2: return pad1 + axis_x * (layout.x + 33.0) + axis_z * (layout.y - 31.4641)
+	print("UI_POLISA_AXES x=", axis_x, " z=", axis_z, " camera_size=", view.call("get_camera_size"))
+	view.call("focus_world_position", to_world.call(Vector2(0, 6)))
+	view.call("zoom_camera", -14.0)
+	for i in 40: await process_frame
+	print("UI_POLISA_CAMERA ", view.call("get_camera_size"))
+	await _shoot_named("polisa_02_aussen")
+	view.call("focus_world_position", to_world.call(Vector2(3, -32)))
+	view.call("zoom_camera", 9.0)
+	for i in 40: await process_frame
+	print("UI_POLISA_CAMERA_REAR ", view.call("get_camera_size"))
+	await _shoot_named("polisa_03_heck_raeume")
+	# Verwaltung: wartender Datenauftrag mit Chip im Schiffslager.
+	var jobs: Dictionary = _runtime.get("_campaign").get("_jobs")
+	jobs["satellite_recovery"]["status"] = "pending_upload"
+	_runtime.call("_campaign_cargo", _craft_id, "satellite_chip", 1, "ui-polisa:chip")
+	_flow.call("select_location_view_craft", "polisa", _craft_id)
+	_flow.call("_refresh_singleplayer_services")
+	var station: Node = _flow.get("_polisa_station_screen")
+	if not is_instance_valid(station):
+		_missing_shot("polisa_04_verwaltung", "Stationsmenue fehlt")
+		return
+	station.call("_select_page", "administration")
+	station.call("refresh", _runtime.call("get_polisa_snapshot"))
+	for i in 20: await process_frame
+	await _shoot_named("polisa_04_verwaltung")
+	station.call("_select_page", "medical")
+	station.call("refresh", _runtime.call("get_polisa_snapshot"))
+	for i in 20: await process_frame
+	await _shoot_named("polisa_05_krankenstation")
+## --- Ende Paket Polisa-Verwaltung ---
+
 ## --- Block C (SB_UI_PHASE=c): Fuehrungskette Mission 1 in mehreren Schritten. Dateien c_<schritt>_<breite>.png.
 ## c_01_smart_mobile (Pfeil auf Smart Mobile), c_02_annehmen (Pfeil auf "Auftrag annehmen" mit Einfuehrungssatz), c_03_leute_material,
 ## c_04_flugdeck, c_05_einsteigen_warten (Karte ohne Pfeil), dann Start: c_06_sternkarte (Erklaerung Orbit zu Orbit),
@@ -1002,7 +1097,7 @@ func _run() -> void:
 	root.position = Vector2i(0, 0)
 	Engine.time_scale = 1.0
 	var phase := OS.get_environment("SB_UI_PHASE")
-	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "c"]: await _menu_shots()
+	if phase not in ["o5b", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "c", "polisa"]: await _menu_shots()
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame
@@ -1023,6 +1118,10 @@ func _run() -> void:
 	for team: Dictionary in Array(operations.fireteams):
 		if String(team.id) == _team_id:
 			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
+	if phase == "polisa":
+		await _polisa_shots()
+		await _end(started)
+		return
 	if phase == "o12":
 		await _o12_shots()
 		await _end(started)

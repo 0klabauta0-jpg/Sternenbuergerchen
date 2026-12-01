@@ -38,9 +38,10 @@ const RAIL_ENTRIES: Array = [
 	["map", "Sternkarte", "", true, "Navigate_map"], ["shop", "Aufbau & Einkauf", "", true, "ToggleSkirmishShop"]]
 ## Paket A2 (30.11.): Personal, Trupp und Lager sind ein Eintrag "Leute & Material" (Kennung personnel). Die Eintraege squad und inventory
 ## bleiben als unsichtbare Ziele (Knoten Navigate_squad, BaseAction_inventory) fuer Hinweispfeile und Pruefer; sie loesen weiter aus.
-const HIDDEN_RAIL_IDS: Array[String] = ["squad", "inventory"]
+## 01.12.2026: "data" (Datenterminal) ist nicht mehr sichtbar; Hochladen gehoert in die Verwaltung von Polisa. Der Knoten bleibt als totes Ziel fuer Altpruefer.
+const HIDDEN_RAIL_IDS: Array[String] = ["squad", "inventory", "data"]
 ## Block C2b: Hover-Hilfe je Leisteneintrag (Kennung wie RAIL_ENTRIES).
-const RAIL_HELP: Dictionary = {"jobs": "Hier nimmst du Aufträge an", "base": "Bauen, Werkstatt, Lager und Datenterminal",
+const RAIL_HELP: Dictionary = {"jobs": "Hier nimmst du Aufträge an", "base": "Bauen und Werkstatt",
 	"personnel": "Hier rüstest du deine Leute aus und stellst den Trupp zusammen", "mission": "Hier tankst du, setzt den Piloten, lässt den Trupp einsteigen und hebst ab",
 	"map": "Hier wählst du ein Ziel und springst von Orbit zu Orbit", "data": "Hier lädst du Missionsdaten hoch", "workshop": "Hier stellst du Ausrüstung her"}
 ## Paket O7: Personal, Trupp und Lager oeffnen denselben Streifen mit drei Spalten (links Leute, Mitte Person, rechts Lager).

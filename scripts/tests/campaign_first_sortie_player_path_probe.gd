@@ -173,12 +173,13 @@ func _fly_home_and_report() -> void:
 		_check(not chip_note.contains("annehmen"), "Das Datenterminal verlangt bei einem schon angenommenen Auftrag kein erneutes Annehmen (Text: '%s')" % chip_note)
 		return
 	_check(int(job.get("retreat_count", 0)) == 0, "Der Abflug mit allen an Bord zaehlt nicht als Rueckzug (retreat_count=%d)" % int(job.get("retreat_count", 0)))
-	_check(not Array(services.get("upload_job_ids", [])).is_empty(), "Nach der Heimkehr ist das Datapad hochladbar (Knopf Hochladen ist anklickbar)")
-	_check(has_data_shown, "Das Datenterminal zeigt vorhandene Missionsdaten an (Auftrag wartet auf Hochladen)")
+	# Polisa-Verwaltung (01.12.2026): Das Hochladen gehoert nach Polisa; die Heimatbasis nimmt die Missionsdaten nicht mehr an.
+	# Der Hochlade-Abschluss in Polisa steht in polisa_verwaltung_verifier.
+	_check(has_data_shown, "Die Missionsdaten warten auf das Hochladen (Auftrag: pending_upload)")
 	var up: Dictionary = _screen.call("request_operation", "campaign_upload", {"job_id": "satellite_recovery"})
 	print("PROBE_UPLOAD ", var_to_str(up).replace("\n", " "))
-	_check(bool(up.get("ok", false)), "Hochladen nimmt das Datapad an (Antwort: %s)" % String(up.get("reason", up.get("message", "ok"))))
-	_check(String(Dictionary(Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {})).get("status", "")) == "completed", "Der erste Auftrag ist nach dem Hochladen abgeschlossen")
+	_check(not bool(up.get("ok", false)) and String(up.get("reason", "")) == "upload_requires_station", "Heimatbasis weist das Hochladen ab, es gehoert nach Polisa (Antwort: %s)" % String(up.get("reason", up.get("message", "ok"))))
+	_check(String(Dictionary(Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {})).get("status", "")) == "pending_upload", "Der erste Auftrag wartet in Polisa auf das Hochladen")
 
 func _finish() -> void:
 	print("FIRST_SORTIE_VARIANT ", _variant)

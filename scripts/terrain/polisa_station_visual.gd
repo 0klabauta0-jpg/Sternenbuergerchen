@@ -10,7 +10,17 @@ const PERSON = preload("res://Assets/curated/frontier_illustrated_20261101/citiz
 const HULL := "d8dad0"
 const STEEL := "7d898b"
 const CYAN := "7fe0dc"
-const HIDDEN_NODES: PackedStringArray = ["Daecher"]
+## 01.12.2026: Die zwei Speichenraeder (Ring_Links/Ring_Rechts) und die Heckbloecke weichen dem Tripo-Ring und den neuen Raeumen.
+const HIDDEN_NODES: PackedStringArray = ["Daecher", "Ring_Links", "Ring_Rechts", "Heck_Dekoration"]
+const ROOM_DIR := "res://Assets/curated/polisa_raeume_20261201/"
+const RING_FILE := "ring.glb"
+## Ring des Tripo-Bausatzes: flach um das Deck; Mittelpunkt und Durchmesser in Kartenebeneneinheiten, Oberkante knapp unter dem Deck.
+const RING_CENTER := Vector2(0, 6)
+const RING_DIAMETER := 170.0
+## Raeume am Heck (hinter den Laeden, Tuer nach vorn zur Station): Verwaltung groesser und prunkvoller als die Laeden.
+const REAR_ROOMS: Array[Dictionary] = [
+	{"id": "administration", "file": "verwaltung.glb", "center": Vector2(-14, -34), "width": 28.0, "title": "VERWALTUNG"},
+	{"id": "medical", "file": "krankenstation.glb", "center": Vector2(20, -32), "width": 20.0, "title": "KRANKENSTATION"}]
 var _showcase_count := 0
 
 func _ready() -> void:
@@ -47,9 +57,36 @@ func _ready() -> void:
 		if String(block.kind) == "sign":
 			var r: Array = block.rect
 			_label(String(facts.display_name), Vector3((float(r[0]) + float(r[2])) * .5 - 1.2, float(block.height) - 1.2, float(r[3]) + .46), .085, false, false)
+	_build_kit_parts()
 	_build_space_extent(facts)
 	set_meta("polisa_visual_metrics", {"static_triangles": triangles, "static_mesh_nodes": mesh_nodes, "primitive_boxes": 0,
 		"showcase_rigs": _showcase_count, "collision_nodes": 0, "dynamic_lights": 0, "layout_sha256": facts.layout_sha256})
+
+## Tripo-Bausatz (Ring, Verwaltung, Krankenstation): normierte Modelle (Breite 1), unten bei y = 0; hier auf Kartenmass skaliert.
+func _build_kit_parts() -> void:
+	var ring := _place_kit_model(RING_FILE, "PolisaKitRing", RING_CENTER, RING_DIAMETER)
+	if ring != null: ring.position.y = -RING_DIAMETER * .09
+	var placed := 0
+	for entry: Dictionary in REAR_ROOMS:
+		var room := _place_kit_model(String(entry.file), "PolisaRoom_" + String(entry.id), entry.center, float(entry.width))
+		if room == null: continue
+		placed += 1
+		_label(String(entry.title), Vector3(entry.center.x, 6.6, entry.center.y + float(entry.width) * .4), .06, false, false)
+	set_meta("polisa_kit_parts", {"ring": ring != null, "rear_rooms": placed})
+
+func _place_kit_model(file: String, node_name: String, center: Vector2, width: float) -> Node3D:
+	var path := ROOM_DIR + file
+	if not ResourceLoader.exists(path): return null
+	var scene := load(path) as PackedScene
+	if scene == null: return null
+	var node: Node3D = scene.instantiate()
+	node.name = node_name
+	node.scale = Vector3.ONE * width
+	node.position = Vector3(center.x, 0.0, center.y)
+	add_child(node)
+	for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
 
 func _label_room(room: Dictionary) -> void:
 	var r: Array = room.rect
