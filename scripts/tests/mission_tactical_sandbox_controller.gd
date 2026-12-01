@@ -13833,7 +13833,7 @@ func _populate_mission_dropship_passenger_content(card_panel: PanelContainer, ca
 		var empty_label := Label.new()
 		empty_label.name = "PassengerEmptyLabel"
 		empty_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		empty_label.text = "Passengers: none"
+		empty_label.text = "Passagiere: keine"
 		empty_label.add_theme_font_size_override("font_size", 8)
 		META_UI_SKIN_SCRIPT.style_body_label(empty_label, 8)
 		host.add_child(empty_label)
@@ -13887,7 +13887,7 @@ func _append_mission_dropship_card_command_row(host: VBoxContainer, card: Dictio
 	host.add_child(row)
 
 	var lz_button := _build_mission_dropship_card_command_button(
-		"LZ",
+		"Landezone",
 		_build_mission_dropship_card_lz_tooltip(card),
 		command_pending or not _can_request_mission_dropship_card_lz(card),
 		Callable(self, "_on_mission_dropship_card_set_lz_pressed").bind(craft_id),
@@ -14454,7 +14454,7 @@ func _refresh_mission_dropship_card_command_row(host: VBoxContainer, card: Dicti
 		if button is Button:
 			var action_id: String = String(button.get_meta("mission_dropship_card_command", ""))
 			if action_id == "set_lz":
-				changed = _apply_mission_dropship_command_button_delta(button, "LZ", _build_mission_dropship_card_lz_tooltip(card), lz_disabled, false) or changed
+				changed = _apply_mission_dropship_command_button_delta(button, "Landezone", _build_mission_dropship_card_lz_tooltip(card), lz_disabled, false) or changed
 			elif action_id == "drop":
 				changed = _apply_mission_dropship_command_button_delta(button, _build_mission_dropship_card_drop_button_label(card), _build_mission_dropship_card_drop_tooltip(card), pending or not _can_request_mission_dropship_card_drop(card), false) or changed
 		elif button is GridContainer:
@@ -14604,9 +14604,9 @@ func _build_mission_dropship_fireteam_payload_card(fireteam_id: String, group_id
 	var header := Label.new()
 	header.name = "PassengerGroupLabel"
 	if group_ids.is_empty() and _get_mission_dropship_card_feedback_text(card) == "Trupp ab":
-		header.text = "%s | deployed" % _get_fireteam_display_label(normalized_fireteam_id)
+		header.text = "%s | abgesetzt" % _get_fireteam_display_label(normalized_fireteam_id)
 	else:
-		header.text = "%s | %d passengers" % [_get_fireteam_display_label(normalized_fireteam_id), group_ids.size()]
+		header.text = "%s | %d Passagiere" % [_get_fireteam_display_label(normalized_fireteam_id), group_ids.size()]
 	header.add_theme_font_size_override("font_size", 8)
 	header.clip_text = true
 	header.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -15358,7 +15358,7 @@ func _build_mission_dropship_card_drop_button_label(card: Dictionary) -> String:
 		DROP_SEQUENCE_OUTBOUND:
 			return "RTB"
 		DROP_SEQUENCE_COMPLETE:
-			return "Done"
+			return "Fertig"
 		_:
 			return "Drop"
 
@@ -16169,9 +16169,9 @@ func _build_mission_dropship_pilot_text(card: Dictionary = {}) -> String:
 
 func _build_mission_dropship_passenger_text(card: Dictionary = {}) -> String:
 	if not card.is_empty():
-		return "Passengers: %d" % maxi(int(card.get("passenger_count", 0)), 0)
+		return "Passagiere: %d" % maxi(int(card.get("passenger_count", 0)), 0)
 	var passenger_count: int = _mission_drop_passenger_count if _mission_drop_passenger_count > 0 else _embarked_unit_ids.size()
-	return "Passengers: %d" % passenger_count
+	return "Passagiere: %d" % passenger_count
 
 
 func _build_mission_dropship_progress_value(card: Dictionary = {}) -> float:
@@ -16306,7 +16306,7 @@ func _build_mission_dropship_status_text(card: Dictionary = {}) -> String:
 			DROP_SEQUENCE_OUTBOUND:
 				return "Leaving mission map"
 			DROP_SEQUENCE_COMPLETE:
-				return "Drop complete"
+				return "Abgesetzt"
 	if not card.is_empty():
 		var card_status_line: String = String(card.get("status_line", "")).strip_edges()
 		if not card_status_line.is_empty():
@@ -16321,7 +16321,7 @@ func _build_mission_dropship_status_text(card: Dictionary = {}) -> String:
 			DROP_SEQUENCE_OUTBOUND:
 				return "Leaving mission map"
 			DROP_SEQUENCE_COMPLETE:
-				return "Drop complete"
+				return "Abgesetzt"
 			"waiting":
 				if bool(card.get("drop_ship_requested", false)):
 					return "Drop waiting | %s" % ("LZ set" if bool(card.get("has_lz_position", false)) else "set LZ")

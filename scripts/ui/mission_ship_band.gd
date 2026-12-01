@@ -38,6 +38,13 @@ static func ensure(controller: Node) -> Control:
 	dock.add_child(band)
 	band.set_as_top_level(true)
 	band.z_index = 14 # ueber der Feuerregel-Ueberschrift (12) des Truppfelds, unter den Zeichen-Ebenen (64)
+	# G1-Runde 1 (01.12.2026): deckender Grund unter Kacheln und Tafel, damit vom Truppband (z. B. "Auftrag ...") nichts durch die Luecken schaut.
+	var backdrop := ColorRect.new()
+	backdrop.name = "ShipBackdrop"
+	backdrop.color = UiTokens.INK
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.set_meta("ui_sets_gameplay_truth", false)
+	band.add_child(backdrop)
 	# Rechts neben den Kacheln deckt die Schiffstafel das Ziel-/Truppfeld des Bandes zu: wer das Schiff gewaehlt hat, sieht keine Truppeinstellungen.
 	var info := PanelContainer.new()
 	info.name = "ShipInfo"
@@ -111,6 +118,11 @@ static func refresh(controller: Node, state: Dictionary) -> void:
 	var tiles_end: float = float(inset + TILES.size() * edge + (TILES.size() - 1) * gap)
 	band.size = Vector2(maxf(1.0, tiles_end + float(gap)), float(dock.size.y))
 	var info := band.get_node_or_null("ShipInfo") as PanelContainer
+	var backdrop := band.get_node_or_null("ShipBackdrop") as ColorRect
+	if backdrop != null:
+		var backdrop_end: float = maxf(float(Rect2i(layout.team_parameters).end.x), tiles_end + float(gap))
+		backdrop.position = Vector2.ZERO
+		backdrop.size = Vector2(backdrop_end, float(dock.size.y))
 	if info != null:
 		var from_x: float = maxf(float(Rect2i(layout.target_order).position.x), tiles_end + float(gap))
 		var to_x: float = float(Rect2i(layout.team_parameters).end.x)
