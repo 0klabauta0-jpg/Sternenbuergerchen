@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Tankstation 5 m hoch (Editor S1)
+- Wunsch Björn: Tankstation `basis_treibstofftank_01` war zu klein (3,0 m). Jetzt 5,0 m: Editor-Szene, Register, Gebäudehülle, Heimatbasis (`scale` 2.0612, Rahmen 1,24 nach Norden, Abstand zum Landepad bleibt) und sieben Einsatzkarten-Props (`scale` 1.77145). Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md` (S1; S2–S5 offen).
+- Prüfung: `editor_e4_modelle_verifier` 276/0, `editor_e1_eight_maps_load_verifier` 24/0, `structure_model_overrides_verifier` 152/2. Die zwei Fehler kommen von der kleineren Basisfigur (0,520 statt 0,609 Einheiten, auf die die Basismaßstäbe gebaut sind); betroffen auch das unveränderte Tor von `lager_werkstatt`. Folgepunkt in der Task.
+
 ## 2026-12-01 - Anflugwahl übersteht Datei-Continue
 - Stil, Anflugart und Ankunft (z. B. Kreisen) eines Schiffs gingen beim Continue verloren. Die Karten-Lesepfade legen die noch leere Arbeitskopie über die gespeicherte Karte. Fix: Nach dem Laden eines Transport-Checkpoints wird die Wahl aus der gespeicherten Karte geladen. Speicherformat unverändert. Verifier `anflugwahl_continue_20261201_verifier` (vorher rot, nachher 55/0). Task: `docs/tasks/MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md` (Schritt A; Winkel und Arbeitskopie in Schritt B).
 
