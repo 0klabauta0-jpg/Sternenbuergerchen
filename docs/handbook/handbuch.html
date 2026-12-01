@@ -217,7 +217,7 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 40px}
   <h3>Feste Grundregeln</h3>
   <div class="cards">
     <div class="card"><h4>Du bist Commander</h4><p>Im Einsatz befiehlst du Trupps über ihren Truppführer (Fire Team Leader). Einzelne Leute steuerst du nur ausnahmsweise.</p></div>
-    <div class="card"><h4>Echtzeit mit Pause</h4><p>Die ganze Welt läuft durchgehend in Echtzeit. Mit der Pause hältst du sie komplett an, um in Ruhe zu planen. Sie gilt nur, wenn du sie selbst einschaltest; Menü und Einstellungen halten nichts an. Im Mehrspieler pausiert der Host für alle. <em>Die manuelle Pause ist vorgesehen, aber noch nicht eingebaut.</em></p></div>
+    <div class="card"><h4>Echtzeit mit Pause</h4><p>Die ganze Welt läuft durchgehend in Echtzeit. Mit der Pause hältst du sie komplett an, um in Ruhe zu planen. Sie gilt nur, wenn du sie selbst einschaltest; Menü und Einstellungen halten nichts an. Im Mehrspieler pausiert der Host für alle. Taste <kbd>P</kbd> (oder <kbd>Pause</kbd>) oder der Knopf oben in der Mitte.</p></div>
     <div class="card"><h4>Zahlen statt Physik</h4><p>Treffer und Schaden folgen festen Werten und einem Würfelwurf, nicht einer Ballistik-Simulation.</p></div>
     <div class="card"><h4>Friendly Fire ist an</h4><p>Eigene Leute können getroffen werden, z. B. durch Verwechslung (3 % Grundchance).</p></div>
     <div class="card"><h4>Die Welt läuft weiter</h4><p>Was außer Sicht ist, wird vereinfacht weiter simuliert.</p></div>
@@ -241,7 +241,7 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 40px}
     <dt>Gefecht</dt><dd>5 Karten mit Zeitlimit, vorbereitete Starts (Früh/Mittel/Spät) oder Punktebudget.</dd>
     <dt>Editor</dt><dd>Karteneditor für Gelände, Höhe, Objekte, Gebäude, Marker, Patrouillen und Szenarien, mit Probespiel.</dd>
   </dl>
-  <div class="offen"><b>NOCH NICHT DRIN / GESPERRT</b>Manuelle Pause (vorgesehen: hält die ganze Welt an). FOB (vorgeschobene Basis) ist im Einzelspieler gesperrt. „Gegen Computer“ im freien Spiel ist deaktiviert. Liegende Kameraden können noch nicht getragen werden. Der Turmschütze hat einen Sitz, schießt aber noch nicht. Kein Speichern während der Reise. Fahrzeuge, Idris-Hangar und mobile FOB sind vorgemerkt, aber nicht bedienbar. Balancewerte sind durchgehend vorläufig.</div>
+  <div class="offen"><b>NOCH NICHT DRIN / GESPERRT</b>FOB (vorgeschobene Basis) ist im Einzelspieler gesperrt. „Gegen Computer“ im freien Spiel ist deaktiviert. Liegende Kameraden können noch nicht getragen werden. Der Turmschütze hat einen Sitz, schießt aber noch nicht. Kein Speichern während der Reise. Fahrzeuge, Idris-Hangar und mobile FOB sind vorgemerkt, aber nicht bedienbar. Balancewerte sind durchgehend vorläufig.</div>
   <figure class="shot" data-shot="ueberblick_einsatz" data-motiv="Laufender Bodeneinsatz: Trupp in Deckung, Weglinie, Befehlsfeld unten, Meldungen oben" data-weg="Kampagne, Auftrag 1 (Aschental): nach der Landung Trupp wählen und einen Bewegungsbefehl setzen, Aufnahme kurz vor GO"></figure>
 </section>
 
@@ -669,6 +669,7 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 40px}
     <tr><td><kbd>H</kbd></td><td>Hexgitter an/aus (bei Landschaftsdarstellung)</td></tr>
     <tr><td><kbd>F9</kbd></td><td>Bodentexturen an/aus</td></tr>
     <tr><td><kbd>F5</kbd></td><td>Schnellspeichern (Kampagne)</td></tr>
+    <tr><td><kbd>P</kbd> / <kbd>Pause</kbd></td><td>Pause an/aus (ganze Welt; im Mehrspieler nur der Host)</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>Auswahl aufheben, sonst Menü</td></tr>
   </table></div>
   <p>Hat ein Bedienelement den Fokus, wirken die Taktiktasten nicht.</p>
@@ -684,7 +685,7 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 40px}
   </dl>
   <figure class="shot" data-shot="befehlsfeld_feuerregeln" data-motiv="Nahaufnahme Befehlsfeld (Bewegen … Ausführen, Ziel/Leeren/Löschen/Ordnen), Feuerregeln FH/AF/FF/UN und Haltung VORS/NORM/OFF" data-weg="Im Einsatz Trupp wählen, Ausschnitt unten aufnehmen"></figure>
   <h3>Planmodus</h3>
-  <p>Standard ist <strong>Plan an</strong>: Wegpunkte setzen (Rechtsklick, mit <kbd>Umschalt</kbd> anhängen), Vorschau prüfen, mit <kbd>G</kbd> ausführen. Der Schalter am GO-Knopf stellt auf <strong>Plan aus</strong>: Dann bewegt ein Rechtsklick sofort. GO wird abgelehnt mit „NO FIRETEAM SELECTED“ oder „WAIT FOR INSERTION“. Geplant wird bei laufender Zeit; mit der vorgesehenen manuellen Pause soll man künftig auch bei angehaltener Welt planen können.</p>
+  <p>Standard ist <strong>Plan an</strong>: Wegpunkte setzen (Rechtsklick, mit <kbd>Umschalt</kbd> anhängen), Vorschau prüfen, mit <kbd>G</kbd> ausführen. Der Schalter am GO-Knopf stellt auf <strong>Plan aus</strong>: Dann bewegt ein Rechtsklick sofort. GO wird abgelehnt mit „NO FIRETEAM SELECTED“ oder „WAIT FOR INSERTION“. Geplant wird bei laufender Zeit. Mit <kbd>P</kbd> hältst du die Welt an und planst in Ruhe: Wegpunkte, Plan und GO bleiben bedienbar, die Befehle wirken nach dem Fortsetzen.</p>
   <figure class="shot" data-shot="wegpunkt_kontextmenue" data-motiv="Rechtsklick-Menü am Wegpunkt: Bewegen, Verteidigen, Angreifen, Flankieren, Einnehmen, Löschen" data-weg="Plan an, Trupp wählen, Rechtsklick auf Boden"></figure>
   <figure class="shot" data-shot="plan_vorschau_go" data-motiv="Mehrere Wegpunkte mit Weglinie vor dem Ausführen" data-weg="Umschalt+Rechtsklick mehrmals, vor G aufnehmen"></figure>
   <figure class="shot" data-shot="flaechenbefehl_rahmen" data-motiv="Rechte Maustaste gezogen: Rahmen und Menü für Flächenbefehle" data-weg="Trupp wählen, mit rechter Maustaste ein Rechteck ziehen"></figure>
@@ -850,7 +851,7 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 40px}
     <dt>Schnellspeichern</dt><dd><kbd>F5</kbd> oder Esc → „Kampagne speichern“.</dd>
     <dt>Nicht möglich</dt><dd>Während der Reise, im Orbit und bei Mehrschiff-Ständen unterwegs („Während der Reise kann noch nicht gespeichert werden …“).</dd>
   </dl>
-  <p><strong>Esc-Menü:</strong> Weiter, Einstellungen, Kartensteuerung, Speichern/Laden, Hauptmenü, Spiel beenden. Beim Verlassen mit offenen Änderungen: „Speichern und beenden“ bzw. „… zum Hauptmenü“, „Ohne Speichern …“, „Zurück zum Spielmenü“. <strong>Das Menü hält die Zeit nicht an</strong>, auch beim Ändern von Einstellungen nicht. Anhalten geht nur über die manuelle Pause.</p>
+  <p><strong>Esc-Menü:</strong> Weiter, Einstellungen, Kartensteuerung, Speichern/Laden, Hauptmenü, Spiel beenden. Beim Verlassen mit offenen Änderungen: „Speichern und beenden“ bzw. „… zum Hauptmenü“, „Ohne Speichern …“, „Zurück zum Spielmenü“. <strong>Das Menü hält die Zeit nicht an</strong>, auch beim Ändern von Einstellungen nicht. Anhalten geht nur über die Pause (<kbd>P</kbd>).</p>
   <p>Ist der Einsatzstand defekt, wird Fortsetzen gesperrt und „Basisstand laden“ angeboten.</p>
   <p class="src">Quellen: scripts/meta/campaign_save_projection.gd, scripts/ui/global_escape_menu.gd, game_settings_contract.gd</p>
   <figure class="shot" data-shot="esc_speichern_ausstieg" data-motiv="Esc-Rückfrage mit „Speichern und zum Hauptmenü“, „Ohne Speichern …“, „Zurück zum Spielmenü“" data-weg="In der Kampagne mit ungespeicherten Änderungen Esc → Hauptmenü"></figure>
@@ -868,8 +869,9 @@ footer{color:var(--muted);font-size:13px;padding:10px 0 40px}
     <li><strong>Teams:</strong> Host-Team, jeder bringt sein eigenes Team mit, oder das Szenario stellt die Leute.</li>
     <li><strong>Karten:</strong> Fehlt einem Client eine Karte, wird erst nach Zustimmung übertragen (bis 4 MiB). Die großen Kampagnenkarten (≈ 25 MB) müssen auf allen Rechnern installiert sein.</li>
     <li>Mehrere Orte gleichzeitig: Jeder Spieler kann eine andere Karte ansehen, ohne andere umzuschalten.</li>
+    <li><strong>Pause:</strong> Nur der Host pausiert und setzt fort. Alle sehen das Band „PAUSE · pausiert von &lt;Name&gt;“; bei den anderen ist der Knopf gesperrt („Pause nur durch Host“).</li>
   </ul>
-  <div class="offen"><b>NOCH NICHT</b>Einzelsteuerung, Evakuierung durch Nicht-Hosts, Rückzug einzelner Teams. Manuelle Pause (vorgesehen: nur der Host pausiert und setzt fort, alle Spieler sehen den Zustand).</div>
+  <div class="offen"><b>NOCH NICHT</b>Einzelsteuerung, Evakuierung durch Nicht-Hosts, Rückzug einzelner Teams. Offen: was bei Verbindungsverlust während der Pause passiert.</div>
   <figure class="shot" data-shot="mp_lobby_setup" data-motiv="Lobby „Spieler / Team / Map“ mit Teammodus, Spielerplätzen und Verbindungsart" data-weg="Freies Spiel → Mehrspieler"></figure>
   <figure class="shot" data-shot="mp_lobby_host_bereit" data-motiv="Gehostete Lobby mit Spielerliste, Zuordnung und Bereit-Knopf" data-weg="Zwei Instanzen starten: eine Host, eine Join 127.0.0.1:7777"></figure>
   <figure class="shot" data-shot="mp_karten_zustimmung" data-motiv="Kartenzustimmung mit Hash und Größe" data-weg="Client ohne passende Karte beitreten lassen (z. B. Editor-Testkarte beim Host)"></figure>
@@ -1098,12 +1100,11 @@ python scripts/tests/run_hex_enet_regression.py</pre>
     <li>Autosave verursacht einen Einzelframe von ≈ 0,4 s.</li>
     <li>Wiederanflug nach Benutzerabbruch wird abgelehnt (<code>request_id_conflict</code>).</li>
     <li>Rumpfintegrität nach dem Einsatz: Speicherung offen.</li>
-    <li><strong>Manuelle Pause:</strong> vorgesehen, nicht eingebaut. Technisch kann das Spiel die ganze Welt schon anhalten: Pleite-Bildschirm und Ladeübergang nutzen <code>get_tree().paused</code> mit Bildschirmen im Modus <code>PROCESS_MODE_ALWAYS</code> (<code>meta_layer_flow.gd</code>, <code>scene_loading_service.gd</code>). Festgelegt (01.12.2026): Pause nur manuell, Menü und Einstellungen pausieren nicht; im Mehrspieler darf nur der Host pausieren und fortsetzen, alle anderen werden sichtbar informiert. Offen: Verhalten bei Verbindungsverlust; Echtzeit-Timer wie Verwundung und Zinsen müssen mit anhalten.</li>
+    <li><strong>Manuelle Pause:</strong> eingebaut (01.12.2026). Besitzer ist der Autoload <code>WorldPause</code> (<code>scripts/core/world_pause_runtime.gd</code>), Vertrag <code>docs/dev/world_pause_contract.md</code>. Er allein schaltet <code>get_tree().paused</code>; Pleite-Bildschirm und Ladeübergang laufen als Systemhalte darüber. Spielfristen auf der Wanduhr nehmen <code>WorldPause.world_now_msec()</code>. Offen: Verhalten bei Verbindungsverlust während der Pause.</li>
   </ul>
   <h3>Abweichungen zwischen Doku und Code</h3>
   <p>Wo dieses Handbuch von älteren Dokumenten abweicht, gilt der Code:</p>
   <ul>
-    <li>Pause: Projekt-Brief und DECISIONS.md nennen „Echtzeit ohne Pause“. Neue Richtung (User, 01.12.2026): Echtzeit mit manueller Pause, die die ganze Welt anhält.</li>
     <li>Respawn-Zeiten: Code 60 / 240 / 420 s, Projekt-Brief 30 s / 2,5 / 4–5 min.</li>
     <li>Kampagnen-Respawn existiert (über Polisa), der Verlustvertrag schließt ihn aus.</li>
     <li>Anflugstil: vorsichtig × 0,75, aggressiv × 1,5 (alte Notiz: vorsichtig × 1,5).</li>
