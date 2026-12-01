@@ -206,7 +206,7 @@
 			"weg": "Gebaeudekatalog (data/frontier_building_visual_catalog.json, building_layout_authoring.gd)",
 			"modell": "res://art/tripo_models_20261124/basis_treibstofftank_01.glb",
 			"szene": "res://scenes/terrain/editor_e4/basis_treibstofftank_01.tscn",
-			"massstab_einheiten_je_modellmeter": 1.0641116444444443,
+			"massstab_einheiten_je_modellmeter": 1.7735194074074072,
 			"hoehenstauchung": 1.0,
 			"drehung_grad": 0.0,
 			"massstab_quelle": "Massstab = Heimatbasis-Faktor mal K",
@@ -221,17 +221,17 @@
 				"anker_versatz": [
 					0.0,
 					0.0,
-					-0.97
+					-1.24
 				]
 			},
 			"sperrt_im_editor": true,
 			"sichtsperre_im_editor": true,
 			"sperrt_im_spiel": true,
 			"sperre_hinweis": "Spiel (Heimatbasis): block_rects aus structure_model_overrides.json.",
-			"hoehe_m": 3.0,
+			"hoehe_m": 5.0,
 			"hoehe_soll_m": [
-				2.5,
-				4.0
+				4.5,
+				5.5
 			],
 			"poly_budget_hint": {
 				"soll": null,
