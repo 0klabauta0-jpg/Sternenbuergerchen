@@ -29,6 +29,8 @@ static func ensure(controller: Node) -> Control:
 		var card := PanelContainer.new()
 		card.name = "CompactCard"
 		card.set_meta("native_a5_quiet_frame", true)
+		# H5: ein Klick auf die Schiffskarte wählt das Schiff (Schiffsband, Eckwinkel); die Knöpfe der Karte behalten ihren Klick.
+		card.gui_input.connect(Callable(controller, "_on_ship_card_gui_input").bind(card))
 		panel.add_child(card)
 		card.add_theme_stylebox_override("panel", THEME.build_flat_stylebox(THEME.COLOR_PANEL, THEME.COLOR_BORDER, 2, 1, Vector4(8, 6, 8, 6)))
 		var box := VBoxContainer.new()
@@ -232,6 +234,11 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 	var occupancy_known: bool = bool(occupancy.get("known", false))
 	if occupancy_known and status.text in ["Abgesetzt", "Gelandet"]:
 		status.text = String(occupancy.get("status", status.text))
+	# H-Teil 2 (01.12.2026): im Luftweg zeigt die Karte den Flugzustand (vorher blieb der Ablaufzustand "complete" = "Abgesetzt" stehen);
+	# "Trupp abgesetzt" steht ohnehin in der Meldungszeile darunter.
+	var flight_text: String = _air_flight_state_text(controller, craft_id) if not selected_card.is_empty() else ""
+	if not flight_text.is_empty():
+		status.text = flight_text
 	var status_visual: Dictionary = _status_visual(selected_card, pending, status.text)
 	status.text = String(status_visual.symbol) + "  " + status.text
 	status.tooltip_text = ("Anfrage wird geprüft\n" if pending else "") + status.text + ("\n" + String(occupancy.get("line", "")) if occupancy_known else "")
@@ -263,36 +270,45 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 	_set_readout_minimum_height(status, 100000.0)
 	title.tooltip_text = title.text
 	var landed: bool = not selected_card.is_empty() and bool(controller.call("_is_parked_campaign_dropship", craft_id))
+	# Blocker 0.1 (30.11.2026): Hebt das Schiff ueber den Luftweg ab (Start der Detailkarte), muss die kleine Karte den Weg zurueck zeigen:
+	# "Landen" (ruft den Luft-Landebefehl, das Schiff fliegt selbst zur Landezone zurueck); "Abheben" (Rueckzug) und "Landezone waehlen" gehen in der Luft nicht.
+	var simulation: Node = controller.get_node_or_null("../SimulationRoot")
+	var airborne: bool = not selected_card.is_empty() and not landed and simulation != null and simulation.has_method("is_air_support_craft_airborne") and bool(simulation.call("is_air_support_craft_airborne", craft_id))
 	for action in ["set_lz", "drop", "board", "return", "pilot"]:
 		var button := card.get_node(("Contents/PilotRow/" if action == "pilot" else "Contents/Actions/") + action) as Button
 		var method: String = {"set_lz":"_on_mission_dropship_card_set_lz_pressed", "drop":"_on_mission_dropship_card_drop_pressed", "board":"_on_campaign_extraction_pressed", "return":"_on_mission_dropship_return_pressed", "pilot":"_on_mission_dropship_pilot_disembark_pressed"}[action]
 		var allowed := false
 		if not selected_card.is_empty():
 			match action:
-				"set_lz": allowed = bool(controller.call("_can_request_mission_dropship_card_lz", selected_card))
-				"drop": allowed = bool(controller.call("_can_request_mission_dropship_card_drop", selected_card))
+				"set_lz": allowed = not airborne and bool(controller.call("_can_request_mission_dropship_card_lz", selected_card))
+				"drop": allowed = airborne or bool(controller.call("_can_request_mission_dropship_card_drop", selected_card))
 				"board": allowed = landed
-				"return": allowed = bool(controller.call("_can_request_mission_dropship_return", selected_card)) and (not landed or bool(controller.call("get_campaign_pilot_flight_guard", craft_id).get("ok", false)))
+				"return": allowed = not airborne and bool(controller.call("_can_request_mission_dropship_return", selected_card)) and (not landed or bool(controller.call("get_campaign_pilot_flight_guard", craft_id).get("ok", false)))
 				"pilot": allowed = not String(selected_card.get("pilot_unit_id", "")).strip_edges().is_empty()
 		button.disabled = pending or not allowed
-		button.text = {"set_lz":"Landezone wählen", "drop":"Trupp absetzen" if landed else "Landen", "board":"Einsteigen", "return":"Abheben", "pilot":"Pilot bleibt an Bord"}[action]
+		button.text = {"set_lz":"Landezone wählen", "drop":"Trupp absetzen" if landed else "Landen", "board":"Einsteigen", "return":"Rückzug", "pilot":"Pilot bleibt an Bord"}[action]
 		if action == "set_lz": button.text = "Landezone wählen"
-		button.tooltip_text = "Alle Bodenpersonen müssen zum Schiff. Einsteigen wird nach Ankunft bestätigt." if action == "board" else ("Pilot und Besatzung müssen an Bord sein." if action == "return" else "Landezone und Anflug des ausgewählten Schiffs")
+		# H3 (Spielfluss 01.12.2026): der Knopf beendet den Einsatz (Rückzug) und ist kein Luftstart; Starten und Landen stehen im Schiffsband.
+		button.tooltip_text = "Alle Bodenpersonen müssen zum Schiff. Einsteigen wird nach Ankunft bestätigt." if action == "board" else ("Rückzug: das Schiff verlässt den Einsatz. Pilot und Besatzung müssen an Bord sein. Zum Starten oder Landen im Einsatz das Schiff wählen (Schiffsband)." if action == "return" else "Landezone und Anflug des ausgewählten Schiffs")
 		if action == "return" and not selected_card.is_empty():
 			# Scharfe Rueckfrage vor einem Rueckzug: der Knopf heisst "Rückzug?" und der Hinweis nennt die offenen Schritte.
 			button.text = String(controller.call("_dropship_return_button_text", craft_id, button.text))
 			button.tooltip_text = String(controller.call("_dropship_return_button_tooltip", craft_id, button.tooltip_text))
 		button.set_meta("mission_dropship_craft_id", craft_id)
 		var callback := Callable(controller, method).bind(craft_id)
+		if action == "drop" and airborne:
+			button.text = "Landen"
+			button.tooltip_text = "Das Schiff fliegt zur Landezone zurück und landet. Danach kann der Trupp aussteigen."
+			callback = Callable(controller, "_on_air_support_card_action").bind(craft_id, "land")
 		if not button.pressed.is_connected(callback):
 			for connection in button.get_signal_connection_list("pressed"):
 				button.pressed.disconnect(connection.callable)
 			button.pressed.connect(callback)
 		match action:
-			"set_lz": button.visible = not landed
-			"drop": button.visible = landed or (bool(selected_card.get("has_lz_position", false)) and bool(selected_card.get("has_embarked_payload", false)))
+			"set_lz": button.visible = not landed and not airborne
+			"drop": button.visible = landed or airborne or (bool(selected_card.get("has_lz_position", false)) and bool(selected_card.get("has_embarked_payload", false)))
 			"board": button.visible = false # Aufsitzen belongs to the selected troop card.
-			"return": button.visible = allowed or landed
+			"return": button.visible = (allowed or landed) and not airborne
 			"pilot":
 				button.visible = allowed
 				(button.get_parent() as Control).visible = allowed
@@ -301,7 +317,7 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 				button.text = "Pilot bleibt an Bord"
 				button.tooltip_text = "Mit Häkchen bleibt der Pilot beim Absetzen an Bord. Ohne Häkchen steigt er mit aus."
 	var approach_row := card.get_node("Contents/ApproachRow") as Control
-	approach_row.visible = not landed and not selected_card.is_empty()
+	approach_row.visible = not landed and not airborne and not selected_card.is_empty()
 	approach_row.get_node("ApproachDial").call("set_direction", String(selected_card.get("approach_angle", "NW")))
 	_style_primary_action(card, int(hud_layout.body_font_size))
 	var feedback := card.get_node("Contents/MissionDropshipCardFeedbackLabel") as Label
@@ -501,6 +517,19 @@ static func _set_readout_minimum_height(label: Label, available_width: float) ->
 	if label.custom_minimum_size != minimum:
 		label.custom_minimum_size = minimum
 	label.set_meta("native_a5_readout_metrics", signature)
+
+
+## Flugzustand im Luftweg ("In der Luft", "Im Landeanflug", "Kreist"); leer, wenn das Schiff nicht ueber den Luftweg fliegt.
+static func _air_flight_state_text(controller: Node, craft_id: String) -> String:
+	var simulation: Node = controller.get_node_or_null("../SimulationRoot")
+	if craft_id.is_empty() or simulation == null or not simulation.has_method("is_air_support_craft_airborne") or not bool(simulation.call("is_air_support_craft_airborne", craft_id)):
+		return ""
+	var role: Dictionary = simulation.call("get_air_support_role_snapshot", craft_id) if simulation.has_method("get_air_support_role_snapshot") else {}
+	if not String(role.get("returning", "")).is_empty():
+		return "Im Landeanflug"
+	if role.get("center_hex") != null:
+		return "Kreist"
+	return "In der Luft"
 
 
 static func _state_text(card: Dictionary) -> String:

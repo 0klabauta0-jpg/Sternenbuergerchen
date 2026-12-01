@@ -53,6 +53,12 @@ func _run() -> void:
 	print("AIR_PROBE_START airborne=", airborne, " feedback=", controller.get("_last_command_text"), " before=", before)
 	if not airborne: await _finish(); return
 	var radar_button: Button = _air_button(mission, "air_radar")
+	# H6 (01.12.2026): Luftradar liegt in der Detailkarte unter "Mehr"; aufklappen wie ein Spieler.
+	if radar_button != null and not radar_button.is_visible_in_tree():
+		var more: Button = _air_button(mission, "details_more")
+		if more != null: more.pressed.emit()
+		await process_frame
+		radar_button = _air_button(mission, "air_radar")
 	if not _check(radar_button != null and radar_button.is_visible_in_tree() and not radar_button.disabled, "actual air radar control available"): await _finish(); return
 	radar_button.pressed.emit()
 	_check(String(controller.get("_last_command_text")) == "Luftradar: keine Kontakte", "air radar reports no aircraft in the regular mission")

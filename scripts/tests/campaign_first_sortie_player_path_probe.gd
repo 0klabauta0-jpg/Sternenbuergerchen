@@ -284,7 +284,7 @@ func _run() -> void:
 		if not _departed():
 			if _variant == "C":
 				var pre_button: Button = _return_button(mission)
-				_check(pre_button != null and pre_button.text == "Abheben", "Vor dem Druck steht am echten Kartenknopf 'Abheben' (Text: %s)" % ("kein Knopf" if pre_button == null else pre_button.text))
+				_check(pre_button != null and pre_button.text == "Rückzug", "Vor dem Druck steht am echten Kartenknopf 'Rückzug' (Text: %s)" % ("kein Knopf" if pre_button == null else pre_button.text))
 			# Der Spieler drueckt den ECHTEN Knopf der Schiffskarte (pressed), nicht die Methode des Controllers.
 			_check(_press_return_button(mission), "Der echte Knopf der Schiffskarte ist da und wird gedrueckt")
 			for i in 3: await physics_frame
@@ -306,7 +306,7 @@ func _run() -> void:
 			var lifted_early: bool = await _watch(5.0, "nach_erstem_Klick", func(): return _departed())
 			_check(not lifted_early, "Der erste Klick hebt nicht ab")
 			var expired_button: Button = _return_button(mission)
-			_check(expired_button != null and expired_button.text == "Abheben", "W1: nach Ablauf der Frist traegt der Kartenknopf wieder 'Abheben' (Text: %s)" % ("kein Knopf" if expired_button == null else expired_button.text))
+			_check(expired_button != null and expired_button.text == "Rückzug", "W1: nach Ablauf der Frist traegt der Kartenknopf wieder 'Rückzug' (Text: %s)" % ("kein Knopf" if expired_button == null else expired_button.text))
 			# W2: der Versorgungs-Knopf "Zur Heimatbasis" sendet return_homebase mit ask_retreat (wie die Bedienung): mit offenen Schritten
 			# fragt auch er nur nach, dieselbe Rueckfrage mit Text und Beschriftung; der Befehl ohne das Flag bleibt unveraendert (andere Pruefer).
 			var asked: Dictionary = Dictionary(_runtime.call("request_operation", "return_homebase", {"craft_id": _craft_id, "ask_retreat": true}))

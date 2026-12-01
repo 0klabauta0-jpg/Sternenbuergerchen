@@ -119,7 +119,7 @@ func _run() -> void:
 	card["passenger_count"] = 2
 	_apply_cards(controller, [card])
 	waiting = _find_card(panel, "alpha")
-	_assert(_info_text(waiting).contains("Passengers: 2") and _find_meta(waiting, "mission_dropship_passenger_unit_id", "unit_alpha") == null, "Changed payload removes only departed passenger visuals")
+	_assert(_info_text(waiting).contains("Passagiere: 2") and _find_meta(waiting, "mission_dropship_passenger_unit_id", "unit_alpha") == null, "Changed payload removes only departed passenger visuals")
 	_assert(_command(waiting, "drop").get_instance_id() == action_id, "Payload changes retain the craft's command buttons")
 	card["state"] = "unloading"
 	card["progress"] = 25.0

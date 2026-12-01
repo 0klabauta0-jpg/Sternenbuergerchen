@@ -64,7 +64,9 @@ func _check(ok: bool, label: String) -> bool:
 
 # ---------------------------------------------------------------- Aufbau
 ## Felder 5..19, Landezone (10,10). accounts: Schiff -> Tankinhalt; Schiffe ohne Eintrag haben KEIN Treibstoffkonto.
-func _build(craft_ids: Array[String], accounts: Dictionary, grids: Dictionary = {}) -> Dictionary:
+## order_costs: false (Faelle 1 bis 16) = Start und Flug-Auftraege kosten nichts (fuel_per_order auf 0), damit diese Faelle allein die Minutenuhr pruefen;
+## true (Fall 17, H1a) = die echten Werte aus air_roles.json.
+func _build(craft_ids: Array[String], accounts: Dictionary, grids: Dictionary = {}, order_costs: bool = false) -> Dictionary:
 	var flow := FixFlow.new(); root.add_child(flow)
 	var adapter = ADAPTER.new(); flow.add_child(adapter); adapter._flow = flow
 	var source = ROOT_SCRIPT.new(); adapter.add_child(source); adapter._simulation = source
@@ -87,6 +89,11 @@ func _build(craft_ids: Array[String], accounts: Dictionary, grids: Dictionary = 
 	source.get("_space_wing_state").ensure_flying_wings("singleplayer", craft_ids, craft_ids, pilots)
 	var mission := Node.new(); mission.set_meta("location_id", LOC); flow.add_child(mission)
 	var mission_root = ROOT_SCRIPT.new(); mission_root.name = "SimulationRoot"; mission.add_child(mission_root); flow._active_mission = mission
+	if not order_costs:
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/combat/air_roles.json"))
+		if typeof(data) == TYPE_DICTIONARY:
+			data["fuel_per_order"] = {"start_units":0.0, "flight_units":0.0}
+			mission_root.set("_air_role_data_cache", data)
 	_check(bool(adapter.bind_mission_air_support(mission).ok), "Aufbau: Luftunterstuetzung ist an die Mission gebunden")
 	var terrain = TERRAIN.new(); terrain.name = "Terrain"; mission.add_child(terrain); terrain.configure_iso_grid(Vector2.ZERO, 64, 32, "hex_axial_v1")
 	terrain.register_tile(TILE.new({"tile_id":"zero", "grid_position":Vector2i.ZERO, "explicit_hex_ramps":true}))
@@ -569,6 +576,59 @@ func _case_16() -> void:
 	env.flow.free()
 
 
+## Fall 17 (H1a, 01.12.2026): Start und jeder Flug-Auftrag kosten Treibstoff (air_roles.json fuel_per_order); kein Sprit -> Ablehnung mit Grund.
+func _case_17() -> void:
+	var tag := "[17 Start und Flug] "
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/combat/air_roles.json"))
+	var per_order: Dictionary = Dictionary(data.get("fuel_per_order", {}))
+	var start_cost := float(per_order.get("start_units", 0.0))
+	var flight_cost := float(per_order.get("flight_units", 0.0))
+	_check(start_cost > 0.0 and flight_cost > 0.0, tag + "Werte in air_roles.json: Start %.2f, Flug %.2f" % [start_cost, flight_cost])
+	var env: Dictionary = _build(["ship"], {"ship":14.0}, {}, true)
+	var mission_root: Node = env.mission_root
+	var started: Dictionary = mission_root.request_air_support_takeoff("ship")
+	_check(bool(started.get("ok", false)) and is_equal_approx(_fuel(env, "ship"), 14.0 - start_cost), tag + "Start bucht sofort (%s)" % str(_fuel(env, "ship")))
+	env.transport.parked["ship"] = false
+	var moved: Dictionary = mission_root.request_air_support_move({"craft_id":"ship", "target_hex":Vector2i(12, 10), "request_id":"f17m"})
+	_check(bool(moved.get("ok", false)) and is_equal_approx(_fuel(env, "ship"), 14.0 - start_cost - flight_cost), tag + "Fliegen bucht je Auftrag (%s)" % str(_fuel(env, "ship")))
+	var replay: Dictionary = mission_root.request_air_support_move({"craft_id":"ship", "target_hex":Vector2i(12, 10), "request_id":"f17m"})
+	_check(bool(replay.get("replayed", false)) and is_equal_approx(_fuel(env, "ship"), 14.0 - start_cost - flight_cost), tag + "Wiederholung desselben Auftrags bucht nicht noch einmal")
+	var site := Vector2i(14, 12)
+	var land_at: Dictionary = mission_root.request_air_support_land_at("ship", site, env.terrain.grid_to_world(site))
+	_check(bool(land_at.get("ok", false)) and Vector2i(_sortie(env, "ship").get("landing_grid", Vector2i.ZERO)) == site and String(_sortie(env, "ship").get("returning", "")) == "player", tag + "woanders landen: neue Landestelle, Rueckflug dorthin: " + str(land_at))
+	_check(is_equal_approx(_fuel(env, "ship"), 14.0 - start_cost - 2.0 * flight_cost), tag + "der Flug zur neuen Landestelle bucht einmal (%s)" % str(_fuel(env, "ship")))
+	var same: Dictionary = mission_root.request_air_support_land_at("ship", site, env.terrain.grid_to_world(site))
+	_check(bool(same.get("ok", false)) and is_equal_approx(_fuel(env, "ship"), 14.0 - start_cost - 2.0 * flight_cost), tag + "dieselbe Landestelle noch einmal: keine zweite Buchung")
+	var bad: Dictionary = mission_root.request_air_support_land_at("ship", Vector2i(40, 40), env.terrain.grid_to_world(Vector2i(40, 40)))
+	_check(not bool(bad.get("ok", true)) and Vector2i(_sortie(env, "ship").get("landing_grid", Vector2i.ZERO)) == site, tag + "Stelle ausserhalb der Karte: abgelehnt, Landestelle bleibt: " + str(bad))
+	var waited := 0.0
+	while mission_root.get("_air_support_sorties").has("ship") and waited < 40.0:
+		_run(env, 0.5)
+		waited += 0.5
+	_check(not mission_root.get("_air_support_sorties").has("ship") and _count(env, "ship", "landed") == 1, tag + "landet an der neuen Stelle (%.1f s)" % waited)
+	env.flow.free()
+	# Knapp: mit 4.0 kein Start (nach dem Start blieben 3.0 = Ortsabflug + Reserve), mit 4.5 Start, aber kein Flug mehr, Landen geht.
+	var low: Dictionary = _build(["ship"], {"ship":3.0 + start_cost}, {}, true)
+	var refused: Dictionary = low.mission_root.request_air_support_takeoff("ship")
+	_check(not bool(refused.get("ok", true)) and String(refused.get("reason", "")) == "air_fuel_low" and is_equal_approx(_fuel(low, "ship"), 3.0 + start_cost), tag + "zu wenig fuer den Start: air_fuel_low, nichts gebucht: " + str(refused))
+	_check(String(low.mission_root.get_air_support_start_refusal("ship").get("reason", "")) == "air_fuel_low", tag + "die Startkachel nennt denselben Grund")
+	low.flow.free()
+	var tight: Dictionary = _build(["ship"], {"ship":3.0 + start_cost + 0.5 * flight_cost}, {}, true)
+	var tight_root: Node = tight.mission_root
+	_check(bool(tight_root.request_air_support_takeoff("ship").get("ok", false)), tag + "knapp darueber: Start erlaubt")
+	tight.transport.parked["ship"] = false
+	var no_flight: Dictionary = tight_root.request_air_support_move({"craft_id":"ship", "target_hex":Vector2i(12, 10), "request_id":"f17t"})
+	_check(not bool(no_flight.get("ok", true)) and String(no_flight.get("reason", "")) == "air_fuel_low" and not tight_root.get_air_support_flight_fuel_refusal("ship").is_empty(), tag + "danach reicht es fuer keinen Flug: Fliegen abgelehnt mit Grund: " + str(no_flight))
+	var no_relocate: Dictionary = tight_root.request_air_support_land_at("ship", Vector2i(14, 12), tight.terrain.grid_to_world(Vector2i(14, 12)))
+	_check(not bool(no_relocate.get("ok", true)) and String(no_relocate.get("reason", "")) == "air_fuel_low", tag + "woanders landen ebenso abgelehnt")
+	_check(bool(tight_root.request_air_support_landing("ship").get("ok", false)) and not tight_root.is_air_support_craft_airborne("ship"), tag + "Landen an der Landezone geht immer")
+	tight.flow.free()
+	var arrive: Dictionary = _build(["ship"], {"ship":14.0}, {}, true)
+	var arrival: Dictionary = arrive.mission_root.request_air_support_arrival("ship", arrive.terrain.grid_to_world(Vector2i(10, 10)))
+	_check(bool(arrival.get("ok", false)) and is_equal_approx(_fuel(arrive, "ship"), 14.0), tag + "die Ankunft im Kreisen ist kein Start (bucht nichts)")
+	arrive.flow.free()
+
+
 func _initialize() -> void:
 	_case_1()
 	_case_2()
@@ -585,5 +645,6 @@ func _initialize() -> void:
 	_case_14()
 	_case_15()
 	_case_16()
+	_case_17()
 	print("AIR_FUEL passed=%d failed=%d" % [_passed, _failed])
 	quit(1 if _failed else 0)

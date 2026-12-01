@@ -38,7 +38,18 @@ class Transport extends Node:
 	func _campaign_landed_craft_position(_craft_id: String) -> Vector2: return landing_position
 	func _ground_ship_touchdown_ready(_id: String, _position: Vector2, _visual: bool) -> bool: return landing_clear
 
+## Haenger (H-Teil 2, 01.12.2026): Ein fehlgeschlagenes assert bricht _initialize ab, bevor quit() kommt; der Pruefer lief dann bis zum Zeitlimit.
+## Jetzt laeuft der Ablauf in _run(); bricht er ab, kommt kein true zurueck und der Pruefer meldet FAIL und endet sofort.
 func _initialize() -> void:
+	var completed: Variant = _run()
+	if completed != true:
+		print("MISSION_AIR_OWNER_BINDING FAIL (Ablauf abgebrochen, siehe SCRIPT ERROR oben)")
+		quit(1)
+		return
+	print("MISSION_AIR_OWNER_BINDING passed")
+	quit()
+
+func _run() -> bool:
 	var flow = Flow.new(); root.add_child(flow)
 	var adapter = ADAPTER.new(); flow.add_child(adapter); adapter._flow = flow
 	var source = ROOT.new(); adapter.add_child(source); adapter._simulation = source
@@ -124,8 +135,13 @@ func _initialize() -> void:
 	for t in range(1, 31): source._advance_space_flights(0.1, flight.get_snapshot().tick + 1)
 	assert(flight.get_snapshot().position_plane.distance_to(origin) > 0.01)
 	assert(Vector2(mission_root.get_air_support_world_pose("ship").position).distance_to(transport.landing_position) > 0.01)
-	assert(not adapter.request_operation("air_support_landing", {"craft_id":"ship"}).ok)
+	# Seit Blocker 0.1 (30.11.2026): "Landen" von Hand weggeflogen wird angenommen; das Schiff fliegt selbst zur Landezone zurueck (landing_pending),
+	# landet aber noch nicht und bleibt in der Luft. Der Kurs danach (Fliegen) beendet den Rueckflug wieder.
+	var pending_landing: Dictionary = adapter.request_operation("air_support_landing", {"craft_id":"ship"})
+	assert(pending_landing.ok and bool(pending_landing.get("landing_pending", false)) and mission_root.is_air_support_craft_airborne("ship"))
+	assert(String(Dictionary(mission_root.get("_air_support_sorties")).ship.returning) == "player")
 	assert(adapter.request_operation("air_support_move", {"craft_id":"ship", "target_hex":Vector2i(10,10)}).ok)
+	assert(String(Dictionary(mission_root.get("_air_support_sorties")).ship.returning) == "")
 	for t in range(1, 1001):
 		source._advance_space_flights(0.05, flight.get_snapshot().tick + 1)
 		if flight.get_snapshot().position_plane.distance_to(origin) < 0.1 and flight.get_snapshot().velocity_plane.length() < 0.1: break
@@ -203,5 +219,4 @@ func _initialize() -> void:
 	mission.set_meta("location_id", "other_site")
 	assert(mission_root._resolve_air_support_craft("ship").reason == "mission_context_changed")
 	flow.free()
-	print("MISSION_AIR_OWNER_BINDING passed")
-	quit()
+	return true

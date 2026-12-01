@@ -92,12 +92,14 @@ func _initialize() -> void:
 	var s1: Dictionary = FLIGHT.step(rest, push, _hull(), power, 1.0, "space")
 	var a1: Dictionary = FLIGHT.step(rest, push, _hull(), power, 1.0, "atmosphere")
 	check(is_equal_approx(s1.velocity_plane.x, 2.0), "case1 space speed 2.0")
-	check(is_equal_approx(a1.velocity_plane.x, 1.4), "case1 atmosphere speed 1.4")
+	# H7: Beschleunigungsfaktor 3,5 (vorher 0,7): zwei Schubeinheiten, eine Sekunde, Masse 1.
+	check(is_equal_approx(a1.velocity_plane.x, 7.0), "case1 atmosphere speed 7.0")
 	# 2: top speed under guidance towards a target 100 fields away.
 	var top_space := _fly_to_far_target("orbit_approach:moon")
 	var top_air := _fly_to_far_target("atmosphere:x")
 	check(absf(top_space - 4.0) <= 0.05, "case2 space top speed 4.0, got %s" % top_space)
-	check(absf(top_air - 2.4) <= 0.05, "case2 atmosphere top speed 2.4, got %s" % top_air)
+	# H7: Geschwindigkeitsfaktor 1,1 (vorher 0,6): Obergrenze 5 * 1,1 * 0,8 = 4,4 (vorher 2,4); der Schwung der kraeftigeren Schubs laesst knapp darueber hinaus.
+	check(absf(top_air - 4.4) <= 0.15, "case2 atmosphere top speed 4.4, got %s" % top_air)
 	# 3: space stays bit-identical on five fixed poses, turn stays 0.0.
 	var poses := _fixed_poses()
 	for i in poses.size():
@@ -118,7 +120,8 @@ func _initialize() -> void:
 	var fallback: Dictionary = ENV.factors("unbekannt")
 	check(fallback.get("speed_factor") == 1.0 and fallback.get("acceleration_factor") == 1.0 and fallback.get("weapon_range_factor") == 1.0, "case6 unknown environment is 1.0")
 	var atmosphere: Dictionary = ENV.factors("atmosphere")
-	check(atmosphere.get("speed_factor") == 0.6 and atmosphere.get("acceleration_factor") == 0.7 and atmosphere.get("weapon_range_factor") == 0.8, "case6 atmosphere factors from file")
+	# H7 (Spielfluss 01.12.2026): Fluggeschwindigkeit im Einsatz mehr als verdoppelt (vorher 0,6 / 0,7; Messwert Reiseflug 1,34 Felder/s).
+	check(atmosphere.get("speed_factor") == 1.1 and atmosphere.get("acceleration_factor") == 3.5 and atmosphere.get("weapon_range_factor") == 0.8, "case6 atmosphere factors from file")
 	# 7 (W1): atmosphere without face_plane never turns the nose by itself, even when flying sideways.
 	var cross: Dictionary = _air_run(200, {"target_plane":Vector2(0, 50)})
 	check(cross.flight.position_plane.y > 5.0, "case7 ship actually flew")
