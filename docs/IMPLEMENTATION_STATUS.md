@@ -1,5 +1,10 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-01 - Missionscontroller-Aufteilung G6–G11: vorbereitet, Übergabe an Codex
+- Noch nicht umgesetzt; der Controller ist unverändert. Vorbereitet sind fünf Owner (Schiffskarten mit Anflugentscheidung, Rückzug/Abflug, Einzelbefehle, Befehlspläne, Trupp-Ausführung), Umstellskripte für G8–G11, ein Umstellplan für G6 und die Vorher-Werte der Prüfer.
+- Befund G6: Die Einzelfelder des ausgewählten Schiffs halten während einer laufenden Absetzfolge die Wahl für den nächsten Flug, die Karte zeigt den laufenden. G7 gehört deshalb zu G6.
+- Prüfung: `mca_g6_g11_owner_units_verifier` 57/0. Task: `docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_G6_G11_2026_12_01.md`.
+
 ## 2026-12-01 - Editor: Polisa-Bausteine (S5)
 - Neue Palettengruppe „Polisa“: fünf Läden (aus dem Stationsmodell in Blender geschnitten, `art/polisa_bausteine_20261201/export_laeden.py`) sowie Verwaltung und Krankenstation (Tripo). Läden sind begehbare Bausteine (neues Katalogfeld `begehbar`: als Ganzes bearbeitbar, sperren keine Felder); Verwaltung/Krankenstation sperren wie Gebäude. Ring (170 Einheiten) bewusst nicht übernommen. Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`.
 - Prüfung: `editor_polisa_bausteine_verifier` 63/0, Palette 63/0 (11 Gruppen, 164 sichtbar), Editor-, E4-, Außenposten- und Materialprüfer grün.
