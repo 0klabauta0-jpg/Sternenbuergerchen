@@ -30581,10 +30581,11 @@ func _clear_fireteam_runtime_execution_for_post_drop(fireteam_id: String) -> voi
 		if String(assignment.get("advance_fireteam_id",""))!=normalized_fireteam_id and String(assignment.get("cover_fireteam_id",""))!=normalized_fireteam_id:continue
 		_active_coordination_by_id.erase(key)
 		for other_id in [String(assignment.get("advance_fireteam_id","")),String(assignment.get("cover_fireteam_id",""))]:
-			var other:Dictionary=_exec.phase_by_fireteam.get(other_id,{})
+			var other:Dictionary=Dictionary(_exec.phase_by_fireteam.get(other_id,{})).duplicate()
 			if bool(other.get("hex_coordination_cover",false)):
 				other.erase("hex_coordination_cover")
 				other["hex_coordination_resume"]=true
+				_exec.set_phase(other_id, other)
 
 
 func _issue_fireteam_post_drop_360_security_positions(fireteam_id: String, phase_index: int, anchor_position: Vector2) -> bool:
@@ -31055,8 +31056,10 @@ func _apply_fireteam_coordination_for_phase(phase_index: int) -> void:
 		var cover_fireteam_id: String = String(assignment.get("cover_fireteam_id", "")).strip_edges().to_lower()
 		if cover_fireteam_id.is_empty():
 			continue
-		var cover_state:Dictionary=_exec.phase_by_fireteam.get(cover_fireteam_id,{})
-		if not Dictionary(cover_state.get("hex_execution_scope",{})).is_empty():cover_state["hex_coordination_cover"]=true
+		var cover_state:Dictionary=Dictionary(_exec.phase_by_fireteam.get(cover_fireteam_id,{})).duplicate()
+		if not Dictionary(cover_state.get("hex_execution_scope",{})).is_empty():
+			cover_state["hex_coordination_cover"]=true
+			_exec.set_phase(cover_fireteam_id, cover_state)
 		else:_exec.clear_phase(cover_fireteam_id)
 		_issue_cover_hold_for_fireteam(cover_fireteam_id, phase_index)
 		_active_coordination_by_id[coordination_id] = assignment
@@ -31295,11 +31298,12 @@ func _activate_next_waypoint_for_plan(plan, fireteam_id: String, waypoint_index:
 		"started_msec": _game_now_msec(),
 	})
 	if String(Dictionary(waypoint.metadata).get("source", "")) == "mission_interaction_use_intent":
-		var interaction_state: Dictionary = _exec.phase_by_fireteam[fireteam_id]
+		var interaction_state: Dictionary = Dictionary(_exec.phase_by_fireteam[fireteam_id]).duplicate()
 		interaction_state["interaction_waypoint_id"] = String(waypoint.waypoint_id)
 		interaction_state["interaction_id"] = String(Dictionary(waypoint.metadata).get("interaction_id",""))
 		interaction_state["interaction_hold_radius"] = float(Dictionary(waypoint.metadata).get("interaction_radius_world", 0.0))
 		interaction_state["interaction_marker_position"] = waypoint.target_position
+		_exec.set_phase(fireteam_id, interaction_state)
 	_record_command_commit_timing_scope(timing, "activation_profile_and_plan_commit_usec", scope_started_usec, true)
 	scope_started_usec = _command_commit_timing_clock(timing)
 	var issued: bool = _start_campaign_return_gather(waypoint,_exec.phase_by_fireteam[fireteam_id])
