@@ -57,15 +57,23 @@ func run() -> void:
 	check(runtime.call("get_job_success_window") == null, "vor dem Hochladen gibt es kein Erfolgsfenster")
 	var credits_before := _credits(runtime)
 	var blueprints_before: Array = Array(runtime.get("_supply").get_supply_snapshot().get("blueprints", []))
-	presenter.call("_open_base_management", "data")
-	await create_timer(0.6).timeout
-	var services: Node = presenter.get("_services_view")
-	var upload: Button = services.get("_campaign_buttons").campaign_upload.button
-	check(upload.is_visible_in_tree() and not upload.disabled, "Hochladen-Knopf am Datenterminal bereit")
-	upload.pressed.emit()
+	# Seit Polisa-Verwaltung (01.12.2026) wird nicht mehr an der Heimatbasis hochgeladen: dort abgewiesen.
+	# Das echte Hochladen in Polisa prueft polisa_verwaltung_verifier; hier wird der Abschlussbeleg gebucht wie nach dem Hochladen.
+	var at_home: Dictionary = runtime.call("request_operation", "campaign_upload", {"craft_id": craft_id, "job_id": "satellite_recovery"})
+	check(not bool(at_home.get("ok", true)) and _credits(runtime) == credits_before and runtime.call("get_job_success_window") == null, "Heimatbasis: Hochladen abgewiesen, kein Geld, kein Fenster (%s)" % String(at_home.get("reason", "")))
+	# Gleicher Kampagnenschritt wie beim Hochladen in der Polisa-Verwaltung (Zustand at_station), dann Beleg buchen.
+	var uploaded: Dictionary = runtime.call("_commit", "singleplayer_campaign", "upload_job", {"job_id": "satellite_recovery"}, "upload:satellite_recovery", {"at_station": true, "chip_at_home": true})
+	check(bool(uploaded.get("ok", false)), "Mission 1: Auftrag wie in Polisa hochgeladen (%s)" % String(uploaded.get("reason", "")))
+	var m1_receipt: Dictionary = Dictionary(uploaded.get("completion_receipt", {}))
+	check(bool(Dictionary(runtime.call("_book_job_reward", m1_receipt)).get("ok", false)), "Mission 1: Abschlussbeleg gebucht")
+	runtime.call("show_pending_job_success")
 	await create_timer(0.4).timeout
 	var window: CanvasLayer = runtime.call("get_job_success_window")
-	check(window != null and bool(window.call("is_open")), "Fenster erscheint beim Hochladen")
+	check(window != null and bool(window.call("is_open")), "Fenster erscheint nach dem Abschluss")
+	if window == null:
+		print("MISSION_SUCCESS_D3 checks=%d failed=%d" % [checks, failed + 1])
+		quit(1)
+		return
 	var shown: Dictionary = window.call("get_snapshot") if window != null else {}
 	var reward: Dictionary = Dictionary(jobs_data.satellite_recovery.reward)
 	var booked := _credits(runtime) - credits_before
