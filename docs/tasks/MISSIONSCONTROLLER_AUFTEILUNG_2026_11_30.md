@@ -256,3 +256,9 @@ Nachweise nach dem Merge:
 | Gruppe | Verlagerung und Zustandsbesitz | Verbleib am Controller / Kompatibilität | Vergleich |
 |---|---|---|---|
 | G9 | `MissionDirectUnitOrders` besitzt abgelöste Personen, laufende Einzelwege, Aktionsprotokoll, Befehlsfolge und Abfragetakt. | Auswahl und Senden an Bewegung/Simulation bleiben am Controller; alte Felder sind lesende Properties. | API 2272/0; 56 Prüfer gegen Vorher gleich außer ACK 32/7 → 39/0; drei Timeouts ausgelassen. Einzelsteuerung 100/101 → 100/101, gleicher vorbestehender Multiplayer-Hinweisfehler; `sum_nachher_g9.txt`. |
+
+## Runde 3: G10 Befehlspläne (02.12.2026)
+
+| Gruppe | Verlagerung und Zustandsbesitz | Verbleib / Kompatibilität | Vergleich |
+|---|---|---|---|
+| G10 | `MissionOrderPlanStore` besitzt Tabellen und Zähler; Änderungen über Commands. | Planobjekte bleiben veränderliche Referenzen; Properties für Checkpoint und Prüfer. | API 2272/0, Owner 57/0, Lifecycle 27/0, Rechtsklick 21/0, Tick 16/0, Wegpunkt 17/0; Details `sum_nachher_g10.txt`. Vollständige Serie folgt auf Endstand. |

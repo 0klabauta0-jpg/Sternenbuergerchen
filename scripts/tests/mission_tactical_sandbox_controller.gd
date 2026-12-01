@@ -921,12 +921,42 @@ var _selection_press_screen_position: Vector2 = Vector2.ZERO
 var _selection_drag_screen_position: Vector2 = Vector2.ZERO
 var _selection_press_unit_id: String = ""
 var _selection_press_ctrl: bool = false
-var _order_plans_by_key: Dictionary = {}
-var _area_orders_by_id: Dictionary = {}
-var _multi_fireteam_plans_by_id: Dictionary = {}
-var _waypoint_sequence: int = 0
-var _area_order_sequence: int = 0
-var _multi_fireteam_plan_sequence: int = 0
+## MCA-G10: Wegpunktplaene, Gebietsbefehle, gemeinsame Plaene mehrerer Trupps und die drei Kennungszaehler besitzt
+## MissionOrderPlanStore (eine Instanz je Controller/Ortsinstanz). Eintragen/Entfernen/Leeren laufen ueber Commands;
+## gelesen wird typisiert ueber _plans. Die Feldnamen bleiben als Referenz-Properties fuer den stabilen
+## Missions-Checkpoint und Altverifier (Getter = Tabelle des Owners, Setter = Ersetzen ohne Kopie).
+const MISSION_ORDER_PLAN_STORE = preload("res://scripts/tactical/mission_order_plan_store.gd")
+var _plans: MISSION_ORDER_PLAN_STORE = MISSION_ORDER_PLAN_STORE.new()
+var _order_plans_by_key: Dictionary:
+	get:
+		return _plans.order_plans_by_key
+	set(value):
+		_plans.replace_order_plans(value)
+var _area_orders_by_id: Dictionary:
+	get:
+		return _plans.area_orders_by_id
+	set(value):
+		_plans.replace_area_orders(value)
+var _multi_fireteam_plans_by_id: Dictionary:
+	get:
+		return _plans.multi_fireteam_plans_by_id
+	set(value):
+		_plans.replace_multi_fireteam_plans(value)
+var _waypoint_sequence: int:
+	get:
+		return _plans.waypoint_sequence
+	set(value):
+		_plans.set_waypoint_sequence(value)
+var _area_order_sequence: int:
+	get:
+		return _plans.area_order_sequence
+	set(value):
+		_plans.set_area_order_sequence(value)
+var _multi_fireteam_plan_sequence: int:
+	get:
+		return _plans.multi_fireteam_plan_sequence
+	set(value):
+		_plans.set_multi_fireteam_plan_sequence(value)
 var _waypoint_menu_targets: Array = []
 var _area_order_menu_targets: Array = []
 var _focused_waypoint_ref: Dictionary = {}
@@ -1933,7 +1963,7 @@ func execute_selected_fireteam_orders() -> bool:
 			if _return_fireteam_to_plan(fireteam_id, false):
 				continued_fireteams.append(fireteam_id.to_upper())
 				continue
-		var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, target_phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, target_phase_index), null)
 		if plan == null or plan.waypoints.is_empty():
 			if _activate_next_defend_area_order(fireteam_id, target_phase_index):
 				issued_fireteams.append(fireteam_id.to_upper())
@@ -2024,7 +2054,7 @@ func _try_submit_connected_client_fireteam_orders() -> Dictionary:
 			_last_command_text = "%s | WARTE AUF HOST" % fireteam_id.to_upper()
 			_update_ui()
 			return {"handled": true, "accepted": false}
-		var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
 		if plan == null or plan.waypoints.is_empty():
 			continue
 		var waypoint_index: int = _find_next_executable_waypoint_index(plan)
@@ -2066,9 +2096,9 @@ func get_fireteam_runtime_execution_path_snapshot() -> Dictionary:
 	snapshot["controller_node_name"] = name
 	snapshot["selected_fireteam_ids"] = Array(_selected_fireteam_ids)
 	snapshot["selected_fireteam_count"] = _selected_fireteam_ids.size()
-	snapshot["order_plan_count"] = _order_plans_by_key.size()
-	snapshot["area_order_count"] = _area_orders_by_id.size()
-	snapshot["multi_fireteam_plan_count"] = _multi_fireteam_plans_by_id.size()
+	snapshot["order_plan_count"] = _plans.order_plans_by_key.size()
+	snapshot["area_order_count"] = _plans.area_orders_by_id.size()
+	snapshot["multi_fireteam_plan_count"] = _plans.multi_fireteam_plans_by_id.size()
 	snapshot["phase_execution_count"] = _phase_execution_by_fireteam.size()
 	snapshot["ad_hoc_execution_count"] = _ad_hoc_execution_by_fireteam.size()
 	snapshot["live_order_phase_index"] = _get_live_order_phase_index()
@@ -4023,7 +4053,7 @@ func _plan_connected_client_fireteam_command(command_type: String, display_text:
 		var ref: Dictionary = Dictionary(ref_variant)
 		var fireteam_id: String = String(ref.get("fireteam_id", "")).strip_edges().to_lower()
 		var waypoint_id: String = String(ref.get("waypoint_id", "")).strip_edges()
-		var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
 		if plan == null:
 			continue
 		for waypoint in plan.waypoints:
@@ -5323,7 +5353,7 @@ func _refresh_fireteam_status_panel() -> void:
 
 func _has_pending_plan_for_fireteam(fireteam_id: String) -> bool:
 	var active_phase_index: int = _get_live_order_phase_index()
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
 	if plan == null:
 		return false
 	for waypoint in plan.waypoints:
@@ -5371,7 +5401,7 @@ func _is_fireteam_go_recovery_context(fireteam_id: String) -> bool:
 		return true
 	if _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", normalized_fireteam_id)):
 		return true
-	var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
 	return plan != null and String(plan.status) == FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_INTERRUPTED
 
 
@@ -5406,7 +5436,7 @@ func _selected_fireteams_have_ad_hoc_panel_context() -> bool:
 			return true
 		if _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", normalized_fireteam_id)):
 			return true
-		var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
 		if plan != null and String(plan.status) == FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_INTERRUPTED:
 			return true
 	return false
@@ -9286,7 +9316,7 @@ func _find_multi_fireteam_plan_for_fireteam(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	if normalized_fireteam_id.is_empty():
 		return {}
-	for plan_variant in _multi_fireteam_plans_by_id.values():
+	for plan_variant in _plans.multi_fireteam_plans_by_id.values():
 		if typeof(plan_variant) != TYPE_DICTIONARY:
 			continue
 		var plan: Dictionary = Dictionary(plan_variant)
@@ -9326,7 +9356,7 @@ func _build_fireteam_waypoint_info_text(fireteam_id: String) -> String:
 	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(normalized_fireteam_id, {}))
 	if not execution_state.is_empty():
 		phase_index = int(execution_state.get("phase", phase_index))
-	var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
 	if plan == null or plan.waypoints.is_empty():
 		return "WP keine geplanten Befehle"
 	var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
@@ -9498,7 +9528,7 @@ func _build_suppress_fire_preview_entry(fireteam_id: String, entry: Dictionary) 
 func _build_fireteam_area_defense_info_text(fireteam_id: String) -> String:
 	var state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
 	if not state.is_empty():
-		return _build_area_order_feedback_line(fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, state, _area_orders_by_id.get(String(state.get("area_order_id", "")), null))
+		return _build_area_order_feedback_line(fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, state, _plans.area_orders_by_id.get(String(state.get("area_order_id", "")), null))
 	var area_order = _find_next_defend_area_order(fireteam_id)
 	if area_order == null:
 		return ""
@@ -9509,7 +9539,7 @@ func _build_fireteam_area_attack_info_text(fireteam_id: String) -> String:
 	var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
 	if not state.is_empty():
 		var command_type: String = String(state.get("command_type", AREA_ORDER_SCRIPT.COMMAND_TYPE_ENGAGE)).strip_edges().to_lower()
-		return _build_area_order_feedback_line(fireteam_id, command_type, state, _area_orders_by_id.get(String(state.get("area_order_id", "")), null))
+		return _build_area_order_feedback_line(fireteam_id, command_type, state, _plans.area_orders_by_id.get(String(state.get("area_order_id", "")), null))
 	var area_order = _find_next_attack_area_order(fireteam_id)
 	if area_order == null:
 		return ""
@@ -9848,7 +9878,7 @@ func _resolve_fireteam_current_decision_context(fireteam_id: String, include_pla
 	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(normalized_fireteam_id, {}))
 	if not execution_state.is_empty():
 		phase_index = int(execution_state.get("phase", phase_index))
-		var active_plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
+		var active_plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
 		var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
 		if active_plan != null and waypoint_index >= 0 and waypoint_index < active_plan.waypoints.size():
 			var waypoint = active_plan.waypoints[waypoint_index]
@@ -9857,17 +9887,17 @@ func _resolve_fireteam_current_decision_context(fireteam_id: String, include_pla
 				return _build_order_decision_context(normalized_fireteam_id, String(waypoint.command_type), target_position, false, 1)
 	var area_defense_state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(normalized_fireteam_id, {}))
 	if not area_defense_state.is_empty():
-		return _build_area_decision_context(normalized_fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, area_defense_state, _area_orders_by_id.get(String(area_defense_state.get("area_order_id", "")), null))
+		return _build_area_decision_context(normalized_fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, area_defense_state, _plans.area_orders_by_id.get(String(area_defense_state.get("area_order_id", "")), null))
 	var area_attack_state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(normalized_fireteam_id, {}))
 	if not area_attack_state.is_empty():
 		var area_command_type: String = String(area_attack_state.get("command_type", AREA_ORDER_SCRIPT.COMMAND_TYPE_ENGAGE)).strip_edges().to_lower()
-		return _build_area_decision_context(normalized_fireteam_id, area_command_type, area_attack_state, _area_orders_by_id.get(String(area_attack_state.get("area_order_id", "")), null))
+		return _build_area_decision_context(normalized_fireteam_id, area_command_type, area_attack_state, _plans.area_orders_by_id.get(String(area_attack_state.get("area_order_id", "")), null))
 	var movement_state: Dictionary = get_fireteam_movement_state(normalized_fireteam_id)
 	if not movement_state.is_empty():
 		var movement_target: Vector2 = Vector2(movement_state.get("current_anchor_target_position", movement_state.get("final_target_position", Vector2.ZERO)))
 		return _build_order_decision_context(normalized_fireteam_id, String(movement_state.get("command_type", "move")), movement_target, false, 1)
 	if include_planned:
-		var planned_plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
+		var planned_plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
 		if planned_plan != null and not planned_plan.waypoints.is_empty():
 			var next_waypoint_index: int = _find_next_executable_waypoint_index(planned_plan)
 			if next_waypoint_index >= 0 and next_waypoint_index < planned_plan.waypoints.size():
@@ -23050,7 +23080,7 @@ func _interrupt_plan_for_suppression(fireteam_id: String) -> void:
 	if execution_state.is_empty():
 		return
 	var phase_index: int = int(execution_state.get("phase", _current_phase_index))
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
 	if plan == null:
 		return
 	var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
@@ -28416,7 +28446,7 @@ func _replace_next_orders_for_fireteams(fireteam_ids: PackedStringArray, phase_i
 
 func _remove_replaceable_waypoints_for_fireteam(fireteam_id: String, phase_index: int) -> void:
 	var plan_key: String = _build_order_plan_key(fireteam_id, phase_index)
-	var plan = _order_plans_by_key.get(plan_key, null)
+	var plan = _plans.order_plans_by_key.get(plan_key, null)
 	if plan == null or plan.waypoints.is_empty():
 		return
 	var retained_waypoints: Array = []
@@ -28433,15 +28463,15 @@ func _remove_replaceable_waypoints_for_fireteam(fireteam_id: String, phase_index
 	plan.waypoints = retained_waypoints
 	plan.active_waypoint_index = next_active_index
 	if plan.waypoints.is_empty():
-		_order_plans_by_key.erase(plan_key)
+		_plans.remove_order_plan(plan_key)
 	elif next_active_index < 0 and String(plan.status) != FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_COMPLETED:
 		plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_DRAFT
 
 
 func _remove_replaceable_area_orders_for_fireteam(fireteam_id: String) -> void:
-	for area_order_id_variant in _area_orders_by_id.keys().duplicate():
+	for area_order_id_variant in _plans.area_orders_by_id.keys().duplicate():
 		var area_order_id: String = String(area_order_id_variant)
-		var area_order = _area_orders_by_id.get(area_order_id, null)
+		var area_order = _plans.area_orders_by_id.get(area_order_id, null)
 		if area_order == null:
 			continue
 		if String(area_order.fireteam_id).strip_edges().to_lower() != fireteam_id:
@@ -28450,24 +28480,24 @@ func _remove_replaceable_area_orders_for_fireteam(fireteam_id: String) -> void:
 		if status != AREA_ORDER_SCRIPT.STATUS_PENDING and status != AREA_ORDER_SCRIPT.STATUS_CANCELLED:
 			continue
 		_remove_multi_fireteam_plans_for_area_order_id(area_order_id)
-		_area_orders_by_id.erase(area_order_id)
+		_plans.remove_area_order(area_order_id)
 
 
 func _remove_empty_multi_fireteam_plans() -> void:
-	for plan_id_variant in _multi_fireteam_plans_by_id.keys().duplicate():
+	for plan_id_variant in _plans.multi_fireteam_plans_by_id.keys().duplicate():
 		var plan_id: String = String(plan_id_variant)
-		var plan: Dictionary = Dictionary(_multi_fireteam_plans_by_id.get(plan_id, {}))
+		var plan: Dictionary = Dictionary(_plans.multi_fireteam_plans_by_id.get(plan_id, {}))
 		var area_context: Dictionary = Dictionary(plan.get("area_context", {}))
 		var refs: Array = Array(area_context.get("area_order_refs", []))
 		var has_live_ref: bool = false
 		for ref_variant in refs:
 			if typeof(ref_variant) != TYPE_DICTIONARY:
 				continue
-			if _area_orders_by_id.has(String(Dictionary(ref_variant).get("area_order_id", "")).strip_edges()):
+			if _plans.area_orders_by_id.has(String(Dictionary(ref_variant).get("area_order_id", "")).strip_edges()):
 				has_live_ref = true
 				break
 		if not has_live_ref:
-			_multi_fireteam_plans_by_id.erase(plan_id)
+			_plans.remove_multi_fireteam_plan(plan_id)
 
 
 func issue_right_click_command_for_test(world_position: Vector2, command_type: String, append_mode: bool = false) -> bool:
@@ -28535,7 +28565,7 @@ func _create_area_orders_from_payload(fireteam_ids: PackedStringArray, payload: 
 		})
 		if area_order == null or not area_order.is_valid():
 			continue
-		_area_orders_by_id[area_order.area_order_id] = area_order
+		_plans.put_area_order(area_order.area_order_id, area_order)
 		targets.append({
 			"area_order_id": String(area_order.area_order_id),
 			"fireteam_id": fireteam_id,
@@ -28558,8 +28588,7 @@ func _maybe_create_multi_fireteam_area_plan(fireteam_ids: PackedStringArray, com
 	_ensure_multi_fireteam_plan_resolver()
 	if _multi_fireteam_plan_resolver == null:
 		return {}
-	_multi_fireteam_plan_sequence += 1
-	var plan_id: String = "mission_multi_%04d" % _multi_fireteam_plan_sequence
+	var plan_id: String = "mission_multi_%04d" % _plans.next_multi_fireteam_plan_number()
 	var area_context: Dictionary = payload.duplicate(true)
 	area_context["command_type"] = command_type
 	area_context["area_order_refs"] = targets.duplicate(true)
@@ -28567,7 +28596,7 @@ func _maybe_create_multi_fireteam_area_plan(fireteam_ids: PackedStringArray, com
 		"verb": _map_area_command_to_commander_verb(command_type),
 		"coordinated_fireteam_ids": fireteam_ids,
 		"target_position": Vector2(payload.get("center_position", _get_target_position())),
-		"target_area_id": "area_%04d" % _area_order_sequence,
+		"target_area_id": "area_%04d" % _plans.area_order_sequence,
 		"sync_group_id": plan_id,
 		"phase": _get_live_order_phase_index(),
 		"tempo": "normal",
@@ -28583,7 +28612,7 @@ func _maybe_create_multi_fireteam_area_plan(fireteam_ids: PackedStringArray, com
 	}))
 	if plan.is_empty():
 		return {}
-	_multi_fireteam_plans_by_id[String(plan.get("plan_id", plan_id))] = plan
+	_plans.put_multi_fireteam_plan(String(plan.get("plan_id", plan_id)), plan)
 	_record_tactical_communication_events(TACTICAL_COMMUNICATION_RESOLVER_SCRIPT.call("build_events_for_multi_fireteam_plan", plan, {
 		"plan_id": plan_id,
 		"phase": _get_live_order_phase_index(),
@@ -28591,7 +28620,7 @@ func _maybe_create_multi_fireteam_area_plan(fireteam_ids: PackedStringArray, com
 	}))
 	for target_variant in targets:
 		var target: Dictionary = Dictionary(target_variant)
-		var area_order = _area_orders_by_id.get(String(target.get("area_order_id", "")), null)
+		var area_order = _plans.area_orders_by_id.get(String(target.get("area_order_id", "")), null)
 		if area_order == null:
 			continue
 		area_order.metadata["multi_fireteam_plan_id"] = String(plan.get("plan_id", plan_id))
@@ -28871,7 +28900,7 @@ func _resolve_unit_facing_heading(unit) -> Dictionary:
 
 
 func _resolve_fireteam_target_heading(fireteam_id: String, anchor_position: Vector2) -> Dictionary:
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, _get_live_order_phase_index()), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, _get_live_order_phase_index()), null)
 	if plan != null:
 		for waypoint in plan.waypoints:
 			if waypoint == null:
@@ -28881,7 +28910,7 @@ func _resolve_fireteam_target_heading(fireteam_id: String, anchor_position: Vect
 				continue
 			if typeof(waypoint.target_position) == TYPE_VECTOR2:
 				return _build_heading_entry(Vector2(waypoint.target_position) - anchor_position, "planned_target")
-	for area_order in _area_orders_by_id.values():
+	for area_order in _plans.area_orders_by_id.values():
 		if area_order == null:
 			continue
 		if String(area_order.fireteam_id).strip_edges().to_lower() != fireteam_id:
@@ -28944,15 +28973,15 @@ func _append_waypoint_to_plan(fireteam_id: String, phase_index: int, world_posit
 func _get_or_create_order_plan(fireteam_id: String, phase_index: int):
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	var plan_key: String = _build_order_plan_key(normalized_fireteam_id, phase_index)
-	if _order_plans_by_key.has(plan_key):
-		return _order_plans_by_key[plan_key]
+	if _plans.order_plans_by_key.has(plan_key):
+		return _plans.order_plans_by_key[plan_key]
 
 	var plan = FIRETEAM_ORDER_PLAN_SCRIPT.new()
 	plan.plan_id = "plan_%s_p%d" % [normalized_fireteam_id, maxi(phase_index, 0)]
 	plan.fireteam_id = normalized_fireteam_id
 	plan.phase = phase_index
 	plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_DRAFT
-	_order_plans_by_key[plan_key] = plan
+	_plans.put_order_plan(plan_key, plan)
 	return plan
 
 
@@ -28961,13 +28990,11 @@ func _build_order_plan_key(fireteam_id: String, phase_index: int) -> String:
 
 
 func _next_waypoint_id() -> String:
-	_waypoint_sequence += 1
-	return "wp_%04d" % _waypoint_sequence
+	return "wp_%04d" % _plans.next_waypoint_number()
 
 
 func _next_area_order_id() -> String:
-	_area_order_sequence += 1
-	return "area_%04d" % _area_order_sequence
+	return "area_%04d" % _plans.next_area_order_number()
 
 
 func _extract_multi_fireteam_plan_sequence(plan_id: String) -> int:
@@ -28979,10 +29006,10 @@ func _extract_multi_fireteam_plan_sequence(plan_id: String) -> int:
 
 func _serialize_order_plans() -> Array:
 	var result: Array = []
-	var keys: Array = _order_plans_by_key.keys()
+	var keys: Array = _plans.order_plans_by_key.keys()
 	keys.sort()
 	for key in keys:
-		var plan = _order_plans_by_key[key]
+		var plan = _plans.order_plans_by_key[key]
 		if plan == null or not plan.is_valid() or plan.waypoints.is_empty():
 			continue
 		result.append(plan.to_dict())
@@ -28991,10 +29018,10 @@ func _serialize_order_plans() -> Array:
 
 func _serialize_area_orders() -> Array:
 	var result: Array = []
-	var keys: Array = _area_orders_by_id.keys()
+	var keys: Array = _plans.area_orders_by_id.keys()
 	keys.sort()
 	for key in keys:
-		var area_order = _area_orders_by_id[key]
+		var area_order = _plans.area_orders_by_id[key]
 		if area_order == null or not area_order.is_valid():
 			continue
 		result.append(area_order.to_dict())
@@ -29003,10 +29030,10 @@ func _serialize_area_orders() -> Array:
 
 func _serialize_multi_fireteam_plans() -> Array:
 	var result: Array = []
-	var keys: Array = _multi_fireteam_plans_by_id.keys()
+	var keys: Array = _plans.multi_fireteam_plans_by_id.keys()
 	keys.sort()
 	for key in keys:
-		var plan: Dictionary = Dictionary(_multi_fireteam_plans_by_id.get(key, {})).duplicate(true)
+		var plan: Dictionary = Dictionary(_plans.multi_fireteam_plans_by_id.get(key, {})).duplicate(true)
 		if plan.is_empty() or not bool(MULTI_FIRETEAM_PLAN_RESOLVER_SCRIPT.call("is_valid_plan", plan)):
 			continue
 		result.append(plan)
@@ -29014,7 +29041,7 @@ func _serialize_multi_fireteam_plans() -> Array:
 
 
 func _load_multi_fireteam_plans_from_state(plan_dicts: Array) -> void:
-	_multi_fireteam_plans_by_id.clear()
+	_plans.clear_multi_fireteam_plans()
 	for plan_variant in plan_dicts:
 		if typeof(plan_variant) != TYPE_DICTIONARY:
 			continue
@@ -29024,15 +29051,15 @@ func _load_multi_fireteam_plans_from_state(plan_dicts: Array) -> void:
 		var plan_id: String = String(plan.get("plan_id", "")).strip_edges()
 		if plan_id.is_empty():
 			continue
-		_multi_fireteam_plans_by_id[plan_id] = plan
+		_plans.put_multi_fireteam_plan(plan_id, plan)
 		var sequence: int = _extract_multi_fireteam_plan_sequence(plan_id)
-		if sequence > _multi_fireteam_plan_sequence:
-			_multi_fireteam_plan_sequence = sequence
+		if sequence > _plans.multi_fireteam_plan_sequence:
+			_plans.set_multi_fireteam_plan_sequence(sequence)
 	_refresh_order_visuals()
 
 
 func _load_order_plans_from_state(plan_dicts: Array) -> void:
-	_order_plans_by_key.clear()
+	_plans.clear_order_plans()
 	for plan_variant in plan_dicts:
 		if typeof(plan_variant) != TYPE_DICTIONARY:
 			continue
@@ -29041,34 +29068,34 @@ func _load_order_plans_from_state(plan_dicts: Array) -> void:
 		var plan = FIRETEAM_ORDER_PLAN_SCRIPT.call("from_dict", adjusted_plan_dict)
 		if plan == null or not plan.is_valid():
 			continue
-		_order_plans_by_key[_build_order_plan_key(String(plan.fireteam_id), int(plan.phase))] = plan
+		_plans.put_order_plan(_build_order_plan_key(String(plan.fireteam_id), int(plan.phase)), plan)
 		for waypoint_variant in plan.waypoints:
 			var waypoint_id: String = String(waypoint_variant.waypoint_id if waypoint_variant is RefCounted else Dictionary(waypoint_variant).get("waypoint_id", ""))
 			var waypoint_sequence: int = _extract_waypoint_sequence(waypoint_id)
-			if waypoint_sequence > _waypoint_sequence:
-				_waypoint_sequence = waypoint_sequence
+			if waypoint_sequence > _plans.waypoint_sequence:
+				_plans.set_waypoint_sequence(waypoint_sequence)
 	_refresh_order_visuals()
 
 
 func _load_area_orders_from_state(area_order_dicts: Array) -> void:
-	_area_orders_by_id.clear()
+	_plans.clear_area_orders()
 	for area_order_variant in area_order_dicts:
 		if typeof(area_order_variant) != TYPE_DICTIONARY:
 			continue
 		var area_order = AREA_ORDER_SCRIPT.call("from_dict", Dictionary(area_order_variant))
 		if area_order == null or not area_order.is_valid():
 			continue
-		_area_orders_by_id[String(area_order.area_order_id)] = area_order
+		_plans.put_area_order(String(area_order.area_order_id), area_order)
 		var sequence: int = _extract_area_order_sequence(String(area_order.area_order_id))
-		if sequence > _area_order_sequence:
-			_area_order_sequence = sequence
+		if sequence > _plans.area_order_sequence:
+			_plans.set_area_order_sequence(sequence)
 	_refresh_order_visuals()
 
 
 func _get_max_order_plan_phase() -> int:
 	var max_phase: int = -1
-	for plan_key in _order_plans_by_key.keys():
-		var plan = _order_plans_by_key[plan_key]
+	for plan_key in _plans.order_plans_by_key.keys():
+		var plan = _plans.order_plans_by_key[plan_key]
 		if plan == null:
 			continue
 		max_phase = maxi(max_phase, int(plan.phase))
@@ -29137,7 +29164,7 @@ func _has_selected_fireteam_orders_to_execute() -> bool:
 			return true
 		if _has_go_recovery_action_for_fireteam(fireteam_id):
 			return true
-		var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, _get_live_order_phase_index()), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, _get_live_order_phase_index()), null)
 		if plan != null:
 			for waypoint in plan.waypoints:
 				if waypoint != null and String(waypoint.status) != FIRETEAM_WAYPOINT_SCRIPT.STATUS_COMPLETED:
@@ -29218,8 +29245,8 @@ func _remove_empty_completed_order_plan(plan) -> void:
 	if plan == null or not plan.waypoints.is_empty():
 		return
 	var plan_key: String = _build_order_plan_key(String(plan.fireteam_id), int(plan.phase))
-	if _order_plans_by_key.get(plan_key, null) == plan:
-		_order_plans_by_key.erase(plan_key)
+	if _plans.order_plans_by_key.get(plan_key, null) == plan:
+		_plans.remove_order_plan(plan_key)
 
 
 func _try_continue_active_fireteam_order(fireteam_id: String) -> bool:
@@ -29228,7 +29255,7 @@ func _try_continue_active_fireteam_order(fireteam_id: String) -> bool:
 	if execution_state.is_empty():
 		return false
 	var phase_index: int = int(execution_state.get("phase", _get_live_order_phase_index()))
-	var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
 	if plan == null:
 		return false
 	var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
@@ -29575,7 +29602,7 @@ func _try_replace_arrived_computer_approach(fireteam_id: String, phase_index: in
 	var execution: Dictionary = _phase_execution_by_fireteam.get(fireteam_id,{})
 	if execution.is_empty() or int(execution.get("phase",-1)) != phase_index or execution.has("interaction_waypoint_id"):
 		return false
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id,phase_index),null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id,phase_index),null)
 	var active_index := int(execution.get("waypoint_index",-1))
 	if plan == null or active_index < 0 or active_index >= plan.waypoints.size(): return false
 	var approach = plan.waypoints[active_index]
@@ -29666,7 +29693,7 @@ func _try_continue_active_area_defense(fireteam_id: String) -> bool:
 	var execution_state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if execution_state.is_empty() or not bool(execution_state.get("waiting_for_go", false)):
 		return false
-	var area_order = _area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
+	var area_order = _plans.area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
 	if area_order != null:
 		area_order.status = AREA_ORDER_SCRIPT.STATUS_COMPLETED
 	_area_defense_execution_by_fireteam.erase(normalized_fireteam_id)
@@ -29683,7 +29710,7 @@ func _try_continue_active_area_attack(fireteam_id: String) -> bool:
 	if execution_state.is_empty() or not bool(execution_state.get("waiting_for_go", false)):
 		return false
 	var phase_index: int = int(execution_state.get("phase", _get_live_order_phase_index()))
-	var area_order = _area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
+	var area_order = _plans.area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
 	if area_order != null:
 		area_order.status = AREA_ORDER_SCRIPT.STATUS_COMPLETED
 	_area_attack_execution_by_fireteam.erase(normalized_fireteam_id)
@@ -29706,7 +29733,7 @@ func _try_continue_active_area_attack(fireteam_id: String) -> bool:
 
 
 func _has_pending_waypoint_order(fireteam_id: String, phase_index: int) -> bool:
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id.strip_edges().to_lower(), phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id.strip_edges().to_lower(), phase_index), null)
 	return plan != null and _find_next_executable_waypoint_index(plan) >= 0
 
 
@@ -29715,7 +29742,7 @@ func _find_next_defend_area_order(fireteam_id: String):
 	if normalized_fireteam_id.is_empty():
 		return null
 	var candidates: Array = []
-	for area_order in _area_orders_by_id.values():
+	for area_order in _plans.area_orders_by_id.values():
 		if area_order == null:
 			continue
 		if String(area_order.fireteam_id).strip_edges().to_lower() != normalized_fireteam_id:
@@ -29741,7 +29768,7 @@ func _find_next_attack_area_order(fireteam_id: String):
 	if normalized_fireteam_id.is_empty():
 		return null
 	var candidates: Array = []
-	for area_order in _area_orders_by_id.values():
+	for area_order in _plans.area_orders_by_id.values():
 		if area_order == null:
 			continue
 		if String(area_order.fireteam_id).strip_edges().to_lower() != normalized_fireteam_id:
@@ -30923,7 +30950,7 @@ func _start_active_phase_execution(active_phase_index: int) -> void:
 	for fireteam_id in _get_available_fireteam_ids():
 		if not _is_fireteam_runtime_active(String(fireteam_id)):
 			continue
-		var plan = _order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), active_phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), active_phase_index), null)
 		if plan == null or plan.waypoints.is_empty():
 			if _activate_next_defend_area_order(String(fireteam_id), active_phase_index):
 				activated_fireteams.append(String(fireteam_id).to_upper())
@@ -31054,7 +31081,7 @@ func _notify_fireteam_ready_for_coordination(fireteam_id: String) -> void:
 			continue
 		var phase_index: int = int(rotated.get("phase", _current_phase_index))
 		_record_bounding_rotation_feedback(rotated, fireteam_id, phase_index)
-		var plan = _order_plans_by_key.get(_build_order_plan_key(next_advancing_fireteam_id, phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(next_advancing_fireteam_id, phase_index), null)
 		if plan == null:
 			continue
 		var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(next_advancing_fireteam_id, {}))
@@ -31158,7 +31185,7 @@ func _resolve_fireteam_anchor_position_for_feedback(fireteam_id: String, fallbac
 
 func _interrupt_active_plan_for_ad_hoc(fireteam_id: String) -> bool:
 	var active_phase_index: int = _get_live_order_phase_index()
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
 	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
 	var resume_state: Dictionary = {
 		"hex_execution_scope":_current_hex_execution_scope(fireteam_id),
@@ -31736,7 +31763,7 @@ func _build_attack_area_occupation_assignments(fireteam_id: String, state: Dicti
 	_ensure_area_order_resolver()
 	if _area_order_resolver == null:
 		return []
-	var area_order = _area_orders_by_id.get(String(state.get("area_order_id", "")), null)
+	var area_order = _plans.area_orders_by_id.get(String(state.get("area_order_id", "")), null)
 	if area_order == null:
 		return []
 	var units: Array = _hex_execution_units(fireteam_id,Dictionary(state.get("hex_execution_scope",{})))
@@ -31834,7 +31861,7 @@ func _update_active_phase_execution(delta: float) -> void:
 			continue
 		if bool(execution_state.get("hex_coordination_cover",false)):continue
 		var phase_index: int = int(execution_state.get("phase", -1))
-		var plan = _order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), phase_index), null)
 		if plan == null:
 			if String(execution_state.get("execution_owner", "")) == "standalone_network_intent":
 				did_change = _update_standalone_network_intent_execution(String(fireteam_id), execution_state) or did_change
@@ -32162,7 +32189,7 @@ func _return_fireteam_to_plan(fireteam_id: String, manual_return: bool) -> bool:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
 	_suppression_interrupt_pending_by_fireteam[fireteam_id] = false
 	var active_phase_index: int = _get_live_order_phase_index()
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
 	if plan == null or plan.waypoints.is_empty():
 		if plan != null:
 			plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_COMPLETED
@@ -32192,7 +32219,7 @@ func _count_selected_defend_area_orders() -> int:
 	var count: int = 0
 	for fireteam_id_variant in _selected_fireteam_ids:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
-		for area_order in _area_orders_by_id.values():
+		for area_order in _plans.area_orders_by_id.values():
 			if area_order == null:
 				continue
 			if String(area_order.fireteam_id).strip_edges().to_lower() != fireteam_id:
@@ -32209,7 +32236,7 @@ func _count_selected_area_orders() -> int:
 	var count: int = 0
 	for fireteam_id_variant in _selected_fireteam_ids:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
-		for area_order in _area_orders_by_id.values():
+		for area_order in _plans.area_orders_by_id.values():
 			if area_order == null:
 				continue
 			if String(area_order.fireteam_id).strip_edges().to_lower() != fireteam_id:
@@ -32223,7 +32250,7 @@ func _count_selected_area_orders() -> int:
 func _count_selected_phase_waypoints_for_fireteams(fireteam_ids: PackedStringArray) -> int:
 	var total: int = 0
 	for fireteam_id in fireteam_ids:
-		var plan = _order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), _get_live_order_phase_index()), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), _get_live_order_phase_index()), null)
 		if plan == null:
 			continue
 		for waypoint in plan.waypoints:
@@ -32650,10 +32677,10 @@ func _delete_area_order_targets(area_order_targets: Array) -> bool:
 	var did_delete: bool = false
 	for area_order_target in area_order_targets:
 		var area_order_id: String = String(Dictionary(area_order_target).get("area_order_id", "")).strip_edges()
-		if area_order_id.is_empty() or not _area_orders_by_id.has(area_order_id):
+		if area_order_id.is_empty() or not _plans.area_orders_by_id.has(area_order_id):
 			continue
 		_remove_multi_fireteam_plans_for_area_order_id(area_order_id)
-		_area_orders_by_id.erase(area_order_id)
+		_plans.remove_area_order(area_order_id)
 		did_delete = true
 	if not did_delete:
 		return false
@@ -32668,22 +32695,22 @@ func _remove_multi_fireteam_plans_for_area_order_id(area_order_id: String) -> vo
 	var normalized_area_order_id: String = area_order_id.strip_edges()
 	if normalized_area_order_id.is_empty():
 		return
-	for plan_id in _multi_fireteam_plans_by_id.keys().duplicate():
-		var plan: Dictionary = Dictionary(_multi_fireteam_plans_by_id.get(plan_id, {}))
+	for plan_id in _plans.multi_fireteam_plans_by_id.keys().duplicate():
+		var plan: Dictionary = Dictionary(_plans.multi_fireteam_plans_by_id.get(plan_id, {}))
 		var area_context: Dictionary = Dictionary(plan.get("area_context", {}))
 		for ref_variant in Array(area_context.get("area_order_refs", [])):
 			if typeof(ref_variant) != TYPE_DICTIONARY:
 				continue
 			if String(Dictionary(ref_variant).get("area_order_id", "")).strip_edges() == normalized_area_order_id:
-				_multi_fireteam_plans_by_id.erase(plan_id)
+				_plans.remove_multi_fireteam_plan(plan_id)
 				break
 
 
 func _get_area_order_from_ref(area_order_target: Dictionary):
 	var area_order_id: String = String(area_order_target.get("area_order_id", "")).strip_edges()
-	if area_order_id.is_empty() or not _area_orders_by_id.has(area_order_id):
+	if area_order_id.is_empty() or not _plans.area_orders_by_id.has(area_order_id):
 		return null
-	return _area_orders_by_id[area_order_id]
+	return _plans.area_orders_by_id[area_order_id]
 
 
 func _waypoint_menu_id_for_command(command_type: String) -> int:
@@ -32861,10 +32888,10 @@ func _average_polygon_points(polygon: PackedVector2Array) -> Vector2:
 func _get_next_area_order_index_for_fireteam(fireteam_id: String) -> int:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	var order_count: int = 0
-	var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
 	if plan != null:
 		order_count += plan.waypoints.size()
-	for area_order in _area_orders_by_id.values():
+	for area_order in _plans.area_orders_by_id.values():
 		if area_order != null and String(area_order.fireteam_id).strip_edges().to_lower() == normalized_fireteam_id:
 			order_count += 1
 	return order_count
@@ -32901,7 +32928,7 @@ func _remove_waypoint_from_plan(waypoint_target: Dictionary) -> bool:
 	var fireteam_id: String = String(waypoint_target.get("fireteam_id", "")).strip_edges().to_lower()
 	var phase_index: int = int(waypoint_target.get("phase", _current_phase_index))
 	var plan_key: String = _build_order_plan_key(fireteam_id, phase_index)
-	var plan = _order_plans_by_key.get(plan_key, null)
+	var plan = _plans.order_plans_by_key.get(plan_key, null)
 	if plan == null:
 		return false
 	var waypoint_id: String = String(waypoint_target.get("waypoint_id", "")).strip_edges()
@@ -32911,7 +32938,7 @@ func _remove_waypoint_from_plan(waypoint_target: Dictionary) -> bool:
 			continue
 		plan.waypoints.remove_at(index)
 		if plan.waypoints.is_empty():
-			_order_plans_by_key.erase(plan_key)
+			_plans.remove_order_plan(plan_key)
 		return true
 	return false
 
@@ -32919,7 +32946,7 @@ func _remove_waypoint_from_plan(waypoint_target: Dictionary) -> bool:
 func _get_waypoint_from_ref(waypoint_target: Dictionary):
 	var fireteam_id: String = String(waypoint_target.get("fireteam_id", "")).strip_edges().to_lower()
 	var phase_index: int = int(waypoint_target.get("phase", _current_phase_index))
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
 	if plan == null:
 		return null
 	var waypoint_id: String = String(waypoint_target.get("waypoint_id", "")).strip_edges()
@@ -34340,7 +34367,7 @@ func _maybe_start_active_phase_for_fireteam(fireteam_id: String) -> bool:
 		return applied_post_drop_security
 	if _phase_execution_by_fireteam.has(fireteam_id):
 		return true
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
 	if plan != null and not plan.waypoints.is_empty():
 		for waypoint in plan.waypoints:
 			if waypoint != null:
@@ -35650,8 +35677,8 @@ func retire_location_craft_visit(craft_id: String, unit_ids: PackedStringArray,r
 				break
 		if local_team_remains: continue
 		_clear_fireteam_runtime_execution_for_post_drop(team)
-		for key in _order_plans_by_key.keys():
-			if String(key).begins_with(team+"|"): _order_plans_by_key.erase(key)
+		for key in _plans.order_plans_by_key.keys():
+			if String(key).begins_with(team+"|"): _plans.remove_order_plan(key)
 	_cancel_hex_deployment_sequence(Dictionary(_drop_seq.parallel_by_craft.get(craft_id,{})),"visit_retired")
 	_drop_seq.forget_parallel(craft_id)
 	_transport_state.forget_landing(craft_id)

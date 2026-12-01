@@ -1,5 +1,8 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-02 - Missionscontroller G10 Befehlspläne
+- Tabellen und Zähler an `MissionOrderPlanStore` verlagert; gezielte API-, Owner-, Lifecycle-, Rechtsklick-, Tick- und Wegpunktprüfungen grün. Vollständiger Vergleich folgt auf Endstand.
+
 ## 2026-12-02 - Missionscontroller G9 Einzelbefehle
 - Einzelbefehlszustand an `MissionDirectUnitOrders` verlagert; Auswahl und Befehlsweitergabe bleiben am Controller.
 - API 2272/0; Einzelsteuerung vorher/nachher 100/101 mit gleichem vorbestehendem Multiplayer-Hinweisfehler. Vollständiger Vergleich ohne drei vorbestehende Timeouts: bis auf verbesserten ACK gleiche Zähler.
