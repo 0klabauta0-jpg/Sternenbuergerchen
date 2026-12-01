@@ -264,7 +264,7 @@ func _run() -> void:
 	for id in ["fortified_outpost", "relay_ridge"]:
 		var entry: Dictionary = labels.get(id, {})
 		_check(bool(entry.get("visible", false)) and Rect2(Vector2.ZERO, canvas.size).encloses(Rect2(entry.get("rect", Rect2()))), "Mare Nostrum, Ort %s: Name sichtbar und im Bild (%s)" % [id, str(entry)])
-	_check(String(Dictionary(labels.get("fortified_outpost", {})).get("text", "")) == "Bastion Silex" and String(Dictionary(labels.get("relay_ridge", {})).get("text", "")) == "Relaisgrat", "Namen kommen aus dem Anzeige-Katalog (Bastion Silex, Relaisgrat)")
+	_check(String(Dictionary(labels.get("fortified_outpost", {})).get("text", "")) == "Windbruch" and String(Dictionary(labels.get("relay_ridge", {})).get("text", "")) == "Relaisgrat", "Schilder tragen die Kartennamen aus world_maps.json (I2: Windbruch, Relaisgrat)")
 	var single_letter := false
 	for id in labels:
 		var shown := String(Dictionary(labels[id]).get("text", ""))

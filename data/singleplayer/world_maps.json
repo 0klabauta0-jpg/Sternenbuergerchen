@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "hinweis": "Sternkarte (I2, 30.11.2026): Welten/Einsatzkarten mit Namen. Die Sternkarte zeigt je Karte ein Schild; die Orte darauf stehen im Systembaum (Planet > Welt > Karte > Orte). Neue Datei, locations.json bleibt unveraendert. Die Karte eines Ortes ist die gemeinsame map_file_path aus locations.json; der erste Ort in 'locations' ist der Einstiegsort (Klick auf das Kartenschild waehlt ihn). Orte ohne Eintrag werden einzeln als eigene Karte mit ihrem Ortsnamen gezeigt.",
+  "maps": [
+    {
+      "id": "aschental",
+      "name": "Aschental",
+      "map_file_path": "res://maps/satellite_crash_site.json",
+      "locations": ["satellite_crash"],
+      "place_names": {"satellite_crash": "Satellit"}
+    },
+    {
+      "id": "kestrel",
+      "name": "Kestrel",
+      "map_file_path": "res://maps/trade_outpost.json",
+      "locations": ["trade_outpost", "muellers_farm"],
+      "place_names": {"trade_outpost": "Handelsposten", "muellers_farm": "Müllers Farm"}
+    },
+    {
+      "id": "windbruch",
+      "name": "Windbruch",
+      "map_file_path": "res://maps/windbruch_outpost.json",
+      "locations": ["fortified_outpost", "templanon"],
+      "place_names": {"fortified_outpost": "Rebellenlager", "templanon": "Templanon"}
+    },
+    {
+      "id": "relaisgrat",
+      "body_id": "planet",
+      "name": "Relaisgrat",
+      "map_file_path": "res://maps/Ground_Mission02_128x128.json",
+      "locations": ["relay_ridge", "shady_lab"],
+      "place_names": {"relay_ridge": "Relaisstation", "shady_lab": "Shady Research Lab"}
+    },
+    {
+      "id": "heimathafen",
+      "name": "Heimathafen",
+      "map_file_path": "res://maps/homebase_frontier_exploration.json",
+      "locations": ["homebase"],
+      "place_names": {"homebase": "Heimatbasis"}
+    },
+    {
+      "id": "polisa",
+      "body_id": "polisa",
+      "flat": true,
+      "name": "Polisa",
+      "map_file_path": "res://maps/polisa_station.json",
+      "locations": ["polisa"],
+      "place_names": {"polisa": "Polisa"}
+    },
+    {
+      "id": "fernwacht",
+      "body_id": "planet",
+      "name": "Fernwacht",
+      "map_file_path": "res://maps/distress_orbit.json",
+      "locations": ["distress_orbit"],
+      "place_names": {"distress_orbit": "Notruf"}
+    }
+  ]
+}
