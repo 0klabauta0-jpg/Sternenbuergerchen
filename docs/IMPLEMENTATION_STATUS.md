@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-02 - Missionscontroller G9 Einzelbefehle
+- Einzelbefehlszustand an `MissionDirectUnitOrders` verlagert; Auswahl und Befehlsweitergabe bleiben am Controller.
+- API 2272/0; Einzelsteuerung vorher/nachher 100/101 mit gleichem vorbestehendem Multiplayer-Hinweisfehler. Vollständiger Vergleich ohne drei vorbestehende Timeouts: bis auf verbesserten ACK gleiche Zähler.
+
 ## 2026-12-01 - Missionscontroller G8 Rückzug und Abflug
 - G8 an `MissionDepartureState` verlagert; Controller behält Abflugablauf und lesende Kompatibilitäts-Properties. G6/G7 und G9–G11 sind noch offen.
 - Vergleich: API 2272/0, Tanker 124/0, `campaign_casualty_final_fix` bestanden; 56 Prüfer mit Vorherwerten verglichen. Drei vorbestehende Timeouts ausgelassen, Client-ACK 32/7 → 39/0.

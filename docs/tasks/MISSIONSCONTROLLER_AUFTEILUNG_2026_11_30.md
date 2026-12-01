@@ -250,3 +250,9 @@ Nachweise nach dem Merge:
 | Gruppe | Verlagerung und Zustandsbesitz | Verbleib am Controller / Kompatibilität | Vergleich |
 |---|---|---|---|
 | G8 | `MissionDepartureState` besitzt Gates, Rückfrage je Schiff und Ablehnungstext; Änderungen laufen über Commands. | Karten, Timer, Meldungen und Abflug bleiben; bisherige Felder sind lesende Properties. | API 2272/0, Owner 57/0, Tanker 124/0 und `campaign_casualty_final_fix` bestanden. 56 Prüfer gegen `sum_vorher.txt`: gleiche Zähler außer `mca_g1_client_ack` 32/7 → 39/0; Ursache unklar. Drei vorbestehende Timeouts nicht erneut ausgeführt. Details: `sum_nachher_g8.txt`. |
+
+## Runde 3: G9 Einzelbefehle (02.12.2026)
+
+| Gruppe | Verlagerung und Zustandsbesitz | Verbleib am Controller / Kompatibilität | Vergleich |
+|---|---|---|---|
+| G9 | `MissionDirectUnitOrders` besitzt abgelöste Personen, laufende Einzelwege, Aktionsprotokoll, Befehlsfolge und Abfragetakt. | Auswahl und Senden an Bewegung/Simulation bleiben am Controller; alte Felder sind lesende Properties. | API 2272/0; 56 Prüfer gegen Vorher gleich außer ACK 32/7 → 39/0; drei Timeouts ausgelassen. Einzelsteuerung 100/101 → 100/101, gleicher vorbestehender Multiplayer-Hinweisfehler; `sum_nachher_g9.txt`. |

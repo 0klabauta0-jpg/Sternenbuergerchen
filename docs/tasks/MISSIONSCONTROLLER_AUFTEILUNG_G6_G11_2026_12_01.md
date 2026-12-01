@@ -256,3 +256,7 @@ G8 umgesetzt; Vergleich `sum_nachher_g8.txt`: 56 Prüfer stimmen in Ergebnissen 
 Für G9 wurde `playtest_direct_unit_control_verifier` gefunden. Vorher 100/101: Multiplayer-Hinweismeldung vorbestehend rot; Bewegung, Ankunft und Rückkehr in den Trupp bestanden.
 
 Nutzerentscheidung: Während einer laufenden Absetzfolge zeigt die Karte den Winkel des laufenden Flugs.
+
+## Ausführung G9
+
+G9 umgesetzt. Einzelsteuerung vorher/nachher 100/101 mit gleichem vorbestehendem Multiplayer-Hinweisfehler; alle sonstigen Vergleichszähler gleich bis auf ACK 32/7 → 39/0. Drei vorbestehende Timeouts ausgelassen. Ergebnisse: `sum_nachher_g9.txt`.

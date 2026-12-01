@@ -35088,20 +35088,36 @@ func _advance_selected_team_boarding(delta:float) -> void:
 const DIRECT_POLL_SECONDS: float = 0.2
 const DIRECT_REACHED_RADIUS: float = 18.0
 var _selected_unit_id: String = ""
-var _detached_units: Dictionary = {}        # unit_id -> fireteam_id
-var _pending_direct_moves: Dictionary = {}  # unit_id -> {"token": String, "target": Vector2}
-var _direct_unit_action_events: Array = []
-var _direct_command_sequence: int = 0
-var _direct_poll_remaining: float = 0.0
+## MCA-G9: Herausgeloeste Personen, laufende Einzelwege, Befehlsfolge, Abfragetakt und Aktionsprotokoll besitzt
+## MissionDirectUnitOrders (eine Instanz je Controller/Ortsinstanz). Der Controller prueft, sendet ueber
+## FireteamMovementController/SimulationRoot und meldet. Die Auswahl (_selected_unit_id) bleibt Eingabe am Szeneneinstieg.
+## Die Feldnamen bleiben nur als lesende Weiterleiter (eingefrorene Oberflaeche).
+const MISSION_DIRECT_UNIT_ORDERS = preload("res://scripts/mission/mission_direct_unit_orders.gd")
+var _direct_orders: MISSION_DIRECT_UNIT_ORDERS = MISSION_DIRECT_UNIT_ORDERS.new()
+var _detached_units: Dictionary:
+	get:
+		return _direct_orders.get("_detached_units")
+var _pending_direct_moves: Dictionary:
+	get:
+		return _direct_orders.get("_pending_direct_moves")
+var _direct_unit_action_events: Array:
+	get:
+		return _direct_orders.get("_direct_unit_action_events")
+var _direct_command_sequence: int:
+	get:
+		return _direct_orders.get("_direct_command_sequence")
+var _direct_poll_remaining: float:
+	get:
+		return _direct_orders.get("_direct_poll_remaining")
 
 func get_selected_unit_id() -> String:
 	return _selected_unit_id
 
 func is_unit_detached(unit_id: String) -> bool:
-	return _detached_units.has(unit_id)
+	return _direct_orders.is_detached(unit_id)
 
 func get_direct_unit_action_events() -> Array:
-	return _direct_unit_action_events.duplicate(true)
+	return _direct_orders.action_events_copy()
 
 func _direct_unit_by_id(unit_id: String) -> Node:
 	if unit_id.is_empty():
@@ -35248,62 +35264,54 @@ func _send_direct_unit_command(unit: Node, action: String, target_position: Vect
 	if simulation_root == null or _fireteam_movement_controller == null or not target_position.is_finite():
 		return false
 	var unit_id: String = String(unit.call("get_unit_id"))
-	_direct_command_sequence += 1
-	var token: String = "direct_control:%s:%d" % [unit_id, _direct_command_sequence]
+	var token: String = _direct_orders.next_token(unit_id)
 	var command_type: String = "engage_area" if action == "engage" else "move_to_position"
 	var accepted: bool = bool(_fireteam_movement_controller.call("enqueue_direct_unit_command", simulation_root, String(unit.call("get_team_id")), unit_id, command_type, target_position, token, unit))
 	if not accepted:
 		_set_direct_control_text("Einzelsteuerung: Befehl nicht möglich")
 		return false
 	# A direct order replaced by another direct order emits nothing for the old one.
-	_pending_direct_moves.erase(unit_id)
-	_detached_units[unit_id] = String(unit.call("get_fireteam_id")).strip_edges().to_lower()
+	_direct_orders.begin_order(unit_id, String(unit.call("get_fireteam_id")).strip_edges().to_lower(), token, target_position, action == "move")
 	_fireteam_movement_controller.call("set_unit_excluded", unit_id, true)
-	if action == "move":
-		_pending_direct_moves[unit_id] = {"token": token, "target": target_position}
-	else:
+	if action != "move":
 		# No kill tracking yet: the event only says the order was accepted.
 		_emit_direct_unit_action(unit_id, "engage", true, {"target": target_position, "accepted_only": true})
 	_set_direct_control_text("Einzelsteuerung: %s" % _direct_unit_label(unit))
 	return true
 
 func _emit_direct_unit_action(unit_id: String, action: String, success: bool, details: Dictionary) -> void:
-	_direct_unit_action_events.append({"unit_id": unit_id, "action": action, "success": success, "details": details.duplicate(true)})
+	_direct_orders.record_action(unit_id, action, success, details)
 	direct_unit_action_resolved.emit(unit_id, action, success, details)
 
 ## The person is part of the fireteam's orders again. A move that was still on
 ## its way ends as failed with the given reason.
 func _end_direct_control_for_unit(unit_id: String, reason: String) -> void:
-	if _pending_direct_moves.has(unit_id):
-		var pending: Dictionary = _pending_direct_moves[unit_id]
-		_pending_direct_moves.erase(unit_id)
+	var pending: Dictionary = _direct_orders.take_pending_move(unit_id)
+	if not pending.is_empty():
 		_emit_direct_unit_action(unit_id, "move", false, {"target": pending.target, "reason": reason})
-	_detached_units.erase(unit_id)
+	_direct_orders.rejoin(unit_id)
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("set_unit_excluded", unit_id, false)
 
 func _rejoin_detached_units(fireteam_id: String) -> void:
-	if _detached_units.is_empty():
+	if not _direct_orders.has_detached():
 		return
-	for unit_id in _detached_units.keys():
-		if _detached_units[unit_id] == fireteam_id:
+	for unit_id in _direct_orders.detached_unit_ids():
+		if _direct_orders.detached_fireteam_id(unit_id) == fireteam_id:
 			_end_direct_control_for_unit(String(unit_id), "rejoined")
 
 func _advance_direct_unit_control(delta: float) -> void:
-	if _detached_units.is_empty() and _pending_direct_moves.is_empty() and _selected_unit_id.is_empty():
+	if _direct_orders.is_idle() and _selected_unit_id.is_empty():
 		return
-	_direct_poll_remaining -= delta
-	if _direct_poll_remaining > 0.0:
+	if not _direct_orders.poll_due(delta, DIRECT_POLL_SECONDS):
 		return
-	_direct_poll_remaining = DIRECT_POLL_SECONDS
 	var simulation_root := get_node_or_null("../SimulationRoot")
-	for unit_id in _pending_direct_moves.keys():
+	for unit_id in _direct_orders.pending_unit_ids():
 		var unit := _direct_unit_by_id(String(unit_id))
-		if _is_direct_control_possible(unit) and _direct_move_arrived(unit, simulation_root, _pending_direct_moves[unit_id]):
-			var pending: Dictionary = _pending_direct_moves[unit_id]
-			_pending_direct_moves.erase(unit_id)
+		if _is_direct_control_possible(unit) and _direct_move_arrived(unit, simulation_root, _direct_orders.get_pending_move(unit_id)):
+			var pending: Dictionary = _direct_orders.take_pending_move(unit_id)
 			_emit_direct_unit_action(String(unit_id), "move", true, {"target": pending.target})
-	for unit_id in _detached_units.keys():
+	for unit_id in _direct_orders.detached_unit_ids():
 		if not _is_direct_control_possible(_direct_unit_by_id(String(unit_id))):
 			_end_direct_control_for_unit(String(unit_id), "down")
 	if not _selected_unit_id.is_empty() and not _is_direct_control_possible(_direct_unit_by_id(_selected_unit_id)):
