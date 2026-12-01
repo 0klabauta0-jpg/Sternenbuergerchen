@@ -318,7 +318,8 @@ func configure(flow: Node, screen: Control) -> void:
 	_flow.set("_mission_catalog", catalog)
 	if _flow.has_meta("skirmish_preset_id"):
 		for item: Dictionary in catalog: item["slot_count"] = maxi(int(item.get("slot_count",4)),inventory_units.size())
-	if _skirmish_economy != null:
+	# A1: Ein neues Spiel (Kampagne oder Punktemodus) beginnt auf dem ruhigen Basisbild, ohne offenen Streifen.
+	if _skirmish_economy != null or _campaign_mode:
 		_screen.set("_operations_mode", "base")
 
 func _restore_campaign_hex_checkpoint(checkpoint: Dictionary) -> Dictionary:
@@ -2816,6 +2817,36 @@ func _find_campaign_chip_container(item_id:String,craft_id:String)->String:
 		if int(Dictionary(inventory[id].get("items",{})).get(item_id,0))>0:return id
 	return ""
 
+## Polisa-Verwaltung: Behaelter, aus dem das Schiff in Polisa den Datenchip hochlaedt (Schiffslager oder Rucksack einer Person dieses Schiffs). "" = keiner.
+func _station_chip_container(item_id: String, craft_id: String) -> String:
+	if craft_id.is_empty() or _supply == null: return ""
+	var inventory: Dictionary = _supply.get_supply_snapshot().get("inventory", {})
+	var allowed: Array[String] = ["craft:" + craft_id]
+	if is_instance_valid(_base_personnel):
+		for person: Dictionary in Dictionary(_base_personnel.call("get_snapshot")).get("units", []):
+			if String(person.get("craft_id", "")) == craft_id: allowed.append("unit:" + String(person.get("unit_id", "")) + ":backpack")
+	for container: String in allowed:
+		if int(Dictionary(inventory.get(container, {})).get("items", {}).get(item_id, 0)) > 0: return container
+	return ""
+
+func _station_upload_container(job_id: String, job: Dictionary, craft_id: String) -> String:
+	var status := String(job.get("status", ""))
+	if status != "pending_upload" and not (status == "active" and bool(job.get("home_upload", false))): return ""
+	return _station_chip_container("satellite_chip" if job_id == "satellite_recovery" else "outpost_chip", craft_id)
+
+## Polisa-Verwaltung: Hochlade-Auftraege fuer die Verwaltungsseite (Titel, Chip liegt am gewaehlten Schiff).
+func _polisa_upload_rows(craft_id: String) -> Array:
+	var rows: Array = []
+	if _campaign == null or not _campaign_mode: return rows
+	var jobs: Dictionary = _campaign.get_campaign_snapshot().get("jobs", {})
+	for id: String in ["satellite_recovery", "outpost_chip_recovery"]:
+		var job: Dictionary = jobs.get(id, {})
+		if String(job.get("status", "")) not in ["pending_upload", "active"] or not bool(job.get("home_upload", false)): continue
+		var here := not _station_upload_container(id, job, craft_id).is_empty()
+		if not here and String(job.get("status", "")) == "active": continue
+		rows.append({"job_id":id, "title":String(job.get("title", id)), "chip_here":here})
+	return rows
+
 ## Fehlgeschlagene Chip-Aufnahmen, je Abflug einmal protokolliert (die Aufnahme wird bei jeder Beobachtung wiederholt).
 var _chip_pickup_warned:Dictionary={}
 
@@ -2890,23 +2921,24 @@ func _request_campaign_action(operation: String, payload: Dictionary, request_id
 			_flow.call("_refresh_homebase_screen")
 		return result
 	if operation == "campaign_upload":
-		if not _has_live_base_owner(): return _reject("upload_requires_home","Lokales Basisterminal nicht verfügbar")
+		# Polisa-Verwaltung (Wunsch 01.12.2026): Missionsdaten werden nur noch auf Polisa hochgeladen, nicht mehr am Heimatterminal.
+		if String(payload.get("service_location_id", "")) != "polisa" or String(_service_context(craft_id).get("location_id", "")) != "polisa":
+			return _reject("upload_requires_station","Missionsdaten werden in Polisa, in der Verwaltung, hochgeladen")
 		var job_id := String(payload.get("job_id",""))
 		if job_id.is_empty():
 			for id in snapshot.jobs:
-				if not _local_upload_container(String(id), snapshot.jobs[id]).is_empty():
+				if not _station_upload_container(String(id), snapshot.jobs[id], craft_id).is_empty():
 					job_id = String(id)
 					break
 		var job: Dictionary = snapshot.jobs.get(job_id,{})
 		var upload_status := String(job.get("status",""))
 		if upload_status != "pending_upload" and not (upload_status == "active" and bool(job.get("home_upload",false))): return _reject("no_chip","Kein geborgener Chip zum Hochladen")
-		craft_id = String(job.get("craft_id",craft_id))
 		var item_id := "satellite_chip" if job_id == "satellite_recovery" else "outpost_chip"
-		var container:String=_find_local_campaign_chip_container(item_id)
-		if container.is_empty():return _reject("missing_cargo","Geborgener Datenträger fehlt bei der Person, im Schiff oder im Basislager")
+		var container:String=_station_chip_container(item_id, craft_id)
+		if container.is_empty():return _reject("missing_cargo","Der Datenträger muss im Schiffslager oder bei einer Person dieses Schiffs in Polisa liegen")
 		var cargo := _commit("singleplayer_supply","campaign_cargo",{"container_id":container,"item_id":item_id,"amount":-1},"campaign-cargo:upload:"+job_id,{"campaign_authorized":true})
 		if not bool(cargo.get("ok",false)): return cargo
-		var result := _commit("singleplayer_campaign","upload_job",{"job_id":job_id},"upload:"+job_id,{"at_home":true,"chip_at_home":true})
+		var result := _commit("singleplayer_campaign","upload_job",{"job_id":job_id},"upload:"+job_id,{"at_station":true,"chip_at_home":true})
 		if bool(result.get("ok",false)):
 			var receipt: Dictionary = result.get("completion_receipt",{})
 			_commit("singleplayer_supply","apply_reward",{"completion_id":receipt.completion_id},"reward:"+String(receipt.completion_id),{"completion_receipt":receipt})
@@ -3298,7 +3330,7 @@ func get_polisa_snapshot(snapshot: Dictionary = {}) -> Dictionary:
 		"fuel_capacity":float(supply.get("fuel_capacity", 0.0)),"fuel_price_per_unit":float(supply.get("fuel_price_per_unit", 0.0)),
 		"credits":int(supply.get("credits", 0)),"offers":offers,"stock":supply.get("stock_by_offer_id", {}),"inventory":supply.get("inventory", {}),
 		"people":people,"station_residents":station_residents,"blueprints":supply.get("blueprints", []),"require_blueprints":_campaign_mode,"revision":int(supply.get("revision", 0)),
-		"cargo_transfer":_cargo_transfer.get_snapshot(),"free_home_pad":_polisa_free_home_pad(),"home_pad_count":int(supply.get("station_home_pads", 2)),"campaign_mode":_campaign_mode,"buy_orders":_polisa_buy_orders(supply)}
+		"cargo_transfer":_cargo_transfer.get_snapshot(),"free_home_pad":_polisa_free_home_pad(),"home_pad_count":int(supply.get("station_home_pads", 2)),"campaign_mode":_campaign_mode,"buy_orders":_polisa_buy_orders(supply),"uploads":_polisa_upload_rows(craft_id)}
 
 
 func _build_polisa_home_pad(count: int) -> Dictionary:

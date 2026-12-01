@@ -114,7 +114,8 @@ func _run() -> void:
 	_check(names_ok, "Leiste: Knoepfe tragen die Altnamen (Navigate_*, BaseAction_*, OpenBaseServices) und sind per find_child auffindbar")
 	var subs_visible := true
 	for id: String in SUB_PARENTS:
-		subs_visible = subs_visible and (rail.call("entry_button", id) as Button).is_visible_in_tree()
+		# A2: "Lager" ist kein sichtbarer Unterpunkt mehr (steht in "Leute & Material"); der Knoten bleibt als unsichtbares Ziel.
+		subs_visible = subs_visible and (rail.call("entry_button", id) as Button).is_visible_in_tree() != (id in ["inventory", "data"])  # 01.12.2026: auch "Datenterminal" ist unsichtbar (Verwaltung in Polisa)
 	_check(subs_visible, "Leiste: Unterpunkte sind immer offen")
 	_check(presenter.find_child("ToggleSubmenu_base", true, false) == null and presenter.find_child("ToggleSubmenu_mission", true, false) == null, "Leiste: keine Klappknoepfe der Untermenues")
 	_check(presenter.find_child("ToggleSkirmishShop", true, false) != null and not (presenter.find_child("ToggleSkirmishShop", true, false) as Control).is_visible_in_tree(), "Leiste: 'Aufbau & Einkauf' ist in der Kampagne unsichtbar")
@@ -195,7 +196,9 @@ func _run() -> void:
 			_check(takes_clicks == 1, "%s: nur ein Fenster offen (nimmt Klicks: %d)" % [id, takes_clicks])
 			var active: Control = drawer.call("active_panel")
 			_check(active != null and Rect2(Vector2.ZERO, Vector2(1920, 1080)).encloses(active.get_global_rect()), "%s: Fenster liegt ganz im Bild (%s)" % [id, str(active.get_global_rect() if active != null else Rect2())])
-		_check(String(rail.call("active_id")) == id, "%s: Leisteneintrag ist aktiv markiert (beobachtet %s)" % [id, String(rail.call("active_id"))])
+		# A2: Trupp und Lager sind unsichtbare Ziele; markiert wird der sichtbare Eintrag "Leute & Material" (personnel).
+		var marked_id: String = "personnel" if id in ["squad", "inventory", "data"] else id
+		_check(String(rail.call("active_id")) == marked_id, "%s: Leisteneintrag %s ist aktiv markiert (beobachtet %s)" % [id, marked_id, String(rail.call("active_id"))])
 	# --- Offenes Fenster verschluckt keinen Klick auf die Karte daneben (echte Eingabe)
 	screen.call("request_operation", "navigate", {"mode": "base"})
 	await _settle(6)
@@ -262,6 +265,7 @@ func _run() -> void:
 		var rail_label: Label = label_node
 		if rail_label.is_visible_in_tree() and arrow_rect.has_area() and arrow_rect.intersects(rail_label.get_global_rect()):
 			covered_label = rail_label.text
+	print("INFO Hinweis bei offenem Geraet: aktiv=%s Pfeil=%s Ziel=%s Layout=%s" % [String(tutorial.call("get_hint_arrows").call("get_active_hint_id")), str(arrow_rect), str(hint_arrow.get("_target")), str(Dictionary(hint_arrow.call("get_layout_snapshot")).get("box", ""))])
 	_check(covered_label.is_empty(), "Hinweis bei offenem Geraet: Pfeil/Schild verdeckt keine Leistenbeschriftung (%s)" % covered_label)
 	var device_window: Rect2 = presenter.call("get_shell_window_rect")
 	var target_rect: Rect2 = hint_arrow.get("_target")
@@ -313,7 +317,7 @@ func _run() -> void:
 	for collapsed: bool in [false, true]:
 		presenter.call("set_nav_collapsed", collapsed)
 		await _settle(6)
-		for target: String in ["Navigate_jobs", "Navigate_squad", "Navigate_mission", "OpenBaseServices"]:
+		for target: String in ["Navigate_jobs", "Navigate_personnel", "Navigate_mission", "OpenBaseServices"]:
 			var node: Control = flow.find_child(target, true, false) as Control
 			_check(_visible_in_view(node) and node.get_global_rect().size.x >= 35.5 and node.get_global_rect().size.y >= 35.5, "Hinweisziel %s sichtbar (%s, Leiste %s)" % [target, str(node.get_global_rect() if node != null else Rect2()), "zu" if collapsed else "auf"])
 	_check(absf(float(rail.call("current_width")) - 48.0) < 0.5, "eingeklappte Leiste ist 48 breit")

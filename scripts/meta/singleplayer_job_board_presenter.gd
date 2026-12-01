@@ -757,15 +757,24 @@ func refresh() -> void:
 			_summary.text = ", ".join(PackedStringArray(briefing.get("objectives", []))) + "."
 			_summary.tooltip_text = _summary.text
 			_summary.visible = true
+	# Block C1 (30.11.): Geraet zeigt fuer die Kampagnenauftraege einen Auftragssatz mit Ortsnamen (data/campaign_job_leads.json);
+	# bei Einfuehrungsauftraegen steht ueber den Zielen "Dies ist eine Einfuehrungsmission – ich zeige dir jeden Schritt."
+	var lead: Dictionary = _job_lead(_job_id) if _device_mode else {}
+	if not String(lead.get("lead", "")).is_empty():
+		_summary.text = String(lead.lead)
+		_summary.tooltip_text = _summary.text
+		_summary.visible = true
 	var objectives:PackedStringArray=PackedStringArray()
 	for objective:String in briefing.get("objectives",[]):objectives.append("- "+objective)
 	_objectives.text="ZIELE\n" + "\n".join(objectives) if not objectives.is_empty() else ""
+	if bool(lead.get("intro", false)) and not _objectives.text.is_empty():
+		_objectives.text = String(_job_leads.get("intro_sentence", "")) + "\n\n" + _objectives.text
 	var campaign_mode := String(singleplayer.get("mode", "")) == "campaign"
 	_accept.disabled = not bool(Dictionary(availability.get(_job_id, {})).get("can_accept", false))
 	_accept.text = "Erneut annehmen" if campaign_mode and status == "failed" else "Auftrag annehmen"
 	# Der Text kann gekuerzt erscheinen: der Tooltip nennt ihn voll; ist der Knopf gesperrt, steht dort der Grund (bestehende Zusage).
 	var accept_message := String(Dictionary(availability.get(_job_id, {})).get("message", ""))
-	_accept.tooltip_text = _accept.text if accept_message.is_empty() else accept_message
+	_accept.tooltip_text = (_accept.text + " – danach zeigt dir der Pfeil den nächsten Schritt") if accept_message.is_empty() else accept_message
 	_show_map.disabled = not status in ["accepted", "active", "completed"]
 	# Geraet (E1b): "Auf Karte zeigen" ist auch vor der Annahme ein normaler Zweitknopf (zeigt den Zielort, ohne Auftrag).
 	if _device_mode and not location_id.is_empty():
@@ -1258,6 +1267,18 @@ func _fill_fuel_fact(location_id: String, travel: Dictionary) -> void:
 
 
 ## Wert einer Angaben-Spalte setzen; der Tooltip nennt Beschriftung und ganzen Wert (lange Werte stehen mit Auslassungspunkten).
+var _job_leads: Dictionary = {}
+
+
+## Auftragssatz (C1) aus data/campaign_job_leads.json; einmal gelesen. Leer, wenn der Auftrag keinen hat.
+func _job_lead(job_id: String) -> Dictionary:
+	if _job_leads.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign_job_leads.json")) if FileAccess.file_exists("res://data/campaign_job_leads.json") else null
+		_job_leads = parsed if parsed is Dictionary else {"jobs": {}}
+	var jobs: Variant = _job_leads.get("jobs", {})
+	return Dictionary((jobs as Dictionary).get(job_id, {})) if jobs is Dictionary else {}
+
+
 func _set_fact(key: String, text: String) -> void:
 	var value: Label = _fact_values[key]
 	if value.text != text: value.text = text

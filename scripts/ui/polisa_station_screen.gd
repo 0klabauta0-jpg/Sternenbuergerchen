@@ -56,6 +56,7 @@ func configure(adapter: Node) -> void:
 		refresh(_adapter.call("get_polisa_snapshot")))
 	for category: Dictionary in _catalog.get("categories", []):
 		var category_button := _button(menu, String(category.name), _select_page.bind(String(category.id)))
+		category_button.name = "PolisaCategory_" + String(category.id)
 		_campaign_help.call("bind_target", category_button, _campaign_help.call("category_help_id", String(category.id)))
 	_button(menu, "Frachttransfer", _select_page.bind("cargo_transfer"))
 	_fuel_label = _label(menu, "")
@@ -122,6 +123,12 @@ func refresh(snapshot: Dictionary) -> void:
 		return
 	if _page == "ship_equipment":
 		_show_warp_equipment(snapshot)
+		return
+	if _page == "administration":
+		_show_administration(snapshot)
+		return
+	if _page == "medical":
+		_show_medical()
 		return
 	_label(_content, "Schiffslager: %s / %d Einheiten" % [String(snapshot.get("craft_name", snapshot.get("craft_id", "-"))), _cargo_total()])
 	if _page == "ships":
@@ -204,6 +211,26 @@ func refresh(snapshot: Dictionary) -> void:
 		for item: String in snapshot.get("buy_orders", {}):
 			var price := int(snapshot.buy_orders[item])
 			_button(_content, "%s / Lager %d / 1 verkaufen für %d Cr" % [item, _cargo(item), price], _request.bind("sell", {"craft_id":String(_snapshot.get("craft_id", "")),"item_id":item,"quantity":1}), _cargo(item) < 1)
+
+## Verwaltung (Wunsch 01.12.2026): hier, nicht mehr im Datenterminal der Heimatbasis, laedt man Missionsdaten hoch.
+func _show_administration(snapshot: Dictionary) -> void:
+	_label(_content, "Datenterminal · Missionsdaten hochladen").name = "AdminHeading"
+	var rows: Array = snapshot.get("uploads", [])
+	if rows.is_empty():
+		var empty := _label(_content, "Keine Missionsdaten zum Hochladen. Geborgene Datenträger hier mit dem Schiff abgeben.")
+		empty.name = "AdminEmpty"
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		return
+	for row: Dictionary in rows:
+		var upload := _button(_content, "Hochladen · " + String(row.title), _request.bind("campaign_upload", {"job_id": String(row.job_id)}), not bool(row.chip_here))
+		upload.name = "AdminUpload_" + String(row.job_id)
+		if not bool(row.chip_here): upload.tooltip_text = "Der Datenträger muss im Schiffslager oder bei einer Person des gewählten Schiffs liegen."
+
+## Krankenstation: noch ohne Funktion, nur der Raum (Hinweis fuer Spielende).
+func _show_medical() -> void:
+	var note := _label(_content, "Krankenstation · kommt noch. Hier werden später Verwundete behandelt.")
+	note.name = "MedicalComingSoon"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 static func refuel_quote(snapshot: Dictionary) -> Dictionary:
 	var capacity := float(snapshot.get("fuel_capacity", 0.0))

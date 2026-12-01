@@ -63,6 +63,9 @@ func _run() -> void:
 		var control: Control = node as Control
 		if control == null:
 			continue
+		# Block C: nur die beiden Knoepfe der Hinweiskarte ("Hinweise aus", "Verstanden") nehmen Klicks an.
+		if control is Button and String(control.name) in ["HintsOff", "HintDismiss"]:
+			continue
 		if control.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 			all_ignore = false
 			print("mouse_filter nicht IGNORE bei " + str(control.name))
@@ -84,7 +87,7 @@ func _run() -> void:
 		var short_height: float = label.size.y
 		_check(short_height < line_height * 1.6, "Kurzer Text: eine Zeile (%f)" % short_height)
 		arrow.call("show_at", Rect2(900.0, 500.0, 100.0, 40.0), "Dieser Hinweistext ist absichtlich viel zu lang fuer eine einzige Zeile und muss deshalb umbrechen")
-		_check(label.size.x <= 220.0, "Langer Text: hoechstens 220 px breit (%f)" % label.size.x)
+		_check(label.size.x <= ARROW_SCRIPT.MAX_TEXT_WIDTH, "Langer Text: hoechstens %d px breit (%f)" % [int(ARROW_SCRIPT.MAX_TEXT_WIDTH), label.size.x])
 		_check(label.size.y >= line_height * 1.8, "Langer Text bricht um (%f)" % label.size.y)
 		_check(label.autowrap_mode != TextServer.AUTOWRAP_OFF, "Label bricht um")
 		var rect_long: Rect2 = arrow.call("get_arrow_rect")
@@ -116,6 +119,30 @@ func _run() -> void:
 	arrow.call("show_at", Rect2(300.0, 300.0, 100.0, 40.0), "Anderes Ziel")
 	_check(int(arrow.call("get_layout_count")) == count_a + 1, "Anderes Ziel: Layout neu gerechnet")
 	_check(style_a != null and arrow.call("get_box_style") == style_a, "Kastenstil wird wiederverwendet")
+	# Block C: Karte im Rahmenstil (Ueberzeile Schritt x/y, Knopf "Hinweise aus", Amber-Rand) und Karte ohne Pfeil.
+	arrow.call("set_card", "Mission 1 · Schritt 3/19", "Das ist die Sternkarte.", true)
+	arrow.call("show_at", Rect2(600.0, 300.0, 100.0, 40.0), "Hier abheben")
+	var step_label: Label = arrow.find_child("HintStep", true, false) as Label
+	_check(step_label != null and step_label.visible and step_label.text == "Mission 1 · Schritt 3/19", "Karte: Ueberzeile mit Schritt x/y")
+	var off: Button = arrow.find_child("HintsOff", true, false) as Button
+	var dismiss: Button = arrow.find_child("HintDismiss", true, false) as Button
+	_check(off != null and off.visible and off.text == "Hinweise aus", "Karte: Knopf 'Hinweise aus' sichtbar")
+	_check(dismiss != null and dismiss.visible, "Erklaerkarte: Knopf 'Verstanden' sichtbar")
+	var card_rect: Rect2 = arrow.call("get_card_rect")
+	_check(off != null and card_rect.encloses(off.get_rect()), "Knopf liegt in der Karte")
+	var style_c: StyleBoxFlat = arrow.call("get_box_style")
+	_check(style_c.border_color.is_equal_approx(Color(UiTokens.AMBER, 0.85)) and style_c.bg_color.is_equal_approx(Color(UiTokens.SURFACE_1, 0.97)), "Kartenstil aus UiTokens (SURFACE_1, Amber-Rand)")
+	var off_pressed := [false]
+	arrow.connect("hints_off_requested", func() -> void: off_pressed[0] = true)
+	off.pressed.emit()
+	_check(off_pressed[0], "'Hinweise aus' meldet sich (Signal hints_off_requested)")
+	arrow.call("set_card", "Mission 1 · Schritt 7/19", "", false)
+	arrow.call("show_card", "Dein Trupp steigt ein")
+	_check(not bool(arrow.call("is_showing")) and bool(arrow.call("has_content")) and bool(arrow.call("is_card_only")), "Karte ohne Ziel: kein Pfeil, aber Karte")
+	_check(arrow.visible and Rect2(arrow.call("get_arrow_rect")).has_area(), "Karte ohne Ziel: sichtbar mit Rechteck")
+	_check(dismiss != null and not dismiss.visible, "Ohne Erklaerkarte kein 'Verstanden'")
+	arrow.call("hide_arrow")
+	_check(not bool(arrow.call("has_content")) and not arrow.visible, "hide_arrow: auch die Karte ist weg")
 	arrow.call("hide_arrow")
 	arrow.free()
 	print("CAMPAIGN_HINT_ARROW_COMPONENT passed=%d failed=%d" % [_passed, _failed])

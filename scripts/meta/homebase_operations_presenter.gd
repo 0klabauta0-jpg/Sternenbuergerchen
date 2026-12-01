@@ -33,9 +33,17 @@ const RAIL_ENTRIES: Array = [
 	["jobs", "Smart Mobile", "", false, "Navigate_jobs"], ["base", "Basis", "", true, "Navigate_base"],
 	["build", "Bauen", "base", false, "BaseAction_build"], ["workshop", "Werkstatt", "base", false, "BaseAction_workshop"],
 	["inventory", "Lager", "base", false, "BaseAction_inventory"], ["data", "Datenterminal", "base", false, "BaseAction_data"],
-	["personnel", "Personal", "", true, "Navigate_personnel"], ["squad", "Trupp", "", false, "Navigate_squad"],
+	["personnel", "Leute & Material", "", true, "Navigate_personnel"], ["squad", "Trupp", "", false, "Navigate_squad"],
 	["mission", "Flugdeck", "", true, "Navigate_mission"], ["service", "RRR-Service", "mission", false, "OpenBaseServices"],
 	["map", "Sternkarte", "", true, "Navigate_map"], ["shop", "Aufbau & Einkauf", "", true, "ToggleSkirmishShop"]]
+## Paket A2 (30.11.): Personal, Trupp und Lager sind ein Eintrag "Leute & Material" (Kennung personnel). Die Eintraege squad und inventory
+## bleiben als unsichtbare Ziele (Knoten Navigate_squad, BaseAction_inventory) fuer Hinweispfeile und Pruefer; sie loesen weiter aus.
+## 01.12.2026: "data" (Datenterminal) ist nicht mehr sichtbar; Hochladen gehoert in die Verwaltung von Polisa. Der Knoten bleibt als totes Ziel fuer Altpruefer.
+const HIDDEN_RAIL_IDS: Array[String] = ["squad", "inventory", "data"]
+## Block C2b: Hover-Hilfe je Leisteneintrag (Kennung wie RAIL_ENTRIES).
+const RAIL_HELP: Dictionary = {"jobs": "Hier nimmst du Aufträge an", "base": "Bauen und Werkstatt",
+	"personnel": "Hier rüstest du deine Leute aus und stellst den Trupp zusammen", "mission": "Hier tankst du, setzt den Piloten, lässt den Trupp einsteigen und hebst ab",
+	"map": "Hier wählst du ein Ziel und springst von Orbit zu Orbit", "data": "Hier lädst du Missionsdaten hoch", "workshop": "Hier stellst du Ausrüstung her"}
 ## Paket O7: Personal, Trupp und Lager oeffnen denselben Streifen mit drei Spalten (links Leute, Mitte Person, rechts Lager).
 const PEOPLE_WINDOW_ID := "people"
 const PEOPLE_WINDOW_TITLE := "Leute und Material"
@@ -460,6 +468,8 @@ func _build_shell() -> void:
 		if id == "shop":
 			_skirmish_shop_toggle = button
 	(_shell_rail.call("entry_button", "shop") as Button).get_parent().visible = false
+	for hidden_id: String in HIDDEN_RAIL_IDS:
+		(_shell_rail.call("entry_button", hidden_id) as Button).get_parent().visible = false
 	for key in ["jobs", "map"]:
 		(_nav[key] as Button).disabled = true
 		_set_nav_tip(_nav[key], "Noch nicht verfügbar")
@@ -574,8 +584,14 @@ func _on_rail_collapsed(collapsed: bool) -> void:
 	_apply_nav_collapsed()
 
 
-## Aktiver Leisteneintrag aus Modus und Fensterart (Lager und Trupp teilen den Modus squad).
+## Sichtbarer aktiver Leisteneintrag: Personal, Trupp und Lager zeigen alle "Leute & Material" (personnel).
 func _active_rail_id() -> String:
+	var entry: String = _active_entry_id()
+	return "personnel" if entry in HIDDEN_RAIL_IDS else entry
+
+
+## Aktiver Eintrag mit den alten Kennungen (Lager und Trupp teilen den Modus squad); bestimmt die betonte Spalte.
+func _active_entry_id() -> String:
 	match _mode:
 		"jobs":
 			return "jobs"
@@ -593,7 +609,7 @@ func _active_rail_id() -> String:
 
 ## Spalte, die zum geoeffneten Leisteneintrag gehoert (Personal -> roster, Trupp -> squad, Lager -> storage).
 func _people_focus_column() -> String:
-	match _active_rail_id():
+	match _active_entry_id():
 		"personnel":
 			return "roster"
 		"squad":
@@ -2628,6 +2644,9 @@ func _update_nav_tooltip(button: Button) -> void:
 	var tip := String(button.get_meta("nav_tip", ""))
 	if button.disabled and tip.is_empty():
 		tip = "Noch nicht verfügbar"
+	# Block C2b (30.11.): kurze Hover-Hilfe, was man dort tut (nur wenn kein eigener Hinweis gesetzt ist).
+	if tip.is_empty():
+		tip = String(RAIL_HELP.get(String(button.get_meta("nav_icon_key", "")), ""))
 	if _nav_collapsed:
 		var label := String(button.get_meta("nav_label", ""))
 		button.tooltip_text = label if tip.is_empty() else "%s · %s" % [label, tip]

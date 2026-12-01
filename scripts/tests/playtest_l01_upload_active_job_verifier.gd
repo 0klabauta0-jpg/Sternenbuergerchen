@@ -47,22 +47,14 @@ func run() -> void:
 	check(String(campaign.get_campaign_snapshot().jobs.satellite_recovery.status) == "active", "rejected upload leaves the job active")
 	var grant: Dictionary = runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": "base:homebase", "item_id": "satellite_chip", "amount": 1}, "l01:chip", {"campaign_authorized": true})
 	check(bool(grant.get("ok", false)) and _chips(runtime, "base:homebase") == 1, "chip lies in the base storage")
-	check(Array(runtime.call("_home_services_snapshot").upload_job_ids).has("satellite_recovery"), "chip at home makes the active job uploadable")
-	presenter.call("_open_base_management", "data")
-	await create_timer(0.6).timeout
-	var services: Node = presenter.get("_services_view")
-	var upload: Button = services.get("_campaign_buttons").campaign_upload.button
-	check(upload.is_visible_in_tree() and not upload.disabled, "data terminal shows an enabled upload button")
-	check(String(services.get("_section_note").text).contains("hochladen"), "terminal note points to the upload")
+	# Polisa-Verwaltung (01.12.2026): Das Hochladen gehoert in die Verwaltung von Polisa; die Heimatbasis nimmt es nicht mehr an.
+	# Der Abschluss in Polisa (auch bei noch "aktivem" Auftrag) steht in polisa_verwaltung_verifier; der Zustandsfall in playtest_l01_upload_chip_at_home_test.
 	var before: String = JSON.stringify(runtime.get("_supply").export_state())
-	upload.pressed.emit()
-	await create_timer(0.4).timeout
-	check(String(campaign.get_campaign_snapshot().jobs.satellite_recovery.status) == "completed", "pressing the button completes the job")
-	check(_chips(runtime, "base:homebase") == 0, "chip is consumed exactly once")
-	var after: String = JSON.stringify(runtime.get("_supply").export_state())
-	check(after != before, "reward and chip consumption reached the supply owner")
-	check(not bool(runtime.call("request_operation", "campaign_upload", {"job_id": "satellite_recovery"}).get("ok", false)), "second upload is rejected")
-	check(JSON.stringify(runtime.get("_supply").export_state()) == after, "second upload changes neither stock nor money")
+	var at_home: Dictionary = runtime.call("request_operation", "campaign_upload", {"job_id": "satellite_recovery"})
+	check(not bool(at_home.get("ok", false)) and String(at_home.get("reason", "")) == "upload_requires_station", "the home base rejects the upload: it belongs to Polisa (%s)" % String(at_home.get("reason", "")))
+	check(String(campaign.get_campaign_snapshot().jobs.satellite_recovery.status) == "active", "rejected home upload leaves the job active")
+	check(_chips(runtime, "base:homebase") == 1, "the chip stays where it is")
+	check(JSON.stringify(runtime.get("_supply").export_state()) == before, "rejected home upload changes neither stock nor money")
 	flow.queue_free()
 	current_scene = null
 	for i in 4:
