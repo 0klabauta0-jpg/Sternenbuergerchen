@@ -66,6 +66,19 @@ Figur 0,609 gebaut (0,609 × K 0,860444 = 0,524 = Einsatzfigur). Gegen 0,520 wir
 `lager_werkstatt` (unverändert, vorbestehend) 2,46 m. Folgepunkt: Größe der Basisfiguren gegen den Maßstab der Gebäude klären
 (Figur wieder 0,609 oder alle Basisgebäude anpassen).
 
+## Durchführung S2 Gebäude nachträglich skalieren (01.12.2026)
+- `building_layout_authoring.gd`: neue Aktion `scale` (setzt `scale`, Rest wie `rotate`: Hülle, reservierte Felder,
+  Überschneidung, Untergrund, Marker/Patrouillen, ein Undo-Schritt über `request_building_operation`).
+- `map_editor.gd`: `_tile_has_scalable_object` gibt für Gebäude `true` (Maßstab-Feld bedienbar);
+  `set_selected_object_scale` schickt bei Gebäuden `scale` an den Gebäudeplan, gleicher Wert erzeugt keinen Schritt,
+  abgelehnt → Feld zeigt wieder den Ist-Wert. GM01-Schutz bleibt (Plan lehnt ab).
+- Vertrag `editor_building_authoring_contract.md` ergänzt.
+- Prüfung: neu `editor_building_scale_verifier` 27/0 (echte Editor-Szene: größer/kleiner, Felder folgen, Undo,
+  Überschneidung abgelehnt, Speichern/Laden, Grenze 2,5); `editor_building_controls_verifier` 29/0,
+  `gm01_frontier_editor_guard_verifier` 24/0, `task_483_map_editor_asset_workflow_polish` 23/1 (Fehler
+  „Palette nach Anzeigenamen sortiert“ besteht auch ohne diese Änderung).
+- Hinweis: Die Drehknöpfe bleiben in diesem Schritt bei ±90° (S3).
+
 ## Nicht-Ziele
 - Kein Umbau der Spielkarte Polisa auf Kartenbausteine in diesem Task (eigener Folgeschritt nach S5).
 - Keine freie Position zwischen Feldmitten, keine Kippung im Editor.

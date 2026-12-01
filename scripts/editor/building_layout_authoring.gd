@@ -149,7 +149,7 @@ static func plan(map, action: String, payload: Dictionary) -> Dictionary:
 	else:
 		edited=Dictionary(props[index]).duplicate(true)
 		for cell in Array(edited.get("reserved_grids",[])): affected[key_at(Vector2i(cell[0],cell[1]))]=true
-	if action not in ["place","move","rotate","remove"]: return _error("Unbekannte Gebaeudeaktion.")
+	if action not in ["place","move","rotate","scale","remove"]: return _error("Unbekannte Gebaeudeaktion.")
 	if action in ["place","move"]:
 		var grid: Vector2i=payload.get("grid",Vector2i(-999,-999))
 		var anchor=map.get_tile_at_grid(grid)
@@ -158,6 +158,8 @@ static func plan(map, action: String, payload: Dictionary) -> Dictionary:
 		edited.center=[point.x,point.y]
 		edited.elevation = float(anchor.height_level) * height_step
 	if action=="rotate": edited.rotation_degrees=float(edited.get("rotation_degrees",0.0))+float(payload.get("delta_degrees",90.0))
+	# Nachtraeglich skalieren: Mitte, Hoehe und Drehung bleiben; Huelle und reservierte Felder folgen unten wie bei rotate.
+	if action=="scale": edited.scale=float(payload.get("scale",edited.get("scale",1.0)))
 	if action=="remove": props.remove_at(index)
 	else:
 		var scale_value:=float(edited.get("scale",1.0))

@@ -24,8 +24,11 @@ aus den gedrehten, skalierten Modellbounds und echten Zellpolygonen berechnet.
 Reale Gebaeudehuellen duerfen nicht ueberlappen; grobe Rasterreservierungen
 duerfen sich beruehren. Abgelehnt werden Kartenrandueberstand, belegter oder
 unebener Untergrund, Wasser sowie neu blockierte begehbare Marker/Patrouillen.
-Scale liegt zwischen0.25 und2.5. Bestehende Placements behalten ihren Scale;
-neue Platzierungen verwenden den Palettenwert.
+Scale liegt zwischen0.25 und2.5. Neue Platzierungen verwenden den Palettenwert.
+Ein gesetztes Gebaeude laesst sich nachtraeglich skalieren (Aktion `scale`,
+Editor S2 01.12.2026): Mitte, Hoehe, Drehung und Kennung bleiben, Huelle und
+reservierte Felder werden neu berechnet und wie bei `rotate` geprueft
+(Ueberschneidung, Untergrund, Kartenrand, Marker/Patrouillen).
 
 Jede erfolgreiche Operation speichert Presentation und betroffene Tile-
 Snapshots in der vorhandenen Editor-Undo-Historie. Ein Strg+Z stellt Modelle,
@@ -38,6 +41,7 @@ Gebaeudeaktionen koennen in derselben Historie abwechseln.
 - Auswahlwerkzeug oder Rechtsklick: eine reservierte Zelle waehlt das ganze Gebaeude.
 - `Verschieben`: Ziel auf der Karte anklicken; Escape bricht ohne Mutation ab. Werkzeug-/Vorlagenwechsel und Entfernen beenden den Modus ebenfalls.
 - `-90°`/`+90°`: ausgewaehltes Gebaeude samt Footprint drehen.
+- Massstab-Feld im Eigenschaftsbereich: ausgewaehltes Gebaeude samt Footprint skalieren; je Aenderung ein Undo-Schritt, abgelehnt bleibt der alte Wert stehen.
 - `Entfernen`, Delete oder Radierer: ganzes Gebaeude entfernen; Strg+Z stellt es wieder her.
 - Save/SaveAs und Reload erhalten stabile IDs, Modelle und Untergrunddaten.
 

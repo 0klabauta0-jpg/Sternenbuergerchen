@@ -1034,7 +1034,7 @@ func request_building_operation(action: String, payload: Dictionary) -> Dictiona
 			var grid: Vector2i=preload("res://scripts/terrain/hex_grid.gd").round_axial(preload("res://scripts/terrain/hex_grid.gd").plane_to_axial(center)) if _terrain_map_data.get_grid_topology()=="hex_axial_v1" else Vector2i(roundi(center.x),roundi(center.y))
 			_set_selected_grid_position(grid)
 			break
-	_building_feedback({"place":"Gebäude platziert.","move":"Gebäude verschoben.","rotate":"Gebäude gedreht.","remove":"Gebäude entfernt."}.get(action,"Gebäude geändert.")+" Strg+Z: rückgängig.")
+	_building_feedback({"place":"Gebäude platziert.","move":"Gebäude verschoben.","rotate":"Gebäude gedreht.","scale":"Gebäudemaßstab geändert.","remove":"Gebäude entfernt."}.get(action,"Gebäude geändert.")+" Strg+Z: rückgängig.")
 	_mark_dirty(true)
 	_queue_3d_map_refresh()
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION|EDITOR_UI_REFRESH_PROPERTIES|EDITOR_UI_REFRESH_TOOL_STATE)
@@ -7575,7 +7575,7 @@ func _tile_has_rotatable_object(tile_data) -> bool:
 
 
 func _tile_has_scalable_object(tile_data) -> bool:
-	if tile_data!=null and _building_owns_grid(Vector2i(tile_data.grid_position)): return false
+	if tile_data!=null and _building_owns_grid(Vector2i(tile_data.grid_position)): return true
 	return _tile_has_rotatable_object(tile_data)
 
 
@@ -7658,9 +7658,17 @@ func _rotate_selected_object(delta_degrees: float) -> bool:
 
 
 func set_selected_object_scale(value: float) -> bool:
-	if not _building_id_at_selected().is_empty():
-		_building_feedback("Gebäudemaßstab beim Platzieren wählen. Bestehendes Gebäude verschieben oder drehen.")
-		return false
+	var building_id := _building_id_at_selected()
+	if not building_id.is_empty():
+		# Gebaeude nachtraeglich skalieren (Editor S2): ueber den Gebaeudeplan, der Huelle, reservierte Felder,
+		# Ueberschneidung und Untergrund prueft; ein Undo-Schritt je Aenderung. Abgelehnt -> Feld zeigt wieder den Ist-Wert.
+		var normalized_building_scale: float = _normalize_object_scale(value)
+		if is_equal_approx(_get_tile_object_scale(_get_selected_tile()), normalized_building_scale):
+			return false
+		var ok := bool(request_building_operation("scale",{"building_id":building_id,"scale":normalized_building_scale}).get("ok",false))
+		if not ok:
+			_queue_editor_ui_refresh(EDITOR_UI_REFRESH_PROPERTIES)
+		return ok
 	if _reject_fixed_authored_layout_edit():
 		return false
 	var tile_data = _get_selected_tile()
