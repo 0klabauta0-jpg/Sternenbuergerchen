@@ -1,5 +1,10 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-02 - Missionscontroller G6/G7 und Endstandsvergleich
+- G6/G7 Schiffskarten und nächste Anflugwahl an `MissionDropshipCardsState` verlagert. G8–G11 ebenfalls verlagert; laufender Flug bleibt in der Karte sichtbar.
+- API 2272/0, Owner 59/0, Checkpoint 66/0, Karten 43/0, ENet und Client-ACK 39/0, Datei-Continue Anflug 55/0 und Pilot 66/0. 56 Prüfungen gegen Vorher: keine neue Abweichung, ACK verbessert. Drei vorbestehende Timeouts nicht wiederholt; bekannte rote Prüfungen bleiben rot. Einzelsteuerung 100/101 → 101/101.
+- Offen: Export ist leseabhängig; Direktablage könnte Identitätsfehler verdecken. G11-Hotpath nicht separat profiliert; Polisa-Probe meldet weiter elf Scriptfehler.
+
 ## 2026-12-02 - Missionscontroller G11 Truppausführung
 - Ausführungs- und Unterdrückungszustand an `FireteamExecutionState` verlagert. API 2272/0, Tick 16/0, Unterdrückung 203/0, ausgewählte Truppprüfungen grün. Hotpath-Performance nicht gesondert gemessen.
 

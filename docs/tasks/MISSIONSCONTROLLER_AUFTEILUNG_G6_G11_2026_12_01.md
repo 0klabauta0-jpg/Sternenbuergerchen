@@ -1,6 +1,6 @@
 # Missionscontroller-Aufteilung · G6 bis G11 · Übergabe an Codex
 
-**Status 01.12.2026:** vorbereitet, **nicht umgesetzt**. Der Controller `scripts/tests/mission_tactical_sandbox_controller.gd` ist auf diesem Branch unverändert.
+**Status 02.12.2026:** G6 bis G11 verlagert und im Endstand verglichen; offene Export- und Performancefragen siehe unten.
 **Branch:** `task/missionscontroller-aufteilung-g6-g11-20261201`, Basis `main` `0d9212b46`.
 **Arbeitsort:** Worktree `C:\dev\SternenBuergerchen-worktrees\missionscontroller-aufteilung-20261130`. Der Hauptcheckout läuft parallel weiter und wird nicht benutzt.
 **Vorgänger:** `MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md` (Matrix, G1 bis G5 verlagert), `MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md` (Schritt A umgesetzt, Schritt B ist G6 hier), `MISSIONSCONTROLLER_AUFTEILUNG_BESITZBELEGE_R2C_2026_12_01.md`.
@@ -260,3 +260,9 @@ Nutzerentscheidung: Während einer laufenden Absetzfolge zeigt die Karte den Win
 ## Ausführung G9
 
 G9 umgesetzt. Einzelsteuerung vorher/nachher 100/101 mit gleichem vorbestehendem Multiplayer-Hinweisfehler; alle sonstigen Vergleichszähler gleich bis auf ACK 32/7 → 39/0. Drei vorbestehende Timeouts ausgelassen. Ergebnisse: `sum_nachher_g9.txt`.
+
+## Endstand 02.12.2026
+
+G6/G7, G8, G9, G10 und G11 verlagert. Die G11-Reviewkorrektur führt drei zuvor indirekte Dictionary-Änderungen über `set_phase`; die G6-Ausmusterung läuft über einen Owner-Command. Ergebnisliste: `sum_endstand_g6.txt`; ergänzter Owner-Verifier 59/0. 56 Prüfer gegen Vorher: gleiche Ergebniszähler, mit Ausnahme von `mca_g1_client_ack` 32/7 → 39/0. Einzelsteuerung 100/101 → 101/101. Drei vorbestehende Timeouts wurden auf Nutzerhinweis ausgelassen und sind nicht nachher belegt.
+
+Die im Auftrag nur zu klärende Exportfrage bleibt offen: Vor dem Capture abzulegen kann eine ungültige Pilotenidentität überdecken und bei fehlgeschlagenem Export den Livezustand verändern; `get_planning_state` aktualisiert zusätzlich Fortschritt. Der sichere Vorschlag erfordert weitere Tests und voraussichtlich eine Änderung an `transport_checkpoint.gd`, die dieser Auftrag nur lesend erlaubt. G11-Hotpath-Performance nicht separat gemessen. Die Polisa-Ausmusterungsprobe zeigt unverändert elf Scriptfehler trotz 37/0.

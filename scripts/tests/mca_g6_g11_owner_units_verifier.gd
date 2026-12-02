@@ -118,6 +118,15 @@ func _cards(c: RefCounted) -> void:
 	c.clear_lz()
 	c.move_lz(Vector2(9, 9))
 	_check(not c.has_lz and c.lz_position == Vector2(9, 9), "G7: Position nachfuehren setzt die LZ nicht")
+	var first_card: Dictionary = {"craft_id": "same", "state": "landed", "has_lz_position": true, "drop_ship_requested": true, "embarked_unit_ids": ["u"], "boarded_fireteam_ids": ["t"], "queued_fireteam_ids": ["q"]}
+	var other_card: Dictionary = {"craft_id": "other", "state": "landed"}
+	var duplicate_card: Dictionary = first_card.duplicate(true)
+	var card_list: Array = [first_card, other_card, duplicate_card]
+	c.replace_cards(card_list)
+	c.retire_location_card("same")
+	_check(is_same(c.cards, card_list) and is_same(c.cards[0], first_card) and first_card.state == "ready" and not first_card.has_lz_position and not first_card.drop_ship_requested and first_card.embarked_unit_ids.is_empty() and first_card.boarded_fireteam_ids.is_empty() and first_card.queued_fireteam_ids.is_empty(), "G6: Ortsbesuch aendert vorhandene Listen- und Kartenreferenzen")
+	_check(duplicate_card.state == "ready" and other_card.state == "landed", "G6: alle passenden Karten und keine fremde Karte aendern")
+	c.replace_cards([{"craft_id": "a", "state": "ready"}, {"craft_id": "b", "approach_style": "aggressiv"}])
 	c.remove_card("a")
 	c.clear_selection_after_retire()
 	_check(c.cards.size() == 1 and c.craft_id == "" and c.state == "ready", "G6: ausgemustertes Schiff")

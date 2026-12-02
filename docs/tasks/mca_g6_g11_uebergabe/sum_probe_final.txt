@@ -1,0 +1,9 @@
+HEAD 3663bda42 dirty=3 Wed Dec  2 00:30:22     2026
+controller_api_surface_verifier | RUN_GODOT exit=0 dauer=10s | FAILzeilen=0 scriptfehler=0 | CONTROLLER_API_SURFACE passed=2272 failed=0|
+mca_g6_g11_owner_units_verifier | RUN_GODOT exit=0 dauer=1s | FAILzeilen=0 scriptfehler=0 | MCA_G6_G11_OWNER passed=59 failed=0|
+transport_checkpoint_verifier | RUN_GODOT exit=0 dauer=6s | FAILzeilen=0 scriptfehler=0 | TRANSPORT_CHECKPOINT checks=66 failures=0|
+mca_r2c_dropship_cards_verifier | RUN_GODOT exit=0 dauer=15s | FAILzeilen=0 scriptfehler=0 | MCA_R2C passed=43 failed=0|
+order_execution_tick_verifier | RUN_GODOT exit=0 dauer=55s | FAILzeilen=0 scriptfehler=0 | ORDER_EXECUTION_TICK passed=16 failed=0|
+polisa_real_visit_board_retire_probe | RUN_GODOT exit=0 dauer=8s | FAILzeilen=0 scriptfehler=11 | POLISA_REAL_VISIT_BOARD_RETIRE passed=37 failed=0|
+review_completion_hex_use_verifier | RUN_GODOT exit=0 dauer=11s | FAILzeilen=0 scriptfehler=0 | TAKE_COVER_DIAGNOSTIC { "started": { "started": true, "issued_count": 2, "resolved_target_position": (290.2975, 366.8513), "effective_advance_style": "bounding", "movement_state": { "fireteam_id": "take_test", "phase": 0, "command_type": "take", "raw_style": "
+FERTIG Wed Dec  2 00:32:11     2026

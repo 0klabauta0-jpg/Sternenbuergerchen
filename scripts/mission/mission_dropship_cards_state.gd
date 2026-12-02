@@ -73,6 +73,19 @@ func remove_card(target_craft_id: String) -> void:
 	cards = cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != target_craft_id)
 
 
+## Ortsbesuch abgeschlossen: die bestehenden Karten-Dictionaries in-place aktualisieren.
+## Keine Kopie und kein vorzeitiger Abbruch: bestehende Referenzen und etwaige doppelte IDs verhalten sich unveraendert.
+func retire_location_card(target_craft_id: String) -> void:
+	for card: Dictionary in cards:
+		if String(card.get("craft_id", "")) == target_craft_id:
+			card.state = "ready"
+			card.has_lz_position = false
+			card.drop_ship_requested = false
+			card.embarked_unit_ids = []
+			card.boarded_fireteam_ids = []
+			card.queued_fireteam_ids = []
+
+
 ## Gespeicherte Karte eines Schiffs (Referenz, nur lesen). Leer, wenn es keine gibt.
 func find_stored_card(target_craft_id: String) -> Dictionary:
 	if target_craft_id.is_empty():
@@ -359,3 +372,68 @@ func debug_snapshot() -> Dictionary:
 		"cooldown_remaining": cooldown_remaining,
 		"live_drop_bootstrap_consumed": live_drop_bootstrap_consumed,
 	}
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_source(value: String) -> void:
+	source = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_display_name(value: String) -> void:
+	display_name = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_title_text(value: String) -> void:
+	title_text = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_texture_path(value: String) -> void:
+	texture_path = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_pilot_text(value: String) -> void:
+	pilot_text = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_pilot_unit_id(value: String) -> void:
+	pilot_unit_id = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_pilot_display_name(value: String) -> void:
+	pilot_display_name = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_pilot_portrait_path(value: String) -> void:
+	pilot_portrait_path = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_status_line(value: String) -> void:
+	status_line = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_eta_seconds(value: int) -> void:
+	eta_seconds = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_return_requested(value: bool) -> void:
+	return_requested = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_has_lz(value: bool) -> void:
+	has_lz = value
+
+
+## Checkpoint compatibility: preserve the supplied field value exactly.
+func set_cooldown_remaining(value: float) -> void:
+	cooldown_remaining = value
