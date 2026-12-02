@@ -20,6 +20,14 @@ function Read-JsonFile {
 	return Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
 }
 
+function Resolve-FullPathFromRoot {
+	param([string]$Root, [string]$PathValue)
+	if ([System.IO.Path]::IsPathRooted($PathValue)) {
+		return [System.IO.Path]::GetFullPath($PathValue)
+	}
+	return [System.IO.Path]::GetFullPath((Join-Path $Root $PathValue))
+}
+
 function Set-OrReplaceLine {
 	param(
 		[string]$Content,
@@ -29,7 +37,7 @@ function Set-OrReplaceLine {
 	$escapedKey = [regex]::Escape($Key)
 	$line = "$Key=`"$Value`""
 	if ($Content -match "(?m)^$escapedKey=") {
-		return [regex]::Replace($Content, "(?m)^$escapedKey=.*$", $line)
+		return [regex]::Replace($Content, "(?m)^$escapedKey=.*$", [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $line })
 	}
 	return $Content.TrimEnd() + [Environment]::NewLine + $line + [Environment]::NewLine
 }
@@ -70,7 +78,7 @@ function Write-ReleaseBuildProvenance {
 		[string]$RepoRoot,
 		[object]$Contract
 	)
-	$exePath = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot ([string]$Contract.runtime_export_path)))
+	$exePath = Resolve-FullPathFromRoot -Root $RepoRoot -PathValue ([string]$Contract.runtime_export_path)
 	$releaseDirectory = Split-Path -Parent $exePath
 	$baseName = [System.IO.Path]::GetFileNameWithoutExtension($exePath)
 	$pckPath = Join-Path $releaseDirectory "$baseName.pck"
@@ -134,7 +142,8 @@ if (-not $SkipExport -and -not (Test-GitTrackedWorktreeClean -RepoRoot $repoRoot
 
 $originalContent = Get-Content -LiteralPath $exportPresetPath -Raw
 $patchedContent = Set-OrReplaceLine -Content $originalContent -Key "exclude_filter" -Value $excludeFilter
-$patchedContent = Set-OrReplaceLine -Content $patchedContent -Key "export_path" -Value ([string]$contract.runtime_export_path)
+$godotExportPath = ([string]$contract.runtime_export_path).Replace('\', '/')
+$patchedContent = Set-OrReplaceLine -Content $patchedContent -Key "export_path" -Value $godotExportPath
 
 if ($patchedContent -eq $originalContent) {
 	Write-Host "Export preset already matches runtime package contract."
