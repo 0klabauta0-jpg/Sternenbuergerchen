@@ -5,6 +5,11 @@ const WORLD = preload("res://scripts/mission/campaign_active_restore_preflight.g
 const SCENE = preload("res://scripts/mission/campaign_active_scene_preflight.gd")
 const RECEIPTS = preload("res://scripts/mission/root_receipt_checkpoint.gd")
 const ORBIT = preload("res://scripts/mission/orbit_intent_checkpoint.gd")
+const HOME = preload("res://scripts/meta/campaign_checkpoint_store.gd")
+const ACTIVE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
+const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
+const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
+const CAMPAIGN_START_PATH := "res://scripts/meta/campaign_start_configuration.gd"
 
 static func prepare(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
 	if not is_instance_valid(adapter): return _bad("campaign_unavailable")
@@ -16,7 +21,7 @@ static func prepare(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
 	if not world.get("ok",false): return world
 	var mission: Dictionary = SCENE.prepare(scene,data)
 	if not mission.get("ok",false): return mission
-	var prepared := {"ok":true,"adapter":adapter,"root":root,"adapter_stamp":adapter_stamp,"world":world,"scene":mission,"campaign":world.campaign.export_state(),"supply":world.supply.export_state(),"onboarding":world.onboarding.export_state(),"equipment":world.equipment.export_state(),"market":world.market.export_state(),"wings":world.wing.export_checkpoint_state(),"systems":world.space.export_systems_checkpoint()}
+	var prepared := {"ok":true,"adapter":adapter,"root":root,"adapter_stamp":adapter_stamp,"data_sha256":JSON.stringify(data,"",true,true).sha256_text(),"world":world,"scene":mission,"campaign":world.campaign.export_state(),"supply":world.supply.export_state(),"onboarding":world.onboarding.export_state(),"equipment":world.equipment.export_state(),"market":world.market.export_state(),"wings":world.wing.export_checkpoint_state(),"systems":world.space.export_systems_checkpoint()}
 	var checked := validate(prepared)
 	return prepared if checked.get("ok",false) else checked
 
@@ -37,6 +42,34 @@ static func validate(candidate: Dictionary) -> Dictionary:
 # The caller holds the scene frozen and has installed it under the hidden
 # mission host. The caller must have completed all bootstrap checks.
 static func commit(candidate: Dictionary, data: Dictionary) -> Dictionary:
+	var adapter: Variant = candidate.get("adapter")
+	if not is_instance_valid(adapter): return _bad("campaign_unavailable")
+	var flow: Variant = adapter.get("_flow")
+	if not is_instance_valid(flow): return _bad("campaign_unavailable")
+	var start: Variant = flow.get("_campaign_start")
+	var lease: Dictionary = LOCK.acquire_guarded([HOME.DEFAULT_PATH,ACTIVE.DEFAULT_PATH,HOME.PENDING_TOTAL_LOSS_PATH])
+	if not lease.get("ok",false): return lease
+	var checked := _validate_restore_guard(start,data,lease.handle)
+	var result: Variant = _commit_while_locked(candidate,data,start,lease.handle) if checked.get("ok",false) else checked
+	if not LOCK.release_guarded(lease.handle):
+		return {"ok":false,"reason":"checkpoint_lock_release_failed","publication_may_have_occurred":true}
+	return result if result is Dictionary else _bad("active_commit_failed")
+
+## The start owner recorded these versions while loading the actual checkpoint.
+## This check does not authorize a team or perform V2 validation.
+static func _validate_restore_guard(start: Variant, data: Dictionary, handle: Variant) -> Dictionary:
+	if not LOCK.guarded_covers(handle,[HOME.DEFAULT_PATH,ACTIVE.DEFAULT_PATH,HOME.PENDING_TOTAL_LOSS_PATH]): return _bad("checkpoint_lock_scope_invalid")
+	if not is_instance_valid(start) or start.get_script()==null or start.get_script().resource_path!=CAMPAIGN_START_PATH or not start.get("active_restore_in_progress") or start.get("active_pending")!=data: return _bad("active_restore_owner_changed")
+	var paths := [HOME.DEFAULT_PATH,ACTIVE.DEFAULT_PATH,HOME.PENDING_TOTAL_LOSS_PATH]
+	var observed := [start.get("_home_checkpoint_version"),start.get("_active_checkpoint_version"),start.get("_pending_total_loss_version")]
+	for i in paths.size():
+		if not observed[i] is String or observed[i]=="unreadable" or (i<2 and not String(observed[i]).begins_with("sha256:")) or ATOMIC.file_version(paths[i])!=observed[i] or DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(paths[i])): return _bad("active_restore_checkpoint_changed")
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(ACTIVE.DEFAULT_PATH))
+	if not saved is Dictionary or saved.get("schema")!="campaign_active_checkpoint.v1" or saved.get("components")!=data: return _bad("active_restore_checkpoint_changed")
+	return {"ok":true}
+
+static func _commit_while_locked(candidate: Dictionary, data: Dictionary, start: Variant, handle: Variant) -> Dictionary:
+	if candidate.get("data_sha256","")!=JSON.stringify(data,"",true,true).sha256_text(): return _bad("active_candidate_data_changed")
 	var checked := validate(candidate)
 	if not checked.get("ok",false): return checked
 	var adapter: Node = candidate.adapter
@@ -58,6 +91,9 @@ static func commit(candidate: Dictionary, data: Dictionary) -> Dictionary:
 				if actual_base.get(field) != data.home_hex_tactical.base_personnel[field]: changed_fields.append(field)
 			return {"ok":false,"reason":"active_base_personnel_changed","base_reason":actual_base.get("reason",""),"changed_fields":changed_fields}
 	elif not _base_state_matches(base.export_state(),data.base_personnel): return _bad("active_base_personnel_changed")
+	if flow.get("_campaign_start")!=start: return _bad("active_restore_owner_changed")
+	checked = _validate_restore_guard(start,data,handle)
+	if not checked.get("ok",false): return checked
 	var world: Dictionary = candidate.world
 	# No awaits, callbacks, or emitted signals in this publication tail.
 	# M4d (P1): diese frische Versorgung wird die lebende der Kampagne; der nicht gespeicherte Magazin-Schalter gehoert dann an.
