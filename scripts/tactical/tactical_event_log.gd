@@ -130,6 +130,27 @@ func build_projection_groups(index: Array, window_msec: int) -> Dictionary:
 		collapsed += 1
 	return {"entries":result, "contact_group_count":count, "collapsed_repeat_count":collapsed}
 
+## Materialisiert nur die angeforderten Gruppenvertreter. Gruppierungsdaten
+## werden separat kopiert; keine Referenz auf den Owner oder den Index entweicht.
+func get_projection_window(groups: Array, offset: int, limit: int, expected_revision: int) -> Array:
+	if expected_revision != _revision: return []
+	_ensure_projection_index()
+	var result: Array = []
+	var start := clampi(offset, 0, groups.size())
+	var end := mini(groups.size(), start + maxi(limit, 0))
+	for index in range(start, end):
+		var group: Variant = groups[index]
+		if not group is Dictionary: continue
+		var source: Variant = _projection_entries_by_id.get(String(group.get("event_id", "")))
+		if not source is Dictionary: continue
+		var entry: Dictionary = source.duplicate(true)
+		if group.has("repeat_count"):
+			entry["repeat_count"] = int(group.repeat_count)
+			entry["collapsed_event_ids"] = Array(group.get("collapsed_event_ids", [])).duplicate()
+		result.append(entry)
+	return result
+
+
 func _ensure_projection_index() -> void:
 	if _projection_index_revision == _revision: return
 	_projection_index.clear()
