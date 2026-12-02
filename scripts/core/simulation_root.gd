@@ -348,6 +348,45 @@ func configure_departure_adapter(adapter: Node) -> Dictionary:
 	_departure_adapter = weakref(adapter)
 	return {"ok":true}
 
+## The strategic cancellation keeps the original paid departure receipt and
+## records a separately validated travel transition before any events publish.
+func commit_singleplayer_strategic_approach_cancel(adapter: Node, craft_id: String) -> Dictionary:
+	if _should_skip_local_tick_processing(): return {"ok":false, "reason":"not_authority"}
+	if is_processing_tick: return {"ok":false, "reason":"simulation_busy"}
+	if _departure_adapter == null or not is_instance_valid(adapter) or _departure_adapter.get_ref() != adapter or not adapter.has_method("preview_local_approach_cancel"): return {"ok":false, "reason":"adapter_required"}
+	if _singleplayer_space_travel_owner == null or _singleplayer_supply_owner == null or _singleplayer_campaign_owner == null: return {"ok":false, "reason":"owner_unavailable"}
+	var gate: Dictionary = adapter.preview_local_approach_cancel(craft_id)
+	if not gate.get("ok", false): return gate
+	var token: String = String(gate.get("outward_token", ""))
+	if token.is_empty() or not _departure_group_receipts.has(token): return {"ok":false, "reason":"no_departure_receipt"}
+	var departure: Dictionary = _departure_group_receipts[token]
+	var flight: RefCounted = _singleplayer_space_travel_owner.get_flight_state(craft_id)
+	if flight == null or departure.craft_id != craft_id or departure.flight != flight or departure.fleet != _singleplayer_space_travel_owner or departure.supply != _singleplayer_supply_owner or departure.campaign != _singleplayer_campaign_owner or departure.supply_epoch != _singleplayer_supply_owner.get("_route_prepare_epoch") or departure.campaign_epoch != _singleplayer_campaign_owner.get("_departure_preparation_epoch"): return {"ok":false, "reason":"owner_changed"}
+	var pose: Dictionary = flight.get_snapshot()
+	var travel: Dictionary = _singleplayer_space_travel_owner.get_craft_snapshot(craft_id)
+	if pose.get("coordinate_frame") != "strategic" or not String(pose.get("space_area_id", "")).is_empty() or travel.get("phase") != "approach" or departure.travel_context.get("operation") != "begin_approach" or departure.travel_context.get("payload", {}).get("location_id") != travel.get("location_id"): return {"ok":false, "reason":"approach_context_changed"}
+	var prior: Dictionary = _singleplayer_space_travel_owner.validate_prepared_space_area_transition(departure.travel_candidate, departure.travel_context)
+	if not prior.get("ok", false) or not prior.get("replayed", false): return {"ok":false, "reason":"owner_changed"}
+	if _local_return_receipts.size() >= 1024: return {"ok":false, "reason":"receipt_capacity"}
+	var key := "local-cancel:%s:%s:%d" % [token, craft_id, int(travel.revision)]
+	if _local_return_receipts.has(key): return {"ok":false, "reason":"request_id_conflict"}
+	var payload := {"craft_id":craft_id}
+	var context := {"request_id":key, "request_signature":JSON.stringify({"operation":"enter_orbit", "payload":payload}, "", true), "operation":"enter_orbit", "payload":payload, "source_area_id":"", "target_area_id":"", "expected_travel_revision":travel.revision, "expected_phase":"approach", "context_id":key}
+	var bound: Dictionary = _singleplayer_space_travel_owner.bind_space_area_transition_context(context, self)
+	if not bound.get("ok", false): return bound
+	var candidate: Dictionary = _singleplayer_space_travel_owner.prepare_space_area_transition(craft_id, travel.revision, "", "", context)
+	var tv: Dictionary = _singleplayer_space_travel_owner.validate_prepared_space_area_transition(candidate, context) if candidate.get("ok", false) else candidate
+	var fv: Dictionary = flight.validate_travel_pose(pose.revision, candidate.state.launch_pose.position, candidate.state.launch_pose.heading) if candidate.get("ok", false) else candidate
+	if not tv.get("ok", false) or tv.get("replayed", false) or not fv.get("ok", false):
+		_singleplayer_space_travel_owner.release_space_area_transition_context(key, self)
+		return {"ok":false, "reason":"return_validation_failed"}
+	flight._publish_travel_pose(fv)
+	var travel_result: Dictionary = _singleplayer_space_travel_owner._publish_prepared_space_area_transition(candidate, tv)
+	var command := {"contract_category":"singleplayer_space_travel", "operation":"enter_orbit", "payload":payload, "request_id":key}
+	_local_return_receipts[key] = {"supply":_singleplayer_supply_owner, "supply_epoch":_singleplayer_supply_owner.get("_route_prepare_epoch"), "fleet":_singleplayer_space_travel_owner, "flight":flight, "travel_candidate":candidate.duplicate(true), "travel_context":context.duplicate(true), "events":[{"command":command, "result":travel_result.duplicate(true)}], "events_published":false}
+	_local_return_latest_by_craft[craft_id] = key
+	return {"ok":true, "replayed":false, "receipt_id":key, "travel_result":travel_result}
+
 func has_confirmed_cancelled_departure(adapter: Node, craft_id: String, departure_id: String) -> bool:
 	if _should_skip_local_tick_processing() or _departure_adapter == null or not is_instance_valid(adapter) or _departure_adapter.get_ref() != adapter or _singleplayer_space_travel_owner == null or _singleplayer_supply_owner == null: return false
 	var id := String(_local_return_latest_by_craft.get(craft_id, ""))
@@ -356,7 +395,13 @@ func has_confirmed_cancelled_departure(adapter: Node, craft_id: String, departur
 	var flight: RefCounted = _singleplayer_space_travel_owner.get_flight_state(craft_id)
 	if receipt.fleet != _singleplayer_space_travel_owner or receipt.supply != _singleplayer_supply_owner or receipt.supply_epoch != _singleplayer_supply_owner.get("_route_prepare_epoch") or receipt.flight != flight or flight == null: return false
 	var snapshot: Dictionary = flight.get_snapshot()
-	if snapshot.get("coordinate_frame") != "local" or snapshot.get("motion_mode") != "tactical" or snapshot.get("space_area_id") != receipt.travel_context.target_area_id or _singleplayer_space_travel_owner.get_craft_snapshot(craft_id).get("phase") != "orbit": return false
+	var current_travel: Dictionary = _singleplayer_space_travel_owner.get_craft_snapshot(craft_id)
+	var strategic: bool = String(receipt.travel_context.get("target_area_id", "")).is_empty()
+	if current_travel.get("phase") != "orbit": return false
+	if strategic:
+		if snapshot.get("coordinate_frame") != "strategic" or not String(snapshot.get("space_area_id", "")).is_empty() or snapshot.get("motion_mode") == "tactical" or int(current_travel.get("revision", -1)) != int(receipt.travel_context.get("expected_travel_revision", -2)) + 1: return false
+	elif snapshot.get("coordinate_frame") != "local" or snapshot.get("motion_mode") != "tactical" or snapshot.get("space_area_id") != receipt.travel_context.target_area_id:
+		return false
 	var check: Dictionary = _singleplayer_space_travel_owner.validate_prepared_space_area_transition(receipt.travel_candidate, receipt.travel_context)
 	return check.get("ok", false) and check.get("replayed", false)
 
@@ -483,23 +528,30 @@ func _commit_singleplayer_reapproach(adapter: Node, craft_id: String, request_id
 	if not gate.get("ok", false): return gate
 	if gate.get("departure") != receipt.result.get("departure"): return {"ok":false, "reason":"departure_changed"}
 	var flight: RefCounted = _singleplayer_space_travel_owner.get_flight_state(craft_id)
-	if flight == null or flight != receipt.flight or _space_combat_state.get_actor(craft_id) != flight: return {"ok":false, "reason":"owner_changed"}
+	if flight == null or flight != receipt.flight or not has_confirmed_cancelled_departure(adapter, craft_id, request_id): return {"ok":false, "reason":"owner_changed"}
 	var pose: Dictionary = flight.get_snapshot()
 	var travel: Dictionary = _singleplayer_space_travel_owner.get_craft_snapshot(craft_id)
-	var area_revision: int = _space_combat_state.get_area_revision(String(pose.space_area_id))
+	var strategic: bool = pose.get("coordinate_frame") == "strategic" and String(pose.get("space_area_id", "")).is_empty()
 	var station_dock: bool = bool(receipt.get("station_dock", false))
 	var station_landing: bool = bool(receipt.get("station_landing", false))
-	var preview: Dictionary
-	if station_dock:
-		preview = preview_station_dock_deactivation(craft_id, "polisa_station_dock", "polisa_glut2_dock_v1", pose.revision, travel.get("revision", -1), area_revision, _space_wing_state.get_snapshot().revision, {"runtime_authorized":true, "actor_id":"singleplayer"})
-	elif station_landing:
-		preview = preview_station_landing_deactivation(craft_id, pose.revision, travel.get("revision", -1), area_revision, _space_wing_state.get_snapshot().revision, {"runtime_authorized":true, "actor_id":"singleplayer"})
+	var fv: Dictionary = {}
+	var av: Dictionary = {}
+	if strategic:
+		if station_dock or station_landing: return {"ok":false, "reason":"strategic_station_unsupported"}
 	else:
-		preview = preview_surface_deactivation(craft_id, String(gate.departure.destination_location_id), pose.revision, travel.get("revision", -1), area_revision, _space_wing_state.get_snapshot().revision, {"runtime_authorized":true, "actor_id":"singleplayer"})
-	if not preview.get("ok", false): return preview
-	var fv: Dictionary = flight.validate_space_activity_transition(preview.activity_proposal, preview.activity_tick)
-	var av: Dictionary = _space_combat_state.validate_deactivation(craft_id, pose.revision, area_revision)
-	if not fv.get("ok", false) or not av.get("ok", false): return {"ok":false, "reason":"space_deactivation_invalid"}
+		if _space_combat_state.get_actor(craft_id) != flight: return {"ok":false, "reason":"owner_changed"}
+		var area_revision: int = _space_combat_state.get_area_revision(String(pose.space_area_id))
+		var preview: Dictionary
+		if station_dock:
+			preview = preview_station_dock_deactivation(craft_id, "polisa_station_dock", "polisa_glut2_dock_v1", pose.revision, travel.get("revision", -1), area_revision, _space_wing_state.get_snapshot().revision, {"runtime_authorized":true, "actor_id":"singleplayer"})
+		elif station_landing:
+			preview = preview_station_landing_deactivation(craft_id, pose.revision, travel.get("revision", -1), area_revision, _space_wing_state.get_snapshot().revision, {"runtime_authorized":true, "actor_id":"singleplayer"})
+		else:
+			preview = preview_surface_deactivation(craft_id, String(gate.departure.destination_location_id), pose.revision, travel.get("revision", -1), area_revision, _space_wing_state.get_snapshot().revision, {"runtime_authorized":true, "actor_id":"singleplayer"})
+		if not preview.get("ok", false): return preview
+		fv = flight.validate_space_activity_transition(preview.activity_proposal, preview.activity_tick)
+		av = _space_combat_state.validate_deactivation(craft_id, pose.revision, area_revision)
+		if not fv.get("ok", false) or not av.get("ok", false): return {"ok":false, "reason":"space_deactivation_invalid"}
 	var payload := {"craft_id":craft_id, "location_id":String(gate.departure.destination_location_id)}
 	var operation := "begin_station_dock" if station_dock else ("begin_station_landing" if station_landing else "begin_approach")
 	if station_dock: payload.merge({"target_id":"polisa_station_dock", "layout_revision":"polisa_glut2_dock_v1"})
@@ -511,8 +563,9 @@ func _commit_singleplayer_reapproach(adapter: Node, craft_id: String, request_id
 	if not tv.get("ok", false) or tv.get("replayed", false):
 		_singleplayer_space_travel_owner.release_space_area_transition_context(context.context_id, self)
 		return {"ok":false, "reason":"travel_validation_failed"}
-	flight._publish_space_activity_transition(fv)
-	_space_combat_state._publish_deactivation(av)
+	if not strategic:
+		flight._publish_space_activity_transition(fv)
+		_space_combat_state._publish_deactivation(av)
 	var travel_result: Dictionary = _singleplayer_space_travel_owner._publish_prepared_space_area_transition(candidate, tv)
 	var result := {"ok":true, "departure":gate.departure.duplicate(true), "travel_result":travel_result}
 	var command := {"contract_category":"singleplayer_space_travel", "operation":operation, "payload":payload, "request_id":approach_request_id}

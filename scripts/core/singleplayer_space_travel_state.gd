@@ -449,8 +449,22 @@ func _prepare_space_area_transition_state(expected_revision: int, context: Dicti
 		var warp_candidate := {"ok":true,"owner_instance_id":get_instance_id(),"owner_epoch":_space_area_epoch,"expected_revision":expected_revision,"context":context.duplicate(true),"flight_binding":_space_area_flight_binding(current_flight),"next":{"phase":"quantum","orbit_id":"","orbit_marker_id":"","target_orbit_id":target_id,"target_orbit_marker_id":target_marker,"location_id":"","elapsed_seconds":0.0,"progress":0.0,"revision":_revision + 1},"warp":{"origin":origin,"destination":destination,"control":control,"route_hexes":GRID.route(origin, control, destination),"duration":duration,"heading":GRID.route_heading(origin, control, destination, 0.0)}}
 		warp_candidate["seal"] = _sign_space_area_state(warp_candidate)
 		return warp_candidate
-	# Existing strategic approach has no local Flight/index transition. Stage
-	# its phase change so departure fuel, campaign and travel publish together.
+	# A cancelled strategic approach returns to its existing orbit without an
+	# additional fuel transaction. Root validates and publishes the matching
+	# strategic Flight pose and this staged travel state as one receipt.
+	if operation == "enter_orbit" and String(context.source_area_id).is_empty() and String(context.target_area_id).is_empty():
+		var current_flight: Dictionary = _flight.get_snapshot()
+		var orbit: String = String(Dictionary(_definition.get("location_orbits", {})).get(_location_id, ""))
+		if _phase != "approach" or orbit.is_empty() or current_flight.get("coordinate_frame") != "strategic" or not String(current_flight.get("space_area_id", "")).is_empty() or current_flight.get("motion_mode") == "tactical":
+			return _reject("strategic_cancel_context_changed", "Strategischer Abbruchzustand passt nicht")
+		var marker_id: String = _orbit_marker_id if not _orbit_marker_id.is_empty() else GRID.ORBIT_MARKER_IDS[0]
+		var marker: Dictionary = GRID.orbit_marker(Dictionary(_definition.orbits).get(orbit, {}), marker_id)
+		if marker.is_empty(): return _reject("unknown_orbit_marker", "Orbitmarker fehlt")
+		var position: Vector2 = GRID.normalized(GRID.cell_from_record(marker)) * GRID.EXTENT
+		var cancel_candidate := {"ok":true, "owner_instance_id":get_instance_id(), "owner_epoch":_space_area_epoch, "expected_revision":expected_revision, "context":context.duplicate(true), "flight_binding":_space_area_flight_binding(current_flight), "launch_pose":{"position":position, "heading":float(current_flight.heading_rad)}, "next":{"phase":"orbit", "orbit_id":orbit, "orbit_marker_id":marker_id, "target_orbit_id":"", "target_orbit_marker_id":"", "location_id":"", "elapsed_seconds":_elapsed_seconds, "progress":_progress, "revision":_revision + 1}}
+		cancel_candidate["seal"] = _sign_space_area_state(cancel_candidate)
+		return cancel_candidate
+	# Existing strategic approach has no local Flight/index transition. Stage	# its phase change so departure fuel, campaign and travel publish together.
 	if operation == "begin_approach" and String(context.source_area_id).is_empty() and String(context.target_area_id).is_empty():
 		var current_flight: Dictionary = _flight.get_snapshot()
 		var location: Variant = payload.get("location_id")

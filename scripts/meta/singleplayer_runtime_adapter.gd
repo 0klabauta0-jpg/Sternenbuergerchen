@@ -2136,6 +2136,11 @@ func enter_purchased_station_local_orbit(craft_id: String) -> Dictionary:
 
 func enter_space_orbit(craft_id: String) -> Dictionary:
 	var flight: RefCounted = _travel.get_flight_state(craft_id) if _travel != null else null
+	if flight != null and _simulation != null and flight.get_snapshot().get("coordinate_frame") == "strategic" and _travel.get_craft_snapshot(craft_id).get("phase") == "approach":
+		var cancelled: Dictionary = _simulation.commit_singleplayer_strategic_approach_cancel(self, craft_id)
+		if cancelled.get("ok", false) and not cancelled.get("replayed", false):
+			call_deferred("_publish_local_return_events", String(cancelled.receipt_id))
+		return cancelled
 	if _local_warp_arrival_enabled and _simulation != null and _simulation.is_station_purchase_local_admission_current(craft_id):
 		return enter_purchased_station_local_orbit(craft_id)
 	if flight != null and flight.get_snapshot().get("coordinate_frame") == "local" and ((flight.get_snapshot().get("motion_mode") == "inactive" and _travel.get_craft_snapshot(craft_id).get("phase") in ["surface", "approach"]) or (flight.get_snapshot().get("motion_mode") == "tactical" and _travel.get_craft_snapshot(craft_id).get("phase") == "orbit")):

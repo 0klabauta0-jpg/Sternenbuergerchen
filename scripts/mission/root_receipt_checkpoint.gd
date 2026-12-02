@@ -154,6 +154,22 @@ static func _rebuild(root: Node, data: Dictionary, bindings: Dictionary) -> Dict
 			result[kind][id] = restored
 	var orbit := _rebuild_orbit(data, bindings)
 	if not orbit.ok: return orbit
+	# A reapproach receipt is valid only with a replay-verified cancellation of
+	# the same paid departure at exactly the preceding travel revision.
+	for departure_id in result.departure:
+		var departure: Dictionary = result.departure[departure_id]
+		var context: Dictionary = departure.travel_context
+		if not String(context.get("context_id", "")).begins_with("reapproach:") or not String(context.get("source_area_id", "")).is_empty(): continue
+		var craft_id := String(departure.craft_id)
+		var prefix := "local-cancel:" + String(departure_id) + ":" + craft_id + ":"
+		var matched := false
+		for cancel_id in orbit.maps.local_return:
+			var cancellation: Dictionary = orbit.maps.local_return[cancel_id]
+			var cancel_context: Dictionary = cancellation.travel_context
+			if String(cancel_id).begins_with(prefix) and String(cancel_context.get("target_area_id", "")).is_empty() and int(cancel_context.get("expected_travel_revision", -2)) + 1 == int(context.get("expected_travel_revision", -1)):
+				matched = true
+				break
+		if not matched: return _bad("receipt_reapproach_cancel_missing")
 	result.merge(orbit.maps)
 	crafts.merge(orbit.crafts)
 	if data.equipment.size() != crafts.size(): return _bad("receipt_equipment_invalid")
@@ -164,10 +180,13 @@ static func _valid_departure(id: String, receipt: Dictionary, context: Dictionar
 	var departure: Dictionary = receipt.result.departure
 	if departure.get("craft_id") != receipt.craft_id or bindings.campaign.get("_departures_by_craft_id").get(receipt.craft_id) != departure: return false
 	var operation := "begin_station_dock" if receipt.station_dock else ("begin_station_landing" if receipt.station_landing else "begin_approach")
-	if receipt.station_dock and receipt.station_landing or context.operation != operation or context.context_id != ("station-dock:" if receipt.station_dock else "departure:") + id or context.payload.get("location_id") != departure.get("destination_location_id"): return false
+	var strategic_reapproach: bool = not receipt.station_dock and not receipt.station_landing and context.operation == "begin_approach" and String(context.source_area_id).is_empty() and String(context.target_area_id).is_empty() and context.context_id == "reapproach:" + String(context.request_id)
+	if receipt.station_dock and receipt.station_landing or context.operation != operation or (context.context_id != ("station-dock:" if receipt.station_dock else "departure:") + id and not strategic_reapproach) or context.payload.get("location_id") != departure.get("destination_location_id"): return false
 	# Staende vor Regel 8 / Auftrag 21.11. tragen den Routenbeleg (ganze Strecke); neue den Etappenbeleg "approach".
 	var fuel_command := {"contract_category":"singleplayer_supply", "operation":"consume_route_fuel", "payload":departure, "request_id":id + ":fuel"}
-	if receipt.events is Array and not receipt.events.is_empty() and receipt.events[0] is Dictionary and receipt.events[0].get("command") is Dictionary and receipt.events[0].command.get("operation") == "consume_leg_fuel":
+	var fuel_entry: Variant = bindings.supply.get("_requests").get(id + ":fuel")
+	var saved_fuel: Variant = JSON.parse_string(String(fuel_entry.get("signature", ""))) if fuel_entry is Dictionary else null
+	if (strategic_reapproach and saved_fuel is Dictionary and saved_fuel.get("operation") == "consume_leg_fuel") or (not strategic_reapproach and receipt.events is Array and not receipt.events.is_empty() and receipt.events[0] is Dictionary and receipt.events[0].get("command") is Dictionary and receipt.events[0].command.get("operation") == "consume_leg_fuel"):
 		var leg_payload: Dictionary = departure.duplicate(true)
 		leg_payload["leg"] = "approach"
 		fuel_command = {"contract_category":"singleplayer_supply", "operation":"consume_leg_fuel", "payload":leg_payload, "request_id":id + ":fuel"}
@@ -175,14 +194,15 @@ static func _valid_departure(id: String, receipt: Dictionary, context: Dictionar
 		fuel_command,
 		{"contract_category":"singleplayer_campaign", "operation":"bind_departure", "payload":departure, "request_id":id}]
 	if not String(departure.get("job_id", "")).is_empty(): events.append({"contract_category":"singleplayer_campaign", "operation":"activate_job", "payload":{"job_id":departure.job_id,"craft_id":receipt.craft_id}, "request_id":id + ":active"})
-	if receipt.events.size() != events.size() + 1: return false
+	if receipt.events.size() != (1 if strategic_reapproach else events.size() + 1): return false
 	for index in events.size():
-		var event: Variant = receipt.events[index]
 		var command: Dictionary = events[index]
-		if not event is Dictionary or not _keys(event,["command","result"]) or event.command != command: return false
 		var owner: RefCounted = bindings.supply if index == 0 else bindings.campaign
 		var entry: Variant = owner.get("_requests").get(command.request_id)
-		if not entry is Dictionary or entry.get("signature") != JSON.stringify({"operation":command.operation,"payload":command.payload}, "", true) or entry.get("result") != event.result or not event.result is Dictionary or event.result.get("ok") != true: return false
+		if not entry is Dictionary or entry.get("signature") != JSON.stringify({"operation":command.operation,"payload":command.payload}, "", true) or not entry.get("result") is Dictionary or entry.result.get("ok") != true: return false
+		if not strategic_reapproach:
+			var event: Variant = receipt.events[index]
+			if not event is Dictionary or not _keys(event,["command","result"]) or event.command != command or entry.result != event.result: return false
 	return receipt.events.back() == {"command":travel_command,"result":receipt.result.travel_result}
 
 static func _launch_runtime(receipt: Dictionary) -> Array:
@@ -290,8 +310,10 @@ static func _valid_warp(kind: String, id: String, receipt: Dictionary, context: 
 	return _keys(receipt.result, ["ok", "replayed", "receipt_id", "travel_result"]) and context.operation == "start_quantum" and context.expected_phase == "orbit" and context.source_area_id.begins_with("orbit_approach:") and context.target_area_id.is_empty() and context.context_id == "warp-departure:" + id and receipt.signature == SPACE_COMMAND.request_signature(request)
 
 static func _valid_local_return(id: String, receipt: Dictionary, context: Dictionary, command: Dictionary, travel_result: Dictionary, bindings: Dictionary) -> bool:
-	if receipt.get("events_published") != true or not receipt.events is Array or receipt.events.size() not in [1, 2] or context.operation not in ["enter_orbit", "undock_station", "depart_station_landing"] or context.source_area_id != context.target_area_id or not context.target_area_id.begins_with("orbit_approach:"): return false
+	if receipt.get("events_published") != true or not receipt.events is Array or receipt.events.size() not in [1, 2] or context.operation not in ["enter_orbit", "undock_station", "depart_station_landing"] or context.source_area_id != context.target_area_id: return false
 	var cancel := id.begins_with("local-cancel:")
+	var strategic_cancel: bool = cancel and context.operation == "enter_orbit" and String(context.source_area_id).is_empty() and String(context.target_area_id).is_empty()
+	if not strategic_cancel and not context.target_area_id.begins_with("orbit_approach:"): return false
 	if not cancel and not id.begins_with("local-return:"): return false
 	if context.expected_phase != ("approach" if cancel else "surface"): return false
 	var transition_id := ("station-undock:" if context.operation == "undock_station" else ("station-landing-return:" if context.operation == "depart_station_landing" else "")) + id
