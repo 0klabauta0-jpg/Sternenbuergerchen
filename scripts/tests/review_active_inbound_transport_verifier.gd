@@ -39,7 +39,7 @@ func _run() -> void:
 			controller.set("_drop_sequence_timer", 0.125)
 			_assert(not controller.call("validate_transport_checkpoint_candidate", prepared.candidate, fixture.bindings).get("ok", true), "changed candidate is rejected")
 			controller.set("_drop_sequence_timer", 0.0)
-		for kind in ["phase", "index", "hex", "pilot", "foreign", "missing_embarked", "double_presence", "angle", "timer", "circle", "v2_without_inbound", "legacy"]:
+		for kind in ["phase", "index", "hex", "pilot", "foreign", "missing_embarked", "double_presence", "angle", "timer", "invalid_arrival", "v2_without_inbound", "legacy"]:
 			var altered: Dictionary = Dictionary(CODEC.decode_value(before.value).value)
 			var schema: String = before.schema
 			match kind:
@@ -52,7 +52,7 @@ func _run() -> void:
 				"double_presence": altered.fields._deployed_unit_ids["crew"] = true
 				"angle": altered.primary.approach_angle = "INVALID"
 				"timer": altered.primary.timer = 1.0
-				"circle": altered.primary.arrival_mode = "circle"
+				"invalid_arrival": altered.primary.arrival_mode = "hover"
 				"v2_without_inbound":
 					altered.primary.phase = "complete"
 					altered.fields._mission_drop_cards[0].state = "complete"
@@ -60,6 +60,13 @@ func _run() -> void:
 			var forged := {"schema":schema, "value":CODEC.encode_value(altered).value}
 			var rejected: Dictionary = controller.call("prepare_transport_checkpoint_candidate", _wire(forged), fixture.bindings)
 			_assert(not rejected.get("ok", true) and controller.call("export_transport_checkpoint") == before, "invalid %s rejected without live mutation" % kind)
+		var circle: Dictionary = Dictionary(CODEC.decode_value(before.value).value)
+		circle.primary.arrival_mode = "circle"
+		var valid_circle := {"schema":before.schema, "value":CODEC.encode_value(circle).value}
+		_assert(controller.call("prepare_transport_checkpoint_candidate", _wire(valid_circle), fixture.bindings).get("ok", false), "bound inbound circle candidate prepares")
+		circle.primary.embarked_unit_ids.erase("crew")
+		var missing_circle := {"schema":before.schema, "value":CODEC.encode_value(circle).value}
+		_assert(not controller.call("prepare_transport_checkpoint_candidate", _wire(missing_circle), fixture.bindings).get("ok", true), "circle cannot restore without boarded crew")
 	for phase in ["landed", "unloading", "outbound"]:
 		controller.set("_drop_sequence_phase", phase)
 		_assert(not Dictionary(controller.call("export_transport_checkpoint")).has("value"), phase + " remains blocked")

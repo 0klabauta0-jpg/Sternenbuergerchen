@@ -221,7 +221,7 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary, a
 		if root.has_method("is_air_support_craft_airborne") and root.call("is_air_support_craft_airborne", craft): return bad("transport_not_grounded")
 		if not sequence.position.is_finite() or not sequence.lz_position.is_finite() or not is_finite(sequence.timer) or not sequence.get("hex_admission", {}).is_empty(): return bad("transport_sequence_invalid")
 		if sequence.phase == "inbound":
-			if sequence.unit_index != 0 or sequence.get("arrival_mode", "land") != "land" or cards[craft].get("state", "") != "inbound" or sequence.approach_angle not in ["NW", "NE", "SW", "SE"]: return bad("transport_sequence_invalid")
+			if sequence.unit_index != 0 or sequence.get("arrival_mode", "land") not in ["land", "circle"] or cards[craft].get("state", "") != "inbound" or sequence.approach_angle not in ["NW", "NE", "SW", "SE"]: return bad("transport_sequence_invalid")
 			if sequence.timer > 0.0 and sequence.position.distance_to(sequence.lz_position) > 2.0: return bad("transport_sequence_invalid")
 			for id in membership:
 				if membership[id] == craft and (not aboard.has(id) or data.fields._deployed_unit_ids.has(id)): return bad("transport_sequence_presence_invalid")

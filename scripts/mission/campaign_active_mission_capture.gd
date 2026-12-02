@@ -56,7 +56,7 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var deployed: Variant = controller.get("_deployed_unit_ids")
 	if not deployed is Dictionary: return _reject("mission_crew_unsupported")
 	var sequence: Dictionary = controller.call("_capture_active_drop_sequence")
-	var inbound: bool = sequence.get("phase") == "inbound" and sequence.get("craft_id") == craft_id and sequence.get("arrival_mode", "land") == "land"
+	var inbound: bool = sequence.get("phase") == "inbound" and sequence.get("craft_id") == craft_id and sequence.get("arrival_mode", "land") in ["land", "circle"]
 	var aboard_ids: Variant = controller.get("_embarked_unit_ids")
 	if not aboard_ids is Dictionary: return _reject("mission_crew_unsupported")
 	var members: Dictionary = deployed.duplicate()
