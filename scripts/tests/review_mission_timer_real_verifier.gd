@@ -56,6 +56,13 @@ func _check_timer_map(map_path: String) -> void:
 	flow.set("_active_mission_started_at_msec", 1)
 	flow.set("_active_mission_time_limit_seconds", 0.1)
 	check(flow.call("_build_meta_mission_timer_text") == "00:00", "Restzeit endet bei null " + map_path)
+	var driver: Node = mission.get_node_or_null("CombatLoopDriver")
+	check(driver != null, "echter Missionsende-Besitzer vorhanden " + map_path)
+	if driver != null:
+		driver.set("mission_time_limit_seconds", 0.1)
+		driver.set("_mission_started_at_msec", int(driver.call("_game_now_msec")) - 2000)
+		driver.call("_update_combat_resolution")
+		check(bool(driver.get("_combat_finished")) and String(driver.get("_mission_result_condition_override")) == "time_limit", "Zeitablauf beendet echten Einsatz " + map_path)
 	print("TIMER_REAL map=%s initial=%s paused=%s slot_resolutions=%d" % [map_path, initial, frozen, flow.timer_slot_resolutions])
 	flow.queue_free()
 	await _frames(2)
