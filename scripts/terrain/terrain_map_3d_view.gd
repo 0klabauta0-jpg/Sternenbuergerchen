@@ -1430,6 +1430,7 @@ var _prefill_handoff: Dictionary = {}
 ## Pool-Aufgaben verworfener Einrichtungen: von irgendeiner Ansicht spaeter ohne Warten abgeholt (jede Aufgabe des Pools muss einmal
 ## abgewartet werden; ein Abbruch oder neuer Anflug soll den Hauptfaden nicht blockieren).
 static var _orphan_pool_tasks: Array = []
+static var _orphan_group_tasks: Array = []
 var _regional_surface_profiles: Dictionary = {}
 var _regional_loading_label: Label
 var _regional_chunk_build_count: int = 0
@@ -1508,7 +1509,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _orphan_pool_tasks.is_empty():
+	if not _orphan_pool_tasks.is_empty() or not _orphan_group_tasks.is_empty():
 		_collect_orphan_pool_tasks()
 	if _terrain_resource_prefill_only:
 		if _prefill_setup_pending:
@@ -5507,11 +5508,20 @@ func _exit_tree() -> void:
 	# Reviewfix P1: laufende Einrichtungsrechnungen nicht abwarten (Abbruch/neuer Anflug ohne Haenger); Schritte enden ohne Ergebnis.
 	_prefill_generation += 1
 	_prefill_orphan_pool_jobs()
-	# Ladezeit 29.11.: jede Vorrechnung im Pool einmal abwarten (die Ergebnisse brauchen die Ansicht nicht).
+	# Verworfenes Rechenmaterial darf den Abbau nicht blockieren. Der bestehende
+	# Flow-Owner sammelt nur fertiggestellte Jobs je Bild; wait_all bleibt fuer
+	# das endgueltige Szenenende erhalten. Keine Ergebnisse werden uebernommen.
 	_landscape_discard_all_prep()
 	if _kulisse_ring != null:
 		_landscape_prep_stale.append_array(_kulisse_ring.take_tasks())
-	_landscape_collect_stale_prep(true)
+		# Worker closures retain the RefCounted ring. Its block dictionary is
+		# presentation-only and must not retain freed scene-node references.
+		_kulisse_ring.built_blocks.clear()
+	_orphan_pool_tasks.append_array(_landscape_prep_stale)
+	_landscape_prep_stale.clear()
+	_orphan_group_tasks.append_array(_landscape_overview_stale)
+	_landscape_overview_stale.clear()
+	_collect_orphan_pool_tasks()
 	if _landscape_active:
 		FRONTIER_ART_PROFILE_SCRIPT.set_cloud_shadow(0.0, 0.0)
 
@@ -19627,6 +19637,11 @@ static func _collect_orphan_pool_tasks() -> void:
 ## vom Anflug-Owner aufrufbar, auch wenn gerade keine Ansicht laeuft); true: alle abwarten (Szenenende, damit beim Beenden keine
 ## Aufgabe offen im Pool liegt).
 static func drain_orphan_pool_tasks(wait_all: bool) -> void:
+	for index in range(_orphan_group_tasks.size() - 1, -1, -1):
+		var group: Dictionary = _orphan_group_tasks[index]
+		if wait_all or LANDSCAPE_MESH_SCRIPT.overview_ready(group):
+			LANDSCAPE_MESH_SCRIPT.overview_wait(group)
+			_orphan_group_tasks.remove_at(index)
 	for index in range(_orphan_pool_tasks.size() - 1, -1, -1):
 		var task: int = _orphan_pool_tasks[index]
 		if wait_all or WorkerThreadPool.is_task_completed(task):
