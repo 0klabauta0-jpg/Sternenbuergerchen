@@ -148,6 +148,7 @@ func _ensure_projection_index() -> void:
 			_projection_index.append({
 				"event_id": id,
 				"event_type": String(entry.get("event_type", "")),
+				"severity": String(entry.get("severity", "")),
 				"created_msec": int(entry.get("created_msec", 0)),
 				"fireteam_id": String(entry.get("fireteam_id", "")),
 				"unit_id": String(entry.get("unit_id", "")),
