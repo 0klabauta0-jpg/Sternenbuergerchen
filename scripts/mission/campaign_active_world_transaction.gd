@@ -132,7 +132,7 @@ static func _commit_while_locked(candidate: Dictionary, data: Dictionary, start:
 	registry.register_location(location,scene)
 	# Post-publication hooks may emit signals only after all owners agree.
 	var finalized: Dictionary = SCENE.finalize(candidate.scene)
-	if not finalized.get("ok",false) or finalized.get("context_changed",false): return _bad("active_finalize_changed")
+	if not finalized.get("ok",false) or finalized.get("context_changed",false): return {"ok":false,"reason":"active_finalize_changed","publication_may_have_occurred":true}
 	flow.call("_remember_location",scene)
 	adapter.call("bind_mission_air_support",scene)
 	adapter.call("register_location_resources",scene,location)
