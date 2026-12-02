@@ -8,6 +8,27 @@ Eine ausgerüstete Person steht glaubwürdig auf einem logischen Hex. Zwei Figur
 
 In der Pumpstationsstudie war ein altes Laborhex 3,97 m von Spitze zu gegenüberliegender Spitze breit. Die beiden aktuellen Rüstungsmodelle maßen in der Ruhepose rund 1,73–1,75 m Höhe und 0,44–0,59 m Breite. Ein Laborhex mit 1,00 m zwischen den Spitzen und 0,866 m zwischen gegenüberliegenden Seiten ergab das gewünschte Größenbild. Diese Werte dienen als Vergleichsfoto für das Verhältnis. Der Umrechnungsfaktor für eine echte Karte ergibt sich aus deren Zellmaß und der dort tatsächlich importierten Figur.
 
+## Erste Probe am Homepod
+
+Im Projekt die [Homepod-Szene](../../scenes/tests/homepod_massprobe/Homepod.tscn) mit F6 öffnen. Taste 1 zeigt das Gebäude im taktischen Winkel bei Kameragröße 22, Taste 2 den Eingang orthogonal von vorn und Taste 3 die beiden Standfelder vom Spielwinkel aus der Nähe. Der Startparameter `-- --proportional` zeigt den Vergleich mit gleichmäßig skaliertem Gebäude. Beide Varianten verwenden den geschlossenen Schutzraum aus `fortified_outpost.json`, die Einsatz-Proxys der leichten und mittleren Tripo-Rüstung sowie die bestehende Grundriss- und Weglogik auf einem flachen Kartenausschnitt.
+
+Der Abstand der Feldmitten beträgt 1,000 Welteinheiten. Für die Probe entspricht der Spitzenabstand von 1,1547 Welteinheiten einem Meter. Daraus folgt für beide Figuren der Faktor 3,97077 auf den bisherigen Einsatzmaßstab. Die beiden Standfelder (27,26) und (28,26) teilen eine Kante. Gemessen an den verformten Körpervertices der gezeigten Idle-Pose sind die Rüstungen 0,73 und 0,76 Welteinheiten breit, die Stiefel stehen auf der Bodenebene.
+
+| Variante | Faktor auf den Einsatz-Homepod | Höhe bis zum inneren Sturz über Innenboden | Innenbreite des Rahmens | Platz über dem Helm |
+| --- | ---: | ---: | ---: | ---: |
+| Figur und Gebäude gleich vergrößert | 3,97 | ca. 1,38 m | ca. 1,18 m | 39–40 cm fehlen |
+| Ganzen Homepod auf die Türhöhe bemessen | 6,04 | ca. 2,10 m | ca. 1,80 m | 32–33 cm frei |
+
+Die Rahmenmaße sind aus der geschlossenen Modellgeometrie abgeschätzt. Im lokalen Modell liegt die innere Sturzunterkante bei y ≈ 0,184, der Boden bei 0,066 und die lichte Breite bei etwa 0,101. Die gerenderten Idle-Höhen der Figuren wurden von der belasteten Sohle bis zum Helm bestimmt. In der zweiten Variante wächst der gesamte Gebäudegrundriss gegenüber der ersten in Länge und Breite um 52 Prozent. Die visuelle Entscheidung über diesen Grundriss ist offen.
+
+Der [Türprüfer](../../scripts/tests/homepod_massprobe/verify_homepod.gd) prüft in Godot 4.6.2 pro Variante sechs Bedingungen, einschließlich Weg durch das Türfeld (28,24) und gesperrter Wandfelder. Das Türblatt im Einsatzmodell ist statisch geschlossen. Die Wegprüfung gilt für die registrierten Hexzellen. Die Probe ändert die einzelnen Einsatzkarten und den globalen Figurenkatalog erst bei einer späteren Übernahme. Spielstände und Durchschreit-Animation gehören zur späteren Integration.
+
+**Geprüfte Modellquellen, SHA-256**
+
+- Einsatz-Homepod `basis_home_pod_4k_01_geschlossen.glb` · `431f7ebccd48ba662930eb47e98b992dcacbe7777e1cdabd8706db2668460c76`
+- Mittlere Rüstung `soldat_medium_01.glb` · `3e3582b7e4c44a3d08680683df235fd7d1c05de686d1104ecb83b7993d23a8e7`
+- Leichte Rüstung `soldat_light_01.glb` · `9c321fe2b85b11349cdb3cd81b389033183d920ce1e4e86a71762f462db0b132`
+
 ## Umsetzung im Folgeauftrag
 
 1. **Ausgangszustand erfassen.** Im Außenposten, auf einem offenen Einsatzfeld und in der begehbaren Heimatbasis jeweils Zellabstand, Figur in Idle samt Rüstung, Türöffnung und Deckung in derselben Welt messen. Bei einem regulären Hex beträgt der Abstand gegenüberliegender Spitzen das Doppelte des Radius. Der Abstand benachbarter Mittelpunkte entspricht der Breite zwischen flachen Seiten. Den verwendeten Wert und Modellpfad je Szene festhalten.
