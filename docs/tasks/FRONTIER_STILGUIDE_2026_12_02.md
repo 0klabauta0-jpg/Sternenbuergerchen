@@ -30,3 +30,9 @@ Basis des Inventars: Main efac5fc96. 1.930 versionierte Markdown-Dateien, darunt
 | ROADMAP verweist bereits auf TASK_ROADMAP, und GDD_STATUS kennzeichnet das alte DOCX als Inspirationsquelle. | Diese bestehenden Wegweiser beibehalten. Die technische Kenney-Dokumentation zu Sprite-Offsets und Editor-Mapping gilt weiter für die dort bezeichneten Assets. |
 
 Die Zahl der Bilddateien und ihre Prüfsummen stehen im [portablen Bildmanifest](../art/frontier_20261202/bildquellen.json). Kriterien für eine echte Freigabe sind eine gelungene Textur auf der bestehenden Geometrie, Vergleich in Godot bei gleichem Licht und eine Beurteilung im Spielzoom.
+
+## Ergänzung · Pumpstation und Weltmaßstab
+
+Das aktuelle Geländebild im [gemeinsamen Stilguide](../../STILGUIDE.md) verbindet Fables lesbare Plateauabbrüche mit den Deckungsgruppen und dem Bewuchs der eigenen Godot-Studie. Die erste Referenz bestimmt die Hangkontur, die zweite die Detailverteilung. Die Sichtprüfung umfasst den Übergang links oberhalb der Werkstatt, die beidseitige Bachfortsetzung und die Steinansammlungen im taktischen Startblick und der weiteren Übersicht. Guide, Druckblatt, Bildpaar und native Aufnahme liegen beisammen. [Bildherkunft](../art/pumpstation_stil/bildquellen.json)
+
+Die Kalibrierung der Modelle und Gebäude am festen logischen Raster ist als [eigener Folgeauftrag](HEX_MASSSTAB_3D_WELT_2026_12_02.md) dokumentiert. Die Probe im Grafiklabor belegt den erzielbaren Bildeindruck. Die Abnahme auf den tatsächlichen Spielkarten steht noch aus.
