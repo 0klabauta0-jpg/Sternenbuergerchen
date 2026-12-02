@@ -2265,6 +2265,10 @@ func get_release_firefight_real_window_findings_polish_snapshot() -> Dictionary:
 	host._update_ui()
 	var source_snapshot: Dictionary = get_release_firefight_command_matrix_visual_polish_snapshot()
 	var live_feedback: Dictionary = host._refresh_tactical_event_log_panel()
+	# The runtime panel may skip an unchanged projection. This explicit debug
+	# snapshot still needs a complete, isolated payload for its report.
+	if live_feedback.is_empty():
+		live_feedback = host.get_live_tactical_event_log_feedback_snapshot()
 	var event_log_display: Dictionary = Dictionary(live_feedback.get("release_firefight_event_log_display", {}))
 	var panel := host.get_node_or_null(host.TACTICAL_EVENT_LOG_PANEL_PATH) as Control
 	var panel_snapshot: Dictionary = {}

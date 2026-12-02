@@ -45,6 +45,8 @@ func run() -> void:
 	for entry: Dictionary in panel.call("get_rendered_event_entries"):
 		if String(entry.get("event_id", "")) == "r13_panel_1": restored = true
 	check(restored, "externe Panelaktualisierung invalidiert den stillen Guard")
+	var report: Dictionary = controller.call("get_release_firefight_real_window_findings_polish_snapshot")
+	check(not Dictionary(report.get("event_log_display", {})).is_empty(), "expliziter Diagnosebericht behaelt den vollstaendigen Feedbackpfad")
 	log.ingest_events([{"event_id":"r13_panel_2", "event_type":"contact_report", "fireteam_id":"blue", "created_msec":50000, "short_text":"R13 second", "detail_text":"R13 second", "map_label":"CONTACT"}])
 	controller.call("_refresh_tactical_event_log_panel")
 	var found := false
