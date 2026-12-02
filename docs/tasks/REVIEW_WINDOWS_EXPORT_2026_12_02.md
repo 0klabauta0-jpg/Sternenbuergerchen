@@ -42,3 +42,6 @@ Ein bereits freigegebenes Sitz-Control kann bei einem aufgeschobenen Aufruf eine
 
 ## Polisa-Ausmusterung und Read-Model-Lebenszeit
 Die Polisa-Probe meldete zuvor elf Scriptfehler bei bool(null) fuer fehlende Fuehrungsmerkmale. Der Controller behandelt ein fehlendes Merkmal nun als nicht gesetzt. Selbst erzeugte Index-/HUD-Fallbacks sind seine Kinder; vorhandene externe Modelle bleiben in deren Besitz. Vorher und nachher wurden Lebenszeit und reale Polisa-Probe separat getestet; ein neuer Nachlauf auf diesem Stand folgt.
+
+## Dritter früherer Hänger erneut geprüft
+Der früher 900 s lang hängende `cpu_hud_r8_20261108_waypoint_verifier` meldete damals einen Kompilierungsfehler. Auf dem aktuellen Freigabestand mit eigenem Temp-Profil wurde derselbe Prüfer mit einer Höchstlaufzeit von 35 Sekunden wiederholt: Exit 0, `R8_WAYPOINT_DONE` 46/0, keine ERROR-/SCRIPT-ERROR-/WARNING- oder Ressourcenrestzeilen. Rohprotokolle `docs/qa/review_r8_timeout_20261202/`. Damit ist dieser Hänger heute in diesem Lauf nicht reproduziert; die ursprüngliche Ursache wurde nicht rückwirkend bewiesen. Die beiden anderen ehemaligen Hänger wurden separat vollständig mit 572/0 beziehungsweise 566/0 wiederholt. Die Probe lief unter paralleler Testlast und ist keine Leistungsmessung.
