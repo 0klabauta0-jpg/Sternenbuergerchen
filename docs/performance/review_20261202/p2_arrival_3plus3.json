@@ -1,0 +1,41 @@
+{
+  "base_commit": "630d79cbb",
+  "candidate_commits": [
+    "057861d36",
+    "61efb873e"
+  ],
+  "engine": "Godot 4.6.2-stable official 71f334935",
+  "platform": "Windows, Ryzen 7 7800X3D, RTX 4070 Ti SUPER",
+  "renderer": "headless",
+  "scenario": "fresh campaign satellite_recovery, three consecutive approaches per process",
+  "order": "baseline first, candidate second; first sample cold-ish and later samples warm; not randomized",
+  "limits": "Only main-thread probe; no GPU or proven input responsiveness. Load timings have three samples, no robust percentile. Candidate cache hit counters absent.",
+  "series": {
+    "baseline": [
+      "RF_P1B_ANKUNFT wdh=1 ankunftsbild_ms=10638 vorbereitung_max_ms=1179 vor_einhaengen_ms=4298 nach_letztem_ready_ms=4047 knoten=239",
+      "RF_P1B_ANKUNFT_KNOTEN wdh=1 MissionSetup=2076 TacticalController=187 StatusLabel=7 UnitAlpha=2 UnitGolf=2 UnitFoxtrot=1 UnitHotel=1 UnitEcho=1 UnitCharlie=1 EnemyDelta=1 UnitBravo=1 UnitDelta=1",
+      "RF_P1B_ANKUNFT_ANSICHT wdh=1 render_ms=2240 configure_landscape_usec=92 handoff_accepted=1 handoff_digest_usec=331 handoff_field_used=1 handoff_with_field=1 initial_chunks_usec=960 landscape_mesh_usec=833 prep_wait_usec=828 render_chunk_partition_usec=104 render_head_usec=125 render_place_dressing_usec=89 render_prelude_usec=603 render_road_deck_usec=370 render_surface_blend_usec=59 render_tile_index_usec=95 resource_context_usec=12 ring_configure_usec=91 rubble_usec=96",
+      "RF_P1B_ANKUNFT wdh=2 ankunftsbild_ms=6394 vorbereitung_max_ms=161 vor_einhaengen_ms=74 nach_letztem_ready_ms=4024 knoten=239",
+      "RF_P1B_ANKUNFT_KNOTEN wdh=2 MissionSetup=2083 TacticalController=183 StatusLabel=8 UnitAlpha=3 EnemyEcho=1 UnitDelta=1 UnitFoxtrot=1 UnitHotel=1 UnitGolf=1 EnemyDelta=1 UnitBravo=1 UnitEcho=1",
+      "RF_P1B_ANKUNFT_ANSICHT wdh=2 render_ms=2279 configure_landscape_usec=93 handoff_accepted=1 handoff_digest_usec=339 handoff_field_used=1 handoff_with_field=1 initial_chunks_usec=974 landscape_mesh_usec=846 prep_wait_usec=841 render_chunk_partition_usec=96 render_head_usec=133 render_place_dressing_usec=90 render_prelude_usec=624 render_road_deck_usec=374 render_surface_blend_usec=62 render_tile_index_usec=102 resource_context_usec=14 ring_configure_usec=92 rubble_usec=97",
+      "RF_P1B_ANKUNFT wdh=3 ankunftsbild_ms=6484 vorbereitung_max_ms=138 vor_einhaengen_ms=74 nach_letztem_ready_ms=4103 knoten=239",
+      "RF_P1B_ANKUNFT_KNOTEN wdh=3 MissionSetup=2101 TacticalController=179 StatusLabel=7 UnitAlpha=2 UnitGolf=2 EnemyEcho=1 UnitBravo=1 UnitFoxtrot=1 UnitCharlie=1 UnitDelta=1 UnitHotel=1 UnitEcho=1",
+      "RF_P1B_ANKUNFT_ANSICHT wdh=3 render_ms=2255 configure_landscape_usec=87 handoff_accepted=1 handoff_digest_usec=335 handoff_field_used=1 handoff_with_field=1 initial_chunks_usec=966 landscape_mesh_usec=839 prep_wait_usec=835 render_chunk_partition_usec=95 render_head_usec=122 render_place_dressing_usec=93 render_prelude_usec=609 render_road_deck_usec=382 render_surface_blend_usec=59 render_tile_index_usec=101 resource_context_usec=13 ring_configure_usec=86 rubble_usec=97",
+      "RF_P1B_ANKUNFT_ZUSAMMEN ankunftsbild_ms median=6484 max=10638 werte=[10638.122, 6393.825, 6483.86]",
+      "WARNING: ObjectDB instances leaked at exit (run with --verbose for details)."
+    ],
+    "candidate": [
+      "RF_P1B_ANKUNFT wdh=1 ankunftsbild_ms=9968 vorbereitung_max_ms=955 vor_einhaengen_ms=3961 nach_letztem_ready_ms=3850 knoten=239",
+      "RF_P1B_ANKUNFT_KNOTEN wdh=1 MissionSetup=1946 TacticalController=183 StatusLabel=7 UnitAlpha=2 UnitGolf=1 UnitBravo=1 UnitCharlie=1 UnitHotel=1 UnitFoxtrot=1 EnemyEcho=1 EnemyDelta=1 UnitDelta=1",
+      "RF_P1B_ANKUNFT_ANSICHT wdh=1 render_ms=2196 configure_landscape_usec=84 handoff_accepted=1 handoff_digest_usec=316 handoff_field_used=1 handoff_with_field=1 initial_chunks_usec=984 landscape_mesh_usec=856 prep_wait_usec=851 render_chunk_partition_usec=90 render_head_usec=118 render_place_dressing_usec=85 render_prelude_usec=577 render_road_deck_usec=353 render_surface_blend_usec=58 render_tile_index_usec=93 resource_context_usec=13 ring_configure_usec=83 rubble_usec=97",
+      "RF_P1B_ANKUNFT wdh=2 ankunftsbild_ms=6082 vorbereitung_max_ms=138 vor_einhaengen_ms=64 nach_letztem_ready_ms=3873 knoten=239",
+      "RF_P1B_ANKUNFT_KNOTEN wdh=2 MissionSetup=1956 TacticalController=164 StatusLabel=6 UnitAlpha=2 UnitEcho=1 EnemyDelta=1 EnemyEcho=1 UnitDelta=1 UnitGolf=1 UnitBravo=1 UnitHotel=1 UnitCharlie=1",
+      "RF_P1B_ANKUNFT_ANSICHT wdh=2 render_ms=2226 configure_landscape_usec=85 handoff_accepted=1 handoff_digest_usec=316 handoff_field_used=1 handoff_with_field=1 initial_chunks_usec=988 landscape_mesh_usec=858 prep_wait_usec=853 render_chunk_partition_usec=95 render_head_usec=121 render_place_dressing_usec=87 render_prelude_usec=584 render_road_deck_usec=366 render_surface_blend_usec=60 render_tile_index_usec=92 resource_context_usec=15 ring_configure_usec=85 rubble_usec=98",
+      "RF_P1B_ANKUNFT wdh=3 ankunftsbild_ms=6043 vorbereitung_max_ms=161 vor_einhaengen_ms=73 nach_letztem_ready_ms=3881 knoten=239",
+      "RF_P1B_ANKUNFT_KNOTEN wdh=3 MissionSetup=1898 TacticalController=164 StatusLabel=8 UnitAlpha=2 UnitCharlie=1 UnitHotel=1 UnitGolf=1 UnitBravo=1 UnitEcho=1 UnitDelta=1 EnemyEcho=1 UnitFoxtrot=1",
+      "RF_P1B_ANKUNFT_ANSICHT wdh=3 render_ms=2277 configure_landscape_usec=76 handoff_accepted=1 handoff_digest_usec=350 handoff_field_used=1 handoff_with_field=1 initial_chunks_usec=985 landscape_mesh_usec=854 prep_wait_usec=850 render_chunk_partition_usec=92 render_head_usec=148 render_place_dressing_usec=85 render_prelude_usec=646 render_road_deck_usec=362 render_surface_blend_usec=63 render_tile_index_usec=99 resource_context_usec=15 ring_configure_usec=76 rubble_usec=100",
+      "RF_P1B_ANKUNFT_ZUSAMMEN ankunftsbild_ms median=6082 max=9968 werte=[9968.193, 6082.343, 6042.944]",
+      "WARNING: ObjectDB instances leaked at exit (run with --verbose for details)."
+    ]
+  }
+}
