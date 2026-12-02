@@ -2,6 +2,24 @@
 
 **Produktionsrichtung vom 2. Dezember 2026.** Gemalte Frontier auf einfachen, gut lesbaren 3D-Formen. Im Einsatz soll man zuerst den Ort, dann den Auftrag und die eigene Mannschaft erkennen. Fels darf kantig sein. Bei Helm, Tank und Triebwerksgehäuse soll Licht über eine gekrümmte Oberfläche laufen können. Für Codex, Claude, Tripo-Vorlagen und Blender-Arbeit gilt dieselbe Bildauswahl.
 
+## Geländestil für die Pumpstation · Gemalte Frontier
+
+In der Spielansicht erkennt man zuerst die helle Kiesrinne, den Außenposten und die großen Sandsteinplateaus. Beim Heranzoomen kommen die kleineren Bruchsteine, niedrigen Pflanzen und Wartungsstellen hinzu. Fables Aufnahme gibt die Form der Hügelkanten vor. Die eigene Pumpstation gibt die Verteilung der Deckung und das Maß der Details vor. [Beide Bildreferenzen](docs/art/pumpstation_stil/referenzen.jpg) · [Druckbares Stilblatt](docs/art/pumpstation_stil/stilblatt.pdf)
+
+![Pumpstation in Godot aus der taktischen Kamera](docs/art/pumpstation_stil/spielwinkel.jpg)
+
+| Element | Beim Bauen und Bemalen beachten |
+|---|---|
+| Plateau und Hang | Eine zusammenhängende, matte Deckfläche bekommt wenige breite Absätze. Das warme Licht liegt auf der oberen Bruchkante, die rostrote Stirnfläche darunter trägt die dunklere Schicht. Wo die Bank endet, taucht sie in den Boden ein oder bricht in wenige Platten auseinander. Links oberhalb der Basis muss sich der Verlauf durch die ganze Kurve verfolgen lassen. |
+| Bachbett und Zufahrt | Der helle Kies zieht sich beidseits der Station durch die Karte. Seine Breite folgt Uferbögen und Furten. Fahrspuren lösen sich am Übergang in Kies auf. Niedrige Felsplatten, Staub und Geröll vermitteln zwischen Ufer und Hochfläche. |
+| Steine und Deckung | Eine größere gebrochene Platte gibt jeder Gruppe die Richtung. Kleinere Splitter lagern sich am Fuß oder in einer geschützten Mulde ab. Oberseite, warme Abbruchfläche und schmale Schattenfuge teilen die Palette des benachbarten Hangs. Freie Lücken machen den nächsten Durchgang im Spielwinkel erkennbar. |
+| Vegetation | Kleine Gruppen aus gedämpftem Salbeigrün und trockenen Gräsern an Leeseiten, in Spalten und am Rand des Kieses. Dichte, Höhe und Abstand innerhalb einer Gruppe wechseln. Die Halme haben sichtbaren Bodenkontakt. Offene Kies- und Sandflächen halten die Umrisse der Felsen frei. |
+| Außenposten und Material | Knochenweiße Seiten, ruhige petrolfarbene Dachfelder und kleine ockerfarbene Wartungsmarkierungen geben der Station einen eigenen Helligkeits- und Farbschwerpunkt. Gelände und lackiertes Metall reagieren matt auf das gemeinsame Licht. Fenster dürfen gezielt spiegeln. |
+
+**Vom Referenzbild ins Spiel.** Für einen Tripo-Fels einen Ausschnitt mit Oberseite, Stirnfläche und Bruchfuß als Form- und Farbreferenz mitgeben. In Blender die Silhouette aus der Spielkamera ansehen und die untere Gesteinsschicht in den Hang setzen. Bei einer Texturrevision die gleiche Grundfarbe unter neutralem Licht prüfen. In Godot denselben Fokus bei Startzoom, einer und zwei Mausradstufen vergleichen. Hexfeld und aktuelle Figuren einschalten. Auch klein sollen Klippenkante, Ufer, Deckungsgruppe und Weglücke auf Anhieb auseinanderzuhalten sein. Die native Pumpstationsstudie ist die visuelle Referenz für kommende Assets. [Vergleich](docs/art/pumpstation_stil/vergleich.jpg) · [Bildherkunft](docs/art/pumpstation_stil/bildquellen.json)
+
+Für die Übertragung ins Hauptspiel gilt **eine Person pro Spielhex** als Ziel. Die 3D-Welt wird am bestehenden logischen Raster kalibriert. Die Referenzaufnahmen zeigen den visuellen Laborversuch. [Zusatzaufgabe für den Arbeitsplan](docs/tasks/HEX_MASSSTAB_3D_WELT_2026_12_02.md)
+
 ## Welche Vorlage wofür gilt
 
 | Bereich | Björns Urteil | Anwendung |
