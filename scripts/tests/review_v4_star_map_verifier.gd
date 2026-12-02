@@ -1,0 +1,58 @@
+extends SceneTree
+const CANVAS=preload("res://scripts/ui/star_map_canvas.gd")
+const TRAVEL=preload("res://scripts/core/singleplayer_space_travel_state.gd")
+var passed:=0
+var failed:=0
+var previews:Array=[]
+var body_selections:Array=[]
+func check(ok:bool,label:String)->void:
+ if ok:passed+=1
+ else:failed+=1
+ print("PASS " if ok else "FAIL ",label)
+func _init()->void:call_deferred("run")
+func run()->void:
+ root.size=Vector2i(1280,720);root.content_scale_size=Vector2i(1280,720)
+ var owner=TRAVEL.new();check(owner.configure("ship",4).get("ok",false),"real V4 owner configures")
+ check(owner.apply_command({"contract_category":"singleplayer_space_travel","operation":"launch_to_orbit","payload":{"craft_id":"ship"},"request_id":"launch"},{"runtime_authorized":true}).get("ok",false),"real V4 ship launches")
+ var canvas=CANVAS.new();root.add_child(canvas);canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ canvas.orbit_previewed.connect(func(id,marker):previews.append([id,marker]))
+ canvas.body_selected.connect(func(id):body_selections.append(id))
+ canvas.set_travel_snapshot(owner.get_snapshot())
+ for n in 4:await process_frame
+ check(canvas.get_orbit_definitions().size()==9,"canvas accepts all nine V4 orbits")
+ var bodies:Dictionary=owner.get_snapshot().bodies
+ for id in ["blankenstein","dyros","vada","tarin"]:
+  check(String(bodies[id].get("surface_location_id",""))=="",id+" has no invented playable surface")
+ check(Dictionary(canvas.get("_locations")).is_empty(),"V4 snapshot invents no map locations")
+
+ for id in ["moon_orbit","dyros_orbit","vada_orbit","tarin_orbit","blankenstein_orbit"]:
+  var poly:PackedVector2Array=canvas.orbit_hex_polygon(id)
+  if poly.size()!=6:check(false,id+" hex exists");continue
+  var center:Vector2=(poly[0]+poly[3])*0.5
+  check(canvas.orbit_hex_at(center).get("orbit_id","")==id,id+" is selectable")
+  var viewport:=Rect2(Vector2.ZERO,canvas.size)
+  var visible:=true
+  for corner in poly:
+   if not viewport.has_point(corner):visible=false
+  check(visible,id+" initial overview hex fits viewport")
+  var event:=InputEventMouseButton.new();event.button_index=MOUSE_BUTTON_LEFT;event.pressed=true;event.position=center+(poly[0]-center)*0.7;event.global_position=event.position
+  var before:=previews.size();var before_body:=body_selections.size();canvas.call("_gui_input",event)
+  if id=="moon_orbit":check(body_selections.size()==before_body+1 and body_selections.back()=="moon" and previews.size()==before,"current home orbit selects body without redundant jump")
+  else:check(previews.size()==before+1 and previews.back()==[id,"orbit_1"],id+" click previews exact orbit")
+ canvas.zoom_at(canvas.size*0.5,2.0);await process_frame
+ for id in ["moon_orbit","dyros_orbit","vada_orbit","tarin_orbit"]:
+  var poly:PackedVector2Array=canvas.orbit_hex_polygon(id)
+  if poly.size()!=6:check(false,id+" zoom hex exists");continue
+  check(canvas.orbit_hex_at((poly[0]+poly[3])*0.5).get("orbit_id","")==id,id+" remains selectable when zoomed")
+ var old=TRAVEL.new();old.configure("ship")
+ var old_canvas=CANVAS.new();root.add_child(old_canvas);old_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ old_canvas.set_travel_snapshot(old.get_snapshot());await process_frame
+ check(old_canvas.get_orbit_definitions().size()==5,"legacy V2 keeps five orbit markers")
+ old_canvas.zoom_at(old_canvas.size*0.5,2.0);await process_frame
+ var camera_before:Dictionary=old_canvas.get_camera_snapshot();var changed:Dictionary=old.get_snapshot();changed["revision"]=17
+ old_canvas.set_travel_snapshot(changed);await process_frame
+ var camera_after:Dictionary=old_canvas.get_camera_snapshot()
+ check(camera_before.zoom==camera_after.zoom and camera_before.pan==camera_after.pan,"V2 ordinary snapshot preserves camera")
+ old_canvas.queue_free();await process_frame
+ canvas.queue_free();await process_frame
+ print("V4_STAR_MAP %d/%d"%[passed,failed]);quit(1 if failed else 0)

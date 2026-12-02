@@ -1,0 +1,13 @@
+extends SceneTree
+const CANVAS=preload("res://scripts/ui/star_map_canvas.gd")
+const TRAVEL=preload("res://scripts/core/singleplayer_space_travel_state.gd")
+func _init()->void:call_deferred("run")
+func run()->void:
+ root.size=Vector2i(1280,720);root.content_scale_size=Vector2i(1280,720)
+ var owner=TRAVEL.new();owner.configure("ship",4)
+ var canvas=CANVAS.new();root.add_child(canvas);canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ canvas.set_travel_snapshot(owner.get_snapshot())
+ for n in 30:await process_frame
+ var image:Image=root.get_texture().get_image();var path:=OS.get_environment("TEMP").path_join("sb_v4_product_canvas.png")
+ var err:=image.save_png(path);print("V4_CANVAS_IMAGE ",path," ",err)
+ canvas.queue_free();await process_frame;quit(0 if err==OK else 1)

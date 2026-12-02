@@ -149,6 +149,8 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 	_sync_ship_display()
 	var previous_version := _catalog_version
 	_catalog_version = int(travel.get("system_version",travel.get("version",_catalog_version)))
+	# A different catalog can have bodies beyond the previously framed bounds.
+	if _catalog_version != previous_version: _initial_camera_framed = false
 	var bodies: Dictionary = travel.get("bodies", _bodies)
 	if bodies != _bodies and bodies.has("sun"):
 		_set_bodies(bodies)
@@ -162,7 +164,7 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 	_layout_buttons()
 
 
-const ENLARGED_BODY_SCALES := {"planet":1.35, "glut_1a":1.8, "glut_1b":1.8, "moon":1.8}
+const ENLARGED_BODY_SCALES := {"planet":1.35, "glut_1a":1.8, "glut_1b":1.8, "moon":1.8, "blankenstein":1.35, "dyros":1.8, "vada":1.8, "tarin":1.8}
 const ENLARGED_ORBIT_HEX_MIN_PX := 30.0
 
 

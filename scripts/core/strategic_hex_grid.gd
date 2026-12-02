@@ -6,13 +6,15 @@ const SIZE := Vector2i(256, 256)
 const EXTENT := Vector2(256.0, 221.70250336881628)
 const ORBITS := {"moon_orbit": "moon", "planet_orbit": "planet",
 	"glut_1a_orbit": "glut_1a", "glut_1b_orbit": "glut_1b", "polisa_orbit": "glut_2"}
+const V4_EXTRA_ORBITS := {"blankenstein_orbit":"blankenstein", "dyros_orbit":"dyros", "vada_orbit":"vada", "tarin_orbit":"tarin"}
 const ORBIT_MARKER_IDS := ["orbit_1", "orbit_2", "orbit_3"]
 
 ## Pure version facts. Existing V2 constants remain unchanged.
 static func orbits_for_version(version: int) -> Dictionary:
-	if version not in [2,3]: return {}
+	if version not in [2,3,4]: return {}
 	var result: Dictionary = ORBITS.duplicate(true)
 	if version == 3: result["sun_orbit"] = "sun"
+	if version == 4: result.merge(V4_EXTRA_ORBITS)
 	return result
 
 static func from_offset(offset: Vector2i) -> Vector2i:
