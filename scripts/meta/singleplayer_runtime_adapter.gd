@@ -173,7 +173,14 @@ func configure(flow: Node, screen: Control) -> void:
 	_supply = SUPPLY.new()
 	_cargo_transfer.configure(Callable(self,"_validate_cargo_transfer"),Callable(self,"_cargo_inventory"),Callable(self,"_transfer_cargo_item"))
 	_travel = TRAVEL.new()
-	_travel.configure()
+	var system_version := 2
+	if bool(_flow.call("is_campaign_start")):
+		var start: Variant = _flow.get("_campaign_start")
+		if start != null and start.has_method("get_system_version"): system_version = int(start.get_system_version())
+	var travel_setup: Dictionary = _travel.configure(system_version)
+	if not travel_setup.get("ok",false):
+		push_error("Singleplayer travel system could not be configured")
+		return
 	_space_encounter = load("res://scripts/core/campaign_space_encounter.gd").new()
 	_campaign_mode = bool(_flow.call("is_campaign_start"))
 	_skirmish_mode = not _campaign_mode and _flow.has_meta("skirmish_preset_id")

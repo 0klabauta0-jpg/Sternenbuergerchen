@@ -5258,6 +5258,11 @@ func _merge_campaign_recovery_state(unit: Dictionary, severity: String, rules: D
 ## Ein bereits ausstehender Eintrag zu demselben Stand (derselbe verlorene Einsatz noch einmal) bleibt unveraendert.
 ## Leeres Dictionary: kein Malus (nicht Kampagne, kein Totalverlust, ungueltige Regeln, Basisstand nicht lesbar/schreibbar).
 func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
+	# Experimental V4 must never read or write the legacy introduction scope.
+	# V4 loss persistence is not implemented and the mode is not user-accessible.
+	if _campaign_start != null and _campaign_start.has_method("is_experimental_v4_solo") and _campaign_start.is_experimental_v4_solo():
+		push_warning("Blankenstein: Verlustspeicherung noch nicht verfügbar")
+		return {}
 	if not is_campaign_start() or _campaign_start == null or not bool(mission_result.get("casualty_total_loss", false)):
 		return {}
 	var rules: Dictionary = _get_campaign_casualty_rules()
@@ -5309,6 +5314,8 @@ func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
 ## Veraltete oder unlesbare Zusatzdatei: push_warning, ohne Wirkung geloescht. Neue Kampagne: Zusatzdatei geloescht.
 ## Gibt zurueck, ob ein Malus angewendet wurde.
 func _apply_pending_total_loss_penalty() -> bool:
+	# Never inspect, clear or apply an unrelated V2 pending-loss record.
+	if _campaign_start != null and _campaign_start.has_method("is_experimental_v4_solo") and _campaign_start.is_experimental_v4_solo(): return false
 	if not is_campaign_start() or _campaign_start == null or not is_instance_valid(_singleplayer_runtime):
 		return false
 	if bool(_campaign_start.get("active_restore_in_progress")):

@@ -18,6 +18,19 @@ static func _companion_guard()->Dictionary:
   if FileAccess.file_exists(path):return {"ok":false,"reason":"v4_companion_unsupported"}
  return {"ok":true}
 
+static func prepare_new()->Dictionary:
+ var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
+ var lease:Dictionary=LOCK.acquire_guarded(paths)
+ if not lease.get("ok",false):return lease
+ var result:Dictionary=_companion_guard()
+ if result.get("ok",false):
+  var version:=ATOMIC.file_version(HOME_PATH)
+  if version!="missing":result={"ok":false,"reason":"v4_slot_not_empty"}
+  else:result={"ok":true,"written_version":"missing"}
+ if result.get("retain_lock",false):return result
+ if not LOCK.release_guarded(lease.handle):return {"ok":false,"reason":"checkpoint_lock_release_failed"}
+ return result
+
 static func save_from_live(flow:Node,runtime:Node,expected_version:String)->Dictionary:
  if not is_instance_valid(flow) or not is_instance_valid(runtime):return {"ok":false,"reason":"home_owner_mismatch"}
  var start:Variant=flow.get("_campaign_start")
@@ -67,6 +80,7 @@ static func _load_held(handle:Variant)->Dictionary:
  if not observed.begins_with("sha256:"):return {"ok":false,"reason":"checkpoint_missing"}
  var result:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
  if not result.get("ok",false):return result
+ if not result.get("candidate") is Dictionary or result.candidate.get("version")!=4:return {"ok":false,"reason":"v4_home_required"}
  if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=observed:return {"ok":false,"reason":"checkpoint_changed"}
  guard=_companion_guard()
  if not guard.get("ok",false):return guard

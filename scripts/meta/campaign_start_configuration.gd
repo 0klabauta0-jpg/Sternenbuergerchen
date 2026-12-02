@@ -27,17 +27,30 @@ var _retire_active_on_home_save := false
 var _home_checkpoint_version: String = ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH)
 var _active_checkpoint_version: String = ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH)
 var _pending_total_loss_version: String = ATOMIC_WRITER.file_version(STORE.PENDING_TOTAL_LOSS_PATH)
+var _system_version: int = 2
+var _v4_home_version: String = "missing"
+
+func get_system_version() -> int:
+	return _system_version
+
+func is_experimental_v4_solo() -> bool:
+	return _system_version == 4
 
 func configure(flow: Node, request: Dictionary) -> void:
 	entry = request.duplicate(true)
 	var action := String(request.get("action", "new"))
-	var lease: Dictionary = CHECKPOINT_LOCK.acquire([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH, STORE.PENDING_TOTAL_LOSS_PATH])
-	if not lease.get("ok", false):
-		error_message = "Kampagnenstand wird gerade verwendet oder ist gesperrt. Zurück zum Menü."
-		return
-	var prepared := _prepare_checkpoint_entry_locked(flow, action)
-	if not prepared.get("retain_lock", false) and not CHECKPOINT_LOCK.release(lease):
-		prepared = {"ok":false,"message":"Kampagnen-Sperre konnte nicht freigegeben werden. Zurück zum Menü."}
+	var prepared: Dictionary
+	if request.get("system_version") == 4:
+		_system_version = 4
+		prepared = _prepare_experimental_v4_entry(action)
+	else:
+		var lease: Dictionary = CHECKPOINT_LOCK.acquire([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH, STORE.PENDING_TOTAL_LOSS_PATH])
+		if not lease.get("ok", false):
+			error_message = "Kampagnenstand wird gerade verwendet oder ist gesperrt. Zurück zum Menü."
+			return
+		prepared = _prepare_checkpoint_entry_locked(flow, action)
+		if not prepared.get("retain_lock", false) and not CHECKPOINT_LOCK.release(lease):
+			prepared = {"ok":false,"message":"Kampagnen-Sperre konnte nicht freigegeben werden. Zurück zum Menü."}
 	if not prepared.get("ok", false):
 		error_message = String(prepared.get("message", "Kampagnenstand konnte nicht geladen werden. Zurück zum Menü."))
 		return
@@ -47,7 +60,7 @@ func configure(flow: Node, request: Dictionary) -> void:
 	flow.set("_available_team_units", roster.duplicate(true))
 	flow.set_meta("player_roster_source", "campaign_checkpoint" if not checkpoint.is_empty() else "campaign_new")
 	flow.set_meta("player_roster_profile_id", "campaign_introduction")
-	flow.set_meta("player_roster_store_path", STORE.DEFAULT_PATH)
+	flow.set_meta("player_roster_store_path", load("res://scripts/meta/campaign_v4_solo_slot.gd").HOME_PATH if _system_version == 4 else STORE.DEFAULT_PATH)
 	var craft_state: Dictionary = Dictionary(checkpoint.get("craft", {}))
 	var definition: Dictionary = Dictionary(craft_state.get("definition", flow.call("_build_homebase_aircraft_definition", "dropship", 1))).duplicate(true)
 	if checkpoint.is_empty():
@@ -101,6 +114,16 @@ func configure(flow: Node, request: Dictionary) -> void:
 		for person: Dictionary in roster:
 			loadouts[String(person.unit_id)] = {"armor":"suit","weapon_1":"none","weapon_2":"none"}
 	flow.get_node("HomebaseScreen").call("restore_personnel_loadouts", loadouts)
+
+func _prepare_experimental_v4_entry(action: String) -> Dictionary:
+	var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd")
+	var prepared: Dictionary = slot.prepare_new() if action == "new" else slot.load_candidate() if action == "continue" else {"ok":false,"reason":"invalid_start"}
+	if not prepared.get("ok",false): return {"ok":false,"message":"Blankenstein-Spielstand ist nicht sicher verfügbar. Zurück zum Menü."}
+	_v4_home_version = String(prepared.get("written_version", "unreadable"))
+	if action == "continue": checkpoint = prepared.candidate.payload.duplicate(true)
+	var run: Dictionary = resolve_checkpoint_run_id(checkpoint, action == "new")
+	if not run.get("ok",false): return {"ok":false,"message":"Kampagnenkennung ist ungültig. Zurück zum Menü."}
+	return {"ok":true,"run_id":run.id}
 
 # Existing campaigns without a run ID receive a deterministic migration ID;
 # new campaigns use fresh entropy so an earlier active save cannot reappear.
@@ -275,6 +298,12 @@ func _assemble_home_checkpoint(flow: Node, runtime: Node, payload: Dictionary) -
 	return {"ok":true,"payload":payload}
 
 func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dictionary:
+	if _system_version == 4:
+		if flow.get("_total_loss_penalty_unsaved") == true: return {"ok":false,"reason":"v4_loss_unsupported"}
+		var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd")
+		var result: Dictionary = slot.save_from_live(flow, runtime, _v4_home_version)
+		if result.get("ok",false): _v4_home_version = slot.file_version()
+		return result
 	var guard := get_home_checkpoint_guard(flow, runtime)
 	if not guard.get("ok", false): return guard
 	# Safety gates always run first; explicit saves bypass the interval only.
@@ -433,6 +462,7 @@ func _remember_hex_save_failure(scope: String, result: Dictionary) -> Dictionary
 
 
 func save_active_checkpoint(flow: Node, runtime: Node, _force: bool = false) -> Dictionary:
+	if _system_version == 4: return {"ok":false,"reason":"v4_active_unsupported"}
 	var lease: Dictionary = CHECKPOINT_LOCK.acquire_guarded([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH])
 	if not lease.get("ok",false): return lease
 	# RF-M2: Der Heimstand ist waehrend dieses einen synchronen Speichervorgangs unveraendert; Capture und beide Pruefungen
