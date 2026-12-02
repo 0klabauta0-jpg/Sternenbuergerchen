@@ -36,3 +36,6 @@ Der Paketstartcheck erfasst auch die native Speicherkomponente. Ein Export und d
 
 ## Kampagnencheckpoint-Integration
 Die Kampagnen- und Active-Checkpointbesitzer verwenden den atomaren Dateiaustausch und Versionspruefung; die spezifischen Sperr-, Fehler- und Restarttests sind auf diesem Integrationsstand nachzuholen. Der naechste Paketexport muss die Speicher-DLL erneut enthalten.
+
+## Verzoegerte Sitzanimation
+Ein bereits freigegebenes Sitz-Control kann bei einem aufgeschobenen Aufruf einen Argument-Konvertierungsfehler ausloesen. Der Einstieg nimmt den Wert nun ungezwungen entgegen und prueft Lebenszeit und Control-Typ vor Zugriff; der fokussierte Rotfall wurde nach der Korrektur fehlerfrei geprueft.

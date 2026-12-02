@@ -584,8 +584,8 @@ func _sync_marks() -> void:
 			_place_mark(mark, seat)
 
 ## Einrasten eines neu besetzten Platzes: erst eine Kleinigkeit angehoben, dann federnd zurueck (UiMotion.settle; reduziert: sofort).
-func _snap_in(seat: Control) -> void:
-	if not is_inside_tree():
+func _snap_in(seat: Variant) -> void:
+	if not is_inside_tree() or not is_instance_valid(seat) or not seat is Control:
 		return
 	await get_tree().process_frame
 	if not is_instance_valid(seat) or not seat.is_inside_tree():
