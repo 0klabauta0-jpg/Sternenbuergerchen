@@ -4,7 +4,9 @@
 
 ## Geländestil für die Pumpstation · Gemalte Frontier
 
-In der Spielansicht erkennt man zuerst die helle Kiesrinne, den Außenposten und die großen Sandsteinplateaus. Beim Heranzoomen kommen die kleineren Bruchsteine, niedrigen Pflanzen und Wartungsstellen hinzu. Fables Aufnahme gibt die Form der Hügelkanten vor. Die eigene Pumpstation gibt die Verteilung der Deckung und das Maß der Details vor. [Beide Bildreferenzen](docs/art/pumpstation_stil/referenzen.jpg) · [Druckbares Stilblatt](docs/art/pumpstation_stil/stilblatt.pdf)
+In der Spielansicht erkennt man zuerst die helle Kiesrinne, den Außenposten und die großen Sandsteinplateaus. Beim Heranzoomen kommen die kleineren Bruchsteine, niedrigen Pflanzen und Wartungsstellen hinzu. Fables Aufnahme gibt die Form der Hügelkanten vor. Die eigene Pumpstation gibt die Verteilung der Deckung und das Maß der Details vor. [Beide Bildreferenzen](docs/art/pumpstation_stil/referenzen.jpg) · [HTML-Stilblatt mit Bildvergleich und Arbeitsvorlagen](docs/art/pumpstation_stil/stilblatt.html)
+
+**Kantenlicht nach Sichtbarkeit.** Im Damm-Bild trägt die dunkle Stirnfläche vorn die lesbare Höhe. An der abgewandten Oberkante trifft fast gleich heller Sand auf Fels. Dort setzt ein schmaler, warmer und stellenweise unterbrochener Abrieb die Kontur ab. Zur ebenen Fläche läuft er aus. In Blender die Kappenlippe und ihre Ausrichtung als Grundlage verwenden, in Godot am tatsächlichen Stufenbruch maskieren. In der Spielkamera eine vordere und eine hintere Kante bei gleichem Licht vergleichen. [Detail aus der Damm-Referenz](docs/art/pumpstation_stil/kantenreferenz.jpg)
 
 ![Pumpstation in Godot aus der taktischen Kamera](docs/art/pumpstation_stil/spielwinkel.jpg)
 
@@ -17,6 +19,8 @@ In der Spielansicht erkennt man zuerst die helle Kiesrinne, den Außenposten und
 | Außenposten und Material | Knochenweiße Seiten, ruhige petrolfarbene Dachfelder und kleine ockerfarbene Wartungsmarkierungen geben der Station einen eigenen Helligkeits- und Farbschwerpunkt. Gelände und lackiertes Metall reagieren matt auf das gemeinsame Licht. Fenster dürfen gezielt spiegeln. |
 
 **Vom Referenzbild ins Spiel.** Für einen Tripo-Fels einen Ausschnitt mit Oberseite, Stirnfläche und Bruchfuß als Form- und Farbreferenz mitgeben. In Blender die Silhouette aus der Spielkamera ansehen und die untere Gesteinsschicht in den Hang setzen. Bei einer Texturrevision die gleiche Grundfarbe unter neutralem Licht prüfen. In Godot denselben Fokus bei Startzoom, einer und zwei Mausradstufen vergleichen. Hexfeld und aktuelle Figuren einschalten. Auch klein sollen Klippenkante, Ufer, Deckungsgruppe und Weglücke auf Anhieb auseinanderzuhalten sein. Die native Pumpstationsstudie ist die visuelle Referenz für kommende Assets. [Vergleich](docs/art/pumpstation_stil/vergleich.jpg) · [Bildherkunft](docs/art/pumpstation_stil/bildquellen.json)
+
+**Dieselbe Aufnahme wiederholen.** Im lokalen Godot-Projekt `Frontier-Labor-20261202/Pumpstation` die Szene `res://Stilbild/Station.tscn` öffnen. Taste **1** ruft den Startblick auf, **3** dieselbe Ansicht zwei Mausradstufen weiter. **G** schaltet das Hexfeld. Für den direkten Vergleich ist der Fokus bei (−0,2 / 0,3 / 2,8), die Projektion orthografisch, der Azimut 45° und die effektive Elevation rund 35°. Der Aufnahmehelfer `res://Stilbild/Fotos.gd` hält die drei Figuren in derselben Pose und schreibt die PNGs in `res://bilder/`. Die [Startansicht](docs/art/pumpstation_stil/startblick.jpg) ergänzt das Übersichtsbild oben.
 
 Für die Übertragung ins Hauptspiel gilt **eine Person pro Spielhex** als Ziel. Die 3D-Welt wird am bestehenden logischen Raster kalibriert. Die Referenzaufnahmen zeigen den visuellen Laborversuch. [Zusatzaufgabe für den Arbeitsplan](docs/tasks/HEX_MASSSTAB_3D_WELT_2026_12_02.md)
 
