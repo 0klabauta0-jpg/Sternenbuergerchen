@@ -20657,6 +20657,11 @@ func get_tactical_event_log_snapshot(options: Dictionary = {}) -> Array:
 	return Array(_tactical_event_log.call("get_snapshot", options))
 
 
+func get_tactical_event_log_revision() -> int:
+	_ensure_tactical_event_log()
+	return int(_tactical_event_log.call("get_revision")) if _tactical_event_log != null else -1
+
+
 func get_live_tactical_event_log_feedback_snapshot() -> Dictionary:
 	var combat_hud_density: Dictionary = _build_mission_combat_hud_density_snapshot()
 	var raw_entries: Array = get_tactical_event_log_snapshot()

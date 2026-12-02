@@ -1834,6 +1834,7 @@
 "get_tactical_breakout_snapshot",
 "get_tactical_communication_event_snapshot",
 "get_tactical_event_log_contract_snapshot",
+"get_tactical_event_log_revision",
 "get_tactical_event_log_snapshot",
 "get_tactical_stance_sync_state",
 "get_tactical_stances_snapshot",

@@ -59,6 +59,7 @@ var _refresh_left: float = 0.0
 var _inset: Vector2i = Vector2i(-1, -1)
 var _seen_events: Dictionary = {}
 var _events_primed: bool = false
+var _last_toast_event_revision: int = -1
 var _toast_until: Dictionary = {}
 var _path_points: PackedVector2Array = PackedVector2Array()
 var _target_point: Vector2 = Vector2.INF
@@ -770,6 +771,10 @@ func _refresh_toasts() -> void:
 			_close_toast(toast as Control)
 	if not _controller.has_method("get_tactical_event_log_snapshot"):
 		return
+	if _controller.has_method("get_tactical_event_log_revision"):
+		var revision: int = int(_controller.call("get_tactical_event_log_revision"))
+		if revision == _last_toast_event_revision: return
+		_last_toast_event_revision = revision
 	var entries: Array = Array(_controller.call("get_tactical_event_log_snapshot", {"limit": 8, "newest_first": true}))
 	var fresh: Array = []
 	for entry_variant in entries:

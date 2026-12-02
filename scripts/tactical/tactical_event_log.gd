@@ -9,14 +9,18 @@ var max_entries: int = DEFAULT_MAX_ENTRIES
 
 var _entries: Array = []
 var _dedupe_keys: Dictionary = {}
+var _revision: int = 0
 
 
 func configure(options: Dictionary = {}) -> void:
+	var previous_count := _entries.size()
 	max_entries = maxi(int(options.get("max_entries", max_entries)), 1)
 	_trim_to_max_entries()
+	if _entries.size() != previous_count: _revision += 1
 
 
 func reset() -> void:
+	if not _entries.is_empty(): _revision += 1
 	_entries.clear()
 	_dedupe_keys.clear()
 
@@ -41,6 +45,7 @@ func ingest_tactical_communication_events(events: Array, options: Dictionary = {
 		added_entries.append(entry.duplicate(true))
 	_sort_entries()
 	_trim_to_max_entries()
+	if not added_entries.is_empty(): _revision += 1
 	return added_entries
 
 
@@ -48,21 +53,34 @@ func get_snapshot(options: Dictionary = {}) -> Array:
 	var result: Array = []
 	var newest_first: bool = bool(options.get("newest_first", true))
 	var limit: int = maxi(int(options.get("limit", _entries.size())), 0)
-	var source: Array = _entries.duplicate(true)
-	source.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_time: int = int(a.get("created_msec", 0))
-		var b_time: int = int(b.get("created_msec", 0))
-		if a_time == b_time:
-			return String(a.get("event_id", "")) < String(b.get("event_id", ""))
-		return a_time > b_time if newest_first else a_time < b_time
-	)
-	for entry_variant in source:
-		if typeof(entry_variant) != TYPE_DICTIONARY:
-			continue
-		result.append(Dictionary(entry_variant).duplicate(true))
-		if limit > 0 and result.size() >= limit:
-			break
+	if not newest_first:
+		for entry: Dictionary in _entries:
+			result.append(entry.duplicate(true))
+			if limit > 0 and result.size() >= limit: break
+		return result
+	# Die Quelle ist aufsteigend sortiert. Zeitgruppen rueckwaerts besuchen,
+	# innerhalb gleicher Zeit aber die etablierte aufsteigende ID-Reihenfolge erhalten.
+	var last: int = _entries.size() - 1
+	while last >= 0:
+		var first := last
+		var timestamp: int = int(Dictionary(_entries[last]).get("created_msec", 0))
+		while first > 0 and int(Dictionary(_entries[first - 1]).get("created_msec", 0)) == timestamp:
+			first -= 1
+		for index in range(first, last + 1):
+			result.append(Dictionary(_entries[index]).duplicate(true))
+			if limit > 0 and result.size() >= limit: return result
+		last = first - 1
 	return result
+
+
+func get_revision() -> int:
+	return _revision
+
+
+func get_snapshot_if_changed(previous_revision: int, options: Dictionary = {}) -> Dictionary:
+	if previous_revision == _revision:
+		return {"revision": _revision, "changed": false, "entries": []}
+	return {"revision": _revision, "changed": true, "entries": get_snapshot(options)}
 
 
 func get_entry_count() -> int:
