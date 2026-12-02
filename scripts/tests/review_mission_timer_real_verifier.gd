@@ -51,6 +51,11 @@ func _check_timer_map(map_path: String) -> void:
 	check(flow.timer_slot_resolutions == 0, "120 pausierte Frames ohne Uhr-Slotaufloesung " + map_path)
 	pause.call("request_set_paused", false, "timer-test")
 	check(not paused, "Fortsetzen " + map_path)
+	await create_timer(1.2).timeout
+	check(flow.call("_build_meta_mission_timer_text") != frozen, "Uhr laeuft nach Fortsetzen " + map_path)
+	flow.set("_active_mission_started_at_msec", 1)
+	flow.set("_active_mission_time_limit_seconds", 0.1)
+	check(flow.call("_build_meta_mission_timer_text") == "00:00", "Restzeit endet bei null " + map_path)
 	print("TIMER_REAL map=%s initial=%s paused=%s slot_resolutions=%d" % [map_path, initial, frozen, flow.timer_slot_resolutions])
 	flow.queue_free()
 	await _frames(2)
