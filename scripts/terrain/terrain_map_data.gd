@@ -204,7 +204,9 @@ static func create_empty(
 	return terrain_map_data
 
 
-func save_to_file(path: String) -> Error:
+var last_saved_version: String = ""
+
+func save_to_file(path: String, expected_version: String = "") -> Error:
 	if has_load_issue():
 		return ERR_INVALID_DATA
 	if path.is_empty():
@@ -268,7 +270,11 @@ func save_to_file(path: String) -> Error:
 			serialized_tile["object_scale"] = object_scale
 		json_root["tiles"].append(serialized_tile)
 
-	return ATOMIC_FILE_WRITER.write_text(path, JSON.stringify(json_root, "\t", true, true) + "\n")
+	var content: String = JSON.stringify(json_root, "\t", true, true) + "\n"
+	var result: Error = ATOMIC_FILE_WRITER.write_text(path, content, expected_version)
+	if result == OK:
+		last_saved_version = ATOMIC_FILE_WRITER.bytes_version(content.to_utf8_buffer())
+	return result
 
 
 func get_tiles() -> Array:

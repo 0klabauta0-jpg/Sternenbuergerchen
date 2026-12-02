@@ -70,6 +70,7 @@ var notes: PackedStringArray = PackedStringArray()
 
 var _load_issues: PackedStringArray = PackedStringArray()
 var _source_path: String = ""
+var last_saved_version: String = ""
 
 
 func _init(data: Dictionary = {}) -> void:
@@ -114,12 +115,15 @@ static func load_from_file(path: String):
 	return scenario
 
 
-func save_to_file(path: String) -> Error:
+func save_to_file(path: String, expected_version: String = "") -> Error:
 	if path.is_empty():
 		return ERR_INVALID_PARAMETER
 
 	var json_text: String = JSON.stringify(to_dict(), "\t") + "\n"
-	return ATOMIC_FILE_WRITER.write_text(path, json_text)
+	var result: Error = ATOMIC_FILE_WRITER.write_text(path, json_text, expected_version)
+	if result == OK:
+		last_saved_version = ATOMIC_FILE_WRITER.bytes_version(json_text.to_utf8_buffer())
+	return result
 
 
 static func _contains_nul_codepoint(text: String) -> bool:

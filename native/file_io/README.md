@@ -16,7 +16,8 @@ there first. Godot 4.6.2 selects the checked-in x64 template-release DLL for
 both debug and release. A missing class fails writes with `ERR_UNAVAILABLE`;
 there is no shell or unsafe Windows fallback. Unix targets use Godot's
 same-directory `rename(2)` implementation and require separate platform tests.
-Candidate DLL SHA-256: `1904f0190033dcf12d806e6941d93230cbefa219223bf106e49e0a3085793b22`.
+DOS and UNC paths are converted to extended-length syntax before the Win32 calls.
+Candidate DLL SHA-256: `2eff8c87a50dcf5563264fe5cf18dd7ee945b5e7c25462ee4e961016ab10f691`.
 
 ## Recovering an interrupted save
 

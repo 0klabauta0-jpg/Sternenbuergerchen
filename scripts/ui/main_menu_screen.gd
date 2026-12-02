@@ -166,6 +166,8 @@ var _selected_roster_entry_path: String = ""
 var _team_editor_panel: Panel = null
 var _team_editor_open: bool = false
 var _team_editor_roster_path: String = ""
+var _team_editor_roster_version: String = "unreadable"
+var _start_roster_version: String = "unreadable"
 var _team_editor_roster: Dictionary = {}
 var _team_editor_view_mode: String = TEAM_EDITOR_VIEW_SHEET
 var _team_editor_selected_unit_id: String = ""
@@ -715,7 +717,11 @@ func ensure_start_roster_exists(seed: String = "", roster_size: int = -1) -> Dic
 		_start_roster_size = clampi(roster_size, START_ROSTER_GENERATOR_SCRIPT.MIN_ROSTER_SIZE, START_ROSTER_GENERATOR_SCRIPT.MAX_ROSTER_SIZE)
 	var first_start: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("ensure_roster", _start_roster_seed, _start_roster_size, _start_roster_profile_id, _start_roster_save_path))
 	_start_roster = Dictionary(first_start.get("roster", {})).duplicate(true)
+	_start_roster_version = String(first_start.get("version", "unreadable"))
+	_last_start_roster_store_result = first_start.duplicate(true)
 	_normalize_start_team_editor(true)
+	if not bool(_last_start_roster_store_result.get("ok", false)):
+		first_start = _last_start_roster_store_result.duplicate(true)
 	_last_start_roster_created = bool(first_start.get("created", false))
 	_last_start_roster_loaded_from_save = bool(first_start.get("loaded", false))
 	_last_start_roster_store_result = first_start.duplicate(true)
@@ -726,6 +732,7 @@ func ensure_start_roster_exists(seed: String = "", roster_size: int = -1) -> Dic
 	if _team_editor_open:
 		_team_editor_roster_path = _start_roster_save_path
 		_team_editor_roster = _start_roster.duplicate(true)
+		_team_editor_roster_version = _start_roster_version
 		_team_editor_selected_unit_id = _resolve_team_editor_selected_unit_id("")
 	_refresh_team_library()
 	_refresh_team_editor()
@@ -794,6 +801,7 @@ func confirm_new_start_roster() -> Dictionary:
 		}
 	_start_roster_generation_index = next_generation_index
 	_start_roster = Dictionary(reset_result.get("roster", {})).duplicate(true)
+	_start_roster_version = String(reset_result.get("version", "unreadable"))
 	_normalize_start_team_editor(true)
 	_last_start_roster_created = true
 	_last_start_roster_loaded_from_save = false
@@ -804,6 +812,7 @@ func confirm_new_start_roster() -> Dictionary:
 	if _team_editor_open:
 		_team_editor_roster_path = _start_roster_save_path
 		_team_editor_roster = _start_roster.duplicate(true)
+		_team_editor_roster_version = _start_roster_version
 		_team_editor_selected_unit_id = _resolve_team_editor_selected_unit_id("")
 	_refresh_team_library()
 	_refresh_team_editor()
@@ -824,15 +833,17 @@ func cancel_new_start_roster() -> void:
 
 
 func set_start_team_name(next_team_name: String) -> Dictionary:
-	var renamed: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("rename_team", _start_roster, next_team_name, _start_roster_profile_id, _start_roster_save_path))
+	var renamed: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("rename_team", _start_roster, next_team_name, _start_roster_profile_id, _start_roster_save_path, _start_roster_version))
 	_start_roster = Dictionary(renamed.get("roster", _start_roster)).duplicate(true)
 	_normalize_start_team_editor(false)
 	_last_start_roster_store_result = Dictionary(renamed.get("save", {})).duplicate(true)
+	if bool(renamed.get("ok", false)):
+		_start_roster_version = String(_last_start_roster_store_result.get("version", "unreadable"))
 	_refresh_team_name_controls()
 	_selected_roster_entry_path = _start_roster_save_path
 	_refresh_team_library()
 	_refresh_team_editor()
-	_status_label.text = "Teamname gespeichert." if bool(renamed.get("ok", false)) else "Teamname konnte nicht gespeichert werden."
+	_status_label.text = "Teamname gespeichert." if bool(renamed.get("ok", false)) else _roster_save_failure_text(renamed, "Teamname konnte nicht gespeichert werden.")
 	return renamed
 
 
@@ -1719,6 +1730,7 @@ func _open_team_editor_for_path(entry_path: String = "") -> void:
 		return
 	_team_editor_roster_path = path
 	_team_editor_roster = roster.duplicate(true)
+	_team_editor_roster_version = String(load_result.get("version", _start_roster_version if path == _start_roster_save_path else "unreadable"))
 	_normalize_team_editor_roster(true)
 	_selected_roster_entry_path = path
 	_team_editor_selected_unit_id = _resolve_team_editor_selected_unit_id(_team_editor_selected_unit_id)
@@ -1899,6 +1911,7 @@ func _activate_selected_team_entry(play_sound: bool = true) -> Dictionary:
 	var result: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("activate_roster_entry", _selected_roster_entry_path, _start_roster_profile_id, _start_roster_save_path))
 	if bool(result.get("ok", false)):
 		_start_roster = Dictionary(result.get("roster", {})).duplicate(true)
+		_start_roster_version = String(Dictionary(result.get("save", result)).get("version", "unreadable"))
 		_normalize_start_team_editor(true)
 		_selected_roster_entry_path = _start_roster_save_path
 		_last_start_roster_store_result = Dictionary(result.get("save", result)).duplicate(true)
@@ -1959,6 +1972,10 @@ func _normalize_start_team_editor(save_if_changed: bool) -> Dictionary:
 
 func _roster_save_failure_text(result: Dictionary, fallback: String) -> String:
 	var detail: Dictionary = Dictionary(result.get("save", result))
+	if String(detail.get("reason", "")) == "version_conflict":
+		return "Team wurde zwischenzeitlich geändert. Bitte neu laden, bevor du erneut speicherst."
+	if String(result.get("reason", "")) == "existing_profile_invalid":
+		return "Teamdatei ist unlesbar oder beschädigt und bleibt erhalten: %s" % String(result.get("path", ""))
 	var lock_path: String = String(result.get("lock_path", detail.get("lock_path", "")))
 	if lock_path.is_empty() and int(detail.get("error", result.get("save_error", OK))) == ERR_BUSY:
 		lock_path = ProjectSettings.globalize_path(String(detail.get("path", _start_roster_save_path))) + ".write-lock"
@@ -1973,7 +1990,7 @@ func _save_team_editor_roster_state(_reason: String, refresh_library: bool = tru
 	if _team_editor_roster.is_empty():
 		return {"ok": false, "reason": "missing_roster"}
 	var path: String = _team_editor_roster_path if not _team_editor_roster_path.strip_edges().is_empty() else _start_roster_save_path
-	var save_result: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("save_roster", _team_editor_roster, _start_roster_profile_id, path))
+	var save_result: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("save_roster", _team_editor_roster, _start_roster_profile_id, path, _team_editor_roster_version))
 	_last_start_roster_store_result = save_result.duplicate(true)
 	_team_editor_save_error = "" if bool(save_result.get("ok", false)) else _roster_save_failure_text(save_result, "Team konnte nicht gespeichert werden. Bitte erneut versuchen.")
 	if _team_editor_summary_label != null:
@@ -1981,7 +1998,10 @@ func _save_team_editor_roster_state(_reason: String, refresh_library: bool = tru
 		_team_editor_summary_label.visible = not _team_editor_save_error.is_empty()
 	if not bool(save_result.get("ok", false)) and _status_label != null:
 		_status_label.text = _team_editor_save_error
+	if bool(save_result.get("ok", false)):
+		_team_editor_roster_version = String(save_result.get("version", "unreadable"))
 	if bool(save_result.get("ok", false)) and path == _start_roster_save_path:
+		_start_roster_version = _team_editor_roster_version
 		_start_roster = _team_editor_roster.duplicate(true)
 		_refresh_team_name_controls()
 	if refresh_library:
@@ -3253,7 +3273,9 @@ func _set_team_editor_emblem(emblem_id: String, play_sound: bool = true) -> Dict
 func _save_start_roster_state(_reason: String) -> Dictionary:
 	if _start_roster.is_empty():
 		return {"ok": false, "reason": "missing_roster"}
-	var save_result: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("save_roster", _start_roster, _start_roster_profile_id, _start_roster_save_path))
+	var save_result: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("save_roster", _start_roster, _start_roster_profile_id, _start_roster_save_path, _start_roster_version))
+	if bool(save_result.get("ok", false)):
+		_start_roster_version = String(save_result.get("version", "unreadable"))
 	_last_start_roster_store_result = save_result.duplicate(true)
 	_team_editor_save_error = "" if bool(save_result.get("ok", false)) else _roster_save_failure_text(save_result, "Team konnte nicht gespeichert werden. Bitte erneut versuchen.")
 	if _team_editor_summary_label != null:

@@ -7,11 +7,24 @@ using namespace godot;
 void NativeFileExchange::_bind_methods() {
     ClassDB::bind_method(D_METHOD("replace_file", "source", "target", "backup"), &NativeFileExchange::replace_file);
     ClassDB::bind_method(D_METHOD("restore_backup_if_missing", "target", "backup"), &NativeFileExchange::restore_backup_if_missing);
+    ClassDB::bind_method(D_METHOD("windows_extended_path", "path"), &NativeFileExchange::windows_extended_path);
+}
+
+String NativeFileExchange::windows_extended_path(const String &path) const {
+    const String windows = path.replace("/", "\\");
+    if (windows.begins_with("\\\\?\\")) return windows;
+    if (windows.begins_with("\\\\.\\")) return String();
+    if (windows.begins_with("\\\\")) return String("\\\\?\\UNC\\") + windows.substr(2);
+    if (windows.length() >= 3 && windows[1] == ':' && windows[2] == '\\') return String("\\\\?\\") + windows;
+    return String();
 }
 
 bool NativeFileExchange::restore_backup_if_missing(const String &target, const String &backup) {
-    const Char16String target16 = target.utf16();
-    const Char16String backup16 = backup.utf16();
+	const String target_path = windows_extended_path(target);
+	const String backup_path = windows_extended_path(backup);
+	if (target_path.is_empty() || backup_path.is_empty()) return false;
+	const Char16String target16 = target_path.utf16();
+	const Char16String backup16 = backup_path.utf16();
     const wchar_t *dst = reinterpret_cast<const wchar_t *>(target16.get_data());
     const wchar_t *bak = reinterpret_cast<const wchar_t *>(backup16.get_data());
     if (GetFileAttributesW(bak) == INVALID_FILE_ATTRIBUTES) return false;
@@ -21,9 +34,18 @@ bool NativeFileExchange::restore_backup_if_missing(const String &target, const S
 }
 
 Dictionary NativeFileExchange::replace_file(const String &source, const String &target, const String &backup) {
-    const Char16String source16 = source.utf16();
-    const Char16String target16 = target.utf16();
-    const Char16String backup16 = backup.utf16();
+    const String source_path = windows_extended_path(source);
+    const String target_path = windows_extended_path(target);
+    const String backup_path = windows_extended_path(backup);
+    if (source_path.is_empty() || target_path.is_empty() || backup_path.is_empty()) {
+        Dictionary invalid;
+        invalid["ok"] = false;
+        invalid["win32_error"] = ERROR_INVALID_NAME;
+        return invalid;
+    }
+    const Char16String source16 = source_path.utf16();
+    const Char16String target16 = target_path.utf16();
+    const Char16String backup16 = backup_path.utf16();
     const wchar_t *src = reinterpret_cast<const wchar_t *>(source16.get_data());
     const wchar_t *dst = reinterpret_cast<const wchar_t *>(target16.get_data());
     const wchar_t *bak = reinterpret_cast<const wchar_t *>(backup16.get_data());

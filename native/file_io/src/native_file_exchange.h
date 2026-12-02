@@ -13,6 +13,7 @@ protected:
 public:
     Dictionary replace_file(const String &source, const String &target, const String &backup);
     bool restore_backup_if_missing(const String &target, const String &backup);
+    String windows_extended_path(const String &path) const;
 };
 }
 #endif

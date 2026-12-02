@@ -1,6 +1,6 @@
 extends RefCounted
 ## Writes complete bytes beside the destination, verifies them, then replaces it.
-## Concurrent writers get separate temporary files; completed writes are last-writer-wins.
+## Optional expected versions reject stale drafts while holding the target lock.
 
 static var _name_lock: Mutex = Mutex.new()
 static var _serial: int = 0
@@ -12,7 +12,7 @@ static func unique_suffix() -> String:
 	_name_lock.unlock()
 	return suffix
 
-static func write_bytes(path: String, data: PackedByteArray, write_operation: Callable = Callable(), exchange_operation: Callable = Callable()) -> Error:
+static func write_bytes(path: String, data: PackedByteArray, write_operation: Callable = Callable(), exchange_operation: Callable = Callable(), expected_version: String = "") -> Error:
 	if path.strip_edges().is_empty():
 		return ERR_INVALID_PARAMETER
 	var absolute := ProjectSettings.globalize_path(path)
@@ -23,7 +23,7 @@ static func write_bytes(path: String, data: PackedByteArray, write_operation: Ca
 	var lock_error := DirAccess.make_dir_absolute(lock_path)
 	if lock_error != OK:
 		return ERR_BUSY if DirAccess.dir_exists_absolute(lock_path) else lock_error
-	var result := _write_bytes_locked(absolute, data, write_operation, exchange_operation)
+	var result := ERR_FILE_ALREADY_IN_USE if not expected_version.is_empty() and (expected_version == "unreadable" or file_version(absolute) != expected_version) else _write_bytes_locked(absolute, data, write_operation, exchange_operation)
 	# A retained backup or uncertain target must not be overwritten on retry.
 	if result == ERR_BUSY:
 		return result
@@ -77,5 +77,19 @@ static func _write_bytes_locked(absolute: String, data: PackedByteArray, write_o
 		DirAccess.remove_absolute(temporary)
 	return replace_error
 
-static func write_text(path: String, text: String) -> Error:
-	return write_bytes(path, text.to_utf8_buffer())
+static func file_version(path: String) -> String:
+	var probe := FileAccess.open(path, FileAccess.READ)
+	if probe == null:
+		return "missing" if FileAccess.get_open_error() == ERR_FILE_NOT_FOUND else "unreadable"
+	probe.close()
+	var digest := FileAccess.get_sha256(path)
+	return "sha256:" + digest if not digest.is_empty() else "unreadable"
+
+static func bytes_version(data: PackedByteArray) -> String:
+	var hasher := HashingContext.new()
+	hasher.start(HashingContext.HASH_SHA256)
+	hasher.update(data)
+	return "sha256:" + hasher.finish().hex_encode()
+
+static func write_text(path: String, text: String, expected_version: String = "") -> Error:
+	return write_bytes(path, text.to_utf8_buffer(), Callable(), Callable(), expected_version)

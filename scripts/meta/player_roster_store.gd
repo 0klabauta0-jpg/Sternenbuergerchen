@@ -20,6 +20,13 @@ static func get_save_path(profile_id: String = DEFAULT_PROFILE_ID) -> String:
 
 
 static func ensure_roster(seed: String = START_ROSTER_GENERATOR_SCRIPT.DEFAULT_SEED, roster_size: int = START_ROSTER_GENERATOR_SCRIPT.DEFAULT_ROSTER_SIZE, profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "") -> Dictionary:
+	var lock: Dictionary = _acquire_roster_lock(_resolve_save_path(profile_id, save_path))
+	if not lock.ok:
+		return lock
+	return _release_roster_lock(lock, _ensure_roster_unlocked(seed, roster_size, profile_id, save_path))
+
+
+static func _ensure_roster_unlocked(seed: String, roster_size: int, profile_id: String, save_path: String) -> Dictionary:
 	var load_result: Dictionary = load_roster(profile_id, save_path)
 	if bool(load_result.get("ok", false)):
 		return {
@@ -30,35 +37,41 @@ static func ensure_roster(seed: String = START_ROSTER_GENERATOR_SCRIPT.DEFAULT_S
 			"path": String(load_result.get("path", "")),
 			"profile_id": String(load_result.get("profile_id", profile_id)),
 			"roster": Dictionary(load_result.get("roster", {})).duplicate(true),
+			"version": String(load_result.get("version", "unreadable")),
 			"summary": START_ROSTER_GENERATOR_SCRIPT.call("build_summary_snapshot", Dictionary(load_result.get("roster", {}))),
 			"diagnostics": PackedStringArray(load_result.get("diagnostics", PackedStringArray())),
 		}
+	if bool(load_result.get("exists", false)):
+		return {"ok": false, "created": false, "loaded": false, "reason": "existing_profile_invalid", "path": String(load_result.get("path", "")), "profile_id": _sanitize_profile_id(profile_id), "roster": {}, "diagnostics": PackedStringArray(load_result.get("diagnostics", PackedStringArray()))}
 	var generated: Dictionary = Dictionary(START_ROSTER_GENERATOR_SCRIPT.call("generate_start_roster", seed, roster_size, profile_id))
-	var save_result: Dictionary = save_roster(generated, profile_id, save_path)
+	var save_result: Dictionary = _save_roster_unlocked(generated, profile_id, save_path)
 	return {
 		"ok": bool(save_result.get("ok", false)),
 		"created": true,
 		"loaded": false,
-		"reason": "generated_missing_or_invalid_save",
+		"reason": "generated_missing_save",
 		"path": String(save_result.get("path", _resolve_save_path(profile_id, save_path))),
 		"profile_id": _sanitize_profile_id(profile_id),
 		"roster": generated.duplicate(true),
 		"summary": START_ROSTER_GENERATOR_SCRIPT.call("build_summary_snapshot", generated),
 		"diagnostics": _merge_diagnostics(load_result, save_result),
+		"version": String(save_result.get("version", "unreadable")),
 		"save_error": int(save_result.get("error", OK)),
 		"lock_path": String(save_result.get("lock_path", "")),
 	}
 
 
-static func save_roster(roster: Dictionary, profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "") -> Dictionary:
+static func save_roster(roster: Dictionary, profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "", expected_version: String = "") -> Dictionary:
 	var lock: Dictionary = _acquire_roster_lock(_resolve_save_path(profile_id, save_path))
 	if not lock.ok:
 		return lock
-	return _release_roster_lock(lock, _save_roster_unlocked(roster, profile_id, save_path))
+	return _release_roster_lock(lock, _save_roster_unlocked(roster, profile_id, save_path, expected_version))
 
 
-static func _save_roster_unlocked(roster: Dictionary, profile_id: String, save_path: String) -> Dictionary:
+static func _save_roster_unlocked(roster: Dictionary, profile_id: String, save_path: String, expected_version: String = "") -> Dictionary:
 	var path: String = _resolve_save_path(profile_id, save_path)
+	if not expected_version.is_empty() and (expected_version == "unreadable" or ATOMIC_FILE_WRITER.file_version(path) != expected_version):
+		return {"ok": false, "path": path, "reason": "version_conflict", "error": ERR_FILE_ALREADY_IN_USE}
 	var payload: Dictionary = build_save_payload(roster, profile_id)
 	var validation: Dictionary = validate_payload(payload)
 	if not bool(validation.get("valid", false)):
@@ -98,6 +111,7 @@ static func _save_roster_unlocked(roster: Dictionary, profile_id: String, save_p
 		"path": path,
 		"profile_id": _sanitize_profile_id(profile_id),
 		"payload": payload,
+		"version": ATOMIC_FILE_WRITER.bytes_version(content.to_utf8_buffer()),
 		"error": OK,
 		"diagnostics": PackedStringArray(),
 	}
@@ -105,7 +119,13 @@ static func _save_roster_unlocked(roster: Dictionary, profile_id: String, save_p
 
 static func load_roster(profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "") -> Dictionary:
 	var path: String = _resolve_save_path(profile_id, save_path)
-	if not FileAccess.file_exists(path):
+	var existence_probe := FileAccess.open(path, FileAccess.READ)
+	var probe_error := FileAccess.get_open_error()
+	if existence_probe != null:
+		existence_probe.close()
+	elif probe_error != ERR_FILE_NOT_FOUND:
+		return {"ok": false, "exists": true, "path": path, "reason": "existing_profile_unreadable", "diagnostics": PackedStringArray(["load_open_failed:%s:%d" % [path, probe_error]])}
+	if existence_probe == null:
 		return {
 			"ok": false,
 			"exists": false,
@@ -114,7 +134,11 @@ static func load_roster(profile_id: String = DEFAULT_PROFILE_ID, save_path: Stri
 			"roster": {},
 			"diagnostics": PackedStringArray(["save_missing:%s" % path]),
 		}
+	var version_before: String = ATOMIC_FILE_WRITER.file_version(path)
 	var payload: Dictionary = _load_json(path)
+	var version_after: String = ATOMIC_FILE_WRITER.file_version(path)
+	if version_before != version_after or version_before == "unreadable":
+		return {"ok": false, "exists": true, "path": path, "reason": "version_conflict", "diagnostics": PackedStringArray(["profile_changed_while_loading"])}
 	var validation: Dictionary = validate_payload(payload)
 	if not bool(validation.get("valid", false)):
 		var diagnostics: PackedStringArray = PackedStringArray(validation.get("errors", PackedStringArray()))
@@ -137,6 +161,7 @@ static func load_roster(profile_id: String = DEFAULT_PROFILE_ID, save_path: Stri
 		"path": path,
 		"profile_id": String(payload.get("profile_id", _sanitize_profile_id(profile_id))),
 		"payload": payload,
+		"version": version_before,
 		"roster": roster,
 		"summary": START_ROSTER_GENERATOR_SCRIPT.call("build_summary_snapshot", roster),
 		"diagnostics": PackedStringArray(validation.get("warnings", PackedStringArray())),
@@ -177,6 +202,7 @@ static func _reset_roster_unlocked(seed: String, roster_size: int, profile_id: S
 		"created": true,
 		"loaded": false,
 		"reason": "confirmed_reset",
+		"version": String(save_result.get("version", "unreadable")),
 		"path": String(save_result.get("path", _resolve_save_path(profile_id, save_path))),
 		"profile_id": _sanitize_profile_id(profile_id),
 		"roster": generated.duplicate(true),
@@ -260,6 +286,7 @@ static func _activate_roster_entry_unlocked(entry_path: String, profile_id: Stri
 		return {
 			"ok": bool(active_load.get("ok", false)),
 			"reason": "already_active",
+			"version": String(active_load.get("version", "unreadable")),
 			"path": current_path,
 			"profile_id": _sanitize_profile_id(profile_id),
 			"roster": Dictionary(active_load.get("roster", {})).duplicate(true),
@@ -406,9 +433,9 @@ static func build_save_payload(roster: Dictionary, profile_id: String = DEFAULT_
 	}
 
 
-static func rename_team(roster: Dictionary, next_team_name: String, profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "") -> Dictionary:
+static func rename_team(roster: Dictionary, next_team_name: String, profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "", expected_version: String = "") -> Dictionary:
 	var renamed_roster: Dictionary = TEAM_NAME_GENERATOR_SCRIPT.call("apply_team_name", roster, next_team_name, String(roster.get("seed", "")), int(Dictionary(roster.get("team_identity", {})).get("name_generation_index", 0)))
-	var save_result: Dictionary = save_roster(renamed_roster, profile_id, save_path)
+	var save_result: Dictionary = save_roster(renamed_roster, profile_id, save_path, expected_version)
 	return {
 		"ok": bool(save_result.get("ok", false)),
 		"roster": renamed_roster,

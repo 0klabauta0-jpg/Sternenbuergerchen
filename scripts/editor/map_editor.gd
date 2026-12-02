@@ -291,6 +291,9 @@ var _ramp_brush_shape_chosen: bool = false
 var _ramp_brush_enabled: bool = false
 var _ramp_brush_direction: int = 0
 var _active_undo_transaction: Dictionary = {}
+const ATOMIC_VERSION_WRITER = preload("res://scripts/core/atomic_file_writer.gd")
+var _map_version: String = "missing"
+var _scenario_version: String = "missing"
 var _current_map_path: String = DEFAULT_MAP_PATH
 var _pending_dialog_action: String = ""
 var _pending_scenario_load: Dictionary = {}
@@ -910,16 +913,19 @@ func _reject_fixed_authored_layout_edit() -> bool:
 	return true
 
 
-func _load_map(path: String, prepared_map = null) -> void:
+func _load_map(path: String, prepared_map = null, prepared_version: String = "") -> void:
 	_hide_explicit_height_preview()
 	_height_preview_has_world = false
 	_building_move_id=""
 	_current_map_path = path
+	var before_version: String = prepared_version if not prepared_version.is_empty() else ATOMIC_VERSION_WRITER.file_version(path)
 	_terrain_map_data = prepared_map if prepared_map != null else TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", path)
+	_map_version = before_version if prepared_map != null or before_version == ATOMIC_VERSION_WRITER.file_version(path) else "unreadable"
 	var has_load_issue: bool = _terrain_map_data != null and _terrain_map_data.has_method("has_load_issue") and bool(_terrain_map_data.call("has_load_issue"))
 	if has_load_issue:
 		var load_issue_message: String = String(_terrain_map_data.call("get_load_issue_message"))
 		_current_map_path = DEFAULT_NEW_MAP_PATH
+		_map_version = "missing"
 		_terrain_map_data = TERRAIN_MAP_DATA_SCRIPT.call(
 			"create_empty",
 			DEFAULT_NEW_MAP_NAME,
@@ -1151,6 +1157,7 @@ func _create_new_map(grid_size: Vector2i = DEFAULT_NEW_MAP_GRID_SIZE) -> void:
 		clampi(grid_size.y, MIN_NEW_MAP_GRID_DIMENSION, MAX_NEW_MAP_GRID_DIMENSION)
 	)
 	_current_map_path = DEFAULT_NEW_MAP_PATH
+	_map_version = "missing"
 	_terrain_map_data = TERRAIN_MAP_DATA_SCRIPT.call(
 		"create_empty",
 		DEFAULT_NEW_MAP_NAME,
@@ -1211,9 +1218,11 @@ func _save_current_map() -> Error:
 	if _get_current_map_name().is_empty() and _terrain_map_data.has_method("set_map_name"):
 		_terrain_map_data.call("set_map_name", _current_map_path.get_file().get_basename())
 
-	var save_error: Error = _terrain_map_data.call("save_to_file", _current_map_path)
+	var save_error: Error = _terrain_map_data.call("save_to_file", _current_map_path, _map_version)
 	if save_error != OK:
-		if save_error == ERR_BUSY:
+		if save_error == ERR_FILE_ALREADY_IN_USE:
+			_set_status_note("Karte wurde zwischenzeitlich geändert. Bitte neu laden oder unter anderem Namen speichern.")
+		elif save_error == ERR_BUSY:
 			_set_status_note("Karte konnte nicht gespeichert werden: Alle Spielinstanzen beenden. Ist die Karte verschwunden, zuerst ihre Sicherung wiederherstellen. Danach den leeren Ordner %s.write-lock entfernen." % ProjectSettings.globalize_path(_current_map_path))
 		elif save_error == ERR_UNAVAILABLE:
 			_set_status_note("Karte konnte nicht gespeichert werden: Die Windows-Speicherkomponente fehlt. Installation reparieren.")
@@ -1221,6 +1230,7 @@ func _save_current_map() -> Error:
 			_set_status_note("Karte konnte nicht gespeichert werden (%s, Fehler %d)." % [_current_map_path, save_error])
 		return save_error
 
+	_map_version = String(_terrain_map_data.get("last_saved_version"))
 	_mark_dirty(false)
 	_set_status_note("Karte gespeichert.")
 	_refresh_map_settings_panel()
@@ -5338,8 +5348,9 @@ func _prepare_mission_scenario_load(path: String) -> Dictionary:
 	var normalized_path: String = path.strip_edges()
 	if normalized_path.is_empty():
 		return {}
+	var scenario_version: String = ATOMIC_VERSION_WRITER.file_version(normalized_path)
 	var scenario = MISSION_SCENARIO_DATA_SCRIPT.call("load_from_file", normalized_path)
-	if scenario == null or not PackedStringArray(scenario.get("_load_issues")).is_empty():
+	if scenario == null or not PackedStringArray(scenario.get("_load_issues")).is_empty() or scenario_version != ATOMIC_VERSION_WRITER.file_version(normalized_path):
 		_scenario_feedback_text = "Auftrag konnte nicht geladen werden: %s" % normalized_path
 		_refresh_mission_authoring_controls()
 		return {}
@@ -5349,13 +5360,14 @@ func _prepare_mission_scenario_load(path: String) -> Dictionary:
 		_refresh_mission_authoring_controls()
 		return {}
 	var prepared_map = null
+	var map_version: String = ATOMIC_VERSION_WRITER.file_version(scenario_map_path)
 	if scenario_map_path != _current_map_path:
 		prepared_map = TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", scenario_map_path)
-		if prepared_map == null or bool(prepared_map.call("has_load_issue")) or prepared_map.call("get_tiles").is_empty():
+		if prepared_map == null or bool(prepared_map.call("has_load_issue")) or prepared_map.call("get_tiles").is_empty() or map_version != ATOMIC_VERSION_WRITER.file_version(scenario_map_path):
 			_scenario_feedback_text = "Karte des Auftrags konnte nicht geladen werden: %s" % scenario_map_path
 			_refresh_mission_authoring_controls()
 			return {}
-	return {"scenario": scenario, "path": normalized_path, "map_path": scenario_map_path, "map": prepared_map}
+	return {"scenario": scenario, "path": normalized_path, "map_path": scenario_map_path, "map": prepared_map, "map_version": map_version, "scenario_version": scenario_version}
 
 
 func request_mission_scenario_load(path: String) -> void:
@@ -5375,11 +5387,12 @@ func _apply_prepared_mission_scenario(prepared: Dictionary) -> void:
 	var scenario = prepared.scenario
 	_mission_scenario = scenario
 	_current_scenario_path = String(prepared.path)
+	_scenario_version = String(prepared.scenario_version)
 	_scenario_feedback_text = "Auftrag geladen."
 	_mark_scenario_dirty(false)
 	var scenario_map_path: String = String(prepared.map_path)
 	if scenario_map_path != _current_map_path:
-		_load_map(scenario_map_path, prepared.map)
+		_load_map(scenario_map_path, prepared.map, String(prepared.map_version))
 	else:
 		_refresh_mission_authoring_controls()
 
@@ -5396,9 +5409,12 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 	if save_path.is_empty():
 		save_path = DEFAULT_SCENARIO_PATH
 	scenario.set("map_file_path", _current_map_path if not _current_map_path.is_empty() else DEFAULT_MAP_PATH)
-	var save_error: Error = scenario.call("save_to_file", save_path)
+	var expected_version: String = _scenario_version if save_path == _current_scenario_path else ATOMIC_VERSION_WRITER.file_version(save_path)
+	var save_error: Error = scenario.call("save_to_file", save_path, expected_version)
 	if save_error != OK:
-		if save_error == ERR_BUSY:
+		if save_error == ERR_FILE_ALREADY_IN_USE:
+			_scenario_feedback_text = "Auftrag wurde zwischenzeitlich geändert. Bitte neu laden oder unter anderem Namen speichern."
+		elif save_error == ERR_BUSY:
 			_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: Alle Spielinstanzen beenden. Ist die Datei verschwunden, zuerst ihre Sicherung wiederherstellen. Danach den leeren Ordner %s.write-lock entfernen." % ProjectSettings.globalize_path(save_path)
 		elif save_error == ERR_UNAVAILABLE:
 			_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: Die Windows-Speicherkomponente fehlt. Installation reparieren."
@@ -5407,6 +5423,7 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 		_refresh_mission_authoring_controls()
 		return save_error
 	_current_scenario_path = save_path
+	_scenario_version = String(scenario.get("last_saved_version"))
 	_scenario_feedback_text = "Auftrag gespeichert."
 	_mark_scenario_dirty(false)
 	_refresh_mission_authoring_controls()
@@ -9182,7 +9199,10 @@ func _on_save_as_file_selected(path: String) -> void:
 		return
 	var existing_name: String = _get_current_map_name()
 	var previous_path := _current_map_path
+	var previous_version := _map_version
 	_current_map_path = _normalize_map_save_path(path)
+	if _current_map_path != previous_path:
+		_map_version = ATOMIC_VERSION_WRITER.file_version(_current_map_path)
 	if (
 		_terrain_map_data != null
 		and _terrain_map_data.has_method("set_map_name")
@@ -9192,6 +9212,7 @@ func _on_save_as_file_selected(path: String) -> void:
 	_refresh_map_settings_panel()
 	if _save_current_map() != OK:
 		_current_map_path = previous_path
+		_map_version = previous_version
 		if _terrain_map_data != null and _terrain_map_data.has_method("set_map_name"):
 			_terrain_map_data.call("set_map_name", existing_name)
 		_refresh_map_settings_panel()
