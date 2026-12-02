@@ -42,7 +42,7 @@ Für direkt gesetzte Referenz-Props sind Fass 0,60 × 0,90 × 0,60 m, Kistenstap
 - Die [Godot-Quelldatei](../../scripts/tools/build_aschental_pumpstation.gd) baut die Station mit aktiver Rendering-Ausgabe. Das [Platzierungsskript](../../scripts/tools/place_aschental_pumpstation.py) reproduziert Standfläche und Zufahrt. Die ursprüngliche F6-Szene und ihre Bilder bleiben als Vorprobe erhalten.
 - Der [Stationsverifier](../../scripts/tests/aschental_pumpstation_verifier.gd) prüft Grundmaß, native Dreiecke, Tür, Gang, Wand, Belegung und die reale Root-Route. SB_PUMP_MAP_CAPTURE benennt den Ausgabeordner der optionalen 1920 × 1080-Aufnahmen. Für den identischen Vorhervergleich SB_PUMP_BASELINE_MAP auf die Aschental-JSON von 948040faf setzen. Der [Kampagnenverifier](../../scripts/tests/aschental_pumpstation_campaign_verifier.gd) verwendet das normale Kampagnenrouting aus einem privaten Profil.
 - Bei aktiven Aschental-Checkpoints mit genau dem registrierten Vorgänger-Fingerprint rekonstruiert der [Checkpoint-Adapter](../../scripts/mission/aschental_checkpoint_map.gd) den vorherigen Kartenstand für diesen Einsatz. Der volle Registry-Fingerprint bleibt Teil der normalen Restore-Prüfung. Das Argument --legacy-map am Stationsverifier weist die frühere Registry exakt nach. Eine neue Ankunft lädt die Karte mit der Station.
-- Frischer Git-Import und der Stationsverifier wurden getrennt vom vorhandenen Importcache ausgeführt. Messungen am unveränderten Renderer liefern bei 33,52 vor und nach Einbau 410 bzw. 557 sichtbare Draw Calls und 841.104 bzw. 918.298 sichtbare Primitive. Die kurzen Einzelmessungen erfassen keinen isolierten GPU-Zeitvergleich, weil auf dem Rechner andere Godot-Läufe liefen.
+- Frischer Git-Import und der Stationsverifier wurden getrennt vom vorhandenen Importcache ausgeführt. Messungen am unveränderten Renderer liefern bei 33,52 vor und nach Einbau 410 bzw. 555 sichtbare Draw Calls und 841.104 bzw. 918.274 sichtbare Primitive. Die kurzen Einzelmessungen erfassen keinen isolierten GPU-Zeitvergleich, weil auf dem Rechner andere Godot-Läufe liefen.
 
 ## Teststand
 
@@ -51,6 +51,7 @@ Für direkt gesetzte Referenz-Props sind Fass 0,60 × 0,90 × 0,60 m, Kistenstap
 | Figur/Rüstung/Ausrüstung | 209 Prüfungen, 0 Fehler |
 | Station, Bewegung, Tür-/Wandprobe | 0 Fehler im fokussierten Root-Test |
 | Hexgrundlage, Türguard, Editor und Innenraum | 42/0, 63/0, 27/0 und 202/0 |
+| Kartenstart und Ressourcenübergabe | 67/0 über alle 18 produktiven Boden-/Basisstarts. Aschental bereitete alle 2.161 Chunks vor. |
 | Basis-Clearance und Befehlsspeicherung | 12/0 und 18/0 |
 | Admission und breite Kartenprüfung | 68/1 bei der ungültigen H8-Rampe und 307/2 bei den Zielzellen der zwei Stationskarten |
 | Einzelspieler bis zur Station | 44/0. Echter Anflug, Landung, Tür und Gang in beide Richtungen. In der Werkstatt gespeichert und auf demselben Hex fortgesetzt. |

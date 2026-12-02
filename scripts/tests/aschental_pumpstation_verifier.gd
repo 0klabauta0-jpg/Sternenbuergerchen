@@ -159,6 +159,8 @@ func _verify_mesh(station: Node3D) -> void:
 	var pod := station.find_child("Homepod", true, false) as Node3D
 	var frame := pod.find_child("tripo_part_206", true, false) as MeshInstance3D
 	var floor := pod.to_global(Vector3(0.009, 0.066, 0.367))
+	var floor_mesh := station.find_child("HomepodLaufboden", true, false) as MeshInstance3D
+	floor.y = (floor_mesh.global_transform * floor_mesh.get_aabb()).end.y
 	var lintel_hit := _first_hit(frame, floor, floor + Vector3.UP * 4.0)
 	var height := lintel_hit / SCALE.UNITS_PER_METER
 	_check(absf(height - 2.10) <= 0.003, "inner floor to imported lintel is %.6f m" % height)

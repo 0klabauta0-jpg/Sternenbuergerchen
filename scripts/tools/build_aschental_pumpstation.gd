@@ -9,6 +9,7 @@ const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const POD_SCALE := 13.6 / FIELD_SCALE.UNITS_PER_METER
 const FLOOR := 0.13
 const OPENING_HEIGHT := 2.10
+const POD_FINISHED_FLOOR := 0.024
 
 var material := StandardMaterial3D.new()
 
@@ -55,19 +56,19 @@ func _build() -> void:
 	var threshold := pod.position + Vector3(0.009 * POD_SCALE, 0.0, 0.367 * POD_SCALE)
 	_cut(pod, tech, AABB(Vector3(threshold.x - 0.86, FLOOR + 0.009, threshold.z - 2.75), Vector3(1.72, OPENING_HEIGHT - 0.007, 3.83)), &"tripo_part_206")
 
+	var frame := pod.find_child("tripo_part_206", true, false) as Node3D
+	frame.position.y += POD_FINISHED_FLOOR / POD_SCALE
 	var interior_floor := StandardMaterial3D.new()
 	interior_floor.albedo_color = Color("#76685a")
 	interior_floor.roughness = 0.96
-	_box(tech, "HomepodLaufboden", Vector3(-17.05, FLOOR - 0.025, -6.41), Vector3(11.04, 0.071, 9.01), interior_floor)
+	_box(tech, "HomepodLaufboden", Vector3(-16.85, FLOOR - 0.025, -5.21), Vector3(10.73, 0.025 + POD_FINISHED_FLOOR, 7.72), interior_floor)
 
 	# Seal the raised roof at the original wall line, inside the existing overhang.
 	var flashing := StandardMaterial3D.new()
 	flashing.albedo_color = Color("#9c9078")
 	flashing.roughness = 0.90
-	for z: float in [-6.48, 2.43]:
-		_box(tech, "HomepodDachfuge", Vector3(-17.20, FLOOR + 2.17, z), Vector3(11.22, 0.26, 0.10), flashing)
-	for x: float in [-17.19, -6.08]:
-		_box(tech, "HomepodDachfuge", Vector3(x, FLOOR + 2.17, -6.43), Vector3(0.10, 0.26, 8.91), flashing)
+	_box(tech, "HomepodDachfuge", Vector3(-16.96, FLOOR + 2.17, 2.41), Vector3(10.62, 0.23, 0.08), flashing)
+	_box(tech, "Werkstattvortritt", Vector3(4.0, FLOOR - 0.10, 0.14), Vector3(12.1, 0.16, 0.48), flashing)
 
 	material.albedo_color = Color("#685b51")
 	material.roughness = 0.92
@@ -104,6 +105,7 @@ func _add_bank_rocks(station: Node3D) -> void:
 		["Originalstein52", Vector3(-15.65, -0.03, 7.60), 0.53],
 	]:
 		var rock := source.get_node(spec[0]) as Node3D
+		rock.owner = null
 		source.remove_child(rock)
 		station.add_child(rock)
 		rock.position = spec[1]

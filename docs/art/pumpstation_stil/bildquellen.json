@@ -194,7 +194,7 @@
   "aschental_kartenaufnahmen": {
     "status": "Implementierter Kartenstand zur Sichtung. Björns Bildfreigabe gilt der Laborprobe.",
     "asset": "res://art/pumpstation_massprobe/aschental_station.scn",
-    "asset_sha256": "208f5b2351dc2595739486408227783f6268035d1b90407ac4e8f981506ba389",
+    "asset_sha256": "53b12c12b3a0b82c58347e0b6055625a356c9a5e2748820338e34bbce7f3c495",
     "karte": "res://maps/satellite_crash_site.json",
     "faktor": 4.0,
     "nachbarfelder": [
@@ -211,27 +211,27 @@
       {
         "rolle": "Aschental · Start",
         "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Spielkarte\\Aschental-28.png",
-        "sha256": "ff966f6fefdbb52979c6f34aaa7e0d068e292de76b1917ebda9054a02c84aef8",
+        "sha256": "30a4d6b6c4895edaeb9da5a51de4788602e0dd6c49529c28b446cecceddf3d52",
         "vorschau": "aschental-start.jpg",
-        "vorschau_sha256": "3d67ef6387890448c6c3121dae18f19f53cce460ea57399814a01a897ca87b68",
+        "vorschau_sha256": "b4e5e5511ecd1d77f99916f71251ab537da6670dca4e81adf5b9abbd8cd88e0c",
         "kamera": "Kartenaufnahme bei 4,00 · 45° Azimut, 35° Elevation, 27,94 orthografisch.",
         "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
       },
       {
         "rolle": "Aschental · Übersicht",
         "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Spielkarte\\Aschental-34.png",
-        "sha256": "e86b5d84caf3906e6110ed09ea3620f3395624e313ad7e84f536f9ea88de8aaf",
+        "sha256": "725e1fccfee2f426373b02fa03615c8a64664709f48fa8638495e429885dd6e5",
         "vorschau": "aschental-uebersicht.jpg",
-        "vorschau_sha256": "06d51df49d74aec43adf94542655e394dc5d9efc854dbdf11b2f509df2f9d79a",
+        "vorschau_sha256": "cd328df020b84818552359850ab5928ab376543af99bd709963c1348ce9cdb45",
         "kamera": "Gleicher Ausschnitt und Sonnenstand · eine Zoomstufe weiter, 33,52 orthografisch.",
         "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
       },
       {
         "rolle": "Aschental · Tür",
         "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Spielkarte\\Aschental-5.png",
-        "sha256": "e82602bc1e14d99debacde87dd3af70325d784e9b8118cab6a21560f98789539",
+        "sha256": "87c2e260d99f60c12ff9c54dffee1d89e02532d3b8e7c95439af97df6c0a025e",
         "vorschau": "aschental-tuer.jpg",
-        "vorschau_sha256": "e6cb388e4625283bc19187298fcfab9815d0bb2736e4848bf93135f597e4c8ee",
+        "vorschau_sha256": "2ec4bcb6162070efb073168a2571acf5a7b0fa2192af8664bd36706acb271ebb",
         "kamera": "Frontansicht mit leichter und mittlerer Rüstung auf Nachbarfeldern. Freie Höhe im importierten Rahmen 2,100153 m.",
         "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
       },
@@ -247,9 +247,9 @@
       {
         "rolle": "Aschental · Schritt durch die Tür",
         "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Spielkarte\\Aschental-Tuerschritt.png",
-        "sha256": "1dfc9bc3553cec018240a6c7dea5af5f5aa91a6bea57c7d68bdeede360cdfdaf",
+        "sha256": "af3bf1049238859af08935f8c7c47187b1ecd36ef3570360ca8d13ae2aa8f8c3",
         "vorschau": "aschental-tuerschritt.jpg",
-        "vorschau_sha256": "27c7915a1c026fff4ec34aa09c5e36065b4b5809f267ce5638ac8f9767236379",
+        "vorschau_sha256": "44534b14d03fcf46cbdbaf269a22121c7ffe1e5ca20fd838588f72cd71006990",
         "kamera": "Eine ausgerüstete Figur im Schritt über das Türhex, daneben die zweite in Idle. Die Dachprojektion zeigt den Innenraum.",
         "ursprung": "Godot 4.6.2 · echte Hex-Bewegung und TerrainMap3DView"
       }
