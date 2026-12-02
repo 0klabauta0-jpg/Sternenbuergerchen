@@ -561,6 +561,9 @@ var _panel_event_log_cache_revision: int = -1
 var _panel_event_log_cache: Array = []
 var _panel_quiet_signature: Dictionary = {}
 var _panel_indexed_signature: Dictionary = {}
+var _panel_projection_index_owner: RefCounted = null
+var _panel_projection_index_revision := -1
+var _panel_projection_index_by_id: Dictionary = {}
 var _panel_feedback_build_count: int = 0
 var _last_contact_report_event_signature_by_id: Dictionary = {}
 var _last_release_firefight_command_matrix_visual_signature: String = ""
@@ -5041,6 +5044,32 @@ func _panel_projection_stable_context(value: Variant, parent_key: String = "") -
 	return value
 
 
+# Nur private, skalare Darstellungsdaten. Bei neuer Revision werden vorhandene
+# IDs gezielt entfernt/ersetzt; nach verlorenem Verlauf greift der Owner-Fallback.
+func _get_panel_projection_index(owner: RefCounted) -> Array:
+	var revision := int(owner.call("get_revision"))
+	if _panel_projection_index_owner != owner:
+		_panel_projection_index_owner = owner
+		_panel_projection_index_revision = -1
+		_panel_projection_index_by_id.clear()
+	if _panel_projection_index_revision != revision:
+		var delta: Dictionary = owner.call("get_projection_delta", _panel_projection_index_revision)
+		if bool(delta.get("reset", false)):
+			_panel_projection_index_by_id.clear()
+			for entry: Dictionary in delta.get("entries", []): _panel_projection_index_by_id[String(entry.event_id)] = entry
+		else:
+			for id in delta.get("removed_ids", []): _panel_projection_index_by_id.erase(String(id))
+			for entry: Dictionary in delta.get("upserts", []): _panel_projection_index_by_id[String(entry.event_id)] = entry
+		_panel_projection_index_revision = int(delta.get("revision", -1))
+	var result := _panel_projection_index_by_id.values()
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var left := int(a.get("created_msec", 0))
+		var right := int(b.get("created_msec", 0))
+		return String(a.get("event_id", "")) < String(b.get("event_id", "")) if left == right else left > right
+	)
+	return result
+
+
 func _refresh_tactical_event_log_panel() -> Dictionary:
 	var panel := get_node_or_null(TACTICAL_EVENT_LOG_PANEL_PATH) as Control
 	if panel == null or not panel.has_method("set_feedback_snapshot"):
@@ -5085,7 +5114,7 @@ func _refresh_tactical_event_log_panel() -> Dictionary:
 	# behalten ihren bisherigen vollstaendigen Vertrag.
 	if panel.has_method("set_projection_source"):
 		_ensure_tactical_event_log()
-		if _tactical_event_log != null and _tactical_event_log.has_method("get_projection_index"):
+		if _tactical_event_log != null and _tactical_event_log.has_method("get_projection_delta"):
 			var indexed_signature := {
 				"panel": panel.get_instance_id(), "panel_revision": int(panel.call("get_presentation_revision")),
 				"owner": _tactical_event_log.get_instance_id(), "revision": get_tactical_event_log_revision(),
@@ -5097,7 +5126,7 @@ func _refresh_tactical_event_log_panel() -> Dictionary:
 			}
 			if indexed_signature == _panel_indexed_signature: return {}
 			_panel_feedback_build_count += 1
-			var indexed_feedback: Dictionary = _build_live_tactical_event_log_feedback_from_entries(_tactical_event_log.call("get_projection_index"))
+			var indexed_feedback: Dictionary = _build_live_tactical_event_log_feedback_from_entries(_get_panel_projection_index(_tactical_event_log))
 			if panel.has_method("set_fireteam_display_labels"):
 				panel.call("set_fireteam_display_labels", fireteam_labels)
 			var indexed_display: Dictionary = indexed_feedback.get("release_firefight_event_log_display", {})

@@ -13,19 +13,29 @@ var _revision: int = 0
 var _projection_index_revision: int = -1
 var _projection_index: Array = []
 var _projection_entries_by_id: Dictionary = {}
+const PROJECTION_DELTA_HISTORY_LIMIT := 64
+var _projection_delta_history: Array = []
 
 
 func configure(options: Dictionary = {}) -> void:
+	var previous_ids := _projection_current_ids()
 	var previous_count := _entries.size()
 	max_entries = maxi(int(options.get("max_entries", max_entries)), 1)
 	_trim_to_max_entries()
-	if _entries.size() != previous_count: _revision += 1
+	if _entries.size() != previous_count:
+		_revision += 1
+		_record_projection_delta(previous_ids)
 
 
 func reset() -> void:
-	if not _entries.is_empty(): _revision += 1
-	_entries.clear()
-	_dedupe_keys.clear()
+	var previous_ids := _projection_current_ids()
+	if not _entries.is_empty():
+		_revision += 1
+		_entries.clear()
+		_dedupe_keys.clear()
+		_record_projection_delta(previous_ids)
+	else:
+		_dedupe_keys.clear()
 
 
 func ingest_events(events: Array, options: Dictionary = {}) -> Array:
@@ -36,6 +46,7 @@ func ingest_tactical_communication_events(events: Array, options: Dictionary = {
 	var added_entries: Array = []
 	if options.has("max_entries"):
 		configure({"max_entries": int(options.get("max_entries", max_entries))})
+	var previous_ids := _projection_current_ids()
 	for event_variant in events:
 		var entry: Dictionary = normalize_tactical_communication_event(event_variant)
 		if entry.is_empty():
@@ -48,7 +59,9 @@ func ingest_tactical_communication_events(events: Array, options: Dictionary = {
 		added_entries.append(entry.duplicate(true))
 	_sort_entries()
 	_trim_to_max_entries()
-	if not added_entries.is_empty(): _revision += 1
+	if not added_entries.is_empty():
+		_revision += 1
+		_record_projection_delta(previous_ids)
 	return added_entries
 
 
@@ -74,6 +87,54 @@ func get_snapshot(options: Dictionary = {}) -> Array:
 			if limit > 0 and result.size() >= limit: return result
 		last = first - 1
 	return result
+
+
+func _projection_current_ids() -> Dictionary:
+	var ids: Dictionary = {}
+	for entry: Dictionary in _entries: ids[String(entry.get("event_id", ""))] = true
+	return ids
+
+
+func _projection_metadata(entry: Dictionary) -> Dictionary:
+	return {
+		"event_id": String(entry.get("event_id", "")), "event_type": String(entry.get("event_type", "")),
+		"severity": String(entry.get("severity", "")), "created_msec": int(entry.get("created_msec", 0)),
+		"fireteam_id": String(entry.get("fireteam_id", "")), "unit_id": String(entry.get("unit_id", "")),
+		"short_text": String(entry.get("short_text", "")), "map_label": String(entry.get("map_label", "")),
+	}
+
+
+func _record_projection_delta(previous_ids: Dictionary) -> void:
+	var current_ids := _projection_current_ids()
+	var removed: Array = []
+	var upserts: Array = []
+	for id in previous_ids:
+		if not current_ids.has(id): removed.append(id)
+	for entry: Dictionary in _entries:
+		if not previous_ids.has(String(entry.event_id)): upserts.append(_projection_metadata(entry))
+	_projection_delta_history.append({"revision":_revision, "removed_ids":removed, "upserts":upserts})
+	if _projection_delta_history.size() > PROJECTION_DELTA_HISTORY_LIMIT: _projection_delta_history.pop_front()
+
+
+## Nur geaenderte IDs und ihre skalaren Indexdaten; nach verlorenem Verlauf
+## wird explizit ein vollstaendiger, isolierter Index als Fallback geliefert.
+func get_projection_delta(previous_revision: int) -> Dictionary:
+	if previous_revision == _revision:
+		return {"revision":_revision, "reset":false, "removed_ids":[], "upserts":[]}
+	if previous_revision < 0 or previous_revision > _revision or _projection_delta_history.is_empty() or previous_revision < int(_projection_delta_history[0].revision) - 1:
+		return {"revision":_revision, "reset":true, "entries":get_projection_index()}
+	var removed: Dictionary = {}
+	var upserts: Dictionary = {}
+	for change: Dictionary in _projection_delta_history:
+		if int(change.revision) <= previous_revision: continue
+		for id: Variant in change.removed_ids:
+			upserts.erase(String(id))
+			removed[String(id)] = true
+		for entry: Dictionary in change.upserts:
+			var id := String(entry.event_id)
+			removed.erase(id)
+			upserts[id] = entry
+	return {"revision":_revision, "reset":false, "removed_ids":removed.keys(), "upserts":upserts.values().duplicate(true)}
 
 
 ## Leichter, ableitbarer Index fuer Filterung und Kontaktgruppen. Er enthaelt
@@ -166,16 +227,7 @@ func _ensure_projection_index() -> void:
 			var entry: Dictionary = _entries[index]
 			var id := String(entry.get("event_id", ""))
 			_projection_entries_by_id[id] = entry
-			_projection_index.append({
-				"event_id": id,
-				"event_type": String(entry.get("event_type", "")),
-				"severity": String(entry.get("severity", "")),
-				"created_msec": int(entry.get("created_msec", 0)),
-				"fireteam_id": String(entry.get("fireteam_id", "")),
-				"unit_id": String(entry.get("unit_id", "")),
-				"short_text": String(entry.get("short_text", "")),
-				"map_label": String(entry.get("map_label", "")),
-			})
+			_projection_index.append(_projection_metadata(entry))
 		last = first - 1
 	_projection_index_revision = _revision
 

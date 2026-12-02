@@ -9,6 +9,10 @@ class CountingLog:
 	var snapshot_reads := 0
 	var max_window_request := 0
 	var index_reads := 0
+	var delta_reads := 0
+	func get_projection_delta(previous_revision: int) -> Dictionary:
+		delta_reads += 1
+		return super.get_projection_delta(previous_revision)
 	func get_projection_index() -> Array:
 		index_reads += 1
 		return super.get_projection_index()
@@ -56,8 +60,11 @@ func run() -> void:
 	check(restored, "externe Panelaktualisierung invalidiert den stillen Guard")
 	var report: Dictionary = controller.call("get_release_firefight_real_window_findings_polish_snapshot")
 	check(not Dictionary(report.get("event_log_display", {})).is_empty(), "expliziter Diagnosebericht behaelt den vollstaendigen Feedbackpfad")
+	var index_before_add := log.index_reads
+	var delta_before_add := log.delta_reads
 	log.ingest_events([{"event_id":"r13_panel_2", "event_type":"contact_report", "fireteam_id":"blue", "created_msec":50000, "short_text":"R13 second", "detail_text":"R13 second", "map_label":"CONTACT"}])
 	controller.call("_refresh_tactical_event_log_panel")
+	check(log.index_reads == index_before_add and log.delta_reads == delta_before_add + 1, "neue Revision uebernimmt nur geaenderte Indexdaten")
 	var found := false
 	for entry: Dictionary in panel.call("get_rendered_event_entries"):
 		if String(entry.get("event_id", "")) == "r13_panel_2": found = true
@@ -121,7 +128,7 @@ func run() -> void:
 	var active_applies: int = int(panel.get("_feedback_snapshot_apply_count"))
 	for index in 5: await process_frame
 	controller.call("_refresh_tactical_event_log_panel")
-	check(int(controller.get("_panel_feedback_build_count")) == builds_before_active + 1 and replacement_log.index_reads == index_before_active + 1, "unveraenderter aktiver Kontakt kopiert den Index nicht erneut")
+	check(int(controller.get("_panel_feedback_build_count")) == builds_before_active + 1 and replacement_log.index_reads == index_before_active, "unveraenderter aktiver Kontakt kopiert den Index nicht erneut")
 	check(int(panel.get("_feedback_snapshot_apply_count")) == active_applies, "unveraenderter Kontakt baut das sichtbare Fenster nicht erneut")
 	check(replacement_log.snapshot_reads == reads_before_active and panel.get("_window_owner") == replacement_log, "aktiver Kontaktpfad kopiert keine vollstaendige Besitzerhistorie")
 	for index in 5: await process_frame
@@ -140,8 +147,9 @@ func run() -> void:
 	changed_source["event_log_short_text"] = "CONTACT FIRE: Geaendert"
 	controller.set("_release_first_exchange_visible_status_source_evidence", changed_source)
 	var reads_before_change: int = replacement_log.index_reads
+	var builds_before_change: int = int(controller.get("_panel_feedback_build_count"))
 	controller.call("_refresh_tactical_event_log_panel")
-	check(replacement_log.index_reads == reads_before_change + 1, "inhaltlich geaenderter Kontakt invalidiert die Indexprojektion")
+	check(replacement_log.index_reads == reads_before_change and int(controller.get("_panel_feedback_build_count")) == builds_before_change + 1, "inhaltlich geaenderter Kontakt invalidiert die Projektion ohne Ownerkopie")
 	var changed_actual: Array = panel.call("get_rendered_event_entries")
 	active_full = controller.call("get_live_tactical_event_log_feedback_snapshot")
 	var changed_reference = PANEL.new()
