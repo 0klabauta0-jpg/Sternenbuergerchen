@@ -1,0 +1,679 @@
+{
+  "bodies": {
+    "blankenstein": {
+      "color": "7f9ab0",
+      "hex": [
+        140,
+        143
+      ],
+      "id": "blankenstein",
+      "name": "Blankenstein",
+      "orbit_id": "blankenstein_orbit",
+      "parent_id": "sun",
+      "position": [
+        0.826171875,
+        0.55859375
+      ],
+      "radius": 3.0,
+      "ring_radius": 6.0,
+      "surface_location_id": ""
+    },
+    "dyros": {
+      "color": "c4a071",
+      "hex": [
+        192,
+        123
+      ],
+      "id": "dyros",
+      "name": "Dyros",
+      "orbit_id": "dyros_orbit",
+      "parent_id": "blankenstein",
+      "position": [
+        0.990234375,
+        0.48046875
+      ],
+      "radius": 1.2,
+      "ring_radius": 3.0,
+      "surface_location_id": ""
+    },
+    "glut_1a": {
+      "color": "998679",
+      "hex": [
+        91,
+        75
+      ],
+      "id": "glut_1a",
+      "name": "Mare Nostrum A",
+      "orbit_id": "glut_1a_orbit",
+      "parent_id": "planet",
+      "position": [
+        0.501953125,
+        0.29296875
+      ],
+      "radius": 1.2,
+      "ring_radius": 3.0,
+      "surface_location_id": "satellite_crash"
+    },
+    "glut_1b": {
+      "color": "5786a3",
+      "hex": [
+        59,
+        103
+      ],
+      "id": "glut_1b",
+      "name": "Mare Nostrum B",
+      "orbit_id": "glut_1b_orbit",
+      "parent_id": "planet",
+      "position": [
+        0.431640625,
+        0.40234375
+      ],
+      "radius": 1.2,
+      "ring_radius": 3.0,
+      "surface_location_id": "trade_outpost"
+    },
+    "glut_2": {
+      "color": "aebdb9",
+      "description": "Unbewohnter Planet. Noch keine Oberflaechenorte.",
+      "hex": [
+        61,
+        43
+      ],
+      "id": "glut_2",
+      "name": "Börner II",
+      "orbit_id": "polisa_orbit",
+      "parent_id": "sun",
+      "position": [
+        0.322265625,
+        0.167968764901161
+      ],
+      "radius": 4.0,
+      "ring_radius": 7.0,
+      "surface_location_id": ""
+    },
+    "moon": {
+      "color": "c4a071",
+      "hex": [
+        118,
+        192
+      ],
+      "id": "moon",
+      "name": "Mare Nostrum C · Heimatbasis",
+      "orbit_id": "moon_orbit",
+      "parent_id": "blankenstein",
+      "position": [
+        0.8359375,
+        0.75
+      ],
+      "radius": 1.2,
+      "ring_radius": 3.0,
+      "surface_location_id": "homebase"
+    },
+    "planet": {
+      "color": "a36039",
+      "hex": [
+        95,
+        105
+      ],
+      "id": "planet",
+      "name": "Mare Nostrum",
+      "orbit_id": "planet_orbit",
+      "parent_id": "sun",
+      "position": [
+        0.576171875,
+        0.410156279802322
+      ],
+      "radius": 3.0,
+      "ring_radius": 6.0,
+      "surface_location_id": "fortified_outpost"
+    },
+    "polisa": {
+      "color": "c5c7b8",
+      "description": "Freie Handelsstation",
+      "hex": [
+        70,
+        48
+      ],
+      "id": "polisa",
+      "kind": "station",
+      "name": "Polisa",
+      "orbit_id": "",
+      "parent_id": "glut_2",
+      "position": [
+        0.3671875,
+        0.1875
+      ],
+      "radius": 0.85,
+      "ring_radius": 0.0,
+      "surface_location_id": "polisa"
+    },
+    "sun": {
+      "color": "ffad4a",
+      "hex": [
+        64.0,
+        128.0
+      ],
+      "id": "sun",
+      "name": "Börner",
+      "orbit_id": "",
+      "parent_id": "",
+      "position": [
+        0.5,
+        0.5
+      ],
+      "radius": 5.0,
+      "ring_radius": 0.0,
+      "surface_location_id": ""
+    },
+    "tarin": {
+      "color": "c4a071",
+      "hex": [
+        189,
+        86
+      ],
+      "id": "tarin",
+      "name": "Tarin",
+      "orbit_id": "tarin_orbit",
+      "parent_id": "blankenstein",
+      "position": [
+        0.90625,
+        0.335937529802322
+      ],
+      "radius": 1.2,
+      "ring_radius": 3.0,
+      "surface_location_id": ""
+    },
+    "vada": {
+      "color": "c4a071",
+      "hex": [
+        89,
+        191
+      ],
+      "id": "vada",
+      "name": "Vada",
+      "orbit_id": "vada_orbit",
+      "parent_id": "blankenstein",
+      "position": [
+        0.720703125,
+        0.746093809604645
+      ],
+      "radius": 1.2,
+      "ring_radius": 3.0,
+      "surface_location_id": ""
+    }
+  },
+  "grid_size": [
+    256.0,
+    256.0
+  ],
+  "id": "starter_system",
+  "jump_duration_seconds": 3.0,
+  "location_orbits": {
+    "distress_orbit": "planet_orbit",
+    "fortified_outpost": "planet_orbit",
+    "homebase": "moon_orbit",
+    "muellers_farm": "glut_1b_orbit",
+    "polisa": "polisa_orbit",
+    "relay_ridge": "planet_orbit",
+    "satellite_crash": "glut_1a_orbit",
+    "shady_lab": "planet_orbit",
+    "templanon": "planet_orbit",
+    "trade_outpost": "glut_1b_orbit"
+  },
+  "orbits": {
+    "blankenstein_orbit": {
+      "body_id": "blankenstein",
+      "hex": [
+        146,
+        143
+      ],
+      "id": "blankenstein_orbit",
+      "markers": [
+        {
+          "hex": [
+            146,
+            143
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.849609375,
+            0.55859375
+          ]
+        },
+        {
+          "hex": [
+            146,
+            137
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.837890625,
+            0.53515625
+          ]
+        },
+        {
+          "hex": [
+            140,
+            137
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.814453125,
+            0.53515625
+          ]
+        }
+      ],
+      "name": "Blankenstein · Orbit",
+      "position": [
+        0.849609375,
+        0.55859375
+      ]
+    },
+    "dyros_orbit": {
+      "body_id": "dyros",
+      "hex": [
+        195,
+        120
+      ],
+      "id": "dyros_orbit",
+      "markers": [
+        {
+          "hex": [
+            195,
+            120
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.99609375,
+            0.468750029802322
+          ]
+        },
+        {
+          "hex": [
+            192,
+            120
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.984375,
+            0.468750029802322
+          ]
+        },
+        {
+          "hex": [
+            189,
+            123
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.978515625,
+            0.48046875
+          ]
+        }
+      ],
+      "name": "Dyros · Orbit",
+      "position": [
+        0.99609375,
+        0.468750029802322
+      ]
+    },
+    "glut_1a_orbit": {
+      "body_id": "glut_1a",
+      "hex": [
+        94,
+        75
+      ],
+      "id": "glut_1a_orbit",
+      "markers": [
+        {
+          "hex": [
+            94,
+            75
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.513671875,
+            0.29296875
+          ]
+        },
+        {
+          "hex": [
+            91,
+            72
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.49609375,
+            0.28125
+          ]
+        },
+        {
+          "hex": [
+            88,
+            78
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.49609375,
+            0.3046875
+          ]
+        }
+      ],
+      "name": "Mare Nostrum A · Mondorbit",
+      "position": [
+        0.513671875,
+        0.29296875
+      ]
+    },
+    "glut_1b_orbit": {
+      "body_id": "glut_1b",
+      "hex": [
+        56,
+        103
+      ],
+      "id": "glut_1b_orbit",
+      "markers": [
+        {
+          "hex": [
+            56,
+            103
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.419921875,
+            0.40234375
+          ]
+        },
+        {
+          "hex": [
+            59,
+            106
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.4375,
+            0.4140625
+          ]
+        },
+        {
+          "hex": [
+            62,
+            100
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.4375,
+            0.390625
+          ]
+        }
+      ],
+      "name": "Mare Nostrum B · Mondorbit",
+      "position": [
+        0.419921875,
+        0.40234375
+      ]
+    },
+    "moon_orbit": {
+      "body_id": "moon",
+      "hex": [
+        115,
+        192
+      ],
+      "id": "moon_orbit",
+      "markers": [
+        {
+          "hex": [
+            115,
+            192
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.82421875,
+            0.75
+          ]
+        },
+        {
+          "hex": [
+            118,
+            195
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.841796875,
+            0.76171875
+          ]
+        },
+        {
+          "hex": [
+            121,
+            189
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.841796875,
+            0.73828125
+          ]
+        }
+      ],
+      "name": "Mare Nostrum C · Heimatmondorbit",
+      "position": [
+        0.82421875,
+        0.75
+      ]
+    },
+    "planet_orbit": {
+      "body_id": "planet",
+      "encounter_slots": [
+        {
+          "angle_degrees": 30.0,
+          "available": false,
+          "id": "planet_orbit_sector_01",
+          "name": "Orbitbereich 1"
+        },
+        {
+          "angle_degrees": 150.0,
+          "available": false,
+          "id": "planet_orbit_sector_02",
+          "name": "Orbitbereich 2"
+        },
+        {
+          "angle_degrees": 270.0,
+          "available": false,
+          "id": "planet_orbit_sector_03",
+          "name": "Orbitbereich 3"
+        }
+      ],
+      "hex": [
+        95,
+        111
+      ],
+      "id": "planet_orbit",
+      "markers": [
+        {
+          "hex": [
+            95,
+            111
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.587890625,
+            0.433593779802322
+          ]
+        },
+        {
+          "hex": [
+            101,
+            99
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.587890625,
+            0.38671875
+          ]
+        },
+        {
+          "hex": [
+            89,
+            105
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.552734375,
+            0.410156279802322
+          ]
+        }
+      ],
+      "name": "Mare Nostrum · Planetenorbit",
+      "position": [
+        0.587890625,
+        0.433593779802322
+      ]
+    },
+    "polisa_orbit": {
+      "body_id": "glut_2",
+      "hex": [
+        68,
+        43
+      ],
+      "id": "polisa_orbit",
+      "location_id": "polisa",
+      "markers": [
+        {
+          "hex": [
+            68,
+            43
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.349609375,
+            0.167968764901161
+          ]
+        },
+        {
+          "hex": [
+            61,
+            36
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.30859375,
+            0.140625
+          ]
+        },
+        {
+          "hex": [
+            54,
+            50
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.30859375,
+            0.1953125
+          ]
+        }
+      ],
+      "name": "Börner II / Polisa",
+      "position": [
+        0.349609375,
+        0.167968764901161
+      ]
+    },
+    "tarin_orbit": {
+      "body_id": "tarin",
+      "hex": [
+        192,
+        86
+      ],
+      "id": "tarin_orbit",
+      "markers": [
+        {
+          "hex": [
+            192,
+            86
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.91796875,
+            0.335937529802322
+          ]
+        },
+        {
+          "hex": [
+            192,
+            83
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.912109375,
+            0.324218779802322
+          ]
+        },
+        {
+          "hex": [
+            189,
+            83
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.900390625,
+            0.324218779802322
+          ]
+        }
+      ],
+      "name": "Tarin · Orbit",
+      "position": [
+        0.91796875,
+        0.335937529802322
+      ]
+    },
+    "vada_orbit": {
+      "body_id": "vada",
+      "hex": [
+        92,
+        191
+      ],
+      "id": "vada_orbit",
+      "markers": [
+        {
+          "hex": [
+            92,
+            191
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.732421875,
+            0.746093809604645
+          ]
+        },
+        {
+          "hex": [
+            92,
+            188
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.7265625,
+            0.734375
+          ]
+        },
+        {
+          "hex": [
+            89,
+            188
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.71484375,
+            0.734375
+          ]
+        }
+      ],
+      "name": "Vada · Orbit",
+      "position": [
+        0.732421875,
+        0.746093809604645
+      ]
+    }
+  },
+  "version": 4
+}

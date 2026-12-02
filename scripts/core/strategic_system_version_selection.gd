@@ -3,22 +3,16 @@ extends RefCounted
 ## Runtime/fleet and the outer save schemas do not yet use this experimental API.
 const V4 = preload("res://scripts/mission/blankenstein_system_v4_catalog.gd")
 const LEGACY_PATH := "res://data/singleplayer/star_system.json"
-const GEOMETRY_PATH := "res://docs/design/blankenstein_product_geometry_input_2026_12_02.json"
+const V4_PATH := "res://data/singleplayer/star_system_v4.json"
 
 static func resolve(version: int) -> Dictionary:
  if version not in [2, 4]: return {"ok":false,"reason":"unsupported_system_version"}
- var legacy: Variant = JSON.parse_string(FileAccess.get_file_as_string(LEGACY_PATH))
- if not legacy is Dictionary: return {"ok":false,"reason":"invalid_legacy_catalog"}
- var definition: Dictionary = legacy
- if version == 4:
-  var geometry: Variant = JSON.parse_string(FileAccess.get_file_as_string(GEOMETRY_PATH))
-  if not geometry is Dictionary: return {"ok":false,"reason":"invalid_geometry"}
-  var generated: Dictionary = V4.build(legacy, geometry)
-  if not generated.get("ok",false): return generated
-  definition = generated.definition
- else:
-  var validation: Dictionary = V4.LEGACY._validate_definition(legacy,2)
-  if not validation.get("ok",false): return {"ok":false,"reason":"invalid_legacy_catalog"}
+ var source := LEGACY_PATH if version == 2 else V4_PATH
+ var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(source))
+ if not raw is Dictionary: return {"ok":false,"reason":"invalid_system_catalog"}
+ var definition: Dictionary = raw
+ var validation: Dictionary = V4.LEGACY._validate_definition(definition,2) if version == 2 else V4.validate(definition)
+ if not validation.get("ok",false): return {"ok":false,"reason":"invalid_system_catalog"}
  return {"ok":true,"version":version,"definition":definition.duplicate(true),"fingerprint":JSON.stringify(definition,"",true).sha256_text()}
 
 static func select_for_checkpoint_header(checkpoint: Dictionary) -> Dictionary:
