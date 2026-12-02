@@ -76,13 +76,13 @@ static func walkable_rects() -> Array[Rect2]:
 	return _rects("walk_rects")
 
 
-## Felder, die diese Ueberlagerung erst begehbar gemacht hat (vorher gesperrt, z. B. Waende des alten Habitats).
-## Die Wohncontainer kopieren die Wandfelder der alten Habitat-Karte; diese Felder muessen dafuer als Wand gelten.
-static var _made_walkable: Dictionary = {}
+## The origin belongs to the actual tile, not a process-global grid coordinate.
+## Metadata is transient; model rules reconstruct it whenever the map is loaded.
+const META_ORIGINALLY_BLOCKED := "base_structure_originally_blocked"
 
 
-static func was_made_walkable(grid: Vector2i) -> bool:
-	return _made_walkable.has(grid)
+static func was_made_walkable(tile: Variant) -> bool:
+	return is_instance_valid(tile) and bool(tile.get_meta(META_ORIGINALLY_BLOCKED, false))
 
 
 ## Vor der Registrierung der Karte im Wegegraph: Felder in walk_rects begehbar machen.
@@ -100,6 +100,6 @@ static func apply_to_map(map) -> void:
 				var plane := Vector2((float(x) + float(y) * 0.5) / SCALE, float(y) * sqrt(3.0) * 0.5 / SCALE)
 				if rect.has_point(plane):
 					if not tile.walkable:
-						_made_walkable[Vector2i(x, y)] = true
+						tile.set_meta(META_ORIGINALLY_BLOCKED, true)
 					tile.walkable = true
 					tile.blocks_los = false

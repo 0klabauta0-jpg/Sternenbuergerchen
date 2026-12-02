@@ -78,7 +78,7 @@ func _apply_field_beds() -> void:
     if not Rect2(9.0, 3.0, 7.0, 6.0).has_point(Vector2(source_plane.x, source_plane.z)): continue
     var target := source + delta
     # Wandfelder der alten Habitat-Karte: vom Pod freigegebene Felder zaehlen weiter als Wand der Container.
-    if (_graph_terrain.is_walkable(source) and not STRUCTURE_BLOCKING.was_made_walkable(source)) or not _graph_ids.has(target): continue
+    if (_graph_terrain.is_walkable(source) and not STRUCTURE_BLOCKING.was_made_walkable(_graph_terrain.get_tile_at_grid(source))) or not _graph_ids.has(target): continue
     var point: int = _graph_ids[target]
     _graph.set_point_disabled(point, true)
     _field_disabled.append(point)
