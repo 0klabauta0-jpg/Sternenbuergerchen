@@ -32,5 +32,9 @@ func run() -> void:
 		actual.append({"event_id":entry.event_id, "repeat_count":entry.get("repeat_count", 0), "collapsed_event_ids":entry.get("collapsed_event_ids", [])})
 	check(expected == actual, "Kontaktketten und Zeitfenster entsprechen Originalprojektion")
 	check(grouped.contact_group_count == reference.contact_group_count and grouped.collapsed_repeat_count == reference.collapsed_repeat_count, "Gruppen- und Wiederholungszahlen stimmen")
+	var complete: Array = log.get_projection_window(grouped.entries, 0, grouped.entries.size(), log.get_revision())
+	check(complete == reference.entries, "alle materialisierten Gruppen entsprechen den Originalmeldungen")
+	var subset: Array = log.get_projection_window(grouped.entries, 1, 2, log.get_revision())
+	check(subset == reference.entries.slice(1, 3), "begrenztes Fenster stimmt auch ueber Gruppenraender")
 	mission.queue_free(); await process_frame
 	print("REVIEW_R13_GROUP_INDEX passed=%d failed=%d" % [passed, failed]); quit(1 if failed else 0)

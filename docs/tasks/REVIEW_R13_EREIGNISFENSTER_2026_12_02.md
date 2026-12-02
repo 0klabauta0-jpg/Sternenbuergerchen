@@ -22,3 +22,4 @@ Besitzerprobe Rot 0/1, Gruen 5/0 ohne Enginefehler. Bestehende Daten-/Panelpruef
 
 Die Kontaktgruppierung kann nun auch auf dem skalaren Besitzerindex erfolgen, bevor ein sichtbarer Ausschnitt ausgewaehlt wird. Eine Vergleichsprobe mit echten Controllerfunktionen ergibt identische Beleg-IDs, Kontaktketten und Summen (Rot 0/1, Gruen 2/0, ohne Enginefehler). Auch dieser Baustein ist noch nicht mit dem Panel verbunden und stellt keine Fensterungsabnahme dar.
 Ein begrenzter Gruppenfensterabruf materialisiert ausschliesslich angeforderte Vertreter und kopiert Gruppen-IDs getrennt; abweichende Ownerrevision wird abgewiesen. Ownerprobe Rot 5/1, Gruen 8/0 ohne Enginefehler. Der UI-Aufruf und die geometrische Fenstersteuerung fehlen weiterhin.
+Die ergaenzte Gegenprobe vergleicht auch die vollstaendig und nur ueber einen Gruppierungsrand materialisierten Eintraege mit dem bisherigen Controllerergebnis: 4/0 ohne Enginefehler.
