@@ -6,6 +6,12 @@ func configure(definitions: Dictionary) -> void:
 	for id in _sites:
 		_sites[id].remaining=int(_sites[id].quantity)
 		_sites[id].discovered=false
+func add_sites(definitions: Dictionary) -> void:
+	for id in definitions:
+		if not _sites.has(id):
+			_sites[id] = Dictionary(definitions[id]).duplicate(true)
+			_sites[id].remaining = int(_sites[id].quantity)
+			_sites[id].discovered = false
 func discover(id: String) -> bool:
 	if not _sites.has(id) or _sites[id].discovered: return false
 	_sites[id].discovered=true

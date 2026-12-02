@@ -1369,6 +1369,11 @@ func use_prepared_terrain(path: String, map) -> void:
 		_loaded_terrain_map_data = map
 
 
+## Szenariovorkommen fuer den Supply-Owner des aktiven Kampagnenortes.
+func get_editor_resource_sites() -> Dictionary:
+	return Dictionary(_mission_scenario.call("get_resource_sites")) if _mission_scenario != null else {}
+
+
 func _load_mission_scenario_if_available() -> void:
 	_mission_scenario = null
 	_scenario_enemy_ids = PackedStringArray()

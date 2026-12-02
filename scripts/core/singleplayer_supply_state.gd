@@ -15,6 +15,7 @@ var _inventory: Dictionary = {}
 ## nichts davon wird gespeichert: die Fachgroesse im Behaelter wird daraus nur abgeleitet.
 var _armor_provider: Callable = Callable()
 var _location_resources: Dictionary = {}
+var _editor_location_definitions: Dictionary = {}
 var _modular_capacity_baseline := -1
 var _modular_plan_cache: Dictionary = {}
 var _modular_plan_cache_revision := -1
@@ -130,6 +131,7 @@ func configure(crafts: Array = [], definitions: Dictionary = {}) -> Dictionary:
 	_modular_capacity_baseline = -1
 	_modular_plan_cache_revision = -1
 	_location_resources.clear()
+	_editor_location_definitions.clear()
 	var resources: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/location_resources.json"))
 	for place in resources:
 		var owner=load("res://scripts/core/location_runtime_state.gd").new()
@@ -1039,7 +1041,7 @@ func _load_standing_orders() -> RefCounted:
 	return owner
 
 func _export_state_base() -> Dictionary:
-	return {"schema_version":1,"definitions":_definitions.duplicate(true),"credits":_credits,"item_quantities":_item_quantities.duplicate(true),"fuel_by_craft_id":_fuel_by_craft_id.duplicate(true),"stock_by_offer_id":_stock_by_offer_id.duplicate(true),"requests":_requests.duplicate(true),"reward_receipts":_reward_receipts.duplicate(true),"revision":_revision,"inventory":_inventory_view(),"location_resources":_export_resources(),"research_receipts":_research_receipts.duplicate(true),"modular_capacity_baseline":_modular_capacity_baseline}
+	return {"schema_version":1,"definitions":_definitions.duplicate(true),"credits":_credits,"item_quantities":_item_quantities.duplicate(true),"fuel_by_craft_id":_fuel_by_craft_id.duplicate(true),"stock_by_offer_id":_stock_by_offer_id.duplicate(true),"requests":_requests.duplicate(true),"reward_receipts":_reward_receipts.duplicate(true),"revision":_revision,"inventory":_inventory_view(),"location_resources":_export_resources(),"editor_location_resources":_editor_location_definitions.duplicate(true),"research_receipts":_research_receipts.duplicate(true),"modular_capacity_baseline":_modular_capacity_baseline}
 
 func restore_state(data: Dictionary) -> Dictionary:
 	var fresh = get_script().new()
@@ -1134,6 +1136,11 @@ func restore_state(data: Dictionary) -> Dictionary:
 			return _reject("invalid_modular_capacity", "Lagerkapazität widerspricht den Raumbelegen")
 	elif modular_baseline != -1:
 		return _reject("invalid_modular_capacity", "Unerwartete Lagerbasis")
+	var editor_resources: Variant = data.get("editor_location_resources", {})
+	if typeof(editor_resources) != TYPE_DICTIONARY: return _reject("invalid_resources", "Editor-Ortsressourcen ungueltig")
+	for place in editor_resources:
+		if typeof(place) != TYPE_STRING or typeof(editor_resources[place]) != TYPE_DICTIONARY: return _reject("invalid_resources", "Editor-Ortsressourcen ungueltig")
+		if not fresh.register_editor_resource_sites(place, editor_resources[place]).get("ok", false): return _reject("invalid_resources", "Editor-Ortsressourcen ungueltig")
 	var resources: Variant=data.get("location_resources",{})
 	if typeof(resources)!=TYPE_DICTIONARY: return _reject("invalid_resources","Ortsressourcen ungueltig")
 	for place in resources:
@@ -1158,6 +1165,7 @@ func restore_state(data: Dictionary) -> Dictionary:
 	for market_key: Variant in market_saved:
 		if market_full.has(market_key): _market_stock[market_key] = clampi(int(market_saved[market_key]), 0, int(market_full[market_key]))
 	_location_resources=fresh._location_resources
+	_editor_location_definitions=fresh._editor_location_definitions.duplicate(true)
 	_definitions = fresh._definitions.duplicate(true)
 	_credits = int(data.credits)
 	# Zinsuhr: nur im Minus und mit gueltigem Schluessel; sonst steht sie (volle Periode beim naechsten Zinslauf).
@@ -1405,6 +1413,63 @@ func _change_backpack(unit_id: String, source: String, item: String, context: Di
 		bag.capacity = INVENTORY.BACKPACK_CAPACITY
 	_revision += 1
 	return {"ok": true, "loadout": Dictionary(context.loadout).duplicate(true), "message": "Rucksack abgelegt" if removing else "Rucksack angelegt"}
+
+## Fügt Szenariovorkommen atomar demselben dauerhaften Ortsbestand hinzu.
+func register_editor_resource_sites(location_id: String, definitions: Dictionary) -> Dictionary:
+	if location_id.strip_edges().is_empty(): return _reject("invalid_resources", "Ort fehlt")
+	var scenario = load("res://scripts/mission/mission_scenario_data.gd").new()
+	var previous: Dictionary = Dictionary(_editor_location_definitions.get(location_id, {}))
+	var owner: RefCounted = _location_resources.get(location_id)
+	for key in definitions:
+		if typeof(key) != TYPE_STRING or not String(key).begins_with("e2_vorkommen_") or typeof(definitions[key]) != TYPE_DICTIONARY:
+			return _reject("invalid_resources", "Vorkommenkennung ungueltig")
+		var entry: Dictionary = definitions[key]
+		var errors := PackedStringArray()
+		scenario._validate_resource_site(entry, "resource_sites", errors)
+		if not errors.is_empty() or String(entry.get("id", "")) != key:
+			return _reject("invalid_resources", "Vorkommen ungueltig")
+		var grid: Array = entry.grid
+		if not is_finite(float(grid[0])) or not is_finite(float(grid[1])) or float(grid[0]) != floorf(float(grid[0])) or float(grid[1]) != floorf(float(grid[1])) or String(key) != "e2_vorkommen_%d_%d" % [int(grid[0]), int(grid[1])]:
+			return _reject("invalid_resources", "Vorkommenkennung und Position stimmen nicht ueberein")
+		var visual_id: String = String(entry.get("visual_type_id", ""))
+		if not visual_id.is_empty():
+			var e2: GDScript = load("res://scripts/editor/editor_bestuecken.gd")
+			if e2.fixed_vorkommen_item(visual_id) != String(entry.item_id): return _reject("invalid_resources", "Benit-Farbe und Ertrag widersprechen sich")
+			for field in ["visual_rotation_degrees", "visual_scale"]:
+				var number: Variant = entry.get(field, 0.0 if field == "visual_rotation_degrees" else 1.0)
+				if typeof(number) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(number)): return _reject("invalid_resources", "Benit-Darstellung ungueltig")
+			if float(entry.get("visual_scale", 1.0)) < 0.25 or float(entry.get("visual_scale", 1.0)) > 2.5: return _reject("invalid_resources", "Benit-Groesse ungueltig")
+		if previous.has(key):
+			if _editor_site_signature(previous[key]) != _editor_site_signature(entry):
+				return _reject("resource_definition_conflict", "Vorkommen wurde nachtraeglich geaendert")
+		elif owner != null and not owner.get_site_snapshot(key).is_empty():
+			return _reject("resource_definition_conflict", "Vorkommenkennung bereits belegt")
+	if definitions.is_empty(): return {"ok": true}
+	if owner == null:
+		owner = load("res://scripts/core/location_runtime_state.gd").new()
+		owner.configure({})
+		_location_resources[location_id] = owner
+	owner.add_sites(definitions)
+	var combined: Dictionary = previous.duplicate(true)
+	var added: bool = false
+	for key in definitions:
+		if not combined.has(key):
+			combined[key] = Dictionary(definitions[key]).duplicate(true)
+			added = true
+	_editor_location_definitions[location_id] = combined
+	if added: _revision += 1
+	return {"ok": true}
+
+func _editor_site_signature(site: Dictionary) -> String:
+	var grid: Array = Array(site.get("grid", []))
+	var canonical := {"id": String(site.get("id", "")), "name": String(site.get("name", "")), "item_id": String(site.get("item_id", "")),
+		"quantity": int(site.get("quantity", 0)), "kind": String(site.get("kind", "")),
+		"required_tool": String(site.get("required_tool", "")), "grid": [int(grid[0]), int(grid[1])],
+		"duration_seconds": float(site.get("duration_seconds", 0)), "radius_world": float(site.get("radius_world", 0)),
+		"discovery_radius_world": float(site.get("discovery_radius_world", 0)),
+		"visual_type_id": String(site.get("visual_type_id", "")), "visual_rotation_degrees": float(site.get("visual_rotation_degrees", 0)),
+		"visual_scale": float(site.get("visual_scale", 1))}
+	return JSON.stringify(canonical, "", true)
 
 func get_location_resources(location_id: String) -> RefCounted:
 	return _location_resources.get(location_id)

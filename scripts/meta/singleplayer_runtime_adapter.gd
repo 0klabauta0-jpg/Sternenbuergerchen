@@ -2402,7 +2402,7 @@ func export_campaign_checkpoint() -> Dictionary:
 	for id in _supply.get("_location_resources"):
 		resources[id] = {"version":1,"location_id":id,"sites":_supply.call("get_location_resources",id).export_state()}
 	for id in _resource_owners:
-		if is_instance_valid(_resource_owners[id]): resources[id] = _resource_owners[id].call("export_state")
+		if not resources.has(id) and is_instance_valid(_resource_owners[id]): resources[id] = _resource_owners[id].call("export_state")
 	var payload := {"schema_version": 1, "campaign": state, "supply": _supply.export_state(), "onboarding": _onboarding.export_state(), "location_resources":resources,"ship_equipment":_ship_equipment.export_state(),"polisa_recruitment_market":_polisa_market.export_state()}
 	if not hex_checkpoint.is_empty(): payload["hex_tactical"] = hex_checkpoint
 	else: payload["base_personnel"] = _base_personnel.export_state() if _base_personnel != null else {}
@@ -2820,7 +2820,9 @@ func register_location_resources(mission: Node, location_id: String) -> void:
 	var owner: Node = load("res://scripts/core/location_resource_runtime.gd").new()
 	owner.name = "LocationResources"
 	mission.add_child(owner)
-	var configured: Dictionary = owner.call("configure",mission,self,location_id,{})
+	var setup: Node = mission.get_node_or_null("MissionSetup")
+	var editor_sites: Dictionary = Dictionary(setup.call("get_editor_resource_sites")) if setup != null and setup.has_method("get_editor_resource_sites") else {}
+	var configured: Dictionary = owner.call("configure",mission,self,location_id,{},editor_sites)
 	if not bool(configured.get("ok",false)):
 		owner.queue_free()
 		return
@@ -3073,6 +3075,9 @@ func _request_campaign_action(operation: String, payload: Dictionary, request_id
 		if not bool(cargo.get("ok",false)): return cargo
 		return _commit("singleplayer_campaign","load_crate",{},load_id,{"runtime_authorized":true})
 	return _reject("delivery_requires_use","C-Benit am Handelsposten über die Weltinteraktion abgeben")
+
+func register_editor_resource_sites(location_id: String, definitions: Dictionary) -> Dictionary:
+	return _supply.call("register_editor_resource_sites", location_id, definitions)
 
 func get_location_resource_stock(location_id: String) -> RefCounted:
 	return _supply.call("get_location_resources",location_id)

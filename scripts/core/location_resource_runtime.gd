@@ -10,7 +10,12 @@ var _location_id := ""
 var _definitions: Dictionary = {}
 var _stock: RefCounted
 var _sites: Dictionary:
-	get: return _stock.get_snapshot() if _stock != null else {}
+	get:
+		var all: Dictionary = _stock.get_snapshot() if _stock != null else {}
+		var active: Dictionary = {}
+		for id in _definitions:
+			if all.has(id): active[id] = all[id]
+		return active
 var _visuals: Dictionary = {}
 var last_use_diagnostic: Dictionary = {}
 var _active: Dictionary = {}
@@ -21,9 +26,10 @@ var _clock := 0.0
 var _revision := 0
 var _message := ""
 
-## extra_definitions (Editor E2): Vorkommen aus dem Szenario (vertical_slice.resource_sites, id -> Eintrag, gleiche Felder wie in
-## location_resources.json). Sie gelten NUR für einen Ort, der in der Vorratsverwaltung keine eigenen Vorkommen hat; sie liegen dann in einem
-## nicht gespeicherten Bestand. Orte mit Eintrag in location_resources.json bleiben unverändert (Spielstand, Abbau über die Vorratsverwaltung).
+## Editor-Szenariovorkommen werden vom Adapter im bestehenden Supply-Ortsowner registriert.
+## Bereits vorhandene Quellen und deren Restbestand bleiben erhalten; entfernte Editor-Sites
+## bleiben im Bestand, sind aber ohne passenden Szenarioeintrag nicht mehr sichtbar.
+## Alte Testadapter ohne Registrierung behalten den bisherigen lokalen Fallback.
 func configure(mission: Node, runtime_adapter: Node, location_id: String, restored: Dictionary = {}, extra_definitions: Dictionary = {}) -> Dictionary:
 	_mission=mission
 	_adapter=runtime_adapter
@@ -35,11 +41,23 @@ func configure(mission: Node, runtime_adapter: Node, location_id: String, restor
 	if typeof(raw)!=TYPE_DICTIONARY or _controller==null or _registry==null or _terrain==null:
 		return {"ok":false,"reason":"resource_runtime_unavailable"}
 	_definitions=Dictionary(raw.get(location_id,{})).duplicate(true)
+	if not restored.is_empty():
+		var preflight_stock: RefCounted = _adapter.call("get_location_resource_stock", location_id)
+		var preflight: Dictionary = _preflight_restore(restored, preflight_stock, extra_definitions)
+		if not preflight.get("ok", false): return preflight
+	if not extra_definitions.is_empty() and _adapter.has_method("register_editor_resource_sites"):
+		var registration: Dictionary = _adapter.call("register_editor_resource_sites", location_id, extra_definitions)
+		if not registration.get("ok", false): return registration
 	_stock = _adapter.call("get_location_resource_stock", location_id)
 	if _stock == null and not extra_definitions.is_empty() and _definitions.is_empty():
 		_definitions=extra_definitions.duplicate(true)
 		_stock = load("res://scripts/core/location_runtime_state.gd").new()
 		_stock.configure(_definitions)
+	elif _stock != null:
+		# Nur Quellen der aktuell geladenen Karte anzeigen; entfernte Editor-Sites
+		# bleiben unsichtbar im dauerhaften Bestand, damit sie sich nicht auffuellen.
+		for id in extra_definitions:
+			_definitions[id] = Dictionary(extra_definitions[id]).duplicate(true)
 	if _stock == null: return {"ok":false,"reason":"resource_stock_unavailable"}
 	_positions={}
 	for id in _definitions:
@@ -183,16 +201,55 @@ func get_snapshot() -> Dictionary:
 	return {"location_id":_location_id,"sites":visible,"active_use":_active.duplicate(true),"message":_message,"revision":_revision}
 
 func export_state() -> Dictionary:
-	return {"version":1,"location_id":_location_id,"sites":_stock.export_state()}
+	var all: Dictionary = _stock.export_state()
+	var active: Dictionary = {}
+	for id in _definitions:
+		if all.has(id): active[id] = all[id]
+	return {"version":1,"location_id":_location_id,"sites":active}
+
+## Vor jeder Registrierung pruefen, damit ein kaputter Altstand keine neue Quelle hinterlaesst.
+func _preflight_restore(state: Dictionary, stock: RefCounted, extras: Dictionary) -> Dictionary:
+	if state.get("version") != 1 or state.get("location_id") != _location_id or typeof(state.get("sites")) != TYPE_DICTIONARY:
+		return _reject("invalid_resource_state", "Ortsressourcen passen nicht zur Karte")
+	var saved: Dictionary = state.sites
+	for id in _definitions:
+		if not saved.has(id): return _reject("invalid_resource_state", "Ortsvorkommen fehlt")
+	for id in saved:
+		var definition: Dictionary = Dictionary(_definitions.get(id, {}))
+		if definition.is_empty() and extras.get(id) is Dictionary: definition = extras[id]
+		if definition.is_empty() and stock != null and String(id).begins_with("e2_vorkommen_"): definition = stock.get_site_snapshot(id)
+		if definition.is_empty() or typeof(saved[id]) != TYPE_DICTIONARY: return _reject("invalid_resource_state", "Unbekanntes Vorkommen")
+		var item: Dictionary = saved[id]
+		var amount: Variant = item.get("remaining")
+		if typeof(item.get("discovered")) != TYPE_BOOL or typeof(amount) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(amount)) or float(amount) not in [0.0, float(definition.get("quantity", -1))]:
+			return _reject("invalid_resource_state", "Ressourcenstand ungueltig")
+	return {"ok": true}
 
 func _restore(state: Dictionary) -> Dictionary:
-	if state.get("version")!=1 or state.get("location_id")!=_location_id or typeof(state.get("sites"))!=TYPE_DICTIONARY or state.sites.size()!=_sites.size(): return _reject("invalid_resource_state","Ortsressourcen passen nicht zur Karte")
+	if state.get("version")!=1 or state.get("location_id")!=_location_id or typeof(state.get("sites"))!=TYPE_DICTIONARY: return _reject("invalid_resource_state","Ortsressourcen passen nicht zur Karte")
+	var restored_sites: Dictionary = Dictionary(state.sites).duplicate(true)
+	# Ein frueherer Checkpoint kann mittlerweile entfernte Editor-Sites enthalten.
+	# Den Bestand dafuer im Supply-Owner erhalten, aber nicht in der Karte zeigen.
+	for id in restored_sites.keys():
+		if not _definitions.has(id):
+			if not String(id).begins_with("e2_vorkommen_") or _stock.get_site_snapshot(id).is_empty():
+				return _reject("invalid_resource_state","Unbekanntes Vorkommen")
+			restored_sites.erase(id)
+	# Vorhandene Alt-Checkpoints kennen spaeter gesetzte Editorvorkommen noch nicht.
+	# Deren bereits von Supply verwalteten Bestand erhalten; andere Luecken bleiben Fehler.
 	for id in _sites:
-		var entry: Variant=state.sites.get(id)
+		if not restored_sites.has(id) and String(id).begins_with("e2_vorkommen_"):
+			var existing: Dictionary = _stock.get_site_snapshot(id)
+			restored_sites[id] = {"remaining": existing.get("remaining"), "discovered": existing.get("discovered")}
+	if restored_sites.size()!=_sites.size(): return _reject("invalid_resource_state","Ortsressourcen passen nicht zur Karte")
+	for id in _sites:
+		var entry: Variant=restored_sites.get(id)
 		if typeof(entry)!=TYPE_DICTIONARY or typeof(entry.get("discovered"))!=TYPE_BOOL or typeof(entry.get("remaining")) not in [TYPE_INT,TYPE_FLOAT]: return _reject("invalid_resource_state","Ressourcenstand ungültig")
 		var amount:=float(entry.remaining)
 		if not is_finite(amount) or amount!=floor(amount) or amount<0 or amount>int(_definitions[id].quantity): return _reject("invalid_resource_state","Ressourcenmenge ungültig")
-	if not _stock.restore_state(state.sites): return _reject("invalid_resource_state","Ressourcenstand ungültig")
+	var full_state: Dictionary = _stock.export_state()
+	full_state.merge(restored_sites, true)
+	if not _stock.restore_state(full_state): return _reject("invalid_resource_state","Ressourcenstand ungültig")
 	return {"ok":true}
 
 func _reject(reason: String, message: String) -> Dictionary:
@@ -201,7 +258,7 @@ func _reject(reason: String, message: String) -> Dictionary:
 func project_bindings(snapshot: Dictionary) -> Dictionary:
 	if _stock==null: return snapshot
 	var result:=snapshot.duplicate(true)
-	for id in _stock.get_snapshot():
+	for id in _sites:
 		var site: Dictionary=_stock.get_site_snapshot(id)
 		if not site.discovered: continue
 		var selected: PackedStringArray=_controller.get("_selected_fireteam_ids")

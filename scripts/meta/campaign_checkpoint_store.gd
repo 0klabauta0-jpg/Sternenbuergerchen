@@ -271,7 +271,8 @@ static func validate_payload(payload: Dictionary) -> Dictionary:
 		for location in payload.location_resources:
 			var state: Variant = payload.location_resources[location]
 			if not payload.campaign.locations.has(location): return {"ok":false,"reason":"invalid_resource_checkpoint"}
-			var expected: Variant = resources.get(location,{})
+			var resource_owner: RefCounted = supply.get_location_resources(String(location))
+			var expected: Variant = resource_owner.get_snapshot() if resource_owner != null else resources.get(location,{})
 			if typeof(expected) != TYPE_DICTIONARY or typeof(state) != TYPE_DICTIONARY or state.get("version") != 1 or state.get("location_id") != location or typeof(state.get("sites")) != TYPE_DICTIONARY or state.sites.size() != expected.size(): return {"ok":false,"reason":"invalid_resource_checkpoint"}
 			var durable: Dictionary = Dictionary(payload.supply.get("location_resources",{}))
 			if durable.has(location) and JSON.stringify(durable[location],"",true) != JSON.stringify(state.sites,"",true): return {"ok":false,"reason":"resource_owner_mismatch"}
@@ -455,6 +456,9 @@ static func adopt_relocated_maps(payload: Dictionary) -> Array:
 	var definitions: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/location_resources.json"))
 	if typeof(definitions) != TYPE_DICTIONARY: return relocated
 	for place: String in relocated:
+		# Die bisherige Karte und ihre Editor-Vorkommen gehoeren zum alten Ortsstand.
+		if payload.get("supply") is Dictionary and payload.supply.get("editor_location_resources") is Dictionary:
+			payload.supply.editor_location_resources.erase(place)
 		if typeof(definitions.get(place)) != TYPE_DICTIONARY: continue
 		var fresh = load("res://scripts/core/location_runtime_state.gd").new()
 		fresh.configure(definitions[place])
