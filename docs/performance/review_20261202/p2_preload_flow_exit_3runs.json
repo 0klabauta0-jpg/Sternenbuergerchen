@@ -1,0 +1,112 @@
+[
+  {
+    "after": {
+      "godot_static_bytes": 305212938,
+      "private_bytes": 394887168,
+      "working_set_bytes": 440250368
+    },
+    "after_cache_clear": {
+      "godot_static_bytes": 102666399,
+      "private_bytes": 193048576,
+      "working_set_bytes": 238948352
+    },
+    "before": {
+      "godot_static_bytes": 102197671,
+      "private_bytes": 182108160,
+      "working_set_bytes": 226701312
+    },
+    "cold_flow_exit_usec": 249646,
+    "display": "headless",
+    "engine": {
+      "build": "official",
+      "hash": "71f334935c000924d403448e698df4441130df18",
+      "hex": 263682,
+      "major": 4,
+      "minor": 6,
+      "patch": 2,
+      "status": "stable",
+      "string": "4.6.2-stable (official)",
+      "timestamp": 0
+    },
+    "gpu_memory": "not measured",
+    "pending": 0,
+    "scene_count": 7,
+    "warm_flow_exit_usec": 15,
+    "run": 1,
+    "warnings": []
+  },
+  {
+    "after": {
+      "godot_static_bytes": 305214190,
+      "private_bytes": 393887744,
+      "working_set_bytes": 439054336
+    },
+    "after_cache_clear": {
+      "godot_static_bytes": 115382892,
+      "private_bytes": 204677120,
+      "working_set_bytes": 250363904
+    },
+    "before": {
+      "godot_static_bytes": 102197667,
+      "private_bytes": 182763520,
+      "working_set_bytes": 226623488
+    },
+    "cold_flow_exit_usec": 253600,
+    "display": "headless",
+    "engine": {
+      "build": "official",
+      "hash": "71f334935c000924d403448e698df4441130df18",
+      "hex": 263682,
+      "major": 4,
+      "minor": 6,
+      "patch": 2,
+      "status": "stable",
+      "string": "4.6.2-stable (official)",
+      "timestamp": 0
+    },
+    "gpu_memory": "not measured",
+    "pending": 0,
+    "scene_count": 7,
+    "warm_flow_exit_usec": 16,
+    "run": 2,
+    "warnings": [
+      "WARNING: ObjectDB instances leaked at exit (run with --verbose for details)."
+    ]
+  },
+  {
+    "after": {
+      "godot_static_bytes": 305212938,
+      "private_bytes": 396042240,
+      "working_set_bytes": 440791040
+    },
+    "after_cache_clear": {
+      "godot_static_bytes": 102666399,
+      "private_bytes": 194203648,
+      "working_set_bytes": 239493120
+    },
+    "before": {
+      "godot_static_bytes": 102197671,
+      "private_bytes": 182439936,
+      "working_set_bytes": 226324480
+    },
+    "cold_flow_exit_usec": 251994,
+    "display": "headless",
+    "engine": {
+      "build": "official",
+      "hash": "71f334935c000924d403448e698df4441130df18",
+      "hex": 263682,
+      "major": 4,
+      "minor": 6,
+      "patch": 2,
+      "status": "stable",
+      "string": "4.6.2-stable (official)",
+      "timestamp": 0
+    },
+    "gpu_memory": "not measured",
+    "pending": 0,
+    "scene_count": 7,
+    "warm_flow_exit_usec": 19,
+    "run": 3,
+    "warnings": []
+  }
+]
