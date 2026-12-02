@@ -5672,7 +5672,13 @@ func _p2_start_landscape_preparation() -> void:
 	if field == null: return
 	field.prepare_threads()
 	var chunks: Array = _regional_tiles_by_chunk.keys()
-	var focus := _get_ground_batch_chunk_position(Vector2i(_focus_grid_position.round()))
+	# The real mission starts its regional camera at spawn_alpha, while the
+	# hidden producer otherwise frames the map centre. Mirror that existing
+	# owner-provided anchor; mismatching later camera choices still fall back.
+	var start_focus: Vector2 = _focus_grid_position
+	if _terrain_map_data != null and _terrain_map_data.has_marker("spawn_alpha"):
+		start_focus = _world_to_grid_float(_terrain_map_data.get_marker_position("spawn_alpha"))
+	var focus := _get_ground_batch_chunk_position(Vector2i(start_focus.round()))
 	chunks.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var da: int = (a - focus).length_squared()
 		var db: int = (b - focus).length_squared()

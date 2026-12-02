@@ -86,7 +86,8 @@ func _verify(path: String) -> void:
 			view.set_authoring_markers_visible(false)
 			await process_frame
 			view.set_prepared_terrain_resource_cache(cache)
-			view.configure_from_map(map)
+			var initial_size: float = float(Dictionary(map.get_place_presentation()).get("initial_camera_size", 22.0))
+			view.configure_from_map(map, map.get_marker_position("spawn_alpha"), initial_size)
 			view.set_process(false)
 			var received: Dictionary = view.get_terrain_resource_preparation_snapshot()
 			_check(received.ready and received.resource_restore_count > 0 and received.geometry_build_count == 0, path + " actual receiving view restores cached geometry without rebuilding it")
