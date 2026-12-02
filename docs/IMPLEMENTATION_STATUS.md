@@ -1,5 +1,29 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-02 - Missionscontroller G6/G7 und Endstandsvergleich
+- G6/G7 Schiffskarten und nächste Anflugwahl an `MissionDropshipCardsState` verlagert. G8–G11 ebenfalls verlagert; laufender Flug bleibt in der Karte sichtbar.
+- API 2272/0, Owner 59/0, Checkpoint 66/0, Karten 43/0, ENet und Client-ACK 39/0, Datei-Continue Anflug 55/0 und Pilot 66/0. 56 Prüfungen gegen Vorher: keine neue Abweichung, ACK verbessert. Drei vorbestehende Timeouts nicht wiederholt; bekannte rote Prüfungen bleiben rot. Einzelsteuerung 100/101 → 101/101.
+- Offen: Export ist leseabhängig; Direktablage könnte Identitätsfehler verdecken. G11-Hotpath nicht separat profiliert; Polisa-Probe meldet weiter elf Scriptfehler.
+
+## 2026-12-02 - Missionscontroller G11 Truppausführung
+- Ausführungs- und Unterdrückungszustand an `FireteamExecutionState` verlagert. API 2272/0, Tick 16/0, Unterdrückung 203/0, ausgewählte Truppprüfungen grün. Hotpath-Performance nicht gesondert gemessen.
+
+## 2026-12-02 - Missionscontroller G10 Befehlspläne
+- Tabellen und Zähler an `MissionOrderPlanStore` verlagert; gezielte API-, Owner-, Lifecycle-, Rechtsklick-, Tick- und Wegpunktprüfungen grün. Vollständiger Vergleich folgt auf Endstand.
+
+## 2026-12-02 - Missionscontroller G9 Einzelbefehle
+- Einzelbefehlszustand an `MissionDirectUnitOrders` verlagert; Auswahl und Befehlsweitergabe bleiben am Controller.
+- API 2272/0; Einzelsteuerung vorher/nachher 100/101 mit gleichem vorbestehendem Multiplayer-Hinweisfehler. Vollständiger Vergleich ohne drei vorbestehende Timeouts: bis auf verbesserten ACK gleiche Zähler.
+
+## 2026-12-01 - Missionscontroller G8 Rückzug und Abflug
+- G8 an `MissionDepartureState` verlagert; Controller behält Abflugablauf und lesende Kompatibilitäts-Properties. G6/G7 und G9–G11 sind noch offen.
+- Vergleich: API 2272/0, Tanker 124/0, `campaign_casualty_final_fix` bestanden; 56 Prüfer mit Vorherwerten verglichen. Drei vorbestehende Timeouts ausgelassen, Client-ACK 32/7 → 39/0.
+
+## 2026-12-01 - Missionscontroller-Aufteilung G6–G11: vorbereitet, Übergabe an Codex
+- Noch nicht umgesetzt; der Controller ist unverändert. Vorbereitet sind fünf Owner (Schiffskarten mit Anflugentscheidung, Rückzug/Abflug, Einzelbefehle, Befehlspläne, Trupp-Ausführung), Umstellskripte für G8–G11, ein Umstellplan für G6 und die Vorher-Werte der Prüfer.
+- Befund G6: Die Einzelfelder des ausgewählten Schiffs halten während einer laufenden Absetzfolge die Wahl für den nächsten Flug, die Karte zeigt den laufenden. G7 gehört deshalb zu G6.
+- Prüfung: `mca_g6_g11_owner_units_verifier` 57/0. Task: `docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_G6_G11_2026_12_01.md`.
+
 ## 2026-12-01 - Editor: Polisa-Bausteine (S5)
 - Neue Palettengruppe „Polisa“: fünf Läden (aus dem Stationsmodell in Blender geschnitten, `art/polisa_bausteine_20261201/export_laeden.py`) sowie Verwaltung und Krankenstation (Tripo). Läden sind begehbare Bausteine (neues Katalogfeld `begehbar`: als Ganzes bearbeitbar, sperren keine Felder); Verwaltung/Krankenstation sperren wie Gebäude. Ring (170 Einheiten) bewusst nicht übernommen. Task: `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`.
 - Prüfung: `editor_polisa_bausteine_verifier` 63/0, Palette 63/0 (11 Gruppen, 164 sichtbar), Editor-, E4-, Außenposten- und Materialprüfer grün.

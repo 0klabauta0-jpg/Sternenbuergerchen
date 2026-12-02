@@ -1,0 +1,8 @@
+HEAD 463649769 dirty=1 Wed Dec  2 00:19:42     2026
+controller_api_surface_verifier | RUN_GODOT exit=0 dauer=13s | FAILzeilen=0 scriptfehler=0 | CONTROLLER_API_SURFACE passed=2272 failed=0|
+mca_g6_g11_owner_units_verifier | RUN_GODOT exit=0 dauer=1s | FAILzeilen=0 scriptfehler=0 | MCA_G6_G11_OWNER passed=57 failed=0|
+stable_mission_lifecycle_checkpoint_verifier | RUN_GODOT exit=0 dauer=5s | FAILzeilen=0 scriptfehler=0 | RESULTS: 27 passed, 0 failed|STABLE_MISSION_LIFECYCLE_CHECKPOINT_PASS|
+bugfix_mission_right_click_order_flow | RUN_GODOT exit=0 dauer=24s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 21 passed, 0 failed ===|
+order_execution_tick_verifier | RUN_GODOT exit=0 dauer=51s | FAILzeilen=0 scriptfehler=0 | ORDER_EXECUTION_TICK passed=16 failed=0|
+task_417_fireteam_waypoint_completion_cleanup | RUN_GODOT exit=0 dauer=6s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 17 passed, 0 failed ===|ALL TESTS PASSED|
+FERTIG Wed Dec  2 00:21:24     2026

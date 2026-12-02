@@ -519,10 +519,28 @@ var _selection_adapter = FIRETEAM_SELECTION_ADAPTER_SCRIPT.new()
 
 var _current_fireteam_index: int = 0
 var _current_phase_index: int = 1
-var _current_approach_index: int = 0
-var _current_approach_style: String = "normal" # per selected craft, like _current_approach_index
-var _current_approach_path: String = "normal" # steil / normal / tief, per selected craft like the style (task LA)
-var _current_arrival_mode: String = "land" # land / circle, per selected craft like the path (task LB)
+const MISSION_DROPSHIP_CARDS_STATE = preload("res://scripts/mission/mission_dropship_cards_state.gd")
+var _cards: MISSION_DROPSHIP_CARDS_STATE = MISSION_DROPSHIP_CARDS_STATE.new()
+var _current_approach_index: int:
+	get:
+		return _cards.approach_index
+	set(value):
+		_cards.set_approach_index(value)
+var _current_approach_style: String:
+	get:
+		return _cards.approach_style
+	set(value):
+		_cards.set_approach_style(value)
+var _current_approach_path: String:
+	get:
+		return _cards.approach_path
+	set(value):
+		_cards.set_approach_path(value)
+var _current_arrival_mode: String:
+	get:
+		return _cards.arrival_mode
+	set(value):
+		_cards.set_arrival_mode(value)
 var _selected_fireteam_ids: PackedStringArray = []
 var _default_fireteam_selection_initialized: bool = false
 var _focused_fireteam_id: String = ""
@@ -674,38 +692,122 @@ var _release_fire_exchange_visibility_persistence_evidence: Dictionary = {}
 var _release_fire_exchange_visibility_last_seed_event_id: String = ""
 var _release_first_exchange_visible_status_source_evidence: Dictionary = {}
 var _last_target_position: Vector2 = Vector2.ZERO
-var _lz_position: Vector2 = Vector2.ZERO
-var _has_lz_position: bool = false
+var _lz_position: Vector2:
+	get:
+		return _cards.lz_position
+	set(value):
+		_cards.move_lz(value)
+var _has_lz_position: bool:
+	get:
+		return _cards.has_lz
+	set(value):
+		_cards.set_has_lz(value)
 var _has_selected_tile: bool = false
 var _selected_tile_grid_position: Vector2i = Vector2i.ZERO
 var _selected_tile_world_position: Vector2 = Vector2.ZERO
 var _is_lz_placement_armed: bool = false
 var _lz_placement_craft_id: String = ""
 var _is_target_placement_armed: bool = false
-var _drop_ship_requested: bool = false
-var _drop_ship_staged: bool = false
-var _mission_drop_source: String = ""
-var _mission_drop_craft_id: String = ""
-var _mission_drop_display_name: String = ""
-var _mission_drop_title_text: String = ""
-var _mission_drop_texture_path: String = ""
-var _mission_drop_state: String = ""
-var _mission_drop_pilot_text: String = ""
-var _mission_drop_status_line: String = ""
-var _mission_drop_progress: float = 0.0
-var _mission_drop_eta_seconds: int = 0
-var _mission_drop_pilot_unit_id: String = ""
-var _mission_drop_pilot_display_name: String = ""
-var _mission_drop_pilot_portrait_path: String = ""
-var _mission_drop_passenger_count: int = 0
-var _mission_drop_return_requested: bool = false
-var _mission_drop_cards: Array = []
+var _drop_ship_requested: bool:
+	get:
+		return _cards.requested
+	set(value):
+		_cards.set_requested(value)
+var _drop_ship_staged: bool:
+	get:
+		return _cards.staged
+	set(value):
+		_cards.set_staged(value)
+var _mission_drop_source: String:
+	get:
+		return _cards.source
+	set(value):
+		_cards.set_source(value)
+var _mission_drop_craft_id: String:
+	get:
+		return _cards.craft_id
+	set(value):
+		_cards.set_craft_id(value)
+var _mission_drop_display_name: String:
+	get:
+		return _cards.display_name
+	set(value):
+		_cards.set_display_name(value)
+var _mission_drop_title_text: String:
+	get:
+		return _cards.title_text
+	set(value):
+		_cards.set_title_text(value)
+var _mission_drop_texture_path: String:
+	get:
+		return _cards.texture_path
+	set(value):
+		_cards.set_texture_path(value)
+var _mission_drop_state: String:
+	get:
+		return _cards.state
+	set(value):
+		_cards.set_state(value)
+var _mission_drop_pilot_text: String:
+	get:
+		return _cards.pilot_text
+	set(value):
+		_cards.set_pilot_text(value)
+var _mission_drop_status_line: String:
+	get:
+		return _cards.status_line
+	set(value):
+		_cards.set_status_line(value)
+var _mission_drop_progress: float:
+	get:
+		return _cards.progress
+	set(value):
+		_cards.set_progress(value)
+var _mission_drop_eta_seconds: int:
+	get:
+		return _cards.eta_seconds
+	set(value):
+		_cards.set_eta_seconds(value)
+var _mission_drop_pilot_unit_id: String:
+	get:
+		return _cards.pilot_unit_id
+	set(value):
+		_cards.set_pilot_unit_id(value)
+var _mission_drop_pilot_display_name: String:
+	get:
+		return _cards.pilot_display_name
+	set(value):
+		_cards.set_pilot_display_name(value)
+var _mission_drop_pilot_portrait_path: String:
+	get:
+		return _cards.pilot_portrait_path
+	set(value):
+		_cards.set_pilot_portrait_path(value)
+var _mission_drop_passenger_count: int:
+	get:
+		return _cards.passenger_count
+	set(value):
+		_cards.set_passenger_count(value)
+var _mission_drop_return_requested: bool:
+	get:
+		return _cards.return_requested
+	set(value):
+		_cards.set_return_requested(value)
+var _mission_drop_cards: Array:
+	get:
+		return _cards.cards
+	set(value):
+		_cards.replace_cards(value)
 var _air_asset_status = null
 var _air_asset_threat_resolver = null
 var _air_asset_threat_events: Array = []
 var _air_asset_lz_secure_level: float = 0.0
 var _meta_transfer_routes: Array = []
-var _drop_ship_cooldown_remaining: float = 0.0
+var _drop_ship_cooldown_remaining: float:
+	get:
+		return _cards.cooldown_remaining
+	set(value):
+		_cards.set_cooldown_remaining(value)
 var _card_refresh_time_remaining: float = 0.0
 var _runtime_hud_heavy_refresh_time_remaining: float = 0.0
 var _runtime_hud_command_refresh_pending: bool = false
@@ -912,7 +1014,11 @@ var _map_world_bounds_cache_revision: int = -1
 var _map_world_bounds_cache_valid: bool = false
 var _legacy_unit_visual_suppression_count: int = 0
 var _primary_view_legacy_unit_visuals_suppressed_once: bool = false
-var _live_drop_bootstrap_consumed: bool = false
+var _live_drop_bootstrap_consumed: bool:
+	get:
+		return _cards.live_drop_bootstrap_consumed
+	set(value):
+		_cards.set_live_drop_bootstrap_consumed(value)
 var _character_overlay_open: bool = false
 var _character_overlay_unit_id: String = ""
 var _selection_press_active: bool = false
@@ -921,12 +1027,42 @@ var _selection_press_screen_position: Vector2 = Vector2.ZERO
 var _selection_drag_screen_position: Vector2 = Vector2.ZERO
 var _selection_press_unit_id: String = ""
 var _selection_press_ctrl: bool = false
-var _order_plans_by_key: Dictionary = {}
-var _area_orders_by_id: Dictionary = {}
-var _multi_fireteam_plans_by_id: Dictionary = {}
-var _waypoint_sequence: int = 0
-var _area_order_sequence: int = 0
-var _multi_fireteam_plan_sequence: int = 0
+## MCA-G10: Wegpunktplaene, Gebietsbefehle, gemeinsame Plaene mehrerer Trupps und die drei Kennungszaehler besitzt
+## MissionOrderPlanStore (eine Instanz je Controller/Ortsinstanz). Eintragen/Entfernen/Leeren laufen ueber Commands;
+## gelesen wird typisiert ueber _plans. Die Feldnamen bleiben als Referenz-Properties fuer den stabilen
+## Missions-Checkpoint und Altverifier (Getter = Tabelle des Owners, Setter = Ersetzen ohne Kopie).
+const MISSION_ORDER_PLAN_STORE = preload("res://scripts/tactical/mission_order_plan_store.gd")
+var _plans: MISSION_ORDER_PLAN_STORE = MISSION_ORDER_PLAN_STORE.new()
+var _order_plans_by_key: Dictionary:
+	get:
+		return _plans.order_plans_by_key
+	set(value):
+		_plans.replace_order_plans(value)
+var _area_orders_by_id: Dictionary:
+	get:
+		return _plans.area_orders_by_id
+	set(value):
+		_plans.replace_area_orders(value)
+var _multi_fireteam_plans_by_id: Dictionary:
+	get:
+		return _plans.multi_fireteam_plans_by_id
+	set(value):
+		_plans.replace_multi_fireteam_plans(value)
+var _waypoint_sequence: int:
+	get:
+		return _plans.waypoint_sequence
+	set(value):
+		_plans.set_waypoint_sequence(value)
+var _area_order_sequence: int:
+	get:
+		return _plans.area_order_sequence
+	set(value):
+		_plans.set_area_order_sequence(value)
+var _multi_fireteam_plan_sequence: int:
+	get:
+		return _plans.multi_fireteam_plan_sequence
+	set(value):
+		_plans.set_multi_fireteam_plan_sequence(value)
 var _waypoint_menu_targets: Array = []
 var _area_order_menu_targets: Array = []
 var _focused_waypoint_ref: Dictionary = {}
@@ -949,7 +1085,17 @@ var _area_order_preview_last_update_msec: int = 0
 var _waypoint_menu_append_mode: bool = false
 var _area_order_menu_append_mode: bool = false
 var _order_visualizer_pending: bool = false
-var _phase_execution_by_fireteam: Dictionary = {}
+## MCA-G11: Was ein Trupp gerade ausfuehrt (Planwegpunkt, Sofortbefehl und Rueckkehr, Gebietsverteidigung/-angriff,
+## Unterdrueckung) besitzt FireteamExecutionState (eine Instanz je Controller/Ortsinstanz). Zustandswechsel laufen ueber
+## Commands; gelesen wird typisiert ueber _exec. Die Feldnamen bleiben als Referenz-Properties fuer Altverifier und die
+## ausgelagerten Pruefer-Schnappschuesse (Getter = Tabelle des Owners, Setter = Ersetzen ohne Kopie).
+const FIRETEAM_EXECUTION_STATE = preload("res://scripts/tactical/fireteam_execution_state.gd")
+var _exec: FIRETEAM_EXECUTION_STATE = FIRETEAM_EXECUTION_STATE.new()
+var _phase_execution_by_fireteam: Dictionary:
+	get:
+		return _exec.phase_by_fireteam
+	set(value):
+		_exec.replace_table("phase", value)
 var _active_behavior_profiles_by_fireteam: Dictionary = {}
 var _fire_rule_by_fireteam: Dictionary = {}
 var _fire_rule_authority_revision_by_fireteam: Dictionary = {}
@@ -958,12 +1104,36 @@ var _ad_hoc_order_controller = null
 var _area_order_resolver = null
 var _multi_fireteam_plan_resolver = null
 var _tactical_stance_controller = null
-var _ad_hoc_execution_by_fireteam: Dictionary = {}
-var _ad_hoc_resume_state_by_fireteam: Dictionary = {}
-var _area_defense_execution_by_fireteam: Dictionary = {}
-var _area_attack_execution_by_fireteam: Dictionary = {}
-var _suppression_state_by_fireteam: Dictionary = {}
-var _suppression_interrupt_pending_by_fireteam: Dictionary = {}
+var _ad_hoc_execution_by_fireteam: Dictionary:
+	get:
+		return _exec.ad_hoc_by_fireteam
+	set(value):
+		_exec.replace_table("ad_hoc", value)
+var _ad_hoc_resume_state_by_fireteam: Dictionary:
+	get:
+		return _exec.ad_hoc_resume_by_fireteam
+	set(value):
+		_exec.replace_table("ad_hoc_resume", value)
+var _area_defense_execution_by_fireteam: Dictionary:
+	get:
+		return _exec.area_defense_by_fireteam
+	set(value):
+		_exec.replace_table("area_defense", value)
+var _area_attack_execution_by_fireteam: Dictionary:
+	get:
+		return _exec.area_attack_by_fireteam
+	set(value):
+		_exec.replace_table("area_attack", value)
+var _suppression_state_by_fireteam: Dictionary:
+	get:
+		return _exec.suppression_by_fireteam
+	set(value):
+		_exec.replace_table("suppression", value)
+var _suppression_interrupt_pending_by_fireteam: Dictionary:
+	get:
+		return _exec.suppression_interrupt_pending_by_fireteam
+	set(value):
+		_exec.replace_table("suppression_interrupt_pending", value)
 var _suppression_rules_cache: Dictionary = {}
 var _coordination_manager = null
 var _fireteam_movement_controller = null
@@ -991,8 +1161,8 @@ func _ready() -> void:
 	add_to_group(WORLD_PAUSE_SCRIPT.GROUP_PRESENTATION)
 	_ensure_mission_runtime_read_models()
 	_last_target_position = _get_target_position()
-	if not _has_lz_position:
-		_lz_position = _last_target_position
+	if not _cards.has_lz:
+		_cards.move_lz(_last_target_position)
 	_apply_hud_skin()
 	HOVER_SCROLL_BEHAVIOR_SCRIPT.call("install", get_parent() if get_parent() != null else self)
 	_connect_button(move_button_path, Callable(self, "issue_move"))
@@ -1057,6 +1227,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var cards: MISSION_DROPSHIP_CARDS_STATE = _cards
 	_ensure_plan_mode_switch()
 	# G5b: Mit tickender Simulation laufen Einsteigen, Abkuehlzeit, Absetzfolge, Phasenstart und Sicherungs-Auffrischung je
 	# Tick (_run_game_time_steps); je Bild nur als Rueckfall, nie beides.
@@ -1074,8 +1245,8 @@ func _process(delta: float) -> void:
 	var scope_started_usec: int = 0
 	if profile_enabled:
 		scope_started_usec = Time.get_ticks_usec()
-	if world_running and not on_sim_tick and _drop_ship_cooldown_remaining > 0.0:
-		_drop_ship_cooldown_remaining = maxf(_drop_ship_cooldown_remaining - delta, 0.0)
+	if world_running and not on_sim_tick and cards.cooldown_remaining > 0.0:
+		cards.advance_cooldown(delta)
 	if world_running:
 		_advance_network_dropship_pending(delta)
 	if not on_sim_tick:
@@ -1500,65 +1671,17 @@ func set_planning_state(planning_state: Dictionary) -> void:
 	var preserve_live_execution: bool = _should_preserve_live_execution_during_planning_sync(planning_state)
 	var selected_tile_state_provided: bool = planning_state.has("has_selected_tile") or planning_state.has("selected_tile") or planning_state.has("selected_tile_world_position")
 	_ensure_tactical_stance_controller()
-	if planning_state.has("approach_angle"):
-		var approach_angle: String = String(planning_state.get("approach_angle", "NW")).strip_edges().to_upper()
-		var angle_index: int = APPROACH_ANGLES.find(approach_angle)
-		if angle_index != -1:
-			_current_approach_index = angle_index
-	if planning_state.has("approach_style"):
-		_current_approach_style = AIR_DEFENSE_PLAN.sanitize_style(String(planning_state.get("approach_style", "")))
-	if planning_state.has("approach_path"):
-		_current_approach_path = AIR_DEFENSE_PLAN.sanitize_path(String(planning_state.get("approach_path", "")))
-	if planning_state.has("arrival_mode"):
-		_current_arrival_mode = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(planning_state.get("arrival_mode", "")))
-	if planning_state.has("has_lz_position"):
-		_has_lz_position = bool(planning_state.get("has_lz_position", false))
-	if planning_state.has("lz_position"):
-		var next_position = planning_state.get("lz_position", Vector2.ZERO)
-		if typeof(next_position) == TYPE_VECTOR2:
-			_lz_position = next_position
-	if planning_state.has("drop_ship_requested"):
-		_drop_ship_requested = bool(planning_state.get("drop_ship_requested", false))
-	if planning_state.has("drop_ship_staged"):
-		_drop_ship_staged = bool(planning_state.get("drop_ship_staged", false))
-	if planning_state.has("mission_drop_craft_id"):
-		_mission_drop_craft_id = String(planning_state.get("mission_drop_craft_id", "")).strip_edges()
-	if planning_state.has("mission_drop_source"):
-		_mission_drop_source = String(planning_state.get("mission_drop_source", "")).strip_edges().to_lower()
-	if planning_state.has("mission_drop_display_name"):
-		_mission_drop_display_name = String(planning_state.get("mission_drop_display_name", "")).strip_edges()
-	if planning_state.has("mission_drop_title_text"):
-		_mission_drop_title_text = String(planning_state.get("mission_drop_title_text", "")).strip_edges()
-	if planning_state.has("mission_drop_texture_path"):
-		_mission_drop_texture_path = String(planning_state.get("mission_drop_texture_path", "")).strip_edges()
-	if planning_state.has("mission_drop_state"):
-		_mission_drop_state = String(planning_state.get("mission_drop_state", "")).strip_edges().to_lower()
-	if planning_state.has("mission_drop_pilot_text"):
-		_mission_drop_pilot_text = String(planning_state.get("mission_drop_pilot_text", "")).strip_edges()
-	if planning_state.has("mission_drop_status_line"):
-		_mission_drop_status_line = String(planning_state.get("mission_drop_status_line", "")).strip_edges()
-	if planning_state.has("mission_drop_progress"):
-		_mission_drop_progress = clampf(float(planning_state.get("mission_drop_progress", 0.0)), 0.0, 100.0)
-	if planning_state.has("mission_drop_eta_seconds"):
-		_mission_drop_eta_seconds = maxi(int(planning_state.get("mission_drop_eta_seconds", 0)), 0)
-	if planning_state.has("mission_drop_pilot_unit_id"):
-		_mission_drop_pilot_unit_id = String(planning_state.get("mission_drop_pilot_unit_id", "")).strip_edges()
-	if planning_state.has("mission_drop_pilot_display_name"):
-		_mission_drop_pilot_display_name = String(planning_state.get("mission_drop_pilot_display_name", "")).strip_edges()
-	if planning_state.has("mission_drop_pilot_portrait_path"):
-		_mission_drop_pilot_portrait_path = String(planning_state.get("mission_drop_pilot_portrait_path", "")).strip_edges()
-	if planning_state.has("mission_drop_passenger_count"):
-		_mission_drop_passenger_count = maxi(int(planning_state.get("mission_drop_passenger_count", 0)), 0)
-	if planning_state.has("mission_drop_return_requested"):
-		_mission_drop_return_requested = bool(planning_state.get("mission_drop_return_requested", false))
+	var angle_index: int = APPROACH_ANGLES.find(String(planning_state.get("approach_angle", "NW")).strip_edges().to_upper())
+	_cards.apply_planning_next_flight(planning_state, angle_index)
+	_cards.apply_planning_identity_and_status(planning_state)
 	if planning_state.has("mission_drop_cards"):
-		_mission_drop_cards = _sanitize_mission_dropship_cards(Array(planning_state.get("mission_drop_cards", [])))
-		if not _mission_drop_craft_id.is_empty():
-			var selected_drop_card: Dictionary = _find_raw_mission_dropship_card_entry(_mission_drop_craft_id)
+		_cards.replace_cards(_sanitize_mission_dropship_cards(Array(planning_state.get("mission_drop_cards", []))))
+		if not _cards.craft_id.is_empty():
+			var selected_drop_card: Dictionary = _find_raw_mission_dropship_card_entry(_cards.craft_id)
 			if not selected_drop_card.is_empty():
 				selected_drop_card = selected_drop_card.duplicate(true)
 				var planning_has_lz_position: bool = bool(planning_state.get("has_lz_position", false))
-				var has_multiple_drop_cards: bool = _mission_drop_cards.size() > 1
+				var has_multiple_drop_cards: bool = _cards.cards.size() > 1
 				var should_seed_lz_from_scalar: bool = not has_multiple_drop_cards or planning_has_lz_position
 				if planning_state.has("has_lz_position") and should_seed_lz_from_scalar:
 					selected_drop_card["has_lz_position"] = bool(planning_state.get("has_lz_position", false))
@@ -1628,11 +1751,7 @@ func set_planning_state(planning_state: Dictionary) -> void:
 		phase_controller.call("load_from_planning_state", planning_state, _get_max_order_plan_phase(), false)
 	_sync_phase_selection_from_controller()
 	if not preserve_live_execution:
-		_phase_execution_by_fireteam.clear()
-		_ad_hoc_execution_by_fireteam.clear()
-		_ad_hoc_resume_state_by_fireteam.clear()
-		_area_defense_execution_by_fireteam.clear()
-		_area_attack_execution_by_fireteam.clear()
+		_exec.clear_orders()
 		_active_coordination_by_id.clear()
 		# Unterdrueckung bleibt beim Planabgleich im Einsatz stehen (Stufen, Vormerkung); nur fehlende Eintraege anlegen.
 		_ensure_fireteam_suppression_state_entries()
@@ -1666,45 +1785,16 @@ func apply_meta_transport_planning_delta(delta: Dictionary) -> bool:
 			return false
 	if delta.is_empty():
 		return true
-	var previous_state: String = _mission_drop_state
-	var previous_craft: String = _mission_drop_craft_id
+	var previous_state: String = _cards.state
+	var previous_craft: String = _cards.craft_id
 	if delta.has("drop_ship_staged"):
-		_drop_ship_staged = bool(delta["drop_ship_staged"])
-	if delta.has("mission_drop_source"):
-		_mission_drop_source = String(delta["mission_drop_source"]).strip_edges().to_lower()
-	if delta.has("mission_drop_craft_id"):
-		_mission_drop_craft_id = String(delta["mission_drop_craft_id"]).strip_edges()
-	if delta.has("mission_drop_display_name"):
-		_mission_drop_display_name = String(delta["mission_drop_display_name"]).strip_edges()
-	if delta.has("mission_drop_title_text"):
-		_mission_drop_title_text = String(delta["mission_drop_title_text"]).strip_edges()
-	if delta.has("mission_drop_texture_path"):
-		_mission_drop_texture_path = String(delta["mission_drop_texture_path"]).strip_edges()
-	if delta.has("mission_drop_state"):
-		_mission_drop_state = String(delta["mission_drop_state"]).strip_edges().to_lower()
-	if delta.has("mission_drop_pilot_text"):
-		_mission_drop_pilot_text = String(delta["mission_drop_pilot_text"]).strip_edges()
-	if delta.has("mission_drop_status_line"):
-		_mission_drop_status_line = String(delta["mission_drop_status_line"]).strip_edges()
-	if delta.has("mission_drop_progress"):
-		_mission_drop_progress = clampf(float(delta["mission_drop_progress"]), 0.0, 100.0)
-	if delta.has("mission_drop_eta_seconds"):
-		_mission_drop_eta_seconds = maxi(int(delta["mission_drop_eta_seconds"]), 0)
-	if delta.has("mission_drop_pilot_unit_id"):
-		_mission_drop_pilot_unit_id = String(delta["mission_drop_pilot_unit_id"]).strip_edges()
-	if delta.has("mission_drop_pilot_display_name"):
-		_mission_drop_pilot_display_name = String(delta["mission_drop_pilot_display_name"]).strip_edges()
-	if delta.has("mission_drop_pilot_portrait_path"):
-		_mission_drop_pilot_portrait_path = String(delta["mission_drop_pilot_portrait_path"]).strip_edges()
-	if delta.has("mission_drop_passenger_count"):
-		_mission_drop_passenger_count = maxi(int(delta["mission_drop_passenger_count"]), 0)
-	if delta.has("mission_drop_return_requested"):
-		_mission_drop_return_requested = bool(delta["mission_drop_return_requested"])
+		_cards.set_staged(bool(delta["drop_ship_staged"]))
+	_cards.apply_planning_identity_and_status(delta)
 	if delta.has("embarked_unit_ids"):
 		_transport_state.replace_presence(_build_drop_unit_state_dict(Array(delta["embarked_unit_ids"])), null, null)
 	if delta.has("mission_drop_cards"):
-		_mission_drop_cards = _sanitize_mission_dropship_cards(Array(delta["mission_drop_cards"]))
-		var selected_card: Dictionary = _find_raw_mission_dropship_card_entry(_mission_drop_craft_id)
+		_cards.replace_cards(_sanitize_mission_dropship_cards(Array(delta["mission_drop_cards"])))
+		var selected_card: Dictionary = _find_raw_mission_dropship_card_entry(_cards.craft_id)
 		if not selected_card.is_empty():
 			_apply_mission_dropship_card_selection(selected_card)
 	if delta.has("meta_transfer_routes"):
@@ -1714,7 +1804,7 @@ func apply_meta_transport_planning_delta(delta: Dictionary) -> bool:
 	# planning emit or full HUD rebuild. These are existing transport consumers.
 	_refresh_mission_dropship_panel()
 	_refresh_world_overlays()
-	if previous_state != _mission_drop_state or previous_craft != _mission_drop_craft_id:
+	if previous_state != _cards.state or previous_craft != _cards.craft_id:
 		_refresh_button_state()
 		_maybe_bootstrap_live_drop()
 	return true
@@ -1723,7 +1813,7 @@ func apply_meta_transport_planning_delta(delta: Dictionary) -> bool:
 func _should_preserve_live_execution_during_planning_sync(planning_state: Dictionary) -> bool:
 	if preview_mode:
 		return false
-	if _phase_execution_by_fireteam.is_empty() and _ad_hoc_execution_by_fireteam.is_empty():
+	if _exec.has_no_plan_or_ad_hoc():
 		return false
 	if not planning_state.has("order_plans"):
 		return false
@@ -1740,34 +1830,34 @@ func _should_preserve_live_execution_during_planning_sync(planning_state: Dictio
 
 func get_planning_state() -> Dictionary:
 	_ensure_tactical_stance_controller()
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		_mission_drop_progress = _build_active_drop_sequence_progress_value()
+	if _is_active_drop_sequence_for_craft(_cards.craft_id):
+		_cards.set_progress(_build_active_drop_sequence_progress_value())
 	_store_selected_mission_dropship_plan()
 	_store_active_drop_sequence_card()
 	var planning_state: Dictionary = {
-		"has_lz_position": _has_lz_position,
-		"lz_position": _lz_position,
+		"has_lz_position": _cards.has_lz,
+		"lz_position": _cards.lz_position,
 		"approach_angle": _get_approach_angle_name(),
-		"approach_style": _current_approach_style,
-		"approach_path": _current_approach_path,
-		"arrival_mode": _current_arrival_mode,
-		"drop_ship_requested": _drop_ship_requested,
-		"drop_ship_staged": _drop_ship_staged,
-		"mission_drop_source": _mission_drop_source,
-		"mission_drop_craft_id": _mission_drop_craft_id,
-		"mission_drop_display_name": _mission_drop_display_name,
-		"mission_drop_title_text": _mission_drop_title_text,
-		"mission_drop_texture_path": _mission_drop_texture_path,
-		"mission_drop_state": _mission_drop_state,
-		"mission_drop_pilot_text": _mission_drop_pilot_text,
-		"mission_drop_status_line": _mission_drop_status_line,
-		"mission_drop_progress": _mission_drop_progress,
-		"mission_drop_eta_seconds": _mission_drop_eta_seconds,
-		"mission_drop_pilot_unit_id": _mission_drop_pilot_unit_id,
-		"mission_drop_pilot_display_name": _mission_drop_pilot_display_name,
-		"mission_drop_pilot_portrait_path": _mission_drop_pilot_portrait_path,
-		"mission_drop_passenger_count": _mission_drop_passenger_count,
-		"mission_drop_return_requested": _mission_drop_return_requested,
+		"approach_style": _cards.approach_style,
+		"approach_path": _cards.approach_path,
+		"arrival_mode": _cards.arrival_mode,
+		"drop_ship_requested": _cards.requested,
+		"drop_ship_staged": _cards.staged,
+		"mission_drop_source": _cards.source,
+		"mission_drop_craft_id": _cards.craft_id,
+		"mission_drop_display_name": _cards.display_name,
+		"mission_drop_title_text": _cards.title_text,
+		"mission_drop_texture_path": _cards.texture_path,
+		"mission_drop_state": _cards.state,
+		"mission_drop_pilot_text": _cards.pilot_text,
+		"mission_drop_status_line": _cards.status_line,
+		"mission_drop_progress": _cards.progress,
+		"mission_drop_eta_seconds": _cards.eta_seconds,
+		"mission_drop_pilot_unit_id": _cards.pilot_unit_id,
+		"mission_drop_pilot_display_name": _cards.pilot_display_name,
+		"mission_drop_pilot_portrait_path": _cards.pilot_portrait_path,
+		"mission_drop_passenger_count": _cards.passenger_count,
+		"mission_drop_return_requested": _cards.return_requested,
 		"mission_drop_cards": _build_mission_drop_cards_snapshot(),
 		"air_asset_status": get_air_asset_status_snapshot(),
 		"meta_transfer_routes": _serialize_meta_transfer_routes(),
@@ -1901,7 +1991,7 @@ func execute_selected_fireteam_orders() -> bool:
 	scope_started_usec = _command_commit_timing_clock(timing)
 	for fireteam_id_variant in _selected_fireteam_ids:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
-		if _area_defense_execution_by_fireteam.has(fireteam_id):
+		if _exec.area_defense_by_fireteam.has(fireteam_id):
 			if _try_continue_active_area_defense(fireteam_id):
 				if not _has_pending_waypoint_order(fireteam_id, target_phase_index):
 					continued_fireteams.append(fireteam_id.to_upper())
@@ -1909,7 +1999,7 @@ func execute_selected_fireteam_orders() -> bool:
 			else:
 				already_active_fireteams.append(fireteam_id.to_upper())
 				continue
-		if _area_attack_execution_by_fireteam.has(fireteam_id):
+		if _exec.area_attack_by_fireteam.has(fireteam_id):
 			if _try_continue_active_area_attack(fireteam_id):
 				if not _has_pending_waypoint_order(fireteam_id, target_phase_index):
 					continued_fireteams.append(fireteam_id.to_upper())
@@ -1920,7 +2010,7 @@ func execute_selected_fireteam_orders() -> bool:
 		if _try_replace_arrived_computer_approach(fireteam_id, target_phase_index):
 			issued_fireteams.append(fireteam_id.to_upper())
 			continue
-		if _phase_execution_by_fireteam.has(fireteam_id):
+		if _exec.phase_by_fireteam.has(fireteam_id):
 			if _try_continue_active_fireteam_order(fireteam_id):
 				continued_fireteams.append(fireteam_id.to_upper())
 				continue
@@ -1933,7 +2023,7 @@ func execute_selected_fireteam_orders() -> bool:
 			if _return_fireteam_to_plan(fireteam_id, false):
 				continued_fireteams.append(fireteam_id.to_upper())
 				continue
-		var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, target_phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, target_phase_index), null)
 		if plan == null or plan.waypoints.is_empty():
 			if _activate_next_defend_area_order(fireteam_id, target_phase_index):
 				issued_fireteams.append(fireteam_id.to_upper())
@@ -2024,7 +2114,7 @@ func _try_submit_connected_client_fireteam_orders() -> Dictionary:
 			_last_command_text = "%s | WARTE AUF HOST" % fireteam_id.to_upper()
 			_update_ui()
 			return {"handled": true, "accepted": false}
-		var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
 		if plan == null or plan.waypoints.is_empty():
 			continue
 		var waypoint_index: int = _find_next_executable_waypoint_index(plan)
@@ -2066,11 +2156,11 @@ func get_fireteam_runtime_execution_path_snapshot() -> Dictionary:
 	snapshot["controller_node_name"] = name
 	snapshot["selected_fireteam_ids"] = Array(_selected_fireteam_ids)
 	snapshot["selected_fireteam_count"] = _selected_fireteam_ids.size()
-	snapshot["order_plan_count"] = _order_plans_by_key.size()
-	snapshot["area_order_count"] = _area_orders_by_id.size()
-	snapshot["multi_fireteam_plan_count"] = _multi_fireteam_plans_by_id.size()
-	snapshot["phase_execution_count"] = _phase_execution_by_fireteam.size()
-	snapshot["ad_hoc_execution_count"] = _ad_hoc_execution_by_fireteam.size()
+	snapshot["order_plan_count"] = _plans.order_plans_by_key.size()
+	snapshot["area_order_count"] = _plans.area_orders_by_id.size()
+	snapshot["multi_fireteam_plan_count"] = _plans.multi_fireteam_plans_by_id.size()
+	snapshot["phase_execution_count"] = _exec.phase_by_fireteam.size()
+	snapshot["ad_hoc_execution_count"] = _exec.ad_hoc_by_fireteam.size()
 	snapshot["live_order_phase_index"] = _get_live_order_phase_index()
 	return snapshot
 
@@ -2116,7 +2206,7 @@ func get_mission_evacuation_snapshot() -> Dictionary:
 		"active": false,
 		"eligible": false,
 		"reason": "lz_missing",
-		"lz_position": _lz_position,
+		"lz_position": _cards.lz_position,
 		"lz_radius": MISSION_EVACUATION_LZ_RADIUS,
 		"selected_fireteam_ids": [],
 		"ground_fireteam_count": 0,
@@ -2129,7 +2219,7 @@ func get_mission_evacuation_snapshot() -> Dictionary:
 		"creates_damage_event": false,
 		"sets_multiplayer_truth": false,
 	}
-	if not _has_lz_position:
+	if not _cards.has_lz:
 		return snapshot
 	var ground_fireteam_ids: PackedStringArray = []
 	var outside_lz_fireteam_ids: PackedStringArray = []
@@ -2141,7 +2231,7 @@ func get_mission_evacuation_snapshot() -> Dictionary:
 		if anchor == null:
 			continue
 		ground_fireteam_ids.append(fireteam_id)
-		if anchor.global_position.distance_to(_lz_position) > MISSION_EVACUATION_LZ_RADIUS:
+		if anchor.global_position.distance_to(_cards.lz_position) > MISSION_EVACUATION_LZ_RADIUS:
 			outside_lz_fireteam_ids.append(fireteam_id)
 	snapshot["selected_fireteam_ids"] = Array(ground_fireteam_ids)
 	snapshot["ground_fireteam_count"] = ground_fireteam_ids.size()
@@ -2720,8 +2810,8 @@ func _on_simulation_tick_for_orders(_tick: int, delta_override: float = -1.0) ->
 	var driver_tick: Variant = driver.get("_current_tick") if driver != null else null
 	_order_step_driver_tick_seen = int(driver_tick) if driver_tick != null else -1
 	_advance_campaign_extraction(delta)
-	if _drop_ship_cooldown_remaining > 0.0:
-		_drop_ship_cooldown_remaining = maxf(_drop_ship_cooldown_remaining - delta, 0.0)
+	if _cards.cooldown_remaining > 0.0:
+		_cards.advance_cooldown(delta)
 	_update_drop_sequence(delta)
 	_run_order_execution_step(delta)
 	_flush_pending_drop_runtime_phase_starts()
@@ -2794,14 +2884,14 @@ func apply_authoritative_mission_dropship_snapshot(dropship_snapshot: Dictionary
 	var incoming_cards: Array = _sanitize_mission_dropship_cards(Array(dropship_snapshot.get("mission_drop_cards", [])))
 	if incoming_cards.is_empty():
 		return false
-	var local_craft_id: String = _mission_drop_craft_id.strip_edges()
+	var local_craft_id: String = _cards.craft_id.strip_edges()
 	var local_selected_fireteams: PackedStringArray = _selected_fireteam_ids.duplicate()
-	_mission_drop_cards = _merge_authoritative_mission_dropship_cards(incoming_cards)
+	_cards.replace_cards(_merge_authoritative_mission_dropship_cards(incoming_cards))
 	# Host-Snapshot ersetzt nur deployed/embarked; Positionen bleiben (wie bisher).
 	_transport_state.replace_presence(_build_drop_unit_state_dict(Array(dropship_snapshot.get("embarked_unit_ids", []))), _build_drop_unit_state_dict(Array(dropship_snapshot.get("deployed_unit_ids", []))), null)
 	var local_card: Dictionary = _find_raw_mission_dropship_card_entry(local_craft_id)
 	if local_card.is_empty():
-		local_card = Dictionary(_mission_drop_cards[0]).duplicate(true)
+		local_card = Dictionary(_cards.cards[0]).duplicate(true)
 		local_craft_id = String(local_card.get("craft_id", "")).strip_edges()
 	if not local_card.is_empty():
 		_apply_mission_dropship_card_selection(local_card)
@@ -2836,7 +2926,7 @@ func get_authoritative_dropship_snapshot_apply_debug_snapshot() -> Dictionary:
 
 func _merge_authoritative_mission_dropship_cards(incoming_cards: Array) -> Array:
 	var local_by_craft_id: Dictionary = {}
-	for local_variant in _mission_drop_cards:
+	for local_variant in _cards.cards:
 		if typeof(local_variant) != TYPE_DICTIONARY:
 			continue
 		var local_card: Dictionary = Dictionary(local_variant).duplicate(true)
@@ -2952,16 +3042,14 @@ func apply_authoritative_dropship_command(command: Dictionary) -> bool:
 			var lz_variant: Variant = command.get("lz_position", command.get("target_position", null))
 			if typeof(lz_variant) != TYPE_VECTOR2 and typeof(lz_variant) != TYPE_VECTOR3:
 				return false
-			_lz_position = Vector2(lz_variant.x, lz_variant.z) if typeof(lz_variant) == TYPE_VECTOR3 else Vector2(lz_variant.x, lz_variant.y)
-			_has_lz_position = true
+			_cards.set_lz(Vector2(lz_variant.x, lz_variant.z) if typeof(lz_variant) == TYPE_VECTOR3 else Vector2(lz_variant.x, lz_variant.y))
 			if command.has("approach_angle"):
-				_current_approach_index = maxi(APPROACH_ANGLES.find(_sanitize_approach_angle_name(String(command.get("approach_angle", "NW")))), 0)
-			_last_command_text = "%s SET %s @ %s" % [_build_mission_dropship_lz_name(craft_id, _mission_drop_display_name, _get_mission_dropship_card_order_number(craft_id)), _get_approach_angle_name(), _format_world_position(_lz_position)]
+				_cards.set_approach_index(maxi(APPROACH_ANGLES.find(_sanitize_approach_angle_name(String(command.get("approach_angle", "NW")))), 0))
+			_last_command_text = "%s SET %s @ %s" % [_build_mission_dropship_lz_name(craft_id, _cards.display_name, _get_mission_dropship_card_order_number(craft_id)), _get_approach_angle_name(), _format_world_position(_cards.lz_position)]
 			_store_selected_mission_dropship_plan()
 		"clear_lz":
-			_has_lz_position = false
-			_lz_position = Vector2.ZERO
-			_last_command_text = "%s LZ CLEARED" % _mission_drop_display_name
+			_cards.clear_lz()
+			_last_command_text = "%s LZ CLEARED" % _cards.display_name
 			_store_selected_mission_dropship_plan()
 		"set_dropship_approach":
 			_select_approach_angle(String(command.get("approach_angle", "NW")))
@@ -3114,7 +3202,7 @@ func _apply_authoritative_fireteam_intent(command: Dictionary) -> bool:
 		metadata["phase"] = phase_index
 		behavior_profile.metadata = metadata
 	_set_active_behavior_profile(fireteam_id, behavior_profile)
-	_phase_execution_by_fireteam[fireteam_id] = {
+	_exec.set_phase(fireteam_id, {
 		"hex_execution_scope":_new_hex_execution_scope(fireteam_id),
 		"phase": phase_index,
 		"waypoint_index": 0,
@@ -3123,10 +3211,10 @@ func _apply_authoritative_fireteam_intent(command: Dictionary) -> bool:
 		"started_msec": _game_now_msec(),
 		"execution_owner": "standalone_network_intent",
 		"standalone_network_intent": true,
-	}
+	})
 	var started: bool = _issue_waypoint_for_fireteam(fireteam_id, waypoint, phase_index, behavior_profile)
 	if not started:
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 	return started
 
 
@@ -3541,10 +3629,10 @@ func get_fireteam_orientation_snapshot() -> Array:
 
 func get_active_area_defense_snapshot() -> Array:
 	var result: Array = []
-	var fireteam_ids: Array = _area_defense_execution_by_fireteam.keys()
+	var fireteam_ids: Array = _exec.area_defense_by_fireteam.keys()
 	fireteam_ids.sort()
 	for fireteam_id_variant in fireteam_ids:
-		var state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id_variant, {})).duplicate(true)
+		var state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id_variant, {})).duplicate(true)
 		if state.is_empty():
 			continue
 		state.erase("hex_execution_scope")
@@ -3554,10 +3642,10 @@ func get_active_area_defense_snapshot() -> Array:
 
 func get_active_area_attack_snapshot() -> Array:
 	var result: Array = []
-	var fireteam_ids: Array = _area_attack_execution_by_fireteam.keys()
+	var fireteam_ids: Array = _exec.area_attack_by_fireteam.keys()
 	fireteam_ids.sort()
 	for fireteam_id_variant in fireteam_ids:
-		var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id_variant, {})).duplicate(true)
+		var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id_variant, {})).duplicate(true)
 		if state.is_empty():
 			continue
 		state.erase("hex_execution_scope")
@@ -3567,7 +3655,7 @@ func get_active_area_attack_snapshot() -> Array:
 
 func get_fireteam_attack_area_context(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if state.is_empty():
 		return {}
 	return Dictionary(state.get("target_area", {})).duplicate(true)
@@ -3616,7 +3704,7 @@ func refresh_fireteam_security_state(refresh_visuals: bool = true) -> bool:
 				_resolve_fireteam_leader_for_behavior(fireteam_id),
 				behavior_profile_dict,
 				get_fireteam_movement_state(fireteam_id),
-				Dictionary(_suppression_state_by_fireteam.get(fireteam_id, {})).duplicate(true),
+				Dictionary(_exec.suppression_by_fireteam.get(fireteam_id, {})).duplicate(true),
 				Dictionary(_ad_hoc_order_controller.call("get_active_order", fireteam_id)) if _ad_hoc_order_controller != null else {},
 				get_fireteam_contact_snapshot(fireteam_id),
 				security_context
@@ -3678,11 +3766,11 @@ func get_current_fireteam_lead_unit(fireteam_id: String):
 func get_fireteam_suppression_snapshot(fireteam_id: String = "") -> Dictionary:
 	if fireteam_id.strip_edges().is_empty():
 		var aggregated: Dictionary = {}
-		for known_fireteam_id in _suppression_state_by_fireteam.keys():
-			aggregated[String(known_fireteam_id)] = Dictionary(_suppression_state_by_fireteam[known_fireteam_id]).duplicate(true)
+		for known_fireteam_id in _exec.suppression_by_fireteam.keys():
+			aggregated[String(known_fireteam_id)] = Dictionary(_exec.suppression_by_fireteam[known_fireteam_id]).duplicate(true)
 		return aggregated
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	return Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	return Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 
 
 func get_selected_tile_snapshot() -> Dictionary:
@@ -3873,7 +3961,7 @@ func _place_lz_from_screen_position(screen_position: Vector2) -> bool:
 	var scopes_usec: Dictionary = {}
 	var scope_started_usec: int = Time.get_ticks_usec() if profile_enabled else 0
 	var armed_craft_id: String = _lz_placement_craft_id.strip_edges()
-	if not armed_craft_id.is_empty() and armed_craft_id != _mission_drop_craft_id.strip_edges():
+	if not armed_craft_id.is_empty() and armed_craft_id != _cards.craft_id.strip_edges():
 		_select_mission_dropship_craft(armed_craft_id, false)
 	if profile_enabled:
 		scopes_usec["craft_selection_usec"] = Time.get_ticks_usec() - scope_started_usec
@@ -3900,21 +3988,20 @@ func _place_lz_from_screen_position(screen_position: Vector2) -> bool:
 		_lz_placement_craft_id = ""
 		return request_network_authoritative_dropship_command(
 			"set_lz",
-			_mission_drop_craft_id,
-			_get_dropship_command_fireteam_id(_mission_drop_craft_id),
+			_cards.craft_id,
+			_get_dropship_command_fireteam_id(_cards.craft_id),
 			{"lz_position": candidate_lz_position, "approach_angle": _get_approach_angle_name()}
 		)
-	_lz_position = candidate_lz_position
-	_has_lz_position = true
+	_cards.set_lz(candidate_lz_position)
 	_is_lz_placement_armed = false
 	_lz_placement_craft_id = ""
 	if profile_enabled:
 		scopes_usec["lz_position_and_selection_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
-	var lz_label: String = _build_mission_dropship_lz_name(_mission_drop_craft_id, _mission_drop_display_name, _get_mission_dropship_card_order_number(_mission_drop_craft_id))
-	_last_command_text = "%s SET %s @ %s" % [lz_label, _get_approach_angle_name(), _format_world_position(_lz_position)]
+	var lz_label: String = _build_mission_dropship_lz_name(_cards.craft_id, _cards.display_name, _get_mission_dropship_card_order_number(_cards.craft_id))
+	_last_command_text = "%s SET %s @ %s" % [lz_label, _get_approach_angle_name(), _format_world_position(_cards.lz_position)]
 	var plateau_registry = _get_terrain_registry()
-	if _should_keep_campaign_dropship_landed() and plateau_registry != null and _campaign_cell_is_plateau(plateau_registry, plateau_registry.call("world_to_grid", _lz_position)):
+	if _should_keep_campaign_dropship_landed() and plateau_registry != null and _campaign_cell_is_plateau(plateau_registry, plateau_registry.call("world_to_grid", _cards.lz_position)):
 		_last_command_text += " – Plateau: nur aus der Luft erreichbar"
 	_store_selected_mission_dropship_plan()
 	if profile_enabled:
@@ -4023,7 +4110,7 @@ func _plan_connected_client_fireteam_command(command_type: String, display_text:
 		var ref: Dictionary = Dictionary(ref_variant)
 		var fireteam_id: String = String(ref.get("fireteam_id", "")).strip_edges().to_lower()
 		var waypoint_id: String = String(ref.get("waypoint_id", "")).strip_edges()
-		var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
 		if plan == null:
 			continue
 		for waypoint in plan.waypoints:
@@ -4075,7 +4162,7 @@ func _select_approach_style(style_name: String) -> bool:
 	var style: String = AIR_DEFENSE_PLAN.normalize_style(style_name)
 	if style.is_empty():
 		return false
-	_current_approach_style = style
+	_cards.set_approach_style(style)
 	_last_command_text = "ANFLUGSTIL %s" % String(AIR_DEFENSE_PLAN.STYLE_LABELS.get(style, style))
 	_store_selected_mission_dropship_plan()
 	_update_ui()
@@ -4088,7 +4175,7 @@ func _select_approach_path(path_name: String) -> bool:
 	var path: String = AIR_DEFENSE_PLAN.normalize_path(path_name)
 	if path.is_empty():
 		return false
-	_current_approach_path = path
+	_cards.set_approach_path(path)
 	_last_command_text = "ANFLUGART %s" % String(AIR_DEFENSE_PLAN.PATH_LABELS.get(path, path))
 	_store_selected_mission_dropship_plan()
 	_update_ui()
@@ -4101,7 +4188,7 @@ func _select_arrival_mode(mode_name: String) -> bool:
 	var mode: String = AIR_DEFENSE_PLAN.normalize_arrival_mode(mode_name)
 	if mode.is_empty():
 		return false
-	_current_arrival_mode = mode
+	_cards.set_arrival_mode(mode)
 	_last_command_text = "ANKUNFT %s" % String(AIR_DEFENSE_PLAN.ARRIVAL_LABELS.get(mode, mode))
 	_store_selected_mission_dropship_plan()
 	_update_ui()
@@ -4114,7 +4201,7 @@ func _select_approach_angle(angle_name: String) -> void:
 	var next_index: int = APPROACH_ANGLES.find(normalized_name)
 	if next_index == -1:
 		return
-	_current_approach_index = next_index
+	_cards.set_approach_index(next_index)
 	_last_command_text = "APPROACH %s" % normalized_name
 	_store_selected_mission_dropship_plan()
 	_refresh_world_overlays()
@@ -4233,7 +4320,7 @@ func _on_set_lz_pressed() -> void:
 		_update_ui()
 		return
 	_is_lz_placement_armed = not _is_lz_placement_armed
-	_lz_placement_craft_id = _mission_drop_craft_id.strip_edges() if _is_lz_placement_armed else ""
+	_lz_placement_craft_id = _cards.craft_id.strip_edges() if _is_lz_placement_armed else ""
 	_last_command_text = "CLICK MAP FOR LZ TILE" if _is_lz_placement_armed else "LZ PLACEMENT CANCELLED"
 	_update_ui()
 
@@ -4251,39 +4338,38 @@ func _request_selected_mission_dropship_drop(ignore_global_cooldown: bool = fals
 		_last_command_text = "DROP SHIP NOT ON MISSION MAP"
 		_update_ui()
 		return
-	if not ignore_global_cooldown and not preview_mode and _drop_ship_cooldown_remaining > 0.0:
-		_last_command_text = "DROP COOLDOWN %.1FS" % _drop_ship_cooldown_remaining
+	if not ignore_global_cooldown and not preview_mode and _cards.cooldown_remaining > 0.0:
+		_last_command_text = "DROP COOLDOWN %.1FS" % _cards.cooldown_remaining
 		_update_ui()
 		return
-	if not _has_lz_position:
+	if not _cards.has_lz:
 		_last_command_text = "SET LZ BEFORE DROP CALL"
 		_update_ui()
 		return
 	if not authority_committed and _should_route_dropship_command_through_network_authority():
-		request_network_authoritative_dropship_command("call_dropship", _mission_drop_craft_id, _get_dropship_command_fireteam_id(_mission_drop_craft_id))
+		request_network_authoritative_dropship_command("call_dropship", _cards.craft_id, _get_dropship_command_fireteam_id(_cards.craft_id))
 		return
-	_drop_ship_staged = true
-	_mission_drop_return_requested = false
+	_cards.stage_for_drop()
 	if preview_mode:
-		_drop_ship_requested = true
+		_cards.set_requested(true)
 		if _try_start_drop_sequence(ignore_global_cooldown):
 			_last_command_text = "DROP INBOUND %s" % _get_approach_angle_name()
 		else:
 			_last_command_text = "DROP %s" % _get_approach_angle_name()
-	elif _has_live_drop_sequence_for_craft(_mission_drop_craft_id):
+	elif _has_live_drop_sequence_for_craft(_cards.craft_id):
 		_last_command_text = "DROP ALREADY ACTIVE"
 	elif _try_start_drop_sequence(ignore_global_cooldown):
-		_drop_ship_requested = true
+		_cards.set_requested(true)
 		_last_command_text = _air_defense_feedback_text if not _air_defense_feedback_text.is_empty() else "DROP INBOUND %s" % _get_approach_angle_name()
 	else:
-		_drop_ship_requested = false
+		_cards.set_requested(false)
 		if not _air_defense_feedback_text.is_empty():
 			_last_command_text = _air_defense_feedback_text
 		elif not _drop_refusal_text.is_empty():
 			# Die Landung lehnt den Platz ab: Der Spieler liest den Grund, nicht "kein Trupp".
 			_last_command_text = _drop_refusal_text
-			_set_mission_dropship_card_feedback(_mission_drop_craft_id, _drop_refusal_text)
-			_drop_refusal_card_text_by_craft[_mission_drop_craft_id] = _drop_refusal_text
+			_set_mission_dropship_card_feedback(_cards.craft_id, _drop_refusal_text)
+			_drop_refusal_card_text_by_craft[_cards.craft_id] = _drop_refusal_text
 		else:
 			_last_command_text = "NO DROP TEAM AVAILABLE"
 	_store_selected_mission_dropship_plan()
@@ -4462,7 +4548,7 @@ func _get_phase_name() -> String:
 
 
 func _get_approach_angle_name() -> String:
-	return APPROACH_ANGLES[_current_approach_index]
+	return APPROACH_ANGLES[_cards.approach_index]
 
 
 func set_tactical_ui_visible(is_visible: bool) -> void:
@@ -4899,8 +4985,8 @@ func _update_ui_projection(include_heavy_surfaces: bool, force_heavy_surfaces: b
 
 	var call_dropship_button := get_node_or_null("../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/StrategicActionRow/CallDropshipButton") as Button
 	if call_dropship_button != null:
-		if not preview_mode and _drop_ship_cooldown_remaining > 0.0 and not _is_drop_sequence_active():
-			call_dropship_button.text = "Cooldown %ds" % int(ceil(_drop_ship_cooldown_remaining))
+		if not preview_mode and _cards.cooldown_remaining > 0.0 and not _is_drop_sequence_active():
+			call_dropship_button.text = "Cooldown %ds" % int(ceil(_cards.cooldown_remaining))
 		else:
 			match _drop_sequence_phase:
 				DROP_SEQUENCE_INBOUND:
@@ -5323,7 +5409,7 @@ func _refresh_fireteam_status_panel() -> void:
 
 func _has_pending_plan_for_fireteam(fireteam_id: String) -> bool:
 	var active_phase_index: int = _get_live_order_phase_index()
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
 	if plan == null:
 		return false
 	for waypoint in plan.waypoints:
@@ -5338,9 +5424,9 @@ func _can_return_fireteam_to_plan(fireteam_id: String) -> bool:
 		return false
 	if _has_pending_plan_for_fireteam(normalized_fireteam_id):
 		return true
-	if _ad_hoc_execution_by_fireteam.has(normalized_fireteam_id):
+	if _exec.ad_hoc_by_fireteam.has(normalized_fireteam_id):
 		return true
-	if bool(_suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
+	if bool(_exec.suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
 		return true
 	return _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", normalized_fireteam_id))
 
@@ -5365,13 +5451,13 @@ func _is_fireteam_go_recovery_context(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	if normalized_fireteam_id.is_empty():
 		return false
-	if _ad_hoc_execution_by_fireteam.has(normalized_fireteam_id):
+	if _exec.ad_hoc_by_fireteam.has(normalized_fireteam_id):
 		return true
-	if bool(_suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
+	if bool(_exec.suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
 		return true
 	if _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", normalized_fireteam_id)):
 		return true
-	var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
 	return plan != null and String(plan.status) == FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_INTERRUPTED
 
 
@@ -5379,7 +5465,7 @@ func _is_fireteam_go_recovery_blocked(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	if normalized_fireteam_id.is_empty():
 		return true
-	var suppression_state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {}))
+	var suppression_state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {}))
 	if suppression_state.is_empty():
 		return false
 	# FT-0b: gesperrt ab Stufe 2 (Niedergehalten) - passend dazu, dass der Plan erst unter Stufe 2 automatisch weiterlaeuft.
@@ -5400,13 +5486,13 @@ func _selected_fireteams_have_ad_hoc_panel_context() -> bool:
 		var normalized_fireteam_id: String = String(fireteam_id).strip_edges().to_lower()
 		if normalized_fireteam_id.is_empty():
 			continue
-		if _ad_hoc_execution_by_fireteam.has(normalized_fireteam_id) or _ad_hoc_resume_state_by_fireteam.has(normalized_fireteam_id):
+		if _exec.ad_hoc_by_fireteam.has(normalized_fireteam_id) or _exec.ad_hoc_resume_by_fireteam.has(normalized_fireteam_id):
 			return true
-		if bool(_suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
+		if bool(_exec.suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
 			return true
 		if _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", normalized_fireteam_id)):
 			return true
-		var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
 		if plan != null and String(plan.status) == FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_INTERRUPTED:
 			return true
 	return false
@@ -5547,10 +5633,10 @@ func _get_fireteam_mini_card_units(fireteam_id: String) -> Array:
 ## Besatzung aller gerade gelandeten Kampagnenschiffe als Menge (unit_id -> true). Nur lesen.
 func _parked_campaign_crew_id_set() -> Dictionary:
 	var craft_ids: Array = []
-	var own_craft_id: String = _mission_drop_craft_id.strip_edges()
+	var own_craft_id: String = _cards.craft_id.strip_edges()
 	if not own_craft_id.is_empty():
 		craft_ids.append(own_craft_id)
-	for card_variant in _mission_drop_cards:
+	for card_variant in _cards.cards:
 		if typeof(card_variant) != TYPE_DICTIONARY:
 			continue
 		var card_craft_id: String = String(Dictionary(card_variant).get("craft_id", "")).strip_edges()
@@ -5584,9 +5670,9 @@ func _is_campaign_craft_holding_crew(craft_id: String) -> bool:
 func _is_any_campaign_dropship_parked() -> bool:
 	if not _should_keep_campaign_dropship_landed():
 		return false
-	if _is_campaign_craft_holding_crew(_mission_drop_craft_id):
+	if _is_campaign_craft_holding_crew(_cards.craft_id):
 		return true
-	for card_variant in _mission_drop_cards:
+	for card_variant in _cards.cards:
 		if typeof(card_variant) == TYPE_DICTIONARY and _is_campaign_craft_holding_crew(String(Dictionary(card_variant).get("craft_id", "")).strip_edges()):
 			return true
 	return false
@@ -5640,7 +5726,7 @@ func _fireteam_has_embarked_payload(fireteam_id: String) -> bool:
 func _build_hud_embarked_unit_state() -> Dictionary:
 	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var result: Dictionary = _embarked_unit_ids.duplicate(true)
-	for card_variant in _mission_drop_cards:
+	for card_variant in _cards.cards:
 		if typeof(card_variant) != TYPE_DICTIONARY:
 			continue
 		for unit_id_variant in Array(Dictionary(card_variant).get("embarked_unit_ids", [])):
@@ -6039,7 +6125,7 @@ func _build_fireteam_mini_cards_runtime_signature() -> String:
 		if fireteam_id.is_empty():
 			continue
 		var units: Array = _get_fireteam_mini_card_units(fireteam_id)
-		var suppression_state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(fireteam_id, {}))
+		var suppression_state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(fireteam_id, {}))
 		var movement_state: Dictionary = get_fireteam_movement_state(fireteam_id)
 		var contact_context: Dictionary = _build_fireteam_contact_badge_context(fireteam_id)
 		var behavior_profile: Dictionary = get_active_behavior_profile(fireteam_id)
@@ -6090,11 +6176,11 @@ func _build_periodic_strategic_status_signature() -> String:
 		"selected_fireteam_ids": Array(_selected_fireteam_ids),
 		"focused_fireteam_id": _focused_fireteam_id,
 		"last_command_text": _last_command_text,
-		"drop_state": _mission_drop_state,
-		"drop_eta_bucket": int(_mission_drop_eta_seconds / 5),
+		"drop_state": _cards.state,
+		"drop_eta_bucket": int(_cards.eta_seconds / 5),
 		"drop_sequence_phase": _drop_sequence_phase,
 		"drop_sequence_unit_index": _drop_sequence_unit_index,
-		"cooldown_bucket": int(ceil(_drop_ship_cooldown_remaining / 5.0)),
+		"cooldown_bucket": int(ceil(_cards.cooldown_remaining / 5.0)),
 		"mission_time_bucket": _get_periodic_mission_time_bucket(),
 		"network_interaction_fingerprint": _network_mission_interaction_progress_fingerprint,
 		"network_interaction_pending": _network_mission_interaction_request_pending,
@@ -6143,19 +6229,19 @@ func _build_periodic_fire_event_signature() -> String:
 
 func _build_periodic_craft_controls_signature() -> String:
 	return JSON.stringify({
-		"craft_id": _mission_drop_craft_id,
-		"drop_state": _mission_drop_state,
-		"drop_eta_seconds": _mission_drop_eta_seconds,
-		"drop_requested": _drop_ship_requested,
-		"drop_staged": _drop_ship_staged,
-		"drop_cooldown_second": int(ceil(_drop_ship_cooldown_remaining)),
+		"craft_id": _cards.craft_id,
+		"drop_state": _cards.state,
+		"drop_eta_seconds": _cards.eta_seconds,
+		"drop_requested": _cards.requested,
+		"drop_staged": _cards.staged,
+		"drop_cooldown_second": int(ceil(_cards.cooldown_remaining)),
 		"sequence_phase": _drop_sequence_phase,
 		"sequence_unit_index": _drop_sequence_unit_index,
 		"sequence_unit_count": _drop_sequence_units.size(),
-		"return_requested": _mission_drop_return_requested,
-		"has_lz": _has_lz_position,
-		"lz_position": _lz_position,
-		"approach_index": _current_approach_index,
+		"return_requested": _cards.return_requested,
+		"has_lz": _cards.has_lz,
+		"lz_position": _cards.lz_position,
+		"approach_index": _cards.approach_index,
 		"preview_mode": preview_mode,
 	})
 
@@ -7501,7 +7587,7 @@ func _build_fireteam_member_status_row_entry(fireteam_id: String, units: Array =
 	var resolved_units: Array = units.duplicate()
 	if resolved_units.is_empty():
 		resolved_units = _get_fireteam_units(normalized_fireteam_id, true)
-	var suppression_state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {}))
+	var suppression_state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {}))
 	var is_suppressed: bool = bool(suppression_state.get("is_suppressed", false)) or bool(suppression_state.get("is_heavily_suppressed", false))
 	var members: Array = []
 	for unit in resolved_units:
@@ -7704,7 +7790,7 @@ func _build_fireteam_status_readiness_context(readiness_snapshot: Dictionary) ->
 
 func _build_fireteam_suppression_status_context(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {}))
+	var state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {}))
 	var threshold: float = maxf(float(state.get("threshold", 1.0)), 1.0)
 	var value: float = maxf(float(state.get("value", 0.0)), 0.0)
 	var is_heavily_suppressed: bool = bool(state.get("is_heavily_suppressed", false))
@@ -9098,21 +9184,21 @@ func _build_selected_fireteam_live_decision_detail_tooltip() -> String:
 
 func _build_mission_insertion_next_step_cue_snapshot(selected_card: Dictionary = {}, card_ui: Dictionary = {}) -> Dictionary:
 	var resolved_card: Dictionary = selected_card.duplicate(true)
-	var selected_craft_id: String = String(resolved_card.get("craft_id", _mission_drop_craft_id)).strip_edges()
+	var selected_craft_id: String = String(resolved_card.get("craft_id", _cards.craft_id)).strip_edges()
 	if resolved_card.is_empty():
 		resolved_card = _find_mission_dropship_card_entry(selected_craft_id)
-		if resolved_card.is_empty() and _mission_drop_cards.size() == 1:
-			resolved_card = Dictionary(_mission_drop_cards[0]).duplicate(true)
+		if resolved_card.is_empty() and _cards.cards.size() == 1:
+			resolved_card = Dictionary(_cards.cards[0]).duplicate(true)
 	if selected_craft_id.is_empty():
-		selected_craft_id = String(resolved_card.get("craft_id", _mission_drop_craft_id)).strip_edges()
-	var has_lz: bool = bool(resolved_card.get("has_lz_position", _has_lz_position))
+		selected_craft_id = String(resolved_card.get("craft_id", _cards.craft_id)).strip_edges()
+	var has_lz: bool = bool(resolved_card.get("has_lz_position", _cards.has_lz))
 	var payload_ids: Array = _sanitize_drop_payload_ids(Array(resolved_card.get("embarked_unit_ids", [])))
-	var payload_count: int = maxi(payload_ids.size(), int(resolved_card.get("passenger_count", _mission_drop_passenger_count)))
+	var payload_count: int = maxi(payload_ids.size(), int(resolved_card.get("passenger_count", _cards.passenger_count)))
 	var deployed_selected_ids: Array = _build_deployed_selected_fireteam_unit_ids()
 	var has_selected_embarked_payload: bool = _selected_fireteams_have_embarked_payload()
 	var has_insertion_context: bool = payload_count > 0 \
 		or has_selected_embarked_payload \
-		or _drop_ship_requested \
+		or _cards.requested \
 		or _is_drop_sequence_active()
 	var next_step_id: String = ""
 	var next_step_text: String = ""
@@ -9124,7 +9210,7 @@ func _build_mission_insertion_next_step_cue_snapshot(selected_card: Dictionary =
 		next_step_id = "set_lz"
 		next_step_text = "Naechster Griff: LZ auf der Karte setzen | danach Drop"
 		blocker_reason = "fireteam_in_dropship_until_lz"
-	elif _drop_sequence_phase == DROP_SEQUENCE_INBOUND or _mission_drop_state == "to_mission":
+	elif _drop_sequence_phase == DROP_SEQUENCE_INBOUND or _cards.state == "to_mission":
 		next_step_id = "wait_arrival"
 		next_step_text = "Naechster Griff: Dropship ankommen lassen | danach aussteigen"
 		blocker_reason = "dropship_inbound"
@@ -9132,9 +9218,9 @@ func _build_mission_insertion_next_step_cue_snapshot(selected_card: Dictionary =
 		next_step_id = "wait_deboarding"
 		next_step_text = "Naechster Griff: Deboarding abwarten | Fireteam wird aktiv"
 		blocker_reason = "deboarding"
-	elif has_insertion_context and has_lz and _drop_ship_cooldown_remaining > 0.0 and _drop_sequence_phase.is_empty():
+	elif has_insertion_context and has_lz and _cards.cooldown_remaining > 0.0 and _drop_sequence_phase.is_empty():
 		next_step_id = "wait_drop_ready"
-		next_step_text = "Naechster Griff: Drop bereit in %.1fs" % _drop_ship_cooldown_remaining
+		next_step_text = "Naechster Griff: Drop bereit in %.1fs" % _cards.cooldown_remaining
 		blocker_reason = "drop_cooldown"
 	elif has_insertion_context and has_lz:
 		next_step_id = "drop_fireteam"
@@ -9286,7 +9372,7 @@ func _find_multi_fireteam_plan_for_fireteam(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	if normalized_fireteam_id.is_empty():
 		return {}
-	for plan_variant in _multi_fireteam_plans_by_id.values():
+	for plan_variant in _plans.multi_fireteam_plans_by_id.values():
 		if typeof(plan_variant) != TYPE_DICTIONARY:
 			continue
 		var plan: Dictionary = Dictionary(plan_variant)
@@ -9323,10 +9409,10 @@ func _build_fireteam_waypoint_info_text(fireteam_id: String) -> String:
 	if not area_attack_text.is_empty():
 		return area_attack_text
 	var phase_index: int = _get_live_order_phase_index()
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(normalized_fireteam_id, {}))
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(normalized_fireteam_id, {}))
 	if not execution_state.is_empty():
 		phase_index = int(execution_state.get("phase", phase_index))
-	var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
 	if plan == null or plan.waypoints.is_empty():
 		return "WP keine geplanten Befehle"
 	var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
@@ -9496,9 +9582,9 @@ func _build_suppress_fire_preview_entry(fireteam_id: String, entry: Dictionary) 
 
 
 func _build_fireteam_area_defense_info_text(fireteam_id: String) -> String:
-	var state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id, {})).duplicate(true)
 	if not state.is_empty():
-		return _build_area_order_feedback_line(fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, state, _area_orders_by_id.get(String(state.get("area_order_id", "")), null))
+		return _build_area_order_feedback_line(fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, state, _plans.area_orders_by_id.get(String(state.get("area_order_id", "")), null))
 	var area_order = _find_next_defend_area_order(fireteam_id)
 	if area_order == null:
 		return ""
@@ -9506,10 +9592,10 @@ func _build_fireteam_area_defense_info_text(fireteam_id: String) -> String:
 
 
 func _build_fireteam_area_attack_info_text(fireteam_id: String) -> String:
-	var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id, {})).duplicate(true)
 	if not state.is_empty():
 		var command_type: String = String(state.get("command_type", AREA_ORDER_SCRIPT.COMMAND_TYPE_ENGAGE)).strip_edges().to_lower()
-		return _build_area_order_feedback_line(fireteam_id, command_type, state, _area_orders_by_id.get(String(state.get("area_order_id", "")), null))
+		return _build_area_order_feedback_line(fireteam_id, command_type, state, _plans.area_orders_by_id.get(String(state.get("area_order_id", "")), null))
 	var area_order = _find_next_attack_area_order(fireteam_id)
 	if area_order == null:
 		return ""
@@ -9845,29 +9931,29 @@ func _resolve_fireteam_current_decision_context(fireteam_id: String, include_pla
 	if normalized_fireteam_id.is_empty():
 		return {}
 	var phase_index: int = _get_live_order_phase_index()
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(normalized_fireteam_id, {}))
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(normalized_fireteam_id, {}))
 	if not execution_state.is_empty():
 		phase_index = int(execution_state.get("phase", phase_index))
-		var active_plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
+		var active_plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
 		var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
 		if active_plan != null and waypoint_index >= 0 and waypoint_index < active_plan.waypoints.size():
 			var waypoint = active_plan.waypoints[waypoint_index]
 			if waypoint != null and typeof(waypoint.target_position) == TYPE_VECTOR2:
 				var target_position: Vector2 = Vector2(execution_state.get("resolved_target_position", waypoint.target_position))
 				return _build_order_decision_context(normalized_fireteam_id, String(waypoint.command_type), target_position, false, 1)
-	var area_defense_state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(normalized_fireteam_id, {}))
+	var area_defense_state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(normalized_fireteam_id, {}))
 	if not area_defense_state.is_empty():
-		return _build_area_decision_context(normalized_fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, area_defense_state, _area_orders_by_id.get(String(area_defense_state.get("area_order_id", "")), null))
-	var area_attack_state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(normalized_fireteam_id, {}))
+		return _build_area_decision_context(normalized_fireteam_id, AREA_ORDER_SCRIPT.COMMAND_TYPE_DEFEND, area_defense_state, _plans.area_orders_by_id.get(String(area_defense_state.get("area_order_id", "")), null))
+	var area_attack_state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(normalized_fireteam_id, {}))
 	if not area_attack_state.is_empty():
 		var area_command_type: String = String(area_attack_state.get("command_type", AREA_ORDER_SCRIPT.COMMAND_TYPE_ENGAGE)).strip_edges().to_lower()
-		return _build_area_decision_context(normalized_fireteam_id, area_command_type, area_attack_state, _area_orders_by_id.get(String(area_attack_state.get("area_order_id", "")), null))
+		return _build_area_decision_context(normalized_fireteam_id, area_command_type, area_attack_state, _plans.area_orders_by_id.get(String(area_attack_state.get("area_order_id", "")), null))
 	var movement_state: Dictionary = get_fireteam_movement_state(normalized_fireteam_id)
 	if not movement_state.is_empty():
 		var movement_target: Vector2 = Vector2(movement_state.get("current_anchor_target_position", movement_state.get("final_target_position", Vector2.ZERO)))
 		return _build_order_decision_context(normalized_fireteam_id, String(movement_state.get("command_type", "move")), movement_target, false, 1)
 	if include_planned:
-		var planned_plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
+		var planned_plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
 		if planned_plan != null and not planned_plan.waypoints.is_empty():
 			var next_waypoint_index: int = _find_next_executable_waypoint_index(planned_plan)
 			if next_waypoint_index >= 0 and next_waypoint_index < planned_plan.waypoints.size():
@@ -10070,24 +10156,24 @@ func _build_strategic_status_text() -> String:
 	if not _last_planning_state_issue.is_empty():
 		return "Alte Planungsdaten erkannt\nBitte Plan im aktuellen\nPhasensystem neu anlegen."
 	var selected_card_state: String = ""
-	if _has_live_drop_sequence_for_craft(_mission_drop_craft_id) and not _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		var selected_card: Dictionary = _find_mission_dropship_card_entry(_mission_drop_craft_id)
+	if _has_live_drop_sequence_for_craft(_cards.craft_id) and not _is_active_drop_sequence_for_craft(_cards.craft_id):
+		var selected_card: Dictionary = _find_mission_dropship_card_entry(_cards.craft_id)
 		selected_card_state = String(selected_card.get("state", "")).strip_edges().to_lower()
 	_mission_control_state_snapshot = Dictionary(MISSION_CONTROL_STATE_PRESENTER_SCRIPT.call("build_snapshot", {
-		"has_lz": _has_lz_position,
-		"lz_text": _format_world_position(_lz_position) if _has_lz_position else "",
+		"has_lz": _cards.has_lz,
+		"lz_text": _format_world_position(_cards.lz_position) if _cards.has_lz else "",
 		"approach_name": _get_approach_angle_name(),
-		"drop_state": _mission_drop_state,
-		"eta_seconds": _mission_drop_eta_seconds,
+		"drop_state": _cards.state,
+		"eta_seconds": _cards.eta_seconds,
 		"preview_mode": preview_mode,
-		"drop_requested": _drop_ship_requested,
-		"drop_staged": _drop_ship_staged,
-		"cooldown_seconds": _drop_ship_cooldown_remaining,
+		"drop_requested": _cards.requested,
+		"drop_staged": _cards.staged,
+		"cooldown_seconds": _cards.cooldown_remaining,
 		"sequence_phase": _drop_sequence_phase,
 		"unit_index": _drop_sequence_unit_index,
 		"unit_count": _drop_sequence_units.size(),
-		"has_live_other_craft": _has_live_drop_sequence_for_craft(_mission_drop_craft_id) and not _is_active_drop_sequence_for_craft(_mission_drop_craft_id),
-		"other_drop_active": _is_drop_sequence_active() and not _is_active_drop_sequence_for_craft(_mission_drop_craft_id),
+		"has_live_other_craft": _has_live_drop_sequence_for_craft(_cards.craft_id) and not _is_active_drop_sequence_for_craft(_cards.craft_id),
+		"other_drop_active": _is_drop_sequence_active() and not _is_active_drop_sequence_for_craft(_cards.craft_id),
 		"selected_craft_state": selected_card_state,
 	}))
 	var lines: PackedStringArray = PackedStringArray(_mission_control_state_snapshot.get("visible_lines", PackedStringArray()))
@@ -12271,14 +12357,14 @@ func _is_mission_drop_available() -> bool:
 	var air_state: String = str(get_air_asset_status_snapshot().get("state", "intact")).strip_edges().to_lower()
 	if bool(AIR_ASSET_STATUS_SCRIPT.call("is_terminal_state", air_state)) or air_state == "recovering" or air_state == "unavailable":
 		return false
-	var selected_card: Dictionary = _find_mission_dropship_card_entry(_mission_drop_craft_id)
+	var selected_card: Dictionary = _find_mission_dropship_card_entry(_cards.craft_id)
 	if not selected_card.is_empty():
 		return String(selected_card.get("state", "")).strip_edges().to_lower() == "waiting"
-	if _mission_drop_state == "waiting":
+	if _cards.state == "waiting":
 		return true
-	if _drop_ship_staged and _mission_drop_craft_id.is_empty():
+	if _cards.staged and _cards.craft_id.is_empty():
 		return true
-	return _mission_drop_craft_id.is_empty() and not _embarked_unit_ids.is_empty() and _deployed_unit_ids.is_empty()
+	return _cards.craft_id.is_empty() and not _embarked_unit_ids.is_empty() and _deployed_unit_ids.is_empty()
 
 
 func _load_portrait_texture(portrait_path: String) -> Texture2D:
@@ -12415,7 +12501,7 @@ func _get_mission_dropship_card_order_number(craft_id: String, cards: Array = []
 	var normalized_craft_id: String = craft_id.strip_edges()
 	if normalized_craft_id.is_empty():
 		return -1
-	var source_cards: Array = cards if not cards.is_empty() else _mission_drop_cards
+	var source_cards: Array = cards if not cards.is_empty() else _cards.cards
 	var order_number: int = 1
 	for card_variant in source_cards:
 		if typeof(card_variant) != TYPE_DICTIONARY:
@@ -12430,8 +12516,8 @@ func _get_mission_dropship_card_order_number(craft_id: String, cards: Array = []
 
 
 func _build_mission_drop_cards_snapshot() -> Array:
-	var cards: Array = _sanitize_mission_dropship_cards(_mission_drop_cards)
-	var selected_craft_id: String = _mission_drop_craft_id.strip_edges()
+	var cards: Array = _sanitize_mission_dropship_cards(_cards.cards)
+	var selected_craft_id: String = _cards.craft_id.strip_edges()
 	if not selected_craft_id.is_empty():
 		var did_merge_selected_card: bool = false
 		for index in range(cards.size()):
@@ -12448,17 +12534,17 @@ func _build_mission_drop_cards_snapshot() -> Array:
 
 
 func _store_selected_mission_dropship_plan() -> void:
-	var selected_craft_id: String = _mission_drop_craft_id.strip_edges()
+	var selected_craft_id: String = _cards.craft_id.strip_edges()
 	if selected_craft_id.is_empty():
 		return
-	_mission_drop_cards = _build_mission_drop_cards_snapshot()
+	_cards.replace_cards(_build_mission_drop_cards_snapshot())
 
 
 func _store_active_drop_sequence_card() -> void:
 	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	if not _is_drop_sequence_active() or dseq.craft_id.strip_edges().is_empty():
 		return
-	_mission_drop_cards = _sanitize_mission_dropship_cards(_merge_active_drop_sequence_into_cards(_sanitize_mission_dropship_cards(_mission_drop_cards)))
+	_cards.replace_cards(_sanitize_mission_dropship_cards(_merge_active_drop_sequence_into_cards(_sanitize_mission_dropship_cards(_cards.cards))))
 
 
 func _merge_active_drop_sequence_into_cards(cards: Array) -> Array:
@@ -12494,13 +12580,13 @@ func _merge_active_drop_sequence_into_cards(cards: Array) -> Array:
 
 func _build_active_drop_sequence_card_fields() -> Dictionary:
 	var fields: Dictionary = _build_drop_sequence_card_fields(_capture_active_drop_sequence())
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		fields["pilot_text"] = _mission_drop_pilot_text
-		fields["pilot_unit_id"] = _mission_drop_pilot_unit_id
-		fields["pilot_display_name"] = _mission_drop_pilot_display_name
-		fields["pilot_portrait_path"] = _mission_drop_pilot_portrait_path
-		fields["texture_path"] = _mission_drop_texture_path
-		fields["title_text"] = _mission_drop_title_text
+	if _is_active_drop_sequence_for_craft(_cards.craft_id):
+		fields["pilot_text"] = _cards.pilot_text
+		fields["pilot_unit_id"] = _cards.pilot_unit_id
+		fields["pilot_display_name"] = _cards.pilot_display_name
+		fields["pilot_portrait_path"] = _cards.pilot_portrait_path
+		fields["texture_path"] = _cards.texture_path
+		fields["title_text"] = _cards.title_text
 	return fields
 
 
@@ -12527,7 +12613,7 @@ func _build_drop_sequence_card_fields(sequence: Dictionary) -> Dictionary:
 		"display_name": display_name,
 		"state": String(sequence.get("phase", "")).strip_edges().to_lower(),
 		"progress": _build_drop_sequence_progress_value(sequence),
-		"eta_seconds": _mission_drop_eta_seconds,
+		"eta_seconds": _cards.eta_seconds,
 		"passenger_count": passenger_ids.size(),
 		"embarked_unit_ids": passenger_ids,
 		"boarded_fireteam_ids": fireteam_ids,
@@ -12549,7 +12635,7 @@ func _update_mission_dropship_card_fields(craft_id: String, fields: Dictionary) 
 	var normalized_craft_id: String = craft_id.strip_edges()
 	if normalized_craft_id.is_empty():
 		return
-	var cards: Array = _sanitize_mission_dropship_cards(_mission_drop_cards)
+	var cards: Array = _sanitize_mission_dropship_cards(_cards.cards)
 	var did_update: bool = false
 	for index in range(cards.size()):
 		var card: Dictionary = Dictionary(cards[index]).duplicate(true)
@@ -12564,11 +12650,11 @@ func _update_mission_dropship_card_fields(craft_id: String, fields: Dictionary) 
 		var new_card: Dictionary = fields.duplicate(true)
 		new_card["craft_id"] = normalized_craft_id
 		cards.append(new_card)
-	_mission_drop_cards = _sanitize_mission_dropship_cards(cards)
+	_cards.replace_cards(_sanitize_mission_dropship_cards(cards))
 
 
 func _get_mission_drop_payload_source_for_craft(craft_id: String = "") -> String:
-	var source: String = _mission_drop_source.strip_edges().to_lower()
+	var source: String = _cards.source.strip_edges().to_lower()
 	var normalized_craft_id: String = craft_id.strip_edges()
 	if not normalized_craft_id.is_empty():
 		var raw_card: Dictionary = _find_raw_mission_dropship_card_entry(normalized_craft_id)
@@ -12584,41 +12670,41 @@ func _get_mission_drop_return_state(craft_id: String = "") -> String:
 
 func _write_current_mission_dropship_state_to_card(card: Dictionary) -> Dictionary:
 	var result: Dictionary = card.duplicate(true)
-	result["craft_id"] = _mission_drop_craft_id if not _mission_drop_craft_id.is_empty() else String(result.get("craft_id", "mission_drop_sequence")).strip_edges()
-	if not _mission_drop_display_name.is_empty():
-		result["display_name"] = _mission_drop_display_name
-	if not _mission_drop_title_text.is_empty():
-		result["title_text"] = _mission_drop_title_text
-	if not _mission_drop_texture_path.is_empty():
-		result["texture_path"] = _mission_drop_texture_path
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
+	result["craft_id"] = _cards.craft_id if not _cards.craft_id.is_empty() else String(result.get("craft_id", "mission_drop_sequence")).strip_edges()
+	if not _cards.display_name.is_empty():
+		result["display_name"] = _cards.display_name
+	if not _cards.title_text.is_empty():
+		result["title_text"] = _cards.title_text
+	if not _cards.texture_path.is_empty():
+		result["texture_path"] = _cards.texture_path
+	if _is_active_drop_sequence_for_craft(_cards.craft_id):
 		result["state"] = _drop_sequence_phase
-	elif not _mission_drop_state.is_empty():
-		result["state"] = _mission_drop_state
-	if not _mission_drop_pilot_text.is_empty():
-		result["pilot_text"] = _mission_drop_pilot_text
-	if not _mission_drop_status_line.is_empty():
-		result["status_line"] = _mission_drop_status_line
-	result["progress"] = _build_active_drop_sequence_progress_value() if _is_active_drop_sequence_for_craft(_mission_drop_craft_id) else _mission_drop_progress
-	result["eta_seconds"] = _mission_drop_eta_seconds
-	result["pilot_unit_id"] = _mission_drop_pilot_unit_id
-	result["pilot_display_name"] = _mission_drop_pilot_display_name
-	result["pilot_portrait_path"] = _mission_drop_pilot_portrait_path
+	elif not _cards.state.is_empty():
+		result["state"] = _cards.state
+	if not _cards.pilot_text.is_empty():
+		result["pilot_text"] = _cards.pilot_text
+	if not _cards.status_line.is_empty():
+		result["status_line"] = _cards.status_line
+	result["progress"] = _build_active_drop_sequence_progress_value() if _is_active_drop_sequence_for_craft(_cards.craft_id) else _cards.progress
+	result["eta_seconds"] = _cards.eta_seconds
+	result["pilot_unit_id"] = _cards.pilot_unit_id
+	result["pilot_display_name"] = _cards.pilot_display_name
+	result["pilot_portrait_path"] = _cards.pilot_portrait_path
 	var passenger_ids: Array = _build_sorted_drop_unit_id_array(_embarked_unit_ids)
 	if passenger_ids.is_empty():
 		var existing_passenger_ids: Array = _sanitize_drop_payload_ids(Array(result.get("embarked_unit_ids", [])))
 		if not existing_passenger_ids.is_empty():
 			passenger_ids = existing_passenger_ids
-	result["passenger_count"] = _mission_drop_passenger_count if _mission_drop_passenger_count > 0 else passenger_ids.size()
+	result["passenger_count"] = _cards.passenger_count if _cards.passenger_count > 0 else passenger_ids.size()
 	result["embarked_unit_ids"] = passenger_ids
 	var boarded_fireteam_ids: Array = _sanitize_drop_payload_ids(Array(result.get("boarded_fireteam_ids", [])))
 	if boarded_fireteam_ids.is_empty():
 		boarded_fireteam_ids = _build_fireteam_ids_for_unit_ids(passenger_ids)
 	if not boarded_fireteam_ids.is_empty():
 		result["boarded_fireteam_ids"] = boarded_fireteam_ids
-	result["has_lz_position"] = _has_lz_position
-	result["lz_position"] = _lz_position
-	if _has_lz_position:
+	result["has_lz_position"] = _cards.has_lz
+	result["lz_position"] = _cards.lz_position
+	if _cards.has_lz:
 		var lz_label: String = _build_mission_dropship_lz_name(String(result.get("craft_id", "")), String(result.get("display_name", "")), _get_mission_dropship_card_order_number(String(result.get("craft_id", ""))))
 		result["lz_label"] = lz_label
 		result["lz_name"] = lz_label
@@ -12626,13 +12712,13 @@ func _write_current_mission_dropship_state_to_card(card: Dictionary) -> Dictiona
 		result.erase("lz_label")
 		result.erase("lz_name")
 	result["approach_angle"] = _get_approach_angle_name()
-	result["approach_style"] = _current_approach_style
-	result["approach_path"] = _current_approach_path
-	result["arrival_mode"] = _current_arrival_mode
-	result["drop_ship_requested"] = _drop_ship_requested
-	result["drop_ship_staged"] = _drop_ship_staged
-	if not _mission_drop_source.is_empty() and not result.has("payload_source"):
-		result["payload_source"] = _mission_drop_source
+	result["approach_style"] = _cards.approach_style
+	result["approach_path"] = _cards.approach_path
+	result["arrival_mode"] = _cards.arrival_mode
+	result["drop_ship_requested"] = _cards.requested
+	result["drop_ship_staged"] = _cards.staged
+	if not _cards.source.is_empty() and not result.has("payload_source"):
+		result["payload_source"] = _cards.source
 	return result
 
 
@@ -12651,26 +12737,26 @@ func _sanitize_drop_payload_ids(source_ids: Array) -> Array:
 func _build_current_mission_dropship_card() -> Dictionary:
 	return _sanitize_mission_dropship_card(
 		{
-			"craft_id": _mission_drop_craft_id if not _mission_drop_craft_id.is_empty() else "mission_drop_sequence",
-			"display_name": _mission_drop_display_name if not _mission_drop_display_name.is_empty() else "Dropship",
-			"title_text": _mission_drop_title_text,
-			"texture_path": _mission_drop_texture_path,
-			"state": _drop_sequence_phase if _is_active_drop_sequence_for_craft(_mission_drop_craft_id) else _mission_drop_state,
-			"pilot_text": _mission_drop_pilot_text,
-			"status_line": _mission_drop_status_line,
+			"craft_id": _cards.craft_id if not _cards.craft_id.is_empty() else "mission_drop_sequence",
+			"display_name": _cards.display_name if not _cards.display_name.is_empty() else "Dropship",
+			"title_text": _cards.title_text,
+			"texture_path": _cards.texture_path,
+			"state": _drop_sequence_phase if _is_active_drop_sequence_for_craft(_cards.craft_id) else _cards.state,
+			"pilot_text": _cards.pilot_text,
+			"status_line": _cards.status_line,
 			"progress": _build_mission_dropship_progress_value(),
-			"eta_seconds": _mission_drop_eta_seconds,
-			"pilot_unit_id": _mission_drop_pilot_unit_id,
-			"pilot_display_name": _mission_drop_pilot_display_name,
-			"pilot_portrait_path": _mission_drop_pilot_portrait_path,
-			"passenger_count": _mission_drop_passenger_count if _mission_drop_passenger_count > 0 else _embarked_unit_ids.size(),
+			"eta_seconds": _cards.eta_seconds,
+			"pilot_unit_id": _cards.pilot_unit_id,
+			"pilot_display_name": _cards.pilot_display_name,
+			"pilot_portrait_path": _cards.pilot_portrait_path,
+			"passenger_count": _cards.passenger_count if _cards.passenger_count > 0 else _embarked_unit_ids.size(),
 		}
 	)
 
 
 func _get_mission_dropship_card_entries() -> Array:
-	var entries: Array = _sanitize_mission_dropship_cards(_mission_drop_cards)
-	var selected_craft_id: String = _mission_drop_craft_id.strip_edges()
+	var entries: Array = _sanitize_mission_dropship_cards(_cards.cards)
+	var selected_craft_id: String = _cards.craft_id.strip_edges()
 	if not selected_craft_id.is_empty():
 		var did_merge_selected_card: bool = false
 		for index in range(entries.size()):
@@ -12682,7 +12768,7 @@ func _get_mission_dropship_card_entries() -> Array:
 			break
 		if not did_merge_selected_card:
 			entries.append(_write_current_mission_dropship_state_to_card(_build_current_mission_dropship_card()))
-	if entries.is_empty() and (not _mission_drop_craft_id.is_empty() or _is_drop_sequence_active()):
+	if entries.is_empty() and (not _cards.craft_id.is_empty() or _is_drop_sequence_active()):
 		entries.append(_build_current_mission_dropship_card())
 	entries = _merge_active_drop_sequence_into_cards(entries)
 	return _sanitize_mission_dropship_cards(entries)
@@ -12758,7 +12844,7 @@ func _find_raw_mission_dropship_card_entry(craft_id: String) -> Dictionary:
 	var normalized_craft_id: String = craft_id.strip_edges()
 	if normalized_craft_id.is_empty():
 		return {}
-	for card_variant in _mission_drop_cards:
+	for card_variant in _cards.cards:
 		if typeof(card_variant) != TYPE_DICTIONARY:
 			continue
 		var card: Dictionary = Dictionary(card_variant)
@@ -12768,15 +12854,15 @@ func _find_raw_mission_dropship_card_entry(craft_id: String) -> Dictionary:
 
 
 func _sync_selected_mission_dropship_payload_presence_from_card() -> void:
-	var selected_card: Dictionary = _find_raw_mission_dropship_card_entry(_mission_drop_craft_id)
+	var selected_card: Dictionary = _find_raw_mission_dropship_card_entry(_cards.craft_id)
 	if selected_card.is_empty() or not bool(selected_card.get("has_embarked_payload", false)):
 		return
 	var payload_ids: Array = _sanitize_drop_payload_ids(Array(selected_card.get("embarked_unit_ids", [])))
 	var active_payload_ids: Array = _transport_state.rebuild_embarked_from_payload(payload_ids)
 	if active_payload_ids.is_empty():
-		_mission_drop_passenger_count = 0
+		_cards.set_passenger_count(0)
 	else:
-		_mission_drop_passenger_count = maxi(_mission_drop_passenger_count, active_payload_ids.size())
+		_cards.set_passenger_count(maxi(_cards.passenger_count, active_payload_ids.size()))
 
 
 func select_mission_dropship_craft(craft_id: String) -> bool:
@@ -12794,7 +12880,7 @@ func select_mission_dropship_fireteam(craft_id: String, fireteam_id: String) -> 
 	if not _select_mission_dropship_craft(normalized_craft_id, false):
 		return false
 	_set_selected_fireteams(PackedStringArray([normalized_fireteam_id]), false)
-	_last_command_text = "FIRETEAM SELECTED: %s | %s" % [_get_fireteam_display_label(normalized_fireteam_id), _mission_drop_display_name]
+	_last_command_text = "FIRETEAM SELECTED: %s | %s" % [_get_fireteam_display_label(normalized_fireteam_id), _cards.display_name]
 	_refresh_button_state()
 	_update_ui()
 	_emit_planning_state_changed()
@@ -12803,7 +12889,7 @@ func select_mission_dropship_fireteam(craft_id: String, fireteam_id: String) -> 
 
 func _select_mission_dropship_craft(craft_id: String, should_emit_signal: bool = true, should_refresh_ui: bool = true) -> bool:
 	var normalized_craft_id: String = craft_id.strip_edges()
-	var current_craft_id: String = _mission_drop_craft_id.strip_edges()
+	var current_craft_id: String = _cards.craft_id.strip_edges()
 	if _is_drop_sequence_active() and normalized_craft_id != current_craft_id:
 		if _drop_sequence_phase == DROP_SEQUENCE_OUTBOUND:
 			_store_primary_drop_sequence_as_parallel()
@@ -12815,8 +12901,8 @@ func _select_mission_dropship_craft(craft_id: String, should_emit_signal: bool =
 		return false
 	_apply_mission_dropship_card_selection(selected_card)
 	if not _is_drop_sequence_active():
-		_drop_ship_requested = false
-	_last_command_text = "DROPSHIP SELECTED: %s" % _mission_drop_display_name
+		_cards.set_requested(false)
+	_last_command_text = "DROPSHIP SELECTED: %s" % _cards.display_name
 	if should_refresh_ui:
 		_refresh_button_state()
 		_update_ui()
@@ -12826,59 +12912,22 @@ func _select_mission_dropship_craft(craft_id: String, should_emit_signal: bool =
 
 
 func _apply_mission_dropship_card_selection(card: Dictionary) -> void:
-	_mission_drop_craft_id = String(card.get("craft_id", "")).strip_edges()
-	_mission_drop_display_name = String(card.get("display_name", "Dropship")).strip_edges()
-	_mission_drop_title_text = String(card.get("title_text", _mission_drop_display_name)).strip_edges()
-	_mission_drop_texture_path = String(card.get("texture_path", "")).strip_edges()
-	_mission_drop_state = String(card.get("state", "")).strip_edges().to_lower()
-	_mission_drop_pilot_text = String(card.get("pilot_text", "")).strip_edges()
-	_mission_drop_status_line = String(card.get("status_line", "")).strip_edges()
-	_mission_drop_progress = clampf(float(card.get("progress", 0.0)), 0.0, 100.0)
-	_mission_drop_eta_seconds = maxi(int(card.get("eta_seconds", 0)), 0)
-	_mission_drop_pilot_unit_id = String(card.get("pilot_unit_id", "")).strip_edges()
-	_mission_drop_pilot_display_name = String(card.get("pilot_display_name", "")).strip_edges()
-	_mission_drop_pilot_portrait_path = String(card.get("pilot_portrait_path", "")).strip_edges()
-	_mission_drop_passenger_count = maxi(int(card.get("passenger_count", 0)), 0)
+	_cards.load_identity_and_status_from_card(card)
 	var card_count: int = _get_mission_dropship_card_entries().size()
+	var angle_index: int = -1
 	if card.has("approach_angle"):
-		var angle_index: int = APPROACH_ANGLES.find(_sanitize_approach_angle_name(String(card.get("approach_angle", _get_approach_angle_name()))))
-		if angle_index >= 0:
-			_current_approach_index = angle_index
-	elif card_count > 1:
-		_current_approach_index = APPROACH_ANGLES.find("NW")
-	if card.has("approach_style"):
-		_current_approach_style = AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", "")))
-	elif card_count > 1:
-		_current_approach_style = AIR_DEFENSE_PLAN.DEFAULT_APPROACH_STYLE
-	if card.has("approach_path"):
-		_current_approach_path = AIR_DEFENSE_PLAN.sanitize_path(String(card.get("approach_path", "")))
-	elif card_count > 1:
-		_current_approach_path = AIR_DEFENSE_PLAN.DEFAULT_APPROACH_PATH
-	if card.has("arrival_mode"):
-		_current_arrival_mode = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(card.get("arrival_mode", "")))
-	elif card_count > 1:
-		_current_arrival_mode = AIR_DEFENSE_PLAN.DEFAULT_ARRIVAL_MODE
+		angle_index = APPROACH_ANGLES.find(_sanitize_approach_angle_name(String(card.get("approach_angle", _get_approach_angle_name()))))
+	var card_lz_position: Vector2 = Vector2.ZERO
 	if card.has("has_lz_position"):
-		_has_lz_position = bool(card.get("has_lz_position", false))
-		_lz_position = _coerce_vector2_value(card.get("lz_position", Vector2.ZERO), Vector2.ZERO)
-	elif card_count > 1:
-		_has_lz_position = false
-		_lz_position = Vector2.ZERO
-	if card.has("drop_ship_requested"):
-		_drop_ship_requested = bool(card.get("drop_ship_requested", false))
-	elif card_count > 1:
-		_drop_ship_requested = false
-	if card.has("drop_ship_staged"):
-		_drop_ship_staged = bool(card.get("drop_ship_staged", false))
-	elif card_count > 1:
-		_drop_ship_staged = false
+		card_lz_position = _coerce_vector2_value(card.get("lz_position", Vector2.ZERO), Vector2.ZERO)
+	_cards.load_next_flight_from_card(card, card_count > 1, angle_index, APPROACH_ANGLES.find("NW"), card_lz_position)
 	if bool(card.get("has_embarked_payload", false)):
 		var payload_ids: Array = _sanitize_drop_payload_ids(Array(card.get("embarked_unit_ids", [])))
 		var active_payload_ids: Array = _transport_state.rebuild_embarked_from_payload(payload_ids)
 		if active_payload_ids.is_empty():
-			_mission_drop_passenger_count = 0
+			_cards.set_passenger_count(0)
 		else:
-			_mission_drop_passenger_count = maxi(_mission_drop_passenger_count, active_payload_ids.size())
+			_cards.set_passenger_count(maxi(_cards.passenger_count, active_payload_ids.size()))
 
 
 func _extract_mission_dropship_card_fireteam_ids(card: Dictionary) -> PackedStringArray:
@@ -13341,7 +13390,7 @@ func _refresh_mission_dropship_panel() -> void:
 		var card: Dictionary = Dictionary(card_variant)
 		var is_transit: bool = _is_mission_dropship_card_in_transit(card)
 		var craft_id: String = String(card.get("craft_id", "")).strip_edges()
-		var is_selected: bool = not craft_id.is_empty() and craft_id == _mission_drop_craft_id.strip_edges()
+		var is_selected: bool = not craft_id.is_empty() and craft_id == _cards.craft_id.strip_edges()
 		var ship_texture := _get_mission_dropship_card_texture(card)
 		var card_panel: PanelContainer = existing_cards.get(craft_id, null) as PanelContainer
 		existing_cards.erase(craft_id)
@@ -13665,7 +13714,7 @@ func _append_mission_dropship_card_approach_style_row(host: VBoxContainer, card:
 	row.set_meta("mission_dropship_card_approach_style_row", true)
 	row.set_meta("mission_dropship_craft_id", craft_id)
 	host.add_child(row)
-	var active_style: String = AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", _current_approach_style)))
+	var active_style: String = AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", _cards.approach_style)))
 	var disabled: bool = _is_network_dropship_command_pending(craft_id) or not _can_request_mission_dropship_card_lz(card)
 	for style in AIR_DEFENSE_PLAN.APPROACH_STYLES:
 		var button := _build_mission_dropship_card_command_button(String(AIR_DEFENSE_PLAN.STYLE_LABELS[style]), "%s %s" % [String(AIR_DEFENSE_PLAN.STYLE_TOOLTIPS[style]), GROUND_FIRE_VS_AIR_HINTS.attack_hint(String(style))], disabled,
@@ -13694,7 +13743,7 @@ func _append_mission_dropship_card_approach_path_row(host: VBoxContainer, card: 
 	row_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row_label.add_theme_font_size_override("font_size", MISSION_DROPSHIP_APPROACH_BUTTON_FONT_SIZE)
 	row.add_child(row_label)
-	var active_path: String = AIR_DEFENSE_PLAN.sanitize_path(String(card.get("approach_path", _current_approach_path)))
+	var active_path: String = AIR_DEFENSE_PLAN.sanitize_path(String(card.get("approach_path", _cards.approach_path)))
 	var disabled: bool = _is_network_dropship_command_pending(craft_id) or not _can_request_mission_dropship_card_lz(card)
 	var pilot_skill: float = _mission_drop_pilot_skill_for_craft(craft_id)
 	for path in AIR_DEFENSE_PLAN.APPROACH_PATHS:
@@ -13729,7 +13778,7 @@ func _append_mission_dropship_card_arrival_mode_row(host: VBoxContainer, card: D
 	row_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row_label.add_theme_font_size_override("font_size", MISSION_DROPSHIP_APPROACH_BUTTON_FONT_SIZE)
 	row.add_child(row_label)
-	var active_mode: String = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(card.get("arrival_mode", _current_arrival_mode)))
+	var active_mode: String = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(card.get("arrival_mode", _cards.arrival_mode)))
 	var disabled: bool = _is_network_dropship_command_pending(craft_id) or not _can_request_mission_dropship_card_lz(card)
 	for mode in AIR_DEFENSE_PLAN.ARRIVAL_MODES:
 		var button := _build_mission_dropship_card_command_button(String(AIR_DEFENSE_PLAN.ARRIVAL_LABELS[mode]), _arrival_mode_tooltip(String(mode)), disabled,
@@ -14011,7 +14060,7 @@ func _update_ship_speech(force: bool = false) -> void:
 	if not force and now < _ship_speech_next_poll_msec:
 		return
 	_ship_speech_next_poll_msec = now + 250
-	if _mission_drop_cards.is_empty() and _mission_drop_craft_id.is_empty() and _ship_speech_last.is_empty():
+	if _cards.cards.is_empty() and _cards.craft_id.is_empty() and _ship_speech_last.is_empty():
 		return
 	var simulation: Node = get_node_or_null("../SimulationRoot")
 	var sorties: Variant = simulation.get("_air_support_sorties") if simulation != null else null
@@ -14186,13 +14235,13 @@ func _refresh_mission_dropship_card_command_row(host: VBoxContainer, card: Dicti
 				changed = _apply_mission_dropship_command_button_delta(approach, approach.text, approach.tooltip_text, lz_disabled, String(approach.text) == active_angle) or changed
 	var style_row := host.get_node_or_null("MissionDropshipApproachStyleRow")
 	if style_row != null:
-		var active_style: String = AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", _current_approach_style)))
+		var active_style: String = AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", _cards.approach_style)))
 		for style_button in style_row.get_children():
 			if style_button is Button:
 				changed = _apply_mission_dropship_command_button_delta(style_button, style_button.text, style_button.tooltip_text, lz_disabled, String(style_button.get_meta("mission_dropship_approach_style", "")) == active_style) or changed
 	var path_row := host.get_node_or_null("MissionDropshipApproachPathRow")
 	if path_row != null:
-		var active_path: String = AIR_DEFENSE_PLAN.sanitize_path(String(card.get("approach_path", _current_approach_path)))
+		var active_path: String = AIR_DEFENSE_PLAN.sanitize_path(String(card.get("approach_path", _cards.approach_path)))
 		var path_skill: float = _mission_drop_pilot_skill_for_craft(String(card.get("craft_id", "")))
 		for path_button in path_row.get_children():
 			if path_button is Button:
@@ -14200,7 +14249,7 @@ func _refresh_mission_dropship_card_command_row(host: VBoxContainer, card: Dicti
 				changed = _apply_mission_dropship_command_button_delta(path_button, path_button.text, AIR_DEFENSE_PLAN.path_tooltip(path_id, path_skill), lz_disabled, path_id == active_path) or changed
 	var arrival_row := host.get_node_or_null("MissionDropshipArrivalModeRow")
 	if arrival_row != null:
-		var active_mode: String = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(card.get("arrival_mode", _current_arrival_mode)))
+		var active_mode: String = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(card.get("arrival_mode", _cards.arrival_mode)))
 		for mode_button in arrival_row.get_children():
 			if mode_button is Button:
 				var mode_id: String = String(mode_button.get_meta("mission_dropship_arrival_mode", ""))
@@ -14687,7 +14736,7 @@ func cancel_polisa_service_transfer(source_id: String, target_id: String, person
 		_drop_seq.set_parallel_field(source_id, "units", units)
 	_drop_seq.forget_parallel(target_id); _transport_state.forget_landing(target_id)
 	if _drop_seq.craft_id == target_id: _clear_drop_sequence_context()
-	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != target_id)
+	_cards.remove_card(target_id)
 	_transport_state.register_ground(person_id); _transport_state.forget_deployed(pilot_id)
 	var result := {"ok":true,"source_id":source_id,"person_id":person_id,"pilot_id":pilot_id}
 	_station_ledger().put_receipt("cancel", target_id, result.duplicate(true))
@@ -14710,11 +14759,9 @@ func assign_campaign_pilot(craft_id: String, unit_id: String) -> Dictionary:
 	if setup == null or not PackedStringArray(setup.get("selected_team_unit_ids")).has(unit_id) or unit == null or int(unit.call("get_health")) <= 0:
 		return {"ok": false, "reason": "unknown_pilot", "message": "Nur eine reale einsatzfaehige Person kann den Pilotenposten uebernehmen"}
 	_update_mission_dropship_card_fields(craft_id, {"pilot_unit_id": unit_id, "pilot_display_name": String(unit.call("get_display_name")), "pilot_portrait_path": String(unit.call("get_portrait_path")), "pilot_text": "Pilot: " + String(unit.call("get_display_name"))})
-	if craft_id == _mission_drop_craft_id:
-		_mission_drop_pilot_unit_id = unit_id
-		_mission_drop_pilot_display_name = String(unit.call("get_display_name"))
-		_mission_drop_pilot_portrait_path = String(unit.call("get_portrait_path"))
-		_mission_drop_pilot_text = "Pilot: " + _mission_drop_pilot_display_name
+	if craft_id == _cards.craft_id:
+		var selected_pilot_name: String = String(unit.call("get_display_name"))
+		_cards.set_pilot(unit_id, selected_pilot_name, String(unit.call("get_portrait_path")), "Pilot: " + selected_pilot_name)
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
 	_refresh_mission_dropship_panel()
@@ -14877,7 +14924,7 @@ func request_campaign_crew_boarding(craft_id: String, boarding_fireteam_id: Stri
 		elif _drop_seq.parallel_by_craft.has(craft_id):
 			_drop_seq.add_parallel_embarked(craft_id, id)
 	if _drop_seq.parallel_by_craft.has(craft_id): _update_mission_dropship_card_fields(craft_id, _build_drop_sequence_card_fields(_drop_seq.parallel_by_craft[craft_id]))
-	if craft_id == _mission_drop_craft_id: _mission_drop_passenger_count = _campaign_craft_crew_ids(craft_id).size()
+	if craft_id == _cards.craft_id: _cards.set_passenger_count(_campaign_craft_crew_ids(craft_id).size())
 	_store_active_drop_sequence_card()
 	_store_selected_mission_dropship_plan()
 	if hex_required:
@@ -14903,7 +14950,7 @@ func request_campaign_crew_boarding(craft_id: String, boarding_fireteam_id: Stri
 func _can_deploy_parked_campaign_crew(craft_id: String) -> bool:
 	if not _can_issue_local_commands() or preview_mode or not _is_parked_campaign_dropship(craft_id): return false
 	var identity:Dictionary=get_parent().get_meta("singleplayer_mission_identity",{})
-	if String(identity.get("craft_id",_mission_drop_craft_id)) != craft_id and not Dictionary(get_parent().get_meta("singleplayer_visit_identities", {})).has(craft_id): return false
+	if String(identity.get("craft_id",_cards.craft_id)) != craft_id and not Dictionary(get_parent().get_meta("singleplayer_visit_identities", {})).has(craft_id): return false
 	for unit in _campaign_craft_crew(craft_id):
 		if unit != null and _embarked_unit_ids.has(String(unit.call("get_unit_id"))) and int(unit.call("get_health")) > 0:
 			return true
@@ -14921,7 +14968,7 @@ func _is_pilot_kept_aboard(craft_id: String, unit_id: String) -> bool:
 func _drop_units_without_kept_pilot(units: Array) -> Array:
 	var result: Array = []
 	for unit in units:
-		if unit != null and unit.has_method("get_unit_id") and _is_pilot_kept_aboard(_mission_drop_craft_id, String(unit.call("get_unit_id"))):
+		if unit != null and unit.has_method("get_unit_id") and _is_pilot_kept_aboard(_cards.craft_id, String(unit.call("get_unit_id"))):
 			continue
 		result.append(unit)
 	return result
@@ -14973,7 +15020,7 @@ func request_campaign_crew_deployment(craft_id: String) -> Dictionary:
 		var remaining:Dictionary=Dictionary(_drop_seq.parallel_by_craft[craft_id].get("embarked_unit_ids",{}))
 		for unit in crew: remaining.erase(String(unit.call("get_unit_id")))
 		_drop_seq.set_parallel_field(craft_id, "embarked_unit_ids", remaining)
-	_mission_drop_passenger_count=_embarked_unit_ids.size()
+	_cards.set_passenger_count(_embarked_unit_ids.size())
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
 	return {"ok":true,"message":"Trupp abgesetzt"}
@@ -15194,8 +15241,8 @@ func _refresh_mission_control_craft_summary() -> void:
 	var panel := _ensure_mission_control_craft_summary()
 	if panel == null:
 		return
-	var selected_craft_id: String = _mission_drop_craft_id.strip_edges()
-	panel.visible = not selected_craft_id.is_empty() or not _mission_drop_display_name.is_empty()
+	var selected_craft_id: String = _cards.craft_id.strip_edges()
+	panel.visible = not selected_craft_id.is_empty() or not _cards.display_name.is_empty()
 	panel.set_meta("mission_drop_craft_id", selected_craft_id)
 	if not panel.visible:
 		return
@@ -15205,8 +15252,8 @@ func _refresh_mission_control_craft_summary() -> void:
 		ship_texture.texture = _get_mission_dropship_card_texture(selected_card)
 	var name_label := panel.get_node_or_null("Margin/Row/Info/NameLabel") as Label
 	if name_label != null:
-		name_label.text = _mission_drop_display_name if not _mission_drop_display_name.is_empty() else String(selected_card.get("display_name", "Dropship")).strip_edges()
-	var pilot_name: String = _mission_drop_pilot_display_name
+		name_label.text = _cards.display_name if not _cards.display_name.is_empty() else String(selected_card.get("display_name", "Dropship")).strip_edges()
+	var pilot_name: String = _cards.pilot_display_name
 	if pilot_name.is_empty():
 		pilot_name = String(selected_card.get("pilot_display_name", "")).strip_edges()
 	if pilot_name.is_empty():
@@ -15216,7 +15263,7 @@ func _refresh_mission_control_craft_summary() -> void:
 		pilot_label.text = pilot_name
 	var plan_label := panel.get_node_or_null("Margin/Row/Info/PlanLabel") as Label
 	if plan_label != null:
-		plan_label.text = "%s | %s" % [_get_approach_angle_name(), "LZ OK" if _has_lz_position else "LZ offen"]
+		plan_label.text = "%s | %s" % [_get_approach_angle_name(), "LZ OK" if _cards.has_lz else "LZ offen"]
 
 
 func _ensure_mission_evacuation_button() -> Button:
@@ -15348,7 +15395,7 @@ func _on_mission_dropship_card_set_lz_pressed(craft_id: String) -> void:
 		return
 	_is_lz_placement_armed = true
 	_lz_placement_craft_id = normalized_craft_id
-	_last_command_text = "CLICK MAP FOR LZ TILE: %s" % _mission_drop_display_name
+	_last_command_text = "CLICK MAP FOR LZ TILE: %s" % _cards.display_name
 	var popup := get_node_or_null("../TacticalUI/A5DropshipDetailsPopup") as PopupPanel
 	if popup != null:
 		# Successful arming requires the next input on the map. Reject/pending
@@ -15404,25 +15451,35 @@ func _on_mission_dropship_card_drop_pressed(craft_id: String) -> void:
 	_request_selected_mission_dropship_drop(true)
 
 
-var _polisa_service_return_gate: Callable
+## MCA-G8: Abflug-Pruefungen des Metaflusses, Rueckfrage vor dem Rueckzug und die letzte Ablehnung des Rueckkehr-Schritts
+## besitzt MissionDepartureState (eine Instanz je Controller/Ortsinstanz). Der Controller ruft die Pruefungen auf,
+## setzt Karten/Meldungen und fliegt ab. Die Feldnamen bleiben nur als lesende Weiterleiter (eingefrorene Oberflaeche).
+const MISSION_DEPARTURE_STATE = preload("res://scripts/mission/mission_departure_state.gd")
+var _departure: MISSION_DEPARTURE_STATE = MISSION_DEPARTURE_STATE.new()
+var _polisa_service_return_gate: Callable:
+	get:
+		return _departure.get_polisa_service_return_gate()
 
 func set_polisa_service_return_gate(gate: Callable) -> void:
-	_polisa_service_return_gate = gate
+	_departure.set_polisa_service_return_gate(gate)
 
 # Kampagne (Task 5c): der Flow wertet einen Abflug mit Ausfaellen aus, solange das Schiff noch gelandet ist.
-var _campaign_departure_gate: Callable
+var _campaign_departure_gate: Callable:
+	get:
+		return _departure.get_campaign_departure_gate()
 
 func set_campaign_departure_gate(gate: Callable) -> void:
-	_campaign_departure_gate = gate
+	_departure.set_campaign_departure_gate(gate)
 
 func _on_mission_dropship_return_pressed(craft_id: String, confirmed: bool = false) -> void:
 	var normalized_craft_id: String = craft_id.strip_edges()
 	if normalized_craft_id.is_empty():
 		return
-	if _polisa_service_return_gate.is_valid() and String(get_parent().get_meta("location_id", "")) == "polisa":
+	var polisa_return_gate: Callable = _departure.get_polisa_service_return_gate()
+	if polisa_return_gate.is_valid() and String(get_parent().get_meta("location_id", "")) == "polisa":
 		var visit: Dictionary = Dictionary(get_parent().get_meta("singleplayer_visit_identities", {})).get(normalized_craft_id, {})
 		if String(visit.get("origin_kind", "")) != "station_service":
-			var result: Variant = _polisa_service_return_gate.call(normalized_craft_id)
+			var result: Variant = polisa_return_gate.call(normalized_craft_id)
 			if typeof(result) != TYPE_DICTIONARY or not result.get("ok", false) or result.get("handled", false):
 				_set_mission_dropship_card_feedback(normalized_craft_id, String(result.get("message", result.get("reason", "Shuttle wird vorbereitet"))) if typeof(result) == TYPE_DICTIONARY else "Shuttle nicht verfügbar")
 				return
@@ -15441,13 +15498,19 @@ func _on_mission_dropship_return_pressed(craft_id: String, confirmed: bool = fal
 ## Rueckfrage vor einem Rueckzug (Kampagnenauftrag, Schiffskarte). Erster Klick: 4 s Echtzeit "scharf", Beschriftung und Meldung nennen den offenen Schritt;
 ## zweiter Klick (fruehestens 0,4 s spaeter) fliegt ab. Ohne Kampagnenauftrag, ohne offenen Schritt oder wenn nur noch der Rueckkehr-Schritt offen ist
 ## (dann zaehlt der Abflug als erfuellt) gibt es keine Rueckfrage.
-var _retreat_armed_until: Dictionary = {}
-var _retreat_armed_text: Dictionary = {}
-const RETREAT_ARM_MSEC: int = 4000
-const RETREAT_ARM_MIN_GAP_MSEC: int = 400
+var _retreat_armed_until: Dictionary:
+	get:
+		return _departure.get("_retreat_armed_until")
+var _retreat_armed_text: Dictionary:
+	get:
+		return _departure.get("_retreat_armed_text")
+const RETREAT_ARM_MSEC: int = MISSION_DEPARTURE_STATE.RETREAT_ARM_MSEC
+const RETREAT_ARM_MIN_GAP_MSEC: int = MISSION_DEPARTURE_STATE.RETREAT_ARM_MIN_GAP_MSEC
 const CAMPAIGN_RETURN_MARKER_ID: String = "ship_return"
 const CAMPAIGN_RETURN_PROMPT_SCRIPT: GDScript = preload("res://scripts/mission/campaign_return_prompt.gd")
-var _retreat_armed_signature: Dictionary = {}
+var _retreat_armed_signature: Dictionary:
+	get:
+		return _departure.get("_retreat_armed_signature")
 
 ## Namensquellen des laufenden Einsatzszenarios (Wachen, Briefing, Schritte) fuer die lesbaren Schrittnamen der Rueckfrage.
 func _campaign_scenario_data_for_prompt() -> Dictionary:
@@ -15463,41 +15526,23 @@ func _confirm_campaign_retreat_press(craft_id: String) -> bool:
 	# Ein anderes Schiff als das des Auftrags beruehrt den Auftrag nicht: keine Rueckfrage (W4).
 	var other_craft: bool = not CAMPAIGN_RETURN_PROMPT_SCRIPT.is_job_craft(Dictionary(get_parent().get_meta("singleplayer_mission_identity", {})), craft_id)
 	if other_craft or Array(summary.get("open_names", [])).is_empty() or not Dictionary(summary.get("return_binding", {})).is_empty():
-		_retreat_armed_until.erase(craft_id)
-		_retreat_armed_text.erase(craft_id)
-		_retreat_armed_signature.erase(craft_id)
+		_departure.disarm_retreat(craft_id)
 		return true
-	var now: int = Time.get_ticks_msec()
-	var armed_until: int = int(_retreat_armed_until.get(craft_id, 0))
 	var signature: String = CAMPAIGN_RETURN_PROMPT_SCRIPT.open_signature(Array(summary.get("open_step_ids", [])))
-	# K5: Haben sich die offenen Schritte seit der Rueckfrage geaendert, ist es eine neue Rueckfrage mit der neuen Liste.
-	if armed_until > now and String(_retreat_armed_signature.get(craft_id, signature)) != signature:
-		armed_until = 0
-	if armed_until <= now:
-		var text: String = "Rückzug? Auftrag gilt als abgebrochen. Offen: %s. Noch einmal drücken = Rückzug." % ", ".join(PackedStringArray(summary.get("open_names", [])))
-		_retreat_armed_until[craft_id] = now + RETREAT_ARM_MSEC
-		_retreat_armed_text[craft_id] = text
-		_retreat_armed_signature[craft_id] = signature
+	var text: String = "Rückzug? Auftrag gilt als abgebrochen. Offen: %s. Noch einmal drücken = Rückzug." % ", ".join(PackedStringArray(summary.get("open_names", [])))
+	# K5: Haben sich die offenen Schritte seit der Rueckfrage geaendert, ist es eine neue Rueckfrage mit der neuen Liste (im Owner).
+	var press: int = _departure.press_retreat(craft_id, signature, text, Time.get_ticks_msec())
+	if press == MISSION_DEPARTURE_STATE.PRESS_ARMED:
 		_last_command_text = text
 		_set_mission_dropship_card_feedback(craft_id, text)
 		_refresh_mission_dropship_panel()
 		get_tree().create_timer(float(RETREAT_ARM_MSEC) / 1000.0 + 0.05, true, false, true).timeout.connect(_on_retreat_arm_expired.bind(craft_id))
 		return false
-	if now - (armed_until - RETREAT_ARM_MSEC) < RETREAT_ARM_MIN_GAP_MSEC:
-		return false
-	_retreat_armed_until.erase(craft_id)
-	_retreat_armed_text.erase(craft_id)
-	_retreat_armed_signature.erase(craft_id)
-	return true
+	return press == MISSION_DEPARTURE_STATE.PRESS_CONFIRMED
 
 
 func _on_retreat_arm_expired(craft_id: String) -> void:
-	if int(_retreat_armed_until.get(craft_id, 0)) > Time.get_ticks_msec():
-		return
-	var own_text: String = String(_retreat_armed_text.get(craft_id, ""))
-	_retreat_armed_until.erase(craft_id)
-	_retreat_armed_text.erase(craft_id)
-	_retreat_armed_signature.erase(craft_id)
+	var own_text: String = _departure.expire_retreat(craft_id, Time.get_ticks_msec())
 	if own_text.is_empty():
 		return
 	# K5: nur die EIGENE Rueckfrage-Meldung loeschen, keine neuere Meldung der Karte.
@@ -15512,11 +15557,11 @@ func _on_retreat_arm_expired(craft_id: String) -> void:
 func request_player_retreat_confirmation(craft_id: String) -> Dictionary:
 	var normalized: String = craft_id.strip_edges()
 	var confirmed: bool = _confirm_campaign_retreat_press(normalized)
-	return {"confirmed": confirmed, "message": "" if confirmed else String(_retreat_armed_text.get(normalized, "Rückzug? Auftrag gilt als abgebrochen."))}
+	return {"confirmed": confirmed, "message": "" if confirmed else _departure.get_retreat_text(normalized)}
 
 
 func _is_retreat_armed(craft_id: String) -> bool:
-	return int(_retreat_armed_until.get(craft_id, 0)) > Time.get_ticks_msec()
+	return _departure.is_retreat_armed(craft_id, Time.get_ticks_msec())
 
 
 ## Beschriftung und Hinweis des Rueckflug-Knopfs der Schiffskarte; scharf geschaltet fragt er nach dem Rueckzug.
@@ -15527,7 +15572,7 @@ func _dropship_return_button_text(craft_id: String, default_text: String) -> Str
 func _dropship_return_button_tooltip(craft_id: String, default_text: String) -> String:
 	if not _is_retreat_armed(craft_id):
 		return default_text
-	return "%s Zum Abfliegen erneut drücken." % String(_retreat_armed_text.get(craft_id, "Rückzug? Auftrag gilt als abgebrochen."))
+	return "%s Zum Abfliegen erneut drücken." % _departure.get_retreat_text(craft_id)
 
 
 ## Welche Auftragsschritte des laufenden Kampagnenauftrags sind noch offen? open_names: Anzeigenamen der offenen Schritte.
@@ -15573,7 +15618,7 @@ func _campaign_open_step_summary() -> Dictionary:
 ## der Schritt wird wie an der Benutzen-Stelle gesetzt; der Driver loest im naechsten Takt als Sieg auf, und der Flow bucht und fliegt ab
 ## (_on_mission_combat_resolved, derselbe Weg wie nach der Benutzen-Stelle). true: Schritt wurde gesetzt (dann nicht selbst abheben).
 func _campaign_complete_return_step_on_departure(craft_id: String = "") -> bool:
-	_return_step_refusal = ""
+	_departure.clear_return_step_refusal()
 	# Nur das Schiff des Auftrags setzt den Rueckkehr-Schritt; ein anderes Schiff hebt ab, ohne den Auftrag zu beruehren (W4).
 	if not CAMPAIGN_RETURN_PROMPT_SCRIPT.is_job_craft(Dictionary(get_parent().get_meta("singleplayer_mission_identity", {})), craft_id):
 		return false
@@ -15601,16 +15646,20 @@ func _campaign_complete_return_step_on_departure(craft_id: String = "") -> bool:
 	if not bool(state.get("complete", false)):
 		# K2: lehnt der Treiber das Setzen ab (z. B. Schiff nicht am Landeplatz des Auftrags), passiert nichts ausser einer Meldung mit dem Grund.
 		var reason: String = String(state.get("reason", "return_step_refused"))
-		_return_step_refusal = "Abflug nicht möglich: Das Schiff steht nicht auf dem Landeplatz des Auftrags." if reason == "return_craft_not_at_authored_pad" else "Abflug nicht möglich: Der Auftrag lässt den Abschluss gerade nicht zu (%s)." % reason
+		_departure.set_return_step_refusal("Abflug nicht möglich: Das Schiff steht nicht auf dem Landeplatz des Auftrags." if reason == "return_craft_not_at_authored_pad" else "Abflug nicht möglich: Der Auftrag lässt den Abschluss gerade nicht zu (%s)." % reason)
 		return false
 	return true
 
 
-var _return_step_refusal: String = ""
-var _campaign_departure_fuel_check: Callable
+var _return_step_refusal: String:
+	get:
+		return _departure.get_return_step_refusal()
+var _campaign_departure_fuel_check: Callable:
+	get:
+		return _departure.get_campaign_departure_fuel_check()
 
 func set_campaign_departure_fuel_check(check: Callable) -> void:
-	_campaign_departure_fuel_check = check
+	_departure.set_campaign_departure_fuel_check(check)
 
 
 ## Meldung nach gesetztem Rueckkehr-Schritt: Rueckflug laeuft, oder (K1) SOFORT die Sperre, wenn der Treibstoff fuer den Abflug nicht reicht.
@@ -15623,9 +15672,10 @@ func _campaign_return_step_done_text(craft_id: String, fuel_block: Dictionary) -
 
 
 func _campaign_departure_fuel_block_for(craft_id: String) -> Dictionary:
-	if not _campaign_departure_fuel_check.is_valid():
+	var fuel_check: Callable = _departure.get_campaign_departure_fuel_check()
+	if not fuel_check.is_valid():
 		return {}
-	var block: Variant = _campaign_departure_fuel_check.call(craft_id)
+	var block: Variant = fuel_check.call(craft_id)
 	return Dictionary(block) if typeof(block) == TYPE_DICTIONARY else {}
 
 
@@ -15645,13 +15695,14 @@ func _apply_selected_mission_dropship_return(craft_id: String) -> bool:
 		_last_command_text = _campaign_return_step_done_text(normalized_craft_id, fuel_block)
 		_set_mission_dropship_card_feedback(normalized_craft_id, _last_command_text)
 		return true
-	if not _return_step_refusal.is_empty():
+	if _departure.has_return_step_refusal():
 		# K2: der Treiber hat das Setzen abgelehnt: nur die Meldung mit dem Grund, kein stiller Rueckzug.
-		_last_command_text = _return_step_refusal
+		_last_command_text = _departure.get_return_step_refusal()
 		_set_mission_dropship_card_feedback(normalized_craft_id, _last_command_text)
 		return false
-	if _campaign_departure_gate.is_valid():
-		var gate_result: Variant = _campaign_departure_gate.call(normalized_craft_id)
+	var departure_gate: Callable = _departure.get_campaign_departure_gate()
+	if departure_gate.is_valid():
+		var gate_result: Variant = departure_gate.call(normalized_craft_id)
 		if typeof(gate_result) == TYPE_DICTIONARY and bool(gate_result.get("handled", false)):
 			var gate_message: String = String(gate_result.get("message", "")).strip_edges()
 			if not gate_message.is_empty():
@@ -15673,13 +15724,8 @@ func _apply_selected_mission_dropship_return(craft_id: String) -> bool:
 			_refresh_world_overlays()
 		return true
 	_select_mission_dropship_craft(normalized_craft_id, false)
-	_drop_ship_requested = false
-	_drop_ship_staged = false
-	_mission_drop_state = _get_mission_drop_return_state(normalized_craft_id)
-	_mission_drop_progress = 0.0
-	_mission_drop_eta_seconds = 0
-	_mission_drop_return_requested = true
-	_last_command_text = "%s RTB HOMEBASE" % _mission_drop_display_name if _mission_drop_state == "to_homebase" else "%s RTB FOB" % _mission_drop_display_name
+	_cards.begin_return(_get_mission_drop_return_state(normalized_craft_id))
+	_last_command_text = "%s RTB HOMEBASE" % _cards.display_name if _cards.state == "to_homebase" else "%s RTB FOB" % _cards.display_name
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
 	_refresh_button_state()
@@ -15750,7 +15796,7 @@ func _refresh_legacy_mission_dropship_panel() -> void:
 	var panel := get_node_or_null("../TacticalUI/MissionDropshipPanel") as PanelContainer
 	if panel == null:
 		return
-	var is_transit: bool = _mission_drop_state == "to_mission" or _mission_drop_state == "to_fob" or _mission_drop_state == "to_homebase"
+	var is_transit: bool = _cards.state == "to_mission" or _cards.state == "to_fob" or _cards.state == "to_homebase"
 	var ship_texture := _get_mission_dropship_card_texture()
 	TRANSPORT_CRAFT_CARD_UI_SCRIPT.apply_card_state(
 		panel,
@@ -15840,7 +15886,7 @@ func _set_control_tree_mouse_filter(root: Node, mouse_filter: Control.MouseFilte
 
 
 func _build_mission_dropship_title_text(card: Dictionary = {}) -> String:
-	var identity_card: Dictionary = card if not card.is_empty() else {"display_name": _mission_drop_display_name}
+	var identity_card: Dictionary = card if not card.is_empty() else {"display_name": _cards.display_name}
 	return FRONTIER_SHIP_VISUALS_SCRIPT.decorate_ui_title(_build_mission_dropship_base_title_text(card), identity_card, "dropship")
 
 
@@ -15859,12 +15905,12 @@ func _build_mission_dropship_base_title_text(card: Dictionary = {}) -> String:
 		if card_title.is_empty():
 			card_title = String(card.get("display_name", "Dropship")).strip_edges()
 		return "%s Â· %s" % [card_title, air_suffix] if not air_suffix.is_empty() else card_title
-	if not _mission_drop_title_text.is_empty():
-		return "%s Â· %s" % [_mission_drop_title_text, air_suffix] if not air_suffix.is_empty() else _mission_drop_title_text
-	var craft_name: String = _mission_drop_display_name if not _mission_drop_display_name.is_empty() else "Dropship"
+	if not _cards.title_text.is_empty():
+		return "%s Â· %s" % [_cards.title_text, air_suffix] if not air_suffix.is_empty() else _cards.title_text
+	var craft_name: String = _cards.display_name if not _cards.display_name.is_empty() else "Dropship"
 	if not air_suffix.is_empty():
 		return "%s Â· %s" % [craft_name, air_suffix]
-	match _mission_drop_state:
+	match _cards.state:
 		"waiting":
 			return "%s · MAP" % craft_name
 		"to_mission":
@@ -15882,24 +15928,24 @@ func _build_mission_dropship_pilot_text(card: Dictionary = {}) -> String:
 			return pilot_text
 		var pilot_display_name: String = String(card.get("pilot_display_name", "")).strip_edges()
 		return "Pilot: %s" % (pilot_display_name if not pilot_display_name.is_empty() else "unassigned")
-	if not _mission_drop_pilot_text.is_empty():
-		return _mission_drop_pilot_text
-	return "Pilot: %s" % (_mission_drop_pilot_display_name if not _mission_drop_pilot_display_name.is_empty() else "unassigned")
+	if not _cards.pilot_text.is_empty():
+		return _cards.pilot_text
+	return "Pilot: %s" % (_cards.pilot_display_name if not _cards.pilot_display_name.is_empty() else "unassigned")
 
 
 func _build_mission_dropship_passenger_text(card: Dictionary = {}) -> String:
 	if not card.is_empty():
 		return "Passagiere: %d" % maxi(int(card.get("passenger_count", 0)), 0)
-	var passenger_count: int = _mission_drop_passenger_count if _mission_drop_passenger_count > 0 else _embarked_unit_ids.size()
+	var passenger_count: int = _cards.passenger_count if _cards.passenger_count > 0 else _embarked_unit_ids.size()
 	return "Passagiere: %d" % passenger_count
 
 
 func _build_mission_dropship_progress_value(card: Dictionary = {}) -> float:
 	if not card.is_empty():
 		return clampf(float(card.get("progress", 0.0)), 0.0, 100.0)
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
+	if _is_active_drop_sequence_for_craft(_cards.craft_id):
 		return _build_active_drop_sequence_progress_value()
-	return _mission_drop_progress
+	return _cards.progress
 
 
 func _build_active_drop_sequence_progress_value() -> float:
@@ -15920,7 +15966,7 @@ func _build_active_drop_sequence_progress_value() -> float:
 		return 0.0
 	if dseq.phase == DROP_SEQUENCE_UNLOADING:
 		return _build_drop_unload_progress_value(dseq.unit_index, dseq.units.size(), dseq.timer)
-	return _mission_drop_progress
+	return _cards.progress
 
 
 func _build_drop_sequence_progress_value(sequence: Dictionary) -> float:
@@ -15944,7 +15990,7 @@ func _build_drop_sequence_progress_value(sequence: Dictionary) -> float:
 		return 0.0
 	if phase == DROP_SEQUENCE_UNLOADING:
 		return _build_drop_unload_progress_value(int(sequence.get("unit_index", 0)), Array(sequence.get("units", [])).size(), float(sequence.get("timer", 0.0)))
-	return clampf(float(sequence.get("progress", _mission_drop_progress)), 0.0, 100.0)
+	return clampf(float(sequence.get("progress", _cards.progress)), 0.0, 100.0)
 
 
 func _build_drop_unload_progress_value(unit_index: int, unit_count: int, timer_seconds: float) -> float:
@@ -15981,9 +16027,9 @@ func _build_mission_dropship_pilot_profile(card: Dictionary = {}):
 				"secondary_text": _build_mission_dropship_pilot_text(card),
 			}
 		)
-	if _mission_drop_pilot_display_name.is_empty() and _mission_drop_pilot_portrait_path.is_empty():
+	if _cards.pilot_display_name.is_empty() and _cards.pilot_portrait_path.is_empty():
 		return null
-	var pilot_unit = _find_mission_dropship_unit_by_id(_mission_drop_pilot_unit_id)
+	var pilot_unit = _find_mission_dropship_unit_by_id(_cards.pilot_unit_id)
 	if pilot_unit != null:
 		var pilot_profile = _build_profile_from_unit(pilot_unit)
 		if pilot_profile != null and pilot_profile.has_method("duplicate_profile"):
@@ -15993,9 +16039,9 @@ func _build_mission_dropship_pilot_profile(card: Dictionary = {}):
 		return pilot_profile
 	return META_UNIT_PROFILE_BUILDER_SCRIPT.build_from_identity_config(
 		{
-			"unit_id": _mission_drop_pilot_unit_id if not _mission_drop_pilot_unit_id.is_empty() else "mission_drop_pilot",
-			"display_name": _mission_drop_pilot_display_name if not _mission_drop_pilot_display_name.is_empty() else "Unassigned Pilot",
-			"portrait_path": _mission_drop_pilot_portrait_path,
+			"unit_id": _cards.pilot_unit_id if not _cards.pilot_unit_id.is_empty() else "mission_drop_pilot",
+			"display_name": _cards.pilot_display_name if not _cards.pilot_display_name.is_empty() else "Unassigned Pilot",
+			"portrait_path": _cards.pilot_portrait_path,
 			"role_name": "Dropship Pilot",
 			"team_id": get_local_command_team_id(),
 		},
@@ -16016,7 +16062,7 @@ func _build_mission_dropship_status_text(card: Dictionary = {}) -> String:
 		return "Damage %d%%" % int(round((1.0 - float(air_status.get("integrity_ratio", 1.0))) * 100.0))
 	if bool(AIR_ASSET_STATUS_SCRIPT.call("is_warning_state", air_state)):
 		return "Threat lock %d%%" % int(round(float(air_status.get("risk", 0.0)) * 100.0))
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id) and card.is_empty():
+	if _is_active_drop_sequence_for_craft(_cards.craft_id) and card.is_empty():
 		match _drop_sequence_phase:
 			DROP_SEQUENCE_INBOUND:
 				return "Inbound to LZ"
@@ -16057,17 +16103,17 @@ func _build_mission_dropship_status_text(card: Dictionary = {}) -> String:
 				return "Returning to Homebase %ds" % maxi(int(card.get("eta_seconds", 0)), 0)
 			_:
 				return "Mission transport offline"
-	if not _mission_drop_status_line.is_empty():
-		return _mission_drop_status_line
-	match _mission_drop_state:
+	if not _cards.status_line.is_empty():
+		return _cards.status_line
+	match _cards.state:
 		"waiting":
 			return "Holding off-map"
 		"to_mission":
-			return "ETA mission map %ds" % _mission_drop_eta_seconds
+			return "ETA mission map %ds" % _cards.eta_seconds
 		"to_fob":
-			return "Returning to FOB %ds" % _mission_drop_eta_seconds
+			return "Returning to FOB %ds" % _cards.eta_seconds
 		"to_homebase":
-			return "Returning to Homebase %ds" % _mission_drop_eta_seconds
+			return "Returning to Homebase %ds" % _cards.eta_seconds
 		_:
 			return "Mission transport offline"
 
@@ -16359,7 +16405,7 @@ func _refresh_button_state() -> void:
 
 	var call_dropship_button := get_node_or_null("../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/StrategicActionRow/CallDropshipButton") as BaseButton
 	if call_dropship_button != null:
-		call_dropship_button.disabled = not _can_edit_planning() or not _is_mission_drop_available() or (not preview_mode and _drop_ship_cooldown_remaining > 0.0)
+		call_dropship_button.disabled = not _can_edit_planning() or not _is_mission_drop_available() or (not preview_mode and _cards.cooldown_remaining > 0.0)
 
 	var next_phase_button := get_node_or_null("../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/PhaseControlPanel/PhaseControlMargin/PhaseControlVBox/PhaseActionRow/NextPhaseButton") as BaseButton
 	if next_phase_button != null:
@@ -16854,15 +16900,15 @@ func _build_command_hierarchy_context() -> Dictionary:
 		"has_pending_global_phase": _has_pending_global_phase(),
 		"has_multi_fireteam_plan": not _find_multi_fireteam_plan_for_selected_fireteams().is_empty(),
 		"has_target": get_node_or_null(target_marker_path) != null,
-		"has_lz": _has_lz_position,
+		"has_lz": _cards.has_lz,
 		"has_usable_door_interaction": _has_usable_door_interaction_for_selected_fireteams(),
 		"has_selected_tile": _has_selected_tile,
 		"requires_tile_selection": _has_primary_grid_for_command_selection(),
 		"selected_tile_grid_position": _selected_tile_grid_position,
 		"selected_tile_world_position": _selected_tile_world_position,
 		"drop_available": _is_mission_drop_available(),
-		"drop_requested": _drop_ship_requested,
-		"drop_cooldown_remaining": _drop_ship_cooldown_remaining,
+		"drop_requested": _cards.requested,
+		"drop_cooldown_remaining": _cards.cooldown_remaining,
 		"target_placement_armed": _is_target_placement_armed,
 		"lz_placement_armed": _is_lz_placement_armed,
 	}
@@ -16973,7 +17019,7 @@ func _get_label_tooltip_text(label_path: Variant) -> String:
 
 func _refresh_world_overlays() -> void:
 	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
-	var primary_has_live_drop_state: bool = not _mission_drop_state.is_empty()
+	var primary_has_live_drop_state: bool = not _cards.state.is_empty()
 	var primary_has_live_drop_sequence: bool = not dseq.phase.is_empty()
 	var dropship_position: Vector2 = dseq.position if primary_has_live_drop_sequence else _get_drop_staging_position()
 	# G5d: Bild und Marke zeigen die zwischen den Ticks interpolierte Lage; Schnappschuss/Netz und Regeln bleiben bei der Tick-Lage.
@@ -16989,10 +17035,10 @@ func _refresh_world_overlays() -> void:
 	_publish_dropship_snapshot_context(
 		{
 			"visible": dropship_visible,
-			"state": dseq.phase if primary_has_live_drop_sequence else _mission_drop_state,
-			"has_lz": _has_lz_position,
-			"show_lz_marker": _has_lz_position and _should_show_lz_marker_for_state(dseq.phase if primary_has_live_drop_sequence else _mission_drop_state),
-			"lz_position": _lz_position,
+			"state": dseq.phase if primary_has_live_drop_sequence else _cards.state,
+			"has_lz": _cards.has_lz,
+			"show_lz_marker": _cards.has_lz and _should_show_lz_marker_for_state(dseq.phase if primary_has_live_drop_sequence else _cards.state),
+			"lz_position": _cards.lz_position,
 			"position": primary_dropship_position,
 			"target_position": primary_dropship_target,
 			# Texture-bearing visual entries belong only to the local view below.
@@ -17011,10 +17057,10 @@ func _refresh_world_overlays() -> void:
 			"sync_mission_drop_visual_state",
 			get_parent(),
 			{
-				"has_lz_position": _has_lz_position,
-				"show_lz_marker": _has_lz_position and _should_show_lz_marker_for_state(dseq.phase if primary_has_live_drop_sequence else _mission_drop_state),
-				"lz_position": _lz_position,
-				"lz_label": _build_mission_dropship_lz_name(_mission_drop_craft_id, _mission_drop_display_name, _get_mission_dropship_card_order_number(_mission_drop_craft_id)) if _has_lz_position else "",
+				"has_lz_position": _cards.has_lz,
+				"show_lz_marker": _cards.has_lz and _should_show_lz_marker_for_state(dseq.phase if primary_has_live_drop_sequence else _cards.state),
+				"lz_position": _cards.lz_position,
+				"lz_label": _build_mission_dropship_lz_name(_cards.craft_id, _cards.display_name, _get_mission_dropship_card_order_number(_cards.craft_id)) if _cards.has_lz else "",
 				"dropship_visible": dropship_visible,
 				"dropship_position": shown_dropship_position if primary_has_live_drop_sequence else primary_dropship_position,
 				"dropship_target_position": primary_dropship_target,
@@ -17026,15 +17072,15 @@ func _refresh_world_overlays() -> void:
 			return
 
 	var lz_marker := get_node_or_null("../LZMarker") as Node2D
-	var show_primary_lz_marker: bool = _has_lz_position and _should_show_lz_marker_for_state(dseq.phase if primary_has_live_drop_sequence else _mission_drop_state)
+	var show_primary_lz_marker: bool = _cards.has_lz and _should_show_lz_marker_for_state(dseq.phase if primary_has_live_drop_sequence else _cards.state)
 	if lz_marker != null:
 		lz_marker.visible = show_primary_lz_marker
 		if show_primary_lz_marker:
-			lz_marker.global_position = _lz_position
+			lz_marker.global_position = _cards.lz_position
 
 	var dropship_marker := get_node_or_null("../DropshipPlanMarker") as Node2D
 	if dropship_marker != null:
-		var has_live_drop_state: bool = not _mission_drop_state.is_empty()
+		var has_live_drop_state: bool = not _cards.state.is_empty()
 		var has_live_drop_sequence: bool = not dseq.phase.is_empty()
 		if not has_live_drop_state and not has_live_drop_sequence:
 			dropship_marker.visible = false
@@ -17043,7 +17089,7 @@ func _refresh_world_overlays() -> void:
 			dropship_marker.visible = true
 			if has_live_drop_sequence and (dseq.phase == DROP_SEQUENCE_INBOUND or dseq.phase == DROP_SEQUENCE_LANDED or dseq.phase == DROP_SEQUENCE_UNLOADING or dseq.phase == DROP_SEQUENCE_COMPLETE or dseq.phase == DROP_SEQUENCE_OUTBOUND):
 				dropship_marker.global_position = shown_dropship_position
-			elif not _has_lz_position:
+			elif not _cards.has_lz:
 				dropship_marker.global_position = _get_drop_staging_position()
 			else:
 				dropship_marker.global_position = _get_drop_staging_position()
@@ -17054,7 +17100,7 @@ func _refresh_world_overlays() -> void:
 			var approach_line := dropship_marker.get_node_or_null("ApproachLine") as Line2D
 			if approach_line != null:
 				approach_line.clear_points()
-				var line_delta: Vector2 = _lz_position - dropship_marker.global_position if show_primary_lz_marker else Vector2.ZERO
+				var line_delta: Vector2 = _cards.lz_position - dropship_marker.global_position if show_primary_lz_marker else Vector2.ZERO
 				if show_primary_lz_marker and line_delta.length_squared() > 4.0:
 					approach_line.add_point(Vector2.ZERO)
 					approach_line.add_point(line_delta)
@@ -17068,7 +17114,7 @@ func _build_mission_dropship_visual_entries(primary_visible: bool, primary_posit
 	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var entries: Array = []
 	var seen_craft_ids: Dictionary = {}
-	var selected_craft_id: String = _mission_drop_craft_id.strip_edges()
+	var selected_craft_id: String = _cards.craft_id.strip_edges()
 	var cards: Array = _get_mission_dropship_card_entries()
 	var contact_focus_active: bool = _is_mission_contact_focus_active()
 	cards = _build_contact_focused_mission_dropship_card_entries(cards, contact_focus_active)
@@ -17089,16 +17135,16 @@ func _build_mission_dropship_visual_entries(primary_visible: bool, primary_posit
 		entries.append(
 			{
 				"craft_id": selected_craft_id if not selected_craft_id.is_empty() else "mission_drop_sequence",
-				"display_name": _mission_drop_display_name if not _mission_drop_display_name.is_empty() else "Dropship",
-				"state": dseq.phase if not dseq.phase.is_empty() else _mission_drop_state,
+				"display_name": _cards.display_name if not _cards.display_name.is_empty() else "Dropship",
+				"state": dseq.phase if not dseq.phase.is_empty() else _cards.state,
 				"dropship_visible": true,
 				"dropship_position": primary_position,
 				"dropship_target_position": target_position,
-				"flight_heading_origin": _get_drop_sequence_staging_position() if _has_lz_position and dseq.phase != DROP_SEQUENCE_OUTBOUND else primary_position,
-				"has_lz_position": _has_lz_position,
-				"show_lz_marker": _has_lz_position and _should_show_lz_marker_for_state(dseq.phase if not dseq.phase.is_empty() else _mission_drop_state),
-				"lz_position": _lz_position,
-				"lz_label": _build_mission_dropship_lz_name(selected_craft_id, _mission_drop_display_name, _get_mission_dropship_card_order_number(selected_craft_id)),
+				"flight_heading_origin": _get_drop_sequence_staging_position() if _cards.has_lz and dseq.phase != DROP_SEQUENCE_OUTBOUND else primary_position,
+				"has_lz_position": _cards.has_lz,
+				"show_lz_marker": _cards.has_lz and _should_show_lz_marker_for_state(dseq.phase if not dseq.phase.is_empty() else _cards.state),
+				"lz_position": _cards.lz_position,
+				"lz_label": _build_mission_dropship_lz_name(selected_craft_id, _cards.display_name, _get_mission_dropship_card_order_number(selected_craft_id)),
 				"dropship_texture": _get_mission_dropship_texture(),
 				"approach_vector_shape": "wide_arrow",
 				"team_id": get_local_command_team_id(),
@@ -17204,7 +17250,7 @@ func _get_mission_cargo_touchdown_position(state: String, staging_position: Vect
 
 func _get_mission_cargo_touchdown_target_position(cargo_snapshot: Dictionary) -> Vector2:
 	var marker_id: String = String(cargo_snapshot.get("target_marker_id", "")).strip_edges()
-	var fallback: Vector2 = _lz_position if _has_lz_position else _get_target_position()
+	var fallback: Vector2 = _cards.lz_position if _cards.has_lz else _get_target_position()
 	return _get_mission_marker_world_position(marker_id, fallback)
 
 
@@ -17295,7 +17341,7 @@ func _build_mission_dropship_visual_entry(card: Dictionary, index: int, primary_
 		state = DROP_SEQUENCE_INBOUND
 	var target_position: Vector2 = _get_mission_dropship_card_target_position(card, index, state, ship_position)
 	var has_lz: bool = bool(card.get("has_lz_position", false))
-	var lz_position: Vector2 = _coerce_vector2_value(card.get("lz_position", _lz_position if is_selected else Vector2.ZERO), _lz_position if is_selected else Vector2.ZERO)
+	var lz_position: Vector2 = _coerce_vector2_value(card.get("lz_position", _cards.lz_position if is_selected else Vector2.ZERO), _cards.lz_position if is_selected else Vector2.ZERO)
 	var lz_label: String = String(card.get("lz_label", card.get("lz_name", ""))).strip_edges()
 	if lz_label.is_empty() and has_lz:
 		lz_label = _build_mission_dropship_lz_name(craft_id, display_name, index + 1)
@@ -17414,7 +17460,7 @@ func _is_mission_dropship_position_inside_player_area(world_position: Vector2) -
 func _get_mission_dropship_card_position(card: Dictionary, index: int, state: String) -> Vector2:
 	var hold_position: Vector2 = _get_mission_dropship_hold_position(index)
 	var has_lz: bool = bool(card.get("has_lz_position", false))
-	var lz_position: Vector2 = _coerce_vector2_value(card.get("lz_position", _lz_position), _lz_position)
+	var lz_position: Vector2 = _coerce_vector2_value(card.get("lz_position", _cards.lz_position), _cards.lz_position)
 	var approach_angle: String = _sanitize_approach_angle_name(String(card.get("approach_angle", _get_approach_angle_name())))
 	var staging_position: Vector2 = _get_drop_staging_position_for_lz(lz_position if has_lz else hold_position, approach_angle)
 	var progress: float = clampf(float(card.get("progress", 100.0 if state == "waiting" else 0.0)) / 100.0, 0.0, 1.0)
@@ -17451,7 +17497,7 @@ func _get_mission_dropship_approach_origin_position(card: Dictionary, index: int
 
 func _get_mission_dropship_card_target_position(card: Dictionary, index: int, state: String, ship_position: Vector2) -> Vector2:
 	var has_lz: bool = bool(card.get("has_lz_position", false))
-	var lz_position: Vector2 = _coerce_vector2_value(card.get("lz_position", _lz_position), _lz_position)
+	var lz_position: Vector2 = _coerce_vector2_value(card.get("lz_position", _cards.lz_position), _cards.lz_position)
 	var approach_angle: String = _sanitize_approach_angle_name(String(card.get("approach_angle", _get_approach_angle_name())))
 	match state.strip_edges().to_lower():
 		"to_fob", DROP_SEQUENCE_OUTBOUND:
@@ -17467,7 +17513,7 @@ func _get_mission_dropship_card_target_position(card: Dictionary, index: int, st
 func _get_mission_dropship_hold_position(index: int) -> Vector2:
 	var map_bounds: Rect2 = _get_map_world_bounds()
 	if map_bounds.size.x <= 1.0 or map_bounds.size.y <= 1.0:
-		return _lz_position if _has_lz_position else Vector2.ZERO
+		return _cards.lz_position if _cards.has_lz else Vector2.ZERO
 	var margin_x: float = minf(maxf(map_bounds.size.x * 0.12, 96.0), map_bounds.size.x * 0.35)
 	var margin_y: float = minf(maxf(map_bounds.size.y * 0.10, 72.0), map_bounds.size.y * 0.35)
 	var hold_x: float = map_bounds.position.x + map_bounds.size.x - margin_x
@@ -17925,19 +17971,19 @@ func _build_native_player_readout_context() -> Dictionary:
 	var active_order_labels: PackedStringArray = []
 	for fireteam_id_variant in _selected_fireteam_ids:
 		var fireteam_id := String(fireteam_id_variant).strip_edges().to_lower()
-		var executing := not Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).is_empty() \
-			or not Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id, {})).is_empty() \
-			or not Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id, {})).is_empty() \
-			or not Dictionary(_ad_hoc_execution_by_fireteam.get(fireteam_id, {})).is_empty()
+		var executing := not Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).is_empty() \
+			or not Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id, {})).is_empty() \
+			or not Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id, {})).is_empty() \
+			or not Dictionary(_exec.ad_hoc_by_fireteam.get(fireteam_id, {})).is_empty()
 		if not executing and is_instance_valid(_fireteam_movement_controller) and _fireteam_movement_controller.has_method("has_active_execution"):
 			executing = bool(_fireteam_movement_controller.call("has_active_execution", fireteam_id))
 		if executing:
 			executing_count += 1
 			var active_command_type := String(get_fireteam_movement_state(fireteam_id).get("command_type", "")).strip_edges().to_lower()
 			if active_command_type.is_empty():
-				var area_execution: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id, {}))
+				var area_execution: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id, {}))
 				if area_execution.is_empty():
-					area_execution = Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id, {}))
+					area_execution = Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id, {}))
 				active_command_type = String(area_execution.get("command_type", "")).strip_edges().to_lower()
 			if active_command_type.is_empty():
 				var profile: Dictionary = get_active_behavior_profile(fireteam_id)
@@ -19440,10 +19486,10 @@ func _build_primary_hud_1280_surface_result(source_task_id: String, readability_
 
 
 func _build_drop_light_drop_button_label() -> String:
-	if not preview_mode and _drop_ship_cooldown_remaining > 0.0 and not _is_drop_sequence_active():
-		return "Cooldown %ds" % int(ceil(_drop_ship_cooldown_remaining))
-	if _has_live_drop_sequence_for_craft(_mission_drop_craft_id) and not _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		var selected_card: Dictionary = _find_mission_dropship_card_entry(_mission_drop_craft_id)
+	if not preview_mode and _cards.cooldown_remaining > 0.0 and not _is_drop_sequence_active():
+		return "Cooldown %ds" % int(ceil(_cards.cooldown_remaining))
+	if _has_live_drop_sequence_for_craft(_cards.craft_id) and not _is_active_drop_sequence_for_craft(_cards.craft_id):
+		var selected_card: Dictionary = _find_mission_dropship_card_entry(_cards.craft_id)
 		match String(selected_card.get("state", "")).strip_edges().to_lower():
 			DROP_SEQUENCE_INBOUND:
 				return "Inbound"
@@ -20070,8 +20116,8 @@ func _refresh_dynamic_button_styles() -> void:
 		DOOR_BREACH_BUTTON_PATH: door_breach_button != null and bool(door_breach_button.get_meta("door_interaction_button_enabled", false)),
 		COMMAND_GRID_PATH + "/GoCommandMatrixButton": can_issue_commands and _has_selected_fireteam_orders_to_execute(),
 		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/StrategicActionRow/SetLZButton": _is_lz_placement_armed,
-		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/StrategicActionRow/CallDropshipButton": _drop_ship_requested,
-		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/PhaseControlPanel/PhaseControlMargin/PhaseControlVBox/PhaseActionRow/NextPhaseButton": PHASE_PLANNING_ENABLED and can_issue_commands and not _phase_execution_by_fireteam.is_empty(),
+		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/StrategicActionRow/CallDropshipButton": _cards.requested,
+		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/PhaseControlPanel/PhaseControlMargin/PhaseControlVBox/PhaseActionRow/NextPhaseButton": PHASE_PLANNING_ENABLED and can_issue_commands and not _exec.phase_by_fireteam.is_empty(),
 		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/ApproachGrid/%sButton" % _get_approach_angle_name(): true,
 	}
 	for path in [
@@ -20905,7 +20951,7 @@ func apply_air_crash(craft_id: String, site: Dictionary, results: Dictionary, or
 			# W2: wie beim normalen Absetzen (_advance_hex_drop_unit): Ausruestungs-Modifikatoren der Person einreihen.
 			_enqueue_initial_loadout_effect_for_unit(id)
 		_fireteam_runtime_ui_refresh_frames_remaining = 6
-		_mission_drop_passenger_count = _embarked_unit_ids.size()
+		_cards.set_passenger_count(_embarked_unit_ids.size())
 		_store_active_drop_sequence_card()
 		_store_selected_mission_dropship_plan()
 		_emit_planning_state_changed()
@@ -21143,10 +21189,10 @@ func _store_tactical_breakout_record(breakout: Dictionary) -> void:
 func _ensure_air_asset_status() -> void:
 	if _air_asset_status != null:
 		return
-	var asset_id: String = _mission_drop_craft_id.strip_edges()
+	var asset_id: String = _cards.craft_id.strip_edges()
 	if asset_id.is_empty():
 		asset_id = "mission_dropship"
-	var display_name: String = _mission_drop_display_name.strip_edges()
+	var display_name: String = _cards.display_name.strip_edges()
 	if display_name.is_empty():
 		display_name = "Mission Dropship"
 	_air_asset_status = AIR_ASSET_STATUS_SCRIPT.call("from_dict", {
@@ -21267,8 +21313,8 @@ func _get_air_asset_position() -> Vector2:
 	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	if dseq.phase == DROP_SEQUENCE_INBOUND or dseq.phase == DROP_SEQUENCE_LANDED or dseq.phase == DROP_SEQUENCE_UNLOADING or dseq.phase == DROP_SEQUENCE_COMPLETE or dseq.phase == DROP_SEQUENCE_OUTBOUND:
 		return dseq.position
-	if _has_lz_position:
-		return _lz_position
+	if _cards.has_lz:
+		return _cards.lz_position
 	return _get_drop_staging_position()
 
 
@@ -22957,8 +23003,7 @@ func _get_suppression_rules() -> Dictionary:
 ## Der Wert lebt nur im Lauf (nicht im Speicherstand): beim Start und beim Missionsneustart leer (das Laden eines
 ## Zwischenstands leert den Treiber ueber stable_mission_lifecycle_checkpoint). NICHT bei einem Planabgleich im laufenden Einsatz.
 func _initialize_fireteam_suppression_state() -> void:
-	_suppression_state_by_fireteam.clear()
-	_suppression_interrupt_pending_by_fireteam.clear()
+	_exec.clear_suppression()
 	var combat_driver = _get_combat_loop_driver()
 	if combat_driver != null and combat_driver.has_method("reset_suppression"):
 		combat_driver.call("reset_suppression")
@@ -22970,17 +23015,17 @@ func _initialize_fireteam_suppression_state() -> void:
 func _ensure_fireteam_suppression_state_entries() -> void:
 	for fireteam_id in _get_available_fireteam_ids():
 		var normalized_fireteam_id: String = String(fireteam_id).strip_edges().to_lower()
-		if _suppression_state_by_fireteam.has(normalized_fireteam_id):
+		if _exec.suppression_by_fireteam.has(normalized_fireteam_id):
 			continue
-		_suppression_state_by_fireteam[normalized_fireteam_id] = {
+		_exec.set_suppression(normalized_fireteam_id, {
 			"value": 0.0,
 			"threshold": 1.0,
 			"level": 0,
 			"is_suppressed": false,
 			"is_heavily_suppressed": false,
 			"driver_fed": true,
-		}
-		_suppression_interrupt_pending_by_fireteam[normalized_fireteam_id] = false
+		})
+		_exec.set_suppression_interrupt_pending(normalized_fireteam_id, false)
 
 
 ## Anzeige- und Planstand der eigenen Fireteams aus dem Wert des Gefechtstreibers: Ein Wert je Gruppe, gerechnet in Spiel-Ticks
@@ -22990,7 +23035,7 @@ func _ensure_fireteam_suppression_state_entries() -> void:
 func _update_fireteam_suppression(_delta: float) -> void:
 	if preview_mode:
 		return
-	if _suppression_state_by_fireteam.is_empty():
+	if _exec.suppression_by_fireteam.is_empty():
 		_ensure_fireteam_suppression_state_entries()
 	var combat_driver = _get_combat_loop_driver()
 	if combat_driver == null or not combat_driver.has_method("get_suppression_snapshot"):
@@ -22998,7 +23043,7 @@ func _update_fireteam_suppression(_delta: float) -> void:
 	var rules: Dictionary = _get_suppression_rules()
 	for fireteam_id in _get_available_fireteam_ids():
 		var normalized_fireteam_id: String = String(fireteam_id).strip_edges().to_lower()
-		var state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+		var state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 		if state.is_empty() or not bool(state.get("driver_fed", false)):
 			continue
 		var snapshot: Dictionary = Dictionary(combat_driver.call("get_suppression_snapshot", String(combat_driver.call("suppression_own_key", normalized_fireteam_id))))
@@ -23009,12 +23054,12 @@ func _update_fireteam_suppression(_delta: float) -> void:
 		state["level"] = level
 		state["is_suppressed"] = level >= 1
 		state["is_heavily_suppressed"] = level >= 2
-		_suppression_state_by_fireteam[normalized_fireteam_id] = state
+		_exec.set_suppression(normalized_fireteam_id, state)
 		if SUPPRESSION_MATH_SCRIPT.interrupts_plan(rules, level) and not SUPPRESSION_MATH_SCRIPT.interrupts_plan(rules, was_level) and not _should_ignore_suppression(normalized_fireteam_id):
 			_interrupt_plan_for_suppression(normalized_fireteam_id)
 		if was_level != level:
 			_notify_suppression_changed(normalized_fireteam_id, state)
-		if level < 2 and bool(_suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
+		if level < 2 and bool(_exec.suppression_interrupt_pending_by_fireteam.get(normalized_fireteam_id, false)):
 			_try_auto_resume_after_suppression(normalized_fireteam_id)
 
 
@@ -23042,25 +23087,23 @@ func _should_ignore_suppression(fireteam_id: String) -> bool:
 
 
 func _interrupt_plan_for_suppression(fireteam_id: String) -> void:
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {}))
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {}))
 	if execution_state.is_empty():
 		return
 	var phase_index: int = int(execution_state.get("phase", _current_phase_index))
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
 	if plan == null:
 		return
 	var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
 	if waypoint_index >= 0 and waypoint_index < plan.waypoints.size():
 		plan.waypoints[waypoint_index].status = FIRETEAM_WAYPOINT_SCRIPT.STATUS_INTERRUPTED
 	plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_INTERRUPTED
-	_ad_hoc_resume_state_by_fireteam[fireteam_id]={"phase":phase_index,"waypoint_index":waypoint_index,"hex_execution_scope":execution_state.get("hex_execution_scope")}
-	_phase_execution_by_fireteam.erase(fireteam_id)
-	_area_defense_execution_by_fireteam.erase(fireteam_id)
-	_area_attack_execution_by_fireteam.erase(fireteam_id)
+	_exec.set_ad_hoc_resume(fireteam_id, {"phase":phase_index,"waypoint_index":waypoint_index,"hex_execution_scope":execution_state.get("hex_execution_scope")})
+	_exec.interrupt_plan(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
-	_suppression_interrupt_pending_by_fireteam[fireteam_id] = true
+	_exec.set_suppression_interrupt_pending(fireteam_id, true)
 	var anchor = _get_selection_anchor_for_fireteam(fireteam_id)
 	# Funk Paket 4: Die Schwelle der Unterdrueckung (je nach Persoenlichkeit des Trupps frueher oder spaeter erreicht) ist der Rueckzug.
 	# Der Breakout bleibt "suppressed_pinned"; gesprochen wird der Anlass Rueckzug, einmal je Uebergang, vom Truppfuehrer.
@@ -23088,9 +23131,9 @@ func build_retreat_event_options(fireteam_id: String) -> Dictionary:
 
 
 func _try_auto_resume_after_suppression(fireteam_id: String) -> void:
-	if not bool(_suppression_interrupt_pending_by_fireteam.get(fireteam_id, false)):
+	if not bool(_exec.suppression_interrupt_pending_by_fireteam.get(fireteam_id, false)):
 		return
-	_suppression_interrupt_pending_by_fireteam[fireteam_id] = false
+	_exec.set_suppression_interrupt_pending(fireteam_id, false)
 	_return_fireteam_to_plan(fireteam_id, false)
 	var breakout_id_to_resolve: String = ""
 	for record_variant in _tactical_breakout_records:
@@ -26605,7 +26648,7 @@ func _build_mission_interaction_runtime_use_state_snapshot_uncached() -> Diction
 	var runtime_context: Dictionary = _build_mission_interaction_runtime_use_context_for_readability()
 	if _should_keep_campaign_dropship_landed():
 		var identity := Dictionary(get_parent().get_meta("singleplayer_mission_identity", {}))
-		var craft_id := String(identity.get("craft_id", _mission_drop_craft_id))
+		var craft_id := String(identity.get("craft_id", _cards.craft_id))
 		if _is_parked_campaign_dropship(craft_id):
 			var access:Dictionary=get_campaign_ground_ship_access(craft_id)
 			if access.get("ok",false):runtime_context["marker_positions"] = {"ship_return": access.position}
@@ -27596,13 +27639,13 @@ func _find_first_visualized_waypoint_for_fireteams(fireteam_ids: Array, entries:
 
 func _find_first_phase_execution_for_fireteams(fireteam_ids: Array) -> Dictionary:
 	var lookup: Dictionary = _build_fireteam_lookup_from_array(fireteam_ids)
-	var keys: Array = _phase_execution_by_fireteam.keys()
+	var keys: Array = _exec.phase_by_fireteam.keys()
 	keys.sort()
 	for fireteam_id_variant in keys:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
 		if not lookup.has(fireteam_id):
 			continue
-		var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+		var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if execution_state.is_empty():
 			continue
 		execution_state.erase("hex_execution_scope")
@@ -28412,7 +28455,7 @@ func _replace_next_orders_for_fireteams(fireteam_ids: PackedStringArray, phase_i
 
 func _remove_replaceable_waypoints_for_fireteam(fireteam_id: String, phase_index: int) -> void:
 	var plan_key: String = _build_order_plan_key(fireteam_id, phase_index)
-	var plan = _order_plans_by_key.get(plan_key, null)
+	var plan = _plans.order_plans_by_key.get(plan_key, null)
 	if plan == null or plan.waypoints.is_empty():
 		return
 	var retained_waypoints: Array = []
@@ -28429,15 +28472,15 @@ func _remove_replaceable_waypoints_for_fireteam(fireteam_id: String, phase_index
 	plan.waypoints = retained_waypoints
 	plan.active_waypoint_index = next_active_index
 	if plan.waypoints.is_empty():
-		_order_plans_by_key.erase(plan_key)
+		_plans.remove_order_plan(plan_key)
 	elif next_active_index < 0 and String(plan.status) != FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_COMPLETED:
 		plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_DRAFT
 
 
 func _remove_replaceable_area_orders_for_fireteam(fireteam_id: String) -> void:
-	for area_order_id_variant in _area_orders_by_id.keys().duplicate():
+	for area_order_id_variant in _plans.area_orders_by_id.keys().duplicate():
 		var area_order_id: String = String(area_order_id_variant)
-		var area_order = _area_orders_by_id.get(area_order_id, null)
+		var area_order = _plans.area_orders_by_id.get(area_order_id, null)
 		if area_order == null:
 			continue
 		if String(area_order.fireteam_id).strip_edges().to_lower() != fireteam_id:
@@ -28446,24 +28489,24 @@ func _remove_replaceable_area_orders_for_fireteam(fireteam_id: String) -> void:
 		if status != AREA_ORDER_SCRIPT.STATUS_PENDING and status != AREA_ORDER_SCRIPT.STATUS_CANCELLED:
 			continue
 		_remove_multi_fireteam_plans_for_area_order_id(area_order_id)
-		_area_orders_by_id.erase(area_order_id)
+		_plans.remove_area_order(area_order_id)
 
 
 func _remove_empty_multi_fireteam_plans() -> void:
-	for plan_id_variant in _multi_fireteam_plans_by_id.keys().duplicate():
+	for plan_id_variant in _plans.multi_fireteam_plans_by_id.keys().duplicate():
 		var plan_id: String = String(plan_id_variant)
-		var plan: Dictionary = Dictionary(_multi_fireteam_plans_by_id.get(plan_id, {}))
+		var plan: Dictionary = Dictionary(_plans.multi_fireteam_plans_by_id.get(plan_id, {}))
 		var area_context: Dictionary = Dictionary(plan.get("area_context", {}))
 		var refs: Array = Array(area_context.get("area_order_refs", []))
 		var has_live_ref: bool = false
 		for ref_variant in refs:
 			if typeof(ref_variant) != TYPE_DICTIONARY:
 				continue
-			if _area_orders_by_id.has(String(Dictionary(ref_variant).get("area_order_id", "")).strip_edges()):
+			if _plans.area_orders_by_id.has(String(Dictionary(ref_variant).get("area_order_id", "")).strip_edges()):
 				has_live_ref = true
 				break
 		if not has_live_ref:
-			_multi_fireteam_plans_by_id.erase(plan_id)
+			_plans.remove_multi_fireteam_plan(plan_id)
 
 
 func issue_right_click_command_for_test(world_position: Vector2, command_type: String, append_mode: bool = false) -> bool:
@@ -28531,7 +28574,7 @@ func _create_area_orders_from_payload(fireteam_ids: PackedStringArray, payload: 
 		})
 		if area_order == null or not area_order.is_valid():
 			continue
-		_area_orders_by_id[area_order.area_order_id] = area_order
+		_plans.put_area_order(area_order.area_order_id, area_order)
 		targets.append({
 			"area_order_id": String(area_order.area_order_id),
 			"fireteam_id": fireteam_id,
@@ -28554,8 +28597,7 @@ func _maybe_create_multi_fireteam_area_plan(fireteam_ids: PackedStringArray, com
 	_ensure_multi_fireteam_plan_resolver()
 	if _multi_fireteam_plan_resolver == null:
 		return {}
-	_multi_fireteam_plan_sequence += 1
-	var plan_id: String = "mission_multi_%04d" % _multi_fireteam_plan_sequence
+	var plan_id: String = "mission_multi_%04d" % _plans.next_multi_fireteam_plan_number()
 	var area_context: Dictionary = payload.duplicate(true)
 	area_context["command_type"] = command_type
 	area_context["area_order_refs"] = targets.duplicate(true)
@@ -28563,7 +28605,7 @@ func _maybe_create_multi_fireteam_area_plan(fireteam_ids: PackedStringArray, com
 		"verb": _map_area_command_to_commander_verb(command_type),
 		"coordinated_fireteam_ids": fireteam_ids,
 		"target_position": Vector2(payload.get("center_position", _get_target_position())),
-		"target_area_id": "area_%04d" % _area_order_sequence,
+		"target_area_id": "area_%04d" % _plans.area_order_sequence,
 		"sync_group_id": plan_id,
 		"phase": _get_live_order_phase_index(),
 		"tempo": "normal",
@@ -28579,7 +28621,7 @@ func _maybe_create_multi_fireteam_area_plan(fireteam_ids: PackedStringArray, com
 	}))
 	if plan.is_empty():
 		return {}
-	_multi_fireteam_plans_by_id[String(plan.get("plan_id", plan_id))] = plan
+	_plans.put_multi_fireteam_plan(String(plan.get("plan_id", plan_id)), plan)
 	_record_tactical_communication_events(TACTICAL_COMMUNICATION_RESOLVER_SCRIPT.call("build_events_for_multi_fireteam_plan", plan, {
 		"plan_id": plan_id,
 		"phase": _get_live_order_phase_index(),
@@ -28587,7 +28629,7 @@ func _maybe_create_multi_fireteam_area_plan(fireteam_ids: PackedStringArray, com
 	}))
 	for target_variant in targets:
 		var target: Dictionary = Dictionary(target_variant)
-		var area_order = _area_orders_by_id.get(String(target.get("area_order_id", "")), null)
+		var area_order = _plans.area_orders_by_id.get(String(target.get("area_order_id", "")), null)
 		if area_order == null:
 			continue
 		area_order.metadata["multi_fireteam_plan_id"] = String(plan.get("plan_id", plan_id))
@@ -28867,7 +28909,7 @@ func _resolve_unit_facing_heading(unit) -> Dictionary:
 
 
 func _resolve_fireteam_target_heading(fireteam_id: String, anchor_position: Vector2) -> Dictionary:
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, _get_live_order_phase_index()), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, _get_live_order_phase_index()), null)
 	if plan != null:
 		for waypoint in plan.waypoints:
 			if waypoint == null:
@@ -28877,7 +28919,7 @@ func _resolve_fireteam_target_heading(fireteam_id: String, anchor_position: Vect
 				continue
 			if typeof(waypoint.target_position) == TYPE_VECTOR2:
 				return _build_heading_entry(Vector2(waypoint.target_position) - anchor_position, "planned_target")
-	for area_order in _area_orders_by_id.values():
+	for area_order in _plans.area_orders_by_id.values():
 		if area_order == null:
 			continue
 		if String(area_order.fireteam_id).strip_edges().to_lower() != fireteam_id:
@@ -28940,15 +28982,15 @@ func _append_waypoint_to_plan(fireteam_id: String, phase_index: int, world_posit
 func _get_or_create_order_plan(fireteam_id: String, phase_index: int):
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	var plan_key: String = _build_order_plan_key(normalized_fireteam_id, phase_index)
-	if _order_plans_by_key.has(plan_key):
-		return _order_plans_by_key[plan_key]
+	if _plans.order_plans_by_key.has(plan_key):
+		return _plans.order_plans_by_key[plan_key]
 
 	var plan = FIRETEAM_ORDER_PLAN_SCRIPT.new()
 	plan.plan_id = "plan_%s_p%d" % [normalized_fireteam_id, maxi(phase_index, 0)]
 	plan.fireteam_id = normalized_fireteam_id
 	plan.phase = phase_index
 	plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_DRAFT
-	_order_plans_by_key[plan_key] = plan
+	_plans.put_order_plan(plan_key, plan)
 	return plan
 
 
@@ -28957,13 +28999,11 @@ func _build_order_plan_key(fireteam_id: String, phase_index: int) -> String:
 
 
 func _next_waypoint_id() -> String:
-	_waypoint_sequence += 1
-	return "wp_%04d" % _waypoint_sequence
+	return "wp_%04d" % _plans.next_waypoint_number()
 
 
 func _next_area_order_id() -> String:
-	_area_order_sequence += 1
-	return "area_%04d" % _area_order_sequence
+	return "area_%04d" % _plans.next_area_order_number()
 
 
 func _extract_multi_fireteam_plan_sequence(plan_id: String) -> int:
@@ -28975,10 +29015,10 @@ func _extract_multi_fireteam_plan_sequence(plan_id: String) -> int:
 
 func _serialize_order_plans() -> Array:
 	var result: Array = []
-	var keys: Array = _order_plans_by_key.keys()
+	var keys: Array = _plans.order_plans_by_key.keys()
 	keys.sort()
 	for key in keys:
-		var plan = _order_plans_by_key[key]
+		var plan = _plans.order_plans_by_key[key]
 		if plan == null or not plan.is_valid() or plan.waypoints.is_empty():
 			continue
 		result.append(plan.to_dict())
@@ -28987,10 +29027,10 @@ func _serialize_order_plans() -> Array:
 
 func _serialize_area_orders() -> Array:
 	var result: Array = []
-	var keys: Array = _area_orders_by_id.keys()
+	var keys: Array = _plans.area_orders_by_id.keys()
 	keys.sort()
 	for key in keys:
-		var area_order = _area_orders_by_id[key]
+		var area_order = _plans.area_orders_by_id[key]
 		if area_order == null or not area_order.is_valid():
 			continue
 		result.append(area_order.to_dict())
@@ -28999,10 +29039,10 @@ func _serialize_area_orders() -> Array:
 
 func _serialize_multi_fireteam_plans() -> Array:
 	var result: Array = []
-	var keys: Array = _multi_fireteam_plans_by_id.keys()
+	var keys: Array = _plans.multi_fireteam_plans_by_id.keys()
 	keys.sort()
 	for key in keys:
-		var plan: Dictionary = Dictionary(_multi_fireteam_plans_by_id.get(key, {})).duplicate(true)
+		var plan: Dictionary = Dictionary(_plans.multi_fireteam_plans_by_id.get(key, {})).duplicate(true)
 		if plan.is_empty() or not bool(MULTI_FIRETEAM_PLAN_RESOLVER_SCRIPT.call("is_valid_plan", plan)):
 			continue
 		result.append(plan)
@@ -29010,7 +29050,7 @@ func _serialize_multi_fireteam_plans() -> Array:
 
 
 func _load_multi_fireteam_plans_from_state(plan_dicts: Array) -> void:
-	_multi_fireteam_plans_by_id.clear()
+	_plans.clear_multi_fireteam_plans()
 	for plan_variant in plan_dicts:
 		if typeof(plan_variant) != TYPE_DICTIONARY:
 			continue
@@ -29020,15 +29060,15 @@ func _load_multi_fireteam_plans_from_state(plan_dicts: Array) -> void:
 		var plan_id: String = String(plan.get("plan_id", "")).strip_edges()
 		if plan_id.is_empty():
 			continue
-		_multi_fireteam_plans_by_id[plan_id] = plan
+		_plans.put_multi_fireteam_plan(plan_id, plan)
 		var sequence: int = _extract_multi_fireteam_plan_sequence(plan_id)
-		if sequence > _multi_fireteam_plan_sequence:
-			_multi_fireteam_plan_sequence = sequence
+		if sequence > _plans.multi_fireteam_plan_sequence:
+			_plans.set_multi_fireteam_plan_sequence(sequence)
 	_refresh_order_visuals()
 
 
 func _load_order_plans_from_state(plan_dicts: Array) -> void:
-	_order_plans_by_key.clear()
+	_plans.clear_order_plans()
 	for plan_variant in plan_dicts:
 		if typeof(plan_variant) != TYPE_DICTIONARY:
 			continue
@@ -29037,34 +29077,34 @@ func _load_order_plans_from_state(plan_dicts: Array) -> void:
 		var plan = FIRETEAM_ORDER_PLAN_SCRIPT.call("from_dict", adjusted_plan_dict)
 		if plan == null or not plan.is_valid():
 			continue
-		_order_plans_by_key[_build_order_plan_key(String(plan.fireteam_id), int(plan.phase))] = plan
+		_plans.put_order_plan(_build_order_plan_key(String(plan.fireteam_id), int(plan.phase)), plan)
 		for waypoint_variant in plan.waypoints:
 			var waypoint_id: String = String(waypoint_variant.waypoint_id if waypoint_variant is RefCounted else Dictionary(waypoint_variant).get("waypoint_id", ""))
 			var waypoint_sequence: int = _extract_waypoint_sequence(waypoint_id)
-			if waypoint_sequence > _waypoint_sequence:
-				_waypoint_sequence = waypoint_sequence
+			if waypoint_sequence > _plans.waypoint_sequence:
+				_plans.set_waypoint_sequence(waypoint_sequence)
 	_refresh_order_visuals()
 
 
 func _load_area_orders_from_state(area_order_dicts: Array) -> void:
-	_area_orders_by_id.clear()
+	_plans.clear_area_orders()
 	for area_order_variant in area_order_dicts:
 		if typeof(area_order_variant) != TYPE_DICTIONARY:
 			continue
 		var area_order = AREA_ORDER_SCRIPT.call("from_dict", Dictionary(area_order_variant))
 		if area_order == null or not area_order.is_valid():
 			continue
-		_area_orders_by_id[String(area_order.area_order_id)] = area_order
+		_plans.put_area_order(String(area_order.area_order_id), area_order)
 		var sequence: int = _extract_area_order_sequence(String(area_order.area_order_id))
-		if sequence > _area_order_sequence:
-			_area_order_sequence = sequence
+		if sequence > _plans.area_order_sequence:
+			_plans.set_area_order_sequence(sequence)
 	_refresh_order_visuals()
 
 
 func _get_max_order_plan_phase() -> int:
 	var max_phase: int = -1
-	for plan_key in _order_plans_by_key.keys():
-		var plan = _order_plans_by_key[plan_key]
+	for plan_key in _plans.order_plans_by_key.keys():
+		var plan = _plans.order_plans_by_key[plan_key]
 		if plan == null:
 			continue
 		max_phase = maxi(max_phase, int(plan.phase))
@@ -29125,15 +29165,15 @@ func _has_selected_fireteam_orders_to_execute() -> bool:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
 		if fireteam_id.is_empty() or not _is_fireteam_runtime_active(fireteam_id):
 			continue
-		if _area_defense_execution_by_fireteam.has(fireteam_id):
+		if _exec.area_defense_by_fireteam.has(fireteam_id):
 			return true
-		if _area_attack_execution_by_fireteam.has(fireteam_id):
+		if _exec.area_attack_by_fireteam.has(fireteam_id):
 			return true
-		if _phase_execution_by_fireteam.has(fireteam_id):
+		if _exec.phase_by_fireteam.has(fireteam_id):
 			return true
 		if _has_go_recovery_action_for_fireteam(fireteam_id):
 			return true
-		var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, _get_live_order_phase_index()), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, _get_live_order_phase_index()), null)
 		if plan != null:
 			for waypoint in plan.waypoints:
 				if waypoint != null and String(waypoint.status) != FIRETEAM_WAYPOINT_SCRIPT.STATUS_COMPLETED:
@@ -29214,17 +29254,17 @@ func _remove_empty_completed_order_plan(plan) -> void:
 	if plan == null or not plan.waypoints.is_empty():
 		return
 	var plan_key: String = _build_order_plan_key(String(plan.fireteam_id), int(plan.phase))
-	if _order_plans_by_key.get(plan_key, null) == plan:
-		_order_plans_by_key.erase(plan_key)
+	if _plans.order_plans_by_key.get(plan_key, null) == plan:
+		_plans.remove_order_plan(plan_key)
 
 
 func _try_continue_active_fireteam_order(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if execution_state.is_empty():
 		return false
 	var phase_index: int = int(execution_state.get("phase", _get_live_order_phase_index()))
-	var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, phase_index), null)
 	if plan == null:
 		return false
 	var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
@@ -29473,7 +29513,7 @@ func _try_start_stationary_interaction(fireteam_id: String, waypoint, phase_inde
 func _campaign_return_context() -> Dictionary:
 	if not get_parent().has_meta("campaign_ground_pilot_id"): return {}
 	var identity: Dictionary = get_parent().get_meta("singleplayer_mission_identity",{})
-	var craft_id := String(identity.get("craft_id",_mission_drop_craft_id))
+	var craft_id := String(identity.get("craft_id",_cards.craft_id))
 	if not _is_parked_campaign_dropship(craft_id): return {}
 	var access:Dictionary=get_campaign_ground_ship_access(craft_id)
 	if not access.get("ok",false):return {}
@@ -29568,10 +29608,10 @@ func _try_replace_arrived_computer_approach(fireteam_id: String, phase_index: in
 	# Use is queued while the previous MOVE may still be dressing its formation.
 	# On explicit GO only, a usable computer can replace that same-target approach;
 	# it does not complete the MOVE or change ordinary queued order semantics.
-	var execution: Dictionary = _phase_execution_by_fireteam.get(fireteam_id,{})
+	var execution: Dictionary = _exec.phase_by_fireteam.get(fireteam_id,{})
 	if execution.is_empty() or int(execution.get("phase",-1)) != phase_index or execution.has("interaction_waypoint_id"):
 		return false
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id,phase_index),null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id,phase_index),null)
 	var active_index := int(execution.get("waypoint_index",-1))
 	if plan == null or active_index < 0 or active_index >= plan.waypoints.size(): return false
 	var approach = plan.waypoints[active_index]
@@ -29588,7 +29628,7 @@ func _try_replace_arrived_computer_approach(fireteam_id: String, phase_index: in
 		approach.status = FIRETEAM_WAYPOINT_SCRIPT.STATUS_CANCELLED
 		plan.waypoints.remove_at(active_index)
 		var inherited_scope:Variant=execution.get("hex_execution_scope")
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 		_ensure_fireteam_movement_controller()
 		if _fireteam_movement_controller != null: _fireteam_movement_controller.call("reset_fireteam",fireteam_id)
 		return _activate_next_waypoint_for_plan(plan,fireteam_id,index-1,inherited_scope)
@@ -29659,13 +29699,13 @@ func _is_fireteam_center_near_position(fireteam_id: String, target_position: Vec
 
 func _try_continue_active_area_defense(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var execution_state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var execution_state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if execution_state.is_empty() or not bool(execution_state.get("waiting_for_go", false)):
 		return false
-	var area_order = _area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
+	var area_order = _plans.area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
 	if area_order != null:
 		area_order.status = AREA_ORDER_SCRIPT.STATUS_COMPLETED
-	_area_defense_execution_by_fireteam.erase(normalized_fireteam_id)
+	_exec.clear_area_defense(normalized_fireteam_id)
 	_set_active_behavior_profile(normalized_fireteam_id, null)
 	_last_command_text = "AREA DEFENSE RELEASED %s" % normalized_fireteam_id.to_upper()
 	_refresh_order_visuals()
@@ -29675,14 +29715,14 @@ func _try_continue_active_area_defense(fireteam_id: String) -> bool:
 
 func _try_continue_active_area_attack(fireteam_id: String) -> bool:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var execution_state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var execution_state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if execution_state.is_empty() or not bool(execution_state.get("waiting_for_go", false)):
 		return false
 	var phase_index: int = int(execution_state.get("phase", _get_live_order_phase_index()))
-	var area_order = _area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
+	var area_order = _plans.area_orders_by_id.get(String(execution_state.get("area_order_id", "")), null)
 	if area_order != null:
 		area_order.status = AREA_ORDER_SCRIPT.STATUS_COMPLETED
-	_area_attack_execution_by_fireteam.erase(normalized_fireteam_id)
+	_exec.clear_area_attack(normalized_fireteam_id)
 	_set_active_behavior_profile(normalized_fireteam_id, null)
 	if _has_pending_waypoint_order(normalized_fireteam_id, phase_index):
 		_last_command_text = "AREA COMPLETE %s" % normalized_fireteam_id.to_upper()
@@ -29702,7 +29742,7 @@ func _try_continue_active_area_attack(fireteam_id: String) -> bool:
 
 
 func _has_pending_waypoint_order(fireteam_id: String, phase_index: int) -> bool:
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id.strip_edges().to_lower(), phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id.strip_edges().to_lower(), phase_index), null)
 	return plan != null and _find_next_executable_waypoint_index(plan) >= 0
 
 
@@ -29711,7 +29751,7 @@ func _find_next_defend_area_order(fireteam_id: String):
 	if normalized_fireteam_id.is_empty():
 		return null
 	var candidates: Array = []
-	for area_order in _area_orders_by_id.values():
+	for area_order in _plans.area_orders_by_id.values():
 		if area_order == null:
 			continue
 		if String(area_order.fireteam_id).strip_edges().to_lower() != normalized_fireteam_id:
@@ -29737,7 +29777,7 @@ func _find_next_attack_area_order(fireteam_id: String):
 	if normalized_fireteam_id.is_empty():
 		return null
 	var candidates: Array = []
-	for area_order in _area_orders_by_id.values():
+	for area_order in _plans.area_orders_by_id.values():
 		if area_order == null:
 			continue
 		if String(area_order.fireteam_id).strip_edges().to_lower() != normalized_fireteam_id:
@@ -29772,7 +29812,7 @@ func _hex_execution_units(fireteam_id:String,scope:Dictionary)->Array:
 
 
 func _current_hex_execution_scope(fireteam_id:String)->Variant:
-	for states in [_ad_hoc_execution_by_fireteam,_phase_execution_by_fireteam,_area_defense_execution_by_fireteam,_area_attack_execution_by_fireteam]:
+	for states in [_exec.ad_hoc_by_fireteam,_exec.phase_by_fireteam,_exec.area_defense_by_fireteam,_exec.area_attack_by_fireteam]:
 		var state:Dictionary=states.get(fireteam_id,{})
 		if state.has("hex_execution_scope"):return state.hex_execution_scope
 	return null
@@ -29852,7 +29892,7 @@ func _start_defend_area_order(fireteam_id: String, area_order, phase_index: int,
 		_set_active_behavior_profile(fireteam_id, null)
 		return false
 	area_order.status = AREA_ORDER_SCRIPT.STATUS_ACTIVE
-	_area_defense_execution_by_fireteam[fireteam_id] = {
+	_exec.set_area_defense(fireteam_id, {
 		"hex_execution_scope": execution_scope,
 		"fireteam_id": fireteam_id,
 		"phase": phase_index,
@@ -29863,7 +29903,7 @@ func _start_defend_area_order(fireteam_id: String, area_order, phase_index: int,
 		"center_position": center_position,
 		"assignments": assignments.duplicate(true),
 		"issued_count": issued_count,
-	}
+	})
 	_refresh_order_visuals()
 	refresh_fireteam_security_state()
 	return true
@@ -29911,7 +29951,7 @@ func _start_attack_area_order(fireteam_id: String, area_order, phase_index: int,
 		_set_active_behavior_profile(fireteam_id, null)
 		return false
 	area_order.status = AREA_ORDER_SCRIPT.STATUS_ACTIVE
-	_area_attack_execution_by_fireteam[fireteam_id] = {
+	_exec.set_area_attack(fireteam_id, {
 		"hex_execution_scope": execution_scope,
 		"fireteam_id": fireteam_id,
 		"phase": phase_index,
@@ -29925,7 +29965,7 @@ func _start_attack_area_order(fireteam_id: String, area_order, phase_index: int,
 		"target_area": target_area,
 		"assignments": assignments.duplicate(true),
 		"issued_count": issued_count,
-	}
+	})
 	_refresh_order_visuals()
 	refresh_fireteam_security_state()
 	return true
@@ -29936,7 +29976,7 @@ func _complete_waypoint_and_activate_next(fireteam_id: String, plan, waypoint_in
 		return false
 	var inherited_scope:Variant=_current_hex_execution_scope(fireteam_id)
 	var next_waypoint_index: int = _complete_and_remove_waypoint_from_plan(plan, waypoint_index)
-	_phase_execution_by_fireteam.erase(fireteam_id)
+	_exec.clear_phase(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
@@ -30069,7 +30109,7 @@ func _format_security_state_text(state: Dictionary) -> String:
 
 func _get_area_defense_security_context(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if state.is_empty():
 		return {}
 	return {
@@ -30083,7 +30123,7 @@ func _get_area_defense_security_context(fireteam_id: String) -> Dictionary:
 
 func _get_area_attack_security_context(fireteam_id: String) -> Dictionary:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
-	var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
+	var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(normalized_fireteam_id, {})).duplicate(true)
 	if state.is_empty():
 		return {}
 	var status: String = String(state.get("status", "approaching")).strip_edges().to_lower()
@@ -30517,21 +30557,17 @@ func _clear_fireteam_runtime_execution_for_post_drop(fireteam_id: String) -> voi
 		return
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller!=null:_fireteam_movement_controller.call("reset_fireteam",normalized_fireteam_id)
-	_phase_execution_by_fireteam.erase(normalized_fireteam_id)
-	_ad_hoc_execution_by_fireteam.erase(normalized_fireteam_id)
-	_ad_hoc_resume_state_by_fireteam.erase(normalized_fireteam_id)
-	_area_defense_execution_by_fireteam.erase(normalized_fireteam_id)
-	_area_attack_execution_by_fireteam.erase(normalized_fireteam_id)
-	_suppression_interrupt_pending_by_fireteam.erase(normalized_fireteam_id)
+	_exec.clear_fireteam(normalized_fireteam_id)
 	for key in _active_coordination_by_id.keys():
 		var assignment:Dictionary=_active_coordination_by_id[key]
 		if String(assignment.get("advance_fireteam_id",""))!=normalized_fireteam_id and String(assignment.get("cover_fireteam_id",""))!=normalized_fireteam_id:continue
 		_active_coordination_by_id.erase(key)
 		for other_id in [String(assignment.get("advance_fireteam_id","")),String(assignment.get("cover_fireteam_id",""))]:
-			var other:Dictionary=_phase_execution_by_fireteam.get(other_id,{})
+			var other:Dictionary=Dictionary(_exec.phase_by_fireteam.get(other_id,{})).duplicate()
 			if bool(other.get("hex_coordination_cover",false)):
 				other.erase("hex_coordination_cover")
 				other["hex_coordination_resume"]=true
+				_exec.set_phase(other_id, other)
 
 
 func _issue_fireteam_post_drop_360_security_positions(fireteam_id: String, phase_index: int, anchor_position: Vector2) -> bool:
@@ -30903,12 +30939,7 @@ func _resolve_default_defend_360_sector_angle(index: int, member_count: int, obj
 
 
 func _start_active_phase_execution(active_phase_index: int) -> void:
-	_phase_execution_by_fireteam.clear()
-	_ad_hoc_execution_by_fireteam.clear()
-	_ad_hoc_resume_state_by_fireteam.clear()
-	_area_defense_execution_by_fireteam.clear()
-	_area_attack_execution_by_fireteam.clear()
-	_suppression_interrupt_pending_by_fireteam.clear()
+	_exec.clear_orders_for_phase_start()
 	_active_coordination_by_id.clear()
 	_active_behavior_profiles_by_fireteam.clear()
 	_ensure_fireteam_movement_controller()
@@ -30919,7 +30950,7 @@ func _start_active_phase_execution(active_phase_index: int) -> void:
 	for fireteam_id in _get_available_fireteam_ids():
 		if not _is_fireteam_runtime_active(String(fireteam_id)):
 			continue
-		var plan = _order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), active_phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), active_phase_index), null)
 		if plan == null or plan.waypoints.is_empty():
 			if _activate_next_defend_area_order(String(fireteam_id), active_phase_index):
 				activated_fireteams.append(String(fireteam_id).to_upper())
@@ -30981,8 +31012,8 @@ func _apply_fireteam_coordination_for_phase(phase_index: int) -> void:
 		return
 	var execution_targets: Array = []
 	var leadership_by_fireteam: Dictionary = {}
-	for fireteam_id in _phase_execution_by_fireteam.keys():
-		var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {}))
+	for fireteam_id in _exec.phase_by_fireteam.keys():
+		var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {}))
 		if int(execution_state.get("phase", -1)) != phase_index:
 			continue
 		var resolved_target_position: Variant = execution_state.get("resolved_target_position", null)
@@ -31007,9 +31038,11 @@ func _apply_fireteam_coordination_for_phase(phase_index: int) -> void:
 		var cover_fireteam_id: String = String(assignment.get("cover_fireteam_id", "")).strip_edges().to_lower()
 		if cover_fireteam_id.is_empty():
 			continue
-		var cover_state:Dictionary=_phase_execution_by_fireteam.get(cover_fireteam_id,{})
-		if not Dictionary(cover_state.get("hex_execution_scope",{})).is_empty():cover_state["hex_coordination_cover"]=true
-		else:_phase_execution_by_fireteam.erase(cover_fireteam_id)
+		var cover_state:Dictionary=Dictionary(_exec.phase_by_fireteam.get(cover_fireteam_id,{})).duplicate()
+		if not Dictionary(cover_state.get("hex_execution_scope",{})).is_empty():
+			cover_state["hex_coordination_cover"]=true
+			_exec.set_phase(cover_fireteam_id, cover_state)
+		else:_exec.clear_phase(cover_fireteam_id)
 		_issue_cover_hold_for_fireteam(cover_fireteam_id, phase_index)
 		_active_coordination_by_id[coordination_id] = assignment
 		if event_router != null and event_router.has_method("request_fireteam_coordination"):
@@ -31050,10 +31083,10 @@ func _notify_fireteam_ready_for_coordination(fireteam_id: String) -> void:
 			continue
 		var phase_index: int = int(rotated.get("phase", _current_phase_index))
 		_record_bounding_rotation_feedback(rotated, fireteam_id, phase_index)
-		var plan = _order_plans_by_key.get(_build_order_plan_key(next_advancing_fireteam_id, phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(next_advancing_fireteam_id, phase_index), null)
 		if plan == null:
 			continue
-		var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(next_advancing_fireteam_id, {}))
+		var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(next_advancing_fireteam_id, {}))
 		var waypoint_index: int = int(execution_state.get("waypoint_index", plan.active_waypoint_index))
 		if waypoint_index < 0:
 			waypoint_index = 0
@@ -31154,28 +31187,26 @@ func _resolve_fireteam_anchor_position_for_feedback(fireteam_id: String, fallbac
 
 func _interrupt_active_plan_for_ad_hoc(fireteam_id: String) -> bool:
 	var active_phase_index: int = _get_live_order_phase_index()
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
-	var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
+	var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).duplicate(true)
 	var resume_state: Dictionary = {
 		"hex_execution_scope":_current_hex_execution_scope(fireteam_id),
 		"phase": active_phase_index,
 		"waypoint_index": int(execution_state.get("waypoint_index", -1)),
 	}
-	_ad_hoc_resume_state_by_fireteam[fireteam_id] = resume_state
+	_exec.set_ad_hoc_resume(fireteam_id, resume_state)
 	if plan != null:
 		plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_INTERRUPTED
 		var current_waypoint_index: int = int(execution_state.get("waypoint_index", -1))
 		if current_waypoint_index >= 0 and current_waypoint_index < plan.waypoints.size():
 			plan.waypoints[current_waypoint_index].status = FIRETEAM_WAYPOINT_SCRIPT.STATUS_PENDING
-	_phase_execution_by_fireteam.erase(fireteam_id)
-	_area_defense_execution_by_fireteam.erase(fireteam_id)
-	_area_attack_execution_by_fireteam.erase(fireteam_id)
+	_exec.interrupt_plan(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
 	if _ad_hoc_order_controller != null:
 		_ad_hoc_order_controller.call("cancel_order", fireteam_id, "superseded")
-	_ad_hoc_execution_by_fireteam.erase(fireteam_id)
+	_exec.clear_ad_hoc(fireteam_id)
 	return true
 
 
@@ -31189,9 +31220,9 @@ func _start_ad_hoc_order_for_fireteam(fireteam_id: String, order_type: String, t
 	var execution_target: Vector2 = _get_target_position()
 	if typeof(target_position) == TYPE_VECTOR2:
 		execution_target = Vector2(target_position)
-	var resume_state: Dictionary = Dictionary(_ad_hoc_resume_state_by_fireteam.get(fireteam_id, {
+	var resume_state: Dictionary = Dictionary(_exec.ad_hoc_resume_by_fireteam.get(fireteam_id, {
 		"phase": active_phase_index,
-		"waypoint_index": int(Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).get("waypoint_index", -1)),
+		"waypoint_index": int(Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).get("waypoint_index", -1)),
 	})).duplicate(true)
 	var portable_resume:Dictionary=resume_state.duplicate(true)
 	portable_resume.erase("hex_execution_scope")
@@ -31199,17 +31230,17 @@ func _start_ad_hoc_order_for_fireteam(fireteam_id: String, order_type: String, t
 	if order_dict.is_empty():
 		return false
 	var execution_scope:Dictionary=_new_hex_execution_scope(fireteam_id)
-	_ad_hoc_execution_by_fireteam[fireteam_id]={"hex_execution_scope":execution_scope}
+	_exec.set_ad_hoc(fireteam_id, {"hex_execution_scope":execution_scope})
 	if not _issue_ad_hoc_order_for_fireteam(fireteam_id, order_dict):
-		_ad_hoc_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_ad_hoc(fireteam_id)
 		_ad_hoc_order_controller.call("cancel_order", fireteam_id, "issue_failed")
 		return false
-	_ad_hoc_execution_by_fireteam[fireteam_id] = {
+	_exec.set_ad_hoc(fireteam_id, {
 		"hex_execution_scope":execution_scope,
 		"target_position": execution_target,
 		"hold_elapsed": 0.0,
 		"order_type": order_type,
-	}
+	})
 	return true
 
 
@@ -31240,25 +31271,26 @@ func _activate_next_waypoint_for_plan(plan, fireteam_id: String, waypoint_index:
 		var behavior_metadata: Dictionary = Dictionary(behavior_profile.metadata)
 		if typeof(behavior_metadata.get("resolved_target_position", null)) == TYPE_VECTOR2:
 			resolved_target_position = Vector2(behavior_metadata.get("resolved_target_position", waypoint.target_position))
-	_phase_execution_by_fireteam[fireteam_id] = {
+	_exec.set_phase(fireteam_id, {
 		"hex_execution_scope": execution_scope,
 		"phase": int(plan.phase),
 		"waypoint_index": waypoint_index,
 		"hold_elapsed": 0.0,
 		"resolved_target_position": resolved_target_position,
 		"started_msec": _game_now_msec(),
-	}
+	})
 	if String(Dictionary(waypoint.metadata).get("source", "")) == "mission_interaction_use_intent":
-		var interaction_state: Dictionary = _phase_execution_by_fireteam[fireteam_id]
+		var interaction_state: Dictionary = Dictionary(_exec.phase_by_fireteam[fireteam_id]).duplicate()
 		interaction_state["interaction_waypoint_id"] = String(waypoint.waypoint_id)
 		interaction_state["interaction_id"] = String(Dictionary(waypoint.metadata).get("interaction_id",""))
 		interaction_state["interaction_hold_radius"] = float(Dictionary(waypoint.metadata).get("interaction_radius_world", 0.0))
 		interaction_state["interaction_marker_position"] = waypoint.target_position
+		_exec.set_phase(fireteam_id, interaction_state)
 	_record_command_commit_timing_scope(timing, "activation_profile_and_plan_commit_usec", scope_started_usec, true)
 	scope_started_usec = _command_commit_timing_clock(timing)
-	var issued: bool = _start_campaign_return_gather(waypoint,_phase_execution_by_fireteam[fireteam_id])
+	var issued: bool = _start_campaign_return_gather(waypoint,_exec.phase_by_fireteam[fireteam_id])
 	if not issued:
-		issued = _try_start_stationary_interaction(fireteam_id, waypoint, int(plan.phase), _phase_execution_by_fireteam[fireteam_id])
+		issued = _try_start_stationary_interaction(fireteam_id, waypoint, int(plan.phase), _exec.phase_by_fireteam[fireteam_id])
 	if not issued:
 		issued = _issue_waypoint_for_fireteam(fireteam_id, waypoint, int(plan.phase), behavior_profile)
 	_record_command_commit_timing_scope(timing, "activation_issue_waypoint_usec", scope_started_usec, true)
@@ -31527,16 +31559,16 @@ func _notify_fireteam_bound_complete(fireteam_id: String, bound_data: Dictionary
 
 
 func _update_area_defense_execution(_delta: float) -> void:
-	if preview_mode or _area_defense_execution_by_fireteam.is_empty():
+	if preview_mode or _exec.area_defense_by_fireteam.is_empty():
 		return
 	var did_change: bool = false
-	for fireteam_id in _area_defense_execution_by_fireteam.keys().duplicate():
-		var state: Dictionary = Dictionary(_area_defense_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	for fireteam_id in _exec.area_defense_by_fireteam.keys().duplicate():
+		var state: Dictionary = Dictionary(_exec.area_defense_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if not _refresh_hex_execution_members(String(fireteam_id),state):
-			_area_defense_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_area_defense(fireteam_id)
 			did_change=true
 			continue
-		_area_defense_execution_by_fireteam[fireteam_id]=state
+		_exec.set_area_defense(fireteam_id, state)
 		if state.is_empty() or bool(state.get("waiting_for_go", false)):
 			continue
 		if not _are_area_defense_assignments_reached(state):
@@ -31545,7 +31577,7 @@ func _update_area_defense_execution(_delta: float) -> void:
 			_issue_area_defense_unit_command(String(fireteam_id), Dictionary(assignment_variant), int(state.get("phase", _get_live_order_phase_index())), true, String(state.get("area_order_id", "")))
 		state["status"] = "holding"
 		state["waiting_for_go"] = true
-		_area_defense_execution_by_fireteam[fireteam_id] = state
+		_exec.set_area_defense(fireteam_id, state)
 		did_change = true
 	if not did_change:
 		return
@@ -31626,19 +31658,19 @@ func _issue_area_defense_unit_command(fireteam_id: String, assignment: Dictionar
 
 
 func _update_area_attack_execution(_delta: float) -> void:
-	if preview_mode or _area_attack_execution_by_fireteam.is_empty():
+	if preview_mode or _exec.area_attack_by_fireteam.is_empty():
 		return
 	var did_change: bool = false
 	var did_start_occupation: bool = false
 	var did_secure_area: bool = false
 	var did_engage_area: bool = false
-	for fireteam_id in _area_attack_execution_by_fireteam.keys().duplicate():
-		var state: Dictionary = Dictionary(_area_attack_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+	for fireteam_id in _exec.area_attack_by_fireteam.keys().duplicate():
+		var state: Dictionary = Dictionary(_exec.area_attack_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if not _refresh_hex_execution_members(String(fireteam_id),state):
-			_area_attack_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_area_attack(fireteam_id)
 			did_change=true
 			continue
-		_area_attack_execution_by_fireteam[fireteam_id]=state
+		_exec.set_area_attack(fireteam_id, state)
 		if state.is_empty() or bool(state.get("waiting_for_go", false)):
 			continue
 		var status: String = String(state.get("status", "approaching")).strip_edges().to_lower()
@@ -31660,7 +31692,7 @@ func _update_area_attack_execution(_delta: float) -> void:
 				)
 			state["status"] = "engaged" if is_engage_order else "secured"
 			state["waiting_for_go"] = true
-			_area_attack_execution_by_fireteam[fireteam_id] = state
+			_exec.set_area_attack(fireteam_id, state)
 			did_change = true
 			if is_engage_order:
 				did_engage_area = true
@@ -31691,7 +31723,7 @@ func _update_area_attack_execution(_delta: float) -> void:
 				state["status"] = "engaged"
 				state["waiting_for_go"] = true
 				did_engage_area = true
-			_area_attack_execution_by_fireteam[fireteam_id] = state
+			_exec.set_area_attack(fireteam_id, state)
 			did_change = true
 			continue
 		var occupation_assignments: Array = _build_attack_area_occupation_assignments(String(fireteam_id), state)
@@ -31710,7 +31742,7 @@ func _update_area_attack_execution(_delta: float) -> void:
 				String(state.get("area_order_id", "")),
 				command_type
 			)
-		_area_attack_execution_by_fireteam[fireteam_id] = state
+		_exec.set_area_attack(fireteam_id, state)
 		did_change = true
 		did_start_occupation = true
 	if not did_change:
@@ -31732,7 +31764,7 @@ func _build_attack_area_occupation_assignments(fireteam_id: String, state: Dicti
 	_ensure_area_order_resolver()
 	if _area_order_resolver == null:
 		return []
-	var area_order = _area_orders_by_id.get(String(state.get("area_order_id", "")), null)
+	var area_order = _plans.area_orders_by_id.get(String(state.get("area_order_id", "")), null)
 	if area_order == null:
 		return []
 	var units: Array = _hex_execution_units(fireteam_id,Dictionary(state.get("hex_execution_scope",{})))
@@ -31816,33 +31848,33 @@ func _issue_area_attack_unit_command(fireteam_id: String, assignment: Dictionary
 
 
 func _update_active_phase_execution(delta: float) -> void:
-	if preview_mode or _phase_execution_by_fireteam.is_empty():
+	if preview_mode or _exec.phase_by_fireteam.is_empty():
 		return
 	var did_change: bool = false
 	var did_apply_default_defense: bool = false
-	for fireteam_id in _phase_execution_by_fireteam.keys().duplicate():
+	for fireteam_id in _exec.phase_by_fireteam.keys().duplicate():
 		if _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", String(fireteam_id))):
 			continue
-		var execution_state: Dictionary = Dictionary(_phase_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+		var execution_state: Dictionary = Dictionary(_exec.phase_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if not _refresh_hex_execution_members(String(fireteam_id),execution_state):
 			_clear_fireteam_runtime_execution_for_post_drop(String(fireteam_id))
 			did_change=true
 			continue
 		if bool(execution_state.get("hex_coordination_cover",false)):continue
 		var phase_index: int = int(execution_state.get("phase", -1))
-		var plan = _order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), phase_index), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), phase_index), null)
 		if plan == null:
 			if String(execution_state.get("execution_owner", "")) == "standalone_network_intent":
 				did_change = _update_standalone_network_intent_execution(String(fireteam_id), execution_state) or did_change
 				continue
-			_phase_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_phase(fireteam_id)
 			_ensure_fireteam_movement_controller()
 			if _fireteam_movement_controller != null:
 				_fireteam_movement_controller.call("reset_fireteam", String(fireteam_id))
 			continue
 		var waypoint_index: int = int(execution_state.get("waypoint_index", -1))
 		if waypoint_index < 0 or waypoint_index >= plan.waypoints.size():
-			_phase_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_phase(fireteam_id)
 			_ensure_fireteam_movement_controller()
 			if _fireteam_movement_controller != null:
 				_fireteam_movement_controller.call("reset_fireteam", String(fireteam_id))
@@ -31855,7 +31887,7 @@ func _update_active_phase_execution(delta: float) -> void:
 			execution_state.erase("interaction_stop_pending")
 			execution_state.erase("interaction_arrival_receipt")
 			execution_state["hold_elapsed"]=0.0
-			_phase_execution_by_fireteam[fireteam_id]=execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			_issue_waypoint_for_fireteam(String(fireteam_id),waypoint,phase_index,_resolve_fireteam_behavior_profile(String(fireteam_id),String(waypoint.command_type),waypoint.target_position))
 			continue
 		if bool(execution_state.get("campaign_return_gather",false)):
@@ -31877,16 +31909,16 @@ func _update_active_phase_execution(delta: float) -> void:
 				continue
 			if not _try_start_stationary_interaction(String(fireteam_id),waypoint,phase_index,execution_state): continue
 			execution_state.erase("campaign_return_gather")
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 		# An explicit Use may begin outside the interaction radius. Once its real
 		# residents arrive, stop the approach and run the same timed stationary
 		# interaction as a Use issued from an adjacent field.
 		if String(Dictionary(waypoint.metadata).get("source", "")) == "mission_interaction_use_intent" and Dictionary(execution_state.get("interaction_arrival_receipt", {})).is_empty():
 			if _try_start_stationary_interaction(String(fireteam_id), waypoint, phase_index, execution_state):
-				_phase_execution_by_fireteam[fireteam_id] = execution_state
+				_exec.set_phase(fireteam_id, execution_state)
 		# A contested or jammed TAKE whose area stays clear ends here, even if the squad cannot enter the held fields.
 		if _update_take_tracking(String(fireteam_id), execution_state, waypoint, delta):
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			if _is_take_waypoint_secured(String(fireteam_id), execution_state, waypoint):
 				if _finish_phase_waypoint(String(fireteam_id), plan, waypoint_index, phase_index, execution_state):
 					did_apply_default_defense = true
@@ -31909,7 +31941,7 @@ func _update_active_phase_execution(delta: float) -> void:
 			execution_state["contact_halt_context"] = next_halt_context
 			execution_state["hold_elapsed"] = 0.0
 			execution_state.erase("interaction_arrival_receipt")
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			if not was_contact_halted or previous_halt_target != next_halt_target:
 				did_change = true
 			continue
@@ -31921,14 +31953,14 @@ func _update_active_phase_execution(delta: float) -> void:
 		if execution_state.has("interaction_arrival_receipt") and not _is_interaction_arrival_receipt_valid(String(fireteam_id), resolved_target_position, execution_state):
 			execution_state.erase("interaction_arrival_receipt")
 			execution_state["hold_elapsed"] = 0.0
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			if not had_movement_execution:
 				if bool(_hex_interaction_stop_state(String(fireteam_id),execution_state).get("active",false)):
 					execution_state.erase("interaction_stop_pending")
 					_issue_waypoint_for_fireteam(String(fireteam_id),waypoint,phase_index,_resolve_fireteam_behavior_profile(String(fireteam_id),String(waypoint.command_type),waypoint.target_position))
 				continue
 		if execution_state.has("interaction_waypoint_id") and String(Dictionary(waypoint.metadata).get("interaction_type",""))=="computer" and not execution_state.has("interaction_arrival_receipt") and bool(_hex_interaction_stop_state(String(fireteam_id),execution_state).get("active",false)):
-			_phase_execution_by_fireteam[fireteam_id]=execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			continue
 		var waypoint_target_reached: bool = _is_phase_waypoint_target_reached(String(fireteam_id), resolved_target_position, movement_result, execution_state, had_movement_execution)
 		if had_movement_execution and not waypoint_target_reached:
@@ -31943,7 +31975,7 @@ func _update_active_phase_execution(delta: float) -> void:
 			execution_state["interaction_arrival_receipt"] = {"waypoint_id": String(waypoint.waypoint_id), "target_position": resolved_target_position, "member_positions": member_positions}
 			if not _is_interaction_arrival_receipt_valid(String(fireteam_id), resolved_target_position, execution_state):
 				execution_state.erase("interaction_arrival_receipt")
-				_phase_execution_by_fireteam[fireteam_id] = execution_state
+				_exec.set_phase(fireteam_id, execution_state)
 				continue
 		execution_state["hold_elapsed"] = float(execution_state.get("hold_elapsed", 0.0)) + delta
 		var required_hold: float = maxf(float(waypoint.hold_duration_seconds), 0.0)
@@ -31952,14 +31984,14 @@ func _update_active_phase_execution(delta: float) -> void:
 			execution_state["interaction_progress_started"]=true
 		_publish_mission_interaction_runtime_progress_for_waypoint(String(fireteam_id), waypoint, execution_state, interaction_progress_complete)
 		if float(execution_state.get("hold_elapsed", 0.0)) + 0.001 < required_hold:
-			_phase_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_phase(fireteam_id, execution_state)
 			continue
 		if _finish_phase_waypoint(String(fireteam_id), plan, waypoint_index, phase_index, execution_state):
 			did_apply_default_defense = true
 		did_change = true
 	if not did_change:
 		return
-	if not did_apply_default_defense and _phase_execution_by_fireteam.is_empty() and _area_defense_execution_by_fireteam.is_empty() and _area_attack_execution_by_fireteam.is_empty():
+	if not did_apply_default_defense and _exec.phase_by_fireteam.is_empty() and _exec.area_defense_by_fireteam.is_empty() and _exec.area_attack_by_fireteam.is_empty():
 		var phase_controller = _get_phase_controller()
 		if phase_controller != null and phase_controller.has_method("get_active_phase_name"):
 			_last_command_text = "%s COMPLETE" % String(phase_controller.call("get_active_phase_name"))
@@ -31972,7 +32004,7 @@ func _update_active_phase_execution(delta: float) -> void:
 ## waypoint or the follow-up behaviour. Returns true when the default fireteam behaviour was applied.
 func _finish_phase_waypoint(fireteam_id: String, plan, waypoint_index: int, phase_index: int, execution_state: Dictionary) -> bool:
 	var next_waypoint_index: int = _complete_and_remove_waypoint_from_plan(plan, waypoint_index)
-	_phase_execution_by_fireteam.erase(fireteam_id)
+	_exec.clear_phase(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
@@ -31991,19 +32023,19 @@ func _finish_phase_waypoint(fireteam_id: String, plan, waypoint_index: int, phas
 func _update_standalone_network_intent_execution(fireteam_id: String, execution_state: Dictionary) -> bool:
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller == null:
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 		return true
 	var had_active_execution: bool = bool(_fireteam_movement_controller.call("has_active_execution", fireteam_id))
 	if not had_active_execution:
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 		return true
 	var movement_result: Dictionary = _update_fireteam_movement_execution(fireteam_id)
 	var still_active: bool = bool(_fireteam_movement_controller.call("has_active_execution", fireteam_id))
 	if bool(movement_result.get("finished", false)) or not still_active:
-		_phase_execution_by_fireteam.erase(fireteam_id)
+		_exec.clear_phase(fireteam_id)
 		_notify_fireteam_ready_for_coordination(fireteam_id)
 		return true
-	_phase_execution_by_fireteam[fireteam_id] = execution_state
+	_exec.set_phase(fireteam_id, execution_state)
 	return not Dictionary(movement_result.get("bound_complete", {})).is_empty()
 
 
@@ -32053,18 +32085,18 @@ func _publish_mission_interaction_runtime_progress_for_waypoint(fireteam_id: Str
 
 func _update_ad_hoc_execution(delta: float) -> void:
 	_ensure_ad_hoc_order_controller()
-	if preview_mode or _ad_hoc_order_controller == null or _ad_hoc_execution_by_fireteam.is_empty():
+	if preview_mode or _ad_hoc_order_controller == null or _exec.ad_hoc_by_fireteam.is_empty():
 		return
 	var did_change: bool = false
-	for fireteam_id in _ad_hoc_execution_by_fireteam.keys().duplicate():
+	for fireteam_id in _exec.ad_hoc_by_fireteam.keys().duplicate():
 		var order_dict: Dictionary = Dictionary(_ad_hoc_order_controller.call("get_active_order", String(fireteam_id)))
 		if order_dict.is_empty():
-			_ad_hoc_execution_by_fireteam.erase(fireteam_id)
+			_exec.clear_ad_hoc(fireteam_id)
 			_ensure_fireteam_movement_controller()
 			if _fireteam_movement_controller != null:
 				_fireteam_movement_controller.call("reset_fireteam", String(fireteam_id))
 			continue
-		var execution_state: Dictionary = Dictionary(_ad_hoc_execution_by_fireteam.get(fireteam_id, {})).duplicate(true)
+		var execution_state: Dictionary = Dictionary(_exec.ad_hoc_by_fireteam.get(fireteam_id, {})).duplicate(true)
 		if not _refresh_hex_execution_members(String(fireteam_id),execution_state):
 			_return_fireteam_to_plan(String(fireteam_id),false)
 			did_change=true
@@ -32086,7 +32118,7 @@ func _update_ad_hoc_execution(delta: float) -> void:
 			continue
 		execution_state["hold_elapsed"] = float(execution_state.get("hold_elapsed", 0.0)) + delta
 		if float(execution_state.get("hold_elapsed", 0.0)) < 0.25:
-			_ad_hoc_execution_by_fireteam[fireteam_id] = execution_state
+			_exec.set_ad_hoc(fireteam_id, execution_state)
 			continue
 		_return_fireteam_to_plan(String(fireteam_id), false)
 		did_change = true
@@ -32116,7 +32148,7 @@ func _is_fireteam_eligible_for_ad_hoc(fireteam_id: String) -> bool:
 		return false
 	if _is_fireteam_in_combat(fireteam_id):
 		return true
-	var suppression_state: Dictionary = Dictionary(_suppression_state_by_fireteam.get(fireteam_id, {}))
+	var suppression_state: Dictionary = Dictionary(_exec.suppression_by_fireteam.get(fireteam_id, {}))
 	return float(suppression_state.get("value", 0.0)) > 0.25
 
 
@@ -32140,7 +32172,7 @@ func _count_fit_units_for_fireteam(fireteam_id: String) -> int:
 
 
 func _return_fireteam_to_plan(fireteam_id: String, manual_return: bool) -> bool:
-	var inherited_scope:Variant=Dictionary(_ad_hoc_resume_state_by_fireteam.get(fireteam_id,{})).get("hex_execution_scope")
+	var inherited_scope:Variant=Dictionary(_exec.ad_hoc_resume_by_fireteam.get(fireteam_id,{})).get("hex_execution_scope")
 	if inherited_scope==null:inherited_scope=_current_hex_execution_scope(fireteam_id)
 	_ensure_ad_hoc_order_controller()
 	var had_active_ad_hoc: bool = _ad_hoc_order_controller != null and bool(_ad_hoc_order_controller.call("has_active_order", fireteam_id))
@@ -32151,14 +32183,13 @@ func _return_fireteam_to_plan(fireteam_id: String, manual_return: bool) -> bool:
 	var event_router = get_node_or_null("../EventRouter")
 	if event_router != null and event_router.has_method("request_return_to_plan"):
 		event_router.call("request_return_to_plan", fireteam_id, "manual" if manual_return else "auto")
-	_ad_hoc_execution_by_fireteam.erase(fireteam_id)
-	_ad_hoc_resume_state_by_fireteam.erase(fireteam_id)
+	_exec.end_ad_hoc(fireteam_id)
 	_ensure_fireteam_movement_controller()
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("reset_fireteam", fireteam_id)
-	_suppression_interrupt_pending_by_fireteam[fireteam_id] = false
+	_exec.set_suppression_interrupt_pending(fireteam_id, false)
 	var active_phase_index: int = _get_live_order_phase_index()
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
 	if plan == null or plan.waypoints.is_empty():
 		if plan != null:
 			plan.status = FIRETEAM_ORDER_PLAN_SCRIPT.STATUS_COMPLETED
@@ -32188,7 +32219,7 @@ func _count_selected_defend_area_orders() -> int:
 	var count: int = 0
 	for fireteam_id_variant in _selected_fireteam_ids:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
-		for area_order in _area_orders_by_id.values():
+		for area_order in _plans.area_orders_by_id.values():
 			if area_order == null:
 				continue
 			if String(area_order.fireteam_id).strip_edges().to_lower() != fireteam_id:
@@ -32205,7 +32236,7 @@ func _count_selected_area_orders() -> int:
 	var count: int = 0
 	for fireteam_id_variant in _selected_fireteam_ids:
 		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
-		for area_order in _area_orders_by_id.values():
+		for area_order in _plans.area_orders_by_id.values():
 			if area_order == null:
 				continue
 			if String(area_order.fireteam_id).strip_edges().to_lower() != fireteam_id:
@@ -32219,7 +32250,7 @@ func _count_selected_area_orders() -> int:
 func _count_selected_phase_waypoints_for_fireteams(fireteam_ids: PackedStringArray) -> int:
 	var total: int = 0
 	for fireteam_id in fireteam_ids:
-		var plan = _order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), _get_live_order_phase_index()), null)
+		var plan = _plans.order_plans_by_key.get(_build_order_plan_key(String(fireteam_id), _get_live_order_phase_index()), null)
 		if plan == null:
 			continue
 		for waypoint in plan.waypoints:
@@ -32646,10 +32677,10 @@ func _delete_area_order_targets(area_order_targets: Array) -> bool:
 	var did_delete: bool = false
 	for area_order_target in area_order_targets:
 		var area_order_id: String = String(Dictionary(area_order_target).get("area_order_id", "")).strip_edges()
-		if area_order_id.is_empty() or not _area_orders_by_id.has(area_order_id):
+		if area_order_id.is_empty() or not _plans.area_orders_by_id.has(area_order_id):
 			continue
 		_remove_multi_fireteam_plans_for_area_order_id(area_order_id)
-		_area_orders_by_id.erase(area_order_id)
+		_plans.remove_area_order(area_order_id)
 		did_delete = true
 	if not did_delete:
 		return false
@@ -32664,22 +32695,22 @@ func _remove_multi_fireteam_plans_for_area_order_id(area_order_id: String) -> vo
 	var normalized_area_order_id: String = area_order_id.strip_edges()
 	if normalized_area_order_id.is_empty():
 		return
-	for plan_id in _multi_fireteam_plans_by_id.keys().duplicate():
-		var plan: Dictionary = Dictionary(_multi_fireteam_plans_by_id.get(plan_id, {}))
+	for plan_id in _plans.multi_fireteam_plans_by_id.keys().duplicate():
+		var plan: Dictionary = Dictionary(_plans.multi_fireteam_plans_by_id.get(plan_id, {}))
 		var area_context: Dictionary = Dictionary(plan.get("area_context", {}))
 		for ref_variant in Array(area_context.get("area_order_refs", [])):
 			if typeof(ref_variant) != TYPE_DICTIONARY:
 				continue
 			if String(Dictionary(ref_variant).get("area_order_id", "")).strip_edges() == normalized_area_order_id:
-				_multi_fireteam_plans_by_id.erase(plan_id)
+				_plans.remove_multi_fireteam_plan(plan_id)
 				break
 
 
 func _get_area_order_from_ref(area_order_target: Dictionary):
 	var area_order_id: String = String(area_order_target.get("area_order_id", "")).strip_edges()
-	if area_order_id.is_empty() or not _area_orders_by_id.has(area_order_id):
+	if area_order_id.is_empty() or not _plans.area_orders_by_id.has(area_order_id):
 		return null
-	return _area_orders_by_id[area_order_id]
+	return _plans.area_orders_by_id[area_order_id]
 
 
 func _waypoint_menu_id_for_command(command_type: String) -> int:
@@ -32857,10 +32888,10 @@ func _average_polygon_points(polygon: PackedVector2Array) -> Vector2:
 func _get_next_area_order_index_for_fireteam(fireteam_id: String) -> int:
 	var normalized_fireteam_id: String = fireteam_id.strip_edges().to_lower()
 	var order_count: int = 0
-	var plan = _order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(normalized_fireteam_id, _get_live_order_phase_index()), null)
 	if plan != null:
 		order_count += plan.waypoints.size()
-	for area_order in _area_orders_by_id.values():
+	for area_order in _plans.area_orders_by_id.values():
 		if area_order != null and String(area_order.fireteam_id).strip_edges().to_lower() == normalized_fireteam_id:
 			order_count += 1
 	return order_count
@@ -32897,7 +32928,7 @@ func _remove_waypoint_from_plan(waypoint_target: Dictionary) -> bool:
 	var fireteam_id: String = String(waypoint_target.get("fireteam_id", "")).strip_edges().to_lower()
 	var phase_index: int = int(waypoint_target.get("phase", _current_phase_index))
 	var plan_key: String = _build_order_plan_key(fireteam_id, phase_index)
-	var plan = _order_plans_by_key.get(plan_key, null)
+	var plan = _plans.order_plans_by_key.get(plan_key, null)
 	if plan == null:
 		return false
 	var waypoint_id: String = String(waypoint_target.get("waypoint_id", "")).strip_edges()
@@ -32907,7 +32938,7 @@ func _remove_waypoint_from_plan(waypoint_target: Dictionary) -> bool:
 			continue
 		plan.waypoints.remove_at(index)
 		if plan.waypoints.is_empty():
-			_order_plans_by_key.erase(plan_key)
+			_plans.remove_order_plan(plan_key)
 		return true
 	return false
 
@@ -32915,7 +32946,7 @@ func _remove_waypoint_from_plan(waypoint_target: Dictionary) -> bool:
 func _get_waypoint_from_ref(waypoint_target: Dictionary):
 	var fireteam_id: String = String(waypoint_target.get("fireteam_id", "")).strip_edges().to_lower()
 	var phase_index: int = int(waypoint_target.get("phase", _current_phase_index))
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, phase_index), null)
 	if plan == null:
 		return null
 	var waypoint_id: String = String(waypoint_target.get("waypoint_id", "")).strip_edges()
@@ -32926,9 +32957,9 @@ func _get_waypoint_from_ref(waypoint_target: Dictionary):
 
 
 func _maybe_bootstrap_live_drop() -> void:
-	if preview_mode or _live_drop_bootstrap_consumed:
+	if preview_mode or _cards.live_drop_bootstrap_consumed:
 		return
-	if not _drop_ship_requested or not _has_lz_position:
+	if not _cards.requested or not _cards.has_lz:
 		return
 	if not is_inside_tree():
 		return
@@ -32936,7 +32967,7 @@ func _maybe_bootstrap_live_drop() -> void:
 		call_deferred("_maybe_bootstrap_live_drop")
 		return
 	if _try_start_drop_sequence():
-		_live_drop_bootstrap_consumed = true
+		_cards.set_live_drop_bootstrap_consumed(true)
 
 
 ## Grund, aus dem das Absetzen den Landeplatz ablehnt (leer: nicht wegen des Landeplatzes gescheitert).
@@ -32947,7 +32978,7 @@ var _drop_refusal_text: String = ""
 var _drop_refusal_card_text_by_craft: Dictionary = {}
 
 func _clear_own_drop_refusal_card_feedback() -> void:
-	var craft_id: String = _mission_drop_craft_id
+	var craft_id: String = _cards.craft_id
 	var own_text: String = String(_drop_refusal_card_text_by_craft.get(craft_id, ""))
 	if own_text.is_empty():
 		return
@@ -32961,7 +32992,7 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 	_clear_own_drop_refusal_card_feedback()
 	var pending_landing:Dictionary={}
 	if _should_keep_campaign_dropship_landed():
-		if not _has_lz_position: return false
+		if not _cards.has_lz: return false
 		var validation: Dictionary = _resolve_campaign_field_lz()
 		if not bool(validation.ok):
 			_last_command_text = String(validation.get("message", "Landeflaeche ist nicht frei"))
@@ -32970,15 +33001,15 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 		pending_landing=validation
 	if _drop_seq.phase == DROP_SEQUENCE_OUTBOUND:
 		_handoff_active_drop_sequence_to_card()
-	if _has_live_drop_sequence_for_craft(_mission_drop_craft_id):
+	if _has_live_drop_sequence_for_craft(_cards.craft_id):
 		return false
 	if _is_drop_sequence_active():
 		_store_primary_drop_sequence_as_parallel()
-	if not _has_lz_position:
+	if not _cards.has_lz:
 		return false
-	if not ignore_global_cooldown and not preview_mode and _drop_ship_cooldown_remaining > 0.0:
+	if not ignore_global_cooldown and not preview_mode and _cards.cooldown_remaining > 0.0:
 		return false
-	if not preview_mode and _live_drop_bootstrap_consumed and _drop_seq.phase == DROP_SEQUENCE_COMPLETE:
+	if not preview_mode and _cards.live_drop_bootstrap_consumed and _drop_seq.phase == DROP_SEQUENCE_COMPLETE:
 		return false
 	var pending_units: Array = []
 	for unit in _get_units_for_drop_operation():
@@ -32987,16 +33018,16 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 			continue
 		pending_units.append(unit)
 	if preview_mode:
-		if _mission_drop_state != "waiting":
+		if _cards.state != "waiting":
 			return false
 		if pending_units.is_empty():
 			return false
-		if not pending_landing.is_empty():_transport_state.set_landing(_mission_drop_craft_id,pending_landing)
+		if not pending_landing.is_empty():_transport_state.set_landing(_cards.craft_id,pending_landing)
 		_prepare_drop_sequence_context()
 		_embark_units_for_drop(pending_units)
-		_drop_ship_staged = true
+		_cards.set_staged(true)
 		_drop_seq.start(_drop_units_without_kept_pilot(pending_units), _get_drop_fireteam_name_for_units(pending_units), _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids)), _get_drop_sequence_staging_position())
-		_mission_drop_progress = _build_active_drop_sequence_progress_value()
+		_cards.set_progress(_build_active_drop_sequence_progress_value())
 		_store_selected_mission_dropship_plan()
 		_store_active_drop_sequence_card()
 		_emit_planning_state_changed()
@@ -33005,20 +33036,20 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 		return true
 	if pending_units.is_empty():
 		return false
-	var landing:Dictionary=_prepare_ground_ship_landing(_mission_drop_craft_id,pending_landing)
+	var landing:Dictionary=_prepare_ground_ship_landing(_cards.craft_id,pending_landing)
 	if not bool(landing.get("ok",false)):
 		_last_command_text=String(landing.get("message","Landeplatz ist noch nicht bereit"))
 		_drop_refusal_text=_last_command_text
 		return false
-	if not _resolve_air_defense_on_approach(Vector2(landing.get("resolved_lz_position", Dictionary(_field_landing_by_craft.get(_mission_drop_craft_id, {})).get("resolved_lz_position", _lz_position)))):
+	if not _resolve_air_defense_on_approach(Vector2(landing.get("resolved_lz_position", Dictionary(_field_landing_by_craft.get(_cards.craft_id, {})).get("resolved_lz_position", _cards.lz_position)))):
 		return false
-	if landing.has("resolved_lz_position"):_transport_state.set_landing(_mission_drop_craft_id,landing)
+	if landing.has("resolved_lz_position"):_transport_state.set_landing(_cards.craft_id,landing)
 	_prepare_drop_sequence_context()
 	_embark_units_for_drop(pending_units)
-	_drop_ship_staged = true
+	_cards.set_staged(true)
 	_drop_seq.start(_drop_units_without_kept_pilot(pending_units), _get_drop_fireteam_name_for_units(pending_units), _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids)), _get_drop_sequence_staging_position())
-	_live_drop_bootstrap_consumed = true
-	_mission_drop_progress = _build_active_drop_sequence_progress_value()
+	_cards.set_live_drop_bootstrap_consumed(true)
+	_cards.set_progress(_build_active_drop_sequence_progress_value())
 	_store_selected_mission_dropship_plan()
 	_store_active_drop_sequence_card()
 	_refresh_world_overlays()
@@ -33084,6 +33115,7 @@ func _present_drop_sequence_interpolated() -> void:
 
 
 func _update_primary_drop_sequence(delta: float) -> void:
+	var cards: MISSION_DROPSHIP_CARDS_STATE = _cards
 	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	match dseq.phase:
 		DROP_SEQUENCE_INBOUND:
@@ -33091,8 +33123,8 @@ func _update_primary_drop_sequence(delta: float) -> void:
 			dseq.position = dseq.position.move_toward(dseq.lz_position, arrival_speed * delta)
 			if _should_keep_campaign_dropship_landed() and dseq.position.distance_to(dseq.lz_position) <= 2.0:
 				dseq.timer += delta
-			if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-				_mission_drop_progress = _build_active_drop_sequence_progress_value()
+			if _is_active_drop_sequence_for_craft(cards.craft_id):
+				cards.set_progress(_build_active_drop_sequence_progress_value())
 			_store_active_drop_sequence_card()
 			if dseq.arrival_mode == AIR_DEFENSE_PLAN.ARRIVAL_CIRCLE and not dseq.visual_only and dseq.position.distance_to(dseq.lz_position) <= 2.0 and dseq.timer >= 1.25:
 				# Task LB: arrive in the air. No landed/unloading phase, the troop stays aboard.
@@ -33100,7 +33132,7 @@ func _update_primary_drop_sequence(delta: float) -> void:
 				if bool(circle.get("ok", false)):
 					dseq.set_position(dseq.lz_position)
 					dseq.set_phase(DROP_SEQUENCE_COMPLETE)
-					_mission_drop_progress = 100.0
+					cards.set_progress(100.0)
 					_last_command_text = "Schiff kreist über der Landezone"
 					_set_mission_dropship_card_feedback(dseq.craft_id, "Kreist über der Landezone")
 					_store_active_drop_sequence_card()
@@ -33133,13 +33165,13 @@ func _update_primary_drop_sequence(delta: float) -> void:
 			dseq.timer += delta
 			if dseq.timer >= DROP_LANDING_HOLD_SECONDS:
 				dseq.set_phase(DROP_SEQUENCE_UNLOADING)
-				_mission_drop_progress = _build_active_drop_sequence_progress_value()
+				cards.set_progress(_build_active_drop_sequence_progress_value())
 				_store_active_drop_sequence_card()
 				_update_ui()
 		DROP_SEQUENCE_UNLOADING:
 			if _advance_primary_drop_sequence_unloading(delta):
 				dseq.set_phase(DROP_SEQUENCE_COMPLETE)
-				_mission_drop_progress = 100.0
+				cards.set_progress(100.0)
 				_last_command_text = "Trupp ab"
 				_set_mission_dropship_card_feedback(dseq.craft_id, "Trupp ab")
 				_store_active_drop_sequence_card()
@@ -33152,11 +33184,11 @@ func _update_primary_drop_sequence(delta: float) -> void:
 		DROP_SEQUENCE_OUTBOUND:
 			var exit_position: Vector2 = _get_drop_sequence_exit_position()
 			dseq.position = dseq.position.move_toward(exit_position, DROP_SHIP_SPEED * delta)
-			if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-				_mission_drop_progress = _build_active_drop_sequence_progress_value()
+			if _is_active_drop_sequence_for_craft(cards.craft_id):
+				cards.set_progress(_build_active_drop_sequence_progress_value())
 			_store_active_drop_sequence_card()
 			if dseq.position.distance_to(exit_position) <= 2.0:
-				_drop_ship_cooldown_remaining = DROP_SHIP_RECALL_COOLDOWN_SECONDS
+				cards.start_cooldown(DROP_SHIP_RECALL_COOLDOWN_SECONDS)
 				var completed_craft_id: String = dseq.craft_id.strip_edges()
 				# Keep the actual per-ship embark binding through the synchronous
 				# return callback. The cleared sequence must not erase pilot proof
@@ -33167,14 +33199,10 @@ func _update_primary_drop_sequence(delta: float) -> void:
 				var hold_binding := not completed_craft_id.is_empty() and not dseq.parallel_by_craft.has(completed_craft_id)
 				if hold_binding:
 					dseq.set_parallel(completed_craft_id, return_binding)
-				var completed_selected: bool = _is_active_drop_sequence_for_craft(_mission_drop_craft_id)
+				var completed_selected: bool = _is_active_drop_sequence_for_craft(cards.craft_id)
 				var return_state: String = _get_mission_drop_return_state(completed_craft_id)
 				if completed_selected:
-					_drop_ship_requested = false
-					_drop_ship_staged = false
-					_mission_drop_state = return_state
-					_mission_drop_progress = 0.0
-					_mission_drop_return_requested = false
+					cards.finish_return(return_state, 0.0)
 				elif not completed_craft_id.is_empty():
 					_update_mission_dropship_card_fields(
 						completed_craft_id,
@@ -33187,7 +33215,7 @@ func _update_primary_drop_sequence(delta: float) -> void:
 					)
 				dseq.set_position(Vector2.ZERO)
 				_clear_drop_sequence_context()
-				_live_drop_bootstrap_consumed = false
+				cards.set_live_drop_bootstrap_consumed(false)
 				_last_command_text = "DROPSHIP CLEARED"
 				_store_selected_mission_dropship_plan()
 				_emit_planning_state_changed()
@@ -33322,6 +33350,7 @@ func _update_drop_sequence_dict(sequence: Dictionary, delta: float) -> bool:
 
 
 func _advance_primary_drop_sequence_unloading(delta: float) -> bool:
+	var cards: MISSION_DROPSHIP_CARDS_STATE = _cards
 	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	if dseq.units.is_empty():
 		return true
@@ -33335,9 +33364,9 @@ func _advance_primary_drop_sequence_unloading(delta: float) -> bool:
 		_deploy_next_embarked_unit()
 		if dseq.unit_index==before_index:break
 	var deployed_this_tick: bool = dseq.unit_index != previous_unit_index
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		_mission_drop_passenger_count = _embarked_unit_ids.size()
-		_mission_drop_progress = _build_active_drop_sequence_progress_value()
+	if _is_active_drop_sequence_for_craft(cards.craft_id):
+		cards.set_passenger_count(_embarked_unit_ids.size())
+		cards.set_progress(_build_active_drop_sequence_progress_value())
 	_store_active_drop_sequence_card()
 	var did_flush_feedback: bool = _flush_mission_dropship_runtime_feedback(deployed_this_tick, false)
 	if deployed_this_tick and not did_flush_feedback:
@@ -33389,11 +33418,8 @@ func _begin_drop_sequence_outbound_for_sequence(sequence: Dictionary) -> void:
 	if bool(sequence.get("visual_only", false)):
 		return
 	var craft_id: String = String(sequence.get("craft_id", "")).strip_edges()
-	if craft_id == _mission_drop_craft_id.strip_edges():
-		_mission_drop_state = _get_mission_drop_return_state(craft_id)
-		_mission_drop_passenger_count = _embarked_unit_ids.size()
-		_mission_drop_return_requested = false
-		_mission_drop_progress = _build_drop_sequence_progress_value(sequence)
+	if craft_id == _cards.craft_id.strip_edges():
+		_cards.begin_outbound(_get_mission_drop_return_state(craft_id), _embarked_unit_ids.size(), _build_drop_sequence_progress_value(sequence))
 	sequence["phase"] = DROP_SEQUENCE_OUTBOUND
 	sequence["timer"] = 0.0
 	_last_command_text = "%s AB | DROPSHIP RTB" % String(sequence.get("fireteam_name", "ALL")).strip_edges()
@@ -33404,7 +33430,7 @@ func _complete_parallel_drop_sequence_return(sequence: Dictionary, exit_position
 	if craft_id.is_empty():
 		return
 	record_polisa_service_departure(sequence)
-	_drop_ship_cooldown_remaining = DROP_SHIP_RECALL_COOLDOWN_SECONDS
+	_cards.start_cooldown(DROP_SHIP_RECALL_COOLDOWN_SECONDS)
 	var return_state: String = _get_mission_drop_return_state(craft_id)
 	var return_fields: Dictionary = {
 		"state": return_state,
@@ -33415,12 +33441,8 @@ func _complete_parallel_drop_sequence_return(sequence: Dictionary, exit_position
 		"dropship_position": exit_position,
 	}
 	_update_mission_dropship_card_fields(craft_id, return_fields)
-	if craft_id == _mission_drop_craft_id.strip_edges():
-		_drop_ship_requested = false
-		_drop_ship_staged = false
-		_mission_drop_state = return_state
-		_mission_drop_progress = 100.0
-		_mission_drop_return_requested = false
+	if craft_id == _cards.craft_id.strip_edges():
+		_cards.finish_return(return_state, 100.0)
 	_last_command_text = "DROPSHIP CLEARED"
 
 
@@ -33441,7 +33463,7 @@ func _begin_hex_campaign_crew_deployment(craft_id:String,sequence:Dictionary)->D
 		next.merge(sequence,true)
 		next.merge({"craft_id":craft_id,"phase":DROP_SEQUENCE_UNLOADING,"timer":0.0,"visual_only":false,"hex_admission":{}},true)
 		_drop_seq.set_parallel(craft_id, next)
-	_mission_drop_passenger_count=_embarked_unit_ids.size()
+	_cards.set_passenger_count(_embarked_unit_ids.size())
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
 	return {"ok":true,"pending":true,"message":"Trupp steigt aus"}
@@ -33573,8 +33595,8 @@ func _complete_drop_sequence_deployment() -> void:
 		_last_command_text = "TOUCHDOWN %s" % _drop_seq.fireteam_name
 		_set_mission_dropship_card_feedback(_drop_seq.craft_id, "Touchdown")
 		_update_ui()
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		_mission_drop_passenger_count = _embarked_unit_ids.size()
+	if _is_active_drop_sequence_for_craft(_cards.craft_id):
+		_cards.set_passenger_count(_embarked_unit_ids.size())
 	_drop_seq.set_position(_drop_seq.lz_position)
 	_store_active_drop_sequence_card()
 	_store_selected_mission_dropship_plan()
@@ -33584,13 +33606,13 @@ func _complete_drop_sequence_deployment() -> void:
 func _begin_drop_sequence_outbound() -> void:
 	if _drop_seq.visual_only:
 		return
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		_mission_drop_state = _get_mission_drop_return_state(_drop_seq.craft_id)
-		_mission_drop_passenger_count = _embarked_unit_ids.size()
-		_mission_drop_return_requested = false
+	if _is_active_drop_sequence_for_craft(_cards.craft_id):
+		_cards.set_state(_get_mission_drop_return_state(_drop_seq.craft_id))
+		_cards.set_passenger_count(_embarked_unit_ids.size())
+		_cards.set_return_requested(false)
 	_drop_seq.set_phase(DROP_SEQUENCE_OUTBOUND)
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		_mission_drop_progress = _build_active_drop_sequence_progress_value()
+	if _is_active_drop_sequence_for_craft(_cards.craft_id):
+		_cards.set_progress(_build_active_drop_sequence_progress_value())
 	_last_command_text = "%s AB | DROPSHIP RTB" % _drop_seq.fireteam_name
 	_store_active_drop_sequence_card()
 	_store_selected_mission_dropship_plan()
@@ -33603,10 +33625,10 @@ func _handoff_active_drop_sequence_to_card() -> void:
 	if not _is_drop_sequence_active():
 		return
 	var was_outbound: bool = _drop_seq.phase == DROP_SEQUENCE_OUTBOUND
-	if _is_active_drop_sequence_for_craft(_mission_drop_craft_id):
-		_mission_drop_progress = _build_active_drop_sequence_progress_value()
+	if _is_active_drop_sequence_for_craft(_cards.craft_id):
+		_cards.set_progress(_build_active_drop_sequence_progress_value())
 		if was_outbound:
-			_mission_drop_state = _get_mission_drop_return_state(_drop_seq.craft_id)
+			_cards.set_state(_get_mission_drop_return_state(_drop_seq.craft_id))
 	_store_active_drop_sequence_card()
 	if was_outbound and not _drop_seq.craft_id.strip_edges().is_empty():
 		var return_state: String = _get_mission_drop_return_state(_drop_seq.craft_id)
@@ -33621,10 +33643,9 @@ func _handoff_active_drop_sequence_to_card() -> void:
 		)
 	_drop_seq.set_position(Vector2.ZERO)
 	_clear_drop_sequence_context()
-	_live_drop_bootstrap_consumed = false
-	if was_outbound or _mission_drop_state == "to_fob" or _mission_drop_state == "to_homebase":
-		_drop_ship_requested = false
-		_drop_ship_staged = false
+	_cards.set_live_drop_bootstrap_consumed(false)
+	if was_outbound or _cards.state == "to_fob" or _cards.state == "to_homebase":
+		_cards.end_request()
 	_store_selected_mission_dropship_plan()
 	_emit_planning_state_changed()
 	_update_ui()
@@ -33721,17 +33742,17 @@ func _store_primary_drop_sequence_as_parallel() -> bool:
 	_drop_seq.set_parallel(craft_id, sequence)
 	_update_mission_dropship_card_fields(craft_id, _build_drop_sequence_card_fields(sequence))
 	_clear_drop_sequence_context(true)
-	_live_drop_bootstrap_consumed = false
+	_cards.set_live_drop_bootstrap_consumed(false)
 	return true
 
 
 func _prepare_drop_sequence_context() -> void:
-	_drop_seq.prepare(_mission_drop_craft_id, _mission_drop_display_name if not _mission_drop_display_name.is_empty() else "Dropship", Vector2(Dictionary(_field_landing_by_craft.get(_mission_drop_craft_id, {})).get("resolved_lz_position", _lz_position)), _get_approach_angle_name(), _effective_arrival_mode(), _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids)))
+	_drop_seq.prepare(_cards.craft_id, _cards.display_name if not _cards.display_name.is_empty() else "Dropship", Vector2(Dictionary(_field_landing_by_craft.get(_cards.craft_id, {})).get("resolved_lz_position", _cards.lz_position)), _get_approach_angle_name(), _effective_arrival_mode(), _build_drop_unit_state_dict(_build_sorted_drop_unit_id_array(_embarked_unit_ids)))
 
 
 ## "circle" only where the arrival can really stay airborne: campaign landings that offer air support (E1). Else "land".
 func _effective_arrival_mode() -> String:
-	if _current_arrival_mode == AIR_DEFENSE_PLAN.ARRIVAL_CIRCLE and _can_arrive_circling():
+	if _cards.arrival_mode == AIR_DEFENSE_PLAN.ARRIVAL_CIRCLE and _can_arrive_circling():
 		return AIR_DEFENSE_PLAN.ARRIVAL_CIRCLE
 	return AIR_DEFENSE_PLAN.ARRIVAL_LAND
 
@@ -33800,7 +33821,7 @@ func _get_drop_staging_position() -> Vector2:
 	var offset: Vector2 = _get_drop_approach_offset()
 	if offset.length_squared() <= 0.001:
 		offset = Vector2(180.0, -112.0)
-	return _lz_position + offset.normalized() * _get_drop_offmap_distance()
+	return _cards.lz_position + offset.normalized() * _get_drop_offmap_distance()
 
 
 func _get_drop_sequence_staging_position() -> Vector2:
@@ -33819,10 +33840,10 @@ func _get_drop_offmap_distance() -> float:
 
 func _get_primary_dropship_target_position(current_dropship_position: Vector2) -> Vector2:
 	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
-	if dseq.phase == DROP_SEQUENCE_OUTBOUND or _mission_drop_state == "to_fob" or _mission_drop_state == "to_homebase":
+	if dseq.phase == DROP_SEQUENCE_OUTBOUND or _cards.state == "to_fob" or _cards.state == "to_homebase":
 		return _get_drop_exit_position()
-	if _has_lz_position:
-		return _lz_position
+	if _cards.has_lz:
+		return _cards.lz_position
 	return current_dropship_position
 
 
@@ -33878,7 +33899,7 @@ func _get_map_world_bounds() -> Rect2:
 			max_pos.y = maxf(max_pos.y, world_position.y)
 	if has_point:
 		return _store_map_world_bounds_cache(Rect2(min_pos, (max_pos - min_pos).abs()), terrain_revision)
-	var fallback_lz_position: Vector2 = _drop_sequence_lz_position if _is_drop_sequence_active() else _lz_position
+	var fallback_lz_position: Vector2 = _drop_sequence_lz_position if _is_drop_sequence_active() else _cards.lz_position
 	return _store_map_world_bounds_cache(Rect2(fallback_lz_position - Vector2(256.0, 192.0), Vector2(512.0, 384.0)), terrain_revision)
 
 
@@ -33907,7 +33928,7 @@ func _get_mission_dropship_card_texture(card: Dictionary = {}) -> Texture2D:
 func _get_mission_dropship_texture(card: Dictionary = {}) -> Texture2D:
 	if _is_drop_sequence_active() and card.is_empty():
 		return _get_dropship_marker_texture()
-	var state: String = String(card.get("state", _mission_drop_state)).strip_edges().to_lower()
+	var state: String = String(card.get("state", _cards.state)).strip_edges().to_lower()
 	var approach_angle: String = _sanitize_approach_angle_name(String(card.get("approach_angle", "")), _get_approach_angle_name())
 	match state:
 		"to_mission", DROP_SEQUENCE_INBOUND, DROP_SEQUENCE_LANDED, DROP_SEQUENCE_UNLOADING, DROP_SEQUENCE_COMPLETE:
@@ -33917,7 +33938,7 @@ func _get_mission_dropship_texture(card: Dictionary = {}) -> Texture2D:
 		"waiting":
 			return _get_dropship_texture_for_angle("SE")
 		_:
-			var mission_drop_texture := _load_optional_texture(String(card.get("texture_path", _mission_drop_texture_path)).strip_edges())
+			var mission_drop_texture := _load_optional_texture(String(card.get("texture_path", _cards.texture_path)).strip_edges())
 			return mission_drop_texture if mission_drop_texture != null else _get_dropship_texture_for_angle("SE")
 
 
@@ -33966,7 +33987,7 @@ func _get_units_for_drop_operation() -> Array:
 
 
 func _get_selected_mission_dropship_payload_units() -> Array:
-	var selected_card: Dictionary = _find_mission_dropship_card_entry(_mission_drop_craft_id)
+	var selected_card: Dictionary = _find_mission_dropship_card_entry(_cards.craft_id)
 	if selected_card.is_empty() or not bool(selected_card.get("has_embarked_payload", false)):
 		return []
 	var payload_ids: Array = Array(selected_card.get("embarked_unit_ids", []))
@@ -33984,9 +34005,9 @@ func _get_selected_mission_dropship_payload_units() -> Array:
 
 
 func _get_selected_mission_dropship_card_fireteam_ids() -> PackedStringArray:
-	var selected_card: Dictionary = _find_raw_mission_dropship_card_entry(_mission_drop_craft_id)
+	var selected_card: Dictionary = _find_raw_mission_dropship_card_entry(_cards.craft_id)
 	if selected_card.is_empty():
-		selected_card = _find_mission_dropship_card_entry(_mission_drop_craft_id)
+		selected_card = _find_mission_dropship_card_entry(_cards.craft_id)
 	if selected_card.is_empty():
 		return PackedStringArray()
 	return _extract_mission_dropship_card_fireteam_ids(selected_card)
@@ -34151,7 +34172,7 @@ func _apply_drop_presence_state_to_units() -> void:
 					if deployed_positions.has(unit_id):
 						deploy_position = Vector2(deployed_positions[unit_id])
 					else:
-						var deploy_lz_position: Vector2 = _drop_sequence_lz_position if _is_drop_sequence_active() else _lz_position
+						var deploy_lz_position: Vector2 = _drop_sequence_lz_position if _is_drop_sequence_active() else _cards.lz_position
 						var deploy_approach_angle: String = _get_drop_sequence_approach_angle_name() if _is_drop_sequence_active() else _get_approach_angle_name()
 						deploy_position = deploy_lz_position + _get_unload_offset(deployed_index, deploy_approach_angle)
 						_transport_state.set_deployed_position(unit_id, deploy_position)
@@ -34334,9 +34355,9 @@ func _maybe_start_active_phase_for_fireteam(fireteam_id: String) -> bool:
 		if applied_post_drop_security:
 			_transport_state.clear_security(fireteam_id)
 		return applied_post_drop_security
-	if _phase_execution_by_fireteam.has(fireteam_id):
+	if _exec.phase_by_fireteam.has(fireteam_id):
 		return true
-	var plan = _order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
+	var plan = _plans.order_plans_by_key.get(_build_order_plan_key(fireteam_id, active_phase_index), null)
 	if plan != null and not plan.waypoints.is_empty():
 		for waypoint in plan.waypoints:
 			if waypoint != null:
@@ -34423,14 +34444,14 @@ func select_ship(craft_id: String) -> bool:
 		return false
 	if _ship_selected_craft_id.is_empty():
 		_ship_prev_fireteam_ids = _selected_fireteam_ids.duplicate()
-	if _mission_drop_craft_id != id:
+	if _cards.craft_id != id:
 		_select_mission_dropship_craft(id, false, false)
 	_clear_single_unit_selection()
 	_ship_hook_paused = true
 	_set_selected_fireteams(PackedStringArray(), false)
 	_ship_hook_paused = false
 	_ship_selected_craft_id = id
-	_last_command_text = "SHIP SELECTED: %s" % _mission_drop_display_name
+	_last_command_text = "SHIP SELECTED: %s" % _cards.display_name
 	_ship_band_signature = ""
 	_update_ship_band(true)
 	_refresh_world_overlays()
@@ -34643,8 +34664,8 @@ func _on_air_ship_touchdown(craft_id: String, position: Vector2) -> void:
 		return
 	if not _drop_seq.relocate_ship(craft_id, position):
 		return
-	if craft_id == _mission_drop_craft_id.strip_edges() and _has_lz_position:
-		_lz_position = position
+	if craft_id == _cards.craft_id.strip_edges() and _cards.has_lz:
+		_cards.move_lz(position)
 	_transport_state.relocate_landing(craft_id, position)
 	_update_mission_dropship_card_fields(craft_id, {"lz_position": position, "drop_sequence_position": position, "dropship_position": position})
 	_campaign_ground_access_cache = {}
@@ -35003,8 +35024,8 @@ func _advance_campaign_extraction(delta: float) -> void:
 		var extraction_fuel_block: Dictionary = _campaign_departure_fuel_block_for(craft_id)
 		if _campaign_complete_return_step_on_departure(craft_id):
 			_set_mission_dropship_card_feedback(craft_id, _campaign_return_step_done_text(craft_id, extraction_fuel_block))
-		elif not _return_step_refusal.is_empty():
-			_set_mission_dropship_card_feedback(craft_id, _return_step_refusal)
+		elif _departure.has_return_step_refusal():
+			_set_mission_dropship_card_feedback(craft_id, _departure.get_return_step_refusal())
 	elif reason not in ["pilot_not_at_ship", "crew_not_at_ship", "pilot_boarding_pending"] or _campaign_extraction_elapsed > 180.0:
 		_transport_state.end_extraction()
 		_set_mission_dropship_card_feedback(craft_id, String(result.get("message", "Rueckweg unterbrochen")))
@@ -35018,7 +35039,7 @@ var _selected_team_boarding_requests: Dictionary:
 
 func get_selected_team_boarding_snapshot() -> Dictionary:
 	var team:=String(_get_selected_fireteam_id())
-	var craft:=String(Dictionary(get_parent().get_meta("singleplayer_mission_identity",{})).get("craft_id",_mission_drop_craft_id))
+	var craft:=String(Dictionary(get_parent().get_meta("singleplayer_mission_identity",{})).get("craft_id",_cards.craft_id))
 	var result:Dictionary={"can_board":false,"craft_id":craft,"fireteam_id":team,"message":"Einen Trupp auswählen"}
 	if _selected_fireteam_ids.size()!=1:return result
 	if not _can_issue_local_commands():result.message="Keine Befehlsberechtigung";return result
@@ -35084,20 +35105,36 @@ func _advance_selected_team_boarding(delta:float) -> void:
 const DIRECT_POLL_SECONDS: float = 0.2
 const DIRECT_REACHED_RADIUS: float = 18.0
 var _selected_unit_id: String = ""
-var _detached_units: Dictionary = {}        # unit_id -> fireteam_id
-var _pending_direct_moves: Dictionary = {}  # unit_id -> {"token": String, "target": Vector2}
-var _direct_unit_action_events: Array = []
-var _direct_command_sequence: int = 0
-var _direct_poll_remaining: float = 0.0
+## MCA-G9: Herausgeloeste Personen, laufende Einzelwege, Befehlsfolge, Abfragetakt und Aktionsprotokoll besitzt
+## MissionDirectUnitOrders (eine Instanz je Controller/Ortsinstanz). Der Controller prueft, sendet ueber
+## FireteamMovementController/SimulationRoot und meldet. Die Auswahl (_selected_unit_id) bleibt Eingabe am Szeneneinstieg.
+## Die Feldnamen bleiben nur als lesende Weiterleiter (eingefrorene Oberflaeche).
+const MISSION_DIRECT_UNIT_ORDERS = preload("res://scripts/mission/mission_direct_unit_orders.gd")
+var _direct_orders: MISSION_DIRECT_UNIT_ORDERS = MISSION_DIRECT_UNIT_ORDERS.new()
+var _detached_units: Dictionary:
+	get:
+		return _direct_orders.get("_detached_units")
+var _pending_direct_moves: Dictionary:
+	get:
+		return _direct_orders.get("_pending_direct_moves")
+var _direct_unit_action_events: Array:
+	get:
+		return _direct_orders.get("_direct_unit_action_events")
+var _direct_command_sequence: int:
+	get:
+		return _direct_orders.get("_direct_command_sequence")
+var _direct_poll_remaining: float:
+	get:
+		return _direct_orders.get("_direct_poll_remaining")
 
 func get_selected_unit_id() -> String:
 	return _selected_unit_id
 
 func is_unit_detached(unit_id: String) -> bool:
-	return _detached_units.has(unit_id)
+	return _direct_orders.is_detached(unit_id)
 
 func get_direct_unit_action_events() -> Array:
-	return _direct_unit_action_events.duplicate(true)
+	return _direct_orders.action_events_copy()
 
 func _direct_unit_by_id(unit_id: String) -> Node:
 	if unit_id.is_empty():
@@ -35244,62 +35281,54 @@ func _send_direct_unit_command(unit: Node, action: String, target_position: Vect
 	if simulation_root == null or _fireteam_movement_controller == null or not target_position.is_finite():
 		return false
 	var unit_id: String = String(unit.call("get_unit_id"))
-	_direct_command_sequence += 1
-	var token: String = "direct_control:%s:%d" % [unit_id, _direct_command_sequence]
+	var token: String = _direct_orders.next_token(unit_id)
 	var command_type: String = "engage_area" if action == "engage" else "move_to_position"
 	var accepted: bool = bool(_fireteam_movement_controller.call("enqueue_direct_unit_command", simulation_root, String(unit.call("get_team_id")), unit_id, command_type, target_position, token, unit))
 	if not accepted:
 		_set_direct_control_text("Einzelsteuerung: Befehl nicht möglich")
 		return false
 	# A direct order replaced by another direct order emits nothing for the old one.
-	_pending_direct_moves.erase(unit_id)
-	_detached_units[unit_id] = String(unit.call("get_fireteam_id")).strip_edges().to_lower()
+	_direct_orders.begin_order(unit_id, String(unit.call("get_fireteam_id")).strip_edges().to_lower(), token, target_position, action == "move")
 	_fireteam_movement_controller.call("set_unit_excluded", unit_id, true)
-	if action == "move":
-		_pending_direct_moves[unit_id] = {"token": token, "target": target_position}
-	else:
+	if action != "move":
 		# No kill tracking yet: the event only says the order was accepted.
 		_emit_direct_unit_action(unit_id, "engage", true, {"target": target_position, "accepted_only": true})
 	_set_direct_control_text("Einzelsteuerung: %s" % _direct_unit_label(unit))
 	return true
 
 func _emit_direct_unit_action(unit_id: String, action: String, success: bool, details: Dictionary) -> void:
-	_direct_unit_action_events.append({"unit_id": unit_id, "action": action, "success": success, "details": details.duplicate(true)})
+	_direct_orders.record_action(unit_id, action, success, details)
 	direct_unit_action_resolved.emit(unit_id, action, success, details)
 
 ## The person is part of the fireteam's orders again. A move that was still on
 ## its way ends as failed with the given reason.
 func _end_direct_control_for_unit(unit_id: String, reason: String) -> void:
-	if _pending_direct_moves.has(unit_id):
-		var pending: Dictionary = _pending_direct_moves[unit_id]
-		_pending_direct_moves.erase(unit_id)
+	var pending: Dictionary = _direct_orders.take_pending_move(unit_id)
+	if not pending.is_empty():
 		_emit_direct_unit_action(unit_id, "move", false, {"target": pending.target, "reason": reason})
-	_detached_units.erase(unit_id)
+	_direct_orders.rejoin(unit_id)
 	if _fireteam_movement_controller != null:
 		_fireteam_movement_controller.call("set_unit_excluded", unit_id, false)
 
 func _rejoin_detached_units(fireteam_id: String) -> void:
-	if _detached_units.is_empty():
+	if not _direct_orders.has_detached():
 		return
-	for unit_id in _detached_units.keys():
-		if _detached_units[unit_id] == fireteam_id:
+	for unit_id in _direct_orders.detached_unit_ids():
+		if _direct_orders.detached_fireteam_id(unit_id) == fireteam_id:
 			_end_direct_control_for_unit(String(unit_id), "rejoined")
 
 func _advance_direct_unit_control(delta: float) -> void:
-	if _detached_units.is_empty() and _pending_direct_moves.is_empty() and _selected_unit_id.is_empty():
+	if _direct_orders.is_idle() and _selected_unit_id.is_empty():
 		return
-	_direct_poll_remaining -= delta
-	if _direct_poll_remaining > 0.0:
+	if not _direct_orders.poll_due(delta, DIRECT_POLL_SECONDS):
 		return
-	_direct_poll_remaining = DIRECT_POLL_SECONDS
 	var simulation_root := get_node_or_null("../SimulationRoot")
-	for unit_id in _pending_direct_moves.keys():
+	for unit_id in _direct_orders.pending_unit_ids():
 		var unit := _direct_unit_by_id(String(unit_id))
-		if _is_direct_control_possible(unit) and _direct_move_arrived(unit, simulation_root, _pending_direct_moves[unit_id]):
-			var pending: Dictionary = _pending_direct_moves[unit_id]
-			_pending_direct_moves.erase(unit_id)
+		if _is_direct_control_possible(unit) and _direct_move_arrived(unit, simulation_root, _direct_orders.get_pending_move(unit_id)):
+			var pending: Dictionary = _direct_orders.take_pending_move(unit_id)
 			_emit_direct_unit_action(String(unit_id), "move", true, {"target": pending.target})
-	for unit_id in _detached_units.keys():
+	for unit_id in _direct_orders.detached_unit_ids():
 		if not _is_direct_control_possible(_direct_unit_by_id(String(unit_id))):
 			_end_direct_control_for_unit(String(unit_id), "down")
 	if not _selected_unit_id.is_empty() and not _is_direct_control_possible(_direct_unit_by_id(_selected_unit_id)):
@@ -35437,7 +35466,7 @@ func _prepare_ground_ship_landing(craft_id:String,candidate:Dictionary)->Diction
 		landing.ok=true
 		return landing
 	if _requires_hex_deployment_owner() and not _has_live_hex_deployment_owner():return {"ok":false,"reason":"hex_ground_unavailable"}
-	var position:Variant=landing.get("resolved_lz_position",_lz_position)
+	var position:Variant=landing.get("resolved_lz_position",_cards.lz_position)
 	if not position is Vector2 or not position.is_finite():return {"ok":false,"reason":"ground_ship_position_unavailable"}
 	var craft:Dictionary=_find_mission_dropship_card_entry(craft_id)
 	var approach:String=_sanitize_approach_angle_name(String(craft.get("approach_angle",_get_approach_angle_name())))
@@ -35447,7 +35476,7 @@ func _prepare_ground_ship_landing(craft_id:String,candidate:Dictionary)->Diction
 	var site:Dictionary=_check_ground_ship_landing_site(craft,position,checked.profile)
 	if not site.ok:return site
 	landing["ok"]=true
-	landing["requested_lz_position"]=landing.get("requested_lz_position",_lz_position)
+	landing["requested_lz_position"]=landing.get("requested_lz_position",_cards.lz_position)
 	landing["resolved_lz_position"]=position
 	landing["ground_body_profile"]=checked.profile
 	return landing
@@ -35495,7 +35524,7 @@ func _campaign_occupied_landing_positions() -> Array:
 	var result: Array = []
 	for card: Dictionary in _get_mission_dropship_card_entries():
 		var id:=String(card.get("craft_id",""))
-		if id==_mission_drop_craft_id: continue
+		if id==_cards.craft_id: continue
 		if _is_parked_campaign_dropship(id):
 			result.append(_campaign_landed_craft_position(id)); continue
 		# Reserve an accepted field footprint before touchdown, including a
@@ -35527,10 +35556,10 @@ func _campaign_cell_is_plateau(registry, cell: Vector2i) -> bool:
 	return layout != null and layout.is_top_field(cell)
 
 func _resolve_campaign_field_lz() -> Dictionary:
-	return FIELD_LANDING.resolve(_get_terrain_registry(), _lz_position, _mission_drop_craft_id + str(_lz_position), _mission_drop_pilot_skill(),0.5, _campaign_occupied_landing_positions(), AIR_DEFENSE_PLAN.lz_radius_factor_for_style(_current_approach_style))
+	return FIELD_LANDING.resolve(_get_terrain_registry(), _cards.lz_position, _cards.craft_id + str(_cards.lz_position), _mission_drop_pilot_skill(),0.5, _campaign_occupied_landing_positions(), AIR_DEFENSE_PLAN.lz_radius_factor_for_style(_cards.approach_style))
 
 func _mission_drop_pilot_skill() -> float:
-	return _mission_drop_pilot_skill_for_craft(_mission_drop_craft_id)
+	return _mission_drop_pilot_skill_for_craft(_cards.craft_id)
 
 # The pilot's flying skill FOR THIS SHIP: dropship_piloting in the dropship, fighter_piloting in the fighter (LA),
 # told apart by the card's craft_type (a fighter pilot without fighter_piloting falls back to dropship_piloting).
@@ -35552,7 +35581,7 @@ func _resolve_air_defense_on_approach(lz: Vector2) -> bool:
 	var driver = _get_combat_loop_driver()
 	if _is_connected_network_snapshot_client(): return true
 	# LA: steil / tief carry an accident risk even where no air defence stands, so they do not stop at "no air defence".
-	var path_rolls: bool = AIR_DEFENSE_PLAN.path_has_effect(_current_approach_path) and registry != null
+	var path_rolls: bool = AIR_DEFENSE_PLAN.path_has_effect(_cards.approach_path) and registry != null
 	var flak_ready: bool = setup != null and registry != null and driver != null and driver.has_method("get_enemy_group_fit_counts") and setup.has_method("get_scenario_tactical_authoring_snapshot")
 	var map = setup.get("_loaded_terrain_map_data") if flak_ready else null
 	flak_ready = flak_ready and map != null and map.has_method("get_place_presentation") and String(registry.call("get_grid_topology")) == POLISA_GLOBE_HEX.TOPOLOGY_ID
@@ -35562,7 +35591,7 @@ func _resolve_air_defense_on_approach(lz: Vector2) -> bool:
 	var crew: Dictionary = AIR_DEFENSE_PLAN.crew_state(setup.call("get_scenario_tactical_authoring_snapshot"), driver.call("get_enemy_group_fit_counts")) if flak_ready else {"known": false, "crew_ready": false}
 	if not bool(crew.known): vehicles = []
 	if vehicles.is_empty() and not path_rolls: return true
-	var craft_id: String = _mission_drop_craft_id.strip_edges() if not _mission_drop_craft_id.strip_edges().is_empty() else "mission_dropship"
+	var craft_id: String = _cards.craft_id.strip_edges() if not _cards.craft_id.strip_edges().is_empty() else "mission_dropship"
 	var offset: Vector2 = Vector2(APPROACH_OFFSETS.get(_get_approach_angle_name(), Vector2(180.0, -112.0)))
 	var start: Vector2 = lz + offset.normalized() * _get_drop_offmap_distance() # as _get_drop_sequence_staging_position
 	var simulation_root: Node = get_node_or_null("../SimulationRoot")
@@ -35570,7 +35599,7 @@ func _resolve_air_defense_on_approach(lz: Vector2) -> bool:
 	var plan: Dictionary = AIR_DEFENSE_PLAN.resolve({"vehicles": vehicles, "height_at": height_at, "crew_ready": bool(crew.crew_ready),
 		"start_plane": AIR_DEFENSE_PLAN.axial_to_plane(registry.call("world_to_grid_float", start)), "lz_plane": AIR_DEFENSE_PLAN.axial_to_plane(registry.call("world_to_grid_float", lz)),
 		"pilot_skill": _mission_drop_pilot_skill(), "seed": craft_id + str(lz) + ":air_defense", "integrity": int(prior.get("integrity", 100)),
-		"model_id": String(_find_mission_dropship_card_entry(craft_id).get("model_id", "cutlass")), "approach_style": _current_approach_style, "approach_path": _current_approach_path,
+		"model_id": String(_find_mission_dropship_card_entry(craft_id).get("model_id", "cutlass")), "approach_style": _cards.approach_style, "approach_path": _cards.approach_path,
 		"massif_layout": MASSIF_LAYOUT.for_registry(registry) if String(registry.call("get_grid_topology")) == POLISA_GLOBE_HEX.TOPOLOGY_ID else null})
 	# A4 Schritt 5: Hinweis zum Anflugweg ("umflogen (+N Felder)" / "Massiv überflogen"), leer ohne Datenschalter oder ohne Massiv auf dem Weg.
 	var route_label: String = String(Dictionary(plan.get("approach_route", {})).get("label", ""))
@@ -35583,14 +35612,14 @@ func _resolve_air_defense_on_approach(lz: Vector2) -> bool:
 		_last_command_text = _air_defense_feedback_text
 		_set_mission_dropship_card_feedback(craft_id, _air_defense_feedback_text)
 		return true
-	var snapshot: Dictionary = AIR_DEFENSE_PLAN.status_snapshot_after(prior, craft_id, _mission_drop_display_name, plan)
+	var snapshot: Dictionary = AIR_DEFENSE_PLAN.status_snapshot_after(prior, craft_id, _cards.display_name, plan)
 	_enqueue_air_asset_status_effect(snapshot, {"event_id": String(plan.event_id)})
 	if _air_asset_status != null and String(_air_asset_status.asset_id) == craft_id: _air_asset_status = AIR_ASSET_STATUS_SCRIPT.call("from_dict", snapshot)
 	_air_defense_feedback_text = String(plan.message)
 	_last_command_text = _air_defense_feedback_text
 	_set_mission_dropship_card_feedback(craft_id, _air_defense_feedback_text)
 	if not bool(plan.landing_allowed):
-		_drop_ship_requested = false # the player calls the craft again; no automatic re-roll
+		_cards.set_requested(false) # the player calls the craft again; no automatic re-roll
 		_update_ui()
 	return bool(plan.landing_allowed)
 
@@ -35638,18 +35667,15 @@ func retire_location_craft_visit(craft_id: String, unit_ids: PackedStringArray,r
 				break
 		if local_team_remains: continue
 		_clear_fireteam_runtime_execution_for_post_drop(team)
-		for key in _order_plans_by_key.keys():
-			if String(key).begins_with(team+"|"): _order_plans_by_key.erase(key)
+		for key in _plans.order_plans_by_key.keys():
+			if String(key).begins_with(team+"|"): _plans.remove_order_plan(key)
 	_cancel_hex_deployment_sequence(Dictionary(_drop_seq.parallel_by_craft.get(craft_id,{})),"visit_retired")
 	_drop_seq.forget_parallel(craft_id)
 	_transport_state.forget_landing(craft_id)
 	if _drop_seq.craft_id==craft_id: _clear_drop_sequence_context()
-	for card: Dictionary in _mission_drop_cards:
-		if String(card.get("craft_id",""))==craft_id:
-			card.state="ready"; card.has_lz_position=false; card.drop_ship_requested=false
-			card.embarked_unit_ids=[]; card.boarded_fireteam_ids=[]; card.queued_fireteam_ids=[]
-	if _mission_drop_craft_id==craft_id:
-		_mission_drop_state="ready"; _has_lz_position=false; _drop_ship_requested=false; _mission_drop_passenger_count=0
+	_cards.retire_location_card(craft_id)
+	if _cards.craft_id==craft_id:
+		_cards.reset_after_visit_retire()
 	var post_binding:Dictionary=_location_craft_retirement_binding(craft_id,unit_ids) if hex_required else {}
 	var owner_ref:WeakRef=weakref(self)
 	if not embarked.is_empty():
@@ -35799,11 +35825,9 @@ func retire_polisa_service_ship(craft_id: String, person_id: String, disembark_r
 	_drop_seq.forget_parallel(craft_id)
 	_transport_state.forget_landing(craft_id)
 	if _drop_seq.craft_id == craft_id: _clear_drop_sequence_context()
-	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != craft_id)
-	if _mission_drop_craft_id == craft_id:
-		_mission_drop_craft_id = ""
-		_mission_drop_state = "ready"
-		_has_lz_position = false
+	_cards.remove_card(craft_id)
+	if _cards.craft_id == craft_id:
+		_cards.clear_selection_after_retire()
 	var receipt := {"ok":true,"kind":"shuttle_retired_polisa","craft_id":craft_id,"person_id":person_id,"controller_id":get_instance_id(),"actor_ids":{person_id:int(pending.person_actor_id)}}
 	_station_ledger().put_receipt("retirement", craft_id, receipt.duplicate(true))
 	_station_ledger().clear_pending("retirement", craft_id)
@@ -35852,9 +35876,9 @@ func retire_polisa_service_after_home(craft_id: String, person_id: String, owner
 	_transport_state.forget_embarked(person_id); _transport_state.forget_embarked(String(pending.pilot_id))
 	_transport_state.forget_deployed(person_id); _transport_state.forget_deployed(String(pending.pilot_id))
 	if _drop_seq.craft_id == craft_id: _clear_drop_sequence_context()
-	_mission_drop_cards = _mission_drop_cards.filter(func(card): return String(Dictionary(card).get("craft_id", "")) != craft_id)
-	if _mission_drop_craft_id == craft_id:
-		_mission_drop_craft_id = ""; _mission_drop_state = "ready"; _has_lz_position = false
+	_cards.remove_card(craft_id)
+	if _cards.craft_id == craft_id:
+		_cards.clear_selection_after_retire()
 	var result := {"ok":true,"kind":"service_home_cleanup","craft_id":craft_id,"person_id":person_id,"pilot_id":String(pending.pilot_id),"controller_id":get_instance_id()}
 	_station_ledger().put_receipt("home_cleanup", craft_id, result.duplicate(true))
 	_station_ledger().clear_pending("home_cleanup", craft_id)
@@ -35951,7 +35975,7 @@ func preview_station_craft_admission(craft: Dictionary, requested_pad_id: String
 	var checked: Dictionary = FIELD_LANDING.validate(registry, registry.call("world_to_grid", result.position), []) if registry != null else {"ok":false,"reason":"terrain_unavailable"}
 	if not bool(checked.get("ok", false)): return checked
 	result["ground_body_profile"] = projection.duplicate(true)
-	result["owner_signature"] = JSON.stringify({"cards":_mission_drop_cards,"sequences":_parallel_drop_sequences_by_craft,"occupied_ground_body_profiles":occupied_profiles}, "", true).sha256_text()
+	result["owner_signature"] = JSON.stringify({"cards":_cards.cards,"sequences":_parallel_drop_sequences_by_craft,"occupied_ground_body_profiles":occupied_profiles}, "", true).sha256_text()
 	return result
 
 func admit_station_craft(craft: Dictionary, pad_id: String, request_id: String) -> Dictionary:
@@ -35999,23 +36023,20 @@ func _publish_transport_checkpoint(candidate: Dictionary) -> void:
 
 
 ## Anflugwahl nach Continue (MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md, Schritt A): Die gespeicherte Quelle ist die Karte des
-## ausgewaehlten Schiffs (_mission_drop_cards steht im Checkpoint, die Einzelfelder nicht). Die Arbeitskopie wird deshalb direkt nach dem
+## ausgewaehlten Schiffs (_cards.cards steht im Checkpoint, die Einzelfelder nicht). Die Arbeitskopie wird deshalb direkt nach dem
 ## Veroeffentlichen aus der Karte geladen, bevor irgendein Zurueckschreiben (z. B. get_planning_state) die Deklarationswerte in die Karte traegt.
-## Gelesen wird die gespeicherte Karte in _mission_drop_cards, nicht _find_mission_dropship_card_entry: Der Lesepfad
+## Gelesen wird die gespeicherte Karte in _cards.cards, nicht _find_mission_dropship_card_entry: Der Lesepfad
 ## (_get_mission_dropship_card_entries) legt die Arbeitskopie ueber die ausgewaehlte Karte und lieferte hier deren Deklarationswerte zurueck.
 ## Fehlt ein Wert (aelterer Stand oder keine Karte), gilt der Standard.
 func _load_approach_choice_from_selected_card() -> void:
-	var selected_craft_id: String = _mission_drop_craft_id.strip_edges()
+	var selected_craft_id: String = _cards.craft_id.strip_edges()
 	var card: Dictionary = {}
-	for card_variant in _mission_drop_cards:
+	for card_variant in _cards.cards:
 		if card_variant is Dictionary and String(Dictionary(card_variant).get("craft_id", "")).strip_edges() == selected_craft_id and not selected_craft_id.is_empty():
 			card = card_variant
 			break
 	var angle_index: int = APPROACH_ANGLES.find(_sanitize_approach_angle_name(String(card.get("approach_angle", APPROACH_ANGLES[0]))))
-	_current_approach_index = maxi(angle_index, 0)
-	_current_approach_style = AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", AIR_DEFENSE_PLAN.DEFAULT_APPROACH_STYLE)))
-	_current_approach_path = AIR_DEFENSE_PLAN.sanitize_path(String(card.get("approach_path", AIR_DEFENSE_PLAN.DEFAULT_APPROACH_PATH)))
-	_current_arrival_mode = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(card.get("arrival_mode", AIR_DEFENSE_PLAN.DEFAULT_ARRIVAL_MODE)))
+	_cards.load_approach_choice_from_stored_card(card, angle_index)
 
 
 func _campaign_craft_crew_ids(craft_id: String) -> PackedStringArray:
@@ -36084,11 +36105,9 @@ func commit_station_crew_handoff(source: String, target: String, unit_ids: Packe
 		var new_pilot := pilot_id if id == target else ("" if unit_ids.has(old_pilot) else old_pilot)
 		var pilot = _get_campaign_sortie_unit(new_pilot)
 		_update_mission_dropship_card_fields(id,{"pilot_unit_id":new_pilot,"pilot_display_name":String(pilot.call("get_display_name")) if pilot != null else "","pilot_portrait_path":String(pilot.call("get_portrait_path")) if pilot != null else "","pilot_text":"Pilot: " + String(pilot.call("get_display_name")) if pilot != null else "Pilot fehlt"})
-		if id == _mission_drop_craft_id:
-			_mission_drop_pilot_unit_id = new_pilot
-			_mission_drop_pilot_display_name = String(pilot.call("get_display_name")) if pilot != null else ""
-			_mission_drop_pilot_portrait_path = String(pilot.call("get_portrait_path")) if pilot != null else ""
-			_mission_drop_pilot_text = "Pilot: " + _mission_drop_pilot_display_name if pilot != null else "Pilot fehlt"
+		if id == _cards.craft_id:
+			var selected_pilot_name: String = String(pilot.call("get_display_name")) if pilot != null else ""
+			_cards.set_pilot(new_pilot, selected_pilot_name, String(pilot.call("get_portrait_path")) if pilot != null else "", "Pilot: " + selected_pilot_name if pilot != null else "Pilot fehlt")
 	_station_ledger().store_request("handoff", request_id, signature, result)
 	return result
 

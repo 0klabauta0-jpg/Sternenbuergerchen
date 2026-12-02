@@ -1,0 +1,59 @@
+HEAD 397472b5f dirty=3 Wed Dec  2 00:32:46     2026
+controller_api_surface_verifier | RUN_GODOT exit=0 dauer=11s | FAILzeilen=0 scriptfehler=0 | CONTROLLER_API_SURFACE passed=2272 failed=0|
+mca_r2c_dropship_cards_verifier | RUN_GODOT exit=0 dauer=15s | FAILzeilen=0 scriptfehler=0 | MCA_R2C passed=43 failed=0|
+transport_checkpoint_verifier | RUN_GODOT exit=0 dauer=7s | FAILzeilen=0 scriptfehler=0 | TRANSPORT_CHECKPOINT checks=66 failures=0|
+mca_r2a_transport_presence_verifier | RUN_GODOT exit=0 dauer=12s | FAILzeilen=0 scriptfehler=0 | MCA_R2A passed=26 failed=0|
+mca_r2b_drop_sequence_verifier | RUN_GODOT exit=0 dauer=7s | FAILzeilen=0 scriptfehler=0 | MCA_R2B passed=20 failed=0|
+mca_g1_client_ack_verifier | RUN_GODOT exit=0 dauer=29s | FAILzeilen=0 scriptfehler=0 | MCA_G1 passed=39 failed=0|
+mca_g2_pilot_choice_verifier | RUN_GODOT exit=0 dauer=18s | FAILzeilen=0 scriptfehler=0 | MCA_G2 passed=21 failed=0|
+mca_g3_station_receipts_verifier | RUN_GODOT exit=0 dauer=8s | FAILzeilen=0 scriptfehler=0 | MCA_G3 passed=30 failed=0|
+flight_command_ack_enet_verifier | RUN_GODOT exit=0 dauer=16s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 39 passed, 0 failed ===|
+transport_pilot_choice_20261130_verifier | RUN_GODOT exit=0 dauer=6s | FAILzeilen=0 scriptfehler=0 | TRANSPORT_PILOT_CHOICE checks=24 failures=0|
+anflugwahl_continue_20261201_verifier | RUN_GODOT exit=0 dauer=156s | FAILzeilen=0 scriptfehler=0 | ANFLUGWAHL_CONTINUE passed=55 failed=0|SINGLEPLAYER_LOOP_RESULTS passed=57 failed=0|
+mca_r2c_approach_continue_probe | RUN_GODOT exit=1 dauer=154s | FAILzeilen=1 scriptfehler=0 | MCA_R2C_PROBE PROBE_RESULT=BESTAETIGT_KARTE_NACH_CONTINUE_VERLOREN|SINGLEPLAYER_LOOP_RESULTS passed=44 failed=1|
+mission_ship_flight_h_probe | RUN_GODOT exit=0 dauer=115s | FAILzeilen=0 scriptfehler=0 | MISSION_SHIP_FLIGHT_H passed=82 failed=0|SINGLEPLAYER_LOOP_RESULTS passed=84 failed=0|
+mission_dropship_reland_probe | RUN_GODOT exit=0 dauer=131s | FAILzeilen=0 scriptfehler=0 | MISSION_DROPSHIP_RELAND passed=69 failed=0|SINGLEPLAYER_LOOP_RESULTS passed=71 failed=0|
+air_fuel_verifier | RUN_GODOT exit=0 dauer=33s | FAILzeilen=0 scriptfehler=0 | AIR_FUEL passed=183 failed=0|
+air_sortie_checkpoint_verifier | RUN_GODOT exit=0 dauer=6s | FAILzeilen=0 scriptfehler=0 | AIR_SORTIE_CHECKPOINT passed=249 failed=0|
+air_defense_approach_landing_verifier | RUN_GODOT exit=0 dauer=17s | FAILzeilen=0 scriptfehler=0 | AIR_DEFENSE_APPROACH_LANDING passed=26 failed=0|
+approach_profile_flow_verifier | RUN_GODOT exit=0 dauer=42s | FAILzeilen=0 scriptfehler=0 | APPROACH_PROFILE_FLOW passed=39 failed=0|
+bugfix_dropship_mission_flow_verifier | RUN_GODOT exit=1 dauer=10s | FAILzeilen=1 scriptfehler=0 | FAIL: Historical monolith superseded by res://scripts/tests/run_task_1145_player_flow_regression_gate.ps1|
+bugfix_mission_multi_dropship_cards | RUN_GODOT exit=1 dauer=20s | FAILzeilen=0 scriptfehler=0 | ERROR: FAIL: Second dropship owns the next inbound sequence|=== RESULTS: 41 passed, 20 failed ===|
+playtest_20261109_actual_craft_return_binding_verifier | RUN_GODOT exit=0 dauer=28s | FAILzeilen=0 scriptfehler=0 | ACTUAL_CRAFT_RETURN_BINDING_RESULTS passed=19 failed=0|
+playtest_20261109_campaign_landed_craft_verifier | RUN_GODOT exit=0 dauer=31s | FAILzeilen=0 scriptfehler=0 | CAMPAIGN_LANDED_CRAFT_RESULTS passed=21 failed=0|
+polisa_actual_station_collision_verifier | RUN_GODOT exit=1 dauer=6s | FAILzeilen=10 scriptfehler=0 | FAIL: polisa_pad_07 controller uses actual footprint|RESULT: 10 failures|
+polisa_shuttle_real_ground_verifier | RUN_GODOT exit=0 dauer=8s | FAILzeilen=0 scriptfehler=0 | RESULTS: 16 passed, 0 failed|POLISA_SHUTTLE_REAL_GROUND_PASS|
+polisa_real_visit_board_retire_probe | RUN_GODOT exit=0 dauer=8s | FAILzeilen=0 scriptfehler=11 | POLISA_REAL_VISIT_BOARD_RETIRE passed=37 failed=0|
+speech_bubble_d4_verifier | RUN_GODOT exit=0 dauer=29s | FAILzeilen=0 scriptfehler=0 | SPEECH_BUBBLE_D4 passed=159 failed=0|
+game_time_rules_verifier | RUN_GODOT exit=0 dauer=38s | FAILzeilen=0 scriptfehler=0 | GAME_TIME_RULES passed=32 failed=0|
+world_pause_verifier | RUN_GODOT exit=0 dauer=14s | FAILzeilen=0 scriptfehler=0 | WORLD_PAUSE passed=36 failed=0|
+campaign_casualty_final_fix_verifier | RUN_GODOT exit=0 dauer=382s | FAILzeilen=0 scriptfehler=0 | I3_RESULT casualties=[{ "unit_id": "campaign_leader", "outcome": "wounded", "severity": "light", "display_name": "Anja Voss", "recovery_severity": "light", "recovery_seconds_remaining": 180.0, "recovery_seconds_total": 180.0 }]|CAMPAIGN_CASUALTY_FINAL_FIX pass
+tanker_emergency_ui_verifier | RUN_GODOT exit=0 dauer=312s | FAILzeilen=0 scriptfehler=0 | TANKER_EMERGENCY_UI passed=124 failed=0|
+mission_hud_o10_verifier | RUN_GODOT exit=0 dauer=23s | FAILzeilen=0 scriptfehler=0 | mission_hud_o10: 298 checks, 0 failures|
+stable_mission_lifecycle_checkpoint_verifier | RUN_GODOT exit=0 dauer=4s | FAILzeilen=0 scriptfehler=0 | RESULTS: 27 passed, 0 failed|STABLE_MISSION_LIFECYCLE_CHECKPOINT_PASS|
+bugfix_mission_right_click_order_flow | RUN_GODOT exit=0 dauer=18s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 21 passed, 0 failed ===|
+task_417_fireteam_waypoint_completion_cleanup | RUN_GODOT exit=0 dauer=6s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 17 passed, 0 failed ===|ALL TESTS PASSED|
+task_419_go_next_action_and_npc_speed | RUN_GODOT exit=0 dauer=7s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 19 passed, 0 failed ===|ALL TESTS PASSED|
+task_420_waypoint_completion_area_followup_hotfix | RUN_GODOT exit=0 dauer=10s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 17 passed, 0 failed ===|ALL TESTS PASSED|
+task_422_go_continue_fireteam_hud_cleanup | RUN_GODOT exit=1 dauer=11s | FAILzeilen=2 scriptfehler=0 | === RESULTS: 20 passed, 1 failed ===|FAIL|
+order_execution_tick_verifier | RUN_GODOT exit=0 dauer=52s | FAILzeilen=0 scriptfehler=0 | ORDER_EXECUTION_TICK passed=16 failed=0|
+task_462_fireteam_auto_defend_completion_release | RUN_GODOT exit=1 dauer=11s | FAILzeilen=1 scriptfehler=0 | === RESULTS: 14 passed, 6 failed ===|FAIL|
+task_463_fireteam_auto_defend_guard_enemy_model_visibility | RUN_GODOT exit=1 dauer=12s | FAILzeilen=1 scriptfehler=0 | === RESULTS: 17 passed, 4 failed ===|FAIL|
+task_465_fireteam_engage_resume_contact_progress | RUN_GODOT exit=1 dauer=15s | FAILzeilen=1 scriptfehler=0 | === RESULTS: 28 passed, 5 failed ===|FAIL|
+task_466_fireteam_live_defend_contact_fire_damage | RUN_GODOT exit=1 dauer=25s | FAILzeilen=1 scriptfehler=0 | === RESULTS: 18 passed, 4 failed ===|FAIL|
+task_467_fireteam_engage_contact_halt_fire | RUN_GODOT exit=1 dauer=11s | FAILzeilen=1 scriptfehler=0 | === RESULTS: 12 passed, 2 failed ===|FAIL|
+task_468_fireteam_engage_live_command_conflict_audit | RUN_GODOT exit=0 dauer=13s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 23 passed, 0 failed ===|ALL TESTS PASSED|
+task_473_fireteam_combat_feedback_runtime_overhaul | RUN_GODOT exit=1 dauer=8s | FAILzeilen=1 scriptfehler=0 | === RESULTS: 23 passed, 1 failed ===|FAIL|
+suppression_combat_verifier | RUN_GODOT exit=0 dauer=34s | FAILzeilen=0 scriptfehler=0 | suppression_combat_verifier passed=203 failed=0|
+task_418_fireteam_mini_card_suppression_explainer | RUN_GODOT exit=1 dauer=10s | FAILzeilen=4 scriptfehler=0 | === RESULTS: 16 passed, 3 failed ===|FAIL|
+task_110_verifier | RUN_GODOT exit=1 dauer=71s | FAILzeilen=27 scriptfehler=0 | === RESULTS: 42 passed, 26 failed ===|FAIL|
+hud_architecture_20261106_active_order_readout_verifier | RUN_GODOT exit=0 dauer=14s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 46 passed, 0 failed ===|HUD_ACTIVE_ORDER_READOUT_VERIFY_PASS|
+task_432_fireteam_muzzle_flash_and_baseline_attack_movement | RUN_GODOT exit=0 dauer=12s | FAILzeilen=0 scriptfehler=0 | === RESULTS: 34 passed, 0 failed ===|ALL TESTS PASSED|
+playtest_20261105_move_after_autodefend_verifier | RUN_GODOT exit=2 dauer=1s | FAILzeilen=0 scriptfehler=0 |
+pilot_aboard_save_20261128_verifier | RUN_GODOT exit=0 dauer=136s | FAILzeilen=0 scriptfehler=0 | PILOT_ABOARD_SAVE passed=53 failed=0|SINGLEPLAYER_LOOP_RESULTS passed=55 failed=0|
+pilot_choice_continue_20261130_verifier | RUN_GODOT exit=0 dauer=184s | FAILzeilen=0 scriptfehler=0 | PILOT_CHOICE_CONTINUE passed=66 failed=0|SINGLEPLAYER_LOOP_RESULTS passed=68 failed=0|
+air_arrival_circle_verifier | RUN_GODOT exit=0 dauer=354s | FAILzeilen=0 scriptfehler=0 | AIR_ARRIVAL_CIRCLE passed=166 failed=0|
+mission_drop_refusal_message_verifier | RUN_GODOT exit=1 dauer=331s | FAILzeilen=2 scriptfehler=0 | FAIL: Der Ablauf kam bis zum Absetzen am Handelsaussenposten|mission_drop_refusal_message_verifier passed=66 failed=2|
+campaign_active_mission_continue_verifier | RUN_GODOT exit=1 dauer=444s | FAILzeilen=2 scriptfehler=0 | FAIL: normal continue chooses the newer home checkpoint over the stale active file|CAMPAIGN_ACTIVE_CONTINUE passed=87 failed=2|
+playtest_direct_unit_control_verifier | RUN_GODOT exit=0 dauer=122s | FAILzeilen=0 scriptfehler=0 | PLAYTEST_DIRECT_UNIT_CONTROL checks=101 failed=0|
+FERTIG Wed Dec  2 01:33:13     2026
