@@ -509,7 +509,12 @@ func prepare_systems_checkpoint_restore(state: Dictionary) -> Dictionary:
 	if data.size() != 2 or not data.has_all(["systems", "receipts"]) or not data.systems is Dictionary or not data.receipts is Dictionary or data.systems.size() != _ship_systems.size() or data.receipts.size() > 4096: return {"ok":false, "reason":"invalid_systems_checkpoint"}
 	var actors := {}
 	for id in data.systems:
-		if typeof(id) != TYPE_STRING or not _ship_systems.has(id) or _registry.get_actor(id) == null or not data.systems[id] is Dictionary: return {"ok":false, "reason":"invalid_systems_checkpoint"}
+		if typeof(id) != TYPE_STRING or not _ship_systems.has(id) or not data.systems[id] is Dictionary: return {"ok":false, "reason":"invalid_systems_checkpoint"}
+		var active: RefCounted = _registry.get_actor(id)
+		var inactive: RefCounted = _inactive_actors.get(id)
+		if (active == null) == (inactive == null): return {"ok":false, "reason":"invalid_systems_checkpoint"}
+		var actor: RefCounted = active if active != null else inactive
+		if String(actor.get_snapshot().get("craft_id", "")) != id: return {"ok":false, "reason":"invalid_systems_checkpoint"}
 		var entry: Dictionary = data.systems[id]
 		if entry.size() != 3 or not entry.has_all(["stats", "state", "cooldowns"]) or not entry.stats is Dictionary or not entry.state is Dictionary or not entry.cooldowns is Dictionary or JSON.stringify(entry.stats, "", true) != JSON.stringify(_ship_systems[id].stats, "", true): return {"ok":false, "reason":"invalid_systems_checkpoint"}
 		if not SHIP_SYSTEMS.advance(entry.stats, entry.state, 0.0).get("ok", false): return {"ok":false, "reason":"invalid_systems_checkpoint"}
@@ -520,7 +525,7 @@ func prepare_systems_checkpoint_restore(state: Dictionary) -> Dictionary:
 		for slot in entry.cooldowns:
 			var value: Variant = entry.cooldowns[slot]
 			if typeof(slot) != TYPE_STRING or not slots.has(slot) or typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) or float(value) < 0.0: return {"ok":false, "reason":"invalid_systems_checkpoint"}
-		actors[id] = _registry.get_actor(id).get_instance_id()
+		actors[id] = {"instance_id":actor.get_instance_id(), "inactive":inactive != null}
 	for id in data.receipts:
 		var receipt: Variant = data.receipts[id]
 		if typeof(id) != TYPE_STRING or id.is_empty() or not receipt is Dictionary or typeof(receipt.get("signature")) != TYPE_STRING or not receipt.get("result") is Dictionary: return {"ok":false, "reason":"invalid_systems_checkpoint"}
@@ -536,8 +541,11 @@ func validate_systems_checkpoint_restore(handle: RefCounted) -> Dictionary:
 	var prepared: Dictionary = _systems_checkpoint_preparations[handle.get_instance_id()]
 	if prepared.handle.get_ref() != handle or prepared.source != export_systems_checkpoint(): return {"ok":false, "reason":"systems_checkpoint_changed"}
 	for id in prepared.actors:
-		var actor: RefCounted = _registry.get_actor(id)
-		if actor == null or actor.get_instance_id() != prepared.actors[id]: return {"ok":false, "reason":"systems_checkpoint_changed"}
+		var active: RefCounted = _registry.get_actor(id)
+		var inactive: RefCounted = _inactive_actors.get(id)
+		if (active == null) == (inactive == null): return {"ok":false, "reason":"systems_checkpoint_changed"}
+		var actor: RefCounted = inactive if prepared.actors[id].inactive else active
+		if actor == null or actor.get_instance_id() != prepared.actors[id].instance_id or String(actor.get_snapshot().get("craft_id", "")) != id: return {"ok":false, "reason":"systems_checkpoint_changed"}
 	return {"ok":true}
 
 func commit_systems_checkpoint_restore(handle: RefCounted) -> Dictionary:
