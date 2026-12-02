@@ -1,0 +1,4 @@
+# Lichtreferenz
+`warp_ziel.png` ist ein am 02.12.2026 mit OpenAI-Bildgenerierung erzeugtes Konzept ohne Eingabebild, keine native Aufnahme und keine Modellvorlage. SHA-256: ed00dff1bbe24a162a4f0296ef8d500ccc2ccb29712005ea1d8de66028f2faf4.
+
+Prompt: Create one clean concept reference for a 2D top-down science-fiction strategy game starmap warp effect, NOT a spaceship design. Show a tiny clear warm-ivory and deep-petrol arrow-shaped dropship at center, traveling upward-right inside a streamlined elongated asymmetric cyan/teal energy wake, thin luminous curved layered streaks trailing backward, subtle warm amber highlights, little pinprick particles, elegant restrained energy lens not a circular bubble. Dark navy starmap background with faint hex grid. Painterly frontier science fiction art direction, clean legible silhouette at small size, nonphotorealistic polished game UI, no lettering, no logo. One image, landscape.
