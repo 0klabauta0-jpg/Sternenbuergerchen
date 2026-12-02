@@ -13,7 +13,7 @@ const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 static func save_pending_total_loss(record: Dictionary, path: String = PENDING_TOTAL_LOSS_PATH, checkpoint_path: String = DEFAULT_PATH, expected_checkpoint_sha: String = "") -> Dictionary:
 	if not _valid_path(path) or not _valid_path(checkpoint_path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
-	if typeof(record.get("loss_id")) != TYPE_STRING or String(record.loss_id).is_empty() or typeof(record.get("penalty")) != TYPE_DICTIONARY:
+	if not _valid_pending_schema(record) or typeof(record.get("loss_id")) != TYPE_STRING or String(record.loss_id).is_empty() or typeof(record.get("penalty")) != TYPE_DICTIONARY:
 		return {"ok":false,"reason":"invalid_pending_total_loss"}
 	var lease: Dictionary = LOCK.acquire([path, checkpoint_path])
 	if not lease.ok: return lease
@@ -23,6 +23,7 @@ static func save_pending_total_loss(record: Dictionary, path: String = PENDING_T
 	return result
 
 static func _save_pending_total_loss_locked(record: Dictionary, path: String, checkpoint_path: String, expected_checkpoint_sha: String) -> Dictionary:
+	if not _valid_pending_schema(record): return {"ok":false,"reason":"invalid_pending_total_loss"}
 	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(checkpoint_path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not FileAccess.file_exists(checkpoint_path):
 		return {"ok":false,"reason":"checkpoint_missing"}
@@ -53,12 +54,17 @@ static func load_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, chec
 	var parse_error := parser.parse(file.get_as_text())
 	file.close()
 	var parsed: Variant = parser.data
-	if parse_error != OK or typeof(parsed) != TYPE_DICTIONARY or typeof(parsed.get("loss_id")) != TYPE_STRING or String(parsed.loss_id).is_empty() or typeof(parsed.get("penalty")) != TYPE_DICTIONARY or typeof(parsed.get("checkpoint_sha256")) != TYPE_STRING:
+	if parse_error != OK or typeof(parsed) != TYPE_DICTIONARY or not _valid_pending_schema(parsed) or typeof(parsed.get("loss_id")) != TYPE_STRING or String(parsed.loss_id).is_empty() or typeof(parsed.get("penalty")) != TYPE_DICTIONARY or typeof(parsed.get("checkpoint_sha256")) != TYPE_STRING:
 		return {"ok":false,"reason":"pending_invalid"}
 	var matches := FileAccess.file_exists(checkpoint_path) and FileAccess.get_sha256(checkpoint_path) == String(parsed.checkpoint_sha256)
 	return {"ok":true,"record":parsed,"matches_checkpoint":matches}
 
 ## Loescht die Zusatzdatei (keine Datei ist auch in Ordnung).
+static func _valid_pending_schema(record: Dictionary) -> bool:
+	# Historical pending-loss records have no schema field. An explicit future
+	# schema must never be silently interpreted as the old penalty format.
+	return not record.has("schema") or (typeof(record.get("schema")) == TYPE_STRING and record.schema == "campaign_pending_loss.v1")
+
 static func clear_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, expected_sha: String = "", expected_version: String = "") -> Dictionary:
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
