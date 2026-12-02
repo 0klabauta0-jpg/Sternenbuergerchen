@@ -112,6 +112,10 @@ func _create_pair(second_case: bool) -> Dictionary:
 		set_multiplayer(client_api, client_root.get_path())
 		var host: Node = SESSION_SCRIPT.new()
 		var client: Node = SESSION_SCRIPT.new()
+		# Versus now requires two active sides; do not rely on both Sessions'
+		# default alpha selection when exercising the unrelated rejoin lifecycle.
+		host.call("set_lobby_player_setup", {"team_slot":"team_alpha"})
+		client.call("set_lobby_player_setup", {"team_slot":"team_bravo"})
 		host.name = "Session"
 		client.name = "Session"
 		host_root.add_child(host)
