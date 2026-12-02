@@ -19,3 +19,6 @@ Betroffen sind `scripts/meta/campaign_active_checkpoint_store.gd` und der unabha
 ## Risiken und offene Punkte
 
 Die V2-Erkennung prueft nur das feste aeussere Format, nicht die fachliche Gueltigkeit. Der verpflichtende Validator muss Inhalt und Besitzer pruefen. Fuer eine produktive Mehrschiffspeicherung fehlen insbesondere Team-/Sessionautoritaet, eine gemeinsame Sperre von finaler Heimatpruefung bis zum Commit und ein atomarer Welt-/Szenenrestore.
+
+## Unabhängiger Integrationsnachlauf
+Auf dem Freigabestand mit integriertem Store-Kandidaten in frischem Wegwerfprofil: `review_active_store_v2_depth_verifier` 7/0, `campaign_active_checkpoint_store_verifier` PASS; beide Prozesscode 0, keine ERROR-/WARNING-Zeilen. Die rein vorbereitende Formatgrenze schaltet keinen V2-Consumer oder Mehrschiff-Restore frei. Die echte V2-Artefaktprobe stammt weiterhin vom separaten Entwicklungszweig.
