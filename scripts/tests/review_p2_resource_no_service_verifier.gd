@@ -14,5 +14,17 @@ func run() -> void:
 	VIEW.drain_orphan_pool_tasks(true)
 	var passed: bool=not bool(K.call("has_preload_maintenance_owner")) and started>0 and int(K.call("get_pending_preload_count"))==0
 	K.call("release_preload_client",client,true)
+	K.call("acquire_preload_client",client)
+	K.call("release_preload_client",client,true)
+	VIEW.drain_orphan_pool_tasks(true)
+	var cancelled_clean: bool=int(K.call("get_pending_preload_count"))==0 and int(K.call("get_ready_preload_count"))==0
+	K.call("acquire_preload_client",client)
+	var deadline := Time.get_ticks_msec()+30000
+	while int(K.call("get_pending_preload_count"))>0 and Time.get_ticks_msec()<deadline:
+		for key: Variant in K.TYPES: K.call("scene_ready",String(key))
+		await process_frame
+	var view_drives_queue: bool=int(K.call("get_pending_preload_count"))==0 and int(K.call("get_ready_preload_count"))>0
+	K.call("release_preload_client",client,true)
 	client.queue_free(); await process_frame
-	print("REVIEW_P2_NO_SERVICE passed=%d failed=%d" % [1 if passed else 0,0 if passed else 1]); quit(0 if passed else 1)
+	var total: int=int(passed)+int(cancelled_clean)+int(view_drives_queue)
+	print("REVIEW_P2_NO_SERVICE passed=%d failed=%d" % [total,3-total]); quit(0 if total==3 else 1)

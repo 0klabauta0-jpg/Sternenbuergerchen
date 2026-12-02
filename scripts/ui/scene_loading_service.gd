@@ -140,7 +140,8 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_background_cleanup_elapsed += delta
-	if _background_cleanup_elapsed >= BACKGROUND_CLEANUP_INTERVAL:
+	var cleanup_interval := 0.02 if DisplayServer.get_name() == "headless" else BACKGROUND_CLEANUP_INTERVAL
+	if _background_cleanup_elapsed >= cleanup_interval:
 		_background_cleanup_elapsed = 0.0
 		for index in range(_background_cleanups.size() - 1, -1, -1):
 			var callback: Callable = _background_cleanups[index]

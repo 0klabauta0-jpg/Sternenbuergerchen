@@ -39,6 +39,7 @@ const RING_PICKS := ["tafelberg_01", "felsmassiv_01", "tafelberg_01", "felsturm_
 
 static var _scenes: Dictionary = {}
 static var _pending_scene_preloads: Dictionary = {}
+static var _active_scene_preload_key := ""
 static var _ready_scene_preloads: Dictionary = {}
 static var _preload_clients: Dictionary = {}
 static var _preload_handoff_until_msec := 0
@@ -260,6 +261,8 @@ static func plan_ring_rocks(rect: Rect2, seed_value: int) -> Array:
 # ---------------------------------------------------------------- Knoten
 
 static func _scene(key: String) -> PackedScene:
+	if DisplayServer.get_name() == "headless" and _pending_scene_preloads.has(key) and _active_scene_preload_key != key:
+		collect_preloaded_scenes(true)
 	if not _scenes.has(key) and _ready_scene_preloads.has(key):
 		_scenes[key] = _ready_scene_preloads[key]
 		_ready_scene_preloads.erase(key)
@@ -269,6 +272,9 @@ static func _scene(key: String) -> PackedScene:
 		if ResourceLoader.load_threaded_get_status(path) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]:
 			_scenes[key] = ResourceLoader.load_threaded_get(path) as PackedScene
 			_pending_scene_preloads.erase(key)
+			if _active_scene_preload_key == key:
+				_active_scene_preload_key = ""
+				_start_next_preload()
 		else:
 			_scenes[key] = load(path) as PackedScene
 	return _scenes[key]
@@ -336,26 +342,61 @@ static func preload_scenes() -> void:
 	for key in TYPES:
 		if _scenes.has(key) or _ready_scene_preloads.has(key) or _pending_scene_preloads.has(key): continue
 		var path := DIR + String(TYPES[key]["file"])
-		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE and ResourceLoader.exists(path):
-			if ResourceLoader.load_threaded_request(path) == OK:
-				_pending_scene_preloads[key] = path
+		if not ResourceLoader.exists(path): continue
+		if DisplayServer.get_name() == "headless":
+			_pending_scene_preloads[key] = path
+		elif ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE and ResourceLoader.load_threaded_request(path) == OK:
+			_pending_scene_preloads[key] = path
+	if DisplayServer.get_name() == "headless": _start_next_preload()
 	_register_preload_maintenance()
 
 
-## Normal ticks never wait. Only true service shutdown may await pending work.
+## Headless stress exposed intermittent dummy-renderer RID errors when our GLB
+## requests overlap. Limit this owner's requests; other loaders remain independent.
+static func _start_next_preload() -> void:
+	if not _active_scene_preload_key.is_empty(): return
+	for key: Variant in _pending_scene_preloads.keys():
+		var path := String(_pending_scene_preloads[key])
+		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			_pending_scene_preloads.erase(key)
+			continue
+		if ResourceLoader.load_threaded_request(path) == OK:
+			_active_scene_preload_key = String(key)
+			return
+		_pending_scene_preloads.erase(key)
+
+
 static func collect_preloaded_scenes(wait_all: bool = false) -> void:
 	_prune_preload_clients()
 	var retain := not _preload_clients.is_empty() or Time.get_ticks_msec() < _preload_handoff_until_msec
-	if not retain: _ready_scene_preloads.clear()
-	for key: Variant in _pending_scene_preloads.keys():
-		var path := String(_pending_scene_preloads[key])
+	if DisplayServer.get_name() != "headless":
+		if not retain: _ready_scene_preloads.clear()
+		for key: Variant in _pending_scene_preloads.keys():
+			var path := String(_pending_scene_preloads[key])
+			var status := ResourceLoader.load_threaded_get_status(path)
+			if status == ResourceLoader.THREAD_LOAD_LOADED or (wait_all and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS):
+				var scene := ResourceLoader.load_threaded_get(path) as PackedScene
+				_pending_scene_preloads.erase(key)
+				if scene != null and retain: _ready_scene_preloads[key] = scene
+			elif status in [ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE]:
+				_pending_scene_preloads.erase(key)
+		return
+	if not retain:
+		_ready_scene_preloads.clear()
+		for key: Variant in _pending_scene_preloads.keys():
+			if String(key) != _active_scene_preload_key: _pending_scene_preloads.erase(key)
+	while not _active_scene_preload_key.is_empty():
+		var key := _active_scene_preload_key
+		var path := String(_pending_scene_preloads.get(key, ""))
 		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS and not wait_all: break
 		if status == ResourceLoader.THREAD_LOAD_LOADED or (wait_all and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS):
 			var scene := ResourceLoader.load_threaded_get(path) as PackedScene
-			_pending_scene_preloads.erase(key)
 			if scene != null and retain: _ready_scene_preloads[key] = scene
-		elif status in [ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE]:
-			_pending_scene_preloads.erase(key)
+		_pending_scene_preloads.erase(key)
+		_active_scene_preload_key = ""
+		_start_next_preload()
+		if not wait_all: break
 
 
 static func service_preload_cleanup(final: bool) -> bool:
@@ -374,6 +415,11 @@ static func get_pending_preload_count() -> int:
 static func scene_ready(key: String) -> bool:
 	if _scenes.has(key) or _ready_scene_preloads.has(key) or not TYPES.has(key):
 		return true
+	if DisplayServer.get_name() == "headless" and _pending_scene_preloads.has(key):
+		# Without the long-lived service a live view drives the same nonblocking queue.
+		if not has_preload_maintenance_owner(): collect_preloaded_scenes(false)
+		if _pending_scene_preloads.has(key): return false
+		if _ready_scene_preloads.has(key): return true
 	return ResourceLoader.load_threaded_get_status(DIR + String(TYPES[key]["file"])) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
 
 
