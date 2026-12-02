@@ -1,0 +1,70 @@
+{
+  "status": "non_playable_design_only",
+  "note": "Vorschau verlegt Asterholm und Mare-Gruppe nur in geklonten Daten; keine Speicherung oder Migration. Keine produktiven Reiseziele oder Teamzuweisung.",
+  "parent": {
+    "id": "draft_home_planet",
+    "name": "Blankenstein",
+    "hex": [
+      140,
+      143
+    ]
+  },
+  "team_homes": [
+    {
+      "team": 1,
+      "name": "Asterholm",
+      "existing_body_id": "moon",
+      "existing_location_id": "homebase",
+      "hex": [
+        118,
+        192
+      ]
+    },
+    {
+      "team": 2,
+      "name": "Dyros",
+      "hex": [
+        192,
+        123
+      ]
+    },
+    {
+      "team": 3,
+      "name": "Vada",
+      "hex": [
+        89,
+        191
+      ]
+    },
+    {
+      "team": 4,
+      "name": "Tarin",
+      "hex": [
+        189,
+        86
+      ]
+    }
+  ],
+  "preview_only_relocations": {
+    "planet": [
+      95,
+      105
+    ],
+    "glut_1a": [
+      91,
+      75
+    ],
+    "glut_1b": [
+      59,
+      103
+    ],
+    "glut_2": [
+      61,
+      43
+    ],
+    "polisa": [
+      70,
+      48
+    ]
+  }
+}
