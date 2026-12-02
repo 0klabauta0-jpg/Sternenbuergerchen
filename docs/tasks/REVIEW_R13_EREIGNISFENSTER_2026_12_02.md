@@ -14,3 +14,8 @@ Burst und gleiche Zeitstempel; alte Treffer bei Teamwechsel; Kontakte, die ueber
 
 ## Status und Risiken
 Offen. Vor einer Umsetzung Referenzprojektion auf alle sichtbaren Gruppen und ihre zeitlichen/selektionsbezogenen Abhaengigkeiten zurueckfuehren. Ein `offset` auf Rohereignissen oder ein harter Eintrags-Cut vor der Gruppierung verliert passende alte Meldungen; eine abgeschaetzte feste Zeilenhoehe gefaehrdet Scrollposition und Lesbarkeit. Betroffene Dateien und Nachweise bei Implementierung nachtragen.
+
+## Erster Baustein: Ownerindex (Fensterung weiterhin offen)
+Der Eventlog-Besitzer stellt einen revisionsabhaengigen Index unveraenderlicher skalarer Gruppierungs-/Filterwerte und einen gezielten, kopierenden Abruf vollstaendiger Ereignisse nach IDs bereit. Gleichzeitige IDs behalten die bestehende Reihenfolge; Quellen bleiben gegen Mutation geschuetzt. Der Index invalidiert bei Hinzufuegen, Kuerzen und Reset. Dieser Baustein ersetzt den Panelpfad noch nicht: die Gruppierung, Kontaktfallbacks und die dynamische Geometrie muessen weiterhin verbunden werden, bevor nur sichtbare Ereignisse kopiert werden.
+
+Besitzerprobe Rot 0/1, Gruen 5/0 ohne Enginefehler. Bestehende Daten-/Panelpruefungen 24/0 und 19/0, jeweils ObjectDB- und eine Ressourcenwarnung beim Prozessende; `review_r13_event_log_verifier` 11/0 ohne Fehlerzeilen. Kein Leistungsnachweis fuer das Fenster und keine vollstaendige R13-Abnahme.

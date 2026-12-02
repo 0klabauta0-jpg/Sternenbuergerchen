@@ -10,6 +10,9 @@ var max_entries: int = DEFAULT_MAX_ENTRIES
 var _entries: Array = []
 var _dedupe_keys: Dictionary = {}
 var _revision: int = 0
+var _projection_index_revision: int = -1
+var _projection_index: Array = []
+var _projection_entries_by_id: Dictionary = {}
 
 
 func configure(options: Dictionary = {}) -> void:
@@ -72,6 +75,51 @@ func get_snapshot(options: Dictionary = {}) -> Array:
 		last = first - 1
 	return result
 
+
+## Leichter, ableitbarer Index fuer Filterung und Kontaktgruppen. Er enthaelt
+## ausschliesslich unveraenderliche skalare Darstellungsmerkmale; vollstaendige
+## Ereignisse werden erst ueber explizit angeforderte IDs kopiert.
+func get_projection_index() -> Array:
+	_ensure_projection_index()
+	return _projection_index.duplicate(true)
+
+
+func get_entries_by_ids(ids: Array) -> Array:
+	_ensure_projection_index()
+	var result: Array = []
+	for id in ids:
+		var entry: Variant = _projection_entries_by_id.get(String(id))
+		if entry is Dictionary:
+			result.append(entry.duplicate(true))
+	return result
+
+
+func _ensure_projection_index() -> void:
+	if _projection_index_revision == _revision: return
+	_projection_index.clear()
+	_projection_entries_by_id.clear()
+	# Gleiche Zeitstempel wie get_snapshot(newest_first=true): IDs aufsteigend.
+	var last := _entries.size() - 1
+	while last >= 0:
+		var first := last
+		var timestamp: int = int(_entries[last].get("created_msec", 0))
+		while first > 0 and int(_entries[first - 1].get("created_msec", 0)) == timestamp:
+			first -= 1
+		for index in range(first, last + 1):
+			var entry: Dictionary = _entries[index]
+			var id := String(entry.get("event_id", ""))
+			_projection_entries_by_id[id] = entry
+			_projection_index.append({
+				"event_id": id,
+				"event_type": String(entry.get("event_type", "")),
+				"created_msec": int(entry.get("created_msec", 0)),
+				"fireteam_id": String(entry.get("fireteam_id", "")),
+				"unit_id": String(entry.get("unit_id", "")),
+				"short_text": String(entry.get("short_text", "")),
+				"map_label": String(entry.get("map_label", "")),
+			})
+		last = first - 1
+	_projection_index_revision = _revision
 
 func get_revision() -> int:
 	return _revision
