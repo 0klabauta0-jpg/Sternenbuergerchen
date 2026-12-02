@@ -5661,7 +5661,8 @@ var _p2_landscape_jobs: Dictionary = {}
 var _p2_landscape_started := false
 var _p2_landscape_field_key := ""
 const P2_LANDSCAPE_MAX_JOBS := 8
-const P2_LANDSCAPE_JOB_UPPER_BYTES := 512 * 1024
+const P2_LANDSCAPE_MAX_SIDE := LANDSCAPE_MESH_SCRIPT.CHUNK * LANDSCAPE_MESH_SCRIPT.RES_NEAR + 1
+const P2_LANDSCAPE_JOB_UPPER_BYTES := P2_LANDSCAPE_MAX_SIDE * P2_LANDSCAPE_MAX_SIDE * 56 + (P2_LANDSCAPE_MAX_SIDE - 1) * (P2_LANDSCAPE_MAX_SIDE - 1) * 24 + (P2_LANDSCAPE_MAX_SIDE + 2) * (P2_LANDSCAPE_MAX_SIDE + 2) * 4 + 256
 
 func _p2_start_landscape_preparation() -> void:
 	if _p2_landscape_started: return

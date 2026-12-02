@@ -1,6 +1,7 @@
 extends RefCounted
 ## Immutable static visual resources for one explicit map lifetime.
 ## No Nodes, FoW, actors or gameplay state are retained. Restores stay hidden.
+const LANDSCAPE_MESH = preload("res://scripts/terrain/landscape_chunk_mesh.gd")
 const CONTEXT_FIELDS := ["map_id", "terrain_revision", "art_revision", "grid_revision"]
 const RENDER_METADATA := ["visual_family", "replaces_legacy_visual", "frontier_geology_kind", "erosion_channel_count", "relief_outer_local_y", "cliff_rubble_stones"]
 # Inspected build-only geology creates meshes and has no runtime callbacks.
@@ -97,8 +98,8 @@ func store_prepared_landscape(chunk_id: Vector2i, near: bool, field_key: String,
 	if not data.get("vertices") is PackedVector3Array or not data.get("normals") is PackedVector3Array or not data.get("colors") is PackedColorArray or not data.get("custom") is PackedFloat32Array or not data.get("indices") is PackedInt32Array or not data.get("heights") is PackedFloat32Array:
 		return _reject("invalid_landscape_arrays")
 	var res: int = int(data.get("res", 0))
-	if res not in [4, 8] or (not near and res != 4): return _reject("invalid_landscape_resolution")
-	var side: int = 8 * res + 1
+	if res not in [LANDSCAPE_MESH.RES_STANDARD, LANDSCAPE_MESH.RES_NEAR] or (not near and res != LANDSCAPE_MESH.RES_STANDARD): return _reject("invalid_landscape_resolution")
+	var side: int = LANDSCAPE_MESH.CHUNK * res + 1
 	var count: int = side * side
 	var stride: int = side + 2
 	if data.vertices.size() != count or data.normals.size() != count or data.colors.size() != count or data.custom.size() != count * 4 or data.heights.size() != stride * stride or int(data.get("stride", 0)) != stride or data.indices.size() % 3 != 0 or data.indices.size() > 6 * (side - 1) * (side - 1) or int(data.get("triangles", -1)) != data.indices.size() / 3:
