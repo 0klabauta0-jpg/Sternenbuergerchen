@@ -5058,9 +5058,28 @@ func _refresh_tactical_event_log_panel() -> Dictionary:
 		_panel_quiet_signature = signature
 	else:
 		_panel_quiet_signature = {}
+	# Die sichtbare Projektion verarbeitet skalare Owner-Metadaten einschliesslich
+	# der zeitabhaengigen Kontaktquelle; volle Ereignisse werden erst vom Panel
+	# fuer das sichtbare Fenster materialisiert. Explizite Diagnose-Snapshots
+	# behalten ihren bisherigen vollstaendigen Vertrag.
+	if panel.has_method("set_projection_source"):
+		_ensure_tactical_event_log()
+		if _tactical_event_log != null and _tactical_event_log.has_method("get_projection_index"):
+			_panel_feedback_build_count += 1
+			var indexed_feedback: Dictionary = _build_live_tactical_event_log_feedback_from_entries(_tactical_event_log.call("get_projection_index"))
+			if panel.has_method("set_fireteam_display_labels"):
+				panel.call("set_fireteam_display_labels", fireteam_labels)
+			var indexed_display: Dictionary = indexed_feedback.get("release_firefight_event_log_display", {})
+			panel.call("set_projection_source", _tactical_event_log, _selected_fireteam_ids, null, indexed_feedback.get("event_log_selected_only_default", false), indexed_feedback.get("tactical_event_log", []), indexed_display.get("fallback_entry", {}))
+			if indexed_feedback.has("release_first_exchange_hud_density_fire_visual_polish") and panel.has_method("apply_release_first_exchange_hud_density_fire_visual_polish"):
+				panel.call("apply_release_first_exchange_hud_density_fire_visual_polish", indexed_feedback.release_first_exchange_hud_density_fire_visual_polish)
+				panel.call("set_projection_source", _tactical_event_log, _selected_fireteam_ids, null, null, indexed_feedback.get("tactical_event_log", []), indexed_display.get("fallback_entry", {}))
+			if quiet:
+				_panel_quiet_signature["panel_revision"] = int(panel.call("get_presentation_revision"))
+				_panel_quiet_signature["fallback_created_msec"] = _release_firefight_event_log_fallback_created_msec
+			return {} # Explicit diagnostics request the complete debug snapshot.
 	_panel_feedback_build_count += 1
 	var feedback_snapshot: Dictionary = get_live_tactical_event_log_feedback_snapshot()
-	# Anzeigename des Trupps statt der rohen Kennung vor jeder Meldungszeile.
 	if panel.has_method("set_fireteam_display_labels"):
 		panel.call("set_fireteam_display_labels", fireteam_labels)
 	panel.call("set_feedback_snapshot", feedback_snapshot)
@@ -20716,8 +20735,11 @@ func _get_panel_event_log_source() -> Array:
 
 
 func get_live_tactical_event_log_feedback_snapshot() -> Dictionary:
+	return _build_live_tactical_event_log_feedback_from_entries(_get_panel_event_log_source())
+
+
+func _build_live_tactical_event_log_feedback_from_entries(raw_entries: Array) -> Dictionary:
 	var combat_hud_density: Dictionary = _build_mission_combat_hud_density_snapshot()
-	var raw_entries: Array = _get_panel_event_log_source()
 	var firefight_decision: Dictionary = _build_release_candidate_firefight_decision_line_snapshot()
 	var event_log_display: Dictionary = _build_release_firefight_event_log_display_snapshot(
 		raw_entries,

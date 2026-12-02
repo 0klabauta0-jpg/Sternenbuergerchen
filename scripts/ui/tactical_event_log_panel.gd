@@ -26,6 +26,22 @@ const TASK_1159_EVENT_LOG_BORDER_COLOR: Color = UI_THEME.COLOR_BORDER
 @export var selected_only: bool = false
 @export var collapse_when_empty: bool = true
 
+# Experimental owner-indexed path; normal feedback remains the compatibility path.
+var _window_owner: RefCounted = null
+var _window_revision := -1
+var _window_source_count := 0
+var _window_groups: Array = []
+var _window_heights: Array = []
+var _window_layout_key: Array = []
+var _window_pending := false
+var _window_rebuilding := false
+var _window_first := ""
+var _window_anchor: Dictionary = {}
+var _window_synthetic: Dictionary = {}
+var _window_projection_input: Variant = null
+var _window_signature: Dictionary = {}
+var _window_render_key: Array = []
+
 var _event_entries: Array = []
 ## Anzeigenamen der Trupps (Kennung -> Name); fehlt einer, steht wie bisher die Kennung in Grossbuchstaben.
 var _fireteam_display_labels: Dictionary = {}
@@ -90,7 +106,7 @@ func apply_release_first_exchange_hud_density_fire_visual_polish(snapshot: Dicti
 		custom_minimum_size.x < RELEASE_FIRST_EXCHANGE_EVENT_LOG_MIN_SIZE.x
 		or custom_minimum_size.y < RELEASE_FIRST_EXCHANGE_EVENT_LOG_MIN_SIZE.y
 	)
-	if _release_first_exchange_hud_density_fire_visual_polish_active == active and not size_needs_update and (not active or max_visible_events == RELEASE_FIRST_EXCHANGE_EVENT_LOG_MAX_VISIBLE_EVENTS):
+	if _release_first_exchange_hud_density_fire_visual_polish_active == active and not size_needs_update and (not active or max_visible_events == int(snapshot.get("event_log_max_visible_events", RELEASE_FIRST_EXCHANGE_EVENT_LOG_MAX_VISIBLE_EVENTS))):
 		return
 	_presentation_revision += 1
 	_release_first_exchange_hud_density_fire_visual_polish_active = active
@@ -106,10 +122,202 @@ func apply_release_first_exchange_hud_density_fire_visual_polish(snapshot: Dicti
 			)
 	else:
 		max_visible_events = DEFAULT_MAX_VISIBLE_EVENTS
-	_refresh_display(true)
+	if _window_owner != null:
+		_schedule_window_update()
+	else:
+		_refresh_display(true)
+
+
+## Indexed source for the native scroll window. The owner exposes only
+## immutable metadata until the visible range is known.
+func set_projection_source(owner: RefCounted, selected_ids: PackedStringArray, show_selected_only: Variant = null, default_selected_only: Variant = null, projected_entries: Variant = null, synthetic_entry: Dictionary = {}) -> void:
+	if owner == null or not owner.has_method("get_projection_index"): return
+	if default_selected_only != null and not _selected_only_default_initialized:
+		selected_only = bool(default_selected_only)
+		_selected_only_default_initialized = true
+	if show_selected_only != null: selected_only = bool(show_selected_only)
+	var signature := {
+		"owner": owner.get_instance_id(), "revision": int(owner.call("get_revision")),
+		"selection": Array(selected_ids), "selected_only": selected_only,
+		"projection": projected_entries.duplicate(true) if projected_entries is Array else null,
+		"synthetic": synthetic_entry.duplicate(true), "labels": _fireteam_display_labels.duplicate(),
+		"style": _release_first_exchange_hud_density_fire_visual_polish_active, "max_visible": max_visible_events,
+	}
+	if _window_owner == owner and signature == _window_signature:
+		_feedback_snapshot_skip_count += 1
+		return
+	_window_signature = signature
+	_feedback_snapshot_apply_count += 1
+	_presentation_revision += 1
+	_window_anchor.clear()
+	if _window_owner == owner and _scroll != null and _scroll.scroll_vertical > 0 and _window_heights.size() == _window_groups.size():
+		var cursor := 0.0
+		var separation := 4 if _release_first_exchange_hud_density_fire_visual_polish_active else 3
+		for index in _window_groups.size():
+			var span := float(_window_heights[index]) + separation
+			if cursor + span > _scroll.scroll_vertical:
+				_window_anchor = {"id": String(_window_groups[index].event_id), "offset": float(_scroll.scroll_vertical) - cursor}
+				break
+			cursor += span
+	_window_owner = owner
+	_window_revision = int(owner.call("get_revision"))
+	_selected_fireteam_ids = _normalize_fireteam_ids(selected_ids)
+	var grouped: Dictionary = owner.call("build_projection_groups", owner.call("get_projection_index"), 5000) if projected_entries == null else {"entries": projected_entries}
+	_window_projection_input = projected_entries.duplicate(true) if projected_entries is Array else null
+	_window_source_count = Array(grouped.entries).size()
+	_window_synthetic.clear()
+	if not synthetic_entry.is_empty(): _window_synthetic[String(synthetic_entry.get("event_id", ""))] = synthetic_entry.duplicate(true)
+	_window_groups.clear()
+	for entry: Dictionary in grouped.entries:
+		var team := String(entry.get("fireteam_id", "")).strip_edges().to_lower()
+		if selected_only and not _selected_fireteam_ids.is_empty() and not team.is_empty() and not _selected_fireteam_ids.has(team): continue
+		_window_groups.append(entry)
+	_window_groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var left := int(a.get("created_msec", 0))
+		var right := int(b.get("created_msec", 0))
+		return String(a.get("event_id", "")) < String(b.get("event_id", "")) if left == right else left > right
+	)
+	if _release_first_exchange_hud_density_fire_visual_polish_active and max_visible_events > 0 and _window_groups.size() > max_visible_events:
+		_window_groups = _window_groups.slice(0, max_visible_events)
+	_ensure_structure()
+	_last_feedback_snapshot_signature = ""
+	_apply_release_first_exchange_event_log_header_style()
+	if _selected_filter_button != null: _selected_filter_button.set_pressed_no_signal(selected_only)
+	if not _scroll.get_v_scroll_bar().value_changed.is_connected(_on_window_scroll):
+		_scroll.get_v_scroll_bar().value_changed.connect(_on_window_scroll)
+	if not _scroll.resized.is_connected(_on_window_resize):
+		_scroll.resized.connect(_on_window_resize)
+	_window_heights.clear()
+	_schedule_window_update()
+
+
+func _on_window_resize() -> void:
+	if _window_owner != null and _scroll.scroll_vertical > 0 and _window_heights.size() == _window_groups.size():
+		var cursor := 0.0
+		var separation := 4 if _release_first_exchange_hud_density_fire_visual_polish_active else 3
+		for index in _window_groups.size():
+			var span := float(_window_heights[index]) + separation
+			if cursor + span > _scroll.scroll_vertical:
+				_window_anchor = {"id": String(_window_groups[index].event_id), "offset": float(_scroll.scroll_vertical) - cursor}
+				break
+			cursor += span
+	_schedule_window_update()
+
+
+func _on_window_scroll(_value: float) -> void:
+	if not _window_rebuilding: _schedule_window_update()
+
+
+func _schedule_window_update() -> void:
+	if _window_owner == null or _window_pending: return
+	_window_pending = true
+	call_deferred("_update_projection_window")
+
+
+func _materialize_projection_window(offset: int, count: int) -> Array:
+	if _window_owner == null: return []
+	var entries: Array = _window_owner.call("get_projection_window", _window_groups, offset, count, _window_revision)
+	var by_id: Dictionary = {}
+	for entry: Dictionary in entries: by_id[String(entry.get("event_id", ""))] = entry
+	var result: Array = []
+	for index in range(offset, mini(_window_groups.size(), offset + count)):
+		var id := String(_window_groups[index].get("event_id", ""))
+		if _window_synthetic.has(id): result.append(Dictionary(_window_synthetic[id]).duplicate(true))
+		elif by_id.has(id): result.append(by_id[id])
+	return result
+
+
+func _measure_projection_rows(width: float, font: Font, font_size: int, line_height: float, line_spacing: int) -> Array:
+	var heights: Array = []
+	for group: Dictionary in _window_groups:
+		var text := _format_event_text(group)
+		var measured := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_GRAPHEME_BOUND)
+		var lines := clampi(ceili(measured.y / maxf(line_height, 1.0)), 1, 2)
+		heights.append(maxf(_get_row_min_height(), lines * line_height + (lines - 1) * line_spacing))
+	return heights
+
+
+func _update_projection_window() -> void:
+	_window_pending = false
+	if _window_owner == null or not is_instance_valid(_window_owner) or int(_window_owner.call("get_revision")) != _window_revision: return
+	_window_rebuilding = true
+	var bar := _scroll.get_v_scroll_bar()
+	var scroll_position := _scroll.scroll_vertical
+	var separation := 4 if _release_first_exchange_hud_density_fire_visual_polish_active else 3
+	var font := get_theme_font("font", "Label")
+	var font_size := _get_row_font_size()
+	var width := maxf(1.0, _scroll.size.x - bar.get_combined_minimum_size().x - _get_severity_strip_width() - (44.0 if _release_first_exchange_hud_density_fire_visual_polish_active else 38.0) - 2.0 * (6.0 if _release_first_exchange_hud_density_fire_visual_polish_active else 5.0))
+	var line_height := font.get_height(font_size)
+	var line_spacing := get_theme_constant("line_spacing", "Label")
+	var layout_key := [width, _scroll.size.y, font_size, line_height, line_spacing, _presentation_revision]
+	if _window_layout_key != layout_key or _window_heights.size() != _window_groups.size():
+		_window_heights = _measure_projection_rows(width, font, font_size, line_height, line_spacing)
+		var total := 0.0
+		for height: float in _window_heights: total += height + separation
+		if total - separation <= _scroll.size.y:
+			# Without overflow the native scroll bar consumes no horizontal space.
+			_window_heights = _measure_projection_rows(width + bar.get_combined_minimum_size().x, font, font_size, line_height, line_spacing)
+		_window_layout_key = layout_key
+	var position := 0.0
+	var first := 0
+	for index in _window_groups.size():
+		var height := float(_window_heights[index])
+		if position + height + separation < scroll_position: first = index + 1
+		position += height + separation
+	if not _window_anchor.is_empty():
+		var anchor_position := 0.0
+		for index in _window_groups.size():
+			if String(_window_groups[index].event_id) == String(_window_anchor.id):
+				scroll_position = roundi(anchor_position + float(_window_anchor.offset))
+				break
+			anchor_position += float(_window_heights[index]) + separation
+		_window_anchor.clear()
+		first = 0
+		var cursor := 0.0
+		for index in _window_groups.size():
+			if cursor + float(_window_heights[index]) + separation < scroll_position: first = index + 1
+			cursor += float(_window_heights[index]) + separation
+	first = maxi(first - 2, 0)
+	var top := 0.0
+	for index in first: top += float(_window_heights[index]) + separation
+	var end := first
+	var visible_end := float(scroll_position) + _scroll.size.y + 2.0 * (line_height * 2.0 + separation)
+	var bottom_position := top
+	while end < _window_groups.size() and bottom_position < visible_end:
+		bottom_position += float(_window_heights[end]) + separation
+		end += 1
+	var remaining := maxf(0.0, position - bottom_position - separation)
+	var render_key := [first, end, top, remaining, _window_signature]
+	if render_key == _window_render_key:
+		_scroll.scroll_vertical = scroll_position
+		_window_rebuilding = false
+		return
+	_window_render_key = render_key
+	var entries: Array = _materialize_projection_window(first, end - first)
+	for child: Node in _entry_list.get_children():
+		_entry_list.remove_child(child)
+		child.queue_free()
+	if top > 0.0:
+		var spacer := Control.new()
+		spacer.custom_minimum_size.y = maxf(0.0, top - separation)
+		_entry_list.add_child(spacer)
+	for entry: Dictionary in entries: _add_event_row(entry)
+	if remaining > 0.0:
+		var spacer := Control.new()
+		spacer.custom_minimum_size.y = remaining
+		_entry_list.add_child(spacer)
+	_window_first = String(entries[0].get("event_id", "")) if not entries.is_empty() else ""
+	_rendered_entries = entries
+	if _count_label != null: _count_label.text = "%d" % _window_groups.size()
+	_apply_empty_state_layout(_window_groups.is_empty())
+	_scroll.scroll_vertical = scroll_position
+	_window_rebuilding = false
 
 
 func set_event_entries(entries: Array, selected_fireteam_ids: PackedStringArray = PackedStringArray(), show_selected_only: Variant = null) -> void:
+	_window_owner = null
+	_window_signature.clear()
+	_window_render_key.clear()
 	_last_feedback_snapshot_signature = ""
 	_presentation_revision += 1
 	_event_entries.clear()
@@ -129,7 +337,10 @@ func set_selected_only(is_enabled: bool) -> void:
 		return
 	selected_only = is_enabled
 	_presentation_revision += 1
-	_refresh_display(true)
+	if _window_owner != null:
+		set_projection_source(_window_owner, _selected_fireteam_ids, selected_only, null, _window_projection_input, _window_synthetic.values()[0] if not _window_synthetic.is_empty() else {})
+	else:
+		_refresh_display(true)
 
 
 func get_presentation_revision() -> int:
@@ -137,26 +348,34 @@ func get_presentation_revision() -> int:
 
 
 func get_panel_snapshot() -> Dictionary:
+	# Explicit diagnostic snapshots retain the complete historical contract.
+	# The normal visible path materializes only its window.
+	var debug_entries := _rendered_entries
+	var source_count := _event_entries.size()
+	if _window_owner != null and int(_window_owner.call("get_revision")) == _window_revision:
+		debug_entries = _materialize_projection_window(0, _window_groups.size())
+		source_count = _window_source_count
 	var severity_counts: Dictionary = {}
-	for entry_variant in _rendered_entries:
+	for entry_variant in debug_entries:
 		if typeof(entry_variant) != TYPE_DICTIONARY:
 			continue
 		var severity: String = String(Dictionary(entry_variant).get("severity", "info")).strip_edges().to_lower()
 		severity_counts[severity] = int(severity_counts.get(severity, 0)) + 1
 	var first_event_id: String = ""
-	if not _rendered_entries.is_empty() and typeof(_rendered_entries[0]) == TYPE_DICTIONARY:
-		first_event_id = String(Dictionary(_rendered_entries[0]).get("event_id", ""))
+	if not debug_entries.is_empty() and typeof(debug_entries[0]) == TYPE_DICTIONARY:
+		first_event_id = String(Dictionary(debug_entries[0]).get("event_id", ""))
 	var panel_style := get_theme_stylebox("panel") as StyleBoxFlat
 	return {
-		"event_count": _event_entries.size(),
-		"rendered_entry_count": _rendered_entries.size(),
+		"event_count": source_count,
+		"rendered_entry_count": debug_entries.size(),
 		"max_visible_events": max_visible_events,
 		"selected_only": selected_only,
 		"selected_fireteam_ids": Array(_selected_fireteam_ids),
 		"first_event_id": first_event_id,
+		"window_first_event_id": _window_first,
 		"newest_first": true,
-		"scrollable_overflow": _rendered_entries.size() > max_visible_events,
-		"source_event_count": _event_entries.size(),
+		"scrollable_overflow": debug_entries.size() > max_visible_events,
+		"source_event_count": source_count,
 		"release_first_exchange_hud_density_fire_visual_polish_active": _release_first_exchange_hud_density_fire_visual_polish_active,
 		"release_first_exchange_hud_density_fire_visual_polish_style_id": RELEASE_FIRST_EXCHANGE_HUD_DENSITY_FIRE_VISUAL_POLISH_STYLE_ID if _release_first_exchange_hud_density_fire_visual_polish_active else "",
 		"task_1159_readability_style_id": TASK_1159_EVENT_LOG_1280_READABILITY_STYLE_ID,
@@ -194,6 +413,8 @@ func _apply_task_1159_background_style() -> void:
 
 
 func get_rendered_event_entries() -> Array:
+	if _window_owner != null and int(_window_owner.call("get_revision")) == _window_revision:
+		return _materialize_projection_window(0, _window_groups.size())
 	var result: Array = []
 	for entry_variant in _rendered_entries:
 		if typeof(entry_variant) == TYPE_DICTIONARY:
@@ -481,8 +702,8 @@ func _format_time(created_msec: int) -> String:
 	return "%02d:%02d" % [floori(float(total_seconds) / 60.0), total_seconds % 60]
 
 
-## O10 Runde 3 (30.11.2026): Farben aus UiTokens. Amber nur fürs Handeln – Warnung und Gefahr zeigen den roten Streifen,
-## der Text bleibt TEXT; Auskunft TEAL-Streifen, übrige Zeilen gedämpft.
+## O10 Runde 3 (30.11.2026): Farben aus UiTokens. Amber nur fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼rs Handeln ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ Warnung und Gefahr zeigen den roten Streifen,
+## der Text bleibt TEXT; Auskunft TEAL-Streifen, ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼brige Zeilen gedÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¤mpft.
 func _color_for_severity(severity: String) -> Color:
 	match severity.strip_edges().to_lower():
 		"critical", "warning":

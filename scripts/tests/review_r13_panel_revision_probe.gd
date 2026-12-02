@@ -2,10 +2,15 @@ extends SceneTree
 
 const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const SCENE = preload("res://scenes/tests/mission_reactivity_test.tscn")
+const PANEL = preload("res://scripts/ui/tactical_event_log_panel.gd")
 
 class CountingLog:
 	extends "res://scripts/tactical/tactical_event_log.gd"
 	var snapshot_reads := 0
+	var max_window_request := 0
+	func get_projection_window(groups: Array, offset: int, limit: int, expected_revision: int) -> Array:
+		max_window_request = maxi(max_window_request, limit)
+		return super.get_projection_window(groups, offset, limit, expected_revision)
 	func get_snapshot(options: Dictionary = {}) -> Array:
 		snapshot_reads += 1
 		return super.get_snapshot(options)
@@ -37,7 +42,7 @@ func run() -> void:
 	var first_reads: int = log.snapshot_reads
 	var first_builds: int = int(controller.get("_panel_feedback_build_count"))
 	controller.call("_refresh_tactical_event_log_panel")
-	check(first_reads > 0 and log.snapshot_reads == first_reads, "stilles Panel liest keine weitere vollstaendige Besitzerkopie")
+	check(first_reads == 0 and log.snapshot_reads == 0 and panel.get("_window_owner") == log, "stilles Panel verwendet Index ohne vollstaendige Besitzerkopie")
 	check(first_builds > 0 and int(controller.get("_panel_feedback_build_count")) == first_builds, "stilles Panel baut keine komplette Kontaktprojektion erneut")
 	panel.call("set_event_entries", [], PackedStringArray(), false)
 	controller.call("_refresh_tactical_event_log_panel")
@@ -66,7 +71,7 @@ func run() -> void:
 	var replacement_found := false
 	for entry: Dictionary in panel.call("get_rendered_event_entries"):
 		if String(entry.get("event_id", "")) == "r13_replacement": replacement_found = true
-	check(replacement_found and replacement_log.snapshot_reads > 0, "ausgetauschter Besitzer invalidiert den Cache")
+	check(replacement_found and replacement_log.snapshot_reads == 0 and panel.get("_window_owner") == replacement_log, "ausgetauschter Besitzer invalidiert den Cache")
 	var history: Array = []
 	for index in 24:
 		history.append({"event_id":"history_%02d" % index, "event_type":"objective_complete", "fireteam_id":"blue" if index % 2 == 0 else "red", "created_msec":100000 + index * 1000, "short_text":"History %02d" % index})
@@ -105,12 +110,39 @@ func run() -> void:
 	check(scroll != null and scroll.get_v_scroll_bar().max_value > scroll.size.y and scroll.scroll_vertical > 0, "vollstaendige Historie bleibt scrollbar")
 	controller.set("_release_first_exchange_visible_status_source_evidence", {"task_id":"TASK_876", "expires_msec":Time.get_ticks_msec() + 10000, "created_msec":Time.get_ticks_msec(), "compact_line":"FIRE LOS RANGE", "event_log_short_text":"CONTACT FIRE: Test", "event_log_map_label":"CONTACT FIRE"})
 	var builds_before_active: int = int(controller.get("_panel_feedback_build_count"))
+	var reads_before_active := replacement_log.snapshot_reads
+	replacement_log.max_window_request = 0
 	controller.call("_refresh_tactical_event_log_panel")
+	var active_applies: int = int(panel.get("_feedback_snapshot_apply_count"))
 	controller.call("_refresh_tactical_event_log_panel")
 	check(int(controller.get("_panel_feedback_build_count")) >= builds_before_active + 2, "aktiver zeitabhaengiger Kontakt wird weiter bewertet")
+	check(int(panel.get("_feedback_snapshot_apply_count")) == active_applies, "unveraenderter Kontakt baut das sichtbare Fenster nicht erneut")
+	check(replacement_log.snapshot_reads == reads_before_active and panel.get("_window_owner") == replacement_log, "aktiver Kontaktpfad kopiert keine vollstaendige Besitzerhistorie")
+	for index in 5: await process_frame
+	check(replacement_log.max_window_request <= 5, "aktiver Kontakt materialisiert nur die sichtbaren Kontaktzeilen")
+	var actual: Array = panel.call("get_rendered_event_entries")
+	var full: Dictionary = controller.call("get_live_tactical_event_log_feedback_snapshot")
+	var active_full: Dictionary = full.duplicate(true)
+	var reference = PANEL.new()
+	root.add_child(reference)
+	reference.set_fireteam_display_labels(panel.get("_fireteam_display_labels"))
+	reference.set_selected_only(panel.selected_only)
+	reference.set_feedback_snapshot(full)
+	check(actual == reference.get_rendered_event_entries(), "aktiver Kontakt und Fallback entsprechen vollstaendiger Referenzprojektion")
+	reference.queue_free()
 	controller.set("_release_first_exchange_visible_status_source_evidence", {"task_id":"TASK_876", "expires_msec":1, "compact_line":"FIRE LOS RANGE"})
 	controller.call("_refresh_tactical_event_log_panel")
 	check(Dictionary(controller.get("_release_first_exchange_visible_status_source_evidence")).is_empty(), "abgelaufene Statusquelle wird ohne neue Ereignisrevision entfernt")
+	actual = panel.call("get_rendered_event_entries")
+	full = controller.call("get_live_tactical_event_log_feedback_snapshot")
+	var expired_reference = PANEL.new()
+	root.add_child(expired_reference)
+	expired_reference.set_fireteam_display_labels(panel.get("_fireteam_display_labels"))
+	expired_reference.set_selected_only(panel.selected_only)
+	expired_reference.set_feedback_snapshot(active_full)
+	expired_reference.set_feedback_snapshot(full)
+	check(actual == expired_reference.get_rendered_event_entries(), "abgelaufener Kontakt entspricht ebenfalls der vollstaendigen Referenz")
+	expired_reference.queue_free()
 	scene.queue_free()
 	for index in 3: await process_frame
 	print("REVIEW_R13_PANEL passed=%d failed=%d" % [passed, failed])
