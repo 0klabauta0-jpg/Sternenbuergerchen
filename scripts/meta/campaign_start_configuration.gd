@@ -126,7 +126,10 @@ static func _migrate_known_main_starter(payload: Dictionary) -> bool:
 	var fleet: Variant = payload.get("fleet")
 	if not craft is Dictionary or not fleet is Array or fleet.is_empty() or not fleet[0] is Dictionary: return false
 	if not craft.get("definition") is Dictionary or not fleet[0].get("definition") is Dictionary: return false
-	if craft.definition != known or fleet[0].definition != known: return false
+	if craft.definition != fleet[0].definition: return false
+	var historic: Dictionary = known.duplicate(true)
+	historic["display_name"] = "Dropship 1"
+	if craft.definition != known and craft.definition != historic: return false
 	craft.definition["model_id"] = "cutlass"
 	fleet[0].definition["model_id"] = "cutlass"
 	return true
