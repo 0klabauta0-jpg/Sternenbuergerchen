@@ -31,6 +31,15 @@ func run()->void:
  if is_instance_valid(runtime):
   var fleet:Variant=runtime.get("_travel")
   check(fleet!=null and fleet.get_system_version()==4,"real runtime owns V4 fleet")
+  var active_scope:Variant=load("res://scripts/meta/campaign_active_home_scope.gd")
+  check(active_scope!=null,"active home scope exists")
+  if active_scope!=null:
+   var bound:Dictionary=active_scope.for_runtime(flow,runtime)
+   check(bound.get("ok",false) and bound.get("version")==4 and bound.get("home_path")==SLOT.HOME_PATH,"real V4 owner selects only V4 home")
+   var sim:Node=runtime.get("_simulation");var previous:Variant=sim.get("_singleplayer_space_travel_owner")
+   sim.set("_singleplayer_space_travel_owner",null)
+   check(not active_scope.for_runtime(flow,runtime).get("ok",false),"mismatched runtime cannot select V4 home")
+   sim.set("_singleplayer_space_travel_owner",previous)
   var state:Dictionary=runtime.call("get_space_travel_snapshot")
   check(state.get("bodies",{}).has_all(["blankenstein","dyros","vada","tarin"]),"actual travel snapshot contains Blankenstein and moons")
   var saved:Dictionary=SLOT.load_candidate()
