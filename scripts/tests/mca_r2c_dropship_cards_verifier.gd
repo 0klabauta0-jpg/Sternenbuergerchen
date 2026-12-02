@@ -179,6 +179,9 @@ func _fixture() -> Dictionary:
 	sequence["progress"] = 100.0
 	sequence["service_reentry"] = true
 	_seed_cards(controller, cards, {"park_0": sequence}, crew)
+	controller.call("_load_approach_choice_from_selected_card")
+	# Die Folgeflugwahl SE unterscheidet sich absichtlich vom laufenden Flug NW.
+	controller.set("_current_approach_index", 3)
 	var bindings := {"actors": actors, "simulation_root": simulation, "visits": visits, "craft_identities": identities}
 	return {"host": host, "controller": controller, "bindings": bindings}
 
@@ -208,7 +211,10 @@ func _wire(state: Dictionary) -> Dictionary:
 func _checkpoint_section() -> void:
 	var src: Dictionary = _fixture()
 	var a: Node = src.controller
+	var cards_before: Array = Array(a.get("_mission_drop_cards")).duplicate(true)
+	var progress_before: float = float(a.get("_mission_drop_progress"))
 	var exported: Dictionary = a.call("export_transport_checkpoint")
+	_assert(Array(a.get("_mission_drop_cards")) == cards_before and float(a.get("_mission_drop_progress")) == progress_before, "Export veraendert weder Karten noch Fortschritt")
 	_assert(exported.has("value"), "Export mit zwei Schiffskarten (%s)" % str(exported.get("reason", "")))
 	if not exported.has("value"):
 		src.host.free()
@@ -220,8 +226,33 @@ func _checkpoint_section() -> void:
 	_assert(a.call("export_transport_checkpoint") == exported, "zweiter Export ist identisch")
 	var live_cards: Array = _planning_cards(a)
 	var after_read: Dictionary = a.call("export_transport_checkpoint")
-	print("MCA_INFO export_changes_after_get_planning_state=%s" % str(after_read != exported))
-	for kind in ["dup_card", "no_craft", "pending_state", "type"]:
+	_planning_cards(a)
+	_assert(after_read == exported and a.call("export_transport_checkpoint") == exported, "Transportexport bleibt nach einer und zwei Planungsabfragen gleich")
+	_assert(Array(a.get("_mission_drop_cards")) == cards_before and float(a.get("_mission_drop_progress")) == progress_before, "Planungsabfrage veraendert weder Karten noch Fortschritt")
+	_assert(String(_card(live_cards, "craft").get("approach_angle", "")) == "NW" and String(Dictionary(a.call("get_planning_state")).get("approach_angle", "")) == "SE", "Karte zeigt laufenden Flug NW und Folgeflugwahl bleibt SE")
+	var switching: Dictionary = _fixture()
+	var sc: Node = switching.controller
+	_assert(bool(sc.call("_select_mission_dropship_craft", "park_0", false, false)) and bool(sc.call("_select_mission_dropship_craft", "craft", false, false)) and String(Dictionary(sc.call("get_planning_state")).get("approach_angle", "")) == "SE", "Schiff wechseln und zurueck behaelt die Folgeflugwahl")
+	switching.host.free()
+	var flying: Dictionary = _fixture()
+	var fc: Node = flying.controller
+	fc.set("_drop_sequence_phase", "inbound")
+	fc.set("_drop_sequence_position", Vector2(-100.0, -50.0))
+	fc.set("_drop_sequence_lz_position", Vector2(10.0, 20.0))
+	var flying_cards: Array = Array(fc.get("_mission_drop_cards")).duplicate(true)
+	var flying_progress: float = float(fc.get("_mission_drop_progress"))
+	var flight_planning: Dictionary = fc.call("get_planning_state")
+	fc.call("get_planning_state")
+	_assert(Array(fc.get("_mission_drop_cards")) == flying_cards and float(fc.get("_mission_drop_progress")) == flying_progress, "Zwei HUD-Abfragen waehrend des Anflugs veraendern keinen Transportzustand")
+	_assert(String(_card(flight_planning.mission_drop_cards, "craft").get("approach_angle", "")) == "NW" and String(flight_planning.approach_angle) == "SE", "Aktiver Anflug zeigt Flugwinkel NW und Folgeflugwinkel SE")
+	_assert(not Dictionary(fc.call("export_transport_checkpoint")).has("value"), "Checkpoint bleibt waehrend Anflug gesperrt")
+	flying.host.free()
+	a.set("_mission_drop_pilot_unit_id", "unbekannter_pilot")
+	var invalid_cards: Array = Array(a.get("_mission_drop_cards")).duplicate(true)
+	var invalid_export: Dictionary = a.call("export_transport_checkpoint")
+	_assert(not invalid_export.has("value") and Array(a.get("_mission_drop_cards")) == invalid_cards and a.get("_mission_drop_pilot_unit_id") == "unbekannter_pilot", "Ungueltiger Pilot wird beim Export ohne Liveaenderung abgelehnt")
+	a.set("_mission_drop_pilot_unit_id", "crew")
+	for kind in ["dup_card", "no_craft", "pending_state", "type", "next_angle"]:
 		var bad: Dictionary = Dictionary(CODEC.decode_value(exported.value).value)
 		match kind:
 			"dup_card":
@@ -232,6 +263,8 @@ func _checkpoint_section() -> void:
 				bad.fields["_mission_drop_cards"][1]["state"] = "inbound"
 			"type":
 				bad.fields["_mission_drop_craft_id"] = 5
+			"next_angle":
+				bad.fields["_mission_drop_cards"][0]["next_approach_angle"] = "nicht_gueltig"
 		var bad_state := {"schema": exported.schema, "value": CODEC.encode_value(bad).value}
 		var rejected: Dictionary = a.call("prepare_transport_checkpoint_candidate", _wire(bad_state), src.bindings)
 		_assert(not bool(rejected.get("ok", true)), "kaputte Karte wird abgelehnt: %s (%s)" % [kind, str(rejected.get("reason", ""))])
@@ -246,6 +279,10 @@ func _checkpoint_section() -> void:
 	var prepared: Dictionary = b.call("prepare_transport_checkpoint_candidate", _wire(exported), dst.bindings)
 	_assert(bool(prepared.get("ok", false)), "Laden: Vorbereiten (%s)" % str(prepared.get("reason", "")))
 	if bool(prepared.get("ok", false)):
+		var prior_angle: int = int(b.get("_current_approach_index"))
+		b.set("_current_approach_index", (prior_angle + 1) % 4)
+		_assert(not bool(Dictionary(b.call("validate_transport_checkpoint_candidate", prepared.candidate, dst.bindings)).get("ok", true)), "Vorbereiteter Checkpoint erkennt zwischenzeitlich geaenderte Folgeflugwahl")
+		b.set("_current_approach_index", prior_angle)
 		var validated: Dictionary = b.call("validate_transport_checkpoint_candidate", prepared.candidate, dst.bindings)
 		_assert(bool(validated.get("ok", false)), "Laden: Validieren (%s)" % str(validated.get("reason", "")))
 		b.call("_publish_transport_checkpoint", prepared.candidate)
@@ -265,14 +302,18 @@ func _checkpoint_section() -> void:
 		_assert(_card_key(_planning_cards(b)) == _card_key(expected_cards), "Laden: get_planning_state liefert dieselben Karten, Anflugwahl aus der gespeicherten Karte")
 		_assert(String(_card(_planning_cards(b), "craft").get("arrival_mode", "")) == "circle" and String(_card(_planning_cards(b), "craft").get("approach_style", "")) == "aggressiv", "Laden: Anflugwahl der ausgewaehlten Karte bleibt erhalten")
 		_assert(_selected(b) == "craft", "Laden: Auswahl wie gespeichert (%s)" % _selected(b))
+		_assert(String(Dictionary(b.call("get_planning_state")).get("approach_angle", "")) == "SE", "Laden: Folgeflugwahl SE bleibt unabhaengig vom laufenden Winkel NW erhalten")
 	# Altstand ohne Kartenzusatzfelder (approach_style/path/arrival_mode) laedt.
 	var old_data: Dictionary = Dictionary(CODEC.decode_value(exported.value).value)
-	for k in ["approach_style", "approach_path", "arrival_mode"]:
+	for k in ["approach_style", "approach_path", "arrival_mode", "next_approach_angle"]:
 		old_data.fields["_mission_drop_cards"][0].erase(k)
 	var old_state := {"schema": exported.schema, "value": CODEC.encode_value(old_data).value}
 	var dst_old: Dictionary = _fixture()
 	var old_prepared: Dictionary = dst_old.controller.call("prepare_transport_checkpoint_candidate", _wire(old_state), dst_old.bindings)
 	_assert(bool(old_prepared.get("ok", false)), "Altstand ohne optionale Kartenfelder wird angenommen (%s)" % str(old_prepared.get("reason", "")))
+	if old_prepared.get("ok", false):
+		dst_old.controller.call("_publish_transport_checkpoint", old_prepared.candidate)
+		_assert(String(Dictionary(dst_old.controller.call("get_planning_state")).get("approach_angle", "")) == String(old_data.fields._mission_drop_cards[0].approach_angle), "Altstand ohne Folgeflugwinkel nutzt den gespeicherten Kartenwinkel")
 	src.host.free()
 	dst.host.free()
 	dst_old.host.free()

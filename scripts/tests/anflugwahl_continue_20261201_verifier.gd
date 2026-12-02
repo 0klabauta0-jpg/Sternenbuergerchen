@@ -1,8 +1,7 @@
 extends "res://scripts/tests/mca_r2c_approach_continue_probe.gd"
 ## Regression (docs/tasks/MISSIONSSCHIFF_KARTEN_ARBEITSKOPIE_2026_12_01.md, Schritt A): Die im Einsatz gewaehlte Anflugwahl
 ## (Stil, Anflugart, Ankunft) uebersteht Menue-Speichern und Datei-Continue, in der Karte, in der Arbeitskopie und im Flow-Planungsstand,
-## und der naechste Absetzstart uebernimmt sie. Der Winkel wird bei gelandetem Schiff von der Oberflaeche nicht in die Karte uebernommen
-## (Schritt B); hier gilt nur: Winkel nach Continue = Winkel der Karte vor dem Speichern.
+## und der naechste Absetzstart uebernimmt sie. Die Karte zeigt waehrenddessen den Winkel des laufenden Flugs.
 ## Dazu: Ein Stand ohne die Werte (aelterer Spielstand) laedt mit dem Standard.
 ## Echter Speicherpfad wie pilot_choice_continue_20261130_verifier / mca_r2c_approach_continue_probe.
 ## Schlusszeile: ANFLUGWAHL_CONTINUE passed=N failed=M
@@ -52,6 +51,7 @@ func _run() -> void:
 	_check(after.card_arrival == WANT.arrival_mode, "Karte: Ankunft nach Continue (%s)" % str(after.card_arrival))
 	_check(after.field_style == WANT.approach_style and after.field_path == WANT.approach_path and after.field_arrival == WANT.arrival_mode, "Arbeitskopie nach Continue = Karte")
 	_check(after.card_angle == chosen.card_angle, "Winkel der Karte unveraendert (%s -> %s)" % [str(chosen.card_angle), str(after.card_angle)])
+	_check(String(Dictionary(rc.call("get_planning_state")).get("approach_angle", "")) == WANT.approach_angle, "Folgeflugwinkel bleibt nach Continue erhalten")
 	var ps: Dictionary = Dictionary(_flow.get("_mission_planning_state"))
 	_check(String(ps.get("approach_style", "")) == WANT.approach_style and String(ps.get("approach_path", "")) == WANT.approach_path and String(ps.get("arrival_mode", "")) == WANT.arrival_mode, "Flow-Planungsstand nach Continue traegt die Wahl")
 	# Zurueckschreiben darf die Wahl nicht mehr ueberschreiben.
@@ -64,14 +64,14 @@ func _run() -> void:
 	rc.call("_prepare_drop_sequence_context")
 	var dseq: RefCounted = rc.get("_drop_seq")
 	_check(String(dseq.get("arrival_mode")) == chosen_effective, "Absetzstart uebernimmt die Ankunft (%s)" % str(dseq.get("arrival_mode")))
-	_check(String(dseq.get("approach_angle")) == String(chosen.card_angle), "Absetzstart uebernimmt den Winkel der Karte (%s)" % str(dseq.get("approach_angle")))
+	_check(String(dseq.get("approach_angle")) == WANT.approach_angle, "Absetzstart uebernimmt den gewaehlten Folgeflugwinkel (%s)" % str(dseq.get("approach_angle")))
 	print("ANFLUGWAHL_CONTINUE Kreisen_angeboten=%s effektiv=%s" % [str(rc.call("_can_arrive_circling")), chosen_effective])
 	rc.call("_clear_drop_sequence_context", true)
 	# Aelterer Stand: Karte ohne Anflugwerte -> Standard.
 	# Gespeicherte Karte (nicht der Lesepfad, der die Arbeitskopie darueberlegt).
 	for stored in Array(rc.get("_mission_drop_cards")):
 		if stored is Dictionary and String(stored.get("craft_id", "")) == _craft_id:
-			for key in ["approach_angle", "approach_style", "approach_path", "arrival_mode"]:
+			for key in ["approach_angle", "approach_style", "approach_path", "arrival_mode", "next_approach_angle"]:
 				stored.erase(key)
 	rc.call("_load_approach_choice_from_selected_card")
 	var legacy: Dictionary = _snapshot(rc, "Altstand_ohne_Werte")

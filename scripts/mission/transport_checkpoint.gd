@@ -23,6 +23,21 @@ static func capture(owner: Node) -> Dictionary:
 	if not stable(owner, root): return bad("transport_transition_pending")
 	var data := {"fields":{}, "primary":{}, "parallel":{}, "visits":owner.get_parent().get_meta("singleplayer_visit_identities", {}), "craft_identities":{}}
 	for field in FIELDS: data.fields[field] = owner.get(field)
+	# Die Projektion darf ungueltige Identitaeten nicht durch Normalisierung verbergen.
+	var selected: String = data.fields._mission_drop_craft_id
+	var found_selected := selected.is_empty()
+	var seen := {}
+	for card in data.fields._mission_drop_cards:
+		if not card is Dictionary or not card.get("craft_id") is String: return bad("transport_card_invalid")
+		var craft: String = card.craft_id
+		if craft.is_empty() or seen.has(craft): return bad("transport_craft_duplicate")
+		seen[craft] = true
+		if craft == selected:
+			found_selected = true
+			if card.get("pilot_unit_id", "") != data.fields._mission_drop_pilot_unit_id: return bad("transport_selected_identity_invalid")
+	if not found_selected: return bad("transport_selected_identity_invalid")
+	data.fields._mission_drop_cards = owner.call("_build_mission_drop_cards_snapshot")
+	data.fields._mission_drop_progress = owner.call("_build_mission_dropship_progress_value")
 	var primary: Dictionary = owner.call("_capture_active_drop_sequence")
 	var packed := pack_sequence(primary)
 	if not packed.ok: return packed
@@ -121,6 +136,7 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -
 	for card in data.fields._mission_drop_cards:
 		if not card is Dictionary or not card.get("craft_id") is String: return bad("transport_card_invalid")
 		var craft: String = card.craft_id
+		if card.has("next_approach_angle") and (not card.next_approach_angle is String or card.next_approach_angle not in ["NW", "NE", "SW", "SE"]): return bad("transport_card_invalid")
 		if cards.has(craft) or not data.craft_identities.has(craft) or data.craft_identities[craft] != {"model_id":card.get("model_id", "")}: return bad("transport_craft_duplicate")
 		if card.get("state", "") in ["inbound", "landed", "unloading", "outbound", "to_mission", "to_homebase", "to_fob"]: return bad("transport_transition_pending")
 		cards[craft] = card
@@ -238,7 +254,9 @@ static func owner_stamp(owner: Node) -> Dictionary:
 	var fields := {}
 	for field in FIELDS: fields[field] = owner.get(field)
 	for field in OPTIONAL_FIELDS: fields[field] = owner.get(field)
-	return {"fields":fields.duplicate(true), "primary":owner.call("_capture_active_drop_sequence"), "parallel":Dictionary(owner.get("_parallel_drop_sequences_by_craft")).duplicate(true), "visits":Dictionary(owner.get_parent().get_meta("singleplayer_visit_identities", {})).duplicate(true)}
+	var next_flight := {}
+	for field in ["_current_approach_index", "_current_approach_style", "_current_approach_path", "_current_arrival_mode"]: next_flight[field] = owner.get(field)
+	return {"fields":fields.duplicate(true), "next_flight":next_flight, "primary":owner.call("_capture_active_drop_sequence"), "parallel":Dictionary(owner.get("_parallel_drop_sequences_by_craft")).duplicate(true), "visits":Dictionary(owner.get_parent().get_meta("singleplayer_visit_identities", {})).duplicate(true)}
 
 ## Only this existing profile slot contains 3D values; never deserialize objects.
 static func encode_data(data: Dictionary) -> Dictionary:
