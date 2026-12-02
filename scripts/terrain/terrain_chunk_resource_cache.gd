@@ -15,6 +15,8 @@ var _resources: Dictionary = {}
 var _budget_bytes := 0
 var _geometry_bytes := 0
 var _descriptor_bytes := 0
+var _landscape_arrays: Dictionary = {}
+var _landscape_array_bytes := 0
 var _last_rejection := ""
 ## Paket L1 (Gelaende Stufe 4): mit Landschaft gehoert der Boden der Ansicht; ein Stueck ohne Requisiten ist dann leer und gueltig.
 var allow_empty_chunks := false
@@ -52,6 +54,8 @@ func clear() -> void:
 	_budget_bytes = 0
 	_geometry_bytes = 0
 	_descriptor_bytes = 0
+	_landscape_arrays.clear()
+	_landscape_array_bytes = 0
 	_last_rejection = ""
 
 func is_ready() -> bool:
@@ -72,6 +76,10 @@ func capture_chunk(chunk_id: Vector2i, source: Node3D, render_counts: Vector3i =
 		if not _resources.has(id): new_geometry += _resource_payload_bytes(additions[id])
 	var packed := var_to_bytes(_fingerprint_values(descriptor))
 	var new_descriptor := packed.size()
+	if _geometry_bytes + _descriptor_bytes + _landscape_array_bytes + new_geometry + new_descriptor > _budget_bytes:
+		# Static chunks retain priority; optional landscape arrays fall back to live preparation.
+		_landscape_arrays.clear()
+		_landscape_array_bytes = 0
 	if _geometry_bytes + _descriptor_bytes + new_geometry + new_descriptor > _budget_bytes:
 		return _reject("resource_payload_budget_exceeded")
 	for id: int in additions:
@@ -82,6 +90,46 @@ func capture_chunk(chunk_id: Vector2i, source: Node3D, render_counts: Vector3i =
 	_last_rejection = ""
 	return {"ok": true, "unchanged": false, "geometry_payload_bytes_added": new_geometry, "descriptor_payload_bytes_added": new_descriptor}
 
+## Optional immutable worker arrays, scoped by this cache's validated map context.
+## `near` is part of the key; the receiving view additionally verifies resolution.
+func store_prepared_landscape(chunk_id: Vector2i, near: bool, field_key: String, data: Dictionary) -> Dictionary:
+	if _context_fingerprint.is_empty() or not _expected.has(chunk_id) or field_key.is_empty(): return _reject("landscape_chunk_outside_map_lifetime")
+	if not data.get("vertices") is PackedVector3Array or not data.get("normals") is PackedVector3Array or not data.get("colors") is PackedColorArray or not data.get("custom") is PackedFloat32Array or not data.get("indices") is PackedInt32Array or not data.get("heights") is PackedFloat32Array:
+		return _reject("invalid_landscape_arrays")
+	var res: int = int(data.get("res", 0))
+	if res not in [4, 8] or (not near and res != 4): return _reject("invalid_landscape_resolution")
+	var side: int = 8 * res + 1
+	var count: int = side * side
+	var stride: int = side + 2
+	if data.vertices.size() != count or data.normals.size() != count or data.colors.size() != count or data.custom.size() != count * 4 or data.heights.size() != stride * stride or int(data.get("stride", 0)) != stride or data.indices.size() % 3 != 0 or data.indices.size() > 6 * (side - 1) * (side - 1) or int(data.get("triangles", -1)) != data.indices.size() / 3:
+		return _reject("invalid_landscape_array_shape")
+	var key := Vector3i(chunk_id.x, chunk_id.y, 1 if near else 0)
+	if _landscape_arrays.has(key): return {"ok":true, "unchanged":true}
+	var bytes: int = data.vertices.size() * 12 + data.normals.size() * 12 + data.colors.size() * 16 + data.custom.size() * 4 + data.indices.size() * 4 + data.heights.size() * 4 + 256
+	if _geometry_bytes + _descriptor_bytes + _landscape_array_bytes + bytes > _budget_bytes:
+		return _reject("landscape_payload_budget_exceeded")
+	# Only the fixed worker result schema is retained; no arbitrary Nodes,
+	# Resources or unaccounted caller-owned values can enter the cache.
+	var owned := {"vertices":PackedVector3Array(data.vertices).duplicate(), "normals":PackedVector3Array(data.normals).duplicate(),
+		"colors":PackedColorArray(data.colors).duplicate(), "custom":PackedFloat32Array(data.custom).duplicate(),
+		"indices":PackedInt32Array(data.indices).duplicate(), "heights":PackedFloat32Array(data.heights).duplicate(),
+		"res":res, "stride":stride, "triangles":int(data.triangles), "usec":int(data.get("usec", 0)), "wall":bool(data.get("wall", false))}
+	_landscape_arrays[key] = {"data":owned, "bytes":bytes, "field_key":field_key}
+	_landscape_array_bytes += bytes
+	_last_rejection = ""
+	return {"ok":true, "unchanged":false, "bytes":bytes}
+
+func has_prepared_landscape(chunk_id: Vector2i, near: bool, field_key: String) -> bool:
+	var entry: Dictionary = _landscape_arrays.get(Vector3i(chunk_id.x, chunk_id.y, 1 if near else 0), {})
+	return not field_key.is_empty() and String(entry.get("field_key", "")) == field_key
+
+func take_prepared_landscape(chunk_id: Vector2i, near: bool, field_key: String) -> Dictionary:
+	var key := Vector3i(chunk_id.x, chunk_id.y, 1 if near else 0)
+	if not has_prepared_landscape(chunk_id, near, field_key): return {}
+	var entry: Dictionary = _landscape_arrays[key]
+	_landscape_arrays.erase(key)
+	_landscape_array_bytes -= int(entry.bytes)
+	return entry.data
 func instantiate_chunk(chunk_id: Vector2i) -> Node3D:
 	if not _chunks.has(chunk_id): return null
 	var result := _instantiate(Dictionary(_chunks[chunk_id].descriptor))
@@ -105,7 +153,7 @@ func static_fingerprint(source: Node3D) -> String:
 	return var_to_bytes(_fingerprint_values(result.descriptor)).hex_encode().sha256_text()
 
 func get_debug_snapshot() -> Dictionary:
-	return {"context_fingerprint": _context_fingerprint, "expected_chunks": _expected.size(), "cached_chunks": _chunks.size(), "ready": is_ready(), "progress": float(_chunks.size()) / maxi(_expected.size(), 1), "retained_payload_bytes": _geometry_bytes + _descriptor_bytes, "geometry_payload_bytes": _geometry_bytes, "descriptor_payload_bytes": _descriptor_bytes, "max_payload_bytes": _budget_bytes, "geometry_resource_count": _resources.size(), "retained_scene_nodes": 0, "last_rejection": _last_rejection, "payload_is_total_ram_or_vram": false, "multimesh_byte_basis": "configured_buffer_capacity; headless readback unavailable"}
+	return {"context_fingerprint": _context_fingerprint, "expected_chunks": _expected.size(), "cached_chunks": _chunks.size(), "ready": is_ready(), "progress": float(_chunks.size()) / maxi(_expected.size(), 1), "retained_payload_bytes": _geometry_bytes + _descriptor_bytes + _landscape_array_bytes, "landscape_payload_bytes": _landscape_array_bytes, "landscape_prepared_chunks": _landscape_arrays.size(), "geometry_payload_bytes": _geometry_bytes, "descriptor_payload_bytes": _descriptor_bytes, "max_payload_bytes": _budget_bytes, "geometry_resource_count": _resources.size(), "retained_scene_nodes": 0, "last_rejection": _last_rejection, "payload_is_total_ram_or_vram": false, "multimesh_byte_basis": "configured_buffer_capacity; headless readback unavailable"}
 
 func _reject(reason: String) -> Dictionary:
 	_last_rejection = reason

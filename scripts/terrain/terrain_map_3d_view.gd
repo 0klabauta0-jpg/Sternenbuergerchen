@@ -5184,6 +5184,7 @@ func _configure_landscape(_tiles: Array) -> void:
 			_load_profile_add("handoff_field_used", 1 if _prefill_results.has("field_args_bytes") else 0)
 		else:
 			_load_profile_add("handoff_field_args_mismatch", 1)
+	_p2_landscape_field_key = var_to_bytes(_landscape_field_args()).hex_encode().sha256_text() if _landscape_active else ""
 	_load_profile_add("landscape_head_usec", Time.get_ticks_usec() - prof_t0)
 	_setup_kulisse()
 
@@ -5502,6 +5503,7 @@ func _update_landscape_clouds(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_p2_orphan_landscape_preparation()
 	# Reviewfix P1: laufende Einrichtungsrechnungen nicht abwarten (Abbruch/neuer Anflug ohne Haenger); Schritte enden ohne Ergebnis.
 	_prefill_generation += 1
 	_prefill_orphan_pool_jobs()
@@ -5576,9 +5578,13 @@ func _landscape_prefetch(chunks: Array, near: bool, high_priority: bool = false)
 	field.prepare_threads()
 	# Geroell und Feldmitten-Hoehen bleiben im Hauptfaden: im Faden gerechnet wich die Steingroesse in Einzelfaellen um die letzte
 	# Binaerstelle (double) ab (landscape_mesh_determinism_verifier, 29.11.); die Netz-Arrays (float32) waren in allen Pruefungen bitgleich.
+	var started_count := 0
 	for chunk: Vector2i in chunks:
 		var key := _landscape_prep_key(chunk, near)
 		if _landscape_prep_tasks.has(key):
+			continue
+		if _terrain_resource_cache != null and not _terrain_resource_handoff_pending and _terrain_resource_cache.is_ready() and _terrain_resource_cache.has_prepared_landscape(chunk, near, _p2_landscape_field_key):
+			_load_profile_add("p2_arrays_prefetch_skipped", 1)
 			continue
 		if near and _landscape_meshes.has(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_NEAR)):
 			continue
@@ -5589,7 +5595,8 @@ func _landscape_prefetch(chunks: Array, near: bool, high_priority: bool = false)
 			LANDSCAPE_MESH_SCRIPT.RES_STANDARD if has_standard else -1)
 		started["field"] = field
 		_landscape_prep_tasks[key] = started
-	_load_profile_add("prep_started", chunks.size())
+		started_count += 1
+	_load_profile_add("prep_started", started_count)
 
 
 ## Vorrechnung des Stuecks fertig (oder keine da, dann rechnet der Hauptfaden selbst)?
@@ -5600,6 +5607,14 @@ func _landscape_prep_ready(chunk: Vector2i) -> bool:
 
 ## Holt die Vorrechnung (wartet, falls sie noch laeuft) und gibt slot zurueck; {} wenn keine da ist.
 func _landscape_take_prep(chunk: Vector2i, near: bool) -> Dictionary:
+	if _terrain_resource_cache != null and not _terrain_resource_handoff_pending and _terrain_resource_cache.is_ready():
+		var cached: Dictionary = _terrain_resource_cache.take_prepared_landscape(chunk, near, _p2_landscape_field_key)
+		if not cached.is_empty():
+			var field = _landscape_height_field()
+			if field != null and int(cached.get("res", 0)) == LANDSCAPE_MESH_SCRIPT.detail_resolution(field, chunk, near):
+				_load_profile_add("p2_arrays_used", 1)
+				return {"res":int(cached.res), "data":cached}
+			_load_profile_add("p2_arrays_stale", 1)
 	var key := _landscape_prep_key(chunk, near)
 	var entry = _landscape_prep_tasks.get(key)
 	if entry == null:
@@ -5640,6 +5655,57 @@ func _landscape_drop_prep(keys: Array) -> void:
 
 ## Ladezeit 29.11.: Kartenvorbereitung mit Landschaft - die Regionen der naechsten Stuecke der Warteschlange (von hinten, wie
 ## pop_back) im Hintergrund bauen; deutlich unter REGION_CACHE, damit nichts verdraengt wird.
+## P2: bounded optional worker preparations. Unfinished work never gates ready;
+## task IDs are orphaned on cancel/teardown and collected by the existing owner.
+var _p2_landscape_jobs: Dictionary = {}
+var _p2_landscape_started := false
+var _p2_landscape_field_key := ""
+const P2_LANDSCAPE_MAX_JOBS := 8
+const P2_LANDSCAPE_JOB_UPPER_BYTES := 512 * 1024
+
+func _p2_start_landscape_preparation() -> void:
+	if _p2_landscape_started: return
+	_p2_landscape_started = true
+	if not _landscape_active or not LANDSCAPE_MESH_SCRIPT.threads_enabled() or _terrain_resource_cache == null: return
+	var field = _landscape_height_field()
+	if field == null: return
+	field.prepare_threads()
+	var chunks: Array = _regional_tiles_by_chunk.keys()
+	var focus := _get_ground_batch_chunk_position(Vector2i(_focus_grid_position.round()))
+	chunks.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da: int = (a - focus).length_squared()
+		var db: int = (b - focus).length_squared()
+		return da < db if da != db else (a.x < b.x if a.x != b.x else a.y < b.y)
+	)
+	var max_jobs: int = mini(P2_LANDSCAPE_MAX_JOBS, _terrain_resource_budget / P2_LANDSCAPE_JOB_UPPER_BYTES)
+	for index in mini(max_jobs, chunks.size()):
+		var chunk: Vector2i = chunks[index]
+		var job: Dictionary = LANDSCAPE_MESH_SCRIPT.start_prep(field, chunk, _landscape_near, false)
+		job["field"] = field
+		job["field_key"] = _p2_landscape_field_key
+		job["generation"] = _prefill_generation
+		job["near"] = _landscape_near
+		_p2_landscape_jobs[chunk] = job
+	_load_profile_add("p2_arrays_started", _p2_landscape_jobs.size())
+
+func _p2_collect_landscape_preparation() -> void:
+	for chunk: Vector2i in _p2_landscape_jobs.keys():
+		var job: Dictionary = _p2_landscape_jobs[chunk]
+		if not WorkerThreadPool.is_task_completed(int(job.task)): continue
+		WorkerThreadPool.wait_for_task_completion(int(job.task))
+		_p2_landscape_jobs.erase(chunk)
+		if int(job.generation) != _prefill_generation or job.field != _landscape_field or _terrain_resource_status != "preparing_resources" or _terrain_resource_cache == null:
+			continue
+		var slot: Dictionary = job.slot
+		if slot.get("data") is Dictionary:
+			var stored: Dictionary = _terrain_resource_cache.store_prepared_landscape(chunk, bool(job.near), String(job.field_key), slot.data)
+			_load_profile_add("p2_arrays_stored" if bool(stored.get("ok", false)) else "p2_arrays_rejected", 1)
+
+func _p2_orphan_landscape_preparation() -> void:
+	for job: Dictionary in _p2_landscape_jobs.values():
+		_orphan_pool_tasks.append(int(job.task))
+	_p2_landscape_jobs.clear()
+
 var _landscape_region_tasks: Dictionary = {}
 const PREFILL_REGIONS_AHEAD := 64
 
@@ -19360,6 +19426,8 @@ func configure_terrain_resource_prefill(map, max_payload_bytes: int = TERRAIN_RE
 	_terrain_resource_cache = TERRAIN_CHUNK_RESOURCE_CACHE_SCRIPT.new()
 	_terrain_resource_handoff_pending = false
 	_terrain_resource_prefill_queue.clear()
+	_p2_orphan_landscape_preparation()
+	_p2_landscape_started = false
 	# Reviewfix P1: eine noch laufende Einrichtung (frueherer Aufruf) endet beim naechsten Schritt ohne Ergebnis.
 	_prefill_generation += 1
 	_prefill_orphan_pool_jobs()
@@ -19384,6 +19452,7 @@ func get_prepared_terrain_resource_cache() -> RefCounted:
 	return _terrain_resource_cache if _terrain_resource_cache != null and _terrain_resource_cache.is_ready() else null
 
 func cancel_terrain_resource_prefill() -> void:
+	_p2_orphan_landscape_preparation()
 	_terrain_resource_prefill_queue.clear()
 	_terrain_resource_status = "cancelled"
 	if _terrain_resource_cache != null: _terrain_resource_cache.clear()
@@ -19572,6 +19641,8 @@ func get_terrain_resource_preparation_snapshot() -> Dictionary:
 func _process_terrain_resource_prefill() -> void:
 	if _terrain_resource_status != "preparing_resources": return
 	var until := Time.get_ticks_usec() + 4000
+	_p2_start_landscape_preparation()
+	_p2_collect_landscape_preparation()
 	_landscape_prefill_regions()
 	for count in range(2):
 		if _terrain_resource_prefill_queue.is_empty(): break
@@ -19586,7 +19657,10 @@ func _process_terrain_resource_prefill() -> void:
 		if _terrain_resource_status == "failed" or Time.get_ticks_usec() >= until: break
 	if _terrain_resource_status == "failed":
 		_terrain_resource_prefill_queue.clear()
+		_p2_orphan_landscape_preparation()
 	elif _terrain_resource_prefill_queue.is_empty():
+		_p2_collect_landscape_preparation()
+		_p2_orphan_landscape_preparation()
 		if _terrain_resource_cache.is_ready():
 			_terrain_resource_status = "ready"
 		else:
