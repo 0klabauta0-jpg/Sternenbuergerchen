@@ -10,7 +10,8 @@ const SIM = preload("res://scripts/core/simulation_root.gd")
 const BLOCKING = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const DRESSING = preload("res://scripts/terrain/place_reference_dressing.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
-const PATH := "res://maps/satellite_crash_site.json"
+const LEGACY = preload("res://scripts/mission/aschental_checkpoint_map.gd")
+const PATH := LEGACY.PATH
 const ENTRY_ROUTE := [Vector2i(-20, 2), Vector2i(-19, 1), Vector2i(-18, 0), Vector2i(-18, -1), Vector2i(-17, -2)]
 const GANG_FIRST := Vector2i(-13, -6)
 const HALL_INSIDE := Vector2i(4, -6)
@@ -52,6 +53,12 @@ func _run() -> void:
 		quit(0 if failures == 0 else 1)
 		return
 
+	if "--legacy-map" in OS.get_cmdline_user_args():
+		_verify_previous_map()
+		print("ASCHENTAL_PRE_PUMPSTATION failures=", failures)
+		quit(0 if failures == 0 else 1)
+		return
+
 	var map = MAP.load_from_file(PATH)
 	_check(map.get_grid_size() == Vector2i(512, 256) and map.get_tiles().size() == 131072, "original 512 × 256 Aschental hexes")
 	var stage := Node3D.new()
@@ -87,7 +94,7 @@ func _run() -> void:
 	var wall := Vector2i(-19, 0)
 	_check(not terrain.is_walkable(wall) and terrain.blocks_los_at_grid(wall), "adjacent closed wall blocks movement and sight")
 	if not output.is_empty() and DisplayServer.get_name() != "headless":
-		await _capture(map, medium, light, output)
+		await _capture(map, medium, light, output, false, sim, terrain)
 	var waypoints: Array = ENTRY_ROUTE + [GANG_FIRST, HALL_INSIDE, GANG_FIRST]
 	var reverse := ENTRY_ROUTE.duplicate()
 	reverse.reverse()
@@ -112,6 +119,26 @@ func _run() -> void:
 	terrain.free()
 	print("ASCHENTAL_PUMPSTATION failures=", failures)
 	quit(0 if failures == 0 else 1)
+
+
+
+func _verify_previous_map() -> void:
+	var checkpoint := {"map_id": "satellite_crash_site", "map_fingerprint": LEGACY.PRE_PUMPSTATION}
+	_check(LEGACY.matches(PATH, checkpoint), "known historical Aschental revision is selected")
+	_check(not LEGACY.matches("res://maps/trade_outpost.json", checkpoint), "other locations keep their strict map binding")
+	_check(not LEGACY.matches(PATH, {"map_id": "satellite_crash_site", "map_fingerprint": "0".repeat(64)}), "unknown fingerprints cannot select the previous map")
+	var map := LEGACY.load_previous()
+	_check(map != null and not map.has_marker("aschental_pumpstation"), "previous scene omits the station")
+	if map == null:
+		return
+	map.activate_hex_tactical_runtime()
+	var terrain = TERRAIN.new()
+	terrain.configure_iso_grid(map.get_grid_origin(), 64, 32, map.get_grid_topology())
+	for tile in map.get_tiles():
+		terrain.register_tile(tile)
+	BLOCKING.apply_to_registry(map, terrain)
+	_check(terrain.get_checkpoint_map_fingerprint() == LEGACY.PRE_PUMPSTATION, "previous level builds the exact registry from the supported active saves")
+	terrain.free()
 
 
 func _actor(id: String, armor: String, sim: Node, registry: Node) -> Node2D:
@@ -168,7 +195,7 @@ func _hits(station: Node3D, a: Vector3, b: Vector3) -> bool:
 	return false
 
 
-func _capture(map, medium: Node2D, light: Node2D, output: String, baseline: bool = false) -> void:
+func _capture(map, medium: Node2D, light: Node2D, output: String, baseline: bool = false, sim: Node = null, terrain: Node = null) -> void:
 	root.size = Vector2i(1920, 1080)
 	root.content_scale_size = root.size
 	var view := VIEW.new()
@@ -193,7 +220,7 @@ func _capture(map, medium: Node2D, light: Node2D, output: String, baseline: bool
 		if size < 10.0:
 			camera_focus = Vector3(-18.12, 1.2, 0.24)
 			heading = Vector3(0, .18, 1).normalized()
-		camera.position = camera_focus + heading * 140.0
+		camera.position = camera_focus + heading * (7.0 if size < 10.0 else 140.0)
 		camera.look_at(camera_focus, Vector3.UP)
 		camera.size = size
 		for i in 12:
@@ -211,6 +238,27 @@ func _capture(map, medium: Node2D, light: Node2D, output: String, baseline: bool
 		var triangles := viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
 		print("ASCHENTAL_CAPTURE ", viewport.size, " size ", camera.size, " draw calls ", draw_calls, " primitives ", triangles)
 		_check(viewport.get_texture().get_image().save_png(output.path_join("Aschental-%d.png" % roundi(size))) == OK, "native capture written")
+	if sim != null:
+		var crossing_target: Vector2 = terrain.call("grid_to_world", ENTRY_ROUTE[3])
+		sim.enqueue_command({"type": "move_to_position", "unit_id": medium.unit_id, "team_id": medium.team_id,
+			"target_position": crossing_target, "move_speed_factor": 1.0,
+			"command_token": "native_walk_pose", "requeue_until_target": true})
+		var crossing := false
+		for i in 300:
+			sim._physics_process(0.06)
+			var position: Vector2 = medium.global_position
+			var from_door: float = position.distance_to(terrain.call("grid_to_world", ENTRY_ROUTE[2]))
+			var state: Dictionary = sim.get_hex_unit_state(medium.unit_id)
+			if from_door < 16.0 and state.get("movement_state", {}).get("moving", false):
+				crossing = true
+				break
+		_check(crossing, "actual equipped figure is moving through the Homepod threshold")
+		if crossing:
+			for i in 12:
+				view.call("_sync_unit_proxies", false, 0.05)
+				view.call("_request_viewport_redraw", true)
+				await RenderingServer.frame_post_draw
+			_check(viewport.get_texture().get_image().save_png(output.path_join("Aschental-Tuerschritt.png")) == OK, "native step capture written")
 	view.set_unit_nodes([])
 	view.queue_free()
 	for frame in 12:

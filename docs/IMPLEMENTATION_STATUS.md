@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Pumpstation auf Aschental
+Die Station liegt im regulären Satellitenort. Taktische Tripo-Figuren samt Ausrüstung verwenden Faktor 4,00. Der importierte Homepod-Eingang misst 2,100153 m. Die Bilder, der belegte Spielweg und die offenen Größenarbeiten an den übrigen Assetfamilien stehen im [Kartenstand](tasks/PUMPSTATION_ASCHENTAL_KARTENSTAND_2026_12_03.md).
+
+
 ## 2026-12-02 – Produktionsguide für Frontiermalerei
 
 [Stilguide im Projektstamm](../STILGUIDE.md) mit Bildurteilen, drei neuen 2D-Vorschlägen und der Übergabe an Tripo, Blender und Godot. [Task und Richtlinienprüfung](tasks/FRONTIER_STILGUIDE_2026_12_02.md). Die Prüfung betrifft Dokumentation und Bildvorlagen.

@@ -55,6 +55,20 @@ func _build() -> void:
 	var threshold := pod.position + Vector3(0.009 * POD_SCALE, 0.0, 0.367 * POD_SCALE)
 	_cut(pod, tech, AABB(Vector3(threshold.x - 0.86, FLOOR + 0.009, threshold.z - 2.75), Vector3(1.72, OPENING_HEIGHT - 0.007, 3.83)), &"tripo_part_206")
 
+	var interior_floor := StandardMaterial3D.new()
+	interior_floor.albedo_color = Color("#76685a")
+	interior_floor.roughness = 0.96
+	_box(tech, "HomepodLaufboden", Vector3(-17.05, FLOOR - 0.025, -6.41), Vector3(11.04, 0.071, 9.01), interior_floor)
+
+	# Seal the raised roof at the original wall line, inside the existing overhang.
+	var flashing := StandardMaterial3D.new()
+	flashing.albedo_color = Color("#9c9078")
+	flashing.roughness = 0.90
+	for z: float in [-6.48, 2.43]:
+		_box(tech, "HomepodDachfuge", Vector3(-17.20, FLOOR + 2.17, z), Vector3(11.22, 0.26, 0.10), flashing)
+	for x: float in [-17.19, -6.08]:
+		_box(tech, "HomepodDachfuge", Vector3(x, FLOOR + 2.17, -6.43), Vector3(0.10, 0.26, 8.91), flashing)
+
 	material.albedo_color = Color("#685b51")
 	material.roughness = 0.92
 	_box(tech, "Gangboden", Vector3(-5.99, FLOOR - 0.04, -2.94), Vector3(9.8, 0.048, 1.88))
@@ -104,11 +118,11 @@ func _set_owners(parent: Node, owner_node: Node) -> void:
 		_set_owners(child, owner_node)
 
 
-func _box(parent: Node3D, label: String, corner: Vector3, size: Vector3) -> void:
+func _box(parent: Node3D, label: String, corner: Vector3, size: Vector3, finish: Material = null) -> void:
 	var node := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	mesh.material = material
+	mesh.material = finish if finish != null else material
 	node.name = label
 	node.mesh = mesh
 	parent.add_child(node)
