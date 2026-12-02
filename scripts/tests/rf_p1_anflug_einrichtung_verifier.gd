@@ -220,6 +220,8 @@ func _flow_case() -> void:
 		_print_flow_diagnostic("first_preloader")
 		return
 	var first_preloader := _preloader()
+	var supply: RefCounted = _runtime.get("_supply")
+	var fuel_after_first: float = supply.call("get_fuel", _craft_id)
 	var receiver := InputProbe.new()
 	root.add_child(receiver)
 	receiver.on_event = func() -> void:
@@ -257,14 +259,51 @@ func _flow_case() -> void:
 		"nach Abbruch: Schiff im Orbit, Vorbereiter freigegeben, keine Mission")
 	var preparation: Dictionary = _flow.call("get_surface_preparation_snapshot", _craft_id)
 	_check(String(preparation.get("status", "")) == "cancelled", "Vorbereitungsstand meldet Abbruch")
-	# --- Erneuter Anflug nach dem Abbruch ueber den Knopfweg der Sternkarte.
-	var again: Dictionary = _flow.call("_request_star_map_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "satellite_crash"})
-	print("RF_P1_HINWEIS erneuter Anflug nach Abbruch: %s" % str(again))
-	if bool(again.get("ok", false)):
-		var second_started: bool = await _wait(func(): return _preloader() != null, 240000)
-		_check(second_started and _preloader() != first_preloader, "erneuter Anflug hat einen eigenen Vorbereiter")
-		var done_again: bool = await _wait(func(): return _flow.get("_active_mission") != null, 240000)
-		_check(done_again, "erneuter Anflug endet in der Erstsortie")
+	# --- Den echten Sternkartenknopf waehrend des Ausflugs und anschliessend erneut pruefen.
+	var star_map: Control = _flow.get("_star_map_screen")
+	if not is_instance_valid(star_map):
+		_check(false, "Sternkartenknopf fuer Wiederanflug vorhanden")
+		return
+	star_map.call("refresh")
+	var original_commands: Callable = star_map.get("_commands")
+	var last_operation := {"signature":"", "result":{}}
+	star_map.set("_commands", func(operation: String, payload: Dictionary) -> Variant:
+		var result: Variant = original_commands.call(operation, payload)
+		if operation == "space_begin_approach":
+			var space := _space()
+			var entry := {"craft_id":payload.get("craft_id", ""), "location_id":payload.get("location_id", ""),
+				"phase":space.get("phase", ""), "transit":space.get("orbit_transit", {}), "result":result}
+			last_operation.result = result
+			var signature := JSON.stringify(entry)
+			if signature != last_operation.signature:
+				print("RF_P1_UI_OPERATION ",signature)
+				last_operation.signature = signature
+		return result)
+	var transit: Dictionary = Dictionary(_space().get("orbit_transit", {}))
+	var outbound := String(transit.get("direction", "")) == "outbound"
+	star_map.call("_begin_approach")
+	var feedback := String(Dictionary(star_map.call("get_ui_snapshot")).get("error", ""))
+	print("RF_P1_WIEDERANFLUG_UI transit=",JSON.stringify(transit)," feedback=",feedback)
+	_check(("Ausflugs" in feedback) if outbound else feedback.is_empty(), "Sternkartenknopf meldet Ausflug oder nimmt Wiederanflug an")
+	var retry_deadline := Time.get_ticks_msec() + 240000
+	while not feedback.is_empty() and "Ausflugs" in feedback and Time.get_ticks_msec() < retry_deadline:
+		await create_timer(0.5).timeout
+		star_map.call("_begin_approach")
+		feedback = String(Dictionary(star_map.call("get_ui_snapshot")).get("error", ""))
+	_check(feedback.is_empty() and bool(Dictionary(last_operation.result).get("ok", false)), "Sternkartenknopf nimmt Wiederanflug nach dem Ausflug an (%s)" % feedback)
+	if not feedback.is_empty() or not bool(Dictionary(last_operation.result).get("ok", false)):
+		_print_flow_diagnostic("reapproach_button")
+		return
+	var second_started: bool = await _wait(func(): return _preloader() != null, 240000)
+	_check(second_started and _preloader() != first_preloader, "erneuter Anflug hat einen eigenen Vorbereiter")
+	if not second_started:
+		_print_flow_diagnostic("second_preloader")
+		return
+	_check(is_equal_approx(float(supply.call("get_fuel", _craft_id)), fuel_after_first), "Wiederanflug verbraucht keinen erneut bezahlten Treibstoff")
+	var done_again: bool = await _wait(func(): return _flow.get("_active_mission") != null, 240000)
+	_check(done_again, "erneuter Anflug endet in der Erstsortie")
+	if not done_again: _print_flow_diagnostic("reapproach_mission")
+
 	var orphans: Array = []
 	for i in 120:
 		orphans = VIEW._orphan_pool_tasks
