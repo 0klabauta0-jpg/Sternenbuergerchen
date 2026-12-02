@@ -185,11 +185,11 @@ func _run() -> void:
  if not await _return_home_after_continue(): await _finish(); return
  _flow.call("_show_homebase")
  var uploaded: Dictionary = _runtime.call("request_operation","campaign_upload",{"job_id":"satellite_recovery"})
- _check(uploaded.get("ok",false) and String(_campaign().jobs.satellite_recovery.status)=="completed","actual recovered chip uploads at home after continue")
+ _check(not uploaded.get("ok",false) and String(uploaded.get("reason",""))=="upload_requires_station" and String(_campaign().jobs.satellite_recovery.status)=="pending_upload","home rejects the recovered chip upload and preserves the pending job")
  var active_path: String = load("res://scripts/meta/campaign_active_checkpoint_store.gd").DEFAULT_PATH
  var active_bytes: PackedByteArray = FileAccess.get_file_as_bytes(active_path)
  var home_saved: Dictionary = _flow.get("_campaign_start").save_home_checkpoint(_flow,_runtime,true)
- if not _check(home_saved.get("ok",false),"new home checkpoint saves after real upload"): print("HOME_SAVE_FAILURE ",home_saved); await _finish(); return
+ if not _check(home_saved.get("ok",false),"new home checkpoint saves with upload pending"): print("HOME_SAVE_FAILURE ",home_saved); await _finish(); return
  _check(not active_bytes.is_empty() and FileAccess.get_file_as_bytes(active_path)==active_bytes,"successful home save preserves the previous active file")
  _flow.queue_free()
  await process_frame
@@ -197,7 +197,7 @@ func _run() -> void:
  _flow = FLOW.instantiate(); root.add_child(_flow); current_scene = _flow
  await process_frame
  _screen = _flow.get_node("HomebaseScreen"); _runtime = _flow.get("_singleplayer_runtime")
- _check(not bool(_flow.get("_campaign_start").get("active_restore_in_progress")) and _flow.get("_active_mission")==null and String(_campaign().jobs.satellite_recovery.status)=="completed","normal continue chooses the newer home checkpoint over the stale active file")
+ _check(not bool(_flow.get("_campaign_start").get("active_restore_in_progress")) and _flow.get("_active_mission")==null and String(_campaign().jobs.satellite_recovery.status)=="pending_upload","normal continue chooses the newer home checkpoint and preserves the pending upload")
  _check(FileAccess.get_file_as_bytes(active_path)==active_bytes,"stale active file remains untouched")
  await _finish()
 

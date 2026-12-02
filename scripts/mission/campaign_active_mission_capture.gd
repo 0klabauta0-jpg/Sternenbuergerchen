@@ -54,31 +54,41 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var setup: Node = mission.get_node_or_null("MissionSetup")
 	if not is_instance_valid(sim) or not is_instance_valid(terrain) or not is_instance_valid(controller) or not is_instance_valid(driver) or not is_instance_valid(setup): return _reject("mission_owner_unavailable")
 	var deployed: Variant = controller.get("_deployed_unit_ids")
-	if not deployed is Dictionary or deployed.is_empty(): return _reject("mission_crew_not_deployed")
-	# Paket I (c): Der Pilot darf an Bord des gelandeten Schiffs bleiben. Nur er; alle anderen muessen draussen sein.
-	# Er steht dann nicht in _deployed_unit_ids, aber im Transportblock als eingeschifft (kein neues Feld im Stand).
-	var aboard_pilot: bool = false
+	if not deployed is Dictionary: return _reject("mission_crew_unsupported")
+	var sequence: Dictionary = controller.call("_capture_active_drop_sequence")
+	var inbound: bool = sequence.get("phase") == "inbound" and sequence.get("craft_id") == craft_id and sequence.get("arrival_mode", "land") == "land"
 	var aboard_ids: Variant = controller.get("_embarked_unit_ids")
-	if aboard_ids is Dictionary and not deployed.has(pilot) and aboard_ids.has(pilot) and aboard_ids[pilot] == true:
-		for id in aboard_ids:
-			if id != pilot: return _reject("mission_crew_unsupported")
-		aboard_pilot = true
+	if not aboard_ids is Dictionary: return _reject("mission_crew_unsupported")
 	var members: Dictionary = deployed.duplicate()
-	if aboard_pilot: members[pilot] = true
+	if inbound:
+		if not deployed.is_empty() or not sequence.get("embarked_unit_ids") is Dictionary: return _reject("mission_crew_unsupported")
+		var visits: Variant = mission.get_meta("singleplayer_visit_identities", {})
+		if not visits is Dictionary or not visits.get(craft_id) is Dictionary or not visits[craft_id].get("unit_ids") is Array: return _reject("mission_crew_unsupported")
+		var expected: Array = visits[craft_id].unit_ids.duplicate()
+		if not expected.has(pilot): expected.append(pilot)
+		for id in expected:
+			if not id is String or id.is_empty() or members.has(id) or (not aboard_ids.has(id) and not sequence.embarked_unit_ids.has(id)): return _reject("mission_crew_unsupported")
+			members[id] = true
+		for id in aboard_ids:
+			if not members.has(id) or aboard_ids[id] != true: return _reject("mission_crew_unsupported")
+	else:
+		if deployed.is_empty(): return _reject("mission_crew_not_deployed")
+		if not deployed.has(pilot) and aboard_ids.has(pilot) and aboard_ids[pilot] == true:
+			for id in aboard_ids:
+				if id != pilot: return _reject("mission_crew_unsupported")
+			members[pilot] = true
 	var active_ids: Array = members.keys()
 	active_ids.sort()
 	var registry: Node = sim.get_unit_registry()
 	if not is_instance_valid(registry): return _reject("mission_crew_unsupported")
 	var staged_ids: Array = []
-	if aboard_pilot:
-		# Der eingeschiffte Pilot kann aus dem Register ausgetragen sein; dann wird er ueber seine Kennung mitgesichert.
-		for unit in registry.get_all_units():
-			if not is_instance_valid(unit) or not members.has(String(unit.get("unit_id"))): return _reject("mission_crew_unsupported")
-		if not is_instance_valid(sim.call("_resolve_known_unit_for_contract", pilot)): return _reject("mission_crew_unsupported")
-		if not registry.has_unit(pilot): staged_ids.append(pilot)
-	elif registry.get_all_units().size() != active_ids.size(): return _reject("mission_crew_unsupported")
+	for unit in registry.get_all_units():
+		if not is_instance_valid(unit) or not members.has(String(unit.get("unit_id"))): return _reject("mission_crew_unsupported")
 	for id in active_ids:
-		if typeof(id) != TYPE_STRING or members[id] != true or (not is_instance_valid(registry.get_unit(id)) and not staged_ids.has(id)): return _reject("mission_crew_unsupported")
+		if typeof(id) != TYPE_STRING or members[id] != true: return _reject("mission_crew_unsupported")
+		if not registry.has_unit(id):
+			if (not inbound and id != pilot) or not is_instance_valid(sim.call("_resolve_known_unit_for_contract", id)): return _reject("mission_crew_unsupported")
+			staged_ids.append(id)
 	if not active_ids.has(pilot): return _reject("mission_crew_unsupported")
 	var home: Dictionary = HOME_STORE.load_checkpoint()
 	if not home.get("ok",false): return home
@@ -173,7 +183,7 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var lifecycle_state: Dictionary = lifecycle.export_state(sim,driver)
 	if not lifecycle_state.get("ok",false): return lifecycle_state
 	var transport: Dictionary = controller.export_transport_checkpoint()
-	if transport.get("schema") != "mission_transport_checkpoint.v1": return transport if transport.get("ok",true) == false else _reject("transport_checkpoint_unavailable")
+	if transport.get("schema") not in ["mission_transport_checkpoint.v1", "mission_transport_checkpoint.v2"]: return transport if transport.get("ok",true) == false else _reject("transport_checkpoint_unavailable")
 	var fleet_state: Dictionary = travel.export_checkpoint_state()
 	if fleet_state.get("schema") != "space_fleet_checkpoint.v1": return fleet_state if fleet_state.get("ok",true) == false else _reject("fleet_checkpoint_unavailable")
 	var root: Node = runtime.get("_simulation")

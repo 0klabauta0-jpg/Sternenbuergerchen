@@ -16,8 +16,9 @@ soweit sie Reihenfolge, Teamgröße, Schiffszahl und Belohnungszeitpunkt betreff
   Annahme erforderlich. Skirmish konfiguriert denselben Owner ohne diese
   Kampagnenreihenfolge; ein Skirmish-Save darf die Kampagne nicht entsperren.
 - Die bestätigten Missionsgates erzeugen bei Mission 1/4 einen physischen Chip
-  im beteiligten Schiff. Erst echte Heimkehr und `campaign_upload` am Basisterminal
-  konsumieren ihn und lösen Credits/Blueprint aus. Ein Erfolg im Bodenszenario
+  im beteiligten Schiff. Seit der Polisa-Verwaltung vom 01.12.2026 konsumiert
+  `campaign_upload` den Chip am tatsächlichen Polisa-Serviceort und löst
+  Credits/Blueprint aus; die Heimatbasis weist den Upload ab. Ein Erfolg im Bodenszenario
   allein zahlt diese Aufträge nicht aus. Chip und Lieferkiste besitzen reservierte,
   begrenzte Frachtplätze; volle reguläre Fracht darf keinen Auftrag zerstören.
 - Nach bestätigtem Sichern des ersten Außenpostens und tatsächlicher Händler-

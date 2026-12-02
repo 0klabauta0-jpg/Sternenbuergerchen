@@ -39,11 +39,11 @@ static func capture(owner: Node) -> Dictionary:
 	data.fields._mission_drop_cards = owner.call("_build_mission_drop_cards_snapshot")
 	data.fields._mission_drop_progress = owner.call("_build_mission_dropship_progress_value")
 	var primary: Dictionary = owner.call("_capture_active_drop_sequence")
-	var packed := pack_sequence(primary)
+	var packed := pack_sequence(primary, true)
 	if not packed.ok: return packed
 	data.primary = packed.value
 	for id in owner.get("_parallel_drop_sequences_by_craft"):
-		packed = pack_sequence(owner.get("_parallel_drop_sequences_by_craft")[id])
+		packed = pack_sequence(owner.get("_parallel_drop_sequences_by_craft")[id], true)
 		if not packed.ok: return packed
 		data.parallel[id] = packed.value
 	for card in data.fields._mission_drop_cards:
@@ -60,9 +60,12 @@ static func capture(owner: Node) -> Dictionary:
 	for card in data.fields._mission_drop_cards:
 		var pilot: String = card.get("pilot_unit_id", "")
 		if not pilot.is_empty(): actors[pilot] = root.call("_resolve_known_unit_for_contract", pilot)
-	var checked := validate_data(owner, data, {"actors":actors, "simulation_root":root, "visits":data.visits, "craft_identities":data.craft_identities})
+	var allow_inbound: bool = data.primary.get("phase") == "inbound"
+	for sequence in data.parallel.values():
+		if sequence is Dictionary and sequence.get("phase") == "inbound": allow_inbound = true
+	var checked := validate_data(owner, data, {"actors":actors, "simulation_root":root, "visits":data.visits, "craft_identities":data.craft_identities}, allow_inbound)
 	if not checked.ok: return checked
-	return {"schema":"mission_transport_checkpoint.v1", "value":encoded.value}
+	return {"schema":"mission_transport_checkpoint.v2" if allow_inbound else "mission_transport_checkpoint.v1", "value":encoded.value}
 
 ## Nur Schiffe mit Karte und bool-Werte; alles andere ist kein gueltiger Entscheidungsstand und wird nicht gesichert.
 static func _optional_field_for_capture(owner: Node, field: String, craft_identities: Dictionary) -> Variant:
@@ -80,10 +83,10 @@ static func stable(owner: Node, root: Node) -> bool:
 		if effect is Dictionary and effect.get("effect_type", "") in ["dropship_embark_unit", "dropship_deploy_unit"]: return false
 	return true
 
-static func pack_sequence(sequence: Dictionary) -> Dictionary:
+static func pack_sequence(sequence: Dictionary, allow_inbound: bool = false) -> Dictionary:
 	var result := sequence.duplicate(true)
 	var phase: Variant = result.get("phase")
-	if not phase in ["", "complete"] or not Dictionary(result.get("hex_admission", {})).is_empty(): return bad("transport_transition_pending")
+	if not (phase in ["", "complete"] or (allow_inbound and phase == "inbound")) or not Dictionary(result.get("hex_admission", {})).is_empty(): return bad("transport_transition_pending")
 	var ids: Array = []
 	for actor in result.get("units", []):
 		if not is_instance_valid(actor) or not actor.has_method("get_unit_id"): return bad("transport_actor_missing")
@@ -95,26 +98,28 @@ static func pack_sequence(sequence: Dictionary) -> Dictionary:
 	return {"ok":true, "value":result}
 
 static func prepare(owner: Node, state: Dictionary, bindings: Dictionary) -> Dictionary:
-	if state.size() != 2 or state.get("schema") != "mission_transport_checkpoint.v1": return bad("transport_schema_invalid")
+	if state.size() != 2 or state.get("schema") not in ["mission_transport_checkpoint.v1", "mission_transport_checkpoint.v2"]: return bad("transport_schema_invalid")
+	var allow_inbound: bool = state.schema == "mission_transport_checkpoint.v2"
 	var decoded := CODEC.decode_value(state.get("value"))
 	if not decoded.ok or not decoded.value is Dictionary: return bad("transport_value_invalid")
 	var data: Dictionary = decoded.value
 	var geometry := decode_geometry(data)
 	if not geometry.ok: return geometry
 	# Check bounded codec values before handing nested dictionaries to validation.
-	var checked := validate_data(owner, data, bindings)
+	var checked := validate_data(owner, data, bindings, allow_inbound)
 	if not checked.ok: return checked
-	var canonical := {"schema":"mission_transport_checkpoint.v1", "value":encode_data(data).value}
+	var canonical := {"schema":state.schema, "value":encode_data(data).value}
 	var candidate := {"data":data, "bindings":bindings.duplicate(true), "binding_stamp":binding_stamp(bindings), "state":canonical, "owner":owner, "baseline":owner_stamp(owner)}
 	return {"ok":true, "candidate":candidate}
 
 static func validate(owner: Node, candidate: Dictionary, bindings: Dictionary) -> Dictionary:
 	if candidate.get("owner") != owner or candidate.get("bindings") != bindings or binding_stamp(bindings) != candidate.get("binding_stamp") or owner_stamp(owner) != candidate.get("baseline"): return bad("transport_candidate_stale")
-	var encoded := encode_data(candidate.get("data", {}))
-	if not encoded.ok or {"schema":"mission_transport_checkpoint.v1", "value":encoded.value} != candidate.get("state"): return bad("transport_candidate_changed")
-	return validate_data(owner, candidate.data, bindings)
+	if not candidate.get("state") is Dictionary or candidate.state.get("schema") not in ["mission_transport_checkpoint.v1", "mission_transport_checkpoint.v2"] or not candidate.get("data") is Dictionary: return bad("transport_candidate_changed")
+	var encoded := encode_data(candidate.data)
+	if not encoded.ok or {"schema":candidate.state.schema, "value":encoded.value} != candidate.get("state"): return bad("transport_candidate_changed")
+	return validate_data(owner, candidate.data, bindings, candidate.state.schema == "mission_transport_checkpoint.v2")
 
-static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -> Dictionary:
+static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary, allow_inbound: bool = false) -> Dictionary:
 	if data.size() != 5: return bad("transport_fields_invalid")
 	for name in ["fields", "primary", "parallel", "visits", "craft_identities"]:
 		if not data.get(name) is Dictionary: return bad("transport_fields_invalid")
@@ -138,7 +143,7 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -
 		var craft: String = card.craft_id
 		if card.has("next_approach_angle") and (not card.next_approach_angle is String or card.next_approach_angle not in ["NW", "NE", "SW", "SE"]): return bad("transport_card_invalid")
 		if cards.has(craft) or not data.craft_identities.has(craft) or data.craft_identities[craft] != {"model_id":card.get("model_id", "")}: return bad("transport_craft_duplicate")
-		if card.get("state", "") in ["inbound", "landed", "unloading", "outbound", "to_mission", "to_homebase", "to_fob"]: return bad("transport_transition_pending")
+		if card.get("state", "") in ["landed", "unloading", "outbound", "to_mission", "to_homebase", "to_fob"] or (card.get("state", "") == "inbound" and not allow_inbound): return bad("transport_transition_pending")
 		cards[craft] = card
 	if cards.size() != data.craft_identities.size(): return bad("transport_craft_missing")
 	if data.fields.has("_pilot_stays_aboard_by_craft"):
@@ -163,7 +168,7 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -
 		if not pilot is String or (membership.has(pilot) and membership[pilot] != craft): return bad("transport_pilot_foreign")
 		if not pilot.is_empty(): membership[pilot] = craft
 	var sequences: Dictionary = data.parallel.duplicate(true)
-	var shape := pack_sequence(owner.call("_capture_active_drop_sequence"))
+	var shape := pack_sequence(owner.call("_capture_active_drop_sequence"), allow_inbound)
 	if not shape.ok: return bad("transport_transition_pending")
 	# Task LB: "arrival_mode" is optional in a saved state (older states lack it and read as "land"); every other key stays exact.
 	var expected_primary: Dictionary = shape.value.duplicate()
@@ -177,6 +182,11 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -
 		if sequences.has(id): return bad("transport_sequence_duplicate")
 		sequences[id] = data.primary
 	elif not data.primary.unit_ids.is_empty(): return bad("transport_sequence_invalid")
+	if allow_inbound:
+		var has_inbound := false
+		for sequence in sequences.values():
+			if sequence is Dictionary and sequence.get("phase") == "inbound": has_inbound = true
+		if not has_inbound: return bad("transport_schema_invalid")
 	var aboard: Dictionary = data.fields._embarked_unit_ids.duplicate()
 	for craft in sequences:
 		if not sequences[craft] is Dictionary or not sequences[craft].get("embarked_unit_ids") is Dictionary: return bad("transport_sequence_invalid")
@@ -198,7 +208,7 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -
 		if not data.fields._deployed_unit_ids.has(id) or not data.fields._deployed_unit_positions[id] is Vector2: return bad("transport_position_invalid")
 	for craft in sequences:
 		var sequence: Variant = sequences[craft]
-		if not sequence is Dictionary or sequence.get("phase") != "complete" or sequence.get("craft_id") != craft or not cards.has(craft): return bad("transport_sequence_invalid")
+		if not sequence is Dictionary or (sequence.get("phase") != "complete" and not (allow_inbound and sequence.get("phase") == "inbound")) or sequence.get("craft_id") != craft or not cards.has(craft): return bad("transport_sequence_invalid")
 		var types := {"phase":TYPE_STRING,"unit_ids":TYPE_ARRAY,"unit_index":TYPE_INT,"timer":TYPE_FLOAT,"position":TYPE_VECTOR2,"lz_position":TYPE_VECTOR2,"visual_only":TYPE_BOOL,"craft_id":TYPE_STRING,"display_name":TYPE_STRING,"approach_angle":TYPE_STRING,"embarked_unit_ids":TYPE_DICTIONARY,"card_feedback_text":TYPE_STRING}
 		for key in types:
 			if not sequence.has(key) or typeof(sequence[key]) != types[key]: return bad("transport_sequence_invalid")
@@ -209,7 +219,13 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -
 		if sequence.has("model_id") and sequence.model_id != cards[craft].get("model_id", ""): return bad("transport_identity_mismatch")
 		if sequence.unit_index < 0 or sequence.unit_index > sequence.unit_ids.size() or sequence.timer < 0.0 or sequence.visual_only: return bad("transport_sequence_invalid")
 		if root.has_method("is_air_support_craft_airborne") and root.call("is_air_support_craft_airborne", craft): return bad("transport_not_grounded")
-		if not sequence.get("position") is Vector2 or sequence.position != sequence.get("lz_position") or not sequence.get("hex_admission", {}).is_empty(): return bad("transport_not_grounded")
+		if not sequence.position.is_finite() or not sequence.lz_position.is_finite() or not is_finite(sequence.timer) or not sequence.get("hex_admission", {}).is_empty(): return bad("transport_sequence_invalid")
+		if sequence.phase == "inbound":
+			if sequence.unit_index != 0 or sequence.get("arrival_mode", "land") != "land" or cards[craft].get("state", "") != "inbound" or sequence.approach_angle not in ["NW", "NE", "SW", "SE"]: return bad("transport_sequence_invalid")
+			if sequence.timer > 0.0 and sequence.position.distance_to(sequence.lz_position) > 2.0: return bad("transport_sequence_invalid")
+			for id in membership:
+				if membership[id] == craft and (not aboard.has(id) or data.fields._deployed_unit_ids.has(id)): return bad("transport_sequence_presence_invalid")
+		elif sequence.position != sequence.lz_position: return bad("transport_not_grounded")
 		if not sequence.get("unit_ids") is Array or not sequence.get("embarked_unit_ids") is Dictionary: return bad("transport_sequence_invalid")
 		var seen: Dictionary = {}
 		for id in sequence.unit_ids:
@@ -221,9 +237,14 @@ static func validate_data(owner: Node, data: Dictionary, bindings: Dictionary) -
 			if id == cards[craft].get("pilot_unit_id", "") and not seen.has(id) and data.fields._embarked_unit_ids.has(id) and not data.fields._deployed_unit_ids.has(id): continue
 			if membership[id] == craft: expected_count += 1
 		if seen.size() != expected_count: return bad("transport_sequence_crew_missing")
+		if sequence.phase == "inbound":
+			for id in seen:
+				if sequence.embarked_unit_ids.get(id) != true: return bad("transport_sequence_presence_invalid")
 		for id in sequence.embarked_unit_ids:
 			if not seen.has(id) and id == cards[craft].get("pilot_unit_id", "") and data.fields._embarked_unit_ids.has(id) and not data.fields._deployed_unit_ids.has(id): continue
 			if not seen.has(id) or data.fields._deployed_unit_ids.has(id) or sequence.embarked_unit_ids[id] != true: return bad("transport_sequence_presence_invalid")
+	for craft in cards:
+		if cards[craft].get("state", "") == "inbound" and (not sequences.has(craft) or sequences[craft].get("phase") != "inbound"): return bad("transport_sequence_invalid")
 	for craft in data.visits:
 		if not sequences.has(craft): return bad("transport_sequence_missing")
 	if not sequences.is_empty() and not owner.call("_should_keep_campaign_dropship_landed"): return bad("transport_not_grounded")

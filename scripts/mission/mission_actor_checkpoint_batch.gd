@@ -1,4 +1,5 @@
 extends RefCounted
+const CHECKPOINT_CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
 ## Transactional preparation for actual registered mission actors. The caller
 ## must independently prepare ground/transport/mission owners before commit.
 class PreparedActors extends RefCounted:
@@ -31,7 +32,7 @@ func export_actors(owner: Node, staged_ids: Array = []) -> Dictionary:
 	if actors.size() > 128: return _reject("actor_capacity")
 	return {"ok":true, "schema":"mission_actor_batch.v1", "actors":actors}
 
-func prepare_restore(owner: Node, state: Dictionary, expected_positions: Dictionary) -> Dictionary:
+func prepare_restore(owner: Node, state: Dictionary, expected_positions: Dictionary, embarked_ids: Array = []) -> Dictionary:
 	for id in _preparations.keys():
 		if _preparations[id].handle.get_ref() == null: _preparations.erase(id)
 	if _preparations.size() >= 32: return _reject("actor_batch_capacity")
@@ -42,7 +43,9 @@ func prepare_restore(owner: Node, state: Dictionary, expected_positions: Diction
 	var registered_count := 0
 	for id in state.actors.keys():
 		if typeof(id) == TYPE_STRING and registry.has_unit(id): registered_count += 1
-	if registry.get_all_units().size() != registered_count or state.actors.size() - registered_count > 1: return _reject("actor_registry_mismatch")
+	if registry.get_all_units().size() != registered_count: return _reject("actor_registry_mismatch")
+	for id in state.actors:
+		if not registry.has_unit(id) and not embarked_ids.has(id): return _reject("actor_registry_mismatch")
 	var records: Array = []
 	var ids: Array = state.actors.keys()
 	ids.sort()
@@ -52,8 +55,10 @@ func prepare_restore(owner: Node, state: Dictionary, expected_positions: Diction
 		if not is_instance_valid(actor) and owner.has_method("_resolve_known_unit_for_contract"): actor = owner.call("_resolve_known_unit_for_contract", id)
 		if not is_instance_valid(actor) or not actor.has_method("prepare_mission_actor_restore"): return _reject("actor_checkpoint_unavailable")
 		if registry.get_unit(id) != actor:
-			# Nicht im Register (an Bord gebliebener Pilot einer lebenden Einsatzszene, nur bei der Trockenpruefung vor dem Speichern): nichts vorzubereiten.
-			records.append({"actor":weakref(actor), "id":id, "registered":false, "handle":null})
+			# Unregistered aboard actors have no publishable actor handle. They may
+			# participate only when the actual owner already has exactly this state.
+			if not actor.has_method("export_mission_actor_checkpoint") or not CHECKPOINT_CODEC.equal_json_values(actor.call("export_mission_actor_checkpoint"), state.actors[id]): return _reject("staged_actor_state_mismatch")
+			records.append({"actor":weakref(actor), "id":id, "registered":false, "handle":null, "staged_state":state.actors[id].duplicate(true)})
 			continue
 		var prepared: Dictionary = actor.prepare_mission_actor_restore(owner, state.actors[id], expected_positions[id])
 		if not prepared.get("ok",false): return prepared
@@ -75,7 +80,9 @@ func validate_restore(handle: RefCounted) -> Dictionary:
 	for entry in record.records:
 		var actor: Node = entry.actor.get_ref()
 		if not is_instance_valid(actor) or (registry.get_unit(entry.id) == actor) != entry.get("registered", true): return _reject("actor_batch_changed")
-		if entry.handle == null: continue
+		if entry.handle == null:
+			if not actor.has_method("export_mission_actor_checkpoint") or not CHECKPOINT_CODEC.equal_json_values(actor.call("export_mission_actor_checkpoint"), entry.get("staged_state", {})): return _reject("actor_batch_changed")
+			continue
 		var checked: Dictionary = actor.validate_mission_actor_restore(entry.handle)
 		if not checked.get("ok",false): return checked
 	return {"ok":true}

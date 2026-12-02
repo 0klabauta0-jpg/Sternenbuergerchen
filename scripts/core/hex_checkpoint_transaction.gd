@@ -151,7 +151,7 @@ func prepare(state:Dictionary, actor_checkpoint:Dictionary={}, embarked_ids:Arra
 				return _reject("checkpoint_embarked_on_ground" if typeof(id)==TYPE_STRING and target_ground.has_unit(id) else "invalid_actor_batch")
 			positions[id]=embarked_data.value.position
 		full_actors = ACTOR_BATCH.new()
-		var actor_result: Dictionary = full_actors.prepare_restore(owner, actor_checkpoint, positions)
+		var actor_result: Dictionary = full_actors.prepare_restore(owner, actor_checkpoint, positions, embarked_ids)
 		if not actor_result.get("ok", false):
 			registry.discard_checkpoint_preparation_id(terrain.prepared.get_instance_id())
 			return actor_result

@@ -24,7 +24,7 @@ static func instantiate_scene(data: Dictionary, home: Dictionary, packed: Packed
 	var home_craft: Variant = home.get("craft")
 	if not place is Dictionary or not place.get("map_file_path") is String or not home_craft is Dictionary: return _bad("mission_scene_identity")
 	var wire: Variant = data.get("transport")
-	if not wire is Dictionary or wire.get("schema") != "mission_transport_checkpoint.v1": return _bad("mission_scene_transport")
+	if not wire is Dictionary or wire.get("schema") not in ["mission_transport_checkpoint.v1", "mission_transport_checkpoint.v2"]: return _bad("mission_scene_transport")
 	var decoded := CODEC.decode_value(wire.get("value"))
 	if not decoded.get("ok",false) or not decoded.value is Dictionary or not TRANSPORT.decode_geometry(decoded.value).get("ok",false): return _bad("mission_scene_transport")
 	var payload: Dictionary = decoded.value
@@ -87,7 +87,7 @@ static func prepare(scene: Node, data: Dictionary) -> Dictionary:
 	var pilot: String = data.get("pilot_id", "")
 	if craft.is_empty() or pilot.is_empty() or not active.has(pilot): return _bad("mission_scene_identity")
 	var wire: Dictionary = data.transport
-	if wire.get("schema") != "mission_transport_checkpoint.v1": return _bad("mission_scene_transport")
+	if wire.get("schema") not in ["mission_transport_checkpoint.v1", "mission_transport_checkpoint.v2"]: return _bad("mission_scene_transport")
 	var decoded := CODEC.decode_value(wire.get("value"))
 	if not decoded.get("ok",false) or not decoded.value is Dictionary: return _bad("mission_scene_transport")
 	var transport: Dictionary = decoded.value
@@ -116,8 +116,9 @@ static func prepare(scene: Node, data: Dictionary) -> Dictionary:
 	for aboard_craft in aboard_sequences:
 		if aboard_sequences[aboard_craft] is Dictionary and aboard_sequences[aboard_craft].get("embarked_unit_ids") is Dictionary:
 			for id in aboard_sequences[aboard_craft].embarked_unit_ids: aboard[id] = true
+	var inbound: bool = wire.get("schema") == "mission_transport_checkpoint.v2" and transport.get("primary", {}).get("phase") == "inbound" and transport.primary.get("craft_id") == craft
 	for id in aboard:
-		if id != pilot: return _bad("mission_scene_transport")
+		if id != pilot and (not inbound or not active_sorted.has(id)): return _bad("mission_scene_transport")
 	var actors := {}
 	var presence := {}
 	var embarked_ids: Array = []
