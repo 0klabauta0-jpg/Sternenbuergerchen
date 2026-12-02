@@ -9,10 +9,14 @@ class CountingLog:
 	var snapshot_reads := 0
 	var max_window_request := 0
 	var index_reads := 0
+	var full_index_builds := 0
 	var delta_reads := 0
-	func get_projection_delta(previous_revision: int) -> Dictionary:
+	func _ensure_projection_index() -> void:
+		full_index_builds += 1
+		super._ensure_projection_index()
+	func get_projection_id_delta(previous_revision: int) -> Dictionary:
 		delta_reads += 1
-		return super.get_projection_delta(previous_revision)
+		return super.get_projection_id_delta(previous_revision)
 	func get_projection_index() -> Array:
 		index_reads += 1
 		return super.get_projection_index()
@@ -20,7 +24,7 @@ class CountingLog:
 		max_window_request = maxi(max_window_request, limit)
 		return super.get_projection_window(groups, offset, limit, expected_revision)
 	func get_snapshot(options: Dictionary = {}) -> Array:
-		snapshot_reads += 1
+		if int(options.get("limit", 0)) <= 0: snapshot_reads += 1
 		return super.get_snapshot(options)
 
 var passed := 0
@@ -50,7 +54,7 @@ func run() -> void:
 	var first_reads: int = log.snapshot_reads
 	var first_builds: int = int(controller.get("_panel_feedback_build_count"))
 	controller.call("_refresh_tactical_event_log_panel")
-	check(first_reads == 0 and log.snapshot_reads == 0 and panel.get("_window_owner") == log, "stilles Panel verwendet Index ohne vollstaendige Besitzerkopie")
+	check(first_reads == 0 and log.snapshot_reads == 0 and log.full_index_builds == 0 and panel.get("_window_owner") == log, "stilles Panel verwendet ID-Index ohne vollstaendige Besitzer- oder Metadatenkopie")
 	check(first_builds > 0 and int(controller.get("_panel_feedback_build_count")) == first_builds, "stilles Panel baut keine komplette Kontaktprojektion erneut")
 	panel.call("set_event_entries", [], PackedStringArray(), false)
 	controller.call("_refresh_tactical_event_log_panel")
@@ -64,7 +68,7 @@ func run() -> void:
 	var delta_before_add := log.delta_reads
 	log.ingest_events([{"event_id":"r13_panel_2", "event_type":"contact_report", "fireteam_id":"blue", "created_msec":50000, "short_text":"R13 second", "detail_text":"R13 second", "map_label":"CONTACT"}])
 	controller.call("_refresh_tactical_event_log_panel")
-	check(log.index_reads == index_before_add and log.delta_reads == delta_before_add + 1, "neue Revision uebernimmt nur geaenderte Indexdaten")
+	check(log.index_reads == index_before_add and log.full_index_builds == 0 and log.delta_reads == delta_before_add + 1, "neue Revision uebernimmt nur geaenderte IDs ohne Metadatenvollkopie")
 	var found := false
 	for entry: Dictionary in panel.call("get_rendered_event_entries"):
 		if String(entry.get("event_id", "")) == "r13_panel_2": found = true
@@ -119,6 +123,7 @@ func run() -> void:
 	if scroll != null: scroll.scroll_vertical = 100000
 	await process_frame
 	check(scroll != null and scroll.get_v_scroll_bar().max_value > scroll.size.y and scroll.scroll_vertical > 0, "vollstaendige Historie bleibt scrollbar")
+	replacement_log.ingest_events([{"event_id":"task_883_real_window_contact_fire_source_sync", "event_type":"needs_orders", "created_msec":9000000, "short_text":"reservierte Fremd-ID"}])
 	controller.set("_release_first_exchange_visible_status_source_evidence", {"task_id":"TASK_876", "expires_msec":Time.get_ticks_msec() + 10000, "created_msec":Time.get_ticks_msec(), "compact_line":"FIRE LOS RANGE", "event_log_short_text":"CONTACT FIRE: Test", "event_log_map_label":"CONTACT FIRE"})
 	var builds_before_active: int = int(controller.get("_panel_feedback_build_count"))
 	var reads_before_active := replacement_log.snapshot_reads
@@ -172,6 +177,21 @@ func run() -> void:
 	expired_reference.set_feedback_snapshot(full)
 	check(actual == expired_reference.get_rendered_event_entries(), "abgelaufener Kontakt entspricht ebenfalls der vollstaendigen Referenz")
 	expired_reference.queue_free()
+	var gap_log := CountingLog.new()
+	gap_log.configure({"max_entries":5})
+	gap_log.ingest_events([{"event_id":"seed","event_type":"needs_orders","created_msec":1,"short_text":"seed"}])
+	controller.set("_tactical_event_log", gap_log)
+	controller.call("_refresh_tactical_event_log_panel")
+	for index in 70:
+		gap_log.ingest_events([{"event_id":"gap_%02d" % index,"event_type":"needs_orders","created_msec":1000+index,"short_text":"gap"}])
+	controller.call("_refresh_tactical_event_log_panel")
+	var gap_entries: Array = panel.call("get_rendered_event_entries")
+	check(gap_entries.size()==5 and gap_entries[0].event_id=="gap_69" and gap_log.index_reads==0 and gap_log.full_index_builds==0, "Revisionsluecke und Kuerzung rekonstruieren nur den ID-Index")
+	gap_log.reset()
+	gap_log.ingest_events([{"event_id":"gap_69","event_type":"needs_orders","created_msec":9000,"short_text":"neuer Inhalt"}])
+	controller.call("_refresh_tactical_event_log_panel")
+	gap_entries = panel.call("get_rendered_event_entries")
+	check(gap_entries.size()==1 and gap_entries[0].short_text=="neuer Inhalt", "Reset und wiederverwendete ID aktualisieren das echte Panel")
 	scene.queue_free()
 	for index in 3: await process_frame
 	print("REVIEW_R13_PANEL passed=%d failed=%d" % [passed, failed])

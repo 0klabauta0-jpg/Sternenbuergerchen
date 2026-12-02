@@ -28,11 +28,15 @@ const TASK_1159_EVENT_LOG_BORDER_COLOR: Color = UI_THEME.COLOR_BORDER
 
 # Experimental owner-indexed path; normal feedback remains the compatibility path.
 var _window_owner: RefCounted = null
+var _window_model: RefCounted = null
 var _window_revision := -1
 var _window_source_count := 0
 var _window_groups: Array = []
+var _window_group_ids: Array = []
 var _window_heights: Array = []
 var _window_layout_key: Array = []
+var _window_height_cache: Dictionary = {}
+var _window_measure_build_count := 0
 var _window_pending := false
 var _window_rebuilding := false
 var _window_first := ""
@@ -123,7 +127,8 @@ func apply_release_first_exchange_hud_density_fire_visual_polish(snapshot: Dicti
 	else:
 		max_visible_events = DEFAULT_MAX_VISIBLE_EVENTS
 	if _window_owner != null:
-		_schedule_window_update()
+		if int(_window_owner.call("get_revision")) == _window_revision:
+			set_projection_source(_window_owner, _selected_fireteam_ids, selected_only, null, _window_projection_input, _window_synthetic.values()[0] if not _window_synthetic.is_empty() else {})
 	else:
 		_refresh_display(true)
 
@@ -139,7 +144,8 @@ func set_projection_source(owner: RefCounted, selected_ids: PackedStringArray, s
 	var signature := {
 		"owner": owner.get_instance_id(), "revision": int(owner.call("get_revision")),
 		"selection": Array(selected_ids), "selected_only": selected_only,
-		"projection": projected_entries.duplicate(true) if projected_entries is Array else null,
+		"projection": projected_entries.duplicate(true) if projected_entries is Array else (projected_entries.get_instance_id() if projected_entries is RefCounted else null),
+		"projection_generation": int(projected_entries.call("generation")) if projected_entries is RefCounted else -1,
 		"synthetic": synthetic_entry.duplicate(true), "labels": _fireteam_display_labels.duplicate(),
 		"style": _release_first_exchange_hud_density_fire_visual_polish_active, "max_visible": max_visible_events,
 	}
@@ -156,29 +162,38 @@ func set_projection_source(owner: RefCounted, selected_ids: PackedStringArray, s
 		for index in _window_groups.size():
 			var span := float(_window_heights[index]) + separation
 			if cursor + span > _scroll.scroll_vertical:
-				_window_anchor = {"id": String(_window_groups[index].event_id), "offset": float(_scroll.scroll_vertical) - cursor}
+				_window_anchor = {"id": String(_window_group_ids[index]), "offset": float(_scroll.scroll_vertical) - cursor}
 				break
 			cursor += span
 	_window_owner = owner
 	_window_revision = int(owner.call("get_revision"))
 	_selected_fireteam_ids = _normalize_fireteam_ids(selected_ids)
-	var grouped: Dictionary = owner.call("build_projection_groups", owner.call("get_projection_index"), 5000) if projected_entries == null else {"entries": projected_entries}
-	_window_projection_input = projected_entries.duplicate(true) if projected_entries is Array else null
+	_window_model = projected_entries if projected_entries is RefCounted else null
+	var grouped: Dictionary
+	if _window_model != null:
+		var indices: Array = []
+		for index in int(_window_model.call("row_count")): indices.append(index)
+		grouped = {"entries":indices}
+	else:
+		grouped = owner.call("build_projection_groups", owner.call("get_projection_index"), 5000) if projected_entries == null else {"entries": projected_entries}
+	_window_projection_input = projected_entries.duplicate(true) if projected_entries is Array else projected_entries
 	_window_source_count = Array(grouped.entries).size()
 	_window_synthetic.clear()
 	if not synthetic_entry.is_empty(): _window_synthetic[String(synthetic_entry.get("event_id", ""))] = synthetic_entry.duplicate(true)
 	_window_groups.clear()
-	for entry: Dictionary in grouped.entries:
-		var team := String(entry.get("fireteam_id", "")).strip_edges().to_lower()
+	for entry: Variant in grouped.entries:
+		var team := String(_window_group_value(entry, "fireteam_id")).strip_edges().to_lower()
 		if selected_only and not _selected_fireteam_ids.is_empty() and not team.is_empty() and not _selected_fireteam_ids.has(team): continue
 		_window_groups.append(entry)
-	_window_groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var left := int(a.get("created_msec", 0))
-		var right := int(b.get("created_msec", 0))
-		return String(a.get("event_id", "")) < String(b.get("event_id", "")) if left == right else left > right
+	_window_groups.sort_custom(func(a: Variant, b: Variant) -> bool:
+		var left := int(_window_group_value(a, "created_msec"))
+		var right := int(_window_group_value(b, "created_msec"))
+		return String(_window_group_value(a, "event_id")) < String(_window_group_value(b, "event_id")) if left == right else left > right
 	)
 	if _release_first_exchange_hud_density_fire_visual_polish_active and max_visible_events > 0 and _window_groups.size() > max_visible_events:
 		_window_groups = _window_groups.slice(0, max_visible_events)
+	_window_group_ids.clear()
+	for group: Variant in _window_groups: _window_group_ids.append(String(_window_group_value(group, "event_id")))
 	_ensure_structure()
 	_last_feedback_snapshot_signature = ""
 	_apply_release_first_exchange_event_log_header_style()
@@ -191,14 +206,25 @@ func set_projection_source(owner: RefCounted, selected_ids: PackedStringArray, s
 	_schedule_window_update()
 
 
+func get_projection_model() -> RefCounted:
+	return _window_model
+
+
+func _window_group_value(group: Variant, key: String) -> Variant:
+	if _window_model != null and group is int: return _window_model.call("value", group, key)
+	if group is Dictionary: return group.get(key)
+	return null
+
+
 func _on_window_resize() -> void:
+	if _window_owner != null and int(_window_owner.call("get_revision")) != _window_revision: return
 	if _window_owner != null and _scroll.scroll_vertical > 0 and _window_heights.size() == _window_groups.size():
 		var cursor := 0.0
 		var separation := 4 if _release_first_exchange_hud_density_fire_visual_polish_active else 3
 		for index in _window_groups.size():
 			var span := float(_window_heights[index]) + separation
 			if cursor + span > _scroll.scroll_vertical:
-				_window_anchor = {"id": String(_window_groups[index].event_id), "offset": float(_scroll.scroll_vertical) - cursor}
+				_window_anchor = {"id": String(_window_group_ids[index]), "offset": float(_scroll.scroll_vertical) - cursor}
 				break
 			cursor += span
 	_schedule_window_update()
@@ -216,6 +242,8 @@ func _schedule_window_update() -> void:
 
 func _materialize_projection_window(offset: int, count: int) -> Array:
 	if _window_owner == null: return []
+	if _window_model != null:
+		return _window_model.call("materialize", _window_groups.slice(offset, mini(_window_groups.size(), offset + count)))
 	var entries: Array = _window_owner.call("get_projection_window", _window_groups, offset, count, _window_revision)
 	var by_id: Dictionary = {}
 	for entry: Dictionary in entries: by_id[String(entry.get("event_id", ""))] = entry
@@ -229,11 +257,24 @@ func _materialize_projection_window(offset: int, count: int) -> Array:
 
 func _measure_projection_rows(width: float, font: Font, font_size: int, line_height: float, line_spacing: int) -> Array:
 	var heights: Array = []
-	for group: Dictionary in _window_groups:
-		var text := _format_event_text(group)
+	var valid: Dictionary = {}
+	for group: Variant in _window_groups:
+		var text: String = _window_model.call("formatted_text", group, _fireteam_display_labels) if _window_model != null else _format_event_text(group)
+		var row_key := String(_window_model.call("row_key", group)) if _window_model != null else String(_window_group_value(group, "event_id"))
+		valid[row_key] = true
+		var signature := [text, width, font.get_instance_id(), font_size, line_height, line_spacing, _get_row_min_height()]
+		var cached: Dictionary = _window_height_cache.get(row_key, {})
+		if cached.get("signature") == signature:
+			heights.append(float(cached.height))
+			continue
+		_window_measure_build_count += 1
 		var measured := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_GRAPHEME_BOUND)
 		var lines := clampi(ceili(measured.y / maxf(line_height, 1.0)), 1, 2)
-		heights.append(maxf(_get_row_min_height(), lines * line_height + (lines - 1) * line_spacing))
+		var height := maxf(_get_row_min_height(), lines * line_height + (lines - 1) * line_spacing)
+		_window_height_cache[row_key] = {"signature":signature, "height":height}
+		heights.append(height)
+	for key: Variant in _window_height_cache.keys():
+		if not valid.has(key): _window_height_cache.erase(key)
 	return heights
 
 
@@ -267,7 +308,7 @@ func _update_projection_window() -> void:
 	if not _window_anchor.is_empty():
 		var anchor_position := 0.0
 		for index in _window_groups.size():
-			if String(_window_groups[index].event_id) == String(_window_anchor.id):
+			if String(_window_group_value(_window_groups[index], "event_id")) == String(_window_anchor.id):
 				scroll_position = roundi(anchor_position + float(_window_anchor.offset))
 				break
 			anchor_position += float(_window_heights[index]) + separation
@@ -317,6 +358,7 @@ func _update_projection_window() -> void:
 
 func set_event_entries(entries: Array, selected_fireteam_ids: PackedStringArray = PackedStringArray(), show_selected_only: Variant = null) -> void:
 	_window_owner = null
+	_window_model = null
 	_window_signature.clear()
 	_window_render_key.clear()
 	_last_feedback_snapshot_signature = ""
@@ -339,6 +381,9 @@ func set_selected_only(is_enabled: bool) -> void:
 	selected_only = is_enabled
 	_presentation_revision += 1
 	if _window_owner != null:
+		if int(_window_owner.call("get_revision")) != _window_revision:
+			_window_signature.clear()
+			return
 		set_projection_source(_window_owner, _selected_fireteam_ids, selected_only, null, _window_projection_input, _window_synthetic.values()[0] if not _window_synthetic.is_empty() else {})
 	else:
 		_refresh_display(true)

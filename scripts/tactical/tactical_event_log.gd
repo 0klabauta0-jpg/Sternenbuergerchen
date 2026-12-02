@@ -13,6 +13,7 @@ var _revision: int = 0
 var _projection_index_revision: int = -1
 var _projection_index: Array = []
 var _projection_entries_by_id: Dictionary = {}
+var _projection_authoritative_by_id: Dictionary = {}
 const PROJECTION_DELTA_HISTORY_LIMIT := 64
 var _projection_delta_history: Array = []
 
@@ -109,11 +110,49 @@ func _record_projection_delta(previous_ids: Dictionary) -> void:
 	var removed: Array = []
 	var upserts: Array = []
 	for id in previous_ids:
-		if not current_ids.has(id): removed.append(id)
+		if not current_ids.has(id):
+			removed.append(id)
+			_projection_authoritative_by_id.erase(id)
 	for entry: Dictionary in _entries:
-		if not previous_ids.has(String(entry.event_id)): upserts.append(_projection_metadata(entry))
+		if not previous_ids.has(String(entry.event_id)):
+			_projection_authoritative_by_id[String(entry.event_id)] = entry
+			upserts.append(String(entry.event_id))
 	_projection_delta_history.append({"revision":_revision, "removed_ids":removed, "upserts":upserts})
 	if _projection_delta_history.size() > PROJECTION_DELTA_HISTORY_LIMIT: _projection_delta_history.pop_front()
+
+
+## Gekapselter Blick auf die bestehenden Ownerdaten. IDs sind Werte; fuer
+## einzelne Felder werden ausschliesslich unveraenderliche Skalare ausgegeben.
+func get_projection_ids() -> Array:
+	return _projection_authoritative_by_id.keys()
+
+
+func get_projection_value(id: String, key: String, expected_revision: int) -> Variant:
+	if expected_revision != _revision or key not in ["event_id", "event_type", "severity", "created_msec", "fireteam_id", "unit_id", "short_text", "map_label"]: return null
+	var entry: Variant = _projection_authoritative_by_id.get(id)
+	if not entry is Dictionary: return null
+	var result: Variant = entry.get(key)
+	if result is String or result is StringName or result is int or result is float or result is bool or result == null: return result
+	return null
+
+
+func get_projection_id_delta(previous_revision: int) -> Dictionary:
+	if previous_revision == _revision:
+		return {"revision":_revision, "reset":false, "removed_ids":[], "upsert_ids":[]}
+	if previous_revision < 0 or previous_revision > _revision or _projection_delta_history.is_empty() or previous_revision < int(_projection_delta_history[0].revision) - 1:
+		return {"revision":_revision, "reset":true, "ids":get_projection_ids()}
+	var removed: Dictionary = {}
+	var upserts: Dictionary = {}
+	for change: Dictionary in _projection_delta_history:
+		if int(change.revision) <= previous_revision: continue
+		for id: Variant in change.removed_ids:
+			upserts.erase(String(id))
+			removed[String(id)] = true
+		for upsert_id: Variant in change.upserts:
+			var id := String(upsert_id)
+			removed.erase(id)
+			upserts[id] = true
+	return {"revision":_revision, "reset":false, "removed_ids":removed.keys(), "upsert_ids":upserts.keys()}
 
 
 ## Nur geaenderte IDs und ihre skalaren Indexdaten; nach verlorenem Verlauf
@@ -130,11 +169,15 @@ func get_projection_delta(previous_revision: int) -> Dictionary:
 		for id: Variant in change.removed_ids:
 			upserts.erase(String(id))
 			removed[String(id)] = true
-		for entry: Dictionary in change.upserts:
-			var id := String(entry.event_id)
+		for upsert_id: Variant in change.upserts:
+			var id := String(upsert_id)
 			removed.erase(id)
-			upserts[id] = entry
-	return {"revision":_revision, "reset":false, "removed_ids":removed.keys(), "upserts":upserts.values().duplicate(true)}
+			upserts[id] = true
+	var metadata: Array = []
+	for id in upserts:
+		var entry: Variant = _projection_authoritative_by_id.get(id)
+		if entry is Dictionary: metadata.append(_projection_metadata(entry))
+	return {"revision":_revision, "reset":false, "removed_ids":removed.keys(), "upserts":metadata}
 
 
 ## Leichter, ableitbarer Index fuer Filterung und Kontaktgruppen. Er enthaelt
@@ -146,10 +189,9 @@ func get_projection_index() -> Array:
 
 
 func get_entries_by_ids(ids: Array) -> Array:
-	_ensure_projection_index()
 	var result: Array = []
 	for id in ids:
-		var entry: Variant = _projection_entries_by_id.get(String(id))
+		var entry: Variant = _projection_authoritative_by_id.get(String(id))
 		if entry is Dictionary:
 			result.append(entry.duplicate(true))
 	return result
@@ -195,14 +237,13 @@ func build_projection_groups(index: Array, window_msec: int) -> Dictionary:
 ## werden separat kopiert; keine Referenz auf den Owner oder den Index entweicht.
 func get_projection_window(groups: Array, offset: int, limit: int, expected_revision: int) -> Array:
 	if expected_revision != _revision: return []
-	_ensure_projection_index()
 	var result: Array = []
 	var start := clampi(offset, 0, groups.size())
 	var end := mini(groups.size(), start + maxi(limit, 0))
 	for index in range(start, end):
 		var group: Variant = groups[index]
 		if not group is Dictionary: continue
-		var source: Variant = _projection_entries_by_id.get(String(group.get("event_id", "")))
+		var source: Variant = _projection_authoritative_by_id.get(String(group.get("event_id", "")))
 		if not source is Dictionary: continue
 		var entry: Dictionary = source.duplicate(true)
 		if group.has("repeat_count"):

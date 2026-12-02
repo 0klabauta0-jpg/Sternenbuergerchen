@@ -1,6 +1,7 @@
 extends SceneTree
 const LOG = preload("res://scripts/tactical/tactical_event_log.gd")
 const PANEL = preload("res://scripts/ui/tactical_event_log_panel.gd")
+const MODEL = preload("res://scripts/tactical/tactical_event_projection.gd")
 class CountingLog:
 	extends "res://scripts/tactical/tactical_event_log.gd"
 	var max_window_request := 0
@@ -22,12 +23,13 @@ func check(ok: bool, label: String) -> void:
 	print("PASS " if ok else "FAIL ", label)
 func visible_anchor(panel: Control) -> Dictionary:
 	var groups: Array = panel.get("_window_groups")
+	var ids: Array = panel.get("_window_group_ids") if panel.get("_window_group_ids") != null else []
 	var heights: Array = panel.get("_window_heights")
 	var scroll: ScrollContainer = panel.get("_scroll")
 	var cursor := 0.0
 	for idx in groups.size():
 		var span := float(heights[idx]) + 3.0
-		if cursor + span > scroll.scroll_vertical: return {"id":groups[idx].event_id, "offset":float(scroll.scroll_vertical) - cursor}
+		if cursor + span > scroll.scroll_vertical: return {"id":ids[idx] if ids.size() == groups.size() else groups[idx].event_id, "offset":float(scroll.scroll_vertical) - cursor}
 		cursor += span
 	return {}
 func run() -> void:
@@ -102,6 +104,30 @@ func run() -> void:
 	for i in 5: await process_frame
 	check(Array(panel.get("_window_groups")).size() == 101, "Filterumschaltung stellt gesamte Historie wieder her")
 	check(panel.get_rendered_event_entries().size() == 101, "Debugzugriff bleibt vollstaendig und explizit")
+	var metadata := {}
+	for entry: Dictionary in owner.get_projection_index(): metadata[entry.event_id] = entry
+	var model = MODEL.new()
+	model.configure(owner, owner.get_revision(), metadata)
+	panel.call("set_projection_source", owner, PackedStringArray(), false, null, model)
+	for i in 5: await process_frame
+	check(panel.has_method("get_projection_model") and panel.call("get_projection_model") == model and panel.get_rendered_event_entries().size() == 101 and list.get_child_count() < 30, "gekapselter Gruppenbesitzer liefert vollstaendigen Debugvertrag bei begrenztem Fenster")
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value / 2.0)
+	for i in 5: await process_frame
+	var model_anchor := visible_anchor(panel)
+	var measures_before: int = int(panel.get("_window_measure_build_count"))
+	owner.ingest_events([{"event_id":"newer","event_type":"needs_orders","created_msec":300000,"short_text":"Neuer"}])
+	metadata["newer"] = true
+	model.configure(owner,owner.get_revision(),metadata)
+	panel.call("set_projection_source", owner, PackedStringArray(), false, null, model)
+	for i in 5: await process_frame
+	check(visible_anchor(panel).get("id") == model_anchor.get("id"), "revidierter Gruppenbesitzer behaelt beim Einfuegen die sichtbare Zeile")
+	check(int(panel.get("_window_measure_build_count")) <= measures_before + 1, "neue Revision misst nur die neue Zeile erneut")
+	panel.apply_release_first_exchange_hud_density_fire_visual_polish({"active":true,"style_id":panel.RELEASE_FIRST_EXCHANGE_HUD_DENSITY_FIRE_VISUAL_POLISH_STYLE_ID,"event_log_max_visible_events":5})
+	for i in 5: await process_frame
+	check(panel.get_rendered_event_entries().size()==5, "Kontaktdichte begrenzt die bisherigen sichtbaren Eintraege")
+	panel.apply_release_first_exchange_hud_density_fire_visual_polish({"active":false})
+	for i in 5: await process_frame
+	check(panel.get_rendered_event_entries().size()==102, "Deaktivierte Kontaktdichte gibt gesamte Historie wieder frei")
 	var small = LOG.new()
 	small.ingest_events([
 		{"event_id":"a", "event_type":"needs_orders", "created_msec":2, "short_text":"Eine Zeile mit grenzwertiger Laenge fuer den letzten sichtbaren Teil"},

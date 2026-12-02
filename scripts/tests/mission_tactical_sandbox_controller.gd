@@ -561,6 +561,7 @@ var _panel_event_log_cache_revision: int = -1
 var _panel_event_log_cache: Array = []
 var _panel_quiet_signature: Dictionary = {}
 var _panel_indexed_signature: Dictionary = {}
+var _panel_projection_model: RefCounted = null
 var _panel_projection_index_owner: RefCounted = null
 var _panel_projection_index_revision := -1
 var _panel_projection_index_by_id: Dictionary = {}
@@ -5046,28 +5047,69 @@ func _panel_projection_stable_context(value: Variant, parent_key: String = "") -
 
 # Nur private, skalare Darstellungsdaten. Bei neuer Revision werden vorhandene
 # IDs gezielt entfernt/ersetzt; nach verlorenem Verlauf greift der Owner-Fallback.
-func _get_panel_projection_index(owner: RefCounted) -> Array:
+func _update_panel_projection_index(owner: RefCounted) -> void:
 	var revision := int(owner.call("get_revision"))
 	if _panel_projection_index_owner != owner:
 		_panel_projection_index_owner = owner
 		_panel_projection_index_revision = -1
 		_panel_projection_index_by_id.clear()
 	if _panel_projection_index_revision != revision:
-		var delta: Dictionary = owner.call("get_projection_delta", _panel_projection_index_revision)
+		var delta: Dictionary = owner.call("get_projection_id_delta", _panel_projection_index_revision)
 		if bool(delta.get("reset", false)):
 			_panel_projection_index_by_id.clear()
-			for entry: Dictionary in delta.get("entries", []): _panel_projection_index_by_id[String(entry.event_id)] = entry
+			for id: Variant in delta.get("ids", []): _panel_projection_index_by_id[String(id)] = true
 		else:
 			for id in delta.get("removed_ids", []): _panel_projection_index_by_id.erase(String(id))
-			for entry: Dictionary in delta.get("upserts", []): _panel_projection_index_by_id[String(entry.event_id)] = entry
+			for id: Variant in delta.get("upsert_ids", []): _panel_projection_index_by_id[String(id)] = true
 		_panel_projection_index_revision = int(delta.get("revision", -1))
-	var result := _panel_projection_index_by_id.values()
-	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var left := int(a.get("created_msec", 0))
-		var right := int(b.get("created_msec", 0))
-		return String(a.get("event_id", "")) < String(b.get("event_id", "")) if left == right else left > right
-	)
-	return result
+
+
+# Gekapselter Gruppen-/Fallbackbesitzer: der Bestand bleibt im privaten Index;
+# hier werden nur Gruppen-IDs und hoechstens zwei synthetische Zeilen erzeugt.
+func _build_panel_projection_model(owner: RefCounted, density: Dictionary, decision: Dictionary) -> Dictionary:
+	_update_panel_projection_index(owner)
+	if _panel_projection_model == null:
+		_panel_projection_model = load("res://scripts/tactical/tactical_event_projection.gd").new()
+	_panel_projection_model.call("configure", owner, int(owner.call("get_revision")), _panel_projection_index_by_id, CONNECTED_FIRST_CONTACT_EVENT_LOG_DEDUPE_WINDOW_MSEC)
+	var has_contact := false
+	var newest := 0
+	for index in int(_panel_projection_model.call("row_count")):
+		var text := String(_panel_projection_model.call("value", index, "short_text"))
+		var label := String(_panel_projection_model.call("value", index, "map_label"))
+		if text.contains("CONTACT FIRE") or label.contains("CONTACT FIRE"): has_contact = true
+		newest = maxi(newest, int(_panel_projection_model.call("value", index, "created_msec")))
+	var fallback: Dictionary = {}
+	if (bool(density.get("visibility_persistence_active", false)) and not has_contact) or int(_panel_projection_model.call("row_count")) == 0:
+		fallback = _build_release_firefight_event_log_fallback_entry(decision, density)
+		if not fallback.is_empty():
+			_panel_projection_model.call("add_synthetic", fallback)
+			newest = maxi(newest, int(fallback.get("created_msec", 0)))
+	# Der Sync benoetigt aus dem Ereignisbestand nur den groessten Zeitpunkt,
+	# um seine eigene Kontaktzeile danach einzuordnen. Kein Ereignistext wird
+	# dafuer aus dem Besitzerindex kopiert.
+	var tiny_entries: Array = [{"created_msec":newest}] if int(_panel_projection_model.call("row_count")) > 0 else []
+	var tiny_feedback := {
+		"selected_fireteam_status_label_text": _get_label_text(FIRETEAM_STATUS_LABEL_PATH),
+		"mission_control_status_text": _get_label_text(STRATEGIC_STATUS_LABEL_PATH),
+		"combat_hud_density": density,
+		"release_firefight_event_log_display": {"entries":tiny_entries, "fallback_entry":fallback},
+	}
+	var sync := _build_release_first_exchange_real_window_hud_source_sync_snapshot_from_feedback(tiny_feedback)
+	var polish: Dictionary = {}
+	if bool(sync.get("active", false)):
+		_panel_projection_model.call("remove_event_id", "task_883_real_window_contact_fire_source_sync")
+		# Der alte Sync entfernt diese ID vor der Zeitberechnung, auch wenn ein
+		# fremdes Ereignis dieselbe ID und einen sehr grossen Zeitstempel traegt.
+		newest = 0
+		for index in int(_panel_projection_model.call("row_count")):
+			newest = maxi(newest, int(_panel_projection_model.call("value", index, "created_msec")))
+		tiny_entries = [{"created_msec":newest}] if int(_panel_projection_model.call("row_count")) > 0 else []
+		tiny_feedback.release_firefight_event_log_display.entries = tiny_entries
+		sync = _build_release_first_exchange_real_window_hud_source_sync_snapshot_from_feedback(tiny_feedback)
+		var synthetic: Dictionary = Dictionary(sync.get("event_log_display", {})).get("fallback_entry", {})
+		if not synthetic.is_empty(): _panel_projection_model.call("add_synthetic", synthetic)
+		polish = _apply_release_first_exchange_hud_density_fire_visual_polish_to_feedback(tiny_feedback, sync).get("release_first_exchange_hud_density_fire_visual_polish", {})
+	return {"model":_panel_projection_model, "polish":polish}
 
 
 func _refresh_tactical_event_log_panel() -> Dictionary:
@@ -5114,7 +5156,7 @@ func _refresh_tactical_event_log_panel() -> Dictionary:
 	# behalten ihren bisherigen vollstaendigen Vertrag.
 	if panel.has_method("set_projection_source"):
 		_ensure_tactical_event_log()
-		if _tactical_event_log != null and _tactical_event_log.has_method("get_projection_delta"):
+		if _tactical_event_log != null and _tactical_event_log.has_method("get_projection_id_delta"):
 			var indexed_signature := {
 				"panel": panel.get_instance_id(), "panel_revision": int(panel.call("get_presentation_revision")),
 				"owner": _tactical_event_log.get_instance_id(), "revision": get_tactical_event_log_revision(),
@@ -5126,14 +5168,13 @@ func _refresh_tactical_event_log_panel() -> Dictionary:
 			}
 			if indexed_signature == _panel_indexed_signature: return {}
 			_panel_feedback_build_count += 1
-			var indexed_feedback: Dictionary = _build_live_tactical_event_log_feedback_from_entries(_get_panel_projection_index(_tactical_event_log))
+			var projection: Dictionary = _build_panel_projection_model(_tactical_event_log, density, decision)
 			if panel.has_method("set_fireteam_display_labels"):
 				panel.call("set_fireteam_display_labels", fireteam_labels)
-			var indexed_display: Dictionary = indexed_feedback.get("release_firefight_event_log_display", {})
-			panel.call("set_projection_source", _tactical_event_log, _selected_fireteam_ids, null, indexed_feedback.get("event_log_selected_only_default", false), indexed_feedback.get("tactical_event_log", []), indexed_display.get("fallback_entry", {}))
-			if indexed_feedback.has("release_first_exchange_hud_density_fire_visual_polish") and panel.has_method("apply_release_first_exchange_hud_density_fire_visual_polish"):
-				panel.call("apply_release_first_exchange_hud_density_fire_visual_polish", indexed_feedback.release_first_exchange_hud_density_fire_visual_polish)
-				panel.call("set_projection_source", _tactical_event_log, _selected_fireteam_ids, null, null, indexed_feedback.get("tactical_event_log", []), indexed_display.get("fallback_entry", {}))
+			panel.call("set_projection_source", _tactical_event_log, _selected_fireteam_ids, null, _is_connected_multiplayer_hud_session() and not _selected_fireteam_ids.is_empty(), projection.model)
+			if not Dictionary(projection.polish).is_empty() and panel.has_method("apply_release_first_exchange_hud_density_fire_visual_polish"):
+				panel.call("apply_release_first_exchange_hud_density_fire_visual_polish", projection.polish)
+				panel.call("set_projection_source", _tactical_event_log, _selected_fireteam_ids, null, null, projection.model)
 			indexed_signature["panel_revision"] = int(panel.call("get_presentation_revision"))
 			indexed_signature["fallback_created_msec"] = _release_firefight_event_log_fallback_created_msec
 			_panel_indexed_signature = indexed_signature
