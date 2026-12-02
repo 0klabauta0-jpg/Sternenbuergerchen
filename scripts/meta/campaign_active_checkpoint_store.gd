@@ -6,12 +6,16 @@ const HOME_PATH := "user://campaigns/introduction/checkpoint_v1.json"
 const MAX_BYTES := 8 * 1024 * 1024
 const MAX_ITEMS := 65536
 const MAX_DEPTH := 32
+## V2 wraps typed owner values to preserve numeric precision through JSON.
+## The legacy bound remains unchanged for every other schema.
+const MAX_V2_DEPTH := 48
+const V2_WIRE_ENCODING := "checkpoint_value_codec.ieee754le.v1"
 const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
 const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 
 static func save_checkpoint(payload: Dictionary, validator: Callable, path: String = DEFAULT_PATH, prior_validator: Callable = Callable(), expected_version: String = "") -> Dictionary:
 	if not _valid_path(path): return _reject("invalid_checkpoint_path")
-	if not validator.is_valid() or not _json_value(payload): return _reject("invalid_active_checkpoint")
+	if not validator.is_valid() or not _json_payload(payload): return _reject("invalid_active_checkpoint")
 	var validated: Variant = validator.call(payload.duplicate(true))
 	if not validated is Dictionary or not validated.get("ok",false): return validated if validated is Dictionary else _reject("invalid_active_checkpoint")
 	var content := JSON.stringify(payload, "\t", true, true)
@@ -77,7 +81,7 @@ static func load_checkpoint(validator: Callable, path: String = DEFAULT_PATH) ->
 	file.close()
 	if parse_error != OK: return _reject("invalid_checkpoint_json")
 	var parsed: Variant = parser.data
-	if not parsed is Dictionary or not _json_value(parsed): return _reject("invalid_checkpoint_json")
+	if not parsed is Dictionary or not _json_payload(parsed): return _reject("invalid_checkpoint_json")
 	var validated: Variant = validator.call(parsed.duplicate(true))
 	if not validated is Dictionary or not validated.get("ok",false): return validated if validated is Dictionary else _reject("invalid_active_checkpoint")
 	return {"ok":true,"payload":parsed}
@@ -113,8 +117,15 @@ static func _valid_path(path: String) -> bool:
 		if segment in ["", ".", ".."]: return false
 	return path.to_lower() != HOME_PATH.to_lower()
 
-static func _json_value(value: Variant, depth: int = 0) -> bool:
-	if depth > MAX_DEPTH: return false
+static func _json_payload(value: Dictionary) -> bool:
+	# Recognize the complete fixed outer envelope before choosing the V2 bound;
+	# the supplied owner validator still has to validate all component contents.
+	var is_v2: bool = value.size() == 3 and value.has_all(["schema", "wire_encoding", "components"]) and value.get("schema") == "campaign_active_checkpoint.v2" and value.get("wire_encoding") == V2_WIRE_ENCODING and value.get("components") is Dictionary
+	var limit := MAX_V2_DEPTH if is_v2 else MAX_DEPTH
+	return _json_value(value, 0, limit)
+
+static func _json_value(value: Variant, depth: int = 0, max_depth: int = MAX_DEPTH) -> bool:
+	if depth > max_depth: return false
 	match typeof(value):
 		TYPE_NIL, TYPE_BOOL, TYPE_STRING: return true
 		TYPE_INT: return abs(float(value)) <= 9007199254740991.0
@@ -122,12 +133,12 @@ static func _json_value(value: Variant, depth: int = 0) -> bool:
 		TYPE_ARRAY:
 			if value.size() > MAX_ITEMS: return false
 			for child in value:
-				if not _json_value(child,depth+1): return false
+				if not _json_value(child,depth+1,max_depth): return false
 			return true
 		TYPE_DICTIONARY:
 			if value.size() > MAX_ITEMS: return false
 			for key in value:
-				if typeof(key) != TYPE_STRING or not _json_value(value[key],depth+1): return false
+				if typeof(key) != TYPE_STRING or not _json_value(value[key],depth+1,max_depth): return false
 			return true
 	return false
 
