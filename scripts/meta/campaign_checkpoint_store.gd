@@ -450,7 +450,11 @@ static func load_checkpoint(path: String = DEFAULT_PATH) -> Dictionary:
 	_memo_result = loaded.duplicate(true)
 	return loaded
 
-static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH) -> Dictionary:
+## Explicit opt-in; callers must publish the returned private owner themselves.
+static func load_checkpoint_bound(path: String = DEFAULT_PATH) -> Dictionary:
+	return _load_checkpoint_from_disk(path, true)
+
+static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH, allow_bound: bool = false) -> Dictionary:
 	real_loads += 1
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
@@ -467,7 +471,12 @@ static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH) -> Dictionar
 		return {"ok":false,"reason":"invalid_checkpoint_json"}
 	# Nur im Speicher: die Datei bleibt, wie sie ist (ein Einsatzstand haengt an ihrer Pruefsumme).
 	var relocated: Array = adopt_relocated_maps(parsed)
-	var result := validate_payload(parsed)
+	var result: Dictionary
+	if allow_bound:
+		var candidate: Dictionary = load("res://scripts/meta/campaign_system_binding.gd").prepare_persisted_home(parsed)
+		result = {"ok":true, "candidate":candidate} if candidate.get("ok", false) else candidate
+	else:
+		result = validate_payload(parsed)
 	if result.ok:
 		result["payload"] = parsed
 		if not relocated.is_empty():
@@ -513,6 +522,17 @@ static func _relocation_notices(payload: Dictionary, relocated: Array) -> Array:
 		notices.append("Die Karte von %s wurde überarbeitet; der Ort beginnt frisch." % display.location_name(place, record))
 	return notices
 static func save_checkpoint(payload: Dictionary, path: String = DEFAULT_PATH) -> Dictionary:
+	return _save_checkpoint_guarded(payload, path, {})
+
+## Explicit bound save only. Normal callers cannot read or overwrite this schema.
+static func save_checkpoint_bound(payload: Dictionary, fleet_state: Dictionary, path: String = DEFAULT_PATH, expected_version: String = "") -> Dictionary:
+	if payload.get("schema_version") != 2: return {"ok":false,"reason":"invalid_home_binding"}
+	# The default slot also coordinates active and pending-loss artifacts. Only
+	# the outer campaign owner may publish there under its combined lease.
+	if ProjectSettings.globalize_path(path).simplify_path().to_lower() == ProjectSettings.globalize_path(DEFAULT_PATH).simplify_path().to_lower(): return {"ok":false,"reason":"bound_owner_required"}
+	return _save_checkpoint_guarded(payload, path, fleet_state, expected_version)
+
+static func _save_checkpoint_guarded(payload: Dictionary, path: String, fleet_state: Dictionary, expected_version: String = "") -> Dictionary:
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
 	var guarded_paths := [path]
@@ -526,20 +546,22 @@ static func save_checkpoint(payload: Dictionary, path: String = DEFAULT_PATH) ->
 		var pending := load_pending_total_loss(PENDING_TOTAL_LOSS_PATH, path)
 		if not pending.get("ok", false): saved = {"ok":false,"reason":"pending_invalid"}
 		elif pending.get("matches_checkpoint", false): saved = {"ok":false,"reason":"pending_total_loss_unapplied"}
-		else: saved = _save_checkpoint_locked(payload, path)
+		else: saved = _save_checkpoint_locked(payload, path, expected_version, fleet_state)
 	else:
-		saved = _save_checkpoint_locked(payload, path)
+		saved = _save_checkpoint_locked(payload, path, expected_version, fleet_state)
 	if saved.get("retain_lock", false): return saved
 	if not LOCK.release(lease): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
 	return saved
 
-static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_version: String = "") -> Dictionary:
-	var result := validate_payload(payload)
+static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_version: String = "", fleet_state: Dictionary = {}) -> Dictionary:
+	var bound: bool = payload.get("schema_version") == 2
+	var result: Dictionary = load("res://scripts/meta/campaign_system_binding.gd").validate_home(payload, fleet_state) if bound else validate_payload(payload)
 	if not result.ok:
 		return result
 	if FileAccess.file_exists(path):
-		var prior := _load_checkpoint_from_disk(path)
+		var prior := _load_checkpoint_from_disk(path, bound)
 		if not prior.get("ok", false): return {"ok":false,"reason":"previous_checkpoint_invalid"}
+		if bound and prior.payload.get("schema_version") != 2: return {"ok":false,"reason":"previous_checkpoint_version_mismatch"}
 	var content := JSON.stringify(payload, "\t", true)
 	if content.to_utf8_buffer().size() > MAX_BYTES:
 		return {"ok":false,"reason":"checkpoint_too_large"}
