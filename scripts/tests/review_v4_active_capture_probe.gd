@@ -1,5 +1,6 @@
 extends "res://scripts/tests/review_v4_real_route_probe.gd"
 ## Real V4 flight and landing; capture only after natural owner quiescence.
+const SLOT=preload("res://scripts/meta/campaign_v4_solo_slot.gd")
 const OLD_ACTIVE_PROBE=["user://campaigns/introduction/checkpoint_v1.json","user://campaigns/introduction/active_checkpoint_v1.json","user://campaigns/introduction/pending_total_loss_v1.json"]
 var intro_hashes:Array=[]
 func _configure_entry()->void:
@@ -29,6 +30,23 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
   _check(not preflight.prepare(forged,_runtime).get("ok",false),"V4 preflight rejects a foreign home hash")
   forged=wire.duplicate(true);forged.fleet.system_fingerprint="0".repeat(64)
   _check(not preflight.prepare(forged,_runtime).get("ok",false),"V4 preflight rejects a foreign fleet fingerprint")
+  var factory=load("res://scripts/mission/campaign_active_scene_preflight.gd")
+  var home:Dictionary=SLOT.load_candidate()
+  var created:Dictionary=factory.instantiate_scene(wire,home.get("candidate",{}).get("payload",{}))
+  _check(created.get("ok",false),"V4 fresh mission scene instantiates")
+  if created.get("ok",false):
+   var staged:Node=created.scene;staged.hide();staged.get_node("SimulationRoot").process_mode=Node.PROCESS_MODE_ALWAYS;staged.get_node("CombatLoopDriver").process_mode=Node.PROCESS_MODE_ALWAYS
+   root.add_child(staged)
+   for i in range(5):await physics_frame
+   staged.get_node("SimulationRoot").process_mode=Node.PROCESS_MODE_DISABLED;staged.get_node("CombatLoopDriver").process_mode=Node.PROCESS_MODE_DISABLED
+   var scene_candidate:Dictionary=factory.prepare(staged,wire,_runtime)
+   _check(scene_candidate.get("ok",false),"V4 fresh mission scene preflight accepts capture (%s)"%String(scene_candidate.get("reason","")))
+   if scene_candidate.get("ok",false):_check(factory.validate(scene_candidate).get("ok",false),"V4 scene candidate remains bound")
+   var transaction=load("res://scripts/mission/campaign_active_world_transaction.gd")
+   var joined:Dictionary=transaction.prepare(wire,_runtime,staged)
+   _check(joined.get("ok",false),"V4 world and scene prepare together (%s)"%String(joined.get("reason","")))
+   if joined.get("ok",false):_check(transaction.validate(joined).get("ok",false),"V4 joined candidates validate together")
+   staged.queue_free();await process_frame
  var after:Array=[]
  for path in OLD_ACTIVE_PROBE:after.append(FileAccess.get_sha256(path))
  _check(after==intro_hashes,"V4 capture leaves all introduction files byte-identical")

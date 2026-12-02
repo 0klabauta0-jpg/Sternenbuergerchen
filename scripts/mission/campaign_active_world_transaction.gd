@@ -26,7 +26,7 @@ static func prepare(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
 	if adapter_stamp.is_empty(): return _bad("campaign_unavailable")
 	var world: Dictionary = WORLD.prepare(data,adapter,root)
 	if not world.get("ok",false): return world
-	var mission: Dictionary = SCENE.prepare(scene,data)
+	var mission: Dictionary = SCENE.prepare(scene,data,adapter)
 	if not mission.get("ok",false): return mission
 	var prepared := {"ok":true,"adapter":adapter,"root":root,"adapter_stamp":adapter_stamp,"data_sha256":JSON.stringify(data,"",true,true).sha256_text(),"world":world,"scene":mission,"campaign":world.campaign.export_state(),"supply":world.supply.export_state(),"onboarding":world.onboarding.export_state(),"equipment":world.equipment.export_state(),"market":world.market.export_state(),"wings":world.wing.export_checkpoint_state(),"systems":world.space.export_systems_checkpoint()}
 	var seal:=PreparedRouteSeal.new()

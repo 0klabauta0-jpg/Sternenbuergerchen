@@ -22,4 +22,21 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
   var candidate:Dictionary=preflight.prepare(wire,_runtime)
   _check(candidate.get("ok",false),"V2 detached world preflight accepts bound capture (%s)"%String(candidate.get("reason","")))
   if candidate.get("ok",false):candidate.root.free()
+  var factory=load("res://scripts/mission/campaign_active_scene_preflight.gd")
+  var home:Dictionary=STORE.load_checkpoint()
+  var created:Dictionary=factory.instantiate_scene(wire,home.get("payload",{}))
+  _check(created.get("ok",false),"V2 fresh mission scene instantiates")
+  if created.get("ok",false):
+   var staged:Node=created.scene;staged.hide();staged.get_node("SimulationRoot").process_mode=Node.PROCESS_MODE_ALWAYS;staged.get_node("CombatLoopDriver").process_mode=Node.PROCESS_MODE_ALWAYS
+   root.add_child(staged)
+   for i in range(5):await physics_frame
+   staged.get_node("SimulationRoot").process_mode=Node.PROCESS_MODE_DISABLED;staged.get_node("CombatLoopDriver").process_mode=Node.PROCESS_MODE_DISABLED
+   var scene_candidate:Dictionary=factory.prepare(staged,wire,_runtime)
+   _check(scene_candidate.get("ok",false),"V2 fresh mission scene preflight accepts capture (%s)"%String(scene_candidate.get("reason","")))
+   if scene_candidate.get("ok",false):_check(factory.validate(scene_candidate).get("ok",false),"V2 scene candidate remains bound")
+   var transaction=load("res://scripts/mission/campaign_active_world_transaction.gd")
+   var joined:Dictionary=transaction.prepare(wire,_runtime,staged)
+   _check(joined.get("ok",false),"V2 world and scene prepare together (%s)"%String(joined.get("reason","")))
+   if joined.get("ok",false):_check(transaction.validate(joined).get("ok",false),"V2 joined candidates validate together")
+   staged.queue_free();await process_frame
  return false # This probe ends after capture, before the independent boarding test.
