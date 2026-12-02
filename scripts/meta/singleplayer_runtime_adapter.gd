@@ -2240,6 +2240,24 @@ func _record_surface_orbit_intent(craft_id: String, target_orbit_id: String) -> 
 func requires_surface_orbit_exit_band(craft_id: String) -> bool:
 	return _surface_orbit_path_enabled and not Dictionary(_surface_orbit_intents.get(craft_id, {})).is_empty()
 
+## After a confirmed cancelled approach, automatic flight may return from the
+## outer orbit band to the same planet gate before reusing the paid receipt.
+func _start_cancelled_reapproach_transit(craft_id: String, location_id: String, request_id: String, signature: String) -> Dictionary:
+	if _simulation == null: return _reject("runtime_unavailable", "Simulation ist nicht bereit")
+	var token := String(_departure_token_by_craft.get(craft_id, ""))
+	if not _simulation.has_confirmed_cancelled_departure(self, craft_id, token):
+		return _reject("cancel_receipt_invalid", "Bestaetigter Abbruchbeleg fuer den Wiederanflug fehlt")
+	var preview := preview_reapproach(craft_id)
+	if not preview.get("ok", false): return preview
+	var departure: Dictionary = preview.get("departure", {})
+	if String(departure.get("craft_id", "")) != craft_id or String(departure.get("destination_location_id", "")) != location_id:
+		return _reject("destination_mismatch", "Anflugziel passt nicht zum Abflugbeleg")
+	var started: Dictionary = _simulation.start_singleplayer_orbit_transit(self, craft_id, location_id, "inbound", _request_id("orbit-transit", {"craft_id":craft_id}))
+	if not started.get("ok", false): return started
+	_surface_orbit_intents[craft_id] = {"location_id":location_id, "target_orbit_id":String(get_space_travel_snapshot(craft_id).get("orbit_id", "")),
+		"direction":"inbound", "status":"flying", "pending_approach":{"request_id":request_id, "signature":signature}}
+	return {"ok":true, "pending":true, "message":"Orbitdurchflug läuft; Anflug folgt am Planetentor"}
+
 func _request_space_operation(operation: String, data: Dictionary, request_id: String) -> Dictionary:
 	var snapshot := get_space_travel_snapshot(String(data.get("craft_id","")))
 	var craft_id := String(data.get("craft_id", snapshot.get("craft_id", "")))
@@ -2318,6 +2336,10 @@ func _request_space_operation(operation: String, data: Dictionary, request_id: S
 		if String(Dictionary(snapshot.get("location_orbits",{})).get(location_id,"")) != String(snapshot.orbit_id):
 			return _reject("destination_orbit_mismatch","Zielort gehört nicht zum aktuellen Orbit; kein Treibstoff verbraucht")
 		var transit: Dictionary = _surface_orbit_intents.get(craft_id, {})
+		if not station_dock and not station_landing and transit.get("status") == "arrived" and transit.get("direction") == "outbound" and not _orbit_auto_off(craft_id):
+			if data.size() != 2: return _reject("invalid_command", "Anflugauftrag enthält unbekannte Angaben")
+			if transit.get("location_id") != location_id: return _reject("destination_mismatch", "Anflugziel passt nicht zum Orbitdurchflug")
+			return _start_cancelled_reapproach_transit(craft_id, location_id, request_id, signature)
 		if not station_dock and not station_landing and transit.get("status") in ["starting", "flying"] and not _orbit_auto_off(craft_id):
 			if transit.has("pending_warp"): return _reject("warp_pending", "Vorgemerkten Warp zuerst abschließen oder abbrechen")
 			if transit.get("direction") != "inbound": return _reject("orbit_direction_conflict", "Während des Ausflugs ist kein Anflug vorgemerkt")
