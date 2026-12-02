@@ -133,7 +133,8 @@ $pckPath = Join-Path $releaseDirectory "$baseName.pck"
 $consoleExePath = Join-Path $releaseDirectory "$baseName.console.exe"
 $runtimeDllNames = @(
 	"liblimboai.windows.template_release.x86_64.dll",
-	"libterrain.windows.release.x86_64.dll"
+	"libterrain.windows.release.x86_64.dll",
+	"native_navigation.windows.template_release.x86_64.dll"
 )
 $provenanceFileName = [string]$contract.runtime_provenance_file
 if ([string]::IsNullOrWhiteSpace($provenanceFileName)) {
@@ -158,6 +159,62 @@ foreach ($entry in $requiredFiles.GetEnumerator()) {
 	}
 }
 
+# Run the packaged adapter against a small real terrain query in an isolated profile.
+# A file's presence alone cannot show whether Godot loaded it or fell back.
+$navigationProbe = [ordered]@{
+    attempted = $false
+    process_exit_code = $null
+    assertions_passed = 0
+    assertions_failed = 0
+    backend = ""
+    engine_errors = @()
+    timed_out = $false
+    output = ""
+}
+if ($requiredFiles.console_exe.exists -and $requiredFiles.pck.exists -and $requiredFiles['native_navigation.windows.template_release.x86_64.dll'].exists) {
+    $navigationProbe.attempted = $true
+    $probeProfile = Join-Path ([System.IO.Path]::GetTempPath()) ("sb_release_probe_" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $probeProfile | Out-Null
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = $consoleExePath
+    $startInfo.Arguments = '--headless --script res://scripts/tests/review_native_start_probe.gd'
+    $startInfo.WorkingDirectory = $releaseDirectory
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.EnvironmentVariables['APPDATA'] = $probeProfile
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $startInfo
+    try {
+        if (-not $process.Start()) { throw 'process_start_failed' }
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(30000)) {
+            $navigationProbe.timed_out = $true
+            $process.Kill()
+            $process.WaitForExit()
+        }
+        $navigationProbe.process_exit_code = $process.ExitCode
+        $stdout = $stdoutTask.GetAwaiter().GetResult()
+        $stderr = $stderrTask.GetAwaiter().GetResult()
+        $navigationProbe.output = $stdout + "`n" + $stderr
+        $navigationProbe.engine_errors = @($navigationProbe.output -split "`r?`n" | Where-Object { $_ -match '(?i)(SCRIPT ERROR:|ERROR:|ObjectDB instances leaked|resources still in use)' })
+        $markers = @($stdout -split "`r?`n" | Where-Object { $_ -match '^REVIEW_NATIVE_START_PROBE ' })
+        if ($markers.Count -eq 1) {
+            $result = ($markers[0] -replace '^REVIEW_NATIVE_START_PROBE ', '') | ConvertFrom-Json
+            $navigationProbe.assertions_passed = [int]$result.passed
+            $navigationProbe.assertions_failed = [int]$result.failed
+            $navigationProbe.backend = [string]$result.backend
+        }
+    } catch {
+        $navigationProbe.engine_errors += "probe_exception:$($_.Exception.Message)"
+    } finally { $process.Dispose() }
+    if ($navigationProbe.timed_out -or $navigationProbe.process_exit_code -ne 0 -or $navigationProbe.assertions_passed -ne 1 -or $navigationProbe.assertions_failed -ne 0 -or $navigationProbe.backend -ne 'native' -or $navigationProbe.engine_errors.Count -ne 0) {
+        $hardFailures += 'native_navigation_backend_probe_failed'
+    }
+}
+
 $provenance = Get-ReleaseProvenanceSnapshot -Path $provenancePath
 $expectedGitCommit = Get-GitValue -Arguments @("rev-parse", "HEAD")
 $actualPckSha256 = ""
@@ -172,7 +229,10 @@ if (-not $provenance.exists) {
 		$hardFailures += "release_provenance_git_commit_mismatch"
 	}
 	if ($requiredFiles.pck.exists) {
-		$actualPckSha256 = [string](Get-FileHash -LiteralPath $pckPath -Algorithm SHA256).Hash.ToLowerInvariant()
+		$sha256 = [System.Security.Cryptography.SHA256]::Create()
+        $pckStream = [System.IO.File]::OpenRead($pckPath)
+        try { $actualPckSha256 = ([BitConverter]::ToString($sha256.ComputeHash($pckStream))).Replace('-', '').ToLowerInvariant() }
+        finally { $pckStream.Dispose(); $sha256.Dispose() }
 		if ($provenance.pck_size_bytes -ne [int64]$requiredFiles.pck.size_bytes -or $provenance.pck_sha256.ToLowerInvariant() -ne $actualPckSha256) {
 			$hardFailures += "release_provenance_pck_mismatch"
 		}
@@ -236,6 +296,7 @@ $manifest = [ordered]@{
 	release_provenance_path = $provenancePath
 	actual_pck_sha256 = $actualPckSha256
 	required_files = $requiredFiles
+	navigation_backend_probe = $navigationProbe
 	running_processes = @($runningProcesses)
 	temp_files = @($tempFiles)
 	warnings = @($warnings)
@@ -243,7 +304,7 @@ $manifest = [ordered]@{
 	start_command = "Start-Process -FilePath `"$exePath`" -WorkingDirectory `"$releaseDirectory`""
 	read_only = $true
 	kills_processes = $false
-	starts_processes = $false
+	starts_processes = $navigationProbe.attempted
 	updates_shortcuts = $false
 }
 

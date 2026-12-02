@@ -25,6 +25,7 @@ func _run_tests() -> void:
 	print("=== TASK_1073 Release Build Provenance Guard ===")
 	_test_static_contract_wiring()
 	_test_start_check_accepts_matching_provenance()
+	_test_start_check_rejects_nonworking_backend()
 	_test_start_check_rejects_mismatching_provenance()
 	_cleanup_output()
 	print("=== RESULTS: %d passed, %d failed ===" % [_passed, _failed])
@@ -49,10 +50,19 @@ func _test_static_contract_wiring() -> void:
 func _test_start_check_accepts_matching_provenance() -> void:
 	_write_mock_release("matching")
 	var result: Dictionary = _run_start_check()
-	_assert(int(result.get("exit_code", -1)) == 0, "Matching provenance start check exits successfully")
+	_assert(int(result.get("exit_code", -1)) == 2, "Matching provenance still rejects absent native navigation DLL")
 	var manifest: Dictionary = _parse_json_output(String(result.get("output", "")))
-	_assert(String(manifest.get("gate", "")) == "pass", "Matching provenance start check passes")
+	_assert(Array(manifest.get("hard_failures", [])).has("missing_required_file:native_navigation.windows.template_release.x86_64.dll"), "Start check names the missing navigation DLL")
 	_assert(bool(Dictionary(manifest.get("release_provenance", {})).get("valid", false)), "Matching provenance is reported valid")
+
+
+func _test_start_check_rejects_nonworking_backend() -> void:
+	_write_mock_release("invalid executable")
+	_write_bytes(RELEASE_DIR.path_join("native_navigation.windows.template_release.x86_64.dll"), "not a DLL".to_utf8_buffer())
+	var result: Dictionary = _run_start_check()
+	var manifest: Dictionary = _parse_json_output(String(result.get("output", "")))
+	_assert(int(result.get("exit_code", -1)) == 2, "Present DLL and invalid executable fail the backend probe")
+	_assert(Array(manifest.get("hard_failures", [])).has("native_navigation_backend_probe_failed"), "Backend failure is reported separately")
 
 
 func _test_start_check_rejects_mismatching_provenance() -> void:
