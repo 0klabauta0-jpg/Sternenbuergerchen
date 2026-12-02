@@ -13760,6 +13760,7 @@ func _air_fx_get_material() -> StandardMaterial3D:
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		material.vertex_color_use_as_albedo = true
 		material.albedo_texture = texture
@@ -13773,13 +13774,13 @@ func _air_fx_get_material() -> StandardMaterial3D:
 func _air_make_emitter(visual_id: Variant, index: int) -> CPUParticles3D:
 	if _air_fx_mesh == null:
 		_air_fx_mesh = QuadMesh.new()
-		_air_fx_mesh.size = Vector2(1.0, 1.0)
+		_air_fx_mesh.size = Vector2(0.12, 0.12)
 		_air_fx_curve = Curve.new()
-		_air_fx_curve.add_point(Vector2(0.0, 0.45))
-		_air_fx_curve.add_point(Vector2(1.0, 1.0))
+		_air_fx_curve.add_point(Vector2(0.0, 0.75))
+		_air_fx_curve.add_point(Vector2(1.0, 0.20))
 		_air_fx_ramp = Gradient.new()
 		_air_fx_ramp.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
-		_air_fx_ramp.colors = PackedColorArray([Color(UiTokens.TEXT_MUTED, 0.0), Color(UiTokens.TEXT_MUTED, 0.26), Color(UiTokens.TEXT_MUTED, 0.0)])
+		_air_fx_ramp.colors = PackedColorArray([Color(0.55, 0.84, 1.0, 0.0), Color(0.25, 0.65, 1.0, 0.45), Color(0.10, 0.35, 0.95, 0.0)])
 	var emitter := CPUParticles3D.new()
 	emitter.name = "AirHaze_%s_%d" % [_sanitize_node_name(String(visual_id)), index]
 	emitter.amount = AIR_FX_PARTICLES_PER_ENGINE
@@ -13790,16 +13791,14 @@ func _air_make_emitter(visual_id: Variant, index: int) -> CPUParticles3D:
 	emitter.mesh = _air_fx_mesh
 	emitter.material_override = _air_fx_get_material()
 	emitter.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	emitter.emission_sphere_radius = 0.12
-	emitter.direction = Vector3(0.0, 1.0, 0.0)
-	emitter.spread = 180.0
-	emitter.initial_velocity_min = 0.05
-	emitter.initial_velocity_max = 0.35
-	emitter.gravity = Vector3(0.28, 0.12, 0.08)
-	emitter.damping_min = 0.2
-	emitter.damping_max = 0.5
-	emitter.scale_amount_min = 0.55
-	emitter.scale_amount_max = 0.9
+	emitter.emission_sphere_radius = 0.04
+	emitter.direction = Vector3(0.0, 0.0, -1.0)
+	emitter.spread = 8.0
+	emitter.initial_velocity_min = 2.0
+	emitter.initial_velocity_max = 3.5
+	emitter.gravity = Vector3.ZERO
+	emitter.scale_amount_min = 0.28
+	emitter.scale_amount_max = 0.45
 	emitter.scale_amount_curve = _air_fx_curve
 	emitter.color_ramp = _air_fx_ramp
 	emitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -13824,6 +13823,7 @@ func _air_update_fx(st: Dictionary, node: Node3D, reduced: bool) -> void:
 		if emitter == null or not is_instance_valid(emitter):
 			continue
 		emitter.global_position = node.to_global(AIR_FX_ENGINE_ANCHORS[index])
+		emitter.global_basis = node.global_basis.orthonormalized()
 		if emitter.emitting != active:
 			emitter.emitting = active
 

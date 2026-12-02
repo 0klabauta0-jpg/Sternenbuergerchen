@@ -40,7 +40,7 @@ func configure_cutlass_ref03() -> void:
 	# This helper is only attached to the unchanged Ref03 Cutlass source.
 	_visual_time = fmod(float(Time.get_ticks_msec()) / 1000.0, 1000.0)
 	for side in [-1.0, 1.0]:
-		_add_plume(Vector3(side * 4.8617345, 2.8004422, -8.0), 0.72, 4.0, true)
+		_add_plume(Vector3(side * 4.8617345, 2.8004422, -8.0), 0.72, 5.6, true)
 		_add_plume(Vector3(side * 4.6327021, 2.7067473, 2.8481226), 0.34, 1.35, true)
 
 
