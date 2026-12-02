@@ -134,6 +134,7 @@ static func _archive_checkpoint_locked(expected_sha256: String, path: String) ->
 	return {"ok":true,"archived_path":archived}
 
 static func _valid_path(path: String) -> bool:
+	if load("res://scripts/meta/campaign_checkpoint_store.gd")._is_v4_solo_path(path): return false
 	if not path.begins_with("user://campaigns/") or path.contains("\\") or not path.to_lower().ends_with(".json"): return false
 	var relative := path.substr("user://campaigns/".length())
 	if relative.contains(":"): return false

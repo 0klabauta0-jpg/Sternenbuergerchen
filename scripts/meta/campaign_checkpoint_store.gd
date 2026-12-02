@@ -11,6 +11,7 @@ const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 ## Schreibt den ausstehenden Malus (loss_id, job_id, penalty) zusammen mit der Pruefsumme der Checkpoint-Datei, auf die er sich
 ## bezieht. Erst vollstaendig in eine .tmp-Datei, dann ersetzen (wie der Checkpoint).
 static func save_pending_total_loss(record: Dictionary, path: String = PENDING_TOTAL_LOSS_PATH, checkpoint_path: String = DEFAULT_PATH, expected_checkpoint_sha: String = "") -> Dictionary:
+	if _is_v4_solo_path(path) or _is_v4_solo_path(checkpoint_path): return {"ok":false,"reason":"bound_owner_required"}
 	if not _valid_path(path) or not _valid_path(checkpoint_path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
 	if not _valid_pending_schema(record) or typeof(record.get("loss_id")) != TYPE_STRING or String(record.loss_id).is_empty() or typeof(record.get("penalty")) != TYPE_DICTIONARY:
@@ -66,6 +67,7 @@ static func _valid_pending_schema(record: Dictionary) -> bool:
 	return not record.has("schema") or (typeof(record.get("schema")) == TYPE_STRING and record.schema == "campaign_pending_loss.v1")
 
 static func clear_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, expected_sha: String = "", expected_version: String = "") -> Dictionary:
+	if _is_v4_solo_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
 	var lease: Dictionary = LOCK.acquire([path])
@@ -526,6 +528,7 @@ static func _relocation_notices(payload: Dictionary, relocated: Array) -> Array:
 		notices.append("Die Karte von %s wurde überarbeitet; der Ort beginnt frisch." % display.location_name(place, record))
 	return notices
 static func save_checkpoint(payload: Dictionary, path: String = DEFAULT_PATH) -> Dictionary:
+	if _is_v4_solo_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	return _save_checkpoint_guarded(payload, path, {})
 
 ## Explicit bound save only. Normal callers cannot read or overwrite this schema.
@@ -533,8 +536,13 @@ static func save_checkpoint_bound(payload: Dictionary, fleet_state: Dictionary, 
 	if payload.get("schema_version") != 2: return {"ok":false,"reason":"invalid_home_binding"}
 	# Introduction and all team slots require the outer campaign/session owner
 	# and its combined lease. A raw path is never a team capability.
-	if _protected_bound_path(path): return {"ok":false,"reason":"bound_owner_required"}
+	if _protected_bound_path(path) or _is_v4_solo_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	return _save_checkpoint_guarded(payload, path, fleet_state, expected_version)
+
+static func _is_v4_solo_path(path: String) -> bool:
+	var target := ProjectSettings.globalize_path(path).simplify_path().replace("\\", "/").to_lower()
+	var protected := ProjectSettings.globalize_path("user://campaigns/blankenstein_v4").simplify_path().replace("\\", "/").to_lower().trim_suffix("/")
+	return target == protected or target.begins_with(protected + "/")
 
 static func _protected_bound_path(path: String) -> bool:
 	var target := ProjectSettings.globalize_path(path).simplify_path().replace("\\", "/").to_lower()
