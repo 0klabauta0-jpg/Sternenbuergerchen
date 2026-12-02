@@ -39,7 +39,17 @@ func run()->void:
  var before_loss:=FileAccess.get_sha256(SLOT.LOSS_PATH) if FileAccess.file_exists(SLOT.LOSS_PATH) else "missing"
  var repeat:Dictionary=flow.call("_stage_total_loss_penalty",result)
  check(not first.is_empty() and String(repeat.get("loss_id",""))==String(first.get("loss_id","")) and int(repeat.get("rescue_fee",-1))==int(first.get("rescue_fee",-2)) and is_equal_approx(float(repeat.get("morale_delta",0.0)),float(first.get("morale_delta",1.0))) and repeat.get("wounded",[]).size()==first.get("wounded",[]).size() and FileAccess.file_exists(SLOT.LOSS_PATH) and FileAccess.get_sha256(SLOT.LOSS_PATH)==before_loss,"duplicate loss reuses the same bytes and penalty")
- check(SLOT.load_candidate().get("reason","")=="v4_companion_unsupported","unsupported V4 loss continue is fail-closed")
+ var loss_bytes:=FileAccess.get_file_as_bytes(SLOT.LOSS_PATH)
+ var backup:=FileAccess.open("user://v4_loss_receipt_backup",FileAccess.WRITE);backup.store_buffer(loss_bytes);backup.close()
+ var broken:Dictionary=record.record.duplicate(true);broken.penalty.rescue_fee="invalid"
+ var broken_file:=FileAccess.open(SLOT.LOSS_PATH,FileAccess.WRITE);broken_file.store_string(JSON.stringify(broken));broken_file.close()
+ var broken_hash:=FileAccess.get_sha256(SLOT.LOSS_PATH)
+ check(not SLOT.load_candidate().get("ok",false) and FileAccess.get_sha256(SLOT.LOSS_PATH)==broken_hash,"malformed loss is rejected without modifying it")
+ var restore_file:=FileAccess.open(SLOT.LOSS_PATH,FileAccess.WRITE);restore_file.store_buffer(loss_bytes);restore_file.close()
+ var before_home:Dictionary=STORE.load_checkpoint_bound(SLOT.HOME_PATH)
+ var data:Dictionary={"home":FileAccess.get_sha256(SLOT.HOME_PATH),"old":before,"loss":before_loss,"fee":int(first.get("rescue_fee",0)),"credits":int(before_home.get("payload",{}).get("supply",{}).get("credits",0))}
+ var expected_file:=FileAccess.open("user://v4_loss_expected.json",FileAccess.WRITE);expected_file.store_string(JSON.stringify(data));expected_file.close()
+ check(SLOT.load_candidate().get("ok",false),"V4 home and bound loss accepted for safe restore")
  var after:Array=[]
  for p in OLD:after.append(FileAccess.get_sha256(p))
  check(after==before,"V2 introduction files remain byte-identical")

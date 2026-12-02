@@ -49,18 +49,37 @@ static func save_from_live(flow:Node,runtime:Node,expected_version:String)->Dict
 static func _save_held(flow:Node,runtime:Node,start:Variant,expected_version:String,handle:Variant)->Dictionary:
  var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
- var guard:=_companion_guard()
+ var guard:=_loss_save_guard(flow,expected_version)
  if not guard.get("ok",false):return guard
- if expected_version.is_empty() or expected_version=="unreadable" or ATOMIC.file_version(HOME_PATH)!=expected_version:return {"ok":false,"reason":"checkpoint_changed"}
  var captured:Dictionary=start.capture_bound_home_candidate(flow,runtime)
  if not captured.get("ok",false):return captured
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
- guard=_companion_guard()
+ guard=_loss_save_guard(flow,expected_version)
  if not guard.get("ok",false):return guard
- if ATOMIC.file_version(HOME_PATH)!=expected_version:return {"ok":false,"reason":"checkpoint_changed"}
  var fleet:Variant=runtime.get("_travel")
  if fleet==null:return {"ok":false,"reason":"home_owner_mismatch"}
- return STORE._save_solo_v4_prelocked(captured.payload,fleet.export_checkpoint_state(),expected_version,handle)
+ var retired_sha:String=String(guard.get("retired_loss_sha",""))
+ if not retired_sha.is_empty():captured.payload["retired_loss_checkpoint_sha256"]=retired_sha
+ var saved:Dictionary=STORE._save_solo_v4_prelocked(captured.payload,fleet.export_checkpoint_state(),expected_version,handle,retired_sha)
+ if saved.get("ok",false) and not retired_sha.is_empty():
+  var cleared:Dictionary=STORE._clear_pending_total_loss_locked(LOSS_PATH,retired_sha,"")
+  if cleared.get("retain_lock",false):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"home_saved":true}
+  if not cleared.get("ok",false):saved["pending_cleanup"]=cleared
+ return saved
+
+static func _loss_save_guard(flow:Node,expected_version:String)->Dictionary:
+ for path:String in [HOME_PATH,ACTIVE_PATH,LOSS_PATH]:
+  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+ if FileAccess.file_exists(ACTIVE_PATH):return {"ok":false,"reason":"v4_companion_unsupported"}
+ if expected_version.is_empty() or expected_version=="unreadable" or ATOMIC.file_version(HOME_PATH)!=expected_version:return {"ok":false,"reason":"checkpoint_changed"}
+ if flow.get("_total_loss_penalty_unsaved")!=true:
+  if FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"pending_total_loss_unapplied"}
+  return {"ok":true}
+ var applied_sha:String=String(flow.get("_pending_total_loss_applied_sha256"))
+ if applied_sha.is_empty() or not FileAccess.file_exists(LOSS_PATH) or FileAccess.get_sha256(LOSS_PATH)!=applied_sha:return {"ok":false,"reason":"pending_changed"}
+ var pending:Dictionary=STORE.load_pending_total_loss(LOSS_PATH,HOME_PATH)
+ if not pending.get("ok",false) or not pending.get("matches_checkpoint",false):return {"ok":false,"reason":"pending_changed"}
+ return {"ok":true,"retired_loss_sha":applied_sha}
 
 static func validate_loss_owner(flow:Node,runtime:Node)->Dictionary:
  if not is_instance_valid(flow) or not is_instance_valid(runtime):return {"ok":false,"reason":"home_owner_mismatch"}
@@ -103,6 +122,26 @@ static func _stage_loss_held(flow:Node,start:Variant,record:Dictionary,expected_
  if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=expected_home_version or FileAccess.file_exists(ACTIVE_PATH) or FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"checkpoint_changed"}
  return STORE._save_pending_total_loss_locked(record,LOSS_PATH,HOME_PATH,expected_home_version.substr(7))
 
+static func _valid_loss_record(record:Dictionary,home:Dictionary)->bool:
+ var penalty:Variant=record.get("penalty")
+ if not penalty is Dictionary:return false
+ var fee:Variant=penalty.get("rescue_fee")
+ if typeof(fee) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(fee)) or float(fee)<0 or float(fee)!=floor(float(fee)):return false
+ var delta:Variant=penalty.get("morale_delta")
+ if typeof(delta) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(delta)) or float(delta)<-1.0 or float(delta)>1.0:return false
+ if not penalty.get("wounded") is Array or not penalty.get("morale_unit_ids") is Array:return false
+ var ids:Array=[]
+ for unit in home.get("roster",[]):ids.append(String(unit.get("unit_id","")))
+ var seen:Array=[]
+ for wound in penalty.wounded:
+  if not wound is Dictionary or not wound.get("unit_id") is String or not ids.has(wound.unit_id) or seen.has(wound.unit_id) or not String(wound.get("severity","")) in ["light","medium","severe"]:return false
+  seen.append(wound.unit_id)
+ seen.clear()
+ for id in penalty.morale_unit_ids:
+  if not id is String or not ids.has(id) or seen.has(id):return false
+  seen.append(id)
+ return true
+
 static func load_candidate()->Dictionary:
  var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
  var lease:Dictionary=LOCK.acquire_guarded(paths)
@@ -115,16 +154,28 @@ static func load_candidate()->Dictionary:
 static func _load_held(handle:Variant)->Dictionary:
  var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
- var guard:=_companion_guard()
- if not guard.get("ok",false):return guard
+ for path:String in [HOME_PATH,ACTIVE_PATH,LOSS_PATH]:
+  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+ if FileAccess.file_exists(ACTIVE_PATH):return {"ok":false,"reason":"v4_companion_unsupported"}
  var observed:=ATOMIC.file_version(HOME_PATH)
  if not observed.begins_with("sha256:"):return {"ok":false,"reason":"checkpoint_missing"}
  var result:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
  if not result.get("ok",false):return result
  if not result.get("candidate") is Dictionary or result.candidate.get("version")!=4:return {"ok":false,"reason":"v4_home_required"}
- if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=observed:return {"ok":false,"reason":"checkpoint_changed"}
- guard=_companion_guard()
- if not guard.get("ok",false):return guard
+ var loss_version:=ATOMIC.file_version(LOSS_PATH)
+ if loss_version=="unreadable":return {"ok":false,"reason":"pending_invalid"}
+ if loss_version.begins_with("sha256:"):
+  var loss_sha:=loss_version.substr(7)
+  if result.payload.get("retired_loss_checkpoint_sha256","")==loss_sha:
+   if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=observed or ATOMIC.file_version(LOSS_PATH)!=loss_version:return {"ok":false,"reason":"checkpoint_changed"}
+   var cleanup:Dictionary=STORE._clear_pending_total_loss_locked(LOSS_PATH,loss_sha,"")
+   if not cleanup.get("ok",false):return cleanup
+   loss_version="missing"
+  else:
+   var pending:Dictionary=STORE.load_pending_total_loss(LOSS_PATH,HOME_PATH)
+   if not pending.get("ok",false) or not pending.get("matches_checkpoint",false) or not _valid_loss_record(pending.get("record",{}),result.payload):return {"ok":false,"reason":"pending_invalid"}
+ if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=observed or ATOMIC.file_version(LOSS_PATH)!=loss_version:return {"ok":false,"reason":"checkpoint_changed"}
  result["written_version"]=observed
+ result["pending_version"]=loss_version
  result["requires_outer_restore"]=true
  return result

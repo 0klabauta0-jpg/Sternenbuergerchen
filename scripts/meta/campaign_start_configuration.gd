@@ -29,6 +29,7 @@ var _active_checkpoint_version: String = ATOMIC_WRITER.file_version(ACTIVE_STORE
 var _pending_total_loss_version: String = ATOMIC_WRITER.file_version(STORE.PENDING_TOTAL_LOSS_PATH)
 var _system_version: int = 2
 var _v4_home_version: String = "missing"
+var _v4_pending_version: String = "missing"
 
 func get_system_version() -> int:
 	return _system_version
@@ -120,6 +121,7 @@ func _prepare_experimental_v4_entry(action: String) -> Dictionary:
 	var prepared: Dictionary = slot.prepare_new() if action == "new" else slot.load_candidate() if action == "continue" else {"ok":false,"reason":"invalid_start"}
 	if not prepared.get("ok",false): return {"ok":false,"message":"Blankenstein-Spielstand ist nicht sicher verfügbar. Zurück zum Menü."}
 	_v4_home_version = String(prepared.get("written_version", "unreadable"))
+	_v4_pending_version = String(prepared.get("pending_version", "missing"))
 	if action == "continue": checkpoint = prepared.candidate.payload.duplicate(true)
 	var run: Dictionary = resolve_checkpoint_run_id(checkpoint, action == "new")
 	if not run.get("ok",false): return {"ok":false,"message":"Kampagnenkennung ist ungültig. Zurück zum Menü."}
@@ -299,7 +301,6 @@ func _assemble_home_checkpoint(flow: Node, runtime: Node, payload: Dictionary) -
 
 func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dictionary:
 	if _system_version == 4:
-		if flow.get("_total_loss_penalty_unsaved") == true: return {"ok":false,"reason":"v4_loss_unsupported"}
 		var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd")
 		var result: Dictionary = slot.save_from_live(flow, runtime, _v4_home_version)
 		if result.get("ok",false): _v4_home_version = slot.file_version()

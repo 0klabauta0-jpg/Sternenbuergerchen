@@ -17,6 +17,7 @@ static func prepare_home(legacy:Dictionary,fleet_state:Dictionary)->Dictionary:
  return {"ok":true,"payload":candidate}
 
 static func validate_home(home:Dictionary,fleet_state:Dictionary)->Dictionary:
+ if not _valid_retired_loss(home):return {"ok":false,"reason":"invalid_loss_retirement"}
  if home.get("schema_version")!=2 or not home.get("system_binding") is Dictionary:return {"ok":false,"reason":"invalid_home_binding"}
  var binding:Dictionary=home.system_binding
  if binding.size()!=2 or binding.get("version")!=4 or not binding.get("fingerprint") is String:return {"ok":false,"reason":"invalid_home_binding"}
@@ -47,6 +48,7 @@ static func prepare_persisted_home(home: Dictionary)->Dictionary:
  if version==2 and home.has("system_binding"):return {"ok":false,"reason":"legacy_home_has_system_binding"}
  var legacy:=home.duplicate(true)
  if version==4:
+  if not _valid_retired_loss(home):return {"ok":false,"reason":"invalid_loss_retirement"}
   var binding:Variant=home.get("system_binding")
   if not binding is Dictionary or binding.size()!=2 or binding.get("version")!=4 or not binding.get("fingerprint") is String:return {"ok":false,"reason":"invalid_home_binding"}
   var selected:Dictionary=SYSTEM.resolve(4)
@@ -67,3 +69,11 @@ static func prepare_persisted_home(home: Dictionary)->Dictionary:
   var paired:=validate_home(home,fleet.export_checkpoint_state())
   if not paired.get("ok",false):return paired
  return {"ok":true,"version":version,"payload":legacy,"fleet":fleet}
+
+static func _valid_retired_loss(home:Dictionary)->bool:
+ if not home.has("retired_loss_checkpoint_sha256"):return true
+ var digest:Variant=home.retired_loss_checkpoint_sha256
+ if not digest is String or digest.length()!=64:return false
+ for letter in digest:
+  if not String(letter) in "0123456789abcdef":return false
+ return true
