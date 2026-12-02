@@ -22,6 +22,7 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run() -> void:
+	_check_small_collision_rects()
 	var arrow: Control = ARROW_SCRIPT.new()
 	arrow.set("pulse_enabled", false)
 	root.add_child(arrow)
@@ -147,3 +148,20 @@ func _run() -> void:
 	arrow.free()
 	print("CAMPAIGN_HINT_ARROW_COMPONENT passed=%d failed=%d" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
+
+
+func _check_small_collision_rects() -> void:
+	var bounds := Rect2(90.0, 90.0, 30.0, 30.0)
+	var normal_target := Rect2(100.0, 100.0, 10.0, 10.0)
+	var parent := Rect2(95.0, 95.0, 20.0, 20.0)
+	var neighbor := Rect2(90.0, 90.0, 8.0, 8.0)
+	var parents: Array[Rect2] = [parent]
+	var neighbors: Array[Rect2] = [neighbor]
+	_check(not ARROW_SCRIPT._arrow_blocked(bounds, parents, normal_target), "Elternflaeche des Ziels blockiert nicht")
+	_check(ARROW_SCRIPT._arrow_blocked(bounds, neighbors, normal_target), "Normal grosser Nachbar blockiert")
+	for dimension in [0.0, 1.0, 2.0]:
+		for small_size: Vector2 in [Vector2(dimension, 10.0), Vector2(10.0, dimension)]:
+			var thin := Rect2(Vector2(100.0, 100.0), small_size)
+			var thin_avoid: Array[Rect2] = [thin]
+			_check(not ARROW_SCRIPT._arrow_blocked(bounds, thin_avoid, normal_target), "Ausweichflaeche ohne Innenflaeche blockiert nicht: %s" % small_size)
+			_check(ARROW_SCRIPT._arrow_blocked(bounds, parents, thin), "Ziel ohne Innenflaeche befreit keinen Nachbarn: %s" % small_size)

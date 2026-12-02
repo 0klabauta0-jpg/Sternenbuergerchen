@@ -456,11 +456,15 @@ static func _box_side(box: Rect2, target: Rect2) -> String:
 static func _arrow_blocked(bounds: Rect2, avoid: Array[Rect2], target: Rect2) -> bool:
 	if not bounds.has_area():
 		return false
-	var inner_target: Rect2 = target.grow(-1.0)
+	var target_has_inner: bool = target.size.x > 2.0 and target.size.y > 2.0
+	var inner_target: Rect2 = target.grow(-1.0) if target_has_inner else Rect2()
 	for other: Rect2 in avoid:
-		if other.grow(-1.0).intersects(inner_target):
+		if other.size.x <= 2.0 or other.size.y <= 2.0:
 			continue
-		if bounds.intersects(other.grow(-1.0)):
+		var inner_other: Rect2 = other.grow(-1.0)
+		if target_has_inner and inner_other.intersects(inner_target):
+			continue
+		if bounds.intersects(inner_other):
 			return true
 	return false
 
