@@ -1,0 +1,146 @@
+{
+  "status": "Godot-Grafiklabor, kein Spiel-Build",
+  "kamera": {
+    "projektion": "orthografisch",
+    "azimut_grad": 45,
+    "elevation_grad": 35.1,
+    "zoomgroessen": [
+      22,
+      26.4,
+      31.68
+    ],
+    "figuren": 3
+  },
+  "quellen": [
+    {
+      "rolle": "Nutzerreferenz Fable, native Pumpstationsaufnahme",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Vorlage-Fable.png",
+      "sha256": "8f1b961a2c61ac6f4cd47cd1e2380a9889fdd28c4a0090a782e07503fbedbfb6"
+    },
+    {
+      "rolle": "Nutzerreferenz Weitblick, identisch mit letztem Godot-Render Zoom2",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Vorlage-Weitblick.png",
+      "sha256": "4deb4c8fb0d65f9662088d55ebf4ebcf0b78661e7276549d55db2cef63c22c42"
+    },
+    {
+      "rolle": "natives Stilbild, Zoom2",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\bilder\\Stilbild-Zoom2.png",
+      "sha256": "ee5ca1a0295942af28c1b61f06513bd3076a8acfdc1b7e13678c8492b3494797"
+    },
+    {
+      "rolle": "natives Stilbild, Startzoom",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\bilder\\Stilbild-Zoom0.png",
+      "sha256": "c6f8e05dea38f61e6286c686ee24d63dc14380cd0eef82043144f4757aad0e9b"
+    },
+    {
+      "rolle": "Grundgeometrie des vorigen Standes",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Weitblick\\Terrainfelder.bin",
+      "sha256": "249773ebe97d030f767bf32a5b1d44fd7da8850c4a53a2fb289f7f61d2d01e34"
+    },
+    {
+      "rolle": "mittlere Figur",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Revision\\Rig\\soldat_medium_01.glb",
+      "sha256": "c5927fb2e16f52c8e02c170c985ce951591af68a815d65f8a6ea85d3e328fe64"
+    },
+    {
+      "rolle": "leichte Figur",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Revision\\Rig\\soldat_light_01.glb",
+      "sha256": "b0e679665340fb934442f80d09884f0d12f9b754b6ae48965ae41241d41593ec"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Ansicht.gd",
+      "sha256": "abcfec1d5d04c4f875b9b2dc30bfab33b97afe9741203dd02e48c257629d1b3e"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Details.gd",
+      "sha256": "ccd5e7c415faf3d8716bbd0db2790e0cd4c06b1010c2d99437803da9530a6a7b"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\DetailsBruch.gd",
+      "sha256": "62d28bad853b8f8eea1b757a6d9e8464d2c6c513ea5072058fd06b1598e5d8cf"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\DetailsSandstein.gdshader",
+      "sha256": "656b0f8050d039db302d816032caa8d12485d25b284c11820d57a7b0164ccfa7"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Fotos.gd",
+      "sha256": "5c9484f08e85445ac48fea6b8e460ef391119968bdce5da0aa8896b728654284"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrain.gd",
+      "sha256": "be6739d387a5d04ff3a4d8e1f681669d78bef7d59c4d007d5bd112ed5b1b0964"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainbau.py",
+      "sha256": "93408718f154191d19548699fbe36071966ca6c362aba98d5176188b02907c06"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainfelder.bin",
+      "sha256": "624b3bebdec6ce0c029f509b33fb99f048231981043bfb7a571e40949b125c87"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainhoehen.bin",
+      "sha256": "2e0d5f21317357a53fee01312035be6d623b93fd5804db479402fbcac7c1d82d"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainstein.gdshaderinc",
+      "sha256": "83af2218a576b33ca29fc64531b8b81d08a8543430e4539d5f4d2f0221debe40"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "kantenreferenz.jpg",
+      "sha256": "8b91816f2a717e436b6d543854e47df593eed436b00bf9ef0bffa625ec87e0e6"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "referenzen.jpg",
+      "sha256": "ea54cc29912185ecaed7d32171da4ac62f6f70b82542e1842de916921905f6a6"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "spielwinkel.jpg",
+      "sha256": "2cbcc9981175f9e52841facfdb186198401deb07457ee3d21763ea1e1a70fef5"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "startblick.jpg",
+      "sha256": "3268decf43f8371cf7a2d4a5fef3a89925730f38bab56c9ee359b812f71fdb1f"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "vergleich.jpg",
+      "sha256": "6e5143d67986a6d77302365a82b04e8e4bec1383f3eb90968db92aa2221bff50"
+    },
+    {
+      "rolle": "Fable-Referenz und Quelldaten",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Vorlage-Kantenlicht.png",
+      "sha256": "13252f47ad35be3b368575cd9cc16e3ee426c3cced6b4ac85b2b7164d94ee782"
+    },
+    {
+      "rolle": "Fable-Referenz und Quelldaten",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Fable-20261202\\blender\\export\\gelaende_pumpstation_bruch.glb",
+      "sha256": "3df91ef7e8c1e7cf53375e1315ec43ee4aa3c1229d5e6aec843dc03c0eacaf8a"
+    },
+    {
+      "rolle": "Fable-Referenz und Quelldaten",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Fable-20261202\\blender\\export\\gelaende_pumpstation_glatt.glb",
+      "sha256": "aac89baf973a5b45af752aa99acb341d870b88242f4c85e408c97f56020b39e1"
+    },
+    {
+      "rolle": "Fable-Referenz und Quelldaten",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Fable-20261202\\blender\\export\\gelaende_pumpstation_umland.glb",
+      "sha256": "962265c6ffb189f27a9828bd8564910e0d31e8f64b45cff158d71ecb2739e69f"
+    }
+  ]
+}
