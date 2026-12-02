@@ -14,6 +14,25 @@ const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
 const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 
 static func save_checkpoint(payload: Dictionary, validator: Callable, path: String = DEFAULT_PATH, prior_validator: Callable = Callable(), expected_version: String = "") -> Dictionary:
+	var prepared := _prepare_checkpoint(payload, validator, path)
+	if not prepared.get("ok",false): return prepared
+	var lease: Dictionary = LOCK.acquire([path])
+	if not lease.ok: return lease
+	var result := _save_prepared_locked(prepared, validator, path, prior_validator, expected_version)
+	if result.get("retain_lock", false): return result
+	if not LOCK.release(lease): return _reject("checkpoint_lock_release_failed")
+	return result
+
+## Private V1 owner path. A directory existing on disk is insufficient:
+## require the exact live in-process capability covering both coupled files.
+static func _save_checkpoint_prelocked(payload: Dictionary, validator: Callable, path: String, prior_validator: Callable, expected_version: String, handle: Variant) -> Dictionary:
+	if path != DEFAULT_PATH or not LOCK.guarded_covers(handle, [HOME_PATH, path]): return _reject("checkpoint_lock_scope_invalid")
+	var prepared := _prepare_checkpoint(payload, validator, path)
+	if not prepared.get("ok",false): return prepared
+	if not LOCK.guarded_covers(handle, [HOME_PATH, path]): return _reject("checkpoint_lock_scope_invalid")
+	return _save_prepared_locked(prepared, validator, path, prior_validator, expected_version, handle)
+
+static func _prepare_checkpoint(payload: Dictionary, validator: Callable, path: String) -> Dictionary:
 	if not _valid_path(path): return _reject("invalid_checkpoint_path")
 	if not validator.is_valid() or not _json_payload(payload): return _reject("invalid_active_checkpoint")
 	var validated: Variant = validator.call(payload.duplicate(true))
@@ -24,32 +43,37 @@ static func save_checkpoint(payload: Dictionary, validator: Callable, path: Stri
 	if not parsed is Dictionary: return _reject("invalid_active_checkpoint")
 	validated = validator.call(parsed.duplicate(true))
 	if not validated is Dictionary or not validated.get("ok",false): return validated if validated is Dictionary else _reject("invalid_active_checkpoint")
-	var lease: Dictionary = LOCK.acquire([path])
-	if not lease.ok: return lease
+	return {"ok":true,"content":content,"parsed":parsed}
+
+static func _save_prepared_locked(prepared: Dictionary, validator: Callable, path: String, prior_validator: Callable, expected_version: String, handle: Variant = null) -> Dictionary:
+	var parsed: Dictionary = prepared.parsed
+	var content: String = prepared.content
 	# Home data can change between capture and acquiring the campaign lock.
-	validated = validator.call(parsed.duplicate(true))
+	var validated: Variant = validator.call(parsed.duplicate(true))
 	var result: Dictionary
-	if not expected_version.is_empty() and (expected_version == "unreadable" or ATOMIC.file_version(path) != expected_version):
+	if handle != null and not LOCK.guarded_covers(handle, [HOME_PATH,path]):
+		result = _reject("checkpoint_lock_scope_invalid")
+	elif not expected_version.is_empty() and (expected_version == "unreadable" or ATOMIC.file_version(path) != expected_version):
 		result = _reject("active_checkpoint_changed")
 	elif not validated is Dictionary or not validated.get("ok", false):
 		result = validated if validated is Dictionary else _reject("invalid_active_checkpoint")
 	else:
-		result = _write_checkpoint_locked(content, path, prior_validator if prior_validator.is_valid() else validator, expected_version)
+		result = _write_checkpoint_locked(content, path, prior_validator if prior_validator.is_valid() else validator, expected_version, handle)
 	if result.get("ok", false): result["written_version"] = ATOMIC.bytes_version(content.to_utf8_buffer())
-	if result.get("retain_lock", false): return result
-	if not LOCK.release(lease): return _reject("checkpoint_lock_release_failed")
 	return result
 
-static func _write_checkpoint_locked(content: String, path: String, validator: Callable, expected_version: String) -> Dictionary:
+static func _write_checkpoint_locked(content: String, path: String, validator: Callable, expected_version: String, handle: Variant = null) -> Dictionary:
 	var prior_archive: Dictionary = {}
 	if FileAccess.file_exists(path):
 		var prior := load_checkpoint(validator, path)
+		if handle != null and not LOCK.guarded_covers(handle, [HOME_PATH,path]): return _reject("checkpoint_lock_scope_invalid")
 		if not prior.get("ok", false):
 			if prior.get("reason", "") != "active_home_mismatch": return _reject("previous_checkpoint_invalid")
 			var prior_sha := FileAccess.get_sha256(path)
 			if prior_sha.is_empty(): return _reject("previous_checkpoint_invalid")
 			prior_archive = _copy_stale_checkpoint_locked(prior_sha, path)
 			if not prior_archive.get("ok", false): return prior_archive
+	if handle != null and not LOCK.guarded_covers(handle, [HOME_PATH,path]): return _reject("checkpoint_lock_scope_invalid")
 	var error := ATOMIC.write_text(path, content, expected_version)
 	if error != OK:
 		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
