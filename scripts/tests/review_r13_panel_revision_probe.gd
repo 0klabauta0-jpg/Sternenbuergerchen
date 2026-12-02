@@ -57,6 +57,42 @@ func run() -> void:
 	for entry: Dictionary in panel.call("get_rendered_event_entries"):
 		if String(entry.get("event_id", "")) == "r13_replacement": replacement_found = true
 	check(replacement_found and replacement_log.snapshot_reads > 0, "ausgetauschter Besitzer invalidiert den Cache")
+	var history: Array = []
+	for index in 24:
+		history.append({"event_id":"history_%02d" % index, "event_type":"objective_complete", "fireteam_id":"blue" if index % 2 == 0 else "red", "created_msec":100000 + index * 1000, "short_text":"History %02d" % index})
+	history.append({"event_id":"group_1", "event_type":"contact_report", "fireteam_id":"blue", "unit_id":"unit1", "created_msec":200000, "short_text":"contact"})
+	history.append({"event_id":"group_2", "event_type":"contact_report", "fireteam_id":"blue", "unit_id":"unit1", "created_msec":201000, "short_text":"contact"})
+	replacement_log.ingest_events(history)
+	controller.set("_selected_fireteam_ids", PackedStringArray(["blue"]))
+	panel.call("set_selected_only", true)
+	controller.call("_refresh_tactical_event_log_panel")
+	var filtered: Array = panel.call("get_rendered_event_entries")
+	var wrong_team := false
+	var old_blue := false
+	var grouped := false
+	for entry: Dictionary in filtered:
+		if String(entry.get("fireteam_id", "")) == "red": wrong_team = true
+		if String(entry.get("event_id", "")) == "history_00": old_blue = true
+		if int(entry.get("repeat_count", 0)) == 2: grouped = true
+	check(not wrong_team and old_blue, "Auswahlfilter behaelt alte passende Historie")
+	check(grouped, "benachbarte Kontaktmeldungen bleiben gruppiert")
+	var unchanged_revision: int = replacement_log.get_revision()
+	controller.set("_selected_fireteam_ids", PackedStringArray(["red"]))
+	controller.call("_refresh_tactical_event_log_panel")
+	var red_entries: Array = panel.call("get_rendered_event_entries")
+	var old_red := false
+	var wrong_blue := false
+	for entry: Dictionary in red_entries:
+		if String(entry.get("event_id", "")) == "history_01": old_red = true
+		if String(entry.get("fireteam_id", "")) == "blue": wrong_blue = true
+	check(replacement_log.get_revision() == unchanged_revision and old_red and not wrong_blue, "Filterwechsel ohne Ereignisrevision aktualisiert die Historie")
+	panel.call("set_selected_only", false)
+	controller.call("_refresh_tactical_event_log_panel")
+	for index in 3: await process_frame
+	var scroll: ScrollContainer = panel.find_child("EventLogScroll", true, false)
+	if scroll != null: scroll.scroll_vertical = 100000
+	await process_frame
+	check(scroll != null and scroll.get_v_scroll_bar().max_value > scroll.size.y and scroll.scroll_vertical > 0, "vollstaendige Historie bleibt scrollbar")
 	scene.queue_free()
 	for index in 3: await process_frame
 	print("REVIEW_R13_PANEL passed=%d failed=%d" % [passed, failed])
