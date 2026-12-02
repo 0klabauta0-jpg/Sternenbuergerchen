@@ -2414,6 +2414,8 @@ func _publish_warp_entry_event(receipt_id: String) -> void:
 	if _simulation != null: _simulation.publish_singleplayer_warp_entry_event(self, receipt_id)
 
 func export_campaign_checkpoint() -> Dictionary:
+	# Home schema 1 has no system identity; never write V4 through it.
+	if _travel == null or not _travel.has_method("get_system_version") or _travel.get_system_version() != 2: return {}
 	if not _campaign_mode or not _travel.all_grounded():
 		return {}
 	var hex_checkpoint: Dictionary = {}
