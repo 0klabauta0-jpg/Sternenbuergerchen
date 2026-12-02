@@ -210,6 +210,7 @@ func configure(flow: Node, screen: Control) -> void:
 	if _campaign_mode:
 		var checkpoint: Dictionary = Dictionary(_flow.get("_campaign_start").get("checkpoint"))
 		if not checkpoint.is_empty():
+			_surface_orbit_auto_disabled = Dictionary(checkpoint.get("orbit_auto_disabled", {})).duplicate(true)
 			_campaign.restore_state(checkpoint.campaign)
 			_supply.restore_state(checkpoint.supply)
 			# Nottankdienst: der Dienstzustand wird gegen die Bestellbelege des Versorgungsstands geprueft (kein stilles Reparieren).
@@ -2431,6 +2432,12 @@ func export_campaign_checkpoint() -> Dictionary:
 	for id in _resource_owners:
 		if not resources.has(id) and is_instance_valid(_resource_owners[id]): resources[id] = _resource_owners[id].call("export_state")
 	var payload := {"schema_version": 1, "campaign": state, "supply": _supply.export_state(), "onboarding": _onboarding.export_state(), "location_resources":resources,"ship_equipment":_ship_equipment.export_state(),"polisa_recruitment_market":_polisa_market.export_state()}
+	# Nur noch vorhandene Schiffe sichern: ein Verlust kann alte Einstellungen hinterlassen.
+	var orbit_auto_disabled := {}
+	for definition: Dictionary in Array(_flow.get("_homebase_aircraft_definitions")):
+		var craft_id := String(definition.get("craft_id", ""))
+		if _surface_orbit_auto_disabled.has(craft_id): orbit_auto_disabled[craft_id] = _surface_orbit_auto_disabled[craft_id]
+	payload["orbit_auto_disabled"] = orbit_auto_disabled
 	if not hex_checkpoint.is_empty(): payload["hex_tactical"] = hex_checkpoint
 	else: payload["base_personnel"] = _base_personnel.export_state() if _base_personnel != null else {}
 	payload["fallen"] = get_fallen()

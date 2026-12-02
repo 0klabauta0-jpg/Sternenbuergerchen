@@ -265,6 +265,11 @@ static func validate_payload(payload: Dictionary) -> Dictionary:
 			var purchased: Dictionary = station.ships.get(ship_id, {})
 			if purchased.is_empty() or String(ship.definition.get("model_id", "")) != String(purchased.model_id) or String(ship.definition.get("craft_type", "")) != String(purchased.craft_type): return {"ok":false,"reason":"checkpoint_unverified_station_ship"}
 		fleet_ids.append(ship_id)
+	if payload.has("orbit_auto_disabled"):
+		var preferences: Variant = payload.orbit_auto_disabled
+		if typeof(preferences) != TYPE_DICTIONARY or preferences.size() > fleet_ids.size(): return {"ok":false,"reason":"invalid_orbit_automatic_preferences"}
+		for ship_id in preferences:
+			if typeof(ship_id) != TYPE_STRING or not fleet_ids.has(ship_id) or typeof(preferences[ship_id]) != TYPE_BOOL: return {"ok":false,"reason":"invalid_orbit_automatic_preferences"}
 	for purchased_id: String in station.ships:
 		if not fleet_ids.has(purchased_id) and not lost_ids.has(purchased_id): return {"ok":false,"reason":"checkpoint_missing_purchased_ship"}
 	var equipment = load("res://scripts/core/singleplayer_ship_equipment_state.gd").new()
