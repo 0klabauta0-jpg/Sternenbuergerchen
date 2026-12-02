@@ -12,14 +12,15 @@ func run() -> void:
  var started: Array = []
  canvas.orbit_requested.connect(func(orbit, marker): started.append([orbit, marker]))
  canvas.orbit_previewed.connect(func(orbit, marker): requests.append([orbit, marker]))
- var target: Dictionary = def.orbits.glut_1a_orbit.markers[0]
- var grid = load("res://scripts/core/strategic_hex_grid.gd")
- var point: Vector2 = canvas.call("map_to_screen", grid.normalized(Vector2i(target.hex[0], target.hex[1])))
+ var polygon: PackedVector2Array = canvas.call("orbit_hex_polygon", "glut_1a_orbit")
+ var point: Vector2 = (polygon[0] + polygon[3]) * 0.5
  var event := InputEventMouseButton.new()
  event.button_index = MOUSE_BUTTON_RIGHT
  event.pressed = true
  event.position = point
  event.global_position = point
+ canvas.call("_input", event)
+ event.pressed = false
  canvas.call("_input", event)
  var ok := requests == [["glut_1a_orbit", "orbit_1"]] and started.is_empty()
  if not ok: printerr("FAIL: Rechtsklick auf Orbit merkt das Ziel vor und startet keinen Sprung")

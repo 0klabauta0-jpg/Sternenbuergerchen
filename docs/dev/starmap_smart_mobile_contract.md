@@ -96,3 +96,6 @@ Andere Aufträge erben dieses Motiv nicht, auch nicht bei gleicher Orts-ID.
 Automatisierte Rules-/Selection-/Layout-/Input-/Refresh-Prüfungen, alte
 Dateipaare, native Bilder der echten Implementation bei 1280×720/1920×1080.
 KI-Referenz zeigt das Ziel; nur echte geöffnete Godotbilder belegen Umsetzung.
+
+## Nutzerkorrektur 02.12.2026: Orbit am Koerper-Hex
+Der separate kleine OM-Marker auf der Sternkarte entfaellt. Das grosse Hex des jeweiligen Planeten, Mondes oder Planetoiden bedient dasselbe autorisierte Orbitziel und die bisherige Vorauswahl; die eigentliche Reise bleibt ausdruecklich. Die OM-Baumaktion und interne Alias-IDs bleiben bestehen. Diese neuere Vorgabe ersetzt allein die obige Kartenanzeige des separaten OM-Markers.

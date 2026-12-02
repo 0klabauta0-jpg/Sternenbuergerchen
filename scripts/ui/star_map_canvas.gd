@@ -45,6 +45,7 @@ var _drag_button: int = 0
 var _drag_position := Vector2.ZERO
 var _recenter: Button
 var _drag_moved := 0.0
+var _right_click_orbit: Dictionary = {}
 var _preview_points := PackedVector2Array()
 var _preview_target := Vector2.ZERO
 var _preview_cells := 0
@@ -54,7 +55,6 @@ const FOCUS_ZOOM := 6.0
 const LABEL_ZOOM := 3.0
 const MIN_ZOOM := 0.55
 const MAX_ZOOM := 32.0
-const MIN_ORBIT_RADIUS_PX := 10.0
 ## O9 Korrektur 1: Marker groesser (Koerper-Marker mindestens 16 px Radius bei Standardzoom).
 const MIN_LOCATION_DIAMETER_PX := 32.0
 ## Freie Kartenflaeche im Leinwandraum (Rahmen: Karte liegt randlos HINTER Leiste und Spalten). Leer = ganze Leinwand.
@@ -687,13 +687,7 @@ func _gui_input(event: InputEvent) -> void:
 					location_selected.emit(plate_id)
 				accept_event()
 				return
-			# Marker zuerst: Kleine Koerper haben einen Mindest-Klickradius, der bei kleinem Zoom ihre Marker verdecken wuerde.
-			var target := orbit_marker_at(event.position)
-			if not target.is_empty() and GRID.can_jump_to_marker(_travel, target.orbit_id, target.marker_id):
-				orbit_previewed.emit(target.orbit_id, target.marker_id)
-				accept_event()
-				return
-			# I3: Klick auf den Koerper (sein grosses OM-Sechseck) = Klick auf den Marker. Der Koerper wird zugleich im Baum gewaehlt.
+			# Das grosse Koerper-Hex ist das Orbitziel und waehlt zugleich den Koerper im Baum.
 			var hex_target := orbit_hex_at(event.position)
 			if not hex_target.is_empty():
 				var hex_body := String(Dictionary(_orbits.get(String(hex_target.orbit_id), {})).get("body_id", ""))
@@ -908,20 +902,9 @@ func _draw_ship_marks() -> void:
 
 
 func orbit_marker_at(point: Vector2) -> Dictionary:
-	var cell := screen_to_hex(point)
-	if _orbit_by_hex.has(cell):
-		return _orbit_by_hex[cell]
-	if _pixels_per_unit() * GRID.HEX.DEFAULT_RADIUS >= MIN_ORBIT_RADIUS_PX:
-		return {}
-	var closest: Dictionary = {}
-	var closest_distance := INF
-	for candidate: Vector2i in _orbit_by_hex:
-		if Geometry2D.is_point_in_polygon(point, _orbit_marker_polygon(candidate)):
-			var distance := point.distance_squared_to(map_to_screen(GRID.normalized(candidate)))
-			if distance < closest_distance:
-				closest = _orbit_by_hex[candidate]
-				closest_distance = distance
-	return closest
+	# Compatibility query: the body hex is the only visible orbit target.
+	return orbit_hex_at(point)
+
 
 func _child_gui_input(event: InputEvent, control: Control) -> void:
 	if event is InputEventMouseButton and event.pressed and event.double_click and event.button_index == MOUSE_BUTTON_LEFT:
@@ -982,12 +965,9 @@ func _input(event: InputEvent) -> void:
 			var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.global_position
 			# Nur auf der freien Kartenflaeche (im Rahmen liegen Leiste und Spalten ueber der Leinwand).
 			if _view().has_point(point):
-				if event.button_index == MOUSE_BUTTON_RIGHT:
-					var target := orbit_marker_at(point)
-					if not target.is_empty() and GRID.can_jump_to_marker(_travel, target.orbit_id, target.marker_id):
-						orbit_previewed.emit(target.orbit_id, target.marker_id)
-						get_viewport().set_input_as_handled()
-						return
+				# Decide click versus drag on release: the large body hex must not
+				# steal right-drag panning when it replaces the old small marker.
+				_right_click_orbit = orbit_hex_at(point) if event.button_index == MOUSE_BUTTON_RIGHT else {}
 				_drag_button = event.button_index
 				_drag_position = point
 				_drag_moved = 0.0
@@ -995,9 +975,13 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index == _drag_button and not event.pressed:
-		# Rechtsklick ohne Ziehen auf freier Flaeche verwirft ein vorgemerktes Ziel.
+		# A short click previews the orbit; a drag only moves the camera.
 		if _drag_button == MOUSE_BUTTON_RIGHT and _drag_moved < 4.0:
-			preview_cleared.emit()
+			if not _right_click_orbit.is_empty() and GRID.can_jump_to_marker(_travel, _right_click_orbit.orbit_id, _right_click_orbit.marker_id):
+				orbit_previewed.emit(_right_click_orbit.orbit_id, _right_click_orbit.marker_id)
+			else:
+				preview_cleared.emit()
+		_right_click_orbit = {}
 		_drag_button = 0
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
@@ -1051,7 +1035,7 @@ func _layout_buttons() -> void:
 func get_camera_snapshot() -> Dictionary:
 	return {"zoom": _camera_zoom, "pan": _camera_pan, "orbit_marker_count": _orbit_by_hex.size(),
 		"grid_size": GRID.SIZE, "cells": GRID.SIZE.x * GRID.SIZE.y, "grid_alpha": _grid_opacity(),
-		"minimum_orbit_radius_px": MIN_ORBIT_RADIUS_PX, "minimum_location_diameter_px": MIN_LOCATION_DIAMETER_PX}
+		"minimum_orbit_radius_px": 0.0, "minimum_location_diameter_px": MIN_LOCATION_DIAMETER_PX}
 
 
 func _grid_opacity() -> float:
@@ -1730,18 +1714,6 @@ func _draw_orbit_markers() -> void:
 		if not hex.is_empty():
 			draw_colored_polygon(hex, Color(UiTokens.TEAL, 0.15))
 			_outline(hex, Color(color, 0.85))
-		var polygon := _orbit_marker_polygon(cell)
-		draw_colored_polygon(polygon, UiTokens.SURFACE_1)
-		_outline(polygon, color)
-		var center := map_to_screen(GRID.normalized(cell))
-		# Orbitmarker: Strichzeichen "orbit" statt der Kleinschrift "OM".
-		var icon := clampf(_pixels_per_unit() * GRID.HEX.DEFAULT_RADIUS * 1.3, 10.0, 18.0)
-		_draw_icon("orbit", Rect2(center - Vector2.ONE * icon * 0.5, Vector2.ONE * icon), color)
-
-
-func _orbit_marker_polygon(cell: Vector2i) -> PackedVector2Array:
-	var radius := maxf(GRID.HEX.DEFAULT_RADIUS, MIN_ORBIT_RADIUS_PX / _pixels_per_unit())
-	return _cell_polygon(cell, radius)
 
 
 func _location_marker_polygon(body: Dictionary) -> PackedVector2Array:

@@ -100,8 +100,8 @@ func _click(point: Vector2) -> void:
 
 
 func _marker_point(orbit_id: String) -> Vector2:
-	var cell := GRID.cell_from_record(definition.orbits[orbit_id].markers[0])
-	return canvas.get_global_rect().position + canvas.map_to_screen(GRID.normalized(cell))
+	var polygon: PackedVector2Array = canvas.call("orbit_hex_polygon", orbit_id)
+	return canvas.get_global_rect().position + (polygon[0] + polygon[3]) * 0.5
 
 
 func _pending() -> Dictionary:
@@ -758,9 +758,8 @@ func _i_checks() -> void:
 	var hex_center := (hex[0] + hex[3]) * 0.5 if hex.size() == 6 else Vector2.ZERO
 	var hex_radius := hex[0].distance_to(hex_center) if hex.size() == 6 else 0.0
 	_check(hex.size() == 6 and hex_center.distance_to(eidolon) < 1.0 and hex_radius >= 21.9, "I3: OM-Marker ist ein Sechseck um den Koerper, mindestens 22 px gross (%.1f)" % hex_radius)
-	var small: PackedVector2Array = canvas.call("_orbit_marker_polygon", GRID.cell_from_record(definition.orbits.polisa_orbit.markers[0]))
-	var small_radius := small[0].distance_to((small[0] + small[3]) * 0.5)
-	_check(hex_radius > small_radius * 1.5, "I3: OM-Marker deutlich groesser als das alte kleine Feld (%.1f gegen %.1f)" % [hex_radius, small_radius * 0.5])
+	var old_point: Vector2 = canvas.map_to_screen(GRID.normalized(GRID.cell_from_record(definition.orbits.polisa_orbit.markers[0])))
+	_check(Dictionary(canvas.call("orbit_marker_at", old_point)) == Dictionary(canvas.call("orbit_hex_at", old_point)), "Nutzerkorrektur: alter OM-Punkt hat nur bei Ueberlagerung mit einem Koerper-Hex ein Ziel")
 	_check(String(canvas.get_script().source_code).contains("Color(UiTokens.TEAL, 0.15)"), "I3: Flaeche Color(TEAL, 0,15)")
 	_click(canvas.get_global_rect().position + eidolon)
 	await _frames(2)

@@ -158,13 +158,12 @@ func run() -> void:
 	var shared_mesh: ArrayMesh = canvas.get("_grid_mesh")
 	var low: float = canvas.get_camera_snapshot().grid_alpha
 	for orbit: Dictionary in canvas.get_orbit_definitions().values():
-		var cell := GRID.cell_from_record(orbit.markers[0])
-		var center: Vector2 = canvas.map_to_screen(GRID.normalized(cell))
-		var polygon: PackedVector2Array = canvas.call("_orbit_marker_polygon", cell)
+		var polygon: PackedVector2Array = canvas.call("orbit_hex_polygon", String(orbit.id))
+		var center: Vector2 = (polygon[0] + polygon[3]) * 0.5
 		var bounds := Rect2(polygon[0], Vector2.ZERO)
 		for point in polygon: bounds = bounds.expand(point)
-		check(bounds.size.x >= 17.0 and bounds.size.y >= 12.0, "overview marker maintains readable screen extent")
-		check(not canvas.orbit_marker_at(center).is_empty(), "rendered marker remains pickable")
+		check(bounds.size.x >= 17.0 and bounds.size.y >= 12.0, "overview body hex maintains readable screen extent")
+		check(not canvas.orbit_marker_at(center).is_empty(), "rendered body hex remains pickable")
 	canvas.zoom_at(canvas.size * 0.5, 8.0)
 	check(canvas.get_camera_snapshot().grid_alpha > low and low < 0.08, "dense overview grid fades with projected cell size")
 	check(canvas.get("_grid_mesh") == shared_mesh, "zoom reuses existing static grid mesh")

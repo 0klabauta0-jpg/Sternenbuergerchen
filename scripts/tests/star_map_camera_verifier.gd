@@ -58,7 +58,8 @@ func _run() -> void:
 		_check(Rect2(Vector2.ZERO, canvas.size).has_point(canvas.map_to_screen(GRID.pair(body.position))), "Initial view shows " + String(body.name))
 	for orbit_id in definitions.orbits:
 		for marker: Dictionary in Array(definitions.orbits[orbit_id].markers).slice(0, 1):
-			var cursor: Vector2 = canvas.map_to_screen(GRID.normalized(GRID.cell_from_record(marker)))
+			var polygon: PackedVector2Array = canvas.call("orbit_hex_polygon", String(orbit_id))
+			var cursor: Vector2 = (polygon[0] + polygon[3]) * 0.5
 			var count := targets.size()
 			_move(cursor, Vector2.ZERO)
 			_button(cursor, MOUSE_BUTTON_LEFT, true)
@@ -101,7 +102,7 @@ func _run() -> void:
 	var center: Vector2 = canvas.map_to_screen(GRID.pair(planet.position))
 	canvas.zoom_at(center, 8.0)
 	canvas.pan_by(canvas.size * 0.5 - center)
-	var marker_cell := GRID.cell_from_record(definitions.orbits.planet_orbit.markers[0])
+	var marker_cell := GRID.cell_from_record(definitions.bodies.planet)
 	cursor = canvas.map_to_screen(GRID.normalized(marker_cell))
 	_move(cursor, Vector2.ZERO)
 	_button(cursor, MOUSE_BUTTON_LEFT, true)

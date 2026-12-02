@@ -118,8 +118,8 @@ func _key(keycode: Key) -> void:
 
 
 func _marker_point(orbit_id: String) -> Vector2:
-	var cell := GRID.cell_from_record(definition.orbits[orbit_id].markers[0])
-	return canvas.get_global_rect().position + canvas.map_to_screen(GRID.normalized(cell))
+	var polygon: PackedVector2Array = canvas.call("orbit_hex_polygon", orbit_id)
+	return canvas.get_global_rect().position + (polygon[0] + polygon[3]) * 0.5
 
 
 func _course() -> Dictionary:
