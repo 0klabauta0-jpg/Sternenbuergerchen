@@ -17,6 +17,18 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
   await create_timer(0.1).timeout
   snapshot=capture.capture_components(_flow,_runtime)
  _check(snapshot.get("ok",false),"V4 real deployed mission is captured from V4 home (%s)"%String(snapshot.get("reason","")))
+ if snapshot.get("ok",false):
+  var wire:Variant=JSON.parse_string(JSON.stringify(snapshot.components,"",true,true))
+  var proof:=FileAccess.open("user://v4_active_capture_fixture.json",FileAccess.WRITE)
+  proof.store_string(JSON.stringify(wire,"",true,true));proof.close()
+  var preflight=load("res://scripts/mission/campaign_active_restore_preflight.gd")
+  var candidate:Dictionary=preflight.prepare(wire,_runtime)
+  _check(candidate.get("ok",false),"V4 detached world preflight accepts bound capture (%s)"%String(candidate.get("reason","")))
+  if candidate.get("ok",false):candidate.root.free()
+  var forged:Dictionary=wire.duplicate(true);forged.home_sha256="0".repeat(64)
+  _check(not preflight.prepare(forged,_runtime).get("ok",false),"V4 preflight rejects a foreign home hash")
+  forged=wire.duplicate(true);forged.fleet.system_fingerprint="0".repeat(64)
+  _check(not preflight.prepare(forged,_runtime).get("ok",false),"V4 preflight rejects a foreign fleet fingerprint")
  var after:Array=[]
  for path in OLD_ACTIVE_PROBE:after.append(FileAccess.get_sha256(path))
  _check(after==intro_hashes,"V4 capture leaves all introduction files byte-identical")

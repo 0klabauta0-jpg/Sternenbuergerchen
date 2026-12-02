@@ -16,4 +16,10 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
   await create_timer(0.1).timeout
   snapshot=capture.capture_components(_flow,_runtime)
  _check(snapshot.get("ok",false),"V2 real deployed mission is captured from V2 home (%s)"%String(snapshot.get("reason","")))
+ if snapshot.get("ok",false):
+  var wire:Variant=JSON.parse_string(JSON.stringify(snapshot.components,"",true,true))
+  var preflight=load("res://scripts/mission/campaign_active_restore_preflight.gd")
+  var candidate:Dictionary=preflight.prepare(wire,_runtime)
+  _check(candidate.get("ok",false),"V2 detached world preflight accepts bound capture (%s)"%String(candidate.get("reason","")))
+  if candidate.get("ok",false):candidate.root.free()
  return false # This probe ends after capture, before the independent boarding test.
