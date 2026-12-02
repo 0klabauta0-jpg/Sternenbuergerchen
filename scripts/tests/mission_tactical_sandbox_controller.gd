@@ -22948,6 +22948,7 @@ func _ensure_mission_runtime_read_models() -> void:
 			_mission_runtime_index = get_node_or_null("../MissionRuntimeIndex")
 		if _mission_runtime_index == null:
 			_mission_runtime_index = MISSION_RUNTIME_INDEX_SCRIPT.new()
+			add_child(_mission_runtime_index)
 	if _mission_runtime_index != null and _mission_runtime_index.has_method("bind_mission_root"):
 		_mission_runtime_index.call("bind_mission_root", mission_root, get_local_command_team_id())
 	if _mission_hud_read_model == null:
@@ -22956,6 +22957,7 @@ func _ensure_mission_runtime_read_models() -> void:
 			_mission_hud_read_model = get_node_or_null("../MissionHudReadModel")
 		if _mission_hud_read_model == null:
 			_mission_hud_read_model = MISSION_HUD_READ_MODEL_SCRIPT.new()
+			add_child(_mission_hud_read_model)
 
 
 func _record_mission_hud_light_read_state() -> void:
@@ -23160,7 +23162,7 @@ func _resolve_fireteam_leader_for_behavior(fireteam_id: String):
 		var is_fit: bool = not unit.has_method("get_vital_state") or String(unit.call("get_vital_state")) == "fit"
 		if not is_fit:
 			continue
-		if bool(unit.get("is_fireteam_lead")):
+		if unit.get("is_fireteam_lead") == true:
 			return unit
 		var leadership: float = float(unit.call("get_leadership_skill")) if unit.has_method("get_leadership_skill") else 0.0
 		if leadership > best_leadership:

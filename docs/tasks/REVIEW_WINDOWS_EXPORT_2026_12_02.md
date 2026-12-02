@@ -39,3 +39,6 @@ Die Kampagnen- und Active-Checkpointbesitzer verwenden den atomaren Dateiaustaus
 
 ## Verzoegerte Sitzanimation
 Ein bereits freigegebenes Sitz-Control kann bei einem aufgeschobenen Aufruf einen Argument-Konvertierungsfehler ausloesen. Der Einstieg nimmt den Wert nun ungezwungen entgegen und prueft Lebenszeit und Control-Typ vor Zugriff; der fokussierte Rotfall wurde nach der Korrektur fehlerfrei geprueft.
+
+## Polisa-Ausmusterung und Read-Model-Lebenszeit
+Die Polisa-Probe meldete zuvor elf Scriptfehler bei bool(null) fuer fehlende Fuehrungsmerkmale. Der Controller behandelt ein fehlendes Merkmal nun als nicht gesetzt. Selbst erzeugte Index-/HUD-Fallbacks sind seine Kinder; vorhandene externe Modelle bleiben in deren Besitz. Vorher und nachher wurden Lebenszeit und reale Polisa-Probe separat getestet; ein neuer Nachlauf auf diesem Stand folgt.
