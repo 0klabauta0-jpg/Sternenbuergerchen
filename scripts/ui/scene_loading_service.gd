@@ -40,6 +40,12 @@ const FALLBACK_TIPS: Array[String] = [
 	"Die Zeit läuft auch in der Basis. Erledigte Aufträge bringen Geld für Wartung und Tanken.",
 ]
 
+# Long-lived cleanup owners can hand over nonblocking maintenance when a
+# scene ends. The service stays alive across scene changes and completes those
+# owners only at actual service shutdown.
+var _background_cleanups: Array[Callable] = []
+var _background_cleanup_elapsed := 0.0
+const BACKGROUND_CLEANUP_INTERVAL := 0.2
 var _loading: bool = false
 var _was_paused: bool = false
 var _pause_applied: bool = false
@@ -119,9 +125,29 @@ func change_scene(path: String, options: Dictionary = {}) -> Error:
 	return OK
 
 
-func _process(_delta: float) -> void:
+func register_background_cleanup(callback: Callable) -> void:
+	if not callback.is_valid() or _background_cleanups.has(callback): return
+	_background_cleanups.append(callback)
+	_background_cleanup_elapsed = BACKGROUND_CLEANUP_INTERVAL
+	set_process(true)
+
+
+func _exit_tree() -> void:
+	for callback: Callable in _background_cleanups:
+		if callback.is_valid(): callback.call(true)
+	_background_cleanups.clear()
+
+
+func _process(delta: float) -> void:
+	_background_cleanup_elapsed += delta
+	if _background_cleanup_elapsed >= BACKGROUND_CLEANUP_INTERVAL:
+		_background_cleanup_elapsed = 0.0
+		for index in range(_background_cleanups.size() - 1, -1, -1):
+			var callback: Callable = _background_cleanups[index]
+			if not callback.is_valid() or not bool(callback.call(false)):
+				_background_cleanups.remove_at(index)
 	if not _loading:
-		set_process(false)
+		set_process(not _background_cleanups.is_empty())
 		return
 	var elapsed: int = Time.get_ticks_msec() - _call_msec
 	match _phase:
@@ -202,7 +228,7 @@ func _abort_with_fallback() -> void:
 	var path: String = _path
 	_restore_pause(get_tree())
 	_loading = false
-	set_process(false)
+	set_process(not _background_cleanups.is_empty())
 	_hide_overlay()
 	_fallback_change(path)
 
@@ -213,7 +239,7 @@ func _finish(error: int) -> void:
 	var path: String = _path
 	_loading = false
 	_phase = ""
-	set_process(false)
+	set_process(not _background_cleanups.is_empty())
 	_hide_overlay()
 	ladezeit("Ladevorgang abgeschlossen " + path)
 	loading_finished.emit(path, error)

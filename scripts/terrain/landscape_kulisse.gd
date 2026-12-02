@@ -39,6 +39,10 @@ const RING_PICKS := ["tafelberg_01", "felsmassiv_01", "tafelberg_01", "felsturm_
 
 static var _scenes: Dictionary = {}
 static var _pending_scene_preloads: Dictionary = {}
+static var _ready_scene_preloads: Dictionary = {}
+static var _preload_clients: Dictionary = {}
+static var _preload_handoff_until_msec := 0
+const PRELOAD_HANDOFF_GRACE_MSEC := 5000
 
 
 static func is_enabled() -> bool:
@@ -256,6 +260,9 @@ static func plan_ring_rocks(rect: Rect2, seed_value: int) -> Array:
 # ---------------------------------------------------------------- Knoten
 
 static func _scene(key: String) -> PackedScene:
+	if not _scenes.has(key) and _ready_scene_preloads.has(key):
+		_scenes[key] = _ready_scene_preloads[key]
+		_ready_scene_preloads.erase(key)
 	if not _scenes.has(key):
 		var path := DIR + String(TYPES[key]["file"])
 		# Ladezeit 29.11.: im Hintergrund vorgeladen (preload_scenes)? Dann von dort holen (wartet, falls noch nicht fertig).
@@ -267,29 +274,96 @@ static func _scene(key: String) -> PackedScene:
 	return _scenes[key]
 
 
-## Ladezeit 29.11.: alle Modelle der Kulisse im Hintergrund laden (ResourceLoader-Faden), damit das erste Modell nicht stockt.
+## A view is a weak client of the shared preload. Cancellation of one view
+## cannot invalidate another; unused results are released after the last cancel.
+static func acquire_preload_client(client: Node) -> void:
+	if client == null: return
+	_preload_clients[client.get_instance_id()] = weakref(client)
+	_preload_handoff_until_msec = 0
+	preload_scenes()
+
+
+static func release_preload_client(client: Node, cancelled: bool) -> void:
+	if client == null: return
+	_preload_clients.erase(client.get_instance_id())
+	_prune_preload_clients()
+	if _preload_clients.is_empty():
+		if cancelled:
+			_preload_handoff_until_msec = 0
+			_ready_scene_preloads.clear()
+		elif not _pending_scene_preloads.is_empty() or not _ready_scene_preloads.is_empty():
+			_preload_handoff_until_msec = Time.get_ticks_msec() + PRELOAD_HANDOFF_GRACE_MSEC
+	_register_preload_maintenance()
+
+
+static func _prune_preload_clients() -> void:
+	for id: Variant in _preload_clients.keys():
+		var ref: WeakRef = _preload_clients[id]
+		if ref == null or not is_instance_valid(ref.get_ref()): _preload_clients.erase(id)
+
+
+static func get_preload_client_count() -> int:
+	_prune_preload_clients()
+	return _preload_clients.size()
+
+
+static func get_ready_preload_count() -> int:
+	return _ready_scene_preloads.size()
+
+
+static func has_preload_maintenance_owner() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null: return false
+	var service := tree.root.get_node_or_null("SceneLoadingService")
+	return service != null and service.is_inside_tree() and service.has_method("register_background_cleanup")
+
+
+static func _register_preload_maintenance() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null: return
+	var service := tree.root.get_node_or_null("SceneLoadingService")
+	if service != null and service.is_inside_tree() and service.has_method("register_background_cleanup"):
+		service.call("register_background_cleanup", Callable(load("res://scripts/terrain/landscape_kulisse.gd"), "service_preload_cleanup"))
+
+
+## All models are requested once. Only requests started here are owned here.
 static func preload_scenes() -> void:
+	# Legacy callers without a registered view receive the same bounded
+	# handoff window instead of losing already completed preloads immediately.
+	_prune_preload_clients()
+	if _preload_clients.is_empty():
+		_preload_handoff_until_msec = Time.get_ticks_msec() + PRELOAD_HANDOFF_GRACE_MSEC
 	for key in TYPES:
-		if _scenes.has(key):
-			continue
+		if _scenes.has(key) or _ready_scene_preloads.has(key) or _pending_scene_preloads.has(key): continue
 		var path := DIR + String(TYPES[key]["file"])
 		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE and ResourceLoader.exists(path):
 			if ResourceLoader.load_threaded_request(path) == OK:
 				_pending_scene_preloads[key] = path
+	_register_preload_maintenance()
 
 
-## Only requests started by this owner are collected. Normal ticks never wait;
-## final shutdown can wait for remaining requests before the engine exits.
+## Normal ticks never wait. Only true service shutdown may await pending work.
 static func collect_preloaded_scenes(wait_all: bool = false) -> void:
+	_prune_preload_clients()
+	var retain := not _preload_clients.is_empty() or Time.get_ticks_msec() < _preload_handoff_until_msec
+	if not retain: _ready_scene_preloads.clear()
 	for key: Variant in _pending_scene_preloads.keys():
 		var path := String(_pending_scene_preloads[key])
 		var status := ResourceLoader.load_threaded_get_status(path)
 		if status == ResourceLoader.THREAD_LOAD_LOADED or (wait_all and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS):
 			var scene := ResourceLoader.load_threaded_get(path) as PackedScene
 			_pending_scene_preloads.erase(key)
-			if scene != null: _scenes[key] = scene
+			if scene != null and retain: _ready_scene_preloads[key] = scene
 		elif status in [ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE]:
 			_pending_scene_preloads.erase(key)
+
+
+static func service_preload_cleanup(final: bool) -> bool:
+	collect_preloaded_scenes(final)
+	if final:
+		_ready_scene_preloads.clear()
+		return false
+	return not _pending_scene_preloads.is_empty() or not _ready_scene_preloads.is_empty()
 
 
 static func get_pending_preload_count() -> int:
@@ -298,7 +372,7 @@ static func get_pending_preload_count() -> int:
 
 ## Ladezeit 29.11.: Modell ohne Warten verfuegbar (schon geladen oder nicht im Hintergrund unterwegs)?
 static func scene_ready(key: String) -> bool:
-	if _scenes.has(key) or not TYPES.has(key):
+	if _scenes.has(key) or _ready_scene_preloads.has(key) or not TYPES.has(key):
 		return true
 	return ResourceLoader.load_threaded_get_status(DIR + String(TYPES[key]["file"])) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
 

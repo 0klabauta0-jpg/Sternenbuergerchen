@@ -1461,6 +1461,7 @@ var _l3_next_poll := 0.0
 var _l3_edge_texture_field = null
 var _landscape_near := false
 ## Paket L4: Kulisse (Ring hinter dem Kartenrand, Landmarken auf gesperrten Feldern, ferne Felsen). Nur mit Landschaft.
+var _kulisse_preload_client_active := false
 var _kulisse_root: Node3D = null
 var _kulisse_ring = null
 var _kulisse_plan: Dictionary = {}
@@ -5217,7 +5218,8 @@ func _setup_kulisse() -> void:
 	_load_profile_add("ring_configure_usec", Time.get_ticks_usec() - prof_t0)
 	var started := Time.get_ticks_usec()
 	# Ladezeit 29.11.: Modelle der Kulisse im Hintergrund laden; _update_kulisse setzt ein Modell erst, wenn es geladen ist.
-	LANDSCAPE_KULISSE_SCRIPT.preload_scenes()
+	LANDSCAPE_KULISSE_SCRIPT.acquire_preload_client(self)
+	_kulisse_preload_client_active = true
 	_load_profile_add("kulisse_preload_usec", Time.get_ticks_usec() - started)
 	# Reviewfix P1: in der Vorbereitung im Pool vorgeplant (reine Rechnung auf der Karte, gleiche Eingaben).
 	_kulisse_plan = _prefill_results["landmarks"] if _prefill_results.has("landmarks") else LANDSCAPE_KULISSE_SCRIPT.plan_landmarks(_terrain_map_data, cs)
@@ -5229,7 +5231,14 @@ func _setup_kulisse() -> void:
 	_load_profile_add("kulisse_plan_usec", Time.get_ticks_usec() - started)
 
 
+func _release_kulisse_preload_client(cancelled: bool) -> void:
+	if not _kulisse_preload_client_active: return
+	_kulisse_preload_client_active = false
+	LANDSCAPE_KULISSE_SCRIPT.release_preload_client(self, cancelled)
+
+
 func _clear_kulisse() -> void:
+	_release_kulisse_preload_client(false)
 	if is_instance_valid(_kulisse_root):
 		if _kulisse_root.get_parent() != null:
 			_kulisse_root.get_parent().remove_child(_kulisse_root)
@@ -5504,6 +5513,7 @@ func _update_landscape_clouds(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_release_kulisse_preload_client(_terrain_resource_status == "cancelled")
 	_p2_orphan_landscape_preparation()
 	# Reviewfix P1: laufende Einrichtungsrechnungen nicht abwarten (Abbruch/neuer Anflug ohne Haenger); Schritte enden ohne Ergebnis.
 	_prefill_generation += 1
@@ -19469,6 +19479,7 @@ func get_prepared_terrain_resource_cache() -> RefCounted:
 	return _terrain_resource_cache if _terrain_resource_cache != null and _terrain_resource_cache.is_ready() else null
 
 func cancel_terrain_resource_prefill() -> void:
+	_release_kulisse_preload_client(true)
 	_p2_orphan_landscape_preparation()
 	_terrain_resource_prefill_queue.clear()
 	_terrain_resource_status = "cancelled"
@@ -19637,7 +19648,9 @@ static func _collect_orphan_pool_tasks() -> void:
 ## vom Anflug-Owner aufrufbar, auch wenn gerade keine Ansicht laeuft); true: alle abwarten (Szenenende, damit beim Beenden keine
 ## Aufgabe offen im Pool liegt).
 static func drain_orphan_pool_tasks(wait_all: bool) -> void:
-	LANDSCAPE_KULISSE_SCRIPT.collect_preloaded_scenes(wait_all)
+	# ResourceLoader work belongs to the long-lived scene service, not Flow.
+	# A project without that owner must retain the old final-drain fallback.
+	LANDSCAPE_KULISSE_SCRIPT.collect_preloaded_scenes(wait_all and not LANDSCAPE_KULISSE_SCRIPT.has_preload_maintenance_owner())
 	for index in range(_orphan_group_tasks.size() - 1, -1, -1):
 		var group: Dictionary = _orphan_group_tasks[index]
 		if wait_all or LANDSCAPE_MESH_SCRIPT.overview_ready(group):
