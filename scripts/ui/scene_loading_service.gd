@@ -431,6 +431,8 @@ func ladezeit(label: String) -> void:
 
 ## Wie ladezeit(), aber erst nach dem naechsten gezeichneten Bild (ohne await aufrufen).
 func ladezeit_after_next_draw(label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	ladezeit(label)
 
