@@ -37,6 +37,13 @@ func run()->void:
   check(not dynamic_store.call("save_checkpoint_bound",home,fleet_state,foreign_team_path).get("ok",false),"unscoped writer refuses a team home path")
   check(dynamic_store.call("load_checkpoint_bound",foreign_team_path).get("reason","")=="bound_owner_required","unscoped reader refuses a team home path")
   check(dynamic_store.call("load_checkpoint_bound",default_alias).get("reason","")=="bound_owner_required","unscoped reader refuses default alias")
+  var private_default:Dictionary=dynamic_store.call("_save_checkpoint_locked",home,default_alias,"",fleet_state)
+  check(not private_default.get("ok",false),"unscoped internal writer also refuses default slot")
+  var private_team:Dictionary=dynamic_store.call("_save_checkpoint_locked",home,foreign_team_path,"",fleet_state)
+  check(not private_team.get("ok",false),"unscoped internal writer also refuses team slot")
+  check(dynamic_store.call("_load_checkpoint_from_disk",foreign_team_path,true).get("reason","")=="bound_owner_required","unscoped internal reader also refuses team slot")
+
+
 
 
   var write:Dictionary=dynamic_store.call("save_checkpoint_bound",home,fleet_state,store_path)

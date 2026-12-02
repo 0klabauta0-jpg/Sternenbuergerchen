@@ -456,6 +456,9 @@ static func load_checkpoint_bound(path: String = DEFAULT_PATH) -> Dictionary:
 	return _load_checkpoint_from_disk(path, true)
 
 static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH, allow_bound: bool = false) -> Dictionary:
+	# No V4 access to real/team slots until the outer owner provides its
+	# authenticated scope and combined transaction capability.
+	if allow_bound and _protected_bound_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	real_loads += 1
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
@@ -561,6 +564,7 @@ static func _save_checkpoint_guarded(payload: Dictionary, path: String, fleet_st
 
 static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_version: String = "", fleet_state: Dictionary = {}) -> Dictionary:
 	var bound: bool = payload.get("schema_version") == 2
+	if bound and _protected_bound_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	var result: Dictionary = load("res://scripts/meta/campaign_system_binding.gd").validate_home(payload, fleet_state) if bound else validate_payload(payload)
 	if not result.ok:
 		return result
