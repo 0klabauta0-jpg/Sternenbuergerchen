@@ -162,10 +162,21 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 	_layout_buttons()
 
 
+const ENLARGED_BODY_SCALES := {"planet":1.35, "glut_1a":1.8, "glut_1b":1.8, "moon":1.8}
+const ENLARGED_ORBIT_HEX_MIN_PX := 30.0
+
+
+func _body_display_radius(body: Dictionary) -> float:
+	return float(body.get("radius", 0.0)) * float(ENLARGED_BODY_SCALES.get(String(body.get("id", "")), 1.0))
+
+
 func _set_bodies(bodies: Dictionary) -> void:
 	_bodies = bodies.duplicate(true)
 	_build_spread_systems()
-	_world.update_bodies(bodies)
+	var displayed := bodies.duplicate(true)
+	for id in ENLARGED_BODY_SCALES:
+		if displayed.has(id): displayed[id]["radius"] = _body_display_radius(displayed[id])
+	_world.update_bodies(displayed)
 
 
 func _set_orbits(orbits: Dictionary) -> void:
@@ -663,7 +674,7 @@ func get_preview_cell_count() -> int:
 func body_at(point: Vector2) -> String:
 	for id: String in _bodies:
 		var body: Dictionary = _bodies[id]
-		if point.distance_to(map_to_screen(GRID.pair(body.position))) <= maxf(12.0, float(body.radius) * _pixels_per_unit()): return id
+		if point.distance_to(map_to_screen(GRID.pair(body.position))) <= maxf(12.0, _body_display_radius(body) * _pixels_per_unit()): return id
 	return ""
 
 func reset_camera() -> void:
@@ -1034,7 +1045,7 @@ func _layout_buttons() -> void:
 	for id in _body_labels:
 		var body: Dictionary = _bodies[_orbits[id].body_id]
 		var center := map_to_screen(GRID.pair(body.position))
-		var radius: float = float(body.radius) * _pixels_per_unit()
+		var radius: float = _body_display_radius(body) * _pixels_per_unit()
 		var label: Label = _body_labels[id]
 		label.text = DISPLAY.body_name(String(body.id), body)
 		label.reset_size()
@@ -1318,7 +1329,7 @@ func get_location_labels() -> Dictionary:
 		var height := STACK_ROW * float(sized.size()) - (STACK_ROW - PLATE_HEIGHT)
 		# Direkt neben dem Koerper (kleiner fester Abstand), Pille des Koerpers auf Hoehe seiner Mitte; bei Stoerung nur in der Hoehe verschoben.
 		var root_center := map_to_screen(GRID.pair(_bodies[String(root_id)].position))
-		var root_radius := maxf(12.0, float(_bodies[String(root_id)].radius) * _pixels_per_unit())
+		var root_radius := maxf(12.0, _body_display_radius(_bodies[String(root_id)]) * _pixels_per_unit())
 		var stack_size := Vector2(width, height)
 		var area := bounds
 		var stack := Rect2()
@@ -1331,7 +1342,8 @@ func get_location_labels() -> Dictionary:
 		# weiter weg mit allen Hindernissen; weiter weg ohne Ortsmarker. Schiffsmarke, Warptext, Heimat-Schild bleiben immer frei.
 		# I8 (Bjoern: auch 1280 loesen): eng geht auch direkt UNTER oder UEBER dem Koerper (Stapel liegt an, Koerper ueber/unter
 		# dem Stapel), wenn seitlich kein Platz ist. Abstand dann der Rand des eigenen OM-Sechsecks.
-		var own_hex := maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, ORBIT_HEX_MIN_RADIUS_PX)
+		var own_min := ENLARGED_ORBIT_HEX_MIN_PX if ENLARGED_BODY_SCALES.has(String(root_id)) else ORBIT_HEX_MIN_RADIUS_PX
+		var own_hex := maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, own_min)
 		var vertical_gap := maxf(root_radius + STACK_GAP, own_hex + 2.0)
 		var near_options: Array[Rect2] = []
 		for extra in [0.0, 4.0, 8.0]:
@@ -1498,7 +1510,7 @@ func _dodge_body_captions() -> void:
 		var body: Dictionary = _bodies.get(_orbits[id].body_id, {})
 		if body.is_empty(): continue
 		var center := map_to_screen(GRID.pair(body.position))
-		var radius: float = maxf(float(body.radius) * _pixels_per_unit(), 8.0)
+		var radius: float = maxf(_body_display_radius(body) * _pixels_per_unit(), 8.0)
 		var current := Rect2(label.position, label.size)
 		var candidates: Array[Rect2] = [current]
 		for distance in [radius + 22.0, radius + 44.0, radius + 70.0]:
@@ -1523,7 +1535,7 @@ func label_obstacles() -> Array[Rect2]:
 	for id in _location_buttons:
 		result.append(Rect2(_location_anchor(String(id)) - Vector2(17, 17), Vector2(34, 34)))
 	for body: Dictionary in _bodies.values():
-		var radius := maxf(12.0, float(body.get("radius", 0.0)) * _pixels_per_unit())
+		var radius := maxf(12.0, _body_display_radius(body) * _pixels_per_unit())
 		var center := map_to_screen(GRID.pair(body.position))
 		result.append(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0))
 	return result
@@ -1729,7 +1741,8 @@ func orbit_hex_polygon(orbit_id: String) -> PackedVector2Array:
 	var body: Dictionary = _bodies.get(String(orbit.get("body_id", "")), {})
 	if body.is_empty(): return PackedVector2Array()
 	var center := map_to_screen(GRID.pair(body.position))
-	var radius := maxf(float(body.radius) * _pixels_per_unit() * ORBIT_HEX_RADIUS_FACTOR, ORBIT_HEX_MIN_RADIUS_PX)
+	var minimum := ENLARGED_ORBIT_HEX_MIN_PX if ENLARGED_BODY_SCALES.has(String(body.id)) else ORBIT_HEX_MIN_RADIUS_PX
+	var radius := maxf(_body_display_radius(body) * _pixels_per_unit() * ORBIT_HEX_RADIUS_FACTOR, minimum)
 	var points := PackedVector2Array()
 	for index in 6:
 		points.append(center + Vector2.from_angle(TAU * float(index) / 6.0 + PI / 6.0) * radius)
@@ -1795,6 +1808,9 @@ func _draw_orbit_markers() -> void:
 
 func _location_marker_polygon(body: Dictionary) -> PackedVector2Array:
 	var polygon: PackedVector2Array = _world.surface_hex(body)
+	# Kestrel bleibt im Vesper-OM-Feld, ohne die sichtbare Mondmitte zu verdecken.
+	if String(body.get("id", "")) == "glut_1b":
+		for index in polygon.size(): polygon[index] += Vector2(19.0, 0.0)
 	var center := _hex_center(polygon)
 	var radius := 0.0
 	for point in polygon: radius = maxf(radius, point.distance_to(center))
