@@ -142,5 +142,10 @@ func run() -> void:
 			for idx in groups.size():
 				if groups[idx].event_id == id and absf(row.size.y - float(heights[idx])) > 0.1: geometry_matches = false
 	check(geometry_matches, "Textumbruch und harte Zeilenenden entsprechen ueber die ganze Historie den Controls")
+	var empty = LOG.new()
+	panel.collapse_when_empty = false
+	panel.call("set_projection_source", empty, PackedStringArray())
+	for i in 5: await process_frame
+	check(panel.visible and list.has_node("EventLogEmptyLabel"), "leeres nicht eingeklapptes Panel behaelt seinen Hinweis")
 	panel.queue_free(); await process_frame
 	print("REVIEW_R13_WINDOW_PANEL passed=%d failed=%d" % [passed, failed]); quit(1 if failed else 0)

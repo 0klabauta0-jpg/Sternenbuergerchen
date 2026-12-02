@@ -302,6 +302,7 @@ func _update_projection_window() -> void:
 		spacer.custom_minimum_size.y = maxf(0.0, top - separation)
 		_entry_list.add_child(spacer)
 	for entry: Dictionary in entries: _add_event_row(entry)
+	if _window_groups.is_empty(): _add_empty_row()
 	if remaining > 0.0:
 		var spacer := Control.new()
 		spacer.custom_minimum_size.y = remaining
@@ -702,8 +703,8 @@ func _format_time(created_msec: int) -> String:
 	return "%02d:%02d" % [floori(float(total_seconds) / 60.0), total_seconds % 60]
 
 
-## O10 Runde 3 (30.11.2026): Farben aus UiTokens. Amber nur fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼rs Handeln ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ Warnung und Gefahr zeigen den roten Streifen,
-## der Text bleibt TEXT; Auskunft TEAL-Streifen, ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼brige Zeilen gedÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¤mpft.
+## O10 Runde 3 (30.11.2026): Farben aus UiTokens. Amber nur fürs Handeln – Warnung und Gefahr zeigen den roten Streifen,
+## der Text bleibt TEXT; Auskunft TEAL-Streifen, übrige Zeilen gedämpft.
 func _color_for_severity(severity: String) -> Color:
 	match severity.strip_edges().to_lower():
 		"critical", "warning":
