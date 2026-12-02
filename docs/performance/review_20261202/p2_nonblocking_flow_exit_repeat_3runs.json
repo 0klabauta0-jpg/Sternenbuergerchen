@@ -1,0 +1,1037 @@
+{
+  "description": "Repeat: P2 immediate cancellation and flow shutdown, 3 serial headless runs. Samples before preload and after cleanup; no peak/GPU measurement.",
+  "candidate": "70529238ba16909d82ca0ee388f67ffc8b0f6806",
+  "runs": [
+    {
+      "run": 1,
+      "measurement": {
+        "after_cleanup": {
+          "godot_static_bytes": 102816075,
+          "private_bytes": 202014720,
+          "working_set_bytes": 245149696
+        },
+        "background_finish_usec": 301126,
+        "before": {
+          "godot_static_bytes": 102261271,
+          "private_bytes": 190119936,
+          "working_set_bytes": 232267776
+        },
+        "cancel_usec": 21,
+        "display": "headless",
+        "engine": {
+          "build": "official",
+          "hash": "71f334935c000924d403448e698df4441130df18",
+          "hex": 263682,
+          "major": 4,
+          "minor": 6,
+          "patch": 2,
+          "status": "stable",
+          "string": "4.6.2-stable (official)",
+          "timestamp": 0
+        },
+        "flow_exit_usec": 49,
+        "gpu_memory": "not measured",
+        "pending_after_cleanup": 0,
+        "pending_after_exit": 7,
+        "ready_unused": 0,
+        "used_scenes": 0
+      },
+      "errors_warnings": []
+    },
+    {
+      "run": 2,
+      "measurement": {
+        "after_cleanup": {
+          "godot_static_bytes": 102816075,
+          "private_bytes": 199426048,
+          "working_set_bytes": 245846016
+        },
+        "background_finish_usec": 300392,
+        "before": {
+          "godot_static_bytes": 102261271,
+          "private_bytes": 187371520,
+          "working_set_bytes": 232890368
+        },
+        "cancel_usec": 14,
+        "display": "headless",
+        "engine": {
+          "build": "official",
+          "hash": "71f334935c000924d403448e698df4441130df18",
+          "hex": 263682,
+          "major": 4,
+          "minor": 6,
+          "patch": 2,
+          "status": "stable",
+          "string": "4.6.2-stable (official)",
+          "timestamp": 0
+        },
+        "flow_exit_usec": 34,
+        "gpu_memory": "not measured",
+        "pending_after_cleanup": 0,
+        "pending_after_exit": 7,
+        "ready_unused": 0,
+        "used_scenes": 0
+      },
+      "errors_warnings": []
+    },
+    {
+      "run": 3,
+      "measurement": {
+        "after_cleanup": {
+          "godot_static_bytes": 102816075,
+          "private_bytes": 200552448,
+          "working_set_bytes": 246173696
+        },
+        "background_finish_usec": 286938,
+        "before": {
+          "godot_static_bytes": 102261271,
+          "private_bytes": 187150336,
+          "working_set_bytes": 232566784
+        },
+        "cancel_usec": 21,
+        "display": "headless",
+        "engine": {
+          "build": "official",
+          "hash": "71f334935c000924d403448e698df4441130df18",
+          "hex": 263682,
+          "major": 4,
+          "minor": 6,
+          "patch": 2,
+          "status": "stable",
+          "string": "4.6.2-stable (official)",
+          "timestamp": 0
+        },
+        "flow_exit_usec": 58,
+        "gpu_memory": "not measured",
+        "pending_after_cleanup": 0,
+        "pending_after_exit": 7,
+        "ready_unused": 0,
+        "used_scenes": 0
+      },
+      "errors_warnings": []
+    }
+  ],
+  "process_samples": [
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:55.5599227+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:55.7734740+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:55.9844625+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:56.1944654+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:56.4058153+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:56.6069533+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:56.8155853+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:57.0107658+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:57.2206080+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:57.4266418+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:57.6272539+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:57.8285861+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:58.0349354+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:58.2354284+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:58.4333167+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:58.6391193+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:58.8385010+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "time": "2026-12-02T16:52:59.0373159+01:00",
+      "own_launcher": 44484,
+      "processes": [
+        {
+          "ProcessId": 44484,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 18456,
+          "ParentProcessId": 44484,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:52:59.2506714+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:52:59.4547192+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:52:59.6680812+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:52:59.8785824+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:00.0754159+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:00.3018952+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:00.4993489+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:00.7053432+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:00.9090088+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:01.1063962+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:01.3048647+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:01.5167140+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:01.7228327+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:01.9266406+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:02.1252316+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:02.3258635+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:02.5279531+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:02.7258637+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "time": "2026-12-02T16:53:02.9289635+01:00",
+      "own_launcher": 6792,
+      "processes": [
+        {
+          "ProcessId": 6792,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 39920,
+          "ParentProcessId": 6792,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:03.1431218+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:03.3483618+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:03.5524607+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:03.7607139+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:03.9778636+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:04.1920101+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:04.3977529+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:04.6124085+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:04.8064521+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:05.0100559+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:05.2115906+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:05.4240618+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:05.6327370+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:05.8417622+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:06.0445420+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:06.2448676+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:06.4559493+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "time": "2026-12-02T16:53:06.6767654+01:00",
+      "own_launcher": 34092,
+      "processes": [
+        {
+          "ProcessId": 34092,
+          "ParentProcessId": 7604,
+          "Name": "Godot_v4.6.2-stable_win64_console.exe"
+        },
+        {
+          "ProcessId": 17224,
+          "ParentProcessId": 34092,
+          "Name": "Godot_v4.6.2-stable_win64.exe"
+        }
+      ]
+    }
+  ],
+  "sampling_limit": "CIM process snapshots roughly every 100 ms; very short overlap between samples cannot be excluded."
+}
