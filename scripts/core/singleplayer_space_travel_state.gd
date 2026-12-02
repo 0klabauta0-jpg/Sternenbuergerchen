@@ -8,6 +8,7 @@ const ORBIT_SURFACE_LOCATIONS = preload("res://scripts/mission/orbit_surface_loc
 const STATION_DOCK = preload("res://scripts/mission/polisa_station_dock_layout.gd")
 const FLIGHT = preload("res://scripts/core/space_flight_state.gd")
 const DEFINITION_PATH := "res://data/singleplayer/star_system.json"
+const SYSTEM_SELECTION = preload("res://scripts/core/strategic_system_version_selection.gd")
 const TRUSTED_OPERATIONS := ["initialize_surface", "launch_to_orbit", "advance", "begin_approach", "finish_approach", "enter_orbit", "land_homebase"]
 const MAX_ADVANCE_SECONDS: float = 60.0
 
@@ -37,10 +38,15 @@ var _heading: float:
 var _space_area_epoch := 0
 var _space_area_seal := ""
 
-func configure(craft_id: String = "") -> Dictionary:
+func configure(craft_id: String = "", system_version: int = 2) -> Dictionary:
 	_space_area_epoch += 1
 	_space_area_seal = str(get_instance_id()) + ":" + str(_space_area_epoch) + ":" + str(Time.get_ticks_usec())
-	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(DEFINITION_PATH))
+	var raw: Variant
+	if system_version == 2:
+		raw = JSON.parse_string(FileAccess.get_file_as_string(DEFINITION_PATH))
+	else:
+		var selected: Dictionary = SYSTEM_SELECTION.resolve(system_version)
+		raw = selected.get("definition")
 	_definition.clear()
 	if typeof(raw) != TYPE_DICTIONARY or not _valid_definition(raw):
 		return _reject("invalid_system", "Sternsystem ist nicht verfuegbar")
@@ -269,6 +275,8 @@ func _valid_definition(data: Dictionary) -> bool:
 	var version: Variant = data.get("version")
 	if typeof(version) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(version)):
 		return false
+	if float(version) == 4.0:
+		return bool(SYSTEM_SELECTION.V4.validate(data).get("ok", false))
 	if float(version) == 3.0:
 		return bool(ORBIT_CATALOG.validate_v3_product(data).get("ok", false))
 	if float(version) != 2.0:
@@ -615,7 +623,11 @@ func export_checkpoint_state(allow_atmosphere: bool = false) -> Dictionary:
 	if flight.get("schema") != "space_flight_checkpoint.v1" or not _checkpoint_frame_consistent(data, flight, allow_atmosphere): return {"ok":false, "reason":"travel_flight_checkpoint_mismatch"}
 	var encoded := CHECKPOINT_CODEC.encode_value(data)
 	if not encoded.ok: return encoded
-	return {"schema":"space_travel_checkpoint.v1", "craft_id":_flight.get_snapshot().craft_id, "system_fingerprint":JSON.stringify(_definition, "", true).sha256_text(), "travel":encoded.value, "flight":flight}
+	var result := {"schema":"space_travel_checkpoint.v1", "craft_id":_flight.get_snapshot().craft_id, "system_fingerprint":JSON.stringify(_definition, "", true).sha256_text(), "travel":encoded.value, "flight":flight}
+	if int(_definition.get("version", 0)) == 4:
+		result["schema"] = "space_travel_checkpoint.v2"
+		result["system_version"] = 4
+	return result
 
 const ADDITIVE_LOCATION_SOURCE = preload("res://scripts/core/singleplayer_campaign_state.gd")
 
@@ -625,6 +637,7 @@ const ADDITIVE_LOCATION_SOURCE = preload("res://scripts/core/singleplayer_campai
 func _system_fingerprint_accepted(saved: Variant) -> bool:
 	if typeof(saved) != TYPE_STRING: return false
 	if String(saved) == JSON.stringify(_definition, "", true).sha256_text(): return true
+	if int(_definition.get("version", 0)) != 2: return false
 	var present: Array = []
 	for place: String in ADDITIVE_LOCATION_SOURCE.ADDITIVE_LOCATION_IDS:
 		if Dictionary(_definition.get("location_orbits", {})).has(place): present.append(place)
@@ -636,7 +649,8 @@ func _system_fingerprint_accepted(saved: Variant) -> bool:
 	return false
 
 func prepare_checkpoint_restore(state: Dictionary, allow_atmosphere: bool = false) -> Dictionary:
-	if state.size() != 5 or not state.has_all(["schema", "craft_id", "system_fingerprint", "travel", "flight"]) or state.schema != "space_travel_checkpoint.v1" or state.craft_id != _flight.get_snapshot().craft_id or not _system_fingerprint_accepted(state.system_fingerprint) or not state.flight is Dictionary:
+	var selected_header: Dictionary = SYSTEM_SELECTION.select_for_checkpoint_header(state)
+	if not selected_header.get("ok", false) or int(selected_header.get("version", 0)) != int(_definition.get("version", 0)) or (int(_definition.get("version", 0)) == 4 and (state.size() != 6 or not state.has_all(["schema", "system_version", "craft_id", "system_fingerprint", "travel", "flight"]))) or state.get("craft_id") != _flight.get_snapshot().craft_id or not _system_fingerprint_accepted(state.get("system_fingerprint")) or not state.get("flight") is Dictionary:
 		return {"ok":false, "reason":"invalid_travel_checkpoint"}
 	var decoded := CHECKPOINT_CODEC.decode_value(state.travel)
 	if not decoded.ok or not decoded.value is Dictionary: return {"ok":false, "reason":"invalid_travel_checkpoint"}
@@ -673,7 +687,7 @@ func prepare_checkpoint_restore(state: Dictionary, allow_atmosphere: bool = fals
 	if not flight_prepared.get("ok", false): return flight_prepared
 	if not _checkpoint_frame_consistent(data, state.flight, allow_atmosphere): return {"ok":false, "reason":"travel_flight_checkpoint_mismatch"}
 	var source: Dictionary = export_checkpoint_state(allow_atmosphere)
-	if source.get("schema") != "space_travel_checkpoint.v1": return {"ok":false, "reason":"travel_checkpoint_source_unstable"}
+	if source.get("schema") != ("space_travel_checkpoint.v2" if int(_definition.get("version", 0)) == 4 else "space_travel_checkpoint.v1"): return {"ok":false, "reason":"travel_checkpoint_source_unstable"}
 	for id in _travel_checkpoint_preparations.keys():
 		if _travel_checkpoint_preparations[id].handle.get_ref() == null: _travel_checkpoint_preparations.erase(id)
 	if _travel_checkpoint_preparations.size() >= 32: return {"ok":false, "reason":"travel_checkpoint_capacity"}

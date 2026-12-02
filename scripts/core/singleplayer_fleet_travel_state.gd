@@ -5,6 +5,7 @@ var _owners: Dictionary={}
 var _focus := ""
 var _surface_seal := str(Time.get_ticks_usec()) + ":" + str(randi())
 var _empty: RefCounted
+var _system_version := 2
 var _space_area_authority: WeakRef
 var _space_area_epoch := 0
 var _space_area_seal := ""
@@ -13,16 +14,25 @@ var _space_area_context_serials: Dictionary = {}
 var _space_area_binding_serial := 0
 var _space_area_bindings: Dictionary = {}
 var _space_area_receipts: Dictionary = {}
-func configure() -> Dictionary:
+func configure(system_version: int = 2) -> Dictionary:
+	var new_empty: RefCounted = TRAVEL.new()
+	var configured: Dictionary = new_empty.configure("", system_version)
+	if not configured.get("ok", false): return configured
+	_system_version = system_version
 	_space_area_epoch += 1
 	_space_area_seal = str(get_instance_id()) + ":" + str(_space_area_epoch) + ":" + str(Time.get_ticks_usec())
 	_space_area_authority = null
 	_space_area_contexts.clear(); _space_area_context_serials.clear(); _space_area_bindings.clear(); _space_area_receipts.clear()
-	_owners.clear(); _focus=""; _empty=TRAVEL.new()
-	return _empty.configure()
+	_owners.clear(); _focus=""; _empty=new_empty
+	return {"ok":true}
+func get_system_version() -> int:
+	return _system_version
+
 func register_craft(craft_id: String) -> void:
 	if craft_id.is_empty() or _owners.has(craft_id): return
-	var owner=TRAVEL.new(); owner.configure(craft_id); _owners[craft_id]=owner
+	var owner=TRAVEL.new()
+	if not owner.configure(craft_id, _system_version).get("ok", false): return
+	_owners[craft_id]=owner
 	if _focus.is_empty(): _focus=craft_id
 func unregister_craft(craft_id: String) -> void:
 	_owners.erase(craft_id)
@@ -99,7 +109,7 @@ func apply_command(command: Dictionary, context: Dictionary = {}) -> Dictionary:
 func prepare_surface_registration(craft_id: String, location_id: String, request_id: String) -> Dictionary:
 	if craft_id.is_empty() or request_id.is_empty() or _owners.has(craft_id): return {"ok":false,"reason":"craft_already_registered"}
 	var candidate = TRAVEL.new()
-	var configured: Dictionary = candidate.configure()
+	var configured: Dictionary = candidate.configure("", _system_version)
 	if not configured.get("ok", false): return configured
 	var result: Dictionary = candidate.apply_command({"contract_category":"singleplayer_space_travel","operation":"initialize_surface","payload":{"craft_id":craft_id,"location_id":location_id},"request_id":request_id},{"runtime_authorized":true})
 	if not result.get("ok", false): return result
@@ -292,21 +302,31 @@ func export_checkpoint_state(air_sortie_craft_ids: Array = []) -> Dictionary:
 		if not encoded.ok: return encoded
 		receipts[id] = {"binding":binding, "result":encoded.value}
 	var crafts := {}
+	var empty_state: Dictionary = _empty.export_checkpoint_state()
+	if not empty_state.has("system_fingerprint"): return {"ok":false, "reason":"invalid_fleet_system"}
 	for id in _owners:
 		var state: Dictionary = _owners[id].export_checkpoint_state(air_sortie_craft_ids.has(id))
 		if state.get("ok", true) == false: return state
+		if state.get("schema") != empty_state.get("schema") or state.get("system_fingerprint") != empty_state.system_fingerprint or (_system_version == 4 and state.get("system_version") != 4): return {"ok":false, "reason":"fleet_system_mismatch"}
 		crafts[id] = state
-	return {"schema":"space_fleet_checkpoint.v1", "focus":_focus, "crafts":crafts, "receipts":receipts}
+	var result := {"schema":"space_fleet_checkpoint.v1", "focus":_focus, "crafts":crafts, "receipts":receipts}
+	if _system_version == 4:
+		result["schema"] = "space_fleet_checkpoint.v2"
+		result["system_version"] = 4
+		result["system_fingerprint"] = empty_state.system_fingerprint
+	return result
 
 func prepare_checkpoint_restore(state: Dictionary, expected_crafts: Array, air_sortie_craft_ids: Array = []) -> Dictionary:
-	if state.size() != 4 or not state.has_all(["schema", "focus", "crafts", "receipts"]) or state.schema != "space_fleet_checkpoint.v1" or typeof(state.focus) != TYPE_STRING or not state.crafts is Dictionary or not state.receipts is Dictionary or state.receipts.size() > 4096 or state.crafts.size() > 64 or state.crafts.size() != expected_crafts.size(): return {"ok":false, "reason":"invalid_fleet_checkpoint"}
+	var legacy: bool = _system_version == 2 and state.size() == 4 and state.get("schema") == "space_fleet_checkpoint.v1"
+	var bound: bool = _system_version == 4 and state.size() == 6 and state.get("schema") == "space_fleet_checkpoint.v2" and typeof(state.get("system_version")) in [TYPE_INT, TYPE_FLOAT] and float(state.system_version) == 4.0 and state.get("system_fingerprint") is String and state.get("system_fingerprint") == _empty.export_checkpoint_state().get("system_fingerprint")
+	if not (legacy or bound) or not state.has_all(["schema", "focus", "crafts", "receipts"]) or typeof(state.focus) != TYPE_STRING or not state.crafts is Dictionary or not state.receipts is Dictionary or state.receipts.size() > 4096 or state.crafts.size() > 64 or state.crafts.size() != expected_crafts.size(): return {"ok":false, "reason":"invalid_fleet_checkpoint"}
 	if (state.crafts.is_empty() and not state.focus.is_empty()) or (not state.crafts.is_empty() and not state.crafts.has(state.focus)): return {"ok":false, "reason":"invalid_fleet_checkpoint"}
 	var seen := {}
 	for id in expected_crafts:
 		if typeof(id) != TYPE_STRING or id.strip_edges().is_empty() or seen.has(id) or not state.crafts.has(id): return {"ok":false, "reason":"invalid_fleet_checkpoint"}
 		seen[id] = true
 	var candidate = get_script().new()
-	var configured: Dictionary = candidate.configure()
+	var configured: Dictionary = candidate.configure(_system_version)
 	if not configured.get("ok", false): return configured
 	for id in expected_crafts:
 		if not state.crafts[id] is Dictionary or not state.crafts[id].get("flight") is Dictionary: return {"ok":false, "reason":"invalid_fleet_checkpoint"}

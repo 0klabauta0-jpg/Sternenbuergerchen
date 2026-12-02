@@ -18,6 +18,8 @@ func run():
  check(built.get("ok",false),"V4-Katalog wird aus Legacy und Geometrie erstellt")
  if not built.get("ok",false):print("BUILD_FAIL ",built);quit(1);return
  var v4:Dictionary=built.definition
+ var fixed:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/star_system_v4.json"))
+ check(fixed is Dictionary and JSON.stringify(fixed,"",true)==JSON.stringify(JSON.parse_string(JSON.stringify(v4)),"",true),"exportierbare V4-Datei entspricht nach JSON-Rundlauf dem Generator")
  check(JSON.stringify(legacy,"",true)==before,"Legacy-Katalog bleibt unveraendert")
  check(v4.version==4 and v4.bodies.moon.id=="moon" and v4.bodies.moon.parent_id=="blankenstein" and v4.location_orbits.homebase=="moon_orbit","Asterholm behält bestehende Identitaeten")
  var ids:Dictionary={"blankenstein_orbit":"blankenstein","dyros_orbit":"dyros","vada_orbit":"vada","tarin_orbit":"tarin"};var unique:Dictionary={}
@@ -53,6 +55,6 @@ func run():
  check(not compiler.build({},layout).get("ok",false),"fremder Ausgangskatalog wird abgewiesen")
  var bad_layout:=layout.duplicate(true);bad_layout["team_homes"][0]["existing_body_id"]="wrong";check(not compiler.build(legacy,bad_layout).get("ok",false),"alte Heimatidentitaet darf nicht ersetzt werden")
  var travel=TRAVEL.new();check(travel.configure("legacy_probe").get("ok",false) and int(travel.get_snapshot().system_version)==2,"bestehender Produktstart nutzt weiterhin V2")
- check(not bool(travel.call("_valid_definition",v4)),"V4 wird vom bestehenden Reiseowner noch nicht still akzeptiert")
+ check(bool(travel.call("_valid_definition",v4)),"V4 wird vom Reiseowner explizit validiert")
  check(JSON.stringify(legacy,"",true).sha256_text()!=JSON.stringify(v4,"",true).sha256_text(),"V2- und V4-Systemfingerprints bleiben verschieden")
  print("BLANKENSTEIN_V4 %d/%d"%[passed,failed]);quit(1 if failed else 0)
