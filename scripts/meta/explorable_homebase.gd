@@ -1092,12 +1092,12 @@ func _on_visibility_changed() -> void:
 
 
 func _initialize_runtime() -> void:
-	_layout = BASE_NAV.layout(_map_path)
+	var personnel: Node = _personnel_runtime()
+	var personnel_snapshot: Dictionary = personnel.call("get_snapshot") if personnel != null else {}
+	_layout = Dictionary(personnel_snapshot["layout"]).duplicate(true) if personnel_snapshot.has("layout") else BASE_NAV.layout(_map_path)
 	_map_data = MAP_SCRIPT.load_from_file(_map_path)
 	if _map_path == CAMPAIGN_MAP_PATH:
 		preload("res://scripts/terrain/homebase_rock_rules.gd").apply_coarse(_map_data)
-	var personnel: Node = _personnel_runtime()
-	if personnel != null: _layout = Dictionary(personnel.call("get_snapshot").get("layout",_layout)).duplicate(true)
 	# The campaign owner already loaded its fine movement map. The view only
 	# needs coarse render extents and borrows that owner's registry below.
 	_navigation_data = BASE_NAV.load_map(_map_path) if personnel == null else _map_data

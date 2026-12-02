@@ -6,6 +6,8 @@ const NAV_PATH := "res://maps/base_interior_navigation.json"
 const SCALE := 4
 const STRUCTURE_BLOCKING = preload("res://scripts/meta/structure_model_blocking.gd")
 const MODULAR_GEOMETRY = preload("res://scripts/meta/modular_base_geometry.gd")
+## Diagnostik fuer doppelte Layout-Dateilesevorgaenge beim Basisaufbau.
+static var layout_file_read_count: int = 0
 static func supports(base_path: String) -> bool:
  return base_path.get_file() in ["campaign_intro_base.json", "homebase_frontier_exploration.json"]
 static func load_map(base_path: String):
@@ -15,8 +17,10 @@ static func load_map(base_path: String):
  if supports(base_path): STRUCTURE_BLOCKING.apply_to_map(data)
  return data
 static func layout(base_path: String) -> Dictionary:
+ layout_file_read_count += 1
  var source: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(base_path))
  if not supports(base_path): return Dictionary(source.get("homebase_exploration",{})).duplicate(true)
+ layout_file_read_count += 1
  var nav: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(NAV_PATH))
  var result: Dictionary = Dictionary(nav.get("homebase_exploration",{})).duplicate(true)
  # Neue Gebaeudemodelle: Terminal-Lagen als Ueberlagerung (data/visual/structure_model_overrides.json), nicht in der Karte.
