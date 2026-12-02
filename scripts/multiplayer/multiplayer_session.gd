@@ -725,6 +725,17 @@ func _on_server_disconnected() -> void:
 
 
 func _handle_disconnect(message: String) -> void:
+	# Multiplayer signals can be emitted from inside SceneMultiplayer.poll().
+	# Replacing its peer there can destroy the ENet peer while it is in use.
+	# Keep the observed peer/API so an old signal cannot close a new session.
+	var observed_peer: MultiplayerPeer = multiplayer.multiplayer_peer
+	var observed_api: MultiplayerAPI = multiplayer
+	call_deferred("_finish_remote_disconnect", message, observed_api, observed_peer)
+
+
+func _finish_remote_disconnect(message: String, observed_api: MultiplayerAPI, observed_peer: MultiplayerPeer) -> void:
+	if not is_inside_tree() or multiplayer != observed_api or observed_peer == null or observed_api.multiplayer_peer != observed_peer:
+		return
 	_clear_multiplayer_peer()
 	_reset_session_state(false)
 	_last_status_text = message
