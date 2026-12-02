@@ -18693,6 +18693,12 @@ func _get_unit_visual_entry(unit: Node, identity: Dictionary = {}) -> Dictionary
 	if not entry.is_empty() and PERSONNEL_MODELS.is_enabled():
 		var armor_id: String = String(unit.call("get_armor_id")) if unit != null and unit.has_method("get_armor_id") else "suit"
 		entry = PERSONNEL_MODELS.resolve_entry(entry, armor_id, _get_unit_team_id(unit) == "team_alpha", _get_unit_blaster_attachment_entry(entry))
+	# Resolve the legacy authoring scale once, at the tactical model boundary.
+	if entry.get("model_family", "") == PERSONNEL_MODELS.FAMILY:
+		entry["scale"] = float(entry.scale) * PERSONNEL_MODELS.FIELD_SCALE_FACTOR
+		var weapon: Dictionary = entry.get("blaster_attachment", {})
+		if weapon.has("units_per_meter"):
+			weapon["units_per_meter"] = float(weapon.units_per_meter) * PERSONNEL_MODELS.FIELD_SCALE_FACTOR
 	return entry
 
 
