@@ -1,0 +1,27 @@
+# Review-Arbeitsplan: Missionsuhr
+
+## Ziel und Ursache
+Die laufende Missionsuhr darf keine Karte laden: die Slotaufloesung in der Missionsdefinition liest sonst bei freiem Gefecht wiederholt die gesamte Karte. Das Zeitlimit wird bereits beim Missionsstart gespeichert.
+
+## Umfang und Nichtziele
+Uhrtext und seine Regression absichern; Kartenaufloesung beim Start und Spielregeln bleiben unveraendert. Weitere Pakete des Arbeitsplans sind getrennte Aufgaben.
+
+## Grundlagen
+Arbeitsplan vom 02.12.2026, `docs/dev/world_pause_contract.md`, `docs/ARCHITECTURE.md`.
+
+## Akzeptanz
+GM01 und Satellitenabsturzstelle ueber das Hauptmenue starten; je 120 Frames laufend und pausiert keine Kartenladeaufrufe aus dem Uhrpfad. Start, Zeitablauf, Pause, Fortsetzen und Missionsende pruefen. Mikroprobe und echter Spielpfad dokumentieren.
+
+## Dateien und lokale Pruefung
+`scripts/meta/meta_layer_flow.gd`, gezielter Verifier unter `scripts/tests/`, dieser Task. Wegwerfprofil verwenden; vor und nach der Aenderung gleiche Probe messen.
+
+## Risiken und offene Punkte
+Headless-Mikroprobe allein belegt weder den vollstaendigen Hauptmenuepfad noch sichtbare Bildzeiten. Ergebnisse und Grenzen hier ergaenzen.
+
+## Zwischenstand 02.12.2026
+- Basis `51295e95b`, identisch mit origin/main; separater Task-Worktree.
+- Ursache bestaetigt: `_build_meta_mission_timer_text` loeste die Definition trotz bereits gespeichertem Limit erneut auf. Der Uhrtext liest nun das aktive Limit und die pausierbare Weltuhr. Das bestehende Label aktualisiert sich nur bei geaendertem Text.
+- Isolierte Mikroprobe mit ueberschriebener Definitionsaufloesung, 120 Aufrufe: vorher `20:00`, 120 Aufloesungen, 287 µs; nachher `20:00`, 0 Aufloesungen, 250 µs. Die Probe simuliert die Aufloesung und misst deshalb weder das Laden der Satellitenkarte noch reale Bildzeiten.
+- `world_pause_meta_verifier`: 23 Assertions bestanden, 0 fehlgeschlagen, im Wegwerfprofil. Der Lauf meldete die bereits im Arbeitsplan beschriebenen Fehler zu negativen Rechtecken im Hinweispfeil sowie ObjectDB-/Ressourcenreste; kein fehlerfreier Gesamtbeleg.
+- `review_mission_timer_real_verifier` im Wegwerfprofil: Hauptmenue-Auswahl und Startvertrag, anschliessend echte Gefechtsstarts GM01 und Satellit; 28 Assertions, 0 Fehlermeldungen der Assertions. 120 laufende und 120 pausierte Frames pro Karte: jeweils null Slotaufloesungen innerhalb des Uhrpfads; Pause hielt den Text konstant. GM01 beim Start der Messung `19:54`, Satellit `39:43`. Zwei UID-Fallback-Warnungen sowie ObjectDB-/Ressourcenrest beim Beenden; nach strengem Pruefgate kein fehlerfreier Gesamtlauf. Der Zaehler erfasst den Slotaufloesungsweg, nicht global alle Kartenladeaufrufe.
+- Offen: Zeitablauf nach Fortsetzen und Missionsende, direkte globale Kartenladezaehlung sowie vergleichbare Mikroprobe auf der realen Karte. Paket nicht abgenommen; keine Integration.
