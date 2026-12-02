@@ -1441,9 +1441,13 @@ func register_editor_resource_sites(location_id: String, definitions: Dictionary
 			if float(entry.get("visual_scale", 1.0)) < 0.25 or float(entry.get("visual_scale", 1.0)) > 2.5: return _reject("invalid_resources", "Benit-Groesse ungueltig")
 		if previous.has(key):
 			if _editor_site_signature(previous[key]) != _editor_site_signature(entry):
-				return _reject("resource_definition_conflict", "Vorkommen wurde nachtraeglich geaendert")
+				var conflict := _reject("resource_definition_conflict", "Vorkommen wurde nachtraeglich geaendert")
+				conflict["site_id"] = key
+				return conflict
 		elif owner != null and not owner.get_site_snapshot(key).is_empty():
-			return _reject("resource_definition_conflict", "Vorkommenkennung bereits belegt")
+			var conflict := _reject("resource_definition_conflict", "Vorkommenkennung bereits belegt")
+			conflict["site_id"] = key
+			return conflict
 	if definitions.is_empty(): return {"ok": true}
 	if owner == null:
 		owner = load("res://scripts/core/location_runtime_state.gd").new()

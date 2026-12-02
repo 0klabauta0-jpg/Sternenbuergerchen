@@ -45,9 +45,18 @@ func configure(mission: Node, runtime_adapter: Node, location_id: String, restor
 		var preflight_stock: RefCounted = _adapter.call("get_location_resource_stock", location_id)
 		var preflight: Dictionary = _preflight_restore(restored, preflight_stock, extra_definitions)
 		if not preflight.get("ok", false): return preflight
-	if not extra_definitions.is_empty() and _adapter.has_method("register_editor_resource_sites"):
-		var registration: Dictionary = _adapter.call("register_editor_resource_sites", location_id, extra_definitions)
-		if not registration.get("ok", false): return registration
+	var accepted_extras: Dictionary = extra_definitions.duplicate(true)
+	var conflicts: PackedStringArray = []
+	if not accepted_extras.is_empty() and _adapter.has_method("register_editor_resource_sites"):
+		while not accepted_extras.is_empty():
+			var registration: Dictionary = _adapter.call("register_editor_resource_sites", location_id, accepted_extras)
+			if registration.get("ok", false): break
+			var conflict_id := String(registration.get("site_id", ""))
+			if registration.get("reason", "") != "resource_definition_conflict" or not accepted_extras.has(conflict_id): return registration
+			conflicts.append(conflict_id)
+			accepted_extras.erase(conflict_id)
+	if not conflicts.is_empty():
+		_message = "Geänderte Vorkommen übersprungen: " + ", ".join(conflicts)
 	_stock = _adapter.call("get_location_resource_stock", location_id)
 	if _stock == null and not extra_definitions.is_empty() and _definitions.is_empty():
 		_definitions=extra_definitions.duplicate(true)
@@ -56,8 +65,8 @@ func configure(mission: Node, runtime_adapter: Node, location_id: String, restor
 	elif _stock != null:
 		# Nur Quellen der aktuell geladenen Karte anzeigen; entfernte Editor-Sites
 		# bleiben unsichtbar im dauerhaften Bestand, damit sie sich nicht auffuellen.
-		for id in extra_definitions:
-			_definitions[id] = Dictionary(extra_definitions[id]).duplicate(true)
+		for id in accepted_extras:
+			_definitions[id] = Dictionary(accepted_extras[id]).duplicate(true)
 	if _stock == null: return {"ok":false,"reason":"resource_stock_unavailable"}
 	_positions={}
 	for id in _definitions:
@@ -71,7 +80,7 @@ func configure(mission: Node, runtime_adapter: Node, location_id: String, restor
 	if simulation!=null and simulation.has_method("configure_location_resources"):
 		simulation.call("configure_location_resources",self)
 	set_process(not _definitions.is_empty())
-	return {"ok":true}
+	return {"ok":true, "warning": _message if not conflicts.is_empty() else ""}
 
 func _process(delta: float) -> void:
 	_clock+=delta
@@ -83,16 +92,18 @@ func _process(delta: float) -> void:
 func advance(delta: float) -> void:
 	if not is_finite(delta) or delta<=0.0: return
 	var units:=_live_units()
-	for id in _sites:
-		if bool(_sites[id].discovered):
+	var sites: Dictionary = _sites
+	for id in sites:
+		if bool(sites[id].discovered):
 			_show_visual(id,_definitions[id])
 			continue
 		for unit: Node2D in units:
 			if _in_reach(unit,id,float(_definitions[id].get("discovery_radius_world",384.0))):
 				_stock.discover(id)
+				sites[id] = _stock.get_site_snapshot(id)
 				_revision+=1
 				break
-		if bool(_sites[id].discovered): _show_visual(id,_definitions[id])
+		if bool(sites[id].discovered): _show_visual(id,_definitions[id])
 	if _active.is_empty(): return
 	var worker: Node2D=_find_worker(String(_active.unit_id),units)
 	var site_id:=String(_active.site_id)
@@ -108,7 +119,7 @@ func advance(delta: float) -> void:
 	if float(_active.elapsed)<float(_definitions[site_id].get("duration_seconds",4.0)): return
 	var definition: Dictionary=_definitions[site_id]
 	_pending={"completion_id":"resource:"+_location_id+":"+site_id,"location_id":_location_id,
-		"site_id":site_id,"unit_id":String(_active.unit_id),"item_id":String(definition.item_id),"quantity":int(_sites[site_id].remaining)}
+		"site_id":site_id,"unit_id":String(_active.unit_id),"item_id":String(definition.item_id),"quantity":int(_stock.get_site_snapshot(site_id).remaining)}
 	var result: Dictionary=_adapter.call("grant_resource_result",self,_pending.duplicate(true)) if _adapter.has_method("grant_resource_result") else {"ok":false,"message":"Ertragsowner nicht bereit"}
 	if bool(result.get("ok",false)):
 		_stock.consume(site_id)
@@ -125,7 +136,8 @@ func request_use(site_id: String, unit_id: String = "") -> Dictionary:
 	return simulation.call("request_location_resource_command","start_use",{"site_id":site_id,"unit_id":unit_id})
 
 func request_move_to(site_id: String) -> Dictionary:
-	if not _sites.has(site_id) or not bool(_sites[site_id].discovered): return {"ok":false,"reason":"unknown_site"}
+	var site: Dictionary = _stock.get_site_snapshot(site_id) if _stock != null and _definitions.has(site_id) else {}
+	if site.is_empty() or not bool(site.discovered): return {"ok":false,"reason":"unknown_site"}
 	var accepted: bool=_controller.call("issue_ad_hoc_order","move",_positions[site_id])
 	return {"ok":accepted,"message":"Bewegungsbefehl an ausgewählten Trupp" if accepted else "Zuerst einen verfügbaren Trupp auswählen"}
 
@@ -152,8 +164,9 @@ func apply_operation(operation: String, payload: Dictionary) -> Dictionary:
 	return {"ok":true}
 
 func _use_guard(site_id: String, worker: Node2D) -> Dictionary:
-	if not _sites.has(site_id) or not bool(_sites[site_id].discovered): return _reject("unknown_site","Vorkommen noch nicht entdeckt")
-	if int(_sites[site_id].remaining)<=0: return _reject("depleted","Vorkommen ist erschöpft")
+	var site: Dictionary = _stock.get_site_snapshot(site_id) if _stock != null and _definitions.has(site_id) else {}
+	if site.is_empty() or not bool(site.discovered): return _reject("unknown_site","Vorkommen noch nicht entdeckt")
+	if int(site.remaining)<=0: return _reject("depleted","Vorkommen ist erschöpft")
 	if worker==null: return _reject("worker_unavailable","Keine einsatzfähige Person am Boden")
 	var definition: Dictionary=_definitions[site_id]
 	if not _in_reach(worker,site_id,float(definition.get("radius_world",96.0))): return _reject("out_of_range","Person zum Vorkommen bewegen")
@@ -193,10 +206,11 @@ func get_pending_receipt() -> Dictionary:
 
 func get_snapshot() -> Dictionary:
 	var visible: Array=[]
-	for id in _sites:
-		if not bool(_sites[id].discovered): continue
+	var sites: Dictionary = _sites
+	for id in sites:
+		if not bool(sites[id].discovered): continue
 		var entry: Dictionary=_definitions[id].duplicate(true)
-		entry.merge({"site_id":String(id),"remaining":int(_sites[id].remaining),"world_position":_positions[id]},true)
+		entry.merge({"site_id":String(id),"remaining":int(sites[id].remaining),"world_position":_positions[id]},true)
 		visible.append(entry)
 	return {"location_id":_location_id,"sites":visible,"active_use":_active.duplicate(true),"message":_message,"revision":_revision}
 
@@ -216,8 +230,8 @@ func _preflight_restore(state: Dictionary, stock: RefCounted, extras: Dictionary
 		if not saved.has(id): return _reject("invalid_resource_state", "Ortsvorkommen fehlt")
 	for id in saved:
 		var definition: Dictionary = Dictionary(_definitions.get(id, {}))
-		if definition.is_empty() and extras.get(id) is Dictionary: definition = extras[id]
 		if definition.is_empty() and stock != null and String(id).begins_with("e2_vorkommen_"): definition = stock.get_site_snapshot(id)
+		if definition.is_empty() and extras.get(id) is Dictionary: definition = extras[id]
 		if definition.is_empty() or typeof(saved[id]) != TYPE_DICTIONARY: return _reject("invalid_resource_state", "Unbekanntes Vorkommen")
 		var item: Dictionary = saved[id]
 		var amount: Variant = item.get("remaining")
