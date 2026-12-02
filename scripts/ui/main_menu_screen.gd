@@ -27,6 +27,7 @@ const CONTEXTUAL_HELP_POPUP_SCRIPT: GDScript = preload("res://scripts/ui/context
 const HOVER_SCROLL_BEHAVIOR_SCRIPT: GDScript = preload("res://scripts/ui/hover_scroll_behavior.gd")
 const START_ROSTER_GENERATOR_SCRIPT: GDScript = preload("res://scripts/meta/start_roster_generator.gd")
 const PLAYER_ROSTER_STORE_SCRIPT: GDScript = preload("res://scripts/meta/player_roster_store.gd")
+const ATOMIC_VERSION_WRITER = preload("res://scripts/core/atomic_file_writer.gd")
 const TEAM_NAME_GENERATOR_SCRIPT: GDScript = preload("res://scripts/meta/team_name_generator.gd")
 const PORTRAIT_IDENTITY_CATALOG_SCRIPT: GDScript = preload("res://scripts/meta/portrait_identity_catalog.gd")
 const META_UNIT_PROFILE_SCRIPT: GDScript = preload("res://scripts/meta/meta_unit_profile.gd")
@@ -1978,7 +1979,7 @@ func _roster_save_failure_text(result: Dictionary, fallback: String) -> String:
 		return "Teamdatei ist unlesbar oder beschädigt und bleibt erhalten: %s" % String(result.get("path", ""))
 	var lock_path: String = String(result.get("lock_path", detail.get("lock_path", "")))
 	if lock_path.is_empty() and int(detail.get("error", result.get("save_error", OK))) == ERR_BUSY:
-		lock_path = ProjectSettings.globalize_path(String(detail.get("path", _start_roster_save_path))) + ".write-lock"
+		lock_path = ATOMIC_VERSION_WRITER.lock_path_for(String(detail.get("path", _start_roster_save_path)))
 	if not lock_path.is_empty():
 		return "Team konnte nicht gespeichert werden: Alle Spielinstanzen beenden. Ist die Datei verschwunden, zuerst ihre Sicherung wiederherstellen. Danach den leeren Ordner %s entfernen." % lock_path
 	if int(detail.get("error", result.get("save_error", OK))) == ERR_UNAVAILABLE:

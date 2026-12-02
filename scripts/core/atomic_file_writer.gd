@@ -12,6 +12,17 @@ static func unique_suffix() -> String:
 	_name_lock.unlock()
 	return suffix
 
+## Preserve the legacy lock name whenever it fits, so old and new processes
+## continue to coordinate. Longer targets could never acquire that old lock.
+static func lock_path_for(path: String) -> String:
+	var absolute := ProjectSettings.globalize_path(path).simplify_path()
+	var name := absolute.get_file()
+	var units := int(name.to_utf16_buffer().size() / 2) if OS.get_name() == "Windows" else name.to_utf8_buffer().size()
+	if units <= 244:
+		return absolute + ".write-lock"
+	var identity := absolute.to_lower() if OS.get_name() == "Windows" else absolute
+	return absolute.get_base_dir().path_join(".sb-lock-" + identity.sha256_text())
+
 static func write_bytes(path: String, data: PackedByteArray, write_operation: Callable = Callable(), exchange_operation: Callable = Callable(), expected_version: String = "") -> Error:
 	if path.strip_edges().is_empty():
 		return ERR_INVALID_PARAMETER
@@ -19,7 +30,7 @@ static func write_bytes(path: String, data: PackedByteArray, write_operation: Ca
 	var directory_error := DirAccess.make_dir_recursive_absolute(absolute.get_base_dir())
 	if directory_error != OK:
 		return directory_error
-	var lock_path := absolute + ".write-lock"
+	var lock_path := lock_path_for(absolute)
 	var lock_error := DirAccess.make_dir_absolute(lock_path)
 	if lock_error != OK:
 		return ERR_BUSY if DirAccess.dir_exists_absolute(lock_path) else lock_error
@@ -32,7 +43,9 @@ static func write_bytes(path: String, data: PackedByteArray, write_operation: Ca
 	return result
 
 static func _write_bytes_locked(absolute: String, data: PackedByteArray, write_operation: Callable, exchange_operation: Callable) -> Error:
-	var temporary := absolute + ".tmp-" + unique_suffix()
+	var name := absolute.get_file()
+	var units := int(name.to_utf16_buffer().size() / 2) if OS.get_name() == "Windows" else name.to_utf8_buffer().size()
+	var temporary := absolute + ".tmp-" + unique_suffix() if units <= 180 else absolute.get_base_dir().path_join(".sb-tmp-" + unique_suffix())
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()

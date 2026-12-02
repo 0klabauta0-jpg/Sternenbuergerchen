@@ -23,9 +23,9 @@ Candidate DLL SHA-256: `2eff8c87a50dcf5563264fe5cf18dd7ee945b5e7c25462ee4e961016
 
 1. Close **all** game/editor instances using this profile or file. The game
    never automatically removes a lock left by an interrupted process.
-2. The on-screen message names the empty `.write-lock` or
+2. The on-screen message names the empty `.write-lock`, `.sb-lock-<hash>`, or
    `.roster-write-lock` directory. Do not remove any `.backup` or `.tmp-*`
-   files. If the original file is missing, preserve all artifacts and restore
+   files (long target names use short `.sb-tmp-*` artifacts). If the original file is missing, preserve all artifacts and restore
    the known matching `.backup` to the original name first; if there are
    several candidates or the original is present, do not overwrite it by
    guesswork.
