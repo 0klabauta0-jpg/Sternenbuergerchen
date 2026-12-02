@@ -87,6 +87,7 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 			prop.rotation_degrees.x=float(tilt[0]); prop.rotation_degrees.z=float(tilt[1])
 		_apply_dust(prop,spec,"props")
 		_register_roof(root,roof_holder,path,index,position,float(spec.get("scale",1.0)),float(spec.get("rotation_degrees",0.0)),prop)
+		_register_prop_roofs(root, roof_holder, spec, prop, index)
 		blockers.append(mesh_bounds(prop,root))
 		if String(spec.get("asset",""))=="sat_wreck": load("res://scripts/terrain/wreck_smoke.gd").attach_to(prop,root,"grey")
 	for spec: Dictionary in Array(presentation.get("pads",[])):
@@ -102,6 +103,25 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		lift.position=Vector3(float(center[0]),0.0,float(center[1]))
 		lift.call("set_stationary_state",{}, {})
 	return {"root":root,"blockers":blockers,"dach":roof_holder[0] if not roof_holder.is_empty() else null}
+static func _register_prop_roofs(root: Node3D, holder: Array, spec: Dictionary, prop: Node3D, index: int) -> void:
+	for zone: Dictionary in spec.get("roof_zones", []):
+		var bounds: Array = zone.get("bounds", [])
+		if bounds.size() != 4:
+			continue
+		if holder.is_empty():
+			var controller: Node = DACH.new()
+			controller.name = "GebaeudeDach"
+			root.add_child(controller)
+			holder.append(controller)
+		holder[0].add_building({
+			"id": "%s_%d" % [zone.node, index],
+			"entry": {"roof_node": zone.node, "footprint_local_m": bounds},
+			"center": Vector2(prop.position.x, prop.position.z),
+			"scale": prop.scale.x,
+			"rotation_deg": prop.rotation_degrees.y,
+		}, prop)
+
+
 static func mesh_bounds(node: Node3D, root: Node3D) -> AABB:
 	var bounds:=AABB(); var initialized:=false
 	var stack: Array[Node]=[node]

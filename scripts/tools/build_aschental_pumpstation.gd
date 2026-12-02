@@ -1,0 +1,207 @@
+extends SceneTree
+## Rebuild with Godot 4.6.2 --path . --script res://scripts/tools/build_aschental_pumpstation.gd.
+## Source meshes retain the accepted station, textures and local coordinates in metres.
+const TECH := "res://art/pumpstation_massprobe/technik.scn"
+const HOME := "res://art/homepod_massprobe/homepod_tuer_210.glb"
+const TERRAIN := "res://art/pumpstation_massprobe/landschaft.scn"
+const OUTPUT := "res://art/pumpstation_massprobe/aschental_station.scn"
+const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
+const POD_SCALE := 13.6 / FIELD_SCALE.UNITS_PER_METER
+const FLOOR := 0.13
+const OPENING_HEIGHT := 2.10
+
+var material := StandardMaterial3D.new()
+
+
+func _initialize() -> void:
+	call_deferred("_build")
+
+
+func _build() -> void:
+	if DisplayServer.get_name() == "headless":
+		push_error("Build the packed scene with a renderer to retain embedded textures.")
+		quit(2)
+		return
+	PortableCompressedTexture2D.set_keep_all_compressed_buffers(true)
+	var station := Node3D.new()
+	station.name = "Pumpstation"
+	root.add_child(station)
+	var tech := (load(TECH) as PackedScene).instantiate() as Node3D
+	station.add_child(tech)
+	tech.position.y = -FLOOR
+	var hall := tech.get_node("_Node3D_9") as Node3D
+	var gang := tech.get_node("_Node3D_7") as Node3D
+	var hub := tech.get_node("_Node3D_8") as Node3D
+	hall.name = "Werkstatt"
+	gang.name = "Gang"
+	hub.name = "Verteiler"
+	hall.find_child("Dach", true, false).name = "Werkstattdach"
+	var hall_cut := AABB(Vector3(3.2, FLOOR + 0.008, -2.94), Vector3(2.1, OPENING_HEIGHT, 1.88))
+	_cut(hall, tech, hall_cut)
+	var hub_cut := AABB(Vector3(2.2, FLOOR + 0.008, -2.94), Vector3(1.03, OPENING_HEIGHT, 1.88))
+	_cut(hub, tech, hub_cut)
+	_cut(gang, tech, AABB(Vector3(-5.96, FLOOR + 0.075, -2.72), Vector3(5.52, OPENING_HEIGHT - 0.075, 1.44)))
+
+	var pod := (load(HOME) as PackedScene).instantiate() as Node3D
+	pod.name = "Homepod"
+	tech.add_child(pod)
+	pod.scale = Vector3.ONE * POD_SCALE
+	pod.position = Vector3(-5.95 + 0.08 - 0.4895 * POD_SCALE, FLOOR - 0.066 * POD_SCALE, -1.60)
+	var pod_roof := pod.find_child("Dach", true, false) as Node3D
+	pod_roof.name = "Homepoddach"
+	pod_roof.position.y += 0.21 / POD_SCALE
+	# One opening in the east wall leading straight into the gang, one in the original front.
+	_cut(pod, tech, AABB(Vector3(-10.22, FLOOR + 0.008, -2.94), Vector3(4.62, OPENING_HEIGHT, 1.88)))
+	var threshold := pod.position + Vector3(0.009 * POD_SCALE, 0.0, 0.367 * POD_SCALE)
+	_cut(pod, tech, AABB(Vector3(threshold.x - 0.86, FLOOR + 0.009, threshold.z - 2.75), Vector3(1.72, OPENING_HEIGHT - 0.007, 3.83)), &"tripo_part_206")
+
+	material.albedo_color = Color("#685b51")
+	material.roughness = 0.92
+	_box(tech, "Gangboden", Vector3(-5.99, FLOOR - 0.04, -2.94), Vector3(9.8, 0.048, 1.88))
+	_box(tech, "GangrahmenNord", Vector3(3.11, FLOOR - 0.042, -3.08), Vector3(0.96, OPENING_HEIGHT + 0.20, 0.14))
+	_box(tech, "GangrahmenSued", Vector3(3.11, FLOOR - 0.042, -1.06), Vector3(0.96, OPENING_HEIGHT + 0.20, 0.14))
+	_box(tech, "GangrahmenSturz", Vector3(3.11, FLOOR + OPENING_HEIGHT + 0.008, -3.08), Vector3(0.96, 0.16, 2.16))
+	tech.get_node("_Node3D_96").position = Vector3(-15.30, FLOOR, 3.27)
+
+	# Aschental has a flat dry stream bed. Raise only the descending pipe and intake,
+	# in the same profile at their junction, keeping the tank-side flange in place.
+	_lift_stream_pipe(tech.get_node("Leitung_zur_Ansaugung"), tech)
+	tech.get_node("Ansaugsockel_im_Kies").position.y += 1.97
+	tech.get_node("Tankfeld").position.y += 0.095
+	_add_bank_rocks(station)
+
+	_set_owners(station, station)
+	var packed := PackedScene.new()
+	var result := packed.pack(station)
+	if result == OK:
+		result = ResourceSaver.save(packed, OUTPUT, ResourceSaver.FLAG_COMPRESS)
+	station.free()
+	print("ASCHENTAL_PUMPSTATION_BUILD result=", result)
+	quit(0 if result == OK else 1)
+
+
+func _add_bank_rocks(station: Node3D) -> void:
+	var source := (load(TERRAIN) as PackedScene).instantiate()
+	for spec in [
+		["Originalstein56", Vector3(-2.20, -0.22, 16.65), 0.82],
+		["Originalstein57", Vector3(3.35, -0.11, 18.18), 0.85],
+		["Originalstein58", Vector3(4.60, -0.13, 17.12), 0.66],
+		["Originalstein46", Vector3(-14.35, -0.03, 7.30), 0.69],
+		["Originalstein52", Vector3(-15.65, -0.03, 7.60), 0.53],
+	]:
+		var rock := source.get_node(spec[0]) as Node3D
+		source.remove_child(rock)
+		station.add_child(rock)
+		rock.position = spec[1]
+		rock.scale *= float(spec[2])
+	source.free()
+
+
+func _set_owners(parent: Node, owner_node: Node) -> void:
+	for child in parent.get_children():
+		child.scene_file_path = ""
+		child.owner = owner_node
+		_set_owners(child, owner_node)
+
+
+func _box(parent: Node3D, label: String, corner: Vector3, size: Vector3) -> void:
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = material
+	node.name = label
+	node.mesh = mesh
+	parent.add_child(node)
+	node.position = corner + size * 0.5
+
+
+func _cut(part: Node3D, reference: Node3D, opening: AABB, keep: StringName = &"") -> void:
+	for mesh_node: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+		if mesh_node.name == keep or mesh_node.name == &"Homepoddach":
+			continue
+		var transform := reference.global_transform.affine_inverse() * mesh_node.global_transform
+		if not (transform * mesh_node.get_aabb()).intersects(opening):
+			continue
+		_remesh(mesh_node, transform, opening, false)
+
+
+func _lift_stream_pipe(mesh_node: MeshInstance3D, reference: Node3D) -> void:
+	_remesh(mesh_node, reference.global_transform.affine_inverse() * mesh_node.global_transform, AABB(), true)
+
+
+func _remesh(node: MeshInstance3D, transform: Transform3D, opening: AABB, lift: bool) -> void:
+	var mesh := ArrayMesh.new()
+	var inverse := transform.affine_inverse()
+	for surface in node.mesh.get_surface_count():
+		var arrays := node.mesh.surface_get_arrays(surface)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var uvs = arrays[Mesh.ARRAY_TEX_UV]
+		var indices = arrays[Mesh.ARRAY_INDEX]
+		var count: int = points.size() if indices == null or indices.is_empty() else indices.size()
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		tool.set_material(node.mesh.surface_get_material(surface))
+		var emitted := 0
+		for start in range(0, count, 3):
+			var polygon: Array = []
+			for k in range(start, start + 3):
+				var i: int = k if indices == null or indices.is_empty() else indices[k]
+				var p := transform * points[i]
+				if lift:
+					p.y += 1.97 * smoothstep(5.5, 15.0, p.z)
+				polygon.append([p, normals[i], uvs[i] if uvs != null and not uvs.is_empty() else Vector2.ZERO])
+			if lift:
+				emitted += _emit(tool, polygon, inverse)
+				continue
+			# Partition by the six planes. Emit each exterior polygon once.
+			for axis in 3:
+				emitted += _emit(tool, _clip(polygon, axis, opening.position[axis], false), inverse)
+				polygon = _clip(polygon, axis, opening.position[axis], true)
+				emitted += _emit(tool, _clip(polygon, axis, opening.end[axis], true), inverse)
+				polygon = _clip(polygon, axis, opening.end[axis], false)
+				if polygon.size() < 3:
+					break
+		if emitted == 0:
+			continue
+		tool.index()
+		if uvs != null and not uvs.is_empty():
+			tool.generate_tangents()
+		tool.commit(mesh)
+	node.mesh = mesh
+
+
+func _clip(polygon: Array, axis: int, limit: float, above: bool) -> Array:
+	var result: Array = []
+	if polygon.is_empty():
+		return result
+	var previous: Array = polygon.back()
+	for vertex: Array in polygon:
+		var a: float = previous[0][axis] - limit
+		var b: float = vertex[0][axis] - limit
+		var inside_a := a >= 0.0 if above else a < 0.0
+		var inside_b := b >= 0.0 if above else b < 0.0
+		if inside_a != inside_b:
+			var t := a / (a - b)
+			result.append([previous[0].lerp(vertex[0], t), previous[1].lerp(vertex[1], t).normalized(), previous[2].lerp(vertex[2], t)])
+		if inside_b:
+			result.append(vertex)
+		previous = vertex
+	return result
+
+
+func _emit(tool: SurfaceTool, polygon: Array, inverse: Transform3D) -> int:
+	var triangles := 0
+	for i in range(1, polygon.size() - 1):
+		var a: Vector3 = polygon[0][0]
+		var b: Vector3 = polygon[i][0]
+		var c: Vector3 = polygon[i + 1][0]
+		if (b - a).cross(c - a).length_squared() < 1e-14:
+			continue
+		for index in [0, i, i + 1]:
+			var vertex: Array = polygon[index]
+			tool.set_normal(vertex[1])
+			tool.set_uv(vertex[2])
+			tool.add_vertex(inverse * Vector3(vertex[0]))
+		triangles += 1
+	return triangles
