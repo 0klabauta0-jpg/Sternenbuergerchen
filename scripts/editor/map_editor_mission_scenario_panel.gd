@@ -683,7 +683,7 @@ func _on_auto_bind_pressed() -> void:
 
 
 func _on_load_file_selected(path: String) -> void:
-	_host.call("load_mission_scenario_for_editor", path)
+	_host.call("request_mission_scenario_load", path)
 
 
 func _on_save_as_file_selected(path: String) -> void:

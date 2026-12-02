@@ -293,6 +293,7 @@ var _ramp_brush_direction: int = 0
 var _active_undo_transaction: Dictionary = {}
 var _current_map_path: String = DEFAULT_MAP_PATH
 var _pending_dialog_action: String = ""
+var _pending_scenario_load: Dictionary = {}
 var _height_tool_enabled: bool = false
 var _height_tool_mode: String = HEIGHT_TOOL_MODE_RAISE
 var _height_tool_edge_type: String = TERRAIN_TILE_DATA_SCRIPT.EDGE_SLOPE
@@ -909,12 +910,12 @@ func _reject_fixed_authored_layout_edit() -> bool:
 	return true
 
 
-func _load_map(path: String) -> void:
+func _load_map(path: String, prepared_map = null) -> void:
 	_hide_explicit_height_preview()
 	_height_preview_has_world = false
 	_building_move_id=""
 	_current_map_path = path
-	_terrain_map_data = TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", path)
+	_terrain_map_data = prepared_map if prepared_map != null else TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", path)
 	var has_load_issue: bool = _terrain_map_data != null and _terrain_map_data.has_method("has_load_issue") and bool(_terrain_map_data.call("has_load_issue"))
 	if has_load_issue:
 		var load_issue_message: String = String(_terrain_map_data.call("get_load_issue_message"))
@@ -5316,22 +5317,63 @@ func _coerce_vector2(value: Variant, fallback: Vector2) -> Vector2:
 
 
 func load_mission_scenario_for_editor(path: String) -> bool:
+	var prepared: Dictionary = _prepare_mission_scenario_load(path)
+	if prepared.is_empty():
+		return false
+	_apply_prepared_mission_scenario(prepared)
+	return true
+
+
+## The file dialog prepares both inputs before asking to discard either draft.
+## An incomplete but parseable mission remains editable; load failures do not.
+func _prepare_mission_scenario_load(path: String) -> Dictionary:
 	var normalized_path: String = path.strip_edges()
 	if normalized_path.is_empty():
-		return false
+		return {}
 	var scenario = MISSION_SCENARIO_DATA_SCRIPT.call("load_from_file", normalized_path)
-	if scenario == null:
-		return false
+	if scenario == null or not PackedStringArray(scenario.get("_load_issues")).is_empty():
+		_scenario_feedback_text = "Auftrag konnte nicht geladen werden: %s" % normalized_path
+		_refresh_mission_authoring_controls()
+		return {}
+	var scenario_map_path: String = String(scenario.get("map_file_path")).strip_edges()
+	if scenario_map_path.is_empty() or not FileAccess.file_exists(scenario_map_path):
+		_scenario_feedback_text = "Karte des Auftrags fehlt: %s" % scenario_map_path
+		_refresh_mission_authoring_controls()
+		return {}
+	var prepared_map = null
+	if scenario_map_path != _current_map_path:
+		prepared_map = TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", scenario_map_path)
+		if prepared_map == null or bool(prepared_map.call("has_load_issue")) or prepared_map.call("get_tiles").is_empty():
+			_scenario_feedback_text = "Karte des Auftrags konnte nicht geladen werden: %s" % scenario_map_path
+			_refresh_mission_authoring_controls()
+			return {}
+	return {"scenario": scenario, "path": normalized_path, "map_path": scenario_map_path, "map": prepared_map}
+
+
+func request_mission_scenario_load(path: String) -> void:
+	_pending_scenario_load.clear()
+	var prepared: Dictionary = _prepare_mission_scenario_load(path)
+	if prepared.is_empty():
+		return
+	var replaces_map: bool = String(prepared.map_path) != _current_map_path
+	if _scenario_dirty or (_dirty and replaces_map):
+		_pending_scenario_load = prepared
+		_open_dirty_confirmation("load_scenario")
+		return
+	_apply_prepared_mission_scenario(prepared)
+
+
+func _apply_prepared_mission_scenario(prepared: Dictionary) -> void:
+	var scenario = prepared.scenario
 	_mission_scenario = scenario
-	_current_scenario_path = normalized_path
+	_current_scenario_path = String(prepared.path)
 	_scenario_feedback_text = "Auftrag geladen."
 	_mark_scenario_dirty(false)
-	var scenario_map_path: String = String(scenario.get("map_file_path")).strip_edges()
-	if not scenario_map_path.is_empty() and FileAccess.file_exists(scenario_map_path) and scenario_map_path != _current_map_path:
-		_load_map(scenario_map_path)
+	var scenario_map_path: String = String(prepared.map_path)
+	if scenario_map_path != _current_map_path:
+		_load_map(scenario_map_path, prepared.map)
 	else:
 		_refresh_mission_authoring_controls()
-	return true
 
 
 func save_mission_scenario_from_editor(path: String = "") -> Error:
@@ -6286,7 +6328,7 @@ func _on_mission_scenario_auto_bind_pressed() -> void:
 
 
 func _on_mission_scenario_load_file_selected(path: String) -> void:
-	load_mission_scenario_for_editor(path)
+	request_mission_scenario_load(path)
 
 
 func _on_mission_scenario_save_as_file_selected(path: String) -> void:
@@ -9101,6 +9143,8 @@ func _connect_ui_signals() -> void:
 			file_dialog.file_selected.connect(_on_load_file_selected)
 	if confirm_dialog != null and not confirm_dialog.confirmed.is_connected(_on_dirty_confirmed):
 		confirm_dialog.confirmed.connect(_on_dirty_confirmed)
+	if confirm_dialog != null and not confirm_dialog.canceled.is_connected(_on_dirty_canceled):
+		confirm_dialog.canceled.connect(_on_dirty_canceled)
 	if new_map_dialog != null and not new_map_dialog.confirmed.is_connected(_on_new_map_dialog_confirmed):
 		new_map_dialog.confirmed.connect(_on_new_map_dialog_confirmed)
 
@@ -10019,8 +10063,17 @@ func _on_dirty_confirmed() -> void:
 			_open_new_map_dialog()
 		"main_menu":
 			_go_to_main_menu()
+		"load_scenario":
+			if not _pending_scenario_load.is_empty():
+				_apply_prepared_mission_scenario(_pending_scenario_load)
 
 	_pending_dialog_action = ""
+	_pending_scenario_load.clear()
+
+
+func _on_dirty_canceled() -> void:
+	_pending_dialog_action = ""
+	_pending_scenario_load.clear()
 
 
 func _open_load_dialog() -> void:
