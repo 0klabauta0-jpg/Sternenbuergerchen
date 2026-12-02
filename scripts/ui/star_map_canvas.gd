@@ -34,6 +34,10 @@ var _world
 static var _grid_mesh: ArrayMesh
 var _camera_zoom := 1.0
 var _camera_pan := Vector2.ZERO
+const ORBIT_GEOMETRY_CACHE_LIMIT := 64
+var _orbit_geometry_cache: Array = []
+var _orbit_geometry_transform: Array = []
+var _orbit_geometry_build_count := 0
 var _initial_camera_framed := false
 var _warp_arrival := Vector2.ZERO
 var _warp_afterglow: float = 0.0
@@ -1911,11 +1915,28 @@ func _draw_route() -> void:
 
 
 func _draw_orbit(center: Vector2, radius: float) -> void:
+	draw_polyline(_orbit_geometry_points(center, radius), Color(0.47, 0.68, 0.78, 0.30), 1.0, true)
+
+
+func _orbit_geometry_points(center: Vector2, radius: float) -> PackedVector2Array:
+	# Preserve exact screen coordinates; a camera or viewport change invalidates
+	# all entries and a changed orbit is keyed by its unrounded geometry.
+	var transform := [_screen_scale(), _view().get_center(), _camera_pan]
+	if transform != _orbit_geometry_transform:
+		_orbit_geometry_cache.clear()
+		_orbit_geometry_transform = transform
+	for entry: Dictionary in _orbit_geometry_cache:
+		if entry.center == center and entry.radius == radius:
+			return entry.points
 	var points := PackedVector2Array()
 	for i in range(193):
 		var angle := TAU * float(i) / 192.0
 		points.append(_shown_to_screen(center + Vector2.from_angle(angle) * radius / GRID.EXTENT))
-	draw_polyline(points, Color(0.47, 0.68, 0.78, 0.30), 1.0, true)
+	_orbit_geometry_build_count += 1
+	if _orbit_geometry_cache.size() >= ORBIT_GEOMETRY_CACHE_LIMIT:
+		_orbit_geometry_cache.pop_front()
+	_orbit_geometry_cache.append({"center": center, "radius": radius, "points": points})
+	return points
 
 
 func _cell_polygon(cell: Vector2i, radius: float = GRID.HEX.DEFAULT_RADIUS) -> PackedVector2Array:
