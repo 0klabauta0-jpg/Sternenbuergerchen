@@ -94,6 +94,42 @@ func get_entries_by_ids(ids: Array) -> Array:
 	return result
 
 
+## Gleiche Kontaktketten wie die bisherige Darstellung, aber nur auf dem
+## skalaren Index. Der Abruf der eigentlichen Eintraege bleibt separat.
+func build_projection_groups(index: Array, window_msec: int) -> Dictionary:
+	var result: Array = []
+	var groups: Dictionary = {}
+	var collapsed := 0
+	var count := 0
+	for raw: Variant in index:
+		if not raw is Dictionary: continue
+		var entry: Dictionary = raw.duplicate()
+		if String(entry.get("event_type", "")).strip_edges().to_lower() != "contact_report":
+			result.append(entry)
+			continue
+		var created := int(entry.get("created_msec", 0))
+		var key := "%s|%s|%s" % [String(entry.get("fireteam_id", "")).strip_edges().to_lower(), String(entry.get("unit_id", "")).strip_edges(), "contact_report"]
+		var group: Dictionary = groups.get(key, {})
+		var previous := int(group.get("result_index", -1))
+		if previous < 0 or previous >= result.size() or absi(created - int(group.get("last_seen_msec", 0))) > window_msec:
+			entry["repeat_count"] = 1
+			entry["collapsed_event_ids"] = [String(entry.get("event_id", ""))]
+			groups[key] = {"result_index":result.size(), "last_seen_msec":created}
+			result.append(entry)
+			count += 1
+			continue
+		var retained: Dictionary = result[previous]
+		var ids: Array = retained.collapsed_event_ids.duplicate()
+		ids.append(String(entry.get("event_id", "")))
+		if created > int(retained.get("created_msec", 0)): retained = entry
+		retained["repeat_count"] = ids.size()
+		retained["collapsed_event_ids"] = ids
+		result[previous] = retained
+		group["last_seen_msec"] = created
+		groups[key] = group
+		collapsed += 1
+	return {"entries":result, "contact_group_count":count, "collapsed_repeat_count":collapsed}
+
 func _ensure_projection_index() -> void:
 	if _projection_index_revision == _revision: return
 	_projection_index.clear()
