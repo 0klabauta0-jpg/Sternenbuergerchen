@@ -4,7 +4,7 @@ Stand 3. Dezember 2026. Abgleich mit der [Übergabe](UEBERGABE_PUMPSTATION_KARTE
 
 ## Spielweg und Baumaßnahme
 
-Im Einzelspieler die Kampagne starten. Den Satellitenauftrag annehmen, mit der Cutlass abheben, zum Glut-Orbit springen und den Satellitenort Aschental anfliegen. Am regulären Landefeld (7, 11) landen und den Trupp absetzen. Die Pumpstation steht nordwestlich am Hang. Die Tür liegt bei (−18, 0), das Vorfeld bei (−20, 2). Mit einem Bewegen-Auftrag auf das freie Werkstattfeld (4, −6) läuft die Formation über den Homepod und die Gangreihe r = −6. Der Test mit direkter Root-Bewegung bestätigt auch den Rückweg. Der Anker „Pumpstation“ ist im Editor auffindbar.
+Im Einzelspieler die Kampagne starten. Den Satellitenauftrag annehmen, mit der Cutlass abheben, zum Glut-Orbit springen und den Satellitenort Aschental anfliegen. Am regulären Landefeld (7, 11) landen und den Trupp absetzen. Die Pumpstation steht nordwestlich am Hang. Die Tür liegt bei (−18, 0), das Vorfeld bei (−20, 2). Mit einem Bewegen-Auftrag auf das freie Werkstattfeld (4, −6) läuft die Formation über den Homepod und die Gangreihe r = −6. Für den Rückweg einen Bewegen-Auftrag zum Vorfeld (−20, 3) setzen. Der Anker „Pumpstation“ ist im Editor auffindbar.
 
 Die Sternkartenliste hat in Aschental einen benannten Ort und 104 explizite Props auf 512 × 256 Feldern. Kestrel und Windbruch haben jeweils zwei Orte und 132 bzw. 141 Props. Relaisgrat hat 58 Props auf 128 × 128 Feldern. Der Baustandort liegt etwa 21 Einheiten vom Pad entfernt zwischen vorhandenem Hang und trockenem Bach. Die native Vorheraufnahme zeigt Felsgruppen, die beim Grundriss berücksichtigt werden mussten.
 
@@ -24,7 +24,7 @@ Die [native Erfassung](assets/pumpstation-karteninventar.json) enthält alle 22 
 
 | Karten | Einstieg und Aufbau | Nachweis und offene Geometrie |
 |---|---|---|
-| satellite_crash_site | Kampagne, Besuch und Bergung. MissionSetup mit regionalem Terrain, PlaceReferenceDressing und Stationsasset | Anlage und Figuren im Produktionsmaß. Simulation bewegt einen ausgerüsteten Akteur durch beide Öffnungen in beide Richtungen. Normaler Kampagnenanflug und Hinweg separat belegt. Alte Handelshalle, Einzelprops, Schiff und Pad bleiben als offene Maßketten erfasst. |
+| satellite_crash_site | Kampagne, Besuch und Bergung. MissionSetup mit regionalem Terrain, PlaceReferenceDressing und Stationsasset | Anlage und Figuren im Produktionsmaß. Simulation bewegt einen ausgerüsteten Akteur durch beide Öffnungen in beide Richtungen. Normaler Kampagnenanflug, Hinweg, Fortsetzen in der Werkstatt und Rückweg separat belegt. Alte Handelshalle, Einzelprops, Schiff und Pad bleiben als offene Maßketten erfasst. |
 | trade_outpost, windbruch_outpost, fortified_outpost | Kestrel, Windbruch sowie historische B/C-Variante. Regionale Karten, direkte Werkstatthallen/Pads/Props und zusätzlicher Outpost-Katalog | Kartendaten und begehbare Innenräume geprüft. Taktische Figuren über den gemeinsamen Faktor. Gebäudeflächen, Fracht, Tech und weitere maßabhängige Anker brauchen ihre lokale Umstellung. |
 | Ground_Mission01_32x32, editor_e2_gm01_testkopie | GM01/Skirmish und Editor. FrontierGm01Layout und build_gm01_frontier.gd | Gebäude und physische Meshhüllen entstehen unabhängig von den Direktplatzierungen. Figurenpfad gemeinsam. Bauteile und Wegedurchlässe sind offen. |
 | Ground_Mission02_128x128, Ground_Mission02_128x128_legacy_theme_fixture | Relaisgrat und Bodenmission; getrennte historische Terrainfixture | Aktive Karte mit Tripo-Posten und Katalogmaßen erfasst. Türen, Räume, Tech und Geräte lokal offen. Die historische Fixture bleibt Vergleichsquelle. |
@@ -53,4 +53,7 @@ Für direkt gesetzte Referenz-Props sind Fass 0,60 × 0,90 × 0,60 m, Kistenstap
 | Hexgrundlage, Türguard, Editor und Innenraum | 42/0, 63/0, 27/0 und 202/0 |
 | Basis-Clearance und Befehlsspeicherung | 12/0 und 18/0 |
 | Admission und breite Kartenprüfung | 68/1 bei der ungültigen H8-Rampe und 307/2 bei den Zielzellen der zwei Stationskarten |
-| Globale Asset-Migration und Kampagnenabnahme | Offen. Karteninventar, gemeinsame Figurenkalibrierung und Aschental-Integration bilden den ersten Stand. |
+| Einzelspieler bis zur Station | 44/0. Echter Anflug, Landung, Tür und Gang in beide Richtungen. In der Werkstatt gespeichert und auf demselben Hex fortgesetzt. |
+| Globale Asset-Migration | Offen. Karteninventar, gemeinsame Figurenkalibrierung und Aschental-Integration bilden den ersten Stand. |
+
+Der Stand liegt im [Pull-Request-Entwurf](https://github.com/0klabauta0-jpg/Sternenbuergerchen/pull/4). Die vollständige Größenumstellung und Integration in Main sind offen.
