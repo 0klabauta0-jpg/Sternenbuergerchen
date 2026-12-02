@@ -5,7 +5,7 @@ extends RefCounted
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const PATH := "res://maps/satellite_crash_site.json"
 const PRE_PUMPSTATION := "e9b16a2eea07f4d8f63fe2eb35093e93e57a67f84a60ed44df685c6a9b12224b"
-const DELTA := "res://data/mission_scenarios/aschental_pre_pumpstation_tiles.json"
+const DELTA := "res://data/reference/aschental_pre_pumpstation_tiles.json"
 const FIELDS := ["walkable", "blocks_los", "cover_value", "object_height", "surface_type", "object_type_id", "object_rotation_degrees", "object_scale"]
 
 
