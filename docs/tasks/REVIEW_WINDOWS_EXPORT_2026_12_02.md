@@ -33,3 +33,6 @@ Der Paketpruefer wird explizit ueber ein User-Argument im Hauptmenue vor dessen 
 
 ## Speicher-DLL im Startcheck
 Der Paketstartcheck erfasst auch die native Speicherkomponente. Ein Export und die Gegenprobe auf diesem Integrationsstand sind noch offen.
+
+## Kampagnencheckpoint-Integration
+Die Kampagnen- und Active-Checkpointbesitzer verwenden den atomaren Dateiaustausch und Versionspruefung; die spezifischen Sperr-, Fehler- und Restarttests sind auf diesem Integrationsstand nachzuholen. Der naechste Paketexport muss die Speicher-DLL erneut enthalten.

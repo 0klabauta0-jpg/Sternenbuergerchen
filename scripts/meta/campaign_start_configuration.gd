@@ -25,64 +25,23 @@ var _hex_failed_result: Dictionary = {}
 var _retired_active_sha256 := ""
 var _retire_active_on_home_save := false
 var _home_checkpoint_version: String = ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH)
+var _active_checkpoint_version: String = ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH)
+var _pending_total_loss_version: String = ATOMIC_WRITER.file_version(STORE.PENDING_TOTAL_LOSS_PATH)
 
 func configure(flow: Node, request: Dictionary) -> void:
-	_home_checkpoint_version = ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH)
-	if _home_checkpoint_version == "unreadable":
-		error_message = "Kampagnenstand ist nicht lesbar. Zurück zum Menü."
-		return
-	var run_source: Dictionary = {}
 	entry = request.duplicate(true)
 	var action := String(request.get("action", "new"))
-	_retire_active_on_home_save = action == "new"
-	if action in ["continue", "continue_home"]:
-		var loaded: Dictionary = STORE.load_checkpoint()
-		if ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH) != _home_checkpoint_version:
-			error_message = "Kampagnenstand wurde gleichzeitig geändert. Zurück zum Menü."
-			return
-		if not bool(loaded.get("ok", false)):
-			error_message = "Kampagnenstand konnte nicht geladen werden. Zurück zum Menü."
-			return
-		if loaded.payload.has("hex_tactical"):
-			var adapter = load("res://scripts/meta/singleplayer_runtime_adapter.gd")
-			var preflight: Dictionary = adapter.preflight_campaign_hex_checkpoint(flow, loaded.payload)
-			if not preflight.get("ok", false):
-				error_message = "Hex-Kampagnenstand passt nicht zur aktuellen Heimatbasis: " + String(preflight.get("reason", "checkpoint_invalid"))
-				return
-		# Orte, deren Karte seit dem Speichern ueberarbeitet wurde, beginnen frisch (Speicher: adopt_relocated_maps). Einmalige Meldung:
-		# Es gibt beim Laden noch keinen Meldeweg zum Spieler, darum ins Protokoll und als Meta "campaign_load_notices" am Flow.
-		var load_notices: Array = Array(loaded.get("notices", []))
-		for notice in load_notices: print("Kampagnenstand: ", notice)
-		if not load_notices.is_empty(): flow.set_meta("campaign_load_notices", load_notices.duplicate())
-		checkpoint = Dictionary(loaded.payload).duplicate(true)
-		_migrate_known_main_starter(checkpoint)
-		run_source = checkpoint.duplicate(true)
-		_retired_active_sha256 = String(checkpoint.get("retired_active_checkpoint_sha256", ""))
-		if action == "continue" and FileAccess.file_exists(ACTIVE_STORE.DEFAULT_PATH) and FileAccess.get_sha256(ACTIVE_STORE.DEFAULT_PATH) != _retired_active_sha256:
-			var bootstrap = load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
-			var active: Dictionary = ACTIVE_STORE.load_checkpoint(bootstrap.validate)
-			if not active.get("ok",false):
-				# A newer home save supersedes an older active file without deletion.
-				if active.get("reason") != "active_home_mismatch":
-					error_message = "Einsatzstand ist ungültig. Im Kampagnenmenü kannst du ausdrücklich den letzten Basisstand laden; der Einsatzstand wird dabei als Datei gesichert."
-					return
-			else:
-				active_pending = active.payload.components
-				active_restore_in_progress = true
-				checkpoint["base_personnel"] = active_pending.base_personnel.duplicate(true)
-				if active_pending.has("home_hex_tactical"):
-					checkpoint["hex_tactical"] = active_pending.home_hex_tactical.duplicate(true)
-	var run: Dictionary = resolve_checkpoint_run_id(run_source if not run_source.is_empty() else checkpoint, action == "new")
-	if not run.get("ok", false):
-		error_message = "Kampagnenkennung ist ungültig. Zurück zum Menü."
+	var lease: Dictionary = CHECKPOINT_LOCK.acquire([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH, STORE.PENDING_TOTAL_LOSS_PATH])
+	if not lease.get("ok", false):
+		error_message = "Kampagnenstand wird gerade verwendet oder ist gesperrt. Zurück zum Menü."
 		return
-	if action == "continue_home" and FileAccess.file_exists(ACTIVE_STORE.DEFAULT_PATH):
-		var archived: Dictionary = ACTIVE_STORE.archive_checkpoint(FileAccess.get_sha256(ACTIVE_STORE.DEFAULT_PATH))
-		if not archived.get("ok", false):
-			error_message = "Einsatzstand konnte nicht gesichert werden. Beide Speicherstände bleiben erhalten."
-			return
-		flow.set_meta("campaign_active_archive", archived)
-	campaign_run_id = run.id
+	var prepared := _prepare_checkpoint_entry_locked(flow, action)
+	if not prepared.get("retain_lock", false) and not CHECKPOINT_LOCK.release(lease):
+		prepared = {"ok":false,"message":"Kampagnen-Sperre konnte nicht freigegeben werden. Zurück zum Menü."}
+	if not prepared.get("ok", false):
+		error_message = String(prepared.get("message", "Kampagnenstand konnte nicht geladen werden. Zurück zum Menü."))
+		return
+	campaign_run_id = String(prepared.run_id)
 	var roster: Array = Array(checkpoint.get("roster", _initial_roster())).duplicate(true)
 	flow.set("_all_team_units", roster)
 	flow.set("_available_team_units", roster.duplicate(true))
@@ -307,6 +266,8 @@ func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dic
 func _commit_home_checkpoint_locked(flow: Node, payload: Dictionary, hex_export: bool, scope: String) -> Dictionary:
 	if _home_checkpoint_version == "unreadable" or ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH) != _home_checkpoint_version:
 		return {"ok":false,"reason":"checkpoint_changed"}
+	if flow.get("_pending_new_campaign_clear_failed") == true:
+		return {"ok":false,"reason":"pending_changed"}
 	if DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(STORE.PENDING_TOTAL_LOSS_PATH)):
 		return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if FileAccess.file_exists(STORE.PENDING_TOTAL_LOSS_PATH):
@@ -327,6 +288,8 @@ func _commit_home_checkpoint_locked(flow: Node, payload: Dictionary, hex_export:
 	# Continue can still ignore only that retired artifact without parsing it.
 	if _retire_active_on_home_save and DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(ACTIVE_STORE.DEFAULT_PATH)):
 		return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if _retire_active_on_home_save and (_active_checkpoint_version == "unreadable" or ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH) != _active_checkpoint_version):
+		return {"ok":false,"reason":"active_checkpoint_changed"}
 	var active_exists := _retire_active_on_home_save and FileAccess.file_exists(ACTIVE_STORE.DEFAULT_PATH)
 	var active_sha := FileAccess.get_sha256(ACTIVE_STORE.DEFAULT_PATH) if active_exists else ""
 	if active_exists and active_sha.is_empty(): return {"ok":false,"reason":"checkpoint_unreadable"}
@@ -342,6 +305,7 @@ func _commit_home_checkpoint_locked(flow: Node, payload: Dictionary, hex_export:
 			unchanged["active_archive"] = archived
 			if archived.get("ok", false):
 				_retire_active_on_home_save = false
+				_active_checkpoint_version = ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH)
 				flow.set_meta("campaign_active_archive", archived)
 		else:
 			_retire_active_on_home_save = false
@@ -358,8 +322,61 @@ func _commit_home_checkpoint_locked(flow: Node, payload: Dictionary, hex_export:
 			result["active_archive"] = archived
 			if archived.get("ok", false):
 				_retire_active_on_home_save = false
+				_active_checkpoint_version = ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH)
 				flow.set_meta("campaign_active_archive", archived)
 	return result
+
+## Read home and active snapshots and optionally retire the observed active file
+## while the same campaign lock excludes a concurrent writer.
+func _prepare_checkpoint_entry_locked(flow: Node, action: String) -> Dictionary:
+	_home_checkpoint_version = ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH)
+	_active_checkpoint_version = ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH)
+	_pending_total_loss_version = ATOMIC_WRITER.file_version(STORE.PENDING_TOTAL_LOSS_PATH)
+	if _home_checkpoint_version == "unreadable" or _active_checkpoint_version == "unreadable":
+		return {"ok":false,"message":"Kampagnenstand ist nicht lesbar. Zurück zum Menü."}
+	if DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(STORE.DEFAULT_PATH)) or DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(ACTIVE_STORE.DEFAULT_PATH)):
+		return {"ok":false,"retain_lock":true,"message":"Kampagnenstand ist nach einem Schreibfehler gesperrt. Zurück zum Menü."}
+	var run_source: Dictionary = {}
+	_retire_active_on_home_save = action == "new"
+	if action in ["continue", "continue_home"]:
+		var loaded: Dictionary = STORE.load_checkpoint()
+		if not loaded.get("ok", false):
+			return {"ok":false,"message":"Kampagnenstand konnte nicht geladen werden. Zurück zum Menü."}
+		if loaded.payload.has("hex_tactical"):
+			var adapter = load("res://scripts/meta/singleplayer_runtime_adapter.gd")
+			var preflight: Dictionary = adapter.preflight_campaign_hex_checkpoint(flow, loaded.payload)
+			if not preflight.get("ok", false):
+				return {"ok":false,"message":"Hex-Kampagnenstand passt nicht zur aktuellen Heimatbasis: " + String(preflight.get("reason", "checkpoint_invalid"))}
+		var notices: Array = Array(loaded.get("notices", []))
+		for notice in notices: print("Kampagnenstand: ", notice)
+		if not notices.is_empty(): flow.set_meta("campaign_load_notices", notices.duplicate())
+		checkpoint = Dictionary(loaded.payload).duplicate(true)
+		_migrate_known_main_starter(checkpoint)
+		run_source = checkpoint.duplicate(true)
+		_retired_active_sha256 = String(checkpoint.get("retired_active_checkpoint_sha256", ""))
+		if action == "continue" and _active_checkpoint_version.begins_with("sha256:") and _active_checkpoint_version.substr(7) != _retired_active_sha256:
+			var bootstrap = load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+			var active: Dictionary = ACTIVE_STORE.load_checkpoint(bootstrap.validate)
+			if not active.get("ok",false):
+				if active.get("reason") != "active_home_mismatch":
+					return {"ok":false,"message":"Einsatzstand ist ungültig. Im Kampagnenmenü kannst du ausdrücklich den letzten Basisstand laden; der Einsatzstand wird dabei als Datei gesichert."}
+			else:
+				active_pending = active.payload.components
+				active_restore_in_progress = true
+				checkpoint["base_personnel"] = active_pending.base_personnel.duplicate(true)
+				if active_pending.has("home_hex_tactical"): checkpoint["hex_tactical"] = active_pending.home_hex_tactical.duplicate(true)
+	if ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH) != _home_checkpoint_version or ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH) != _active_checkpoint_version:
+		return {"ok":false,"message":"Kampagnenstand wurde gleichzeitig geändert. Zurück zum Menü."}
+	var run: Dictionary = resolve_checkpoint_run_id(run_source if not run_source.is_empty() else checkpoint, action == "new")
+	if not run.get("ok", false): return {"ok":false,"message":"Kampagnenkennung ist ungültig. Zurück zum Menü."}
+	if action == "continue_home" and _active_checkpoint_version.begins_with("sha256:"):
+		var archived: Dictionary = ACTIVE_STORE._archive_checkpoint_locked(_active_checkpoint_version.substr(7), ACTIVE_STORE.DEFAULT_PATH)
+		if not archived.get("ok", false):
+			return {"ok":false,"retain_lock":archived.get("retain_lock", false),"message":"Einsatzstand konnte nicht gesichert werden. Beide Speicherstände bleiben erhalten."}
+		_active_checkpoint_version = ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH)
+		flow.set_meta("campaign_active_archive", archived)
+	return {"ok":true,"run_id":run.id}
+
 
 func _remember_hex_save_success(scope: String) -> void:
 	_hex_export_scope = scope
@@ -407,7 +424,9 @@ func _save_active_checkpoint_scoped(flow: Node, runtime: Node) -> Dictionary:
 	var validate_new := func(value: Dictionary) -> Dictionary:
 		if ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH) != _home_checkpoint_version: return {"ok":false,"reason":"checkpoint_changed"}
 		return validator.validate_live(value,flow,runtime)
-	return store.save_checkpoint(payload, validate_new, store.DEFAULT_PATH, prior_validator.validate)
+	var saved: Dictionary = store.save_checkpoint(payload, validate_new, store.DEFAULT_PATH, prior_validator.validate, _active_checkpoint_version)
+	if saved.get("ok", false): _active_checkpoint_version = String(saved.get("written_version", "unreadable"))
+	return saved
 
 
 func get_save_projection(flow: Node, runtime: Node) -> Dictionary:

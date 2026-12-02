@@ -9,7 +9,7 @@ const MAX_DEPTH := 32
 const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
 const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 
-static func save_checkpoint(payload: Dictionary, validator: Callable, path: String = DEFAULT_PATH, prior_validator: Callable = Callable()) -> Dictionary:
+static func save_checkpoint(payload: Dictionary, validator: Callable, path: String = DEFAULT_PATH, prior_validator: Callable = Callable(), expected_version: String = "") -> Dictionary:
 	if not _valid_path(path): return _reject("invalid_checkpoint_path")
 	if not validator.is_valid() or not _json_value(payload): return _reject("invalid_active_checkpoint")
 	var validated: Variant = validator.call(payload.duplicate(true))
@@ -25,22 +25,46 @@ static func save_checkpoint(payload: Dictionary, validator: Callable, path: Stri
 	# Home data can change between capture and acquiring the campaign lock.
 	validated = validator.call(parsed.duplicate(true))
 	var result: Dictionary
-	if not validated is Dictionary or not validated.get("ok", false):
+	if not expected_version.is_empty() and (expected_version == "unreadable" or ATOMIC.file_version(path) != expected_version):
+		result = _reject("active_checkpoint_changed")
+	elif not validated is Dictionary or not validated.get("ok", false):
 		result = validated if validated is Dictionary else _reject("invalid_active_checkpoint")
 	else:
-		result = _write_checkpoint_locked(content, path, prior_validator if prior_validator.is_valid() else validator)
+		result = _write_checkpoint_locked(content, path, prior_validator if prior_validator.is_valid() else validator, expected_version)
+	if result.get("ok", false): result["written_version"] = ATOMIC.bytes_version(content.to_utf8_buffer())
 	if result.get("retain_lock", false): return result
 	if not LOCK.release(lease): return _reject("checkpoint_lock_release_failed")
 	return result
 
-static func _write_checkpoint_locked(content: String, path: String, validator: Callable) -> Dictionary:
+static func _write_checkpoint_locked(content: String, path: String, validator: Callable, expected_version: String) -> Dictionary:
+	var prior_archive: Dictionary = {}
 	if FileAccess.file_exists(path):
 		var prior := load_checkpoint(validator, path)
-		if not prior.get("ok", false): return _reject("previous_checkpoint_invalid")
-	var error := ATOMIC.write_text(path, content)
+		if not prior.get("ok", false):
+			if prior.get("reason", "") != "active_home_mismatch": return _reject("previous_checkpoint_invalid")
+			var prior_sha := FileAccess.get_sha256(path)
+			if prior_sha.is_empty(): return _reject("previous_checkpoint_invalid")
+			prior_archive = _copy_stale_checkpoint_locked(prior_sha, path)
+			if not prior_archive.get("ok", false): return prior_archive
+	var error := ATOMIC.write_text(path, content, expected_version)
 	if error != OK:
 		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
-	return {"ok":true}
+	return {"ok":true,"prior_archive":prior_archive} if not prior_archive.is_empty() else {"ok":true}
+
+## The old name remains intact until the new checkpoint was exchanged. A
+## failed write can therefore never turn a stale-but-recoverable file into a
+## missing active file. Existing archives are accepted only with equal hash.
+static func _copy_stale_checkpoint_locked(expected_sha256: String, path: String) -> Dictionary:
+	var archived := path.trim_suffix(".json") + ".retired-" + expected_sha256 + ".json"
+	if FileAccess.file_exists(archived):
+		return {"ok":true,"archived_path":archived} if FileAccess.get_sha256(archived) == expected_sha256 else _reject("active_archive_conflict")
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty() or FileAccess.get_sha256(path) != expected_sha256: return _reject("active_checkpoint_changed")
+	var error := ATOMIC.write_bytes(archived, bytes, Callable(), Callable(), "missing")
+	if error != OK:
+		return {"ok":false,"reason":"active_archive_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(archived))}
+	if FileAccess.get_sha256(archived) != expected_sha256: return _reject("active_archive_failed")
+	return {"ok":true,"archived_path":archived}
 
 static func load_checkpoint(validator: Callable, path: String = DEFAULT_PATH) -> Dictionary:
 	if not _valid_path(path): return _reject("invalid_checkpoint_path")

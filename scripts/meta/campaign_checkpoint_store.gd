@@ -59,18 +59,20 @@ static func load_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, chec
 	return {"ok":true,"record":parsed,"matches_checkpoint":matches}
 
 ## Loescht die Zusatzdatei (keine Datei ist auch in Ordnung).
-static func clear_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, expected_sha: String = "") -> Dictionary:
+static func clear_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, expected_sha: String = "", expected_version: String = "") -> Dictionary:
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
 	var lease: Dictionary = LOCK.acquire([path])
 	if not lease.ok: return lease
-	var result := _clear_pending_total_loss_locked(path, expected_sha)
+	var result := _clear_pending_total_loss_locked(path, expected_sha, expected_version)
 	if result.get("retain_lock", false): return result
 	if not LOCK.release(lease): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
 	return result
 
-static func _clear_pending_total_loss_locked(path: String, expected_sha: String) -> Dictionary:
+static func _clear_pending_total_loss_locked(path: String, expected_sha: String, expected_version: String) -> Dictionary:
 	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if not expected_version.is_empty() and (expected_version == "unreadable" or ATOMIC.file_version(path) != expected_version):
+		return {"ok":false,"reason":"pending_changed"}
 	if not expected_sha.is_empty() and FileAccess.file_exists(path) and FileAccess.get_sha256(path) != expected_sha:
 		return {"ok":false,"reason":"pending_changed"}
 	var absolute := ProjectSettings.globalize_path(path)

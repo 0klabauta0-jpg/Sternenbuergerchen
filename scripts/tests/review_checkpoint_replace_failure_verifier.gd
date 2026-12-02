@@ -4,6 +4,7 @@ const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
 
 func _init() -> void: call_deferred("_run")
 func _valid(value: Dictionary) -> Dictionary: return {"ok":value.get("schema") == "checkpoint_lock_test"}
+func _old_home(_value: Dictionary) -> Dictionary: return {"ok":false,"reason":"active_home_mismatch"}
 
 func _run() -> void:
 	if OS.get_name() != "Windows" or not GUARD.verdict_from_environment().ok: quit(2); return
@@ -22,7 +23,7 @@ func _run() -> void:
 	var acquired := FileAccess.file_exists(ready)
 	ok = ok and acquired
 	if acquired:
-		var result: Dictionary = ACTIVE.save_checkpoint(newer, _valid, target)
+		var result: Dictionary = ACTIVE.save_checkpoint(newer, _valid, target, _old_home)
 		ok = ok and result.get("reason", "") == "checkpoint_replace_failed"
 		var signal_file := FileAccess.open(release, FileAccess.WRITE)
 		signal_file.store_string("release")
@@ -30,8 +31,9 @@ func _run() -> void:
 	while pid > 0 and OS.is_process_running(pid) and Time.get_ticks_msec() < deadline:
 		await create_timer(.05).timeout
 	if pid > 0 and OS.is_process_running(pid): OS.kill(pid); ok = false
-	ok = ok and FileAccess.get_sha256(target) == before
-	var retry: Dictionary = ACTIVE.save_checkpoint(newer, _valid, target)
+	var archive := target.trim_suffix(".json") + ".retired-" + before + ".json"
+	ok = ok and FileAccess.get_sha256(target) == before and FileAccess.get_sha256(archive) == before
+	var retry: Dictionary = ACTIVE.save_checkpoint(newer, _valid, target, _old_home)
 	ok = ok and retry.get("ok",false) and ACTIVE.load_checkpoint(_valid,target).get("payload",{}).get("revision") == 2
 	print("REVIEW_CHECKPOINT_REPLACE_FAILURE ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)

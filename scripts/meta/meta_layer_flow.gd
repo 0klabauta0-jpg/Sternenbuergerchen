@@ -160,6 +160,7 @@ var _campaign_start: RefCounted
 var _total_loss_penalty_unsaved: bool = false
 var _pending_total_loss_applied_sha256: String = ""
 var _pending_total_loss_staged_sha256: String = ""
+var _pending_new_campaign_clear_failed: bool = false
 var _active_autosave_next_msec: int = 0
 ## RF-M2b: Einstellung "Autosave im Einsatz" (Schalter, Abstand). Einmal beim Start gelesen, danach nur noch ueber apply_autosave_settings
 ## (Gruppe "autosave_settings_listeners", vom Einstellungsmenue beim Speichern gerufen); nie pro Frame aus der Datei.
@@ -5292,7 +5293,11 @@ func _apply_pending_total_loss_penalty() -> bool:
 		return false
 	# Eine neue Kampagne beginnt ohne Altlast.
 	if String(_game_start_request.get("action", "new")) == "new":
-		CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss()
+		var observed: String = _campaign_start.get("_pending_total_loss_version")
+		var cleared: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH, "", observed)
+		if not cleared.get("ok", false):
+			_pending_new_campaign_clear_failed = true
+			push_warning("Notrettung: Zusatzdatei wurde nicht entfernt (%s)" % cleared.get("reason", ""))
 		return false
 	var pending_path: String = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
 	var pending_sha := FileAccess.get_sha256(pending_path) if FileAccess.file_exists(pending_path) else ""

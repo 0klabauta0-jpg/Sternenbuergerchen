@@ -21,6 +21,9 @@ func _old(value: Dictionary) -> Dictionary:
 func _new(value: Dictionary) -> Dictionary:
 	return {"ok": value.get("schema") == "checkpoint_lock_test" and value.get("revision") == 2}
 
+func _prior_home_changed(_value: Dictionary) -> Dictionary:
+	return {"ok":false, "reason":"active_home_mismatch"}
+
 func _run() -> void:
 	if not GUARD.verdict_from_environment().ok:
 		quit(2)
@@ -78,5 +81,18 @@ func _run() -> void:
 	var pending_hash := FileAccess.get_sha256(PENDING_PATH)
 	var second: Dictionary = HOME.save_pending_total_loss({"loss_id":"second", "penalty":{}}, PENDING_PATH, HOME_PATH, home_hash)
 	ok = ok and first.get("ok",false) and not second.get("ok",false) and FileAccess.get_sha256(PENDING_PATH) == pending_hash
+	var stale_path := DIRECTORY.path_join("stale_active.json")
+	var seed: Dictionary = ACTIVE.save_checkpoint(old, _old, stale_path)
+	var stale_hash := FileAccess.get_sha256(stale_path)
+	var newer_save: Dictionary = ACTIVE.save_checkpoint(newer, _new, stale_path, _prior_home_changed)
+	var stale_archive := stale_path.trim_suffix(".json") + ".retired-" + stale_hash + ".json"
+	ok = ok and seed.get("ok",false) and newer_save.get("ok",false) and FileAccess.get_sha256(stale_archive) == stale_hash
+	var interleave := DIRECTORY.path_join("interleave.json")
+	var first_write: Dictionary = ACTIVE.save_checkpoint(old, _old, interleave)
+	var first_version := String(first_write.get("written_version", ""))
+	var second_write: Dictionary = ACTIVE.save_checkpoint(newer, _new, interleave, _old, first_version)
+	var second_hash := FileAccess.get_sha256(interleave)
+	var stale_retry: Dictionary = ACTIVE.save_checkpoint(old, _old, interleave, _new, first_version)
+	ok = ok and first_write.get("ok",false) and second_write.get("ok",false) and first_version != second_write.get("written_version", "") and stale_retry.get("reason") == "active_checkpoint_changed" and FileAccess.get_sha256(interleave) == second_hash
 	print("REVIEW_CAMPAIGN_CHECKPOINT_LOCK ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)
