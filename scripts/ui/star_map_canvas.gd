@@ -1048,9 +1048,9 @@ func _grid_opacity() -> float:
 ## Hintergrundbild der Systemkarte: Die Bildmitte (Leuchten) liegt auf der Sonne und wandert und zoomt mit der Karte.
 const BACKGROUND_PATH := "res://art/orbit_backgrounds/sternkarte01.jpg"
 ## Deckwert des Bildes (1 = unverdunkelt); der Rest wird von der dunklen Grundfarbe gedeckt.
-const BACKGROUND_OPACITY := 0.15
-## Kantenlaenge des Bildes in Kartenebenen-Einheiten: doppelte Diagonale der Karte, damit es bei kleinstem Zoom alles deckt.
-const BACKGROUND_SIDE_UNITS := 680.0
+const BACKGROUND_OPACITY := 0.65
+## Gewuenschte Kantenlaenge in Kartenebenen-Einheiten; bei kleinem Zoom fuellt das Bild mindestens die Ansicht.
+const BACKGROUND_SIDE_UNITS := 400.0
 var _background_texture: Texture2D
 var _background_tried := false
 
@@ -1072,8 +1072,10 @@ func get_background_texture() -> Texture2D:
 func get_background_rect() -> Rect2:
 	if not _bodies.has("sun"):
 		return Rect2()
-	var half := Vector2.ONE * BACKGROUND_SIDE_UNITS * 0.5 * _pixels_per_unit()
-	return Rect2(map_to_screen(GRID.pair(_bodies.sun.position)) - half, half * 2.0)
+	var center := map_to_screen(GRID.pair(_bodies.sun.position))
+	var cover_half := maxf(maxf(absf(center.x), absf(size.x - center.x)), maxf(absf(center.y), absf(size.y - center.y)))
+	var half := Vector2.ONE * maxf(BACKGROUND_SIDE_UNITS * 0.5 * _pixels_per_unit(), cover_half + 1.0)
+	return Rect2(center - half, half * 2.0)
 
 
 func _draw_background() -> void:
