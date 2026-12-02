@@ -149,6 +149,8 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 	_sync_ship_display()
 	var previous_version := _catalog_version
 	_catalog_version = int(travel.get("system_version",travel.get("version",_catalog_version)))
+	# A different catalog can have bodies beyond the previously framed bounds.
+	if _catalog_version != previous_version: _initial_camera_framed = false
 	var bodies: Dictionary = travel.get("bodies", _bodies)
 	if bodies != _bodies and bodies.has("sun"):
 		_set_bodies(bodies)
@@ -162,12 +164,17 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 	_layout_buttons()
 
 
-const ENLARGED_BODY_SCALES := {"planet":1.35, "glut_1a":1.8, "glut_1b":1.8, "moon":1.8}
+const ENLARGED_BODY_SCALES := {"planet":1.35, "glut_1a":1.8, "glut_1b":1.8, "moon":1.8, "blankenstein":1.35, "dyros":1.8, "vada":1.8, "tarin":1.8}
 const ENLARGED_ORBIT_HEX_MIN_PX := 30.0
 
 
 func _body_display_radius(body: Dictionary) -> float:
-	return float(body.get("radius", 0.0)) * float(ENLARGED_BODY_SCALES.get(String(body.get("id", "")), 1.0))
+	var id := String(body.get("id", ""))
+	var scale := float(ENLARGED_BODY_SCALES.get(id, 1.0))
+	if _catalog_version == 4:
+		if id in ["moon", "dyros", "vada", "tarin", "glut_1a", "glut_1b"]: scale = 3.2
+		elif id in ["planet", "blankenstein"]: scale = 2.4
+	return float(body.get("radius", 0.0)) * scale
 
 
 func _set_bodies(bodies: Dictionary) -> void:
@@ -1290,6 +1297,8 @@ func get_location_labels() -> Dictionary:
 		if not entries_by_body.has(body_id): entries_by_body[body_id] = []
 		entries_by_body[body_id].append(String(id))
 		groups[_stack_root(body_id)] = true
+	# V4: Mare Nostrum remains labelled even without an existing surface map.
+	if _catalog_version == 4 and _bodies.has("planet"): groups["planet"] = true
 	var group_ids: Array = groups.keys()
 	group_ids.sort()
 	var placed: Array[Rect2] = []
@@ -1330,6 +1339,8 @@ func get_location_labels() -> Dictionary:
 		# Direkt neben dem Koerper (kleiner fester Abstand), Pille des Koerpers auf Hoehe seiner Mitte; bei Stoerung nur in der Hoehe verschoben.
 		var root_center := map_to_screen(GRID.pair(_bodies[String(root_id)].position))
 		var root_radius := maxf(12.0, _body_display_radius(_bodies[String(root_id)]) * _pixels_per_unit())
+		var horizontal_radius := root_radius
+		if _catalog_version == 4 and root_id == "planet": horizontal_radius = maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, 38.0)
 		var stack_size := Vector2(width, height)
 		var area := bounds
 		var stack := Rect2()
@@ -1337,19 +1348,20 @@ func get_location_labels() -> Dictionary:
 		# I8: Stapel DIREKT neben dem Koerper: Abstand Koerpermitte -> Stapel hoechstens 1,5 x Radius + 16 px. Platz schafft die
 		# Anzeige-Spreizung der Monde, nicht ein weites Ausweichen. Frei bleiben fremde Stapel, fremde OM-Sechsecke, Ortsmarker,
 		# Schiffsmarken, Warpblasen-Text und Heimat-Schild. Erst wenn eng nichts frei ist, weiter weg (Notweg, Pruefer meldet ihn).
-		var near_limit := root_radius * 1.5 + 16.0
+		var near_limit := horizontal_radius * 1.5 + 16.0
 		# Durchgaenge: eng mit allen Hindernissen; eng, Ortsmarker-Punkte duerfen unter einer Pille liegen (nur sehr enge Flaechen);
 		# weiter weg mit allen Hindernissen; weiter weg ohne Ortsmarker. Schiffsmarke, Warptext, Heimat-Schild bleiben immer frei.
 		# I8 (Bjoern: auch 1280 loesen): eng geht auch direkt UNTER oder UEBER dem Koerper (Stapel liegt an, Koerper ueber/unter
 		# dem Stapel), wenn seitlich kein Platz ist. Abstand dann der Rand des eigenen OM-Sechsecks.
 		var own_min := ENLARGED_ORBIT_HEX_MIN_PX if ENLARGED_BODY_SCALES.has(String(root_id)) else ORBIT_HEX_MIN_RADIUS_PX
+		if _catalog_version == 4 and root_id == "planet": own_min = 38.0
 		var own_hex := maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, own_min)
 		var vertical_gap := maxf(root_radius + STACK_GAP, own_hex + 2.0)
 		var near_options: Array[Rect2] = []
 		for extra in [0.0, 4.0, 8.0]:
 			for step in [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.25, -1.25, 1.5, -1.5, 2.0, -2.0, 2.5, -2.5, 3.0, -3.0, 3.5, -3.5, 4.0, -4.0, 5.0, -5.0]:
 				for side in [1, -1]:
-					var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
+					var x: float = (root_center.x + horizontal_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - horizontal_radius - STACK_GAP - float(extra) - stack_size.x)
 					near_options.append(Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size))
 		for below in [true, false]:
 			var y: float = root_center.y + vertical_gap if below else root_center.y - vertical_gap - stack_size.y
@@ -1359,7 +1371,7 @@ func get_location_labels() -> Dictionary:
 		for extra in [14.0, 28.0, 48.0, 72.0]:
 			for step in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0]:
 				for side in [1, -1]:
-					var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
+					var x: float = (root_center.x + horizontal_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - horizontal_radius - STACK_GAP - float(extra) - stack_size.x)
 					far_options.append(Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size))
 		fallback = near_options[0]
 		for pass_index in 4:
@@ -1688,6 +1700,9 @@ func get_job_marker_rect(id: String) -> Rect2:
 
 ## Rechteck des Heimat-Markers (Haus + "Heimatbasis") im Leinwandraum. Er haengt nur am Himmelskoerper der Heimat (surface_location_id
 ## "homebase"), nicht an Auswahl, Zoom oder Auftrag. Platz: links vom Koerper; trifft das den Auftragsmarker eines Ortes, rechts, dann unten.
+func home_marker_label() -> String:
+	return "Basis" if _catalog_version == 4 else HOME_LABEL
+
 func get_home_marker_rect() -> Rect2:
 	var body: Dictionary = _body_for_location("homebase")
 	if body.is_empty() or _world == null:
@@ -1697,7 +1712,7 @@ func get_home_marker_rect() -> Rect2:
 	var radius := 0.0
 	for point in polygon:
 		radius = maxf(radius, point.distance_to(center))
-	var text_size := ThemeDB.fallback_font.get_string_size(HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE)
+	var text_size := ThemeDB.fallback_font.get_string_size(home_marker_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE)
 	var plate := Vector2(30.0 + text_size.x + 14.0, PLATE_HEIGHT)
 	var gap := radius + 8.0
 	var candidates: Array[Rect2] = [
@@ -1725,10 +1740,14 @@ func _draw_home_marker() -> void:
 	if not rect.has_area():
 		return
 	_home_marker_draws += 1
+	if _catalog_version == 4:
+		var anchor := _location_anchor("homebase")
+		draw_line(anchor, _attach_point(rect, anchor), Color(UiTokens.TEXT_MUTED, 0.7), 1.0, true)
+		draw_circle(anchor, 3.5, UiTokens.TEXT_MUTED)
 	# O9 Korrektur 2: Heimat-Schild wie die Ortsschilder (Kapsel, Rand LINE), Haus-Zeichen gedaempft, nicht amber.
 	draw_style_box(_plate_box(UiTokens.LINE), rect)
 	_draw_icon("base", Rect2(rect.position + Vector2(7.0, (rect.size.y - 18.0) * 0.5), Vector2(18, 18)), UiTokens.TEXT_MUTED)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(30.0, 19.0), HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE, UiTokens.TEXT)
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(30.0, 19.0), home_marker_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE, UiTokens.TEXT)
 
 
 ## I3: Der OM-Marker liegt gross und halbdurchsichtig als Sechseck um den Koerper (Klick auf den Koerper = Klick auf den Marker).
@@ -1742,6 +1761,7 @@ func orbit_hex_polygon(orbit_id: String) -> PackedVector2Array:
 	if body.is_empty(): return PackedVector2Array()
 	var center := map_to_screen(GRID.pair(body.position))
 	var minimum := ENLARGED_ORBIT_HEX_MIN_PX if ENLARGED_BODY_SCALES.has(String(body.id)) else ORBIT_HEX_MIN_RADIUS_PX
+	if _catalog_version == 4 and ENLARGED_BODY_SCALES.has(String(body.id)): minimum = 38.0
 	var radius := maxf(_body_display_radius(body) * _pixels_per_unit() * ORBIT_HEX_RADIUS_FACTOR, minimum)
 	var points := PackedVector2Array()
 	for index in 6:

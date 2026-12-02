@@ -2,7 +2,7 @@ extends RefCounted
 ## Explicit, UNWIRED V2 -> V4 catalog preparation. No gameplay or save mutation.
 const GRID=preload("res://scripts/core/strategic_hex_grid.gd")
 const LEGACY=preload("res://scripts/mission/orbit_destination_catalog.gd")
-const EXTRA={"blankenstein_orbit":"blankenstein","dyros_orbit":"dyros","vada_orbit":"vada","tarin_orbit":"tarin"}
+const EXTRA=GRID.V4_EXTRA_ORBITS
 const NEW_MOONS=["dyros","vada","tarin"]
 const LEGACY_LOCATIONS={"homebase":"moon_orbit","satellite_crash":"glut_1a_orbit","trade_outpost":"glut_1b_orbit","fortified_outpost":"planet_orbit","distress_orbit":"planet_orbit","polisa":"polisa_orbit","relay_ridge":"planet_orbit","muellers_farm":"glut_1b_orbit","shady_lab":"planet_orbit","templanon":"planet_orbit"}
 static func _reject(reason:String)->Dictionary:return {"ok":false,"reason":reason}
