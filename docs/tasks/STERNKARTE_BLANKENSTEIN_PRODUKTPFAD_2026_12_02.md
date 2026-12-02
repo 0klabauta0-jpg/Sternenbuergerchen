@@ -31,3 +31,6 @@ Frischer Eigenimport im isolierten Worktree: erfolgreich, ohne Enginefehler; fü
 Echte Rasterrouten zwischen jeweils dem ersten erzeugten Orbitmarker und den Zielmarkern sind für Hin- und Rückweg gleich lang: Team 1–4 nach Mare Nostrum 128, 131, 102, 118 Schritte; nach Polisar 221, 224, 207, 189 Schritte. Die vorherige Vorschaumessung nutzte Körpermittelpunkte und ist damit nicht direkt vergleichbar. Die Unterschiede bleiben sichtbar; daraus folgt weder faire Spielbalance noch ein Treibstoffpreis.
 
 Die Arbeit basiert auf `cf6b458e2`, das auf einem älteren Arbeitszweig liegt; der Kandidat besteht ausschließlich aus neuen Dateien und muss gezielt auf aktuellem Integrationsstand geprüft werden. Keine Übernahme der übrigen Branchhistorie. Die Spielbarkeit bleibt bis zu den oben genannten Owner-, Tarif-, Versions- und Restoreverträgen offen.
+
+## Unabhängiger Integrationsnachlauf
+Auf dem aktuellen Freigabestand in separatem Temp-Profil bestand derselbe Katalogprüfer mit 34/0, Prozesscode 0 ohne ERROR-/WARNING-Zeilen. Der Produktions-Reiseowner nutzt weiterhin V2; diese Integration schaltet V4, Teamheimaten und Spielstandsmigration nicht frei.
