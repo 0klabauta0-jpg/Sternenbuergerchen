@@ -509,7 +509,7 @@ func prepare_systems_checkpoint_restore(state: Dictionary) -> Dictionary:
 	if data.size() != 2 or not data.has_all(["systems", "receipts"]) or not data.systems is Dictionary or not data.receipts is Dictionary or data.systems.size() != _ship_systems.size() or data.receipts.size() > 4096: return {"ok":false, "reason":"invalid_systems_checkpoint"}
 	var actors := {}
 	for id in data.systems:
-		if typeof(id) != TYPE_STRING or not _ship_systems.has(id) or not data.systems[id] is Dictionary: return {"ok":false, "reason":"invalid_systems_checkpoint"}
+		if typeof(id) != TYPE_STRING or not _ship_systems.has(id) or not _metadata.get(id) is Dictionary or not data.systems[id] is Dictionary: return {"ok":false, "reason":"invalid_systems_checkpoint"}
 		var active: RefCounted = _registry.get_actor(id)
 		var inactive: RefCounted = _inactive_actors.get(id)
 		if (active == null) == (inactive == null): return {"ok":false, "reason":"invalid_systems_checkpoint"}
@@ -525,7 +525,7 @@ func prepare_systems_checkpoint_restore(state: Dictionary) -> Dictionary:
 		for slot in entry.cooldowns:
 			var value: Variant = entry.cooldowns[slot]
 			if typeof(slot) != TYPE_STRING or not slots.has(slot) or typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) or float(value) < 0.0: return {"ok":false, "reason":"invalid_systems_checkpoint"}
-		actors[id] = {"instance_id":actor.get_instance_id(), "inactive":inactive != null}
+		actors[id] = {"instance_id":actor.get_instance_id(), "inactive":inactive != null, "metadata":_metadata[id].duplicate(true)}
 	for id in data.receipts:
 		var receipt: Variant = data.receipts[id]
 		if typeof(id) != TYPE_STRING or id.is_empty() or not receipt is Dictionary or typeof(receipt.get("signature")) != TYPE_STRING or not receipt.get("result") is Dictionary: return {"ok":false, "reason":"invalid_systems_checkpoint"}
@@ -541,6 +541,7 @@ func validate_systems_checkpoint_restore(handle: RefCounted) -> Dictionary:
 	var prepared: Dictionary = _systems_checkpoint_preparations[handle.get_instance_id()]
 	if prepared.handle.get_ref() != handle or prepared.source != export_systems_checkpoint(): return {"ok":false, "reason":"systems_checkpoint_changed"}
 	for id in prepared.actors:
+		if not _metadata.has(id) or _metadata[id] != prepared.actors[id].metadata: return {"ok":false, "reason":"systems_checkpoint_changed"}
 		var active: RefCounted = _registry.get_actor(id)
 		var inactive: RefCounted = _inactive_actors.get(id)
 		if (active == null) == (inactive == null): return {"ok":false, "reason":"systems_checkpoint_changed"}

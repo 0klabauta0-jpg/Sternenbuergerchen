@@ -39,6 +39,10 @@ func run() -> void:
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(source.combat.export_systems_checkpoint(), "", true, true))
 	var before: Dictionary = target.combat.get_ship_systems("space_fixture_ship")
 	var original: RefCounted = target.combat.get_inactive_actor("space_fixture_ship")
+	var metadata: Dictionary = target.combat.get("_metadata")["space_fixture_ship"].duplicate(true)
+	target.combat.get("_metadata").erase("space_fixture_ship")
+	check(not target.combat.prepare_systems_checkpoint_restore(saved).get("ok", true), "inactive owner without combat membership rejects")
+	target.combat.get("_metadata")["space_fixture_ship"] = metadata.duplicate(true)
 	var wrong := fixture("space_fixture_foreign")
 	if not check(not wrong.is_empty(), "foreign inactive owner constructed"):
 		quit(1); return
@@ -55,6 +59,12 @@ func run() -> void:
 	if check(prepared.get("ok", false), "landed inactive owner can prepare ship systems"):
 		check(target.combat.get_ship_systems("space_fixture_ship") == before, "prepare has no live mutation")
 		check(target.combat.validate_systems_checkpoint_restore(prepared.prepared).get("ok", false), "unchanged inactive owner validates")
+		target.combat.get("_metadata").erase("space_fixture_ship")
+		check(not target.combat.validate_systems_checkpoint_restore(prepared.prepared).get("ok", true), "removed combat membership rejects stale candidate")
+		target.combat.get("_metadata")["space_fixture_ship"] = metadata.duplicate(true)
+		target.combat.get("_metadata")["space_fixture_ship"]["faction_id"] = "foreign"
+		check(not target.combat.validate_systems_checkpoint_restore(prepared.prepared).get("ok", true), "changed combat membership rejects stale candidate")
+		target.combat.get("_metadata")["space_fixture_ship"] = metadata.duplicate(true)
 		target.combat.get("_inactive_actors")["space_fixture_ship"] = source.flight
 		check(not target.combat.validate_systems_checkpoint_restore(prepared.prepared).get("ok", true), "changed inactive owner rejects stale candidate")
 		target.combat.get("_inactive_actors")["space_fixture_ship"] = original
