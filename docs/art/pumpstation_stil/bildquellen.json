@@ -25,12 +25,12 @@
     {
       "rolle": "natives Stilbild, Zoom2",
       "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\bilder\\Stilbild-Zoom2.png",
-      "sha256": "ee5ca1a0295942af28c1b61f06513bd3076a8acfdc1b7e13678c8492b3494797"
+      "sha256": "4d816a637192814fee17d17662394cca86cfd817701f6a705f0b6b2d24c53cdf"
     },
     {
       "rolle": "natives Stilbild, Startzoom",
       "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\bilder\\Stilbild-Zoom0.png",
-      "sha256": "c6f8e05dea38f61e6286c686ee24d63dc14380cd0eef82043144f4757aad0e9b"
+      "sha256": "174022cc6d4327e1e1b5f0962e779deb72cfda23145c10c9f0bb07fdbf5a1b18"
     },
     {
       "rolle": "Grundgeometrie des vorigen Standes",
@@ -75,17 +75,17 @@
     {
       "rolle": "Quelle der Revision im Godot-Labor",
       "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrain.gd",
-      "sha256": "be6739d387a5d04ff3a4d8e1f681669d78bef7d59c4d007d5bd112ed5b1b0964"
+      "sha256": "327c3deabef7899029c9f2b84a0bef67ba49aa5520eebaa9e0b80405516a66fa"
     },
     {
       "rolle": "Quelle der Revision im Godot-Labor",
       "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainbau.py",
-      "sha256": "93408718f154191d19548699fbe36071966ca6c362aba98d5176188b02907c06"
+      "sha256": "a0ba66c2b1e0c495ac952303f6f1cec82108cbdbd4f0f760417fad6c5c8d17b8"
     },
     {
       "rolle": "Quelle der Revision im Godot-Labor",
       "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainfelder.bin",
-      "sha256": "624b3bebdec6ce0c029f509b33fb99f048231981043bfb7a571e40949b125c87"
+      "sha256": "32bf02f848dbebb32247df372af79fbe42e7d08d826b1a0ca6650dfb7e0f660c"
     },
     {
       "rolle": "Quelle der Revision im Godot-Labor",
@@ -110,17 +110,17 @@
     {
       "rolle": "portable Ansicht im Projekt",
       "datei": "spielwinkel.jpg",
-      "sha256": "2cbcc9981175f9e52841facfdb186198401deb07457ee3d21763ea1e1a70fef5"
+      "sha256": "39a7ae2a3cec90de4211d6cb9d38724c92c09a9528b3c7aa30402e95febe2b91"
     },
     {
       "rolle": "portable Ansicht im Projekt",
       "datei": "startblick.jpg",
-      "sha256": "3268decf43f8371cf7a2d4a5fef3a89925730f38bab56c9ee359b812f71fdb1f"
+      "sha256": "58c06c60f43f5612fd4efd599ec7ee140634f16201b1a4a36d6c3bb48638dd6a"
     },
     {
       "rolle": "portable Ansicht im Projekt",
       "datei": "vergleich.jpg",
-      "sha256": "6e5143d67986a6d77302365a82b04e8e4bec1383f3eb90968db92aa2221bff50"
+      "sha256": "4a34c6ed3392b59783542353016e47ca948c2a45c489d46f333e027b8ff25540"
     },
     {
       "rolle": "Fable-Referenz und Quelldaten",
