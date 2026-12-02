@@ -51,9 +51,11 @@ func _run() -> void:
 	root.add_child(extra_session)
 	extra_session.set_lobby_player_setup({"map_path":GM})
 	var extra_manifest: Dictionary = MANIFEST.build_manifest_for_map(EXTRA, "", "Host", true)
+	var extra_before: int = MAPS.additional_map_read_count
 	extra_session.call("_apply_incoming_host_map_manifest", extra_manifest)
 	var extra_transfer: Dictionary = extra_session.get_session_snapshot().map_transfer
 	_check(extra_transfer.get("state") == "known" and extra_transfer.get("local_path") == EXTRA and extra_transfer.get("can_start_client", false), "Installierte Zusatzkarte bei anderer Vorauswahl erkannt")
+	_check(MAPS.additional_map_read_count == extra_before + 1, "Bekannter lokaler Dateiname oeffnet nur die passende Zusatzkarte")
 	var extra_reads: int = MAPS.additional_map_read_count
 	extra_session.call("_apply_incoming_host_map_manifest", extra_manifest)
 	_check(MAPS.additional_map_read_count == extra_reads, "Unveraendertes Zusatzkartenangebot startet keinen neuen Scan")

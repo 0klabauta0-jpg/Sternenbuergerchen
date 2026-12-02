@@ -152,11 +152,17 @@ func _receive_locations(epoch: String, entries: Array) -> void:
 			for candidate: String in known:
 				if not candidates.has(candidate): candidates.append(candidate)
 			# Unknown additional locations are discovered only when such a location is offered.
+			var scanned_all := false
 			if known.is_empty():
-				for candidate: String in PRODUCT_MAPS.playable_paths():
+				var named: PackedStringArray = PRODUCT_MAPS.additional_candidates_for_map_id(String(entry.manifest.map_id))
+				for candidate: String in named:
 					if not candidates.has(candidate): candidates.append(candidate)
+				if named.is_empty():
+					for candidate: String in PRODUCT_MAPS.playable_paths():
+						if not candidates.has(candidate): candidates.append(candidate)
+					scanned_all = true
 			var local: Dictionary = MANIFEST.check_local_map(entry.manifest, candidates)
-			if local.get("state", "") != "known" and not known.is_empty():
+			if local.get("state", "") != "known" and not scanned_all:
 				# An editor map may share an ID with a product map; check extras on demand.
 				var extras: Array = []
 				for candidate: String in PRODUCT_MAPS.playable_paths():

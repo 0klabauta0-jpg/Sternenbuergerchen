@@ -76,6 +76,17 @@ static func is_additional_playable_path(path: String) -> bool:
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	return data is Dictionary and data.get("tiles") is Array and not data.tiles.is_empty() and data.get("grid_size") is Dictionary
 
+## Guenstiger lokaler Hinweis: nur den passend benannten Zusatzpfad untersuchen.
+## Eine fehlende Uebereinstimmung ist keine negative Identitaetspruefung.
+static func additional_candidates_for_map_id(map_id: String) -> PackedStringArray:
+	var result := PackedStringArray()
+	var normalized := map_id.strip_edges().to_lower()
+	for filename: String in DirAccess.get_files_at("res://maps"):
+		if not filename.ends_with(".json") or filename.get_basename().to_lower() != normalized: continue
+		var path := "res://maps/" + filename
+		if is_additional_playable_path(path): result.append(path)
+	return result
+
 static func all_paths() -> PackedStringArray:
 	var paths := PLAYABLE.duplicate()
 	paths.append_array(BASES)
