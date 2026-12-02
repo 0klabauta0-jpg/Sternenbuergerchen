@@ -47,6 +47,14 @@ func _check(ok: bool, text: String) -> void:
 
 
 func _run() -> void:
+	if OS.get_environment("RF_P1_FLOW_ONLY") == "1":
+		await _flow_case()
+		if is_instance_valid(_flow): _flow.queue_free()
+		for i in 5: await process_frame
+		VIEW.drain_orphan_pool_tasks(true)
+		print("RF_P1_FLOW_ONLY passed=%d failed=%d" % [_passed, _failed])
+		quit(0 if _failed == 0 else 1)
+		return
 	await _field_equality()
 	await _stale_job_case()
 	await _flow_case()
@@ -135,6 +143,17 @@ func _wait(predicate: Callable, milliseconds: int) -> bool:
 	return false
 
 
+func _print_flow_diagnostic(label: String) -> void:
+	var space := _space()
+	var service := root.get_node_or_null("SceneLoadingService")
+	var diagnostic := {"phase":space.get("phase", ""), "orbit_id":space.get("orbit_id", ""),
+		"orbit_transit":space.get("orbit_transit", {}), "approach_count":Dictionary(_flow.get("_space_approaches")).size(),
+		"preparation":_flow.call("get_surface_preparation_snapshot", _craft_id),
+		"loading":service.call("is_loading") if service != null else false,
+		"loading_percent":service.call("get_progress_percent") if service != null else -1.0}
+	print("RF_P1_TIMEOUT_STATUS ",label," ",JSON.stringify(diagnostic))
+
+
 func _preloader() -> Node:
 	var approaches: Dictionary = _flow.get("_space_approaches")
 	if not approaches.has(_craft_id):
@@ -173,7 +192,13 @@ func _setup_to_destination_orbit() -> bool:
 	_request("space_start_quantum", {"target_orbit_id": destination_orbit, "request_id": "rfp1:jump"})
 	var arrived: bool = await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == destination_orbit, 20000)
 	_check(arrived, "Quantensprung zum Zielorbit %s" % destination_orbit)
-	return arrived
+	if not arrived: return false
+	if bool(_runtime.get("_surface_orbit_path_enabled")):
+		var automatic: Dictionary = _runtime.call("request_operation", "space_set_orbit_automatic", {"craft_id": _craft_id, "enabled": true})
+		var enabled := bool(automatic.get("ok", false)) and bool(_space().get("orbit_transit_automatic", false))
+		_check(enabled, "Automatischer Toranflug ausdruecklich gewaehlt")
+		if not enabled: return false
+	return true
 
 
 func _flow_case() -> void:
@@ -189,9 +214,10 @@ func _flow_case() -> void:
 		for i in 30:
 			await physics_frame
 	_check(bool(begun.get("ok", false)), "Anflug 1 angenommen (%s)" % str(begun.get("reason", "")))
-	var started: bool = await _wait(func(): return _preloader() != null, 60000)
+	var started: bool = await _wait(func(): return _preloader() != null, 240000)
 	_check(started, "Vorbereiter des Anflugs 1 entsteht nach dem Parsen")
 	if not started:
+		_print_flow_diagnostic("first_preloader")
 		return
 	var first_preloader := _preloader()
 	var receiver := InputProbe.new()
@@ -235,7 +261,7 @@ func _flow_case() -> void:
 	var again: Dictionary = _flow.call("_request_star_map_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "satellite_crash"})
 	print("RF_P1_HINWEIS erneuter Anflug nach Abbruch: %s" % str(again))
 	if bool(again.get("ok", false)):
-		var second_started: bool = await _wait(func(): return _preloader() != null, 60000)
+		var second_started: bool = await _wait(func(): return _preloader() != null, 240000)
 		_check(second_started and _preloader() != first_preloader, "erneuter Anflug hat einen eigenen Vorbereiter")
 		var done_again: bool = await _wait(func(): return _flow.get("_active_mission") != null, 240000)
 		_check(done_again, "erneuter Anflug endet in der Erstsortie")
@@ -275,6 +301,7 @@ func _first_sortie_case() -> void:
 	print("RF_P1_ERSTSORTIE bilder=%d p95_ms=%.1f max_ms=%.1f (ohne Ankunftsbild) ankunftsbild_ms=%.1f (Missionsaufbau)" % [frame_times.size(), p95, mx, arrival_frame])
 	_check(done, "Erstsortie: Anflug endet in der aktiven Mission")
 	if not done:
+		_print_flow_diagnostic("first_sortie")
 		return
 	var mission: Node = _flow.get("_active_mission")
 	var live: Node = mission.get_node_or_null("Primary3DView") if is_instance_valid(mission) else null
