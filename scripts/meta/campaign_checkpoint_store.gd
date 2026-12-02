@@ -452,6 +452,7 @@ static func load_checkpoint(path: String = DEFAULT_PATH) -> Dictionary:
 
 ## Explicit opt-in; callers must publish the returned private owner themselves.
 static func load_checkpoint_bound(path: String = DEFAULT_PATH) -> Dictionary:
+	if _protected_bound_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	return _load_checkpoint_from_disk(path, true)
 
 static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH, allow_bound: bool = false) -> Dictionary:
@@ -527,10 +528,15 @@ static func save_checkpoint(payload: Dictionary, path: String = DEFAULT_PATH) ->
 ## Explicit bound save only. Normal callers cannot read or overwrite this schema.
 static func save_checkpoint_bound(payload: Dictionary, fleet_state: Dictionary, path: String = DEFAULT_PATH, expected_version: String = "") -> Dictionary:
 	if payload.get("schema_version") != 2: return {"ok":false,"reason":"invalid_home_binding"}
-	# The default slot also coordinates active and pending-loss artifacts. Only
-	# the outer campaign owner may publish there under its combined lease.
-	if ProjectSettings.globalize_path(path).simplify_path().to_lower() == ProjectSettings.globalize_path(DEFAULT_PATH).simplify_path().to_lower(): return {"ok":false,"reason":"bound_owner_required"}
+	# Introduction and all team slots require the outer campaign/session owner
+	# and its combined lease. A raw path is never a team capability.
+	if _protected_bound_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	return _save_checkpoint_guarded(payload, path, fleet_state, expected_version)
+
+static func _protected_bound_path(path: String) -> bool:
+	var target := ProjectSettings.globalize_path(path).simplify_path().replace("\\", "/").to_lower()
+	var protected := ProjectSettings.globalize_path("user://campaigns/introduction").simplify_path().replace("\\", "/").to_lower().trim_suffix("/")
+	return target == protected or target.begins_with(protected + "/")
 
 static func _save_checkpoint_guarded(payload: Dictionary, path: String, fleet_state: Dictionary, expected_version: String = "") -> Dictionary:
 	if not _valid_path(path):

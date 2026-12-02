@@ -33,6 +33,12 @@ func run()->void:
   check(not dynamic_store.call("save_checkpoint_bound",home,fleet_state).get("ok",false),"default slot requires coordinated outer owner")
   var default_alias:=String(STORE.DEFAULT_PATH).replace("campaigns/","campaigns/./")
   check(not dynamic_store.call("save_checkpoint_bound",home,fleet_state,default_alias).get("ok",false),"default slot alias also requires outer owner")
+  var foreign_team_path:="user://campaigns/introduction/teams/team-bravo/checkpoint_v1.json"
+  check(not dynamic_store.call("save_checkpoint_bound",home,fleet_state,foreign_team_path).get("ok",false),"unscoped writer refuses a team home path")
+  check(dynamic_store.call("load_checkpoint_bound",foreign_team_path).get("reason","")=="bound_owner_required","unscoped reader refuses a team home path")
+  check(dynamic_store.call("load_checkpoint_bound",default_alias).get("reason","")=="bound_owner_required","unscoped reader refuses default alias")
+
+
   var write:Dictionary=dynamic_store.call("save_checkpoint_bound",home,fleet_state,store_path)
   check(write.get("ok",false),"versioned home atomically saved")
   var loaded:Dictionary=dynamic_store.call("load_checkpoint_bound",store_path)
