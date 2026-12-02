@@ -1844,26 +1844,56 @@ func get_warp_bubbles() -> Array:
 		result.append({"craft_id": String(id), "ship": ship_point, "center": center, "radius": shown_radius, "full_radius": radius, "progress": progress, "label": label, "animated": not UiMotion.is_reduced(), "text": text, "plate": plate})
 	return result
 
+## The same tapered silhouette rotates with the ship; no extra scene or asset
+## is created while the map redraws. Coordinates remain presentation-only.
+func _warp_wake_polygon(ship: Vector2, forward: Vector2, size: float) -> PackedVector2Array:
+	var direction := forward.normalized() if forward.length_squared() > 0.000001 else Vector2.RIGHT
+	var side := Vector2(-direction.y, direction.x)
+	var nose := ship + direction * size * 1.35
+	var tail := ship - direction * size * 1.8
+	var control := ship - direction * size * 0.15
+	var points := PackedVector2Array([nose])
+	for index in range(1, 13):
+		var t := float(index) / 12.0
+		points.append(nose * (1.0 - t) * (1.0 - t) + (control + side * size * 0.85) * 2.0 * t * (1.0 - t) + tail * t * t)
+	for index in range(11, -1, -1):
+		var t := float(index) / 12.0
+		points.append(nose * (1.0 - t) * (1.0 - t) + (control - side * size * 0.85) * 2.0 * t * (1.0 - t) + tail * t * t)
+	return points
+
+
+func _warp_stream_segment(ship: Vector2, direction: Vector2, size: float, index: int, phase: float, animated: bool) -> PackedVector2Array:
+	var side := Vector2(-direction.y, direction.x)
+	var offset := (float(index) - 1.5) * size * 0.19
+	var travel := fposmod(phase * 0.65 + float(index) * 0.24, 1.0) if animated else 0.5
+	var start := ship - direction * size * (0.25 + travel * 1.15) + side * offset
+	return PackedVector2Array([start, start - direction * size * (0.20 + 0.12 * (1.0 - travel))])
+
+
 func _draw_warp_bubbles() -> void:
 	for bubble: Dictionary in get_warp_bubbles():
-		var center: Vector2 = bubble.center
-		var radius := float(bubble.radius)
+		var ship: Vector2 = bubble.ship
+		var direction: Vector2 = (Vector2(bubble.center) - ship).normalized()
+		if direction.length_squared() < 0.000001: direction = Vector2.RIGHT
+		var size := minf(float(bubble.radius), 62.0)
 		var progress := float(bubble.progress)
 		var phase := float(Time.get_ticks_msec()) / 1000.0 if bool(bubble.animated) else 0.0
-		draw_circle(center, radius, Color(UiTokens.TEAL, 0.2), true, -1.0, true)
-		draw_arc(center, radius, 0.0, TAU, 64, Color(UiTokens.TEAL, 0.85), 2.0, true)
-		draw_arc(center, radius * 0.82, 0.0, TAU, 64, Color(UiTokens.TEAL, 0.35), 1.5, true)
-		if bool(bubble.animated):
-			# Sich aufbauende innere Ringe: laufen von innen nach aussen, solange geladen wird.
-			for index in 3:
-				var wave := fposmod(phase * 0.8 + float(index) / 3.0, 1.0)
-				draw_arc(center, radius * wave, 0.0, TAU, 48, Color(UiTokens.TEAL, 0.35 * (1.0 - wave)), 1.5, true)
-		# Fortschrittsring (beginnt oben, im Uhrzeigersinn).
-		draw_arc(center, radius + 5.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 64, UiTokens.TEAL, 3.0, true)
+		var outline := _warp_wake_polygon(ship, direction, size)
+		draw_colored_polygon(outline, Color(UiTokens.TEAL, 0.10))
+		draw_colored_polygon(_warp_wake_polygon(ship, direction, size * 0.65), Color(UiTokens.TEAL, 0.12))
+		var closed := outline.duplicate()
+		closed.append(outline[0])
+		draw_polyline(closed, Color(UiTokens.TEAL, 0.60), 1.5, true)
+		# Fine streams travel toward the wake; reduced motion uses one still frame.
+		for index in 4:
+			var travel := fposmod(phase * 0.65 + float(index) * 0.24, 1.0) if bool(bubble.animated) else 0.5
+			var segment := _warp_stream_segment(ship, direction, size, index, phase, bool(bubble.animated))
+			draw_line(segment[0], segment[1], Color(UiTokens.AMBER if index == 1 else UiTokens.TEAL, 0.45 * (1.0 - travel * 0.45)), 1.3, true)
 		var text := String(bubble.text)
 		var plate: Rect2 = bubble.plate
 		draw_style_box(_plate_box(UiTokens.TEAL), plate)
 		draw_string(ThemeDB.fallback_font, plate.position + Vector2(10.0, 19.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE, UiTokens.TEXT)
+		draw_line(plate.position + Vector2(9.0, plate.size.y - 3.0), plate.position + Vector2(9.0 + maxf(0.0, plate.size.x - 18.0) * progress, plate.size.y - 3.0), Color(UiTokens.TEAL, 0.85), 2.0, true)
 
 func _draw_warp_gate(point: Vector2, opening: float, opacity: float) -> void:
 	var center := map_to_screen(point)
