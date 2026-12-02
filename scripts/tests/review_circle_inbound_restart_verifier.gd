@@ -62,11 +62,13 @@ func _run() -> void:
 		if flying and first_sortie.is_empty(): first_sortie.merge(Dictionary(sim.get("_air_support_sorties")).get(_craft_id, {}), true)
 		return String(controller.get("_drop_sequence_phase")) == "complete" and flying, 90000, "restored circle reaches airborne sortie"): await _finish(); return
 	var sorties: Dictionary = sim.get("_air_support_sorties")
-	_check(transitions[0] == 1 and not first_sortie.is_empty() and sorties.has(_craft_id), "one observed transition creates a bound air sortie")
-	_check(first_sortie.has_all(["flight", "source", "previous_pose", "landing_position", "landing_grid", "was_inactive"]) and Vector2(first_sortie.get("landing_position", Vector2.INF)).is_equal_approx(saved_lz), "restored sortie retains actual flight and landing binding")
+	if not _check(transitions[0] == 1 and not first_sortie.is_empty() and sorties.has(_craft_id), "one observed transition creates a bound air sortie"): await _finish(); return
+	if not _check(first_sortie.has_all(["flight", "source", "previous_pose", "landing_position", "landing_grid", "was_inactive"]) and is_instance_valid(first_sortie.get("flight")) and Vector2(first_sortie.get("landing_position", Vector2.INF)).is_equal_approx(saved_lz), "restored sortie retains actual flight and landing binding"): await _finish(); return
 	_check(controller.call("get_campaign_air_support_pilot_guard", _craft_id).get("ok", false), "restored sortie retains its actual pilot")
+	var before_duplicate: Dictionary = sorties.duplicate(true)
+	var flight_before: Dictionary = first_sortie.flight.get_snapshot().duplicate(true)
 	var duplicate: Dictionary = sim.call("request_air_support_arrival", _craft_id, saved_lz)
-	_check(not duplicate.get("ok", true) and duplicate.get("reason", "") == "already_airborne" and Dictionary(sim.get("_air_support_sorties")).size() == sorties.size(), "duplicate arrival is refused without another sortie")
+	_check(not duplicate.get("ok", true) and duplicate.get("reason", "") == "already_airborne" and Dictionary(sim.get("_air_support_sorties")) == before_duplicate and first_sortie.flight.get_snapshot() == flight_before, "duplicate arrival preserves the sortie and flight state")
 	for id in expected.embarked:
 		_check(sim.call("get_hex_unit_state", id).is_empty() and Dictionary(controller.get("_embarked_unit_ids")).has(id), "circle keeps crew aboard and off ground: " + String(id))
 	_check(Dictionary(_supply().get("fuel_by_craft_id", {})) == Dictionary(expected.fuel), "circle arrival does not debit launch fuel again")
