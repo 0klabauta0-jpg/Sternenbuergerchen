@@ -11,4 +11,3 @@ Arbeitsplan vom 02.12.2026 Paket 8, docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_G6_
 
 ## Dateien, Prüfung und Risiken
 Testsonde unter scripts/tests, diese Taskdatei; produktiver Controller wird durch eine Testableitung umschlossen und bleibt unverändert. Getrenntes Benutzerprofil. Messung während einzelner Ticks führt Overhead ein; die Szene ist ein begrenztes Testszenario, kein vollständiger Kampf und kein 24-/96-Figuren-Lastnachweis.
-
