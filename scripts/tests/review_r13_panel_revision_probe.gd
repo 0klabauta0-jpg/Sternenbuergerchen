@@ -8,6 +8,10 @@ class CountingLog:
 	extends "res://scripts/tactical/tactical_event_log.gd"
 	var snapshot_reads := 0
 	var max_window_request := 0
+	var index_reads := 0
+	func get_projection_index() -> Array:
+		index_reads += 1
+		return super.get_projection_index()
 	func get_projection_window(groups: Array, offset: int, limit: int, expected_revision: int) -> Array:
 		max_window_request = maxi(max_window_request, limit)
 		return super.get_projection_window(groups, offset, limit, expected_revision)
@@ -111,11 +115,13 @@ func run() -> void:
 	controller.set("_release_first_exchange_visible_status_source_evidence", {"task_id":"TASK_876", "expires_msec":Time.get_ticks_msec() + 10000, "created_msec":Time.get_ticks_msec(), "compact_line":"FIRE LOS RANGE", "event_log_short_text":"CONTACT FIRE: Test", "event_log_map_label":"CONTACT FIRE"})
 	var builds_before_active: int = int(controller.get("_panel_feedback_build_count"))
 	var reads_before_active := replacement_log.snapshot_reads
+	var index_before_active := replacement_log.index_reads
 	replacement_log.max_window_request = 0
 	controller.call("_refresh_tactical_event_log_panel")
 	var active_applies: int = int(panel.get("_feedback_snapshot_apply_count"))
+	for index in 5: await process_frame
 	controller.call("_refresh_tactical_event_log_panel")
-	check(int(controller.get("_panel_feedback_build_count")) >= builds_before_active + 2, "aktiver zeitabhaengiger Kontakt wird weiter bewertet")
+	check(int(controller.get("_panel_feedback_build_count")) == builds_before_active + 1 and replacement_log.index_reads == index_before_active + 1, "unveraenderter aktiver Kontakt kopiert den Index nicht erneut")
 	check(int(panel.get("_feedback_snapshot_apply_count")) == active_applies, "unveraenderter Kontakt baut das sichtbare Fenster nicht erneut")
 	check(replacement_log.snapshot_reads == reads_before_active and panel.get("_window_owner") == replacement_log, "aktiver Kontaktpfad kopiert keine vollstaendige Besitzerhistorie")
 	for index in 5: await process_frame
@@ -130,6 +136,21 @@ func run() -> void:
 	reference.set_feedback_snapshot(full)
 	check(actual == reference.get_rendered_event_entries(), "aktiver Kontakt und Fallback entsprechen vollstaendiger Referenzprojektion")
 	reference.queue_free()
+	var changed_source: Dictionary = Dictionary(controller.get("_release_first_exchange_visible_status_source_evidence")).duplicate(true)
+	changed_source["event_log_short_text"] = "CONTACT FIRE: Geaendert"
+	controller.set("_release_first_exchange_visible_status_source_evidence", changed_source)
+	var reads_before_change: int = replacement_log.index_reads
+	controller.call("_refresh_tactical_event_log_panel")
+	check(replacement_log.index_reads == reads_before_change + 1, "inhaltlich geaenderter Kontakt invalidiert die Indexprojektion")
+	var changed_actual: Array = panel.call("get_rendered_event_entries")
+	active_full = controller.call("get_live_tactical_event_log_feedback_snapshot")
+	var changed_reference = PANEL.new()
+	root.add_child(changed_reference)
+	changed_reference.set_fireteam_display_labels(panel.get("_fireteam_display_labels"))
+	changed_reference.set_selected_only(panel.selected_only)
+	changed_reference.set_feedback_snapshot(active_full)
+	check(changed_actual == changed_reference.get_rendered_event_entries(), "geaenderter Kontakt entspricht der vollstaendigen Referenz")
+	changed_reference.queue_free()
 	controller.set("_release_first_exchange_visible_status_source_evidence", {"task_id":"TASK_876", "expires_msec":1, "compact_line":"FIRE LOS RANGE"})
 	controller.call("_refresh_tactical_event_log_panel")
 	check(Dictionary(controller.get("_release_first_exchange_visible_status_source_evidence")).is_empty(), "abgelaufene Statusquelle wird ohne neue Ereignisrevision entfernt")

@@ -560,6 +560,7 @@ var _panel_event_log_cache_owner = null
 var _panel_event_log_cache_revision: int = -1
 var _panel_event_log_cache: Array = []
 var _panel_quiet_signature: Dictionary = {}
+var _panel_indexed_signature: Dictionary = {}
 var _panel_feedback_build_count: int = 0
 var _last_contact_report_event_signature_by_id: Dictionary = {}
 var _last_release_firefight_command_matrix_visual_signature: String = ""
@@ -5020,6 +5021,26 @@ func _update_ui_projection(include_heavy_surfaces: bool, force_heavy_surfaces: b
 		projection_read_model.call("end_projection_pass")
 
 
+# Verbleibende Millisekunden steuern nur den Ablauf, nicht den dargestellten
+# Text; reine Diagnose-Ticknummern ebenfalls nicht. Die aktiven/abgelaufenen
+# Ownerwerte werden trotzdem bei jedem Tick neu
+# gelesen; so bleibt der Zeituebergang sichtbar, ohne den Ereignisindex erneut
+# zu kopieren, waehrend sich allein die Restdauer aendert.
+func _panel_projection_stable_context(value: Variant, parent_key: String = "") -> Variant:
+	if value is Dictionary:
+		var result: Dictionary = {}
+		for key: Variant in value:
+			var name := String(key)
+			if name == "remaining_msec" or (parent_key == "contact_decision_diagnostics" and name in ["tick", "current_tick"]): continue
+			result[key] = _panel_projection_stable_context(value[key], name)
+		return result
+	if value is Array:
+		var result: Array = []
+		for item: Variant in value: result.append(_panel_projection_stable_context(item, parent_key))
+		return result
+	return value
+
+
 func _refresh_tactical_event_log_panel() -> Dictionary:
 	var panel := get_node_or_null(TACTICAL_EVENT_LOG_PANEL_PATH) as Control
 	if panel == null or not panel.has_method("set_feedback_snapshot"):
@@ -5065,6 +5086,16 @@ func _refresh_tactical_event_log_panel() -> Dictionary:
 	if panel.has_method("set_projection_source"):
 		_ensure_tactical_event_log()
 		if _tactical_event_log != null and _tactical_event_log.has_method("get_projection_index"):
+			var indexed_signature := {
+				"panel": panel.get_instance_id(), "panel_revision": int(panel.call("get_presentation_revision")),
+				"owner": _tactical_event_log.get_instance_id(), "revision": get_tactical_event_log_revision(),
+				"selection": Array(_selected_fireteam_ids), "connected": _is_connected_multiplayer_hud_session(),
+				"labels": fireteam_labels, "selected_status": _get_label_text(FIRETEAM_STATUS_LABEL_PATH),
+				"mission_status": _get_label_text(STRATEGIC_STATUS_LABEL_PATH), "last_command": _last_command_text,
+				"density": _panel_projection_stable_context(density), "decision": _panel_projection_stable_context(decision),
+				"source": _panel_projection_stable_context(source), "fallback_created_msec": _release_firefight_event_log_fallback_created_msec,
+			}
+			if indexed_signature == _panel_indexed_signature: return {}
 			_panel_feedback_build_count += 1
 			var indexed_feedback: Dictionary = _build_live_tactical_event_log_feedback_from_entries(_tactical_event_log.call("get_projection_index"))
 			if panel.has_method("set_fireteam_display_labels"):
@@ -5074,10 +5105,14 @@ func _refresh_tactical_event_log_panel() -> Dictionary:
 			if indexed_feedback.has("release_first_exchange_hud_density_fire_visual_polish") and panel.has_method("apply_release_first_exchange_hud_density_fire_visual_polish"):
 				panel.call("apply_release_first_exchange_hud_density_fire_visual_polish", indexed_feedback.release_first_exchange_hud_density_fire_visual_polish)
 				panel.call("set_projection_source", _tactical_event_log, _selected_fireteam_ids, null, null, indexed_feedback.get("tactical_event_log", []), indexed_display.get("fallback_entry", {}))
+			indexed_signature["panel_revision"] = int(panel.call("get_presentation_revision"))
+			indexed_signature["fallback_created_msec"] = _release_firefight_event_log_fallback_created_msec
+			_panel_indexed_signature = indexed_signature
 			if quiet:
 				_panel_quiet_signature["panel_revision"] = int(panel.call("get_presentation_revision"))
 				_panel_quiet_signature["fallback_created_msec"] = _release_firefight_event_log_fallback_created_msec
 			return {} # Explicit diagnostics request the complete debug snapshot.
+	_panel_indexed_signature.clear()
 	_panel_feedback_build_count += 1
 	var feedback_snapshot: Dictionary = get_live_tactical_event_log_feedback_snapshot()
 	if panel.has_method("set_fireteam_display_labels"):
