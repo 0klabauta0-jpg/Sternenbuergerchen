@@ -122,6 +122,46 @@ static func _stage_loss_held(flow:Node,start:Variant,record:Dictionary,expected_
  if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=expected_home_version or FileAccess.file_exists(ACTIVE_PATH) or FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"checkpoint_changed"}
  return STORE._save_pending_total_loss_locked(record,LOSS_PATH,HOME_PATH,expected_home_version.substr(7))
 
+## Internal experiment: capture and commit one live surface mission under the
+## same registered solo lease. This does not enable a menu or Continue path.
+static func save_active_from_live(flow:Node,runtime:Node,expected_home_version:String,expected_active_version:String)->Dictionary:
+ var owner:=validate_loss_owner(flow,runtime)
+ if not owner.get("ok",false):return owner
+ var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
+ var lease:Dictionary=LOCK.acquire_guarded(paths)
+ if not lease.get("ok",false):return lease
+ var result:Dictionary=_save_active_held(flow,runtime,expected_home_version,expected_active_version,lease.handle)
+ if result.get("retain_lock",false):return result
+ if not LOCK.release_guarded(lease.handle):return {"ok":false,"reason":"checkpoint_lock_release_failed"}
+ return result
+
+static func _save_active_held(flow:Node,runtime:Node,home_version:String,active_version:String,handle:Variant)->Dictionary:
+ var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
+ if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
+ if not home_version.begins_with("sha256:") or ATOMIC.file_version(HOME_PATH)!=home_version:return {"ok":false,"reason":"checkpoint_changed"}
+ if FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"pending_total_loss_unapplied"}
+ var home:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
+ if not home.get("ok",false) or home.get("candidate",{}).get("version")!=4:return {"ok":false,"reason":"invalid_home_binding"}
+ var capture=load("res://scripts/mission/campaign_active_mission_capture.gd")
+ var collected:Dictionary=capture.capture_components(flow,runtime)
+ if not collected.get("ok",false):return collected
+ var normalizer=load("res://scripts/mission/campaign_active_json_normalizer.gd")
+ var normalized:Dictionary=normalizer.normalize(collected.components)
+ if not normalized.get("ok",false):return normalized
+ var payload:Dictionary={"schema":"campaign_active_checkpoint.v4","system_binding":home.payload.system_binding.duplicate(true),"components":normalized.value}
+ var wire:Variant=JSON.parse_string(JSON.stringify(payload,"",true,true))
+ if not wire is Dictionary:return {"ok":false,"reason":"active_json_roundtrip_failed"}
+ var bootstrap=load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+ var domain=load("res://scripts/mission/campaign_active_checkpoint_validation.gd")
+ var validate_live:=func(value:Dictionary)->Dictionary:
+  if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=home_version or FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"checkpoint_changed"}
+  var valid:Dictionary=validate_loss_owner(flow,runtime)
+  if not valid.get("ok",false):return valid
+  valid=bootstrap.validate_v4(value)
+  if not valid.get("ok",false):return valid
+  return domain.validate_live({"schema":"campaign_active_checkpoint.v1","components":value.components},flow,runtime)
+ return load("res://scripts/meta/campaign_active_checkpoint_store.gd")._save_v4_solo_prelocked(wire,validate_live,Callable(bootstrap,"validate_v4"),active_version,home_version,handle)
+
 static func _valid_loss_record(record:Dictionary,home:Dictionary)->bool:
  var penalty:Variant=record.get("penalty")
  if not penalty is Dictionary:return false

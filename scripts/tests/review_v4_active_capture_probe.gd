@@ -50,6 +50,17 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
    _check(joined.get("ok",false),"V4 world and scene prepare together (%s)"%String(joined.get("reason","")))
    if joined.get("ok",false):_check(transaction.validate(joined).get("ok",false),"V4 joined candidates validate together")
    staged.queue_free();await process_frame
+ var config:Variant=_flow.get("_campaign_start")
+ var active_save:Dictionary=SLOT.save_active_from_live(_flow,_runtime,String(config.get("_v4_home_version")),"missing")
+ var save_deadline:=Time.get_ticks_msec()+30000
+ while not active_save.get("ok",false) and not FileAccess.file_exists(SLOT.ACTIVE_PATH) and Time.get_ticks_msec()<save_deadline and String(active_save.get("reason","")) in ["checkpoint_pending_work","checkpoint_clock_unsynced","checkpoint_pending_setup","mission_lifecycle_busy","mission_movement_pending","transport_transition_pending"]:
+  await create_timer(0.1).timeout
+  active_save=SLOT.save_active_from_live(_flow,_runtime,String(config.get("_v4_home_version")),"missing")
+ _check(active_save.get("ok",false),"V4 real mission commits guarded active file (%s)"%String(active_save.get("reason","")))
+ if active_save.get("ok",false):
+  var active_hash:=FileAccess.get_sha256(SLOT.ACTIVE_PATH)
+  var stale:Dictionary=SLOT.save_active_from_live(_flow,_runtime,String(config.get("_v4_home_version")),"missing")
+  _check(not stale.get("ok",false) and FileAccess.get_sha256(SLOT.ACTIVE_PATH)==active_hash,"stale active write preserves real active file")
  var after:Array=[]
  for path in OLD_ACTIVE_PROBE:after.append(FileAccess.get_sha256(path))
  _check(after==intro_hashes,"V4 capture leaves all introduction files byte-identical")
