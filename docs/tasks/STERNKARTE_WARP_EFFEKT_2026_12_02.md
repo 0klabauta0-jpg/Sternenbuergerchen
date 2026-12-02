@@ -19,9 +19,9 @@ Bildgenerator-Prompt: "Create one clean concept reference for a 2D top-down scie
 
 Die Huelle wird nativ als wenige flache, schiffsausrichtige Polygone und Stroemungslinien gezeichnet; die Schiffssilhouette stammt weiterhin aus der vorhandenen Anwendung. Fortschritt steht als Prozenttext und Linie in derselben Kapsel. Die Geometrieprobe besteht 6/0, darunter Richtung, Bewegung und zeitunabhaengige reduzierte Bewegung. Native Forward+/D3D12-Aufnahmen, 1280×720, Fortschritt 50 %, zeigen Gesamtansicht und 3x-Kamera, normal und reduziert. Sie zeigen eine deutlich einfachere, transparente Linieninterpretation der weich gemalten Zielvorlage; visueller und zeitlicher Feinschliff bleibt gegenueber der Vorlage erkennbar. Ein vollstaendiger interaktiver Spieltest und GPU-Leistungsmessung sind nicht behauptet.
 
-- `warp_native_0.png` SHA-256 `0c33654aef7507ecc8a26b3be5fb882afff0a126ef6693a1e24f4f069eaf062e`
-- `warp_native_1.png` SHA-256 `7e18bc9854010ee1cc1c8dd82051ce4bb3d9845a022e798323223df37bdeef27`
-- `warp_native_zoom_0.png` SHA-256 `94dff2e50d403c475bdfd87edadd7f2af4e7e2ee718099e3a543e737239fc345`
-- `warp_native_zoom_1.png` SHA-256 `edb1ad366988b4b180f1d704f3985c6d37d622843fbc93c624b74f02837b9c79`
+- `warp_native_0.png` SHA-256 `61dc16dcd928c310bf6c0f6ece18426e36d6f0bd70449ad18eac8a1060216aae`
+- `warp_native_1.png` SHA-256 `44239e9230531797a1d3010745824788589595ef5b6e21a35a17bcbb06b635f2`
+- `warp_native_zoom_0.png` SHA-256 `753d3c020791a47df6236765765185ecc36cebc7f1c14f40307c90d64810fb82`
+- `warp_native_zoom_1.png` SHA-256 `0ae9955e1b9f0335ca320e46a2e67d24c3e2b609a919d7cbb7668a25f4a17e27`
 
 Integrierter Nachlauf vor dem Orbitmarker-Umbau: `star_map_o9_verifier` 218/0, Prozesscode 0, keine Engine-/Skriptfehler oder ObjectDB-/Ressourcenwarnungen im Lauf. Die sechs Geometrie-/Animationspruefungen bestanden ebenfalls. Diese Befunde pruefen den Effekt und die bestehende Bedienung; der vom Nutzer gewuenschte neue Orbitmarker und das Boерner-Hintergrundbild sind gesondert in Arbeit.

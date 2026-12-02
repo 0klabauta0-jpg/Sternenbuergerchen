@@ -1879,16 +1879,22 @@ func _draw_warp_bubbles() -> void:
 		var progress := float(bubble.progress)
 		var phase := float(Time.get_ticks_msec()) / 1000.0 if bool(bubble.animated) else 0.0
 		var outline := _warp_wake_polygon(ship, direction, size)
-		draw_colored_polygon(outline, Color(UiTokens.TEAL, 0.10))
-		draw_colored_polygon(_warp_wake_polygon(ship, direction, size * 0.65), Color(UiTokens.TEAL, 0.12))
+		draw_colored_polygon(outline, Color(UiTokens.TEAL, 0.12))
+		var inner := _warp_wake_polygon(ship, direction, size * 0.65)
+		draw_colored_polygon(inner, Color(UiTokens.TEAL, 0.16))
 		var closed := outline.duplicate()
 		closed.append(outline[0])
-		draw_polyline(closed, Color(UiTokens.TEAL, 0.60), 1.5, true)
+		draw_polyline(closed, Color(UiTokens.TEAL, 0.75), 1.5, true)
+		var inner_edge := inner.duplicate()
+		inner_edge.append(inner[0])
+		draw_polyline(inner_edge, Color(UiTokens.TEAL, 0.34), 1.0, true)
 		# Fine streams travel toward the wake; reduced motion uses one still frame.
 		for index in 4:
 			var travel := fposmod(phase * 0.65 + float(index) * 0.24, 1.0) if bool(bubble.animated) else 0.5
 			var segment := _warp_stream_segment(ship, direction, size, index, phase, bool(bubble.animated))
-			draw_line(segment[0], segment[1], Color(UiTokens.AMBER if index == 1 else UiTokens.TEAL, 0.45 * (1.0 - travel * 0.45)), 1.3, true)
+			var stream_color := UiTokens.AMBER if index == 1 else UiTokens.TEAL
+			draw_line(segment[0], segment[1], Color(stream_color, 0.12), 4.0, true)
+			draw_line(segment[0], segment[1], Color(stream_color, 0.65 * (1.0 - travel * 0.45)), 1.3, true)
 		var text := String(bubble.text)
 		var plate: Rect2 = bubble.plate
 		draw_style_box(_plate_box(UiTokens.TEAL), plate)
