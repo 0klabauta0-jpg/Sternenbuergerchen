@@ -12,11 +12,53 @@ In der Spielansicht erkennt man zuerst die helle Kiesrinne, den Außenposten und
 
 | Element | Beim Bauen und Bemalen beachten |
 |---|---|
-| Plateau und Hang | Eine zusammenhängende, matte Deckfläche bekommt wenige breite Absätze. Das warme Licht liegt auf der oberen Bruchkante, die rostrote Stirnfläche darunter trägt die dunklere Schicht. Wo die Bank endet, taucht sie in den Boden ein oder bricht in wenige Platten auseinander. Links oberhalb der Basis muss sich der Verlauf durch die ganze Kurve verfolgen lassen. |
+| Plateau und Hang | Eine zusammenhängende, matte Deckfläche bekommt wenige breite Absätze. Das warme Licht liegt auf der oberen Bruchkante, die rostrote Stirnfläche darunter trägt die dunklere Schicht. Wo die Bank endet, taucht sie in den Boden ein oder bricht in wenige Platten auseinander. Links oberhalb der Basis biegt die Stirn einer einzelnen Felsnase in eine zurücklaufende Flanke um. |
 | Bachbett und Zufahrt | Der helle Kies zieht sich beidseits der Station durch die Karte. Seine Breite folgt Uferbögen und Furten. Fahrspuren lösen sich am Übergang in Kies auf. Niedrige Felsplatten, Staub und Geröll vermitteln zwischen Ufer und Hochfläche. |
 | Steine und Deckung | Eine größere gebrochene Platte gibt jeder Gruppe die Richtung. Kleinere Splitter lagern sich am Fuß oder in einer geschützten Mulde ab. Oberseite, warme Abbruchfläche und schmale Schattenfuge teilen die Palette des benachbarten Hangs. Freie Lücken machen den nächsten Durchgang im Spielwinkel erkennbar. |
 | Vegetation | Kleine Gruppen aus gedämpftem Salbeigrün und trockenen Gräsern an Leeseiten, in Spalten und am Rand des Kieses. Dichte, Höhe und Abstand innerhalb einer Gruppe wechseln. Die Halme haben sichtbaren Bodenkontakt. Offene Kies- und Sandflächen halten die Umrisse der Felsen frei. |
 | Außenposten und Material | Knochenweiße Seiten, ruhige petrolfarbene Dachfelder und kleine ockerfarbene Wartungsmarkierungen geben der Station einen eigenen Helligkeits- und Farbschwerpunkt. Gelände und lackiertes Metall reagieren matt auf das gemeinsame Licht. Fenster dürfen gezielt spiegeln. |
+
+### Formprobe für den Nordwesthang
+
+![Links die Parallelbänke der ersten Fable-Probe, rechts die gegliederte Felsmasse der Zielaufnahme](docs/art/pumpstation_stil/felsmassen-grundriss.jpg)
+
+**Grundriss vor Schichtung.** Links oberhalb des Homepods springt eine breite Felsnase ins Tal. Ihre Stirn dreht um eine gut sichtbare Ecke in eine zurücklaufende Seitenwand. Daran schließt ein sandiger Einschnitt an. Auf dessen anderer Seite beginnt ein zurückversetztes, leicht anders gedrehtes Plateau. Eine niedrigere Bank begleitet einen Teil der Hauptmasse und läuft auf halber Strecke im Hang aus. So hat jede Masse im Bild einen Anfang, eine Flanke und ein Ende.
+
+**Höhe und Kantenlicht.** Vom Talboden zur Plateauoberkante wurden in mehreren nördlichen Querschnitten der Pumpstationsvorlage rund 6 bis 7,7 m gemessen. Das ist das gesamte Relief am jeweiligen Schnitt. Bankzahl und einzelne Wandhöhen dürfen entlang der Felsmasse wechseln. Der helle Abrieb sitzt oben auf der sichtbaren Kappenlippe. Er setzt an einzelnen Brüchen aus und bleibt schmal genug, dass im weiten Bild zuerst die Felsform auffällt. Vorn trägt die dunkle Stirnfläche die Höhe.
+
+**Kies und Deckung im späteren Detailpass.** Für hellen, warmen Kies liegt ein Bildwert unter dem Referenzlicht bei ungefähr #D2AA97 (sRGB der fertigen Aufnahme). In einer Gruppe kann eine Hauptplatte 3–5 m breit sein. Am nächsten Uferbogen wechselt die Form zu einem versetzten Plattenpaar oder einem einzelnen Kopf mit Splittern. Zwischen solchen Gruppen darf ein ganzer Uferabschnitt offen bleiben. Grün im Schutz der Platte zu einer sichtbaren Silhouette bündeln und auch bei Spielgröße 26,40 prüfen.
+
+**Erste Abnahme bei 31,68.** Die eigene Godot-Szene zunächst mit Felsmassen, Talboden, Bachbett, Station, drei Figuren und Hexfeld aufnehmen. Lose Steine, Geröll und sämtliche Pflanzen ausblenden. Bei gleicher Kamera und Beleuchtung muss man schon im verkleinerten Bild die Stirn, ihre zurücklaufende Flanke, den Einschnitt und das Ende der kurzen Unterbank zeigen können. Wiederholt sich eine Kante über die ganze Bildbreite in parallelen Bändern, den Grundriss überarbeiten. Erst nach dieser Formprobe den Detailpass beurteilen.
+
+<details>
+<summary>Vollständiger Fable-Prompt für die Formprobe</summary>
+
+```text
+Baue in Godot 4.6.2 eine Formprobe für den Sandsteinhang hinter der Pumpstation. Ich möchte auf einem einzigen Bild bei Zoom 31,68 beurteilen können, ob die Felsmassen schon durch ihren Grundriss und ihre Höhe lesbar sind.
+
+Arbeitsbasis und Vorlagen
+Arbeite in deinem Projekt C:/Users/bjoer/Pictures/Sternenbürger/Fable-Pumpstation-Stilprobe-20261202. Lege für diese Variante eine eigene startbare Szene an und erhalte die vorige Stilprobe. Lies zuerst beide Guides:
+• C:/dev/SternenBuergerchen/STILGUIDE.md → „Formprobe für den Nordwesthang“
+• C:/dev/SternenBuergerchen/docs/art/pumpstation_stil/stilblatt.html → „Felsmassen“
+Das Zielbild ist C:/dev/SternenBuergerchen/docs/art/pumpstation_stil/spielwinkel.jpg. Vergleiche besonders den Bereich links oberhalb des Homepods. Nutze das Zielbild als Sichtreferenz und baue die Felsgeometrie selbst.
+
+Sichtbarer Umfang
+Zeige die zusammenhängenden Felskörper, Talboden und trockenes Bachbett. Die vorhandene Pumpstation samt Rohrleitung, Ansaugpunkt, drei aktuellen Figuren und Hexfeld bleibt als Größen- und Positionsreferenz sichtbar. Blende alle losen Steine, Geröllinstanzen, Steinhäufchen, Büsche, Gräser und sonstigen Pflanzen aus, auch geerbte Details am Bach und auf den Plateaus. Das Bachbett behält sein Bodenmaterial. Neue Requisiten oder Bodendetails gehören erst in einen späteren Durchgang.
+
+Form des Nordwesthangs
+Beginne im Grundriss. Links oberhalb des Homepods springt eine breite, kantig gebrochene Felsnase ins Tal. Aus der Spielkamera sieht man ihre Stirn und die Seitenwand, die wieder in den Hang zurückläuft. Neben dieser Flanke öffnet sich ein sandiger Einschnitt, in den der Blick hineinreicht. Dahinter setzt ein zweites Plateau zurückversetzt und leicht anders gedreht an. Unter einem Teil des größten Plateaus tritt eine niedrigere Bank hervor. Sie endet auf halbem Weg wieder im Hang. Gib den Körpern unterschiedlich breite Deckflächen. Vermeide drei parallel versetzte Stufen, die derselben Grundlinie über die ganze Bildbreite folgen. Mehr Wandhöhe allein löst diese Aufgabe nicht. Als Anhaltspunkt für diese Szene beträgt das gesamte gemessene Relief in mehreren nördlichen Referenzquerschnitten rund 6 bis 7,7 m vom Talboden bis zur Oberkante.
+
+Material und Licht
+Matte, ruhige Deckflächen in warmem Sandsteinocker. Die zur Kamera sichtbare Stirn ist rostrot und dunkler. Am abgewandten Abbruch liegt ein schmaler, unterbrochener Sandlichtsaum auf der obersten sichtbaren Deckfläche. Er läuft aus, wo der Fels im Sand verschwindet. Nutze das vorhandene Tageslicht. Die Form muss auch dort verständlich sein, wo der Saum aussetzt.
+
+Kamera und Aufnahme
+Übernimm den Kamerapfad aus Fable/Fotos.gd deiner bisherigen Probe und verwende ausschließlich die Stufe host.set_wheel(2). Das ist die Spielgröße 31,68. Der Aufnahmehelfer übernimmt die Umrechnung in die orthografische Kameragröße des Meter-Labors. Fokus (−0,2 / 0,3 / 2,8), Azimut 45°, effektive Elevation rund 35,1°, Auflösung 1920 × 1080. Halte Licht, Figurenpose und Bildausschnitt für den Vergleich fest. Prüfe Homepod, Werkstatttor und Ansaugpunkt gegen die bisherigen Bildanker bei ungefähr (915, 462), (1041, 567) und (872, 614) Pixeln.
+
+Abgabe
+Rendere genau ein natives Godot-PNG ohne Editoroberfläche: bilder/Fable-Pumpstation-Felsmassen-Zoom2.png. Zeige mir dieses Bild und nenne den Pfad zur startbaren Szene. Prüfe vor der Abgabe in verkleinerter Ansicht: Kann ich mit dem Auge von der Stirn um die Ecke zur Seitenwand folgen, in den Einschnitt sehen und das Ende der kurzen Unterbank zeigen? Wenn die drei Formen noch zu parallelen Streifen verschmelzen, überarbeite zuerst den Grundriss und rendere denselben Blick erneut. Mit diesem Bild endet der Auftrag.
+```
+
+</details>
 
 **Vom Referenzbild ins Spiel.** Für einen Tripo-Fels einen Ausschnitt mit Oberseite, Stirnfläche und Bruchfuß als Form- und Farbreferenz mitgeben. In Blender die Silhouette aus der Spielkamera ansehen und die untere Gesteinsschicht in den Hang setzen. Bei einer Texturrevision die gleiche Grundfarbe unter neutralem Licht prüfen. In Godot denselben Fokus bei Startzoom, einer und zwei Mausradstufen vergleichen. Hexfeld und aktuelle Figuren einschalten. Auch klein sollen Klippenkante, Ufer, Deckungsgruppe und Weglücke auf Anhieb auseinanderzuhalten sein. Die native Pumpstationsstudie ist die visuelle Referenz für kommende Assets. [Vergleich](docs/art/pumpstation_stil/vergleich.jpg) · [Bildherkunft](docs/art/pumpstation_stil/bildquellen.json)
 
