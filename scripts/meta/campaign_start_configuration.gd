@@ -213,14 +213,48 @@ func _lost_records(flow: Node) -> Array:
 func capture_home_checkpoint(flow: Node, runtime: Node) -> Dictionary:
 	var guard := get_home_checkpoint_guard(flow, runtime)
 	if not guard.get("ok", false): return guard
-	var crafts: Array = flow.get("_homebase_aircraft_definitions")
-	var lost_records: Array = _lost_records(flow)
-	# LC2e B1: Bei leerer Flotte traegt "craft" (Pflichtschluessel aelterer Pruefungen) die Definition des zuletzt verlorenen Schiffs.
-	var primary: Dictionary = Dictionary(crafts[0]) if not crafts.is_empty() else Dictionary(Dictionary(lost_records[lost_records.size() - 1]).get("definition", {}))
-	var id: String = String(primary.get("craft_id", ""))
 	var payload: Dictionary = runtime.call("export_campaign_checkpoint")
 	if payload.is_empty():
 		return {"ok": false, "reason": "runtime_unavailable"}
+	return _assemble_home_checkpoint(flow, runtime, payload)
+
+## Build only a private candidate; file writing and team authorization are not
+## provided by this method. The real runtime and its SimulationRoot must still
+## own the same V4 fleet, campaign and supply at this synchronous capture point.
+func capture_bound_home_candidate(flow: Node, runtime: Node) -> Dictionary:
+	if not is_instance_valid(flow) or not is_instance_valid(runtime) or flow.get("_campaign_start") != self or flow.get("_singleplayer_runtime") != runtime:
+		return {"ok":false,"reason":"home_owner_mismatch"}
+	if runtime.get_script() == null or runtime.get_script().resource_path != "res://scripts/meta/singleplayer_runtime_adapter.gd" or runtime.get("_flow") != flow:
+		return {"ok":false,"reason":"home_owner_mismatch"}
+	var simulation: Variant = runtime.get("_simulation")
+	var fleet: Variant = runtime.get("_travel")
+	if not is_instance_valid(simulation) or simulation.get_parent() != runtime or not is_instance_valid(fleet) or simulation.get("_singleplayer_space_travel_owner") != fleet or simulation.get("_singleplayer_campaign_owner") != runtime.get("_campaign") or simulation.get("_singleplayer_supply_owner") != runtime.get("_supply") or simulation.get("_campaign_onboarding_owner") != runtime.get("_onboarding") or simulation.get("_ship_equipment_owner") != runtime.get("_ship_equipment") or simulation.get("_base_personnel_owner") != runtime.get("_base_personnel"):
+		return {"ok":false,"reason":"home_owner_mismatch"}
+	if not fleet.has_method("get_system_version") or fleet.get_system_version() != 4:
+		return {"ok":false,"reason":"home_system_mismatch"}
+	var guard := get_home_checkpoint_guard(flow, runtime)
+	if not guard.get("ok",false): return guard
+	var payload: Dictionary = runtime.call("_export_grounded_campaign_checkpoint_components")
+	if payload.is_empty(): return {"ok":false,"reason":"runtime_unavailable"}
+	var completed := _assemble_home_checkpoint(flow, runtime, payload)
+	if not completed.get("ok",false): return completed
+	var fleet_state: Dictionary = fleet.export_checkpoint_state()
+	var bound: Dictionary = load("res://scripts/meta/campaign_system_binding.gd").prepare_home(completed.payload, fleet_state)
+	if not bound.get("ok",false): return bound
+	# The validators may execute synchronous callbacks. Recheck all concrete
+	# owner identities and the fleet snapshot before returning a candidate.
+	if not is_instance_valid(flow) or not is_instance_valid(runtime) or not is_instance_valid(simulation) or flow.get("_campaign_start") != self or flow.get("_singleplayer_runtime") != runtime or runtime.get("_flow") != flow or runtime.get("_simulation") != simulation or simulation.get_parent() != runtime or runtime.get("_travel") != fleet or simulation.get("_singleplayer_space_travel_owner") != fleet or simulation.get("_singleplayer_campaign_owner") != runtime.get("_campaign") or simulation.get("_singleplayer_supply_owner") != runtime.get("_supply") or simulation.get("_campaign_onboarding_owner") != runtime.get("_onboarding") or simulation.get("_ship_equipment_owner") != runtime.get("_ship_equipment") or simulation.get("_base_personnel_owner") != runtime.get("_base_personnel"):
+		return {"ok":false,"reason":"home_owner_changed"}
+	if fleet.export_checkpoint_state() != fleet_state: return {"ok":false,"reason":"home_fleet_changed"}
+	var final_guard := get_home_checkpoint_guard(flow, runtime)
+	if not final_guard.get("ok",false): return final_guard
+	return bound
+
+func _assemble_home_checkpoint(flow: Node, runtime: Node, payload: Dictionary) -> Dictionary:
+	var crafts: Array = flow.get("_homebase_aircraft_definitions")
+	var lost_records: Array = _lost_records(flow)
+	var primary: Dictionary = Dictionary(crafts[0]) if not crafts.is_empty() else Dictionary(Dictionary(lost_records[lost_records.size() - 1]).get("definition", {}))
+	var id: String = String(primary.get("craft_id", ""))
 	payload["campaign_run_id"] = campaign_run_id
 	payload["roster"] = Array(flow.get("_all_team_units")).duplicate(true)
 	if not lost_records.is_empty(): payload["lost_craft"] = lost_records.duplicate(true)

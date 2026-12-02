@@ -2416,7 +2416,13 @@ func _publish_warp_entry_event(receipt_id: String) -> void:
 func export_campaign_checkpoint() -> Dictionary:
 	# Home schema 1 has no system identity; never write V4 through it.
 	if _travel == null or not _travel.has_method("get_system_version") or _travel.get_system_version() != 2: return {}
-	if not _campaign_mode or not _travel.all_grounded():
+	return _export_grounded_campaign_checkpoint_components()
+
+## Private projection for the bound-home owner. A raw component dictionary is
+## never a persisted V4 checkpoint; the outer owner must attach and validate its
+## system binding before it may be considered for a future transaction.
+func _export_grounded_campaign_checkpoint_components() -> Dictionary:
+	if _travel == null or not _campaign_mode or not _travel.all_grounded():
 		return {}
 	var hex_checkpoint: Dictionary = {}
 	if _simulation.is_hex_ground_runtime_required():
