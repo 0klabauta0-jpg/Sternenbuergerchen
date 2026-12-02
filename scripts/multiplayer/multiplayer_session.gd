@@ -8,6 +8,7 @@ signal mission_rejoin_peer_block_changed(peer_id: int, blocked: bool)
 signal session_disconnected(message: String)
 
 const MAP_MANIFEST_SCRIPT: GDScript = preload("res://scripts/multiplayer/multiplayer_map_manifest.gd")
+const LOCAL_PRODUCT_MAPS: GDScript = preload("res://scripts/mission/productive_ground_maps.gd")
 const MULTIPLAYER_ROSTER_CONTRACT_SCRIPT: GDScript = preload("res://scripts/multiplayer/multiplayer_roster_contract.gd")
 const TEAM_OWNERSHIP_CONTRACT_SCRIPT: GDScript = preload("res://scripts/mission/mission_multiplayer_team_ownership_contract.gd")
 
@@ -994,9 +995,11 @@ func _apply_incoming_host_map_manifest(value: Variant) -> void:
 		return
 	var normalized: Dictionary = Dictionary(verification.get("manifest", {}))
 	var previous_state: String = String(_map_transfer_state.get("state", ""))
-	if _host_map_manifest == normalized and previous_state in ["known", "accepted", "rejected", "missing", "hash_mismatch"]:
+	if _host_map_manifest == normalized and previous_state in ["known", "accepted", "rejected", "missing", "hash_mismatch", "too_large_for_transfer"]:
 		return
-	var local_map_paths: Array = [_selected_map_path]
+	var local_map_paths: Array = Array(LOCAL_PRODUCT_MAPS.candidates_for_map_id(String(normalized.get("map_id", ""))))
+	if not _selected_map_path.is_empty() and not local_map_paths.has(_selected_map_path):
+		local_map_paths.append(_selected_map_path)
 	for key in ["local_path", "cache_path"]:
 		var local_path: String = String(_map_transfer_state.get(key, ""))
 		if not local_path.is_empty() and not local_map_paths.has(local_path):

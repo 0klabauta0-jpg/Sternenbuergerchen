@@ -30,7 +30,7 @@ var _known_map_paths := PackedStringArray()
 func configure(session: Node, mission_host: Node) -> void:
 	_session = session
 	_mission_host = mission_host
-	_known_map_paths = PRODUCT_MAPS.playable_paths()
+	_known_map_paths = PRODUCT_MAPS.PLAYABLE.duplicate()
 
 func start_world(assignments: Dictionary, primary_path: String) -> bool:
 	if _session == null or _mission_host == null: return false
@@ -60,7 +60,9 @@ func start_world(assignments: Dictionary, primary_path: String) -> bool:
 
 func open_location(map_path: String, allowed_teams: PackedStringArray = PackedStringArray()) -> Dictionary:
 	if not multiplayer.is_server() or _epoch.is_empty(): return {"ok":false, "reason":"host_required"}
-	if not _known_map_paths.has(map_path): return {"ok":false, "reason":"unknown_product_map"}
+	if not _known_map_paths.has(map_path):
+		if not PRODUCT_MAPS.is_additional_playable_path(map_path): return {"ok":false, "reason":"unknown_product_map"}
+		_known_map_paths.append(map_path)
 	var manifest: Dictionary = MANIFEST.build_manifest_for_map(map_path, "", "", true)
 	if not bool(manifest.get("valid", false)): return {"ok":false, "reason":"invalid_map_manifest"}
 	for entry: Dictionary in _entries.values():
@@ -145,11 +147,21 @@ func _receive_locations(epoch: String, entries: Array) -> void:
 		if instance == null:
 			var candidates: Array = []
 			if id == _primary_id and not _primary_path.is_empty(): candidates.append(_primary_path)
-			# Hint only selects a shipped candidate; local content is hash-verified.
-			for candidate: String in _known_map_paths:
-				if String(candidate.get_file().get_basename()).to_lower() == String(entry.manifest.map_id).to_lower(): candidates.append(candidate)
-			if candidates.is_empty(): candidates.assign(_known_map_paths)
+			# Only local catalogue paths are candidates; every candidate is freshly hash-verified.
+			var known: PackedStringArray = PRODUCT_MAPS.candidates_for_map_id(String(entry.manifest.map_id))
+			for candidate: String in known:
+				if not candidates.has(candidate): candidates.append(candidate)
+			# Unknown additional locations are discovered only when such a location is offered.
+			if known.is_empty():
+				for candidate: String in PRODUCT_MAPS.playable_paths():
+					if not candidates.has(candidate): candidates.append(candidate)
 			var local: Dictionary = MANIFEST.check_local_map(entry.manifest, candidates)
+			if local.get("state", "") != "known" and not known.is_empty():
+				# An editor map may share an ID with a product map; check extras on demand.
+				var extras: Array = []
+				for candidate: String in PRODUCT_MAPS.playable_paths():
+					if not candidates.has(candidate): extras.append(candidate)
+				if not extras.is_empty(): local = MANIFEST.check_local_map(entry.manifest, extras)
 			if local.get("state", "") != "known":
 				location_error.emit("Karte lokal nicht verfügbar: " + String(entry.manifest.map_name))
 				continue

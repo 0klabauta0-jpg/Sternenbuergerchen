@@ -47,6 +47,35 @@ const BASES: PackedStringArray = [
 	"res://maps/base_interior_navigation.json",
 ]
 
+## Abweichungen zwischen gespeichertem map_name (Manifest-ID) und Dateinamen.
+## Nur vorgegebene lokale Produktpfade; ein Host liefert nie einen Dateipfad.
+const MAP_ID_ALIASES := {
+	"gm01_frontier_hex_96x98": "res://maps/Ground_Mission01_32x32.json",
+	"gm02_128": "res://maps/Ground_Mission02_128x128.json",
+	"polisa__freie_raumstation": "res://maps/polisa_station.json",
+}
+## Diagnostik fuer den Startindex: Anzahl tatsaechlich geoeffneter Zusatz-JSONs.
+static var additional_map_read_count: int = 0
+
+static func candidates_for_map_id(map_id: String) -> PackedStringArray:
+	var result := PackedStringArray()
+	var normalized := map_id.strip_edges().to_lower()
+	for path: String in PLAYABLE:
+		if path.get_file().get_basename().to_lower() == normalized or MAP_ID_ALIASES.get(normalized, "") == path:
+			result.append(path)
+	return result
+
+## Bisher automatisch gefundene Zusatzkarten bleiben bei expliziter Anforderung
+## verfuegbar. Nur direkte JSON-Dateien aus dem lokalen Kartenordner pruefen.
+static func is_additional_playable_path(path: String) -> bool:
+	if not path.begins_with("res://maps/") or path.get_base_dir() != "res://maps" or not path.ends_with(".json"):
+		return false
+	if PLAYABLE.has(path) or BASES.has(path) or not DirAccess.get_files_at("res://maps").has(path.get_file()):
+		return false
+	additional_map_read_count += 1
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return data is Dictionary and data.get("tiles") is Array and not data.tiles.is_empty() and data.get("grid_size") is Dictionary
+
 static func all_paths() -> PackedStringArray:
 	var paths := PLAYABLE.duplicate()
 	paths.append_array(BASES)
@@ -57,6 +86,7 @@ static func playable_paths() -> PackedStringArray:
 	for filename: String in DirAccess.get_files_at("res://maps"):
 		var path := "res://maps/" + filename
 		if not filename.ends_with(".json") or paths.has(path) or BASES.has(path): continue
+		additional_map_read_count += 1
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if data is Dictionary and data.get("tiles") is Array and not data.tiles.is_empty() and data.get("grid_size") is Dictionary: paths.append(path)
 	return paths
