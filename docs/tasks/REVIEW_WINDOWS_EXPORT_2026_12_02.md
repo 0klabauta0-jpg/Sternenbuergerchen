@@ -27,3 +27,6 @@ Der echte Lauf meldete zuvor 82/0 Assertions, aber ObjectDB- und Ressourcenreste
 
 ## Navigations-Startcheck (Zwischenstand)
 Der Startcheck verlangt die externe `native_navigation.windows.template_release.x86_64.dll` und startet anschliessend die gepackte Konsolen-EXE in einem frischen temporaeren Profil. Der kurze Verifier baut ein Hexfeld und fuehrt ueber den produktiven `NativeNavigation`-Adapter eine Wegsuche aus; ausschliesslich ein erfolgreiches Ergebnis mit Backend `native` gilt. Prozesscode, Assertion-Zaehler und Enginefehler werden getrennt im Manifest ausgegeben; Timeout, fehlendes Erfolgssignal oder Fallback sind Fehler. TASK_1073: 15/0, darunter fehlende DLL und ungueltiger Pruefprozess; lokaler echter Adapter: 1/0, Backend native. Die Pruefung aus einem echten exportierten Paket mit und ohne DLL steht noch aus. Der Check startet dafuer einen isolierten Prozess, veraendert aber kein Spielerprofil.
+
+## Export-Startpruefung
+Der Paketpruefer wird explizit ueber ein User-Argument im Hauptmenue vor dessen Initialisierung ausgefuehrt. Ein Timeout beendet ausschliesslich den eigenen gestarteten Prozessbaum. Die Paketpruefung auf diesem Integrationsstand bleibt bis zum Export offen.

@@ -188,6 +188,7 @@ func _cleanup_output() -> void:
 		"release/Sternenbuergerchen_rel.pck",
 		"release/liblimboai.windows.template_release.x86_64.dll",
 		"release/libterrain.windows.release.x86_64.dll",
+		"release/native_navigation.windows.template_release.x86_64.dll",
 		"release/release_build_provenance.json",
 		"export_contract.json",
 	]:

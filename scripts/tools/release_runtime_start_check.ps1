@@ -177,7 +177,7 @@ if ($requiredFiles.console_exe.exists -and $requiredFiles.pck.exists -and $requi
     New-Item -ItemType Directory -Path $probeProfile | Out-Null
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $consoleExePath
-    $startInfo.Arguments = '--headless --script res://scripts/tests/review_native_start_probe.gd'
+    $startInfo.Arguments = '--headless -- --review-native-start-probe'
     $startInfo.WorkingDirectory = $releaseDirectory
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $true
@@ -192,7 +192,9 @@ if ($requiredFiles.console_exe.exists -and $requiredFiles.pck.exists -and $requi
         $stderrTask = $process.StandardError.ReadToEndAsync()
         if (-not $process.WaitForExit(30000)) {
             $navigationProbe.timed_out = $true
-            $process.Kill()
+            # The Godot console launcher starts the actual game as a child.
+            # Stop only this probe's process tree, so no child is left behind.
+            & taskkill.exe /PID $process.Id /T /F | Out-Null
             $process.WaitForExit()
         }
         $navigationProbe.process_exit_code = $process.ExitCode
@@ -303,7 +305,7 @@ $manifest = [ordered]@{
 	hard_failures = @($hardFailures)
 	start_command = "Start-Process -FilePath `"$exePath`" -WorkingDirectory `"$releaseDirectory`""
 	read_only = $true
-	kills_processes = $false
+	kills_processes = $navigationProbe.timed_out
 	starts_processes = $navigationProbe.attempted
 	updates_shortcuts = $false
 }

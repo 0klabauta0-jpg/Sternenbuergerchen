@@ -96,9 +96,9 @@ class ControllerProbe extends "res://scripts/tests/mission_tactical_sandbox_cont
 			var go := get_node(COMMAND_GRID_PATH + "/GoCommandMatrixButton") as Button
 			button_receipts.append({"caller": caller, "disabled": go.disabled, "selected": get_selected_fireteam_ids(), "plans": get_order_plans_snapshot(), "callbacks": go.pressed.get_connections()})
 			_note_scope("buttons", started, caller)
-	func _activate_next_waypoint_for_plan(plan, fireteam_id: String, waypoint_index: int) -> bool:
+	func _activate_next_waypoint_for_plan(plan, fireteam_id: String, waypoint_index: int, inherited_scope: Variant = null) -> bool:
 		var started := Time.get_ticks_usec()
-		var result: bool = super._activate_next_waypoint_for_plan(plan, fireteam_id, waypoint_index)
+		var result: bool = super._activate_next_waypoint_for_plan(plan, fireteam_id, waypoint_index, inherited_scope)
 		_note_scope("activate_waypoint", started)
 		return result
 	func _apply_fireteam_coordination_for_phase(phase_index: int) -> void:

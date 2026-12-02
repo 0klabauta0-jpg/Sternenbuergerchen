@@ -42,7 +42,8 @@ function Get-GitValue {
 	$previousLocation = Get-Location
 	try {
 		Set-Location $RepoRoot
-		return [string](& git @Arguments 2>$null).Trim()
+		$value = [string](& git @Arguments 2>$null)
+		return $value.Trim()
 	} finally {
 		Set-Location $previousLocation
 	}

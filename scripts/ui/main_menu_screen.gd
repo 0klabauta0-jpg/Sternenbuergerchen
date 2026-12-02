@@ -224,6 +224,10 @@ var _release_singleplayer_deeplink_target: String = ""
 
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("--review-native-start-probe"):
+		var probe_ok: bool = preload("res://scripts/terrain/native_navigation_start_probe.gd").run()
+		get_tree().quit(0 if probe_ok else 1)
+		return
 	TACTICAL_UI_THEME_SCRIPT.apply_screen(self)
 	set_meta("native_ui_screen_family", "main_menu")
 	set_meta("main_menu_shell", true)
