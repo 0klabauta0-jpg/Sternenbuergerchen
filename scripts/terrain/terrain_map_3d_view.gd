@@ -19637,6 +19637,7 @@ static func _collect_orphan_pool_tasks() -> void:
 ## vom Anflug-Owner aufrufbar, auch wenn gerade keine Ansicht laeuft); true: alle abwarten (Szenenende, damit beim Beenden keine
 ## Aufgabe offen im Pool liegt).
 static func drain_orphan_pool_tasks(wait_all: bool) -> void:
+	LANDSCAPE_KULISSE_SCRIPT.collect_preloaded_scenes(wait_all)
 	for index in range(_orphan_group_tasks.size() - 1, -1, -1):
 		var group: Dictionary = _orphan_group_tasks[index]
 		if wait_all or LANDSCAPE_MESH_SCRIPT.overview_ready(group):

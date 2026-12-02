@@ -1,5 +1,6 @@
 extends SceneTree
 const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const KULISSE: GDScript = preload("res://scripts/terrain/landscape_kulisse.gd")
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 var passed := 0
@@ -36,5 +37,13 @@ func run() -> void:
 		VIEW.drain_orphan_pool_tasks(false)
 		await process_frame
 	check(tasks.is_empty(), "all orphaned pool jobs finish and are collected")
+	if KULISSE.has_method("get_pending_preload_count"):
+		var resource_deadline := Time.get_ticks_msec() + 30000
+		while int(KULISSE.call("get_pending_preload_count")) > 0 and Time.get_ticks_msec() < resource_deadline:
+			VIEW.drain_orphan_pool_tasks(false)
+			await process_frame
+		check(int(KULISSE.call("get_pending_preload_count")) == 0, "abgebrochene Kulissen-Vorladungen werden ohne Frame-Blockade abgeholt")
+	else:
+		check(false, "Kulissen-Vorladungen besitzen einen nachverfolgbaren nichtblockierenden Abholpfad")
 	print("REVIEW_P2_CANCEL passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed else 0)

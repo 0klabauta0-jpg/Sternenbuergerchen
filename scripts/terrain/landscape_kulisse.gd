@@ -38,6 +38,7 @@ const MAP_PICKS := ["felsturm_01", "felsturm_02", "brockenfeld_01", "felsturm_01
 const RING_PICKS := ["tafelberg_01", "felsmassiv_01", "tafelberg_01", "felsturm_01", "felsmassiv_01", "felsbogen_01", "felsturm_02", "tafelberg_01"]
 
 static var _scenes: Dictionary = {}
+static var _pending_scene_preloads: Dictionary = {}
 
 
 static func is_enabled() -> bool:
@@ -260,6 +261,7 @@ static func _scene(key: String) -> PackedScene:
 		# Ladezeit 29.11.: im Hintergrund vorgeladen (preload_scenes)? Dann von dort holen (wartet, falls noch nicht fertig).
 		if ResourceLoader.load_threaded_get_status(path) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]:
 			_scenes[key] = ResourceLoader.load_threaded_get(path) as PackedScene
+			_pending_scene_preloads.erase(key)
 		else:
 			_scenes[key] = load(path) as PackedScene
 	return _scenes[key]
@@ -272,7 +274,26 @@ static func preload_scenes() -> void:
 			continue
 		var path := DIR + String(TYPES[key]["file"])
 		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE and ResourceLoader.exists(path):
-			ResourceLoader.load_threaded_request(path)
+			if ResourceLoader.load_threaded_request(path) == OK:
+				_pending_scene_preloads[key] = path
+
+
+## Only requests started by this owner are collected. Normal ticks never wait;
+## final shutdown can wait for remaining requests before the engine exits.
+static func collect_preloaded_scenes(wait_all: bool = false) -> void:
+	for key: Variant in _pending_scene_preloads.keys():
+		var path := String(_pending_scene_preloads[key])
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED or (wait_all and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS):
+			var scene := ResourceLoader.load_threaded_get(path) as PackedScene
+			_pending_scene_preloads.erase(key)
+			if scene != null: _scenes[key] = scene
+		elif status in [ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE]:
+			_pending_scene_preloads.erase(key)
+
+
+static func get_pending_preload_count() -> int:
+	return _pending_scene_preloads.size()
 
 
 ## Ladezeit 29.11.: Modell ohne Warten verfuegbar (schon geladen oder nicht im Hintergrund unterwegs)?
