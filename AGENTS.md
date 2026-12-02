@@ -120,6 +120,8 @@ Solche Reports sollen:
 
 ## Grafikreferenzen und Modellrevisionen
 
+Für Grafikaufträge zuerst den [Stilguide im Projektstamm](STILGUIDE.md) lesen. Dort stehen Bildauswahl, Farbpalette und der Ablauf für Tripo, Blender und Godot.
+
 Bei Grafikaufgaben den [Grafikreferenz- und Revisionsvertrag](docs/dev/graphics_reference_revision_contract.md) lesen: eigene 2D-Ziele zuordnen, Bild- und Modellstatus kenntlich machen und tatsaechliche Kandidaten vergleichbar pruefen.
 
 ---

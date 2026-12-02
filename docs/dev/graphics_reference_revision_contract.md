@@ -8,6 +8,8 @@ Strukturen, Fahrzeuge und Menschen. Er ergaenzt den
 [Terrain-Visual-Vertrag](terrain_truth_visual_audit_contract.md) und den
 [Unit-Facing-Vertrag](unit_facing_visual_contract.md).
 
+Für die aktuelle künstlerische Richtung und Tripo-/Blender-Übergabe gilt der [Stilguide im Projektstamm](../../STILGUIDE.md). Das Beispiel vom November dokumentiert die damalige Paketentscheidung.
+
 ## Referenz und Bildstatus
 
 - Die aktuelle Nutzeranweisung bestimmt das visuelle Ziel. Jedem bearbeiteten

@@ -12,7 +12,7 @@
 - Spieler ist Commander
 - direkte Steuerung nur bis FTL
 - Echtzeit mit manueller Pause (nur Host im MP, Menue pausiert nicht) — ersetzt am 01.12.2026 "Echtzeit ohne Pause", siehe unten
-- Heimatbasis und FOB bleiben menügetrieben
+- Die Heimatbasis ist begehbar und bietet Personal-, Trupp- und Abflugaktionen. Homebase Direct ist der reguläre Einzelspielereinstieg. FOB ist vorerst gesperrt. [Projektüberblick](PROJECT_BRIEF.md)
 - Multiplayer-Prototyp V1 mit Testteams
 - Friendly Fire ist an
 - Damage ist datenbasiert

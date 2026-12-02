@@ -8,6 +8,10 @@ Entwickelt mit Godot 4.6.2; das Projekt befindet sich im Playtest.
 - [Referenzgalerie: 71 Bilder in sechs Rubriken](https://github.com/0klabauta0-jpg/Sternenbuergerchen-Downloads/tree/main/referenzen-r2)
 - [Rüstungen: leicht, mittel und schwer](https://github.com/0klabauta0-jpg/Sternenbuergerchen-Downloads/tree/main/referenzen-r2/01_Ruestungen)
 
+## Grafik und Produktion
+
+Der [Stilguide für Sternenbürgerchen](STILGUIDE.md) enthält die aktuellen Bildurteile, Zielbilder, Farben und die Übergabe an Tripo, Blender und Godot.
+
 ## Im Code orientieren
 
 | Bereich | Einstieg |

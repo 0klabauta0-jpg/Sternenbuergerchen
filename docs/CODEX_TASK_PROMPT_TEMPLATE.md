@@ -16,6 +16,7 @@ Lies zuerst:
 - die konkrete Task-Datei unter `docs/tasks/`
 
 Lies ausserdem, falls relevant:
+- bei Grafikaufgaben den [Stilguide im Projektstamm](../STILGUIDE.md)
 - passende Contracts unter `docs/dev/`
 - passende Reviews unter `docs/reviews/`
 - passende QA-/Performance-Dokumente unter `docs/qa/` oder `docs/performance/`

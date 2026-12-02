@@ -1,0 +1,75 @@
+{
+  "datum": "2026-12-02",
+  "entwuerfe": [
+    {
+      "bild": "einsatz.png",
+      "werkzeug": "ImageGen",
+      "status": "Neuer 2D-Vorschlag, Nutzerabnahme offen",
+      "vorlagen": [
+        "karte.png",
+        "hud-alt.png",
+        "ruestungsvergleich.png"
+      ],
+      "prompt": "Create ONE restrained believable in-engine gameplay still, wide landscape composition, of this same frontier satellite crash region. Ref 1 is the location and color direction: upper left wreck, upper right service building, ramp from lower right landing pad. Show a closer near-orthographic overhead view of the playable junction, enough width to include the deployed team **small relative to the satellite and door** (4 operators, up to 5% of image height, not oversized heroes). Ref 2 is a NEGATIVE example of exaggerated HUD and drawn figures: correct this. Ref 3 middle armor material only. Credible restrained painted 3D surfaces, broad desaturated desert colors, low texture noise, believable rock in thick masses, natural occlusion around feet, rich yet quiet midtones. Keep navigable slopes and bare road continuous. Tight matte slate HUD occupying under 10% of image: top-right discreet 'Satellit bergen', lower-left small 'ALPHA 4/4' and 4 tiny portraits, bottom two modest actions 'Bewegen' and 'Bergen'. Hairline pale cyan path ONLY, one fine selection ring under leader. No yellow floor outlines around everyone, no glowing cyan chunky arrows, no comic ink, no heavy rim light, no cinematic lens, no text outside HUD, no dark vignette or fake photo. Achievable modern real-time tactics screenshot. Single view.",
+      "quelle": "exec-8baba508-82d0-4b4e-a85b-3eb48fff8648.png",
+      "sha256": "3D7A973ADEB9A5F234A214CF02876D09AEA0226E10B13F10D4BD3D5E74556916"
+    },
+    {
+      "bild": "polisar.png",
+      "werkzeug": "ImageGen",
+      "status": "Neuer 2D-Vorschlag, Nutzerabnahme offen",
+      "vorlagen": [
+        "dock-alt.png",
+        "karte.png",
+        "ruestungsvergleich.png"
+      ],
+      "prompt": "Revise ref 1, same Polisar docking scene and two small mechanics inside looking out across the dock. Ref 1 looks too much like visibly faceted low-poly meshes. Actual desired finish: controlled, softly rounded metal across the ivory-and-petrol courier pods and tank cylinders, beveled metal edge highlights, large clean painted panels, continuous normals across curved surfaces. No large triangular shading breaks on a continuous cylinder. Ship keeps angular cockpit/nose, twin nacelles, few well-defined access hatches. Mid-detail serious industrial environment, not photoreal grunge. Ref 2 for gentle painterly color relationships ONLY, ref 3 center for crew. Make the NIGHT mood readable: amber at airlock and docking shoe, cool blue planet bounce across large dark hulls. Behind the ship show the EXTERNAL ORBITAL STATION with a sweeping ring structure against black space, a blue solar wing, distant moon; no rocks on station deck, no red canyon indoors. Strong continuous architecturally credible silhouettes, quiet contextual details like access gantry contacting ship side, anti-slip rubber floor. Broad matte painted materials, quietly graduated highlights, actual grounded human scale. Large landscape beauty still from a real-time simulation, no HUD, no text, no concept sheet.",
+      "quelle": "exec-086e822f-09e2-4916-807a-04cbc893866e.png",
+      "sha256": "D5997F148C5ACB909CCA8A62B1BC0D4205309A954B0A492EFC1539935A1834F2"
+    },
+    {
+      "bild": "ruestung.png",
+      "werkzeug": "ImageGen",
+      "status": "Neuer 2D-Vorschlag, Nutzerabnahme offen",
+      "vorlagen": [
+        "modellvorschau.png",
+        "ruestungsvergleich.png"
+      ],
+      "prompt": "Deliver a single neutral image-to-texture reference for the EXISTING medium armor of SternenBuergerchen. In ref 1 select ONLY the THIRD suit from left, preserve that particular medium man's helmet, shoulder plates, knees, boot shape and adult proportions, no redesign, no heavy suit. Ref 2 CENTER figure is authoritative for desired surface grouping; right figure is merely practical lower-detail bound, left too glossy. Isolated single full-length figure standing in a practical relaxed A-pose, hands clear of torso, front very slight 3/4 view. Boot to crown with breathing room. Uniform neutral medium-gray background, large neutral diffuse light and minimal contact shadow, no baked dramatic key light. Matte warm gray-ivory armor and small petrol/graphite functional areas, dark undersuit and visor, warm ochre/orange shoulder mark clearly masked, painted surfaces gently curved at helmet, shin and shoulder but with clear planar boundaries across plate groupings. Quiet roughness variation, sparse wear only on contact edges; preserve readability from above. Single contemporary serious game character material reference, no panel dividers, no other suits, no ground props, no labels, no swatches, no environment. Portrait orientation.",
+      "quelle": "exec-b19442ef-7bbb-41c5-b437-5c99e43bc66d.png",
+      "sha256": "F45886F82414BF6DEAD7802EEF24A97FF05787B9D75EDE1B0933B2A88DD7D4C1"
+    }
+  ],
+  "vorlagen": [
+    {
+      "bild": "karte.png",
+      "quelle": "01-Absturzregion.png",
+      "status": "Frühere ImageGen-Studie, Nutzerurteil im Guide",
+      "sha256": "F83E55314AB3ABD2853E85A5676C860826C54A5FBD5A4AB3819A97502333A488"
+    },
+    {
+      "bild": "hud-alt.png",
+      "quelle": "02-Trupp-am-Wrack.png",
+      "status": "Frühere ImageGen-Studie, Nutzerurteil im Guide",
+      "sha256": "B9287DF458AAE798B536BB5CFB61E8B45AD0B9389788940EF394F951AAC1C6CE"
+    },
+    {
+      "bild": "dock-alt.png",
+      "quelle": "03-Hangar-bei-Nacht.png",
+      "status": "Frühere ImageGen-Studie, Nutzerurteil im Guide",
+      "sha256": "8AE684E99AFD7CF183C42F486CD5CB56B7B0A7455F2610B4587221EE0FB5D6A1"
+    },
+    {
+      "bild": "ruestungsvergleich.png",
+      "quelle": "04-Materialprobe.png",
+      "status": "Frühere ImageGen-Studie, Nutzerurteil im Guide",
+      "sha256": "FD76D4A22FA65C63DDF852B382A2B5A441D0B88C5BC03595106FF950764A814C"
+    },
+    {
+      "bild": "modellvorschau.png",
+      "quelle": "vorschau_vier_stufen_vorne.png",
+      "status": "Modellvorschau aus dem Projektbestand",
+      "sha256": "DBB1D5A90961CFBE2EB5BE93884701FCE51C8895CC584AC9D7B0A14CCAEF4DFC"
+    }
+  ]
+}

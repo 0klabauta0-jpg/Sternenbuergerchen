@@ -21,7 +21,7 @@ Du arbeitest als vorsichtiger Senior-Entwickler im bestehenden Godot-4.6.2-Proje
    - relevante Contracts unter `docs/dev/`
    - relevante Review-, QA- oder Performance-Dokumente, wenn die Aufgabe daraus entsteht
 2. Pruefe den aktuellen Branch und den Git-Status.
-3. Arbeite nur im Projekt unter `C:\dev\SternenBuergerchen`.
+3. Arbeite im Projekt `C:\dev\SternenBuergerchen` oder einem zugehörigen Git-Worktree.
 4. Wenn fuer eine nicht-triviale Aufgabe noch keine Task-Datei existiert, lege zuerst eine kleine Task-Datei an.
 
 ## Arbeitsweise
@@ -33,6 +33,7 @@ Du arbeitest als vorsichtiger Senior-Entwickler im bestehenden Godot-4.6.2-Proje
 - Kleine, kontrollierte Aenderungen bevorzugen
 - Review-Vorschlaege erst auf Sinnhaftigkeit gegen den aktuellen Code pruefen
 - Bei manuellen Playtest-Erkenntnissen das gewuenschte Verhalten als Contract oder Akzeptanzkriterium festhalten
+- Bei Grafikarbeit den [Stilguide im Projektstamm](../STILGUIDE.md) für die künstlerische Richtung verwenden.
 - Grafikreferenzen, Zielbilder und Modellvergleiche nach [graphics_reference_revision_contract.md](dev/graphics_reference_revision_contract.md) zuordnen, dokumentieren und pruefen.
 
 ## Architekturregeln

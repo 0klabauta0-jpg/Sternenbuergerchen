@@ -2,6 +2,8 @@
 
 ---
 
+**Historischer Prototypentwurf.** Die Aussagen zu Kenney, Grafikpriorität und Echtzeit ohne Pause stammen aus der frühen Entwicklungsphase. Aktuelle Einstiege sind der [Stilguide](../STILGUIDE.md), der [Projektüberblick](PROJECT_BRIEF.md) und die [Spielentscheidungen](DECISIONS.md).
+
 ## 1. SPIELVISION
 
 Sternenbürger ist ein taktisches Echtzeitspiel mit indirekter Kontrolle, bei dem der Spieler als Commander nicht einzelne Einheiten steuert, sondern Teams zusammenstellt und über Befehlsketten beeinflusst.
