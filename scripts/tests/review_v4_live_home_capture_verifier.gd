@@ -4,6 +4,12 @@ const START=preload("res://scripts/meta/game_start_contract.gd")
 const FLOW=preload("res://scenes/meta/meta_layer_test.tscn")
 const FLEET=preload("res://scripts/core/singleplayer_fleet_travel_state.gd")
 const BIND=preload("res://scripts/meta/campaign_system_binding.gd")
+class ProbeStart extends "res://scripts/meta/campaign_start_configuration.gd":
+ var child_code := -1
+ var child_output: Array = []
+ func capture_bound_home_candidate(flow: Node, runtime: Node) -> Dictionary:
+  child_code=OS.execute(OS.get_executable_path(),["--headless","--path",ProjectSettings.globalize_path("res://"),"--script","res://scripts/tests/review_v4_solo_slot_contender.gd"],child_output,true)
+  return super.capture_bound_home_candidate(flow,runtime)
 var passed:=0
 var failed:=0
 func check(ok:bool,label:String)->void:
@@ -44,6 +50,45 @@ func run()->void:
   check(BIND.validate_home(home,fleet.export_checkpoint_state()).get("ok",false),"candidate validates against exact real fleet")
   var v2:Dictionary=before.payload.duplicate(true);var actual:Dictionary=home.duplicate(true);actual["schema_version"]=1;actual.erase("system_binding")
   check(actual==v2,"all non-system home data equals original owner projection")
+  var slot_path:="res://scripts/meta/campaign_v4_solo_slot.gd"
+  if not ResourceLoader.exists(slot_path):
+   check(false,"separate guarded V4 home slot exists")
+  else:
+   var slot=load(slot_path)
+   var fake:=RefCounted.new()
+   var store=load("res://scripts/meta/campaign_checkpoint_store.gd")
+   check(store._save_solo_v4_prelocked(home,fleet.export_checkpoint_state(),"missing",fake).get("reason")=="checkpoint_lock_scope_invalid","fabricated capability cannot publish a home")
+   var probe=ProbeStart.new();probe.entry=start.entry.duplicate(true);probe.campaign_run_id=start.campaign_run_id
+   flow.set("_campaign_start",probe)
+   var written:Dictionary=slot.save_from_live(flow,runtime,"missing")
+   flow.set("_campaign_start",start)
+   check(written.get("ok",false),"real bound V4 home saves to separate slot")
+   check(probe.child_code==0 and str(probe.child_output).contains("V4_SOLO_CONTENDER checkpoint_write_locked"),"separate process is excluded throughout real capture")
+   var loaded:Dictionary=slot.load_candidate()
+   check(loaded.get("ok",false) and loaded.get("candidate",{}).get("version")==4,"saved V4 home builds validated grounded V4 fleet")
+   var home_hash:=FileAccess.get_sha256(slot.HOME_PATH)
+   check(not home_hash.is_empty(),"V4 home exists in separate slot")
+   var expected_file:=FileAccess.open("user://v4_solo_expected.json",FileAccess.WRITE)
+   expected_file.store_string(JSON.stringify({"hash":home_hash,"ship":String(ships[0].craft_id),"fingerprint":String(home.system_binding.fingerprint)}));expected_file.close()
+   var stale:Dictionary=slot.save_from_live(flow,runtime,"missing")
+   check(not stale.get("ok",false) and FileAccess.get_sha256(slot.HOME_PATH)==home_hash,"stale save is rejected without changing V4 home")
+   var lock=load("res://scripts/meta/campaign_checkpoint_lock.gd")
+   var lease:Dictionary=lock.acquire([slot.HOME_PATH,slot.ACTIVE_PATH,slot.LOSS_PATH])
+   var contested:Dictionary=slot.save_from_live(flow,runtime,slot.file_version())
+   check(lease.get("ok",false) and contested.get("reason")=="checkpoint_write_locked" and FileAccess.get_sha256(slot.HOME_PATH)==home_hash,"competing campaign lease blocks capture and preserves V4 home")
+   if lease.get("ok",false):check(lock.release(lease),"competing lease releases")
+   var sentinel:=FileAccess.open(slot.ACTIVE_PATH,FileAccess.WRITE)
+   sentinel.store_string("active-fixture");sentinel.close()
+   var active:Dictionary=slot.save_from_live(flow,runtime,slot.file_version())
+   check(active.get("reason")=="v4_companion_unsupported" and FileAccess.get_sha256(slot.HOME_PATH)==home_hash,"unsupported active state blocks home save")
+   check(slot.load_candidate().get("reason")=="v4_companion_unsupported","unsupported active state also blocks home load")
+   DirAccess.remove_absolute(ProjectSettings.globalize_path(slot.ACTIVE_PATH))
+   sentinel=FileAccess.open(slot.LOSS_PATH,FileAccess.WRITE)
+   sentinel.store_string("loss-fixture");sentinel.close()
+   var loss:Dictionary=slot.save_from_live(flow,runtime,slot.file_version())
+   check(loss.get("reason")=="v4_companion_unsupported" and FileAccess.get_sha256(slot.HOME_PATH)==home_hash,"unsupported loss state blocks home save")
+   check(slot.load_candidate().get("reason")=="v4_companion_unsupported","unsupported loss state also blocks home load")
+   DirAccess.remove_absolute(ProjectSettings.globalize_path(slot.LOSS_PATH))
  var foreign=FLEET.new();foreign.configure(4)
  for ship:Dictionary in ships:foreign.register_craft(String(ship.craft_id))
  runtime.set("_travel",foreign)

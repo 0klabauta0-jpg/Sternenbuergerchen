@@ -562,7 +562,20 @@ static func _save_checkpoint_guarded(payload: Dictionary, path: String, fleet_st
 	if not LOCK.release(lease): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
 	return saved
 
-static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_version: String = "", fleet_state: Dictionary = {}) -> Dictionary:
+## Fixed experimental single-player scope only; callers must hold the exact
+## registered lease spanning home and both unsupported companion files.
+static func _save_solo_v4_prelocked(payload: Dictionary, fleet_state: Dictionary, expected_version: String, handle: Variant) -> Dictionary:
+	var home := "user://campaigns/blankenstein_v4/checkpoint_v2.json"
+	var paths := [home, "user://campaigns/blankenstein_v4/active_checkpoint_v2.json", "user://campaigns/blankenstein_v4/pending_total_loss_v2.json"]
+	if not LOCK.guarded_covers(handle, paths): return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
+	if payload.get("schema_version") != 2 or expected_version.is_empty() or expected_version == "unreadable": return {"ok":false,"reason":"invalid_home_binding"}
+	for path: String in paths:
+		if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	for path: String in paths.slice(1):
+		if FileAccess.file_exists(path): return {"ok":false,"reason":"v4_companion_unsupported"}
+	return _save_checkpoint_locked(payload, home, expected_version, fleet_state, handle)
+
+static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_version: String = "", fleet_state: Dictionary = {}, handle: Variant = null) -> Dictionary:
 	var bound: bool = payload.get("schema_version") == 2
 	if bound and _protected_bound_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	var result: Dictionary = load("res://scripts/meta/campaign_system_binding.gd").validate_home(payload, fleet_state) if bound else validate_payload(payload)
@@ -572,6 +585,12 @@ static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_
 		var prior := _load_checkpoint_from_disk(path, bound)
 		if not prior.get("ok", false): return {"ok":false,"reason":"previous_checkpoint_invalid"}
 		if bound and prior.payload.get("schema_version") != 2: return {"ok":false,"reason":"previous_checkpoint_version_mismatch"}
+	if handle != null:
+		var scope := ["user://campaigns/blankenstein_v4/checkpoint_v2.json", "user://campaigns/blankenstein_v4/active_checkpoint_v2.json", "user://campaigns/blankenstein_v4/pending_total_loss_v2.json"]
+		if path != scope[0] or not LOCK.guarded_covers(handle, scope): return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
+		for companion: String in scope.slice(1):
+			if FileAccess.file_exists(companion): return {"ok":false,"reason":"v4_companion_unsupported"}
+			if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(companion)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	var content := JSON.stringify(payload, "\t", true)
 	if content.to_utf8_buffer().size() > MAX_BYTES:
 		return {"ok":false,"reason":"checkpoint_too_large"}
