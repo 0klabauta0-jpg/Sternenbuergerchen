@@ -5258,28 +5258,34 @@ func _merge_campaign_recovery_state(unit: Dictionary, severity: String, rules: D
 ## Ein bereits ausstehender Eintrag zu demselben Stand (derselbe verlorene Einsatz noch einmal) bleibt unveraendert.
 ## Leeres Dictionary: kein Malus (nicht Kampagne, kein Totalverlust, ungueltige Regeln, Basisstand nicht lesbar/schreibbar).
 func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
-	# Experimental V4 must never read or write the legacy introduction scope.
-	# V4 loss persistence is not implemented and the mode is not user-accessible.
-	if _campaign_start != null and _campaign_start.has_method("is_experimental_v4_solo") and _campaign_start.is_experimental_v4_solo():
-		push_warning("Blankenstein: Verlustspeicherung noch nicht verfügbar")
-		return {}
 	if not is_campaign_start() or _campaign_start == null or not bool(mission_result.get("casualty_total_loss", false)):
 		return {}
 	var rules: Dictionary = _get_campaign_casualty_rules()
 	if rules.is_empty():
 		return {}
-	var checkpoint_sha := FileAccess.get_sha256(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH) if FileAccess.file_exists(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH) else ""
-	var loaded: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_checkpoint()
+	var is_v4: bool = _campaign_start.has_method("is_experimental_v4_solo") and _campaign_start.is_experimental_v4_solo()
+	var v4_slot = load("res://scripts/meta/campaign_v4_solo_slot.gd") if is_v4 else null
+	if is_v4 and not v4_slot.validate_loss_owner(self, _singleplayer_runtime).get("ok", false):
+		return {}
+	var home_path: String = v4_slot.HOME_PATH if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH
+	var known_path: String = v4_slot.LOSS_PATH if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
+	if is_v4 and (FileAccess.file_exists(v4_slot.ACTIVE_PATH) or DirAccess.dir_exists_absolute(load("res://scripts/core/atomic_file_writer.gd").lock_path_for(v4_slot.ACTIVE_PATH))):
+		push_warning("Blankenstein: Einsatzstand verhindert Verlustspeicherung")
+		return {}
+	var checkpoint_sha := FileAccess.get_sha256(home_path) if FileAccess.file_exists(home_path) else ""
+	var loaded: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_checkpoint_bound(home_path) if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_checkpoint()
+	if is_v4 and (not loaded.get("ok",false) or loaded.get("candidate",{}).get("version") != 4 or String(loaded.get("payload",{}).get("campaign_run_id","")) != String(_campaign_start.get("campaign_run_id")) or load("res://scripts/core/atomic_file_writer.gd").file_version(home_path) != String(_campaign_start.get("_v4_home_version"))):
+		push_warning("Blankenstein: Heimatstand für Verlustbeleg nicht aktuell")
+		return {}
 	if not bool(loaded.get("ok", false)):
 		push_error("Notrettung: Basisstand nicht lesbar (%s), kein Malus" % String(loaded.get("reason", "")))
 		return {}
-	if checkpoint_sha.is_empty() or FileAccess.get_sha256(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH) != checkpoint_sha:
+	if checkpoint_sha.is_empty() or FileAccess.get_sha256(home_path) != checkpoint_sha:
 		push_error("Notrettung: Basisstand hat sich waehrend des Lesens geaendert")
 		return {}
 	var payload: Dictionary = Dictionary(loaded.get("payload", {}))
-	var known_path: String = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
 	var known_sha := FileAccess.get_sha256(known_path) if FileAccess.file_exists(known_path) else ""
-	var known: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss()
+	var known: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss(known_path, home_path)
 	if bool(known.get("ok", false)) and bool(known.get("matches_checkpoint", false)):
 		if known_sha.is_empty() or not FileAccess.file_exists(known_path) or FileAccess.get_sha256(known_path) != known_sha:
 			push_error("Notrettung: Zusatzdatei hat sich waehrend des Lesens geaendert")
@@ -5292,12 +5298,13 @@ func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
 	penalty["morale_unit_ids"] = Array(penalty.get("morale_unit_ids", PackedStringArray()))
 	var job_id: String = String(_active_singleplayer_identity.get("job_id", mission_result.get("job_id", "")))
 	var loss_id: String = ("%s|%s|%s|%s|%d|%d" % [String(_campaign_start.get("campaign_run_id")), job_id, String(_active_singleplayer_identity.get("location_id", "")), String(_active_singleplayer_identity.get("craft_id", "")), Time.get_unix_time_from_system(), Time.get_ticks_usec()]).sha256_text()
-	var saved: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.save_pending_total_loss({"loss_id": loss_id, "job_id": job_id, "penalty": penalty.duplicate(true)}, CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH, CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH, checkpoint_sha)
+	var record := {"loss_id": loss_id, "job_id": job_id, "penalty": penalty.duplicate(true)}
+	var saved: Dictionary = v4_slot.stage_loss(self, _singleplayer_runtime, record, String(_campaign_start.get("_v4_home_version"))) if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.save_pending_total_loss(record, known_path, home_path, checkpoint_sha)
 	if not bool(saved.get("ok", false)):
 		push_error("Notrettung: Malus konnte nicht neben dem Basisstand gesichert werden (%s), kein Malus" % String(saved.get("reason", "")))
 		return {}
 	var staged_sha := FileAccess.get_sha256(known_path) if FileAccess.file_exists(known_path) else ""
-	var staged: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss()
+	var staged: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss(known_path, home_path)
 	if staged_sha.is_empty() or not FileAccess.file_exists(known_path) or FileAccess.get_sha256(known_path) != staged_sha or not staged.get("ok", false) or not staged.get("matches_checkpoint", false) or String(Dictionary(staged.get("record", {})).get("loss_id", "")) != loss_id:
 		push_error("Notrettung: Zusatzdatei wurde nach dem Speichern veraendert")
 		return {}

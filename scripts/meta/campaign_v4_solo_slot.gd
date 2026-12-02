@@ -62,6 +62,47 @@ static func _save_held(flow:Node,runtime:Node,start:Variant,expected_version:Str
  if fleet==null:return {"ok":false,"reason":"home_owner_mismatch"}
  return STORE._save_solo_v4_prelocked(captured.payload,fleet.export_checkpoint_state(),expected_version,handle)
 
+static func validate_loss_owner(flow:Node,runtime:Node)->Dictionary:
+ if not is_instance_valid(flow) or not is_instance_valid(runtime):return {"ok":false,"reason":"home_owner_mismatch"}
+ var start:Variant=flow.get("_campaign_start")
+ if not is_instance_valid(start) or not start.has_method("is_experimental_v4_solo") or not start.is_experimental_v4_solo() or flow.get("_singleplayer_runtime")!=runtime or runtime.get("_flow")!=flow:return {"ok":false,"reason":"home_owner_mismatch"}
+ for property:Dictionary in flow.get_property_list():
+  if String(property.name)=="_team_home_context" and flow.get("_team_home_context")!=null:return {"ok":false,"reason":"team_scope_required"}
+ var sim:Variant=runtime.get("_simulation")
+ var fleet:Variant=runtime.get("_travel")
+ if runtime.get_script()==null or runtime.get_script().resource_path!="res://scripts/meta/singleplayer_runtime_adapter.gd" or not is_instance_valid(sim) or sim.get_parent()!=runtime or not is_instance_valid(fleet) or not fleet.has_method("get_system_version") or fleet.get_system_version()!=4:return {"ok":false,"reason":"home_owner_mismatch"}
+ for pair:Array in [["_singleplayer_space_travel_owner","_travel"],["_singleplayer_campaign_owner","_campaign"],["_singleplayer_supply_owner","_supply"],["_campaign_onboarding_owner","_onboarding"],["_ship_equipment_owner","_ship_equipment"],["_base_personnel_owner","_base_personnel"]]:
+  if sim.get(pair[0])!=runtime.get(pair[1]):return {"ok":false,"reason":"home_owner_mismatch"}
+ return {"ok":true}
+
+## Only the real current solo campaign owner may stage an experimental V4
+## pending loss. A future team owner requires a separate scoped transaction.
+static func stage_loss(flow:Node,runtime:Node,record:Dictionary,expected_home_version:String)->Dictionary:
+ var owner:=validate_loss_owner(flow,runtime)
+ if not owner.get("ok",false):return owner
+ var start:Variant=flow.get("_campaign_start")
+ var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
+ var lease:Dictionary=LOCK.acquire_guarded(paths)
+ if not lease.get("ok",false):return lease
+ var result:Dictionary=_stage_loss_held(flow,start,record,expected_home_version,lease.handle)
+ if result.get("retain_lock",false):return result
+ if not LOCK.release_guarded(lease.handle):return {"ok":false,"reason":"checkpoint_lock_release_failed"}
+ return result
+
+static func _stage_loss_held(flow:Node,start:Variant,record:Dictionary,expected_home_version:String,handle:Variant)->Dictionary:
+ var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
+ if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
+ for path:String in paths:
+  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+ if FileAccess.file_exists(ACTIVE_PATH):return {"ok":false,"reason":"v4_companion_unsupported"}
+ if FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"pending_changed"}
+ if not expected_home_version.begins_with("sha256:") or ATOMIC.file_version(HOME_PATH)!=expected_home_version:return {"ok":false,"reason":"checkpoint_changed"}
+ var loaded:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
+ if not loaded.get("ok",false) or loaded.get("candidate",{}).get("version")!=4:return {"ok":false,"reason":"invalid_home_binding"}
+ if String(loaded.payload.get("campaign_run_id",""))!=String(start.get("campaign_run_id")):return {"ok":false,"reason":"campaign_run_mismatch"}
+ if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=expected_home_version or FileAccess.file_exists(ACTIVE_PATH) or FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"checkpoint_changed"}
+ return STORE._save_pending_total_loss_locked(record,LOSS_PATH,HOME_PATH,expected_home_version.substr(7))
+
 static func load_candidate()->Dictionary:
  var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
  var lease:Dictionary=LOCK.acquire_guarded(paths)
