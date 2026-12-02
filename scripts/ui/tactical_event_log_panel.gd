@@ -35,6 +35,7 @@ var _last_render_signature: String = ""
 var _last_feedback_snapshot_signature: String = ""
 var _feedback_snapshot_apply_count: int = 0
 var _feedback_snapshot_skip_count: int = 0
+var _presentation_revision: int = 0
 var _empty_state_collapsed: bool = false
 var _selected_only_default_initialized: bool = false
 
@@ -54,7 +55,10 @@ func _ready() -> void:
 
 
 func set_fireteam_display_labels(labels: Dictionary) -> void:
+	if _fireteam_display_labels == labels:
+		return
 	_fireteam_display_labels = labels.duplicate()
+	_presentation_revision += 1
 
 
 func set_feedback_snapshot(snapshot: Dictionary) -> void:
@@ -75,9 +79,9 @@ func set_feedback_snapshot(snapshot: Dictionary) -> void:
 	if feedback_signature == _last_feedback_snapshot_signature:
 		_feedback_snapshot_skip_count += 1
 		return
-	_last_feedback_snapshot_signature = feedback_signature
 	_feedback_snapshot_apply_count += 1
 	set_event_entries(event_entries, selected_ids, selected_only)
+	_last_feedback_snapshot_signature = feedback_signature
 
 
 func apply_release_first_exchange_hud_density_fire_visual_polish(snapshot: Dictionary) -> void:
@@ -88,6 +92,7 @@ func apply_release_first_exchange_hud_density_fire_visual_polish(snapshot: Dicti
 	)
 	if _release_first_exchange_hud_density_fire_visual_polish_active == active and not size_needs_update and (not active or max_visible_events == RELEASE_FIRST_EXCHANGE_EVENT_LOG_MAX_VISIBLE_EVENTS):
 		return
+	_presentation_revision += 1
 	_release_first_exchange_hud_density_fire_visual_polish_active = active
 	if active:
 		_apply_task_1159_background_style()
@@ -105,6 +110,8 @@ func apply_release_first_exchange_hud_density_fire_visual_polish(snapshot: Dicti
 
 
 func set_event_entries(entries: Array, selected_fireteam_ids: PackedStringArray = PackedStringArray(), show_selected_only: Variant = null) -> void:
+	_last_feedback_snapshot_signature = ""
+	_presentation_revision += 1
 	_event_entries.clear()
 	for entry_variant in entries:
 		if typeof(entry_variant) != TYPE_DICTIONARY:
@@ -121,7 +128,12 @@ func set_selected_only(is_enabled: bool) -> void:
 	if selected_only == is_enabled:
 		return
 	selected_only = is_enabled
+	_presentation_revision += 1
 	_refresh_display(true)
+
+
+func get_presentation_revision() -> int:
+	return _presentation_revision
 
 
 func get_panel_snapshot() -> Dictionary:

@@ -35,8 +35,16 @@ func run() -> void:
 	log.ingest_events([{"event_id":"r13_panel_1", "event_type":"contact_report", "fireteam_id":"blue", "created_msec":1000, "short_text":"R13 contact", "detail_text":"R13", "map_label":"CONTACT"}])
 	controller.call("_refresh_tactical_event_log_panel")
 	var first_reads: int = log.snapshot_reads
+	var first_builds: int = int(controller.get("_panel_feedback_build_count"))
 	controller.call("_refresh_tactical_event_log_panel")
 	check(first_reads > 0 and log.snapshot_reads == first_reads, "stilles Panel liest keine weitere vollstaendige Besitzerkopie")
+	check(first_builds > 0 and int(controller.get("_panel_feedback_build_count")) == first_builds, "stilles Panel baut keine komplette Kontaktprojektion erneut")
+	panel.call("set_event_entries", [], PackedStringArray(), false)
+	controller.call("_refresh_tactical_event_log_panel")
+	var restored := false
+	for entry: Dictionary in panel.call("get_rendered_event_entries"):
+		if String(entry.get("event_id", "")) == "r13_panel_1": restored = true
+	check(restored, "externe Panelaktualisierung invalidiert den stillen Guard")
 	log.ingest_events([{"event_id":"r13_panel_2", "event_type":"contact_report", "fireteam_id":"blue", "created_msec":50000, "short_text":"R13 second", "detail_text":"R13 second", "map_label":"CONTACT"}])
 	controller.call("_refresh_tactical_event_log_panel")
 	var found := false
@@ -93,6 +101,14 @@ func run() -> void:
 	if scroll != null: scroll.scroll_vertical = 100000
 	await process_frame
 	check(scroll != null and scroll.get_v_scroll_bar().max_value > scroll.size.y and scroll.scroll_vertical > 0, "vollstaendige Historie bleibt scrollbar")
+	controller.set("_release_first_exchange_visible_status_source_evidence", {"task_id":"TASK_876", "expires_msec":Time.get_ticks_msec() + 10000, "created_msec":Time.get_ticks_msec(), "compact_line":"FIRE LOS RANGE", "event_log_short_text":"CONTACT FIRE: Test", "event_log_map_label":"CONTACT FIRE"})
+	var builds_before_active: int = int(controller.get("_panel_feedback_build_count"))
+	controller.call("_refresh_tactical_event_log_panel")
+	controller.call("_refresh_tactical_event_log_panel")
+	check(int(controller.get("_panel_feedback_build_count")) >= builds_before_active + 2, "aktiver zeitabhaengiger Kontakt wird weiter bewertet")
+	controller.set("_release_first_exchange_visible_status_source_evidence", {"task_id":"TASK_876", "expires_msec":1, "compact_line":"FIRE LOS RANGE"})
+	controller.call("_refresh_tactical_event_log_panel")
+	check(Dictionary(controller.get("_release_first_exchange_visible_status_source_evidence")).is_empty(), "abgelaufene Statusquelle wird ohne neue Ereignisrevision entfernt")
 	scene.queue_free()
 	for index in 3: await process_frame
 	print("REVIEW_R13_PANEL passed=%d failed=%d" % [passed, failed])

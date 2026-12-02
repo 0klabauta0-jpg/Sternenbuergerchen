@@ -559,6 +559,8 @@ var _tactical_event_log = null
 var _panel_event_log_cache_owner = null
 var _panel_event_log_cache_revision: int = -1
 var _panel_event_log_cache: Array = []
+var _panel_quiet_signature: Dictionary = {}
+var _panel_feedback_build_count: int = 0
 var _last_contact_report_event_signature_by_id: Dictionary = {}
 var _last_release_firefight_command_matrix_visual_signature: String = ""
 var _last_selected_fireteam_cards_runtime_signature: String = ""
@@ -5022,16 +5024,49 @@ func _refresh_tactical_event_log_panel() -> Dictionary:
 	var panel := get_node_or_null(TACTICAL_EVENT_LOG_PANEL_PATH) as Control
 	if panel == null or not panel.has_method("set_feedback_snapshot"):
 		return {}
+	# Zeitabhaengige Kontakt-/Fallbackdarstellung wird regelmaessig neu
+	# bewertet. Ohne Persistenz kann eine identische Darstellung uebersprungen
+	# werden; alle fuer den Fallback relevanten Projektionen stehen im Schluessel.
+	var density: Dictionary = _build_mission_combat_hud_density_snapshot()
+	var decision: Dictionary = _build_release_candidate_firefight_decision_line_snapshot()
+	var source: Dictionary = _get_release_first_exchange_visible_status_source_evidence()
+	var quiet: bool = panel.has_method("get_presentation_revision") and not bool(density.get("visibility_persistence_active", false)) and not bool(source.get("active", false))
+	var fireteam_labels: Dictionary = {}
+	for fireteam_id_variant in _get_available_fireteam_ids():
+		var label_fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
+		if not label_fireteam_id.is_empty():
+			fireteam_labels[label_fireteam_id] = _get_fireteam_display_label(label_fireteam_id)
+	if quiet:
+		_ensure_tactical_event_log()
+		var signature: Dictionary = {
+			"panel": panel.get_instance_id(),
+			"panel_revision": int(panel.call("get_presentation_revision")),
+			"owner": _tactical_event_log.get_instance_id() if _tactical_event_log != null else 0,
+			"revision": get_tactical_event_log_revision(),
+			"selection": Array(_selected_fireteam_ids),
+			"connected": _is_connected_multiplayer_hud_session(),
+			"labels": fireteam_labels,
+			"selected_status": _get_label_text(FIRETEAM_STATUS_LABEL_PATH),
+			"mission_status": _get_label_text(STRATEGIC_STATUS_LABEL_PATH),
+			"last_command": _last_command_text,
+			"density": density.duplicate(true),
+			"decision": decision.duplicate(true),
+			"fallback_created_msec": _release_firefight_event_log_fallback_created_msec,
+		}
+		if signature == _panel_quiet_signature:
+			return {}
+		_panel_quiet_signature = signature
+	else:
+		_panel_quiet_signature = {}
+	_panel_feedback_build_count += 1
 	var feedback_snapshot: Dictionary = get_live_tactical_event_log_feedback_snapshot()
-	# Anzeigename des Trupps statt der rohen Kennung ("BLUE: ...") vor jeder Zeile des Meldungsfensters.
+	# Anzeigename des Trupps statt der rohen Kennung vor jeder Meldungszeile.
 	if panel.has_method("set_fireteam_display_labels"):
-		var fireteam_labels: Dictionary = {}
-		for fireteam_id_variant in _get_available_fireteam_ids():
-			var label_fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
-			if not label_fireteam_id.is_empty():
-				fireteam_labels[label_fireteam_id] = _get_fireteam_display_label(label_fireteam_id)
 		panel.call("set_fireteam_display_labels", fireteam_labels)
 	panel.call("set_feedback_snapshot", feedback_snapshot)
+	if quiet:
+		_panel_quiet_signature["panel_revision"] = int(panel.call("get_presentation_revision"))
+		_panel_quiet_signature["fallback_created_msec"] = _release_firefight_event_log_fallback_created_msec
 	return feedback_snapshot
 
 
