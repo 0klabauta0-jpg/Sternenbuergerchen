@@ -33,6 +33,22 @@ Der [Türprüfer](../../scripts/tests/homepod_massprobe/verify_homepod.gd) prüf
 - Mittlere Rüstung `soldat_medium_01.glb` · `3e3582b7e4c44a3d08680683df235fd7d1c05de686d1104ecb83b7993d23a8e7`
 - Leichte Rüstung `soldat_light_01.glb` · `9c321fe2b85b11349cdb3cd81b389033183d920ce1e4e86a71762f462db0b132`
 
+## Maßstabsprobe der ganzen Pumpstation
+
+Die [Pumpstationsszene](../../scenes/tests/pumpstation_massprobe/Pumpstation.tscn) startet mit F6. Taste 1 zeigt die vollständige Anlage im taktischen Startwinkel. Taste 2 zoomt bei gleichem Fokus eine Mausradstufe hinaus. Bei 1920 × 1080 betragen die orthografischen Kameragrößen 27,94 und 33,52. Der Ausschnitt berücksichtigt auch Antenne und Ansaugfundament.
+
+Der Homepod verwendet die gewählte Modellrevision. Die native Strahlmessung ergibt 2,100 m vom Innenboden bis zur Zarge. Zwei aktuelle Tripo-Einsatzfiguren stehen auf den axialen Nachbarfeldern (−17,6) und (−16,6), je eine weitere an der geöffneten Pumpenkammer und der Ansaugung. Raster und Einsatz-Proxys beziehen das Zellmaß aus dem Spiel. Die in Metern gebaute Labortechnik und die Landschaft werden gemeinsam in diese Welteinheiten umgerechnet. Die gegenüberliegenden Hexspitzen entsprechen einem Meter.
+
+Die beiden Pumpen liegen rund 84 cm hinter der Werkstattfront. An der exportierten Rohrgeometrie treffen zwölf über den Werkstattflansch verteilte Proben die Durchführung mit rund 0,1 mm Abstand. Die Rohrenden reichen 28 und 35 cm in den Puffertank sowie 34 cm in den Ansaugstutzen. Die Befunde beschreiben die sichtbare Geometrie. Rohrbetrieb und Missionsablauf sind eigene Spielsysteme.
+
+Die Vorlage liegt im lokalen Grafikpaket `Frontier-Labor-20261202/Pumpstation/Stilbild/Station.tscn`. Die gebündelten Szenen für Technik, Gelände und Licht sind im Projekt unter [art/pumpstation_massprobe](../../art/pumpstation_massprobe) enthalten. Der Homepod, seine Stufen und die Einsatzfiguren stammen aus dem Spielprojekt. Die Wohnsohle folgt der Außenwand und springt nur an der Treppe vor. Der Flutlichtmast steht seitlich des Eingangs.
+
+| Gebündelte Szene | SHA-256 |
+| --- | --- |
+| technik.scn | `b6fd3594be205b687bde13a65b079d614b9d3582cb6891d4b8d3b605e3e28bbe` |
+| landschaft.scn | `9db9bab9ee463b61944d024b435081a7f28be8d81a02c13525881debf0a300f0` |
+| licht.scn | `d5b3bec9f7cba8b22d18c6cd7a3b7bb14f5681ec76248606baf6afb9bc44f0a7` |
+
 ## Umsetzung im Folgeauftrag
 
 1. **Ausgangszustand erfassen.** Im Außenposten, auf einem offenen Einsatzfeld und in der begehbaren Heimatbasis jeweils Zellabstand, Figur in Idle samt Rüstung, Türöffnung und Deckung in derselben Welt messen. Bei einem regulären Hex beträgt der Abstand gegenüberliegender Spitzen das Doppelte des Radius. Der Abstand benachbarter Mittelpunkte entspricht der Breite zwischen flachen Seiten. Den verwendeten Wert und Modellpfad je Szene festhalten.
