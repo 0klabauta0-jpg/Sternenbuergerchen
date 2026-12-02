@@ -18,12 +18,26 @@ func run()->void:
  canvas.orbit_previewed.connect(func(id,marker):previews.append([id,marker]))
  canvas.body_selected.connect(func(id):body_selections.append(id))
  canvas.set_travel_snapshot(owner.get_snapshot())
+ canvas.set_location_snapshot({"satellite_crash":{"available":true,"name":"Aschental"},"trade_outpost":{"available":true,"name":"Kestrel"},"polisa":{"available":true,"name":"Polisar"}})
  for n in 4:await process_frame
  check(canvas.get_orbit_definitions().size()==9,"canvas accepts all nine V4 orbits")
  var bodies:Dictionary=owner.get_snapshot().bodies
  for id in ["blankenstein","dyros","vada","tarin"]:
   check(String(bodies[id].get("surface_location_id",""))=="",id+" has no invented playable surface")
- check(Dictionary(canvas.get("_locations")).is_empty(),"V4 snapshot invents no map locations")
+ var places:Dictionary=canvas.get("_locations")
+ check(places.size()==3 and places.has_all(["satellite_crash","trade_outpost","polisa"]),"only provided real map locations are shown")
+ var labels:Dictionary=canvas.get_location_labels()
+ for id in ["satellite_crash","trade_outpost"]:
+  check(labels.has(id) and labels[id].get("visible",false),id+" real location label is visible")
+  if labels.has(id):
+   var label:Dictionary=labels[id]
+   check(Vector2(label.get("anchor",Vector2.INF)).distance_to(canvas.call("_location_anchor",id))<0.1,id+" label line targets real marker")
+   check(not Rect2(label.get("rect",Rect2())).has_point(Vector2(label.get("anchor",Vector2.INF))),id+" label does not cover its marker")
+
+ var world=canvas.get("_world")
+ for id in ["moon","dyros","vada","tarin"]:
+  check(float(world.get("_spheres")[id].scale.x)>=float(bodies[id].radius)*2.5,id+" body visibly enlarged")
+ check(canvas.has_method("home_marker_label") and canvas.call("home_marker_label")=="Basis","V4 home uses short Basis label")
 
  for id in ["moon_orbit","dyros_orbit","vada_orbit","tarin_orbit","blankenstein_orbit"]:
   var poly:PackedVector2Array=canvas.orbit_hex_polygon(id)

@@ -169,7 +169,12 @@ const ENLARGED_ORBIT_HEX_MIN_PX := 30.0
 
 
 func _body_display_radius(body: Dictionary) -> float:
-	return float(body.get("radius", 0.0)) * float(ENLARGED_BODY_SCALES.get(String(body.get("id", "")), 1.0))
+	var id := String(body.get("id", ""))
+	var scale := float(ENLARGED_BODY_SCALES.get(id, 1.0))
+	if _catalog_version == 4:
+		if id in ["moon", "dyros", "vada", "tarin", "glut_1a", "glut_1b"]: scale = 3.2
+		elif id in ["planet", "blankenstein"]: scale = 2.4
+	return float(body.get("radius", 0.0)) * scale
 
 
 func _set_bodies(bodies: Dictionary) -> void:
@@ -1690,6 +1695,9 @@ func get_job_marker_rect(id: String) -> Rect2:
 
 ## Rechteck des Heimat-Markers (Haus + "Heimatbasis") im Leinwandraum. Er haengt nur am Himmelskoerper der Heimat (surface_location_id
 ## "homebase"), nicht an Auswahl, Zoom oder Auftrag. Platz: links vom Koerper; trifft das den Auftragsmarker eines Ortes, rechts, dann unten.
+func home_marker_label() -> String:
+	return "Basis" if _catalog_version == 4 else HOME_LABEL
+
 func get_home_marker_rect() -> Rect2:
 	var body: Dictionary = _body_for_location("homebase")
 	if body.is_empty() or _world == null:
@@ -1699,7 +1707,7 @@ func get_home_marker_rect() -> Rect2:
 	var radius := 0.0
 	for point in polygon:
 		radius = maxf(radius, point.distance_to(center))
-	var text_size := ThemeDB.fallback_font.get_string_size(HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE)
+	var text_size := ThemeDB.fallback_font.get_string_size(home_marker_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE)
 	var plate := Vector2(30.0 + text_size.x + 14.0, PLATE_HEIGHT)
 	var gap := radius + 8.0
 	var candidates: Array[Rect2] = [
@@ -1727,10 +1735,14 @@ func _draw_home_marker() -> void:
 	if not rect.has_area():
 		return
 	_home_marker_draws += 1
+	if _catalog_version == 4:
+		var anchor := _location_anchor("homebase")
+		draw_line(anchor, _attach_point(rect, anchor), Color(UiTokens.TEXT_MUTED, 0.7), 1.0, true)
+		draw_circle(anchor, 3.5, UiTokens.TEXT_MUTED)
 	# O9 Korrektur 2: Heimat-Schild wie die Ortsschilder (Kapsel, Rand LINE), Haus-Zeichen gedaempft, nicht amber.
 	draw_style_box(_plate_box(UiTokens.LINE), rect)
 	_draw_icon("base", Rect2(rect.position + Vector2(7.0, (rect.size.y - 18.0) * 0.5), Vector2(18, 18)), UiTokens.TEXT_MUTED)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(30.0, 19.0), HOME_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE, UiTokens.TEXT)
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(30.0, 19.0), home_marker_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, HOME_FONT_SIZE, UiTokens.TEXT)
 
 
 ## I3: Der OM-Marker liegt gross und halbdurchsichtig als Sechseck um den Koerper (Klick auf den Koerper = Klick auf den Marker).
@@ -1744,6 +1756,7 @@ func orbit_hex_polygon(orbit_id: String) -> PackedVector2Array:
 	if body.is_empty(): return PackedVector2Array()
 	var center := map_to_screen(GRID.pair(body.position))
 	var minimum := ENLARGED_ORBIT_HEX_MIN_PX if ENLARGED_BODY_SCALES.has(String(body.id)) else ORBIT_HEX_MIN_RADIUS_PX
+	if _catalog_version == 4 and ENLARGED_BODY_SCALES.has(String(body.id)): minimum = 38.0
 	var radius := maxf(_body_display_radius(body) * _pixels_per_unit() * ORBIT_HEX_RADIUS_FACTOR, minimum)
 	var points := PackedVector2Array()
 	for index in 6:
