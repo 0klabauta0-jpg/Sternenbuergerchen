@@ -6,6 +6,7 @@ const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
 const MAP_DATA = preload("res://scripts/terrain/terrain_map_data.gd")
 const PATHFINDER = preload("res://scripts/terrain/terrain_pathfinder.gd")
 const MODEL = "res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb"
+const TALL_DOOR_MODEL = "res://art/homepod_massprobe/homepod_tuer_210.glb"
 
 
 ## Der Mittelpunkt der Stufen bleibt für alle Modellgrößen bei Feld (28, 24).
@@ -16,10 +17,10 @@ static func center_for_scale(model_scale: float, cell_size: float) -> Vector2:
 
 ## Ein flaches Stück Einsatzboden um einen einzelnen Homepod. Das Gebäude wird
 ## über dieselbe Darstellung und denselben Grundriss wie im Einsatz registriert.
-static func build(registry, homepod_center: Vector2, model_scale: float, yaw_degrees: float, cell_size: float) -> Dictionary:
+static func build(registry, homepod_center: Vector2, model_scale: float, yaw_degrees: float, cell_size: float, model: String = TALL_DOOR_MODEL) -> Dictionary:
 	var map = MAP_DATA.new()
 	var presentation := {"props": [{
-		"path": MODEL, "center": [homepod_center.x, homepod_center.y],
+		"path": model, "center": [homepod_center.x, homepod_center.y],
 		"scale": model_scale, "rotation_degrees": yaw_degrees
 	}]}
 	map.set_place_presentation(presentation)

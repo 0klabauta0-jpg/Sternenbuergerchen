@@ -28,8 +28,9 @@ static func load_config() -> Dictionary:
 
 static func entry_for_model(model_path: String) -> Dictionary:
 	for entry_variant in Array(load_config().get("entries", [])):
-		if String(Dictionary(entry_variant).get("model", "")) == model_path:
-			return Dictionary(entry_variant)
+		var entry: Dictionary = entry_variant
+		if entry.get("model", "") == model_path or model_path in entry.get("variants", []):
+			return entry
 	return {}
 
 

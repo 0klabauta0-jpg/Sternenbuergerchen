@@ -6,12 +6,10 @@ const CAT = preload("res://scripts/terrain/personnel_model_catalog.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
 const BLOCKING = preload("res://scripts/terrain/outpost_structure_blocking.gd")
-const INTERIOR = preload("res://scripts/terrain/gebaeude_innenraum.gd")
 const DRESSING = preload("res://scripts/terrain/place_reference_dressing.gd")
 const FIXTURE = preload("res://scripts/tests/homepod_massprobe/homepod_fixture.gd")
 const MAP = "res://maps/fortified_outpost.json"
 # Strahlmessung am geschlossenen GLB, im lokalen Modellrahmen.
-const LINTEL_Y = 0.184
 const JAMB_WIDTH = 0.101
 const TARGET_HEADROOM_M = 2.10
 
@@ -34,19 +32,18 @@ func _ready() -> void:
 	for structure: Dictionary in map.place_presentation.structures:
 		if structure.id == "OutpostHabitat":
 			pod = structure.duplicate(true)
-	var interior := INTERIOR.entry_for_model(pod.model)
-	var floor_y: float = interior.floor_local_m
 	var scaled_pod: float = float(pod.model_scale) * body_factor
 	if not uniforms_only:
-		scaled_pod = maxf(scaled_pod, TARGET_HEADROOM_M * units_per_meter / (LINTEL_Y - floor_y))
+		pod.model = FIXTURE.TALL_DOOR_MODEL
 	var center := FIXTURE.center_for_scale(scaled_pod, cell)
 	pod.center = [center.x, center.y]
 	pod.model_scale = scaled_pod
-	var layout := FIXTURE.build(registry, center, scaled_pod, 0.0, cell)
+	var layout := FIXTURE.build(registry, center, scaled_pod, 0.0, cell, pod.model)
 	stand = layout.stand_cells
 	assert(stand.size() == 2 and HEX.are_neighbors(stand[0], stand[1]))
 	add_child(registry)
-	DRESSING.build(self, {"structures": [pod]})
+	var dressing := DRESSING.build(self, {"structures": [pod]})
+	var habitat: Node3D = dressing.root.get_node(NodePath(pod.id))
 	_ground(center, cell)
 	_light()
 	for i in stand.size():
@@ -59,13 +56,28 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 	_angle(0)
-	var clear_height := (LINTEL_Y - floor_y) * scaled_pod
+	var clear_height := _measure_lintel(habitat)
+	assert(uniforms_only or absf(clear_height / units_per_meter - TARGET_HEADROOM_M) < 0.01)
 	print("MASSSTAB proportional=", uniforms_only, " zellabstand=", cell, " figur_faktor=", body_factor, " gebaeude_rohskala=", scaled_pod, " stand=", stand, " freie_hoehe=", clear_height, " breite=", JAMB_WIDTH * scaled_pod)
 	for box in figure_bounds:
 		print("KOERPER welt=", box, " helm_bis_sturz=", clear_height - box.end.y)
 	var folder := OS.get_environment("SB_HOMEPOD_CAPTURE")
 	if not folder.is_empty():
 		_capture(folder)
+
+## Cast upwards through the middle of the jamb, just in front of the closed leaf.
+## The registered interior floor is at world y=0.
+func _measure_lintel(habitat: Node3D) -> float:
+	var frame := habitat.find_child("tripo_part_206", true, false) as MeshInstance3D
+	var origin := frame.to_local(habitat.to_global(Vector3(0.009, 0.066, 0.367)))
+	var faces := frame.mesh.get_faces()
+	var lowest := INF
+	for i in range(0, faces.size(), 3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(origin, Vector3.UP, faces[i], faces[i+1], faces[i+2])
+		if hit != null:
+			lowest = minf(lowest, frame.to_global(hit).y)
+	assert(is_finite(lowest))
+	return lowest
 
 func _spawn(armor: String, p: Vector2, factor: float) -> void:
 	var actor := TEST_UNIT.new()
