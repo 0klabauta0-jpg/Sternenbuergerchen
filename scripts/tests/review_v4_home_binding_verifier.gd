@@ -25,6 +25,26 @@ func run()->void:
  check(home.schema_version==2 and home.system_binding.version==4,"home schema carries V4")
  check(not STORE.validate_payload(home).get("ok",false),"current legacy home reader refuses new schema")
  check(helper.validate_home(home,fleet_state).get("ok",false),"paired V4 home and fleet validate")
+ var file:=FileAccess.open("user://home_binding_roundtrip.json",FileAccess.WRITE)
+ file.store_string(JSON.stringify(home));file.close()
+ var reloaded:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("user://home_binding_roundtrip.json"))
+ if not helper.has_method("prepare_persisted_home"):check(false,"persisted home restore candidate API exists")
+ else:
+  var candidate:Dictionary=helper.prepare_persisted_home(reloaded)
+  check(candidate.get("ok",false) and candidate.get("version")==4 and candidate.fleet.get_craft_snapshot("dropship_1").system_version==4,"V4 home restores private fleet candidate from JSON")
+  check(candidate.get("ok",false) and candidate.payload.schema_version==1 and not candidate.payload.has("system_binding"),"candidate exposes validated legacy payload without mutating saved schema")
+  var old_candidate:Dictionary=helper.prepare_persisted_home(legacy)
+  check(old_candidate.get("ok",false) and old_candidate.get("version")==2 and old_candidate.fleet.get_craft_snapshot("dropship_1").system_version==2,"historical home explicitly prepares V2 fleet")
+  var corrupt:=reloaded.duplicate(true);corrupt["system_binding"]["fingerprint"]="foreign"
+  check(not helper.prepare_persisted_home(corrupt).get("ok",false),"persisted foreign binding rejected")
+  corrupt=reloaded.duplicate(true);corrupt["schema_version"]=99
+  check(not helper.prepare_persisted_home(corrupt).get("ok",false),"unknown home schema rejected")
+  corrupt=legacy.duplicate(true);corrupt["system_binding"]={"version":4,"fingerprint":"foreign"}
+  check(not helper.prepare_persisted_home(corrupt).get("ok",false),"legacy schema cannot conceal new binding")
+  corrupt=reloaded.duplicate(true);corrupt["campaign"]["locations"]["homebase"]["services"]=["personnel"]
+  check(not helper.prepare_persisted_home(corrupt).get("ok",false),"invalid saved campaign body rejected")
+
+
  var bad:=home.duplicate(true);bad["system_binding"]["fingerprint"]="foreign"
  check(not helper.validate_home(bad,fleet_state).get("ok",false),"foreign home fingerprint rejected")
  bad=home.duplicate(true);bad.erase("system_binding")

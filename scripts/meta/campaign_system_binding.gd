@@ -37,3 +37,33 @@ static func validate_home(home:Dictionary,fleet_state:Dictionary)->Dictionary:
  if not restored.get("ok",false):return restored
  if not restored.candidate.all_grounded():return {"ok":false,"reason":"home_fleet_not_grounded"}
  return {"ok":true,"version":4,"fingerprint":binding.fingerprint}
+
+## Build private, grounded owners from a parsed home payload. Publication remains
+## the outer campaign owner's responsibility; no file is written or replaced.
+static func prepare_persisted_home(home: Dictionary)->Dictionary:
+ var schema: Variant = home.get("schema_version")
+ if typeof(schema) not in [TYPE_INT, TYPE_FLOAT] or float(schema) not in [1.0, 2.0]:return {"ok":false,"reason":"unsupported_home_schema"}
+ var version:=2 if float(schema)==1.0 else 4
+ if version==2 and home.has("system_binding"):return {"ok":false,"reason":"legacy_home_has_system_binding"}
+ var legacy:=home.duplicate(true)
+ if version==4:
+  var binding:Variant=home.get("system_binding")
+  if not binding is Dictionary or binding.size()!=2 or binding.get("version")!=4 or not binding.get("fingerprint") is String:return {"ok":false,"reason":"invalid_home_binding"}
+  var selected:Dictionary=SYSTEM.resolve(4)
+  if not selected.get("ok",false) or binding.fingerprint!=selected.get("fingerprint"):return {"ok":false,"reason":"invalid_home_fingerprint"}
+  legacy["schema_version"]=1;legacy.erase("system_binding")
+ var validated:Dictionary=STORE.validate_payload(legacy)
+ if not validated.get("ok",false):return validated
+ var ships:Variant=legacy.get("fleet",[{"definition":legacy.craft.definition}])
+ if not ships is Array:return {"ok":false,"reason":"invalid_home_fleet"}
+ var fleet=FLEET.new();var configured:Dictionary=fleet.configure(version)
+ if not configured.get("ok",false):return configured
+ for ship in ships:
+  if not ship is Dictionary or not ship.get("definition") is Dictionary:return {"ok":false,"reason":"invalid_home_fleet"}
+  var id:=String(ship.definition.get("craft_id",""))
+  fleet.register_craft(id)
+  if fleet.get_craft_snapshot(id).get("system_version")!=version:return {"ok":false,"reason":"home_fleet_configure_failed"}
+ if version==4:
+  var paired:=validate_home(home,fleet.export_checkpoint_state())
+  if not paired.get("ok",false):return paired
+ return {"ok":true,"version":version,"payload":legacy,"fleet":fleet}
