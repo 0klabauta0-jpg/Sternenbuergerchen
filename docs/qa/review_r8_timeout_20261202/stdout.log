@@ -1,0 +1,50 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[DBG][@0][#1][_][netfox::NetworkPerformance] Network performance enabled, registering performance monitors
+PASS: Actual authored consumers and selection exist
+PASS: Public waypoint planning accepts move
+PASS: Public finalized move projects orders once
+PASS: Finalized move publishes complete current planning state once
+PASS: Planning move preserves actors/tick/command queue
+PASS: Native complete move plan payload is fresh
+PASS: Legacy complete move plan payload is fresh
+PASS: Explicit original visual refresh has identical complete authoritative-derived source fields for move
+PASS: Public waypoint planning accepts take
+PASS: Public finalized take projects orders once
+PASS: Finalized take publishes complete current planning state once
+PASS: Planning take preserves actors/tick/command queue
+PASS: Native complete take plan payload is fresh
+PASS: Legacy complete take plan payload is fresh
+PASS: Explicit original visual refresh has identical complete authoritative-derived source fields for take
+PASS: Public waypoint planning accepts defend
+PASS: Public finalized defend projects orders once
+PASS: Finalized defend publishes complete current planning state once
+PASS: Planning defend preserves actors/tick/command queue
+PASS: Native complete defend plan payload is fresh
+PASS: Legacy complete defend plan payload is fresh
+PASS: Explicit original visual refresh has identical complete authoritative-derived source fields for defend
+PASS: Public waypoint planning accepts flank
+PASS: Public finalized flank projects orders once
+PASS: Finalized flank publishes complete current planning state once
+PASS: Planning flank preserves actors/tick/command queue
+PASS: Native complete flank plan payload is fresh
+PASS: Legacy complete flank plan payload is fresh
+PASS: Explicit original visual refresh has identical complete authoritative-derived source fields for flank
+PASS: Append command projects once with final type
+PASS: Append retains previous pending orders and one publication
+PASS: Real connected-client planner projects only the finalized command
+PASS: Connected-client planner publishes exactly one complete state
+PASS: Connected-client planning retains authoritative commit boundary
+PASS: Connected-client final native plan payload matches owner
+PASS: Changed-contact finalizer keeps one full order projection
+PASS: Changed contact creates a real visual communication owner event
+PASS: Final native payload contains the complete newly produced contact-report event
+PASS: Changed-contact finalizer keeps one full order projection
+PASS: Changed contact creates a real visual communication owner event
+PASS: Final native payload contains the complete newly produced contact-report event
+PASS: Unfinalized context-menu creation still projects immediately
+PASS: Menu preview includes all appended pending orders
+PASS: Late invalid targets retain the original failure refresh
+PASS: Late failure clears obsolete native plans
+PASS: Empty-selection failure retains original refresh
+R8_WAYPOINT_DONE {"failed":0,"passed":46}
