@@ -270,7 +270,15 @@ static func _track(control: Control, tween: Tween, rest: Dictionary, kind: Strin
 	control.set_meta(META_KIND, kind)
 	if not rest.is_empty():
 		control.set_meta(META_REST, rest)
-	tween.finished.connect(func() -> void: _release(control, tween))
+	# A Tween owns its signal callbacks. Capturing the Tween itself here would
+	# retain it after the control is freed or the animation is killed.
+	var control_ref: WeakRef = weakref(control)
+	var tween_ref: WeakRef = weakref(tween)
+	tween.finished.connect(func() -> void:
+		var finished_control := control_ref.get_ref() as Control
+		var finished_tween := tween_ref.get_ref() as Tween
+		if finished_control != null and finished_tween != null:
+			_release(finished_control, finished_tween))
 
 
 ## Nach Ablauf hängt nichts mehr am Control.
