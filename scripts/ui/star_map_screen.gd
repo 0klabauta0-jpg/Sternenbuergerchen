@@ -72,6 +72,7 @@ var _orbit_availability_signature := ""
 var _move_sequence := 0
 var _move_session := ""
 var _runtime: Dictionary = {}
+var _last_preparation_status := ""
 var _elapsed := 0.0
 var _built := false
 var _canvas: Control
@@ -984,8 +985,9 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	_canvas.call("set_load_progress", preparing, float(preparation.get("progress", 0.0)), "Ortskarte wird geladen")
 	if phase == "orbit" and String(preparation.get("status", "")) == "failed":
 		_error.text = String(preparation.get("error", "Ortskarte konnte nicht vorbereitet werden."))
-	elif phase == "orbit" and String(preparation.get("status", "")) == "cancelled":
+	elif phase == "orbit" and String(preparation.get("status", "")) == "cancelled" and _last_preparation_status != "cancelled":
 		_error.text = ""
+	_last_preparation_status = String(preparation.get("status", ""))
 	_close.visible = phase in ["grounded", "orbit", "quantum", "stopped"] and not _framed
 	_close.text = "Abflug vorbereiten" if phase == "grounded" else "Trupp"
 	var campaign: Dictionary = _runtime.get("campaign", {})
@@ -1705,7 +1707,13 @@ func _send(operation: String, payload: Dictionary = {}) -> void:
 	if operation in ["space_move", "space_begin_station_dock"]:
 		_refresh_orbit_projection()
 		_error.visible = not _error.text.is_empty()
-	else: refresh()
+	else:
+		var rejected := result is Dictionary and not bool(result.get("ok", false))
+		var rejected_message := _error.text
+		refresh()
+		if rejected:
+			_error.text = rejected_message
+			_error.visible = not rejected_message.is_empty()
 
 func _notification(what: int) -> void:
 	# Die Hilfe-Tafel lebt ausserhalb des Baums, solange die Schublade zu ist.
