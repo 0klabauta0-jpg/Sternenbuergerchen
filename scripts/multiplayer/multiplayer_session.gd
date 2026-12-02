@@ -734,7 +734,7 @@ func _handle_disconnect(message: String) -> void:
 
 
 func _finish_remote_disconnect(message: String, observed_api: MultiplayerAPI, observed_peer: MultiplayerPeer) -> void:
-	if not is_inside_tree() or multiplayer != observed_api or observed_peer == null or observed_api.multiplayer_peer != observed_peer:
+	if not is_inside_tree() or multiplayer != observed_api or observed_api.multiplayer_peer != observed_peer or _connection_state == STATE_IDLE:
 		return
 	_clear_multiplayer_peer()
 	_reset_session_state(false)
