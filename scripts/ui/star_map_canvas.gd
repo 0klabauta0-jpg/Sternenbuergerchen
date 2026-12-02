@@ -28,6 +28,19 @@ var _body_labels: Dictionary = {}
 var _bodies: Dictionary = {}
 var _orbits: Dictionary = {}
 var _catalog_version := 2
+
+## Polygongetreffer Hitflaeche fuer das kleine angedockte Stationshex.
+class StationHexButton extends Button:
+	func _has_point(point: Vector2) -> bool:
+		var radius := minf(size.x, size.y) * 0.5
+		if radius <= 0.0: return false
+		var canvas := get_parent()
+		if canvas != null and canvas.has_method("craft_at") and not String(canvas.call("craft_at", position + point)).is_empty(): return false
+		var polygon := PackedVector2Array()
+		for index in 6:
+			polygon.append(size * 0.5 + Vector2.from_angle(TAU * float(index) / 6.0 + PI / 6.0) * radius)
+		return Geometry2D.is_point_in_polygon(point, polygon)
+
 var _orbit_by_hex: Dictionary = {}
 var _snapshot_applied := false
 var _world
@@ -723,6 +736,7 @@ func course_site_at(point: Vector2) -> String:
 	ids.sort()
 	for id in ids:
 		var button: Button = _location_buttons[id]
+		if button is StationHexButton and not button._has_point(point - button.position): continue
 		if button.disabled and bool(Dictionary(_locations.get(id, {})).get("course_target", false)) and Rect2(button.position, button.size).has_point(point):
 			return String(id)
 	return ""
@@ -1012,6 +1026,7 @@ func _layout_buttons() -> void:
 			fit_map_rect(bodies_rect.grow_individual(bodies_rect.size.x * 0.04, bodies_rect.size.y * 0.06, bodies_rect.size.x * 0.04, bodies_rect.size.y * 0.06), false)
 			_fit_bounds = Rect2()
 	_world.update_camera(size, _pixels_per_unit(), _screen_to_shown(size * 0.5) * GRID.EXTENT)
+	_place_station_visual()
 	var label_directions := {
 		"moon_orbit": Vector2.DOWN, "planet_orbit": Vector2.DOWN, "polisa_orbit": Vector2.DOWN,
 		"glut_1a_orbit": Vector2.UP, "glut_1b_orbit": Vector2(0.8, -0.6),
@@ -1132,6 +1147,10 @@ func _draw() -> void:
 		# O9 Korrektur 3: Marker gedaempft (TEXT_MUTED), Amber nur gewaehlter Ort und Kursziel; Filter-Treffer voll, sonst 0,25.
 		var dim := 1.0 if location_matches_filters(String(id)) else 0.25
 		var mark := location_marker_color(String(id))
+		var station_hex := station_hex_polygon(String(id))
+		if not station_hex.is_empty():
+			draw_colored_polygon(station_hex, Color(UiTokens.TEAL, 0.15 * dim))
+			_outline(station_hex, Color(mark, 0.85 * dim))
 		var point := Vector2.ZERO
 		# Karten (Welten) sind Punkte (Ring mit Punkt); das Sechseck gibt es nur noch als grossen OM-Marker um den Planeten (I3).
 		point = _location_anchor(String(id))
@@ -1163,6 +1182,8 @@ func _location_label_text(id: String) -> String:
 
 ## Mittelpunkt des Ortsmarkers auf der Leinwand: Sechseck auf der Koerperoberflaeche, sonst der Kartenpunkt des Ortes.
 func _location_anchor(id: String) -> Vector2:
+	var station_hex := station_hex_polygon(id)
+	if not station_hex.is_empty(): return _hex_center(station_hex)
 	var body: Dictionary = _body_for_location(id)
 	if not body.is_empty() and _world != null:
 		return _hex_center(_location_marker_polygon(body))
@@ -1230,7 +1251,8 @@ func _emit_stack_rows(body_id: String, _depth: int, entries_by_body: Dictionary,
 	for key: String in entries_by_body:
 		if _stack_root(key) == body_id: here.append_array(entries_by_body[key])
 	here.sort()
-	for id in here: rows.append({"kind": "map", "id": String(id), "depth": 1})
+	for id in here:
+		if String(id) != "polisa": rows.append({"kind": "map", "id": String(id), "depth": 1})
 
 ## Namensschilder der Karten (id -> {text, rect, visible, goods, anchor, attach, depth}) im Leinwandraum; dazu get_body_pills() fuer die Planeten-
 ## und Mondpillen und get_stack_rects() fuer die Stapel. Karten, die nicht zum Filter passen, haben keine Pille.
@@ -1356,6 +1378,29 @@ func get_location_labels() -> Dictionary:
 				var goods: Array = location_goods(id)
 				var anchor := _location_anchor(id)
 				result[id] = {"text": String(item.text), "rect": rect, "visible": true, "goods": goods, "unknown_goods": goods.is_empty(), "anchor": anchor, "attach": _attach_point(rect, anchor), "priority": _label_priority(id), "depth": int(row.depth), "stack": stack}
+	# Polisa ist ein eigenes angedocktes Stationsfeld: sein Schild steht rechts
+	# vom Feld und behaelt die vorhandene Verbindungslinie zum Ortsmarker.
+	var polisa_hex := station_hex_polygon("polisa")
+	if not polisa_hex.is_empty() and location_matches_filters("polisa"):
+		var anchor := _hex_center(polisa_hex)
+		var text := _location_label_text("polisa")
+		var goods: Array = location_goods("polisa")
+		var icons_width := (GOODS_ICON_SIZE + 2.0) * goods.size() + 4.0 if not goods.is_empty() else UNKNOWN_ICON_SIZE + 6.0
+		var pill_size := Vector2(ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x + 24.0 + icons_width, PLATE_HEIGHT)
+		var right_edge := polisa_hex[0].x
+		var position := Vector2(right_edge + STACK_GAP, anchor.y - PLATE_HEIGHT * 0.5)
+		position.x = clampf(position.x, bounds.position.x, maxf(bounds.end.x - pill_size.x, bounds.position.x))
+		var chosen := Rect2(position, pill_size)
+		for step in [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0]:
+			var candidate := Rect2(position + Vector2(0, float(step) * STACK_ROW), pill_size)
+			if _stack_option_free(candidate, _stack_root(_entry_body("polisa")), bounds, placed, blockers, true):
+				chosen = candidate
+				break
+		chosen.position.y = clampf(chosen.position.y, bounds.position.y, maxf(bounds.end.y - pill_size.y, bounds.position.y))
+		placed.append(chosen)
+		_stack_rects.append(chosen)
+		result["polisa"] = {"text":text, "rect":chosen, "visible":true, "goods":goods, "unknown_goods":goods.is_empty(),
+			"anchor":anchor, "attach":_attach_point(chosen, anchor), "priority":_label_priority("polisa"), "depth":1, "stack":chosen}
 	for id in _location_buttons.keys():
 		if result.has(String(id)) or String(id) == "homebase": continue
 		var hidden := Rect2(_location_anchor(String(id)), Vector2(PLATE_HEIGHT, PLATE_HEIGHT))
@@ -1527,8 +1572,9 @@ func _draw_location_labels() -> void:
 		# O9 Korrektur 3: Fuehrungslinie sichtbar (1,5 px, TEXT_MUTED 70 %) mit Ankerpunkt am Marker.
 		var line_color := Color(UiTokens.TEXT_MUTED, 0.7) if edge != UiTokens.AMBER else Color(UiTokens.AMBER, 0.85)
 		# Nachtrag: nur ein ganz kurzer Strich (Marker nahe an der Pille); lange Verbindungslinien entfallen.
-		if anchor.distance_to(attach) <= 48.0: draw_line(anchor, attach, line_color, 1.5, true)
-		if anchor.distance_to(attach) <= 48.0: draw_circle(anchor, 3.0, line_color, true, -1.0, true)
+		if String(id) == "polisa" or anchor.distance_to(attach) <= 48.0:
+			draw_line(anchor, attach, line_color, 1.5, true)
+			draw_circle(anchor, 3.0, line_color, true, -1.0, true)
 		draw_style_box(_plate_box(edge), rect)
 		var x := rect.position.x + 12.0
 		for good in Array(entry.goods):
@@ -1688,6 +1734,35 @@ func orbit_hex_polygon(orbit_id: String) -> PackedVector2Array:
 	for index in 6:
 		points.append(center + Vector2.from_angle(TAU * float(index) / 6.0 + PI / 6.0) * radius)
 	return points
+
+func _place_station_visual() -> void:
+	if _world == null: return
+	var hex := station_hex_polygon("polisa")
+	if hex.is_empty(): _world.reset_body_shown_plane("polisa")
+	else:
+		var center := _hex_center(hex)
+		var radius := center.distance_to(hex[0])
+		_world.set_body_shown_plane("polisa", _screen_to_shown(center + Vector2(0.0, radius * 0.52)) * GRID.EXTENT)
+
+## Polisa besitzt eine eigene Space-Map: kleines Hex mit gemeinsamer Kante am Orbithex des Planeten.
+func station_hex_polygon(location_id: String) -> PackedVector2Array:
+	if location_id != "polisa" or not _locations.has(location_id): return PackedVector2Array()
+	var station := _body_for_location(location_id)
+	if station.is_empty() or String(station.get("kind", "")) != "station": return PackedVector2Array()
+	var parent_id := String(station.get("parent_id", ""))
+	for orbit_id: String in _orbits:
+		if String(Dictionary(_orbits[orbit_id]).get("body_id", "")) != parent_id: continue
+		var parent_hex := orbit_hex_polygon(orbit_id)
+		if parent_hex.size() != 6: return PackedVector2Array()
+		var parent_center := _hex_center(parent_hex)
+		var parent_radius := parent_center.distance_to(parent_hex[0])
+		var radius := maxf(12.0, parent_radius * 0.5)
+		var center := parent_center + Vector2(cos(PI / 6.0) * (parent_radius + radius), 0.0)
+		var polygon := PackedVector2Array()
+		for index in 6:
+			polygon.append(center + Vector2.from_angle(TAU * float(index) / 6.0 + PI / 6.0) * radius)
+		return polygon
+	return PackedVector2Array()
 
 ## Orbit-Marker, dessen grosses Sechseck diesen Leinwandpunkt deckt ({} sonst). Kleinere Sechsecke gewinnen bei Ueberlappung.
 func orbit_hex_at(point: Vector2) -> Dictionary:
@@ -1994,7 +2069,7 @@ func set_location_snapshot(locations: Dictionary) -> void:
 			_location_buttons.erase(id)
 	for id in locations:
 		if not _location_buttons.has(id):
-			var created:=Button.new()
+			var created: Button = StationHexButton.new() if String(id) == "polisa" else Button.new()
 			created.name="PlanetSite_"+String(id)
 			created.custom_minimum_size = Vector2(18,18)
 			_style_hit_target(created)
@@ -2008,6 +2083,7 @@ func set_location_snapshot(locations: Dictionary) -> void:
 		button.disabled=not bool(data.get("available",false))
 		button.tooltip_text=String(data.get("name",id))+"\n"+(COURSE_SITE_HINT if bool(data.get("course_target",false)) else String(data.get("reason","Ort auswaehlen")))+("\nKeine Güterdaten" if Array(data.get("goods",[])).is_empty() else "")
 	_layout_location_buttons()
+	_place_station_visual()
 
 func _body_for_location(id: String) -> Dictionary:
 	if id.is_empty(): return {}
@@ -2025,6 +2101,8 @@ func _hex_center(points: PackedVector2Array) -> Vector2:
 
 
 func location_map_point(id: String) -> Vector2:
+	var station_hex := station_hex_polygon(id)
+	if not station_hex.is_empty(): return screen_to_map(_hex_center(station_hex))
 	var body := _body_for_location(id)
 	if not body.is_empty() and _world != null:
 		return screen_to_map(_hex_center(_world.surface_hex(body)))
@@ -2080,9 +2158,11 @@ func _layout_location_buttons() -> void:
 		var button: Button = _location_buttons[id]
 		var is_surface := not _body_for_location(id).is_empty()
 		var extent := maxf(MIN_LOCATION_DIAMETER_PX, clampf(_pixels_per_unit() * 1.8, 5.0, 18.0)) if is_surface else 18.0
+		var station_hex := station_hex_polygon(String(id))
+		if not station_hex.is_empty(): extent = _hex_center(station_hex).distance_to(station_hex[0]) * 2.0
 		button.custom_minimum_size = Vector2.ONE * extent
 		button.size = Vector2.ONE * extent
-		button.position = (_site_centers[id] if _site_centers.has(id) else map_to_screen(location_map_point(id))) - button.size * 0.5
+		button.position = _location_anchor(String(id)) - button.size * 0.5
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE if button.disabled else Control.MOUSE_FILTER_STOP
 		button.text = ""
 	if _recenter != null:

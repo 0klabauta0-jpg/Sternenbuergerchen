@@ -99,3 +99,6 @@ KI-Referenz zeigt das Ziel; nur echte geöffnete Godotbilder belegen Umsetzung.
 
 ## Nutzerkorrektur 02.12.2026: Orbit am Koerper-Hex
 Der separate kleine OM-Marker auf der Sternkarte entfaellt. Das grosse Hex des jeweiligen Planeten, Mondes oder Planetoiden bedient dasselbe autorisierte Orbitziel und die bisherige Vorauswahl; die eigentliche Reise bleibt ausdruecklich. Die OM-Baumaktion und interne Alias-IDs bleiben bestehen. Diese neuere Vorgabe ersetzt allein die obige Kartenanzeige des separaten OM-Markers.
+
+## Nutzerkorrektur 02.12.2026: Polisa-Stationshex
+Polisa ist eine Station mit eigener Space-Map und wird als Sonderfall mit einem kleinen, an das grosse Orbit-Hex des zugehoerigen Planeten angedockten Stationshex dargestellt. Der vorhandene Polisa-Ortspunkt liegt in diesem kleinen Hex und bleibt als Polisa-Ziel bedienbar; das grosse Planetenhex behaelt sein Orbitziel. Sonstige Planeten verwenden weiterhin ausschliesslich ihr grosses Orbit-Hex. Die Identitaeten und Reisevertraege bleiben unveraendert.

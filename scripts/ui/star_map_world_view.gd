@@ -61,6 +61,16 @@ func update_camera(pixel_size: Vector2, pixels_per_unit: float, center: Vector2)
 	_camera.look_at_from_position(focus + DISTANCE * Vector3(0, TILT, sqrt(1.0 - TILT * TILT)), focus)
 	render_target_update_mode = UPDATE_ONCE
 
+## Rein visuelle Platzierung in der bereits gespreizten Kartenebene.
+## _body_points und die autoritativen Datenpositionen bleiben unveraendert.
+func set_body_shown_plane(id: String, plane: Vector2) -> void:
+	if not _spheres.has(id): return
+	_spheres[id].position = Vector3(plane.x, 0.0, plane.y)
+	render_target_update_mode = UPDATE_ONCE
+
+func reset_body_shown_plane(id: String) -> void:
+	if _body_points.has(id): set_body_shown_plane(id, shown_plane(_body_points[id]))
+
 func update_bodies(bodies: Dictionary) -> void:
 	for id in _spheres.keys():
 		if not bodies.has(id):
