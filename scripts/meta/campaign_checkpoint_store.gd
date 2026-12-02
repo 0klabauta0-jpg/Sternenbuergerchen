@@ -5,33 +5,38 @@ const MAX_BYTES := 4 * 1024 * 1024
 const HEX_CHECKPOINT_CONTRACT := "res://scripts/core/hex_checkpoint_transaction.gd"
 ## Task 5b: ausstehender Malus nach Totalverlust, eigene Datei neben dem Checkpoint (der Checkpoint selbst bleibt unberuehrt).
 const PENDING_TOTAL_LOSS_PATH := "user://campaigns/introduction/pending_total_loss_v1.json"
+const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
+const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 
 ## Schreibt den ausstehenden Malus (loss_id, job_id, penalty) zusammen mit der Pruefsumme der Checkpoint-Datei, auf die er sich
 ## bezieht. Erst vollstaendig in eine .tmp-Datei, dann ersetzen (wie der Checkpoint).
-static func save_pending_total_loss(record: Dictionary, path: String = PENDING_TOTAL_LOSS_PATH, checkpoint_path: String = DEFAULT_PATH) -> Dictionary:
+static func save_pending_total_loss(record: Dictionary, path: String = PENDING_TOTAL_LOSS_PATH, checkpoint_path: String = DEFAULT_PATH, expected_checkpoint_sha: String = "") -> Dictionary:
 	if not _valid_path(path) or not _valid_path(checkpoint_path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
 	if typeof(record.get("loss_id")) != TYPE_STRING or String(record.loss_id).is_empty() or typeof(record.get("penalty")) != TYPE_DICTIONARY:
 		return {"ok":false,"reason":"invalid_pending_total_loss"}
+	var lease: Dictionary = LOCK.acquire([path, checkpoint_path])
+	if not lease.ok: return lease
+	var result := _save_pending_total_loss_locked(record, path, checkpoint_path, expected_checkpoint_sha)
+	if result.get("retain_lock", false): return result
+	if not LOCK.release(lease): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
+	return result
+
+static func _save_pending_total_loss_locked(record: Dictionary, path: String, checkpoint_path: String, expected_checkpoint_sha: String) -> Dictionary:
+	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(checkpoint_path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not FileAccess.file_exists(checkpoint_path):
 		return {"ok":false,"reason":"checkpoint_missing"}
 	var stored: Dictionary = record.duplicate(true)
 	stored["checkpoint_sha256"] = FileAccess.get_sha256(checkpoint_path)
-	var absolute := ProjectSettings.globalize_path(path)
-	if DirAccess.make_dir_recursive_absolute(absolute.get_base_dir()) != OK:
-		return {"ok":false,"reason":"checkpoint_directory_failed"}
-	var temporary := absolute + ".tmp"
-	var file := FileAccess.open(temporary, FileAccess.WRITE)
-	if file == null:
-		return {"ok":false,"reason":"checkpoint_write_failed"}
-	file.store_string(JSON.stringify(stored, "\t", true))
-	file.flush()
-	var error := file.get_error()
-	file.close()
-	if error != OK:
-		return {"ok":false,"reason":"checkpoint_write_failed"}
-	if DirAccess.rename_absolute(temporary, absolute) != OK:
-		return {"ok":false,"reason":"checkpoint_replace_failed"}
+	if String(stored.checkpoint_sha256).is_empty(): return {"ok":false,"reason":"checkpoint_unreadable"}
+	if not expected_checkpoint_sha.is_empty() and expected_checkpoint_sha != stored.checkpoint_sha256:
+		return {"ok":false,"reason":"checkpoint_changed"}
+	if FileAccess.file_exists(path):
+		var existing := load_pending_total_loss(path, checkpoint_path)
+		if not existing.get("ok", false): return {"ok":false,"reason":"pending_invalid"}
+		if existing.get("matches_checkpoint", false): return {"ok":false,"reason":"pending_total_loss_already_exists"}
+	if ATOMIC.write_text(path, JSON.stringify(stored, "\t", true)) != OK:
+		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
 	return {"ok":true,"record":stored}
 
 ## Liest den ausstehenden Malus. ok false: keine Datei (reason pending_missing) oder unlesbar (pending_invalid).
@@ -44,16 +49,30 @@ static func load_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, chec
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null or file.get_length() > MAX_BYTES:
 		return {"ok":false,"reason":"pending_invalid"}
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY or typeof(parsed.get("loss_id")) != TYPE_STRING or String(parsed.loss_id).is_empty() or typeof(parsed.get("penalty")) != TYPE_DICTIONARY or typeof(parsed.get("checkpoint_sha256")) != TYPE_STRING:
+	var parser := JSON.new()
+	var parse_error := parser.parse(file.get_as_text())
+	file.close()
+	var parsed: Variant = parser.data
+	if parse_error != OK or typeof(parsed) != TYPE_DICTIONARY or typeof(parsed.get("loss_id")) != TYPE_STRING or String(parsed.loss_id).is_empty() or typeof(parsed.get("penalty")) != TYPE_DICTIONARY or typeof(parsed.get("checkpoint_sha256")) != TYPE_STRING:
 		return {"ok":false,"reason":"pending_invalid"}
 	var matches := FileAccess.file_exists(checkpoint_path) and FileAccess.get_sha256(checkpoint_path) == String(parsed.checkpoint_sha256)
 	return {"ok":true,"record":parsed,"matches_checkpoint":matches}
 
 ## Loescht die Zusatzdatei (keine Datei ist auch in Ordnung).
-static func clear_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH) -> Dictionary:
+static func clear_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, expected_sha: String = "") -> Dictionary:
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
+	var lease: Dictionary = LOCK.acquire([path])
+	if not lease.ok: return lease
+	var result := _clear_pending_total_loss_locked(path, expected_sha)
+	if result.get("retain_lock", false): return result
+	if not LOCK.release(lease): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
+	return result
+
+static func _clear_pending_total_loss_locked(path: String, expected_sha: String) -> Dictionary:
+	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if not expected_sha.is_empty() and FileAccess.file_exists(path) and FileAccess.get_sha256(path) != expected_sha:
+		return {"ok":false,"reason":"pending_changed"}
 	var absolute := ProjectSettings.globalize_path(path)
 	if FileAccess.file_exists(path) and DirAccess.remove_absolute(absolute) != OK:
 		return {"ok":false,"reason":"pending_remove_failed"}
@@ -427,8 +446,11 @@ static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH) -> Dictionar
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null or file.get_length() > MAX_BYTES:
 		return {"ok":false,"reason":"checkpoint_unreadable"}
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY:
+	var parser := JSON.new()
+	var parse_error := parser.parse(file.get_as_text())
+	file.close()
+	var parsed: Variant = parser.data
+	if parse_error != OK or typeof(parsed) != TYPE_DICTIONARY:
 		return {"ok":false,"reason":"invalid_checkpoint_json"}
 	# Nur im Speicher: die Datei bleibt, wie sie ist (ein Einsatzstand haengt an ihrer Pruefsumme).
 	var relocated: Array = adopt_relocated_maps(parsed)
@@ -480,28 +502,36 @@ static func _relocation_notices(payload: Dictionary, relocated: Array) -> Array:
 static func save_checkpoint(payload: Dictionary, path: String = DEFAULT_PATH) -> Dictionary:
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
+	var guarded_paths := [path]
+	if path.to_lower() == DEFAULT_PATH.to_lower(): guarded_paths.append(PENDING_TOTAL_LOSS_PATH)
+	var lease: Dictionary = LOCK.acquire(guarded_paths)
+	if not lease.ok: return lease
+	var saved: Dictionary
+	if path.to_lower() == DEFAULT_PATH.to_lower() and DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(PENDING_TOTAL_LOSS_PATH)):
+		saved = {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	elif path.to_lower() == DEFAULT_PATH.to_lower() and FileAccess.file_exists(PENDING_TOTAL_LOSS_PATH):
+		var pending := load_pending_total_loss(PENDING_TOTAL_LOSS_PATH, path)
+		if not pending.get("ok", false): saved = {"ok":false,"reason":"pending_invalid"}
+		elif pending.get("matches_checkpoint", false): saved = {"ok":false,"reason":"pending_total_loss_unapplied"}
+		else: saved = _save_checkpoint_locked(payload, path)
+	else:
+		saved = _save_checkpoint_locked(payload, path)
+	if saved.get("retain_lock", false): return saved
+	if not LOCK.release(lease): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
+	return saved
+
+static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_version: String = "") -> Dictionary:
 	var result := validate_payload(payload)
 	if not result.ok:
 		return result
+	if FileAccess.file_exists(path):
+		var prior := _load_checkpoint_from_disk(path)
+		if not prior.get("ok", false): return {"ok":false,"reason":"previous_checkpoint_invalid"}
 	var content := JSON.stringify(payload, "\t", true)
 	if content.to_utf8_buffer().size() > MAX_BYTES:
 		return {"ok":false,"reason":"checkpoint_too_large"}
-	var absolute := ProjectSettings.globalize_path(path)
-	if DirAccess.make_dir_recursive_absolute(absolute.get_base_dir()) != OK:
-		return {"ok":false,"reason":"checkpoint_directory_failed"}
-	var temporary := absolute + ".tmp"
-	var file := FileAccess.open(temporary, FileAccess.WRITE)
-	if file == null:
-		return {"ok":false,"reason":"checkpoint_write_failed"}
-	file.store_string(content)
-	file.flush()
-	var error := file.get_error()
-	file.close()
-	if error != OK:
-		return {"ok":false,"reason":"checkpoint_write_failed"}
-	# Godot rename replaces the existing file in the same directory atomically.
-	if DirAccess.rename_absolute(temporary, absolute) != OK:
-		return {"ok":false,"reason":"checkpoint_replace_failed"}
+	if ATOMIC.write_text(path, content, expected_version) != OK:
+		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
 	return {"ok":true,"payload":payload.duplicate(true)}
 
 static func _positive_number(value: Variant) -> bool:

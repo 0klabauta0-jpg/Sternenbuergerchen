@@ -158,6 +158,8 @@ var _game_start_request: Dictionary = {}
 var _campaign_start: RefCounted
 # Task 5b: Der Malus nach Totalverlust ist angewendet, der Basis-Checkpoint dazu aber noch nicht geschrieben.
 var _total_loss_penalty_unsaved: bool = false
+var _pending_total_loss_applied_sha256: String = ""
+var _pending_total_loss_staged_sha256: String = ""
 var _active_autosave_next_msec: int = 0
 ## RF-M2b: Einstellung "Autosave im Einsatz" (Schalter, Abstand). Einmal beim Start gelesen, danach nur noch ueber apply_autosave_settings
 ## (Gruppe "autosave_settings_listeners", vom Einstellungsmenue beim Speichern gerufen); nie pro Frame aus der Datei.
@@ -447,12 +449,14 @@ func _ready() -> void:
 	if is_campaign_start(): _reset_completion_save_baseline()
 	# Task 5b: der Malus wird sofort mit dem Basisstand gespeichert (ersetzt auch den ausstehenden Eintrag).
 	if _total_loss_penalty_unsaved:
-		_total_loss_penalty_unsaved = false
 		var penalty_save: Dictionary = _campaign_start.save_home_checkpoint(self,_singleplayer_runtime,true)
 		set_meta("campaign_checkpoint_result", penalty_save)
 		# Erst nach dem Speichern loeschen: ein Abbruch dazwischen laesst eine veraltete Zusatzdatei (anderer Stand) zurueck.
 		if bool(penalty_save.get("ok", false)):
-			CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss()
+			_total_loss_penalty_unsaved = false
+			var cleared: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH, _pending_total_loss_applied_sha256)
+			if not cleared.get("ok", false): push_warning("Notrettung: Zusatzdatei blieb erhalten (%s)" % cleared.get("reason", ""))
+			_pending_total_loss_applied_sha256 = ""
 	call_deferred("_sync_mission_host_visibility")
 	call_deferred("_apply_release_start_mission_deeplink")
 	call_deferred("_apply_release_lz_drop_preview_deeplink")
@@ -5236,13 +5240,22 @@ func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
 	var rules: Dictionary = _get_campaign_casualty_rules()
 	if rules.is_empty():
 		return {}
+	var checkpoint_sha := FileAccess.get_sha256(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH) if FileAccess.file_exists(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH) else ""
 	var loaded: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_checkpoint()
 	if not bool(loaded.get("ok", false)):
 		push_error("Notrettung: Basisstand nicht lesbar (%s), kein Malus" % String(loaded.get("reason", "")))
 		return {}
+	if checkpoint_sha.is_empty() or FileAccess.get_sha256(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH) != checkpoint_sha:
+		push_error("Notrettung: Basisstand hat sich waehrend des Lesens geaendert")
+		return {}
 	var payload: Dictionary = Dictionary(loaded.get("payload", {}))
+	var known_path: String = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
+	var known_sha := FileAccess.get_sha256(known_path) if FileAccess.file_exists(known_path) else ""
 	var known: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss()
 	if bool(known.get("ok", false)) and bool(known.get("matches_checkpoint", false)):
+		if known_sha.is_empty() or not FileAccess.file_exists(known_path) or FileAccess.get_sha256(known_path) != known_sha:
+			push_error("Notrettung: Zusatzdatei hat sich waehrend des Lesens geaendert")
+			return {}
 		var known_penalty: Dictionary = Dictionary(Dictionary(known.get("record", {})).get("penalty", {})).duplicate(true)
 		known_penalty["loss_id"] = String(Dictionary(known.get("record", {})).get("loss_id", ""))
 		return known_penalty
@@ -5251,10 +5264,16 @@ func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
 	penalty["morale_unit_ids"] = Array(penalty.get("morale_unit_ids", PackedStringArray()))
 	var job_id: String = String(_active_singleplayer_identity.get("job_id", mission_result.get("job_id", "")))
 	var loss_id: String = ("%s|%s|%s|%s|%d|%d" % [String(_campaign_start.get("campaign_run_id")), job_id, String(_active_singleplayer_identity.get("location_id", "")), String(_active_singleplayer_identity.get("craft_id", "")), Time.get_unix_time_from_system(), Time.get_ticks_usec()]).sha256_text()
-	var saved: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.save_pending_total_loss({"loss_id": loss_id, "job_id": job_id, "penalty": penalty.duplicate(true)})
+	var saved: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.save_pending_total_loss({"loss_id": loss_id, "job_id": job_id, "penalty": penalty.duplicate(true)}, CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH, CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH, checkpoint_sha)
 	if not bool(saved.get("ok", false)):
 		push_error("Notrettung: Malus konnte nicht neben dem Basisstand gesichert werden (%s), kein Malus" % String(saved.get("reason", "")))
 		return {}
+	var staged_sha := FileAccess.get_sha256(known_path) if FileAccess.file_exists(known_path) else ""
+	var staged: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss()
+	if staged_sha.is_empty() or not FileAccess.file_exists(known_path) or FileAccess.get_sha256(known_path) != staged_sha or not staged.get("ok", false) or not staged.get("matches_checkpoint", false) or String(Dictionary(staged.get("record", {})).get("loss_id", "")) != loss_id:
+		push_error("Notrettung: Zusatzdatei wurde nach dem Speichern veraendert")
+		return {}
+	_pending_total_loss_staged_sha256 = staged_sha
 	penalty["loss_id"] = loss_id
 	return penalty
 
@@ -5275,15 +5294,23 @@ func _apply_pending_total_loss_penalty() -> bool:
 	if String(_game_start_request.get("action", "new")) == "new":
 		CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss()
 		return false
+	var pending_path: String = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
+	var pending_sha := FileAccess.get_sha256(pending_path) if FileAccess.file_exists(pending_path) else ""
+	if FileAccess.file_exists(pending_path) and pending_sha.is_empty():
+		push_warning("Notrettung: Zusatzdatei ist nicht lesbar und bleibt erhalten")
+		return false
 	var pending: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss()
+	if not pending_sha.is_empty() and (not FileAccess.file_exists(pending_path) or FileAccess.get_sha256(pending_path) != pending_sha):
+		push_warning("Notrettung: Zusatzdatei hat sich waehrend des Lesens geaendert")
+		return false
 	if not bool(pending.get("ok", false)):
 		if String(pending.get("reason", "")) == "pending_invalid":
 			push_warning("Notrettung: Zusatzdatei unlesbar, wird ohne Wirkung geloescht")
-			CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss()
+			CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(pending_path, pending_sha)
 		return false
 	if not bool(pending.get("matches_checkpoint", false)):
 		push_warning("Notrettung: Zusatzdatei gehoert zu einem anderen Stand (veraltet), wird ohne Wirkung geloescht")
-		CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss()
+		CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(pending_path, pending_sha)
 		return false
 	var rules: Dictionary = _get_campaign_casualty_rules()
 	if rules.is_empty():
@@ -5317,6 +5344,7 @@ func _apply_pending_total_loss_penalty() -> bool:
 	_replace_roster_units(updated_units)
 	_sync_wound_lock()
 	_total_loss_penalty_unsaved = true
+	_pending_total_loss_applied_sha256 = pending_sha
 	return true
 
 

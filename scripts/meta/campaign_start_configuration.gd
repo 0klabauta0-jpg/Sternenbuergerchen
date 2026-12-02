@@ -4,6 +4,8 @@ extends RefCounted
 const PRESETS = preload("res://scripts/npc/unit_roster_presets.gd")
 const STORE = preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const ACTIVE_STORE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
+const CHECKPOINT_LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
+const ATOMIC_WRITER = preload("res://scripts/core/atomic_file_writer.gd")
 const PERSONALITIES = preload("res://scripts/meta/personality_catalog.gd")
 const BASE_MAP :="res://maps/campaign_intro_base.json"
 const HEX_AUTOSAVE_INTERVAL_MSEC := 5 * 60 * 1000
@@ -22,14 +24,22 @@ var _hex_failed_msec: int = -1
 var _hex_failed_result: Dictionary = {}
 var _retired_active_sha256 := ""
 var _retire_active_on_home_save := false
+var _home_checkpoint_version: String = ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH)
 
 func configure(flow: Node, request: Dictionary) -> void:
+	_home_checkpoint_version = ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH)
+	if _home_checkpoint_version == "unreadable":
+		error_message = "Kampagnenstand ist nicht lesbar. Zurück zum Menü."
+		return
 	var run_source: Dictionary = {}
 	entry = request.duplicate(true)
 	var action := String(request.get("action", "new"))
 	_retire_active_on_home_save = action == "new"
 	if action in ["continue", "continue_home"]:
 		var loaded: Dictionary = STORE.load_checkpoint()
+		if ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH) != _home_checkpoint_version:
+			error_message = "Kampagnenstand wurde gleichzeitig geändert. Zurück zum Menü."
+			return
 		if not bool(loaded.get("ok", false)):
 			error_message = "Kampagnenstand konnte nicht geladen werden. Zurück zum Menü."
 			return
@@ -286,26 +296,70 @@ func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dic
 	var captured := capture_home_checkpoint(flow, runtime)
 	if not captured.get("ok", false): return _remember_hex_save_failure(scope,captured) if hex_export else captured
 	var payload: Dictionary = captured.payload
+	var lease: Dictionary = CHECKPOINT_LOCK.acquire([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH])
+	if not lease.ok: return _remember_hex_save_failure(scope,lease) if hex_export else lease
+	var result := _commit_home_checkpoint_locked(flow, payload, hex_export, scope)
+	if result.get("retain_lock", false): return _remember_hex_save_failure(scope,result) if hex_export else result
+	if not CHECKPOINT_LOCK.release(lease):
+		result = {"ok":false,"reason":"checkpoint_lock_release_failed"}
+	return _remember_hex_save_failure(scope,result) if hex_export and not result.get("ok",false) else result
+
+func _commit_home_checkpoint_locked(flow: Node, payload: Dictionary, hex_export: bool, scope: String) -> Dictionary:
+	if _home_checkpoint_version == "unreadable" or ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH) != _home_checkpoint_version:
+		return {"ok":false,"reason":"checkpoint_changed"}
+	if DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(STORE.PENDING_TOTAL_LOSS_PATH)):
+		return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if FileAccess.file_exists(STORE.PENDING_TOTAL_LOSS_PATH):
+		var pending: Dictionary = STORE.load_pending_total_loss()
+		if not pending.get("ok", false): return {"ok":false,"reason":"pending_invalid"}
+		var applied_sha: Variant = flow.get("_pending_total_loss_applied_sha256")
+		if flow.get("_total_loss_penalty_unsaved") == true and (not applied_sha is String or applied_sha.is_empty() or FileAccess.get_sha256(STORE.PENDING_TOTAL_LOSS_PATH) != applied_sha):
+			return {"ok":false,"reason":"pending_changed"}
+		if pending.get("matches_checkpoint", false):
+			if flow.get("_total_loss_penalty_unsaved") != true:
+				var staged_sha: Variant = flow.get("_pending_total_loss_staged_sha256")
+				if not staged_sha is String or staged_sha.is_empty() or FileAccess.get_sha256(STORE.PENDING_TOTAL_LOSS_PATH) != staged_sha:
+					return {"ok":false,"reason":"pending_total_loss_unapplied"}
+	elif flow.get("_total_loss_penalty_unsaved") == true:
+		return {"ok":false,"reason":"pending_changed"}
 	# Commit the exact superseded file identity WITH the new home checkpoint.
 	# If archiving fails or the process exits after the atomic home rename,
 	# Continue can still ignore only that retired artifact without parsing it.
-	var active_sha := FileAccess.get_sha256(ACTIVE_STORE.DEFAULT_PATH) if _retire_active_on_home_save and FileAccess.file_exists(ACTIVE_STORE.DEFAULT_PATH) else ""
+	if _retire_active_on_home_save and DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(ACTIVE_STORE.DEFAULT_PATH)):
+		return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	var active_exists := _retire_active_on_home_save and FileAccess.file_exists(ACTIVE_STORE.DEFAULT_PATH)
+	var active_sha := FileAccess.get_sha256(ACTIVE_STORE.DEFAULT_PATH) if active_exists else ""
+	if active_exists and active_sha.is_empty(): return {"ok":false,"reason":"checkpoint_unreadable"}
 	if not active_sha.is_empty(): _retired_active_sha256 = active_sha
 	if not _retired_active_sha256.is_empty(): payload["retired_active_checkpoint_sha256"] = _retired_active_sha256
 	var signature: String = JSON.stringify(payload, "", true).sha256_text()
 	if signature == last_save_signature and FileAccess.file_exists(STORE.DEFAULT_PATH):
 		if hex_export: _remember_hex_save_success(scope)
-		return {"ok": true, "unchanged": true}
-	var result: Dictionary = STORE.save_checkpoint(payload)
+		var unchanged := {"ok": true, "unchanged": true}
+		if not active_sha.is_empty():
+			var archived: Dictionary = ACTIVE_STORE._archive_checkpoint_locked(active_sha, ACTIVE_STORE.DEFAULT_PATH)
+			if archived.get("retain_lock", false): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"home_saved":true}
+			unchanged["active_archive"] = archived
+			if archived.get("ok", false):
+				_retire_active_on_home_save = false
+				flow.set_meta("campaign_active_archive", archived)
+		else:
+			_retire_active_on_home_save = false
+		return unchanged
+	var result: Dictionary = STORE._save_checkpoint_locked(payload, STORE.DEFAULT_PATH, _home_checkpoint_version)
 	if result.get("ok", false):
+		_home_checkpoint_version = ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH)
 		if hex_export: _remember_hex_save_success(scope)
 		last_save_signature = signature
-		_retire_active_on_home_save = false
+		_retire_active_on_home_save = active_sha != ""
 		if not active_sha.is_empty():
-			var archived: Dictionary = ACTIVE_STORE.archive_checkpoint(active_sha)
+			var archived: Dictionary = ACTIVE_STORE._archive_checkpoint_locked(active_sha, ACTIVE_STORE.DEFAULT_PATH)
+			if archived.get("retain_lock", false): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"home_saved":true}
 			result["active_archive"] = archived
-			if archived.get("ok", false): flow.set_meta("campaign_active_archive", archived)
-	return _remember_hex_save_failure(scope,result) if hex_export and not result.get("ok",false) else result
+			if archived.get("ok", false):
+				_retire_active_on_home_save = false
+				flow.set_meta("campaign_active_archive", archived)
+	return result
 
 func _remember_hex_save_success(scope: String) -> void:
 	_hex_export_scope = scope
@@ -347,7 +401,13 @@ func _save_active_checkpoint_scoped(flow: Node, runtime: Node) -> Dictionary:
 	payload = wire
 	var validator = load("res://scripts/mission/campaign_active_checkpoint_validation.gd")
 	var store = load("res://scripts/meta/campaign_active_checkpoint_store.gd")
-	return store.save_checkpoint(payload,func(value: Dictionary) -> Dictionary: return validator.validate_live(value,flow,runtime))
+	# The previous snapshot represents an earlier simulation tick; validating it
+	# against today's live scene would reject legitimate movement and boarding.
+	var prior_validator = load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+	var validate_new := func(value: Dictionary) -> Dictionary:
+		if ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH) != _home_checkpoint_version: return {"ok":false,"reason":"checkpoint_changed"}
+		return validator.validate_live(value,flow,runtime)
+	return store.save_checkpoint(payload, validate_new, store.DEFAULT_PATH, prior_validator.validate)
 
 
 func get_save_projection(flow: Node, runtime: Node) -> Dictionary:

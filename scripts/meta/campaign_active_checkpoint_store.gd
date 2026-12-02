@@ -6,8 +6,10 @@ const HOME_PATH := "user://campaigns/introduction/checkpoint_v1.json"
 const MAX_BYTES := 8 * 1024 * 1024
 const MAX_ITEMS := 65536
 const MAX_DEPTH := 32
+const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
+const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 
-static func save_checkpoint(payload: Dictionary, validator: Callable, path: String = DEFAULT_PATH) -> Dictionary:
+static func save_checkpoint(payload: Dictionary, validator: Callable, path: String = DEFAULT_PATH, prior_validator: Callable = Callable()) -> Dictionary:
 	if not _valid_path(path): return _reject("invalid_checkpoint_path")
 	if not validator.is_valid() or not _json_value(payload): return _reject("invalid_active_checkpoint")
 	var validated: Variant = validator.call(payload.duplicate(true))
@@ -18,17 +20,26 @@ static func save_checkpoint(payload: Dictionary, validator: Callable, path: Stri
 	if not parsed is Dictionary: return _reject("invalid_active_checkpoint")
 	validated = validator.call(parsed.duplicate(true))
 	if not validated is Dictionary or not validated.get("ok",false): return validated if validated is Dictionary else _reject("invalid_active_checkpoint")
-	var absolute := ProjectSettings.globalize_path(path)
-	if DirAccess.make_dir_recursive_absolute(absolute.get_base_dir()) != OK: return _reject("checkpoint_directory_failed")
-	var temporary := absolute + ".tmp"
-	var file := FileAccess.open(temporary, FileAccess.WRITE)
-	if file == null: return _reject("checkpoint_write_failed")
-	file.store_string(content)
-	file.flush()
-	var error := file.get_error()
-	file.close()
-	if error != OK: return _reject("checkpoint_write_failed")
-	if DirAccess.rename_absolute(temporary, absolute) != OK: return _reject("checkpoint_replace_failed")
+	var lease: Dictionary = LOCK.acquire([path])
+	if not lease.ok: return lease
+	# Home data can change between capture and acquiring the campaign lock.
+	validated = validator.call(parsed.duplicate(true))
+	var result: Dictionary
+	if not validated is Dictionary or not validated.get("ok", false):
+		result = validated if validated is Dictionary else _reject("invalid_active_checkpoint")
+	else:
+		result = _write_checkpoint_locked(content, path, prior_validator if prior_validator.is_valid() else validator)
+	if result.get("retain_lock", false): return result
+	if not LOCK.release(lease): return _reject("checkpoint_lock_release_failed")
+	return result
+
+static func _write_checkpoint_locked(content: String, path: String, validator: Callable) -> Dictionary:
+	if FileAccess.file_exists(path):
+		var prior := load_checkpoint(validator, path)
+		if not prior.get("ok", false): return _reject("previous_checkpoint_invalid")
+	var error := ATOMIC.write_text(path, content)
+	if error != OK:
+		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
 	return {"ok":true}
 
 static func load_checkpoint(validator: Callable, path: String = DEFAULT_PATH) -> Dictionary:
@@ -51,10 +62,22 @@ static func load_checkpoint(validator: Callable, path: String = DEFAULT_PATH) ->
 # digest prevents a newly written active save from being retired by stale work.
 static func archive_checkpoint(expected_sha256: String, path: String = DEFAULT_PATH) -> Dictionary:
 	if not _valid_path(path): return _reject("invalid_checkpoint_path")
+	var lease: Dictionary = LOCK.acquire([path])
+	if not lease.ok: return lease
+	var result := _archive_checkpoint_locked(expected_sha256, path)
+	if result.get("retain_lock", false): return result
+	if not LOCK.release(lease): return _reject("checkpoint_lock_release_failed")
+	return result
+
+static func _archive_checkpoint_locked(expected_sha256: String, path: String) -> Dictionary:
+	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not FileAccess.file_exists(path): return {"ok":true,"unchanged":true}
 	if expected_sha256.length() != 64 or FileAccess.get_sha256(path) != expected_sha256: return _reject("active_checkpoint_changed")
 	var archived := path.trim_suffix(".json") + ".retired-" + expected_sha256 + ".json"
-	if FileAccess.file_exists(archived) and FileAccess.get_sha256(archived) != expected_sha256: return _reject("active_archive_conflict")
+	if FileAccess.file_exists(archived):
+		if FileAccess.get_sha256(archived) != expected_sha256: return _reject("active_archive_conflict")
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK: return _reject("active_archive_failed")
+		return {"ok":true,"archived_path":archived}
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(archived)) != OK: return _reject("active_archive_failed")
 	return {"ok":true,"archived_path":archived}
 
