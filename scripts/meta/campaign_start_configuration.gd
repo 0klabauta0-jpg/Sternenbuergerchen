@@ -396,14 +396,21 @@ func _remember_hex_save_failure(scope: String, result: Dictionary) -> Dictionary
 
 
 func save_active_checkpoint(flow: Node, runtime: Node, _force: bool = false) -> Dictionary:
+	var lease: Dictionary = CHECKPOINT_LOCK.acquire_guarded([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH])
+	if not lease.get("ok",false): return lease
 	# RF-M2: Der Heimstand ist waehrend dieses einen synchronen Speichervorgangs unveraendert; Capture und beide Pruefungen
 	# lesen ihn ueber den Lesebereich nur einmal von der Platte (Gleichheit je Zugriff ueber die SHA-256 der Datei gesichert).
 	STORE.begin_read_scope()
-	var result: Dictionary = _save_active_checkpoint_scoped(flow, runtime)
+	var result: Variant = _save_active_checkpoint_scoped(flow, runtime, lease.handle)
 	STORE.end_read_scope()
+	if not result is Dictionary:
+		if not CHECKPOINT_LOCK.release_guarded(lease.handle): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
+		return {"ok":false,"reason":"checkpoint_capture_failed"}
+	if result.get("retain_lock",false): return result
+	if not CHECKPOINT_LOCK.release_guarded(lease.handle): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
 	return result
 
-func _save_active_checkpoint_scoped(flow: Node, runtime: Node) -> Dictionary:
+func _save_active_checkpoint_scoped(flow: Node, runtime: Node, lease: Variant) -> Dictionary:
 	var capture = load("res://scripts/mission/campaign_active_mission_capture.gd")
 	var collected: Dictionary = capture.capture_components(flow,runtime)
 	if not collected.get("ok",false): return collected
@@ -424,7 +431,7 @@ func _save_active_checkpoint_scoped(flow: Node, runtime: Node) -> Dictionary:
 	var validate_new := func(value: Dictionary) -> Dictionary:
 		if ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH) != _home_checkpoint_version: return {"ok":false,"reason":"checkpoint_changed"}
 		return validator.validate_live(value,flow,runtime)
-	var saved: Dictionary = store.save_checkpoint(payload, validate_new, store.DEFAULT_PATH, prior_validator.validate, _active_checkpoint_version)
+	var saved: Dictionary = store._save_checkpoint_prelocked(payload, validate_new, store.DEFAULT_PATH, prior_validator.validate, _active_checkpoint_version, lease)
 	if saved.get("ok", false): _active_checkpoint_version = String(saved.get("written_version", "unreadable"))
 	return saved
 

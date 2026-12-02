@@ -126,6 +126,10 @@ static func pending_text(reason: String, detail: String = "") -> String:
 	return "Speichern vorgemerkt: " + cause
 
 static func blocked_text(reason: String, detail: String = "") -> String:
+	if reason == "checkpoint_write_locked":
+		return "Der Spielstand wird gerade verwendet oder ist nach einem Fehler gesperrt. Bitte später erneut versuchen."
+	if reason in ["checkpoint_lock_marker_failed", "checkpoint_lock_release_failed", "checkpoint_lock_scope_invalid"]:
+		return "Die Speichersperre konnte nicht sicher verwendet oder freigegeben werden. Bitte den Spielstand prüfen."
 	if reason == "away_from_checkpoint":
 		return String(AWAY_TEXTS.get(detail, AWAY_TEXTS[""]))
 	# world_active ohne detail (Aufrufer ohne Schiffszustand) bleibt der Reise-Satz unten; mit detail flight/place gelten die Saetze von oben.
