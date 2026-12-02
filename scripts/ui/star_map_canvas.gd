@@ -1297,6 +1297,8 @@ func get_location_labels() -> Dictionary:
 		if not entries_by_body.has(body_id): entries_by_body[body_id] = []
 		entries_by_body[body_id].append(String(id))
 		groups[_stack_root(body_id)] = true
+	# V4: Mare Nostrum remains labelled even without an existing surface map.
+	if _catalog_version == 4 and _bodies.has("planet"): groups["planet"] = true
 	var group_ids: Array = groups.keys()
 	group_ids.sort()
 	var placed: Array[Rect2] = []
@@ -1337,6 +1339,8 @@ func get_location_labels() -> Dictionary:
 		# Direkt neben dem Koerper (kleiner fester Abstand), Pille des Koerpers auf Hoehe seiner Mitte; bei Stoerung nur in der Hoehe verschoben.
 		var root_center := map_to_screen(GRID.pair(_bodies[String(root_id)].position))
 		var root_radius := maxf(12.0, _body_display_radius(_bodies[String(root_id)]) * _pixels_per_unit())
+		var horizontal_radius := root_radius
+		if _catalog_version == 4 and root_id == "planet": horizontal_radius = maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, 38.0)
 		var stack_size := Vector2(width, height)
 		var area := bounds
 		var stack := Rect2()
@@ -1344,19 +1348,20 @@ func get_location_labels() -> Dictionary:
 		# I8: Stapel DIREKT neben dem Koerper: Abstand Koerpermitte -> Stapel hoechstens 1,5 x Radius + 16 px. Platz schafft die
 		# Anzeige-Spreizung der Monde, nicht ein weites Ausweichen. Frei bleiben fremde Stapel, fremde OM-Sechsecke, Ortsmarker,
 		# Schiffsmarken, Warpblasen-Text und Heimat-Schild. Erst wenn eng nichts frei ist, weiter weg (Notweg, Pruefer meldet ihn).
-		var near_limit := root_radius * 1.5 + 16.0
+		var near_limit := horizontal_radius * 1.5 + 16.0
 		# Durchgaenge: eng mit allen Hindernissen; eng, Ortsmarker-Punkte duerfen unter einer Pille liegen (nur sehr enge Flaechen);
 		# weiter weg mit allen Hindernissen; weiter weg ohne Ortsmarker. Schiffsmarke, Warptext, Heimat-Schild bleiben immer frei.
 		# I8 (Bjoern: auch 1280 loesen): eng geht auch direkt UNTER oder UEBER dem Koerper (Stapel liegt an, Koerper ueber/unter
 		# dem Stapel), wenn seitlich kein Platz ist. Abstand dann der Rand des eigenen OM-Sechsecks.
 		var own_min := ENLARGED_ORBIT_HEX_MIN_PX if ENLARGED_BODY_SCALES.has(String(root_id)) else ORBIT_HEX_MIN_RADIUS_PX
+		if _catalog_version == 4 and root_id == "planet": own_min = 38.0
 		var own_hex := maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, own_min)
 		var vertical_gap := maxf(root_radius + STACK_GAP, own_hex + 2.0)
 		var near_options: Array[Rect2] = []
 		for extra in [0.0, 4.0, 8.0]:
 			for step in [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.25, -1.25, 1.5, -1.5, 2.0, -2.0, 2.5, -2.5, 3.0, -3.0, 3.5, -3.5, 4.0, -4.0, 5.0, -5.0]:
 				for side in [1, -1]:
-					var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
+					var x: float = (root_center.x + horizontal_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - horizontal_radius - STACK_GAP - float(extra) - stack_size.x)
 					near_options.append(Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size))
 		for below in [true, false]:
 			var y: float = root_center.y + vertical_gap if below else root_center.y - vertical_gap - stack_size.y
@@ -1366,7 +1371,7 @@ func get_location_labels() -> Dictionary:
 		for extra in [14.0, 28.0, 48.0, 72.0]:
 			for step in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0]:
 				for side in [1, -1]:
-					var x: float = (root_center.x + root_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - root_radius - STACK_GAP - float(extra) - stack_size.x)
+					var x: float = (root_center.x + horizontal_radius + STACK_GAP + float(extra)) if side > 0 else (root_center.x - horizontal_radius - STACK_GAP - float(extra) - stack_size.x)
 					far_options.append(Rect2(Vector2(x, root_center.y - PLATE_HEIGHT * 0.5 + float(step) * STACK_ROW), stack_size))
 		fallback = near_options[0]
 		for pass_index in 4:

@@ -9,6 +9,16 @@ func check(ok:bool,label:String)->void:
  if ok:passed+=1
  else:failed+=1
  print("PASS " if ok else "FAIL ",label)
+func rect_hits_polygon(rect:Rect2,poly:PackedVector2Array)->bool:
+ var corners:=[rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
+ for point in corners:
+  if Geometry2D.is_point_in_polygon(point,poly):return true
+ for point in poly:
+  if rect.has_point(point):return true
+ for i in 4:
+  for j in poly.size():
+   if Geometry2D.segment_intersects_segment(corners[i],corners[(i+1)%4],poly[j],poly[(j+1)%poly.size()])!=null:return true
+ return false
 func _init()->void:call_deferred("run")
 func run()->void:
  root.size=Vector2i(1280,720);root.content_scale_size=Vector2i(1280,720)
@@ -34,6 +44,15 @@ func run()->void:
    check(Vector2(label.get("anchor",Vector2.INF)).distance_to(canvas.call("_location_anchor",id))<0.1,id+" label line targets real marker")
    check(not Rect2(label.get("rect",Rect2())).has_point(Vector2(label.get("anchor",Vector2.INF))),id+" label does not cover its marker")
 
+ var planet_pills:Array=canvas.get_body_pills().filter(func(x):return x.get("id","")=="planet")
+ check(planet_pills.size()==1,"Mare Nostrum has its own body pill without invented maps")
+ if planet_pills.size()==1:
+  var pill:Dictionary=planet_pills[0];var polygon:PackedVector2Array=canvas.orbit_hex_polygon("planet_orbit")
+  check(not rect_hits_polygon(pill.rect,polygon),"Mare pill does not overlap its hex")
+  check(Vector2(pill.anchor).distance_to((polygon[0]+polygon[3])*0.5)<0.1,"Mare pill line targets its body hex")
+ var polisa:Dictionary=labels.get("polisa",{})
+ var station:PackedVector2Array=canvas.station_hex_polygon("polisa")
+ check(polisa.get("visible",false) and station.size()==6 and Vector2(polisa.get("anchor",Vector2.INF)).distance_to((station[0]+station[3])*0.5)<0.1 and Vector2(polisa.get("anchor",Vector2.ZERO)).distance_to(Vector2(polisa.get("attach",Vector2.ZERO)))>1.0,"Polisar label has visible line to station point")
  var world=canvas.get("_world")
  for id in ["moon","dyros","vada","tarin"]:
   check(float(world.get("_spheres")[id].scale.x)>=float(bodies[id].radius)*2.5,id+" body visibly enlarged")
@@ -58,6 +77,14 @@ func run()->void:
   var poly:PackedVector2Array=canvas.orbit_hex_polygon(id)
   if poly.size()!=6:check(false,id+" zoom hex exists");continue
   check(canvas.orbit_hex_at((poly[0]+poly[3])*0.5).get("orbit_id","")==id,id+" remains selectable when zoomed")
+ canvas.zoom_to_body("planet",2.0,false);await process_frame
+ canvas.get_location_labels()
+ var zoom_pills:Array=canvas.get_body_pills().filter(func(x):return x.get("id","")=="planet")
+ check(zoom_pills.size()==1 and not rect_hits_polygon(zoom_pills[0].rect,canvas.orbit_hex_polygon("planet_orbit")),"Mare pill remains outside hex when zoomed")
+ canvas.zoom_to_body("glut_2",2.0,false);await process_frame
+ var zoom_labels:Dictionary=canvas.get_location_labels();var zoom_polisa:Dictionary=zoom_labels.get("polisa",{})
+ var zoom_station:PackedVector2Array=canvas.station_hex_polygon("polisa")
+ check(zoom_polisa.get("visible",false) and zoom_station.size()==6 and Vector2(zoom_polisa.get("anchor",Vector2.INF)).distance_to((zoom_station[0]+zoom_station[3])*0.5)<0.1 and Vector2(zoom_polisa.get("anchor",Vector2.ZERO)).distance_to(Vector2(zoom_polisa.get("attach",Vector2.ZERO)))>1.0,"Polisar line remains bound to station when zoomed")
  var old=TRAVEL.new();old.configure("ship")
  var old_canvas=CANVAS.new();root.add_child(old_canvas);old_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  old_canvas.set_travel_snapshot(old.get_snapshot());await process_frame
