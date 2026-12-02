@@ -114,12 +114,12 @@ func _create_pair(second_case: bool) -> Dictionary:
 		var client: Node = SESSION_SCRIPT.new()
 		# Versus now requires two active sides; do not rely on both Sessions'
 		# default alpha selection when exercising the unrelated rejoin lifecycle.
-		host.call("set_lobby_player_setup", {"team_slot":"team_alpha"})
-		client.call("set_lobby_player_setup", {"team_slot":"team_bravo"})
 		host.name = "Session"
 		client.name = "Session"
 		host_root.add_child(host)
 		client_root.add_child(client)
+		host.call("set_lobby_player_setup", {"team_slot":"team_alpha"})
+		client.call("set_lobby_player_setup", {"team_slot":"team_bravo"})
 		var fixture: Dictionary = {"host_api": host_api, "client_api": client_api, "host_root": host_root, "client_root": client_root, "host": host, "client": client, "port": port}
 		if not bool(host.call("start_host", port)) or not bool(client.call("join_session", "127.0.0.1", port)):
 			await _cleanup_pair(fixture)
