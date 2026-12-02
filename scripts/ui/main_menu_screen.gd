@@ -172,6 +172,7 @@ var _team_editor_selected_unit_id: String = ""
 var _team_editor_title_label: Label = null
 var _team_editor_name_edit: LineEdit = null
 var _team_editor_summary_label: Label = null
+var _team_editor_save_error: String = ""
 var _team_editor_emblem_option: OptionButton = null
 var _team_editor_emblem_preview: TextureRect = null
 var _team_editor_budget_label: Label = null
@@ -253,7 +254,12 @@ func _ready() -> void:
 	_focus_primary_entry()
 	_apply_menu_style()
 	_fit_menu_to_viewport()
-	_status_label.text = _ready_status_text()
+	if OS.get_name() == "Windows" and not ClassDB.class_exists("NativeFileExchange"):
+		_status_label.text = "Die Windows-Speicherkomponente fehlt. Speichern ist gesperrt; bitte die Installation reparieren."
+	elif not bool(_last_start_roster_store_result.get("ok", true)):
+		_status_label.text = _roster_save_failure_text(_last_start_roster_store_result, "Team konnte nicht gespeichert werden.")
+	else:
+		_status_label.text = _ready_status_text()
 	if get_tree().root.has_meta("campaign_start_error"):
 		var start_error: String = String(get_tree().root.get_meta("campaign_start_error"))
 		_status_label.text = start_error
@@ -723,7 +729,10 @@ func ensure_start_roster_exists(seed: String = "", roster_size: int = -1) -> Dic
 		_team_editor_selected_unit_id = _resolve_team_editor_selected_unit_id("")
 	_refresh_team_library()
 	_refresh_team_editor()
-	_status_label.text = _ready_status_text() if bool(Dictionary(first_start.get("summary", {})).get("valid", false)) else "Team ungültig – im Bereich Teams ein neues Team erzeugen."
+	if not bool(first_start.get("ok", false)):
+		_status_label.text = _roster_save_failure_text(first_start, "Team konnte nicht gespeichert werden.")
+	else:
+		_status_label.text = _ready_status_text() if bool(Dictionary(first_start.get("summary", {})).get("valid", false)) else "Team ungültig – im Bereich Teams ein neues Team erzeugen."
 	return first_start
 
 
@@ -775,7 +784,7 @@ func confirm_new_start_roster() -> Dictionary:
 	var reset_result: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("reset_roster", next_seed, _start_roster_size, _start_roster_profile_id, _start_roster_save_path, true))
 	_last_start_roster_store_result = reset_result.duplicate(true)
 	if not bool(reset_result.get("ok", false)):
-		_status_label.text = "Team konnte nicht gespeichert werden."
+		_status_label.text = _roster_save_failure_text(reset_result, "Team konnte nicht gespeichert werden.")
 		return {
 			"created": false,
 			"reason": String(reset_result.get("reason", "roster_reset_failed")),
@@ -1898,7 +1907,7 @@ func _activate_selected_team_entry(play_sound: bool = true) -> Dictionary:
 		if play_sound:
 			_play_ui_sfx("confirm", "activate_roster_entry")
 	else:
-		_status_label.text = "Aktivieren fehlgeschlagen."
+		_status_label.text = _roster_save_failure_text(result, "Aktivieren fehlgeschlagen.")
 		if play_sound:
 			_play_ui_sfx("warning", "activate_roster_entry_failed")
 	_refresh_team_library()
@@ -1948,12 +1957,30 @@ func _normalize_start_team_editor(save_if_changed: bool) -> Dictionary:
 	return normalized
 
 
+func _roster_save_failure_text(result: Dictionary, fallback: String) -> String:
+	var detail: Dictionary = Dictionary(result.get("save", result))
+	var lock_path: String = String(result.get("lock_path", detail.get("lock_path", "")))
+	if lock_path.is_empty() and int(detail.get("error", result.get("save_error", OK))) == ERR_BUSY:
+		lock_path = ProjectSettings.globalize_path(String(detail.get("path", _start_roster_save_path))) + ".write-lock"
+	if not lock_path.is_empty():
+		return "Team konnte nicht gespeichert werden: Alle Spielinstanzen beenden. Ist die Datei verschwunden, zuerst ihre Sicherung wiederherstellen. Danach den leeren Ordner %s entfernen." % lock_path
+	if int(detail.get("error", result.get("save_error", OK))) == ERR_UNAVAILABLE:
+		return "Team konnte nicht gespeichert werden: Die Windows-Speicherkomponente fehlt. Installation reparieren."
+	return fallback
+
+
 func _save_team_editor_roster_state(_reason: String, refresh_library: bool = true) -> Dictionary:
 	if _team_editor_roster.is_empty():
 		return {"ok": false, "reason": "missing_roster"}
 	var path: String = _team_editor_roster_path if not _team_editor_roster_path.strip_edges().is_empty() else _start_roster_save_path
 	var save_result: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("save_roster", _team_editor_roster, _start_roster_profile_id, path))
 	_last_start_roster_store_result = save_result.duplicate(true)
+	_team_editor_save_error = "" if bool(save_result.get("ok", false)) else _roster_save_failure_text(save_result, "Team konnte nicht gespeichert werden. Bitte erneut versuchen.")
+	if _team_editor_summary_label != null:
+		_team_editor_summary_label.text = _team_editor_save_error
+		_team_editor_summary_label.visible = not _team_editor_save_error.is_empty()
+	if not bool(save_result.get("ok", false)) and _status_label != null:
+		_status_label.text = _team_editor_save_error
 	if bool(save_result.get("ok", false)) and path == _start_roster_save_path:
 		_start_roster = _team_editor_roster.duplicate(true)
 		_refresh_team_name_controls()
@@ -2008,8 +2035,8 @@ func _refresh_team_editor() -> void:
 	if _team_editor_name_edit != null:
 		_team_editor_name_edit.text = String(identity.get("team_name", ""))
 	if _team_editor_summary_label != null:
-		_team_editor_summary_label.text = ""
-		_team_editor_summary_label.visible = false
+		_team_editor_summary_label.text = _team_editor_save_error
+		_team_editor_summary_label.visible = not _team_editor_save_error.is_empty()
 	_refresh_team_editor_emblems(editor)
 	_refresh_team_editor_focus_controls(editor)
 	_refresh_team_editor_view_buttons()
@@ -3228,6 +3255,12 @@ func _save_start_roster_state(_reason: String) -> Dictionary:
 		return {"ok": false, "reason": "missing_roster"}
 	var save_result: Dictionary = Dictionary(PLAYER_ROSTER_STORE_SCRIPT.call("save_roster", _start_roster, _start_roster_profile_id, _start_roster_save_path))
 	_last_start_roster_store_result = save_result.duplicate(true)
+	_team_editor_save_error = "" if bool(save_result.get("ok", false)) else _roster_save_failure_text(save_result, "Team konnte nicht gespeichert werden. Bitte erneut versuchen.")
+	if _team_editor_summary_label != null:
+		_team_editor_summary_label.text = _team_editor_save_error
+		_team_editor_summary_label.visible = not _team_editor_save_error.is_empty()
+	if not bool(save_result.get("ok", false)) and _status_label != null:
+		_status_label.text = _team_editor_save_error
 	return save_result
 
 

@@ -1,0 +1,173 @@
+extends SceneTree
+
+const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
+const SCENARIO = preload("res://scripts/mission/mission_scenario_data.gd")
+const ROSTER = preload("res://scripts/meta/player_roster_store.gd")
+const GENERATOR = preload("res://scripts/meta/start_roster_generator.gd")
+const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
+const EDITOR: PackedScene = preload("res://scenes/editor/map_editor.tscn")
+const MENU: PackedScene = preload("res://scenes/ui/main_menu.tscn")
+const MAP_PATH = "user://review_atomic_map.json"
+const SCENARIO_PATH = "user://review_atomic_scenario.json"
+const ROSTER_PATH = "user://review_atomic_profile/roster_v1.json"
+const PROFILE = "review_atomic"
+var checks := 0
+var failures := 0
+var injected_backup := ""
+
+func _init() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		print("FAIL: ", label)
+
+func fail_after_open(_file: FileAccess, _data: PackedByteArray) -> bool:
+	return false
+
+func fail_after_partial(file: FileAccess, data: PackedByteArray) -> bool:
+	file.store_buffer(data.slice(0, maxi(1, int(data.size() / 2))))
+	return false
+
+func concurrent_write(path: String, data: PackedByteArray) -> int:
+	return ATOMIC.write_bytes(path, data)
+
+func fail_after_old_name_moved(_temporary: String, target: String, backup: String) -> Dictionary:
+	injected_backup = backup
+	var moved := DirAccess.rename_absolute(target, backup)
+	return {"ok": false, "backup_retained": moved == OK, "target_present": false, "win32_error": 1177}
+
+func _run() -> void:
+	var isolated: Dictionary = GUARD.verdict_from_environment()
+	if not isolated.ok:
+		print("ISOLATION REFUSED: ", isolated.reason)
+		quit(2)
+		return
+	if OS.get_name() != "Windows":
+		print("Windows required for locked destination test")
+		quit(2)
+		return
+	var map = MAP.load_from_file("res://maps/test_mission.json")
+	check(map.save_to_file(MAP_PATH) == OK, "map fixture")
+	var digest := FileAccess.get_sha256(MAP_PATH)
+	var replacement := "incomplete replacement".to_utf8_buffer()
+	check(ATOMIC.write_bytes(MAP_PATH, replacement, fail_after_open) != OK and FileAccess.get_sha256(MAP_PATH) == digest, "failure after opening temporary preserves map")
+	check(ATOMIC.write_bytes(MAP_PATH, replacement, fail_after_partial) != OK and FileAccess.get_sha256(MAP_PATH) == digest, "partial temporary write preserves map")
+	var failure_path := "user://review_atomic_interrupted_exchange.json"
+	var failure_file := FileAccess.open(failure_path, FileAccess.WRITE)
+	failure_file.store_string("old-content")
+	failure_file.close()
+	var original_hash := FileAccess.get_sha256(failure_path)
+	check(ATOMIC.write_bytes(failure_path, replacement, Callable(), fail_after_old_name_moved) == ERR_BUSY, "exchange failure retains lock")
+	check(DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(failure_path) + ".write-lock") and FileAccess.get_sha256(injected_backup) == original_hash, "exchange failure preserves old bytes and blocks retries")
+	check(ATOMIC.write_text(failure_path, "must-not-replace") == ERR_BUSY, "uncertain exchange rejects retry")
+	var native = ClassDB.instantiate("NativeFileExchange")
+	check(bool(native.call("restore_backup_if_missing", ProjectSettings.globalize_path(failure_path), injected_backup)), "native helper restores saved original")
+	check(DirAccess.remove_absolute(ProjectSettings.globalize_path(failure_path) + ".write-lock") == OK and FileAccess.get_sha256(failure_path) == original_hash, "manual release after restore retains original")
+	var held := FileAccess.open(MAP_PATH, FileAccess.READ)
+	map.set_map_name("changed map")
+	check(map.save_to_file(MAP_PATH) != OK, "locked map replacement fails")
+	check(FileAccess.get_sha256(MAP_PATH) == digest, "failed map replacement preserves original hash")
+	var editor = EDITOR.instantiate()
+	editor.set("map_file_path", MAP_PATH)
+	editor.set("_palette_authoring_preferences_path", "user://review_atomic_prefs.json")
+	root.add_child(editor)
+	for i in 5: await process_frame
+	editor.get("_terrain_map_data").call("set_map_name", "edited map")
+	editor.call("_mark_dirty", true)
+	check(int(editor.call("_save_current_map")) != OK and bool(editor.get("_dirty")), "failed editor save retains dirty state")
+	check(String(editor.get("_status_note")).contains("konnte nicht gespeichert") and FileAccess.get_sha256(MAP_PATH) == digest, "failed editor save is visible and preserves original")
+	editor.set("_current_map_path", "user://previous_editor_path.json")
+	editor.call("_on_save_as_file_selected", MAP_PATH)
+	check(editor.get("_current_map_path") == "user://previous_editor_path.json" and bool(editor.get("_dirty")), "failed Save As keeps previous path and dirty draft")
+	editor.queue_free()
+	for i in 3: await process_frame
+	held.close()
+	check(map.save_to_file(MAP_PATH) == OK and MAP.load_from_file(MAP_PATH).get_map_name() == "changed map", "map retry loads new contents")
+	var scenario = SCENARIO.new({"scenario_id":"before", "display_name":"Before", "map_file_path":MAP_PATH})
+	check(scenario.save_to_file(SCENARIO_PATH) == OK, "scenario fixture")
+	digest = FileAccess.get_sha256(SCENARIO_PATH)
+	held = FileAccess.open(SCENARIO_PATH, FileAccess.READ)
+	scenario.scenario_id = "after"
+	check(scenario.save_to_file(SCENARIO_PATH) != OK, "locked scenario replacement fails")
+	check(FileAccess.get_sha256(SCENARIO_PATH) == digest, "failed scenario replacement preserves original hash")
+	held.close()
+	check(scenario.save_to_file(SCENARIO_PATH) == OK and SCENARIO.load_from_file(SCENARIO_PATH).scenario_id == "after", "scenario retry loads new contents")
+	var roster: Dictionary = GENERATOR.generate_start_roster("review_atomic_before", 6, PROFILE)
+	check(ROSTER.save_roster(roster, PROFILE, ROSTER_PATH).ok, "profile fixture")
+	digest = FileAccess.get_sha256(ROSTER_PATH)
+	check(not ROSTER.save_roster({}, PROFILE, ROSTER_PATH).ok and FileAccess.get_sha256(ROSTER_PATH) == digest, "invalid roster validation preserves active hash")
+	var menu = MENU.instantiate()
+	menu.set("_start_roster_profile_id", PROFILE)
+	menu.set("_start_roster_save_path", ROSTER_PATH)
+	root.add_child(menu)
+	for i in 4: await process_frame
+	menu.call("open_team_editor")
+	for i in 2: await process_frame
+	digest = FileAccess.get_sha256(ROSTER_PATH)
+	held = FileAccess.open(ROSTER_PATH, FileAccess.READ)
+	var next_roster: Dictionary = GENERATOR.generate_start_roster("review_atomic_after", 6, PROFILE)
+	check(not ROSTER.save_roster(next_roster, PROFILE, ROSTER_PATH).ok, "locked profile replacement fails")
+	check(FileAccess.get_sha256(ROSTER_PATH) == digest, "failed profile replacement preserves original hash")
+	menu.set("_start_roster", next_roster)
+	var menu_save: Dictionary = menu.call("_save_start_roster_state", "atomic_test")
+	var summary: Label = menu.get("_team_editor_summary_label")
+	check(not menu_save.ok and summary != null and summary.is_visible_in_tree() and summary.text.contains("konnte nicht gespeichert"), "failed team save is visible within team editor")
+	menu.queue_free()
+	for i in 2: await process_frame
+	held.close()
+	check(ROSTER.save_roster(next_roster, PROFILE, ROSTER_PATH).ok and ROSTER.load_roster(PROFILE, ROSTER_PATH).roster.seed == "review_atomic_after", "profile retry loads new contents")
+	var archived: Dictionary = ROSTER.archive_existing_roster(PROFILE, ROSTER_PATH)
+	check(archived.ok, "archive fixture")
+	var archive_path: String = archived.archive_path
+	check(ROSTER.save_roster(roster, PROFILE, ROSTER_PATH).ok, "distinct active profile fixture")
+	var archive_digest := FileAccess.get_sha256(archive_path)
+	digest = FileAccess.get_sha256(ROSTER_PATH)
+	var lock_path: String = ProjectSettings.globalize_path(ROSTER_PATH.get_base_dir().path_join(".roster-write-lock"))
+	check(DirAccess.make_dir_absolute(lock_path) == OK, "simulated concurrent transaction owns lock")
+	var blocked: Dictionary = ROSTER.save_roster(next_roster, PROFILE, ROSTER_PATH)
+	check(not blocked.ok and FileAccess.get_sha256(ROSTER_PATH) == digest, "concurrent profile writer is rejected without changing active")
+	var message_menu = MENU.instantiate()
+	var recovery: String = message_menu.call("_roster_save_failure_text", blocked, "fallback")
+	check(recovery.contains(lock_path) and recovery.contains("Alle Spielinstanzen beenden"), "blocked writer explains safe manual recovery and precise path")
+	var nested_missing: String = message_menu.call("_roster_save_failure_text", {"save": {"error": ERR_UNAVAILABLE}}, "fallback")
+	check(nested_missing.contains("Speicherkomponente fehlt"), "nested activation error reports missing component")
+	var startup_lock: String = message_menu.call("_roster_save_failure_text", {"save_error": ERR_BUSY, "lock_path": lock_path}, "fallback")
+	check(startup_lock.contains(lock_path), "startup lock error retains recovery path")
+	message_menu.free()
+	check(not ROSTER.save_roster(roster, PROFILE, archive_path).ok and FileAccess.get_sha256(archive_path) == archive_digest, "concurrent archive editor is rejected")
+	check(not ROSTER.activate_roster_entry(archive_path, PROFILE, ROSTER_PATH).ok and FileAccess.get_sha256(ROSTER_PATH) == digest and FileAccess.get_sha256(archive_path) == archive_digest, "concurrent activation is rejected preserving active and source")
+	check(not ROSTER.delete_roster_entry(archive_path, PROFILE, ROSTER_PATH).ok and FileAccess.get_sha256(archive_path) == archive_digest, "concurrent archive deletion is rejected")
+	check(DirAccess.remove_absolute(lock_path) == OK, "simulated owner releases lock")
+	var invalid_archive_path := ROSTER_PATH.get_base_dir().path_join("archive/invalid.json")
+	var invalid_archive := FileAccess.open(invalid_archive_path, FileAccess.WRITE)
+	invalid_archive.store_string("[]")
+	invalid_archive.close()
+	var invalid_hash := FileAccess.get_sha256(invalid_archive_path)
+	check(not ROSTER.activate_roster_entry(invalid_archive_path, PROFILE, ROSTER_PATH).ok and FileAccess.get_sha256(ROSTER_PATH) == digest and FileAccess.get_sha256(invalid_archive_path) == invalid_hash, "invalid archive leaves active and archive intact")
+	held = FileAccess.open(ROSTER_PATH, FileAccess.READ)
+	var activation: Dictionary = ROSTER.activate_roster_entry(archive_path, PROFILE, ROSTER_PATH)
+	check(not activation.ok, "locked archive activation fails")
+	check(FileAccess.get_sha256(ROSTER_PATH) == digest, "failed activation preserves active hash")
+	check(FileAccess.file_exists(archive_path) and FileAccess.get_sha256(archive_path) == archive_digest, "failed activation preserves source archive")
+	held.close()
+	activation = ROSTER.activate_roster_entry(archive_path, PROFILE, ROSTER_PATH)
+	check(activation.ok and ROSTER.load_roster(PROFILE, ROSTER_PATH).roster.seed == "review_atomic_after", "activation retry restores archived roster")
+	check(not FileAccess.file_exists(archive_path) and activation.removed_activated_archive, "validated activation releases archived source")
+	var shared_path := "user://review_atomic_concurrent.bin"
+	var data_a := ("A".repeat(200000)).to_utf8_buffer()
+	var data_b := ("B".repeat(200000)).to_utf8_buffer()
+	var thread_a := Thread.new()
+	var thread_b := Thread.new()
+	thread_a.start(concurrent_write.bind(shared_path, data_a))
+	thread_b.start(concurrent_write.bind(shared_path, data_b))
+	var result_a: int = thread_a.wait_to_finish()
+	var result_b: int = thread_b.wait_to_finish()
+	var result_data := FileAccess.get_file_as_bytes(shared_path)
+	check(result_a == OK or result_b == OK, "at least one concurrent writer completes")
+	check(result_data == data_a or result_data == data_b, "concurrent writers publish one complete version")
+	print("REVIEW_ATOMIC_LOCKED checks=%d failures=%d" % [checks, failures])
+	quit(0 if failures == 0 else 1)

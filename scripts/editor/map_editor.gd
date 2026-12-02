@@ -1202,9 +1202,9 @@ func _normalize_object_layer_tiles() -> void:
 			tile_data.type_id = "ground_flat"
 
 
-func _save_current_map() -> void:
+func _save_current_map() -> Error:
 	if _terrain_map_data == null or _current_map_path.is_empty():
-		return
+		return ERR_INVALID_PARAMETER
 
 	_sync_object_anchors() # E2-Verdrahtung: Marker und Szenarioanker vor dem Speichern abgleichen
 	_commit_map_name_editor_text(false)
@@ -1213,12 +1213,19 @@ func _save_current_map() -> void:
 
 	var save_error: Error = _terrain_map_data.call("save_to_file", _current_map_path)
 	if save_error != OK:
-		push_warning("MapEditor could not save map to %s" % _current_map_path)
-		return
+		if save_error == ERR_BUSY:
+			_set_status_note("Karte konnte nicht gespeichert werden: Alle Spielinstanzen beenden. Ist die Karte verschwunden, zuerst ihre Sicherung wiederherstellen. Danach den leeren Ordner %s.write-lock entfernen." % ProjectSettings.globalize_path(_current_map_path))
+		elif save_error == ERR_UNAVAILABLE:
+			_set_status_note("Karte konnte nicht gespeichert werden: Die Windows-Speicherkomponente fehlt. Installation reparieren.")
+		else:
+			_set_status_note("Karte konnte nicht gespeichert werden (%s, Fehler %d)." % [_current_map_path, save_error])
+		return save_error
 
 	_mark_dirty(false)
+	_set_status_note("Karte gespeichert.")
 	_refresh_map_settings_panel()
 	_refresh_top_bar()
+	return OK
 
 
 func _rebuild_registry_from_map_data() -> void:
@@ -4541,6 +4548,7 @@ func _refresh_status_bar() -> void:
 	if not _status_note.is_empty():
 		parts.append(_status_note)
 	label.text = " · ".join(parts)
+	label.tooltip_text = _status_note
 
 
 func _set_status_note(note: String) -> void:
@@ -5390,7 +5398,12 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 	scenario.set("map_file_path", _current_map_path if not _current_map_path.is_empty() else DEFAULT_MAP_PATH)
 	var save_error: Error = scenario.call("save_to_file", save_path)
 	if save_error != OK:
-		_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: %s" % save_path
+		if save_error == ERR_BUSY:
+			_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: Alle Spielinstanzen beenden. Ist die Datei verschwunden, zuerst ihre Sicherung wiederherstellen. Danach den leeren Ordner %s.write-lock entfernen." % ProjectSettings.globalize_path(save_path)
+		elif save_error == ERR_UNAVAILABLE:
+			_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: Die Windows-Speicherkomponente fehlt. Installation reparieren."
+		else:
+			_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: %s" % save_path
 		_refresh_mission_authoring_controls()
 		return save_error
 	_current_scenario_path = save_path
@@ -9168,6 +9181,7 @@ func _on_save_as_file_selected(path: String) -> void:
 	if path.is_empty():
 		return
 	var existing_name: String = _get_current_map_name()
+	var previous_path := _current_map_path
 	_current_map_path = _normalize_map_save_path(path)
 	if (
 		_terrain_map_data != null
@@ -9176,7 +9190,12 @@ func _on_save_as_file_selected(path: String) -> void:
 	):
 		_terrain_map_data.call("set_map_name", _current_map_path.get_file().get_basename())
 	_refresh_map_settings_panel()
-	_save_current_map()
+	if _save_current_map() != OK:
+		_current_map_path = previous_path
+		if _terrain_map_data != null and _terrain_map_data.has_method("set_map_name"):
+			_terrain_map_data.call("set_map_name", existing_name)
+		_refresh_map_settings_panel()
+		_refresh_top_bar()
 
 
 func _open_save_as_dialog() -> void:

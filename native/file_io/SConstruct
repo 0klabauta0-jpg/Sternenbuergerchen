@@ -1,0 +1,10 @@
+import os
+cpp_dir = os.environ.get("GODOT_CPP_DIR")
+if not cpp_dir:
+    raise RuntimeError("Set GODOT_CPP_DIR to the pinned godot-cpp checkout.")
+env = Environment(tools=["default"], PLATFORM="")
+env["build_profile"] = File("build_profile.json").abspath
+env = SConscript(os.path.join(cpp_dir, "SConstruct"), exports={"env": env})
+env.Append(CPPPATH=["src"])
+library = env.SharedLibrary("bin/native_file_io" + env["suffix"] + env["SHLIBSUFFIX"], Glob("src/*.cpp"))
+Default(library)

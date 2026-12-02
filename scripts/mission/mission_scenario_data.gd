@@ -6,6 +6,7 @@ const ENEMY_TEAM_TACTICS_PROFILE_SCRIPT: GDScript = preload("res://scripts/tacti
 const WEAPON_DATA_SCRIPT: GDScript = preload("res://scripts/core/weapon_data.gd")
 const MISSION_INTERACTION_POINT_BINDING_SCRIPT: GDScript = preload("res://scripts/mission/mission_interaction_point_binding.gd")
 const SLICE_CONTRACT_SCRIPT: GDScript = preload("res://scripts/mission/mission_scenario_vertical_slice_contract.gd")
+const ATOMIC_FILE_WRITER = preload("res://scripts/core/atomic_file_writer.gd")
 
 const CONTRACT_VERSION: int = 1
 const DEFAULT_CAPTURE_RADIUS: float = 80.0
@@ -117,20 +118,8 @@ func save_to_file(path: String) -> Error:
 	if path.is_empty():
 		return ERR_INVALID_PARAMETER
 
-	var directory_path: String = path.get_base_dir()
-	if not directory_path.is_empty():
-		var make_dir_error: Error = DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory_path))
-		if make_dir_error != OK:
-			return make_dir_error
-
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-
 	var json_text: String = JSON.stringify(to_dict(), "\t") + "\n"
-	file.store_string(json_text)
-	file.flush()
-	return OK
+	return ATOMIC_FILE_WRITER.write_text(path, json_text)
 
 
 static func _contains_nul_codepoint(text: String) -> bool:

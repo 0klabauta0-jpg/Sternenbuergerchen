@@ -6,6 +6,7 @@ const ROSTER_RELATIONSHIP_MODEL_SCRIPT: GDScript = preload("res://scripts/meta/r
 const PERSONNEL_EVENT_MODEL_SCRIPT: GDScript = preload("res://scripts/meta/personnel_event_model.gd")
 const MULTIPLAYER_ROSTER_CONTRACT_SCRIPT: GDScript = preload("res://scripts/multiplayer/multiplayer_roster_contract.gd")
 const TEAM_NAME_GENERATOR_SCRIPT: GDScript = preload("res://scripts/meta/team_name_generator.gd")
+const ATOMIC_FILE_WRITER = preload("res://scripts/core/atomic_file_writer.gd")
 
 const SCHEMA_VERSION: int = 1
 const STORE_ID: String = "player_roster_store_v1"
@@ -45,10 +46,18 @@ static func ensure_roster(seed: String = START_ROSTER_GENERATOR_SCRIPT.DEFAULT_S
 		"summary": START_ROSTER_GENERATOR_SCRIPT.call("build_summary_snapshot", generated),
 		"diagnostics": _merge_diagnostics(load_result, save_result),
 		"save_error": int(save_result.get("error", OK)),
+		"lock_path": String(save_result.get("lock_path", "")),
 	}
 
 
 static func save_roster(roster: Dictionary, profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "") -> Dictionary:
+	var lock: Dictionary = _acquire_roster_lock(_resolve_save_path(profile_id, save_path))
+	if not lock.ok:
+		return lock
+	return _release_roster_lock(lock, _save_roster_unlocked(roster, profile_id, save_path))
+
+
+static func _save_roster_unlocked(roster: Dictionary, profile_id: String, save_path: String) -> Dictionary:
 	var path: String = _resolve_save_path(profile_id, save_path)
 	var payload: Dictionary = build_save_payload(roster, profile_id)
 	var validation: Dictionary = validate_payload(payload)
@@ -69,18 +78,21 @@ static func save_roster(roster: Dictionary, profile_id: String = DEFAULT_PROFILE
 			"error": dir_error,
 			"diagnostics": PackedStringArray(["save_dir_failed:%s:%d" % [path, dir_error]]),
 		}
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		var open_error: Error = FileAccess.get_open_error()
+	var content := JSON.stringify(payload, "\t")
+	var parser := JSON.new()
+	var parse_error := parser.parse(content)
+	var roundtrip: Dictionary = validate_payload(parser.data) if parse_error == OK and parser.data is Dictionary else {"valid": false, "errors": PackedStringArray(["serialized_payload_invalid"])}
+	if not bool(roundtrip.get("valid", false)):
+		return {"ok": false, "path": path, "profile_id": _sanitize_profile_id(profile_id), "error": ERR_INVALID_DATA, "diagnostics": PackedStringArray(roundtrip.get("errors", PackedStringArray()))}
+	var write_error: Error = ATOMIC_FILE_WRITER.write_text(path, content)
+	if write_error != OK:
 		return {
 			"ok": false,
 			"path": path,
 			"profile_id": _sanitize_profile_id(profile_id),
-			"error": open_error,
-			"diagnostics": PackedStringArray(["save_open_failed:%s:%d" % [path, open_error]]),
+			"error": write_error,
+			"diagnostics": PackedStringArray(["save_write_or_replace_failed:%s:%d" % [path, write_error]]),
 		}
-	file.store_string(JSON.stringify(payload, "\t"))
-	file.close()
 	return {
 		"ok": true,
 		"path": path,
@@ -132,9 +144,16 @@ static func load_roster(profile_id: String = DEFAULT_PROFILE_ID, save_path: Stri
 
 
 static func reset_roster(seed: String, roster_size: int, profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "", archive_existing: bool = true) -> Dictionary:
+	var lock: Dictionary = _acquire_roster_lock(_resolve_save_path(profile_id, save_path))
+	if not lock.ok:
+		return lock
+	return _release_roster_lock(lock, _reset_roster_unlocked(seed, roster_size, profile_id, save_path, archive_existing))
+
+
+static func _reset_roster_unlocked(seed: String, roster_size: int, profile_id: String, save_path: String, archive_existing: bool) -> Dictionary:
 	var archive_result: Dictionary = {}
 	if archive_existing and FileAccess.file_exists(_resolve_save_path(profile_id, save_path)):
-		archive_result = archive_existing_roster(profile_id, save_path)
+		archive_result = _archive_existing_roster_unlocked(profile_id, save_path)
 		if not bool(archive_result.get("ok", false)):
 			var retained: Dictionary = load_roster(profile_id, save_path)
 			var retained_roster: Dictionary = Dictionary(retained.get("roster", {})).duplicate(true)
@@ -152,7 +171,7 @@ static func reset_roster(seed: String, roster_size: int, profile_id: String = DE
 				"diagnostics": _merge_diagnostics(archive_result, retained),
 			}
 	var generated: Dictionary = Dictionary(START_ROSTER_GENERATOR_SCRIPT.call("generate_start_roster", seed, roster_size, profile_id))
-	var save_result: Dictionary = save_roster(generated, profile_id, save_path)
+	var save_result: Dictionary = _save_roster_unlocked(generated, profile_id, save_path)
 	return {
 		"ok": bool(save_result.get("ok", false)),
 		"created": true,
@@ -164,6 +183,7 @@ static func reset_roster(seed: String, roster_size: int, profile_id: String = DE
 		"summary": START_ROSTER_GENERATOR_SCRIPT.call("build_summary_snapshot", generated),
 		"archive_path": String(archive_result.get("archive_path", "")),
 		"archive_ok": bool(archive_result.get("ok", false)),
+		"error": int(save_result.get("error", OK)),
 		"diagnostics": _merge_diagnostics(archive_result, save_result),
 	}
 
@@ -196,6 +216,13 @@ static func list_roster_entries(profile_id: String = DEFAULT_PROFILE_ID, save_pa
 
 
 static func delete_roster_entry(entry_path: String, profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "") -> Dictionary:
+	var lock: Dictionary = _acquire_roster_lock(_resolve_save_path(profile_id, save_path))
+	if not lock.ok:
+		return lock
+	return _release_roster_lock(lock, _delete_roster_entry_unlocked(entry_path, profile_id, save_path))
+
+
+static func _delete_roster_entry_unlocked(entry_path: String, profile_id: String, save_path: String) -> Dictionary:
 	var path: String = entry_path.strip_edges()
 	var current_path: String = _resolve_save_path(profile_id, save_path)
 	if path.is_empty():
@@ -217,6 +244,13 @@ static func delete_roster_entry(entry_path: String, profile_id: String = DEFAULT
 
 
 static func activate_roster_entry(entry_path: String, profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "") -> Dictionary:
+	var lock: Dictionary = _acquire_roster_lock(_resolve_save_path(profile_id, save_path))
+	if not lock.ok:
+		return lock
+	return _release_roster_lock(lock, _activate_roster_entry_unlocked(entry_path, profile_id, save_path))
+
+
+static func _activate_roster_entry_unlocked(entry_path: String, profile_id: String, save_path: String) -> Dictionary:
 	var path: String = entry_path.strip_edges()
 	var current_path: String = _resolve_save_path(profile_id, save_path)
 	if path.is_empty():
@@ -236,6 +270,7 @@ static func activate_roster_entry(entry_path: String, profile_id: String = DEFAU
 		return {"ok": false, "reason": "outside_roster_archive", "path": path, "archive_dir": archive_dir}
 	if not FileAccess.file_exists(path):
 		return {"ok": false, "reason": "entry_missing", "path": path}
+	var source_hash := FileAccess.get_sha256(path)
 	var load_result: Dictionary = load_roster(profile_id, path)
 	if not bool(load_result.get("ok", false)):
 		return {
@@ -246,7 +281,7 @@ static func activate_roster_entry(entry_path: String, profile_id: String = DEFAU
 		}
 	var archive_result: Dictionary = {}
 	if FileAccess.file_exists(current_path):
-		archive_result = archive_existing_roster(profile_id, save_path)
+		archive_result = _archive_existing_roster_unlocked(profile_id, save_path)
 		if not bool(archive_result.get("ok", false)):
 			return {
 				"ok": false,
@@ -256,15 +291,25 @@ static func activate_roster_entry(entry_path: String, profile_id: String = DEFAU
 				"diagnostics": PackedStringArray(archive_result.get("diagnostics", PackedStringArray())),
 			}
 	var roster: Dictionary = Dictionary(load_result.get("roster", {})).duplicate(true)
-	var save_result: Dictionary = save_roster(roster, profile_id, save_path)
-	var remove_error: Error = OK
-	if bool(save_result.get("ok", false)) and FileAccess.file_exists(path):
-		remove_error = DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var save_result: Dictionary = _save_roster_unlocked(roster, profile_id, save_path)
+	if bool(save_result.get("ok", false)):
+		var expected_text := JSON.stringify(Dictionary(save_result.get("payload", {})), "\t")
+		var verified: Dictionary = load_roster(profile_id, save_path)
+		if not bool(verified.get("ok", false)) or FileAccess.get_sha256(current_path) != expected_text.sha256_text():
+			save_result["ok"] = false
+			save_result["diagnostics"] = PackedStringArray(["activated_roster_verification_failed:%s" % current_path])
 	var diagnostics: PackedStringArray = _merge_diagnostics(load_result, save_result)
 	for diagnostic in PackedStringArray(archive_result.get("diagnostics", PackedStringArray())):
 		diagnostics.append(String(diagnostic))
-	if remove_error != OK:
-		diagnostics.append("activated_archive_remove_failed:%s:%d" % [path, remove_error])
+	var removed_source := false
+	if bool(save_result.get("ok", false)) and FileAccess.file_exists(path):
+		if FileAccess.get_sha256(path) == source_hash:
+			var remove_error := DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+			removed_source = remove_error == OK
+			if remove_error != OK:
+				diagnostics.append("activated_archive_remove_failed:%s:%d" % [path, remove_error])
+		else:
+			diagnostics.append("activated_archive_changed:%s" % path)
 	return {
 		"ok": bool(save_result.get("ok", false)),
 		"reason": "activated" if bool(save_result.get("ok", false)) else "save_failed",
@@ -274,12 +319,19 @@ static func activate_roster_entry(entry_path: String, profile_id: String = DEFAU
 		"roster": roster,
 		"save": save_result,
 		"archive": archive_result,
-		"removed_activated_archive": remove_error == OK,
+		"removed_activated_archive": removed_source,
 		"diagnostics": diagnostics,
 	}
 
 
 static func archive_existing_roster(profile_id: String = DEFAULT_PROFILE_ID, save_path: String = "") -> Dictionary:
+	var lock: Dictionary = _acquire_roster_lock(_resolve_save_path(profile_id, save_path))
+	if not lock.ok:
+		return lock
+	return _release_roster_lock(lock, _archive_existing_roster_unlocked(profile_id, save_path))
+
+
+static func _archive_existing_roster_unlocked(profile_id: String, save_path: String) -> Dictionary:
 	var path: String = _resolve_save_path(profile_id, save_path)
 	if not FileAccess.file_exists(path):
 		return {
@@ -303,17 +355,23 @@ static func archive_existing_roster(profile_id: String = DEFAULT_PROFILE_ID, sav
 			"archive_path": archive_path,
 			"diagnostics": PackedStringArray(["archive_source_open_failed:%s" % path]),
 		}
-	var source_text: String = source_file.get_as_text()
+	var source_length: int = source_file.get_length()
+	var source_bytes: PackedByteArray = source_file.get_buffer(source_length)
+	var source_error: Error = source_file.get_error()
 	source_file.close()
-	var archive_file := FileAccess.open(archive_path, FileAccess.WRITE)
-	if archive_file == null:
+	if source_bytes.size() != source_length or source_error not in [OK, ERR_FILE_EOF]:
 		return {
 			"ok": false,
 			"archive_path": archive_path,
-			"diagnostics": PackedStringArray(["archive_write_failed:%s" % archive_path]),
+			"diagnostics": PackedStringArray(["archive_source_read_failed:%s:%d" % [path, source_error]]),
 		}
-	archive_file.store_string(source_text)
-	archive_file.close()
+	var archive_error: Error = ATOMIC_FILE_WRITER.write_bytes(archive_path, source_bytes)
+	if archive_error != OK:
+		return {
+			"ok": false,
+			"archive_path": archive_path,
+			"diagnostics": PackedStringArray(["archive_write_failed:%s:%d" % [archive_path, archive_error]]),
+		}
 	return {
 		"ok": true,
 		"archive_path": archive_path,
@@ -476,12 +534,9 @@ static func _is_archive_entry_path(path: String, archive_dir: String) -> bool:
 
 static func _build_unique_archive_path(archive_dir: String) -> String:
 	var timestamp: int = int(Time.get_unix_time_from_system())
-	var base_path: String = "%s/roster_v1_%d" % [archive_dir, timestamp]
-	var candidate: String = "%s.json" % base_path
-	var suffix: int = 1
+	var candidate := "%s/roster_v1_%d_%s.json" % [archive_dir, timestamp, ATOMIC_FILE_WRITER.unique_suffix()]
 	while FileAccess.file_exists(candidate):
-		candidate = "%s_%02d.json" % [base_path, suffix]
-		suffix += 1
+		candidate = "%s/roster_v1_%d_%s.json" % [archive_dir, timestamp, ATOMIC_FILE_WRITER.unique_suffix()]
 	return candidate
 
 
@@ -504,6 +559,34 @@ static func _sanitize_profile_id(profile_id: String) -> String:
 	if result.is_empty():
 		result = DEFAULT_PROFILE_ID
 	return result.substr(0, 48)
+
+
+## The same profile-directory lock covers edits of the active file and its archive.
+## A leftover lock after a crash is deliberately not broken automatically.
+static func _acquire_roster_lock(path: String) -> Dictionary:
+	var parent := path.get_base_dir().simplify_path()
+	if parent.get_file().to_lower() == "archive":
+		parent = parent.get_base_dir()
+	var dir_error := _ensure_dir(parent)
+	if dir_error != OK:
+		return {"ok": false, "reason": "save_dir_failed", "error": dir_error, "diagnostics": PackedStringArray(["save_dir_failed:%s:%d" % [parent, dir_error]])}
+	var lock_path := ProjectSettings.globalize_path(parent.path_join(".roster-write-lock"))
+	var error := DirAccess.make_dir_absolute(lock_path)
+	if error != OK:
+		var locked: bool = DirAccess.dir_exists_absolute(lock_path)
+		return {"ok": false, "reason": "roster_write_locked" if locked else "roster_lock_failed", "error": ERR_BUSY if locked else error, "lock_path": lock_path, "diagnostics": PackedStringArray(["roster_lock_failed:%s:%d" % [lock_path, error]])}
+	return {"ok": true, "lock_path": lock_path}
+
+
+static func _release_roster_lock(lock: Dictionary, result: Dictionary) -> Dictionary:
+	var error := DirAccess.remove_absolute(String(lock.lock_path))
+	if error != OK:
+		result["ok"] = false
+		result["reason"] = "roster_lock_release_failed"
+		var diagnostics := PackedStringArray(result.get("diagnostics", PackedStringArray()))
+		diagnostics.append("roster_lock_release_failed:%s:%d" % [String(lock.lock_path), error])
+		result["diagnostics"] = diagnostics
+	return result
 
 
 static func _ensure_parent_dir(path: String) -> Error:

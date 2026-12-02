@@ -6,6 +6,7 @@ const TERRAIN_MARKER_CATALOG_SCRIPT: GDScript = preload("res://scripts/terrain/t
 const TERRAIN_TILE_CATALOG_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_tile_catalog.gd")
 const ENEMY_TEAM_TACTICS_PROFILE_SCRIPT: GDScript = preload("res://scripts/tactical/enemy_team_tactics_profile.gd")
 const HEX_GRID_SCRIPT: GDScript = preload("res://scripts/terrain/hex_grid.gd")
+const ATOMIC_FILE_WRITER = preload("res://scripts/core/atomic_file_writer.gd")
 const TACTICAL_GRID_RULES_V1 := "hex_tactical_v1"
 
 var _map_name: String = ""
@@ -209,16 +210,6 @@ func save_to_file(path: String) -> Error:
 	if path.is_empty():
 		return ERR_INVALID_PARAMETER
 
-	var directory_path: String = path.get_base_dir()
-	if not directory_path.is_empty():
-		var make_dir_error: Error = DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory_path))
-		if make_dir_error != OK:
-			return make_dir_error
-
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-
 	var json_root: Dictionary = _extension_metadata.duplicate(true)
 	json_root.merge({
 		"map_name": _map_name,
@@ -277,9 +268,7 @@ func save_to_file(path: String) -> Error:
 			serialized_tile["object_scale"] = object_scale
 		json_root["tiles"].append(serialized_tile)
 
-	file.store_string(JSON.stringify(json_root, "\t", true, true) + "\n")
-	file.flush()
-	return OK
+	return ATOMIC_FILE_WRITER.write_text(path, JSON.stringify(json_root, "\t", true, true) + "\n")
 
 
 func get_tiles() -> Array:

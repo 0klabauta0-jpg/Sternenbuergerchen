@@ -1,0 +1,7 @@
+.sconsign*
+src/*.obj
+src/*.obj.import
+src/*.os
+bin/*.exp
+bin/*.lib
+bin/*.pdb

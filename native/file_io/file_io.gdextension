@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "native_file_io_init"
+compatibility_minimum = "4.5"
+reloadable = false
+
+[libraries]
+windows.debug.x86_64 = "bin/native_file_io.windows.template_release.x86_64.dll"
+windows.release.x86_64 = "bin/native_file_io.windows.template_release.x86_64.dll"
