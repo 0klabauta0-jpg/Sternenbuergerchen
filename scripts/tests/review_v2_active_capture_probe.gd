@@ -18,6 +18,9 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
  _check(snapshot.get("ok",false),"V2 real deployed mission is captured from V2 home (%s)"%String(snapshot.get("reason","")))
  if snapshot.get("ok",false):
   var wire:Variant=JSON.parse_string(JSON.stringify(snapshot.components,"",true,true))
+  var domain=load("res://scripts/mission/campaign_active_checkpoint_validation.gd")
+  var live:Dictionary=domain.validate_live({"schema":"campaign_active_checkpoint.v1","components":wire},_flow,_runtime)
+  _check(live.get("ok",false),"V2 live world and scene validate together (%s)"%String(live.get("reason","")))
   var preflight=load("res://scripts/mission/campaign_active_restore_preflight.gd")
   var candidate:Dictionary=preflight.prepare(wire,_runtime)
   _check(candidate.get("ok",false),"V2 detached world preflight accepts bound capture (%s)"%String(candidate.get("reason","")))
