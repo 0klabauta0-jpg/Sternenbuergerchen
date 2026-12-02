@@ -1,6 +1,7 @@
 extends SceneTree
 
 const WORLD_PAUSE = preload("res://scripts/core/world_pause_runtime.gd")
+const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const SATELLITE := "res://maps/satellite_crash_site.json"
 
 class BenchmarkFlow:
@@ -12,6 +13,11 @@ func _init() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var isolation: Dictionary = GUARD.verdict_from_environment()
+	if not isolation.get("ok", false):
+		print("TIMER_BENCH refused: ", isolation.get("reason", ""))
+		quit(2)
+		return
 	# Suppress session setup while retaining the real selection and timer code.
 	var flow = BenchmarkFlow.new()
 	root.add_child(flow)

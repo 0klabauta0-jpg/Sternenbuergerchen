@@ -2,11 +2,17 @@ extends SceneTree
 
 const FIXTURE = preload("res://scripts/tests/review_mission_timer_fixture.gd")
 const WORLD_PAUSE = preload("res://scripts/core/world_pause_runtime.gd")
+const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
 
 func _init() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var isolation: Dictionary = GUARD.verdict_from_environment()
+	if not isolation.get("ok", false):
+		print("TIMER refused: ", isolation.get("reason", ""))
+		quit(2)
+		return
 	var flow = FIXTURE.new()
 	root.add_child(flow)
 	flow.set("_active_mission_started_at_msec", WORLD_PAUSE.world_now_msec(self))
