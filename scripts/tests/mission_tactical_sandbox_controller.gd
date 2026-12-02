@@ -556,6 +556,9 @@ var _fireteamleader_feedback_sequence: int = 0
 var _tactical_communication_resolver = null
 var _tactical_communication_events: Array = []
 var _tactical_event_log = null
+var _panel_event_log_cache_owner = null
+var _panel_event_log_cache_revision: int = -1
+var _panel_event_log_cache: Array = []
 var _last_contact_report_event_signature_by_id: Dictionary = {}
 var _last_release_firefight_command_matrix_visual_signature: String = ""
 var _last_selected_fireteam_cards_runtime_signature: String = ""
@@ -20662,9 +20665,24 @@ func get_tactical_event_log_revision() -> int:
 	return int(_tactical_event_log.call("get_revision")) if _tactical_event_log != null else -1
 
 
+func _get_panel_event_log_source() -> Array:
+	_ensure_tactical_event_log()
+	if _tactical_event_log == null:
+		_panel_event_log_cache_owner = null
+		_panel_event_log_cache_revision = -1
+		_panel_event_log_cache = []
+		return _panel_event_log_cache
+	var revision: int = int(_tactical_event_log.call("get_revision"))
+	if _tactical_event_log != _panel_event_log_cache_owner or revision != _panel_event_log_cache_revision:
+		_panel_event_log_cache = Array(_tactical_event_log.call("get_snapshot"))
+		_panel_event_log_cache_owner = _tactical_event_log
+		_panel_event_log_cache_revision = revision
+	return _panel_event_log_cache
+
+
 func get_live_tactical_event_log_feedback_snapshot() -> Dictionary:
 	var combat_hud_density: Dictionary = _build_mission_combat_hud_density_snapshot()
-	var raw_entries: Array = get_tactical_event_log_snapshot()
+	var raw_entries: Array = _get_panel_event_log_source()
 	var firefight_decision: Dictionary = _build_release_candidate_firefight_decision_line_snapshot()
 	var event_log_display: Dictionary = _build_release_firefight_event_log_display_snapshot(
 		raw_entries,
