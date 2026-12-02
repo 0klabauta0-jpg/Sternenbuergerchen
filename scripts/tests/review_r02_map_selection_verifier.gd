@@ -6,6 +6,8 @@ const MAPS = preload("res://scripts/mission/productive_ground_maps.gd")
 const MANIFEST = preload("res://scripts/multiplayer/multiplayer_map_manifest.gd")
 const GM := "res://maps/Ground_Mission01_32x32.json"
 const SAT := "res://maps/satellite_crash_site.json"
+const EXTRA := "res://maps/editor_e4_testkarte.json"
+const COLLISION := "res://maps/Ground_Mission02_128x128_legacy_theme_fixture.json"
 var passed := 0
 var failed := 0
 
@@ -45,6 +47,26 @@ func _run() -> void:
 		session.call("_apply_incoming_host_map_manifest", absent)
 		_check(not bool(Dictionary(session.get_session_snapshot().map_transfer).get("can_start_client", false)), "Nicht installierte Identitaet bleibt gesperrt " + offered.get_file())
 		session.free()
+	var extra_session := SESSION.new()
+	root.add_child(extra_session)
+	extra_session.set_lobby_player_setup({"map_path":GM})
+	var extra_manifest: Dictionary = MANIFEST.build_manifest_for_map(EXTRA, "", "Host", true)
+	extra_session.call("_apply_incoming_host_map_manifest", extra_manifest)
+	var extra_transfer: Dictionary = extra_session.get_session_snapshot().map_transfer
+	_check(extra_transfer.get("state") == "known" and extra_transfer.get("local_path") == EXTRA and extra_transfer.get("can_start_client", false), "Installierte Zusatzkarte bei anderer Vorauswahl erkannt")
+	var extra_reads: int = MAPS.additional_map_read_count
+	extra_session.call("_apply_incoming_host_map_manifest", extra_manifest)
+	_check(MAPS.additional_map_read_count == extra_reads, "Unveraendertes Zusatzkartenangebot startet keinen neuen Scan")
+	var collision: Dictionary = MANIFEST.build_manifest_for_map(COLLISION, "", "Host", true)
+	var product: Dictionary = MANIFEST.build_manifest_for_map("res://maps/Ground_Mission02_128x128.json", "", "Host", true)
+	_check(collision.map_id == product.map_id and collision.map_hash != product.map_hash, "Fixture: gleiche Karten-ID und unterschiedliche Inhalte")
+	extra_session.call("_apply_incoming_host_map_manifest", collision)
+	var collision_transfer: Dictionary = extra_session.get_session_snapshot().map_transfer
+	_check(collision_transfer.get("state") == "known" and collision_transfer.get("local_path") == COLLISION, "ID-Kollision anhand frischem Hash der Zusatzkarte aufgeloest")
+	var collision_reads: int = MAPS.additional_map_read_count
+	extra_session.call("_apply_incoming_host_map_manifest", collision)
+	_check(MAPS.additional_map_read_count == collision_reads, "Unveraenderte ID-Kollision startet keinen neuen Scan")
+	extra_session.free()
 	var host := Node.new()
 	root.add_child(host)
 	var world := WORLD.new()

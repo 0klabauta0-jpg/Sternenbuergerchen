@@ -1006,6 +1006,15 @@ func _apply_incoming_host_map_manifest(value: Variant) -> void:
 			local_map_paths.append(local_path)
 	_host_map_manifest = normalized.duplicate(true)
 	_map_transfer_state = Dictionary(MAP_MANIFEST_SCRIPT.call("check_local_map", manifest, local_map_paths))
+	if String(_map_transfer_state.get("state", "")) != "known":
+		# Lokale Zusatzkarten erst bei einem unbekannten oder abweichenden Angebot lesen.
+		# Auch ID-Kollisionen mit Produktkarten bleiben durch den frischen Hash getrennt.
+		var additional: Array = []
+		for path: String in LOCAL_PRODUCT_MAPS.playable_paths():
+			if not local_map_paths.has(path) and not LOCAL_PRODUCT_MAPS.PLAYABLE.has(path): additional.append(path)
+		if not additional.is_empty():
+			var extra_result: Dictionary = MAP_MANIFEST_SCRIPT.call("check_local_map", manifest, additional)
+			if String(extra_result.get("state", "")) == "known": _map_transfer_state = extra_result
 	_map_transfer_state["can_start_client"] = String(_map_transfer_state.get("state", "")) == "known"
 
 
