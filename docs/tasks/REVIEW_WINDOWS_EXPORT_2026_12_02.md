@@ -30,3 +30,6 @@ Der Startcheck verlangt die externe `native_navigation.windows.template_release.
 
 ## Export-Startpruefung
 Der Paketpruefer wird explizit ueber ein User-Argument im Hauptmenue vor dessen Initialisierung ausgefuehrt. Ein Timeout beendet ausschliesslich den eigenen gestarteten Prozessbaum. Die Paketpruefung auf diesem Integrationsstand bleibt bis zum Export offen.
+
+## Speicher-DLL im Startcheck
+Der Paketstartcheck erfasst auch die native Speicherkomponente. Ein Export und die Gegenprobe auf diesem Integrationsstand sind noch offen.

@@ -26,6 +26,7 @@ func _run_tests() -> void:
 	_test_static_contract_wiring()
 	_test_start_check_accepts_matching_provenance()
 	_test_start_check_rejects_nonworking_backend()
+	_test_start_check_rejects_missing_file_io()
 	_test_start_check_rejects_mismatching_provenance()
 	_cleanup_output()
 	print("=== RESULTS: %d passed, %d failed ===" % [_passed, _failed])
@@ -77,6 +78,14 @@ func _test_start_check_rejects_mismatching_provenance() -> void:
 	_assert(Array(manifest.get("hard_failures", [])).has("release_provenance_git_commit_mismatch"), "Mismatch names the provenance commit failure")
 
 
+func _test_start_check_rejects_missing_file_io() -> void:
+	_write_mock_release("missing file io")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(RELEASE_DIR.path_join("native_file_io.windows.template_release.x86_64.dll")))
+	var result: Dictionary = _run_start_check()
+	var manifest: Dictionary = _parse_json_output(String(result.get("output", "")))
+	_assert(int(result.get("exit_code", -1)) == 2 and Array(manifest.get("hard_failures", [])).has("missing_required_file:native_file_io.windows.template_release.x86_64.dll"), "Missing native file exchange fails the start check")
+
+
 func _write_mock_release(_label: String) -> void:
 	_cleanup_output()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(RELEASE_DIR))
@@ -86,6 +95,7 @@ func _write_mock_release(_label: String) -> void:
 	_write_bytes(RELEASE_DIR.path_join("Sternenbuergerchen_rel.pck"), pck_bytes)
 	_write_bytes(RELEASE_DIR.path_join("liblimboai.windows.template_release.x86_64.dll"), "mock limbo".to_utf8_buffer())
 	_write_bytes(RELEASE_DIR.path_join("libterrain.windows.release.x86_64.dll"), "mock terrain".to_utf8_buffer())
+	_write_bytes(RELEASE_DIR.path_join("native_file_io.windows.template_release.x86_64.dll"), "mock file io".to_utf8_buffer())
 	var git_head: String = _get_git_head()
 	var provenance: Dictionary = {
 		"schema": "sternenbuergerchen.release_build_provenance.v1",
@@ -189,6 +199,7 @@ func _cleanup_output() -> void:
 		"release/liblimboai.windows.template_release.x86_64.dll",
 		"release/libterrain.windows.release.x86_64.dll",
 		"release/native_navigation.windows.template_release.x86_64.dll",
+		"release/native_file_io.windows.template_release.x86_64.dll",
 		"release/release_build_provenance.json",
 		"export_contract.json",
 	]:

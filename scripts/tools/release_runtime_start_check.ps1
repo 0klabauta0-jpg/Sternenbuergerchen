@@ -134,7 +134,8 @@ $consoleExePath = Join-Path $releaseDirectory "$baseName.console.exe"
 $runtimeDllNames = @(
 	"liblimboai.windows.template_release.x86_64.dll",
 	"libterrain.windows.release.x86_64.dll",
-	"native_navigation.windows.template_release.x86_64.dll"
+	"native_navigation.windows.template_release.x86_64.dll",
+	"native_file_io.windows.template_release.x86_64.dll"
 )
 $provenanceFileName = [string]$contract.runtime_provenance_file
 if ([string]::IsNullOrWhiteSpace($provenanceFileName)) {
@@ -167,6 +168,7 @@ $navigationProbe = [ordered]@{
     assertions_passed = 0
     assertions_failed = 0
     backend = ""
+    file_io_available = $false
     engine_errors = @()
     timed_out = $false
     output = ""
@@ -208,11 +210,12 @@ if ($requiredFiles.console_exe.exists -and $requiredFiles.pck.exists -and $requi
             $navigationProbe.assertions_passed = [int]$result.passed
             $navigationProbe.assertions_failed = [int]$result.failed
             $navigationProbe.backend = [string]$result.backend
+            $navigationProbe.file_io_available = [bool]$result.file_io_available
         }
     } catch {
         $navigationProbe.engine_errors += "probe_exception:$($_.Exception.Message)"
     } finally { $process.Dispose() }
-    if ($navigationProbe.timed_out -or $navigationProbe.process_exit_code -ne 0 -or $navigationProbe.assertions_passed -ne 1 -or $navigationProbe.assertions_failed -ne 0 -or $navigationProbe.backend -ne 'native' -or $navigationProbe.engine_errors.Count -ne 0) {
+    if ($navigationProbe.timed_out -or $navigationProbe.process_exit_code -ne 0 -or $navigationProbe.assertions_passed -ne 1 -or $navigationProbe.assertions_failed -ne 0 -or $navigationProbe.backend -ne 'native' -or -not $navigationProbe.file_io_available -or $navigationProbe.engine_errors.Count -ne 0) {
         $hardFailures += 'native_navigation_backend_probe_failed'
     }
 }

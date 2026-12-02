@@ -17,7 +17,8 @@ static func run() -> bool:
 	var path: Array = navigation.find_path_with_options(Vector2i(0, 0), Vector2i(2, 0), terrain)
 	var backend: String = str(navigation.get_debug_snapshot().get("last_backend", "none"))
 	var available := ClassDB.class_exists("NativeNavigationKernel")
-	var ok: bool = available and backend == "native" and not path.is_empty() and path.front() == Vector2i(0, 0) and path.back() == Vector2i(2, 0)
-	print("REVIEW_NATIVE_START_PROBE ", JSON.stringify({"passed": 1 if ok else 0, "failed": 0 if ok else 1, "backend": backend, "extension_available": available, "path_size": path.size()}))
+	var file_io_available := OS.get_name() != "Windows" or ClassDB.class_exists("NativeFileExchange")
+	var ok: bool = available and file_io_available and backend == "native" and not path.is_empty() and path.front() == Vector2i(0, 0) and path.back() == Vector2i(2, 0)
+	print("REVIEW_NATIVE_START_PROBE ", JSON.stringify({"passed": 1 if ok else 0, "failed": 0 if ok else 1, "backend": backend, "extension_available": available, "file_io_available": file_io_available, "path_size": path.size()}))
 	terrain.free()
 	return ok
