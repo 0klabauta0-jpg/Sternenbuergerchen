@@ -62,3 +62,11 @@ Frischer Godot-4.6.2-Eigenimport auf E: mit getrenntem Profil, Prozesscode 0. De
 - TASK_1120 11/0, TASK_1043 14/0 und TASK_366 19/0.
 
 Die Fenstersonde prüft unterschiedlich hohe Zeilen, Anfang und Ende der Historie, Truppfilter, Größenwechsel und Erhalt der sichtbaren Zeile beim Einfügen. Die Controllerprobe deckt aktive und abgelaufene Kontaktfallbacks ab. Neue isolierte Frametimes oder ein manuelles Lesbarkeitsurteil aus einem Gefecht liegen nicht vor. Laufprotokolle: `E:/SternenBuergerchen-r13-qa-20261203`.
+
+## Scrollposition bei schnellen Aktualisierungen und Textumbruch
+
+Auf der Main-Basis `4ed2b92ce` ging die gemerkte Zeile verloren, wenn vor dem nächsten Layout eine zweite Aktualisierung eintraf. Beim Verbreitern konnte zudem der bisherige Pixeloffset hinter das neue Ende der Zeile zeigen. Das Panel erhält den Anker über zusammenfallende Aktualisierungen. Wenn sein Offset nach dem Umbruch auf die nächste Meldung zeigen würde, begrenzt das Panel ihn auf den letzten Pixel der ursprünglichen Zeile. Ereignisbesitz und Gruppierung bleiben bei den vorhandenen Komponenten.
+
+Der ergänzte Godot-4.6.2-Verifier zeigt vor der Änderung 25 bestandene und zwei fehlgeschlagene Prüfungen. Nach der Änderung bestehen 27 Prüfungen. Bei zwei Aktualisierungen bleibt die Meldung `e050` mit einem Offset von 12 Pixeln stehen. Beim Verbreitern von 360 auf 760 Pixel schrumpft `v22` von 43 auf 24 Pixel. Das Panel bleibt bei `v22` und setzt den Offset von 42 auf 23 Pixel. Bei der Erstanzeige von 100 Meldungen braucht das Panel 9 Controls und ruft 8 vollständige Ereignisse ab. Der Owner liefert dabei keinen Vollsnapshot.
+
+Die Werte stammen aus dem Headless-Prüfpanel. Ereignislog 11/0, Projektionsbesitzer 9/0 und der Controller mit aktivem und abgelaufenem Kontaktfallback 24/0. Alle vier Schlussläufe endeten ohne Fehler- oder Leckzeilen. Die Controllerprobe benötigte in diesem Worktree zusätzlich die aus vier GLBs extrahierten Texturen samt Importdescriptor. Native Frametimes wurden für diesen Nachlauf nicht gemessen. Logs unter `E:/SternenBuergerchen-r13-anchor-qa-20261203`.

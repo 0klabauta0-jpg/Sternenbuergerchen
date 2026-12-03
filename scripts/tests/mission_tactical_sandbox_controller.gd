@@ -29779,18 +29779,34 @@ func _start_campaign_return_gather(waypoint, execution_state: Dictionary) -> boo
 	return true
 
 
-func _build_campaign_return_gather_commands(crew: Array, anchor: Vector2, phase: int, token: String, radius: float = 96.0) -> Array[Dictionary]:
+func _build_campaign_return_gather_commands(crew: Array, anchor: Vector2, phase: int, token: String, radius: float = 96.0, keep_crew_in_range: bool = false) -> Array[Dictionary]:
 	var simulation := get_node_or_null("../SimulationRoot")
 	var terrain: Node = _get_terrain_registry()
 	if simulation == null or terrain == null: return []
-	var approach_targets:Dictionary={}
+	var approach_targets: Dictionary = {}
+	var held_ids := PackedStringArray()
 	if simulation.is_hex_ground_runtime_active():
-		var ids:=PackedStringArray()
-		for unit:Node2D in crew:
-			if int(unit.call("get_health"))>0:ids.append(String(unit.call("get_unit_id")))
-		var plan:Dictionary=simulation.plan_hex_ground_actor_approach(ids,anchor,radius)
-		if not plan.ok:return []
-		approach_targets=plan.targets
+		var ids := PackedStringArray()
+		var approaching_ids := PackedStringArray()
+		for unit: Node2D in crew:
+			if int(unit.call("get_health")) <= 0: continue
+			var id := String(unit.call("get_unit_id"))
+			ids.append(id)
+			if keep_crew_in_range:
+				var ground: Dictionary = simulation.get_hex_unit_state(id)
+				if not ground.is_empty() and terrain.grid_to_world(ground.grid).distance_to(anchor) <= radius:
+					held_ids.append(id)
+					continue
+			approaching_ids.append(id)
+		if not approaching_ids.is_empty():
+			# Actors holding at the entry remain occupants in the approach plan.
+			var plan: Dictionary = simulation.plan_hex_ground_actor_approach(approaching_ids, anchor, radius)
+			if not plan.ok and not held_ids.is_empty():
+				# Tight decks can also require the waiting crew to make room.
+				held_ids.clear()
+				plan = simulation.plan_hex_ground_actor_approach(ids, anchor, radius)
+			if not plan.ok: return []
+			approach_targets = plan.targets
 	var commands: Array[Dictionary] = []
 	for unit: Node2D in crew:
 		if int(unit.call("get_health")) <= 0: continue
@@ -29802,7 +29818,7 @@ func _build_campaign_return_gather_commands(crew: Array, anchor: Vector2, phase:
 		command.source_command_type = "move"
 		command.target_position = unit.global_position
 		command.command_type = UNIT_COMMAND_SCRIPT.TYPE_HOLD_POSITION
-		var needs_move:bool=unit.global_position.distance_to(anchor)>112.0
+		var needs_move: bool = not held_ids.has(command.unit_id) and unit.global_position.distance_to(anchor) > 112.0
 		if approach_targets.has(command.unit_id):
 			var ground:Dictionary=simulation.get_hex_unit_state(command.unit_id)
 			needs_move=ground.grid!=terrain.world_to_grid(approach_targets[command.unit_id]) or ground.movement_state.moving or ground.route_state.has_commitments
@@ -35187,8 +35203,9 @@ func request_campaign_extraction(craft_id: String) -> Dictionary:
 			# A formation anchor can leave individual members outside the admission
 			# radius. Route the ship's actual ground crew, including its pilot.
 			var phase := _get_live_order_phase_index()
+			var keep_crew_in_range: bool = get_parent().get_meta("location_id", "") == "polisa"
 			var commands := _build_campaign_return_gather_commands(ground_crew, access.position, phase,
-				"campaign-extraction:" + craft_id, CAMPAIGN_BOARDING_RADIUS)
+				"campaign-extraction:" + craft_id, CAMPAIGN_BOARDING_RADIUS, keep_crew_in_range)
 			if commands.is_empty():
 				return {"ok": false, "reason": "movement_blocked", "message": "Rückweg zum Schiff ist noch nicht bereit"}
 			for team in teams:

@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Gemeinsames Aufsitzen nach der Abholung auf Polisar
+
+Bereits am Einstieg wartende Besatzungsmitglieder halten beim Aufsitzbefehl ihre Zellen. Die noch fehlenden Personen gehen zu freien Einstiegsplätzen. Der native Kampagnenlauf bestätigt Übernahme, Aufsitzen, Rückflug und Ausstieg. Ohne die übernommene Person bleibt der Start gesperrt. [Ursache und Spielprüfung](tasks/POLISAR_ABHOLUNG_2026_12_03.md).
+
 ## 2026-12-03 – Begehbare Krankenstation auf Polisar
 
 Der östliche Stationsgang führt in die Krankenstation. Gehfähige Verwundete können vom Landedeck zum Behandlungsplatz laufen und dort mit dem vorhandenen Heilpfad versorgt werden. Klinikbetten, Verwaltungstisch und Raumöffnungen verwenden das Figurenmaß des festen Einsatzhexes. [Aufbau und Spielprüfung](tasks/POLISAR_KRANKENSTATION_2026_12_03.md).
@@ -23,6 +27,10 @@ Zehn Standarddecks verwenden die benötigte Stellfläche der Cutlass und Buccane
 ## 2026-12-03 – Worktree-Abschluss und begrenzter Testcache
 
 Abgeschlossene kurzlebige Arbeitskopien werden nach Main-Nachweis und Prüfung der lokalen Dateien ausgetragen. Isolierte Reviews verlinken nur den Importbestand. Neuimporte laufen mit eigenem Cache. Der Windows-Test öffnete eine importierte Textur im isolierten Godot-4.6.2-Profil und bestätigte einen privaten Neuimport. [Auftrag und Prüfung](tasks/WORKTREE_CACHE_ABSCHLUSS_2026_12_03.md).
+
+## 2026-12-03 – Scrollposition im taktischen Ereignislog
+
+Das Ereignislog hält die betrachtete Meldung bei schnellen Aktualisierungen und beim Verbreitern des Fensters. Der Godot-Prüfer besteht 27 Prüfungen. Bei 100 Meldungen fragt das Panel zunächst 8 vollständige Ereignisse für das Scrollfenster samt Puffer ab. [R13-Prüfung](tasks/REVIEW_R13_EREIGNISFENSTER_2026_12_02.md#scrollposition-bei-schnellen-aktualisierungen-und-textumbruch).
 
 ## 2026-12-03 – A-Benit vom Abbau bis zum neuen Heimstand
 
