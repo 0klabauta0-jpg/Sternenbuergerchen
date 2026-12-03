@@ -118,6 +118,28 @@ static func apply_field_sole_track(clip: Animation, clip_name: String, anchor: V
 		var time := clip.length * float(index) / float(samples.size())
 		clip.position_track_insert_key(track, time, anchor + Vector3.UP * offset)
 
+
+## The stationary crouch uses baked leg rotations fitted to the four skinned
+## models. The aimed variant keeps these legs and supplies its own upper body.
+static func apply_field_crouch_tracks(clip: Animation, tracks: Dictionary) -> void:
+	if clip.get_meta("source_animation_name", "") != "ual1/Crouch_Idle":
+		return
+	for bone_name: String in tracks:
+		var keys: Array = tracks[bone_name]
+		if keys.is_empty():
+			continue
+		var target := NodePath("%GeneralSkeleton:" + bone_name)
+		var previous := clip.find_track(target, Animation.TYPE_ROTATION_3D)
+		if previous >= 0:
+			clip.remove_track(previous)
+		var track := clip.add_track(Animation.TYPE_ROTATION_3D)
+		clip.track_set_path(track, target)
+		for i in range(keys.size() + 1):
+			var q: Array = keys[i % keys.size()]
+			var rotation := Quaternion(float(q[0]), float(q[1]), float(q[2]), float(q[3])).normalized()
+			clip.rotation_track_insert_key(track, clip.length * float(i) / float(keys.size()), rotation)
+
+
 ## AnimationPlayer unter model_root; die Clips beziehen sich auf model_instance. manual: Einsatz treibt ihn selbst an.
 static func attach_player(model_root: Node3D, model_instance: Node3D, library: AnimationLibrary, manual: bool) -> AnimationPlayer:
 	var animation_player := AnimationPlayer.new()

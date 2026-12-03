@@ -16556,12 +16556,16 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 	var shoot_pose_track_override_count: int = int(combat_case_result.get("shoot_pose_track_override_count", 0))
 	heading_sanitized_track_count += int(combat_case_result.get("heading_sanitized_track_count", 0))
 	if String(unit_visual_entry.get("model_family", "")) == PERSONNEL_MODELS.FAMILY:
-		var profiles: Dictionary = PERSONNEL_MODELS.load_config().get("field_sole_height_m", {})
-		var profile: Dictionary = profiles.get(String(unit_visual_entry.get("model_armor_id", "")), {})
+		var armor_id := String(unit_visual_entry.get("model_armor_id", ""))
+		var calibration := PERSONNEL_MODELS.field_pose_calibration(armor_id)
+		var profile: Dictionary = calibration.sole_height_m
+		var crouch_tracks: Dictionary = calibration.crouch_leg_rotations
 		if not profile.is_empty():
 			for clip_name in library.get_animation_list():
-				FIGURE_BUILDER.apply_field_sole_track(library.get_animation(clip_name), clip_name,
+				var clip := library.get_animation(clip_name)
+				FIGURE_BUILDER.apply_field_sole_track(clip, clip_name,
 					model_instance.position, profile, model_root.scale.y, UNIT_SURFACE_LIFT)
+				FIGURE_BUILDER.apply_field_crouch_tracks(clip, crouch_tracks)
 	if imported_count > 0:
 		proxy_root.set_meta("unit_animation_heading_sanitized_track_count", heading_sanitized_track_count)
 		proxy_root.set_meta("unit_animation_raw_imported_count", imported_count)

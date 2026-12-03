@@ -47,6 +47,14 @@ static func _data() -> Dictionary:
 	return _config
 
 
+static func field_pose_calibration(armor_id: String) -> Dictionary:
+	var data := _data()
+	return {
+		"sole_height_m": data.get("field_sole_height_m", {}).get(armor_id, {}),
+		"crouch_leg_rotations": data.get("field_crouch_leg_rotations", {}).get(armor_id, {}),
+	}
+
+
 ## Nur fuer Pruefer: Zwischenspeicher leeren (Daten neu lesen, Gueltigkeit neu pruefen).
 static func reset_cache() -> void:
 	_config = {}

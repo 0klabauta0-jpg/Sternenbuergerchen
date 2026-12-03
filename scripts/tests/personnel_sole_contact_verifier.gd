@@ -5,7 +5,10 @@ const UNIT = preload("res://scripts/npc/test_unit.gd")
 const SKIN = preload("res://scripts/tests/homepod_massprobe/massprobe_figur.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ISOLATION = preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const GEOMETRY = preload("res://scripts/tests/personnel_sole_geometry.gd")
+const MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
 const CROUCH_CLIPS := ["crouchIdle", "crouchShoot"]
+const LEG_BONES := ["UpperLeg", "LowerLeg", "Foot"]
 
 
 func _initialize() -> void:
@@ -31,6 +34,15 @@ func _probe() -> void:
 		if capture: proxy.position.x = (float(figures.size()) - 1.5) * 1.25
 		proxy.position.y = VIEW.UNIT_SURFACE_LIFT
 		var player := view.call("_find_unit_visual_animation_player", proxy) as AnimationPlayer
+		var skeleton := proxy.find_child("GeneralSkeleton", true, false) as Skeleton3D
+		var skinned := proxy.find_children("*", "MeshInstance3D", true, false).filter(func(part: MeshInstance3D) -> bool: return part.skin != null)
+		if skeleton == null or skinned.size() != 1:
+			failed += 1
+			print("SOLE ", armor, " missing imported skinned body")
+			proxy.free()
+			actor.free()
+			continue
+		var body := skinned.front() as MeshInstance3D
 		for clip: String in ["idle", "walk", "walkShoot", "crouchIdle", "crouchShoot"]:
 			if player == null or not player.has_animation(clip):
 				failed += 1
@@ -40,15 +52,32 @@ func _probe() -> void:
 			player.advance(0.0)
 			var min_gap := INF
 			var max_gap := -INF
+			# Front tilt, largest contact error, rear heel lift and lowest knee.
+			var quality := Vector4(0.0, 0.0, INF, INF)
+			var crouch := clip in CROUCH_CLIPS
 			for i in 19:
 				player.seek(player.current_animation_length * float(i) / 19.0, true)
 				var sole_height := (SKIN.posed_bounds(proxy).position.y + proxy.position.y) / SCALE.UNITS_PER_METER
 				min_gap = minf(min_gap, sole_height)
 				max_gap = maxf(max_gap, sole_height)
+				if crouch:
+					var pose := _crouch_measurements(skeleton, body)
+					quality = Vector4(maxf(quality.x, pose.x), maxf(quality.y, pose.y), minf(quality.z, pose.z), minf(quality.w, pose.w))
 			var largest_gap := maxf(absf(min_gap), absf(max_gap))
 			if largest_gap > 0.02:
 				failed += 1
 			print("SOLE ", armor, " ", clip, " signed_range_m=", Vector2(min_gap, max_gap), " max_abs_m=", largest_gap)
+			if crouch:
+				var animation := player.get_animation(clip)
+				var loop_delta := _loop_rotation_error(animation)
+				player.seek(animation.length - 0.001, true)
+				player.advance(0.002)
+				var wrapped := player.current_animation == clip and player.current_animation_position < 0.003
+				print("CROUCH ", armor, " ", clip, " sole_tilt_deg=", quality.x, " contact_abs_m=", quality.y,
+					" rear_heel_gap_m=", quality.z, " min_knee_m=", quality.w, " loop_deg=", loop_delta, " wrapped=", wrapped)
+				if quality.x > 5.0 or quality.y > 0.02 or quality.z < 0.025 or quality.w < 0.12 or loop_delta > 1.0 or not wrapped:
+					failed += 1
+		if not _moving_crouch_matches_source(player, armor): failed += 1
 		if capture: figures.append(proxy)
 		else: proxy.free()
 		actor.free()
@@ -60,6 +89,75 @@ func _probe() -> void:
 	await process_frame
 	print("PERSONNEL_SOLE_CONTACT failed=", failed)
 	quit(0 if failed == 0 else 1)
+
+
+func _crouch_measurements(skeleton: Skeleton3D, body: MeshInstance3D) -> Vector4:
+	var left := _sole(skeleton, body, "Left")
+	var right := _sole(skeleton, body, "Right")
+	if int(left.faces) < 10 or int(right.faces) < 10:
+		return Vector4(INF, INF, -INF, -INF)
+	var front := _sole_support(skeleton, "Left", left.points)
+	var rear := _sole_support(skeleton, "Right", right.points)
+	var min_knee := minf(_bone_world(skeleton, "LeftLowerLeg").y, _bone_world(skeleton, "RightLowerLeg").y)
+	var support_error := maxf(absf(front.x), maxf(absf(rear.x), absf(rear.y)))
+	return Vector4(left.tilt_deg, support_error, rear.z - rear.y, min_knee / SCALE.UNITS_PER_METER)
+
+
+func _sole(skeleton: Skeleton3D, body: MeshInstance3D, side: String) -> Dictionary:
+	var bones: Array[int] = [skeleton.find_bone(side + "Foot"), skeleton.find_bone(side + "Toes"), skeleton.find_bone(side + "LowerLeg")]
+	return GEOMETRY.measure(skeleton, body, bones)
+
+
+## The rear foot should rest on its toe while the heel stays raised. Divide
+## the measured underside of each posed boot along its own ground heading.
+func _sole_support(skeleton: Skeleton3D, side: String, points: PackedVector3Array) -> Vector3:
+	var direction := (_bone_world(skeleton, side + "Toes") - _bone_world(skeleton, side + "Foot")).slide(Vector3.UP).normalized()
+	var span := Vector2(INF, -INF)
+	for point in points:
+		span.x = minf(span.x, point.dot(direction))
+		span.y = maxf(span.y, point.dot(direction))
+	var heights := Vector3(INF, INF, INF)
+	for point in points:
+		heights.x = minf(heights.x, point.y)
+		var along := point.dot(direction)
+		if along >= lerpf(span.x, span.y, 0.55): heights.y = minf(heights.y, point.y)
+		if along <= lerpf(span.x, span.y, 0.33): heights.z = minf(heights.z, point.y)
+	return heights / SCALE.UNITS_PER_METER
+
+
+func _bone_world(skeleton: Skeleton3D, name: String) -> Vector3:
+	return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(name)).origin
+
+
+func _loop_rotation_error(clip: Animation) -> float:
+	var rotation_error := 0.0
+	for side: String in ["Left", "Right"]:
+		for bone: String in LEG_BONES:
+			var target := NodePath("%GeneralSkeleton:" + side + bone)
+			var track := clip.find_track(target, Animation.TYPE_ROTATION_3D)
+			if track < 0: return INF
+			var first := clip.rotation_track_interpolate(track, 0.0)
+			var last := clip.rotation_track_interpolate(track, clip.length - 0.001)
+			rotation_error = maxf(rotation_error, rad_to_deg(first.angle_to(last)))
+	return rotation_error
+
+
+func _moving_crouch_matches_source(player: AnimationPlayer, armor: String) -> bool:
+	var source := MODELS.load_library_clip("ual1/Crouch_Fwd")
+	var moving := player.get_animation("crouchWalk") if player != null and player.has_animation("crouchWalk") else null
+	if moving == null or source == null or not is_equal_approx(moving.length, source.length): return false
+	for side: String in ["Left", "Right"]:
+		for bone: String in LEG_BONES:
+			var target := NodePath("%GeneralSkeleton:" + side + bone)
+			var source_track := source.find_track(target, Animation.TYPE_ROTATION_3D)
+			var moving_track := moving.find_track(target, Animation.TYPE_ROTATION_3D)
+			if source_track < 0 or moving_track < 0: return false
+			for i in 19:
+				var time := moving.length * float(i) / 19.0
+				var expected := source.rotation_track_interpolate(source_track, time)
+				if not expected.is_equal_approx(moving.rotation_track_interpolate(moving_track, time)): return false
+	print("MOVING_CROUCH ", armor, " six leg tracks match Crouch_Fwd")
+	return true
 
 
 func _create_capture_stage() -> SubViewport:
