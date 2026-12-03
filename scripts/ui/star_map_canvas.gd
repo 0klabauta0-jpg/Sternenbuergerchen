@@ -316,6 +316,7 @@ func _shown_bounds(bounds: Rect2, ppu: float) -> Rect2:
 	var corners := [bounds.position, Vector2(bounds.end.x, bounds.position.y), bounds.end, Vector2(bounds.position.x, bounds.end.y)]
 	var result := Rect2(display_point(corners[0], ppu), Vector2.ZERO)
 	for corner: Vector2 in corners: result = result.expand(display_point(corner, ppu))
+	if _catalog_version == 4: return result
 	var low := Vector2.ZERO
 	var high := Vector2.ZERO
 	for body: Dictionary in _bodies.values():
@@ -344,9 +345,30 @@ func overview_bounds() -> Rect2:
 
 ## Gesamtansicht-Knopf: im Rahmen alle Koerper und Orte, sonst die alte Grundansicht (Zoom 1).
 func show_overview(animated: bool = true) -> void:
-	if _view_rect.has_area(): fit_map_rect(overview_bounds(), animated)
-	else: _glide_camera(1.0, Vector2(0.5, 0.5), animated)
+	if _catalog_version == 4 and _bodies.has("sun"):
+		_fit_v4_overview(animated)
+	elif _view_rect.has_area():
+		fit_map_rect(overview_bounds(), animated)
+	else:
+		_glide_camera(1.0, Vector2(0.5, 0.5), animated)
 	_overview_mode = true
+
+
+func _fit_v4_overview(animated: bool) -> void:
+	var scale := GRID.EXTENT * Vector2(1.0, WORLD.TILT)
+	var bounds := Rect2(display_point(GRID.pair(_bodies.sun.position)) * scale, Vector2.ZERO)
+	for body: Dictionary in _bodies.values():
+		bounds = bounds.expand(display_point(GRID.pair(body.position)) * scale)
+	# Die Bahnen duerfen ueber den Ausschnitt hinausreichen. Unter den Koerpern
+	# bleibt Platz fuer die Namen, rechts etwas Luft fuer Orts- und Schiffsschilder.
+	var height := _view().size.y
+	var before := Vector2(58.0, clampf(height * 0.12, 32.0, 40.0))
+	var after := Vector2(82.0, clampf(height * 0.18, 46.0, 68.0))
+	var room := (_view().size - before - after).max(Vector2.ONE)
+	var base := _pixels_per_unit() / _camera_zoom
+	var zoom := clampf(minf(room.x / bounds.size.x, room.y / bounds.size.y) / base, MIN_ZOOM, MAX_ZOOM)
+	var center := bounds.get_center() + (after - before) / (2.0 * base * zoom)
+	_glide_camera(zoom, data_point(center / scale), animated)
 
 ## Rechteck (Kartenkoordinaten) um Kurslinie und Reichweitenring.
 func course_bounds() -> Rect2:
@@ -396,7 +418,16 @@ func _screen_to_shown(point: Vector2) -> Vector2:
 ## c = SPREAD_PX Bildpunkte in Karteneinheiten: in der Uebersicht kraeftig (die Monde gewinnen gut 110 px Abstand), hineingezoomt
 ## fast die echte Lage.
 const SPREAD_PX := 110.0
-const V4_SPREAD_PX := 90.0
+# V4-Komposition in der Anzeige. Die X-Achse ist streng monoton. Auf der
+# Y-Achse wechselt die Abbildung von der linken Gruppe zur kompakten rechten
+# Gruppe, bleibt aber bei jedem X streng monoton und damit umkehrbar.
+const V4_LAYOUT_X := [Vector3(0.32, 0.18, 0.18), Vector3(0.43, 0.332, 0.332),
+	Vector3(0.50, 0.35, 0.35), Vector3(0.576, 0.50, 0.50), Vector3(0.72, 0.723, 0.723),
+	Vector3(0.826, 0.823, 0.823), Vector3(0.836, 0.897, 0.897),
+	Vector3(0.906, 0.918, 0.918), Vector3(0.99, 1.0, 1.0)]
+const V4_LAYOUT_Y := [Vector3(0.168, 0.035, 0.058), Vector3(0.30, 0.151, 0.170),
+	Vector3(0.42, 0.370, 0.257),
+	Vector3(0.50, 0.68, 0.306), Vector3(0.56, 0.72, 0.328), Vector3(0.75, 0.87, 0.549)]
 const SPREAD_FALLOFF_UNITS := 160.0
 const SPREAD_ROOM_USE := 0.9
 var _spread_systems: Array = []
@@ -426,6 +457,7 @@ func _descends_from(body_id: String, ancestor_id: String) -> bool:
 func _build_spread_systems() -> void:
 	_spread_systems = []
 	_spread_anchor = Vector2.INF
+	if _catalog_version == 4: return
 	var ids: Array = _bodies.keys()
 	ids.sort()
 	for parent_id: String in ids:
@@ -469,7 +501,8 @@ func _spread_amount(system: Dictionary, ppu: float) -> float:
 ## zoomt die Gesamtansicht nur weiter heraus und gewinnt nichts).
 const SPREAD_FULL_VIEW_PX := 1200.0
 func spread_pixels() -> float:
-	return (V4_SPREAD_PX if _catalog_version == 4 else SPREAD_PX) * clampf(_view().size.x / SPREAD_FULL_VIEW_PX, 0.4, 1.0)
+	if _catalog_version == 4: return 0.0
+	return SPREAD_PX * clampf(_view().size.x / SPREAD_FULL_VIEW_PX, 0.4, 1.0)
 
 static func _spread_radius(r: float, system: Dictionary, amount: float) -> float:
 	var r0 := float(system.r0)
@@ -481,8 +514,33 @@ static func _spread_radius(r: float, system: Dictionary, amount: float) -> float
 	if r <= r2: return r + amount
 	return r + amount * (r3 - r) / (r3 - r2)
 
+## Geradenstuecke am Rand extrapolieren, damit Schwenken und Zoom auch
+## ausserhalb der Karte bijektiv bleiben.
+static func _project_axis(value: float, points: Array, blend: float, inverse: bool) -> float:
+	for i in range(1, points.size()):
+		var first: Vector3 = points[i - 1]
+		var second: Vector3 = points[i]
+		var first_shown := lerpf(first.y, first.z, blend)
+		var second_shown := lerpf(second.y, second.z, blend)
+		if inverse:
+			if value <= second_shown or i == points.size() - 1:
+				return lerpf(first.x, second.x, inverse_lerp(first_shown, second_shown, value))
+		elif value <= second.x or i == points.size() - 1:
+			return lerpf(first_shown, second_shown, inverse_lerp(first.x, second.x, value))
+	return value
+
+
+## Flache Kartenausschnitte nutzen mehr Breite zwischen den Koerpergruppen.
+func _v4_vertical_spread() -> float:
+	var frame := _view().size
+	return clampf(1.72 * frame.y / maxf(frame.x, 1.0), 0.59, 1.0)
+
+
 ## Kartenpunkt (0..1) -> Anzeigepunkt (0..1). ppu < 0: Massstab der jetzigen Kamera.
 func display_point(point: Vector2, ppu: float = -1.0) -> Vector2:
+	if _catalog_version == 4:
+		var y := _project_axis(point.y, V4_LAYOUT_Y, smoothstep(0.59, 0.72, point.x), false)
+		return Vector2(_project_axis(point.x, V4_LAYOUT_X, 0.0, false), y * _v4_vertical_spread())
 	if _spread_systems.is_empty(): return point
 	var units := ppu if ppu > 0.0 else _pixels_per_unit()
 	return (_spread_forward(point * GRID.EXTENT, units) - _anchor_shift(units)) / GRID.EXTENT
@@ -504,6 +562,10 @@ func _spread_forward(start: Vector2, units: float) -> Vector2:
 
 ## Umkehrung von display_point (Klicks, Hover): je Strahl die eindeutige Loesung von g(r) = Anzeigeabstand (Halbierung).
 func data_point(shown: Vector2, ppu: float = -1.0) -> Vector2:
+	if _catalog_version == 4:
+		var x := _project_axis(shown.x, V4_LAYOUT_X, 0.0, true)
+		return Vector2(x, _project_axis(shown.y / _v4_vertical_spread(), V4_LAYOUT_Y,
+			smoothstep(0.59, 0.72, x), true))
 	if _spread_systems.is_empty(): return shown
 	var units := ppu if ppu > 0.0 else _pixels_per_unit()
 	var plane := shown * GRID.EXTENT + _anchor_shift(units)
@@ -1032,7 +1094,9 @@ func _layout_buttons() -> void:
 		return
 	if not _initial_camera_framed and size.x >= 350 and size.y >= 250:
 		_initial_camera_framed = true
-		if _view_rect.has_area():
+		if _catalog_version == 4:
+			show_overview(false)
+		elif _view_rect.has_area():
 			# Im Rahmen: Gesamtansicht, alle Koerper und Orte passen in die freie Flaeche (auch bei 1280).
 			fit_map_rect(overview_bounds(), false)
 			_overview_mode = true
@@ -1428,10 +1492,7 @@ func get_location_labels() -> Dictionary:
 func _layout_v4_labels(bounds: Rect2, blockers: Dictionary) -> Dictionary:
 	var result := {}
 	var placed: Array[Rect2] = []
-	_place_station_label(bounds, placed, blockers, result)
-	for id in ["satellite_crash", "trade_outpost"]:
-		if _location_buttons.has(id):
-			result[id] = _layout_v4_site_label(id, bounds, placed, blockers)
+	var deferred: Array[Dictionary] = []
 	for orbit_id: String in _orbits:
 		var caption: Label = _body_labels[orbit_id]
 		caption.hide()
@@ -1440,11 +1501,27 @@ func _layout_v4_labels(bounds: Rect2, blockers: Dictionary) -> Dictionary:
 		var anchor := _hex_center(hex)
 		var text := caption.text
 		var extent := _v4_pill_size(text, 0.0)
-		var planet := String(_bodies[body_id].parent_id) == "sun"
-		var rect := _v4_adjacent_rect(anchor, extent, _polygon_bounds(hex), bounds, placed, blockers, planet)
+		var owner := _polygon_bounds(hex)
+		var pill := {"id":body_id, "text":text, "rect":Rect2(), "depth":0, "anchor":anchor}
+		for gap in [8.0, 16.0, 24.0]:
+			var below := Rect2(Vector2(anchor.x - extent.x * 0.5, owner.end.y + gap), extent)
+			if _stack_option_free(below, "", bounds, placed, blockers, true):
+				pill.rect = below
+				placed.append(below)
+				_body_pills.append(pill)
+				break
+		if not pill.rect.has_area():
+			deferred.append({"pill":pill, "extent":extent, "owner":owner})
+	_place_v4_featured_labels(bounds, placed, blockers, result)
+	# Erst die mittigen Positionen reservieren, damit ein Ausweichschild
+	# keinem anderen Koerper den Platz unter seiner Hexspitze nimmt.
+	for entry: Dictionary in deferred:
+		var pill: Dictionary = entry.pill
+		var rect := _v4_adjacent_rect(pill.anchor, entry.extent, entry.owner, bounds, placed, blockers, false)
 		if not rect.has_area(): continue
+		pill.rect = rect
 		placed.append(rect)
-		_body_pills.append({"id":body_id, "text":text, "rect":rect, "depth":0, "anchor":anchor})
+		_body_pills.append(pill)
 
 	var ids := _location_buttons.keys()
 	ids.sort_custom(func(a, b):
@@ -1457,6 +1534,13 @@ func _layout_v4_labels(bounds: Rect2, blockers: Dictionary) -> Dictionary:
 		result[id] = _layout_v4_site_label(id, bounds, placed, blockers)
 	_stack_rects.assign(placed)
 	return result
+
+
+func _place_v4_featured_labels(bounds: Rect2, placed: Array[Rect2], blockers: Dictionary, result: Dictionary) -> void:
+	_place_station_label(bounds, placed, blockers, result)
+	for id in ["satellite_crash", "trade_outpost"]:
+		if _location_buttons.has(id):
+			result[id] = _layout_v4_site_label(id, bounds, placed, blockers)
 
 
 func _layout_v4_site_label(id: String, bounds: Rect2, placed: Array[Rect2], blockers: Dictionary) -> Dictionary:
@@ -1479,7 +1563,7 @@ func _layout_v4_site_label(id: String, bounds: Rect2, placed: Array[Rect2], bloc
 
 func _v4_pill_size(text: String, icons_width: float) -> Vector2:
 	var width := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x
-	return Vector2(width + 24.0 + icons_width, PLATE_HEIGHT)
+	return Vector2(width + 24.0 + icons_width, 26.0 if _view().size.y < 300.0 else PLATE_HEIGHT)
 
 
 func _polygon_bounds(polygon: PackedVector2Array) -> Rect2:
@@ -1492,7 +1576,7 @@ func _v4_adjacent_rect(anchor: Vector2, extent: Vector2, owner: Rect2, bounds: R
 	if not bounds.intersects(owner, true): return Rect2()
 	var directions := [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP] if side_first else [Vector2.DOWN, Vector2.RIGHT, Vector2.LEFT, Vector2.UP]
 	for gap in [8.0, 16.0, 28.0, 44.0, 68.0, 96.0]:
-		for slide in [0.0, 16.0, -16.0, 32.0, -32.0, 52.0, -52.0, 76.0, -76.0]:
+		for slide in [0.0, 8.0, -8.0, 12.0, -12.0, 16.0, -16.0, 24.0, -24.0, 32.0, -32.0, 52.0, -52.0, 76.0, -76.0]:
 			for direction: Vector2 in directions:
 				var pos := anchor - extent * 0.5
 				if direction.x != 0.0:
@@ -1516,17 +1600,22 @@ func _place_station_label(bounds: Rect2, placed: Array[Rect2], blockers: Diction
 		var text := _location_label_text("polisa")
 		var goods: Array = location_goods("polisa")
 		var icons_width := (GOODS_ICON_SIZE + 2.0) * goods.size() + 4.0 if not goods.is_empty() else UNKNOWN_ICON_SIZE + 6.0
-		var pill_size := Vector2(ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x + 24.0 + icons_width, PLATE_HEIGHT)
+		var pill_size := _v4_pill_size(text, icons_width) if _catalog_version == 4 else Vector2(
+			ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x + 24.0 + icons_width, PLATE_HEIGHT)
 		var right_edge := polisa_hex[0].x
 		var position := Vector2(right_edge + STACK_GAP, anchor.y - PLATE_HEIGHT * 0.5)
 		position.x = clampf(position.x, bounds.position.x, maxf(bounds.end.x - pill_size.x, bounds.position.x))
 		var chosen := Rect2(position, pill_size)
-		for step in [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0]:
-			var candidate := Rect2(position + Vector2(0, float(step) * STACK_ROW), pill_size)
-			if _stack_option_free(candidate, _stack_root(_entry_body("polisa")), bounds, placed, blockers, true):
-				chosen = candidate
-				break
-		chosen.position.y = clampf(chosen.position.y, bounds.position.y, maxf(bounds.end.y - pill_size.y, bounds.position.y))
+		if _catalog_version == 4:
+			chosen = _v4_adjacent_rect(anchor, pill_size, _polygon_bounds(polisa_hex), bounds, placed, blockers, true)
+			if not chosen.has_area(): return
+		else:
+			for step in [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0]:
+				var candidate := Rect2(position + Vector2(0, float(step) * STACK_ROW), pill_size)
+				if _stack_option_free(candidate, _stack_root(_entry_body("polisa")), bounds, placed, blockers, true):
+					chosen = candidate
+					break
+			chosen.position.y = clampf(chosen.position.y, bounds.position.y, maxf(bounds.end.y - pill_size.y, bounds.position.y))
 		placed.append(chosen)
 		_stack_rects.append(chosen)
 		result["polisa"] = {"text":text, "rect":chosen, "visible":true, "goods":goods, "unknown_goods":goods.is_empty(),
@@ -1561,6 +1650,11 @@ func _stack_blockers() -> Dictionary:
 	var home := get_home_marker_rect()
 	if home.has_area(): hard.append(home)
 	if _catalog_version == 4 and _bodies.has("sun"):
+		if is_instance_valid(_recenter) and _recenter.visible:
+			hard.append(_recenter.get_rect().grow(4.0))
+		var sun_center := map_to_screen(GRID.pair(_bodies.sun.position))
+		var sun_radius := float(_bodies.sun.radius) * _pixels_per_unit()
+		hard.append(Rect2(sun_center - Vector2.ONE * sun_radius, Vector2.ONE * (sun_radius * 2.0)))
 		var name := DISPLAY.body_name("sun", _bodies.sun).to_upper()
 		var extent := ThemeDB.fallback_font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14)
 		hard.append(Rect2(_sun_caption_baseline() - Vector2(0, extent.y), extent).grow(4.0))
@@ -1691,7 +1785,7 @@ func _draw_location_labels() -> void:
 					break
 		draw_line(pill_anchor, attach, Color(UiTokens.TEXT_MUTED, 0.5), 1.0, true)
 		draw_style_box(_plate_box(UiTokens.LINE), pill_rect)
-		draw_string(ThemeDB.fallback_font, Vector2(pill_rect.position.x + 12.0, pill_rect.position.y + 21.0), String(pill.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT_MUTED)
+		draw_string(ThemeDB.fallback_font, Vector2(pill_rect.position.x + 12.0, pill_rect.get_center().y + 5.0), String(pill.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT_MUTED)
 	for id in labels:
 		var entry: Dictionary = labels[id]
 		if not bool(entry.visible): continue
@@ -1715,7 +1809,7 @@ func _draw_location_labels() -> void:
 		else:
 			_draw_icon("gut_unbekannt", Rect2(Vector2(x, rect.position.y + (rect.size.y - UNKNOWN_ICON_SIZE) * 0.5), Vector2.ONE * UNKNOWN_ICON_SIZE), Color(UiTokens.TEXT_MUTED, 0.6))
 			x += UNKNOWN_ICON_SIZE + 6.0
-		draw_string(ThemeDB.fallback_font, Vector2(x, rect.position.y + 21.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
+		draw_string(ThemeDB.fallback_font, Vector2(x, rect.get_center().y + 5.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
 
 
 ## Strichzeichen aus UiShellIcons in Farbe color zeichnen (fehlt die Datei, wird nichts gezeichnet).
@@ -2160,19 +2254,26 @@ func _draw_orbit(center: Vector2, radius: float, stellar_orbit: bool) -> void:
 	if _catalog_version == 4:
 		color.a = 0.48 if stellar_orbit else 0.28
 		width = 1.4 if stellar_orbit else 1.0
-	draw_polyline(_orbit_geometry_points(center, radius), color, width, true)
+		for arc: PackedVector2Array in _orbit_geometry(center, radius).arcs:
+			draw_polyline(arc, color, width, true)
+	else:
+		draw_polyline(_orbit_geometry_points(center, radius), color, width, true)
 
 
 func _orbit_geometry_points(center: Vector2, radius: float) -> PackedVector2Array:
+	return _orbit_geometry(center, radius).points
+
+
+func _orbit_geometry(center: Vector2, radius: float) -> Dictionary:
 	# Preserve exact screen coordinates; a camera or viewport change invalidates
 	# all entries and a changed orbit is keyed by its unrounded geometry.
-	var transform := [_screen_scale(), _view().get_center(), _camera_pan]
+	var transform := [_screen_scale(), _view(), _camera_pan, _catalog_version]
 	if transform != _orbit_geometry_transform:
 		_orbit_geometry_cache.clear()
 		_orbit_geometry_transform = transform
 	for entry: Dictionary in _orbit_geometry_cache:
 		if entry.center == center and entry.radius == radius:
-			return entry.points
+			return entry
 	var points := PackedVector2Array()
 	for i in range(193):
 		var angle := TAU * float(i) / 192.0
@@ -2180,8 +2281,15 @@ func _orbit_geometry_points(center: Vector2, radius: float) -> PackedVector2Arra
 	_orbit_geometry_build_count += 1
 	if _orbit_geometry_cache.size() >= ORBIT_GEOMETRY_CACHE_LIMIT:
 		_orbit_geometry_cache.pop_front()
-	_orbit_geometry_cache.append({"center": center, "radius": radius, "points": points})
-	return points
+	var arcs: Array[PackedVector2Array] = []
+	if _catalog_version == 4:
+		var frame := _view()
+		var crop := PackedVector2Array([frame.position, Vector2(frame.end.x, frame.position.y),
+			frame.end, Vector2(frame.position.x, frame.end.y)])
+		arcs = Geometry2D.intersect_polyline_with_polygon(points, crop)
+	var entry := {"center": center, "radius": radius, "points": points, "arcs": arcs}
+	_orbit_geometry_cache.append(entry)
+	return entry
 
 
 func _cell_polygon(cell: Vector2i, radius: float = GRID.HEX.DEFAULT_RADIUS) -> PackedVector2Array:

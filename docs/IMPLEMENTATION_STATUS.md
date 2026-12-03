@@ -9,6 +9,10 @@ Abgeschlossene kurzlebige Arbeitskopien werden nach Main-Nachweis und Prüfung d
 In der Systemansicht stehen Schiffswahl, Kurs und Flugmodus unten. Bei 1280 × 720 gewinnt die Karte 302 Pixel Breite. V4 zeigt größere Körper und graue Namenspillen für alle Planeten und Monde. Die drei wichtigen Ortsnamen sitzen an ihren Kartenpunkten. Native Bilder, Klickprüfungen und Grenzen im [Task zum Schiffsband](tasks/STERNKARTE_SCHIFFSBAND_2026_12_03.md).
 
 
+## 2026-12-03 – Sternkarte mit neuem Bahnausschnitt
+
+Börner steht links unten, Mare Nostrum hat mehr Raum und Blankenstein bildet rechts mit seinen Monden eine kompaktere Gruppe. Die Planetenbahnen enden am Kartenrand. Körpernamen stehen in der großen Ansicht mittig unter ihrem Hex. [Sternkartenlayout und Prüfbelege](tasks/STERNKARTE_BAHNABSTAENDE_2026_12_03.md).
+
 ## 2026-12-03 – Blankenstein und Polisar auf der Sternkarte
 Der V4-Canvas zeigt Blankenstein sandfarben und die bestehenden Kartenorte als Punkte mit Führungslinie. Das kleine orange Stationshex unterscheidet Polisar von Eldaron. Native Bilder, V4 51/0 und sieben Nachbarprüfungen im [Task zur Sternkartendarstellung](tasks/STERNKARTE_DARSTELLUNG_2026_12_03.md).
 
