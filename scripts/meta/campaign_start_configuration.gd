@@ -312,8 +312,35 @@ func _assemble_home_checkpoint(flow: Node, runtime: Node, payload: Dictionary) -
 func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dictionary:
 	if _system_version == 4:
 		var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd")
+		if not is_instance_valid(flow) or flow.get("_campaign_start") != self:
+			return {"ok":false,"reason":"home_owner_mismatch"}
+		var owner: Dictionary = slot.validate_loss_owner(flow,runtime)
+		if not owner.get("ok",false): return owner
+		var guard := get_home_checkpoint_guard(flow,runtime)
+		if not guard.get("ok",false): return guard
+		var simulation: Node = runtime.get("_simulation")
+		var hex_export: bool = is_instance_valid(simulation) and simulation.is_hex_ground_runtime_required()
+		var scope := ""
+		if hex_export:
+			var now := Time.get_ticks_msec()
+			scope = "%s:%s:%s" % [runtime.get_instance_id(),simulation.get_instance_id(),simulation.get_hex_ground_context_revision()]
+			# A newly arrived companion must be reconciled, never hidden by a
+			# previously successful home interval.
+			var companion := FileAccess.file_exists(slot.ACTIVE_PATH) or FileAccess.file_exists(slot.LOSS_PATH)
+			var lease_dir := ProjectSettings.globalize_path(slot.HOME_PATH).get_base_dir().path_join(".campaign-checkpoint.lock")
+			companion = companion or DirAccess.dir_exists_absolute(lease_dir)
+			for path: String in [slot.HOME_PATH,slot.ACTIVE_PATH,slot.LOSS_PATH]:
+				companion = companion or DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(path))
+			if not companion and _hex_save_throttled(scope,now,force) and FileAccess.file_exists(slot.HOME_PATH): return {"ok":true,"unchanged":true,"throttled":true}
+			if not force and scope == _hex_failed_scope and now - _hex_failed_msec < HEX_AUTOSAVE_RETRY_MSEC:
+				var retry := _hex_failed_result.duplicate(true)
+				retry["retry_pending"] = true
+				return retry
 		var result: Dictionary = slot.save_from_live(flow, runtime, _v4_home_version)
-		if result.get("ok",false): _v4_home_version = slot.file_version()
+		if result.get("ok",false):
+			_v4_home_version = slot.file_version()
+			if hex_export: _remember_hex_save_success(scope)
+		elif hex_export: return _remember_hex_save_failure(scope,result)
 		return result
 	var guard := get_home_checkpoint_guard(flow, runtime)
 	if not guard.get("ok", false): return guard
