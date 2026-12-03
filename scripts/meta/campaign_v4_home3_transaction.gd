@@ -5,6 +5,7 @@ extends RefCounted
 const SLOT=preload("res://scripts/meta/campaign_v4_solo_slot.gd")
 const LOCK=preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 const PATHS=[SLOT.HOME_PATH,SLOT.ACTIVE_PATH,SLOT.LOSS_PATH]
+const START_PATH:="res://scripts/meta/campaign_start_configuration.gd"
 const LIMIT:=16
 class Prepared extends RefCounted:
 	pass
@@ -15,6 +16,7 @@ static func prepare_held(flow:Node,runtime:Node,home_version:String,lease:RefCou
 	var owner:Dictionary=SLOT.validate_loss_owner(flow,runtime)
 	if not owner.get("ok",false):return owner
 	var start:RefCounted=flow.get("_campaign_start")
+	if start.get_script()==null or start.get_script().resource_path!=START_PATH:return {"ok":false,"reason":"home_owner_mismatch"}
 	if String(start.get("_v4_home_version"))!=home_version:return {"ok":false,"reason":"checkpoint_changed"}
 	var guard:Dictionary=SLOT._loss_save_guard(flow,start,home_version,lease)
 	if not guard.get("ok",false):return guard
@@ -51,7 +53,7 @@ static func validate_held(handle:RefCounted,lease:RefCounted)->Dictionary:
 	var flow:Variant=saved.flow.get_ref()
 	var runtime:Variant=saved.runtime.get_ref()
 	var start:Variant=saved.start.get_ref()
-	if not is_instance_valid(flow) or not is_instance_valid(runtime) or not is_instance_valid(start) or flow.get("_campaign_start")!=start or String(start.get("_v4_home_version"))!=saved.home_version:return {"ok":false,"reason":"home_owner_changed"}
+	if not is_instance_valid(flow) or not is_instance_valid(runtime) or not is_instance_valid(start) or start.get_script()==null or start.get_script().resource_path!=START_PATH or flow.get("_campaign_start")!=start or String(start.get("_v4_home_version"))!=saved.home_version:return {"ok":false,"reason":"home_owner_changed"}
 	var owner:Dictionary=SLOT.validate_loss_owner(flow,runtime)
 	if not owner.get("ok",false):return owner
 	var guard:Dictionary=SLOT._loss_save_guard(flow,start,saved.home_version,lease)

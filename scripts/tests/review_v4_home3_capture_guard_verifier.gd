@@ -55,6 +55,12 @@ func run()->void:
  var lease:Dictionary=LOCK.acquire_guarded(v4_paths)
  check(lease.get("ok",false),"real V4 slot lease acquired")
  if lease.get("ok",false):
+  var foreign_start:=SwappingStart.new()
+  foreign_start.entry=start.entry.duplicate(true);foreign_start.campaign_run_id=start.campaign_run_id
+  foreign_start._system_version=4;foreign_start._v4_home_version=version
+  flow.set("_campaign_start",foreign_start)
+  check(TX.prepare_held(flow,runtime,version,lease.handle).get("reason","")=="home_owner_mismatch","foreign scripted start cannot use V4 lease")
+  flow.set("_campaign_start",start)
   var transaction:Dictionary=TX.prepare_held(flow,runtime,version,lease.handle)
   check(transaction.get("ok",false),"real V4 lease prepares home candidate")
   if transaction.get("ok",false):
