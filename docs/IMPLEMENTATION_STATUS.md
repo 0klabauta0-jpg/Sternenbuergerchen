@@ -24,6 +24,10 @@ Zehn Standarddecks verwenden die benötigte Stellfläche der Cutlass und Buccane
 
 Abgeschlossene kurzlebige Arbeitskopien werden nach Main-Nachweis und Prüfung der lokalen Dateien ausgetragen. Isolierte Reviews verlinken nur den Importbestand. Neuimporte laufen mit eigenem Cache. Der Windows-Test öffnete eine importierte Textur im isolierten Godot-4.6.2-Profil und bestätigte einen privaten Neuimport. [Auftrag und Prüfung](tasks/WORKTREE_CACHE_ABSCHLUSS_2026_12_03.md).
 
+## 2026-12-03 – Scrollposition im taktischen Ereignislog
+
+Das Ereignislog hält die betrachtete Meldung bei schnellen Aktualisierungen und beim Verbreitern des Fensters. Der Godot-Prüfer besteht 27 Prüfungen. Bei 100 Meldungen fragt das Panel zunächst 8 vollständige Ereignisse für das Scrollfenster samt Puffer ab. [R13-Prüfung](tasks/REVIEW_R13_EREIGNISFENSTER_2026_12_02.md#scrollposition-bei-schnellen-aktualisierungen-und-textumbruch).
+
 ## 2026-12-03 – A-Benit vom Abbau bis zum neuen Heimstand
 
 Der Feldfrachtzugriff nutzt den tatsächlichen Schiffseinstieg. Die Hex-Extraktion führt die reale Schiffsbesatzung einschließlich Pilot zu gültigen Feldern am Einstieg. Acht regulär abgebaute A-Benit wurden im Frachtraum heimgebracht und blieben im frischen Continue erhalten. Live 56/0, Continue 11/0. [Ablauf und Prüfbelege](tasks/V4_BENIT_NATURAL_DELIVERY_2026_12_03.md).
