@@ -5,13 +5,26 @@ const HOME = preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const START = preload("res://scripts/meta/campaign_start_configuration.gd")
 
 static func validate(payload: Dictionary) -> Dictionary:
-	if payload.size()!=2 or payload.get("schema")!="campaign_active_checkpoint.v1" or not payload.get("components") is Dictionary: return _bad("active_checkpoint_invalid")
-	var data: Dictionary = payload.components
-	if typeof(data.get("home_sha256"))!=TYPE_STRING or data.home_sha256.length()!=64 or data.home_sha256!=FileAccess.get_sha256(HOME.DEFAULT_PATH): return _bad("active_home_mismatch")
-	# Zwischenstaende im Format vor dem Hexfeld (legacy_ground_positions.v1) werden seit 20.11.2026 abgelehnt.
-	if not data.get("ground") is Dictionary or data.ground.get("schema")!="hex_mission_ground.v1": return _bad("unsupported_ground_schema")
-	var loaded: Dictionary = HOME.load_checkpoint()
-	if not loaded.get("ok",false): return loaded
+	return _validate(payload,false)
+
+## Fixed V4 solo envelope; it is not accepted by the legacy entry point.
+static func validate_v4(payload: Dictionary) -> Dictionary:
+	return _validate(payload,true)
+
+static func _validate(payload: Dictionary,is_v4:bool) -> Dictionary:
+	var slot=load("res://scripts/meta/campaign_v4_solo_slot.gd") if is_v4 else null
+	if is_v4:
+		if payload.size()!=3 or not payload.has_all(["schema","system_binding","components"]) or payload.get("schema")!="campaign_active_checkpoint.v4" or not payload.get("system_binding") is Dictionary or not payload.get("components") is Dictionary:return _bad("active_checkpoint_invalid")
+	else:
+		if payload.size()!=2 or payload.get("schema")!="campaign_active_checkpoint.v1" or not payload.get("components") is Dictionary:return _bad("active_checkpoint_invalid")
+	var data:Dictionary=payload.components
+	var path:String=slot.HOME_PATH if is_v4 else HOME.DEFAULT_PATH
+	if typeof(data.get("home_sha256"))!=TYPE_STRING or data.home_sha256.length()!=64 or data.home_sha256!=FileAccess.get_sha256(path):return _bad("active_home_mismatch")
+	if not data.get("ground") is Dictionary or data.ground.get("schema")!="hex_mission_ground.v1":return _bad("unsupported_ground_schema")
+	var loaded:Dictionary=HOME.load_checkpoint_bound(path) if is_v4 else HOME.load_checkpoint()
+	if not loaded.get("ok",false):return loaded
+	if is_v4 and (loaded.get("candidate",{}).get("version")!=4 or payload.system_binding!=loaded.payload.get("system_binding")):return _bad("active_home_mismatch")
+	if FileAccess.get_sha256(path)!=data.home_sha256:return _bad("active_home_mismatch")
 	var home: Dictionary = loaded.payload.duplicate(true)
 	START._migrate_known_main_starter(home)
 	if home.has("hex_tactical") and not data.has("home_hex_tactical"): return _bad("active_home_hex_missing")

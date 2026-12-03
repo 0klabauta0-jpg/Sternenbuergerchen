@@ -27,17 +27,33 @@ var _retire_active_on_home_save := false
 var _home_checkpoint_version: String = ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH)
 var _active_checkpoint_version: String = ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH)
 var _pending_total_loss_version: String = ATOMIC_WRITER.file_version(STORE.PENDING_TOTAL_LOSS_PATH)
+var _system_version: int = 2
+var _v4_home_version: String = "missing"
+var _v4_pending_version: String = "missing"
+var _v4_active_version: String = "missing"
+var _v4_active_binding: Dictionary = {}
+
+func get_system_version() -> int:
+	return _system_version
+
+func is_experimental_v4_solo() -> bool:
+	return _system_version == 4
 
 func configure(flow: Node, request: Dictionary) -> void:
 	entry = request.duplicate(true)
 	var action := String(request.get("action", "new"))
-	var lease: Dictionary = CHECKPOINT_LOCK.acquire([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH, STORE.PENDING_TOTAL_LOSS_PATH])
-	if not lease.get("ok", false):
-		error_message = "Kampagnenstand wird gerade verwendet oder ist gesperrt. Zurück zum Menü."
-		return
-	var prepared := _prepare_checkpoint_entry_locked(flow, action)
-	if not prepared.get("retain_lock", false) and not CHECKPOINT_LOCK.release(lease):
-		prepared = {"ok":false,"message":"Kampagnen-Sperre konnte nicht freigegeben werden. Zurück zum Menü."}
+	var prepared: Dictionary
+	if request.get("system_version") == 4:
+		_system_version = 4
+		prepared = _prepare_experimental_v4_entry(action)
+	else:
+		var lease: Dictionary = CHECKPOINT_LOCK.acquire([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH, STORE.PENDING_TOTAL_LOSS_PATH])
+		if not lease.get("ok", false):
+			error_message = "Kampagnenstand wird gerade verwendet oder ist gesperrt. Zurück zum Menü."
+			return
+		prepared = _prepare_checkpoint_entry_locked(flow, action)
+		if not prepared.get("retain_lock", false) and not CHECKPOINT_LOCK.release(lease):
+			prepared = {"ok":false,"message":"Kampagnen-Sperre konnte nicht freigegeben werden. Zurück zum Menü."}
 	if not prepared.get("ok", false):
 		error_message = String(prepared.get("message", "Kampagnenstand konnte nicht geladen werden. Zurück zum Menü."))
 		return
@@ -47,7 +63,7 @@ func configure(flow: Node, request: Dictionary) -> void:
 	flow.set("_available_team_units", roster.duplicate(true))
 	flow.set_meta("player_roster_source", "campaign_checkpoint" if not checkpoint.is_empty() else "campaign_new")
 	flow.set_meta("player_roster_profile_id", "campaign_introduction")
-	flow.set_meta("player_roster_store_path", STORE.DEFAULT_PATH)
+	flow.set_meta("player_roster_store_path", load("res://scripts/meta/campaign_v4_solo_slot.gd").HOME_PATH if _system_version == 4 else STORE.DEFAULT_PATH)
 	var craft_state: Dictionary = Dictionary(checkpoint.get("craft", {}))
 	var definition: Dictionary = Dictionary(craft_state.get("definition", flow.call("_build_homebase_aircraft_definition", "dropship", 1))).duplicate(true)
 	if checkpoint.is_empty():
@@ -101,6 +117,25 @@ func configure(flow: Node, request: Dictionary) -> void:
 		for person: Dictionary in roster:
 			loadouts[String(person.unit_id)] = {"armor":"suit","weapon_1":"none","weapon_2":"none"}
 	flow.get_node("HomebaseScreen").call("restore_personnel_loadouts", loadouts)
+
+func _prepare_experimental_v4_entry(action: String) -> Dictionary:
+	var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd")
+	var prepared: Dictionary = slot.prepare_new() if action == "new" else slot.load_candidate() if action == "continue" else {"ok":false,"reason":"invalid_start"}
+	if not prepared.get("ok",false): return {"ok":false,"message":"Blankenstein-Spielstand ist nicht sicher verfügbar. Zurück zum Menü."}
+	_v4_home_version = String(prepared.get("written_version", "unreadable"))
+	_v4_pending_version = String(prepared.get("pending_version", "missing"))
+	_v4_active_version = String(prepared.get("active_version", "missing"))
+	if action == "continue":
+		checkpoint = prepared.candidate.payload.duplicate(true)
+		if prepared.has("active_payload"):
+			_v4_active_binding = prepared.active_payload.system_binding.duplicate(true)
+			active_pending = prepared.active_payload.components.duplicate(true)
+			active_restore_in_progress = true
+			checkpoint["base_personnel"] = active_pending.base_personnel.duplicate(true)
+			if active_pending.has("home_hex_tactical"): checkpoint["hex_tactical"] = active_pending.home_hex_tactical.duplicate(true)
+	var run: Dictionary = resolve_checkpoint_run_id(checkpoint, action == "new")
+	if not run.get("ok",false): return {"ok":false,"message":"Kampagnenkennung ist ungültig. Zurück zum Menü."}
+	return {"ok":true,"run_id":run.id}
 
 # Existing campaigns without a run ID receive a deterministic migration ID;
 # new campaigns use fresh entropy so an earlier active save cannot reappear.
@@ -213,14 +248,48 @@ func _lost_records(flow: Node) -> Array:
 func capture_home_checkpoint(flow: Node, runtime: Node) -> Dictionary:
 	var guard := get_home_checkpoint_guard(flow, runtime)
 	if not guard.get("ok", false): return guard
-	var crafts: Array = flow.get("_homebase_aircraft_definitions")
-	var lost_records: Array = _lost_records(flow)
-	# LC2e B1: Bei leerer Flotte traegt "craft" (Pflichtschluessel aelterer Pruefungen) die Definition des zuletzt verlorenen Schiffs.
-	var primary: Dictionary = Dictionary(crafts[0]) if not crafts.is_empty() else Dictionary(Dictionary(lost_records[lost_records.size() - 1]).get("definition", {}))
-	var id: String = String(primary.get("craft_id", ""))
 	var payload: Dictionary = runtime.call("export_campaign_checkpoint")
 	if payload.is_empty():
 		return {"ok": false, "reason": "runtime_unavailable"}
+	return _assemble_home_checkpoint(flow, runtime, payload)
+
+## Build only a private candidate; file writing and team authorization are not
+## provided by this method. The real runtime and its SimulationRoot must still
+## own the same V4 fleet, campaign and supply at this synchronous capture point.
+func capture_bound_home_candidate(flow: Node, runtime: Node) -> Dictionary:
+	if not is_instance_valid(flow) or not is_instance_valid(runtime) or flow.get("_campaign_start") != self or flow.get("_singleplayer_runtime") != runtime:
+		return {"ok":false,"reason":"home_owner_mismatch"}
+	if runtime.get_script() == null or runtime.get_script().resource_path != "res://scripts/meta/singleplayer_runtime_adapter.gd" or runtime.get("_flow") != flow:
+		return {"ok":false,"reason":"home_owner_mismatch"}
+	var simulation: Variant = runtime.get("_simulation")
+	var fleet: Variant = runtime.get("_travel")
+	if not is_instance_valid(simulation) or simulation.get_parent() != runtime or not is_instance_valid(fleet) or simulation.get("_singleplayer_space_travel_owner") != fleet or simulation.get("_singleplayer_campaign_owner") != runtime.get("_campaign") or simulation.get("_singleplayer_supply_owner") != runtime.get("_supply") or simulation.get("_campaign_onboarding_owner") != runtime.get("_onboarding") or simulation.get("_ship_equipment_owner") != runtime.get("_ship_equipment") or simulation.get("_base_personnel_owner") != runtime.get("_base_personnel"):
+		return {"ok":false,"reason":"home_owner_mismatch"}
+	if not fleet.has_method("get_system_version") or fleet.get_system_version() != 4:
+		return {"ok":false,"reason":"home_system_mismatch"}
+	var guard := get_home_checkpoint_guard(flow, runtime)
+	if not guard.get("ok",false): return guard
+	var payload: Dictionary = runtime.call("_export_grounded_campaign_checkpoint_components")
+	if payload.is_empty(): return {"ok":false,"reason":"runtime_unavailable"}
+	var completed := _assemble_home_checkpoint(flow, runtime, payload)
+	if not completed.get("ok",false): return completed
+	var fleet_state: Dictionary = fleet.export_checkpoint_state()
+	var bound: Dictionary = load("res://scripts/meta/campaign_system_binding.gd").prepare_home(completed.payload, fleet_state)
+	if not bound.get("ok",false): return bound
+	# The validators may execute synchronous callbacks. Recheck all concrete
+	# owner identities and the fleet snapshot before returning a candidate.
+	if not is_instance_valid(flow) or not is_instance_valid(runtime) or not is_instance_valid(simulation) or flow.get("_campaign_start") != self or flow.get("_singleplayer_runtime") != runtime or runtime.get("_flow") != flow or runtime.get("_simulation") != simulation or simulation.get_parent() != runtime or runtime.get("_travel") != fleet or simulation.get("_singleplayer_space_travel_owner") != fleet or simulation.get("_singleplayer_campaign_owner") != runtime.get("_campaign") or simulation.get("_singleplayer_supply_owner") != runtime.get("_supply") or simulation.get("_campaign_onboarding_owner") != runtime.get("_onboarding") or simulation.get("_ship_equipment_owner") != runtime.get("_ship_equipment") or simulation.get("_base_personnel_owner") != runtime.get("_base_personnel"):
+		return {"ok":false,"reason":"home_owner_changed"}
+	if fleet.export_checkpoint_state() != fleet_state: return {"ok":false,"reason":"home_fleet_changed"}
+	var final_guard := get_home_checkpoint_guard(flow, runtime)
+	if not final_guard.get("ok",false): return final_guard
+	return bound
+
+func _assemble_home_checkpoint(flow: Node, runtime: Node, payload: Dictionary) -> Dictionary:
+	var crafts: Array = flow.get("_homebase_aircraft_definitions")
+	var lost_records: Array = _lost_records(flow)
+	var primary: Dictionary = Dictionary(crafts[0]) if not crafts.is_empty() else Dictionary(Dictionary(lost_records[lost_records.size() - 1]).get("definition", {}))
+	var id: String = String(primary.get("craft_id", ""))
 	payload["campaign_run_id"] = campaign_run_id
 	payload["roster"] = Array(flow.get("_all_team_units")).duplicate(true)
 	if not lost_records.is_empty(): payload["lost_craft"] = lost_records.duplicate(true)
@@ -241,6 +310,42 @@ func capture_home_checkpoint(flow: Node, runtime: Node) -> Dictionary:
 	return {"ok":true,"payload":payload}
 
 func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dictionary:
+	if _system_version == 4:
+		var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd")
+		if not is_instance_valid(flow) or flow.get("_campaign_start") != self:
+			return {"ok":false,"reason":"home_owner_mismatch"}
+		var owner: Dictionary = slot.validate_loss_owner(flow,runtime)
+		if not owner.get("ok",false): return owner
+		var guard := get_home_checkpoint_guard(flow,runtime)
+		if not guard.get("ok",false): return guard
+		var simulation: Node = runtime.get("_simulation")
+		var hex_export: bool = is_instance_valid(simulation) and simulation.is_hex_ground_runtime_required()
+		var scope := ""
+		if hex_export:
+			var now := Time.get_ticks_msec()
+			scope = "%s:%s:%s" % [runtime.get_instance_id(),simulation.get_instance_id(),simulation.get_hex_ground_context_revision()]
+			# A newly arrived companion must be reconciled, never hidden by a
+			# previously successful home interval.
+			var companion := FileAccess.file_exists(slot.ACTIVE_PATH) or FileAccess.file_exists(slot.LOSS_PATH)
+			var lease_dir := ProjectSettings.globalize_path(slot.HOME_PATH).get_base_dir().path_join(".campaign-checkpoint.lock")
+			companion = companion or DirAccess.dir_exists_absolute(lease_dir)
+			for path: String in [slot.HOME_PATH,slot.ACTIVE_PATH,slot.LOSS_PATH]:
+				companion = companion or DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(path))
+			if not companion and _hex_save_throttled(scope,now,force) and _v4_active_version=="missing" and _v4_pending_version=="missing" and flow.get("_total_loss_penalty_unsaved")!=true and FileAccess.file_exists(slot.HOME_PATH):
+				# This is a deferral, not a claim about the current file bytes.
+				# The next actual or explicit save revalidates the full lease and
+				# file versions; no file contents are hashed every frame.
+				return {"ok":false,"deferred":true,"reason":"checkpoint_deferred","throttled":true}
+			if not force and scope == _hex_failed_scope and now - _hex_failed_msec < HEX_AUTOSAVE_RETRY_MSEC:
+				var retry := _hex_failed_result.duplicate(true)
+				retry["retry_pending"] = true
+				return retry
+		var result: Dictionary = slot.save_from_live(flow, runtime, _v4_home_version)
+		if result.get("ok",false):
+			_v4_home_version = slot.file_version()
+			if hex_export: _remember_hex_save_success(scope)
+		elif hex_export: return _remember_hex_save_failure(scope,result)
+		return result
 	var guard := get_home_checkpoint_guard(flow, runtime)
 	if not guard.get("ok", false): return guard
 	# Safety gates always run first; explicit saves bypass the interval only.
@@ -399,6 +504,11 @@ func _remember_hex_save_failure(scope: String, result: Dictionary) -> Dictionary
 
 
 func save_active_checkpoint(flow: Node, runtime: Node, _force: bool = false) -> Dictionary:
+	if _system_version == 4:
+		var slot=load("res://scripts/meta/campaign_v4_solo_slot.gd")
+		var result:Dictionary=slot.save_active_from_live(flow,runtime,_v4_home_version,_v4_active_version)
+		if result.get("ok",false): _v4_active_version=String(result.get("written_version","unreadable"))
+		return result
 	var lease: Dictionary = CHECKPOINT_LOCK.acquire_guarded([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH])
 	if not lease.get("ok",false): return lease
 	# RF-M2: Der Heimstand ist waehrend dieses einen synchronen Speichervorgangs unveraendert; Capture und beide Pruefungen

@@ -11,7 +11,7 @@ static func validate_live(payload: Dictionary, flow: Node, adapter: Node) -> Dic
 	var world: Dictionary = WORLD.prepare(payload.components,adapter)
 	if not world.get("ok",false): return world
 	var mission: Node = flow.get("_active_mission")
-	var scene: Dictionary = SCENE.prepare(mission,payload.components)
+	var scene: Dictionary = SCENE.prepare(mission,payload.components,adapter)
 	world.root.free()
 	if not scene.get("ok",false): return scene
 	return SCENE.validate(scene)

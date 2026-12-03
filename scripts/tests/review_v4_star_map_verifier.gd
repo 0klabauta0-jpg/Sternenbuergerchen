@@ -44,6 +44,19 @@ func run()->void:
    check(Vector2(label.get("anchor",Vector2.INF)).distance_to(canvas.call("_location_anchor",id))<0.1,id+" label line targets real marker")
    check(not Rect2(label.get("rect",Rect2())).has_point(Vector2(label.get("anchor",Vector2.INF))),id+" label does not cover its marker")
 
+ var mare_hex:PackedVector2Array=canvas.orbit_hex_polygon("planet_orbit")
+ var neralis_hex:PackedVector2Array=canvas.orbit_hex_polygon("glut_1a_orbit")
+ var gap:=INF
+ if mare_hex.size()==6 and neralis_hex.size()==6:
+  for i in 6:
+   for j in 6:
+    gap=minf(gap,mare_hex[i].distance_to(Geometry2D.get_closest_point_to_segment(mare_hex[i],neralis_hex[j],neralis_hex[(j+1)%6])))
+    gap=minf(gap,neralis_hex[i].distance_to(Geometry2D.get_closest_point_to_segment(neralis_hex[i],mare_hex[j],mare_hex[(j+1)%6])))
+ print("MARE_NERALIS_HEX_GAP_PX ",gap)
+ check(mare_hex.size()==6 and neralis_hex.size()==6 and Geometry2D.intersect_polygons(mare_hex,neralis_hex).is_empty() and gap>=20.0,"Mare Nostrum and Neralis hexes have visible separation")
+ for item:Array in [["planet_orbit",mare_hex],["glut_1a_orbit",neralis_hex]]:
+  var poly:PackedVector2Array=item[1]
+  check(poly.size()==6 and canvas.orbit_hex_at((poly[0]+poly[3])*0.5).get("orbit_id","")==item[0],String(item[0])+" remains separately selectable")
  var planet_pills:Array=canvas.get_body_pills().filter(func(x):return x.get("id","")=="planet")
  check(planet_pills.size()==1,"Mare Nostrum has its own body pill without invented maps")
  if planet_pills.size()==1:

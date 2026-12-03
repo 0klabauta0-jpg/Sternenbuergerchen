@@ -31,6 +31,15 @@ static func request_start(tree: SceneTree, mode: String, action: String = "new",
 	tree.root.set_meta(META_KEY, request)
 	return {"ok": true}
 
+## Internal explicit experiment; no menu calls this until V4 Active/Loss and
+## scene-restore contracts are complete. A separate slot protects V2 profiles.
+static func request_v4_solo_experimental(tree: SceneTree, action: String) -> Dictionary:
+	clear_start(tree)
+	if tree == null or tree.root == null: return {"ok":false,"reason":"missing_tree"}
+	if action not in ["new", "continue"]: return {"ok":false,"reason":"invalid_start"}
+	tree.root.set_meta(META_KEY, {"mode":"campaign", "action":action, "system_version":4})
+	return {"ok":true}
+
 static func consume_start(tree: SceneTree) -> Dictionary:
 	var fallback: Dictionary = {"mode": "skirmish", "action": "new"}
 	if tree == null or tree.root == null:
@@ -46,6 +55,10 @@ static func consume_start(tree: SceneTree) -> Dictionary:
 	if mode not in ["campaign", "skirmish"] or action not in ["new", "continue", "continue_home"] or (mode == "skirmish" and action != "new"):
 		return fallback
 	var result := {"mode": mode, "action": action}
+	if value.has("system_version"):
+		if mode != "campaign" or action not in ["new", "continue"] or typeof(value.system_version) not in [TYPE_INT, TYPE_FLOAT] or float(value.system_version) != 4.0:
+			return fallback
+		result["system_version"] = 4
 	if value.has("preset_id"):
 		if mode != "skirmish" or typeof(value.preset_id) != TYPE_STRING or value.preset_id not in ["early", "mid", "late"]:
 			return fallback

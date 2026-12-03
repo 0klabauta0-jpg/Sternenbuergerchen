@@ -90,15 +90,21 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 			if (not inbound and id != pilot) or not is_instance_valid(sim.call("_resolve_known_unit_for_contract", id)): return _reject("mission_crew_unsupported")
 			staged_ids.append(id)
 	if not active_ids.has(pilot): return _reject("mission_crew_unsupported")
-	var home: Dictionary = HOME_STORE.load_checkpoint()
-	if not home.get("ok",false): return home
+	var home_scope = load("res://scripts/meta/campaign_active_home_scope.gd")
+	var scope: Dictionary = home_scope.for_runtime(flow,runtime)
+	if not scope.get("ok",false): return scope
 	var start = flow.get("_campaign_start")
 	if start == null: return _reject("campaign_owner_unavailable")
+	var home_digest := FileAccess.get_sha256(scope.home_path)
+	if home_digest.is_empty(): return _reject("checkpoint_missing")
+	if scope.version == 4 and "sha256:" + home_digest != String(start.get("_v4_home_version")): return _reject("checkpoint_changed")
+	var home: Dictionary = home_scope.load_home(scope)
+	if not home.get("ok",false): return home
+	if FileAccess.get_sha256(scope.home_path) != home_digest: return _reject("checkpoint_changed")
 	var identity_home: Dictionary = home.payload.duplicate(true)
 	start.get_script()._migrate_known_main_starter(identity_home)
 	var run: Dictionary = start.get_script().resolve_checkpoint_run_id(identity_home,false)
 	if not run.get("ok",false) or run.id != String(start.get("campaign_run_id")): return _reject("campaign_run_mismatch")
-	var home_digest := FileAccess.get_sha256(HOME_STORE.DEFAULT_PATH)
 	var roster: Array = Array(flow.get("_all_team_units")).duplicate(true)
 	var roster_ids: Array = []
 	for person in roster:
@@ -185,7 +191,10 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var transport: Dictionary = controller.export_transport_checkpoint()
 	if transport.get("schema") not in ["mission_transport_checkpoint.v1", "mission_transport_checkpoint.v2"]: return transport if transport.get("ok",true) == false else _reject("transport_checkpoint_unavailable")
 	var fleet_state: Dictionary = travel.export_checkpoint_state()
-	if fleet_state.get("schema") != "space_fleet_checkpoint.v1": return fleet_state if fleet_state.get("ok",true) == false else _reject("fleet_checkpoint_unavailable")
+	if fleet_state.get("ok",true) == false: return fleet_state
+	if scope.version == 4:
+		if fleet_state.get("schema") != "space_fleet_checkpoint.v2" or fleet_state.get("system_version") != 4 or fleet_state.get("system_fingerprint") != home.payload.get("system_binding",{}).get("fingerprint"): return _reject("fleet_system_mismatch")
+	elif fleet_state.get("schema") != "space_fleet_checkpoint.v1": return _reject("fleet_checkpoint_unavailable")
 	var root: Node = runtime.get("_simulation")
 	if not is_instance_valid(root): return _reject("space_owner_unavailable")
 	var space: RefCounted = root.get("_space_combat_state")
@@ -206,6 +215,7 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	if orbit.get("schema")!="orbit_intent_checkpoint.v1": return orbit if orbit.get("ok",true)==false else _reject("orbit_checkpoint_unavailable")
 	var components := {"home_sha256":home_digest,"campaign_run_id":run.id,"identity":identity.duplicate(true),"pilot_id":pilot,"active_ids":active_ids,"roster":roster,"campaign":campaign_state,"supply":supply_state,"onboarding":onboarding_state,"equipment":equipment_state,"market":market_state,"fleet":fleet_state,"navigation":navigation,"systems":systems,"wings":wings,"actors":actor_state,"ground":ground_state,"lifecycle":lifecycle_state,"transport":transport,"root_receipts":root_receipts,"space_requests":requests.value,"route_bindings":{"pad":pad_bindings[craft_id],"departure_token":token_bindings[craft_id]},"base_personnel":base_state,"mission_config":mission_config,"orbit_intent":orbit}
 	if not home_hex.is_empty(): components["home_hex_tactical"] = home_hex
+	if home_scope.for_runtime(flow,runtime) != scope or FileAccess.get_sha256(scope.home_path) != home_digest: return _reject("checkpoint_changed")
 	return {"ok":true,"complete":false,"missing":["world_transaction","restore_scene"],"components":components}
 
 static func _reject(reason: String) -> Dictionary:

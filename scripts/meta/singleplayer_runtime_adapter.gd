@@ -173,7 +173,14 @@ func configure(flow: Node, screen: Control) -> void:
 	_supply = SUPPLY.new()
 	_cargo_transfer.configure(Callable(self,"_validate_cargo_transfer"),Callable(self,"_cargo_inventory"),Callable(self,"_transfer_cargo_item"))
 	_travel = TRAVEL.new()
-	_travel.configure()
+	var system_version := 2
+	if bool(_flow.call("is_campaign_start")):
+		var start: Variant = _flow.get("_campaign_start")
+		if start != null and start.has_method("get_system_version"): system_version = int(start.get_system_version())
+	var travel_setup: Dictionary = _travel.configure(system_version)
+	if not travel_setup.get("ok",false):
+		push_error("Singleplayer travel system could not be configured")
+		return
 	_space_encounter = load("res://scripts/core/campaign_space_encounter.gd").new()
 	_campaign_mode = bool(_flow.call("is_campaign_start"))
 	_skirmish_mode = not _campaign_mode and _flow.has_meta("skirmish_preset_id")
@@ -2416,7 +2423,13 @@ func _publish_warp_entry_event(receipt_id: String) -> void:
 func export_campaign_checkpoint() -> Dictionary:
 	# Home schema 1 has no system identity; never write V4 through it.
 	if _travel == null or not _travel.has_method("get_system_version") or _travel.get_system_version() != 2: return {}
-	if not _campaign_mode or not _travel.all_grounded():
+	return _export_grounded_campaign_checkpoint_components()
+
+## Private projection for the bound-home owner. A raw component dictionary is
+## never a persisted V4 checkpoint; the outer owner must attach and validate its
+## system binding before it may be considered for a future transaction.
+func _export_grounded_campaign_checkpoint_components() -> Dictionary:
+	if _travel == null or not _campaign_mode or not _travel.all_grounded():
 		return {}
 	var hex_checkpoint: Dictionary = {}
 	if _simulation.is_hex_ground_runtime_required():

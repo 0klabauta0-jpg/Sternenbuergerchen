@@ -23,9 +23,14 @@ static func prepare(data: Dictionary, adapter: Node, target_root: Node = null) -
 	if data.size()!=keys.size() or not data.has_all(keys) or not is_instance_valid(adapter) or not adapter.has_method("preview_departure") or not adapter.has_method("_built_home_pad_ids"): return _bad("invalid_active_checkpoint")
 	for key in ["identity","campaign","supply","onboarding","equipment","market","fleet","navigation","systems","wings","actors","ground","lifecycle","transport","root_receipts","orbit_intent"]:
 		if not data[key] is Dictionary: return _bad("invalid_active_checkpoint")
-	if typeof(data.home_sha256)!=TYPE_STRING or data.home_sha256.length()!=64 or data.home_sha256!=FileAccess.get_sha256(HOME.DEFAULT_PATH) or typeof(data.campaign_run_id)!=TYPE_STRING or not data.roster is Array or not data.active_ids is Array or typeof(data.pilot_id)!=TYPE_STRING: return _bad("active_home_mismatch")
-	var home: Dictionary = HOME.load_checkpoint()
+	var home_scope = load("res://scripts/meta/campaign_active_home_scope.gd")
+	var flow:Node=adapter.get("_flow")
+	var scope:Dictionary=home_scope.for_runtime(flow,adapter)
+	if not scope.get("ok",false):return scope
+	if typeof(data.home_sha256)!=TYPE_STRING or data.home_sha256.length()!=64 or data.home_sha256!=FileAccess.get_sha256(scope.home_path) or typeof(data.campaign_run_id)!=TYPE_STRING or not data.roster is Array or not data.active_ids is Array or typeof(data.pilot_id)!=TYPE_STRING: return _bad("active_home_mismatch")
+	var home: Dictionary = home_scope.load_home(scope)
 	if not home.get("ok",false): return home
+	if FileAccess.get_sha256(scope.home_path)!=data.home_sha256:return _bad("active_home_mismatch")
 	var migrated: Dictionary = home.payload.duplicate(true)
 	START._migrate_known_main_starter(migrated)
 	if migrated.has("hex_tactical") and not data.has("home_hex_tactical"): return _bad("active_home_hex_missing")
@@ -107,7 +112,7 @@ static func prepare(data: Dictionary, adapter: Node, target_root: Node = null) -
 	checked = market.restore_state(data.market)
 	if not checked.get("ok",false): return checked
 	var fleet_builder = FLEET.new()
-	checked = fleet_builder.configure()
+	checked = fleet_builder.configure(scope.version)
 	if not checked.get("ok",false): return checked
 	checked = fleet_builder.prepare_checkpoint_restore(data.fleet,[craft_id])
 	if not checked.get("ok",false): return checked
@@ -184,6 +189,9 @@ static func prepare(data: Dictionary, adapter: Node, target_root: Node = null) -
 	if not checked.get("ok",false):
 		if owned_root: root.free()
 		return checked
+	if home_scope.for_runtime(flow,adapter)!=scope or FileAccess.get_sha256(scope.home_path)!=data.home_sha256:
+		if owned_root:root.free()
+		return _bad("active_home_mismatch")
 	return {"ok":true,"root":root,"owned_root":owned_root,"fleet":fleet,"campaign":campaign,"supply":supply,"onboarding":onboarding,"equipment":equipment,"market":market,"space":space,"wing":wing,"bindings":bindings,"receipt_candidate":receipt.candidate,"navigation":data.navigation,"control_bindings":control_bindings,"space_requests":requests.value,"route_bindings":route_bindings.duplicate(true),"orbit_bindings":orbit_bindings,"orbit_candidate":orbit.candidate}
 
 static func _bad(reason: String) -> Dictionary:

@@ -1841,7 +1841,14 @@ func _checkpoint_away_craft_member(id:String,craft_id:String,state:Dictionary)->
 	if start == null or start.get_script().resource_path != "res://scripts/meta/campaign_start_configuration.gd" or not bool(start.get("active_restore_in_progress")) or _sim.is_physics_processing() or _flow.get("_active_mission") != null: return false
 	var pending: Dictionary = start.get("active_pending")
 	if pending.get("identity",{}).get("craft_id") != craft_id or not Array(pending.get("active_ids",[])).has(id) or not preload("res://scripts/mission/checkpoint_value_codec.gd").equal_json_values(pending.get("home_hex_tactical",{}).get("base_personnel"),state): return false
-	var proof: Dictionary = load("res://scripts/mission/campaign_active_bootstrap_validation.gd").validate({"schema":"campaign_active_checkpoint.v1","components":pending})
+	var bootstrap=load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+	var proof:Dictionary
+	if start.has_method("is_experimental_v4_solo") and start.is_experimental_v4_solo():
+		var slot=load("res://scripts/meta/campaign_v4_solo_slot.gd")
+		if load("res://scripts/core/atomic_file_writer.gd").file_version(slot.ACTIVE_PATH)!=String(start.get("_v4_active_version")):return false
+		proof=bootstrap.validate_v4({"schema":"campaign_active_checkpoint.v4","system_binding":start.get("_v4_active_binding"),"components":pending})
+	else:
+		proof=bootstrap.validate({"schema":"campaign_active_checkpoint.v1","components":pending})
 	return proof.get("ok",false)
 
 ## Turmschuetzensitz (RF-S1). Rohprojektion: die gespeicherte Belegung, ohne Payload-Pruefung (der Bildschirm filtert fuer die Anzeige).

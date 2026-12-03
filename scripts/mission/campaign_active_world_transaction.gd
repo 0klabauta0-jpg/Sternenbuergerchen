@@ -26,7 +26,7 @@ static func prepare(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
 	if adapter_stamp.is_empty(): return _bad("campaign_unavailable")
 	var world: Dictionary = WORLD.prepare(data,adapter,root)
 	if not world.get("ok",false): return world
-	var mission: Dictionary = SCENE.prepare(scene,data)
+	var mission: Dictionary = SCENE.prepare(scene,data,adapter)
 	if not mission.get("ok",false): return mission
 	var prepared := {"ok":true,"adapter":adapter,"root":root,"adapter_stamp":adapter_stamp,"data_sha256":JSON.stringify(data,"",true,true).sha256_text(),"world":world,"scene":mission,"campaign":world.campaign.export_state(),"supply":world.supply.export_state(),"onboarding":world.onboarding.export_state(),"equipment":world.equipment.export_state(),"market":world.market.export_state(),"wings":world.wing.export_checkpoint_state(),"systems":world.space.export_systems_checkpoint()}
 	var seal:=PreparedRouteSeal.new()
@@ -82,25 +82,42 @@ static func commit(candidate: Dictionary, data: Dictionary) -> Dictionary:
 	var flow: Variant = adapter.get("_flow")
 	if not is_instance_valid(flow): return _bad("campaign_unavailable")
 	var start: Variant = flow.get("_campaign_start")
-	var lease: Dictionary = LOCK.acquire_guarded([HOME.DEFAULT_PATH,ACTIVE.DEFAULT_PATH,HOME.PENDING_TOTAL_LOSS_PATH])
+	var v4: bool = is_instance_valid(start) and start.get_script()!=null and start.get_script().resource_path==CAMPAIGN_START_PATH and start.has_method("is_experimental_v4_solo") and start.is_experimental_v4_solo()
+	var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd") if v4 else null
+	var paths: Array = [slot.HOME_PATH,slot.ACTIVE_PATH,slot.LOSS_PATH] if v4 else [HOME.DEFAULT_PATH,ACTIVE.DEFAULT_PATH,HOME.PENDING_TOTAL_LOSS_PATH]
+	var lease: Dictionary = LOCK.acquire_guarded(paths)
 	if not lease.get("ok",false): return lease
-	var checked := _validate_restore_guard(start,data,lease.handle)
+	var checked := _validate_restore_guard(start,data,lease.handle,adapter)
 	var result: Variant = _commit_while_locked(candidate,data,start,lease.handle) if checked.get("ok",false) else checked
+	if v4:
+		for path: String in paths:
+			if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):
+				return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"publication_may_have_occurred":bool(result.get("ok",false)) or bool(result.get("publication_may_have_occurred",false))}
 	if not LOCK.release_guarded(lease.handle):
 		return {"ok":false,"reason":"checkpoint_lock_release_failed","publication_may_have_occurred":true}
 	return result if result is Dictionary else _bad("active_commit_failed")
 
 ## The start owner recorded these versions while loading the actual checkpoint.
 ## This check does not authorize a team or perform V2 validation.
-static func _validate_restore_guard(start: Variant, data: Dictionary, handle: Variant) -> Dictionary:
-	if not LOCK.guarded_covers(handle,[HOME.DEFAULT_PATH,ACTIVE.DEFAULT_PATH,HOME.PENDING_TOTAL_LOSS_PATH]): return _bad("checkpoint_lock_scope_invalid")
+static func _validate_restore_guard(start: Variant, data: Dictionary, handle: Variant, adapter: Variant = null) -> Dictionary:
+	var v4: bool = is_instance_valid(start) and start.get_script()!=null and start.get_script().resource_path==CAMPAIGN_START_PATH and start.has_method("is_experimental_v4_solo") and start.is_experimental_v4_solo()
+	var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd") if v4 else null
+	var paths: Array = [slot.HOME_PATH,slot.ACTIVE_PATH,slot.LOSS_PATH] if v4 else [HOME.DEFAULT_PATH,ACTIVE.DEFAULT_PATH,HOME.PENDING_TOTAL_LOSS_PATH]
+	if not LOCK.guarded_covers(handle,paths): return _bad("checkpoint_lock_scope_invalid")
 	if not is_instance_valid(start) or start.get_script()==null or start.get_script().resource_path!=CAMPAIGN_START_PATH or not start.get("active_restore_in_progress") or start.get("active_pending")!=data: return _bad("active_restore_owner_changed")
-	var paths := [HOME.DEFAULT_PATH,ACTIVE.DEFAULT_PATH,HOME.PENDING_TOTAL_LOSS_PATH]
-	var observed := [start.get("_home_checkpoint_version"),start.get("_active_checkpoint_version"),start.get("_pending_total_loss_version")]
+	if v4:
+		if not is_instance_valid(adapter): return _bad("active_restore_owner_changed")
+		var flow: Variant = adapter.get("_flow")
+		if not is_instance_valid(flow) or flow.get("_campaign_start")!=start or not slot.validate_loss_owner(flow,adapter).get("ok",false): return _bad("active_restore_owner_changed")
+	var observed: Array = [start.get("_v4_home_version"),start.get("_v4_active_version"),start.get("_v4_pending_version")] if v4 else [start.get("_home_checkpoint_version"),start.get("_active_checkpoint_version"),start.get("_pending_total_loss_version")]
 	for i in paths.size():
 		if not observed[i] is String or observed[i]=="unreadable" or (i<2 and not String(observed[i]).begins_with("sha256:")) or ATOMIC.file_version(paths[i])!=observed[i] or DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(paths[i])): return _bad("active_restore_checkpoint_changed")
-	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(ACTIVE.DEFAULT_PATH))
-	if not saved is Dictionary or saved.get("schema")!="campaign_active_checkpoint.v1" or saved.get("components")!=data: return _bad("active_restore_checkpoint_changed")
+	if v4 and observed[2]!="missing": return _bad("active_restore_checkpoint_changed")
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(paths[1]))
+	if not saved is Dictionary or saved.get("components")!=data: return _bad("active_restore_checkpoint_changed")
+	if v4:
+		if saved.get("schema")!="campaign_active_checkpoint.v4" or saved.get("system_binding")!=start.get("_v4_active_binding") or not load("res://scripts/mission/campaign_active_bootstrap_validation.gd").validate_v4(saved).get("ok",false): return _bad("active_restore_checkpoint_changed")
+	elif saved.get("schema")!="campaign_active_checkpoint.v1": return _bad("active_restore_checkpoint_changed")
 	return {"ok":true}
 
 static func _commit_while_locked(candidate: Dictionary, data: Dictionary, start: Variant, handle: Variant) -> Dictionary:
@@ -127,7 +144,7 @@ static func _commit_while_locked(candidate: Dictionary, data: Dictionary, start:
 			return {"ok":false,"reason":"active_base_personnel_changed","base_reason":actual_base.get("reason",""),"changed_fields":changed_fields}
 	elif not _base_state_matches(base.export_state(),data.base_personnel): return _bad("active_base_personnel_changed")
 	if flow.get("_campaign_start")!=start: return _bad("active_restore_owner_changed")
-	checked = _validate_restore_guard(start,data,handle)
+	checked = _validate_restore_guard(start,data,handle,adapter)
 	if not checked.get("ok",false): return checked
 	# Recheck the sealed route under the same lease immediately before any
 	# cross-owner publication; it must still be the route in the saved bytes.
