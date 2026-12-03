@@ -21,6 +21,12 @@ func run() -> void:
  var fov = OBSERVER.new()
  fov.observe(camera,20); camera.fov += 1.0; fov.observe(camera,21)
  check(not fov.stable() and fov.first_changed_fields.has("fov"),"projection changes are detected and named")
+ var hit_window = OBSERVER.new()
+ hit_window.observe(camera,22); hit_window.observe(camera,23)
+ check(hit_window.stable() and not fov.stable(),"earlier camera movement remains distinct from a stable hit window")
+ camera.position.y = 1.0; hit_window.observe(camera,24)
+ check(not hit_window.stable(),"movement within hit window invalidates it")
+ camera.position.y = 0.0
  var missing = OBSERVER.new()
  missing.observe(camera,30); camera.queue_free(); missing.observe(camera,31)
  check(not missing.stable() and missing.first_change_reason=="camera_unavailable","queued camera is rejected")

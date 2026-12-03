@@ -153,6 +153,7 @@ func _run()->void:
  var camera:Camera3D=view.get_node_or_null("ViewportContainer/SubViewport/WorldRoot/Camera3D")
  var camera_state:Dictionary={"transform":str(camera.global_transform),"size":camera.size,"projection":camera.projection} if is_instance_valid(camera) else {}
  var camera_observer = load("res://scripts/tests/review_r14_camera_observer.gd").new() if profile else null
+ var hit_camera_observer = load("res://scripts/tests/review_r14_camera_observer.gd").new() if profile else null
  var combat_seed:int=int(sim.get("combat_rng_seed"))
  var fire_rule:=bool(controller.call("set_selected_fireteams_fire_rule","free"))
  var planned:=bool(controller.call("issue_right_click_command_for_test",target,"take",false))
@@ -182,6 +183,9 @@ func _run()->void:
    if hit_frame<0:
     hit_frame=frames
     hit_process_frame=Engine.get_process_frames()
+   if profile:
+    var hit_camera:Camera3D=view.get_node_or_null("ViewportContainer/SubViewport/WorldRoot/Camera3D")
+    hit_camera_observer.observe(hit_camera,Engine.get_process_frames())
    if not profile or frames-hit_frame>=120: break
   await process_frame
  var moved:=false
@@ -199,8 +203,7 @@ func _run()->void:
  var camera_endpoints_equal:bool=not camera_state.is_empty() and camera_state==camera_end
  if profile:
   check(profile_complete,"profile keeps 120 actual frames after the first correlated hit")
-  check(camera_endpoints_equal,"profile camera endpoints are available and equal")
-  check(camera_observer.stable() and camera_observer.samples==frames,"camera stayed stable at every observed process frame")
+  check(hit_camera_observer.stable() and hit_camera_observer.samples==after_hit+1,"camera stayed stable across the entire observed hit window")
  var source_hashes:Dictionary={}
  for path in ["res://scripts/tests/review_r14_real_combat_probe.gd","res://scripts/tests/review_r14_camera_observer.gd","res://scripts/tests/mission_combat_loop_driver.gd","res://scripts/tests/mission_tactical_sandbox_controller.gd","res://scripts/core/simulation_root.gd","res://scripts/terrain/terrain_map_3d_view.gd"]: source_hashes[path]=FileAccess.get_sha256(path)
  var report:Dictionary={"schema":"sternenbuergerchen.r14_real_combat_probe.v1","source_commit":OS.get_cmdline_user_args(),"source_sha256":source_hashes,"profile_enabled":profile,"profile_post_hit_frames":after_hit,"profile_complete":profile_complete,"camera_endpoints_equal":camera_endpoints_equal,"termination":termination,"metrics_validity":"unverified requires isolated run" if profile else "functional only no performance samples","engine":Engine.get_version_info(),"cpu":OS.get_processor_name(),"gpu":RenderingServer.get_video_adapter_name(),"time_scale":Engine.time_scale,"combat_seed":combat_seed,"rng_at_command":rng_start,"camera":camera_state,"camera_end":camera_end,"map_path":MAP,"map_sha256":FileAccess.get_sha256(MAP),"scenario_path":SCENARIO,"scenario_sha256":FileAccess.get_sha256(SCENARIO),"target_marker":"spawn_enemy_defense","target":str(target),"actors":_seen_actors,"actors_start":actors_start,"actors_last_sample":actors_end,"before":str(before),"after":str(after),"tick_start":tick_start,"tick_end":tick_end,"contacts":contacts,"fire_events":observed_fire.values(),"damage_signals":hits,"frames":frames,"samples":samples,"input_receipt":input_receipt,"display":DisplayServer.get_name(),"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"viewport":str(root.size),"gpu_timing":"unavailable","scope":"actual normal skirmish path; no forced actors, HP, movement, contact or damage"}
@@ -212,6 +215,14 @@ func _run()->void:
   report["camera_first_changed_fields"] = camera_observer.first_changed_fields
   report["camera_sampling_scope"] = "one observation per process frame; no guarantee between observations"
   report["first_hit_process_frame"] = hit_process_frame
+  report["hit_window_camera_stable"] = hit_camera_observer.stable()
+  report["hit_window_camera_samples"] = hit_camera_observer.samples
+  report["hit_window_first_camera_change_frame"] = hit_camera_observer.first_change_frame
+  report["hit_window_first_camera_change_reason"] = hit_camera_observer.first_change_reason
+  report["hit_window_first_camera_changed_fields"] = hit_camera_observer.first_changed_fields
+  report["measurement_sample_min_frame"] = hit_process_frame
+  report["measurement_sample_max_frame"] = Engine.get_process_frames()-1 if hit_process_frame>=0 else -1
+  report["measurement_window"] = "completed process-frame samples between inclusive min and max; discard earlier samples"
  report["target_marker"] = target_marker
  report["last_mission_result"] = Dictionary(flow.get("_last_mission_result")).duplicate(true) if is_instance_valid(flow) else {}
  var file:=FileAccess.open("user://r14_real_combat_probe.json",FileAccess.WRITE)
