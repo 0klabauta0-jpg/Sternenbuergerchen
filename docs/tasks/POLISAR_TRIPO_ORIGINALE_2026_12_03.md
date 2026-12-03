@@ -30,3 +30,15 @@ Blender-Assetprüfung bestanden, 4.510 Dreiecke pro Segment. Doppelte UV-Nahtpun
 Auf einem integrierten Spielstand erscheinen die Tripo-Gänge zusammen mit den [kleinen Original-Landedecks](POLISAR_TRIPO_KLEINE_LANDEDECKS_2026_12_03.md), [Tankgruppen und Solarflügeln](POLISAR_ACHSENENDE_ORIGINALMODELLE_2026_12_03.md). Bei Forward+/D3D12 lief die echte Kampagnenlandung nach Polisar bis zur Behandlung in der Klinik **50/0**. Der Verwaltungslauf bestätigte Schifflandung, tatsächlichen Lauf zum Terminal und Upload **53/0**. Die native Deckprobe bestand **24/0**, die Figurenvorschauprüfung **84/0**. Die unveränderte Stationskarte und die historischen Fingerprints sind in den Läufen belegt. `RÜSTUNG` wird aus der korrigierten UTF-8-Layoutquelle beschriftet. Lobby und Läden sind Gegenstand der nächsten Modellintegration.
 
 Protokolle und native Aufnahmen liegen unter `E:/sb-verification-20261203/sb_polisar_tripo_quellen_20261203/`, insbesondere `aktuell/`, `kombination_klinik/`, `kombination_verwaltung/`, `kombination_s-decks/` und `kombination_vorschau/`.
+
+## Aktive Globuslobby und erste zwei Original-Läden
+
+`polisar_shops` kombiniert den vorhandenen Stationskörper und die Tripo-Gänge, Tanks, Solarflügel und kleinen Deckflächen mit der kompakten Globuslobby und den Originalen für Infanterie und Rüstung. Außerhalb der neuen Lobby und Shops bleiben Station und Markierungen der bisherigen Wartungs- und Landewege erhalten. Für laufende Besuche ist der frühere Klinikfingerprint als kompakter, bytegenauer Kartenstand hinterlegt.
+
+Der reproduzierbare Layoutlauf mit `SB_POLISA_FIELD_SCALE=1`, `SB_POLISA_ADMINISTRATION=1`, `SB_POLISA_CLINIC=1` und `SB_POLISA_SHOPS=1` bestätigt **3.917 verbundene begehbare Hexe** und beide Wege um den Globussockel. `SB_POLISA_ADOPT_FIELD=1` übernimmt die aktive Karte. Der Vergleich nach der Lobby-Geometriebereinigung ergibt bytegleiche Karten- und Blockingdaten.
+
+- Aktive bereinigte Globuslobby mit vier Türen **22/0**, native Kampagnenanwerbung durch die Südtür **28/0**. Die Crew bewegt sich vom Landedeck durch die Lobbytür und wirbt am Globus für einmalig 500 Credits an.
+- Beide Originalshops im nativen D3D12-Spieltest **47/0** mit echten Durchgängen, Mausklicks und zwei bezahlten Warenbuchungen. Die gescannten Originaloberflächen haben einzelne Mesh- und UV-Befunde, die in den geprüften Spielbildern ohne sichtbaren Flächenfehler bleiben.
+- Landen und Behandlung in der Klinik **48/0** einschließlich vier historischer Kartenstände. Kampagnenabholung mit Rückflug und Gegenprobe ohne übernommene Person **89/0**.
+
+Belege am tatsächlichen Kartenpfad unter `E:/sb-verification-20261203/sb_polisar_tripo_quellen_20261203/`, besonders `aktive_originalmodule_bereinigt/`, `rekrutierung-aktive-module/`, `shops-active/`, `klinik-modules/` und `pickup-modules/`.

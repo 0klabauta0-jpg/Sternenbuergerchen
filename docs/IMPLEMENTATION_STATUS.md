@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Originale Globuslobby und erste Tripo-Läden auf Polisar
+
+Die aktive Polisar-Karte verwendet die kompakte Globuslobby sowie die originalen Waffen- und Rüstungsläden. Die begehbaren Modelle sind an die festen Hexe, Durchgänge und Shopanker gebunden. Rekrutierung, Einkäufe, Krankenstation und Abholung wurden auf dem gemeinsamen Stand geprüft. [Quellen und Spielprüfung](tasks/POLISAR_TRIPO_ORIGINALE_2026_12_03.md).
+
 ## 2026-12-03 – Bodenkontakt der Figuren beim Hocken
 
 Die vier Tripo-Rüstungen verwenden kalibrierte Sohlenkurven für die statische Hocke mit und ohne Anschlag. Das verformte Modell erreicht in den geprüften Phasen eine maximale Abweichung von 0,67 mm zur ebenen Testfläche. [Messwerte und native Spielproxies](tasks/FIGUREN_HOCKE_BODENKONTAKT_2026_12_03.md).
