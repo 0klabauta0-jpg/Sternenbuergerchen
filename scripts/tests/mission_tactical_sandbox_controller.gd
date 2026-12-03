@@ -35711,24 +35711,59 @@ func _prepare_ground_ship_landing(craft_id:String,candidate:Dictionary)->Diction
 	if _requires_hex_deployment_owner() and not _has_live_hex_deployment_owner():return {"ok":false,"reason":"hex_ground_unavailable"}
 	var position:Variant=landing.get("resolved_lz_position",_cards.lz_position)
 	if not position is Vector2 or not position.is_finite():return {"ok":false,"reason":"ground_ship_position_unavailable"}
-	# Revalidate the chosen center for starts that did not come from a local
-	# click, including plans received from a connected client.
-	var deck: Variant = FIELD_LANDING.authored_deck_center(
-		_get_active_mission_terrain_map_data_for_readability(), _get_terrain_registry(), position)
+	var map: TerrainMapData = _get_active_mission_terrain_map_data_for_readability()
+	var registry: Node = _get_terrain_registry()
+	var requested: Variant = landing.get("requested_lz_position", _cards.lz_position)
+	var field_scale := FIELD_LANDING.uses_field_body_scale(map)
+	var deck_target: Vector2 = requested if field_scale and requested is Vector2 else position
+	var deck: Variant = FIELD_LANDING.authored_deck_center(map, registry, deck_target)
 	if deck is Vector2:
 		position = deck
-	var craft:Dictionary=_find_mission_dropship_card_entry(craft_id)
-	var approach:String=_sanitize_approach_angle_name(String(craft.get("approach_angle",_get_approach_angle_name())))
-	var projection:Dictionary=_read_ground_ship_landing_projection(craft,position,approach)
-	var checked:Dictionary=HEX_SHIP_PROFILE_SCRIPT.from_projection(craft,projection)
-	if not checked.ok:return checked
-	var site:Dictionary=_check_ground_ship_landing_site(craft,position,checked.profile)
-	if not site.ok:return site
-	landing["ok"]=true
-	landing["requested_lz_position"]=landing.get("requested_lz_position",_cards.lz_position)
-	landing["resolved_lz_position"]=position
-	landing["ground_body_profile"]=checked.profile
+	var craft: Dictionary = _find_mission_dropship_card_entry(craft_id)
+	var site := _validate_ground_ship_pose(craft, position, field_scale)
+	if (field_scale and registry != null and not site.ok and site.get("reason") in [
+			"footprint_blocked", "outside_map", "footprint_outside_map", "ground_landing_occupied", "ground_landing_exit_unavailable"]
+			and requested is Vector2 and requested.is_finite() and requested.distance_squared_to(position) > 0.0001):
+		# If scatter would put the hull in an obstacle, check the selected cell.
+		position = registry.grid_to_world(registry.world_to_grid(requested))
+		site = _validate_ground_ship_pose(craft, position, true)
+	if not site.ok:
+		return site
+	landing["ok"] = true
+	landing["requested_lz_position"] = requested
+	landing["resolved_lz_position"] = position
+	if field_scale:
+		landing["actual_landing_position"] = position
+		if requested is Vector2:
+			landing["landing_deviation"] = requested.distance_to(position)
+	landing["ground_body_profile"] = site.profile
 	return landing
+
+
+func _validate_ground_ship_pose(craft: Dictionary, position: Vector2, validate_exit: bool) -> Dictionary:
+	var approach := _sanitize_approach_angle_name(String(craft.get("approach_angle", _get_approach_angle_name())))
+	var projection := _read_ground_ship_landing_projection(craft, position, approach)
+	var checked: Dictionary = HEX_SHIP_PROFILE_SCRIPT.from_projection(craft, projection)
+	if not checked.ok:
+		return checked
+	var site := _check_ground_ship_landing_site(craft, position, checked.profile)
+	if not site.ok:
+		return site
+	if validate_exit and not _field_landing_has_exit(position, approach, site):
+		return {"ok": false, "reason": "ground_landing_exit_unavailable",
+			"message": "Neben dem Schiff wird ein begehbarer Ausstieg benötigt"}
+	return checked
+
+
+func _field_landing_has_exit(position: Vector2, approach: String, site: Dictionary) -> bool:
+	if not site.has("registry"):
+		return true
+	var registry: Node = site.registry
+	var start: Vector2i = registry.world_to_grid(position + _get_unload_offset(0, approach))
+	var footprint: Array = site.hull
+	var foreign: Array = site.foreign
+	return bool(HEX_DEPLOYMENT_ADAPTER_SCRIPT.new()._exit_anchor(
+		registry, start, footprint + foreign, foreign).get("ok", false))
 
 
 func _check_ground_ship_landing_site(craft:Dictionary,position:Vector2,profile:Dictionary)->Dictionary:
@@ -35751,7 +35786,7 @@ func _check_ground_ship_landing_site(craft:Dictionary,position:Vector2,profile:D
 		# Blocker 0.1: Mitten im Tick steht die Bodenuhr einen Takt zurueck: das ist keine belegte Landezone (Aufrufer versucht es nach dem Tick erneut).
 		if not claims.ok and String(claims.get("reason",""))=="hex_clock_unsynced":return {"ok":false,"reason":"hex_clock_unsynced"}
 		if not claims.ok or not claims.can_block:return {"ok":false,"reason":"ground_landing_occupied","message":"Landeplatz ist belegt"}
-	return {"ok":true}
+	return {"ok":true, "registry":registry, "hull":raster.blocked_cells, "foreign":foreign.blocked_cells}
 
 
 ## Grund der letzten abgelehnten Landepruefung (leer = nicht abgelehnt); nur Laufzeit.
@@ -35797,7 +35832,14 @@ func _validate_campaign_field_lz(position: Vector2) -> Dictionary:
 		var layout = MASSIF_LAYOUT.for_registry(registry)
 		if layout != null and layout.land_at(cell) != 1:
 			return {"ok":false, "reason":"plateau_too_small", "message":"Plateau zu klein oder zu nah an der Kante – das Schiff braucht mehr Platz"}
+	if (checked.get("ok", false) and _requires_hex_deployment_owner()
+			and FIELD_LANDING.uses_field_body_scale(_get_active_mission_terrain_map_data_for_readability())):
+		var craft: Dictionary = _find_mission_dropship_card_entry(_cards.craft_id)
+		var site := _validate_ground_ship_pose(craft, checked.position, true)
+		if not site.ok:
+			return site
 	return checked
+
 
 ## true, wenn das Feld Randfeld oder Oberseite eines Massivs ist (nur aus der Luft erreichbar, wenn eine Wand drumherum liegt).
 func _campaign_cell_is_plateau(registry, cell: Vector2i) -> bool:

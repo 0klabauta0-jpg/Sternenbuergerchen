@@ -1487,6 +1487,7 @@ var _l2_light_applied := false
 var _max_render_height: int = 0
 var _orbital_station_view := false
 var _field_station_craft := false
+var _field_free_craft := false
 var _field_pad_centers: Array[Vector2] = []
 var _orbital_deck_owns_ground := false
 var _regional_height_step: float = 0.0
@@ -1816,15 +1817,19 @@ func _sync_authored_visual_layout() -> void:
 		requested_id = ""
 	var saved_ground_grids: Array[Vector2i] = []
 	var field_layout := false
+	var field_installations := false
 	if not requested_id.is_empty():
-		field_layout = not Array(_terrain_map_data.get_place_presentation().get("authored_landing_decks", [])).is_empty()
+		var layout_presentation: Dictionary = _terrain_map_data.get_place_presentation()
+		field_layout = not Array(layout_presentation.get("authored_landing_decks", [])).is_empty()
+		field_installations = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_INSTALLATIONS_KEY, false))
 		for tile in _terrain_map_data.call("get_tiles"):
 			if tile != null:
 				saved_ground_grids.append(Vector2i(tile.grid_position))
 	var saved_ground_signature: String = FRONTIER_GM01_LAYOUT_SCRIPT.ground_grid_signature(saved_ground_grids)
 	_clear_authored_visual_ownership()
 	if (requested_id != _authored_visual_layout_id or not is_instance_valid(_authored_visual_layout_root)
-			or field_layout != bool(_authored_visual_layout_facts.get("field_layout", false))):
+			or field_layout != bool(_authored_visual_layout_facts.get("field_layout", false))
+			or field_installations != bool(_authored_visual_layout_facts.get("field_installations", false))):
 		if is_instance_valid(_authored_visual_layout_root):
 			_authored_visual_layout_root.get_parent().remove_child(_authored_visual_layout_root)
 			_authored_visual_layout_root.queue_free()
@@ -1834,7 +1839,8 @@ func _sync_authored_visual_layout() -> void:
 		_authored_visual_budget.clear()
 		_authored_visual_layout_id = ""
 		if not requested_id.is_empty() and _world_root != null:
-			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(_world_root, saved_ground_grids, field_layout)
+			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(
+				_world_root, saved_ground_grids, field_layout, field_installations)
 			_authored_visual_layout_root = _authored_visual_layout_facts.get("root") as Node3D
 			if is_instance_valid(_authored_visual_layout_root):
 				_authored_visual_layout_id = requested_id
@@ -4799,6 +4805,7 @@ func _read_map_transform() -> void:
 	var presentation: Dictionary = _terrain_map_data.get_place_presentation() if _terrain_map_data != null else {}
 	_orbital_station_view = bool(presentation.get("orbital_station", false))
 	_field_station_craft = _orbital_station_view and bool(presentation.get("field_craft_scale", false))
+	_field_free_craft = FIELD_LANDING_CONTRACT.uses_field_body_scale(_terrain_map_data)
 	_field_pad_centers.clear()
 	for pad: Dictionary in FIELD_LANDING_CONTRACT.authored_decks(_terrain_map_data):
 		var center: Array = pad.get("center", [])
@@ -14952,7 +14959,7 @@ func _get_dropship_mesh_scale(entry: Dictionary, payload: Dictionary) -> float:
 	if bound.get("ok", false):
 		return float(bound.profile.model_scale)
 	var landing: Variant = payload.get("lz_position", payload.get("dropship_target_position"))
-	if _field_station_craft or (landing is Vector2 and _is_field_craft_pad(landing)):
+	if _field_station_craft or _field_free_craft or (landing is Vector2 and _is_field_craft_pad(landing)):
 		return FRONTIER_SHIP_VISUALS_SCRIPT.physical_ground_scale(entry, FIELD_ASSET_SCALE.UNITS_PER_METER)
 	return float(entry.get("scale", 0.22))
 

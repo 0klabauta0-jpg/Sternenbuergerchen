@@ -30437,7 +30437,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -14,
@@ -30451,7 +30451,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -14,
@@ -31741,7 +31741,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -13,
@@ -31755,7 +31755,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -13,
@@ -31768,22 +31768,23 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -13,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -13,
@@ -33075,7 +33076,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -12,
@@ -33089,7 +33090,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -12,
@@ -33102,46 +33103,49 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -12,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -12,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -12,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
@@ -34452,74 +34456,79 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 48,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -11,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -11,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -11,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -11,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -11,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
@@ -35833,74 +35842,79 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 48,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -10,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -10,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -10,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -10,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -10,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
@@ -37218,74 +37232,79 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 48,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -9,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -9,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -9,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -9,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -9,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
@@ -38607,74 +38626,79 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 48,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -8,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -8,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -8,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -8,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -8,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
@@ -39996,74 +40020,79 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 48,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -7,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -7,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -7,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -7,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -7,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
@@ -41387,74 +41416,79 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 48,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -6,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -6,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -6,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -6,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -6,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
@@ -42766,92 +42800,98 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 48,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -5,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -5,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -5,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -5,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -5,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -5,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -5,
@@ -44162,64 +44202,68 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 19,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -4,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -4,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -4,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -4,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -4,
@@ -44233,7 +44277,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -4,
@@ -45563,36 +45607,38 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 19,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -3,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -3,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -3,
@@ -45606,7 +45652,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -3,
@@ -46963,7 +47009,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 19,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -2,
@@ -46977,7 +47023,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": -2,
@@ -63748,7 +63794,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 6,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 10,
@@ -63762,7 +63808,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 6,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 10,
@@ -65123,7 +65169,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 6,
 			"edge_type": "cliff",
 			"grid_position": {
 				"x": 11,
@@ -65137,7 +65183,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 6,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 11,
@@ -65151,21 +65197,22 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 11,
 				"y": 26
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 6,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 11,
@@ -66520,7 +66567,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 6,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 12,
@@ -66534,49 +66581,52 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 12,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 12,
 				"y": 25
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 12,
 				"y": 26
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 6,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 12,
@@ -67670,48 +67720,45 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 55,
+			"cover_value": 50,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 13,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 2,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 55,
+			"cover_value": 50,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 13,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 2,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 35,
+			"cover_value": 50,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 13,
 				"y": 7
 			},
 			"height_level": 0,
-			"object_height": 1,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
@@ -67918,77 +67965,82 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 48,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 13,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 13,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 13,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 13,
 				"y": 25
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 13,
 				"y": 26
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 6,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 13,
@@ -69082,37 +69134,35 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 55,
+			"cover_value": 48,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 14,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 2,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 35,
+			"cover_value": 19,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 14,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 1,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 35,
+			"cover_value": 30,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 14,
@@ -69331,77 +69381,82 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 48,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 14,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 14,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 14,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 14,
 				"y": 25
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 14,
 				"y": 26
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 6,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 14,
@@ -70508,7 +70563,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 22,
+			"cover_value": 19,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 15,
@@ -70743,73 +70798,78 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 48,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 15,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 15,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 15,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 15,
 				"y": 25
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 50,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 15,
 				"y": 26
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
@@ -72155,45 +72215,48 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 16,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 42,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 16,
 				"y": 23
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 42,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 16,
 				"y": 24
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
@@ -73566,17 +73629,18 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 42,
+			"cover_value": 10,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 17,
 				"y": 22
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 1,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": true,
@@ -104187,7 +104251,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 39,
@@ -104201,7 +104265,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 39,
@@ -104215,7 +104279,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 39,
@@ -105467,7 +105531,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 40,
@@ -105480,36 +105544,38 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 40,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 40,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 40,
@@ -106584,7 +106650,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 41,
@@ -106714,64 +106780,68 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 41,
 				"y": 18
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 41,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 41,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 41,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 41,
@@ -107799,22 +107869,23 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 42,
 				"y": 8
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 42,
@@ -107914,92 +107985,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 42,
 				"y": 16
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 42,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 42,
 				"y": 18
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 42,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 42,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 42,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 42,
@@ -108968,50 +109045,53 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
 				"y": 7
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
 				"y": 8
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
@@ -109096,7 +109176,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
@@ -109109,92 +109189,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
 				"y": 16
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
 				"y": 18
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 43,
@@ -110105,78 +110191,83 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 4
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 7
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 8
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
@@ -110260,7 +110351,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
@@ -110273,92 +110364,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 16
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 18
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 44,
@@ -111212,7 +111309,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
@@ -111225,92 +111322,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 3
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 4
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 7
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 8
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
@@ -111394,7 +111497,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
@@ -111407,92 +111510,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 16
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 18
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 45,
@@ -112318,7 +112427,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
@@ -112331,92 +112440,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 3
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 4
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 7
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 8
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
@@ -112500,7 +112615,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
@@ -112513,92 +112628,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 16
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 18
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 46,
@@ -113396,7 +113517,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
@@ -113409,92 +113530,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 3
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 4
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 7
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 8
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
@@ -113578,7 +113705,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
@@ -113591,92 +113718,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 16
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 18
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
 				"y": 21
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 47,
@@ -114446,7 +114579,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
@@ -114459,92 +114592,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 3
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 4
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 7
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 8
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
@@ -114628,7 +114767,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
@@ -114641,78 +114780,83 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 16
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 18
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 19
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
 				"y": 20
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 48,
@@ -115468,7 +115612,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
@@ -115481,92 +115625,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
 				"y": 3
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
 				"y": 4
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
 				"y": 7
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
 				"y": 8
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
@@ -115650,7 +115800,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
@@ -115663,50 +115813,53 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
 				"y": 16
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
 				"y": 18
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
@@ -115720,7 +115873,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 49,
@@ -116462,7 +116615,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
@@ -116475,92 +116628,98 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
 				"y": 3
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
 				"y": 4
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
 				"y": 7
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
 				"y": 8
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
@@ -116644,7 +116803,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
@@ -116657,22 +116816,23 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
 				"y": 16
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
@@ -116686,7 +116846,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 50,
@@ -117428,7 +117588,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 51,
@@ -117441,64 +117601,68 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 51,
 				"y": 3
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 51,
 				"y": 4
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 51,
 				"y": 5
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 51,
 				"y": 6
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 51,
@@ -117512,7 +117676,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 51,
@@ -117610,7 +117774,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 51,
@@ -117624,7 +117788,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 51,
@@ -118366,7 +118530,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 52,
@@ -118379,36 +118543,38 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 52,
 				"y": 3
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
-			"blocks_los": false,
-			"cover_value": 0,
+			"blocks_los": true,
+			"cover_value": 40,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 52,
 				"y": 4
 			},
 			"height_level": 0,
-			"object_height": 0,
+			"object_height": 3,
+			"object_type_id": "frontier_scene_solid",
 			"surface_type": "sand",
 			"type_id": "ground_flat",
-			"walkable": true
+			"walkable": false
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 52,
@@ -118422,7 +118588,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 52,
@@ -119276,7 +119442,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 53,
@@ -119290,7 +119456,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 53,
@@ -119304,7 +119470,7 @@
 		},
 		{
 			"blocks_los": false,
-			"cover_value": 0,
+			"cover_value": 26,
 			"edge_type": "none",
 			"grid_position": {
 				"x": 53,
@@ -134547,6 +134713,7 @@
 					16.0
 				]
 			}
-		]
+		],
+		"gm01_field_installations": true
 	}
 }

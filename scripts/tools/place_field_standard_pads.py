@@ -112,7 +112,7 @@ def author(data, bounds):
 
 
 
-def previous_reference(before, after, fingerprint):
+def previous_reference(before, after, fingerprint, kind="standard_landing_decks_previous"):
     former = {coordinate(tile): tile for tile in before["tiles"]}
     current = {coordinate(tile): tile for tile in after["tiles"]}
     if former.keys() != current.keys() or before["markers"] != after["markers"]:
@@ -125,7 +125,7 @@ def previous_reference(before, after, fingerprint):
             raise ValueError(f"Unsupported historic terrain delta at {cell}: {changed}")
         if changed:
             records.append([*cell, *(old.get(field) for field in TILE_FIELDS)])
-    return {"kind": "standard_landing_decks_previous", "map_id": before["map_name"],
+    return {"kind": kind, "map_id": before["map_name"],
             "fingerprint": fingerprint, "fields": TILE_FIELDS, "tiles": records,
             "presentation": before.get("place_presentation", {})}
 
@@ -160,6 +160,10 @@ def write_gm01(path, before, adopted):
     result.setdefault("place_presentation", {})["authored_landing_decks"] = (
         adopted["place_presentation"]["authored_landing_decks"]
     )
+    if "gm01_field_installations" in adopted["place_presentation"]:
+        result["place_presentation"]["gm01_field_installations"] = adopted["place_presentation"]["gm01_field_installations"]
+    else:
+        result["place_presentation"].pop("gm01_field_installations", None)
     if result != adopted:
         raise ValueError("GM01 adoption changed unrelated map metadata")
     path.write_text(json.dumps(result, ensure_ascii=False, indent="\t") + "\n",
