@@ -1,0 +1,32 @@
+{
+  "base": "7059c61df7b9e57d5d8c36c5ac58aaccf2faf691",
+  "candidate": "bd64ce74606472b16d732cc24dbe029d1a34424e",
+  "engine": "Godot 4.6.2-stable official 71f334935",
+  "renderer": "headless",
+  "scenario": "satellite_recovery",
+  "probe": "scripts/tests/review_p2_arrival_measure.gd",
+  "order": [
+    "A",
+    "B",
+    "A",
+    "B",
+    "B",
+    "A"
+  ],
+  "samples": 1,
+  "disclaimer": "Test-controlled boarding ticks precede normal measured approach; no GPU or whole-mission claim.",
+  "files": {
+    "A": {
+      "scripts/terrain/frontier_road_deck.gd": "d985d738957e1fde87b73df08c7f015d62248b3cb0fede35cd8cb541033e3896",
+      "scripts/terrain/terrain_map_3d_view.gd": "7966a048db0862b727dcc33714149dd26dc93fb0d012963a76a0285360302c1d"
+    },
+    "B": {
+      "scripts/terrain/frontier_road_deck.gd": "875135ce6fad26aeb6464113ecd9f38f773cfde87594d7c9054d431540bcbd9e",
+      "scripts/terrain/terrain_map_3d_view.gd": "5189aa68fcc6074bb62921544fb357840ec0143f2bace54b1b09d25bbcf56661"
+    }
+  },
+  "shared_inputs": {
+    "maps/satellite_crash_site.json": "2fed37bfbb4e725f7d9e0f03494a7eb451f7981f3cce0862ed5291f414e65497",
+    "scripts/tests/review_p2_arrival_measure.gd": "7cc908a4be9644c0b63fd6f60231a9fe966a58b5ab90cac765633a959e5c1ab6"
+  }
+}

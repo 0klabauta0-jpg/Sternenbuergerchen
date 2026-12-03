@@ -1,0 +1,12 @@
+WARNING: res://scenes/meta/homebase_test_screen.tscn:3 - ext_resource, invalid UID: uid://c374gg5hwqd6p - using text path instead: res://scripts/meta/homebase_screen.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] _setup (res://scripts/tests/review_p2_arrival_measure.gd:104)
+       [1] _arrival (res://scripts/tests/review_p2_arrival_measure.gd:168)
+       [2] _run (res://scripts/tests/review_p2_arrival_measure.gd:56)
+WARNING: res://scenes/meta/homebase_test_screen.tscn:4 - ext_resource, invalid UID: uid://blr4wjstu62pg - using text path instead: res://scripts/meta/homebase_team_drop_panel.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] _setup (res://scripts/tests/review_p2_arrival_measure.gd:104)
+       [1] _arrival (res://scripts/tests/review_p2_arrival_measure.gd:168)
+       [2] _run (res://scripts/tests/review_p2_arrival_measure.gd:56)
