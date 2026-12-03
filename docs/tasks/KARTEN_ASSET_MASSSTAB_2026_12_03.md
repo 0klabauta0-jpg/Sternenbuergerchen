@@ -28,3 +28,12 @@ Die regionalen Kisten, Fässer und Container sind in Metern modelliert. Ein 6,00
 - `godot --headless --path . --script res://scripts/tools/measure_field_asset_bounds.gd` misst importierte Eltern-/Kind-Transformationen. Den vollständigen Text mit den `MODEL`-Zeilen an `python scripts/tools/place_field_scale_regional_assets.py BOUNDS_LOG AUSGABE --source QUELLKARTEN` übergeben. Die Ausgangsdaten für die vier Regionaldateien liegen auf Main im Stand `b38886e22` und in den kompatiblen Kartendeltas.
 - `field_scale_regional_verifier.gd` lädt die vier Karten im festen Hex, prüft die Containerfaktoren, den früheren Terrain-Fingerprint, den importierten Sturz und die GM01-Fassaden. `field_scale_editor_verifier.gd` setzt im echten Editor einen Container, dreht und skaliert ihn, speichert die Karte und misst den erneut geladenen nativen Knoten.
 - Der Kampagnenprüfer für Aschental läuft mit einem isolierten Profil durch Start, Landung, beide Durchgänge, Save und echtes Fortsetzen. Der Innenraum-Verifier prüft Kanten, Deckung/Sicht sowie GDScript- und native Wege auf den Außenkarten. Der Produktions-Renderer-Verifier erfasst 18 produktive und interne Starts über den jeweils aktiven Vorbereitungspfad.
+
+## Native Ansicht und Prüfläufe
+
+[Kestrel vorher](../art/pumpstation_stil/kestrel-massstab-vorher.png) und [Kestrel im Spielmaß](../art/pumpstation_stil/kestrel-massstab-spiel.png) zeigen denselben Hof. Aufnahme 1920 × 1080 aus dem aktiven Kartenrenderer Godot 4.6.2 Forward+ D3D12 mit Fokus (7, 0, 6), Azimut 45°, Elevation 35° und orthografischer Größe 48. Der Vergleich zeigt 750 bzw. 738 Draw Calls in der dargestellten Momentaufnahme. Dies ist eine Sichtprobe des Hofes ohne laufende Truppe und keine Bildratenmessung. Die frühere freigegebene Pumpstations-Bildprobe bleibt innerhalb ihres ursprünglichen Vergleichs.
+
+- Editorstart, Mehrfeldplatzierung, Drehung, Variation und Save/Load ohne Fehler.
+- Regionalmaß, native Türmessung und alle vier Vorgänger-Fingerprints ohne Fehler. Aus denselben Eingabedaten erzeugte der Autorenskriptlauf die vier Kartendateien bytegleich.
+- Innenraumprüfung 203/0. Aschental-Kampagne 44/0 einschließlich Hin- und Rückweg und Fortsetzen in der Werkstatt. Die ältere Aschental-Revision ist weiterhin mit exakt identischem Terrain-Fingerprint rekonstruierbar.
+- Stationsdarstellung 158/0. Die historischen Stations-Layout- und GM01-Referenztests enthalten separate offene Abweichungen. Die neu gemessenen GM01-Fassaden bestehen die Höhenprüfung.
