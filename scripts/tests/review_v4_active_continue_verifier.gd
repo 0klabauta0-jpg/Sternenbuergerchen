@@ -9,11 +9,6 @@ const START=preload("res://scripts/meta/game_start_contract.gd")
 const FLOW=preload("res://scenes/meta/meta_layer_test.tscn")
 const CODEC=preload("res://scripts/mission/checkpoint_value_codec.gd")
 const OLD=["user://campaigns/introduction/checkpoint_v1.json","user://campaigns/introduction/active_checkpoint_v1.json","user://campaigns/introduction/pending_total_loss_v1.json"]
-class ProbeTransaction extends RefCounted:
- var called:=false
- func commit(_prepared:Dictionary,_data:Dictionary)->Dictionary:
-  called=true
-  return {"ok":true}
 var passed:=0
 var failed:=0
 func check(ok:bool,label:String)->void:
@@ -63,17 +58,42 @@ func run()->void:
  for i in range(OLD.size()):old_ok=old_ok and FileAccess.get_sha256(OLD[i])==("isolated-old-sentinel-"+str(i)).sha256_text()
  check(old_ok and FileAccess.get_sha256(SLOT.ACTIVE_PATH)==active_hash and FileAccess.get_sha256(SLOT.HOME_PATH)==home_hash,"restart preserves introduction, active and home bytes")
  if is_instance_valid(flow) and flow.get_meta("campaign_active_restore_complete",false):
-  var probe:=ProbeTransaction.new()
-  var expected_version:String=config.get("_v4_active_version")
-  config.set("_v4_active_version","sha256:"+"0".repeat(64))
-  var stale:Dictionary=flow.call("_commit_v4_active_restoration",probe,{}, {})
-  config.set("_v4_active_version",expected_version)
-  check(not stale.get("ok",false) and not probe.called,"stale active version cannot publish owner state")
-  var blocking:Dictionary=LOCK.acquire_guarded([SLOT.HOME_PATH,SLOT.ACTIVE_PATH,SLOT.LOSS_PATH])
-  var contested:Dictionary=flow.call("_commit_v4_active_restoration",probe,{}, {})
-  check(blocking.get("ok",false) and not contested.get("ok",false) and not probe.called,"competing lease blocks owner publication")
-  if blocking.get("ok",false):LOCK.release_guarded(blocking.handle)
+  var transaction=load("res://scripts/mission/campaign_active_world_transaction.gd")
   var runtime:Node=flow.get("_singleplayer_runtime")
+  var prior_pending:Variant=config.get("active_pending")
+  config.set("active_pending",saved)
+  config.set("active_restore_in_progress",true)
+  var expected_version:String=config.get("_v4_active_version")
+  var blocking:Dictionary=LOCK.acquire_guarded([SLOT.HOME_PATH,SLOT.ACTIVE_PATH,SLOT.LOSS_PATH])
+  if blocking.get("ok",false):
+   var valid:Dictionary=transaction._validate_restore_guard(config,saved,blocking.handle,runtime)
+   check(valid.get("ok",false),"V4 restore guard accepts actual owner and file")
+   var intro_lease:Dictionary=LOCK.acquire_guarded(OLD)
+   if intro_lease.get("ok",false):
+    check(transaction._validate_restore_guard(config,saved,blocking.handle,runtime).get("ok",false),"introduction lease is independent of V4")
+    check(not transaction._validate_restore_guard(config,saved,intro_lease.handle,runtime).get("ok",false),"introduction lease cannot authorize V4")
+    LOCK.release_guarded(intro_lease.handle)
+   else:
+    check(false,"introduction lease independent from V4")
+   config.set("_v4_active_version","sha256:"+"0".repeat(64))
+   var stale:Dictionary=transaction._validate_restore_guard(config,saved,blocking.handle,runtime)
+   config.set("_v4_active_version",expected_version)
+   check(not stale.get("ok",false),"stale active version cannot publish owner state")
+   var contested:Dictionary=transaction.commit({"adapter":runtime},saved)
+   check(not contested.get("ok",false),"competing lease blocks owner publication")
+   LOCK.release_guarded(blocking.handle)
+   var intro_again:Dictionary=LOCK.acquire_guarded(OLD)
+   if intro_again.get("ok",false):
+    var incomplete:Dictionary={"adapter":runtime,"data_sha256":JSON.stringify(saved,"",true,true).sha256_text()}
+    var refused:Dictionary=transaction.commit(incomplete,saved)
+    check(refused.get("reason","")=="campaign_candidate_stale","V4 commit reaches sealed validation while introduction lease is held")
+    LOCK.release_guarded(intro_again.handle)
+   else:
+    check(false,"introduction lease held for V4 commit check")
+  else:
+   check(false,"V4 restore guard test lease acquired")
+  config.set("active_pending",prior_pending)
+  config.set("active_restore_in_progress",false)
   var resaved:Dictionary=config.save_active_checkpoint(flow,runtime,true)
   var save_deadline:=Time.get_ticks_msec()+30000
   while not resaved.get("ok",false) and Time.get_ticks_msec()<save_deadline and String(resaved.get("reason","")) in ["checkpoint_pending_work","checkpoint_clock_unsynced","checkpoint_pending_setup","mission_lifecycle_busy","mission_movement_pending","transport_transition_pending"]:
