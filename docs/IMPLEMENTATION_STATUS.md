@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Labordächer, Menüprüfung und Grafikmessung zur Sichtung
+
+Der Kandidat übernimmt die gestalteten Dächer aus dem Frontier-Labor. Die Unterkante des Homepod-Dachs ist für die beiden Aschental-Durchgänge angepasst. Der reguläre Spielpfad durch Einstellungen, Kampagnenstart, Speichern und Fortsetzen sowie die ersten nativen GPU-Messreihen sind im [Aufgabenbeleg](tasks/FRONTIER_DAECHER_MENUE_PERFORMANCE_2026_12_03.md) dokumentiert.
+
 ## 2026-12-03 – Begehbare Krankenstation auf Polisar
 
 Der östliche Stationsgang führt in die Krankenstation. Gehfähige Verwundete können vom Landedeck zum Behandlungsplatz laufen und dort mit dem vorhandenen Heilpfad versorgt werden. Klinikbetten, Verwaltungstisch und Raumöffnungen verwenden das Figurenmaß des festen Einsatzhexes. [Aufbau und Spielprüfung](tasks/POLISAR_KRANKENSTATION_2026_12_03.md).
