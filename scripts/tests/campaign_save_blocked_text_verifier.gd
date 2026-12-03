@@ -77,6 +77,8 @@ func _run() -> void:
 			_check(not text.to_lower().contains("einsatz"), "%s: ein Basis-Satz nennt den Einsatz nicht" % reason)
 		if reason in MISSION_ONLY:
 			_check(not text.begins_with("Die Basis"), "%s: ein Einsatz-Satz beginnt nicht mit 'Die Basis'" % reason)
+		if reason == "mission_enemy_unsupported":
+			_check(text == "Dieser Einsatz kann in der aktuellen Phase noch nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.", "Einsatzgrund nennt Phase und letzten Spielstand")
 		if reason == "runtime_unavailable":
 			_check(text == RUNTIME_UNAVAILABLE_TEXT, "runtime_unavailable: genauer Satz (Schiffe gelandet, alle stehen, kein Trupp)")
 		# Gezaehlt, damit jeder dieser Gruende einen eigenen Satz hat.

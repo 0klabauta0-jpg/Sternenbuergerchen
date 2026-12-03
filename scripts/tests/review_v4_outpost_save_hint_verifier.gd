@@ -44,5 +44,5 @@ func _run()->void:
  _check(not result.get("ok",false) and String(result.get("reason",""))=="mission_enemy_unsupported","authored enemy receives explicit safe-save restriction")
  _check(not FileAccess.file_exists(V4SLOT.ACTIVE_PATH),"unsupported mission publishes no active save")
  var message: String=load("res://scripts/meta/campaign_save_projection.gd").blocked_text(String(result.get("reason","")))
- _check(message.contains("Einsatzabschnitt") and message.contains("letzte Spielstand"),"blocked-save message explains the unavailable checkpoint and last save")
+ _check(message.contains("Phase") and message.contains("letzte Spielstand") and not message.to_lower().contains("gegner"),"blocked-save message explains the unavailable checkpoint and last save")
  await _finish()

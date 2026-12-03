@@ -17,3 +17,8 @@ Basis `f8bd7f0fe`; isolierter Task-Worktree. Echte Outpost-Route aus getrennten,
 
 Synthetische Klassifikation einschliesslich unklarer und widerspruechlicher Zustaende: 16 / 0. Bestehende Meldungsregression: 48 / 0. Echter V1-Schema-/V2-Active-Satellitenpfad mit World-/Scene-Preflight: 42 / 0. Diese Pruefungen erlauben keinen Schluss auf implementiertes Speichern oder Wiederherstellen laufender Gefechte.
 Echter V4-Active-Satellitenpfad einschliesslich gebundenem Capture, Stale-Write-Schutz und unveraenderten Introduction-Dateien: 47 / 0. Bei V2 und V4 je 876 UID-Fallback-Warnungen, keine Engine-/Scriptfehler oder Teardown-Restmeldungen. Getrennte Testprofile und Logs: `%TEMP%/sb_enemy_hint_regress_6945ae4be61d4fa48068773372127a67`.
+
+## Hinweis zur Einsatzphase
+Der Ablehnungsgrund setzt einen registrierten, vom EnemyWaveController gefuehrten Actor mit eindeutig fremdem Team voraus; er schaltet keinen Spielzustand oder Save frei. Die Anzeige nennt nur die aktuelle Einsatzphase: Eine explizite Gegnernennung wuerde die Existenz bisher unentdeckter Gegner verraten. Aus der Meldung folgt nicht, dass die Entfernung aller Gegner fuer sich genommen einen Save ermoeglicht.
+
+Textnachlauf: Textpruefung vor Aenderung 48 / 1 (erwarteter Wortlaut fehlt), danach 49 / 0; Klassifikation 16 / 0. Echter Outpost mit frischer Profilkopie 38 / 0, kein Active-Save; 1047 UID-Fallbacks, keine Engine-/Scriptfehler oder Teardown-Reste. Quelle aller zehn Dateien nach Lauf weiterhin hashgleich. Log `%TEMP%/sb_phase_e63dba218cd84cefb1cb6560807712ca/real.log`; Text- und Klassifikationslogs `%TEMP%/sb_phase_checks_10261230f4a14d929e6330c78900cc0b`.

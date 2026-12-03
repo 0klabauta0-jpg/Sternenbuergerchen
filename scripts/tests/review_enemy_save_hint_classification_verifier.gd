@@ -49,5 +49,5 @@ func run()->void:
  extra.queue_free()
  check(CAPTURE._unsupported_registry_reason(registry,members,driver,setup)=="mission_crew_unsupported","queued actor cannot be classified as a valid enemy")
  var msg:String=PROJECTION.blocked_text("mission_enemy_unsupported")
- check(msg.contains("Einsatzabschnitt") and msg.contains("letzte Spielstand") and not msg.to_lower().contains("gegner"),"message explains the safe save without revealing hidden actors")
+ check(msg.contains("Phase") and msg.contains("letzte Spielstand") and not msg.to_lower().contains("gegner"),"message explains phase restriction without revealing hidden actors")
  host.free();print("ENEMY_HINT_CLASSIFICATION ",passed,"/",failed);quit(1 if failed else 0)
