@@ -160,10 +160,11 @@ def write_gm01(path, before, adopted):
     result.setdefault("place_presentation", {})["authored_landing_decks"] = (
         adopted["place_presentation"]["authored_landing_decks"]
     )
-    if "gm01_field_installations" in adopted["place_presentation"]:
-        result["place_presentation"]["gm01_field_installations"] = adopted["place_presentation"]["gm01_field_installations"]
-    else:
-        result["place_presentation"].pop("gm01_field_installations", None)
+    for key in ("gm01_field_installations", "gm01_field_fixtures"):
+        if key in adopted["place_presentation"]:
+            result["place_presentation"][key] = adopted["place_presentation"][key]
+        else:
+            result["place_presentation"].pop(key, None)
     if result != adopted:
         raise ValueError("GM01 adoption changed unrelated map metadata")
     path.write_text(json.dumps(result, ensure_ascii=False, indent="\t") + "\n",

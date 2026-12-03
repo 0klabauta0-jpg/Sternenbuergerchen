@@ -11,6 +11,8 @@ var _entrance_ramps: Array = []
 var _apron_rect := Rect2()
 var _cutaway_thresholds: Array[Node3D] = []
 var _homebase_paths: bool = false
+var _field_yard_paths := false
+var _field_path_profile: RefCounted
 
 func build_homebase_paths(layout: Dictionary, profile: RefCounted) -> void:
 	# Read-only, low dressing on existing walkable ground. No footprint or
@@ -76,35 +78,56 @@ func build_homebase_paths(layout: Dictionary, profile: RefCounted) -> void:
 	set_meta("path_shoulder_stone_count",transforms.size())
 	set_meta("visual_only",true)
 
-func build(profile, access_anchors: Dictionary = {}, use_old_cargo_and_mast: bool = true) -> Array[Rect2]:
+func build(profile, access_anchors: Dictionary = {}, use_old_cargo_and_mast: bool = true,
+		field_yard_paths: bool = false) -> Array[Rect2]:
+	_field_yard_paths = field_yard_paths
+	_field_path_profile = profile if field_yard_paths else null
 	_access = ACCESS.defaults().merged(access_anchors,true)
 	_paths.clear()
 	_entrance_ramps.clear()
-	var hall: Dictionary = _access["hall"]
-	var hall_bounds: AABB = hall["bounds"]
-	_apron_rect = Rect2(Vector2(hall_bounds.get_center().x-2.175,hall_bounds.end.z-0.01625),Vector2(4.35,1.25))
-	var first: Vector2 = _access["pad01"]["ground"]
-	var last: Vector2 = _access["pad02"]["ground"]
-	var hab: Vector2 = _access["habitat"]["ground"]
-	var hall_entry := Vector2(hall["step_front"].x,_apron_rect.end.y)
-	# A wide service spine with short building connections; clear turning space.
-	_path([first,first+Vector2(0.76,0.0),Vector2(11.3,10.9),Vector2(14.6,10.9),last-Vector2(0.89,0.0),last],1.04,true,"service_spine")
-	_path([hab,hab+Vector2(0.0,0.76),Vector2(8.6,9.65),Vector2(9.6,10.3),Vector2(10.3,10.9),Vector2(10.92,10.9)],0.68,false,"habitat")
-	_path([hall_entry,hall_entry+Vector2(0.0,0.75),Vector2(hall_entry.x,10.15),Vector2(hall_entry.x,10.9)],0.84,false,"hall")
-	_path([Vector2(16.1,8.73),Vector2(16.1,9.45),Vector2(16.1,10.25),Vector2(15.3,10.9),Vector2(14.3,10.9)],0.64,false,"utility")
+	if _field_yard_paths:
+		var home: Vector2 = _access["habitat"]["ground"] - _access["habitat"]["outward"] * 0.92
+		var west_pad: Vector2 = _access["pad01"]["center"]
+		var east_pad: Vector2 = _access["pad02"]["center"]
+		var west_size: Vector2 = _access["pad01"]["size"]
+		var east_size: Vector2 = _access["pad02"]["size"]
+		var hall_entry: Vector2 = _access["hall"]["ground"] - _access["hall"]["outward"] * 0.92
+		_path([home, Vector2(home.x, 0.0), Vector2(-10.15, 3.2),
+			west_pad - Vector2(0, west_size.y * 0.5)], 1.48, false, "habitat")
+		_path([hall_entry, Vector2(hall_entry.x + 0.85, hall_entry.y + 0.25),
+			east_pad - Vector2(east_size.x * 0.5, 0)], 1.4, true, "warehouse")
+		_path([Vector2(7.7, 9.5), Vector2(9.9, 10.5), Vector2(13.6, 10.6),
+			Vector2(16.5, 10.9), Vector2(19.7, 11.3), Vector2(21.8, 12.8)], 1.4, true, "service_spine")
+	else:
+		var hall: Dictionary = _access["hall"]
+		var hall_bounds: AABB = hall["bounds"]
+		_apron_rect = Rect2(Vector2(hall_bounds.get_center().x-2.175,hall_bounds.end.z-0.01625),Vector2(4.35,1.25))
+		var first: Vector2 = _access["pad01"]["ground"]
+		var last: Vector2 = _access["pad02"]["ground"]
+		var hab: Vector2 = _access["habitat"]["ground"]
+		var hall_entry := Vector2(hall["step_front"].x,_apron_rect.end.y)
+		# A wide service spine with short building connections; clear turning space.
+		_path([first,first+Vector2(0.76,0.0),Vector2(11.3,10.9),Vector2(14.6,10.9),last-Vector2(0.89,0.0),last],1.04,true,"service_spine")
+		_path([hab,hab+Vector2(0.0,0.76),Vector2(8.6,9.65),Vector2(9.6,10.3),Vector2(10.3,10.9),Vector2(10.92,10.9)],0.68,false,"habitat")
+		_path([hall_entry,hall_entry+Vector2(0.0,0.75),Vector2(hall_entry.x,10.15),Vector2(hall_entry.x,10.9)],0.84,false,"hall")
+		_path([Vector2(16.1,8.73),Vector2(16.1,9.45),Vector2(16.1,10.25),Vector2(15.3,10.9),Vector2(14.3,10.9)],0.64,false,"utility")
 	for center in [Vector2(4.6,5.0),Vector2(5.8,6.5),Vector2(6.5,14.5),Vector2(18.7,6.7),Vector2(21.8,9.0),Vector2(11.0,2.3),Vector2(19.4,2.6)]:
 		_rock_group(center,profile)
 	for center in [Vector2(6.5,7.2),Vector2(9.5,7.3),Vector2(10.7,7.5),Vector2(15.4,7.0),Vector2(18.0,7.6),Vector2(9.8,13.5),Vector2(17.0,13.8),Vector2(5.0,6.0),Vector2(20.7,8.7),Vector2(14.0,3.5)]:
 		_plant_group(center)
-	for spec in [Vector3(9.45,7.9,0.0),Vector3(14.8,7.6,0.3),Vector3(15.6,7.6,-0.2)]:
-		_crate(Vector2(spec.x,spec.y),spec.z)
-	for p in [Vector2(10.5,11.45),Vector2(11.6,9.85),Vector2(15.1,11.2),Vector2(13.8,8.6)]:
-		_bollard(p)
+	var crates := [Vector3(-14.6, 2.4, 0.0), Vector3(-13.3, 1.9, 0.3), Vector3(-7.3, 3.8, -0.2)] if _field_yard_paths else [
+		Vector3(9.45,7.9,0.0), Vector3(14.8,7.6,0.3), Vector3(15.6,7.6,-0.2)]
+	for spec in crates:
+		_crate(Vector2(spec.x, spec.y), spec.z)
+	if not _field_yard_paths:
+		for p in [Vector2(10.5,11.45),Vector2(11.6,9.85),Vector2(15.1,11.2),Vector2(13.8,8.6)]:
+			_bollard(p)
 	_finish_paths()
-	_add_path_guides()
-	_loading_yard(use_old_cargo_and_mast)
-	_add_entrance_ramp("HabitatEntry",_access["habitat"],0.68)
-	_add_entrance_ramp("HallEntry",_access["hall"],float(_access["hall"]["step_width"]))
+	if not _field_yard_paths:
+		_add_path_guides()
+		_loading_yard(use_old_cargo_and_mast)
+		_add_entrance_ramp("HabitatEntry",_access["habitat"],0.68)
+		_add_entrance_ramp("HallEntry",_access["hall"],float(_access["hall"]["step_width"]))
 	if use_old_cargo_and_mast:
 		_radio_mast(Vector2(10.7,3.25))
 	return _footprints.duplicate()
@@ -228,7 +251,12 @@ func _path(points: Array,width: float,service_lane: bool = false,id: String = "p
 		elif index>=points.size()-2:tangent=(points.back()-points[points.size()-2])*0.24
 		curve.add_point(points[index],-tangent,tangent)
 	var samples := curve.get_baked_points()
-	_paths.append({"id":id,"points":points.duplicate(),"samples":samples,"width":width,"service_lane":service_lane})
+	_paths.append({"id":id,"points":Array(samples) if _field_yard_paths else points.duplicate(),
+		"samples":samples,"width":width,"service_lane":service_lane})
+	if _field_yard_paths:
+		_ribbon(samples, width + 0.24, 0.007, "b48160")
+		_ribbon(samples, width, 0.011, "a67d60")
+		return
 	# Grafikpass R2: tarred road. Pale kerb, worn edge line, dark matte asphalt;
 	# same three joined layers and heights as before, colours match
 	# frontier_road_deck.gd so authored and cell-built roads read as one family.
@@ -314,8 +342,8 @@ func _finish_paths() -> void:
 		instance.name = "JoinedServicePaths"
 		instance.set_meta("path_layer",color)
 		instance.mesh = surface.commit()
-		instance.material_override = _paving_material(color)
-		if _homebase_paths: instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		instance.material_override = _field_path_profile.material_for(Color(color), false, true) if _field_yard_paths else _paving_material(color)
+		if _homebase_paths or _field_yard_paths: instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(instance)
 
 func _add_entrance_ramp(label: String,anchor: Dictionary,width: float) -> void:

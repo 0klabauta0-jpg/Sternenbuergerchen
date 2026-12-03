@@ -37,12 +37,14 @@ func _verify_region(path: String) -> void:
 	_check(current.get_grid_topology() == "hex_axial_v1" and int(present.get("field_asset_scale_revision", 0)) == 1, path + " loads the new layout on the fixed Hex grid")
 	var container_scale_ok := true
 	var count := 0
+	var compact_cargo := path.get_file() == "satellite_crash_site.json" and bool(present.get("field_fixtures", false))
+	var expected_cargo_scale := SCALE.UNITS_PER_METER * (2.5 / 6.0 if compact_cargo else 1.0)
 	for prop: Dictionary in present.get("props", []):
 		if not String(prop.path).ends_with("/frachtcontainer_01.glb"):
 			continue
 		count += 1
-		container_scale_ok = container_scale_ok and is_equal_approx(float(prop.scale), SCALE.UNITS_PER_METER)
-	_check(count > 0 and container_scale_ok, path + " all measured 6 m cargo models use the field metre")
+		container_scale_ok = container_scale_ok and is_equal_approx(float(prop.scale), expected_cargo_scale)
+	_check(count > 0 and container_scale_ok, path + " cargo uses the authored regional dimensions")
 	var reference := CHECKPOINT.reference_for(path)
 	var previous := CHECKPOINT.load_previous(path, reference)
 	_check(previous != null, path + " previous map reconstructs")

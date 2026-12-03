@@ -18,16 +18,23 @@ const PAD = preload("res://scripts/terrain/frontier_outpost_pad.gd")
 const PLACE_DRESSING = preload("res://scripts/terrain/place_reference_dressing.gd")
 const ART_ROOT := "res://Assets/curated/frontier_illustrated_20261101/structures_pass04/"
 const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
+const ROUNDED_ROOF := preload("res://scripts/terrain/frontier_rounded_roof.gd")
 const MODEL_SCALE := 0.35
 const OBJECT_HEIGHT_STEP := 0.42
 const FIELD_PAD_SIZE := Vector2(13.0, 16.0)
 const FIELD_PAD_HEXES := [Vector2i(-17, 16), Vector2i(34, -15)]
+const FIELD_FIXTURES_KEY := "gm01_field_fixtures"
+const FIELD_HOME := "res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb"
+const FIELD_WAREHOUSE := "res://art/tripo_models_20261124/basis_lager_werkstatt_01_geschlossen.glb"
+# Raw generator dimensions measured at the model origin, before the field transform.
+const GENERATOR_SIZE_METRES := Vector3(2.5, 1.6, 1.5)
+const FIELD_GENERATOR := "res://Assets/curated/paket01_requisiten_20261128/generator_01.glb"
 const FIELD_INSTALLATIONS_KEY := "gm01_field_installations"
 const FIELD_MAST := "res://Assets/curated/paket01_requisiten_20261128/funkmast_01.glb"
 const FIELD_CARGO := "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb"
 
 
-static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false, field_installations: bool = false) -> Dictionary:
+static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false, field_installations: bool = false, field_fixtures: bool = false) -> Dictionary:
 	assert(parent != null and parent.is_inside_tree(), "GM01 layout needs an in-tree parent for source bounds.")
 	var root := Node3D.new()
 	root.name = "FrontierGM01Outpost"
@@ -40,12 +47,15 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 	var anchors: Dictionary = {}
 	var ground := _ground(root, profile, saved_ground_grids)
 
-	for spec in [
-		["habitat_cutaway_01", Vector2(8.3, 6.2)],
-		["freihafen_hall_01", Vector2(13.2, 6.2)],
-		["utility_fuel_01", Vector2(16.1, 8.2)],
-	]:
-		_add_structure(root, String(spec[0]), spec[1], blockers, anchors, assets)
+	if field_fixtures:
+		anchors["habitat"] = _add_field_building(root, "FieldHomePod", FIELD_HOME,
+			Vector2(-11.0, -9.0), 0.0, 13.6, blockers, assets)
+		anchors["hall"] = _add_field_building(root, "FieldWarehouse", FIELD_WAREHOUSE,
+			Vector2(8.0, -14.5), 90.0, FIELD_SCALE.UNITS_PER_METER, blockers, assets)
+	else:
+		_add_structure(root, "habitat_cutaway_01", Vector2(8.3, 6.2), blockers, anchors, assets)
+		_add_structure(root, "freihafen_hall_01", Vector2(13.2, 6.2), blockers, anchors, assets)
+	_add_structure(root, "utility_fuel_01", Vector2(16.1, 8.2), blockers, anchors, assets)
 
 	var pad_decks: Array = []
 	if field_layout:
@@ -56,13 +66,16 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 			_raised_deck(root, center, FIELD_PAD_SIZE, designation, 1.0 if index == 0 else -1.0)
 			pad_decks.append({"id": "gm01_pad_" + designation, "center": [center.x, center.y],
 				"size": [FIELD_PAD_SIZE.x, FIELD_PAD_SIZE.y], "field_craft_scale": true})
+			if field_fixtures:
+				anchors["pad" + designation] = {"center": center, "size": FIELD_PAD_SIZE}
 	else:
 		for spec in [[Vector2(6.5, 10.9), Vector2(5.0, 4.4), "01", 1.0], [Vector2(19.2, 11.8), Vector2(4.2, 4.1), "02", -1.0]]:
 			_flat_apron(root, profile, spec[0], spec[1], String(spec[2]))
 			_raised_deck(root, spec[0], spec[1], String(spec[2]), float(spec[3]))
 			pad_decks.append({"center": [spec[0].x, spec[0].y], "size": [spec[1].x, spec[1].y]})
-	anchors["pad01"] = ACCESS.pad(Vector2(6.5, 10.9), Vector2(5.0, 4.4), 1.0)
-	anchors["pad02"] = ACCESS.pad(Vector2(19.2, 11.8), Vector2(4.2, 4.1), -1.0)
+	if not field_fixtures:
+		anchors["pad01"] = ACCESS.pad(Vector2(6.5, 10.9), Vector2(5.0, 4.4), 1.0)
+		anchors["pad02"] = ACCESS.pad(Vector2(19.2, 11.8), Vector2(4.2, 4.1), -1.0)
 	_solar_array(root, blockers)
 
 	var geology = GEOLOGY.new()
@@ -95,7 +108,7 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 	var dressing = DRESSING.new()
 	dressing.name = "FrontierWorkingGround"
 	root.add_child(dressing)
-	var dressing_envelopes: Array[Rect2] = dressing.build(profile, anchors, not field_installations)
+	var dressing_envelopes: Array[Rect2] = dressing.build(profile, anchors, not field_installations, field_fixtures)
 	dressing.set_buildings_closed(true)
 	# Ordering follows the existing concrete builder: seven small rock groups,
 	# three crates, three container stacks, then the open-frame radio-mast foot.
@@ -115,23 +128,26 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		_add_blocker(blockers, "dressing_%02d" % index, dressing_envelopes[index],
 			blocks_los, height, cover, kind)
 	if field_installations:
-		_install_field_yard_props(root, blockers, assets)
+		_install_field_yard_props(root, blockers, assets, field_fixtures)
 	var access_snapshot: Dictionary = dressing.get_access_snapshot()
 
 	var worklife = WORKLIFE.new()
 	worklife.name = "FrontierUseGroups"
 	root.add_child(worklife)
-	var worklife_envelopes: Array[Rect2] = worklife.build()
+	var worklife_envelopes: Array[Rect2] = worklife.build(field_fixtures)
 	for index in range(worklife_envelopes.size()):
-		var kind := "working_container" if index == 4 else "working_furniture"
+		var kind := "working_container" if not field_fixtures and index == 4 else "working_furniture"
 		_add_blocker(blockers, "worklife_%02d" % index, worklife_envelopes[index],
-			false, 2 if index == 4 else 1, 40 if index == 4 else 20, kind)
+			false, 2 if kind == "working_container" else 1, 40 if kind == "working_container" else 20, kind)
+	if field_fixtures:
+		_install_field_generator(root, blockers, assets)
+		_supply_container(root, Vector2(63, 14), 0, blockers, assets, true, "DeliveryContainer", 1, true)
 	for fact in worklife.source_facts:
 		_record_asset(assets, String(fact.get("path", "")))
 		_record_asset(assets, String(fact.get("atlas_path", "")))
 		_record_asset(assets, String(fact.get("license_path", "")))
 	var paths: Array = access_snapshot.get("paths", []).duplicate(true)
-	_extend_supply_country(root, profile, geology, blockers, paths, assets, field_layout)
+	_extend_supply_country(root, profile, geology, blockers, paths, assets, field_layout, field_fixtures)
 
 	var facts := {
 		"root": root,
@@ -144,6 +160,7 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		"pad_decks": pad_decks,
 		"field_layout": field_layout,
 		"field_installations": field_installations,
+		"field_fixtures": field_fixtures,
 	}
 	facts["reference_dressing_context"] = _reference_dressing_context(root, blockers, paths)
 	var plant := dressing.find_child("DryAgave", true, false) as MeshInstance3D
@@ -328,8 +345,36 @@ static func _add_structure(root: Node3D, model: String, plane: Vector2,
 		true, _object_height(solid_bounds.end.y), 80, "building")
 
 
+static func _add_field_building(root: Node3D, id: String, path: String, plane: Vector2,
+		yaw: float, scale_value: float, blockers: Array, assets: Array) -> Dictionary:
+	var visual: Node3D = (load(path) as PackedScene).instantiate()
+	visual.name = id
+	visual.position = Vector3(plane.x, 0.0, plane.y)
+	visual.rotation_degrees.y = yaw
+	visual.scale = Vector3.ONE * scale_value
+	root.add_child(visual)
+	var bounds := _combined_bounds(visual, root)
+	visual.position.y -= bounds.position.y
+	var roof := visual.find_child("Dach", true, false) as Node3D
+	if roof != null:
+		var plan := _xz_rect(PLACE_DRESSING.mesh_bounds(roof, visual))
+		var eave := 0.226 if path == FIELD_HOME else 2.76
+		var rise := 0.067 if path == FIELD_HOME else 1.05
+		ROUNDED_ROOF.add_cover(roof, visual, plan, eave, rise)
+	bounds = _combined_bounds(visual, root)
+	_add_blocker(blockers, "structure_" + id, _xz_rect(bounds).grow(0.04), true,
+		_object_height(bounds.end.y), 80, "building")
+	_record_asset(assets, path)
+	var outward := Vector2(sin(deg_to_rad(yaw)), cos(deg_to_rad(yaw)))
+	var depth := absf(outward.x) * bounds.size.x + absf(outward.y) * bounds.size.z
+	var center := Vector2(bounds.get_center().x, bounds.get_center().z)
+	var anchor := {"ground": center + outward * (depth * 0.5 + 1.14), "outward": outward}
+	visual.set_meta("access_anchor", anchor)
+	return anchor
+
+
 static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
-		blockers: Array, paths: Array, assets: Array, field_layout: bool) -> void:
+		blockers: Array, paths: Array, assets: Array, field_layout: bool, field_fixtures: bool) -> void:
 	# The first 43 original blockers and all wear-anchored groups stay untouched.
 	# New ridges frame open traversable space; none closes the three supply probes
 	# (35,27), (42,26), (43,30), or the original raised loading-yard contract.
@@ -351,43 +396,66 @@ static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
 			true, _object_height(bounds.end.y), 65, "geology")
 
 	var supply_anchors: Dictionary = {}
-	_add_structure(root, "freihafen_hall_01", Vector2(31.0, 23.0), blockers,
-		supply_anchors, assets, "supply_hall_east", "VERSORGUNG  04")
+	if field_fixtures:
+		supply_anchors["hall"] = _add_field_building(root, "FieldWarehouseEast", FIELD_WAREHOUSE,
+			Vector2(60.0, 31.0), 180.0, FIELD_SCALE.UNITS_PER_METER, blockers, assets)
+	else:
+		_add_structure(root, "freihafen_hall_01", Vector2(31.0, 23.0), blockers,
+			supply_anchors, assets, "supply_hall_east", "VERSORGUNG  04")
 	var apron := MeshInstance3D.new()
 	apron.name = "EasternOpenSupplyCourt"
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(6.2, 5.2)
 	apron.mesh = plane
 	apron.position = Vector3(35.1, 0.008, 25.6)
-	apron.material_override = profile.surface_material_for("road")
+	apron.material_override = profile.material_for(Color("ad8468")) if field_fixtures else profile.surface_material_for("road")
 	apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(apron)
 	var positions := [Vector2(34.0, 5.0), Vector2(50.0, 24.5), Vector2(49.0, 31.0)] if field_layout else [
 		Vector2(28.0, 22.8), Vector2(33.5, 21.2), Vector2(33.5, 22.5)]
 	for index in range(3):
-		_supply_container(root, positions[index], index, blockers, assets, field_layout)
+		_supply_container(root, positions[index], index, blockers, assets, field_layout, "SupplyContainer", 1, field_fixtures)
 	# Two independent approaches make the larger ground useful as a loop.
 	# The southern approach skirts the existing (28.6,27.6) mesa instead of
 	# painting a shortcut through its preserved massive body.
 	_new_path(root, profile, paths, "east_supply_connection", [
 		Vector2(21.8, 12.8), Vector2(27.8, 12.8), Vector2(34.6, 15.2),
-		Vector2(35.5, 21.0), Vector2(35.5, 26.0)], 2.0)
+		Vector2(35.5, 21.0), Vector2(35.5, 26.0)], 2.0, field_fixtures)
 	_new_path(root, profile, paths, "southern_supply_loop", [
 		Vector2(18.0, 20.0), Vector2(18.0, 24.0), Vector2(24.0, 24.0),
-		Vector2(24.0, 31.5), Vector2(34.5, 31.5), Vector2(35.5, 27.0)], 2.0)
+		Vector2(24.0, 31.5), Vector2(34.5, 31.5), Vector2(35.5, 27.0)], 2.0, field_fixtures)
 	_new_path(root, profile, paths, "eastern_open_approach", [
-		Vector2(35.5, 26.0), Vector2(42.0, 26.0), Vector2(43.0, 30.0)], 2.1)
+		Vector2(35.5, 26.0), Vector2(42.0, 26.0), Vector2(43.0, 30.0)], 2.1, field_fixtures)
 	if supply_anchors.has("hall"):
 		var entry: Vector2 = supply_anchors["hall"]["ground"]
-		_new_path(root, profile, paths, "supply_hall_entrance", [entry,
-			Vector2(32.7, 25.1), Vector2(35.5, 26.0)], 0.85)
+		if field_fixtures:
+			entry -= supply_anchors["hall"]["outward"] * 0.92
+			_new_path(root, profile, paths, "supply_hall_entrance", [
+				entry, Vector2(58.5, 19.2), Vector2(54.5, 21.9), Vector2(53.8, 25.8),
+				Vector2(49.5, 26.7), Vector2(42.0, 26.0)], 1.45, true)
+		else:
+			_new_path(root, profile, paths, "supply_hall_entrance", [entry,
+				Vector2(32.7, 25.1), Vector2(35.5, 26.0)], 0.85)
 
 
-static func _install_field_yard_props(root: Node3D, blockers: Array, assets: Array) -> void:
+static func _install_field_generator(root: Node3D, blockers: Array, assets: Array) -> void:
+	var generator: Node3D = (load(FIELD_GENERATOR) as PackedScene).instantiate()
+	generator.name = "FieldServiceGenerator"
+	generator.position = Vector3(29.0, 0.0, 10.0)
+	generator.scale = Vector3.ONE * FIELD_SCALE.UNITS_PER_METER
+	root.add_child(generator)
+	var bounds := _combined_bounds(generator, root)
+	generator.position.y -= bounds.position.y
+	_add_blocker(blockers, "field_generator", _xz_rect(bounds).grow(0.06), true,
+		_object_height(bounds.size.y), 50, "generator")
+	_record_asset(assets, FIELD_GENERATOR)
+
+
+static func _install_field_yard_props(root: Node3D, blockers: Array, assets: Array, compact: bool) -> void:
 	var positions := [Vector2(3.2, 19.0), Vector2(50.0, 5.0), Vector2(54.0, 16.0)]
 	for index in positions.size():
 		_supply_container(root, positions[index], index, blockers, assets, true,
-			"YardContainer", 2 if index == 0 else 1)
+			"YardContainer", 2 if index == 0 and not compact else 1, compact)
 	var mast: Node3D = (load(FIELD_MAST) as PackedScene).instantiate()
 	mast.name = "FieldCommunicationsMast"
 	mast.position = Vector3(26.0, 0.0, 21.0)
@@ -401,7 +469,8 @@ static func _install_field_yard_props(root: Node3D, blockers: Array, assets: Arr
 
 
 static func _supply_container(root: Node3D, centre: Vector2, index: int,
-		blockers: Array, assets: Array, field_layout: bool, group_name: String = "SupplyContainer", levels: int = 1) -> void:
+		blockers: Array, assets: Array, field_layout: bool, group_name: String = "SupplyContainer",
+		levels: int = 1, compact: bool = false) -> void:
 	var path := FIELD_CARGO if field_layout else "res://Assets/curated/kenney/space_station/models/container-wide.glb"
 	var scene := load(path) as PackedScene
 	var visual := scene.instantiate() as Node3D
@@ -411,6 +480,12 @@ static func _supply_container(root: Node3D, centre: Vector2, index: int,
 	visual.rotation_degrees.y = -8.0 if index == 0 else 9.0
 	root.add_child(visual)
 	var bounds := _combined_bounds(visual, root)
+	if compact:
+		# Cap every rotated world axis. Retain the proportions of the cargo model.
+		var size_limit := GENERATOR_SIZE_METRES * FIELD_SCALE.UNITS_PER_METER
+		var ratios := size_limit / bounds.size
+		visual.scale *= minf(1.0, minf(ratios.x, minf(ratios.y, ratios.z)))
+		bounds = _combined_bounds(visual, root)
 	visual.position.y -= bounds.position.y
 	bounds = _combined_bounds(visual, root)
 	for child in visual.find_children("*", "MeshInstance3D", true, false):
@@ -430,12 +505,24 @@ static func _supply_container(root: Node3D, centre: Vector2, index: int,
 		bounds = bounds.merge(_combined_bounds(upper, root))
 	var id := "%s_%02d" % [group_name.to_snake_case(), index]
 	_add_blocker(blockers, id, _xz_rect(bounds).grow(0.06),
-		group_name == "YardContainer", _object_height(bounds.end.y), 40, "working_container")
+		group_name != "SupplyContainer", _object_height(bounds.end.y), 40, "working_container")
 	_record_asset(assets, path)
 
 
 static func _new_path(root: Node3D, profile, paths: Array, id: String,
-		points: Array, width: float) -> void:
+		points: Array, width: float, field_fixtures: bool = false) -> void:
+	if field_fixtures:
+		var curve := Curve2D.new()
+		curve.bake_interval = 0.23
+		for index in points.size():
+			var tangent: Vector2 = (points[mini(index + 1, points.size() - 1)] -
+				points[maxi(index - 1, 0)]) * 0.14
+			curve.add_point(points[index], -tangent, tangent)
+		points = Array(curve.get_baked_points())
+		paths.append({"id": id, "points": points, "width": width, "service_lane": true})
+		_road_ribbon(root, profile.material_for(Color("b48160"), false, true), id + "Shoulder", points, width + 0.24, 0.006)
+		_road_ribbon(root, profile.material_for(Color("a67d60"), false, true), id, points, width, 0.011)
+		return
 	paths.append({"id": id, "points": points.duplicate(), "width": width, "service_lane": true})
 	# Generic painterly road materials intentionally have no old-coordinate wear.
 	_road_ribbon(root, profile.material_for(Color("b47b53")), id + "Shoulder", points, width + 0.18, 0.006)
