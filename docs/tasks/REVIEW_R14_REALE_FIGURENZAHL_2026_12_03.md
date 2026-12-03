@@ -1,0 +1,22 @@
+# R14: reale Figurenzahlen in regulären Gefechten
+
+## Ziel und Ursache
+Für die offene R14-Leistungsfrage prüfen, ob 24 und 96 gleichzeitig aktive Figuren auf einem vergleichbaren echten Gefechtsweg aus regulären Menü-/Startkonfigurationen erreichbar sind. Kadergröße, registrierte Akteure, tatsächlicher Bodenzustand und sichtbare Darstellung getrennt ausweisen.
+
+## Umfang und Nichtziele
+Die vorhandene reale Kampfsichtung auf GM02 und das mittlere Menü-Preset erweitern; normale Kartenauswahl, normaler Drop und TAKE/GO. Keine künstliche Änderung von Figuren, Positionen, HP, Treffern, Zeit, Karte oder Autorität. Keine Produktionsänderung oder Leistungsaussage bei paralleler Last. Bei Nichterreichen kein künstlicher Ersatztest als Spielnachweis.
+
+## Grundlagen und Akzeptanz
+`REVIEW_R14_FIGUREN_GEFECHT_2026_12_02.md`, `REVIEW_R14_ECHTES_GEFECHT_2026_12_03.md`, Skirmish-Konfiguration, Simulations- und Registrybesitzer. Menüauswahl und autoritatives Szenario prüfen; tatsächliche Figuren mit Identität, Team und Bodenzustand vor dem Gefecht erfassen; echte Bewegung, Kontakt, Feuer und zugeordneten Treffer getrennt beobachten. 24/96 erst bei gleichzeitiger nachgewiesener Präsenz ausweisen; falls erreichbar sind Karte, Bedingungen, Kamera und native GPU vor einem Vergleich anzugleichen.
+
+## Dateien, Prüfung, Risiken
+Test-only `scripts/tests/review_r14_roster_combat_probe.gd`, Wegwerfprofil und eigene Importcache-Herkunft; vorhandene Spielstände und fremde Prozesse bleiben unangetastet. Headless belegt keine tatsächliche GPU-Zeichnung. Ein Endpunktvergleich belegt keine durchgehend starre Kamera; parallele Last verbietet valide Zeitvergleiche.
+
+## Befunde 03.12.2026: GM02, normales mittleres Preset
+Basis `d5ab2317042fe739afa8d7011bb032be6bd5d1e2` = damals `origin/main`, selbst importierter Worktreecache, parallele Last. Die Karte GM02 und das Mid-Preset wurden über das normale Menü gewählt, Karte und passendes Szenario im realen Einsatz nachgewiesen. Vor dem Drop standen zwölf Bravo-Akteure mit tatsächlichen Hexzuständen in der Registry; das ist weder Sichtbarkeits- noch Kampfnachweis. Der direkte Start befüllt nur den ersten vorhandenen Trupp in den Transport. Kadergrößen 8/20/30 sind keine Feldanzahlen; der Startgenerator begrenzt nur seinen eigenen Kader auf 30, nicht notwendigerweise alle Gegner oder weitere Starts zusammen.
+
+Der Mid-Vanguard ist als Modellplatzhalter deklariert. Der reale Landebesitzer fordert ein gebundenes, zum Rumpf passendes Geometrieprofil; der visuelle Identitätsbesitzer lehnt Platzhalter bewusst ab und der Profilvertrag akzeptiert derzeit Cutlass/Buccaneer. Auf GM02 scheiterten in einem begrenzten Umkreis 588 einfache Kandidaten am Vollguard `ground_ship_geometry_unbound`, 707 am einfachen `footprint_blocked`, 74 lagen außerhalb. Der Lauf endete 8/1, Exit 1; zwei UID-Fallbacks, keine Enginefehler (`%TEMP%/sb_r14_roster_mid_gm02_reasons_20261203/engine.log`). Kein Drop und kein Beweis für 24/96 oder allgemeine Unmöglichkeit.
+
+GM01/Mid, gleiche Basis: 682 Kandidaten scheiterten am Geometrieguard, 687 am einfachen Footprintguard. Die reale LZ-Auswahl wurde angenommen; die anschließende echte Drop-Bedienung hielt den Vanguard wartend und meldete lediglich „Landeplatz ist noch nicht bereit“ (`%TEMP%/sb_r14_roster_mid_gm01_20261203/engine.log`, 8/1, Exit 1; zwei UID-Fallbacks). Diese Meldung erklärt den fehlenden Schiffsvertrag nicht. Der Befund beweist kein Problem des Geländes auf allen Karten und begründet nicht, einen fremden Ersatzrumpf oder den Schutz ungeprüft freizugeben.
+
+GM02/Early-Gegenlauf mit nicht ersetztem Cutlass: derselbe Landeowner akzeptierte einen Platz, vier echte Alpha-Personen wurden regulär abgesetzt und bewegten sich; zuvor und danach waren zwölf Bravo mit Bodenzustand registriert (16 gleichzeitige Bodenakteure am dokumentierten Aufnahmezeitpunkt). Der unveränderte TAKE/GO zum authored Verteidigungsmarker wurde angenommen; bis zum Szenenende oder Timeout kein Kontakt, keine Schuss-/Trefferereignisse, 17/4, Exit 1, keine Enginefehler, zwei UID-Fallbacks (`%TEMP%/sb_r14_roster_early_gm02_20261203/engine.log`, zugehöriges isoliertes `user://r14_roster_combat_probe.json`). Die 16 Akteure sind kein 24er-Gefechts- oder Sichtbarkeitsnachweis. Ein regulärer 24er-/96er-Start sowie identische Kampfbedingungen sind nicht nachgewiesen; weder GPU-Zeichnung noch feste Kamera noch isolierte Wiederholungen sind abgenommen. Die Suche wurde für diesen Schritt nicht als vollständiger Ausschluss aller anderen legitimen Spielwege ausgewertet.
