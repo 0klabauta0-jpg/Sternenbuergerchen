@@ -17,3 +17,4 @@ Im vorhandenen echten 1500-Punkte-GM02-Lauf sieben Figuren physisch absetzen; na
 
 ## Dateien, Risiken, Stand
 Wahrscheinlich `scripts/core/base_personnel_runtime.gd`, `scripts/meta/meta_layer_flow.gd`, `scripts/meta/homebase_screen.gd`, taktischer Root-/Dropowner und versionierter Checkpoint. Noch kein Produktionsfix; isolierter Branch basiert auf `6ba293292` mit R14-Belegcommits `d0c82bd9c`, `996f95e89`, `e5d89ca2f`. Gesicherte reale Protokolle und Einschraenkungen in `REVIEW_R14_REALE_FIGURENZAHL_2026_12_03.md`.
+- Ein weiterer unveraenderter Realweg `%TEMP%/sb_r14_drop_receipts_20261203.log` (59/1 wegen desselben blockierten Zweitboardings) liest unmittelbar nach der echten Absetzung fuer alle sieben IDs Registry-Actor und Root-`get_hex_ground_deployment_receipt` mit zugehoeriger `admission_id` erfolgreich aus. Der Receipt belegt den kommittierten Bodenzustand; er enthaelt selbst keine Craft-/Missionsbindung und ist kein Save-/ABA-Nachweis.

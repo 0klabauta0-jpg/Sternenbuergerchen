@@ -248,6 +248,16 @@ func run()->void:
  for id in payload:
   if not active.has(String(id)):all_present=false
  check(all_present,"all deployed payload IDs have actual registered ground state")
+ var receipts:Dictionary={}
+ for id in payload:
+  var state:Dictionary=sim.call("get_hex_unit_state",String(id))
+  var admission:=String(state.get("admission_id",""))
+  receipts[String(id)]={"admission_id":admission,"receipt":sim.call("get_hex_ground_deployment_receipt",admission,String(id)),"actor_bound":is_instance_valid(registry.call("get_unit",String(id)))}
+ print("R14_REAL_DROP_RECEIPTS ",JSON.stringify(receipts))
+ var all_receipts:=true
+ for id in payload:
+  if not Dictionary(receipts[String(id)].receipt).get("ok",false) or not receipts[String(id)].actor_bound:all_receipts=false
+ check(all_receipts,"every dropped person has a real root admission receipt and registry actor")
  var card:Dictionary=controller.call("_find_mission_dropship_card_entry",craft_id)
  print("R14_POINTS_POST_DROP_CARD ",card)
  var returning:=await wait_for(func():
