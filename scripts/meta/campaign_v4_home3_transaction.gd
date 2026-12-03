@@ -19,7 +19,7 @@ static func prepare_held(flow:Node,runtime:Node,home_version:String,lease:RefCou
 	if start.get_script()==null or start.get_script().resource_path!=START_PATH:return {"ok":false,"reason":"home_owner_mismatch"}
 	if String(start.get("_v4_home_version"))!=home_version:return {"ok":false,"reason":"checkpoint_changed"}
 	var guard:Dictionary=SLOT._loss_save_guard(flow,start,home_version,lease)
-	if not guard.get("ok",false):return guard
+	if not guard.get("ok",false):return _guard_failure(guard,"before")
 	var captured:Dictionary=start.prepare_bound_home_systems_write(flow,runtime)
 	if not captured.get("ok",false):return captured
 	if not is_instance_valid(flow) or not is_instance_valid(runtime) or flow.get("_campaign_start")!=start:
@@ -30,7 +30,13 @@ static func prepare_held(flow:Node,runtime:Node,home_version:String,lease:RefCou
 		start.release_bound_home_systems_write(captured.prepared)
 		return {"ok":false,"reason":"home_owner_changed"}
 	var final_guard:Dictionary=SLOT._loss_save_guard(flow,start,home_version,lease)
-	if not checked.get("ok",false) or not final_guard.get("ok",false) or final_guard!=guard or not LOCK.guarded_covers(lease,PATHS) or flow.get("_campaign_start")!=start or String(start.get("_v4_home_version"))!=home_version:
+	if not final_guard.get("ok",false):
+		start.release_bound_home_systems_write(captured.prepared)
+		return _guard_failure(final_guard,"after")
+	if not checked.get("ok",false):
+		start.release_bound_home_systems_write(captured.prepared)
+		return checked
+	if final_guard!=guard or not LOCK.guarded_covers(lease,PATHS) or flow.get("_campaign_start")!=start or String(start.get("_v4_home_version"))!=home_version:
 		start.release_bound_home_systems_write(captured.prepared)
 		return {"ok":false,"reason":"checkpoint_changed"}
 	for key in _prepared.keys():
@@ -57,13 +63,20 @@ static func validate_held(handle:RefCounted,lease:RefCounted)->Dictionary:
 	var owner:Dictionary=SLOT.validate_loss_owner(flow,runtime)
 	if not owner.get("ok",false):return owner
 	var guard:Dictionary=SLOT._loss_save_guard(flow,start,saved.home_version,lease)
-	if not guard.get("ok",false) or guard!=saved.guard:return {"ok":false,"reason":"checkpoint_changed"}
+	if not guard.get("ok",false):return _guard_failure(guard,"before")
+	if guard!=saved.guard:return {"ok":false,"reason":"checkpoint_changed"}
 	var checked:Dictionary=start.validate_bound_home_systems_write(saved.child,flow,runtime)
 	if not checked.get("ok",false):return checked
 	if not is_instance_valid(flow) or not is_instance_valid(runtime) or not is_instance_valid(start) or flow.get("_campaign_start")!=start:return {"ok":false,"reason":"home_owner_changed"}
 	var final_guard:Dictionary=SLOT._loss_save_guard(flow,start,saved.home_version,lease)
-	if not final_guard.get("ok",false) or final_guard!=saved.guard or not LOCK.guarded_covers(lease,PATHS) or flow.get("_campaign_start")!=start or String(start.get("_v4_home_version"))!=saved.home_version:return {"ok":false,"reason":"checkpoint_changed"}
+	if not final_guard.get("ok",false):return _guard_failure(final_guard,"after")
+	if final_guard!=saved.guard or not LOCK.guarded_covers(lease,PATHS) or flow.get("_campaign_start")!=start or String(start.get("_v4_home_version"))!=saved.home_version:return {"ok":false,"reason":"checkpoint_changed"}
 	return {"ok":true,"payload":checked.payload.duplicate(true),"guard":saved.guard.duplicate(true)}
+
+static func _guard_failure(guard:Dictionary,stage:String)->Dictionary:
+	var result:=guard.duplicate(true)
+	result["guard_stage"]=stage
+	return result
 
 static func release(handle:RefCounted)->bool:
 	if handle==null or not _prepared.has(handle.get_instance_id()):return false

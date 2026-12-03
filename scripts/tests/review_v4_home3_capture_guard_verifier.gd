@@ -9,6 +9,7 @@ const COMBAT=preload("res://scripts/core/space_combat_state.gd")
 const PREPARED=preload("res://scripts/core/campaign_grounded_systems_candidate.gd")
 const TX=preload("res://scripts/meta/campaign_v4_home3_transaction.gd")
 const LOCK=preload("res://scripts/meta/campaign_checkpoint_lock.gd")
+const ATOMIC=preload("res://scripts/core/atomic_file_writer.gd")
 class SwappingStart extends "res://scripts/meta/campaign_start_configuration.gd":
  var calls:=0
  var mode:=""
@@ -65,6 +66,42 @@ func run()->void:
   check(transaction.get("ok",false),"real V4 lease prepares home candidate")
   if transaction.get("ok",false):
    check(TX.validate_held(transaction.prepared,lease.handle).get("ok",false),"lease and owner-bound home candidate revalidate")
+   var atomic_lock:=ATOMIC.lock_path_for(SLOT.HOME_PATH)
+   if DirAccess.make_dir_absolute(atomic_lock)!=OK:quit(2);return
+   var locked_validation:Dictionary=TX.validate_held(transaction.prepared,lease.handle)
+   check(locked_validation.get("reason","")=="checkpoint_write_locked" and locked_validation.get("retain_lock",false),"existing atomic lock preserves retain-lock during validation")
+   var locked_prepare:Dictionary=TX.prepare_held(flow,runtime,version,lease.handle)
+   check(locked_prepare.get("reason","")=="checkpoint_write_locked" and locked_prepare.get("retain_lock",false),"existing atomic lock preserves retain-lock during preparation")
+   if DirAccess.remove_absolute(atomic_lock)!=OK:quit(2);return
+   var saw_late:=false
+   for delay_ms in [1,3,7,15,30,60,100]:
+    var worker:=Thread.new()
+    var start_error:=worker.start(func():
+     OS.delay_msec(delay_ms)
+     return DirAccess.make_dir_absolute(atomic_lock))
+    if start_error!=OK:quit(2);return
+    var raced:Dictionary=TX.validate_held(transaction.prepared,lease.handle)
+    var create_error:int=worker.wait_to_finish()
+    if create_error!=OK:quit(2);return
+    if raced.get("guard_stage","")=="after" and raced.get("reason","")=="checkpoint_write_locked" and raced.get("retain_lock",false):saw_late=true
+    if DirAccess.remove_absolute(atomic_lock)!=OK:quit(2);return
+    if saw_late:break
+   check(saw_late,"atomic lock appearing between guards preserves retain-lock")
+   var saw_late_prepare:=false
+   for delay_ms in [1,3,7,15,30,60,100]:
+    var worker:=Thread.new()
+    var start_error:=worker.start(func():
+     OS.delay_msec(delay_ms)
+     return DirAccess.make_dir_absolute(atomic_lock))
+    if start_error!=OK:quit(2);return
+    var raced:Dictionary=TX.prepare_held(flow,runtime,version,lease.handle)
+    var create_error:int=worker.wait_to_finish()
+    if create_error!=OK:quit(2);return
+    if raced.get("guard_stage","")=="after" and raced.get("reason","")=="checkpoint_write_locked" and raced.get("retain_lock",false):saw_late_prepare=true
+    if raced.get("ok",false):TX.release(raced.prepared)
+    if DirAccess.remove_absolute(atomic_lock)!=OK:quit(2);return
+    if saw_late_prepare:break
+   check(saw_late_prepare,"atomic lock during preparation preserves retain-lock at final guard")
    var copy:=FileAccess.get_file_as_bytes(SLOT.HOME_PATH)
    var foreign_file:=FileAccess.open(SLOT.HOME_PATH,FileAccess.WRITE)
    if foreign_file==null:quit(2);return
