@@ -33234,7 +33234,8 @@ func _try_start_drop_sequence(ignore_global_cooldown: bool = false) -> bool:
 		return false
 	var landing:Dictionary=_prepare_ground_ship_landing(_cards.craft_id,pending_landing)
 	if not bool(landing.get("ok",false)):
-		_last_command_text=String(landing.get("message","Landeplatz ist noch nicht bereit"))
+		var default_message: String = "Für dieses Schiff ist noch kein gültiges Landemodell verfügbar." if String(landing.get("reason", "")) == "ground_ship_geometry_unbound" else "Landeplatz ist noch nicht bereit"
+		_last_command_text=String(landing.get("message",default_message))
 		_drop_refusal_text=_last_command_text
 		return false
 	if not _resolve_air_defense_on_approach(Vector2(landing.get("resolved_lz_position", Dictionary(_field_landing_by_craft.get(_cards.craft_id, {})).get("resolved_lz_position", _cards.lz_position)))):
