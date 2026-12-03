@@ -12,6 +12,8 @@ const FLEET=preload("res://scripts/core/singleplayer_fleet_travel_state.gd")
 const FLIGHT=preload("res://scripts/core/space_flight_state.gd")
 const HEX=preload("res://scripts/terrain/hex_grid.gd")
 const SIM=preload("res://scripts/core/simulation_root.gd")
+const HOME3=preload("res://scripts/meta/campaign_home_systems_binding.gd")
+const OLD_BINDING=preload("res://scripts/meta/campaign_system_binding.gd")
 class ServiceAdapter extends Node:
 	var verified:=false
 	func preview_departure(_args:Variant=null)->Dictionary:return {}
@@ -109,6 +111,26 @@ func run()->void:
 	var fleet=FLEET.new()
 	if not fleet.configure(4).get("ok",false):quit(2);return
 	for id in ids:fleet.register_craft(id)
+	var schema3:Dictionary=HOME3.prepare(home,fleet.export_checkpoint_state(),equipment,block)
+	check(schema3.get("ok",false),"real schema-2 home forms detached schema-3 candidate")
+	if schema3.get("ok",false):
+		check(HOME3.validate(schema3.payload,fleet.export_checkpoint_state(),equipment).get("ok",false),"new schema candidate retains valid V4 and system bindings")
+		var wire:Variant=JSON.parse_string(JSON.stringify(schema3.payload,"",true,true))
+		check(wire is Dictionary and HOME3.validate(wire,fleet.export_checkpoint_state(),equipment).get("ok",false),"schema-3 candidate survives JSON roundtrip")
+		check(OLD_BINDING.prepare_persisted_home(schema3.payload).get("reason","")=="unsupported_home_schema","old home reader rejects the new outer schema")
+		var damaged_schema:Dictionary=schema3.payload.duplicate(true)
+		damaged_schema.campaign_ship_systems.ships[known].state.hull_capacity=101.0
+		check(not HOME3.validate(damaged_schema,fleet.export_checkpoint_state(),equipment).get("ok",false),"new schema rejects mismatched ship capacity")
+		damaged_schema=schema3.payload.duplicate(true)
+		damaged_schema.system_binding.fingerprint="foreign"
+		check(not HOME3.validate(damaged_schema,fleet.export_checkpoint_state(),equipment).get("ok",false),"new schema retains V4 fingerprint protection")
+		var foreign_equipment=EQUIPMENT.new()
+		if not foreign_equipment.restore_state(home.ship_equipment,definitions,home.supply.requests,home.supply.get("inventory",{})).get("ok",false):quit(2);return
+		foreign_equipment.register_craft({"craft_id":"foreign","model_id":"cutlass"})
+		check(HOME3.validate(schema3.payload,fleet.export_checkpoint_state(),foreign_equipment).get("reason","")=="home_ship_equipment_mismatch","foreign equipment owner cannot bind saved home")
+		damaged_schema=schema3.payload.duplicate(true);damaged_schema.erase("ship_equipment")
+		check(not HOME3.validate(damaged_schema,fleet.export_checkpoint_state(),equipment).get("ok",false),"new schema rejects absent equipment block")
+		check(home.schema_version==2 and not home.has("campaign_ship_systems"),"preparing schema 3 does not mutate prior home")
 	var dormant=COMBAT.new()
 	var ready:Dictionary=PREPARED.prepare(dormant,fleet,equipment,block)
 	if not ready.get("ok",false):quit(2);return
