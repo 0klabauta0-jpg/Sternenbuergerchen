@@ -156,6 +156,7 @@ var _campaign_casualty_rules: Dictionary = {}
 var _campaign_casualty_rules_loaded: bool = false
 var _game_start_request: Dictionary = {}
 var _campaign_start: RefCounted
+var _campaign_restore_interrupted := false
 # Task 5b: Der Malus nach Totalverlust ist angewendet, der Basis-Checkpoint dazu aber noch nicht geschrieben.
 var _total_loss_penalty_unsaved: bool = false
 var _pending_total_loss_applied_sha256: String = ""
@@ -594,9 +595,7 @@ func _restore_active_campaign() -> void:
 		return
 	var result: Dictionary = transaction.commit(prepared,data)
 	if not result.get("ok",false):
-		set_meta("campaign_active_restore_error",result)
-		if _active_mission != scene: scene.queue_free()
-		call_deferred("_campaign_load_failed")
+		_handle_active_restore_commit_failure(scene,result)
 		return
 	# Der Aufbau ueber _configure_mission_instance wurde beim Fortsetzen uebersprungen: die Ausfallregeln nachziehen.
 	_apply_campaign_casualty_rules(scene, false)
@@ -605,7 +604,30 @@ func _restore_active_campaign() -> void:
 	_reset_completion_save_baseline()
 
 
+# A failed commit may already have switched live owners. Keep all save paths
+# blocked until the controlled menu return; do not label the file invalid.
+func _handle_active_restore_commit_failure(scene:Variant,result:Dictionary)->void:
+	set_meta("campaign_active_restore_error",result)
+	var interrupted:bool=bool(result.get("publication_may_have_occurred",false))
+	if interrupted:
+		_campaign_restore_interrupted=true
+		if _campaign_start != null: _campaign_start.set("active_restore_in_progress",true)
+		_active_autosave_next_msec=0
+		# The home and active mission have independent SimulationRoots.
+		# Stop both before deferring the menu transition.
+		if is_instance_valid(_singleplayer_runtime):
+			var home_sim:Variant=_singleplayer_runtime.get("_simulation")
+			if is_instance_valid(home_sim):
+				home_sim.set_process(false)
+				home_sim.set_physics_process(false)
+		if is_instance_valid(scene): scene.process_mode=Node.PROCESS_MODE_DISABLED
+	if is_instance_valid(scene) and _active_mission != scene: scene.queue_free()
+	call_deferred("_campaign_load_failed",interrupted)
+
+
 func _process(_delta: float) -> void:
+	# Do not advance Flow-owned timers or autosave while returning to the menu.
+	if _campaign_restore_interrupted: return
 	# Manuelle Pause: die Meta-Ebene laeuft nur fuer ihre Menues weiter (WorldPause hebt sie an); Uhren, Reise, Speichern stehen.
 	if get_tree().paused:
 		_refresh_meta_mission_timer_labels()
@@ -10073,6 +10095,8 @@ func _poll_completion_save() -> void:
 func request_campaign_save() -> Dictionary:
 	set_meta("campaign_save_attempts", int(get_meta("campaign_save_attempts", 0)) + 1)
 	if not is_campaign_start() or _campaign_start == null or _singleplayer_runtime == null: return {"ok":false,"reason":"campaign_unavailable","message":"Kampagne ist noch nicht bereit."}
+	if _campaign_restore_interrupted or bool(_campaign_start.get("active_restore_in_progress")):
+		return {"ok":false,"reason":"active_restore_pending","message":"Das Fortsetzen ist noch nicht abgeschlossen. Es wurde nicht gespeichert."}
 	# Abschnitt P: im Pleite-Zustand wird nicht gespeichert, damit "Spielstand laden" nicht denselben Bildschirm zurueckbringt.
 	_check_bankruptcy() # k3: ein Speichern kurz vor dem naechsten Takt prueft zuerst
 	if _bankrupt: return {"ok":false,"reason":"campaign_bankrupt","message":load("res://scripts/meta/campaign_save_projection.gd").blocked_text("campaign_bankrupt")}
@@ -10168,16 +10192,21 @@ func is_campaign_start() -> bool:
 	return String(_game_start_request.get("mode", "skirmish")) == "campaign"
 
 
-func _campaign_load_failed() -> void:
-	push_warning("Kampagnenstand ungueltig; kein neuer Stand wird angelegt.")
+func _campaign_load_failed(interrupted_after_publication:bool=false) -> void:
 	var detail := String(_campaign_start.get("error_message")) if _campaign_start != null else ""
+	if interrupted_after_publication:
+		push_warning("Fortsetzen nach Besitzerwechsel unterbrochen; kein neuer Stand wird angelegt.")
+		detail="Das Fortsetzen wurde unterbrochen. Der vorhandene Spielstand wurde nicht überschrieben. Bitte versuche es erneut oder lade im Kampagnenmenü den letzten Basisstand."
+	else:
+		push_warning("Kampagnenstand ungueltig; kein neuer Stand wird angelegt.")
 	get_tree().root.set_meta("campaign_start_error", detail if not detail.is_empty() else "Kampagnenstand konnte nicht geladen werden. Vorhandener Stand bleibt erhalten. Im Kampagnenmenü ist der letzte Basisstand separat erreichbar.")
 	var error: Error = await _change_scene_checked("res://scenes/ui/main_menu.tscn", "main_menu")
 	if error != OK:
 		# Der Rueckweg ins Hauptmenue ist gescheitert: sichtbar melden statt leerer Basis ohne Hinweis.
 		set_meta("campaign_scene_change_error", error)
 		push_error("Rueckweg ins Hauptmenue gescheitert (%d)." % error)
-		_show_save_feedback("Der Kampagnenstand konnte nicht geladen werden, und das Hauptmenü ließ sich nicht öffnen. Bitte das Spiel neu starten; der Stand bleibt erhalten.")
+		var feedback := "Das Fortsetzen wurde unterbrochen und das Hauptmenü ließ sich nicht öffnen. Bitte das Spiel neu starten; der Stand bleibt erhalten." if interrupted_after_publication else "Der Kampagnenstand konnte nicht geladen werden, und das Hauptmenü ließ sich nicht öffnen. Bitte das Spiel neu starten; der Stand bleibt erhalten."
+		_show_save_feedback(feedback)
 
 
 func is_context_overlay_obscured() -> bool:

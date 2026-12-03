@@ -10,8 +10,15 @@ const ACTIVE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
 const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
 const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 const CAMPAIGN_START_PATH := "res://scripts/meta/campaign_start_configuration.gd"
+const ROUTE_BOUND_OWNERS := ["fleet","campaign","supply","onboarding","equipment","market","space","wing","receipt_candidate","orbit_candidate"]
+class PreparedRouteSeal extends RefCounted:
+	pass
+static var _route_seals:Dictionary={}
 
 static func prepare(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
+	for id in _route_seals.keys():
+		if _route_seals[id].handle.get_ref()==null: _route_seals.erase(id)
+	if _route_seals.size()>=32: return _bad("active_route_seal_capacity")
 	if not is_instance_valid(adapter): return _bad("campaign_unavailable")
 	var root: Node = adapter.get("_simulation")
 	if not is_instance_valid(root): return _bad("campaign_unavailable")
@@ -22,13 +29,41 @@ static func prepare(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
 	var mission: Dictionary = SCENE.prepare(scene,data)
 	if not mission.get("ok",false): return mission
 	var prepared := {"ok":true,"adapter":adapter,"root":root,"adapter_stamp":adapter_stamp,"data_sha256":JSON.stringify(data,"",true,true).sha256_text(),"world":world,"scene":mission,"campaign":world.campaign.export_state(),"supply":world.supply.export_state(),"onboarding":world.onboarding.export_state(),"equipment":world.equipment.export_state(),"market":world.market.export_state(),"wings":world.wing.export_checkpoint_state(),"systems":world.space.export_systems_checkpoint()}
+	var seal:=PreparedRouteSeal.new()
+	var refs:Dictionary={}
+	for key in ROUTE_BOUND_OWNERS: refs[key]=weakref(world[key])
+	var flow:Node=adapter.get("_flow")
+	var start:Variant=flow.get("_campaign_start") if is_instance_valid(flow) else null
+	_route_seals[seal.get_instance_id()]={"handle":weakref(seal),"adapter":weakref(adapter),"root":weakref(root),"scene":weakref(scene),"flow":weakref(flow) if is_instance_valid(flow) else null,"start":weakref(start) if is_instance_valid(start) else null,"owners":refs,"identity":data.identity.duplicate(true),"route":world.route_bindings.duplicate(true),"data_sha256":prepared.data_sha256}
+	prepared["route_seal"]=seal
 	var checked := validate(prepared)
+	if not checked.get("ok",false): _route_seals.erase(seal.get_instance_id())
 	return prepared if checked.get("ok",false) else checked
+
+static func _route_seal_valid(candidate:Dictionary)->bool:
+	var seal:Variant=candidate.get("route_seal")
+	if not seal is PreparedRouteSeal or not _route_seals.has(seal.get_instance_id()): return false
+	var record:Dictionary=_route_seals[seal.get_instance_id()]
+	if record.handle.get_ref()!=seal: return false
+	var adapter:Variant=candidate.get("adapter")
+	var root:Variant=candidate.get("root")
+	var scene_data:Variant=candidate.get("scene")
+	var world:Variant=candidate.get("world")
+	if not is_instance_valid(adapter) or not is_instance_valid(root) or not scene_data is Dictionary or not world is Dictionary: return false
+	var scene:Variant=scene_data.get("scene")
+	if not is_instance_valid(scene) or record.adapter.get_ref()!=adapter or record.root.get_ref()!=root or record.scene.get_ref()!=scene or candidate.get("data_sha256")!=record.data_sha256: return false
+	if record.flow==null or not is_instance_valid(record.flow.get_ref()) or adapter.get("_flow")!=record.flow.get_ref(): return false
+	if record.start==null or not is_instance_valid(record.start.get_ref()) or record.start.get_ref()!=record.flow.get_ref().get("_campaign_start"): return false
+	if scene.get_meta("singleplayer_mission_identity",{})!=record.identity or world.get("route_bindings")!=record.route: return false
+	for key in ROUTE_BOUND_OWNERS:
+		if not world.has(key) or not is_instance_valid(world[key]) or record.owners[key].get_ref()!=world[key]: return false
+	return true
 
 static func validate(candidate: Dictionary) -> Dictionary:
 	var adapter: Node = candidate.get("adapter")
 	var root: Node = candidate.get("root")
 	if not is_instance_valid(adapter) or not is_instance_valid(root) or adapter.get("_simulation") != root or candidate.get("adapter_stamp") != _stamp_adapter(adapter): return _bad("campaign_candidate_stale")
+	if not _route_seal_valid(candidate): return _bad("active_route_binding_changed")
 	var world: Dictionary = candidate.get("world",{})
 	if world.is_empty() or world.campaign.export_state()!=candidate.campaign or world.supply.export_state()!=candidate.supply or world.onboarding.export_state()!=candidate.onboarding or world.equipment.export_state()!=candidate.equipment or world.market.export_state()!=candidate.market or world.wing.export_checkpoint_state()!=candidate.wings or world.space.export_systems_checkpoint()!=candidate.systems: return _bad("campaign_candidate_stale")
 	var checked: Dictionary = ORBIT.validate(adapter,world.orbit_candidate,world.orbit_bindings)
@@ -94,6 +129,9 @@ static func _commit_while_locked(candidate: Dictionary, data: Dictionary, start:
 	if flow.get("_campaign_start")!=start: return _bad("active_restore_owner_changed")
 	checked = _validate_restore_guard(start,data,handle)
 	if not checked.get("ok",false): return checked
+	# Recheck the sealed route under the same lease immediately before any
+	# cross-owner publication; it must still be the route in the saved bytes.
+	if not _route_seal_valid(candidate) or candidate.world.route_bindings!=data.get("route_bindings"): return _bad("active_route_binding_changed")
 	var world: Dictionary = candidate.world
 	# No awaits, callbacks, or emitted signals in this publication tail.
 	# M4d (P1): diese frische Versorgung wird die lebende der Kampagne; der nicht gespeicherte Magazin-Schalter gehoert dann an.
@@ -132,7 +170,7 @@ static func _commit_while_locked(candidate: Dictionary, data: Dictionary, start:
 	registry.register_location(location,scene)
 	# Post-publication hooks may emit signals only after all owners agree.
 	var finalized: Dictionary = SCENE.finalize(candidate.scene)
-	if not finalized.get("ok",false) or finalized.get("context_changed",false): return _bad("active_finalize_changed")
+	if not finalized.get("ok",false) or finalized.get("context_changed",false): return {"ok":false,"reason":"active_finalize_changed","publication_may_have_occurred":true}
 	flow.call("_remember_location",scene)
 	adapter.call("bind_mission_air_support",scene)
 	adapter.call("register_location_resources",scene,location)

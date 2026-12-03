@@ -169,6 +169,7 @@ $navigationProbe = [ordered]@{
     assertions_failed = 0
     backend = ""
     file_io_available = $false
+    file_exchange_ok = $false
     engine_errors = @()
     timed_out = $false
     output = ""
@@ -211,11 +212,12 @@ if ($requiredFiles.console_exe.exists -and $requiredFiles.pck.exists -and $requi
             $navigationProbe.assertions_failed = [int]$result.failed
             $navigationProbe.backend = [string]$result.backend
             $navigationProbe.file_io_available = [bool]$result.file_io_available
+            $navigationProbe.file_exchange_ok = [bool]$result.file_exchange_ok
         }
     } catch {
         $navigationProbe.engine_errors += "probe_exception:$($_.Exception.Message)"
     } finally { $process.Dispose() }
-    if ($navigationProbe.timed_out -or $navigationProbe.process_exit_code -ne 0 -or $navigationProbe.assertions_passed -ne 1 -or $navigationProbe.assertions_failed -ne 0 -or $navigationProbe.backend -ne 'native' -or -not $navigationProbe.file_io_available -or $navigationProbe.engine_errors.Count -ne 0) {
+    if ($navigationProbe.timed_out -or $navigationProbe.process_exit_code -ne 0 -or $navigationProbe.assertions_passed -ne 1 -or $navigationProbe.assertions_failed -ne 0 -or $navigationProbe.backend -ne 'native' -or -not $navigationProbe.file_io_available -or -not $navigationProbe.file_exchange_ok -or $navigationProbe.engine_errors.Count -ne 0) {
         $hardFailures += 'native_navigation_backend_probe_failed'
     }
 }

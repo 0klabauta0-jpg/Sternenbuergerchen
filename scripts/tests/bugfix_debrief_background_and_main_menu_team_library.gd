@@ -5,6 +5,7 @@ const MAIN_MENU_SCENE: PackedScene = preload("res://scenes/ui/main_menu.tscn")
 const START_ROSTER_GENERATOR_SCRIPT: GDScript = preload("res://scripts/meta/start_roster_generator.gd")
 const META_UNIT_PROFILE_SCRIPT: GDScript = preload("res://scripts/meta/meta_unit_profile.gd")
 const CHARACTER_SHEET_VIEW_SCRIPT: GDScript = preload("res://scripts/meta/character_sheet_view.gd")
+const UI_TOKENS = preload("res://scripts/ui/ui_tokens.gd")
 
 var _passed: int = 0
 var _failed: int = 0
@@ -36,7 +37,8 @@ func _test_debrief_uses_catalog_background() -> void:
 	_assert(background != null and background.texture != null, "Debrief has a textured background node")
 	_assert(background != null and background.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED, "Debrief background uses covered crop")
 	_assert(shade != null and shade.color.a >= 0.55, "Debrief applies a readable dim shade")
-	_assert(float(snapshot.get("panel_alpha", 1.0)) <= 0.65, "Debrief panel is translucent enough to show the background image")
+	var panel_style := panel.get_theme_stylebox("panel") as StyleBoxFlat if panel != null else null
+	_assert(panel_style != null and panel_style.bg_color.is_equal_approx(UI_TOKENS.SURFACE_1), "Debrief panel uses the O11 window surface")
 	_assert(panel != null and String(panel.get_meta("background_readability_policy", "")) == "dimmed_catalog_background", "Debrief panel documents background readability")
 	_assert(debrief.find_child("SimulationRoot", true, false) == null, "Debrief background does not create gameplay simulation state")
 	debrief.queue_free()
