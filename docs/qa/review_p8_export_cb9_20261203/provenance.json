@@ -1,0 +1,14 @@
+{
+  "schema": "sternenbuergerchen.release_build_provenance.v1",
+  "task_id": "TASK_1073",
+  "exported_at_utc": "2026-12-03T05:37:35.2097068Z",
+  "branch": "codex/p8-export-cb9-20261203",
+  "git_commit": "cb9d8e3b1cb757ef19e4cc2d109f2a01a664d866",
+  "runtime_export_path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\package_complete\\Sternenbuergerchen.exe",
+  "exe_name": "Sternenbuergerchen.exe",
+  "pck_name": "Sternenbuergerchen.pck",
+  "pck_size_bytes": 745499372,
+  "pck_sha256": "a3f5aa5d15f1258661475c544f933e1540f05a60ced727ea68e47eba3254632a",
+  "tracked_worktree_clean": true,
+  "read_only_consumer_required": true
+}
