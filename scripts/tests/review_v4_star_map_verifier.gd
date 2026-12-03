@@ -67,6 +67,10 @@ func run()->void:
  var station:PackedVector2Array=canvas.station_hex_polygon("polisa")
  check(polisa.get("visible",false) and station.size()==6 and Vector2(polisa.get("anchor",Vector2.INF)).distance_to((station[0]+station[3])*0.5)<0.1 and Vector2(polisa.get("anchor",Vector2.ZERO)).distance_to(Vector2(polisa.get("attach",Vector2.ZERO)))>1.0,"Polisar label has visible line to station point")
  var world=canvas.get("_world")
+ var blankenstein: MeshInstance3D=world.get("_spheres")["blankenstein"]
+ var sand: Color=blankenstein.material_override.get_shader_parameter("surface_color")
+ check(sand.r>sand.g and sand.g>sand.b,"Blankenstein material represents warm desert terrain")
+ check(canvas.get("_bodies")==bodies and owner.get_snapshot().bodies==bodies,"visual palette does not change catalog bodies")
  for id in ["moon","dyros","vada","tarin"]:
   check(float(world.get("_spheres")[id].scale.x)>=float(bodies[id].radius)*2.5,id+" body visibly enlarged")
  check(canvas.has_method("home_marker_label") and canvas.call("home_marker_label")=="Basis","V4 home uses short Basis label")

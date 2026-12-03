@@ -100,6 +100,8 @@ const SHIP_SNAP_DISTANCE := 0.06
 const PLATE_HEIGHT := 32.0
 const GOODS_ICON_SIZE := 24.0
 const UNKNOWN_ICON_SIZE := 20.0
+const STATION_HEX_COLOR := Color("e79556")
+const BLANKENSTEIN_DESERT_COLOR := "bd8c57"
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(maxf(custom_minimum_size.x, 350), 250)
@@ -183,6 +185,8 @@ func _set_bodies(bodies: Dictionary) -> void:
 	var displayed := bodies.duplicate(true)
 	for id in ENLARGED_BODY_SCALES:
 		if displayed.has(id): displayed[id]["radius"] = _body_display_radius(displayed[id])
+	if _catalog_version == 4 and displayed.has("blankenstein"):
+		displayed.blankenstein["color"] = BLANKENSTEIN_DESERT_COLOR
 	_world.update_bodies(displayed)
 
 
@@ -1162,19 +1166,19 @@ func _draw() -> void:
 		draw_string_outline(ThemeDB.fallback_font, sun_at, sun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, 4, UiTokens.INK)
 		draw_string(ThemeDB.fallback_font, sun_at, sun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEXT_MUTED)
 	for id in _location_buttons:
-		var body: Dictionary = _body_for_location(id)
-		# O9 Korrektur 3: Marker gedaempft (TEXT_MUTED), Amber nur gewaehlter Ort und Kursziel; Filter-Treffer voll, sonst 0,25.
-		var dim := 1.0 if location_matches_filters(String(id)) else 0.25
+		var dim := location_marker_alpha(String(id))
 		var mark := location_marker_color(String(id))
 		var station_hex := station_hex_polygon(String(id))
-		if not station_hex.is_empty():
-			draw_colored_polygon(station_hex, Color(UiTokens.TEAL, 0.15 * dim))
-			_outline(station_hex, Color(mark, 0.85 * dim))
-		var point := Vector2.ZERO
-		# Karten (Welten) sind Punkte (Ring mit Punkt); das Sechseck gibt es nur noch als grossen OM-Marker um den Planeten (I3).
-		point = _location_anchor(String(id))
-		draw_circle(point, 8.0, Color(UiTokens.SURFACE_1, 0.9 * dim), true, -1.0, true)
-		draw_arc(point, 8.0, 0.0, TAU, 24, Color(mark, dim), 1.6, true)
+		var is_station := not station_hex.is_empty()
+		var point := _location_anchor(String(id))
+		if is_station:
+			draw_colored_polygon(station_hex, Color(STATION_HEX_COLOR, 0.22 * dim))
+			_outline(station_hex, Color(STATION_HEX_COLOR, dim))
+		if _catalog_version == 4 or is_station:
+			draw_circle(point, 5.0, Color(UiTokens.SURFACE_1, 0.95 * dim), true, -1.0, true)
+		else:
+			draw_circle(point, 8.0, Color(UiTokens.SURFACE_1, 0.9 * dim), true, -1.0, true)
+			draw_arc(point, 8.0, 0.0, TAU, 24, Color(mark, dim), 1.6, true)
 		draw_circle(point, 3.0, Color(mark, dim), true, -1.0, true)
 		if bool(_locations[id].get("accepted_job", false)):
 			# Angenommener Auftrag: Strich mit Auftragszeichen (Strichzeichen "jobs") ueber dem Ort.
@@ -1596,8 +1600,8 @@ func _draw_location_labels() -> void:
 		var attach: Vector2 = entry.attach
 		# O9 Korrektur 3: Fuehrungslinie sichtbar (1,5 px, TEXT_MUTED 70 %) mit Ankerpunkt am Marker.
 		var line_color := Color(UiTokens.TEXT_MUTED, 0.7) if edge != UiTokens.AMBER else Color(UiTokens.AMBER, 0.85)
-		# Nachtrag: nur ein ganz kurzer Strich (Marker nahe an der Pille); lange Verbindungslinien entfallen.
-		if String(id) == "polisa" or anchor.distance_to(attach) <= 48.0:
+		# Im erweiterten System bleiben Ortsnamen auch bei groesserem Abstand mit ihrem Kartenpunkt verbunden.
+		if _catalog_version == 4 or String(id) == "polisa" or anchor.distance_to(attach) <= 48.0:
 			draw_line(anchor, attach, line_color, 1.5, true)
 			draw_circle(anchor, 3.0, line_color, true, -1.0, true)
 		draw_style_box(_plate_box(edge), rect)
