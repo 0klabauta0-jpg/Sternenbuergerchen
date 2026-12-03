@@ -11,6 +11,8 @@ const ADMIN_LAYOUT := "res://art/polisar_r09_20261114/layout_administration_comp
 const ADMIN_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_administration.glb"
 const CLINIC_LAYOUT := "res://art/polisar_r09_20261114/layout_clinic_compiled.json"
 const CLINIC_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_clinic.glb"
+const AXIS_SOLAR_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_solar_space.glb"
+const AXIS_TANK_MODEL := "res://art/tripo_models_20261124/basis_treibstofftank_01.glb"
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -33,6 +35,7 @@ const REAR_ROOMS: Array[Dictionary] = [
 @export var field_layout := false
 @export var administration_layout := false
 @export var clinic_layout := false
+@export var original_axis_equipment := false
 var _showcase_count := 0
 
 func _ready() -> void:
@@ -47,11 +50,11 @@ func _ready() -> void:
 	model.name = "PolisarModel"
 	add_child(model)
 	if clinic_layout: _build_service_corridors(model, facts.decks)
+	var axis_replacements := _build_original_axis_equipment(facts.engineering) if original_axis_equipment else PackedStringArray()
 	var triangles := 0
 	var mesh_nodes := 0
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if String(part.name) in HIDDEN_NODES:
-			# Roofs stay a separate part for a later cutaway rule; closed rooms would hide the shops.
+		if String(part.name) in HIDDEN_NODES or String(part.name) in axis_replacements:
 			part.visible = false
 			continue
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -138,6 +141,56 @@ func _build_open_room(entry: Dictionary, layout: Dictionary) -> bool:
 		_label("Behandlungsplatz", Vector3(float(layout.bed_model[0]), 5.3, float(layout.bed_model[1])), .034, false, true)
 	return true
 
+func _build_original_axis_equipment(engineering: Dictionary) -> PackedStringArray:
+	var replacements := PackedStringArray()
+	var axle_y := float(engineering.axle_y)
+	var axle_z := float(engineering.axle_z)
+	var axle_radius := float(engineering.axle_radius)
+	var hinge_radius := axle_radius * 0.8
+	var solar_count := 0
+	for wing: Dictionary in engineering.solar_wings:
+		var offset := float(wing.center[1]) - axle_z
+		var side := signf(offset)
+		var span := absf(offset) + 0.5 * float(wing.size[1]) - hinge_radius
+		var hinge := Vector3(float(wing.center[0]), axle_y, axle_z + side * hinge_radius)
+		var solar := _place_station_model(AXIS_SOLAR_MODEL, "PolisaOriginalSolar_" + String(wing.id), hinge, span)
+		if solar == null: continue
+		# The exported pivot is at the round inboard hinge. Local +X runs down the spar.
+		solar.rotation_degrees.y = -side * 90.0
+		solar_count += 1
+	if solar_count > 0:
+		replacements.append("Solarfluegel_Links")
+
+	var rows: Dictionary = {}
+	for tank: Dictionary in engineering.fuel_tanks:
+		var row: Array = rows.get_or_add(float(tank.center[1]), [])
+		row.append(tank)
+	var mounts := SurfaceTool.new()
+	mounts.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tank_count := 0
+	for z: float in rows:
+		var row: Array = rows[z]
+		var x := 0.0
+		for tank: Dictionary in row:
+			x += float(tank.center[0])
+		x /= row.size()
+		var width := float(row[0].length)
+		var deck := axle_y - float(row[0].radius)
+		var bay := _place_station_model(AXIS_TANK_MODEL, "PolisaOriginalTankBay_%d" % tank_count, Vector3(x, deck, z), width)
+		if bay == null: continue
+		bay.rotation_degrees.y = 180.0 if z < axle_z else 0.0
+		var bracket_width := width * 0.66
+		var side := signf(z - axle_z)
+		var footing := axle_z + side * axle_radius * 0.65
+		_box(mounts, Vector3(bracket_width, 0.55, absf(z - footing) + 0.6), Vector3(x, deck - 0.26, (z + footing) * 0.5))
+		_box(mounts, Vector3(bracket_width * 0.62, axle_y - axle_radius * 0.45 - deck, 1.1),
+			Vector3(x, (axle_y - axle_radius * 0.45 + deck) * 0.5, footing))
+		tank_count += 1
+	if tank_count > 0:
+		_commit(mounts, "PolisaOriginalTankMounts", STEEL, false)
+		replacements.append("Treibstofftanks_Rechts")
+	return replacements
+
 func _build_axle_rings(engineering: Dictionary) -> int:
 	var diameter := float(engineering.ring_radius) * 2.0
 	var axle_y := float(engineering.axle_y)
@@ -167,14 +220,16 @@ func _build_axle_rings(engineering: Dictionary) -> int:
 	return placed
 
 func _place_kit_model(file: String, node_name: String, center: Vector2, width: float) -> Node3D:
-	var path := ROOM_DIR + file
+	return _place_station_model(ROOM_DIR + file, node_name, Vector3(center.x, 0.0, center.y), width)
+
+func _place_station_model(path: String, node_name: String, position_on_station: Vector3, width: float) -> Node3D:
 	if not ResourceLoader.exists(path): return null
 	var scene := load(path) as PackedScene
 	if scene == null: return null
 	var node: Node3D = scene.instantiate()
 	node.name = node_name
 	node.scale = Vector3.ONE * width
-	node.position = Vector3(center.x, 0.0, center.y)
+	node.position = position_on_station
 	add_child(node)
 	for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
