@@ -2899,6 +2899,72 @@ func get_hex_actor_execution_binding(unit_id:String)->Dictionary:
 	return result
 
 
+## The active station map authors the treatment cell; the registry owns its usable neighbors.
+func get_polisa_clinic_site() -> Dictionary:
+	if is_queued_for_deletion() or not is_hex_ground_runtime_active() or get_parent().get_meta("location_id", "") != "polisa":
+		return {}
+	var setup := get_node_or_null("../MissionSetup")
+	var map := setup.get("_loaded_terrain_map_data") as TerrainMapData if setup != null else null
+	if map == null or map.has_load_issue() or not map.has_marker("medical_treatment"):
+		return {}
+	var position := map.get_marker_position("medical_treatment", Vector2.INF)
+	if not position.is_finite():
+		return {}
+	var grid: Vector2i = _hex_ground_registry.world_to_grid(position)
+	if not _hex_ground_registry.is_walkable(grid):
+		return {}
+	return {"grid":grid,"neighbors":_hex_ground_registry.get_legal_hex_neighbors(grid)}
+
+
+func get_polisa_clinic_patient(craft_id: String, unit_id: String) -> Dictionary:
+	var site := get_polisa_clinic_site()
+	if site.is_empty():
+		return {"ok":false,"reason":"clinic_unavailable"}
+	var visits: Dictionary = get_parent().get_meta("singleplayer_visit_identities", {})
+	var visit: Dictionary = visits.get(craft_id, {})
+	var controller := get_node_or_null("../TacticalController")
+	if unit_id.is_empty() or visit.get("craft_id") != craft_id or controller == null or not controller.has_method("_campaign_craft_crew_ids"):
+		return {"ok":false,"reason":"patient_unavailable"}
+	# The transport readout includes the craft's assigned pilot, who may not be a passenger.
+	var crew: PackedStringArray = controller.call("_campaign_craft_crew_ids", craft_id)
+	if not crew.has(unit_id):
+		return {"ok":false,"reason":"patient_unavailable"}
+	var actor = _known_units_by_id.get(unit_id)
+	if not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.is_inside_tree():
+		return {"ok":false,"reason":"patient_unavailable"}
+	if not actor.has_method("get_health") or not actor.has_method("get_max_health_points") or not actor.has_method("get_vital_state"):
+		return {"ok":false,"reason":"patient_unavailable"}
+	var binding := get_hex_actor_execution_binding(unit_id)
+	var ground := get_hex_unit_state(unit_id) if not binding.is_empty() else {}
+	var health: int = actor.get_health()
+	var vital: String = actor.get_vital_state()
+	var mobile := not ground.is_empty() and vital == "fit" and health > 0
+	var nearby: bool = mobile and (ground.grid == site.grid or site.neighbors.has(ground.grid))
+	return {"ok":true,"health":health,"max_health":actor.get_max_health_points(),"vital_state":vital,"mobile":mobile,"at_clinic":nearby,"clinic_grid":site.grid}
+
+
+## Commit only at the actual treatment cell, through the same unit heal as a medic.
+func treat_polisa_ground_patient(craft_id: String, unit_id: String) -> Dictionary:
+	if not is_inside_tree() or get_tree().paused or _should_skip_local_tick_processing():
+		return {"ok":false,"reason":"clinic_unavailable"}
+	var controller := get_node_or_null("../TacticalController")
+	if controller == null or not controller.call("_is_parked_campaign_dropship", craft_id):
+		return {"ok":false,"reason":"clinic_unavailable"}
+	var patient := get_polisa_clinic_patient(craft_id, unit_id)
+	if not patient.ok:
+		return patient
+	if not patient.mobile:
+		return {"ok":false,"reason":"patient_unavailable"}
+	if not patient.at_clinic:
+		return {"ok":false,"reason":"patient_not_at_clinic"}
+	var amount: int = int(patient.max_health) - int(patient.health)
+	if amount <= 0:
+		return {"ok":false,"reason":"patient_healthy"}
+	if not _apply_heal_effect({"unit_id":unit_id,"amount":amount}):
+		return {"ok":false,"reason":"treatment_changed"}
+	return {"ok":true,"unit_id":unit_id,"restored_health":amount}
+
+
 var _hex_checkpoint_transaction:RefCounted
 
 func _get_hex_checkpoint_transaction()->RefCounted:
@@ -7644,30 +7710,30 @@ func _extract_damage_roll(effect: Dictionary) -> float:
 	return get_next_combat_roll()
 
 
-func _apply_heal_effect(effect: Dictionary) -> void:
+func _apply_heal_effect(effect: Dictionary) -> bool:
 	var unit_id: String = String(effect.get("unit_id", ""))
 	if unit_id.is_empty():
 		push_warning("SimulationRoot heal effect expects a non-empty unit_id.")
-		return
+		return false
 
 	var unit = _resolve_unit(unit_id)
 	if unit == null:
 		push_warning("SimulationRoot could not resolve the target unit for a heal effect.")
-		return
+		return false
 
 	if not unit.has_method("apply_heal"):
 		push_warning("SimulationRoot heal effect expects a unit with apply_heal().")
-		return
+		return false
 
 	var heal_amount: int = _extract_int(effect.get("amount", 0))
 	if heal_amount <= 0:
 		push_warning("SimulationRoot heal effect expects a positive amount value.")
-		return
+		return false
 
 	var healer_team_id: String = String(effect.get("healer_team_id", ""))
 	if not healer_team_id.is_empty() and unit.has_method("get_team_id"):
 		if healer_team_id != String(unit.call("get_team_id")):
-			return
+			return false
 
 	var heal_context: Dictionary = {
 		"effect_type": "heal",
@@ -7675,7 +7741,7 @@ func _apply_heal_effect(effect: Dictionary) -> void:
 		"healer_unit_id": String(effect.get("healer_unit_id", "")),
 		"healer_team_id": healer_team_id,
 	}
-	unit.call("apply_heal", heal_amount, heal_context)
+	return bool(unit.call("apply_heal", heal_amount, heal_context))
 
 
 func _apply_bleedout_effect(effect: Dictionary) -> void:

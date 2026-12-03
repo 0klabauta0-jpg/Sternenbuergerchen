@@ -14,7 +14,8 @@ OUT=ROOT/'output/native_glut_maps/polisar_r09_20261114'
 OUT.mkdir(parents=True,exist_ok=True)
 FIELD=os.environ.get('SB_POLISA_FIELD_SCALE')=='1'
 ADMINISTRATION=FIELD and os.environ.get('SB_POLISA_ADMINISTRATION')=='1'
-SOURCE=ART/('layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
+CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
+SOURCE=ART/('layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
 L=json.loads(SOURCE.read_text(encoding='utf-8'))
 D=[(1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1)]
 def rect(center,size):
@@ -40,7 +41,9 @@ def wr(r):return [r[0]+origin[0],r[1]+origin[1],r[2]+origin[0],r[3]+origin[1]]
 decks=L['decks']+[dict(z,kind='technical_zone') for z in L['blocked_zones']]+[{'id':p['id'],'rect':rect(p['center'],p['size']),'kind':'pad'} for p in L['pads']]
 world_decks=[wr(d['rect']) for d in decks]
 solids=[dict(w,kind='wall') for w in L['walls']]+L['furniture']+L['blocked_zones']
-if ADMINISTRATION: solids += [{'rect': bounds} for bounds in L['administration']['blockers']]
+for room_id in ['administration', 'medical']:
+ if room_id in L: solids += [{'rect': bounds} for bounds in L[room_id]['blockers']]
+solids += [{'rect': rect(entry['center'], entry['size'])} for entry in L.get('fitout', [])]
 world_solids=[wr(s['rect']) for s in solids]
 tiles=[];walk=set();allgrids=set()
 left,top,right,bottom=L['grid_offset_bounds']
@@ -82,7 +85,8 @@ path=OUT/('polisa_station_field_candidate.json' if FIELD else 'polisa_station_ca
 derived={k:L[k] for k in ['schema','revision','display_name','origin_plane','space_bounds','map_boundary_local_z','walls','rooms','furniture','pads','engineering','globe','standard_camera','sectors','blocked_zones','technical_modules','rear_decoration','pad_aliases','pad_scale_source','passages','station_camera']}
 derived['decks']=decks;derived['layout_sha256']=hashlib.sha256(SOURCE.read_bytes()).hexdigest()
 if ADMINISTRATION: derived['administration']=L['administration']
-(ART/('layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+if CLINIC: derived['medical']=L['medical']
+(ART/('layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 start=nearest(world(L['markers']['trade_service']),walk);seen={start};queue=deque([start])
 while queue:
  g=queue.popleft()
@@ -148,7 +152,7 @@ if FIELD and os.environ.get("SB_POLISA_ADOPT_FIELD") == "1":
  live = json.loads(source.read_text(encoding="utf-8-sig"))
  assert live["grid_origin"] == data["grid_origin"]
  assert live["grid_size"] == data["grid_size"]
- assert data["markers"].keys() - {"administration_terminal"} <= live["markers"].keys()
+ assert data["markers"].keys() - {"administration_terminal", "medical_treatment"} <= live["markers"].keys()
  live["tiles"] = tiles
  for key, marker in data["markers"].items():
   live["markers"].setdefault(key, marker.copy()).update(x=marker["x"], y=marker["y"])
@@ -159,6 +163,11 @@ if FIELD and os.environ.get("SB_POLISA_ADOPT_FIELD") == "1":
   live["markers"]["administration_terminal"].update(name="Datenterminal", marker_type_id="objective_point")
  else:
   live["markers"].pop("administration_terminal", None)
+ if CLINIC:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_clinic_visual.tscn"
+  live["markers"]["medical_treatment"].update(name="Behandlungsplatz", marker_type_id="objective_point")
+ else:
+  live["markers"].pop("medical_treatment", None)
  live["place_presentation"]["space_bounds_plane"] = L["space_bounds"]
  live["place_world"]["layout_revision"] = L["revision"]
  live["place_world"]["space_bounds_plane"] = L["space_bounds"]

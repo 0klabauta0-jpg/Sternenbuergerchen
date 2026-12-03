@@ -17,6 +17,7 @@ from pathlib import Path
 ART = Path(__file__).resolve().parent
 FIELD = os.environ.get("SB_POLISA_FIELD_SCALE") == "1"
 ADMINISTRATION = FIELD and os.environ.get("SB_POLISA_ADMINISTRATION") == "1"
+CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
 T = 0.25  # half wall thickness
 
 HUB = [-18, -2, 18, 23]
@@ -216,7 +217,9 @@ def main():
     }
     if ADMINISTRATION:
         attach_administration(layout)
-    filename = "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json"
+    if CLINIC:
+        attach_clinic(layout)
+    filename = "layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json"
     (ART / filename).write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print("walls", len(walls), "furniture", len(furniture), "pads", len(pads))
 
@@ -259,6 +262,52 @@ def attach_administration(layout):
                                 "blockers": blockers, "door": [-37, -22.56], "door_width": 4.32, "door_height": 3.06,
                                 "terminal": [-37, -35.6], "terminal_model": [-37, -38.1]}
     layout["markers"]["administration_terminal"] = layout["administration"]["terminal"]
+
+
+def attach_clinic(layout):
+    layout["revision"] = "polisar_clinic"
+    front = -23.124
+    layout["decks"] += [
+        {"id": "medical_corridor", "rect": [34, front, 40, 21], "kind": "bridge"},
+        {"id": "medical", "rect": [26, -40.876, 48, front], "kind": "bridge"},
+    ]
+    for zone in layout["blocked_zones"]:
+        if zone["id"] == "right":
+            zone["rect"][0] = 40
+    layout["technical_modules"] = [entry for entry in layout["technical_modules"]
+                                    if not entry["id"].startswith("right_") or entry["id"] == "right_store"]
+    old_wall = next(w for w in layout["walls"] if w["room"] == "concourse_rear" and w["rect"][2] > 40)
+    layout["walls"].remove(old_wall)
+    for lo, hi in [(18, 34), (40, 46)]:
+        layout["walls"].append(wall([lo, 20.75, hi, 21.25], 1.0, True, "medical_entrance"))
+    layout["walls"] += [wall([x - .20, front, x + .20, 21], 1.0, True, "medical_corridor") for x in (34.2, 39.8)]
+    layout["passages"].append({"id": "medical_corridor_entry", "center": [37, 21], "width": 5.2,
+                               "clear_height": PORTAL_CLEARANCE, "status": "open_geometry", "wall_group": "medical_entrance"})
+    # Keep baked walls, measured openings and the walking surface aligned.
+    blockers = [
+        [26, -40.876, 28.7, front], [45.3, -40.876, 48, front],
+        [26, -40.876, 48, -39.1],
+        [26, -25.4, -0.108 * 22 + 37, front], [0.108 * 22 + 37, -25.4, 48, front],
+    ]
+    layout["medical"] = {"center": [37, -32], "scale": 20.0, "width_scale": 22.0, "floor_offset": -2.20,
+                         "blockers": blockers, "door": [37, -23.4], "door_width": 4.752, "door_height": 2.45,
+                         "treatment": [38.0, -32.8], "bed_model": [39.8, -33.4],
+                         "fitout_floor": [28.4, -39.05, 45.6, -25.2]}
+    layout["markers"]["medical_treatment"] = layout["medical"]["treatment"]
+    admin = layout["administration"]
+    admin.update({"door_height": 2.45, "floor_offset": -1.34, "file": "verwaltung_spielmass.glb",
+                  "fitout_floor": [-42.8, -39.4, -31.2, -25.05], "terminal": [-37, -36.7],
+                  "terminal_model": [-37, -37.9]})
+    admin["blockers"] = admin["blockers"][:5]
+    layout["markers"]["administration_terminal"] = admin["terminal"]
+    # Positions and sizes of the pieces are shared by rendering and the hex blockers.
+    layout["fitout"] = [
+        {"kind": "terminal", "center": [-37, -37.9], "size": [2.05, .91]},
+        {"kind": "bed", "center": [39.8, -33.4], "size": [1.20, 2.50]},
+        {"kind": "bed", "center": [33.7, -34.0], "size": [1.20, 2.50]},
+        {"kind": "cabinet", "center": [42.6, -37.8], "size": [1.70, .62]},
+        {"kind": "cabinet", "center": [32.0, -37.8], "size": [1.70, .62]},
+    ]
 
 
 if __name__ == "__main__":

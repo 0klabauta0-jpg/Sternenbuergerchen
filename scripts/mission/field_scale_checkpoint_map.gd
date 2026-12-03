@@ -46,6 +46,10 @@ const POLISA_BEFORE_ADMINISTRATION := "res://data/reference/field_scale_legacy/p
 const POLISA_BEFORE_ADMINISTRATION_FINGERPRINT := "db490df7d38489c858b67de2ded7ad116ae208e78a6f2b95e06cde9d387b520d"
 const POLISA_BEFORE_ADMINISTRATION_BYTES := 1030766
 const POLISA_BEFORE_ADMINISTRATION_SHA := "415ff1ac932631a4a17d17ffd9568a3b90c7e80bdf07977b07575ba78ebcd3b9"
+const POLISA_BEFORE_CLINIC := "res://data/reference/field_scale_legacy/polisa_before_clinic.json"
+const POLISA_BEFORE_CLINIC_FINGERPRINT := "4d986bbdd8d4f542a4c8619951ca0a0049aa9c4afc653a4124b715236ba9b5b1"
+const POLISA_BEFORE_CLINIC_BYTES := 1096763
+const POLISA_BEFORE_CLINIC_SHA := "e0d6a0b08569c83dff8a55de12a88064f82f5992ea953b8f3faf24fe508bc550"
 const WINDBRUCH_PASSAGE_PREVIOUS := "res://data/reference/field_scale_legacy/windbruch_passage_legacy.json"
 
 
@@ -56,13 +60,13 @@ static func reference_for(path: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-## The original field-scale reference remains the public default. A later
-## map revision adds another exact historical version; unknown hashes never
-## select an old layout.
+## Select exact historical revisions by checkpoint identity and fingerprint.
 static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint: Variant) -> Dictionary:
 	if not map_id is String or not fingerprint is String: return {}
 	if path == POLISA:
-		if map_id == POLISA_MAP_ID and fingerprint in [POLISA_FINGERPRINT, POLISA_BEFORE_ADMINISTRATION_FINGERPRINT]:
+		if map_id == POLISA_MAP_ID and fingerprint in [
+			POLISA_FINGERPRINT, POLISA_BEFORE_ADMINISTRATION_FINGERPRINT, POLISA_BEFORE_CLINIC_FINGERPRINT
+		]:
 			return {"map_id": map_id, "fingerprint": fingerprint}
 		return {}
 	var candidates: Array[Dictionary] = []
@@ -182,7 +186,9 @@ static func _load_previous_polisa(reference: Dictionary) -> TerrainMapData:
 		POLISA_FINGERPRINT:
 			source = FileAccess.get_file_as_string(POLISA_PREVIOUS)
 		POLISA_BEFORE_ADMINISTRATION_FINGERPRINT:
-			source = _read_polisa_before_administration()
+			source = _read_packed_polisa(POLISA_BEFORE_ADMINISTRATION, POLISA_BEFORE_ADMINISTRATION_BYTES, POLISA_BEFORE_ADMINISTRATION_SHA)
+		POLISA_BEFORE_CLINIC_FINGERPRINT:
+			source = _read_packed_polisa(POLISA_BEFORE_CLINIC, POLISA_BEFORE_CLINIC_BYTES, POLISA_BEFORE_CLINIC_SHA)
 		_:
 			return null
 	if source.is_empty():
@@ -194,17 +200,17 @@ static func _load_previous_polisa(reference: Dictionary) -> TerrainMapData:
 	return null if map.has_load_issue() else map
 
 
-static func _read_polisa_before_administration() -> String:
+static func _read_packed_polisa(path: String, expected_bytes: int, expected_sha: String) -> String:
 	# The gzip stores exact source bytes independently of later live map edits.
-	var packed: Variant = JSON.parse_string(FileAccess.get_file_as_string(POLISA_BEFORE_ADMINISTRATION))
+	var packed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not packed is Dictionary or not packed.get("map_gzip_base64") is String:
 		return ""
 	var compressed := Marshalls.base64_to_raw(packed.map_gzip_base64)
-	var raw := compressed.decompress(POLISA_BEFORE_ADMINISTRATION_BYTES, FileAccess.COMPRESSION_GZIP)
-	if raw.size() != POLISA_BEFORE_ADMINISTRATION_BYTES:
+	var raw := compressed.decompress(expected_bytes, FileAccess.COMPRESSION_GZIP)
+	if raw.size() != expected_bytes:
 		return ""
 	var source := raw.get_string_from_utf8()
-	return source if source.sha256_text() == POLISA_BEFORE_ADMINISTRATION_SHA else ""
+	return source if source.sha256_text() == expected_sha else ""
 
 
 static func _restore(source: Dictionary, path: String, reference: Dictionary, fields: Array) -> TerrainMapData:
