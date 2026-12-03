@@ -106,5 +106,19 @@ func run()->void:
  var second_team:=String(teams[1].get("id",""))
  var next:Dictionary=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":second_team})
  print("R14_POINTS_SECOND_BOARD ",next)
- print("R14_POINTS_BOUNDARY second request only; no 24-actor or combat claim")
+ if next.get("ok",false):
+  var second_ids:Array=Array(screen.call("_get_member_unit_ids_for_fireteam",second_team))
+  var second_aboard:=await wait_for(func():
+   var got:Dictionary={}
+   for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
+    if person.get("status")=="aboard" and person.get("craft_id")==craft_id:got[String(person.get("unit_id",""))]=true
+   for id in second_ids:
+    if not got.has(String(id)):return false
+   return true
+  ,120.0)
+  var on_ship:Array=[]
+  for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
+   if person.get("status")=="aboard" and person.get("craft_id")==craft_id:on_ship.append(person.get("unit_id"))
+  print("R14_POINTS_SECOND_RESULT all_aboard=",second_aboard," people=",on_ship)
+ print("R14_POINTS_BOUNDARY no deployment, 24-actor or combat claim")
  await finish()
