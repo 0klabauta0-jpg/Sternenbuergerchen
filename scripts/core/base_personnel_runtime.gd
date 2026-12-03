@@ -231,7 +231,7 @@ func configure(flow: Node, screen: Node, simulation: Node, checkpoint: Dictionar
 			var plane: Vector3 = navigation.plane_at_grid(tile.grid_position)
 			for building: String in BUILDING_BOUNDS:
 				if BUILDING_BOUNDS[building].has_point(Vector2(plane.x, plane.z)):
-					_building_blockers[building].append({"tile": tile, "blocks_los": tile.blocks_los,
+					_building_blockers[building].append({"tile": tile, "grid": tile.grid_position, "blocks_los": tile.blocks_los,
 						"cover_value": tile.cover_value, "object_height": tile.object_height})
 					if int(_flow.get_meta("skirmish_infrastructure").get(building, 0)) == 0:
 						tile.walkable = true
@@ -676,17 +676,20 @@ func build_infrastructure(item_id: String, infrastructure: Dictionary) -> Dictio
 				var plane: Vector3 = load(NAV_PATH).plane_at_grid(_terrain.world_to_grid(point))
 				if BUILDING_BOUNDS[item_id].has_point(Vector2(plane.x, plane.z)):
 					return _reject("construction_path_occupied", "Den laufenden Weg über den Bauplatz zuerst abschließen oder abbrechen")
-	_flow.set_meta("skirmish_infrastructure", infrastructure.duplicate(true))
 	if _building_blockers.has(item_id):
-		var changed: Array = []
-		for original: Dictionary in _building_blockers[item_id]:
-			var tile = original.tile
-			tile.walkable = false
-			tile.blocks_los = bool(original.blocks_los)
-			tile.cover_value = float(original.cover_value)
-			tile.object_height = int(original.object_height)
-			changed.append(tile.grid_position)
-		_terrain.notify_tile_data_changed(changed)
+		var changes: Array = []
+		for original in _building_blockers[item_id]:
+			if not original is Dictionary:
+				return _reject("construction_terrain_changed", "Bauplatz hat sich geändert. Bitte erneut versuchen.")
+			if not original.get("blocks_los") is bool or typeof(original.get("cover_value")) != TYPE_INT or typeof(original.get("object_height")) != TYPE_INT:
+				return _reject("construction_terrain_changed", "Bauplatz hat sich geändert. Bitte erneut versuchen.")
+			changes.append({"tile": original.get("tile"), "grid": original.get("grid"), "values": {
+				"walkable": false, "blocks_los": original.blocks_los,
+				"cover_value": original.cover_value, "object_height": original.object_height}})
+		var applied: Dictionary = _terrain.apply_home_construction_tiles(changes)
+		if not applied.get("ok", false):
+			return _reject("construction_terrain_changed", "Bauplatz hat sich geändert. Bitte erneut versuchen.")
+	_flow.set_meta("skirmish_infrastructure", infrastructure.duplicate(true))
 	_refresh_capacity()
 	state_changed.emit()
 	return {"ok": true, "message": "Bauvorhaben fertiggestellt"}
