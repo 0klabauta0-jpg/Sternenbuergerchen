@@ -24,3 +24,9 @@ Die unbearbeitete GLB-Datei `art/polisar_r09_20261114/source/gang_fenster_red.gl
 `build_tripo_corridor.py` erzeugt den bearbeiteten Gang. `build_station.py` bezieht in der Klinikfassung die beiden alten Gangwandpaare aus der erzeugten Modellgruppe heraus. Die Layouts definieren die vorhandenen Bodenzellen und Wände. Vier Segmente pro Dienstgang folgen den beiden vorhandenen Rechtecken der Klinikfassung. Frühere Stationsszenen benutzen ihre bisherigen Wände und Geometrien. Die Gangrahmen sind statische Durchgänge.
 
 Blender-Assetprüfung bestanden, 4.510 Dreiecke pro Segment. Doppelte UV-Nahtpunkte und das Unterdeck unter der Gehebene sind Bestandteil der bearbeiteten Quelle. In der nativen Godot-D3D12-Szenenaufnahme bleiben die Zugänge sichtbar offen. Beide Korridore wurden aus derselben Kameraposition und mit demselben Licht wie zuvor aufgenommen. Die Karten- und Layoutdateien sind bytegleich.
+
+## Gemeinsame Spielprüfung
+
+Auf einem integrierten Spielstand erscheinen die Tripo-Gänge zusammen mit den [kleinen Original-Landedecks](POLISAR_TRIPO_KLEINE_LANDEDECKS_2026_12_03.md), [Tankgruppen und Solarflügeln](POLISAR_ACHSENENDE_ORIGINALMODELLE_2026_12_03.md). Bei Forward+/D3D12 lief die echte Kampagnenlandung nach Polisar bis zur Behandlung in der Klinik **50/0**. Der Verwaltungslauf bestätigte Schifflandung, tatsächlichen Lauf zum Terminal und Upload **53/0**. Die native Deckprobe bestand **24/0**, die Figurenvorschauprüfung **84/0**. Die unveränderte Stationskarte und die historischen Fingerprints sind in den Läufen belegt. `RÜSTUNG` wird aus der korrigierten UTF-8-Layoutquelle beschriftet. Lobby und Läden sind Gegenstand der nächsten Modellintegration.
+
+Protokolle und native Aufnahmen liegen unter `E:/sb-verification-20261203/sb_polisar_tripo_quellen_20261203/`, insbesondere `aktuell/`, `kombination_klinik/`, `kombination_verwaltung/`, `kombination_s-decks/` und `kombination_vorschau/`.

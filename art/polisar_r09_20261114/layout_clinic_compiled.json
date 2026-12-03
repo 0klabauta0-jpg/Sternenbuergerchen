@@ -535,7 +535,7 @@
     },
     {
       "id": "armor",
-      "title": "RÃƒÆ’Ã†â€™Ãƒâ€¦Ã¢â‚¬Å“STUNG",
+      "title": "RÜSTUNG",
       "rect": [
         -8,
         -18,
@@ -1718,7 +1718,7 @@
       "kind": "pad"
     }
   ],
-  "layout_sha256": "98e91b25e809e74800175c5eeb3201a859b344161d0d85c0be02e385b36407f2",
+  "layout_sha256": "a60e662ee1a2722c9691bb5abe78672865a96a918420df7a61e9688cad53f978",
   "administration": {
     "center": [
       -37,

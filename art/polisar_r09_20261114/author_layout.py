@@ -35,7 +35,7 @@ RING_RADIUS = 34.0
 
 ROOMS = [
     ("infantry", "INFANTERIE", [-24, -18, -8, -2], [-16, -2], "front", "yellow"),
-    ("armor", "RÃƒÆ’Ã†â€™Ãƒâ€¦Ã¢â‚¬Å“STUNG", [-8, -18, 8, -2], [0, -2], "front", "yellow"),
+    ("armor", "RÜSTUNG", [-8, -18, 8, -2], [0, -2], "front", "yellow"),
     ("engineering", "TECHNIK", [8, -18, 24, -2], [16, -2], "front", "cyan"),
     ("supplies", "VERSORGUNG", [-34, 2, -18, 18], [-18, 10], "right", "cyan"),
     ("freight", "FRACHT", [18, 2, 34, 18], [18, 10], "left", "yellow"),

@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Originale Polisar-Gänge, kleine Decks und Achsenmodule
+
+Die beiden Servicegänge verwenden begehbare Tripo-Fenstermodule. Auf den vier kleinen Decks liegen die Original-Landeflächen mit ihren Leuchten. Stehende Tripo-Tankgruppen und die passenden Solarmodule sitzen an der vorhandenen Achse. Auf der gemeinsamen Fassung sind Klinik, Verwaltung und Landedecks geprüft. [Quellen und Spielprüfung](tasks/POLISAR_TRIPO_ORIGINALE_2026_12_03.md).
+
 ## 2026-12-03 – Flachere Fußhaltung in der Figuren-Vorschau
 
 Die A-Pose der vier Tripo-Rüstungen richtet die sichtbaren Stiefel über ihre gemessene Sohlenfläche aus. Die native Vorschau und die Winkelmessung am importierten Skin belegen die Korrektur. [Messwerte und Bildvergleich](tasks/FIGUREN_VORSCHAU_FUSSPOSE_2026_12_03.md).

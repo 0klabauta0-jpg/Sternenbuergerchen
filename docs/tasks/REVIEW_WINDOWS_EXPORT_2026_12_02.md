@@ -121,3 +121,9 @@ Das lokale Windows-Testpaket aus Produktcommit `798ac47e4b7ff264f2e8ab922da40f46
 Der offizielle Paketstartcheck meldete `pass`. Die EXE führte native Navigation und einen atomaren Dateiaustausch aus. Acht Paketressourcen für Sternkarte, Inventar und Boarding wurden gegen die PCK-Verzeichnisprüfsummen gelesen. Der zusätzliche normale kopflose Start lief 180 Frames mit Exit 0 ohne Fehler- oder Warnzeilen. Die vollständige Benit-Kette lief im isolierten Entwicklungsprofil mit realem Kampagnenstand. Die Paketprüfung deckt Start, Ressourcen und native Bibliotheken ab.
 
 Prüfprotokolle im Paketordner darüber: `package-result.json`, `normal-menu.log`, `export-verified.log` und `star_map_and_boarding_resources.json`.
+
+## Windows-Testpaket mit Klinik und Polisar-Abholung
+
+Der geprüfte Windows-Export aus `4d2934e8a3c1d3b2d42a5584bbbcc46485b1dced` liegt unter `E:/sb-verification-20261203/sb_package_4d2934e8a/package/`. PCK 827.366.376 Byte, SHA-256 `2012d7852a09b6cf1aa70dfa21233dfea8709e038c28f71bdf7be6db8e4b3ca6`. Der inkrementelle Import verwendete den bestehenden E:-Cache. Der erste Export im separaten Profil stoppte vor dem Paketbau an fehlenden Windows-Templates. Mit Kopien der installierten 4.6.2-Templates beendete der tatsächliche Export Exit 0. Das lokale Preset blieb bytegleich.
+
+Der Startcheck bestätigt native Navigation und tatsächlichen atomaren Dateiaustausch. Regulärer EXE-Start über 180 kopflose Frames und sieben PCK-Einträge für Karte, Sternkarte, Ereignislog, Verwaltung und Klinik sind geprüft. Die Polisar-Karte im PCK ist bytegleich mit der Quelldatei. Entwicklungs- und Spielprüfung der Abholung sind im Polisar-Abholtask belegt. Der Export enthält den Produktstand vor den neuen Tripo-Gängen, kleinen S-Decks und Achsenmodulen. Protokolle `package-result.json`, `normal-menu.log` und `verified-station-resources.json` liegen neben dem Paket.
