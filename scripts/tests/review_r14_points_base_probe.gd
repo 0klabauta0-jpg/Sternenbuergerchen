@@ -1,0 +1,67 @@
+extends SceneTree
+## R14 exploration: real menu and normal points-purchase operations.
+## This does not claim that purchased people reached the battlefield.
+const GUARD=preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const MAP="res://maps/Ground_Mission02_128x128.json"
+var passed:=0
+var failed:=0
+func check(ok:bool,label:String)->bool:
+ if ok: passed+=1
+ else: failed+=1
+ print("PASS " if ok else "FAIL ",label)
+ return ok
+func _initialize()->void: call_deferred("run")
+func wait_for(predicate:Callable,seconds:float)->bool:
+ var deadline:=Time.get_ticks_msec()+int(seconds*1000.0)
+ while Time.get_ticks_msec()<deadline:
+  if predicate.call(): return true
+  await process_frame
+ return false
+func finish()->void:
+ if current_scene!=null: current_scene.queue_free();current_scene=null
+ await process_frame
+ print("R14_POINTS_BASE %d/%d" % [passed,failed]);quit(1 if failed else 0)
+func run()->void:
+ if not GUARD.verdict_from_environment().get("ok",false): quit(2);return
+ var menu:Node=load("res://scenes/ui/main_menu.tscn").instantiate()
+ root.add_child(menu);current_scene=menu
+ for i in 5: await process_frame
+ var begin:Button=menu.get_node_or_null("MenuRail/MenuMargin/MenuVBox/MenuButtons/SingleplayerButton")
+ if not check(is_instance_valid(begin) and not begin.disabled,"normal skirmish menu is available"): await finish();return
+ begin.pressed.emit()
+ var map_button:Button=null
+ for button in menu.find_children("GefechtMap_*","Button",true,false):
+  if String(button.get_meta("map_path",""))==MAP:map_button=button;break
+ if not check(is_instance_valid(map_button) and not map_button.disabled,"GM02 is selectable"):await finish();return
+ map_button.button_pressed=true
+ var points:Button=menu.find_child("SkirmishPointsStart",true,false)
+ if not check(is_instance_valid(points) and not points.disabled,"normal points-base option is available"):await finish();return
+ points.pressed.emit()
+ var budget:Button=menu.find_child("StartBudget1500",true,false)
+ if not check(is_instance_valid(budget) and not budget.disabled,"1500-point base is selectable"):await finish();return
+ budget.pressed.emit()
+ if not check(await wait_for(func():return current_scene!=null and current_scene.scene_file_path=="res://scenes/meta/meta_layer_test.tscn",90.0),"normal menu starts real points flow"):await finish();return
+ var flow:Node=current_scene
+ if not check(await wait_for(func():return is_instance_valid(flow.get("_singleplayer_runtime")) and flow.has_meta("skirmish_map_start_status"),90.0),"normal map start reaches a reported state"):await finish();return
+ var runtime:Node=flow.get("_singleplayer_runtime")
+ print("R14_POINTS_INITIAL ",flow.get_meta("skirmish_map_start_status")," active_mission=",is_instance_valid(flow.get("_active_mission")))
+ if not check(not is_instance_valid(flow.get("_active_mission")),"empty points start remains at base before purchases"):await finish();return
+ var pad:Dictionary=runtime.call("request_operation","skirmish_build",{"item_id":"pad"})
+ if not check(pad.get("ok",false),"buy one real pad: "+str(pad)):await finish();return
+ var ship:Dictionary=runtime.call("request_operation","skirmish_ship",{"item_id":"cutlass"})
+ if not check(ship.get("ok",false),"buy real Cutlass: "+str(ship)):await finish();return
+ var pilot:Dictionary=runtime.call("request_operation","skirmish_person",{"role":"pilot","experience":"junior","armor":"suit","weapon":"pistol","candidate_index":0})
+ if not check(pilot.get("ok",false),"recruit real pilot: "+str(pilot)):await finish();return
+ var bought:=0
+ for i in 12:
+  var recruited:Dictionary=runtime.call("request_operation","skirmish_person",{"role":"operator","experience":"junior","armor":"suit","weapon":"pistol","candidate_index":0})
+  if not recruited.get("ok",false):
+   print("R14_POINTS_RECRUIT_STOP index=",i," result=",recruited)
+   break
+  bought+=1
+ check(bought==12,"12 operators acquired through normal points transactions, count="+str(bought))
+ var roster:Array=flow.get("_all_team_units")
+ print("R14_POINTS_ROSTER count=",roster.size()," aircraft=",flow.get("_homebase_aircraft_definitions")," pilot=",pilot)
+ check(roster.size()==13,"real base owns the pilot and 12 operators")
+ print("R14_POINTS_BOUNDARY not deployed; no 24-actor or combat claim")
+ await finish()
