@@ -17,3 +17,5 @@ Die opt-in Kamera-Sonde erfasst Identitaet, Transform, Projektion, Bildausschnit
 
 ## Quellfester echter Pfad, Funktionsprobe
 Teststand `bb1f45029`, eigenes Profil `%TEMP%/sb_r14_camera_real_pinned_20261203`, Log `%TEMP%/sb_r14_camera_real_pinned_20261203.log`, Evidenz `Godot/app_userdata/Sternenbuergerchen/r14_real_combat_probe.json` im genannten Profil. Normales GM01/Early: Bewegung, 21 Kontakte, 21 Feuereintraege und 8 Schadenssignale mit Trefferzuordnung bestanden. Nach 54 statt verlangten 120 Nachtrefferframes endete die Mission; die Endpunktpruefung und die neue Pro-Frame-Pruefung lehnten den Profilstand ab (16 bestanden/3 erwartete Gate-Fehler, Exit 1). 439 Beobachtungen, erste Aenderung an `transform` und `size`; zwei UID-Fallbacks. Kein Leistungs- oder GPU-Ergebnis, vier Spieler- plus acht Gegnerfiguren statt 24/96. Die beobachteten Process-Frames decken keine Zwischenzeit innerhalb eines Frames ab.
+
+Unabhaengige Wiederholung auf integriertem Stand `462ba9f8d`: Kamerabeobachter 5/0, Exit 0, ohne Fehler-/Warnzeilen; `%TEMP%/sb_r14_camera_independent_cc71d52137a6455684764b6bcfc18de5/camera.log`. Keine neue Leistungsmessung.
