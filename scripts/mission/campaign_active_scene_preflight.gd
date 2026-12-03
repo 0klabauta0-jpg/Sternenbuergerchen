@@ -5,6 +5,7 @@ const CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
 const TRANSPORT = preload("res://scripts/mission/transport_checkpoint.gd")
 const GROUND_ACTORS = preload("res://scripts/mission/mission_ground_actor_transaction.gd")
 const LIFECYCLE = preload("res://scripts/mission/stable_mission_lifecycle_checkpoint.gd")
+const ASCHENTAL_CHECKPOINT_MAP = preload("res://scripts/mission/aschental_checkpoint_map.gd")
 
 # Instantiate without attaching or publishing. The caller adds it to a hidden
 # holder, waits for setup and initial effects, then prepares all participants.
@@ -53,6 +54,13 @@ static func instantiate_scene(data: Dictionary, home: Dictionary, packed: Packed
 	setup.set("selected_fireteam_definitions", Array(home_craft.get("fireteam_definitions", [])).duplicate(true))
 	setup.set("member_loadouts", Dictionary(home_craft.get("member_loadouts", {})).duplicate(true))
 	setup.set("map_file_path", place.map_file_path)
+	var ground_checkpoint: Variant = data.get("ground", {}).get("checkpoint", {})
+	if ground_checkpoint is Dictionary and ASCHENTAL_CHECKPOINT_MAP.matches(place.map_file_path, ground_checkpoint):
+		var previous_map := ASCHENTAL_CHECKPOINT_MAP.load_previous()
+		if previous_map == null:
+			scene.free()
+			return _bad("aschental_checkpoint_map_unavailable")
+		setup.call("use_prepared_terrain", place.map_file_path, previous_map)
 	setup.set("scenario_file_path", "res://data/mission_scenarios/" + scenario + ".json")
 	setup.set("defer_friendly_runtime_activation", false)
 	setup.set("allow_full_roster_when_selection_empty", false)

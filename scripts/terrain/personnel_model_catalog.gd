@@ -13,6 +13,7 @@ extends RefCounted
 ##  4. override_enabled (-1 Daten, 0 aus, 1 an; fuer Pruefer) und Umgebungsvariable SB_FIGUREN_MODELL=kenney|tripo.
 const CONFIG_PATH: String = "res://data/visual/personnel_tripo_soldiers.json"
 const FAMILY: String = "tripo_soldier"
+const FIELD_SCALE_FACTOR := preload("res://scripts/terrain/field_asset_scale.gd").FACTOR
 const ARMOR_IDS: PackedStringArray = ["suit", "light", "medium", "heavy"]
 const DEFAULT_SHADER_PATH: String = "res://shaders/personnel_tripo_team.gdshader"
 const MATERIAL_CACHE_LIMIT: int = 8

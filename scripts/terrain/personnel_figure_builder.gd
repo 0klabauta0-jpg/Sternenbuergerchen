@@ -6,6 +6,7 @@ extends RefCounted
 ## Bleibt Darstellung: keine Spielregeln, kein Speicherformat. Modelle, Clips und Bibliotheken werden einmal je Sitzung
 ## geladen und zwischengespeichert (mehrere Figuren in der Basis laden nichts neu).
 const MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
+const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const DEATH_CLIP: String = "death"
 const AIM_POSE_CLIP: String = "shoot"
 const BASE_CLIPS: PackedStringArray = ["idle", "walk", "run"]
@@ -92,6 +93,28 @@ static func finish_clip(animation: Animation, animation_name: String, entry: Dic
 	if animation_name == AIM_POSE_CLIP and not aim_offsets.is_empty():
 		animation.set_meta("unit_aim_pose_bone_offsets", aim_offsets)
 
+
+
+## Pose samples use the lowest skinned boot in world metres. Bake the offset
+## into the visual root track, so the existing mixer blends it with the pose.
+## Other clips keep their authored anchor. No mesh inspection during animation.
+static func apply_field_sole_track(clip: Animation, clip_name: String, anchor: Vector3,
+		sole_profile: Dictionary, model_scale: float, surface_lift: float) -> void:
+	var samples: Array = sole_profile.get(clip_name, [])
+	var target := NodePath(".")
+	var track := clip.find_track(target, Animation.TYPE_POSITION_3D)
+	if track >= 0:
+		return
+	track = clip.add_track(Animation.TYPE_POSITION_3D)
+	clip.track_set_path(track, target)
+	if samples.is_empty():
+		clip.position_track_insert_key(track, 0.0, anchor)
+		return
+	for index in range(samples.size() + 1):
+		var height_m := float(samples[index % samples.size()])
+		var offset := -(height_m * FIELD_SCALE.UNITS_PER_METER + surface_lift) / model_scale
+		var time := clip.length * float(index) / float(samples.size())
+		clip.position_track_insert_key(track, time, anchor + Vector3.UP * offset)
 
 ## AnimationPlayer unter model_root; die Clips beziehen sich auf model_instance. manual: Einsatz treibt ihn selbst an.
 static func attach_player(model_root: Node3D, model_instance: Node3D, library: AnimationLibrary, manual: bool) -> AnimationPlayer:

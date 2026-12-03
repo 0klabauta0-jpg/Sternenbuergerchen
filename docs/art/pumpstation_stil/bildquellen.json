@@ -1,0 +1,258 @@
+{
+  "status": "Geländelabor und Fable-Formreferenzen, ergänzt um die native Pumpstations-Maßstabsprobe im Spielprojekt",
+  "kamera": {
+    "projektion": "orthografisch",
+    "azimut_grad": 45,
+    "elevation_grad": 35.1,
+    "zoomgroessen": [
+      22,
+      26.4,
+      31.68
+    ],
+    "figuren": 3,
+    "bezug": "Geländelabor"
+  },
+  "quellen": [
+    {
+      "rolle": "Nutzerreferenz Fable, native Pumpstationsaufnahme",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Vorlage-Fable.png",
+      "sha256": "8f1b961a2c61ac6f4cd47cd1e2380a9889fdd28c4a0090a782e07503fbedbfb6"
+    },
+    {
+      "rolle": "Nutzerreferenz Weitblick, identisch mit letztem Godot-Render Zoom2",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Vorlage-Weitblick.png",
+      "sha256": "4deb4c8fb0d65f9662088d55ebf4ebcf0b78661e7276549d55db2cef63c22c42"
+    },
+    {
+      "rolle": "natives Stilbild, Zoom2",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\bilder\\Stilbild-Zoom2.png",
+      "sha256": "4d816a637192814fee17d17662394cca86cfd817701f6a705f0b6b2d24c53cdf"
+    },
+    {
+      "rolle": "natives Stilbild, Startzoom",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\bilder\\Stilbild-Zoom0.png",
+      "sha256": "174022cc6d4327e1e1b5f0962e779deb72cfda23145c10c9f0bb07fdbf5a1b18"
+    },
+    {
+      "rolle": "Grundgeometrie des vorigen Standes",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Weitblick\\Terrainfelder.bin",
+      "sha256": "249773ebe97d030f767bf32a5b1d44fd7da8850c4a53a2fb289f7f61d2d01e34"
+    },
+    {
+      "rolle": "mittlere Figur",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Revision\\Rig\\soldat_medium_01.glb",
+      "sha256": "c5927fb2e16f52c8e02c170c985ce951591af68a815d65f8a6ea85d3e328fe64"
+    },
+    {
+      "rolle": "leichte Figur",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Revision\\Rig\\soldat_light_01.glb",
+      "sha256": "b0e679665340fb934442f80d09884f0d12f9b754b6ae48965ae41241d41593ec"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Ansicht.gd",
+      "sha256": "abcfec1d5d04c4f875b9b2dc30bfab33b97afe9741203dd02e48c257629d1b3e"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Details.gd",
+      "sha256": "ccd5e7c415faf3d8716bbd0db2790e0cd4c06b1010c2d99437803da9530a6a7b"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\DetailsBruch.gd",
+      "sha256": "62d28bad853b8f8eea1b757a6d9e8464d2c6c513ea5072058fd06b1598e5d8cf"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\DetailsSandstein.gdshader",
+      "sha256": "656b0f8050d039db302d816032caa8d12485d25b284c11820d57a7b0164ccfa7"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Fotos.gd",
+      "sha256": "5c9484f08e85445ac48fea6b8e460ef391119968bdce5da0aa8896b728654284"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrain.gd",
+      "sha256": "327c3deabef7899029c9f2b84a0bef67ba49aa5520eebaa9e0b80405516a66fa"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainbau.py",
+      "sha256": "a0ba66c2b1e0c495ac952303f6f1cec82108cbdbd4f0f760417fad6c5c8d17b8"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainfelder.bin",
+      "sha256": "32bf02f848dbebb32247df372af79fbe42e7d08d826b1a0ca6650dfb7e0f660c"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainhoehen.bin",
+      "sha256": "2e0d5f21317357a53fee01312035be6d623b93fd5804db479402fbcac7c1d82d"
+    },
+    {
+      "rolle": "Quelle der Revision im Godot-Labor",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Terrainstein.gdshaderinc",
+      "sha256": "83af2218a576b33ca29fc64531b8b81d08a8543430e4539d5f4d2f0221debe40"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "kantenreferenz.jpg",
+      "sha256": "8b91816f2a717e436b6d543854e47df593eed436b00bf9ef0bffa625ec87e0e6"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "referenzen.jpg",
+      "sha256": "ea54cc29912185ecaed7d32171da4ac62f6f70b82542e1842de916921905f6a6"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "spielwinkel.jpg",
+      "sha256": "39a7ae2a3cec90de4211d6cb9d38724c92c09a9528b3c7aa30402e95febe2b91"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "startblick.jpg",
+      "sha256": "58c06c60f43f5612fd4efd599ec7ee140634f16201b1a4a36d6c3bb48638dd6a"
+    },
+    {
+      "rolle": "portable Ansicht im Projekt",
+      "datei": "vergleich.jpg",
+      "sha256": "4a34c6ed3392b59783542353016e47ca948c2a45c489d46f333e027b8ff25540"
+    },
+    {
+      "rolle": "Fable-Referenz und Quelldaten",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Labor-20261202\\Pumpstation\\Stilbild\\Vorlage-Kantenlicht.png",
+      "sha256": "13252f47ad35be3b368575cd9cc16e3ee426c3cced6b4ac85b2b7164d94ee782"
+    },
+    {
+      "rolle": "Fable-Referenz und Quelldaten",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Fable-20261202\\blender\\export\\gelaende_pumpstation_bruch.glb",
+      "sha256": "3df91ef7e8c1e7cf53375e1315ec43ee4aa3c1229d5e6aec843dc03c0eacaf8a"
+    },
+    {
+      "rolle": "Fable-Referenz und Quelldaten",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Fable-20261202\\blender\\export\\gelaende_pumpstation_glatt.glb",
+      "sha256": "aac89baf973a5b45af752aa99acb341d870b88242f4c85e408c97f56020b39e1"
+    },
+    {
+      "rolle": "Fable-Referenz und Quelldaten",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Frontier-Fable-20261202\\blender\\export\\gelaende_pumpstation_umland.glb",
+      "sha256": "962265c6ffb189f27a9828bd8564910e0d31e8f64b45cff158d71ecb2739e69f"
+    },
+    {
+      "rolle": "Erste eigenständige Fable-Stilprobe bei 31,68, Gegenbeispiel für durchlaufende Parallelbänke",
+      "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Fable-Pumpstation-Stilprobe-20261202\\bilder\\Fable-Pumpstation-Zoom2.png",
+      "sha256": "da5318b5c3cd5ed0ad8958c5e37c7c1de2af593b1499d64a171d26d50f24b6d5"
+    },
+    {
+      "rolle": "Gleicher Ausschnitt beider nativen Bilder, Bildkoordinaten (245, 58) bis (1365, 560) bei 1920 × 1080",
+      "datei": "felsmassen-grundriss.jpg",
+      "sha256": "1d7d6b7d7ad2449b4eceb0831807e91b26bc0b6acdb4d72c1e1b2ccc6b22b68e"
+    }
+  ],
+  "spielmassstab": {
+    "szene": "res://scenes/tests/pumpstation_massprobe/Pumpstation.tscn",
+    "engine": "Godot 4.6.2 · Forward+",
+    "projektion": "orthografisch",
+    "azimut_grad": 45,
+    "elevation_grad": 35.1,
+    "bildgroesse_px": [
+      1920,
+      1080
+    ],
+    "figuren": 4,
+    "skalierung_einsatzfigur_und_homepod": 3.97077,
+    "tuerlichte_m": 2.1,
+    "bildpaare": [
+      {
+        "ansicht": "Startwinkel",
+        "kamera_groesse": 27.94,
+        "original": "Pumpstation-Start.png",
+        "original_sha256": "bc72c1b5f27333dcd7c6c5f3439b6757dff95dd9c6379a371e5d7244e6d0f1f8",
+        "quelle": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Spielmassstab\\Pumpstation-Start.png",
+        "datei": "spielmassstab-start.jpg",
+        "sha256": "4554180cf412084f928f2d09166dd18a59d68315e25c683bc74565020d3a3fa7",
+        "bearbeitung": "JPEG-Kodierung bei voller Bildgröße für Markdown und eingebettete HTML-Ansicht"
+      },
+      {
+        "ansicht": "Eine Mausradstufe weiter",
+        "kamera_groesse": 33.52,
+        "original": "Pumpstation-Uebersicht.png",
+        "original_sha256": "4511cb2c0d564576037530ce115ca09051ec66778da0a5ddd413672ee8c3b242",
+        "quelle": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Spielmassstab\\Pumpstation-Uebersicht.png",
+        "datei": "spielmassstab-uebersicht.jpg",
+        "sha256": "aa746b739cc7a0f09997a526f21d39025acecc32b242823feb2d6ecf66364437",
+        "bearbeitung": "JPEG-Kodierung bei voller Bildgröße für Markdown und eingebettete HTML-Ansicht"
+      }
+    ],
+    "stand": "Freigegebene Vorprobe mit Faktor 3,97077. Vorgabe für die Übernahme in die Karten ist der gerundete Faktor 4,00."
+  },
+  "aschental_kartenaufnahmen": {
+    "status": "Implementierter Kartenstand zur Sichtung. Björns Bildfreigabe gilt der Laborprobe.",
+    "asset": "res://art/pumpstation_massprobe/aschental_station.scn",
+    "asset_sha256": "aac13e0b19965dfa38d961f234dd5cbb59b2e7380cb73a437e0db488ed79e954",
+    "karte": "res://maps/satellite_crash_site.json",
+    "faktor": 4.0,
+    "nachbarfelder": [
+      [
+        -20,
+        2
+      ],
+      [
+        -21,
+        2
+      ]
+    ],
+    "quellen": [
+      {
+        "rolle": "Aschental · Start",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Korrektur\\Aschental-28.png",
+        "sha256": "f8af4629f67e91c074290174f1fe86ad18aaa3f5305243c5fad0572a31d7bae3",
+        "vorschau": "aschental-start.jpg",
+        "vorschau_sha256": "ef2c9c00a20a408d362fde643bde36f197ded784fe5f2ce9e78f352ff3493684",
+        "kamera": "Kartenaufnahme bei 4,00 · 45° Azimut, 35° Elevation, 27,94 orthografisch.",
+        "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
+      },
+      {
+        "rolle": "Aschental · Übersicht",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Korrektur\\Aschental-34.png",
+        "sha256": "0125cb6c92824d3f3e7673785329237adc845f87fe842deb759213afee14dc45",
+        "vorschau": "aschental-uebersicht.jpg",
+        "vorschau_sha256": "e4fee0790a5c58ae94c5575ef3f858f2a4aabcd0d25a73e76380cb48fe9141ce",
+        "kamera": "Gleicher Ausschnitt und Sonnenstand · eine Zoomstufe weiter, 33,52 orthografisch.",
+        "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
+      },
+      {
+        "rolle": "Aschental · Tür",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Korrektur\\Aschental-5.png",
+        "sha256": "9d899ad20a0a06f6f9760d8297fe5ad615ea88fad65fca9dd06310c7767fed03",
+        "vorschau": "aschental-tuer.jpg",
+        "vorschau_sha256": "4aefc706eacb32bdb9a2cc1660280a032968f9d98f0dd8a99bb530611b416aaa",
+        "kamera": "Frontansicht mit leichter und mittlerer Rüstung auf Nachbarfeldern. Freie Höhe im importierten Rahmen 2,100153 m.",
+        "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
+      },
+      {
+        "rolle": "Aschental · vorher",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Vorher\\Aschental-34.png",
+        "sha256": "2683bfcfb7538368dad8e0ae54e1b9e634dc67342d79917ec9d6b27ae27d023a",
+        "vorschau": "aschental-vorher.jpg",
+        "vorschau_sha256": "e77e3453e851caaca93add0e23b856be00d6dc9375e59db4986797c381d637d8",
+        "kamera": "Gleiche Karte vor der Anlage bei Kamera 33,52, mit denselben Ausrüstungsstufen.",
+        "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
+      },
+      {
+        "rolle": "Aschental · Schritt durch die Tür",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Korrektur\\Aschental-Tuerschritt.png",
+        "sha256": "a4698e53acc1dee9c944f07d8275c988634209685bb5c3229b66388d92b68eec",
+        "vorschau": "aschental-tuerschritt.jpg",
+        "vorschau_sha256": "5b21af05fab88b6683f94f53d19a1458ed4b560cdd6094a57d5b0c7b498776bf",
+        "kamera": "Eine ausgerüstete Figur im Schritt über das Türhex, daneben die zweite in Idle. Die Dachprojektion zeigt den Innenraum.",
+        "ursprung": "Godot 4.6.2 · echte Hex-Bewegung und TerrainMap3DView"
+      }
+    ]
+  }
+}
