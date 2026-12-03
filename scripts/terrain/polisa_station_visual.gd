@@ -7,6 +7,10 @@ const FACTS := "res://art/polisar_r09_20261114/layout_compiled.json"
 const MODEL: PackedScene = preload("res://Assets/curated/polisar_r09_20261114/polisar_station.glb")
 const FIELD_LAYOUT := "res://art/polisar_r09_20261114/layout_field_compiled.json"
 const FIELD_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_field.glb"
+const ADMIN_LAYOUT := "res://art/polisar_r09_20261114/layout_administration_compiled.json"
+const ADMIN_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_administration.glb"
+const CLINIC_LAYOUT := "res://art/polisar_r09_20261114/layout_clinic_compiled.json"
+const CLINIC_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_clinic.glb"
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -18,21 +22,24 @@ const CYAN := "7fe0dc"
 const HIDDEN_NODES: PackedStringArray = ["Daecher", "Ring_Links", "Ring_Rechts", "Heck_Dekoration"]
 const ROOM_DIR := "res://Assets/curated/polisa_raeume_20261201/"
 const RING_FILE := "ring.glb"
-## Ring des Tripo-Bausatzes: flach um das Deck; Mittelpunkt und Durchmesser in Kartenebeneneinheiten, Oberkante knapp unter dem Deck.
-const RING_CENTER := Vector2(0, 6)
-const RING_DIAMETER := 170.0
+## The normalized Tripo export rests on y = 0. Its center plane is at y = 0.0452.
+const RING_LOCAL_MID_Y := 0.0452
 ## Raeume am Heck (hinter den Laeden, Tuer nach vorn zur Station): Verwaltung groesser und prunkvoller als die Laeden.
 const REAR_ROOMS: Array[Dictionary] = [
 	{"id": "administration", "file": "verwaltung.glb", "center": Vector2(-14, -34), "width": 28.0, "title": "VERWALTUNG"},
 	{"id": "medical", "file": "krankenstation.glb", "center": Vector2(20, -32), "width": 20.0, "title": "KRANKENSTATION"}]
 @export var field_layout := false
+@export var administration_layout := false
+@export var clinic_layout := false
 var _showcase_count := 0
 
 func _ready() -> void:
 	if get_child_count() > 0: return
 	name = "PolisarR09Visual"
-	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FIELD_LAYOUT if field_layout else FACTS))
-	var scene: PackedScene = load(FIELD_MODEL) if field_layout else MODEL
+	var facts_path := ADMIN_LAYOUT if administration_layout else (FIELD_LAYOUT if field_layout else FACTS)
+	if clinic_layout: facts_path = CLINIC_LAYOUT
+	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(facts_path))
+	var scene: PackedScene = load(CLINIC_MODEL) if clinic_layout else (load(ADMIN_MODEL) if administration_layout else (load(FIELD_MODEL) if field_layout else MODEL))
 	if scene == null: return
 	var model: Node3D = scene.instantiate()
 	model.name = "PolisarModel"
@@ -64,22 +71,77 @@ func _ready() -> void:
 		if String(block.kind) == "sign":
 			var r: Array = block.rect
 			_label(String(facts.display_name), Vector3((float(r[0]) + float(r[2])) * .5 - 1.2, float(block.height) - 1.2, float(r[3]) + .46), .085, false, false)
-	_build_kit_parts()
+	_build_kit_parts(engineering, facts)
 	_build_space_extent(facts)
 	set_meta("polisa_visual_metrics", {"static_triangles": triangles, "static_mesh_nodes": mesh_nodes, "primitive_boxes": 0,
 		"showcase_rigs": _showcase_count, "collision_nodes": 0, "dynamic_lights": 0, "layout_sha256": facts.layout_sha256})
 
 ## Tripo-Bausatz (Ring, Verwaltung, Krankenstation): normierte Modelle (Breite 1), unten bei y = 0; hier auf Kartenmass skaliert.
-func _build_kit_parts() -> void:
-	var ring := _place_kit_model(RING_FILE, "PolisaKitRing", RING_CENTER, RING_DIAMETER)
-	if ring != null: ring.position.y = -RING_DIAMETER * .09
+func _build_kit_parts(engineering: Dictionary, facts: Dictionary) -> void:
+	var ring_count := _build_axle_rings(engineering)
 	var placed := 0
 	for entry: Dictionary in REAR_ROOMS:
+		var open_room: Dictionary = facts.get(entry.id, {})
+		if not open_room.is_empty():
+			if _build_open_room(entry, open_room): placed += 1
+			continue
 		var room := _place_kit_model(String(entry.file), "PolisaRoom_" + String(entry.id), entry.center, float(entry.width))
 		if room == null: continue
 		placed += 1
 		_label(String(entry.title), Vector3(entry.center.x, 6.6, entry.center.y + float(entry.width) * .4), .06, false, false)
-	set_meta("polisa_kit_parts", {"ring": ring != null, "rear_rooms": placed})
+	set_meta("polisa_kit_parts", {"ring": ring_count > 0, "rear_rooms": placed})
+
+func _build_open_room(entry: Dictionary, layout: Dictionary) -> bool:
+	var dimensions := float(layout.scale)
+	var center := Vector2(float(layout.center[0]), float(layout.center[1]))
+	var filename := String(layout.get("file", String(entry.file).get_basename() + "_begehbar.glb"))
+	var room := _place_kit_model(filename, "PolisaRoom_" + String(entry.id), center, dimensions)
+	if room == null: return false
+	room.position.y = float(layout.floor_offset)
+	room.scale.x = float(layout.get("width_scale", dimensions))
+	var doorway := Vector2(float(layout.door[0]), float(layout.door[1]))
+	var half_width := float(layout.door_width) * 0.5
+	var clear_height := float(layout.door_height)
+	var frame := SurfaceTool.new()
+	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side: float in [-1.0, 1.0]:
+		_box(frame, Vector3(.20, clear_height, .47), Vector3(doorway.x + side * (half_width + .10), clear_height * .5, doorway.y))
+	_box(frame, Vector3(half_width * 2.0 + .40, .22, .47), Vector3(doorway.x, clear_height + .11, doorway.y))
+	_commit(frame, "AdministrationDoorFrame" if entry.id == "administration" else "MedicalDoorFrame", HULL, false)
+	_label(String(entry.title), Vector3(doorway.x, 5.0, doorway.y + 1.25), .030, false, false)
+	if entry.id == "administration":
+		_label("Datenterminal", Vector3(float(layout.terminal_model[0]), 5.3, float(layout.terminal_model[1])), .034, false, true)
+	else:
+		_label("Behandlungsplatz", Vector3(float(layout.bed_model[0]), 5.3, float(layout.bed_model[1])), .034, false, true)
+	return true
+
+func _build_axle_rings(engineering: Dictionary) -> int:
+	var diameter := float(engineering.ring_radius) * 2.0
+	var axle_y := float(engineering.axle_y)
+	var axle_z := float(engineering.axle_z)
+	var mounts := SurfaceTool.new()
+	mounts.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var placed := 0
+	for value: float in engineering.ring_x:
+		var ring_name := "PolisaKitRing" if value < 0.0 else "PolisaKitRingRight"
+		var ring := _place_kit_model(RING_FILE, ring_name, Vector2(value, axle_z), diameter)
+		if ring == null: continue
+		# The shaft runs along X. Rotate the flat XZ ring into the YZ plane
+		# and center its thickness on the bearing in the Blender model.
+		ring.rotation_degrees.z = 90.0
+		ring.position += Vector3(RING_LOCAL_MID_Y * diameter, axle_y, 0.0)
+		var bearing := Vector3(value, axle_y, axle_z)
+		# Meet the four short inner arms in the Tripo mesh and carry them to the hub.
+		for rise: float in [-1.0, 1.0]:
+			for depth: float in [-1.0, 1.0]:
+				var end := Vector3(0.0, rise * 0.176, depth * 0.190) * diameter
+				var strut := BoxMesh.new()
+				strut.size = Vector3(1.0, 1.2, end.length())
+				mounts.append_from(strut, 0, Transform3D(Basis.looking_at(end), bearing + end * 0.5))
+		placed += 1
+	if placed > 0:
+		_commit(mounts, "PolisaRingMounts", STEEL, false)
+	return placed
 
 func _place_kit_model(file: String, node_name: String, center: Vector2, width: float) -> Node3D:
 	var path := ROOM_DIR + file

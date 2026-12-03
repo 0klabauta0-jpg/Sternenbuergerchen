@@ -4,9 +4,11 @@ Stand 3. Dezember 2026. Abgleich mit der [Übergabe](UEBERGABE_PUMPSTATION_KARTE
 
 ## Spielweg und Baumaßnahme
 
-Im Einzelspieler die Kampagne starten. Den Satellitenauftrag annehmen, mit der Cutlass abheben, zum Glut-Orbit springen und den Satellitenort Aschental anfliegen. Am regulären Landefeld (7, 11) landen und den Trupp absetzen. Die Pumpstation steht nordwestlich am Hang. Die Tür liegt bei (−18, 0), das Vorfeld bei (−20, 2). Mit einem Bewegen-Auftrag auf das freie Werkstattfeld (4, −6) läuft die Formation über den Homepod und die Gangreihe r = −6. Für den Rückweg einen Bewegen-Auftrag zum Vorfeld (−20, 3) setzen. Der Anker „Pumpstation“ ist im Editor auffindbar.
+Zum [neuen Geländestand und Bildvergleich](ASCHENTAL_REFERENZLANDSCHAFT_2026_12_03.md) gehört das nach der Geländeübernahme neu ausgerichtete Deck.
 
-Die Sternkartenliste hat in Aschental einen benannten Ort und 104 explizite Props auf 512 × 256 Feldern. Kestrel und Windbruch haben jeweils zwei Orte und 132 bzw. 141 Props. Relaisgrat hat 58 Props auf 128 × 128 Feldern. Der Baustandort liegt etwa 21 Einheiten vom Pad entfernt zwischen vorhandenem Hang und trockenem Bach. Die native Vorheraufnahme zeigt Felsgruppen, die beim Grundriss berücksichtigt werden mussten.
+Im Einzelspieler die Kampagne starten. Den Satellitenauftrag annehmen, mit der Cutlass abheben, zum Glut-Orbit springen und den Satellitenort Aschental anfliegen. Das große Landedeck liegt nordöstlich der Anlage. Über die Schiffskarte die Landezone setzen und auf das Deck klicken. Die Anflugplanung zentriert den Klick auf Hex (25, −22). Nach dem Absetzen den Trupp zunächst zum Vorfeld (−20, 3) führen. Die Tür liegt bei (−18, 0). Ein Bewegen-Auftrag auf das freie Werkstattfeld (4, −6) führt vom Vorfeld über den Homepod und die Gangreihe r = −6. Für den Rückweg das Vorfeld (−20, 3) anwählen. Der Anker „Pumpstation“ ist im Editor auffindbar.
+
+Die Sternkartenliste hat in Aschental einen benannten Ort und 104 explizite Props auf 512 × 256 Feldern. Kestrel und Windbruch haben jeweils zwei Orte und 132 bzw. 141 Props. Relaisgrat hat 58 Props auf 128 × 128 Feldern. In der ersten Kartenrevision lag der Baustandort etwa 21 Einheiten vom Pad entfernt zwischen vorhandenem Hang und trockenem Bach. Die native Vorheraufnahme zeigt Felsgruppen, die beim Grundriss berücksichtigt werden mussten.
 
 Der Autorenskriptlauf setzt die Anlage und die Zufahrt in die vorgesehene Karte. Beim Vergleich mit 948040faf sind 408 Tile-Datensätze geändert. Die bestehenden Missionsmarker und Patrouillen bleiben an ihren Positionen. Die Technik setzt auf den vorhandenen Talboden und Tageslicht. Wand, Tanks, Kisten, Generator und Ufersteine nutzen die vorhandene Blocker-Darstellung und die Tile-Wahrheit. Die Dächer reagieren auf Figuren im Innenraum.
 
@@ -62,7 +64,7 @@ Für direkt gesetzte Referenz-Props sind Fass 0,60 × 0,90 × 0,60 m, Kistenstap
 | Kartenstart und Ressourcenübergabe | 67/0 über alle 18 produktiven Boden-/Basisstarts. Aschental bereitete alle 2.161 Chunks vor. |
 | Basis-Clearance und Befehlsspeicherung | 12/0 und 18/0 |
 | Admission und breite Kartenprüfung | 68/1 bei der ungültigen H8-Rampe und 307/2 bei den Zielzellen der zwei Stationskarten |
-| Einzelspieler bis zur Station | 44/0. Echter Anflug, Landung, Tür und Gang in beide Richtungen. In der Werkstatt gespeichert und auf demselben Hex fortgesetzt. |
+| Einzelspieler ab neuem Landedeck | 48/0. Echter Anflug im Feldmaß, Weg vom Deck zum Vorfeld, Tür und Gang in beide Richtungen. In der Werkstatt gespeichert und auf demselben Hex fortgesetzt. |
 | Globale Asset-Migration | Offen. Karteninventar, gemeinsame Figurenkalibrierung und Aschental-Integration bilden den ersten Stand. |
 
 [Pull Request #4](https://github.com/0klabauta0-jpg/Sternenbuergerchen/pull/4) enthält den Aschental-Kartenstand und die gemeinsame Figurenkalibrierung. Die vollständige Größenumstellung der übrigen Karten-Assets bleibt ein eigener Arbeitsschritt.

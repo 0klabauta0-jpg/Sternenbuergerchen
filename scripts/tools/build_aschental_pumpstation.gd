@@ -6,6 +6,7 @@ const HOME := "res://art/homepod_massprobe/homepod_tuer_210.glb"
 const TERRAIN := "res://art/pumpstation_massprobe/landschaft.scn"
 const OUTPUT := "res://art/pumpstation_massprobe/aschental_station.scn"
 const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
+const ROUNDED_ROOF = preload("res://scripts/terrain/frontier_rounded_roof.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const PIPE_DATA := "res://data/reference/aschental_pipe_cells.json"
 const SITE_PLANE := Vector2(-4.75, -2.869752422706632)
@@ -88,20 +89,87 @@ func _build() -> void:
 	# in the same profile at their junction, keeping the tank-side flange in place.
 	var pipe := tech.get_node("Leitung_zur_Ansaugung") as MeshInstance3D
 	_lift_stream_pipe(pipe, tech)
-	tech.get_node("Ansaugsockel_im_Kies").position.y += 1.97
+	_fit_stream_intake(tech)
+	_add_rounded_roofs(station)
 	tech.get_node("Tankfeld").position.y += 0.095
 	_add_bank_rocks(station)
 
 	_set_owners(station, station)
 	var packed := PackedScene.new()
-	var result := _write_pipe_hexes(pipe)
+	var output_path := OUTPUT
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--output="):
+			output_path = argument.trim_prefix("--output=")
+	var result := _write_pipe_hexes(pipe) if output_path == OUTPUT else OK
 	if result == OK:
 		result = packed.pack(station)
 	if result == OK:
-		result = ResourceSaver.save(packed, OUTPUT, ResourceSaver.FLAG_COMPRESS)
+		result = ResourceSaver.save(packed, output_path, ResourceSaver.FLAG_COMPRESS)
 	station.free()
 	print("ASCHENTAL_PUMPSTATION_BUILD result=", result)
 	quit(0 if result == OK else 1)
+
+
+func _add_rounded_roofs(station: Node3D) -> void:
+	var pod := station.find_child("Homepoddach", true, false) as Node3D
+	var gang := station.find_child("Gangdach", true, false) as Node3D
+	var hub := station.find_child("Kreuzungsdach", true, false) as Node3D
+	ROUNDED_ROOF.add_cover(pod, station, Rect2(-17.35, -4.85, 11.55, 7.64), 2.61, 0.78)
+	# Carry the original rooftop service cylinder and fittings with the
+	# cutaway cover, seating them on the new curved sheet.
+	for part in ["tripo_part_5", "tripo_part_68", "tripo_part_69"]:
+		var fitting := pod.get_parent().find_child(part, true, false) as Node3D
+		fitting.reparent(pod, true)
+		fitting.global_position += Vector3(-0.15, 0.63, 0.64)
+	ROUNDED_ROOF.add_cover(gang, station, Rect2(-5.96, -3.20, 5.53, 2.40), 2.64, 0.39)
+	ROUNDED_ROOF.add_cover(hub, station, Rect2(-1.12, -4.09, 4.24, 4.18), 3.01, 0.50)
+
+
+func _fit_stream_intake(tech: Node3D) -> void:
+	# The authored pipe ends at x=1.45, centered around z=16.76 and
+	# y=0.59 above the dry bed. Keep that axis for the flange and strainer.
+	tech.get_node("Ansaugsockel_im_Kies").free()
+	var intake := Node3D.new()
+	intake.name = "Ansaugfilter"
+	tech.add_child(intake)
+	intake.position = Vector3(1.12, FLOOR, 16.76)
+	var bed := _intake_material(Color("#8d826c"))
+	var shell := _intake_material(Color("#597170"))
+	var rim := _intake_material(Color("#aea891"))
+	var grille := _intake_material(Color("#363f3c"))
+	_cylinder(intake, "Auflager", Vector3(0, 0.065, 0), 0.84, 0.74, 0.19, bed)
+	_cylinder(intake, "Filtergehaeuse", Vector3(0, 0.41, 0), 0.54, 0.56, 0.50, shell)
+	_cylinder(intake, "Verschlussring", Vector3(0, 0.67, 0), 0.58, 0.57, 0.09, rim)
+	_cylinder(intake, "Sieb", Vector3(0, 0.72, 0), 0.47, 0.49, 0.055, grille)
+	var collar := _cylinder(intake, "Rohrflansch", Vector3(0.62, 0.594, 0), 0.295, 0.295, 0.18, rim)
+	collar.rotation.z = PI * 0.5
+	for z: float in [-0.31, -0.21, -0.11, 0, 0.11, 0.21, 0.31]:
+		var span := 2.0 * sqrt(0.442 * 0.442 - z * z)
+		_box(intake, "SiebStab", Vector3(-span * 0.5, 0.75, z - 0.021), Vector3(span, 0.027, 0.042), rim)
+
+
+func _intake_material(color: Color) -> StandardMaterial3D:
+	var finish := StandardMaterial3D.new()
+	finish.albedo_color = color
+	finish.roughness = 0.86
+	return finish
+
+
+func _cylinder(parent: Node3D, label: String, center: Vector3, lower_radius: float, upper_radius: float,
+		height: float, finish: Material) -> MeshInstance3D:
+	var detail := MeshInstance3D.new()
+	var shape := CylinderMesh.new()
+	shape.bottom_radius = lower_radius
+	shape.top_radius = upper_radius
+	shape.height = height
+	shape.radial_segments = 24
+	shape.rings = 0
+	shape.material = finish
+	detail.mesh = shape
+	detail.name = label
+	detail.position = center
+	parent.add_child(detail)
+	return detail
 
 
 func _add_bank_rocks(station: Node3D) -> void:

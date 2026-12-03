@@ -919,6 +919,16 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 		return _request_space_wing_command(payload.command)
 	if operation == "select_location_view_craft":
 		return _flow.call("select_location_view_craft", String(payload.get("location_id", "")), String(payload.get("craft_id", "")))
+	if operation == "station_walk_to_terminal":
+		var craft_id := String(payload.get("craft_id", ""))
+		if payload.get("service_location_id") != "polisa" or _service_context(craft_id).get("location_id") != "polisa":
+			return _reject("station_service_required", "Wähle ein gelandetes Serviceschiff auf Polisar.")
+		var controller := _polisa_station_controller(craft_id)
+		if controller == null or not controller.has_method("request_polisa_administration_walk"):
+			return _reject("terminal_unavailable", "Wähle das Serviceschiff auf Polisar aus.")
+		return controller.call("request_polisa_administration_walk", craft_id)
+	if operation in ["station_walk_to_clinic", "station_treat_crew"]:
+		return _request_polisa_clinic(operation, payload)
 	if payload.has("service_location_id") and operation in ["buy", "sell", "standing_accept", "standing_deliver", "refuel", "repair", "inventory_transfer", "inventory_equip", "return_homebase", "station_buy_ship", "station_build_home_pad", "station_install_ship_component", "station_deploy_crew", "station_handoff_crew", "station_board_crew"]:
 		var live_context := _service_context(String(payload.get("craft_id", "")))
 		if String(payload.service_location_id).is_empty() or String(live_context.get("location_id", "")) != String(payload.service_location_id):
@@ -2850,10 +2860,10 @@ func _field_inventory_context(unit_id: String,craft_id: String) -> Dictionary:
 		var members: Array=Array(_flow.call("_find_mission_drop_card_in_planning_state",craft_id).get("embarked_unit_ids",[]))
 		if not members.has(unit_id): return {}
 	var access: Array=["unit:"+unit_id+":backpack"]
-	if controller.call("_is_parked_campaign_dropship",craft_id) and unit.position.distance_to(controller.call("_campaign_landed_craft_position",craft_id))<=128.0: access.append("craft:"+craft_id)
+	var near_ship: bool = controller.call("is_campaign_unit_at_ship_access", craft_id, unit)
+	if near_ship: access.append("craft:"+craft_id)
 	if String(_service_context(craft_id).get("location_id", "")) == "polisa":
 		var service_position: Vector2 = controller.get_node("../TerrainRegistry").call("grid_to_world", Vector2i.ZERO) if controller.get_node_or_null("../TerrainRegistry") != null else Vector2.ZERO
-		var near_ship: bool = controller.call("_is_parked_campaign_dropship", craft_id) and unit.position.distance_to(controller.call("_campaign_landed_craft_position", craft_id)) <= 128.0
 		if near_ship or unit.position.distance_to(service_position) <= 128.0:
 			if not access.has("craft:"+craft_id): access.append("craft:"+craft_id)
 			return {"accessible_containers":access, "unit_id":unit_id, "equipment_allowed":true, "station_context":true}
@@ -2957,6 +2967,104 @@ func _station_upload_container(job_id: String, job: Dictionary, craft_id: String
 	if status != "pending_upload" and not (status == "active" and bool(job.get("home_upload", false))): return ""
 	return _station_chip_container("satellite_chip" if job_id == "satellite_recovery" else "outpost_chip", craft_id)
 
+
+func _polisa_station_controller(craft_id: String) -> Node:
+	var view: Dictionary = _flow.call("get_location_view_snapshot")
+	if craft_id.is_empty() or view.get("location_id") != "polisa" or view.get("craft_id") != craft_id:
+		return null
+	var mission: Node = _flow.call("get_mission_for_craft", craft_id)
+	return mission.get_node_or_null("TacticalController") if is_instance_valid(mission) and not mission.is_queued_for_deletion() else null
+
+
+func _polisa_administration_access(craft_id: String) -> Dictionary:
+	var controller := _polisa_station_controller(craft_id)
+	if controller == null or not controller.has_method("get_polisa_administration_access"):
+		return {"ready":false,"can_walk":false,"reason":"terminal_unavailable","message":"Wähle das Serviceschiff auf Polisar aus."}
+	return controller.call("get_polisa_administration_access", craft_id)
+
+
+const CLINIC_RECOVERY = preload("res://scripts/core/personnel_recovery_runtime.gd")
+
+
+func _polisa_clinic_patient(simulation: Node, craft_id: String, unit_id: String, profile: Dictionary) -> Dictionary:
+	var facts: Dictionary = simulation.get_polisa_clinic_patient(craft_id, unit_id)
+	if not facts.ok:
+		facts["message"] = "Der Behandlungsplatz ist nicht verfügbar." if facts.reason == "clinic_unavailable" else "Diese Person gehört nicht zur verfügbaren Besatzung."
+		return facts
+	var wounded := _campaign_mode and CLINIC_RECOVERY.is_wounded(profile)
+	var needs_treatment: bool = wounded or int(facts.health) < int(facts.max_health)
+	var mobile := bool(facts.mobile)
+	var at_clinic := bool(facts.at_clinic)
+	var reason := ""
+	var message := "Zur Behandlung bereit."
+	if not needs_treatment:
+		reason = "patient_healthy"
+		message = "Diese Person braucht keine Behandlung."
+	elif not mobile:
+		reason = "patient_unavailable"
+		message = "Diese Person kann aktuell nicht zur Krankenstation laufen."
+	elif not at_clinic:
+		reason = "patient_not_at_clinic"
+		message = "Diese Person muss zum Behandlungsplatz gehen."
+	return {"ok":true,"unit_id":unit_id,"name":String(profile.get("display_name", unit_id)),"health":facts.health,"max_health":facts.max_health,
+		"vital_state":facts.vital_state,"campaign_wounded":wounded,"needs_treatment":needs_treatment,"can_walk":needs_treatment and mobile and not at_clinic,
+		"can_treat":needs_treatment and at_clinic,"reason":reason,"message":message}
+
+
+func _polisa_clinic_snapshot(craft_id: String) -> Dictionary:
+	var controller := _polisa_station_controller(craft_id) if not craft_id.is_empty() else null
+	if controller == null or not controller.call("_is_parked_campaign_dropship", craft_id):
+		return {"message":"Wähle ein gelandetes Serviceschiff auf Polisar.","patients":[]}
+	var simulation := controller.get_node_or_null("../SimulationRoot")
+	if simulation == null or Dictionary(simulation.get_polisa_clinic_site()).is_empty():
+		return {"message":"Der Behandlungsplatz ist für diesen Stationsbesuch nicht verfügbar.","patients":[]}
+	var crew: PackedStringArray = controller.call("_campaign_craft_crew_ids", craft_id)
+	var patients: Array = []
+	for profile: Dictionary in Array(_flow.get("_all_team_units")):
+		var id := String(profile.get("unit_id", ""))
+		if not crew.has(id):
+			continue
+		var patient := _polisa_clinic_patient(simulation, craft_id, id, profile)
+		if patient.get("needs_treatment", false) and patient.vital_state != "dead":
+			patients.append(patient)
+	return {"message":"Keine Verwundeten in der gewählten Besatzung." if patients.is_empty() else "Behandlung am Behandlungsplatz in der Krankenstation.","patients":patients}
+
+
+func _request_polisa_clinic(operation: String, payload: Dictionary) -> Dictionary:
+	var craft_id := String(payload.get("craft_id", ""))
+	var unit_id := String(payload.get("unit_id", ""))
+	if payload.get("service_location_id") != "polisa" or _service_context(craft_id).get("location_id") != "polisa":
+		return _reject("clinic_unavailable", "Wähle ein gelandetes Serviceschiff auf Polisar.")
+	var controller := _polisa_station_controller(craft_id)
+	var simulation := controller.get_node_or_null("../SimulationRoot") if controller != null else null
+	if simulation == null or get_tree().paused:
+		return _reject("clinic_unavailable", "Der Behandlungsplatz ist aktuell nicht verfügbar.")
+	var profile: Dictionary = {}
+	for row: Dictionary in Array(_flow.get("_all_team_units")):
+		if row.get("unit_id") == unit_id:
+			profile = row
+			break
+	var patient := _polisa_clinic_patient(simulation, craft_id, unit_id, profile)
+	if not patient.ok:
+		return _reject(patient.reason, patient.message)
+	if operation == "station_walk_to_clinic" and patient.can_walk:
+		return controller.call("request_polisa_clinic_walk", craft_id, unit_id)
+	if not patient.can_treat:
+		return _reject(patient.reason, patient.message)
+	if operation == "station_walk_to_clinic":
+		return {"ok":true,"unit_id":unit_id,"message":"Diese Person ist bereits am Behandlungsplatz."}
+	var restored := 0
+	if int(patient.health) < int(patient.max_health):
+		var result: Dictionary = simulation.treat_polisa_ground_patient(craft_id, unit_id)
+		if not result.ok:
+			return _reject(result.reason, "Die Behandlung ist momentan nicht möglich.")
+		restored = int(result.restored_health)
+	var recovered: bool = bool(patient.campaign_wounded) and bool(_flow.call("complete_polisa_campaign_recovery", craft_id, unit_id))
+	if restored <= 0 and not recovered:
+		return _reject("treatment_changed", "Die Behandlung ist momentan nicht möglich.")
+	return {"ok":true,"unit_id":unit_id,"restored_health":restored,"campaign_recovered":recovered,"message":"%s wurde behandelt." % patient.name}
+
+
 ## Polisa-Verwaltung: Hochlade-Auftraege fuer die Verwaltungsseite (Titel, Chip liegt am gewaehlten Schiff).
 func _polisa_upload_rows(craft_id: String) -> Array:
 	var rows: Array = []
@@ -3047,6 +3155,9 @@ func _request_campaign_action(operation: String, payload: Dictionary, request_id
 		# Polisa-Verwaltung (Wunsch 01.12.2026): Missionsdaten werden nur noch auf Polisa hochgeladen, nicht mehr am Heimatterminal.
 		if String(payload.get("service_location_id", "")) != "polisa" or String(_service_context(craft_id).get("location_id", "")) != "polisa":
 			return _reject("upload_requires_station","Missionsdaten werden in Polisa, in der Verwaltung, hochgeladen")
+		var access := _polisa_administration_access(craft_id)
+		if not access.ready:
+			return _reject(access.reason, access.message)
 		var job_id := String(payload.get("job_id",""))
 		if job_id.is_empty():
 			for id in snapshot.jobs:
@@ -3452,12 +3563,13 @@ func get_polisa_snapshot(snapshot: Dictionary = {}) -> Dictionary:
 		if residents.has(id): station_residents.append({"unit_id":id,"name":String(profile.get("display_name", id))})
 	var local_capability: Dictionary = _flow.call("get_polisa_local_ship_purchase_capability") if _flow.has_method("get_polisa_local_ship_purchase_capability") else {"available":false,"message":"Lokale Ausgabe noch nicht verfügbar"}
 	var crew_handoff: Dictionary = _flow.call("get_polisa_crew_handoff_snapshot", craft_id) if not craft_id.is_empty() and _flow.has_method("get_polisa_crew_handoff_snapshot") else {}
+	var administration := _polisa_administration_access(craft_id) if not craft_id.is_empty() else {}
 	return {"service_dispatch":_polisa_shuttle_dispatcher.get_snapshot() if _polisa_shuttle_dispatcher != null else {},"crew_handoff":crew_handoff,"local_pickup_available":bool(local_capability.get("available", false)),"local_pickup_reason":String(local_capability.get("message", "")),"equipment":_ship_equipment.get_snapshot(craft_id) if _ship_equipment != null and not craft_id.is_empty() else {},"local_crafts":local_crafts,"selection_required":craft_id.is_empty() and not local_crafts.is_empty(),"craft_id":craft_id,"craft_name":String(Dictionary(_flow.call("_find_homebase_aircraft_definition",craft_id)).get("display_name",craft_id)),"service_ready":String(Dictionary(contexts.get(craft_id, {})).get("location_id", ""))=="polisa",
 		"fuel":float(Dictionary(supply.get("fuel_by_craft_id", {})).get(craft_id, 0.0)),"fuel_registered":Dictionary(supply.get("fuel_by_craft_id", {})).has(craft_id),
 		"fuel_capacity":float(supply.get("fuel_capacity", 0.0)),"fuel_price_per_unit":float(supply.get("fuel_price_per_unit", 0.0)),
 		"credits":int(supply.get("credits", 0)),"offers":offers,"stock":supply.get("stock_by_offer_id", {}),"inventory":supply.get("inventory", {}),
 		"people":people,"station_residents":station_residents,"blueprints":supply.get("blueprints", []),"require_blueprints":_campaign_mode,"revision":int(supply.get("revision", 0)),
-		"cargo_transfer":_cargo_transfer.get_snapshot(),"free_home_pad":_polisa_free_home_pad(),"home_pad_count":int(supply.get("station_home_pads", 2)),"campaign_mode":_campaign_mode,"buy_orders":_polisa_buy_orders(supply),"uploads":_polisa_upload_rows(craft_id)}
+		"cargo_transfer":_cargo_transfer.get_snapshot(),"free_home_pad":_polisa_free_home_pad(),"home_pad_count":int(supply.get("station_home_pads", 2)),"campaign_mode":_campaign_mode,"buy_orders":_polisa_buy_orders(supply),"uploads":_polisa_upload_rows(craft_id),"administration_terminal":administration,"medical_clinic":_polisa_clinic_snapshot(craft_id)}
 
 
 func _build_polisa_home_pad(count: int) -> Dictionary:

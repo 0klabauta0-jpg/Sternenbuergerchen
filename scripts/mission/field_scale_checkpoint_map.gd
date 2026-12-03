@@ -15,9 +15,41 @@ const OUTPOST_REFERENCES := {
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_before_outpost_sites.json",
 	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/gm02_before_outpost_sites.json",
 }
+const STANDARD_PADS_KIND := "standard_landing_decks_previous"
+const STANDARD_PAD_REFERENCES := {
+	"res://maps/Ground_Mission01_32x32.json": "res://data/reference/field_scale_legacy/Ground_Mission01_32x32_before_standard_pads.json",
+	"res://maps/satellite_crash_site.json": "res://data/reference/field_scale_legacy/satellite_crash_site_before_standard_pads.json",
+	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_standard_pads.json",
+	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_standard_pads.json",
+	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128_before_standard_pads.json",
+}
+const GM01_MAP := "res://maps/Ground_Mission01_32x32.json"
+const GM01_INSTALLATIONS_KIND := "gm01_installations_previous"
+const GM01_INSTALLATIONS_PREVIOUS := "res://data/reference/field_scale_legacy/Ground_Mission01_before_field_installations.json"
+const FIXTURES_KIND := "field_fixtures_previous"
+const FIXTURES_REFERENCES := {
+	"res://maps/Ground_Mission01_32x32.json": "res://data/reference/field_scale_legacy/Ground_Mission01_32x32_before_field_fixtures.json",
+	"res://maps/satellite_crash_site.json": "res://data/reference/field_scale_legacy/satellite_crash_site_before_field_fixtures.json",
+	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_field_fixtures.json",
+	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_field_fixtures.json",
+	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128_before_field_fixtures.json",
+}
+const ASCHENTAL_MAP := "res://maps/satellite_crash_site.json"
+const ASCHENTAL_REFERENCE_KIND := "aschental_reference_terrain_previous"
+const ASCHENTAL_REFERENCE_PREVIOUS := "res://data/reference/field_scale_legacy/satellite_crash_site_before_reference_terrain.json"
+const ASCHENTAL_REFERENCE_FIELDS := ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id", "height_level", "type_id", "surface_type", "edge_type", "ramp_direction"]
 const POLISA := "res://maps/polisa_station.json"
+const POLISA_MAP_ID := "Polisa / Freie Raumstation"
 const POLISA_PREVIOUS := "res://data/reference/field_scale_legacy/polisa_before_field_scale.json"
 const POLISA_FINGERPRINT := "13265ebd4573223c8142e7324f539b60eeda9938e06e0434ba9aaae047c16be9"
+const POLISA_BEFORE_ADMINISTRATION := "res://data/reference/field_scale_legacy/polisa_before_administration.json"
+const POLISA_BEFORE_ADMINISTRATION_FINGERPRINT := "db490df7d38489c858b67de2ded7ad116ae208e78a6f2b95e06cde9d387b520d"
+const POLISA_BEFORE_ADMINISTRATION_BYTES := 1030766
+const POLISA_BEFORE_ADMINISTRATION_SHA := "415ff1ac932631a4a17d17ffd9568a3b90c7e80bdf07977b07575ba78ebcd3b9"
+const POLISA_BEFORE_CLINIC := "res://data/reference/field_scale_legacy/polisa_before_clinic.json"
+const POLISA_BEFORE_CLINIC_FINGERPRINT := "4d986bbdd8d4f542a4c8619951ca0a0049aa9c4afc653a4124b715236ba9b5b1"
+const POLISA_BEFORE_CLINIC_BYTES := 1096763
+const POLISA_BEFORE_CLINIC_SHA := "e0d6a0b08569c83dff8a55de12a88064f82f5992ea953b8f3faf24fe508bc550"
 const WINDBRUCH_PASSAGE_PREVIOUS := "res://data/reference/field_scale_legacy/windbruch_passage_legacy.json"
 
 
@@ -28,14 +60,30 @@ static func reference_for(path: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-## The original field-scale reference remains the public default. A later
-## map revision adds another exact historical version; unknown hashes never
-## select an old layout.
+## Select exact historical revisions by checkpoint identity and fingerprint.
 static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint: Variant) -> Dictionary:
 	if not map_id is String or not fingerprint is String: return {}
-	if path == POLISA and map_id == "Polisa / Freie Raumstation" and fingerprint == POLISA_FINGERPRINT:
-		return {"map_id": map_id, "fingerprint": fingerprint}
+	if path == POLISA:
+		if map_id == POLISA_MAP_ID and fingerprint in [
+			POLISA_FINGERPRINT, POLISA_BEFORE_ADMINISTRATION_FINGERPRINT, POLISA_BEFORE_CLINIC_FINGERPRINT
+		]:
+			return {"map_id": map_id, "fingerprint": fingerprint}
+		return {}
 	var candidates: Array[Dictionary] = []
+	if path == ASCHENTAL_MAP:
+		var prior_reference_terrain := _aschental_reference_terrain_previous()
+		if not prior_reference_terrain.is_empty():
+			candidates.append(prior_reference_terrain)
+	var prior_fixtures := _fixtures_reference(path)
+	if not prior_fixtures.is_empty():
+		candidates.append(prior_fixtures)
+	if path == GM01_MAP:
+		var before_installations := _gm01_installations_reference()
+		if not before_installations.is_empty():
+			candidates.append(before_installations)
+	var prior_pads := _standard_pad_reference(path)
+	if not prior_pads.is_empty():
+		candidates.append(prior_pads)
 	if path == "res://maps/windbruch_outpost.json":
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(WINDBRUCH_PASSAGE_PREVIOUS))
 		if parsed is Dictionary: candidates.append(parsed)
@@ -50,6 +98,30 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 	return {}
 
 
+static func _aschental_reference_terrain_previous() -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ASCHENTAL_REFERENCE_PREVIOUS))
+	return parsed if parsed is Dictionary else {}
+
+
+static func _fixtures_reference(path: String) -> Dictionary:
+	if not FIXTURES_REFERENCES.has(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(FIXTURES_REFERENCES[path]))
+	return parsed if parsed is Dictionary else {}
+
+
+static func _gm01_installations_reference() -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(GM01_INSTALLATIONS_PREVIOUS))
+	return parsed if parsed is Dictionary else {}
+
+
+static func _standard_pad_reference(path: String) -> Dictionary:
+	if not STANDARD_PAD_REFERENCES.has(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(STANDARD_PAD_REFERENCES[path]))
+	return parsed if parsed is Dictionary else {}
+
+
 static func _outpost_reference(path: String) -> Dictionary:
 	if not OUTPOST_REFERENCES.has(path):
 		return {}
@@ -58,24 +130,90 @@ static func _outpost_reference(path: String) -> Dictionary:
 
 
 static func load_previous(path: String, reference: Dictionary) -> TerrainMapData:
-	if path == POLISA and reference.get("fingerprint") == POLISA_FINGERPRINT:
-		var old: Variant = JSON.parse_string(FileAccess.get_file_as_string(POLISA_PREVIOUS))
-		if not old is Dictionary or old.get("map_name") != reference.get("map_id"): return null
-		var old_map := MAP.load_from_dictionary(old, path)
-		return null if old_map.has_load_issue() else old_map
+	if path == POLISA:
+		return _load_previous_polisa(reference)
 	var fields: Variant = reference.get("fields")
-	if (fields != FIELDS and fields != OUTPOST_FIELDS) or not reference.get("tiles") is Array or not reference.get("presentation") is Dictionary:
+	if (fields != FIELDS and fields != OUTPOST_FIELDS and fields != ASCHENTAL_REFERENCE_FIELDS) or not reference.get("tiles") is Array or not reference.get("presentation") is Dictionary:
 		return null
 	# Apply raw records before MapData normalizes tile layers and heights.
 	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not source is Dictionary or source.get("map_name") != reference.get("map_id") or not source.get("tiles") is Array:
 		return null
+	if path == ASCHENTAL_MAP:
+		if reference.get("kind") == ASCHENTAL_REFERENCE_KIND:
+			return _restore(source, path, reference, fields)
+		var prior_reference_terrain := _aschental_reference_terrain_previous()
+		if prior_reference_terrain.get("kind") != ASCHENTAL_REFERENCE_KIND or prior_reference_terrain.get("fields") != ASCHENTAL_REFERENCE_FIELDS:
+			return null
+		if not _apply_patch(source.tiles, prior_reference_terrain.get("tiles", []), ASCHENTAL_REFERENCE_FIELDS):
+			return null
+	if FIXTURES_REFERENCES.has(path):
+		if reference.get("kind") == FIXTURES_KIND:
+			return _restore(source, path, reference, fields)
+		var before_fixtures := _fixtures_reference(path)
+		if before_fixtures.get("kind") != FIXTURES_KIND or before_fixtures.get("fields") != OUTPOST_FIELDS:
+			return null
+		if not _apply_patch(source.tiles, before_fixtures.get("tiles", []), OUTPOST_FIELDS):
+			return null
+	if path == GM01_MAP:
+		if reference.get("kind") == GM01_INSTALLATIONS_KIND:
+			return _restore(source, path, reference, fields)
+		var before_installations := _gm01_installations_reference()
+		if before_installations.get("kind") != GM01_INSTALLATIONS_KIND or before_installations.get("fields") != OUTPOST_FIELDS:
+			return null
+		if not _apply_patch(source.tiles, before_installations.get("tiles", []), OUTPOST_FIELDS):
+			return null
+	if reference.get("kind") != STANDARD_PADS_KIND and STANDARD_PAD_REFERENCES.has(path):
+		var prior_pads := _standard_pad_reference(path)
+		if prior_pads.get("kind") != STANDARD_PADS_KIND or prior_pads.get("fields") != OUTPOST_FIELDS:
+			return null
+		if not _apply_patch(source.tiles, prior_pads.get("tiles", []), OUTPOST_FIELDS):
+			return null
 	# Older field-scale deltas were authored against the map before these sites.
 	# Peel the current revision back first, then apply their own exact delta.
 	if fields == FIELDS and OUTPOST_REFERENCES.has(path):
 		var prior_sites := _outpost_reference(path)
 		if prior_sites.get("fields") != OUTPOST_FIELDS or not _apply_patch(source.tiles, prior_sites.get("tiles", []), OUTPOST_FIELDS):
 			return null
+	return _restore(source, path, reference, fields)
+
+
+static func _load_previous_polisa(reference: Dictionary) -> TerrainMapData:
+	if reference.get("map_id") != POLISA_MAP_ID:
+		return null
+	var source: String
+	match reference.get("fingerprint"):
+		POLISA_FINGERPRINT:
+			source = FileAccess.get_file_as_string(POLISA_PREVIOUS)
+		POLISA_BEFORE_ADMINISTRATION_FINGERPRINT:
+			source = _read_packed_polisa(POLISA_BEFORE_ADMINISTRATION, POLISA_BEFORE_ADMINISTRATION_BYTES, POLISA_BEFORE_ADMINISTRATION_SHA)
+		POLISA_BEFORE_CLINIC_FINGERPRINT:
+			source = _read_packed_polisa(POLISA_BEFORE_CLINIC, POLISA_BEFORE_CLINIC_BYTES, POLISA_BEFORE_CLINIC_SHA)
+		_:
+			return null
+	if source.is_empty():
+		return null
+	var data: Variant = JSON.parse_string(source)
+	if not data is Dictionary or data.get("map_name") != POLISA_MAP_ID:
+		return null
+	var map := MAP.load_from_dictionary(data, POLISA)
+	return null if map.has_load_issue() else map
+
+
+static func _read_packed_polisa(path: String, expected_bytes: int, expected_sha: String) -> String:
+	# The gzip stores exact source bytes independently of later live map edits.
+	var packed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not packed is Dictionary or not packed.get("map_gzip_base64") is String:
+		return ""
+	var compressed := Marshalls.base64_to_raw(packed.map_gzip_base64)
+	var raw := compressed.decompress(expected_bytes, FileAccess.COMPRESSION_GZIP)
+	if raw.size() != expected_bytes:
+		return ""
+	var source := raw.get_string_from_utf8()
+	return source if source.sha256_text() == expected_sha else ""
+
+
+static func _restore(source: Dictionary, path: String, reference: Dictionary, fields: Array) -> TerrainMapData:
 	if not _apply_patch(source.tiles, reference.tiles, fields):
 		return null
 	source["place_presentation"] = reference.presentation
@@ -97,6 +235,10 @@ static func _apply_patch(tiles: Array, records: Array, fields: Array) -> bool:
 			continue
 		var record: Array = patch[grid]
 		for i in fields.size():
-			tile[fields[i]] = record[i + 2]
+			var value: Variant = record[i + 2]
+			if value == null:
+				tile.erase(fields[i])
+			else:
+				tile[fields[i]] = value
 		restored += 1
 	return restored == patch.size()

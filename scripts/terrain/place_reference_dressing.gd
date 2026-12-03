@@ -2,7 +2,12 @@ extends RefCounted
 ## Reuses the existing reviewed closed exterior family. Cold visual build only.
 const SHELL = preload("res://scripts/terrain/frontier_closed_buildings.gd")
 const PAD = preload("res://scripts/terrain/frontier_outpost_pad.gd")
+const ROUNDED_ROOF = preload("res://scripts/terrain/frontier_rounded_roof.gd")
 const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
+const REFERENCE_ROOFS := {
+	"res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb": [0.226, 0.067],
+	"res://art/tripo_models_20261124/basis_lager_werkstatt_01_geschlossen.glb": [2.76, 1.05],
+}
 ## Grafikpass R2 (user decision 14.11.2026): landing pads are low raised
 ## objects again, not ground paint. Visual height only; the view lifts grid
 ## lines, units and craft on the covered cells by the same amount. Terrain
@@ -11,6 +16,7 @@ const PAD_DECK_TOP := 0.12
 ## N3 (29.11.2026): Tripo-Modelle auf den Einsatzkarten. Eintraege mit "dust": true bekommen den Staub-Shader (Grafik S1,
 ## Kontext "props" bzw. "outpost" fuer Gebaeude); Staubfarbe wie in der Einsatzansicht (Art-Profil, Bodenton).
 ## Gebaeude mit model_scale / model_rotation_y_deg: Modell skaliert und gedreht, Schild steht dann frei vor der Front (+Z).
+## Optional "vertical_scale" preserves an authored horizontal span while calibrating clearance.
 ## Requisiten duerfen "tilt_degrees": [x, z] haben (schraeg liegendes Wrack). Nur Darstellung, Felder unveraendert.
 const DUST = preload("res://scripts/terrain/frontier_model_dust.gd")
 const ART_PROFILE = preload("res://scripts/terrain/frontier_art_profile.gd")
@@ -35,6 +41,7 @@ static func _register_roof(root: Node3D, holder: Array, path: String, index: int
 static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 	var root:=Node3D.new(); root.name="PlaceReferenceDressing"; parent.add_child(root)
 	var blockers: Array=[]
+	var roof_profiles := REFERENCE_ROOFS if presentation.get("frontier_reference_style", false) else {}
 	var roof_holder: Array=[]
 	var index:=-1
 	for spec: Dictionary in Array(presentation.get("structures",[])):
@@ -52,6 +59,7 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 			placed.rotation_degrees.y=float(spec.get("model_rotation_y_deg",0.0))
 			placed.scale=Vector3.ONE*float(spec.get("model_scale",1.0))
 			_apply_dust(placed,spec,"outpost")
+			_add_rounded_roof(placed, spec.get("rounded_roof", roof_profiles.get(model_path, [])))
 			_register_roof(root,roof_holder,model_path,index,center,float(spec.get("model_scale",1.0)),float(spec.get("model_rotation_y_deg",0.0)),placed)
 			var front:=Label3D.new(); front.name="ExteriorIdentification_"+placed.name; front.text=String(spec.get("name",""))
 			front.font_size=48; front.pixel_size=size.x*0.00040; front.outline_size=0; front.modulate=Color("3a4a4c")
@@ -84,21 +92,26 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		var scale_factor := float(spec.get("scale", 1.0))
 		if bool(spec.get("field_metres", false)):
 			scale_factor *= FIELD_SCALE.UNITS_PER_METER
-		prop.scale = Vector3.ONE * scale_factor
+		prop.scale = Vector3(scale_factor, scale_factor * float(spec.get("vertical_scale", 1.0)), scale_factor)
+		var site_id := String(spec.get("resource_site_id", ""))
+		if not site_id.is_empty():
+			prop.name = "ResourceVisual_" + site_id
 		prop.rotation_degrees.y=float(spec.get("rotation_degrees",0.0))
 		var tilt: Array=spec.get("tilt_degrees",[])
 		if tilt.size()==2:
 			prop.rotation_degrees.x=float(tilt[0]); prop.rotation_degrees.z=float(tilt[1])
 		_apply_dust(prop,spec,"props")
+		_add_rounded_roof(prop, spec.get("rounded_roof", roof_profiles.get(path, [])))
 		_register_roof(root,roof_holder,path,index,position,scale_factor,float(spec.get("rotation_degrees",0.0)),prop)
 		_register_prop_roofs(root, roof_holder, spec, prop, index)
 		blockers.append(mesh_bounds(prop,root))
-		if String(spec.get("asset",""))=="sat_wreck": load("res://scripts/terrain/wreck_smoke.gd").attach_to(prop,root,"grey")
+		if String(spec.get("asset", "")) == "sat_wreck" or not site_id.is_empty():
+			load("res://scripts/terrain/wreck_smoke.gd").attach_to(prop, root, "grey")
 	for spec: Dictionary in Array(presentation.get("pads",[])):
 		var pad: Node3D=PAD.new(); root.add_child(pad)
 		var center: Array=spec.get("center",[0,0]); var size: Array=spec.get("size",[5,4])
 		pad.call("build",Vector2(float(center[0]),float(center[1])),Vector2(float(size[0]),float(size[1])),String(spec.get("name","PAD")))
-		pad.scale.y=PAD_DECK_TOP/PAD.DECK_HEIGHT; pad.position.y=0.0
+		pad.scale.y=PAD_DECK_TOP/PAD.DECK_HEIGHT; pad.position.y=float(spec.get("elevation", 0.0))
 		pad.call("use_raised_deck_shadows")
 	for spec: Dictionary in presentation.get("cargo_lifts",[]):
 		var lift=load("res://scripts/terrain/polisa_cargo_lift_visual.gd").new()
@@ -124,6 +137,17 @@ static func _register_prop_roofs(root: Node3D, holder: Array, spec: Dictionary, 
 			"scale": prop.scale.x,
 			"rotation_deg": prop.rotation_degrees.y,
 		}, prop)
+
+
+static func _add_rounded_roof(visual: Node3D, profile: Array) -> void:
+	if profile.size() != 2:
+		return
+	var roof := visual.find_child("Dach", true, false) as Node3D
+	if roof == null:
+		return
+	var bounds := mesh_bounds(roof, visual)
+	var plan := Rect2(Vector2(bounds.position.x, bounds.position.z), Vector2(bounds.size.x, bounds.size.z))
+	ROUNDED_ROOF.add_cover(roof, visual, plan, float(profile[0]), float(profile[1]))
 
 
 static func mesh_bounds(node: Node3D, root: Node3D) -> AABB:

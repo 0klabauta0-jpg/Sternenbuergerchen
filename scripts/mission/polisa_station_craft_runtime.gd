@@ -34,8 +34,13 @@ static func station_pads(map: RefCounted) -> Array:
 		var dimensions := Vector2(float(size[0]), float(size[1]))
 		if not dimensions.is_finite() or dimensions.x <= 0.0 or dimensions.y <= 0.0: continue
 		var actual_center := Vector2(float(center[0]) + float(origin[0]), float(center[1]) + float(origin[1]))
+		var deck := Rect2(actual_center - dimensions * 0.5, dimensions)
+		# The lower-z edge meets the authored access passage and concourse.
+		# The other sides of the deck can end at open space or a dead-end tile.
+		var walkway := Vector2(actual_center.x, deck.position.y)
+		var walkway_world := Vector2(64.0 * (walkway.x - walkway.y), 32.0 * (walkway.x + walkway.y))
 		result.append({"pad_id": id, "position": position, "class": String(source.get("class", "")),
-			"deck": Rect2(actual_center - dimensions * 0.5, dimensions)})
+			"deck": deck, "walkway_world": walkway_world})
 	return result
 
 ## Projection must come from the actual existing renderer: body AABB, model scale,

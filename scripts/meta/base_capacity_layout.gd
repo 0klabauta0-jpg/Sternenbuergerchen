@@ -176,7 +176,7 @@ static func expand(source: Dictionary, terrain: Node, navigation: RefCounted, ro
 		var target: Vector2 = terrain.grid_to_world(grid)
 		if navigation.find_world_path(origin, target).is_empty(): continue
 		var resolved_plane: Vector3 = NAV.plane_at_grid(grid)
-		beds.append({"id":"field_bed_%02d" % [index + 1],"grid":[grid.x,grid.y],"room_id":"field_habitat_annex","sleep_plane":[resolved_plane.x,resolved_plane.z - 1.25],"rest_plane":[resolved_plane.x,resolved_plane.z],"sleep_y":0.48,"surface_y":0.3,"rotation_y":0.0,"visual_kind":"field_bunk"})
+		beds.append({"id":"field_bed_%02d" % [index + 1],"grid":[grid.x,grid.y],"room_id":"field_habitat_annex","sleep_plane":[resolved_plane.x,resolved_plane.z - NAV.BUNK_APPROACH],"rest_plane":[resolved_plane.x,resolved_plane.z],"sleep_y":NAV.BUNK_SLEEP_HEIGHT,"surface_y":NAV.BUNK_SIZE.y,"rotation_y":0.0,"visual_kind":"field_bunk"})
 	for index in range(maxi(2, pads.size()), desired_pads):
 		var plane := Vector2(44.0, 15.5884572681) if index == 2 else Vector2(22.0 + float((index - 3) % 3) * 11.0, 26.0 + float((index - 3) / 3) * 11.0)
 		var grid := _plane_grid(plane)

@@ -31,7 +31,9 @@ ART = Path(__file__).resolve().parent
 ROOT = ART.parents[1]
 OUT = ROOT / "Assets" / "curated" / "polisar_r09_20261114"
 FIELD = os.environ.get("SB_POLISA_FIELD_SCALE") == "1"
-SOURCE = ART / ("layout_field.json" if FIELD else "layout.json")
+ADMINISTRATION = FIELD and os.environ.get("SB_POLISA_ADMINISTRATION") == "1"
+CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
+SOURCE = ART / ("layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json")
 L = json.loads(SOURCE.read_text(encoding="utf-8"))
 E = L["engineering"]
 
@@ -212,13 +214,57 @@ def size(r):
 
 
 # ================================================================ structure
+def add_service_room_fitout(part: Part) -> None:
+    for key in ("administration", "medical"):
+        floor = L[key]["fitout_floor"]
+        (x, z), (width, depth) = centre(floor), size(floor)
+        part.box(x, z, -.16, width, depth, .18, "deck_inset", 0.02)
+        aisle = 3.8 if key == "medical" else 3.3
+        for side in (-1, 1):
+            part.box(x + side * aisle * .5, z, .022, .065, depth - 1.2, .009, "teal", 0.0)
+        for division in (-1, 1):
+            part.box(x, z + division * depth / 6.0, .022, width - .50, .045, .008, "steel_dark", 0.0)
+    for item in L["fitout"]:
+        x, z = item["center"]
+        width, depth = item["size"]
+        kind = item["kind"]
+        if kind == "terminal":
+            for side in (-1, 1):
+                part.box(x + side * .74, z, .02, .16, .60, .82, "steel_dark", .04)
+            part.box(x, z, .82, width, depth, .12, "hull", .055)
+            part.box(x, z - .19, .94, .36, .24, .12, "steel_dark", .025)
+            part.box(x, z - .22, 1.06, .94, .12, .53, "graphite", .032)
+            part.box(x, z - .151, 1.12, .82, .02, .41, "cyan", .02)
+            part.box(x, z + .18, .943, .52, .23, .035, "graphite", .02)
+        elif kind == "bed":
+            part.box(x, z, .02, .65, .56, .60, "steel_dark", .08)
+            part.box(x, z, .59, width, depth, .14, "hull", .065)
+            part.box(x, z, .73, width - .13, depth - .15, .16, "teal", .06)
+            part.box(x, z - depth * .34, .89, width - .25, .48, .10, "hull", .04)
+            part.box(x, z - depth * .466, .74, width - .14, .09, .38, "hull", .03)
+            part.box(x, z + depth * .463, .74, width - .16, .075, .27, "steel", .03)
+            for side in (-1, 1):
+                part.box(x + side * .53, z, .80, .07, 1.13, .23, "steel", .023)
+        else:
+            part.box(x, z, .02, width, depth, 1.59, "hull", .075)
+            part.box(x, z + depth * .5, .25, width * .81, .10, .36, "teal", .025)
+            part.box(x, z + depth * .52, .96, .13, .018, .35, "cyan", 0.0)
+            part.box(x, z + depth * .534, 1.07, .35, .018, .13, "cyan", 0.0)
+
+
 def build_structure() -> Part:
     p = Part("Struktur_Innenbereich", "01_Struktur_Innenbereich")
     hub = L["sectors"][0]["hub"]
     con = L["sectors"][0]["concourse"]
     for deck in L["decks"]:
         (cx, cz), (sx, sz) = centre(deck["rect"]), size(deck["rect"])
-        p.box(cx, cz, DECK_TOP - 0.5, sx, sz, 0.5, "deck", 0.0)
+        # Leave the imported administration floor above its support slab.
+        imported_room = L[deck["id"]] if deck["id"] in ("administration", "medical") else None
+        deck_top = -0.2 if imported_room else DECK_TOP
+        p.box(cx, cz, deck_top - 0.5, sx, sz, 0.5, "deck", 0.0)
+        if imported_room:
+            x, z = imported_room["door"]
+            p.box(x, z - .3, DECK_TOP - .30, imported_room["door_width"], 1.8, .30, "deck", 0.0)
         if deck["kind"] == "room":
             p.box(cx, cz, DECK_TOP, sx - 0.9, sz - 0.9, 0.012, "deck_inset", 0.0)
     (cx, cz), (sx, sz) = centre(hub), size(hub)
@@ -230,6 +276,8 @@ def build_structure() -> Part:
     for zone in L["blocked_zones"]:
         (cx, cz), (sx, sz) = centre(zone["rect"]), size(zone["rect"])
         p.box(cx, cz, DECK_TOP - 0.5, sx, sz, 0.5, "graphite", 0.0)
+    if CLINIC:
+        add_service_room_fitout(p)
     # pressure hull below the decks, stepped like a keel
     p.box(0, 2.5, -3.6, 91.0, 40.0, 3.1, "hull", 0.5)
     p.box(0, 2.5, -5.0, 70.0, 30.0, 1.4, "hull_shade", 0.4)
@@ -732,7 +780,10 @@ def main() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OUT.mkdir(parents=True, exist_ok=True)
     parts = [build_structure(), build_roofs(), build_pads(), build_ring(0, E["ring_x"][0]), build_ring(1, E["ring_x"][1]),
-             build_axle(), build_solar(), build_tanks(), build_docks(), build_technical(), build_rear(), build_helpers()]
+             build_axle(), build_solar(), build_tanks(), build_docks(), build_technical()]
+    if not ADMINISTRATION:
+        parts.append(build_rear())
+    parts.append(build_helpers())
     report, objects = {}, {}
     for part in parts:
         obj, tris = part.finish()
@@ -757,13 +808,14 @@ def main() -> None:
     shaft_centre = {"layout_z": round(-sum(v.co.y for v in line) / len(line), 4),
                     "up": round(sum(v.co.z for v in line) / len(line), 4)}
     hidden = bpy.data.collections["10_Hilfen_Entwurf_nicht_exportiert"]
-    blend = ART / "blender" / ("polisar_field.blend" if FIELD else "polisar_r09.blend")
+    blend = ART / "blender" / ("polisar_clinic.blend" if CLINIC else "polisar_administration.blend" if ADMINISTRATION else "polisar_field.blend" if FIELD else "polisar_r09.blend")
+    bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in bpy.data.objects:
         if obj.name not in hidden.objects:
             obj.select_set(True)
-    glb = OUT / ("polisar_field.glb" if FIELD else "polisar_station.glb")
+    glb = OUT / ("polisar_clinic.glb" if CLINIC else "polisar_administration.glb" if ADMINISTRATION else "polisar_field.glb" if FIELD else "polisar_station.glb")
     bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", use_selection=True, export_yup=True, export_apply=True)
     exported = sum(v["triangles"] for k, v in report.items() if k != "Hilfen_Entwurf")
     manifest = {
@@ -777,7 +829,7 @@ def main() -> None:
                    glb.name: hashlib.sha256(glb.read_bytes()).hexdigest(),
                    blend.name: hashlib.sha256(blend.read_bytes()).hexdigest()},
     }
-    (ART / ("model_field_manifest.json" if FIELD else "model_manifest.json")).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    (ART / ("model_clinic_manifest.json" if CLINIC else "model_administration_manifest.json" if ADMINISTRATION else "model_field_manifest.json" if FIELD else "model_manifest.json")).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({"exported_triangles": exported, "axis_check": manifest["axis_check"], "objects": {k: v["triangles"] for k, v in report.items()}}, indent=1))
 
 

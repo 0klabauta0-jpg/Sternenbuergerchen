@@ -1,8 +1,32 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Begehbare Krankenstation auf Polisar
+
+Der östliche Stationsgang führt in die Krankenstation. Gehfähige Verwundete können vom Landedeck zum Behandlungsplatz laufen und dort mit dem vorhandenen Heilpfad versorgt werden. Klinikbetten, Verwaltungstisch und Raumöffnungen verwenden das Figurenmaß des festen Einsatzhexes. [Aufbau und Spielprüfung](tasks/POLISAR_KRANKENSTATION_2026_12_03.md).
+
+## 2026-12-03 – Aktualisierte Dächer, Fracht und fest verbaute Modelle
+
+Aschental und GM01 verwenden Runddächer und kompakte Feldboxen. GM01 erhält den neuen HomePod, moderne Lagerhäuser, Generator und geräumte Fahrspuren. Wrack- und Torzugänge, Geräte auf den Regionalkarten, Feldbetten der Basis und die Polisa-Einrichtung wurden gegen die aktiven Karten geprüft. [Karten, Maße und Spielprüfungen](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md#restbestand-der-aktuellen-spielkarten).
+
+## 2026-12-03 – Begehbare Verwaltung auf Polisar
+
+Der westliche Stationsgang führt bis in die Verwaltung. Das Datenterminal gibt den Missionsupload frei, sobald dort eine einsatzfähige Person des gewählten Serviceschiffs steht. Im Verwaltungsfenster lässt sich der Weg anweisen. Die beiden älteren Kartenversionen bleiben für laufende Besuche kompatibel. [Aufbau und Spielprüfung](tasks/POLISAR_VERWALTUNG_TERMINAL_2026_12_03.md).
+
+## 2026-12-03 – Polisar-Landung und stehende Tripo-Ringe
+
+Die Cutlass setzt aus Nordwest mittig und ausgerichtet auf Polisar auf. Der Trupp nutzt den Zugang am Stationsgang zum Aus- und Einsteigen. Die zwei Tripo-Ringe stehen auf den Lagern der Blender-Querachse. Der native V4-Lauf bestätigt Landung, Ausstieg, Rucksackkauf, Frachttransfer, Wiederaufstieg und Heimkehr. [Stationsstand und Prüfungen](tasks/POLISAR_LANDUNG_2026_12_03.md).
+
+## 2026-12-03 – Maßhaltige Standarddecks und GM01-Fracht
+
+Zehn Standarddecks verwenden die benötigte Stellfläche der Cutlass und Buccaneer. GM01 erhält außerdem drei maßhaltige Frachtcontainer mit abgeleiteter Hindernis- und Deckungsbelegung. Die fünf Vorgängerkarten bleiben über ihre Registry-Fingerprints für laufende Einsätze adressierbar. [Karten, Koordinaten und Prüfungen](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md).
+
 ## 2026-12-03 – Worktree-Abschluss und begrenzter Testcache
 
 Abgeschlossene kurzlebige Arbeitskopien werden nach Main-Nachweis und Prüfung der lokalen Dateien ausgetragen. Isolierte Reviews verlinken nur den Importbestand. Neuimporte laufen mit eigenem Cache. Der Windows-Test öffnete eine importierte Textur im isolierten Godot-4.6.2-Profil und bestätigte einen privaten Neuimport. [Auftrag und Prüfung](tasks/WORKTREE_CACHE_ABSCHLUSS_2026_12_03.md).
+
+## 2026-12-03 – A-Benit vom Abbau bis zum neuen Heimstand
+
+Der Feldfrachtzugriff nutzt den tatsächlichen Schiffseinstieg. Die Hex-Extraktion führt die reale Schiffsbesatzung einschließlich Pilot zu gültigen Feldern am Einstieg. Acht regulär abgebaute A-Benit wurden im Frachtraum heimgebracht und blieben im frischen Continue erhalten. Live 56/0, Continue 11/0. [Ablauf und Prüfbelege](tasks/V4_BENIT_NATURAL_DELIVERY_2026_12_03.md).
 
 ## 2026-12-03 – Sternkarte mit Schiffsband und einheitlichen Namen
 

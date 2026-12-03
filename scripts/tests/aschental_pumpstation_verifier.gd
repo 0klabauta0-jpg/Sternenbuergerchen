@@ -296,11 +296,12 @@ func _capture(map, medium: Node2D, light: Node2D, output: String, baseline: bool
 	var camera := view.find_children("*", "Camera3D", true, false)[0] as Camera3D
 	var viewport := camera.get_viewport()
 	var offset := Vector3(1., tan(deg_to_rad(35.0)) * sqrt(2.), 1.).normalized()
+	var datum := float(Dictionary(map.get_place_presentation().get("aschental_reference", {})).get("elevation", 0.0))
 	for size: float in ([27.94, 33.52] if baseline else [27.94, 33.52, 5.2]):
-		var camera_focus := Vector3(plane.x, 0.0, plane.y)
+		var camera_focus := Vector3(plane.x, datum, plane.y)
 		var heading := offset
 		if size < 10.0:
-			camera_focus = Vector3(-18.12, 1.2, 0.24)
+			camera_focus = Vector3(-18.12, datum + 1.2, 0.24)
 			heading = Vector3(0, .18, 1).normalized()
 		camera.position = camera_focus + heading * (7.0 if size < 10.0 else 140.0)
 		camera.look_at(camera_focus, Vector3.UP)

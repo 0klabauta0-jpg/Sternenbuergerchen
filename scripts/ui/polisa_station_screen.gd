@@ -106,7 +106,14 @@ func refresh(snapshot: Dictionary) -> void:
 	var signature := JSON.stringify([_page, _person, _delivery_mode, _crew_source, _crew_pilot, _crew_take_team, snapshot])
 	if signature == _signature: return
 	_signature = signature
-	get_node("Shop").visible = _page != "explore"
+	var shop: PanelContainer = get_node("Shop")
+	shop.visible = _page != "explore"
+	# Keep the gangway and the walking crew visible while using ground services.
+	var compact := _page in ["administration", "medical"]
+	shop.anchor_right = 0.0 if compact else 1.0
+	shop.anchor_bottom = 0.0 if compact else 1.0
+	shop.offset_right = 726 if compact else -16
+	shop.offset_bottom = 412 if _page == "medical" else (283 if compact else -110)
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
@@ -128,7 +135,7 @@ func refresh(snapshot: Dictionary) -> void:
 		_show_administration(snapshot)
 		return
 	if _page == "medical":
-		_show_medical()
+		_show_medical(snapshot)
 		return
 	_label(_content, "Schiffslager: %s / %d Einheiten" % [String(snapshot.get("craft_name", snapshot.get("craft_id", "-"))), _cargo_total()])
 	if _page == "ships":
@@ -215,22 +222,66 @@ func refresh(snapshot: Dictionary) -> void:
 ## Verwaltung (Wunsch 01.12.2026): hier, nicht mehr im Datenterminal der Heimatbasis, laedt man Missionsdaten hoch.
 func _show_administration(snapshot: Dictionary) -> void:
 	_label(_content, "Datenterminal · Missionsdaten hochladen").name = "AdminHeading"
+	var access: Dictionary = snapshot.get("administration_terminal", {})
+	var ready := bool(access.get("ready", false))
+	var access_text := String(access.get("message", "Datenterminal nicht verfügbar."))
+	if not access.get("legacy", false):
+		var access_status := _label(_content, access_text)
+		access_status.name = "AdminTerminalStatus"
+		access_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var walk := _button(_content, "Zum Datenterminal gehen", _request.bind("station_walk_to_terminal", {}), not bool(access.get("can_walk", false)))
+		walk.name = "AdminWalkToTerminal"
+		walk.tooltip_text = access_text
 	var rows: Array = snapshot.get("uploads", [])
 	if rows.is_empty():
-		var empty := _label(_content, "Keine Missionsdaten zum Hochladen. Geborgene Datenträger hier mit dem Schiff abgeben.")
+		var empty := _label(_content, "Keine Missionsdaten zum Hochladen.")
 		empty.name = "AdminEmpty"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		return
 	for row: Dictionary in rows:
-		var upload := _button(_content, "Hochladen · " + String(row.title), _request.bind("campaign_upload", {"job_id": String(row.job_id)}), not bool(row.chip_here))
+		var upload := _button(_content, "Hochladen · " + String(row.title), _request.bind("campaign_upload", {"job_id": String(row.job_id)}), not bool(row.chip_here) or not ready)
 		upload.name = "AdminUpload_" + String(row.job_id)
-		if not bool(row.chip_here): upload.tooltip_text = "Der Datenträger muss im Schiffslager oder bei einer Person des gewählten Schiffs liegen."
+		if not bool(row.chip_here):
+			upload.tooltip_text = "Der Datenträger muss im Schiffslager oder bei einer Person des gewählten Schiffs liegen."
+		elif not ready:
+			upload.tooltip_text = access_text
 
-## Krankenstation: noch ohne Funktion, nur der Raum (Hinweis fuer Spielende).
-func _show_medical() -> void:
-	var note := _label(_content, "Krankenstation · kommt noch. Hier werden später Verwundete behandelt.")
-	note.name = "MedicalComingSoon"
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+func _show_medical(snapshot: Dictionary) -> void:
+	var clinic: Dictionary = snapshot.get("medical_clinic", {})
+	var patients: Array = clinic.get("patients", [])
+	var message := String(clinic.get("message", ""))
+	var status := _label(_content, message)
+	status.name = "MedicalClinicStatus"
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.visible = not message.is_empty()
+	if patients.is_empty():
+		var empty := _label(_content, "Krankenstation nicht verfügbar." if clinic.is_empty() else "Keine verwundete Besatzung für dieses Schiff.")
+		empty.name = "MedicalEmpty"
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.visible = message.is_empty()
+		return
+	for patient: Dictionary in patients:
+		_show_medical_patient(patient, String(snapshot.get("craft_id", "")))
+
+func _show_medical_patient(patient: Dictionary, craft_id: String) -> void:
+	var unit_id := String(patient.unit_id)
+	_content.add_child(HSeparator.new())
+	var title := _label(_content, "%s · %d/%d LP" % [String(patient.name), int(patient.health), int(patient.max_health)])
+	title.name = "MedicalPatient_" + unit_id
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var message := String(patient.get("message", ""))
+	if not message.is_empty():
+		var condition := _label(_content, message)
+		condition.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var actions := HBoxContainer.new()
+	_content.add_child(actions)
+	var payload := {"craft_id": craft_id, "unit_id": unit_id}
+	var walk := _button(actions, "Zur Krankenstation gehen", _request.bind("station_walk_to_clinic", payload), not bool(patient.get("can_walk", false)))
+	walk.name = "MedicalWalk_" + unit_id
+	walk.tooltip_text = message
+	var treat := _button(actions, "Behandeln", _request.bind("station_treat_crew", payload), not bool(patient.get("can_treat", false)))
+	treat.name = "MedicalTreat_" + unit_id
+	treat.tooltip_text = message
 
 static func refuel_quote(snapshot: Dictionary) -> Dictionary:
 	var capacity := float(snapshot.get("fuel_capacity", 0.0))

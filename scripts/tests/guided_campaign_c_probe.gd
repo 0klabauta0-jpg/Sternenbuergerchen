@@ -423,8 +423,26 @@ func _follow_flight() -> bool:
 	_flow.call("select_location_view_craft", "polisa", _craft_id)
 	_flow.call("_refresh_singleplayer_services")
 	_runtime.call("observe_campaign_progress")
-	# Hochladen: Pfeil Stationsmenue -> Verwaltung -> Hochladen.
-	_check(await _wait_hint("m1_upload"), "In Polisa zeigt die Kette 'm1_upload'")
+	if not _check(await _wait_hint("m1_upload"), "In Polisa zeigt die Kette 'm1_upload'"):
+		return false
+	var station: Node = _flow.get("_polisa_station_screen")
+	if station.find_child("AdminWalkToTerminal", true, false) == null:
+		if not _press_active():
+			_fallback("Verwaltung öffnen")
+			station.call("_select_page", "administration")
+	if not _check(await _wait_guided(func():
+		var walk := station.find_child("AdminWalkToTerminal", true, false) as Button
+		return walk != null and not walk.disabled
+	, 30000, "verwaltung bereit"), "Abgesetzte Besatzung kann zum Terminal gehen"):
+		return false
+	var walk := station.find_child("AdminWalkToTerminal", true, false) as Button
+	if _arrows.call("get_active_target") != walk or not _press_active():
+		_fallback("Zum Datenterminal gehen")
+		walk.pressed.emit()
+	if not _check(await _wait_guided(func():
+		return bool(pcontroller.call("get_polisa_administration_access", _craft_id).get("ready", false))
+	, 150000, "terminal erreicht"), "Besatzung erreicht das Datenterminal"):
+		return false
 	for i in 6:
 		if _job_status_of("satellite_recovery") == "completed": break
 		if not _press_active(): break
@@ -434,8 +452,13 @@ func _follow_flight() -> bool:
 		_flow.get("_polisa_station_screen").call("_request", "campaign_upload", {"job_id": "satellite_recovery"})
 	_check(_job_status_of("satellite_recovery") == "completed", "Mission 1 abgeschlossen (Status %s)" % _job_status_of("satellite_recovery"))
 	# Rueckflug von Polisa zur Heimatbasis, dann fuehrt die Kette zu Mission 2.
-	_runtime.call("request_operation", "station_board_crew", {"craft_id": _craft_id, "service_location_id": "polisa"})
-	await _wait_guided(func(): return bool(pcontroller.call("get_campaign_pilot_flight_guard", _craft_id).get("ok", false)), 90000, "polisa pilot an bord")
+	var recall: Dictionary = pcontroller.call("request_campaign_extraction", _craft_id)
+	if not _check(recall.get("ok", false), "Schiffsaktion ruft die Besatzung zurück (%s)" % str(recall)):
+		return false
+	if not _check(await _wait_guided(func():
+		return bool(pcontroller.call("get_campaign_pilot_flight_guard", _craft_id).get("ok", false))
+	, 150000, "polisa besatzung an bord"), "Besatzung kehrt zum Schiff zurück und steigt ein"):
+		return false
 	_runtime.call("request_operation", "return_homebase", {"craft_id": _craft_id, "service_location_id": "polisa"})
 	await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == polisa_orbit, 90000, "polisa abflug")
 	_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": home_orbit, "request_id": "guided-c:home2"})

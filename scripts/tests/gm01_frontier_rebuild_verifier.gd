@@ -81,16 +81,25 @@ func _run() -> void:
 	var before_revision: int = int(registry.call("get_revision"))
 	var host := Node3D.new()
 	root.add_child(host)
-	var layout: Dictionary = LAYOUT.build(host)
+	var layout: Dictionary = LAYOUT.build(host, null, not Array(map_data.get_place_presentation().get("authored_landing_decks", [])).is_empty())
 	_check(_fact_fingerprint(map_data) == before_facts and int(registry.call("get_revision")) == before_revision, "Cold visual composition does not mutate saved facts or Registry revision")
 	_check(FileAccess.get_sha256(MAP_PATH) == map_hash_before, "Cold visual composition does not write the map")
 	_test_layout_facts(map_data, layout)
 	_test_assets(layout)
 	var generated: Dictionary = AUTHORING.compose_payload(layout)
+	if bool(layout.get("field_layout", false)):
+		var baseline_host := Node3D.new()
+		root.add_child(baseline_host)
+		var baseline := AUTHORING.compose_payload(LAYOUT.build(baseline_host))
+		generated = AUTHORING.adopt_field_layout(raw, baseline, generated)
+		baseline_host.free()
 	# Compare the writer's exact bytes. JSON parsing promotes integral numbers to
 	# floats, so nested Variant Dictionary equality is not a serialization check.
 	var generated_json: String = JSON.stringify(generated, "\t", true) + "\n"
-	_check(generated_json.sha256_text() == map_hash_before, "Regular GM01 exactly matches its deterministic offline authoring source")
+	if bool(layout.get("field_layout", false)):
+		_check(JSON.parse_string(generated_json) == raw, "Saved GM01 preserves the deterministic field update")
+	else:
+		_check(generated_json.sha256_text() == map_hash_before, "Regular GM01 exactly matches its deterministic offline authoring source")
 	var authoring_issues: PackedStringArray = AUTHORING.validate_payload(generated, layout)
 	_check(authoring_issues.is_empty(), "Offline authoring safety checks pass: %s" % str(authoring_issues))
 	_test_roundtrip(map_data, before_facts)

@@ -3,6 +3,51 @@ extends RefCounted
 const ACCURACY = preload("res://scripts/mission/dropship_lz_accuracy_contract.gd")
 const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
+const STATION_CRAFT = preload("res://scripts/mission/polisa_station_craft_runtime.gd")
+
+static func uses_field_body_scale(map: TerrainMapData) -> bool:
+	if map == null or map.get_grid_topology() != HEX.TOPOLOGY_ID:
+		return false
+	var presentation := map.get_place_presentation()
+	return (int(presentation.get("field_asset_scale_revision", 0)) > 0
+		or not Array(presentation.get("authored_landing_decks", [])).is_empty())
+
+
+static func authored_decks(map: TerrainMapData) -> Array:
+	if map == null:
+		return []
+	var presentation := map.get_place_presentation()
+	var decks := Array(presentation.get("pads", [])) + Array(presentation.get("authored_landing_decks", []))
+	if presentation.get("orbital_station", false) and presentation.get("field_craft_scale", false):
+		# Polisar renders its decks from the station layout. Use those same
+		# extents for the regular arrival to snap and align the physical hull.
+		for pad: Dictionary in STATION_CRAFT.station_pads(map):
+			var deck: Rect2 = pad.deck
+			var center := deck.get_center()
+			decks.append({"id": pad.pad_id, "center": [center.x, center.y],
+				"size": [deck.size.x, deck.size.y], "field_craft_scale": true})
+	return decks
+
+
+## Deck guidance is authored in the existing map plane. Center the selected
+## hex inside the actual deck so both supported hulls retain their clearance.
+static func authored_deck_center(map: TerrainMapData, registry: Node, requested: Vector2) -> Variant:
+	if map == null or registry == null or not requested.is_finite() or map.get_grid_topology() != HEX.TOPOLOGY_ID:
+		return null
+	var plane := HEX.axial_to_plane(registry.world_to_grid_float(requested))
+	for pad: Dictionary in authored_decks(map):
+		if not bool(pad.get("field_craft_scale", false)):
+			continue
+		var point: Array = pad.get("center", [])
+		var dimensions: Array = pad.get("size", [])
+		if point.size() != 2 or dimensions.size() != 2:
+			continue
+		var center := Vector2(float(point[0]), float(point[1]))
+		var size := Vector2(float(dimensions[0]), float(dimensions[1]))
+		if Rect2(center - size / 2.0, size).has_point(plane):
+			return registry.grid_to_world(HEX.round_axial(HEX.plane_to_axial(center)))
+	return null
+
 
 static func validate(registry: Node, grid: Vector2i, occupied_positions: Array) -> Dictionary:
 	if registry == null: return {"ok":false, "reason":"terrain_unavailable"}
