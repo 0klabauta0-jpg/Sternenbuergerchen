@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Gemeinsames Aufsitzen nach der Abholung auf Polisar
+
+Bereits am Einstieg wartende Besatzungsmitglieder halten beim Aufsitzbefehl ihre Zellen. Die noch fehlenden Personen gehen zu freien Einstiegsplätzen. Der native Kampagnenlauf bestätigt Übernahme, Aufsitzen, Rückflug und Ausstieg. Ohne die übernommene Person bleibt der Start gesperrt. [Ursache und Spielprüfung](tasks/POLISAR_ABHOLUNG_2026_12_03.md).
+
 ## 2026-12-03 – Begehbare Krankenstation auf Polisar
 
 Der östliche Stationsgang führt in die Krankenstation. Gehfähige Verwundete können vom Landedeck zum Behandlungsplatz laufen und dort mit dem vorhandenen Heilpfad versorgt werden. Klinikbetten, Verwaltungstisch und Raumöffnungen verwenden das Figurenmaß des festen Einsatzhexes. [Aufbau und Spielprüfung](tasks/POLISAR_KRANKENSTATION_2026_12_03.md).
