@@ -107,3 +107,9 @@ Windows-Testpaket aus sauberem Produktcommit `06d93f273414b7a536485323d7058eaaef
 - Fünf relevante PCK-Einträge gelesen und gegen die Verzeichnis-MD5 geprüft: Börner-Bild-Import und Textur, V4-Katalog, Sternkarten-Code und importiertes Polisar-Modell. Die native Sternkartenprojektion im Arbeitsbaum ist separat im Task `STERNKARTE_DARSTELLUNG_2026_12_03.md` belegt.
 
 Nachweise im Exportordner: `check-summary.json`, `star_map_resources.json`, drei separate Startcheck-Ergebnisse und `normal-menu.log`. Der offizielle TASK-222-Wrapper bestand auf Produktstand `bc2c7317e` 82/0, Prozesscode 0, keine Enginefehler und keine Leaks, mit zwei bekannten UID-Fallbacks. Vollständiger Kampagnendurchlauf, Neustart eines Einsatzes aus dem Paket sowie GPU-/Leistungsabnahme bleiben eigene Prüfschritte.
+
+## Paket mit Schiffsband und einheitlichen Sternkartennamen
+
+Das Windows-Testpaket aus Produktcommit `70c4a22875087eac88f2ad227bd6cf046ef05cfd` liegt unter `E:/sb-verification-20261203/sb_package_70c4a2287/package/`. Godot 4.6.2-stable mit dem zuvor eigenimportierten E:-Worktree, Export Exit 0, fünf UID-Fallbacks und keine Fehler- oder Leakmeldungen. PCK 748.189.444 Byte, SHA-256 `ee266a58ff41bd47d8eb2ec7d13a4c5f7d8ac4139540fcc799f476fa1cfc6f18`.
+
+Der Startcheck der vollständigen EXE bestand mit nativem Navigationsbackend, atomarem Dateiaustausch und null Enginefehlern. Ohne Navigations- oder Datei-DLL endeten die getrennten Testkopien erwartungsgemäß jeweils mit Exit 2. Die Kopie ohne Datei-DLL meldete vier erwartete Enginefehler der fehlenden Erweiterung. Der normale kopflose Start über 180 Frames endete mit Exit 0 und ohne Warn- oder Fehlerzeilen. Sechs Sternkartenressourcen im PCK stimmen mit ihren Verzeichnisprüfsummen überein. Alle Prüfberichte liegen neben dem Paket. Die drei nativen Sternkartenbilder entstanden im experimentellen V4-Kampagnenflow des Arbeitsbaums. Der vollständige Spielweg wurde mit dieser EXE nicht erneut durchlaufen.

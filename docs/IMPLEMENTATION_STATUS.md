@@ -1,5 +1,7 @@
 # IMPLEMENTATION_STATUS
+
 ## 2026-12-03 – Sternkarte mit Schiffsband und einheitlichen Namen
+
 In der Systemansicht stehen Schiffswahl, Kurs und Flugmodus unten. Bei 1280 × 720 gewinnt die Karte 302 Pixel Breite. V4 zeigt größere Körper und graue Namenspillen für alle Planeten und Monde. Die drei wichtigen Ortsnamen sitzen an ihren Kartenpunkten. Native Bilder, Klickprüfungen und Grenzen im [Task zum Schiffsband](tasks/STERNKARTE_SCHIFFSBAND_2026_12_03.md).
 
 
