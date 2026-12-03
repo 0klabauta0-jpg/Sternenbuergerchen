@@ -14,6 +14,8 @@ const CLINIC_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_clinic.
 const AXIS_SOLAR_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_solar_space.glb"
 const AXIS_TANK_MODEL := "res://art/tripo_models_20261124/basis_treibstofftank_01.glb"
 const TRIPO_PADS := "res://Assets/curated/polisar_r09_20261114/polisar_pads_tripo.glb"
+const ORIGINAL_LOBBY := "res://Assets/curated/polisar_r09_20261114/polisar_lobby_tripo.glb"
+const CANDIDATE_LOBBY_SUPPORT := "res://Assets/curated/polisar_r09_20261114/polisar_lobby_support.glb"
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -38,6 +40,8 @@ const REAR_ROOMS: Array[Dictionary] = [
 @export var clinic_layout := false
 @export var original_axis_equipment := false
 @export var tripo_small_pads := false
+@export var original_lobby := false
+@export var lobby_candidate_support := false
 var _showcase_count := 0
 
 func _ready() -> void:
@@ -55,6 +59,8 @@ func _ready() -> void:
 	var axis_replacements := _build_original_axis_equipment(facts.engineering) if original_axis_equipment else PackedStringArray()
 	if clinic_layout and tripo_small_pads:
 		_replace_pads(model)
+	if clinic_layout and original_lobby:
+		_build_original_lobby(model)
 	var triangles := 0
 	var mesh_nodes := 0
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -119,6 +125,24 @@ func _replace_pads(model: Node3D) -> void:
 	pads.name = "PolisarTripoPads"
 	model.add_child(pads)
 	previous.visible = false
+
+
+func _build_original_lobby(model: Node3D) -> void:
+	var lobby: PackedScene = load(ORIGINAL_LOBBY)
+	if lobby == null:
+		return
+	if lobby_candidate_support:
+		var existing := model.get_node_or_null("Struktur_Innenbereich") as MeshInstance3D
+		var support: PackedScene = load(CANDIDATE_LOBBY_SUPPORT)
+		if support == null or existing == null:
+			return
+		var replacement: Node3D = support.instantiate()
+		replacement.name = "PolisarLobbyCandidateSupport"
+		model.add_child(replacement)
+		existing.visible = false
+	var room: Node3D = lobby.instantiate()
+	room.name = "PolisarOriginalLobby"
+	model.add_child(room)
 
 ## Tripo-Bausatz (Ring, Verwaltung, Krankenstation): normierte Modelle (Breite 1), unten bei y = 0; hier auf Kartenmass skaliert.
 func _build_kit_parts(engineering: Dictionary, facts: Dictionary) -> void:
