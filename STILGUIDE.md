@@ -2,6 +2,88 @@
 
 **Produktionsrichtung vom 2. Dezember 2026.** Gemalte Frontier auf einfachen, gut lesbaren 3D-Formen. Im Einsatz soll man zuerst den Ort, dann den Auftrag und die eigene Mannschaft erkennen. Fels darf kantig sein. Bei Helm, Tank und Triebwerksgehäuse soll Licht über eine gekrümmte Oberfläche laufen können. Für Codex, Claude, Tripo-Vorlagen und Blender-Arbeit gilt dieselbe Bildauswahl.
 
+## Außenposten am festen Spielhex bauen
+
+Die Pumpstation ist die Maßstabsreferenz für neue Außenposten. Die freigegebene Fassung verbindet den Homepod über den Gang mit der Werkstatt. Die zwei eingelassenen Pumpen, der Puffertank und die Ansaugung im Bachbett zeigen, wie sich Technik und Gelände aus der Spielkamera lesen.
+
+![Homepod, Werkstatt und Ansaugung auf der Aschental-Karte](docs/art/pumpstation_stil/aschental-start.jpg)
+
+Die Aufnahme zeigt den Einbau in Aschental bei Faktor 4,00. Der Homepod-Eingang liegt auf Hex (−18, 0), der Verbindungsgang folgt der Reihe r = −6. Die Tankstation am Pad misst 5,00 m. Die Leitung verläuft am Übergang unter dem Weg. Björns Bildfreigabe gilt der historischen Vorprobe. [Kartenübersicht](docs/art/pumpstation_stil/aschental-uebersicht.jpg) · [Türfront](docs/art/pumpstation_stil/aschental-tuer.jpg) · [Schritt durch die Tür](docs/art/pumpstation_stil/aschental-tuerschritt.jpg) · [Kartenausschnitt vor dem Einbau](docs/art/pumpstation_stil/aschental-vorher.jpg)
+
+Für die historische Vorprobe in Godot die Pumpstationsszene mit F6 öffnen. Taste 1 zeigt die ganze Anlage, Taste 2 zoomt bei gleichem Fokus eine Stufe hinaus. Bei 1920 × 1080 ergeben sich die Kameragrößen 27,94 und 33,52. [Godot-Szene](scenes/tests/pumpstation_massprobe/Pumpstation.tscn) · [Übersicht](docs/art/pumpstation_stil/spielmassstab-uebersicht.jpg) · [Portables HTML-Stilblatt](docs/art/pumpstation_stil/stilblatt.html)
+
+1. **Maßstab setzen.** Das Spielhex gibt die Größe vor. Zwei aktuelle Figuren in leichter und mittlerer Rüstung auf Nachbarfelder stellen. Für Figuren, Gebäude und maßstabsabhängige Props gilt der Produktionsfaktor 4,00 auf ihre bisherige Einsatzgröße. Bereits umgerechnete Modelle behalten ihre Größe. Die historische Vorprobe verwendete 3,97077. Der Schritt von dort auf 4,00 beträgt rund 0,74 %. Die Produktion verwendet 1,1632 Welteinheiten pro Meter. Das Hex behält seine bestehenden Abmessungen. Am importierten Homepod die freie Höhe in der Öffnungsmitte vom Innenboden bis zur Unterkante der inneren Zarge messen. Die Sollhöhe beträgt auch nach der Rundung 2,10 m. Die Vorprobe hatte rund 1,18 m lichte Breite.
+2. **Eingang am Feld ausrichten.** Am Modell Schwellenmitte und Richtung nach draußen markieren. Beim Setzen den Baukörper so verschieben, dass der Eingang mittig in sein Türhex führt. Figuren müssen vom Vorplatz über die Schwelle ins erste Innenfeld gelangen. Nach Verschieben oder Drehen die Marken mit dem Modell transformieren, die betroffenen Felder neu bestimmen und die Wegsuche auf der Karte wiederholen.
+3. **Beide Gangenden verbinden.** An beiden Enden die Mitte der freien Öffnung markieren. Beim Ankoppeln zeigen die Öffnungen zueinander. Die begehbaren Hexzentren bilden durch beide Rahmen eine zusammenhängende Reihe. Aus jeder Richtung einen Weg durch den Gang prüfen und verfolgen, über welche Felder er läuft. An den seitlichen Wandfeldern müssen Bewegung und Sicht gesperrt sein.
+4. **Werkstatt und Leitungen setzen.** Die Pumpen stehen hinter der offenen Werkstattfront. Metallflansche fassen den kurzen Anschluss zum Puffertank und den Abgang zur Ansaugung ein. An den importierten Modellen prüfen, ob beide Leitungen an beiden Enden in die vorgesehenen Anschlüsse reichen. Beim Setzen in der Einsatzkarte Arbeitsflächen und Türfelder freihalten. Reale Ausdehnung und Ausrichtung von Tank, Generator, Deckungsobjekten und Rohrstützen mit ihren belegten Feldern und den Laufwegen abgleichen.
+5. **Im Spielwinkel vergleichen.** Vier aktuelle Figuren, Bodenhex und Tageslicht wie in der Referenz verwenden. Im Startbild sollen Eingang, Werkstatt und Ansaugsockel gleichzeitig sichtbar sein. Dann bei gleichem Fokus eine Mausradstufe hinauszoomen. Aus beiden Entfernungen müssen Zugang, Pumpenkammer und der Leitungsverlauf bis zum Bachbett erkennbar bleiben.
+
+Die Vorprobe bei 3,97077 bleibt der freigegebene Bildvergleich. Den Weg durch ein neu gesetztes Gebäude in der jeweiligen Einsatzkarte gesondert prüfen. [Maße und Prüfszenen](docs/tasks/HEX_MASSSTAB_3D_WELT_2026_12_02.md) · [Bildherkunft](docs/art/pumpstation_stil/bildquellen.json)
+
+## Geländestil für die Pumpstation · Gemalte Frontier
+
+In der Spielansicht erkennt man zuerst die helle Kiesrinne, den Außenposten und die großen Sandsteinplateaus. Beim Heranzoomen kommen die kleineren Bruchsteine, niedrigen Pflanzen und Wartungsstellen hinzu. Fables Aufnahme gibt die Form der Hügelkanten vor. Die eigene Pumpstation gibt die Verteilung der Deckung und das Maß der Details vor. [Beide Bildreferenzen](docs/art/pumpstation_stil/referenzen.jpg) · [HTML-Stilblatt mit Bildvergleich und Arbeitsvorlagen](docs/art/pumpstation_stil/stilblatt.html)
+
+**Kantenlicht nach Sichtbarkeit.** Im Damm-Bild trägt die dunkle Stirnfläche vorn die lesbare Höhe. An der abgewandten Oberkante trifft fast gleich heller Sand auf Fels. Dort setzt ein schmaler, warmer und stellenweise unterbrochener Abrieb die Kontur ab. Zur ebenen Fläche läuft er aus. In Blender die Kappenlippe und ihre Ausrichtung als Grundlage verwenden, in Godot am tatsächlichen Stufenbruch maskieren. In der Spielkamera eine vordere und eine hintere Kante bei gleichem Licht vergleichen. [Detail aus der Damm-Referenz](docs/art/pumpstation_stil/kantenreferenz.jpg)
+
+![Pumpstation in Godot aus der taktischen Kamera](docs/art/pumpstation_stil/spielwinkel.jpg)
+
+| Element | Beim Bauen und Bemalen beachten |
+|---|---|
+| Plateau und Hang | Eine zusammenhängende, matte Deckfläche bekommt wenige breite Absätze. Das warme Licht liegt auf der oberen Bruchkante, die rostrote Stirnfläche darunter trägt die dunklere Schicht. Wo die Bank endet, taucht sie in den Boden ein oder bricht in wenige Platten auseinander. Links oberhalb der Basis biegt die Stirn einer einzelnen Felsnase in eine zurücklaufende Flanke um. |
+| Bachbett und Zufahrt | Der helle Kies zieht sich beidseits der Station durch die Karte. Seine Breite folgt Uferbögen und Furten. Fahrspuren lösen sich am Übergang in Kies auf. Niedrige Felsplatten, Staub und Geröll vermitteln zwischen Ufer und Hochfläche. |
+| Steine und Deckung | Eine größere gebrochene Platte gibt jeder Gruppe die Richtung. Kleinere Splitter lagern sich am Fuß oder in einer geschützten Mulde ab. Oberseite, warme Abbruchfläche und schmale Schattenfuge teilen die Palette des benachbarten Hangs. Freie Lücken machen den nächsten Durchgang im Spielwinkel erkennbar. |
+| Vegetation | Kleine Gruppen aus gedämpftem Salbeigrün und trockenen Gräsern an Leeseiten, in Spalten und am Rand des Kieses. Dichte, Höhe und Abstand innerhalb einer Gruppe wechseln. Die Halme haben sichtbaren Bodenkontakt. Offene Kies- und Sandflächen halten die Umrisse der Felsen frei. |
+| Außenposten und Material | Knochenweiße Seiten, ruhige petrolfarbene Dachfelder und kleine ockerfarbene Wartungsmarkierungen geben der Station einen eigenen Helligkeits- und Farbschwerpunkt. Gelände und lackiertes Metall reagieren matt auf das gemeinsame Licht. Fenster dürfen gezielt spiegeln. |
+
+### Formprobe für den Nordwesthang
+
+![Links die Parallelbänke der ersten Fable-Probe, rechts die gegliederte Felsmasse der Zielaufnahme](docs/art/pumpstation_stil/felsmassen-grundriss.jpg)
+
+**Grundriss vor Schichtung.** Links oberhalb des Homepods springt eine breite Felsnase ins Tal. Ihre Stirn dreht um eine gut sichtbare Ecke in eine zurücklaufende Seitenwand. Daran schließt ein sandiger Einschnitt an. Auf dessen anderer Seite beginnt ein zurückversetztes, leicht anders gedrehtes Plateau. Eine niedrigere Bank begleitet einen Teil der Hauptmasse und läuft auf halber Strecke im Hang aus. So hat jede Masse im Bild einen Anfang, eine Flanke und ein Ende.
+
+**Höhe und Kantenlicht.** Vom Talboden zur Plateauoberkante wurden in mehreren nördlichen Querschnitten der Pumpstationsvorlage rund 6 bis 7,7 m gemessen. Das ist das gesamte Relief am jeweiligen Schnitt. Bankzahl und einzelne Wandhöhen dürfen entlang der Felsmasse wechseln. Der helle Abrieb sitzt oben auf der sichtbaren Kappenlippe. Er setzt an einzelnen Brüchen aus und bleibt schmal genug, dass im weiten Bild zuerst die Felsform auffällt. Vorn trägt die dunkle Stirnfläche die Höhe.
+
+**Kies und Deckung im späteren Detailpass.** Für hellen, warmen Kies liegt ein Bildwert unter dem Referenzlicht bei ungefähr #D2AA97 (sRGB der fertigen Aufnahme). In einer Gruppe kann eine Hauptplatte 3–5 m breit sein. Am nächsten Uferbogen wechselt die Form zu einem versetzten Plattenpaar oder einem einzelnen Kopf mit Splittern. Zwischen solchen Gruppen darf ein ganzer Uferabschnitt offen bleiben. Grün im Schutz der Platte zu einer sichtbaren Silhouette bündeln und auch bei Spielgröße 26,40 prüfen.
+
+**Erste Abnahme bei 31,68.** Die eigene Godot-Szene zunächst mit Felsmassen, Talboden, Bachbett, Station, drei Figuren und Hexfeld aufnehmen. Lose Steine, Geröll und sämtliche Pflanzen ausblenden. Bei gleicher Kamera und Beleuchtung muss man schon im verkleinerten Bild die Stirn, ihre zurücklaufende Flanke, den Einschnitt und das Ende der kurzen Unterbank zeigen können. Wiederholt sich eine Kante über die ganze Bildbreite in parallelen Bändern, den Grundriss überarbeiten. Erst nach dieser Formprobe den Detailpass beurteilen.
+
+<details>
+<summary>Vollständiger Fable-Prompt für die Formprobe</summary>
+
+```text
+Baue in Godot 4.6.2 eine Formprobe für den Sandsteinhang hinter der Pumpstation. Ich möchte auf einem einzigen Bild bei Zoom 31,68 beurteilen können, ob die Felsmassen schon durch ihren Grundriss und ihre Höhe lesbar sind.
+
+Arbeitsbasis und Vorlagen
+Arbeite in deinem Projekt C:/Users/bjoer/Pictures/Sternenbürger/Fable-Pumpstation-Stilprobe-20261202. Lege für diese Variante eine eigene startbare Szene an und erhalte die vorige Stilprobe. Lies zuerst beide Guides:
+• C:/dev/SternenBuergerchen/STILGUIDE.md → „Formprobe für den Nordwesthang“
+• C:/dev/SternenBuergerchen/docs/art/pumpstation_stil/stilblatt.html → „Felsmassen“
+Das Zielbild ist C:/dev/SternenBuergerchen/docs/art/pumpstation_stil/spielwinkel.jpg. Vergleiche besonders den Bereich links oberhalb des Homepods. Nutze das Zielbild als Sichtreferenz und baue die Felsgeometrie selbst.
+
+Sichtbarer Umfang
+Zeige die zusammenhängenden Felskörper, Talboden und trockenes Bachbett. Die vorhandene Pumpstation samt Rohrleitung, Ansaugpunkt, drei aktuellen Figuren und Hexfeld bleibt als Größen- und Positionsreferenz sichtbar. Blende alle losen Steine, Geröllinstanzen, Steinhäufchen, Büsche, Gräser und sonstigen Pflanzen aus, auch geerbte Details am Bach und auf den Plateaus. Das Bachbett behält sein Bodenmaterial. Neue Requisiten oder Bodendetails gehören erst in einen späteren Durchgang.
+
+Form des Nordwesthangs
+Beginne im Grundriss. Links oberhalb des Homepods springt eine breite, kantig gebrochene Felsnase ins Tal. Aus der Spielkamera sieht man ihre Stirn und die Seitenwand, die wieder in den Hang zurückläuft. Neben dieser Flanke öffnet sich ein sandiger Einschnitt, in den der Blick hineinreicht. Dahinter setzt ein zweites Plateau zurückversetzt und leicht anders gedreht an. Unter einem Teil des größten Plateaus tritt eine niedrigere Bank hervor. Sie endet auf halbem Weg wieder im Hang. Gib den Körpern unterschiedlich breite Deckflächen. Vermeide drei parallel versetzte Stufen, die derselben Grundlinie über die ganze Bildbreite folgen. Mehr Wandhöhe allein löst diese Aufgabe nicht. Als Anhaltspunkt für diese Szene beträgt das gesamte gemessene Relief in mehreren nördlichen Referenzquerschnitten rund 6 bis 7,7 m vom Talboden bis zur Oberkante.
+
+Material und Licht
+Matte, ruhige Deckflächen in warmem Sandsteinocker. Die zur Kamera sichtbare Stirn ist rostrot und dunkler. Am abgewandten Abbruch liegt ein schmaler, unterbrochener Sandlichtsaum auf der obersten sichtbaren Deckfläche. Er läuft aus, wo der Fels im Sand verschwindet. Nutze das vorhandene Tageslicht. Die Form muss auch dort verständlich sein, wo der Saum aussetzt.
+
+Kamera und Aufnahme
+Übernimm den Kamerapfad aus Fable/Fotos.gd deiner bisherigen Probe und verwende ausschließlich die Stufe host.set_wheel(2). Das ist die Spielgröße 31,68. Der Aufnahmehelfer übernimmt die Umrechnung in die orthografische Kameragröße des Meter-Labors. Fokus (−0,2 / 0,3 / 2,8), Azimut 45°, effektive Elevation rund 35,1°, Auflösung 1920 × 1080. Halte Licht, Figurenpose und Bildausschnitt für den Vergleich fest. Prüfe Homepod, Werkstatttor und Ansaugpunkt gegen die bisherigen Bildanker bei ungefähr (915, 462), (1041, 567) und (872, 614) Pixeln.
+
+Abgabe
+Rendere genau ein natives Godot-PNG ohne Editoroberfläche: bilder/Fable-Pumpstation-Felsmassen-Zoom2.png. Zeige mir dieses Bild und nenne den Pfad zur startbaren Szene. Prüfe vor der Abgabe in verkleinerter Ansicht: Kann ich mit dem Auge von der Stirn um die Ecke zur Seitenwand folgen, in den Einschnitt sehen und das Ende der kurzen Unterbank zeigen? Wenn die drei Formen noch zu parallelen Streifen verschmelzen, überarbeite zuerst den Grundriss und rendere denselben Blick erneut. Mit diesem Bild endet der Auftrag.
+```
+
+</details>
+
+**Vom Referenzbild ins Spiel.** Für einen Tripo-Fels einen Ausschnitt mit Oberseite, Stirnfläche und Bruchfuß als Form- und Farbreferenz mitgeben. In Blender die Silhouette aus der Spielkamera ansehen und die untere Gesteinsschicht in den Hang setzen. Bei einer Texturrevision die gleiche Grundfarbe unter neutralem Licht prüfen. In Godot denselben Fokus bei Startzoom, einer und zwei Mausradstufen vergleichen. Hexfeld und aktuelle Figuren einschalten. Auch klein sollen Klippenkante, Ufer, Deckungsgruppe und Weglücke auf Anhieb auseinanderzuhalten sein. Die native Pumpstationsstudie ist die visuelle Referenz für kommende Assets. [Vergleich](docs/art/pumpstation_stil/vergleich.jpg) · [Bildherkunft](docs/art/pumpstation_stil/bildquellen.json)
+
+**Dieselbe Aufnahme wiederholen.** Im lokalen Godot-Projekt `Frontier-Labor-20261202/Pumpstation` die Szene `res://Stilbild/Station.tscn` öffnen. Taste **1** ruft den Startblick auf, **3** dieselbe Ansicht zwei Mausradstufen weiter. **G** schaltet das Hexfeld. Für den direkten Vergleich ist der Fokus bei (−0,2 / 0,3 / 2,8), die Projektion orthografisch, der Azimut 45° und die effektive Elevation rund 35°. Der Aufnahmehelfer `res://Stilbild/Fotos.gd` hält die drei Figuren in derselben Pose und schreibt die PNGs in `res://bilder/`. Die [Startansicht](docs/art/pumpstation_stil/startblick.jpg) ergänzt das Übersichtsbild oben.
+
+Diese Laboraufnahmen dienen der Gelände- und Materialabnahme. Die oben verlinkte Pumpstation im Spielprojekt ist die Referenz für Figurengröße, Gebäude und Einbau am festen Hex.
+
 ## Welche Vorlage wofür gilt
 
 | Bereich | Björns Urteil | Anwendung |

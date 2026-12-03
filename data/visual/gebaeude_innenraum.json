@@ -19,6 +19,7 @@
 		{
 			"id": "home_pod",
 			"model": "res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb",
+			"variants": ["res://art/homepod_massprobe/homepod_tuer_210.glb"],
 			"interior": true,
 			"roof_node": "Dach",
 			"footprint_local_m": [-0.5, 0.5, -0.438, 0.438],

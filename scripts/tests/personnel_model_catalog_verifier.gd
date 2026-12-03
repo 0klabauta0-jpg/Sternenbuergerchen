@@ -12,7 +12,9 @@ const VIEW := preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const PREVIEW := preload("res://scripts/ui/components/personnel_body_preview.gd")
 const TEST_UNIT := preload("res://scripts/npc/test_unit.gd")
 const MAP_DATA: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
+const FIELD_UNITS_PER_METER := 0.2908 * CAT.FIELD_SCALE_FACTOR
 const TARGET_HEIGHT := 0.5235
+const FIELD_TARGET_HEIGHT := TARGET_HEIGHT * CAT.FIELD_SCALE_FACTOR
 const HEIGHT_TOLERANCE := 0.008
 ## Hoehe/Breite einer Waffe hoechstens so viel (Meter); blaster-a als 0,85-m-Gewehr hatte 0,48 (S6: "Kiste").
 ## 0,40 statt 0,35: der Tripo-Schwerblaster ist in echter Laenge 1,05 m mit Tragegriff 0,39 m hoch (Bjoern: echte
@@ -137,9 +139,9 @@ func _section_d(view: Node, armor_id: String, friendly: bool) -> void:
 	_check(String(proxy.get_meta("worn_armor_id", "")) == armor_id and bool(proxy.get_meta("armor_model_swap", false)), "D %s Ruestung = Modelltausch (worn_armor_id %s)" % [tag, armor_id])
 	var weapon: Node3D = view.call("_find_unit_blaster_visual_node", proxy)
 	var wanted_m: float = float(weapon.get_meta("unit_weapon_length_m", -1.0)) if weapon != null else -1.0
-	var measured_m: float = _weapon_world_length(weapon) / 0.2908 if weapon != null else -1.0
+	var measured_m: float = _weapon_world_length(weapon) / FIELD_UNITS_PER_METER if weapon != null else -1.0
 	_check(wanted_m > 0.0 and absf(measured_m - wanted_m) <= wanted_m * 0.15, "D %s Waffe in echter Laenge %.2f m (gemessen %.2f m, +-15 %%)" % [tag, wanted_m, measured_m])
-	var cross_m: float = _weapon_cross_section(weapon) / 0.2908 if weapon != null else 99.0
+	var cross_m: float = _weapon_cross_section(weapon) / FIELD_UNITS_PER_METER if weapon != null else 99.0
 	_check(cross_m <= MAX_WEAPON_CROSS_M, "D %s Waffe schlank, keine Kiste: Querschnitt %.2f m <= %.2f m (%s)" % [tag, cross_m, MAX_WEAPON_CROSS_M, String(weapon.name) if weapon != null else "-"])
 	_tripo_weapon_checks("D " + tag, view, proxy, weapon)
 	proxy.free()
@@ -182,7 +184,7 @@ func _tripo_weapon_checks(tag: String, view: Node, proxy: Node3D, weapon: Node3D
 		fraction = grip_meta
 	var grip_world: Vector3 = weapon_global * (low + (high - low) * fraction)
 	var palm := ((sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))).origin + (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightMiddleProximal"))).origin) * 0.5
-	var gap_m := grip_world.distance_to(palm) / 0.2908
+	var gap_m := grip_world.distance_to(palm) / FIELD_UNITS_PER_METER
 	_check(gap_m < 0.05, "%s Griffpunkt in der Hand (Abstand zur Handflaeche %.3f m < 0,05)" % [tag, gap_m])
 
 
@@ -227,8 +229,8 @@ func _section_k(view: Node, weapon_id: String) -> void:
 	root.add_child(proxy)
 	var weapon: Node3D = view.call("_find_unit_blaster_visual_node", proxy)
 	var wanted_m: float = float(weapon.get_meta("unit_weapon_length_m", -1.0)) if weapon != null else -1.0
-	var measured_m: float = _weapon_world_length(weapon) / 0.2908 if weapon != null else -1.0
-	var cross_m: float = _weapon_cross_section(weapon) / 0.2908 if weapon != null else 99.0
+	var measured_m: float = _weapon_world_length(weapon) / FIELD_UNITS_PER_METER if weapon != null else -1.0
+	var cross_m: float = _weapon_cross_section(weapon) / FIELD_UNITS_PER_METER if weapon != null else 99.0
 	print("WAFFE weapon=%s modell=%s laenge_m=%.2f querschnitt_m=%.2f sockel=%s" % [weapon_id, String(weapon.name) if weapon != null else "-", measured_m, cross_m, String(weapon.get_meta("attachment_socket", "")) if weapon != null else "-"])
 	_check(wanted_m > 0.0 and absf(measured_m - wanted_m) <= wanted_m * 0.15, "K %s Waffe in echter Laenge %.2f m (gemessen %.2f m)" % [weapon_id, wanted_m, measured_m])
 	_check(cross_m <= MAX_WEAPON_CROSS_M, "K %s Waffe schlank: Querschnitt %.2f m <= %.2f m" % [weapon_id, cross_m, MAX_WEAPON_CROSS_M])
@@ -307,7 +309,7 @@ func _butt_to_shoulder_m(sk: Skeleton3D, weapon: Node3D) -> float:
 			high = high.max(p)
 	var butt: Vector3 = weapon_global * Vector3((low.x + high.x) * 0.5, (low.y + high.y) * 0.5, high.z)
 	var shoulder := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightUpperArm"))).origin
-	return butt.distance_to(shoulder) / 0.2908
+	return butt.distance_to(shoulder) / FIELD_UNITS_PER_METER
 
 
 ## Tiefster Fuss (Knochen) gegen seine Ruhehoehe, in Metern (Skelettraum mal Weltskala).
@@ -319,7 +321,7 @@ func _lowest_foot_m(sk: Skeleton3D) -> float:
 		var i := sk.find_bone(side + "Foot")
 		now = minf(now, sk.get_bone_global_pose(i).origin.y)
 		rest = minf(rest, sk.get_bone_global_rest(i).origin.y)
-	return (now - rest) * sk.global_basis.get_scale().y / 0.2908
+	return (now - rest) * sk.global_basis.get_scale().y / FIELD_UNITS_PER_METER
 
 
 ## Stuetzhand: wie weit liegt die linke Hand entlang der Waffe vor der rechten, und wie weit neben der Laufachse
@@ -336,7 +338,7 @@ func _support_hand_metrics(sk: Skeleton3D, weapon: Node3D) -> Dictionary:
 	var d := left - right
 	var ahead := d.dot(axis)
 	var off_axis := (d - axis * ahead).length()
-	return {"ahead_m": ahead / 0.2908, "axis_m": off_axis / 0.2908}
+	return {"ahead_m": ahead / FIELD_UNITS_PER_METER, "axis_m": off_axis / FIELD_UNITS_PER_METER}
 
 
 # ------------------------------------------------------------------ W Waffen-Geometrie (Muendungsrichtung)
@@ -390,8 +392,8 @@ func _section_e(view: Node, armor_id: String) -> void:
 		var chest: Vector3 = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("UpperChest"))).origin
 		var d := muzzle_world - chest
 		dot = Vector3(d.x, 0.0, d.z).normalized().dot(forward)
-		height_ratio = (muzzle_world.y - base.y) / TARGET_HEIGHT
-	var head_ratio := ((sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))).origin.y - base.y) / TARGET_HEIGHT
+		height_ratio = (muzzle_world.y - base.y) / FIELD_TARGET_HEIGHT
+	var head_ratio := ((sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))).origin.y - base.y) / FIELD_TARGET_HEIGHT
 	print("ANKER_PRUEF armor=%s muzzle_forward_dot=%.3f muzzle_height_ratio=%.3f head_ratio=%.3f" % [armor_id, dot, height_ratio, head_ratio])
 	_check(dot > 0.5, "E %s Muendung vor der Figur (dot %.2f > 0,5)" % [armor_id, dot])
 	# Pistolen-Anschlag: Waffe auf Schulter- bis Augenhoehe (82-86 % je nach Waffe), daher bis 90 %.
