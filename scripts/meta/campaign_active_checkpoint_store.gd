@@ -52,6 +52,17 @@ static func _save_v4_solo_prelocked(payload:Dictionary,validator:Callable,prior_
 	return _save_prepared_locked(prepared,validator,V4_ACTIVE,prior_validator,expected_version,handle,home_version)
 
 static func _load_v4_solo_prelocked(validator:Callable,handle:Variant,expected_loss_version:String = "missing")->Dictionary:
+	var bootstrap: Script = load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+	return _load_v4_envelope_prelocked(validator, Callable(bootstrap,"validate_v4"), handle, expected_loss_version)
+
+## Private Home3 wire reader. The enclosing restore must still prepare and
+## validate every gameplay owner under this lease before world publication.
+static func _load_v4_home3_solo_prelocked(handle: Variant) -> Dictionary:
+	var bootstrap: Script = load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+	var validator := Callable(bootstrap, "validate_v4_home3")
+	return _load_v4_envelope_prelocked(validator, validator, handle, "missing")
+
+static func _load_v4_envelope_prelocked(validator: Callable, bootstrap: Callable, handle: Variant, expected_loss_version: String) -> Dictionary:
 	var scope:=[V4_HOME,V4_ACTIVE,V4_LOSS]
 	if not LOCK.guarded_covers(handle,scope):return _reject("checkpoint_lock_scope_invalid")
 	if expected_loss_version!="missing" and not expected_loss_version.begins_with("sha256:"):return _reject("pending_changed")
@@ -63,7 +74,7 @@ static func _load_v4_solo_prelocked(validator:Callable,handle:Variant,expected_l
 	if not home_version.begins_with("sha256:") or not active_version.begins_with("sha256:"):return _reject("checkpoint_missing")
 	var loaded:=_load_checkpoint_internal(validator,V4_ACTIVE,true)
 	if not loaded.get("ok",false):return loaded
-	if not load("res://scripts/mission/campaign_active_bootstrap_validation.gd").validate_v4(loaded.payload).get("ok",false):return _reject("invalid_active_checkpoint")
+	if validator != bootstrap and not bootstrap.call(loaded.payload).get("ok",false):return _reject("invalid_active_checkpoint")
 	if not LOCK.guarded_covers(handle,scope) or ATOMIC.file_version(V4_HOME)!=home_version or ATOMIC.file_version(V4_ACTIVE)!=active_version or ATOMIC.file_version(V4_LOSS)!=expected_loss_version:return _reject("checkpoint_changed")
 	loaded["written_version"]=active_version
 	return loaded
@@ -101,13 +112,13 @@ static func _save_prepared_locked(prepared: Dictionary, validator: Callable, pat
 	if result.get("ok", false): result["written_version"] = ATOMIC.bytes_version(content.to_utf8_buffer())
 	return result
 
-static func _write_checkpoint_locked(content: String, path: String, validator: Callable, expected_version: String, handle: Variant = null, home_version:String = "") -> Dictionary:
+static func _write_checkpoint_locked(content: String, path: String, validator: Callable, expected_version: String, handle: Variant = null, home_version:String = "", archive_stale: bool = true) -> Dictionary:
 	var prior_archive: Dictionary = {}
 	if FileAccess.file_exists(path):
 		var prior := _load_checkpoint_internal(validator, path, path==V4_ACTIVE)
 		if handle != null and not LOCK.guarded_covers(handle, _guarded_paths(path)): return _reject("checkpoint_lock_scope_invalid")
 		if not prior.get("ok", false):
-			if prior.get("reason", "") != "active_home_mismatch": return _reject("previous_checkpoint_invalid")
+			if not archive_stale or prior.get("reason", "") != "active_home_mismatch": return _reject("previous_checkpoint_invalid")
 			var prior_sha := FileAccess.get_sha256(path)
 			if prior_sha.is_empty(): return _reject("previous_checkpoint_invalid")
 			prior_archive = _copy_stale_checkpoint_locked(prior_sha, path)

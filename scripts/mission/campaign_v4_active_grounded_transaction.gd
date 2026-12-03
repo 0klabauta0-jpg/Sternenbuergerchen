@@ -1,7 +1,6 @@
 extends RefCounted
-## Preparation only; no file is written and no world is published here.
-## The eventual writer/loader must keep the same lease through all file and
-## owner publication steps, and independently validate the Active checkpoint.
+## Internal Home3 Active preparation and file publication. Product entry
+## remains gated until the same lease can enclose an atomic world restore.
 const SLOT = preload("res://scripts/meta/campaign_v4_solo_slot.gd")
 const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
@@ -160,7 +159,40 @@ static func prepare_envelope_held(handle: RefCounted, lease: RefCounted, flow: N
 		return {"ok": false, "reason": "active_systems_candidate_stale"}
 	if not CODEC.equal_json_values(wire.components.systems, after.systems):
 		return {"ok": false, "reason": "active_systems_candidate_stale"}
-	return {"ok": true, "payload": wire}
+	return {"ok": true, "payload": wire, "content": content}
+
+## Revalidate any prior save before collecting fresh data. The caller cannot
+## supply replacement bytes or a validator that bypasses the owning mission.
+static func save_envelope_held(handle: RefCounted, lease: RefCounted, flow: Node, runtime: Node) -> Dictionary:
+	var current := read_split_held(handle, lease, flow, runtime)
+	if not current.get("ok", false): return current
+	var versions: Array = _prepared[handle.get_instance_id()].versions
+	var home_version: String = versions[0]
+	var expected_version: String = versions[1]
+	if expected_version != "missing":
+		var prior := ACTIVE_STORE._load_v4_home3_solo_prelocked(lease)
+		if not prior.get("ok", false):
+			if prior.get("retain_lock", false): return prior
+			return {"ok": false, "reason": "previous_checkpoint_invalid"}
+		if prior.written_version != expected_version:
+			return {"ok": false, "reason": "active_checkpoint_changed"}
+		var validated := PREFLIGHT.validate_v4_home3_live(prior.payload, flow, runtime)
+		if not validated.get("ok", false):
+			return {"ok": false, "reason": "previous_checkpoint_invalid"}
+	var prepared := prepare_envelope_held(handle, lease, flow, runtime)
+	if not prepared.get("ok", false): return prepared
+	var validator := Callable(BOOTSTRAP, "validate_v4_home3")
+	var written_version := ATOMIC.bytes_version(String(prepared.content).to_utf8_buffer())
+	var saved := ACTIVE_STORE._write_checkpoint_locked(prepared.content, SLOT.ACTIVE_PATH, validator, expected_version, lease, home_version, false)
+	var observed_version := ATOMIC.file_version(SLOT.ACTIVE_PATH)
+	if not saved.get("ok", false):
+		# A failed lock cleanup can follow a successful native replacement.
+		if saved.get("reason") == "checkpoint_replace_failed" and observed_version == written_version and expected_version != written_version:
+			saved["active_saved"] = true
+		return saved
+	if not LOCK.guarded_covers(lease, PATHS) or ATOMIC.file_version(SLOT.HOME_PATH) != home_version or observed_version != written_version or ATOMIC.file_version(SLOT.LOSS_PATH) != "missing":
+		return {"ok": false, "reason": "checkpoint_changed", "active_saved": true}
+	return {"ok": true, "written_version": written_version}
 
 static func release(handle: RefCounted) -> bool:
 	if handle==null or not _prepared.has(handle.get_instance_id()) or _prepared[handle.get_instance_id()].handle.get_ref()!=handle: return false
