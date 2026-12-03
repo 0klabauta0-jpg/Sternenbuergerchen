@@ -1,5 +1,6 @@
 extends RefCounted
-## Inert, fixed single-player experiment. No menu or restore consumer invokes it.
+## Fixed experimental single-player scope; internal solo start and restore use it.
+## No product menu entry enables this experiment.
 ## Team and introduction slots remain separately guarded by their existing owners.
 const HOME_PATH := "user://campaigns/blankenstein_v4/checkpoint_v2.json"
 const ACTIVE_PATH := "user://campaigns/blankenstein_v4/active_checkpoint_v2.json"
