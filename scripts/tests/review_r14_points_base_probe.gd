@@ -84,5 +84,27 @@ func run()->void:
    break
   assigned+=1
  check(assigned==12,"12 operators assigned via normal commands, count="+str(assigned))
- print("R14_POINTS_BOUNDARY not boarded or deployed; no 24-actor or combat claim")
+ var craft_id:=String(ship.get("craft_id",""))
+ var pilot_id:=String(pilot.get("unit_id",""))
+ var pilot_assignment:Dictionary=screen.call("request_operation","pilot",{"unit_id":pilot_id,"craft_id":craft_id})
+ if not check(pilot_assignment.get("ok",false),"normal pilot assignment: "+str(pilot_assignment)):await finish();return
+ var first_team:=String(teams[0].get("id",""))
+ var boarded:Dictionary=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":first_team})
+ if not check(boarded.get("ok",false),"normal first-team boarding request: "+str(boarded)):await finish();return
+ var base:Node=runtime.call("get_base_personnel_runtime")
+ var first_ids:Array=Array(screen.call("_get_member_unit_ids_for_fireteam",first_team))
+ first_ids.append(pilot_id)
+ var aboard:=await wait_for(func():
+  var got:Dictionary={}
+  for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
+   if person.get("status")=="aboard" and person.get("craft_id")==craft_id:got[String(person.get("unit_id",""))]=true
+  for id in first_ids:
+   if not got.has(String(id)):return false
+  return true
+ ,120.0)
+ if not check(aboard,"first team and pilot physically reach and board Cutlass"):await finish();return
+ var second_team:=String(teams[1].get("id",""))
+ var next:Dictionary=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":second_team})
+ print("R14_POINTS_SECOND_BOARD ",next)
+ print("R14_POINTS_BOUNDARY second request only; no 24-actor or combat claim")
  await finish()
