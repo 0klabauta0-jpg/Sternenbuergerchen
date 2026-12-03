@@ -2850,10 +2850,10 @@ func _field_inventory_context(unit_id: String,craft_id: String) -> Dictionary:
 		var members: Array=Array(_flow.call("_find_mission_drop_card_in_planning_state",craft_id).get("embarked_unit_ids",[]))
 		if not members.has(unit_id): return {}
 	var access: Array=["unit:"+unit_id+":backpack"]
-	if controller.call("_is_parked_campaign_dropship",craft_id) and unit.position.distance_to(controller.call("_campaign_landed_craft_position",craft_id))<=128.0: access.append("craft:"+craft_id)
+	var near_ship: bool = controller.call("is_campaign_unit_at_ship_access", craft_id, unit)
+	if near_ship: access.append("craft:"+craft_id)
 	if String(_service_context(craft_id).get("location_id", "")) == "polisa":
 		var service_position: Vector2 = controller.get_node("../TerrainRegistry").call("grid_to_world", Vector2i.ZERO) if controller.get_node_or_null("../TerrainRegistry") != null else Vector2.ZERO
-		var near_ship: bool = controller.call("_is_parked_campaign_dropship", craft_id) and unit.position.distance_to(controller.call("_campaign_landed_craft_position", craft_id)) <= 128.0
 		if near_ship or unit.position.distance_to(service_position) <= 128.0:
 			if not access.has("craft:"+craft_id): access.append("craft:"+craft_id)
 			return {"accessible_containers":access, "unit_id":unit_id, "equipment_allowed":true, "station_context":true}

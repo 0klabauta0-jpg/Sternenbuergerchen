@@ -33,12 +33,15 @@ class FakeUnit extends Node2D:
 class FakeController extends Node:
 	var _deployed_unit_ids := {"u1": true}
 	var unit: Node2D
+	var ship_access := Vector2.ZERO
 	func _find_friendly_unit_by_id(_id: String) -> Node: return unit
 	func _find_mission_dropship_card_entry(_craft: String) -> Dictionary: return {}
 	func _get_deployed_unit_fireteam_id(_id: String) -> String: return ""
 	# Kampagnen-Annahme (geparktes Schiff): im Skirmish-Kampfeinsatz ist das nie so, darum gilt dieser Teil nur fuer die Kampagne.
 	func _is_parked_campaign_dropship(_craft: String) -> bool: return true
 	func _campaign_landed_craft_position(_craft: String) -> Vector2: return Vector2.ZERO
+	func is_campaign_unit_at_ship_access(craft: String, actor: Node2D) -> bool:
+		return craft == "ship" and actor == unit and actor.position.distance_to(ship_access) <= 128.0
 class FakeFlow extends Node:
 	var _aircraft_location_by_craft := {"ship": "mission"}
 	var mission: Node
@@ -166,11 +169,15 @@ func _home_adapter(s: RefCounted, location: String, phase: String, pending: Dict
 	personnel.status = status
 	personnel.craft = craft
 	var adapter := HomeAdapter.new()
+	adapter.add_child(personnel)
 	adapter.set("_flow", flow)
 	adapter.set("_travel", travel)
 	adapter.set("_base_personnel", personnel)
 	adapter.set("_supply", s)
-	adapter.set("_simulation", Node.new())
+	var simulation := Node.new()
+	adapter.add_child(simulation)
+	adapter.add_child(flow)
+	adapter.set("_simulation", simulation)
 	return adapter
 
 func _home_part() -> void:
@@ -211,21 +218,26 @@ func _home_part() -> void:
 # ---------- B4 (nur Kampagne) ----------
 
 ## Echter Adapter mit Attrappen fuer Ablauf und Einsatzszene; die Einheit u1 steht `distance` vom geparkten Schiff (Position 0,0) entfernt.
-func _field_adapter(s: RefCounted, distance: float) -> Object:
+func _field_adapter(s: RefCounted, distance: float, access_x: float = 0.0) -> Object:
 	var unit := FakeUnit.new()
 	unit.position = Vector2(distance, 0)
 	var controller := FakeController.new()
 	controller.name = "TacticalController"
 	controller.unit = unit
+	controller.ship_access = Vector2(access_x, 0)
 	var mission := Node.new()
 	mission.add_child(controller)
 	mission.add_child(unit)
 	var flow := FakeFlow.new()
+	flow.add_child(mission)
 	flow.mission = mission
 	var adapter := FakeAdapter.new()
 	adapter.set("_flow", flow)
 	adapter.set("_supply", s)
-	adapter.set("_simulation", Node.new())
+	var simulation := Node.new()
+	adapter.add_child(simulation)
+	adapter.add_child(flow)
+	adapter.set("_simulation", simulation)
 	return adapter
 
 func _field_part() -> void:
@@ -250,6 +262,15 @@ func _field_part() -> void:
 	check(not bool(far.result.get("ok", true)) and String(far.result.get("reason", "")) == "inventory_access" and _n(s, BAG, "ammo_light") == 0 and _n(s, SHIP, "ammo_light") == 12, "B4: zu weit: Zug abgelehnt (%s), nichts bewegt" % str(far.result.get("reason", "")))
 	near_adapter.free()
 	far_adapter.free()
+
+	var at_ramp := _field_adapter(s, 226.0, 226.0)
+	var near_hull_only := _field_adapter(s, -50.0, 226.0)
+	var ramp_context: Dictionary = at_ramp.call("get_inventory_context", "u1", "ship")
+	var hull_context: Dictionary = near_hull_only.call("get_inventory_context", "u1", "ship")
+	check(Array(ramp_context.get("accessible_containers", [])).has(SHIP), "actual access controls authorization even outside the hull-center radius")
+	check(not Array(hull_context.get("accessible_containers", [])).has(SHIP), "standing near the opposite side of the hull does not authorize cargo")
+	at_ramp.free()
+	near_hull_only.free()
 
 func _find_label(node: Node, text: String) -> Label:
 	if node is Label and String(node.text) == text: return node
