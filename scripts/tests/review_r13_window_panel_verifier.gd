@@ -173,5 +173,17 @@ func run() -> void:
 	panel.call("set_projection_source", empty, PackedStringArray())
 	for i in 5: await process_frame
 	check(panel.visible and list.has_node("EventLogEmptyLabel"), "leeres nicht eingeklapptes Panel behaelt seinen Hinweis")
+	var feedback := {"tactical_event_log": [{"event_id": "snapshot", "short_text": "Meldung aus Feedback", "created_msec": 1}]}
+	panel.set_feedback_snapshot(feedback)
+	for i in 3: await process_frame
+	check(list.has_node("EventLogRow_snapshot"), "Feedback-Snapshot zeigt die bisherige Meldung")
+	panel.call("set_projection_source", varied, PackedStringArray())
+	for i in 5: await process_frame
+	check(not list.has_node("EventLogRow_snapshot"), "Index ersetzt die bisherige Feedback-Meldung")
+	panel.set_feedback_snapshot(feedback)
+	for i in 3: await process_frame
+	var restored: Dictionary = panel.get_panel_snapshot()
+	check(list.has_node("EventLogRow_snapshot") and restored.first_event_id == "snapshot"
+		and restored.rendered_entry_count == 1, "identischer Feedback-Snapshot ersetzt den Index samt sichtbaren Zeilen")
 	panel.queue_free(); await process_frame
 	print("REVIEW_R13_WINDOW_PANEL passed=%d failed=%d" % [passed, failed]); quit(1 if failed else 0)

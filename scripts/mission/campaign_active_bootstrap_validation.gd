@@ -31,19 +31,23 @@ static func _validate(payload: Dictionary,is_v4:bool) -> Dictionary:
 	var run: Dictionary = START.resolve_checkpoint_run_id(home,false)
 	if not run.get("ok",false) or data.get("campaign_run_id")!=run.id or not data.get("identity") is Dictionary or not data.get("roster") is Array or not data.get("active_ids") is Array: return _bad("active_home_mismatch")
 	if JSON.stringify(data.roster,"",true)!=JSON.stringify(home.roster,"",true): return _bad("active_roster_changed")
-	var craft: String = data.identity.get("craft_id", "")
+	var craft: Variant = data.identity.get("craft_id")
+	if typeof(craft) != TYPE_STRING or craft.is_empty(): return _bad("invalid_active_identity")
 	var home_craft: Variant = home.get("craft")
 	var base: Variant = data.get("base_personnel")
 	if data.has("home_hex_tactical"):
 		var home_hex: Dictionary = preload("res://scripts/mission/campaign_hex_home_checkpoint.gd").validate(data.home_hex_tactical, base, craft)
 		if not home_hex.get("ok",false): return home_hex
-	if not home_craft is Dictionary or not home_craft.get("definition") is Dictionary or home_craft.definition.get("craft_id")!=craft or craft.is_empty() or not base is Dictionary or base.size()!=2 or base.get("version")!=1 or not base.get("units") is Dictionary: return _bad("active_base_personnel_invalid")
+	if not home_craft is Dictionary or not home_craft.get("definition") is Dictionary or home_craft.definition.get("craft_id")!=craft or not base is Dictionary or base.size()!=2 or base.get("version")!=1 or not base.get("units") is Dictionary: return _bad("active_base_personnel_invalid")
 	var ids: Array = []
 	for person in data.roster:
 		if not person is Dictionary or typeof(person.get("unit_id"))!=TYPE_STRING or ids.has(person.unit_id): return _bad("active_roster_changed")
 		ids.append(person.unit_id)
 	ids.sort()
-	var active: Array = data.active_ids.duplicate(); active.sort()
+	var active: Array = data.active_ids.duplicate()
+	for id in active:
+		if typeof(id) != TYPE_STRING: return _bad("active_roster_changed")
+	active.sort()
 	if active!=ids or not active.has(data.get("pilot_id")) or base.units.size()!=ids.size(): return _bad("active_roster_changed")
 	for id in ids:
 		var person: Variant = base.units.get(id)

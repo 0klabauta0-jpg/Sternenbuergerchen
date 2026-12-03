@@ -80,6 +80,13 @@ git checkout -b task/<task-name>
 
 Wenn der aktuelle Arbeitsstand bewusst auf einem noch nicht integrierten Task aufbaut, muss das im finalen Status klar benannt werden.
 
+## Kurzlebige Worktrees nach Abschluss austragen
+
+- Den eigenen Task-Worktree nach dem verifizierten Merge auf Remote-Main abschließen. Für Squash oder Rebase den übernommenen PR und dessen Merge-Commit auf Remote-Main prüfen. Der Hauptcheckout bleibt der dauerhafte Einstieg.
+- Vor dem Austragen prüfen, ob der Worktree von einem Editor, Testlauf oder anderen Chat verwendet wird. Lokale Änderungen, ungetrackte Quellen, relevante ignorierte Belege, Exporte und Spielstände prüfen und bei Bedarf wiederherstellbar sichern.
+- Einen abgeschlossenen, unbenutzten und bereinigten Git-Worktree von außerhalb mit `git worktree remove <pfad>` austragen. App-verwaltete eigene Worktrees über die Archivfunktion abschließen. Blockierte oder fremde Worktrees mit Pfad und Grund zur Sichtung aufführen. Git-Historie und GitHub bleiben erhalten.
+- Godot-Build- und Testkopien aus dem Quellbestand erstellen. Den gesamten `.godot`-Baum sowie Overlay- und Snapshot-Ablagen beim Kopieren ausschließen und Junctions aussparen. Für einen vorbereiteten Leselauf nur die benötigten Importdaten einbinden. Schreibende Importtests verwenden einen eigenen Cache.
+
 ---
 
 # 4. Task- und Doku-Hygiene

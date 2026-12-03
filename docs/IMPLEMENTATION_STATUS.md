@@ -1,5 +1,18 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Worktree-Abschluss und begrenzter Testcache
+
+Abgeschlossene kurzlebige Arbeitskopien werden nach Main-Nachweis und Prüfung der lokalen Dateien ausgetragen. Isolierte Reviews verlinken nur den Importbestand. Neuimporte laufen mit eigenem Cache. Der Windows-Test öffnete eine importierte Textur im isolierten Godot-4.6.2-Profil und bestätigte einen privaten Neuimport. [Auftrag und Prüfung](tasks/WORKTREE_CACHE_ABSCHLUSS_2026_12_03.md).
+
+## 2026-12-03 – Sternkarte mit Schiffsband und einheitlichen Namen
+
+In der Systemansicht stehen Schiffswahl, Kurs und Flugmodus unten. Bei 1280 × 720 gewinnt die Karte 302 Pixel Breite. V4 zeigt größere Körper und graue Namenspillen für alle Planeten und Monde. Die drei wichtigen Ortsnamen sitzen an ihren Kartenpunkten. Native Bilder, Klickprüfungen und Grenzen im [Task zum Schiffsband](tasks/STERNKARTE_SCHIFFSBAND_2026_12_03.md).
+
+
+## 2026-12-03 – Sternkarte mit neuem Bahnausschnitt
+
+Börner steht links unten, Mare Nostrum hat mehr Raum und Blankenstein bildet rechts mit seinen Monden eine kompaktere Gruppe. Die Planetenbahnen enden am Kartenrand. Körpernamen stehen in der großen Ansicht mittig unter ihrem Hex. [Sternkartenlayout und Prüfbelege](tasks/STERNKARTE_BAHNABSTAENDE_2026_12_03.md).
+
 ## 2026-12-03 – Blankenstein und Polisar auf der Sternkarte
 Der V4-Canvas zeigt Blankenstein sandfarben und die bestehenden Kartenorte als Punkte mit Führungslinie. Das kleine orange Stationshex unterscheidet Polisar von Eldaron. Native Bilder, V4 51/0 und sieben Nachbarprüfungen im [Task zur Sternkartendarstellung](tasks/STERNKARTE_DARSTELLUNG_2026_12_03.md).
 
@@ -9396,6 +9409,9 @@ QA: docs/qa/singleplayer_20261109/README.md.
 - Stand: `task_258_fixed_window_clipping_scrollbar_playability_audit.gd` wurde auf den aktuellen Homebase-Direct-Vertrag nachgezogen und prueft nun auch das Mission-Event-Log als fixed, scrollbares HUD-Fenster.
 - Lokale Pruefung: `task_366_tactical_event_log_hud_panel.gd`, `task_258_fixed_window_clipping_scrollbar_playability_audit.gd`, `task_365_tactical_event_log_data_layer.gd` und `git diff --check` laufen gruen.
 - Offene Folgearbeit: Manuelle Sichtpruefung der Lesbarkeit im echten Gefecht bleibt sinnvoll, sobald weitere HUD-Widgets aus TASK_367+ dazukommen.
+
+### 2026-12-03 – R13: Scrollfenster der taktischen Ereignishistorie
+Die aktive HUD-Projektion materialisiert vollständige Ereignisse für das sichtbare Scrollfenster samt Puffer. Beim Rückwechsel zur Snapshot-Ansicht wird die Darstellung auch für bereits zuvor empfangene Meldungen neu aufgebaut. [Task und frische Nachprüfungen](tasks/REVIEW_R13_EREIGNISFENSTER_2026_12_02.md)
 
 ### TASK_367 - FTL Public Readiness Snapshot Contract
 - Status: implementiert

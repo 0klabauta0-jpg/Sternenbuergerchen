@@ -1,13 +1,14 @@
 extends SceneTree
 const ISOLATION = preload("res://scripts/tests/review2_isolated_user_guard.gd")
-## Reviewfix P1b (30.11.2026): Anflug ueber den echten Aufrufer (meta_layer_test.tscn), kopflos, Satellit. Nur Messung/Beobachtung.
-## Laeuft auch auf dem Stand vor P1 (benutzt keine neuen Schnittstellen).
-## --modus=wiederanflug: Anflug, waehrend der Vorbereitung Abbruch ueber den Sternkarten-Befehlsweg, danach erneuter Anflug
-##   (Sternkarten-Weg und Bildschirm-Weg mit neuer Anfrage-ID). Ausgabe RF_P1B_WIEDERANFLUG ...
+## Reviewfix P1b: Satellitenanflug ueber den echten Aufrufer (meta_layer_test.tscn). Nur Messung/Beobachtung.
+## --modus=wiederanflug: Anflug, waehrend der Vorbereitung Abbruch ueber den Sternkarten-Befehlsweg,
+##   danach neuer Anflug bis zur tatsaechlichen Mission. Ausgabe RF_P1B_WIEDERANFLUG ...
 ## --modus=ankunft (Vorgabe): frisches Spiel, Anflug ohne Abbruch bis zur Mission, --wdh=N Wiederholungen. Misst das Ankunftsbild
 ##   (Bild, in dem _finish_space_approach die Mission aufbaut) und zerlegt es ueber die ready-Signale aller Knoten der Missionsszene
 ##   (Abstand zweier ready = Kosten des Knotens; Kinder vor Eltern) plus Ladeprofil der Live-Ansicht. Ausgabe RF_P1B_ANKUNFT ...
 ## Umgebung: SB_GELAENDE_LANDSCHAFT=1.
+const TRANSIT_TIMEOUT_MS := 150000
+const ARRIVAL_TIMEOUT_MS := 240000
 var _flow: Node
 var _screen: Control
 var _runtime: Node
@@ -42,9 +43,15 @@ func _arg(name: String, fallback: String) -> String:
 
 func _run() -> void:
 	if _arg("modus", "ankunft") == "wiederanflug":
-		await _reapproach()
+		if not await _reapproach():
+			quit(1)
+			return
 	else:
 		var reps := int(_arg("wdh", "3"))
+		if reps < 1:
+			print("RF_P1B_FEHLER keine Wiederholungen angefordert")
+			quit(1)
+			return
 		var ab := _arg("ab", "0") == "1"
 		var rows: Array = []
 		var rows_old: Array = []
@@ -54,6 +61,10 @@ func _run() -> void:
 				# Missionsansicht rechnet dann wie vor P1b alles selbst.
 				rows_old.append(await _arrival(rep + 1, true))
 			rows.append(await _arrival(rep + 1))
+		if rows.has(0.0) or rows_old.has(0.0):
+			print("RF_P1B_FEHLER mindestens eine fehlende Ankunftsmessung")
+			quit(1)
+			return
 		if ab:
 			var sorted_old: Array = rows_old.duplicate()
 			sorted_old.sort()
@@ -128,26 +139,63 @@ func _setup(tag: String) -> bool:
 	if not await _wait(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == orbit, 20000):
 		print("RF_P1B_FEHLER Sprung")
 		return false
+	if bool(_space().get("orbit_transit_available", false)):
+		var automatic := _request("space_set_orbit_automatic", {"enabled": true})
+		if not bool(automatic.get("ok", false)) or not bool(_space().get("orbit_transit_automatic", false)):
+			print("RF_P1B_FEHLER Flugautomatik ", automatic)
+			return false
 	return true
 
 
-func _reapproach() -> void:
+func _reapproach() -> bool:
 	if not await _setup("re"):
-		return
+		return false
 	var first: Dictionary = _flow.call("_request_star_map_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "satellite_crash"})
-	var started: bool = await _wait(func(): return _preloader() != null, 60000)
-	for i in 5:
-		await process_frame
+	if not bool(first.get("ok", false)):
+		print("RF_P1B_FEHLER erster Anflug ", first)
+		return false
+	if not await _wait(func(): return _preloader() != null, TRANSIT_TIMEOUT_MS):
+		print("RF_P1B_FEHLER erster Vorbereiter fehlt")
+		return false
+	var first_preloader_id := _preloader().get_instance_id()
+	var supply: RefCounted = _runtime.get("_supply")
+	var fuel_before_cancel: float = supply.get_fuel(_craft_id)
 	var cancel: Dictionary = _flow.call("_request_star_map_operation", "space_cancel_approach", {"craft_id": _craft_id})
-	await process_frame
-	await process_frame
-	var phase_after := String(_space().get("phase", ""))
+	if not bool(cancel.get("ok", false)) or _preloader() != null:
+		print("RF_P1B_FEHLER Abbruch ", cancel)
+		return false
+	var gate_ready := await _wait(func() -> bool:
+		var travel := _space()
+		if travel.get("phase") != "orbit": return false
+		var transit: Dictionary = travel.get("orbit_transit", {})
+		return transit.get("direction") != "outbound" or transit.get("status") == "arrived"
+	, TRANSIT_TIMEOUT_MS)
+	if not gate_ready:
+		print("RF_P1B_FEHLER Orbit nach Abbruch nicht bereit ", _space().get("orbit_transit", {}))
+		return false
 	var star: Dictionary = _flow.call("_request_star_map_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "satellite_crash"})
 	var screen: Dictionary = {}
 	if not bool(star.get("ok", false)):
 		screen = _request("space_begin_approach", {"location_id": "satellite_crash", "request_id": "rfp1b:re:approach2"})
-	print("RF_P1B_WIEDERANFLUG erster=%s vorbereiter=%s abbruch=%s phase_danach=%s sternkarte=%s bildschirm=%s" % [str(first.get("ok", false)), str(started),
-		str(cancel), phase_after, str(star), str(screen)])
+	var resumed := bool(star.get("ok", false)) or bool(screen.get("ok", false))
+	if not resumed:
+		print("RF_P1B_FEHLER Wiederanflug Sternkarte=", star, " Bildschirm=", screen)
+		return false
+	var retry_prepared := await _wait(func() -> bool:
+		var preloader := _preloader()
+		return preloader != null and preloader.get_instance_id() != first_preloader_id
+	, TRANSIT_TIMEOUT_MS)
+	if not retry_prepared:
+		print("RF_P1B_FEHLER kein neuer Vorbereiter")
+		return false
+	var arrived := await _wait(func() -> bool:
+		var mission: Node = _flow.call("get_mission_for_craft", _craft_id)
+		return is_instance_valid(mission) and mission.get_meta("location_id", "") == "satellite_crash"
+	, ARRIVAL_TIMEOUT_MS)
+	var unchanged_fuel := is_equal_approx(float(supply.get_fuel(_craft_id)), fuel_before_cancel)
+	print("RF_P1B_WIEDERANFLUG abbruch=%s sternkarte=%s bildschirm=%s neuer_vorbereiter=%s mission=%s treibstoff_unveraendert=%s" %
+		[str(cancel), str(star), str(screen), str(retry_prepared), str(arrived), str(unchanged_fuel)])
+	return arrived and unchanged_fuel
 
 
 func _on_child_entered(node: Node) -> void:
@@ -180,7 +228,7 @@ func _arrival(rep: int, drop_handoff: bool = false) -> float:
 	var frame_start := last
 	var arrival_ms := 0.0
 	var prep_max := 0.0
-	var deadline := Time.get_ticks_msec() + 240000
+	var deadline := Time.get_ticks_msec() + ARRIVAL_TIMEOUT_MS
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		var now := Time.get_ticks_usec()
@@ -204,6 +252,9 @@ func _arrival(rep: int, drop_handoff: bool = false) -> float:
 	var mission: Node = _flow.get("_active_mission")
 	if mission == null:
 		print("RF_P1B_FEHLER keine Mission")
+		return 0.0
+	if arrival_ms <= 0.0 or _entered_usec < frame_start or _ready_marks.is_empty():
+		print("RF_P1B_FEHLER kein vollstaendiges Ankunftsbild")
 		return 0.0
 	# Zerlegung: vor dem Einhaengen, Einhaengen bis erstes ready, Kosten je Knoten, nach dem letzten ready bis Bildende.
 	var costs: Array = []
