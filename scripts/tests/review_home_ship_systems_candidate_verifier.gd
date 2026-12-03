@@ -125,6 +125,13 @@ func run()->void:
 	if not combat.admit_actor({"craft_id":known,"start_hex":Vector2i.ZERO,"faction_id":"blue","control_domain":"enemy","footprint_hexes":[Vector2i.ZERO]},flight).get("ok",false):quit(2);return
 	if not combat.bind_ship_systems(known,equipment.get_space_combat_stats(known),100.0).get("ok",false):quit(2);return
 	check(PREPARED.read(combat_candidate.prepared).get("reason","")=="grounded_candidate_stale","changed combat systems block stale candidate")
+	var exported:Dictionary=combat.export_systems_for_candidate(ids)
+	check(exported.get("ok",false) and exported.block.ships.has(known) and exported.block.unknown_craft_ids==[second],"owner exports scoped known and unknown ships")
+	if exported.get("ok",false):
+		exported.block.ships[known].state.hull=2.0
+		check(combat.get_ship_systems(known).state.hull==100.0,"exported ship state is detached")
+	check(not combat.export_systems_for_candidate([known,known]).get("ok",false),"owner export rejects duplicate identities")
+	check(not combat.export_systems_for_candidate([""]).get("ok",false),"owner export rejects an empty identity")
 	var orphan_fleet:RefCounted=FLEET.new()
 	if not orphan_fleet.configure(4).get("ok",false):quit(2);return
 	for id in ids:orphan_fleet.register_craft(id)

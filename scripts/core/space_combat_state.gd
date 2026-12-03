@@ -29,6 +29,25 @@ func bind_ship_systems(craft_id: String, stats: Dictionary, hull_capacity: float
 func get_ship_systems(craft_id: String) -> Dictionary:
 	return Dictionary(_ship_systems.get(craft_id, {})).duplicate(true)
 
+## Bounded read for an unverified caller-provided list of IDs. This method
+## does not establish fleet membership or grounded status. Dictionary/Array
+## data is copied; embedded Objects still require strict validation. Missing
+## entries mean unknown, not verified undamaged. The outer transaction must
+## bind the actual fleet and retain any previously known dormant state.
+func export_systems_for_candidate(craft_ids: Array) -> Dictionary:
+	if craft_ids.size()>64:return {"ok":false,"reason":"invalid_home_ship_systems"}
+	var known:Dictionary={}
+	var unknown:Array=[]
+	var seen:Dictionary={}
+	for id in craft_ids:
+		if not id is String or id.is_empty() or seen.has(id):return {"ok":false,"reason":"invalid_home_ship_systems"}
+		seen[id]=true
+		if _ship_systems.has(id):
+			if not _ship_systems[id] is Dictionary:return {"ok":false,"reason":"invalid_home_ship_systems"}
+			known[id]=_ship_systems[id].duplicate(true)
+		else:unknown.append(id)
+	return {"ok":true,"block":{"version":1,"ships":known,"unknown_craft_ids":unknown}}
+
 ## Read-only bounded Home gate; unlike the full snapshot this runs on the
 ## legacy autosave hot path and does not duplicate weapon/component trees.
 func get_home_hull_guard(craft_ids: Array) -> Dictionary:

@@ -13,10 +13,10 @@ func _damage_audit(tag:String)->void:
  var actual:Dictionary=combat.get_ship_systems(_craft_id)
  var fleet_state:Dictionary=fleet.export_checkpoint_state()
  if not _check(actual.get("state",{}).get("hull",-1.0)==1.0 and fleet_state.get("crafts") is Dictionary,"actual live owner has the naturally damaged hull"):return
- var unknown:Array=fleet_state.crafts.keys()
- unknown.erase(_craft_id)
- _check(unknown==["campaign_buccaneer_01"],"actual rescued second ship is retained as an explicit unknown")
- var block:Dictionary={"version":1,"ships":{_craft_id:actual},"unknown_craft_ids":unknown}
+ var exported:Dictionary=combat.export_systems_for_candidate(fleet_state.crafts.keys())
+ if not _check(exported.get("ok",false),"actual combat owner exports the bounded fleet candidate"):return
+ var block:Dictionary=exported.block
+ _check(block.unknown_craft_ids==["campaign_buccaneer_01"],"actual rescued second ship is retained as an explicit unknown")
  var prepared:Dictionary=GROUNDED.prepare(combat,fleet,equipment,block)
  if not _check(prepared.get("ok",false),"actual grounded fleet and equipment prepare the detached systems candidate (%s)"%String(prepared.get("reason","ok"))):return
  var candidate:Dictionary=GROUNDED.read(prepared.prepared)
