@@ -2,7 +2,6 @@ extends "res://scripts/tests/review_v4_ship_damage_save_guard_probe.gd"
 ## The parent plays the genuine rescue from a copied home and verifies that
 ## the incomplete home save remains blocked. Only inspect the live owner here.
 const GROUNDED=preload("res://scripts/core/campaign_grounded_systems_candidate.gd")
-const SYSTEM_BINDING=preload("res://scripts/meta/campaign_system_binding.gd")
 const HOME3=preload("res://scripts/meta/campaign_home_systems_binding.gd")
 
 func _damage_audit(tag:String)->void:
@@ -25,11 +24,10 @@ func _damage_audit(tag:String)->void:
  _check(candidate.get("ok",false) and candidate.block.ships.get(_craft_id,{})==actual,"candidate retains actual owner hull, shields and cooldowns without log rounding")
  if candidate.get("ok",false):
   var start:RefCounted=_flow.get("_campaign_start")
-  var components:Dictionary=_runtime.call("_export_grounded_campaign_checkpoint_components")
-  var assembled:Dictionary=start.call("_assemble_home_checkpoint",_flow,_runtime,components) if not components.is_empty() else {}
-  var bound:Dictionary=SYSTEM_BINDING.prepare_home(assembled.payload,fleet_state) if assembled.get("ok",false) else {}
-  var home3:Dictionary=HOME3.prepare(bound.payload,fleet_state,equipment,candidate.block) if bound.get("ok",false) else {}
-  _check(home3.get("ok",false),"actual live home and systems form a detached schema-3 candidate")
+  var foreign_start:RefCounted=load("res://scripts/meta/campaign_start_configuration.gd").new()
+  _check(foreign_start.capture_bound_home_systems_candidate(_flow,_runtime).get("reason","")=="home_owner_mismatch","foreign start owner cannot capture the live home")
+  var home3:Dictionary=start.capture_bound_home_systems_candidate(_flow,_runtime)
+  _check(home3.get("ok",false),"actual live home and systems form a detached schema-3 candidate (%s)"%String(home3.get("reason","ok")))
   if home3.get("ok",false):
    var wire:Variant=JSON.parse_string(JSON.stringify(home3.payload,"",true,true))
    var restored:Dictionary=HOME3.prepare_persisted(wire) if wire is Dictionary else {}

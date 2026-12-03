@@ -180,7 +180,7 @@ func run()->void:
 	var later_flight=FLIGHT.new()
 	if not later_flight.configure(second,{"position_plane":Vector2.ZERO,"motion_mode":"tactical"}).get("ok",false):quit(2);return
 	if not later_owner.admit_actor({"craft_id":second,"start_hex":Vector2i.ZERO,"faction_id":"blue","control_domain":"enemy","footprint_hexes":[Vector2i.ZERO]},later_flight).get("ok",false):quit(2);return
-	check(later_owner._install_grounded_systems_candidate(later_ready.prepared,fleet,equipment).get("reason","")=="systems_already_bound" and later_owner.export_grounded_systems_stamp().is_empty(),"unknown ship actor admitted after preparation blocks entire installation")
+	check(later_owner._install_grounded_systems_candidate(later_ready.prepared,fleet,equipment).get("reason","")=="grounded_candidate_stale" and later_owner.export_grounded_systems_stamp().is_empty(),"unknown ship actor admitted after preparation blocks entire installation")
 	PREPARED.release(later_ready.prepared)
 	var repair_owner=COMBAT.new()
 	var repair_ready:Dictionary=PREPARED.prepare(repair_owner,fleet,equipment,block)

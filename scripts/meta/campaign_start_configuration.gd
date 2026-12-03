@@ -318,6 +318,68 @@ func capture_bound_home_candidate(flow: Node, runtime: Node) -> Dictionary:
 	if not final_guard.get("ok",false): return final_guard
 	return bound
 
+## Candidate-only schema-3 capture. Nothing publishes this to a save slot yet;
+## the caller must retain and validate the Home/Active/Loss lease and versions.
+func capture_bound_home_systems_candidate(flow:Node,runtime:Node)->Dictionary:
+	if not is_instance_valid(flow) or flow.get("_campaign_start")!=self:return {"ok":false,"reason":"home_owner_mismatch"}
+	var start_stamp: Array = [campaign_run_id,_retired_active_sha256,_system_version]
+	var owner:Dictionary=load("res://scripts/meta/campaign_v4_solo_slot.gd").validate_loss_owner(flow,runtime)
+	if not owner.get("ok",false):return owner
+	var guard:=get_home_checkpoint_guard(flow,runtime)
+	if not guard.get("ok",false):return guard
+	var simulation:Node=runtime.get("_simulation")
+	var combat:Variant=simulation.get("_space_combat_state")
+	var fleet:Variant=runtime.get("_travel")
+	var equipment:Variant=runtime.get("_ship_equipment")
+	if not is_instance_valid(combat) or combat.get_script()==null or combat.get_script().resource_path!="res://scripts/core/space_combat_state.gd":return {"ok":false,"reason":"home_ship_systems_unavailable"}
+	var fleet_state:Dictionary=fleet.export_checkpoint_state()
+	if not fleet_state.get("crafts") is Dictionary:return {"ok":false,"reason":"home_fleet_changed"}
+	var exported:Dictionary=combat.export_systems_for_candidate(fleet_state.crafts.keys())
+	if not exported.get("ok",false):return exported
+	var api=load("res://scripts/core/campaign_grounded_systems_candidate.gd")
+	var prepared:Dictionary=api.prepare(combat,fleet,equipment,exported.block)
+	if not prepared.get("ok",false):return prepared
+	var result:Dictionary=_capture_home_systems_prepared(flow,runtime,simulation,combat,fleet,equipment,fleet_state,prepared.prepared,start_stamp)
+	if not api.release(prepared.prepared):return {"ok":false,"reason":"grounded_candidate_unknown"}
+	return result
+
+func _capture_home_systems_prepared(flow:Node,runtime:Node,simulation:Node,combat:RefCounted,fleet:RefCounted,equipment:RefCounted,fleet_state:Dictionary,handle:RefCounted,start_stamp:Array)->Dictionary:
+	var components:Dictionary=runtime.call("_export_grounded_campaign_checkpoint_components")
+	if components.is_empty():return {"ok":false,"reason":"runtime_unavailable"}
+	if not is_instance_valid(flow) or flow.get("_campaign_start")!=self or not is_instance_valid(runtime) or not is_instance_valid(simulation) or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment:return {"ok":false,"reason":"home_owner_changed"}
+	var assembled:=_assemble_home_checkpoint(flow,runtime,components)
+	if not assembled.get("ok",false):return assembled
+	if not is_instance_valid(flow) or flow.get("_campaign_start")!=self or not is_instance_valid(runtime) or not is_instance_valid(simulation) or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment:return {"ok":false,"reason":"home_owner_changed"}
+	var assembled_snapshot:Dictionary=assembled.payload.duplicate(true)
+	var v2:Dictionary=load("res://scripts/meta/campaign_system_binding.gd").prepare_home(assembled.payload,fleet_state)
+	if not v2.get("ok",false):return v2
+	var api=load("res://scripts/core/campaign_grounded_systems_candidate.gd")
+	var systems:Dictionary=api.read_for(handle,combat,fleet,equipment)
+	if not systems.get("ok",false):return systems
+	var v3:Dictionary=load("res://scripts/meta/campaign_home_systems_binding.gd").prepare(v2.payload,fleet_state,equipment,systems.block)
+	if not v3.get("ok",false):return v3
+	var owner:Dictionary=load("res://scripts/meta/campaign_v4_solo_slot.gd").validate_loss_owner(flow,runtime)
+	if not owner.get("ok",false) or not is_instance_valid(flow) or flow.get("_campaign_start")!=self or not is_instance_valid(runtime) or not is_instance_valid(simulation) or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment:return {"ok":false,"reason":"home_owner_changed"}
+	var guard:=get_home_checkpoint_guard(flow,runtime)
+	if not guard.get("ok",false):return guard
+	if not api.validate(handle).get("ok",false) or fleet.export_checkpoint_state()!=fleet_state:return {"ok":false,"reason":"home_fleet_changed"}
+	if not is_instance_valid(flow) or flow.get("_campaign_start")!=self or not is_instance_valid(runtime) or not is_instance_valid(simulation) or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment:return {"ok":false,"reason":"home_owner_changed"}
+	var confirm_components:Dictionary=runtime.call("_export_grounded_campaign_checkpoint_components")
+	if confirm_components.is_empty():return {"ok":false,"reason":"runtime_unavailable"}
+	if not is_instance_valid(flow) or flow.get("_campaign_start")!=self or not is_instance_valid(runtime) or not is_instance_valid(simulation) or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment:return {"ok":false,"reason":"home_owner_changed"}
+	var confirmed:=_assemble_home_checkpoint(flow,runtime,confirm_components)
+	if not confirmed.get("ok",false):return confirmed
+	# Home's existing on-disk contract is JSON (and can contain packed arrays),
+	# so compare exactly the canonical form that a future writer would persist.
+	if JSON.stringify(confirmed.payload,"",true,true)!=JSON.stringify(assembled_snapshot,"",true,true):return {"ok":false,"reason":"home_candidate_changed"}
+	owner=load("res://scripts/meta/campaign_v4_solo_slot.gd").validate_loss_owner(flow,runtime)
+	if not owner.get("ok",false) or not is_instance_valid(flow) or flow.get("_campaign_start")!=self or not is_instance_valid(runtime) or not is_instance_valid(simulation) or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment or not api.validate(handle).get("ok",false):return {"ok":false,"reason":"home_owner_changed"}
+	guard=get_home_checkpoint_guard(flow,runtime)
+	if not guard.get("ok",false):return guard
+	owner=load("res://scripts/meta/campaign_v4_solo_slot.gd").validate_loss_owner(flow,runtime)
+	if not owner.get("ok",false) or start_stamp!=[campaign_run_id,_retired_active_sha256,_system_version] or not is_instance_valid(flow) or flow.get("_campaign_start")!=self or not is_instance_valid(runtime) or not is_instance_valid(simulation) or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment or not api.validate(handle).get("ok",false):return {"ok":false,"reason":"home_owner_changed"}
+	return v3
+
 func _assemble_home_checkpoint(flow: Node, runtime: Node, payload: Dictionary) -> Dictionary:
 	var crafts: Array = flow.get("_homebase_aircraft_definitions")
 	var lost_records: Array = _lost_records(flow)
