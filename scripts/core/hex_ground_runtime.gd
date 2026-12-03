@@ -175,7 +175,7 @@ func read_unit(unit_id: String) -> Dictionary:
 		return {}
 	var result: Dictionary = Dictionary(_units_by_id[unit_id]).duplicate(true)
 	# Read current terrain revision/height without turning a getter into a mutation.
-	result["stand_height_steps2"] = roundi(2.0 * float(_registry.call("get_stand_height_at", result["grid"])))
+	result["stand_height_steps2"] = _read_stand_height_steps2(result["grid"])
 	result["terrain_revision"] = _terrain_revision()
 	result["movement_state"] = {"moving":false}
 	var route:Array=_segments_by_unit_id.get(unit_id,[])
@@ -194,6 +194,22 @@ func read_unit(unit_id: String) -> Dictionary:
 				"start_tick":segment.start_tick,"duration_ticks":segment.duration_ticks}
 			break
 	return result
+
+
+func read_unit_sight_state(unit_id: String) -> Dictionary:
+	if not _is_configured() or not _units_by_id.has(unit_id):
+		return {}
+	var unit: Dictionary = _units_by_id[unit_id]
+	var grid: Vector2i = unit["grid"]
+	return {
+		"grid": grid,
+		"facing_dir": unit["facing_dir"],
+		"stand_height_steps2": _read_stand_height_steps2(grid),
+	}
+
+
+func _read_stand_height_steps2(grid: Vector2i) -> int:
+	return roundi(2.0 * float(_registry.call("get_stand_height_at", grid)))
 
 
 func build_planning_snapshot() -> Dictionary:

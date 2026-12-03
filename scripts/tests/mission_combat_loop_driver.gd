@@ -251,7 +251,7 @@ var _enemy_patrol_contact_locked: Dictionary = {}
 var _enemy_patrol_health_baseline: Dictionary = {}
 var _enemy_security_states_by_group_id: Dictionary = {}
 var _enemy_team_tactics_states_by_group_id: Dictionary = {}
-var _enemy_team_tactics_input_signature: String = ""
+var _enemy_team_tactics_input_signature: Array = []
 var _enemy_team_tactics_input_signature_initialized: bool = false
 var _enemy_team_tactics_rebuild_count: int = 0
 var _enemy_team_tactics_skip_count: int = 0
@@ -5809,10 +5809,12 @@ func _update_enemy_team_tactics_state() -> void:
 	if profile_enabled:
 		_record_combat_hotspot("tactics_group_units", Time.get_ticks_usec() - phase_started_usec)
 		phase_started_usec = Time.get_ticks_usec()
-	var input_signature: String = _build_enemy_team_tactics_input_signature(grouped_units, tactics_by_group)
+	var terrain_registry = _get_terrain_registry()
+	var can_reuse: bool = terrain_registry == null or terrain_registry.has_method("get_revision")
+	var input_signature: Array = _build_enemy_team_tactics_input_signature(grouped_units, tactics_by_group, terrain_registry)
 	if profile_enabled:
 		_record_combat_hotspot("tactics_signature", Time.get_ticks_usec() - phase_started_usec)
-	if _enemy_team_tactics_input_signature_initialized and input_signature == _enemy_team_tactics_input_signature:
+	if can_reuse and _enemy_team_tactics_input_signature_initialized and input_signature == _enemy_team_tactics_input_signature:
 		_enemy_team_tactics_skip_count += 1
 		return
 	_enemy_team_tactics_input_signature = input_signature
@@ -5827,37 +5829,34 @@ func _update_enemy_team_tactics_state() -> void:
 		_enemy_team_tactics_states_by_group_id[group_id] = state
 
 
-func _build_enemy_team_tactics_input_signature(grouped_units: Dictionary, tactics_by_group: Dictionary) -> String:
-	var tokens: PackedStringArray = PackedStringArray()
-	var group_ids: Array = grouped_units.keys()
-	group_ids.sort()
-	for group_id_variant in group_ids:
-		var group_id: String = String(group_id_variant)
-		var tactics: Dictionary = Dictionary(tactics_by_group.get(group_id, {}))
-		tokens.append("group:%s:%s:%s:%s" % [
-			group_id,
-			String(tactics.get("profile_id", "")),
-			String(tactics.get("advance_style", "")),
-			String(tactics.get("cover_behavior", "")),
-		])
-		for unit in _sort_enemy_units_by_id(Array(grouped_units.get(group_id, []))):
-			_append_enemy_team_tactics_signature_unit(tokens, unit, "enemy")
-	for friendly in _sort_enemy_units_by_id(_get_friendly_combat_units()):
-		_append_enemy_team_tactics_signature_unit(tokens, friendly, "friendly")
-	var objective_position: Vector2 = _get_objective_position()
-	tokens.append("objective:%.3f:%.3f" % [objective_position.x, objective_position.y])
-	return "|".join(tokens)
+func _build_enemy_team_tactics_input_signature(grouped_units: Dictionary, tactics_by_group: Dictionary, terrain_registry) -> Array:
+	# Position and registration order both affect focus and cover, including ties.
+	# TerrainRegistry advances its revision for grid, tile and runtime overrides.
+	var terrain_id: int = terrain_registry.get_instance_id() if terrain_registry != null else 0
+	var terrain_revision: int = int(terrain_registry.call("get_revision")) if terrain_registry != null and terrain_registry.has_method("get_revision") else -1
+	var inputs: Array = [terrain_id, terrain_revision, _get_objective_position(), enemy_advance_speed_factor, _get_enemy_team_id()]
+	for group_id in grouped_units:
+		inputs.append([group_id, tactics_by_group[group_id]])
+		for unit in _sort_enemy_units_by_id(grouped_units[group_id]):
+			_append_enemy_team_tactics_signature_unit(inputs, unit, true)
+	# The nearest-friendly lookup selects the first unit in a distance tie.
+	for friendly in _get_friendly_combat_units():
+		_append_enemy_team_tactics_signature_unit(inputs, friendly, false)
+	return inputs
 
 
-func _append_enemy_team_tactics_signature_unit(tokens: PackedStringArray, unit, relation: String) -> void:
+func _append_enemy_team_tactics_signature_unit(inputs: Array, unit, read_role_and_weapon: bool) -> void:
 	if unit == null or not (unit is Node2D) or not unit.has_method("get_unit_id"):
 		return
 	var unit_id: String = String(unit.call("get_unit_id")).strip_edges()
 	if unit_id.is_empty():
 		return
 	var vital_state: String = String(unit.call("get_vital_state")) if unit.has_method("get_vital_state") else "fit"
-	var position: Vector2 = (unit as Node2D).global_position
-	tokens.append("%s:%s:%s:%.3f:%.3f" % [relation, unit_id, vital_state, position.x, position.y])
+	var entry: Array = [unit.get_instance_id(), unit_id, vital_state, (unit as Node2D).global_position]
+	if read_role_and_weapon:
+		entry.append(_get_unit_active_weapon_id(unit))
+		entry.append(String(unit.call("get_role_id")) if unit.has_method("get_role_id") else "")
+	inputs.append(entry)
 
 
 func get_enemy_team_tactics_runtime_guard_snapshot() -> Dictionary:
@@ -6126,6 +6125,7 @@ func _build_enemy_cover_slot_targets(units: Array, focus_position: Vector2, clai
 	var terrain_registry = _get_terrain_registry()
 	if terrain_registry == null or not terrain_registry.has_method("get_walkable_cover_tiles_in_radius"):
 		return target_positions
+	var visibility_system = _get_combat_visibility_system()
 	for unit in units:
 		if unit == null or not (unit is Node2D) or not unit.has_method("get_unit_id"):
 			continue
@@ -6133,17 +6133,24 @@ func _build_enemy_cover_slot_targets(units: Array, focus_position: Vector2, clai
 		if unit_id.is_empty():
 			continue
 		var phase_started_usec: int = Time.get_ticks_usec() if profile_enabled else 0
-		var candidates: Array = Array(terrain_registry.call("get_walkable_cover_tiles_in_radius", (unit as Node2D).global_position, ENEMY_TACTICS_COVER_SEARCH_RADIUS))
+		var unit_position: Vector2 = (unit as Node2D).global_position
+		var candidates: Array = Array(terrain_registry.call("get_walkable_cover_tiles_in_radius", unit_position, ENEMY_TACTICS_COVER_SEARCH_RADIUS))
 		if profile_enabled:
 			_record_combat_hotspot("tactics_cover_query", Time.get_ticks_usec() - phase_started_usec)
 			phase_started_usec = Time.get_ticks_usec()
 		# Inputs stay fixed during this synchronous selection. Reuse the exact
 		# score on repeated sort/threshold reads; retain first-read order and ties.
 		var score_by_tile: Dictionary = {}
+		var score_context := {
+			"attack_range": _get_weapon_attack_range(unit),
+			"unit_position": unit_position,
+			"terrain_registry": terrain_registry,
+			"visibility_system": visibility_system,
+		}
 		var score_for_tile := func(tile) -> float:
 			if not score_by_tile.has(tile):
 				var score_started_usec: int = Time.get_ticks_usec() if profile_enabled else 0
-				score_by_tile[tile] = _score_enemy_cover_tile(unit, tile, focus_position)
+				score_by_tile[tile] = _score_enemy_cover_tile(unit, tile, focus_position, score_context)
 				if profile_enabled:
 					_record_combat_hotspot("tactics_cover_score", Time.get_ticks_usec() - score_started_usec)
 			return float(score_by_tile[tile])
@@ -6169,22 +6176,26 @@ func _build_enemy_cover_slot_targets(units: Array, focus_position: Vector2, clai
 	return target_positions
 
 
-func _score_enemy_cover_tile(unit, tile, focus_position: Vector2) -> float:
+func _score_enemy_cover_tile(unit, tile, focus_position: Vector2, context: Dictionary = {}) -> float:
 	if tile == null or typeof(tile.world_position) != TYPE_VECTOR2:
 		return -1000.0
 	if not bool(tile.walkable):
 		return -1000.0
 	var tile_position: Vector2 = Vector2(tile.world_position)
-	var attack_range: float = _get_weapon_attack_range(unit, null)
-	if attack_range > 0.0 and tile_position.distance_to(focus_position) > attack_range:
+	var attack_range: float = _get_weapon_attack_range(unit) if context.is_empty() else context["attack_range"]
+	var focus_distance: float = tile_position.distance_to(focus_position)
+	if attack_range > 0.0 and focus_distance > attack_range:
 		return -1000.0
-	if not bool(_get_combat_visibility_system().call("has_line_of_sight_between_points", tile_position, focus_position, attack_range, _get_terrain_registry())):
+	var visibility_system = _get_combat_visibility_system() if context.is_empty() else context["visibility_system"]
+	var terrain_registry = _get_terrain_registry() if context.is_empty() else context["terrain_registry"]
+	if not bool(visibility_system.call("has_line_of_sight_between_points", tile_position, focus_position, attack_range, terrain_registry)):
 		return -1000.0
-	var unit_position: Vector2 = (unit as Node2D).global_position if unit is Node2D else tile_position
+	var unit_position: Vector2 = context.get("unit_position", tile_position)
+	if context.is_empty() and unit is Node2D:
+		unit_position = (unit as Node2D).global_position
 	var cover_score: float = clampf(float(tile.cover_value) / 100.0, 0.0, 1.0)
 	var height_score: float = clampf(float(tile.height_level) * 0.08, -0.2, 0.35)
 	var move_cost: float = unit_position.distance_to(tile_position) * 0.003
-	var focus_distance: float = tile_position.distance_to(focus_position)
 	var range_score: float = 0.0 if attack_range <= 0.0 else clampf(1.0 - (focus_distance / attack_range), 0.0, 1.0) * 0.25
 	return cover_score * 2.0 + height_score + range_score - move_cost
 

@@ -34,11 +34,11 @@ class CountingDriver extends "res://scripts/tests/mission_combat_loop_driver.gd"
 		return fixture_registry
 	func _get_combat_visibility_system():
 		return real_los
-	func _score_enemy_cover_tile(unit, tile, focus_position: Vector2) -> float:
+	func _score_enemy_cover_tile(unit, tile, focus_position: Vector2, context: Dictionary = {}) -> float:
 		var key := "%s:%s" % [unit.get_unit_id(), tile.get_instance_id() if tile != null else 0]
 		score_calls += 1
 		calls_by_pair[key] = int(calls_by_pair.get(key, 0)) + 1
-		var score: float = super._score_enemy_cover_tile(unit, tile, focus_position)
+		var score: float = super._score_enemy_cover_tile(unit, tile, focus_position, context)
 		scores_by_pair[key] = score
 		return score
 	func reset_counts() -> void:
