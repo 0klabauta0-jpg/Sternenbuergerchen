@@ -1,0 +1,12 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[DBG][@0][#1][_][netfox::NetworkPerformance] Network performance enabled, registering performance monitors
+PASS: baseline road generated using real sampler
+PASS: duplicate ground samples are eliminated
+PASS: road mesh arrays match the uncached original exactly
+PASS: per-cell supports match exactly
+PASS: marker light geometry matches
+PASS: new build samples changed ground instead of stale cache
+PASS: bounded sampler retains earlier values and falls back beyond capacity
+ROAD_SAMPLE_COUNTS uncached=4071 cached=1472
+ROAD_SAMPLE_REUSE passed=7 failed=0

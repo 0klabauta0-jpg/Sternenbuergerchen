@@ -1,0 +1,24 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[DBG][@0][#1][_][netfox::NetworkPerformance] Network performance enabled, registering performance monitors
+WARNING: res://scenes/meta/homebase_test_screen.tscn:3 - ext_resource, invalid UID: uid://c374gg5hwqd6p - using text path instead: res://scripts/meta/homebase_screen.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] _setup (res://scripts/tests/review_p2_arrival_measure.gd:104)
+       [1] _arrival (res://scripts/tests/review_p2_arrival_measure.gd:168)
+       [2] _arrival (res://scripts/tests/review_p2_road_live_geometry_probe.gd:4)
+       [3] _run (res://scripts/tests/review_p2_arrival_measure.gd:56)
+WARNING: res://scenes/meta/homebase_test_screen.tscn:4 - ext_resource, invalid UID: uid://blr4wjstu62pg - using text path instead: res://scripts/meta/homebase_team_drop_panel.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] _setup (res://scripts/tests/review_p2_arrival_measure.gd:104)
+       [1] _arrival (res://scripts/tests/review_p2_arrival_measure.gd:168)
+       [2] _arrival (res://scripts/tests/review_p2_road_live_geometry_probe.gd:4)
+       [3] _run (res://scripts/tests/review_p2_arrival_measure.gd:56)
+RF_P1B_ZEIT wdh=1 bildbeginn=63714703 bildende=72530062 vorbereiter_entfernt=72448531 vorbereiter_raus=72448610
+RF_P1B_ANKUNFT wdh=1 ankunftsbild_ms=8815 vorbereitung_max_ms=1416 vor_einhaengen_ms=3539 nach_letztem_ready_ms=3387 knoten=238
+RF_P1B_ANKUNFT_KNOTEN wdh=1 MissionSetup=1708 TacticalController=159 StatusLabel=6 UnitAlpha=2 UnitHotel=1 UnitBravo=1 EnemyDelta=1 EnemyEcho=1 UnitCharlie=1 UnitFoxtrot=1 UnitGolf=1 UnitDelta=1
+RF_P1B_ANKUNFT_ANSICHT wdh=1 render_ms=1830 configure_landscape_usec=67 handoff_accepted=1 handoff_digest_usec=298 handoff_field_used=1 handoff_with_field=1 initial_chunks_usec=755 landscape_mesh_usec=653 p2_arrays_prefetch_skipped=8 p2_arrays_used=8 prep_wait_usec=649 render_chunk_partition_usec=86 render_head_usec=113 render_place_dressing_usec=170 render_prelude_usec=637 render_road_deck_usec=187 render_surface_blend_usec=56 render_tile_index_usec=81 resource_context_usec=15 ring_configure_usec=67 rubble_usec=77
+ROAD_LIVE_SATELLITE mesh=e539539e142711355cb0da3e4ce0e9d9ce5f5927c84cbb80d5df8f31fec96761 supports=291d2ba1a51e1d18dd7771c4c8f658b8831416ad1dd99ef14b8685ca1011a3bf surfaces=1 cells=71
+RF_P1B_ANKUNFT_ZUSAMMEN ankunftsbild_ms median=8815 max=8815 werte=[8815.359]
+RF_P1B_DONE

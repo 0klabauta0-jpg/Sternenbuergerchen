@@ -1,0 +1,17 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[DBG][@0][#1][_][netfox::NetworkPerformance] Network performance enabled, registering performance monitors
+PASS gueltiger Kartenkontext
+PASS passende Arrays speichern
+PASS fremdes Chunk abgelehnt
+PASS anderes LOD liefert keinen Treffer
+PASS abweichende Feldparameter liefern keinen Treffer
+PASS passendes Chunk einmalig, isoliert und ohne fremde Knoten uebernommen
+PASS uebernommenes Ergebnis nicht erneut entnehmbar
+PASS erneutes Speichern
+PASS Kartenwechsel invalidiert Ergebnis
+PASS Budgetgrenze faellt ohne Treffer zurueck
+PASS Abbruch/clear entfernt Daten
+PASS optionale Arrays passen zunaechst ins Budget
+PASS statisches Chunk verdraengt optionale Arrays bei Budgetdruck
+REVIEW_P2_LANDSCAPE_CACHE passed=13 failed=0
