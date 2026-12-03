@@ -144,7 +144,7 @@ func _run()->void:
   var selected:bool=bool(controller.call("_place_lz_from_screen_position",view.call("world_to_screen_position",first_simple)))
   controller.call("_on_mission_dropship_card_drop_pressed",craft_id)
   print("R14_REAL_REJECT selected=",selected," feedback=",controller.get("_last_command_text")," card=",controller.call("_find_mission_dropship_card_entry",craft_id))
-  check(selected and String(controller.get("_last_command_text"))=="Für dieses Schiff ist noch kein gültiges Landemodell verfügbar.","missing ship geometry is explained after the real drop action")
+  check(selected and String(controller.get("_last_command_text"))=="Dieses Schiff kann derzeit nicht landen.","drop refusal is clearly communicated after the real drop action")
   check(String(Dictionary(controller.call("_find_mission_dropship_card_entry",craft_id)).get("state",""))=="waiting" and not bool(_planning(controller).get("drop_ship_requested",false)),"refused drop preserves the waiting ship")
   await finish(); return
  if not check(found_lz,"unchanged terrain has an owner-validated full ship footprint near the marker"): await finish(); return
