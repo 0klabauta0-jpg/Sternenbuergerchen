@@ -1,6 +1,7 @@
 extends SubViewportContainer
 ## Read-only model projection using the same visual resolver as the tactical map.
 const VISUALS = preload("res://scripts/terrain/terrain_map_3d_view.gd")
+const PERSONNEL_MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
 var _view:SubViewport
 var _scene:Node3D
 var _camera:Camera3D
@@ -10,11 +11,19 @@ var _signature:String=""
 var pose_mode:="a_pose"
 ## Winkel der Oberarme vom Koerper weg nach unten (Grad): A-Pose.
 const ARM_DROP_DEG:=45.0
+# Measured from the skinned boot soles in the A-pose, expressed in skeleton
+# rest coordinates. Each row is left then right.
+const TRIPO_SOLE_NORMALS := {
+	"suit": [Vector3(-0.40483, -0.83088, 0.38178), Vector3(-0.26388, -0.88637, 0.38041)],
+	"light": [Vector3(-0.30026, -0.89420, 0.33205), Vector3(-0.34085, -0.84820, 0.40544)],
+	"medium": [Vector3(-0.43307, -0.82170, 0.37047), Vector3(-0.06516, -0.93882, 0.33820)],
+	"heavy": [Vector3(-0.47020, -0.73420, 0.48976), Vector3(-0.17422, -0.87684, 0.44810)],
+}
 ## Zusatzdrehung um die Hochachse (Grad) gegenueber "Gesicht zur Kamera"; per Probe auf 0 = frontal geprueft.
 var face_offset_deg:=0.0
 ## Verdrehung der Arme um ihre Laengsachse (Grad), spiegelgleich; Kamera-Neigung von oben (Grad, 0 = waagerecht; nur Diagnose).
 var arm_roll_deg:=0.0
-## Neigung Fussgelenk -> Zehengelenk (Sinus des Winkels, + = Spitze oben): so einstellen, dass die Sohle waagerecht liegt.
+## Neigung Fussgelenk -> Zehengelenk für die ältere Modellfamilie (nur Diagnose).
 var foot_toe_rise:=-0.3
 var cam_pitch_deg:=0.0
 
@@ -63,9 +72,12 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	if player!=null:player.stop()
 	_model.rotation_degrees.y=0.0
 	var facing:=Vector3.ZERO
+	var sole_normals: Array = []
+	if _model.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY:
+		sole_normals = TRIPO_SOLE_NORMALS.get(_model.get_meta("unit_model_armor_id", ""), [])
 	for sk:Node in _model.find_children("*","Skeleton3D",true,false):
 		var skeleton:=sk as Skeleton3D
-		var forward:=_apply_a_pose(skeleton)
+		var forward:=_apply_a_pose(skeleton, sole_normals)
 		if facing==Vector3.ZERO and forward!=Vector3.ZERO:facing=skeleton.global_transform.basis*forward
 	# Die Rest-Pose der Tripo-Figuren steht nicht in Skelett-Z-Richtung: Blickrichtung aus den Hueften ableiten und zur Kamera (+Z) drehen.
 	if facing!=Vector3.ZERO:_model.rotation.y=-atan2(facing.x,facing.z)+deg_to_rad(face_offset_deg)
@@ -90,7 +102,7 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 
 ## Rest-Pose herstellen und (ausser im Diagnosemodus) Arme/Beine/Rumpf gerade ausrichten.
 ## Gibt die Blickrichtung der Figur im Skelettraum zurueck (Vector3.ZERO, wenn Knochen fehlen).
-func _apply_a_pose(sk:Skeleton3D)->Vector3:
+func _apply_a_pose(sk: Skeleton3D, sole_normals: Array) -> Vector3:
 	if sk==null:return Vector3.ZERO
 	sk.reset_bone_poses()
 	var left_leg:=sk.find_bone("LeftUpperLeg");var right_leg:=sk.find_bone("RightUpperLeg")
@@ -102,13 +114,6 @@ func _apply_a_pose(sk:Skeleton3D)->Vector3:
 	var forward:=left.cross(Vector3.UP).normalized()
 	if pose_mode=="rest":
 		sk.force_update_all_bone_transforms();return forward
-	# Neigung der Zehen in der Rest-Pose merken (Sohle soll so flach bleiben wie im Modell, nur gedreht werden).
-	var toe_rise:={}
-	for side:String in ["Left","Right"]:
-		var f:=sk.find_bone(side+"Foot");var t:=sk.find_bone(side+"Toes")
-		if f>=0 and t>=0:
-			var d:=sk.get_bone_global_pose(t).origin-sk.get_bone_global_pose(f).origin
-			toe_rise[side]=d.y/maxf(d.length(),.0001)
 	# Erst der Rumpf von unten nach oben (dreht alles darueber mit), danach Schultern, Arme, Beine, Fuesse.
 	_aim_bone(sk,"Hips","Spine",Vector3.UP)
 	_aim_bone(sk,"Spine","Chest",Vector3.UP)
@@ -126,12 +131,31 @@ func _apply_a_pose(sk:Skeleton3D)->Vector3:
 			_roll_bone(sk,side+pair[0],arm_dir,arm_roll_deg*sx)
 		_aim_bone(sk,side+"UpperLeg",side+"LowerLeg",Vector3.DOWN)
 		_aim_bone(sk,side+"LowerLeg",side+"Foot",Vector3.DOWN)
-		# Fuesse: Zehen waagerecht nach vorn gedreht, Neigung wie in der Rest-Pose (Sohle bleibt flach, kein Knick).
-		if toe_rise.has(side):
+		if not sole_normals.is_empty():
+			_align_authored_foot(sk, side, forward, sole_normals[0 if side == "Left" else 1])
+		else:
 			var rise:float=foot_toe_rise
 			_aim_bone(sk,side+"Foot",side+"Toes",forward*sqrt(maxf(1.0-rise*rise,0.0))+Vector3.UP*rise)
 	sk.force_update_all_bone_transforms()
 	return forward
+
+## Level the actual boot sole and face it forward in skeleton space. Express
+## the full result under the posed shin so the shin's twist does not leak in.
+func _align_authored_foot(sk: Skeleton3D, side: String, forward: Vector3, sole_normal: Vector3) -> void:
+	var foot := sk.find_bone(side + "Foot")
+	var toes := sk.find_bone(side + "Toes")
+	if foot < 0 or toes < 0 or forward.is_zero_approx(): return
+	var rest := sk.get_bone_global_rest(foot)
+	var level := Basis(Quaternion(sole_normal.normalized(), Vector3.DOWN))
+	var heading := level * (sk.get_bone_global_rest(toes).origin - rest.origin)
+	heading.y = 0.0
+	if heading.is_zero_approx(): return
+	var yaw := heading.normalized().signed_angle_to(forward, Vector3.UP)
+	var target_basis := Basis(Vector3.UP, yaw) * level * rest.basis
+	var parent := sk.get_bone_parent(foot)
+	var parent_basis := sk.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
+	var local_basis := (parent_basis.inverse() * target_basis).orthonormalized()
+	sk.set_bone_pose_rotation(foot, local_basis.get_rotation_quaternion())
 
 ## Dreht `bone` um die Achse `axis` (Skelettraum) um `deg` Grad (Verdrehung der Gliedmasse), Kinder drehen mit.
 func _roll_bone(sk:Skeleton3D,bone_name:String,axis:Vector3,deg:float)->void:

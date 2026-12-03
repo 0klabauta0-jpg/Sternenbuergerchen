@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Flachere Fußhaltung in der Figuren-Vorschau
+
+Die A-Pose der vier Tripo-Rüstungen richtet die sichtbaren Stiefel über ihre gemessene Sohlenfläche aus. Die native Vorschau und die Winkelmessung am importierten Skin belegen die Korrektur. [Messwerte und Bildvergleich](tasks/FIGUREN_VORSCHAU_FUSSPOSE_2026_12_03.md).
+
 ## 2026-12-03 – Gemeinsames Aufsitzen nach der Abholung auf Polisar
 
 Bereits am Einstieg wartende Besatzungsmitglieder halten beim Aufsitzbefehl ihre Zellen. Die noch fehlenden Personen gehen zu freien Einstiegsplätzen. Der native Kampagnenlauf bestätigt Übernahme, Aufsitzen, Rückflug und Ausstieg. Ohne die übernommene Person bleibt der Start gesperrt. [Ursache und Spielprüfung](tasks/POLISAR_ABHOLUNG_2026_12_03.md).
