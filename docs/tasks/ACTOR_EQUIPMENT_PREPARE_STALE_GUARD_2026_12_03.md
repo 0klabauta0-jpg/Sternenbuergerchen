@@ -1,0 +1,12 @@
+# Actor-Prepare: Ausruestungswechsel erkennen
+
+## Ziel, Ursache und Umfang
+Der bestehende Actor-Prepare/Validate-Contract verwendet `_actor_respawn_model_stamp`, der Ruestung, Primär-/Sekundaerwaffe, die explizite Zweitwaffenmarke und aktiven Waffenplatz bislang nicht erfasst. Eine zwischen Prepare und Commit geaenderte Ausruestung wurde daher nicht als stale erkannt. Der bestehende Actor-Stamp wird um diese fuenf bereits vom echten Actor besessenen Werte erweitert. Gameplay- und Saveformat, Datenbesitzer und Guards bleiben ansonsten unveraendert. Der Schnitt betrifft bestehende Identity-, Vital- und Actor-Batch-Besitzer, keine UI-Wahrheit.
+
+## Akzeptanz und Risiken
+Echte Actor-/Root-Fixtures aendern nach Prepare je eine Ruestung, Waffe, Slot oder ausschliesslich die explizite Zweitwaffenmarke; Validate muss ablehnen. Der echte Actor-Batch muss einen solchen stale Kandidaten ohne Modellpublikation ablehnen. Dies sind synthetische Zwischenzustandsproben, keine Behauptung, dass solche Ausruestungswechsel im konkreten Spielablauf auftreten. Ein reiner Wertestamp erkennt keine A-B-A-Aenderung zwischen zwei Aufnahmen; fuer stabilen Gefechts-Capture sind eigener durchsetzbarer Mutations-/Revisionsvertrag, Root-/Supply-/Tickbindung und vollstaendiger Restore weiter erforderlich.
+
+## Lokale Pruefung
+Basis `0f8314d97` rot **7 / 6**, anschliessend gruen **13 / 0**, keine Engine-/Scriptfehler, Warnungen oder ObjectDB-Reste. Im roten Batchfall ist lediglich die Akzeptanz des stale Kandidaten belegt; der Test behauptet keine tatsaechliche Ueberschreibung der zwischenzeitlichen Ausruestung. `%TEMP%/sb_actor_gear_fullred_qpyqbchn/run.log`, `%TEMP%/sb_actor_gear_explicit_01f16b1e08b94f7b956a5d5b5d95d8d0/run.log`. Actor-Checkpoint 11 / 0, Vital 6 / 0, Actor-Batch 21 / 0 und Hex-Runtime-Selection 24 / 0, jeweils keine Fehler/Warnungen/ObjectDB. Weitere Respawn-/Savepruefung separat ausweisen. Keine Gefechts-Savefreigabe.
+
+Kontrollierter Respawn-/Kampagnen-Save-/Continue-Verifier 62 / 0 mit 968 UID-Textpfadfallbacks, ohne Engine-/Scriptfehler oder ObjectDB-Reste; Actor-, Vital-, Batch- und Selection-Logs im selben isolierten Verzeichnis `%TEMP%/sb_actor_gear_regress_da44ce5f868045049ea903e874eb8653`. Die Recovery-/Savepfade verwenden Testfixtures, keinen natuerlichen Gefechtsverlauf. Echter V4-Satellitenflug mit Active-Save, Stale-Write-Schutz und Intro-Isolation 47 / 0, 891 UID-Textpfadfallbacks, ohne Engine-/Scriptfehler oder Teardown-Reste (`%TEMP%/sb_actor_gear_v4_9c06501433c549d8967176e6496747a9/run.log`).
