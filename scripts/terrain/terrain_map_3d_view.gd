@@ -1818,10 +1818,12 @@ func _sync_authored_visual_layout() -> void:
 	var saved_ground_grids: Array[Vector2i] = []
 	var field_layout := false
 	var field_installations := false
+	var field_fixtures := false
 	if not requested_id.is_empty():
 		var layout_presentation: Dictionary = _terrain_map_data.get_place_presentation()
 		field_layout = not Array(layout_presentation.get("authored_landing_decks", [])).is_empty()
 		field_installations = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_INSTALLATIONS_KEY, false))
+		field_fixtures = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_FIXTURES_KEY, false))
 		for tile in _terrain_map_data.call("get_tiles"):
 			if tile != null:
 				saved_ground_grids.append(Vector2i(tile.grid_position))
@@ -1829,7 +1831,8 @@ func _sync_authored_visual_layout() -> void:
 	_clear_authored_visual_ownership()
 	if (requested_id != _authored_visual_layout_id or not is_instance_valid(_authored_visual_layout_root)
 			or field_layout != bool(_authored_visual_layout_facts.get("field_layout", false))
-			or field_installations != bool(_authored_visual_layout_facts.get("field_installations", false))):
+			or field_installations != bool(_authored_visual_layout_facts.get("field_installations", false))
+			or field_fixtures != bool(_authored_visual_layout_facts.get("field_fixtures", false))):
 		if is_instance_valid(_authored_visual_layout_root):
 			_authored_visual_layout_root.get_parent().remove_child(_authored_visual_layout_root)
 			_authored_visual_layout_root.queue_free()
@@ -1840,7 +1843,7 @@ func _sync_authored_visual_layout() -> void:
 		_authored_visual_layout_id = ""
 		if not requested_id.is_empty() and _world_root != null:
 			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(
-				_world_root, saved_ground_grids, field_layout, field_installations)
+				_world_root, saved_ground_grids, field_layout, field_installations, field_fixtures)
 			_authored_visual_layout_root = _authored_visual_layout_facts.get("root") as Node3D
 			if is_instance_valid(_authored_visual_layout_root):
 				_authored_visual_layout_id = requested_id
@@ -1963,8 +1966,9 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			_apply_start_fit()
 	if _frontier_art_enabled and _terrain_map_data != null:
 		_frontier_art_profile.quiet_tactical_surface=_is_arid_terrain_visual_context()
-		# Under a built road deck the ground keeps only a faint dusty shoulder.
-		_frontier_art_profile.road_paint_strength = 0.14 if _built_road_deck_applies() else 1.0
+		# Under an authored or built road the ground keeps a faint dusty shoulder.
+		_frontier_art_profile.road_paint_strength = 0.14 if (
+			_built_road_deck_applies() or _authored_gm01_road_applies()) else 1.0
 		var q_axis := _grid_to_3d_position(Vector2(1,0),0)
 		var r_axis := _grid_to_3d_position(Vector2(0,1),0)
 		var prebuilt_blend = null
@@ -19387,6 +19391,12 @@ func _clear_children(node: Node) -> void:
 	for child in node.get_children():
 		child.free()
 
+func get_authored_resource_visual(site_id: String) -> Node3D:
+	if not is_instance_valid(_place_dressing_root) or not site_id.is_valid_identifier():
+		return null
+	return _place_dressing_root.get_node_or_null("ResourceVisual_" + site_id) as Node3D
+
+
 func _sync_place_reference_dressing() -> void:
 	_orbital_deck_owns_ground = false
 	var presentation: Dictionary=_terrain_map_data.call("get_place_presentation") if _terrain_map_data!=null and _terrain_map_data.has_method("get_place_presentation") else {}
@@ -19454,9 +19464,15 @@ func _configure_visual_deck_lift(pads: Array) -> void:
 					_visual_deck_lift_by_cell[Vector2i(q, r)] = deck_top
 
 
+func _authored_gm01_road_applies() -> bool:
+	return (_terrain_map_data != null
+		and _terrain_map_data.get_authored_visual_layout_id() == FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID
+		and bool(_terrain_map_data.get_place_presentation().get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_FIXTURES_KEY, false)))
+
+
 func _built_road_deck_applies() -> bool:
-	return _terrain_map_data != null and _uses_hex_grid() and _is_arid_terrain_visual_context() \
-		and not _homebase_visuals_enabled and not _orbital_station_view
+	return (_terrain_map_data != null and _uses_hex_grid() and _is_arid_terrain_visual_context()
+		and not _homebase_visuals_enabled and not _orbital_station_view and not _authored_gm01_road_applies())
 
 
 func _sync_built_road_deck(tiles: Array) -> void:

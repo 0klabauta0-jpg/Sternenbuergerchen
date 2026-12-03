@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Aktualisierte Dächer, Fracht und fest verbaute Modelle
+
+Aschental und GM01 verwenden Runddächer und kompakte Feldboxen. GM01 erhält den neuen HomePod, moderne Lagerhäuser, Generator und geräumte Fahrspuren. Wrack- und Torzugänge, Geräte auf den Regionalkarten, Feldbetten der Basis und die Polisa-Einrichtung wurden gegen die aktiven Karten geprüft. [Karten, Maße und Spielprüfungen](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md#restbestand-der-aktuellen-spielkarten).
+
 ## 2026-12-03 – Begehbare Verwaltung auf Polisar
 
 Der westliche Stationsgang führt bis in die Verwaltung. Das Datenterminal gibt den Missionsupload frei, sobald dort eine einsatzfähige Person des gewählten Serviceschiffs steht. Im Verwaltungsfenster lässt sich der Weg anweisen. Die beiden älteren Kartenversionen bleiben für laufende Besuche kompatibel. [Aufbau und Spielprüfung](tasks/POLISAR_VERWALTUNG_TERMINAL_2026_12_03.md).

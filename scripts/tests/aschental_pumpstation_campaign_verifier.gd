@@ -10,6 +10,8 @@ const GANG := Vector2i(-5, -6)
 const HALL_PORT := Vector2i(4, -6)
 const STANDARD_DECK := Vector2i(24, -24)
 const FREE_FIELD := Vector2i(-50, -6)
+const SALVAGE_LZ := Vector2i(132, -49)
+const WRECK_ID := "freighter_wreck_01"
 
 
 func _using_standard_deck() -> bool:
@@ -20,7 +22,13 @@ func _using_free_field() -> bool:
 	return OS.get_cmdline_user_args().has("--free-field")
 
 
+func _using_wreck_site() -> bool:
+	return OS.get_cmdline_user_args().has("--wreck")
+
+
 func _landing_target(map) -> Vector2:
+	if _using_wreck_site():
+		return map.get_tile_at_grid(SALVAGE_LZ).world_position
 	if _using_free_field():
 		return map.get_tile_at_grid(FREE_FIELD).world_position
 	# Choose a visible cell away from the center. The real map click must
@@ -77,6 +85,10 @@ func _run() -> void:
 	var leader := controller.call("_get_campaign_sortie_unit", "campaign_leader") as Node2D
 	if not _check(leader != null, "original campaign leader is deployed"): await _finish(); return
 	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	if _using_wreck_site():
+		await _check_wreck_route(mission, terrain, leader)
+		await _finish()
+		return
 	var passed_cells: Dictionary = {}
 	var sim: Node = mission.get_node("SimulationRoot")
 	var use_deck := _using_standard_deck()
@@ -127,6 +139,41 @@ func _run() -> void:
 			leader = controller.call("_get_campaign_sortie_unit", "campaign_leader") as Node2D
 			controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
 	await _finish()
+
+
+func _check_wreck_route(mission: Node, terrain: Node, leader: Node2D) -> void:
+	var controller := mission.get_node("TacticalController")
+	var owner := mission.get_node("LocationResources")
+	var view := mission.get_node("Primary3DView")
+	var hull: Node3D = view.call("get_authored_resource_visual", WRECK_ID)
+	if not _check(hull != null and hull.scene_file_path.ends_with("/cutless_wrack_01.glb"),
+		"actual mission renderer owns the authored Cutlass wreck"):
+		return
+	var entrances: Dictionary = owner.get("_positions")
+	var target: Vector2 = entrances.get(WRECK_ID, Vector2.INF)
+	var expected: Vector2i = terrain.world_to_grid(target)
+	if not _check(target.is_finite() and terrain.is_walkable(expected) and expected != Vector2i(111, -40),
+		"resource owner uses the walkable map-specific salvage point"):
+		return
+	controller.call("_create_waypoints_for_selected_fireteams", target, true)
+	if not _check(controller.call("execute_selected_fireteam_orders"), "normal tactical move issued to the salvage point"):
+		return
+	var simulation := mission.get_node("SimulationRoot")
+	if not await _wait(func() -> bool:
+		var state: Dictionary = simulation.get_hex_unit_state("campaign_leader")
+		var moving := bool(state.get("movement_state", {}).get("moving", false))
+		return not moving and HEX.distance(terrain.world_to_grid(leader.global_position), expected) <= 1,
+		120000, "actual campaign actor reaches the salvage point"):
+		return
+	if not await _wait(func() -> bool:
+		for site: Dictionary in owner.get_snapshot().sites:
+			if site.get("site_id") == WRECK_ID:
+				return site.world_position == target
+		return false, 15000, "natural discovery publishes the wreck at its new interaction field"):
+		return
+	var resource_visuals: Dictionary = owner.get("_visuals")
+	_check(resource_visuals.get(WRECK_ID) == hull, "discovery reuses the visible map wreck without a duplicate hull")
+	print("ASCHENTAL_SALVAGE grid=", expected, " actor=", terrain.world_to_grid(leader.global_position))
 
 
 func _save_and_continue(terrain: Node, leader: Node2D) -> bool:

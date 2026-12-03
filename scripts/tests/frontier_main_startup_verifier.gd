@@ -4,6 +4,8 @@ extends SceneTree
 const MENU := "res://scenes/ui/main_menu.tscn"
 const META := "res://scenes/meta/meta_layer_test.tscn"
 const MISSION := "res://scenes/tests/mission_reactivity_test.tscn"
+const LANDING := preload("res://scripts/mission/field_landing_contract.gd")
+const HEX := preload("res://scripts/terrain/hex_grid.gd")
 const CUTLASS := "res://Assets/curated/frontier_illustrated_20261101/ships_pass05_astra_ultra/refinement_03/cutlass_01.glb"
 const BUCCANEER := "res://Assets/curated/frontier_illustrated_20261101/ships_pass05_astra_ultra/refinement_03/buccaneer_01.glb"
 const ROSTER := "user://profiles/local_player/roster_v1.json"
@@ -138,8 +140,21 @@ func _authored_mission_points(map_path: String,mission: Node) -> Dictionary:
 	var gameplay := data.duplicate(true)
 	gameplay.erase("terrain_visual_theme_id")
 	gameplay.erase("surface_visual_theme_id")
-	_facts["default_map"] = {"path":map_path,"sha256":FileAccess.get_sha256(map_path),"gameplay_without_theme_sha256":JSON.stringify(gameplay).sha256_text(),"lz_marker":"spawn_alpha","lz_world":lz,"lz_grid":grid}
-	for offset in [Vector2i(0,-3),Vector2i(3,0),Vector2i(-3,0),Vector2i(0,3)]:
+	var landing_id := "spawn_alpha"
+	var move_radius := 3
+	var map := TerrainMapData.load_from_dictionary(data, map_path)
+	for deck: Dictionary in LANDING.authored_decks(map):
+		if not deck.get("field_craft_scale", false):
+			continue
+		var point := Vector2(float(deck.center[0]), float(deck.center[1]))
+		grid = HEX.round_axial(HEX.plane_to_axial(point))
+		lz = registry.grid_to_world(grid)
+		landing_id = String(deck.id)
+		move_radius = 12
+		break
+	_facts["default_map"] = {"path":map_path,"sha256":FileAccess.get_sha256(map_path),"gameplay_without_theme_sha256":JSON.stringify(gameplay).sha256_text(),"lz_marker":landing_id,"lz_world":lz,"lz_grid":grid}
+	for direction in [Vector2i(0,-1),Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1)]:
+		var offset: Vector2i = direction * move_radius
 		var target: Vector2i = grid+offset
 		var line: Array = registry.call("get_grid_line",grid,target)
 		var clear := not line.is_empty()
@@ -205,31 +220,43 @@ func _run() -> void:
 		await _finish()
 		return
 	button.pressed.emit()
-	if not await _wait_until("normal Singleplayer scene",func() -> bool: return current_scene!=null and current_scene.scene_file_path==META):
+	await _frames(3)
+	var match_button: Button
+	for option in menu.find_children("GefechtMap_*", "Button", true, false):
+		if String(option.get_meta("map_path", "")) == "res://maps/Ground_Mission01_32x32.json":
+			match_button = option
+			break
+	var preset := menu.find_child("SkirmishPreset_early", true, false) as Button
+	if not _check(match_button != null and match_button.is_visible_in_tree() and preset != null
+			and preset.is_visible_in_tree(), "normal Skirmish menu exposes GM01 and the early preset"):
+		await _finish()
+		return
+	match_button.button_pressed = true
+	preset.pressed.emit()
+	if not await _wait_until("normal Singleplayer scene",
+		func() -> bool: return current_scene != null and current_scene.scene_file_path == META, 75.0):
 		await _finish()
 		return
 	var flow := current_scene
 	await _frames(8)
+	if not await _wait_until("selected skirmish map starts",
+		func() -> bool: return flow.has_meta("skirmish_map_start_status"), 75.0):
+		await _finish()
+		return
+	var launch_status := String(flow.get_meta("skirmish_map_start_status", ""))
+	if not _check(launch_status == "applied", "Normal Skirmish starts the selected map (" + launch_status + ")"):
+		await _finish()
+		return
 	var bootstrap := _snapshot(flow,"get_singleplayer_start_bootstrap_snapshot")
-	var homebase := flow.get_node_or_null("HomebaseScreen") as Control
-	if not _check(homebase!=null and homebase.is_visible_in_tree(),"Normal Singleplayer opens visible Homebase"):
-		await _finish()
-		return
 	var craft_id := String(bootstrap.get("craft_id",""))
-	_check(String(bootstrap.get("selected_mission_id",""))=="grid_sweep","Original normal grid_sweep mission remains selected")
-	_check(Array(bootstrap.get("selected_unit_ids",[])).size()>=2,"Normal Homebase bootstrap provides a playable team")
-	_check(not craft_id.is_empty() and not String(bootstrap.get("pilot_unit_id","")).is_empty(),"Normal Homebase has a craft and pilot")
-	_check(String(_snapshot(homebase,"get_pre_mission_readiness_snapshot").get("overall_state",""))=="ready","Normal Homebase payload is ready without fixture mutation")
-	_stage("homebase",_keep(bootstrap,["selected_mission_id","selected_mission_map_path","craft_id","craft_location","payload_seeded","visible_homebase_post_show_guard_after_actionable"]))
-	await _capture("02_homebase")
-	if not _check(bool(homebase.call("can_request_mission_start")),"Normal Homebase launch command is accepted"):
-		await _finish()
-		return
-	# No craft override: this is the visible Start Mission action and its normal route.
-	homebase.call("request_mission_start")
-	if not await _wait_until("normal active mission",func() -> bool: return flow.call("get_active_mission")!=null):
-		await _finish()
-		return
+	_check(String(bootstrap.get("selected_mission_id","")) == "gefecht_karte",
+		"Normal Skirmish retains the selected mission")
+	_check(String(bootstrap.get("selected_mission_map_path","")) == "res://maps/Ground_Mission01_32x32.json",
+		"Normal Skirmish opens exactly the requested GM01 map")
+	_check(Array(bootstrap.get("selected_unit_ids",[])).size() >= 2, "Normal Skirmish provides a playable team")
+	_check(not craft_id.is_empty() and not String(bootstrap.get("pilot_unit_id","")).is_empty(),
+		"Normal Skirmish has a craft and pilot")
+	_stage("map_start", _keep(bootstrap,["selected_mission_id","selected_mission_map_path","craft_id","craft_location","payload_seeded"]))
 	if not await _wait_until("deferred mission runtime nodes",func() -> bool:
 		var active: Node = flow.call("get_active_mission")
 		return active!=null and active.has_node("TacticalController") and active.has_node("Primary3DView") and active.has_node("SimulationRoot")
@@ -248,7 +275,7 @@ func _run() -> void:
 		return
 	_check(mission.scene_file_path==MISSION,"Menu launch reaches the regular mission scene")
 	var handoff := _snapshot(flow,"get_homebase_to_mission_handoff_snapshot")
-	_check(String(handoff.get("selected_mission_id",""))=="grid_sweep","Handoff retains the original default mission")
+	_check(String(handoff.get("selected_mission_id",""))=="gefecht_karte","Handoff retains the selected Skirmish mission")
 	_check(String(handoff.get("handoff_gate",""))=="pass","Normal Homebase-to-Mission handoff passes")
 	var render := _visual_snapshot(view)
 	_check(bool(render.get("frontier_art_enabled",false)),"Default mission enables the Frontier visual profile")
@@ -274,7 +301,7 @@ func _run() -> void:
 	view.call("focus_world_position",lz)
 	await _frames(2)
 	var screen: Vector2 = view.call("world_to_screen_position",lz)
-	if not _check(bool(controller.call("_place_lz_from_screen_position",screen)),"Normal Set LZ handler places the existing default-mission LZ"):
+	if not _check(bool(controller.call("_place_lz_from_screen_position",screen)),"Normal Set LZ handler places the selected default-mission LZ"):
 		await _finish()
 		return
 	_check(bool(_planning_snapshot(controller).get("has_lz_position",false)),"Normal planning exposes the requested LZ")

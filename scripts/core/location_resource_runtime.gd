@@ -69,9 +69,11 @@ func configure(mission: Node, runtime_adapter: Node, location_id: String, restor
 			_definitions[id] = Dictionary(accepted_extras[id]).duplicate(true)
 	if _stock == null: return {"ok":false,"reason":"resource_stock_unavailable"}
 	_positions={}
+	var access_cells := _authored_resource_access_cells()
 	for id in _definitions:
 		var entry: Dictionary=_definitions[id]
-		var grid: Array=entry.grid
+		var grid: Array = access_cells.get(id, entry.grid)
+		entry["grid"] = grid
 		_positions[id]=_terrain.call("grid_to_world",Vector2i(int(grid[0]),int(grid[1])))
 	if not restored.is_empty():
 		var result:=_restore(restored)
@@ -305,10 +307,33 @@ func accept_progress(payload: Dictionary, complete: bool) -> Dictionary:
 	_revision+=1
 	return {"accepted":bool(result.get("ok",false)),"complete":bool(result.get("ok",false)),"reason":String(result.get("message",""))}
 
+func _authored_resource_access_cells() -> Dictionary:
+	var result := {}
+	if not _controller.has_method("_get_active_mission_terrain_map_data_for_readability"):
+		return result
+	var map: TerrainMapData = _controller.call("_get_active_mission_terrain_map_data_for_readability")
+	if map == null:
+		return result
+	for prop: Dictionary in map.get_place_presentation().get("props", []):
+		var id := String(prop.get("resource_site_id", ""))
+		var cell: Variant = prop.get("resource_access_grid")
+		if _definitions.has(id) and cell is Array and cell.size() == 2:
+			var grid := Vector2i(int(cell[0]), int(cell[1]))
+			if _terrain.is_walkable(grid):
+				result[id] = [grid.x, grid.y]
+	return result
+
+
 func _show_visual(id: String, site: Dictionary) -> void:
 	if _visuals.has(id): return
 	var view: Node=_mission.get_node_or_null("Primary3DView")
 	if view==null or view.get("_world_root")==null: return
+	# A placed wreck already has its visible geometry and matching authored
+	# cells. Discovery adds the interaction; it need not spawn a second hull.
+	var authored: Node3D = view.call("get_authored_resource_visual", id) if view.has_method("get_authored_resource_visual") else null
+	if authored != null:
+		_visuals[id] = authored
+		return
 	var node: Node3D=load("res://scripts/terrain/location_resource_visuals.gd").build(site)
 	view.get("_world_root").add_child(node)
 	node.position=view.call("_world_to_surface_3d_position",_positions[id],0.0)

@@ -41,7 +41,8 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var legacy_layout := args.has("--legacy-layout")
 	var field_installations := not legacy_layout and not args.has("--field-decks-only")
-	var layout: Dictionary = LAYOUT.build(host, null, not legacy_layout, field_installations)
+	var field_fixtures := field_installations and not args.has("--without-field-fixtures")
+	var layout: Dictionary = LAYOUT.build(host, null, not legacy_layout, field_installations, field_fixtures)
 	var payload: Dictionary = compose_payload(layout)
 	var output_path: String = OUTPUT
 	for argument in args:
@@ -54,7 +55,9 @@ func _run() -> void:
 			var live_presentation: Dictionary = live.get("place_presentation", {})
 			var decks_preexisting := not Array(live_presentation.get("authored_landing_decks", [])).is_empty()
 			var installations_preexisting := bool(live_presentation.get(LAYOUT.FIELD_INSTALLATIONS_KEY, false))
-			var legacy := compose_payload(LAYOUT.build(legacy_host, null, decks_preexisting, installations_preexisting))
+			var fixtures_preexisting := bool(live_presentation.get(LAYOUT.FIELD_FIXTURES_KEY, false))
+			var legacy := compose_payload(LAYOUT.build(
+				legacy_host, null, decks_preexisting, installations_preexisting, fixtures_preexisting))
 			payload = adopt_field_layout(live, legacy, payload)
 			legacy_host.free()
 	var issues: PackedStringArray = validate_payload(payload, layout)
@@ -132,6 +135,8 @@ static func compose_payload(layout: Dictionary) -> Dictionary:
 		payload["place_presentation"] = {"authored_landing_decks": layout.get("pad_decks", [])}
 		if layout.get("field_installations", false):
 			payload.place_presentation[LAYOUT.FIELD_INSTALLATIONS_KEY] = true
+		if layout.get("field_fixtures", false):
+			payload.place_presentation[LAYOUT.FIELD_FIXTURES_KEY] = true
 	var markers: Dictionary = Dictionary(payload.get("markers", {}))
 	for marker_id in MARKER_PLANES:
 		var marker: Dictionary = Dictionary(markers.get(marker_id, {}))
@@ -208,10 +213,13 @@ static func adopt_field_layout(live: Dictionary, legacy: Dictionary, field: Dict
 		var old: Dictionary = before[grid]
 		var new: Dictionary = after[grid]
 		var tile: Dictionary = current[grid]
-		for key: String in ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id"]:
+		for key: String in ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id", "surface_type"]:
 			if old.get(key) == new.get(key):
 				continue
 			if tile.get(key) != old.get(key) and tile.get(key) != new.get(key):
+				if key == "surface_type":
+					# Keep separately authored rock patches, ramps and terrain edits.
+					continue
 				push_error("GM01 field layout conflicts with saved %s at %s" % [key, grid])
 				return {}
 			if new.has(key):
@@ -220,10 +228,11 @@ static func adopt_field_layout(live: Dictionary, legacy: Dictionary, field: Dict
 				tile.erase(key)
 	var presentation: Dictionary = updated.get("place_presentation", {})
 	presentation["authored_landing_decks"] = decks
-	if field.place_presentation.get(LAYOUT.FIELD_INSTALLATIONS_KEY, false):
-		presentation[LAYOUT.FIELD_INSTALLATIONS_KEY] = true
-	else:
-		presentation.erase(LAYOUT.FIELD_INSTALLATIONS_KEY)
+	for key: String in [LAYOUT.FIELD_INSTALLATIONS_KEY, LAYOUT.FIELD_FIXTURES_KEY]:
+		if field.place_presentation.get(key, false):
+			presentation[key] = true
+		else:
+			presentation.erase(key)
 	updated["place_presentation"] = presentation
 	return updated
 

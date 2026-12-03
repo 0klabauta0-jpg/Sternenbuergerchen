@@ -79,8 +79,11 @@ func _verify_map(path: String) -> void:
 	if not decks.is_empty():
 		_verify_free_hulls(map, view, registry, decks[0])
 	if map.get_authored_visual_layout_id() == GM01.LAYOUT_ID:
-		_verify_gm01_cargo(view, registry)
-		_verify_gm01_installations(view, registry)
+		if map.get_place_presentation().get(GM01.FIELD_FIXTURES_KEY, false):
+			_verify_gm01_current_fixtures(view, registry)
+		else:
+			_verify_gm01_cargo(view, registry)
+			_verify_gm01_installations(view, registry)
 		_verify_gm01_previous_installations()
 	view.free()
 	if HISTORY.STANDARD_PAD_REFERENCES.has(path):
@@ -93,6 +96,52 @@ func _verify_map(path: String) -> void:
 			_check(old.get_checkpoint_map_fingerprint() == expected.fingerprint, path + " prior Registry fingerprint is exact")
 			old.free()
 	registry.free()
+
+
+func _verify_gm01_current_fixtures(view: Node, registry: Node) -> void:
+	var layout: Node3D = view.get("_authored_visual_layout_root")
+	var generator := layout.get_node_or_null("FieldServiceGenerator") as Node3D
+	if generator == null:
+		_check(false, "GM01 service generator is installed")
+		return
+	var generator_bounds := GM01._combined_bounds(generator, layout)
+	var generator_grid := HEX.round_axial(HEX.plane_to_axial(Vector2(generator.position.x, generator.position.z)))
+	var generator_tile = registry.get_tile_at_grid(generator_grid)
+	_check(generator.scene_file_path == GM01.FIELD_GENERATOR
+		and generator_bounds.size.is_equal_approx(Vector3(2.5, 1.6, 1.5) * SCALE.UNITS_PER_METER)
+		and generator_tile != null and not registry.is_walkable(generator_grid)
+		and registry.blocks_los_at_grid(generator_grid) and generator_tile.cover_value == 50,
+		"GM01 metre-authored generator has matching ground occupation and cover")
+	for node in ["SupplyContainer_00", "SupplyContainer_01", "SupplyContainer_02",
+			"YardContainer_00", "YardContainer_01", "YardContainer_02", "DeliveryContainer_00"]:
+		var cargo := layout.get_node_or_null(node) as Node3D
+		if cargo == null:
+			_check(false, node + " is installed")
+			continue
+		var bounds := GM01._combined_bounds(cargo, layout)
+		var grid := HEX.round_axial(HEX.plane_to_axial(Vector2(cargo.position.x, cargo.position.z)))
+		var tile = registry.get_tile_at_grid(grid)
+		_check(cargo.scene_file_path == GM01.FIELD_CARGO
+			and bounds.size.x <= generator_bounds.size.x + 0.001
+			and bounds.size.y <= generator_bounds.size.y + 0.001
+			and bounds.size.z <= generator_bounds.size.z + 0.001
+			and tile != null and not registry.is_walkable(grid) and tile.cover_value == 40
+			and tile.surface_type != "road",
+			"GM01 " + node + " has generator-sized bounds and a clear roadside placement")
+	_check(layout.get_node_or_null("YardContainer_00_Upper") == null, "GM01 no double-height cargo remains")
+	for item in [["FieldHomePod", GM01.FIELD_HOME], ["FieldWarehouse", GM01.FIELD_WAREHOUSE],
+			["FieldWarehouseEast", GM01.FIELD_WAREHOUSE]]:
+		var structure := layout.get_node_or_null(item[0]) as Node3D
+		_check(structure != null and structure.scene_file_path == item[1]
+			and structure.find_child("Runddach", true, false) != null,
+			"GM01 " + item[0] + " uses its updated building and rounded roof")
+	var worklife := layout.get_node_or_null("FrontierUseGroups") as Node3D
+	var table := worklife.get_node_or_null("Working_table-display") as Node3D if worklife != null else null
+	var bench := worklife.get_node_or_null("ArrivalBench") as MeshInstance3D if worklife != null else null
+	_check(table != null and bench != null
+		and is_equal_approx(GM01._combined_bounds(table, layout).size.y, 1.12 * SCALE.UNITS_PER_METER)
+		and is_equal_approx(bench.position.y, 0.45 * SCALE.UNITS_PER_METER),
+		"GM01 control table and bench use the same metre convention as personnel")
 
 
 func _verify_gm01_cargo(view: Node, registry: Node) -> void:

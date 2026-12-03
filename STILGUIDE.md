@@ -8,7 +8,7 @@ Die Pumpstation ist die Maßstabsreferenz für neue Außenposten. Die freigegebe
 
 ![Homepod, Werkstatt und Ansaugung auf der Aschental-Karte](docs/art/pumpstation_stil/aschental-start.jpg)
 
-Die Aufnahme zeigt den Einbau in Aschental bei Faktor 4,00. Der Homepod-Eingang liegt auf Hex (−18, 0), der Verbindungsgang folgt der Reihe r = −6. Die Tankstation am Pad misst 5,00 m. Die Leitung verläuft am Übergang unter dem Weg. Björns Bildfreigabe gilt der historischen Vorprobe. [Kartenübersicht](docs/art/pumpstation_stil/aschental-uebersicht.jpg) · [Türfront](docs/art/pumpstation_stil/aschental-tuer.jpg) · [Schritt durch die Tür](docs/art/pumpstation_stil/aschental-tuerschritt.jpg) · [Kartenausschnitt vor dem Einbau](docs/art/pumpstation_stil/aschental-vorher.jpg)
+Die aktuelle Aufnahme zeigt Aschental bei Faktor 4,00 mit den gekrümmten Dachhauben und dem gefassten Ansaugfilter. Der Homepod-Eingang liegt auf Hex (−18, 0), der Verbindungsgang folgt der Reihe r = −6. Die Tankstation am Pad misst 5,00 m. Die Leitung verläuft am Übergang unter dem Weg. Björns Bildfreigabe gilt der historischen Vorprobe. [Kartenübersicht](docs/art/pumpstation_stil/aschental-uebersicht.jpg) · [Türfront](docs/art/pumpstation_stil/aschental-tuer.jpg) · [Schritt durch die Tür](docs/art/pumpstation_stil/aschental-tuerschritt.jpg) · [Kartenausschnitt vor dem Einbau](docs/art/pumpstation_stil/aschental-vorher.jpg)
 
 Für die historische Vorprobe in Godot die Pumpstationsszene mit F6 öffnen. Taste 1 zeigt die ganze Anlage, Taste 2 zoomt bei gleichem Fokus eine Stufe hinaus. Bei 1920 × 1080 ergeben sich die Kameragrößen 27,94 und 33,52. [Godot-Szene](scenes/tests/pumpstation_massprobe/Pumpstation.tscn) · [Übersicht](docs/art/pumpstation_stil/spielmassstab-uebersicht.jpg) · [Portables HTML-Stilblatt](docs/art/pumpstation_stil/stilblatt.html)
 
@@ -82,7 +82,7 @@ Rendere genau ein natives Godot-PNG ohne Editoroberfläche: bilder/Fable-Pumpsta
 
 **Dieselbe Aufnahme wiederholen.** Im lokalen Godot-Projekt `Frontier-Labor-20261202/Pumpstation` die Szene `res://Stilbild/Station.tscn` öffnen. Taste **1** ruft den Startblick auf, **3** dieselbe Ansicht zwei Mausradstufen weiter. **G** schaltet das Hexfeld. Für den direkten Vergleich ist der Fokus bei (−0,2 / 0,3 / 2,8), die Projektion orthografisch, der Azimut 45° und die effektive Elevation rund 35°. Der Aufnahmehelfer `res://Stilbild/Fotos.gd` hält die drei Figuren in derselben Pose und schreibt die PNGs in `res://bilder/`. Die [Startansicht](docs/art/pumpstation_stil/startblick.jpg) ergänzt das Übersichtsbild oben.
 
-Diese Laboraufnahmen dienen der Gelände- und Materialabnahme. Die oben verlinkte Pumpstation im Spielprojekt ist die Referenz für Figurengröße, Gebäude und Einbau am festen Hex.
+Das [Geländebild aus dem Labor](docs/art/pumpstation_stil/spielwinkel.jpg) ist die verbindliche Bildreferenz für die breiten Felsmassen, das helle Bachbett, die Materialkontraste und das Licht. Die Aufnahmen aus Aschental dokumentieren den technischen Einbau der Station und den Stand der Karte. Aschental verwendet für Hügel, Bachbett, Bodenmaterial und Beleuchtung weiterhin den regionalen Kartenaufbau. Die Übernahme des Geländebilds in die aktive Karte steht aus.
 
 ## Welche Vorlage wofür gilt
 
