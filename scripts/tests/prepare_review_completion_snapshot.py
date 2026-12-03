@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import uuid
 
@@ -20,26 +19,25 @@ def main():
         raise RuntimeError('An existing owned source snapshot is required')
     target = parent/uuid.uuid4().hex
     target.mkdir()
-    # Hardlinks point only at immutable baseline copies, never the working tree.
-    for name in ['scripts', 'scenes', 'maps', 'data', 'shaders']:
-        for folder, dirs, files in os.walk(baseline/name):
-            dirs[:] = [d for d in dirs if d != '__pycache__']
-            destination = target/Path(folder).relative_to(baseline)
-            destination.mkdir(parents=True, exist_ok=True)
-            for filename in files:
-                os.link(Path(folder)/filename, destination/filename)
-    for name in ['Assets', 'art', 'addons', 'docs', 'tests', '.godot']:
-        if (ROOT/name).is_dir():
-            subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
-                            'New-Item -ItemType Junction -Path $env:SB_LINK_TARGET -Target $env:SB_LINK_SOURCE | Out-Null'],
-                           env=dict(os.environ, SB_LINK_TARGET=str(target/name), SB_LINK_SOURCE=str(ROOT/name)),
-                           capture_output=True, check=True, timeout=30)
-    for source in ROOT.iterdir():
-        if source.is_file() and (source.name == 'project.godot' or source.suffix in {'.svg', '.tres', '.res', '.gdextension', '.import'}):
-            shutil.copy2(source, target/source.name)
     spec = importlib.util.spec_from_file_location('runner', ROOT/'scripts/tests/run_review_completion_20261113.py')
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
+    isolation = runner.load_isolation()
+    # Hardlinks point only at immutable baseline copies, never the working tree.
+    for name in ['scripts', 'scenes', 'maps', 'data', 'shaders']:
+        for folder, dirs, files in os.walk(baseline/name):
+            ignored = isolation.ignore_snapshot_entries(folder, dirs + files)
+            dirs[:] = [name for name in dirs if name not in ignored]
+            destination = target/Path(folder).relative_to(baseline)
+            destination.mkdir(parents=True, exist_ok=True)
+            for filename in files:
+                if filename in ignored:
+                    continue
+                os.link(Path(folder)/filename, destination/filename)
+    isolation.link_runtime_resources(ROOT, target, ('Assets', 'art', 'addons', 'docs', 'tests'), target)
+    for source in ROOT.iterdir():
+        if source.is_file() and (source.name == 'project.godot' or source.suffix in {'.svg', '.tres', '.res', '.gdextension', '.import'}):
+            shutil.copy2(source, target/source.name)
     files = runner.source_files()
     captured = {}
     for name in files:
