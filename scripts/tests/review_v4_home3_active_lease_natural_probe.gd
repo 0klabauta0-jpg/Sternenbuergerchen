@@ -13,7 +13,7 @@ func _prepare_initial_base() -> bool:
 	if not await super._prepare_initial_base(): return false
 	for path: String in INTRO_PATHS: intro_before.append(ACTIVE_ATOMIC.file_version(path))
 	var result: Dictionary = _flow.get("_campaign_start").save_home_checkpoint(_flow,_runtime,true)
-	return _check(result.get("ok",false) and int(ACTIVE_SLOT.load_candidate().get("payload",{}).get("schema_version",0))==3,"ordinary V4 home save writes Home3 before mission (%s)"%str(result))
+	return _check(result.get("ok",false) and int(ACTIVE_SLOT.load_candidate().get("payload",{}).get("schema_version",0))==3,"ordinary V4 home save writes Home3 before mission (%s)"%String(result.get("reason","")))
 
 func _launch_and_land(scenario_id:String,map_path:String)->bool:
 	if not await super._launch_and_land(scenario_id,map_path): return false
@@ -50,6 +50,7 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
 		var encoded:Dictionary=components.get("components",{}).get("grounded_systems",{})
 		var decoded:Dictionary=preload("res://scripts/mission/checkpoint_value_codec.gd").decode_value(encoded.get("payload"))
 		_check(components.get("ok",false) and encoded.get("schema")=="campaign_active_grounded_systems.v1" and decoded.get("ok",false) and decoded.value==split.dormant,"real mission captures split Home3 components under lease (%s)"%String(components.get("reason","")))
+		_check_active_envelope(handle,lease.handle,split)
 		_check(not capture.capture_components(_flow,_runtime,handle,RefCounted.new()).get("ok",false),"foreign lease cannot authorize mission capture")
 		_check(not ACTIVE_TX.read_held(handle,RefCounted.new()).get("ok",false),"foreign lease cannot read candidate")
 		# Synchronous owner-tampering fixtures after the real landing; the
@@ -115,3 +116,46 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
 	for path:String in INTRO_PATHS: intro_after.append(ACTIVE_ATOMIC.file_version(path))
 	_check(intro_after==intro_before,"Introduction files remain unchanged")
 	return false
+
+func _check_active_envelope(handle: RefCounted, lease: RefCounted, split: Dictionary) -> void:
+	var tx: Script = ACTIVE_TX
+	var methods := tx.get_script_method_list()
+	if not _check(methods.any(func(method): return method.name == "prepare_envelope_held"), "versioned Active candidate is available"):
+		return
+	var candidate: Dictionary = tx.call("prepare_envelope_held",handle,lease,_flow,_runtime)
+	if not _check(candidate.get("ok",false),"real Home3 capture passes envelope, world, receipt and scene preflight (%s)"%String(candidate.get("reason",""))):
+		return
+	var payload: Dictionary = candidate.payload
+	var bootstrap: Script = load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+	var validation: Script = load("res://scripts/mission/campaign_active_checkpoint_validation.gd")
+	_check(payload.get("schema")=="campaign_active_checkpoint.v4_home3.v1" and payload.size()==4 and not payload.components.has("grounded_systems"),"new envelope separates grounded systems from the legacy component schema")
+	var parsed: Variant = JSON.parse_string(JSON.stringify(payload,"",true,true))
+	if not _check(parsed is Dictionary,"Home3 Active payload survives JSON round trip"):
+		return
+	var checked: Dictionary = bootstrap.call("validate_v4_home3",parsed)
+	_check(checked.get("ok",false) and checked.get("grounded_systems")==split.dormant,"Home3 bootstrap restores the unchanged typed system block")
+	_check(not bootstrap.validate(parsed).get("ok",false) and not bootstrap.validate_v4(parsed).get("ok",false),"legacy and V4 readers reject the Home3 Active envelope")
+	var store: Script = load("res://scripts/meta/campaign_active_checkpoint_store.gd")
+	var legacy_validator := Callable(bootstrap,"validate_v4")
+	var rejected: Dictionary = store._save_v4_solo_prelocked(parsed,legacy_validator,legacy_validator,"missing",ACTIVE_ATOMIC.file_version(ACTIVE_SLOT.HOME_PATH),lease)
+	_check(rejected.get("reason","")=="invalid_active_checkpoint" and not FileAccess.file_exists(ACTIVE_SLOT.ACTIVE_PATH),"legacy V4 writer cannot write the new envelope even under a valid lease")
+	_check(not tx.call("prepare_envelope_held",handle,RefCounted.new(),_flow,_runtime).get("ok",false),"foreign lease cannot prepare the Home3 Active envelope")
+	var invalid: Dictionary = parsed.duplicate(true)
+	invalid.erase("grounded_systems")
+	_check(not bootstrap.call("validate_v4_home3",invalid).get("ok",false),"Home3 Active envelope requires a grounded systems block")
+	invalid = parsed.duplicate(true)
+	invalid.components.home_sha256 = String("0").repeat(64)
+	_check(not bootstrap.call("validate_v4_home3",invalid).get("ok",false),"Home3 Active envelope rejects a foreign Home hash")
+	invalid = parsed.duplicate(true)
+	invalid.components.identity.craft_id = 12.0
+	_check(bootstrap.call("validate_v4_home3",invalid).get("reason","")=="invalid_active_identity","Home3 Active envelope rejects a non-string craft identity")
+	invalid = parsed.duplicate(true)
+	invalid.components.active_ids.append(19.0)
+	_check(bootstrap.call("validate_v4_home3",invalid).get("reason","")=="active_roster_changed","Home3 Active envelope rejects a non-string crew identity")
+	invalid = parsed.duplicate(true)
+	invalid.erase("grounded_systems")
+	invalid.schema = "campaign_active_checkpoint.v4"
+	_check(bootstrap.validate_v4(invalid).get("reason","")=="active_home_schema_mismatch","legacy envelope cannot omit the systems block for Home3")
+	invalid = parsed.duplicate(true)
+	invalid.grounded_systems.payload[1]["unknown_craft_ids"] = ["array", [["string", "foreign_craft"]]]
+	_check(not validation.call("validate_v4_home3_live",invalid,_flow,_runtime).get("ok",false),"prepared world rejects a grounded systems block for a foreign craft")

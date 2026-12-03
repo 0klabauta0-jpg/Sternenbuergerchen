@@ -6,7 +6,12 @@ const SLOT = preload("res://scripts/meta/campaign_v4_solo_slot.gd")
 const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
 const STORE = preload("res://scripts/meta/campaign_checkpoint_store.gd")
+const ACTIVE_STORE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
 const CHILD = preload("res://scripts/mission/campaign_active_grounded_candidate.gd")
+const CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
+const NORMALIZER = preload("res://scripts/mission/campaign_active_json_normalizer.gd")
+const BOOTSTRAP = preload("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+const PREFLIGHT = preload("res://scripts/mission/campaign_active_checkpoint_validation.gd")
 const PATHS = [SLOT.HOME_PATH,SLOT.ACTIVE_PATH,SLOT.LOSS_PATH]
 const START_PATH := "res://scripts/meta/campaign_start_configuration.gd"
 class Prepared extends RefCounted:
@@ -119,6 +124,43 @@ static func read_split_held(handle: RefCounted, lease: RefCounted, expected_flow
 	if not _prepared.has(handle.get_instance_id()) or saved.flow.get_ref()!=expected_flow or saved.runtime.get_ref()!=expected_runtime: return {"ok":false,"reason":"active_systems_owner_changed"}
 	if before.block!=split.dormant or after.block!=split.dormant: return {"ok":false,"reason":"active_systems_candidate_stale"}
 	return split
+
+## Build and validate the on-disk representation while the owning mission
+## and file versions are pinned. The returned data grants no write permission.
+static func prepare_envelope_held(handle: RefCounted, lease: RefCounted, flow: Node, runtime: Node) -> Dictionary:
+	var before := read_split_held(handle, lease, flow, runtime)
+	if not before.get("ok", false): return before
+	var captured: Dictionary = load("res://scripts/mission/campaign_active_mission_capture.gd").capture_components(flow, runtime, handle, lease)
+	if not captured.get("ok", false): return captured
+	var home: Dictionary = STORE.load_checkpoint_bound(SLOT.HOME_PATH)
+	if not home.get("ok", false): return home
+	var normalized := NORMALIZER.normalize(captured.components)
+	if not normalized.get("ok", false): return normalized
+	var components: Dictionary = normalized.value
+	var grounded: Dictionary = components.grounded_systems
+	components.erase("grounded_systems")
+	var payload := {
+		"schema": BOOTSTRAP.HOME3_SCHEMA,
+		"system_binding": home.payload.system_binding,
+		"components": components,
+		"grounded_systems": grounded,
+	}
+	var content := JSON.stringify(payload, "\t", true, true)
+	if content.to_utf8_buffer().size() > ACTIVE_STORE.MAX_BYTES:
+		return {"ok": false, "reason": "checkpoint_too_large"}
+	var wire: Variant = JSON.parse_string(content)
+	if not wire is Dictionary or not ACTIVE_STORE._json_payload(wire):
+		return {"ok": false, "reason": "active_json_roundtrip_failed"}
+	var checked := PREFLIGHT.validate_v4_home3_live(wire, flow, runtime)
+	if not checked.get("ok", false): return checked
+	var after := read_split_held(handle, lease, flow, runtime)
+	if not after.get("ok", false): return after
+	var decoded := CODEC.decode_value(wire.grounded_systems.get("payload"))
+	if not decoded.get("ok", false) or decoded.value != after.dormant or before.dormant != after.dormant or before.systems != after.systems:
+		return {"ok": false, "reason": "active_systems_candidate_stale"}
+	if not CODEC.equal_json_values(wire.components.systems, after.systems):
+		return {"ok": false, "reason": "active_systems_candidate_stale"}
+	return {"ok": true, "payload": wire}
 
 static func release(handle: RefCounted) -> bool:
 	if handle==null or not _prepared.has(handle.get_instance_id()) or _prepared[handle.get_instance_id()].handle.get_ref()!=handle: return false

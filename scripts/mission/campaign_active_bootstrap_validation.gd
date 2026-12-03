@@ -3,6 +3,9 @@ extends RefCounted
 ## mission validators must still succeed before any active state is published.
 const HOME = preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const START = preload("res://scripts/meta/campaign_start_configuration.gd")
+const CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
+const V4_SCHEMA := "campaign_active_checkpoint.v4"
+const HOME3_SCHEMA := "campaign_active_checkpoint.v4_home3.v1"
 
 static func validate(payload: Dictionary) -> Dictionary:
 	return _validate(payload,false)
@@ -11,10 +14,18 @@ static func validate(payload: Dictionary) -> Dictionary:
 static func validate_v4(payload: Dictionary) -> Dictionary:
 	return _validate(payload,true)
 
-static func _validate(payload: Dictionary,is_v4:bool) -> Dictionary:
+## Separate wire version so a V4 reader cannot accept it and drop systems.
+static func validate_v4_home3(payload: Dictionary) -> Dictionary:
+	return _validate(payload, true, true)
+
+static func _validate(payload: Dictionary, is_v4: bool, home3: bool = false) -> Dictionary:
 	var slot=load("res://scripts/meta/campaign_v4_solo_slot.gd") if is_v4 else null
 	if is_v4:
-		if payload.size()!=3 or not payload.has_all(["schema","system_binding","components"]) or payload.get("schema")!="campaign_active_checkpoint.v4" or not payload.get("system_binding") is Dictionary or not payload.get("components") is Dictionary:return _bad("active_checkpoint_invalid")
+		var keys := ["schema", "system_binding", "components"]
+		if home3: keys.append("grounded_systems")
+		var schema := HOME3_SCHEMA if home3 else V4_SCHEMA
+		if payload.size() != keys.size() or not payload.has_all(keys) or payload.get("schema") != schema or not payload.system_binding is Dictionary or not payload.components is Dictionary:
+			return _bad("active_checkpoint_invalid")
 	else:
 		if payload.size()!=2 or payload.get("schema")!="campaign_active_checkpoint.v1" or not payload.get("components") is Dictionary:return _bad("active_checkpoint_invalid")
 	var data:Dictionary=payload.components
@@ -24,6 +35,8 @@ static func _validate(payload: Dictionary,is_v4:bool) -> Dictionary:
 	var loaded:Dictionary=HOME.load_checkpoint_bound(path) if is_v4 else HOME.load_checkpoint()
 	if not loaded.get("ok",false):return loaded
 	if is_v4 and (loaded.get("candidate",{}).get("version")!=4 or payload.system_binding!=loaded.payload.get("system_binding")):return _bad("active_home_mismatch")
+	if is_v4 and loaded.payload.get("schema_version") != (3 if home3 else 2):
+		return _bad("active_home_schema_mismatch")
 	if FileAccess.get_sha256(path)!=data.home_sha256:return _bad("active_home_mismatch")
 	var home: Dictionary = loaded.payload.duplicate(true)
 	START._migrate_known_main_starter(home)
@@ -54,6 +67,18 @@ static func _validate(payload: Dictionary,is_v4:bool) -> Dictionary:
 		if not person is Dictionary or person.size()!=6 or person.get("status")!="aboard" or person.get("craft_id")!=craft or person.get("bed_id")!="" or not person.get("position") is Array or person.position.size()!=2 or typeof(person.get("auto_rest_enabled"))!=TYPE_BOOL or typeof(person.get("rest_automatic"))!=TYPE_BOOL: return _bad("active_base_personnel_invalid")
 		for axis in person.position:
 			if typeof(axis) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(axis)): return _bad("active_base_personnel_invalid")
+	if home3:
+		var grounded: Variant = payload.grounded_systems
+		if not grounded is Dictionary or grounded.size() != 2 or grounded.get("schema") != "campaign_active_grounded_systems.v1":
+			return _bad("active_systems_partition_invalid")
+		var decoded := CODEC.decode_value(grounded.get("payload"))
+		if not decoded.get("ok", false) or not decoded.value is Dictionary:
+			return _bad("active_systems_partition_invalid")
+		return {
+			"ok": true,
+			"grounded_systems": decoded.value,
+			"previous_known_craft_ids": loaded.candidate.ship_systems.ships.keys(),
+		}
 	return {"ok":true}
 
 static func _bad(reason: String) -> Dictionary:
