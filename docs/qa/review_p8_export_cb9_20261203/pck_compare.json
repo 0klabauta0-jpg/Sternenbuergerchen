@@ -1,0 +1,71 @@
+{
+  "headers": [
+    {
+      "version": 3,
+      "engine": [
+        4,
+        6,
+        2
+      ],
+      "flags": 2,
+      "base": 112,
+      "directory": 742293040,
+      "count": 27652,
+      "index_end": 745499372
+    },
+    {
+      "version": 3,
+      "engine": [
+        4,
+        6,
+        2
+      ],
+      "flags": 2,
+      "base": 112,
+      "directory": 742293040,
+      "count": 27652,
+      "index_end": 745499372
+    }
+  ],
+  "only_a": [],
+  "only_b": [],
+  "order_equal": true,
+  "offsets_different": 0,
+  "changed": [
+    {
+      "path": "addons/terrain_3d/menu/baker.gdc",
+      "A": {
+        "offset": 4319504,
+        "size": 32920,
+        "md5": "ba281599bf5bae55dc9ec5f9ff23362d",
+        "flags": 0,
+        "sha256": "31c00ff412807ff4668643751b514027794e6a0887017f18bd34f7eb7078ff5c"
+      },
+      "B": {
+        "offset": 4319504,
+        "size": 32920,
+        "md5": "b17c7000448bd4bc6b6646f34dc6ab07",
+        "flags": 0,
+        "sha256": "12cc62a79feabc17ade40c1a638893a95cc487f9385e27cc37cbe319b6098256"
+      }
+    }
+  ],
+  "md5_mismatches": [],
+  "raw_differences": [
+    [
+      4331066,
+      4331067,
+      2
+    ],
+    [
+      4331282,
+      4331283,
+      2
+    ],
+    [
+      744830448,
+      744830463,
+      16
+    ]
+  ]
+}
