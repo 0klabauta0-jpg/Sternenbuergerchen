@@ -743,7 +743,7 @@ func _update_personnel_visuals() -> void:
 					position_3d = _plane_position(bed.sleep_plane) + Vector3.UP * float(bed.get("sleep_y", 0.4))
 					sleeping_rotation = float(bed.get("rotation_y", 0.0))
 					field_bunk = String(bed.get("visual_kind", "")) == "field_bunk"
-					if field_bunk: position_3d += Vector3(0, 0, 0.35).rotated(Vector3.UP, sleeping_rotation)
+					if field_bunk: position_3d += Vector3(0, 0, BASE_NAV.BUNK_SLEEP_PIVOT).rotated(Vector3.UP, sleeping_rotation)
 					elif String(bed.get("visual_kind", "")) == "modular_bed":
 						# The authored sleeper's pivot is at the bed's foot end, not its
 						# geometric centre. Preserve the original habitat's 0.36 m offset.
@@ -963,7 +963,7 @@ func _update_craft_projection() -> void:
 		owner.position = _plane_position(pad.plane)
 		_authored_stage.add_child(owner)
 		if not model_path.is_empty() and ResourceLoader.exists(model_path):
-			var model: Node3D = _load_visual({"id": craft_id, "path": model_path, "scale": float(identity.get("scale", 1.0)), "source_status": "real craft projected at assigned runtime pad"})
+			var model: Node3D = _load_visual({"id": craft_id, "path": model_path, "scale": SHIP_VISUALS.home_ground_scale(identity), "source_status": "real craft projected at assigned runtime pad"})
 			if model != null:
 				owner.add_child(model)
 				model.rotation_degrees.y = float(identity.get("root_rotation_y_degrees", 0.0))
@@ -1845,10 +1845,20 @@ func _sync_capacity_visuals(stage: Node3D) -> void:
 		var owner:=Node3D.new(); owner.name=String(bed.id); stage.add_child(owner)
 		var plane: Array=bed.get("sleep_plane",bed.get("rest_plane",[0,0]))
 		owner.position=Vector3(float(plane[0]),0,float(plane[1]))
-		var mesh:=BoxMesh.new(); mesh.size=Vector3(0.65,0.22,1.8)
-		var cot:=MeshInstance3D.new(); cot.mesh=mesh; cot.position.y=0.3; owner.add_child(cot)
+		var mesh := BoxMesh.new()
+		mesh.size = BASE_NAV.BUNK_SIZE
+		var cot := MeshInstance3D.new()
+		cot.mesh = mesh
+		cot.position.y = BASE_NAV.BUNK_SIZE.y * 0.5
+		owner.add_child(cot)
 		var material:=StandardMaterial3D.new(); material.albedo_color=UiTokens.MAP_BASE_COT; cot.material_override=material
-		var pillow:=MeshInstance3D.new(); var pillow_mesh:=BoxMesh.new(); pillow_mesh.size=Vector3(0.56,0.12,0.34); pillow.mesh=pillow_mesh; pillow.position=Vector3(0,0.47,-0.65); owner.add_child(pillow)
+		var pillow := MeshInstance3D.new()
+		var pillow_mesh := BoxMesh.new()
+		pillow_mesh.size = BASE_NAV.BUNK_PILLOW
+		pillow.mesh = pillow_mesh
+		pillow.position = Vector3(0, BASE_NAV.BUNK_SIZE.y + BASE_NAV.BUNK_PILLOW.y * 0.5,
+			-(BASE_NAV.BUNK_SIZE.z - BASE_NAV.BUNK_PILLOW.z) * 0.5)
+		owner.add_child(pillow)
 	for pad: Dictionary in Array(layout.get("landing_pads",[])):
 		if stage.has_node(String(pad.id)):
 			_apply_pad_deck_height(stage.get_node(String(pad.id)),pad)

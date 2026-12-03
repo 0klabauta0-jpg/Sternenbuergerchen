@@ -6305,6 +6305,35 @@ func _replace_roster_units(updated_units: Array) -> void:
 	_available_team_units = _replace_units_by_id(_available_team_units, units_by_id)
 
 
+## The clinic resolves one existing campaign recovery entry through the normal roster owner.
+func complete_polisa_campaign_recovery(craft_id: String, unit_id: String) -> bool:
+	if not is_campaign_start() or get_tree().paused:
+		return false
+	var view := get_location_view_snapshot()
+	if view.location_id != "polisa" or view.craft_id != craft_id:
+		return false
+	var mission := get_mission_for_craft(craft_id)
+	var simulation := mission.get_node_or_null("SimulationRoot") if is_instance_valid(mission) else null
+	var controller := mission.get_node_or_null("TacticalController") if simulation != null else null
+	if controller == null or not controller.call("_is_parked_campaign_dropship", craft_id):
+		return false
+	if not Dictionary(simulation.call("get_polisa_clinic_patient", craft_id, unit_id)).get("at_clinic", false):
+		return false
+	for index in range(_all_team_units.size()):
+		var unit: Dictionary = _all_team_units[index]
+		if unit.get("unit_id") != unit_id or not PERSONNEL_RECOVERY_SCRIPT.is_wounded(unit):
+			continue
+		var remaining := float(Dictionary(unit.recovery_state).seconds_remaining)
+		var advanced: Dictionary = PERSONNEL_RECOVERY_SCRIPT.advance([unit], remaining)
+		var next := _all_team_units.duplicate()
+		next[index] = advanced.units[0]
+		_replace_roster_units(next)
+		_sync_wound_lock()
+		_present_recovery_progress(advanced.recovered_unit_ids)
+		return true
+	return false
+
+
 ## Echtzeit-Takt der Ausfallzeit (nur Kampagne). Sammelt das echte Delta; je volle Sekunde wird, und nur wenn jemand
 ## verwundet ist, einmal advance() auf den Kader angewendet. _replace_roster_units tauscht nur die beiden Kader-Arrays
 ## aus (kein Signal, kein Ansichtsneubau, kein Speichern); den Kader nimmt der vorhandene Speicherpunkt mit.

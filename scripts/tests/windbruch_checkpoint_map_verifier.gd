@@ -8,7 +8,10 @@ const PREVIOUS=preload("res://scripts/mission/field_scale_checkpoint_map.gd")
 const PATH="res://maps/windbruch_outpost.json"
 const OLD="5a463ae9958a98a2c0130ba42240a85ee0194dcae976818b689de4001af40ac4"
 const MID="f8308d3b5f14785e7209a8502167de90c7f3e13a466d897cebe4a2e6228fdfb7"
-const NEW="d52e22cf0b995c3d2484269b54c41a82302ef08a7b10d9a287f6b8eb9a0aa767"
+const PASSAGE="d52e22cf0b995c3d2484269b54c41a82302ef08a7b10d9a287f6b8eb9a0aa767"
+const SITE="8598d9f67da3ca9b8030fded3121dc4554d354c3f6ec6f06ec65805db0a825d2"
+const PADS="1d31e06d324c9e8549c11bb0402554bc57847ca960c3a6b7e04a198b05335351"
+const NEW="ac0dce08f52e9f54a925b48014d4c1b2522321c3865959f8198093e04703d199"
 var passed:=0
 var failed:=0
 func check(ok:bool,label:String)->void:
@@ -28,7 +31,7 @@ func fingerprint(map)->String:
 func run()->void:
  if not GUARD.verdict_from_environment().ok:print("ISOLATION REFUSED");quit(2);return
  check(fingerprint(MAP.load_from_file(PATH))==NEW,"new exact live registry fingerprint")
- for hash in [OLD,MID]:
+ for hash in [OLD,MID,PASSAGE,SITE,PADS]:
   var reference:Dictionary=PREVIOUS.reference_for_checkpoint(PATH,"windbruch_outpost",hash)
   check(not reference.is_empty() and reference.fingerprint==hash,"historical fingerprint selects exact reference "+hash.left(8))
   var previous=PREVIOUS.load_previous(PATH,reference) if not reference.is_empty() else null

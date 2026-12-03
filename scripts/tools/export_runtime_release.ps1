@@ -142,6 +142,15 @@ if (-not $SkipExport -and -not (Test-GitTrackedWorktreeClean -RepoRoot $repoRoot
 
 $originalContent = Get-Content -LiteralPath $exportPresetPath -Raw
 $patchedContent = Set-OrReplaceLine -Content $originalContent -Key "exclude_filter" -Value $excludeFilter
+$requiredIncludes = @($contract.include_filter_patterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+if ($requiredIncludes.Count -gt 0) {
+	$patchedContent = [regex]::Replace($patchedContent, '(?m)^include_filter="([^"\r\n]*)"', [System.Text.RegularExpressions.MatchEvaluator]{
+		param($match)
+		$includes = (@($match.Groups[1].Value -split ',') + $requiredIncludes) |
+			Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+		return 'include_filter="' + ($includes -join ',') + '"'
+	})
+}
 $godotExportPath = ([string]$contract.runtime_export_path).Replace('\', '/')
 $patchedContent = Set-OrReplaceLine -Content $patchedContent -Key "export_path" -Value $godotExportPath
 

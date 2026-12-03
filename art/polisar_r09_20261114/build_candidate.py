@@ -5,14 +5,18 @@ marker and reachability checks). Writes the candidate map to output/ and
 layout_compiled.json next to this file; tools/build_polisa_station.py turns the
 candidate into maps/polisa_station.json.
 """
-import json, math, hashlib
+import json, math, hashlib, os
 from pathlib import Path
 from collections import deque
 ROOT=Path(__file__).resolve().parents[2]
 ART=Path(__file__).resolve().parent
 OUT=ROOT/'output/native_glut_maps/polisar_r09_20261114'
 OUT.mkdir(parents=True,exist_ok=True)
-L=json.loads((ART/'layout.json').read_text(encoding='utf-8'))
+FIELD=os.environ.get('SB_POLISA_FIELD_SCALE')=='1'
+ADMINISTRATION=FIELD and os.environ.get('SB_POLISA_ADMINISTRATION')=='1'
+CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
+SOURCE=ART/('layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
+L=json.loads(SOURCE.read_text(encoding='utf-8'))
 D=[(1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1)]
 def rect(center,size):
  x,z=center; w,h=size
@@ -37,6 +41,9 @@ def wr(r):return [r[0]+origin[0],r[1]+origin[1],r[2]+origin[0],r[3]+origin[1]]
 decks=L['decks']+[dict(z,kind='technical_zone') for z in L['blocked_zones']]+[{'id':p['id'],'rect':rect(p['center'],p['size']),'kind':'pad'} for p in L['pads']]
 world_decks=[wr(d['rect']) for d in decks]
 solids=[dict(w,kind='wall') for w in L['walls']]+L['furniture']+L['blocked_zones']
+for room_id in ['administration', 'medical']:
+ if room_id in L: solids += [{'rect': bounds} for bounds in L[room_id]['blockers']]
+solids += [{'rect': rect(entry['center'], entry['size'])} for entry in L.get('fitout', [])]
 world_solids=[wr(s['rect']) for s in solids]
 tiles=[];walk=set();allgrids=set()
 left,top,right,bottom=L['grid_offset_bounds']
@@ -74,10 +81,12 @@ data['place_presentation']['pads']=[] # This field spawns FrontierOutpostPad dre
 data['place_world']['layout_revision']='polisar_r09'
 data['place_world']['space_bounds_plane']=L['space_bounds']
 data['place_world']['station_origin_plane']=origin
-path=OUT/'polisa_station_candidate.json';path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
+path=OUT/('polisa_station_field_candidate.json' if FIELD else 'polisa_station_candidate.json');path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8',newline='\n')
 derived={k:L[k] for k in ['schema','revision','display_name','origin_plane','space_bounds','map_boundary_local_z','walls','rooms','furniture','pads','engineering','globe','standard_camera','sectors','blocked_zones','technical_modules','rear_decoration','pad_aliases','pad_scale_source','passages','station_camera']}
-derived['decks']=decks;derived['layout_sha256']=hashlib.sha256((ART/'layout.json').read_bytes()).hexdigest()
-(ART/'layout_compiled.json').write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+derived['decks']=decks;derived['layout_sha256']=hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+if ADMINISTRATION: derived['administration']=L['administration']
+if CLINIC: derived['medical']=L['medical']
+(ART/('layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 start=nearest(world(L['markers']['trade_service']),walk);seen={start};queue=deque([start])
 while queue:
  g=queue.popleft()
@@ -93,6 +102,11 @@ envelopes=[]
 for pad in L['pads']:
  er=rect(world(pad['center']),pad['reserve_envelope']);entries=[g for g in allgrids if inside(plane(g),er)]
  envelopes.append({'id':pad['id'],'deck':pad['size'],'reserve_envelope':pad['reserve_envelope'],'clear_cells':len(entries),'clear':bool(entries) and all(g in walk for g in entries),'margin_per_side':[L['pad_scale_source']['reserve_margin']]*2})
+if FIELD:
+ checks.pop('pads_not_larger_than_r08')
+ checks.pop('medium_and_large_pads_more_compact')
+ checks['cutlass_decks_fit_field_body'] = all(p['size'][0] >= 12.07834*.88+.6 and p['size'][1] >= 16*.88+.65 for p in L['pads'] if p['class'] in ('M','L'))
+ checks['field_portal_clearance'] = all(p['clear_height'] >= 2.10*1.1632 for p in L['passages'])
 checks['rings_clear_all_pad_rectangles']=all(abs(rx-p['center'][0])>p['size'][0]/2+L['engineering']['ring_width']/2 for rx in L['engineering']['ring_x'] for p in L['pads'])
 checks['technical_zones_blocked']=all(not any(inside(plane(g),wr(zone['rect'])) for g in walk) for zone in L['blocked_zones'])
 checks['outer_port_approaches_clear']=all(not any(inside(plane(g),wr(port['approach_rect'])) for g in allgrids) for port in L['engineering']['outer_ports'])
@@ -127,6 +141,34 @@ for passage in L['passages']:
 checks['open_passages_crossable']=all(p['crossing_reachable'] for p in passage_checks)
 checks['passages_are_geometry_only']=all(p['status']=='open_geometry' for p in passage_checks)
 report={'checks':checks,'open_passages':passage_checks,'tile_count':len(tiles),'walkable':len(walk),'reachable':len(seen),'blocked':len(allgrids-walk),'unreachable_sample':list(sorted(walk-seen))[:10],'pad_envelopes':envelopes,'marker_anchors':anchors,'room_service_anchors':room_anchors,'rooms':len(L['rooms']),'walls':len(L['walls']),'furniture':len(L['furniture']),'layout_sha256':derived['layout_sha256'],'map_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'space_bounds_plane':L['space_bounds'],'station_deck_z_bounds':[min(plane(g)[1] for g in allgrids),max(plane(g)[1] for g in allgrids)],'scope':'offline authoring graph; not live navigation, travel, shop or landing acceptance'}
-(OUT/'offline_checks.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+(OUT/'offline_checks.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
 print(json.dumps({k:report[k] for k in ['checks','tile_count','walkable','reachable','blocked','unreachable_sample','station_deck_z_bounds']},indent=2))
 assert all(checks.values()),'Authoring checks failed'
+
+# Adopt only the geometry and anchor positions owned by the station layout.
+# Other production metadata (services, camera, map identity) stays on the map.
+if FIELD and os.environ.get("SB_POLISA_ADOPT_FIELD") == "1":
+ source = ROOT / "maps/polisa_station.json"
+ live = json.loads(source.read_text(encoding="utf-8-sig"))
+ assert live["grid_origin"] == data["grid_origin"]
+ assert live["grid_size"] == data["grid_size"]
+ assert data["markers"].keys() - {"administration_terminal", "medical_treatment"} <= live["markers"].keys()
+ live["tiles"] = tiles
+ for key, marker in data["markers"].items():
+  live["markers"].setdefault(key, marker.copy()).update(x=marker["x"], y=marker["y"])
+ live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_field_visual.tscn"
+ live["place_presentation"]["field_craft_scale"] = True
+ if ADMINISTRATION:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_administration_visual.tscn"
+  live["markers"]["administration_terminal"].update(name="Datenterminal", marker_type_id="objective_point")
+ else:
+  live["markers"].pop("administration_terminal", None)
+ if CLINIC:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_clinic_visual.tscn"
+  live["markers"]["medical_treatment"].update(name="Behandlungsplatz", marker_type_id="objective_point")
+ else:
+  live["markers"].pop("medical_treatment", None)
+ live["place_presentation"]["space_bounds_plane"] = L["space_bounds"]
+ live["place_world"]["layout_revision"] = L["revision"]
+ live["place_world"]["space_bounds_plane"] = L["space_bounds"]
+ source.write_bytes((json.dumps(live, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))

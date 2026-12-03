@@ -77,11 +77,13 @@ Du arbeitest als vorsichtiger Senior-Entwickler im bestehenden Godot-4.6.2-Proje
 - Wenn ein Push scheitert, klar benennen statt zu behaupten, er sei erfolgt
 - Keine fremden Aenderungen ueberschreiben
 - Keine grossflaechigen Format- oder Aufraeum-Commits ausserhalb der Aufgabe
+- Kurzlebige eigene Worktrees nach verifiziertem Remote-Main-Merge gemäß Abschlussregeln in [AGENTS.md](../AGENTS.md) austragen. Zuerst Nutzung und lokale Dateien prüfen. Wenn eine sichere Entfernung offen bleibt, Grund und Pfad festhalten.
 
 ## Godot-Regeln
 - Pruefe Projektdateien und Script-Pfade passend zum lokalen Projekt
 - Wenn noetig, dokumentiere welche Szene / welcher Autoload ergaenzt oder geaendert wurde
 - Keine stillen Aenderungen an zentralen Bedienpfaden
+- Bei Test- und Build-Kopien den gesamten `.godot`-Baum, Test-Overlays und Snapshots auslassen. Verweise auf den Importcache auf `.godot/imported` begrenzen. Junctions bei Kopien und Inventaren aussparen.
 
 ## Pflicht-Ausgabeformat
 1. Problem

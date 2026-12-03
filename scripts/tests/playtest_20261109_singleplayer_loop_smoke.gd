@@ -299,6 +299,13 @@ func _launch_and_land(scenario_id: String, map_path: String) -> bool:
 	var view: Node = mission.get_node("Primary3DView")
 	var lz: Vector2 = _landing_target(map)
 	view.call("focus_world_position", lz)
+	# Distant decks may sit outside the current regional render chunks. Wait for
+	# the same selectable surface the player sees before clicking the map.
+	if view.call("screen_to_grid_position", view.call("world_to_screen_position", lz)) == null:
+		if not await _wait(func(): return view.call("screen_to_grid_position", view.call("world_to_screen_position", lz)) != null,
+			25000, scenario_id + " landing area finishes streaming for click selection"):
+			_dump("lz_pick")
+			return false
 	controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
 	var placed: bool = bool(controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", lz)))
 	if not _check(placed, scenario_id + " actual map click places selected safe LZ"):

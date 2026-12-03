@@ -15,6 +15,7 @@ var _materials: Dictionary = {}
 var _blend: Dictionary = {}
 var _blend_texture: ImageTexture
 var _world_to_grid := Vector4(1,0,0,1)
+var _reference_painted_palette := false
 var homebase_palette: bool = false
 var quiet_tactical_surface: bool = false
 ## Render-only: true when sand cells are narrow strips on firmer ground.
@@ -638,7 +639,16 @@ func configure_surface_blend(tiles: Array, axis_q: Vector2, axis_r: Vector2, pre
 	_world_to_grid=Vector4(inverse.x.x,inverse.y.x,inverse.x.y,inverse.y.y)
 	for material in _materials.values(): _apply_blend(material,bool(material.get_shader_parameter("rock_strata")))
 
+func set_reference_painted_palette(enabled: bool) -> void:
+	if _reference_painted_palette == enabled:
+		return
+	_reference_painted_palette = enabled
+	for material: ShaderMaterial in _materials.values():
+		material.set_shader_parameter("reference_painted_palette", enabled)
+
+
 func _apply_blend(material: ShaderMaterial, rock: bool) -> void:
+	material.set_shader_parameter("reference_painted_palette", _reference_painted_palette)
 	material.set_shader_parameter("homebase_palette", homebase_palette)
 	material.set_shader_parameter("mission_variation", _mission_variation_value())
 	material.set_shader_parameter("quiet_tactical_surface", quiet_tactical_surface)

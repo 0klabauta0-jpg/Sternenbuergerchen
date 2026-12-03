@@ -3989,6 +3989,12 @@ func _place_lz_from_screen_position(screen_position: Vector2) -> bool:
 			_last_command_text = String(validation.get("message", "Landezone ist blockiert"))
 			_update_ui()
 			return false
+		candidate_lz_position = validation.position
+	else:
+		var deck: Variant = FIELD_LANDING.authored_deck_center(
+			_get_active_mission_terrain_map_data_for_readability(), _get_terrain_registry(), candidate_lz_position)
+		if deck is Vector2:
+			candidate_lz_position = deck
 	if not tile_context.is_empty():
 		_set_selected_tile_context(tile_context, "", false, false)
 	if _should_route_dropship_command_through_network_authority():
@@ -14963,6 +14969,23 @@ func _refresh_campaign_pilot_selector(card_panel: Control, card: Dictionary) -> 
 		selector.set_meta("pilot_signature", signature)
 	selector.disabled = not _is_parked_campaign_dropship(String(card.get("craft_id", "")))
 	selector.mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+## Read-only access for the field inventory. Match the boarding check against
+## the ground owner's cell even while the rendered actor is between cells.
+func is_campaign_unit_at_ship_access(craft_id: String, unit: Node2D) -> bool:
+	if not is_instance_valid(unit) or not _is_parked_campaign_dropship(craft_id):
+		return false
+	var position := unit.global_position
+	if _requires_hex_deployment_owner():
+		if not _has_live_hex_deployment_owner():
+			return false
+		var simulation: Node = get_node("../SimulationRoot")
+		var logical: Variant = simulation.get_hex_logical_unit_position(String(unit.call("get_unit_id")))
+		if not logical is Vector2:
+			return false
+		position = logical
+	return _campaign_unit_near_boarding_ship(craft_id, position, _campaign_landed_craft_position(craft_id))
 
 
 func _campaign_unit_near_boarding_ship(craft_id:String,unit_position:Vector2,ship_position:Vector2)->bool:
@@ -29748,56 +29771,62 @@ func _start_campaign_return_gather(waypoint, execution_state: Dictionary) -> boo
 		execution_state["hex_execution_scope"]=scope
 		context.crew=_fireteam_movement_controller.call("filter_hex_execution_scope",scope.return_crew,context.crew,simulation_root)
 	if _campaign_return_crew_near(context,112.0):return false
+	var token := "campaign-return-gather:" + String(waypoint.waypoint_id)
+	var commands := _build_campaign_return_gather_commands(context.crew, context.position, int(execution_state.get("phase", -1)), token)
+	if commands.is_empty(): return false
+	for command in commands: simulation_root.call("enqueue_command", command)
+	execution_state["campaign_return_gather"] = true
+	return true
+
+
+func _build_campaign_return_gather_commands(crew: Array, anchor: Vector2, phase: int, token: String, radius: float = 96.0) -> Array[Dictionary]:
 	var simulation := get_node_or_null("../SimulationRoot")
 	var terrain: Node = _get_terrain_registry()
-	if simulation == null or terrain == null: return false
+	if simulation == null or terrain == null: return []
 	var approach_targets:Dictionary={}
 	if simulation.is_hex_ground_runtime_active():
 		var ids:=PackedStringArray()
-		for unit:Node2D in Array(context.crew):
+		for unit:Node2D in crew:
 			if int(unit.call("get_health"))>0:ids.append(String(unit.call("get_unit_id")))
-		var plan:Dictionary=simulation.plan_hex_ground_actor_approach(ids,context.position,96.0)
-		if not plan.ok:return false
+		var plan:Dictionary=simulation.plan_hex_ground_actor_approach(ids,anchor,radius)
+		if not plan.ok:return []
 		approach_targets=plan.targets
-	var commands: Array = []
-	for unit: Node2D in Array(context.crew):
+	var commands: Array[Dictionary] = []
+	for unit: Node2D in crew:
 		if int(unit.call("get_health")) <= 0: continue
 		var command = UNIT_COMMAND_SCRIPT.new()
 		command.unit_id = String(unit.call("get_unit_id"))
 		command.team_id = String(unit.call("get_team_id"))
 		command.priority = 12
-		command.phase = int(execution_state.get("phase",-1))
+		command.phase = phase
 		command.source_command_type = "move"
 		command.target_position = unit.global_position
 		command.command_type = UNIT_COMMAND_SCRIPT.TYPE_HOLD_POSITION
-		var needs_move:bool=unit.global_position.distance_to(Vector2(context.position))>112.0
+		var needs_move:bool=unit.global_position.distance_to(anchor)>112.0
 		if approach_targets.has(command.unit_id):
 			var ground:Dictionary=simulation.get_hex_unit_state(command.unit_id)
 			needs_move=ground.grid!=terrain.world_to_grid(approach_targets[command.unit_id]) or ground.movement_state.moving or ground.route_state.has_commitments
 		if needs_move:
-			var direction := Vector2(context.position).direction_to(unit.global_position)
+			var direction := anchor.direction_to(unit.global_position)
 			var found:bool=approach_targets.has(command.unit_id)
 			if found:command.target_position=approach_targets[command.unit_id]
 			for angle in ([] if found else [0.0,60.0,-60.0,120.0,-120.0,180.0]):
-				var desired := Vector2(context.position)+direction.rotated(deg_to_rad(angle))*56.0
+				var desired := anchor+direction.rotated(deg_to_rad(angle))*56.0
 				var resolved: Dictionary = terrain.call("resolve_walkable_target",desired)
 				var target := Vector2(resolved.get("replacement_position",desired))
-				if target.distance_to(Vector2(context.position)) > 88.0: continue
+				if target.distance_to(anchor) > 88.0: continue
 				command.target_position = target
 				found = true
 				break
-			if not found: return false
+			if not found: return []
 			command.command_type = UNIT_COMMAND_SCRIPT.TYPE_MOVE_TO_POSITION
 			command.move_speed_factor = 1.0
-		if not bool(command.call("is_valid")): return false
+		if not bool(command.call("is_valid")): return []
 		var data: Dictionary = command.to_dict()
-		data["command_token"] = "campaign-return-gather:%s:%s" % [String(waypoint.waypoint_id),String(command.unit_id)]
+		data["command_token"] = "%s:%s" % [token, String(command.unit_id)]
 		data["requeue_until_target"] = command.command_type == UNIT_COMMAND_SCRIPT.TYPE_MOVE_TO_POSITION
 		commands.append(data)
-	if commands.is_empty(): return false
-	for command: Dictionary in commands: simulation.call("enqueue_command",command)
-	execution_state["campaign_return_gather"] = true
-	return true
+	return commands
 
 
 func _try_replace_arrived_computer_approach(fireteam_id: String, phase_index: int) -> bool:
@@ -33688,7 +33717,9 @@ func _advance_hex_drop_unit(sequence:Dictionary)->void:
 	var simulation_root:Node=get_node_or_null("../SimulationRoot")
 	var lz:Vector2=_coerce_vector2_value(sequence.get("lz_position",Vector2.ZERO),Vector2.ZERO)
 	var approach:String=_sanitize_approach_angle_name(String(sequence.get("approach_angle","NW")))
-	var result:Dictionary=HEX_DEPLOYMENT_ADAPTER_SCRIPT.new().advance_phase(simulation_root,sequence,lz+_get_unload_offset(0,approach),Callable(self,"get_ground_ship_blocked_cells"))
+	var registry: Node = simulation_root.get_hex_ground_terrain_registry() if is_instance_valid(simulation_root) else null
+	var anchor := _hex_ship_unload_anchor(registry, lz, approach)
+	var result:Dictionary=HEX_DEPLOYMENT_ADAPTER_SCRIPT.new().advance_phase(simulation_root,sequence,anchor,Callable(self,"get_ground_ship_blocked_cells"))
 	if result.phase=="queued":
 		_enqueue_initial_loadout_effect_for_unit(result.unit_id)
 		return
@@ -35050,6 +35081,26 @@ func _is_craft_unloading(craft_id: String) -> bool:
 		return _drop_sequence_phase == DROP_SEQUENCE_UNLOADING
 	return String(Dictionary(_parallel_drop_sequences_by_craft.get(craft_id, {})).get("phase", "")) == DROP_SEQUENCE_UNLOADING
 
+var _station_walkway_map: TerrainMapData
+var _station_walkway_positions: Dictionary = {}
+
+
+func _hex_ship_unload_anchor(registry: Node, lz: Vector2, approach: String) -> Vector2:
+	var ordinary_anchor := lz + _get_unload_offset(0, approach)
+	if registry == null or String(get_parent().get_meta("location_id", "")) != "polisa":
+		return ordinary_anchor
+	var map: TerrainMapData = _get_active_mission_terrain_map_data_for_readability()
+	if map == null:
+		return ordinary_anchor
+	if _station_walkway_map != map:
+		_station_walkway_map = map
+		_station_walkway_positions.clear()
+		if map.get_place_presentation().get("field_craft_scale", false):
+			for pad: Dictionary in POLISA_CRAFT.station_pads(map):
+				_station_walkway_positions[registry.world_to_grid(pad.position)] = pad.walkway_world
+	return _station_walkway_positions.get(registry.world_to_grid(lz), ordinary_anchor)
+
+
 # Derived geometry only. Same bounded exit projection as disembarkation;
 # no camera, occupancy, selected team, actor position or mutable gameplay value.
 var _campaign_ground_access_cache:Dictionary={}
@@ -35072,7 +35123,8 @@ func get_campaign_ground_ship_access(craft_id:String)->Dictionary:
 	if _campaign_ground_access_cache.get("signature","")==signature:return _campaign_ground_access_cache.result.duplicate(true)
 	var foreign:Dictionary=get_ground_ship_blocked_cells(craft_id)
 	if not foreign.ok:return foreign
-	var exit:Dictionary=HEX_DEPLOYMENT_ADAPTER_SCRIPT.new()._exit_anchor(registry,registry.world_to_grid(position+_get_unload_offset(0,approach)),mask.blocked_cells,foreign.blocked_cells)
+	var unload_anchor := _hex_ship_unload_anchor(registry, position, approach)
+	var exit:Dictionary=HEX_DEPLOYMENT_ADAPTER_SCRIPT.new()._exit_anchor(registry,registry.world_to_grid(unload_anchor),mask.blocked_cells,foreign.blocked_cells)
 	if not exit.get("ok",false):return {"ok":false,"reason":"ground_ship_access_unavailable"}
 	var result:Dictionary={"ok":true,"position":registry.grid_to_world(exit.grid),"grid":exit.grid,"craft_id":craft_id,"source_signature":signature}
 	_campaign_ground_access_cache={"signature":signature,"result":result}
@@ -35102,7 +35154,12 @@ func _campaign_landed_craft_position(craft_id: String) -> Vector2:
 func request_campaign_extraction(craft_id: String) -> Dictionary:
 	if not get_parent().has_meta("campaign_ground_pilot_id") or not _is_parked_campaign_dropship(craft_id):
 		return {"ok": false, "reason": "craft_not_landed", "message": "Schiff muss zum Einsteigen gelandet sein"}
+	var hex_required := _requires_hex_deployment_owner()
+	var simulation := get_node_or_null("../SimulationRoot")
+	if hex_required and not _has_live_hex_deployment_owner():
+		return {"ok": false, "reason": "hex_ground_unavailable", "message": "Bodenteam noch nicht verfügbar"}
 	var teams := PackedStringArray()
+	var ground_crew: Array = []
 	var crew: Array = _campaign_craft_crew(craft_id)
 	# Mit Ausfallregeln: Liegende werden uebersprungen (Tragen gibt es noch nicht); abgelehnt wird nur ohne flugfaehigen Piloten oder ohne eine einsatzfaehige Person.
 	var casualties: Array = _campaign_boarding_casualties(crew)
@@ -35116,17 +35173,29 @@ func request_campaign_extraction(craft_id: String) -> Dictionary:
 		var id := String(unit.call("get_unit_id"))
 		if int(unit.call("get_health")) <= 0:
 			return {"ok": false, "reason": "crew_unavailable", "message": "Eine Bodenperson ist nicht einsatzfaehig"}
-		if _deployed_unit_ids.has(id):
+		if _deployed_unit_ids.has(id) or (hex_required and not simulation.get_hex_unit_state(id).is_empty()):
+			ground_crew.append(unit)
 			var team := String(unit.call("get_fireteam_id"))
 			if not teams.has(team): teams.append(team)
-	if not teams.is_empty():
+	if not ground_crew.is_empty():
 		var access:Dictionary=get_campaign_ground_ship_access(craft_id)
 		if not access.get("ok",false):return {"ok":false,"reason":access.get("reason","ground_ship_access_unavailable"),"message":"Zugang zum Schiff ist blockiert"}
-		var level_text:String=_campaign_level_mismatch_text(access,crew.filter(func(unit:Node):return _deployed_unit_ids.has(String(unit.call("get_unit_id")))))
+		var level_text := _campaign_level_mismatch_text(access, ground_crew)
 		if not level_text.is_empty():return {"ok":false,"reason":"ship_level_mismatch","message":level_text}
 		_set_selected_fireteams(teams, false)
-		if _create_waypoints_for_selected_fireteams(access.position, true).is_empty():return {"ok":false,"reason":"movement_blocked","message":"Rueckweg zum Schiff ist noch nicht bereit"}
-		if not execute_selected_fireteam_orders():
+		if hex_required:
+			# A formation anchor can leave individual members outside the admission
+			# radius. Route the ship's actual ground crew, including its pilot.
+			var phase := _get_live_order_phase_index()
+			var commands := _build_campaign_return_gather_commands(ground_crew, access.position, phase,
+				"campaign-extraction:" + craft_id, CAMPAIGN_BOARDING_RADIUS)
+			if commands.is_empty():
+				return {"ok": false, "reason": "movement_blocked", "message": "Rückweg zum Schiff ist noch nicht bereit"}
+			for team in teams:
+				_interrupt_active_plan_for_ad_hoc(team)
+			for command in commands:
+				simulation.call("enqueue_command", command)
+		elif _create_waypoints_for_selected_fireteams(access.position, true).is_empty() or not execute_selected_fireteam_orders():
 			return {"ok": false, "reason": "movement_blocked", "message": "Rueckweg zum Schiff ist noch nicht bereit"}
 	_transport_state.begin_extraction(craft_id)
 	_set_mission_dropship_card_feedback(craft_id, "Trupp geht zum Schiff und steigt ein")
@@ -35665,18 +35734,59 @@ func _prepare_ground_ship_landing(craft_id:String,candidate:Dictionary)->Diction
 	if _requires_hex_deployment_owner() and not _has_live_hex_deployment_owner():return {"ok":false,"reason":"hex_ground_unavailable"}
 	var position:Variant=landing.get("resolved_lz_position",_cards.lz_position)
 	if not position is Vector2 or not position.is_finite():return {"ok":false,"reason":"ground_ship_position_unavailable"}
-	var craft:Dictionary=_find_mission_dropship_card_entry(craft_id)
-	var approach:String=_sanitize_approach_angle_name(String(craft.get("approach_angle",_get_approach_angle_name())))
-	var projection:Dictionary=_read_ground_ship_landing_projection(craft,position,approach)
-	var checked:Dictionary=HEX_SHIP_PROFILE_SCRIPT.from_projection(craft,projection)
-	if not checked.ok:return checked
-	var site:Dictionary=_check_ground_ship_landing_site(craft,position,checked.profile)
-	if not site.ok:return site
-	landing["ok"]=true
-	landing["requested_lz_position"]=landing.get("requested_lz_position",_cards.lz_position)
-	landing["resolved_lz_position"]=position
-	landing["ground_body_profile"]=checked.profile
+	var map: TerrainMapData = _get_active_mission_terrain_map_data_for_readability()
+	var registry: Node = _get_terrain_registry()
+	var requested: Variant = landing.get("requested_lz_position", _cards.lz_position)
+	var field_scale := FIELD_LANDING.uses_field_body_scale(map)
+	var deck_target: Vector2 = requested if field_scale and requested is Vector2 else position
+	var deck: Variant = FIELD_LANDING.authored_deck_center(map, registry, deck_target)
+	if deck is Vector2:
+		position = deck
+	var craft: Dictionary = _find_mission_dropship_card_entry(craft_id)
+	var site := _validate_ground_ship_pose(craft, position, field_scale)
+	if (field_scale and registry != null and not site.ok and site.get("reason") in [
+			"footprint_blocked", "outside_map", "footprint_outside_map", "ground_landing_occupied", "ground_landing_exit_unavailable"]
+			and requested is Vector2 and requested.is_finite() and requested.distance_squared_to(position) > 0.0001):
+		# If scatter would put the hull in an obstacle, check the selected cell.
+		position = registry.grid_to_world(registry.world_to_grid(requested))
+		site = _validate_ground_ship_pose(craft, position, true)
+	if not site.ok:
+		return site
+	landing["ok"] = true
+	landing["requested_lz_position"] = requested
+	landing["resolved_lz_position"] = position
+	if field_scale:
+		landing["actual_landing_position"] = position
+		if requested is Vector2:
+			landing["landing_deviation"] = requested.distance_to(position)
+	landing["ground_body_profile"] = site.profile
 	return landing
+
+
+func _validate_ground_ship_pose(craft: Dictionary, position: Vector2, validate_exit: bool) -> Dictionary:
+	var approach := _sanitize_approach_angle_name(String(craft.get("approach_angle", _get_approach_angle_name())))
+	var projection := _read_ground_ship_landing_projection(craft, position, approach)
+	var checked: Dictionary = HEX_SHIP_PROFILE_SCRIPT.from_projection(craft, projection)
+	if not checked.ok:
+		return checked
+	var site := _check_ground_ship_landing_site(craft, position, checked.profile)
+	if not site.ok:
+		return site
+	if validate_exit and not _field_landing_has_exit(position, approach, site):
+		return {"ok": false, "reason": "ground_landing_exit_unavailable",
+			"message": "Neben dem Schiff wird ein begehbarer Ausstieg benötigt"}
+	return checked
+
+
+func _field_landing_has_exit(position: Vector2, approach: String, site: Dictionary) -> bool:
+	if not site.has("registry"):
+		return true
+	var registry: Node = site.registry
+	var start: Vector2i = registry.world_to_grid(position + _get_unload_offset(0, approach))
+	var footprint: Array = site.hull
+	var foreign: Array = site.foreign
+	return bool(HEX_DEPLOYMENT_ADAPTER_SCRIPT.new()._exit_anchor(
+		registry, start, footprint + foreign, foreign).get("ok", false))
 
 
 func _check_ground_ship_landing_site(craft:Dictionary,position:Vector2,profile:Dictionary)->Dictionary:
@@ -35699,7 +35809,7 @@ func _check_ground_ship_landing_site(craft:Dictionary,position:Vector2,profile:D
 		# Blocker 0.1: Mitten im Tick steht die Bodenuhr einen Takt zurueck: das ist keine belegte Landezone (Aufrufer versucht es nach dem Tick erneut).
 		if not claims.ok and String(claims.get("reason",""))=="hex_clock_unsynced":return {"ok":false,"reason":"hex_clock_unsynced"}
 		if not claims.ok or not claims.can_block:return {"ok":false,"reason":"ground_landing_occupied","message":"Landeplatz ist belegt"}
-	return {"ok":true}
+	return {"ok":true, "registry":registry, "hull":raster.blocked_cells, "foreign":foreign.blocked_cells}
 
 
 ## Grund der letzten abgelehnten Landepruefung (leer = nicht abgelehnt); nur Laufzeit.
@@ -35737,14 +35847,22 @@ func _campaign_occupied_landing_positions() -> Array:
 func _validate_campaign_field_lz(position: Vector2) -> Dictionary:
 	var registry = _get_terrain_registry()
 	if registry == null: return {"ok":false, "reason":"terrain_unavailable"}
-	var cell: Vector2i = registry.call("world_to_grid", position)
+	var center: Variant = FIELD_LANDING.authored_deck_center(_get_active_mission_terrain_map_data_for_readability(), registry, position)
+	var cell: Vector2i = registry.call("world_to_grid", center if center is Vector2 else position)
 	var checked: Dictionary = FIELD_LANDING.validate(registry, cell, _campaign_occupied_landing_positions())
 	if bool(checked.get("ok", false)) and _campaign_cell_is_plateau(registry, cell):
 		# A4: Auf einem Plateau braucht der Rumpf eine Landeflaeche (Ring >= 7); sonst ragt er ueber die Wand und die Landung scheitert erst beim Absetzen.
 		var layout = MASSIF_LAYOUT.for_registry(registry)
 		if layout != null and layout.land_at(cell) != 1:
 			return {"ok":false, "reason":"plateau_too_small", "message":"Plateau zu klein oder zu nah an der Kante – das Schiff braucht mehr Platz"}
+	if (checked.get("ok", false) and _requires_hex_deployment_owner()
+			and FIELD_LANDING.uses_field_body_scale(_get_active_mission_terrain_map_data_for_readability())):
+		var craft: Dictionary = _find_mission_dropship_card_entry(_cards.craft_id)
+		var site := _validate_ground_ship_pose(craft, checked.position, true)
+		if not site.ok:
+			return site
 	return checked
+
 
 ## true, wenn das Feld Randfeld oder Oberseite eines Massivs ist (nur aus der Luft erreichbar, wenn eine Wand drumherum liegt).
 func _campaign_cell_is_plateau(registry, cell: Vector2i) -> bool:
@@ -35753,7 +35871,13 @@ func _campaign_cell_is_plateau(registry, cell: Vector2i) -> bool:
 	return layout != null and layout.is_top_field(cell)
 
 func _resolve_campaign_field_lz() -> Dictionary:
-	return FIELD_LANDING.resolve(_get_terrain_registry(), _cards.lz_position, _cards.craft_id + str(_cards.lz_position), _mission_drop_pilot_skill(),0.5, _campaign_occupied_landing_positions(), AIR_DEFENSE_PLAN.lz_radius_factor_for_style(_cards.approach_style))
+	var registry: Node = _get_terrain_registry()
+	var center: Variant = FIELD_LANDING.authored_deck_center(_get_active_mission_terrain_map_data_for_readability(), registry, _cards.lz_position)
+	var radius := 0.0 if center is Vector2 else AIR_DEFENSE_PLAN.lz_radius_factor_for_style(_cards.approach_style)
+	var requested := Vector2(center) if center is Vector2 else _cards.lz_position
+	return FIELD_LANDING.resolve(registry, requested, _cards.craft_id + str(_cards.lz_position), _mission_drop_pilot_skill(),
+		0.5, _campaign_occupied_landing_positions(), radius)
+
 
 func _mission_drop_pilot_skill() -> float:
 	return _mission_drop_pilot_skill_for_craft(_cards.craft_id)
@@ -36257,6 +36381,101 @@ func _campaign_craft_crew(craft_id: String) -> Array:
 		var unit = _get_campaign_sortie_unit(id)
 		if unit != null: result.append(unit)
 	return result
+
+const POLISA_ADMINISTRATION_MARKER := "administration_terminal"
+
+
+## The selected visit provides crew identity, and its own Root provides the admitted position.
+func get_polisa_administration_access(craft_id: String) -> Dictionary:
+	var unavailable := {"ready":false,"can_walk":false,"reason":"terminal_unavailable","message":"Das Datenterminal ist noch nicht verfügbar."}
+	if get_parent().get_meta("location_id", "") != "polisa" or not _is_parked_campaign_dropship(craft_id):
+		return unavailable
+	var map := _get_active_mission_terrain_map_data_for_readability() as TerrainMapData
+	if map == null or not map.get_load_issue_message().is_empty():
+		return unavailable
+	var place: Variant = Dictionary(map.get("_extension_metadata")).get("place_world")
+	if not place is Dictionary or place.get("id") != "polisa":
+		return unavailable
+	if not map.has_marker(POLISA_ADMINISTRATION_MARKER):
+		if place.get("layout_revision") == "polisar_r09":
+			return {"ready":true,"can_walk":false,"legacy":true}
+		return unavailable
+	var simulation := get_node_or_null("../SimulationRoot")
+	if not is_instance_valid(simulation) or simulation.is_queued_for_deletion() or not simulation.is_hex_ground_runtime_active():
+		return unavailable
+	var terrain: Node = simulation.get_hex_ground_terrain_registry()
+	var position := map.get_marker_position(POLISA_ADMINISTRATION_MARKER, Vector2.INF)
+	if not is_instance_valid(terrain) or not position.is_finite():
+		return unavailable
+	var grid: Vector2i = terrain.world_to_grid(position)
+	if not terrain.is_walkable(grid):
+		return unavailable
+	var access := {"ready":false,"can_walk":false,"reason":"crew_not_at_terminal","message":"Setze eine einsatzfähige Person dieses Schiffs ab und schicke sie zum Datenterminal.","terminal_grid":grid}
+	var visits: Dictionary = get_parent().get_meta("singleplayer_visit_identities", {})
+	if Dictionary(visits.get(craft_id, {})).get("craft_id") != craft_id:
+		return access
+	var neighbors: Array[Vector2i] = terrain.get_legal_hex_neighbors(grid)
+	var approach_distance := INF
+	for unit: Node in _campaign_craft_crew(craft_id):
+		if not is_instance_valid(unit) or unit.is_queued_for_deletion() or not unit.has_method("get_vital_state"):
+			continue
+		if unit.call("get_vital_state") != "fit" or int(unit.call("get_health")) <= 0:
+			continue
+		var id: String = unit.call("get_unit_id")
+		var binding: Dictionary = simulation.get_hex_actor_execution_binding(id)
+		if binding.get("actor") != unit.get_instance_id():
+			continue
+		var cell: Vector2i = simulation.get_hex_unit_state(id).grid
+		if cell == grid or neighbors.has(cell):
+			return {"ready":true,"can_walk":false,"message":"Besatzung am Datenterminal.","terminal_grid":grid,"unit_id":id}
+		var distance: float = terrain.get_movement_distance(terrain.grid_to_world(cell), position)
+		if distance < approach_distance:
+			approach_distance = distance
+			access["approach_unit_id"] = id
+			access["can_walk"] = true
+			access["message"] = "Schicke eine Person durch den Stationsgang zum Datenterminal."
+	return access
+
+
+func request_polisa_administration_walk(craft_id: String) -> Dictionary:
+	if not _can_issue_local_commands() or _is_connected_multiplayer_client():
+		return {"ok":false,"reason":"terminal_unavailable","message":"Kein Laufbefehl verfügbar."}
+	var access := get_polisa_administration_access(craft_id)
+	if access.ready:
+		return {"ok":true,"message":access.get("message", "Datenterminal bereit."),"unit_id":access.get("unit_id", "")}
+	if not access.can_walk:
+		return {"ok":false,"reason":access.reason,"message":access.message}
+	var unit := _get_campaign_sortie_unit(access.approach_unit_id)
+	if _send_polisa_station_walk(unit, access.terminal_grid):
+		return {"ok":true,"unit_id":access.approach_unit_id,"message":"%s geht zum Datenterminal." % _direct_unit_label(unit)}
+	return {"ok":false,"reason":"terminal_approach_blocked","message":"Der Platz am Datenterminal ist gerade nicht erreichbar."}
+
+
+func request_polisa_clinic_walk(craft_id: String, unit_id: String) -> Dictionary:
+	if not _can_issue_local_commands() or _is_connected_multiplayer_client() or not _is_parked_campaign_dropship(craft_id):
+		return {"ok":false,"reason":"clinic_unavailable","message":"Kein Laufbefehl zur Krankenstation verfügbar."}
+	var simulation := get_node_or_null("../SimulationRoot")
+	var patient: Dictionary = simulation.get_polisa_clinic_patient(craft_id, unit_id) if simulation != null else {}
+	if not patient.get("mobile", false):
+		return {"ok":false,"reason":"patient_unavailable","message":"Diese Person kann aktuell nicht zur Krankenstation laufen."}
+	var unit := _get_campaign_sortie_unit(unit_id)
+	if _send_polisa_station_walk(unit, patient.clinic_grid):
+		return {"ok":true,"unit_id":unit_id,"message":"%s geht zur Krankenstation." % _direct_unit_label(unit)}
+	return {"ok":false,"reason":"clinic_approach_blocked","message":"Der Behandlungsplatz ist gerade nicht erreichbar."}
+
+
+func _send_polisa_station_walk(unit: Node, grid: Vector2i) -> bool:
+	if not is_instance_valid(unit):
+		return false
+	var simulation := get_node_or_null("../SimulationRoot")
+	var terrain: Node = simulation.get_hex_ground_terrain_registry()
+	var unit_id: String = unit.call("get_unit_id")
+	var plan: Dictionary = simulation.plan_hex_ground_actor_approach(PackedStringArray([unit_id]), terrain.grid_to_world(grid), 96.0)
+	var target: Vector2 = Dictionary(plan.get("targets", {})).get(unit_id, Vector2.INF)
+	if not target.is_finite():
+		return false
+	var cell: Vector2i = terrain.world_to_grid(target)
+	return (cell == grid or terrain.get_legal_hex_neighbors(grid).has(cell)) and _send_direct_unit_command(unit, "move", target)
 
 func _station_handoff_snapshot(trusted_membership: Dictionary) -> Dictionary:
 	var snapshot := {"membership":trusted_membership.duplicate(true),"crafts":{},"people":{}}

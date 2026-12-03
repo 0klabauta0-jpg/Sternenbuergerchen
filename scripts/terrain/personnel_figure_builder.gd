@@ -100,7 +100,9 @@ static func finish_clip(animation: Animation, animation_name: String, entry: Dic
 ## Other clips keep their authored anchor. No mesh inspection during animation.
 static func apply_field_sole_track(clip: Animation, clip_name: String, anchor: Vector3,
 		sole_profile: Dictionary, model_scale: float, surface_lift: float) -> void:
-	var samples: Array = sole_profile.get(clip_name, [])
+	# A generated aimed gait keeps the legs and timing of its locomotion clip.
+	var locomotion := String(clip.get_meta("unit_animation_base_name", ""))
+	var samples: Array = sole_profile.get(clip_name, sole_profile.get(locomotion, []))
 	var target := NodePath(".")
 	var track := clip.find_track(target, Animation.TYPE_POSITION_3D)
 	if track >= 0:
@@ -157,7 +159,7 @@ static func shared_library(entry: Dictionary, clip_names: PackedStringArray) -> 
 ## -> der Aufrufer nimmt den alten Weg (avatar_visual der Kartendaten).
 ## Ergebnis: Node3D "BaseFigure" mit Meta figure_armor_id (gezeigte Stufe), figure_model_path, figure_height (Weltmasse),
 ## figure_idle_clip / figure_walk_clip und dem AnimationPlayer als Kind der Modellwurzel.
-static func build_figure(armor_id: String, friendly: bool = true) -> Node3D:
+static func build_figure(armor_id: String, friendly: bool = true, units_per_meter: float = FIELD_SCALE.HOME_UNITS_PER_METER) -> Node3D:
 	var entry: Dictionary = MODELS.figure_entry(armor_id, friendly)
 	if entry.is_empty() or String(entry.get("model_family", "")) != MODELS.FAMILY:
 		return null
@@ -170,7 +172,7 @@ static func build_figure(armor_id: String, friendly: bool = true) -> Node3D:
 		return null
 	var figure := Node3D.new()
 	figure.name = "BaseFigure"
-	var model_scale: float = float(entry.get("scale", 0.5))
+	var model_scale: float = float(entry.get("scale", 0.5)) * (units_per_meter / FIELD_SCALE.LEGACY_UNITS_PER_METER)
 	var model_root := make_model_root("FigureModel", model_scale, float(entry.get("rotation_degrees_y", 0.0)))
 	figure.add_child(model_root)
 	model_root.add_child(model_instance)

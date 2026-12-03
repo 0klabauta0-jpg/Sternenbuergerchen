@@ -103,6 +103,36 @@ func _op(operation: String, payload: Dictionary = {}) -> Dictionary:
 func _space() -> Dictionary:
 	return _runtime.call("get_snapshot").get("space_travel", {})
 
+func _upload_at_polisa_terminal(station: Node, controller: Node, job_id: String) -> bool:
+	station.call("_select_page", "administration")
+	if not _check(await _wait(func():
+		return bool(controller.call("get_polisa_administration_access", _craft_id).get("can_walk", false)),
+		150000), "Landed crew can start walking to the Polisar terminal"):
+		return false
+	station.call("refresh", _runtime.call("get_polisa_snapshot"))
+	var walk := station.find_child("AdminWalkToTerminal", true, false) as Button
+	if not _check(walk != null and not walk.disabled, "Administration offers the walk to the terminal"):
+		return false
+	walk.pressed.emit()
+	if not _check(await _wait(func():
+		return bool(controller.call("get_polisa_administration_access", _craft_id).get("ready", false)),
+		150000), "Ground crew reaches the Polisar terminal"):
+		return false
+	station.call("refresh", _runtime.call("get_polisa_snapshot"))
+	var upload := station.find_child("AdminUpload_" + job_id, true, false) as Button
+	if not _check(upload != null and not upload.disabled, "Real recovered data can be uploaded at the terminal"):
+		return false
+	upload.pressed.emit()
+	return true
+
+func _recall_polisa_crew(controller: Node) -> bool:
+	var recall: Dictionary = controller.call("request_campaign_extraction", _craft_id)
+	if not _check(recall.get("ok", false), "Ship context action recalls the ground crew: %s" % str(recall)):
+		return false
+	return _check(await _wait(func():
+		return bool(controller.call("get_campaign_pilot_flight_guard", _craft_id).get("ok", false)),
+		150000), "Polisar crew walks back and boards before departure")
+
 func _wait(predicate: Callable, timeout_ms: int) -> bool:
 	var deadline := Time.get_ticks_msec() + timeout_ms
 	while Time.get_ticks_msec() < deadline:

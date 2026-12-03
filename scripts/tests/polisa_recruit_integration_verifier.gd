@@ -47,6 +47,8 @@ class FixtureController extends Node:
 	func _find_mission_dropship_card_entry(_craft: String) -> Dictionary: return {}
 	func _get_deployed_unit_fireteam_id(_id: String) -> String: return ""
 	func _is_parked_campaign_dropship(_craft: String) -> bool: return true
+	func is_campaign_unit_at_ship_access(craft: String, actor: Node2D) -> bool:
+		return craft == "ship" and _deployed_unit_ids.has(String(actor.call("get_unit_id")))
 	func _campaign_landed_craft_position(_craft: String) -> Vector2:
 		for id in _deployed_unit_ids:
 			var actor: Node2D = get_parent().get_node("UnitRegistry").get_unit(id)
