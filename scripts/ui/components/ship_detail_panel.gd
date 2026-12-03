@@ -17,8 +17,9 @@ const PORTRAITS: GDScript = preload("res://scripts/meta/portrait_identity_catalo
 ## Feste Farbpalette fuer den Trupp-Streifen am rechten Rand der Passagierplaetze (je Trupp eine Farbe).
 const TEAM_COLORS: Array[Color] = [UiTokens.MAP_TEAM_1, UiTokens.MAP_TEAM_2, UiTokens.MAP_TEAM_3, UiTokens.MAP_TEAM_4, UiTokens.MAP_TEAM_5, UiTokens.MAP_TEAM_6]
 ## Platzaufteilung je Schiffsmodell: Turmschuetzenplaetze. Alle anderen Modelle: keiner. Passagiere = Kapazitaet - Pilot - Turmschuetze.
-const GUNNER_SEATS := {"cutlass": 1}
-const MAX_PASSENGERS := 12
+const SEAT_CONTRACT = preload("res://scripts/mission/ship_seat_layout_contract.gd")
+const GUNNER_SEATS := SEAT_CONTRACT.GUNNER_SEATS
+const MAX_PASSENGERS := SEAT_CONTRACT.MAX_PASSENGERS
 ## Draufsicht je Schiffsmodell (weiss auf durchsichtig, gebacken von scripts/tools/ship_outline_bake.gd). Fehlt sie, bleibt das Raster.
 const OUTLINES := {
 	"cutlass": "res://Assets/curated/ui_umrisse_20261130/cutlass_01.png",
@@ -135,9 +136,7 @@ static func boarding_summary(craft: Dictionary) -> Dictionary:
 
 ## Sitzaufteilung aus dem Schnappschuss-Eintrag eines Schiffs: {gunner, passengers}.
 static func seat_layout(craft: Dictionary) -> Dictionary:
-	var capacity: int = maxi(int(craft.get("crew_capacity", 0)) - 1, 0)
-	var gunner: int = mini(int(GUNNER_SEATS.get(String(craft.get("model_id", "")), 0)), capacity)
-	return {"gunner": gunner, "passengers": clampi(capacity - gunner, 0, MAX_PASSENGERS)}
+	return SEAT_CONTRACT.layout(craft)
 
 func _init() -> void:
 	name = "ShipDetail"

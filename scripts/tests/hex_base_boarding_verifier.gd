@@ -19,6 +19,9 @@ class FakeShuttle extends RefCounted:
 class RecruitFlow extends Flow:
 	func _find_homebase_aircraft_definition(craft:String)->Dictionary:return {"craft_id":craft} if craft=="away_ship" else {}
 
+class BoardingFlow extends Flow:
+	func _find_homebase_aircraft_definition(craft:String)->Dictionary:return {"craft_id":craft,"type":"cutlass","crew_capacity":8} if craft=="ship" else {}
+
 class Screen extends Node:
 	var payload_craft:=""
 	var boarding_ready:=false
@@ -32,6 +35,7 @@ class Screen extends Node:
 	func _operations_craft_busy(_craft:String)->bool:return false
 	func _operations_payload_craft_for_team(_team:String)->String:return payload_craft
 	func _get_member_unit_ids_for_fireteam(_team:String)->PackedStringArray:return members.duplicate()
+	func _get_homebase_direct_payload_fireteam_ids_for_craft_raw(craft:String)->PackedStringArray:return PackedStringArray(["ft1"]) if payload_craft==craft else PackedStringArray()
 	func _get_assigned_pilot_id(_craft:String)->String:return pilot_id
 	func _get_fireteam_id_for_unit(id:String)->String:return "ft1" if members.has(id) else ""
 	func _request_operation_from_base(operation:String,_payload:Dictionary)->Dictionary:
@@ -113,6 +117,7 @@ func _test_station_shuttle_home_admission()->void:
 
 func _boarding_rig()->Dictionary:
 	var rig:Dictionary=_base_rig()
+	rig.base._flow.set_script(BoardingFlow)
 	rig.scene.set_script(Scope)
 	var screen=Screen.new()
 	rig.scene.add_child(screen)
