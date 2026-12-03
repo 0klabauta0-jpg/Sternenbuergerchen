@@ -23,12 +23,13 @@ func _run() -> void:
 
 func _check_historical_station_maps() -> void:
 	var revisions := [PREVIOUS.POLISA_FINGERPRINT, PREVIOUS.POLISA_BEFORE_ADMINISTRATION_FINGERPRINT,
-		PREVIOUS.POLISA_BEFORE_CLINIC_FINGERPRINT, PREVIOUS.POLISA_BEFORE_ORIGINAL_MODULES_FINGERPRINT]
+		PREVIOUS.POLISA_BEFORE_CLINIC_FINGERPRINT, PREVIOUS.POLISA_BEFORE_ORIGINAL_MODULES_FINGERPRINT,
+		PREVIOUS.POLISA_BEFORE_REMAINING_ORIGINAL_SHOPS_FINGERPRINT]
 	for index in revisions.size():
 		var reference := PREVIOUS.reference_for_checkpoint(PREVIOUS.POLISA, PREVIOUS.POLISA_MAP_ID, revisions[index])
 		var map := PREVIOUS.load_previous(PREVIOUS.POLISA, reference)
 		if _check(map != null, "Historische Polisar-Karte %d ist für laufende Besuche verfügbar" % (index + 1)):
-			_check(_map_fingerprint(map) == revisions[index] and map.has_marker(TREATMENT_MARKER) == (index == 3)
+			_check(_map_fingerprint(map) == revisions[index] and map.has_marker(TREATMENT_MARKER) == (index >= 3)
 				and map.has_marker(TERMINAL_ID) == (index >= 2), "Historische Polisar-Karte %d behält Fingerprint und Marker" % (index + 1))
 	var unknown := PREVIOUS.reference_for_checkpoint(PREVIOUS.POLISA, PREVIOUS.POLISA_MAP_ID, "0".repeat(64))
 	_check(unknown.is_empty(), "Ein unbekannter Polisar-Fingerprint wählt keine historische Karte")
