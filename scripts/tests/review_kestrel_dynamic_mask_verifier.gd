@@ -22,6 +22,8 @@ class GuardSim extends Node:
 	func is_hex_ground_runtime_active() -> bool: return false
 
 class GuardDriver extends Node:
+	var enemy_wave_controller_path := NodePath()
+	func _get_enemy_wave_controller() -> Node: return null
 	var _combat_finished := false
 	var _current_tick := 0
 	var _objective_owned_since_tick := -1
