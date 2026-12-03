@@ -104,17 +104,19 @@ static func read_held(handle: RefCounted, lease: RefCounted) -> Dictionary:
 
 ## Still preparation only: the caller must validate the Active actor and
 ## receipts and keep this lease through versioned file publication.
-static func read_split_held(handle: RefCounted, lease: RefCounted) -> Dictionary:
+static func read_split_held(handle: RefCounted, lease: RefCounted, expected_flow: Node, expected_runtime: Node) -> Dictionary:
 	var before := read_held(handle,lease)
 	if not before.get("ok",false): return before
 	if handle==null or not _prepared.has(handle.get_instance_id()): return {"ok":false,"reason":"active_systems_candidate_unknown"}
 	var saved: Dictionary = _prepared[handle.get_instance_id()]
+	if saved.flow.get_ref()!=expected_flow or saved.runtime.get_ref()!=expected_runtime: return {"ok":false,"reason":"active_systems_owner_changed"}
 	var combat: Variant=saved.combat.get_ref();var fleet: Variant=saved.fleet.get_ref();var equipment: Variant=saved.equipment.get_ref()
 	if not is_instance_valid(combat) or not is_instance_valid(fleet) or not is_instance_valid(equipment): return {"ok":false,"reason":"active_systems_owner_changed"}
 	var split: Dictionary = CHILD.read_split_for(saved.child,combat,fleet,equipment)
 	if not split.get("ok",false): return split
 	var after := read_held(handle,lease)
 	if not after.get("ok",false): return after
+	if not _prepared.has(handle.get_instance_id()) or saved.flow.get_ref()!=expected_flow or saved.runtime.get_ref()!=expected_runtime: return {"ok":false,"reason":"active_systems_owner_changed"}
 	if before.block!=split.dormant or after.block!=split.dormant: return {"ok":false,"reason":"active_systems_candidate_stale"}
 	return split
 

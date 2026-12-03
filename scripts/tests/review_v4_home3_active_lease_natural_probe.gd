@@ -22,13 +22,35 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
 	var lease:Dictionary=ACTIVE_LOCK.acquire_guarded(ACTIVE_PATHS)
 	if not _check(lease.get("ok",false),"actual V4 three-file lease acquired"): return false
 	var result:Dictionary=ACTIVE_TX.prepare_held(_flow,_runtime,lease.handle)
+	var capture=load("res://scripts/mission/campaign_active_mission_capture.gd")
+	var components:Dictionary={}
+	var deadline:=Time.get_ticks_msec()+30000
+	while result.get("ok",false):
+		components=capture.capture_components(_flow,_runtime,result.prepared,lease.handle)
+		if components.get("ok",false) or String(components.get("reason","")) not in ["checkpoint_pending_work","checkpoint_clock_unsynced","checkpoint_pending_setup","mission_lifecycle_busy","mission_movement_pending","transport_transition_pending"] or Time.get_ticks_msec()>=deadline: break
+		var child_released:=ACTIVE_TX.release(result.prepared)
+		var lease_released:=ACTIVE_LOCK.release_guarded(lease.handle)
+		if not child_released or not lease_released:
+			_check(false,"temporary capture retry releases owner handle and lease");return false
+		await create_timer(0.15).timeout
+		lease=ACTIVE_LOCK.acquire_guarded(ACTIVE_PATHS)
+		if not lease.get("ok",false):_check(false,"capture retry reacquires lease");return false
+		result=ACTIVE_TX.prepare_held(_flow,_runtime,lease.handle)
 	_check(result.get("ok",false),"real surface mission prepares Home3 systems under lease (%s)"%str(result))
 	if result.get("ok",false):
 		var handle:RefCounted=result.prepared
 		var checked:Dictionary=ACTIVE_TX.read_held(handle,lease.handle)
 		_check(checked.get("ok",false),"real active owner candidate and lease revalidate (%s)"%str(checked))
-		var split:Dictionary=ACTIVE_TX.read_split_held(handle,lease.handle)
+		var split:Dictionary=ACTIVE_TX.read_split_held(handle,lease.handle,_flow,_runtime)
 		_check(split.get("ok",false) and split.get("systems",{}).get("schema")=="space_systems_checkpoint.v1" and split.get("dormant",{}).get("unknown_craft_ids",[]).has(_craft_id),"real active lease provides separate bound and dormant blocks")
+		var foreign_flow:Node=load("res://scripts/meta/meta_layer_flow.gd").new()
+		var foreign_runtime:Node=load("res://scripts/meta/singleplayer_runtime_adapter.gd").new()
+		_check(not ACTIVE_TX.read_split_held(handle,lease.handle,foreign_flow,_runtime).get("ok",false) and not ACTIVE_TX.read_split_held(handle,lease.handle,_flow,foreign_runtime).get("ok",false),"split handle rejects foreign capture flow and runtime")
+		foreign_flow.free();foreign_runtime.free()
+		var encoded:Dictionary=components.get("components",{}).get("grounded_systems",{})
+		var decoded:Dictionary=preload("res://scripts/mission/checkpoint_value_codec.gd").decode_value(encoded.get("payload"))
+		_check(components.get("ok",false) and encoded.get("schema")=="campaign_active_grounded_systems.v1" and decoded.get("ok",false) and decoded.value==split.dormant,"real mission captures split Home3 components under lease (%s)"%String(components.get("reason","")))
+		_check(not capture.capture_components(_flow,_runtime,handle,RefCounted.new()).get("ok",false),"foreign lease cannot authorize mission capture")
 		_check(not ACTIVE_TX.read_held(handle,RefCounted.new()).get("ok",false),"foreign lease cannot read candidate")
 		# Synchronous owner-tampering fixtures after the real landing; the
 		# original objects and identifiers are restored before gameplay resumes.

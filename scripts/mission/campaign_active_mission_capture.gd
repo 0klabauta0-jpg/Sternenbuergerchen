@@ -9,7 +9,7 @@ const LIFECYCLE = preload("res://scripts/mission/stable_mission_lifecycle_checkp
 const ROOT_RECEIPTS = preload("res://scripts/mission/root_receipt_checkpoint.gd")
 const ORBIT = preload("res://scripts/mission/orbit_intent_checkpoint.gd")
 
-static func capture_components(flow: Node, runtime: Node) -> Dictionary:
+static func capture_components(flow: Node, runtime: Node, home3_handle: RefCounted = null, lease: RefCounted = null) -> Dictionary:
 	if not is_instance_valid(flow) or not is_instance_valid(runtime) or not flow.has_method("is_campaign_start") or not flow.is_campaign_start() or runtime.get("_flow") != flow: return _reject("campaign_unavailable")
 	# Luftrollen 4a: ein fliegender feindlicher Flieger wird bis Aufgabe 5a nicht mitgespeichert; eigener Grund statt allgemeiner Meldung.
 	var hostile_owner: Variant = runtime.get("_simulation")
@@ -101,6 +101,8 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var home: Dictionary = home_scope.load_home(scope)
 	if not home.get("ok",false): return home
 	if FileAccess.get_sha256(scope.home_path) != home_digest: return _reject("checkpoint_changed")
+	var home3_capture := home3_handle != null or lease != null
+	if home3_capture and (home3_handle == null or lease == null or scope.version != 4 or home.payload.get("schema_version") != 3): return _reject("invalid_home_binding")
 	var identity_home: Dictionary = home.payload.duplicate(true)
 	start.get_script()._migrate_known_main_starter(identity_home)
 	var run: Dictionary = start.get_script().resolve_checkpoint_run_id(identity_home,false)
@@ -201,7 +203,15 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var wing: RefCounted = root.get("_space_wing_state")
 	if space == null or wing == null: return _reject("space_owner_unavailable")
 	var navigation: Dictionary = space.export_navigation_checkpoint()
-	var systems: Dictionary = space.export_systems_checkpoint()
+	var split: Dictionary = {}
+	var systems: Dictionary
+	if home3_capture:
+		split = load("res://scripts/mission/campaign_v4_active_grounded_transaction.gd").read_split_held(home3_handle,lease,flow,runtime)
+		if not split.get("ok",false): return split
+		if runtime.get("_simulation")!=root or root.get("_space_combat_state")!=space or flow.get("_active_mission")!=mission: return _reject("active_systems_owner_changed")
+		systems = split.systems
+	else:
+		systems = space.export_systems_checkpoint()
 	var wings: Dictionary = wing.export_checkpoint_state()
 	for pair in [[navigation,"space_navigation_checkpoint.v1"],[systems,"space_systems_checkpoint.v1"],[wings,"space_wing_checkpoint.v1"]]:
 		if pair[0].get("schema") != pair[1]: return pair[0] if pair[0].get("ok",true)==false else _reject("space_checkpoint_unavailable")
@@ -214,6 +224,14 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var orbit: Dictionary = ORBIT.capture(runtime,orbit_bindings)
 	if orbit.get("schema")!="orbit_intent_checkpoint.v1": return orbit if orbit.get("ok",true)==false else _reject("orbit_checkpoint_unavailable")
 	var components := {"home_sha256":home_digest,"campaign_run_id":run.id,"identity":identity.duplicate(true),"pilot_id":pilot,"active_ids":active_ids,"roster":roster,"campaign":campaign_state,"supply":supply_state,"onboarding":onboarding_state,"equipment":equipment_state,"market":market_state,"fleet":fleet_state,"navigation":navigation,"systems":systems,"wings":wings,"actors":actor_state,"ground":ground_state,"lifecycle":lifecycle_state,"transport":transport,"root_receipts":root_receipts,"space_requests":requests.value,"route_bindings":{"pad":pad_bindings[craft_id],"departure_token":token_bindings[craft_id]},"base_personnel":base_state,"mission_config":mission_config,"orbit_intent":orbit}
+	if home3_capture:
+		var encoded_dormant: Dictionary = CODEC.encode_value(split.dormant)
+		if not encoded_dormant.get("ok",false): return encoded_dormant
+		var confirmed: Dictionary = load("res://scripts/mission/campaign_v4_active_grounded_transaction.gd").read_split_held(home3_handle,lease,flow,runtime)
+		if not confirmed.get("ok",false): return confirmed
+		if runtime.get("_simulation")!=root or root.get("_space_combat_state")!=space or flow.get("_active_mission")!=mission: return _reject("active_systems_owner_changed")
+		if confirmed.systems != split.systems or confirmed.dormant != split.dormant: return _reject("active_systems_candidate_stale")
+		components["grounded_systems"] = {"schema":"campaign_active_grounded_systems.v1","payload":encoded_dormant.value}
 	if not home_hex.is_empty(): components["home_hex_tactical"] = home_hex
 	if home_scope.for_runtime(flow,runtime) != scope or FileAccess.get_sha256(scope.home_path) != home_digest: return _reject("checkpoint_changed")
 	return {"ok":true,"complete":false,"missing":["world_transaction","restore_scene"],"components":components}
