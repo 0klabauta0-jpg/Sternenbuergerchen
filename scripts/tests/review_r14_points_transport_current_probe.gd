@@ -266,6 +266,44 @@ func run()->void:
     if is_instance_valid(registry.call("get_unit",String(id))) and not Dictionary(sim.call("get_hex_unit_state",String(id))).is_empty():still_ground+=1
   print("R14_POINTS_RETURN_GROUND ",still_ground,"/",payload.size())
   check(still_ground==payload.size(),"all seven original operators remain on mission ground after craft return")
- print("R14_POINTS_BOUNDARY first drop and return attempt only; no 24-actor or performance claim")
+ if not home:await finish();return
+ var opened:Dictionary=flow.call("open_location_view","homebase",craft_id)
+ print("R14_SECOND_HOME_OPEN ",opened)
+ if not check(opened.get("ok",false),"normal location control opens the returned craft's base"):await finish();return
+ var available:=await wait_for(func():return not bool(screen.call("_operations_craft_busy",craft_id)),60.0)
+ print("R14_SECOND_HOME_CRAFT available=",available," base_presence=",base.call("get_payload_presence",craft_id)," craft=",screen.call("_snapshot_craft_entry",craft_id))
+ if not check(available,"returned Cutlass becomes available for boarding"):await finish();return
+ var remaining_team:=String(teams[2].id)
+ var remaining_ids:=PackedStringArray(screen.call("_get_member_unit_ids_for_fireteam",remaining_team))
+ print("R14_SECOND_TEAM members=",remaining_ids," pilot=",pilot_id," last_single=",candidates[3])
+ if not check(remaining_ids.size()==4,"third original fireteam still has four home members"):await finish();return
+ var second_board:Dictionary=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":remaining_team})
+ print("R14_SECOND_BOARD ",second_board)
+ if not check(second_board.get("ok",false),"normal second-sortie fireteam boarding is accepted"):await finish();return
+ var second_arrived:=await wait_for(func():
+  var aboard_ids:Dictionary={}
+  for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
+   if person.get("status")=="aboard" and person.get("craft_id")==craft_id:aboard_ids[String(person.get("unit_id",""))]=true
+  for id in remaining_ids:
+   if not aboard_ids.has(String(id)):return false
+  return not base.call("is_boarding_in_progress",craft_id)
+ ,120.0)
+ if not check(second_arrived,"four further personnel physically board the returned ship"):await finish();return
+ var last_id:=String(candidates[3])
+ var last_board:Dictionary=screen.call("request_operation","board_person",{"craft_id":craft_id,"unit_id":last_id,"seat":"passenger"})
+ print("R14_SECOND_LAST_BOARD ",last_board)
+ if not check(last_board.get("ok",false),"last remaining operator is accepted on board"):await finish();return
+ var last_arrived:=await wait_for(func():
+  for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
+   if person.get("unit_id")==last_id and person.get("status")=="aboard" and person.get("craft_id")==craft_id:return not base.call("is_boarding_in_progress",craft_id)
+  return false
+ ,120.0)
+ if not check(last_arrived,"last operator physically boards without forced movement"):await finish();return
+ var first_ground:=0
+ for id in payload:
+  if is_instance_valid(registry.call("get_unit",String(id))) and not Dictionary(sim.call("get_hex_unit_state",String(id))).is_empty():first_ground+=1
+ print("R14_SECOND_READY first_ground=",first_ground," launch_ready=",screen.call("can_request_mission_start")," base_presence=",base.call("get_payload_presence",craft_id))
+ check(first_ground==payload.size(),"first seven remain on mission ground while five replacements board")
+ print("R14_POINTS_BOUNDARY second crew boarded; no second drop, 24-actor or performance claim")
  await finish()
 
