@@ -1,5 +1,8 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Blankenstein und Polisar auf der Sternkarte
+Der V4-Canvas zeigt Blankenstein sandfarben und die bestehenden Kartenorte als Punkte mit Führungslinie. Das kleine orange Stationshex unterscheidet Polisar von Eldaron. Native Bilder, V4 51/0 und sieben Nachbarprüfungen im [Task zur Sternkartendarstellung](tasks/STERNKARTE_DARSTELLUNG_2026_12_03.md).
+
 ## 2026-12-03 – Kartenmaß und Editorstart
 Die vier regionalen Einsatzkarten verwenden die neu gesetzten direkten Props im Spielmaß. Der Editor startet auf einer leeren Hexkarte und kennzeichnet Archiv- und Testkarten. Abdeckung und die übrigen gebundenen Baugruppen stehen im [Maßstabsprotokoll](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md).
 
