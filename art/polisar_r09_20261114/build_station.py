@@ -33,7 +33,8 @@ OUT = ROOT / "Assets" / "curated" / "polisar_r09_20261114"
 FIELD = os.environ.get("SB_POLISA_FIELD_SCALE") == "1"
 ADMINISTRATION = FIELD and os.environ.get("SB_POLISA_ADMINISTRATION") == "1"
 CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
-SOURCE = ART / ("layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json")
+SHOPS = CLINIC and os.environ.get("SB_POLISA_SHOPS") == "1"
+SOURCE = ART / ("layout_shops.json" if SHOPS else "layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json")
 L = json.loads(SOURCE.read_text(encoding="utf-8"))
 E = L["engineering"]
 
@@ -314,6 +315,8 @@ def build_structure() -> Part:
                 px, pz = (cx + t * (sx - 0.16), cz) if along_x else (cx, cz + t * (sz - 0.16))
                 p.box(px, pz, DECK_TOP, 0.16 if along_x else sx + 0.04, sz + 0.04 if along_x else 0.16, h, "steel_dark", 0.0)
     for room in L["rooms"]:
+        if room["id"] in L.get("shop_modules", {}):
+            continue
         accent = "ochre" if room["accent"] == "yellow" else "cyan_paint"
         dx, dz = room["door"]
         front = room["door_side"] == "front"
@@ -330,6 +333,8 @@ def build_structure() -> Part:
             p.box(cx, room["rect"][1] + 0.45, 2.7, sx * 0.62, 0.22, 0.6, "graphite", 0.04)
             p.box(cx, room["rect"][1] + 0.6, 2.72, sx * 0.62 - 0.3, 0.04, 0.05, accent, 0.0)
     for passage in L["passages"]:                            # open gate frames at every access
+        if passage["wall_group"] in L.get("shop_modules", {}):
+            continue
         cx, cz = passage["center"]
         half, top = passage["width"] * 0.5 + 0.16, float(passage["clear_height"])
         for s in (-1, 1):
@@ -808,14 +813,14 @@ def main() -> None:
     shaft_centre = {"layout_z": round(-sum(v.co.y for v in line) / len(line), 4),
                     "up": round(sum(v.co.z for v in line) / len(line), 4)}
     hidden = bpy.data.collections["10_Hilfen_Entwurf_nicht_exportiert"]
-    blend = ART / "blender" / ("polisar_clinic.blend" if CLINIC else "polisar_administration.blend" if ADMINISTRATION else "polisar_field.blend" if FIELD else "polisar_r09.blend")
+    blend = ART / "blender" / ("polisar_shops.blend" if SHOPS else "polisar_clinic.blend" if CLINIC else "polisar_administration.blend" if ADMINISTRATION else "polisar_field.blend" if FIELD else "polisar_r09.blend")
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in bpy.data.objects:
         if obj.name not in hidden.objects:
             obj.select_set(True)
-    glb = OUT / ("polisar_clinic.glb" if CLINIC else "polisar_administration.glb" if ADMINISTRATION else "polisar_field.glb" if FIELD else "polisar_station.glb")
+    glb = OUT / ("polisar_shops.glb" if SHOPS else "polisar_clinic.glb" if CLINIC else "polisar_administration.glb" if ADMINISTRATION else "polisar_field.glb" if FIELD else "polisar_station.glb")
     bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", use_selection=True, export_yup=True, export_apply=True)
     exported = sum(v["triangles"] for k, v in report.items() if k != "Hilfen_Entwurf")
     manifest = {
@@ -829,7 +834,7 @@ def main() -> None:
                    glb.name: hashlib.sha256(glb.read_bytes()).hexdigest(),
                    blend.name: hashlib.sha256(blend.read_bytes()).hexdigest()},
     }
-    (ART / ("model_clinic_manifest.json" if CLINIC else "model_administration_manifest.json" if ADMINISTRATION else "model_field_manifest.json" if FIELD else "model_manifest.json")).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    (ART / ("model_shops_manifest.json" if SHOPS else "model_clinic_manifest.json" if CLINIC else "model_administration_manifest.json" if ADMINISTRATION else "model_field_manifest.json" if FIELD else "model_manifest.json")).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({"exported_triangles": exported, "axis_check": manifest["axis_check"], "objects": {k: v["triangles"] for k, v in report.items()}}, indent=1))
 
 

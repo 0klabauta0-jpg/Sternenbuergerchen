@@ -50,6 +50,10 @@ const POLISA_BEFORE_CLINIC := "res://data/reference/field_scale_legacy/polisa_be
 const POLISA_BEFORE_CLINIC_FINGERPRINT := "4d986bbdd8d4f542a4c8619951ca0a0049aa9c4afc653a4124b715236ba9b5b1"
 const POLISA_BEFORE_CLINIC_BYTES := 1096763
 const POLISA_BEFORE_CLINIC_SHA := "e0d6a0b08569c83dff8a55de12a88064f82f5992ea953b8f3faf24fe508bc550"
+const POLISA_BEFORE_ORIGINAL_MODULES := "res://data/reference/field_scale_legacy/polisa_before_original_modules.json"
+const POLISA_BEFORE_ORIGINAL_MODULES_FINGERPRINT := "792c01c636fa49dd02f49add0d228389f9657b745f937dbc72e060c2ff45fd72"
+const POLISA_BEFORE_ORIGINAL_MODULES_BYTES := 1182117
+const POLISA_BEFORE_ORIGINAL_MODULES_SHA := "41891903c75a95ee34c04fedd90715dc8018b46faf04b0948a78c2b916ae1c32"
 const WINDBRUCH_PASSAGE_PREVIOUS := "res://data/reference/field_scale_legacy/windbruch_passage_legacy.json"
 
 
@@ -65,7 +69,8 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 	if not map_id is String or not fingerprint is String: return {}
 	if path == POLISA:
 		if map_id == POLISA_MAP_ID and fingerprint in [
-			POLISA_FINGERPRINT, POLISA_BEFORE_ADMINISTRATION_FINGERPRINT, POLISA_BEFORE_CLINIC_FINGERPRINT
+			POLISA_FINGERPRINT, POLISA_BEFORE_ADMINISTRATION_FINGERPRINT,
+			POLISA_BEFORE_CLINIC_FINGERPRINT, POLISA_BEFORE_ORIGINAL_MODULES_FINGERPRINT
 		]:
 			return {"map_id": map_id, "fingerprint": fingerprint}
 		return {}
@@ -189,6 +194,8 @@ static func _load_previous_polisa(reference: Dictionary) -> TerrainMapData:
 			source = _read_packed_polisa(POLISA_BEFORE_ADMINISTRATION, POLISA_BEFORE_ADMINISTRATION_BYTES, POLISA_BEFORE_ADMINISTRATION_SHA)
 		POLISA_BEFORE_CLINIC_FINGERPRINT:
 			source = _read_packed_polisa(POLISA_BEFORE_CLINIC, POLISA_BEFORE_CLINIC_BYTES, POLISA_BEFORE_CLINIC_SHA)
+		POLISA_BEFORE_ORIGINAL_MODULES_FINGERPRINT:
+			source = _read_packed_polisa(POLISA_BEFORE_ORIGINAL_MODULES, POLISA_BEFORE_ORIGINAL_MODULES_BYTES, POLISA_BEFORE_ORIGINAL_MODULES_SHA)
 		_:
 			return null
 	if source.is_empty():
