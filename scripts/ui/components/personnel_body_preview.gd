@@ -2,6 +2,7 @@ extends SubViewportContainer
 ## Read-only model projection using the same visual resolver as the tactical map.
 const VISUALS = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const PERSONNEL_MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
+const PERSONNEL_GRIP = preload("res://scripts/terrain/personnel_weapon_grip.gd")
 var _view:SubViewport
 var _scene:Node3D
 var _camera:Camera3D
@@ -73,11 +74,14 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	_model.rotation_degrees.y=0.0
 	var facing:=Vector3.ZERO
 	var sole_normals: Array = []
+	var grip: Dictionary = _model.get_meta("unit_weapon_grip_profile", {})
 	if _model.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY:
 		sole_normals = TRIPO_SOLE_NORMALS.get(_model.get_meta("unit_model_armor_id", ""), [])
 	for sk:Node in _model.find_children("*","Skeleton3D",true,false):
 		var skeleton:=sk as Skeleton3D
 		var forward:=_apply_a_pose(skeleton, sole_normals)
+		if pose_mode == "a_pose" and not grip.is_empty():
+			PERSONNEL_GRIP.apply_preview(skeleton, grip)
 		if facing==Vector3.ZERO and forward!=Vector3.ZERO:facing=skeleton.global_transform.basis*forward
 	# Die Rest-Pose der Tripo-Figuren steht nicht in Skelett-Z-Richtung: Blickrichtung aus den Hueften ableiten und zur Kamera (+Z) drehen.
 	if facing!=Vector3.ZERO:_model.rotation.y=-atan2(facing.x,facing.z)+deg_to_rad(face_offset_deg)

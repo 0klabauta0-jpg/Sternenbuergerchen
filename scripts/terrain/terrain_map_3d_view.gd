@@ -37,6 +37,7 @@ const FRONTIER_REFERENCE_DRESSING_SCRIPT: GDScript = preload("res://scripts/terr
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
 # Tripo-Soldaten je Ruestungsstufe (nur Darstellung); Rueckfall auf Kenney ueber data/visual/personnel_tripo_soldiers.json.
 const PERSONNEL_MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
+const PERSONNEL_GRIP = preload("res://scripts/terrain/personnel_weapon_grip.gd")
 const UNIT_SURFACE_LIFT := 0.06
 const FIGURE_BUILDER = preload("res://scripts/terrain/personnel_figure_builder.gd")
 
@@ -16381,6 +16382,7 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 				root.set_meta("unit_visual_error", true)
 			model_root.add_child(model_instance)
 			if not unit_visual_entry.is_empty():
+				var grip := PERSONNEL_GRIP.profile_for(unit_visual_entry) if is_tripo_soldier else {}
 				var visual_archetype_id: String = String(unit_visual_entry.get("resolved_visual_archetype_id", unit_visual_entry.get("visual_archetype_id", ""))).strip_edges()
 				if not visual_archetype_id.is_empty():
 					root.set_meta("unit_visual_archetype_id", visual_archetype_id)
@@ -16394,7 +16396,7 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 				if bool(unit_visual_entry.get("visual_loadout_error", false)):
 					root.set_meta("unit_visual_loadout_error", true)
 					root.set_meta("unit_visual_error", true)
-				if _setup_unit_visual_animation(root, model_root, model_instance, unit_visual_entry):
+				if _setup_unit_visual_animation(root, model_root, model_instance, unit_visual_entry, grip):
 					root.set_meta("unit_animation_player_available", true)
 				else:
 					root.set_meta("unit_animation_error", true)
@@ -16405,8 +16407,10 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 				elif _unit_visual_entry_has_helmet(unit_visual_entry):
 					root.set_meta("unit_helmet_error", true)
 					root.set_meta("unit_visual_error", true)
-				if _attach_unit_blaster(root, model_root, model_instance, unit_visual_entry):
+				if _attach_unit_blaster(root, model_root, model_instance, unit_visual_entry, grip):
 					root.set_meta("unit_blaster_attachment_available", true)
+					if not grip.is_empty():
+						root.set_meta("unit_weapon_grip_profile", grip)
 				elif _unit_visual_entry_has_blaster(unit_visual_entry):
 					root.set_meta("unit_blaster_error", true)
 					root.set_meta("unit_visual_error", true)
@@ -16510,7 +16514,7 @@ func _add_unit_body_readability_core(root: Node3D, unit: Node) -> void:
 	root.set_meta("unit_body_visual_visible", true)
 
 
-func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_instance: Node3D, unit_visual_entry: Dictionary) -> bool:
+func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_instance: Node3D, unit_visual_entry: Dictionary, grip: Dictionary = {}) -> bool:
 	var animation_paths: Dictionary = _get_unit_animation_paths(unit_visual_entry)
 	proxy_root.set_meta("unit_animation_heading_sanitized_track_count", 0)
 	proxy_root.set_meta("unit_animation_raw_imported_count", 0)
@@ -16550,6 +16554,10 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		source_animation_names[animation_name] = String(duplicated.get_meta("source_animation_name", ""))
 		library.add_animation(animation_name, duplicated)
 		imported_count += 1
+	if not grip.is_empty():
+		var skeleton := _find_first_skeleton(model_instance)
+		if skeleton != null:
+			PERSONNEL_GRIP.bake(library, skeleton, grip)
 	var combat_case_result: Dictionary = _add_unit_visual_combat_animation_cases(library, unit_visual_entry)
 	var combat_case_expected_count: int = int(combat_case_result.get("expected_count", 0))
 	var combat_case_imported_count: int = int(combat_case_result.get("imported_count", 0))
@@ -17014,6 +17022,11 @@ func _update_unit_weapon_aim_pose(proxy: Node3D, active_fire_event: Dictionary, 
 		desired_rotation = base_rotation + Vector3(UNIT_AIM_POSE_WEAPON_PITCH_DEGREES, 0.0, 0.0)
 	elif is_ready:
 		desired_rotation = base_rotation + Vector3(UNIT_READY_POSE_WEAPON_PITCH_DEGREES, 0.0, 0.0)
+	if not desired_rotation.is_equal_approx(base_rotation) and weapon_node.has_meta("unit_calibrated_grip_point"):
+		var grip: Vector3 = weapon_node.get_meta("unit_calibrated_grip_point") * weapon_node.scale
+		var base_basis := Basis.from_euler(base_rotation * (PI / 180.0))
+		var desired_basis := Basis.from_euler(desired_rotation * (PI / 180.0))
+		desired_position += base_basis * grip - desired_basis * grip
 	if weapon_node.rotation_degrees.distance_squared_to(desired_rotation) > 0.0001:
 		weapon_node.rotation_degrees = desired_rotation
 		changed = true
@@ -17156,6 +17169,9 @@ func _reset_unit_weapon_upper_body_pose(proxy: Node3D, skeleton: Skeleton3D) -> 
 	var was_active: bool = bool(proxy.get_meta("unit_weapon_upper_body_pose_active", false)) if proxy != null else false
 	if skeleton != null and was_active:
 		for bone_name in UNIT_AIM_POSE_UPPER_BODY_BONES:
+			if bone_name == PERSONNEL_GRIP.HAND and proxy.has_meta("unit_weapon_grip_profile"):
+				# The current animation already supplies the calibrated wrist.
+				continue
 			var bone_index: int = skeleton.find_bone(String(bone_name))
 			if bone_index < 0:
 				continue
@@ -17208,6 +17224,8 @@ func _update_unit_weapon_child_aim_yaw(weapon_node: Node3D, aim_yaw_delta_degree
 		return false
 	var changed: bool = false
 	var desired_yaw_delta: float = aim_yaw_delta_degrees if apply_aim_yaw else 0.0
+	var calibrated := weapon_node.has_meta("unit_calibrated_grip_point")
+	var grip: Vector3 = weapon_node.get_meta("unit_calibrated_grip_point", Vector3.ZERO)
 	for child in weapon_node.get_children():
 		var child_3d := child as Node3D
 		if child_3d == null:
@@ -17219,6 +17237,11 @@ func _update_unit_weapon_child_aim_yaw(weapon_node: Node3D, aim_yaw_delta_degree
 		if child_3d.rotation_degrees.distance_squared_to(desired_rotation) > 0.0001:
 			child_3d.rotation_degrees = desired_rotation
 			changed = true
+			if calibrated:
+				if not child_3d.has_meta("unit_aim_pose_base_position"):
+					child_3d.set_meta("unit_aim_pose_base_position", child_3d.position)
+				var base_position: Vector3 = child_3d.get_meta("unit_aim_pose_base_position")
+				child_3d.position = grip + (base_position - grip).rotated(Vector3.UP, deg_to_rad(desired_yaw_delta))
 	return changed
 
 
@@ -17414,7 +17437,7 @@ func _setup_unit_weapon_muzzle(weapon: Node3D, entry: Dictionary) -> void:
 	weapon.set_meta("unit_muzzle_provenance", String(entry.get("muzzle_provenance", "")))
 
 
-func _attach_unit_blaster(proxy_root: Node3D, model_root: Node3D, _model_instance: Node3D, unit_visual_entry: Dictionary) -> bool:
+func _attach_unit_blaster(proxy_root: Node3D, model_root: Node3D, _model_instance: Node3D, unit_visual_entry: Dictionary, grip: Dictionary = {}) -> bool:
 	var blaster_path: String = _get_unit_blaster_path(unit_visual_entry)
 	if blaster_path.is_empty():
 		return false
@@ -17437,6 +17460,9 @@ func _attach_unit_blaster(proxy_root: Node3D, model_root: Node3D, _model_instanc
 	_normalize_asset_model_instance(blaster_instance)
 	blaster_instance.name = "BlasterVisual_%s" % blaster_path.get_file().get_basename()
 	var attachment_entry: Dictionary = _get_unit_blaster_attachment_entry(unit_visual_entry)
+	if not grip.is_empty():
+		attachment_entry.merge(grip.attachment, true)
+		attachment_entry["calibrated_grip"] = true
 	_apply_unit_blaster_transform(blaster_instance, attachment_entry, _model_instance, _get_unit_model_scale(unit_visual_entry))
 	if not _apply_unit_blaster_material(blaster_instance, attachment_entry):
 		_mark_unit_visual_loadout_error(proxy_root, unit_visual_entry)
@@ -17706,6 +17732,8 @@ func _fit_unit_blaster_to_world_length(blaster_instance: Node3D, attachment_entr
 	blaster_instance.set_meta("unit_weapon_length_m", float(attachment_entry.get("length_m", 0.85)))
 	blaster_instance.set_meta("unit_weapon_length_units", length_units)
 	blaster_instance.set_meta("unit_weapon_grip_fraction", grip_fraction)
+	if bool(attachment_entry.get("calibrated_grip", false)):
+		blaster_instance.set_meta("unit_calibrated_grip_point", grip)
 	return true
 
 

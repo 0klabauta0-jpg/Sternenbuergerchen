@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Waffengriff in Figurenvorschau und Einsatz
+
+Die vier Tripo-Rüstungen verwenden für Kompaktwaffe und Standardgewehr kalibrierte Fingerstellungen am tatsächlichen Griffstück. Der Einsatz bäckt sie in den bestehenden Animationspfad ein und die Vorschau liest dieselben Profile. [Messung und Spielprüfung](tasks/FIGUREN_VORSCHAU_WAFFENGRIFF_2026_12_03.md).
+
 ## 2026-12-03 – Originale Globuslobby und erste Tripo-Läden auf Polisar
 
 Die aktive Polisar-Karte verwendet die kompakte Globuslobby sowie die originalen Waffen- und Rüstungsläden. Die begehbaren Modelle sind an die festen Hexe, Durchgänge und Shopanker gebunden. Rekrutierung, Einkäufe, Krankenstation und Abholung wurden auf dem gemeinsamen Stand geprüft. [Quellen und Spielprüfung](tasks/POLISAR_TRIPO_ORIGINALE_2026_12_03.md).

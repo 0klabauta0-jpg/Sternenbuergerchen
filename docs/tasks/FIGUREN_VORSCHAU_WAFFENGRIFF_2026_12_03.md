@@ -1,16 +1,16 @@
-# Griffhaltung in der Figuren-Vorschau
+# Griffhaltung in Figuren-Vorschau und Einsatz
 
 ## Ziel und Umfang
 
-Beim Anzeigen der ausgerüsteten Pistole oder des Standardgewehrs soll die rechte Hand in der statischen Tripo-A-Pose sichtbar am Griff liegen. Die bisherige A-Pose stellt die Finger in Bindepose. Am Griffpunkt sitzt bereits der richtige Handanker. Neue Winkel dürfen sich ausschließlich auf die Vorschauhand und auf diese beiden nachgemessenen Waffenmodelle beziehen. Die Vorschau ohne Waffe dient als Vergleich; Einsatzanimationen, importierte Rigdateien und der Ausrüstungszustand gehören zum bestehenden Spielpfad.
+Beim Anzeigen der ausgerüsteten Pistole oder des Standardgewehrs soll die rechte Hand in der statischen Tripo-A-Pose und in den bewaffneten Einsatzposen das Griffstück umfassen. Die bisherige A-Pose stellt die Finger in Bindepose. Der richtige Handknochen ist bereits mit dem Waffenanker verbunden. Die Korrektur betrifft die Darstellung dieser beiden nachgemessenen Modelle. Die Vorschau ohne Waffe, die übrigen Ausrüstungen und die Gameplay- und Schussrichtung dienen als Vergleich.
 
 Grundlagen sind der [Vertrag zur Figurendarstellung](../dev/unit_facing_visual_contract.md), der [Grafikreferenz- und Revisionsvertrag](../dev/graphics_reference_revision_contract.md), der [Stilguide](../../STILGUIDE.md) und die [Prüfung der Vorschau-A-Pose](FIGUREN_VORSCHAU_FUSSPOSE_2026_12_03.md).
 
 ## Akzeptanz
 
-Die echten importierten Modelle in vier Rüstungsstufen mit Pistole und Gewehr in der nativen Vorschau jeweils frontal und am Griff vergleichen. Mündung, Waffenlage zum Unterarm sowie der Abstand des Meshgriffs zur Handmitte werden vermessen. Die in der Aufnahme sichtbare Fingerschließung wird an den importierten Fingerketten geprüft. Eine Vorschau ohne Waffe oder mit einem anderen Waffenmodell benutzt ihre bestehende Pose. UAL1 besitzt eine statische Fingerhaltung im Clip `Pistol_Idle`, die als Quelle für die separate Handpose geprüft wird.
+Die echten importierten Modelle in vier Rüstungsstufen mit Pistole und Gewehr in der nativen Vorschau jeweils frontal und am Griff vergleichen. Den Griff am tatsächlichen Griffstück und die Verformung der verknüpften Fingerflächen messen. Im Einsatz Leerlauf, Gang, Hocke und Anschlag vergleichen. Mündung, Handanker und unbewaffnete Vorschau sind Teil der Regression.
 
-## Messung und Ergebnis
+## Vorherige Diagnose
 
 Godot 4.6.2 stellt beide Waffen in der echten `PersonnelBodyPreview` in allen vier Tripo-Rüstungen dar. Im fertigen Vorschaubild folgt `RightHandSocket` dem Handknochen. Die Mündung liegt an der schmalen Seite des importierten Laufes bei −Z. Meshmündung und Marker weichen höchstens 0,10 mm voneinander ab. Der Abstand des aus dem Mesh geschätzten Griffpunkts zur aus Hand- und Mittelfingerknochen berechneten Handmitte beträgt 0,39–1,80 mm. Der Lauf bildet mit dem gestreckten Unterarm in allen acht Kombinationen einen Winkel von 22,27°. Die nach unten gerichtete Waffe folgt der Armstellung der A-Pose.
 
@@ -23,3 +23,15 @@ Eine gemeinsame Beugung der vier Finger mit derselben Mittelfingerkurve und 45 %
 Für eine belastbare Griffpose zuerst die verbundenen Fingerflächen und die Gewichte zwischen Zeige- und Mittelfinger pro Rüstung korrigieren oder eine passende Handschuhgeometrie verwenden. Den resultierenden Griff gegen die beiden importierten Waffengeometrien prüfen. Die Hand soll das Griffstück umfassen, ohne sichtbare Spalten in der Haut oder Durchdringung des Gehäuses. Die bestehenden Hand- und Mündungsanker liefern den Vergleich für je vier Rüstungen, zwei Waffen und die unbewaffnete A-Pose.
 
 Die lokalen Belege liegen unter `E:/sb-verification-20261203/sb_figur_waffenvorschau_20261203/`. `before_preview/tafel.png` zeigt die echte Vorschau mit allen Rüstungen. Die D3D12-Makros liegen in `DetailAppData/Godot/app_userdata/Sternenbuergerchen/`. `grip_detail.png` zeigt die vorhandene Pose, `grip_detail_closed_0.30.png` die animierten drei Finger und `grip_detail_closed_0.45.png` die vier gemeinsam gebeugten Finger. `weapon_diagnose_native.log`, `weight_edges_0.30.log` und `weapon_coupled.log` enthalten die jeweiligen Messwerte. Die lokalen GDScript-Proben verwenden Godot mit isoliertem Profil.
+
+## Kalibrierung der beiden Griffstücke
+
+Die seitlichen Ansichten der Waffenmeshes zeigen den alten Punkt an der Hinterkante des Griffstücks. Die neue Messung verwendet die Griffstücke selbst. Eine gemeinsame Beugung um die Achse durch die Fingerknöchel hält die verbundenen Handschuhflächen zusammen. Die rechte Hand wird zur Griffachse gedreht. Die Gegenrotation am Waffenanker erhält die ursprüngliche Ausrichtung der Waffe im Anschlag. Meshes, Skin-Gewichte und GLB-Importe bilden die Ausgangsgeometrie.
+
+Die acht Profile in `data/visual/personnel_weapon_grip.json` enthalten die gemessene Drehung für das Handgelenk und die Finger sowie den modell- und waffenspezifischen Sitz. Der bestehende Visualpfad bäckt die Rotation in seine eigenen Clipkopien ein, bevor er die regulären Anschlagclips daraus erzeugt. Die statische Vorschau liest dasselbe Profil nach der A-Pose. Bei Bereitschaftspitch und visueller Zielkorrektur drehen Waffe und Mündungsmarker um das Griffstück. Die Darstellung liest weiterhin den regulären Waffen- und Facing-Zustand der Figur.
+
+Die Abstandsmessung verwendet die verformten Fingerflächen und die tatsächlichen Griffdreiecke. Jede der acht Kombinationen erreicht in Vorschau und geprüften Einsatzposen mit mindestens zwei Grifffingern höchstens 10 mm Abstand. Der allgemeine Katalogtest verwendet diese Prüfung für die beiden kalibrierten Modelle. Der Gewehrkolben liegt in den gemessenen Anschlägen innerhalb der bestehenden Toleranz von 15 cm zum Schultergelenk. In Nahaufnahmen bleiben einzelne kantige Übergänge am Handschuh und lokale Überdeckungen mit dem Waffengehäuse sichtbar.
+
+Der D3D12-Test auf einem ebenen Einsatzhex sendet normale Haltebefehle durch SimulationRoot. Der Renderer verwendet für das Gewehr und die Kompaktwaffe den tatsächlichen Anschlag im Stehen und in der Hocke. Weitere Lauf- und Bereitschaftsposen prüft `scripts/tests/personnel_weapon_grip_verifier.gd`.
+
+Die lokalen Messproben, Bilder, Winkelversuche und SHA-256-Werte der sechs Quellmeshes liegen unter `E:/sb-verification-20261203/sb_waffengriff_neu_20261203/`. `world_weapon_command.log` protokolliert den Befehlslauf. Die numerische Probe verwendet dieselbe Godot-4.6.2-Version wie die D3D12-Aufnahmen.

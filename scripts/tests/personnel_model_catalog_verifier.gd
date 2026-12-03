@@ -21,6 +21,7 @@ const HEIGHT_TOLERANCE := 0.008
 ## Laengen); die Kiste (0,48) faellt weiter durch.
 const MAX_WEAPON_CROSS_M := 0.40
 const WEAPON_GEO := preload("res://scripts/tests/waffen_tripo_geometrie.gd")
+const GRIP_GEOMETRY := preload("res://scripts/tests/personnel_weapon_grip_geometry.gd")
 const CORE_BONES: PackedStringArray = ["Hips", "Spine", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]
 const STRIPE_BONES: PackedStringArray = ["LeftShoulder", "RightShoulder", "LeftUpperArm", "RightUpperArm", "UpperChest", "Chest"]
 
@@ -162,6 +163,17 @@ func _tripo_weapon_checks(tag: String, view: Node, proxy: Node3D, weapon: Node3D
 	if weapon == null or String(weapon.get_meta("attachment_socket", "")) != "RightHandSocket":
 		return
 	var sk: Skeleton3D = proxy.find_children("*", "Skeleton3D", true, false)[0]
+	if String(weapon.name) in ["BlasterVisual_waffe_gewehr_01", "BlasterVisual_waffe_kompakt_01"]:
+		var player := view.call("_find_unit_visual_animation_player", proxy) as AnimationPlayer
+		player.advance(0.0)
+		sk.force_update_all_bone_transforms()
+		var skin: MeshInstance3D = proxy.find_children("*", "MeshInstance3D", true, false).filter(
+			func(part: MeshInstance3D) -> bool: return part.skin != null).front()
+		var mesh := view.call("_find_unit_weapon_primary_mesh", weapon) as MeshInstance3D
+		var distances := GRIP_GEOMETRY.distances_mm(sk, skin, weapon, mesh)
+		var contacts := distances.values().filter(func(gap: float) -> bool: return gap < 10.0)
+		_check(contacts.size() >= 2, "%s mindestens zwei sichtbare Grifffinger in Reichweite des Griffstücks (%s mm)" % [tag, distances])
+		return
 	sk.force_update_all_bone_transforms()
 	var socket := weapon.get_parent() as BoneAttachment3D
 	var weapon_global: Transform3D = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(socket.bone_name)) * weapon.transform
