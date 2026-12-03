@@ -2745,6 +2745,7 @@ func set_fog_of_war_state(fog_of_war_state: Dictionary) -> void:
 	)
 	var old_knowledge: Dictionary = Dictionary(_fog_of_war_state.get("terrain_knowledge", {}))
 	var new_knowledge: Dictionary = Dictionary(normalized_state.get("terrain_knowledge", {}))
+	var previous_visible_grids: Dictionary = _fow_visible_tile_grids
 	var unchanged_terrain: bool = same_context and old_knowledge == new_knowledge
 	var next_revision: int = int(normalized_state.get("visibility_revision", 0))
 	var same_revision: bool = next_revision == int(_fog_of_war_state.get("visibility_revision", 0))
@@ -2760,7 +2761,7 @@ func set_fog_of_war_state(fog_of_war_state: Dictionary) -> void:
 	_fog_of_war_state_signature = next_signature
 	_apply_fog_of_war_visual_state(normalized_state)
 	if not unchanged_terrain:
-		_mark_hex_grid_visibility_dirty(old_knowledge, new_knowledge, same_context)
+		_mark_hex_grid_visibility_dirty(previous_visible_grids, same_context)
 	if not same_context and not _regional_tiles_by_chunk.is_empty():
 		if _is_fog_of_war_visual_filter_active():
 			_set_regional_overview(false)
@@ -5325,10 +5326,12 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		_regional_chunk_stats[chunk] = _terrain_resource_cache.get_chunk_render_counts(chunk)
 		# Cached terrain is shared; visibility/door projection belongs to this view.
 		_map_root = restored
+		var previous_grid_line_count := _tile_grid_line_count
 		_add_hex_grid_lines(_regional_tiles_by_chunk[chunk])
 		var restored_counts: Vector3i = _regional_chunk_stats[chunk]
-		restored_counts.z = int(_hex_grid_parents.get(restored.get_instance_id(), {}).get("line_count", 0))
+		restored_counts.z = _tile_grid_line_count
 		_regional_chunk_stats[chunk] = restored_counts
+		_tile_grid_line_count = previous_grid_line_count
 		_register_restored_station_door_visuals(restored)
 		_map_root = parent
 		# R02's static overlay layout belongs to the view, never to this resource cache.
@@ -7511,26 +7514,62 @@ func _add_hex_grid_lines(tiles: Array) -> void:
 	if _terrain_resource_prefill_only:
 		_tile_grid_line_count = 0
 		return
-	if not is_instance_valid(_map_root):
+	if not is_instance_valid(_map_root) or tiles.is_empty():
 		return
-	_hex_grid_parents[_map_root.get_instance_id()] = {"parent":weakref(_map_root),"tiles":tiles}
-	var lines := _map_root.get_node_or_null("TileGridLines3D") as MeshInstance3D
+	if not _regional_tiles_by_chunk.is_empty():
+		_tile_grid_line_count = _register_hex_grid_projection(_map_root, tiles, _get_ground_batch_chunk_position(tiles[0].grid_position))
+		return
+	if tiles.size() <= VISUAL_STREAMING_TILE_THRESHOLD:
+		_tile_grid_line_count = _register_hex_grid_projection(_map_root, tiles, null)
+		return
+	# Large authored maps keep the complete grid resident. Its mesh sections
+	# follow the existing ground batches so local FoW changes stay local.
+	var tiles_by_chunk: Dictionary = {}
+	for tile in tiles:
+		if tile == null: continue
+		var chunk := _get_ground_batch_chunk_position(tile.grid_position)
+		if not tiles_by_chunk.has(chunk): tiles_by_chunk[chunk] = []
+		tiles_by_chunk[chunk].append(tile)
+	_tile_grid_line_count = 0
+	for chunk: Vector2i in tiles_by_chunk:
+		var parent := Node3D.new()
+		parent.name = "HexGridChunk_%d_%d" % [chunk.x, chunk.y]
+		_map_root.add_child(parent)
+		_tile_grid_line_count += _register_hex_grid_projection(parent, tiles_by_chunk[chunk], chunk)
+
+
+func _register_hex_grid_projection(parent: Node3D, tiles: Array, chunk: Variant) -> int:
+	var lines := parent.get_node_or_null("TileGridLines3D") as MeshInstance3D
 	if lines == null:
 		lines = MeshInstance3D.new()
 		lines.name = "TileGridLines3D"
 		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_map_root.add_child(lines)
+		parent.add_child(lines)
+	var record := {"lines": weakref(lines), "tiles": tiles, "chunk": chunk, "line_count": 0}
+	_hex_grid_parents[parent.get_instance_id()] = record
+	_refresh_hex_grid_chunk(lines, record)
+	return int(record.line_count)
+
+
+func _refresh_hex_grid_chunk(lines: MeshInstance3D, record: Dictionary) -> void:
 	# Paket L1: in der Landschafts-Probe sind die Hex-Gitterlinien aus (Gitter beim Befehlen kommt in L3).
 	lines.visible = _hex_grid_visible and not _landscape_active
-	if not lines.visible: return
+	if not lines.visible:
+		record.erase("signature")
+		record.line_count = 0
+		return
+	var admitted_tiles: Array = []
+	for tile in record.tiles:
+		if _hex_grid_tile_admitted(tile): admitted_tiles.append(tile)
+	var signature := _hex_grid_geometry_signature(admitted_tiles)
+	if record.has("signature") and record.signature == signature: return
 	var authored := is_instance_valid(_authored_visual_layout_root)
 	var material := _make_hex_grid_material(authored)
 	var mesh := ImmediateMesh.new()
 	var edges: Dictionary = {}
 	var outlines: Dictionary = {}
 	var line_count := 0
-	for tile in tiles:
-		if not _hex_grid_tile_admitted(tile): continue
+	for tile in admitted_tiles:
 		var ring: PackedVector3Array = _hex_grid_outline_cached(tile, outlines)
 		for index in range(12):
 			var a: Vector3 = ring[index]
@@ -7550,20 +7589,16 @@ func _add_hex_grid_lines(tiles: Array) -> void:
 			line_count += 1
 	if line_count > 0: mesh.surface_end()
 	lines.mesh = mesh
-	_hex_grid_parents[_map_root.get_instance_id()]["line_count"] = line_count
-	_hex_grid_parents[_map_root.get_instance_id()]["signature"] = _hex_grid_geometry_signature(tiles)
+	record.line_count = line_count
+	record.signature = signature
 	_hex_grid_projection_build_count += 1
-	_tile_grid_line_count = line_count
 
 
 func _hex_grid_tile_admitted(tile) -> bool:
-	if tile == null: return false
-	var registry: Node = _get_runtime_terrain_registry()
-	if registry != null:
-		if not bool(registry.call("is_walkable",tile.grid_position)): return false
-	elif not tile.walkable:
+	if tile == null or (_is_fog_of_war_visual_filter_active() and not _fow_visible_tile_grids.has(tile.grid_position)):
 		return false
-	return not _is_fog_of_war_visual_filter_active() or _fow_visible_tile_grids.has(tile.grid_position)
+	var registry: Node = _get_runtime_terrain_registry()
+	return bool(registry.call("is_walkable", tile.grid_position)) if registry != null else bool(tile.walkable)
 
 
 func _hex_grid_outline_cached(tile, cache: Dictionary) -> PackedVector3Array:
@@ -7616,20 +7651,20 @@ func _hex_grid_model_support_lift(tile) -> float:
 	return maxf(0.0,float(_hex_grid_model_support_cache[type_id]) * _get_asset_model_scale(type_id) * _get_tile_object_scale(tile) + _get_asset_y_offset(type_id) + _get_asset_position_offset(type_id).y)
 
 
-func _mark_hex_grid_visibility_dirty(previous: Dictionary, current: Dictionary, same_context: bool) -> void:
+func _mark_hex_grid_visibility_dirty(previous_visible_grids: Dictionary, same_context: bool) -> void:
+	if not _uses_hex_grid(): return
 	if not same_context:
 		_hex_grid_all_dirty = true
 		return
-	var old: Dictionary = _build_fow_grid_lookup(PackedStringArray(previous.get("visible_tile_ids",[])))
-	var next: Dictionary = _build_fow_grid_lookup(PackedStringArray(current.get("visible_tile_ids",[])))
-	for grid in old:
-		if not next.has(grid): _mark_hex_grid_cell_dirty(grid)
-	for grid in next:
-		if not old.has(grid): _mark_hex_grid_cell_dirty(grid)
+	if not _is_fog_of_war_visual_filter_active(): return
+	for grid in previous_visible_grids:
+		if not _fow_visible_tile_grids.has(grid): _mark_hex_grid_cell_dirty(grid)
+	for grid in _fow_visible_tile_grids:
+		if not previous_visible_grids.has(grid): _mark_hex_grid_cell_dirty(grid)
 
 
-func _hex_grid_geometry_signature(tiles: Array) -> int:
-	var facts: Array = [_hex_grid_visible]
+func _hex_grid_geometry_signature(tiles: Array) -> Array:
+	var facts: Array = []
 	var seen: Dictionary = {}
 	for tile in tiles:
 		for grid in [tile.grid_position] + HEX_GRID_SCRIPT.neighbors(tile.grid_position):
@@ -7637,8 +7672,8 @@ func _hex_grid_geometry_signature(tiles: Array) -> int:
 			seen[grid] = true
 			var candidate = _render_tile_by_grid.get(grid)
 			if candidate == null: continue
-			facts.append([grid,_hex_grid_tile_admitted(candidate),candidate.height_level,candidate.type_id,candidate.object_type_id,candidate.ramp_direction,candidate.explicit_hex_ramps,candidate.object_scale,candidate.object_rotation_degrees])
-	return hash(facts)
+			facts.append([grid,_hex_grid_tile_admitted(candidate),candidate.walkable,candidate.height_level,candidate.type_id,candidate.object_type_id,candidate.ramp_direction,candidate.explicit_hex_ramps,candidate.regional_grade,candidate.object_scale,candidate.object_rotation_degrees])
+	return facts
 
 
 func _mark_hex_grid_cell_dirty(grid: Vector2i) -> void:
@@ -7656,24 +7691,29 @@ func _refresh_hex_grid_projection_if_needed() -> void:
 		if registry == null or _hex_grid_registry_stamp.get_slice(":",0) != stamp.get_slice(":",0) or int(stamp.get_slice(":",1)) != int(_hex_grid_registry_stamp.get_slice(":",1)) + 1:
 			_hex_grid_all_dirty = true
 		_hex_grid_registry_stamp = stamp
-		var dirty: Array = registry.call("get_dirty_grid_positions") if registry != null else []
-		if dirty.is_empty(): _hex_grid_all_dirty = true
-		else:
-			for grid in dirty: _mark_hex_grid_cell_dirty(grid)
+		if not _hex_grid_all_dirty:
+			var dirty: Array = registry.call("get_dirty_grid_positions")
+			if dirty.is_empty(): _hex_grid_all_dirty = true
+			else:
+				for grid in dirty: _mark_hex_grid_cell_dirty(grid)
 	if not _hex_grid_all_dirty and _hex_grid_dirty_chunks.is_empty(): return
-	var original: Node3D = _map_root
 	for id in _hex_grid_parents.keys():
 		var record: Dictionary = _hex_grid_parents[id]
-		var parent = record.parent.get_ref()
-		if not is_instance_valid(parent) or parent.is_queued_for_deletion():
+		var lines := record.lines.get_ref() as MeshInstance3D
+		if not is_instance_valid(lines) or lines.get_parent().is_queued_for_deletion():
 			_hex_grid_parents.erase(id)
 			continue
-		var rebuild: bool = _hex_grid_all_dirty or _regional_tiles_by_chunk.is_empty()
-		if not rebuild and not record.tiles.is_empty(): rebuild = _hex_grid_dirty_chunks.has(_get_ground_batch_chunk_position(record.tiles[0].grid_position))
-		if rebuild and int(record.get("signature",-1)) != _hex_grid_geometry_signature(record.tiles):
-			_map_root = parent
-			_add_hex_grid_lines(record.tiles)
-	_map_root = original
+		var chunk: Variant = record.chunk
+		if not _hex_grid_all_dirty and chunk != null and not _hex_grid_dirty_chunks.has(chunk): continue
+		var previous_line_count := int(record.line_count)
+		_refresh_hex_grid_chunk(lines, record)
+		var line_count := int(record.line_count)
+		if _regional_chunk_stats.has(chunk):
+			var counts: Vector3i = _regional_chunk_stats[chunk]
+			counts.z = line_count
+			_regional_chunk_stats[chunk] = counts
+		if _regional_tiles_by_chunk.is_empty() or _visual_streaming_active_chunks.has(chunk):
+			_tile_grid_line_count += line_count - previous_line_count
 	_hex_grid_all_dirty = false
 	_hex_grid_dirty_chunks.clear()
 	_request_viewport_redraw()
@@ -7725,12 +7765,17 @@ func _make_hex_grid_material(authored: bool) -> ShaderMaterial:
 
 
 func _get_hex_grid_coverage_snapshot() -> Dictionary:
-	var lines: MeshInstance3D = _map_root.get_node_or_null("TileGridLines3D") as MeshInstance3D if _map_root != null else null
-	if lines == null and not _regional_chunk_nodes.is_empty():
-		lines = _regional_chunk_nodes.values()[0].get_node_or_null("TileGridLines3D") as MeshInstance3D
-	var material: ShaderMaterial = lines.mesh.surface_get_material(0) as ShaderMaterial if lines != null and lines.mesh != null and lines.mesh.get_surface_count() > 0 else null
+	var active := false
+	for record: Dictionary in _hex_grid_parents.values():
+		if int(record.line_count) == 0: continue
+		var lines := record.lines.get_ref() as MeshInstance3D
+		if not is_instance_valid(lines) or not lines.visible: continue
+		var material := lines.mesh.surface_get_material(0) as ShaderMaterial
+		if material != null and material.shader == HEX_GRID_COVERAGE_SHADER:
+			active = true
+			break
 	return {
-		"active": material != null and material.shader == HEX_GRID_COVERAGE_SHADER,
+		"active": active,
 		"pixel_coverage_antialiasing": true,
 		"distance_contrast_fade": true,
 		"minimum_pixel_width": 1.3,
@@ -10200,14 +10245,15 @@ func _build_drop_visual_static_signature(payload: Dictionary) -> String:
 	var entries: Array = Array(payload.get("dropship_visuals", []))
 	for index in range(entries.size()):
 		var entry: Dictionary = Dictionary(entries[index])
+		var reuse_mission_flight := _can_reuse_own_mission_flight_visual(entry)
 		parts.append("radar:%s" % str(bool(entry.get("radar_contact", false))))
 		parts.append("%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s" % [
 			_get_dropship_visual_id(entry, index),
 			String(entry.get("state", "")).strip_edges().to_lower(),
 			_texture_signature(entry.get("dropship_texture", null)),
 			str(bool(entry.get("dropship_visible", false))),
-			_vector2_signature(entry.get("approach_origin_position", entry.get("dropship_position", null))),
-			_vector2_signature(entry.get("approach_vector_origin_position", entry.get("dropship_position", null))),
+			"motion" if reuse_mission_flight else _vector2_signature(entry.get("approach_origin_position", entry.get("dropship_position", null))),
+			"motion" if reuse_mission_flight else _vector2_signature(entry.get("approach_vector_origin_position", entry.get("dropship_position", null))),
 			_vector2_signature(entry.get("approach_vector_target_position", entry.get("dropship_target_position", null))),
 			str(bool(entry.get("show_lz_marker", bool(entry.get("has_lz_position", false))))),
 			str(bool(entry.get("show_approach_vector", true))),
@@ -10215,6 +10261,12 @@ func _build_drop_visual_static_signature(payload: Dictionary) -> String:
 			String(entry.get("team_id", AIR_LAYER_DEFAULT_TEAM_ID)).strip_edges(),
 			str(_is_release_firefight_insertion_residue_declutter_active()),
 		])
+		if reuse_mission_flight:
+			parts.append(JSON.stringify([
+				entry.get("model_id", ""), entry.get("craft_type", ""), entry.get("visual_asset_id", ""), entry.get("asset_id", ""),
+				entry.get("has_lz_position", false), entry.get("selected", false), entry.get("air_layer", AIR_LAYER_ID),
+				_should_suppress_release_firefight_dropship_approach_line(entry),
+			]))
 		if bool(entry.get("cargo_visual", false)):
 			parts.append("cargo:%s:%s:%s:%s" % [
 				String(entry.get("cargo_state", entry.get("state", ""))).strip_edges().to_lower(),
@@ -10246,6 +10298,19 @@ func _texture_signature(value: Variant) -> String:
 	return texture.resource_path
 
 
+## Own mission transport on known terrain can move its model and arrow in
+## place. Blackout, foreign ships and cargo keep their existing admission path.
+func _can_reuse_own_mission_flight_visual(entry: Dictionary) -> bool:
+	return (
+		_fog_of_war_mode == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.MODE_KNOWN_TERRAIN
+		and not _fog_of_war_team_id.is_empty() and String(entry.get("team_id", "")).strip_edges() == _fog_of_war_team_id
+		and String(entry.get("state", "")).strip_edges().to_lower() in ["inbound", "outbound"]
+		and entry.get("dropship_position") is Vector2
+		and not bool(entry.get("cargo_visual", false)) and not bool(entry.get("radar_contact", false))
+		and not _air_is_flight_entry(entry)
+	)
+
+
 func _can_update_drop_visual_motion(payload: Dictionary) -> bool:
 	if _drop_root == null:
 		return false
@@ -10255,14 +10320,21 @@ func _can_update_drop_visual_motion(payload: Dictionary) -> bool:
 		return false
 	for index in range(entries.size()):
 		var entry: Dictionary = Dictionary(entries[index])
-		if fog_active:
+		var reuse_mission_flight := _can_reuse_own_mission_flight_visual(entry)
+		if fog_active and not reuse_mission_flight:
 			# H4: eigene Schiffe im Luftweg sind im Nebel immer zu sehen; ihre Lage bewegt nur den vorhandenen Knoten (kein Neuaufbau des Modells im Takt).
 			var own_team: bool = _fog_of_war_team_id.is_empty() or String(entry.get("team_id", AIR_LAYER_DEFAULT_TEAM_ID)).strip_edges() == _fog_of_war_team_id
 			if not (own_team and _air_is_flight_entry(entry)):
 				return false
 		var visual_id: String = _get_dropship_visual_id(entry, index)
+		if reuse_mission_flight and not _dropship_approach_lines_by_id.has(visual_id):
+			# At liftoff an arrow can start at zero length and grow later.
+			var target = _get_dropship_approach_vector_target(entry)
+			var origin := _get_dropship_approach_vector_origin(entry, entry.dropship_position)
+			if bool(entry.get("show_approach_vector", true)) and target is Vector2 and origin.distance_squared_to(target) > 4.0 and not _should_suppress_release_firefight_dropship_approach_line(entry):
+				return false
 		if not bool(entry.get("dropship_visible", false)):
-			if not _dropship_approach_lines_by_id.has(visual_id):
+			if not reuse_mission_flight and not _dropship_approach_lines_by_id.has(visual_id):
 				return false
 			continue
 		if not _dropship_visual_nodes_by_id.has(visual_id):
@@ -14283,14 +14355,8 @@ func _add_dropship_approach_line(entry: Dictionary, visual_id: String, ship_posi
 		_release_firefight_insertion_residue_approach_line_suppressed_count += 1
 		_release_firefight_insertion_residue_suppressed_count += 1
 		return
-	var target_position: Vector2
-	if typeof(entry.get("approach_vector_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("approach_vector_target_position", Vector2.ZERO))
-	elif typeof(entry.get("dropship_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("dropship_target_position", Vector2.ZERO))
-	elif typeof(entry.get("lz_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("lz_position", Vector2.ZERO))
-	else:
+	var target_position = _get_dropship_approach_vector_target(entry)
+	if target_position == null:
 		return
 	var line_origin: Vector2 = _get_dropship_approach_vector_origin(entry, ship_position)
 	if line_origin.distance_squared_to(target_position) <= 4.0:
@@ -14319,14 +14385,8 @@ func _update_dropship_approach_line(entry: Dictionary, visual_id: String, ship_p
 	if not bool(entry.get("show_approach_vector", true)) or _should_suppress_release_firefight_dropship_approach_line(entry):
 		line.visible = false
 		return
-	var target_position: Vector2
-	if typeof(entry.get("approach_vector_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("approach_vector_target_position", Vector2.ZERO))
-	elif typeof(entry.get("dropship_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("dropship_target_position", Vector2.ZERO))
-	elif typeof(entry.get("lz_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("lz_position", Vector2.ZERO))
-	else:
+	var target_position = _get_dropship_approach_vector_target(entry)
+	if target_position == null:
 		line.visible = false
 		return
 	var line_origin: Vector2 = _get_dropship_approach_vector_origin(entry, ship_position)
@@ -14340,6 +14400,14 @@ func _update_dropship_approach_line(entry: Dictionary, visual_id: String, ship_p
 		maxf(_get_3d_cell_size() * DROPSHIP_APPROACH_LINE_WIDTH_FACTOR, 0.08),
 		entry
 	)
+
+
+func _get_dropship_approach_vector_target(entry: Dictionary) -> Variant:
+	for key in ["approach_vector_target_position", "dropship_target_position", "lz_position"]:
+		var target = entry.get(key)
+		if target is Vector2:
+			return target
+	return null
 
 
 func _get_dropship_approach_vector_origin(entry: Dictionary, fallback_position: Vector2) -> Vector2:

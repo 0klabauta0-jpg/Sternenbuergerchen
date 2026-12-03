@@ -17,6 +17,7 @@ var error_message := ""
 var campaign_run_id := ""
 var active_pending: Dictionary = {}
 var active_restore_in_progress := false
+var _prepared_base_navigation_map: RefCounted
 var _hex_export_scope := ""
 var _hex_export_msec: int = -1
 var _hex_failed_scope := ""
@@ -39,8 +40,14 @@ func get_system_version() -> int:
 func is_experimental_v4_solo() -> bool:
 	return _system_version == 4
 
+func take_base_navigation_map() -> RefCounted:
+	var map := _prepared_base_navigation_map
+	_prepared_base_navigation_map = null
+	return map
+
 func configure(flow: Node, request: Dictionary) -> void:
 	entry = request.duplicate(true)
+	_prepared_base_navigation_map = null
 	var action := String(request.get("action", "new"))
 	var prepared: Dictionary
 	if request.get("system_version") == 4:
@@ -57,6 +64,7 @@ func configure(flow: Node, request: Dictionary) -> void:
 	if not prepared.get("ok", false):
 		error_message = String(prepared.get("message", "Kampagnenstand konnte nicht geladen werden. Zurück zum Menü."))
 		return
+	_prepared_base_navigation_map = prepared.get("base_navigation_map")
 	campaign_run_id = String(prepared.run_id)
 	var roster: Array = Array(checkpoint.get("roster", _initial_roster())).duplicate(true)
 	flow.set("_all_team_units", roster)
@@ -485,6 +493,7 @@ func _prepare_checkpoint_entry_locked(flow: Node, action: String) -> Dictionary:
 	if DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(STORE.DEFAULT_PATH)) or DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(ACTIVE_STORE.DEFAULT_PATH)):
 		return {"ok":false,"retain_lock":true,"message":"Kampagnenstand ist nach einem Schreibfehler gesperrt. Zurück zum Menü."}
 	var run_source: Dictionary = {}
+	var base_navigation_map: RefCounted
 	_retire_active_on_home_save = action == "new"
 	if action in ["continue", "continue_home"]:
 		var loaded: Dictionary = STORE.load_checkpoint()
@@ -495,6 +504,7 @@ func _prepare_checkpoint_entry_locked(flow: Node, action: String) -> Dictionary:
 			var preflight: Dictionary = adapter.preflight_campaign_hex_checkpoint(flow, loaded.payload)
 			if not preflight.get("ok", false):
 				return {"ok":false,"message":"Hex-Kampagnenstand passt nicht zur aktuellen Heimatbasis: " + String(preflight.get("reason", "checkpoint_invalid"))}
+			base_navigation_map = preflight.get("base_navigation_map")
 		var notices: Array = Array(loaded.get("notices", []))
 		for notice in notices: print("Kampagnenstand: ", notice)
 		if not notices.is_empty(): flow.set_meta("campaign_load_notices", notices.duplicate())
@@ -523,7 +533,7 @@ func _prepare_checkpoint_entry_locked(flow: Node, action: String) -> Dictionary:
 			return {"ok":false,"retain_lock":archived.get("retain_lock", false),"message":"Einsatzstand konnte nicht gesichert werden. Beide Speicherstände bleiben erhalten."}
 		_active_checkpoint_version = ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH)
 		flow.set_meta("campaign_active_archive", archived)
-	return {"ok":true,"run_id":run.id}
+	return {"ok":true,"run_id":run.id,"base_navigation_map":base_navigation_map}
 
 
 func _remember_hex_save_success(scope: String) -> void:

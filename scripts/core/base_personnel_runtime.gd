@@ -206,18 +206,20 @@ func get_ground_ship_blocked_cells() -> Dictionary:
 	if not _home_craft_geometry_valid or _navigation_graph == null or not _navigation_graph.has_method("get_ground_clearance_mask"): return {"ok":false,"reason":"base_clearance_unavailable"}
 	return _navigation_graph.get_ground_clearance_mask()
 
-func configure(flow: Node, screen: Node, simulation: Node, checkpoint: Dictionary = {}) -> void:
+func configure(flow: Node, screen: Node, simulation: Node, checkpoint: Dictionary = {},
+		map_data: RefCounted = null, start_simulation: bool = true) -> void:
 	_flow = flow
 	_screen = screen
 	_sim = simulation
 	var navigation = load(NAV_PATH)
-	var base_path := "res://maps/campaign_intro_base.json"
-	var map_data = navigation.load_map(base_path)
+	if map_data == null:
+		map_data = navigation.load_map(navigation.CAMPAIGN_BASE_PATH)
 	# Frueh setzen: das erste Kapazitaets-Layout (Wohncontainer) haengt davon ab.
 	_hex_required = not String(map_data.get_tactical_grid_rules()).is_empty()
-	_visible_base_map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(base_path)
-	_layout = navigation.layout(base_path)
-	_source_layout = _layout.duplicate(true)
+	# Only legacy campaign room placement needs the coarse map's footprint.
+	if not _hex_required and _flow.call("is_campaign_start"):
+		_visible_base_map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(navigation.CAMPAIGN_BASE_PATH)
+	_source_layout = navigation.layout(navigation.CAMPAIGN_BASE_PATH, map_data)
 	_terrain = load("res://scripts/terrain/terrain_registry.gd").new()
 	_terrain.name = "BaseTerrainRegistry"
 	_sim.get_parent().add_child(_terrain)
@@ -300,13 +302,13 @@ func configure(flow: Node, screen: Node, simulation: Node, checkpoint: Dictionar
 				_states[id].status = "sleeping"
 				_states[id].bed_id = String(bed.id)
 				_beds[bed.id] = id
-	_hex_required=not String(map_data.get_tactical_grid_rules()).is_empty()
 	var configured:Dictionary=_sim.configure_hex_ground_runtime(map_data,_terrain)
 	if configured.ok:
 		_sync_hex_ground_presence()
-		_sim.prewarm_navigation(_terrain)
+		if start_simulation:
+			_sim.prewarm_navigation(_terrain)
 	_sim.tick_processed.connect(_on_tick)
-	_sim.set_physics_process(true)
+	_sim.set_physics_process(start_simulation)
 
 func _refresh_capacity() -> void:
 	if _flow == null or _terrain == null or _navigation_graph == null: return

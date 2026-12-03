@@ -761,6 +761,11 @@ func has_authoring_metadata(key: String) -> bool:
 	return _extension_metadata.has(key)
 
 
+func get_authoring_dictionary(key: String) -> Dictionary:
+	var value: Variant = _extension_metadata.get(key, {})
+	return Dictionary(value).duplicate(true) if value is Dictionary else {}
+
+
 func set_place_presentation(presentation: Dictionary) -> void:
 	_place_presentation = presentation.duplicate(true)
 

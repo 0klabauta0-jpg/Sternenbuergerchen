@@ -43,7 +43,7 @@ static func preflight_campaign_hex_checkpoint(flow: Node, payload: Dictionary) -
 	if not payload.has("hex_tactical"): return {"ok":true,"legacy":true}
 	if not is_instance_valid(flow) or flow.is_queued_for_deletion() or not flow.is_inside_tree(): return {"ok":false,"reason":"checkpoint_candidate_tree_unavailable"}
 	var navigation = load("res://scripts/meta/base_interior_navigation.gd")
-	var map = navigation.load_map("res://maps/campaign_intro_base.json")
+	var map = navigation.load_map(navigation.CAMPAIGN_BASE_PATH)
 	# Only the authored, already opted-in navigation map can authorize Hex loading.
 	if map == null or map.get_grid_topology() != "hex_axial_v1" or String(map.get_tactical_grid_rules()).is_empty():
 		return {"ok":false,"reason":"checkpoint_base_not_hex_enabled"}
@@ -97,8 +97,7 @@ static func preflight_campaign_hex_checkpoint(flow: Node, payload: Dictionary) -
 	adapter._base_personnel = base
 	if base.has_method("set_initial_modular_base"):
 		base.call("set_initial_modular_base", Dictionary(supply.get_supply_snapshot().get("modular_base", {})))
-	base.configure(candidate, candidate, simulation, {})
-	simulation.set_physics_process(false)
+	base.configure(candidate, candidate, simulation, {}, map, false)
 	adapter.sync_crafts()
 	base._refresh_home_craft_blockers()
 	# Turmschuetzensitz (Feld "gunner", fehlt in alten Staenden) beim Owner der Wegwerf-Basis wiederherstellen.
@@ -112,6 +111,10 @@ static func preflight_campaign_hex_checkpoint(flow: Node, payload: Dictionary) -
 		if result.get("ok", false): result = simulation.call("validate_prepared_hex_checkpoint_restore", result.prepared)
 	candidate.member_reader.free()
 	candidate.free()
+	# Preflight uses campaign geometry without paid Skirmish tile edits and never
+	# commits a restore. Pass the authored map on after freeing the candidate.
+	if result.get("ok", false):
+		result["base_navigation_map"] = map
 	return result
 
 
@@ -254,8 +257,13 @@ func configure(flow: Node, screen: Control) -> void:
 		if _campaign_mode and _base_personnel.has_method("set_initial_modular_base"):
 			_base_personnel.call("set_initial_modular_base", Dictionary(_supply.get_supply_snapshot().get("modular_base", {})))
 		var base_checkpoint: Dictionary = Dictionary(_flow.get("_campaign_start").get("checkpoint")) if _campaign_mode else {}
-		_base_personnel.configure(_flow, _screen, _simulation, {} if base_checkpoint.has("hex_tactical") else base_checkpoint)
-		if base_checkpoint.has("hex_tactical") or (_campaign_mode and bool(_flow.get("_campaign_start").get("active_restore_in_progress"))): _simulation.set_physics_process(false)
+		var restores_hex := base_checkpoint.has("hex_tactical")
+		var base_navigation_map: RefCounted
+		if _campaign_mode:
+			base_navigation_map = _flow.get("_campaign_start").take_base_navigation_map()
+		# Hex checkpoint finalization prewarms the restored terrain revision.
+		_base_personnel.configure(_flow, _screen, _simulation, {} if restores_hex else base_checkpoint, base_navigation_map, not restores_hex)
+		if _campaign_mode and bool(_flow.get("_campaign_start").get("active_restore_in_progress")): _simulation.set_physics_process(false)
 		if _campaign_mode and not base_checkpoint.has("hex_tactical") and _base_personnel.has_method("sync_modular_base"):
 			_base_personnel.call("sync_modular_base", Dictionary(_supply.get_supply_snapshot().get("modular_base", {})))
 		_screen.call("configure_base_personnel_bridge", _base_personnel)

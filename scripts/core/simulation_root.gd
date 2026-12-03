@@ -2886,6 +2886,10 @@ func get_hex_unit_state(unit_id: String) -> Dictionary:
 	return _hex_ground_runtime.read_unit(unit_id) if is_hex_ground_runtime_active() else {}
 
 
+func get_hex_unit_sight_state(unit_id: String) -> Dictionary:
+	return _hex_ground_runtime.read_unit_sight_state(unit_id) if is_hex_ground_runtime_active() else {}
+
+
 ## Read-only lifetime of an admitted actor; never an admission or command token.
 func get_hex_actor_execution_binding(unit_id:String)->Dictionary:
 	if not is_hex_ground_runtime_active() or not _hex_ground_runtime.has_unit(unit_id):return {}
