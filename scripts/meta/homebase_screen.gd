@@ -9448,7 +9448,8 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 			# Ganzer Trupp bleibt der Normalfall; eine Einzelperson geht ueber "board_person" (Passagier- oder Turmschuetzenplatz).
 			data["whole_fireteam"] = true
 		if not data.has("unit_id"):
-			data["unit_id"] = _focused_unit_id
+			# Ein Truppbefehl bindet seine Mitglieder, nicht die zuletzt fokussierte Person.
+			data["unit_id"] = "" if data.get("whole_fireteam", false) else _focused_unit_id
 		if not data.has("fireteam_id"):
 			data["fireteam_id"] = _focused_fireteam_id
 		if not data.has("craft_id"):
