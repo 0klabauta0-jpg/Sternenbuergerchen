@@ -41,6 +41,8 @@ func _run() -> void:
  rig.scene.free()
  _test_queued_embarked_actor(script)
  _test_rebound_embarked_actor(script)
+ _test_retiring_batch_owner(script)
+ _test_retiring_batch_owner_before_prepare(script)
  done()
 func done() -> void:
  print("RESULTS: %d passed, %d failed" % [passed,failed])
@@ -88,3 +90,35 @@ func _test_rebound_embarked_actor(script: GDScript) -> void:
   var result: Dictionary = batch.commit_restore(prepared.prepared)
   _check(not result.get("ok",false) and a.export_mission_actor_checkpoint() == before, "rebound embarked identity rejects batch without publishing crew")
  rig.scene.free()
+
+func _test_retiring_batch_owner(script: GDScript) -> void:
+ for retire_registry in [true, false]:
+  var rig: Dictionary = _selection_rig(PackedStringArray(["a"]))
+  var batch = script.new()
+  var a = rig.actors.a
+  var saved: Dictionary = JSON.parse_string(JSON.stringify(batch.export_actors(rig.sim)))
+  var positions := {"a":a.global_position}
+  rig.units.unregister_unit("a")
+  var prepared: Dictionary = batch.prepare_restore(rig.sim,saved,positions,["a"])
+  _check(prepared.get("ok",false), "live root and registry prepare embarked actor")
+  if prepared.get("ok",false):
+   var before: Dictionary = a.export_mission_actor_checkpoint()
+   if retire_registry: rig.units.queue_free()
+   else: rig.sim.queue_free()
+   var result: Dictionary = batch.commit_restore(prepared.prepared)
+   _check(not result.get("ok",false) and a.export_mission_actor_checkpoint() == before, "retiring root or registry rejects embarked batch")
+  rig.scene.free()
+
+func _test_retiring_batch_owner_before_prepare(script: GDScript) -> void:
+ for retire_registry in [true, false]:
+  var rig: Dictionary = _selection_rig(PackedStringArray(["a"]))
+  var batch = script.new()
+  var a = rig.actors.a
+  var saved: Dictionary = JSON.parse_string(JSON.stringify(batch.export_actors(rig.sim)))
+  var positions := {"a":a.global_position}
+  rig.units.unregister_unit("a")
+  if retire_registry: rig.units.queue_free()
+  else: rig.sim.queue_free()
+  _check(not batch.export_actors(rig.sim,["a"]).get("ok",false), "retiring root or registry rejects capture")
+  _check(not batch.prepare_restore(rig.sim,saved,positions,["a"]).get("ok",false), "retiring root or registry rejects preparation")
+  rig.scene.free()
