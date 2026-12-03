@@ -20,11 +20,23 @@ func _static_checks() -> void:
 	for entry: Dictionary in arrows.get("hints", arrows.get("arrows", [])):
 		if String(entry.get("id", "")) == "m1_upload": upload_text = JSON.stringify(entry)
 	_check(upload_text.contains("PolisaCategory_administration") and not upload_text.contains("BaseAction_data"), "Hinweiskette m1_upload zeigt auf die Verwaltung, nicht aufs Datenterminal")
-	var visual: Node3D = load("res://scenes/terrain/polisa_station_visual.tscn").instantiate()
+	var visual: Node3D = load("res://scenes/terrain/polisa_station_field_visual.tscn").instantiate()
 	root.add_child(visual)
 	await process_frame
 	var kit: Dictionary = visual.get_meta("polisa_kit_parts", {})
-	_check(bool(kit.get("ring", false)) and visual.get_node_or_null("PolisaKitRing") != null, "Polisa zeigt das Ring-Modell des Bausatzes")
+	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/polisar_r09_20261114/layout_field_compiled.json"))
+	var shaft: Dictionary = layout.engineering
+	var left: Node3D = visual.get_node_or_null("PolisaKitRing")
+	var right: Node3D = visual.get_node_or_null("PolisaKitRingRight")
+	_check(bool(kit.get("ring", false)) and left != null and right != null, "Polisa zeigt beide Tripo-Ringe")
+	if left != null and right != null:
+		for index in range(2):
+			var ring: Node3D = [left, right][index]
+			var center := ring.transform * Vector3(0.0, 0.0452, 0.0)
+			var bearing := Vector3(float(shaft.ring_x[index]), float(shaft.axle_y), float(shaft.axle_z))
+			_check(center.is_equal_approx(bearing) and ring.basis.y.normalized().is_equal_approx(Vector3.LEFT),
+				"Tripo-Ring %d steht senkrecht auf der Blender-Achse" % (index + 1))
+	_check(visual.has_node("PolisaRingMounts"), "Streben verbinden beide Ringe mit der Achse")
 	_check(int(kit.get("rear_rooms", 0)) == 2 and visual.get_node_or_null("PolisaRoom_administration") != null and visual.get_node_or_null("PolisaRoom_medical") != null, "Polisa zeigt die Raeume Verwaltung und Krankenstation")
 	visual.queue_free()
 
