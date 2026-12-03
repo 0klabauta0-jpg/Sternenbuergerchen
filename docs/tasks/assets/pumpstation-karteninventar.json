@@ -175,8 +175,8 @@
     {
       "map": "satellite_crash_site.json",
       "object_types": {
-        "frontier_scene_solid": 325,
-        "glut_sandstone_04": 288,
+        "frontier_scene_solid": 391,
+        "glut_sandstone_04": 285,
         "resource_wreck_solid": 114
       },
       "pads": 1,
@@ -728,6 +728,22 @@
           1.45401,
           1.05958
         ]
+      },
+      "deployment_map_overrides": {
+        "satellite_crash_site.json": {
+          "asset": "fuel_unit",
+          "center": [
+            5.0,
+            18.1
+          ],
+          "scale": 7.0858,
+          "height_m": 5.0,
+          "end_size_in_world_units": [
+            7.08234,
+            5.81603,
+            4.23833
+          ]
+        }
       }
     },
     {

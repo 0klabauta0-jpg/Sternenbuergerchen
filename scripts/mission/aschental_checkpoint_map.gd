@@ -33,6 +33,9 @@ static func load_previous() -> RefCounted:
 	var presentation: Dictionary = map.get_place_presentation()
 	presentation["props"] = Array(presentation.get("props", [])).filter(
 		func(prop: Dictionary) -> bool: return prop.get("asset") != "aschental_pumpstation")
+	for prop: Dictionary in presentation["props"]:
+		if prop.get("asset") == "fuel_unit":
+			prop.merge(delta.get("fuel_placement", {}), true)
 	map.set_place_presentation(presentation)
 	map.remove_marker("aschental_pumpstation")
 	return map

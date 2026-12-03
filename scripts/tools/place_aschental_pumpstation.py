@@ -4,7 +4,10 @@ import json
 from math import sqrt
 from pathlib import Path
 
-MAP_PATH = Path(__file__).resolve().parents[2] / "maps/satellite_crash_site.json"
+PROJECT = Path(__file__).resolve().parents[2]
+MAP_PATH = PROJECT / "maps/satellite_crash_site.json"
+PIPE_PATH = PROJECT / "data/reference/aschental_pipe_cells.json"
+HEX_NEIGHBORS = ((1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1))
 SCALE = 0.2908 * 4.0
 ROW = -6
 ROW_HEIGHT = sqrt(3) / 2
@@ -12,6 +15,12 @@ ORIGIN_X = -4.75
 ORIGIN_Z = ROW * ROW_HEIGHT + 2.0 * SCALE
 POD_SCALE = 13.6 / SCALE
 POD_X = -5.95 + 0.08 - 0.4895 * POD_SCALE
+FUEL_CENTER = (5.0, 18.1)
+FUEL_SCALE = 1.77145 * 4.0
+# Measured raw tank mesh spans z +/-0.299072 and x +/-0.499756.
+# Under the original quarter-turn those axes swap in the map.
+FUEL_HALF_X = 0.299072 * FUEL_SCALE
+FUEL_HALF_Z = 0.499756 * FUEL_SCALE
 
 
 def inside(x, z, rect):
@@ -75,6 +84,16 @@ def build(map_data):
     }
     presentation["props"] = [old for old in presentation["props"] if old["asset"] != prop["asset"]]
     presentation["props"].append(prop)
+    fuel_props = [placed for placed in presentation["props"] if placed.get("asset") == "fuel_unit"]
+    if len(fuel_props) != 1:
+        raise ValueError("Expected the three-cylinder fuel station by the landing pad")
+    fuel_props[0].update(center=list(FUEL_CENTER), scale=FUEL_SCALE)
+
+    pipe_footprint = json.loads(PIPE_PATH.read_bytes())
+    pipe_cells = {tuple(cell) for cell in pipe_footprint["blockers"]}
+    crossing_cells = {tuple(cell) for cell in pipe_footprint["crossing"]}
+    pipe_cover = {(q + dq, r + dr) for q, r in pipe_cells for dq, dr in HEX_NEIGHBORS}
+    pipe_cover -= pipe_cells | crossing_cells
 
     # Gentle unpaved service lane from the landing approach to the station forecourt.
     waypoints = [(8.0, 7.0), (3.5, 6.5), (-6.0, 4.2), (-15.0, 4.7), (-21.0, 3.2)]
@@ -94,13 +113,30 @@ def build(map_data):
         q, r = tile["grid_position"]["x"], tile["grid_position"]["y"]
         px, pz = q + r * .5, r * ROW_HEIGHT
         lx, lz = (px - ORIGIN_X) / SCALE, (pz - ORIGIN_Z) / SCALE
-        if not inside(lx, lz, (-19, 23, -8, 19)):
+        fuel = abs(px - FUEL_CENTER[0]) <= FUEL_HALF_X and abs(pz - FUEL_CENTER[1]) <= FUEL_HALF_Z
+        grid = (q, r)
+        if not (fuel or grid in pipe_cells or grid in pipe_cover or grid in crossing_cells) and not inside(lx, lz, (-19, 23, -8, 19)):
             continue
         if tile["height_level"] != 0:
+            if fuel:
+                raise ValueError(f"Fuel tank foundation crosses a height step at {(q, r)}")
             continue
-        cell = station_cell(lx, lz, r)
+        cell = 3 if fuel else station_cell(lx, lz, r)
         lane = any(segment_distance(px, pz, a, b) <= 0.80 for a, b in zip(waypoints, waypoints[1:]))
+        if cell is None and grid in pipe_cells:
+            if tile.get("object_type_id", "") in ("", "glut_sandstone_04", "frontier_scene_solid"):
+                tile.update(object_type_id="frontier_scene_solid", object_height=1, walkable=False,
+                            blocks_los=False, cover_value=0, object_rotation_degrees=0, object_scale=1)
+                edited += 1
+                blocked += 1
+            continue
+        if cell is None and grid in crossing_cells:
+            cell = 0
+            lane = True
         if cell is None and not lane:
+            if grid in pipe_cover and tile["walkable"] and not tile.get("object_type_id"):
+                tile["cover_value"] = max(35, tile["cover_value"])
+                edited += 1
             continue
         if tile.get("object_type_id", "") not in ("", "glut_sandstone_04", "frontier_scene_solid"):
             raise ValueError(f"Unreviewed object at {(q, r)}: {tile['object_type_id']}")
@@ -114,7 +150,8 @@ def build(map_data):
         else:
             for field in ("object_type_id", "object_height", "object_rotation_degrees", "object_scale"):
                 tile.pop(field, None)
-            tile.update(walkable=True, blocks_los=False, cover_value=0)
+            cover_value = 35 if grid in pipe_cover else 0
+            tile.update(walkable=True, blocks_los=False, cover_value=cover_value)
             if lane and tile["surface_type"] == "ground":
                 tile["surface_type"] = "sand"
         edited += 1

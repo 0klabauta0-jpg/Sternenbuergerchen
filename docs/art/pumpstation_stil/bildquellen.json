@@ -194,7 +194,7 @@
   "aschental_kartenaufnahmen": {
     "status": "Implementierter Kartenstand zur Sichtung. Björns Bildfreigabe gilt der Laborprobe.",
     "asset": "res://art/pumpstation_massprobe/aschental_station.scn",
-    "asset_sha256": "53b12c12b3a0b82c58347e0b6055625a356c9a5e2748820338e34bbce7f3c495",
+    "asset_sha256": "aac13e0b19965dfa38d961f234dd5cbb59b2e7380cb73a437e0db488ed79e954",
     "karte": "res://maps/satellite_crash_site.json",
     "faktor": 4.0,
     "nachbarfelder": [
@@ -210,28 +210,28 @@
     "quellen": [
       {
         "rolle": "Aschental · Start",
-        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Spielkarte\\Aschental-28.png",
-        "sha256": "30a4d6b6c4895edaeb9da5a51de4788602e0dd6c49529c28b446cecceddf3d52",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Korrektur\\Aschental-28.png",
+        "sha256": "f8af4629f67e91c074290174f1fe86ad18aaa3f5305243c5fad0572a31d7bae3",
         "vorschau": "aschental-start.jpg",
-        "vorschau_sha256": "b4e5e5511ecd1d77f99916f71251ab537da6670dca4e81adf5b9abbd8cd88e0c",
+        "vorschau_sha256": "ef2c9c00a20a408d362fde643bde36f197ded784fe5f2ce9e78f352ff3493684",
         "kamera": "Kartenaufnahme bei 4,00 · 45° Azimut, 35° Elevation, 27,94 orthografisch.",
         "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
       },
       {
         "rolle": "Aschental · Übersicht",
-        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Spielkarte\\Aschental-34.png",
-        "sha256": "725e1fccfee2f426373b02fa03615c8a64664709f48fa8638495e429885dd6e5",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Korrektur\\Aschental-34.png",
+        "sha256": "0125cb6c92824d3f3e7673785329237adc845f87fe842deb759213afee14dc45",
         "vorschau": "aschental-uebersicht.jpg",
-        "vorschau_sha256": "cd328df020b84818552359850ab5928ab376543af99bd709963c1348ce9cdb45",
+        "vorschau_sha256": "e4fee0790a5c58ae94c5575ef3f858f2a4aabcd0d25a73e76380cb48fe9141ce",
         "kamera": "Gleicher Ausschnitt und Sonnenstand · eine Zoomstufe weiter, 33,52 orthografisch.",
         "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
       },
       {
         "rolle": "Aschental · Tür",
-        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Spielkarte\\Aschental-5.png",
-        "sha256": "87c2e260d99f60c12ff9c54dffee1d89e02532d3b8e7c95439af97df6c0a025e",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Korrektur\\Aschental-5.png",
+        "sha256": "9d899ad20a0a06f6f9760d8297fe5ad615ea88fad65fca9dd06310c7767fed03",
         "vorschau": "aschental-tuer.jpg",
-        "vorschau_sha256": "2ec4bcb6162070efb073168a2571acf5a7b0fa2192af8664bd36706acb271ebb",
+        "vorschau_sha256": "4aefc706eacb32bdb9a2cc1660280a032968f9d98f0dd8a99bb530611b416aaa",
         "kamera": "Frontansicht mit leichter und mittlerer Rüstung auf Nachbarfeldern. Freie Höhe im importierten Rahmen 2,100153 m.",
         "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
       },
@@ -246,10 +246,10 @@
       },
       {
         "rolle": "Aschental · Schritt durch die Tür",
-        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Spielkarte\\Aschental-Tuerschritt.png",
-        "sha256": "af3bf1049238859af08935f8c7c47187b1ecd36ef3570360ca8d13ae2aa8f8c3",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Korrektur\\Aschental-Tuerschritt.png",
+        "sha256": "a4698e53acc1dee9c944f07d8275c988634209685bb5c3229b66388d92b68eec",
         "vorschau": "aschental-tuerschritt.jpg",
-        "vorschau_sha256": "44534b14d03fcf46cbdbaf269a22121c7ffe1e5ca20fd838588f72cd71006990",
+        "vorschau_sha256": "5b21af05fab88b6683f94f53d19a1458ed4b560cdd6094a57d5b0c7b498776bf",
         "kamera": "Eine ausgerüstete Figur im Schritt über das Türhex, daneben die zweite in Idle. Die Dachprojektion zeigt den Innenraum.",
         "ursprung": "Godot 4.6.2 · echte Hex-Bewegung und TerrainMap3DView"
       }

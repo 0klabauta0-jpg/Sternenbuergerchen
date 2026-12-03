@@ -6,6 +6,10 @@ const HOME := "res://art/homepod_massprobe/homepod_tuer_210.glb"
 const TERRAIN := "res://art/pumpstation_massprobe/landschaft.scn"
 const OUTPUT := "res://art/pumpstation_massprobe/aschental_station.scn"
 const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
+const HEX = preload("res://scripts/terrain/hex_grid.gd")
+const PIPE_DATA := "res://data/reference/aschental_pipe_cells.json"
+const SITE_PLANE := Vector2(-4.75, -2.869752422706632)
+const EXPOSED_PIPE_HEIGHT := 0.30
 const POD_SCALE := 13.6 / FIELD_SCALE.UNITS_PER_METER
 const FLOOR := 0.13
 const OPENING_HEIGHT := 2.10
@@ -50,10 +54,14 @@ func _build() -> void:
 	pod.position = Vector3(-5.95 + 0.08 - 0.4895 * POD_SCALE, FLOOR - 0.066 * POD_SCALE, -1.60)
 	var pod_roof := pod.find_child("Dach", true, false) as Node3D
 	pod_roof.name = "Homepoddach"
-	pod_roof.position.y += 0.21 / POD_SCALE
 	# One opening in the east wall leading straight into the gang, one in the original front.
 	_cut(pod, tech, AABB(Vector3(-10.22, FLOOR + 0.008, -2.94), Vector3(4.62, OPENING_HEIGHT, 1.88)))
 	var threshold := pod.position + Vector3(0.009 * POD_SCALE, 0.0, 0.367 * POD_SCALE)
+	# Keep the rounded roof edge at the approved height. Only the concealed
+	# underside where it protrudes into the open entrance needs the clearance cut.
+	var roof_frame := tech.global_transform.affine_inverse() * pod_roof.global_transform
+	_remesh(pod_roof, roof_frame, AABB(
+		Vector3(threshold.x - 0.72, FLOOR + 1.65, 1.68), Vector3(1.44, 0.49, 0.47)), false)
 	_cut(pod, tech, AABB(Vector3(threshold.x - 0.86, FLOOR + 0.009, threshold.z - 2.75), Vector3(1.72, OPENING_HEIGHT - 0.007, 3.83)), &"tripo_part_206")
 
 	var frame := pod.find_child("tripo_part_206", true, false) as Node3D
@@ -63,11 +71,9 @@ func _build() -> void:
 	interior_floor.roughness = 0.96
 	_box(tech, "HomepodLaufboden", Vector3(-16.85, FLOOR - 0.025, -5.21), Vector3(10.73, 0.025 + POD_FINISHED_FLOOR, 7.72), interior_floor)
 
-	# Seal the raised roof at the original wall line, inside the existing overhang.
 	var flashing := StandardMaterial3D.new()
 	flashing.albedo_color = Color("#9c9078")
 	flashing.roughness = 0.90
-	_box(tech, "HomepodDachfuge", Vector3(-16.96, FLOOR + 2.17, 2.41), Vector3(10.62, 0.23, 0.08), flashing)
 	_box(tech, "Werkstattvortritt", Vector3(4.0, FLOOR - 0.10, 0.14), Vector3(12.1, 0.16, 0.48), flashing)
 
 	material.albedo_color = Color("#685b51")
@@ -80,14 +86,17 @@ func _build() -> void:
 
 	# Aschental has a flat dry stream bed. Raise only the descending pipe and intake,
 	# in the same profile at their junction, keeping the tank-side flange in place.
-	_lift_stream_pipe(tech.get_node("Leitung_zur_Ansaugung"), tech)
+	var pipe := tech.get_node("Leitung_zur_Ansaugung") as MeshInstance3D
+	_lift_stream_pipe(pipe, tech)
 	tech.get_node("Ansaugsockel_im_Kies").position.y += 1.97
 	tech.get_node("Tankfeld").position.y += 0.095
 	_add_bank_rocks(station)
 
 	_set_owners(station, station)
 	var packed := PackedScene.new()
-	var result := packed.pack(station)
+	var result := _write_pipe_hexes(pipe)
+	if result == OK:
+		result = packed.pack(station)
 	if result == OK:
 		result = ResourceSaver.save(packed, OUTPUT, ResourceSaver.FLAG_COMPRESS)
 	station.free()
@@ -145,6 +154,41 @@ func _lift_stream_pipe(mesh_node: MeshInstance3D, reference: Node3D) -> void:
 	_remesh(mesh_node, reference.global_transform.affine_inverse() * mesh_node.global_transform, AABB(), true)
 
 
+
+func _write_pipe_hexes(pipe: MeshInstance3D) -> Error:
+	var pipe_cells: Dictionary = {}
+	var crossing_cells: Dictionary = {}
+	var faces := pipe.mesh.get_faces()
+	for index in range(0, faces.size(), 3):
+		var a := pipe.to_global(faces[index]) * FIELD_SCALE.UNITS_PER_METER
+		var b := pipe.to_global(faces[index + 1]) * FIELD_SCALE.UNITS_PER_METER
+		var c := pipe.to_global(faces[index + 2]) * FIELD_SCALE.UNITS_PER_METER
+		var pitch := maxi(1, ceili(maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a))) / 0.20))
+		for i in range(pitch + 1):
+			for j in range(pitch + 1 - i):
+				var point := a + (b - a) * (float(i) / pitch) + (c - a) * (float(j) / pitch)
+				var plane := Vector2(point.x, point.z) + SITE_PLANE
+				var grid: Vector2i = HEX.round_axial(HEX.plane_to_axial(plane))
+				if point.y >= EXPOSED_PIPE_HEIGHT:
+					pipe_cells[grid] = true
+				elif point.y < -0.15 and plane.x >= 9.0 and plane.x <= 12.1:
+					crossing_cells[grid] = true
+	for grid in pipe_cells:
+		crossing_cells.erase(grid)
+	var file := FileAccess.open(PIPE_DATA, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify({"blockers": _sorted_grid_pairs(pipe_cells), "crossing": _sorted_grid_pairs(crossing_cells)}, "\t") + "\n")
+	var status := file.get_error()
+	file.close()
+	return status
+
+
+func _sorted_grid_pairs(cells: Dictionary) -> Array:
+	var grids := cells.keys()
+	grids.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	return grids.map(func(grid: Vector2i) -> Array: return [grid.x, grid.y])
+
 func _remesh(node: MeshInstance3D, transform: Transform3D, opening: AABB, lift: bool) -> void:
 	var mesh := ArrayMesh.new()
 	var inverse := transform.affine_inverse()
@@ -164,11 +208,9 @@ func _remesh(node: MeshInstance3D, transform: Transform3D, opening: AABB, lift: 
 			for k in range(start, start + 3):
 				var i: int = k if indices == null or indices.is_empty() else indices[k]
 				var p := transform * points[i]
-				if lift:
-					p.y += 1.97 * smoothstep(5.5, 15.0, p.z)
 				polygon.append([p, normals[i], uvs[i] if uvs != null and not uvs.is_empty() else Vector2.ZERO])
 			if lift:
-				emitted += _emit(tool, polygon, inverse)
+				emitted += _emit_pipe(_split_pipe_face(polygon), tool, inverse)
 				continue
 			# Partition by the six planes. Emit each exterior polygon once.
 			for axis in 3:
@@ -186,6 +228,32 @@ func _remesh(node: MeshInstance3D, transform: Transform3D, opening: AABB, lift: 
 		tool.commit(mesh)
 	node.mesh = mesh
 
+
+
+func _split_pipe_face(polygon: Array) -> Array:
+	# Long original segments straddle the crossing. Split those faces before
+	# lowering the pipe so the central run actually lies below the approach.
+	var strips: Array = []
+	for world_x: float in [6.7, 7.85, 9.0, 12.1, 13.25, 14.4]:
+		var limit := (world_x - SITE_PLANE.x) / FIELD_SCALE.UNITS_PER_METER
+		strips.append(_clip(polygon, 0, limit, false))
+		polygon = _clip(polygon, 0, limit, true)
+	strips.append(polygon)
+	return strips
+
+
+func _emit_pipe(strips: Array, tool: SurfaceTool, inverse: Transform3D) -> int:
+	var emitted := 0
+	for strip: Array in strips:
+		var bent: Array = []
+		for vertex: Array in strip:
+			var p: Vector3 = vertex[0]
+			var x := SITE_PLANE.x + p.x * FIELD_SCALE.UNITS_PER_METER
+			var burial := smoothstep(6.7, 9.0, x) * (1.0 - smoothstep(12.1, 14.4, x))
+			p.y += 1.97 * smoothstep(5.5, 15.0, p.z) - burial * 2.15
+			bent.append([p, vertex[1], vertex[2]])
+		emitted += _emit(tool, bent, inverse)
+	return emitted
 
 func _clip(polygon: Array, axis: int, limit: float, above: bool) -> Array:
 	var result: Array = []

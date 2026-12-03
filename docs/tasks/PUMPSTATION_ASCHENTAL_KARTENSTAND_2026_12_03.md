@@ -8,7 +8,15 @@ Im Einzelspieler die Kampagne starten. Den Satellitenauftrag annehmen, mit der C
 
 Die Sternkartenliste hat in Aschental einen benannten Ort und 104 explizite Props auf 512 × 256 Feldern. Kestrel und Windbruch haben jeweils zwei Orte und 132 bzw. 141 Props. Relaisgrat hat 58 Props auf 128 × 128 Feldern. Der Baustandort liegt etwa 21 Einheiten vom Pad entfernt zwischen vorhandenem Hang und trockenem Bach. Die native Vorheraufnahme zeigt Felsgruppen, die beim Grundriss berücksichtigt werden mussten.
 
-Der Autorenskriptlauf setzt die Anlage und die Zufahrt in die vorgesehene Karte. Beim Vergleich mit 948040faf sind 291 Tile-Daten geändert. Die bestehenden Missionsmarker und Patrouillen bleiben an ihren Positionen. Die Technik setzt auf den vorhandenen Talboden und Tageslicht. Wand, Tanks, Kisten, Generator und Ufersteine nutzen die vorhandene Blocker-Darstellung und die Tile-Wahrheit. Die Dächer reagieren auf Figuren im Innenraum.
+Der Autorenskriptlauf setzt die Anlage und die Zufahrt in die vorgesehene Karte. Beim Vergleich mit 948040faf sind 408 Tile-Datensätze geändert. Die bestehenden Missionsmarker und Patrouillen bleiben an ihren Positionen. Die Technik setzt auf den vorhandenen Talboden und Tageslicht. Wand, Tanks, Kisten, Generator und Ufersteine nutzen die vorhandene Blocker-Darstellung und die Tile-Wahrheit. Die Dächer reagieren auf Figuren im Innenraum.
+
+### Dach, Tankstation, Stiefel und Rohr
+
+- Der nachgebaute gerundete Dachrand bleibt in Originalposition. Der für die Öffnung nötige Ausschnitt liegt an der verdeckten Innenseite. Der importierte Innensturz hat über dem eingesetzten Laufboden weiterhin 2,100153 m lichte Höhe.
+- Die drei stehenden Zylinder am Pad stammen aus der ursprünglichen Tankstation. Ihr Produktionsfaktor 7,0858 auf die normierte Quelle ergibt eine modellierte Höhe von 5,00 m. Das Depot steht am flachen neuen Platz und hält Abstand zum Pad und zum Pumpstationsrohr. Sein Fußabdruck sperrt die zugeordneten Hexfelder.
+- Die Tripo-Animationen für Stand und Gehen führen eine aus den tatsächlich verformten Stiefeln gemessene Höhenkurve an der visuellen Modellwurzel. 19 Phasen pro Clip und Rüstung ergeben im Prüfer maximal rund 1,33 cm Sohlenabweichung vom Terrain. Die Laufanimation kann weiterhin eine Flugphase haben.
+- Die offene Rohrleitung blockiert den Schritt auf ihre besetzten Felder. Begehbare Nachbarfelder erhalten leichte Deckung mit Wert 35 im bestehenden Geländeprofil. An der Padzufahrt liegt die Leitung unter dem Weg. Ein echter Bewegen-Befehl quert dort die Felder um (6, 9) und (7, 8). Klettern und Unterkriechen am offenen Rohr sind keine ausführbaren Bewegungsaktionen.
+
 
 ## Physischer Bezug und Belege
 
@@ -42,7 +50,7 @@ Für direkt gesetzte Referenz-Props sind Fass 0,60 × 0,90 × 0,60 m, Kistenstap
 - Die [Godot-Quelldatei](../../scripts/tools/build_aschental_pumpstation.gd) baut die Station mit aktiver Rendering-Ausgabe. Das [Platzierungsskript](../../scripts/tools/place_aschental_pumpstation.py) reproduziert Standfläche und Zufahrt. Die ursprüngliche F6-Szene und ihre Bilder bleiben als Vorprobe erhalten.
 - Der [Stationsverifier](../../scripts/tests/aschental_pumpstation_verifier.gd) prüft Grundmaß, native Dreiecke, Tür, Gang, Wand, Belegung und die reale Root-Route. SB_PUMP_MAP_CAPTURE benennt den Ausgabeordner der optionalen 1920 × 1080-Aufnahmen. Für den identischen Vorhervergleich SB_PUMP_BASELINE_MAP auf die Aschental-JSON von 948040faf setzen. Der [Kampagnenverifier](../../scripts/tests/aschental_pumpstation_campaign_verifier.gd) verwendet das normale Kampagnenrouting aus einem privaten Profil.
 - Bei aktiven Aschental-Checkpoints mit genau dem registrierten Vorgänger-Fingerprint rekonstruiert der [Checkpoint-Adapter](../../scripts/mission/aschental_checkpoint_map.gd) den vorherigen Kartenstand für diesen Einsatz. Der volle Registry-Fingerprint bleibt Teil der normalen Restore-Prüfung. Das Argument --legacy-map am Stationsverifier weist die frühere Registry exakt nach. Eine neue Ankunft lädt die Karte mit der Station.
-- Frischer Git-Import und der Stationsverifier wurden getrennt vom vorhandenen Importcache ausgeführt. Messungen am unveränderten Renderer liefern bei 33,52 vor und nach Einbau 410 bzw. 555 sichtbare Draw Calls und 841.104 bzw. 918.274 sichtbare Primitive. Die kurzen Einzelmessungen erfassen keinen isolierten GPU-Zeitvergleich, weil auf dem Rechner andere Godot-Läufe liefen.
+- Frischer Git-Import und der Stationsverifier wurden getrennt vom vorhandenen Importcache ausgeführt. Messungen am unveränderten Renderer liefern bei 33,52 vor und nach Einbau 410 bzw. 552 sichtbare Draw Calls und 841.104 bzw. 918.284 sichtbare Primitive. Die kurzen Einzelmessungen erfassen keinen isolierten GPU-Zeitvergleich, weil auf dem Rechner andere Godot-Läufe liefen.
 
 ## Teststand
 

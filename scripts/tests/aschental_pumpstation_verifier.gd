@@ -11,6 +11,8 @@ const BLOCKING = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const DRESSING = preload("res://scripts/terrain/place_reference_dressing.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const LEGACY = preload("res://scripts/mission/aschental_checkpoint_map.gd")
+const HEX = preload("res://scripts/terrain/hex_grid.gd")
+const PIPE_CELLS := "res://data/reference/aschental_pipe_cells.json"
 const PATH := LEGACY.PATH
 const ENTRY_ROUTE := [Vector2i(-20, 2), Vector2i(-19, 1), Vector2i(-18, 0), Vector2i(-18, -1), Vector2i(-17, -2)]
 const GANG_FIRST := Vector2i(-13, -6)
@@ -41,7 +43,7 @@ func _run() -> void:
 			for i in 2:
 				var actor: Node2D = [medium, light][i]
 				var grid: Vector2i = ENTRY_ROUTE[0] - Vector2i(i, 0)
-				var plane: Vector2 = preload("res://scripts/terrain/hex_grid.gd").axial_to_plane(Vector2(grid))
+				var plane: Vector2 = HEX.axial_to_plane(Vector2(grid))
 				actor.unit_id = "baseline_%d" % i
 				actor.armor_id = ["medium", "light"][i]
 				actor.team_id = "team_alpha"
@@ -66,6 +68,7 @@ func _run() -> void:
 	var models := DRESSING.build(stage, map.get_place_presentation())
 	var station := models.root.get_node("Pumpstation") as Node3D
 	_verify_mesh(station)
+	var fuel_footprint := _verify_fuel_station(station, models.root, map.get_place_presentation().pads[0])
 	_check(models.dach.building_count() >= 4, "authored roof zones register in the normal dressing path")
 	stage.free()
 
@@ -79,6 +82,9 @@ func _run() -> void:
 	for tile in map.get_tiles():
 		terrain.register_tile(tile)
 	BLOCKING.apply_to_registry(map, terrain)
+	var fuel_cells: Array[Vector2i] = BLOCKING.cells_in_rect(fuel_footprint)
+	_check(not fuel_cells.is_empty() and fuel_cells.all(func(cell: Vector2i) -> bool:
+		return not terrain.is_walkable(cell) and terrain.blocks_los_at_grid(cell)), "fuel station footprint blocks passage and sight")
 	sim.terrain_registry_path = sim.get_path_to(terrain)
 	sim.unit_registry_path = sim.get_path_to(registry)
 	sim.set_physics_process(false)
@@ -112,6 +118,7 @@ func _run() -> void:
 		_check(tick_limit > 0 and sim.get_hex_unit_state(medium.unit_id).get("grid") == target, "actual actor arrives at %s" % str(target))
 		if tick_limit == 0:
 			break
+	_verify_pipe_route(sim, terrain, registry)
 	sim.free()
 	medium.free()
 	light.free()
@@ -120,6 +127,72 @@ func _run() -> void:
 	print("ASCHENTAL_PUMPSTATION failures=", failures)
 	quit(0 if failures == 0 else 1)
 
+
+
+
+
+func _verify_pipe_route(sim: Node, terrain: Node, registry: Node) -> void:
+	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PIPE_CELLS))
+	var exposed: Array[Vector2i] = []
+	var crossing: Array[Vector2i] = []
+	for pair in layout.blockers:
+		exposed.append(Vector2i(int(pair[0]), int(pair[1])))
+	for pair in layout.crossing:
+		crossing.append(Vector2i(int(pair[0]), int(pair[1])))
+	_check(not exposed.is_empty() and exposed.all(func(cell: Vector2i) -> bool:
+		return not terrain.is_walkable(cell)), "exposed pipe is a real movement obstacle")
+	_check(not crossing.is_empty() and crossing.all(func(cell: Vector2i) -> bool:
+		return terrain.is_walkable(cell)), "the buried pipe leaves the normal crossing free")
+	var cover_field := false
+	for cell: Vector2i in exposed:
+		for neighbor: Vector2i in HEX.neighbors(cell):
+			if terrain.is_walkable(neighbor) and terrain.get_cover_at_world(terrain.grid_to_world(neighbor)) == 35:
+				cover_field = true
+	_check(cover_field, "standable fields beside the exposed pipe grant light cover")
+	var actor := _actor("pipe_crossing", "light", sim, registry)
+	var admission: Array[Dictionary] = [{"unit_id": actor.unit_id, "grid": Vector2i(5, 11)}]
+	sim.admit_hex_ground_units(admission)
+	var goal := Vector2i(7, 7)
+	var token := "cross_buried_pipe"
+	sim.enqueue_command({"type": "move_to_position", "unit_id": actor.unit_id, "team_id": actor.team_id,
+		"target_position": terrain.grid_to_world(goal), "move_speed_factor": 1.0,
+		"command_token": token, "requeue_until_target": true})
+	var crossed := false
+	for i in 200:
+		sim._physics_process(0.10)
+		crossed = crossed or crossing.has(sim.get_hex_unit_state(actor.unit_id).get("grid"))
+		if sim.has_hex_destination_arrived(actor.unit_id, token):
+			break
+	_check(crossed and sim.has_hex_destination_arrived(actor.unit_id, token),
+		"actual unit crosses the buried pipe with a normal move order")
+	actor.queue_free()
+
+func _verify_fuel_station(station: Node3D, dressing: Node3D, pad: Dictionary) -> Rect2:
+	var tanks: Array[Node] = dressing.get_children().filter(func(node: Node) -> bool:
+		return node.scene_file_path == "res://art/tripo_models_20261124/basis_treibstofftank_01.glb")
+	_check(tanks.size() == 1, "original three-cylinder fuel station is present once")
+	if tanks.size() != 1:
+		return Rect2()
+	var tank_bounds := DRESSING.mesh_bounds(tanks[0], dressing)
+	var right_tank := station.find_child("_Node3D_10", true, false) as Node3D
+	var right_bounds := DRESSING.mesh_bounds(right_tank, dressing)
+	var height := tank_bounds.size.y / SCALE.UNITS_PER_METER
+	_check(absf(height - 5.0) < 0.02 and tank_bounds.size.y >= right_bounds.size.y,
+		"fuel station measures %.3f m high and is taller than the right-hand tank" % height)
+	var footprint := Rect2(tank_bounds.position.x, tank_bounds.position.z, tank_bounds.size.x, tank_bounds.size.z)
+	var pad_center := Vector2(pad.center[0], pad.center[1])
+	var pad_size := Vector2(pad.size[0], pad.size[1])
+	_check(not footprint.grow(0.5).intersects(Rect2(pad_center - pad_size * 0.5, pad_size)),
+		"fuel station leaves a clear margin to the original landing pad")
+	var pipe := station.find_child("Leitung_zur_Ansaugung", true, false) as MeshInstance3D
+	var pipe_clear := true
+	for point: Vector3 in pipe.mesh.get_faces():
+		var world := pipe.to_global(point)
+		if footprint.has_point(Vector2(world.x, world.z)):
+			pipe_clear = false
+			break
+	_check(pipe_clear, "full-sized fuel station clears the suction line")
+	return footprint
 
 
 func _verify_previous_map() -> void:
@@ -157,6 +230,13 @@ func _actor(id: String, armor: String, sim: Node, registry: Node) -> Node2D:
 func _verify_mesh(station: Node3D) -> void:
 	_check(is_equal_approx(station.global_basis.get_scale().y, SCALE.UNITS_PER_METER), "station is 4.00 times earlier field metres")
 	var pod := station.find_child("Homepod", true, false) as Node3D
+	var roof := pod.find_child("Homepoddach", true, false) as MeshInstance3D
+	var approved := (load("res://art/homepod_massprobe/homepod_tuer_210.glb") as PackedScene).instantiate()
+	var approved_roof := approved.find_child("Dach", true, false) as MeshInstance3D
+	_check(roof.transform.is_equal_approx(approved_roof.transform)
+		and roof.mesh.get_aabb().is_equal_approx(approved_roof.mesh.get_aabb()),
+		"rounded Homepod roof keeps the approved external envelope and placement")
+	approved.free()
 	var frame := pod.find_child("tripo_part_206", true, false) as MeshInstance3D
 	var floor := pod.to_global(Vector3(0.009, 0.066, 0.367))
 	var floor_mesh := station.find_child("HomepodLaufboden", true, false) as MeshInstance3D
@@ -244,7 +324,7 @@ func _capture(map, medium: Node2D, light: Node2D, output: String, baseline: bool
 		var crossing_target: Vector2 = terrain.call("grid_to_world", ENTRY_ROUTE[3])
 		sim.enqueue_command({"type": "move_to_position", "unit_id": medium.unit_id, "team_id": medium.team_id,
 			"target_position": crossing_target, "move_speed_factor": 1.0,
-			"command_token": "native_walk_pose", "requeue_until_target": true})
+			"command_token": "native_walk_pose", "movement_posture": "tactical", "requeue_until_target": true})
 		var crossing := false
 		for i in 300:
 			sim._physics_process(0.06)
