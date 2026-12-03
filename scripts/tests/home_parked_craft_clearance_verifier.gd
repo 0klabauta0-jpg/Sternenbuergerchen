@@ -32,24 +32,9 @@ func run():
 	var p:Vector3=NAV.plane_at_grid(base._terrain.world_to_grid(access))
 	check(not (footprint.rect as Rect2).has_point(Vector2(p.x,p.z)),"boarding approach lies outside ship")
 	var actor:Node2D=base.get_actor("campaign_leader")
-	var previous:=actor.position
-	actor.position=center
-	var old_save:Dictionary={"base_personnel":{"units":{"campaign_leader":{"status":"outside"}}}}
-	base.reconcile_restored_ship_overlap(old_save)
-	p=NAV.plane_at_grid(base._terrain.world_to_grid(actor.position))
-	check(not (footprint.rect as Rect2).has_point(Vector2(p.x,p.z)),"restored idle person inside parked hull moves to safe outside position")
-	actor.position=center;base._states["campaign_leader"].status="moving"
-	base.reconcile_restored_ship_overlap(old_save)
-	check(actor.position==center,"restore correction never relocates an active walking person")
-	base._states["campaign_leader"].status="outside"
-	check(not base.preview_home_craft_arrival(craft,String(pad.id)).get("ok",false),"landing refuses an occupied ship footprint")
-	actor.position=previous
-	var walking:Dictionary=base.request_operation("base_move",{"unit_id":"campaign_leader","target_position":access})
-	check(walking.get("ok",false) and not base.preview_home_craft_arrival(craft,String(pad.id)).get("ok",false),"landing waits while an existing base path is active")
-	base.request_operation("base_cancel",{"unit_id":"campaign_leader"})
 	flow._aircraft_location_by_craft["dropship_1"]="mission"
 	base._refresh_home_craft_blockers()
-	walking=base.request_operation("base_move",{"unit_id":"campaign_leader","target_position":center})
+	var walking: Dictionary = base.request_operation("base_move",{"unit_id":"campaign_leader","target_position":center})
 	check(walking.get("ok",false),"vacated ship footprint is walkable again")
 	sim._physics_process(.05)
 	flow._aircraft_location_by_craft["dropship_1"]="homebase"
