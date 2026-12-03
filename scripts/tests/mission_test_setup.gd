@@ -1538,15 +1538,17 @@ func _try_load_terrain_from_json(terrain_registry) -> bool:
 		if not imported.get("ok",false):
 			_terrain_setup_error = imported
 			return false
+	var terrain_tiles: Array = []
 	if terrain_map_data!=null:
 		var context:Dictionary=SIMULATION_ROOT_SCRIPT.validate_hex_ground_map_data(terrain_map_data)
 		if not context.ok:
 			_terrain_setup_error=context
 			return false
-		if not String(terrain_map_data.get_tactical_grid_rules()).is_empty() and terrain_map_data.get_tiles().is_empty():
+		terrain_tiles = terrain_map_data.call("get_tiles")
+		if not String(terrain_map_data.get_tactical_grid_rules()).is_empty() and terrain_tiles.is_empty():
 			_terrain_setup_error={"ok":false,"reason":"hex_map_empty"}
 			return false
-	if terrain_map_data == null or terrain_map_data.call("get_tiles").is_empty():
+	if terrain_map_data == null or terrain_tiles.is_empty():
 		return false
 	_loaded_terrain_map_data = terrain_map_data
 	_loaded_terrain_map_path = map_file_path
@@ -1561,7 +1563,7 @@ func _try_load_terrain_from_json(terrain_registry) -> bool:
 		String(terrain_map_data.call("get_grid_topology"))
 	)
 
-	for tile_data in terrain_map_data.call("get_tiles"):
+	for tile_data in terrain_tiles:
 		terrain_registry.call("register_tile", tile_data)
 	OUTPOST_STRUCTURE_BLOCKING_SCRIPT.call("apply_to_registry", terrain_map_data, terrain_registry) # Editor E4b: Aussenposten sperren Weg und Sicht
 	terrain_registry.call("prepare_spatial_queries")
