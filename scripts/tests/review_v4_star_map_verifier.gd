@@ -73,6 +73,19 @@ func run()->void:
   var pill:Dictionary=planet_pills[0];var polygon:PackedVector2Array=canvas.orbit_hex_polygon("planet_orbit")
   check(not rect_hits_polygon(pill.rect,polygon),"Mare pill does not overlap its hex")
   check(Vector2(pill.anchor).distance_to((polygon[0]+polygon[3])*0.5)<0.1,"Mare pill line targets its body hex")
+
+ var body_pills: Array = canvas.get_body_pills()
+ var missing_body_pills: Array = []
+ var pill_overlaps: Array = []
+ for orbit_id: String in canvas.get_orbit_definitions():
+  var body_id: String = canvas.get_orbit_definitions()[orbit_id].body_id
+  var pills: Array = body_pills.filter(func(pill): return pill.id == body_id)
+  if pills.size() != 1:
+   missing_body_pills.append(body_id)
+  elif rect_hits_polygon(pills[0].rect, canvas.orbit_hex_polygon(orbit_id)):
+   pill_overlaps.append(body_id)
+ check(missing_body_pills.is_empty(),"every V4 planet and moon has one consistent pill: %s" % str(missing_body_pills))
+ check(pill_overlaps.is_empty(),"V4 body pills stay outside their own hexes: %s" % str(pill_overlaps))
  var polisa:Dictionary=labels.get("polisa",{})
  var station:PackedVector2Array=canvas.station_hex_polygon("polisa")
  check(polisa.get("visible",false) and station.size()==6 and Vector2(polisa.get("anchor",Vector2.INF)).distance_to((station[0]+station[3])*0.5)<0.1 and Vector2(polisa.get("anchor",Vector2.ZERO)).distance_to(Vector2(polisa.get("attach",Vector2.ZERO)))>1.0,"Polisar label has visible line to station point")
@@ -132,6 +145,10 @@ func run()->void:
  var vesper: PackedVector2Array = canvas.orbit_hex_polygon("glut_1b_orbit")
  var kestrel: Vector2 = canvas.call("_location_anchor","trade_outpost")
  check(Geometry2D.is_point_in_polygon(kestrel,vesper),"compact Kestrel point stays within the Vesper hex")
+ var vesper_body: MeshInstance3D = world.get("_spheres")["glut_1b"]
+ var body_radius_px: float = vesper_body.scale.x * canvas.call("_pixels_per_unit")
+ check(kestrel.distance_to((vesper[0]+vesper[3])*0.5) < body_radius_px,"compact Kestrel point lies on the drawn body")
+
  var site_before := sites.size()
  pointer_click(kestrel)
  check(sites.size()==site_before+1 and sites.back()=="trade_outpost","compact Kestrel point selects its location via GUI input")
@@ -146,6 +163,23 @@ func run()->void:
  canvas.set_location_snapshot(compact_locations)
  check(canvas.call("_get_tooltip",canvas.call("_location_anchor","polisa")).begins_with("Polisar\n"),"disabled station hover also shows Polisar")
 
+
+ canvas.set_view_rect(Rect2(472,82,792,473))
+ canvas.set_location_snapshot({
+  "homebase":{"available":true,"name":"Heimathafen"},
+  "satellite_crash":{"available":true,"name":"Aschental","goods":["jobs","gut_waren"]},
+  "trade_outpost":{"available":true,"name":"Kestrel","goods":["jobs","gut_waren"]},
+  "polisa":{"available":true,"name":"Polisa","goods":["jobs","gut_waren","treibstoff"]},
+  "fortified_outpost":{"available":true,"name":"Windbruch"},
+  "relay_ridge":{"available":true,"name":"Relaisgrat"},
+  "distress_orbit":{"available":true,"name":"Fernwacht"}})
+ canvas.show_overview(false)
+ await process_frame
+ var framed_labels: Dictionary = canvas.get_location_labels()
+ check(canvas.get_body_pills().size()==9,"1280 framed layout retains all nine uniform body pills")
+ for id in ["satellite_crash", "trade_outpost", "polisa"]:
+  var label: Dictionary = framed_labels.get(id, {})
+  check(label.get("visible", false) and Vector2(label.anchor).distance_to(Vector2(label.attach))<=96.0,"1280 framed layout reads %s beside its map point" % id)
  var old=TRAVEL.new();old.configure("ship")
  var old_canvas=CANVAS.new();root.add_child(old_canvas);old_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  old_canvas.set_travel_snapshot(old.get_snapshot());await process_frame

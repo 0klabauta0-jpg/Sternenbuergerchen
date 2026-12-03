@@ -168,14 +168,13 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 
 const ENLARGED_BODY_SCALES := {"planet":1.35, "glut_1a":1.8, "glut_1b":1.8, "moon":1.8, "blankenstein":1.35, "dyros":1.8, "vada":1.8, "tarin":1.8}
 const ENLARGED_ORBIT_HEX_MIN_PX := 30.0
+const V4_BODY_SCALES := {"planet":3.0, "blankenstein":3.0, "glut_2":2.1, "glut_1a":4.2, "glut_1b":4.2, "moon":4.2, "dyros":4.2, "vada":4.2, "tarin":4.2}
 
 
 func _body_display_radius(body: Dictionary) -> float:
 	var id := String(body.get("id", ""))
-	var scale := float(ENLARGED_BODY_SCALES.get(id, 1.0))
-	if _catalog_version == 4:
-		if id in ["moon", "dyros", "vada", "tarin", "glut_1a", "glut_1b"]: scale = 3.2
-		elif id in ["planet", "blankenstein"]: scale = 2.4
+	var scales := V4_BODY_SCALES if _catalog_version == 4 else ENLARGED_BODY_SCALES
+	var scale := float(scales.get(id, 1.0))
 	return float(body.get("radius", 0.0)) * scale
 
 
@@ -183,8 +182,8 @@ func _set_bodies(bodies: Dictionary) -> void:
 	_bodies = bodies.duplicate(true)
 	_build_spread_systems()
 	var displayed := bodies.duplicate(true)
-	for id in ENLARGED_BODY_SCALES:
-		if displayed.has(id): displayed[id]["radius"] = _body_display_radius(displayed[id])
+	for id in displayed:
+		displayed[id]["radius"] = _body_display_radius(displayed[id])
 	if _catalog_version == 4 and displayed.has("blankenstein"):
 		displayed.blankenstein["color"] = BLANKENSTEIN_DESERT_COLOR
 	_world.update_bodies(displayed)
@@ -1063,7 +1062,7 @@ func _layout_buttons() -> void:
 		label.reset_size()
 		label.position = center + Vector2(label_directions.get(id,Vector2.LEFT if String(body.id) == "sun" else Vector2.DOWN)) * (radius + 24.0) - label.size * 0.5
 	_layout_location_buttons()
-	_dodge_body_captions()
+	if _catalog_version != 4: _dodge_body_captions()
 	if _recenter != null:
 		_recenter.position = Vector2(maxf(_view().end.x - 138, 0), _view().position.y + 12)
 		_recenter.size = Vector2(124, UiTokens.H_COMPACT)
@@ -1143,12 +1142,12 @@ func _draw() -> void:
 		var point := Vector2(float((i * 149 + 37) % 997) / 997.0 * size.x, float((i * 241 + 71) % 619) / 619.0 * size.y)
 		draw_circle(point, 0.55, Color(0.6, 0.72, 0.88, 0.25))
 	for body: Dictionary in _bodies.values():
-		var center: Vector2 = display_point(GRID.pair(body.position))
 		var parent_id := String(body.parent_id)
-		if not parent_id.is_empty():
-			# I8: Bahn als Kreis in der Anzeige (Mondbahnen gespreizt, Radius + c); die Bahn des Planeten bleibt ein glatter Kreis.
-			var parent := display_point(GRID.pair(_bodies[parent_id].position))
-			_draw_orbit(parent, ((center - parent) * GRID.EXTENT).length())
+		if parent_id.is_empty() or (_catalog_version == 4 and body.get("kind") == "station"): continue
+		var center: Vector2 = display_point(GRID.pair(body.position))
+		# Haupt- und Mondbahnen folgen derselben Perspektive und ihrem jeweiligen Mittelpunkt.
+		var parent := display_point(GRID.pair(_bodies[parent_id].position))
+		_draw_orbit(parent, ((center - parent) * GRID.EXTENT).length(), parent_id == "sun")
 	_draw_route()
 	_draw_reach_ring()
 	_draw_warp_effect()
@@ -1296,6 +1295,10 @@ func get_location_labels() -> Dictionary:
 		_labels_cache = {}
 		_labels_signature = signature
 		return {}
+	if _catalog_version == 4:
+		_labels_cache = _layout_v4_labels(bounds, blockers)
+		_labels_signature = signature
+		return _labels_cache
 	var entries_by_body := {}
 	var groups := {}
 	for id in _location_buttons.keys():
@@ -1306,14 +1309,10 @@ func get_location_labels() -> Dictionary:
 		if not entries_by_body.has(body_id): entries_by_body[body_id] = []
 		entries_by_body[body_id].append(String(id))
 		groups[_stack_root(body_id)] = true
-	# V4: Mare Nostrum remains labelled even without an existing surface map.
-	if _catalog_version == 4 and _bodies.has("planet"): groups["planet"] = true
 	var group_ids: Array = groups.keys()
 	group_ids.sort()
 	var placed: Array[Rect2] = []
 	var captioned := {}
-	if _catalog_version == 4:
-		_place_station_label(bounds, placed, blockers, result)
 	for root_id in group_ids:
 		var rows: Array = []
 		_emit_stack_rows(String(root_id), 0, entries_by_body, rows)
@@ -1351,8 +1350,6 @@ func get_location_labels() -> Dictionary:
 		var root_center := map_to_screen(GRID.pair(_bodies[String(root_id)].position))
 		var root_radius := maxf(12.0, _body_display_radius(_bodies[String(root_id)]) * _pixels_per_unit())
 		var horizontal_radius := root_radius
-		if _catalog_version == 4 and (root_id == "planet" or _v4_hex_scale() < 1.0):
-			horizontal_radius = maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, _orbit_hex_minimum_radius(String(root_id)))
 		var stack_size := Vector2(width, height)
 		var area := bounds
 		var stack := Rect2()
@@ -1412,8 +1409,7 @@ func get_location_labels() -> Dictionary:
 				var goods: Array = location_goods(id)
 				var anchor := _location_anchor(id)
 				result[id] = {"text": String(item.text), "rect": rect, "visible": true, "goods": goods, "unknown_goods": goods.is_empty(), "anchor": anchor, "attach": _attach_point(rect, anchor), "priority": _label_priority(id), "depth": int(row.depth), "stack": stack}
-	if _catalog_version != 4:
-		_place_station_label(bounds, placed, blockers, result)
+	_place_station_label(bounds, placed, blockers, result)
 	for id in _location_buttons.keys():
 		if result.has(String(id)) or String(id) == "homebase": continue
 		var hidden := Rect2(_location_anchor(String(id)), Vector2(PLATE_HEIGHT, PLATE_HEIGHT))
@@ -1426,6 +1422,90 @@ func get_location_labels() -> Dictionary:
 	_labels_cache = result
 	_labels_signature = signature
 	return result
+
+## In V4 bekommen alle Himmelskoerper dasselbe Schild. Ortsnamen werden einzeln
+## beim tatsaechlichen Kartenpunkt platziert, damit mehrere Karten keine langen Stapel erzwingen.
+func _layout_v4_labels(bounds: Rect2, blockers: Dictionary) -> Dictionary:
+	var result := {}
+	var placed: Array[Rect2] = []
+	_place_station_label(bounds, placed, blockers, result)
+	for id in ["satellite_crash", "trade_outpost"]:
+		if _location_buttons.has(id):
+			result[id] = _layout_v4_site_label(id, bounds, placed, blockers)
+	for orbit_id: String in _orbits:
+		var caption: Label = _body_labels[orbit_id]
+		caption.hide()
+		var body_id := String(_orbits[orbit_id].body_id)
+		var hex := orbit_hex_polygon(orbit_id)
+		var anchor := _hex_center(hex)
+		var text := caption.text
+		var extent := _v4_pill_size(text, 0.0)
+		var planet := String(_bodies[body_id].parent_id) == "sun"
+		var rect := _v4_adjacent_rect(anchor, extent, _polygon_bounds(hex), bounds, placed, blockers, planet)
+		if not rect.has_area(): continue
+		placed.append(rect)
+		_body_pills.append({"id":body_id, "text":text, "rect":rect, "depth":0, "anchor":anchor})
+
+	var ids := _location_buttons.keys()
+	ids.sort_custom(func(a, b):
+		var first := _label_priority(String(a))
+		var second := _label_priority(String(b))
+		return String(a) < String(b) if first == second else first < second)
+	for value in ids:
+		var id := String(value)
+		if id == "homebase" or id == "polisa" or result.has(id): continue
+		result[id] = _layout_v4_site_label(id, bounds, placed, blockers)
+	_stack_rects.assign(placed)
+	return result
+
+
+func _layout_v4_site_label(id: String, bounds: Rect2, placed: Array[Rect2], blockers: Dictionary) -> Dictionary:
+	var anchor := _location_anchor(id)
+	var text := _location_label_text(id)
+	var goods := location_goods(id)
+	var icons_width := (GOODS_ICON_SIZE + 2.0) * goods.size() + 4.0 if not goods.is_empty() else UNKNOWN_ICON_SIZE + 6.0
+	var rect := Rect2()
+	if location_matches_filters(id):
+		var owner_bounds := Rect2(anchor - Vector2.ONE * 8.0, Vector2.ONE * 16.0)
+		var body: Dictionary = _body_for_location(id)
+		if not body.is_empty():
+			var hex := orbit_hex_polygon(String(body.orbit_id))
+			if not hex.is_empty(): owner_bounds = _polygon_bounds(hex)
+		rect = _v4_adjacent_rect(anchor, _v4_pill_size(text, icons_width), owner_bounds, bounds, placed, blockers, true)
+	if rect.has_area(): placed.append(rect)
+	return {"text":text, "rect":rect, "visible":rect.has_area(), "goods":goods, "unknown_goods":goods.is_empty(),
+		"anchor":anchor, "attach":_attach_point(rect, anchor) if rect.has_area() else anchor, "priority":_label_priority(id), "depth":1}
+
+
+func _v4_pill_size(text: String, icons_width: float) -> Vector2:
+	var width := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x
+	return Vector2(width + 24.0 + icons_width, PLATE_HEIGHT)
+
+
+func _polygon_bounds(polygon: PackedVector2Array) -> Rect2:
+	var rect := Rect2(polygon[0], Vector2.ZERO)
+	for point in polygon: rect = rect.expand(point)
+	return rect
+
+
+func _v4_adjacent_rect(anchor: Vector2, extent: Vector2, owner: Rect2, bounds: Rect2, placed: Array[Rect2], blockers: Dictionary, side_first: bool) -> Rect2:
+	if not bounds.intersects(owner, true): return Rect2()
+	var directions := [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP] if side_first else [Vector2.DOWN, Vector2.RIGHT, Vector2.LEFT, Vector2.UP]
+	for gap in [8.0, 16.0, 28.0, 44.0, 68.0, 96.0]:
+		for slide in [0.0, 16.0, -16.0, 32.0, -32.0, 52.0, -52.0, 76.0, -76.0]:
+			for direction: Vector2 in directions:
+				var pos := anchor - extent * 0.5
+				if direction.x != 0.0:
+					pos.x = owner.end.x + gap if direction.x > 0 else owner.position.x - gap - extent.x
+					pos.y += slide
+				else:
+					pos.x += slide
+					pos.y = owner.end.y + gap if direction.y > 0 else owner.position.y - gap - extent.y
+				var candidate := Rect2(pos, extent)
+				if _stack_option_free(candidate, "", bounds, placed, blockers, true):
+					return candidate
+	return Rect2()
+
 
 func _place_station_label(bounds: Rect2, placed: Array[Rect2], blockers: Dictionary, result: Dictionary) -> void:
 	# Polisa ist ein eigenes angedocktes Stationsfeld: sein Schild steht rechts
@@ -1601,7 +1681,15 @@ func _draw_location_labels() -> void:
 		# Pille des Planeten/Mondes: oben im Stapel, duenne Linie zum Koerper.
 		var pill_rect: Rect2 = pill.rect
 		var pill_anchor: Vector2 = pill.anchor
-		draw_line(pill_anchor, _attach_point(pill_rect, pill_anchor), Color(UiTokens.TEXT_MUTED, 0.5), 1.0, true)
+		var attach := _attach_point(pill_rect, pill_anchor)
+		if _catalog_version == 4:
+			var hex := orbit_hex_polygon(String(_bodies[pill.id].orbit_id))
+			for edge in hex.size():
+				var intersection: Variant = Geometry2D.segment_intersects_segment(pill_anchor, attach, hex[edge], hex[(edge + 1) % hex.size()])
+				if intersection != null:
+					pill_anchor = intersection
+					break
+		draw_line(pill_anchor, attach, Color(UiTokens.TEXT_MUTED, 0.5), 1.0, true)
 		draw_style_box(_plate_box(UiTokens.LINE), pill_rect)
 		draw_string(ThemeDB.fallback_font, Vector2(pill_rect.position.x + 12.0, pill_rect.position.y + 21.0), String(pill.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT_MUTED)
 	for id in labels:
@@ -1789,7 +1877,8 @@ func orbit_hex_polygon(orbit_id: String) -> PackedVector2Array:
 	var body: Dictionary = _bodies.get(String(orbit.get("body_id", "")), {})
 	if body.is_empty(): return PackedVector2Array()
 	var center := map_to_screen(GRID.pair(body.position))
-	var radius := maxf(_body_display_radius(body) * _pixels_per_unit() * ORBIT_HEX_RADIUS_FACTOR, _orbit_hex_minimum_radius(String(body.id)))
+	var radius_factor := 1.27 if _catalog_version == 4 else ORBIT_HEX_RADIUS_FACTOR
+	var radius := maxf(_body_display_radius(body) * _pixels_per_unit() * radius_factor, _orbit_hex_minimum_radius(String(body.id)))
 	var points := PackedVector2Array()
 	for index in 6:
 		points.append(center + Vector2.from_angle(TAU * float(index) / 6.0 + PI / 6.0) * radius)
@@ -1857,7 +1946,10 @@ func _location_marker_polygon(body: Dictionary) -> PackedVector2Array:
 	var polygon: PackedVector2Array = _world.surface_hex(body)
 	# Kestrel bleibt im Vesper-OM-Feld, ohne die sichtbare Mondmitte zu verdecken.
 	if String(body.get("id", "")) == "glut_1b":
-		for index in polygon.size(): polygon[index] += Vector2(19.0 * _v4_hex_scale(), 0.0)
+		var shift := 19.0 * _v4_hex_scale()
+		if _catalog_version == 4:
+			shift = minf(shift, _body_display_radius(body) * _pixels_per_unit() * 0.72)
+		for index in polygon.size(): polygon[index] += Vector2(shift, 0.0)
 	var center := _hex_center(polygon)
 	var radius := 0.0
 	for point in polygon: radius = maxf(radius, point.distance_to(center))
@@ -2062,8 +2154,13 @@ func _draw_route() -> void:
 	_outline(_cell_polygon(cell), UiTokens.TEXT)
 
 
-func _draw_orbit(center: Vector2, radius: float) -> void:
-	draw_polyline(_orbit_geometry_points(center, radius), Color(0.47, 0.68, 0.78, 0.30), 1.0, true)
+func _draw_orbit(center: Vector2, radius: float, stellar_orbit: bool) -> void:
+	var color := Color(0.47, 0.68, 0.78, 0.30)
+	var width := 1.0
+	if _catalog_version == 4:
+		color.a = 0.48 if stellar_orbit else 0.28
+		width = 1.4 if stellar_orbit else 1.0
+	draw_polyline(_orbit_geometry_points(center, radius), color, width, true)
 
 
 func _orbit_geometry_points(center: Vector2, radius: float) -> PackedVector2Array:
@@ -2230,6 +2327,12 @@ func _layout_location_buttons() -> void:
 		button.custom_minimum_size = Vector2.ONE * extent
 		button.size = Vector2.ONE * extent
 		button.position = _location_anchor(String(id)) - button.size * 0.5
+		if _catalog_version == 4 and id == "trade_outpost":
+			# Links vom sichtbaren Kestrel-Punkt muss die Vesper-Mitte direkt bedienbar bleiben.
+			var body := _body_for_location(id)
+			if String(body.get("id", "")) == "glut_1b":
+				var center := map_to_screen(GRID.pair(body.position))
+				button.position.x = maxf(button.position.x, center.x + 2.0)
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE if button.disabled else Control.MOUSE_FILTER_STOP
 		button.text = ""
 	if _recenter != null:
