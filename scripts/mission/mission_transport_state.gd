@@ -20,6 +20,7 @@ var _deployed_unit_ids: Dictionary = {}
 var _deployed_unit_positions: Dictionary = {}
 # Live transport evidence, scoped to this controller and never restored from a plan.
 var _ground_transfers_by_unit: Dictionary = {}
+var _reboard_transfers_by_unit: Dictionary = {}
 var _runtime_activation_pending_fireteam_ids: Dictionary = {}
 var _post_drop_security_pending_fireteam_ids: Dictionary = {}
 var _field_landing_by_craft: Dictionary = {}
@@ -34,20 +35,51 @@ var _campaign_extraction_elapsed: float = 0.0
 ## Einsteigen: an Bord, nicht mehr am Boden, Absetzpunkt verworfen.
 func mark_embarked(unit_id: String) -> void:
 	_ground_transfers_by_unit.erase(unit_id)
+	_reboard_transfers_by_unit.erase(unit_id)
 	_embarked_unit_ids[unit_id] = true
 	_deployed_unit_ids.erase(unit_id)
 	_deployed_unit_positions.erase(unit_id)
 
 
+## The controller supplies the checked ground transfer and the new Root receipt.
+func mark_hex_reboarded(unit_id: String, craft_id: String, ground_transfer: Dictionary, root_id: int, actor_binding: Dictionary) -> void:
+	var recorded := get_ground_transfer(craft_id, unit_id)
+	mark_embarked(unit_id)
+	if recorded.is_empty() or recorded != ground_transfer or root_id == 0:
+		return
+	var previous: Dictionary = recorded.actor_binding
+	if previous.get("root_id") != root_id or actor_binding.get("actor", 0) == 0:
+		return
+	if previous.get("actor") != actor_binding.actor or previous.get("context") != actor_binding.get("context"):
+		return
+	if int(previous.get("lifecycle", -1)) + 1 != int(actor_binding.get("lifecycle", -1)):
+		return
+	_reboard_transfers_by_unit[unit_id] = {
+		"craft_id": craft_id,
+		"admission_id": recorded.admission_id,
+		"root_id": root_id,
+		"actor_binding": actor_binding.duplicate(true),
+	}
+
+
+func get_reboard_transfer(craft_id: String, unit_id: String) -> Dictionary:
+	var transfer: Dictionary = _reboard_transfers_by_unit.get(unit_id, {})
+	if transfer.get("craft_id") != craft_id or not is_embarked(unit_id) or is_deployed(unit_id):
+		return {}
+	return transfer.duplicate(true)
+
+
 ## Nur an Bord vermerken; Boden-Eintrag und Position bleiben (Rueckflug des Stationsshuttles).
 func note_embarked(unit_id: String) -> void:
 	_ground_transfers_by_unit.erase(unit_id)
+	_reboard_transfers_by_unit.erase(unit_id)
 	_embarked_unit_ids[unit_id] = true
 
 
 ## Absetzen: nicht mehr an Bord, am Boden; Position nur, wenn uebergeben (nicht null).
 func mark_deployed(unit_id: String, position: Variant = null) -> void:
 	_ground_transfers_by_unit.erase(unit_id)
+	_reboard_transfers_by_unit.erase(unit_id)
 	_embarked_unit_ids.erase(unit_id)
 	_deployed_unit_ids[unit_id] = true
 	if position != null:
@@ -77,6 +109,7 @@ func get_ground_transfer(craft_id: String, unit_id: String) -> Dictionary:
 ## Am Boden registrieren ohne Schiffsbezug (Bewohner, Rekrut, Startaufstellung). embarked bleibt unberuehrt.
 func register_ground(unit_id: String, position: Variant = null) -> void:
 	_ground_transfers_by_unit.erase(unit_id)
+	_reboard_transfers_by_unit.erase(unit_id)
 	_deployed_unit_ids[unit_id] = true
 	if position != null:
 		_deployed_unit_positions[unit_id] = position
@@ -88,12 +121,14 @@ func set_deployed_position(unit_id: String, position: Variant) -> void:
 
 func forget_unit(unit_id: String) -> void:
 	_ground_transfers_by_unit.erase(unit_id)
+	_reboard_transfers_by_unit.erase(unit_id)
 	_deployed_unit_ids.erase(unit_id)
 	_deployed_unit_positions.erase(unit_id)
 	_embarked_unit_ids.erase(unit_id)
 
 
 func forget_embarked(unit_id: String) -> void:
+	_reboard_transfers_by_unit.erase(unit_id)
 	_embarked_unit_ids.erase(unit_id)
 
 
@@ -117,6 +152,9 @@ func replace_presence(embarked: Variant = null, deployed: Variant = null, positi
 		for unit_id: String in _ground_transfers_by_unit.keys():
 			if not is_deployed(unit_id) or is_embarked(unit_id):
 				_ground_transfers_by_unit.erase(unit_id)
+		for unit_id: String in _reboard_transfers_by_unit.keys():
+			if not is_embarked(unit_id) or is_deployed(unit_id):
+				_reboard_transfers_by_unit.erase(unit_id)
 
 
 ## Kartenwechsel: embarked aus der (bereits sanitierten) Kartenfracht neu, ohne schon Abgesetzte. Liefert die aktiven ids.
@@ -127,7 +165,7 @@ func rebuild_embarked_from_payload(payload_ids: Array) -> Array:
 		if unit_id.is_empty() or _deployed_unit_ids.has(unit_id):
 			continue
 		active_payload_ids.append(unit_id)
-	_embarked_unit_ids = build_unit_state_dict(active_payload_ids)
+	replace_presence(build_unit_state_dict(active_payload_ids))
 	return active_payload_ids
 
 
@@ -366,6 +404,7 @@ func set_extraction_timing(poll: float, elapsed: float) -> void:
 
 func reset() -> void:
 	_ground_transfers_by_unit.clear()
+	_reboard_transfers_by_unit.clear()
 	_embarked_unit_ids = {}
 	_deployed_unit_ids = {}
 	_deployed_unit_positions = {}

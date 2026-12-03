@@ -15080,15 +15080,22 @@ func request_campaign_crew_boarding(craft_id: String, boarding_fireteam_id: Stri
 	var boarding_scope:String=_campaign_boarding_scope_signature(craft_id)
 	# Validate the whole group before any mutation. SimulationRoot commits presence.
 	var embarked:Dictionary={}
+	var ground_transfers: Dictionary = {}
 	if hex_required:
 		var ids:=PackedStringArray()
-		for unit in crew:ids.append(String(unit.call("get_unit_id")))
+		for unit in crew:
+			var id: String = String(unit.call("get_unit_id"))
+			ids.append(id)
+			ground_transfers[id] = get_confirmed_craft_ground_transfer(craft_id, id)
 		embarked=simulation.embark_hex_ground_actor_group(ids,false)
 		if not embarked.ok:return embarked
 	for unit in crew:
 		var id: String = String(unit.call("get_unit_id"))
-		if not hex_required:_enqueue_dropship_embark_effect(unit,id,ship_position)
-		_transport_state.mark_embarked(id)
+		if hex_required:
+			_transport_state.mark_hex_reboarded(id, craft_id, ground_transfers[id], embarked.root_id, embarked.identities[id])
+		else:
+			_enqueue_dropship_embark_effect(unit,id,ship_position)
+			_transport_state.mark_embarked(id)
 		report_member_funk_event(unit, "eingestiegen")
 		if _is_active_drop_sequence_for_craft(craft_id):
 			_drop_seq.add_embarked(id)
@@ -33695,6 +33702,35 @@ func get_confirmed_craft_ground_transfer(craft_id: String, unit_id: String) -> D
 	if simulation_root.get_hex_actor_execution_binding(unit_id) != transfer.actor_binding:
 		return {}
 	if not simulation_root.get_hex_ground_deployment_receipt(transfer.admission_id, unit_id).ok:
+		return {}
+	return transfer
+
+
+## The inverse transfer is readable only while the same Root and ship confirm it.
+func get_confirmed_craft_reboard(craft_id: String, unit_id: String) -> Dictionary:
+	var transfer: Dictionary = _transport_state.get_reboard_transfer(craft_id, unit_id)
+	if transfer.is_empty() or not _campaign_craft_crew_ids(craft_id).has(unit_id):
+		return {}
+	var aboard: Dictionary = _drop_seq.embarked_unit_ids if _is_active_drop_sequence_for_craft(craft_id) else Dictionary(_drop_seq.parallel_by_craft.get(craft_id, {})).get("embarked_unit_ids", {})
+	if not aboard.has(unit_id):
+		return {}
+	var simulation_root: Node = get_node_or_null("../SimulationRoot")
+	if not is_instance_valid(simulation_root) or simulation_root.is_queued_for_deletion():
+		return {}
+	var receipt := {
+		"root_id": transfer.root_id,
+		"embarked_unit_ids": PackedStringArray([unit_id]),
+		"identities": {unit_id: transfer.actor_binding},
+	}
+	if not simulation_root.call("_hex_embark_receipt_current", receipt) or simulation_root.has_hex_pending_admission(unit_id):
+		return {}
+	var registry: Node = simulation_root.get_unit_registry()
+	if not is_instance_valid(registry):
+		return {}
+	var actor: Node = registry.get_unit(unit_id)
+	if not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.is_inside_tree():
+		return {}
+	if actor.get_instance_id() != transfer.actor_binding.actor or not actor.get_meta("dropship_embarked", false):
 		return {}
 	return transfer
 

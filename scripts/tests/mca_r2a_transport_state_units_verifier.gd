@@ -10,6 +10,7 @@ var failed := 0
 func _initialize() -> void:
 	_test_presence()
 	_test_confirmed_ground_transfer()
+	_test_confirmed_reboard()
 	_test_replace_and_rebuild()
 	_test_flags_and_landings()
 	_test_team_boarding()
@@ -81,6 +82,38 @@ func _test_confirmed_ground_transfer() -> void:
 	state.reset()
 	state.register_ground("a")
 	_check(state.get_ground_transfer("cutlass", "a").is_empty(), "Reset behaelt keine Livebelege")
+
+
+func _test_confirmed_reboard() -> void:
+	var state = STATE.new()
+	if not state.has_method("mark_hex_reboarded") or not state.has_method("get_reboard_transfer"):
+		_check(false, "Owner kann den bestaetigten inversen Transfer nicht halten")
+		return
+	var before := {"context": 1, "lifecycle": 2, "actor": 3, "root_id": 4}
+	var after := {"context": 1, "lifecycle": 3, "actor": 3}
+	state.mark_hex_deployed("a", Vector2.ONE, "cutlass", "admission", before)
+	var drop: Dictionary = state.get_ground_transfer("cutlass", "a")
+	state.mark_hex_reboarded("a", "cutlass", drop, 4, after)
+	var reboard: Dictionary = state.get_reboard_transfer("cutlass", "a")
+	_check(reboard.get("admission_id") == "admission" and reboard.get("actor_binding") == after, "Reboarding bindet urspruengliche Admission und neuen Lifecycle")
+	_check(state.get_ground_transfer("cutlass", "a").is_empty() and state.get_reboard_transfer("other", "a").is_empty(), "Bodenbeleg und fremdes Schiff liefern keinen Reboardbeleg")
+	reboard.actor_binding["actor"] = 99
+	_check(state.get_reboard_transfer("cutlass", "a").get("actor_binding") == after, "Auslese kann Besitzerbeleg nicht veraendern")
+	state.replace_presence({"a": true}, {})
+	_check(not state.get_reboard_transfer("cutlass", "a").is_empty(), "identische Anwesenheitsprojektion behaelt den Reboardbeleg")
+	state.mark_deployed("a")
+	_check(state.get_reboard_transfer("cutlass", "a").is_empty(), "zweite Absetzung beendet den Reboardbeleg")
+	state.mark_hex_deployed("a", Vector2.ONE, "cutlass", "new_admission", before)
+	state.mark_hex_reboarded("a", "cutlass", drop, 4, after)
+	_check(state.is_embarked("a") and state.get_reboard_transfer("cutlass", "a").is_empty(), "veralteter Ausstiegsbeleg weist Wiedereinstieg nicht nach")
+	state.mark_hex_deployed("a", Vector2.ONE, "cutlass", "new_admission", before)
+	state.mark_hex_reboarded("a", "cutlass", state.get_ground_transfer("cutlass", "a"), 4, {"context": 1, "lifecycle": 3, "actor": 9})
+	_check(state.get_reboard_transfer("cutlass", "a").is_empty(), "anderer Actor gleicher Unit-ID weist Wiedereinstieg nicht nach")
+	state.mark_hex_deployed("a", Vector2.ONE, "cutlass", "new_admission", before)
+	state.mark_hex_reboarded("a", "cutlass", state.get_ground_transfer("cutlass", "a"), 4, after)
+	state.replace_presence({}, {})
+	state.mark_embarked("a")
+	_check(state.get_reboard_transfer("cutlass", "a").is_empty(), "Snapshot-Entfernung und ungebundenes Boarding erzeugen keinen Beleg")
 
 
 func _test_replace_and_rebuild() -> void:

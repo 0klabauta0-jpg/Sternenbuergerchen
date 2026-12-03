@@ -68,6 +68,7 @@ func _run()->void:
  _check(live_result.get("ok",false),"live handoff proof also binds the real campaign ground receipt")
  var first_id:=String(ids[0])
  var admission_id:=String(receipts[first_id].admission_id)
+ var ground_binding:Dictionary=sim.call("get_hex_actor_execution_binding",first_id)
  var has_transfer_reader:=controller.has_method("get_confirmed_craft_ground_transfer")
  if _check(has_transfer_reader,"mission transport exposes confirmed ship-to-ground evidence"):
   var confirmed:Dictionary=controller.call("get_confirmed_craft_ground_transfer",_craft_id,first_id)
@@ -95,5 +96,17 @@ func _run()->void:
  _check(not after_proof.get("ok",false),"old ground proof is rejected after actual reboarding")
  if has_transfer_reader:
   _check(Dictionary(controller.call("get_confirmed_craft_ground_transfer",_craft_id,first_id)).is_empty(),"real reboarding invalidates the transport-owned ground evidence")
- print("GROUND_MANIFEST_REAL_BOUNDARY no persisted manifest, no owner transfer, save/restore or second sortie claim")
+ var has_reboard_reader:=controller.has_method("get_confirmed_craft_reboard")
+ if _check(has_reboard_reader,"mission transport exposes confirmed ground-to-ship evidence"):
+  var confirmed_reboard:Dictionary=controller.call("get_confirmed_craft_reboard",_craft_id,first_id)
+  var reboard_binding:Dictionary=confirmed_reboard.get("actor_binding",{})
+  _check(confirmed_reboard.get("admission_id")==admission_id and reboard_binding.get("actor")==actor.get_instance_id(),"real reboard binds the same actor and original ground admission")
+  _check(confirmed_reboard.get("root_id")==sim.get_instance_id() and reboard_binding.get("context")==ground_binding.get("context") and int(reboard_binding.get("lifecycle",-1))==int(ground_binding.get("lifecycle",-1))+1,"real reboard advances the actor lifecycle in the same Ground Root")
+  _check(Dictionary(controller.call("get_confirmed_craft_reboard","foreign-craft",first_id)).is_empty(),"a different craft cannot claim the genuine reboard")
+  _check(Dictionary(controller.call("get_confirmed_craft_reboard",_craft_id,_pilot_id)).is_empty(),"pilot who never left cannot acquire a reboarding receipt")
+  var renewed:Dictionary=controller.call("request_campaign_crew_deployment",_craft_id)
+  if not _check(renewed.get("ok",false),"regular ship control requests a new disembark"):await _finish();return
+  if not await _wait(func():return not Dictionary(sim.call("get_hex_unit_state",first_id)).is_empty() and not actor.get_meta("dropship_embarked",true),30000,"the same operator actually returns to the ground"):await _finish();return
+  _check(Dictionary(controller.call("get_confirmed_craft_reboard",_craft_id,first_id)).is_empty(),"new deployment retires the previous reboarding receipt")
+ print("GROUND_MANIFEST_REAL_BOUNDARY live transport only; no persisted manifest, home transfer, save/restore or second sortie claim")
  await _finish()
