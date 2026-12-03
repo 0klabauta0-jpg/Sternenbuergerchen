@@ -8,3 +8,5 @@ Mit echten Root-, Registry- und Actorobjekten werden jeweils Root und Registry v
 
 ## Nachweis
 Die Actor-/Root-Bindungsdateien vor dem neuen Schnitt sind identisch zu `origin/main` 7e35ff960. Vor Fix 15 / 2, danach 21 / 0 mit Negativfaellen fuer Capture, Prepare und Commit; jeweils keine Engine-/Scriptfehler, Warnungen oder ObjectDB-Reste. Rot `%TEMP%/sb_actor_owner_red_30c31efa318a4a3f86066cc11b567277/run.log`; Gruen `%TEMP%/sb_actor_owner_final_693caed621054c6196a15c42e88658d3/run.log`. Testfixtures sind keine natuerliche Spielerroute.
+
+Auf der Kandidatenfassung bestand der echte V4-Active-Satellitenpfad 47/0, Exit 0; keine Engine-/Skriptfehler oder Teardownreste, aber 891 UID-Fallbackwarnungen im isolierten Importcache (%TEMP%/sb_actor_v4_fixed_254717469b934a20912719f92c550bed/run.log). Ein frueherer Lauf ohne korrekt registrierte Extensions ist ungueltig. Unabhaengige Actor-Batch-Wiederholung nach Uebernahme: 21/0, Exit 0, keine ERROR-/WARNING-/Leakwarnung (%TEMP%/sb_actor_root_independent_0f292749d5a04a5e979b59cd459dfcdd/probe.log). Keine Gefechts-Savefreigabe.
