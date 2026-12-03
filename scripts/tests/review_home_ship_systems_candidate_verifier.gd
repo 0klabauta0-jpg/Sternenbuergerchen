@@ -107,6 +107,10 @@ func run()->void:
 	if prepared.get("ok",false):
 		var first:Dictionary=PREPARED.read(prepared.prepared)
 		check(first.get("ok",false) and first.block==block,"prepared owner-bound candidate is readable")
+		check(PREPARED.read_for(prepared.prepared,combat,fleet,equipment).get("ok",false),"prospective publication checks all original owner identities")
+		check(PREPARED.read_for(prepared.prepared,COMBAT.new(),fleet,equipment).get("reason","")=="grounded_owner_changed","replacement combat owner rejected")
+		check(PREPARED.read_for(prepared.prepared,combat,FLEET.new(),equipment).get("reason","")=="grounded_owner_changed","replacement fleet owner rejected")
+		check(PREPARED.read_for(prepared.prepared,combat,fleet,EQUIPMENT.new()).get("reason","")=="grounded_owner_changed","replacement equipment owner rejected")
 		if first.get("ok",false):
 			first.block.ships[known].state.hull=2.0
 			check(PREPARED.read(prepared.prepared).block.ships[known].state.hull==1.0,"returned block cannot mutate prepared state")

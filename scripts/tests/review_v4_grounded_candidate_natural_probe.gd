@@ -19,6 +19,6 @@ func _damage_audit(tag:String)->void:
  _check(block.unknown_craft_ids==["campaign_buccaneer_01"],"actual rescued second ship is retained as an explicit unknown")
  var prepared:Dictionary=GROUNDED.prepare(combat,fleet,equipment,block)
  if not _check(prepared.get("ok",false),"actual grounded fleet and equipment prepare the detached systems candidate (%s)"%String(prepared.get("reason","ok"))):return
- var candidate:Dictionary=GROUNDED.read(prepared.prepared)
+ var candidate:Dictionary=GROUNDED.read_for(prepared.prepared,combat,fleet,equipment)
  _check(candidate.get("ok",false) and candidate.block.ships.get(_craft_id,{})==actual,"candidate retains actual owner hull, shields and cooldowns without log rounding")
  _check(GROUNDED.release(prepared.prepared),"temporary candidate snapshots released")

@@ -49,6 +49,15 @@ static func read(handle:RefCounted)->Dictionary:
 	if not checked.get("ok",false):return checked
 	return {"ok":true,"block":_prepared[handle.get_instance_id()].block.duplicate(true)}
 
+## Verify the identities again at the prospective publication boundary.
+## The outer transaction must still prove that Root owns these exact objects.
+static func read_for(handle:RefCounted,combat:RefCounted,fleet:RefCounted,equipment:RefCounted)->Dictionary:
+	var checked:=validate(handle)
+	if not checked.get("ok",false):return checked
+	var saved:Dictionary=_prepared[handle.get_instance_id()]
+	if saved.combat.get_ref()!=combat or saved.fleet.get_ref()!=fleet or saved.equipment.get_ref()!=equipment:return {"ok":false,"reason":"grounded_owner_changed"}
+	return {"ok":true,"block":saved.block.duplicate(true)}
+
 ## The outer transaction must call this on success and all abort paths.
 static func release(handle:RefCounted)->bool:
 	if handle==null or not _prepared.has(handle.get_instance_id()):return false
