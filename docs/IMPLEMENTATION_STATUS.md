@@ -9397,6 +9397,9 @@ QA: docs/qa/singleplayer_20261109/README.md.
 - Lokale Pruefung: `task_366_tactical_event_log_hud_panel.gd`, `task_258_fixed_window_clipping_scrollbar_playability_audit.gd`, `task_365_tactical_event_log_data_layer.gd` und `git diff --check` laufen gruen.
 - Offene Folgearbeit: Manuelle Sichtpruefung der Lesbarkeit im echten Gefecht bleibt sinnvoll, sobald weitere HUD-Widgets aus TASK_367+ dazukommen.
 
+### 2026-12-03 – R13: Scrollfenster der taktischen Ereignishistorie
+Die aktive HUD-Projektion materialisiert vollständige Ereignisse für das sichtbare Scrollfenster samt Puffer. Beim Rückwechsel zur Snapshot-Ansicht wird die Darstellung auch für bereits zuvor empfangene Meldungen neu aufgebaut. [Task und frische Nachprüfungen](tasks/REVIEW_R13_EREIGNISFENSTER_2026_12_02.md)
+
 ### TASK_367 - FTL Public Readiness Snapshot Contract
 - Status: implementiert
 - Stand: `scripts/tactical/ftl_readiness_snapshot_contract.gd` normalisiert bestehende `ftl_public_snapshot`-/Profilwerte zu einem kleinen HUD-Snapshot mit Fireteam-ID, Leader-Name, Reaction Delay, Morale, Plan Quality, Execution Label, Availability-Flags und dokumentierten Wertebereichen.
