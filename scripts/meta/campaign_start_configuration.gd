@@ -331,7 +331,11 @@ func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dic
 			companion = companion or DirAccess.dir_exists_absolute(lease_dir)
 			for path: String in [slot.HOME_PATH,slot.ACTIVE_PATH,slot.LOSS_PATH]:
 				companion = companion or DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(path))
-			if not companion and _hex_save_throttled(scope,now,force) and FileAccess.file_exists(slot.HOME_PATH): return {"ok":true,"unchanged":true,"throttled":true}
+			if not companion and _hex_save_throttled(scope,now,force) and _v4_active_version=="missing" and _v4_pending_version=="missing" and flow.get("_total_loss_penalty_unsaved")!=true and FileAccess.file_exists(slot.HOME_PATH):
+				# This is a deferral, not a claim about the current file bytes.
+				# The next actual or explicit save revalidates the full lease and
+				# file versions; no file contents are hashed every frame.
+				return {"ok":false,"deferred":true,"reason":"checkpoint_deferred","throttled":true}
 			if not force and scope == _hex_failed_scope and now - _hex_failed_msec < HEX_AUTOSAVE_RETRY_MSEC:
 				var retry := _hex_failed_result.duplicate(true)
 				retry["retry_pending"] = true

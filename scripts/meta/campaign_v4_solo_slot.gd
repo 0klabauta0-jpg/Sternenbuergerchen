@@ -78,6 +78,7 @@ static func _save_held(flow:Node,runtime:Node,start:Variant,expected_version:Str
   var cleared:Dictionary=STORE._clear_pending_total_loss_locked(LOSS_PATH,retired_sha,"")
   if cleared.get("retain_lock",false):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"home_saved":true}
   if not cleared.get("ok",false):saved["pending_cleanup"]=cleared
+  else:start.set("_v4_pending_version","missing")
  return saved
 
 static func _loss_save_guard(flow:Node,start:Variant,expected_version:String,handle:Variant)->Dictionary:
@@ -86,6 +87,8 @@ static func _loss_save_guard(flow:Node,start:Variant,expected_version:String,han
   if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
  if expected_version.is_empty() or expected_version=="unreadable" or ATOMIC.file_version(HOME_PATH)!=expected_version:return {"ok":false,"reason":"checkpoint_changed"}
+ var expected_pending:=String(start.get("_v4_pending_version"))
+ if expected_pending!="missing" and ATOMIC.file_version(LOSS_PATH)!=expected_pending:return {"ok":false,"reason":"pending_changed"}
  var active_version:=ATOMIC.file_version(ACTIVE_PATH)
  if active_version!=String(start.get("_v4_active_version")) or (active_version!="missing" and not active_version.begins_with("sha256:")):return {"ok":false,"reason":"active_checkpoint_changed"}
  if active_version.begins_with("sha256:"):

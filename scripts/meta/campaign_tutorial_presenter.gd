@@ -529,7 +529,7 @@ func refresh() -> void:
 	var checkpoint_guard: Dictionary=Dictionary(_runtime.call("get_snapshot").get("checkpoint_guard",{}))
 	var active_save: Dictionary = _flow.get_meta("campaign_active_checkpoint_result", {}) if is_instance_valid(_flow) else {}
 	var in_mission := is_instance_valid(mission)
-	var signature := JSON.stringify({"view_mode":String(homebase.get("_operations_mode")) if homebase != null else "", "in_mission":in_mission,"active_save":active_save,"checkpoint_guard":checkpoint_guard,"onboarding": onboarding, "checkpoint_ok": checkpoint.get("ok", true), "has_checkpoint": not checkpoint.is_empty()})
+	var signature := JSON.stringify({"view_mode":String(homebase.get("_operations_mode")) if homebase != null else "", "in_mission":in_mission,"active_save":active_save,"checkpoint_guard":checkpoint_guard,"onboarding": onboarding, "checkpoint_ok": checkpoint.get("ok", true), "checkpoint_deferred": checkpoint.get("deferred", false), "has_checkpoint": not checkpoint.is_empty()})
 	if signature == _signature:
 		return
 	_signature = signature
@@ -539,7 +539,7 @@ func refresh() -> void:
 	_help_id = String(step[0])
 	_title.text = "Kampagne: Kapitel abgeschlossen" if bool(onboarding.get("completed",false)) else "Kampagne: Schritt %d / %d" % [int(onboarding.get("stage_index",0))+1,int(onboarding.get("stage_count",7))]
 	_guidance.text = String(step[1])
-	_checkpoint_label.text = "Speichert an Basis-Meilensteinen." if checkpoint.is_empty() else ("Basisstand gespeichert." if bool(checkpoint.get("ok", false)) else "Speichern fehlgeschlagen. Der letzte Basisstand bleibt erhalten.")
+	_checkpoint_label.text = "Speichert an Basis-Meilensteinen." if checkpoint.is_empty() else ("Automatisches Speichern ausstehend." if bool(checkpoint.get("deferred", false)) else ("Basisstand gespeichert." if bool(checkpoint.get("ok", false)) else "Speichern fehlgeschlagen. Der letzte Basisstand bleibt erhalten."))
 	if not bool(checkpoint_guard.get("ok",true)): _checkpoint_label.text=String(checkpoint_guard.get("message","Speichern wartet auf die Rückkehr aller Schiffe"))
 	if in_mission:
 		_checkpoint_label.text = "Stabilen Einsatz über Escape → Kampagne speichern sichern."
