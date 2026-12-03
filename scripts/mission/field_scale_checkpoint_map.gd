@@ -9,6 +9,15 @@ const REFERENCES := {
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost.json",
 	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128.json",
 }
+const OUTPOST_FIELDS := ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id", "height_level", "type_id", "surface_type"]
+const OUTPOST_REFERENCES := {
+	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_before_outpost_sites.json",
+	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_before_outpost_sites.json",
+	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/gm02_before_outpost_sites.json",
+}
+const POLISA := "res://maps/polisa_station.json"
+const POLISA_PREVIOUS := "res://data/reference/field_scale_legacy/polisa_before_field_scale.json"
+const POLISA_FINGERPRINT := "13265ebd4573223c8142e7324f539b60eeda9938e06e0434ba9aaae047c16be9"
 const WINDBRUCH_PASSAGE_PREVIOUS := "res://data/reference/field_scale_legacy/windbruch_passage_legacy.json"
 
 
@@ -24,10 +33,15 @@ static func reference_for(path: String) -> Dictionary:
 ## select an old layout.
 static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint: Variant) -> Dictionary:
 	if not map_id is String or not fingerprint is String: return {}
+	if path == POLISA and map_id == "Polisa / Freie Raumstation" and fingerprint == POLISA_FINGERPRINT:
+		return {"map_id": map_id, "fingerprint": fingerprint}
 	var candidates: Array[Dictionary] = []
 	if path == "res://maps/windbruch_outpost.json":
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(WINDBRUCH_PASSAGE_PREVIOUS))
 		if parsed is Dictionary: candidates.append(parsed)
+	var prior_sites := _outpost_reference(path)
+	if not prior_sites.is_empty():
+		candidates.append(prior_sites)
 	var original := reference_for(path)
 	if not original.is_empty(): candidates.append(original)
 	for candidate: Dictionary in candidates:
@@ -36,31 +50,53 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 	return {}
 
 
+static func _outpost_reference(path: String) -> Dictionary:
+	if not OUTPOST_REFERENCES.has(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(OUTPOST_REFERENCES[path]))
+	return parsed if parsed is Dictionary else {}
+
+
 static func load_previous(path: String, reference: Dictionary) -> TerrainMapData:
-	if reference.get("fields") != FIELDS or not reference.get("tiles") is Array or not reference.get("presentation") is Dictionary:
+	if path == POLISA and reference.get("fingerprint") == POLISA_FINGERPRINT:
+		var old: Variant = JSON.parse_string(FileAccess.get_file_as_string(POLISA_PREVIOUS))
+		if not old is Dictionary or old.get("map_name") != reference.get("map_id"): return null
+		var old_map := MAP.load_from_dictionary(old, path)
+		return null if old_map.has_load_issue() else old_map
+	var fields: Variant = reference.get("fields")
+	if (fields != FIELDS and fields != OUTPOST_FIELDS) or not reference.get("tiles") is Array or not reference.get("presentation") is Dictionary:
 		return null
-	# Rebuild the prior authored records before MapData normalizes tile layers
-	# and applies ramp/object validation. Reversing typed tiles loses source facts.
+	# Apply raw records before MapData normalizes tile layers and heights.
 	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not source is Dictionary or source.get("map_name") != reference.get("map_id") or not source.get("tiles") is Array:
 		return null
-	var patch := {}
-	for record in reference.tiles:
-		if not record is Array or record.size() != FIELDS.size() + 2:
+	# Older field-scale deltas were authored against the map before these sites.
+	# Peel the current revision back first, then apply their own exact delta.
+	if fields == FIELDS and OUTPOST_REFERENCES.has(path):
+		var prior_sites := _outpost_reference(path)
+		if prior_sites.get("fields") != OUTPOST_FIELDS or not _apply_patch(source.tiles, prior_sites.get("tiles", []), OUTPOST_FIELDS):
 			return null
+	if not _apply_patch(source.tiles, reference.tiles, fields):
+		return null
+	source["place_presentation"] = reference.presentation
+	var map := MAP.load_from_dictionary(source, path)
+	return null if map.has_load_issue() else map
+
+
+static func _apply_patch(tiles: Array, records: Array, fields: Array) -> bool:
+	var patch := {}
+	for record in records:
+		if not record is Array or record.size() != fields.size() + 2:
+			return false
 		patch[Vector2i(int(record[0]), int(record[1]))] = record
 	var restored := 0
-	for tile: Dictionary in source.tiles:
+	for tile: Dictionary in tiles:
 		var position: Dictionary = tile.grid_position
 		var grid := Vector2i(int(position.x), int(position.y))
 		if not patch.has(grid):
 			continue
 		var record: Array = patch[grid]
-		for i in FIELDS.size():
-			tile[FIELDS[i]] = record[i + 2]
+		for i in fields.size():
+			tile[fields[i]] = record[i + 2]
 		restored += 1
-	if restored != patch.size():
-		return null
-	source["place_presentation"] = reference.presentation
-	var map := MAP.load_from_dictionary(source, path)
-	return null if map.has_load_issue() else map
+	return restored == patch.size()

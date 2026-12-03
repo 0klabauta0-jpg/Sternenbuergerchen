@@ -15,6 +15,25 @@ static func load_config() -> Dictionary:
 	return Dictionary(parsed) if parsed is Dictionary else {}
 
 
+## One authored projection for the rendered model and its registry footprint.
+static func entries_for_map(map_data) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var config := load_config()
+	if map_data == null or not bool(config.get("enabled", true)):
+		return result
+	var overrides: Dictionary = map_data.get_place_presentation().get("outpost_field_sites", {})
+	var marker_ids: PackedStringArray = map_data.get_marker_ids()
+	for source: Dictionary in config.get("entries", []):
+		if source.get("map_name") != map_data.get_map_name() or not marker_ids.has(source.get("marker_id", "")):
+			continue
+		var resolved := source.duplicate(true)
+		resolved.merge(overrides.get(source.id, {}), true)
+		for extra: Dictionary in resolved.get("extras", []):
+			extra.merge(overrides.get(extra.id, {}), true)
+		result.append(resolved)
+	return result
+
+
 ## Tiefste Gelaendehoehe unter der (gedrehten) Grundflaeche, 3 x 3 Proben. half = halbe Breite/Tiefe in Einheiten.
 static func lowest_ground(view: Node, center: Vector3, rotation_y: float, half: Vector2) -> float:
 	var low: float = INF
@@ -59,16 +78,10 @@ static func _apply_dust(view: Node, visual: Node3D, entry: Dictionary, strength_
 
 ## Haengt je passendem Eintrag (Kartenname + Marke vorhanden) genau ein Gebaeude in parent. Gibt den Wurzelknoten zurueck oder null.
 static func build(view: Node, parent: Node, map_data) -> Node3D:
-	var config: Dictionary = load_config()
-	if map_data == null or parent == null or not bool(config.get("enabled", true)):
+	if map_data == null or parent == null:
 		return null
-	var map_name: String = String(map_data.call("get_map_name"))
-	var marker_ids: PackedStringArray = map_data.call("get_marker_ids")
 	var root: Node3D = null
-	for entry_variant in Array(config.get("entries", [])):
-		var entry: Dictionary = entry_variant
-		if String(entry.get("map_name", "")) != map_name or not marker_ids.has(String(entry.get("marker_id", ""))):
-			continue
+	for entry: Dictionary in entries_for_map(map_data):
 		var scene := load(String(entry.get("model", ""))) as PackedScene
 		if scene == null:
 			push_warning("Aussenposten-Modell laedt nicht: %s" % String(entry.get("model", "")))
@@ -98,8 +111,9 @@ static func build(view: Node, parent: Node, map_data) -> Node3D:
 			root.name = NODE_NAME
 			parent.add_child(root)
 		root.add_child(holder)
-		for extra_variant in Array(entry.get("extras", [])):
-			_build_extra(view, root, marker_3d, Dictionary(extra_variant))
+		for extra: Dictionary in entry.get("extras", []):
+			if not bool(extra.get("dressed_by_map", false)):
+				_build_extra(view, root, marker_3d, extra)
 	return root
 
 

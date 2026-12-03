@@ -38,39 +38,41 @@ static func marker_plane(map_data, marker_id: String) -> Vector2:
 ## Huellen dieser Karte: [{"id", "entry_id", "rect": Rect2 (x/z der 3D-Ebene), "center": Vector2, "block_height": int}].
 static func hulls(map_data) -> Array:
 	var result: Array = []
-	var config: Dictionary = MODELS.load_config()
-	if map_data == null or not bool(config.get("enabled", true)):
-		return result
-	var map_name: String = String(map_data.call("get_map_name"))
-	var marker_ids: PackedStringArray = map_data.call("get_marker_ids")
-	for entry_variant in Array(config.get("entries", [])):
-		var entry: Dictionary = entry_variant
-		if not bool(entry.get("blocks_movement", false)):
-			continue
-		if String(entry.get("map_name", "")) != map_name or not marker_ids.has(String(entry.get("marker_id", ""))):
-			continue
-		var offset: Array = entry.get("offset", [0.0, 0.0])
-		var center: Vector2 = marker_plane(map_data, String(entry.get("marker_id", ""))) + Vector2(float(offset[0]), float(offset[1]))
-		var footprint: Array = entry.get("footprint_m", [0.0, 0.0])
-		var scale_factor: float = float(entry.get("scale", 1.0))
-		var basis := Basis(Vector3.UP, deg_to_rad(float(entry.get("rotation_y_deg", 0.0))))
-		var low := Vector2(INF, INF)
-		var high := Vector2(-INF, -INF)
-		for sx in [-1.0, 1.0]:
-			for sz in [-1.0, 1.0]:
-				var p: Vector3 = basis * Vector3(float(footprint[0]) * 0.5 * scale_factor * sx, 0.0, float(footprint[1]) * 0.5 * scale_factor * sz)
-				low = Vector2(minf(low.x, p.x), minf(low.y, p.z))
-				high = Vector2(maxf(high.x, p.x), maxf(high.y, p.z))
-		if not low.is_finite() or not high.is_finite() or high.x <= low.x or high.y <= low.y:
-			continue
-		result.append({
-			"id": String(entry.get("id", "")),
-			"entry_id": String(entry.get("id", "")),
-			"rect": Rect2(center + low, high - low),
-			"center": center,
-			"block_height": clampi(int(entry.get("block_height", 3)), 0, 3),
-		})
+	for entry: Dictionary in MODELS.entries_for_map(map_data):
+		var anchor := marker_plane(map_data, String(entry.get("marker_id", "")))
+		var parts: Array = [entry]
+		parts.append_array(entry.get("extras", []))
+		for part: Dictionary in parts:
+			if not bool(part.get("blocks_movement", false)):
+				continue
+			var shape := _part_hull(part, anchor)
+			if not shape.is_empty():
+				result.append(shape)
 	return result
+
+
+static func _part_hull(entry: Dictionary, anchor: Vector2) -> Dictionary:
+	var offset: Array = entry.get("offset", [0.0, 0.0])
+	var center: Vector2 = anchor + Vector2(float(offset[0]), float(offset[1]))
+	var footprint: Array = entry.get("footprint_m", [0.0, 0.0])
+	var scale_factor: float = float(entry.get("scale", 1.0))
+	var basis := Basis(Vector3.UP, deg_to_rad(float(entry.get("rotation_y_deg", 0.0))))
+	var low := Vector2(INF, INF)
+	var high := Vector2(-INF, -INF)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var p: Vector3 = basis * Vector3(float(footprint[0]) * 0.5 * scale_factor * sx, 0.0, float(footprint[1]) * 0.5 * scale_factor * sz)
+			low = Vector2(minf(low.x, p.x), minf(low.y, p.z))
+			high = Vector2(maxf(high.x, p.x), maxf(high.y, p.z))
+	if not low.is_finite() or not high.is_finite() or high.x <= low.x or high.y <= low.y:
+		return {}
+	return {
+		"id": String(entry.get("id", "")),
+		"entry_id": String(entry.get("id", "")),
+		"rect": Rect2(center + low, high - low),
+		"center": center,
+		"block_height": clampi(int(entry.get("block_height", 3)), 0, 3),
+	}
 
 
 ## Alle Sechseckfelder, deren Mitte in rect liegt (Rect2.has_point wie im Editor-Pruefer). Mass der 3D-Ebene.

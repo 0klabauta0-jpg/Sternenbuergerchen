@@ -1485,6 +1485,8 @@ var _l2_cloud_next_update := 0.0
 var _l2_light_applied := false
 var _max_render_height: int = 0
 var _orbital_station_view := false
+var _field_station_craft := false
+var _field_pad_centers: Array[Vector2] = []
 var _orbital_deck_owns_ground := false
 var _regional_height_step: float = 0.0
 var _hex_grid_visible: bool = true
@@ -4790,7 +4792,14 @@ func _screen_to_viewport_position(screen_position: Vector2) -> Vector2:
 
 
 func _read_map_transform() -> void:
-	_orbital_station_view = _terrain_map_data != null and _terrain_map_data.has_method("get_place_presentation") and bool(_terrain_map_data.call("get_place_presentation").get("orbital_station", false))
+	var presentation: Dictionary = _terrain_map_data.get_place_presentation() if _terrain_map_data != null else {}
+	_orbital_station_view = bool(presentation.get("orbital_station", false))
+	_field_station_craft = _orbital_station_view and bool(presentation.get("field_craft_scale", false))
+	_field_pad_centers.clear()
+	for pad: Dictionary in presentation.get("pads", []):
+		var center: Array = pad.get("center", [])
+		if bool(pad.get("field_craft_scale", false)) and center.size() == 2:
+			_field_pad_centers.append(Vector2(float(center[0]), float(center[1])))
 	if _terrain_map_data == null:
 		_active_terrain_visual_theme_id = ""
 		_update_frontier_art_profile()
@@ -10066,6 +10075,9 @@ func _update_drop_visual_motion() -> void:
 			node.position = _world_to_air_layer_3d_position_for_payload(entry, world_position, extra_y_offset)
 			if String(node.get_meta("dropship_visual_mode", "")).strip_edges() != "texture":
 				node.rotation_degrees.y = _get_dropship_rotation_y_for_payload(entry, world_position)
+				var catalog: Dictionary = node.get_meta("ship_catalog_entry", {})
+				if not catalog.is_empty():
+					node.scale = Vector3.ONE * _get_dropship_mesh_scale(catalog, entry)
 			_update_dropship_flight_visual(node, entry, world_position)
 		_update_dropship_approach_line(entry, visual_id, world_position)
 
@@ -14815,10 +14827,11 @@ func _add_dropship_proxy(world_position: Vector2, visual_payload: Dictionary = {
 			craft_root.set_meta("dropship_extra_y_offset", extra_y_offset)
 			craft_root.set_meta("ship_asset_id",String(frontier_entry.get("asset_id","legacy_speeder_b")))
 			craft_root.set_meta("ship_revision",String(frontier_entry.get("revision","legacy_mapping")))
+			craft_root.set_meta("ship_catalog_entry", frontier_entry)
 			craft_root.set_meta("ship_model_path",String(frontier_entry.get("model_path",_get_model_path_for_type("fahrzeug_speeder_b_se"))))
 			craft_root.set_meta("ship_source_sha256",String(frontier_entry.get("sha256","")))
 			craft_root.rotation_degrees.y = _dropship_rotation_y
-			craft_root.scale = Vector3.ONE * (float(frontier_entry.get("scale",0.22)) if not frontier_entry.is_empty() else (_get_asset_model_scale("fahrzeug_speeder_b_se") if _has_model_mapping_for_type("fahrzeug_speeder_b_se") else DROPSHIP_MODEL_SCALE))
+			craft_root.scale = Vector3.ONE * (_get_dropship_mesh_scale(frontier_entry, payload) if not frontier_entry.is_empty() else (_get_asset_model_scale("fahrzeug_speeder_b_se") if _has_model_mapping_for_type("fahrzeug_speeder_b_se") else DROPSHIP_MODEL_SCALE))
 			craft_root.add_child(model_instance)
 			if String(frontier_entry.get("asset_id", "")) == "cutlass_01" and String(frontier_entry.get("revision", "")) == "astra_refinement_03":
 				var flight_visual: Node3D = MISSION_FLIGHT_VISUAL_SCRIPT.new()
@@ -14929,6 +14942,29 @@ func _get_frontier_dropship_visual_entry(payload: Dictionary = {}) -> Dictionary
 	return entry
 
 
+func _get_dropship_mesh_scale(entry: Dictionary, payload: Dictionary) -> float:
+	var profile_contract = preload("res://scripts/mission/polisa_ground_body_profile.gd")
+	var bound: Dictionary = profile_contract.read_bound(payload, payload.get("ground_body_profile"))
+	if bound.get("ok", false):
+		return float(bound.profile.model_scale)
+	var landing: Variant = payload.get("lz_position", payload.get("dropship_target_position"))
+	if _field_station_craft or (landing is Vector2 and _is_field_craft_pad(landing)):
+		return FRONTIER_SHIP_VISUALS_SCRIPT.physical_ground_scale(entry, FIELD_ASSET_SCALE.UNITS_PER_METER)
+	return float(entry.get("scale", 0.22))
+
+
+func _is_field_craft_pad(world_position: Vector2) -> bool:
+	if not world_position.is_finite() or _field_pad_centers.is_empty():
+		return false
+	var plane := _world_to_3d_position(world_position, 0.0) / _get_3d_cell_size()
+	# The center marker is snapped to a hex. Keep the alignment inside the
+	# landing deck's clearance margin when the player chooses its center.
+	for center in _field_pad_centers:
+		if Vector2(plane.x, plane.z).distance_squared_to(center) < 0.65 * 0.65:
+			return true
+	return false
+
+
 func get_station_craft_body_projection(craft: Dictionary) -> Dictionary:
 	# _normalize_asset_model_instance centers X/Z and grounds Y before model scale.
 	var entry := _get_frontier_dropship_visual_entry(craft)
@@ -14937,8 +14973,8 @@ func get_station_craft_body_projection(craft: Dictionary) -> Dictionary:
 	var dimensions: Array = entry.get("bounds_size", [])
 	if minimum.size() != 3 or dimensions.size() != 3: return {"ok":false,"reason":"station_model_bounds_missing"}
 	return {"ok":true,"bounds":AABB(Vector3(-float(dimensions[0])*0.5,0.0,-float(dimensions[2])*0.5),Vector3(dimensions[0],dimensions[1],dimensions[2])),
-		"model_scale":float(entry.get("scale",0.0)),"cell_size":_get_3d_cell_size(),
-		"yaw_degrees":wrapf(-_camera_yaw_degrees + float(entry.get("root_rotation_y_degrees",0.0)),0.0,360.0),
+		"model_scale":_get_dropship_mesh_scale(entry, craft),"cell_size":_get_3d_cell_size(),
+		"yaw_degrees":wrapf((0.0 if _field_station_craft else -_camera_yaw_degrees) + float(entry.get("root_rotation_y_degrees",0.0)),0.0,360.0),
 		"model_id":String(craft.get("model_id","")),"asset_id":String(entry.get("asset_id",""))}
 
 
@@ -14964,7 +15000,14 @@ func get_landed_craft_body_projection(craft: Dictionary, payload: Dictionary, wo
 	var rendered_asset := _get_frontier_dropship_visual_entry(payload)
 	if rendered_asset.is_empty() or rendered_asset.get("asset_id") != projection.get("asset_id"):
 		return {"ok":false,"reason":"landed_craft_identity_mismatch"}
-	projection["yaw_degrees"] = _get_dropship_rotation_y_for_payload(payload,world_position)
+	if bound.get("ok", false):
+		projection = bound.profile.duplicate()
+		projection["ok"] = true
+	elif _is_field_craft_pad(world_position):
+		projection["model_scale"] = FRONTIER_SHIP_VISUALS_SCRIPT.physical_ground_scale(rendered_asset, FIELD_ASSET_SCALE.UNITS_PER_METER)
+		projection["yaw_degrees"] = wrapf(float(rendered_asset.get("root_rotation_y_degrees", 0.0)), 0.0, 360.0)
+	else:
+		projection["yaw_degrees"] = _get_dropship_rotation_y_for_payload(payload,world_position)
 	var checked: Dictionary = profile_contract.from_projection(craft,projection)
 	if not checked.get("ok",false): return checked
 	return {"ok":true,"model_id":checked.profile.model_id,"asset_id":checked.profile.asset_id,

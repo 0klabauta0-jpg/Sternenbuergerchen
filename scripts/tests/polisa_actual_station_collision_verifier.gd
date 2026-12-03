@@ -37,15 +37,22 @@ func _run() -> void:
 	station.set_meta("campaign_ground_pilot_id", "collision-test-pilot")
 	station.add_child(registry)
 	var view = load("res://scripts/terrain/terrain_map_3d_view.gd").new()
+	station.add_child(view)
+	view.configure_from_map(map, map.get_marker_position("station_camera_focus"), 60.0)
 	var hex_owner := HexOwner.new(); hex_owner.name = "SimulationRoot"; hex_owner.registry = registry; station.add_child(hex_owner)
 	var controller := StationController.new(); controller.test_map=map; controller.test_registry=registry; controller.test_view=view; station.add_child(controller)
 	var craft := {"craft_id":"collision-test-shuttle", "model_id":"cutlass", "craft_type":"dropship", "crew_capacity":8}
 	var projection: Dictionary = view.get_station_craft_body_projection(craft)
 	check(projection.get("ok", false), "actual Cutlass renderer model and bounds load")
+	check(is_equal_approx(float(projection.get("model_scale", 0.0)), 0.88), "live projection uses field calibration")
 	var pads: Array = load("res://scripts/mission/polisa_station_craft_runtime.gd").station_pads(map)
 	check(pads.size()==7, "all seven authored station pads loaded")
 	for pad: Dictionary in pads:
 		var admission: Dictionary = controller.preview_station_craft_admission(craft, pad.pad_id)
+		if pad["class"] == "S":
+			check(not admission.get("ok", false) and admission.get("reason") == "no_free_compatible_station_pad",
+				"%s rejects a Cutlass on the small deck" % pad.pad_id)
+			continue
 		if not admission.get("ok", false): print("ADMISSION: ", pad.pad_id, " ", admission)
 		check(admission.get("ok", false), "%s accepts actual Cutlass body" % pad.pad_id)
 		if not admission.get("ok",false): continue
