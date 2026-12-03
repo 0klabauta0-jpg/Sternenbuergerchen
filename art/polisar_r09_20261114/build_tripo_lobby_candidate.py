@@ -4,6 +4,8 @@ Run: python art/polisar_r09_20261114/build_tripo_lobby_candidate.py
 """
 
 import argparse
+import base64
+import gzip
 import json
 from pathlib import Path
 
@@ -25,7 +27,8 @@ def main():
         parser.error("The candidate builder keeps the active Polisar map intact")
     data = json.loads(BASE.read_text(encoding="utf-8-sig"))
     if data["place_world"]["layout_revision"] != "polisar_clinic":
-        data = json.loads(CLINIC_HISTORY.read_text(encoding="utf-8-sig"))
+        archive = json.loads(CLINIC_HISTORY.read_text(encoding="utf-8-sig"))
+        data = json.loads(gzip.decompress(base64.b64decode(archive["map_gzip_base64"])))
     facts = json.loads(FACTS.read_text(encoding="utf-8"))
     assert data["place_world"]["layout_revision"] == "polisar_clinic"
     assert data["place_world"]["station_origin_plane"] == facts["origin_plane"]

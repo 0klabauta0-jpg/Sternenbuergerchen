@@ -8,3 +8,6 @@ field_layout = true
 administration_layout = true
 clinic_layout = true
 shop_layout = true
+original_axis_equipment = true
+tripo_small_pads = true
+original_lobby = true

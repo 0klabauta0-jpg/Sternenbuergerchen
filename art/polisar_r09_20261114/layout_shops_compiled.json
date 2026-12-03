@@ -679,20 +679,6 @@
       "sector": "B"
     },
     {
-      "id": "globe",
-      "kind": "globe",
-      "rect": [
-        -2.2,
-        7.8,
-        2.2,
-        12.2
-      ],
-      "height": 0.65,
-      "room": "hub",
-      "accent": "cyan",
-      "sector": "B"
-    },
-    {
       "id": "bench_front_l",
       "kind": "bench",
       "rect": [
@@ -1526,7 +1512,7 @@
       "kind": "pad"
     }
   ],
-  "layout_sha256": "af15060b5d1806b0fae211ade124b250ac221fc764588764fc3b213f89bd3611",
+  "layout_sha256": "dbd90a2bd0777d699f49326f7d3161088a8ec30b827677d24836958de74cdbd1",
   "administration": {
     "center": [
       -37,

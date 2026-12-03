@@ -6,8 +6,8 @@
  "objects": {
   "Struktur_Innenbereich": {
    "collection": "01_Struktur_Innenbereich",
-   "triangles": 16208,
-   "materials": 15
+   "triangles": 13796,
+   "materials": 14
   },
   "Daecher": {
    "collection": "02_Daecher",
@@ -60,8 +60,8 @@
    "materials": 4
   }
  },
- "exported_triangles": 40016,
- "materials": 19,
+ "exported_triangles": 37604,
+ "materials": 18,
  "axis_check": {
   "axle_authored": {
    "layout_z": 24.0,
@@ -90,8 +90,8 @@
   "ring_centres_on_axle": true
  },
  "sha256": {
-  "layout_shops.json": "61e4a2e624656623f15e22c8d99e4f19bd92e45b408877f91aa24ffb72bc9fca",
-  "polisar_shops.glb": "69881cad5f29de54755a7f2bc0e80c1ea4c464b69ff404c643813a7cbe268eab",
-  "polisar_shops.blend": "09e0aec0be9335aa07420c3af7c1d1874fcd32a0693902ad5592ae81da26ea1e"
+  "layout_shops.json": "dbd90a2bd0777d699f49326f7d3161088a8ec30b827677d24836958de74cdbd1",
+  "polisar_shops.glb": "2373482956676daf7cad152a7351a5671b7098318bf8c5a24944a350a33112a5",
+  "polisar_shops.blend": "c8a33cc5ff8ca04e02519a5861cb66626d75ac57cac66af02c7de9f2b7889489"
  }
 }

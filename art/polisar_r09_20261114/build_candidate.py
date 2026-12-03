@@ -24,6 +24,27 @@ def rect(center,size):
  return [x-w/2,z-h/2,x+w/2,z+h/2]
 def inside(p,r):return r[0]-1e-7<=p[0]<=r[2]+1e-7 and r[1]-1e-7<=p[1]<=r[3]+1e-7
 def plane(g):return (g[0]+g[1]/2,g[1]*math.sqrt(3)/2)
+
+def lobby_walkaround(center, walk):
+ x,z=center
+ space=(x-4,z-4,x+4,z+4)
+ lobby={g for g in walk if inside(plane(g),space)}
+ if not lobby:return False
+ doors=[(x,z+3.7),(x,z-3.6),(x-3.2,z),(x+3.2,z)]
+ front,rear,west,east=[nearest(p,lobby) for p in doors]
+ if any(math.dist(plane(g),p)>.8 for g,p in zip([front,rear,west,east],doors)):return False
+ for mid in (west,east):
+  side=-1 if mid==west else 1
+  reached={mid};queue=deque([mid])
+  while queue:
+   q,r=queue.popleft()
+   for dq,dr in D:
+    n=(q+dq,r+dr)
+    if n in lobby and n not in reached and side*(plane(n)[0]-x)>=-.5:
+     reached.add(n);queue.append(n)
+  if front not in reached or rear not in reached:return False
+ return True
+
 def nearest(p,grids):return min(grids,key=lambda g:((plane(g)[0]-p[0])**2+(plane(g)[1]-p[1])**2,g))
 # Exact convex SAT between a full hex and every authored rectangular blocker.
 corners=[(math.cos(math.radians(30+60*i))/math.sqrt(3),math.sin(math.radians(30+60*i))/math.sqrt(3)) for i in range(6)]
@@ -46,7 +67,8 @@ for room_id in ['administration', 'medical']:
  if room_id in L: solids += [{'rect': bounds} for bounds in L[room_id]['blockers']]
 solids += [{'rect': rect(entry['center'], entry['size'])} for entry in L.get('fitout', [])]
 world_solids=[wr(s['rect']) for s in solids]
-shop_cells={tuple(cell) for shop in L.get('shop_modules', {}).values() for cell in shop['blocked_cells']}
+module_cells={tuple(cell) for shop in L.get('shop_modules', {}).values() for cell in shop['blocked_cells']}
+module_cells.update(tuple(cell) for cell in L.get('lobby_blocked_cells', []))
 tiles=[];walk=set();allgrids=set()
 left,top,right,bottom=L['grid_offset_bounds']
 # Local row filtering bounds offline authoring work to sparse station geometry.
@@ -60,7 +82,7 @@ for r in range(top,bottom+1):
   g=(column-r//2,r);x,z=plane(g);poly=[(x+cx,z+cz) for cx,cz in corners]
   nearby=[d for d in row_decks if d[0]-.6<=x<=d[2]+.6]
   if not all(any(inside(v,d) for d in nearby) for v in [(x,z)]+poly):continue
-  blocked=g in shop_cells or any(overlaps(poly,s) for s in row_solids if s[0]-.6<=x<=s[2]+.6)
+  blocked=g in module_cells or any(overlaps(poly,s) for s in row_solids if s[0]-.6<=x<=s[2]+.6)
   tiles.append({'grid_position':{'x':g[0],'y':g[1]},'type_id':'ground_flat','height_level':0,'surface_type':'road','edge_type':'none','walkable':not blocked,'blocks_los':blocked,'object_height':3 if blocked else 0,'cover_value':60 if blocked else 0})
   allgrids.add(g)
   if not blocked:walk.add(g)
@@ -139,7 +161,11 @@ r08_interior=28*20+5*144;interior=sum((d['rect'][2]-d['rect'][0])*(d['rect'][3]-
 checks['interior_larger_than_r08']=interior>=1.4*r08_interior
 checks['no_duplicate_pad_dressing']=data['place_presentation']['pads']==[]
 checks['pad_envelopes_clear']=all(e['clear'] for e in envelopes)
-checks['globe_walkaround']=all(all(nearest(p,walk) in seen and math.dist(plane(nearest(p,walk)),p)<.8 for p in [(world(gc)[0]+4.8*math.cos(i*math.tau/24),world(gc)[1]+4.8*math.sin(i*math.tau/24)) for i in range(24)]) for gc in L['globe']['centers'])
+# The smaller lobby has seats in the old, open plaza's circular sample band.
+if L.get('lobby_blocked_cells'):
+ checks['globe_walkaround']=all(lobby_walkaround(world(center),walk) for center in L['globe']['centers'])
+else:
+ checks['globe_walkaround']=all(all(nearest(p,walk) in seen and math.dist(plane(nearest(p,walk)),p)<.8 for p in [(world(gc)[0]+4.8*math.cos(i*math.tau/24),world(gc)[1]+4.8*math.sin(i*math.tau/24)) for i in range(24)]) for gc in L['globe']['centers'])
 passage_checks=[]
 for passage in L['passages']:
  pc=world(passage['center']);reach_rect=[pc[0]-passage['width']/2,pc[1]-1.7,pc[0]+passage['width']/2,pc[1]+1.7]

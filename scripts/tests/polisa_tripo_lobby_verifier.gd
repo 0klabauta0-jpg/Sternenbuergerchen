@@ -7,6 +7,7 @@ const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const ACCESS = preload("res://scripts/mission/polisa_globe_access.gd")
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
+const PREVIOUS = preload("res://scripts/mission/field_scale_checkpoint_map.gd")
 const PERSON = preload("res://Assets/curated/frontier_illustrated_20261101/citizens_pass02/operator.glb")
 const BASE_MAP := "res://maps/polisa_station.json"
 const CLINIC_HISTORY := "res://data/reference/field_scale_legacy/polisa_before_original_modules.json"
@@ -27,7 +28,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LOBBY_FACTS))
-	_check_map(facts)
+	var active := OS.get_cmdline_user_args().has("--active")
+	_check_map(facts, active)
 	var world := Node3D.new()
 	root.add_child(world)
 	var before: Node3D = BASE_VISUAL.instantiate()
@@ -40,13 +42,24 @@ func _run() -> void:
 		_configure_view(world)
 		await _capture(output.path_join("lobby-before.png"))
 	before.free()
-	var candidate: Node3D = CANDIDATE_VISUAL.instantiate()
+	var scene: PackedScene = CANDIDATE_VISUAL
+	if active:
+		var active_map: TerrainMapData = MAP.load_from_file(BASE_MAP)
+		var props: Array = active_map.get_place_presentation().get("props", [])
+		scene = load(String(props[0].path)) if not props.is_empty() else null
+	_check(scene != null, "The intended lobby visual scene is available")
+	if scene == null:
+		world.free()
+		quit(1)
+		return
+	var candidate: Node3D = scene.instantiate()
 	world.add_child(candidate)
 	var model := candidate.get_node("PolisarModel")
 	var support := model.get_node_or_null("Struktur_Innenbereich") as MeshInstance3D
 	var lobby := model.get_node_or_null("PolisarOriginalLobby/Tripo_Globuslobby") as MeshInstance3D
-	_check(lobby != null and support != null and not support.visible and model.has_node("PolisarLobbyCandidateSupport"),
-		"Only the standalone candidate substitutes the revised support with the original lobby")
+	var has_candidate_support: bool = model.has_node("PolisarLobbyCandidateSupport")
+	_check(lobby != null and support != null and has_candidate_support == (not active) and support.visible == active,
+		"The intended support is loaded together with the original lobby")
 	if lobby != null:
 		var bounds := lobby.get_aabb()
 		var extent: Array = facts.extent
@@ -54,7 +67,7 @@ func _run() -> void:
 			"Godot import preserves the measured uniform sizing")
 		_check(absf(bounds.get_center().z - 10.0) < .02 and absf(bounds.get_center().x) < .02,
 			"The imported lobby surrounds the unchanged globe anchor")
-		_check(lobby.mesh.surface_get_array_index_len(0) / 3 == int(facts.triangles), "All original lobby triangles are imported")
+		_check(lobby.mesh.surface_get_array_index_len(0) / 3 == int(facts.triangles), "Imported triangle count matches the repaired original asset")
 		_check(lobby.find_children("*", "CollisionObject3D", true, false).is_empty() and ResourceLoader.get_dependencies(LOBBY_ASSET).is_empty(),
 			"The visual has no collision owner and uses its embedded original texture")
 	if not output.is_empty():
@@ -65,18 +78,25 @@ func _run() -> void:
 	quit(0 if failed == 0 else 1)
 
 
-func _check_map(facts: Dictionary) -> void:
-	var base_path := CLINIC_HISTORY if FileAccess.file_exists(CLINIC_HISTORY) else BASE_MAP
-	var base: TerrainMapData = MAP.load_from_file(base_path)
-	var map: TerrainMapData = MAP.load_from_file(CANDIDATE_MAP)
-	_check(base != null and map != null, "Base clinic and isolated candidate both load")
-	if base == null or map == null:
+func _check_map(facts: Dictionary, active: bool) -> void:
+	var base: TerrainMapData
+	if FileAccess.file_exists(CLINIC_HISTORY):
+		var reference := PREVIOUS.reference_for_checkpoint(BASE_MAP, PREVIOUS.POLISA_MAP_ID,
+			PREVIOUS.POLISA_BEFORE_ORIGINAL_MODULES_FINGERPRINT)
+		base = PREVIOUS.load_previous(BASE_MAP, reference)
+	else:
+		base = MAP.load_from_file(BASE_MAP)
+	var map: TerrainMapData = MAP.load_from_file(BASE_MAP if active else CANDIDATE_MAP)
+	_check(base != null and map != null and not base.has_load_issue() and not map.has_load_issue(),
+		"Historical clinic and lobby map both load")
+	if base == null or map == null or base.has_load_issue() or map.has_load_issue():
 		return
-	var prior: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(base_path))
-	var current: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CANDIDATE_MAP))
-	_check(prior.place_world.layout_revision == "polisar_clinic" and current.place_world.layout_revision == "polisar_original_lobby",
+	var prior_world: Dictionary = base.get("_extension_metadata").get("place_world", {})
+	var current_world: Dictionary = map.get("_extension_metadata").get("place_world", {})
+	var expected_revision := "polisar_shops" if active else "polisar_original_lobby"
+	_check(prior_world.get("layout_revision") == "polisar_clinic" and current_world.get("layout_revision") == expected_revision,
 		"Original clinic and lobby layout identities are separate")
-	_check(prior.markers == current.markers and prior.grid_origin == current.grid_origin,
+	_check(base.get_markers() == map.get_markers() and base.get_grid_origin() == map.get_grid_origin(),
 		"All station markers including pads, clinic, trade and administration preserve their exact anchors")
 	var terrain = REGISTRY.new()
 	root.add_child(terrain)

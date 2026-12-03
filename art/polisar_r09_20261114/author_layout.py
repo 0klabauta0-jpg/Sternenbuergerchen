@@ -222,6 +222,7 @@ def main():
         attach_clinic(layout)
     if SHOPS:
         add_original_shops(layout)
+        add_original_lobby(layout)
     filename = "layout_shops.json" if SHOPS else "layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json"
     (ART / filename).write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print("walls", len(walls), "furniture", len(furniture), "pads", len(pads))
@@ -244,6 +245,14 @@ def add_original_shops(layout):
         layout["passages"].append({"id": "original_shop_" + room["id"], "center": room["door"],
                                    "width": shop["door_width"], "clear_height": shop["door_height"],
                                    "status": "open_geometry", "wall_group": room["id"]})
+
+
+def add_original_lobby(layout):
+    lobby = json.loads((ART / "layout_original_lobby.json").read_text(encoding="utf-8"))
+    assert lobby["origin_plane"] == layout["origin_plane"]
+    assert lobby["center"] in layout["globe"]["centers"]
+    layout["lobby_blocked_cells"] = lobby["blocked_grid_positions"]
+    layout["furniture"] = [item for item in layout["furniture"] if item["id"] != "globe"]
 
 
 def attach_administration(layout):
