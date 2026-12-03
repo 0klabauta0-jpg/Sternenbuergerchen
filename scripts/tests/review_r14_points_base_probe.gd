@@ -63,5 +63,26 @@ func run()->void:
  var roster:Array=flow.get("_all_team_units")
  print("R14_POINTS_ROSTER count=",roster.size()," aircraft=",flow.get("_homebase_aircraft_definitions")," pilot=",pilot)
  check(roster.size()==13,"real base owns the pilot and 12 operators")
- print("R14_POINTS_BOUNDARY not deployed; no 24-actor or combat claim")
+ var screen:Node=flow.get_node_or_null("HomebaseScreen")
+ if not check(is_instance_valid(screen),"real homebase screen exists"):await finish();return
+ var teams:Array=screen.call("_get_fireteam_definitions_snapshot")
+ while teams.size()<3:
+  var old_size:=teams.size()
+  var added:Dictionary=screen.call("request_operation","add_fireteam",{})
+  teams=screen.call("_get_fireteam_definitions_snapshot")
+  if teams.size()<=old_size:
+   print("R14_POINTS_TEAM_STOP ",added)
+   break
+ if not check(teams.size()>=3,"three real fireteams available"):await finish();return
+ var assigned:=0
+ for person:Dictionary in roster:
+  if String(person.get("roster_role_category",""))=="pilot":continue
+  var team_id:=String(teams[assigned / 4].get("id",""))
+  var result:Dictionary=screen.call("request_operation","assign",{"unit_id":person.unit_id,"fireteam_id":team_id})
+  if not result.get("ok",false):
+   print("R14_POINTS_ASSIGN_STOP unit=",person.unit_id," team=",team_id," result=",result)
+   break
+  assigned+=1
+ check(assigned==12,"12 operators assigned via normal commands, count="+str(assigned))
+ print("R14_POINTS_BOUNDARY not boarded or deployed; no 24-actor or combat claim")
  await finish()
