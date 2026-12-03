@@ -29,6 +29,23 @@ func bind_ship_systems(craft_id: String, stats: Dictionary, hull_capacity: float
 func get_ship_systems(craft_id: String) -> Dictionary:
 	return Dictionary(_ship_systems.get(craft_id, {})).duplicate(true)
 
+## Read-only bounded Home gate; unlike the full snapshot this runs on the
+## legacy autosave hot path and does not duplicate weapon/component trees.
+func get_home_hull_guard(craft_ids: Array) -> Dictionary:
+	for id in craft_ids:
+		if not id is String or String(id).is_empty():return {"ok":false,"reason":"home_ship_systems_unavailable"}
+		if not _ship_systems.has(id):continue
+		var entry:Variant = _ship_systems[id]
+		if not entry is Dictionary or not entry.get("state") is Dictionary:return {"ok":false,"reason":"home_ship_systems_unavailable"}
+		var state:Dictionary = entry.state
+		if typeof(state.get("hull")) not in [TYPE_INT,TYPE_FLOAT] or typeof(state.get("hull_capacity")) not in [TYPE_INT,TYPE_FLOAT]:return {"ok":false,"reason":"home_ship_systems_unavailable"}
+		var hull := float(state.hull)
+		var capacity := float(state.hull_capacity)
+		if not is_finite(hull) or not is_finite(capacity) or capacity<=0.0 or hull<0.0 or hull>capacity:return {"ok":false,"reason":"home_ship_systems_unavailable"}
+		if hull==0.0:return {"ok":false,"reason":"home_ship_loss_unpersisted","craft_id":id}
+		if hull<capacity:return {"ok":false,"reason":"home_ship_damage_unpersisted","craft_id":id}
+	return {"ok":true}
+
 func ensure_ship_systems(craft_id: String, stats: Dictionary) -> Dictionary:
 	if not _metadata.has(craft_id): return {"ok":false, "reason":"unknown_actor"}
 	if not _ship_systems.has(craft_id): return bind_ship_systems(craft_id, stats, float(stats.get("hull_capacity", 0.0)))
