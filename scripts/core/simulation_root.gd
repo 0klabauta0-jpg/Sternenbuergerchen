@@ -4951,6 +4951,14 @@ func _process(_delta: float) -> void:
 	_prune_incoming_snapshot_chunks(-1)
 
 
+# Checkpoint readers must wait for all synchronous tick listeners, even after
+# is_processing_tick has been released for the existing runtime contracts.
+var _checkpoint_tick_notification_depth: int = 0
+var _checkpoint_tick_lifetime: WeakRef
+
+func is_checkpoint_tick_notification_busy() -> bool:
+	return is_queued_for_deletion() or int(_checkpoint_tick_notification_depth) != 0
+
 # Commands are committed before effects on every authoritative physics tick.
 func _physics_process(delta: float) -> void:
 	if _should_skip_local_tick_processing():
@@ -5032,7 +5040,12 @@ func _physics_process(delta: float) -> void:
 	# G5d: Rueckrufe von tick_processed (Gefechtstreiber, Befehlsausfuehrung, Zeitgeber) lesen den exakten Tickstand, auch wenn
 	# Effekte oder Abstandspruefung nach der Bewegung etwas verschoben haben.
 	_project_hex_ground_actors(0.0)
+	_checkpoint_tick_notification_depth = int(_checkpoint_tick_notification_depth) + 1
+	if _checkpoint_tick_lifetime == null: _checkpoint_tick_lifetime = weakref(self)
+	var notification_lifetime: WeakRef = _checkpoint_tick_lifetime
 	tick_processed.emit(tick_counter)
+	if not is_instance_valid(notification_lifetime.get_ref()): return
+	_checkpoint_tick_notification_depth -= 1
 	if host_tick_probe_enabled:
 		_record_host_tick_probe_sample(Time.get_ticks_usec() - host_probe_started_usec)
 	if profile_enabled:

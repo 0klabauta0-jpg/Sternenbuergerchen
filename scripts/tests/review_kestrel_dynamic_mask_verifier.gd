@@ -14,12 +14,14 @@ class EmptyRegistry extends Node:
 
 class GuardSim extends Node:
 	var is_processing_tick := false
+	var tick_notification_busy := false
 	var command_queue := []
 	var effects_queue := []
 	var tick_counter := 0
 	var registry: Node
 	func get_unit_registry() -> Node: return registry
 	func is_hex_ground_runtime_active() -> bool: return false
+	func is_checkpoint_tick_notification_busy() -> bool: return tick_notification_busy
 
 class GuardDriver extends Node:
 	var enemy_wave_controller_path := NodePath()
@@ -97,6 +99,8 @@ func _run() -> void:
 		_check(String(blocked.get("reason", "")) == "mission_movement_pending", "shared no-enemy lifecycle gate rejects the actual marked stage owner")
 		guard_controller._fireteam_movement_controller = FMC.new()
 		_check(lifecycle._guard(guard_sim, driver).get("ok", false), "same lifecycle fixture permits an empty movement owner")
+		guard_sim.tick_notification_busy = true
+		_check(lifecycle._guard(guard_sim, driver).get("reason", "") == "mission_lifecycle_busy", "same lifecycle fixture rejects busy tick notification")
 		guard_scene.free()
 	rig.scene.free()
 	print("KESTREL_DYNAMIC_MASK passed=%d failed=%d" % [passed, failed])
