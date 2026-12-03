@@ -197,6 +197,75 @@ func run()->void:
  ,80.0)
  print("R14_POINTS_MISSION_READY ",ready)
  check(ready,"actual transport reaches its mission waiting state")
- print("R14_POINTS_BOUNDARY mission transport only; no claimed drop or 24 actors")
+ if not ready:await finish();return
+ var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(MAP))
+ var alpha:Dictionary=Dictionary(Dictionary(data).get("markers",{})).get("spawn_alpha",{})
+ if not check(alpha.has("x") and alpha.has("y"),"GM02 supplies its authored landing marker"):await finish();return
+ var lz:=Vector2(float(alpha.x),float(alpha.y))
+ var terrain:Node=mission.get_node("TerrainRegistry")
+ var center:Vector2i=terrain.call("world_to_grid",lz)
+ var found:=false
+ var reasons:Dictionary={}
+ await physics_frame
+ for radius in range(0,19):
+  if found:break
+  for dx in range(-radius,radius+1):
+   if found:break
+   for dy in range(-radius,radius+1):
+    if maxi(absi(dx),absi(dy))!=radius:continue
+    var candidate:Vector2=terrain.call("grid_to_world",center+Vector2i(dx,dy))
+    var simple:Dictionary=controller.call("_validate_campaign_field_lz",candidate)
+    if not simple.get("ok",false):
+     var why:String="simple:"+String(simple.get("reason","unknown"));reasons[why]=int(reasons.get(why,0))+1;continue
+    var full:Dictionary=controller.call("_prepare_ground_ship_landing",craft_id,{"resolved_lz_position":candidate})
+    if full.get("ok",false):lz=candidate;found=true;break
+    var why:String="full:"+String(full.get("reason","unknown"));reasons[why]=int(reasons.get(why,0))+1
+ print("R14_POINTS_LZ_REJECTIONS ",reasons)
+ if not check(found,"existing landing owner finds a legal unchanged-map footprint"):await finish();return
+ view.call("focus_world_position",lz)
+ controller.call("_on_mission_dropship_card_set_lz_pressed",craft_id)
+ for i in 3:await process_frame
+ if not check(bool(controller.call("_place_lz_from_screen_position",view.call("world_to_screen_position",lz))),"normal LZ control accepts the selected legal position"):await finish();return
+ controller.call("_on_mission_dropship_card_drop_pressed",craft_id)
+ if not check(await wait_for(func():return bool(Dictionary(controller.call("get_planning_state")).get("drop_ship_requested",false)),12.0),"normal drop button requests the real transport"):await finish();return
+ var payload:Array=Array(Dictionary(controller.call("get_planning_state")).get("embarked_unit_ids",[])).duplicate()
+ print("R14_POINTS_DROP_PAYLOAD ",payload)
+ if not check(payload.size()==7,"transport contains the seven boarded operators"):await finish();return
+ var deployed:=await wait_for(func():
+  var state:Dictionary=controller.call("get_planning_state")
+  for id in payload:
+   if not Array(state.get("deployed_unit_ids",[])).has(id):return false
+  return Array(state.get("embarked_unit_ids",[])).is_empty()
+ ,100.0)
+ if not check(deployed,"all seven operators deploy through the timed real transport"):await finish();return
+ var active:Dictionary={}
+ for actor in Array(registry.call("get_all_units")):
+  if not is_instance_valid(actor) or not actor.has_method("get_unit_id") or not actor.has_method("get_team_id"):continue
+  var id:=String(actor.call("get_unit_id"))
+  if not Dictionary(sim.call("get_hex_unit_state",id)).is_empty():active[id]=String(actor.call("get_team_id"))
+ print("R14_POINTS_DEPLOYED_ACTORS ",JSON.stringify(active))
+ var all_present:=true
+ for id in payload:
+  if not active.has(String(id)):all_present=false
+ check(all_present,"all deployed payload IDs have actual registered ground state")
+ var card:Dictionary=controller.call("_find_mission_dropship_card_entry",craft_id)
+ print("R14_POINTS_POST_DROP_CARD ",card)
+ var returning:=await wait_for(func():
+  var entry:Dictionary=controller.call("_find_mission_dropship_card_entry",craft_id)
+  return String(entry.get("state",""))=="to_homebase" or String(Dictionary(flow.get("_aircraft_location_by_craft")).get(craft_id,""))=="homebase"
+ ,80.0)
+ print("R14_POINTS_AUTOMATIC_RETURN ",returning," card=",controller.call("_find_mission_dropship_card_entry",craft_id)," locations=",flow.get("_aircraft_location_by_craft"))
+ if not check(returning,"real empty ship automatically begins returning home after drop"):await finish();return
+ var home:=await wait_for(func():return String(Dictionary(flow.get("_aircraft_location_by_craft")).get(craft_id,""))=="homebase",100.0)
+ print("R14_POINTS_RETURN_HOME ",home," mission_alive=",is_instance_valid(flow.call("get_active_mission"))," locations=",flow.get("_aircraft_location_by_craft")," card=",controller.call("_find_mission_dropship_card_entry",craft_id))
+ check(home,"automatic return carries the purchased craft back to its homebase")
+ if home:
+  var still_ground:=0
+  if is_instance_valid(flow.call("get_active_mission")):
+   for id in payload:
+    if is_instance_valid(registry.call("get_unit",String(id))) and not Dictionary(sim.call("get_hex_unit_state",String(id))).is_empty():still_ground+=1
+  print("R14_POINTS_RETURN_GROUND ",still_ground,"/",payload.size())
+  check(still_ground==payload.size(),"all seven original operators remain on mission ground after craft return")
+ print("R14_POINTS_BOUNDARY first drop and return attempt only; no 24-actor or performance claim")
  await finish()
 
