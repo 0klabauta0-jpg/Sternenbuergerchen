@@ -45,9 +45,9 @@ Björns Freigabe vom 3. Dezember erlaubt es, zu enge Baugruppen zu versetzen und
 | Ort | Gebäudehex (q, r) | Neues Landedeck (q, r) |
 | --- | --- | --- |
 | Kestrel · Müllers Farm | (−42, 13) | (−28, −15) |
-| Windbruch · Templanon | (−8, 110) | (−21, 135) |
+| Windbruch · Templanon | (−8, 110) | (−18, 143) |
 | Relaisgrat · Shady Research Lab | (84, 42) | (59, 51) |
-| Relaisgrat · Relaisstation | (74, 65) | (37, 72) |
+| Relaisgrat · Relaisstation | (74, 65) | (43, 52) |
 
 Das Labor belegt im Feldmaß 23,264 × 23,264 Welteinheiten vor Drehung. Alle Baugruppen erhalten getrennte Flächen für Gebäude, Aufzug und Landung. Der Boden ist unter diesen Teilflächen eben. Die neuen 13 × 16 großen Decks sind an ihren Mittelfeldern für Cutlass und Buccaneer geeignet. Die Körperprojektion verwendet Faktor 0,88 und richtet das Schiff für seinen tatsächlichen Rumpfgrundriss aus. Zur Landung das Mittelfeld des neuen Decks als Landezone setzen. Missionsmarker, Identitäten und die übrigen Anflüge behalten ihren Kartenbezug.
 
