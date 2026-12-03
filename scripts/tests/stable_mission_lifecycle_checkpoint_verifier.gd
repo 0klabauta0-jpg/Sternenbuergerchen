@@ -15,6 +15,13 @@ class FakeWaves extends Node:
  func get_total_wave_count() -> int: return total
  func get_current_wave_number() -> int: return current
  func are_all_waves_started() -> bool: return started
+class InvalidWaves extends Node:
+ func get_total_wave_count(): return -1
+ func are_all_waves_started(): return true
+class RetiringWaves extends FakeWaves:
+ func get_total_wave_count() -> int:
+  queue_free()
+  return 0
 func _run() -> void:
  var script = load("res://scripts/mission/stable_mission_lifecycle_checkpoint.gd")
  if script == null: _check(false,"stable lifecycle helper exists"); done(); return
@@ -30,6 +37,31 @@ func _run() -> void:
  var owner = script.new()
  var saved: Dictionary = JSON.parse_string(JSON.stringify(owner.export_state(rig.sim,driver)))
  _check(saved.get("ok",false),"stable legacy lifecycle captures")
+ # A configured wave owner is part of the checkpoint boundary even if it is
+ # disappearing or misconfigured; an empty path remains a valid legacy case.
+ driver.enemy_wave_controller_path = NodePath("../missing_wave_owner")
+ _check(not owner.export_state(rig.sim,driver).get("ok",false),"configured missing wave owner is rejected")
+ var malformed_wave := Node.new()
+ rig.scene.add_child(malformed_wave)
+ driver.enemy_wave_controller_path = driver.get_path_to(malformed_wave)
+ _check(not owner.export_state(rig.sim,driver).get("ok",false),"wave owner without contract methods is rejected")
+ malformed_wave.free()
+ var retiring_wave := FakeWaves.new()
+ rig.scene.add_child(retiring_wave)
+ driver.enemy_wave_controller_path = driver.get_path_to(retiring_wave)
+ retiring_wave.queue_free()
+ _check(not owner.export_state(rig.sim,driver).get("ok",false),"retiring wave owner is rejected")
+ var invalid_wave := InvalidWaves.new()
+ rig.scene.add_child(invalid_wave)
+ driver.enemy_wave_controller_path = driver.get_path_to(invalid_wave)
+ _check(not owner.export_state(rig.sim,driver).get("ok",false),"invalid wave count is rejected")
+ invalid_wave.free()
+ var reentrant_wave := RetiringWaves.new()
+ rig.scene.add_child(reentrant_wave)
+ driver.enemy_wave_controller_path = driver.get_path_to(reentrant_wave)
+ _check(not owner.export_state(rig.sim,driver).get("ok",false),"wave owner retiring inside query is rejected")
+ driver.enemy_wave_controller_path = NodePath()
+ _check(owner.export_state(rig.sim,driver).get("ok",false),"empty wave owner path remains supported")
  # Gefechtstakt: neue Staende haben keinen gemeinsamen Schussplatz; alte Staende mit next_attack_tick laden weiter.
  var codec = load("res://scripts/mission/checkpoint_value_codec.gd")
  var payload: Dictionary = codec.decode_value(saved.payload).value
