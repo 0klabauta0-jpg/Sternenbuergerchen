@@ -20,6 +20,7 @@ Assets/curated/polisar_r09_20261114/ and model_manifest.json.
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 
 import bpy  # must come first: it makes bmesh and mathutils importable
@@ -29,7 +30,9 @@ from mathutils import Euler, Matrix, Vector
 ART = Path(__file__).resolve().parent
 ROOT = ART.parents[1]
 OUT = ROOT / "Assets" / "curated" / "polisar_r09_20261114"
-L = json.loads((ART / "layout.json").read_text(encoding="utf-8"))
+FIELD = os.environ.get("SB_POLISA_FIELD_SCALE") == "1"
+SOURCE = ART / ("layout_field.json" if FIELD else "layout.json")
+L = json.loads(SOURCE.read_text(encoding="utf-8"))
 E = L["engineering"]
 
 PALETTE = {
@@ -754,13 +757,13 @@ def main() -> None:
     shaft_centre = {"layout_z": round(-sum(v.co.y for v in line) / len(line), 4),
                     "up": round(sum(v.co.z for v in line) / len(line), 4)}
     hidden = bpy.data.collections["10_Hilfen_Entwurf_nicht_exportiert"]
-    blend = ART / "blender" / "polisar_r09.blend"
+    blend = ART / "blender" / ("polisar_field.blend" if FIELD else "polisar_r09.blend")
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in bpy.data.objects:
         if obj.name not in hidden.objects:
             obj.select_set(True)
-    glb = OUT / "polisar_station.glb"
+    glb = OUT / ("polisar_field.glb" if FIELD else "polisar_station.glb")
     bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", use_selection=True, export_yup=True, export_apply=True)
     exported = sum(v["triangles"] for k, v in report.items() if k != "Hilfen_Entwurf")
     manifest = {
@@ -770,11 +773,11 @@ def main() -> None:
         "objects": report, "exported_triangles": exported, "materials": len(bpy.data.materials),
         "axis_check": {"axle_authored": axis, "axle_measured": shaft_centre, "rings_measured": rims,
                        "ring_centres_on_axle": all(abs(r["centre_layout_z"] - shaft_centre["layout_z"]) < 1e-3 and abs(r["centre_up"] - shaft_centre["up"]) < 1e-3 for r in rims.values())},
-        "sha256": {"layout.json": hashlib.sha256((ART / "layout.json").read_bytes()).hexdigest(),
-                   "polisar_station.glb": hashlib.sha256(glb.read_bytes()).hexdigest(),
-                   "polisar_r09.blend": hashlib.sha256(blend.read_bytes()).hexdigest()},
+        "sha256": {SOURCE.name: hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
+                   glb.name: hashlib.sha256(glb.read_bytes()).hexdigest(),
+                   blend.name: hashlib.sha256(blend.read_bytes()).hexdigest()},
     }
-    (ART / "model_manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    (ART / ("model_field_manifest.json" if FIELD else "model_manifest.json")).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({"exported_triangles": exported, "axis_check": manifest["axis_check"], "objects": {k: v["triangles"] for k, v in report.items()}}, indent=1))
 
 

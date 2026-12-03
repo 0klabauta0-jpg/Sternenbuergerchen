@@ -10,7 +10,7 @@ static func rect_for_craft(craft:Dictionary,pad:Dictionary)->Dictionary:
 	var size:Variant=identity.get("bounds_size")
 	var plane:Variant=pad.get("plane")
 	if not origin is Array or origin.size()!=3 or not size is Array or size.size()!=3 or not plane is Array or plane.size()!=2:return {"ok":false,"reason":"home_craft_geometry_unavailable"}
-	var scale:=float(identity.get("scale",0.0))
+	var scale := SHIPS.home_ground_scale(identity)
 	var yaw:=deg_to_rad(float(identity.get("root_rotation_y_degrees",0.0)))
 	if not is_finite(scale) or scale<=0.0 or not is_finite(yaw):return {"ok":false,"reason":"home_craft_geometry_unavailable"}
 	var minimum:=Vector2(INF,INF);var maximum:=Vector2(-INF,-INF)

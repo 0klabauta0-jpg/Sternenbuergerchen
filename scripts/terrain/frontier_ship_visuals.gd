@@ -1,5 +1,6 @@
 extends RefCounted
 ## Shared visual identities only. Does not create units, flight or combat state.
+const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
 const CATALOG_PATH: String = "res://data/frontier_ship_visual_catalog.json"
 static var _catalog: Dictionary = {}
 static var _ui_preview_cache: Dictionary = {}
@@ -8,6 +9,16 @@ static func get_ship(asset_id: String) -> Dictionary:
 	var canonical_id: String = asset_id.strip_edges().to_lower().trim_suffix(".glb")
 	var ships: Dictionary = Dictionary(_read_catalog().get("ships",{}))
 	return Dictionary(ships.get(canonical_id,{})).duplicate(true)
+
+## The source ruler was calibrated in the old field plane. Station and base
+## presentations pass their local units per metre; strategic previews use scale.
+static func physical_ground_scale(ship: Dictionary, units_per_meter: float) -> float:
+	return float(ship.get("scale", 0.0)) * units_per_meter / FIELD_SCALE.LEGACY_UNITS_PER_METER
+
+
+static func home_ground_scale(ship: Dictionary) -> float:
+	return physical_ground_scale(ship, FIELD_SCALE.HOME_UNITS_PER_METER)
+
 
 static func get_for_role(role: String) -> Dictionary:
 	var roles: Dictionary = Dictionary(_read_catalog().get("roles",{}))

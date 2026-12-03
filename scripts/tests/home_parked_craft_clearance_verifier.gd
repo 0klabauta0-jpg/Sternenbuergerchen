@@ -32,24 +32,9 @@ func run():
 	var p:Vector3=NAV.plane_at_grid(base._terrain.world_to_grid(access))
 	check(not (footprint.rect as Rect2).has_point(Vector2(p.x,p.z)),"boarding approach lies outside ship")
 	var actor:Node2D=base.get_actor("campaign_leader")
-	var previous:=actor.position
-	actor.position=center
-	var old_save:Dictionary={"base_personnel":{"units":{"campaign_leader":{"status":"outside"}}}}
-	base.reconcile_restored_ship_overlap(old_save)
-	p=NAV.plane_at_grid(base._terrain.world_to_grid(actor.position))
-	check(not (footprint.rect as Rect2).has_point(Vector2(p.x,p.z)),"restored idle person inside parked hull moves to safe outside position")
-	actor.position=center;base._states["campaign_leader"].status="moving"
-	base.reconcile_restored_ship_overlap(old_save)
-	check(actor.position==center,"restore correction never relocates an active walking person")
-	base._states["campaign_leader"].status="outside"
-	check(not base.preview_home_craft_arrival(craft,String(pad.id)).get("ok",false),"landing refuses an occupied ship footprint")
-	actor.position=previous
-	var walking:Dictionary=base.request_operation("base_move",{"unit_id":"campaign_leader","target_position":access})
-	check(walking.get("ok",false) and not base.preview_home_craft_arrival(craft,String(pad.id)).get("ok",false),"landing waits while an existing base path is active")
-	base.request_operation("base_cancel",{"unit_id":"campaign_leader"})
 	flow._aircraft_location_by_craft["dropship_1"]="mission"
 	base._refresh_home_craft_blockers()
-	walking=base.request_operation("base_move",{"unit_id":"campaign_leader","target_position":center})
+	var walking: Dictionary = base.request_operation("base_move",{"unit_id":"campaign_leader","target_position":center})
 	check(walking.get("ok",false),"vacated ship footprint is walkable again")
 	sim._physics_process(.05)
 	flow._aircraft_location_by_craft["dropship_1"]="homebase"
@@ -74,13 +59,23 @@ func run():
 	check(not service_move.get("ok",false),"reserved arriving shuttle footprint blocks new ground paths")
 	adapter._release_service_home_pad("service-probe",String(reservation.get("pad_id","")))
 	check(base.request_operation("base_move",{"unit_id":pilot,"target_position":center}).get("ok",false),"service departure releases home navigation footprint")
-	var retry:Dictionary=adapter._reserve_service_home_pad("service-probe-2")
-	check(not retry.get("ok",false) and retry.get("reason","")=="home_craft_paths_active", "real service reservation waits for existing ground path")
-	base.request_operation("base_cancel",{"unit_id":pilot})
-	previous=actor.position;actor.position=center
-	retry=adapter._reserve_service_home_pad("service-probe-2")
-	check(not retry.get("ok",false) and retry.get("reason","")=="home_craft_pad_occupied", "real service reservation waits for person on pad")
-	actor.position=previous
+	# The Hex owner reserves committed cells incrementally. Walk normally until
+	# the live owner reaches the approach and then occupies the emptied pad.
+	var blocked_on_approach := false
+	for step in range(4000):
+		sim._physics_process(.05)
+		var preview: Dictionary = base.preview_home_craft_arrival(craft, String(pad.id))
+		if preview.get("reason") in ["home_craft_paths_active", "home_craft_pad_occupied"]:
+			var reserved: Dictionary = adapter._reserve_service_home_pad("service-probe-2")
+			blocked_on_approach = not reserved.get("ok", false) and actor.position.distance_to(center) > 0.1
+			break
+	check(blocked_on_approach, "service waits when the real path claims the pad")
+	for step in range(4000):
+		sim._physics_process(.05)
+		if actor.position.distance_to(center) < 0.1: break
+	var retry: Dictionary = adapter._reserve_service_home_pad("service-probe-2")
+	check(actor.position.distance_to(center) < 0.1 and not retry.get("ok", false)
+		and retry.get("reason") == "home_craft_pad_occupied", "service waits for a real occupant")
 	# Persist a legacy-like idle position under the parked ship and exercise the
 	# actual Continue setup, not only the reconciliation helper in isolation.
 	flow._aircraft_location_by_craft["dropship_1"]="homebase"

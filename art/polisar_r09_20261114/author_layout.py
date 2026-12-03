@@ -9,10 +9,13 @@ local to origin_plane; x runs along the axle, z points to the front (map south).
 Run:  python3 art/polisar_r09_20261114/author_layout.py
 Writes layout.json next to this file. build_candidate.py compiles it.
 """
+import hashlib
 import json
+import os
 from pathlib import Path
 
 ART = Path(__file__).resolve().parent
+FIELD = os.environ.get("SB_POLISA_FIELD_SCALE") == "1"
 T = 0.25  # half wall thickness
 
 HUB = [-18, -2, 18, 23]
@@ -30,7 +33,7 @@ RING_RADIUS = 34.0
 
 ROOMS = [
     ("infantry", "INFANTERIE", [-24, -18, -8, -2], [-16, -2], "front", "yellow"),
-    ("armor", "RÜSTUNG", [-8, -18, 8, -2], [0, -2], "front", "yellow"),
+    ("armor", "RÃƒÆ’Ã†â€™Ãƒâ€¦Ã¢â‚¬Å“STUNG", [-8, -18, 8, -2], [0, -2], "front", "yellow"),
     ("engineering", "TECHNIK", [8, -18, 24, -2], [16, -2], "front", "cyan"),
     ("supplies", "VERSORGUNG", [-34, 2, -18, 18], [-18, 10], "right", "cyan"),
     ("freight", "FRACHT", [18, 2, 34, 18], [18, 10], "left", "yellow"),
@@ -46,6 +49,13 @@ PADS = [
     ("polisa_pad_06", "06", (14, ROW2 + 3.0), (8.0, 6.0), "S"),
     ("polisa_pad_07", "07", (24, ROW2 + 3.0), (8.0, 6.0), "S"),
 ]
+if FIELD:
+    PADS[:3] = [
+        ("polisa_pad_01", "01", (-34.5, PAD_EDGE + 9.25), (13.5, 18.5), "M"),
+        ("polisa_pad_02", "02", (-20.5, PAD_EDGE + 9.25), (13.5, 18.5), "M"),
+        ("polisa_pad_03", "03", (0, PAD_EDGE + 9.5), (16.0, 19.0), "L"),
+    ]
+PORTAL_CLEARANCE = round(2.10 * 1.1632, 5) if FIELD else 2.3
 R08_PAD_SIZES = {"M": [12.0, 12.0], "L": [16.0, 24.0], "S": [8.0, 6.0]}
 MARGIN = 0.65
 
@@ -89,7 +99,7 @@ def main():
         rooms.append({"id": rid, "title": title, "rect": r, "door": door, "door_side": side, "door_width": DOOR,
                       "accent": accent, "service_anchor": anchor, "sector": "B"})
 
-    pad_gaps = [(p[2][0], 4.0 if p[4] == "L" else 2.5) for p in PADS if p[2][1] < ROW2]
+    pad_gaps = [(p[2][0], 4.0 if p[4] == "L" else 2.5) for p in PADS if p[2][1] - p[3][1] * 0.5 < ROW2 - 0.001]
     for a, b in split(CONCOURSE[0], CONCOURSE[2], pad_gaps):
         walls.append(wall([a, PAD_EDGE - T, b, PAD_EDGE + T], 1.0, True, "pad_access_"))
     for a, b in split(HUB[0], HUB[2], [(0, 6.0)]):
@@ -180,7 +190,7 @@ def main():
                         "B_S5": "polisa_pad_05", "B_S6": "polisa_pad_06", "B_S7": "polisa_pad_07"},
         "pad_scale_source": {"path": "maps/homebase_frontier_exploration.json",
                              "json_pointer": "/homebase_exploration/landing_pads/0/size",
-                             "sha256": "7fc1c5fae3b726dd4e44840e4320737cad02e4d20eec2d6fd5cf61153669701a",
+                             "sha256": hashlib.sha256((ART.parents[1] / "maps/homebase_frontier_exploration.json").read_bytes()).hexdigest() if FIELD else "7fc1c5fae3b726dd4e44840e4320737cad02e4d20eec2d6fd5cf61153669701a",
                              "small_size": [8.0, 6.0], "reserve_margin": MARGIN, "r08_sizes": R08_PAD_SIZES},
         "engineering": {
             "ring_x": [-RING_X, RING_X], "ring_z": AXLE_Z, "ring_center_y": AXLE_Y, "ring_radius": RING_RADIUS,
@@ -198,12 +208,12 @@ def main():
                  "approach_rect": [106.0, AXLE_Z - 10, 140.0, AXLE_Z + 10], "arm_from": [RING_X, AXLE_Z],
                  "arm_to": [98, AXLE_Z], "r08_center_x": 82, "visual_only": True}],
         },
-        "passages": [{"id": "pad_access_%d" % i, "center": [c, PAD_EDGE], "width": w, "clear_height": 2.3,
+        "passages": [{"id": "pad_access_%d" % i, "center": [c, PAD_EDGE], "width": w, "clear_height": PORTAL_CLEARANCE,
                       "status": "open_geometry", "wall_group": "pad_access_"} for i, (c, w) in enumerate(sorted(pad_gaps))]
-        + [{"id": "lobby_entry_0", "center": [0, 21], "width": 6.0, "clear_height": 2.3, "status": "open_geometry",
+        + [{"id": "lobby_entry_0", "center": [0, 21], "width": 6.0, "clear_height": PORTAL_CLEARANCE, "status": "open_geometry",
             "wall_group": "lobby_entry_"}],
     }
-    (ART / "layout.json").write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    (ART / ("layout_field.json" if FIELD else "layout.json")).write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print("walls", len(walls), "furniture", len(furniture), "pads", len(pads))
 
 

@@ -963,7 +963,7 @@ func _update_craft_projection() -> void:
 		owner.position = _plane_position(pad.plane)
 		_authored_stage.add_child(owner)
 		if not model_path.is_empty() and ResourceLoader.exists(model_path):
-			var model: Node3D = _load_visual({"id": craft_id, "path": model_path, "scale": float(identity.get("scale", 1.0)), "source_status": "real craft projected at assigned runtime pad"})
+			var model: Node3D = _load_visual({"id": craft_id, "path": model_path, "scale": SHIP_VISUALS.home_ground_scale(identity), "source_status": "real craft projected at assigned runtime pad"})
 			if model != null:
 				owner.add_child(model)
 				model.rotation_degrees.y = float(identity.get("root_rotation_y_degrees", 0.0))

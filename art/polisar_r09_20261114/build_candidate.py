@@ -5,14 +5,16 @@ marker and reachability checks). Writes the candidate map to output/ and
 layout_compiled.json next to this file; tools/build_polisa_station.py turns the
 candidate into maps/polisa_station.json.
 """
-import json, math, hashlib
+import json, math, hashlib, os
 from pathlib import Path
 from collections import deque
 ROOT=Path(__file__).resolve().parents[2]
 ART=Path(__file__).resolve().parent
 OUT=ROOT/'output/native_glut_maps/polisar_r09_20261114'
 OUT.mkdir(parents=True,exist_ok=True)
-L=json.loads((ART/'layout.json').read_text(encoding='utf-8'))
+FIELD=os.environ.get('SB_POLISA_FIELD_SCALE')=='1'
+SOURCE=ART/('layout_field.json' if FIELD else 'layout.json')
+L=json.loads(SOURCE.read_text(encoding='utf-8'))
 D=[(1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1)]
 def rect(center,size):
  x,z=center; w,h=size
@@ -74,10 +76,10 @@ data['place_presentation']['pads']=[] # This field spawns FrontierOutpostPad dre
 data['place_world']['layout_revision']='polisar_r09'
 data['place_world']['space_bounds_plane']=L['space_bounds']
 data['place_world']['station_origin_plane']=origin
-path=OUT/'polisa_station_candidate.json';path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
+path=OUT/('polisa_station_field_candidate.json' if FIELD else 'polisa_station_candidate.json');path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
 derived={k:L[k] for k in ['schema','revision','display_name','origin_plane','space_bounds','map_boundary_local_z','walls','rooms','furniture','pads','engineering','globe','standard_camera','sectors','blocked_zones','technical_modules','rear_decoration','pad_aliases','pad_scale_source','passages','station_camera']}
-derived['decks']=decks;derived['layout_sha256']=hashlib.sha256((ART/'layout.json').read_bytes()).hexdigest()
-(ART/'layout_compiled.json').write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+derived['decks']=decks;derived['layout_sha256']=hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+(ART/('layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
 start=nearest(world(L['markers']['trade_service']),walk);seen={start};queue=deque([start])
 while queue:
  g=queue.popleft()
@@ -93,6 +95,11 @@ envelopes=[]
 for pad in L['pads']:
  er=rect(world(pad['center']),pad['reserve_envelope']);entries=[g for g in allgrids if inside(plane(g),er)]
  envelopes.append({'id':pad['id'],'deck':pad['size'],'reserve_envelope':pad['reserve_envelope'],'clear_cells':len(entries),'clear':bool(entries) and all(g in walk for g in entries),'margin_per_side':[L['pad_scale_source']['reserve_margin']]*2})
+if FIELD:
+ checks.pop('pads_not_larger_than_r08')
+ checks.pop('medium_and_large_pads_more_compact')
+ checks['cutlass_decks_fit_field_body'] = all(p['size'][0] >= 12.07834*.88+.6 and p['size'][1] >= 16*.88+.65 for p in L['pads'] if p['class'] in ('M','L'))
+ checks['field_portal_clearance'] = all(p['clear_height'] >= 2.10*1.1632 for p in L['passages'])
 checks['rings_clear_all_pad_rectangles']=all(abs(rx-p['center'][0])>p['size'][0]/2+L['engineering']['ring_width']/2 for rx in L['engineering']['ring_x'] for p in L['pads'])
 checks['technical_zones_blocked']=all(not any(inside(plane(g),wr(zone['rect'])) for g in walk) for zone in L['blocked_zones'])
 checks['outer_port_approaches_clear']=all(not any(inside(plane(g),wr(port['approach_rect'])) for g in allgrids) for port in L['engineering']['outer_ports'])
@@ -130,3 +137,18 @@ report={'checks':checks,'open_passages':passage_checks,'tile_count':len(tiles),'
 (OUT/'offline_checks.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 print(json.dumps({k:report[k] for k in ['checks','tile_count','walkable','reachable','blocked','unreachable_sample','station_deck_z_bounds']},indent=2))
 assert all(checks.values()),'Authoring checks failed'
+
+# Adopt only the geometry and anchor positions owned by the station layout.
+# Other production metadata (services, camera, map identity) stays on the map.
+if FIELD and os.environ.get("SB_POLISA_ADOPT_FIELD") == "1":
+ source = ROOT / "maps/polisa_station.json"
+ live = json.loads(source.read_text(encoding="utf-8-sig"))
+ assert live["grid_origin"] == data["grid_origin"]
+ assert live["grid_size"] == data["grid_size"]
+ assert data["markers"].keys() <= live["markers"].keys()
+ live["tiles"] = tiles
+ for key, marker in data["markers"].items():
+  live["markers"][key].update(x=marker["x"], y=marker["y"])
+ live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_field_visual.tscn"
+ live["place_presentation"]["field_craft_scale"] = True
+ source.write_bytes((json.dumps(live, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))

@@ -157,7 +157,7 @@ static func shared_library(entry: Dictionary, clip_names: PackedStringArray) -> 
 ## -> der Aufrufer nimmt den alten Weg (avatar_visual der Kartendaten).
 ## Ergebnis: Node3D "BaseFigure" mit Meta figure_armor_id (gezeigte Stufe), figure_model_path, figure_height (Weltmasse),
 ## figure_idle_clip / figure_walk_clip und dem AnimationPlayer als Kind der Modellwurzel.
-static func build_figure(armor_id: String, friendly: bool = true) -> Node3D:
+static func build_figure(armor_id: String, friendly: bool = true, units_per_meter: float = FIELD_SCALE.HOME_UNITS_PER_METER) -> Node3D:
 	var entry: Dictionary = MODELS.figure_entry(armor_id, friendly)
 	if entry.is_empty() or String(entry.get("model_family", "")) != MODELS.FAMILY:
 		return null
@@ -170,7 +170,7 @@ static func build_figure(armor_id: String, friendly: bool = true) -> Node3D:
 		return null
 	var figure := Node3D.new()
 	figure.name = "BaseFigure"
-	var model_scale: float = float(entry.get("scale", 0.5))
+	var model_scale: float = float(entry.get("scale", 0.5)) * (units_per_meter / FIELD_SCALE.LEGACY_UNITS_PER_METER)
 	var model_root := make_model_root("FigureModel", model_scale, float(entry.get("rotation_degrees_y", 0.0)))
 	figure.add_child(model_root)
 	model_root.add_child(model_instance)
