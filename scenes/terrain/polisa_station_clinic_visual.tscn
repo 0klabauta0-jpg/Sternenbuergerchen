@@ -7,3 +7,4 @@ script = ExtResource("1")
 field_layout = true
 administration_layout = true
 clinic_layout = true
+tripo_small_pads = true

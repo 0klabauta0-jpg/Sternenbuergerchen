@@ -1,0 +1,109 @@
+{
+  "source_fbx_sha256": "f1552d4ff28d2a181481422a1b455c977d4911ad7c1870d2eada12a55084b5aa",
+  "source_archive_sha256": "78c3ca65fcaa20c16e0291740da5ff14d16080e285a566b3f722af2aae1ee86e",
+  "clinic_layout_sha256": "98e91b25e809e74800175c5eeb3201a859b344161d0d85c0be02e385b36407f2",
+  "glb_sha256": "7c0d92d1a81b2bdda8f9a5e4730dce2376c313798ef57cb94f41296392bb0975",
+  "blender_version": "5.1.1",
+  "source_deck_parts": [
+    1,
+    15,
+    17,
+    18,
+    19,
+    20,
+    26,
+    30,
+    31,
+    32,
+    35,
+    36,
+    38,
+    39,
+    40,
+    72,
+    82,
+    83,
+    89,
+    92,
+    93,
+    95
+  ],
+  "deck_triangles": 2831,
+  "deck_materials": 22,
+  "retained_m_l_and_connector_triangles": 1372,
+  "deck_plane": 0.02,
+  "pads": [
+    {
+      "id": "polisa_pad_04",
+      "number": "04",
+      "center": [
+        14,
+        30.4641
+      ],
+      "size": [
+        8.0,
+        6.0
+      ],
+      "reserve_envelope": [
+        6.7,
+        4.7
+      ],
+      "class": "S",
+      "sector": "B"
+    },
+    {
+      "id": "polisa_pad_05",
+      "number": "05",
+      "center": [
+        24,
+        30.4641
+      ],
+      "size": [
+        8.0,
+        6.0
+      ],
+      "reserve_envelope": [
+        6.7,
+        4.7
+      ],
+      "class": "S",
+      "sector": "B"
+    },
+    {
+      "id": "polisa_pad_06",
+      "number": "06",
+      "center": [
+        14,
+        39.1244
+      ],
+      "size": [
+        8.0,
+        6.0
+      ],
+      "reserve_envelope": [
+        6.7,
+        4.7
+      ],
+      "class": "S",
+      "sector": "B"
+    },
+    {
+      "id": "polisa_pad_07",
+      "number": "07",
+      "center": [
+        24,
+        39.1244
+      ],
+      "size": [
+        8.0,
+        6.0
+      ],
+      "reserve_envelope": [
+        6.7,
+        4.7
+      ],
+      "class": "S",
+      "sector": "B"
+    }
+  ]
+}

@@ -11,6 +11,7 @@ const ADMIN_LAYOUT := "res://art/polisar_r09_20261114/layout_administration_comp
 const ADMIN_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_administration.glb"
 const CLINIC_LAYOUT := "res://art/polisar_r09_20261114/layout_clinic_compiled.json"
 const CLINIC_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_clinic.glb"
+const TRIPO_PADS := "res://Assets/curated/polisar_r09_20261114/polisar_pads_tripo.glb"
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -31,6 +32,7 @@ const REAR_ROOMS: Array[Dictionary] = [
 @export var field_layout := false
 @export var administration_layout := false
 @export var clinic_layout := false
+@export var tripo_small_pads := false
 var _showcase_count := 0
 
 func _ready() -> void:
@@ -44,13 +46,15 @@ func _ready() -> void:
 	var model: Node3D = scene.instantiate()
 	model.name = "PolisarModel"
 	add_child(model)
+	if clinic_layout and tripo_small_pads:
+		_replace_pads(model)
 	var triangles := 0
 	var mesh_nodes := 0
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if String(part.name) in HIDDEN_NODES:
 			# Roofs stay a separate part for a later cutaway rule; closed rooms would hide the shops.
 			part.visible = false
-			continue
+		if not part.visible: continue
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh_nodes += 1
 		for surface in range(part.mesh.get_surface_count()):
@@ -75,6 +79,20 @@ func _ready() -> void:
 	_build_space_extent(facts)
 	set_meta("polisa_visual_metrics", {"static_triangles": triangles, "static_mesh_nodes": mesh_nodes, "primitive_boxes": 0,
 		"showcase_rigs": _showcase_count, "collision_nodes": 0, "dynamic_lights": 0, "layout_sha256": facts.layout_sha256})
+
+func _replace_pads(model: Node3D) -> void:
+	var previous := model.get_node_or_null("Pads") as MeshInstance3D
+	if previous == null or not ResourceLoader.exists(TRIPO_PADS, "PackedScene"):
+		return
+	var packed := load(TRIPO_PADS) as PackedScene
+	if packed == null:
+		return
+	var pads := packed.instantiate() as Node3D
+	if pads == null:
+		return
+	pads.name = "PolisarTripoPads"
+	model.add_child(pads)
+	previous.visible = false
 
 ## Tripo-Bausatz (Ring, Verwaltung, Krankenstation): normierte Modelle (Breite 1), unten bei y = 0; hier auf Kartenmass skaliert.
 func _build_kit_parts(engineering: Dictionary, facts: Dictionary) -> void:
