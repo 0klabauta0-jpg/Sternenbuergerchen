@@ -100,11 +100,12 @@ func _run()->void:
  var map:Variant=JSON.parse_string(FileAccess.get_file_as_string(MAP))
  var markers:Dictionary=Dictionary(map).get("markers",{})
  var alpha:Dictionary=markers.get("spawn_alpha",{})
- var target_marker := "spawn_enemy_patrol" if OS.get_cmdline_user_args().has("--r14-patrol") else ("spawn_alpha" if OS.get_cmdline_user_args().has("--r14-origin") else "spawn_enemy_defense")
+ var target_marker := "spawn_enemy_patrol" if OS.get_cmdline_user_args().has("--r14-patrol") else ("spawn_alpha" if OS.get_cmdline_user_args().has("--r14-origin") else ("objective_point" if OS.get_cmdline_user_args().has("--r14-flank") else "spawn_enemy_defense"))
  var objective:Dictionary=markers.get(target_marker,{})
  if not check(alpha.has("x") and alpha.has("y") and objective.has("x") and objective.has("y"),"authored landing and objective markers exist"): await finish(); return
  var lz:=Vector2(float(alpha.x),float(alpha.y))
  var target:=Vector2(float(objective.x),float(objective.y))
+ if OS.get_cmdline_user_args().has("--r14-flank"): target += Vector2(-128.0,40.0)
  # Search the unchanged map through the same candidate-only footprint guard
  # used by Drop. The authored marker itself can lack enough clearance.
  var terrain:Node=mission.get_node("TerrainRegistry")
