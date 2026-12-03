@@ -245,13 +245,39 @@ func _lost_records(flow: Node) -> Array:
 	var value: Variant = flow.get("_lost_craft_records")
 	return Array(value) if value is Array else []
 
+## The legacy Home format cannot restore combat systems. Empty systems can
+## also represent old files that already lost their damage and are not proof
+## of a previously intact hull.
+func _guard_unpersisted_space_hull(flow: Node, simulation: Node, combat: RefCounted) -> Dictionary:
+	if not is_instance_valid(combat) or simulation.get("_space_combat_state") != combat or combat.get_script() == null or combat.get_script().resource_path != "res://scripts/core/space_combat_state.gd" or not combat.has_method("get_home_hull_guard"):
+		return {"ok":false,"reason":"home_ship_systems_unavailable"}
+	var ids: Array = []
+	for definition in Array(flow.get("_homebase_aircraft_definitions")):
+		if not definition is Dictionary or not definition.get("craft_id") is String:
+			return {"ok":false,"reason":"home_ship_systems_unavailable"}
+		ids.append(definition.craft_id)
+	return combat.call("get_home_hull_guard", ids)
+
 func capture_home_checkpoint(flow: Node, runtime: Node) -> Dictionary:
 	var guard := get_home_checkpoint_guard(flow, runtime)
+	if not guard.get("ok", false): return guard
+	var simulation: Variant = runtime.get("_simulation")
+	if not is_instance_valid(simulation) or simulation.get_parent() != runtime or flow.get("_singleplayer_runtime") != runtime:
+		return {"ok":false,"reason":"home_owner_mismatch"}
+	var combat: Variant = simulation.get("_space_combat_state")
+	if not is_instance_valid(combat) or combat.get_script() == null or combat.get_script().resource_path != "res://scripts/core/space_combat_state.gd":
+		return {"ok":false,"reason":"home_ship_systems_unavailable"}
+	guard = _guard_unpersisted_space_hull(flow, simulation, combat)
 	if not guard.get("ok", false): return guard
 	var payload: Dictionary = runtime.call("export_campaign_checkpoint")
 	if payload.is_empty():
 		return {"ok": false, "reason": "runtime_unavailable"}
-	return _assemble_home_checkpoint(flow, runtime, payload)
+	var assembled := _assemble_home_checkpoint(flow, runtime, payload)
+	if not assembled.get("ok", false): return assembled
+	if not is_instance_valid(simulation) or runtime.get("_simulation") != simulation or simulation.get_parent() != runtime or flow.get("_singleplayer_runtime") != runtime:
+		return {"ok":false,"reason":"home_owner_changed"}
+	guard = _guard_unpersisted_space_hull(flow, simulation, combat)
+	return assembled if guard.get("ok", false) else guard
 
 ## Build only a private candidate; file writing and team authorization are not
 ## provided by this method. The real runtime and its SimulationRoot must still
@@ -291,19 +317,6 @@ func capture_bound_home_candidate(flow: Node, runtime: Node) -> Dictionary:
 	final_guard = _guard_unpersisted_space_hull(flow, simulation, combat)
 	if not final_guard.get("ok",false): return final_guard
 	return bound
-
-## The current V4 Home format cannot restore combat systems. Never retire an
-## Active/loss artifact or overwrite Home while an owned damaged hull is known.
-## Old files without the state cannot reveal damage that was already lost.
-func _guard_unpersisted_space_hull(flow: Node, simulation: Node, combat: RefCounted) -> Dictionary:
-	if not is_instance_valid(combat) or simulation.get("_space_combat_state") != combat or combat.get_script()==null or combat.get_script().resource_path!="res://scripts/core/space_combat_state.gd" or not combat.has_method("get_home_hull_guard"):
-		return {"ok":false,"reason":"home_ship_systems_unavailable"}
-	var ids:Array = []
-	for definition in Array(flow.get("_homebase_aircraft_definitions")):
-		if not definition is Dictionary or not definition.get("craft_id") is String:
-			return {"ok":false,"reason":"home_ship_systems_unavailable"}
-		ids.append(definition.craft_id)
-	return combat.call("get_home_hull_guard",ids)
 
 func _assemble_home_checkpoint(flow: Node, runtime: Node, payload: Dictionary) -> Dictionary:
 	var crafts: Array = flow.get("_homebase_aircraft_definitions")
@@ -370,6 +383,13 @@ func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dic
 	if not guard.get("ok", false): return guard
 	# Safety gates always run first; explicit saves bypass the interval only.
 	var simulation: Node = runtime.get("_simulation")
+	if not is_instance_valid(simulation) or simulation.get_parent() != runtime or flow.get("_singleplayer_runtime") != runtime:
+		return {"ok":false,"reason":"home_owner_mismatch"}
+	var combat: Variant = simulation.get("_space_combat_state")
+	if not is_instance_valid(combat) or combat.get_script() == null or combat.get_script().resource_path != "res://scripts/core/space_combat_state.gd":
+		return {"ok":false,"reason":"home_ship_systems_unavailable"}
+	var hull_guard: Dictionary = _guard_unpersisted_space_hull(flow, simulation, combat)
+	if not hull_guard.get("ok", false): return hull_guard
 	var hex_export: bool = is_instance_valid(simulation) and simulation.is_hex_ground_runtime_required()
 	var scope := ""
 	if hex_export:
