@@ -41,7 +41,6 @@ const BAUTEIL_NAMEN_SCRIPT: GDScript = preload("res://scripts/editor/editor_baut
 const MULTIPLAYER_MAP_MANIFEST_SCRIPT: GDScript = preload("res://scripts/multiplayer/multiplayer_map_manifest.gd")
 const HOVER_SCROLL_BEHAVIOR_SCRIPT: GDScript = preload("res://scripts/ui/hover_scroll_behavior.gd")
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/ui/main_menu.tscn"
-const DEFAULT_MAP_PATH: String = "res://maps/station_outpost_64x64.json"
 const DEFAULT_NEW_MAP_PATH: String = "res://maps/new_map.json"
 const DEFAULT_NEW_MAP_NAME: String = "new_map"
 const DEFAULT_FALLBACK_GRID_SIZE: Vector2i = Vector2i(64, 64)
@@ -294,7 +293,7 @@ var _active_undo_transaction: Dictionary = {}
 const ATOMIC_VERSION_WRITER = preload("res://scripts/core/atomic_file_writer.gd")
 var _map_version: String = "missing"
 var _scenario_version: String = "missing"
-var _current_map_path: String = DEFAULT_MAP_PATH
+var _current_map_path: String = DEFAULT_NEW_MAP_PATH
 var _pending_dialog_action: String = ""
 var _pending_scenario_load: Dictionary = {}
 var _height_tool_enabled: bool = false
@@ -440,7 +439,10 @@ func _ready() -> void:
 	_ensure_3d_primary_view()
 	_ensure_object_panel_controller().call("ensure_controls")
 	_ensure_editor_rail()
-	_load_map(map_file_path if not map_file_path.is_empty() else DEFAULT_MAP_PATH)
+	if map_file_path.is_empty():
+		_create_new_map()
+	else:
+		_load_map(map_file_path)
 	_apply_native_editor_theme()
 	_ignore_mouse_on_layout_containers()
 	get_viewport().size_changed.connect(_apply_editor_layout)
@@ -932,7 +934,9 @@ func _load_map(path: String, prepared_map = null, prepared_version: String = "")
 			DEFAULT_FALLBACK_GRID_SIZE,
 			DEFAULT_GRID_ORIGIN,
 			DEFAULT_HALF_TILE_WIDTH,
-			DEFAULT_HALF_TILE_HEIGHT
+			DEFAULT_HALF_TILE_HEIGHT,
+			3,
+			"hex_axial_v1"
 		)
 		call_deferred("_show_load_issue_dialog", load_issue_message, path)
 	elif _terrain_map_data == null or _terrain_map_data.call("get_tiles").is_empty():
@@ -942,7 +946,9 @@ func _load_map(path: String, prepared_map = null, prepared_version: String = "")
 			DEFAULT_FALLBACK_GRID_SIZE,
 			DEFAULT_GRID_ORIGIN,
 			DEFAULT_HALF_TILE_WIDTH,
-			DEFAULT_HALF_TILE_HEIGHT
+			DEFAULT_HALF_TILE_HEIGHT,
+			3,
+			"hex_axial_v1"
 		)
 
 	_normalize_object_layer_tiles()
@@ -4918,7 +4924,7 @@ func _ensure_mission_scenario():
 
 
 func _create_default_mission_scenario():
-	var map_path: String = _current_map_path if not _current_map_path.is_empty() else DEFAULT_MAP_PATH
+	var map_path: String = _current_map_path if not _current_map_path.is_empty() else DEFAULT_NEW_MAP_PATH
 	var scenario_id: String = "%s_scenario" % map_path.get_file().get_basename()
 	var objective: Dictionary = {
 		"capture_radius": 80.0,
@@ -5408,7 +5414,7 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 		save_path = _current_scenario_path
 	if save_path.is_empty():
 		save_path = DEFAULT_SCENARIO_PATH
-	scenario.set("map_file_path", _current_map_path if not _current_map_path.is_empty() else DEFAULT_MAP_PATH)
+	scenario.set("map_file_path", _current_map_path if not _current_map_path.is_empty() else DEFAULT_NEW_MAP_PATH)
 	var expected_version: String = _scenario_version if save_path == _current_scenario_path else ATOMIC_VERSION_WRITER.file_version(save_path)
 	var save_error: Error = scenario.call("save_to_file", save_path, expected_version)
 	if save_error != OK:
@@ -5435,7 +5441,7 @@ func set_mission_scenario_authoring_fields(data: Dictionary) -> void:
 	for key_variant in data.keys():
 		base_data[key_variant] = data.get(key_variant)
 	if not base_data.has("map_file_path") or String(base_data.get("map_file_path", "")).strip_edges().is_empty():
-		base_data["map_file_path"] = _current_map_path if not _current_map_path.is_empty() else DEFAULT_MAP_PATH
+		base_data["map_file_path"] = _current_map_path if not _current_map_path.is_empty() else DEFAULT_NEW_MAP_PATH
 	_mission_scenario = MISSION_SCENARIO_DATA_SCRIPT.new(base_data)
 	_scenario_feedback_text = "Felder des Auftrags aktualisiert."
 	_mark_scenario_dirty(true)

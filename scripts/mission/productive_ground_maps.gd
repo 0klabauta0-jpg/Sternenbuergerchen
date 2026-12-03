@@ -32,6 +32,13 @@ const TEST_ONLY: PackedStringArray = [
 	"res://maps/distress_orbit.json",
 	"res://maps/fortified_outpost.json",
 ]
+## Editor studies and comparison fixtures are opened explicitly by their owners.
+const ARCHIVED: PackedStringArray = [
+	"res://maps/editor_e2_gm01_testkopie.json",
+	"res://maps/editor_e4_testkarte.json",
+	"res://maps/Ground_Mission02_128x128_legacy_theme_fixture.json",
+	"res://maps/schaukasten_gelaende.json",
+]
 ## Explicit allow-list of what the player may pick (lobby, open-location lists), in display order.
 const SELECTABLE: PackedStringArray = [
 	"res://maps/Ground_Mission01_32x32.json",
@@ -70,11 +77,11 @@ static func candidates_for_map_id(map_id: String) -> PackedStringArray:
 static func is_additional_playable_path(path: String) -> bool:
 	if not path.begins_with("res://maps/") or path.get_base_dir() != "res://maps" or not path.ends_with(".json"):
 		return false
-	if PLAYABLE.has(path) or BASES.has(path) or not DirAccess.get_files_at("res://maps").has(path.get_file()):
+	if PLAYABLE.has(path) or BASES.has(path) or ARCHIVED.has(path) or not DirAccess.get_files_at("res://maps").has(path.get_file()):
 		return false
 	additional_map_read_count += 1
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return data is Dictionary and data.get("tiles") is Array and not data.tiles.is_empty() and data.get("grid_size") is Dictionary
+	return data is Dictionary and data.get("grid_topology") == "hex_axial_v1" and data.get("tiles") is Array and not data.tiles.is_empty() and data.get("grid_size") is Dictionary
 
 ## Guenstiger lokaler Hinweis: nur den passend benannten Zusatzpfad untersuchen.
 ## Eine fehlende Uebereinstimmung ist keine negative Identitaetspruefung.
@@ -96,10 +103,8 @@ static func playable_paths() -> PackedStringArray:
 	var paths := PLAYABLE.duplicate()
 	for filename: String in DirAccess.get_files_at("res://maps"):
 		var path := "res://maps/" + filename
-		if not filename.ends_with(".json") or paths.has(path) or BASES.has(path): continue
-		additional_map_read_count += 1
-		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if data is Dictionary and data.get("tiles") is Array and not data.tiles.is_empty() and data.get("grid_size") is Dictionary: paths.append(path)
+		if is_additional_playable_path(path):
+			paths.append(path)
 	return paths
 
 ## What the player may pick in lobby / open-location lists: the explicit SELECTABLE allow-list
