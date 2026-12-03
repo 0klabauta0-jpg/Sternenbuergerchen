@@ -289,6 +289,9 @@ def build_structure() -> Part:
     for x in range(-42, 43, 12):
         p.box(x, -18.3, -2.6, 5.0, 0.5, 1.6, "teal", 0.08)
     for wall in L["walls"]:
+        if CLINIC and wall["room"] in ("administration_corridor", "medical_corridor"):
+            # The imported corridor supplies these two pairs of visual walls.
+            continue
         (cx, cz), (sx, sz) = centre(wall["rect"]), size(wall["rect"])
         h = float(wall["height"])
         along_x = sx >= sz

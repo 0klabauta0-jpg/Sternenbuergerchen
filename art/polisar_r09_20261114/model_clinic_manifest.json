@@ -6,7 +6,7 @@
  "objects": {
   "Struktur_Innenbereich": {
    "collection": "01_Struktur_Innenbereich",
-   "triangles": 20052,
+   "triangles": 19060,
    "materials": 15
   },
   "Daecher": {
@@ -60,7 +60,7 @@
    "materials": 4
   }
  },
- "exported_triangles": 43860,
+ "exported_triangles": 42868,
  "materials": 19,
  "axis_check": {
   "axle_authored": {
@@ -91,7 +91,7 @@
  },
  "sha256": {
   "layout_clinic.json": "98e91b25e809e74800175c5eeb3201a859b344161d0d85c0be02e385b36407f2",
-  "polisar_clinic.glb": "cb9edbd651b55dad2f9c4fa13e860fd38204dcef8b0e4b48bdffe2ac23cd8d07",
-  "polisar_clinic.blend": "d1cfd8b75141c0fb2ca7782f594685654adf38935c105ba27331a22250a69eae"
+  "polisar_clinic.glb": "c90ad4a133be95be7a10ac32032be919503ec248d26256e151b2f99cb4d45035",
+  "polisar_clinic.blend": "41bcbee8e717c255245dc2d5dbca0e3de2a31d9d7eeffb1c4d7ec408284b6230"
  }
 }

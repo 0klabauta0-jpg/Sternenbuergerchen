@@ -22,6 +22,8 @@ const CYAN := "7fe0dc"
 const HIDDEN_NODES: PackedStringArray = ["Daecher", "Ring_Links", "Ring_Rechts", "Heck_Dekoration"]
 const ROOM_DIR := "res://Assets/curated/polisa_raeume_20261201/"
 const RING_FILE := "ring.glb"
+const SERVICE_CORRIDOR := "res://Assets/curated/polisa_raeume_20261201/gang_begehbar.glb"
+const SERVICE_CORRIDOR_LENGTH := 12.0
 ## The normalized Tripo export rests on y = 0. Its center plane is at y = 0.0452.
 const RING_LOCAL_MID_Y := 0.0452
 ## Raeume am Heck (hinter den Laeden, Tuer nach vorn zur Station): Verwaltung groesser und prunkvoller als die Laeden.
@@ -44,6 +46,7 @@ func _ready() -> void:
 	var model: Node3D = scene.instantiate()
 	model.name = "PolisarModel"
 	add_child(model)
+	if clinic_layout: _build_service_corridors(model, facts.decks)
 	var triangles := 0
 	var mesh_nodes := 0
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -75,6 +78,26 @@ func _ready() -> void:
 	_build_space_extent(facts)
 	set_meta("polisa_visual_metrics", {"static_triangles": triangles, "static_mesh_nodes": mesh_nodes, "primitive_boxes": 0,
 		"showcase_rigs": _showcase_count, "collision_nodes": 0, "dynamic_lights": 0, "layout_sha256": facts.layout_sha256})
+
+func _build_service_corridors(model: Node3D, decks: Array) -> void:
+	var corridor_scene := load(SERVICE_CORRIDOR) as PackedScene
+	if corridor_scene == null: return
+	for deck: Dictionary in decks:
+		var id := String(deck.id)
+		if id not in ["administration_corridor", "medical_corridor"]: continue
+		var rect: Array = deck.rect
+		var width_center := (float(rect[0]) + float(rect[2])) * 0.5
+		var start := float(rect[1])
+		var length := float(rect[3]) - start
+		var segment_count := ceili(length / SERVICE_CORRIDOR_LENGTH)
+		var segment_length := length / segment_count
+		for index in segment_count:
+			var segment := corridor_scene.instantiate() as Node3D
+			segment.name = "%s_%d" % [id, index + 1]
+			segment.position = Vector3(width_center, 0.045, start + (index + 0.5) * segment_length)
+			segment.scale.z = segment_length / SERVICE_CORRIDOR_LENGTH
+			model.add_child(segment)
+
 
 ## Tripo-Bausatz (Ring, Verwaltung, Krankenstation): normierte Modelle (Breite 1), unten bei y = 0; hier auf Kartenmass skaliert.
 func _build_kit_parts(engineering: Dictionary, facts: Dictionary) -> void:
