@@ -9,6 +9,7 @@ const HOME = preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const ACTIVE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
 const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
 const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
+const DORMANT = preload("res://scripts/mission/campaign_active_dormant_restore.gd")
 const CAMPAIGN_START_PATH := "res://scripts/meta/campaign_start_configuration.gd"
 const ROUTE_BOUND_OWNERS := ["fleet","campaign","supply","onboarding","equipment","market","space","wing","receipt_candidate","orbit_candidate"]
 class PreparedRouteSeal extends RefCounted:
@@ -16,6 +17,9 @@ class PreparedRouteSeal extends RefCounted:
 static var _route_seals:Dictionary={}
 
 static func prepare(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
+	return _prepare(data, adapter, scene)
+
+static func _prepare(data: Dictionary, adapter: Node, scene: Node, home3: Dictionary = {}) -> Dictionary:
 	for id in _route_seals.keys():
 		if _route_seals[id].handle.get_ref()==null: _route_seals.erase(id)
 	if _route_seals.size()>=32: return _bad("active_route_seal_capacity")
@@ -24,8 +28,21 @@ static func prepare(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
 	if not is_instance_valid(root): return _bad("campaign_unavailable")
 	var adapter_stamp := _stamp_adapter(adapter)
 	if adapter_stamp.is_empty(): return _bad("campaign_unavailable")
+	var home3_seal: Dictionary = {}
+	if not home3.is_empty():
+		var live_combat: RefCounted = root.get("_space_combat_state")
+		if not is_instance_valid(live_combat): return _bad("active_systems_owner_changed")
+		home3_seal = {"live_combat":weakref(live_combat),"live_bound":live_combat.export_bound_systems_stamp(),"live_grounded":live_combat.export_grounded_systems_stamp()}
 	var world: Dictionary = WORLD.prepare(data,adapter,root)
 	if not world.get("ok",false): return world
+	if not home3.is_empty():
+		var result := DORMANT.prepare(world.space, world.fleet, world.equipment, data.identity.craft_id, home3.previous_known_craft_ids, home3.grounded_systems)
+		if not result.get("ok", false): return result
+		var installed: Dictionary = world.space._install_active_dormant_candidate(result.prepared, world.fleet, world.equipment)
+		if not DORMANT.release(result.prepared): return _bad("active_systems_candidate_stale")
+		if not installed.get("ok", false): return installed
+		home3_seal["bound"] = world.space.export_bound_systems_stamp()
+		home3_seal["grounded"] = world.space.export_grounded_systems_stamp()
 	var mission: Dictionary = SCENE.prepare(scene,data,adapter)
 	if not mission.get("ok",false): return mission
 	var prepared := {"ok":true,"adapter":adapter,"root":root,"adapter_stamp":adapter_stamp,"data_sha256":JSON.stringify(data,"",true,true).sha256_text(),"world":world,"scene":mission,"campaign":world.campaign.export_state(),"supply":world.supply.export_state(),"onboarding":world.onboarding.export_state(),"equipment":world.equipment.export_state(),"market":world.market.export_state(),"wings":world.wing.export_checkpoint_state(),"systems":world.space.export_systems_checkpoint()}
@@ -35,6 +52,7 @@ static func prepare(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
 	var flow:Node=adapter.get("_flow")
 	var start:Variant=flow.get("_campaign_start") if is_instance_valid(flow) else null
 	_route_seals[seal.get_instance_id()]={"handle":weakref(seal),"adapter":weakref(adapter),"root":weakref(root),"scene":weakref(scene),"flow":weakref(flow) if is_instance_valid(flow) else null,"start":weakref(start) if is_instance_valid(start) else null,"owners":refs,"identity":data.identity.duplicate(true),"route":world.route_bindings.duplicate(true),"data_sha256":prepared.data_sha256}
+	_route_seals[seal.get_instance_id()]["home3"] = home3_seal
 	prepared["route_seal"]=seal
 	var checked := validate(prepared)
 	if not checked.get("ok",false): _route_seals.erase(seal.get_instance_id())
@@ -66,13 +84,43 @@ static func validate(candidate: Dictionary) -> Dictionary:
 	if not _route_seal_valid(candidate): return _bad("active_route_binding_changed")
 	var world: Dictionary = candidate.get("world",{})
 	if world.is_empty() or world.campaign.export_state()!=candidate.campaign or world.supply.export_state()!=candidate.supply or world.onboarding.export_state()!=candidate.onboarding or world.equipment.export_state()!=candidate.equipment or world.market.export_state()!=candidate.market or world.wing.export_checkpoint_state()!=candidate.wings or world.space.export_systems_checkpoint()!=candidate.systems: return _bad("campaign_candidate_stale")
-	var checked: Dictionary = ORBIT.validate(adapter,world.orbit_candidate,world.orbit_bindings)
+	var checked := _validate_home3_systems(candidate)
+	if not checked.get("ok", false): return checked
+	checked = ORBIT.validate(adapter,world.orbit_candidate,world.orbit_bindings)
 	if not checked.get("ok",false): return checked
 	checked = RECEIPTS.validate_prebinding(root,world.receipt_candidate,world.bindings)
 	if not checked.get("ok",false): return checked
 	checked = world.space.validate_navigation_checkpoint_candidate(world.navigation,world.control_bindings)
 	if not checked.get("ok",false): return checked
 	return SCENE.validate(candidate.scene)
+
+static func _validate_home3_systems(candidate: Dictionary) -> Dictionary:
+	var home3: Dictionary = _route_seals[candidate.route_seal.get_instance_id()].home3
+	if home3.is_empty(): return {"ok": true}
+	var live_combat: RefCounted = candidate.root.get("_space_combat_state")
+	if not is_instance_valid(live_combat) or live_combat != home3.live_combat.get_ref() or live_combat.export_bound_systems_stamp() != home3.live_bound or live_combat.export_grounded_systems_stamp() != home3.live_grounded:
+		return _bad("active_systems_owner_changed")
+	var prepared_combat: RefCounted = candidate.world.space
+	if prepared_combat.export_bound_systems_stamp() != home3.bound or prepared_combat.export_grounded_systems_stamp() != home3.grounded:
+		return _bad("active_systems_candidate_stale")
+	return {"ok": true}
+
+## The explicit Home3 path prepares and publishes under one synchronous
+## file lease after the existing hidden scene has finished initializing.
+static func restore_home3(data: Dictionary, adapter: Node, scene: Node) -> Dictionary:
+	if not is_instance_valid(adapter): return _bad("campaign_unavailable")
+	var flow: Node = adapter.get("_flow")
+	var start: Variant = flow.get("_campaign_start") if is_instance_valid(flow) else null
+	if not is_instance_valid(start) or not start.has_method("is_home3_active_restore") or not start.is_home3_active_restore(): return _bad("active_restore_owner_changed")
+	var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd")
+	var paths := [slot.HOME_PATH, slot.ACTIVE_PATH, slot.LOSS_PATH]
+	var lease := LOCK.acquire_guarded(paths)
+	if not lease.get("ok", false): return lease
+	var checked := _validate_restore_guard(start, data, lease.handle, adapter)
+	if checked.get("ok", false):
+		var prepared := _prepare(data, adapter, scene, checked)
+		checked = _commit_while_locked(prepared, data, start, lease.handle) if prepared.get("ok", false) else prepared
+	return _release_restore(checked, lease.handle, paths)
 
 # The caller holds the scene frozen and has installed it under the hidden
 # mission host. The caller must have completed all bootstrap checks.
@@ -88,14 +136,17 @@ static func commit(candidate: Dictionary, data: Dictionary) -> Dictionary:
 	var lease: Dictionary = LOCK.acquire_guarded(paths)
 	if not lease.get("ok",false): return lease
 	var checked := _validate_restore_guard(start,data,lease.handle,adapter)
-	var result: Variant = _commit_while_locked(candidate,data,start,lease.handle) if checked.get("ok",false) else checked
-	if v4:
-		for path: String in paths:
-			if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):
-				return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"publication_may_have_occurred":bool(result.get("ok",false)) or bool(result.get("publication_may_have_occurred",false))}
-	if not LOCK.release_guarded(lease.handle):
+	var result := _commit_while_locked(candidate,data,start,lease.handle) if checked.get("ok",false) else checked
+	return _release_restore(result, lease.handle, paths if v4 else [])
+
+static func _release_restore(result: Dictionary, handle: RefCounted, paths: Array) -> Dictionary:
+	for path: String in paths:
+		if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):
+			return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"publication_may_have_occurred":bool(result.get("ok",false)) or bool(result.get("publication_may_have_occurred",false))}
+	if result.get("retain_lock", false): return result
+	if not LOCK.release_guarded(handle):
 		return {"ok":false,"reason":"checkpoint_lock_release_failed","publication_may_have_occurred":true}
-	return result if result is Dictionary else _bad("active_commit_failed")
+	return result
 
 ## The start owner recorded these versions while loading the actual checkpoint.
 ## This check does not authorize a team or perform V2 validation.
@@ -113,6 +164,14 @@ static func _validate_restore_guard(start: Variant, data: Dictionary, handle: Va
 	for i in paths.size():
 		if not observed[i] is String or observed[i]=="unreadable" or (i<2 and not String(observed[i]).begins_with("sha256:")) or ATOMIC.file_version(paths[i])!=observed[i] or DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(paths[i])): return _bad("active_restore_checkpoint_changed")
 	if v4 and observed[2]!="missing": return _bad("active_restore_checkpoint_changed")
+	if v4 and start.is_home3_active_restore():
+		var loaded: Dictionary = slot._load_home3_active_candidate_held(handle)
+		if not loaded.get("ok", false): return loaded
+		if loaded.written_version != observed[0] or loaded.active_version != observed[1] or loaded.active_payload.components != data or loaded.active_payload.system_binding != start.get("_v4_active_binding"):
+			return _bad("active_restore_checkpoint_changed")
+		if loaded.active_payload.components.get("campaign_run_id") != start.get("campaign_run_id"):
+			return _bad("active_restore_owner_changed")
+		return load("res://scripts/mission/campaign_active_bootstrap_validation.gd").validate_v4_home3(loaded.active_payload)
 	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(paths[1]))
 	if not saved is Dictionary or saved.get("components")!=data: return _bad("active_restore_checkpoint_changed")
 	if v4:
@@ -136,7 +195,7 @@ static func _commit_while_locked(candidate: Dictionary, data: Dictionary, start:
 	if data.has("home_hex_tactical"):
 		# Aboard people have no base Ground pose. Their hidden projection's old
 		# world position is not a second authoritative transport/position truth.
-		var actual_base: Dictionary = base.export_checkpoint_state()
+		var actual_base: Dictionary = base.export_checkpoint_state(handle if start.is_home3_active_restore() else null)
 		if not preload("res://scripts/mission/checkpoint_value_codec.gd").equal_json_values(actual_base,data.home_hex_tactical.base_personnel):
 			var changed_fields: Array = []
 			for field in data.home_hex_tactical.base_personnel:
@@ -149,6 +208,11 @@ static func _commit_while_locked(candidate: Dictionary, data: Dictionary, start:
 	# Recheck the sealed route under the same lease immediately before any
 	# cross-owner publication; it must still be the route in the saved bytes.
 	if not _route_seal_valid(candidate) or candidate.world.route_bindings!=data.get("route_bindings"): return _bad("active_route_binding_changed")
+	var home3: Dictionary = _route_seals[candidate.route_seal.get_instance_id()].home3
+	if home3.get("grounded") != checked.get("grounded_systems"):
+		return _bad("active_systems_candidate_stale")
+	checked = _validate_home3_systems(candidate)
+	if not checked.get("ok", false): return checked
 	var world: Dictionary = candidate.world
 	# No awaits, callbacks, or emitted signals in this publication tail.
 	# M4d (P1): diese frische Versorgung wird die lebende der Kampagne; der nicht gespeicherte Magazin-Schalter gehoert dann an.

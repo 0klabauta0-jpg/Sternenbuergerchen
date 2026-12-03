@@ -1,6 +1,7 @@
 extends RefCounted
 ## One-shot UI-to-Flow request; contains no gameplay or checkpoint state.
 const META_KEY: StringName = &"game_start_request_v1"
+const HOME3_ACTIVE_CONTINUE := "continue_home3_active"
 const POINTS = preload("res://scripts/meta/skirmish_points_catalog.gd")
 const SKIRMISH_CONFIG = preload("res://scripts/meta/skirmish_start_configuration.gd")
 
@@ -36,7 +37,7 @@ static func request_start(tree: SceneTree, mode: String, action: String = "new",
 static func request_v4_solo_experimental(tree: SceneTree, action: String) -> Dictionary:
 	clear_start(tree)
 	if tree == null or tree.root == null: return {"ok":false,"reason":"missing_tree"}
-	if action not in ["new", "continue"]: return {"ok":false,"reason":"invalid_start"}
+	if action not in ["new", "continue", HOME3_ACTIVE_CONTINUE]: return {"ok":false,"reason":"invalid_start"}
 	tree.root.set_meta(META_KEY, {"mode":"campaign", "action":action, "system_version":4})
 	return {"ok":true}
 
@@ -52,13 +53,15 @@ static func consume_start(tree: SceneTree) -> Dictionary:
 	var action: Variant = value.get("action")
 	if not mode is String or not action is String:
 		return fallback
-	if mode not in ["campaign", "skirmish"] or action not in ["new", "continue", "continue_home"] or (mode == "skirmish" and action != "new"):
+	if mode not in ["campaign", "skirmish"] or action not in ["new", "continue", "continue_home", HOME3_ACTIVE_CONTINUE] or (mode == "skirmish" and action != "new"):
 		return fallback
 	var result := {"mode": mode, "action": action}
 	if value.has("system_version"):
-		if mode != "campaign" or action not in ["new", "continue"] or typeof(value.system_version) not in [TYPE_INT, TYPE_FLOAT] or float(value.system_version) != 4.0:
+		if mode != "campaign" or action not in ["new", "continue", HOME3_ACTIVE_CONTINUE] or typeof(value.system_version) not in [TYPE_INT, TYPE_FLOAT] or float(value.system_version) != 4.0:
 			return fallback
 		result["system_version"] = 4
+	elif action == HOME3_ACTIVE_CONTINUE:
+		return fallback
 	if value.has("preset_id"):
 		if mode != "skirmish" or typeof(value.preset_id) != TYPE_STRING or value.preset_id not in ["early", "mid", "late"]:
 			return fallback

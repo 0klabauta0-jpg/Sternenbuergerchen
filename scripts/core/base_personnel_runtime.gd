@@ -1646,7 +1646,7 @@ class PreparedBaseCheckpoint extends RefCounted:
 var _checkpoint_prepared:Dictionary={}
 var _checkpoint_epoch:=0
 
-func export_checkpoint_state()->Dictionary:
+func export_checkpoint_state(restore_lease: RefCounted = null)->Dictionary:
 	var issue:=_checkpoint_issue()
 	if not issue.is_empty():return _checkpoint_reject(issue)
 	var ground=_sim._hex_ground_runtime
@@ -1663,7 +1663,7 @@ func export_checkpoint_state()->Dictionary:
 		units[id]={"status":current.status,"craft_id":current.craft_id,"bed_id":current.bed_id,"action":action,"auto_rest_enabled":current.get("auto_rest_enabled",true),"rest_automatic":current.get("rest_automatic",false),"idle_seconds":current.get("idle_seconds",0.0),"manual_priority_seconds":current.get("manual_priority_seconds",0.0)}
 	var snapshot:Dictionary=ground.build_planning_snapshot()
 	var state:Dictionary={"version":2,"map_id":snapshot.map_id,"topology":_terrain.get_grid_topology(),"grid_frame":_checkpoint_grid_frame(),"sequence":_sequence,"poll_seconds":_poll_seconds,"rest_elapsed":_rest_elapsed,"units":units}
-	var checked:Dictionary=_checkpoint_candidate(state,ground,movement)
+	var checked:Dictionary=_checkpoint_candidate(state,ground,movement,restore_lease)
 	if not checked.ok:return checked
 	if checked.beds!=_beds:return _checkpoint_reject("base_checkpoint_beds_inconsistent")
 	return state
@@ -1771,7 +1771,7 @@ func _checkpoint_grid_frame()->Dictionary:
 	var r:Vector2=_terrain.grid_to_world(Vector2i.DOWN)-origin
 	return {"origin":[origin.x,origin.y],"q":[q.x,q.y],"r":[r.x,r.y]}
 
-func _checkpoint_candidate(state:Dictionary,target,movement:Dictionary)->Dictionary:
+func _checkpoint_candidate(state:Dictionary,target,movement:Dictionary,restore_lease: RefCounted = null)->Dictionary:
 	if not _checkpoint_keys(state,["version","map_id","topology","grid_frame","sequence","poll_seconds","rest_elapsed","units"]) or not _checkpoint_int(state.version,2,2):return _checkpoint_reject("base_checkpoint_invalid_version")
 	if target==null or target.get_script()!=_sim._hex_ground_runtime.get_script() or target._registry.get_script()!=_terrain.get_script() or target._registry.get_checkpoint_grid_frame()!=_terrain.get_checkpoint_grid_frame():return _checkpoint_reject("base_checkpoint_target_ground")
 	var ground:Dictionary=target.build_planning_snapshot()
@@ -1805,7 +1805,7 @@ func _checkpoint_candidate(state:Dictionary,target,movement:Dictionary)->Diction
 		var woken:=false
 		if value.status=="aboard":
 			var home_member := _checkpoint_home_craft(value.craft_id) and _checkpoint_craft_member(id,value.craft_id)
-			if (not home_member and not _checkpoint_away_craft_member(id,value.craft_id,state)) or target.has_unit(id) or intents.has(id) or not value.action.is_empty() or not value.bed_id.is_empty():return _checkpoint_reject("base_checkpoint_aboard_context")
+			if (not home_member and not _checkpoint_away_craft_member(id,value.craft_id,state,restore_lease)) or target.has_unit(id) or intents.has(id) or not value.action.is_empty() or not value.bed_id.is_empty():return _checkpoint_reject("base_checkpoint_aboard_context")
 		elif value.status=="station":
 			# Resident auf Polisa: nur die Person, keine Zelle auf der Heimkarte, kein Schiff, kein Bett, keine Aktion.
 			if not (id.begins_with("polisa_recruit_") or _waits_for_pickup(String(id))) or not value.craft_id.is_empty() or not value.bed_id.is_empty() or not value.action.is_empty() or target.has_unit(id) or intents.has(id):return _checkpoint_reject("base_checkpoint_station_context")
@@ -1875,7 +1875,7 @@ func _checkpoint_craft_member(id:String,craft_id:String)->bool:
 	return false
 
 
-func _checkpoint_away_craft_member(id:String,craft_id:String,state:Dictionary)->bool:
+func _checkpoint_away_craft_member(id:String,craft_id:String,state:Dictionary,restore_lease: RefCounted = null)->bool:
 	if not _checkpoint_id(craft_id) or not _flow.has_method("get_mission_for_craft") or String(Dictionary(_flow.get("_aircraft_location_by_craft")).get(craft_id,"")) != "mission" or not Dictionary(_flow.call("_find_pending_mission_craft_transfer",craft_id)).is_empty(): return false
 	# Normal capture: the existing fleet owner and actual registered location
 	# agree, and the mission's transport owner still owns this exact crew member.
@@ -1897,6 +1897,9 @@ func _checkpoint_away_craft_member(id:String,craft_id:String,state:Dictionary)->
 	var proof:Dictionary
 	if start.has_method("is_experimental_v4_solo") and start.is_experimental_v4_solo():
 		var slot=load("res://scripts/meta/campaign_v4_solo_slot.gd")
+		if start.is_home3_active_restore():
+			var loaded: Dictionary = slot.load_home3_active_candidate() if restore_lease == null else slot._load_home3_active_candidate_held(restore_lease)
+			return loaded.get("ok", false) and loaded.written_version == start.get("_v4_home_version") and loaded.active_version == start.get("_v4_active_version") and loaded.active_payload.components == pending and loaded.active_payload.system_binding == start.get("_v4_active_binding")
 		if load("res://scripts/core/atomic_file_writer.gd").file_version(slot.ACTIVE_PATH)!=String(start.get("_v4_active_version")):return false
 		proof=bootstrap.validate_v4({"schema":"campaign_active_checkpoint.v4","system_binding":start.get("_v4_active_binding"),"components":pending})
 	else:

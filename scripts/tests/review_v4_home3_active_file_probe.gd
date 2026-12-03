@@ -3,6 +3,18 @@ extends "res://scripts/tests/review_v4_home3_active_lease_natural_probe.gd"
 ## inherited isolated profile. No product save caller enables this path.
 const ACTIVE_STORE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
 const ACTIVE_BOOT = preload("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+const FIELD_LANDING = preload("res://scripts/mission/field_landing_contract.gd")
+const HEX_GRID = preload("res://scripts/terrain/hex_grid.gd")
+
+func _landing_target(map: Variant) -> Vector2:
+	# Current terrain authors the deck independently of the legacy spawn marker.
+	var mission: Node = _flow.get("_active_mission")
+	var terrain := mission.get_node("TerrainRegistry")
+	for pad: Dictionary in FIELD_LANDING.authored_decks(map):
+		if pad.get("id") == "satellite_pad_01":
+			var center: Array = pad.center
+			return terrain.call("grid_to_world", HEX_GRID.round_axial(HEX_GRID.plane_to_axial(Vector2(center[0], center[1]))))
+	return super._landing_target(map)
 
 func _launch_and_land(scenario_id: String, map_path: String) -> bool:
 	await super._launch_and_land(scenario_id, map_path)

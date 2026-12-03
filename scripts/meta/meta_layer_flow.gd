@@ -607,13 +607,15 @@ func _restore_active_campaign() -> void:
 	scene.get_node("SimulationRoot").process_mode = Node.PROCESS_MODE_DISABLED
 	scene.get_node("CombatLoopDriver").process_mode = Node.PROCESS_MODE_DISABLED
 	var transaction = load("res://scripts/mission/campaign_active_world_transaction.gd")
-	var prepared: Dictionary = transaction.prepare(data,_singleplayer_runtime,scene)
-	if not prepared.get("ok",false):
-		set_meta("campaign_active_restore_error",prepared)
-		scene.queue_free()
-		call_deferred("_campaign_load_failed")
-		return
-	var result: Dictionary = _commit_v4_active_restoration(transaction,prepared,data) if _campaign_start.is_experimental_v4_solo() else transaction.commit(prepared,data)
+	var result: Dictionary
+	if _campaign_start.is_home3_active_restore():
+		result = transaction.restore_home3(data, _singleplayer_runtime, scene)
+	else:
+		var prepared: Dictionary = transaction.prepare(data, _singleplayer_runtime, scene)
+		if prepared.get("ok", false):
+			result = _commit_v4_active_restoration(transaction, prepared, data) if _campaign_start.is_experimental_v4_solo() else transaction.commit(prepared, data)
+		else:
+			result = prepared
 	if not result.get("ok",false):
 		_handle_active_restore_commit_failure(scene,result)
 		return

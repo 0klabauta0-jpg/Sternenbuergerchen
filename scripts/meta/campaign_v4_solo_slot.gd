@@ -306,6 +306,39 @@ static func load_candidate()->Dictionary:
  if not LOCK.release_guarded(lease.handle):return {"ok":false,"reason":"checkpoint_lock_release_failed"}
  return result
 
+## Explicit experimental continue must read both original files intact. It
+## never runs cleanup or retirement for a companion it cannot interpret.
+static func load_home3_active_candidate() -> Dictionary:
+ var paths := [HOME_PATH, ACTIVE_PATH, LOSS_PATH]
+ var lease := LOCK.acquire_guarded(paths)
+ if not lease.get("ok", false): return lease
+ var result := _load_home3_active_candidate_held(lease.handle)
+ if result.get("retain_lock", false): return result
+ if not LOCK.release_guarded(lease.handle): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
+ return result
+
+static func _load_home3_active_candidate_held(handle: RefCounted) -> Dictionary:
+ var paths := [HOME_PATH, ACTIVE_PATH, LOSS_PATH]
+ if not LOCK.guarded_covers(handle, paths): return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
+ var home_version := ATOMIC.file_version(HOME_PATH)
+ var active_store: Script = load("res://scripts/meta/campaign_active_checkpoint_store.gd")
+ var active: Dictionary = active_store._load_v4_home3_solo_prelocked(handle)
+ if not active.get("ok", false): return active
+ var home := STORE.load_checkpoint_bound(HOME_PATH)
+ if not home.get("ok", false): return home
+ if home.payload.get("schema_version") != 3 or home.payload.get("retired_active_checkpoint_sha256") == String(active.written_version).trim_prefix("sha256:"):
+  return {"ok":false,"reason":"active_checkpoint_changed"}
+ if not LOCK.guarded_covers(handle, paths) or ATOMIC.file_version(HOME_PATH) != home_version or ATOMIC.file_version(ACTIVE_PATH) != active.written_version or ATOMIC.file_version(LOSS_PATH) != "missing":
+  return {"ok":false,"reason":"checkpoint_changed"}
+ for path: String in paths:
+  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+ home["active_payload"] = active.payload
+ home["active_version"] = active.written_version
+ home["written_version"] = home_version
+ home["pending_version"] = "missing"
+ home["requires_outer_restore"] = true
+ return home
+
 static func _load_held(handle:Variant)->Dictionary:
  var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
