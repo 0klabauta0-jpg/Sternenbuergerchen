@@ -100,7 +100,8 @@ func _run()->void:
  var map:Variant=JSON.parse_string(FileAccess.get_file_as_string(MAP))
  var markers:Dictionary=Dictionary(map).get("markers",{})
  var alpha:Dictionary=markers.get("spawn_alpha",{})
- var objective:Dictionary=markers.get("spawn_enemy_defense",{})
+ var target_marker := "spawn_enemy_patrol" if OS.get_cmdline_user_args().has("--r14-patrol") else "spawn_enemy_defense"
+ var objective:Dictionary=markers.get(target_marker,{})
  if not check(alpha.has("x") and alpha.has("y") and objective.has("x") and objective.has("y"),"authored landing and objective markers exist"): await finish(); return
  var lz:=Vector2(float(alpha.x),float(alpha.y))
  var target:=Vector2(float(objective.x),float(objective.y))
@@ -163,6 +164,7 @@ func _run()->void:
  var tick_end:=tick_start
  var actors_end:Dictionary=actors_start.duplicate(true)
  var hit_frame:=-1
+ var hit_process_frame:=-1
  while Time.get_ticks_msec()<deadline and is_instance_valid(mission) and is_instance_valid(registry) and is_instance_valid(sim) and is_instance_valid(driver) and is_instance_valid(controller) and is_instance_valid(view):
   _observe_actors(registry); _capture_fire(driver)
   after=_positions(registry,payload)
@@ -176,7 +178,9 @@ func _run()->void:
    samples.append({"frame":frame,"tick":tick_end,"simulation":sim.call("get_runtime_frame_budget_debug_snapshot",frame),"combat":driver.call("get_combat_tick_budget_debug_snapshot"),"controller":controller.call("get_mission_visible_frame_timing_debug_snapshot"),"view":view.call("get_runtime_frame_work_debug_snapshot",frame)})
   frames+=1
   if not contacts.is_empty() and _has_correlated_hit():
-   if hit_frame<0: hit_frame=frames
+   if hit_frame<0:
+    hit_frame=frames
+    hit_process_frame=Engine.get_process_frames()
    if not profile or frames-hit_frame>=120: break
   await process_frame
  var moved:=false
@@ -206,6 +210,9 @@ func _run()->void:
   report["camera_first_change_reason"] = camera_observer.first_change_reason
   report["camera_first_changed_fields"] = camera_observer.first_changed_fields
   report["camera_sampling_scope"] = "one observation per process frame; no guarantee between observations"
+  report["first_hit_process_frame"] = hit_process_frame
+ report["target_marker"] = target_marker
+ report["last_mission_result"] = Dictionary(flow.get("_last_mission_result")).duplicate(true) if is_instance_valid(flow) else {}
  var file:=FileAccess.open("user://r14_real_combat_probe.json",FileAccess.WRITE)
  if check(file!=null,"structured evidence file can be written"): file.store_string(JSON.stringify(report,"\t")); file.close()
  print("R14_REAL_COMBAT ",JSON.stringify({"contacts":contacts.size(),"fire_events":observed_fire.size(),"hits":hits.size(),"moved":moved,"frames":frames,"profile":profile}))
