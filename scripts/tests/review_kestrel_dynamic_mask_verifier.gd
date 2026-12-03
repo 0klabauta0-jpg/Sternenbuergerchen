@@ -9,6 +9,36 @@ class ArrivedOwner extends Node:
 	func is_hex_ground_runtime_active() -> bool: return true
 	func has_hex_position_arrived(_id: String, _position: Vector2, _token: String) -> bool: return true
 
+class EmptyRegistry extends Node:
+	func get_all_units() -> Array: return []
+
+class GuardSim extends Node:
+	var is_processing_tick := false
+	var command_queue := []
+	var effects_queue := []
+	var tick_counter := 0
+	var registry: Node
+	func get_unit_registry() -> Node: return registry
+	func is_hex_ground_runtime_active() -> bool: return false
+
+class GuardDriver extends Node:
+	var _combat_finished := false
+	var _current_tick := 0
+	var _objective_owned_since_tick := -1
+	var _queued_bleedout_by_unit_id := {}
+	var _detection_progress := {}
+	var _enemy_patrol_paths_by_unit_id := {}
+	var _enemy_security_states_by_group_id := {}
+	var _enemy_team_tactics_states_by_group_id := {}
+	var _mission_interaction_runtime_states := {}
+	var _mission_scenario_runtime_step_states := {}
+	var _combat_outcome_by_fire_event_id := {}
+
+class GuardController extends Node:
+	var _order_plans_by_key := {}
+	var _area_orders_by_id := {}
+	var _fireteam_movement_controller
+
 func _run() -> void:
 	var target_grid := Vector2i(6, 3)
 	var hull := _rings(target_grid, 1)
@@ -46,6 +76,26 @@ func _run() -> void:
 		owner.mask = {"ok": false}
 		_check(not fmc._are_current_targets_reached(state, records, owner), "invalid mask overrides an already-true arrival")
 		owner.free()
+		# Isolate the shared V1/V4 lifecycle gate: no enemies, active actor
+		# commands or other pending work can mask the actual stage owner.
+		var guard_scene := Node.new()
+		var guard_sim := GuardSim.new()
+		var registry := EmptyRegistry.new()
+		var driver := GuardDriver.new()
+		var guard_controller := GuardController.new()
+		guard_controller.name = "TacticalController"
+		guard_controller._fireteam_movement_controller = fmc
+		guard_sim.registry = registry
+		guard_scene.add_child(guard_sim)
+		guard_scene.add_child(registry)
+		guard_scene.add_child(driver)
+		guard_scene.add_child(guard_controller)
+		var lifecycle = load("res://scripts/mission/stable_mission_lifecycle_checkpoint.gd").new()
+		var blocked: Dictionary = lifecycle._guard(guard_sim, driver)
+		_check(String(blocked.get("reason", "")) == "mission_movement_pending", "shared no-enemy lifecycle gate rejects the actual marked stage owner")
+		guard_controller._fireteam_movement_controller = FMC.new()
+		_check(lifecycle._guard(guard_sim, driver).get("ok", false), "same lifecycle fixture permits an empty movement owner")
+		guard_scene.free()
 	rig.scene.free()
 	print("KESTREL_DYNAMIC_MASK passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed else 0)
