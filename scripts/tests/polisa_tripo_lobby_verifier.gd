@@ -54,7 +54,7 @@ func _run() -> void:
 			"Godot import preserves the measured uniform sizing")
 		_check(absf(bounds.get_center().z - 10.0) < .02 and absf(bounds.get_center().x) < .02,
 			"The imported lobby surrounds the unchanged globe anchor")
-		_check(lobby.mesh.surface_get_array_index_len(0) / 3 == int(facts.triangles), "All original lobby triangles are imported")
+		_check(lobby.mesh.surface_get_array_index_len(0) / 3 == int(facts.triangles), "Imported triangle count matches the repaired original asset")
 		_check(lobby.find_children("*", "CollisionObject3D", true, false).is_empty() and ResourceLoader.get_dependencies(LOBBY_ASSET).is_empty(),
 			"The visual has no collision owner and uses its embedded original texture")
 	if not output.is_empty():

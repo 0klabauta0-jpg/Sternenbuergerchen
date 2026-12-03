@@ -23,19 +23,19 @@
   "doors": {
     "west": {
       "width": 2.5,
-      "sampled_clear_height": 2.66026
+      "sampled_clear_height": 2.65683
     },
     "east": {
       "width": 2.5,
-      "sampled_clear_height": 2.6611
+      "sampled_clear_height": 2.65756
     },
     "front": {
       "width": 2.5,
-      "sampled_clear_height": 2.62051
+      "sampled_clear_height": 2.62047
     },
     "rear": {
       "width": 2.5,
-      "sampled_clear_height": 2.62051
+      "sampled_clear_height": 2.61971
     }
   },
   "replaced_furniture": "globe",
@@ -579,8 +579,10 @@
   ],
   "source_fbx_sha256": "97199c36ea9bca208d7aee8a13edf578d22458338e9d01fb882cc593e3ec6e99",
   "source_archive_sha256": "36f06ace34735d754a55c58e87c33e68bb23bb908b78a5351eae829385a88b7d",
-  "lobby_glb_sha256": "f4522d942a404a767a75477e675bb05e3049efdf39c0b826490d0610b7e6360a",
-  "triangles": 18451,
+  "lobby_glb_sha256": "2c0f04ca60183e3b356a8ae478a38610a109c8200b9f428fa6080f4758db6638",
+  "triangles": 18421,
+  "original_triangles": 18451,
+  "mesh_repairs_sha256": "02345d35e53436d0726c053a44bc11720ee49e229989db6c025a11a223cdfafa",
   "blender_version": "5.1.1",
   "candidate_support_sha256": "c4fb391113d92650c8a207df27c18a68ff46bbdbd6fe1a5450e180fe0a796838"
 }
