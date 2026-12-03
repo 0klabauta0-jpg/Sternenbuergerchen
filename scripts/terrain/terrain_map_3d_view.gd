@@ -1419,6 +1419,7 @@ var _terrain_resource_memory_peak := 0
 ## Szenenknoten, Materialien, Texturen und die Veroeffentlichung bleiben im Hauptfaden. Eine neue Generation (neuer Aufruf, Abbruch,
 ## Freigabe der Ansicht) beendet laufende Schritte ohne Ergebnis; ihre Pool-Aufgaben werden ohne Warten verwaist abgeholt.
 signal _prefill_setup_tick
+var _prefill_exiting := false
 var _prefill_setup_pending := false
 var _prefill_setup_phase := ""
 var _prefill_generation := 0
@@ -1496,6 +1497,9 @@ var _hex_grid_projection_build_count := 0
 var _hex_grid_model_sample_count := 0
 var _hex_floor_adapter = HEX_FLOOR_ADAPTER.new()
 
+
+func _enter_tree() -> void:
+	_prefill_exiting = false
 
 func _ready() -> void:
 	layer = -100
@@ -5515,10 +5519,15 @@ func _update_landscape_clouds(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_prefill_exiting = true
 	_release_kulisse_preload_client(_terrain_resource_status == "cancelled")
 	_p2_orphan_landscape_preparation()
 	# Reviewfix P1: laufende Einrichtungsrechnungen nicht abwarten (Abbruch/neuer Anflug ohne Haenger); Schritte enden ohne Ergebnis.
 	_prefill_generation += 1
+	# Wake suspended setup steps while this view still exists. The generation
+	# changed first, so every resumed step rejects its old work and releases its
+	# local tile references instead of publishing during teardown.
+	_prefill_setup_tick.emit()
 	_prefill_orphan_pool_jobs()
 	# Verworfenes Rechenmaterial darf den Abbau nicht blockieren. Der bestehende
 	# Flow-Owner sammelt nur fertiggestellte Jobs je Bild; wait_all bleibt fuer
@@ -19467,6 +19476,7 @@ func set_authoring_markers_visible(enabled: bool) -> void:
 
 # Whole-map static preparation runs in a hidden, actor-free approach view.
 func configure_terrain_resource_prefill(map, max_payload_bytes: int = TERRAIN_RESOURCE_PAYLOAD_LIMIT) -> void:
+	if _prefill_exiting: return
 	_terrain_resource_prefill_only = true
 	_terrain_resource_status = "preparing_resources"
 	_terrain_resource_failure = ""
@@ -19500,6 +19510,7 @@ func get_prepared_terrain_resource_cache() -> RefCounted:
 	return _terrain_resource_cache if _terrain_resource_cache != null and _terrain_resource_cache.is_ready() else null
 
 func cancel_terrain_resource_prefill() -> void:
+	if _prefill_exiting: return
 	_release_kulisse_preload_client(true)
 	_p2_orphan_landscape_preparation()
 	_terrain_resource_prefill_queue.clear()
