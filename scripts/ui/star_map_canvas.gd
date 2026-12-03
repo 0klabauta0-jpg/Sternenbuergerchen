@@ -752,7 +752,7 @@ const COURSE_SITE_HINT := "Doppelklick: Kurs setzen"
 func _get_tooltip(at_position: Vector2) -> String:
 	var site := course_site_at(at_position)
 	if site.is_empty(): return tooltip_text
-	return String(Dictionary(_locations.get(site, {})).get("name", site)) + "\n" + COURSE_SITE_HINT
+	return _location_label_text(site) + "\n" + COURSE_SITE_HINT
 
 func course_site_at(point: Vector2) -> String:
 	var ids: Array = _location_buttons.keys()
@@ -1073,7 +1073,7 @@ func _layout_buttons() -> void:
 func get_camera_snapshot() -> Dictionary:
 	return {"zoom": _camera_zoom, "pan": _camera_pan, "orbit_marker_count": _orbit_by_hex.size(),
 		"grid_size": GRID.SIZE, "cells": GRID.SIZE.x * GRID.SIZE.y, "grid_alpha": _grid_opacity(),
-		"minimum_orbit_radius_px": 0.0, "minimum_location_diameter_px": MIN_LOCATION_DIAMETER_PX}
+		"minimum_orbit_radius_px": 0.0, "minimum_location_diameter_px": _surface_location_button_extent()}
 
 
 func _grid_opacity() -> float:
@@ -1125,6 +1125,12 @@ func _draw_background() -> void:
 		draw_texture_rect(texture, rect, false, Color(1, 1, 1, BACKGROUND_OPACITY))
 
 
+func _sun_caption_baseline() -> Vector2:
+	var sun_center := map_to_screen(GRID.pair(_bodies.sun.position))
+	var sun_radius := float(_bodies.sun.radius) * _pixels_per_unit()
+	return sun_center + Vector2(sun_radius + 8.0, 5.0)
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), UiTokens.MAP_SPACE_BG)
 	if _bodies.is_empty():
@@ -1143,9 +1149,6 @@ func _draw() -> void:
 			# I8: Bahn als Kreis in der Anzeige (Mondbahnen gespreizt, Radius + c); die Bahn des Planeten bleibt ein glatter Kreis.
 			var parent := display_point(GRID.pair(_bodies[parent_id].position))
 			_draw_orbit(parent, ((center - parent) * GRID.EXTENT).length())
-	var sun_center := map_to_screen(GRID.pair(_bodies.sun.position))
-	var sun_radius: float = float(_bodies.sun.radius) * _pixels_per_unit()
-	# O9 Korrektur 1: kein Leuchten um die Sonne (Regel: kein Glühen).
 	_draw_route()
 	_draw_reach_ring()
 	_draw_warp_effect()
@@ -1162,7 +1165,7 @@ func _draw() -> void:
 	if not _body_labels.has("sun_orbit"):
 		# Sonnenname wie die Koerpernamen: nur Text (Grossbuchstaben, gedaempft), keine Kapsel.
 		var sun_name := DISPLAY.body_name("sun", _bodies.sun).to_upper()
-		var sun_at := sun_center + Vector2(sun_radius + 8, 5)
+		var sun_at := _sun_caption_baseline()
 		draw_string_outline(ThemeDB.fallback_font, sun_at, sun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, 4, UiTokens.INK)
 		draw_string(ThemeDB.fallback_font, sun_at, sun_name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEXT_MUTED)
 	for id in _location_buttons:
@@ -1201,6 +1204,7 @@ const LABEL_FONT_SIZE := UiTokens.FONT_14
 func _location_label_text(id: String) -> String:
 	var shown := String(Dictionary(_locations.get(id, {})).get("name", ""))
 	if shown.length() <= 1: shown = DISPLAY.location_name(id)
+	if _catalog_version == 4 and id == "polisa" and shown == "Polisa": return "Polisar"
 	return shown
 
 ## Mittelpunkt des Ortsmarkers auf der Leinwand: Sechseck auf der Koerperoberflaeche, sonst der Kartenpunkt des Ortes.
@@ -1308,6 +1312,8 @@ func get_location_labels() -> Dictionary:
 	group_ids.sort()
 	var placed: Array[Rect2] = []
 	var captioned := {}
+	if _catalog_version == 4:
+		_place_station_label(bounds, placed, blockers, result)
 	for root_id in group_ids:
 		var rows: Array = []
 		_emit_stack_rows(String(root_id), 0, entries_by_body, rows)
@@ -1345,7 +1351,8 @@ func get_location_labels() -> Dictionary:
 		var root_center := map_to_screen(GRID.pair(_bodies[String(root_id)].position))
 		var root_radius := maxf(12.0, _body_display_radius(_bodies[String(root_id)]) * _pixels_per_unit())
 		var horizontal_radius := root_radius
-		if _catalog_version == 4 and root_id == "planet": horizontal_radius = maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, 38.0)
+		if _catalog_version == 4 and (root_id == "planet" or _v4_hex_scale() < 1.0):
+			horizontal_radius = maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, _orbit_hex_minimum_radius(String(root_id)))
 		var stack_size := Vector2(width, height)
 		var area := bounds
 		var stack := Rect2()
@@ -1358,9 +1365,7 @@ func get_location_labels() -> Dictionary:
 		# weiter weg mit allen Hindernissen; weiter weg ohne Ortsmarker. Schiffsmarke, Warptext, Heimat-Schild bleiben immer frei.
 		# I8 (Bjoern: auch 1280 loesen): eng geht auch direkt UNTER oder UEBER dem Koerper (Stapel liegt an, Koerper ueber/unter
 		# dem Stapel), wenn seitlich kein Platz ist. Abstand dann der Rand des eigenen OM-Sechsecks.
-		var own_min := ENLARGED_ORBIT_HEX_MIN_PX if ENLARGED_BODY_SCALES.has(String(root_id)) else ORBIT_HEX_MIN_RADIUS_PX
-		if _catalog_version == 4 and root_id == "planet": own_min = 38.0
-		var own_hex := maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, own_min)
+		var own_hex := maxf(root_radius * ORBIT_HEX_RADIUS_FACTOR, _orbit_hex_minimum_radius(String(root_id)))
 		var vertical_gap := maxf(root_radius + STACK_GAP, own_hex + 2.0)
 		var near_options: Array[Rect2] = []
 		for extra in [0.0, 4.0, 8.0]:
@@ -1407,6 +1412,22 @@ func get_location_labels() -> Dictionary:
 				var goods: Array = location_goods(id)
 				var anchor := _location_anchor(id)
 				result[id] = {"text": String(item.text), "rect": rect, "visible": true, "goods": goods, "unknown_goods": goods.is_empty(), "anchor": anchor, "attach": _attach_point(rect, anchor), "priority": _label_priority(id), "depth": int(row.depth), "stack": stack}
+	if _catalog_version != 4:
+		_place_station_label(bounds, placed, blockers, result)
+	for id in _location_buttons.keys():
+		if result.has(String(id)) or String(id) == "homebase": continue
+		var hidden := Rect2(_location_anchor(String(id)), Vector2(PLATE_HEIGHT, PLATE_HEIGHT))
+		var hidden_goods: Array = location_goods(String(id))
+		result[String(id)] = {"text": _location_label_text(String(id)), "rect": hidden, "visible": false, "goods": hidden_goods, "unknown_goods": hidden_goods.is_empty(), "anchor": _location_anchor(String(id)), "attach": _location_anchor(String(id)), "priority": _label_priority(String(id)), "depth": 0}
+	# Der Koerpername steht in der Pille; die frei schwebende Beschriftung am Koerper entfaellt dort.
+	for orbit_id in _body_labels:
+		var caption: Label = _body_labels[orbit_id]
+		caption.visible = not captioned.has(String(Dictionary(_orbits.get(orbit_id, {})).get("body_id", "")))
+	_labels_cache = result
+	_labels_signature = signature
+	return result
+
+func _place_station_label(bounds: Rect2, placed: Array[Rect2], blockers: Dictionary, result: Dictionary) -> void:
 	# Polisa ist ein eigenes angedocktes Stationsfeld: sein Schild steht rechts
 	# vom Feld und behaelt die vorhandene Verbindungslinie zum Ortsmarker.
 	var polisa_hex := station_hex_polygon("polisa")
@@ -1430,18 +1451,7 @@ func get_location_labels() -> Dictionary:
 		_stack_rects.append(chosen)
 		result["polisa"] = {"text":text, "rect":chosen, "visible":true, "goods":goods, "unknown_goods":goods.is_empty(),
 			"anchor":anchor, "attach":_attach_point(chosen, anchor), "priority":_label_priority("polisa"), "depth":1, "stack":chosen}
-	for id in _location_buttons.keys():
-		if result.has(String(id)) or String(id) == "homebase": continue
-		var hidden := Rect2(_location_anchor(String(id)), Vector2(PLATE_HEIGHT, PLATE_HEIGHT))
-		var hidden_goods: Array = location_goods(String(id))
-		result[String(id)] = {"text": _location_label_text(String(id)), "rect": hidden, "visible": false, "goods": hidden_goods, "unknown_goods": hidden_goods.is_empty(), "anchor": _location_anchor(String(id)), "attach": _location_anchor(String(id)), "priority": _label_priority(String(id)), "depth": 0}
-	# Der Koerpername steht in der Pille; die frei schwebende Beschriftung am Koerper entfaellt dort.
-	for orbit_id in _body_labels:
-		var caption: Label = _body_labels[orbit_id]
-		caption.visible = not captioned.has(String(Dictionary(_orbits.get(orbit_id, {})).get("body_id", "")))
-	_labels_cache = result
-	_labels_signature = signature
-	return result
+
 
 ## Ist die Stelle fuer einen Stapel frei? In der freien Flaeche, kein fremdes OM-Sechseck, kein anderer Stapel (6 px Luft),
 ## keine Schiffsmarke/Warptext/Heimat-Schild, auf Wunsch kein Ortsmarker.
@@ -1470,6 +1480,10 @@ func _stack_blockers() -> Dictionary:
 		hard.append(Rect2(bubble.plate))
 	var home := get_home_marker_rect()
 	if home.has_area(): hard.append(home)
+	if _catalog_version == 4 and _bodies.has("sun"):
+		var name := DISPLAY.body_name("sun", _bodies.sun).to_upper()
+		var extent := ThemeDB.fallback_font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14)
+		hard.append(Rect2(_sun_caption_baseline() - Vector2(0, extent.y), extent).grow(4.0))
 	var markers: Array[Rect2] = []
 	for id in _location_buttons:
 		if String(id) == "homebase": continue
@@ -1759,15 +1773,23 @@ func _draw_home_marker() -> void:
 const ORBIT_HEX_RADIUS_FACTOR := 1.6
 const ORBIT_HEX_MIN_RADIUS_PX := 22.0
 
+func _v4_hex_scale() -> float:
+	return clampf(_view().size.x / 1100.0, 0.42, 1.0) if _catalog_version == 4 else 1.0
+
+
+func _orbit_hex_minimum_radius(body_id: String) -> float:
+	if ENLARGED_BODY_SCALES.has(body_id):
+		return 38.0 * _v4_hex_scale() if _catalog_version == 4 else ENLARGED_ORBIT_HEX_MIN_PX
+	return maxf(15.0, ORBIT_HEX_MIN_RADIUS_PX * _v4_hex_scale())
+
+
 ## Sechseck um den Koerper, zu dem der Orbit gehoert (Leinwandpunkte); leer ohne bekannten Orbit.
 func orbit_hex_polygon(orbit_id: String) -> PackedVector2Array:
 	var orbit: Dictionary = _orbits.get(orbit_id, {})
 	var body: Dictionary = _bodies.get(String(orbit.get("body_id", "")), {})
 	if body.is_empty(): return PackedVector2Array()
 	var center := map_to_screen(GRID.pair(body.position))
-	var minimum := ENLARGED_ORBIT_HEX_MIN_PX if ENLARGED_BODY_SCALES.has(String(body.id)) else ORBIT_HEX_MIN_RADIUS_PX
-	if _catalog_version == 4 and ENLARGED_BODY_SCALES.has(String(body.id)): minimum = 38.0
-	var radius := maxf(_body_display_radius(body) * _pixels_per_unit() * ORBIT_HEX_RADIUS_FACTOR, minimum)
+	var radius := maxf(_body_display_radius(body) * _pixels_per_unit() * ORBIT_HEX_RADIUS_FACTOR, _orbit_hex_minimum_radius(String(body.id)))
 	var points := PackedVector2Array()
 	for index in 6:
 		points.append(center + Vector2.from_angle(TAU * float(index) / 6.0 + PI / 6.0) * radius)
@@ -1835,7 +1857,7 @@ func _location_marker_polygon(body: Dictionary) -> PackedVector2Array:
 	var polygon: PackedVector2Array = _world.surface_hex(body)
 	# Kestrel bleibt im Vesper-OM-Feld, ohne die sichtbare Mondmitte zu verdecken.
 	if String(body.get("id", "")) == "glut_1b":
-		for index in polygon.size(): polygon[index] += Vector2(19.0, 0.0)
+		for index in polygon.size(): polygon[index] += Vector2(19.0 * _v4_hex_scale(), 0.0)
 	var center := _hex_center(polygon)
 	var radius := 0.0
 	for point in polygon: radius = maxf(radius, point.distance_to(center))
@@ -2122,7 +2144,7 @@ func set_location_snapshot(locations: Dictionary) -> void:
 		# Paket O9: keine Schriftzeichen als Marker; die Leinwand zeichnet Marker und Schild selbst.
 		button.text=""
 		button.disabled=not bool(data.get("available",false))
-		button.tooltip_text=String(data.get("name",id))+"\n"+(COURSE_SITE_HINT if bool(data.get("course_target",false)) else String(data.get("reason","Ort auswaehlen")))+("\nKeine Güterdaten" if Array(data.get("goods",[])).is_empty() else "")
+		button.tooltip_text=_location_label_text(String(id))+"\n"+(COURSE_SITE_HINT if bool(data.get("course_target",false)) else String(data.get("reason","Ort auswaehlen")))+("\nKeine Güterdaten" if Array(data.get("goods",[])).is_empty() else "")
 	_layout_location_buttons()
 	_place_station_visual()
 
@@ -2193,12 +2215,16 @@ func _spread_site_centers() -> void:
 	for id in ids:
 		if movable[id]: _site_centers[String(id)] = points[id]
 
+func _surface_location_button_extent() -> float:
+	return clampf(MIN_LOCATION_DIAMETER_PX * _v4_hex_scale(), 14.0, MIN_LOCATION_DIAMETER_PX)
+
+
 func _layout_location_buttons() -> void:
 	_spread_site_centers()
 	for id in _location_buttons:
 		var button: Button = _location_buttons[id]
 		var is_surface := not _body_for_location(id).is_empty()
-		var extent := maxf(MIN_LOCATION_DIAMETER_PX, clampf(_pixels_per_unit() * 1.8, 5.0, 18.0)) if is_surface else 18.0
+		var extent := _surface_location_button_extent() if is_surface else 18.0
 		var station_hex := station_hex_polygon(String(id))
 		if not station_hex.is_empty(): extent = _hex_center(station_hex).distance_to(station_hex[0]) * 2.0
 		button.custom_minimum_size = Vector2.ONE * extent
