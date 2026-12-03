@@ -62,5 +62,9 @@ func _run()->void:
  _check(checked.get("ok",false),"detached candidate accepts actual job identity and committed ground members: "+str(checked))
  var foreign:=identity.duplicate(true);foreign.departure_token="foreign"
  _check(not GROUND_MANIFEST.validate(value,foreign,roster,_pilot_id).get("ok",false),"foreign departure identity is rejected")
+ var live_proof:GDScript=load("res://scripts/mission/mission_crew_ground_handoff.gd")
+ var live_result:Dictionary=live_proof.validate(_flow,mission,_craft_id,String(ids[0]),String(Dictionary(receipts[String(ids[0])]).get("admission_id","")))
+ print("GROUND_MANIFEST_LIVE_BINDING ",live_result)
+ _check(live_result.get("ok",false),"live handoff proof also binds the real campaign ground receipt")
  print("GROUND_MANIFEST_REAL_BOUNDARY no persisted manifest, no owner transfer, save/restore or second sortie claim")
  await _finish()
