@@ -18,9 +18,12 @@ var weapon_lookup: Callable = Callable()
 
 var _reload_scale: int = AMMO_RULES.DEFAULT_RELOAD_SCALE
 var _rules: Dictionary = {}
-## "unit_id|weapon_id" -> {"state": {rounds, reload_ticks_left}, "last": Tick der letzten Fortschreibung}
+# A keep-state script reload of the old flat-key implementation leaves this
+# newly added field unset. Never reinterpret or silently clear that live data.
+var _storage_version: int = 2
+## unit_id -> weapon_id -> {"state": {rounds, reload_ticks_left}, "last": Tick der letzten Fortschreibung}
 var _entries: Dictionary = {}
-## "unit_id|weapon_id" -> abgegebene Schuesse im Einsatz (nur Zaehler, kein Einfluss auf die Regeln)
+## unit_id -> weapon_id -> abgegebene Schuesse (nur Zaehler, kein Einfluss auf die Regeln)
 var _shots: Dictionary = {}
 
 
@@ -32,18 +35,15 @@ func _init() -> void:
 func reset() -> void:
 	_entries.clear()
 	_shots.clear()
+	_storage_version = 2
 
 
 ## M6a (Nachbesserung): Eine wiederbelebte Einheit kommt als frische Verstaerkung zurueck: alle Magazine dieser Einheit werden
 ## vergessen (beim naechsten Bedarf ist das eingelegte Magazin voll, ein laufendes Nachladen ist abgebrochen), ihre Schusszaehler auch.
 func reset_unit(unit_id: String) -> void:
-	var prefix: String = unit_id + "|"
-	for key in _entries.keys():
-		if String(key).begins_with(prefix):
-			_entries.erase(key)
-	for key in _shots.keys():
-		if String(key).begins_with(prefix):
-			_shots.erase(key)
+	if _storage_version != 2: return
+	_entries.erase(unit_id)
+	_shots.erase(unit_id)
 
 
 func weapon_info(weapon_id: String) -> Dictionary:
@@ -68,6 +68,7 @@ func needs_ammo(weapon_id: String) -> bool:
 
 ## Darf die Einheit jetzt schiessen? Schreibt die Zeit fort und beginnt bei Bedarf das Nachladen (zieht dann die Reserve ab).
 func can_fire(unit_id: String, weapon_id: String, tick: int, unlimited: bool) -> bool:
+	if _storage_version != 2: return false
 	var info: Dictionary = weapon_info(weapon_id)
 	if not bool(info.needs_ammo):
 		return true
@@ -79,6 +80,7 @@ func can_fire(unit_id: String, weapon_id: String, tick: int, unlimited: bool) ->
 ## Ein Schuss einer Einheit, die gar nicht schiessen darf (laedt nach, leer), ist ein Fehlerfall: "not_firing" und eine Warnung
 ## mit Einheit und Waffe; gebucht wird er nicht. Die Aufrufer fragen vorher can_fire.
 func note_shot(unit_id: String, weapon_id: String, tick: int, unlimited: bool) -> String:
+	if _storage_version != 2: return "not_firing"
 	var info: Dictionary = weapon_info(weapon_id)
 	if not bool(info.needs_ammo):
 		return ""
@@ -92,24 +94,28 @@ func note_shot(unit_id: String, weapon_id: String, tick: int, unlimited: bool) -
 		state = _begin_reload_if_possible(unit_id, state, unlimited, info)
 		if AMMO_RULES.needs_reload(state):
 			result = "empty"
-	var key: String = _key(unit_id, weapon_id)
-	_entries[key]["state"] = state
-	_shots[key] = int(_shots.get(key, 0)) + 1
+	_entries[unit_id][weapon_id]["state"] = state
+	var unit_shots: Dictionary = _shots.get(unit_id, {})
+	unit_shots[weapon_id] = int(unit_shots.get(weapon_id, 0)) + 1
+	_shots[unit_id] = unit_shots
 	return result
 
 
 ## Schuesse, die die Einheit mit dieser Waffe in diesem Einsatz abgegeben hat.
 func shots_fired(unit_id: String, weapon_id: String) -> int:
-	return int(_shots.get(_key(unit_id, weapon_id), 0))
+	if _storage_version != 2: return -1
+	return int(Dictionary(_shots.get(unit_id, {})).get(weapon_id, 0))
 
 
 ## Nur lesen (Anzeige, Tests): {"state": none|ready|reloading|empty, rounds, magazine_size, reserve (-1 = unbegrenzt), reload_ticks_left}.
 func status(unit_id: String, weapon_id: String, tick: int, unlimited: bool) -> Dictionary:
+	if _storage_version != 2:
+		return {"state": "unavailable", "rounds": 0, "magazine_size": 0, "reserve": 0, "reload_ticks_left": 0}
 	var info: Dictionary = weapon_info(weapon_id)
 	if not bool(info.needs_ammo):
 		return {"state": "none", "rounds": 0, "magazine_size": 0, "reserve": -1, "reload_ticks_left": 0}
 	var magazine_size: int = int(info.magazine_size)
-	var entry: Dictionary = Dictionary(_entries.get(_key(unit_id, weapon_id), {}))
+	var entry: Dictionary = Dictionary(Dictionary(_entries.get(unit_id, {})).get(weapon_id, {}))
 	var state: Dictionary = Dictionary(entry.get("state", AMMO_RULES.new_weapon_state(magazine_size))).duplicate(true)
 	if not entry.is_empty():
 		state = AMMO_RULES.advance_reload(state, maxi(0, tick - int(entry.get("last", tick))), magazine_size)
@@ -134,11 +140,9 @@ func status_text(unit_id: String, weapon_id: String, tick: int, unlimited: bool)
 			return "lädt nach"
 		"empty":
 			return "Keine Munition"
+		"unavailable":
+			return "Munition nicht verfügbar"
 	return ""
-
-
-func _key(unit_id: String, weapon_id: String) -> String:
-	return unit_id + "|" + weapon_id
 
 
 func _reserve(unit_id: String, ammo_class: String) -> int:
@@ -154,13 +158,17 @@ func _begin_reload_if_possible(unit_id: String, state: Dictionary, unlimited: bo
 ## Zeit fortschreiben (laufendes Nachladen zaehlt herunter, am Ende ist das Magazin voll); ein leeres Magazin ohne laufendes
 ## Nachladen versucht, ein Reservemagazin zu ziehen. Legt den Eintrag an: zu Einsatzbeginn ist das Magazin voll.
 func _update(unit_id: String, weapon_id: String, tick: int, unlimited: bool, info: Dictionary) -> Dictionary:
-	var key: String = _key(unit_id, weapon_id)
+	var unit_entries: Dictionary = _entries.get(unit_id, {})
 	var magazine_size: int = int(info.magazine_size)
-	var entry: Dictionary = Dictionary(_entries.get(key, {}))
+	var entry: Dictionary = Dictionary(unit_entries.get(weapon_id, {}))
 	var state: Dictionary = Dictionary(entry.get("state", AMMO_RULES.new_weapon_state(magazine_size)))
 	if not entry.is_empty():
 		state = AMMO_RULES.advance_reload(state, maxi(0, tick - int(entry.get("last", tick))), magazine_size)
 	if AMMO_RULES.needs_reload(state):
 		state = _begin_reload_if_possible(unit_id, state, unlimited, info)
-	_entries[key] = {"state": state, "last": tick}
+	# The reserve callback may synchronously reset or update this unit. Re-read
+	# its current row so a stale alias cannot bring back unrelated weapons.
+	unit_entries = _entries.get(unit_id, {})
+	unit_entries[weapon_id] = {"state": state, "last": tick}
+	_entries[unit_id] = unit_entries
 	return state
