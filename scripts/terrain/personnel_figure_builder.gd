@@ -119,11 +119,18 @@ static func apply_field_sole_track(clip: Animation, clip_name: String, anchor: V
 		clip.position_track_insert_key(track, time, anchor + Vector3.UP * offset)
 
 
-## The stationary crouch uses baked leg rotations fitted to the four skinned
-## models. The aimed variant keeps these legs and supplies its own upper body.
-static func apply_field_crouch_tracks(clip: Animation, tracks: Dictionary) -> void:
+## The stationary crouch uses a hip offset and baked leg rotations fitted to
+## the four skinned models. The aimed variant keeps these lower-body tracks.
+static func apply_field_crouch_tracks(clip: Animation, tracks: Dictionary, hip_offset: Array) -> void:
 	if clip.get_meta("source_animation_name", "") != "ual1/Crouch_Idle":
 		return
+	# Hips positions in this humanoid clip are normalized by motion scale.
+	var hip_track := clip.find_track(NodePath("%GeneralSkeleton:Hips"), Animation.TYPE_POSITION_3D)
+	if hip_track >= 0 and hip_offset.size() == 3:
+		var offset := Vector3(hip_offset[0], hip_offset[1], hip_offset[2])
+		for i in clip.track_get_key_count(hip_track):
+			var position: Vector3 = clip.track_get_key_value(hip_track, i)
+			clip.track_set_key_value(hip_track, i, position + offset)
 	for bone_name: String in tracks:
 		var keys: Array = tracks[bone_name]
 		if keys.is_empty():

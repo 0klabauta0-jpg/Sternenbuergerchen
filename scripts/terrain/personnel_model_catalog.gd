@@ -52,6 +52,7 @@ static func field_pose_calibration(armor_id: String) -> Dictionary:
 	return {
 		"sole_height_m": data.get("field_sole_height_m", {}).get(armor_id, {}),
 		"crouch_leg_rotations": data.get("field_crouch_leg_rotations", {}).get(armor_id, {}),
+		"crouch_hip_offset": data.get("field_crouch_hip_offset", {}).get(armor_id, []),
 	}
 
 
