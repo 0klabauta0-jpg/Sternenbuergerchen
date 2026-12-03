@@ -19,18 +19,19 @@ static func prepare(combat:RefCounted,fleet:RefCounted,equipment:RefCounted,bloc
 	if not _has_script(combat,COMBAT_PATH) or not _has_script(fleet,FLEET_PATH) or not _has_script(equipment,EQUIPMENT_PATH):return {"ok":false,"reason":"grounded_owner_unavailable"}
 	if not fleet.all_grounded():return {"ok":false,"reason":"home_fleet_not_grounded"}
 	var fleet_state:Dictionary=fleet.export_checkpoint_state()
-	var combat_state:Dictionary=combat.export_systems_checkpoint()
+	var combat_state:Dictionary=combat.export_bound_systems_stamp()
+	var grounded_state:Dictionary=combat.export_grounded_systems_stamp()
 	var equipment_state:Dictionary=equipment.export_state()
-	if not fleet_state.get("crafts") is Dictionary or combat_state.get("schema")!="space_systems_checkpoint.v1":return {"ok":false,"reason":"grounded_owner_unavailable"}
+	if not fleet_state.get("crafts") is Dictionary or not combat_state.get("systems") is Dictionary or not combat_state.get("receipts") is Dictionary:return {"ok":false,"reason":"grounded_owner_unavailable"}
 	var checked:Dictionary=CHECK.validate(block,equipment,fleet_state.crafts.keys())
 	if not checked.get("ok",false):return checked
 	# No callback or source mutation may have changed an owner during preparation.
-	if not fleet.all_grounded() or fleet.export_checkpoint_state()!=fleet_state or combat.export_systems_checkpoint()!=combat_state or equipment.export_state()!=equipment_state:return {"ok":false,"reason":"grounded_candidate_stale"}
+	if not fleet.all_grounded() or fleet.export_checkpoint_state()!=fleet_state or combat.export_bound_systems_stamp()!=combat_state or combat.export_grounded_systems_stamp()!=grounded_state or equipment.export_state()!=equipment_state:return {"ok":false,"reason":"grounded_candidate_stale"}
 	for key in _prepared.keys():
 		if _prepared[key].handle.get_ref()==null:_prepared.erase(key)
 	if _prepared.size()>=LIMIT:return {"ok":false,"reason":"grounded_candidate_capacity"}
 	var handle:=Prepared.new()
-	_prepared[handle.get_instance_id()]={"handle":weakref(handle),"combat":weakref(combat),"fleet":weakref(fleet),"equipment":weakref(equipment),"combat_state":combat_state,"fleet_state":fleet_state,"equipment_state":equipment_state,"block":block.duplicate(true)}
+	_prepared[handle.get_instance_id()]={"handle":weakref(handle),"combat":weakref(combat),"fleet":weakref(fleet),"equipment":weakref(equipment),"combat_state":combat_state,"grounded_state":grounded_state,"fleet_state":fleet_state,"equipment_state":equipment_state,"block":block.duplicate(true)}
 	return {"ok":true,"prepared":handle}
 
 static func validate(handle:RefCounted)->Dictionary:
@@ -41,7 +42,7 @@ static func validate(handle:RefCounted)->Dictionary:
 	var fleet:Variant=saved.fleet.get_ref()
 	var equipment:Variant=saved.equipment.get_ref()
 	if not _has_script(combat,COMBAT_PATH) or not _has_script(fleet,FLEET_PATH) or not _has_script(equipment,EQUIPMENT_PATH):return {"ok":false,"reason":"grounded_owner_unavailable"}
-	if not fleet.all_grounded() or fleet.export_checkpoint_state()!=saved.fleet_state or combat.export_systems_checkpoint()!=saved.combat_state or equipment.export_state()!=saved.equipment_state:return {"ok":false,"reason":"grounded_candidate_stale"}
+	if not fleet.all_grounded() or fleet.export_checkpoint_state()!=saved.fleet_state or combat.export_bound_systems_stamp()!=saved.combat_state or combat.export_grounded_systems_stamp()!=saved.grounded_state or equipment.export_state()!=saved.equipment_state:return {"ok":false,"reason":"grounded_candidate_stale"}
 	return {"ok":true}
 
 static func read(handle:RefCounted)->Dictionary:

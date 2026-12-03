@@ -10,6 +10,13 @@ const PREPARED=preload("res://scripts/core/campaign_grounded_systems_candidate.g
 const COMBAT=preload("res://scripts/core/space_combat_state.gd")
 const FLEET=preload("res://scripts/core/singleplayer_fleet_travel_state.gd")
 const FLIGHT=preload("res://scripts/core/space_flight_state.gd")
+const HEX=preload("res://scripts/terrain/hex_grid.gd")
+const SIM=preload("res://scripts/core/simulation_root.gd")
+class ServiceAdapter extends Node:
+	var verified:=false
+	func preview_departure(_args:Variant=null)->Dictionary:return {}
+	func _built_home_pad_ids()->Array:return []
+	func get_ground_repair_context(_id:String)->Dictionary:return {"ground_service_verified":verified,"services":["repair"]}
 var passed:=0
 var failed:=0
 
@@ -102,6 +109,69 @@ func run()->void:
 	var fleet=FLEET.new()
 	if not fleet.configure(4).get("ok",false):quit(2);return
 	for id in ids:fleet.register_craft(id)
+	var dormant=COMBAT.new()
+	var ready:Dictionary=PREPARED.prepare(dormant,fleet,equipment,block)
+	if not ready.get("ok",false):quit(2);return
+	var detached:Dictionary=PREPARED.read_for(ready.prepared,dormant,fleet,equipment)
+	if not detached.get("ok",false):quit(2);return
+	check(dormant._install_grounded_systems_candidate(ready.prepared,fleet,equipment).get("ok",false),"detached fresh owner accepts prevalidated grounded block")
+	PREPARED.release(ready.prepared)
+	check(dormant.get_home_hull_guard(ids).get("reason","")=="home_ship_damage_unpersisted","home guard sees dormant damage")
+	check(dormant.export_systems_for_candidate(ids).block==block,"read-only export retains dormant known and unknown entries")
+	check(dormant.export_systems_checkpoint().get("reason","")=="grounded_systems_checkpoint_unsupported","active checkpoint refuses to discard dormant systems")
+	check(dormant.get_ship_systems(known).is_empty() and dormant.get_ground_ship_systems(known).state.hull==1.0,"grounded damage exists without a fake space actor")
+	var shipflight=FLIGHT.new()
+	if not shipflight.configure(known,{"position_plane":Vector2.ZERO,"motion_mode":"tactical"}).get("ok",false):quit(2);return
+	if not dormant.admit_actor({"craft_id":known,"start_hex":Vector2i.ZERO,"faction_id":"blue","control_domain":"enemy","footprint_hexes":[Vector2i.ZERO]},shipflight).get("ok",false):quit(2);return
+	check(dormant.bind_ship_systems(known,second_stats,100.0).get("reason","")=="systems_refit_required" and dormant.get_ground_ship_systems(known).state.hull==1.0,"foreign refit cannot consume dormant damage")
+	var revised_stats:Dictionary=equipment.get_space_combat_stats(known)
+	revised_stats.equipment_revision=int(revised_stats.equipment_revision)+1
+	var rebound:Dictionary=dormant.bind_ship_systems(known,revised_stats,100.0)
+	var rebound_state:Dictionary=dormant.get_ship_systems(known)
+	check(rebound.get("ok",false) and rebound_state.state==actual.state and rebound_state.cooldowns==actual.cooldowns and rebound_state.stats.equipment_revision==revised_stats.equipment_revision,"actor admission retains all systems across noncombat revision")
+	check(dormant.export_systems_checkpoint().get("reason","")=="grounded_systems_checkpoint_unsupported","active checkpoint also preserves remaining unknown ship")
+	var secondflight=FLIGHT.new()
+	if not secondflight.configure(second,{"position_plane":HEX.axial_to_plane(Vector2(3,0)),"motion_mode":"tactical"}).get("ok",false):quit(2);return
+	if not dormant.admit_actor({"craft_id":second,"start_hex":Vector2i(3,0),"faction_id":"blue","control_domain":"enemy","footprint_hexes":[Vector2i.ZERO]},secondflight).get("ok",false):quit(2);return
+	if not dormant.bind_ship_systems(second,second_stats,float(second_stats.hull_capacity)).get("ok",false):quit(2);return
+	check(dormant.export_systems_checkpoint().get("schema","")=="space_systems_checkpoint.v1" and dormant.get_ship_systems(known).state.hull==1.0,"systems exporter resumes once all ships are bound; multi-ship Active remains unsupported")
+	var occupied_owner=COMBAT.new()
+	var occupied_flight=FLIGHT.new()
+	if not occupied_flight.configure(known,{"position_plane":Vector2.ZERO,"motion_mode":"tactical"}).get("ok",false):quit(2);return
+	if not occupied_owner.admit_actor({"craft_id":known,"start_hex":Vector2i.ZERO,"faction_id":"blue","control_domain":"enemy","footprint_hexes":[Vector2i.ZERO]},occupied_flight).get("ok",false):quit(2);return
+	var occupied_ready:Dictionary=PREPARED.prepare(occupied_owner,fleet,equipment,block)
+	if not occupied_ready.get("ok",false):quit(2);return
+	check(occupied_owner._install_grounded_systems_candidate(occupied_ready.prepared,fleet,equipment).get("reason","")=="systems_already_bound" and occupied_owner.get_ground_ship_systems(known).is_empty(),"existing actor without systems blocks grounded publication")
+	PREPARED.release(occupied_ready.prepared)
+	var later_owner=COMBAT.new()
+	var later_ready:Dictionary=PREPARED.prepare(later_owner,fleet,equipment,block)
+	if not later_ready.get("ok",false):quit(2);return
+	var later_flight=FLIGHT.new()
+	if not later_flight.configure(second,{"position_plane":Vector2.ZERO,"motion_mode":"tactical"}).get("ok",false):quit(2);return
+	if not later_owner.admit_actor({"craft_id":second,"start_hex":Vector2i.ZERO,"faction_id":"blue","control_domain":"enemy","footprint_hexes":[Vector2i.ZERO]},later_flight).get("ok",false):quit(2);return
+	check(later_owner._install_grounded_systems_candidate(later_ready.prepared,fleet,equipment).get("reason","")=="systems_already_bound" and later_owner.export_grounded_systems_stamp().is_empty(),"unknown ship actor admitted after preparation blocks entire installation")
+	PREPARED.release(later_ready.prepared)
+	var repair_owner=COMBAT.new()
+	var repair_ready:Dictionary=PREPARED.prepare(repair_owner,fleet,equipment,block)
+	if not repair_ready.get("ok",false):quit(2);return
+	var repair_block:Dictionary=PREPARED.read_for(repair_ready.prepared,repair_owner,fleet,equipment)
+	if not repair_block.get("ok",false) or not repair_owner._install_grounded_systems_candidate(repair_ready.prepared,fleet,equipment).get("ok",false):quit(2);return
+	PREPARED.release(repair_ready.prepared)
+	var repair_before:Dictionary=repair_owner.get_ground_ship_systems(known)
+	var repair_stale:Dictionary=PREPARED.prepare(repair_owner,fleet,equipment,block)
+	if not repair_stale.get("ok",false):quit(2);return
+	var root_owner:Node=SIM.new()
+	var adapter:=ServiceAdapter.new()
+	if not root_owner.configure_departure_adapter(adapter).get("ok",false):quit(2);return
+	root_owner.set("_space_combat_state",repair_owner)
+	check(root_owner._repair_ground_ship_at_service(known).get("reason","")=="repair_service_required" and repair_owner.get_ground_ship_systems(known).state.hull==1.0,"unverified service cannot repair grounded hull")
+	adapter.verified=true
+	var repaired:Dictionary=root_owner._repair_ground_ship_at_service(known)
+	var repair_after:Dictionary=repair_owner.get_ground_ship_systems(known)
+	check(repaired.get("ok",false) and repair_after.state.hull==100.0 and repair_after.state.shield==repair_before.state.shield and repair_after.cooldowns==repair_before.cooldowns,"verified service repairs dormant hull while preserving shield and cooldowns")
+	root_owner.free();adapter.free()
+	check(PREPARED.read(repair_stale.prepared).get("reason","")=="grounded_candidate_stale","dormant repair invalidates older prepared candidate")
+	PREPARED.release(repair_stale.prepared)
 	var prepared:Dictionary=PREPARED.prepare(combat,fleet,equipment,block)
 	check(prepared.get("ok",false),"prepare with real fleet and combat owners")
 	if prepared.get("ok",false):

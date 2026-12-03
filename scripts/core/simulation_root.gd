@@ -11026,7 +11026,7 @@ func _repair_ground_ship_at_service(craft_id:String)->Dictionary:
 	var service:Dictionary=adapter.call("get_ground_repair_context",craft_id)
 	if service.get("ground_service_verified",false)!=true or not Array(service.get("services",[])).has("repair"):return {"ok":false,"reason":"repair_service_required"}
 	var result:Dictionary
-	if _space_combat_state.get_ship_systems(craft_id).is_empty():result={"ok":true,"message":"Lokaler Reparaturservice bereit; keine beschädigten Rumpfdaten","craft_id":craft_id}
+	if _space_combat_state.get_ground_ship_systems(craft_id).is_empty():result={"ok":true,"message":"Lokaler Reparaturservice bereit; keine beschädigten Rumpfdaten","craft_id":craft_id}
 	else:result=_space_combat_state.repair_ship_systems(craft_id)
 	if result.get("ok",false):_repair_air_asset_status_at_service(craft_id,result)
 	return result

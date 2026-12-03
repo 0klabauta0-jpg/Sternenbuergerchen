@@ -14,6 +14,10 @@ var _claim_cells: Dictionary = {}
 var _claim_revisions: Dictionary = {}
 var _inactive_actors: Dictionary = {}
 var _ship_systems: Dictionary = {}
+## Runtime storage for prepared, grounded fleet systems. Publication is not
+## wired to campaign loading yet; the outer transaction must verify Root,
+## file versions and the whole candidate before calling the internal tail.
+var _grounded_fleet_systems: Dictionary = {}
 var _ship_impact_receipts: Dictionary = {}
 
 func bind_ship_systems(craft_id: String, stats: Dictionary, hull_capacity: float) -> Dictionary:
@@ -21,13 +25,47 @@ func bind_ship_systems(craft_id: String, stats: Dictionary, hull_capacity: float
 	# or refill an existing ship; refit/lifecycle rebinding is a later contract.
 	if not _metadata.has(craft_id): return {"ok":false, "reason":"unknown_actor"}
 	if _ship_systems.has(craft_id): return {"ok":false, "reason":"systems_already_bound"}
+	var grounded_ships:Dictionary=Dictionary(_grounded_fleet_systems.get("ships",{}))
+	if grounded_ships.has(craft_id):
+		var prior:Dictionary=grounded_ships[craft_id].duplicate(true)
+		var old_stats:Dictionary=prior.stats.duplicate(true)
+		var new_stats:Dictionary=stats.duplicate(true)
+		old_stats.erase("equipment_revision");new_stats.erase("equipment_revision")
+		if old_stats!=new_stats or float(prior.state.hull_capacity)!=hull_capacity:return {"ok":false,"reason":"systems_refit_required"}
+		prior.stats=stats.duplicate(true)
+		_ship_systems[craft_id]=prior
+		_grounded_fleet_systems.ships.erase(craft_id)
+		return {"ok":true}
 	var initial: Dictionary = SHIP_SYSTEMS.initial(stats, hull_capacity)
 	if not initial.get("ok", false): return initial
 	_ship_systems[craft_id] = {"stats":stats.duplicate(true), "state":initial.state.duplicate(true), "cooldowns":{}}
+	if _grounded_fleet_systems.has("unknown_craft_ids"):_grounded_fleet_systems.unknown_craft_ids.erase(craft_id)
 	return {"ok":true}
 
 func get_ship_systems(craft_id: String) -> Dictionary:
 	return Dictionary(_ship_systems.get(craft_id, {})).duplicate(true)
+
+func get_ground_ship_systems(craft_id:String)->Dictionary:
+	if _ship_systems.has(craft_id):return get_ship_systems(craft_id)
+	return Dictionary(Dictionary(_grounded_fleet_systems.get("ships",{})).get(craft_id,{})).duplicate(true)
+
+func export_grounded_systems_stamp()->Dictionary:
+	return _grounded_fleet_systems.duplicate(true)
+
+func export_bound_systems_stamp()->Dictionary:
+	return {"systems":_ship_systems.duplicate(true),"receipts":_ship_impact_receipts.duplicate(true)}
+
+## Internal transaction tail only, for a detached fresh owner. No current
+## production caller invokes it; Root/lease/Active binding is still required.
+func _install_grounded_systems_candidate(handle:RefCounted,fleet:RefCounted,equipment:RefCounted)->Dictionary:
+	if not _grounded_fleet_systems.is_empty():return {"ok":false,"reason":"grounded_owner_unavailable"}
+	var prepared:Dictionary=load("res://scripts/core/campaign_grounded_systems_candidate.gd").read_for(handle,self,fleet,equipment)
+	if not prepared.get("ok",false):return prepared
+	var block:Dictionary=prepared.block
+	for id in Array(block.ships.keys())+block.unknown_craft_ids:
+		if _ship_systems.has(id) or _metadata.has(id) or _registry.get_actor(id)!=null or _inactive_actors.has(id):return {"ok":false,"reason":"systems_already_bound"}
+	_grounded_fleet_systems=block
+	return {"ok":true}
 
 ## Bounded read for an unverified caller-provided list of IDs. This method
 ## does not establish fleet membership or grounded status. Dictionary/Array
@@ -42,9 +80,14 @@ func export_systems_for_candidate(craft_ids: Array) -> Dictionary:
 	for id in craft_ids:
 		if not id is String or id.is_empty() or seen.has(id):return {"ok":false,"reason":"invalid_home_ship_systems"}
 		seen[id]=true
+		var grounded:Dictionary=Dictionary(_grounded_fleet_systems.get("ships",{}))
+		if _ship_systems.has(id) and grounded.has(id):return {"ok":false,"reason":"invalid_home_ship_systems"}
 		if _ship_systems.has(id):
 			if not _ship_systems[id] is Dictionary:return {"ok":false,"reason":"invalid_home_ship_systems"}
 			known[id]=_ship_systems[id].duplicate(true)
+		elif grounded.has(id):
+			if not grounded[id] is Dictionary:return {"ok":false,"reason":"invalid_home_ship_systems"}
+			known[id]=grounded[id].duplicate(true)
 		else:unknown.append(id)
 	return {"ok":true,"block":{"version":1,"ships":known,"unknown_craft_ids":unknown}}
 
@@ -53,8 +96,10 @@ func export_systems_for_candidate(craft_ids: Array) -> Dictionary:
 func get_home_hull_guard(craft_ids: Array) -> Dictionary:
 	for id in craft_ids:
 		if not id is String or String(id).is_empty():return {"ok":false,"reason":"home_ship_systems_unavailable"}
-		if not _ship_systems.has(id):continue
-		var entry:Variant = _ship_systems[id]
+		var grounded:Dictionary=Dictionary(_grounded_fleet_systems.get("ships",{}))
+		if _ship_systems.has(id) and grounded.has(id):return {"ok":false,"reason":"home_ship_systems_unavailable"}
+		if not _ship_systems.has(id) and not grounded.has(id):continue
+		var entry:Variant = _ship_systems[id] if _ship_systems.has(id) else grounded[id]
 		if not entry is Dictionary or not entry.get("state") is Dictionary:return {"ok":false,"reason":"home_ship_systems_unavailable"}
 		var state:Dictionary = entry.state
 		if typeof(state.get("hull")) not in [TYPE_INT,TYPE_FLOAT] or typeof(state.get("hull_capacity")) not in [TYPE_INT,TYPE_FLOAT]:return {"ok":false,"reason":"home_ship_systems_unavailable"}
@@ -531,6 +576,9 @@ var _systems_checkpoint_preparations: Dictionary = {}
 
 ## skip_ids (Luftrollen 5a): Kennungen, die der Sortie-Block sichert (feindliche Flieger); sie fehlen hier. Ohne Liste unveraendert.
 func export_systems_checkpoint(skip_ids: Array = []) -> Dictionary:
+	# The existing Active format has no dormant fleet block. Refuse rather
+	# than silently losing known damage or the fact that a ship is unknown.
+	if not Dictionary(_grounded_fleet_systems.get("ships",{})).is_empty() or not Array(_grounded_fleet_systems.get("unknown_craft_ids",[])).is_empty():return {"ok":false,"reason":"grounded_systems_checkpoint_unsupported"}
 	var systems: Dictionary = _ship_systems.duplicate(true)
 	for skipped in skip_ids: systems.erase(String(skipped))
 	var encoded := CHECKPOINT_CODEC.encode_value({"systems":systems, "receipts":_ship_impact_receipts.duplicate(true)})
@@ -793,8 +841,10 @@ static func _navigation_bad() -> Dictionary:
 	return {"ok":false, "reason":"invalid_navigation_checkpoint"}
 
 func repair_ship_systems(craft_id:String)->Dictionary:
-	if not _ship_systems.has(craft_id):return {"ok":false,"reason":"ship_systems_unavailable"}
-	var current:Dictionary=_ship_systems[craft_id]
+	var grounded:Dictionary=Dictionary(_grounded_fleet_systems.get("ships",{}))
+	if _ship_systems.has(craft_id) and grounded.has(craft_id):return {"ok":false,"reason":"ship_systems_unavailable"}
+	if not _ship_systems.has(craft_id) and not grounded.has(craft_id):return {"ok":false,"reason":"ship_systems_unavailable"}
+	var current:Dictionary=_ship_systems[craft_id] if _ship_systems.has(craft_id) else grounded[craft_id]
 	var state:Dictionary=current.state
 	var hull:=float(state.get("hull",0.0));var capacity:=float(state.get("hull_capacity",0.0))
 	if not is_finite(hull) or not is_finite(capacity) or hull<=0.0 or capacity<=0.0 or hull>capacity:return {"ok":false,"reason":"ship_not_repairable"}
