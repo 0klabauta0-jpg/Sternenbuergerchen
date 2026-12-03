@@ -80,7 +80,7 @@ func run()->void:
    var sentinel:=FileAccess.open(slot.ACTIVE_PATH,FileAccess.WRITE)
    sentinel.store_string("active-fixture");sentinel.close()
    var active:Dictionary=slot.save_from_live(flow,runtime,slot.file_version())
-   check(active.get("reason")=="v4_companion_unsupported" and FileAccess.get_sha256(slot.HOME_PATH)==home_hash,"unsupported active state blocks home save")
+   check(not active.get("ok",false) and FileAccess.get_sha256(slot.HOME_PATH)==home_hash,"unowned active state blocks home save")
    check(not slot.load_candidate().get("ok",false),"invalid active state also blocks home load")
    DirAccess.remove_absolute(ProjectSettings.globalize_path(slot.ACTIVE_PATH))
    sentinel=FileAccess.open(slot.LOSS_PATH,FileAccess.WRITE)
