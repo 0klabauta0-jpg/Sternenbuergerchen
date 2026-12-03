@@ -40,6 +40,7 @@ func _run() -> void:
     _check(batch.finalize_restore(prepared.prepared).get("ok",false) and signal_count == 2, "notifications occur after publication")
  rig.scene.free()
  _test_queued_embarked_actor(script)
+ _test_rebound_embarked_actor(script)
  done()
 func done() -> void:
  print("RESULTS: %d passed, %d failed" % [passed,failed])
@@ -54,7 +55,6 @@ func _test_queued_embarked_actor(script: GDScript) -> void:
   var b = rig.actors.b
   var saved: Dictionary = JSON.parse_string(JSON.stringify(batch.export_actors(rig.sim)))
   var positions := {"a":a.global_position,"b":b.global_position}
-  rig.sim._known_units_by_id["b"] = b
   rig.units.unregister_unit("b")
   if queue_before_prepare: b.queue_free()
   var prepared: Dictionary = batch.prepare_restore(rig.sim,saved,positions,["b"])
@@ -68,3 +68,23 @@ func _test_queued_embarked_actor(script: GDScript) -> void:
     var result: Dictionary = batch.commit_restore(prepared.prepared)
     _check(not result.get("ok",false) and a.export_mission_actor_checkpoint() == before, "queued embarked actor rejects batch without publishing crew")
   rig.scene.free()
+
+func _test_rebound_embarked_actor(script: GDScript) -> void:
+ var rig: Dictionary = _selection_rig(PackedStringArray(["a", "b"]))
+ var batch = script.new()
+ var a = rig.actors.a
+ var b = rig.actors.b
+ var saved: Dictionary = JSON.parse_string(JSON.stringify(batch.export_actors(rig.sim)))
+ var positions := {"a":a.global_position,"b":b.global_position}
+ rig.units.unregister_unit("b")
+ var prepared: Dictionary = batch.prepare_restore(rig.sim,saved,positions,["b"])
+ _check(prepared.get("ok",false), "known embarked actor prepares before replacement")
+ if prepared.get("ok",false):
+  var before: Dictionary = a.export_mission_actor_checkpoint()
+  var replacement = b.duplicate()
+  rig.scene.add_child(replacement)
+  rig.sim.unregister_known_unit("b")
+  _check(rig.sim.register_known_unit("b", replacement), "root accepts replacement after original binding is retired")
+  var result: Dictionary = batch.commit_restore(prepared.prepared)
+  _check(not result.get("ok",false) and a.export_mission_actor_checkpoint() == before, "rebound embarked identity rejects batch without publishing crew")
+ rig.scene.free()

@@ -81,6 +81,7 @@ func validate_restore(handle: RefCounted) -> Dictionary:
 		var actor: Node = entry.actor.get_ref()
 		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or (registry.get_unit(entry.id) == actor) != entry.get("registered", true): return _reject("actor_batch_changed")
 		if entry.handle == null:
+			if not owner.has_method("_resolve_known_unit_for_contract") or owner.call("_resolve_known_unit_for_contract", entry.id) != actor: return _reject("actor_batch_changed")
 			if not actor.has_method("export_mission_actor_checkpoint") or not CHECKPOINT_CODEC.equal_json_values(actor.call("export_mission_actor_checkpoint"), entry.get("staged_state", {})): return _reject("actor_batch_changed")
 			continue
 		var checked: Dictionary = actor.validate_mission_actor_restore(entry.handle)
