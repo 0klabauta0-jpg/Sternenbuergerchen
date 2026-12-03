@@ -66,5 +66,22 @@ func _run()->void:
  var live_result:Dictionary=live_proof.validate(_flow,mission,_craft_id,String(ids[0]),String(Dictionary(receipts[String(ids[0])]).get("admission_id","")))
  print("GROUND_MANIFEST_LIVE_BINDING ",live_result)
  _check(live_result.get("ok",false),"live handoff proof also binds the real campaign ground receipt")
+ var actor:Node2D=registry.call("get_unit",String(ids[0]))
+ var access:Dictionary=controller.call("get_campaign_ground_ship_access",_craft_id)
+ if not _check(access.get("ok",false) and is_instance_valid(actor),"real landed ship supplies crew access"):await _finish();return
+ var access_position:Vector2=access.position
+ if actor.global_position.distance_to(access_position)>128.0:
+  controller.call("_set_selected_fireteams",PackedStringArray([_team_id]),false)
+  controller.call("_create_waypoints_for_selected_fireteams",access_position,true)
+  if not _check(bool(controller.call("execute_selected_fireteam_orders")),"normal GO orders the operator toward the ship"):await _finish();return
+  if not await _wait(func():return is_instance_valid(actor) and actor.global_position.distance_to(access_position)<=128.0,180000,"operator actually walks to the landed ship"):await _finish();return
+ var board:Dictionary=controller.call("request_campaign_crew_boarding",_craft_id,_team_id)
+ print("GROUND_MANIFEST_REAL_REBOARD_REQUEST ",board)
+ if not _check(board.get("ok",false),"real mission crew boarding request is accepted"):await _finish();return
+ var embarked:=await _wait(func():return is_instance_valid(actor) and bool(actor.get_meta("dropship_embarked",false)) and Dictionary(sim.call("get_hex_unit_state",String(ids[0]))).is_empty() and Dictionary(controller.get("_embarked_unit_ids")).has(String(ids[0])),30000,"real Ground owner confirms boarding and removes ground presence")
+ if not embarked:await _finish();return
+ var after_proof:Dictionary=live_proof.validate(_flow,mission,_craft_id,String(ids[0]),String(Dictionary(receipts[String(ids[0])]).get("admission_id","")))
+ print("GROUND_MANIFEST_REAL_REBOARD_GROUND_PROOF ",after_proof)
+ _check(not after_proof.get("ok",false),"old ground proof is rejected after actual reboarding")
  print("GROUND_MANIFEST_REAL_BOUNDARY no persisted manifest, no owner transfer, save/restore or second sortie claim")
  await _finish()
