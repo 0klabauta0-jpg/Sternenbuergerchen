@@ -4,6 +4,7 @@ extends RefCounted
 const DISPLAY = preload("res://scripts/mission/campaign_display_catalog.gd")
 const HOME = preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const ACTIVE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
+const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
 
 static func inspect_saved(loaded_home: Variant = null) -> Dictionary:
 	var home: Dictionary = HOME.load_checkpoint() if loaded_home == null else loaded_home
@@ -17,6 +18,51 @@ static func inspect_saved(loaded_home: Variant = null) -> Dictionary:
 			metadata.active_time = FileAccess.get_modified_time(ACTIVE.DEFAULT_PATH)
 	var projection := project(home, active, metadata)
 	return {"projection":projection, "home":home, "active":active}
+
+
+## Read-only V4 solo scope: never infer a V4 overview from Introduction files.
+## A pending loss is conservative until the guarded owner has resolved it.
+static func inspect_v4_saved() -> Dictionary:
+	var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd")
+	var home_version:String = ATOMIC.file_version(slot.HOME_PATH)
+	var active_version:String = ATOMIC.file_version(slot.ACTIVE_PATH)
+	var loss_version:String = ATOMIC.file_version(slot.LOSS_PATH)
+	var home:Dictionary = HOME.load_checkpoint_bound(slot.HOME_PATH)
+	if home.get("ok",false) and home.get("candidate",{}).get("version")!=4:
+		home = {"ok":false,"reason":"invalid_home_binding"}
+	var present:bool = active_version!="missing"
+	var metadata := {"home_time":FileAccess.get_modified_time(slot.HOME_PATH) if FileAccess.file_exists(slot.HOME_PATH) else 0, "active_time":0, "active_present":present, "active_retired":false}
+	var active:Dictionary = {}
+	if home.get("ok",false) and present:
+		var digest := FileAccess.get_sha256(slot.ACTIVE_PATH)
+		var retired := String(home.payload.get("retired_active_checkpoint_sha256",""))
+		metadata.active_retired = _matches_retired_digest(digest,retired)
+		if not metadata.active_retired:
+			var bootstrap = load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+			active = ACTIVE._load_checkpoint_internal(Callable(bootstrap,"validate_v4"),slot.ACTIVE_PATH,true)
+			# V4's guarded slot does not silently fall back to Home for a
+			# foreign Active artifact; its exact bytes must remain protected.
+			if not active.get("ok",false) and active.get("reason","")=="active_home_mismatch":
+				active = {"ok":false,"reason":"active_checkpoint_invalid"}
+			metadata.active_time = FileAccess.get_modified_time(slot.ACTIVE_PATH)
+	var projected:Dictionary = project(home,active,metadata)
+	if loss_version!="missing":
+		projected.continue_available = false
+		projected.home_available = false
+		projected.kind = "none"
+		projected.blocked_reason = "pending_total_loss_unapplied"
+		projected.summary = "Fortsetzen wartet auf die gesicherte Verarbeitung des ausstehenden Verlusts."
+	if ATOMIC.file_version(slot.HOME_PATH)!=home_version or ATOMIC.file_version(slot.ACTIVE_PATH)!=active_version or ATOMIC.file_version(slot.LOSS_PATH)!=loss_version:
+		projected.continue_available = false
+		projected.home_available = false
+		projected.kind = "none"
+		projected.blocked_reason = "checkpoint_changed"
+		projected.summary = "Der Spielstand wurde während der Prüfung geändert. Bitte erneut prüfen."
+	return {"projection":projected,"home":home,"active":active}
+
+
+static func _matches_retired_digest(digest:String,retired:String)->bool:
+	return digest.length()==64 and retired.length()==64 and digest==retired
 
 static func project(home: Dictionary, active: Dictionary, metadata: Dictionary, live: Dictionary = {}) -> Dictionary:
 	var home_ok: bool = bool(home.get("ok", false))
@@ -146,6 +192,15 @@ static func blocked_text(reason: String, detail: String = "") -> String:
 	var messages := {"air_hostile_present":"Speichern geht gerade nicht: Ein feindlicher Flieger ist in der Luft.", "mission_planned_orders_unsupported":"Geplante Befehle zuerst ausführen oder entfernen.", "mission_movement_pending":"Speichern wartet, bis die Bewegung abgeschlossen ist.", "mission_lifecycle_busy":"Speichern wartet auf einen stabilen Einsatzstand.", "mission_combat_unsupported":"Während dieses Gefechts ist Speichern noch nicht verfügbar.", "away_from_checkpoint":"Während der Reise ist Speichern noch nicht verfügbar.", "world_active":"Während der Reise ist Speichern noch nicht verfügbar. Nach der Landung an der Basis wird wieder gespeichert.", "mission_travel_mismatch":"Während der Reise ist Speichern noch nicht verfügbar.", "shuttle_active":"Speichern wartet auf den Abschluss des Shuttleflugs.", "shuttle_pending":"Speichern wartet auf den Shuttletransport.", "cargo_transfer_active":"Speichern wartet auf den Frachttransfer.", "recruitment_pending":"Speichern wartet auf die Anwerbung.", "preparation_in_progress":"Speichern wartet auf die Vorbereitung von Besatzung oder Fracht.", "home_hex_checkpoint_unsupported":"Der aktuelle Heimatbasisstand ist im Einsatz nicht vollständig speicherbar.", "multiple_locations_unsupported":"Speichern mit mehreren aktiven Orten wird noch nicht unterstützt.", "active_restore_pending":"Der Einsatz wird noch geladen.", "campaign_unavailable":"Die Kampagne ist noch nicht bereit.", "campaign_bankrupt":"Pleite: Es wird nicht mehr gespeichert. Lade einen Spielstand oder beginne eine neue Kampagne.", "campaign_load_failed":"Die Kampagne konnte nicht geladen werden.",
 		"mission_lifecycle_unsupported":"Im Einsatz kann gerade nicht gespeichert werden: Gegner, Verletzte, ein abgestürztes Schiff oder ein Auftragsschritt. Es gilt der zuletzt gespeicherte Stand.",
 		"mission_enemy_unsupported":"Dieser Einsatz kann in der aktuellen Phase noch nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.",
+		"home_ship_damage_unpersisted":"Der Rumpfschaden kann noch nicht gespeichert werden. Repariere das Schiff am lokalen Servicepad; bis dahin gilt der letzte Spielstand.",
+		"home_ship_loss_unpersisted":"Der Zustand des zerstörten Schiffs kann noch nicht sicher gespeichert werden. Der letzte Spielstand bleibt erhalten.",
+		"home_ship_systems_unavailable":"Der Schiffszustand kann gerade nicht sicher gespeichert werden. Der letzte Spielstand bleibt erhalten.",
+		"v4_companion_pending":"Ein Einsatzstand muss zuerst sicher verarbeitet werden. Der letzte Spielstand bleibt erhalten.",
+		"pending_total_loss_unapplied":"Ein ausstehender Verlust muss zuerst sicher verarbeitet werden. Der letzte Spielstand bleibt erhalten.",
+		"pending_changed":"Der ausstehende Verluststand wurde verändert oder fehlt. Der letzte Spielstand bleibt erhalten.",
+		"checkpoint_changed":"Der gespeicherte Stand wurde zwischenzeitlich geändert. Bitte erneut laden; die Datei bleibt erhalten.",
+		"active_checkpoint_changed":"Der Einsatzstand wurde zwischenzeitlich geändert oder fehlt. Der letzte Spielstand bleibt erhalten.",
+		"team_scope_required":"Dieser Teamstand kann hier nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.",
 		"mission_fleet_unsupported":"Mit mehr als einem Schiff kann im Einsatz noch nicht gespeichert werden. Es gilt der zuletzt gespeicherte Stand, etwa der von der Basis.",
 		"home_personnel_unsupported":"Im Einsatz kann nur gespeichert werden, wenn der ganze Kader dabei ist. Es gilt der zuletzt gespeicherte Stand, etwa der von der Basis.",
 		"home_checkpoint_mismatch":"Im Einsatz kann gerade nicht gespeichert werden: Der Kader hat sich seit dem Speichern an der Basis geändert. Nach der Rückkehr dort speichern.",

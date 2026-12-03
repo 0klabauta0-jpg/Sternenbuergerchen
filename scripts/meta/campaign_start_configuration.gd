@@ -267,7 +267,12 @@ func capture_bound_home_candidate(flow: Node, runtime: Node) -> Dictionary:
 		return {"ok":false,"reason":"home_owner_mismatch"}
 	if not fleet.has_method("get_system_version") or fleet.get_system_version() != 4:
 		return {"ok":false,"reason":"home_system_mismatch"}
+	var combat:Variant = simulation.get("_space_combat_state")
+	if not is_instance_valid(combat) or combat.get_script()==null or combat.get_script().resource_path!="res://scripts/core/space_combat_state.gd":
+		return {"ok":false,"reason":"home_ship_systems_unavailable"}
 	var guard := get_home_checkpoint_guard(flow, runtime)
+	if not guard.get("ok",false): return guard
+	guard = _guard_unpersisted_space_hull(flow, simulation, combat)
 	if not guard.get("ok",false): return guard
 	var payload: Dictionary = runtime.call("_export_grounded_campaign_checkpoint_components")
 	if payload.is_empty(): return {"ok":false,"reason":"runtime_unavailable"}
@@ -283,7 +288,22 @@ func capture_bound_home_candidate(flow: Node, runtime: Node) -> Dictionary:
 	if fleet.export_checkpoint_state() != fleet_state: return {"ok":false,"reason":"home_fleet_changed"}
 	var final_guard := get_home_checkpoint_guard(flow, runtime)
 	if not final_guard.get("ok",false): return final_guard
+	final_guard = _guard_unpersisted_space_hull(flow, simulation, combat)
+	if not final_guard.get("ok",false): return final_guard
 	return bound
+
+## The current V4 Home format cannot restore combat systems. Never retire an
+## Active/loss artifact or overwrite Home while an owned damaged hull is known.
+## Old files without the state cannot reveal damage that was already lost.
+func _guard_unpersisted_space_hull(flow: Node, simulation: Node, combat: RefCounted) -> Dictionary:
+	if not is_instance_valid(combat) or simulation.get("_space_combat_state") != combat or combat.get_script()==null or combat.get_script().resource_path!="res://scripts/core/space_combat_state.gd" or not combat.has_method("get_home_hull_guard"):
+		return {"ok":false,"reason":"home_ship_systems_unavailable"}
+	var ids:Array = []
+	for definition in Array(flow.get("_homebase_aircraft_definitions")):
+		if not definition is Dictionary or not definition.get("craft_id") is String:
+			return {"ok":false,"reason":"home_ship_systems_unavailable"}
+		ids.append(definition.craft_id)
+	return combat.call("get_home_hull_guard",ids)
 
 func _assemble_home_checkpoint(flow: Node, runtime: Node, payload: Dictionary) -> Dictionary:
 	var crafts: Array = flow.get("_homebase_aircraft_definitions")
@@ -551,7 +571,7 @@ func _save_active_checkpoint_scoped(flow: Node, runtime: Node, lease: Variant) -
 
 func get_save_projection(flow: Node, runtime: Node) -> Dictionary:
 	var projection = load("res://scripts/meta/campaign_save_projection.gd")
-	var saved: Dictionary = projection.inspect_saved()
+	var saved: Dictionary = projection.inspect_v4_saved() if is_experimental_v4_solo() else projection.inspect_saved()
 	var result: Dictionary = saved.projection
 	var captured: Dictionary
 	var active := is_instance_valid(flow.get("_active_mission"))
@@ -565,7 +585,27 @@ func get_save_projection(flow: Node, runtime: Node) -> Dictionary:
 			var normalized: Dictionary = normalizer.normalize(captured.components)
 			captured = {"ok":true,"payload":{"schema":"campaign_active_checkpoint.v1","components":normalized.value}} if normalized.get("ok", false) else normalized
 	else:
-		captured = capture_home_checkpoint(flow, runtime)
+		captured = capture_bound_home_candidate(flow, runtime) if is_experimental_v4_solo() else capture_home_checkpoint(flow, runtime)
+	if is_experimental_v4_solo() and captured.get("ok",false):
+		for property:Dictionary in flow.get_property_list():
+			if String(property.name)=="_team_home_context" and flow.get("_team_home_context")!=null:
+				captured = {"ok":false,"reason":"team_scope_required"}
+				break
+	if is_experimental_v4_solo() and captured.get("ok",false):
+		var slot = load("res://scripts/meta/campaign_v4_solo_slot.gd")
+		var loss_version := ATOMIC_WRITER.file_version(slot.LOSS_PATH)
+		var active_version := ATOMIC_WRITER.file_version(slot.ACTIVE_PATH)
+		var home_version:String = slot.file_version()
+		if loss_version!=_v4_pending_version or (flow.get("_total_loss_penalty_unsaved")==true and loss_version=="missing"):
+			captured = {"ok":false,"reason":"pending_changed"}
+		elif loss_version!="missing":
+			captured = {"ok":false,"reason":"pending_total_loss_unapplied"}
+		elif not home_version.begins_with("sha256:") or home_version!=_v4_home_version:
+			captured = {"ok":false,"reason":"checkpoint_changed"}
+		elif active_version!=_v4_active_version or active_version=="unreadable":
+			captured = {"ok":false,"reason":"active_checkpoint_changed"}
+		elif not active and active_version!="missing":
+			captured = {"ok":false,"reason":"v4_companion_pending"}
 	result.can_save = bool(captured.get("ok", false))
 	result.save_blocked_reason = String(captured.get("reason", ""))
 	var blocked_detail := String(captured.get("detail", "") if captured.has("detail") else ("" if active else "home"))

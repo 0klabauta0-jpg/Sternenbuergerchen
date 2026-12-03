@@ -8,6 +8,9 @@ const MAX_LENGTH := 160
 ## Gruende, die laut Quelle beim Speichern im Einsatz oder an der Basis ankommen koennen.
 ## Je Grund: wo er entsteht und wo er beim Spieler ankommt.
 const REASONS := [
+	"home_ship_damage_unpersisted",
+	"home_ship_loss_unpersisted",
+	"home_ship_systems_unavailable",
 	# Authored non-crew actor is rejected without revealing hidden enemy positions.
 	"mission_enemy_unsupported",
 	# scripts/mission/stable_mission_lifecycle_checkpoint.gd Z. 20: ein Akteur gehoert nicht zur eigenen Seite (Gegner aktiv). Kommt im Einsatz an.
