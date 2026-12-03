@@ -20,6 +20,7 @@ const CLIFF_FRACTURE = preload("res://scripts/terrain/regional_cliff_fracture.gd
 const CLIFF_FOOT_RUBBLE = preload("res://scripts/terrain/cliff_foot_rubble.gd")
 const STATION_MODULE_PROJECTION = preload("res://scripts/terrain/station_module_projection.gd")
 const FIELD_ASSET_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
+const FIELD_LANDING_CONTRACT = preload("res://scripts/mission/field_landing_contract.gd")
 const STATION_FLOOR_BOUNDARY = preload("res://scripts/terrain/station_floor_boundary.gd")
 const HEX_GRID_SCRIPT: GDScript = preload("res://scripts/terrain/hex_grid.gd")
 const HEX_GROUND_BATCH_SCRIPT: GDScript = preload("res://scripts/terrain/hex_ground_batch.gd")
@@ -1814,13 +1815,16 @@ func _sync_authored_visual_layout() -> void:
 	if requested_id != FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID:
 		requested_id = ""
 	var saved_ground_grids: Array[Vector2i] = []
+	var field_layout := false
 	if not requested_id.is_empty():
+		field_layout = not Array(_terrain_map_data.get_place_presentation().get("authored_landing_decks", [])).is_empty()
 		for tile in _terrain_map_data.call("get_tiles"):
 			if tile != null:
 				saved_ground_grids.append(Vector2i(tile.grid_position))
 	var saved_ground_signature: String = FRONTIER_GM01_LAYOUT_SCRIPT.ground_grid_signature(saved_ground_grids)
 	_clear_authored_visual_ownership()
-	if requested_id != _authored_visual_layout_id or not is_instance_valid(_authored_visual_layout_root):
+	if (requested_id != _authored_visual_layout_id or not is_instance_valid(_authored_visual_layout_root)
+			or field_layout != bool(_authored_visual_layout_facts.get("field_layout", false))):
 		if is_instance_valid(_authored_visual_layout_root):
 			_authored_visual_layout_root.get_parent().remove_child(_authored_visual_layout_root)
 			_authored_visual_layout_root.queue_free()
@@ -1830,7 +1834,7 @@ func _sync_authored_visual_layout() -> void:
 		_authored_visual_budget.clear()
 		_authored_visual_layout_id = ""
 		if not requested_id.is_empty() and _world_root != null:
-			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(_world_root, saved_ground_grids)
+			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(_world_root, saved_ground_grids, field_layout)
 			_authored_visual_layout_root = _authored_visual_layout_facts.get("root") as Node3D
 			if is_instance_valid(_authored_visual_layout_root):
 				_authored_visual_layout_id = requested_id
@@ -4796,7 +4800,7 @@ func _read_map_transform() -> void:
 	_orbital_station_view = bool(presentation.get("orbital_station", false))
 	_field_station_craft = _orbital_station_view and bool(presentation.get("field_craft_scale", false))
 	_field_pad_centers.clear()
-	for pad: Dictionary in presentation.get("pads", []):
+	for pad: Dictionary in FIELD_LANDING_CONTRACT.authored_decks(_terrain_map_data):
 		var center: Array = pad.get("center", [])
 		if bool(pad.get("field_craft_scale", false)) and center.size() == 2:
 			_field_pad_centers.append(Vector2(float(center[0]), float(center[1])))
@@ -19379,6 +19383,8 @@ func _clear_children(node: Node) -> void:
 func _sync_place_reference_dressing() -> void:
 	_orbital_deck_owns_ground = false
 	var presentation: Dictionary=_terrain_map_data.call("get_place_presentation") if _terrain_map_data!=null and _terrain_map_data.has_method("get_place_presentation") else {}
+	# Authored GM01 decks are already built by the map layout.
+	presentation.erase("authored_landing_decks")
 	_reference_place_enabled=not presentation.is_empty()
 	var signature:=JSON.stringify(presentation)
 	for grid in _place_dressing_grids:

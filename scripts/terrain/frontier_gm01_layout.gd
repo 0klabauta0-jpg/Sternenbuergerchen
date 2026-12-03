@@ -20,9 +20,12 @@ const ART_ROOT := "res://Assets/curated/frontier_illustrated_20261101/structures
 const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
 const MODEL_SCALE := 0.35
 const OBJECT_HEIGHT_STEP := 0.42
+const FIELD_PAD_SIZE := Vector2(13.0, 16.0)
+const FIELD_PAD_HEXES := [Vector2i(-17, 16), Vector2i(34, -15)]
+const FIELD_CARGO := "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb"
 
 
-static func build(parent: Node3D, saved_ground_grids = null) -> Dictionary:
+static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false) -> Dictionary:
 	assert(parent != null and parent.is_inside_tree(), "GM01 layout needs an in-tree parent for source bounds.")
 	var root := Node3D.new()
 	root.name = "FrontierGM01Outpost"
@@ -42,16 +45,20 @@ static func build(parent: Node3D, saved_ground_grids = null) -> Dictionary:
 	]:
 		_add_structure(root, String(spec[0]), spec[1], blockers, anchors, assets)
 
-	# These are paint/compacted ground, not the preview's 0.16 m raised decks.
-	# The original pad centres retain all existing access and contact-wear anchors.
-	_flat_apron(root, profile, Vector2(6.5, 10.9), Vector2(5.0, 4.4), "01")
-	_flat_apron(root, profile, Vector2(19.2, 11.8), Vector2(4.2, 4.1), "02")
-	# Grafikpass R2: the aprons carry a low raised deck object again. The
-	# painted apron below keeps every existing anchor, rect and wear contract.
 	var pad_decks: Array = []
-	for spec in [[Vector2(6.5, 10.9), Vector2(5.0, 4.4), "01", 1.0], [Vector2(19.2, 11.8), Vector2(4.2, 4.1), "02", -1.0]]:
-		_raised_deck(root, spec[0], spec[1], String(spec[2]), float(spec[3]))
-		pad_decks.append({"center": [spec[0].x, spec[0].y], "size": [spec[1].x, spec[1].y]})
+	if field_layout:
+		for index in range(FIELD_PAD_HEXES.size()):
+			var center := HEX.axial_to_plane(Vector2(FIELD_PAD_HEXES[index]))
+			var designation := "%02d" % (index + 1)
+			_flat_apron(root, profile, center, FIELD_PAD_SIZE, designation)
+			_raised_deck(root, center, FIELD_PAD_SIZE, designation, 1.0 if index == 0 else -1.0)
+			pad_decks.append({"id": "gm01_pad_" + designation, "center": [center.x, center.y],
+				"size": [FIELD_PAD_SIZE.x, FIELD_PAD_SIZE.y], "field_craft_scale": true})
+	else:
+		for spec in [[Vector2(6.5, 10.9), Vector2(5.0, 4.4), "01", 1.0], [Vector2(19.2, 11.8), Vector2(4.2, 4.1), "02", -1.0]]:
+			_flat_apron(root, profile, spec[0], spec[1], String(spec[2]))
+			_raised_deck(root, spec[0], spec[1], String(spec[2]), float(spec[3]))
+			pad_decks.append({"center": [spec[0].x, spec[0].y], "size": [spec[1].x, spec[1].y]})
 	anchors["pad01"] = ACCESS.pad(Vector2(6.5, 10.9), Vector2(5.0, 4.4), 1.0)
 	anchors["pad02"] = ACCESS.pad(Vector2(19.2, 11.8), Vector2(4.2, 4.1), -1.0)
 	_solar_array(root, blockers)
@@ -120,7 +127,7 @@ static func build(parent: Node3D, saved_ground_grids = null) -> Dictionary:
 		_record_asset(assets, String(fact.get("atlas_path", "")))
 		_record_asset(assets, String(fact.get("license_path", "")))
 	var paths: Array = access_snapshot.get("paths", []).duplicate(true)
-	_extend_supply_country(root, profile, geology, blockers, paths, assets)
+	_extend_supply_country(root, profile, geology, blockers, paths, assets, field_layout)
 
 	var facts := {
 		"root": root,
@@ -131,6 +138,7 @@ static func build(parent: Node3D, saved_ground_grids = null) -> Dictionary:
 		"layout_id": LAYOUT_ID,
 		"grid_size": GRID_SIZE,
 		"pad_decks": pad_decks,
+		"field_layout": field_layout,
 	}
 	facts["reference_dressing_context"] = _reference_dressing_context(root, blockers, paths)
 	var plant := dressing.find_child("DryAgave", true, false) as MeshInstance3D
@@ -316,7 +324,7 @@ static func _add_structure(root: Node3D, model: String, plane: Vector2,
 
 
 static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
-		blockers: Array, paths: Array, assets: Array) -> void:
+		blockers: Array, paths: Array, assets: Array, field_layout: bool) -> void:
 	# The first 43 original blockers and all wear-anchored groups stay untouched.
 	# New ridges frame open traversable space; none closes the three supply probes
 	# (35,27), (42,26), (43,30), or the original raised loading-yard contract.
@@ -349,9 +357,10 @@ static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
 	apron.material_override = profile.surface_material_for("road")
 	apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(apron)
-	var positions := [Vector2(28.0, 22.8), Vector2(33.5, 21.2), Vector2(33.5, 22.5)]
+	var positions := [Vector2(34.0, 5.0), Vector2(50.0, 24.5), Vector2(49.0, 31.0)] if field_layout else [
+		Vector2(28.0, 22.8), Vector2(33.5, 21.2), Vector2(33.5, 22.5)]
 	for index in range(3):
-		_supply_container(root, positions[index], index, blockers, assets)
+		_supply_container(root, positions[index], index, blockers, assets, field_layout)
 	# Two independent approaches make the larger ground useful as a loop.
 	# The southern approach skirts the existing (28.6,27.6) mesa instead of
 	# painting a shortcut through its preserved massive body.
@@ -370,12 +379,12 @@ static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
 
 
 static func _supply_container(root: Node3D, centre: Vector2, index: int,
-		blockers: Array, assets: Array) -> void:
-	var path := "res://Assets/curated/kenney/space_station/models/container-wide.glb"
+		blockers: Array, assets: Array, field_layout: bool) -> void:
+	var path := FIELD_CARGO if field_layout else "res://Assets/curated/kenney/space_station/models/container-wide.glb"
 	var scene := load(path) as PackedScene
 	var visual := scene.instantiate() as Node3D
 	visual.name = "SupplyContainer_%02d" % index
-	visual.scale = Vector3.ONE * 0.43
+	visual.scale = Vector3.ONE * (FIELD_SCALE.UNITS_PER_METER if field_layout else 0.43)
 	visual.position = Vector3(centre.x, 0.0, centre.y)
 	visual.rotation_degrees.y = -8.0 if index == 0 else 9.0
 	root.add_child(visual)
