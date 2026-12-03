@@ -23,3 +23,6 @@ Schäden, die bereits in alten Dateien fehlen, lassen sich nicht rekonstruieren.
 - Isolierter `review_v2_home_hull_guard_verifier`: 13/0 mit echtem Flow und ausdrücklich synthetischer 1/100- bzw. 0/100-Ownerfixture, echter aktiver Drossel, unveränderten Home-/Active-/Loss-Sentineldateien und Owneraustausch. Kein natürlicher Gefechts- oder Reparaturrundlauf.
 - `review_completion_home_save_verifier`: 24/0 mit echtem Heimatstand, Force/Retry, Boarding und Restore-Vorprüfung. `campaign_save_blocked_text_verifier`: 49/0.
 - Die Godot-Läufe meldeten zwei vorhandene UID-Fallback-Warnungen der Heimatbasis-Szene. Performance unter paralleler Last wurde nicht beurteilt.
+
+## Unabhaengige kombinierte Integrationspruefung
+Auf `2f3801c58` im separaten Temp-Profil bestand die V2-Guardprobe mit 13/0 und die V4-Ownerwechselprobe nach Zusammenfuehren des gemeinsamen Guards mit 29/0; beide Exit 0, je zwei UID-Fallbackwarnungen, keine ERROR-Zeile. Protokolle `%TEMP%/sb_v2_combined_2c7c0efbf294413dbd02c01f88e64b98/`. Ein echter V2-Schadens- und Reparatur-Rundlauf bleibt offen.
