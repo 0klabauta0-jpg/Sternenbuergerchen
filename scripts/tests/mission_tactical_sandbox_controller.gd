@@ -33684,6 +33684,21 @@ func _cancel_hex_deployment_sequence(sequence:Dictionary,reason:String)->void:
 		HEX_DEPLOYMENT_ADAPTER_SCRIPT.new().cancel(get_node_or_null("../SimulationRoot"),sequence,reason)
 
 
+## Read-only evidence for a handoff, scoped to the craft that actually unloaded.
+func get_confirmed_craft_ground_transfer(craft_id: String, unit_id: String) -> Dictionary:
+	var transfer: Dictionary = _transport_state.get_ground_transfer(craft_id, unit_id)
+	if transfer.is_empty():
+		return {}
+	var simulation_root: Node = get_node_or_null("../SimulationRoot")
+	if not is_instance_valid(simulation_root) or simulation_root.is_queued_for_deletion():
+		return {}
+	if simulation_root.get_hex_actor_execution_binding(unit_id) != transfer.actor_binding:
+		return {}
+	if not simulation_root.get_hex_ground_deployment_receipt(transfer.admission_id, unit_id).ok:
+		return {}
+	return transfer
+
+
 func _advance_hex_drop_unit(sequence:Dictionary)->void:
 	var simulation_root:Node=get_node_or_null("../SimulationRoot")
 	var lz:Vector2=_coerce_vector2_value(sequence.get("lz_position",Vector2.ZERO),Vector2.ZERO)
@@ -33707,7 +33722,8 @@ func _advance_hex_drop_unit(sequence:Dictionary)->void:
 	var embarked:Dictionary=sequence.get("embarked_unit_ids",{})
 	embarked.erase(id)
 	sequence["embarked_unit_ids"]=embarked
-	_transport_state.mark_deployed(id, result.position_world)
+	var binding: Dictionary = simulation_root.get_hex_actor_execution_binding(id)
+	_transport_state.mark_hex_deployed(id, result.position_world, String(sequence.get("craft_id", "")), result.admission_id, binding)
 	_fireteam_runtime_ui_refresh_frames_remaining=6
 	if unit.has_method("show_event_text"):unit.call("show_event_text","AB",Color(0.55,1.0,0.72,1.0),1.5)
 	var fireteam_id:String=String(unit.call("get_fireteam_id")).strip_edges().to_lower() if unit.has_method("get_fireteam_id") else ""

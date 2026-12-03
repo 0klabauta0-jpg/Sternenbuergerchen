@@ -66,6 +66,16 @@ func _run()->void:
  var live_result:Dictionary=live_proof.validate(_flow,mission,_craft_id,String(ids[0]),String(Dictionary(receipts[String(ids[0])]).get("admission_id","")))
  print("GROUND_MANIFEST_LIVE_BINDING ",live_result)
  _check(live_result.get("ok",false),"live handoff proof also binds the real campaign ground receipt")
+ var first_id:=String(ids[0])
+ var admission_id:=String(receipts[first_id].admission_id)
+ var has_transfer_reader:=controller.has_method("get_confirmed_craft_ground_transfer")
+ if _check(has_transfer_reader,"mission transport exposes confirmed ship-to-ground evidence"):
+  var confirmed:Dictionary=controller.call("get_confirmed_craft_ground_transfer",_craft_id,first_id)
+  _check(confirmed.get("admission_id")==admission_id,"the real drop binds the exact craft and current Root admission")
+  _check(Dictionary(controller.call("get_confirmed_craft_ground_transfer","foreign-craft",first_id)).is_empty(),"a different craft cannot claim the same admitted operator")
+  _check(Dictionary(controller.call("get_confirmed_craft_ground_transfer",_craft_id,_pilot_id)).is_empty(),"a pilot who stayed aboard has no ground transfer")
+  confirmed["admission_id"]="foreign"
+  _check(Dictionary(controller.call("get_confirmed_craft_ground_transfer",_craft_id,first_id)).get("admission_id")==admission_id,"the reader does not expose mutable owner evidence")
  var actor:Node2D=registry.call("get_unit",String(ids[0]))
  var access:Dictionary=controller.call("get_campaign_ground_ship_access",_craft_id)
  if not _check(access.get("ok",false) and is_instance_valid(actor),"real landed ship supplies crew access"):await _finish();return
@@ -83,5 +93,7 @@ func _run()->void:
  var after_proof:Dictionary=live_proof.validate(_flow,mission,_craft_id,String(ids[0]),String(Dictionary(receipts[String(ids[0])]).get("admission_id","")))
  print("GROUND_MANIFEST_REAL_REBOARD_GROUND_PROOF ",after_proof)
  _check(not after_proof.get("ok",false),"old ground proof is rejected after actual reboarding")
+ if has_transfer_reader:
+  _check(Dictionary(controller.call("get_confirmed_craft_ground_transfer",_craft_id,first_id)).is_empty(),"real reboarding invalidates the transport-owned ground evidence")
  print("GROUND_MANIFEST_REAL_BOUNDARY no persisted manifest, no owner transfer, save/restore or second sortie claim")
  await _finish()

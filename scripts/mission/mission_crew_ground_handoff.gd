@@ -41,13 +41,16 @@ static func validate(flow:Node, mission:Node, craft_id:String, unit_id:String, a
  var deployed:Variant=controller.get("_deployed_unit_ids")
  var embarked:Variant=controller.get("_embarked_unit_ids")
  if not deployed is Dictionary or not embarked is Dictionary or not deployed.has(unit_id) or embarked.has(unit_id):return _reject("transport_presence_mismatch")
+ if not controller.has_method("get_confirmed_craft_ground_transfer"):return _reject("craft_ground_transfer_unavailable")
+ var transfer:Dictionary=controller.call("get_confirmed_craft_ground_transfer",craft_id,unit_id)
+ if transfer.get("admission_id")!=admission_id or transfer.get("actor_binding")!=actor_binding:return _reject("craft_ground_transfer_mismatch")
  var receipt:Dictionary=root.call("get_hex_ground_deployment_receipt",admission_id,unit_id)
  if not receipt.get("ok",false) or String(receipt.get("unit_id",""))!=unit_id or String(receipt.get("admission_id",""))!=admission_id:return _reject("ground_receipt_mismatch")
  # Recheck the live bindings and values after all calls. This detects ordinary
  # changes, not arbitrary ABA or concurrent mutation by uncooperative scripts.
  if not _live(flow) or not _live(mission) or flow.call("get_active_mission")!=mission or flow.get("_singleplayer_runtime")!=runtime or not _live(base) or runtime.call("get_base_personnel_runtime")!=base or base.get("_flow")!=flow or base.get("_sim")!=home_sim or not _live(root) or not _live(registry) or root.call("get_unit_registry")!=registry or registry.call("get_unit",unit_id)!=actor:return _reject("owner_changed")
  if not _live(controller) or controller.get("_cards")!=cards_owner or cards_owner.get("cards")!=[card] or String(cards_owner.get("craft_id"))!=craft_id or String(cards_owner.get("source"))!="homebase_direct" or base.get("_states").get(unit_id,{})!=home_state:return _reject("state_changed")
- if String(screen.call("_get_assigned_pilot_id",craft_id))==unit_id or PackedStringArray(setup.get("selected_team_unit_ids"))!=selected or not Dictionary(controller.get("_deployed_unit_ids")).has(unit_id) or Dictionary(controller.get("_embarked_unit_ids")).has(unit_id) or root.call("get_hex_ground_deployment_receipt",admission_id,unit_id)!=receipt or root.call("get_hex_actor_execution_binding",unit_id)!=actor_binding:return _reject("state_changed")
+ if String(screen.call("_get_assigned_pilot_id",craft_id))==unit_id or PackedStringArray(setup.get("selected_team_unit_ids"))!=selected or not Dictionary(controller.get("_deployed_unit_ids")).has(unit_id) or Dictionary(controller.get("_embarked_unit_ids")).has(unit_id) or root.call("get_hex_ground_deployment_receipt",admission_id,unit_id)!=receipt or root.call("get_hex_actor_execution_binding",unit_id)!=actor_binding or controller.call("get_confirmed_craft_ground_transfer",craft_id,unit_id)!=transfer:return _reject("state_changed")
  return {"ok":true,"version":VERSION,"mission_instance_id":mission.get_instance_id(),"root_instance_id":root.get_instance_id(),"actor_instance_id":actor.get_instance_id(),"actor_binding":actor_binding.duplicate(true),"craft_id":craft_id,"unit_id":unit_id,"admission_id":admission_id,"grid":receipt.get("grid")}
 
 static func _live(value:Variant)->bool:

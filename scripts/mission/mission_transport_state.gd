@@ -18,6 +18,8 @@ var next_drop_choice: RefCounted = TRANSPORT_NEXT_DROP_CHOICE.new()
 var _embarked_unit_ids: Dictionary = {}
 var _deployed_unit_ids: Dictionary = {}
 var _deployed_unit_positions: Dictionary = {}
+# Live transport evidence, scoped to this controller and never restored from a plan.
+var _ground_transfers_by_unit: Dictionary = {}
 var _runtime_activation_pending_fireteam_ids: Dictionary = {}
 var _post_drop_security_pending_fireteam_ids: Dictionary = {}
 var _field_landing_by_craft: Dictionary = {}
@@ -31,6 +33,7 @@ var _campaign_extraction_elapsed: float = 0.0
 
 ## Einsteigen: an Bord, nicht mehr am Boden, Absetzpunkt verworfen.
 func mark_embarked(unit_id: String) -> void:
+	_ground_transfers_by_unit.erase(unit_id)
 	_embarked_unit_ids[unit_id] = true
 	_deployed_unit_ids.erase(unit_id)
 	_deployed_unit_positions.erase(unit_id)
@@ -38,19 +41,42 @@ func mark_embarked(unit_id: String) -> void:
 
 ## Nur an Bord vermerken; Boden-Eintrag und Position bleiben (Rueckflug des Stationsshuttles).
 func note_embarked(unit_id: String) -> void:
+	_ground_transfers_by_unit.erase(unit_id)
 	_embarked_unit_ids[unit_id] = true
 
 
 ## Absetzen: nicht mehr an Bord, am Boden; Position nur, wenn uebergeben (nicht null).
 func mark_deployed(unit_id: String, position: Variant = null) -> void:
+	_ground_transfers_by_unit.erase(unit_id)
 	_embarked_unit_ids.erase(unit_id)
 	_deployed_unit_ids[unit_id] = true
 	if position != null:
 		_deployed_unit_positions[unit_id] = position
 
 
+## Only supplied by the controller after the Hex Root commits an actual unload.
+func mark_hex_deployed(unit_id: String, position: Vector2, craft_id: String, admission_id: String, actor_binding: Dictionary) -> void:
+	mark_deployed(unit_id, position)
+	if craft_id.is_empty() or admission_id.is_empty() or actor_binding.is_empty():
+		return
+	_ground_transfers_by_unit[unit_id] = {
+		"craft_id": craft_id,
+		"admission_id": admission_id,
+		"actor_binding": actor_binding.duplicate(),
+	}
+
+
+## The controller still verifies the Root and its live admission before publishing.
+func get_ground_transfer(craft_id: String, unit_id: String) -> Dictionary:
+	var transfer: Dictionary = _ground_transfers_by_unit.get(unit_id, {})
+	if transfer.get("craft_id") != craft_id or not is_deployed(unit_id) or is_embarked(unit_id):
+		return {}
+	return transfer.duplicate(true)
+
+
 ## Am Boden registrieren ohne Schiffsbezug (Bewohner, Rekrut, Startaufstellung). embarked bleibt unberuehrt.
 func register_ground(unit_id: String, position: Variant = null) -> void:
+	_ground_transfers_by_unit.erase(unit_id)
 	_deployed_unit_ids[unit_id] = true
 	if position != null:
 		_deployed_unit_positions[unit_id] = position
@@ -61,6 +87,7 @@ func set_deployed_position(unit_id: String, position: Variant) -> void:
 
 
 func forget_unit(unit_id: String) -> void:
+	_ground_transfers_by_unit.erase(unit_id)
 	_deployed_unit_ids.erase(unit_id)
 	_deployed_unit_positions.erase(unit_id)
 	_embarked_unit_ids.erase(unit_id)
@@ -72,6 +99,7 @@ func forget_embarked(unit_id: String) -> void:
 
 ## Nur der Boden-Eintrag; die Position bleibt (wie bisher in retire_polisa_service_after_home / cancel).
 func forget_deployed(unit_id: String) -> void:
+	_ground_transfers_by_unit.erase(unit_id)
 	_deployed_unit_ids.erase(unit_id)
 
 
@@ -85,6 +113,10 @@ func replace_presence(embarked: Variant = null, deployed: Variant = null, positi
 		_deployed_unit_ids = deployed
 	if positions != null:
 		_deployed_unit_positions = positions
+	if embarked != null or deployed != null:
+		for unit_id: String in _ground_transfers_by_unit.keys():
+			if not is_deployed(unit_id) or is_embarked(unit_id):
+				_ground_transfers_by_unit.erase(unit_id)
 
 
 ## Kartenwechsel: embarked aus der (bereits sanitierten) Kartenfracht neu, ohne schon Abgesetzte. Liefert die aktiven ids.
@@ -333,6 +365,7 @@ func set_extraction_timing(poll: float, elapsed: float) -> void:
 
 
 func reset() -> void:
+	_ground_transfers_by_unit.clear()
 	_embarked_unit_ids = {}
 	_deployed_unit_ids = {}
 	_deployed_unit_positions = {}
