@@ -25,6 +25,14 @@ static func spawn(parent: Node3D, view: Node, armor: String, origin: Vector3, fa
 	assert(player != null and not player.current_animation.is_empty())
 	player.seek(player.current_animation_length * 0.2, true)
 	player.pause()
+	var body := posed_bounds(proxy)
+	# Die unterste tatsÃ¤chlich verformte Stiefelsohle steht auf der Zelle.
+	model_root.position.y -= body.position.y
+	body.position.y = 0.0
+	return body
+
+
+static func posed_bounds(proxy: Node3D) -> AABB:
 	var skeleton: Skeleton3D = proxy.find_children("*", "Skeleton3D", true, false)[0]
 	skeleton.force_update_all_bone_transforms()
 	var found := false
@@ -59,7 +67,4 @@ static func spawn(parent: Node3D, view: Node, armor: String, origin: Vector3, fa
 				body = body.expand(pos) if found else AABB(pos, Vector3.ZERO)
 				found = true
 	assert(found)
-	# Die unterste tatsächlich verformte Stiefelsohle steht auf der Zelle.
-	model_root.position.y -= body.position.y
-	body.position.y = 0.0
 	return body

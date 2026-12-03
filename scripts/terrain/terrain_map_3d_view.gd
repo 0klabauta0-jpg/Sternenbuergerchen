@@ -29,6 +29,7 @@ const FRONTIER_REFERENCE_DRESSING_SCRIPT: GDScript = preload("res://scripts/terr
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
 # Tripo-Soldaten je Ruestungsstufe (nur Darstellung); Rueckfall auf Kenney ueber data/visual/personnel_tripo_soldiers.json.
 const PERSONNEL_MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
+const UNIT_SURFACE_LIFT := 0.06
 const FIGURE_BUILDER = preload("res://scripts/terrain/personnel_figure_builder.gd")
 
 const VIEWPORT_CONTAINER_NAME: String = "ViewportContainer"
@@ -15334,7 +15335,7 @@ func _sync_unit_proxies(force_rebuild: bool = false, delta: float = -1.0) -> voi
 			if weapon_pose_direction.length_squared() <= 0.0001:
 				weapon_pose_direction = _resolve_unit_aim_direction(unit, unit_world_position)
 			var hex_motion:Dictionary=_get_hex_unit_motion_visual(unit)
-			var next_position: Vector3 = hex_motion.position if not hex_motion.is_empty() else _world_to_surface_3d_position(unit_world_position, 0.06)
+			var next_position: Vector3 = hex_motion.position if not hex_motion.is_empty() else _world_to_surface_3d_position(unit_world_position, UNIT_SURFACE_LIFT)
 			var proxy_distance: float = proxy.position.distance_to(next_position)
 			unit_is_moving = bool(hex_motion.moving) if not hex_motion.is_empty() else proxy_distance > 0.01
 			_maybe_emit_unit_step_sfx(unit_id, unit_world_position, unit_is_moving, next_visible)
@@ -15966,7 +15967,7 @@ func _get_hex_unit_motion_visual(unit:Node) -> Dictionary:
 		# Paket L3: zwischen zwei Feldmitten folgt die Figur der Landschaftsoberflaeche (nur Darstellung; im Kernkreis um die
 		# Feldmitte ist das genau die Standhoehe).
 		stand_y = _landscape_height_at_plane(HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_position)))
-	return {"position":_world_to_3d_position(world_position,stand_y+support+0.06),"moving":bool(unit.get_meta("hex_ground_moving")),"facing_angle":facing}
+	return {"position":_world_to_3d_position(world_position,stand_y+support+UNIT_SURFACE_LIFT),"moving":bool(unit.get_meta("hex_ground_moving")),"facing_angle":facing}
 
 
 func _hex_model_support_at_axial(axial:Vector2)->float:
@@ -16279,6 +16280,13 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 	var combat_case_imported_count: int = int(combat_case_result.get("imported_count", 0))
 	var shoot_pose_track_override_count: int = int(combat_case_result.get("shoot_pose_track_override_count", 0))
 	heading_sanitized_track_count += int(combat_case_result.get("heading_sanitized_track_count", 0))
+	if String(unit_visual_entry.get("model_family", "")) == PERSONNEL_MODELS.FAMILY:
+		var profiles: Dictionary = PERSONNEL_MODELS.load_config().get("field_sole_height_m", {})
+		var profile: Dictionary = profiles.get(String(unit_visual_entry.get("model_armor_id", "")), {})
+		if not profile.is_empty():
+			for clip_name in library.get_animation_list():
+				FIGURE_BUILDER.apply_field_sole_track(library.get_animation(clip_name), clip_name,
+					model_instance.position, profile, model_root.scale.y, UNIT_SURFACE_LIFT)
 	if imported_count > 0:
 		proxy_root.set_meta("unit_animation_heading_sanitized_track_count", heading_sanitized_track_count)
 		proxy_root.set_meta("unit_animation_raw_imported_count", imported_count)
