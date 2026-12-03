@@ -199,4 +199,3 @@ func run()->void:
  check(ready,"actual transport reaches its mission waiting state")
  print("R14_POINTS_BOUNDARY mission transport only; no claimed drop or 24 actors")
  await finish()
-
