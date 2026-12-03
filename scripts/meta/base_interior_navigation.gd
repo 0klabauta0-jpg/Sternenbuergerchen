@@ -1,6 +1,7 @@
 class_name BaseInteriorNavigation
 extends RefCounted
 ## Static authored clearance map. Original coarse MapData remains render authority.
+const CAMPAIGN_BASE_PATH := "res://maps/campaign_intro_base.json"
 const FIELD_ASSET_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const BUNK_SIZE := Vector3(0.94, 0.48, 2.10) * FIELD_ASSET_SCALE.HOME_UNITS_PER_METER
 const BUNK_PILLOW := Vector3(0.61, 0.12, 0.36) * FIELD_ASSET_SCALE.HOME_UNITS_PER_METER
@@ -23,15 +24,21 @@ static func load_map(base_path: String):
   preload("res://scripts/terrain/homebase_rock_rules.gd").apply_fine(data)
  if supports(base_path): STRUCTURE_BLOCKING.apply_to_map(data)
  return data
-static func layout(base_path: String) -> Dictionary:
- layout_file_read_count += 1
- var source: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(base_path))
- if not supports(base_path): return Dictionary(source.get("homebase_exploration",{})).duplicate(true)
- layout_file_read_count += 1
- var nav: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(NAV_PATH))
- var result: Dictionary = Dictionary(nav.get("homebase_exploration",{})).duplicate(true)
- # Neue Gebaeudemodelle: Terminal-Lagen als Ueberlagerung (data/visual/structure_model_overrides.json), nicht in der Karte.
- STRUCTURE_BLOCKING.apply_to_layout(result)
+static func layout(base_path: String, navigation_map: RefCounted = null) -> Dictionary:
+ var uses_interior_map := supports(base_path)
+ var result: Dictionary
+ if navigation_map != null:
+  result = navigation_map.get_authoring_dictionary("homebase_exploration")
+ else:
+  layout_file_read_count += 1
+  var source: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(base_path))
+  if uses_interior_map:
+   layout_file_read_count += 1
+   source = JSON.parse_string(FileAccess.get_file_as_string(NAV_PATH))
+  result = Dictionary(source.get("homebase_exploration", {})).duplicate(true)
+ if uses_interior_map:
+  # Terminal-Lagen aus data/visual/structure_model_overrides.json überlagern die Karte.
+  STRUCTURE_BLOCKING.apply_to_layout(result)
  return result
 static func plane_at_grid(grid: Vector2i) -> Vector3:
  return Vector3((float(grid.x)+float(grid.y)*.5)/SCALE,0,float(grid.y)*sqrt(3.0)*.5/SCALE)

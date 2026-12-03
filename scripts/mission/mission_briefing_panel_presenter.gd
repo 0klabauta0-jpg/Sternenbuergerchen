@@ -18,9 +18,10 @@ func build_snapshot_from_files(scenario_path: String, map_path: String = "", pla
 		resolved_map_path = _get_object_string(scenario, "map_file_path")
 	var terrain_map_data = TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", resolved_map_path) if not resolved_map_path.is_empty() else null
 	var minimap_snapshot: Dictionary = Dictionary(BRIEFING_MINIMAP_OVERLAY_PRESENTER_SCRIPT.new().call(
-		"build_snapshot_from_files",
-		normalized_scenario_path,
-		resolved_map_path,
+		"build_snapshot",
+		scenario,
+		terrain_map_data,
+		scenario.get_vertical_slice(),
 		play_mode
 	))
 	return build_snapshot(scenario, terrain_map_data, minimap_snapshot, play_mode)
