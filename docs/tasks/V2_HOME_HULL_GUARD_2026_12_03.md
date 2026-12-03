@@ -26,3 +26,5 @@ Schäden, die bereits in alten Dateien fehlen, lassen sich nicht rekonstruieren.
 
 ## Unabhaengige kombinierte Integrationspruefung
 Auf `2f3801c58` im separaten Temp-Profil bestand die V2-Guardprobe mit 13/0 und die V4-Ownerwechselprobe nach Zusammenfuehren des gemeinsamen Guards mit 29/0; beide Exit 0, je zwei UID-Fallbackwarnungen, keine ERROR-Zeile. Protokolle `%TEMP%/sb_v2_combined_2c7c0efbf294413dbd02c01f88e64b98/`. Ein echter V2-Schadens- und Reparatur-Rundlauf bleibt offen.
+
+Der getrennte Totalverlust-Nachbartest P1/P2/P3 bestand auf Kandidat `5bdea6cd7` mit 92/0, darunter zwei Continue-Runden und Wiederaufnahme nach Abbruch zwischen Speichern und Loeschen. Zwei UID-Fallbacks und eine erwartete Warnung zur bewusst veralteten Verlustdatei; keine Enginefehler im Testlog. Profil `%TEMP%/sb_v2_hull_loss_20261203`, Protokoll `%TEMP%/sb_v2_hull_loss.log`. Funktionspruefung unter paralleler Last, keine Leistungsmessung.
