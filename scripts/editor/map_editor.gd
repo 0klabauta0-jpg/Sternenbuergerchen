@@ -41,6 +41,7 @@ const BAUTEIL_NAMEN_SCRIPT: GDScript = preload("res://scripts/editor/editor_baut
 const MULTIPLAYER_MAP_MANIFEST_SCRIPT: GDScript = preload("res://scripts/multiplayer/multiplayer_map_manifest.gd")
 const HOVER_SCROLL_BEHAVIOR_SCRIPT: GDScript = preload("res://scripts/ui/hover_scroll_behavior.gd")
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/ui/main_menu.tscn"
+const PRODUCTIVE_MAPS := preload("res://scripts/mission/productive_ground_maps.gd")
 const DEFAULT_NEW_MAP_PATH: String = "res://maps/new_map.json"
 const DEFAULT_NEW_MAP_NAME: String = "new_map"
 const DEFAULT_FALLBACK_GRID_SIZE: Vector2i = Vector2i(64, 64)
@@ -8982,7 +8983,14 @@ func _refresh_top_bar() -> void:
 		title_label.tooltip_text = FIXED_AUTHORED_LAYOUT_NOTICE if _is_fixed_authored_layout() else ""
 	if path_label != null:
 		var map_name: String = _get_current_map_name()
-		var path_text: String = _current_map_path if not _current_map_path.is_empty() else "(ungespeichert)"
+		var unsaved := _current_map_path.is_empty() or (_current_map_path == DEFAULT_NEW_MAP_PATH and _map_version == "missing")
+		var path_text: String = "(ungespeichert)" if unsaved else _current_map_path
+		if PRODUCTIVE_MAPS.ARCHIVED.has(_current_map_path):
+			path_text = "Archiv | " + path_text
+		elif PRODUCTIVE_MAPS.TEST_ONLY.has(_current_map_path):
+			path_text = "Testkarte | " + path_text
+		elif _terrain_map_data != null and _terrain_map_data.get_grid_topology() == "square8":
+			path_text = "Altkarte · Quadratraster | " + path_text
 		path_label.text = "%s | %s" % [map_name, path_text] if not map_name.is_empty() else path_text
 	if save_button != null:
 		UI_LOCK_SCRIPT.set_normal_tip(save_button, "Karte speichern.")

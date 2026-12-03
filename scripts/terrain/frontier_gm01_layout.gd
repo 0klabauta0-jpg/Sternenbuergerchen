@@ -17,6 +17,7 @@ const REFERENCE_DRESSING = preload("res://scripts/terrain/frontier_reference_dre
 const PAD = preload("res://scripts/terrain/frontier_outpost_pad.gd")
 const PLACE_DRESSING = preload("res://scripts/terrain/place_reference_dressing.gd")
 const ART_ROOT := "res://Assets/curated/frontier_illustrated_20261101/structures_pass04/"
+const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
 const MODEL_SCALE := 0.35
 const OBJECT_HEIGHT_STEP := 0.42
 
@@ -293,6 +294,10 @@ static func _add_structure(root: Node3D, model: String, plane: Vector2,
 	var solid_bounds := bounds
 	if model in ["habitat_cutaway_01", "freihafen_hall_01"]:
 		var hall := model == "freihafen_hall_01"
+		# The closed shell occupies its existing yard plot. Set its door panel to
+		# the 2.10m reference and let the existing elevation ratios shape the roof.
+		var opening_ratio := 0.65 if hall else 0.69
+		bounds.size.y = maxf(bounds.size.y, FIELD_SCALE.UNITS_PER_METER * 2.10 / opening_ratio)
 		var shell = CLOSED_BUILDING.new()
 		shell.name = "ClosedExterior_" + (model if placement_id.is_empty() else placement_id)
 		root.add_child(shell)

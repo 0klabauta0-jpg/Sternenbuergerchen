@@ -259,5 +259,347 @@
 		"source_sha256": "d208d67772c7e95d044f81e8a7d95103c7bd36849513264cbb19a0aee1c87d15",
 		"footprint_source": "polisa_station_visual.gd#REAR_ROOMS",
 		"begehbar": false
+	},
+	"aussenposten_frachtcontainer_01": {
+		"min": [
+			-3.4896,
+			0.0,
+			-1.45400014
+		],
+		"max": [
+			3.4896,
+			3.02431989,
+			1.45400014
+		],
+		"model_path": "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb",
+		"source_model": "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb",
+		"source_sha256": "e32a7b1bb6873c1be2fab305f02d59583c16836b96b5885622e88b6e647428ad",
+		"field_metres": true,
+		"cover_value": 70,
+		"blocks_los": true,
+		"dust": true
+	},
+	"aussenposten_fass_01": {
+		"min": [
+			-0.34896001,
+			0.0,
+			-0.34896001
+		],
+		"max": [
+			0.34896001,
+			1.04688004,
+			0.34896001
+		],
+		"model_path": "res://Assets/curated/paket01_requisiten_20261128/fass_01.glb",
+		"source_model": "res://Assets/curated/paket01_requisiten_20261128/fass_01.glb",
+		"source_sha256": "bc458444b36826e1cf0243183e6b84247f2748d87f80dd7b8c10945a4e96d147",
+		"field_metres": true,
+		"cover_value": 45,
+		"blocks_los": false,
+		"dust": true
+	},
+	"aussenposten_kistenstapel_01": {
+		"min": [
+			-0.93056008,
+			0.0,
+			-0.69792003
+		],
+		"max": [
+			0.93056008,
+			1.62855388,
+			0.70575178
+		],
+		"model_path": "res://Assets/curated/paket01_requisiten_20261128/kistenstapel_01.glb",
+		"source_model": "res://Assets/curated/paket01_requisiten_20261128/kistenstapel_01.glb",
+		"source_sha256": "006c839f7bfe011eb93a0a50797805fd0bf777fe08eb35f9886909e7464f1923",
+		"field_metres": true,
+		"cover_value": 70,
+		"blocks_los": false,
+		"dust": true
+	},
+	"aussenposten_flutlichtmast_01": {
+		"min": [
+			-3.61631888,
+			0.0,
+			-1.16604123
+		],
+		"max": [
+			3.61631888,
+			9.3056,
+			1.16604123
+		],
+		"model_path": "res://Assets/curated/paket01_requisiten_20261128/flutlichtmast_01.glb",
+		"source_model": "res://Assets/curated/paket01_requisiten_20261128/flutlichtmast_01.glb",
+		"source_sha256": "e312f21a4817d0af283fc601d4514fd929cee07165327a79600e489d1d507a33",
+		"field_metres": true,
+		"cover_value": 0,
+		"blocks_los": false,
+		"dust": true
+	},
+	"aussenposten_funkmast_01": {
+		"min": [
+			-1.65075527,
+			0.0,
+			-1.70758002
+		],
+		"max": [
+			1.65075527,
+			11.632,
+			1.70758002
+		],
+		"model_path": "res://Assets/curated/paket01_requisiten_20261128/funkmast_01.glb",
+		"source_model": "res://Assets/curated/paket01_requisiten_20261128/funkmast_01.glb",
+		"source_sha256": "5a5d9c5852e402e09a2c47d43114ed08f03999c8a984df09bc476af29664e2a7",
+		"field_metres": true,
+		"cover_value": 70,
+		"blocks_los": true,
+		"dust": true
+	},
+	"aussenposten_drucktank_01": {
+		"min": [
+			-2.908,
+			0.0,
+			-1.1632
+		],
+		"max": [
+			2.908,
+			3.02431989,
+			1.1632
+		],
+		"model_path": "res://Assets/curated/paket01_requisiten_20261128/drucktank_01.glb",
+		"source_model": "res://Assets/curated/paket01_requisiten_20261128/drucktank_01.glb",
+		"source_sha256": "113d530dcf15c0a039c1ae5062917ea4b8f413bf3ec18a95b2555679e8cc1a5c",
+		"field_metres": true,
+		"cover_value": 70,
+		"blocks_los": true,
+		"dust": true
+	},
+	"aussenposten_barriere_01": {
+		"min": [
+			-1.1632,
+			0.0,
+			-0.34896001
+		],
+		"max": [
+			1.1632,
+			1.04688004,
+			0.34896001
+		],
+		"model_path": "res://Assets/curated/paket01_requisiten_20261128/barriere_01.glb",
+		"source_model": "res://Assets/curated/paket01_requisiten_20261128/barriere_01.glb",
+		"source_sha256": "b77975fdf8044c8a4acfef0a51a1a2e269060c13944af6d9d854e19573e6458f",
+		"field_metres": true,
+		"cover_value": 45,
+		"blocks_los": false,
+		"dust": true
+	},
+	"aussenposten_schrotthaufen_01": {
+		"min": [
+			-1.7448,
+			0.0,
+			-1.454
+		],
+		"max": [
+			1.7448,
+			1.39583992,
+			1.454
+		],
+		"model_path": "res://Assets/curated/paket01_requisiten_20261128/schrotthaufen_01.glb",
+		"source_model": "res://Assets/curated/paket01_requisiten_20261128/schrotthaufen_01.glb",
+		"source_sha256": "77aca005e6e9159cfc6873737e075eaa6bb826046eccb0184bbf665b2af9af3a",
+		"field_metres": true,
+		"cover_value": 45,
+		"blocks_los": false,
+		"dust": true
+	},
+	"aussenposten_generator_01": {
+		"min": [
+			-1.454,
+			0.0,
+			-0.8724
+		],
+		"max": [
+			1.454,
+			1.86112003,
+			0.8724
+		],
+		"model_path": "res://Assets/curated/paket01_requisiten_20261128/generator_01.glb",
+		"source_model": "res://Assets/curated/paket01_requisiten_20261128/generator_01.glb",
+		"source_sha256": "91ebae9740c1a9002f18c86cb2480a0b58a646534e514d332ed3a3c519f653b5",
+		"field_metres": true,
+		"cover_value": 70,
+		"blocks_los": true,
+		"dust": true
+	},
+	"felsen_brocken_klein_01": {
+		"min": [
+			-0.41688438,
+			0.0,
+			-0.23541348
+		],
+		"max": [
+			0.41688438,
+			0.46528001,
+			0.23541348
+		],
+		"model_path": "res://Assets/curated/felsen_20261129/brocken_klein_01.glb",
+		"source_model": "res://Assets/curated/felsen_20261129/brocken_klein_01.glb",
+		"source_sha256": "d8ddddb26eb08d39db3b999e9ed443b3557fe25272b53af2dc247b84cce97691",
+		"field_metres": true,
+		"cover_value": 30,
+		"blocks_los": false,
+		"dust": true
+	},
+	"felsen_brocken_mittel_01": {
+		"min": [
+			-0.731245,
+			0.0075874,
+			-0.68589922
+		],
+		"max": [
+			0.731245,
+			1.04688008,
+			0.68589922
+		],
+		"model_path": "res://Assets/curated/felsen_20261129/brocken_mittel_01.glb",
+		"source_model": "res://Assets/curated/felsen_20261129/brocken_mittel_01.glb",
+		"source_sha256": "fdde93c4c725ba91099d25c0b060e4808fe6c03ab86ab2fa8d535b3c1b6f26dc",
+		"field_metres": true,
+		"cover_value": 45,
+		"blocks_los": false,
+		"dust": true
+	},
+	"felsen_brocken_gross_01": {
+		"min": [
+			-1.0727794,
+			0.0,
+			-0.90077008
+		],
+		"max": [
+			1.0727794,
+			2.79168011,
+			0.90077008
+		],
+		"model_path": "res://Assets/curated/felsen_20261129/brocken_gross_01.glb",
+		"source_model": "res://Assets/curated/felsen_20261129/brocken_gross_01.glb",
+		"source_sha256": "fdbc8530d170353189f0045e7b395e2ed8f8de115d1225a64aeb5a1323c22729",
+		"field_metres": true,
+		"cover_value": 70,
+		"blocks_los": true,
+		"dust": true
+	},
+	"felsen_brockenfeld_01": {
+		"min": [
+			-2.30167492,
+			0.0,
+			-1.74072591
+		],
+		"max": [
+			2.30167492,
+			2.3264,
+			1.74072591
+		],
+		"model_path": "res://Assets/curated/felsen_20261129/brockenfeld_01.glb",
+		"source_model": "res://Assets/curated/felsen_20261129/brockenfeld_01.glb",
+		"source_sha256": "9a4b0dbccbca30f5c9ea51d601d8c06e388e2aecb880fb38134268630b92a6a4",
+		"field_metres": true,
+		"cover_value": 70,
+		"blocks_los": true,
+		"dust": true
+	},
+	"felsen_tafelberg_01": {
+		"min": [
+			-8.47016401,
+			0.0,
+			-8.33885174
+		],
+		"max": [
+			8.47016401,
+			9.3056,
+			8.33885174
+		],
+		"model_path": "res://Assets/curated/felsen_20261129/tafelberg_01.glb",
+		"source_model": "res://Assets/curated/felsen_20261129/tafelberg_01.glb",
+		"source_sha256": "5c1bd063ee8fbbcc870883b27ef0969e55201a3fc55bdf4f3747e9846a2c9750",
+		"field_metres": true,
+		"cover_value": 80,
+		"blocks_los": true,
+		"dust": true
+	},
+	"felsen_felsmassiv_01": {
+		"min": [
+			-8.41861308,
+			0.0,
+			-7.8297626
+		],
+		"max": [
+			8.41861308,
+			10.4688,
+			7.8297626
+		],
+		"model_path": "res://Assets/curated/felsen_20261129/felsmassiv_01.glb",
+		"source_model": "res://Assets/curated/felsen_20261129/felsmassiv_01.glb",
+		"source_sha256": "64e6842ff0f9386d37be533b906f1bd0e45b356040a37748898dbf3e007d8cd1",
+		"field_metres": true,
+		"cover_value": 80,
+		"blocks_los": true,
+		"dust": true
+	},
+	"felsen_felsbogen_01": {
+		"min": [
+			-4.61130583,
+			0.0,
+			-2.19757537
+		],
+		"max": [
+			4.61130583,
+			8.1424,
+			2.19757537
+		],
+		"model_path": "res://Assets/curated/felsen_20261129/felsbogen_01.glb",
+		"source_model": "res://Assets/curated/felsen_20261129/felsbogen_01.glb",
+		"source_sha256": "59a76397cadb93851daeb95db2df08b17480808d63dcbd2503c6b1a6d2ee4b29",
+		"field_metres": true,
+		"cover_value": 80,
+		"blocks_los": true,
+		"dust": true
+	},
+	"felsen_felsturm_01": {
+		"min": [
+			-2.71304473,
+			0.0,
+			-2.47870437
+		],
+		"max": [
+			2.71304473,
+			10.4688,
+			2.47870437
+		],
+		"model_path": "res://Assets/curated/felsen_20261129/felsturm_01.glb",
+		"source_model": "res://Assets/curated/felsen_20261129/felsturm_01.glb",
+		"source_sha256": "5b78ffdb797d07485cdb96296f3f64958a778ac565bc86c3e0cdf6e28d9ef805",
+		"field_metres": true,
+		"cover_value": 80,
+		"blocks_los": true,
+		"dust": true
+	},
+	"felsen_felsturm_02": {
+		"min": [
+			-2.14452576,
+			0.0,
+			-1.93622322
+		],
+		"max": [
+			2.14452576,
+			10.4688,
+			1.93622322
+		],
+		"model_path": "res://Assets/curated/felsen_20261129/felsturm_02.glb",
+		"source_model": "res://Assets/curated/felsen_20261129/felsturm_02.glb",
+		"source_sha256": "43d8e6d9232ac3f7fc19fcb3e956a47be0268fa3c7ad51dbad1f7897072c75f1",
+		"field_metres": true,
+		"cover_value": 80,
+		"blocks_los": true,
+		"dust": true
 	}
 }

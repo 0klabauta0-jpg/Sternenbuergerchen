@@ -2,7 +2,7 @@ extends RefCounted
 ## Active missions from the previous authored Aschental revision retain that
 ## terrain until departure. The normal Root restore still verifies the exact
 ## full fingerprint and all actor, occupancy, command and transport facts.
-const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
+const FIELD_SCALE_MAP = preload("res://scripts/mission/field_scale_checkpoint_map.gd")
 const PATH := "res://maps/satellite_crash_site.json"
 const PRE_PUMPSTATION := "e9b16a2eea07f4d8f63fe2eb35093e93e57a67f84a60ed44df685c6a9b12224b"
 const DELTA := "res://data/reference/aschental_pre_pumpstation_tiles.json"
@@ -15,7 +15,7 @@ static func matches(path: String, checkpoint: Dictionary) -> bool:
 
 
 static func load_previous() -> RefCounted:
-	var map = MAP.load_from_file(PATH)
+	var map = FIELD_SCALE_MAP.load_previous(PATH, FIELD_SCALE_MAP.reference_for(PATH))
 	if map == null or map.has_load_issue():
 		return null
 	var delta: Variant = JSON.parse_string(FileAccess.get_file_as_string(DELTA))
