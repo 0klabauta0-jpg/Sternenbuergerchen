@@ -912,6 +912,7 @@ func _issue_stage(state: Dictionary, member_records: Array, simulation_root, ter
 	var target_spacing_conflict_count: int = 0
 	var target_spacing_unresolved_count: int = 0
 	var accepted_moving_targets: Dictionary = {}
+	var hull_escape_units := PackedStringArray()
 	var target_spacing_debug: Array = []
 	var navigation_context_debug: Array = []
 	for record in member_records:
@@ -962,7 +963,16 @@ func _issue_stage(state: Dictionary, member_records: Array, simulation_root, ter
 			final_candidates.merge(accepted_moving_targets,true)
 			final_candidates[unit_id]=walkable_target
 			var repaired:Dictionary=_resolve_occupied_hex_formation_targets(simulation_root,member_records,final_candidates,terrain_registry,moving_unit_ids)
-			if not repaired.is_empty():walkable_target=Vector2(repaired[unit_id])
+			if not repaired.is_empty():
+				var repaired_target := Vector2(repaired[unit_id])
+				# An escape from a landed hull can legitimately move backwards.
+				# Record that single stage choice; repeated movement updates must
+				# not project it back into the hull on the next tick.
+				if simulation_root.has_method("_get_hex_respawn_ship_mask"):
+					var mask:Dictionary=simulation_root.call("_get_hex_respawn_ship_mask")
+					if mask.get("ok",false) and Array(mask.get("blocked_cells",[])).has(terrain_registry.world_to_grid(walkable_target)) and not Array(mask.blocked_cells).has(terrain_registry.world_to_grid(repaired_target)):
+						hull_escape_units.append(unit_id)
+				walkable_target=repaired_target
 		move_target = walkable_target
 		accepted_moving_targets[unit_id] = move_target
 		formation_targets[unit_id] = move_target
@@ -1003,6 +1013,7 @@ func _issue_stage(state: Dictionary, member_records: Array, simulation_root, ter
 	state["current_anchor_origin_position"] = anchor_origin_position
 	state["current_anchor_target_position"] = next_anchor_target
 	state["current_target_positions"] = formation_targets
+	state["current_hull_escape_unit_ids"] = hull_escape_units
 	state["current_moving_unit_ids"] = moving_unit_ids
 	state["current_covering_unit_ids"] = covering_unit_ids
 	state["current_walkable_target_adjustment_count"] = walkable_adjustment_count
@@ -1062,6 +1073,17 @@ func _are_current_targets_reached(state: Dictionary, member_records: Array, simu
 	if moving_unit_ids.is_empty():
 		return false
 	var current_target_positions: Dictionary = Dictionary(state.get("current_target_positions", {}))
+	var escape_units := PackedStringArray(state.get("current_hull_escape_unit_ids", PackedStringArray()))
+	if not escape_units.is_empty():
+		if simulation_root == null or not simulation_root.has_method("_get_hex_respawn_ship_mask") or not simulation_root.has_method("get_hex_ground_terrain_registry"):
+			return false
+		var mask: Dictionary = simulation_root.call("_get_hex_respawn_ship_mask")
+		var terrain = simulation_root.call("get_hex_ground_terrain_registry")
+		if not mask.get("ok", false) or not is_instance_valid(terrain):
+			return false
+		for escape_id in escape_units:
+			if moving_unit_ids.has(escape_id) and (not current_target_positions.has(escape_id) or Array(mask.get("blocked_cells", [])).has(terrain.world_to_grid(Vector2(current_target_positions[escape_id])))):
+				return false
 	for record in member_records:
 		var unit_id: String = String(record.get("unit_id", ""))
 		if unit_id.is_empty() or not moving_unit_ids.has(unit_id):
@@ -1476,6 +1498,10 @@ func _reissue_current_stage(state: Dictionary, member_records: Array, simulation
 	var accepted_moving_targets: Dictionary = {}
 	var target_spacing_debug: Array = []
 	var navigation_context_debug: Array = []
+	var hull_escape_units := PackedStringArray(state.get("current_hull_escape_unit_ids", PackedStringArray()))
+	var hull_mask: Dictionary = {}
+	if not hull_escape_units.is_empty() and simulation_root.has_method("_get_hex_respawn_ship_mask"):
+		hull_mask = simulation_root.call("_get_hex_respawn_ship_mask")
 	for record in member_records:
 		var unit_id: String = String(record.get("unit_id", ""))
 		if unit_id.is_empty():
@@ -1503,7 +1529,9 @@ func _reissue_current_stage(state: Dictionary, member_records: Array, simulation
 			continue
 		if not moving_unit_ids.has(unit_id) or not current_target_positions.has(unit_id):
 			continue
-		var move_target: Vector2 = _avoid_backward_move_target(state, Vector2(current_positions.get(unit_id, current_target_positions.get(unit_id))), Vector2(current_target_positions.get(unit_id)))
+		var move_target: Vector2 = Vector2(current_target_positions.get(unit_id))
+		if not hull_escape_units.has(unit_id):
+			move_target = _avoid_backward_move_target(state, Vector2(current_positions.get(unit_id, move_target)), move_target)
 		var target_resolution: Dictionary = _resolve_spacing_safe_stage_target(state, unit_id, move_target, accepted_moving_targets, terrain_registry)
 		var walkable_target: Vector2 = Vector2(target_resolution.get("target_position", move_target))
 		if bool(target_resolution.get("walkable_adjusted", false)):
@@ -1522,6 +1550,19 @@ func _reissue_current_stage(state: Dictionary, member_records: Array, simulation
 		var downed_goal_repair: Dictionary = _repair_goal_held_by_downed_occupant(simulation_root, record, unit_id, move_target, current_target_positions, terrain_registry)
 		if not downed_goal_repair.is_empty():
 			move_target = Vector2(downed_goal_repair[unit_id])
+		if hull_escape_units.has(unit_id):
+			# Spacing and downed-occupant repair run after the escape choice.
+			# Never publish a newly blocked goal, even if the ship mask changed.
+			if not hull_mask.get("ok", false) or terrain_registry == null:
+				accepted_moving_targets[unit_id] = Vector2(current_target_positions[unit_id])
+				continue
+			var blocked_cells: Array = Array(hull_mask.get("blocked_cells", []))
+			if blocked_cells.has(terrain_registry.world_to_grid(move_target)):
+				var previous_target := Vector2(current_target_positions[unit_id])
+				if blocked_cells.has(terrain_registry.world_to_grid(previous_target)) or not terrain_registry.is_walkable(terrain_registry.world_to_grid(previous_target)) or not _find_target_spacing_conflicts(previous_target, accepted_moving_targets, terrain_registry, _resolve_target_slot_minimum_spacing(state)).is_empty():
+					accepted_moving_targets[unit_id] = previous_target
+					continue
+				move_target = previous_target
 		accepted_moving_targets[unit_id] = move_target
 		current_target_positions[unit_id] = move_target
 		var navigation_context: Dictionary = _build_stage_navigation_context(
