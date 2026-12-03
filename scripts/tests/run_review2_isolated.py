@@ -1,7 +1,8 @@
 """Run Godot checks with a fresh project name/user directory and roster guard.
 
 The source project configuration and real user data are never redirected in place.
-Resource directories/import cache are shared; output/tmp and user:// are private.
+Resource directories and prepared import payloads can be shared.
+Cache metadata, output/tmp and user:// belong to the isolated project.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import uuid
@@ -19,6 +21,7 @@ from datetime import datetime, timezone
 
 
 RESOURCE_DIRS = ("addons", "Assets", "art", "data", "docs", "maps", "scenes", "scripts", "shaders", "tests")
+CACHE_METADATA = ("extension_list.cfg", "global_script_class_cache.cfg", "uid_cache.bin")
 ERROR = re.compile(r"^\s*(?:ERROR:|SCRIPT ERROR:|Parse Error:|Compile Error:)|ObjectDB instances leaked|resources still in use at exit", re.MULTILINE)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -36,7 +39,47 @@ def check_roster(baseline: dict) -> dict:
     return actual
 
 
-def create_overlay(source: Path, run_id: str) -> tuple[Path, str]:
+def ignore_snapshot_entries(folder: str, names: list[str]) -> set[str]:
+    ignored = {".godot", "__pycache__", "review2_isolation", "completion_snapshots"}.intersection(names)
+    for name in names:
+        info = (Path(folder) / name).lstat()
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            ignored.add(name)
+    return ignored
+
+
+def link_runtime_resources(
+    source: Path, project: Path, resource_dirs: tuple[str, ...], manifest_dir: Path,
+    *, share_imports: bool = True,
+) -> None:
+    cache = project / ".godot"
+    cache.mkdir()
+    source_cache = source / ".godot"
+    links = [{"source": str(source / name), "destination": str(project / name)}
+             for name in resource_dirs if (source / name).is_dir()]
+    if share_imports:
+        imported = source_cache / "imported"
+        if imported.is_dir():
+            links.append({"source": str(imported.resolve()), "destination": str(cache / "imported")})
+        for name in CACHE_METADATA:
+            metadata = source_cache / name
+            if metadata.is_file():
+                shutil.copy2(metadata, cache / name)
+    spec = manifest_dir / "links.json"
+    spec.write_text(json.dumps(links), encoding="utf-8")
+    if os.name == "nt":
+        setup = manifest_dir / "create_links.ps1"
+        setup.write_text('$ErrorActionPreference="Stop"\n'
+                         '$links=Get-Content -LiteralPath $env:SB_REVIEW2_LINK_SPEC -Raw | ConvertFrom-Json\n'
+                         'foreach($link in $links){New-Item -ItemType Junction -Path $link.destination -Target $link.source | Out-Null}\n', encoding="utf-8")
+        env = dict(os.environ, SB_REVIEW2_LINK_SPEC=str(spec))
+        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-File", str(setup)], env=env, check=True, capture_output=True)
+    else:
+        for link in links:
+            Path(link["destination"]).symlink_to(link["source"], target_is_directory=True)
+
+
+def create_overlay(source: Path, run_id: str, *, share_imports: bool = True) -> tuple[Path, str]:
     container = source / ".godot" / "review2_isolation" / run_id
     project = container / "project"
     project.mkdir(parents=True, exist_ok=False)
@@ -59,21 +102,7 @@ def create_overlay(source: Path, run_id: str) -> tuple[Path, str]:
     if 'Review2Isolation="*res://' not in config:
         raise ValueError("Missing autoload section for the fail-closed guard")
     (project / "project.godot").write_text(config, encoding="utf-8", newline="\n")
-    links = [{"source": str(source / name), "destination": str(project / name)}
-             for name in RESOURCE_DIRS if (source / name).is_dir()]
-    links.append({"source": str(source / ".godot"), "destination": str(project / ".godot")})
-    spec = container / "links.json"
-    spec.write_text(json.dumps(links), encoding="utf-8")
-    if os.name == "nt":
-        setup = container / "create_links.ps1"
-        setup.write_text('$ErrorActionPreference="Stop"\n'
-                         '$links=Get-Content -LiteralPath $env:SB_REVIEW2_LINK_SPEC -Raw | ConvertFrom-Json\n'
-                         'foreach($link in $links){New-Item -ItemType Junction -Path $link.destination -Target $link.source | Out-Null}\n', encoding="utf-8")
-        env = dict(os.environ, SB_REVIEW2_LINK_SPEC=str(spec))
-        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-File", str(setup)], env=env, check=True, capture_output=True)
-    else:
-        for link in links:
-            Path(link["destination"]).symlink_to(link["source"], target_is_directory=True)
+    link_runtime_resources(source, project, RESOURCE_DIRS, container, share_imports=share_imports)
     for pattern in ("*.svg", "*.tres", "*.res", "*.gdextension"):
         for resource in source.glob(pattern):
             shutil.copy2(resource, project / resource.name)

@@ -21,6 +21,12 @@ func run()->void:
  if not source is Dictionary or not home.get("ok",false) or FileAccess.file_exists(SLOT.ACTIVE_PATH) or FileAccess.file_exists(SLOT.LOSS_PATH):printerr("fresh real V4 capture and solo slot required");quit(2);return
  var store:Variant=load("res://scripts/meta/campaign_active_checkpoint_store.gd")
  var payload:Dictionary={"schema":"campaign_active_checkpoint.v4","system_binding":home.payload.system_binding.duplicate(true),"components":source}
+ var invalid_craft:=payload.duplicate(true)
+ invalid_craft.components.identity.craft_id=12.0
+ check(BOOT.validate_v4(invalid_craft).get("reason","")=="invalid_active_identity","V4 parser rejects a non-string craft identity")
+ var invalid_crew:=payload.duplicate(true)
+ invalid_crew.components.active_ids.append(19.0)
+ check(BOOT.validate_v4(invalid_crew).get("reason","")=="active_roster_changed","V4 parser rejects a non-string crew identity")
  var before:Array=[]
  for p in OLD:before.append(FileAccess.get_sha256(p))
  var home_version:=ATOMIC.file_version(SLOT.HOME_PATH)

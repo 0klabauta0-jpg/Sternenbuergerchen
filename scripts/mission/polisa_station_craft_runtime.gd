@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pure facts/builders. The local TacticalController owns admission and presence.
 const LAYOUT_PATH := "res://art/polisar_r09_20261114/layout_compiled.json"
+const FIELD_LAYOUT_PATH := "res://art/polisar_r09_20261114/layout_field_compiled.json"
 const RECEIPT_PAD_COMPATIBILITY_REVISION := 1
 const RECEIPT_PAD_IDS := ["polisa_pad_01", "polisa_pad_02", "polisa_pad_03", "polisa_pad_04", "polisa_pad_05", "polisa_pad_06", "polisa_pad_07"]
 
@@ -16,7 +17,9 @@ static func iso_to_plane(position: Vector2) -> Vector2:
 static func station_pads(map: RefCounted) -> Array:
 	var result: Array = []
 	if map == null: return result
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT_PATH))
+	var presentation: Dictionary = map.call("get_place_presentation")
+	var layout_path := FIELD_LAYOUT_PATH if bool(presentation.get("field_craft_scale", false)) else LAYOUT_PATH
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(layout_path))
 	if not parsed is Dictionary: return result
 	var origin: Array = parsed.get("origin_plane", [])
 	if origin.size() != 2: return result

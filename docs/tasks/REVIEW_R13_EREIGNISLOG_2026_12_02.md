@@ -1,5 +1,7 @@
 # R13: Taktisches Ereignislog revisionsbasiert lesen
 
+Den aktuellen Main-Stand der integrierten Fensterung und den Nachlauf dokumentiert der [Folgetask zur Ereignishistorie](REVIEW_R13_EREIGNISFENSTER_2026_12_02.md). Die folgenden Befunde beschreiben frühere Teilschritte.
+
 ## Ziel und Ursache
 Das HUD fragt regelmaessig Meldungen ab. `TacticalEventLog.get_snapshot` kopiert und sortiert zuvor jedes Ereignis vollstaendig, auch bei begrenzter Ausgabe und unveraendertem Log. Der Besitzer haelt die Ereignisse bereits sortiert.
 

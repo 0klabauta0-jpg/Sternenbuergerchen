@@ -3,6 +3,9 @@ extends RefCounted
 const LEGACY_UNITS_PER_METER := 0.2908
 const FACTOR := 4.0
 const UNITS_PER_METER := LEGACY_UNITS_PER_METER * FACTOR
+# The base clearance map represents the same physical sizes on its own
+# quarter-cell navigation frame. Coordinates and stored positions stay local.
+const HOME_UNITS_PER_METER := 0.3383
 
 ## Kenney's station frame starts at .7114 source units above the threshold.
 ## Preserve its cell / port pitch along the deck and calibrate the up axis.

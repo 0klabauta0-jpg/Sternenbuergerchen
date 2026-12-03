@@ -55,6 +55,7 @@ var _pending_jump: Dictionary = {}
 var _course_notice := ""
 var _course_box: VBoxContainer
 var _course_text: Label
+var _course_heading: Label
 var _course_start: Button
 var _mode_row: HBoxContainer
 var _mode_auto: Button
@@ -101,6 +102,11 @@ var _system_caption: Label
 var _orbit_left: PanelContainer
 var _orbit_left_box: VBoxContainer
 var _details_information: VBoxContainer
+var _details_bottom: VBoxContainer
+var _details_side: HBoxContainer
+var _details_grid: GridContainer
+var _details_tools: VBoxContainer
+var _details_route: VBoxContainer
 var _visit_list: VBoxContainer
 var _visit_buttons: Dictionary={}
 var _details: PanelContainer
@@ -243,7 +249,7 @@ func _build() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(body)
 	_navigation = NAVIGATION.new()
-	_navigation.custom_minimum_size = Vector2(216, 300)
+	_navigation.custom_minimum_size = Vector2(216, 180 if _framed else 300)
 	_navigation.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_navigation.body_focused.connect(_focus_body)
 	_navigation.location_requested.connect(_select)
@@ -327,11 +333,12 @@ func _build() -> void:
 	_details = PanelContainer.new()
 	_details.name = "DetailsPanel"
 	_details.add_theme_stylebox_override("panel", TacticalUITheme.new_box(_column_fill(), _column_fill(), 0, Vector4(1, 1, 1, 1)))
-	body.add_child(_details)
+	_details_bottom = column
+	_details_side = body
 	if _framed:
-		# Zielkarte schwebt: so hoch wie ihr Inhalt (_fit_details_height), darunter laeuft die Karte bis zum Bildrand.
-		_details.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	# Navigation left, native map centre, destination readout right.
+		_details_bottom.add_child(_details)
+	else:
+		_details_side.add_child(_details)
 	var detail_scroll := ScrollContainer.new()
 	detail_scroll.name = "DetailsScroll"
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -346,60 +353,74 @@ func _build() -> void:
 	_details_information = information
 	information.add_theme_constant_override("separation", 6)
 	inset.add_child(information)
+	var ship := information
+	var flight := information
+	var tools := information
+	if _framed:
+		_details_grid = GridContainer.new()
+		_details_grid.name = "ShipBandColumns"
+		_details_grid.columns = 3
+		_details_grid.add_theme_constant_override("h_separation", UiTokens.SPACE_16)
+		information.add_child(_details_grid)
+		ship = _add_detail_column("ShipIdentity")
+		flight = _add_detail_column("FlightCommands")
+		_details_route = _add_detail_column("RouteReadout")
+		tools = _add_detail_column("ShipServices")
+	_details_tools = tools
 	_fleet_selector=OptionButton.new()
 	_fleet_selector.name="FleetCraftSelector"
-	information.add_child(_fleet_selector)
+	ship.add_child(_fleet_selector)
 	_fleet_selector.item_selected.connect(_on_fleet_craft_selected)
 	_visit_list=VBoxContainer.new()
 	_visit_list.name="LoadedLocations"
 	_destination_heading = _label("ZIEL & ANFLUG", 21, UiTokens.TEXT)
 	_destination_heading.add_theme_font_override("font", APP_THEME.HEADING)
-	information.add_child(_destination_heading)
+	ship.add_child(_destination_heading)
 	_destination_picture = TextureRect.new()
 	_destination_picture.name = "DestinationPanorama"
 	_destination_picture.custom_minimum_size.y = 124
 	_destination_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_destination_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_destination_picture.tooltip_text = "Gebietsillustration"
-	information.add_child(_destination_picture)
+	ship.add_child(_destination_picture)
 	# O9 Korrektur 3: Auftrag als normaler Text (Teal nur fuer die Route im Kursblock).
 	_job_guidance = _label("", UiTokens.FONT_16, UiTokens.TEXT if _framed else UiTokens.TEAL)
 	_job_guidance.name = "AcceptedJobGuidance"
-	information.add_child(_job_guidance)
+	tools.add_child(_job_guidance)
 	_fuel_toggle = _button("FuelReachabilityToggle", "Treibstoff & Reichweite", func(): pass)
 	_fuel_toggle.toggle_mode = true
 	_fuel_toggle.tooltip_text = "Treibstoff je Etappe anzeigen: Abheben, Sprung, Anflug und Ortsabflug buchen je ihren Anteil. Alt halten zeigt dieselbe Information vorübergehend."
 	_fuel_toggle.toggled.connect(func(pressed: bool):
 		_fuel_pinned = pressed
 		_update_fuel_help())
-	information.add_child(_fuel_toggle)
+	tools.add_child(_fuel_toggle)
 	_fuel_help = _label("", UiTokens.FONT_14, UiTokens.TEXT)
 	_fuel_help.name = "FuelReachability"
 	_fuel_help.hide()
-	information.add_child(_fuel_help)
+	tools.add_child(_fuel_help)
 	# Nottankdienst (T3): erscheint nur bei Treibstoffproblem oder offenem Auftrag; liest und bestellt ueber den Befehlsweg.
 	_tanker_panel = TANKER_PANEL.new()
-	information.add_child(_tanker_panel)
+	tools.add_child(_tanker_panel)
 	_tanker_panel.configure(Callable(self, "_tanker_view"), func(operation: String, payload: Dictionary) -> Variant: return _commands.call(operation, payload) if _commands.is_valid() else {}, UiTokens.FONT_14)
 	_status = _label("", UiTokens.FONT_16)
 	_status.tooltip_text = "Am Flugdeck abheben, dann den Zielorbit wählen. Ein Zielort wird erst mit Anflug starten betreten."
 	_status.name = "TravelStatus"
-	information.add_child(_status)
-	_build_course_box(information)
+	flight.add_child(_status)
+	_build_course_box(flight)
 	_abort = _button("AbortQuantum", "Sprung abbrechen", _cancel_current_travel)
 	_abort.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	information.add_child(_abort)
+	flight.add_child(_abort)
 	_progress = ProgressBar.new()
 	_progress.name = "QuantumProgress"
 	_progress.custom_minimum_size.y = 8
 	_progress.show_percentage = false
-	information.add_child(_progress)
+	flight.add_child(_progress)
 
 	_selection = _label("", UiTokens.FONT_16, UiTokens.TEXT_MUTED)
 	_selection.name = "SelectedDestination"
-	information.add_child(_selection)
+	flight.add_child(_selection)
 	var actions := VBoxContainer.new()
-	information.add_child(actions)
+	flight.add_child(actions)
 	_approach = _button("BeginApproach", "Anflug starten", _begin_approach)
 	_approach.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(_approach)
@@ -408,13 +429,13 @@ func _build() -> void:
 	actions.add_child(_land)
 	_boundary = _label("Ortskarte wird geladen.", UiTokens.FONT_16, UiTokens.TEAL)
 	_boundary.name = "LoadBoundary"
-	information.add_child(_boundary)
+	flight.add_child(_boundary)
 	_error = _label("", 14, UiTokens.RED)
 	_error.name = "CommandError"
-	information.add_child(_error)
-	information.add_child(_visit_list)
+	flight.add_child(_error)
+	tools.add_child(_visit_list)
 	_wing_panel = WING_PANEL.new()
-	information.add_child(_wing_panel)
+	tools.add_child(_wing_panel)
 	# Wing tools remain available below the destination actions.
 	_wing_panel.wing_focus_requested.connect(_on_map_craft_selected)
 	_wing_panel.configure(_provider, _commands)
@@ -423,9 +444,21 @@ func _build() -> void:
 	resized.connect(_layout_details)
 	_layout_details()
 
+func _add_detail_column(column_name: String) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.name = column_name
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", UiTokens.SPACE_4)
+	_details_grid.add_child(column)
+	return column
+
+
 func _layout_details() -> void:
 	if _details != null:
-		_details.custom_minimum_size.x = clampf(size.x * 0.23, 260, 320)
+		if _framed:
+			_place_framed_details()
+		else:
+			_details.custom_minimum_size.x = clampf(size.x * 0.23, 260, 320)
 	if _navigation != null:
 		# Im Rahmen schmale schwebende Baumspalte (240), sonst wie bisher.
 		_navigation.custom_minimum_size.x = 240.0 if _framed else clampf(size.x * 0.18, 210, 276)
@@ -541,12 +574,42 @@ func _float_map_behind() -> void:
 	_map_column.item_rect_changed.connect(_update_map_view_rect)
 	_canvas.resized.connect(_update_map_view_rect)
 
-## Schwebende Zielkarte (Rahmen): so hoch wie ihr Inhalt, hoechstens so hoch wie der Platz; darueber hinaus scrollt sie.
+func _place_framed_details() -> void:
+	var target: Control = _details_side if _orbit_visible else _details_bottom
+	var moved := _details.get_parent() != target
+	if moved:
+		_details.reparent(target, false)
+		_details.get_node("DetailsScroll").scroll_vertical = 0
+	var wide_band := not _orbit_visible and size.x >= 1140.0
+	_details_grid.columns = 1 if _orbit_visible or size.x < 850.0 else (4 if wide_band else 3)
+	_details_route.visible = wide_band and not _pending_jump.is_empty()
+	var readout: VBoxContainer = _course_box if _orbit_visible else (_details_route if wide_band else _details_tools)
+	if _course_text.get_parent() != readout:
+		_course_text.reparent(readout, false)
+		readout.move_child(_course_text, 1 if _orbit_visible else 0)
+	_course_heading.visible = _orbit_visible
+	if _orbit_visible:
+		_details.custom_minimum_size.x = clampf(size.x * 0.23, 260, 320)
+		_details.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		if moved: _destination_picture.custom_minimum_size.y = 124.0
+	else:
+		_details.custom_minimum_size.x = 0.0
+		_details.size_flags_vertical = Control.SIZE_FILL
+		_destination_picture.custom_minimum_size.y = 60.0
+
+
+## Das Systemband reserviert kompakt Hoehe; Zusatzinfos bleiben per Scrollen erreichbar.
+## Die lokale Orbitkarte hat weiter das vertikale Zielfeld.
 func _fit_details_height() -> void:
 	if not _framed or _details == null or _details_information == null: return
 	var body: Control = _details.get_parent() as Control
 	if body == null: return
 	var wanted := _details_information.get_combined_minimum_size().y + float(UiTokens.SPACE_8 * 2) + 2.0
+	if not _orbit_visible:
+		var band_height := clampf(size.y * 0.23, 100.0, 166.0)
+		var height := minf(wanted, band_height)
+		if absf(_details.custom_minimum_size.y - height) > 0.5: _details.custom_minimum_size.y = height
+		return
 	# Zu wenig Hoehe (z. B. 1280 x 720): zuerst das Gebietsbild verkleinern (124 bis 64 px), damit alles ohne Bildlauf passt.
 	if _destination_picture != null:
 		var overflow := wanted - body.size.y
@@ -829,13 +892,16 @@ func _update_reach_ring() -> void:
 func get_reach_ring() -> Dictionary:
 	return _canvas.call("get_reach_ring") if _canvas != null else {}
 
-## OM-Karte, breite Ansicht: Die Liste der Schiffe/Schiffsgruppen steht links (statt der Systemliste). Sonst, und in der schmalen
-## Ansicht, bleibt sie wie bisher im Zielfeld rechts. Es ist dasselbe Bedienelement, es wird nur umgehaengt.
+## Das gleiche Gruppen-Bedienelement wandert in der breiten OM-Ansicht in die linke Spalte.
 func _place_wing_panel() -> void:
 	if _wing_panel == null or _orbit_left == null or _details_information == null: return
 	var left: bool = _orbit_visible and size.x >= 1000.0
-	var target: Control = _orbit_left_box if left else _details_information
-	if _wing_panel.get_parent() != target: _wing_panel.reparent(target, false)
+	var target: Control = _orbit_left_box if left else _details_tools
+	if _wing_panel.get_parent() != target:
+		_wing_panel.reparent(target, false)
+	if _framed and not left:
+		# Gruppen bleiben im Band oberhalb langer Auftrags- und Ortsdetails erreichbar.
+		_details_tools.move_child(_wing_panel, _fuel_toggle.get_index() + 1)
 	_orbit_left.visible = left
 	# O5c: Links in der OM-Karte stehen Schiffe und Rotten als Karten, also aufgeklappt. Zurueck rechts gilt wieder die alte Wahl.
 	if left != _wing_forced_open:
@@ -1308,9 +1374,9 @@ func _build_course_box(parent: VBoxContainer) -> void:
 	_course_box.name = "CoursePanel"
 	_course_box.add_theme_constant_override("separation", 6)
 	parent.add_child(_course_box)
-	var heading := _label("KURS", UiTokens.FONT_20, UiTokens.TEXT)
-	heading.add_theme_font_override("font", APP_THEME.HEADING)
-	_course_box.add_child(heading)
+	_course_heading = _label("KURS", UiTokens.FONT_20, UiTokens.TEXT)
+	_course_heading.add_theme_font_override("font", APP_THEME.HEADING)
+	_course_box.add_child(_course_heading)
 	_course_text = _label("", UiTokens.FONT_16, UiTokens.TEAL)
 	_course_text.name = "CourseText"
 	_course_box.add_child(_course_text)
@@ -1456,6 +1522,8 @@ func _update_course(travel: Dictionary, phase: String) -> void:
 	_mode_manual.disabled = not has_craft
 	var pending := not _pending_jump.is_empty()
 	_course_box.visible = pending or available
+	if _details_route != null:
+		_details_route.visible = pending and _course_text.get_parent() == _details_route
 	_course_text.visible = pending
 	_course_start.visible = pending
 	if pending:

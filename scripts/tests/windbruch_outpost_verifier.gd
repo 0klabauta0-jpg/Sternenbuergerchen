@@ -92,7 +92,8 @@ func run() -> void:
 		else: existing += 1
 	check(missing.is_empty(), "every placed model exists (%s)" % str(missing))
 	check(kit > 30 and existing >= 5, "new Tripo pieces plus remaining project models (%d / %d)" % [kit, existing])
-	check(Array(presentation.get("pads", [])).size() == 3, "three landing pads")
+	var pad_ids: Array = Array(presentation.get("pads", [])).map(func(entry: Dictionary) -> String: return String(entry.get("id", "")))
+	check(pad_ids == ["fortified_pad_01", "windbruch_pad_02", "windbruch_pad_03", "templanon_pad"], "three existing pads and separate Templanon pad")
 	for pad: Dictionary in presentation.get("pads", []):
 		var flat := true
 		for tile in tiles:

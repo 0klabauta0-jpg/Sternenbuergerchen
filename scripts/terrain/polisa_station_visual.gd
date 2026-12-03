@@ -5,6 +5,10 @@ extends Node3D
 ## as the map tiles). Visual only: no collision, navigation or docking owner.
 const FACTS := "res://art/polisar_r09_20261114/layout_compiled.json"
 const MODEL: PackedScene = preload("res://Assets/curated/polisar_r09_20261114/polisar_station.glb")
+const FIELD_LAYOUT := "res://art/polisar_r09_20261114/layout_field_compiled.json"
+const FIELD_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_field.glb"
+const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
+const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
 const PERSON = preload("res://Assets/curated/frontier_illustrated_20261101/citizens_pass02/operator.glb")
 const HULL := "d8dad0"
@@ -21,13 +25,16 @@ const RING_DIAMETER := 170.0
 const REAR_ROOMS: Array[Dictionary] = [
 	{"id": "administration", "file": "verwaltung.glb", "center": Vector2(-14, -34), "width": 28.0, "title": "VERWALTUNG"},
 	{"id": "medical", "file": "krankenstation.glb", "center": Vector2(20, -32), "width": 20.0, "title": "KRANKENSTATION"}]
+@export var field_layout := false
 var _showcase_count := 0
 
 func _ready() -> void:
 	if get_child_count() > 0: return
 	name = "PolisarR09Visual"
-	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FACTS))
-	var model: Node3D = MODEL.instantiate()
+	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FIELD_LAYOUT if field_layout else FACTS))
+	var scene: PackedScene = load(FIELD_MODEL) if field_layout else MODEL
+	if scene == null: return
+	var model: Node3D = scene.instantiate()
 	model.name = "PolisarModel"
 	add_child(model)
 	var triangles := 0
@@ -100,11 +107,12 @@ func _label_room(room: Dictionary) -> void:
 func _build_showcase(item: Dictionary) -> void:
 	var r: Array = item.rect
 	var c := Vector2((float(r[0]) + float(r[2])) * .5, (float(r[1]) + float(r[3])) * .5)
-	var model: Node3D = PERSON.instantiate()
+	var model: Node3D = FIGURE.build_figure(String(item.armor), true, SCALE.UNITS_PER_METER) if field_layout else PERSON.instantiate()
+	if model == null: return
 	model.name = "Showcase_" + String(item.armor)
 	model.position = Vector3(c.x, float(item.height) + .08, c.y)
 	add_child(model)
-	ARMOR.apply_to_model(model, String(item.armor))
+	if not field_layout: ARMOR.apply_to_model(model, String(item.armor))
 	for player: AnimationPlayer in model.find_children("*", "AnimationPlayer", true, false):
 		player.play("idle"); player.advance(0); player.pause()
 	model.process_mode = Node.PROCESS_MODE_DISABLED
