@@ -19,6 +19,11 @@ class FakeShuttle extends RefCounted:
 class RecruitFlow extends Flow:
 	func _find_homebase_aircraft_definition(craft:String)->Dictionary:return {"craft_id":craft} if craft=="away_ship" else {}
 
+class BoardingClearance extends Navigation:
+	const HULL = [Vector2i(3, -1), Vector2i(3, 0), Vector2i(2, 1)]
+	func get_ground_clearance_mask() -> Dictionary:
+		return {"ok":true,"registry_id":terrain.get_instance_id(),"source_signature":"fixture_boarding_hull","blocked_cells":HULL}
+
 class BoardingFlow extends Flow:
 	func _find_homebase_aircraft_definition(craft:String)->Dictionary:return {"craft_id":craft,"type":"cutlass","crew_capacity":8} if craft=="ship" else {}
 
@@ -67,6 +72,7 @@ class Screen extends Node:
 func _finish()->void:
 	if failed==0:
 		_test_actual_boarding()
+		_test_boarding_waiters_leave_ingress()
 		_test_remote_binding_release()
 		_test_pilot_member_unboard()
 		_test_station_roster_identity()
@@ -128,6 +134,51 @@ func _boarding_rig()->Dictionary:
 	var placements:Array[Dictionary]=[{"unit_id":"base_person","grid":Vector2i.ZERO},{"unit_id":"other","grid":Vector2i(0,1)}]
 	rig.sim.admit_base_ground_people(rig.base,placements)
 	return rig
+
+func _test_boarding_waiters_leave_ingress() -> void:
+	var rig: Dictionary = _boarding_rig()
+	# Recreate the GM02 approach pocket with the same three hull cells.
+	for x in range(-2, 5):
+		for y in range(-2, 3):
+			var grid := Vector2i(x, y)
+			if rig.terrain.get_tile_at_grid(grid) == null:
+				rig.terrain.register_tile(TILE.new({"tile_id":str(grid), "grid_position":grid, "explicit_hex_ramps":true}))
+	var navigation := BoardingClearance.new()
+	navigation.terrain = rig.terrain
+	rig.base._navigation_graph = navigation
+	rig.screen.members.append("other")
+	var additions: Array[Dictionary] = []
+	for entry in [{"unit_id":"third", "grid":Vector2i(-1, 0)}, {"unit_id":"fourth", "grid":Vector2i(0, -1)}]:
+		var actor = BASE_ACTOR.new()
+		actor.unit_id = entry.unit_id
+		rig.base.add_child(actor)
+		rig.units.register_unit(entry.unit_id, actor)
+		rig.sim.register_known_unit(entry.unit_id, actor)
+		rig.base._states[entry.unit_id] = {"unit_id":entry.unit_id,"status":"outside","craft_id":"","bed_id":"","action":{},"last_result":{},"auto_rest_enabled":false}
+		rig.screen.members.append(entry.unit_id)
+		additions.append(entry)
+	var admitted: Dictionary = rig.sim.admit_base_ground_people(rig.base, additions)
+	var result: Dictionary = rig.base._board_team("ship", {"fireteam_id":"ft1"})
+	_check(admitted.ok and result.get("ok", false), "Four actual home actors can request boarding around a three-cell hull pocket")
+	if not admitted.ok or not result.get("ok", false):
+		rig.scene.free()
+		return
+	var goals: Dictionary = {}
+	for id in rig.screen.members:
+		goals[rig.terrain.world_to_grid(rig.base._states[id].action.target)] = true
+	var open_count := 0
+	for goal in goals:
+		for next in rig.terrain.get_legal_hex_neighbors(goal):
+			if not next in BoardingClearance.HULL and not goals.has(next):
+				open_count += 1
+				break
+	_check(goals.size() == 4 and open_count == 4, "Three fellow boarding destinations and the hull cannot seal another boarding goal")
+	rig.screen.boarding_ready = true
+	for step in range(160):
+		rig.sim._physics_process(0.1)
+	_check(rig.screen.board_requests == 1 and not rig.base.is_boarding_in_progress("ship") and rig.sim.get_hex_ground_planning_snapshot().units_by_id.is_empty(),
+		"All four people reach their approach through shared movement before a single transport commit")
+	rig.scene.free()
 
 func _test_actual_boarding()->void:
 	var rig:Dictionary=_boarding_rig()

@@ -122,7 +122,7 @@ func plan_base_ground_approaches(owner:Node,unit_ids:PackedStringArray,anchor:Ve
 		var grid:Vector2i=snapshot.units_by_id[id].grid
 		snapshot.units_by_id.erase(id)
 		if snapshot.occupant_by_grid.get(grid)==id:snapshot.occupant_by_grid.erase(grid)
-	var plan:Dictionary=HEX_ADMISSION_SCRIPT.new().plan_group(unit_ids,anchor,_hex_ground_registry,snapshot,19)
+	var plan:Dictionary=HEX_ADMISSION_SCRIPT.new().plan_group(unit_ids,anchor,_hex_ground_registry,snapshot,19,unit_ids.size()>1)
 	if not plan.ok:return plan
 	for entry in plan.placements:
 		if HEX_GRID_SCRIPT.distance(anchor,entry.grid)>2:return {"ok":false,"reason":"boarding_approach_unavailable"}
