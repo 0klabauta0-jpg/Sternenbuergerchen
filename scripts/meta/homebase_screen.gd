@@ -9713,7 +9713,8 @@ func _board_person(payload: Dictionary) -> Dictionary:
 		elif unit_id == gunner_id:
 			if _free_passenger_seats(craft) < 1:
 				return _operations_rejected("seats_full", "Kein freier Passagierplatz.")
-			seat_owner.call("release_gunner", craft_id)
+			if seat_owner == null or not bool(seat_owner.call("release_gunner", craft_id)):
+				return _operations_rejected("seat_change_unavailable", "Der Platzwechsel ist gerade nicht möglich.")
 		return {"ok": true, "operation": "board_person", "message": "", "unchanged": seat == "passenger" and unit_id != gunner_id}
 	if seat == "gunner" and not gunner_id.is_empty():
 		return _operations_rejected("gunner_taken", "Der Turmschützenplatz ist besetzt.")
@@ -9733,6 +9734,13 @@ func _board_person(payload: Dictionary) -> Dictionary:
 	if runtime != null and runtime.has_method("is_boarding_in_progress") and bool(runtime.call("is_boarding_in_progress", craft_id)):
 		return _operations_rejected("boarding_in_progress", "Das Schiff nimmt gerade noch jemanden auf. Gleich noch einmal versuchen.")
 	var target_team: String = _boarding_team_for_person(craft_id, unit_id)
+	# Preflight the prospective membership before creating or moving a team.
+	# The runtime checks again at boarding; callbacks may change state in between.
+	if runtime != null:
+		var prospective:PackedStringArray = _get_member_unit_ids_for_fireteam(target_team) if not target_team.is_empty() else PackedStringArray()
+		if not prospective.has(unit_id):prospective.append(unit_id)
+		var seat_check:Dictionary = runtime.call("validate_boarding_seats",craft_id,prospective,unit_id,seat)
+		if not seat_check.get("ok",false):return _operations_rejected(String(seat_check.get("reason","boarding_unavailable")),String(seat_check.get("message","Einsteigen gerade nicht möglich.")))
 	if target_team.is_empty():
 		_on_homebase_add_fireteam_pressed()
 		target_team = _focused_fireteam_id
@@ -9746,7 +9754,7 @@ func _board_person(payload: Dictionary) -> Dictionary:
 	var result: Dictionary = {"ok": true}
 	# Mit Basis-Laufzeit laeuft jede Person zum Schiff (auch zu einem schon stehenden Trupp); ohne sie genuegt das Eintragen.
 	if runtime != null or not team_staged_here:
-		result = request_operation("board", {"craft_id": craft_id, "fireteam_id": target_team, "unit_id": unit_id})
+		result = request_operation("board", {"craft_id": craft_id, "fireteam_id": target_team, "unit_id": unit_id, "requested_seat": seat})
 	if not bool(result.get("ok", false)):
 		if was_selected:
 			_assign_unit_to_fireteam(unit_id, current_team)

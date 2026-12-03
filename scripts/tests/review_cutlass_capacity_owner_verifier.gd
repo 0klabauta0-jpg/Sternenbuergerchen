@@ -1,0 +1,174 @@
+extends SceneTree
+## R14 exploration: real menu and normal points-purchase operations.
+## This does not claim that purchased people reached the battlefield.
+const GUARD=preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const MAP="res://maps/Ground_Mission02_128x128.json"
+var passed:=0
+var failed:=0
+func check(ok:bool,label:String)->bool:
+ if ok: passed+=1
+ else: failed+=1
+ print("PASS " if ok else "FAIL ",label)
+ return ok
+func _initialize()->void: call_deferred("run")
+func wait_for(predicate:Callable,seconds:float)->bool:
+ var deadline:=Time.get_ticks_msec()+int(seconds*1000.0)
+ while Time.get_ticks_msec()<deadline:
+  if predicate.call(): return true
+  await process_frame
+ return false
+func finish()->void:
+ if current_scene!=null: current_scene.queue_free();current_scene=null
+ await process_frame
+ print("CUTLASS_CAPACITY_OWNER %d/%d" % [passed,failed]);quit(1 if failed else 0)
+func run()->void:
+ if not GUARD.verdict_from_environment().get("ok",false): quit(2);return
+ var menu:Node=load("res://scenes/ui/main_menu.tscn").instantiate()
+ root.add_child(menu);current_scene=menu
+ for i in 5: await process_frame
+ var begin:Button=menu.get_node_or_null("MenuRail/MenuMargin/MenuVBox/MenuButtons/SingleplayerButton")
+ if not check(is_instance_valid(begin) and not begin.disabled,"normal skirmish menu is available"): await finish();return
+ begin.pressed.emit()
+ var map_button:Button=null
+ for button in menu.find_children("GefechtMap_*","Button",true,false):
+  if String(button.get_meta("map_path",""))==MAP:map_button=button;break
+ if not check(is_instance_valid(map_button) and not map_button.disabled,"GM02 is selectable"):await finish();return
+ map_button.button_pressed=true
+ var points:Button=menu.find_child("SkirmishPointsStart",true,false)
+ if not check(is_instance_valid(points) and not points.disabled,"normal points-base option is available"):await finish();return
+ points.pressed.emit()
+ var budget:Button=menu.find_child("StartBudget1500",true,false)
+ if not check(is_instance_valid(budget) and not budget.disabled,"1500-point base is selectable"):await finish();return
+ budget.pressed.emit()
+ if not check(await wait_for(func():return current_scene!=null and current_scene.scene_file_path=="res://scenes/meta/meta_layer_test.tscn",90.0),"normal menu starts real points flow"):await finish();return
+ var flow:Node=current_scene
+ if not check(await wait_for(func():return is_instance_valid(flow.get("_singleplayer_runtime")) and flow.has_meta("skirmish_map_start_status"),90.0),"normal map start reaches a reported state"):await finish();return
+ var runtime:Node=flow.get("_singleplayer_runtime")
+ print("R14_POINTS_INITIAL ",flow.get_meta("skirmish_map_start_status")," active_mission=",is_instance_valid(flow.get("_active_mission")))
+ if not check(not is_instance_valid(flow.get("_active_mission")),"empty points start remains at base before purchases"):await finish();return
+ var pad:Dictionary=runtime.call("request_operation","skirmish_build",{"item_id":"pad"})
+ if not check(pad.get("ok",false),"buy one real pad: "+str(pad)):await finish();return
+ var ship:Dictionary=runtime.call("request_operation","skirmish_ship",{"item_id":"cutlass"})
+ if not check(ship.get("ok",false),"buy real Cutlass: "+str(ship)):await finish();return
+ var pilot:Dictionary=runtime.call("request_operation","skirmish_person",{"role":"pilot","experience":"junior","armor":"suit","weapon":"pistol","candidate_index":0})
+ if not check(pilot.get("ok",false),"recruit real pilot: "+str(pilot)):await finish();return
+ var bought:=0
+ for i in 12:
+  var recruited:Dictionary=runtime.call("request_operation","skirmish_person",{"role":"operator","experience":"junior","armor":"suit","weapon":"pistol","candidate_index":0})
+  if not recruited.get("ok",false):
+   print("R14_POINTS_RECRUIT_STOP index=",i," result=",recruited)
+   break
+  bought+=1
+ check(bought==12,"12 operators acquired through normal points transactions, count="+str(bought))
+ var roster:Array=flow.get("_all_team_units")
+ print("R14_POINTS_ROSTER count=",roster.size()," aircraft=",flow.get("_homebase_aircraft_definitions")," pilot=",pilot)
+ check(roster.size()==13,"real base owns the pilot and 12 operators")
+ var screen:Node=flow.get_node_or_null("HomebaseScreen")
+ if not check(is_instance_valid(screen),"real homebase screen exists"):await finish();return
+ var teams:Array=screen.call("_get_fireteam_definitions_snapshot")
+ while teams.size()<3:
+  var old_size:=teams.size()
+  var added:Dictionary=screen.call("request_operation","add_fireteam",{})
+  teams=screen.call("_get_fireteam_definitions_snapshot")
+  if teams.size()<=old_size:
+   print("R14_POINTS_TEAM_STOP ",added)
+   break
+ if not check(teams.size()>=3,"three real fireteams available"):await finish();return
+ var assigned:=0
+ for person:Dictionary in roster:
+  if String(person.get("roster_role_category",""))=="pilot":continue
+  var team_id:=String(teams[assigned / 4].get("id",""))
+  var result:Dictionary=screen.call("request_operation","assign",{"unit_id":person.unit_id,"fireteam_id":team_id})
+  if not result.get("ok",false):
+   print("R14_POINTS_ASSIGN_STOP unit=",person.unit_id," team=",team_id," result=",result)
+   break
+  assigned+=1
+ check(assigned==12,"12 operators assigned via normal commands, count="+str(assigned))
+ var craft_id:=String(ship.get("craft_id",""))
+ var pilot_id:=String(pilot.get("unit_id",""))
+ var pilot_assignment:Dictionary=screen.call("request_operation","pilot",{"unit_id":pilot_id,"craft_id":craft_id})
+ if not check(pilot_assignment.get("ok",false),"normal pilot assignment: "+str(pilot_assignment)):await finish();return
+ var first_team:=String(teams[0].get("id",""))
+ var reentry:Dictionary={"called":false,"result":{}}
+ var base:Node=runtime.call("get_base_personnel_runtime")
+ var nested:=func()->void:
+  if reentry.called:return
+  reentry.called=true
+  reentry.result=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":String(teams[1].id)})
+ base.state_changed.connect(nested)
+ var boarded:Dictionary=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":first_team})
+ base.state_changed.disconnect(nested)
+ if not check(boarded.get("ok",false),"normal first-team boarding request: "+str(boarded)):await finish();return
+ check(reentry.called and reentry.result.get("reason")=="boarding_in_progress","synchronous second team is rejected while first boarding is being committed")
+ var first_ids:Array=Array(screen.call("_get_member_unit_ids_for_fireteam",first_team))
+ first_ids.append(pilot_id)
+ var aboard:=await wait_for(func():
+  var got:Dictionary={}
+  for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
+   if person.get("status")=="aboard" and person.get("craft_id")==craft_id:got[String(person.get("unit_id",""))]=true
+  for id in first_ids:
+   if not got.has(String(id)):return false
+  return true
+ ,120.0)
+ if not check(aboard,"first team and pilot physically reach and board Cutlass"):await finish();return
+ var craft_view:Dictionary=Array(screen.call("get_operations_snapshot",false).get("crafts",[]))[0]
+ var seat:Dictionary=load("res://scripts/ui/components/ship_detail_panel.gd").seat_layout(craft_view)
+ check(int(seat.get("passengers",-1))==6,"existing Cutlass seat layout supplies six passenger places")
+ var second_team:=String(teams[1].get("id",""))
+ var navigation:Dictionary=screen.call("request_operation","navigate",{"mode":"mission"})
+ check(navigation.get("ok",false),"normal operations navigation opens the flight deck")
+ var focused:Dictionary=screen.call("request_operation","focus_fireteam",{"fireteam_id":second_team})
+ check(focused.get("ok",false),"second team can be selected normally")
+ var presenter:Node=screen.get("_operations_presenter")
+ if presenter!=null:
+  presenter.call("refresh")
+  var board_button:Button=presenter.get("_board")
+  var ui_before:Dictionary=base.call("get_snapshot").duplicate(true)
+  print("CUTLASS_CAPACITY_UI button_visible=",board_button.is_visible_in_tree() if board_button!=null else false," disabled=",board_button.disabled if board_button!=null else true)
+  if board_button!=null and board_button.is_visible_in_tree() and not board_button.disabled:
+   board_button.pressed.emit()
+   check(base.call("get_snapshot")==ui_before,"visible boarding button cannot start an over-capacity walk")
+   var feedback:Label=presenter.get("_feedback")
+   check(feedback!=null and feedback.text.contains("Nicht genug Plätze"),"boarding button explains the existing seat limit")
+  else:
+   check(false,"normal boarding button is visible and enabled for the second team")
+ else:check(false,"normal homebase presenter exists")
+ var before_payload:Array=Array(screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw",craft_id)).duplicate()
+ var before_state:Dictionary=base.call("get_snapshot").duplicate(true)
+ var next:Dictionary=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":second_team})
+ print("CUTLASS_CAPACITY_SECOND ",next)
+ check(not next.get("ok",false) and String(next.get("reason",""))=="seats_full","second four-person team is rejected before overfilling")
+ check(Array(screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw",craft_id))==before_payload,"rejected team does not enter transport payload")
+ check(base.call("get_snapshot")==before_state,"rejected team does not change personnel or walking state")
+ var candidates:=PackedStringArray(screen.call("_get_member_unit_ids_for_fireteam",second_team))
+ if not check(candidates.size()>=4,"second team supplies distinct single-person candidates"):await finish();return
+ for i in 3:
+  var person_id:=String(candidates[i])
+  var requested_seat:="gunner" if i==2 else "passenger"
+  var single_reentry:Dictionary={"called":false,"result":{}}
+  var nested_person:=func(_units:Variant,_teams:Variant)->void:
+   if single_reentry.called:return
+   single_reentry.called=true
+   single_reentry.result=screen.call("request_operation","board_person",{"craft_id":craft_id,"unit_id":String(candidates[3]),"seat":"passenger"})
+  var nested_team_before:String=String(screen.call("_get_fireteam_id_for_unit",String(candidates[3])))
+  if i==1:screen.fireteam_context_changed.connect(nested_person)
+  var single:Dictionary=screen.call("request_operation","board_person",{"craft_id":craft_id,"unit_id":person_id,"seat":requested_seat})
+  if i==1:
+   screen.fireteam_context_changed.disconnect(nested_person)
+   print("CUTLASS_SINGLE_REENTRY ",single_reentry," outer=",single)
+   check(single_reentry.called and not single_reentry.result.get("ok",false) and single_reentry.result.get("reason")=="seats_full","nested seventh passenger is rejected during fireteam signal")
+   check(String(screen.call("_get_fireteam_id_for_unit",String(candidates[3])))==nested_team_before,"nested refusal preserves the other person's fireteam")
+  if not check(single.get("ok",false),"normal individual "+requested_seat+" request accepted: "+str(single)):await finish();return
+  var landed:=await wait_for(func():
+   for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
+    if person.get("unit_id")==person_id and person.get("status")=="aboard" and person.get("craft_id")==craft_id:return not base.call("is_boarding_in_progress",craft_id)
+   return false
+  ,120.0)
+  if not check(landed,"individual "+requested_seat+" physically boards"):await finish();return
+ check(String(base.call("get_gunner_id",craft_id))==String(candidates[2]),"six passengers and the individually boarded gunner retain separate seats")
+ var team_before:String=String(screen.call("_get_fireteam_id_for_unit",String(candidates[3])))
+ var before_single:Dictionary=base.call("get_snapshot").duplicate(true)
+ var over:Dictionary=screen.call("request_operation","board_person",{"craft_id":craft_id,"unit_id":String(candidates[3]),"seat":"passenger"})
+ check(not over.get("ok",false) and over.get("reason")=="seats_full","seventh passenger is refused")
+ check(base.call("get_snapshot")==before_single and String(screen.call("_get_fireteam_id_for_unit",String(candidates[3])))==team_before,"seventh passenger refusal preserves personnel and fireteam membership")
+ await finish()

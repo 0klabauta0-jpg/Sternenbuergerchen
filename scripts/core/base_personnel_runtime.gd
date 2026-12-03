@@ -19,6 +19,8 @@ var _unavailable_unit_reasons: Dictionary = {}
 var _beds: Dictionary = {}
 var _sequence: int = 0
 var _board_groups: Dictionary = {}
+var _boarding_reservations: Dictionary = {}
+const SHIP_SEAT_CONTRACT = preload("res://scripts/mission/ship_seat_layout_contract.gd")
 var _polisa_shuttle_board_requests: Dictionary = {}
 var _poll_seconds: float = 0.0
 var _navigation_graph: RefCounted
@@ -1211,9 +1213,45 @@ func _pad_world(craft_id: String = "") -> Vector2:
 			var target:=_world(pad.get("interaction_grid", pad.grid))
 			return _navigation_graph.call("nearest_available_world",target) if _navigation_graph!=null and not _navigation_graph.call("is_available_world",target) else target
 	return _world(pads[0].get("interaction_grid", pads[0].grid)) if not pads.is_empty() else _world(_layout.avatar_spawn_grid)
+## Pure seat preflight; the caller must revalidate at the actual boarding boundary.
+func validate_boarding_seats(craft:String,members:PackedStringArray,unit_id:String="",requested_seat:String="")->Dictionary:
+	if _boarding_reservations.has(craft) or _board_groups.has(craft):
+		return _reject("boarding_in_progress","Dieses Schiff nimmt bereits einen Trupp auf")
+	if not is_instance_valid(_screen) or not _screen.has_method("_get_assigned_pilot_id"):
+		return _reject("boarding_unavailable","Schiffsbelegung ist nicht verfügbar.")
+	var pilot:=String(_screen.call("_get_assigned_pilot_id",craft))
+	if not is_instance_valid(_flow) or not _flow.has_method("_find_homebase_aircraft_definition"):
+		return _reject("boarding_unavailable","Schiffsbelegung ist nicht verfügbar.")
+	var definition:Dictionary=Dictionary(_flow.call("_find_homebase_aircraft_definition",craft))
+	if definition.is_empty():return _reject("craft_busy","Schiff nicht an der Basis verfuegbar")
+	var layout:Dictionary=SHIP_SEAT_CONTRACT.home_layout(definition)
+	var gunner:=String(_gunner_by_craft.get(craft,""))
+	var requested_gunner:=unit_id if requested_seat=="gunner" else ""
+	if not requested_gunner.is_empty():
+		if not members.has(requested_gunner) or requested_gunner==pilot or int(layout.gunner)<=0:return _reject("invalid_gunner","Turmschützenplatz nicht verfügbar")
+		if not gunner.is_empty() and gunner!=requested_gunner:return _reject("gunner_taken","Der Turmschützenplatz ist besetzt.")
+		for other in _gunner_by_craft:
+			if other!=craft and _gunner_by_craft[other]==requested_gunner:return _reject("gunner_elsewhere","Die Person ist schon Turmschütze eines anderen Schiffs.")
+		gunner=requested_gunner
+	var existing:Variant=_gunner_payload_ids(craft)
+	if existing==null:return _reject("boarding_unavailable","Schiffsbelegung ist nicht verfügbar.")
+	var occupants:Dictionary={}
+	for member in PackedStringArray(existing):occupants[String(member)]=true
+	for member in members:occupants[String(member)]=true
+	for occupant_id in _states:
+		var current:Dictionary=_states[occupant_id]
+		var action:Dictionary=Dictionary(current.get("action",{}))
+		if (current.get("status")=="aboard" and current.get("craft_id")==craft) or (action.get("type")=="crew_board" and action.get("craft_id")==craft):occupants[String(occupant_id)]=true
+	occupants.erase(pilot)
+	occupants.erase(gunner)
+	if occupants.size()>int(layout.passengers):return _reject("seats_full","Nicht genug Plätze: %d benötigt, %d verfügbar." % [occupants.size(),int(layout.passengers)])
+	return {"ok":true}
+
 func _board_team(craft: String, payload: Dictionary) -> Dictionary:
 	if not _at_home() or craft.is_empty() or bool(_screen.call("_operations_craft_busy", craft)):
 		return _reject("craft_busy", "Schiff nicht an der Basis verfuegbar")
+	if _boarding_reservations.has(craft):
+		return _reject("boarding_in_progress", "Dieses Schiff nimmt bereits einen Trupp auf")
 	var team := String(payload.get("fireteam_id", "ft1"))
 	if _board_groups.has(craft):
 		if String(_board_groups[craft].payload.fireteam_id) == team:
@@ -1230,6 +1268,9 @@ func _board_team(craft: String, payload: Dictionary) -> Dictionary:
 	var pilot := String(_screen.call("_get_assigned_pilot_id", craft))
 	if not pilot.is_empty() and not ids.has(pilot):
 		ids.append(pilot)
+	var seat_result:Dictionary=validate_boarding_seats(craft,members,String(payload.get("unit_id","")),String(payload.get("requested_seat","")))
+	if not seat_result.get("ok",false):return seat_result
+	var requested_gunner:=String(payload.get("unit_id","")) if payload.get("requested_seat","")=="gunner" else ""
 	for id in ids:
 		var wounded_block := _unit_block_rejection(String(id))
 		if not wounded_block.is_empty(): return wounded_block
@@ -1260,14 +1301,22 @@ func _board_team(craft: String, payload: Dictionary) -> Dictionary:
 			var path: Array = _navigation_graph.call("find_world_path", get_actor(id).position, target)
 			if (path.is_empty() and get_actor(id).position.distance_to(target) > 0.5) or (not path.is_empty() and Vector2(path[-1]).distance_to(target) > 0.5):
 				return _reject("target_unreachable", "Kein begehbarer Weg zum Schiff")
+	_boarding_reservations[craft]=true
+	var previous_gunner:=String(_gunner_by_craft.get(craft,""))
+	if not requested_gunner.is_empty():_gunner_by_craft[craft]=requested_gunner
 	for id in ids:
 		if _states[id].status == "aboard" and _states[id].craft_id == craft:
 			continue
 		var result := _walk(id, approaches.get(String(id),_pad_world(craft)), {"type":"crew_board","craft_id":craft})
 		if not result.ok:
+			if not requested_gunner.is_empty():
+				if previous_gunner.is_empty():_gunner_by_craft.erase(craft)
+				else:_gunner_by_craft[craft]=previous_gunner
+			_boarding_reservations.erase(craft)
 			_board_groups.erase(craft)
 			return result
 	_board_groups[craft] = {"ids":ids,"payload":{"craft_id":craft,"fireteam_id":team},"committed":payload_craft == craft,"previously_aboard":previously_aboard}
+	_boarding_reservations.erase(craft)
 	return {"ok":true,"pending":true}
 func _unboard(id: String, craft: String, payload: Dictionary) -> Dictionary:
 	var state: Dictionary = _states[id]
@@ -1861,12 +1910,7 @@ func _gunner_seat_count(craft_id:String)->int:
 	if not is_instance_valid(_flow) or not _flow.has_method("_find_homebase_aircraft_definition"):return 0
 	var definition:Dictionary=Dictionary(_flow.call("_find_homebase_aircraft_definition",craft_id))
 	if definition.is_empty():return 0
-	# Startschiff ohne model_id/crew_capacity ist die Cutlass (Katalogwert 8), gleiche Vorgabe wie in der Schiffskarte.
-	var model_id:String=String(definition.get("model_id",""))
-	var capacity:int=int(definition.get("crew_capacity",0))
-	if capacity<=0 and model_id in ["","cutlass"] and String(definition.get("craft_type",""))=="dropship":
-		model_id="cutlass";capacity=8
-	return int(preload("res://scripts/ui/components/ship_detail_panel.gd").seat_layout({"model_id":model_id,"crew_capacity":capacity}).gunner)
+	return int(SHIP_SEAT_CONTRACT.home_layout(definition).gunner)
 ## Unit ids im Trupp-Payload des Schiffs; null, wenn kein Payload-Leser da ist (dann gilt der Owner-Zustand unveraendert).
 func _gunner_payload_ids(craft_id:String)->Variant:
 	if not is_instance_valid(_screen) or not _screen.has_method("_get_homebase_direct_payload_fireteam_ids_for_craft_raw") or not _screen.has_method("_get_member_unit_ids_for_fireteam"):return null
@@ -1880,6 +1924,7 @@ func _gunner_reject(reason:String,message:String)->Dictionary:
 ## Turmschuetze setzen oder wechseln. Gleiche Person auf gleichem Schiff = ok (unveraendert). Ein belegter Platz wird erst
 ## frei, wenn der Besetzer nicht mehr im Payload des Schiffs steht.
 func assign_gunner(craft_id:String,unit_id:String)->Dictionary:
+	if _boarding_reservations.has(craft_id):return _gunner_reject("boarding_in_progress","Das Schiff nimmt gerade jemanden auf.")
 	if craft_id.is_empty() or unit_id.is_empty():return _gunner_reject("invalid_gunner","Platz nicht verfügbar")
 	if _gunner_seat_count(craft_id)<=0:return _gunner_reject("no_gunner_seat","Dieses Schiff hat keinen Turmschützenplatz.")
 	if unit_id==_gunner_pilot_id(craft_id):return _gunner_reject("pilot_seat","Der Pilot sitzt im Pilotplatz.")
@@ -1896,6 +1941,7 @@ func assign_gunner(craft_id:String,unit_id:String)->Dictionary:
 	_gunner_by_craft[craft_id]=unit_id
 	return {"ok":true,"unchanged":false}
 func release_gunner(craft_id:String)->bool:
+	if _boarding_reservations.has(craft_id):return false
 	return _gunner_by_craft.erase(craft_id)
 ## Austritt aus dem Payload: jede Person der Liste verliert ihren Turmschuetzensitz. Rueckgabe: Zahl der freigegebenen Plaetze.
 func release_gunner_units(unit_ids:PackedStringArray)->int:
