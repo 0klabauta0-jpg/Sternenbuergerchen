@@ -14965,6 +14965,23 @@ func _refresh_campaign_pilot_selector(card_panel: Control, card: Dictionary) -> 
 	selector.mouse_filter = Control.MOUSE_FILTER_STOP
 
 
+## Read-only access for the field inventory. Match the boarding check against
+## the ground owner's cell even while the rendered actor is between cells.
+func is_campaign_unit_at_ship_access(craft_id: String, unit: Node2D) -> bool:
+	if not is_instance_valid(unit) or not _is_parked_campaign_dropship(craft_id):
+		return false
+	var position := unit.global_position
+	if _requires_hex_deployment_owner():
+		if not _has_live_hex_deployment_owner():
+			return false
+		var simulation: Node = get_node("../SimulationRoot")
+		var logical: Variant = simulation.get_hex_logical_unit_position(String(unit.call("get_unit_id")))
+		if not logical is Vector2:
+			return false
+		position = logical
+	return _campaign_unit_near_boarding_ship(craft_id, position, _campaign_landed_craft_position(craft_id))
+
+
 func _campaign_unit_near_boarding_ship(craft_id:String,unit_position:Vector2,ship_position:Vector2)->bool:
 	if _requires_hex_deployment_owner():
 		var access:Dictionary=get_campaign_ground_ship_access(craft_id)
@@ -29748,56 +29765,62 @@ func _start_campaign_return_gather(waypoint, execution_state: Dictionary) -> boo
 		execution_state["hex_execution_scope"]=scope
 		context.crew=_fireteam_movement_controller.call("filter_hex_execution_scope",scope.return_crew,context.crew,simulation_root)
 	if _campaign_return_crew_near(context,112.0):return false
+	var token := "campaign-return-gather:" + String(waypoint.waypoint_id)
+	var commands := _build_campaign_return_gather_commands(context.crew, context.position, int(execution_state.get("phase", -1)), token)
+	if commands.is_empty(): return false
+	for command in commands: simulation_root.call("enqueue_command", command)
+	execution_state["campaign_return_gather"] = true
+	return true
+
+
+func _build_campaign_return_gather_commands(crew: Array, anchor: Vector2, phase: int, token: String, radius: float = 96.0) -> Array[Dictionary]:
 	var simulation := get_node_or_null("../SimulationRoot")
 	var terrain: Node = _get_terrain_registry()
-	if simulation == null or terrain == null: return false
+	if simulation == null or terrain == null: return []
 	var approach_targets:Dictionary={}
 	if simulation.is_hex_ground_runtime_active():
 		var ids:=PackedStringArray()
-		for unit:Node2D in Array(context.crew):
+		for unit:Node2D in crew:
 			if int(unit.call("get_health"))>0:ids.append(String(unit.call("get_unit_id")))
-		var plan:Dictionary=simulation.plan_hex_ground_actor_approach(ids,context.position,96.0)
-		if not plan.ok:return false
+		var plan:Dictionary=simulation.plan_hex_ground_actor_approach(ids,anchor,radius)
+		if not plan.ok:return []
 		approach_targets=plan.targets
-	var commands: Array = []
-	for unit: Node2D in Array(context.crew):
+	var commands: Array[Dictionary] = []
+	for unit: Node2D in crew:
 		if int(unit.call("get_health")) <= 0: continue
 		var command = UNIT_COMMAND_SCRIPT.new()
 		command.unit_id = String(unit.call("get_unit_id"))
 		command.team_id = String(unit.call("get_team_id"))
 		command.priority = 12
-		command.phase = int(execution_state.get("phase",-1))
+		command.phase = phase
 		command.source_command_type = "move"
 		command.target_position = unit.global_position
 		command.command_type = UNIT_COMMAND_SCRIPT.TYPE_HOLD_POSITION
-		var needs_move:bool=unit.global_position.distance_to(Vector2(context.position))>112.0
+		var needs_move:bool=unit.global_position.distance_to(anchor)>112.0
 		if approach_targets.has(command.unit_id):
 			var ground:Dictionary=simulation.get_hex_unit_state(command.unit_id)
 			needs_move=ground.grid!=terrain.world_to_grid(approach_targets[command.unit_id]) or ground.movement_state.moving or ground.route_state.has_commitments
 		if needs_move:
-			var direction := Vector2(context.position).direction_to(unit.global_position)
+			var direction := anchor.direction_to(unit.global_position)
 			var found:bool=approach_targets.has(command.unit_id)
 			if found:command.target_position=approach_targets[command.unit_id]
 			for angle in ([] if found else [0.0,60.0,-60.0,120.0,-120.0,180.0]):
-				var desired := Vector2(context.position)+direction.rotated(deg_to_rad(angle))*56.0
+				var desired := anchor+direction.rotated(deg_to_rad(angle))*56.0
 				var resolved: Dictionary = terrain.call("resolve_walkable_target",desired)
 				var target := Vector2(resolved.get("replacement_position",desired))
-				if target.distance_to(Vector2(context.position)) > 88.0: continue
+				if target.distance_to(anchor) > 88.0: continue
 				command.target_position = target
 				found = true
 				break
-			if not found: return false
+			if not found: return []
 			command.command_type = UNIT_COMMAND_SCRIPT.TYPE_MOVE_TO_POSITION
 			command.move_speed_factor = 1.0
-		if not bool(command.call("is_valid")): return false
+		if not bool(command.call("is_valid")): return []
 		var data: Dictionary = command.to_dict()
-		data["command_token"] = "campaign-return-gather:%s:%s" % [String(waypoint.waypoint_id),String(command.unit_id)]
+		data["command_token"] = "%s:%s" % [token, String(command.unit_id)]
 		data["requeue_until_target"] = command.command_type == UNIT_COMMAND_SCRIPT.TYPE_MOVE_TO_POSITION
 		commands.append(data)
-	if commands.is_empty(): return false
-	for command: Dictionary in commands: simulation.call("enqueue_command",command)
-	execution_state["campaign_return_gather"] = true
-	return true
+	return commands
 
 
 func _try_replace_arrived_computer_approach(fireteam_id: String, phase_index: int) -> bool:
@@ -35102,7 +35125,12 @@ func _campaign_landed_craft_position(craft_id: String) -> Vector2:
 func request_campaign_extraction(craft_id: String) -> Dictionary:
 	if not get_parent().has_meta("campaign_ground_pilot_id") or not _is_parked_campaign_dropship(craft_id):
 		return {"ok": false, "reason": "craft_not_landed", "message": "Schiff muss zum Einsteigen gelandet sein"}
+	var hex_required := _requires_hex_deployment_owner()
+	var simulation := get_node_or_null("../SimulationRoot")
+	if hex_required and not _has_live_hex_deployment_owner():
+		return {"ok": false, "reason": "hex_ground_unavailable", "message": "Bodenteam noch nicht verfügbar"}
 	var teams := PackedStringArray()
+	var ground_crew: Array = []
 	var crew: Array = _campaign_craft_crew(craft_id)
 	# Mit Ausfallregeln: Liegende werden uebersprungen (Tragen gibt es noch nicht); abgelehnt wird nur ohne flugfaehigen Piloten oder ohne eine einsatzfaehige Person.
 	var casualties: Array = _campaign_boarding_casualties(crew)
@@ -35116,17 +35144,29 @@ func request_campaign_extraction(craft_id: String) -> Dictionary:
 		var id := String(unit.call("get_unit_id"))
 		if int(unit.call("get_health")) <= 0:
 			return {"ok": false, "reason": "crew_unavailable", "message": "Eine Bodenperson ist nicht einsatzfaehig"}
-		if _deployed_unit_ids.has(id):
+		if _deployed_unit_ids.has(id) or (hex_required and not simulation.get_hex_unit_state(id).is_empty()):
+			ground_crew.append(unit)
 			var team := String(unit.call("get_fireteam_id"))
 			if not teams.has(team): teams.append(team)
-	if not teams.is_empty():
+	if not ground_crew.is_empty():
 		var access:Dictionary=get_campaign_ground_ship_access(craft_id)
 		if not access.get("ok",false):return {"ok":false,"reason":access.get("reason","ground_ship_access_unavailable"),"message":"Zugang zum Schiff ist blockiert"}
-		var level_text:String=_campaign_level_mismatch_text(access,crew.filter(func(unit:Node):return _deployed_unit_ids.has(String(unit.call("get_unit_id")))))
+		var level_text := _campaign_level_mismatch_text(access, ground_crew)
 		if not level_text.is_empty():return {"ok":false,"reason":"ship_level_mismatch","message":level_text}
 		_set_selected_fireteams(teams, false)
-		if _create_waypoints_for_selected_fireteams(access.position, true).is_empty():return {"ok":false,"reason":"movement_blocked","message":"Rueckweg zum Schiff ist noch nicht bereit"}
-		if not execute_selected_fireteam_orders():
+		if hex_required:
+			# A formation anchor can leave individual members outside the admission
+			# radius. Route the ship's actual ground crew, including its pilot.
+			var phase := _get_live_order_phase_index()
+			var commands := _build_campaign_return_gather_commands(ground_crew, access.position, phase,
+				"campaign-extraction:" + craft_id, CAMPAIGN_BOARDING_RADIUS)
+			if commands.is_empty():
+				return {"ok": false, "reason": "movement_blocked", "message": "Rückweg zum Schiff ist noch nicht bereit"}
+			for team in teams:
+				_interrupt_active_plan_for_ad_hoc(team)
+			for command in commands:
+				simulation.call("enqueue_command", command)
+		elif _create_waypoints_for_selected_fireteams(access.position, true).is_empty() or not execute_selected_fireteam_orders():
 			return {"ok": false, "reason": "movement_blocked", "message": "Rueckweg zum Schiff ist noch nicht bereit"}
 	_transport_state.begin_extraction(craft_id)
 	_set_mission_dropship_card_feedback(craft_id, "Trupp geht zum Schiff und steigt ein")
