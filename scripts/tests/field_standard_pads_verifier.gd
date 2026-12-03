@@ -1,5 +1,6 @@
 extends SceneTree
 ## The actual prepared maps, renderer, hull raster, landing contract and saves.
+const ROOFS := preload("res://scripts/terrain/frontier_reference_roofs.gd")
 const BLOCK := preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const REGISTRY := preload("res://scripts/terrain/terrain_registry.gd")
 const HISTORY := preload("res://scripts/mission/field_scale_checkpoint_map.gd")
@@ -132,9 +133,11 @@ func _verify_gm01_current_fixtures(view: Node, registry: Node) -> void:
 	for item in [["FieldHomePod", GM01.FIELD_HOME], ["FieldWarehouse", GM01.FIELD_WAREHOUSE],
 			["FieldWarehouseEast", GM01.FIELD_WAREHOUSE]]:
 		var structure := layout.get_node_or_null(item[0]) as Node3D
+		var roof := structure.find_child("Dach", true, false) as MeshInstance3D if structure != null else null
+		var asset := ROOFS.HOME if item[1] == GM01.FIELD_HOME else ROOFS.HALL
 		_check(structure != null and structure.scene_file_path == item[1]
-			and structure.find_child("Runddach", true, false) != null,
-			"GM01 " + item[0] + " uses its updated building and rounded roof")
+			and roof != null and roof.mesh == ROOFS.source_mesh(asset),
+			"GM01 " + item[0] + " uses its updated building and authored roof")
 	var worklife := layout.get_node_or_null("FrontierUseGroups") as Node3D
 	var table := worklife.get_node_or_null("Working_table-display") as Node3D if worklife != null else null
 	var bench := worklife.get_node_or_null("ArrivalBench") as MeshInstance3D if worklife != null else null

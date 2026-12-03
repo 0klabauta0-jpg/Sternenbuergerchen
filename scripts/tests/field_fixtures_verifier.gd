@@ -74,13 +74,15 @@ func _verify_reference_roofs(path: String, view: Node, dressing: Node3D) -> void
 	var count := 0
 	var rounded := 0
 	for visual: Node in dressing.get_children():
-		if not DRESSING.REFERENCE_ROOFS.has(visual.scene_file_path):
+		if visual.scene_file_path not in [ROOFS.HOME_MODEL, ROOFS.HALL_MODEL]:
 			continue
 		count += 1
-		if visual.find_child("Runddach", true, false) != null:
+		var roof := visual.find_child("Dach", true, false) as MeshInstance3D
+		var asset := ROOFS.HOME if visual.scene_file_path == ROOFS.HOME_MODEL else ROOFS.HALL
+		if roof != null and roof.mesh == ROOFS.source_mesh(asset) and not roof.has_node("Runddach"):
 			rounded += 1
 	_check(count > 0 and rounded == count,
-		path.get_file() + " uses rounded roofs for all %d matching buildings" % count)
+		path.get_file() + " uses the authored roof meshes on all %d matching buildings" % count)
 
 
 func _verify_reference_terrain_history(current: Node) -> void:
@@ -172,18 +174,18 @@ func _verify_aschental_feedback(props: Array, map: TerrainMapData, dressing: Nod
 			continue
 		count += 1
 		var node := _prop_node(item, dressing)
-		var cap := node.find_child("Runddach", true, false) as MeshInstance3D if node != null else null
-		_check(cap != null and cap.mesh != null and cap.mesh.get_aabb().size.y > 0.0 and cap.visible,
-			"Aschental standalone building %d exposes a curved roof mesh" % count)
+		var roof := node.find_child("Dach", true, false) as MeshInstance3D if node != null else null
+		var asset := ROOFS.HOME if node != null and node.scene_file_path == ROOFS.HOME_MODEL else ROOFS.HALL
+		_check(roof != null and roof.mesh == ROOFS.source_mesh(asset) and roof.visible,
+			"Aschental standalone building %d exposes the authored roof" % count)
 	_check(count == 2, "Aschental checks both standalone buildings requested in the feedback")
 	var pump_station := _prop_node(_prop_spec(props, "aschental_pumpstation"), dressing)
 	if not _check_value(pump_station != null, "Aschental instantiates its reviewed pump station"):
 		return
-	for id in ["Homepoddach", "Gangdach", "Kreuzungsdach"]:
-		var panel := pump_station.find_child(id, true, false)
-		var cap := panel.find_child("Runddach", true, false) as MeshInstance3D if panel != null else null
-		_check(cap != null and cap.mesh != null and cap.mesh.get_aabb().size.y > 0.0 and cap.visible,
-			"Aschental " + id + " shows the rounded roof in its existing cutaway hierarchy")
+	for id in ["Homepoddach", "Gangdach", "Kreuzungsdach", "Werkstattdach"]:
+		var panel := pump_station.find_child(id, true, false) as MeshInstance3D
+		_check(panel != null and panel.has_meta(&"reference_roof") and panel.visible,
+			"Aschental " + id + " shows the authored roof in its existing cutaway hierarchy")
 	_check(pump_station.find_child("Ansaugfilter", true, false) != null
 		and pump_station.find_child("Ansaugsockel_im_Kies", true, false) == null,
 		"Aschental intake uses the revised filter at the existing pipe")
