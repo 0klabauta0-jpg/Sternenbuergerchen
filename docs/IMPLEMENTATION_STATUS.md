@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Kürzere Bildspitzen nach GO und schnellerer Basisstart
+
+Das sichtbare Hexgitter wird abschnittsweise aktualisiert. Gefechtssicht und Gegnerdeckung sparen wiederholte Arbeit, und die eigene Cutlass behält beim An- und Abflug ihre darstellenden Knoten. Briefing, Minikarte und der geprüfte Basisstart verwenden geladene Kartendaten weiter. Der native Vergleich und Save/Continue stehen im [Prüfbeleg](tasks/GO_BASIS_PERFORMANCE_2026_12_03.md).
+
 ## 2026-12-03 – Waffengriff in Figurenvorschau und Einsatz
 
 Die vier Tripo-Rüstungen verwenden für Kompaktwaffe und Standardgewehr kalibrierte Fingerstellungen am tatsächlichen Griffstück. Der Einsatz bäckt sie in den bestehenden Animationspfad ein und die Vorschau liest dieselben Profile. [Messung und Spielprüfung](tasks/FIGUREN_VORSCHAU_WAFFENGRIFF_2026_12_03.md).
