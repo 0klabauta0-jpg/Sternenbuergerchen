@@ -2,6 +2,7 @@ extends SceneTree
 ## Actual current skirmish menu, normal timed drop and normal TAKE/GO.
 ## No forced transport, movement, contact, damage or simulation time.
 const GUARD=preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const WINDOW=preload("res://scripts/tests/review_r14_frame_window.gd")
 const MENU="res://scenes/ui/main_menu.tscn"
 const META="res://scenes/meta/meta_layer_test.tscn"
 const MAP="res://maps/Ground_Mission01_32x32.json"
@@ -52,24 +53,9 @@ func _observe_actors(registry:Node)->void:
   _seen_actors[id]={"team":String(actor.call("get_team_id")),"health":actor.call("get_health")}
   if actor.has_signal("damage_applied"): actor.damage_applied.connect(_damage.bind(id))
 func _has_correlated_hit(min_frame:int=-1,max_frame:int=9223372036854775807)->bool:
- for hit in hits:
-  if int(hit.get("process_frame",-1))<min_frame or int(hit.get("process_frame",-1))>max_frame: continue
-  var context:Dictionary=hit.context
-  var event_id:=String(context.get("fire_event_id",""))
-  if event_id.is_empty() or not observed_fire.has(event_id): continue
-  var event:Dictionary=observed_fire[event_id]
-  if bool(event.get("combat_hit",false)) and String(event.get("target_unit_id",""))==String(hit.id) and float(hit.amount)>0.0: return true
- return false
+ return WINDOW.has_hit(hits,observed_fire,min_frame,max_frame)
 func _sample_window_complete(min_frame:int,max_frame:int)->bool:
- if max_frame-min_frame!=119:return false
- var expected:=min_frame
- for sample:Dictionary in samples:
-  var frame:=int(sample.get("frame",-1))
-  if frame<min_frame:continue
-  if frame>max_frame:break
-  if frame!=expected:return false
-  expected+=1
- return expected==max_frame+1
+ return WINDOW.samples_complete(samples,min_frame,max_frame)
 func _actor_state(registry:Node,sim:Node)->Dictionary:
  var result:Dictionary={}
  for actor in Array(registry.call("get_all_units")):
@@ -233,7 +219,7 @@ func _run()->void:
   check(profile_complete,"profile has 120 stable frames containing a correlated hit")
   check(profile_window_complete and candidate_camera_observer.stable() and candidate_camera_observer.samples>=121,"camera stayed stable across the selected observed window")
  var source_hashes:Dictionary={}
- for path in ["res://scripts/tests/review_r14_real_combat_probe.gd","res://scripts/tests/review_r14_camera_observer.gd","res://scripts/tests/mission_combat_loop_driver.gd","res://scripts/tests/mission_tactical_sandbox_controller.gd","res://scripts/core/simulation_root.gd","res://scripts/terrain/terrain_map_3d_view.gd"]: source_hashes[path]=FileAccess.get_sha256(path)
+ for path in ["res://scripts/tests/review_r14_real_combat_probe.gd","res://scripts/tests/review_r14_camera_observer.gd","res://scripts/tests/review_r14_frame_window.gd","res://scripts/tests/mission_combat_loop_driver.gd","res://scripts/tests/mission_tactical_sandbox_controller.gd","res://scripts/core/simulation_root.gd","res://scripts/terrain/terrain_map_3d_view.gd"]: source_hashes[path]=FileAccess.get_sha256(path)
  var report:Dictionary={"schema":"sternenbuergerchen.r14_real_combat_probe.v1","source_commit":OS.get_cmdline_user_args(),"source_sha256":source_hashes,"profile_enabled":profile,"profile_post_hit_frames":after_hit,"profile_complete":profile_complete,"camera_endpoints_equal":camera_endpoints_equal,"termination":termination,"metrics_validity":"unverified requires isolated run" if profile else "functional only no performance samples","engine":Engine.get_version_info(),"cpu":OS.get_processor_name(),"gpu":RenderingServer.get_video_adapter_name(),"time_scale":Engine.time_scale,"combat_seed":combat_seed,"rng_at_command":rng_start,"camera":camera_state,"camera_end":camera_end,"map_path":MAP,"map_sha256":FileAccess.get_sha256(MAP),"scenario_path":SCENARIO,"scenario_sha256":FileAccess.get_sha256(SCENARIO),"target_marker":"spawn_enemy_defense","target":str(target),"actors":_seen_actors,"actors_start":actors_start,"actors_last_sample":actors_end,"before":str(before),"after":str(after),"tick_start":tick_start,"tick_end":tick_end,"contacts":contacts,"fire_events":observed_fire.values(),"damage_signals":hits,"frames":frames,"samples":samples,"input_receipt":input_receipt,"display":DisplayServer.get_name(),"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"viewport":str(root.size),"gpu_timing":"unavailable","scope":"actual normal skirmish path; no forced actors, HP, movement, contact or damage"}
  if profile:
   report["camera_sampled_stable"] = camera_observer.stable()
