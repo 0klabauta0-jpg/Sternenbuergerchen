@@ -65,4 +65,4 @@ Für direkt gesetzte Referenz-Props sind Fass 0,60 × 0,90 × 0,60 m, Kistenstap
 | Einzelspieler bis zur Station | 44/0. Echter Anflug, Landung, Tür und Gang in beide Richtungen. In der Werkstatt gespeichert und auf demselben Hex fortgesetzt. |
 | Globale Asset-Migration | Offen. Karteninventar, gemeinsame Figurenkalibrierung und Aschental-Integration bilden den ersten Stand. |
 
-Der Stand liegt im [Pull-Request-Entwurf](https://github.com/0klabauta0-jpg/Sternenbuergerchen/pull/4). Die vollständige Größenumstellung und Integration in Main sind offen.
+[Pull Request #4](https://github.com/0klabauta0-jpg/Sternenbuergerchen/pull/4) enthält den Aschental-Kartenstand und die gemeinsame Figurenkalibrierung. Die vollständige Größenumstellung der übrigen Karten-Assets bleibt ein eigener Arbeitsschritt.
