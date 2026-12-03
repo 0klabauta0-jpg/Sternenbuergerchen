@@ -9,6 +9,7 @@ const TERRAIN = preload("res://scripts/terrain/terrain_registry.gd")
 const SIM = preload("res://scripts/core/simulation_root.gd")
 const BLOCKING = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const DRESSING = preload("res://scripts/terrain/place_reference_dressing.gd")
+const ROOFS = preload("res://scripts/terrain/frontier_reference_roofs.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const LEGACY = preload("res://scripts/mission/aschental_checkpoint_map.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
@@ -70,6 +71,12 @@ func _run() -> void:
 	_verify_mesh(station)
 	var fuel_footprint := _verify_fuel_station(station, models.root, map.get_place_presentation().pads[0])
 	_check(models.dach.building_count() >= 4, "authored roof zones register in the normal dressing path")
+	var home_door := HEX.axial_to_plane(Vector2(-18, -1))
+	models.dach.refresh_from_units([{"plane": home_door, "team": "team_alpha"}], "team_alpha")
+	var roof := station.find_child("Homepoddach", true, false) as MeshInstance3D
+	_check(not roof.visible, "the restored Homepod roof hides for a friendly occupant")
+	models.dach.refresh_from_units([{"plane": home_door, "team": "team_beta"}], "team_alpha")
+	_check(roof.visible, "the restored Homepod roof reappears when the friendly occupant leaves")
 	stage.free()
 
 	var terrain = TERRAIN.new()
@@ -230,13 +237,15 @@ func _actor(id: String, armor: String, sim: Node, registry: Node) -> Node2D:
 func _verify_mesh(station: Node3D) -> void:
 	_check(is_equal_approx(station.global_basis.get_scale().y, SCALE.UNITS_PER_METER), "station is 4.00 times earlier field metres")
 	var pod := station.find_child("Homepod", true, false) as Node3D
-	var roof := pod.find_child("Homepoddach", true, false) as MeshInstance3D
-	var approved := (load("res://art/homepod_massprobe/homepod_tuer_210.glb") as PackedScene).instantiate()
-	var approved_roof := approved.find_child("Dach", true, false) as MeshInstance3D
-	_check(roof.transform.is_equal_approx(approved_roof.transform)
-		and roof.mesh.get_aabb().is_equal_approx(approved_roof.mesh.get_aabb()),
-		"rounded Homepod roof keeps the approved external envelope and placement")
-	approved.free()
+	for name: String in ["Homepoddach", "Gangdach", "Kreuzungsdach", "Werkstattdach"]:
+		var roof := station.find_child(name, true, false) as MeshInstance3D
+		var asset: String = roof.get_meta(&"reference_roof", "")
+		_check(not asset.is_empty() and roof.mesh == ROOFS.source_mesh(asset) and not roof.has_node("Runddach"),
+			name + " uses the authored lab mesh on the live roof node")
+	var hall_roof := station.find_child("Werkstattdach", true, false) as MeshInstance3D
+	_check(hall_roof.mesh == ROOFS.source_mesh(ROOFS.HALL_WITH_PORT)
+		and hall_roof.get_active_material(0) == ROOFS.source_mesh(ROOFS.HALL).surface_get_material(0),
+		"open hall retains the original lab roof and its paint atlas")
 	var frame := pod.find_child("tripo_part_206", true, false) as MeshInstance3D
 	var floor := pod.to_global(Vector3(0.009, 0.066, 0.367))
 	var floor_mesh := station.find_child("HomepodLaufboden", true, false) as MeshInstance3D

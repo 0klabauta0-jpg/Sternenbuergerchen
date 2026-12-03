@@ -18,7 +18,7 @@ const PAD = preload("res://scripts/terrain/frontier_outpost_pad.gd")
 const PLACE_DRESSING = preload("res://scripts/terrain/place_reference_dressing.gd")
 const ART_ROOT := "res://Assets/curated/frontier_illustrated_20261101/structures_pass04/"
 const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
-const ROUNDED_ROOF := preload("res://scripts/terrain/frontier_rounded_roof.gd")
+const REFERENCE_ROOFS := preload("res://scripts/terrain/frontier_reference_roofs.gd")
 const MODEL_SCALE := 0.35
 const OBJECT_HEIGHT_STEP := 0.42
 const FIELD_PAD_SIZE := Vector2(13.0, 16.0)
@@ -355,12 +355,7 @@ static func _add_field_building(root: Node3D, id: String, path: String, plane: V
 	root.add_child(visual)
 	var bounds := _combined_bounds(visual, root)
 	visual.position.y -= bounds.position.y
-	var roof := visual.find_child("Dach", true, false) as Node3D
-	if roof != null:
-		var plan := _xz_rect(PLACE_DRESSING.mesh_bounds(roof, visual))
-		var eave := 0.226 if path == FIELD_HOME else 2.76
-		var rise := 0.067 if path == FIELD_HOME else 1.05
-		ROUNDED_ROOF.add_cover(roof, visual, plan, eave, rise)
+	REFERENCE_ROOFS.fit_building(visual, path)
 	bounds = _combined_bounds(visual, root)
 	_add_blocker(blockers, "structure_" + id, _xz_rect(bounds).grow(0.04), true,
 		_object_height(bounds.end.y), 80, "building")
