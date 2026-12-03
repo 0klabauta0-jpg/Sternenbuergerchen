@@ -9,6 +9,7 @@ const REFERENCES := {
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost.json",
 	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128.json",
 }
+const WINDBRUCH_PASSAGE_PREVIOUS := "res://data/reference/field_scale_legacy/windbruch_passage_legacy.json"
 
 
 static func reference_for(path: String) -> Dictionary:
@@ -16,6 +17,23 @@ static func reference_for(path: String) -> Dictionary:
 		return {}
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(REFERENCES[path]))
 	return parsed if parsed is Dictionary else {}
+
+
+## The original field-scale reference remains the public default. A later
+## map revision adds another exact historical version; unknown hashes never
+## select an old layout.
+static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint: Variant) -> Dictionary:
+	if not map_id is String or not fingerprint is String: return {}
+	var candidates: Array[Dictionary] = []
+	if path == "res://maps/windbruch_outpost.json":
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(WINDBRUCH_PASSAGE_PREVIOUS))
+		if parsed is Dictionary: candidates.append(parsed)
+	var original := reference_for(path)
+	if not original.is_empty(): candidates.append(original)
+	for candidate: Dictionary in candidates:
+		if candidate.get("map_id") == map_id and candidate.get("fingerprint") == fingerprint:
+			return candidate
+	return {}
 
 
 static func load_previous(path: String, reference: Dictionary) -> TerrainMapData:

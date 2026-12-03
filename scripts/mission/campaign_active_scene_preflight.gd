@@ -63,8 +63,8 @@ static func instantiate_scene(data: Dictionary, home: Dictionary, packed: Packed
 			return _bad("aschental_checkpoint_map_unavailable")
 		setup.call("use_prepared_terrain", place.map_file_path, previous_map)
 	elif ground_checkpoint is Dictionary:
-		var reference := FIELD_SCALE_CHECKPOINT_MAP.reference_for(place.map_file_path)
-		if not reference.is_empty() and reference.get("map_id") == ground_checkpoint.get("map_id") and reference.get("fingerprint") == ground_checkpoint.get("map_fingerprint"):
+		var reference := FIELD_SCALE_CHECKPOINT_MAP.reference_for_checkpoint(place.map_file_path, ground_checkpoint.get("map_id"), ground_checkpoint.get("map_fingerprint"))
+		if not reference.is_empty():
 			var previous_map := FIELD_SCALE_CHECKPOINT_MAP.load_previous(place.map_file_path, reference)
 			if previous_map == null:
 				scene.free()

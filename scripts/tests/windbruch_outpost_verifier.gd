@@ -4,6 +4,8 @@ extends SceneTree
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
+const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
+const OUTPOST = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const PATH := "res://maps/windbruch_outpost.json"
 var passed := 0
 var failed := 0
@@ -38,6 +40,16 @@ func run() -> void:
 	for marker_id in ["spawn_alpha", "spawn_bravo", "objective_point", "spawn_enemy_defense", "ship_return"]:
 		check(map.has_marker(marker_id), "marker present: " + marker_id)
 
+	# MissionSetup applies the outpost/inside collision owner after registering
+	# the map. Validate that actual effective terrain rather than authored cells
+	# alone; a runtime blocker or opened interior can change connectivity.
+	var registry = REGISTRY.new()
+	var iso: Dictionary = map.get_tile_size()
+	registry.configure_iso_grid(map.get_grid_origin(), iso.half_width, iso.half_height, map.get_grid_topology())
+	for tile in tiles: registry.register_tile(tile)
+	OUTPOST.apply_to_registry(map, registry)
+	by_cell.clear()
+	for tile in registry.get_all_tiles(): by_cell[tile.grid_position] = tile
 	# Flood from the landing field with the game's step rule.
 	var start = _tile_at_world(map, by_cell, map.get_marker_position("spawn_alpha"))
 	var seen: Dictionary = {}
@@ -97,6 +109,7 @@ func run() -> void:
 	for marker_id in ["outpost_chip", "ship_return", "spawn_enemy_defense", "spawn_alpha", "objective_point"]:
 		check(map.has_marker(marker_id), "scenario marker present: " + marker_id)
 	print("WINDBRUCH_OUTPOST passed=%d failed=%d" % [passed, failed])
+	registry.free()
 	quit(0 if failed == 0 else 1)
 
 
