@@ -113,14 +113,44 @@ static func _stage_loss_held(flow:Node,start:Variant,record:Dictionary,expected_
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
  for path:String in paths:
   if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
- if FileAccess.file_exists(ACTIVE_PATH):return {"ok":false,"reason":"v4_companion_unsupported"}
  if FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"pending_changed"}
  if not expected_home_version.begins_with("sha256:") or ATOMIC.file_version(HOME_PATH)!=expected_home_version:return {"ok":false,"reason":"checkpoint_changed"}
+ var active_version:=ATOMIC.file_version(ACTIVE_PATH)
+ if active_version!=String(start.get("_v4_active_version")) or (active_version!="missing" and not active_version.begins_with("sha256:")):return {"ok":false,"reason":"active_checkpoint_changed"}
  var loaded:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
  if not loaded.get("ok",false) or loaded.get("candidate",{}).get("version")!=4:return {"ok":false,"reason":"invalid_home_binding"}
  if String(loaded.payload.get("campaign_run_id",""))!=String(start.get("campaign_run_id")):return {"ok":false,"reason":"campaign_run_mismatch"}
- if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=expected_home_version or FileAccess.file_exists(ACTIVE_PATH) or FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"checkpoint_changed"}
- return STORE._save_pending_total_loss_locked(record,LOSS_PATH,HOME_PATH,expected_home_version.substr(7))
+ var staged:=record.duplicate(true)
+ var active_store=load("res://scripts/meta/campaign_active_checkpoint_store.gd")
+ if active_version.begins_with("sha256:"):
+  var bootstrap=load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+  var active:Dictionary=active_store._load_v4_solo_prelocked(Callable(bootstrap,"validate_v4"),handle)
+  if not active.get("ok",false):return active
+  var identity:Dictionary=active.payload.components.identity
+  var actual:Dictionary=flow.get("_active_singleplayer_identity")
+  for key:String in ["craft_id","job_id","location_id"]:
+   if String(identity.get(key,""))!=String(actual.get(key,"")) or String(identity.get(key,"")).is_empty():return {"ok":false,"reason":"active_identity_mismatch"}
+  if String(staged.get("job_id",""))!=String(identity.job_id):return {"ok":false,"reason":"active_identity_mismatch"}
+  staged["retired_active_sha256"]=active_version.substr(7)
+  staged["retired_active_craft_id"]=String(identity.craft_id)
+ if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=expected_home_version or ATOMIC.file_version(ACTIVE_PATH)!=active_version or FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"checkpoint_changed"}
+ var saved:Dictionary=STORE._save_pending_total_loss_locked(staged,LOSS_PATH,HOME_PATH,expected_home_version.substr(7))
+ if not saved.get("ok",false):return saved
+ if active_version.begins_with("sha256:"):
+  var loss_version:=ATOMIC.file_version(LOSS_PATH)
+  if not loss_version.begins_with("sha256:") or not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=expected_home_version or ATOMIC.file_version(ACTIVE_PATH)!=active_version:return {"ok":false,"reason":"checkpoint_changed","pending_staged":true}
+  var confirmed:Dictionary=STORE.load_pending_total_loss(LOSS_PATH,HOME_PATH)
+  var saved_record:Dictionary=confirmed.get("record",{})
+  if not confirmed.get("ok",false) or not confirmed.get("matches_checkpoint",false) or saved_record.get("loss_id")!=staged.get("loss_id") or saved_record.get("job_id")!=staged.get("job_id") or saved_record.get("retired_active_sha256")!=staged.get("retired_active_sha256") or saved_record.get("retired_active_craft_id")!=staged.get("retired_active_craft_id") or ATOMIC.file_version(LOSS_PATH)!=loss_version:return {"ok":false,"reason":"pending_changed","pending_staged":true}
+  for path:String in paths:
+   if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"pending_staged":true}
+  var archived:Dictionary=active_store._archive_checkpoint_locked(active_version.substr(7),ACTIVE_PATH)
+  if not archived.get("ok",false):
+   archived["pending_staged"]=true
+   return archived
+  start.set("_v4_active_version","missing")
+  saved["active_archive"]=archived
+ return saved
 
 ## Internal experiment: capture and commit one live surface mission under the
 ## same registered solo lease. This does not enable a menu or Continue path.
@@ -163,6 +193,11 @@ static func _save_active_held(flow:Node,runtime:Node,home_version:String,active_
  return load("res://scripts/meta/campaign_active_checkpoint_store.gd")._save_v4_solo_prelocked(wire,validate_live,Callable(bootstrap,"validate_v4"),active_version,home_version,handle)
 
 static func _valid_loss_record(record:Dictionary,home:Dictionary)->bool:
+ if record.has("retired_active_sha256") or record.has("retired_active_craft_id"):
+  var digest:Variant=record.get("retired_active_sha256")
+  if not digest is String or digest.length()!=64 or not record.get("retired_active_craft_id") is String or String(record.retired_active_craft_id).is_empty():return false
+  for letter in digest:
+   if not String(letter) in "0123456789abcdef":return false
  var penalty:Variant=record.get("penalty")
  if not penalty is Dictionary:return false
  var fee:Variant=penalty.get("rescue_fee")
@@ -204,6 +239,7 @@ static func _load_held(handle:Variant)->Dictionary:
  if not result.get("ok",false):return result
  if not result.get("candidate") is Dictionary or result.candidate.get("version")!=4:return {"ok":false,"reason":"v4_home_required"}
  var loss_version:=ATOMIC.file_version(LOSS_PATH)
+ var pending_record:Dictionary={}
  if loss_version=="unreadable":return {"ok":false,"reason":"pending_invalid"}
  if loss_version.begins_with("sha256:"):
   var loss_sha:=loss_version.substr(7)
@@ -215,14 +251,23 @@ static func _load_held(handle:Variant)->Dictionary:
   else:
    var pending:Dictionary=STORE.load_pending_total_loss(LOSS_PATH,HOME_PATH)
    if not pending.get("ok",false) or not pending.get("matches_checkpoint",false) or not _valid_loss_record(pending.get("record",{}),result.payload):return {"ok":false,"reason":"pending_invalid"}
+   pending_record=pending.record
  if active_version.begins_with("sha256:"):
-  if loss_version!="missing":return {"ok":false,"reason":"active_loss_conflict"}
   var active_store=load("res://scripts/meta/campaign_active_checkpoint_store.gd")
   var bootstrap=load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
-  var active:Dictionary=active_store._load_v4_solo_prelocked(Callable(bootstrap,"validate_v4"),handle)
+  if loss_version!="missing" and pending_record.get("retired_active_sha256","")!=active_version.substr(7):return {"ok":false,"reason":"active_loss_conflict"}
+  var active:Dictionary=active_store._load_v4_solo_prelocked(Callable(bootstrap,"validate_v4"),handle,loss_version)
   if not active.get("ok",false):return active
   if active.get("written_version")!=active_version:return {"ok":false,"reason":"checkpoint_changed"}
-  result["active_payload"]=active.payload.duplicate(true)
+  if loss_version!="missing":
+   var identity:Dictionary=active.payload.components.identity
+   if pending_record.get("job_id","")!=identity.get("job_id","") or pending_record.get("retired_active_craft_id","")!=identity.get("craft_id",""):return {"ok":false,"reason":"active_loss_conflict"}
+   if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=observed or ATOMIC.file_version(ACTIVE_PATH)!=active_version or ATOMIC.file_version(LOSS_PATH)!=loss_version:return {"ok":false,"reason":"checkpoint_changed"}
+   var archived:Dictionary=active_store._archive_checkpoint_locked(active_version.substr(7),ACTIVE_PATH)
+   if not archived.get("ok",false):return archived
+   active_version="missing"
+  else:
+   result["active_payload"]=active.payload.duplicate(true)
  if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=observed or ATOMIC.file_version(ACTIVE_PATH)!=active_version or ATOMIC.file_version(LOSS_PATH)!=loss_version:return {"ok":false,"reason":"checkpoint_changed"}
  result["active_version"]=active_version
  result["written_version"]=observed

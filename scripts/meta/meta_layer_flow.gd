@@ -5296,9 +5296,6 @@ func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
 		return {}
 	var home_path: String = v4_slot.HOME_PATH if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH
 	var known_path: String = v4_slot.LOSS_PATH if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
-	if is_v4 and (FileAccess.file_exists(v4_slot.ACTIVE_PATH) or DirAccess.dir_exists_absolute(load("res://scripts/core/atomic_file_writer.gd").lock_path_for(v4_slot.ACTIVE_PATH))):
-		push_warning("Blankenstein: Einsatzstand verhindert Verlustspeicherung")
-		return {}
 	var checkpoint_sha := FileAccess.get_sha256(home_path) if FileAccess.file_exists(home_path) else ""
 	var loaded: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_checkpoint_bound(home_path) if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_checkpoint()
 	if is_v4 and (not loaded.get("ok",false) or loaded.get("candidate",{}).get("version") != 4 or String(loaded.get("payload",{}).get("campaign_run_id","")) != String(_campaign_start.get("campaign_run_id")) or load("res://scripts/core/atomic_file_writer.gd").file_version(home_path) != String(_campaign_start.get("_v4_home_version"))):
@@ -5314,6 +5311,9 @@ func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
 	var known_sha := FileAccess.get_sha256(known_path) if FileAccess.file_exists(known_path) else ""
 	var known: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss(known_path, home_path)
 	if bool(known.get("ok", false)) and bool(known.get("matches_checkpoint", false)):
+		if is_v4:
+			var checked:Dictionary=v4_slot.load_candidate()
+			if not checked.get("ok",false) or checked.has("active_payload") or checked.get("pending_version")!="sha256:"+known_sha:return {}
 		if known_sha.is_empty() or not FileAccess.file_exists(known_path) or FileAccess.get_sha256(known_path) != known_sha:
 			push_error("Notrettung: Zusatzdatei hat sich waehrend des Lesens geaendert")
 			return {}

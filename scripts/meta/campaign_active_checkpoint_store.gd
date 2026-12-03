@@ -51,10 +51,11 @@ static func _save_v4_solo_prelocked(payload:Dictionary,validator:Callable,prior_
 	if not LOCK.guarded_covers(handle,scope) or ATOMIC.file_version(V4_HOME)!=home_version or FileAccess.file_exists(V4_LOSS):return _reject("checkpoint_changed")
 	return _save_prepared_locked(prepared,validator,V4_ACTIVE,prior_validator,expected_version,handle,home_version)
 
-static func _load_v4_solo_prelocked(validator:Callable,handle:Variant)->Dictionary:
+static func _load_v4_solo_prelocked(validator:Callable,handle:Variant,expected_loss_version:String = "missing")->Dictionary:
 	var scope:=[V4_HOME,V4_ACTIVE,V4_LOSS]
 	if not LOCK.guarded_covers(handle,scope):return _reject("checkpoint_lock_scope_invalid")
-	if FileAccess.file_exists(V4_LOSS):return _reject("pending_total_loss_unapplied")
+	if expected_loss_version!="missing" and not expected_loss_version.begins_with("sha256:"):return _reject("pending_changed")
+	if ATOMIC.file_version(V4_LOSS)!=expected_loss_version:return _reject("pending_total_loss_unapplied")
 	for path:String in scope:
 		if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	var home_version:=ATOMIC.file_version(V4_HOME)
@@ -63,7 +64,7 @@ static func _load_v4_solo_prelocked(validator:Callable,handle:Variant)->Dictiona
 	var loaded:=_load_checkpoint_internal(validator,V4_ACTIVE,true)
 	if not loaded.get("ok",false):return loaded
 	if not load("res://scripts/mission/campaign_active_bootstrap_validation.gd").validate_v4(loaded.payload).get("ok",false):return _reject("invalid_active_checkpoint")
-	if not LOCK.guarded_covers(handle,scope) or ATOMIC.file_version(V4_HOME)!=home_version or ATOMIC.file_version(V4_ACTIVE)!=active_version or FileAccess.file_exists(V4_LOSS):return _reject("checkpoint_changed")
+	if not LOCK.guarded_covers(handle,scope) or ATOMIC.file_version(V4_HOME)!=home_version or ATOMIC.file_version(V4_ACTIVE)!=active_version or ATOMIC.file_version(V4_LOSS)!=expected_loss_version:return _reject("checkpoint_changed")
 	loaded["written_version"]=active_version
 	return loaded
 
