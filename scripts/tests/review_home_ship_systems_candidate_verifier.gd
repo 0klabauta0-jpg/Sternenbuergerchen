@@ -6,6 +6,7 @@ const GUARD=preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const EQUIPMENT=preload("res://scripts/core/singleplayer_ship_equipment_state.gd")
 const CANDIDATE=preload("res://scripts/core/campaign_ship_systems_checkpoint.gd")
 const ACTIVE_PARTITION=preload("res://scripts/mission/campaign_active_systems_partition.gd")
+const ACTIVE_CANDIDATE=preload("res://scripts/mission/campaign_active_grounded_candidate.gd")
 const SYSTEMS=preload("res://scripts/tactical/space_component_systems.gd")
 const PREPARED=preload("res://scripts/core/campaign_grounded_systems_candidate.gd")
 const COMBAT=preload("res://scripts/core/space_combat_state.gd")
@@ -92,6 +93,69 @@ func run()->void:
 	check(ACTIVE_PARTITION.validate_known_continuity([known],partition_dormant_known,{second:both.ships[second]}).get("ok",false),"previously known damage remains represented in dormant owner")
 	check(not ACTIVE_PARTITION.validate_known_continuity([known],{"ships":{},"unknown_craft_ids":[known,second]},{}).get("ok",false),"known craft cannot silently become unknown")
 	check(not ACTIVE_PARTITION.validate_known_continuity([known,known],partition_dormant,partition_bound).get("ok",false),"duplicate previous known identity rejected")
+	# Detached owner fixture: seed the grounded owner via its validated API,
+	# then construct a separate surface/grounded fleet with regular commands.
+	var partition_combat=COMBAT.new()
+	var ground_fleet=FLEET.new();ground_fleet.configure(4)
+	for id in ids: ground_fleet.register_craft(id)
+	var dormant_prepared:Dictionary=PREPARED.prepare(partition_combat,ground_fleet,equipment,block)
+	check(dormant_prepared.get("ok",false),"detached grounded owner candidate prepares")
+	if dormant_prepared.get("ok",false):
+		check(partition_combat._install_grounded_systems_candidate(dormant_prepared.prepared,ground_fleet,equipment).get("ok",false),"detached grounded owner installs known and unknown states")
+		PREPARED.release(dormant_prepared.prepared)
+	var active_fleet=FLEET.new();active_fleet.configure(4)
+	var command:Dictionary={"contract_category":"singleplayer_space_travel","operation":"initialize_surface","payload":{"craft_id":known,"location_id":"polisa"},"request_id":"partition-fixture"}
+	check(active_fleet.apply_command(command,{"runtime_authorized":true}).get("ok",false),"detached fleet accepts normal surface initialization")
+	active_fleet.register_craft(second)
+	check(not ACTIVE_CANDIDATE.prepare(partition_combat,active_fleet,equipment,second,[known]).get("ok",false),"wrong active craft phase rejected")
+	check(not ACTIVE_CANDIDATE.prepare(partition_combat,active_fleet,equipment,known,["foreign_ship"]).get("ok",false),"missing previously known craft rejected")
+	partition_combat.get("_grounded_fleet_systems").unknown_craft_ids.append("foreign_ship")
+	check(not ACTIVE_CANDIDATE.prepare(partition_combat,active_fleet,equipment,known,[known]).get("ok",false),"orphan dormant owner entry cannot be silently filtered")
+	partition_combat.get("_grounded_fleet_systems").unknown_craft_ids.erase("foreign_ship")
+	var active_prepared:Dictionary=ACTIVE_CANDIDATE.prepare(partition_combat,active_fleet,equipment,known,[known])
+	check(active_prepared.get("ok",false),"live-owner candidate prepares surface plus grounded fleet")
+	if active_prepared.get("ok",false):
+		var active_handle:RefCounted=active_prepared.prepared
+		var read:Dictionary=ACTIVE_CANDIDATE.read_for(active_handle,partition_combat,active_fleet,equipment)
+		check(read.get("ok",false) and read.block.ships[known].state.hull==1.0 and read.block.unknown_craft_ids.has(second),"prepared copy retains known damage and unknown second ship")
+		var foreign_combat=COMBAT.new()
+		check(not ACTIVE_CANDIDATE.read_for(active_handle,foreign_combat,active_fleet,equipment).get("ok",false),"foreign combat owner rejected")
+		read.block.ships[known].state.hull=2.0
+		check(ACTIVE_CANDIDATE.read_for(active_handle,partition_combat,active_fleet,equipment).block.ships[known].state.hull==1.0,"returned block is detached")
+		check(partition_combat.repair_ship_systems(known).get("ok",false),"detached owner repair fixture changes the dormant state")
+		check(not ACTIVE_CANDIDATE.read_for(active_handle,partition_combat,active_fleet,equipment).get("ok",false),"dormant change invalidates prepared owner candidate")
+		check(ACTIVE_CANDIDATE.release(active_handle),"stale active candidate releases snapshots")
+		active_prepared=ACTIVE_CANDIDATE.prepare(partition_combat,active_fleet,equipment,known,[known])
+		if not active_prepared.get("ok",false):quit(2);return
+		active_handle=active_prepared.prepared
+		active_fleet.unregister_craft(second)
+		check(not ACTIVE_CANDIDATE.read_for(active_handle,partition_combat,active_fleet,equipment).get("ok",false),"fleet change invalidates prepared owner candidate")
+		check(ACTIVE_CANDIDATE.release(active_handle) and not ACTIVE_CANDIDATE.release(active_handle),"active candidate explicitly releases snapshots")
+		check(not ACTIVE_CANDIDATE.read_for(active_handle,partition_combat,active_fleet,equipment).get("ok",false),"released candidate cannot be read")
+	# A second owner fixture exercises a genuinely bound space actor. These
+	# detached test objects are not part of a live mission or a saved game.
+	active_fleet.register_craft(second)
+	var partition_flight=FLIGHT.new()
+	check(partition_flight.configure(known,{"position_plane":Vector2.ZERO,"motion_mode":"tactical"}).get("ok",false),"detached active flight configures")
+	check(partition_combat.admit_actor({"craft_id":known,"start_hex":Vector2i.ZERO,"faction_id":"blue","control_domain":"enemy","footprint_hexes":[Vector2i.ZERO]},partition_flight).get("ok",false),"detached active actor registers")
+	var active_stats:Dictionary=equipment.get_space_combat_stats(known)
+	check(partition_combat.bind_ship_systems(known,active_stats,float(active_stats.hull_capacity)).get("ok",false),"active actor binds prior grounded state")
+	var bound_prepared:Dictionary=ACTIVE_CANDIDATE.prepare(partition_combat,active_fleet,equipment,known,[known])
+	check(bound_prepared.get("ok",false),"candidate accepts a genuinely bound active systems owner")
+	if bound_prepared.get("ok",false):
+		var bound_handle:RefCounted=bound_prepared.prepared
+		var bound_read:Dictionary=ACTIVE_CANDIDATE.read_for(bound_handle,partition_combat,active_fleet,equipment)
+		check(bound_read.get("ok",false) and not bound_read.block.ships.has(known) and bound_read.block.unknown_craft_ids==[second] and partition_combat.export_bound_systems_stamp().systems.has(known),"active entry stays exclusively bound and second ship stays dormant")
+		partition_combat.get("_ship_systems")[known].state.hull=99.0
+		check(not ACTIVE_CANDIDATE.read_for(bound_handle,partition_combat,active_fleet,equipment).get("ok",false),"changed bound systems invalidate owner candidate")
+		check(ACTIVE_CANDIDATE.release(bound_handle),"bound owner candidate releases snapshots")
+	var foreign_flight=FLIGHT.new()
+	check(foreign_flight.configure(second,{"position_plane":Vector2(3,0),"motion_mode":"tactical"}).get("ok",false),"detached second flight configures")
+	var second_admit:Dictionary=partition_combat.admit_actor({"craft_id":second,"start_hex":Vector2i(2,0),"faction_id":"blue","control_domain":"enemy","footprint_hexes":[Vector2i.ZERO]},foreign_flight)
+	print("SECOND_PARTITION_ADMISSION ",second_admit)
+	check(second_admit.get("ok",false),"detached second actor registers")
+	check(partition_combat.bind_ship_systems(second,second_stats,float(second_stats.hull_capacity)).get("ok",false),"second actor binds its own equipment")
+	check(not ACTIVE_CANDIDATE.prepare(partition_combat,active_fleet,equipment,known,[known]).get("ok",false),"unexpected second bound craft rejected")
 	var bad:=block.duplicate(true);bad.ships[known].state.hull=0.0
 	check(not CANDIDATE.validate(bad,equipment,ids).get("ok",false),"destroyed ship cannot be restored as a grounded ship")
 	bad=block.duplicate(true);bad.ships[known].state.hull_capacity=101.0
