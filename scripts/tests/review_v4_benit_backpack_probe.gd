@@ -66,39 +66,48 @@ func _land_at_polisar() -> Node:
 	if not await _wait_here(func(): return controller.call("_find_mission_dropship_card_entry", _craft_id).get("state") == "waiting", 90000, "station approach reaches normal pad selection"):
 		return null
 	var map = MAP.load_from_file("res://maps/polisa_station.json")
-	var pad := Vector2.INF
-	var pad_id := ""
-	var registry: Node = mission.get_node("TerrainRegistry")
-	for candidate_id in ["polisa_pad_01", "polisa_pad_02", "polisa_pad_03"]:
-		var candidate: Vector2 = map.get_marker_position(candidate_id)
-		var grid: Vector2i = registry.call("world_to_grid", candidate)
-		for heading: String in ["NW", "NE", "SW", "SE"]:
-			controller.call("_on_mission_dropship_card_approach_pressed", _craft_id, heading)
-			await process_frame
-			var site: Dictionary = controller.call("_prepare_ground_ship_landing", _craft_id, {"resolved_lz_position": candidate})
-			if site.get("reason") == "hex_clock_unsynced":
-				await physics_frame
-				await process_frame
-				site = controller.call("_prepare_ground_ship_landing", _craft_id, {"resolved_lz_position": candidate})
-			var card: Dictionary = controller.call("_find_mission_dropship_card_entry", _craft_id)
-			print("POLISAR_AUTHORED_PAD ", candidate_id, " at=", candidate, " grid=", grid, " center_tile=", is_instance_valid(registry.call("get_tile_at_grid", grid)), " heading=", card.get("approach_angle"), " result=", {"ok": site.get("ok", false), "reason": site.get("reason", "")})
-			if site.get("ok", false):
-				pad = candidate
-				pad_id = candidate_id
-				break
-		if pad.is_finite():
-			break
-	if not _check(pad.is_finite(), "the current owner accepts an authored regular Cutlass deck"):
-		return null
+	var pad: Vector2 = map.get_marker_position("polisa_pad_01")
+	controller.call("_on_mission_dropship_card_approach_pressed", _craft_id, "NW")
 	var view: Node = mission.get_node("Primary3DView")
 	view.call("focus_world_position", pad)
 	controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
-	if not _check(controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", pad)), "choose actual Polisar pad " + pad_id):
+	if not _check(controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", pad)), "choose actual Polisar deck 01 from NW"):
 		return null
 	controller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
 	if not await _wait_here(func(): return controller.call("_is_parked_campaign_dropship", _craft_id), 45000, "ship physically lands at Polisar"):
 		print("POLISAR_PAD_DIAGNOSTIC pad=", pad, " can_land=", controller.call("_prepare_ground_ship_landing", _craft_id, {"resolved_lz_position": pad}), " card=", controller.call("_find_mission_dropship_card_entry", _craft_id), " notice=", controller.get("_last_command_text"))
 		return null
+	var landing: Dictionary = Dictionary(controller.get("_field_landing_by_craft")).get(_craft_id, {})
+	var card: Dictionary = controller.call("_find_mission_dropship_card_entry", _craft_id)
+	var parked_projection: Dictionary = view.call("get_station_craft_body_projection", card)
+	var ground_profile: Dictionary = landing.get("ground_body_profile", {})
+	if not _check(Vector2(landing.get("resolved_lz_position", Vector2.INF)).is_equal_approx(pad)
+		and is_equal_approx(float(ground_profile.get("yaw_degrees", NAN)), float(parked_projection.get("yaw_degrees", NAN))),
+		"landed Cutlass is centered and oriented on actual deck 01"):
+		return null
+	var crew: PackedStringArray = controller.call("_campaign_craft_crew_ids", _craft_id)
+	var pilot_id := String(card.get("pilot_unit_id", ""))
+	var pilot_stays := not bool(controller.call("_is_pilot_disembark_selected", _craft_id))
+	var passengers: PackedStringArray = crew.duplicate()
+	if pilot_stays and passengers.has(pilot_id):
+		passengers.remove_at(passengers.find(pilot_id))
+	var simulation: Node = mission.get_node("SimulationRoot")
+	if not await _wait_here(func():
+		for id in passengers:
+			if Dictionary(simulation.get_hex_unit_state(id)).is_empty():
+				return false
+		return not passengers.is_empty(), 60000, "actual Polisar ground owner receives the disembarking crew"):
+		return null
+	if pilot_stays:
+		if not _check(Dictionary(simulation.get_hex_unit_state(pilot_id)).is_empty()
+			and Array(card.get("embarked_unit_ids", [])).has(pilot_id), "pilot stays aboard by default"):
+			return null
+	var hull: Dictionary = controller.call("get_ground_ship_blocked_cells")
+	for id in passengers:
+		var actor_cell: Vector2i = simulation.get_hex_unit_state(id).grid
+		if not _check(hull.get("ok", false) and not Array(hull.get("blocked_cells", [])).has(actor_cell),
+			"disembarked person %s stands outside the hull" % id):
+			return null
 	return controller
 
 
@@ -120,8 +129,10 @@ func _load_backpack_from_station() -> bool:
 
 
 func _fly_home(controller: Node) -> bool:
-	_runtime.call("request_operation", "station_board_crew", {"craft_id": _craft_id, "service_location_id": "polisa"})
-	if not await _wait_here(func(): return controller.call("get_campaign_pilot_flight_guard", _craft_id).get("ok", false), 90000, "crew boards through station contract"):
+	var board: Dictionary = controller.call("request_selected_team_boarding")
+	if not _check(board.get("ok", false), "selected team receives the normal walk-to-ship order: " + str(board)):
+		return false
+	if not await _wait_here(func(): return controller.call("get_campaign_pilot_flight_guard", _craft_id).get("ok", false), 90000, "crew walks to the deck and boards through the ship access"):
 		return false
 	var return_command: Dictionary = _runtime.call("request_operation", "return_homebase", {"craft_id": _craft_id, "service_location_id": "polisa"})
 	if not _check(return_command.get("ok", false), "station departure accepts: " + str(return_command)):

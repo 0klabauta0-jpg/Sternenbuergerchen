@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Polisar-Landung und stehende Tripo-Ringe
+
+Die Cutlass setzt aus Nordwest mittig und ausgerichtet auf Polisar auf. Der Trupp nutzt den Zugang am Stationsgang zum Aus- und Einsteigen. Die zwei Tripo-Ringe stehen auf den Lagern der Blender-Querachse. Der native V4-Lauf bestätigt Landung, Ausstieg, Rucksackkauf, Frachttransfer, Wiederaufstieg und Heimkehr. [Stationsstand und Prüfungen](tasks/POLISAR_LANDUNG_2026_12_03.md).
+
 ## 2026-12-03 – Maßhaltige Standarddecks und GM01-Fracht
 
 Zehn Standarddecks verwenden die benötigte Stellfläche der Cutlass und Buccaneer. GM01 erhält außerdem drei maßhaltige Frachtcontainer mit abgeleiteter Hindernis- und Deckungsbelegung. Die fünf Vorgängerkarten bleiben über ihre Registry-Fingerprints für laufende Einsätze adressierbar. [Karten, Koordinaten und Prüfungen](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md).

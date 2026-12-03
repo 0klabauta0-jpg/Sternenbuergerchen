@@ -33717,7 +33717,9 @@ func _advance_hex_drop_unit(sequence:Dictionary)->void:
 	var simulation_root:Node=get_node_or_null("../SimulationRoot")
 	var lz:Vector2=_coerce_vector2_value(sequence.get("lz_position",Vector2.ZERO),Vector2.ZERO)
 	var approach:String=_sanitize_approach_angle_name(String(sequence.get("approach_angle","NW")))
-	var result:Dictionary=HEX_DEPLOYMENT_ADAPTER_SCRIPT.new().advance_phase(simulation_root,sequence,lz+_get_unload_offset(0,approach),Callable(self,"get_ground_ship_blocked_cells"))
+	var registry: Node = simulation_root.get_hex_ground_terrain_registry() if is_instance_valid(simulation_root) else null
+	var anchor := _hex_ship_unload_anchor(registry, lz, approach)
+	var result:Dictionary=HEX_DEPLOYMENT_ADAPTER_SCRIPT.new().advance_phase(simulation_root,sequence,anchor,Callable(self,"get_ground_ship_blocked_cells"))
 	if result.phase=="queued":
 		_enqueue_initial_loadout_effect_for_unit(result.unit_id)
 		return
@@ -35079,6 +35081,26 @@ func _is_craft_unloading(craft_id: String) -> bool:
 		return _drop_sequence_phase == DROP_SEQUENCE_UNLOADING
 	return String(Dictionary(_parallel_drop_sequences_by_craft.get(craft_id, {})).get("phase", "")) == DROP_SEQUENCE_UNLOADING
 
+var _station_walkway_map: TerrainMapData
+var _station_walkway_positions: Dictionary = {}
+
+
+func _hex_ship_unload_anchor(registry: Node, lz: Vector2, approach: String) -> Vector2:
+	var ordinary_anchor := lz + _get_unload_offset(0, approach)
+	if registry == null or String(get_parent().get_meta("location_id", "")) != "polisa":
+		return ordinary_anchor
+	var map: TerrainMapData = _get_active_mission_terrain_map_data_for_readability()
+	if map == null:
+		return ordinary_anchor
+	if _station_walkway_map != map:
+		_station_walkway_map = map
+		_station_walkway_positions.clear()
+		if map.get_place_presentation().get("field_craft_scale", false):
+			for pad: Dictionary in POLISA_CRAFT.station_pads(map):
+				_station_walkway_positions[registry.world_to_grid(pad.position)] = pad.walkway_world
+	return _station_walkway_positions.get(registry.world_to_grid(lz), ordinary_anchor)
+
+
 # Derived geometry only. Same bounded exit projection as disembarkation;
 # no camera, occupancy, selected team, actor position or mutable gameplay value.
 var _campaign_ground_access_cache:Dictionary={}
@@ -35101,7 +35123,8 @@ func get_campaign_ground_ship_access(craft_id:String)->Dictionary:
 	if _campaign_ground_access_cache.get("signature","")==signature:return _campaign_ground_access_cache.result.duplicate(true)
 	var foreign:Dictionary=get_ground_ship_blocked_cells(craft_id)
 	if not foreign.ok:return foreign
-	var exit:Dictionary=HEX_DEPLOYMENT_ADAPTER_SCRIPT.new()._exit_anchor(registry,registry.world_to_grid(position+_get_unload_offset(0,approach)),mask.blocked_cells,foreign.blocked_cells)
+	var unload_anchor := _hex_ship_unload_anchor(registry, position, approach)
+	var exit:Dictionary=HEX_DEPLOYMENT_ADAPTER_SCRIPT.new()._exit_anchor(registry,registry.world_to_grid(unload_anchor),mask.blocked_cells,foreign.blocked_cells)
 	if not exit.get("ok",false):return {"ok":false,"reason":"ground_ship_access_unavailable"}
 	var result:Dictionary={"ok":true,"position":registry.grid_to_world(exit.grid),"grid":exit.grid,"craft_id":craft_id,"source_signature":signature}
 	_campaign_ground_access_cache={"signature":signature,"result":result}

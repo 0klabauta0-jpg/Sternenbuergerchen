@@ -18,9 +18,8 @@ const CYAN := "7fe0dc"
 const HIDDEN_NODES: PackedStringArray = ["Daecher", "Ring_Links", "Ring_Rechts", "Heck_Dekoration"]
 const ROOM_DIR := "res://Assets/curated/polisa_raeume_20261201/"
 const RING_FILE := "ring.glb"
-## Ring des Tripo-Bausatzes: flach um das Deck; Mittelpunkt und Durchmesser in Kartenebeneneinheiten, Oberkante knapp unter dem Deck.
-const RING_CENTER := Vector2(0, 6)
-const RING_DIAMETER := 170.0
+## The normalized Tripo export rests on y = 0. Its center plane is at y = 0.0452.
+const RING_LOCAL_MID_Y := 0.0452
 ## Raeume am Heck (hinter den Laeden, Tuer nach vorn zur Station): Verwaltung groesser und prunkvoller als die Laeden.
 const REAR_ROOMS: Array[Dictionary] = [
 	{"id": "administration", "file": "verwaltung.glb", "center": Vector2(-14, -34), "width": 28.0, "title": "VERWALTUNG"},
@@ -64,22 +63,49 @@ func _ready() -> void:
 		if String(block.kind) == "sign":
 			var r: Array = block.rect
 			_label(String(facts.display_name), Vector3((float(r[0]) + float(r[2])) * .5 - 1.2, float(block.height) - 1.2, float(r[3]) + .46), .085, false, false)
-	_build_kit_parts()
+	_build_kit_parts(engineering)
 	_build_space_extent(facts)
 	set_meta("polisa_visual_metrics", {"static_triangles": triangles, "static_mesh_nodes": mesh_nodes, "primitive_boxes": 0,
 		"showcase_rigs": _showcase_count, "collision_nodes": 0, "dynamic_lights": 0, "layout_sha256": facts.layout_sha256})
 
 ## Tripo-Bausatz (Ring, Verwaltung, Krankenstation): normierte Modelle (Breite 1), unten bei y = 0; hier auf Kartenmass skaliert.
-func _build_kit_parts() -> void:
-	var ring := _place_kit_model(RING_FILE, "PolisaKitRing", RING_CENTER, RING_DIAMETER)
-	if ring != null: ring.position.y = -RING_DIAMETER * .09
+func _build_kit_parts(engineering: Dictionary) -> void:
+	var ring_count := _build_axle_rings(engineering)
 	var placed := 0
 	for entry: Dictionary in REAR_ROOMS:
 		var room := _place_kit_model(String(entry.file), "PolisaRoom_" + String(entry.id), entry.center, float(entry.width))
 		if room == null: continue
 		placed += 1
 		_label(String(entry.title), Vector3(entry.center.x, 6.6, entry.center.y + float(entry.width) * .4), .06, false, false)
-	set_meta("polisa_kit_parts", {"ring": ring != null, "rear_rooms": placed})
+	set_meta("polisa_kit_parts", {"ring": ring_count > 0, "rear_rooms": placed})
+
+func _build_axle_rings(engineering: Dictionary) -> int:
+	var diameter := float(engineering.ring_radius) * 2.0
+	var axle_y := float(engineering.axle_y)
+	var axle_z := float(engineering.axle_z)
+	var mounts := SurfaceTool.new()
+	mounts.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var placed := 0
+	for value: float in engineering.ring_x:
+		var ring_name := "PolisaKitRing" if value < 0.0 else "PolisaKitRingRight"
+		var ring := _place_kit_model(RING_FILE, ring_name, Vector2(value, axle_z), diameter)
+		if ring == null: continue
+		# The shaft runs along X. Rotate the flat XZ ring into the YZ plane
+		# and center its thickness on the bearing in the Blender model.
+		ring.rotation_degrees.z = 90.0
+		ring.position += Vector3(RING_LOCAL_MID_Y * diameter, axle_y, 0.0)
+		var bearing := Vector3(value, axle_y, axle_z)
+		# Meet the four short inner arms in the Tripo mesh and carry them to the hub.
+		for rise: float in [-1.0, 1.0]:
+			for depth: float in [-1.0, 1.0]:
+				var end := Vector3(0.0, rise * 0.176, depth * 0.190) * diameter
+				var strut := BoxMesh.new()
+				strut.size = Vector3(1.0, 1.2, end.length())
+				mounts.append_from(strut, 0, Transform3D(Basis.looking_at(end), bearing + end * 0.5))
+		placed += 1
+	if placed > 0:
+		_commit(mounts, "PolisaRingMounts", STEEL, false)
+	return placed
 
 func _place_kit_model(file: String, node_name: String, center: Vector2, width: float) -> Node3D:
 	var path := ROOM_DIR + file
