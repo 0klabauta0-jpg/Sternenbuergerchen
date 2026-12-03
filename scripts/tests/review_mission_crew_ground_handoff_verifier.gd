@@ -311,5 +311,15 @@ func run()->void:
   var current:Dictionary=sim.call("get_hex_ground_deployment_receipt",String(receipts[String(id)].admission_id),String(id))
   if current!=receipts[String(id)].receipt:receipts_intact=false
  check(receipts_intact,"all seven ground receipts remain unchanged after validation")
+ var returned:=await wait_for(func():
+  return Dictionary(flow.get("_aircraft_location_by_craft")).get(craft_id)=="homebase" and flow.call("get_active_mission")==mission
+ ,100.0)
+ if check(returned,"actual Cutlass returns home while the original mission survives"):
+  var confirmed_after_return:=0
+  for id in payload:
+   var transfer:Dictionary=controller.call("get_confirmed_craft_ground_transfer",craft_id,String(id))
+   if transfer.get("admission_id")==receipts[String(id)].admission_id:
+    confirmed_after_return+=1
+  check(confirmed_after_return==payload.size(),"all seven original Root admissions remain bound to the craft after the ship returns")
  print("MISSION_CREW_PROOF_BOUNDARY live single-craft read-only evidence; no mutation, save, restore or transaction claim")
  await finish()
