@@ -1,0 +1,66 @@
+extends "res://scripts/tests/review_v4_real_outpost_probe.gd"
+## Real copied V4 home, normal job, flight and deployment; candidate remains read-only.
+const GROUND_MANIFEST=preload("res://scripts/mission/campaign_ground_crew_manifest.gd")
+func _pilot_disembarks_in_fixture()->bool:return false
+## Only the actual committed non-pilot Ground receipt is relevant here; the
+## inherited helper additionally waits for combat insertion security.
+func _all_crew_deployed(controller:Node)->bool:
+ var mission:Node=controller.get_parent()
+ var sim:Node=mission.get_node_or_null("SimulationRoot")
+ if not is_instance_valid(sim):return false
+ var count:=0
+ for id:String in _crew_ids:
+  if id==_pilot_id:continue
+  var state:Dictionary=sim.call("get_hex_unit_state",id)
+  if not Dictionary(controller.get("_deployed_unit_ids")).has(id) or not sim.call("get_hex_ground_deployment_receipt",String(state.get("admission_id","")),id).get("ok",false):return false
+  count+=1
+ return count>0
+func _run()->void:
+ if not ISO.verdict_from_environment().get("ok",false) or OS.get_environment("SB_V4_HOME_COPY")!="1":quit(2);return
+ if not _check(V4START.request_v4_solo_experimental(self,"continue").get("ok",false),"real copied V4 home continue requested"):await _finish();return
+ _flow=FLOW.instantiate();root.add_child(_flow);current_scene=_flow;await process_frame
+ _screen=_flow.get_node("HomebaseScreen");_runtime=_flow.get("_singleplayer_runtime")
+ var craft:Dictionary=_screen.call("get_operations_snapshot").get("selected_craft",{})
+ _craft_id=String(craft.get("id",""));_pilot_id=String(craft.get("pilot_id",""));_team_id="ft1"
+ if not _check(not _craft_id.is_empty() and not _pilot_id.is_empty(),"original craft and pilot are available"):await _finish();return
+ for team:Dictionary in Array(_screen.call("get_operations_snapshot").get("fireteams",[])):
+  if String(team.get("id",""))==_team_id:
+   for member:Dictionary in Array(team.get("members",[])):_crew_ids.append(String(member.id))
+ var available:Dictionary=_runtime.get("_campaign").get_job_availability()
+ if not _check(Dictionary(available.get("outpost_recovery",{})).get("can_accept",false),"earned outpost job is available"):await _finish();return
+ var gear:Dictionary=_screen.call("request_operation","inventory_equip",{"unit_id":"campaign_leader","craft_id":_craft_id,"source_container_id":"base:homebase","item_id":"pistol","slot":"weapon_1"})
+ if not _check(gear.get("ok",false),"normal inventory equips the operator"):await _finish();return
+ var saved:Dictionary=_flow.get("_campaign_start").save_home_checkpoint(_flow,_runtime,true)
+ if not _check(saved.get("ok",false),"copied profile saves normally before the sortie"):await _finish();return
+ var accepted:Dictionary=_screen.call("request_operation","accept_job",{"job_id":"outpost_recovery"})
+ if not _check(accepted.get("ok",false),"outpost job accepted through normal operation"):await _finish();return
+ var selected:Dictionary=_screen.call("request_operation","select_destination",{"location_id":"trade_outpost","job_id":"outpost_recovery"})
+ if not _check(selected.get("ok",false),"normal outpost destination selected"):await _finish();return
+ if not await _launch_and_land("outpost_recovery","res://maps/trade_outpost.json"):await _finish();return
+ var mission:Node=_flow.get("_active_mission")
+ var identity:Dictionary=mission.get_meta("singleplayer_mission_identity",{})
+ var chosen:Dictionary={}
+ for key:String in ["craft_id","location_id","scenario_id","job_id","departure_token"]:chosen[key]=identity.get(key)
+ var roster:=PackedStringArray()
+ for person:Dictionary in Array(_flow.get("_all_team_units")):roster.append(String(person.get("unit_id","")))
+ var ids:Array=[]
+ var controller:Node=mission.get_node("TacticalController")
+ var sim:Node=mission.get_node("SimulationRoot")
+ var registry:Node=sim.call("get_unit_registry")
+ var receipts:Dictionary={}
+ for id:String in _crew_ids:
+  if id==_pilot_id:continue
+  var state:Dictionary=sim.call("get_hex_unit_state",id)
+  var receipt:Dictionary=sim.call("get_hex_ground_deployment_receipt",String(state.get("admission_id","")),id)
+  if Dictionary(controller.get("_deployed_unit_ids")).has(id) and is_instance_valid(registry.call("get_unit",id)) and receipt.get("ok",false):
+   ids.append(id);receipts[id]=receipt
+ ids.sort()
+ print("GROUND_MANIFEST_REAL identity=",chosen," roster=",roster," pilot=",_pilot_id," grounded=",ids," receipts=",receipts)
+ if not _check(not ids.is_empty() and not ids.has(_pilot_id),"real committed mission ground contains non-pilot crew"):await _finish();return
+ var value:Dictionary={"schema":GROUND_MANIFEST.SCHEMA,"identity":chosen,"unit_ids":ids}
+ var checked:Dictionary=GROUND_MANIFEST.validate(value,identity,roster,_pilot_id)
+ _check(checked.get("ok",false),"detached candidate accepts actual job identity and committed ground members: "+str(checked))
+ var foreign:=identity.duplicate(true);foreign.departure_token="foreign"
+ _check(not GROUND_MANIFEST.validate(value,foreign,roster,_pilot_id).get("ok",false),"foreign departure identity is rejected")
+ print("GROUND_MANIFEST_REAL_BOUNDARY no persisted manifest, no owner transfer, save/restore or second sortie claim")
+ await _finish()
