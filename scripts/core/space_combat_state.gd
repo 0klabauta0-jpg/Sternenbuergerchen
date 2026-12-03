@@ -67,6 +67,18 @@ func _install_grounded_systems_candidate(handle:RefCounted,fleet:RefCounted,equi
 	_grounded_fleet_systems=block
 	return {"ok":true}
 
+## Detached Active-restore candidate only. No campaign loader calls this yet;
+## Root, file lease and the whole world transaction remain outer obligations.
+func _install_active_dormant_candidate(handle:RefCounted,fleet:RefCounted,equipment:RefCounted)->Dictionary:
+	if not _grounded_fleet_systems.is_empty():return {"ok":false,"reason":"grounded_owner_unavailable"}
+	var prepared:Dictionary=load("res://scripts/mission/campaign_active_dormant_restore.gd").read_for(handle,self,fleet,equipment)
+	if not prepared.get("ok",false):return prepared
+	var block:Dictionary=prepared.block
+	for id in Array(block.ships.keys())+block.unknown_craft_ids:
+		if _ship_systems.has(id) or _metadata.has(id) or _registry.get_actor(id)!=null or _inactive_actors.has(id):return {"ok":false,"reason":"systems_already_bound"}
+	_grounded_fleet_systems=block
+	return {"ok":true}
+
 ## Bounded read for an unverified caller-provided list of IDs. This method
 ## does not establish fleet membership or grounded status. Dictionary/Array
 ## data is copied; embedded Objects still require strict validation. Missing
