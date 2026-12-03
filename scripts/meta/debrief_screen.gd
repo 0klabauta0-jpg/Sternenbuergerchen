@@ -1537,6 +1537,10 @@ func _queue_native_review_layout() -> void:
 
 func _apply_native_review_geometry() -> void:
 	_native_review_pending = false
+	# A scene change can detach this screen after the deferred call was queued.
+	# Clear the pending flag, but never ask a detached view for its viewport.
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	_resize_native_review_window()
 	set_meta("native_debrief_layout_passes", int(get_meta("native_debrief_layout_passes", 0)) + 1)
 	for source_name in _native_review_slots:
