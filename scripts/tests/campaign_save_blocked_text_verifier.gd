@@ -8,6 +8,8 @@ const MAX_LENGTH := 160
 ## Gruende, die laut Quelle beim Speichern im Einsatz oder an der Basis ankommen koennen.
 ## Je Grund: wo er entsteht und wo er beim Spieler ankommt.
 const REASONS := [
+	# Authored non-crew actor is rejected without revealing hidden enemy positions.
+	"mission_enemy_unsupported",
 	# scripts/mission/stable_mission_lifecycle_checkpoint.gd Z. 20: ein Akteur gehoert nicht zur eigenen Seite (Gegner aktiv). Kommt im Einsatz an.
 	"mission_combat_unsupported",
 	# stable_mission_lifecycle_checkpoint.gd Z. 8/18: einer der neun Merker (BLOCKING_DICTS) ist belegt; wird VOR mission_combat_unsupported geprueft. Kommt im Einsatz an.
@@ -44,6 +46,7 @@ const PLACE_WORD := {
 const BASE_ONLY := ["checkpoint_recruit_presence_missing", "runtime_unavailable"]
 ## Gruende, die nur im Einsatz entstehen: ihr Satz beginnt nicht mit "Die Basis".
 const MISSION_ONLY := [
+	"mission_enemy_unsupported",
 	"mission_combat_unsupported", "mission_lifecycle_unsupported", "mission_planned_orders_unsupported",
 	"mission_fleet_unsupported", "home_personnel_unsupported", "home_checkpoint_mismatch", "base_checkpoint_aboard_context",
 ]

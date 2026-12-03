@@ -41,6 +41,6 @@ func _run()->void:
  print("V4_OUTPOST_CREW_DIAGNOSTIC deployed=",controller.get("_deployed_unit_ids")," embarked=",controller.get("_embarked_unit_ids")," registry=",registry_units," result=",result)
  var hostiles:=registry_units.filter(func(unit):return unit.get("team","")!="team_alpha")
  _check(not hostiles.is_empty(),"actual enemy exists in authoritative unit registry")
- _check(not result.get("ok",false) and String(result.get("reason",""))=="mission_crew_unsupported","narrow no-enemy checkpoint safely rejects actual combat mission")
+ _check(not result.get("ok",false) and String(result.get("reason",""))=="mission_enemy_unsupported","narrow no-enemy checkpoint safely rejects actual combat mission")
  _check(not FileAccess.file_exists(V4SLOT.ACTIVE_PATH),"unsupported mission publishes no active save")
  await _finish()
