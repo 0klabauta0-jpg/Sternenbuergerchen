@@ -1,0 +1,55 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[DBG][@0][#1][_][netfox::NetworkPerformance] Network performance enabled, registering performance monitors
+=== Bugfix Debrief Background and Main Menu Team Library ===
+PASS: Debrief exposes the catalog background ID
+PASS: Debrief background comes from the background catalog
+PASS: Debrief has a textured background node
+PASS: Debrief background uses covered crop
+PASS: Debrief applies a readable dim shade
+PASS: Debrief panel uses the O11 window surface
+PASS: Debrief panel documents background readability
+PASS: Debrief background does not create gameplay simulation state
+PASS: Main menu shows the created team list
+PASS: Created team list starts with the active team
+PASS: Active team is visibly selected
+PASS: Delete is disabled for the active team
+PASS: Start screen exposes a button for manual team creation
+PASS: Start screen keeps the team editor behind the manual creation button
+PASS: Singleplayer button remains reachable before opening the team editor
+PASS: Manual creation button opens the team editor
+PASS: Team editor opens as its own main-menu window
+PASS: Team editor window is large enough for card layouts
+PASS: Team list yields the rail space while the editor is open
+PASS: Team editor uses a 30 point rookie cap
+PASS: Team editor never exceeds the rookie cap
+PASS: Team editor exposes existing image choices
+PASS: Team emblem dropdown stays compact instead of rendering full-size portraits
+PASS: Team emblem preview remains a controlled thumbnail
+PASS: Team editor renders one NPC card per roster unit
+PASS: Team editor ignores legacy card modes and stays on the sheet view
+PASS: Team editor no longer exposes 6er/9er tabs
+PASS: Team editor supports a full character sheet view
+PASS: Full rookie budget redistributes points instead of exceeding the cap
+PASS: Team editor minus frees a point
+PASS: Team editor plus spends a free point
+PASS: Created team list includes archived generated teams
+PASS: Created team list exposes an archived team entry
+PASS: Newest generated team remains the active selection
+PASS: Archived team can be selected in the list
+PASS: Archived team can be activated
+PASS: Delete is enabled for an archived team
+PASS: Double-click path can open an existing archived team in the team editor
+PASS: Archived team activation succeeds
+PASS: Activated archive becomes the active team
+PASS: Archived team delete succeeds
+PASS: Deleted archived team disappears from the list
+PASS: Selection returns to the active team after archive deletion
+PASS: Character sheet renders plus/minus metric controls
+PASS: Metric value is shown left of the minus button
+PASS: Plus button updates the profile metric in-place
+PASS: Last weapon dropdown selects the current primary weapon
+PASS: Last weapon dropdown shows a weapon image
+PASS: Unavailable weapon choices are greyed out
+PASS: Empty last weapon slot remains explicit
+=== RESULTS: 50 passed, 0 failed ===
