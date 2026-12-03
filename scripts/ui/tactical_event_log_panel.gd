@@ -357,8 +357,11 @@ func _update_projection_window() -> void:
 
 
 func set_event_entries(entries: Array, selected_fireteam_ids: PackedStringArray = PackedStringArray(), show_selected_only: Variant = null) -> void:
+	var leaving_window := _window_owner != null
 	_window_owner = null
 	_window_model = null
+	_window_projection_input = null
+	_window_first = ""
 	_window_signature.clear()
 	_window_render_key.clear()
 	_last_feedback_snapshot_signature = ""
@@ -371,7 +374,8 @@ func set_event_entries(entries: Array, selected_fireteam_ids: PackedStringArray 
 	_selected_fireteam_ids = _normalize_fireteam_ids(selected_fireteam_ids)
 	if show_selected_only != null:
 		selected_only = bool(show_selected_only)
-	_refresh_display()
+	# The previous snapshot signature does not describe the indexed controls.
+	_refresh_display(leaving_window)
 
 
 func set_selected_only(is_enabled: bool) -> void:
