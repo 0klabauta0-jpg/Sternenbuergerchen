@@ -31,7 +31,8 @@ ART = Path(__file__).resolve().parent
 ROOT = ART.parents[1]
 OUT = ROOT / "Assets" / "curated" / "polisar_r09_20261114"
 FIELD = os.environ.get("SB_POLISA_FIELD_SCALE") == "1"
-SOURCE = ART / ("layout_field.json" if FIELD else "layout.json")
+ADMINISTRATION = FIELD and os.environ.get("SB_POLISA_ADMINISTRATION") == "1"
+SOURCE = ART / ("layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json")
 L = json.loads(SOURCE.read_text(encoding="utf-8"))
 E = L["engineering"]
 
@@ -218,7 +219,12 @@ def build_structure() -> Part:
     con = L["sectors"][0]["concourse"]
     for deck in L["decks"]:
         (cx, cz), (sx, sz) = centre(deck["rect"]), size(deck["rect"])
-        p.box(cx, cz, DECK_TOP - 0.5, sx, sz, 0.5, "deck", 0.0)
+        # Leave the imported administration floor above its support slab.
+        deck_top = -0.2 if deck["id"] == "administration" else DECK_TOP
+        p.box(cx, cz, deck_top - 0.5, sx, sz, 0.5, "deck", 0.0)
+        if deck["id"] == "administration":
+            x, z = L["administration"]["door"]
+            p.box(x, z - .3, DECK_TOP - .30, L["administration"]["door_width"], 1.8, .30, "deck", 0.0)
         if deck["kind"] == "room":
             p.box(cx, cz, DECK_TOP, sx - 0.9, sz - 0.9, 0.012, "deck_inset", 0.0)
     (cx, cz), (sx, sz) = centre(hub), size(hub)
@@ -732,7 +738,10 @@ def main() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OUT.mkdir(parents=True, exist_ok=True)
     parts = [build_structure(), build_roofs(), build_pads(), build_ring(0, E["ring_x"][0]), build_ring(1, E["ring_x"][1]),
-             build_axle(), build_solar(), build_tanks(), build_docks(), build_technical(), build_rear(), build_helpers()]
+             build_axle(), build_solar(), build_tanks(), build_docks(), build_technical()]
+    if not ADMINISTRATION:
+        parts.append(build_rear())
+    parts.append(build_helpers())
     report, objects = {}, {}
     for part in parts:
         obj, tris = part.finish()
@@ -757,13 +766,14 @@ def main() -> None:
     shaft_centre = {"layout_z": round(-sum(v.co.y for v in line) / len(line), 4),
                     "up": round(sum(v.co.z for v in line) / len(line), 4)}
     hidden = bpy.data.collections["10_Hilfen_Entwurf_nicht_exportiert"]
-    blend = ART / "blender" / ("polisar_field.blend" if FIELD else "polisar_r09.blend")
+    blend = ART / "blender" / ("polisar_administration.blend" if ADMINISTRATION else "polisar_field.blend" if FIELD else "polisar_r09.blend")
+    bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in bpy.data.objects:
         if obj.name not in hidden.objects:
             obj.select_set(True)
-    glb = OUT / ("polisar_field.glb" if FIELD else "polisar_station.glb")
+    glb = OUT / ("polisar_administration.glb" if ADMINISTRATION else "polisar_field.glb" if FIELD else "polisar_station.glb")
     bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", use_selection=True, export_yup=True, export_apply=True)
     exported = sum(v["triangles"] for k, v in report.items() if k != "Hilfen_Entwurf")
     manifest = {
@@ -777,7 +787,7 @@ def main() -> None:
                    glb.name: hashlib.sha256(glb.read_bytes()).hexdigest(),
                    blend.name: hashlib.sha256(blend.read_bytes()).hexdigest()},
     }
-    (ART / ("model_field_manifest.json" if FIELD else "model_manifest.json")).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    (ART / ("model_administration_manifest.json" if ADMINISTRATION else "model_field_manifest.json" if FIELD else "model_manifest.json")).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({"exported_triangles": exported, "axis_check": manifest["axis_check"], "objects": {k: v["triangles"] for k, v in report.items()}}, indent=1))
 
 

@@ -36382,6 +36382,82 @@ func _campaign_craft_crew(craft_id: String) -> Array:
 		if unit != null: result.append(unit)
 	return result
 
+const POLISA_ADMINISTRATION_MARKER := "administration_terminal"
+
+
+## The selected visit provides crew identity, and its own Root provides the admitted position.
+func get_polisa_administration_access(craft_id: String) -> Dictionary:
+	var unavailable := {"ready":false,"can_walk":false,"reason":"terminal_unavailable","message":"Das Datenterminal ist noch nicht verfügbar."}
+	if get_parent().get_meta("location_id", "") != "polisa" or not _is_parked_campaign_dropship(craft_id):
+		return unavailable
+	var map := _get_active_mission_terrain_map_data_for_readability() as TerrainMapData
+	if map == null or not map.get_load_issue_message().is_empty():
+		return unavailable
+	var place: Variant = Dictionary(map.get("_extension_metadata")).get("place_world")
+	if not place is Dictionary or place.get("id") != "polisa":
+		return unavailable
+	if not map.has_marker(POLISA_ADMINISTRATION_MARKER):
+		if place.get("layout_revision") == "polisar_r09":
+			return {"ready":true,"can_walk":false,"legacy":true}
+		return unavailable
+	var simulation := get_node_or_null("../SimulationRoot")
+	if not is_instance_valid(simulation) or simulation.is_queued_for_deletion() or not simulation.is_hex_ground_runtime_active():
+		return unavailable
+	var terrain: Node = simulation.get_hex_ground_terrain_registry()
+	var position := map.get_marker_position(POLISA_ADMINISTRATION_MARKER, Vector2.INF)
+	if not is_instance_valid(terrain) or not position.is_finite():
+		return unavailable
+	var grid: Vector2i = terrain.world_to_grid(position)
+	if not terrain.is_walkable(grid):
+		return unavailable
+	var access := {"ready":false,"can_walk":false,"reason":"crew_not_at_terminal","message":"Setze eine einsatzfähige Person dieses Schiffs ab und schicke sie zum Datenterminal.","terminal_grid":grid}
+	var visits: Dictionary = get_parent().get_meta("singleplayer_visit_identities", {})
+	if Dictionary(visits.get(craft_id, {})).get("craft_id") != craft_id:
+		return access
+	var neighbors: Array[Vector2i] = terrain.get_legal_hex_neighbors(grid)
+	var approach_distance := INF
+	for unit: Node in _campaign_craft_crew(craft_id):
+		if not is_instance_valid(unit) or unit.is_queued_for_deletion() or not unit.has_method("get_vital_state"):
+			continue
+		if unit.call("get_vital_state") != "fit" or int(unit.call("get_health")) <= 0:
+			continue
+		var id: String = unit.call("get_unit_id")
+		var binding: Dictionary = simulation.get_hex_actor_execution_binding(id)
+		if binding.get("actor") != unit.get_instance_id():
+			continue
+		var cell: Vector2i = simulation.get_hex_unit_state(id).grid
+		if cell == grid or neighbors.has(cell):
+			return {"ready":true,"can_walk":false,"message":"Besatzung am Datenterminal.","terminal_grid":grid,"unit_id":id}
+		var distance: float = terrain.get_movement_distance(terrain.grid_to_world(cell), position)
+		if distance < approach_distance:
+			approach_distance = distance
+			access["approach_unit_id"] = id
+			access["can_walk"] = true
+			access["message"] = "Schicke eine Person durch den Stationsgang zum Datenterminal."
+	return access
+
+
+func request_polisa_administration_walk(craft_id: String) -> Dictionary:
+	if not _can_issue_local_commands() or _is_connected_multiplayer_client():
+		return {"ok":false,"reason":"terminal_unavailable","message":"Kein Laufbefehl verfügbar."}
+	var access := get_polisa_administration_access(craft_id)
+	if access.ready:
+		return {"ok":true,"message":access.get("message", "Datenterminal bereit."),"unit_id":access.get("unit_id", "")}
+	if not access.can_walk:
+		return {"ok":false,"reason":access.reason,"message":access.message}
+	var simulation := get_node_or_null("../SimulationRoot")
+	var terrain: Node = simulation.get_hex_ground_terrain_registry()
+	var unit_id: String = access.approach_unit_id
+	var grid: Vector2i = access.terminal_grid
+	var plan: Dictionary = simulation.plan_hex_ground_actor_approach(PackedStringArray([unit_id]), terrain.grid_to_world(grid), 96.0)
+	var target: Vector2 = Dictionary(plan.get("targets", {})).get(unit_id, Vector2.INF)
+	var unit := _get_campaign_sortie_unit(unit_id)
+	if target.is_finite() and is_instance_valid(unit):
+		var cell: Vector2i = terrain.world_to_grid(target)
+		if (cell == grid or terrain.get_legal_hex_neighbors(grid).has(cell)) and _send_direct_unit_command(unit, "move", target):
+			return {"ok":true,"unit_id":unit_id,"message":"%s geht zum Datenterminal." % _direct_unit_label(unit)}
+	return {"ok":false,"reason":"terminal_approach_blocked","message":"Der Platz am Datenterminal ist gerade nicht erreichbar."}
+
 func _station_handoff_snapshot(trusted_membership: Dictionary) -> Dictionary:
 	var snapshot := {"membership":trusted_membership.duplicate(true),"crafts":{},"people":{}}
 	for card: Dictionary in _get_mission_dropship_card_entries():

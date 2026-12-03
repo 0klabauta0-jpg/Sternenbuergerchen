@@ -13,7 +13,8 @@ ART=Path(__file__).resolve().parent
 OUT=ROOT/'output/native_glut_maps/polisar_r09_20261114'
 OUT.mkdir(parents=True,exist_ok=True)
 FIELD=os.environ.get('SB_POLISA_FIELD_SCALE')=='1'
-SOURCE=ART/('layout_field.json' if FIELD else 'layout.json')
+ADMINISTRATION=FIELD and os.environ.get('SB_POLISA_ADMINISTRATION')=='1'
+SOURCE=ART/('layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
 L=json.loads(SOURCE.read_text(encoding='utf-8'))
 D=[(1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1)]
 def rect(center,size):
@@ -39,6 +40,7 @@ def wr(r):return [r[0]+origin[0],r[1]+origin[1],r[2]+origin[0],r[3]+origin[1]]
 decks=L['decks']+[dict(z,kind='technical_zone') for z in L['blocked_zones']]+[{'id':p['id'],'rect':rect(p['center'],p['size']),'kind':'pad'} for p in L['pads']]
 world_decks=[wr(d['rect']) for d in decks]
 solids=[dict(w,kind='wall') for w in L['walls']]+L['furniture']+L['blocked_zones']
+if ADMINISTRATION: solids += [{'rect': bounds} for bounds in L['administration']['blockers']]
 world_solids=[wr(s['rect']) for s in solids]
 tiles=[];walk=set();allgrids=set()
 left,top,right,bottom=L['grid_offset_bounds']
@@ -76,10 +78,11 @@ data['place_presentation']['pads']=[] # This field spawns FrontierOutpostPad dre
 data['place_world']['layout_revision']='polisar_r09'
 data['place_world']['space_bounds_plane']=L['space_bounds']
 data['place_world']['station_origin_plane']=origin
-path=OUT/('polisa_station_field_candidate.json' if FIELD else 'polisa_station_candidate.json');path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
+path=OUT/('polisa_station_field_candidate.json' if FIELD else 'polisa_station_candidate.json');path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8',newline='\n')
 derived={k:L[k] for k in ['schema','revision','display_name','origin_plane','space_bounds','map_boundary_local_z','walls','rooms','furniture','pads','engineering','globe','standard_camera','sectors','blocked_zones','technical_modules','rear_decoration','pad_aliases','pad_scale_source','passages','station_camera']}
 derived['decks']=decks;derived['layout_sha256']=hashlib.sha256(SOURCE.read_bytes()).hexdigest()
-(ART/('layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+if ADMINISTRATION: derived['administration']=L['administration']
+(ART/('layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 start=nearest(world(L['markers']['trade_service']),walk);seen={start};queue=deque([start])
 while queue:
  g=queue.popleft()
@@ -134,7 +137,7 @@ for passage in L['passages']:
 checks['open_passages_crossable']=all(p['crossing_reachable'] for p in passage_checks)
 checks['passages_are_geometry_only']=all(p['status']=='open_geometry' for p in passage_checks)
 report={'checks':checks,'open_passages':passage_checks,'tile_count':len(tiles),'walkable':len(walk),'reachable':len(seen),'blocked':len(allgrids-walk),'unreachable_sample':list(sorted(walk-seen))[:10],'pad_envelopes':envelopes,'marker_anchors':anchors,'room_service_anchors':room_anchors,'rooms':len(L['rooms']),'walls':len(L['walls']),'furniture':len(L['furniture']),'layout_sha256':derived['layout_sha256'],'map_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'space_bounds_plane':L['space_bounds'],'station_deck_z_bounds':[min(plane(g)[1] for g in allgrids),max(plane(g)[1] for g in allgrids)],'scope':'offline authoring graph; not live navigation, travel, shop or landing acceptance'}
-(OUT/'offline_checks.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+(OUT/'offline_checks.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
 print(json.dumps({k:report[k] for k in ['checks','tile_count','walkable','reachable','blocked','unreachable_sample','station_deck_z_bounds']},indent=2))
 assert all(checks.values()),'Authoring checks failed'
 
@@ -145,10 +148,18 @@ if FIELD and os.environ.get("SB_POLISA_ADOPT_FIELD") == "1":
  live = json.loads(source.read_text(encoding="utf-8-sig"))
  assert live["grid_origin"] == data["grid_origin"]
  assert live["grid_size"] == data["grid_size"]
- assert data["markers"].keys() <= live["markers"].keys()
+ assert data["markers"].keys() - {"administration_terminal"} <= live["markers"].keys()
  live["tiles"] = tiles
  for key, marker in data["markers"].items():
-  live["markers"][key].update(x=marker["x"], y=marker["y"])
+  live["markers"].setdefault(key, marker.copy()).update(x=marker["x"], y=marker["y"])
  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_field_visual.tscn"
  live["place_presentation"]["field_craft_scale"] = True
+ if ADMINISTRATION:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_administration_visual.tscn"
+  live["markers"]["administration_terminal"].update(name="Datenterminal", marker_type_id="objective_point")
+ else:
+  live["markers"].pop("administration_terminal", None)
+ live["place_presentation"]["space_bounds_plane"] = L["space_bounds"]
+ live["place_world"]["layout_revision"] = L["revision"]
+ live["place_world"]["space_bounds_plane"] = L["space_bounds"]
  source.write_bytes((json.dumps(live, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
