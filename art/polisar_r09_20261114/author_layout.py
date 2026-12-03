@@ -19,6 +19,7 @@ FIELD = os.environ.get("SB_POLISA_FIELD_SCALE") == "1"
 ADMINISTRATION = FIELD and os.environ.get("SB_POLISA_ADMINISTRATION") == "1"
 CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
 SHOPS = CLINIC and os.environ.get("SB_POLISA_SHOPS") == "1"
+SHOPS_EXTRA = SHOPS and os.environ.get("SB_POLISA_SHOPS_EXTRA") == "1"
 T = 0.25  # half wall thickness
 
 HUB = [-18, -2, 18, 23]
@@ -223,15 +224,17 @@ def main():
     if SHOPS:
         add_original_shops(layout)
         add_original_lobby(layout)
-    filename = "layout_shops.json" if SHOPS else "layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json"
+    filename = "layout_shops_extra.json" if SHOPS_EXTRA else "layout_shops.json" if SHOPS else "layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json"
     (ART / filename).write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print("walls", len(walls), "furniture", len(furniture), "pads", len(pads))
 
 
 def add_original_shops(layout):
     models = json.loads((ART / "original_shop_modules.json").read_text(encoding="utf-8"))
+    if SHOPS_EXTRA:
+        models.extend(json.loads((ART / "original_shop_modules_extra.json").read_text(encoding="utf-8")))
     shops = {model["id"]: model for model in models}
-    layout["revision"] = "polisar_shops"
+    layout["revision"] = "polisar_shops_extra" if SHOPS_EXTRA else "polisar_shops"
     layout["shop_modules"] = shops
     layout["walls"] = [wall for wall in layout["walls"] if wall["room"] not in shops]
     layout["furniture"] = [item for item in layout["furniture"] if item["room"] not in shops]
@@ -242,9 +245,12 @@ def add_original_shops(layout):
         assert shop["door"] == room["door"]
         room["title"] = shop["title"]
         room["door_width"] = shop["door_width"]
-        layout["passages"].append({"id": "original_shop_" + room["id"], "center": room["door"],
-                                   "width": shop["door_width"], "clear_height": shop["door_height"],
-                                   "status": "open_geometry", "wall_group": room["id"]})
+        passage = {"id": "original_shop_" + room["id"], "center": room["door"],
+                   "width": shop["door_width"], "clear_height": shop["door_height"],
+                   "status": "open_geometry", "wall_group": room["id"]}
+        if room["door_side"] in ("left", "right"):
+            passage["cross_along_x"] = True
+        layout["passages"].append(passage)
 
 
 def add_original_lobby(layout):

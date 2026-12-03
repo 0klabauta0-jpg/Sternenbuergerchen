@@ -93,7 +93,7 @@ func _check_map(facts: Dictionary, active: bool) -> void:
 		return
 	var prior_world: Dictionary = base.get("_extension_metadata").get("place_world", {})
 	var current_world: Dictionary = map.get("_extension_metadata").get("place_world", {})
-	var expected_revision := "polisar_shops" if active else "polisar_original_lobby"
+	var expected_revision := "polisar_shops_extra" if active else "polisar_original_lobby"
 	_check(prior_world.get("layout_revision") == "polisar_clinic" and current_world.get("layout_revision") == expected_revision,
 		"Original clinic and lobby layout identities are separate")
 	_check(base.get_markers() == map.get_markers() and base.get_grid_origin() == map.get_grid_origin(),

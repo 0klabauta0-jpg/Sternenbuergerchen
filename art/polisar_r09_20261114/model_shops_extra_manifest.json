@@ -1,0 +1,97 @@
+{
+ "schema": "polisar_model_manifest.v1",
+ "revision": "polisar_shops_extra",
+ "units": "1 Blender unit = 1 map plane unit (hex centre step); no metres claimed",
+ "axes": "layout (x, z, up) -> Blender (x, -z, up); glTF Y-up export -> Godot (x, up, z); pivot = layout origin on the deck plane; scale 1",
+ "objects": {
+  "Struktur_Innenbereich": {
+   "collection": "01_Struktur_Innenbereich",
+   "triangles": 7080,
+   "materials": 14
+  },
+  "Daecher": {
+   "collection": "02_Daecher",
+   "triangles": 1036,
+   "materials": 5
+  },
+  "Pads": {
+   "collection": "03_Pads",
+   "triangles": 2956,
+   "materials": 7
+  },
+  "Ring_Links": {
+   "collection": "04_Ringe_Achse",
+   "triangles": 3280,
+   "materials": 8
+  },
+  "Ring_Rechts": {
+   "collection": "04_Ringe_Achse",
+   "triangles": 3280,
+   "materials": 8
+  },
+  "Achse": {
+   "collection": "04_Ringe_Achse",
+   "triangles": 3148,
+   "materials": 7
+  },
+  "Solarfluegel_Links": {
+   "collection": "05_Solarfluegel_Links",
+   "triangles": 3016,
+   "materials": 7
+  },
+  "Treibstofftanks_Rechts": {
+   "collection": "06_Treibstofftanks_Rechts",
+   "triangles": 4256,
+   "materials": 8
+  },
+  "Grossschiff_Docks": {
+   "collection": "07_Grossschiff_Docks",
+   "triangles": 2212,
+   "materials": 10
+  },
+  "Technik_Seiten": {
+   "collection": "08_Technik_Seiten",
+   "triangles": 624,
+   "materials": 7
+  },
+  "Hilfen_Entwurf": {
+   "collection": "10_Hilfen_Entwurf_nicht_exportiert",
+   "triangles": 246,
+   "materials": 4
+  }
+ },
+ "exported_triangles": 30888,
+ "materials": 18,
+ "axis_check": {
+  "axle_authored": {
+   "layout_z": 24.0,
+   "up": -2.2
+  },
+  "axle_measured": {
+   "layout_z": 24.0,
+   "up": -2.2
+  },
+  "rings_measured": {
+   "Ring_Links": {
+    "centre_layout_z": 24.0,
+    "centre_up": -2.2,
+    "outer_diameter_z": 68.0,
+    "outer_diameter_up": 68.0,
+    "plane_x": -50.0
+   },
+   "Ring_Rechts": {
+    "centre_layout_z": 24.0,
+    "centre_up": -2.2,
+    "outer_diameter_z": 68.0,
+    "outer_diameter_up": 68.0,
+    "plane_x": 50.0
+   }
+  },
+  "ring_centres_on_axle": true
+ },
+ "sha256": {
+  "layout_shops_extra.json": "c85c88c4eb09dc14701ff816b8b47a6d58f3cf4bbca1c976921f795e7f1f4a78",
+  "polisar_shops_extra.glb": "6d19fc73d6cfa0cf9c6a1f48cd556606227479e8c1c118b3cab1e271cd46186d",
+  "polisar_shops_extra.blend": "d847cff8f8dc9073a29ee255038408e9810068c8f0a7b7e87854f4892da8852d"
+ }
+}

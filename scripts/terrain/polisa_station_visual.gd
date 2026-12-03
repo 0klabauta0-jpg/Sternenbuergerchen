@@ -4,7 +4,7 @@ extends Node3D
 ## Geometry source: art/polisar_r09_20261114/build_station.py (same layout facts
 ## as the map tiles). Visual only: no collision, navigation or docking owner.
 const FACTS := "res://art/polisar_r09_20261114/layout_compiled.json"
-const MODEL: PackedScene = preload("res://Assets/curated/polisar_r09_20261114/polisar_station.glb")
+const MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_station.glb"
 const FIELD_LAYOUT := "res://art/polisar_r09_20261114/layout_field_compiled.json"
 const FIELD_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_field.glb"
 const ADMIN_LAYOUT := "res://art/polisar_r09_20261114/layout_administration_compiled.json"
@@ -18,6 +18,8 @@ const ORIGINAL_LOBBY := "res://Assets/curated/polisar_r09_20261114/polisar_lobby
 const CANDIDATE_LOBBY_SUPPORT := "res://Assets/curated/polisar_r09_20261114/polisar_lobby_support.glb"
 const SHOP_LAYOUT := "res://art/polisar_r09_20261114/layout_shops_compiled.json"
 const SHOP_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_shops.glb"
+const SHOP_EXTRA_LAYOUT := "res://art/polisar_r09_20261114/layout_shops_extra_compiled.json"
+const SHOP_EXTRA_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_shops_extra.glb"
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -45,17 +47,31 @@ const REAR_ROOMS: Array[Dictionary] = [
 @export var original_lobby := false
 @export var lobby_candidate_support := false
 @export var shop_layout := false
+@export var shops_extra_layout := false
 var _showcase_count := 0
 
 func _ready() -> void:
 	if get_child_count() > 0: return
 	name = "PolisarR09Visual"
-	var facts_path := ADMIN_LAYOUT if administration_layout else (FIELD_LAYOUT if field_layout else FACTS)
-	if clinic_layout: facts_path = CLINIC_LAYOUT
-	if shop_layout: facts_path = SHOP_LAYOUT
+	var facts_path := FACTS
+	var model_path := MODEL
+	if shops_extra_layout:
+		facts_path = SHOP_EXTRA_LAYOUT
+		model_path = SHOP_EXTRA_MODEL
+	elif shop_layout:
+		facts_path = SHOP_LAYOUT
+		model_path = SHOP_MODEL
+	elif clinic_layout:
+		facts_path = CLINIC_LAYOUT
+		model_path = CLINIC_MODEL
+	elif administration_layout:
+		facts_path = ADMIN_LAYOUT
+		model_path = ADMIN_MODEL
+	elif field_layout:
+		facts_path = FIELD_LAYOUT
+		model_path = FIELD_MODEL
 	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(facts_path))
-	var scene: PackedScene = load(CLINIC_MODEL) if clinic_layout else (load(ADMIN_MODEL) if administration_layout else (load(FIELD_MODEL) if field_layout else MODEL))
-	if shop_layout: scene = load(SHOP_MODEL)
+	var scene: PackedScene = load(model_path)
 	if scene == null: return
 	var model: Node3D = scene.instantiate()
 	model.name = "PolisarModel"
@@ -291,7 +307,10 @@ func _build_original_shop(shop: Dictionary) -> void:
 	var center := Vector2(float(shop.center[0]), float(shop.center[1]))
 	var module := _place_kit_model(String(shop.file), "PolisaOriginalShop_" + String(shop.id), center, 1.0)
 	if module == null: return
-	_label(String(shop.title), Vector3(float(shop.door[0]), 3.95, float(shop.door[1]) + 0.1), .029, false, false)
+	var yaw := float(shop.get("yaw", 0))
+	module.rotation_degrees.y = yaw
+	var sign := Vector3(float(shop.door[0]), 3.95, float(shop.door[1])) + Vector3.BACK.rotated(Vector3.UP, deg_to_rad(yaw)) * 0.1
+	_label(String(shop.title), sign, .022 if String(shop.title).length() > 14 else .029, false, false, yaw)
 
 func _label_room(room: Dictionary) -> void:
 	var r: Array = room.rect
@@ -358,11 +377,12 @@ func _commit(surface: SurfaceTool, node_name: String, color: String, glow: bool)
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(part)
 
-func _label(text: String, position: Vector3, pixel_size: float, floor_label: bool = false, billboard: bool = true) -> void:
+func _label(text: String, position: Vector3, pixel_size: float, floor_label: bool = false, billboard: bool = true, yaw_degrees: float = 0.0) -> void:
 	var label := Label3D.new()
 	label.text = text; label.position = position; label.pixel_size = pixel_size; label.font_size = 36
 	label.modulate = Color(HULL); label.outline_size = 3
 	label.no_depth_test = not floor_label and billboard
 	if floor_label: label.rotation_degrees.x = -90
 	elif billboard: label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.rotation_degrees.y = yaw_degrees
 	add_child(label)
