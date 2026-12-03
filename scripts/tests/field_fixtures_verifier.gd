@@ -39,6 +39,8 @@ func _verify_fixture_map(path: String) -> void:
 	if map == null or map.has_load_issue():
 		return
 	var registry := _registry(map)
+	if path == ASCHENTAL:
+		_verify_reference_terrain_history(registry)
 	if HISTORY.FIXTURES_REFERENCES.has(path):
 		_verify_history(path, registry)
 	if path != HISTORY.GM01_MAP:
@@ -50,6 +52,8 @@ func _verify_fixture_map(path: String) -> void:
 		_check(dressing != null, path.get_file() + " renders its actual map-owned props")
 		if dressing != null:
 			var props: Array = map.get_place_presentation().get("props", [])
+			if path in [KESTREL, WINDBRUCH, RELAISGRAT]:
+				_verify_reference_roofs(path, view, dressing)
 			var expected: Dictionary = DIRECT_FIXTURES.get(path, {})
 			for id: String in expected:
 				_verify_solid_prop(id, expected[id], props, dressing, registry)
@@ -63,6 +67,35 @@ func _verify_fixture_map(path: String) -> void:
 					_verify_polisa(map, dressing, registry)
 		view.free()
 	registry.free()
+
+
+func _verify_reference_roofs(path: String, view: Node, dressing: Node3D) -> void:
+	_check(view.get_landscape_debug_snapshot().reference_lighting, path.get_file() + " enables the reference lighting")
+	var count := 0
+	var rounded := 0
+	for visual: Node in dressing.get_children():
+		if not DRESSING.REFERENCE_ROOFS.has(visual.scene_file_path):
+			continue
+		count += 1
+		if visual.find_child("Runddach", true, false) != null:
+			rounded += 1
+	_check(count > 0 and rounded == count,
+		path.get_file() + " uses rounded roofs for all %d matching buildings" % count)
+
+
+func _verify_reference_terrain_history(current: Node) -> void:
+	const PREVIOUS := "ec11f7ed039c75e4c359a83d64ff156008502f1cb15588cf21071ab4c3959901"
+	var receipt := HISTORY.reference_for_checkpoint(ASCHENTAL, "satellite_crash_site", PREVIOUS)
+	_check(receipt.get("kind") == HISTORY.ASCHENTAL_REFERENCE_KIND, "Aschental recognizes the exact checkpoint from before the relief")
+	var previous := HISTORY.load_previous(ASCHENTAL, receipt)
+	if not _check_value(previous != null and not previous.get_place_presentation().has("aschental_reference"),
+		"existing Aschental checkpoint restores its original terrain and presentation"):
+		return
+	var previous_registry := _registry(previous)
+	_check(previous_registry.get_checkpoint_map_fingerprint() == PREVIOUS
+		and current.get_checkpoint_map_fingerprint() != PREVIOUS,
+		"Aschental retains the complete old registry identity after the terrain replacement")
+	previous_registry.free()
 
 
 func _verify_history(path: String, current: Node) -> void:

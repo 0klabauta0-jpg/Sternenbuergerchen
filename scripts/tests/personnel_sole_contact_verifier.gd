@@ -1,5 +1,5 @@
 extends SceneTree
-## Verify real skinned soles under the exact runtime idle and walk clips.
+## Verify real skinned soles while standing, walking and walking with the weapon aimed.
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const UNIT = preload("res://scripts/npc/test_unit.gd")
 const SKIN = preload("res://scripts/tests/homepod_massprobe/massprobe_figur.gd")
@@ -23,7 +23,7 @@ func _probe() -> void:
 		root.add_child(proxy)
 		proxy.position.y = VIEW.UNIT_SURFACE_LIFT
 		var player := view.call("_find_unit_visual_animation_player", proxy) as AnimationPlayer
-		for clip: String in ["idle", "walk"]:
+		for clip: String in ["idle", "walk", "walkShoot"]:
 			player.play(clip, 0.0)
 			player.advance(0.0)
 			var largest_gap := 0.0

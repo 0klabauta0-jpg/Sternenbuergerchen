@@ -100,7 +100,9 @@ static func finish_clip(animation: Animation, animation_name: String, entry: Dic
 ## Other clips keep their authored anchor. No mesh inspection during animation.
 static func apply_field_sole_track(clip: Animation, clip_name: String, anchor: Vector3,
 		sole_profile: Dictionary, model_scale: float, surface_lift: float) -> void:
-	var samples: Array = sole_profile.get(clip_name, [])
+	# A generated aimed gait keeps the legs and timing of its locomotion clip.
+	var locomotion := String(clip.get_meta("unit_animation_base_name", ""))
+	var samples: Array = sole_profile.get(clip_name, sole_profile.get(locomotion, []))
 	var target := NodePath(".")
 	var track := clip.find_track(target, Animation.TYPE_POSITION_3D)
 	if track >= 0:

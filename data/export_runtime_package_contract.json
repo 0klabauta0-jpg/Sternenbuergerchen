@@ -4,6 +4,7 @@
   "export_preset_path": "export_presets.cfg",
   "runtime_export_path": "../Sternenbuergerchen_rel/Sternenbuergerchen_rel.exe",
   "runtime_provenance_file": "release_build_provenance.json",
+  "include_filter_patterns": ["art/aschental_reference/*.f32"],
   "exclude_filter_patterns": [
     "addons/asset_placer/**",
     "addons/godot_mcp/**",

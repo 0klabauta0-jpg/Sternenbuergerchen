@@ -34,6 +34,10 @@ const FIXTURES_REFERENCES := {
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_field_fixtures.json",
 	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128_before_field_fixtures.json",
 }
+const ASCHENTAL_MAP := "res://maps/satellite_crash_site.json"
+const ASCHENTAL_REFERENCE_KIND := "aschental_reference_terrain_previous"
+const ASCHENTAL_REFERENCE_PREVIOUS := "res://data/reference/field_scale_legacy/satellite_crash_site_before_reference_terrain.json"
+const ASCHENTAL_REFERENCE_FIELDS := ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id", "height_level", "type_id", "surface_type", "edge_type", "ramp_direction"]
 const POLISA := "res://maps/polisa_station.json"
 const POLISA_MAP_ID := "Polisa / Freie Raumstation"
 const POLISA_PREVIOUS := "res://data/reference/field_scale_legacy/polisa_before_field_scale.json"
@@ -66,6 +70,10 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 			return {"map_id": map_id, "fingerprint": fingerprint}
 		return {}
 	var candidates: Array[Dictionary] = []
+	if path == ASCHENTAL_MAP:
+		var prior_reference_terrain := _aschental_reference_terrain_previous()
+		if not prior_reference_terrain.is_empty():
+			candidates.append(prior_reference_terrain)
 	var prior_fixtures := _fixtures_reference(path)
 	if not prior_fixtures.is_empty():
 		candidates.append(prior_fixtures)
@@ -88,6 +96,11 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 		if candidate.get("map_id") == map_id and candidate.get("fingerprint") == fingerprint:
 			return candidate
 	return {}
+
+
+static func _aschental_reference_terrain_previous() -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ASCHENTAL_REFERENCE_PREVIOUS))
+	return parsed if parsed is Dictionary else {}
 
 
 static func _fixtures_reference(path: String) -> Dictionary:
@@ -120,12 +133,20 @@ static func load_previous(path: String, reference: Dictionary) -> TerrainMapData
 	if path == POLISA:
 		return _load_previous_polisa(reference)
 	var fields: Variant = reference.get("fields")
-	if (fields != FIELDS and fields != OUTPOST_FIELDS) or not reference.get("tiles") is Array or not reference.get("presentation") is Dictionary:
+	if (fields != FIELDS and fields != OUTPOST_FIELDS and fields != ASCHENTAL_REFERENCE_FIELDS) or not reference.get("tiles") is Array or not reference.get("presentation") is Dictionary:
 		return null
 	# Apply raw records before MapData normalizes tile layers and heights.
 	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not source is Dictionary or source.get("map_name") != reference.get("map_id") or not source.get("tiles") is Array:
 		return null
+	if path == ASCHENTAL_MAP:
+		if reference.get("kind") == ASCHENTAL_REFERENCE_KIND:
+			return _restore(source, path, reference, fields)
+		var prior_reference_terrain := _aschental_reference_terrain_previous()
+		if prior_reference_terrain.get("kind") != ASCHENTAL_REFERENCE_KIND or prior_reference_terrain.get("fields") != ASCHENTAL_REFERENCE_FIELDS:
+			return null
+		if not _apply_patch(source.tiles, prior_reference_terrain.get("tiles", []), ASCHENTAL_REFERENCE_FIELDS):
+			return null
 	if FIXTURES_REFERENCES.has(path):
 		if reference.get("kind") == FIXTURES_KIND:
 			return _restore(source, path, reference, fields)
