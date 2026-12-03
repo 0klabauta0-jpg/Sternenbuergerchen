@@ -393,6 +393,7 @@ func _screen_to_shown(point: Vector2) -> Vector2:
 ## c = SPREAD_PX Bildpunkte in Karteneinheiten: in der Uebersicht kraeftig (die Monde gewinnen gut 110 px Abstand), hineingezoomt
 ## fast die echte Lage.
 const SPREAD_PX := 110.0
+const V4_SPREAD_PX := 90.0
 const SPREAD_FALLOFF_UNITS := 160.0
 const SPREAD_ROOM_USE := 0.9
 var _spread_systems: Array = []
@@ -465,7 +466,7 @@ func _spread_amount(system: Dictionary, ppu: float) -> float:
 ## zoomt die Gesamtansicht nur weiter heraus und gewinnt nichts).
 const SPREAD_FULL_VIEW_PX := 1200.0
 func spread_pixels() -> float:
-	return SPREAD_PX * clampf(_view().size.x / SPREAD_FULL_VIEW_PX, 0.4, 1.0)
+	return (V4_SPREAD_PX if _catalog_version == 4 else SPREAD_PX) * clampf(_view().size.x / SPREAD_FULL_VIEW_PX, 0.4, 1.0)
 
 static func _spread_radius(r: float, system: Dictionary, amount: float) -> float:
 	var r0 := float(system.r0)
