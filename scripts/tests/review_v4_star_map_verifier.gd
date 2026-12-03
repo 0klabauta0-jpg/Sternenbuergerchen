@@ -5,6 +5,7 @@ var passed:=0
 var failed:=0
 var previews:Array=[]
 var body_selections:Array=[]
+var sites:Array=[]
 func check(ok:bool,label:String)->void:
  if ok:passed+=1
  else:failed+=1
@@ -19,6 +20,14 @@ func rect_hits_polygon(rect:Rect2,poly:PackedVector2Array)->bool:
   for j in poly.size():
    if Geometry2D.segment_intersects_segment(corners[i],corners[(i+1)%4],poly[j],poly[(j+1)%poly.size()])!=null:return true
  return false
+func pointer_click(point: Vector2) -> void:
+ for pressed in [true, false]:
+  var event := InputEventMouseButton.new()
+  event.button_index = MOUSE_BUTTON_LEFT
+  event.position = point
+  event.global_position = point
+  event.pressed = pressed
+  root.push_input(event,true)
 func _init()->void:call_deferred("run")
 func run()->void:
  root.size=Vector2i(1280,720);root.content_scale_size=Vector2i(1280,720)
@@ -27,6 +36,7 @@ func run()->void:
  var canvas=CANVAS.new();root.add_child(canvas);canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  canvas.orbit_previewed.connect(func(id,marker):previews.append([id,marker]))
  canvas.body_selected.connect(func(id):body_selections.append(id))
+ canvas.location_selected.connect(func(id):sites.append(id))
  canvas.set_travel_snapshot(owner.get_snapshot())
  canvas.set_location_snapshot({"satellite_crash":{"available":true,"name":"Aschental"},"trade_outpost":{"available":true,"name":"Kestrel"},"polisa":{"available":true,"name":"Polisar"}})
  for n in 4:await process_frame
@@ -102,6 +112,40 @@ func run()->void:
  var zoom_labels:Dictionary=canvas.get_location_labels();var zoom_polisa:Dictionary=zoom_labels.get("polisa",{})
  var zoom_station:PackedVector2Array=canvas.station_hex_polygon("polisa")
  check(zoom_polisa.get("visible",false) and zoom_station.size()==6 and Vector2(zoom_polisa.get("anchor",Vector2.INF)).distance_to((zoom_station[0]+zoom_station[3])*0.5)<0.1 and Vector2(zoom_polisa.get("anchor",Vector2.ZERO)).distance_to(Vector2(zoom_polisa.get("attach",Vector2.ZERO)))>1.0,"Polisar line remains bound to station when zoomed")
+
+ canvas.set_view_rect(Rect2(472,82,490,622))
+ canvas.set_location_snapshot({"satellite_crash":{"available":true,"name":"Aschental"},"trade_outpost":{"available":true,"name":"Kestrel"},"polisa":{"available":true,"name":"Polisa"}})
+ canvas.show_overview(false)
+ await process_frame
+ var compact_ids: Array = canvas.get_orbit_definitions().keys()
+ var compact_separate := true
+ var collisions: Array = []
+ for i in compact_ids.size():
+  var first: PackedVector2Array = canvas.orbit_hex_polygon(compact_ids[i])
+  for j in range(i+1, compact_ids.size()):
+   var second: PackedVector2Array = canvas.orbit_hex_polygon(compact_ids[j])
+   if not Geometry2D.intersect_polygons(first, second).is_empty():
+    compact_separate = false
+    collisions.append([compact_ids[i], compact_ids[j]])
+ check(compact_separate, "compact framed overview keeps separate orbit hexes: %s" % str(collisions))
+ check(canvas.get_location_labels().get("polisa", {}).get("text")=="Polisar","V4 station shows Polisar from the real catalog name")
+ var vesper: PackedVector2Array = canvas.orbit_hex_polygon("glut_1b_orbit")
+ var kestrel: Vector2 = canvas.call("_location_anchor","trade_outpost")
+ check(Geometry2D.is_point_in_polygon(kestrel,vesper),"compact Kestrel point stays within the Vesper hex")
+ var site_before := sites.size()
+ pointer_click(kestrel)
+ check(sites.size()==site_before+1 and sites.back()=="trade_outpost","compact Kestrel point selects its location via GUI input")
+ var orbit_before := previews.size()
+ pointer_click((vesper[0]+vesper[3])*0.5)
+ check(previews.size()==orbit_before+1 and previews.back()==["glut_1b_orbit","orbit_1"],"compact Vesper center selects its orbit via GUI input")
+ var station_button: Button = canvas.get("_location_buttons").polisa
+ check(station_button.tooltip_text.begins_with("Polisar\n"),"compact station hover uses the same displayed name")
+ var compact_locations: Dictionary = canvas.get("_locations").duplicate(true)
+ compact_locations.polisa["available"] = false
+ compact_locations.polisa["course_target"] = true
+ canvas.set_location_snapshot(compact_locations)
+ check(canvas.call("_get_tooltip",canvas.call("_location_anchor","polisa")).begins_with("Polisar\n"),"disabled station hover also shows Polisar")
+
  var old=TRAVEL.new();old.configure("ship")
  var old_canvas=CANVAS.new();root.add_child(old_canvas);old_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  old_canvas.set_travel_snapshot(old.get_snapshot());await process_frame
