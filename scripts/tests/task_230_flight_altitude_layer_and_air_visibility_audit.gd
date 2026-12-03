@@ -24,6 +24,7 @@ func _run_tests() -> void:
 	print("=== TASK_230 Flight Altitude Layer and Air Visibility Audit ===")
 	_test_contract_doc_exists()
 	await _test_dropship_air_layer_above_hill_terrain()
+	await _test_own_mission_flight_reuses_proxy_and_arrow()
 	await _test_fow_hides_air_surface_markers_without_hiding_friendly_air()
 	await _test_aircraft_visibility_changes_without_flight_payload_refresh()
 	await _test_mixed_drop_tree_visibility_and_cargo_labels()
@@ -73,6 +74,42 @@ func _test_dropship_air_layer_above_hill_terrain() -> void:
 	_assert(float(snapshot.get("dropship_air_clearance", 0.0)) >= 0.72, "Dropship keeps minimum air clearance")
 	_assert(int(snapshot.get("lz_tile_marker_count", 0)) == 1, "Visible LZ still renders as terrain marker")
 	primary_view.queue_free()
+	await _wait_frames(2)
+
+
+func _test_own_mission_flight_reuses_proxy_and_arrow() -> void:
+	var map_data = _build_air_fixture_map()
+	var view: Node = TERRAIN_MAP_3D_VIEW_SCRIPT.new()
+	root.add_child(view)
+	view.call("configure_from_map", map_data)
+	view.call("set_fog_of_war_state", {
+		"mode": FOG_OF_WAR_MODE_CONTRACT_SCRIPT.get("MODE_KNOWN_TERRAIN"),
+		"team_id": "team_alpha",
+		"terrain_knowledge": {"visible_tile_ids": PackedStringArray(["tile_0_0"])},
+	})
+	var landing: Vector2 = map_data.call("get_tile_at_grid", Vector2i(1, 1)).world_position
+	var entry := {
+		"craft_id": "mission_flight", "team_id": "team_alpha", "state": "outbound",
+		"dropship_visible": true, "dropship_position": landing,
+		"approach_vector_origin_position": landing, "approach_vector_target_position": landing,
+		"has_lz_position": true, "lz_position": landing, "show_approach_vector": true, "passenger_count": 1,
+	}
+	view.call("set_mission_drop_visual_state", {"dropship_visuals": [entry]})
+	_assert(not view.get("_dropship_approach_lines_by_id").has("mission_flight"), "No approach arrow at zero length")
+	entry.dropship_position += Vector2(32.0, 0.0)
+	entry.approach_vector_origin_position = entry.dropship_position
+	view.call("set_mission_drop_visual_state", {"dropship_visuals": [entry]})
+	var ship: Node3D = view.get("_dropship_visual_nodes_by_id").get("mission_flight")
+	var line: MeshInstance3D = view.get("_dropship_approach_lines_by_id").get("mission_flight")
+	_assert(is_instance_valid(ship) and is_instance_valid(line), "Departure draws a ship and a newly long enough arrow")
+	if is_instance_valid(ship) and is_instance_valid(line):
+		var first_position := ship.position
+		entry.dropship_position += Vector2(16.0, 0.0)
+		entry.approach_vector_origin_position = entry.dropship_position
+		view.call("set_mission_drop_visual_state", {"dropship_visuals": [entry]})
+		_assert(view.get("_dropship_visual_nodes_by_id").get("mission_flight") == ship and ship.position != first_position, "Routine departure moves the existing ship proxy")
+		_assert(view.get("_dropship_approach_lines_by_id").get("mission_flight") == line and line.visible, "Routine departure updates the existing arrow")
+	view.queue_free()
 	await _wait_frames(2)
 
 

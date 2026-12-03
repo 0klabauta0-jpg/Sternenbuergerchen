@@ -10245,14 +10245,15 @@ func _build_drop_visual_static_signature(payload: Dictionary) -> String:
 	var entries: Array = Array(payload.get("dropship_visuals", []))
 	for index in range(entries.size()):
 		var entry: Dictionary = Dictionary(entries[index])
+		var reuse_mission_flight := _can_reuse_own_mission_flight_visual(entry)
 		parts.append("radar:%s" % str(bool(entry.get("radar_contact", false))))
 		parts.append("%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s" % [
 			_get_dropship_visual_id(entry, index),
 			String(entry.get("state", "")).strip_edges().to_lower(),
 			_texture_signature(entry.get("dropship_texture", null)),
 			str(bool(entry.get("dropship_visible", false))),
-			_vector2_signature(entry.get("approach_origin_position", entry.get("dropship_position", null))),
-			_vector2_signature(entry.get("approach_vector_origin_position", entry.get("dropship_position", null))),
+			"motion" if reuse_mission_flight else _vector2_signature(entry.get("approach_origin_position", entry.get("dropship_position", null))),
+			"motion" if reuse_mission_flight else _vector2_signature(entry.get("approach_vector_origin_position", entry.get("dropship_position", null))),
 			_vector2_signature(entry.get("approach_vector_target_position", entry.get("dropship_target_position", null))),
 			str(bool(entry.get("show_lz_marker", bool(entry.get("has_lz_position", false))))),
 			str(bool(entry.get("show_approach_vector", true))),
@@ -10260,6 +10261,12 @@ func _build_drop_visual_static_signature(payload: Dictionary) -> String:
 			String(entry.get("team_id", AIR_LAYER_DEFAULT_TEAM_ID)).strip_edges(),
 			str(_is_release_firefight_insertion_residue_declutter_active()),
 		])
+		if reuse_mission_flight:
+			parts.append(JSON.stringify([
+				entry.get("model_id", ""), entry.get("craft_type", ""), entry.get("visual_asset_id", ""), entry.get("asset_id", ""),
+				entry.get("has_lz_position", false), entry.get("selected", false), entry.get("air_layer", AIR_LAYER_ID),
+				_should_suppress_release_firefight_dropship_approach_line(entry),
+			]))
 		if bool(entry.get("cargo_visual", false)):
 			parts.append("cargo:%s:%s:%s:%s" % [
 				String(entry.get("cargo_state", entry.get("state", ""))).strip_edges().to_lower(),
@@ -10291,6 +10298,19 @@ func _texture_signature(value: Variant) -> String:
 	return texture.resource_path
 
 
+## Own mission transport on known terrain can move its model and arrow in
+## place. Blackout, foreign ships and cargo keep their existing admission path.
+func _can_reuse_own_mission_flight_visual(entry: Dictionary) -> bool:
+	return (
+		_fog_of_war_mode == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.MODE_KNOWN_TERRAIN
+		and not _fog_of_war_team_id.is_empty() and String(entry.get("team_id", "")).strip_edges() == _fog_of_war_team_id
+		and String(entry.get("state", "")).strip_edges().to_lower() in ["inbound", "outbound"]
+		and entry.get("dropship_position") is Vector2
+		and not bool(entry.get("cargo_visual", false)) and not bool(entry.get("radar_contact", false))
+		and not _air_is_flight_entry(entry)
+	)
+
+
 func _can_update_drop_visual_motion(payload: Dictionary) -> bool:
 	if _drop_root == null:
 		return false
@@ -10300,14 +10320,21 @@ func _can_update_drop_visual_motion(payload: Dictionary) -> bool:
 		return false
 	for index in range(entries.size()):
 		var entry: Dictionary = Dictionary(entries[index])
-		if fog_active:
+		var reuse_mission_flight := _can_reuse_own_mission_flight_visual(entry)
+		if fog_active and not reuse_mission_flight:
 			# H4: eigene Schiffe im Luftweg sind im Nebel immer zu sehen; ihre Lage bewegt nur den vorhandenen Knoten (kein Neuaufbau des Modells im Takt).
 			var own_team: bool = _fog_of_war_team_id.is_empty() or String(entry.get("team_id", AIR_LAYER_DEFAULT_TEAM_ID)).strip_edges() == _fog_of_war_team_id
 			if not (own_team and _air_is_flight_entry(entry)):
 				return false
 		var visual_id: String = _get_dropship_visual_id(entry, index)
+		if reuse_mission_flight and not _dropship_approach_lines_by_id.has(visual_id):
+			# At liftoff an arrow can start at zero length and grow later.
+			var target = _get_dropship_approach_vector_target(entry)
+			var origin := _get_dropship_approach_vector_origin(entry, entry.dropship_position)
+			if bool(entry.get("show_approach_vector", true)) and target is Vector2 and origin.distance_squared_to(target) > 4.0 and not _should_suppress_release_firefight_dropship_approach_line(entry):
+				return false
 		if not bool(entry.get("dropship_visible", false)):
-			if not _dropship_approach_lines_by_id.has(visual_id):
+			if not reuse_mission_flight and not _dropship_approach_lines_by_id.has(visual_id):
 				return false
 			continue
 		if not _dropship_visual_nodes_by_id.has(visual_id):
@@ -14328,14 +14355,8 @@ func _add_dropship_approach_line(entry: Dictionary, visual_id: String, ship_posi
 		_release_firefight_insertion_residue_approach_line_suppressed_count += 1
 		_release_firefight_insertion_residue_suppressed_count += 1
 		return
-	var target_position: Vector2
-	if typeof(entry.get("approach_vector_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("approach_vector_target_position", Vector2.ZERO))
-	elif typeof(entry.get("dropship_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("dropship_target_position", Vector2.ZERO))
-	elif typeof(entry.get("lz_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("lz_position", Vector2.ZERO))
-	else:
+	var target_position = _get_dropship_approach_vector_target(entry)
+	if target_position == null:
 		return
 	var line_origin: Vector2 = _get_dropship_approach_vector_origin(entry, ship_position)
 	if line_origin.distance_squared_to(target_position) <= 4.0:
@@ -14364,14 +14385,8 @@ func _update_dropship_approach_line(entry: Dictionary, visual_id: String, ship_p
 	if not bool(entry.get("show_approach_vector", true)) or _should_suppress_release_firefight_dropship_approach_line(entry):
 		line.visible = false
 		return
-	var target_position: Vector2
-	if typeof(entry.get("approach_vector_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("approach_vector_target_position", Vector2.ZERO))
-	elif typeof(entry.get("dropship_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("dropship_target_position", Vector2.ZERO))
-	elif typeof(entry.get("lz_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("lz_position", Vector2.ZERO))
-	else:
+	var target_position = _get_dropship_approach_vector_target(entry)
+	if target_position == null:
 		line.visible = false
 		return
 	var line_origin: Vector2 = _get_dropship_approach_vector_origin(entry, ship_position)
@@ -14385,6 +14400,14 @@ func _update_dropship_approach_line(entry: Dictionary, visual_id: String, ship_p
 		maxf(_get_3d_cell_size() * DROPSHIP_APPROACH_LINE_WIDTH_FACTOR, 0.08),
 		entry
 	)
+
+
+func _get_dropship_approach_vector_target(entry: Dictionary) -> Variant:
+	for key in ["approach_vector_target_position", "dropship_target_position", "lz_position"]:
+		var target = entry.get(key)
+		if target is Vector2:
+			return target
+	return null
 
 
 func _get_dropship_approach_vector_origin(entry: Dictionary, fallback_position: Vector2) -> Vector2:
