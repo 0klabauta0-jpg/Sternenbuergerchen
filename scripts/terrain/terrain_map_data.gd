@@ -54,7 +54,11 @@ static func load_from_file(path: String) -> TerrainMapData:
 		push_warning("TerrainMapData expected a Dictionary JSON root in: %s" % path)
 		return terrain_map_data
 
-	var root_dict: Dictionary = parsed_json
+	return load_from_dictionary(parsed_json, path)
+
+
+static func load_from_dictionary(root_dict: Dictionary, path: String) -> TerrainMapData:
+	var terrain_map_data := TerrainMapData.new()
 	var canonical_keys: Array = ["map_name", "grid_topology", "mission_slot_count", "grid_size",
 		"tile_size", "grid_origin", "markers", "patrol_paths", "enemy_team_configs",
 		"tiles", "terrain_visual_theme_id", "surface_visual_theme_id",

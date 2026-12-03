@@ -2,6 +2,7 @@ extends RefCounted
 ## Reuses the existing reviewed closed exterior family. Cold visual build only.
 const SHELL = preload("res://scripts/terrain/frontier_closed_buildings.gd")
 const PAD = preload("res://scripts/terrain/frontier_outpost_pad.gd")
+const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 ## Grafikpass R2 (user decision 14.11.2026): landing pads are low raised
 ## objects again, not ground paint. Visual height only; the view lifts grid
 ## lines, units and craft on the covered cells by the same amount. Terrain
@@ -80,13 +81,16 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		var prop: Node3D=scene.instantiate(); root.add_child(prop)
 		var position: Array=spec.get("center",[0,0])
 		prop.position=Vector3(float(position[0]),float(spec.get("elevation",0.0)),float(position[1]))
-		prop.scale=Vector3.ONE*float(spec.get("scale",1.0))
+		var scale_factor := float(spec.get("scale", 1.0))
+		if bool(spec.get("field_metres", false)):
+			scale_factor *= FIELD_SCALE.UNITS_PER_METER
+		prop.scale = Vector3.ONE * scale_factor
 		prop.rotation_degrees.y=float(spec.get("rotation_degrees",0.0))
 		var tilt: Array=spec.get("tilt_degrees",[])
 		if tilt.size()==2:
 			prop.rotation_degrees.x=float(tilt[0]); prop.rotation_degrees.z=float(tilt[1])
 		_apply_dust(prop,spec,"props")
-		_register_roof(root,roof_holder,path,index,position,float(spec.get("scale",1.0)),float(spec.get("rotation_degrees",0.0)),prop)
+		_register_roof(root,roof_holder,path,index,position,scale_factor,float(spec.get("rotation_degrees",0.0)),prop)
 		_register_prop_roofs(root, roof_holder, spec, prop, index)
 		blockers.append(mesh_bounds(prop,root))
 		if String(spec.get("asset",""))=="sat_wreck": load("res://scripts/terrain/wreck_smoke.gd").attach_to(prop,root,"grey")
