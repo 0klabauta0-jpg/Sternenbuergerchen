@@ -971,11 +971,14 @@ func get_snapshot() -> Dictionary:
 	var units: Array = []
 	for id in _states:
 		var entry: Dictionary = _states[id].duplicate(true)
+		entry.erase("mission_ground_receipt")
 		entry.world_position = get_actor(id).position
 		if not _unit_is_home(String(id)): entry.status="away"
 		units.append(entry)
 	return {"units":units,"layout":_layout,"bed_occupants":_beds.duplicate(),"runtime_authority":"SimulationRoot"}
 func export_state() -> Dictionary:
+	if has_mission_ground_personnel():
+		return _checkpoint_reject("base_checkpoint_mission_ground_unsupported")
 	var units: Dictionary = {}
 	for id in _states:
 		var state: Dictionary = _states[id]
@@ -1189,10 +1192,38 @@ func _cancel(id: String,publish_state:bool=true) -> void:
 	if publish_state:state_changed.emit()
 func _unit_is_home(id: String) -> bool:
 	if not _states.has(id): return false
-	if String(_states[id].get("status", "")) == "station": return false
+	if String(_states[id].get("status", "")) in ["station", "mission_ground"]: return false
 	var craft:=String(_states[id].get("craft_id",""))
 	if craft.is_empty(): return true
 	return String(Dictionary(_flow.get("_aircraft_location_by_craft")).get(craft,""))=="homebase" and Dictionary(_flow.call("_find_pending_mission_craft_transfer",craft)).is_empty() and String(get_parent().call("get_space_travel_snapshot",craft).get("phase","grounded"))=="grounded"
+
+
+## Runtime-only handoff experiment. Flow supplies current, fully checked ground receipts.
+## The staged teams are updated in the same synchronous transaction before any signal.
+func _commit_mission_ground_personnel(craft_id: String, receipts: Dictionary) -> bool:
+	if receipts.is_empty() or not _checkpoint_owner_bound() or _committing_transport or _board_groups.has(craft_id) or _boarding_reservations.has(craft_id):
+		return false
+	for unit_id: String in receipts:
+		var person: Dictionary = _states.get(unit_id, {})
+		if person.get("status") != "aboard" or person.get("craft_id") != craft_id:
+			return false
+		if not Dictionary(person.get("action", {})).is_empty() or unit_id == _gunner_pilot_id(craft_id) or not _sim.get_hex_unit_state(unit_id).is_empty():
+			return false
+	for unit_id: String in receipts:
+		var person: Dictionary = _states[unit_id]
+		person["status"] = "mission_ground"
+		person["craft_id"] = ""
+		person["mission_ground_receipt"] = Dictionary(receipts[unit_id]).duplicate(true)
+	if receipts.has(get_gunner_id(craft_id)):
+		release_gunner(craft_id)
+	return true
+
+
+func has_mission_ground_personnel() -> bool:
+	for person: Dictionary in _states.values():
+		if person.get("status") == "mission_ground":
+			return true
+	return false
 func _at_home() -> bool:
 	for id in _states:
 		if _unit_is_home(String(id)): return true
@@ -1743,6 +1774,7 @@ func _checkpoint_issue()->String:
 	if not ground_issue.is_empty():return "base_checkpoint_"+ground_issue
 	for current in _states.values():
 		if typeof(current)!=TYPE_DICTIONARY:return "base_checkpoint_invalid_unit"
+		if current.get("status") == "mission_ground":return "base_checkpoint_mission_ground_unsupported"
 		if current.get("status")=="boarding" or Dictionary(current.get("action",{})).get("type") in ["crew_board","pilot_board"]:return "base_checkpoint_transport_pending"
 	return ""
 

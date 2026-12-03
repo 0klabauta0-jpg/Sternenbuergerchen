@@ -126,6 +126,7 @@ const MISSION_PREVIEW_ENABLED: bool = false
 const MISSION_DROP_SOURCE_FOB := "fob"
 const MISSION_DROP_SOURCE_HOMEBASE_DIRECT := "homebase_direct"
 const MISSION_DROP_SOURCE_HOMEBASE_DIRECT_THEN_FOB := "homebase_direct_then_fob"
+const MISSION_CREW_GROUND_HANDOFF = preload("res://scripts/mission/mission_crew_ground_handoff.gd")
 const SINGLEPLAYER_RELEASE_DEFAULT_MISSION_ID := "grid_sweep"
 const SKIRMISH_MAP_MISSION_ID := "gefecht_karte" # Gefecht mit Kartenwahl: wird zur Laufzeit in den Einsatzkatalog gesetzt
 const SINGLEPLAYER_BOOTSTRAP_FIRETEAM_ID := "ft1"
@@ -4322,6 +4323,15 @@ func _show_star_map_after_liftoff(seconds: float) -> void:
 
 
 func _on_homebase_mission_start_requested() -> void:
+	if get_meta("experimental_direct_crew_handoff", false) and is_instance_valid(_singleplayer_runtime):
+		var base: Node = _singleplayer_runtime.call("get_base_personnel_runtime")
+		if is_instance_valid(base) and base.has_mission_ground_personnel():
+			_consume_homebase_direct_mission_craft_id()
+			_get_homebase_screen().set_meta("singleplayer_departure_error", {
+				"ok":false,"reason":"reinforcement_slots_unavailable",
+				"message":"Der laufende Einsatz hat noch keine freien Plätze für den zusätzlichen Trupp.",
+			})
+			return
 	if _active_mission == null and _singleplayer_runtime != null and not bool(_singleplayer_runtime.call("is_campaign_mission")):
 		_active_singleplayer_identity.clear()
 	var had_preview_deployed_payload: bool = _has_preview_deployed_mission_payload()
@@ -6792,7 +6802,49 @@ func _complete_mission_craft_transfer(entry: Dictionary) -> void:
 			_aircraft_location_by_craft[craft_id] = "fob"
 		"to_homebase":
 			_aircraft_location_by_craft[craft_id] = "homebase"
+			if get_meta("experimental_direct_crew_handoff", false) and entry.get("payload_source") == MISSION_DROP_SOURCE_HOMEBASE_DIRECT:
+				set_meta("experimental_direct_crew_handoff_result", _commit_empty_direct_craft_ground_handoff(craft_id))
 			call_deferred("_finish_singleplayer_visit_if_returned")
+
+
+## The points-mode experiment handles one complete disembarkation. It never uses an empty card alone as evidence.
+func _commit_empty_direct_craft_ground_handoff(craft_id: String) -> Dictionary:
+	if is_campaign_start() or not has_meta("skirmish_points_budget") or _homebase_aircraft_definitions.size() != 1 or not is_instance_valid(_active_mission):
+		return {"ok":false,"reason":"handoff_scope_unsupported"}
+	var controller: Node = _active_mission.get_node_or_null("TacticalController")
+	var mission_root: Node = _active_mission.get_node_or_null("SimulationRoot")
+	var base: Node = _singleplayer_runtime.call("get_base_personnel_runtime")
+	var screen: Node = _get_homebase_screen()
+	if controller == null or mission_root == null or base == null or screen == null:
+		return {"ok":false,"reason":"handoff_owner_unavailable"}
+	var card: Dictionary = controller.call("_find_mission_dropship_card_entry", craft_id)
+	if card.get("state") != "to_homebase" or int(card.get("passenger_count", -1)) != 0 or not Array(card.get("embarked_unit_ids", [])).is_empty():
+		return {"ok":false,"reason":"handoff_craft_not_empty"}
+	var pilot_id := String(screen.call("_get_assigned_pilot_id", craft_id))
+	if pilot_id.is_empty() or not base.call("is_pilot_aboard", craft_id):
+		return {"ok":false,"reason":"handoff_pilot_unavailable"}
+	var receipts: Dictionary = {}
+	var states: Dictionary = base.get("_states")
+	for unit_id: String in states:
+		var person: Dictionary = states[unit_id]
+		if unit_id == pilot_id or person.get("status") != "aboard" or person.get("craft_id") != craft_id:
+			continue
+		var ground: Dictionary = mission_root.call("get_hex_unit_state", unit_id)
+		var receipt: Dictionary = MISSION_CREW_GROUND_HANDOFF.validate(self, _active_mission, craft_id, unit_id, String(ground.get("admission_id", "")))
+		if not receipt.ok:
+			return receipt
+		receipts[unit_id] = receipt
+	var staged: PackedStringArray = screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw", craft_id)
+	for team_id in staged:
+		var members: PackedStringArray = screen.call("_get_member_unit_ids_for_fireteam", team_id)
+		for unit_id in members:
+			if not receipts.has(unit_id):
+				return {"ok":false,"reason":"handoff_mixed_staged_team"}
+	if not base.call("_commit_mission_ground_personnel", craft_id, receipts):
+		return {"ok":false,"reason":"handoff_personnel_changed"}
+	screen.call("_publish_returned_empty_craft_payload", craft_id, staged)
+	base.state_changed.emit()
+	return {"ok":true,"unit_ids":PackedStringArray(receipts.keys())}
 
 
 func _get_mission_craft_transfer_default_duration(phase: String) -> float:

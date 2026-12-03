@@ -229,6 +229,18 @@ func run()->void:
  controller.call("_on_mission_dropship_card_drop_pressed",craft_id)
  if not check(await wait_for(func():return bool(Dictionary(controller.call("get_planning_state")).get("drop_ship_requested",false)),12.0),"normal drop button requests the real transport"):await finish();return
  var payload:Array=Array(Dictionary(controller.call("get_planning_state")).get("embarked_unit_ids",[])).duplicate()
+ var handoff_trial := OS.get_environment("SB_GM02_CREW_HANDOFF_EXPERIMENT") == "1"
+ var publication: Dictionary = {"called":false,"coherent":false}
+ var observe_handoff := func() -> void:
+  if publication.called or not base.has_method("has_mission_ground_personnel") or not base.call("has_mission_ground_personnel"): return
+  publication.called = true
+  var absent := 0
+  for id in payload:
+   if not base.call("_unit_is_home", String(id)): absent += 1
+  publication.coherent = absent == payload.size() and base.call("get_payload_presence", craft_id).member_count == 0 and base.call("is_pilot_aboard", craft_id)
+ if handoff_trial:
+  flow.set_meta("experimental_direct_crew_handoff", true)
+  base.state_changed.connect(observe_handoff)
  print("R14_POINTS_DROP_PAYLOAD ",payload)
  if not check(payload.size()==7,"transport contains the seven boarded operators"):await finish();return
  var deployed:=await wait_for(func():
@@ -277,6 +289,16 @@ func run()->void:
   print("R14_POINTS_RETURN_GROUND ",still_ground,"/",payload.size())
   check(still_ground==payload.size(),"all seven original operators remain on mission ground after craft return")
  if not home:await finish();return
+ if handoff_trial:
+  base.state_changed.disconnect(observe_handoff)
+  var handoff_result: Dictionary = flow.get_meta("experimental_direct_crew_handoff_result", {})
+  print("R14_SECOND_HOME_HANDOFF ",handoff_result," publication=",publication)
+  if not check(handoff_result.get("ok",false) and PackedStringArray(handoff_result.get("unit_ids",[])).size() == payload.size(),"the actual return commits exactly the full dropped crew at its owner boundary"):await finish();return
+  check(publication.called and publication.coherent, "synchronous listener sees absent crew and unstaged seats together, with pilot still aboard")
+  var checkpoint: Dictionary = base.call("export_checkpoint_state")
+  check(checkpoint.get("reason") == "base_checkpoint_mission_ground_unsupported", "unsupported mission-ground state rejects checkpoint export")
+  var historical: Dictionary = base.call("export_state")
+  check(historical.get("reason") == "base_checkpoint_mission_ground_unsupported", "the older export cannot represent ground personnel as at home")
  var opened:Dictionary=flow.call("open_location_view","homebase",craft_id)
  print("R14_SECOND_HOME_OPEN ",opened)
  if not check(opened.get("ok",false),"normal location control opens the returned craft's base"):await finish();return
@@ -290,14 +312,16 @@ func run()->void:
  var second_board:Dictionary=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":remaining_team})
  print("R14_SECOND_BOARD ",second_board)
  if not check(second_board.get("ok",false),"normal second-sortie fireteam boarding is accepted"):await finish();return
- var second_arrived:=await wait_for(func():
-  var aboard_ids:Dictionary={}
-  for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
-   if person.get("status")=="aboard" and person.get("craft_id")==craft_id:aboard_ids[String(person.get("unit_id",""))]=true
-  for id in remaining_ids:
-   if not aboard_ids.has(String(id)):return false
-  return not base.call("is_boarding_in_progress",craft_id)
- ,120.0)
+ var second_arrived := await wait_for(func(): return not base.call("is_boarding_in_progress",craft_id), 120.0)
+ var second_people: Dictionary = {}
+ var home_sim: Node = base.get("_sim")
+ var people: Dictionary = base.get("_states")
+ for id in remaining_ids:
+  var person: Dictionary = people.get(id,{})
+  var ground: Dictionary = home_sim.call("get_hex_unit_state",id)
+  second_people[id] = {"status":person.get("status"),"craft_id":person.get("craft_id"),"action":person.get("action"),"result":person.get("last_result"),"grid":ground.get("grid"),"movement":home_sim.call("get_hex_movement_readout",id)}
+  second_arrived = second_arrived and person.get("status")=="aboard" and person.get("craft_id")==craft_id
+ print("R14_SECOND_BOARD_COMPLETION people=",second_people," group=",Dictionary(base.get("_board_groups")).get(craft_id,{})," staged=",screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw",craft_id)," boarding_clock=",screen.call("_get_homebase_boarding_elapsed_seconds",remaining_team)," home_tick=",home_sim.get("tick_counter"))
  if not check(second_arrived,"four further personnel physically board the returned ship"):await finish();return
  var last_id:=String(candidates[3])
  var last_board:Dictionary=screen.call("request_operation","board_person",{"craft_id":craft_id,"unit_id":last_id,"seat":"passenger"})
@@ -314,5 +338,19 @@ func run()->void:
   if is_instance_valid(registry.call("get_unit",String(id))) and not Dictionary(sim.call("get_hex_unit_state",String(id))).is_empty():first_ground+=1
  print("R14_SECOND_READY first_ground=",first_ground," launch_ready=",screen.call("can_request_mission_start")," base_presence=",base.call("get_payload_presence",craft_id))
  check(first_ground==payload.size(),"first seven remain on mission ground while five replacements board")
+ if handoff_trial:
+  var same_admissions := true
+  var states: Dictionary = base.get("_states")
+  for raw_id in payload:
+   var id := String(raw_id)
+   var actor: Node = registry.call("get_unit", id)
+   var prior_ground: Dictionary = states[id].get("mission_ground_receipt", {})
+   same_admissions = same_admissions and is_instance_valid(actor) and actor.get_instance_id() == prior_ground.get("actor_instance_id") and sim.call("get_hex_ground_deployment_receipt", receipts[id].admission_id, id).get("ok",false)
+  check(same_admissions and base.call("is_pilot_aboard", craft_id), "the same actor instances and admissions remain on the field while the pilot boards neither new team")
+  if check(screen.call("can_request_mission_start", craft_id), "the normal second departure request is available after physical boarding"):
+   var pending: Array = flow.get("_pending_mission_craft_transfers").duplicate(true)
+   screen.call("request_mission_start", craft_id)
+   var refusal: Dictionary = screen.get_meta("singleplayer_departure_error", {})
+   check(refusal.get("reason") == "reinforcement_slots_unavailable" and flow.get("_pending_mission_craft_transfers") == pending and flow.call("get_active_mission") == mission, "second launch is refused before replacing the seven resident actors or creating a transfer")
  print("R14_POINTS_BOUNDARY second crew boarded; no second drop, 24-actor or performance claim")
  await finish()

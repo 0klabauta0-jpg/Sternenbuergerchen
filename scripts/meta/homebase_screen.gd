@@ -6381,6 +6381,17 @@ func _remove_homebase_direct_payload_fireteam(fireteam_id: String, craft_id: Str
 		_homebase_dropship_payload_craft_id = _find_first_homebase_direct_payload_craft_id()
 
 
+## The return coordinator already checked that every member of these teams stayed on the ground.
+## This publishes only the staged craft payload and emits no signals.
+func _publish_returned_empty_craft_payload(craft_id: String, teams: PackedStringArray) -> void:
+	_homebase_dropship_staged_fireteam_ids_by_craft.erase(craft_id)
+	for team_id in teams:
+		_homebase_direct_boarding_state_by_fireteam_id.erase(team_id)
+	_sync_homebase_direct_legacy_payload_list()
+	if _homebase_dropship_payload_craft_id == craft_id:
+		_homebase_dropship_payload_craft_id = _find_first_homebase_direct_payload_craft_id()
+
+
 func _on_roster_drop_panel_unit_dropped(unit_id: String) -> void:
 	var normalized_unit_id: String = unit_id.strip_edges()
 	if normalized_unit_id.is_empty():
