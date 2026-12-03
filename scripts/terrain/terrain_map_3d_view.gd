@@ -16565,7 +16565,7 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 				var clip := library.get_animation(clip_name)
 				FIGURE_BUILDER.apply_field_sole_track(clip, clip_name,
 					model_instance.position, profile, model_root.scale.y, UNIT_SURFACE_LIFT)
-				FIGURE_BUILDER.apply_field_crouch_tracks(clip, crouch_tracks)
+				FIGURE_BUILDER.apply_field_crouch_tracks(clip, crouch_tracks, calibration.crouch_hip_offset)
 	if imported_count > 0:
 		proxy_root.set_meta("unit_animation_heading_sanitized_track_count", heading_sanitized_track_count)
 		proxy_root.set_meta("unit_animation_raw_imported_count", imported_count)

@@ -6,6 +6,7 @@ const SKIN = preload("res://scripts/tests/homepod_massprobe/massprobe_figur.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ISOLATION = preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const GEOMETRY = preload("res://scripts/tests/personnel_sole_geometry.gd")
+const BALANCE = preload("res://scripts/tests/personnel_crouch_balance.gd")
 const MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
 const CROUCH_CLIPS := ["crouchIdle", "crouchShoot"]
 const LEG_BONES := ["UpperLeg", "LowerLeg", "Foot"]
@@ -54,6 +55,7 @@ func _probe() -> void:
 			var max_gap := -INF
 			# Front tilt, largest contact error, rear heel lift and lowest knee.
 			var quality := Vector4(0.0, 0.0, INF, INF)
+			var min_margins := Vector2(INF, INF)
 			var crouch := clip in CROUCH_CLIPS
 			for i in 19:
 				player.seek(player.current_animation_length * float(i) / 19.0, true)
@@ -62,7 +64,9 @@ func _probe() -> void:
 				max_gap = maxf(max_gap, sole_height)
 				if crouch:
 					var pose := _crouch_measurements(skeleton, body)
-					quality = Vector4(maxf(quality.x, pose.x), maxf(quality.y, pose.y), minf(quality.z, pose.z), minf(quality.w, pose.w))
+					var current: Vector4 = pose.quality
+					quality = Vector4(maxf(quality.x, current.x), maxf(quality.y, current.y), minf(quality.z, current.z), minf(quality.w, current.w))
+					min_margins = min_margins.min(pose.margins)
 			var largest_gap := maxf(absf(min_gap), absf(max_gap))
 			if largest_gap > 0.02:
 				failed += 1
@@ -75,7 +79,10 @@ func _probe() -> void:
 				var wrapped := player.current_animation == clip and player.current_animation_position < 0.003
 				print("CROUCH ", armor, " ", clip, " sole_tilt_deg=", quality.x, " contact_abs_m=", quality.y,
 					" rear_heel_gap_m=", quality.z, " min_knee_m=", quality.w, " loop_deg=", loop_delta, " wrapped=", wrapped)
+				print("BALANCE ", armor, " ", clip, " margin_m=", min_margins.x, " kit_margin_m=", min_margins.y)
 				if quality.x > 5.0 or quality.y > 0.02 or quality.z < 0.025 or quality.w < 0.12 or loop_delta > 1.0 or not wrapped:
+					failed += 1
+				if min_margins.x < 0.004 or min_margins.y < 0.0:
 					failed += 1
 		if not _moving_crouch_matches_source(player, armor): failed += 1
 		if capture: figures.append(proxy)
@@ -91,16 +98,17 @@ func _probe() -> void:
 	quit(0 if failed == 0 else 1)
 
 
-func _crouch_measurements(skeleton: Skeleton3D, body: MeshInstance3D) -> Vector4:
+func _crouch_measurements(skeleton: Skeleton3D, body: MeshInstance3D) -> Dictionary:
 	var left := _sole(skeleton, body, "Left")
 	var right := _sole(skeleton, body, "Right")
 	if int(left.faces) < 10 or int(right.faces) < 10:
-		return Vector4(INF, INF, -INF, -INF)
+		return {"quality": Vector4(INF, INF, -INF, -INF), "margins": Vector2(-INF, -INF)}
 	var front := _sole_support(skeleton, "Left", left.points)
 	var rear := _sole_support(skeleton, "Right", right.points)
 	var min_knee := minf(_bone_world(skeleton, "LeftLowerLeg").y, _bone_world(skeleton, "RightLowerLeg").y)
 	var support_error := maxf(absf(front.x), maxf(absf(rear.x), absf(rear.y)))
-	return Vector4(left.tilt_deg, support_error, rear.z - rear.y, min_knee / SCALE.UNITS_PER_METER)
+	return {"quality": Vector4(left.tilt_deg, support_error, rear.z - rear.y, min_knee / SCALE.UNITS_PER_METER),
+		"margins": BALANCE.support_margins(skeleton, left.points, right.points)}
 
 
 func _sole(skeleton: Skeleton3D, body: MeshInstance3D, side: String) -> Dictionary:
