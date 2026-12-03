@@ -74,13 +74,23 @@ func run():
 	check(not service_move.get("ok",false),"reserved arriving shuttle footprint blocks new ground paths")
 	adapter._release_service_home_pad("service-probe",String(reservation.get("pad_id","")))
 	check(base.request_operation("base_move",{"unit_id":pilot,"target_position":center}).get("ok",false),"service departure releases home navigation footprint")
-	var retry:Dictionary=adapter._reserve_service_home_pad("service-probe-2")
-	check(not retry.get("ok",false) and retry.get("reason","")=="home_craft_paths_active", "real service reservation waits for existing ground path")
-	base.request_operation("base_cancel",{"unit_id":pilot})
-	previous=actor.position;actor.position=center
-	retry=adapter._reserve_service_home_pad("service-probe-2")
-	check(not retry.get("ok",false) and retry.get("reason","")=="home_craft_pad_occupied", "real service reservation waits for person on pad")
-	actor.position=previous
+	# The Hex owner reserves committed cells incrementally. Walk normally until
+	# the live owner reaches the approach and then occupies the emptied pad.
+	var blocked_on_approach := false
+	for step in range(4000):
+		sim._physics_process(.05)
+		var preview: Dictionary = base.preview_home_craft_arrival(craft, String(pad.id))
+		if preview.get("reason") in ["home_craft_paths_active", "home_craft_pad_occupied"]:
+			var reserved: Dictionary = adapter._reserve_service_home_pad("service-probe-2")
+			blocked_on_approach = not reserved.get("ok", false) and actor.position.distance_to(center) > 0.1
+			break
+	check(blocked_on_approach, "service waits when the real path claims the pad")
+	for step in range(4000):
+		sim._physics_process(.05)
+		if actor.position.distance_to(center) < 0.1: break
+	var retry: Dictionary = adapter._reserve_service_home_pad("service-probe-2")
+	check(actor.position.distance_to(center) < 0.1 and not retry.get("ok", false)
+		and retry.get("reason") == "home_craft_pad_occupied", "service waits for a real occupant")
 	# Persist a legacy-like idle position under the parked ship and exercise the
 	# actual Continue setup, not only the reconciliation helper in isolation.
 	flow._aircraft_location_by_craft["dropship_1"]="homebase"
