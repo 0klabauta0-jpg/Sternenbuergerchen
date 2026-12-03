@@ -117,10 +117,18 @@ func run()->void:
 		check(HOME3.validate(schema3.payload,fleet.export_checkpoint_state(),equipment).get("ok",false),"new schema candidate retains valid V4 and system bindings")
 		var wire:Variant=JSON.parse_string(JSON.stringify(schema3.payload,"",true,true))
 		check(wire is Dictionary and HOME3.validate(wire,fleet.export_checkpoint_state(),equipment).get("ok",false),"schema-3 candidate survives JSON roundtrip")
+		var rebuilt_home:Dictionary=HOME3.prepare_persisted(wire)
+		check(rebuilt_home.get("ok",false) and rebuilt_home.fleet.all_grounded() and rebuilt_home.ship_systems.ships[known].state.hull==1.0,"fresh detached fleet and equipment restore the roundtripped damaged candidate")
+		if rebuilt_home.get("ok",false):
+			var rebuilt_combat=COMBAT.new()
+			var rebuilt_candidate:Dictionary=PREPARED.prepare(rebuilt_combat,rebuilt_home.fleet,rebuilt_home.equipment,rebuilt_home.ship_systems)
+			check(rebuilt_candidate.get("ok",false) and rebuilt_combat._install_grounded_systems_candidate(rebuilt_candidate.prepared,rebuilt_home.fleet,rebuilt_home.equipment).get("ok",false) and rebuilt_combat.get_ground_ship_systems(known).state.hull==1.0,"fresh detached combat owner accepts restored damage")
+			if rebuilt_candidate.get("ok",false):PREPARED.release(rebuilt_candidate.prepared)
 		check(OLD_BINDING.prepare_persisted_home(schema3.payload).get("reason","")=="unsupported_home_schema","old home reader rejects the new outer schema")
 		var damaged_schema:Dictionary=schema3.payload.duplicate(true)
 		damaged_schema.campaign_ship_systems.ships[known].state.hull_capacity=101.0
 		check(not HOME3.validate(damaged_schema,fleet.export_checkpoint_state(),equipment).get("ok",false),"new schema rejects mismatched ship capacity")
+		check(not HOME3.prepare_persisted(damaged_schema).get("ok",false),"fresh-owner preparation rejects mismatched ship capacity")
 		damaged_schema=schema3.payload.duplicate(true)
 		damaged_schema.system_binding.fingerprint="foreign"
 		check(not HOME3.validate(damaged_schema,fleet.export_checkpoint_state(),equipment).get("ok",false),"new schema retains V4 fingerprint protection")
@@ -130,6 +138,7 @@ func run()->void:
 		check(HOME3.validate(schema3.payload,fleet.export_checkpoint_state(),foreign_equipment).get("reason","")=="home_ship_equipment_mismatch","foreign equipment owner cannot bind saved home")
 		damaged_schema=schema3.payload.duplicate(true);damaged_schema.erase("ship_equipment")
 		check(not HOME3.validate(damaged_schema,fleet.export_checkpoint_state(),equipment).get("ok",false),"new schema rejects absent equipment block")
+		check(not HOME3.prepare_persisted(damaged_schema).get("ok",false),"fresh-owner preparation rejects absent equipment block")
 		check(home.schema_version==2 and not home.has("campaign_ship_systems"),"preparing schema 3 does not mutate prior home")
 	var dormant=COMBAT.new()
 	var ready:Dictionary=PREPARED.prepare(dormant,fleet,equipment,block)
