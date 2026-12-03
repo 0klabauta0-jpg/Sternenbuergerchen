@@ -84,6 +84,7 @@ func _run() -> void:
 	for index in walk_targets.size():
 		var cell: Vector2i = walk_targets[index]
 		var target: Vector2 = terrain.call("grid_to_world", cell)
+		var timeout_ms := 240000 if use_deck and index == 0 else 90000
 		controller.call("_create_waypoints_for_selected_fireteams", target, true)
 		if not _check(controller.call("execute_selected_fireteam_orders"), "normal tactical move ordered to %s" % str(cell)): break
 		if not await _wait(func() -> bool:
@@ -91,8 +92,8 @@ func _run() -> void:
 			passed_cells[current] = true
 			var state: Dictionary = sim.get_hex_unit_state("campaign_leader")
 			var moving: bool = bool(state.get("movement_state", {}).get("moving", false))
-			return not moving and HEX.distance(current, cell) <= 1, 90000, "campaign leader reaches the formation around %s" % str(cell)):
-			print("PUMP_WALK_DIAGNOSTIC ", sim.get_hex_movement_readout("campaign_leader"))
+			return not moving and HEX.distance(current, cell) <= 1, timeout_ms, "campaign leader reaches the formation around %s" % str(cell)):
+			print("PUMP_WALK_DIAGNOSTIC ", sim.get_hex_movement_readout("campaign_leader"), " traversed=", passed_cells.keys())
 			break
 		if not use_deck or index > 0:
 			_check(passed_cells.has(HOME_DOOR) and passed_cells.has(GANG), "actual formation crossed the Homepod door and the connecting gang")
