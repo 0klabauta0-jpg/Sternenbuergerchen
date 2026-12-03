@@ -28,6 +28,20 @@ const MARKER_LIGHT := Color("8fe6e0")
 const MARKER_SPACING := 3
 const RELAX_ITERATIONS := 12
 const RELAX_LIMIT := 0.42
+const HEIGHT_SAMPLE_LIMIT := 8192
+
+
+## The caller opts in only for a stable, side-effect-free height source during
+## one synchronous build. Keys retain the exact Vector2; a new callable owns a
+## new cache and over-capacity samples take the original path.
+static func memoized_height_sampler(source: Callable) -> Callable:
+	if not source.is_valid(): return source
+	var samples: Dictionary = {}
+	return func(point: Vector2) -> float:
+		if samples.has(point): return float(samples[point])
+		var value := float(source.call(point))
+		if samples.size() < HEIGHT_SAMPLE_LIMIT: samples[point] = value
+		return value
 
 
 ## cells: Vector2i -> Vector3 (cell centre on its ground surface).

@@ -1,0 +1,24 @@
+# Paket 2: Wiederholte Hoehenabtastung der Strassendecke
+
+## Ziel und Ursache
+Die letzte isolierte Satellitenreihe (`p2_spawn_arrival_3plus3.json`) weist fuer die Live-Terrainansicht rund 2,1 s aus, darin die synchron aufgebaute Strassendecke rund 0,36 s. Der Strassenmeshbesitzer fragt bei statischem Terrain dieselben X/Z-Koordinaten fuer Rampenklassifikation und mehrere Geometrieschichten wiederholt ab.
+
+## Umfang und Grenzen
+Untersucht wird ein rein lokaler, nur fuer einen synchronen Deckaufbau lebender Cache fuer die deterministische Hoehenabfrage der bestehenden Ansicht. Keine neue Gameplaywahrheit, Aenderung von Terrain, Sicht, Landeplatz oder Cacheidentitaet. Unsichere oder anderweitig veraenderliche Callbacks bleiben ausserhalb dieser Annahme. Der Ansatz ist ein Teilposten und kein Ersatz fuer asynchrones/phasenweises Laden oder das 100-ms-Gesamtziel.
+
+## Grundlagen und Akzeptanz
+`REVIEW_P2_LANDSCHAFT_ANFLUG_2026_12_02.md`, `scripts/terrain/terrain_map_3d_view.gd`, `frontier_road_deck.gd`. Vorherige Originalgeometrie und Supportwerte an ebenem und ansteigendem Strassenfixture protokollieren, danach exakt vergleichen; Aufrufzahl fuer Hoehenquelle muss sinken. Gegenprobe neuer Kartenaufbau mit veraenderter Hoehe darf keinen alten Wert wiederverwenden. Echter direkter/gecachter Strassen- und Landschaftsverifier sowie Anflugnachbarn; Enginefehler und Leaks getrennt. Leistung und 100-ms-Ziel nur mit isolierter gleicher Mission messen.
+
+## Dateien, Pruefung, Risiken
+Kleiner lokaler Eingriff an der aufrufenden Ansicht oder im Road-Owner; gezielter Verifier, Wegwerfprofil. Kein globaler Cache oder fremder Szenenbesitz. Die Source-Funktion muss waehrend eines Builds deterministisch sein; Schluessel duerfen keine Koordinaten runden. Nach Abbruch oder naechstem Aufbau duerfen keine alten Hoehen bleiben. Offene Mehrkosten fuer Cache und echte Performancemessung belegen.
+
+## Kandidat und lokale Belege 03.12.2026
+Auf `a2948b0a66ad1a0bc322e5482e3ceafa2acd8cac` nutzt nur die konkrete synchrone Live-Strassendecke einen frisch erzeugten Memo-Sampler fuer `_road_ground_y`: hoechstens 8192 exakte `Vector2`-Schluessel, darueber direkter Fallback; nach Rueckkehr des Builds wird der Sampler nicht gehalten. Der allgemeine `ROAD.build`-Vertrag bleibt fuer andere Aufrufer unveraendert. Die Annahme eines waehrend dieses einzelnen synchronen Builds unveraenderten Terrains ist fuer diesen Aufrufer erforderlich.
+
+Frischer Import Exit 0, fuenf UID-Fallbacks und ein skaliertes Reportbild, keine Enginefehler (`%TEMP%/sb_p2_road_import_20261203/import.log`). Frueher Test ohne importierte Klassenregistrierung meldete Scriptfehler und ist kein Rotbeleg. Sauberer Rotlauf 1/1 wegen fehlendem Sampler (`%TEMP%/sb_p2_road_red_clean_20261203.log`); danach 7/0 ohne Warnung (`%TEMP%/sb_p2_road_green_20261203.log`). Das reale Road-Build-Fixture vergleicht ungecachte und gecachte Mesh-/Lichtarrays und Stuetzwert-Dictionaries exakt, prueft veraenderte Quelle im naechsten Aufbau und den Kapazitaetsfallback. Es zaehlt 4071 versus 1472 Quellaufrufe; dies ist keine Zeitmessung und kein Satelliten-Performancebeleg.
+
+Bestehender Landschaftscache-Verifier 13/0, keine Fehler/Warnungen (`%TEMP%/sb_p2_road_cache_neighbor_20261203.log`). Echter Anflug-/Abbruch-/Erstsortieverifier 31/0, Exit 0 und 58/58 Hoehenfeld-Netze gleich, mit vier UID-Fallbackwarnungen sowie ObjectDB- und einer Ressourcenrestmeldung (`%TEMP%/sb_p2_road_neighbors_20261203/approach.log`): funktionaler Teilbeleg, kein sauberes Gesamtgate.
+
+Der alte Landschaftsdeterminismus-Verifier ist auf unveraenderter Basis und Kandidat jeweils 12/4, mit denselben vier Referenz-Hashfehlern; 241/241 Spielweg-Netze und 196/196 Gerollproben im jeweiligen direkten/Vorrechnungs-Vergleich gleich, keine Enginefehler (`%TEMP%/sb_p2_road_determinism_base_20261203.log`, `%TEMP%/sb_p2_road_neighbors_20261203/determinism.log`). Ursachen der historischen Hashabweichung hier nicht geklaert. Der bestehende Grafikpass-Strassen-/FoW-Verifier ist unter Headless auf Basis und Kandidat je 80/68 und unter Windows/OpenGL je 102/46; die jeweiligen Fehl-Labels sind identisch und stderr ist im nativen Vergleich leer. Logpaare `%TEMP%/sb_p2_road_surface_base_20261203.log`/`sb_p2_road_surface_20261203.log` sowie `%TEMP%/sb_p2_road_surface_native_base_20261203/` und `sb_p2_road_surface_native_20261203/`. Die direkte/gecachte Strassengeometrie- und Supportgleichheit dieses Verifiers ist gruen; seine verbleibenden FoW-Abweichungen bleiben offen und sind keine visuelle Abnahme.
+
+Andere Godot-Prozesse liefen parallel. Ein isolierter, quellgepinnt gleicher Vorher-/Nachhervergleich im echten Satellitenanflug, Peak-Speicher, UI-Reaktion und GPU bleiben offen; deshalb weder Geschwindigkeitsgewinn noch 100-ms-Gesamtziel behaupten und vor Wirkungsmessung nicht integrieren. Das groessere phasenweise Laden der restlichen Live-Ansicht und Missionssimulation bleibt unberuehrt.

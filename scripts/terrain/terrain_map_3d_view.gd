@@ -19427,7 +19427,10 @@ func _sync_built_road_deck(tiles: Array) -> void:
 				break
 		if not covered:
 			cells[tile.grid_position] = centre
-	_built_road_deck = FRONTIER_ROAD_DECK_SCRIPT.build(_world_root, cells, _get_3d_cell_size(), Callable(self, "_road_ground_y"))
+	# The terrain surface cannot change during this synchronous build. Several
+	# road layers sample identical positions; retain them only for this build.
+	var height_sampler: Callable = FRONTIER_ROAD_DECK_SCRIPT.memoized_height_sampler(Callable(self, "_road_ground_y"))
+	_built_road_deck = FRONTIER_ROAD_DECK_SCRIPT.build(_world_root, cells, _get_3d_cell_size(), height_sampler)
 	# Use the mesh builder's actual lift, including the extra ramp clearance.
 	if _built_road_deck != null:
 		var road_lifts: Dictionary = _built_road_deck.get_meta("road_surface_lift_by_cell", {})
