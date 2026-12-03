@@ -27,6 +27,8 @@ func _launch_and_land(scenario_id:String,map_path:String)->bool:
 		var handle:RefCounted=result.prepared
 		var checked:Dictionary=ACTIVE_TX.read_held(handle,lease.handle)
 		_check(checked.get("ok",false),"real active owner candidate and lease revalidate (%s)"%str(checked))
+		var split:Dictionary=ACTIVE_TX.read_split_held(handle,lease.handle)
+		_check(split.get("ok",false) and split.get("systems",{}).get("schema")=="space_systems_checkpoint.v1" and split.get("dormant",{}).get("unknown_craft_ids",[]).has(_craft_id),"real active lease provides separate bound and dormant blocks")
 		_check(not ACTIVE_TX.read_held(handle,RefCounted.new()).get("ok",false),"foreign lease cannot read candidate")
 		# Synchronous owner-tampering fixtures after the real landing; the
 		# original objects and identifiers are restored before gameplay resumes.

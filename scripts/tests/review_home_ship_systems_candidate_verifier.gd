@@ -146,8 +146,13 @@ func run()->void:
 		var bound_handle:RefCounted=bound_prepared.prepared
 		var bound_read:Dictionary=ACTIVE_CANDIDATE.read_for(bound_handle,partition_combat,active_fleet,equipment)
 		check(bound_read.get("ok",false) and not bound_read.block.ships.has(known) and bound_read.block.unknown_craft_ids==[second] and partition_combat.export_bound_systems_stamp().systems.has(known),"active entry stays exclusively bound and second ship stays dormant")
+		check(not partition_combat.export_systems_checkpoint().get("ok",true),"legacy systems export still refuses dormant entries")
+		var split:Dictionary=ACTIVE_CANDIDATE.read_split_for(bound_handle,partition_combat,active_fleet,equipment)
+		var split_data:Dictionary=preload("res://scripts/mission/checkpoint_value_codec.gd").decode_value(split.get("systems",{}).get("payload"))
+		check(split.get("ok",false) and split.get("systems",{}).get("schema")=="space_systems_checkpoint.v1" and split_data.get("ok",false) and split_data.value.systems.has(known) and split.dormant.unknown_craft_ids==[second],"bound and dormant checkpoint blocks preserve both ships separately")
 		partition_combat.get("_ship_systems")[known].state.hull=99.0
 		check(not ACTIVE_CANDIDATE.read_for(bound_handle,partition_combat,active_fleet,equipment).get("ok",false),"changed bound systems invalidate owner candidate")
+		check(not ACTIVE_CANDIDATE.read_split_for(bound_handle,partition_combat,active_fleet,equipment).get("ok",false),"stale split export rejected")
 		check(ACTIVE_CANDIDATE.release(bound_handle),"bound owner candidate releases snapshots")
 	var foreign_flight=FLIGHT.new()
 	check(foreign_flight.configure(second,{"position_plane":Vector2(3,0),"motion_mode":"tactical"}).get("ok",false),"detached second flight configures")

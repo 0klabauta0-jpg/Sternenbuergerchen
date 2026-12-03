@@ -3,6 +3,7 @@ extends RefCounted
 ## The outer transaction must bind the live Root, file lease and versions,
 ## independently validate the Active checkpoint, and publish atomically.
 const PARTITION = preload("res://scripts/mission/campaign_active_systems_partition.gd")
+const CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
 const COMBAT_PATH := "res://scripts/core/space_combat_state.gd"
 const FLEET_PATH := "res://scripts/core/singleplayer_fleet_travel_state.gd"
 const EQUIPMENT_PATH := "res://scripts/core/singleplayer_ship_equipment_state.gd"
@@ -64,6 +65,20 @@ static func read_for(handle: RefCounted, combat: RefCounted, fleet: RefCounted, 
 	if not _has_script(combat,COMBAT_PATH) or not _has_script(fleet,FLEET_PATH) or not _has_script(equipment,EQUIPMENT_PATH) or fleet.export_checkpoint_state()!=saved.fleet_state or combat.export_bound_systems_stamp()!=saved.bound or combat.export_grounded_systems_stamp()!=saved.grounded or combat.export_navigation_checkpoint()!=saved.navigation or equipment.export_state()!=saved.equipment_state:
 		return {"ok":false,"reason":"active_systems_candidate_stale"}
 	return {"ok":true,"block":saved.block.duplicate(true)}
+
+## The legacy v1 systems block stores only actor-bound values. Return it and
+## the separately validated dormant block together, without relaxing the old
+## export guard. Caller must still validate active actor/receipt semantics,
+## Root and lease, and provide an explicit versioned enclosing format.
+static func read_split_for(handle: RefCounted, combat: RefCounted, fleet: RefCounted, equipment: RefCounted) -> Dictionary:
+	var dormant := read_for(handle,combat,fleet,equipment)
+	if not dormant.get("ok",false): return dormant
+	var bound: Dictionary = combat.export_bound_systems_stamp()
+	var encoded: Dictionary = CODEC.encode_value(bound)
+	if not encoded.get("ok",false): return encoded
+	var checked := read_for(handle,combat,fleet,equipment)
+	if not checked.get("ok",false): return checked
+	return {"ok":true,"dormant":dormant.block,"systems":{"schema":"space_systems_checkpoint.v1","payload":encoded.value}}
 
 static func release(handle: RefCounted) -> bool:
 	if handle==null or not _prepared.has(handle.get_instance_id()) or _prepared[handle.get_instance_id()].handle.get_ref()!=handle: return false

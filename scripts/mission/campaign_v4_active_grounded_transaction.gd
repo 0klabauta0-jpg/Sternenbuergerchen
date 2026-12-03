@@ -102,6 +102,22 @@ static func read_held(handle: RefCounted, lease: RefCounted) -> Dictionary:
 	if runtime.get("_simulation")!=root or root.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment: return {"ok":false,"reason":"active_systems_owner_changed"}
 	return checked
 
+## Still preparation only: the caller must validate the Active actor and
+## receipts and keep this lease through versioned file publication.
+static func read_split_held(handle: RefCounted, lease: RefCounted) -> Dictionary:
+	var before := read_held(handle,lease)
+	if not before.get("ok",false): return before
+	if handle==null or not _prepared.has(handle.get_instance_id()): return {"ok":false,"reason":"active_systems_candidate_unknown"}
+	var saved: Dictionary = _prepared[handle.get_instance_id()]
+	var combat: Variant=saved.combat.get_ref();var fleet: Variant=saved.fleet.get_ref();var equipment: Variant=saved.equipment.get_ref()
+	if not is_instance_valid(combat) or not is_instance_valid(fleet) or not is_instance_valid(equipment): return {"ok":false,"reason":"active_systems_owner_changed"}
+	var split: Dictionary = CHILD.read_split_for(saved.child,combat,fleet,equipment)
+	if not split.get("ok",false): return split
+	var after := read_held(handle,lease)
+	if not after.get("ok",false): return after
+	if before.block!=split.dormant or after.block!=split.dormant: return {"ok":false,"reason":"active_systems_candidate_stale"}
+	return split
+
 static func release(handle: RefCounted) -> bool:
 	if handle==null or not _prepared.has(handle.get_instance_id()) or _prepared[handle.get_instance_id()].handle.get_ref()!=handle: return false
 	var saved: Dictionary=_prepared[handle.get_instance_id()]
