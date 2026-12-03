@@ -34,7 +34,8 @@ FIELD = os.environ.get("SB_POLISA_FIELD_SCALE") == "1"
 ADMINISTRATION = FIELD and os.environ.get("SB_POLISA_ADMINISTRATION") == "1"
 CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
 SHOPS = CLINIC and os.environ.get("SB_POLISA_SHOPS") == "1"
-SOURCE = ART / ("layout_shops.json" if SHOPS else "layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json")
+SHOPS_EXTRA = SHOPS and os.environ.get("SB_POLISA_SHOPS_EXTRA") == "1"
+SOURCE = ART / ("layout_shops_extra.json" if SHOPS_EXTRA else "layout_shops.json" if SHOPS else "layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json")
 L = json.loads(SOURCE.read_text(encoding="utf-8"))
 E = L["engineering"]
 
@@ -813,14 +814,14 @@ def main() -> None:
     shaft_centre = {"layout_z": round(-sum(v.co.y for v in line) / len(line), 4),
                     "up": round(sum(v.co.z for v in line) / len(line), 4)}
     hidden = bpy.data.collections["10_Hilfen_Entwurf_nicht_exportiert"]
-    blend = ART / "blender" / ("polisar_shops.blend" if SHOPS else "polisar_clinic.blend" if CLINIC else "polisar_administration.blend" if ADMINISTRATION else "polisar_field.blend" if FIELD else "polisar_r09.blend")
+    blend = ART / "blender" / ("polisar_shops_extra.blend" if SHOPS_EXTRA else "polisar_shops.blend" if SHOPS else "polisar_clinic.blend" if CLINIC else "polisar_administration.blend" if ADMINISTRATION else "polisar_field.blend" if FIELD else "polisar_r09.blend")
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in bpy.data.objects:
         if obj.name not in hidden.objects:
             obj.select_set(True)
-    glb = OUT / ("polisar_shops.glb" if SHOPS else "polisar_clinic.glb" if CLINIC else "polisar_administration.glb" if ADMINISTRATION else "polisar_field.glb" if FIELD else "polisar_station.glb")
+    glb = OUT / ("polisar_shops_extra.glb" if SHOPS_EXTRA else "polisar_shops.glb" if SHOPS else "polisar_clinic.glb" if CLINIC else "polisar_administration.glb" if ADMINISTRATION else "polisar_field.glb" if FIELD else "polisar_station.glb")
     bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", use_selection=True, export_yup=True, export_apply=True)
     exported = sum(v["triangles"] for k, v in report.items() if k != "Hilfen_Entwurf")
     manifest = {
@@ -834,7 +835,7 @@ def main() -> None:
                    glb.name: hashlib.sha256(glb.read_bytes()).hexdigest(),
                    blend.name: hashlib.sha256(blend.read_bytes()).hexdigest()},
     }
-    (ART / ("model_shops_manifest.json" if SHOPS else "model_clinic_manifest.json" if CLINIC else "model_administration_manifest.json" if ADMINISTRATION else "model_field_manifest.json" if FIELD else "model_manifest.json")).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    (ART / ("model_shops_extra_manifest.json" if SHOPS_EXTRA else "model_shops_manifest.json" if SHOPS else "model_clinic_manifest.json" if CLINIC else "model_administration_manifest.json" if ADMINISTRATION else "model_field_manifest.json" if FIELD else "model_manifest.json")).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({"exported_triangles": exported, "axis_check": manifest["axis_check"], "objects": {k: v["triangles"] for k, v in report.items()}}, indent=1))
 
 

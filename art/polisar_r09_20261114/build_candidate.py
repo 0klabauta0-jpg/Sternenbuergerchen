@@ -16,7 +16,8 @@ FIELD=os.environ.get('SB_POLISA_FIELD_SCALE')=='1'
 ADMINISTRATION=FIELD and os.environ.get('SB_POLISA_ADMINISTRATION')=='1'
 CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
 SHOPS = CLINIC and os.environ.get("SB_POLISA_SHOPS") == "1"
-SOURCE=ART/('layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
+SHOPS_EXTRA = SHOPS and os.environ.get("SB_POLISA_SHOPS_EXTRA") == "1"
+SOURCE=ART/('layout_shops_extra.json' if SHOPS_EXTRA else 'layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
 L=json.loads(SOURCE.read_text(encoding='utf-8'))
 D=[(1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1)]
 def rect(center,size):
@@ -105,8 +106,8 @@ derived={k:L[k] for k in ['schema','revision','display_name','origin_plane','spa
 derived['decks']=decks;derived['layout_sha256']=hashlib.sha256(SOURCE.read_bytes()).hexdigest()
 if ADMINISTRATION: derived['administration']=L['administration']
 if CLINIC: derived['medical']=L['medical']
-if SHOPS: derived['shop_modules']={room_id:{k:v for k,v in shop.items() if k != 'blocked_cells'} for room_id,shop in L['shop_modules'].items()}
-(ART/('layout_shops_compiled.json' if SHOPS else 'layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+if SHOPS: derived['shop_modules']={room_id:{k:v for k,v in shop.items() if k not in ('blocked_cells', 'atlas')} for room_id,shop in L['shop_modules'].items()}
+(ART/('layout_shops_extra_compiled.json' if SHOPS_EXTRA else 'layout_shops_compiled.json' if SHOPS else 'layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 room_anchors={}
 for room in L['rooms']:
  g=nearest(world(room['service_anchor']),walk)
@@ -142,16 +143,22 @@ checks['pad_envelopes_clear']=all(e['clear'] for e in envelopes)
 checks['globe_walkaround']=all(all(nearest(p,walk) in seen and math.dist(plane(nearest(p,walk)),p)<.8 for p in [(world(gc)[0]+4.8*math.cos(i*math.tau/24),world(gc)[1]+4.8*math.sin(i*math.tau/24)) for i in range(24)]) for gc in L['globe']['centers'])
 passage_checks=[]
 for passage in L['passages']:
- pc=world(passage['center']);reach_rect=[pc[0]-passage['width']/2,pc[1]-1.7,pc[0]+passage['width']/2,pc[1]+1.7]
+ pc=world(passage['center'])
+ half_x,half_z=(1.7,passage['width']/2) if passage.get('cross_along_x',False) else (passage['width']/2,1.7)
+ step_x,step_z=(1.2,0.0) if passage.get('cross_along_x',False) else (0.0,1.2)
+ reach_rect=[pc[0]-half_x,pc[1]-half_z,pc[0]+half_x,pc[1]+half_z]
  local={g for g in walk if inside(plane(g),reach_rect)}
- start_side=nearest((pc[0],pc[1]-1.2),local);end_side=nearest((pc[0],pc[1]+1.2),local)
+ if not local:
+  passage_checks.append({'id':passage['id'],'width':passage['width'],'status':passage['status'],'crossing_reachable':False,'local_walkable_cells':0})
+  continue
+ start_side=nearest((pc[0]-step_x,pc[1]-step_z),local);end_side=nearest((pc[0]+step_x,pc[1]+step_z),local)
  reached={start_side};pending=deque([start_side])
  while pending:
   g=pending.popleft()
   for dx,dy in D:
    n=(g[0]+dx,g[1]+dy)
    if n in local and n not in reached:reached.add(n);pending.append(n)
- passage_checks.append({'id':passage['id'],'width':passage['width'],'status':passage['status'],'crossing_reachable':end_side in reached,'local_walkable_cells':len(local)})
+ passage_checks.append({'id':passage['id'],'width':passage['width'],'status':passage['status'],'crossing_reachable':start_side != end_side and end_side in reached,'local_walkable_cells':len(local)})
 checks['open_passages_crossable']=all(p['crossing_reachable'] for p in passage_checks)
 checks['passages_are_geometry_only']=all(p['status']=='open_geometry' for p in passage_checks)
 report={'checks':checks,'open_passages':passage_checks,'tile_count':len(tiles),'walkable':len(walk),'reachable':len(seen),'blocked':len(allgrids-walk),'unreachable_sample':list(sorted(walk-seen))[:10],'pad_envelopes':envelopes,'marker_anchors':anchors,'room_service_anchors':room_anchors,'rooms':len(L['rooms']),'walls':len(L['walls']),'furniture':len(L['furniture']),'layout_sha256':derived['layout_sha256'],'map_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'space_bounds_plane':L['space_bounds'],'station_deck_z_bounds':[min(plane(g)[1] for g in allgrids),max(plane(g)[1] for g in allgrids)],'scope':'offline authoring graph; not live navigation, travel, shop or landing acceptance'}
@@ -161,7 +168,7 @@ assert all(checks.values()),'Authoring checks failed'
 
 # Adopt only the geometry and anchor positions owned by the station layout.
 # Other production metadata (services, camera, map identity) stays on the map.
-if FIELD and os.environ.get("SB_POLISA_ADOPT_FIELD") == "1":
+if FIELD and (SHOPS_EXTRA or os.environ.get("SB_POLISA_ADOPT_FIELD") == "1"):
  source = ROOT / "maps/polisa_station.json"
  live = json.loads(source.read_text(encoding="utf-8-sig"))
  assert live["grid_origin"] == data["grid_origin"]
@@ -184,7 +191,10 @@ if FIELD and os.environ.get("SB_POLISA_ADOPT_FIELD") == "1":
   live["markers"].pop("medical_treatment", None)
  if SHOPS:
   live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_shops_visual.tscn"
+ if SHOPS_EXTRA:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_shops_extra_visual.tscn"
  live["place_presentation"]["space_bounds_plane"] = L["space_bounds"]
  live["place_world"]["layout_revision"] = L["revision"]
  live["place_world"]["space_bounds_plane"] = L["space_bounds"]
- source.write_bytes((json.dumps(live, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
+ target = OUT / "polisa_station_shops_extra.json" if SHOPS_EXTRA else source
+ target.write_bytes((json.dumps(live, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
