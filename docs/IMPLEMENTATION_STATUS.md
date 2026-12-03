@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Begehbare Verwaltung auf Polisar
+
+Der westliche Stationsgang führt bis in die Verwaltung. Das Datenterminal gibt den Missionsupload frei, sobald dort eine einsatzfähige Person des gewählten Serviceschiffs steht. Im Verwaltungsfenster lässt sich der Weg anweisen. Die beiden älteren Kartenversionen bleiben für laufende Besuche kompatibel. [Aufbau und Spielprüfung](tasks/POLISAR_VERWALTUNG_TERMINAL_2026_12_03.md).
+
 ## 2026-12-03 – Polisar-Landung und stehende Tripo-Ringe
 
 Die Cutlass setzt aus Nordwest mittig und ausgerichtet auf Polisar auf. Der Trupp nutzt den Zugang am Stationsgang zum Aus- und Einsteigen. Die zwei Tripo-Ringe stehen auf den Lagern der Blender-Querachse. Der native V4-Lauf bestätigt Landung, Ausstieg, Rucksackkauf, Frachttransfer, Wiederaufstieg und Heimkehr. [Stationsstand und Prüfungen](tasks/POLISAR_LANDUNG_2026_12_03.md).

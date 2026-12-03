@@ -1,7 +1,20 @@
 extends "res://scripts/tests/orbit_quantum_flow_verifier.gd"
-## Paket Polisa-Verwaltung (01.12.2026): Polisa zeigt den Tripo-Ring und die neuen Raeume (Verwaltung, Krankenstation);
-## Missionsdaten werden in der Verwaltung von Polisa hochgeladen, nicht mehr in der Heimatbasis.
-## Teil 1 statisch (Katalog, Leiste, Hinweiskette, Bildmodell), Teil 2 auf der echten Route bis zur Landung in Polisa.
+## Real Polisar visit, ground movement and terminal interaction. Only the
+## recovered chip and its job progress are seeded, in an isolated profile.
+const ISOLATION = preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const STATION = preload("res://scripts/mission/polisa_station_craft_runtime.gd")
+const HEX_GRID = preload("res://scripts/terrain/hex_grid.gd")
+const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
+const PREVIOUS = preload("res://scripts/mission/field_scale_checkpoint_map.gd")
+const VISUAL_PATH := "res://scenes/terrain/polisa_station_administration_visual.tscn"
+const LAYOUT_PATH := "res://art/polisar_r09_20261114/layout_administration_compiled.json"
+const TERMINAL_ID := "administration_terminal"
+const JOB_ID := "satellite_recovery"
+const CHIP_ID := "satellite_chip"
+const UPLOAD_BUTTON := "AdminUpload_satellite_recovery"
+const WALK_BUTTON := "AdminWalkToTerminal"
+const TIMEOUT_MS := 90000
+const STATION_ORIGIN := Vector2(0, -70)
 
 func _static_checks() -> void:
 	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/polisa_station.json"))
@@ -20,11 +33,16 @@ func _static_checks() -> void:
 	for entry: Dictionary in arrows.get("hints", arrows.get("arrows", [])):
 		if String(entry.get("id", "")) == "m1_upload": upload_text = JSON.stringify(entry)
 	_check(upload_text.contains("PolisaCategory_administration") and not upload_text.contains("BaseAction_data"), "Hinweiskette m1_upload zeigt auf die Verwaltung, nicht aufs Datenterminal")
-	var visual: Node3D = load("res://scenes/terrain/polisa_station_field_visual.tscn").instantiate()
+	if not _check(ResourceLoader.exists(VISUAL_PATH) and FileAccess.file_exists(LAYOUT_PATH), "New station scene and authored layout are available"):
+		return
+	var scene := load(VISUAL_PATH) as PackedScene
+	if not _check(scene != null, "New Polisar administration visual loads"):
+		return
+	var visual: Node3D = scene.instantiate()
 	root.add_child(visual)
 	await process_frame
 	var kit: Dictionary = visual.get_meta("polisa_kit_parts", {})
-	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/polisar_r09_20261114/layout_field_compiled.json"))
+	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT_PATH))
 	var shaft: Dictionary = layout.engineering
 	var left: Node3D = visual.get_node_or_null("PolisaKitRing")
 	var right: Node3D = visual.get_node_or_null("PolisaKitRingRight")
@@ -39,6 +57,20 @@ func _static_checks() -> void:
 	_check(visual.has_node("PolisaRingMounts"), "Streben verbinden beide Ringe mit der Achse")
 	_check(int(kit.get("rear_rooms", 0)) == 2 and visual.get_node_or_null("PolisaRoom_administration") != null and visual.get_node_or_null("PolisaRoom_medical") != null, "Polisa zeigt die Raeume Verwaltung und Krankenstation")
 	visual.queue_free()
+	_check_legacy_map()
+
+func _check_legacy_map() -> void:
+	var reference := PREVIOUS.reference_for_checkpoint(PREVIOUS.POLISA, PREVIOUS.POLISA_MAP_ID, PREVIOUS.POLISA_BEFORE_ADMINISTRATION_FINGERPRINT)
+	var map := PREVIOUS.load_previous(PREVIOUS.POLISA, reference)
+	if not _check(map != null and map.has_marker("polisa_pad_01") and not map.has_marker(TERMINAL_ID), "Der vorige Polisar-Spielstand bindet weiterhin seine historische Karte"):
+		return
+	var terrain := REGISTRY.new()
+	var size: Dictionary = map.get_tile_size()
+	terrain.configure_iso_grid(map.get_grid_origin(), size.half_width, size.half_height, map.get_grid_topology())
+	for tile in map.get_tiles():
+		terrain.register_tile(tile)
+	_check(terrain.get_checkpoint_map_fingerprint() == reference.fingerprint, "Die historische Karte behält den exakten Checkpoint-Fingerprint")
+	terrain.free()
 
 class StubAdapter extends Node:
 	var requests: Array = []
@@ -55,25 +87,35 @@ func _screen_checks() -> void:
 	root.add_child(screen)
 	screen.call("configure", adapter)
 	var snapshot := {"service_ready": true, "craft_id": "craft_a", "craft_name": "A", "credits": 100, "fuel": 10.0, "fuel_capacity": 100.0, "fuel_price_per_unit": 2.0, "fuel_registered": true,
-		"offers": {}, "stock": {}, "inventory": {}, "people": [], "uploads": [{"job_id": "satellite_recovery", "title": "Satellitendaten bergen", "chip_here": true}]}
+		"offers": {}, "stock": {}, "inventory": {}, "people": [], "uploads": [{"job_id": JOB_ID, "title": "Satellitendaten bergen", "chip_here": true}],
+		"administration_terminal": {"ready": false, "can_walk": true, "reason": "crew_not_at_terminal"}}
 	screen.call("refresh", snapshot)
 	screen.call("_select_page", "administration")
-	var button: Button = screen.find_child("AdminUpload_satellite_recovery", true, false) as Button
-	_check(button != null and not button.disabled, "Verwaltung: Hochladen-Knopf fuer den Datenauftrag ist anklickbar")
-	if button != null: button.pressed.emit()
+	var button := _button(screen, UPLOAD_BUTTON)
+	_check(button != null and button.disabled, "Panel fixture: chip alone does not enable upload")
+	var walk := _button(screen, WALK_BUTTON)
+	if _check(walk != null and not walk.disabled, "Panel fixture: a grounded crew member can walk to the terminal"):
+		walk.pressed.emit()
 	var sent: Dictionary = adapter.requests.back() if not adapter.requests.is_empty() else {}
-	_check(String(sent.get("operation", "")) == "campaign_upload" and String(Dictionary(sent.get("payload", {})).get("service_location_id", "")) == "polisa", "Verwaltung: Hochladen geht als campaign_upload mit Dienstort polisa")
-	snapshot.uploads = [{"job_id": "satellite_recovery", "title": "Satellitendaten bergen", "chip_here": false}]
-	screen.call("_select_page", "administration")
+	_check(sent.get("operation") == "station_walk_to_terminal" and sent.get("payload", {}).get("craft_id") == "craft_a" and sent.get("payload", {}).get("service_location_id") == "polisa", "Panel fixture: walk command binds the selected Polisar ship")
+	snapshot.administration_terminal = {"ready": true, "can_walk": false}
 	screen.call("refresh", snapshot.duplicate(true))
-	button = screen.find_child("AdminUpload_satellite_recovery", true, false) as Button
-	_check(button != null and button.disabled, "Verwaltung: ohne Chip am Schiff ist Hochladen gesperrt")
+	button = _button(screen, UPLOAD_BUTTON)
+	if _check(button != null and not button.disabled, "Panel fixture: chip and terminal presence enable upload"):
+		button.pressed.emit()
+	sent = adapter.requests.back() if not adapter.requests.is_empty() else {}
+	_check(sent.get("operation") == "campaign_upload" and sent.get("payload", {}).get("service_location_id") == "polisa", "Panel fixture: upload uses the existing Polisar command")
+	snapshot.uploads[0].chip_here = false
+	screen.call("refresh", snapshot.duplicate(true))
+	button = _button(screen, UPLOAD_BUTTON)
+	_check(button != null and button.disabled, "Panel fixture: a crew member at the terminal still needs the chip")
 	screen.call("_select_page", "medical")
 	_check(screen.find_child("MedicalComingSoon", true, false) != null, "Krankenstation: Raum mit Hinweis 'kommt noch'")
 	screen.queue_free()
 	adapter.queue_free()
 
 func _run() -> void:
+	if not ISOLATION.require_isolated_user_data(): return
 	await _static_checks()
 	_screen_checks()
 	load("res://scripts/meta/game_start_contract.gd").request_start(self, "campaign", "new")
@@ -87,11 +129,13 @@ func _run() -> void:
 		await _finish(); return
 	# Heimatbasis: Hochladen wird abgewiesen (Datenterminal ist weg), auch mit Chip und wartendem Auftrag.
 	var jobs: Dictionary = _runtime.get("_campaign").get("_jobs")
-	jobs["satellite_recovery"]["status"] = "pending_upload"
-	_runtime.call("_campaign_cargo", _craft_id, "satellite_chip", 1, "verwaltung:chip")
-	var at_home: Dictionary = _runtime.call("request_operation", "campaign_upload", {"craft_id": _craft_id, "job_id": "satellite_recovery"})
+	jobs[JOB_ID]["status"] = "pending_upload"
+	var seeded: Dictionary = _runtime.call("_campaign_cargo", _craft_id, CHIP_ID, 1, "verwaltung:chip_fixture")
+	if not _check(seeded.get("ok", false) and _chip_count() == 1, "Fixture seeds exactly one recovered chip and a pending job"):
+		await _finish(); return
+	var at_home := _op("campaign_upload", {"job_id": JOB_ID, "service_location_id": "polisa"})
 	_check(not bool(at_home.get("ok", true)) and String(at_home.get("reason", "")) == "upload_requires_station", "Heimatbasis: Hochladen wird abgewiesen (%s)" % String(at_home.get("reason", "")))
-	jobs["satellite_recovery"]["status"] = "offered"
+	jobs[JOB_ID]["status"] = "offered"
 	if not _board_real_crew(_runtime.call("get_base_personnel_runtime")):
 		await _finish(); return
 	var result: Dictionary = _op("select_destination", {"location_id": "polisa", "job_id": ""})
@@ -100,50 +144,189 @@ func _run() -> void:
 	result = _op("start")
 	if not _check(result.get("ok", false), "Besatzung startet von der Heimatbasis"):
 		await _finish(); return
+	if not _check(await _wait(func(): return _space().get("orbit_id", "") == "moon_orbit", TIMEOUT_MS), "Schiff erreicht den Heimatmondorbit"):
+		await _finish(); return
 	result = _op("space_start_quantum", {"target_orbit_id": "polisa_orbit"})
 	if not _check(result.get("ok", false), "Sprung nach Polisa"):
 		await _finish(); return
-	if not _check(await _wait(func(): return _space().get("orbit_id", "") == "polisa_orbit", 10000), "Polisa-Orbit erreicht"):
+	if not _check(await _wait(func(): return _space().get("orbit_id", "") == "polisa_orbit" and _space().get("phase", "") == "orbit", TIMEOUT_MS), "Polisa-Orbit erreicht"):
 		await _finish(); return
 	result = _op("space_begin_approach", {"location_id": "polisa"})
 	if not _check(result.get("ok", false), "Anflug auf Polisa"):
 		await _finish(); return
-	if not _check(await _wait(func(): return is_instance_valid(_flow.get("_active_mission")), 30000), "Polisa-Szene laedt"):
+	if not _check(await _wait(func(): return is_instance_valid(_flow.get("_active_mission")), TIMEOUT_MS), "Polisa-Szene laedt"):
 		await _finish(); return
 	_flow.call("_show_mission")
 	var mission: Node = _flow.get("_active_mission")
 	var controller: Node = mission.get_node("TacticalController")
-	if not _check(await _wait(func(): return controller.call("_find_mission_dropship_card_entry", _craft_id).get("state", "") == "waiting", 45000), "Schiff wartet auf die Landewahl"):
+	if not _check(await _wait(func(): return controller.call("_find_mission_dropship_card_entry", _craft_id).get("state", "") == "waiting", TIMEOUT_MS), "Schiff wartet auf die Landewahl"):
 		await _finish(); return
-	var map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file("res://maps/polisa_station.json")
 	var view: Node = mission.get_node("Primary3DView")
+	var map: RefCounted = view.get("_terrain_map_data")
+	if not _check(map != null and map.has_marker("polisa_pad_01") and map.has_marker(TERMINAL_ID), "The live Polisar map owns deck 01 and the administration terminal"):
+		await _finish(); return
+	var visual := view.find_child("PolisarR09Visual", true, false)
+	_check(visual != null and visual.scene_file_path == VISUAL_PATH, "The live mission instantiated the administration station scene")
 	var pad: Vector2 = map.get_marker_position("polisa_pad_01")
 	view.call("focus_world_position", pad)
+	controller.call("_on_mission_dropship_card_approach_pressed", _craft_id, "NW")
 	controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
 	if not _check(controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", pad)), "Echtes Landepad gewaehlt"):
 		await _finish(); return
 	controller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
-	if not _check(await _wait(func(): return controller.call("_is_parked_campaign_dropship", _craft_id), 45000), "Schiff steht in Polisa"):
+	if not _check(await _wait(func(): return controller.call("_is_parked_campaign_dropship", _craft_id), TIMEOUT_MS), "Nordwestanflug landet tatsaechlich auf Polisar"):
 		await _finish(); return
+	var terrain: Node = mission.get_node("TerrainRegistry")
+	var parked: Vector2 = controller.call("_campaign_landed_craft_position", _craft_id)
+	_check(terrain.call("world_to_grid", parked) == terrain.call("world_to_grid", pad), "Schiff steht auf dem tatsaechlich gewaehlten Landedeck 01")
 	_flow.call("select_location_view_craft", "polisa", _craft_id)
 	_flow.call("_refresh_singleplayer_services")
 	var station: Node = _flow.get("_polisa_station_screen")
 	if not _check(is_instance_valid(station), "Stationsmenue ist da"):
 		await _finish(); return
-	# Auftrag wartet, Chip fehlt: Verwaltung zeigt die Zeile, Hochladen ist gesperrt.
-	jobs["satellite_recovery"]["status"] = "pending_upload"
-	station.call("_select_page", "administration")
-	station.call("refresh", _runtime.call("get_polisa_snapshot"))
-	var row: Dictionary = {}
-	for entry: Dictionary in Array(_runtime.call("get_polisa_snapshot").get("uploads", [])): row = entry
-	_check(String(row.get("job_id", "")) == "satellite_recovery", "Verwaltung listet den wartenden Datenauftrag")
-	# Chip ins Schiffslager, dann in Polisa hochladen.
-	_runtime.call("_campaign_cargo", _craft_id, "satellite_chip", 1, "verwaltung:chip2")
-	station.call("refresh", _runtime.call("get_polisa_snapshot"))
-	var button: Button = station.find_child("AdminUpload_satellite_recovery", true, false) as Button
-	_check(button != null and not button.disabled, "Chip im Schiff: Hochladen-Knopf in der Verwaltung anklickbar")
-	station.call("_request", "campaign_upload", {"job_id": "satellite_recovery"})
-	var after: Dictionary = _runtime.get("_campaign").call("get_campaign_snapshot")
-	var status := String(Dictionary(Dictionary(after.get("jobs", {})).get("satellite_recovery", {})).get("status", ""))
-	_check(status == "completed", "Hochladen in Polisa schliesst den Datenauftrag ab (Status %s)" % status)
+	jobs[JOB_ID]["status"] = "pending_upload"
+	await _walk_and_upload(station, controller, mission.get_node("SimulationRoot"), terrain, map, view)
 	await _finish()
+
+func _button(panel: Node, name: String) -> Button:
+	return panel.find_child(name, true, false) as Button
+
+func _chip_count() -> int:
+	var supply: Dictionary = _runtime.call("get_snapshot").get("supply", {})
+	var cargo: Dictionary = supply.get("inventory", {}).get("craft:" + _craft_id, {})
+	return int(cargo.get("items", {}).get(CHIP_ID, 0))
+
+func _job_status() -> String:
+	var campaign: Dictionary = _runtime.get("_campaign").call("get_campaign_snapshot")
+	return String(campaign.get("jobs", {}).get(JOB_ID, {}).get("status", ""))
+
+func _walk_and_upload(station: Node, controller: Node, sim: Node, terrain: Node, map: RefCounted, view: Node) -> void:
+	var terminal: Vector2 = map.get_marker_position(TERMINAL_ID)
+	var terminal_grid: Vector2i = terrain.call("world_to_grid", terminal)
+	_check(terrain.call("is_walkable", terminal_grid), "Das MapData-Terminal steht auf einer echten begehbaren Zelle")
+	if not _check(await _wait(func(): return bool(controller.call("get_polisa_administration_access",_craft_id).get("can_walk",false)), TIMEOUT_MS), "Landed crew can start a ground walk"):
+		return
+	var access: Dictionary = controller.call("get_polisa_administration_access", _craft_id)
+	var unit_id := String(access.get("approach_unit_id", ""))
+	var initial: Dictionary = sim.call("get_hex_unit_state", unit_id)
+	if not _check(not initial.is_empty() and not access.get("ready",true) and access.get("terminal_grid") == terminal_grid, "A real crew member is on the deck, outside terminal reach"):
+		return
+	var initial_grid: Vector2i = initial.grid
+	station.call("refresh", _runtime.call("get_polisa_snapshot"))
+	station.call("_select_page", "administration")
+	var upload := _button(station, UPLOAD_BUTTON)
+	_check(upload != null and upload.disabled and _chip_count() == 1, "Vor dem Fußweg ist der vorhandene Chip im Verwaltungspanel gesperrt")
+	var denied := _op("campaign_upload", {"job_id": JOB_ID, "service_location_id": "polisa"})
+	_check(not denied.get("ok",true) and denied.get("reason") == "crew_not_at_terminal" and _chip_count() == 1 and _job_status() == "pending_upload",
+		"Upload am Schiff wird abgewiesen, Chip und Auftrag bleiben erhalten (%s)" % String(denied.get("reason","")))
+	var walk := _button(station, WALK_BUTTON)
+	if not _check(walk != null and walk.is_visible_in_tree() and not walk.disabled, "Der sichtbare Verwaltungsbefehl zum Terminal ist benutzbar"):
+		return
+	var hints_off := _button(root, "HintsOff")
+	if DisplayServer.get_name() != "headless" and hints_off != null and hints_off.is_visible_in_tree():
+		await _click(hints_off)
+		_check(not is_instance_valid(hints_off) or not hints_off.is_visible_in_tree(), "Der reguläre Hinweise-aus-Knopf schließt das Tutorial-Popup")
+	if not _check(await _click(_button(station, WALK_BUTTON)), "Der Gehauftrag wird über den sichtbaren Stationsknopf ausgelöst"):
+		return
+	var visited := {initial_grid:true}
+	var reached := await _trace_walk(unit_id, visited, station, controller, sim, terrain, view)
+	var final: Dictionary = controller.call("get_polisa_administration_access", _craft_id)
+	print("POLISAR_ADMIN_WALK unit=",unit_id," start=",initial_grid," terminal=",terminal_grid," observed_cells=",visited.size()," access=",final)
+	if not _check(reached and String(final.get("unit_id","")) == unit_id, "Ein regulärer Bodenbefehl bringt dieselbe Besatzungsperson tatsächlich zum Terminal"):
+		return
+	var endpoint: Dictionary = sim.call("get_hex_unit_state", unit_id)
+	_check(not endpoint.is_empty() and HEX_GRID.distance(endpoint.grid, terminal_grid) <= 1, "SimulationRoot bestätigt das Terminalhex oder eine direkte Nachbarzelle")
+	_check_corridor(terrain, visited)
+	if not _check(await _wait(func():
+		var refreshed := _button(station, UPLOAD_BUTTON)
+		return refreshed != null and refreshed.is_visible_in_tree() and not refreshed.disabled
+	, 5000), "Die aktive Stations-UI schaltet den Upload nach echter Ankunft frei"):
+		return
+	if _capture_enabled():
+		await _capture(view, terminal, "polisar_verwaltung_terminal")
+		await _capture(view, terminal, "polisar_verwaltung_upload", true)
+	if not _check(await _click(_button(station, UPLOAD_BUTTON)), "Der Upload wird über den sichtbaren Stationsknopf ausgelöst"):
+		return
+	_check(_job_status() == "completed" and _chip_count() == 0, "Der echte Upload verbraucht genau diesen Chip und schliesst den Auftrag ab")
+
+func _click(button: Button) -> bool:
+	if not is_instance_valid(button) or not button.is_visible_in_tree() or button.disabled:
+		return false
+	if DisplayServer.get_name() == "headless":
+		button.pressed.emit()
+		return true
+	var point := button.get_global_rect().get_center()
+	if not root.get_visible_rect().has_point(point):
+		return false
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion, true)
+	var press := InputEventMouseButton.new()
+	press.position = point
+	press.global_position = point
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.button_mask = MOUSE_BUTTON_MASK_LEFT
+	press.pressed = true
+	root.push_input(press, true)
+	var release := press.duplicate() as InputEventMouseButton
+	release.button_mask = 0
+	release.pressed = false
+	root.push_input(release, true)
+	await process_frame
+	return true
+
+func _trace_walk(unit_id: String, visited: Dictionary, station: Node, controller: Node, sim: Node, terrain: Node, view: Node) -> bool:
+	var deadline := Time.get_ticks_msec() + 150000
+	var gate_captured := false
+	while Time.get_ticks_msec() < deadline:
+		var state: Dictionary = sim.call("get_hex_unit_state", unit_id)
+		if not state.is_empty():
+			visited[state.grid] = true
+			var position: Vector2 = terrain.call("grid_to_world", state.grid)
+			if _capture_enabled() and not gate_captured and _at_door(STATION.iso_to_plane(position) - STATION_ORIGIN):
+				gate_captured = true
+				station.call("_select_page", "explore")
+				await _capture(view, position, "polisar_verwaltung_tuer")
+				station.call("_select_page", "administration")
+		if controller.call("get_polisa_administration_access", _craft_id).get("ready", false):
+			return true
+		await process_frame
+	return false
+
+func _capture_enabled() -> bool:
+	return OS.get_cmdline_user_args().has("--capture") and DisplayServer.get_name() != "headless"
+
+func _capture(view: Node, position: Vector2, filename: String, include_ui: bool = false) -> void:
+	view.call("frame_world_positions", [position], 0.0, 27.0, 27.0)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var viewport: Viewport = root if include_ui else view.get("_subviewport")
+	var image := viewport.get_texture().get_image()
+	var error := image.save_png("user://" + filename + ".png")
+	_check(error == OK, "Native Ansicht aufgezeichnet: " + filename)
+
+func _at_door(local: Vector2) -> bool:
+	return local.x >= -39.16 and local.x <= -34.84 and local.y >= -24.4 and local.y <= -21.5
+
+func _check_corridor(terrain: Node, visited: Dictionary) -> void:
+	var through_corridor := false
+	var through_door := false
+	for grid: Vector2i in visited:
+		var local := STATION.iso_to_plane(terrain.call("grid_to_world", grid)) - STATION_ORIGIN
+		if local.x >= -40.0 and local.x <= -34.0 and local.y >= -18.0 and local.y <= 12.0:
+			through_corridor = true
+		through_door = through_door or _at_door(local)
+	_check(visited.size() > 5 and through_corridor and through_door, "Der tatsächlich verfolgte Gehweg passiert Stationsgang und Türöffnung")
+	var walls_present := true
+	for wall_x: float in [-39.8, -34.2]:
+		var plane := Vector2(wall_x, 0) + STATION_ORIGIN
+		var world := Vector2(64.0 * (plane.x - plane.y), 32.0 * (plane.x + plane.y))
+		var center: Vector2i = terrain.call("world_to_grid", world)
+		var wall := false
+		for grid: Vector2i in [center] + HEX_GRID.neighbors(center):
+			var local := STATION.iso_to_plane(terrain.call("grid_to_world", grid)) - STATION_ORIGIN
+			if absf(local.x - wall_x) <= 0.65 and terrain.call("get_tile_at_grid", grid) != null and not terrain.call("is_walkable", grid) and terrain.call("blocks_los_at_grid", grid):
+				wall = true
+		walls_present = walls_present and wall
+	_check(walls_present, "Beide Gangwände sperren in der aktiven TerrainRegistry Bewegung und Sicht")

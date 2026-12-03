@@ -27,8 +27,13 @@ const GM01_MAP := "res://maps/Ground_Mission01_32x32.json"
 const GM01_INSTALLATIONS_KIND := "gm01_installations_previous"
 const GM01_INSTALLATIONS_PREVIOUS := "res://data/reference/field_scale_legacy/Ground_Mission01_before_field_installations.json"
 const POLISA := "res://maps/polisa_station.json"
+const POLISA_MAP_ID := "Polisa / Freie Raumstation"
 const POLISA_PREVIOUS := "res://data/reference/field_scale_legacy/polisa_before_field_scale.json"
 const POLISA_FINGERPRINT := "13265ebd4573223c8142e7324f539b60eeda9938e06e0434ba9aaae047c16be9"
+const POLISA_BEFORE_ADMINISTRATION := "res://data/reference/field_scale_legacy/polisa_before_administration.json"
+const POLISA_BEFORE_ADMINISTRATION_FINGERPRINT := "db490df7d38489c858b67de2ded7ad116ae208e78a6f2b95e06cde9d387b520d"
+const POLISA_BEFORE_ADMINISTRATION_BYTES := 1030766
+const POLISA_BEFORE_ADMINISTRATION_SHA := "415ff1ac932631a4a17d17ffd9568a3b90c7e80bdf07977b07575ba78ebcd3b9"
 const WINDBRUCH_PASSAGE_PREVIOUS := "res://data/reference/field_scale_legacy/windbruch_passage_legacy.json"
 
 
@@ -44,8 +49,10 @@ static func reference_for(path: String) -> Dictionary:
 ## select an old layout.
 static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint: Variant) -> Dictionary:
 	if not map_id is String or not fingerprint is String: return {}
-	if path == POLISA and map_id == "Polisa / Freie Raumstation" and fingerprint == POLISA_FINGERPRINT:
-		return {"map_id": map_id, "fingerprint": fingerprint}
+	if path == POLISA:
+		if map_id == POLISA_MAP_ID and fingerprint in [POLISA_FINGERPRINT, POLISA_BEFORE_ADMINISTRATION_FINGERPRINT]:
+			return {"map_id": map_id, "fingerprint": fingerprint}
+		return {}
 	var candidates: Array[Dictionary] = []
 	if path == GM01_MAP:
 		var before_installations := _gm01_installations_reference()
@@ -88,11 +95,8 @@ static func _outpost_reference(path: String) -> Dictionary:
 
 
 static func load_previous(path: String, reference: Dictionary) -> TerrainMapData:
-	if path == POLISA and reference.get("fingerprint") == POLISA_FINGERPRINT:
-		var old: Variant = JSON.parse_string(FileAccess.get_file_as_string(POLISA_PREVIOUS))
-		if not old is Dictionary or old.get("map_name") != reference.get("map_id"): return null
-		var old_map := MAP.load_from_dictionary(old, path)
-		return null if old_map.has_load_issue() else old_map
+	if path == POLISA:
+		return _load_previous_polisa(reference)
 	var fields: Variant = reference.get("fields")
 	if (fields != FIELDS and fields != OUTPOST_FIELDS) or not reference.get("tiles") is Array or not reference.get("presentation") is Dictionary:
 		return null
@@ -121,6 +125,39 @@ static func load_previous(path: String, reference: Dictionary) -> TerrainMapData
 		if prior_sites.get("fields") != OUTPOST_FIELDS or not _apply_patch(source.tiles, prior_sites.get("tiles", []), OUTPOST_FIELDS):
 			return null
 	return _restore(source, path, reference, fields)
+
+
+static func _load_previous_polisa(reference: Dictionary) -> TerrainMapData:
+	if reference.get("map_id") != POLISA_MAP_ID:
+		return null
+	var source: String
+	match reference.get("fingerprint"):
+		POLISA_FINGERPRINT:
+			source = FileAccess.get_file_as_string(POLISA_PREVIOUS)
+		POLISA_BEFORE_ADMINISTRATION_FINGERPRINT:
+			source = _read_polisa_before_administration()
+		_:
+			return null
+	if source.is_empty():
+		return null
+	var data: Variant = JSON.parse_string(source)
+	if not data is Dictionary or data.get("map_name") != POLISA_MAP_ID:
+		return null
+	var map := MAP.load_from_dictionary(data, POLISA)
+	return null if map.has_load_issue() else map
+
+
+static func _read_polisa_before_administration() -> String:
+	# The gzip stores exact source bytes independently of later live map edits.
+	var packed: Variant = JSON.parse_string(FileAccess.get_file_as_string(POLISA_BEFORE_ADMINISTRATION))
+	if not packed is Dictionary or not packed.get("map_gzip_base64") is String:
+		return ""
+	var compressed := Marshalls.base64_to_raw(packed.map_gzip_base64)
+	var raw := compressed.decompress(POLISA_BEFORE_ADMINISTRATION_BYTES, FileAccess.COMPRESSION_GZIP)
+	if raw.size() != POLISA_BEFORE_ADMINISTRATION_BYTES:
+		return ""
+	var source := raw.get_string_from_utf8()
+	return source if source.sha256_text() == POLISA_BEFORE_ADMINISTRATION_SHA else ""
 
 
 static func _restore(source: Dictionary, path: String, reference: Dictionary, fields: Array) -> TerrainMapData:

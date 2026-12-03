@@ -16,6 +16,7 @@ from pathlib import Path
 
 ART = Path(__file__).resolve().parent
 FIELD = os.environ.get("SB_POLISA_FIELD_SCALE") == "1"
+ADMINISTRATION = FIELD and os.environ.get("SB_POLISA_ADMINISTRATION") == "1"
 T = 0.25  # half wall thickness
 
 HUB = [-18, -2, 18, 23]
@@ -213,8 +214,51 @@ def main():
         + [{"id": "lobby_entry_0", "center": [0, 21], "width": 6.0, "clear_height": PORTAL_CLEARANCE, "status": "open_geometry",
             "wall_group": "lobby_entry_"}],
     }
-    (ART / ("layout_field.json" if FIELD else "layout.json")).write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    if ADMINISTRATION:
+        attach_administration(layout)
+    filename = "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json"
+    (ART / filename).write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print("walls", len(walls), "furniture", len(furniture), "pads", len(pads))
+
+
+def attach_administration(layout):
+    # The west service strip connects the existing cross-corridor to the new room.
+    layout["revision"] = "polisar_administration"
+    layout["grid_offset_bounds"][1] = -132
+    layout["map_boundary_local_z"] = -43.0
+    layout["space_bounds"][1] = -113.0
+    layout["rear_decoration"] = []  # Tripo rooms replace the legacy rear blocks.
+    layout["decks"] += [
+        {"id": "administration_corridor", "rect": [-40, -22, -34, 21], "kind": "bridge"},
+        {"id": "administration", "rect": [-44.8, -42, -29.2, -22], "kind": "bridge"},
+    ]
+    for zone in layout["blocked_zones"]:
+        if zone["id"] == "left":
+            zone["rect"][2] = -40
+    # The retired service modules occupied the corridor strip. Leave the
+    # supporting deck and interior-side storage on their existing grids.
+    layout["technical_modules"] = [entry for entry in layout["technical_modules"]
+                                    if not entry["id"].startswith("left_") or entry["id"] == "left_store"]
+    opening = next(w for w in layout["walls"] if w["room"] == "concourse_rear" and w["rect"][0] < -40)
+    layout["walls"].remove(opening)
+    for lo, hi in [(-46, -40), (-34, -18)]:
+        layout["walls"].append(wall([lo, 20.75, hi, 21.25], 1.0, True, "administration_entrance"))
+    layout["walls"] += [wall([x - .20, -22, x + .20, 21], 1.0, True, "administration_corridor") for x in (-39.8, -34.2)]
+    layout["passages"].append({"id": "administration_corridor_entry", "center": [-37, 21], "width": 5.2,
+                               "clear_height": PORTAL_CLEARANCE, "status": "open_geometry", "wall_group": "administration_entrance"})
+    # Bounds are measured on the Tripo shell at scale 20. Gate width 4.32.
+    # These blockers follow the imported shell and furniture. Only the mesh
+    # provides their visible walls and tables.
+    blockers = [
+        [-44.8, -42, -43.3, -22], [-30.7, -42, -29.2, -22],
+        [-44.8, -42, -29.2, -39.6],
+        [-44.8, -23.8, -39.16, -22], [-34.84, -23.8, -29.2, -22],
+        [-40.1, -27.8, -33.9, -26.0], [-40.0, -39.3, -34.0, -37.0],
+    ]
+    layout["administration"] = {"center": [-37, -32], "scale": 20.0, "floor_offset": -1.16,
+                                "blockers": blockers, "door": [-37, -22.56], "door_width": 4.32, "door_height": 3.06,
+                                "terminal": [-37, -35.6], "terminal_model": [-37, -38.1]}
+    layout["markers"]["administration_terminal"] = layout["administration"]["terminal"]
 
 
 if __name__ == "__main__":

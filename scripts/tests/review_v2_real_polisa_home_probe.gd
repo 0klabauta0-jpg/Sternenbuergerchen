@@ -44,15 +44,13 @@ func _run()->void:
  _flow.call("select_location_view_craft","polisa",_craft_id);_flow.call("_refresh_singleplayer_services")
  var station:Node=_flow.get("_polisa_station_screen")
  if not _check(is_instance_valid(station),"station screen available"):await _finish();return
- station.call("_select_page","administration");station.call("refresh",_runtime.call("get_polisa_snapshot"))
- var button:Button=station.find_child("AdminUpload_satellite_recovery",true,false) as Button
- if not _check(button!=null and not button.disabled,"real recovered data can be uploaded"):await _finish();return
- station.call("_request","campaign_upload",{"job_id":"satellite_recovery"})
+ if not await _upload_at_polisa_terminal(station,controller,"satellite_recovery"):await _finish();return
  jobs=_runtime.get("_campaign").get_campaign_snapshot().jobs
  _check(String(Dictionary(jobs.get("satellite_recovery",{})).get("status",""))=="completed","normal station upload completes real job")
  var current:Array=[]
  for p in OLD:current.append(FileAccess.get_sha256(p))
  _check(current==hashes,"V4 files remain unchanged")
+ if not await _recall_polisa_crew(controller):await _finish();return
  var pilot_guard:Dictionary=controller.call("get_campaign_pilot_flight_guard",_craft_id)
  print("POLISA_RETURN_PILOT_GUARD ",pilot_guard)
  var departure:Dictionary=_runtime.call("request_operation","return_homebase",{"craft_id":_craft_id,"service_location_id":"polisa"})

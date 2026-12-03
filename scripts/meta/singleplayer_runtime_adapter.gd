@@ -919,6 +919,14 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 		return _request_space_wing_command(payload.command)
 	if operation == "select_location_view_craft":
 		return _flow.call("select_location_view_craft", String(payload.get("location_id", "")), String(payload.get("craft_id", "")))
+	if operation == "station_walk_to_terminal":
+		var craft_id := String(payload.get("craft_id", ""))
+		if payload.get("service_location_id") != "polisa" or _service_context(craft_id).get("location_id") != "polisa":
+			return _reject("station_service_required", "Wähle ein gelandetes Serviceschiff auf Polisar.")
+		var controller := _polisa_administration_controller(craft_id)
+		if controller == null or not controller.has_method("request_polisa_administration_walk"):
+			return _reject("terminal_unavailable", "Wähle das Serviceschiff auf Polisar aus.")
+		return controller.call("request_polisa_administration_walk", craft_id)
 	if payload.has("service_location_id") and operation in ["buy", "sell", "standing_accept", "standing_deliver", "refuel", "repair", "inventory_transfer", "inventory_equip", "return_homebase", "station_buy_ship", "station_build_home_pad", "station_install_ship_component", "station_deploy_crew", "station_handoff_crew", "station_board_crew"]:
 		var live_context := _service_context(String(payload.get("craft_id", "")))
 		if String(payload.service_location_id).is_empty() or String(live_context.get("location_id", "")) != String(payload.service_location_id):
@@ -2957,6 +2965,22 @@ func _station_upload_container(job_id: String, job: Dictionary, craft_id: String
 	if status != "pending_upload" and not (status == "active" and bool(job.get("home_upload", false))): return ""
 	return _station_chip_container("satellite_chip" if job_id == "satellite_recovery" else "outpost_chip", craft_id)
 
+
+func _polisa_administration_controller(craft_id: String) -> Node:
+	var view: Dictionary = _flow.call("get_location_view_snapshot")
+	if craft_id.is_empty() or view.get("location_id") != "polisa" or view.get("craft_id") != craft_id:
+		return null
+	var mission: Node = _flow.call("get_mission_for_craft", craft_id)
+	return mission.get_node_or_null("TacticalController") if is_instance_valid(mission) and not mission.is_queued_for_deletion() else null
+
+
+func _polisa_administration_access(craft_id: String) -> Dictionary:
+	var controller := _polisa_administration_controller(craft_id)
+	if controller == null or not controller.has_method("get_polisa_administration_access"):
+		return {"ready":false,"can_walk":false,"reason":"terminal_unavailable","message":"Wähle das Serviceschiff auf Polisar aus."}
+	return controller.call("get_polisa_administration_access", craft_id)
+
+
 ## Polisa-Verwaltung: Hochlade-Auftraege fuer die Verwaltungsseite (Titel, Chip liegt am gewaehlten Schiff).
 func _polisa_upload_rows(craft_id: String) -> Array:
 	var rows: Array = []
@@ -3047,6 +3071,9 @@ func _request_campaign_action(operation: String, payload: Dictionary, request_id
 		# Polisa-Verwaltung (Wunsch 01.12.2026): Missionsdaten werden nur noch auf Polisa hochgeladen, nicht mehr am Heimatterminal.
 		if String(payload.get("service_location_id", "")) != "polisa" or String(_service_context(craft_id).get("location_id", "")) != "polisa":
 			return _reject("upload_requires_station","Missionsdaten werden in Polisa, in der Verwaltung, hochgeladen")
+		var access := _polisa_administration_access(craft_id)
+		if not access.ready:
+			return _reject(access.reason, access.message)
 		var job_id := String(payload.get("job_id",""))
 		if job_id.is_empty():
 			for id in snapshot.jobs:
@@ -3452,12 +3479,13 @@ func get_polisa_snapshot(snapshot: Dictionary = {}) -> Dictionary:
 		if residents.has(id): station_residents.append({"unit_id":id,"name":String(profile.get("display_name", id))})
 	var local_capability: Dictionary = _flow.call("get_polisa_local_ship_purchase_capability") if _flow.has_method("get_polisa_local_ship_purchase_capability") else {"available":false,"message":"Lokale Ausgabe noch nicht verfügbar"}
 	var crew_handoff: Dictionary = _flow.call("get_polisa_crew_handoff_snapshot", craft_id) if not craft_id.is_empty() and _flow.has_method("get_polisa_crew_handoff_snapshot") else {}
+	var administration := _polisa_administration_access(craft_id) if not craft_id.is_empty() else {}
 	return {"service_dispatch":_polisa_shuttle_dispatcher.get_snapshot() if _polisa_shuttle_dispatcher != null else {},"crew_handoff":crew_handoff,"local_pickup_available":bool(local_capability.get("available", false)),"local_pickup_reason":String(local_capability.get("message", "")),"equipment":_ship_equipment.get_snapshot(craft_id) if _ship_equipment != null and not craft_id.is_empty() else {},"local_crafts":local_crafts,"selection_required":craft_id.is_empty() and not local_crafts.is_empty(),"craft_id":craft_id,"craft_name":String(Dictionary(_flow.call("_find_homebase_aircraft_definition",craft_id)).get("display_name",craft_id)),"service_ready":String(Dictionary(contexts.get(craft_id, {})).get("location_id", ""))=="polisa",
 		"fuel":float(Dictionary(supply.get("fuel_by_craft_id", {})).get(craft_id, 0.0)),"fuel_registered":Dictionary(supply.get("fuel_by_craft_id", {})).has(craft_id),
 		"fuel_capacity":float(supply.get("fuel_capacity", 0.0)),"fuel_price_per_unit":float(supply.get("fuel_price_per_unit", 0.0)),
 		"credits":int(supply.get("credits", 0)),"offers":offers,"stock":supply.get("stock_by_offer_id", {}),"inventory":supply.get("inventory", {}),
 		"people":people,"station_residents":station_residents,"blueprints":supply.get("blueprints", []),"require_blueprints":_campaign_mode,"revision":int(supply.get("revision", 0)),
-		"cargo_transfer":_cargo_transfer.get_snapshot(),"free_home_pad":_polisa_free_home_pad(),"home_pad_count":int(supply.get("station_home_pads", 2)),"campaign_mode":_campaign_mode,"buy_orders":_polisa_buy_orders(supply),"uploads":_polisa_upload_rows(craft_id)}
+		"cargo_transfer":_cargo_transfer.get_snapshot(),"free_home_pad":_polisa_free_home_pad(),"home_pad_count":int(supply.get("station_home_pads", 2)),"campaign_mode":_campaign_mode,"buy_orders":_polisa_buy_orders(supply),"uploads":_polisa_upload_rows(craft_id),"administration_terminal":administration}
 
 
 func _build_polisa_home_pad(count: int) -> Dictionary:

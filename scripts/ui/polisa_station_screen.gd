@@ -106,7 +106,14 @@ func refresh(snapshot: Dictionary) -> void:
 	var signature := JSON.stringify([_page, _person, _delivery_mode, _crew_source, _crew_pilot, _crew_take_team, snapshot])
 	if signature == _signature: return
 	_signature = signature
-	get_node("Shop").visible = _page != "explore"
+	var shop: PanelContainer = get_node("Shop")
+	shop.visible = _page != "explore"
+	# Keep the gangway and the walking crew in view on the administration page.
+	var compact := _page == "administration"
+	shop.anchor_right = 0.0 if compact else 1.0
+	shop.anchor_bottom = 0.0 if compact else 1.0
+	shop.offset_right = 726 if compact else -16
+	shop.offset_bottom = 283 if compact else -110
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
@@ -215,16 +222,29 @@ func refresh(snapshot: Dictionary) -> void:
 ## Verwaltung (Wunsch 01.12.2026): hier, nicht mehr im Datenterminal der Heimatbasis, laedt man Missionsdaten hoch.
 func _show_administration(snapshot: Dictionary) -> void:
 	_label(_content, "Datenterminal · Missionsdaten hochladen").name = "AdminHeading"
+	var access: Dictionary = snapshot.get("administration_terminal", {})
+	var ready := bool(access.get("ready", false))
+	var access_text := String(access.get("message", "Datenterminal nicht verfügbar."))
+	if not access.get("legacy", false):
+		var access_status := _label(_content, access_text)
+		access_status.name = "AdminTerminalStatus"
+		access_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var walk := _button(_content, "Zum Datenterminal gehen", _request.bind("station_walk_to_terminal", {}), not bool(access.get("can_walk", false)))
+		walk.name = "AdminWalkToTerminal"
+		walk.tooltip_text = access_text
 	var rows: Array = snapshot.get("uploads", [])
 	if rows.is_empty():
-		var empty := _label(_content, "Keine Missionsdaten zum Hochladen. Geborgene Datenträger hier mit dem Schiff abgeben.")
+		var empty := _label(_content, "Keine Missionsdaten zum Hochladen.")
 		empty.name = "AdminEmpty"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		return
 	for row: Dictionary in rows:
-		var upload := _button(_content, "Hochladen · " + String(row.title), _request.bind("campaign_upload", {"job_id": String(row.job_id)}), not bool(row.chip_here))
+		var upload := _button(_content, "Hochladen · " + String(row.title), _request.bind("campaign_upload", {"job_id": String(row.job_id)}), not bool(row.chip_here) or not ready)
 		upload.name = "AdminUpload_" + String(row.job_id)
-		if not bool(row.chip_here): upload.tooltip_text = "Der Datenträger muss im Schiffslager oder bei einer Person des gewählten Schiffs liegen."
+		if not bool(row.chip_here):
+			upload.tooltip_text = "Der Datenträger muss im Schiffslager oder bei einer Person des gewählten Schiffs liegen."
+		elif not ready:
+			upload.tooltip_text = access_text
 
 ## Krankenstation: noch ohne Funktion, nur der Raum (Hinweis fuer Spielende).
 func _show_medical() -> void:
