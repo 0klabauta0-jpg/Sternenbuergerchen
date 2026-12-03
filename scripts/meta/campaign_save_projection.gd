@@ -38,8 +38,11 @@ static func inspect_v4_saved() -> Dictionary:
 		var retired := String(home.payload.get("retired_active_checkpoint_sha256",""))
 		metadata.active_retired = _matches_retired_digest(digest,retired)
 		if not metadata.active_retired:
-			var bootstrap = load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
-			active = ACTIVE._load_checkpoint_internal(Callable(bootstrap,"validate_v4"),slot.ACTIVE_PATH,true)
+			if home.payload.get("schema_version")==3:
+				active = {"ok":false,"reason":"home3_active_unsupported"}
+			else:
+				var bootstrap = load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+				active = ACTIVE._load_checkpoint_internal(Callable(bootstrap,"validate_v4"),slot.ACTIVE_PATH,true)
 			# V4's guarded slot does not silently fall back to Home for a
 			# foreign Active artifact; its exact bytes must remain protected.
 			if not active.get("ok",false) and active.get("reason","")=="active_home_mismatch":
@@ -196,6 +199,8 @@ static func blocked_text(reason: String, detail: String = "") -> String:
 		"home_ship_loss_unpersisted":"Der Zustand des zerstörten Schiffs kann noch nicht sicher gespeichert werden. Der letzte Spielstand bleibt erhalten.",
 		"home_ship_systems_unavailable":"Der Schiffszustand kann gerade nicht sicher gespeichert werden. Der letzte Spielstand bleibt erhalten.",
 		"v4_companion_pending":"Ein Einsatzstand muss zuerst sicher verarbeitet werden. Der letzte Spielstand bleibt erhalten.",
+		"home3_active_unsupported":"Der laufende Einsatz kann derzeit nicht gespeichert werden. Es gilt der letzte Heimatstand.",
+		"home3_pending_loss_unsupported":"Der ausstehende Verluststand kann derzeit nicht sicher verarbeitet werden. Die vorhandenen Dateien bleiben erhalten.",
 		"pending_total_loss_unapplied":"Ein ausstehender Verlust muss zuerst sicher verarbeitet werden. Der letzte Spielstand bleibt erhalten.",
 		"pending_changed":"Der ausstehende Verluststand wurde verändert oder fehlt. Der letzte Spielstand bleibt erhalten.",
 		"checkpoint_changed":"Der gespeicherte Stand wurde zwischenzeitlich geändert. Bitte erneut laden; die Datei bleibt erhalten.",

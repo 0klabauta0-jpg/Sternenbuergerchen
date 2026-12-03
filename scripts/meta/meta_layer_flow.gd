@@ -316,6 +316,11 @@ func _ready() -> void:
 	_singleplayer_runtime.add_to_group(WORLD_PAUSE_SCRIPT.GROUP_WORLD)
 	add_child(_singleplayer_runtime)
 	_singleplayer_runtime.call("configure", self, homebase_screen)
+	# Runtime only reports bootstrap failures. This flow owns the single
+	# deferred transition and must not apply a loss penalty to a failed load.
+	if _campaign_start != null and not String(_campaign_start.get("error_message")).is_empty():
+		call_deferred("_campaign_load_failed")
+		return
 	# Task 5b: ein ausstehender Malus nach Totalverlust gilt auf dem eben wiederhergestellten Basisstand.
 	_apply_pending_total_loss_penalty()
 	if _campaign_start != null and not String(_campaign_start.get("error_message")).is_empty():

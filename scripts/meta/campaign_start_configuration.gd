@@ -38,6 +38,7 @@ var _v4_home_version: String = "missing"
 var _v4_pending_version: String = "missing"
 var _v4_active_version: String = "missing"
 var _v4_active_binding: Dictionary = {}
+var _v4_home_systems_candidate: Dictionary = {}
 
 func get_system_version() -> int:
 	return _system_version
@@ -133,6 +134,7 @@ func _prepare_experimental_v4_entry(action: String) -> Dictionary:
 	_v4_active_version = String(prepared.get("active_version", "missing"))
 	if action == "continue":
 		checkpoint = prepared.candidate.payload.duplicate(true)
+		_v4_home_systems_candidate = Dictionary(prepared.candidate.get("ship_systems", {})).duplicate(true)
 		if prepared.has("active_payload"):
 			_v4_active_binding = prepared.active_payload.system_binding.duplicate(true)
 			active_pending = prepared.active_payload.components.duplicate(true)
@@ -495,7 +497,7 @@ func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dic
 				return retry
 		var result: Dictionary = slot.save_from_live(flow, runtime, _v4_home_version)
 		if result.get("ok",false):
-			_v4_home_version = slot.file_version()
+			_v4_home_version = String(result.get("written_version", "unreadable"))
 			if hex_export: _remember_hex_save_success(scope)
 		elif hex_export: return _remember_hex_save_failure(scope,result)
 		return result
@@ -725,7 +727,9 @@ func get_save_projection(flow: Node, runtime: Node) -> Dictionary:
 			var normalized: Dictionary = normalizer.normalize(captured.components)
 			captured = {"ok":true,"payload":{"schema":"campaign_active_checkpoint.v1","components":normalized.value}} if normalized.get("ok", false) else normalized
 	else:
-		captured = capture_bound_home_candidate(flow, runtime) if is_experimental_v4_solo() else capture_home_checkpoint(flow, runtime)
+		captured = capture_bound_home_systems_candidate(flow, runtime) if is_experimental_v4_solo() else capture_home_checkpoint(flow, runtime)
+	if is_experimental_v4_solo() and active and saved.get("home",{}).get("payload",{}).get("schema_version")==3:
+		captured = {"ok":false,"reason":"home3_active_unsupported"}
 	if is_experimental_v4_solo() and captured.get("ok",false):
 		for property:Dictionary in flow.get_property_list():
 			if String(property.name)=="_team_home_context" and flow.get("_team_home_context")!=null:

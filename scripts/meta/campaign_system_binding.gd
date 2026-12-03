@@ -43,6 +43,8 @@ static func validate_home(home:Dictionary,fleet_state:Dictionary)->Dictionary:
 ## the outer campaign owner's responsibility; no file is written or replaced.
 static func prepare_persisted_home(home: Dictionary)->Dictionary:
  var schema: Variant = home.get("schema_version")
+ if typeof(schema) in [TYPE_INT, TYPE_FLOAT] and float(schema)==3.0:
+  return load("res://scripts/meta/campaign_home_systems_binding.gd").prepare_persisted(home)
  if typeof(schema) not in [TYPE_INT, TYPE_FLOAT] or float(schema) not in [1.0, 2.0]:return {"ok":false,"reason":"unsupported_home_schema"}
  var version:=2 if float(schema)==1.0 else 4
  if version==2 and home.has("system_binding"):return {"ok":false,"reason":"legacy_home_has_system_binding"}

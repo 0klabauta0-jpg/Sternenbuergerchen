@@ -275,6 +275,13 @@ func configure(flow: Node, screen: Control) -> void:
 		_supply.call("configure_preset_supply", {"credits": int(_flow.get_meta("skirmish_start_credits", 1000)), "stock": stock})
 	sync_crafts()
 	if _campaign_mode:
+		var campaign_start:Variant=_flow.get("_campaign_start")
+		if is_instance_valid(campaign_start) and campaign_start.has_method("is_experimental_v4_solo") and campaign_start.is_experimental_v4_solo() and not Dictionary(campaign_start.get("_v4_home_systems_candidate")).is_empty():
+			var restored_systems:Dictionary=load("res://scripts/meta/campaign_v4_solo_slot.gd").restore_home3_systems(_flow,self)
+			if not restored_systems.get("ok",false):
+				campaign_start.set("error_message","Schiffssysteme konnten nicht sicher wiederhergestellt werden: "+String(restored_systems.get("reason","checkpoint_invalid")))
+				_simulation.set_physics_process(false)
+				return
 		var checkpoint: Dictionary = Dictionary(_flow.get("_campaign_start").get("checkpoint"))
 		if checkpoint.has("hex_tactical"):
 			var continue_context := _capture_hex_continue_context(checkpoint)
@@ -283,7 +290,6 @@ func configure(flow: Node, screen: Control) -> void:
 			if not loaded_hex.get("ok", false):
 				_flow.get("_campaign_start").set("error_message", "Hex-Kampagnenstand konnte nicht wiederhergestellt werden: " + String(loaded_hex.get("reason", "checkpoint_invalid")))
 				_simulation.set_physics_process(false)
-				_flow.call_deferred("_campaign_load_failed")
 				return
 			_simulation.set_physics_process(not bool(_flow.get("_campaign_start").get("active_restore_in_progress")))
 	if _campaign_mode and is_instance_valid(_base_personnel):

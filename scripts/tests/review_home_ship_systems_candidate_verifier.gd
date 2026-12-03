@@ -124,7 +124,8 @@ func run()->void:
 			var rebuilt_candidate:Dictionary=PREPARED.prepare(rebuilt_combat,rebuilt_home.fleet,rebuilt_home.equipment,rebuilt_home.ship_systems)
 			check(rebuilt_candidate.get("ok",false) and rebuilt_combat._install_grounded_systems_candidate(rebuilt_candidate.prepared,rebuilt_home.fleet,rebuilt_home.equipment).get("ok",false) and rebuilt_combat.get_ground_ship_systems(known).state.hull==1.0,"fresh detached combat owner accepts restored damage")
 			if rebuilt_candidate.get("ok",false):PREPARED.release(rebuilt_candidate.prepared)
-		check(OLD_BINDING.prepare_persisted_home(schema3.payload).get("reason","")=="unsupported_home_schema","old home reader rejects the new outer schema")
+		var current_reader:Dictionary=OLD_BINDING.prepare_persisted_home(schema3.payload)
+		check(current_reader.get("ok",false) and current_reader.get("ship_systems",{}).get("ships",{}).get(known,{}).get("state",{}).get("hull")==1.0,"schema-3 reader retains detached systems block")
 		var damaged_schema:Dictionary=schema3.payload.duplicate(true)
 		damaged_schema.campaign_ship_systems.ships[known].state.hull_capacity=101.0
 		check(not HOME3.validate(damaged_schema,fleet.export_checkpoint_state(),equipment).get("ok",false),"new schema rejects mismatched ship capacity")

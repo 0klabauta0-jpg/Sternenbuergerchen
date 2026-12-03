@@ -50,20 +50,27 @@ static func save_from_live(flow:Node,runtime:Node,expected_version:String)->Dict
 static func _save_held(flow:Node,runtime:Node,start:Variant,expected_version:String,handle:Variant)->Dictionary:
  var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
- var guard:=_loss_save_guard(flow,start,expected_version,handle)
- if not guard.get("ok",false):return guard
- var captured:Dictionary=start.capture_bound_home_candidate(flow,runtime)
+ var transaction=load("res://scripts/meta/campaign_v4_home3_transaction.gd")
+ var prepared:Dictionary=transaction.prepare_held(flow,runtime,expected_version,handle)
+ if not prepared.get("ok",false):return prepared
+ var result:Dictionary=_save_home3_prepared(flow,runtime,start,expected_version,handle,prepared.prepared)
+ if not transaction.release(prepared.prepared):
+  return {"ok":false,"reason":"home_candidate_release_failed","home_saved":bool(result.get("ok",false)) or bool(result.get("home_saved",false)),"retain_lock":bool(result.get("retain_lock",false))}
+ return result
+
+static func _save_home3_prepared(flow:Node,runtime:Node,start:Variant,expected_version:String,handle:Variant,prepared:RefCounted)->Dictionary:
+ var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
+ var transaction=load("res://scripts/meta/campaign_v4_home3_transaction.gd")
+ var captured:Dictionary=transaction.validate_held(prepared,handle)
  if not captured.get("ok",false):return captured
- if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
- guard=_loss_save_guard(flow,start,expected_version,handle)
- if not guard.get("ok",false):return guard
+ var guard:Dictionary=captured.guard
  var fleet:Variant=runtime.get("_travel")
  if fleet==null:return {"ok":false,"reason":"home_owner_mismatch"}
  var retired_sha:String=String(guard.get("retired_loss_sha",""))
  if not retired_sha.is_empty():captured.payload["retired_loss_checkpoint_sha256"]=retired_sha
  var active_sha:String=String(guard.get("retired_active_sha",""))
  if not active_sha.is_empty():captured.payload["retired_active_checkpoint_sha256"]=active_sha
- var saved:Dictionary=STORE._save_solo_v4_prelocked(captured.payload,fleet.export_checkpoint_state(),expected_version,handle,retired_sha,active_sha)
+ var saved:Dictionary=STORE._save_solo_v4_prelocked(captured.payload,fleet.export_checkpoint_state(),expected_version,handle,retired_sha,active_sha,prepared)
  if saved.get("ok",false) and not active_sha.is_empty():
   var home_version:=ATOMIC.file_version(HOME_PATH)
   var committed:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
@@ -120,6 +127,51 @@ static func validate_loss_owner(flow:Node,runtime:Node)->Dictionary:
   if sim.get(pair[0])!=runtime.get(pair[1]):return {"ok":false,"reason":"home_owner_mismatch"}
  return {"ok":true}
 
+## Schema-3 Home restore remains confined to the fixed solo scope. No Active
+## or pending Loss may be present until their owner join is implemented.
+static func restore_home3_systems(flow:Node,runtime:Node)->Dictionary:
+ var owner:=validate_loss_owner(flow,runtime)
+ if not owner.get("ok",false):return owner
+ var lease:Dictionary=LOCK.acquire_guarded([HOME_PATH,ACTIVE_PATH,LOSS_PATH])
+ if not lease.get("ok",false):return lease
+ var result:=_restore_home3_systems_held(flow,runtime,lease.handle)
+ if result.get("retain_lock",false):return result
+ if not LOCK.release_guarded(lease.handle):return {"ok":false,"reason":"checkpoint_lock_release_failed","publication_may_have_occurred":bool(result.get("ok",false))}
+ return result
+
+static func _restore_home3_systems_held(flow:Node,runtime:Node,handle:Variant)->Dictionary:
+ var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
+ if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
+ var owner:=validate_loss_owner(flow,runtime)
+ if not owner.get("ok",false):return owner
+ var start:Variant=flow.get("_campaign_start")
+ var simulation:Node=runtime.get("_simulation")
+ var combat:RefCounted=simulation.get("_space_combat_state")
+ var fleet:RefCounted=runtime.get("_travel")
+ var equipment:RefCounted=runtime.get("_ship_equipment")
+ var expected:=[String(start.get("_v4_home_version")),String(start.get("_v4_active_version")),String(start.get("_v4_pending_version"))]
+ if not expected[0].begins_with("sha256:") or expected[1]!="missing" or expected[2]!="missing":return {"ok":false,"reason":"home3_companion_unsupported"}
+ for i in paths.size():
+  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(paths[i])):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+  if ATOMIC.file_version(paths[i])!=expected[i]:return {"ok":false,"reason":"checkpoint_changed"}
+ var home:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
+ if not home.get("ok",false) or home.payload.get("schema_version")!=3 or not home.candidate.get("ship_systems") is Dictionary:return {"ok":false,"reason":"invalid_home_binding"}
+ if not load("res://scripts/mission/checkpoint_value_codec.gd").equal_json_values(home.candidate.ship_systems,start.get("_v4_home_systems_candidate")):return {"ok":false,"reason":"home_candidate_changed"}
+ var api=load("res://scripts/core/campaign_grounded_systems_candidate.gd")
+ var prepared:Dictionary=api.prepare(combat,fleet,equipment,home.candidate.ship_systems)
+ if not prepared.get("ok",false):return prepared
+ owner=validate_loss_owner(flow,runtime)
+ if not owner.get("ok",false) or flow.get("_campaign_start")!=start or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment or not LOCK.guarded_covers(handle,paths):
+  api.release(prepared.prepared);return {"ok":false,"reason":"home_owner_changed"}
+ for i in paths.size():
+  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(paths[i])):
+   api.release(prepared.prepared);return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+  if ATOMIC.file_version(paths[i])!=expected[i]:
+   api.release(prepared.prepared);return {"ok":false,"reason":"checkpoint_changed"}
+ var installed:Dictionary=combat._install_grounded_systems_candidate(prepared.prepared,fleet,equipment)
+ if not api.release(prepared.prepared):return {"ok":false,"reason":"home_candidate_release_failed","publication_may_have_occurred":bool(installed.get("ok",false))}
+ return installed
+
 ## Only the real current solo campaign owner may stage an experimental V4
 ## pending loss. A future team owner requires a separate scoped transaction.
 static func stage_loss(flow:Node,runtime:Node,record:Dictionary,expected_home_version:String)->Dictionary:
@@ -145,6 +197,7 @@ static func _stage_loss_held(flow:Node,start:Variant,record:Dictionary,expected_
  if active_version!=String(start.get("_v4_active_version")) or (active_version!="missing" and not active_version.begins_with("sha256:")):return {"ok":false,"reason":"active_checkpoint_changed"}
  var loaded:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
  if not loaded.get("ok",false) or loaded.get("candidate",{}).get("version")!=4:return {"ok":false,"reason":"invalid_home_binding"}
+ if loaded.payload.get("schema_version")==3:return {"ok":false,"reason":"home3_pending_loss_unsupported"}
  if String(loaded.payload.get("campaign_run_id",""))!=String(start.get("campaign_run_id")):return {"ok":false,"reason":"campaign_run_mismatch"}
  var staged:=record.duplicate(true)
  var active_store=load("res://scripts/meta/campaign_active_checkpoint_store.gd")
@@ -198,6 +251,7 @@ static func _save_active_held(flow:Node,runtime:Node,home_version:String,active_
  if FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"pending_total_loss_unapplied"}
  var home:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
  if not home.get("ok",false) or home.get("candidate",{}).get("version")!=4:return {"ok":false,"reason":"invalid_home_binding"}
+ if home.payload.get("schema_version")==3:return {"ok":false,"reason":"home3_active_unsupported"}
  var capture=load("res://scripts/mission/campaign_active_mission_capture.gd")
  var collected:Dictionary=capture.capture_components(flow,runtime)
  if not collected.get("ok",false):return collected
@@ -275,6 +329,7 @@ static func _load_held(handle:Variant)->Dictionary:
    if not cleanup.get("ok",false):return cleanup
    loss_version="missing"
   else:
+   if result.payload.get("schema_version")==3:return {"ok":false,"reason":"home3_pending_loss_unsupported"}
    var pending:Dictionary=STORE.load_pending_total_loss(LOSS_PATH,HOME_PATH)
    if not pending.get("ok",false) or not pending.get("matches_checkpoint",false) or not _valid_loss_record(pending.get("record",{}),result.payload):return {"ok":false,"reason":"pending_invalid"}
    pending_record=pending.record
@@ -286,6 +341,7 @@ static func _load_held(handle:Variant)->Dictionary:
   if not retired.get("ok",false):return retired
   active_version="missing"
  if active_version.begins_with("sha256:"):
+  if result.payload.get("schema_version")==3:return {"ok":false,"reason":"home3_active_unsupported"}
   var active_store=load("res://scripts/meta/campaign_active_checkpoint_store.gd")
   var bootstrap=load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
   if loss_version!="missing" and pending_record.get("retired_active_sha256","")!=active_version.substr(7):return {"ok":false,"reason":"active_loss_conflict"}
