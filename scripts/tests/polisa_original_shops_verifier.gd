@@ -1,0 +1,99 @@
+extends "res://scripts/tests/polisa_verwaltung_verifier.gd"
+
+const SHOPS := [
+	{"id":"infantry", "x":-16.0, "outside":Vector2i(25,-81), "inside":Vector2i(28,-87),
+		"wall":Vector2i(30,-83), "counter":Vector2i(31,-94), "offer":"polisa_pistol"},
+	{"id":"armor", "x":0.0, "outside":Vector2i(41,-81), "inside":Vector2i(44,-87),
+		"wall":Vector2i(45,-83), "counter":Vector2i(47,-94), "offer":"polisa_backpack"},
+]
+
+func _run() -> void:
+	if not ISOLATION.require_isolated_user_data(): return
+	if not await _open_polisa_campaign():
+		await _finish()
+		return
+	var rig := await _land_at_polisa("administration_terminal")
+	if rig.is_empty():
+		await _finish()
+		return
+	var station: Node = rig.station
+	var controller: Node = rig.controller
+	var hints_off := _button(root, "HintsOff")
+	if hints_off != null and hints_off.is_visible_in_tree():
+		await _click(hints_off)
+	if not _check(await _wait(func(): return bool(controller.call("get_polisa_administration_access",_craft_id).get("can_walk",false)), TIMEOUT_MS), "Landed crew can start a ground walk"):
+		await _finish()
+		return
+	var access: Dictionary = controller.call("get_polisa_administration_access", _craft_id)
+	var unit_id := String(access.get("approach_unit_id", ""))
+	var sim: Node = rig.simulation
+	var unit: Node = sim.call("_resolve_known_unit", unit_id)
+	if _check(is_instance_valid(unit), "Crew character comes from the regular campaign registry"):
+		for shop: Dictionary in SHOPS:
+			if not await _visit(rig, unit, unit_id, shop): break
+	await _finish()
+
+func _visit(rig: Dictionary, unit: Node, unit_id: String, shop: Dictionary) -> bool:
+	var terrain: Node = rig.terrain
+	var station: Node = rig.station
+	var controller: Node = rig.controller
+	var view: Node = rig.view
+	var shop_id: String = shop.id
+	station.call("_select_page", "explore")
+	for key: String in ["wall", "counter"]:
+		var grid: Vector2i = shop[key]
+		_check(terrain.call("get_tile_at_grid", grid) != null and not bool(terrain.call("is_walkable", grid))
+			and bool(terrain.call("blocks_los_at_grid", grid)), shop_id + " blocks movement and sight at source " + key)
+	for key: String in ["outside", "inside"]:
+		var goal: Vector2i = shop[key]
+		if not _check(bool(terrain.call("is_walkable", goal)), shop_id + " real tile " + key + " walkable"):
+			return false
+		if not _check(bool(controller.call("_send_direct_unit_command", unit, "move", terrain.call("grid_to_world", goal))), shop_id + " accepts regular move " + key):
+			return false
+		var reached := false
+		var gate := Vector2i(999,999)
+		var visited := {}
+		var deadline := Time.get_ticks_msec() + 150000
+		while Time.get_ticks_msec() < deadline:
+			var state: Dictionary = rig.simulation.call("get_hex_unit_state", unit_id)
+			if not state.is_empty():
+				var grid: Vector2i = state.grid
+				visited[grid] = true
+				var local := STATION.iso_to_plane(terrain.call("grid_to_world", grid)) - STATION_ORIGIN
+				if key == "inside" and absf(local.x - float(shop.x)) <= 2.05 and local.y < -1.35 and local.y > -2.7:
+					gate = grid
+				if grid == goal:
+					reached = true
+					break
+			await process_frame
+		print("POLISAR_SHOPS_WALK shop=",shop_id," unit=",unit_id," goal=",goal," gate=",gate," observed_cells=",visited.size())
+		if not _check(reached and (key == "outside" or gate.x != 999), shop_id + " crew moves through open threshold to " + key):
+			return false
+	if _capture_enabled():
+		await _capture(view, terrain.call("grid_to_world", shop.inside), "polisar_shop_walk_" + shop_id)
+	if not _check(await _click(_button(station, "PolisaCategory_" + shop_id)), shop_id + " regular shop button"):
+		return false
+	var card: Node = station.find_child("Product_" + shop.offer, true, false)
+	if not _check(card != null, shop_id + " normal offer listed"): return false
+	var buy: Button
+	for control: Node in card.find_children("*", "Button", true, false):
+		if control.text == "Kaufen": buy = control
+	if buy != null:
+		var parent := buy.get_parent()
+		while parent != null and not parent is ScrollContainer:
+			parent = parent.get_parent()
+		if parent is ScrollContainer:
+			await process_frame
+			parent.ensure_control_visible(buy)
+			await process_frame
+	var before: Dictionary = _runtime.call("get_polisa_snapshot")
+	var offer: Dictionary = before.offers[shop.offer]
+	if not _check(await _click(buy), shop_id + " regular buy"):
+		return false
+	var after: Dictionary = _runtime.call("get_polisa_snapshot")
+	_check(int(after.credits) == int(before.credits) - int(offer.unit_price), shop_id + " buy updates credits through station transaction")
+	var supply: Dictionary = _runtime.call("get_snapshot").get("supply", {}).get("inventory", {})
+	var cargo := int(supply.get("craft:" + _craft_id, {}).get("items", {}).get(offer.item_id, 0))
+	var lift := int(supply.get("station:polisa:lift", {}).get("items", {}).get(offer.item_id, 0))
+	_check(cargo + lift > 0, shop_id + " buy places item in actual stock (%d/%d)" % [cargo, lift])
+	return true

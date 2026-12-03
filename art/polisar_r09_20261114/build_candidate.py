@@ -15,7 +15,8 @@ OUT.mkdir(parents=True,exist_ok=True)
 FIELD=os.environ.get('SB_POLISA_FIELD_SCALE')=='1'
 ADMINISTRATION=FIELD and os.environ.get('SB_POLISA_ADMINISTRATION')=='1'
 CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
-SOURCE=ART/('layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
+SHOPS = CLINIC and os.environ.get("SB_POLISA_SHOPS") == "1"
+SOURCE=ART/('layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
 L=json.loads(SOURCE.read_text(encoding='utf-8'))
 D=[(1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1)]
 def rect(center,size):
@@ -45,6 +46,7 @@ for room_id in ['administration', 'medical']:
  if room_id in L: solids += [{'rect': bounds} for bounds in L[room_id]['blockers']]
 solids += [{'rect': rect(entry['center'], entry['size'])} for entry in L.get('fitout', [])]
 world_solids=[wr(s['rect']) for s in solids]
+shop_cells={tuple(cell) for shop in L.get('shop_modules', {}).values() for cell in shop['blocked_cells']}
 tiles=[];walk=set();allgrids=set()
 left,top,right,bottom=L['grid_offset_bounds']
 # Local row filtering bounds offline authoring work to sparse station geometry.
@@ -58,10 +60,27 @@ for r in range(top,bottom+1):
   g=(column-r//2,r);x,z=plane(g);poly=[(x+cx,z+cz) for cx,cz in corners]
   nearby=[d for d in row_decks if d[0]-.6<=x<=d[2]+.6]
   if not all(any(inside(v,d) for d in nearby) for v in [(x,z)]+poly):continue
-  blocked=any(overlaps(poly,s) for s in row_solids if s[0]-.6<=x<=s[2]+.6)
+  blocked=g in shop_cells or any(overlaps(poly,s) for s in row_solids if s[0]-.6<=x<=s[2]+.6)
   tiles.append({'grid_position':{'x':g[0],'y':g[1]},'type_id':'ground_flat','height_level':0,'surface_type':'road','edge_type':'none','walkable':not blocked,'blocks_los':blocked,'object_height':3 if blocked else 0,'cover_value':60 if blocked else 0})
   allgrids.add(g)
   if not blocked:walk.add(g)
+
+start=nearest(world(L['markers']['trade_service']),walk);seen={start};queue=deque([start])
+while queue:
+ g=queue.popleft()
+ for dx,dy in D:
+  n=(g[0]+dx,g[1]+dy)
+  if n in walk and n not in seen:seen.add(n);queue.append(n)
+shop_footprints=[wr(room['rect']) for room in L['rooms'] if room['id'] in L.get('shop_modules', {})]
+# Small gaps behind the imported shelves are not occupiable ground if no
+# legal hex path reaches them. Keep this rule confined to the authored shops.
+shop_pockets={g for g in walk-seen if any(inside(plane(g),footprint) for footprint in shop_footprints)}
+if shop_pockets:
+ for tile in tiles:
+  grid=tile['grid_position']
+  if (grid['x'],grid['y']) in shop_pockets:
+   tile.update(walkable=False, blocks_los=True, object_height=3, cover_value=60)
+ walk-=shop_pockets
 # Frozen R03 candidate is provenance, never the concurrently changed production map.
 baseline=ROOT/'art/polisa_r08_20261111/baseline_r04/polisa_station_candidate.json'
 data=json.loads(baseline.read_text(encoding='utf-8'))
@@ -86,13 +105,8 @@ derived={k:L[k] for k in ['schema','revision','display_name','origin_plane','spa
 derived['decks']=decks;derived['layout_sha256']=hashlib.sha256(SOURCE.read_bytes()).hexdigest()
 if ADMINISTRATION: derived['administration']=L['administration']
 if CLINIC: derived['medical']=L['medical']
-(ART/('layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
-start=nearest(world(L['markers']['trade_service']),walk);seen={start};queue=deque([start])
-while queue:
- g=queue.popleft()
- for dx,dy in D:
-  n=(g[0]+dx,g[1]+dy)
-  if n in walk and n not in seen:seen.add(n);queue.append(n)
+if SHOPS: derived['shop_modules']={room_id:{k:v for k,v in shop.items() if k != 'blocked_cells'} for room_id,shop in L['shop_modules'].items()}
+(ART/('layout_shops_compiled.json' if SHOPS else 'layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 room_anchors={}
 for room in L['rooms']:
  g=nearest(world(room['service_anchor']),walk)
@@ -168,6 +182,8 @@ if FIELD and os.environ.get("SB_POLISA_ADOPT_FIELD") == "1":
   live["markers"]["medical_treatment"].update(name="Behandlungsplatz", marker_type_id="objective_point")
  else:
   live["markers"].pop("medical_treatment", None)
+ if SHOPS:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_shops_visual.tscn"
  live["place_presentation"]["space_bounds_plane"] = L["space_bounds"]
  live["place_world"]["layout_revision"] = L["revision"]
  live["place_world"]["space_bounds_plane"] = L["space_bounds"]

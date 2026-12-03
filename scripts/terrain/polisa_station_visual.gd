@@ -16,6 +16,8 @@ const AXIS_TANK_MODEL := "res://art/tripo_models_20261124/basis_treibstofftank_0
 const TRIPO_PADS := "res://Assets/curated/polisar_r09_20261114/polisar_pads_tripo.glb"
 const ORIGINAL_LOBBY := "res://Assets/curated/polisar_r09_20261114/polisar_lobby_tripo.glb"
 const CANDIDATE_LOBBY_SUPPORT := "res://Assets/curated/polisar_r09_20261114/polisar_lobby_support.glb"
+const SHOP_LAYOUT := "res://art/polisar_r09_20261114/layout_shops_compiled.json"
+const SHOP_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_shops.glb"
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -42,6 +44,7 @@ const REAR_ROOMS: Array[Dictionary] = [
 @export var tripo_small_pads := false
 @export var original_lobby := false
 @export var lobby_candidate_support := false
+@export var shop_layout := false
 var _showcase_count := 0
 
 func _ready() -> void:
@@ -49,8 +52,10 @@ func _ready() -> void:
 	name = "PolisarR09Visual"
 	var facts_path := ADMIN_LAYOUT if administration_layout else (FIELD_LAYOUT if field_layout else FACTS)
 	if clinic_layout: facts_path = CLINIC_LAYOUT
+	if shop_layout: facts_path = SHOP_LAYOUT
 	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(facts_path))
 	var scene: PackedScene = load(CLINIC_MODEL) if clinic_layout else (load(ADMIN_MODEL) if administration_layout else (load(FIELD_MODEL) if field_layout else MODEL))
+	if shop_layout: scene = load(SHOP_MODEL)
 	if scene == null: return
 	var model: Node3D = scene.instantiate()
 	model.name = "PolisarModel"
@@ -72,7 +77,12 @@ func _ready() -> void:
 		for surface in range(part.mesh.get_surface_count()):
 			triangles += part.mesh.surface_get_array_index_len(surface) / 3
 	set_meta("station_deck_owns_flat_ground", true) # Live, successfully built deck; root view owns cap/raster policy.
-	for room: Dictionary in facts.rooms: _label_room(room)
+	var shops: Dictionary = facts.get("shop_modules", {})
+	for room: Dictionary in facts.rooms:
+		if shops.has(room.id):
+			_build_original_shop(shops[room.id])
+		else:
+			_label_room(room)
 	for item: Dictionary in facts.furniture:
 		if String(item.kind) == "armor": _build_showcase(item)
 	for pad: Dictionary in facts.pads:
@@ -276,6 +286,12 @@ func _place_station_model(path: String, node_name: String, position_on_station: 
 	for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return node
+
+func _build_original_shop(shop: Dictionary) -> void:
+	var center := Vector2(float(shop.center[0]), float(shop.center[1]))
+	var module := _place_kit_model(String(shop.file), "PolisaOriginalShop_" + String(shop.id), center, 1.0)
+	if module == null: return
+	_label(String(shop.title), Vector3(float(shop.door[0]), 3.95, float(shop.door[1]) + 0.1), .029, false, false)
 
 func _label_room(room: Dictionary) -> void:
 	var r: Array = room.rect

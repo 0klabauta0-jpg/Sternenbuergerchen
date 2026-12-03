@@ -7,7 +7,6 @@ const HEX_GRID = preload("res://scripts/terrain/hex_grid.gd")
 const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
 const PREVIOUS = preload("res://scripts/mission/field_scale_checkpoint_map.gd")
 const VISUAL_PATH := "res://scenes/terrain/polisa_station_administration_visual.tscn"
-const ACTIVE_VISUAL_PATH := "res://scenes/terrain/polisa_station_clinic_visual.tscn"
 const LAYOUT_PATH := "res://art/polisar_r09_20261114/layout_administration_compiled.json"
 const TERMINAL_ID := "administration_terminal"
 const JOB_ID := "satellite_recovery"
@@ -181,7 +180,8 @@ func _land_at_polisa(required_marker: String) -> Dictionary:
 	if not _check(map != null and map.has_marker("polisa_pad_01") and map.has_marker(required_marker), "Die aktive Polisar-Karte besitzt Landedeck 01 und den Zielmarker " + required_marker):
 		return {}
 	var visual := view.find_child("PolisarR09Visual", true, false)
-	_check(visual != null and visual.scene_file_path == ACTIVE_VISUAL_PATH, "Der aktive Besuch instanziiert die aktuelle Polisar-Szene")
+	var props: Array = map.get_place_presentation().get("props", [])
+	_check(visual != null and props.size() == 1 and visual.scene_file_path == props[0].path, "Der aktive Besuch instanziiert die aktuelle Polisar-Szene")
 	var pad: Vector2 = map.get_marker_position("polisa_pad_01")
 	view.call("focus_world_position", pad)
 	controller.call("_on_mission_dropship_card_approach_pressed", _craft_id, "NW")
