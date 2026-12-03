@@ -1,0 +1,315 @@
+extends SceneTree
+## R14 exploration: real menu and normal points-purchase operations.
+## This does not claim that purchased people reached the battlefield.
+const GUARD=preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const MAP="res://maps/Ground_Mission02_128x128.json"
+## Test-only registry substitution; never a ground actor or a gameplay fixture.
+class RegistrySubstitute extends Node2D:
+ var unit_id:String=""
+ func get_unit_id()->String:return unit_id
+var passed:=0
+var failed:=0
+func check(ok:bool,label:String)->bool:
+ if ok: passed+=1
+ else: failed+=1
+ print("PASS " if ok else "FAIL ",label)
+ return ok
+func _initialize()->void: call_deferred("run")
+func wait_for(predicate:Callable,seconds:float)->bool:
+ var deadline:=Time.get_ticks_msec()+int(seconds*1000.0)
+ while Time.get_ticks_msec()<deadline:
+  if predicate.call(): return true
+  await process_frame
+ return false
+func finish()->void:
+ if current_scene!=null: current_scene.queue_free();current_scene=null
+ await process_frame
+ print("MISSION_CREW_PROOF %d/%d" % [passed,failed]);quit(1 if failed else 0)
+func run()->void:
+ if not GUARD.verdict_from_environment().get("ok",false): quit(2);return
+ var menu:Node=load("res://scenes/ui/main_menu.tscn").instantiate()
+ root.add_child(menu);current_scene=menu
+ for i in 5: await process_frame
+ var begin:Button=menu.get_node_or_null("MenuRail/MenuMargin/MenuVBox/MenuButtons/SingleplayerButton")
+ if not check(is_instance_valid(begin) and not begin.disabled,"normal skirmish menu is available"): await finish();return
+ begin.pressed.emit()
+ var map_button:Button=null
+ for button in menu.find_children("GefechtMap_*","Button",true,false):
+  if String(button.get_meta("map_path",""))==MAP:map_button=button;break
+ if not check(is_instance_valid(map_button) and not map_button.disabled,"GM02 is selectable"):await finish();return
+ map_button.button_pressed=true
+ var points:Button=menu.find_child("SkirmishPointsStart",true,false)
+ if not check(is_instance_valid(points) and not points.disabled,"normal points-base option is available"):await finish();return
+ points.pressed.emit()
+ var budget:Button=menu.find_child("StartBudget1500",true,false)
+ if not check(is_instance_valid(budget) and not budget.disabled,"1500-point base is selectable"):await finish();return
+ budget.pressed.emit()
+ if not check(await wait_for(func():return current_scene!=null and current_scene.scene_file_path=="res://scenes/meta/meta_layer_test.tscn",90.0),"normal menu starts real points flow"):await finish();return
+ var flow:Node=current_scene
+ if not check(await wait_for(func():return is_instance_valid(flow.get("_singleplayer_runtime")) and flow.has_meta("skirmish_map_start_status"),90.0),"normal map start reaches a reported state"):await finish();return
+ var runtime:Node=flow.get("_singleplayer_runtime")
+ print("R14_POINTS_INITIAL ",flow.get_meta("skirmish_map_start_status")," active_mission=",is_instance_valid(flow.get("_active_mission")))
+ if not check(not is_instance_valid(flow.get("_active_mission")),"empty points start remains at base before purchases"):await finish();return
+ var pad:Dictionary=runtime.call("request_operation","skirmish_build",{"item_id":"pad"})
+ if not check(pad.get("ok",false),"buy one real pad: "+str(pad)):await finish();return
+ var ship:Dictionary=runtime.call("request_operation","skirmish_ship",{"item_id":"cutlass"})
+ if not check(ship.get("ok",false),"buy real Cutlass: "+str(ship)):await finish();return
+ var pilot:Dictionary=runtime.call("request_operation","skirmish_person",{"role":"pilot","experience":"junior","armor":"suit","weapon":"pistol","candidate_index":0})
+ if not check(pilot.get("ok",false),"recruit real pilot: "+str(pilot)):await finish();return
+ var bought:=0
+ for i in 12:
+  var recruited:Dictionary=runtime.call("request_operation","skirmish_person",{"role":"operator","experience":"junior","armor":"suit","weapon":"pistol","candidate_index":0})
+  if not recruited.get("ok",false):
+   print("R14_POINTS_RECRUIT_STOP index=",i," result=",recruited)
+   break
+  bought+=1
+ check(bought==12,"12 operators acquired through normal points transactions, count="+str(bought))
+ var roster:Array=flow.get("_all_team_units")
+ print("R14_POINTS_ROSTER count=",roster.size()," aircraft=",flow.get("_homebase_aircraft_definitions")," pilot=",pilot)
+ check(roster.size()==13,"real base owns the pilot and 12 operators")
+ var screen:Node=flow.get_node_or_null("HomebaseScreen")
+ if not check(is_instance_valid(screen),"real homebase screen exists"):await finish();return
+ var teams:Array=screen.call("_get_fireteam_definitions_snapshot")
+ while teams.size()<3:
+  var old_size:=teams.size()
+  var added:Dictionary=screen.call("request_operation","add_fireteam",{})
+  teams=screen.call("_get_fireteam_definitions_snapshot")
+  if teams.size()<=old_size:
+   print("R14_POINTS_TEAM_STOP ",added)
+   break
+ if not check(teams.size()>=3,"three real fireteams available"):await finish();return
+ var assigned:=0
+ for person:Dictionary in roster:
+  if String(person.get("roster_role_category",""))=="pilot":continue
+  var team_id:=String(teams[assigned / 4].get("id",""))
+  var result:Dictionary=screen.call("request_operation","assign",{"unit_id":person.unit_id,"fireteam_id":team_id})
+  if not result.get("ok",false):
+   print("R14_POINTS_ASSIGN_STOP unit=",person.unit_id," team=",team_id," result=",result)
+   break
+  assigned+=1
+ check(assigned==12,"12 operators assigned via normal commands, count="+str(assigned))
+ var craft_id:=String(ship.get("craft_id",""))
+ var pilot_id:=String(pilot.get("unit_id",""))
+ var pilot_assignment:Dictionary=screen.call("request_operation","pilot",{"unit_id":pilot_id,"craft_id":craft_id})
+ if not check(pilot_assignment.get("ok",false),"normal pilot assignment: "+str(pilot_assignment)):await finish();return
+ var first_team:=String(teams[0].get("id",""))
+ var reentry:Dictionary={"called":false,"result":{}}
+ var base:Node=runtime.call("get_base_personnel_runtime")
+ var nested:=func()->void:
+  if reentry.called:return
+  reentry.called=true
+  reentry.result=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":String(teams[1].id)})
+ base.state_changed.connect(nested)
+ var boarded:Dictionary=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":first_team})
+ base.state_changed.disconnect(nested)
+ if not check(boarded.get("ok",false),"normal first-team boarding request: "+str(boarded)):await finish();return
+ check(reentry.called and reentry.result.get("reason")=="boarding_in_progress","synchronous second team is rejected while first boarding is being committed")
+ var first_ids:Array=Array(screen.call("_get_member_unit_ids_for_fireteam",first_team))
+ first_ids.append(pilot_id)
+ var aboard:=await wait_for(func():
+  var got:Dictionary={}
+  for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
+   if person.get("status")=="aboard" and person.get("craft_id")==craft_id:got[String(person.get("unit_id",""))]=true
+  for id in first_ids:
+   if not got.has(String(id)):return false
+  return true
+ ,120.0)
+ if not check(aboard,"first team and pilot physically reach and board Cutlass"):await finish();return
+ var craft_view:Dictionary=Array(screen.call("get_operations_snapshot",false).get("crafts",[]))[0]
+ var seat:Dictionary=load("res://scripts/ui/components/ship_detail_panel.gd").seat_layout(craft_view)
+ check(int(seat.get("passengers",-1))==6,"existing Cutlass seat layout supplies six passenger places")
+ var second_team:=String(teams[1].get("id",""))
+ var navigation:Dictionary=screen.call("request_operation","navigate",{"mode":"mission"})
+ check(navigation.get("ok",false),"normal operations navigation opens the flight deck")
+ var focused:Dictionary=screen.call("request_operation","focus_fireteam",{"fireteam_id":second_team})
+ check(focused.get("ok",false),"second team can be selected normally")
+ var presenter:Node=screen.get("_operations_presenter")
+ if presenter!=null:
+  presenter.call("refresh")
+  var board_button:Button=presenter.get("_board")
+  var ui_before:Dictionary=base.call("get_snapshot").duplicate(true)
+  print("CUTLASS_CAPACITY_UI button_visible=",board_button.is_visible_in_tree() if board_button!=null else false," disabled=",board_button.disabled if board_button!=null else true)
+  if board_button!=null and board_button.is_visible_in_tree() and not board_button.disabled:
+   board_button.pressed.emit()
+   check(base.call("get_snapshot")==ui_before,"visible boarding button cannot start an over-capacity walk")
+   var feedback:Label=presenter.get("_feedback")
+   check(feedback!=null and feedback.text.contains("Nicht genug Plätze"),"boarding button explains the existing seat limit")
+  else:
+   check(false,"normal boarding button is visible and enabled for the second team")
+ else:check(false,"normal homebase presenter exists")
+ var before_payload:Array=Array(screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw",craft_id)).duplicate()
+ var before_state:Dictionary=base.call("get_snapshot").duplicate(true)
+ var next:Dictionary=screen.call("request_operation","board",{"craft_id":craft_id,"fireteam_id":second_team})
+ print("CUTLASS_CAPACITY_SECOND ",next)
+ check(not next.get("ok",false) and String(next.get("reason",""))=="seats_full","second four-person team is rejected before overfilling")
+ check(Array(screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw",craft_id))==before_payload,"rejected team does not enter transport payload")
+ check(base.call("get_snapshot")==before_state,"rejected team does not change personnel or walking state")
+ var candidates:=PackedStringArray(screen.call("_get_member_unit_ids_for_fireteam",second_team))
+ if not check(candidates.size()>=4,"second team supplies distinct single-person candidates"):await finish();return
+ for i in 3:
+  var person_id:=String(candidates[i])
+  var requested_seat:="gunner" if i==2 else "passenger"
+  var single_reentry:Dictionary={"called":false,"result":{}}
+  var nested_person:=func(_units:Variant,_teams:Variant)->void:
+   if single_reentry.called:return
+   single_reentry.called=true
+   single_reentry.result=screen.call("request_operation","board_person",{"craft_id":craft_id,"unit_id":String(candidates[3]),"seat":"passenger"})
+  var nested_team_before:String=String(screen.call("_get_fireteam_id_for_unit",String(candidates[3])))
+  if i==1:screen.fireteam_context_changed.connect(nested_person)
+  var single:Dictionary=screen.call("request_operation","board_person",{"craft_id":craft_id,"unit_id":person_id,"seat":requested_seat})
+  if i==1:
+   screen.fireteam_context_changed.disconnect(nested_person)
+   print("CUTLASS_SINGLE_REENTRY ",single_reentry," outer=",single)
+   check(single_reentry.called and not single_reentry.result.get("ok",false) and single_reentry.result.get("reason")=="seats_full","nested seventh passenger is rejected during fireteam signal")
+   check(String(screen.call("_get_fireteam_id_for_unit",String(candidates[3])))==nested_team_before,"nested refusal preserves the other person's fireteam")
+  if not check(single.get("ok",false),"normal individual "+requested_seat+" request accepted: "+str(single)):await finish();return
+  var landed:=await wait_for(func():
+   for person:Dictionary in Array(base.call("get_snapshot").get("units",[])):
+    if person.get("unit_id")==person_id and person.get("status")=="aboard" and person.get("craft_id")==craft_id:return not base.call("is_boarding_in_progress",craft_id)
+   return false
+  ,120.0)
+  if not check(landed,"individual "+requested_seat+" physically boards"):await finish();return
+ check(String(base.call("get_gunner_id",craft_id))==String(candidates[2]),"six passengers and the individually boarded gunner retain separate seats")
+ var team_before:String=String(screen.call("_get_fireteam_id_for_unit",String(candidates[3])))
+ var before_single:Dictionary=base.call("get_snapshot").duplicate(true)
+ var over:Dictionary=screen.call("request_operation","board_person",{"craft_id":craft_id,"unit_id":String(candidates[3]),"seat":"passenger"})
+ check(not over.get("ok",false) and over.get("reason")=="seats_full","seventh passenger is refused")
+ check(base.call("get_snapshot")==before_single and String(screen.call("_get_fireteam_id_for_unit",String(candidates[3])))==team_before,"seventh passenger refusal preserves personnel and fireteam membership")
+ var start_ready:=bool(screen.call("can_request_mission_start"))
+ print("R14_POINTS_READY ",start_ready," selected=",flow.get("_selected_mission_id")," map=",flow.get("_selected_mission_map_path"))
+ if not check(start_ready,"normal mission start is ready after completed boarding"):await finish();return
+ screen.call("request_mission_start")
+ if not check(await wait_for(func():return is_instance_valid(flow.call("get_active_mission")),90.0),"normal mission start opens a real mission"):await finish();return
+ var mission:Node=flow.call("get_active_mission")
+ print("R14_POINTS_MISSION_CLASS path=",mission.scene_file_path," children=",mission.get_children())
+ var nodes_ready:=await wait_for(func():return is_instance_valid(mission) and mission.get_node_or_null("MissionSetup")!=null and mission.get_node_or_null("TacticalController")!=null and mission.get_node_or_null("Primary3DView")!=null and mission.get_node_or_null("SimulationRoot")!=null and mission.get_node_or_null("UnitRegistry")!=null,45.0)
+ print("R14_POINTS_MISSION_NODES ready=",nodes_ready," children=",mission.get_children() if is_instance_valid(mission) else [])
+ var setup:Node=mission.get_node_or_null("MissionSetup")
+ var controller:Node=mission.get_node_or_null("TacticalController")
+ var view:Node=mission.get_node_or_null("Primary3DView")
+ var sim:Node=mission.get_node_or_null("SimulationRoot")
+ var registry:Node=mission.get_node_or_null("UnitRegistry")
+ if not check(is_instance_valid(setup) and is_instance_valid(controller) and is_instance_valid(view) and is_instance_valid(sim) and is_instance_valid(registry),"real mission owns map, transport and actor state"):await finish();return
+ check(String(setup.get("map_file_path"))==MAP,"normal mission retained the menu-selected GM02 map")
+ var handoff:Dictionary=flow.call("get_homebase_to_mission_handoff_snapshot")
+ print("R14_POINTS_HANDOFF ",handoff)
+ var mission_craft:=String(Dictionary(handoff.get("planning",{})).get("mission_drop_craft_id",""))
+ if not check(mission_craft==craft_id,"real mission handoff retains the purchased Cutlass identity"):await finish();return
+ var ready:=await wait_for(func():
+  var state:Dictionary=controller.call("get_planning_state")
+  return String(state.get("mission_drop_state",""))=="waiting"
+ ,80.0)
+ print("R14_POINTS_MISSION_READY ",ready)
+ check(ready,"actual transport reaches its mission waiting state")
+ if not ready:await finish();return
+ var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(MAP))
+ var alpha:Dictionary=Dictionary(Dictionary(data).get("markers",{})).get("spawn_alpha",{})
+ if not check(alpha.has("x") and alpha.has("y"),"GM02 supplies its authored landing marker"):await finish();return
+ var lz:=Vector2(float(alpha.x),float(alpha.y))
+ var terrain:Node=mission.get_node("TerrainRegistry")
+ var center:Vector2i=terrain.call("world_to_grid",lz)
+ var found:=false
+ var reasons:Dictionary={}
+ await physics_frame
+ for radius in range(0,19):
+  if found:break
+  for dx in range(-radius,radius+1):
+   if found:break
+   for dy in range(-radius,radius+1):
+    if maxi(absi(dx),absi(dy))!=radius:continue
+    var candidate:Vector2=terrain.call("grid_to_world",center+Vector2i(dx,dy))
+    var simple:Dictionary=controller.call("_validate_campaign_field_lz",candidate)
+    if not simple.get("ok",false):
+     var why:String="simple:"+String(simple.get("reason","unknown"));reasons[why]=int(reasons.get(why,0))+1;continue
+    var full:Dictionary=controller.call("_prepare_ground_ship_landing",craft_id,{"resolved_lz_position":candidate})
+    if full.get("ok",false):lz=candidate;found=true;break
+    var why:String="full:"+String(full.get("reason","unknown"));reasons[why]=int(reasons.get(why,0))+1
+ print("R14_POINTS_LZ_REJECTIONS ",reasons)
+ if not check(found,"existing landing owner finds a legal unchanged-map footprint"):await finish();return
+ view.call("focus_world_position",lz)
+ controller.call("_on_mission_dropship_card_set_lz_pressed",craft_id)
+ for i in 3:await process_frame
+ if not check(bool(controller.call("_place_lz_from_screen_position",view.call("world_to_screen_position",lz))),"normal LZ control accepts the selected legal position"):await finish();return
+ controller.call("_on_mission_dropship_card_drop_pressed",craft_id)
+ if not check(await wait_for(func():return bool(Dictionary(controller.call("get_planning_state")).get("drop_ship_requested",false)),12.0),"normal drop button requests the real transport"):await finish();return
+ var payload:Array=Array(Dictionary(controller.call("get_planning_state")).get("embarked_unit_ids",[])).duplicate()
+ print("R14_POINTS_DROP_PAYLOAD ",payload)
+ if not check(payload.size()==7,"transport contains the seven boarded operators"):await finish();return
+ var deployed:=await wait_for(func():
+  var state:Dictionary=controller.call("get_planning_state")
+  for id in payload:
+   if not Array(state.get("deployed_unit_ids",[])).has(id):return false
+  return Array(state.get("embarked_unit_ids",[])).is_empty()
+ ,100.0)
+ if not check(deployed,"all seven operators deploy through the timed real transport"):await finish();return
+ var active:Dictionary={}
+ for actor in Array(registry.call("get_all_units")):
+  if not is_instance_valid(actor) or not actor.has_method("get_unit_id") or not actor.has_method("get_team_id"):continue
+  var id:=String(actor.call("get_unit_id"))
+  if not Dictionary(sim.call("get_hex_unit_state",id)).is_empty():active[id]=String(actor.call("get_team_id"))
+ print("R14_POINTS_DEPLOYED_ACTORS ",JSON.stringify(active))
+ var all_present:=true
+ for id in payload:
+  if not active.has(String(id)):all_present=false
+ check(all_present,"all deployed payload IDs have actual registered ground state")
+ var receipts:Dictionary={}
+ for id in payload:
+  var state:Dictionary=sim.call("get_hex_unit_state",String(id))
+  var admission:=String(state.get("admission_id",""))
+  receipts[String(id)]={"admission_id":admission,"receipt":sim.call("get_hex_ground_deployment_receipt",admission,String(id)),"actor_bound":is_instance_valid(registry.call("get_unit",String(id)))}
+ print("R14_REAL_DROP_RECEIPTS ",JSON.stringify(receipts))
+ var all_receipts:=true
+ for id in payload:
+  if not Dictionary(receipts[String(id)].receipt).get("ok",false) or not receipts[String(id)].actor_bound:all_receipts=false
+ check(all_receipts,"every dropped person has a real root admission receipt and registry actor")
+ var proof_path:="res://scripts/mission/mission_crew_ground_handoff.gd"
+ if not check(ResourceLoader.exists(proof_path),"live mission-ground handoff validator exists"):await finish();return
+ var proof:GDScript=load(proof_path)
+ var before_base:Dictionary=Dictionary(base.get("_states")).duplicate(true)
+ var before_cards:Array=Array(controller.get("_mission_drop_cards")).duplicate(true)
+ var before_deployed:Dictionary=Dictionary(controller.get("_deployed_unit_ids")).duplicate(true)
+ var before_embarked:Dictionary=Dictionary(controller.get("_embarked_unit_ids")).duplicate(true)
+ var proof_before_payload:=PackedStringArray(screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw",craft_id))
+ var accepted:=0
+ for id in payload:
+  var result:Dictionary=proof.validate(flow,mission,craft_id,String(id),String(receipts[String(id)].admission_id))
+  if result.get("ok",false):accepted+=1
+  else:print("MISSION_CREW_PROOF_POSITIVE_DENIED ",id," ",result)
+ check(accepted==payload.size(),"all seven real committed ground receipts bind to their live mission, craft, actors and home owner")
+ var first_id:=String(payload[0])
+ var admission:=String(receipts[first_id].admission_id)
+ var negatives:Array=[
+  proof.validate(flow,mission,"foreign-craft",first_id,admission),
+  proof.validate(flow,mission,craft_id,"foreign-person",admission),
+  proof.validate(flow,mission,craft_id,first_id,"foreign-admission"),
+  proof.validate(flow,mission,craft_id,pilot_id,admission),
+  proof.validate(flow,null,craft_id,first_id,admission),
+  proof.validate(flow,screen,craft_id,first_id,admission),
+ ]
+ print("MISSION_CREW_PROOF_NEGATIVES ",negatives)
+ var all_denied:=true
+ for result:Dictionary in negatives:
+  if result.get("ok",false):all_denied=false
+ check(all_denied,"foreign craft, person, receipt, pilot, absent and unrelated mission are rejected")
+ # Controlled negative test after natural drop: swap only the Registry lookup,
+ # with no process/physics frame or ground/HP/position changes; restore immediately.
+ var actual:Node=registry.call("get_unit",first_id)
+ var substitute:=RegistrySubstitute.new()
+ substitute.unit_id=first_id
+ mission.add_child(substitute)
+ registry.call("unregister_unit",first_id)
+ var replacement_registered:=bool(registry.call("register_unit",first_id,substitute))
+ var replacement_result:Dictionary=proof.validate(flow,mission,craft_id,first_id,admission)
+ registry.call("unregister_unit",first_id)
+ var restored:=bool(registry.call("register_unit",first_id,actual))
+ substitute.free()
+ print("MISSION_CREW_REPLACEMENT registered=",replacement_registered," result=",replacement_result," restored=",restored)
+ check(replacement_registered and restored and not replacement_result.get("ok",false),"controlled same-ID Registry substitution is rejected and original actor restored")
+ check(Dictionary(base.get("_states"))==before_base and Array(controller.get("_mission_drop_cards"))==before_cards and Dictionary(controller.get("_deployed_unit_ids"))==before_deployed and Dictionary(controller.get("_embarked_unit_ids"))==before_embarked and PackedStringArray(screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw",craft_id))==proof_before_payload,"positive and negative validation leave real personnel, transport and payload owners unchanged")
+ var receipts_intact:=true
+ for id in payload:
+  var current:Dictionary=sim.call("get_hex_ground_deployment_receipt",String(receipts[String(id)].admission_id),String(id))
+  if current!=receipts[String(id)].receipt:receipts_intact=false
+ check(receipts_intact,"all seven ground receipts remain unchanged after validation")
+ print("MISSION_CREW_PROOF_BOUNDARY live single-craft read-only evidence; no mutation, save, restore or transaction claim")
+ await finish()
