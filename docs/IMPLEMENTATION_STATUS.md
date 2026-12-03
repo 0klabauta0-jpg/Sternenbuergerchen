@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Bodenkontakt der Figuren beim Hocken
+
+Die vier Tripo-Rüstungen verwenden kalibrierte Sohlenkurven für die statische Hocke mit und ohne Anschlag. Das verformte Modell erreicht in den geprüften Phasen eine maximale Abweichung von 0,67 mm zur ebenen Testfläche. [Messwerte und native Spielproxies](tasks/FIGUREN_HOCKE_BODENKONTAKT_2026_12_03.md).
+
 ## 2026-12-03 – Gruppenbefehl an der Basis folgt dem Trupp
 
 Der ausgewählte Trupp bleibt beim Auf- und Absitzen maßgeblich, auch wenn vorher eine Person aus einer anderen Gruppe fokussiert war. [Basisprüfung](tasks/REVIEW_HOME_MISSION_CREW_HANDOFF_2026_12_03.md#eigenständiger-truppbefehl-an-der-heimatbasis).
