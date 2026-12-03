@@ -1,8 +1,9 @@
 extends SceneTree
-## R14 exploration: real menu and normal points-purchase operations.
-## This does not claim that purchased people reached the battlefield.
+## Two real GM02 drops into the same points-skirmish mission.
 const GUARD=preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const MAP="res://maps/Ground_Mission02_128x128.json"
+const HEX=preload("res://scripts/terrain/hex_grid.gd")
+const FIELD_LANDING=preload("res://scripts/mission/field_landing_contract.gd")
 var passed:=0
 var failed:=0
 func check(ok:bool,label:String)->bool:
@@ -258,6 +259,14 @@ func run()->void:
  for id in payload:
   if not Dictionary(receipts[String(id)].receipt).get("ok",false) or not receipts[String(id)].actor_bound:all_receipts=false
  check(all_receipts,"every dropped person has a real root admission receipt and registry actor")
+ var first_crew:Dictionary={}
+ var first_enemies:Dictionary={}
+ for id in active:
+  var identity:=_ground_identity(sim,registry,String(id))
+  if payload.has(id):first_crew[id]=identity
+  elif active[id]!=String(registry.call("get_unit",String(payload[0])).call("get_team_id")):first_enemies[id]=identity
+ if not check(first_crew.size()==7 and not first_enemies.is_empty() and _ground_identities_current(first_crew,sim,registry) and _ground_identities_current(first_enemies,sim,registry),"first flight establishes seven original crew identities and live enemy identities"):await finish();return
+ await _capture(view,sim,first_crew.keys(),"gm02-erster-trupp")
  var card:Dictionary=controller.call("_find_mission_dropship_card_entry",craft_id)
  print("R14_POINTS_POST_DROP_CARD ",card)
  var returning:=await wait_for(func():
@@ -309,10 +318,178 @@ func run()->void:
   return false
  ,120.0)
  if not check(last_arrived,"last operator physically boards without forced movement"):await finish();return
- var first_ground:=0
- for id in payload:
-  if is_instance_valid(registry.call("get_unit",String(id))) and not Dictionary(sim.call("get_hex_unit_state",String(id))).is_empty():first_ground+=1
- print("R14_SECOND_READY first_ground=",first_ground," launch_ready=",screen.call("can_request_mission_start")," base_presence=",base.call("get_payload_presence",craft_id))
- check(first_ground==payload.size(),"first seven remain on mission ground while five replacements board")
- print("R14_POINTS_BOUNDARY second crew boarded; no second drop, 24-actor or performance claim")
+ var reinforcements:=remaining_ids.duplicate()
+ reinforcements.append(last_id)
+ if not check(_ground_identities_current(first_crew,sim,registry) and _ground_identities_current(first_enemies,sim,registry),"five replacements board while every original crew and enemy identity stays bound"):await finish();return
+ if not check(base.call("is_pilot_aboard",craft_id) and screen.call("can_request_mission_start",craft_id),"the original pilot remains aboard and normal second launch is ready"):await finish();return
+ var first_landing: Vector2 = card.get("lz_position", lz)
+ await _run_reinforcement_flight(flow,screen,base,mission,controller,view,sim,registry,terrain,craft_id,pilot_id,reinforcements,first_crew,first_enemies,first_landing)
  await finish()
+
+func _ground_identity(sim:Node,registry:Node,id:String)->Dictionary:
+ var actor:Node=registry.call("get_unit",id)
+ if not is_instance_valid(actor):return {}
+ var state:Dictionary=sim.call("get_hex_unit_state",id)
+ var binding:Dictionary=sim.call("get_hex_actor_execution_binding",id)
+ if state.is_empty() or binding.is_empty():return {}
+ return {"actor":actor.get_instance_id(),"admission":String(state.get("admission_id","")),"binding":binding}
+
+func _ground_identities_current(identities:Dictionary,sim:Node,registry:Node)->bool:
+ for id in identities:
+  if identities[id].is_empty() or _ground_identity(sim,registry,String(id))!=identities[id]:return false
+ return not identities.is_empty()
+
+func _find_second_lz(controller:Node,terrain:Node,craft:String,preferred:Vector2)->Vector2:
+ var map:TerrainMapData=controller.get_parent().get_node("MissionSetup").get("_loaded_terrain_map_data")
+ var pads:Array[Vector2]=[]
+ for deck:Dictionary in FIELD_LANDING.authored_decks(map):
+  var raw:Array=deck.get("center",[])
+  if raw.size()!=2:continue
+  var plane:=Vector2(float(raw[0]),float(raw[1]))
+  pads.append(terrain.call("grid_to_world",HEX.round_axial(HEX.plane_to_axial(plane))))
+ pads.sort_custom(func(a:Vector2,b:Vector2)->bool:return a.distance_squared_to(preferred)<b.distance_squared_to(preferred))
+ for pad in pads:
+  var landing:Dictionary=controller.call("_prepare_ground_ship_landing",craft,{"requested_lz_position":pad,"resolved_lz_position":pad})
+  print("R14_SECOND_AUTHORED_LZ pad=",pad," result=",landing.get("reason","ok"))
+  if landing.get("ok",false):return pad
+ var center:Vector2i=terrain.call("world_to_grid",preferred)
+ var reasons := {}
+ for radius in range(25):
+  for dx in range(-radius,radius+1):
+   for dy in range(-radius,radius+1):
+    if maxi(absi(dx),absi(dy))!=radius:continue
+    var candidate:Vector2=terrain.call("grid_to_world",center+Vector2i(dx,dy))
+    var landing:Dictionary=controller.call("_prepare_ground_ship_landing",craft,{
+     "requested_lz_position":candidate,"resolved_lz_position":candidate,
+    })
+    if landing.get("ok",false):
+     print("R14_SECOND_LZ location=",center+Vector2i(dx,dy)," radius=",radius," refused=",reasons)
+     return candidate
+    var reason:=String(landing.get("reason","unknown"))
+    reasons[reason]=int(reasons.get(reason,0))+1
+ print("R14_SECOND_LZ_REJECTIONS ",reasons)
+ return Vector2.INF
+
+func _run_reinforcement_flight(flow:Node,screen:Node,base:Node,mission:Node,controller:Node,view:Node,sim:Node,registry:Node,terrain:Node,craft:String,pilot:String,reinforcements:PackedStringArray,originals:Dictionary,enemies:Dictionary,preferred_lz:Vector2)->void:
+ var start_time: int = flow.get("_active_mission_started_at_msec")
+ var manifest: Dictionary = screen.call("build_homebase_direct_drop_state_for_craft", craft)
+ var boarding_teams: Dictionary = {}
+ for id in reinforcements:boarding_teams[id]=base.call("get_aboard_fireteam_id",craft,id)
+ print("R14_SECOND_HOME_MANIFEST seats=",base.call("get_aboard_personnel",craft)," staged=",manifest.get("embarked_unit_ids",[])," boarding_teams=",boarding_teams)
+ screen.call("request_mission_start",craft)
+ var transfer:Dictionary=flow.call("_find_pending_mission_craft_transfer",craft)
+ print("R14_SECOND_TRANSFER ",transfer," error=",screen.get_meta("singleplayer_departure_error",{}))
+ if not check(transfer.get("phase")=="to_mission" and flow.call("get_active_mission")==mission,"normal second start creates a real transfer and keeps the existing mission node"):return
+ if not check(start_time>0 and int(flow.get("_active_mission_started_at_msec"))==start_time,"second launch keeps the original mission clock"):return
+ var expected:=reinforcements.duplicate()
+ expected.sort()
+ var waiting:=await wait_for(func():
+  var card:Dictionary=controller.call("_find_mission_dropship_card_entry",craft)
+  var aboard:=PackedStringArray(card.get("embarked_unit_ids",[]))
+  aboard.sort()
+  return card.get("state")=="waiting" and aboard==expected and card.get("pilot_unit_id")==pilot and Dictionary(flow.get("_aircraft_location_by_craft")).get(craft)=="mission"
+ ,80.0)
+ if not check(waiting,"same Cutlass reaches the existing mission carrying exactly the five replacements"):
+  print("R14_SECOND_WAIT_DIAGNOSTIC ",controller.call("_find_mission_dropship_card_entry",craft)," locations=",flow.get("_aircraft_location_by_craft"))
+  return
+ if not check(flow.call("get_active_mission")==mission and _ground_identities_current(originals,sim,registry) and _ground_identities_current(enemies,sim,registry),"second arrival still sees the same original crew and enemy actors with the same admissions"):return
+ var still_embarked:=true
+ for id in reinforcements:
+  still_embarked=still_embarked and Dictionary(sim.call("get_hex_unit_state",id)).is_empty()
+ if not check(still_embarked and base.call("is_pilot_aboard",craft),"second arrival has no premature reinforcement spawn and the pilot is aboard"):return
+ # A craft-specific start can leave the Homebase view open after a valid launch.
+ flow.call("_show_mission")
+ await physics_frame
+ await process_frame
+ var lz:=_find_second_lz(controller,terrain,craft,preferred_lz)
+ if not check(lz.is_finite(),"the real landing validator finds a free second LZ on GM02"):return
+ view.call("focus_world_position",lz)
+ controller.call("_on_mission_dropship_card_set_lz_pressed",craft)
+ for i in 3:await process_frame
+ if not check(controller.call("_place_lz_from_screen_position",view.call("world_to_screen_position",lz)),"the normal LZ input accepts the second drop point"):return
+ controller.call("_on_mission_dropship_card_drop_pressed",craft)
+ if not check(await wait_for(func():return Dictionary(controller.call("_find_mission_dropship_card_entry",craft)).get("state")=="inbound",18.0),"the normal second Drop action starts a new inbound approach"):return
+ await _capture(view,sim,originals.keys(),"gm02-zweiter-anflug",lz)
+ if not check(await wait_for(func():return Dictionary(controller.call("_find_mission_dropship_card_entry",craft)).get("state") in ["landed","unloading"],55.0),"the second Cutlass physically lands before unloading"):return
+ var dropped:=await wait_for(func():
+  var state:Dictionary=controller.call("get_planning_state")
+  var card:Dictionary=controller.call("_find_mission_dropship_card_entry",craft)
+  for id in reinforcements:
+   if not Array(state.get("deployed_unit_ids",[])).has(id) or _ground_identity(sim,registry,id).is_empty():return false
+  return Array(card.get("embarked_unit_ids",[])).is_empty()
+ ,100.0)
+ if not check(dropped,"all five replacements unload via the timed second drop"):return
+ var new_crew:Dictionary={}
+ var original_admissions:Dictionary={}
+ for identity in originals.values():original_admissions[identity.admission]=true
+ var admissions_ok:=true
+ for id in reinforcements:
+  var identity:=_ground_identity(sim,registry,id)
+  new_crew[id]=identity
+  var receipt:Dictionary=sim.call("get_hex_ground_deployment_receipt",identity.admission,id)
+  admissions_ok=admissions_ok and receipt.get("ok",false) and not originals.has(id) and not original_admissions.has(identity.admission)
+ if not check(flow.call("get_active_mission")==mission and admissions_ok and new_crew.size()==5 and _ground_identities_current(originals,sim,registry) and _ground_identities_current(enemies,sim,registry),"twelve friendly operators coexist with all original enemy actors and five new authoritative admissions"):return
+ if not check(base.call("is_pilot_aboard",craft) and Dictionary(sim.call("get_hex_unit_state",pilot)).is_empty(),"the same pilot remains aboard and was never deployed"):return
+ var report: Dictionary = flow.call("_build_mission_result",mission,{})
+ var reported_ids := PackedStringArray()
+ for row: Dictionary in Array(report.get("team_states",[])):
+  reported_ids.append(String(row.get("unit_id","")))
+ reported_ids.sort()
+ var actual_ids := PackedStringArray(originals.keys()+new_crew.keys())
+ actual_ids.sort()
+ if not check(reported_ids==actual_ids,"the mission debrief lists the twelve actual deployed actors"):return
+ print("R14_SECOND_DROP_IDENTITIES ",new_crew," original_count=",originals.size()," enemy_count=",enemies.size())
+ await _capture(view,sim,originals.keys()+new_crew.keys(),"gm02-verstaerkung-am-boden",lz)
+ await _verify_reinforcement_order(controller,view,sim,registry,terrain,new_crew,originals,enemies,craft)
+
+func _verify_reinforcement_order(controller:Node,view:Node,sim:Node,registry:Node,terrain:Node,new_crew:Dictionary,originals:Dictionary,enemies:Dictionary,craft:String)->void:
+ var snapshot:Dictionary=sim.call("get_hex_ground_planning_snapshot")
+ var mask:Dictionary=controller.call("get_ground_ship_blocked_cells")
+ if not check(mask.get("ok",false),"actionability uses the authoritative ship clearance mask"):return
+ var all_selectable := true
+ var teams := {}
+ for id in new_crew:
+  var actor:Node=registry.call("get_unit",id)
+  teams[id]={"fireteam":actor.call("get_fireteam_id"),"visible":actor.visible}
+  if not controller.call("select_single_unit",String(id)):all_selectable=false
+ print("R14_SECOND_INPUT_TEAMS ",teams)
+ if not check(all_selectable,"all five reinforced operators appear in selectable tactical fireteams"):return
+ var best:Dictionary={}
+ var nearest_distance:=100000
+ for id in new_crew:
+  var actor:Node=registry.call("get_unit",id)
+  if actor.call("get_vital_state")!="fit":continue
+  var start:Vector2i=snapshot.units_by_id[id].grid
+  for neighbor in terrain.call("get_legal_hex_neighbors",start):
+   if snapshot.occupant_by_grid.has(neighbor) or Array(mask.blocked_cells).has(neighbor):continue
+   for original in originals:
+    var old_grid:Vector2i=snapshot.units_by_id[original].grid
+    var distance:=HEX.distance(neighbor,old_grid)
+    if distance>=nearest_distance or distance>HEX.distance(start,old_grid):continue
+    nearest_distance=distance
+    best={"unit_id":id,"from":start,"target":neighbor,"actor":actor}
+ if not check(not best.is_empty(),"at least one reinforcement has a free move within reach of the original crew"):return
+ if not check(controller.call("select_single_unit",String(best.unit_id)),"the normal tactical selection accepts a reinforced operator"):return
+ var target_position:Vector2=terrain.call("grid_to_world",best.target)
+ if not check(controller.call("_send_direct_unit_command",best.actor,"move",target_position),"the tactical controller submits a real reinforcement move"):return
+ var arrived:=await wait_for(func():
+  var readout:Dictionary=sim.call("get_hex_movement_readout",best.unit_id)
+  var token:=String(readout.get("source_command_id",""))
+  return not token.is_empty() and readout.get("goal_grid")==best.target and bool(sim.call("has_hex_position_arrived",best.unit_id,target_position,token))
+ ,35.0)
+ print("R14_SECOND_MOVE craft=",craft," unit=",best.unit_id," from=",best.from," goal=",best.target," readout=",sim.call("get_hex_movement_readout",best.unit_id))
+ check(arrived and _ground_identities_current(new_crew,sim,registry) and _ground_identities_current(originals,sim,registry) and _ground_identities_current(enemies,sim,registry),"reinforcement physically moves in the same live mission without replacing any actor")
+ await _capture(view,sim,originals.keys()+new_crew.keys(),"gm02-verstaerkung-einsatzbereit")
+
+func _capture(view:Node,sim:Node,ids:Array,filename:String,extra_position:Vector2=Vector2.INF)->void:
+ if DisplayServer.get_name()=="headless" or not OS.get_cmdline_user_args().has("--capture"):return
+ var positions:Array=[]
+ for id in ids:
+  var position:Vector2=sim.call("get_hex_logical_unit_position",String(id))
+  if position.is_finite():positions.append(position)
+ if extra_position.is_finite():positions.append(extra_position)
+ view.call("frame_world_positions",positions,5.0,20.0,60.0)
+ await process_frame
+ await RenderingServer.frame_post_draw
+ var image:=root.get_texture().get_image()
+ check(image!=null and not image.is_empty() and image.save_png("user://"+filename+".png")==OK,"native gameplay frame saved: "+filename)

@@ -1,5 +1,5 @@
 extends Node
-## SimulationRoot-bound owner of base positions and intentions only.
+## SimulationRoot-bound owner of base positions, intentions and crew presence.
 ## Transport membership, pilot assignment, equipment and medical state stay
 ## with the existing owners; this owner never creates a transport payload.
 signal terminal_ready(unit_id: String, terminal_id: String)
@@ -7,6 +7,7 @@ signal state_changed
 const ACTOR = preload("res://scripts/core/base_personnel_actor.gd")
 const HEX_ADMISSION=preload("res://scripts/mission/hex_ground_admission.gd")
 const NAV_PATH := "res://scripts/meta/base_interior_navigation.gd"
+const MISSION_GROUND := "mission_ground"
 var _flow: Node
 var _screen: Node
 var _sim: Node
@@ -15,6 +16,8 @@ var _visible_base_map: RefCounted
 var _registry: Node
 var _layout: Dictionary = {}
 var _states: Dictionary = {}
+var _ground_crew_mission: WeakRef
+var _ground_crew_craft := ""
 var _unavailable_unit_reasons: Dictionary = {}
 var _beds: Dictionary = {}
 var _sequence: int = 0
@@ -973,11 +976,14 @@ func get_snapshot() -> Dictionary:
 	var units: Array = []
 	for id in _states:
 		var entry: Dictionary = _states[id].duplicate(true)
+		entry.erase("boarding_fireteam_id")
 		entry.world_position = get_actor(id).position
 		if not _unit_is_home(String(id)): entry.status="away"
 		units.append(entry)
 	return {"units":units,"layout":_layout,"bed_occupants":_beds.duplicate(),"runtime_authority":"SimulationRoot"}
 func export_state() -> Dictionary:
+	if has_mission_ground_personnel():
+		return _checkpoint_reject("base_checkpoint_mission_ground_unsupported")
 	var units: Dictionary = {}
 	for id in _states:
 		var state: Dictionary = _states[id]
@@ -1184,6 +1190,7 @@ func _cancel(id: String,publish_state:bool=true) -> void:
 	state.action = {}
 	state.status = "outside"
 	state.craft_id = ""
+	state.erase("boarding_fireteam_id")
 	state.rest_automatic=false
 	state.idle_seconds=0.0
 	state.manual_priority_seconds=MANUAL_PRIORITY_SECONDS
@@ -1191,10 +1198,115 @@ func _cancel(id: String,publish_state:bool=true) -> void:
 	if publish_state:state_changed.emit()
 func _unit_is_home(id: String) -> bool:
 	if not _states.has(id): return false
-	if String(_states[id].get("status", "")) == "station": return false
+	if String(_states[id].get("status", "")) in ["station", MISSION_GROUND]: return false
 	var craft:=String(_states[id].get("craft_id",""))
 	if craft.is_empty(): return true
 	return String(Dictionary(_flow.get("_aircraft_location_by_craft")).get(craft,""))=="homebase" and Dictionary(_flow.call("_find_pending_mission_craft_transfer",craft)).is_empty() and String(get_parent().call("get_space_travel_snapshot",craft).get("phase","grounded"))=="grounded"
+
+func get_aboard_personnel(craft_id: String) -> PackedStringArray:
+	var ids := PackedStringArray()
+	if craft_id.is_empty():
+		return ids
+	for unit_id: String in _states:
+		var person: Dictionary = _states[unit_id]
+		if person.get("status") == "aboard" and person.get("craft_id") == craft_id:
+			ids.append(unit_id)
+	return ids
+
+## Identifies the fireteam from the completed physical boarding transaction.
+func get_aboard_fireteam_id(craft_id: String, unit_id: String) -> String:
+	var person: Dictionary = _states.get(unit_id, {})
+	if craft_id.is_empty() or person.get("status") != "aboard" or person.get("craft_id") != craft_id:
+		return ""
+	return String(person.get("boarding_fireteam_id", ""))
+
+
+func has_mission_ground_personnel() -> bool:
+	for person: Dictionary in _states.values():
+		if person.get("status") == MISSION_GROUND:
+			return true
+	return false
+
+func get_mission_ground_personnel(craft_id: String, mission: Node) -> PackedStringArray:
+	var ids := PackedStringArray()
+	if not _is_bound_crew_mission(mission) or _ground_crew_craft != craft_id or not _is_active_crew_mission(mission):
+		return ids
+	for unit_id: String in _states:
+		if _states[unit_id].get("status") == MISSION_GROUND:
+			ids.append(unit_id)
+	return ids
+
+## Flow validates the current tactical receipts and publishes both owners
+## together. This commit changes only the base roster and never emits.
+func _commit_mission_ground_personnel(craft_id: String, mission: Node, unit_ids: PackedStringArray) -> bool:
+	if has_mission_ground_personnel() and (not _is_bound_crew_mission(mission) or _ground_crew_craft != craft_id):
+		return false
+	if not _can_ground_mission_crew(craft_id, mission, unit_ids):
+		return false
+	_ground_crew_mission = weakref(mission)
+	_ground_crew_craft = craft_id
+	for unit_id: String in unit_ids:
+		_states[unit_id].status = MISSION_GROUND
+		_states[unit_id].craft_id = ""
+		_states[unit_id].erase("boarding_fireteam_id")
+	if unit_ids.has(get_gunner_id(craft_id)):
+		release_gunner(craft_id)
+	return true
+
+## Terminal skirmish release returns the roster to real base cells. Use the
+## same admission as base unboarding without assigning anybody a ship seat.
+## Flow must retain the bound mission if this preflight or commit fails.
+func release_mission_ground_personnel(mission: Node) -> bool:
+	if not _checkpoint_owner_bound() or not _is_bound_crew_mission(mission) or _committing_transport:
+		return false
+	var ids := get_mission_ground_personnel(_ground_crew_craft, mission)
+	if ids.is_empty():
+		return false
+	var anchor: Vector2i = _terrain.world_to_grid(_pad_world(_ground_crew_craft))
+	# Admission requires an off-ground home roster entry. Blank craft IDs leave
+	# all ship seats untouched. No callbacks publish this local staging.
+	for unit_id: String in ids:
+		_states[unit_id].status = "aboard"
+	var ticket: Dictionary = _sim.prepare_base_ground_deployment(self, ids, anchor)
+	var committed := ticket
+	if ticket.get("ok", false):
+		var admission_id := String(ticket.admission_id)
+		committed = _sim.commit_base_ground_deployment(self, admission_id, false)
+		if not committed.get("ok", false):
+			_sim.cancel_hex_ground_deployment(admission_id, "skirmish_ground_return_changed")
+	if not committed.get("ok", false):
+		for unit_id: String in ids:
+			_states[unit_id].status = MISSION_GROUND
+		return false
+	for unit_id: String in ids:
+		_states[unit_id].status = "outside"
+	_ground_crew_mission = null
+	_ground_crew_craft = ""
+	_sim.call("_publish_base_ground_actors", ids)
+	return true
+
+func _is_bound_crew_mission(mission: Node) -> bool:
+	return is_instance_valid(mission) and _ground_crew_mission != null and _ground_crew_mission.get_ref() == mission
+
+func _is_active_crew_mission(mission: Node) -> bool:
+	return is_instance_valid(_flow) and is_instance_valid(mission) and mission.is_inside_tree() and not mission.is_queued_for_deletion() and _flow.is_ancestor_of(mission) and _flow.call("get_active_mission") == mission
+
+func _can_ground_mission_crew(craft_id: String, mission: Node, unit_ids: PackedStringArray) -> bool:
+	if craft_id.is_empty() or unit_ids.is_empty() or not _checkpoint_owner_bound() or not _is_active_crew_mission(mission):
+		return false
+	if _committing_transport or _board_groups.has(craft_id) or _boarding_reservations.has(craft_id) or not is_pilot_aboard(craft_id):
+		return false
+	var pilot_id := _gunner_pilot_id(craft_id)
+	var seen := {}
+	for unit_id: String in unit_ids:
+		var person: Dictionary = _states.get(unit_id, {})
+		if seen.has(unit_id) or unit_id == pilot_id or person.get("status") != "aboard" or person.get("craft_id") != craft_id:
+			return false
+		if not Dictionary(person.get("action", {})).is_empty() or not _sim.get_hex_unit_state(unit_id).is_empty():
+			return false
+		seen[unit_id] = true
+	return true
+
 func _at_home() -> bool:
 	for id in _states:
 		if _unit_is_home(String(id)): return true
@@ -1573,6 +1685,7 @@ func _on_tick(_tick: int) -> void:
 			for id in group.ids:
 				_states[id].status = "aboard"
 				_states[id].craft_id = craft
+				_states[id]["boarding_fireteam_id"] = String(group.payload.fireteam_id)
 			_board_groups.erase(craft)
 			state_changed.emit()
 func _reject(reason: String, message: String) -> Dictionary:
@@ -1745,6 +1858,7 @@ func _checkpoint_issue()->String:
 	if not ground_issue.is_empty():return "base_checkpoint_"+ground_issue
 	for current in _states.values():
 		if typeof(current)!=TYPE_DICTIONARY:return "base_checkpoint_invalid_unit"
+		if current.get("status")==MISSION_GROUND:return "base_checkpoint_mission_ground_unsupported"
 		if current.get("status")=="boarding" or Dictionary(current.get("action",{})).get("type") in ["crew_board","pilot_board"]:return "base_checkpoint_transport_pending"
 	return ""
 

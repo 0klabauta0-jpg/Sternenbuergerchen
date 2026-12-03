@@ -1778,6 +1778,29 @@ func build_homebase_direct_drop_state() -> Dictionary:
 	return build_homebase_direct_drop_state_for_craft(_get_homebase_direct_payload_craft_id())
 
 
+## Only projects team and equipment data for the IDs confirmed by the Base owner.
+func build_reinforcement_crew_profiles(ids: PackedStringArray, boarding_teams: PackedStringArray) -> Dictionary:
+	var teams := _build_fireteam_ids_for_units(ids)
+	for index in range(teams.size()):
+		if teams[index].is_empty():
+			teams[index] = boarding_teams[index]
+	var payload_teams := PackedStringArray()
+	for team_id in teams:
+		if not team_id.is_empty() and not payload_teams.has(team_id):
+			payload_teams.append(team_id)
+	var loadouts := _build_homebase_member_loadouts(payload_teams)
+	for id in ids:
+		if not loadouts.has(id):
+			loadouts[id] = _get_member_loadout(id)
+	return {
+		"fireteam_ids": teams,
+		"payload_teams": payload_teams,
+		"configs": _build_homebase_unit_configs_for_unit_ids(ids),
+		"definitions": _filter_fireteam_definitions_for_ids(_get_fireteam_definitions_snapshot(), payload_teams),
+		"loadouts": loadouts,
+	}
+
+
 func build_homebase_direct_drop_state_for_craft(craft_id: String) -> Dictionary:
 	_sanitize_homebase_direct_staging_state()
 	var requested_craft_id: String = craft_id.strip_edges()
@@ -6378,6 +6401,17 @@ func _remove_homebase_direct_payload_fireteam(fireteam_id: String, craft_id: Str
 	if _homebase_dropship_staged_fireteam_ids.is_empty():
 		_homebase_dropship_payload_craft_id = ""
 	elif not _homebase_dropship_payload_craft_id.is_empty() and _get_homebase_direct_payload_fireteam_ids_for_craft(_homebase_dropship_payload_craft_id).is_empty():
+		_homebase_dropship_payload_craft_id = _find_first_homebase_direct_payload_craft_id()
+
+
+## The return coordinator already checked that every member of these teams stayed on the ground.
+## This publishes only the staged craft payload and emits no signals.
+func _publish_returned_empty_craft_payload(craft_id: String, teams: PackedStringArray) -> void:
+	_homebase_dropship_staged_fireteam_ids_by_craft.erase(craft_id)
+	for team_id in teams:
+		_homebase_direct_boarding_state_by_fireteam_id.erase(team_id)
+	_sync_homebase_direct_legacy_payload_list()
+	if _homebase_dropship_payload_craft_id == craft_id:
 		_homebase_dropship_payload_craft_id = _find_first_homebase_direct_payload_craft_id()
 
 

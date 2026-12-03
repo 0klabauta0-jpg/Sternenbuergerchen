@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Zweiter GM02-Transport bringt Verstärkung
+
+Die Cutlass setzt im GM02-Punktegefecht fünf weitere Leute in der laufenden Mission ab. Die sieben ursprünglichen Leute und die Gegner behalten ihre Figuren und Bodenbelegung. Der Start übernimmt die tatsächlichen Passagiere und die beim Boarding bestätigten Trupp-IDs. Native Prüfung mit 89 bestandenen Checks einschließlich Landung, HUD-Auswahl und Bewegungsbefehl. [Aufgabe und Spielprüfung](tasks/REVIEW_HOME_MISSION_CREW_HANDOFF_2026_12_03.md#gm02--zweite-fahrt-im-laufenden-punktegefecht).
+
 ## 2026-12-03 – Kürzere Bildspitzen nach GO und schnellerer Basisstart
 
 Das sichtbare Hexgitter wird abschnittsweise aktualisiert. Gefechtssicht und Gegnerdeckung sparen wiederholte Arbeit, und die eigene Cutlass behält beim An- und Abflug ihre darstellenden Knoten. Briefing, Minikarte und der geprüfte Basisstart verwenden geladene Kartendaten weiter. Der native Vergleich und Save/Continue stehen im [Prüfbeleg](tasks/GO_BASIS_PERFORMANCE_2026_12_03.md).

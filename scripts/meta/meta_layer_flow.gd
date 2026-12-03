@@ -126,6 +126,7 @@ const MISSION_PREVIEW_ENABLED: bool = false
 const MISSION_DROP_SOURCE_FOB := "fob"
 const MISSION_DROP_SOURCE_HOMEBASE_DIRECT := "homebase_direct"
 const MISSION_DROP_SOURCE_HOMEBASE_DIRECT_THEN_FOB := "homebase_direct_then_fob"
+const GM02_POINTS_MAP_PATH := "res://maps/Ground_Mission02_128x128.json"
 const SINGLEPLAYER_RELEASE_DEFAULT_MISSION_ID := "grid_sweep"
 const SKIRMISH_MAP_MISSION_ID := "gefecht_karte" # Gefecht mit Kartenwahl: wird zur Laufzeit in den Einsatzkatalog gesetzt
 const SINGLEPLAYER_BOOTSTRAP_FIRETEAM_ID := "ft1"
@@ -4326,6 +4327,12 @@ func _on_homebase_mission_start_requested() -> void:
 		_active_singleplayer_identity.clear()
 	var had_preview_deployed_payload: bool = _has_preview_deployed_mission_payload()
 	var requested_direct_craft_id: String = _consume_homebase_direct_mission_craft_id()
+	if not requested_direct_craft_id.is_empty() and _gm02_reinforcement_craft(requested_direct_craft_id) \
+			and _has_active_gm02_direct_sortie() and not Array(_mission_planning_state.get("deployed_unit_ids", [])).is_empty():
+		var result := _launch_gm02_reinforcements(requested_direct_craft_id)
+		if not result.get("ok", false):
+			_get_homebase_screen().set_meta("singleplayer_departure_error", result)
+		return
 	_sync_homebase_direct_staging_from_screen()
 	var payload_source: String = MISSION_DROP_SOURCE_HOMEBASE_DIRECT if _has_homebase_direct_payload_from_screen(requested_direct_craft_id) else MISSION_DROP_SOURCE_HOMEBASE_DIRECT_THEN_FOB
 	_sync_fob_dropship_state_into_mission_planning(
@@ -4366,6 +4373,92 @@ func _on_homebase_mission_start_requested() -> void:
 	_start_or_update_active_mission()
 	if keep_homebase_visible:
 		_show_homebase()
+
+
+func _has_active_gm02_direct_sortie() -> bool:
+	return is_instance_valid(_active_mission) and not _active_mission.is_queued_for_deletion() \
+		and is_instance_valid(_singleplayer_runtime) and has_meta("skirmish_points_budget") \
+		and not is_campaign_start() and get_meta("skirmish_map_path", "") == GM02_POINTS_MAP_PATH \
+		and _is_homebase_direct_mission_drop_source()
+
+
+func _gm02_reinforcement_craft(craft_id: String) -> bool:
+	return _homebase_aircraft_definitions.size() == 1 and _find_homebase_aircraft_definition(craft_id).get("model_id") == "cutlass"
+
+
+func _launch_gm02_reinforcements(craft_id: String) -> Dictionary:
+	var unavailable := {"ok": false, "reason": "reinforcement_unavailable",
+		"message": "Verstärkung braucht die zurückgekehrte Cutlass und eine abgesetzte Crew im laufenden Einsatz."}
+	if _aircraft_location_by_craft.get(craft_id) != "homebase" or not _find_pending_mission_craft_transfer(craft_id).is_empty() or not _pending_campaign_mission_result.is_empty():
+		return unavailable
+	if not get_surface_departure_retirement_guard(craft_id).ok:
+		return unavailable
+	var mission: Node = _active_mission
+	var base: Node = _singleplayer_runtime.call("get_base_personnel_runtime")
+	var controller := mission.get_node_or_null("TacticalController")
+	var setup := mission.get_node_or_null("MissionSetup")
+	if base == null or setup == null or controller == null or base.get_mission_ground_personnel(craft_id, mission).is_empty():
+		return unavailable
+	var old_card: Dictionary = controller.call("_find_mission_dropship_card_entry", craft_id)
+	if old_card.get("state") != "to_homebase" or controller.call("_has_live_drop_sequence_for_craft", craft_id):
+		return unavailable
+	var screen: Node = _get_homebase_screen()
+	var drop := _peek_homebase_direct_drop_state(craft_id)
+	var cards: Array = drop.get("mission_drop_cards", [])
+	var pilot := String(drop.get("mission_drop_pilot_unit_id", ""))
+	if screen == null or drop.get("launch_ready_craft_id") != craft_id or cards.size() != 1 or pilot.is_empty():
+		return unavailable
+	var card: Dictionary = cards[0]
+	if card.get("craft_id") != craft_id or pilot != old_card.get("pilot_unit_id") or not base.call("is_pilot_aboard", craft_id) or base.call("is_boarding_in_progress", craft_id):
+		return unavailable
+	# A focused team can omit passengers already boarded in other teams. The
+	# Base transport owner supplies the physically present people for this flight.
+	var ids: PackedStringArray = base.get_aboard_personnel(craft_id)
+	if not ids.has(pilot):
+		return unavailable
+	ids.erase(pilot)
+	if ids.is_empty():
+		return unavailable
+	var boarding_teams := PackedStringArray()
+	for id in ids:
+		boarding_teams.append(base.get_aboard_fireteam_id(craft_id, id))
+	var payload: Dictionary = screen.call("build_reinforcement_crew_profiles", ids, boarding_teams)
+	var teams: PackedStringArray = payload.fireteam_ids
+	if teams.has(""):
+		return {"ok": false, "reason": "reinforcement_fireteam_missing", "message": "Mindestens einer Person an Bord fehlt die Truppzuordnung."}
+	var staged: Dictionary = setup.call("stage_reinforcements", ids, teams, payload.configs, payload.definitions, payload.loadouts)
+	if not staged.get("ok", false):
+		return {"ok": false, "reason": staged.get("reason", "reinforcement_setup_failed"),
+			"message": "Die Verstärkung konnte im laufenden Einsatz nicht bereitgestellt werden."}
+
+	_begin_mission_craft_transfer(craft_id, "to_mission", MISSION_DROPSHIP_TO_MAP_SECONDS, MISSION_DROP_SOURCE_HOMEBASE_DIRECT)
+	_homecoming_forget_craft(craft_id)
+	card["has_lz_position"] = false
+	card["lz_position"] = Vector2.ZERO
+	card["drop_ship_requested"] = false
+	card["drop_ship_staged"] = true
+	card["embarked_unit_ids"] = Array(ids)
+	card["passenger_count"] = ids.size()
+	card["boarded_fireteam_ids"] = Array(payload.payload_teams)
+	card["queued_fireteam_ids"] = Array(payload.payload_teams)
+	card["status_line"] = "Verstärkung im Anflug"
+	var transport_plan := {
+		"mission_drop_cards": cards, "mission_drop_craft_id": craft_id,
+		"embarked_unit_ids": Array(ids), "mission_drop_return_requested": false,
+		"mission_drop_state": "to_mission", "drop_ship_staged": true,
+	}
+	_mission_planning_state.merge(transport_plan, true)
+	_sync_homebase_direct_mission_drop_transport_fields()
+	for key in transport_plan:
+		transport_plan[key] = _mission_planning_state[key]
+	transport_plan["meta_transfer_routes"] = _mission_planning_state.get("meta_transfer_routes", [])
+	controller.call("apply_meta_transport_planning_delta", transport_plan)
+	_mission_planning_state.merge(Dictionary(controller.call("get_planning_state")), true)
+	_selected_unit_ids = PackedStringArray(setup.get("selected_team_unit_ids"))
+	_selected_fireteam_ids = PackedStringArray(setup.get("selected_team_fireteam_ids"))
+	_refresh_homebase_screen()
+	_ensure_transport_timer_state()
+	return {"ok": true}
 
 
 func _on_homebase_aircraft_add_requested(base_craft_type: String) -> void:
@@ -4909,6 +5002,16 @@ func _connect_mission_end(mission_instance: Node) -> void:
 func _on_mission_combat_resolved(mission_result: Dictionary) -> void:
 	if _active_mission == null:
 		return
+	if _has_active_gm02_direct_sortie():
+		var base: Node = _singleplayer_runtime.call("get_base_personnel_runtime")
+		if base != null and base.call("has_mission_ground_personnel"):
+			if not base.call("release_mission_ground_personnel", _active_mission):
+				_pending_campaign_mission_result = mission_result.duplicate(true)
+				_get_homebase_screen().set_meta("singleplayer_departure_error", {
+					"ok": false, "reason": "ground_crew_return_pending", "message": "Die Einsatzcrew wartet auf freie Plätze an der Heimatbasis.",
+				})
+				return
+			base.call_deferred("emit_signal", "state_changed")
 	var resolved_result: Dictionary = mission_result.duplicate(true)
 	var failed_extraction := false
 	# Nur Kampagne und nur mit gueltigen Regeln ({} sonst): dann gelten Verwundung, Tod und Totalverlust.
@@ -6019,19 +6122,21 @@ func _return_homebase_direct_craft_after_mission() -> void:
 func _build_mission_result(mission_instance: Node, mission_result: Dictionary) -> Dictionary:
 	var result_unit_ids: PackedStringArray = _selected_unit_ids.duplicate()
 	var result_fireteam_ids: PackedStringArray = _selected_fireteam_ids.duplicate()
-	if is_campaign_start():
+	var campaign := is_campaign_start()
+	var runtime_selection: bool = mission_instance == _active_mission and _has_active_gm02_direct_sortie()
+	if campaign or runtime_selection:
 		var setup: Node = mission_instance.get_node_or_null("MissionSetup")
 		if setup != null:
 			result_unit_ids = PackedStringArray(setup.get("selected_team_unit_ids"))
 			result_fireteam_ids = PackedStringArray(setup.get("selected_team_fireteam_ids"))
 	var team_states: Array = []
-	var casualty_context: Dictionary = _build_campaign_casualty_context(mission_instance) if is_campaign_start() else {}
-	var friendly_slot_count: int = mini(result_unit_ids.size(), FRIENDLY_NODE_NAMES.size())
+	var casualty_context: Dictionary = _build_campaign_casualty_context(mission_instance) if campaign else {}
+	var simulation := mission_instance.get_node_or_null("SimulationRoot") if runtime_selection else null
+	var friendly_slot_count: int = result_unit_ids.size() if runtime_selection else mini(result_unit_ids.size(), FRIENDLY_NODE_NAMES.size())
 	for slot_index in range(friendly_slot_count):
-		var node_name: String = String(FRIENDLY_NODE_NAMES[slot_index])
 		var requested_unit_id: String = String(result_unit_ids[slot_index])
 
-		var unit = mission_instance.get_node_or_null(node_name)
+		var unit := _resolve_mission_result_unit(mission_instance, simulation, requested_unit_id, slot_index, runtime_selection)
 		if unit == null:
 			continue
 
@@ -6055,7 +6160,7 @@ func _build_mission_result(mission_instance: Node, mission_result: Dictionary) -
 			"vital_state": vital_state,
 			"health_points": health_points,
 		}
-		if is_campaign_start():
+		if campaign:
 			team_state.merge(_campaign_casualty_fields_for_unit(unit, resolved_unit_id, casualty_context))
 		team_states.append(team_state)
 
@@ -6082,6 +6187,22 @@ func _build_mission_result(mission_instance: Node, mission_result: Dictionary) -
 	if not mini_aar_debrief.is_empty():
 		merged_result["mini_aar_debrief"] = mini_aar_debrief
 	return merged_result
+
+
+## Runtime results include selected actors the mission Root knows, including
+## passengers outside the active ground registry.
+func _resolve_mission_result_unit(mission_instance: Node, simulation: Node, unit_id: String, slot_index: int, runtime_selection: bool) -> Node:
+	if runtime_selection and simulation != null and simulation.has_method("_resolve_known_unit_for_contract"):
+		var actor: Variant = simulation.call("_resolve_known_unit_for_contract", unit_id)
+		if is_instance_valid(actor) and actor is Node and mission_instance.is_ancestor_of(actor) \
+				and actor.has_method("get_unit_id") and String(actor.call("get_unit_id")) == unit_id:
+			return actor
+	if slot_index >= FRIENDLY_NODE_NAMES.size():
+		return null
+	var legacy := mission_instance.get_node_or_null(FRIENDLY_NODE_NAMES[slot_index])
+	if runtime_selection and legacy != null and legacy.has_method("get_unit_id") and String(legacy.call("get_unit_id")) != unit_id:
+		return null
+	return legacy
 
 
 ## Regeln einmal laden und merken. Ungueltig oder fehlend: leeres Dictionary;
@@ -6792,7 +6913,40 @@ func _complete_mission_craft_transfer(entry: Dictionary) -> void:
 			_aircraft_location_by_craft[craft_id] = "fob"
 		"to_homebase":
 			_aircraft_location_by_craft[craft_id] = "homebase"
+			if entry.get("payload_source") == MISSION_DROP_SOURCE_HOMEBASE_DIRECT and _has_active_gm02_direct_sortie() and _gm02_reinforcement_craft(craft_id):
+				_commit_gm02_ground_crew_at_homecoming(craft_id)
 			call_deferred("_finish_singleplayer_visit_if_returned")
+
+
+## Only the confirmed unload from this ship can remove a passenger from its Home seats.
+func _commit_gm02_ground_crew_at_homecoming(craft_id: String) -> void:
+	var mission: Node = _active_mission
+	var controller := mission.get_node_or_null("TacticalController")
+	var base: Node = _singleplayer_runtime.call("get_base_personnel_runtime")
+	var screen: Node = _get_homebase_screen()
+	if controller == null or base == null or screen == null:
+		return
+	var card: Dictionary = controller.call("_find_mission_dropship_card_entry", craft_id)
+	if card.get("state") != "to_homebase" or card.get("passenger_count") != 0 or not Array(card.get("embarked_unit_ids", [])).is_empty():
+		return
+	var pilot := String(card.get("pilot_unit_id", ""))
+	if pilot.is_empty() or pilot != String(screen.call("_get_assigned_pilot_id", craft_id)) or not base.call("is_pilot_aboard", craft_id):
+		return
+
+	var grounded: PackedStringArray = base.get_aboard_personnel(craft_id)
+	grounded.erase(pilot)
+	for id in grounded:
+		if Dictionary(controller.call("get_confirmed_craft_ground_transfer", craft_id, id)).is_empty():
+			return
+	var staged: PackedStringArray = screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw", craft_id)
+	for team_id in staged:
+		var members: PackedStringArray = screen.call("_get_member_unit_ids_for_fireteam", team_id)
+		for id in members:
+			if not grounded.has(id):
+				return
+	if base.call("_commit_mission_ground_personnel", craft_id, mission, grounded):
+		screen.call("_publish_returned_empty_craft_payload", craft_id, staged)
+		base.state_changed.emit()
 
 
 func _get_mission_craft_transfer_default_duration(phase: String) -> float:
