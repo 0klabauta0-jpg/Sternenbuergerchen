@@ -133904,6 +133904,7 @@
 	],
 	"terrain_height_rules": "explicit_hex_ramps_v1",
 	"place_presentation": {
+		"frontier_reference_style": true,
 		"rock_surface_cells": [
 			[
 				-11,

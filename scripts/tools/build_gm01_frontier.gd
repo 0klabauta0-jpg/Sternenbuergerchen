@@ -132,7 +132,7 @@ static func compose_payload(layout: Dictionary) -> Dictionary:
 	payload["terrain_visual_theme_id"] = "frontier_illustrated_v1"
 	payload["authored_visual_layout_id"] = LAYOUT.LAYOUT_ID
 	if bool(layout.get("field_layout", false)):
-		payload["place_presentation"] = {"authored_landing_decks": layout.get("pad_decks", [])}
+		payload["place_presentation"] = {"authored_landing_decks": layout.get("pad_decks", []), "frontier_reference_style": true}
 		if layout.get("field_installations", false):
 			payload.place_presentation[LAYOUT.FIELD_INSTALLATIONS_KEY] = true
 		if layout.get("field_fixtures", false):
@@ -228,7 +228,7 @@ static func adopt_field_layout(live: Dictionary, legacy: Dictionary, field: Dict
 				tile.erase(key)
 	var presentation: Dictionary = updated.get("place_presentation", {})
 	presentation["authored_landing_decks"] = decks
-	for key: String in [LAYOUT.FIELD_INSTALLATIONS_KEY, LAYOUT.FIELD_FIXTURES_KEY]:
+	for key: String in [LAYOUT.FIELD_INSTALLATIONS_KEY, LAYOUT.FIELD_FIXTURES_KEY, "frontier_reference_style"]:
 		if field.place_presentation.get(key, false):
 			presentation[key] = true
 		else:

@@ -1,0 +1,203 @@
+{
+  "reference": "Stilbild-Zoom2.png",
+  "reference_png_sha256": "4d816a637192814fee17d17662394cca86cfd817701f6a705f0b6b2d24c53cdf",
+  "lab_author_script_sha256": "a0ba66c2b1e0c495ac952303f6f1cec82108cbdbd4f0f760417fad6c5c8d17b8",
+  "recovered_mesh_sha256": "32bf02f848dbebb32247df372af79fbe42e7d08d826b1a0ca6650dfb7e0f660c",
+  "recovered_mesh_bytes": 29014224,
+  "recovered_mesh_triangles": 802294,
+  "recovered_predecessor_mesh_sha256": "249773ebe97d030f767bf32a5b1d44fd7da8850c4a53a2fb289f7f61d2d01e34",
+  "fable_originals": {
+    "gelaende_pumpstation_umland.glb": "962265c6ffb189f27a9828bd8564910e0d31e8f64b45cff158d71ecb2739e69f",
+    "gelaende_pumpstation_bruch.glb": "3df91ef7e8c1e7cf53375e1315ec43ee4aa3c1229d5e6aec843dc03c0eacaf8a"
+  },
+  "heightmap": {
+    "path": "heightmap.f32",
+    "resolution": [
+      1641,
+      1641
+    ],
+    "origin_m": [
+      -205.0,
+      -205.0
+    ],
+    "spacing_m": 0.25,
+    "order": "little-endian float32; z rows, x columns",
+    "sha256": "2e0d5f21317357a53fee01312035be6d623b93fd5804db479402fbcac7c1d82d"
+  },
+  "crop_xz_m": [
+    -120.0,
+    -74.0,
+    260.0,
+    179.0
+  ],
+  "crop_mesh_sha256": "3c7a198f9854c8323ec29bd4811539ebcff696103e8882c7a0614476c74c01e6",
+  "native_surface_parts": [
+    {
+      "part": 0,
+      "source_triangles": 225715,
+      "interior_triangles_preserved": 225715,
+      "triangles": 225715,
+      "vertices": 113517
+    },
+    {
+      "part": 1,
+      "source_triangles": 147053,
+      "interior_triangles_preserved": 117807,
+      "triangles": 118136,
+      "vertices": 62159
+    },
+    {
+      "part": 2,
+      "source_triangles": 429526,
+      "interior_triangles_preserved": 108516,
+      "triangles": 111744,
+      "vertices": 62973
+    }
+  ],
+  "production_anchor_xz": [
+    -4.75,
+    -2.869752422706632
+  ],
+  "world_units_per_lab_metre": 1.1632,
+  "camera": {
+    "focus_m": [
+      -0.2,
+      0.3,
+      2.8
+    ],
+    "position_m": [
+      95.27843,
+      95.13006,
+      98.27843
+    ],
+    "orthographic_size_m": 108.940849304199,
+    "keep_aspect": "height",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "near_m": 0.05,
+    "far_m": 600.0
+  },
+  "source_lab_from_pictures": "Sternenbürger/Frontier-Labor-20261202/Pumpstation",
+  "source_scene": "Stilbild/Station.tscn",
+  "geometry_policy": "Interior triangles retain original archived vertex attributes and indices modulo reindexing. Only boundary triangles are cut to the playable-map window.",
+  "lighting_lab_metres": {
+    "sun_rotation_degrees": [
+      -47,
+      30,
+      0
+    ],
+    "sun_color_srgb": "#fff0df",
+    "sun_energy": 1.22,
+    "shadow_bias": 0.1,
+    "shadow_normal_bias": 2.0,
+    "shadow_max_distance_m": 185.0,
+    "shadow_pancake_size_m": 20.0,
+    "shadow_mode": "4 splits",
+    "environment_path": "environment.tres",
+    "ambient_srgb": "#b6bbd1",
+    "ambient_energy": 0.58,
+    "fog_depth_m": [
+      182.0,
+      340.0
+    ],
+    "ssao_radius_m": 0.72
+  },
+  "native_package": {
+    "terrain.scn": {
+      "bytes": 28006194,
+      "sha256": "ee51985c7e7facac8310e2a8f9b40b56aa82f34f13bc13028ed3f3bacceafc3f"
+    },
+    "details.scn": {
+      "bytes": 9272707,
+      "sha256": "d4a2168d14a94eb2ab841fc80813cc975dfab343f400cc0b6d3d08e856724519"
+    },
+    "environment.tres": {
+      "bytes": 1054,
+      "sha256": "279ff9139b05f954a73c3ee271e84fe23f367f94433105953c7c585471ff0b9e"
+    },
+    "apron.scn": {
+      "bytes": 3043358,
+      "sha256": "41e48dc354ccf0e19acc31255dc47b618fc8624dea0cc4141abd5a1c53871c19"
+    }
+  },
+  "native_export": {
+    "engine": "Godot 4.6.2 official 71f334935",
+    "renderer": "Forward+ Vulkan",
+    "embedded_textures": 15,
+    "detail_batches": 10,
+    "detail_instances": 1343
+  },
+  "apron": {
+    "path": "apron.scn",
+    "navigation": false,
+    "strips": {
+      "north": {
+        "bounds_xz_m": [
+          -155.0,
+          -153.0,
+          310.0,
+          74.55
+        ],
+        "surface_parts": [
+          {
+            "part": 0,
+            "source_triangles": 225715,
+            "interior_triangles_preserved": 0,
+            "triangles": 0,
+            "vertices": 0
+          },
+          {
+            "part": 1,
+            "source_triangles": 147053,
+            "interior_triangles_preserved": 20414,
+            "triangles": 21536,
+            "vertices": 13223
+          },
+          {
+            "part": 2,
+            "source_triangles": 429526,
+            "interior_triangles_preserved": 92516,
+            "triangles": 94880,
+            "vertices": 53334
+          }
+        ],
+        "crop_mesh_sha256": "8a41fbc91852b7ef5069c6853b5dc63fb0e93c542e804f1f1b5cec433435707b"
+      },
+      "south": {
+        "bounds_xz_m": [
+          -155.0,
+          112.42,
+          310.0,
+          40.58
+        ],
+        "surface_parts": [
+          {
+            "part": 0,
+            "source_triangles": 225715,
+            "interior_triangles_preserved": 0,
+            "triangles": 0,
+            "vertices": 0
+          },
+          {
+            "part": 1,
+            "source_triangles": 147053,
+            "interior_triangles_preserved": 0,
+            "triangles": 0,
+            "vertices": 0
+          },
+          {
+            "part": 2,
+            "source_triangles": 429526,
+            "interior_triangles_preserved": 52780,
+            "triangles": 55661,
+            "vertices": 34106
+          }
+        ],
+        "crop_mesh_sha256": "db6be018142d1c91b1b2d290c6f31f32373cc3a0afaa450cd7e105d60e8377c2"
+      }
+    },
+    "uses_core_material_slots": true
+  }
+}

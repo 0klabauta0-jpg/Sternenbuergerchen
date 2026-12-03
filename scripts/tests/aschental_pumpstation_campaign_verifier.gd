@@ -8,14 +8,14 @@ const FORECOURT := Vector2i(-20, 3)
 const HOME_DOOR := Vector2i(-18, 0)
 const GANG := Vector2i(-5, -6)
 const HALL_PORT := Vector2i(4, -6)
-const STANDARD_DECK := Vector2i(24, -24)
-const FREE_FIELD := Vector2i(-50, -6)
-const SALVAGE_LZ := Vector2i(132, -49)
+const STANDARD_DECK := Vector2i(25, -22)
+const FREE_FIELD := Vector2i(-38, 6)
+const SALVAGE_LZ := Vector2i(136, -50)
 const WRECK_ID := "freighter_wreck_01"
 
 
 func _using_standard_deck() -> bool:
-	return not _using_free_field()
+	return not (_using_free_field() or _using_wreck_site())
 
 
 func _using_free_field() -> bool:
@@ -26,24 +26,28 @@ func _using_wreck_site() -> bool:
 	return OS.get_cmdline_user_args().has("--wreck")
 
 
-func _landing_target(map) -> Vector2:
+func _landing_grid() -> Vector2i:
 	if _using_wreck_site():
-		return map.get_tile_at_grid(SALVAGE_LZ).world_position
+		return SALVAGE_LZ
 	if _using_free_field():
-		return map.get_tile_at_grid(FREE_FIELD).world_position
-	# Choose a visible cell away from the center. The real map click must
-	# select the pad center, and the ground owner must bind the full hull.
-	var candidate = map.get_tile_at_grid(STANDARD_DECK + Vector2i(2, -2))
-	return candidate.world_position
+		return FREE_FIELD
+	# The real map click selects the pad center from an off-center cell.
+	return STANDARD_DECK + Vector2i(2, -2)
+
+
+func _landing_target(map) -> Vector2:
+	return map.get_tile_at_grid(_landing_grid()).world_position
+
 
 func _dump(stage: String) -> void:
-	if stage == "lz_pick" and (_using_standard_deck() or _using_free_field()):
+	if stage == "mission_creation":
+		print("ASCHENTAL_PREPARATION ", _flow.call("get_surface_preparation_snapshot", _craft_id))
+	if stage == "lz_pick":
 		var mission: Node = _flow.get("_active_mission")
 		var controller: Node = mission.get_node("TacticalController")
 		var view: Node = mission.get_node("Primary3DView")
 		var registry: Node = controller.call("_get_terrain_registry")
-		var grid := FREE_FIELD if _using_free_field() else STANDARD_DECK + Vector2i(2, -2)
-		var click: Vector2 = registry.grid_to_world(grid)
+		var click: Vector2 = registry.grid_to_world(_landing_grid())
 		var screen: Vector2 = view.world_to_screen_position(click)
 		print("LANDING_DIAGNOSTIC ", controller.get("_last_command_text"),
 			" clicked=", view.screen_to_grid_position(screen),
@@ -138,6 +142,16 @@ func _run() -> void:
 			sim = mission.get_node("SimulationRoot")
 			leader = controller.call("_get_campaign_sortie_unit", "campaign_leader") as Node2D
 			controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	var capture := OS.get_environment("SB_ASCHENTAL_CAMPAIGN_CAPTURE")
+	if not capture.is_empty() and _failed == 0 and not _using_free_field() and DisplayServer.get_name() != "headless":
+		var view: Node = mission.get_node("Primary3DView")
+		if _check(view.call("frame_aschental_reference"), "campaign uses the registered reference camera"):
+			for frame in 24:
+				view.call("_request_viewport_redraw", true)
+				await RenderingServer.frame_post_draw
+			var shot := root.get_texture().get_image()
+			_check(shot.get_size() == Vector2i(1920, 1080) and shot.save_png(capture) == OK,
+				"1920 × 1080 in-game campaign view saved")
 	await _finish()
 
 
