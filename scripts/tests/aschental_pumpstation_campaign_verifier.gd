@@ -7,6 +7,34 @@ const FORECOURT := Vector2i(-20, 3)
 const HOME_DOOR := Vector2i(-18, 0)
 const GANG := Vector2i(-5, -6)
 const HALL_PORT := Vector2i(4, -6)
+const STANDARD_DECK := Vector2i(24, -24)
+
+
+func _using_standard_deck() -> bool:
+	return OS.get_cmdline_user_args().has("--standard-deck")
+
+
+func _landing_target(map) -> Vector2:
+	if not _using_standard_deck():
+		return super._landing_target(map)
+	# Choose a visible cell away from the center. The real map click must
+	# select the pad center, and the ground owner must bind the full hull.
+	var candidate = map.get_tile_at_grid(STANDARD_DECK + Vector2i(2, -2))
+	return candidate.world_position
+
+func _dump(stage: String) -> void:
+	if stage == "lz_pick" and _using_standard_deck():
+		var mission: Node = _flow.get("_active_mission")
+		var controller: Node = mission.get_node("TacticalController")
+		var view: Node = mission.get_node("Primary3DView")
+		var registry: Node = controller.call("_get_terrain_registry")
+		var click: Vector2 = registry.grid_to_world(STANDARD_DECK + Vector2i(2, -2))
+		var screen: Vector2 = view.world_to_screen_position(click)
+		print("STANDARD_DECK_DIAGNOSTIC ", controller.get("_last_command_text"),
+			" clicked=", view.screen_to_grid_position(screen),
+			" check=", controller.call("_validate_campaign_field_lz", click))
+	super._dump(stage)
+
 
 func _expected_crew_count() -> int:
 	return 1
@@ -44,7 +72,17 @@ func _run() -> void:
 	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
 	var passed_cells: Dictionary = {}
 	var sim: Node = mission.get_node("SimulationRoot")
-	for cell in [HALL_PORT, FORECOURT]:
+	var use_deck := _using_standard_deck()
+	if use_deck:
+		var landed: Vector2 = controller.call("_campaign_landed_craft_position", _craft_id)
+		var recorded: Dictionary = controller.get("_field_landing_by_craft").get(_craft_id, {})
+		var profile: Dictionary = recorded.get("ground_body_profile", {})
+		_check(terrain.call("world_to_grid", landed) == STANDARD_DECK
+			and is_equal_approx(float(profile.get("model_scale", 0.0)), 0.88),
+			"normal campaign click lands the full-size ship in the deck center")
+	var walk_targets := [FORECOURT, HALL_PORT, FORECOURT] if use_deck else [HALL_PORT, FORECOURT]
+	for index in walk_targets.size():
+		var cell: Vector2i = walk_targets[index]
 		var target: Vector2 = terrain.call("grid_to_world", cell)
 		controller.call("_create_waypoints_for_selected_fireteams", target, true)
 		if not _check(controller.call("execute_selected_fireteam_orders"), "normal tactical move ordered to %s" % str(cell)): break
@@ -56,7 +94,8 @@ func _run() -> void:
 			return not moving and HEX.distance(current, cell) <= 1, 90000, "campaign leader reaches the formation around %s" % str(cell)):
 			print("PUMP_WALK_DIAGNOSTIC ", sim.get_hex_movement_readout("campaign_leader"))
 			break
-		_check(passed_cells.has(HOME_DOOR) and passed_cells.has(GANG), "actual formation crossed the Homepod door and the connecting gang")
+		if not use_deck or index > 0:
+			_check(passed_cells.has(HOME_DOOR) and passed_cells.has(GANG), "actual formation crossed the Homepod door and the connecting gang")
 		print("PUMPSTATION_WALK_CELLS ", passed_cells.keys())
 		passed_cells.clear()
 		if cell == HALL_PORT:

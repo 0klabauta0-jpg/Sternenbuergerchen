@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Maßhaltige Standarddecks und GM01-Fracht
+
+Zehn Standarddecks verwenden die benötigte Stellfläche der Cutlass und Buccaneer. GM01 erhält außerdem drei maßhaltige Frachtcontainer mit abgeleiteter Hindernis- und Deckungsbelegung. Die fünf Vorgängerkarten bleiben über ihre Registry-Fingerprints für laufende Einsätze adressierbar. [Karten, Koordinaten und Prüfungen](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md).
+
 ## 2026-12-03 – Worktree-Abschluss und begrenzter Testcache
 
 Abgeschlossene kurzlebige Arbeitskopien werden nach Main-Nachweis und Prüfung der lokalen Dateien ausgetragen. Isolierte Reviews verlinken nur den Importbestand. Neuimporte laufen mit eigenem Cache. Der Windows-Test öffnete eine importierte Textur im isolierten Godot-4.6.2-Profil und bestätigte einen privaten Neuimport. [Auftrag und Prüfung](tasks/WORKTREE_CACHE_ABSCHLUSS_2026_12_03.md).

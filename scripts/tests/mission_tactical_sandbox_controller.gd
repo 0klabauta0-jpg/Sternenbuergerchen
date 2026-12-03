@@ -3989,6 +3989,12 @@ func _place_lz_from_screen_position(screen_position: Vector2) -> bool:
 			_last_command_text = String(validation.get("message", "Landezone ist blockiert"))
 			_update_ui()
 			return false
+		candidate_lz_position = validation.position
+	else:
+		var deck: Variant = FIELD_LANDING.authored_deck_center(
+			_get_active_mission_terrain_map_data_for_readability(), _get_terrain_registry(), candidate_lz_position)
+		if deck is Vector2:
+			candidate_lz_position = deck
 	if not tile_context.is_empty():
 		_set_selected_tile_context(tile_context, "", false, false)
 	if _should_route_dropship_command_through_network_authority():
@@ -35665,6 +35671,12 @@ func _prepare_ground_ship_landing(craft_id:String,candidate:Dictionary)->Diction
 	if _requires_hex_deployment_owner() and not _has_live_hex_deployment_owner():return {"ok":false,"reason":"hex_ground_unavailable"}
 	var position:Variant=landing.get("resolved_lz_position",_cards.lz_position)
 	if not position is Vector2 or not position.is_finite():return {"ok":false,"reason":"ground_ship_position_unavailable"}
+	# Revalidate the chosen center for starts that did not come from a local
+	# click, including plans received from a connected client.
+	var deck: Variant = FIELD_LANDING.authored_deck_center(
+		_get_active_mission_terrain_map_data_for_readability(), _get_terrain_registry(), position)
+	if deck is Vector2:
+		position = deck
 	var craft:Dictionary=_find_mission_dropship_card_entry(craft_id)
 	var approach:String=_sanitize_approach_angle_name(String(craft.get("approach_angle",_get_approach_angle_name())))
 	var projection:Dictionary=_read_ground_ship_landing_projection(craft,position,approach)
@@ -35737,7 +35749,8 @@ func _campaign_occupied_landing_positions() -> Array:
 func _validate_campaign_field_lz(position: Vector2) -> Dictionary:
 	var registry = _get_terrain_registry()
 	if registry == null: return {"ok":false, "reason":"terrain_unavailable"}
-	var cell: Vector2i = registry.call("world_to_grid", position)
+	var center: Variant = FIELD_LANDING.authored_deck_center(_get_active_mission_terrain_map_data_for_readability(), registry, position)
+	var cell: Vector2i = registry.call("world_to_grid", center if center is Vector2 else position)
 	var checked: Dictionary = FIELD_LANDING.validate(registry, cell, _campaign_occupied_landing_positions())
 	if bool(checked.get("ok", false)) and _campaign_cell_is_plateau(registry, cell):
 		# A4: Auf einem Plateau braucht der Rumpf eine Landeflaeche (Ring >= 7); sonst ragt er ueber die Wand und die Landung scheitert erst beim Absetzen.
@@ -35753,7 +35766,13 @@ func _campaign_cell_is_plateau(registry, cell: Vector2i) -> bool:
 	return layout != null and layout.is_top_field(cell)
 
 func _resolve_campaign_field_lz() -> Dictionary:
-	return FIELD_LANDING.resolve(_get_terrain_registry(), _cards.lz_position, _cards.craft_id + str(_cards.lz_position), _mission_drop_pilot_skill(),0.5, _campaign_occupied_landing_positions(), AIR_DEFENSE_PLAN.lz_radius_factor_for_style(_cards.approach_style))
+	var registry: Node = _get_terrain_registry()
+	var center: Variant = FIELD_LANDING.authored_deck_center(_get_active_mission_terrain_map_data_for_readability(), registry, _cards.lz_position)
+	var radius := 0.0 if center is Vector2 else AIR_DEFENSE_PLAN.lz_radius_factor_for_style(_cards.approach_style)
+	var requested := Vector2(center) if center is Vector2 else _cards.lz_position
+	return FIELD_LANDING.resolve(registry, requested, _cards.craft_id + str(_cards.lz_position), _mission_drop_pilot_skill(),
+		0.5, _campaign_occupied_landing_positions(), radius)
+
 
 func _mission_drop_pilot_skill() -> float:
 	return _mission_drop_pilot_skill_for_craft(_cards.craft_id)

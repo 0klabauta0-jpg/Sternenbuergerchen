@@ -15,6 +15,14 @@ const OUTPOST_REFERENCES := {
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_before_outpost_sites.json",
 	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/gm02_before_outpost_sites.json",
 }
+const STANDARD_PADS_KIND := "standard_landing_decks_previous"
+const STANDARD_PAD_REFERENCES := {
+	"res://maps/Ground_Mission01_32x32.json": "res://data/reference/field_scale_legacy/Ground_Mission01_32x32_before_standard_pads.json",
+	"res://maps/satellite_crash_site.json": "res://data/reference/field_scale_legacy/satellite_crash_site_before_standard_pads.json",
+	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_standard_pads.json",
+	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_standard_pads.json",
+	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128_before_standard_pads.json",
+}
 const POLISA := "res://maps/polisa_station.json"
 const POLISA_PREVIOUS := "res://data/reference/field_scale_legacy/polisa_before_field_scale.json"
 const POLISA_FINGERPRINT := "13265ebd4573223c8142e7324f539b60eeda9938e06e0434ba9aaae047c16be9"
@@ -36,6 +44,9 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 	if path == POLISA and map_id == "Polisa / Freie Raumstation" and fingerprint == POLISA_FINGERPRINT:
 		return {"map_id": map_id, "fingerprint": fingerprint}
 	var candidates: Array[Dictionary] = []
+	var prior_pads := _standard_pad_reference(path)
+	if not prior_pads.is_empty():
+		candidates.append(prior_pads)
 	if path == "res://maps/windbruch_outpost.json":
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(WINDBRUCH_PASSAGE_PREVIOUS))
 		if parsed is Dictionary: candidates.append(parsed)
@@ -48,6 +59,13 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 		if candidate.get("map_id") == map_id and candidate.get("fingerprint") == fingerprint:
 			return candidate
 	return {}
+
+
+static func _standard_pad_reference(path: String) -> Dictionary:
+	if not STANDARD_PAD_REFERENCES.has(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(STANDARD_PAD_REFERENCES[path]))
+	return parsed if parsed is Dictionary else {}
 
 
 static func _outpost_reference(path: String) -> Dictionary:
@@ -70,6 +88,12 @@ static func load_previous(path: String, reference: Dictionary) -> TerrainMapData
 	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not source is Dictionary or source.get("map_name") != reference.get("map_id") or not source.get("tiles") is Array:
 		return null
+	if reference.get("kind") != STANDARD_PADS_KIND and STANDARD_PAD_REFERENCES.has(path):
+		var prior_pads := _standard_pad_reference(path)
+		if prior_pads.get("kind") != STANDARD_PADS_KIND or prior_pads.get("fields") != OUTPOST_FIELDS:
+			return null
+		if not _apply_patch(source.tiles, prior_pads.get("tiles", []), OUTPOST_FIELDS):
+			return null
 	# Older field-scale deltas were authored against the map before these sites.
 	# Peel the current revision back first, then apply their own exact delta.
 	if fields == FIELDS and OUTPOST_REFERENCES.has(path):
@@ -97,6 +121,10 @@ static func _apply_patch(tiles: Array, records: Array, fields: Array) -> bool:
 			continue
 		var record: Array = patch[grid]
 		for i in fields.size():
-			tile[fields[i]] = record[i + 2]
+			var value: Variant = record[i + 2]
+			if value == null:
+				tile.erase(fields[i])
+			else:
+				tile[fields[i]] = value
 		restored += 1
 	return restored == patch.size()

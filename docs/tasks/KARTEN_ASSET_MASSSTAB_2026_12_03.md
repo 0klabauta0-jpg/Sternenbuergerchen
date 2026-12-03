@@ -10,9 +10,9 @@ Grundlagen sind der [Aschental-Kartenstand](PUMPSTATION_ASCHENTAL_KARTENSTAND_20
 
 | Karten | Einstieg und Besitzer | Umgestellt oder überprüft | Ausstehend |
 | --- | --- | --- | --- |
-| Aschental, Kestrel, Windbruch, Relaisgrat (GM02) | Kampagne, Sternkarte und MissionSetup. Gemeinsame Ortsprojektion und vorhandene TerrainRegistry. | Direkt gesetzte Hallen, Wohnmodule, Fracht, Tanks, Kisten, Fässer, Technik, Solar, freie Schutt- und Felsprops. Platzierung, Höhe und belegte Felder neu berechnet. | Die vorhandenen Missionswracks und fest an den Aufbau gebundenen Gates, Rümpfe, Pads und Geräte. |
+| Aschental, Kestrel, Windbruch, Relaisgrat (GM02) | Kampagne, Sternkarte und MissionSetup. Gemeinsame Ortsprojektion und vorhandene TerrainRegistry. | Direkt gesetzte Hallen, Wohnmodule, Fracht, Tanks, Kisten, Fässer, Technik, Solar, freie Schutt- und Felsprops. Acht Standarddecks passen auf die gemessenen Schiffsrümpfe. | Missionswracks, Gates, fest verbaute Geräte und der Maßstab bei freien Landungen abseits der Decks. |
 | Kestrel, Windbruch und Relaisgrat (benannte Nebenorte) | Separater Außenposten-Katalog mit transformierter Hülle und Zusatzaufzug. | Farm, Templanon, Relaisstation und Labor auf neu zugeschnittenen Bauflächen. Renderer und Registry verwenden jeweils denselben Anker, Maßstab und dieselbe Drehung. Vier geeignete zusätzliche Landedecks. | Die vorhandenen Missionsmarken und Startpads führen weiterhin an ihre bisherigen Positionen. |
-| GM01 | Normaler Bodenstart über den eigenen Frontier-Generator. | Türblätter der drei geschlossenen Fassaden auf 2,10 m gebracht. Das seitliche Platzmaß kommt weiter aus dem vorhandenen Grundriss. | Generator, Frachtgruppen, Einrichtung, Wege, Landeflächen und Geländegruppen benötigen eine gemeinsame neue Aufstellung. |
+| GM01 | Normaler Bodenstart über den eigenen Frontier-Generator. | Türblätter der drei geschlossenen Fassaden auf 2,10 m gebracht. Zwei maßhaltige Landedecks und drei neu platzierte 6-m-Frachtcontainer samt gespeicherter Deckung. | Generator, ältere Frachtgruppen, Einrichtung und gebundene Geländegruppen einzeln nachmessen. |
 | Heimatbasis (Start, Außenkarte, Feinnavigation) | Basisstart, ExplorableHomebase, BaseInteriorNavigation. | Figuren und parkende Schiffe verwenden die physische Kalibrierung der lokalen Basisnavigation. Vorhandene Gebäude und Einrichtung verwenden dieses eigene Raummaß. | Einzelmaße von fest verbauten Geräten und Möbeln sind noch nicht vollständig inventarisiert. |
 | Polisa, Distress-Orbit | Kampagnen-Ortsinstanz und kontinuierliche Flugprojektion. | Polisa mit eigenen neu erzeugten Decks, Hexbelegung, Gangöffnungen und physisch kalibrierten Schiffen. | Distress-Orbit verwendet seine separate Flugprojektion. Überprüfungen der dekorativen Ring- und Raumimporte stehen noch aus. |
 | Stationskarten 64 und 192 | Interne Stationskarten. Modulprojektion über gemeinsame Hex-Portachsen. | Höhe der Station-Set-Wände und Türteile gemeinsam angepasst. Native Sturzunterkante 2,101 m. Die Tür- und Wandachsen bleiben gekoppelt. | Möblierung und fest verbaute Geräte. Der Layout-Verifier meldet u. a. schon vorher die blockierten Zielzellen. |
@@ -66,3 +66,37 @@ Polisa nutzt 1,1632 Welteinheiten/m für Ganghöhe und Bodenschiffe. Der Sturz d
 
 - `python scripts/tools/place_field_outposts.py BOUNDS_LOG AUSGABE --source QUELLKARTEN` liest die nativen `MODEL`-Zeilen aus `measure_field_asset_bounds.gd` und verwendet die drei unmodifizierten Karten aus `1ef713a71`.
 - Mit `SB_POLISA_FIELD_SCALE=1` aus `art/polisar_r09_20261114/` zuerst `author_layout.py` und danach `build_candidate.py` ausführen. `SB_POLISA_ADOPT_FIELD=1` übernimmt beim zweiten Schritt Boden und Markenkoordinaten in die Produktionskarte. `blender --background --python art/polisar_r09_20261114/build_station.py` exportiert die dazugehörige Szene bei gesetztem `SB_POLISA_FIELD_SCALE`.
+
+## Fortsetzung: Standard-Landedecks und GM01
+
+Die frühen Standardpads brauchen dieselbe freie Stellfläche wie die vier späteren Außenstellen. Die vorhandenen Missionsmarken und Hexkoordinaten bleiben erhalten. Bei einem zu kleinen oder besetzten Standort wird das Deck auf die nächste ebene, freie Fläche versetzt. Ein gewähltes Deck muss zuverlässig am Mittelfeld anfliegen. Freie Feldlandungen und gebundene Rumpfprofile laufender Missionen werden getrennt geprüft. Der eigenständige GM01-Aufbau muss passende Ressourcen aus seiner Autorenszene und denselben gespeicherten Grundriss liefern.
+
+Die Haupt- und Nebenplätze der vier Einsatzkarten behalten ihre ID. Die neuen GM01-Decks gehören dem Kartenaufbau. An den Decks zentriert die vorhandene Landeauswahl den Klick auf das Mittelfeld und verwendet den ausgeschriebenen Rumpfgrundriss. Die fünf Vorgänger sind über ihre exakten Registry-Prüfsummen rekonstruierbar.
+
+| Karte | Landedeck | Mittelfeld (q, r) |
+| --- | --- | --- |
+| Aschental | satellite_pad_01 | (24, −24) |
+| Kestrel | trade_pad_01 | (−16, 5) |
+| Kestrel | trade_pad_02 | (0, 45) |
+| Windbruch | fortified_pad_01 | (−21, 79) |
+| Windbruch | windbruch_pad_02 | (−36, 78) |
+| Windbruch | windbruch_pad_03 | (−48, 103) |
+| Relaisgrat | gm02_pad_alpha | (19, 86) |
+| Relaisgrat | gm02_pad_bravo | (90, 17) |
+| GM01 | gm01_pad_01 | (−17, 16) |
+| GM01 | gm01_pad_02 | (34, −15) |
+
+Die drei östlichen GM01-Frachtcontainer verwenden die bereits vermessene Quelle von 6,00 × 2,60 × 2,50 m. Ihre Deckungs- und Hindernisfelder kommen aus den sichtbaren Hüllen. Die übernommenen Kartenregeln, Rampen, Freihafen- und Missionsmarken bleiben in der vorhandenen Produktionskarte. Der historische breite GM01-Prüfer meldet weiterhin den Markercount, die alte Rampenhöhenannahme und Abweichungen zwischen seinem ursprünglichen Layout und der später bearbeiteten Gesamtkarte. Dieselben drei Meldungen treten auf der direkten Vorgängerkarte auf. Die gezielten Rumpf- und Frachtprüfungen prüfen die aktuelle Karte.
+
+### Reproduktion der Landedecks
+
+- Die fünf Karten aus `eff601dc4` als Quelldateien aus Git lesen. Den nativen Registry-Lauf für diese Versionen und das Godot-Protokoll aus `measure_field_asset_bounds.gd` für die Autorierung verwenden.
+- `godot --headless --path . --script res://scripts/tools/build_gm01_frontier.gd -- --adopt-from=PFAD_ZUR_GM01_QUELLKARTE --output=GM01_KANDIDAT` baut den ergänzten GM01-Stand.
+- `python -B scripts/tools/place_field_standard_pads.py BOUNDS_LOG AUSGABE FINGERPRINT_LOG REFERENZEN --source QUELLKARTEN --gm01-after GM01_KANDIDAT` erzeugt die fünf Produktionsdateien und ihre Vorgängerdeltas.
+- `field_standard_pads_verifier.gd` prüft Deckfläche, tatsächlichen Rumpf, Zentrierung, GM01-Fracht und die exakten früheren Registry-Fingerprints. `aschental_pumpstation_campaign_verifier.gd -- --standard-deck` verwendet weiterhin in der Kampagne den realen Anflug und wählt das neue Deck per Kartenklick.
+
+### Bildvergleich und Prüfstand
+
+Godot 4.6.2 Forward+ D3D12, 1920 × 1080, Azimut 45° und Elevation 35°. Aschental hat bei Fokus (9, 0, −12) und orthografischer Größe 56 im Vergleich 959 bzw. 955 sichtbare Draw Calls. GM01 hat bei Fokus (−1, 0, 13) und Größe 46 im Vergleich 1020 bzw. 1011 sichtbare Draw Calls. Die vier PNGs liegen im Aufnahmeordner `Sternenbuergerchen-Standarddeck-20261203`. Die Einzelmessungen vergleichen die Renderlast der Kartenansichten. Eine Framezeitmessung unter laufender Spielbelastung steht aus.
+
+Der Prüflauf der vier Außengebiete umfasst 72 bestandene Prüfungen. GM01 liefert 19 weitere bestandene Prüfungen einschließlich echter Rumpfgrenzen und Containerdeckung. Windbruchs aktiver Terrain-Fingerprint und vier ältere Stände bestehen 18 Prüfungen. Der Aschental-Kampagnenlauf bestätigt per echtem Kartenklick die Landung der Cutlass im Mittelfeld des neuen Decks im Faktor 0,88.

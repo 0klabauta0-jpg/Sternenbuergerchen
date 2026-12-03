@@ -1,10 +1,11 @@
 extends SceneTree
 ## Offline authoring only. Runtime visuals never call this writer.
 ## Run after importing assets: godot --headless --path . -s this_file.gd
-## An optional --output=res://... writes a candidate instead of the regular map.
+## --output=res://... writes a candidate. --adopt-from=res://... updates only
+## the field-layout delta on a production map with extra authored metadata.
 
 const LAYOUT = preload("res://scripts/terrain/frontier_gm01_layout.gd")
-const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
+const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
 const PATHFINDER = preload("res://scripts/terrain/terrain_pathfinder.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
@@ -37,8 +38,19 @@ func _initialize() -> void:
 func _run() -> void:
 	var host := Node3D.new()
 	root.add_child(host)
-	var layout: Dictionary = LAYOUT.build(host)
+	var args := OS.get_cmdline_user_args()
+	var layout: Dictionary = LAYOUT.build(host, null, not args.has("--legacy-layout"))
 	var payload: Dictionary = compose_payload(layout)
+	var output_path: String = OUTPUT
+	for argument in args:
+		if argument.begins_with("--output="):
+			output_path = argument.trim_prefix("--output=")
+		if argument.begins_with("--adopt-from="):
+			var legacy_host := Node3D.new()
+			root.add_child(legacy_host)
+			var legacy := compose_payload(LAYOUT.build(legacy_host))
+			payload = adopt_field_layout(read_dictionary(argument.trim_prefix("--adopt-from=")), legacy, payload)
+			legacy_host.free()
 	var issues: PackedStringArray = validate_payload(payload, layout)
 	if not issues.is_empty():
 		for issue in issues:
@@ -46,10 +58,6 @@ func _run() -> void:
 		host.free()
 		quit(1)
 		return
-	var output_path: String = OUTPUT
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--output="):
-			output_path = argument.trim_prefix("--output=")
 	if output_path == ORIGINAL or output_path == SCENARIO:
 		push_error("GM01 authoring refuses to overwrite the original QA snapshot or scenario")
 		host.free()
@@ -114,6 +122,8 @@ static func compose_payload(layout: Dictionary) -> Dictionary:
 	payload["map_name"] = MAP_NAME
 	payload["terrain_visual_theme_id"] = "frontier_illustrated_v1"
 	payload["authored_visual_layout_id"] = LAYOUT.LAYOUT_ID
+	if bool(layout.get("field_layout", false)):
+		payload["place_presentation"] = {"authored_landing_decks": layout.get("pad_decks", [])}
 	var markers: Dictionary = Dictionary(payload.get("markers", {}))
 	for marker_id in MARKER_PLANES:
 		var marker: Dictionary = Dictionary(markers.get(marker_id, {}))
@@ -174,6 +184,46 @@ static func compose_payload(layout: Dictionary) -> Dictionary:
 	return payload
 
 
+## Apply only the new cargo footprint and its cover effects. The production
+## map also owns later terrain/ramp edits, service markers and material facts.
+static func adopt_field_layout(live: Dictionary, legacy: Dictionary, field: Dictionary) -> Dictionary:
+	var updated := live.duplicate(true)
+	var before := _tiles_by_grid(legacy)
+	var after := _tiles_by_grid(field)
+	var current := _tiles_by_grid(updated)
+	var decks: Array = field.get("place_presentation", {}).get("authored_landing_decks", [])
+	if decks.is_empty() or before.size() != after.size() or before.size() != current.size():
+		return {}
+	for grid: Vector2i in before:
+		if not after.has(grid) or not current.has(grid):
+			return {}
+		var old: Dictionary = before[grid]
+		var new: Dictionary = after[grid]
+		var tile: Dictionary = current[grid]
+		for key: String in ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id"]:
+			if old.get(key) == new.get(key):
+				continue
+			if tile.get(key) != old.get(key) and tile.get(key) != new.get(key):
+				push_error("GM01 field layout conflicts with saved %s at %s" % [key, grid])
+				return {}
+			if new.has(key):
+				tile[key] = new[key]
+			else:
+				tile.erase(key)
+	var presentation: Dictionary = updated.get("place_presentation", {})
+	presentation["authored_landing_decks"] = decks
+	updated["place_presentation"] = presentation
+	return updated
+
+
+static func _tiles_by_grid(payload: Dictionary) -> Dictionary:
+	var tiles := {}
+	for tile: Dictionary in payload.get("tiles", []):
+		var grid: Dictionary = tile.grid_position
+		tiles[Vector2i(int(grid.x), int(grid.y))] = tile
+	return tiles
+
+
 static func _on_authored_path(point: Vector2, paths: Array) -> bool:
 	for path_variant in paths:
 		var path: Dictionary = path_variant
@@ -187,16 +237,12 @@ static func _on_authored_path(point: Vector2, paths: Array) -> bool:
 
 
 static func make_registry(payload: Dictionary) -> Node:
+	var map := MAP.load_from_dictionary(payload.duplicate(true), OUTPUT)
 	var registry: Node = REGISTRY.new()
-	registry.call("configure_iso_grid", Vector2.ZERO, 64.0, 32.0, HEX.TOPOLOGY_ID)
-	for tile_variant in Array(payload.get("tiles", [])):
-		var facts: Dictionary = Dictionary(tile_variant).duplicate(true)
-		var saved_grid: Dictionary = facts.get("grid_position", {})
-		var grid := Vector2i(int(saved_grid.get("x", 0)), int(saved_grid.get("y", 0)))
-		facts["grid_position"] = grid
-		facts["world_position"] = grid_to_world(grid)
-		facts["tile_id"] = "tile_%d_%d" % [grid.x, grid.y]
-		registry.call("register_tile", TILE.from_dict(facts))
+	var iso := map.get_tile_size()
+	registry.call("configure_iso_grid", map.get_grid_origin(), iso.half_width, iso.half_height, map.get_grid_topology())
+	for tile in map.get_tiles():
+		registry.call("register_tile", tile)
 	return registry
 
 
