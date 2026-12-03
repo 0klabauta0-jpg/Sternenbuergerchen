@@ -19,3 +19,5 @@ Abnahme vor Umsetzung: echte Heimatkonfiguration mit Infrastruktur auf-/zubauen 
 
 ## Funktionsbeleg, Risiken, betroffene Dateien
 Neuer `review_p2_terrain_override_owner_verifier.gd` prueft nur Testinstanzen und publiziert keinen Restore. Basis `f8bd7f0fe7f478a165563d50ac22ccf2f58d634a`, eigener importierter Worktree, Godot 4.6.2: 7/0, Exit 0, ohne Fehler-/Warn-/Leckzeilen (`%TEMP%/sb_p2_override_owner_20261203/engine.log`). Input-/Rueckgabeaenderung beeinflusst eine sanitisierte Overridekopie nicht, Clear erhoeht die Revision; vorbereiteter Checkpoint teilt Tileidentitaet, eine gezielte direkte Testmutation bleibt trotz Fingerprintpruefung unsichtbar, Notify verwirft den vorbereiteten Handle. Konkrete Produktdateien wurden nicht geaendert. Kein Scan-/Performance-/GPU-Beleg und keine Behauptung, dass ein einzelner Teilumbau die H1-/P2-Alias- oder Publikationsgrenze loest.
+
+Unabhaengige Wiederholung des isolierten Override-/Checkpointbesitztests auf dem Freigabestand: 7/0, Exit 0, keine ERROR-/WARNING-Zeile (%TEMP%/sb_p2_override_independent_ff6478dbc5d44174bc598341327a4d30/probe.log). Kontrollierte Testmutation, kein nachgewiesener normaler Spielereingang.
