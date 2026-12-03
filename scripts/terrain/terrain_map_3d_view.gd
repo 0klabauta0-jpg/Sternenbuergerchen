@@ -19,6 +19,7 @@ const HEX_FLOOR_ADAPTER = preload("res://scripts/terrain/hex_floor_model_adapter
 const CLIFF_FRACTURE = preload("res://scripts/terrain/regional_cliff_fracture.gd")
 const CLIFF_FOOT_RUBBLE = preload("res://scripts/terrain/cliff_foot_rubble.gd")
 const STATION_MODULE_PROJECTION = preload("res://scripts/terrain/station_module_projection.gd")
+const FIELD_ASSET_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const STATION_FLOOR_BOUNDARY = preload("res://scripts/terrain/station_floor_boundary.gd")
 const HEX_GRID_SCRIPT: GDScript = preload("res://scripts/terrain/hex_grid.gd")
 const HEX_GROUND_BATCH_SCRIPT: GDScript = preload("res://scripts/terrain/hex_ground_batch.gd")
@@ -8357,6 +8358,9 @@ func _add_asset_model_visual(tile_data, top_y: float, visual_type_id: String, ap
 		var relative:Transform3D=visual_root.transform
 		relative.origin-=_grid_to_3d_position(Vector2(tile_data.grid_position),0.0)
 		_station_module_projection.clip_model(model_instance,relative,STATION_MODULE_PROJECTION.footprint_cells(_terrain_map_data,tile_data.grid_position),_get_3d_cell_size())
+	if _uses_hex_grid() and FIELD_ASSET_SCALE.station_architecture(visual_type_id):
+		# Apply after footprint projection. The clipping polygon is on X/Z.
+		visual_root.basis = visual_root.basis.scaled(Vector3(1.0, FIELD_ASSET_SCALE.STATION_UP_FACTOR, 1.0))
 	var cell_offset := _get_asset_position_offset(visual_type_id)
 	visual_root.position += cell_basis * cell_offset - cell_offset
 	if _uses_hex_grid() and HEX_FLOOR_ADAPTER.supports(visual_type_id):

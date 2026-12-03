@@ -149,6 +149,10 @@ static func plan(map, action: String, payload: Dictionary) -> Dictionary:
 		while props.any(func(p:Dictionary):return String(p.get("building_id",""))==id): next+=1; id="building_%d"%next
 		metadata.next_id=next+1
 		edited={"building_id":id,"asset_id":asset_id,"path":catalog()[asset_id].model_path,"scale":payload.get("scale",1.0),"rotation_degrees":payload.get("rotation_degrees",0.0)}
+		var asset: Dictionary = catalog()[asset_id]
+		if bool(asset.get("field_metres", false)):
+			edited["field_metres"] = true
+			edited["dust"] = bool(asset.get("dust", false))
 		props.append(edited); index=props.size()-1
 	elif index<0: return _error("Kein Gebaeude ausgewaehlt.")
 	else:
@@ -201,13 +205,21 @@ static func plan(map, action: String, payload: Dictionary) -> Dictionary:
 		var next: Dictionary=substrate.duplicate(true)
 		if new_cells.has(key):
 			new_base[key]=substrate
-			var height_class:=0
+			var height_class := 0
+			var blocks_los := false
+			var cover_value := 0
 			for prop in props:
-				if not supported(String(prop.get("asset_id",""))) or walkable(String(prop.get("asset_id",""))): continue
-				for cell in Array(prop.get("reserved_grids",[])):
-					if Vector2i(int(cell[0]),int(cell[1]))==grid:
-						height_class=maxi(height_class,mini(3,ceili(float(catalog()[prop.asset_id].max[1])*float(prop.get("scale",1.0))/.42)))
-			next.merge({"object_type_id":"frontier_scene_solid","walkable":false,"blocks_los":true,"cover_value":80,"object_height":height_class,"object_rotation_degrees":0.0,"object_scale":1.0},true)
+				var asset_id := String(prop.get("asset_id", ""))
+				if not supported(asset_id) or walkable(asset_id):
+					continue
+				for cell in Array(prop.get("reserved_grids", [])):
+					if Vector2i(int(cell[0]), int(cell[1])) == grid:
+						var asset: Dictionary = catalog()[asset_id]
+						height_class = maxi(height_class, mini(3, ceili(float(asset.max[1]) * float(prop.get("scale", 1.0)) / 0.42)))
+						cover_value = maxi(cover_value, int(asset.get("cover_value", 80)))
+						blocks_los = blocks_los or bool(asset.get("blocks_los", true))
+						break
+			next.merge({"object_type_id":"frontier_scene_solid","walkable":false,"blocks_los":blocks_los,"cover_value":cover_value,"object_height":height_class,"object_rotation_degrees":0.0,"object_scale":1.0},true)
 		if not affected.has(key): continue
 		changes.append({"grid":grid,"before":original,"after":next})
 	metadata.schema_version=1; metadata.base_tiles=new_base

@@ -1,5 +1,8 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Kartenmaß und Editorstart
+Die vier regionalen Einsatzkarten verwenden die neu gesetzten direkten Props im Spielmaß. Der Editor startet auf einer leeren Hexkarte und kennzeichnet Archiv- und Testkarten. Abdeckung und die übrigen gebundenen Baugruppen stehen im [Maßstabsprotokoll](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md).
+
 ## 2026-12-03 – Pumpstation auf Aschental
 Die Station liegt im regulären Satellitenort. Taktische Tripo-Figuren samt Ausrüstung verwenden Faktor 4,00. Der importierte Homepod-Eingang misst 2,100153 m. Die Bilder, der belegte Spielweg und die offenen Größenarbeiten an den übrigen Assetfamilien stehen im [Kartenstand](tasks/PUMPSTATION_ASCHENTAL_KARTENSTAND_2026_12_03.md).
 

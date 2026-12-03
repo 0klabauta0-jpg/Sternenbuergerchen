@@ -14,7 +14,9 @@ const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
 const DUST = preload("res://scripts/terrain/frontier_model_dust.gd")
 const ART = preload("res://scripts/terrain/frontier_art_profile.gd")
 const DIR := "res://Assets/curated/felsen_20261129/"
-const UPM := 0.2908                      # Welteinheiten je Meter (wie die Requisiten)
+const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
+# Local rock envelopes are bounded by their pre-existing blocking cells.
+const UPM := FIELD_SCALE.LEGACY_UNITS_PER_METER
 const BLOCKER := "glut_sandstone_04"
 const PROTECT_RADIUS := 2
 const KEEP_PERCENT_SINGLE := 30          # von den Einzelfeldern bekommt dieser Anteil eine Landmarke
@@ -229,7 +231,7 @@ static func _fit_scale_span(key: String, span: float) -> float:
 
 
 ## Ferne Felsen im Ring. rect = Kartenrechteck in Ebenen-Koordinaten (Felder), seed_value = Kartensamen.
-## Eintrag: {type, plane, scale, yaw_degrees, dist, ring: true}; scale = Vielfaches der Spielgroesse (0,2908 je Meter).
+## Ring-Scale is a variation on the field metre convention.
 static func plan_ring_rocks(rect: Rect2, seed_value: int) -> Array:
 	var rocks: Array = []
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
@@ -442,11 +444,13 @@ static func build_nodes(parent: Node3D, entries: Array, height_fn: Callable, cel
 			stats["missing"].append(key)
 			continue
 		var plane: Vector2 = entry["plane"]
-		var scale := float(entry["scale"]) * UPM
+		var off_map := bool(entry["ring"])
+		var units_per_meter := FIELD_SCALE.UNITS_PER_METER if off_map else UPM
+		var scale := float(entry["scale"]) * units_per_meter
 		var root := Node3D.new()
 		root.name = "%s_%03d_%s" % ["Ring" if bool(entry["ring"]) else "Landmarke", index, key]
 		index += 1
-		root.position = Vector3(plane.x * cell_size, float(height_fn.call(plane)) - 0.04 * scale / UPM * UPM, plane.y * cell_size)
+		root.position = Vector3(plane.x * cell_size, float(height_fn.call(plane)) - 0.04 * scale, plane.y * cell_size)
 		root.rotation_degrees.y = float(entry["yaw_degrees"])
 		root.scale = Vector3.ONE * scale
 		root.add_child(model)
