@@ -6,6 +6,10 @@ const GUARD=preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const EQUIPMENT=preload("res://scripts/core/singleplayer_ship_equipment_state.gd")
 const CANDIDATE=preload("res://scripts/core/campaign_ship_systems_checkpoint.gd")
 const SYSTEMS=preload("res://scripts/tactical/space_component_systems.gd")
+const PREPARED=preload("res://scripts/core/campaign_grounded_systems_candidate.gd")
+const COMBAT=preload("res://scripts/core/space_combat_state.gd")
+const FLEET=preload("res://scripts/core/singleplayer_fleet_travel_state.gd")
+const FLIGHT=preload("res://scripts/core/space_flight_state.gd")
 var passed:=0
 var failed:=0
 
@@ -94,5 +98,45 @@ func run()->void:
 	check(not CANDIDATE.validate(bad,equipment,ids).get("ok",false),"foreign fleet ship rejected")
 	check(not CANDIDATE.validate(block,equipment,[known,known]).get("ok",false),"duplicate authoritative fleet id rejected")
 	check(JSON.stringify(block,"",true,true)==original_block and equipment.export_state()==original_equipment,"candidate and equipment owner remain unchanged")
+	var combat=COMBAT.new()
+	var fleet=FLEET.new()
+	if not fleet.configure(4).get("ok",false):quit(2);return
+	for id in ids:fleet.register_craft(id)
+	var prepared:Dictionary=PREPARED.prepare(combat,fleet,equipment,block)
+	check(prepared.get("ok",false),"prepare with real fleet and combat owners")
+	if prepared.get("ok",false):
+		var first:Dictionary=PREPARED.read(prepared.prepared)
+		check(first.get("ok",false) and first.block==block,"prepared owner-bound candidate is readable")
+		if first.get("ok",false):
+			first.block.ships[known].state.hull=2.0
+			check(PREPARED.read(prepared.prepared).block.ships[known].state.hull==1.0,"returned block cannot mutate prepared state")
+		fleet.unregister_craft(second)
+		check(PREPARED.read(prepared.prepared).get("reason","")=="grounded_candidate_stale","changed fleet blocks stale candidate")
+		fleet.register_craft(second)
+	var equipment_candidate:Dictionary=PREPARED.prepare(combat,fleet,equipment,block)
+	if not equipment_candidate.get("ok",false):quit(2);return
+	equipment.register_craft({"craft_id":"other","model_id":"cutlass"})
+	check(PREPARED.read(equipment_candidate.prepared).get("reason","")=="grounded_candidate_stale","changed equipment blocks stale candidate")
+	if not equipment.restore_state(home.ship_equipment,definitions,home.supply.requests,home.supply.get("inventory",{})).get("ok",false):quit(2);return
+	var combat_candidate:Dictionary=PREPARED.prepare(combat,fleet,equipment,block)
+	if not combat_candidate.get("ok",false):quit(2);return
+	var flight=FLIGHT.new()
+	if not flight.configure(known,{"position_plane":Vector2.ZERO,"motion_mode":"tactical"}).get("ok",false):quit(2);return
+	if not combat.admit_actor({"craft_id":known,"start_hex":Vector2i.ZERO,"faction_id":"blue","control_domain":"enemy","footprint_hexes":[Vector2i.ZERO]},flight).get("ok",false):quit(2);return
+	if not combat.bind_ship_systems(known,equipment.get_space_combat_stats(known),100.0).get("ok",false):quit(2);return
+	check(PREPARED.read(combat_candidate.prepared).get("reason","")=="grounded_candidate_stale","changed combat systems block stale candidate")
+	var orphan_fleet:RefCounted=FLEET.new()
+	if not orphan_fleet.configure(4).get("ok",false):quit(2);return
+	for id in ids:orphan_fleet.register_craft(id)
+	var orphan_combat=COMBAT.new()
+	var orphan:Dictionary=PREPARED.prepare(orphan_combat,orphan_fleet,equipment,block)
+	if not orphan.get("ok",false):quit(2);return
+	check(PREPARED.read(orphan.prepared).get("ok",false),"candidate valid while all owners live")
+	# No detached candidate may extend the lifetime of a replaced owner.
+	orphan_fleet=null
+	check(PREPARED.read(orphan.prepared).get("reason","")=="grounded_owner_unavailable","freed owner invalidates candidate")
+	var released_id:int=orphan.prepared.get_instance_id()
+	check(PREPARED.release(orphan.prepared) and not PREPARED._prepared.has(released_id) and PREPARED.read(orphan.prepared).get("reason","")=="grounded_candidate_unknown","release removes stored snapshots and invalidates handle")
+	check(not PREPARED.release(orphan.prepared),"released handle cannot be released twice")
 	check(FileAccess.get_sha256(home_path)==home_sha and FileAccess.get_sha256(log_path)==log_sha,"source home and log unchanged")
 	print("HOME_SHIP_SYSTEMS_CANDIDATE %d/%d"%[passed,failed]);quit(1 if failed else 0)
