@@ -1,6 +1,6 @@
 """Export the original Polisar lobby and its mesh-derived ground blockers.
 
-Run from the repository with Blender 5.1+ in background mode:
+Run from the repository with Blender 5.1.1 in background mode:
 blender -b --factory-startup --python-exit-code 1 -P art/polisar_r09_20261114/build_tripo_lobby.py
 """
 
@@ -25,6 +25,7 @@ SOURCE = ART / "source/lobby_tripo_original.zip"
 LOBBY = OUT / "polisar_lobby_tripo.glb"
 STRUCTURE = OUT / "polisar_lobby_support.glb"
 FACTS = ART / "layout_original_lobby.json"
+REPAIRS = ART / "lobby_tripo_mesh_repairs.json"
 
 ORIGIN = (0, -70)
 CENTER = (0, 10)
@@ -122,6 +123,61 @@ def export(path, obj):
                              export_yup=True, export_apply=True)
 
 
+def repair_lobby(canonical):
+    """Apply the measured corrections to a pinned, tessellated source export."""
+    repairs = json.loads(REPAIRS.read_text(encoding="utf-8"))
+    assert hashlib.sha256(canonical.read_bytes()).hexdigest() == repairs["canonical_glb_sha256"], (
+        "Repair indices require the pinned Blender 5.1.1 source tessellation")
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(canonical))
+    original = next(obj for obj in bpy.context.scene.objects if obj.type == "MESH")
+    original.name = "Tripo_Lobby_Canonical"
+    source = original.data
+    assert len(source.polygons) == repairs["source_triangle_count"]
+    assert len(source.vertices) == repairs["source_vertex_count"]
+    skipped = set(repairs["skipped_source_faces"])
+    reversed_faces = set(repairs["reversed_source_faces"])
+    offsets = {index: Vector((x, y, z)) for index, x, y, z in repairs["vertex_layout_offsets"]}
+    assert max(offset.length for offset in offsets.values()) <= 0.006
+    coordinates = [original.matrix_world @ vertex.co for vertex in source.vertices]
+    for index, offset in offsets.items():
+        coordinates[index] += offset
+    vertices, triangles, corner_uvs, corner_normals = [], [], [], []
+    vertices_by_position = {}
+    for face in source.polygons:
+        if face.index in skipped:
+            continue
+        corners = list(face.loop_indices)
+        flip = face.index in reversed_faces
+        if flip:
+            corners.reverse()
+        triangle = []
+        for corner in corners:
+            pos = coordinates[source.loops[corner].vertex_index]
+            key = tuple(round(float(axis), 7) for axis in pos)
+            if key not in vertices_by_position:
+                vertices_by_position[key] = len(vertices)
+                vertices.append(pos)
+            triangle.append(vertices_by_position[key])
+            corner_uvs.append(source.uv_layers.active.data[corner].uv.copy())
+            normal = source.corner_normals[corner].vector.copy()
+            if flip and normal.dot(face.normal) > 0.0:
+                normal.negate()
+            corner_normals.append(normal)
+        triangles.append(triangle)
+    mesh = bpy.data.meshes.new("Tripo_Globuslobby_Repaired")
+    mesh.from_pydata(vertices, [], triangles, shade_flat=False)
+    mesh.uv_layers.new(name=source.uv_layers.active.name)
+    for corner, uv in zip(mesh.uv_layers.active.data, corner_uvs):
+        corner.uv = uv
+    mesh.normals_split_custom_set(corner_normals)
+    mesh.update()
+    mesh.materials.append(source.materials[0])
+    lobby = bpy.data.objects.new("Tripo_Globuslobby", mesh)
+    bpy.context.collection.objects.link(lobby)
+    return lobby
+
+
 def build_lobby(fbx):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=str(fbx))
@@ -139,19 +195,31 @@ def build_lobby(fbx):
     bpy.context.collection.objects.link(lobby)
     bpy.ops.file.pack_all()
     assert any(image.packed_file for image in bpy.data.images if image.size[0] == 2048), "Missing original texture"
+    canonical = fbx.parent / "lobby_canonical.glb"
+    export(canonical, lobby)
+    original_blocked = mesh_blockers(lobby_mesh)
+    lobby = repair_lobby(canonical)
+    lobby_mesh = lobby.data
     blocked = mesh_blockers(lobby_mesh)
-    assert blocked and [35, -69] in blocked
+    assert blocked == original_blocked, "The local mesh repairs moved a navigation blocker"
+    inverse_layout = scale_to_layout.inverted()
+    repaired_vertices = [inverse_layout @ vertex.co for vertex in lobby_mesh.vertices]
+    repaired_faces = [tuple(face.vertices) for face in lobby_mesh.polygons]
+    repaired_doors = measure_doors(repaired_vertices, repaired_faces)
+    assert all(abs(info["sampled_clear_height"] - doors[name]["sampled_clear_height"]) < .006
+               for name, info in repaired_doors.items()), "A mesh repair moved an original door clearance"
     export(LOBBY, lobby)
     extent = [max(p[axis] for p in source_vertices) - min(p[axis] for p in source_vertices) for axis in range(3)]
     return {"revision": "polisar_original_lobby", "origin_plane": list(ORIGIN), "center": list(CENTER),
             "uniform_scale": SCALE, "extent": [round(n * SCALE, 5) for n in (extent[0], extent[2], extent[1])],
             "field_figure_height": 1.8 * UNITS_PER_METER, "walkable_floor_height": FLOOR,
-            "blocker_body_height_range": [BODY_BASE, BODY_TOP], "doors": doors,
+            "blocker_body_height_range": [BODY_BASE, BODY_TOP], "doors": repaired_doors,
             "replaced_furniture": "globe", "blocked_grid_positions": blocked,
             "source_fbx_sha256": hashlib.sha256(fbx.read_bytes()).hexdigest(),
             "source_archive_sha256": hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
             "lobby_glb_sha256": hashlib.sha256(LOBBY.read_bytes()).hexdigest(),
-            "triangles": len(lobby_mesh.loop_triangles), "blender_version": bpy.app.version_string}
+            "triangles": len(lobby_mesh.loop_triangles), "original_triangles": sum(len(face) - 2 for face in source_faces),
+            "mesh_repairs_sha256": hashlib.sha256(REPAIRS.read_bytes()).hexdigest(), "blender_version": bpy.app.version_string}
 
 
 def build_candidate_support():
@@ -174,7 +242,8 @@ def main():
             archive.extract("Lobby.fbx", source)
             archive.extract("Lobby.fbm/Lobby_basecolor.jpg", source)
         facts = build_lobby(source / "Lobby.fbx")
-    build_candidate_support()
+    if "--lobby-only" not in sys.argv:
+        build_candidate_support()
     facts["candidate_support_sha256"] = hashlib.sha256(STRUCTURE.read_bytes()).hexdigest()
     FACTS.write_text(json.dumps(facts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"Lobby: {facts['triangles']} triangles, {len(facts['blocked_grid_positions'])} blocked hexes, {facts['doors']}")
