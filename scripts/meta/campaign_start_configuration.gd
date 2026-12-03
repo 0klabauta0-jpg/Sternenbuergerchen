@@ -1,6 +1,12 @@
 extends RefCounted
 ## Campaign entry/checkpoint adapter. No writes to the Skirmish roster store.
 
+## Detached handle only; the future writer must keep the campaign lease and
+## file versions pinned until after it validates and publishes this candidate.
+class PreparedHomeSystems extends RefCounted:
+	pass
+var _home_systems_preparations:Dictionary={}
+
 const PRESETS = preload("res://scripts/npc/unit_roster_presets.gd")
 const STORE = preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const ACTIVE_STORE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
@@ -342,6 +348,58 @@ func capture_bound_home_systems_candidate(flow:Node,runtime:Node)->Dictionary:
 	var result:Dictionary=_capture_home_systems_prepared(flow,runtime,simulation,combat,fleet,equipment,fleet_state,prepared.prepared,start_stamp)
 	if not api.release(prepared.prepared):return {"ok":false,"reason":"grounded_candidate_unknown"}
 	return result
+
+func prepare_bound_home_systems_write(flow:Node,runtime:Node)->Dictionary:
+	for key in _home_systems_preparations.keys():
+		var stale:Dictionary=_home_systems_preparations[key]
+		if stale.handle.get_ref()==null:
+			load("res://scripts/core/campaign_grounded_systems_candidate.gd").release(stale.systems)
+			_home_systems_preparations.erase(key)
+	if _home_systems_preparations.size()>=16:return {"ok":false,"reason":"home_candidate_capacity"}
+	var captured:=capture_bound_home_systems_candidate(flow,runtime)
+	if not captured.get("ok",false):return captured
+	var simulation:Node=runtime.get("_simulation")
+	var combat:RefCounted=simulation.get("_space_combat_state")
+	var fleet:RefCounted=runtime.get("_travel")
+	var equipment:RefCounted=runtime.get("_ship_equipment")
+	var fleet_state:Dictionary=fleet.export_checkpoint_state()
+	if not fleet_state.get("crafts") is Dictionary:return {"ok":false,"reason":"home_fleet_changed"}
+	var exported:Dictionary=combat.export_systems_for_candidate(fleet_state.crafts.keys())
+	if not exported.get("ok",false):return exported
+	var api=load("res://scripts/core/campaign_grounded_systems_candidate.gd")
+	var systems:Dictionary=api.prepare(combat,fleet,equipment,exported.block)
+	if not systems.get("ok",false):return systems
+	var confirm:=capture_bound_home_systems_candidate(flow,runtime)
+	if not confirm.get("ok",false) or not is_instance_valid(flow) or not is_instance_valid(runtime) or not is_instance_valid(simulation) or flow.get("_campaign_start")!=self or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment or JSON.stringify(confirm.payload,"",true,true)!=JSON.stringify(captured.payload,"",true,true) or not api.validate(systems.prepared).get("ok",false):
+		api.release(systems.prepared)
+		return {"ok":false,"reason":"home_candidate_changed"}
+	var handle:=PreparedHomeSystems.new()
+	_home_systems_preparations[handle.get_instance_id()]={"handle":weakref(handle),"flow":weakref(flow),"runtime":weakref(runtime),"simulation":weakref(simulation),"combat":weakref(combat),"fleet":weakref(fleet),"equipment":weakref(equipment),"systems":systems.prepared,"payload":captured.payload.duplicate(true),"start_stamp":[campaign_run_id,_retired_active_sha256,_system_version]}
+	return {"ok":true,"prepared":handle}
+
+func validate_bound_home_systems_write(handle:RefCounted,flow:Node,runtime:Node)->Dictionary:
+	if handle==null or not _home_systems_preparations.has(handle.get_instance_id()):return {"ok":false,"reason":"home_candidate_unknown"}
+	var saved:Dictionary=_home_systems_preparations[handle.get_instance_id()]
+	if saved.handle.get_ref()!=handle or not is_instance_valid(flow) or not is_instance_valid(runtime) or saved.flow.get_ref()!=flow or saved.runtime.get_ref()!=runtime or flow.get("_campaign_start")!=self:return {"ok":false,"reason":"home_owner_changed"}
+	var simulation:Variant=saved.simulation.get_ref()
+	var combat:Variant=saved.combat.get_ref()
+	var fleet:Variant=saved.fleet.get_ref()
+	var equipment:Variant=saved.equipment.get_ref()
+	var api=load("res://scripts/core/campaign_grounded_systems_candidate.gd")
+	if not is_instance_valid(simulation) or not is_instance_valid(combat) or not is_instance_valid(fleet) or not is_instance_valid(equipment) or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment or saved.start_stamp!=[campaign_run_id,_retired_active_sha256,_system_version] or not api.validate(saved.systems).get("ok",false):return {"ok":false,"reason":"home_owner_changed"}
+	var current:=capture_bound_home_systems_candidate(flow,runtime)
+	if not current.get("ok",false):return current
+	if JSON.stringify(current.payload,"",true,true)!=JSON.stringify(saved.payload,"",true,true):return {"ok":false,"reason":"home_candidate_changed"}
+	if not is_instance_valid(flow) or not is_instance_valid(runtime) or not is_instance_valid(simulation) or flow.get("_campaign_start")!=self or runtime.get("_simulation")!=simulation or simulation.get("_space_combat_state")!=combat or runtime.get("_travel")!=fleet or runtime.get("_ship_equipment")!=equipment or saved.start_stamp!=[campaign_run_id,_retired_active_sha256,_system_version] or not api.validate(saved.systems).get("ok",false):return {"ok":false,"reason":"home_owner_changed"}
+	return {"ok":true,"payload":saved.payload.duplicate(true)}
+
+func release_bound_home_systems_write(handle:RefCounted)->bool:
+	if handle==null or not _home_systems_preparations.has(handle.get_instance_id()):return false
+	var saved:Dictionary=_home_systems_preparations[handle.get_instance_id()]
+	if saved.handle.get_ref()!=handle:return false
+	if not load("res://scripts/core/campaign_grounded_systems_candidate.gd").release(saved.systems):return false
+	_home_systems_preparations.erase(handle.get_instance_id())
+	return true
 
 func _capture_home_systems_prepared(flow:Node,runtime:Node,simulation:Node,combat:RefCounted,fleet:RefCounted,equipment:RefCounted,fleet_state:Dictionary,handle:RefCounted,start_stamp:Array)->Dictionary:
 	var components:Dictionary=runtime.call("_export_grounded_campaign_checkpoint_components")

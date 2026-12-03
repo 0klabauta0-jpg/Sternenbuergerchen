@@ -47,6 +47,27 @@ func run()->void:
  var combat:RefCounted=simulation.get("_space_combat_state")
  var baseline:Dictionary=start.capture_bound_home_systems_candidate(flow,runtime)
  check(baseline.get("ok",false),"real V4 owners produce schema-3 candidate")
+ var write_candidate:Dictionary=start.prepare_bound_home_systems_write(flow,runtime)
+ check(write_candidate.get("ok",false),"owner-pinned write candidate prepares without touching files")
+ if write_candidate.get("ok",false):
+  var verified:Dictionary=start.validate_bound_home_systems_write(write_candidate.prepared,flow,runtime)
+  check(verified.get("ok",false) and verified.get("payload",{}).get("schema_version")==3,"pinned write candidate revalidates")
+  if verified.get("ok",false):
+   verified.payload.campaign_run_id="forged"
+   check(start.validate_bound_home_systems_write(write_candidate.prepared,flow,runtime).get("payload",{}).get("campaign_run_id")==start.campaign_run_id,"returned write payload is detached")
+  simulation.set("_space_combat_state",COMBAT.new())
+  check(not start.validate_bound_home_systems_write(write_candidate.prepared,flow,runtime).get("ok",false),"changed combat owner invalidates held write candidate")
+  simulation.set("_space_combat_state",combat)
+  check(start.release_bound_home_systems_write(write_candidate.prepared),"held write candidate and its child are released")
+  check(start.validate_bound_home_systems_write(write_candidate.prepared,flow,runtime).get("reason","")=="home_candidate_unknown","released write handle cannot be reused")
+ var cargo_held:Dictionary=start.prepare_bound_home_systems_write(flow,runtime)
+ if cargo_held.get("ok",false):
+  var held_cargo:Dictionary=flow.get("_selected_aircraft_cargo_by_craft").duplicate(true)
+  flow.get("_selected_aircraft_cargo_by_craft")["foreign"]={"test":1}
+  check(not start.validate_bound_home_systems_write(cargo_held.prepared,flow,runtime).get("ok",false),"changed cargo invalidates held write candidate")
+  flow.set("_selected_aircraft_cargo_by_craft",held_cargo)
+  check(start.release_bound_home_systems_write(cargo_held.prepared),"stale held candidate releases its child")
+ else:check(false,"second write candidate prepares for stale-data test")
  var foreign:RefCounted=load("res://scripts/meta/campaign_start_configuration.gd").new()
  check(foreign.capture_bound_home_systems_candidate(flow,runtime).get("reason","")=="home_owner_mismatch","foreign start owner refused")
  var cargo_before:Dictionary=flow.get("_selected_aircraft_cargo_by_craft").duplicate(true)
