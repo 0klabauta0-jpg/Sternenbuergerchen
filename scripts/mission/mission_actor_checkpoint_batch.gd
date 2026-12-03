@@ -53,7 +53,7 @@ func prepare_restore(owner: Node, state: Dictionary, expected_positions: Diction
 		if typeof(id) != TYPE_STRING or not expected_positions.has(id) or not expected_positions[id] is Vector2 or not state.actors[id] is Dictionary: return _reject("invalid_actor_batch")
 		var actor: Node = registry.get_unit(id)
 		if not is_instance_valid(actor) and owner.has_method("_resolve_known_unit_for_contract"): actor = owner.call("_resolve_known_unit_for_contract", id)
-		if not is_instance_valid(actor) or not actor.has_method("prepare_mission_actor_restore"): return _reject("actor_checkpoint_unavailable")
+		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.has_method("prepare_mission_actor_restore"): return _reject("actor_checkpoint_unavailable")
 		if registry.get_unit(id) != actor:
 			# Unregistered aboard actors have no publishable actor handle. They may
 			# participate only when the actual owner already has exactly this state.
@@ -79,7 +79,7 @@ func validate_restore(handle: RefCounted) -> Dictionary:
 	if registry.get_all_units().size() != registered_records: return _reject("actor_batch_changed")
 	for entry in record.records:
 		var actor: Node = entry.actor.get_ref()
-		if not is_instance_valid(actor) or (registry.get_unit(entry.id) == actor) != entry.get("registered", true): return _reject("actor_batch_changed")
+		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or (registry.get_unit(entry.id) == actor) != entry.get("registered", true): return _reject("actor_batch_changed")
 		if entry.handle == null:
 			if not actor.has_method("export_mission_actor_checkpoint") or not CHECKPOINT_CODEC.equal_json_values(actor.call("export_mission_actor_checkpoint"), entry.get("staged_state", {})): return _reject("actor_batch_changed")
 			continue

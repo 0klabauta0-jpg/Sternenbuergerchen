@@ -39,8 +39,32 @@ func _run() -> void:
     _check(a.get_vital_state()=="down" and b.get_vital_state()=="down" and a._vital_status.bleedout_ticks==5 and b._vital_status.bleedout_ticks==8,"both actual health states restored")
     _check(batch.finalize_restore(prepared.prepared).get("ok",false) and signal_count == 2, "notifications occur after publication")
  rig.scene.free()
+ _test_queued_embarked_actor(script)
  done()
 func done() -> void:
  print("RESULTS: %d passed, %d failed" % [passed,failed])
  if failed == 0: print("MISSION_ACTOR_BATCH_PASS")
  quit(0 if failed == 0 else 1)
+
+func _test_queued_embarked_actor(script: GDScript) -> void:
+ for queue_before_prepare in [true, false]:
+  var rig: Dictionary = _selection_rig(PackedStringArray(["a", "b"]))
+  var batch = script.new()
+  var a = rig.actors.a
+  var b = rig.actors.b
+  var saved: Dictionary = JSON.parse_string(JSON.stringify(batch.export_actors(rig.sim)))
+  var positions := {"a":a.global_position,"b":b.global_position}
+  rig.sim._known_units_by_id["b"] = b
+  rig.units.unregister_unit("b")
+  if queue_before_prepare: b.queue_free()
+  var prepared: Dictionary = batch.prepare_restore(rig.sim,saved,positions,["b"])
+  if queue_before_prepare:
+   _check(not prepared.get("ok",false), "queued embarked actor cannot prepare")
+  else:
+   _check(prepared.get("ok",false), "live embarked actor prepares")
+   b.queue_free()
+   if prepared.get("ok",false):
+    var before: Dictionary = a.export_mission_actor_checkpoint()
+    var result: Dictionary = batch.commit_restore(prepared.prepared)
+    _check(not result.get("ok",false) and a.export_mission_actor_checkpoint() == before, "queued embarked actor rejects batch without publishing crew")
+  rig.scene.free()
