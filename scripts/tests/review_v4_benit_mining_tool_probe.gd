@@ -12,7 +12,7 @@ const BAG := "unit:campaign_leader:backpack"
 func run() -> void:
 	var source := OS.get_environment("SB_BENIT_SOURCE_USER")
 	var mode := OS.get_environment("SB_BENIT_TOOL_PHASE")
-	if not GUARD.verdict_from_environment().get("ok", false) or source.is_empty() or mode not in ["fabricate", "continue"]:
+	if not GUARD.verdict_from_environment().get("ok", false) or source.is_empty() or mode not in ["fabricate", "continue", "equipped"]:
 		quit(2)
 		return
 	var source_home := source.path_join("campaigns/blankenstein_v4/checkpoint_v2.json")
@@ -40,7 +40,7 @@ func run() -> void:
 		var relative := "campaigns/introduction/" + name
 		var original_hash := FileAccess.get_sha256(source.path_join(relative))
 		check(not original_hash.is_empty() and FileAccess.get_sha256("user://" + relative) == original_hash, "Introduction file is unchanged: " + name)
-	if mode == "continue":
+	if mode != "fabricate":
 		check(FileAccess.get_sha256(SLOT.HOME_PATH) == initial_hash, "fresh Continue does not rewrite the saved workshop result")
 	flow.process_mode = Node.PROCESS_MODE_DISABLED
 	flow.queue_free()
@@ -57,6 +57,11 @@ func _verify_outcome(flow: Node, runtime: Node, mode: String) -> void:
 	var supply: RefCounted = runtime.get("_supply")
 	var before: Dictionary = supply.get_supply_snapshot()
 	check(Array(before.blueprints).has(TOOL), "the earned mining blueprint is available")
+	if mode == "equipped":
+		check(before.credits == 652 and before.fuel_by_craft_id.get("dropship_1") == 20.0, "fresh Continue retains the paid refuel, station purchase and actual trip consumption")
+		check(int(before.inventory[BAG].capacity) == 12 and _count(before, BAG) == 1 and _count(before, CRAFT) == 0,
+			"fresh process restores the purchased backpack with the crafted tool inside")
+		return
 	if mode == "continue":
 		check(before.credits == 740 and _count(before, BASE) == 0 and _count(before, CRAFT) == 1, "fresh process restores the paid tool in the real ship hold")
 		return
