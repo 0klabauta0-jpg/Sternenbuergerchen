@@ -134,6 +134,8 @@ Björn hat die bisherigen Kartenbilder gesichtet. Die Frachtkisten in Aschental 
 
 Der reguläre Aschental-Kampagnenlauf ist über den normalen Anflug bis zur Pumpstation und zum echten Fortsetzen im Innenraum belegt. Ein zweiter Lauf landet am Wrack, bewegt den Trupp zum Bergungsfeld und entdeckt den sichtbaren Rumpf mit der neuen Interaktionsposition. Der Beleg umfasst Entdeckung und Zugang. `aschental_pumpstation_campaign_verifier.gd -- --wreck` reproduziert diesen Weg im isolierten Profil.
 
+Der reguläre GM01-Start über das Gefecht-Menü besteht 32 Prüfungen. Die Cutlass landet am gewählten Deck, setzt echte Figuren ab und der Bewegungsbefehl wird ausgeführt.
+
 `field_fixtures_verifier.gd` prüft 115 Fälle einschließlich der nativen Torstrahlen, Polisa-Einrichtung, Wrackhülle und fünf älterer Registry-Fingerprints. `field_standard_pads_verifier.gd` besteht 125 Fälle einschließlich der Generatorabmessungen und GM01-Container. Der Aschental-Renderer-/Bewegungsprüfer besteht alle 37 Prüfungen. Die Basisprüfung besteht 41 Fälle für Kapazität und Erreichbarkeit, die Basisoberfläche weitere 28.
 
 Die native Bildrunde verwendet Godot 4.6.2 Forward+ D3D12 bei 1920 × 1080. Paaraufnahmen liegen in den lokalen Bildordnern `Sternenbuergerchen-Aschental-Runddach-20261203`, `Sternenbuergerchen-GM01-Bildkorrektur-20261203` und `Sternenbuergerchen-Kartenkorrektur-20261203`. Beim GM01-Gesamtbild mit Fokus X/Z (16, 9), Azimut 45°, Elevation 35° und Größe 47 waren vorher 1034 und danach 903 Draw Calls sichtbar. Das sind Werte dieser Kartenansichten.
