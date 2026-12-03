@@ -1,5 +1,7 @@
 extends "res://scripts/tests/hex_base_personnel_owner_verifier.gd"
 
+const HOMEBASE_SCREEN := preload("res://scripts/meta/homebase_screen.gd")
+
 class Scope extends Node:
 	var _polisa_shuttle: RefCounted
 	func _home_pad_for(_craft:String)->String:return "pad"
@@ -66,6 +68,7 @@ class Screen extends Node:
 
 func _finish()->void:
 	if failed==0:
+		_test_group_command_ignores_unit_focus()
 		_test_actual_boarding()
 		_test_remote_binding_release()
 		_test_pilot_member_unboard()
@@ -74,6 +77,21 @@ func _finish()->void:
 	print("RESULTS: %d passed, %d failed"%[passed,failed])
 	if failed==0:print("HEX_BASE_BOARDING_PASS")
 	quit(0 if failed==0 else 1)
+
+func _test_group_command_ignores_unit_focus() -> void:
+	var screen := HOMEBASE_SCREEN.new()
+	screen.set("_focused_unit_id", "previous_away_member")
+	screen.set("_singleplayer_command_handler", func(operation: String, data: Dictionary) -> Dictionary:
+		return {"operation": operation, "payload": data})
+	var team := {"craft_id": "ship", "fireteam_id": "ft1", "whole_fireteam": true}
+	for operation: String in ["base_board", "base_unboard"]:
+		var command: Dictionary = screen.request_operation(operation, team)
+		_check(command.operation == operation and command.payload.unit_id == "" and command.payload.fireteam_id == "ft1",
+			"%s uses the requested team even with a different focused person" % operation)
+	var individual: Dictionary = screen.request_operation("base_board", {"craft_id": "ship", "unit_id": "base_person"})
+	_check(individual.payload.unit_id == "base_person", "individual boarding keeps the explicit person")
+	screen.free()
+
 
 func _test_station_roster_identity()->void:
 	var rig:Dictionary=_base_rig()

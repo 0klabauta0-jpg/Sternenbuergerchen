@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Gruppenbefehl an der Basis folgt dem Trupp
+
+Der ausgewählte Trupp bleibt beim Auf- und Absitzen maßgeblich, auch wenn vorher eine Person aus einer anderen Gruppe fokussiert war. [Basisprüfung](tasks/REVIEW_HOME_MISSION_CREW_HANDOFF_2026_12_03.md#eigenständiger-truppbefehl-an-der-heimatbasis).
+
 ## 2026-12-03 – Originale Polisar-Gänge, kleine Decks und Achsenmodule
 
 Die beiden Servicegänge verwenden begehbare Tripo-Fenstermodule. Auf den vier kleinen Decks liegen die Original-Landeflächen mit ihren Leuchten. Stehende Tripo-Tankgruppen und die passenden Solarmodule sitzen an der vorhandenen Achse. Auf der gemeinsamen Fassung sind Klinik, Verwaltung und Landedecks geprüft. [Quellen und Spielprüfung](tasks/POLISAR_TRIPO_ORIGINALE_2026_12_03.md).
