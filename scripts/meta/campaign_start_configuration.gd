@@ -375,7 +375,7 @@ func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dic
 				return retry
 		var result: Dictionary = slot.save_from_live(flow, runtime, _v4_home_version)
 		if result.get("ok",false):
-			_v4_home_version = slot.file_version()
+			_v4_home_version = String(result.get("written_version", "unreadable"))
 			if hex_export: _remember_hex_save_success(scope)
 		elif hex_export: return _remember_hex_save_failure(scope,result)
 		return result

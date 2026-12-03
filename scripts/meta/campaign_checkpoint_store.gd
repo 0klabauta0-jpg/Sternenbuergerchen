@@ -612,7 +612,10 @@ static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_
 		return {"ok":false,"reason":"checkpoint_too_large"}
 	if ATOMIC.write_text(path, content, expected_version) != OK:
 		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
-	return {"ok":true,"payload":payload.duplicate(true)}
+	var written_version: String = ATOMIC.bytes_version(content.to_utf8_buffer())
+	if handle != null and (not LOCK.guarded_covers(handle, [path]) or ATOMIC.file_version(path) != written_version):
+		return {"ok":false,"reason":"checkpoint_changed","home_saved":true}
+	return {"ok":true,"payload":payload.duplicate(true),"written_version":written_version}
 
 static func _positive_number(value: Variant) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) > 0
