@@ -77,7 +77,7 @@ static func candidates_for_map_id(map_id: String) -> PackedStringArray:
 static func is_additional_playable_path(path: String) -> bool:
 	if not path.begins_with("res://maps/") or path.get_base_dir() != "res://maps" or not path.ends_with(".json"):
 		return false
-	if PLAYABLE.has(path) or BASES.has(path) or ARCHIVED.has(path) or not DirAccess.get_files_at("res://maps").has(path.get_file()):
+	if PLAYABLE.has(path) or BASES.has(path) or ARCHIVED.has(path) or not FileAccess.file_exists(path):
 		return false
 	additional_map_read_count += 1
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))

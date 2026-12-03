@@ -8987,7 +8987,7 @@ func _refresh_top_bar() -> void:
 		var path_text: String = "(ungespeichert)" if unsaved else _current_map_path
 		if PRODUCTIVE_MAPS.ARCHIVED.has(_current_map_path):
 			path_text = "Archiv | " + path_text
-		elif PRODUCTIVE_MAPS.TEST_ONLY.has(_current_map_path):
+		elif PRODUCTIVE_MAPS.TEST_ONLY.has(_current_map_path) and _current_map_path != "res://maps/distress_orbit.json":
 			path_text = "Testkarte | " + path_text
 		elif _terrain_map_data != null and _terrain_map_data.get_grid_topology() == "square8":
 			path_text = "Altkarte · Quadratraster | " + path_text
