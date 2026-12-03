@@ -73,19 +73,10 @@ func _visit(rig: Dictionary, unit: Node, unit_id: String, shop: Dictionary) -> b
 		await _capture(view, terrain.call("grid_to_world", shop.inside), "polisar_shop_walk_" + shop_id)
 	if not _check(await _click(_button(station, "PolisaCategory_" + shop_id)), shop_id + " regular shop button"):
 		return false
-	var card: Node = station.find_child("Product_" + shop.offer, true, false)
-	if not _check(card != null, shop_id + " normal offer listed"): return false
-	var buy: Button
-	for control: Node in card.find_children("*", "Button", true, false):
-		if control.text == "Kaufen": buy = control
-	if buy != null:
-		var parent := buy.get_parent()
-		while parent != null and not parent is ScrollContainer:
-			parent = parent.get_parent()
-		if parent is ScrollContainer:
-			await process_frame
-			parent.ensure_control_visible(buy)
-			await process_frame
+	var product_name: String = "Product_" + shop.offer
+	if not _check(station.find_child(product_name, true, false) != null, shop_id + " normal offer listed"):
+		return false
+	var buy := await _scroll_to_purchase(station, product_name)
 	var before: Dictionary = _runtime.call("get_polisa_snapshot")
 	var offer: Dictionary = before.offers[shop.offer]
 	if not _check(await _click(buy), shop_id + " regular buy"):
@@ -97,3 +88,24 @@ func _visit(rig: Dictionary, unit: Node, unit_id: String, shop: Dictionary) -> b
 	var lift := int(supply.get("station:polisa:lift", {}).get("items", {}).get(offer.item_id, 0))
 	_check(cargo + lift > 0, shop_id + " buy places item in actual stock (%d/%d)" % [cargo, lift])
 	return true
+
+func _scroll_to_purchase(station: Node, product_name: String) -> Button:
+	var deadline := Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < deadline:
+		var product := station.find_child(product_name, true, false)
+		if product != null:
+			for control: Node in product.find_children("*", "Button", true, false):
+				if control.text != "Kaufen":
+					continue
+				var button := control as Button
+				if DisplayServer.get_name() == "headless":
+					return button
+				var scroll := button.get_parent()
+				while scroll != null and not scroll is ScrollContainer:
+					scroll = scroll.get_parent()
+				if scroll == null or scroll.get_global_rect().has_point(button.get_global_rect().get_center()):
+					return button
+				scroll.ensure_control_visible(button)
+				break
+		await process_frame
+	return null
