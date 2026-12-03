@@ -5,6 +5,7 @@ extends SceneTree
 const GUARD=preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const EQUIPMENT=preload("res://scripts/core/singleplayer_ship_equipment_state.gd")
 const CANDIDATE=preload("res://scripts/core/campaign_ship_systems_checkpoint.gd")
+const ACTIVE_PARTITION=preload("res://scripts/mission/campaign_active_systems_partition.gd")
 const SYSTEMS=preload("res://scripts/tactical/space_component_systems.gd")
 const PREPARED=preload("res://scripts/core/campaign_grounded_systems_candidate.gd")
 const COMBAT=preload("res://scripts/core/space_combat_state.gd")
@@ -73,6 +74,24 @@ func run()->void:
 	both.unknown_craft_ids=[]
 	both.ships[second]={"stats":second_stats,"state":second_initial.state,"cooldowns":{}}
 	check(CANDIDATE.validate(both,equipment,ids).get("ok",false),"two known fleet entries validate without active actor registration")
+	# Detached data only: existing Active owns the one bound craft, while
+	# the remaining fleet must be fully represented in the dormant block.
+	var partition_dormant:Dictionary={"version":1,"ships":{},"unknown_craft_ids":[second]}
+	var partition_bound:Dictionary={known:actual.duplicate(true)}
+	check(ACTIVE_PARTITION.validate(partition_dormant,partition_bound,equipment,ids,known).get("ok",false),"active craft and unknown second ship form complete disjoint partition")
+	var partition_dormant_known:Dictionary={"version":1,"ships":{known:actual.duplicate(true)},"unknown_craft_ids":[]}
+	check(ACTIVE_PARTITION.validate(partition_dormant_known,{second:both.ships[second]},equipment,ids,second).get("ok",false),"second craft active preserves first craft damaged dormant state")
+	check(ACTIVE_PARTITION.validate(block,{},equipment,ids,known).get("ok",false),"unbound active craft remains explicitly in partition_dormant block")
+	check(not ACTIVE_PARTITION.validate(block,partition_bound,equipment,ids,known).get("ok",false),"same craft in both partitions rejected")
+	check(not ACTIVE_PARTITION.validate({"version":1,"ships":{},"unknown_craft_ids":[]},partition_bound,equipment,ids,known).get("ok",false),"missing second craft rejected")
+	check(not ACTIVE_PARTITION.validate(partition_dormant,{second:both.ships[second]},equipment,ids,known).get("ok",false),"bound foreign active craft rejected")
+	check(not ACTIVE_PARTITION.validate(partition_dormant,{known:actual,second:both.ships[second]},equipment,ids,known).get("ok",false),"multiple bound ships rejected by existing active contract")
+	check(not ACTIVE_PARTITION.validate(partition_dormant,partition_bound,equipment,[known,known],known).get("ok",false),"duplicate authoritative fleet id rejected in partition")
+	check(not ACTIVE_PARTITION.validate(partition_dormant,partition_bound,equipment,ids,"foreign_ship").get("ok",false),"active craft absent from fleet rejected")
+	check(ACTIVE_PARTITION.validate_known_continuity([known],partition_dormant,partition_bound).get("ok",false),"previously known damage remains represented by active owner")
+	check(ACTIVE_PARTITION.validate_known_continuity([known],partition_dormant_known,{second:both.ships[second]}).get("ok",false),"previously known damage remains represented in dormant owner")
+	check(not ACTIVE_PARTITION.validate_known_continuity([known],{"ships":{},"unknown_craft_ids":[known,second]},{}).get("ok",false),"known craft cannot silently become unknown")
+	check(not ACTIVE_PARTITION.validate_known_continuity([known,known],partition_dormant,partition_bound).get("ok",false),"duplicate previous known identity rejected")
 	var bad:=block.duplicate(true);bad.ships[known].state.hull=0.0
 	check(not CANDIDATE.validate(bad,equipment,ids).get("ok",false),"destroyed ship cannot be restored as a grounded ship")
 	bad=block.duplicate(true);bad.ships[known].state.hull_capacity=101.0
