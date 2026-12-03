@@ -9,6 +9,8 @@ const FIELD_LAYOUT := "res://art/polisar_r09_20261114/layout_field_compiled.json
 const FIELD_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_field.glb"
 const ADMIN_LAYOUT := "res://art/polisar_r09_20261114/layout_administration_compiled.json"
 const ADMIN_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_administration.glb"
+const CLINIC_LAYOUT := "res://art/polisar_r09_20261114/layout_clinic_compiled.json"
+const CLINIC_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_clinic.glb"
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -28,14 +30,16 @@ const REAR_ROOMS: Array[Dictionary] = [
 	{"id": "medical", "file": "krankenstation.glb", "center": Vector2(20, -32), "width": 20.0, "title": "KRANKENSTATION"}]
 @export var field_layout := false
 @export var administration_layout := false
+@export var clinic_layout := false
 var _showcase_count := 0
 
 func _ready() -> void:
 	if get_child_count() > 0: return
 	name = "PolisarR09Visual"
 	var facts_path := ADMIN_LAYOUT if administration_layout else (FIELD_LAYOUT if field_layout else FACTS)
+	if clinic_layout: facts_path = CLINIC_LAYOUT
 	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(facts_path))
-	var scene: PackedScene = load(ADMIN_MODEL) if administration_layout else (load(FIELD_MODEL) if field_layout else MODEL)
+	var scene: PackedScene = load(CLINIC_MODEL) if clinic_layout else (load(ADMIN_MODEL) if administration_layout else (load(FIELD_MODEL) if field_layout else MODEL))
 	if scene == null: return
 	var model: Node3D = scene.instantiate()
 	model.name = "PolisarModel"
@@ -67,18 +71,19 @@ func _ready() -> void:
 		if String(block.kind) == "sign":
 			var r: Array = block.rect
 			_label(String(facts.display_name), Vector3((float(r[0]) + float(r[2])) * .5 - 1.2, float(block.height) - 1.2, float(r[3]) + .46), .085, false, false)
-	_build_kit_parts(engineering, facts.get("administration", {}))
+	_build_kit_parts(engineering, facts)
 	_build_space_extent(facts)
 	set_meta("polisa_visual_metrics", {"static_triangles": triangles, "static_mesh_nodes": mesh_nodes, "primitive_boxes": 0,
 		"showcase_rigs": _showcase_count, "collision_nodes": 0, "dynamic_lights": 0, "layout_sha256": facts.layout_sha256})
 
 ## Tripo-Bausatz (Ring, Verwaltung, Krankenstation): normierte Modelle (Breite 1), unten bei y = 0; hier auf Kartenmass skaliert.
-func _build_kit_parts(engineering: Dictionary, administration: Dictionary) -> void:
+func _build_kit_parts(engineering: Dictionary, facts: Dictionary) -> void:
 	var ring_count := _build_axle_rings(engineering)
 	var placed := 0
 	for entry: Dictionary in REAR_ROOMS:
-		if not administration.is_empty() and entry.id == "administration":
-			if _build_administration(administration): placed += 1
+		var open_room: Dictionary = facts.get(entry.id, {})
+		if not open_room.is_empty():
+			if _build_open_room(entry, open_room): placed += 1
 			continue
 		var room := _place_kit_model(String(entry.file), "PolisaRoom_" + String(entry.id), entry.center, float(entry.width))
 		if room == null: continue
@@ -86,12 +91,14 @@ func _build_kit_parts(engineering: Dictionary, administration: Dictionary) -> vo
 		_label(String(entry.title), Vector3(entry.center.x, 6.6, entry.center.y + float(entry.width) * .4), .06, false, false)
 	set_meta("polisa_kit_parts", {"ring": ring_count > 0, "rear_rooms": placed})
 
-func _build_administration(layout: Dictionary) -> bool:
+func _build_open_room(entry: Dictionary, layout: Dictionary) -> bool:
 	var dimensions := float(layout.scale)
 	var center := Vector2(float(layout.center[0]), float(layout.center[1]))
-	var room := _place_kit_model("verwaltung_begehbar.glb", "PolisaRoom_administration", center, dimensions)
+	var filename := String(layout.get("file", String(entry.file).get_basename() + "_begehbar.glb"))
+	var room := _place_kit_model(filename, "PolisaRoom_" + String(entry.id), center, dimensions)
 	if room == null: return false
 	room.position.y = float(layout.floor_offset)
+	room.scale.x = float(layout.get("width_scale", dimensions))
 	var doorway := Vector2(float(layout.door[0]), float(layout.door[1]))
 	var half_width := float(layout.door_width) * 0.5
 	var clear_height := float(layout.door_height)
@@ -100,9 +107,12 @@ func _build_administration(layout: Dictionary) -> bool:
 	for side: float in [-1.0, 1.0]:
 		_box(frame, Vector3(.20, clear_height, .47), Vector3(doorway.x + side * (half_width + .10), clear_height * .5, doorway.y))
 	_box(frame, Vector3(half_width * 2.0 + .40, .22, .47), Vector3(doorway.x, clear_height + .11, doorway.y))
-	_commit(frame, "AdministrationDoorFrame", HULL, false)
-	_label("VERWALTUNG", Vector3(doorway.x, 5.0, doorway.y + 1.25), .030, false, false)
-	_label("Datenterminal", Vector3(float(layout.terminal_model[0]), 5.3, float(layout.terminal_model[1])), .034, false, true)
+	_commit(frame, "AdministrationDoorFrame" if entry.id == "administration" else "MedicalDoorFrame", HULL, false)
+	_label(String(entry.title), Vector3(doorway.x, 5.0, doorway.y + 1.25), .030, false, false)
+	if entry.id == "administration":
+		_label("Datenterminal", Vector3(float(layout.terminal_model[0]), 5.3, float(layout.terminal_model[1])), .034, false, true)
+	else:
+		_label("Behandlungsplatz", Vector3(float(layout.bed_model[0]), 5.3, float(layout.bed_model[1])), .034, false, true)
 	return true
 
 func _build_axle_rings(engineering: Dictionary) -> int:

@@ -36445,18 +36445,37 @@ func request_polisa_administration_walk(craft_id: String) -> Dictionary:
 		return {"ok":true,"message":access.get("message", "Datenterminal bereit."),"unit_id":access.get("unit_id", "")}
 	if not access.can_walk:
 		return {"ok":false,"reason":access.reason,"message":access.message}
+	var unit := _get_campaign_sortie_unit(access.approach_unit_id)
+	if _send_polisa_station_walk(unit, access.terminal_grid):
+		return {"ok":true,"unit_id":access.approach_unit_id,"message":"%s geht zum Datenterminal." % _direct_unit_label(unit)}
+	return {"ok":false,"reason":"terminal_approach_blocked","message":"Der Platz am Datenterminal ist gerade nicht erreichbar."}
+
+
+func request_polisa_clinic_walk(craft_id: String, unit_id: String) -> Dictionary:
+	if not _can_issue_local_commands() or _is_connected_multiplayer_client() or not _is_parked_campaign_dropship(craft_id):
+		return {"ok":false,"reason":"clinic_unavailable","message":"Kein Laufbefehl zur Krankenstation verfügbar."}
+	var simulation := get_node_or_null("../SimulationRoot")
+	var patient: Dictionary = simulation.get_polisa_clinic_patient(craft_id, unit_id) if simulation != null else {}
+	if not patient.get("mobile", false):
+		return {"ok":false,"reason":"patient_unavailable","message":"Diese Person kann aktuell nicht zur Krankenstation laufen."}
+	var unit := _get_campaign_sortie_unit(unit_id)
+	if _send_polisa_station_walk(unit, patient.clinic_grid):
+		return {"ok":true,"unit_id":unit_id,"message":"%s geht zur Krankenstation." % _direct_unit_label(unit)}
+	return {"ok":false,"reason":"clinic_approach_blocked","message":"Der Behandlungsplatz ist gerade nicht erreichbar."}
+
+
+func _send_polisa_station_walk(unit: Node, grid: Vector2i) -> bool:
+	if not is_instance_valid(unit):
+		return false
 	var simulation := get_node_or_null("../SimulationRoot")
 	var terrain: Node = simulation.get_hex_ground_terrain_registry()
-	var unit_id: String = access.approach_unit_id
-	var grid: Vector2i = access.terminal_grid
+	var unit_id: String = unit.call("get_unit_id")
 	var plan: Dictionary = simulation.plan_hex_ground_actor_approach(PackedStringArray([unit_id]), terrain.grid_to_world(grid), 96.0)
 	var target: Vector2 = Dictionary(plan.get("targets", {})).get(unit_id, Vector2.INF)
-	var unit := _get_campaign_sortie_unit(unit_id)
-	if target.is_finite() and is_instance_valid(unit):
-		var cell: Vector2i = terrain.world_to_grid(target)
-		if (cell == grid or terrain.get_legal_hex_neighbors(grid).has(cell)) and _send_direct_unit_command(unit, "move", target):
-			return {"ok":true,"unit_id":unit_id,"message":"%s geht zum Datenterminal." % _direct_unit_label(unit)}
-	return {"ok":false,"reason":"terminal_approach_blocked","message":"Der Platz am Datenterminal ist gerade nicht erreichbar."}
+	if not target.is_finite():
+		return false
+	var cell: Vector2i = terrain.world_to_grid(target)
+	return (cell == grid or terrain.get_legal_hex_neighbors(grid).has(cell)) and _send_direct_unit_command(unit, "move", target)
 
 func _station_handoff_snapshot(trusted_membership: Dictionary) -> Dictionary:
 	var snapshot := {"membership":trusted_membership.duplicate(true),"crafts":{},"people":{}}

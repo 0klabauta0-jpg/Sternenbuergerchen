@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-03 – Begehbare Krankenstation auf Polisar
+
+Der östliche Stationsgang führt in die Krankenstation. Gehfähige Verwundete können vom Landedeck zum Behandlungsplatz laufen und dort mit dem vorhandenen Heilpfad versorgt werden. Klinikbetten, Verwaltungstisch und Raumöffnungen verwenden das Figurenmaß des festen Einsatzhexes. [Aufbau und Spielprüfung](tasks/POLISAR_KRANKENSTATION_2026_12_03.md).
+
 ## 2026-12-03 – Aktualisierte Dächer, Fracht und fest verbaute Modelle
 
 Aschental und GM01 verwenden Runddächer und kompakte Feldboxen. GM01 erhält den neuen HomePod, moderne Lagerhäuser, Generator und geräumte Fahrspuren. Wrack- und Torzugänge, Geräte auf den Regionalkarten, Feldbetten der Basis und die Polisa-Einrichtung wurden gegen die aktiven Karten geprüft. [Karten, Maße und Spielprüfungen](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md#restbestand-der-aktuellen-spielkarten).

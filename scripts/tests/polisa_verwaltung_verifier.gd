@@ -7,6 +7,7 @@ const HEX_GRID = preload("res://scripts/terrain/hex_grid.gd")
 const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
 const PREVIOUS = preload("res://scripts/mission/field_scale_checkpoint_map.gd")
 const VISUAL_PATH := "res://scenes/terrain/polisa_station_administration_visual.tscn"
+const ACTIVE_VISUAL_PATH := "res://scenes/terrain/polisa_station_clinic_visual.tscn"
 const LAYOUT_PATH := "res://art/polisar_r09_20261114/layout_administration_compiled.json"
 const TERMINAL_ID := "administration_terminal"
 const JOB_ID := "satellite_recovery"
@@ -64,13 +65,17 @@ func _check_legacy_map() -> void:
 	var map := PREVIOUS.load_previous(PREVIOUS.POLISA, reference)
 	if not _check(map != null and map.has_marker("polisa_pad_01") and not map.has_marker(TERMINAL_ID), "Der vorige Polisar-Spielstand bindet weiterhin seine historische Karte"):
 		return
+	_check(_map_fingerprint(map) == reference.fingerprint, "Die historische Karte behält den exakten Checkpoint-Fingerprint")
+
+func _map_fingerprint(map: TerrainMapData) -> String:
 	var terrain := REGISTRY.new()
 	var size: Dictionary = map.get_tile_size()
 	terrain.configure_iso_grid(map.get_grid_origin(), size.half_width, size.half_height, map.get_grid_topology())
 	for tile in map.get_tiles():
 		terrain.register_tile(tile)
-	_check(terrain.get_checkpoint_map_fingerprint() == reference.fingerprint, "Die historische Karte behält den exakten Checkpoint-Fingerprint")
+	var fingerprint := terrain.get_checkpoint_map_fingerprint()
 	terrain.free()
+	return fingerprint
 
 class StubAdapter extends Node:
 	var requests: Array = []
@@ -110,7 +115,7 @@ func _screen_checks() -> void:
 	button = _button(screen, UPLOAD_BUTTON)
 	_check(button != null and button.disabled, "Panel fixture: a crew member at the terminal still needs the chip")
 	screen.call("_select_page", "medical")
-	_check(screen.find_child("MedicalComingSoon", true, false) != null, "Krankenstation: Raum mit Hinweis 'kommt noch'")
+	_check(screen.find_child("MedicalEmpty", true, false) != null, "Panel fixture: Krankenstation meldet fehlende Dienstverbindung")
 	screen.queue_free()
 	adapter.queue_free()
 
@@ -118,14 +123,7 @@ func _run() -> void:
 	if not ISOLATION.require_isolated_user_data(): return
 	await _static_checks()
 	_screen_checks()
-	load("res://scripts/meta/game_start_contract.gd").request_start(self, "campaign", "new")
-	_flow = load("res://scenes/meta/meta_layer_test.tscn").instantiate()
-	root.add_child(_flow)
-	await process_frame
-	_screen = _flow.get_node("HomebaseScreen")
-	_runtime = _flow.get("_singleplayer_runtime")
-	_craft_id = String(Dictionary(_screen.call("get_operations_snapshot").get("selected_craft", {})).get("id", ""))
-	if not _check(not _craft_id.is_empty(), "Campaign supplies an actual ship"):
+	if not await _open_polisa_campaign():
 		await _finish(); return
 	# Heimatbasis: Hochladen wird abgewiesen (Datenterminal ist weg), auch mit Chip und wartendem Auftrag.
 	var jobs: Dictionary = _runtime.get("_campaign").get("_jobs")
@@ -136,46 +134,63 @@ func _run() -> void:
 	var at_home := _op("campaign_upload", {"job_id": JOB_ID, "service_location_id": "polisa"})
 	_check(not bool(at_home.get("ok", true)) and String(at_home.get("reason", "")) == "upload_requires_station", "Heimatbasis: Hochladen wird abgewiesen (%s)" % String(at_home.get("reason", "")))
 	jobs[JOB_ID]["status"] = "offered"
+	var landed := await _land_at_polisa(TERMINAL_ID)
+	if not landed.is_empty():
+		jobs[JOB_ID]["status"] = "pending_upload"
+		await _walk_and_upload(landed.station, landed.controller, landed.simulation, landed.terrain, landed.map, landed.view)
+	await _finish()
+
+func _open_polisa_campaign() -> bool:
+	load("res://scripts/meta/game_start_contract.gd").request_start(self, "campaign", "new")
+	_flow = load("res://scenes/meta/meta_layer_test.tscn").instantiate()
+	root.add_child(_flow)
+	await process_frame
+	_screen = _flow.get_node("HomebaseScreen")
+	_runtime = _flow.get("_singleplayer_runtime")
+	_craft_id = String(Dictionary(_screen.call("get_operations_snapshot").get("selected_craft", {})).get("id", ""))
+	return _check(not _craft_id.is_empty(), "Campaign supplies an actual ship")
+
+func _land_at_polisa(required_marker: String) -> Dictionary:
 	if not _board_real_crew(_runtime.call("get_base_personnel_runtime")):
-		await _finish(); return
+		return {}
 	var result: Dictionary = _op("select_destination", {"location_id": "polisa", "job_id": ""})
 	if not _check(result.get("ok", false), "Polisa als freies Ziel waehlen"):
-		await _finish(); return
+		return {}
 	result = _op("start")
 	if not _check(result.get("ok", false), "Besatzung startet von der Heimatbasis"):
-		await _finish(); return
+		return {}
 	if not _check(await _wait(func(): return _space().get("orbit_id", "") == "moon_orbit", TIMEOUT_MS), "Schiff erreicht den Heimatmondorbit"):
-		await _finish(); return
+		return {}
 	result = _op("space_start_quantum", {"target_orbit_id": "polisa_orbit"})
 	if not _check(result.get("ok", false), "Sprung nach Polisa"):
-		await _finish(); return
+		return {}
 	if not _check(await _wait(func(): return _space().get("orbit_id", "") == "polisa_orbit" and _space().get("phase", "") == "orbit", TIMEOUT_MS), "Polisa-Orbit erreicht"):
-		await _finish(); return
+		return {}
 	result = _op("space_begin_approach", {"location_id": "polisa"})
 	if not _check(result.get("ok", false), "Anflug auf Polisa"):
-		await _finish(); return
+		return {}
 	if not _check(await _wait(func(): return is_instance_valid(_flow.get("_active_mission")), TIMEOUT_MS), "Polisa-Szene laedt"):
-		await _finish(); return
+		return {}
 	_flow.call("_show_mission")
 	var mission: Node = _flow.get("_active_mission")
 	var controller: Node = mission.get_node("TacticalController")
 	if not _check(await _wait(func(): return controller.call("_find_mission_dropship_card_entry", _craft_id).get("state", "") == "waiting", TIMEOUT_MS), "Schiff wartet auf die Landewahl"):
-		await _finish(); return
+		return {}
 	var view: Node = mission.get_node("Primary3DView")
 	var map: RefCounted = view.get("_terrain_map_data")
-	if not _check(map != null and map.has_marker("polisa_pad_01") and map.has_marker(TERMINAL_ID), "The live Polisar map owns deck 01 and the administration terminal"):
-		await _finish(); return
+	if not _check(map != null and map.has_marker("polisa_pad_01") and map.has_marker(required_marker), "Die aktive Polisar-Karte besitzt Landedeck 01 und den Zielmarker " + required_marker):
+		return {}
 	var visual := view.find_child("PolisarR09Visual", true, false)
-	_check(visual != null and visual.scene_file_path == VISUAL_PATH, "The live mission instantiated the administration station scene")
+	_check(visual != null and visual.scene_file_path == ACTIVE_VISUAL_PATH, "Der aktive Besuch instanziiert die aktuelle Polisar-Szene")
 	var pad: Vector2 = map.get_marker_position("polisa_pad_01")
 	view.call("focus_world_position", pad)
 	controller.call("_on_mission_dropship_card_approach_pressed", _craft_id, "NW")
 	controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
 	if not _check(controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", pad)), "Echtes Landepad gewaehlt"):
-		await _finish(); return
+		return {}
 	controller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
 	if not _check(await _wait(func(): return controller.call("_is_parked_campaign_dropship", _craft_id), TIMEOUT_MS), "Nordwestanflug landet tatsaechlich auf Polisar"):
-		await _finish(); return
+		return {}
 	var terrain: Node = mission.get_node("TerrainRegistry")
 	var parked: Vector2 = controller.call("_campaign_landed_craft_position", _craft_id)
 	_check(terrain.call("world_to_grid", parked) == terrain.call("world_to_grid", pad), "Schiff steht auf dem tatsaechlich gewaehlten Landedeck 01")
@@ -183,10 +198,8 @@ func _run() -> void:
 	_flow.call("_refresh_singleplayer_services")
 	var station: Node = _flow.get("_polisa_station_screen")
 	if not _check(is_instance_valid(station), "Stationsmenue ist da"):
-		await _finish(); return
-	jobs[JOB_ID]["status"] = "pending_upload"
-	await _walk_and_upload(station, controller, mission.get_node("SimulationRoot"), terrain, map, view)
-	await _finish()
+		return {}
+	return {"station": station, "controller": controller, "simulation": mission.get_node("SimulationRoot"), "terrain": terrain, "map": map, "view": view}
 
 func _button(panel: Node, name: String) -> Button:
 	return panel.find_child(name, true, false) as Button
