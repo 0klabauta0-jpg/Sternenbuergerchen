@@ -33,5 +33,6 @@ func run()->void:
  var old_ok:=true
  for i in range(OLD.size()):old_ok=old_ok and FileAccess.get_sha256(OLD[i])==("isolated-old-sentinel-"+str(i)).sha256_text()
  check(old_ok,"all introduction sentinels remain byte-identical")
- check(SLOT.load_candidate().get("reason","")=="v4_companion_unsupported","user continue remains fail-closed until publication is bound")
+ var entry:Dictionary=SLOT.load_candidate()
+ check(entry.get("ok",false) and entry.has("active_payload"),"internal V4 entry selects the validated active artifact")
  print("V4_ACTIVE_LIVE_RESTART %d/%d"%[passed,failed]);quit(1 if failed else 0)

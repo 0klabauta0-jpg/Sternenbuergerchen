@@ -568,6 +568,25 @@ func _ladezeit_after_next_draw(label: String) -> void:
 
 
 # Reconstruct into a hidden scene and publish only after every owner validates.
+## V4 publication is synchronous under the same registered solo lease as
+## the files selected at startup; a changed file can never publish old owners.
+func _commit_v4_active_restoration(transaction:Variant,prepared:Dictionary,data:Dictionary)->Dictionary:
+	var slot=load("res://scripts/meta/campaign_v4_solo_slot.gd")
+	var lock=load("res://scripts/meta/campaign_checkpoint_lock.gd")
+	var atomic=load("res://scripts/core/atomic_file_writer.gd")
+	var paths:=[slot.HOME_PATH,slot.ACTIVE_PATH,slot.LOSS_PATH]
+	var lease:Dictionary=lock.acquire_guarded(paths)
+	if not lease.get("ok",false):return lease
+	for path:String in paths:
+		if DirAccess.dir_exists_absolute(atomic.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if atomic.file_version(slot.HOME_PATH)!=String(_campaign_start.get("_v4_home_version")) or atomic.file_version(slot.ACTIVE_PATH)!=String(_campaign_start.get("_v4_active_version")) or FileAccess.file_exists(slot.LOSS_PATH):
+		if not lock.release_guarded(lease.handle):return {"ok":false,"reason":"checkpoint_lock_release_failed"}
+		return {"ok":false,"reason":"checkpoint_changed"}
+	var result:Dictionary=transaction.commit(prepared,data)
+	if result.get("retain_lock",false):return result
+	if not lock.release_guarded(lease.handle):return {"ok":false,"reason":"checkpoint_lock_release_failed","published":result.get("ok",false)}
+	return result
+
 func _restore_active_campaign() -> void:
 	if _campaign_start == null or not bool(_campaign_start.get("active_restore_in_progress")): return
 	var data: Dictionary = _campaign_start.get("active_pending")
@@ -601,7 +620,7 @@ func _restore_active_campaign() -> void:
 		scene.queue_free()
 		call_deferred("_campaign_load_failed")
 		return
-	var result: Dictionary = transaction.commit(prepared,data)
+	var result: Dictionary = _commit_v4_active_restoration(transaction,prepared,data) if _campaign_start.is_experimental_v4_solo() else transaction.commit(prepared,data)
 	if not result.get("ok",false):
 		_handle_active_restore_commit_failure(scene,result)
 		return

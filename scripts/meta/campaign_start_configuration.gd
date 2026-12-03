@@ -30,6 +30,8 @@ var _pending_total_loss_version: String = ATOMIC_WRITER.file_version(STORE.PENDI
 var _system_version: int = 2
 var _v4_home_version: String = "missing"
 var _v4_pending_version: String = "missing"
+var _v4_active_version: String = "missing"
+var _v4_active_binding: Dictionary = {}
 
 func get_system_version() -> int:
 	return _system_version
@@ -122,7 +124,15 @@ func _prepare_experimental_v4_entry(action: String) -> Dictionary:
 	if not prepared.get("ok",false): return {"ok":false,"message":"Blankenstein-Spielstand ist nicht sicher verfügbar. Zurück zum Menü."}
 	_v4_home_version = String(prepared.get("written_version", "unreadable"))
 	_v4_pending_version = String(prepared.get("pending_version", "missing"))
-	if action == "continue": checkpoint = prepared.candidate.payload.duplicate(true)
+	_v4_active_version = String(prepared.get("active_version", "missing"))
+	if action == "continue":
+		checkpoint = prepared.candidate.payload.duplicate(true)
+		if prepared.has("active_payload"):
+			_v4_active_binding = prepared.active_payload.system_binding.duplicate(true)
+			active_pending = prepared.active_payload.components.duplicate(true)
+			active_restore_in_progress = true
+			checkpoint["base_personnel"] = active_pending.base_personnel.duplicate(true)
+			if active_pending.has("home_hex_tactical"): checkpoint["hex_tactical"] = active_pending.home_hex_tactical.duplicate(true)
 	var run: Dictionary = resolve_checkpoint_run_id(checkpoint, action == "new")
 	if not run.get("ok",false): return {"ok":false,"message":"Kampagnenkennung ist ungültig. Zurück zum Menü."}
 	return {"ok":true,"run_id":run.id}
@@ -463,7 +473,11 @@ func _remember_hex_save_failure(scope: String, result: Dictionary) -> Dictionary
 
 
 func save_active_checkpoint(flow: Node, runtime: Node, _force: bool = false) -> Dictionary:
-	if _system_version == 4: return {"ok":false,"reason":"v4_active_unsupported"}
+	if _system_version == 4:
+		var slot=load("res://scripts/meta/campaign_v4_solo_slot.gd")
+		var result:Dictionary=slot.save_active_from_live(flow,runtime,_v4_home_version,_v4_active_version)
+		if result.get("ok",false): _v4_active_version=String(result.get("written_version","unreadable"))
+		return result
 	var lease: Dictionary = CHECKPOINT_LOCK.acquire_guarded([STORE.DEFAULT_PATH, ACTIVE_STORE.DEFAULT_PATH])
 	if not lease.get("ok",false): return lease
 	# RF-M2: Der Heimstand ist waehrend dieses einen synchronen Speichervorgangs unveraendert; Capture und beide Pruefungen

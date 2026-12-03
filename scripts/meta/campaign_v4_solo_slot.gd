@@ -196,7 +196,8 @@ static func _load_held(handle:Variant)->Dictionary:
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
  for path:String in [HOME_PATH,ACTIVE_PATH,LOSS_PATH]:
   if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
- if FileAccess.file_exists(ACTIVE_PATH):return {"ok":false,"reason":"v4_companion_unsupported"}
+ var active_version:=ATOMIC.file_version(ACTIVE_PATH)
+ if active_version=="unreadable":return {"ok":false,"reason":"active_invalid"}
  var observed:=ATOMIC.file_version(HOME_PATH)
  if not observed.begins_with("sha256:"):return {"ok":false,"reason":"checkpoint_missing"}
  var result:Dictionary=STORE.load_checkpoint_bound(HOME_PATH)
@@ -214,7 +215,16 @@ static func _load_held(handle:Variant)->Dictionary:
   else:
    var pending:Dictionary=STORE.load_pending_total_loss(LOSS_PATH,HOME_PATH)
    if not pending.get("ok",false) or not pending.get("matches_checkpoint",false) or not _valid_loss_record(pending.get("record",{}),result.payload):return {"ok":false,"reason":"pending_invalid"}
- if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=observed or ATOMIC.file_version(LOSS_PATH)!=loss_version:return {"ok":false,"reason":"checkpoint_changed"}
+ if active_version.begins_with("sha256:"):
+  if loss_version!="missing":return {"ok":false,"reason":"active_loss_conflict"}
+  var active_store=load("res://scripts/meta/campaign_active_checkpoint_store.gd")
+  var bootstrap=load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+  var active:Dictionary=active_store._load_v4_solo_prelocked(Callable(bootstrap,"validate_v4"),handle)
+  if not active.get("ok",false):return active
+  if active.get("written_version")!=active_version:return {"ok":false,"reason":"checkpoint_changed"}
+  result["active_payload"]=active.payload.duplicate(true)
+ if not LOCK.guarded_covers(handle,paths) or ATOMIC.file_version(HOME_PATH)!=observed or ATOMIC.file_version(ACTIVE_PATH)!=active_version or ATOMIC.file_version(LOSS_PATH)!=loss_version:return {"ok":false,"reason":"checkpoint_changed"}
+ result["active_version"]=active_version
  result["written_version"]=observed
  result["pending_version"]=loss_version
  result["requires_outer_restore"]=true

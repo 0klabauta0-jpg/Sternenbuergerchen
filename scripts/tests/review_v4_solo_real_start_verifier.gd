@@ -50,7 +50,7 @@ func run()->void:
   check(saved.get("ok",false),"explicit V4 home remains loadable")
   var home_hash:=FileAccess.get_sha256(SLOT.HOME_PATH)
   check(SLOT.prepare_new().get("reason","")=="v4_slot_not_empty" and FileAccess.get_sha256(SLOT.HOME_PATH)==home_hash,"new V4 refuses to overwrite an existing V4 home")
-  check(config.save_active_checkpoint(flow,runtime,true).get("reason","")=="v4_active_unsupported","V4 active save fails before accessing legacy slot")
+  check(not config.save_active_checkpoint(flow,runtime,true).get("ok",false) and not FileAccess.file_exists(SLOT.ACTIVE_PATH),"V4 active save without a mission leaves the slot empty")
   var out:=FileAccess.open("user://v4_real_start_expected.json",FileAccess.WRITE)
   out.store_string(JSON.stringify({"old":hashes,"v4_hash":FileAccess.get_sha256(SLOT.HOME_PATH),"craft":String(flow.get_meta("singleplayer_bootstrap_craft_id")),"run":String(config.get("campaign_run_id"))}));out.close()
  var after:Array=[]
