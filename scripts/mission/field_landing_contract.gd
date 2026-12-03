@@ -4,6 +4,14 @@ const ACCURACY = preload("res://scripts/mission/dropship_lz_accuracy_contract.gd
 const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 
+static func uses_field_body_scale(map: TerrainMapData) -> bool:
+	if map == null or map.get_grid_topology() != HEX.TOPOLOGY_ID:
+		return false
+	var presentation := map.get_place_presentation()
+	return (int(presentation.get("field_asset_scale_revision", 0)) > 0
+		or not Array(presentation.get("authored_landing_decks", [])).is_empty())
+
+
 static func authored_decks(map: TerrainMapData) -> Array:
 	if map == null:
 		return []

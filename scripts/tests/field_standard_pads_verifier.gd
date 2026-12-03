@@ -76,8 +76,12 @@ func _verify_map(path: String) -> void:
 			String(pad.id) + " an off-center selection reaches the same deck hex without scatter")
 		for model in ["cutlass", "buccaneer"]:
 			_check(_hull_fits(view, registry, position, model), String(pad.id) + " clear measured " + model + " hull")
+	if not decks.is_empty():
+		_verify_free_hulls(map, view, registry, decks[0])
 	if map.get_authored_visual_layout_id() == GM01.LAYOUT_ID:
 		_verify_gm01_cargo(view, registry)
+		_verify_gm01_installations(view, registry)
+		_verify_gm01_previous_installations()
 	view.free()
 	if HISTORY.STANDARD_PAD_REFERENCES.has(path):
 		var expected: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(HISTORY.STANDARD_PAD_REFERENCES[path]))
@@ -115,3 +119,73 @@ func _hull_fits(view: Node, registry: Node, position: Vector2, model: String) ->
 	var footprint := BODY.new().cells_for_body(registry, craft, position, checked.get("profile", {}))
 	return (checked.ok and is_equal_approx(float(projection.get("model_scale", 0.0)), 0.88)
 		and footprint.ok and LANDING.validate_cells(registry, footprint.blocked_cells).ok)
+
+
+func _verify_free_hulls(map: TerrainMapData, view: Node, registry: Node, pad: Dictionary) -> void:
+	var center := Vector2(float(pad.center[0]), float(pad.center[1]))
+	var grid := HEX.round_axial(HEX.plane_to_axial(center + Vector2(0, 9.5)))
+	var world: Vector2 = registry.grid_to_world(grid)
+	_check(LANDING.uses_field_body_scale(map) and LANDING.authored_deck_center(map, registry, world) == null,
+		map.get_map_name() + " has the same calibration off its deck")
+	for model in ["cutlass", "buccaneer"]:
+		var craft := {"craft_id": "free-field-verifier", "model_id": model}
+		var payload := {"craft_id": craft.craft_id, "model_id": model, "state": "landed",
+			"flight_heading_origin": world + Vector2(1024, 1024), "dropship_target_position": world}
+		var projection: Dictionary = view.get_landed_craft_body_projection(craft, payload, world)
+		payload.flight_heading_origin = world + Vector2(-1024, 1024)
+		var turned: Dictionary = view.get_landed_craft_body_projection(craft, payload, world)
+		_check(projection.get("ok", false) and turned.get("ok", false)
+			and is_equal_approx(float(projection.get("model_scale", 0.0)), 0.88)
+			and not is_equal_approx(float(projection.get("yaw_degrees", 0.0)), float(turned.get("yaw_degrees", 0.0))),
+			map.get_map_name() + " " + model + " uses its full size and retains its incoming heading")
+		var bound := PROFILE.from_projection(craft, projection)
+		if not bound.get("ok", false):
+			continue
+		var old_profile: Dictionary = bound.profile.duplicate()
+		old_profile.model_scale /= 4.0
+		payload.ground_body_profile = old_profile
+		var restored: Dictionary = view.get_landed_craft_body_projection(craft, payload, world)
+		_check(restored.get("ok", false) and is_equal_approx(float(restored.get("model_scale", 0.0)), 0.22)
+			and is_equal_approx(float(restored.get("yaw_degrees", 0.0)), old_profile.yaw_degrees),
+			map.get_map_name() + " " + model + " respects a previously bound small hull and yaw")
+
+
+func _verify_gm01_installations(view: Node, registry: Node) -> void:
+	var layout: Node3D = view.get("_authored_visual_layout_root")
+	var checks_by_node := [
+		["YardContainer_00", GM01.FIELD_CARGO, Vector3(6, 2.6, 2.5), 40, true],
+		["YardContainer_01", GM01.FIELD_CARGO, Vector3(6, 2.6, 2.5), 40, true],
+		["YardContainer_02", GM01.FIELD_CARGO, Vector3(6, 2.6, 2.5), 40, true],
+		["FieldCommunicationsMast", GM01.FIELD_MAST, Vector3(2.8383, 10.0, 2.936), 10, false],
+	]
+	for item in checks_by_node:
+		var visual := layout.get_node_or_null(item[0]) as Node3D
+		_check(visual != null and visual.scene_file_path == item[1]
+			and visual.scale.is_equal_approx(Vector3.ONE * SCALE.UNITS_PER_METER),
+			"GM01 " + item[0] + " installs the full-scale measured source")
+		if visual == null:
+			continue
+		var bounds := GM01._combined_bounds(visual, layout)
+		var grid := HEX.round_axial(HEX.plane_to_axial(Vector2(visual.position.x, visual.position.z)))
+		var tile = registry.get_tile_at_grid(grid)
+		_check(is_equal_approx(bounds.position.y, 0.0) and is_equal_approx(bounds.size.y, item[2].y * SCALE.UNITS_PER_METER)
+			and tile != null and not registry.is_walkable(grid) and registry.blocks_los_at_grid(grid) == item[4]
+			and int(tile.cover_value) == int(item[3]),
+			"GM01 " + item[0] + " fits the authored floor, navigation, cover and sightline")
+	var base := layout.get_node_or_null("YardContainer_00") as Node3D
+	var upper := layout.get_node_or_null("YardContainer_00_Upper") as Node3D
+	_check(base != null and upper != null and is_equal_approx(upper.position.y - base.position.y, 2.6 * SCALE.UNITS_PER_METER),
+		"GM01 stacked container sits flush on the lower container")
+
+
+func _verify_gm01_previous_installations() -> void:
+	var expected: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(HISTORY.GM01_INSTALLATIONS_PREVIOUS))
+	var receipt := HISTORY.reference_for_checkpoint(HISTORY.GM01_MAP, expected.map_id, expected.fingerprint)
+	var previous := HISTORY.load_previous(HISTORY.GM01_MAP, receipt)
+	_check(previous != null and not previous.get_place_presentation().get(GM01.FIELD_INSTALLATIONS_KEY, false),
+		"GM01 earlier field-deck save selects its matching visual layout")
+	if previous != null:
+		var registry := _registry(previous)
+		_check(registry.get_checkpoint_map_fingerprint() == expected.fingerprint,
+			"GM01 earlier field-deck save restores exact gameplay cells")
+		registry.free()

@@ -39,7 +39,9 @@ func _run() -> void:
 	var host := Node3D.new()
 	root.add_child(host)
 	var args := OS.get_cmdline_user_args()
-	var layout: Dictionary = LAYOUT.build(host, null, not args.has("--legacy-layout"))
+	var legacy_layout := args.has("--legacy-layout")
+	var field_installations := not legacy_layout and not args.has("--field-decks-only")
+	var layout: Dictionary = LAYOUT.build(host, null, not legacy_layout, field_installations)
 	var payload: Dictionary = compose_payload(layout)
 	var output_path: String = OUTPUT
 	for argument in args:
@@ -48,8 +50,12 @@ func _run() -> void:
 		if argument.begins_with("--adopt-from="):
 			var legacy_host := Node3D.new()
 			root.add_child(legacy_host)
-			var legacy := compose_payload(LAYOUT.build(legacy_host))
-			payload = adopt_field_layout(read_dictionary(argument.trim_prefix("--adopt-from=")), legacy, payload)
+			var live := read_dictionary(argument.trim_prefix("--adopt-from="))
+			var live_presentation: Dictionary = live.get("place_presentation", {})
+			var decks_preexisting := not Array(live_presentation.get("authored_landing_decks", [])).is_empty()
+			var installations_preexisting := bool(live_presentation.get(LAYOUT.FIELD_INSTALLATIONS_KEY, false))
+			var legacy := compose_payload(LAYOUT.build(legacy_host, null, decks_preexisting, installations_preexisting))
+			payload = adopt_field_layout(live, legacy, payload)
 			legacy_host.free()
 	var issues: PackedStringArray = validate_payload(payload, layout)
 	if not issues.is_empty():
@@ -124,6 +130,8 @@ static func compose_payload(layout: Dictionary) -> Dictionary:
 	payload["authored_visual_layout_id"] = LAYOUT.LAYOUT_ID
 	if bool(layout.get("field_layout", false)):
 		payload["place_presentation"] = {"authored_landing_decks": layout.get("pad_decks", [])}
+		if layout.get("field_installations", false):
+			payload.place_presentation[LAYOUT.FIELD_INSTALLATIONS_KEY] = true
 	var markers: Dictionary = Dictionary(payload.get("markers", {}))
 	for marker_id in MARKER_PLANES:
 		var marker: Dictionary = Dictionary(markers.get(marker_id, {}))
@@ -212,6 +220,10 @@ static func adopt_field_layout(live: Dictionary, legacy: Dictionary, field: Dict
 				tile.erase(key)
 	var presentation: Dictionary = updated.get("place_presentation", {})
 	presentation["authored_landing_decks"] = decks
+	if field.place_presentation.get(LAYOUT.FIELD_INSTALLATIONS_KEY, false):
+		presentation[LAYOUT.FIELD_INSTALLATIONS_KEY] = true
+	else:
+		presentation.erase(LAYOUT.FIELD_INSTALLATIONS_KEY)
 	updated["place_presentation"] = presentation
 	return updated
 

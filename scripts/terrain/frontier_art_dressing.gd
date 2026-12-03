@@ -76,7 +76,7 @@ func build_homebase_paths(layout: Dictionary, profile: RefCounted) -> void:
 	set_meta("path_shoulder_stone_count",transforms.size())
 	set_meta("visual_only",true)
 
-func build(profile,access_anchors: Dictionary = {}) -> Array[Rect2]:
+func build(profile, access_anchors: Dictionary = {}, use_old_cargo_and_mast: bool = true) -> Array[Rect2]:
 	_access = ACCESS.defaults().merged(access_anchors,true)
 	_paths.clear()
 	_entrance_ramps.clear()
@@ -102,10 +102,11 @@ func build(profile,access_anchors: Dictionary = {}) -> Array[Rect2]:
 		_bollard(p)
 	_finish_paths()
 	_add_path_guides()
-	_loading_yard()
+	_loading_yard(use_old_cargo_and_mast)
 	_add_entrance_ramp("HabitatEntry",_access["habitat"],0.68)
 	_add_entrance_ramp("HallEntry",_access["hall"],float(_access["hall"]["step_width"]))
-	_radio_mast(Vector2(10.7,3.25))
+	if use_old_cargo_and_mast:
+		_radio_mast(Vector2(10.7,3.25))
 	return _footprints.duplicate()
 
 func get_access_snapshot() -> Dictionary:
@@ -116,7 +117,7 @@ func set_buildings_closed(closed: bool) -> void:
 	# bridges the same entrance span; never render both coplanar top faces.
 	for threshold in _cutaway_thresholds:threshold.visible=not closed
 
-func _loading_yard() -> void:
+func _loading_yard(use_old_cargo: bool) -> void:
 	# Flat authored apron: decoration does not introduce a second floor height.
 	var apron_center := _apron_rect.get_center()
 	var apron := _box(self,"LoadingApron",Vector3(_apron_rect.size.x,0.014,_apron_rect.size.y),Vector3(apron_center.x,0.007,apron_center.y),"858b7c")
@@ -124,6 +125,8 @@ func _loading_yard() -> void:
 	for offset in [-0.74,0.74,1.45]:
 		var x: float = _access["hall"]["step_front"].x+offset
 		_box(self,"ApronBayStripe",Vector3(0.026,0.003,0.32),Vector3(x,0.0165,_apron_rect.end.y-0.22),"e0d2a0").material_override = _marking_material("e0d2a0")
+	if not use_old_cargo:
+		return
 	for center in [Vector2(15.8,5.0),Vector2(16.7,5.6),Vector2(15.8,6.25)]:
 		_container(center,2 if center.y<5.5 else 1)
 

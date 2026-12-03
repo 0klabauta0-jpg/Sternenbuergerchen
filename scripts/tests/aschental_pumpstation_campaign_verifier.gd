@@ -1,6 +1,7 @@
 extends "res://scripts/tests/campaign_air_support_real_mission_verifier.gd"
 ## Fresh private campaign, normal takeoff and deployment, then walk to the station.
 const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const FIELD_LANDING = preload("res://scripts/mission/field_landing_contract.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const MAP_PATH := "res://maps/satellite_crash_site.json"
 const FORECOURT := Vector2i(-20, 3)
@@ -8,29 +9,35 @@ const HOME_DOOR := Vector2i(-18, 0)
 const GANG := Vector2i(-5, -6)
 const HALL_PORT := Vector2i(4, -6)
 const STANDARD_DECK := Vector2i(24, -24)
+const FREE_FIELD := Vector2i(-50, -6)
 
 
 func _using_standard_deck() -> bool:
-	return OS.get_cmdline_user_args().has("--standard-deck")
+	return not _using_free_field()
+
+
+func _using_free_field() -> bool:
+	return OS.get_cmdline_user_args().has("--free-field")
 
 
 func _landing_target(map) -> Vector2:
-	if not _using_standard_deck():
-		return super._landing_target(map)
+	if _using_free_field():
+		return map.get_tile_at_grid(FREE_FIELD).world_position
 	# Choose a visible cell away from the center. The real map click must
 	# select the pad center, and the ground owner must bind the full hull.
 	var candidate = map.get_tile_at_grid(STANDARD_DECK + Vector2i(2, -2))
 	return candidate.world_position
 
 func _dump(stage: String) -> void:
-	if stage == "lz_pick" and _using_standard_deck():
+	if stage == "lz_pick" and (_using_standard_deck() or _using_free_field()):
 		var mission: Node = _flow.get("_active_mission")
 		var controller: Node = mission.get_node("TacticalController")
 		var view: Node = mission.get_node("Primary3DView")
 		var registry: Node = controller.call("_get_terrain_registry")
-		var click: Vector2 = registry.grid_to_world(STANDARD_DECK + Vector2i(2, -2))
+		var grid := FREE_FIELD if _using_free_field() else STANDARD_DECK + Vector2i(2, -2)
+		var click: Vector2 = registry.grid_to_world(grid)
 		var screen: Vector2 = view.world_to_screen_position(click)
-		print("STANDARD_DECK_DIAGNOSTIC ", controller.get("_last_command_text"),
+		print("LANDING_DIAGNOSTIC ", controller.get("_last_command_text"),
 			" clicked=", view.screen_to_grid_position(screen),
 			" check=", controller.call("_validate_campaign_field_lz", click))
 	super._dump(stage)
@@ -73,18 +80,28 @@ func _run() -> void:
 	var passed_cells: Dictionary = {}
 	var sim: Node = mission.get_node("SimulationRoot")
 	var use_deck := _using_standard_deck()
-	if use_deck:
+	var free_field := _using_free_field()
+	if use_deck or free_field:
 		var landed: Vector2 = controller.call("_campaign_landed_craft_position", _craft_id)
 		var recorded: Dictionary = controller.get("_field_landing_by_craft").get(_craft_id, {})
 		var profile: Dictionary = recorded.get("ground_body_profile", {})
-		_check(terrain.call("world_to_grid", landed) == STANDARD_DECK
-			and is_equal_approx(float(profile.get("model_scale", 0.0)), 0.88),
-			"normal campaign click lands the full-size ship in the deck center")
-	var walk_targets := [FORECOURT, HALL_PORT, FORECOURT] if use_deck else [HALL_PORT, FORECOURT]
+		var landed_cell: Vector2i = terrain.call("world_to_grid", landed)
+		print("ASCHENTAL_LANDED ", landed_cell, " model_scale=", profile.get("model_scale", 0.0))
+		_check(is_equal_approx(float(profile.get("model_scale", 0.0)), 0.88),
+			"normal campaign click lands the full-size ship")
+		if use_deck:
+			_check(landed_cell == STANDARD_DECK, "the selected deck guides the hull to its center")
+		else:
+			var map := TerrainMapData.load_from_file(MAP_PATH)
+			_check(HEX.distance(landed_cell, FREE_FIELD) <= 3
+				and FIELD_LANDING.authored_deck_center(map, terrain, landed) == null,
+				"field landing stays near the requested cell off the authored decks")
+	var start_outside_station := use_deck or free_field
+	var walk_targets := [FORECOURT, HALL_PORT, FORECOURT] if start_outside_station else [HALL_PORT, FORECOURT]
 	for index in walk_targets.size():
 		var cell: Vector2i = walk_targets[index]
 		var target: Vector2 = terrain.call("grid_to_world", cell)
-		var timeout_ms := 240000 if use_deck and index == 0 else 90000
+		var timeout_ms := 240000 if start_outside_station and index == 0 else 90000
 		controller.call("_create_waypoints_for_selected_fireteams", target, true)
 		if not _check(controller.call("execute_selected_fireteam_orders"), "normal tactical move ordered to %s" % str(cell)): break
 		if not await _wait(func() -> bool:
@@ -95,7 +112,7 @@ func _run() -> void:
 			return not moving and HEX.distance(current, cell) <= 1, timeout_ms, "campaign leader reaches the formation around %s" % str(cell)):
 			print("PUMP_WALK_DIAGNOSTIC ", sim.get_hex_movement_readout("campaign_leader"), " traversed=", passed_cells.keys())
 			break
-		if not use_deck or index > 0:
+		if not start_outside_station or index > 0:
 			_check(passed_cells.has(HOME_DOOR) and passed_cells.has(GANG), "actual formation crossed the Homepod door and the connecting gang")
 		print("PUMPSTATION_WALK_CELLS ", passed_cells.keys())
 		passed_cells.clear()

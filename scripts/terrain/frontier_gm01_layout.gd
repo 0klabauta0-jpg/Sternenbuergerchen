@@ -22,10 +22,12 @@ const MODEL_SCALE := 0.35
 const OBJECT_HEIGHT_STEP := 0.42
 const FIELD_PAD_SIZE := Vector2(13.0, 16.0)
 const FIELD_PAD_HEXES := [Vector2i(-17, 16), Vector2i(34, -15)]
+const FIELD_INSTALLATIONS_KEY := "gm01_field_installations"
+const FIELD_MAST := "res://Assets/curated/paket01_requisiten_20261128/funkmast_01.glb"
 const FIELD_CARGO := "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb"
 
 
-static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false) -> Dictionary:
+static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false, field_installations: bool = false) -> Dictionary:
 	assert(parent != null and parent.is_inside_tree(), "GM01 layout needs an in-tree parent for source bounds.")
 	var root := Node3D.new()
 	root.name = "FrontierGM01Outpost"
@@ -93,7 +95,7 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 	var dressing = DRESSING.new()
 	dressing.name = "FrontierWorkingGround"
 	root.add_child(dressing)
-	var dressing_envelopes: Array[Rect2] = dressing.build(profile, anchors)
+	var dressing_envelopes: Array[Rect2] = dressing.build(profile, anchors, not field_installations)
 	dressing.set_buildings_closed(true)
 	# Ordering follows the existing concrete builder: seven small rock groups,
 	# three crates, three container stacks, then the open-frame radio-mast foot.
@@ -112,6 +114,8 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		# Thin mast uprights are not a filled full-height LOS wall.
 		_add_blocker(blockers, "dressing_%02d" % index, dressing_envelopes[index],
 			blocks_los, height, cover, kind)
+	if field_installations:
+		_install_field_yard_props(root, blockers, assets)
 	var access_snapshot: Dictionary = dressing.get_access_snapshot()
 
 	var worklife = WORKLIFE.new()
@@ -139,6 +143,7 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		"grid_size": GRID_SIZE,
 		"pad_decks": pad_decks,
 		"field_layout": field_layout,
+		"field_installations": field_installations,
 	}
 	facts["reference_dressing_context"] = _reference_dressing_context(root, blockers, paths)
 	var plant := dressing.find_child("DryAgave", true, false) as MeshInstance3D
@@ -378,12 +383,29 @@ static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
 			Vector2(32.7, 25.1), Vector2(35.5, 26.0)], 0.85)
 
 
+static func _install_field_yard_props(root: Node3D, blockers: Array, assets: Array) -> void:
+	var positions := [Vector2(3.2, 19.0), Vector2(50.0, 5.0), Vector2(54.0, 16.0)]
+	for index in positions.size():
+		_supply_container(root, positions[index], index, blockers, assets, true,
+			"YardContainer", 2 if index == 0 else 1)
+	var mast: Node3D = (load(FIELD_MAST) as PackedScene).instantiate()
+	mast.name = "FieldCommunicationsMast"
+	mast.position = Vector3(26.0, 0.0, 21.0)
+	mast.scale = Vector3.ONE * FIELD_SCALE.UNITS_PER_METER
+	root.add_child(mast)
+	var bounds := _combined_bounds(mast, root)
+	mast.position.y -= bounds.position.y
+	# The lattice leaves the sightline open. Its base still occupies ground.
+	_add_blocker(blockers, "field_mast_foot", _xz_rect(bounds), false, 1, 10, "mast_foot")
+	_record_asset(assets, FIELD_MAST)
+
+
 static func _supply_container(root: Node3D, centre: Vector2, index: int,
-		blockers: Array, assets: Array, field_layout: bool) -> void:
+		blockers: Array, assets: Array, field_layout: bool, group_name: String = "SupplyContainer", levels: int = 1) -> void:
 	var path := FIELD_CARGO if field_layout else "res://Assets/curated/kenney/space_station/models/container-wide.glb"
 	var scene := load(path) as PackedScene
 	var visual := scene.instantiate() as Node3D
-	visual.name = "SupplyContainer_%02d" % index
+	visual.name = "%s_%02d" % [group_name, index]
 	visual.scale = Vector3.ONE * (FIELD_SCALE.UNITS_PER_METER if field_layout else 0.43)
 	visual.position = Vector3(centre.x, 0.0, centre.y)
 	visual.rotation_degrees.y = -8.0 if index == 0 else 9.0
@@ -400,8 +422,15 @@ static func _supply_container(root: Node3D, centre: Vector2, index: int,
 				tinted.albedo_color *= Color("e2d5b9")
 				tinted.roughness = 0.93
 				instance.set_surface_override_material(surface, tinted)
-	_add_blocker(blockers, "supply_container_%02d" % index, _xz_rect(bounds).grow(0.06),
-		false, _object_height(bounds.end.y), 40, "working_container")
+	if levels == 2:
+		var upper := visual.duplicate() as Node3D
+		upper.name = "%s_Upper" % visual.name
+		upper.position.y += bounds.size.y
+		root.add_child(upper)
+		bounds = bounds.merge(_combined_bounds(upper, root))
+	var id := "%s_%02d" % [group_name.to_snake_case(), index]
+	_add_blocker(blockers, id, _xz_rect(bounds).grow(0.06),
+		group_name == "YardContainer", _object_height(bounds.end.y), 40, "working_container")
 	_record_asset(assets, path)
 
 
