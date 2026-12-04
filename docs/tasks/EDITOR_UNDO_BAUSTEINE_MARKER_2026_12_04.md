@@ -1,0 +1,72 @@
+# Editor-Historie: begehbare Bausteine, Landepunkt-Marker, Objekt-Verschieben (04.12.2026)
+
+Status: **umgesetzt** auf `task/editor-undo-bausteine-marker-20261204` (Basis main `ca18b0c5b`).
+Anlass: Befunde ED1, ED2 und ED8 aus dem [Code-Review vom 04.12.2026](../reports/CODEREVIEW_2026_12_04.html).
+
+## Ziel / Problem
+- **ED1:** Wer einen begehbaren Baustein (Polisa-Laden) setzt, dreht, skaliert, verschiebt oder entfernt und Strg+Z drückt,
+  sieht den Laden unverändert in der 3D-Ansicht, obwohl `place_presentation` zurückgesetzt ist. Strg+Y bringt den Laden
+  in die Daten zurück, legt aber keinen Undo-Eintrag an; das nächste Strg+Z nimmt den Schritt davor zurück.
+- **ED2:** Ein Kachel-Undo (z. B. Pinselstrich) setzt einen mit dem Marker-Werkzeug angelegten oder gezogenen einmaligen
+  Marker (Landepunkt Spieler, Startpunkt Gegner, Einsatzziel …) zurück oder löscht ihn.
+- **ED8:** Strg+Z während „Objekt verschieben" beendet den Modus nicht; jeder Klick meldet danach
+  „Hier steht kein verschiebbares Objekt".
+
+## Ursache (geprüft am Code von `ca18b0c5b`)
+Die Editor-Historie kennt drei Zustandsarten:
+1. **Kacheln** (`tile_states`: `TerrainTileData.to_dict()` je betroffenem Feld),
+2. **Gebäudeplan** (`place_presentation_before` + `building_selection_before`: ganze `place_presentation` der Karte),
+3. **externe Anker** (`extern_before`: Schnappschuss aus `editor_extern_undo.gd` – Marker, Interaktionspunkte, Gruppen,
+   Streifenbindungen, Vorkommen der E2-Objekte).
+
+- **ED1:** Begehbare Bausteine ändern keine Kachel; `request_building_operation` legt den Undo-Eintrag deshalb mit leeren
+  `tile_states` an. `_undo_last_change` setzt zwar den Gebäudeplan zurück, steigt aber bei leerer Feldliste vor 3D-Refresh,
+  Auswahl und Dirty-Markierung aus. `_redo_last_change` steigt bei leerer Feldliste aus, **bevor** der Gegeneintrag auf den
+  Undo-Stapel kommt.
+- **ED2:** `editor_extern_undo.gd::_is_owned_marker` zählt jeden einmaligen Markertyp, für den es ein E2-Markerobjekt gibt,
+  immer als E2-Eigentum. `build_marker_id` liefert für einmalige Typen genau die Typkennung, deshalb sind Werkzeug-Marker
+  und E2-Anker dieselbe Kennung. `restore` löscht oder versetzt sie bei jedem Kachel-Undo. Die vorhandene engere Prüfung
+  `is_anchor_marker` fragt die ganze Karte zum aktuellen Zeitpunkt ab; beim Undo ist die E2-Kachel je nach Richtung schon
+  zurückgesetzt oder noch nicht da, deshalb taugt sie hier nicht.
+- **ED8:** `_building_move_id` wird beim Undo nur für Einträge mit `place_presentation_before` geleert.
+
+## Umfang
+- ED1: Undo und Redo behandeln einen Eintrag mit Gebäudeplan auch ohne Kacheln als echten Schritt (3D-Refresh,
+  Auswahl, Dirty, Gegeneintrag auf den jeweils anderen Stapel).
+- ED2: Ein Kachel-Undo fasst einmalige Marker nur an, wenn eine Kachel derselben Transaktion (Stand vorher oder nachher)
+  das passende E2-Markerobjekt trägt. Marker mit Kennung `e2_...` bleiben unverändert E2-Eigentum.
+- ED8: Undo und Redo beenden einen laufenden Verschiebe-Modus (Gebäude und Einfeld-Objekt), wenn sie einen Schritt ausführen.
+
+**Zustandsbesitz bleibt unverändert:** Kacheln und `place_presentation` gehören den Kartendaten (`TerrainMapData`),
+Marker der Karte, Szenarioanker dem Missionsszenario; Historie und Verschiebe-Modus gehören weiter dem Editor
+(`map_editor.gd`). Es wird kein Zustand verschoben, nur die Wiederherstellung vervollständigt bzw. enger begrenzt.
+
+## Nicht-Ziele
+Taktikprofile, Übermalen, Begehbarkeit in Läden, Rückfrage bei ungespeichertem Auftrag, Kachelwerte beim Verschieben
+(weitere Review-Befunde). Kein Umbau der Historie, kein eigenes Marker-Undo.
+
+## Relevante Contracts / Dokumente
+- `docs/dev/editor_building_authoring_contract.md` (Undo von Gebäuden, begehbare Bausteine)
+- `docs/dev/map_editor_asset_workflow_contract.md` (Objekte verschieben)
+- `docs/tasks/EDITOR_POLISA_BAUSTEINE_2026_12_01.md`, `docs/tasks/TASK_358_mapeditor_undo_stroke_transactions.md`
+- `scripts/editor/editor_extern_undo.gd` (Kopfkommentar: E2-Anker-Historie, Editor-Verdrahtung 28.11.2026)
+
+## Akzeptanzkriterien
+- Laden setzen, drehen, entfernen: Strg+Z setzt Daten **und** 3D-Darstellung zurück, Strg+Y stellt beides wieder her;
+  nach jedem Schritt stimmen Undo- und Redo-Tiefe.
+- Pinselstrich, dann Landepunkt mit dem Marker-Werkzeug anlegen bzw. ziehen, dann Strg+Z: Marker bleibt, wo er ist.
+- Ein über die Palette gesetzter E2-Landepunkt wird beim Undo seiner Kachel weiter samt Marker zurückgenommen.
+- Strg+Z während „Objekt verschieben" beendet den Modus.
+
+## Betroffene Dateien
+- `scripts/editor/map_editor.gd` (Undo/Redo, Restore-Aufruf)
+- `scripts/editor/editor_extern_undo.gd` (Markerumfang je Transaktion)
+- `scripts/tests/editor_polisa_bausteine_verifier.gd`, `scripts/tests/editor_verdrahtung_verifier.gd`,
+  `scripts/tests/editor_object_move_verifier.gd` (erweitert)
+
+## Lokale Prüfung
+Erst rot, dann Änderung, dann grün; danach Nachbar-Verifier (Undo-Transaktionen, Gebäude, Drehen, Skalieren, Marker, E2).
+Ergebnisse siehe Abschnitt Durchführung.
+
+## Risiken / offene Punkte
+- 3D-Darstellung nur strukturell geprüft (Knoten unter `PlaceReferenceDressing`, Signatur), kein Bildbeleg.

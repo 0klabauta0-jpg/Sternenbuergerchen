@@ -46,6 +46,89 @@ func prop_of(id: String) -> Dictionary:
 	return {}
 
 
+func stacks() -> Vector2i:
+	var snapshot: Dictionary = editor.call("get_undo_debug_snapshot")
+	return Vector2i(int(snapshot.undo_depth), int(snapshot.redo_depth))
+
+
+## Gesetzte Modelle der 3D-Ansicht (Kinder von PlaceReferenceDressing ohne Schilder) als sortierte Drehwinkel.
+func view_rotations() -> Array:
+	var rotations: Array = []
+	var dressing = editor.get_node("Primary3DView").get("_place_dressing_root")
+	if not is_instance_valid(dressing):
+		return rotations
+	for child in dressing.get_children():
+		if child is Node3D and not child is Label3D and not child.is_queued_for_deletion():
+			rotations.append(snappedf(float(child.rotation_degrees.y), 0.01))
+	rotations.sort()
+	return rotations
+
+
+func data_rotations() -> Array:
+	var rotations: Array = []
+	for p in props():
+		rotations.append(snappedf(float(p.get("rotation_degrees", 0.0)), 0.01))
+	rotations.sort()
+	return rotations
+
+
+func view_matches(label: String) -> void:
+	await process_frame
+	await process_frame
+	check(view_rotations() == data_rotations(), "%s: 3D-Ansicht zeigt die Modelle der Daten (Ansicht %s, Daten %s)" % [label, str(view_rotations()), str(data_rotations())])
+
+
+## Befund ED1 (Code-Review 04.12.2026): Undo/Redo begehbarer Bausteine erreicht Daten, 3D-Ansicht und beide Stapel.
+func _check_walkable_history() -> void:
+	await view_matches("ED1 Ausgang")
+	var base: int = props().size()
+	var start: Vector2i = stacks()
+	var placed: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_laden_technik", "grid": Vector2i(30, 55), "scale": 1.0, "rotation_degrees": 0.0})
+	var id := String(placed.get("building_id", ""))
+	check(bool(placed.get("ok", false)) and props().size() == base + 1, "ED1: Laden Technik gesetzt")
+	await view_matches("ED1 nach Setzen")
+	check(stacks() == start + Vector2i(1, 0), "ED1: Setzen ist ein Undo-Schritt (%s)" % str(stacks()))
+	editor.call("_undo_last_change")
+	check(props().size() == base and prop_of(id).is_empty(), "ED1: Strg+Z nimmt den Laden aus den Daten")
+	await view_matches("ED1 nach Strg+Z Setzen")
+	check(stacks() == start + Vector2i(0, 1), "ED1: nach Strg+Z ein Redo-Schritt (%s)" % str(stacks()))
+	editor.call("_redo_last_change")
+	check(props().size() == base + 1 and not prop_of(id).is_empty(), "ED1: Strg+Y bringt den Laden in die Daten zurueck")
+	await view_matches("ED1 nach Strg+Y Setzen")
+	check(stacks() == start + Vector2i(1, 0), "ED1: Strg+Y legt den Schritt wieder auf den Undo-Stapel (%s)" % str(stacks()))
+	editor.call("_undo_last_change")
+	check(props().size() == base, "ED1: zweites Strg+Z nimmt wieder den Laden zurueck, nicht den Schritt davor")
+	editor.call("_redo_last_change")
+	await view_matches("ED1 nach zweitem Strg+Y")
+
+	editor.call("_select_grid_with_selection_tool", Vector2i(30, 55), false)
+	await process_frame
+	check(String(editor.call("_building_id_at_selected")) == id and bool(editor.call("_rotate_selected_object", 15.0)), "ED1: Laden um 15 Grad gedreht")
+	await view_matches("ED1 nach Drehen")
+	var turned: Vector2i = stacks()
+	editor.call("_undo_last_change")
+	check(is_equal_approx(float(prop_of(id).get("rotation_degrees", -1.0)), 0.0), "ED1: Strg+Z dreht den Laden in den Daten zurueck")
+	await view_matches("ED1 nach Strg+Z Drehen")
+	check(stacks() == turned + Vector2i(-1, 1), "ED1: Stapel nach Strg+Z Drehen (%s)" % str(stacks()))
+	editor.call("_redo_last_change")
+	check(is_equal_approx(float(prop_of(id).get("rotation_degrees", -1.0)), 15.0), "ED1: Strg+Y dreht wieder auf 15 Grad")
+	await view_matches("ED1 nach Strg+Y Drehen")
+	check(stacks() == turned, "ED1: Stapel nach Strg+Y Drehen (%s)" % str(stacks()))
+
+	var removed: Dictionary = editor.call("request_building_operation", "remove", {"building_id": id})
+	check(bool(removed.get("ok", false)) and prop_of(id).is_empty(), "ED1: Laden entfernt")
+	await view_matches("ED1 nach Entfernen")
+	var gone: Vector2i = stacks()
+	editor.call("_undo_last_change")
+	check(not prop_of(id).is_empty(), "ED1: Strg+Z stellt den entfernten Laden wieder her")
+	await view_matches("ED1 nach Strg+Z Entfernen")
+	check(stacks() == gone + Vector2i(-1, 1), "ED1: Stapel nach Strg+Z Entfernen (%s)" % str(stacks()))
+	editor.call("_redo_last_change")
+	check(prop_of(id).is_empty(), "ED1: Strg+Y entfernt den Laden wieder")
+	await view_matches("ED1 nach Strg+Y Entfernen")
+	check(stacks() == gone, "ED1: Stapel nach Strg+Y Entfernen (%s)" % str(stacks()))
+
+
 func _run() -> void:
 	root.size = Vector2i(1600, 900)
 	var catalog = CATALOG.call("load_from_file")
@@ -126,6 +209,7 @@ func _run() -> void:
 	await process_frame
 	var snapshot: Dictionary = editor.get_node("Primary3DView").call("get_render_snapshot")
 	check(int(snapshot.get("missing_map_asset_mapping_count", -1)) == 0, "Ansicht hat keine fehlenden Modelle")
+	await _check_walkable_history()
 	editor.queue_free()
 	await process_frame
 	print("EDITOR_POLISA_BAUSTEINE passed=%d failed=%d" % [passed, failed])

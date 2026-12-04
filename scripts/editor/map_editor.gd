@@ -8938,7 +8938,9 @@ func _undo_last_change() -> void:
 	_redo_stack.append(_capture_inverse_terrain_transaction(undo_state))
 	_last_undo_state = Dictionary(_undo_stack[_undo_stack.size() - 1]) if not _undo_stack.is_empty() else {}
 	var restored_grids: Array[Vector2i] = _restore_tile_from_undo_state(undo_state)
-	if restored_grids.is_empty():
+	# Begehbare Bausteine aendern keine Kachel: der Gebaeudeplan allein ist ein echter Schritt (Befund ED1, 04.12.2026).
+	var restored_building_plan: bool = undo_state.has("place_presentation_before")
+	if restored_grids.is_empty() and not restored_building_plan:
 		_queue_editor_ui_refresh(EDITOR_UI_REFRESH_TOOL_STATE)
 		return
 
@@ -8946,8 +8948,9 @@ func _undo_last_change() -> void:
 		var tile_data = _terrain_map_data.call("get_tile_at_grid", grid_position)
 		if tile_data != null:
 			_refresh_tile_visual(tile_data, false)
-	_refresh_dirty_visual_neighborhoods(restored_grids)
-	var grid_position: Vector2i = Vector2i(restored_grids[restored_grids.size() - 1])
+	if not restored_grids.is_empty(): _refresh_dirty_visual_neighborhoods(restored_grids)
+	if restored_building_plan: _queue_3d_map_refresh()
+	var grid_position: Vector2i = Vector2i(restored_grids[restored_grids.size() - 1]) if not restored_grids.is_empty() else _selected_grid_position
 	if undo_state.has("building_selection_before"): grid_position=undo_state.building_selection_before
 	_set_selected_grid_position(grid_position)
 	_restore_explicit_terrain_selection(undo_state)
@@ -11847,13 +11850,14 @@ func _redo_last_change() -> void:
 	var redo: Dictionary = _redo_stack.pop_back()
 	var inverse := _capture_inverse_terrain_transaction(redo)
 	var restored := _restore_tile_from_undo_state(redo)
-	if restored.is_empty(): return
+	if restored.is_empty() and not redo.has("place_presentation_before"): return
 	_undo_stack.append(inverse)
 	while _undo_stack.size() > MAX_UNDO_STACK_SIZE: _undo_stack.pop_front()
 	_last_undo_state = inverse
 	_restore_explicit_terrain_selection(redo)
 	for grid in restored: _refresh_tile_visual(_terrain_map_data.get_tile_at_grid(grid), false)
-	_refresh_dirty_visual_neighborhoods(restored)
+	if not restored.is_empty(): _refresh_dirty_visual_neighborhoods(restored)
+	if redo.has("place_presentation_before"): _queue_3d_map_refresh()
 	_mark_dirty(true)
 	_sync_external_object_properties()
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
