@@ -474,6 +474,19 @@ func _check_overpaint_keeps_e2() -> void:
 	await _press_key(KEY_Y, true)
 	_check(String(_tile(editor, group_grid).type_id) == "ground_flat" and _group(editor, "e2_gegner_10_10") == group_before and _point(editor, "e2_crate_11_10") == crate_before, "ED4: Strg+Y uebermalt wieder, Szenario bleibt")
 	brush.select(0)
+	# Nacharbeit 3: ein Strukturpinsel (Mauer) macht das Feld als Standort ungeeignet -> E2-Objekt geht samt Anker, Undo stellt alles her
+	var wall_grid := Vector2i(14, 14)
+	await _paint_object(editor, "e2_gegnergruppe", wall_grid)
+	props.call("write_value", _tile(editor, wall_grid), "zahl", 4)
+	var wall_group_before: Dictionary = _group(editor, "e2_gegner_14_14").duplicate(true)
+	_check(Array(wall_group_before.get("enemy_ids", [])).size() == 4, "Nacharbeit 3: Gegnergruppe (4) fuer den Strukturpinsel gesetzt")
+	await _paint_object(editor, "station_wall", wall_grid)
+	_check(String(_tile(editor, wall_grid).type_id) == "station_wall", "Nacharbeit 3: Mauer liegt auf dem Feld")
+	_check(String(_tile(editor, wall_grid).object_type_id).is_empty() and _group(editor, "e2_gegner_14_14").is_empty(), "Nacharbeit 3: Mauer entfernt Gegnergruppe samt Szenarioeintrag (Objekt '%s')" % String(_tile(editor, wall_grid).object_type_id))
+	await _press_key(KEY_Z, true)
+	_check(String(_tile(editor, wall_grid).object_type_id) == "e2_gegnergruppe" and _group(editor, "e2_gegner_14_14") == wall_group_before, "Nacharbeit 3: Strg+Z stellt Gruppe, Feld und Szenarioeintrag her")
+	await _press_key(KEY_Y, true)
+	_check(String(_tile(editor, wall_grid).type_id) == "station_wall" and _group(editor, "e2_gegner_14_14").is_empty(), "Nacharbeit 3: Strg+Y setzt die Mauer wieder und entfernt die Gruppe")
 	editor.queue_free()
 	await process_frame
 

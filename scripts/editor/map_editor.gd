@@ -1567,7 +1567,7 @@ func _apply_brush_at_world_position(world_position: Vector2) -> void:
 			if not _selected_type_id.is_empty() and _tile_catalog != null and _tile_catalog.has_type(_selected_type_id):
 				_store_undo_state(target_tile)
 				var previous_object_type: String = String(target_tile.object_type_id).strip_edges().to_lower() if target_tile.object_type_id is String else ""
-				if not previous_object_type.is_empty() and previous_object_type != _selected_type_id and _brush_type_replaces_object(target_tile, _selected_type_id):
+				if not previous_object_type.is_empty() and previous_object_type != _selected_type_id and (_brush_type_replaces_object(target_tile, _selected_type_id) or not _brush_keeps_object_site(target_tile, _selected_type_id)):
 					_on_object_removing(target_tile) # E2-Verdrahtung: alter Anker weg, bevor ein anderes Objekt die Kachel übernimmt
 				if _tile_catalog.apply_type_to_tile(target_tile, _selected_type_id):
 					if _palette_type_uses_object_scale(_selected_type_id):
@@ -1606,6 +1606,17 @@ func _brush_type_replaces_object(tile, type_id: String) -> bool:
 	var probe = TERRAIN_TILE_DATA_SCRIPT.from_dict(tile.to_dict())
 	_tile_catalog.apply_type_to_tile(probe, type_id)
 	return String(probe.object_type_id).strip_edges().to_lower() != String(tile.object_type_id).strip_edges().to_lower()
+
+
+## Nacharbeit ED4: taugt das Feld nach dem Pinsel noch als Standort eines Objekts? Dieselbe Bedingung wie beim Verschieben
+## (`_object_move_target_is_free_ground`), geprueft am Boden ohne Objekt. Sonst raeumt der Pinsel ein E2-Objekt samt Anker
+## wie vor ED4 ab (`_on_object_removing`); andere Objekte laesst `_on_object_removing` unveraendert.
+func _brush_keeps_object_site(tile, type_id: String) -> bool:
+	var probe = TERRAIN_TILE_DATA_SCRIPT.from_dict(tile.to_dict())
+	_tile_catalog.apply_type_to_tile(probe, type_id)
+	probe.object_type_id = ""
+	_tile_catalog.apply_base_gameplay_fields_to_tile(probe)
+	return _object_move_target_is_free_ground(probe)
 
 
 func _apply_height_tool_at_world_position(world_position: Vector2) -> void:
