@@ -1,0 +1,22 @@
+# Kestrel: regulaeren Einsatz nach Bewegungsfix weiterverfolgen
+
+## Ziel und Ursache
+Nach dem auf Main integrierten Fluchtziel-Fix den zuvor erspielten V4-Heimstand erneut laden und den echten Aussenposteneinsatz bis zu einem natuerlichen Ausgang verfolgen. Der fruehere Lauf blieb nach TAKE stehen; der Fix belegt bislang nur den ersten wirklichen Bewegungsschritt.
+
+## Umfang und Besitz
+Aus einer isolierten Temp-Kopie des echten Nach-Polisar-Heimstands normal ausruesten, Auftrag annehmen, fliegen, landen und regulaere Befehle geben. Bei Erfolg regulaere Missionsschritte, Heimkehr und Speichern verfolgen. Gameplay-Wahrheit bleibt bei SimulationRoot und seinen Ownern. Keine Positionen, Lebenspunkte, Zeit, Auftragsschritte oder Ergebnisse setzen; keine anderen Spielstaende oder Team-Slots anfassen. Keine neue Menuefreigabe.
+
+## Abnahme und Grenzen
+Positions-, Vital-, Befehls- und Missionsdaten waehrend eines begrenzten Laufs erfassen. Bei Stillstand Ausgang und Ursache getrennt dokumentieren; keine endlose Wiederholung. Rueckkehr und Speichern nur bei tatsaechlich erreichtem Missionsausgang behaupten. Betroffen sind diese Aufgabe und eine isolierte Diagnosekopie des bestehenden Spielerweg-Verifiers.
+
+## Beobachtung nach Main 98d16728b
+Der normale TAKE/GO-Lauf aus einer Kopie des realen V4-Heimstands verliess das Schiff und rueckte zunaechst vor. Nach 180 Sekunden war der Auftrag unentschieden (40 bestandene Pruefungen, eine Timeout-Pruefung); der Gegner und beide eigenen Personen hatten 100 HP. Ab spaetestens Tick 6900 bis Tick 10509 blieb der Pilot auf Grid (20,18) mit `blocked/unreachable_target` und Ziel (21,16); der Leader deckte auf (19,13). Die letzte Trace-Stichprobe lag bei Tick 10509, die wirkliche Laufzeit ist begrenzt, es wurde nichts an Positionen oder Schaden gesetzt.
+
+Die statisch geladene Originalkarte `maps/trade_outpost.json` bezeichnet (21,16) als begehbar, die sechs axialen Nachbarn (22,16), (22,15), (21,15), (20,16), (20,17), (21,17) dagegen als unbegehbar. Das Ziel ist somit ein einzelnes isoliertes Terrain-Hex; die Fehlermeldung des Hex-Owners ist sachlich plausibel. Das Readout nennt `navigation_jobs=0`; es belegt allein nicht, welcher der vorgesehenen Unreachable-Entscheidungspfade intern ausloeste. Der Take-Owner hat ein isoliertes, obwohl begehbares Ziel ausgewaehlt und die Gruppe wartet danach weiter. Der Normal-Stillstand ist damit als eigener offener Befund dokumentiert; eine Aenderung der Wegwahl ist hier nicht vorgenommen.
+
+## Aggressive Stellung und frischer Continue
+Die getrennte Probe `scripts/tests/review_v4_outpost_aggressive_play_probe.gd` stellte vor TAKE die regulaer angebotene aggressive Stellung ein. Die Mannschaft erreichte den Gegner und gewann das tatsaechliche Gefecht; beobachtet wurden 74 HP beim Leader und 66 HP beim Gegner vor dem Sieg. Anschliessend wurden Kiste und Haendler real benutzt, der Rekrut regulär aufgenommen, das Schiff bestiegen und durch Orbit, Heimflug und Landung zurueckgefuehrt. Der Home-Save gelang: 65/0. Das ist ein belegter Spielerweg, keine Korrektur des weiterhin offenen Normal-Stillstands.
+
+`scripts/tests/review_v4_outpost_home_continue_probe.gd` startete denselben Home-Save in einem zweiten frischen Prozess: 11/0. `outpost_recovery` ist abgeschlossen, der verifizierte Beleg gibt einmal 100 Credits (Gesamtstand 750); Leader und `campaign_outpost_recruit` bleiben in ft1, `dropship_1` hat `campaign_pilot`, alle drei sind in der Heimat und kein Active-Einsatz wird faelschlich fortgesetzt. Continue aenderte weder Home noch Introduction.
+
+Originalprofil: `%TEMP%/sb_v4_polisar_return_fixed_20261203/Godot/app_userdata/Sternenbuergerchen`, Home-SHA-256 `3ff83a0fbae41c6779ec83c1759f8e66445bad081b2ad3687c559a2da910b504`. Separates Einsatzprofil: `%TEMP%/sb_kestrel_combat_aggressive_20261203/Godot/app_userdata/Sternenbuergerchen`, resultierender Home-SHA-256 `f626d1937fb9b82649efe31c923f69da713621a4b64e8eb2c43a1f768430c84d`. Die drei Introduction-Dateien waren vor und nach Continue bytegleich zur Quelle: `checkpoint_v1.json` `f66e0f035af720cb368a31a67f6f411b7e606caf5db7771cf5f3f63645f6042f`, `active_checkpoint_v1.json` `dc01c1fbccc160555799ea3ea9a6a3ec2dc4eab31b3759b1d020599ea2fc0ba0`, `pending_total_loss_v1.json` `56b0f454d6d77401f392aaae76454be9e4f938ede5cc95bfd0b10d8ea70cdb21`. Rohlogs: `%TEMP%/sb_kestrel_combat_continuation.log`, `%TEMP%/sb_kestrel_combat_aggressive.log`, `%TEMP%/sb_kestrel_outpost_fresh_continue.log`.

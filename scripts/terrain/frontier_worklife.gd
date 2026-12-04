@@ -1,5 +1,6 @@
 extends Node3D
 ## One-time authored use groups and soil contacts, no civilian simulation.
+const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const CONTACT = preload("res://shaders/terrain/frontier_contact_paint.gdshader")
 var footprints: Array[Rect2] = []
 var source_facts: Array = []
@@ -7,8 +8,13 @@ var _materials: Dictionary = {}
 var gravel_count := 0
 var use_groups: Array[String] = []
 
-func build() -> Array[Rect2]:
+func build(field_fixtures: bool = false, field_props_revised: bool = false) -> Array[Rect2]:
 	_contact_surface()
+	if field_fixtures:
+		if not field_props_revised:
+			_field_furniture()
+		_gravel()
+		return footprints.duplicate()
 	_use_group("HabitatArrival",Vector2(10.2,8.05))
 	_prop("space_station","table-display",Vector2(10.2,8.1),0.50,-65.0)
 	_box("TerminalPedestal",Vector3(0.18,0.24,0.18),Vector3(10.68,0.12,8.08),"748477")
@@ -32,6 +38,30 @@ func build() -> Array[Rect2]:
 	_gravel()
 	return footprints.duplicate()
 
+func _field_furniture() -> void:
+	var factor := SCALE.UNITS_PER_METER
+	var console := Vector2(10.7, 17.0)
+	var pedestal := Vector2(13.3, 18.6)
+	var bench := Vector2(15.7, 17.0)
+	var supply := Vector2(17.5, 15.6)
+	_use_group("HabitatArrival", console)
+	_prop("space_station", "table-display", console, 1.0, -65.0, 0.0, 1.12 * factor)
+	_box("TerminalPedestal", Vector3(0.48, 0.82, 0.48) * factor,
+		Vector3(pedestal.x, 0.41 * factor, pedestal.y), "748477")
+	_prop("space_station", "computer", pedestal, 1.0, -65.0, 0.82 * factor, 0.38 * factor)
+	footprints.append(Rect2(pedestal - Vector2.ONE * (0.24 * factor), Vector2.ONE * (0.48 * factor)))
+	_box("ArrivalBench", Vector3(1.55, 0.07, 0.46) * factor,
+		Vector3(bench.x, 0.45 * factor, bench.y), "a69b72")
+	for side: float in [-0.62, 0.62]:
+		_box("BenchLeg", Vector3(0.08, 0.44, 0.40) * factor,
+			Vector3(bench.x + side * factor, 0.22 * factor, bench.y), "57675d")
+	var seat := Vector2(1.55, 0.46) * factor
+	footprints.append(Rect2(bench - seat / 2.0, seat))
+	_use_group("FreihafenDelivery", supply)
+	_pallet(supply, 1.72 * factor)
+	_use_group("SupplyService", Vector2(29, 10))
+
+
 func _use_group(label: String,center: Vector2) -> void:
 	use_groups.append(label)
 	var marker := Node3D.new()
@@ -52,7 +82,7 @@ func _contact_surface() -> void:
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
 
-func _prop(pack: String,model: String,plane: Vector2,scale_value: float,yaw: float,support_height: float = 0.0) -> void:
+func _prop(pack: String,model: String,plane: Vector2,scale_value: float,yaw: float,support_height: float = 0.0, target_height: float = 0.0) -> void:
 	var path := "res://Assets/curated/kenney/"+pack+"/models/"+model+".glb"
 	var visual: Node3D = load(path).instantiate()
 	visual.name = "Working_"+model
@@ -61,6 +91,10 @@ func _prop(pack: String,model: String,plane: Vector2,scale_value: float,yaw: flo
 	visual.rotation_degrees.y = yaw
 	add_child(visual)
 	var bounds := _bounds(visual)
+	if target_height > 0.0:
+		visual.scale *= target_height / bounds.size.y
+		scale_value = visual.scale.x
+		bounds = _bounds(visual)
 	visual.position.y += support_height-bounds.position.y
 	bounds = _bounds(visual)
 	footprints.append(Rect2(Vector2(bounds.position.x,bounds.position.z)-Vector2.ONE*0.06,Vector2(bounds.size.x,bounds.size.z)+Vector2.ONE*0.12))
@@ -85,15 +119,19 @@ func _bounds(visual: Node3D) -> AABB:
 		first = false
 	return bounds
 
-func _pallet(center: Vector2) -> void:
-	for z in [-0.16,0.0,0.16]:
-		_box("PalletSlat",Vector3(0.69,0.045,0.12),Vector3(center.x,0.04,center.y+z),"a18f64")
-	for x in [-0.24,0.24]:
-		_box("PalletRunner",Vector3(0.085,0.04,0.46),Vector3(center.x+x,0.02,center.y),"6f7156")
-	for offset in [Vector2(-0.16,0.0),Vector2(0.16,0.025)]:
-		_box("DeliveredParcel",Vector3(0.27,0.25,0.29),Vector3(center.x+offset.x,0.19,center.y+offset.y),"b2a67f")
-		_box("ParcelBand",Vector3(0.055,0.255,0.295),Vector3(center.x+offset.x,0.19,center.y+offset.y),"6a7765")
-	footprints.append(Rect2(center-Vector2(0.40,0.30),Vector2(0.80,0.60)))
+func _pallet(center: Vector2, factor: float = 1.0) -> void:
+	for z: float in [-0.16, 0.0, 0.16]:
+		_box("PalletSlat", Vector3(0.69, 0.045, 0.12) * factor,
+			Vector3(center.x, 0.04 * factor, center.y + z * factor), "a18f64")
+	for x: float in [-0.24, 0.24]:
+		_box("PalletRunner", Vector3(0.085, 0.04, 0.46) * factor,
+			Vector3(center.x + x * factor, 0.02 * factor, center.y), "6f7156")
+	for offset: Vector2 in [Vector2(-0.16, 0.0), Vector2(0.16, 0.025)]:
+		_box("DeliveredParcel", Vector3(0.27, 0.25, 0.29) * factor,
+			Vector3(center.x + offset.x * factor, 0.19 * factor, center.y + offset.y * factor), "b2a67f")
+		_box("ParcelBand", Vector3(0.055, 0.255, 0.295) * factor,
+			Vector3(center.x + offset.x * factor, 0.19 * factor, center.y + offset.y * factor), "6a7765")
+	footprints.append(Rect2(center - Vector2(0.40, 0.30) * factor, Vector2(0.80, 0.60) * factor))
 
 func _hose(points: Array[Vector3]) -> void:
 	var surface := SurfaceTool.new()

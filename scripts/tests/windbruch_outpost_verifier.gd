@@ -4,6 +4,8 @@ extends SceneTree
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
+const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
+const OUTPOST = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const PATH := "res://maps/windbruch_outpost.json"
 var passed := 0
 var failed := 0
@@ -25,7 +27,7 @@ func run() -> void:
 	var tiles: Array = map.get_tiles()
 	check(tiles.size() == 512 * 256, "all 131072 authored cells of the 512 x 256 region are valid tiles")
 	check(map.get_grid_topology() == "hex_axial_v1" and map.get_tactical_grid_rules() == "hex_tactical_v1", "hex topology and tactical rules")
-	check(map.get_terrain_height_rules() == TILE.EXPLICIT_HEIGHT_RULES and is_equal_approx(map.get_regional_height_step(), 0.75), "explicit ramp height rules, 0.75 step")
+	check(map.get_terrain_height_rules() == TILE.EXPLICIT_HEIGHT_RULES and is_equal_approx(map.get_regional_height_step(), 1.125), "same explicit ramp rules with 1.125 physical step")
 	var by_cell: Dictionary = {}
 	var ramps := 0
 	var solids := 0
@@ -38,6 +40,16 @@ func run() -> void:
 	for marker_id in ["spawn_alpha", "spawn_bravo", "objective_point", "spawn_enemy_defense", "ship_return"]:
 		check(map.has_marker(marker_id), "marker present: " + marker_id)
 
+	# MissionSetup applies the outpost/inside collision owner after registering
+	# the map. Validate that actual effective terrain rather than authored cells
+	# alone; a runtime blocker or opened interior can change connectivity.
+	var registry = REGISTRY.new()
+	var iso: Dictionary = map.get_tile_size()
+	registry.configure_iso_grid(map.get_grid_origin(), iso.half_width, iso.half_height, map.get_grid_topology())
+	for tile in tiles: registry.register_tile(tile)
+	OUTPOST.apply_to_registry(map, registry)
+	by_cell.clear()
+	for tile in registry.get_all_tiles(): by_cell[tile.grid_position] = tile
 	# Flood from the landing field with the game's step rule.
 	var start = _tile_at_world(map, by_cell, map.get_marker_position("spawn_alpha"))
 	var seen: Dictionary = {}
@@ -80,7 +92,8 @@ func run() -> void:
 		else: existing += 1
 	check(missing.is_empty(), "every placed model exists (%s)" % str(missing))
 	check(kit > 30 and existing >= 5, "new Tripo pieces plus remaining project models (%d / %d)" % [kit, existing])
-	check(Array(presentation.get("pads", [])).size() == 3, "three landing pads")
+	var pad_ids: Array = Array(presentation.get("pads", [])).map(func(entry: Dictionary) -> String: return String(entry.get("id", "")))
+	check(pad_ids == ["fortified_pad_01", "windbruch_pad_02", "windbruch_pad_03", "templanon_pad"], "three existing pads and separate Templanon pad")
 	for pad: Dictionary in presentation.get("pads", []):
 		var flat := true
 		for tile in tiles:
@@ -97,6 +110,7 @@ func run() -> void:
 	for marker_id in ["outpost_chip", "ship_return", "spawn_enemy_defense", "spawn_alpha", "objective_point"]:
 		check(map.has_marker(marker_id), "scenario marker present: " + marker_id)
 	print("WINDBRUCH_OUTPOST passed=%d failed=%d" % [passed, failed])
+	registry.free()
 	quit(0 if failed == 0 else 1)
 
 

@@ -1,0 +1,205 @@
+{
+  "labor_relativ_zu_pictures": "Sternenbürger/Frontier-Labor-20261202/Pumpstation",
+  "referenz": {
+    "laborpfad": "bilder/Stilbild-Zoom2.png",
+    "bytes": 3071118,
+    "sha256": "4d816a637192814fee17d17662394cca86cfd817701f6a705f0b6b2d24c53cdf"
+  },
+  "szenenpfad": [
+    {
+      "laborpfad": "Stilbild/Station.tscn",
+      "bytes": 181,
+      "sha256": "9007cea03c55540446b8bc0634bf13b88be83c69db331a0f20d0d5bb6aee2f6c"
+    },
+    {
+      "laborpfad": "Stilbild/Ansicht.gd",
+      "bytes": 647,
+      "sha256": "abcfec1d5d04c4f875b9b2dc30bfab33b97afe9741203dd02e48c257629d1b3e"
+    },
+    {
+      "laborpfad": "Weitblick/Ansicht.gd",
+      "bytes": 4904,
+      "sha256": "9ef7ed806d06a7071ecd563d43b1859d76fcee849d0a1470a384cf6c7a4556cd"
+    },
+    {
+      "laborpfad": "Schichtpass/Station.tscn",
+      "bytes": 213,
+      "sha256": "17a092f033cc34b6721a6fb5e00c4a1a4456955c5132c4a0093d7d5c3184e4ac"
+    },
+    {
+      "laborpfad": "Referenzhangpass/Ansicht.gd",
+      "bytes": 5150,
+      "sha256": "b3135b691fea99de0030924d3ed68ae05eaa2d11ba6a52897e76b8539568ae14"
+    },
+    {
+      "laborpfad": "Kantenkorrektur/Kanten.tscn",
+      "bytes": 188,
+      "sha256": "78f37e957c1579aaa0e6b93226f97b35f2ae074af4dab056553ef955f98b63b9"
+    },
+    {
+      "laborpfad": "Kantenkorrektur/Kanten.gd",
+      "bytes": 1228,
+      "sha256": "9d01baf62b9cfed580fce0f4be896ae2385af1ebbf2929cbf092eb9dffe464c9"
+    },
+    {
+      "laborpfad": "Felswand/Felswand.gd",
+      "bytes": 2793,
+      "sha256": "53c6933667fcac6c4e802fba7e2bbe6f743e41c8332445d3e9e9f942a96c3da4"
+    },
+    {
+      "laborpfad": "Werkstattpass/Neu.gd",
+      "bytes": 3173,
+      "sha256": "a1053c7495cb78192d3e06c96582836e1138ec061fec40c497cde2a6df5a8603"
+    },
+    {
+      "laborpfad": "Flussboden/Flussstation.gd",
+      "bytes": 4971,
+      "sha256": "a5af321e06f323ba689581e7bfd4efe1acd98497579cac80a2a794976cf4df77"
+    },
+    {
+      "laborpfad": "Grafikpass/Station.gd",
+      "bytes": 12780,
+      "sha256": "a8e95f926f39d1a600087ac074980b79b2ba226697088be0e207737a581e8da1"
+    },
+    {
+      "laborpfad": "Dachwerkstatt/StationMitDach.gd",
+      "bytes": 2233,
+      "sha256": "7e9cdf5de1ffd54f3404cd21a57c79872c22fac213bde78bdf7d068493247caf"
+    },
+    {
+      "laborpfad": "Dachfamilie/Dachfamilie.gd",
+      "bytes": 2054,
+      "sha256": "a7d31b2783a70c18b38fab8a823880dd9c2a2fd9583e599f4adcf64b8682a463"
+    },
+    {
+      "laborpfad": "Innenwerkstatt/Werkstatt.gd",
+      "bytes": 1538,
+      "sha256": "52fd8e6fcb74b7b0a3cbd310542b302066a4511747ec89e5df067cc9e1de2b42"
+    }
+  ],
+  "modelle": {
+    "Dach.glb": {
+      "laborpfad": "Dachwerkstatt/Dach.glb",
+      "bytes": 174160,
+      "sha256": "05c9f2a79ababab67aa23e02d1b5de4e22720f90df9648c69279e509ca837700",
+      "einsatz": "Homepod; Dachknoten behält seine Transformation",
+      "dreiecke": 1784,
+      "oberflächen": 1,
+      "eingebettete_bilder": 1
+    },
+    "Gangschale.glb": {
+      "laborpfad": "Dachfamilie/Gangschale.glb",
+      "bytes": 119480,
+      "sha256": "49ede0ca877aab19fb02dc27744004d2c1032905b2f3374737f8a7d28a9ce7af",
+      "einsatz": "Gerader Gang; Dachknoten Gangdach behält seine Transformation",
+      "dreiecke": 820,
+      "oberflächen": 1,
+      "eingebettete_bilder": 1
+    },
+    "Kreuzungsschale.glb": {
+      "laborpfad": "Dachfamilie/Kreuzungsschale.glb",
+      "bytes": 130248,
+      "sha256": "b396792b405cf14a136fe776e9ec7ed1350a9ba1c6eeb414db933617e5e084fe",
+      "einsatz": "Kreuzung; Dachknoten Kreuzungsdach behält seine Transformation",
+      "dreiecke": 992,
+      "oberflächen": 1,
+      "eingebettete_bilder": 1
+    },
+    "Werkstattschale.glb": {
+      "laborpfad": "Dachfamilie/Werkstattschale.glb",
+      "bytes": 183220,
+      "sha256": "8e78e51a9084b281358699f42aaebb60c6ab39d16ace903fe0c4734479aa336e",
+      "einsatz": "Geschlossene Werkstatt und Materialspender für die offene Pumpstationswerkstatt",
+      "dreiecke": 1800,
+      "oberflächen": 1,
+      "eingebettete_bilder": 1
+    },
+    "Dach-mit-Torsturz.glb": {
+      "laborpfad": "Innenwerkstatt/Dach-mit-Torsturz.glb",
+      "bytes": 132436,
+      "sha256": "d40cd1135789be061bd4b186e41b96c4508501fb98ed99d04c76ca832abbca96",
+      "einsatz": "Offene Pumpstationswerkstatt; vorhandener Dachknoten mit Oberflächenmaterial der Werkstattschale",
+      "dreiecke": 1872,
+      "oberflächen": 1,
+      "eingebettete_bilder": 0
+    }
+  },
+  "editierbare_quellen": {
+    "Homepod-Dach.blend": {
+      "laborpfad": "Dachwerkstatt/Quelle/Homepod-Dach.blend",
+      "bytes": 3185324,
+      "sha256": "b7489e33c1ee38c6897f34acdaa3994a1ee91e9852e430f23ff0426b9ab6ea2b"
+    },
+    "Dachfamilie.blend": {
+      "laborpfad": "Dachfamilie/Quelle/Dachfamilie.blend",
+      "bytes": 209344,
+      "sha256": "adb71d6fd183c9dc5849cdd50dd45cde504d0a8d3fe153de4ccdf8ec7959f1f7"
+    }
+  },
+  "torsturz": {
+    "bearbeitung": {
+      "laborpfad": "Innenwerkstatt/Schneiden.py",
+      "bytes": 3847,
+      "sha256": "f6ab6b8050cb9196b1cd0c5a51d0c1e45de775d84b2a0ae3b8a2dd619fa024f5"
+    },
+    "grundmodell": {
+      "laborpfad": "assets/hall.glb",
+      "bytes": 4402772,
+      "sha256": "e601753d871f11079eb1b891e008a4b4865d63ca5a2a3aae50f8b2f3152079fa"
+    },
+    "material": "Werkstattschale.glb, Oberfläche 0"
+  },
+  "labor_belege": [
+    {
+      "laborpfad": "bilder/Dach-Spielpruefung-Komplett.log",
+      "bytes": 400,
+      "sha256": "2b99fcd7949b9fb3450fe857829b47195a1b98fada60d6e6a716cab981a791a0"
+    },
+    {
+      "laborpfad": "Dachfamilie/Godot-final.log",
+      "bytes": 1164,
+      "sha256": "b0f646eecb9467da1c56a8889d37f19e3a6819b97e2945a91b24d9878625c355"
+    },
+    {
+      "laborpfad": "Dachfamilie/Pruefung.json",
+      "bytes": 2115,
+      "sha256": "35fe6ac2f230f9fcba3dc5028746a649582b711156be7d5aea99b2ed5871893e"
+    },
+    {
+      "laborpfad": "Innenwerkstatt/Quelle/Geometriepruefung.json",
+      "bytes": 2866,
+      "sha256": "01c0506e41ec414524e96d88ed679915c0726c3c73894d421b61c1ed6d0bbb38"
+    }
+  ],
+  "abgeleitete_montage": {
+    "Aschental-Homepod.res": {
+      "original": "Dach.glb",
+      "farbatlas": "Dach.glb, Oberfläche 0",
+      "autor": "res://scripts/tools/build_aschental_reference_roof.gd",
+      "bearbeitung": "Zwei örtliche Zuschnitte der unteren Dachkante über Haupttür und Gangöffnung für die bestehende Aschental-Station. Texturkoordinaten und Normalen werden an den Zuschnittkanten interpoliert. Die Flächen oberhalb der Schnitthöhe behalten die ursprüngliche Form.",
+      "koordinaten": "Stationskoordinaten in Metern relativ zum vorhandenen Pumpstationspivot",
+      "schnitt_y_min_max": [
+        1.6,
+        2.13
+      ],
+      "durchgaenge_x_min_max_z_min_max": {
+        "Haupttür": [
+          -12.28,
+          -10.69,
+          0.92,
+          3.0
+        ],
+        "Ostgang": [
+          -9.1,
+          -5.43,
+          -2.94,
+          -1.06
+        ]
+      },
+      "probe": "Je Durchgang bei 1,76 m und 2,10 m sowie 0,26 m in beide seitlichen Richtungen ohne Dachdreieck im Weg.",
+      "bytes": 47507,
+      "sha256": "9698d430cc9b1e5642082ab5e4fffbfe3dd6d1769bf683cca5040f2bfca76320",
+      "dreiecke": 2556
+    }
+  }
+}

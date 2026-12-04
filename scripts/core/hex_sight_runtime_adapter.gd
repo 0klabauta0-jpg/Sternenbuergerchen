@@ -6,12 +6,14 @@ extends RefCounted
 const QUERY = preload("res://scripts/core/hex_visibility_query.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 var _owner: Node
+var _read_sight_state_method: StringName = &"get_hex_unit_state"
 var _cache: Object
 var _arc_degrees := 120.0
 var _security_intent_serial := 0
 
 func configure(owner: Node, cache: Object, arc_degrees: float = 120.0) -> void:
 	_owner = owner
+	_read_sight_state_method = &"get_hex_unit_sight_state" if is_instance_valid(owner) and owner.has_method("get_hex_unit_sight_state") else &"get_hex_unit_state"
 	_cache = cache
 	_arc_degrees = arc_degrees
 
@@ -44,18 +46,25 @@ func build_observer_signature(unit, range_world: float, include_position: bool =
 func query_units(observer, target, range_world: float, arc_degrees_override: float = -1.0) -> Dictionary:
 	if not is_active():
 		return {"handled":false,"visible":false}
-	var source := build_observer_state(observer, range_world, arc_degrees_override)
-	var destination := build_observer_state(target, -1.0)
-	if source.is_empty() or destination.is_empty():
+	# Immediate combat queries need current logical state, not the projected
+	# position or context stamp used by queued fog-of-war jobs.
+	var registry: Node = _owner.call("get_hex_ground_terrain_registry")
+	if not is_instance_valid(registry) or not registry.has_method("grid_to_world") or not registry.has_method("get_movement_distance"):
 		return {"handled":true,"visible":false,"reason":"missing_logical_state"}
-	var result := query_snapshot(source, destination["hex_state"], _registry(), _cache)
+	var source := _read_unit_state(observer)
+	var destination := _read_unit_state(target)
+	var range_hex := _range_hex(range_world, registry)
+	if source.is_empty() or destination.is_empty() or range_hex < -1:
+		return {"handled":true,"visible":false,"reason":"missing_logical_state"}
+	var profile := {"range_hex":range_hex,"arc_degrees":_arc_degrees if arc_degrees_override < 0.0 else arc_degrees_override}
+	var result := _query_logical_states(source, destination, registry, profile, _cache)
 	result["handled"] = true
 	return result
 
 func build_observer_state(unit, range_world: float, arc_degrees_override: float = -1.0) -> Dictionary:
-	if not is_active() or not is_instance_valid(unit) or not unit.has_method("get_unit_id"):
+	if not is_active():
 		return {}
-	var state: Dictionary = _owner.call("get_hex_unit_state", String(unit.call("get_unit_id")))
+	var state := _read_unit_state(unit)
 	var registry := _registry()
 	if state.is_empty() or not is_instance_valid(registry):
 		return {}
@@ -76,9 +85,17 @@ func build_observer_state(unit, range_world: float, arc_degrees_override: float 
 static func query_snapshot(source: Dictionary, target: Dictionary, registry: Node, cache) -> Dictionary:
 	if not is_instance_valid(registry) or int(source.get("hex_registry_id",0)) != registry.get_instance_id():
 		return {"visible":false,"reason":"mismatched_hex_registry"}
+	return _query_logical_states(source["hex_state"], target, registry, source["hex_profile"], cache)
+
+static func _query_logical_states(source: Dictionary, target: Dictionary, registry: Node, profile: Dictionary, cache) -> Dictionary:
 	if is_instance_valid(cache) and cache.has_method("query_hex_visibility"):
-		return cache.call("query_hex_visibility", source["hex_state"], target, registry, source["hex_profile"])
-	return QUERY.evaluate(source["hex_state"], target, registry, source["hex_profile"])
+		return cache.call("query_hex_visibility", source, target, registry, profile)
+	return QUERY.evaluate(source, target, registry, profile)
+
+func _read_unit_state(unit) -> Dictionary:
+	if not is_instance_valid(unit) or not unit.has_method("get_unit_id"):
+		return {}
+	return _owner.call(_read_sight_state_method, String(unit.call("get_unit_id")))
 
 func _registry() -> Node:
 	return _owner.call("get_hex_ground_terrain_registry") if is_active() else null

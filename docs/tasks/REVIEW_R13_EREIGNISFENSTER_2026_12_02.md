@@ -48,3 +48,25 @@ Die erweiterte Fensterprobe erreicht 22/0 ohne Enginefehler, einschliesslich ges
 
 Integrierter Nachlauf des gekapselten Pfads: Delta 8/0, Projektionsbesitzer 9/0, Scrollfenster 22/0 und echter HUD-/Kontaktpfad 24/0, jeweils Prozesscode 0 und ohne Fehler- oder Leckwarnzeilen in diesen vier Laeufen. Die oben beschriebenen Kopiergrenzen des Zwischenstands wurden durch den gekapselten Besitzer ersetzt; initiale abgeleitete Texte und Zeilenhoehen sowie Gruppen-IDs fuer die native Historiennavigation bleiben erforderlich.
 Die zusaetzliche Fallbackmatrix vergleicht sechs Kombinationen aus leerem Bestand, normaler Meldung und vorhandenem CONTACT FIRE mit beziehungsweise ohne Kontaktpersistenz direkt gegen die bisherige Controllerprojektion: 6/0 ohne Enginefehler (`%TEMP%/sb_r13_fallback_matrix/engine.log`).
+
+## Main-Nachlauf und Rückwechsel zur Snapshot-Ansicht (03.12.2026)
+
+Die integrierte Fensterung war auf der geprüften Main-Basis `1ef713a71` bereits aktiv. Der alte R13-Teilbericht beschreibt frühere Kopiergrenzen. Der aktuelle Controller projiziert Gruppen, Fallbacks und Filter auf dem Besitzerindex. Das Panel kopiert vollständige Ereignisse erst für das Scrollfenster samt Puffer. Der Initialaufbau benötigt weiterhin abgeleitete Texte und variable Zeilenhöhen für die scrollbar erreichbare Historie.
+
+Beim Wechsel von einem Feedback-Snapshot zur indizierten Darstellung und zurück zum gleichen Snapshot blieb die alte Snapshot-Rendersignatur gespeichert. Sie unterdrückte den Neuaufbau des Panels, obwohl dort inzwischen die indizierten Meldungen standen. `scripts/ui/tactical_event_log_panel.gd` erzwingt beim Verlassen des Scrollfensters einen Neuaufbau und verwirft dessen Projektion auch für die Diagnose. Der Besitzer der Ereignisse, die Gruppierung und das Scrollfenster behalten ihren Vertrag. `scripts/tests/review_r13_window_panel_verifier.gd` prüft die tatsächlichen Zeilen und den expliziten Diagnose-Snapshot nach dem Rückwechsel.
+
+Frischer Godot-4.6.2-Eigenimport auf E: mit getrenntem Profil, Prozesscode 0. Der Import meldete fünf Asset-Placer-UID-Fallbacks und die Verkleinerung eines älteren QA-Bildes. Rot 24/1, Grün 25/0. Alle elf gezielten Nachläufe in eigenen Wegwerfprofilen endeten nach dem Fix mit Prozesscode 0 und ohne Fehler- oder Leckzeilen:
+
+- Scrollfenster 25/0, echter Controller-/Kontaktpfad 24/0, Ereignislog 11/0.
+- Besitzerindex 8/0, Revisionsdelta 8/0, Gruppenreferenz 4/0, Projektionsbesitzer 9/0 und Fallbackmatrix 6/0.
+- TASK_1120 11/0, TASK_1043 14/0 und TASK_366 19/0.
+
+Die Fenstersonde prüft unterschiedlich hohe Zeilen, Anfang und Ende der Historie, Truppfilter, Größenwechsel und Erhalt der sichtbaren Zeile beim Einfügen. Die Controllerprobe deckt aktive und abgelaufene Kontaktfallbacks ab. Neue isolierte Frametimes oder ein manuelles Lesbarkeitsurteil aus einem Gefecht liegen nicht vor. Laufprotokolle: `E:/SternenBuergerchen-r13-qa-20261203`.
+
+## Scrollposition bei schnellen Aktualisierungen und Textumbruch
+
+Auf der Main-Basis `4ed2b92ce` ging die gemerkte Zeile verloren, wenn vor dem nächsten Layout eine zweite Aktualisierung eintraf. Beim Verbreitern konnte zudem der bisherige Pixeloffset hinter das neue Ende der Zeile zeigen. Das Panel erhält den Anker über zusammenfallende Aktualisierungen. Wenn sein Offset nach dem Umbruch auf die nächste Meldung zeigen würde, begrenzt das Panel ihn auf den letzten Pixel der ursprünglichen Zeile. Ereignisbesitz und Gruppierung bleiben bei den vorhandenen Komponenten.
+
+Der ergänzte Godot-4.6.2-Verifier zeigt vor der Änderung 25 bestandene und zwei fehlgeschlagene Prüfungen. Nach der Änderung bestehen 27 Prüfungen. Bei zwei Aktualisierungen bleibt die Meldung `e050` mit einem Offset von 12 Pixeln stehen. Beim Verbreitern von 360 auf 760 Pixel schrumpft `v22` von 43 auf 24 Pixel. Das Panel bleibt bei `v22` und setzt den Offset von 42 auf 23 Pixel. Bei der Erstanzeige von 100 Meldungen braucht das Panel 9 Controls und ruft 8 vollständige Ereignisse ab. Der Owner liefert dabei keinen Vollsnapshot.
+
+Die Werte stammen aus dem Headless-Prüfpanel. Ereignislog 11/0, Projektionsbesitzer 9/0 und der Controller mit aktivem und abgelaufenem Kontaktfallback 24/0. Alle vier Schlussläufe endeten ohne Fehler- oder Leckzeilen. Die Controllerprobe benötigte in diesem Worktree zusätzlich die aus vier GLBs extrahierten Texturen samt Importdescriptor. Native Frametimes wurden für diesen Nachlauf nicht gemessen. Logs unter `E:/SternenBuergerchen-r13-anchor-qa-20261203`.

@@ -12,6 +12,12 @@ Auf den weiteren Nutzerwunsch „sichtbarer Boden muss bespielbar sein“ wächs
 
 `build_gm01_frontier.gd` läuft ausschließlich offline. Hexpolygon-/Rect-Kontakt (0,015m Toleranz) erzeugt gespeicherte Solidzellen passend zu allen sichtbaren Hüllen; der neue Stand hat 1046 Solidzellen und 560 begehbare Deckungsnachbarn. Die Zählwerte sind im jeweiligen Authoring-/QA-Ergebnis belegt. Straßen werden an Hexzentren klassifiziert, Deckung aus sechs Nachbarn. Das ist vorhandene Raster-Navigation, keine exakte Mesh-/Physiknavigation. Die Frachtterrasse besitzt den geprüften echten Hextripel (6,24)H0→(7,24)H1/slope→(8,24)H1, physisch x18→19→20 bei z20,7846. Der neue westliche GO-Prüfpunkt (-8,12) liegt physisch bei x=-2m / z≈10,3923m und damit jenseits der früheren x0-Grenze.
 
+## Standarddecks und Fracht im Feldmaß
+
+Das Feldlayout über `place_presentation.authored_landing_decks` liefert die Mittelfelder (−17,16) und (34,−15) und je 13 × 16 Welteinheiten freie Deckfläche. Der Kartenaufbau rendert die beiden Decks. Die vorhandene Landeprüfung bindet den tatsächlichen Schiffsrumpf. Für ältere Karten ohne diese Daten wird der hinterlegte ursprüngliche Aufbau verwendet. Die drei östlichen Frachtcontainer passen zur vermessenen 6-m-Quelle. Ihr sichtbarer Grundriss und die abgeleiteten Solid- und Deckungsfelder werden gemeinsam aktualisiert.
+
+Beim Übernehmen in die Produktionskarte wendet der Generator mit `--adopt-from` die Änderungen der Feldvariante auf die bestehende Karte an. Bereits vorhandene Marker, Geländeregelsätze und Materialdaten kommen weiterhin aus dieser Produktionskarte. Die gezielte Landedeck- und Frachtprüfung ergänzt die ältere Komplettprüfung des Layouts.
+
 ## Visuals und Bounds
 Die konkrete Stage wird beim kalten Konfigurieren einmal unter WorldRoot gebaut, wiederverwendet und beim Mapwechsel entfernt. Gespeicherte `frontier_scene_solid`-Zellen bekommen keine zweiten Objektfallbacks; der zusammenhängende Boden ersetzt nurH0-Kappen. Runtime-Groundpolygone stammen ausschließlich aus den tatsächlich geladenen MapData-Zellen, nicht aus dem Offline-Default. Ein anderer Zellumfang unter derselben Layout-ID aktualisiert die Groundgeometrie; Legacy-/unbekannte Layouts behalten keine alte Fläche zurück. Renderingbudget und tatsächliche höchste Visualhöhe werden kalt an der Stage erfasst. Keine Komplettaufbauten pro Frame.
 

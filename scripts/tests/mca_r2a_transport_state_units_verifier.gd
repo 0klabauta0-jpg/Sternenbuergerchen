@@ -9,6 +9,7 @@ var failed := 0
 
 func _initialize() -> void:
 	_test_presence()
+	_test_confirmed_ground_transfer()
 	_test_replace_and_rebuild()
 	_test_flags_and_landings()
 	_test_team_boarding()
@@ -52,6 +53,34 @@ func _test_presence() -> void:
 	_check(not s.is_deployed("a") and not s.positions_raw().has("a") and not s.is_embarked("a"), "forget_unit entfernt alles")
 	s.replace_presence({" z ": true, "y": true}, {"q": true}, {"q": Vector2.ONE, "gone": Vector2.ZERO, " ": Vector2.ZERO})
 	_check(s.sorted_embarked_ids() == ["y", "z"] and s.serialize_positions() == {"q": Vector2.ONE} and s.embarked_count() == 2, "sortierte ids und serialize_positions")
+
+
+func _test_confirmed_ground_transfer() -> void:
+	var state = STATE.new()
+	if not state.has_method("mark_hex_deployed") or not state.has_method("get_ground_transfer"):
+		_check(false, "Owner kann bestaetigten Craft-/Admissionbeleg nicht behalten")
+		return
+	var actor_binding := {"context": 1, "lifecycle": 2, "actor": 3, "root_id": 4}
+	state.mark_hex_deployed("a", Vector2.ONE, "cutlass", "admission", actor_binding)
+	actor_binding["actor"] = 99
+	var receipt: Dictionary = state.get_ground_transfer("cutlass", "a")
+	_check(receipt.get("admission_id") == "admission" and receipt.get("actor_binding", {}).get("actor") == 3, "Absetzbeleg bindet Schiff, Admission und Actor ohne fremde Referenz")
+	_check(state.get_ground_transfer("buccaneer", "a").is_empty(), "fremdes Schiff kann bestaetigte Absetzung nicht beanspruchen")
+	receipt.clear()
+	_check(not state.get_ground_transfer("cutlass", "a").is_empty(), "Leser kann Beleg nicht loeschen")
+	state.replace_presence({}, {"a": true})
+	_check(not state.get_ground_transfer("cutlass", "a").is_empty(), "identische Anwesenheitsprojektion behaelt den Beleg")
+	state.mark_embarked("a")
+	state.mark_deployed("a")
+	_check(state.get_ground_transfer("cutlass", "a").is_empty(), "Einstieg und spaeterer ungebundener Drop reaktivieren keinen alten Beleg")
+	state.mark_hex_deployed("a", Vector2.ONE, "cutlass", "admission2", actor_binding)
+	state.replace_presence({}, {})
+	state.register_ground("a")
+	_check(state.get_ground_transfer("cutlass", "a").is_empty(), "neue Bodenregistrierung nach Snapshot-Entfernung erzeugt keinen Beleg")
+	state.mark_hex_deployed("a", Vector2.ONE, "cutlass", "admission3", actor_binding)
+	state.reset()
+	state.register_ground("a")
+	_check(state.get_ground_transfer("cutlass", "a").is_empty(), "Reset behaelt keine Livebelege")
 
 
 func _test_replace_and_rebuild() -> void:

@@ -1,0 +1,194 @@
+{
+	"heavy": {
+		"pistol": {
+			"hand_delta": [0.137039, -0.103184, 0.181617, 0.968292],
+			"attachment": {
+				"offset": [0.015905, 0.062304, 0.032164],
+				"rotation_degrees": [74.640816, 11.829195, -90.890839],
+				"grip_fraction": [0.5, 0.409637, 0.705]
+			},
+			"fingers": {
+				"RightIndexDistal": [0.143378, 0.015322, -0.06066, 0.987688],
+				"RightIndexIntermediate": [0.42321, 0.045226, -0.179051, 0.887011],
+				"RightIndexProximal": [0.206176, 0.022033, -0.087229, 0.97437],
+				"RightLittleDistal": [0.143378, 0.015322, -0.06066, 0.987688],
+				"RightLittleIntermediate": [0.42321, 0.045226, -0.179051, 0.887011],
+				"RightLittleProximal": [0.206176, 0.022033, -0.087229, 0.97437],
+				"RightMiddleDistal": [0.143378, 0.015322, -0.06066, 0.987688],
+				"RightMiddleIntermediate": [0.42321, 0.045226, -0.179051, 0.887011],
+				"RightMiddleProximal": [0.206176, 0.022033, -0.087229, 0.97437],
+				"RightRingDistal": [0.143378, 0.015322, -0.06066, 0.987688],
+				"RightRingIntermediate": [0.42321, 0.045226, -0.179051, 0.887011],
+				"RightRingProximal": [0.206176, 0.022033, -0.087229, 0.97437],
+				"RightThumbProximal": [0.198282, 0.0, -0.191469, 0.961262]
+			}
+		},
+		"rifle": {
+			"hand_delta": [0.137039, -0.103184, 0.181617, 0.968292],
+			"attachment": {
+				"offset": [0.016565, 0.048024, 0.014463],
+				"rotation_degrees": [74.640816, 11.8292, -90.890839],
+				"grip_fraction": [0.5, 0.330847, 0.69]
+			},
+			"fingers": {
+				"RightIndexDistal": [0.143378, 0.015322, -0.06066, 0.987688],
+				"RightIndexIntermediate": [0.42321, 0.045226, -0.179051, 0.887011],
+				"RightIndexProximal": [0.206176, 0.022033, -0.087229, 0.97437],
+				"RightLittleDistal": [0.143378, 0.015322, -0.06066, 0.987688],
+				"RightLittleIntermediate": [0.42321, 0.045226, -0.179051, 0.887011],
+				"RightLittleProximal": [0.206176, 0.022033, -0.087229, 0.97437],
+				"RightMiddleDistal": [0.143378, 0.015322, -0.06066, 0.987688],
+				"RightMiddleIntermediate": [0.42321, 0.045226, -0.179051, 0.887011],
+				"RightMiddleProximal": [0.206176, 0.022033, -0.087229, 0.97437],
+				"RightRingDistal": [0.143378, 0.015322, -0.06066, 0.987688],
+				"RightRingIntermediate": [0.42321, 0.045226, -0.179051, 0.887011],
+				"RightRingProximal": [0.206176, 0.022033, -0.087229, 0.97437],
+				"RightThumbProximal": [0.022394, 0.0, -0.274726, 0.961262]
+			}
+		}
+	},
+	"light": {
+		"pistol": {
+			"hand_delta": [-0.148603, 0.105035, 0.311223, 0.932751],
+			"attachment": {
+				"offset": [-0.003442, 0.063988, 0.036726],
+				"rotation_degrees": [70.729462, -137.356949, 149.764175],
+				"grip_fraction": [0.5, 0.409637, 0.705]
+			},
+			"fingers": {
+				"RightIndexDistal": [0.154641, 0.003199, 0.023401, 0.987688],
+				"RightIndexIntermediate": [0.456455, 0.009444, 0.069074, 0.887011],
+				"RightIndexProximal": [0.222372, 0.004601, 0.033651, 0.97437],
+				"RightLittleDistal": [0.154641, 0.003199, 0.023401, 0.987688],
+				"RightLittleIntermediate": [0.456455, 0.009444, 0.069074, 0.887011],
+				"RightLittleProximal": [0.222372, 0.004601, 0.033651, 0.97437],
+				"RightMiddleDistal": [0.154641, 0.003199, 0.023401, 0.987688],
+				"RightMiddleIntermediate": [0.456455, 0.009444, 0.069074, 0.887011],
+				"RightMiddleProximal": [0.222372, 0.004601, 0.033651, 0.97437],
+				"RightRingDistal": [0.154641, 0.003199, 0.023401, 0.987688],
+				"RightRingIntermediate": [0.456455, 0.009444, 0.069074, 0.887011],
+				"RightRingProximal": [0.222372, 0.004601, 0.033651, 0.97437],
+				"RightThumbProximal": [0.267051, 0.0, -0.068261, 0.961262]
+			}
+		},
+		"rifle": {
+			"hand_delta": [-0.148603, 0.105035, 0.311223, 0.932751],
+			"attachment": {
+				"offset": [8.1e-05, 0.062961, 0.034202],
+				"rotation_degrees": [70.729477, -137.356934, 149.764191],
+				"grip_fraction": [0.5, 0.330847, 0.69]
+			},
+			"fingers": {
+				"RightIndexDistal": [0.154641, 0.003199, 0.023401, 0.987688],
+				"RightIndexIntermediate": [0.456455, 0.009444, 0.069074, 0.887011],
+				"RightIndexProximal": [0.222372, 0.004601, 0.033651, 0.97437],
+				"RightLittleDistal": [0.154641, 0.003199, 0.023401, 0.987688],
+				"RightLittleIntermediate": [0.456455, 0.009444, 0.069074, 0.887011],
+				"RightLittleProximal": [0.222372, 0.004601, 0.033651, 0.97437],
+				"RightMiddleDistal": [0.154641, 0.003199, 0.023401, 0.987688],
+				"RightMiddleIntermediate": [0.456455, 0.009444, 0.069074, 0.887011],
+				"RightMiddleProximal": [0.222372, 0.004601, 0.033651, 0.97437],
+				"RightRingDistal": [0.154641, 0.003199, 0.023401, 0.987688],
+				"RightRingIntermediate": [0.456455, 0.009444, 0.069074, 0.887011],
+				"RightRingProximal": [0.222372, 0.004601, 0.033651, 0.97437],
+				"RightThumbProximal": [0.272147, 0.0, -0.043723, 0.961262]
+			}
+		}
+	},
+	"medium": {
+		"pistol": {
+			"hand_delta": [-0.009317, 0.003738, 0.23056, 0.973006],
+			"attachment": {
+				"offset": [-0.002969, 0.060596, 0.032768],
+				"rotation_degrees": [85.34095, -75.371841, -162.774826],
+				"grip_fraction": [0.5, 0.409637, 0.705]
+			},
+			"fingers": {
+				"RightIndexDistal": [0.149572, 0.041348, -0.019752, 0.987688],
+				"RightIndexIntermediate": [0.441494, 0.122048, -0.058301, 0.887011],
+				"RightIndexProximal": [0.215084, 0.059458, -0.028403, 0.97437],
+				"RightLittleDistal": [0.149572, 0.041348, -0.019752, 0.987688],
+				"RightLittleIntermediate": [0.441494, 0.122048, -0.058301, 0.887011],
+				"RightLittleProximal": [0.215084, 0.059458, -0.028403, 0.97437],
+				"RightMiddleDistal": [0.149572, 0.041348, -0.019752, 0.987688],
+				"RightMiddleIntermediate": [0.441494, 0.122048, -0.058301, 0.887011],
+				"RightMiddleProximal": [0.215084, 0.059458, -0.028403, 0.97437],
+				"RightRingDistal": [0.149572, 0.041348, -0.019752, 0.987688],
+				"RightRingIntermediate": [0.441494, 0.122048, -0.058301, 0.887011],
+				"RightRingProximal": [0.215084, 0.059458, -0.028403, 0.97437],
+				"RightThumbProximal": [0.264683, 0.025363, -0.072634, 0.961262]
+			}
+		},
+		"rifle": {
+			"hand_delta": [-0.009317, 0.003738, 0.23056, 0.973006],
+			"attachment": {
+				"offset": [0.006882, 0.058939, 0.02392],
+				"rotation_degrees": [85.34095, -75.371841, -162.774826],
+				"grip_fraction": [0.5, 0.330847, 0.69]
+			},
+			"fingers": {
+				"RightIndexDistal": [0.149572, 0.041348, -0.019752, 0.987688],
+				"RightIndexIntermediate": [0.441494, 0.122048, -0.058301, 0.887011],
+				"RightIndexProximal": [0.215084, 0.059458, -0.028403, 0.97437],
+				"RightLittleDistal": [0.149572, 0.041348, -0.019752, 0.987688],
+				"RightLittleIntermediate": [0.441494, 0.122048, -0.058301, 0.887011],
+				"RightLittleProximal": [0.215084, 0.059458, -0.028403, 0.97437],
+				"RightMiddleDistal": [0.149572, 0.041348, -0.019752, 0.987688],
+				"RightMiddleIntermediate": [0.441494, 0.122048, -0.058301, 0.887011],
+				"RightMiddleProximal": [0.215084, 0.059458, -0.028403, 0.97437],
+				"RightRingDistal": [0.149572, 0.041348, -0.019752, 0.987688],
+				"RightRingIntermediate": [0.441494, 0.122048, -0.058301, 0.887011],
+				"RightRingProximal": [0.215084, 0.059458, -0.028403, 0.97437],
+				"RightThumbProximal": [0.274883, 0.005095, 0.019735, 0.961262]
+			}
+		}
+	},
+	"suit": {
+		"pistol": {
+			"hand_delta": [0.079373, -0.062517, 0.309271, 0.945591],
+			"attachment": {
+				"offset": [0.001052, 0.062538, 0.022954],
+				"rotation_degrees": [73.098419, -50.320572, -147.414566],
+				"grip_fraction": [0.5, 0.409637, 0.705]
+			},
+			"fingers": {
+				"RightIndexDistal": [0.136051, 0.016266, -0.075481, 0.987688],
+				"RightIndexIntermediate": [0.401582, 0.048013, -0.222797, 0.887011],
+				"RightIndexProximal": [0.19564, 0.02339, -0.10854, 0.97437],
+				"RightLittleDistal": [0.136051, 0.016266, -0.075481, 0.987688],
+				"RightLittleIntermediate": [0.401582, 0.048013, -0.222797, 0.887011],
+				"RightLittleProximal": [0.19564, 0.02339, -0.10854, 0.97437],
+				"RightMiddleDistal": [0.136051, 0.016266, -0.075481, 0.987688],
+				"RightMiddleIntermediate": [0.401582, 0.048013, -0.222797, 0.887011],
+				"RightMiddleProximal": [0.19564, 0.02339, -0.10854, 0.97437],
+				"RightRingDistal": [0.136051, 0.016266, -0.075481, 0.987688],
+				"RightRingIntermediate": [0.401582, 0.048013, -0.222797, 0.887011],
+				"RightRingProximal": [0.19564, 0.02339, -0.10854, 0.97437],
+				"RightThumbProximal": [0.274909, -0.0, -0.020019, 0.961262]
+			}
+		},
+		"rifle": {
+			"hand_delta": [0.079373, -0.062517, 0.309271, 0.945591],
+			"attachment": {
+				"offset": [-0.008145, 0.057149, 0.018669],
+				"rotation_degrees": [73.098427, -50.320572, -147.414566],
+				"grip_fraction": [0.5, 0.330847, 0.69]
+			},
+			"fingers": {
+				"RightIndexDistal": [0.136051, 0.016266, -0.075481, 0.987688],
+				"RightIndexIntermediate": [0.401582, 0.048013, -0.222797, 0.887011],
+				"RightIndexProximal": [0.19564, 0.02339, -0.10854, 0.97437],
+				"RightLittleDistal": [0.136051, 0.016266, -0.075481, 0.987688],
+				"RightLittleIntermediate": [0.401582, 0.048013, -0.222797, 0.887011],
+				"RightLittleProximal": [0.19564, 0.02339, -0.10854, 0.97437],
+				"RightMiddleDistal": [0.136051, 0.016266, -0.075481, 0.987688],
+				"RightMiddleIntermediate": [0.401582, 0.048013, -0.222797, 0.887011],
+				"RightMiddleProximal": [0.19564, 0.02339, -0.10854, 0.97437],
+				"RightRingDistal": [0.136051, 0.016266, -0.075481, 0.987688],
+				"RightRingIntermediate": [0.401582, 0.048013, -0.222797, 0.887011],
+				"RightRingProximal": [0.19564, 0.02339, -0.10854, 0.97437],
+				"RightThumbProximal": [0.02659, 0.0, 0.274352, 0.961262]
+			}
+		}
+	}
+}

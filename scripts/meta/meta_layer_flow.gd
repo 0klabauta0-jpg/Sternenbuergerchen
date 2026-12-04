@@ -2,6 +2,9 @@ extends Node
 
 const MISSION_TEST_SCENE_PATH: String = "res://scenes/tests/mission_reactivity_test.tscn" # nicht mehr per preload (Paket Z): Hintergrundladen, siehe _get_mission_test_scene
 const MISSION_TEST_SCENE_PRELOAD_FRAMES: int = 4
+const RELEASE_LZ_REAL_TIME_ARG := "--release-lz-real-time"
+const FIELD_LANDING := preload("res://scripts/mission/field_landing_contract.gd")
+const HEX := preload("res://scripts/terrain/hex_grid.gd")
 const WORLD_PAUSE_SCRIPT: GDScript = preload("res://scripts/core/world_pause_runtime.gd")
 const META_UI_SKIN_SCRIPT: GDScript = preload("res://scripts/meta/meta_ui_skin.gd")
 const PORTRAIT_IDENTITY_CATALOG_SCRIPT: GDScript = preload("res://scripts/meta/portrait_identity_catalog.gd")
@@ -126,6 +129,7 @@ const MISSION_PREVIEW_ENABLED: bool = false
 const MISSION_DROP_SOURCE_FOB := "fob"
 const MISSION_DROP_SOURCE_HOMEBASE_DIRECT := "homebase_direct"
 const MISSION_DROP_SOURCE_HOMEBASE_DIRECT_THEN_FOB := "homebase_direct_then_fob"
+const GM02_POINTS_MAP_PATH := "res://maps/Ground_Mission02_128x128.json"
 const SINGLEPLAYER_RELEASE_DEFAULT_MISSION_ID := "grid_sweep"
 const SKIRMISH_MAP_MISSION_ID := "gefecht_karte" # Gefecht mit Kartenwahl: wird zur Laufzeit in den Einsatzkatalog gesetzt
 const SINGLEPLAYER_BOOTSTRAP_FIRETEAM_ID := "ft1"
@@ -156,6 +160,7 @@ var _campaign_casualty_rules: Dictionary = {}
 var _campaign_casualty_rules_loaded: bool = false
 var _game_start_request: Dictionary = {}
 var _campaign_start: RefCounted
+var _campaign_restore_interrupted := false
 # Task 5b: Der Malus nach Totalverlust ist angewendet, der Basis-Checkpoint dazu aber noch nicht geschrieben.
 var _total_loss_penalty_unsaved: bool = false
 var _pending_total_loss_applied_sha256: String = ""
@@ -317,6 +322,9 @@ func _ready() -> void:
 	_singleplayer_runtime.call("configure", self, homebase_screen)
 	# Task 5b: ein ausstehender Malus nach Totalverlust gilt auf dem eben wiederhergestellten Basisstand.
 	_apply_pending_total_loss_penalty()
+	if _campaign_start != null and not String(_campaign_start.get("error_message")).is_empty():
+		call_deferred("_campaign_load_failed")
+		return
 	_sync_wound_lock()
 	# Spieler-Oberflaeche: ohne gespeicherte Wahl fliegt der Spieler im Orbit von Hand (Automatik bleibt waehlbar).
 	_singleplayer_runtime.set("_surface_orbit_manual_default",true)
@@ -455,9 +463,14 @@ func _ready() -> void:
 		# Erst nach dem Speichern loeschen: ein Abbruch dazwischen laesst eine veraltete Zusatzdatei (anderer Stand) zurueck.
 		if bool(penalty_save.get("ok", false)):
 			_total_loss_penalty_unsaved = false
-			var cleared: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH, _pending_total_loss_applied_sha256)
-			if not cleared.get("ok", false): push_warning("Notrettung: Zusatzdatei blieb erhalten (%s)" % cleared.get("reason", ""))
+			if not _campaign_start.is_experimental_v4_solo():
+				var cleared: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH, _pending_total_loss_applied_sha256)
+				if not cleared.get("ok", false): push_warning("Notrettung: Zusatzdatei blieb erhalten (%s)" % cleared.get("reason", ""))
 			_pending_total_loss_applied_sha256 = ""
+		elif _campaign_start.is_experimental_v4_solo():
+			_campaign_start.set("error_message", "Blankenstein-Verluststand konnte nicht sicher gespeichert werden. Zurück zum Menü.")
+			call_deferred("_campaign_load_failed")
+			return
 	call_deferred("_sync_mission_host_visibility")
 	call_deferred("_apply_release_start_mission_deeplink")
 	call_deferred("_apply_release_lz_drop_preview_deeplink")
@@ -559,6 +572,13 @@ func _ladezeit_after_next_draw(label: String) -> void:
 
 
 # Reconstruct into a hidden scene and publish only after every owner validates.
+## V4 publication is synchronous under the same registered solo lease as
+## the files selected at startup; a changed file can never publish old owners.
+func _commit_v4_active_restoration(transaction:Variant,prepared:Dictionary,data:Dictionary)->Dictionary:
+	# The transaction owns the one fixed-scope lease and rechecks it immediately
+	# before its sealed publication tail, just as on the V1 path.
+	return transaction.commit(prepared,data)
+
 func _restore_active_campaign() -> void:
 	if _campaign_start == null or not bool(_campaign_start.get("active_restore_in_progress")): return
 	var data: Dictionary = _campaign_start.get("active_pending")
@@ -592,11 +612,9 @@ func _restore_active_campaign() -> void:
 		scene.queue_free()
 		call_deferred("_campaign_load_failed")
 		return
-	var result: Dictionary = transaction.commit(prepared,data)
+	var result: Dictionary = _commit_v4_active_restoration(transaction,prepared,data) if _campaign_start.is_experimental_v4_solo() else transaction.commit(prepared,data)
 	if not result.get("ok",false):
-		set_meta("campaign_active_restore_error",result)
-		if _active_mission != scene: scene.queue_free()
-		call_deferred("_campaign_load_failed")
+		_handle_active_restore_commit_failure(scene,result)
 		return
 	# Der Aufbau ueber _configure_mission_instance wurde beim Fortsetzen uebersprungen: die Ausfallregeln nachziehen.
 	_apply_campaign_casualty_rules(scene, false)
@@ -605,7 +623,30 @@ func _restore_active_campaign() -> void:
 	_reset_completion_save_baseline()
 
 
+# A failed commit may already have switched live owners. Keep all save paths
+# blocked until the controlled menu return; do not label the file invalid.
+func _handle_active_restore_commit_failure(scene:Variant,result:Dictionary)->void:
+	set_meta("campaign_active_restore_error",result)
+	var interrupted:bool=bool(result.get("publication_may_have_occurred",false))
+	if interrupted:
+		_campaign_restore_interrupted=true
+		if _campaign_start != null: _campaign_start.set("active_restore_in_progress",true)
+		_active_autosave_next_msec=0
+		# The home and active mission have independent SimulationRoots.
+		# Stop both before deferring the menu transition.
+		if is_instance_valid(_singleplayer_runtime):
+			var home_sim:Variant=_singleplayer_runtime.get("_simulation")
+			if is_instance_valid(home_sim):
+				home_sim.set_process(false)
+				home_sim.set_physics_process(false)
+		if is_instance_valid(scene): scene.process_mode=Node.PROCESS_MODE_DISABLED
+	if is_instance_valid(scene) and _active_mission != scene: scene.queue_free()
+	call_deferred("_campaign_load_failed",interrupted)
+
+
 func _process(_delta: float) -> void:
+	# Do not advance Flow-owned timers or autosave while returning to the menu.
+	if _campaign_restore_interrupted: return
 	# Manuelle Pause: die Meta-Ebene laeuft nur fuer ihre Menues weiter (WorldPause hebt sie an); Uhren, Reise, Speichern stehen.
 	if get_tree().paused:
 		_refresh_meta_mission_timer_labels()
@@ -1257,7 +1298,9 @@ func _apply_release_lz_drop_preview_deeplink(user_args: PackedStringArray = Pack
 		_release_lz_drop_preview_deeplink_status = "blocked"
 		_release_lz_drop_preview_deeplink_reason = "missing_mission_drop_craft_id"
 		return
-	_complete_release_lz_drop_preview_craft_arrival(craft_id)
+	var real_time := args.has(RELEASE_LZ_REAL_TIME_ARG)
+	if not real_time:
+		_complete_release_lz_drop_preview_craft_arrival(craft_id)
 	var transfer_ready: Dictionary = await _wait_release_lz_setup_condition(func() -> bool:
 		var mission: Node = _active_mission
 		return mission != null \
@@ -1278,13 +1321,27 @@ func _apply_release_lz_drop_preview_deeplink(user_args: PackedStringArray = Pack
 		_release_lz_drop_preview_deeplink_reason = "mission_controller_or_view_missing"
 		return
 
-	var lz_world := Vector2(384.0, 224.0)
+	if real_time:
+		var waiting := func() -> bool:
+			return String(Dictionary(controller.call("get_planning_state")).get("mission_drop_state", "")) == "waiting"
+		if not await _wait_release_lz_real_time(waiting, 45.0):
+			_release_lz_drop_preview_deeplink_status = "blocked"
+			_release_lz_drop_preview_deeplink_reason = "scheduled_transfer_not_ready"
+			return
+	var points := _get_release_lz_preview_points(active_mission)
+	if points.is_empty():
+		_release_lz_drop_preview_deeplink_status = "blocked"
+		_release_lz_drop_preview_deeplink_reason = "landing_deck_or_move_route_missing"
+		return
+	var lz_world: Vector2 = points.lz
+	primary_view.call("focus_world_position", lz_world)
 	controller.call("_on_mission_dropship_card_set_lz_pressed", craft_id)
+	await get_tree().process_frame
 	if not bool(controller.call("_place_lz_from_screen_position", primary_view.call("world_to_screen_position", lz_world))):
 		_release_lz_drop_preview_deeplink_status = "blocked"
 		_release_lz_drop_preview_deeplink_reason = "lz_placement_failed"
 		return
-	_append_release_first_exchange_exported_status_trace_sample("lz_placement_ready", null, {"craft_id": craft_id}, args)
+	_append_release_first_exchange_exported_status_trace_sample("lz_placement_ready", null, {"craft_id": craft_id, "deck_id": points.get("deck_id", "")}, args)
 	controller.call("_on_mission_dropship_card_drop_pressed", craft_id)
 	var drop_ready: Dictionary = await _wait_release_lz_setup_condition(func() -> bool:
 		var planning_state: Dictionary = Dictionary(controller.call("get_planning_state"))
@@ -1296,25 +1353,45 @@ func _apply_release_lz_drop_preview_deeplink(user_args: PackedStringArray = Pack
 		return
 	var simulation_root: Node = active_mission.get_node_or_null("SimulationRoot")
 	var deploy_start_tick: int = int(simulation_root.call("get_tick")) if simulation_root != null and simulation_root.has_method("get_tick") else -1
-	controller.call("_complete_drop_sequence_deployment")
-	controller.call("_advance_primary_drop_sequence_unloading", 999.0)
-	controller.call("_flush_pending_drop_runtime_phase_starts")
-	controller.call("_refresh_world_overlays")
-	controller.call("_update_ui")
-	var deboard_ready: Dictionary = await _wait_release_lz_setup_condition(func() -> bool:
+	if not real_time:
+		controller.call("_complete_drop_sequence_deployment")
+		controller.call("_advance_primary_drop_sequence_unloading", 999.0)
+		controller.call("_flush_pending_drop_runtime_phase_starts")
+		controller.call("_refresh_world_overlays")
+		controller.call("_update_ui")
+	var last_phase := [""]
+	var expected_units: Array = Dictionary(controller.call("get_planning_state")).get("embarked_unit_ids", [])
+	var deboarded := func() -> bool:
 		var planning_state: Dictionary = Dictionary(controller.call("get_planning_state"))
 		var deployed_ids: Array = Array(planning_state.get("deployed_unit_ids", []))
 		var current_tick: int = int(simulation_root.call("get_tick")) if simulation_root != null and simulation_root.has_method("get_tick") else deploy_start_tick + 1
-		return not deployed_ids.is_empty() \
-			and current_tick > deploy_start_tick
-	, 8, true)
-	_append_release_first_exchange_exported_status_trace_sample("lz_deboard_ready", null, {"craft_id": craft_id, "readiness": deboard_ready}, args)
+		if real_time:
+			var phase := String(planning_state.get("mission_drop_state", ""))
+			if phase != last_phase[0]:
+				last_phase[0] = phase
+				_append_release_first_exchange_exported_status_trace_sample("lz_flight_phase", null, {
+					"craft_id": craft_id, "phase": phase, "deployed": deployed_ids.size(),
+				}, args)
+			if not expected_units.all(func(unit_id: Variant) -> bool: return deployed_ids.has(unit_id)):
+				return false
+			if not Array(planning_state.get("embarked_unit_ids", [])).is_empty():
+				return false
+		return not deployed_ids.is_empty() and current_tick > deploy_start_tick
+	var deboard_ready: Dictionary
+	if real_time:
+		deboard_ready = {"ready": await _wait_release_lz_real_time(deboarded, 70.0), "real_time": true}
+	else:
+		deboard_ready = await _wait_release_lz_setup_condition(deboarded, 8, true)
+	var deployed: Array = Dictionary(controller.call("get_planning_state")).get("deployed_unit_ids", [])
+	_append_release_first_exchange_exported_status_trace_sample("lz_deboard_ready", null, {
+		"craft_id": craft_id, "readiness": deboard_ready, "deployed_count": deployed.size(),
+	}, args)
 	if not bool(deboard_ready.get("ready", false)):
 		_release_lz_drop_preview_deeplink_status = "blocked"
 		_release_lz_drop_preview_deeplink_reason = "deboard_runtime_not_ready"
 		return
 
-	var move_target := Vector2(544.0, 288.0)
+	var move_target: Vector2 = points.move
 	if not bool(controller.call("issue_right_click_command_for_test", move_target, "move", false)):
 		_release_lz_drop_preview_deeplink_status = "blocked"
 		_release_lz_drop_preview_deeplink_reason = "move_preview_failed"
@@ -1341,6 +1418,41 @@ func _apply_release_lz_drop_preview_deeplink(user_args: PackedStringArray = Pack
 	_release_lz_drop_preview_deeplink_status = "applied" if _release_lz_drop_preview_deeplink_applied else "blocked"
 	_release_lz_drop_preview_deeplink_reason = "" if _release_lz_drop_preview_deeplink_applied else "preview_snapshot_not_pass"
 	set_meta("release_lz_drop_preview_deeplink_applied", _release_lz_drop_preview_deeplink_applied)
+	_append_release_first_exchange_exported_status_trace_sample("lz_setup_result", null, {
+		"status": _release_lz_drop_preview_deeplink_status, "real_time": real_time,
+		"waypoints": int(snapshot.get("planned_waypoint_count", 0)), "go_ready": bool(snapshot.get("go_ready", false)),
+	}, args)
+
+
+func _wait_release_lz_real_time(predicate: Callable, timeout_seconds: float) -> bool:
+	var deadline := Time.get_ticks_msec() + roundi(timeout_seconds * 1000.0)
+	while Time.get_ticks_msec() < deadline:
+		if bool(predicate.call()):
+			return true
+		await get_tree().create_timer(0.1).timeout
+	return false
+
+
+func _get_release_lz_preview_points(mission: Node) -> Dictionary:
+	var setup := mission.get_node_or_null("MissionSetup")
+	var map: TerrainMapData = setup.get("_loaded_terrain_map_data") if setup != null else null
+	var registry := mission.get_node_or_null("TerrainRegistry") as TerrainRegistry
+	if not FIELD_LANDING.uses_field_body_scale(map):
+		return {"lz": Vector2(384.0, 224.0), "move": Vector2(544.0, 288.0)}
+	if registry == null:
+		return {}
+	for deck: Dictionary in FIELD_LANDING.authored_decks(map):
+		var center: Array = deck.get("center", [])
+		if not deck.get("field_craft_scale", false) or center.size() != 2:
+			continue
+		var point := Vector2(float(center[0]), float(center[1]))
+		var grid: Vector2i = HEX.round_axial(HEX.plane_to_axial(point))
+		for direction: Vector2i in [Vector2i.UP, Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN]:
+			var target := grid + direction * 12
+			var line: Array = registry.get_grid_line(grid, target)
+			if not line.is_empty() and line.all(func(cell: Vector2i) -> bool: return registry.is_walkable(cell)):
+				return {"lz": registry.grid_to_world(grid), "move": registry.grid_to_world(target), "deck_id": String(deck.get("id", ""))}
+	return {}
 
 
 func _request_release_start_mission_from_homebase_for_deeplink() -> bool:
@@ -1591,7 +1703,9 @@ func _apply_release_first_go_firefight_deeplink(user_args: PackedStringArray = P
 	_append_release_first_exchange_exported_status_trace_sample("deeplink_requested", null, {"synthetic_fixture": true}, args)
 
 	await get_tree().process_frame
-	await _apply_release_lz_drop_preview_deeplink(PackedStringArray([RELEASE_SINGLEPLAYER_LZ_DROP_PREVIEW_DEEPLINK_ARG]))
+	var lz_args := args.duplicate()
+	lz_args.append(RELEASE_SINGLEPLAYER_LZ_DROP_PREVIEW_DEEPLINK_ARG)
+	await _apply_release_lz_drop_preview_deeplink(lz_args)
 	var first_go_lz_ready: Dictionary = await _wait_release_lz_setup_condition(func() -> bool:
 		var mission: Node = _active_mission
 		return _release_lz_drop_preview_deeplink_applied \
@@ -1604,7 +1718,7 @@ func _apply_release_first_go_firefight_deeplink(user_args: PackedStringArray = P
 	if not bool(first_go_lz_ready.get("ready", false)):
 		_release_first_go_firefight_deeplink_status = "blocked"
 		_release_first_go_firefight_deeplink_reason = "lz_drop_preview_failed"
-		_append_release_first_exchange_exported_status_trace_sample("blocked_lz_drop_preview_failed", null, {"reason": _release_first_go_firefight_deeplink_reason, "readiness": first_go_lz_ready}, args)
+		_append_release_first_exchange_exported_status_trace_sample("blocked_lz_drop_preview_failed", null, {"reason": _release_first_go_firefight_deeplink_reason, "lz_reason": _release_lz_drop_preview_deeplink_reason, "readiness": first_go_lz_ready}, args)
 		return
 
 	var active_mission: Node = _active_mission
@@ -1656,6 +1770,7 @@ func _apply_release_first_go_firefight_deeplink(user_args: PackedStringArray = P
 		_release_first_go_firefight_deeplink_reason = String(fixture_result.get("reason", "contact_setup_failed"))
 		_append_release_first_exchange_exported_status_trace_sample("blocked_contact_setup_failed", controller, {
 			"reason": _release_first_go_firefight_deeplink_reason,
+			"contact_setup": contact_setup,
 			"synthetic_fixture": true,
 		}, args)
 		return
@@ -1679,9 +1794,12 @@ func _apply_release_first_go_firefight_deeplink(user_args: PackedStringArray = P
 		"synthetic_fixture": true,
 	}, args)
 	var fire_events_after_decision: Array = Array(combat_driver.call("get_fire_event_snapshot")) if combat_driver.has_method("get_fire_event_snapshot") else []
+	var fixture_fire_event: Dictionary = fixture_result.get("fire_event", {})
 	_append_release_first_exchange_exported_status_trace_sample("engagement_fire_event_ready", null, {
 		"fire_event_count": fire_events_after_decision.size(),
 		"first_fire_event_id": String(Dictionary(fire_events_after_decision[0]).get("event_id", "")) if not fire_events_after_decision.is_empty() else "",
+		"fixture_fire_event_id": String(fixture_fire_event.get("event_id", "")),
+		"fixture_fire_event_outcome": String(fixture_fire_event.get("combat_outcome", "")),
 		"synthetic_fixture": true,
 	}, args)
 	controller.call("refresh_contact_overlay")
@@ -4289,6 +4407,12 @@ func _on_homebase_mission_start_requested() -> void:
 		_active_singleplayer_identity.clear()
 	var had_preview_deployed_payload: bool = _has_preview_deployed_mission_payload()
 	var requested_direct_craft_id: String = _consume_homebase_direct_mission_craft_id()
+	if not requested_direct_craft_id.is_empty() and _gm02_reinforcement_craft(requested_direct_craft_id) \
+			and _has_active_gm02_direct_sortie() and not Array(_mission_planning_state.get("deployed_unit_ids", [])).is_empty():
+		var result := _launch_gm02_reinforcements(requested_direct_craft_id)
+		if not result.get("ok", false):
+			_get_homebase_screen().set_meta("singleplayer_departure_error", result)
+		return
 	_sync_homebase_direct_staging_from_screen()
 	var payload_source: String = MISSION_DROP_SOURCE_HOMEBASE_DIRECT if _has_homebase_direct_payload_from_screen(requested_direct_craft_id) else MISSION_DROP_SOURCE_HOMEBASE_DIRECT_THEN_FOB
 	_sync_fob_dropship_state_into_mission_planning(
@@ -4329,6 +4453,92 @@ func _on_homebase_mission_start_requested() -> void:
 	_start_or_update_active_mission()
 	if keep_homebase_visible:
 		_show_homebase()
+
+
+func _has_active_gm02_direct_sortie() -> bool:
+	return is_instance_valid(_active_mission) and not _active_mission.is_queued_for_deletion() \
+		and is_instance_valid(_singleplayer_runtime) and has_meta("skirmish_points_budget") \
+		and not is_campaign_start() and get_meta("skirmish_map_path", "") == GM02_POINTS_MAP_PATH \
+		and _is_homebase_direct_mission_drop_source()
+
+
+func _gm02_reinforcement_craft(craft_id: String) -> bool:
+	return _homebase_aircraft_definitions.size() == 1 and _find_homebase_aircraft_definition(craft_id).get("model_id") == "cutlass"
+
+
+func _launch_gm02_reinforcements(craft_id: String) -> Dictionary:
+	var unavailable := {"ok": false, "reason": "reinforcement_unavailable",
+		"message": "Verstärkung braucht die zurückgekehrte Cutlass und eine abgesetzte Crew im laufenden Einsatz."}
+	if _aircraft_location_by_craft.get(craft_id) != "homebase" or not _find_pending_mission_craft_transfer(craft_id).is_empty() or not _pending_campaign_mission_result.is_empty():
+		return unavailable
+	if not get_surface_departure_retirement_guard(craft_id).ok:
+		return unavailable
+	var mission: Node = _active_mission
+	var base: Node = _singleplayer_runtime.call("get_base_personnel_runtime")
+	var controller := mission.get_node_or_null("TacticalController")
+	var setup := mission.get_node_or_null("MissionSetup")
+	if base == null or setup == null or controller == null or base.get_mission_ground_personnel(craft_id, mission).is_empty():
+		return unavailable
+	var old_card: Dictionary = controller.call("_find_mission_dropship_card_entry", craft_id)
+	if old_card.get("state") != "to_homebase" or controller.call("_has_live_drop_sequence_for_craft", craft_id):
+		return unavailable
+	var screen: Node = _get_homebase_screen()
+	var drop := _peek_homebase_direct_drop_state(craft_id)
+	var cards: Array = drop.get("mission_drop_cards", [])
+	var pilot := String(drop.get("mission_drop_pilot_unit_id", ""))
+	if screen == null or drop.get("launch_ready_craft_id") != craft_id or cards.size() != 1 or pilot.is_empty():
+		return unavailable
+	var card: Dictionary = cards[0]
+	if card.get("craft_id") != craft_id or pilot != old_card.get("pilot_unit_id") or not base.call("is_pilot_aboard", craft_id) or base.call("is_boarding_in_progress", craft_id):
+		return unavailable
+	# A focused team can omit passengers already boarded in other teams. The
+	# Base transport owner supplies the physically present people for this flight.
+	var ids: PackedStringArray = base.get_aboard_personnel(craft_id)
+	if not ids.has(pilot):
+		return unavailable
+	ids.erase(pilot)
+	if ids.is_empty():
+		return unavailable
+	var boarding_teams := PackedStringArray()
+	for id in ids:
+		boarding_teams.append(base.get_aboard_fireteam_id(craft_id, id))
+	var payload: Dictionary = screen.call("build_reinforcement_crew_profiles", ids, boarding_teams)
+	var teams: PackedStringArray = payload.fireteam_ids
+	if teams.has(""):
+		return {"ok": false, "reason": "reinforcement_fireteam_missing", "message": "Mindestens einer Person an Bord fehlt die Truppzuordnung."}
+	var staged: Dictionary = setup.call("stage_reinforcements", ids, teams, payload.configs, payload.definitions, payload.loadouts)
+	if not staged.get("ok", false):
+		return {"ok": false, "reason": staged.get("reason", "reinforcement_setup_failed"),
+			"message": "Die Verstärkung konnte im laufenden Einsatz nicht bereitgestellt werden."}
+
+	_begin_mission_craft_transfer(craft_id, "to_mission", MISSION_DROPSHIP_TO_MAP_SECONDS, MISSION_DROP_SOURCE_HOMEBASE_DIRECT)
+	_homecoming_forget_craft(craft_id)
+	card["has_lz_position"] = false
+	card["lz_position"] = Vector2.ZERO
+	card["drop_ship_requested"] = false
+	card["drop_ship_staged"] = true
+	card["embarked_unit_ids"] = Array(ids)
+	card["passenger_count"] = ids.size()
+	card["boarded_fireteam_ids"] = Array(payload.payload_teams)
+	card["queued_fireteam_ids"] = Array(payload.payload_teams)
+	card["status_line"] = "Verstärkung im Anflug"
+	var transport_plan := {
+		"mission_drop_cards": cards, "mission_drop_craft_id": craft_id,
+		"embarked_unit_ids": Array(ids), "mission_drop_return_requested": false,
+		"mission_drop_state": "to_mission", "drop_ship_staged": true,
+	}
+	_mission_planning_state.merge(transport_plan, true)
+	_sync_homebase_direct_mission_drop_transport_fields()
+	for key in transport_plan:
+		transport_plan[key] = _mission_planning_state[key]
+	transport_plan["meta_transfer_routes"] = _mission_planning_state.get("meta_transfer_routes", [])
+	controller.call("apply_meta_transport_planning_delta", transport_plan)
+	_mission_planning_state.merge(Dictionary(controller.call("get_planning_state")), true)
+	_selected_unit_ids = PackedStringArray(setup.get("selected_team_unit_ids"))
+	_selected_fireteam_ids = PackedStringArray(setup.get("selected_team_fireteam_ids"))
+	_refresh_homebase_screen()
+	_ensure_transport_timer_state()
+	return {"ok": true}
 
 
 func _on_homebase_aircraft_add_requested(base_craft_type: String) -> void:
@@ -4872,6 +5082,16 @@ func _connect_mission_end(mission_instance: Node) -> void:
 func _on_mission_combat_resolved(mission_result: Dictionary) -> void:
 	if _active_mission == null:
 		return
+	if _has_active_gm02_direct_sortie():
+		var base: Node = _singleplayer_runtime.call("get_base_personnel_runtime")
+		if base != null and base.call("has_mission_ground_personnel"):
+			if not base.call("release_mission_ground_personnel", _active_mission):
+				_pending_campaign_mission_result = mission_result.duplicate(true)
+				_get_homebase_screen().set_meta("singleplayer_departure_error", {
+					"ok": false, "reason": "ground_crew_return_pending", "message": "Die Einsatzcrew wartet auf freie Plätze an der Heimatbasis.",
+				})
+				return
+			base.call_deferred("emit_signal", "state_changed")
 	var resolved_result: Dictionary = mission_result.duplicate(true)
 	var failed_extraction := false
 	# Nur Kampagne und nur mit gueltigen Regeln ({} sonst): dann gelten Verwundung, Tod und Totalverlust.
@@ -5241,19 +5461,30 @@ func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
 	var rules: Dictionary = _get_campaign_casualty_rules()
 	if rules.is_empty():
 		return {}
-	var checkpoint_sha := FileAccess.get_sha256(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH) if FileAccess.file_exists(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH) else ""
-	var loaded: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_checkpoint()
+	var is_v4: bool = _campaign_start.has_method("is_experimental_v4_solo") and _campaign_start.is_experimental_v4_solo()
+	var v4_slot = load("res://scripts/meta/campaign_v4_solo_slot.gd") if is_v4 else null
+	if is_v4 and not v4_slot.validate_loss_owner(self, _singleplayer_runtime).get("ok", false):
+		return {}
+	var home_path: String = v4_slot.HOME_PATH if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH
+	var known_path: String = v4_slot.LOSS_PATH if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
+	var checkpoint_sha := FileAccess.get_sha256(home_path) if FileAccess.file_exists(home_path) else ""
+	var loaded: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_checkpoint_bound(home_path) if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_checkpoint()
+	if is_v4 and (not loaded.get("ok",false) or loaded.get("candidate",{}).get("version") != 4 or String(loaded.get("payload",{}).get("campaign_run_id","")) != String(_campaign_start.get("campaign_run_id")) or load("res://scripts/core/atomic_file_writer.gd").file_version(home_path) != String(_campaign_start.get("_v4_home_version"))):
+		push_warning("Blankenstein: Heimatstand für Verlustbeleg nicht aktuell")
+		return {}
 	if not bool(loaded.get("ok", false)):
 		push_error("Notrettung: Basisstand nicht lesbar (%s), kein Malus" % String(loaded.get("reason", "")))
 		return {}
-	if checkpoint_sha.is_empty() or FileAccess.get_sha256(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH) != checkpoint_sha:
+	if checkpoint_sha.is_empty() or FileAccess.get_sha256(home_path) != checkpoint_sha:
 		push_error("Notrettung: Basisstand hat sich waehrend des Lesens geaendert")
 		return {}
 	var payload: Dictionary = Dictionary(loaded.get("payload", {}))
-	var known_path: String = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
 	var known_sha := FileAccess.get_sha256(known_path) if FileAccess.file_exists(known_path) else ""
-	var known: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss()
+	var known: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss(known_path, home_path)
 	if bool(known.get("ok", false)) and bool(known.get("matches_checkpoint", false)):
+		if is_v4:
+			var checked:Dictionary=v4_slot.load_candidate()
+			if not checked.get("ok",false) or checked.has("active_payload") or checked.get("pending_version")!="sha256:"+known_sha:return {}
 		if known_sha.is_empty() or not FileAccess.file_exists(known_path) or FileAccess.get_sha256(known_path) != known_sha:
 			push_error("Notrettung: Zusatzdatei hat sich waehrend des Lesens geaendert")
 			return {}
@@ -5265,12 +5496,13 @@ func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
 	penalty["morale_unit_ids"] = Array(penalty.get("morale_unit_ids", PackedStringArray()))
 	var job_id: String = String(_active_singleplayer_identity.get("job_id", mission_result.get("job_id", "")))
 	var loss_id: String = ("%s|%s|%s|%s|%d|%d" % [String(_campaign_start.get("campaign_run_id")), job_id, String(_active_singleplayer_identity.get("location_id", "")), String(_active_singleplayer_identity.get("craft_id", "")), Time.get_unix_time_from_system(), Time.get_ticks_usec()]).sha256_text()
-	var saved: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.save_pending_total_loss({"loss_id": loss_id, "job_id": job_id, "penalty": penalty.duplicate(true)}, CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH, CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH, checkpoint_sha)
+	var record := {"loss_id": loss_id, "job_id": job_id, "penalty": penalty.duplicate(true)}
+	var saved: Dictionary = v4_slot.stage_loss(self, _singleplayer_runtime, record, String(_campaign_start.get("_v4_home_version"))) if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.save_pending_total_loss(record, known_path, home_path, checkpoint_sha)
 	if not bool(saved.get("ok", false)):
 		push_error("Notrettung: Malus konnte nicht neben dem Basisstand gesichert werden (%s), kein Malus" % String(saved.get("reason", "")))
 		return {}
 	var staged_sha := FileAccess.get_sha256(known_path) if FileAccess.file_exists(known_path) else ""
-	var staged: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss()
+	var staged: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss(known_path, home_path)
 	if staged_sha.is_empty() or not FileAccess.file_exists(known_path) or FileAccess.get_sha256(known_path) != staged_sha or not staged.get("ok", false) or not staged.get("matches_checkpoint", false) or String(Dictionary(staged.get("record", {})).get("loss_id", "")) != loss_id:
 		push_error("Notrettung: Zusatzdatei wurde nach dem Speichern veraendert")
 		return {}
@@ -5287,38 +5519,58 @@ func _stage_total_loss_penalty(mission_result: Dictionary) -> Dictionary:
 ## Veraltete oder unlesbare Zusatzdatei: push_warning, ohne Wirkung geloescht. Neue Kampagne: Zusatzdatei geloescht.
 ## Gibt zurueck, ob ein Malus angewendet wurde.
 func _apply_pending_total_loss_penalty() -> bool:
+	var is_v4: bool = _campaign_start != null and _campaign_start.has_method("is_experimental_v4_solo") and _campaign_start.is_experimental_v4_solo()
+	var v4_slot = load("res://scripts/meta/campaign_v4_solo_slot.gd") if is_v4 else null
 	if not is_campaign_start() or _campaign_start == null or not is_instance_valid(_singleplayer_runtime):
 		return false
 	if bool(_campaign_start.get("active_restore_in_progress")):
 		return false
 	# Eine neue Kampagne beginnt ohne Altlast.
 	if String(_game_start_request.get("action", "new")) == "new":
+		if is_v4: return false
 		var observed: String = _campaign_start.get("_pending_total_loss_version")
 		var cleared: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH, "", observed)
 		if not cleared.get("ok", false):
 			_pending_new_campaign_clear_failed = true
 			push_warning("Notrettung: Zusatzdatei wurde nicht entfernt (%s)" % cleared.get("reason", ""))
 		return false
-	var pending_path: String = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
+	var pending_path: String = v4_slot.LOSS_PATH if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.PENDING_TOTAL_LOSS_PATH
+	if is_v4:
+		if not v4_slot.validate_loss_owner(self, _singleplayer_runtime).get("ok",false):
+			_campaign_start.set("error_message", "Blankenstein-Verluststand hat keinen gültigen Besitzer.")
+			return false
+		if load("res://scripts/core/atomic_file_writer.gd").file_version(v4_slot.HOME_PATH) != String(_campaign_start.get("_v4_home_version")) or load("res://scripts/core/atomic_file_writer.gd").file_version(pending_path) != String(_campaign_start.get("_v4_pending_version")):
+			_campaign_start.set("error_message", "Blankenstein-Verluststand wurde gleichzeitig geändert.")
+			return false
 	var pending_sha := FileAccess.get_sha256(pending_path) if FileAccess.file_exists(pending_path) else ""
+	if is_v4 and ("sha256:" + pending_sha if not pending_sha.is_empty() else "missing") != String(_campaign_start.get("_v4_pending_version")):
+		_campaign_start.set("error_message", "Blankenstein-Verluststand wurde gleichzeitig geändert.")
+		return false
 	if FileAccess.file_exists(pending_path) and pending_sha.is_empty():
+		if is_v4: _campaign_start.set("error_message", "Blankenstein-Verluststand ist nicht lesbar.")
 		push_warning("Notrettung: Zusatzdatei ist nicht lesbar und bleibt erhalten")
 		return false
-	var pending: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss()
+	var pending: Dictionary = CAMPAIGN_CHECKPOINT_STORE_SCRIPT.load_pending_total_loss(pending_path, v4_slot.HOME_PATH if is_v4 else CAMPAIGN_CHECKPOINT_STORE_SCRIPT.DEFAULT_PATH)
 	if not pending_sha.is_empty() and (not FileAccess.file_exists(pending_path) or FileAccess.get_sha256(pending_path) != pending_sha):
+		if is_v4: _campaign_start.set("error_message", "Blankenstein-Verluststand wurde gleichzeitig geändert.")
 		push_warning("Notrettung: Zusatzdatei hat sich waehrend des Lesens geaendert")
 		return false
 	if not bool(pending.get("ok", false)):
-		if String(pending.get("reason", "")) == "pending_invalid":
+		if is_v4 and String(pending.get("reason", "")) != "pending_missing": _campaign_start.set("error_message", "Blankenstein-Verluststand ist ungültig.")
+		if String(pending.get("reason", "")) == "pending_invalid" and not is_v4:
 			push_warning("Notrettung: Zusatzdatei unlesbar, wird ohne Wirkung geloescht")
 			CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(pending_path, pending_sha)
 		return false
 	if not bool(pending.get("matches_checkpoint", false)):
+		if is_v4:
+			_campaign_start.set("error_message", "Blankenstein-Verluststand gehört nicht zu diesem Heimatstand.")
+			return false
 		push_warning("Notrettung: Zusatzdatei gehoert zu einem anderen Stand (veraltet), wird ohne Wirkung geloescht")
 		CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(pending_path, pending_sha)
 		return false
 	var rules: Dictionary = _get_campaign_casualty_rules()
 	if rules.is_empty():
+		if is_v4: _campaign_start.set("error_message", "Blankenstein-Verlustregeln sind nicht verfügbar.")
 		return false
 	var penalty: Dictionary = Dictionary(Dictionary(pending.get("record", {})).get("penalty", {}))
 	var fee: int = maxi(int(penalty.get("rescue_fee", 0)), 0)
@@ -5950,19 +6202,21 @@ func _return_homebase_direct_craft_after_mission() -> void:
 func _build_mission_result(mission_instance: Node, mission_result: Dictionary) -> Dictionary:
 	var result_unit_ids: PackedStringArray = _selected_unit_ids.duplicate()
 	var result_fireteam_ids: PackedStringArray = _selected_fireteam_ids.duplicate()
-	if is_campaign_start():
+	var campaign := is_campaign_start()
+	var runtime_selection: bool = mission_instance == _active_mission and _has_active_gm02_direct_sortie()
+	if campaign or runtime_selection:
 		var setup: Node = mission_instance.get_node_or_null("MissionSetup")
 		if setup != null:
 			result_unit_ids = PackedStringArray(setup.get("selected_team_unit_ids"))
 			result_fireteam_ids = PackedStringArray(setup.get("selected_team_fireteam_ids"))
 	var team_states: Array = []
-	var casualty_context: Dictionary = _build_campaign_casualty_context(mission_instance) if is_campaign_start() else {}
-	var friendly_slot_count: int = mini(result_unit_ids.size(), FRIENDLY_NODE_NAMES.size())
+	var casualty_context: Dictionary = _build_campaign_casualty_context(mission_instance) if campaign else {}
+	var simulation := mission_instance.get_node_or_null("SimulationRoot") if runtime_selection else null
+	var friendly_slot_count: int = result_unit_ids.size() if runtime_selection else mini(result_unit_ids.size(), FRIENDLY_NODE_NAMES.size())
 	for slot_index in range(friendly_slot_count):
-		var node_name: String = String(FRIENDLY_NODE_NAMES[slot_index])
 		var requested_unit_id: String = String(result_unit_ids[slot_index])
 
-		var unit = mission_instance.get_node_or_null(node_name)
+		var unit := _resolve_mission_result_unit(mission_instance, simulation, requested_unit_id, slot_index, runtime_selection)
 		if unit == null:
 			continue
 
@@ -5986,7 +6240,7 @@ func _build_mission_result(mission_instance: Node, mission_result: Dictionary) -
 			"vital_state": vital_state,
 			"health_points": health_points,
 		}
-		if is_campaign_start():
+		if campaign:
 			team_state.merge(_campaign_casualty_fields_for_unit(unit, resolved_unit_id, casualty_context))
 		team_states.append(team_state)
 
@@ -6013,6 +6267,22 @@ func _build_mission_result(mission_instance: Node, mission_result: Dictionary) -
 	if not mini_aar_debrief.is_empty():
 		merged_result["mini_aar_debrief"] = mini_aar_debrief
 	return merged_result
+
+
+## Runtime results include selected actors the mission Root knows, including
+## passengers outside the active ground registry.
+func _resolve_mission_result_unit(mission_instance: Node, simulation: Node, unit_id: String, slot_index: int, runtime_selection: bool) -> Node:
+	if runtime_selection and simulation != null and simulation.has_method("_resolve_known_unit_for_contract"):
+		var actor: Variant = simulation.call("_resolve_known_unit_for_contract", unit_id)
+		if is_instance_valid(actor) and actor is Node and mission_instance.is_ancestor_of(actor) \
+				and actor.has_method("get_unit_id") and String(actor.call("get_unit_id")) == unit_id:
+			return actor
+	if slot_index >= FRIENDLY_NODE_NAMES.size():
+		return null
+	var legacy := mission_instance.get_node_or_null(FRIENDLY_NODE_NAMES[slot_index])
+	if runtime_selection and legacy != null and legacy.has_method("get_unit_id") and String(legacy.call("get_unit_id")) != unit_id:
+		return null
+	return legacy
 
 
 ## Regeln einmal laden und merken. Ungueltig oder fehlend: leeres Dictionary;
@@ -6229,6 +6499,35 @@ func _replace_roster_units(updated_units: Array) -> void:
 		return
 	_all_team_units = next_all_units
 	_available_team_units = _replace_units_by_id(_available_team_units, units_by_id)
+
+
+## The clinic resolves one existing campaign recovery entry through the normal roster owner.
+func complete_polisa_campaign_recovery(craft_id: String, unit_id: String) -> bool:
+	if not is_campaign_start() or get_tree().paused:
+		return false
+	var view := get_location_view_snapshot()
+	if view.location_id != "polisa" or view.craft_id != craft_id:
+		return false
+	var mission := get_mission_for_craft(craft_id)
+	var simulation := mission.get_node_or_null("SimulationRoot") if is_instance_valid(mission) else null
+	var controller := mission.get_node_or_null("TacticalController") if simulation != null else null
+	if controller == null or not controller.call("_is_parked_campaign_dropship", craft_id):
+		return false
+	if not Dictionary(simulation.call("get_polisa_clinic_patient", craft_id, unit_id)).get("at_clinic", false):
+		return false
+	for index in range(_all_team_units.size()):
+		var unit: Dictionary = _all_team_units[index]
+		if unit.get("unit_id") != unit_id or not PERSONNEL_RECOVERY_SCRIPT.is_wounded(unit):
+			continue
+		var remaining := float(Dictionary(unit.recovery_state).seconds_remaining)
+		var advanced: Dictionary = PERSONNEL_RECOVERY_SCRIPT.advance([unit], remaining)
+		var next := _all_team_units.duplicate()
+		next[index] = advanced.units[0]
+		_replace_roster_units(next)
+		_sync_wound_lock()
+		_present_recovery_progress(advanced.recovered_unit_ids)
+		return true
+	return false
 
 
 ## Echtzeit-Takt der Ausfallzeit (nur Kampagne). Sammelt das echte Delta; je volle Sekunde wird, und nur wenn jemand
@@ -6694,7 +6993,40 @@ func _complete_mission_craft_transfer(entry: Dictionary) -> void:
 			_aircraft_location_by_craft[craft_id] = "fob"
 		"to_homebase":
 			_aircraft_location_by_craft[craft_id] = "homebase"
+			if entry.get("payload_source") == MISSION_DROP_SOURCE_HOMEBASE_DIRECT and _has_active_gm02_direct_sortie() and _gm02_reinforcement_craft(craft_id):
+				_commit_gm02_ground_crew_at_homecoming(craft_id)
 			call_deferred("_finish_singleplayer_visit_if_returned")
+
+
+## Only the confirmed unload from this ship can remove a passenger from its Home seats.
+func _commit_gm02_ground_crew_at_homecoming(craft_id: String) -> void:
+	var mission: Node = _active_mission
+	var controller := mission.get_node_or_null("TacticalController")
+	var base: Node = _singleplayer_runtime.call("get_base_personnel_runtime")
+	var screen: Node = _get_homebase_screen()
+	if controller == null or base == null or screen == null:
+		return
+	var card: Dictionary = controller.call("_find_mission_dropship_card_entry", craft_id)
+	if card.get("state") != "to_homebase" or card.get("passenger_count") != 0 or not Array(card.get("embarked_unit_ids", [])).is_empty():
+		return
+	var pilot := String(card.get("pilot_unit_id", ""))
+	if pilot.is_empty() or pilot != String(screen.call("_get_assigned_pilot_id", craft_id)) or not base.call("is_pilot_aboard", craft_id):
+		return
+
+	var grounded: PackedStringArray = base.get_aboard_personnel(craft_id)
+	grounded.erase(pilot)
+	for id in grounded:
+		if Dictionary(controller.call("get_confirmed_craft_ground_transfer", craft_id, id)).is_empty():
+			return
+	var staged: PackedStringArray = screen.call("_get_homebase_direct_payload_fireteam_ids_for_craft_raw", craft_id)
+	for team_id in staged:
+		var members: PackedStringArray = screen.call("_get_member_unit_ids_for_fireteam", team_id)
+		for id in members:
+			if not grounded.has(id):
+				return
+	if base.call("_commit_mission_ground_personnel", craft_id, mission, grounded):
+		screen.call("_publish_returned_empty_craft_payload", craft_id, staged)
+		base.state_changed.emit()
 
 
 func _get_mission_craft_transfer_default_duration(phase: String) -> float:
@@ -7225,6 +7557,7 @@ func _ensure_singleplayer_bootstrap_dropship() -> String:
 		if String(craft_def.get("craft_type", "")).strip_edges() == SINGLEPLAYER_BOOTSTRAP_CRAFT_TYPE:
 			return craft_id
 	var aircraft_definition := _build_homebase_aircraft_definition(SINGLEPLAYER_BOOTSTRAP_CRAFT_TYPE, _get_next_homebase_aircraft_index(SINGLEPLAYER_BOOTSTRAP_CRAFT_TYPE))
+	aircraft_definition["model_id"] = "cutlass"
 	_homebase_aircraft_definitions.append(aircraft_definition)
 	return String(aircraft_definition.get("craft_id", "")).strip_edges()
 
@@ -10073,6 +10406,8 @@ func _poll_completion_save() -> void:
 func request_campaign_save() -> Dictionary:
 	set_meta("campaign_save_attempts", int(get_meta("campaign_save_attempts", 0)) + 1)
 	if not is_campaign_start() or _campaign_start == null or _singleplayer_runtime == null: return {"ok":false,"reason":"campaign_unavailable","message":"Kampagne ist noch nicht bereit."}
+	if _campaign_restore_interrupted or bool(_campaign_start.get("active_restore_in_progress")):
+		return {"ok":false,"reason":"active_restore_pending","message":"Das Fortsetzen ist noch nicht abgeschlossen. Es wurde nicht gespeichert."}
 	# Abschnitt P: im Pleite-Zustand wird nicht gespeichert, damit "Spielstand laden" nicht denselben Bildschirm zurueckbringt.
 	_check_bankruptcy() # k3: ein Speichern kurz vor dem naechsten Takt prueft zuerst
 	if _bankrupt: return {"ok":false,"reason":"campaign_bankrupt","message":load("res://scripts/meta/campaign_save_projection.gd").blocked_text("campaign_bankrupt")}
@@ -10168,16 +10503,21 @@ func is_campaign_start() -> bool:
 	return String(_game_start_request.get("mode", "skirmish")) == "campaign"
 
 
-func _campaign_load_failed() -> void:
-	push_warning("Kampagnenstand ungueltig; kein neuer Stand wird angelegt.")
+func _campaign_load_failed(interrupted_after_publication:bool=false) -> void:
 	var detail := String(_campaign_start.get("error_message")) if _campaign_start != null else ""
+	if interrupted_after_publication:
+		push_warning("Fortsetzen nach Besitzerwechsel unterbrochen; kein neuer Stand wird angelegt.")
+		detail="Das Fortsetzen wurde unterbrochen. Der vorhandene Spielstand wurde nicht überschrieben. Bitte versuche es erneut oder lade im Kampagnenmenü den letzten Basisstand."
+	else:
+		push_warning("Kampagnenstand ungueltig; kein neuer Stand wird angelegt.")
 	get_tree().root.set_meta("campaign_start_error", detail if not detail.is_empty() else "Kampagnenstand konnte nicht geladen werden. Vorhandener Stand bleibt erhalten. Im Kampagnenmenü ist der letzte Basisstand separat erreichbar.")
 	var error: Error = await _change_scene_checked("res://scenes/ui/main_menu.tscn", "main_menu")
 	if error != OK:
 		# Der Rueckweg ins Hauptmenue ist gescheitert: sichtbar melden statt leerer Basis ohne Hinweis.
 		set_meta("campaign_scene_change_error", error)
 		push_error("Rueckweg ins Hauptmenue gescheitert (%d)." % error)
-		_show_save_feedback("Der Kampagnenstand konnte nicht geladen werden, und das Hauptmenü ließ sich nicht öffnen. Bitte das Spiel neu starten; der Stand bleibt erhalten.")
+		var feedback := "Das Fortsetzen wurde unterbrochen und das Hauptmenü ließ sich nicht öffnen. Bitte das Spiel neu starten; der Stand bleibt erhalten." if interrupted_after_publication else "Der Kampagnenstand konnte nicht geladen werden, und das Hauptmenü ließ sich nicht öffnen. Bitte das Spiel neu starten; der Stand bleibt erhalten."
+		_show_save_feedback(feedback)
 
 
 func is_context_overlay_obscured() -> bool:

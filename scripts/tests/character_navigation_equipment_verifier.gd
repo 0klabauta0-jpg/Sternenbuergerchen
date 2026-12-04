@@ -34,7 +34,7 @@ func _run()->void:
  check(String(preview.get_meta("preview_unit_id",""))=="campaign_leader","full-body preview uses actual selected actor")
  check(bool(preview.get_meta("preview_uses_existing_model",false)),"full-body preview uses existing map character model")
  check(is_equal_approx(preview.size.y,float(load("res://scripts/ui/components/personnel_inventory_panel.gd").MODEL_HEIGHT)),"shared character card uses a substantially larger figure")
- check(bool(preview.get_meta("preview_a_pose",false)),"preview shows the frontal A-pose set from the rest pose (no animation, bind T-pose is skewed)")
+ check(preview.get_meta("preview_pose", "") == "idle", "preview opens in the sampled idle pose")
  check(panel.get("_identity_portrait").texture!=null,"original identity portrait is retained beside the shared character name")
  check(panel.get("_badges").get_child_count()>=3,"actual character bonuses also appear in equipment view")
  check(panel.get("_rest_row").size_flags_horizontal==Control.SIZE_SHRINK_BEGIN and panel.get("_rest_row").get_child(0)==panel.get("_rest"),"rest switch is compact and immediately left of its label")
@@ -51,6 +51,9 @@ func _run()->void:
  var first_after:Dictionary=screen.get_personnel_inventory_view("campaign_leader").inventory
  check(int(first_after["base:homebase"].items.get("pistol",0))==int(first_before["base:homebase"].items.get("pistol",0))-1,"dragging the starter pistol from the base store consumes one actual free item")
  check(String(screen.get_personnel_inventory_view("campaign_leader").unit.loadout.weapon_1)=="pistol","dragged pistol is now the leader's weapon")
+ var armed_preview: Node3D = panel.get("_body_preview").get("_model")
+ var pistol_visual := armed_preview.find_child("BlasterVisual_waffe_kompakt_01", true, false)
+ check(pistol_visual != null and pistol_visual.get_meta("unit_weapon_posture_applied", "") == "ready", "real equipment change refreshes the preview with the lowered pistol")
  var before:Dictionary=screen.get_personnel_inventory_view("campaign_leader").inventory.duplicate(true)
  # Das Panel baut seine Plaetze nach jeder Aenderung neu auf: den Platz noch einmal holen.
  slot=panel.get("_slots").get_node("InventorySlot_weapon_1")

@@ -3,6 +3,7 @@ extends SceneTree
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
 const PATHFINDER = preload("res://scripts/terrain/terrain_pathfinder.gd")
+const LOS = preload("res://scripts/core/los_system.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const AUTHORING = preload("res://scripts/tools/build_gm01_frontier.gd")
@@ -85,9 +86,52 @@ func _run() -> void:
 		_check(not tiles.has(OUTSIDE[side]) and not bool(registry.call("is_walkable", OUTSIDE[side])), side + " exterior has no invented gameplay cell")
 	var west_move := Vector2i(-8, 12)
 	_check(_valid_path(finder.find_path(spawn, west_move, registry), spawn, west_move, registry) and HEX.axial_to_plane(Vector2(west_move)).x < 0.0, "Native GO target (-8,12) is reachable beyond the former western border")
+	var west_landing := Vector2i(-17, 16)
+	var objective: Vector2i = registry.call("world_to_grid", data.get_marker_position("objective_point"))
+	var west_path: Array = finder.find_path(west_landing, objective, registry)
+	_check(_valid_path(west_path, west_landing, objective, registry), "The west landing deck reaches the mission objective on canonical Hex edges")
+	for index in range(1, west_path.size()):
+		if not finder.can_traverse_step(west_path[index - 1], west_path[index], registry):
+			_check(false, "West landing route contains a forbidden edge")
+			break
+	var defense: Vector2i = registry.call("world_to_grid", data.get_marker_position("spawn_enemy_defense"))
+	_check(_valid_path(finder.find_path(west_landing, defense, registry), west_landing, defense, registry),
+		"West landing deck has a regular TAKE route to the defense position")
+	var south_contact := Vector2i(-2, 19)
+	var south_path: Array = finder.find_path(Vector2i(-5, 19), south_contact, registry)
+	_check(_valid_path(south_path, Vector2i(-5, 19), south_contact, registry),
+		"Southern contact approach stays open north of the large MesaCluster_5")
+	var terrace_access := true
+	for q in [8, 9]:
+		for r in range(25, 27):
+			terrace_access = terrace_access and finder.can_traverse_step(Vector2i(q, r), Vector2i(q, r + 1), registry)
+	for r in range(20, 22):
+		terrace_access = terrace_access and finder.can_traverse_step(Vector2i(9, r), Vector2i(9, r + 1), registry)
+	_check(terrace_access and _valid_path(finder.find_path(Vector2i(9, 20), Vector2i(9, 27), registry), Vector2i(9, 20), Vector2i(9, 27), registry),
+		"Light earth terrace has a traversable northern entry and two southern ramp exits")
+	var line := LOS.new()
+	var hit: Vector2i = line.find_first_blocker_grid(Vector2i(-7, 7), Vector2i(5, 7), registry)
+	var body_ids: Dictionary = {}
+	for record: Array in data.get_place_presentation().rock_body_cells:
+		body_ids[Vector2i(record[0], record[1])] = record[3]
+	_check(body_ids.get(hit) == "MesaCluster_9" and line.find_first_blocker_grid(Vector2i(1, 11), Vector2i(8, 11), registry) == LOS.NO_BLOCKER_GRID,
+		"The dark mesa body blocks sight across the rock and leaves the adjacent ground line clear")
 	var view: CanvasLayer = VIEW.new()
 	root.add_child(view)
 	view.call("configure_from_map", data)
+	var geology: Node3D = view.get("_authored_visual_layout_root").get_node("FrontierErodedGeology")
+	var scales_ok := true
+	for name: String in data.get_place_presentation().gm01_plateau_layout:
+		var group: Node3D = geology.get_node(NodePath(name))
+		scales_ok = scales_ok and group.global_transform.basis.get_scale().is_equal_approx(Vector3.ONE * 3.0)
+	_check(scales_ok, "Every selected dark mesa is uniformly 3x in the actual Godot scene")
+	var cap_owners_ok := true
+	for record: Array in data.get_place_presentation().rock_surface_cells:
+		cap_owners_ok = cap_owners_ok and view.call("_has_authored_rock_surface", data.get_tile_at_grid(Vector2i(record[0], record[1])))
+	var body_owners_ok := true
+	for record: Array in data.get_place_presentation().rock_body_cells:
+		body_owners_ok = body_owners_ok and view.call("_has_authored_rock_body", data.get_tile_at_grid(Vector2i(record[0], record[1])))
+	_check(cap_owners_ok and body_owners_ok, "Mesa caps and blocked relief have the exact live mesh owners for their saved Hexes")
 	var snapshot: Dictionary = view.call("get_render_snapshot")
 	_check(bool(snapshot.get("ground_matches_saved_hex_coverage", false)) and int(snapshot.get("authored_ground_cell_count", 0)) == tiles.size(), "Runtime ground consumes precisely the loaded MapData cells, not an offline fallback")
 	_check(not bool(snapshot.get("visual_streaming_active", true)), "Fixed authored ground/grid/FoW stay resident rather than rebuilding on camera chunks")

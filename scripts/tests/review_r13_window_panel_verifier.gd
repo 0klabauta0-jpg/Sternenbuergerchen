@@ -53,6 +53,8 @@ func run() -> void:
 	var scroll: ScrollContainer = panel.get("_scroll")
 	check(list.get_child_count() < 30, "nur sichtbare Zeilen und Puffer als Controls")
 	check(owner.max_window_request < 30 and owner.full_snapshot_reads == 0, "regulaerer Panelpfad kopiert nur sichtbare Meldungen und Puffer")
+	print("REVIEW_R13_WINDOW_COUNTS history=", events.size(), " controls=", list.get_child_count(),
+		" window_request=", owner.max_window_request, " full_snapshots=", owner.full_snapshot_reads)
 	var geometry_matches := true
 	var groups: Array = panel.get("_window_groups")
 	var heights: Array = panel.get("_window_heights")
@@ -119,8 +121,11 @@ func run() -> void:
 	metadata["newer"] = true
 	model.configure(owner,owner.get_revision(),metadata)
 	panel.call("set_projection_source", owner, PackedStringArray(), false, null, model)
+	panel.call("set_projection_source", owner, PackedStringArray(["blue"]), false, null, model)
 	for i in 5: await process_frame
-	check(visible_anchor(panel).get("id") == model_anchor.get("id"), "revidierter Gruppenbesitzer behaelt beim Einfuegen die sichtbare Zeile")
+	var coalesced_anchor := visible_anchor(panel)
+	print("REVIEW_R13_COALESCED before=", model_anchor, " after=", coalesced_anchor)
+	check(coalesced_anchor == model_anchor, "zwei Aktualisierungen vor dem Layout erhalten Zeile und Scrolloffset")
 	check(int(panel.get("_window_measure_build_count")) <= measures_before + 1, "neue Revision misst nur die neue Zeile erneut")
 	panel.apply_release_first_exchange_hud_density_fire_visual_polish({"active":true,"style_id":panel.RELEASE_FIRST_EXCHANGE_HUD_DENSITY_FIRE_VISUAL_POLISH_STYLE_ID,"event_log_max_visible_events":5})
 	for i in 5: await process_frame
@@ -168,10 +173,43 @@ func run() -> void:
 			for idx in groups.size():
 				if groups[idx].event_id == id and absf(row.size.y - float(heights[idx])) > 0.1: geometry_matches = false
 	check(geometry_matches, "Textumbruch und harte Zeilenenden entsprechen ueber die ganze Historie den Controls")
+	panel.size = Vector2(360, 220)
+	for i in 5: await process_frame
+	var wrapped_index := Array(panel.get("_window_group_ids")).find("v22")
+	heights = panel.get("_window_heights")
+	var wrapped_height := float(heights[wrapped_index])
+	var wrapped_top := 0.0
+	for index in wrapped_index:
+		wrapped_top += float(heights[index]) + 3.0
+	scroll.scroll_vertical = roundi(wrapped_top + wrapped_height - 1.0)
+	for i in 5: await process_frame
+	var wrapped_anchor := visible_anchor(panel)
+	panel.size = Vector2(760, 220)
+	for i in 5: await process_frame
+	var unwrapped_height := float(Array(panel.get("_window_heights"))[wrapped_index])
+	var unwrapped_anchor := visible_anchor(panel)
+	print("REVIEW_R13_UNWRAP before=", wrapped_anchor, " height=", wrapped_height,
+		" after=", unwrapped_anchor, " height=", unwrapped_height)
+	check(wrapped_anchor.get("id") == "v22" and float(wrapped_anchor.get("offset", 0.0)) >= unwrapped_height + 3.0,
+		"Breitentest setzt den alten Offset hinter das Ende der einzeiligen Meldung")
+	check(unwrapped_anchor.get("id") == "v22" and float(unwrapped_anchor.get("offset", 0.0)) < unwrapped_height,
+		"breiteres Fenster behaelt die beim Umbruch kuerzer gewordene Meldung")
 	var empty = LOG.new()
 	panel.collapse_when_empty = false
 	panel.call("set_projection_source", empty, PackedStringArray())
 	for i in 5: await process_frame
 	check(panel.visible and list.has_node("EventLogEmptyLabel"), "leeres nicht eingeklapptes Panel behaelt seinen Hinweis")
+	var feedback := {"tactical_event_log": [{"event_id": "snapshot", "short_text": "Meldung aus Feedback", "created_msec": 1}]}
+	panel.set_feedback_snapshot(feedback)
+	for i in 3: await process_frame
+	check(list.has_node("EventLogRow_snapshot"), "Feedback-Snapshot zeigt die bisherige Meldung")
+	panel.call("set_projection_source", varied, PackedStringArray())
+	for i in 5: await process_frame
+	check(not list.has_node("EventLogRow_snapshot"), "Index ersetzt die bisherige Feedback-Meldung")
+	panel.set_feedback_snapshot(feedback)
+	for i in 3: await process_frame
+	var restored: Dictionary = panel.get_panel_snapshot()
+	check(list.has_node("EventLogRow_snapshot") and restored.first_event_id == "snapshot"
+		and restored.rendered_entry_count == 1, "identischer Feedback-Snapshot ersetzt den Index samt sichtbaren Zeilen")
 	panel.queue_free(); await process_frame
 	print("REVIEW_R13_WINDOW_PANEL passed=%d failed=%d" % [passed, failed]); quit(1 if failed else 0)

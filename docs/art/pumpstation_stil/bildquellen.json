@@ -1,5 +1,5 @@
 {
-  "status": "Godot-Grafiklabor, kein Spiel-Build",
+  "status": "Geländelabor und Fable-Formreferenzen, ergänzt um die native Pumpstations-Maßstabsprobe im Spielprojekt",
   "kamera": {
     "projektion": "orthografisch",
     "azimut_grad": 45,
@@ -9,7 +9,8 @@
       26.4,
       31.68
     ],
-    "figuren": 3
+    "figuren": 3,
+    "bezug": "Geländelabor"
   },
   "quellen": [
     {
@@ -152,5 +153,165 @@
       "datei": "felsmassen-grundriss.jpg",
       "sha256": "1d7d6b7d7ad2449b4eceb0831807e91b26bc0b6acdb4d72c1e1b2ccc6b22b68e"
     }
-  ]
+  ],
+  "spielmassstab": {
+    "szene": "res://scenes/tests/pumpstation_massprobe/Pumpstation.tscn",
+    "engine": "Godot 4.6.2 · Forward+",
+    "projektion": "orthografisch",
+    "azimut_grad": 45,
+    "elevation_grad": 35.1,
+    "bildgroesse_px": [
+      1920,
+      1080
+    ],
+    "figuren": 4,
+    "skalierung_einsatzfigur_und_homepod": 3.97077,
+    "tuerlichte_m": 2.1,
+    "bildpaare": [
+      {
+        "ansicht": "Startwinkel",
+        "kamera_groesse": 27.94,
+        "original": "Pumpstation-Start.png",
+        "original_sha256": "bc72c1b5f27333dcd7c6c5f3439b6757dff95dd9c6379a371e5d7244e6d0f1f8",
+        "quelle": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Spielmassstab\\Pumpstation-Start.png",
+        "datei": "spielmassstab-start.jpg",
+        "sha256": "4554180cf412084f928f2d09166dd18a59d68315e25c683bc74565020d3a3fa7",
+        "bearbeitung": "JPEG-Kodierung bei voller Bildgröße für Markdown und eingebettete HTML-Ansicht"
+      },
+      {
+        "ansicht": "Eine Mausradstufe weiter",
+        "kamera_groesse": 33.52,
+        "original": "Pumpstation-Uebersicht.png",
+        "original_sha256": "4511cb2c0d564576037530ce115ca09051ec66778da0a5ddd413672ee8c3b242",
+        "quelle": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Spielmassstab\\Pumpstation-Uebersicht.png",
+        "datei": "spielmassstab-uebersicht.jpg",
+        "sha256": "aa746b739cc7a0f09997a526f21d39025acecc32b242823feb2d6ecf66364437",
+        "bearbeitung": "JPEG-Kodierung bei voller Bildgröße für Markdown und eingebettete HTML-Ansicht"
+      }
+    ],
+    "stand": "Freigegebene Vorprobe mit Faktor 3,97077. Vorgabe für die Übernahme in die Karten ist der gerundete Faktor 4,00."
+  },
+  "aschental_kartenaufnahmen": {
+    "status": "Historischer Kartenstand vor der Geländeübernahme. Björns Bildfreigabe gilt der Laborprobe.",
+    "asset": "res://art/pumpstation_massprobe/aschental_station.scn",
+    "asset_sha256": "cfb4e22419c095861707124c2981bb030452f7718c3603b3dddb87616c0e9cdc",
+    "karte": "res://maps/satellite_crash_site.json",
+    "faktor": 4.0,
+    "nachbarfelder": [
+      [
+        -20,
+        2
+      ],
+      [
+        -21,
+        2
+      ]
+    ],
+    "quellen": [
+      {
+        "rolle": "Aschental · Start",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbuergerchen-Kartenkorrektur-20261203\\Aschental-Final\\Aschental-28.png",
+        "sha256": "e144c1962411bb79a93db9b247a9c49cb59481eb2ad404516fc29cb1a0c70f96",
+        "vorschau": "aschental-start.jpg",
+        "vorschau_sha256": "222e55a559a26b881b4403d25d610395e33794571d4700ef49b3b2e9583aee29",
+        "kamera": "Kartenaufnahme bei 4,00 · 45° Azimut, 35° Elevation, 27,94 orthografisch.",
+        "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte",
+        "vorschau_revision": "fc18f3ee6c9fbca719a5c64f78fe9b38a1849d2e"
+      },
+      {
+        "rolle": "Aschental · Übersicht",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbuergerchen-Kartenkorrektur-20261203\\Aschental-Final\\Aschental-34.png",
+        "sha256": "79c8e11cec4979c4e3b6640afc461b316ddd45cae17c0c36db37184c0962fc70",
+        "vorschau": "aschental-uebersicht.jpg",
+        "vorschau_sha256": "bb391eae1b3882bac18f72755d8b5974f47a1ec336bcda67502a7e5b7ced4ab1",
+        "kamera": "Gleicher Ausschnitt und Sonnenstand · eine Zoomstufe weiter, 33,52 orthografisch.",
+        "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte",
+        "vorschau_revision": "fc18f3ee6c9fbca719a5c64f78fe9b38a1849d2e"
+      },
+      {
+        "rolle": "Aschental · Tür",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbuergerchen-Kartenkorrektur-20261203\\Aschental-Final\\Aschental-5.png",
+        "sha256": "e0111ac49ffa753979386bad9a066c3d16fc2d69800e1404bdf3bac755e3defe",
+        "vorschau": "aschental-tuer.jpg",
+        "vorschau_sha256": "858453d8c7ed91d155b8f7ad41527628c3a51db42d00812df9a981da952cbbd0",
+        "kamera": "Frontansicht mit leichter und mittlerer Rüstung auf Nachbarfeldern. Freie Höhe im importierten Rahmen 2,100153 m.",
+        "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte",
+        "vorschau_revision": "fc18f3ee6c9fbca719a5c64f78fe9b38a1849d2e"
+      },
+      {
+        "rolle": "Aschental · vorher",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbürger\\Pumpstation-Aschental-20261203\\Vorher\\Aschental-34.png",
+        "sha256": "2683bfcfb7538368dad8e0ae54e1b9e634dc67342d79917ec9d6b27ae27d023a",
+        "vorschau": "aschental-vorher.jpg",
+        "vorschau_sha256": "e77e3453e851caaca93add0e23b856be00d6dc9375e59db4986797c381d637d8",
+        "kamera": "Gleiche Karte vor der Anlage bei Kamera 33,52, mit denselben Ausrüstungsstufen.",
+        "ursprung": "Godot 4.6.2 · Forward+ D3D12 · TerrainMap3DView der echten Aschental-Karte"
+      },
+      {
+        "rolle": "Aschental · Schritt durch die Tür",
+        "datei": "C:\\Users\\bjoer\\Pictures\\Sternenbuergerchen-Kartenkorrektur-20261203\\Aschental-Final\\Aschental-Tuerschritt.png",
+        "sha256": "620c31c6e301ac191bb4673ff3b0a09c42dff67dffe15d2ff7898fa54447922b",
+        "vorschau": "aschental-tuerschritt.jpg",
+        "vorschau_sha256": "c858d400ba8882f5d5d740ab4386ecda0fd88d6cbb01d749e88dc5f1422ba7c3",
+        "kamera": "Eine ausgerüstete Figur im Schritt über das Türhex, daneben die zweite in Idle. Die Dachprojektion zeigt den Innenraum.",
+        "ursprung": "Godot 4.6.2 · echte Hex-Bewegung und TerrainMap3DView",
+        "vorschau_revision": "fc18f3ee6c9fbca719a5c64f78fe9b38a1849d2e"
+      }
+    ]
+  },
+  "aschental_referenzgelaende": {
+    "godot": "4.6.2 Forward+ Vulkan",
+    "auflösung": [
+      1920,
+      1080
+    ],
+    "azimut_grad": 45.0,
+    "elevation_grad": 35.1,
+    "orthografische_groesse": 126.72,
+    "provenienz": "../../../art/aschental_reference/provenance.json",
+    "aufnahmen": [
+      {
+        "rolle": "Aktive Aschental-Karte im Referenzwinkel",
+        "datei": "aschental-referenzblick.jpg",
+        "sha256": "121bd27986ed4c23629f5e3165e18b9c1a3ab48ebfc5e65a9e030d74dd209787",
+        "native_datei": "Aschental-Referenzblick.png",
+        "native_sha256": "f81fc097ebd74eeec012fa615241c8c3db81d633e908b7010c29a7db0e4d8f01"
+      },
+      {
+        "rolle": "Aschental vor der Geländeübernahme im gleichen Winkel",
+        "datei": "aschental-vor-referenzgelaende.jpg",
+        "sha256": "dd0891113026eef4a8d758d667816a82364e1c9ad477e12cb9b0e1a35ab7b741",
+        "native_datei": "Aschental-Vorher.png",
+        "native_sha256": "f2d1674eefc83df14d419edb4f1b85fa199628be1263bcf0a586428b5072b1a0"
+      },
+      {
+        "rolle": "Aktive Spielkarte mit leichter und mittlerer Rüstung bei 27,94",
+        "datei": "aschental-start.jpg",
+        "sha256": "9ea4b272315243d7126aad7eef26fd447c8ddf7d7e5b11467a21e34b1f22f4e7",
+        "native_datei": "Aschental-28.png",
+        "native_sha256": "beb3c2b4f9a28aea2314cf29b3cd05224f6d6ad0979e1d7ef92a1b7494d57b24"
+      },
+      {
+        "rolle": "Aktive Spielkarte mit leichter und mittlerer Rüstung bei 33,52",
+        "datei": "aschental-uebersicht.jpg",
+        "sha256": "b657fa2c6acbfedfaf0938b8a5b1204c9be4bc7532f928f74a185625f6763a47",
+        "native_datei": "Aschental-34.png",
+        "native_sha256": "cb98db88ff40de7ab2a5f78e44c1c63ddfb82c705852c0ac71932fcb17a9661e"
+      },
+      {
+        "rolle": "Aktive Spielkarte aus der Türperspektive",
+        "datei": "aschental-tuer.jpg",
+        "sha256": "15c2c160df75f661fa3f71c6e476b7bcd1b6af33373992baaaa827ec8501908f",
+        "native_datei": "Aschental-5.png",
+        "native_sha256": "4b4f4e120c167b6a9d457c791a3500644efaa4b69bd6abf4931b3694e61c4a5e"
+      },
+      {
+        "rolle": "Aktive Spielkarte während der Bewegung über die Türschwelle",
+        "datei": "aschental-tuerschritt.jpg",
+        "sha256": "357a054ccdc2dbf22f37c3b9285c0f468f52425e083182f387e881384b6e1bdb",
+        "native_datei": "Aschental-Tuerschritt.png",
+        "native_sha256": "a060509f17f84f62a8fea8ff64ed85da9d9c980a82b78fe1ef42facb6c3543fd"
+      }
+    ]
+  }
 }

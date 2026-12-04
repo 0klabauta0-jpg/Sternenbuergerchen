@@ -82,23 +82,29 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var registry: Node = sim.get_unit_registry()
 	if not is_instance_valid(registry): return _reject("mission_crew_unsupported")
 	var staged_ids: Array = []
-	for unit in registry.get_all_units():
-		if not is_instance_valid(unit) or not members.has(String(unit.get("unit_id"))): return _reject("mission_crew_unsupported")
+	var registry_reason := _unsupported_registry_reason(registry, members, driver, setup)
+	if not registry_reason.is_empty(): return _reject(registry_reason)
 	for id in active_ids:
 		if typeof(id) != TYPE_STRING or members[id] != true: return _reject("mission_crew_unsupported")
 		if not registry.has_unit(id):
 			if (not inbound and id != pilot) or not is_instance_valid(sim.call("_resolve_known_unit_for_contract", id)): return _reject("mission_crew_unsupported")
 			staged_ids.append(id)
 	if not active_ids.has(pilot): return _reject("mission_crew_unsupported")
-	var home: Dictionary = HOME_STORE.load_checkpoint()
-	if not home.get("ok",false): return home
+	var home_scope = load("res://scripts/meta/campaign_active_home_scope.gd")
+	var scope: Dictionary = home_scope.for_runtime(flow,runtime)
+	if not scope.get("ok",false): return scope
 	var start = flow.get("_campaign_start")
 	if start == null: return _reject("campaign_owner_unavailable")
+	var home_digest := FileAccess.get_sha256(scope.home_path)
+	if home_digest.is_empty(): return _reject("checkpoint_missing")
+	if scope.version == 4 and "sha256:" + home_digest != String(start.get("_v4_home_version")): return _reject("checkpoint_changed")
+	var home: Dictionary = home_scope.load_home(scope)
+	if not home.get("ok",false): return home
+	if FileAccess.get_sha256(scope.home_path) != home_digest: return _reject("checkpoint_changed")
 	var identity_home: Dictionary = home.payload.duplicate(true)
 	start.get_script()._migrate_known_main_starter(identity_home)
 	var run: Dictionary = start.get_script().resolve_checkpoint_run_id(identity_home,false)
 	if not run.get("ok",false) or run.id != String(start.get("campaign_run_id")): return _reject("campaign_run_mismatch")
-	var home_digest := FileAccess.get_sha256(HOME_STORE.DEFAULT_PATH)
 	var roster: Array = Array(flow.get("_all_team_units")).duplicate(true)
 	var roster_ids: Array = []
 	for person in roster:
@@ -185,7 +191,10 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var transport: Dictionary = controller.export_transport_checkpoint()
 	if transport.get("schema") not in ["mission_transport_checkpoint.v1", "mission_transport_checkpoint.v2"]: return transport if transport.get("ok",true) == false else _reject("transport_checkpoint_unavailable")
 	var fleet_state: Dictionary = travel.export_checkpoint_state()
-	if fleet_state.get("schema") != "space_fleet_checkpoint.v1": return fleet_state if fleet_state.get("ok",true) == false else _reject("fleet_checkpoint_unavailable")
+	if fleet_state.get("ok",true) == false: return fleet_state
+	if scope.version == 4:
+		if fleet_state.get("schema") != "space_fleet_checkpoint.v2" or fleet_state.get("system_version") != 4 or fleet_state.get("system_fingerprint") != home.payload.get("system_binding",{}).get("fingerprint"): return _reject("fleet_system_mismatch")
+	elif fleet_state.get("schema") != "space_fleet_checkpoint.v1": return _reject("fleet_checkpoint_unavailable")
 	var root: Node = runtime.get("_simulation")
 	if not is_instance_valid(root): return _reject("space_owner_unavailable")
 	var space: RefCounted = root.get("_space_combat_state")
@@ -206,7 +215,30 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	if orbit.get("schema")!="orbit_intent_checkpoint.v1": return orbit if orbit.get("ok",true)==false else _reject("orbit_checkpoint_unavailable")
 	var components := {"home_sha256":home_digest,"campaign_run_id":run.id,"identity":identity.duplicate(true),"pilot_id":pilot,"active_ids":active_ids,"roster":roster,"campaign":campaign_state,"supply":supply_state,"onboarding":onboarding_state,"equipment":equipment_state,"market":market_state,"fleet":fleet_state,"navigation":navigation,"systems":systems,"wings":wings,"actors":actor_state,"ground":ground_state,"lifecycle":lifecycle_state,"transport":transport,"root_receipts":root_receipts,"space_requests":requests.value,"route_bindings":{"pad":pad_bindings[craft_id],"departure_token":token_bindings[craft_id]},"base_personnel":base_state,"mission_config":mission_config,"orbit_intent":orbit}
 	if not home_hex.is_empty(): components["home_hex_tactical"] = home_hex
+	if home_scope.for_runtime(flow,runtime) != scope or FileAccess.get_sha256(scope.home_path) != home_digest: return _reject("checkpoint_changed")
 	return {"ok":true,"complete":false,"missing":["world_transaction","restore_scene"],"components":components}
+
+## Classifies only an actual scenario-owned hostile actor. Every non-crew
+## actor remains rejected; ambiguous membership keeps the original reason.
+static func _unsupported_registry_reason(registry: Node, members: Dictionary, driver: Node, setup: Node) -> String:
+	var extra: Array = []
+	for unit in registry.get_all_units():
+		if not is_instance_valid(unit) or not unit is Node or unit.is_queued_for_deletion(): return "mission_crew_unsupported"
+		if not members.has(String(unit.get("unit_id"))): extra.append(unit)
+	if extra.is_empty(): return ""
+	if not is_instance_valid(driver) or not is_instance_valid(setup) or not driver.has_method("_get_enemy_wave_controller"): return "mission_crew_unsupported"
+	var friendly: Variant = driver.get("friendly_team_id")
+	var setup_team: Variant = setup.get("team_id")
+	if not friendly is String or friendly.is_empty() or friendly != friendly.strip_edges() or setup_team != friendly: return "mission_crew_unsupported"
+	var waves: Variant = driver.call("_get_enemy_wave_controller")
+	if not is_instance_valid(waves) or not waves is Node or waves.is_queued_for_deletion(): return "mission_crew_unsupported"
+	var enemies: Variant = waves.get("_enemy_units")
+	if not enemies is Array: return "mission_crew_unsupported"
+	for unit in extra:
+		if not unit.has_method("get_team_id") or not enemies.has(unit): return "mission_crew_unsupported"
+		var team: Variant = unit.call("get_team_id")
+		if not team is String or team.is_empty() or team != team.strip_edges() or team == friendly: return "mission_crew_unsupported"
+	return "mission_enemy_unsupported"
 
 static func _reject(reason: String) -> Dictionary:
 	return {"ok":false,"reason":reason}

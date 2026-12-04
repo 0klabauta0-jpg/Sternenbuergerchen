@@ -1,0 +1,9 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[DBG][@0][#1][_][netfox::NetworkPerformance] Network performance enabled, registering performance monitors
+RF_P1B_ZEIT wdh=1 bildbeginn=68608490 bildende=81120943 vorbereiter_entfernt=81050233 vorbereiter_raus=81050279
+RF_P1B_ANKUNFT wdh=1 ankunftsbild_ms=12512 vorbereitung_max_ms=1673 vor_einhaengen_ms=5397 nach_letztem_ready_ms=4407 knoten=238
+RF_P1B_ANKUNFT_KNOTEN wdh=1 MissionSetup=2478 TacticalController=212 StatusLabel=10 UnitAlpha=3 UnitCharlie=2 UnitHotel=1 UnitGolf=1 UnitBravo=1 UnitFoxtrot=1 UnitEcho=1 UnitDelta=1 EnemyDelta=1
+RF_P1B_ANKUNFT_ANSICHT wdh=1 render_ms=2374 configure_landscape_usec=80 handoff_accepted=1 handoff_digest_usec=396 handoff_field_used=1 handoff_with_field=1 initial_chunks_usec=855 landscape_mesh_usec=734 p2_arrays_prefetch_skipped=8 p2_arrays_used=8 prep_wait_usec=730 render_chunk_partition_usec=114 render_head_usec=136 render_place_dressing_usec=200 render_prelude_usec=795 render_road_deck_usec=422 render_surface_blend_usec=63 render_tile_index_usec=92 resource_context_usec=13 ring_configure_usec=79 rubble_usec=93
+RF_P1B_ANKUNFT_ZUSAMMEN ankunftsbild_ms median=12512 max=12512 werte=[12512.453]
+RF_P1B_DONE

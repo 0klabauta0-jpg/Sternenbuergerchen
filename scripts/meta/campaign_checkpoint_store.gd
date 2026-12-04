@@ -11,6 +11,7 @@ const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 ## Schreibt den ausstehenden Malus (loss_id, job_id, penalty) zusammen mit der Pruefsumme der Checkpoint-Datei, auf die er sich
 ## bezieht. Erst vollstaendig in eine .tmp-Datei, dann ersetzen (wie der Checkpoint).
 static func save_pending_total_loss(record: Dictionary, path: String = PENDING_TOTAL_LOSS_PATH, checkpoint_path: String = DEFAULT_PATH, expected_checkpoint_sha: String = "") -> Dictionary:
+	if _is_v4_solo_path(path) or _is_v4_solo_path(checkpoint_path): return {"ok":false,"reason":"bound_owner_required"}
 	if not _valid_path(path) or not _valid_path(checkpoint_path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
 	if not _valid_pending_schema(record) or typeof(record.get("loss_id")) != TYPE_STRING or String(record.loss_id).is_empty() or typeof(record.get("penalty")) != TYPE_DICTIONARY:
@@ -66,6 +67,7 @@ static func _valid_pending_schema(record: Dictionary) -> bool:
 	return not record.has("schema") or (typeof(record.get("schema")) == TYPE_STRING and record.schema == "campaign_pending_loss.v1")
 
 static func clear_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, expected_sha: String = "", expected_version: String = "") -> Dictionary:
+	if _is_v4_solo_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
 	var lease: Dictionary = LOCK.acquire([path])
@@ -450,7 +452,15 @@ static func load_checkpoint(path: String = DEFAULT_PATH) -> Dictionary:
 	_memo_result = loaded.duplicate(true)
 	return loaded
 
-static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH) -> Dictionary:
+## Explicit opt-in; callers must publish the returned private owner themselves.
+static func load_checkpoint_bound(path: String = DEFAULT_PATH) -> Dictionary:
+	if _protected_bound_path(path): return {"ok":false,"reason":"bound_owner_required"}
+	return _load_checkpoint_from_disk(path, true)
+
+static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH, allow_bound: bool = false) -> Dictionary:
+	# No V4 access to real/team slots until the outer owner provides its
+	# authenticated scope and combined transaction capability.
+	if allow_bound and _protected_bound_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	real_loads += 1
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
@@ -467,7 +477,12 @@ static func _load_checkpoint_from_disk(path: String = DEFAULT_PATH) -> Dictionar
 		return {"ok":false,"reason":"invalid_checkpoint_json"}
 	# Nur im Speicher: die Datei bleibt, wie sie ist (ein Einsatzstand haengt an ihrer Pruefsumme).
 	var relocated: Array = adopt_relocated_maps(parsed)
-	var result := validate_payload(parsed)
+	var result: Dictionary
+	if allow_bound:
+		var candidate: Dictionary = load("res://scripts/meta/campaign_system_binding.gd").prepare_persisted_home(parsed)
+		result = {"ok":true, "candidate":candidate} if candidate.get("ok", false) else candidate
+	else:
+		result = validate_payload(parsed)
 	if result.ok:
 		result["payload"] = parsed
 		if not relocated.is_empty():
@@ -513,6 +528,28 @@ static func _relocation_notices(payload: Dictionary, relocated: Array) -> Array:
 		notices.append("Die Karte von %s wurde überarbeitet; der Ort beginnt frisch." % display.location_name(place, record))
 	return notices
 static func save_checkpoint(payload: Dictionary, path: String = DEFAULT_PATH) -> Dictionary:
+	if _is_v4_solo_path(path): return {"ok":false,"reason":"bound_owner_required"}
+	return _save_checkpoint_guarded(payload, path, {})
+
+## Explicit bound save only. Normal callers cannot read or overwrite this schema.
+static func save_checkpoint_bound(payload: Dictionary, fleet_state: Dictionary, path: String = DEFAULT_PATH, expected_version: String = "") -> Dictionary:
+	if payload.get("schema_version") != 2: return {"ok":false,"reason":"invalid_home_binding"}
+	# Introduction and all team slots require the outer campaign/session owner
+	# and its combined lease. A raw path is never a team capability.
+	if _protected_bound_path(path) or _is_v4_solo_path(path): return {"ok":false,"reason":"bound_owner_required"}
+	return _save_checkpoint_guarded(payload, path, fleet_state, expected_version)
+
+static func _is_v4_solo_path(path: String) -> bool:
+	var target := ProjectSettings.globalize_path(path).simplify_path().replace("\\", "/").to_lower()
+	var protected := ProjectSettings.globalize_path("user://campaigns/blankenstein_v4").simplify_path().replace("\\", "/").to_lower().trim_suffix("/")
+	return target == protected or target.begins_with(protected + "/")
+
+static func _protected_bound_path(path: String) -> bool:
+	var target := ProjectSettings.globalize_path(path).simplify_path().replace("\\", "/").to_lower()
+	var protected := ProjectSettings.globalize_path("user://campaigns/introduction").simplify_path().replace("\\", "/").to_lower().trim_suffix("/")
+	return target == protected or target.begins_with(protected + "/")
+
+static func _save_checkpoint_guarded(payload: Dictionary, path: String, fleet_state: Dictionary, expected_version: String = "") -> Dictionary:
 	if not _valid_path(path):
 		return {"ok":false,"reason":"invalid_checkpoint_path"}
 	var guarded_paths := [path]
@@ -526,26 +563,85 @@ static func save_checkpoint(payload: Dictionary, path: String = DEFAULT_PATH) ->
 		var pending := load_pending_total_loss(PENDING_TOTAL_LOSS_PATH, path)
 		if not pending.get("ok", false): saved = {"ok":false,"reason":"pending_invalid"}
 		elif pending.get("matches_checkpoint", false): saved = {"ok":false,"reason":"pending_total_loss_unapplied"}
-		else: saved = _save_checkpoint_locked(payload, path)
+		else: saved = _save_checkpoint_locked(payload, path, expected_version, fleet_state)
 	else:
-		saved = _save_checkpoint_locked(payload, path)
+		saved = _save_checkpoint_locked(payload, path, expected_version, fleet_state)
 	if saved.get("retain_lock", false): return saved
 	if not LOCK.release(lease): return {"ok":false,"reason":"checkpoint_lock_release_failed"}
 	return saved
 
-static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_version: String = "") -> Dictionary:
-	var result := validate_payload(payload)
+## Fixed experimental single-player scope only; callers must hold the exact
+## registered lease spanning home and both unsupported companion files.
+static func _save_solo_v4_prelocked(payload: Dictionary, fleet_state: Dictionary, expected_version: String, handle: Variant, retired_loss_sha: String = "", retired_active_sha: String = "") -> Dictionary:
+	var home := "user://campaigns/blankenstein_v4/checkpoint_v2.json"
+	var paths := [home, "user://campaigns/blankenstein_v4/active_checkpoint_v2.json", "user://campaigns/blankenstein_v4/pending_total_loss_v2.json"]
+	if not LOCK.guarded_covers(handle, paths): return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
+	if payload.get("schema_version") != 2 or expected_version.is_empty() or expected_version == "unreadable": return {"ok":false,"reason":"invalid_home_binding"}
+	for path: String in paths:
+		if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if not retired_active_sha.is_empty() and not retired_loss_sha.is_empty(): return {"ok":false,"reason":"active_loss_conflict"}
+	if FileAccess.file_exists(paths[1]):
+		if retired_active_sha.is_empty() or FileAccess.get_sha256(paths[1]) != retired_active_sha or payload.get("retired_active_checkpoint_sha256") != retired_active_sha: return {"ok":false,"reason":"active_checkpoint_changed"}
+	elif not retired_active_sha.is_empty(): return {"ok":false,"reason":"active_checkpoint_changed"}
+	if FileAccess.file_exists(paths[2]):
+		if retired_loss_sha.is_empty() or FileAccess.get_sha256(paths[2]) != retired_loss_sha or payload.get("retired_loss_checkpoint_sha256") != retired_loss_sha: return {"ok":false,"reason":"pending_changed"}
+	elif not retired_loss_sha.is_empty(): return {"ok":false,"reason":"pending_changed"}
+	return _save_checkpoint_locked(payload, home, expected_version, fleet_state, handle, retired_loss_sha, retired_active_sha)
+
+static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_version: String = "", fleet_state: Dictionary = {}, handle: Variant = null, retired_loss_sha: String = "", retired_active_sha:String = "") -> Dictionary:
+	var bound: bool = payload.get("schema_version") == 2
+	if bound and _protected_bound_path(path): return {"ok":false,"reason":"bound_owner_required"}
+	var result: Dictionary = load("res://scripts/meta/campaign_system_binding.gd").validate_home(payload, fleet_state) if bound else validate_payload(payload)
 	if not result.ok:
 		return result
 	if FileAccess.file_exists(path):
-		var prior := _load_checkpoint_from_disk(path)
+		var prior := _load_checkpoint_from_disk(path, bound)
 		if not prior.get("ok", false): return {"ok":false,"reason":"previous_checkpoint_invalid"}
+		if bound and prior.payload.get("schema_version") != 2: return {"ok":false,"reason":"previous_checkpoint_version_mismatch"}
+	if handle != null:
+		var scope := ["user://campaigns/blankenstein_v4/checkpoint_v2.json", "user://campaigns/blankenstein_v4/active_checkpoint_v2.json", "user://campaigns/blankenstein_v4/pending_total_loss_v2.json"]
+		if path != scope[0] or not LOCK.guarded_covers(handle, scope): return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
+		for companion: String in scope.slice(1):
+			if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(companion)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+			if FileAccess.file_exists(companion):
+				var allowed_loss:bool=companion==scope[2] and not retired_loss_sha.is_empty() and FileAccess.get_sha256(companion)==retired_loss_sha and payload.get("retired_loss_checkpoint_sha256")==retired_loss_sha
+				var allowed_active:bool=companion==scope[1] and not retired_active_sha.is_empty() and FileAccess.get_sha256(companion)==retired_active_sha and payload.get("retired_active_checkpoint_sha256")==retired_active_sha
+				if not allowed_loss and not allowed_active:return {"ok":false,"reason":"v4_companion_unsupported"}
 	var content := JSON.stringify(payload, "\t", true)
 	if content.to_utf8_buffer().size() > MAX_BYTES:
 		return {"ok":false,"reason":"checkpoint_too_large"}
 	if ATOMIC.write_text(path, content, expected_version) != OK:
 		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
-	return {"ok":true,"payload":payload.duplicate(true)}
+	var written_version: String = ATOMIC.bytes_version(content.to_utf8_buffer())
+	if handle != null and (not LOCK.guarded_covers(handle, [path]) or ATOMIC.file_version(path) != written_version):
+		return {"ok":false,"reason":"checkpoint_changed","home_saved":true}
+	return {"ok":true,"payload":payload.duplicate(true),"written_version":written_version}
+
+## SP1: Nur fuer den bestaetigten Weg "neue Kampagne ersetzt vorhandenen Stand"; der Aufrufer haelt die Kampagnensperre.
+## Ein gueltiger Vorgaenger bleibt unberuehrt (normale Heimspeicher lehnen einen ungueltigen weiter ab). Ein ungueltiger
+## Vorgaenger mit genau dieser Pruefsumme wird bytegleich als <name>.retired-<sha256>.json weggelegt. Das Umbenennen ist
+## atomar: scheitert es, bleibt die Datei unveraendert.
+static func _retire_invalid_checkpoint_locked(expected_sha256: String, path: String = DEFAULT_PATH) -> Dictionary:
+	if _is_v4_solo_path(path): return {"ok":false,"reason":"bound_owner_required"}
+	if not _valid_path(path): return {"ok":false,"reason":"invalid_checkpoint_path"}
+	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if not FileAccess.file_exists(path): return {"ok":true,"unchanged":true}
+	if expected_sha256.length() != 64 or FileAccess.get_sha256(path) != expected_sha256: return {"ok":false,"reason":"checkpoint_changed"}
+	var prior := _load_checkpoint_from_disk(path)
+	if prior.get("ok", false): return {"ok":true,"unchanged":true}
+	# Nur Parse- und Validierungsfehler gelten als ungueltig. Eine (etwa kurz gesperrte) nicht lesbare Datei bleibt liegen.
+	if prior.get("reason") == "checkpoint_missing": return {"ok":false,"reason":"checkpoint_changed"}
+	if prior.get("reason") == "checkpoint_unreadable":
+		var probe := FileAccess.open(path, FileAccess.READ)
+		if probe == null: return {"ok":false,"reason":"checkpoint_unreadable"}
+		probe.close() # Lesbar, aber ueber MAX_BYTES: wird nie laden und gilt als ungueltig.
+	var archived := path.trim_suffix(".json") + ".retired-" + expected_sha256 + ".json"
+	if FileAccess.file_exists(archived):
+		if FileAccess.get_sha256(archived) != expected_sha256: return {"ok":false,"reason":"checkpoint_archive_conflict"}
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK: return {"ok":false,"reason":"checkpoint_archive_failed"}
+		return {"ok":true,"archived_path":archived}
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(archived)) != OK: return {"ok":false,"reason":"checkpoint_archive_failed"}
+	return {"ok":true,"archived_path":archived}
 
 static func _positive_number(value: Variant) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) > 0

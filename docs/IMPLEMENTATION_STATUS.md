@@ -1,5 +1,168 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 – Neue Kampagne über ungültigem Basisstand
+
+Ein Start mit Aktion `new` legt einen nicht ladbaren Basisstand (Parse- oder Schemafehler, etwa nach einem Formatwechsel) unter der Kampagnensperre als `checkpoint_v1.retired-<sha256>.json` weg; danach speichert die neue Kampagne normal. Gültige oder nur nicht lesbare Stände bleiben liegen, normale Heimspeicher über einem ungültigen Vorgänger bleiben abgelehnt. `review_pending_checkpoint_guard_verifier` 15/0, sechs Nachbar-Prüfer grün; der Menü- und Bankrottweg ist nur über den Owner-Pfad geprüft, ohne Bildbeleg. [Ursache, Umfang und Prüfung](tasks/SP1_KAMPAGNE_ERSETZEN_2026_12_04.md), Anlass: [Code-Review vom 04.12.](reports/CODEREVIEW_2026_12_04.html).
+
+## 2026-12-04 – Plateaufelsen und Klippenwege auf den Bodenkarten
+
+Die Feldkarten GM01, Aschental, Kestrel, Windbruch und GM02/Relaisgrat erhalten größere, eigenständige Plateaufelsen und begehbare Zugänge an ausgewählten hellen Klippen. Die Kartenrevisionen enthalten passende Hexdaten und Rückwärtsdeltas für aktive Spielstände. [Kartenübersicht und Prüfpfade](tasks/PLANETEN_PLATEAUS_RAMPEN_2026_12_04.md).
+
+## 2026-12-04 – Tafelberge und doppelte Rampen in GM02
+
+Zwei dunkle Tafelberge rahmen den Relaisgrat. Zwei doppelte Hexrampen erschließen seine hellen westlichen und südlichen Kanten. Missionswege, Landedecks und der vorherige Fingerprint sind geprüft. [Aufbau und Messwerte](tasks/GM02_TAFELBERGE_TERRASSEN_2026_12_04.md).
+
+## 2026-12-04 – Dreifache Tafelberge und begehbare Terrassen in GM01
+
+Sechs dunkle Tafelberggruppen verwenden dreifache Modellgröße und neu vermessene Hexgrundrisse. Drei zusätzliche Rampen erschließen die helle Terrasse. Westdeck, Wege zum Missionsziel und zur Gegnerstellung, Sicht und frühere Terrain-Fingerprints sind geprüft. [Aufbau und Messwerte](tasks/GM01_TAFELBERGE_TERRASSEN_2026_12_04.md).
+
+## 2026-12-04 â€“ Ruhepose in Charakterdetails und AusrÃ¼stung
+
+Die gemeinsame 3D-Personalvorschau zeigt die aus dem vorhandenen Idle-Clip abgeleitete Ruhehaltung. Die ausgerÃ¼stete PrimÃ¤rwaffe wird gesenkt getragen. Die Sohlen und Waffenanker sind in der Vorschau vermessen. [Umsetzung und native Belege](tasks/PERSONALVORSCHAU_RUHEPOSE_2026_12_04.md).
+
+## 2026-12-04 - Nehmen setzt den Vormarsch auf GM01 fort
+
+- Für ein vom Hex-Owner abgelehntes Zwischenziel wählt der Nehmen-Befehl einen erreichbaren Nachbarbereich. Die Windows-EXE von ad05796a2 bestätigte Landung und einen Treffer gegen den vorgesehenen Wachposten mit einem einzigen Nehmen-Befehl. Details in docs/tasks/GM01_NEHMEN_WINDOWS_2026_12_04.md.
+
+
+## 2026-12-04 – Höheres Klippenrelief auf den regionalen Planetenkarten
+
+GM02/Relaisgrat, Kestrel und Windbruch projizieren ihr Klippenrelief mit Faktor 1,5. Die Lande- und Wegprüfung verwendet dieselben Hexdaten. Erhöhte Requisiten behalten ihre lokale Auflage und Modellgröße. [Kartenabdeckung und Messwerte](tasks/PLANETEN_KLIPPEN_15_2026_12_04.md).
+
+## 2026-12-04 - Erster GM01-Feuerkontakt im Windows-Build
+
+- Der Release-Gefechtstest prüft einen autoritativ platzierten Hex-Gegner und wartet auf den aufgelösten Schuss. Die Windows-EXE von 0df7b8b70 belegt reguläre Landung und GO, freie Sichtlinie, Treffer durch FT1 und CONTACT FIRE. Details in docs/tasks/GM01_ERSTER_FEUERKONTAKT_WINDOWS_2026_12_04.md.
+
+
+## 2026-12-04 - GM01-Landevorschau im Windows-Build
+
+- Das Standard-Starterdropship erhält die Cutlass-Modellkennung. Die Landevorschau nutzt das vorgesehene Landedeck der geladenen Feldkarte und ein erreichbares Bewegungsziel.
+- TASK_1087 besteht 21 Prüfungen. Die exportierte Windows-EXE von 3565ae763 setzte in GM01 drei Figuren über die regulären Landetimer ab. Bewegungswegpunkt und GO waren bereit. Details in `docs/tasks/GM01_LANDEVORSCHAU_WINDOWS_2026_12_04.md`.
+
+
+## 2026-12-04 â€“ StÃ¼tzhand beim Abbiegen mit angelegter Waffe
+
+Beim Hex-Lauf ohne Ziel drehen Tripo-Figuren und angelegte Waffe gemeinsam. Auf dem 60Â°-Pfadknick in Aschental liegt die GewehrstÃ¼tzhand bei allen vier RÃ¼stungen 0,037 m zur Laufachse. BestÃ¤tigter Kontakt und Schuss behalten Vorrang fÃ¼r die MÃ¼ndung. [Pfadknick und PrÃ¼fbelege](tasks/FIGUREN_STUETZHAND_PFADKNICK_2026_12_04.md).
+
+## 2026-12-04 – Korrekte Vorwärtsachse der vier Tripo-Einsatzfiguren
+
+Die korrigierten Quellrigs zeigen im Godot-Humanoid-Profil nach vorne. Fußauflagen, Hockbalance, Animationsübergänge und die getrennten Anschläge für Pistole und Gewehr sind neu vermessen. Die Prüfungen decken alle 254 Quaternius-Clips, alle drei Tripo-Gewehrclips sowie 264 Bewegungs- und Kampfzustände in Aschental und Polisa ab. [Rig-Korrektur und Prüfbelege](tasks/FIGUREN_QUELLRIG_AUSRICHTUNG_2026_12_04.md).
+
+## 2026-12-04 – Aschental mit höheren Klippen und breiteren Felsspalten
+
+Das Referenzrelief übernimmt die gewählte 1,5-fache Klippenhöhe. Die Westspalte und die Nordspalte sind lokal breiter. Die Karte hat eigene Höhenstufen und neu geprüfte Rampenanschlüsse. Deck, Werkstattweg und ältere Karten-Fingerprints sind verifiziert. [Messwerte und Prüfungen](tasks/ASCHENTAL_KLIPPEN_15_2026_12_04.md).
+
+## 2026-12-04 – Polisar mit großer Tripo-Zentralhalle
+
+Die aktive Stationskarte verwendet die neue Zentralhalle, Tripo-Deckplatten, neue Landeflächen und eine Tripo-Achse mit passenden Anschlüssen. Die bestehende Tripo-Ausstattung für Läden, Dienstgänge, Klinik und Verwaltung bleibt eingebunden. 3.769 begehbare Hexe haben sichtbaren Boden. Landung, fünf Ladenwege, Stationsdienste, Rückflug und Fortsetzen sind geprüft. [Karte, Quellen und Spielprüfung](tasks/POLISAR_TRIPO_PRODUKTIONSKANDIDAT_2026_12_04.md).
+
+## 2026-12-04 – Quaternius-Clips und Übergänge der Einsatzfiguren
+
+Die vier Rüstungen sind mit je 254 Quaternius-Clips und drei Tripo-Gewehrclips geprüft. Die Einsatzansicht erhält beim Wechsel in den Anschlag die Schrittphase. Der Animationsmixer führt die Waffenhand durch den Übergang, und verformte Stiefelpunkte begrenzen das Einsinken beim Wechsel zwischen Stand, Lauf und Hocke. [Prüfmatrix für Aschental und Polisa](tasks/FIGUREN_QUATERNIUS_LAUFZEIT_2026_12_04.md).
+
+## 2026-12-04 – Klippendetails im aktuellen Figurenmaß
+
+Sandsaum, Wandtextur und Geröll verwenden die Feldkalibrierung. Die Renderpfade halten den Standkreis auf begehbaren Hexen frei. Die vorhandenen Kartenhöhen, Rampen und Felddaten sind die Grundlage der Darstellung. [Maßketten und Prüfungen](tasks/KLIPPEN_FELDMASS_2026_12_04.md).
+
+## 2026-12-04 – Aktive Polisar-Karte mit den Tripo-Originalen
+
+Die aktive Station zeigt die vorhandenen Tripo-Räume und wieder passende Originalmöbel. Verbindungsflächen decken die begehbaren Hexe bis zu den sieben Landedecks ab. Landung, Dienste, Rückflug und Fortsetzen sind geprüft. [Stationsumbau und Spielprüfung](tasks/POLISAR_AKTIVE_TRIPO_KARTE_2026_12_04.md).
+
+## 2026-12-03 – Zweiter GM02-Transport bringt Verstärkung
+
+Die Cutlass setzt im GM02-Punktegefecht fünf weitere Leute in der laufenden Mission ab. Die sieben ursprünglichen Leute und die Gegner behalten ihre Figuren und Bodenbelegung. Der Start übernimmt die tatsächlichen Passagiere und die beim Boarding bestätigten Trupp-IDs. Native Prüfung mit 89 bestandenen Checks einschließlich Landung, HUD-Auswahl und Bewegungsbefehl. [Aufgabe und Spielprüfung](tasks/REVIEW_HOME_MISSION_CREW_HANDOFF_2026_12_03.md#gm02--zweite-fahrt-im-laufenden-punktegefecht).
+
+## 2026-12-03 – Kürzere Bildspitzen nach GO und schnellerer Basisstart
+
+Das sichtbare Hexgitter wird abschnittsweise aktualisiert. Gefechtssicht und Gegnerdeckung sparen wiederholte Arbeit, und die eigene Cutlass behält beim An- und Abflug ihre darstellenden Knoten. Briefing, Minikarte und der geprüfte Basisstart verwenden geladene Kartendaten weiter. Der native Vergleich und Save/Continue stehen im [Prüfbeleg](tasks/GO_BASIS_PERFORMANCE_2026_12_03.md).
+
+## 2026-12-03 – Waffengriff in Figurenvorschau und Einsatz
+
+Die vier Tripo-Rüstungen verwenden für Kompaktwaffe und Standardgewehr kalibrierte Fingerstellungen am tatsächlichen Griffstück. Der Einsatz bäckt sie in den bestehenden Animationspfad ein und die Vorschau liest dieselben Profile. [Messung und Spielprüfung](tasks/FIGUREN_VORSCHAU_WAFFENGRIFF_2026_12_03.md).
+
+## 2026-12-03 – Originale Globuslobby und erste Tripo-Läden auf Polisar
+
+Die aktive Polisar-Karte verwendet die kompakte Globuslobby sowie die originalen Waffen- und Rüstungsläden. Die begehbaren Modelle sind an die festen Hexe, Durchgänge und Shopanker gebunden. Rekrutierung, Einkäufe, Krankenstation und Abholung wurden auf dem gemeinsamen Stand geprüft. [Quellen und Spielprüfung](tasks/POLISAR_TRIPO_ORIGINALE_2026_12_03.md).
+
+## 2026-12-03 – Bodenkontakt der Figuren beim Hocken
+
+Die vier Tripo-Rüstungen verwenden kalibrierte Sohlenkurven für die statische Hocke mit und ohne Anschlag. Das verformte Modell erreicht in den geprüften Phasen eine maximale Abweichung von 0,67 mm zur ebenen Testfläche. [Messwerte und native Spielproxies](tasks/FIGUREN_HOCKE_BODENKONTAKT_2026_12_03.md).
+
+## 2026-12-03 – Gruppenbefehl an der Basis folgt dem Trupp
+
+Der ausgewählte Trupp bleibt beim Auf- und Absitzen maßgeblich, auch wenn vorher eine Person aus einer anderen Gruppe fokussiert war. [Basisprüfung](tasks/REVIEW_HOME_MISSION_CREW_HANDOFF_2026_12_03.md#eigenständiger-truppbefehl-an-der-heimatbasis).
+
+## 2026-12-03 – Originale Polisar-Gänge, kleine Decks und Achsenmodule
+
+Die beiden Servicegänge verwenden begehbare Tripo-Fenstermodule. Auf den vier kleinen Decks liegen die Original-Landeflächen mit ihren Leuchten. Stehende Tripo-Tankgruppen und die passenden Solarmodule sitzen an der vorhandenen Achse. Auf der gemeinsamen Fassung sind Klinik, Verwaltung und Landedecks geprüft. [Quellen und Spielprüfung](tasks/POLISAR_TRIPO_ORIGINALE_2026_12_03.md).
+
+## 2026-12-03 – Flachere Fußhaltung in der Figuren-Vorschau
+
+Die A-Pose der vier Tripo-Rüstungen richtet die sichtbaren Stiefel über ihre gemessene Sohlenfläche aus. Die native Vorschau und die Winkelmessung am importierten Skin belegen die Korrektur. [Messwerte und Bildvergleich](tasks/FIGUREN_VORSCHAU_FUSSPOSE_2026_12_03.md).
+
+## 2026-12-03 – Gemeinsames Aufsitzen nach der Abholung auf Polisar
+
+Bereits am Einstieg wartende Besatzungsmitglieder halten beim Aufsitzbefehl ihre Zellen. Die noch fehlenden Personen gehen zu freien Einstiegsplätzen. Der native Kampagnenlauf bestätigt Übernahme, Aufsitzen, Rückflug und Ausstieg. Ohne die übernommene Person bleibt der Start gesperrt. [Ursache und Spielprüfung](tasks/POLISAR_ABHOLUNG_2026_12_03.md).
+
+## 2026-12-03 – Labordächer, Menüprüfung und Grafikmessung zur Sichtung
+
+Die Dachrevision übernimmt die gestalteten Dächer aus dem Frontier-Labor. Die Unterkante des Homepod-Dachs ist für die beiden Aschental-Durchgänge angepasst. Der reguläre Spielpfad durch Einstellungen, Kampagnenstart, Speichern und Fortsetzen sowie die ersten nativen GPU-Messreihen sind im [Aufgabenbeleg](tasks/FRONTIER_DAECHER_MENUE_PERFORMANCE_2026_12_03.md) dokumentiert.
+
+## 2026-12-03 – Begehbare Krankenstation auf Polisar
+
+Der östliche Stationsgang führt in die Krankenstation. Gehfähige Verwundete können vom Landedeck zum Behandlungsplatz laufen und dort mit dem vorhandenen Heilpfad versorgt werden. Klinikbetten, Verwaltungstisch und Raumöffnungen verwenden das Figurenmaß des festen Einsatzhexes. [Aufbau und Spielprüfung](tasks/POLISAR_KRANKENSTATION_2026_12_03.md).
+
+## 2026-12-03 – Aktualisierte Dächer, Fracht und fest verbaute Modelle
+
+Aschental und GM01 verwenden Runddächer und kompakte Feldboxen. GM01 erhält den neuen HomePod, moderne Lagerhäuser, Generator und geräumte Fahrspuren. Wrack- und Torzugänge, Geräte auf den Regionalkarten, Feldbetten der Basis und die Polisa-Einrichtung wurden gegen die aktiven Karten geprüft. [Karten, Maße und Spielprüfungen](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md#restbestand-der-aktuellen-spielkarten).
+
+## 2026-12-03 – Begehbare Verwaltung auf Polisar
+
+Der westliche Stationsgang führt bis in die Verwaltung. Das Datenterminal gibt den Missionsupload frei, sobald dort eine einsatzfähige Person des gewählten Serviceschiffs steht. Im Verwaltungsfenster lässt sich der Weg anweisen. Die beiden älteren Kartenversionen bleiben für laufende Besuche kompatibel. [Aufbau und Spielprüfung](tasks/POLISAR_VERWALTUNG_TERMINAL_2026_12_03.md).
+
+## 2026-12-03 – Polisar-Landung und stehende Tripo-Ringe
+
+Die Cutlass setzt aus Nordwest mittig und ausgerichtet auf Polisar auf. Der Trupp nutzt den Zugang am Stationsgang zum Aus- und Einsteigen. Die zwei Tripo-Ringe stehen auf den Lagern der Blender-Querachse. Der native V4-Lauf bestätigt Landung, Ausstieg, Rucksackkauf, Frachttransfer, Wiederaufstieg und Heimkehr. [Stationsstand und Prüfungen](tasks/POLISAR_LANDUNG_2026_12_03.md).
+
+## 2026-12-03 – Polisar-Achsenenden mit vorhandenen Tripo-Modellen
+
+Links sitzen zwei originale Solarflügel am Querträger, rechts stehen zwei Dreiergruppen Treibstofftanks auf Haltern. Die native Gegenüberstellung zeigt freie Docks und erhaltene Ringe. Kartenkollision, Ausstieg und drei historische Kartenstände sind geprüft. [Quellen, Maße und Vergleich](tasks/POLISAR_ACHSENENDE_ORIGINALMODELLE_2026_12_03.md).
+
+## 2026-12-03 – Maßhaltige Standarddecks und GM01-Fracht
+
+Zehn Standarddecks verwenden die benötigte Stellfläche der Cutlass und Buccaneer. GM01 erhält außerdem drei maßhaltige Frachtcontainer mit abgeleiteter Hindernis- und Deckungsbelegung. Die fünf Vorgängerkarten bleiben über ihre Registry-Fingerprints für laufende Einsätze adressierbar. [Karten, Koordinaten und Prüfungen](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md).
+
+## 2026-12-03 – Worktree-Abschluss und begrenzter Testcache
+
+Abgeschlossene kurzlebige Arbeitskopien werden nach Main-Nachweis und Prüfung der lokalen Dateien ausgetragen. Isolierte Reviews verlinken nur den Importbestand. Neuimporte laufen mit eigenem Cache. Der Windows-Test öffnete eine importierte Textur im isolierten Godot-4.6.2-Profil und bestätigte einen privaten Neuimport. [Auftrag und Prüfung](tasks/WORKTREE_CACHE_ABSCHLUSS_2026_12_03.md).
+
+## 2026-12-03 – Scrollposition im taktischen Ereignislog
+
+Das Ereignislog hält die betrachtete Meldung bei schnellen Aktualisierungen und beim Verbreitern des Fensters. Der Godot-Prüfer besteht 27 Prüfungen. Bei 100 Meldungen fragt das Panel zunächst 8 vollständige Ereignisse für das Scrollfenster samt Puffer ab. [R13-Prüfung](tasks/REVIEW_R13_EREIGNISFENSTER_2026_12_02.md#scrollposition-bei-schnellen-aktualisierungen-und-textumbruch).
+
+## 2026-12-03 – A-Benit vom Abbau bis zum neuen Heimstand
+
+Der Feldfrachtzugriff nutzt den tatsächlichen Schiffseinstieg. Die Hex-Extraktion führt die reale Schiffsbesatzung einschließlich Pilot zu gültigen Feldern am Einstieg. Acht regulär abgebaute A-Benit wurden im Frachtraum heimgebracht und blieben im frischen Continue erhalten. Live 56/0, Continue 11/0. [Ablauf und Prüfbelege](tasks/V4_BENIT_NATURAL_DELIVERY_2026_12_03.md).
+
+## 2026-12-03 – Sternkarte mit Schiffsband und einheitlichen Namen
+
+In der Systemansicht stehen Schiffswahl, Kurs und Flugmodus unten. Bei 1280 × 720 gewinnt die Karte 302 Pixel Breite. V4 zeigt größere Körper und graue Namenspillen für alle Planeten und Monde. Die drei wichtigen Ortsnamen sitzen an ihren Kartenpunkten. Native Bilder, Klickprüfungen und Grenzen im [Task zum Schiffsband](tasks/STERNKARTE_SCHIFFSBAND_2026_12_03.md).
+
+
+## 2026-12-03 – Sternkarte mit neuem Bahnausschnitt
+
+Börner steht links unten, Mare Nostrum hat mehr Raum und Blankenstein bildet rechts mit seinen Monden eine kompaktere Gruppe. Die Planetenbahnen enden am Kartenrand. Körpernamen stehen in der großen Ansicht mittig unter ihrem Hex. [Sternkartenlayout und Prüfbelege](tasks/STERNKARTE_BAHNABSTAENDE_2026_12_03.md).
+
+## 2026-12-03 – Blankenstein und Polisar auf der Sternkarte
+Der V4-Canvas zeigt Blankenstein sandfarben und die bestehenden Kartenorte als Punkte mit Führungslinie. Das kleine orange Stationshex unterscheidet Polisar von Eldaron. Native Bilder, V4 51/0 und sieben Nachbarprüfungen im [Task zur Sternkartendarstellung](tasks/STERNKARTE_DARSTELLUNG_2026_12_03.md).
+
+## 2026-12-03 – Kartenmaß und Editorstart
+Die vier regionalen Einsatzkarten verwenden die neu gesetzten direkten Props im Spielmaß. Der Editor startet auf einer leeren Hexkarte und kennzeichnet Archiv- und Testkarten. Abdeckung und die übrigen gebundenen Baugruppen stehen im [Maßstabsprotokoll](tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md).
+
+## 2026-12-03 – Pumpstation auf Aschental
+Die Station liegt im regulären Satellitenort. Taktische Tripo-Figuren samt Ausrüstung verwenden Faktor 4,00. Der importierte Homepod-Eingang misst 2,100153 m. Die Bilder, der belegte Spielweg und die offenen Größenarbeiten an den übrigen Assetfamilien stehen im [Kartenstand](tasks/PUMPSTATION_ASCHENTAL_KARTENSTAND_2026_12_03.md).
+
+
 ## 2026-12-02 – Produktionsguide für Frontiermalerei
 
 [Stilguide im Projektstamm](../STILGUIDE.md) mit Bildurteilen, drei neuen 2D-Vorschlägen und der Übergabe an Tripo, Blender und Godot. [Task und Richtlinienprüfung](tasks/FRONTIER_STILGUIDE_2026_12_02.md). Die Prüfung betrifft Dokumentation und Bildvorlagen.
@@ -9386,6 +9549,9 @@ QA: docs/qa/singleplayer_20261109/README.md.
 - Stand: `task_258_fixed_window_clipping_scrollbar_playability_audit.gd` wurde auf den aktuellen Homebase-Direct-Vertrag nachgezogen und prueft nun auch das Mission-Event-Log als fixed, scrollbares HUD-Fenster.
 - Lokale Pruefung: `task_366_tactical_event_log_hud_panel.gd`, `task_258_fixed_window_clipping_scrollbar_playability_audit.gd`, `task_365_tactical_event_log_data_layer.gd` und `git diff --check` laufen gruen.
 - Offene Folgearbeit: Manuelle Sichtpruefung der Lesbarkeit im echten Gefecht bleibt sinnvoll, sobald weitere HUD-Widgets aus TASK_367+ dazukommen.
+
+### 2026-12-03 – R13: Scrollfenster der taktischen Ereignishistorie
+Die aktive HUD-Projektion materialisiert vollständige Ereignisse für das sichtbare Scrollfenster samt Puffer. Beim Rückwechsel zur Snapshot-Ansicht wird die Darstellung auch für bereits zuvor empfangene Meldungen neu aufgebaut. [Task und frische Nachprüfungen](tasks/REVIEW_R13_EREIGNISFENSTER_2026_12_02.md)
 
 ### TASK_367 - FTL Public Readiness Snapshot Contract
 - Status: implementiert

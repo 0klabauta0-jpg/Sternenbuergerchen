@@ -1,0 +1,14 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4070 Ti SUPER
+
+[DBG][@0][#1][_][netfox::NetworkPerformance] Network performance disabled
+[ladezeit] +0 ms  Klick/Aufruf change_scene res://scenes/meta/meta_layer_test.tscn
+[ladezeit] +15 ms  Ladebildschirm sichtbar
+[ladezeit] +2879 ms  Szene geladen res://scenes/meta/meta_layer_test.tscn
+[ladezeit] +2899 ms  Szene instanziert, Wechsel angefordert res://scenes/meta/meta_layer_test.tscn
+[ladezeit] +4366 ms  Basis _ready Beginn
+[ladezeit] +24652 ms  Startstand gespeichert, Dauer 1195.5 ms
+[ladezeit] +24659 ms  Basis _ready Ende
+[ladezeit] +25079 ms  erstes gezeichnetes Bild nach Basis _ready
+[ladezeit] +25217 ms  Ladevorgang abgeschlossen res://scenes/meta/meta_layer_test.tscn
+[ladezeit] +25239 ms  Einsatz-Szene Hintergrundladen angefordert

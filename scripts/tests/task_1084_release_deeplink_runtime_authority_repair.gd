@@ -3,6 +3,7 @@ extends SceneTree
 const TASK_PATH := "res://docs/tasks/TASK_1084_release_deeplink_runtime_authority_repair.md"
 const META_LAYER_PATH := "res://scripts/meta/meta_layer_flow.gd"
 const CONTROLLER_PATH := "res://scripts/tests/mission_tactical_sandbox_controller.gd"
+const FIXTURE_PATH := "res://scripts/tests/release_first_exchange_fixture.gd"
 const META_SCENE_PATH := "res://scenes/meta/meta_layer_test.tscn"
 const DEEPLINK_ARG := "--release-singleplayer-first-go-firefight"
 
@@ -26,11 +27,12 @@ func _test_static_authority_boundary() -> void:
 	var task_text := _read_text(TASK_PATH)
 	var meta_text := _read_text(META_LAYER_PATH)
 	var controller_text := _read_text(CONTROLLER_PATH)
+	var fixture_text := _read_text(FIXTURE_PATH)
 	_assert(task_text.contains("Release Deep-Link Runtime Authority Repair"), "TASK_1084 contract exists")
 	_assert(not meta_text.contains("set_runtime_status"), "MetaLayer contains no direct runtime-status mutation")
 	_assert(not meta_text.contains("assign_unit_command"), "MetaLayer contains no direct unit-command assignment")
-	_assert(meta_text.contains("queue_release_first_exchange_hold_command"), "MetaLayer delegates release setup to mission runtime gateway")
-	_assert(meta_text.contains("await get_tree().physics_frame"), "Deep-link waits for authoritative command tick")
+	_assert(meta_text.contains("await release_fixture.prepare(") and fixture_text.contains("queue_release_first_exchange_hold_command"), "MetaLayer delegates release setup through the fixture to the mission runtime gateway")
+	_assert(fixture_text.contains("await tree.physics_frame"), "Fixture waits for the authoritative command tick")
 	_assert(controller_text.contains("func queue_release_first_exchange_hold_command"), "Mission controller exposes bounded release setup gateway")
 	_assert(controller_text.contains("simulation_root.call(\"enqueue_command\", command.to_dict())"), "Mission runtime gateway enqueues through SimulationRoot")
 

@@ -5,6 +5,8 @@ const CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
 const TRANSPORT = preload("res://scripts/mission/transport_checkpoint.gd")
 const GROUND_ACTORS = preload("res://scripts/mission/mission_ground_actor_transaction.gd")
 const LIFECYCLE = preload("res://scripts/mission/stable_mission_lifecycle_checkpoint.gd")
+const FIELD_SCALE_CHECKPOINT_MAP = preload("res://scripts/mission/field_scale_checkpoint_map.gd")
+const ASCHENTAL_CHECKPOINT_MAP = preload("res://scripts/mission/aschental_checkpoint_map.gd")
 
 # Instantiate without attaching or publishing. The caller adds it to a hidden
 # holder, waits for setup and initial effects, then prepares all participants.
@@ -53,6 +55,21 @@ static func instantiate_scene(data: Dictionary, home: Dictionary, packed: Packed
 	setup.set("selected_fireteam_definitions", Array(home_craft.get("fireteam_definitions", [])).duplicate(true))
 	setup.set("member_loadouts", Dictionary(home_craft.get("member_loadouts", {})).duplicate(true))
 	setup.set("map_file_path", place.map_file_path)
+	var ground_checkpoint: Variant = data.get("ground", {}).get("checkpoint", {})
+	if ground_checkpoint is Dictionary and ASCHENTAL_CHECKPOINT_MAP.matches(place.map_file_path, ground_checkpoint):
+		var previous_map := ASCHENTAL_CHECKPOINT_MAP.load_previous()
+		if previous_map == null:
+			scene.free()
+			return _bad("aschental_checkpoint_map_unavailable")
+		setup.call("use_prepared_terrain", place.map_file_path, previous_map)
+	elif ground_checkpoint is Dictionary:
+		var reference := FIELD_SCALE_CHECKPOINT_MAP.reference_for_checkpoint(place.map_file_path, ground_checkpoint.get("map_id"), ground_checkpoint.get("map_fingerprint"))
+		if not reference.is_empty():
+			var previous_map := FIELD_SCALE_CHECKPOINT_MAP.load_previous(place.map_file_path, reference)
+			if previous_map == null:
+				scene.free()
+				return _bad("field_scale_checkpoint_map_unavailable")
+			setup.call("use_prepared_terrain", place.map_file_path, previous_map)
 	setup.set("scenario_file_path", "res://data/mission_scenarios/" + scenario + ".json")
 	setup.set("defer_friendly_runtime_activation", false)
 	setup.set("allow_full_roster_when_selection_empty", false)
@@ -73,7 +90,7 @@ static func instantiate_scene(data: Dictionary, home: Dictionary, packed: Packed
 	if driver != null and not ids.is_empty(): driver.set("unit_id", ids[0])
 	return {"ok":true,"scene":scene}
 
-static func prepare(scene: Node, data: Dictionary) -> Dictionary:
+static func prepare(scene: Node, data: Dictionary, adapter: Node = null) -> Dictionary:
 	if not is_instance_valid(scene) or not scene.is_inside_tree(): return _bad("mission_scene_unavailable")
 	var sim: Node = scene.get_node_or_null("SimulationRoot")
 	var terrain: Node = scene.get_node_or_null("TerrainRegistry")
@@ -93,8 +110,17 @@ static func prepare(scene: Node, data: Dictionary) -> Dictionary:
 	var transport: Dictionary = decoded.value
 	if not TRANSPORT.decode_geometry(transport).get("ok",false): return _bad("mission_scene_transport")
 	if not transport.get("visits") is Dictionary or transport.visits.size() != 1 or not transport.visits.has(craft) or not transport.get("craft_identities") is Dictionary or transport.craft_identities.size() != 1 or not transport.craft_identities.has(craft): return _bad("mission_scene_identity")
-	var loaded: Dictionary = load("res://scripts/meta/campaign_checkpoint_store.gd").load_checkpoint()
+	var scope_helper=load("res://scripts/meta/campaign_active_home_scope.gd")
+	var scope:Dictionary={"ok":true,"version":2,"home_path":load("res://scripts/meta/campaign_checkpoint_store.gd").DEFAULT_PATH}
+	if adapter!=null:
+		if not is_instance_valid(adapter):return _bad("campaign_unavailable")
+		scope=scope_helper.for_runtime(adapter.get("_flow"),adapter)
+		if not scope.get("ok",false):return scope
+	var home_hash:String=String(data.get("home_sha256",""))
+	if home_hash.length()!=64 or FileAccess.get_sha256(scope.home_path)!=home_hash:return _bad("active_home_mismatch")
+	var loaded: Dictionary = scope_helper.load_home(scope)
 	if not loaded.get("ok",false): return loaded
+	if FileAccess.get_sha256(scope.home_path)!=home_hash:return _bad("active_home_mismatch")
 	var home: Dictionary = loaded.payload.duplicate(true)
 	load("res://scripts/meta/campaign_start_configuration.gd")._migrate_known_main_starter(home)
 	var definition: Variant = home.get("craft", {}).get("definition", {})
@@ -144,10 +170,15 @@ static func prepare(scene: Node, data: Dictionary) -> Dictionary:
 	var lifecycle = LIFECYCLE.new()
 	var lp: Dictionary = lifecycle.prepare_restore(sim,driver,data.get("lifecycle",{}))
 	if not lp.get("ok",false): return lp
-	return {"ok":true,"scene":scene,"ground":ground,"gp":gp.prepared,"lifecycle":lifecycle,"lp":lp.prepared,"controller":controller,"transport":transport_prepared.candidate,"bindings":bindings}
+	if FileAccess.get_sha256(scope.home_path)!=home_hash:return _bad("active_home_mismatch")
+	return {"ok":true,"home_scope":scope,"home_hash":home_hash,"home_adapter":adapter,"scene":scene,"ground":ground,"gp":gp.prepared,"lifecycle":lifecycle,"lp":lp.prepared,"controller":controller,"transport":transport_prepared.candidate,"bindings":bindings}
 
 static func validate(candidate: Dictionary) -> Dictionary:
 	if not is_instance_valid(candidate.get("scene")) or not is_instance_valid(candidate.get("controller")): return _bad("mission_scene_changed")
+	var scope:Dictionary=candidate.get("home_scope",{})
+	var adapter:Variant=candidate.get("home_adapter")
+	if adapter!=null and (not is_instance_valid(adapter) or load("res://scripts/meta/campaign_active_home_scope.gd").for_runtime(adapter.get("_flow"),adapter)!=scope):return _bad("active_home_mismatch")
+	if not scope.get("ok",false) or FileAccess.get_sha256(String(scope.get("home_path","")))!=candidate.get("home_hash",""):return _bad("active_home_mismatch")
 	var checked: Dictionary = candidate.ground.validate_restore(candidate.gp)
 	if not checked.get("ok",false): return checked
 	checked = candidate.lifecycle.validate_restore(candidate.lp)

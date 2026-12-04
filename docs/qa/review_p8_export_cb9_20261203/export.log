@@ -1,0 +1,39 @@
+Patched local export preset for runtime export.
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started Projektinitialisierung (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Lese Dateistrucktur …[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | Globale Klassennamen laden …[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | Verifiziere GDExtensions…[39m[0m
+[  50% ] [90m[1mfirst_scan_filesystem[22m | Autoload-Skripte erzeugen …[39m[0m
+[  66% ] [90m[1mfirst_scan_filesystem[22m | Plugins initialisieren…[39m[0m
+[Godot MCP] Plugin loading...
+[MCP] Connecting to ws://127.0.0.1:6505...
+[Godot MCP] Plugin loaded - connecting to MCP server...
+[  83% ] [90m[1mfirst_scan_filesystem[22m | Dateiscan starten …[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+[MCP] Connected to server
+[Godot MCP] Connected to MCP server
+[Godot MCP] Plugin unloading...
+[Godot MCP] Plugin unloaded
+WARNING: res://addons/asset_placer/ui/components/asset_resource_preview.tscn:3 - ext_resource, invalid UID: uid://dacpe4563g5x2 - using text path instead: res://addons/asset_placer/ui/components/asset_resource_preview.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+WARNING: res://addons/asset_placer/ui/components/asset_resource_preview.tscn:5 - ext_resource, invalid UID: uid://dephufwlu765k - using text path instead: res://addons/asset_placer/ui/components/asset_thumbnail.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+WARNING: res://addons/asset_placer/ui/manage_collections/component/checkable_collection_item.tscn:3 - ext_resource, invalid UID: uid://b4c5hlcpl1sor - using text path instead: res://addons/asset_placer/ui/manage_collections/component/checkable_collection_item.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+WARNING: res://addons/asset_placer/ui/manage_collections/component/checkable_collection_item.tscn:4 - ext_resource, invalid UID: uid://dmicn3kmr620j - using text path instead: res://addons/asset_placer/utils/system_icon.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+WARNING: res://addons/asset_placer/ui/manage_collections/component/checkable_asset_item.tscn:3 - ext_resource, invalid UID: uid://b6ywapljcr4hk - using text path instead: res://addons/asset_placer/ui/manage_collections/component/checkable_asset_item.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+ERROR: Cannot export project with preset "Windows Desktop" due to configuration errors:
+Keine Exportvorlage unter dem erwarteten Pfad gefunden:
+C:/Users/bjoer/AppData/Local/Temp/sb_p8_export_cb9_20261203/roaming/Godot/export_templates/4.6.2.stable/windows_debug_x86_64.exe
+Keine Exportvorlage unter dem erwarteten Pfad gefunden:
+C:/Users/bjoer/AppData/Local/Temp/sb_p8_export_cb9_20261203/roaming/Godot/export_templates/4.6.2.stable/windows_release_x86_64.exe
+
+   at: _fs_changed (editor/editor_node.cpp:1332)
+ERROR: Project export for preset "Windows Desktop" failed.
+   at: _fs_changed (editor/editor_node.cpp:1348)
+Restored local export preset.

@@ -1,0 +1,22 @@
+# Paket 2: redundante Terrain-Snapshots beim Missionsaufbau
+
+## Ziel und Ursache
+Der reale Missionsaufbau `MissionSetup._try_load_terrain_from_json` fragt nach Kartenaktivierung und Validierung dasselbe Tile-Array bis zu dreimal ab. `TerrainMapData.get_tiles` erzeugt jeweils eine flache Arraykopie. Der historische Satelliten-Ankunftsbeleg dokumentiert den gesamten Registry-Aufbau als spuerbaren Hauptthreadposten; der Anteil dieser Kopien daran wurde bislang nicht separat gemessen. Ein lokaler Snapshot soll die Leerpruefungen und Registrierung mit gleicher Reihenfolge bedienen.
+
+## Umfang und Nichtziele
+Nur den lokalen Aufbaupfad anfassen. MapData bleibt Eigentuemer der Tiles, Registry behaelt Einfuegefolge, Revision, Lookup, Overrides, Outpost-Pruefung und anschliessende Navigation. Keine Tile-, Sicht-, Spiel-, Terrain- oder Renderwerte aendern; keine Verschiebung von Arbeit ueber Bilder behaupten. Kein Leistungsgewinn vor isoliertem Vergleich.
+
+## Grundlagen und Akzeptanz
+`ANKUNFT_MISSIONSAUFBAU_HAENGER_2026_11_30.md`, `REVIEW_P2_LANDSCHAFT_ANFLUG_2026_12_02.md`, `terrain_map_data.gd`, `terrain_registry.gd`, `mission_test_setup.gd`. Echte Karten laden, Setup ausfuehren, Anzahl der Snapshotkopien am echten MapData-Vertrag beobachten und gegen den Ausgangsstand rot/gruen absichern. Inhalt, Reihenfolge, Zell- und ID-Lookup, Revisionswerte, Kontext und Fehler-/Leerpfade muessen unveraendert bleiben; vorhandenen Hex-Missionssetup-Nachbarn pruefen. Alle Funktionstests im Wegwerfprofil, Logs auf Fehler/Warnungen untersuchen.
+
+## Dateien, lokale Pruefung und Grenzen
+`mission_test_setup.gd`, neuer gezielter Verifier, diese Taskdatei. Basis aktueller origin/main in eigenem Worktree; unabhaengiger eigener Import. Keine gueltige isolierte Zeitmessung bei parallelen Prozessen, keine Aussage zum 100-ms-Ankunftsziel, kein GPU-Nachweis. Leere/ungueltige Karte darf keinen bestehenden Registryzustand zerstoeren oder still zum falschen Pfad wechseln.
+
+## Funktionaler Nachweis und Messgrenzen 03.12.2026
+Basis `99446d4c1c61314304b1bdb574ed733bd1c1b3d4`, frischer eigener Worktree und eigener Godot-4.6.2-Import. Import Exit 0: fuenf UID-Fallbackwarnungen im Asset-Placer und eine uebergrosse mobile Reporttextur verkleinert; keine Enginefehler. Vollstaendiges Importlog `%TEMP%/sb_p2_terrain_import_20261203/engine.log`.
+
+Der Test nutzt echte GM01-, Stations- und Satellitenkartendaten und einen zaehlenden `TerrainMapData`-Ableger; der echte Setup- und der unabhaengig nachgebildete Registryaufbau werden verglichen. Ausgangsstand 4/3: auf allen drei Karten je drei Kopien; Kandidat 7/0: je eine Kopie. Jeder Registry-Tilewert samt Reihenfolge, Grid-/ID-Lookup, Dirty-Zellen und beiden Revisionen stimmt ueberein. Eine gezielt geleerte Testkarte bleibt vor Registry-Mutation abgewiesen. Logs `%TEMP%/sb_p2_terrain_snapshot_large_red_corrected_20261203/engine.log` und `%TEMP%/sb_p2_terrain_snapshot_large_green_20261203/engine.log`; beide ohne Enginefehler/-warnungen. Der korrigierte Test umfasst auch die realen Outpost-Sperren. Vor seiner Korrektur scheiterte ein Identitaetsvergleich auf Aschental, weil der bestehende Outpost-Owner bei beiden unabhaengigen Aufbauten separate, inhaltlich gleiche Ersatzobjekte anlegt (`%TEMP%/sb_p2_terrain_snapshot_large_diag2_20261203/engine.log`); dies war ein Prueferfehler, kein Befund gegen den Produktkandidaten.
+
+Nachbar `hex_mission_setup_verifier` 67/0, Exit 0, eine durch negativen Unsupported-Rules-Fall absichtlich hervorgerufene Warnung, keine Enginefehler (`%TEMP%/sb_p2_terrain_snapshot_neighbor_20261203/engine.log`). Echtes Hauptmenue → GM01/Early → regulärer Drop → Bewegung, Contact, Feuer und zugeordneter Schaden: 16/0, Exit 0, zwei UID-Fallbacks, keine Enginefehler (`%TEMP%/sb_p2_terrain_snapshot_real_mission_20261203/engine.log`). Keine nativen Bild-/GPU-Pruefungen und keine isolierten Zeitmessungen. Die gesparten zwei Arraykopien sind eine nachgewiesene Arbeitsreduktion, kein quantifizierter oder zugeschriebener Ladezeitgewinn; Registrybau, Navigation, Szenenaufbau und das 100-ms-Ankunftsziel bleiben separat offen.
+
+Unabhaengige Wiederholung nach Uebernahme auf dem Freigabestand: GM01, Station und Satellitenkarte einschliesslich Aschental-Sperren 7/0, je ein Snapshot, Exit 0, keine ERROR-/WARNING-Zeile. Protokoll %TEMP%/sb_p2_snapshot_large_independent_59faca1ad0064cd2b31a88c15659d2f4/probe.log. Nur Funktionspruefung unter paralleler Last; keine Messung eines Zeitgewinns.

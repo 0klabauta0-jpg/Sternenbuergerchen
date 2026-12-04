@@ -246,6 +246,8 @@ func _pk_p1() -> void:
 	view.call("focus_world_position", pad)
 	controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id)
 	if not _check(bool(controller.call("_place_lz_from_screen_position", view.call("world_to_screen_position", pad))), "P1: Landeplatz der Station gewaehlt"): return
+	if not bool(controller.call("_is_pilot_disembark_selected", _craft_id)):
+		controller.call("request_campaign_pilot_disembark_toggle", _craft_id)
 	controller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
 	if not _check(await _pk_wait(func(): return bool(controller.call("_is_parked_campaign_dropship", _craft_id)), 90000), "P1: das Schiff landet auf Polisa"): return
 	var crew: PackedStringArray = controller.call("_campaign_craft_crew_ids", _craft_id)
@@ -275,13 +277,15 @@ func _pk_p1() -> void:
 	if _pk_mode == "no_board":
 		await _pk_leave_without_her(controller)
 		return
-	# Der Spieler laeuft C zum Schiff (der Befehl dafuer ist eine Einsatzansicht-Eingabe); hier setzt der Test sie wie campaign_casualty_boarding_verifier
-	# ueber _place_at an den Zugang des Schiffs (schreibt in den Bodenzustand, kein oeffentlicher Weg fuer einen Laufbefehl in diesem Aufbau).
-	var access: Dictionary = controller.call("get_campaign_ground_ship_access", _craft_id)
-	if not _check(bool(access.get("ok", false)) and _place_at(simulation, access, SHOOTER_C, Vector2.ZERO), "P1: C steht am Schiff (Zugang %s)" % [access]): return
-	result = _runtime.call("request_operation", "station_board_crew", {"craft_id": _craft_id, "service_location_id": "polisa"})
-	if not _check(await _pk_wait(func(): return bool(controller.call("get_campaign_pilot_flight_guard", _craft_id).get("ok", false)) and bool(registry.get_unit(SHOOTER_C).get_meta("dropship_embarked", false)), 90000), "P1: die Besatzung und C steigen ein (%s)" % [result]):
-		return
+	result = controller.call("request_campaign_extraction", _craft_id)
+	if not _check(bool(result.get("ok", false)), "P1: regulärer Aufsitzbefehl (%s)" % [result]): return
+	var boarded: bool = await _pk_wait(func():
+		if not bool(controller.call("get_campaign_pilot_flight_guard", _craft_id).get("ok", false)): return false
+		for id: String in PackedStringArray(controller.call("_campaign_craft_crew_ids", _craft_id)):
+			var actor: Node = registry.get_unit(id)
+			if not is_instance_valid(actor) or not bool(actor.get_meta("dropship_embarked", false)): return false
+		return bool(registry.get_unit(SHOOTER_C).get_meta("dropship_embarked", false)), 90000)
+	if not _check(boarded, "P1: C und die gesamte Besatzung laufen zum Schiff und steigen ein"): return
 	_check(_ra_base_status(SHOOTER_C) == "station" and String(_pk_roster_field(SHOOTER_C, "availability_status")) == "awaiting_pickup", "P1: eingestiegen, aber noch nicht abgeflogen: C bleibt awaiting_pickup und station")
 	result = _runtime.call("request_operation", "return_homebase", {"craft_id": _craft_id, "service_location_id": "polisa"})
 	if not _check(bool(result.get("ok", false)), "P1: Rueckflug beginnt (%s)" % [result]): return

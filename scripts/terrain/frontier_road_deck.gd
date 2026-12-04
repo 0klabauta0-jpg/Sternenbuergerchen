@@ -25,9 +25,26 @@ const KERB := Color("b9b6aa")
 const KERB_SIDE := Color("8d8a80")
 const EDGE_LINE := Color("d98a2b")
 const MARKER_LIGHT := Color("8fe6e0")
+const CREST_GRAVEL := Color("a17967")
+const GRAVEL_RIM := Color("b18c74")
+const GRAVEL_SIDE := Color("ad856c")
 const MARKER_SPACING := 3
 const RELAX_ITERATIONS := 12
 const RELAX_LIMIT := 0.42
+const HEIGHT_SAMPLE_LIMIT := 8192
+
+
+## The caller opts in only for a stable, side-effect-free height source during
+## one synchronous build. Keys retain the exact Vector2; a new callable owns a
+## new cache and over-capacity samples take the original path.
+static func memoized_height_sampler(source: Callable) -> Callable:
+	if not source.is_valid(): return source
+	var samples: Dictionary = {}
+	return func(point: Vector2) -> float:
+		if samples.has(point): return float(samples[point])
+		var value := float(source.call(point))
+		if samples.size() < HEIGHT_SAMPLE_LIMIT: samples[point] = value
+		return value
 
 
 ## cells: Vector2i -> Vector3 (cell centre on its ground surface).
@@ -36,7 +53,7 @@ const RELAX_LIMIT := 0.42
 ## (kerb, edge line, asphalt) leave a continuous rim around the whole union.
 ## height_at: optional Callable(Vector2 xz) -> float, the ground surface height.
 ## With it the deck follows graded ramps; without it every cell is flat.
-static func build(parent: Node3D, cells: Dictionary, cell_size: float, height_at: Callable = Callable()) -> MeshInstance3D:
+static func build(parent: Node3D, cells: Dictionary, cell_size: float, height_at: Callable = Callable(), gravel_finish: bool = false) -> MeshInstance3D:
 	if cells.is_empty() or parent == null:
 		return null
 	var graded: bool = height_at.is_valid()
@@ -95,10 +112,11 @@ static func build(parent: Node3D, cells: Dictionary, cell_size: float, height_at
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.set_smooth_group(-1)
 	var lane: float = LANE_WIDTH * cell_size
+	var side_color := GRAVEL_SIDE if gravel_finish else KERB_SIDE
 	var layers: Array = [
-		[lane + (LINE_RIM + KERB_RIM) * 2.0 * cell_size, DECK_HEIGHT - 0.012, KERB],
-		[lane + LINE_RIM * 2.0 * cell_size, DECK_HEIGHT - 0.006, EDGE_LINE],
-		[lane, DECK_HEIGHT, ASPHALT],
+		[lane + (LINE_RIM + KERB_RIM) * 2.0 * cell_size, DECK_HEIGHT - 0.012, GRAVEL_RIM if gravel_finish else KERB],
+		[lane + LINE_RIM * 2.0 * cell_size, DECK_HEIGHT - 0.006, GRAVEL_RIM if gravel_finish else EDGE_LINE],
+		[lane, DECK_HEIGHT, CREST_GRAVEL if gravel_finish else ASPHALT],
 	]
 	for layer_index in range(layers.size()):
 		var layer: Array = layers[layer_index]
@@ -122,7 +140,7 @@ static func build(parent: Node3D, cells: Dictionary, cell_size: float, height_at
 				var rim: Vector3 = _on_ground(Vector3(points[grid]) + Vector3(cos(angle), 0.0, sin(angle)) * half, height_at, lift, extra)
 				_triangle(surface, centre, previous, rim, color)
 				if layer_index == 0:
-					_wall(surface, previous, rim, lift + 0.02, (previous + rim) * 0.5 - centre, KERB_SIDE)
+					_wall(surface, previous, rim, lift + 0.02, (previous + rim) * 0.5 - centre, side_color)
 				previous = rim
 		for link: Array in links:
 			var from: Vector3 = link[0]
@@ -143,8 +161,8 @@ static func build(parent: Node3D, cells: Dictionary, cell_size: float, height_at
 				_triangle(surface, a_left, b_left, b_right, color)
 				_triangle(surface, a_left, b_right, a_right, color)
 				if layer_index == 0:
-					_wall(surface, a_left, b_left, lift + 0.02, side, KERB_SIDE)
-					_wall(surface, a_right, b_right, lift + 0.02, -side, KERB_SIDE)
+					_wall(surface, a_left, b_left, lift + 0.02, side, side_color)
+					_wall(surface, a_right, b_right, lift + 0.02, -side, side_color)
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
@@ -161,7 +179,8 @@ static func build(parent: Node3D, cells: Dictionary, cell_size: float, height_at
 	instance.set_meta("road_link_count", links.size())
 	instance.set_meta("road_surface_lift_by_cell", lift_by_cell)
 	parent.add_child(instance)
-	_add_marker_lights(instance, cells, points, neighbours, lift_by_cell, cell_size, height_at)
+	if not gravel_finish:
+		_add_marker_lights(instance, cells, points, neighbours, lift_by_cell, cell_size, height_at)
 	return instance
 
 

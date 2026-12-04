@@ -1,0 +1,2134 @@
+{
+  "schema": "polisa_authored_layout_v9",
+  "revision": "polisar_tripo_clinic",
+  "display_name": "POLISAR",
+  "origin_plane": [
+    0,
+    -70
+  ],
+  "space_bounds": [
+    -256,
+    -113.0,
+    256,
+    132
+  ],
+  "map_boundary_local_z": -43.0,
+  "walls": [
+    {
+      "rect": [
+        -40.2,
+        27.214,
+        -35.75,
+        27.714
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "pad_access_"
+    },
+    {
+      "rect": [
+        -33.25,
+        27.214,
+        -21.75,
+        27.714
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "pad_access_"
+    },
+    {
+      "rect": [
+        -19.25,
+        27.214,
+        -2.0,
+        27.714
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "pad_access_"
+    },
+    {
+      "rect": [
+        2.0,
+        27.214,
+        12.75,
+        27.714
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "pad_access_"
+    },
+    {
+      "rect": [
+        15.25,
+        27.214,
+        22.75,
+        27.714
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "pad_access_"
+    },
+    {
+      "rect": [
+        25.25,
+        27.214,
+        36.3,
+        27.714
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "pad_access_"
+    },
+    {
+      "rect": [
+        -40.0,
+        -22,
+        -39.6,
+        21
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "administration_corridor"
+    },
+    {
+      "rect": [
+        -34.4,
+        -22,
+        -34.0,
+        21
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "administration_corridor"
+    },
+    {
+      "rect": [
+        30.200000000000003,
+        -22.624,
+        30.6,
+        21
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "medical_corridor"
+    },
+    {
+      "rect": [
+        34.800000000000004,
+        -22.624,
+        35.2,
+        21
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "medical_corridor"
+    },
+    {
+      "rect": [
+        -40.2,
+        20.86,
+        -39.6,
+        21.14
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "network_concourse_rear"
+    },
+    {
+      "rect": [
+        -34.4,
+        20.86,
+        -28.05,
+        21.14
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "network_concourse_rear"
+    },
+    {
+      "rect": [
+        -23.95,
+        20.86,
+        -17.7,
+        21.14
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "network_concourse_rear"
+    },
+    {
+      "rect": [
+        -14.3,
+        20.86,
+        -1.5,
+        21.14
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "network_concourse_rear"
+    },
+    {
+      "rect": [
+        1.5,
+        20.86,
+        14.3,
+        21.14
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "network_concourse_rear"
+    },
+    {
+      "rect": [
+        17.7,
+        20.86,
+        23.95,
+        21.14
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "network_concourse_rear"
+    },
+    {
+      "rect": [
+        28.05,
+        20.86,
+        30.700000000000003,
+        21.14
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "network_concourse_rear"
+    },
+    {
+      "rect": [
+        34.7,
+        20.86,
+        36.3,
+        21.14
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "network_concourse_rear"
+    },
+    {
+      "rect": [
+        -40.34,
+        21,
+        -40.06,
+        27.4641
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "concourse_end"
+    },
+    {
+      "rect": [
+        36.16,
+        21,
+        36.44,
+        27.4641
+      ],
+      "height": 1.0,
+      "window": true,
+      "room": "concourse_end"
+    }
+  ],
+  "rooms": [
+    {
+      "id": "infantry",
+      "title": "WAFFEN",
+      "rect": [
+        -24,
+        -25.0,
+        -8,
+        -9.0
+      ],
+      "door": [
+        -16.0,
+        -9.0
+      ],
+      "door_side": "front",
+      "door_width": 4.1,
+      "accent": "yellow",
+      "service_anchor": [
+        -16,
+        -10.4
+      ],
+      "sector": "B"
+    },
+    {
+      "id": "armor",
+      "title": "RÜSTUNG",
+      "rect": [
+        -8,
+        -25.0,
+        8,
+        -9.0
+      ],
+      "door": [
+        0.0,
+        -9.0
+      ],
+      "door_side": "front",
+      "door_width": 4.1,
+      "accent": "yellow",
+      "service_anchor": [
+        0,
+        -10.4
+      ],
+      "sector": "B"
+    },
+    {
+      "id": "engineering",
+      "title": "TECHNIK",
+      "rect": [
+        8,
+        -25.0,
+        24,
+        -9.0
+      ],
+      "door": [
+        16.0,
+        -9.0
+      ],
+      "door_side": "front",
+      "door_width": 4.1,
+      "accent": "cyan",
+      "service_anchor": [
+        16,
+        -10.4
+      ],
+      "sector": "B"
+    },
+    {
+      "id": "supplies",
+      "title": "VERSORGUNG",
+      "rect": [
+        -34,
+        2,
+        -18,
+        18
+      ],
+      "door": [
+        -26.0,
+        18.0
+      ],
+      "door_side": "front",
+      "door_width": 4.1,
+      "accent": "cyan",
+      "service_anchor": [
+        -26.0,
+        15.0
+      ],
+      "sector": "B"
+    },
+    {
+      "id": "freight",
+      "title": "LAGER & WERKSTATT",
+      "rect": [
+        18,
+        2,
+        34,
+        18
+      ],
+      "door": [
+        26.0,
+        18.0
+      ],
+      "door_side": "front",
+      "door_width": 4.1,
+      "accent": "yellow",
+      "service_anchor": [
+        26.0,
+        15.0
+      ],
+      "sector": "B"
+    }
+  ],
+  "furniture": [],
+  "pads": [
+    {
+      "id": "polisa_pad_01",
+      "number": "01",
+      "center": [
+        -34.5,
+        36.7141
+      ],
+      "size": [
+        13.5,
+        18.5
+      ],
+      "reserve_envelope": [
+        12.2,
+        17.2
+      ],
+      "class": "M",
+      "sector": "B"
+    },
+    {
+      "id": "polisa_pad_02",
+      "number": "02",
+      "center": [
+        -20.5,
+        36.7141
+      ],
+      "size": [
+        13.5,
+        18.5
+      ],
+      "reserve_envelope": [
+        12.2,
+        17.2
+      ],
+      "class": "M",
+      "sector": "B"
+    },
+    {
+      "id": "polisa_pad_03",
+      "number": "03",
+      "center": [
+        0,
+        36.9641
+      ],
+      "size": [
+        16.0,
+        19.0
+      ],
+      "reserve_envelope": [
+        14.7,
+        17.7
+      ],
+      "class": "L",
+      "sector": "B"
+    },
+    {
+      "id": "polisa_pad_04",
+      "number": "04",
+      "center": [
+        14,
+        30.4641
+      ],
+      "size": [
+        8.0,
+        6.0
+      ],
+      "reserve_envelope": [
+        6.7,
+        4.7
+      ],
+      "class": "S",
+      "sector": "B"
+    },
+    {
+      "id": "polisa_pad_05",
+      "number": "05",
+      "center": [
+        24,
+        30.4641
+      ],
+      "size": [
+        8.0,
+        6.0
+      ],
+      "reserve_envelope": [
+        6.7,
+        4.7
+      ],
+      "class": "S",
+      "sector": "B"
+    },
+    {
+      "id": "polisa_pad_06",
+      "number": "06",
+      "center": [
+        14,
+        39.1244
+      ],
+      "size": [
+        8.0,
+        6.0
+      ],
+      "reserve_envelope": [
+        6.7,
+        4.7
+      ],
+      "class": "S",
+      "sector": "B"
+    },
+    {
+      "id": "polisa_pad_07",
+      "number": "07",
+      "center": [
+        24,
+        39.1244
+      ],
+      "size": [
+        8.0,
+        6.0
+      ],
+      "reserve_envelope": [
+        6.7,
+        4.7
+      ],
+      "class": "S",
+      "sector": "B"
+    }
+  ],
+  "engineering": {
+    "ring_x": [
+      -50.0,
+      56.0
+    ],
+    "ring_z": 24.0,
+    "ring_center_y": -2.2,
+    "ring_radius": 34.0,
+    "ring_width": 3.2,
+    "ring_yaw_degrees": 0,
+    "r08_ring_radius": 28,
+    "axle_x": [
+      -104,
+      104
+    ],
+    "axle_y": -2.2,
+    "axle_z": 24.0,
+    "axle_radius": 1.6,
+    "r08_axle_x": [
+      -88,
+      88
+    ],
+    "solar_wings": [
+      {
+        "id": "solar_rear",
+        "center": [
+          -74,
+          5.0
+        ],
+        "size": [
+          18,
+          22
+        ]
+      },
+      {
+        "id": "solar_front",
+        "center": [
+          -74,
+          43.0
+        ],
+        "size": [
+          18,
+          22
+        ]
+      }
+    ],
+    "fuel_tanks": [
+      {
+        "id": "tank_0",
+        "center": [
+          66,
+          16.0
+        ],
+        "length": 13.0,
+        "radius": 3.6
+      },
+      {
+        "id": "tank_1",
+        "center": [
+          82,
+          16.0
+        ],
+        "length": 13.0,
+        "radius": 3.6
+      },
+      {
+        "id": "tank_2",
+        "center": [
+          66,
+          32.0
+        ],
+        "length": 13.0,
+        "radius": 3.6
+      },
+      {
+        "id": "tank_3",
+        "center": [
+          82,
+          32.0
+        ],
+        "length": 13.0,
+        "radius": 3.6
+      }
+    ],
+    "outer_ports": [
+      {
+        "id": "port_left",
+        "label": "Dock 1",
+        "center": [
+          -98,
+          24.0
+        ],
+        "facing": [
+          -1,
+          0
+        ],
+        "approach_rect": [
+          -140.0,
+          14.0,
+          -106.0,
+          34.0
+        ],
+        "arm_from": [
+          -50.0,
+          24.0
+        ],
+        "arm_to": [
+          -98,
+          24.0
+        ],
+        "r08_center_x": -82,
+        "visual_only": true
+      },
+      {
+        "id": "port_right",
+        "label": "Dock 2",
+        "center": [
+          98,
+          24.0
+        ],
+        "facing": [
+          1,
+          0
+        ],
+        "approach_rect": [
+          106.0,
+          14.0,
+          140.0,
+          34.0
+        ],
+        "arm_from": [
+          56.0,
+          24.0
+        ],
+        "arm_to": [
+          98,
+          24.0
+        ],
+        "r08_center_x": 82,
+        "visual_only": true
+      }
+    ]
+  },
+  "globe": {
+    "centers": [
+      [
+        0,
+        10
+      ]
+    ]
+  },
+  "standard_camera": {
+    "yaw": 24,
+    "pitch": 50,
+    "size": 66,
+    "focus_local": [
+      0,
+      14
+    ]
+  },
+  "sectors": [
+    {
+      "id": "B",
+      "center_x": 0,
+      "hub": [
+        -18,
+        -2,
+        18,
+        23
+      ],
+      "concourse": [
+        -40.2,
+        21,
+        36.3,
+        27.4641
+      ]
+    }
+  ],
+  "blocked_zones": [
+    {
+      "id": "left",
+      "rect": [
+        -46,
+        -18,
+        -40,
+        21
+      ],
+      "height": 4,
+      "kind": "technical_zone"
+    },
+    {
+      "id": "left_inner",
+      "rect": [
+        -34,
+        -18,
+        -24,
+        2
+      ],
+      "height": 4,
+      "kind": "technical_zone"
+    },
+    {
+      "id": "right",
+      "rect": [
+        40,
+        -18,
+        46,
+        21
+      ],
+      "height": 4,
+      "kind": "technical_zone"
+    },
+    {
+      "id": "right_inner",
+      "rect": [
+        24,
+        -18,
+        30.200000000000003,
+        2
+      ],
+      "height": 4,
+      "kind": "technical_zone"
+    }
+  ],
+  "technical_modules": [
+    {
+      "id": "left_store",
+      "rect": [
+        -33.0,
+        -17.0,
+        -25.0,
+        1.0
+      ],
+      "height": 3.6,
+      "kind": "reactor"
+    },
+    {
+      "id": "right_store",
+      "rect": [
+        25.0,
+        -17.0,
+        29.500000000000004,
+        1.0
+      ],
+      "height": 3.6,
+      "kind": "reactor"
+    }
+  ],
+  "rear_decoration": [],
+  "pad_aliases": {
+    "B_M1": "polisa_pad_01",
+    "B_M2": "polisa_pad_02",
+    "B_L3": "polisa_pad_03",
+    "B_S4": "polisa_pad_04",
+    "B_S5": "polisa_pad_05",
+    "B_S6": "polisa_pad_06",
+    "B_S7": "polisa_pad_07"
+  },
+  "pad_scale_source": {
+    "path": "maps/homebase_frontier_exploration.json",
+    "json_pointer": "/homebase_exploration/landing_pads/0/size",
+    "sha256": "8cc900ec6c93a2b3703540cd3cc17a18f8c2ff1ad3a97c11b19b29341a91a046",
+    "small_size": [
+      8.0,
+      6.0
+    ],
+    "reserve_margin": 0.65,
+    "r08_sizes": {
+      "M": [
+        12.0,
+        12.0
+      ],
+      "L": [
+        16.0,
+        24.0
+      ],
+      "S": [
+        8.0,
+        6.0
+      ]
+    }
+  },
+  "passages": [
+    {
+      "id": "pad_access_0",
+      "center": [
+        -34.5,
+        27.4641
+      ],
+      "width": 2.5,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "pad_access_"
+    },
+    {
+      "id": "pad_access_1",
+      "center": [
+        -20.5,
+        27.4641
+      ],
+      "width": 2.5,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "pad_access_"
+    },
+    {
+      "id": "pad_access_2",
+      "center": [
+        0,
+        27.4641
+      ],
+      "width": 4.0,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "pad_access_"
+    },
+    {
+      "id": "pad_access_3",
+      "center": [
+        14,
+        27.4641
+      ],
+      "width": 2.5,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "pad_access_"
+    },
+    {
+      "id": "pad_access_4",
+      "center": [
+        24,
+        27.4641
+      ],
+      "width": 2.5,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "pad_access_"
+    },
+    {
+      "id": "original_shop_infantry",
+      "center": [
+        -16.0,
+        -9.0
+      ],
+      "width": 4.1,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "infantry"
+    },
+    {
+      "id": "original_shop_armor",
+      "center": [
+        0.0,
+        -9.0
+      ],
+      "width": 4.1,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "armor"
+    },
+    {
+      "id": "original_shop_engineering",
+      "center": [
+        16.0,
+        -9.0
+      ],
+      "width": 4.1,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "engineering"
+    },
+    {
+      "id": "original_shop_supplies",
+      "center": [
+        -26.0,
+        18.0
+      ],
+      "width": 4.1,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "supplies"
+    },
+    {
+      "id": "original_shop_freight",
+      "center": [
+        26.0,
+        18.0
+      ],
+      "width": 4.1,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "freight"
+    },
+    {
+      "id": "production_lobby_west",
+      "center": [
+        -10.81666,
+        10.0
+      ],
+      "width": 2.5,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "production_lobby",
+      "cross_along_x": true
+    },
+    {
+      "id": "production_lobby_east",
+      "center": [
+        10.81666,
+        10.0
+      ],
+      "width": 2.5,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "production_lobby",
+      "cross_along_x": true
+    },
+    {
+      "id": "production_lobby_front",
+      "center": [
+        0.0,
+        20.74738
+      ],
+      "width": 2.5,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "production_lobby"
+    },
+    {
+      "id": "production_lobby_rear",
+      "center": [
+        0.0,
+        -0.74738
+      ],
+      "width": 2.5,
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "production_lobby"
+    },
+    {
+      "id": "administration_corridor_entry",
+      "width": 5.2,
+      "center": [
+        -37,
+        21
+      ],
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "network_concourse_rear"
+    },
+    {
+      "id": "supplies_link",
+      "width": 4.1,
+      "center": [
+        -26,
+        21
+      ],
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "network_concourse_rear"
+    },
+    {
+      "id": "west_link",
+      "width": 3.4,
+      "center": [
+        -16,
+        21
+      ],
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "network_concourse_rear"
+    },
+    {
+      "id": "lobby_entry_0",
+      "width": 3.0,
+      "center": [
+        0,
+        21
+      ],
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "network_concourse_rear"
+    },
+    {
+      "id": "east_link",
+      "width": 3.4,
+      "center": [
+        16,
+        21
+      ],
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "network_concourse_rear"
+    },
+    {
+      "id": "freight_link",
+      "width": 4.1,
+      "center": [
+        26,
+        21
+      ],
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "network_concourse_rear"
+    },
+    {
+      "id": "medical_corridor_entry",
+      "width": 4.0,
+      "center": [
+        32.7,
+        21
+      ],
+      "clear_height": 2.44272,
+      "status": "open_geometry",
+      "wall_group": "network_concourse_rear"
+    },
+    {
+      "id": "medical_room_door",
+      "width": 3.6719999999999997,
+      "center": [
+        32.7,
+        -22.9
+      ],
+      "clear_height": 2.45,
+      "status": "open_geometry",
+      "wall_group": "medical"
+    }
+  ],
+  "station_camera": {
+    "yaw": 12,
+    "pitch": 50,
+    "size": 128,
+    "focus_local": [
+      0,
+      16
+    ]
+  },
+  "decks": [
+    {
+      "id": "hub",
+      "rect": [
+        -18,
+        -2,
+        18,
+        23
+      ],
+      "kind": "hub"
+    },
+    {
+      "id": "concourse",
+      "rect": [
+        -40.2,
+        21,
+        36.3,
+        27.4641
+      ],
+      "kind": "bridge"
+    },
+    {
+      "id": "infantry",
+      "rect": [
+        -24,
+        -25.0,
+        -8,
+        -9.0
+      ],
+      "kind": "room"
+    },
+    {
+      "id": "armor",
+      "rect": [
+        -8,
+        -25.0,
+        8,
+        -9.0
+      ],
+      "kind": "room"
+    },
+    {
+      "id": "engineering",
+      "rect": [
+        8,
+        -25.0,
+        24,
+        -9.0
+      ],
+      "kind": "room"
+    },
+    {
+      "id": "supplies",
+      "rect": [
+        -34,
+        2,
+        -18,
+        18
+      ],
+      "kind": "room"
+    },
+    {
+      "id": "freight",
+      "rect": [
+        18,
+        2,
+        34,
+        18
+      ],
+      "kind": "room"
+    },
+    {
+      "id": "small_connector14",
+      "rect": [
+        12.5,
+        33.4641,
+        15.5,
+        36.1244
+      ],
+      "kind": "bridge"
+    },
+    {
+      "id": "small_connector24",
+      "rect": [
+        22.5,
+        33.4641,
+        25.5,
+        36.1244
+      ],
+      "kind": "bridge"
+    },
+    {
+      "id": "administration_corridor",
+      "rect": [
+        -40,
+        -22,
+        -34,
+        21
+      ],
+      "kind": "bridge"
+    },
+    {
+      "id": "administration",
+      "rect": [
+        -44.8,
+        -42,
+        -29.2,
+        -22
+      ],
+      "kind": "bridge"
+    },
+    {
+      "id": "medical_corridor",
+      "rect": [
+        30.200000000000003,
+        -22.624,
+        35.2,
+        21
+      ],
+      "kind": "bridge"
+    },
+    {
+      "id": "medical",
+      "rect": [
+        24.200000000000003,
+        -40.376,
+        41.2,
+        -22.624
+      ],
+      "kind": "bridge"
+    },
+    {
+      "id": "rear_crossings",
+      "kind": "bridge",
+      "rect": [
+        -19.2,
+        -9,
+        19.2,
+        -2
+      ]
+    },
+    {
+      "id": "Versorgungsteg",
+      "kind": "bridge",
+      "rect": [
+        -28.25,
+        18,
+        -23.75,
+        21.1
+      ]
+    },
+    {
+      "id": "Frachtsteg",
+      "kind": "bridge",
+      "rect": [
+        23.75,
+        18,
+        28.25,
+        21.1
+      ]
+    },
+    {
+      "id": "left",
+      "rect": [
+        -46,
+        -18,
+        -40,
+        21
+      ],
+      "height": 4,
+      "kind": "technical_zone"
+    },
+    {
+      "id": "left_inner",
+      "rect": [
+        -34,
+        -18,
+        -24,
+        2
+      ],
+      "height": 4,
+      "kind": "technical_zone"
+    },
+    {
+      "id": "right",
+      "rect": [
+        40,
+        -18,
+        46,
+        21
+      ],
+      "height": 4,
+      "kind": "technical_zone"
+    },
+    {
+      "id": "right_inner",
+      "rect": [
+        24,
+        -18,
+        30.200000000000003,
+        2
+      ],
+      "height": 4,
+      "kind": "technical_zone"
+    },
+    {
+      "id": "polisa_pad_01",
+      "rect": [
+        -41.25,
+        27.464100000000002,
+        -27.75,
+        45.9641
+      ],
+      "kind": "pad"
+    },
+    {
+      "id": "polisa_pad_02",
+      "rect": [
+        -27.25,
+        27.464100000000002,
+        -13.75,
+        45.9641
+      ],
+      "kind": "pad"
+    },
+    {
+      "id": "polisa_pad_03",
+      "rect": [
+        -8.0,
+        27.464100000000002,
+        8.0,
+        46.4641
+      ],
+      "kind": "pad"
+    },
+    {
+      "id": "polisa_pad_04",
+      "rect": [
+        10.0,
+        27.4641,
+        18.0,
+        33.4641
+      ],
+      "kind": "pad"
+    },
+    {
+      "id": "polisa_pad_05",
+      "rect": [
+        20.0,
+        27.4641,
+        28.0,
+        33.4641
+      ],
+      "kind": "pad"
+    },
+    {
+      "id": "polisa_pad_06",
+      "rect": [
+        10.0,
+        36.1244,
+        18.0,
+        42.1244
+      ],
+      "kind": "pad"
+    },
+    {
+      "id": "polisa_pad_07",
+      "rect": [
+        20.0,
+        36.1244,
+        28.0,
+        42.1244
+      ],
+      "kind": "pad"
+    }
+  ],
+  "layout_sha256": "7fa4fcc5f5549664101e4724c979fda5f2f59dc1ee836603ad884518bc167dbc",
+  "production_lobby": {
+    "schema": "polisar_tripo_production_lobby.v1",
+    "origin_plane": [
+      0,
+      -70
+    ],
+    "center": [
+      0,
+      10
+    ],
+    "floor_height": 0.04,
+    "rect": [
+      -10.816657066345215,
+      -0.74737548828125,
+      10.816657066345215,
+      20.74737548828125
+    ],
+    "doors": {
+      "west": {
+        "center": [
+          -10.81666,
+          10.0
+        ],
+        "width": 2.5,
+        "sampled_clear_height": 2.44272
+      },
+      "east": {
+        "center": [
+          10.81666,
+          10.0
+        ],
+        "width": 2.5,
+        "sampled_clear_height": 2.44272
+      },
+      "front": {
+        "center": [
+          0.0,
+          20.74738
+        ],
+        "width": 2.5,
+        "sampled_clear_height": 2.44272
+      },
+      "rear": {
+        "center": [
+          0.0,
+          -0.74738
+        ],
+        "width": 2.5,
+        "sampled_clear_height": 2.44272
+      }
+    },
+    "mesh_sha256": "abdfdc99ea68b51f899f1c5cf791815ee97104fbae1a129555246b3b1e451d58",
+    "triangles": 29882
+  },
+  "network_modules": [
+    {
+      "id": "Waffen",
+      "kind": "crossing",
+      "center": [
+        -16,
+        -5.8
+      ],
+      "size": [
+        6.4,
+        6.4
+      ]
+    },
+    {
+      "id": "Ruestung",
+      "kind": "crossing",
+      "center": [
+        0,
+        -5.8
+      ],
+      "size": [
+        6.4,
+        6.4
+      ]
+    },
+    {
+      "id": "Technik",
+      "kind": "crossing",
+      "center": [
+        16,
+        -5.8
+      ],
+      "size": [
+        6.4,
+        6.4
+      ]
+    },
+    {
+      "id": "Ladenreihe_1",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        -8.0,
+        -5.8
+      ],
+      "size": [
+        6.4,
+        9.600000000000001
+      ],
+      "yaw": 90
+    },
+    {
+      "id": "Ladenreihe_2",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        8.0,
+        -5.8
+      ],
+      "size": [
+        6.4,
+        9.600000000000001
+      ],
+      "yaw": 90
+    },
+    {
+      "id": "Anleger_01_Verwaltung",
+      "kind": "crossing",
+      "center": [
+        -35.75,
+        24.23205
+      ],
+      "size": [
+        6.4,
+        6.4
+      ]
+    },
+    {
+      "id": "Versorgung",
+      "kind": "crossing",
+      "center": [
+        -26,
+        24.23205
+      ],
+      "size": [
+        4.6,
+        6.4
+      ]
+    },
+    {
+      "id": "Anleger_02",
+      "kind": "crossing",
+      "center": [
+        -20.5,
+        24.23205
+      ],
+      "size": [
+        4.6,
+        6.4
+      ]
+    },
+    {
+      "id": "Westlicher_Zugang",
+      "kind": "crossing",
+      "center": [
+        -15.5,
+        24.23205
+      ],
+      "size": [
+        4.0,
+        6.4
+      ]
+    },
+    {
+      "id": "Anleger_03_Globusraum",
+      "kind": "crossing",
+      "center": [
+        0,
+        24.23205
+      ],
+      "size": [
+        6.4,
+        6.4
+      ]
+    },
+    {
+      "id": "Anleger_04_Weststeg",
+      "kind": "crossing",
+      "center": [
+        15,
+        24.23205
+      ],
+      "size": [
+        7.0,
+        6.4
+      ]
+    },
+    {
+      "id": "Anleger_05_Fracht",
+      "kind": "crossing",
+      "center": [
+        25,
+        24.23205
+      ],
+      "size": [
+        7.0,
+        6.4
+      ]
+    },
+    {
+      "id": "Klinik",
+      "kind": "crossing",
+      "center": [
+        32.7,
+        24.23205
+      ],
+      "size": [
+        5.2,
+        6.4
+      ]
+    },
+    {
+      "id": "Quergang_1",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        -30.424999999999997,
+        24.23205
+      ],
+      "size": [
+        6.4,
+        4.2499999999999964
+      ],
+      "yaw": 90
+    },
+    {
+      "id": "Quergang_4",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        -8.35,
+        24.23205
+      ],
+      "size": [
+        6.4,
+        10.3
+      ],
+      "yaw": 90
+    },
+    {
+      "id": "Quergang_5",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        7.35,
+        24.23205
+      ],
+      "size": [
+        6.4,
+        8.3
+      ],
+      "yaw": 90
+    },
+    {
+      "id": "Quergang_6",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        20.0,
+        24.23205
+      ],
+      "size": [
+        6.4,
+        3.0
+      ],
+      "yaw": 90
+    },
+    {
+      "id": "Quergang_7",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        29.3,
+        24.23205
+      ],
+      "size": [
+        6.4,
+        1.6000000000000014
+      ],
+      "yaw": 90
+    },
+    {
+      "id": "Westlicher_Fensterflur_Globusabzweig",
+      "kind": "crossing",
+      "center": [
+        -16,
+        10.0
+      ],
+      "size": [
+        4.0,
+        6.4
+      ]
+    },
+    {
+      "id": "Westlicher_Fensterflur_Laeden",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        -16,
+        2.1
+      ],
+      "size": [
+        4.0,
+        9.399999999999999
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "Westlicher_Fensterflur_Anleger",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        -16,
+        17.116025
+      ],
+      "size": [
+        4.0,
+        7.832050000000002
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "Westlicher_Fensterflur_Globus",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        -12.40833,
+        10.0
+      ],
+      "size": [
+        3.6,
+        3.1833399999999994
+      ],
+      "yaw": 90
+    },
+    {
+      "id": "Oestlicher_Fensterflur_Globusabzweig",
+      "kind": "crossing",
+      "center": [
+        16,
+        10.0
+      ],
+      "size": [
+        4.0,
+        6.4
+      ]
+    },
+    {
+      "id": "Oestlicher_Fensterflur_Laeden",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        16,
+        2.1
+      ],
+      "size": [
+        4.0,
+        9.399999999999999
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "Oestlicher_Fensterflur_Anleger",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        16,
+        17.116025
+      ],
+      "size": [
+        4.0,
+        7.832050000000002
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "Oestlicher_Fensterflur_Globus",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        12.40833,
+        10.0
+      ],
+      "size": [
+        3.6,
+        3.1833399999999994
+      ],
+      "yaw": 90
+    },
+    {
+      "id": "Ruestung_Globusraum",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        0,
+        -1.6736877441406248
+      ],
+      "size": [
+        4.3,
+        1.8526245117187496
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "Versorgungsteg",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        -26,
+        19.516025
+      ],
+      "size": [
+        4.5,
+        3.0320500000000017
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "Frachtsteg",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        26,
+        19.516025
+      ],
+      "size": [
+        4.5,
+        3.0320500000000017
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "administration_corridor",
+      "kind": "corridor",
+      "asset": "service_west",
+      "center": [
+        -37.0,
+        -0.5
+      ],
+      "size": [
+        6,
+        43
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "medical_corridor",
+      "kind": "corridor",
+      "asset": "service_east",
+      "center": [
+        32.7,
+        -0.8119999999999994
+      ],
+      "size": [
+        5.0,
+        43.623999999999995
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "Anleger_06",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        14,
+        34.794250000000005
+      ],
+      "size": [
+        3.0,
+        2.6602999999999994
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "Anleger_07",
+      "kind": "corridor",
+      "asset": "straight",
+      "center": [
+        24,
+        34.794250000000005
+      ],
+      "size": [
+        3.0,
+        2.6602999999999994
+      ],
+      "yaw": 0
+    }
+  ],
+  "fitout": [
+    {
+      "kind": "terminal",
+      "center": [
+        -37,
+        -37.9
+      ],
+      "size": [
+        2.05,
+        0.91
+      ]
+    },
+    {
+      "kind": "terminal",
+      "center": [
+        28.2,
+        -33.85
+      ],
+      "size": [
+        2.05,
+        0.91
+      ]
+    },
+    {
+      "kind": "bed",
+      "center": [
+        29.1,
+        -36.45
+      ],
+      "size": [
+        1.2,
+        2.5
+      ]
+    },
+    {
+      "kind": "bed",
+      "center": [
+        32.7,
+        -36.45
+      ],
+      "size": [
+        1.2,
+        2.5
+      ]
+    },
+    {
+      "kind": "bed",
+      "center": [
+        36.35,
+        -36.85
+      ],
+      "size": [
+        1.2,
+        2.5
+      ]
+    },
+    {
+      "kind": "bed",
+      "center": [
+        36.45,
+        -33.95
+      ],
+      "size": [
+        1.2,
+        2.5
+      ]
+    },
+    {
+      "kind": "bed",
+      "center": [
+        35.7,
+        -31.2
+      ],
+      "size": [
+        1.2,
+        2.5
+      ]
+    },
+    {
+      "kind": "cabinet",
+      "center": [
+        27.7,
+        -31.6
+      ],
+      "size": [
+        1.7,
+        0.62
+      ]
+    },
+    {
+      "kind": "cabinet",
+      "center": [
+        27.7,
+        -28.35
+      ],
+      "size": [
+        1.7,
+        0.62
+      ]
+    },
+    {
+      "kind": "cabinet",
+      "center": [
+        38.2,
+        -37.5
+      ],
+      "size": [
+        1.7,
+        0.62
+      ]
+    },
+    {
+      "kind": "monitor",
+      "center": [
+        30.6,
+        -33.65
+      ],
+      "size": [
+        0.85,
+        0.65
+      ]
+    }
+  ],
+  "administration": {
+    "center": [
+      -37,
+      -32
+    ],
+    "scale": 20.0,
+    "floor_offset": -1.34,
+    "blockers": [
+      [
+        -44.8,
+        -42,
+        -43.3,
+        -22
+      ],
+      [
+        -30.7,
+        -42,
+        -29.2,
+        -22
+      ],
+      [
+        -44.8,
+        -42,
+        -29.2,
+        -39.6
+      ],
+      [
+        -44.8,
+        -23.8,
+        -39.16,
+        -22
+      ],
+      [
+        -34.84,
+        -23.8,
+        -29.2,
+        -22
+      ]
+    ],
+    "door": [
+      -37,
+      -22.56
+    ],
+    "door_width": 4.32,
+    "door_height": 2.45,
+    "terminal": [
+      -37,
+      -36.7
+    ],
+    "terminal_model": [
+      -37,
+      -37.9
+    ],
+    "file": "verwaltung_spielmass.glb",
+    "fitout_floor": [
+      -42.8,
+      -39.4,
+      -31.2,
+      -25.05
+    ]
+  },
+  "medical": {
+    "center": [
+      32.7,
+      -31.5
+    ],
+    "scale": 20.0,
+    "width_scale": 17.0,
+    "floor_offset": -2.2,
+    "blockers": [
+      [
+        24.200000000000003,
+        -40.376,
+        26.28636363636364,
+        -22.624
+      ],
+      [
+        39.11363636363637,
+        -40.376,
+        41.2,
+        -22.624
+      ],
+      [
+        24.200000000000003,
+        -40.376,
+        41.2,
+        -38.6
+      ],
+      [
+        24.200000000000003,
+        -24.9,
+        30.864000000000004,
+        -22.624
+      ],
+      [
+        34.536,
+        -24.9,
+        41.2,
+        -22.624
+      ]
+    ],
+    "door": [
+      32.7,
+      -22.9
+    ],
+    "door_width": 3.6719999999999997,
+    "door_height": 2.45,
+    "treatment": [
+      34.5,
+      -31.8
+    ],
+    "bed_model": [
+      36.45,
+      -33.95
+    ],
+    "fitout_floor": [
+      26.054545454545455,
+      -38.55,
+      39.34545454545455,
+      -24.7
+    ],
+    "threshold_depth": 2.0,
+    "entry_label_size": 0.045,
+    "treatment_label": {
+      "position": [
+        32.0,
+        -31.2
+      ],
+      "height": 2.2,
+      "pixel_size": 0.025
+    }
+  },
+  "shop_modules": {
+    "infantry": {
+      "id": "infantry",
+      "title": "WAFFEN",
+      "center": [
+        -16.0,
+        -17.0
+      ],
+      "file": "polisar_shop_infantry.glb",
+      "door": [
+        -16.0,
+        -9.0
+      ],
+      "door_width": 4.1,
+      "door_height": 2.44272,
+      "source": "shop_waffen.glb",
+      "source_sha256": "176001e5381e16a37e4cc8906d2e4e27754927119743a44070053dbbdefe18dc",
+      "export_sha256": "b89a7f0f6ac00c518d5b7e851a30c69a507e1353e968c79b169f4aa2b68c3bba"
+    },
+    "armor": {
+      "id": "armor",
+      "title": "RÜSTUNG",
+      "center": [
+        0.0,
+        -17.0
+      ],
+      "file": "polisar_shop_armor.glb",
+      "door": [
+        0.0,
+        -9.0
+      ],
+      "door_width": 4.1,
+      "door_height": 2.44272,
+      "source": "shop_ruestung.fbx",
+      "source_sha256": "0029525a533262478d69157d1e8effee22e6c991eca5b7ca72322a4193a5f245",
+      "export_sha256": "7677769239910c8881caf79e227917141ca9029de381bcde51fbeb150032a72c"
+    },
+    "supplies": {
+      "id": "supplies",
+      "title": "VERSORGUNG",
+      "center": [
+        -26.0,
+        11.219999999999999
+      ],
+      "file": "polisar_shop_supplies.glb",
+      "door": [
+        -26.0,
+        18.0
+      ],
+      "door_width": 4.1,
+      "door_height": 2.44272,
+      "source": "shop_versorgung.fbx",
+      "source_sha256": "e7c17cdf7008102b3f34ef0b1eac0ceeb79be476c9527daec3ac9d737b6b6cfb",
+      "export_sha256": "08213ed588a1dbd0b600e097b48926ee89447ce3dda69dbf3269813233b5a78d",
+      "yaw": 0
+    },
+    "engineering": {
+      "id": "engineering",
+      "title": "TECHNIK",
+      "center": [
+        16.0,
+        -15.11
+      ],
+      "file": "polisar_shop_engineering.glb",
+      "door": [
+        16.0,
+        -9.0
+      ],
+      "door_width": 4.1,
+      "door_height": 2.44272,
+      "source": "shop-dinge.fbx",
+      "source_sha256": "d9cd6958fad7c8c61f5371041f005ce1dbc0c7924e94da6dbfa6150c375b41e4",
+      "export_sha256": "4d74da649156ed60a4ba9ef2ed061dcfbd77c80f602c904c5e765fe545a30201"
+    },
+    "freight": {
+      "id": "freight",
+      "title": "LAGER & WERKSTATT",
+      "center": [
+        26.0,
+        11.71
+      ],
+      "file": "polisar_shop_freight.glb",
+      "door": [
+        26.0,
+        18.0
+      ],
+      "door_width": 4.1,
+      "door_height": 2.44272,
+      "source": "Lager&Workshop.fbx",
+      "source_sha256": "48996f92c4000df20742960e9ab9f1a8b2e1b7c7a0e2afc1e0e10d32289910ed",
+      "export_sha256": "bf8b84e8ebce38b017e179e81648502ccc51fccab5611693f69de620b36d649c",
+      "yaw": 0
+    }
+  }
+}

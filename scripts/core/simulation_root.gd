@@ -122,7 +122,7 @@ func plan_base_ground_approaches(owner:Node,unit_ids:PackedStringArray,anchor:Ve
 		var grid:Vector2i=snapshot.units_by_id[id].grid
 		snapshot.units_by_id.erase(id)
 		if snapshot.occupant_by_grid.get(grid)==id:snapshot.occupant_by_grid.erase(grid)
-	var plan:Dictionary=HEX_ADMISSION_SCRIPT.new().plan_group(unit_ids,anchor,_hex_ground_registry,snapshot,19)
+	var plan:Dictionary=HEX_ADMISSION_SCRIPT.new().plan_group(unit_ids,anchor,_hex_ground_registry,snapshot,19,unit_ids.size()>1)
 	if not plan.ok:return plan
 	for entry in plan.placements:
 		if HEX_GRID_SCRIPT.distance(anchor,entry.grid)>2:return {"ok":false,"reason":"boarding_approach_unavailable"}
@@ -2886,6 +2886,10 @@ func get_hex_unit_state(unit_id: String) -> Dictionary:
 	return _hex_ground_runtime.read_unit(unit_id) if is_hex_ground_runtime_active() else {}
 
 
+func get_hex_unit_sight_state(unit_id: String) -> Dictionary:
+	return _hex_ground_runtime.read_unit_sight_state(unit_id) if is_hex_ground_runtime_active() else {}
+
+
 ## Read-only lifetime of an admitted actor; never an admission or command token.
 func get_hex_actor_execution_binding(unit_id:String)->Dictionary:
 	if not is_hex_ground_runtime_active() or not _hex_ground_runtime.has_unit(unit_id):return {}
@@ -2897,6 +2901,72 @@ func get_hex_actor_execution_binding(unit_id:String)->Dictionary:
 	var result:Dictionary=_hex_payload_identity(unit_id)
 	result["root_id"]=get_instance_id()
 	return result
+
+
+## The active station map authors the treatment cell; the registry owns its usable neighbors.
+func get_polisa_clinic_site() -> Dictionary:
+	if is_queued_for_deletion() or not is_hex_ground_runtime_active() or get_parent().get_meta("location_id", "") != "polisa":
+		return {}
+	var setup := get_node_or_null("../MissionSetup")
+	var map := setup.get("_loaded_terrain_map_data") as TerrainMapData if setup != null else null
+	if map == null or map.has_load_issue() or not map.has_marker("medical_treatment"):
+		return {}
+	var position := map.get_marker_position("medical_treatment", Vector2.INF)
+	if not position.is_finite():
+		return {}
+	var grid: Vector2i = _hex_ground_registry.world_to_grid(position)
+	if not _hex_ground_registry.is_walkable(grid):
+		return {}
+	return {"grid":grid,"neighbors":_hex_ground_registry.get_legal_hex_neighbors(grid)}
+
+
+func get_polisa_clinic_patient(craft_id: String, unit_id: String) -> Dictionary:
+	var site := get_polisa_clinic_site()
+	if site.is_empty():
+		return {"ok":false,"reason":"clinic_unavailable"}
+	var visits: Dictionary = get_parent().get_meta("singleplayer_visit_identities", {})
+	var visit: Dictionary = visits.get(craft_id, {})
+	var controller := get_node_or_null("../TacticalController")
+	if unit_id.is_empty() or visit.get("craft_id") != craft_id or controller == null or not controller.has_method("_campaign_craft_crew_ids"):
+		return {"ok":false,"reason":"patient_unavailable"}
+	# The transport readout includes the craft's assigned pilot, who may not be a passenger.
+	var crew: PackedStringArray = controller.call("_campaign_craft_crew_ids", craft_id)
+	if not crew.has(unit_id):
+		return {"ok":false,"reason":"patient_unavailable"}
+	var actor = _known_units_by_id.get(unit_id)
+	if not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.is_inside_tree():
+		return {"ok":false,"reason":"patient_unavailable"}
+	if not actor.has_method("get_health") or not actor.has_method("get_max_health_points") or not actor.has_method("get_vital_state"):
+		return {"ok":false,"reason":"patient_unavailable"}
+	var binding := get_hex_actor_execution_binding(unit_id)
+	var ground := get_hex_unit_state(unit_id) if not binding.is_empty() else {}
+	var health: int = actor.get_health()
+	var vital: String = actor.get_vital_state()
+	var mobile := not ground.is_empty() and vital == "fit" and health > 0
+	var nearby: bool = mobile and (ground.grid == site.grid or site.neighbors.has(ground.grid))
+	return {"ok":true,"health":health,"max_health":actor.get_max_health_points(),"vital_state":vital,"mobile":mobile,"at_clinic":nearby,"clinic_grid":site.grid}
+
+
+## Commit only at the actual treatment cell, through the same unit heal as a medic.
+func treat_polisa_ground_patient(craft_id: String, unit_id: String) -> Dictionary:
+	if not is_inside_tree() or get_tree().paused or _should_skip_local_tick_processing():
+		return {"ok":false,"reason":"clinic_unavailable"}
+	var controller := get_node_or_null("../TacticalController")
+	if controller == null or not controller.call("_is_parked_campaign_dropship", craft_id):
+		return {"ok":false,"reason":"clinic_unavailable"}
+	var patient := get_polisa_clinic_patient(craft_id, unit_id)
+	if not patient.ok:
+		return patient
+	if not patient.mobile:
+		return {"ok":false,"reason":"patient_unavailable"}
+	if not patient.at_clinic:
+		return {"ok":false,"reason":"patient_not_at_clinic"}
+	var amount: int = int(patient.max_health) - int(patient.health)
+	if amount <= 0:
+		return {"ok":false,"reason":"patient_healthy"}
+	if not _apply_heal_effect({"unit_id":unit_id,"amount":amount}):
+		return {"ok":false,"reason":"treatment_changed"}
+	return {"ok":true,"unit_id":unit_id,"restored_health":amount}
 
 
 var _hex_checkpoint_transaction:RefCounted
@@ -3025,6 +3095,25 @@ func commit_hex_ground_plan(plan: Dictionary, expected_revision: int) -> Diction
 	if result.ok:
 		for segment in plan.accepted_steps:_hex_visual_unit_ids[segment.unit_id]=true
 	return result
+
+
+## The explicit release firefight fixture may place a grounded test actor.
+## Use the same occupancy and projection owners as an ordinary relocation.
+func relocate_hex_actor_for_release_firefight(unit_id: String, target: Vector2i) -> Dictionary:
+	if _has_active_multiplayer_peer() and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return {"ok": false, "reason": "networked_test_fixture"}
+	if get_hex_actor_execution_binding(unit_id).is_empty():
+		return {"ok": false, "reason": "unavailable_test_actor"}
+	var mask := _get_hex_respawn_ship_mask()
+	if not mask.get("ok", false) or mask.blocked_cells.has(target):
+		return {"ok": false, "reason": "ship_mask_unavailable" if not mask.get("ok", false) else "ship_cell"}
+	var moved: Dictionary = _hex_ground_runtime.relocate_unit(unit_id, target, get_hex_ground_revision())
+	if not moved.get("ok", false):
+		return moved
+	_hex_movement_runtime.release_unit(unit_id)
+	_hex_visual_unit_ids[unit_id] = true
+	_project_hex_ground_actors(0.0)
+	return moved
 
 
 func get_hex_ground_events() -> Array[Dictionary]:
@@ -4951,6 +5040,14 @@ func _process(_delta: float) -> void:
 	_prune_incoming_snapshot_chunks(-1)
 
 
+# Checkpoint readers must wait for all synchronous tick listeners, even after
+# is_processing_tick has been released for the existing runtime contracts.
+var _checkpoint_tick_notification_depth: int = 0
+var _checkpoint_tick_lifetime: WeakRef
+
+func is_checkpoint_tick_notification_busy() -> bool:
+	return is_queued_for_deletion() or int(_checkpoint_tick_notification_depth) != 0
+
 # Commands are committed before effects on every authoritative physics tick.
 func _physics_process(delta: float) -> void:
 	if _should_skip_local_tick_processing():
@@ -5032,7 +5129,12 @@ func _physics_process(delta: float) -> void:
 	# G5d: Rueckrufe von tick_processed (Gefechtstreiber, Befehlsausfuehrung, Zeitgeber) lesen den exakten Tickstand, auch wenn
 	# Effekte oder Abstandspruefung nach der Bewegung etwas verschoben haben.
 	_project_hex_ground_actors(0.0)
+	_checkpoint_tick_notification_depth = int(_checkpoint_tick_notification_depth) + 1
+	if _checkpoint_tick_lifetime == null: _checkpoint_tick_lifetime = weakref(self)
+	var notification_lifetime: WeakRef = _checkpoint_tick_lifetime
 	tick_processed.emit(tick_counter)
+	if not is_instance_valid(notification_lifetime.get_ref()): return
+	_checkpoint_tick_notification_depth -= 1
 	if host_tick_probe_enabled:
 		_record_host_tick_probe_sample(Time.get_ticks_usec() - host_probe_started_usec)
 	if profile_enabled:
@@ -6085,7 +6187,25 @@ func _apply_unit_command_status(cmd: Dictionary, unit = null) -> bool:
 			# An authoritative untokenized Hold supersedes already queued Moves.
 			_latest_command_token_by_unit_id[unit_id] = ""
 	_apply_unit_command_facing(cmd, target_unit)
+	_queue_take_cover_facing(cmd, unit_id, command_token)
 	return true
+
+
+func _queue_take_cover_facing(cmd: Dictionary, unit_id: String, command_token: String) -> void:
+	if not is_hex_ground_runtime_active() or _extract_command_type(cmd) != "hold_position" or cmd.get("source_command_type") != "take" or command_token.is_empty():
+		return
+	var target: Variant = cmd.get("take_cover_sector")
+	if not target is Vector2 or not target.is_finite():
+		return
+	var state := get_hex_unit_state(unit_id)
+	if state.is_empty():
+		return
+	var offset: Vector2 = _hex_ground_registry.call("world_to_grid_float", target) - Vector2(state.grid)
+	if offset.length_squared() <= 0.0001:
+		return
+	var bearing: float = HEX_GRID_SCRIPT.axial_to_plane(offset).angle()
+	var direction := posmod(roundi(-bearing / (PI / 3.0)), 6)
+	queue_hex_facing_intent(unit_id, direction, command_token + ":cover_sector", "security_assignment")
 
 
 func _apply_unit_command_facing(cmd: Dictionary, unit) -> void:
@@ -7631,30 +7751,30 @@ func _extract_damage_roll(effect: Dictionary) -> float:
 	return get_next_combat_roll()
 
 
-func _apply_heal_effect(effect: Dictionary) -> void:
+func _apply_heal_effect(effect: Dictionary) -> bool:
 	var unit_id: String = String(effect.get("unit_id", ""))
 	if unit_id.is_empty():
 		push_warning("SimulationRoot heal effect expects a non-empty unit_id.")
-		return
+		return false
 
 	var unit = _resolve_unit(unit_id)
 	if unit == null:
 		push_warning("SimulationRoot could not resolve the target unit for a heal effect.")
-		return
+		return false
 
 	if not unit.has_method("apply_heal"):
 		push_warning("SimulationRoot heal effect expects a unit with apply_heal().")
-		return
+		return false
 
 	var heal_amount: int = _extract_int(effect.get("amount", 0))
 	if heal_amount <= 0:
 		push_warning("SimulationRoot heal effect expects a positive amount value.")
-		return
+		return false
 
 	var healer_team_id: String = String(effect.get("healer_team_id", ""))
 	if not healer_team_id.is_empty() and unit.has_method("get_team_id"):
 		if healer_team_id != String(unit.call("get_team_id")):
-			return
+			return false
 
 	var heal_context: Dictionary = {
 		"effect_type": "heal",
@@ -7662,7 +7782,7 @@ func _apply_heal_effect(effect: Dictionary) -> void:
 		"healer_unit_id": String(effect.get("healer_unit_id", "")),
 		"healer_team_id": healer_team_id,
 	}
-	unit.call("apply_heal", heal_amount, heal_context)
+	return bool(unit.call("apply_heal", heal_amount, heal_context))
 
 
 func _apply_bleedout_effect(effect: Dictionary) -> void:

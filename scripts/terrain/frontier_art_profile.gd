@@ -4,6 +4,7 @@ extends RefCounted
 
 const PROFILE_ID := "frontier_illustrated_v1"
 const GROUND_SHADER = preload("res://shaders/terrain/frontier_ground.gdshader")
+const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const SURFACE_COLORS := {
 	"ground": Color("a65c40"),
 	"sand": Color("cf8a57"),
@@ -15,6 +16,7 @@ var _materials: Dictionary = {}
 var _blend: Dictionary = {}
 var _blend_texture: ImageTexture
 var _world_to_grid := Vector4(1,0,0,1)
+var _reference_painted_palette := false
 var homebase_palette: bool = false
 var quiet_tactical_surface: bool = false
 ## Render-only: true when sand cells are narrow strips on firmer ground.
@@ -51,10 +53,10 @@ const CLIFF_TEXTURE_STRENGTH := 1.0
 const CLIFF_TILE_METERS := 3.0        # Kantenlaenge einer Wandkachel in Metern
 const CLIFF_TEX_OVERRIDE_ENV := "SB_CLIFF_TEX_OVERRIDE"
 ## Paket K2: Fuss der Klippenwand. Sandsaum im Shader (0 = kein Saum, Bild wie vorher) und Geroell als Sammelzeichnung.
-## Umrechnung Einsatzkarte: 0,2908 Welteinheiten je Meter (wie units_per_meter_mission der Staubdaten).
+## Sandsaum und Geröll verwenden das Metermaß des Einsatzfelds.
 const CLIFF_FOOT_SAND_STRENGTH := 1.0
 const CLIFF_FOOT_SAND_METERS := 0.8           # Hoehe des Saums an der Wand in Metern (Bjoern 28.11.)
-const CLIFF_FOOT_UNITS_PER_METER := 0.2908
+const CLIFF_FOOT_UNITS_PER_METER := FIELD_SCALE.UNITS_PER_METER
 const CLIFF_RUBBLE_ENABLED := true             # false = keine Steine am Wandfuss
 const CLIFF_RUBBLE_DENSITY := 1.0              # 1 = im Mittel ein Stein je zwei Wandstuecke; 0 = keine
 const CLIFF_RUBBLE_HIDE_SIZE := 56.0           # Kameragroesse, ab der das Geroell ausgeblendet ist (Uebersicht)
@@ -83,7 +85,7 @@ static func register_ground_material(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("ground_tiles_enabled", ground_tiles_enabled)
 	material.set_shader_parameter("ground_tile_meters", GROUND_TILE_METERS)
 	material.set_shader_parameter("cliff_texture_strength", cliff_texture_strength())
-	material.set_shader_parameter("cliff_tile_meters", CLIFF_TILE_METERS)
+	material.set_shader_parameter("cliff_tile_meters", CLIFF_TILE_METERS * FIELD_SCALE.UNITS_PER_METER)
 	material.set_shader_parameter("cliff_foot_sand_strength", cliff_foot_sand_strength())
 	material.set_shader_parameter("cliff_foot_sand_height", CLIFF_FOOT_SAND_METERS * CLIFF_FOOT_UNITS_PER_METER)
 	material.set_shader_parameter("ground_tile_brightness", GROUND_TILE_BRIGHTNESS)
@@ -638,7 +640,16 @@ func configure_surface_blend(tiles: Array, axis_q: Vector2, axis_r: Vector2, pre
 	_world_to_grid=Vector4(inverse.x.x,inverse.y.x,inverse.x.y,inverse.y.y)
 	for material in _materials.values(): _apply_blend(material,bool(material.get_shader_parameter("rock_strata")))
 
+func set_reference_painted_palette(enabled: bool) -> void:
+	if _reference_painted_palette == enabled:
+		return
+	_reference_painted_palette = enabled
+	for material: ShaderMaterial in _materials.values():
+		material.set_shader_parameter("reference_painted_palette", enabled)
+
+
 func _apply_blend(material: ShaderMaterial, rock: bool) -> void:
+	material.set_shader_parameter("reference_painted_palette", _reference_painted_palette)
 	material.set_shader_parameter("homebase_palette", homebase_palette)
 	material.set_shader_parameter("mission_variation", _mission_variation_value())
 	material.set_shader_parameter("quiet_tactical_surface", quiet_tactical_surface)

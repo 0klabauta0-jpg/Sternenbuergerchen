@@ -155,8 +155,11 @@ func set_projection_source(owner: RefCounted, selected_ids: PackedStringArray, s
 	_window_signature = signature
 	_feedback_snapshot_apply_count += 1
 	_presentation_revision += 1
-	_window_anchor.clear()
-	if _window_owner == owner and _scroll != null and _scroll.scroll_vertical > 0 and _window_heights.size() == _window_groups.size():
+	# Coalesced revisions keep the captured anchor until the pending layout.
+	if _window_owner != owner or _scroll == null or _scroll.scroll_vertical <= 0:
+		_window_anchor.clear()
+	elif not _window_groups.is_empty() and _window_heights.size() == _window_groups.size():
+		_window_anchor.clear()
 		var cursor := 0.0
 		var separation := 4 if _release_first_exchange_hud_density_fire_visual_polish_active else 3
 		for index in _window_groups.size():
@@ -308,8 +311,11 @@ func _update_projection_window() -> void:
 	if not _window_anchor.is_empty():
 		var anchor_position := 0.0
 		for index in _window_groups.size():
-			if String(_window_group_value(_window_groups[index], "event_id")) == String(_window_anchor.id):
+			if _window_group_ids[index] == _window_anchor.id:
 				scroll_position = roundi(anchor_position + float(_window_anchor.offset))
+				var row_end := anchor_position + float(_window_heights[index])
+				if scroll_position >= row_end + separation:
+					scroll_position = ceili(row_end) - 1
 				break
 			anchor_position += float(_window_heights[index]) + separation
 		_window_anchor.clear()
@@ -357,8 +363,11 @@ func _update_projection_window() -> void:
 
 
 func set_event_entries(entries: Array, selected_fireteam_ids: PackedStringArray = PackedStringArray(), show_selected_only: Variant = null) -> void:
+	var leaving_window := _window_owner != null
 	_window_owner = null
 	_window_model = null
+	_window_projection_input = null
+	_window_first = ""
 	_window_signature.clear()
 	_window_render_key.clear()
 	_last_feedback_snapshot_signature = ""
@@ -371,7 +380,8 @@ func set_event_entries(entries: Array, selected_fireteam_ids: PackedStringArray 
 	_selected_fireteam_ids = _normalize_fireteam_ids(selected_fireteam_ids)
 	if show_selected_only != null:
 		selected_only = bool(show_selected_only)
-	_refresh_display()
+	# The previous snapshot signature does not describe the indexed controls.
+	_refresh_display(leaving_window)
 
 
 func set_selected_only(is_enabled: bool) -> void:

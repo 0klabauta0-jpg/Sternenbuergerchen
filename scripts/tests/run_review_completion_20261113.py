@@ -34,22 +34,25 @@ def source_files():
                   and (Path(p).suffix in text_extensions or p in changed))
 
 
+def load_isolation():
+    spec = importlib.util.spec_from_file_location('isolation', ROOT/'scripts/tests/run_review2_isolated.py')
+    isolation = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(isolation)
+    return isolation
+
+
 def snapshot_sources(run_id, entries):
     """Copy mutable game code/data before a run, so agents can keep working."""
     target = ROOT/'.godot/completion_snapshots'/run_id
     target.mkdir(parents=True, exist_ok=False)
     baseline = {p: hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in entries}
+    isolation = load_isolation()
     for name in ['scripts', 'scenes', 'maps', 'data', 'shaders']:
         if (ROOT/name).is_dir():
-            shutil.copytree(ROOT/name, target/name, ignore=shutil.ignore_patterns('__pycache__'))
+            shutil.copytree(ROOT/name, target/name, ignore=isolation.ignore_snapshot_entries)
     # Binary assets are immutable during these probes; maps, catalogs, shaders,
     # model selection and visual scripts above are actual isolated copies.
-    for name in ['Assets', 'art', 'addons', 'docs', 'tests', '.godot']:
-        if (ROOT/name).is_dir():
-            subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
-                            'New-Item -ItemType Junction -Path $env:SB_LINK_TARGET -Target $env:SB_LINK_SOURCE | Out-Null'],
-                           env=dict(os.environ, SB_LINK_TARGET=str(target/name), SB_LINK_SOURCE=str(ROOT/name)),
-                           capture_output=True, check=True, timeout=30)
+    isolation.link_runtime_resources(ROOT, target, ('Assets', 'art', 'addons', 'docs', 'tests'), target)
     for source in ROOT.iterdir():
         if source.is_file() and (source.name == 'project.godot' or source.suffix in {'.svg', '.tres', '.res', '.gdextension', '.import'}):
             shutil.copy2(source, target/source.name)
@@ -77,9 +80,7 @@ def main():
         path = Path((args.script or '').removeprefix('res://'))
         if path.is_absolute() or '..' in path.parts or path.suffix != '.gd' or not (ROOT/path).is_file():
             parser.error('--script must name an existing project .gd resource')
-    spec = importlib.util.spec_from_file_location('isolation', ROOT/'scripts/tests/run_review2_isolated.py')
-    isolation = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(isolation)
+    isolation = load_isolation()
     run_id = uuid.uuid4().hex
     out = ROOT/'docs/qa/review_completion_20261113'/args.case/run_id
     out.mkdir(parents=True)
@@ -90,7 +91,7 @@ def main():
         if not source.is_relative_to((ROOT/'.godot/completion_snapshots').resolve()) or not (source/'project.godot').is_file():
             raise RuntimeError('Existing snapshot must be an owned complete private source tree')
         entries = [p for p in entries if (source/p).is_file()]
-    project, app = isolation.create_overlay(source, run_id)
+    project, app = isolation.create_overlay(source, run_id, share_imports=args.case != 'import')
     user = Path(os.environ['APPDATA'])/'Godot/app_userdata'/app
     real_user = Path(os.environ['APPDATA'])/'Godot/app_userdata/Sternenbuergerchen'
     before = fingerprint(real_user)
@@ -168,7 +169,7 @@ def main():
                   log_sha256=hashlib.sha256((out/'output.log').read_bytes()).hexdigest(),
                   private_desktop=desktop_name, desktop_activated=False, os_input_sent=False,
                   renderer='gl_compatibility' if args.native else 'headless',
-                  import_kind='incremental shared resource cache' if args.case == 'import' else None,
+                  import_kind='private resource cache' if args.case == 'import' else None,
                   user_dir=str(user), project=str(project))
     (out/'report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     print(json.dumps({k: report[k] for k in ['case', 'run_id', 'passed', 'assertions', 'failures', 'elapsed_seconds', 'errors', 'guards']}))

@@ -54,7 +54,11 @@ static func load_from_file(path: String) -> TerrainMapData:
 		push_warning("TerrainMapData expected a Dictionary JSON root in: %s" % path)
 		return terrain_map_data
 
-	var root_dict: Dictionary = parsed_json
+	return load_from_dictionary(parsed_json, path)
+
+
+static func load_from_dictionary(root_dict: Dictionary, path: String) -> TerrainMapData:
+	var terrain_map_data := TerrainMapData.new()
 	var canonical_keys: Array = ["map_name", "grid_topology", "mission_slot_count", "grid_size",
 		"tile_size", "grid_origin", "markers", "patrol_paths", "enemy_team_configs",
 		"tiles", "terrain_visual_theme_id", "surface_visual_theme_id",
@@ -757,14 +761,24 @@ func has_authoring_metadata(key: String) -> bool:
 	return _extension_metadata.has(key)
 
 
+func get_authoring_dictionary(key: String) -> Dictionary:
+	var value: Variant = _extension_metadata.get(key, {})
+	return Dictionary(value).duplicate(true) if value is Dictionary else {}
+
+
 func set_place_presentation(presentation: Dictionary) -> void:
 	_place_presentation = presentation.duplicate(true)
+
+
+## Physical relief only. Discrete movement, visibility and checkpoint indices stay in each Hex.
+func get_terrain_relief_scale() -> float:
+	return clampf(float(_place_presentation.get("terrain_relief_scale", 1.0)), 1.0, 1.5)
 
 
 func get_regional_height_step() -> float:
 	if int(_extension_metadata.get("regional_terrain_version", 0)) not in [2, 3]:
 		return 0.0
-	return clampf(float(_extension_metadata.get("regional_height_step", 0.75)), 0.5, 1.0)
+	return clampf(float(_extension_metadata.get("regional_height_step", 0.75)), 0.5, 1.0) * get_terrain_relief_scale()
 
 
 ## New-map authoring only; loading an existing map never calls this opt-in.

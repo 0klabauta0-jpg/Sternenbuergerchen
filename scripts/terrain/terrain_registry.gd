@@ -164,6 +164,40 @@ func register_tile(tile_data) -> void:
 	_bump_revision()
 
 
+## The home construction owner updates existing objects. Validate every
+## expected binding before writing; no callbacks or yields occur in this batch.
+func apply_home_construction_tiles(changes: Array) -> Dictionary:
+	var seen: Dictionary = {}
+	var grids: Array = []
+	for change in changes:
+		if not change is Dictionary or not change.get("grid") is Vector2i or not change.get("values") is Dictionary:
+			return {"ok": false, "reason": "terrain_batch_invalid"}
+		var grid: Vector2i = change.grid
+		var tile: Variant = change.get("tile")
+		var values: Dictionary = change.values
+		if seen.has(grid) or typeof(tile) != TYPE_OBJECT or not is_instance_valid(tile) or _tiles.get(grid) != tile:
+			return {"ok": false, "reason": "terrain_batch_conflict"}
+		# Only the concrete value type is callback-free; an arbitrary registered
+		# object could run setters while the transaction is partially applied.
+		if tile.get_script() != TERRAIN_TILE_DATA_SCRIPT or tile.grid_position != grid:
+			return {"ok": false, "reason": "terrain_batch_conflict"}
+		if values.size() != 4 or not values.get("walkable") is bool or not values.get("blocks_los") is bool or typeof(values.get("cover_value")) != TYPE_INT or typeof(values.get("object_height")) != TYPE_INT:
+			return {"ok": false, "reason": "terrain_batch_invalid"}
+		if values.cover_value < 0 or values.cover_value > 100 or values.object_height < 0 or values.object_height > 3:
+			return {"ok": false, "reason": "terrain_batch_invalid"}
+		seen[grid] = true
+		grids.append(grid)
+	for change: Dictionary in changes:
+		var tile = change.tile
+		var values: Dictionary = change.values
+		tile.walkable = values.walkable
+		tile.blocks_los = values.blocks_los
+		tile.cover_value = values.cover_value
+		tile.object_height = values.object_height
+	notify_tile_data_changed(grids)
+	return {"ok": true}
+
+
 func notify_tile_data_changed(changed_grids: Array = []) -> void:
 	_rebuild_tile_id_lookup()
 	_cover_radius_index_dirty = true

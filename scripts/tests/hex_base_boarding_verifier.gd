@@ -1,5 +1,7 @@
 extends "res://scripts/tests/hex_base_personnel_owner_verifier.gd"
 
+const HOMEBASE_SCREEN := preload("res://scripts/meta/homebase_screen.gd")
+
 class Scope extends Node:
 	var _polisa_shuttle: RefCounted
 	func _home_pad_for(_craft:String)->String:return "pad"
@@ -19,6 +21,14 @@ class FakeShuttle extends RefCounted:
 class RecruitFlow extends Flow:
 	func _find_homebase_aircraft_definition(craft:String)->Dictionary:return {"craft_id":craft} if craft=="away_ship" else {}
 
+class BoardingClearance extends Navigation:
+	const HULL = [Vector2i(3, -1), Vector2i(3, 0), Vector2i(2, 1)]
+	func get_ground_clearance_mask() -> Dictionary:
+		return {"ok":true,"registry_id":terrain.get_instance_id(),"source_signature":"fixture_boarding_hull","blocked_cells":HULL}
+
+class BoardingFlow extends Flow:
+	func _find_homebase_aircraft_definition(craft:String)->Dictionary:return {"craft_id":craft,"type":"cutlass","crew_capacity":8} if craft=="ship" else {}
+
 class Screen extends Node:
 	var payload_craft:=""
 	var boarding_ready:=false
@@ -32,6 +42,7 @@ class Screen extends Node:
 	func _operations_craft_busy(_craft:String)->bool:return false
 	func _operations_payload_craft_for_team(_team:String)->String:return payload_craft
 	func _get_member_unit_ids_for_fireteam(_team:String)->PackedStringArray:return members.duplicate()
+	func _get_homebase_direct_payload_fireteam_ids_for_craft_raw(craft:String)->PackedStringArray:return PackedStringArray(["ft1"]) if payload_craft==craft else PackedStringArray()
 	func _get_assigned_pilot_id(_craft:String)->String:return pilot_id
 	func _get_fireteam_id_for_unit(id:String)->String:return "ft1" if members.has(id) else ""
 	func _request_operation_from_base(operation:String,_payload:Dictionary)->Dictionary:
@@ -62,7 +73,9 @@ class Screen extends Node:
 
 func _finish()->void:
 	if failed==0:
+		_test_group_command_ignores_unit_focus()
 		_test_actual_boarding()
+		_test_boarding_waiters_leave_ingress()
 		_test_remote_binding_release()
 		_test_pilot_member_unboard()
 		_test_station_roster_identity()
@@ -70,6 +83,21 @@ func _finish()->void:
 	print("RESULTS: %d passed, %d failed"%[passed,failed])
 	if failed==0:print("HEX_BASE_BOARDING_PASS")
 	quit(0 if failed==0 else 1)
+
+func _test_group_command_ignores_unit_focus() -> void:
+	var screen := HOMEBASE_SCREEN.new()
+	screen.set("_focused_unit_id", "previous_away_member")
+	screen.set("_singleplayer_command_handler", func(operation: String, data: Dictionary) -> Dictionary:
+		return {"operation": operation, "payload": data})
+	var team := {"craft_id": "ship", "fireteam_id": "ft1", "whole_fireteam": true}
+	for operation: String in ["base_board", "base_unboard"]:
+		var command: Dictionary = screen.request_operation(operation, team)
+		_check(command.operation == operation and command.payload.unit_id == "" and command.payload.fireteam_id == "ft1",
+			"%s uses the requested team even with a different focused person" % operation)
+	var individual: Dictionary = screen.request_operation("base_board", {"craft_id": "ship", "unit_id": "base_person"})
+	_check(individual.payload.unit_id == "base_person", "individual boarding keeps the explicit person")
+	screen.free()
+
 
 func _test_station_roster_identity()->void:
 	var rig:Dictionary=_base_rig()
@@ -113,6 +141,7 @@ func _test_station_shuttle_home_admission()->void:
 
 func _boarding_rig()->Dictionary:
 	var rig:Dictionary=_base_rig()
+	rig.base._flow.set_script(BoardingFlow)
 	rig.scene.set_script(Scope)
 	var screen=Screen.new()
 	rig.scene.add_child(screen)
@@ -123,6 +152,51 @@ func _boarding_rig()->Dictionary:
 	var placements:Array[Dictionary]=[{"unit_id":"base_person","grid":Vector2i.ZERO},{"unit_id":"other","grid":Vector2i(0,1)}]
 	rig.sim.admit_base_ground_people(rig.base,placements)
 	return rig
+
+func _test_boarding_waiters_leave_ingress() -> void:
+	var rig: Dictionary = _boarding_rig()
+	# Recreate the GM02 approach pocket with the same three hull cells.
+	for x in range(-2, 5):
+		for y in range(-2, 3):
+			var grid := Vector2i(x, y)
+			if rig.terrain.get_tile_at_grid(grid) == null:
+				rig.terrain.register_tile(TILE.new({"tile_id":str(grid), "grid_position":grid, "explicit_hex_ramps":true}))
+	var navigation := BoardingClearance.new()
+	navigation.terrain = rig.terrain
+	rig.base._navigation_graph = navigation
+	rig.screen.members.append("other")
+	var additions: Array[Dictionary] = []
+	for entry in [{"unit_id":"third", "grid":Vector2i(-1, 0)}, {"unit_id":"fourth", "grid":Vector2i(0, -1)}]:
+		var actor = BASE_ACTOR.new()
+		actor.unit_id = entry.unit_id
+		rig.base.add_child(actor)
+		rig.units.register_unit(entry.unit_id, actor)
+		rig.sim.register_known_unit(entry.unit_id, actor)
+		rig.base._states[entry.unit_id] = {"unit_id":entry.unit_id,"status":"outside","craft_id":"","bed_id":"","action":{},"last_result":{},"auto_rest_enabled":false}
+		rig.screen.members.append(entry.unit_id)
+		additions.append(entry)
+	var admitted: Dictionary = rig.sim.admit_base_ground_people(rig.base, additions)
+	var result: Dictionary = rig.base._board_team("ship", {"fireteam_id":"ft1"})
+	_check(admitted.ok and result.get("ok", false), "Four actual home actors can request boarding around a three-cell hull pocket")
+	if not admitted.ok or not result.get("ok", false):
+		rig.scene.free()
+		return
+	var goals: Dictionary = {}
+	for id in rig.screen.members:
+		goals[rig.terrain.world_to_grid(rig.base._states[id].action.target)] = true
+	var open_count := 0
+	for goal in goals:
+		for next in rig.terrain.get_legal_hex_neighbors(goal):
+			if not next in BoardingClearance.HULL and not goals.has(next):
+				open_count += 1
+				break
+	_check(goals.size() == 4 and open_count == 4, "Three fellow boarding destinations and the hull cannot seal another boarding goal")
+	rig.screen.boarding_ready = true
+	for step in range(160):
+		rig.sim._physics_process(0.1)
+	_check(rig.screen.board_requests == 1 and not rig.base.is_boarding_in_progress("ship") and rig.sim.get_hex_ground_planning_snapshot().units_by_id.is_empty(),
+		"All four people reach their approach through shared movement before a single transport commit")
+	rig.scene.free()
 
 func _test_actual_boarding()->void:
 	var rig:Dictionary=_boarding_rig()

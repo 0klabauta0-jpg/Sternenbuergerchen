@@ -1,6 +1,14 @@
 class_name BaseInteriorNavigation
 extends RefCounted
 ## Static authored clearance map. Original coarse MapData remains render authority.
+const CAMPAIGN_BASE_PATH := "res://maps/campaign_intro_base.json"
+const FIELD_ASSET_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
+const BUNK_SIZE := Vector3(0.94, 0.48, 2.10) * FIELD_ASSET_SCALE.HOME_UNITS_PER_METER
+const BUNK_PILLOW := Vector3(0.61, 0.12, 0.36) * FIELD_ASSET_SCALE.HOME_UNITS_PER_METER
+const BUNK_CLEARANCE := 0.18
+const BUNK_APPROACH := 0.66
+const BUNK_SLEEP_HEIGHT := 0.57 * FIELD_ASSET_SCALE.HOME_UNITS_PER_METER
+const BUNK_SLEEP_PIVOT := 0.30
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const NAV_PATH := "res://maps/base_interior_navigation.json"
 const SCALE := 4
@@ -16,15 +24,21 @@ static func load_map(base_path: String):
   preload("res://scripts/terrain/homebase_rock_rules.gd").apply_fine(data)
  if supports(base_path): STRUCTURE_BLOCKING.apply_to_map(data)
  return data
-static func layout(base_path: String) -> Dictionary:
- layout_file_read_count += 1
- var source: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(base_path))
- if not supports(base_path): return Dictionary(source.get("homebase_exploration",{})).duplicate(true)
- layout_file_read_count += 1
- var nav: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(NAV_PATH))
- var result: Dictionary = Dictionary(nav.get("homebase_exploration",{})).duplicate(true)
- # Neue Gebaeudemodelle: Terminal-Lagen als Ueberlagerung (data/visual/structure_model_overrides.json), nicht in der Karte.
- STRUCTURE_BLOCKING.apply_to_layout(result)
+static func layout(base_path: String, navigation_map: RefCounted = null) -> Dictionary:
+ var uses_interior_map := supports(base_path)
+ var result: Dictionary
+ if navigation_map != null:
+  result = navigation_map.get_authoring_dictionary("homebase_exploration")
+ else:
+  layout_file_read_count += 1
+  var source: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(base_path))
+  if uses_interior_map:
+   layout_file_read_count += 1
+   source = JSON.parse_string(FileAccess.get_file_as_string(NAV_PATH))
+  result = Dictionary(source.get("homebase_exploration", {})).duplicate(true)
+ if uses_interior_map:
+  # Terminal-Lagen aus data/visual/structure_model_overrides.json überlagern die Karte.
+  STRUCTURE_BLOCKING.apply_to_layout(result)
  return result
 static func plane_at_grid(grid: Vector2i) -> Vector3:
  return Vector3((float(grid.x)+float(grid.y)*.5)/SCALE,0,float(grid.y)*sqrt(3.0)*.5/SCALE)
@@ -85,15 +99,18 @@ func _apply_field_beds() -> void:
  for bed: Dictionary in _field_beds:
   if bed.get("visual_kind", "") != "field_bunk": continue
   var pos: Array = bed.sleep_plane
-  var row := roundi(float(pos[1]) * SCALE / (sqrt(3.0) * .5))
-  var column := roundi(float(pos[0]) * SCALE - float(row) * .5)
-  for x in range(column-8, column+9):
-   for y in range(row-6, row+7):
-    var grid := Vector2i(x,y)
+  var half_size := Vector2(BUNK_SIZE.x, BUNK_SIZE.z) * 0.5 + Vector2.ONE * BUNK_CLEARANCE
+  var bounds := Rect2(Vector2(float(pos[0]), float(pos[1])) - half_size, half_size * 2.0)
+  var low_y := floori(bounds.position.y * SCALE / (sqrt(3.0) * 0.5))
+  var high_y := ceili(bounds.end.y * SCALE / (sqrt(3.0) * 0.5))
+  for y in range(low_y, high_y + 1):
+   var low_x := floori(bounds.position.x * SCALE - y * 0.5)
+   var high_x := ceili(bounds.end.x * SCALE - y * 0.5)
+   for x in range(low_x, high_x + 1):
+    var grid := Vector2i(x, y)
     if not _graph_ids.has(grid): continue
     var id: int = _graph_ids[grid]
-    var p: Vector2 = _graph.get_point_position(id)
-    if absf(p.x-float(pos[0])) < 0.53 and absf(p.y-float(pos[1])) < 1.10:
+    if bounds.has_point(_graph.get_point_position(id)):
      _graph.set_point_disabled(id, true)
      _field_disabled.append(id)
  for room: Dictionary in _modular_rooms:

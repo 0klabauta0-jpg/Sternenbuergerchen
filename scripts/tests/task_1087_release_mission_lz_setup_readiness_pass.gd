@@ -40,7 +40,7 @@ func _test_setup_trace_and_wait_contract() -> void:
 	var request_end := meta_text.find("\nfunc _complete_release_lz_drop_preview_craft_arrival", request_start)
 	var request_text := meta_text.substr(request_start, request_end - request_start)
 	_assert(not request_text.contains("_wait_release_deeplink_frames"), "Release mission request contains no blind frame waits")
-	var lz_to_go_blind_wait := "await _apply_release_lz_drop_preview_deeplink(PackedStringArray([RELEASE_SINGLEPLAYER_LZ_DROP_PREVIEW_DEEPLINK_ARG]))\n\tawait _wait_release_deeplink_frames(8)"
+	var lz_to_go_blind_wait := "await _apply_release_lz_drop_preview_deeplink(lz_args)\n\tawait _wait_release_deeplink_frames(8)"
 	_assert(not meta_text.contains(lz_to_go_blind_wait), "First-GO path does not add a blind wait after completed LZ setup")
 
 
@@ -70,6 +70,15 @@ func _test_integrated_lz_handoff_and_preview() -> void:
 	_assert(String(snapshot.get("status", "")) == "applied", "LZ deep-link reaches applied state")
 	_assert(bool(snapshot.get("active_mission_exists", false)), "Homebase route keeps an active mission")
 	_assert(not String(planning.get("mission_drop_craft_id", "")).is_empty(), "Dropship identity remains in planning state")
+	var mission: Node = scene.call("get_active_mission")
+	if mission != null:
+		var points: Dictionary = scene.call("_get_release_lz_preview_points", mission)
+		var controller: Node = mission.get_node("TacticalController")
+		var cards: Array = Dictionary(controller.call("get_planning_state")).get("mission_drop_cards", [])
+		var craft_id := String(planning.get("mission_drop_craft_id", ""))
+		_assert(cards.any(func(card: Dictionary) -> bool: return card.get("craft_id") == craft_id and card.get("model_id") == "cutlass"),
+			"Starter Cutlass identity survives the Homebase handoff")
+		_assert(not String(points.get("deck_id", "")).is_empty(), "GM01 preview selects an authored field landing deck")
 	_assert(int(snapshot.get("deployed_selected_unit_count", 0)) > 0, "Selected Fireteam is deboarded into mission runtime")
 	_assert(int(snapshot.get("planned_waypoint_count", 0)) > 0, "Move preview remains planned")
 	_assert(bool(snapshot.get("go_ready", false)), "Preview remains ready for explicit GO")

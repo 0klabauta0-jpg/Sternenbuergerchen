@@ -19,16 +19,26 @@ const HEX_FLOOR_ADAPTER = preload("res://scripts/terrain/hex_floor_model_adapter
 const CLIFF_FRACTURE = preload("res://scripts/terrain/regional_cliff_fracture.gd")
 const CLIFF_FOOT_RUBBLE = preload("res://scripts/terrain/cliff_foot_rubble.gd")
 const STATION_MODULE_PROJECTION = preload("res://scripts/terrain/station_module_projection.gd")
+const FIELD_ASSET_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
+const FIELD_LANDING_CONTRACT = preload("res://scripts/mission/field_landing_contract.gd")
 const STATION_FLOOR_BOUNDARY = preload("res://scripts/terrain/station_floor_boundary.gd")
 const HEX_GRID_SCRIPT: GDScript = preload("res://scripts/terrain/hex_grid.gd")
 const HEX_GROUND_BATCH_SCRIPT: GDScript = preload("res://scripts/terrain/hex_ground_batch.gd")
 const FRONTIER_GM01_LAYOUT_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_gm01_layout.gd")
+const ASCHENTAL_REFERENCE_SURFACE = preload("res://scripts/terrain/aschental_reference_surface.gd")
+const ASCHENTAL_REFERENCE_INTAKE = preload("res://scripts/terrain/aschental_reference_intake.gd")
+const REFERENCE_OVERVIEW_GRID = preload("res://shaders/terrain/aschental_reference_grid.gdshader")
+const REFERENCE_APRON_PATH := "res://art/aschental_reference/apron.scn"
+const REFERENCE_DETAILS_PATH := "res://art/aschental_reference/details.scn"
+const REFERENCE_ENVIRONMENT_PATH := "res://art/aschental_reference/environment.tres"
 const FRONTIER_ROAD_DECK_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_road_deck.gd")
 const CLIFF_DETAIL_MAX_TILES: int = 20000
 const FRONTIER_REFERENCE_DRESSING_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_reference_dressing.gd")
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
 # Tripo-Soldaten je Ruestungsstufe (nur Darstellung); Rueckfall auf Kenney ueber data/visual/personnel_tripo_soldiers.json.
 const PERSONNEL_MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
+const PERSONNEL_GRIP = preload("res://scripts/terrain/personnel_weapon_grip.gd")
+const UNIT_SURFACE_LIFT := 0.06
 const FIGURE_BUILDER = preload("res://scripts/terrain/personnel_figure_builder.gd")
 
 const VIEWPORT_CONTAINER_NAME: String = "ViewportContainer"
@@ -980,6 +990,20 @@ var _drop_root: Node3D = null
 var _status_root: Node3D = null
 var _camera: Camera3D = null
 var _environment: WorldEnvironment = null
+var _default_environment: Environment
+var _reference_environment: Environment
+var _reference_environment_scale := 0.0
+var _reference_style := false
+var _reference_camera_clip_active := false
+var _normal_camera_clip := Vector2.ZERO
+var _reference_surface: ASCHENTAL_REFERENCE_SURFACE
+var _reference_details: PackedScene
+var _reference_apron: PackedScene
+var _reference_surfaces: Array[MeshInstance3D] = []
+var _reference_overview_grid: ShaderMaterial
+var _reference_spec: Dictionary = {}
+var _raised_pad_top_by_cell: Dictionary = {}
+var _reference_cell_centers: Dictionary = {}
 ## Eingaenge, mit denen die Umgebung zuletzt gesetzt wurde (leer = noch nie); gleich = nichts zu tun.
 var _environment_signature: Array = []
 
@@ -1376,6 +1400,7 @@ var _homebase_visuals_enabled: bool = false
 var _homebase_rock_heights: Dictionary = {}
 var _authored_rock_surface_levels: Dictionary = {}
 var _authored_rock_surface_owners: Dictionary = {}
+var _authored_rock_body_owners: Dictionary = {}
 var _show_authoring_markers := true
 var _place_dressing_root: Node3D
 ## Grafikpass R2, render-only: built road object and raised landing decks.
@@ -1417,6 +1442,7 @@ var _terrain_resource_memory_peak := 0
 ## Szenenknoten, Materialien, Texturen und die Veroeffentlichung bleiben im Hauptfaden. Eine neue Generation (neuer Aufruf, Abbruch,
 ## Freigabe der Ansicht) beendet laufende Schritte ohne Ergebnis; ihre Pool-Aufgaben werden ohne Warten verwaist abgeholt.
 signal _prefill_setup_tick
+var _prefill_exiting := false
 var _prefill_setup_pending := false
 var _prefill_setup_phase := ""
 var _prefill_generation := 0
@@ -1482,8 +1508,12 @@ var _l2_cloud_next_update := 0.0
 var _l2_light_applied := false
 var _max_render_height: int = 0
 var _orbital_station_view := false
+var _field_station_craft := false
+var _field_free_craft := false
+var _field_pad_centers: Array[Vector2] = []
 var _orbital_deck_owns_ground := false
 var _regional_height_step: float = 0.0
+var _authored_relief_scale: float = 1.0
 var _hex_grid_visible: bool = true
 var _hex_grid_parents: Dictionary = {}
 var _hex_grid_dirty_chunks: Dictionary = {}
@@ -1494,6 +1524,9 @@ var _hex_grid_projection_build_count := 0
 var _hex_grid_model_sample_count := 0
 var _hex_floor_adapter = HEX_FLOOR_ADAPTER.new()
 
+
+func _enter_tree() -> void:
+	_prefill_exiting = false
 
 func _ready() -> void:
 	layer = -100
@@ -1703,7 +1736,7 @@ func _update_mission_atmosphere_for_camera() -> void:
 	var ssao_wanted: bool = FRONTIER_ART_PROFILE_SCRIPT.mission_ssao_wanted(_camera_size, _mission_ssao_on)
 	if ssao_wanted != _mission_ssao_on:
 		_mission_ssao_on = ssao_wanted
-		if _environment != null and _environment.environment != null:
+		if _environment != null and _environment.environment != null and _environment.environment != _reference_environment:
 			_environment.environment.ssao_enabled = ssao_wanted
 	var grid_alpha: float = FRONTIER_ART_PROFILE_SCRIPT.mission_grid_alpha(_camera_size)
 	if not is_equal_approx(grid_alpha, _mission_grid_alpha):
@@ -1769,6 +1802,7 @@ func set_hex_grid_visible(enabled: bool) -> void:
 	if _hex_grid_visible == enabled:
 		return
 	_hex_grid_visible = enabled
+	_sync_reference_overview_grid(_regional_overview_requested())
 	if _terrain_map_data != null:
 		_hex_grid_all_dirty = true
 		_refresh_hex_grid_projection_if_needed()
@@ -1806,13 +1840,30 @@ func _sync_authored_visual_layout() -> void:
 	if requested_id != FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID:
 		requested_id = ""
 	var saved_ground_grids: Array[Vector2i] = []
+	var field_layout := false
+	var field_installations := false
+	var field_fixtures := false
+	var field_props_revised := false
+	var plateaus: Dictionary = {}
 	if not requested_id.is_empty():
+		var layout_presentation: Dictionary = _terrain_map_data.get_place_presentation()
+		field_layout = not Array(layout_presentation.get("authored_landing_decks", [])).is_empty()
+		field_installations = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_INSTALLATIONS_KEY, false))
+		field_fixtures = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_FIXTURES_KEY, false))
+		field_props_revised = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_PROPS_REVISED_KEY, false))
+		plateaus = layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.PLATEAU_LAYOUT_KEY, {})
 		for tile in _terrain_map_data.call("get_tiles"):
 			if tile != null:
 				saved_ground_grids.append(Vector2i(tile.grid_position))
 	var saved_ground_signature: String = FRONTIER_GM01_LAYOUT_SCRIPT.ground_grid_signature(saved_ground_grids)
 	_clear_authored_visual_ownership()
-	if requested_id != _authored_visual_layout_id or not is_instance_valid(_authored_visual_layout_root):
+	if (requested_id != _authored_visual_layout_id or not is_instance_valid(_authored_visual_layout_root)
+			or field_layout != bool(_authored_visual_layout_facts.get("field_layout", false))
+			or field_installations != bool(_authored_visual_layout_facts.get("field_installations", false))
+			or field_fixtures != bool(_authored_visual_layout_facts.get("field_fixtures", false))
+			or field_props_revised != bool(_authored_visual_layout_facts.get("field_props_revised", false))
+			or not is_equal_approx(_authored_relief_scale, float(_authored_visual_layout_facts.get("relief_scale", 1.0)))
+			or plateaus != _authored_visual_layout_facts.get("plateau_layout", {})):
 		if is_instance_valid(_authored_visual_layout_root):
 			_authored_visual_layout_root.get_parent().remove_child(_authored_visual_layout_root)
 			_authored_visual_layout_root.queue_free()
@@ -1822,7 +1873,8 @@ func _sync_authored_visual_layout() -> void:
 		_authored_visual_budget.clear()
 		_authored_visual_layout_id = ""
 		if not requested_id.is_empty() and _world_root != null:
-			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(_world_root, saved_ground_grids)
+			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(
+				_world_root, saved_ground_grids, field_layout, field_installations, field_fixtures, _authored_relief_scale, field_props_revised, plateaus)
 			_authored_visual_layout_root = _authored_visual_layout_facts.get("root") as Node3D
 			if is_instance_valid(_authored_visual_layout_root):
 				_authored_visual_layout_id = requested_id
@@ -1945,8 +1997,9 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			_apply_start_fit()
 	if _frontier_art_enabled and _terrain_map_data != null:
 		_frontier_art_profile.quiet_tactical_surface=_is_arid_terrain_visual_context()
-		# Under a built road deck the ground keeps only a faint dusty shoulder.
-		_frontier_art_profile.road_paint_strength = 0.14 if _built_road_deck_applies() else 1.0
+		# Under an authored or built road the ground keeps a faint dusty shoulder.
+		_frontier_art_profile.road_paint_strength = 0.14 if (
+			_built_road_deck_applies() or _authored_gm01_road_applies()) else 1.0
 		var q_axis := _grid_to_3d_position(Vector2(1,0),0)
 		var r_axis := _grid_to_3d_position(Vector2(0,1),0)
 		var prebuilt_blend = null
@@ -1992,6 +2045,8 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			return
 		_prof_step_usec = Time.get_ticks_usec()
 	_clear_children(_map_root)
+	_reference_cell_centers.clear()
+	_reference_surfaces.clear()
 	_hex_grid_parents.clear()
 	_hex_grid_dirty_chunks.clear()
 	_hex_grid_all_dirty = false
@@ -2139,6 +2194,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		if not stepped:
 			return
 		_prof_step_usec = Time.get_ticks_usec()
+	_add_reference_landscape()
 	_sync_built_road_deck(tiles)
 	_prof_step("render_road_deck_usec")
 	if _uses_hex_grid() and _regional_height_step > 0.0 and not is_instance_valid(_authored_visual_layout_root):
@@ -2698,6 +2754,7 @@ func set_fog_of_war_state(fog_of_war_state: Dictionary) -> void:
 	)
 	var old_knowledge: Dictionary = Dictionary(_fog_of_war_state.get("terrain_knowledge", {}))
 	var new_knowledge: Dictionary = Dictionary(normalized_state.get("terrain_knowledge", {}))
+	var previous_visible_grids: Dictionary = _fow_visible_tile_grids
 	var unchanged_terrain: bool = same_context and old_knowledge == new_knowledge
 	var next_revision: int = int(normalized_state.get("visibility_revision", 0))
 	var same_revision: bool = next_revision == int(_fog_of_war_state.get("visibility_revision", 0))
@@ -2713,7 +2770,7 @@ func set_fog_of_war_state(fog_of_war_state: Dictionary) -> void:
 	_fog_of_war_state_signature = next_signature
 	_apply_fog_of_war_visual_state(normalized_state)
 	if not unchanged_terrain:
-		_mark_hex_grid_visibility_dirty(old_knowledge, new_knowledge, same_context)
+		_mark_hex_grid_visibility_dirty(previous_visible_grids, same_context)
 	if not same_context and not _regional_tiles_by_chunk.is_empty():
 		if _is_fog_of_war_visual_filter_active():
 			_set_regional_overview(false)
@@ -2852,6 +2909,32 @@ func _serialize_mission_status_signature_value(value: Variant) -> String:
 func focus_world_position(world_position: Vector2) -> void:
 	_focus_grid_position = _world_to_grid_float(world_position)
 	_update_camera_transform()
+
+
+## Frames the recovered laboratory camera for a native, in-game comparison.
+func frame_aschental_reference() -> bool:
+	if _reference_surface == null:
+		return false
+	_ensure_nodes()
+	if _camera == null:
+		return false
+	var focus := _reference_surface.world_position(ASCHENTAL_REFERENCE_SURFACE.REFERENCE_FOCUS)
+	var camera_position := _reference_surface.world_position(ASCHENTAL_REFERENCE_SURFACE.REFERENCE_CAMERA)
+	_focus_grid_position = _world_to_grid_float(_position_3d_to_world(focus))
+	_camera_size = ASCHENTAL_REFERENCE_SURFACE.REFERENCE_CAMERA_SIZE * _reference_surface.metres_to_world
+	_camera_yaw_degrees = 45.0
+	_camera_pitch_degrees = rad_to_deg((camera_position - focus).normalized().angle_to(Vector3.DOWN)) - 90.0
+	if not _reference_camera_clip_active:
+		_normal_camera_clip = Vector2(_camera.near, _camera.far)
+	_reference_camera_clip_active = true
+	_camera.near = 0.05 * _reference_surface.metres_to_world
+	_camera.far = 600.0 * _reference_surface.metres_to_world
+	_camera.size = _camera_size
+	_camera.global_position = camera_position
+	_camera.look_at(focus, Vector3.UP)
+	_request_viewport_redraw(true)
+	_queue_visual_streaming_refresh_if_needed()
+	return true
 
 
 func frame_world_positions(world_positions: Array, padding: float = 6.0, minimum_size: float = 18.0, maximum_size: float = CAMERA_DEFAULT_SIZE) -> Dictionary:
@@ -3246,8 +3329,14 @@ func _pick_tile_at_screen_position(viewport_position: Vector2):
 	var best_score: float = INF
 	var camera_origin: Vector3 = _camera.global_position
 	var camera_forward: Vector3 = -_camera.global_transform.basis.z.normalized()
+	if _reference_surface != null:
+		var hit := _reference_surface.pick(_camera.project_ray_origin(viewport_position), _camera.project_ray_normal(viewport_position))
+		if hit.is_finite():
+			best_tile = _render_tile_by_grid.get(_world_to_grid_position(_position_3d_to_world(hit)))
+			if best_tile != null:
+				best_score = (hit - camera_origin).dot(camera_forward)
 	for tile_data in _get_tile_pick_candidates(viewport_position):
-		if tile_data == null:
+		if tile_data == null or (_reference_owns_tile(tile_data) and _hex_grid_model_support_lift(tile_data) <= 0.0):
 			continue
 		if not _regional_pending_chunks.is_empty():
 			var chunk := _get_ground_batch_chunk_position(tile_data.grid_position)
@@ -3328,6 +3417,8 @@ func _get_tile_top_screen_quad(tile_data) -> Array[Vector2]:
 	var cell_size: float = _get_3d_cell_size()
 	var half_size: float = cell_size * 0.5
 	var top_y: float = (float(tile_data.height_level) * _get_3d_height_step()) + TILE_GRID_LINE_SURFACE_Y_OFFSET
+	if _reference_owns_tile(tile_data):
+		top_y = _get_grid_surface_y(tile_data.grid_position) + TILE_GRID_LINE_SURFACE_Y_OFFSET
 	var center: Vector3 = _grid_to_3d_position(Vector2(tile_data.grid_position), top_y)
 	if _uses_hex_grid():
 		for corner in HEX_GRID_SCRIPT.corners(Vector2.ZERO, cell_size / sqrt(3.0)):
@@ -4637,9 +4728,21 @@ func _ensure_nodes() -> void:
 		_environment = WorldEnvironment.new()
 		_environment.name = ENVIRONMENT_NAME
 		_world_root.add_child(_environment)
-	if _environment.environment == null:
-		_environment.environment = Environment.new()
-	var environment := _environment.environment
+	if _default_environment == null:
+		_default_environment = _environment.environment if _environment.environment != null else Environment.new()
+	var environment := _reference_environment if _reference_style and _reference_environment != null else _default_environment
+	if _environment.environment != environment:
+		_environment.environment = environment
+	if environment == _reference_environment:
+		var authored_offmap: bool = _terrain_map_data != null and _terrain_map_data.get_authored_visual_layout_id() == FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID
+		# The sky still supplies reflections; fill the few uncovered off-map
+		# edge pixels with the source sand color at the Aschental datum.
+		var mode := Environment.BG_COLOR if authored_offmap or _reference_surface != null else Environment.BG_SKY
+		var background := AUTHORED_GM01_OFFMAP_BACKGROUND_COLOR if authored_offmap else Color("d6b7a0")
+		if environment.background_mode != mode or environment.background_color != background:
+			environment.background_mode = mode
+			environment.background_color = background
+		return
 	# Nur bei Aenderung setzen: _ensure_nodes laeuft mehrfach je Bild, die Werte unten haengen nur von diesen Eingaengen ab.
 	var offmap_owned: bool = _terrain_map_data != null and _terrain_map_data.has_method("get_authored_visual_layout_id") and String(_terrain_map_data.call("get_authored_visual_layout_id")) == FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID
 	var env_signature: Array = [_environment.get_instance_id(), environment.get_instance_id(), _frontier_art_enabled, _is_mixed_ground_palette(), _orbital_station_view, offmap_owned, _mission_atmosphere_applied, _mission_ssao_on, _landscape_active]
@@ -4704,6 +4807,19 @@ func _apply_editor_light_settings() -> void:
 	light.shadow_enabled = _editor_light_shadows_enabled
 	light.shadow_opacity = EDITOR_LIGHT_SHADOW_OPACITY
 	light.shadow_blur = EDITOR_LIGHT_SHADOW_BLUR
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	if _reference_style and _reference_environment != null:
+		light.rotation_degrees = Vector3(-47.0, 30.0, 0.0)
+		light.light_energy = 1.22
+		light.light_color = Color("fff0df")
+		light.shadow_enabled = _editor_light_shadows_enabled
+		light.shadow_opacity = 1.0
+		light.shadow_blur = 1.0
+		light.directional_shadow_max_distance = 185.0 * _reference_environment_scale
+		light.directional_shadow_fade_start = 0.8
+		light.directional_shadow_blend_splits = false
+		light.directional_shadow_pancake_size = 20.0 * _reference_environment_scale
+		return
 	if _frontier_art_enabled:
 		_frontier_art_profile.apply_light(light)
 		if _mission_atmosphere_applied:
@@ -4784,7 +4900,16 @@ func _screen_to_viewport_position(screen_position: Vector2) -> Vector2:
 
 
 func _read_map_transform() -> void:
-	_orbital_station_view = _terrain_map_data != null and _terrain_map_data.has_method("get_place_presentation") and bool(_terrain_map_data.call("get_place_presentation").get("orbital_station", false))
+	var presentation: Dictionary = _terrain_map_data.get_place_presentation() if _terrain_map_data != null else {}
+	_orbital_station_view = bool(presentation.get("orbital_station", false))
+	_read_reference_landscape(presentation)
+	_field_station_craft = _orbital_station_view and bool(presentation.get("field_craft_scale", false))
+	_field_free_craft = FIELD_LANDING_CONTRACT.uses_field_body_scale(_terrain_map_data)
+	_field_pad_centers.clear()
+	for pad: Dictionary in FIELD_LANDING_CONTRACT.authored_decks(_terrain_map_data):
+		var center: Array = pad.get("center", [])
+		if bool(pad.get("field_craft_scale", false)) and center.size() == 2:
+			_field_pad_centers.append(Vector2(float(center[0]), float(center[1])))
 	if _terrain_map_data == null:
 		_active_terrain_visual_theme_id = ""
 		_update_frontier_art_profile()
@@ -4796,6 +4921,9 @@ func _read_map_transform() -> void:
 		_ground_batch_source_cache.clear()
 	_active_grid_topology = next_topology
 	_regional_height_step = float(_terrain_map_data.call("get_regional_height_step")) if _terrain_map_data.has_method("get_regional_height_step") else 0.0
+	_authored_relief_scale = 1.0
+	if _terrain_map_data.has_method("get_terrain_relief_scale") and _terrain_map_data.get_authored_visual_layout_id() == FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID:
+		_authored_relief_scale = _terrain_map_data.get_terrain_relief_scale()
 	_map_plane_bounds = Rect2()
 	_map_axial_bounds = Rect2i()
 	if _uses_hex_grid():
@@ -4829,6 +4957,107 @@ func _read_map_transform() -> void:
 		focus_map_center()
 
 
+func _read_reference_landscape(presentation: Dictionary) -> void:
+	var spec: Dictionary = presentation.get("aschental_reference", {})
+	if spec != _reference_spec:
+		_reference_spec = spec.duplicate()
+		_reference_surface = null
+		_reference_details = null
+		_reference_apron = null
+		if not spec.is_empty():
+			var reference := ASCHENTAL_REFERENCE_SURFACE.new()
+			if reference.configure(spec):
+				_reference_surface = reference
+				var details_path := String(spec.get("details", REFERENCE_DETAILS_PATH))
+				var apron_path := String(spec.get("horizon", REFERENCE_APRON_PATH))
+				if ResourceLoader.exists(details_path, "PackedScene"):
+					_reference_details = load(details_path) as PackedScene
+				if ResourceLoader.exists(apron_path, "PackedScene"):
+					_reference_apron = load(apron_path) as PackedScene
+			else:
+				push_error("Aschental reference landscape could not load its scene or heightfield.")
+	_reference_style = not _orbital_station_view and (_reference_surface != null or bool(presentation.get("frontier_reference_style", false)))
+	_frontier_art_profile.set_reference_painted_palette(_reference_style)
+	if not _reference_style:
+		return
+	var unit_scale := _reference_surface.metres_to_world if _reference_surface != null else 1.1632
+	if _reference_environment != null and is_equal_approx(unit_scale, _reference_environment_scale):
+		return
+	if not ResourceLoader.exists(REFERENCE_ENVIRONMENT_PATH, "Environment"):
+		return
+	var source := load(REFERENCE_ENVIRONMENT_PATH) as Environment
+	if source == null:
+		return
+	_reference_environment = source.duplicate() as Environment
+	_reference_environment.fog_depth_begin *= unit_scale
+	_reference_environment.fog_depth_end *= unit_scale
+	_reference_environment.ssao_radius *= unit_scale
+	_reference_environment_scale = unit_scale
+
+
+func _add_reference_landscape() -> void:
+	_reference_cell_centers.clear()
+	if _reference_surface == null or _map_root == null:
+		return
+	var cell_size := _get_3d_cell_size()
+	for tile in _render_tile_by_grid.values():
+		var plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(Vector2(tile.grid_position)) * cell_size
+		if _reference_covers(plane):
+			_reference_cell_centers[tile.grid_position] = plane
+	if _terrain_resource_prefill_only:
+		return
+	var landscape := _reference_surface.scene.instantiate() as Node3D
+	landscape.name = "AschentalReferenceLandscape"
+	landscape.position = _reference_surface.world_position(Vector3.ZERO)
+	landscape.scale = Vector3.ONE * _reference_surface.metres_to_world
+	_map_root.add_child(landscape)
+	for piece in landscape.get_children():
+		if piece is MeshInstance3D:
+			_reference_surfaces.append(piece)
+	_reference_overview_grid = ShaderMaterial.new()
+	_reference_overview_grid.shader = REFERENCE_OVERVIEW_GRID
+	_reference_overview_grid.set_shader_parameter("cell_size", cell_size)
+	_reference_overview_grid.set_shader_parameter("local_lift", 0.016 / _reference_surface.metres_to_world)
+	if _reference_apron != null:
+		var apron := _reference_apron.instantiate() as Node3D
+		apron.name = "AschentalReferenceHorizon"
+		apron.transform = landscape.transform
+		for piece in apron.get_children():
+			if piece is MeshInstance3D:
+				var slot := int(piece.get_meta("reference_material_slot", -1))
+				if slot >= 0 and slot < _reference_surfaces.size():
+					piece.material_override = _reference_surfaces[slot].material_override
+		_map_root.add_child(apron)
+	if _reference_details != null:
+		var dressing := _reference_details.instantiate() as Node3D
+		dressing.name = "AschentalReferenceDetails"
+		dressing.position = landscape.position
+		dressing.scale = landscape.scale
+		_map_root.add_child(dressing)
+		for batch in dressing.get_children():
+			if batch is MultiMeshInstance3D:
+				var material := batch.material_override as ShaderMaterial
+				if material != null and material.shader.code.contains("reference_world_offset"):
+					material = material.duplicate() as ShaderMaterial
+					material.set_shader_parameter("reference_world_offset", dressing.global_position)
+					material.set_shader_parameter("reference_world_scale", _reference_surface.metres_to_world)
+					batch.material_override = material
+
+
+func _sync_reference_overview_grid(overview: bool) -> void:
+	var overlay := _reference_overview_grid if overview and _hex_grid_visible else null
+	for surface in _reference_surfaces:
+		surface.material_overlay = overlay
+
+
+func _reference_covers(point: Vector2) -> bool:
+	return _reference_surface != null and _reference_surface.plane_bounds.has_point(point)
+
+
+func _reference_owns_tile(tile) -> bool:
+	return _reference_cell_centers.has(tile.grid_position) and String(tile.object_type_id) != "glut_bridge_deck"
+
+
 func _read_terrain_visual_theme_id(terrain_map_data) -> String:
 	if terrain_map_data == null or not terrain_map_data.has_method("get_terrain_visual_theme_id"):
 		return ""
@@ -4839,7 +5068,7 @@ func _update_shadow_distance_for_camera() -> void:
 	# Shadow reach follows the camera size in fixed stages with hysteresis, so
 	# cascade/texel grid stay still between stages (no brightness flicker while
 	# zooming) and the far picture edge still receives shadows.
-	if not _frontier_art_enabled or _world_root == null:
+	if not _frontier_art_enabled or _world_root == null or (_reference_style and _reference_environment != null):
 		return
 	var light := _world_root.get_node_or_null(LIGHT_NAME) as DirectionalLight3D
 	if light == null:
@@ -4853,6 +5082,10 @@ func _update_camera_transform() -> void:
 	_ensure_nodes()
 	if _camera == null:
 		return
+	if _reference_camera_clip_active:
+		_camera.near = _normal_camera_clip.x
+		_camera.far = _normal_camera_clip.y
+		_reference_camera_clip_active = false
 	_camera.size = _camera_size
 	_update_shadow_distance_for_camera()
 	_update_cliff_rubble_visibility()
@@ -4975,6 +5208,7 @@ func _regional_overview_requested() -> bool:
 
 
 func _set_regional_overview(enabled: bool) -> bool:
+	_sync_reference_overview_grid(enabled)
 	var was_visible := is_instance_valid(_regional_overview_root) and _regional_overview_root.visible
 	if enabled == was_visible:
 		return enabled
@@ -4996,6 +5230,8 @@ func _set_regional_overview(enabled: bool) -> bool:
 		var height_step := _get_3d_height_step()
 		var batches = HEX_GROUND_BATCH_SCRIPT.new()
 		for tile in _render_tile_by_grid.values():
+			if _reference_owns_tile(tile):
+				continue
 			var color: Color = _frontier_art_profile.surface_color(String(tile.surface_type)) if _frontier_art_enabled else _get_tile_color(tile)
 			var material: Material = _frontier_art_profile.surface_material_for(String(tile.surface_type)) if _frontier_art_enabled else _make_material(color)
 			batches.queue_tile(_grid_to_3d_position(Vector2(tile.grid_position), float(tile.height_level) * height_step),
@@ -5104,10 +5340,12 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		_regional_chunk_stats[chunk] = _terrain_resource_cache.get_chunk_render_counts(chunk)
 		# Cached terrain is shared; visibility/door projection belongs to this view.
 		_map_root = restored
+		var previous_grid_line_count := _tile_grid_line_count
 		_add_hex_grid_lines(_regional_tiles_by_chunk[chunk])
 		var restored_counts: Vector3i = _regional_chunk_stats[chunk]
-		restored_counts.z = int(_hex_grid_parents.get(restored.get_instance_id(), {}).get("line_count", 0))
+		restored_counts.z = _tile_grid_line_count
 		_regional_chunk_stats[chunk] = restored_counts
+		_tile_grid_line_count = previous_grid_line_count
 		_register_restored_station_door_visuals(restored)
 		_map_root = parent
 		# R02's static overlay layout belongs to the view, never to this resource cache.
@@ -5160,7 +5398,7 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 ## Paket L1: Schalter lesen. Die Hoehenfunktion wird erst beim ersten Netz gebacken (Vorbereitung ohne Netz braucht sie nicht).
 func _configure_landscape(_tiles: Array) -> void:
 	var prof_t0 := Time.get_ticks_usec()
-	_landscape_active = LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
+	_landscape_active = _reference_surface == null and LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
 	_landscape_discard_all_prep()
 	_landscape_field = null
 	_landscape_meshes.clear()
@@ -5513,10 +5751,15 @@ func _update_landscape_clouds(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_prefill_exiting = true
 	_release_kulisse_preload_client(_terrain_resource_status == "cancelled")
 	_p2_orphan_landscape_preparation()
 	# Reviewfix P1: laufende Einrichtungsrechnungen nicht abwarten (Abbruch/neuer Anflug ohne Haenger); Schritte enden ohne Ergebnis.
 	_prefill_generation += 1
+	# Wake suspended setup steps while this view still exists. The generation
+	# changed first, so every resumed step rejects its old work and releases its
+	# local tile references instead of publishing during teardown.
+	_prefill_setup_tick.emit()
 	_prefill_orphan_pool_jobs()
 	# Verworfenes Rechenmaterial darf den Abbau nicht blockieren. Der bestehende
 	# Flow-Owner sammelt nur fertiggestellte Jobs je Bild; wait_all bleibt fuer
@@ -6026,6 +6269,10 @@ func _landscape_overview_pump() -> void:
 func get_landscape_debug_snapshot() -> Dictionary:
 	var snapshot := _landscape_stats.duplicate()
 	snapshot["active"] = _landscape_active
+	snapshot["reference_active"] = _reference_surface != null
+	snapshot["reference_tile_count"] = _reference_cell_centers.size()
+	snapshot["reference_lighting"] = _reference_style and _reference_environment != null
+	snapshot["reference_horizon"] = _reference_apron != null
 	snapshot["switch_enabled"] = LANDSCAPE_FIELD_SCRIPT.is_enabled()
 	snapshot["cached_meshes"] = _landscape_meshes.size()
 	if _landscape_field != null:
@@ -6042,7 +6289,7 @@ func get_landscape_height_field():
 func refresh_landscape_mode() -> void:
 	if _terrain_map_data == null or _regional_tiles_by_chunk.is_empty() or _terrain_resource_prefill_only:
 		return
-	var wanted: bool = LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
+	var wanted: bool = _reference_surface == null and LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
 	if wanted == _landscape_active:
 		return
 	render_map()
@@ -6180,7 +6427,7 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 	var cell_size := _get_3d_cell_size()
 	var height_step := _get_3d_height_step()
 	for tile in tiles:
-		if String(tile.object_type_id) == "glut_bridge_deck":
+		if String(tile.object_type_id) == "glut_bridge_deck" or _reference_owns_tile(tile):
 			continue
 		var cell: Vector2i = tile.grid_position
 		var height := int(tile.height_level)
@@ -6212,7 +6459,7 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 				var b := _regional_ring_point(center, (first + 2) % 12, 0.0, cell_size, height_step)
 				var base_a := Vector3(a.x, neighbor_y, a.z)
 				var base_b := Vector3(b.x, neighbor_y, b.z)
-				_append_cliff_face(walls,a,b,base_a,base_b,cell,edge*2,cell_size,center)
+				_append_cliff_face(walls, a, b, base_a, base_b, cell, edge * 2, cell_size, center, neighbor != null and neighbor.walkable)
 				continue
 			for half in range(2):
 				var a := (first + half) % 12
@@ -6223,7 +6470,7 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 				var low_b: float = neighbor_y + (neighbor_profile[(opposite + 1 - half) % 12] * height_step if not neighbor_profile.is_empty() else 0.0)
 				var base_a := Vector3(top_a.x, minf(top_a.y, low_a), top_a.z)
 				var base_b := Vector3(top_b.x, minf(top_b.y, low_b), top_b.z)
-				_append_cliff_face(walls,top_a,top_b,base_a,base_b,cell,edge*2+half,cell_size,center)
+				_append_cliff_face(walls, top_a, top_b, base_a, base_b, cell, edge * 2 + half, cell_size, center, neighbor != null and neighbor.walkable)
 	_commit_regional_surface(walls, "RegionalCliffFaces")
 	_flush_cliff_foot_rubble()
 	for surface_type in ramps:
@@ -6232,7 +6479,7 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 		_commit_regional_surface(ramp, "RegionalRamps_" + String(surface_type))
 
 
-func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,base_b:Vector3,cell:Vector2i,edge:int,cell_size:float,center:Vector3=Vector3.ZERO)->void:
+func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,base_b:Vector3,cell:Vector2i,edge:int,cell_size:float,center:Vector3,keep_stand_area:bool)->void:
 	if _frontier_art_enabled and _regional_height_step>0.0:
 		# Paket K2: Fusshoehe der Wand als CUSTOM0 (Sandsaum im Shader); die Geometrie bleibt unveraendert.
 		if _cliff_foot_sand_active:
@@ -6242,7 +6489,7 @@ func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,b
 		CLIFF_FRACTURE.append_face(surface,a,b,base_a,base_b,cell.x*73856093 ^ cell.y*19349663 ^ edge*83492791,cell_size,true,_cliff_detail_applies(cell))
 		if _cliff_rubble_active:
 			_cliff_rubble_collect.append_array(CLIFF_FOOT_RUBBLE.points(a,b,base_a,base_b,center,cell,edge,cell_size,_get_3d_height_step(),
-				FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER,FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density()))
+				FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER, FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density(), keep_stand_area))
 	else:
 		_add_regional_triangle(surface,a,base_a,b)
 		_add_regional_triangle(surface,b,base_a,base_b)
@@ -6464,8 +6711,8 @@ func _add_tile_visual(tile_data) -> void:
 		var hex_color: Color = _frontier_art_profile.surface_color(String(tile_data.surface_type)) if _frontier_art_enabled else _get_tile_color(tile_data)
 		var hex_material: Material = _frontier_art_profile.surface_material_for(String(tile_data.surface_type)) if _frontier_art_enabled else _make_material(hex_color)
 		# Paket L1: mit Landschaft zeichnet das Gelaende-Netz den Boden; nur Brueckendecks behalten ihre Kappe.
-		var landscape_owns_ground: bool = _landscape_active and String(tile_data.object_type_id) != "glut_bridge_deck"
-		if not owns_flat_ground and not _has_authored_rock_surface(tile_data) and not landscape_owns_ground:
+		var landscape_owns_ground: bool = _reference_owns_tile(tile_data) or (_landscape_active and String(tile_data.object_type_id) != "glut_bridge_deck")
+		if not owns_flat_ground and not _has_authored_rock_surface(tile_data) and not _has_authored_rock_body(tile_data) and not landscape_owns_ground:
 			var thin_cap: bool = _regional_height_step > 0.0
 			var is_bridge := String(tile_data.object_type_id) == "glut_bridge_deck"
 			if is_bridge:
@@ -6493,7 +6740,7 @@ func _add_tile_visual(tile_data) -> void:
 		_map_root.add_child(tile_instance)
 		_ground_mesh_count += 1
 		_ground_individual_model_count += 1
-	if _regional_height_step <= 0.0 and not (owns_flat_ground and is_instance_valid(_authored_visual_layout_root)):
+	if _regional_height_step <= 0.0 and not (owns_flat_ground and is_instance_valid(_authored_visual_layout_root)) and not _has_authored_rock_body(tile_data):
 		_add_surface_tint_visual(tile_data, top_y)
 		_add_surface_detail_visual(tile_data, top_y)
 	_map_tile_count += 1
@@ -7281,26 +7528,62 @@ func _add_hex_grid_lines(tiles: Array) -> void:
 	if _terrain_resource_prefill_only:
 		_tile_grid_line_count = 0
 		return
-	if not is_instance_valid(_map_root):
+	if not is_instance_valid(_map_root) or tiles.is_empty():
 		return
-	_hex_grid_parents[_map_root.get_instance_id()] = {"parent":weakref(_map_root),"tiles":tiles}
-	var lines := _map_root.get_node_or_null("TileGridLines3D") as MeshInstance3D
+	if not _regional_tiles_by_chunk.is_empty():
+		_tile_grid_line_count = _register_hex_grid_projection(_map_root, tiles, _get_ground_batch_chunk_position(tiles[0].grid_position))
+		return
+	if tiles.size() <= VISUAL_STREAMING_TILE_THRESHOLD:
+		_tile_grid_line_count = _register_hex_grid_projection(_map_root, tiles, null)
+		return
+	# Large authored maps keep the complete grid resident. Its mesh sections
+	# follow the existing ground batches so local FoW changes stay local.
+	var tiles_by_chunk: Dictionary = {}
+	for tile in tiles:
+		if tile == null: continue
+		var chunk := _get_ground_batch_chunk_position(tile.grid_position)
+		if not tiles_by_chunk.has(chunk): tiles_by_chunk[chunk] = []
+		tiles_by_chunk[chunk].append(tile)
+	_tile_grid_line_count = 0
+	for chunk: Vector2i in tiles_by_chunk:
+		var parent := Node3D.new()
+		parent.name = "HexGridChunk_%d_%d" % [chunk.x, chunk.y]
+		_map_root.add_child(parent)
+		_tile_grid_line_count += _register_hex_grid_projection(parent, tiles_by_chunk[chunk], chunk)
+
+
+func _register_hex_grid_projection(parent: Node3D, tiles: Array, chunk: Variant) -> int:
+	var lines := parent.get_node_or_null("TileGridLines3D") as MeshInstance3D
 	if lines == null:
 		lines = MeshInstance3D.new()
 		lines.name = "TileGridLines3D"
 		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_map_root.add_child(lines)
+		parent.add_child(lines)
+	var record := {"lines": weakref(lines), "tiles": tiles, "chunk": chunk, "line_count": 0}
+	_hex_grid_parents[parent.get_instance_id()] = record
+	_refresh_hex_grid_chunk(lines, record)
+	return int(record.line_count)
+
+
+func _refresh_hex_grid_chunk(lines: MeshInstance3D, record: Dictionary) -> void:
 	# Paket L1: in der Landschafts-Probe sind die Hex-Gitterlinien aus (Gitter beim Befehlen kommt in L3).
 	lines.visible = _hex_grid_visible and not _landscape_active
-	if not lines.visible: return
+	if not lines.visible:
+		record.erase("signature")
+		record.line_count = 0
+		return
+	var admitted_tiles: Array = []
+	for tile in record.tiles:
+		if _hex_grid_tile_admitted(tile): admitted_tiles.append(tile)
+	var signature := _hex_grid_geometry_signature(admitted_tiles)
+	if record.has("signature") and record.signature == signature: return
 	var authored := is_instance_valid(_authored_visual_layout_root)
 	var material := _make_hex_grid_material(authored)
 	var mesh := ImmediateMesh.new()
 	var edges: Dictionary = {}
 	var outlines: Dictionary = {}
 	var line_count := 0
-	for tile in tiles:
-		if not _hex_grid_tile_admitted(tile): continue
+	for tile in admitted_tiles:
 		var ring: PackedVector3Array = _hex_grid_outline_cached(tile, outlines)
 		for index in range(12):
 			var a: Vector3 = ring[index]
@@ -7320,20 +7603,16 @@ func _add_hex_grid_lines(tiles: Array) -> void:
 			line_count += 1
 	if line_count > 0: mesh.surface_end()
 	lines.mesh = mesh
-	_hex_grid_parents[_map_root.get_instance_id()]["line_count"] = line_count
-	_hex_grid_parents[_map_root.get_instance_id()]["signature"] = _hex_grid_geometry_signature(tiles)
+	record.line_count = line_count
+	record.signature = signature
 	_hex_grid_projection_build_count += 1
-	_tile_grid_line_count = line_count
 
 
 func _hex_grid_tile_admitted(tile) -> bool:
-	if tile == null: return false
-	var registry: Node = _get_runtime_terrain_registry()
-	if registry != null:
-		if not bool(registry.call("is_walkable",tile.grid_position)): return false
-	elif not tile.walkable:
+	if tile == null or (_is_fog_of_war_visual_filter_active() and not _fow_visible_tile_grids.has(tile.grid_position)):
 		return false
-	return not _is_fog_of_war_visual_filter_active() or _fow_visible_tile_grids.has(tile.grid_position)
+	var registry: Node = _get_runtime_terrain_registry()
+	return bool(registry.call("is_walkable", tile.grid_position)) if registry != null else bool(tile.walkable)
 
 
 func _hex_grid_outline_cached(tile, cache: Dictionary) -> PackedVector3Array:
@@ -7342,7 +7621,17 @@ func _hex_grid_outline_cached(tile, cache: Dictionary) -> PackedVector3Array:
 		# terrain. Use the existing authored overlay clearance, not a new stand
 		# height or a depth-test bypass that would print lines through furniture.
 		var offset: float = FOW_OVERLAY_SURFACE_Y_OFFSET + 0.006 if is_instance_valid(_authored_visual_layout_root) or is_instance_valid(_place_dressing_root) or _orbital_station_view else 0.012
-		cache[tile.grid_position] = HEX_SURFACE_GRID.outline(tile,_render_tile_by_grid,_get_3d_cell_size(),_get_3d_height_step(),_hex_grid_model_support_lift(tile),offset)
+		var lift := _hex_grid_model_support_lift(tile)
+		var outline := HEX_SURFACE_GRID.outline(tile, _render_tile_by_grid, _get_3d_cell_size(), _get_3d_height_step(), lift, offset)
+		if _raised_pad_top_by_cell.has(tile.grid_position) or _reference_owns_tile(tile):
+			for i in range(outline.size()):
+				var point := outline[i]
+				if _raised_pad_top_by_cell.has(tile.grid_position):
+					point.y = float(_raised_pad_top_by_cell[tile.grid_position]) + offset
+				else:
+					point.y = _reference_surface.height_at(Vector2(point.x, point.z)) + lift + offset
+				outline[i] = point
+		cache[tile.grid_position] = outline
 	return cache[tile.grid_position]
 
 
@@ -7376,20 +7665,20 @@ func _hex_grid_model_support_lift(tile) -> float:
 	return maxf(0.0,float(_hex_grid_model_support_cache[type_id]) * _get_asset_model_scale(type_id) * _get_tile_object_scale(tile) + _get_asset_y_offset(type_id) + _get_asset_position_offset(type_id).y)
 
 
-func _mark_hex_grid_visibility_dirty(previous: Dictionary, current: Dictionary, same_context: bool) -> void:
+func _mark_hex_grid_visibility_dirty(previous_visible_grids: Dictionary, same_context: bool) -> void:
+	if not _uses_hex_grid(): return
 	if not same_context:
 		_hex_grid_all_dirty = true
 		return
-	var old: Dictionary = _build_fow_grid_lookup(PackedStringArray(previous.get("visible_tile_ids",[])))
-	var next: Dictionary = _build_fow_grid_lookup(PackedStringArray(current.get("visible_tile_ids",[])))
-	for grid in old:
-		if not next.has(grid): _mark_hex_grid_cell_dirty(grid)
-	for grid in next:
-		if not old.has(grid): _mark_hex_grid_cell_dirty(grid)
+	if not _is_fog_of_war_visual_filter_active(): return
+	for grid in previous_visible_grids:
+		if not _fow_visible_tile_grids.has(grid): _mark_hex_grid_cell_dirty(grid)
+	for grid in _fow_visible_tile_grids:
+		if not previous_visible_grids.has(grid): _mark_hex_grid_cell_dirty(grid)
 
 
-func _hex_grid_geometry_signature(tiles: Array) -> int:
-	var facts: Array = [_hex_grid_visible]
+func _hex_grid_geometry_signature(tiles: Array) -> Array:
+	var facts: Array = []
 	var seen: Dictionary = {}
 	for tile in tiles:
 		for grid in [tile.grid_position] + HEX_GRID_SCRIPT.neighbors(tile.grid_position):
@@ -7397,8 +7686,8 @@ func _hex_grid_geometry_signature(tiles: Array) -> int:
 			seen[grid] = true
 			var candidate = _render_tile_by_grid.get(grid)
 			if candidate == null: continue
-			facts.append([grid,_hex_grid_tile_admitted(candidate),candidate.height_level,candidate.type_id,candidate.object_type_id,candidate.ramp_direction,candidate.explicit_hex_ramps,candidate.object_scale,candidate.object_rotation_degrees])
-	return hash(facts)
+			facts.append([grid,_hex_grid_tile_admitted(candidate),candidate.walkable,candidate.height_level,candidate.type_id,candidate.object_type_id,candidate.ramp_direction,candidate.explicit_hex_ramps,candidate.regional_grade,candidate.object_scale,candidate.object_rotation_degrees])
+	return facts
 
 
 func _mark_hex_grid_cell_dirty(grid: Vector2i) -> void:
@@ -7416,24 +7705,29 @@ func _refresh_hex_grid_projection_if_needed() -> void:
 		if registry == null or _hex_grid_registry_stamp.get_slice(":",0) != stamp.get_slice(":",0) or int(stamp.get_slice(":",1)) != int(_hex_grid_registry_stamp.get_slice(":",1)) + 1:
 			_hex_grid_all_dirty = true
 		_hex_grid_registry_stamp = stamp
-		var dirty: Array = registry.call("get_dirty_grid_positions") if registry != null else []
-		if dirty.is_empty(): _hex_grid_all_dirty = true
-		else:
-			for grid in dirty: _mark_hex_grid_cell_dirty(grid)
+		if not _hex_grid_all_dirty:
+			var dirty: Array = registry.call("get_dirty_grid_positions")
+			if dirty.is_empty(): _hex_grid_all_dirty = true
+			else:
+				for grid in dirty: _mark_hex_grid_cell_dirty(grid)
 	if not _hex_grid_all_dirty and _hex_grid_dirty_chunks.is_empty(): return
-	var original: Node3D = _map_root
 	for id in _hex_grid_parents.keys():
 		var record: Dictionary = _hex_grid_parents[id]
-		var parent = record.parent.get_ref()
-		if not is_instance_valid(parent) or parent.is_queued_for_deletion():
+		var lines := record.lines.get_ref() as MeshInstance3D
+		if not is_instance_valid(lines) or lines.get_parent().is_queued_for_deletion():
 			_hex_grid_parents.erase(id)
 			continue
-		var rebuild: bool = _hex_grid_all_dirty or _regional_tiles_by_chunk.is_empty()
-		if not rebuild and not record.tiles.is_empty(): rebuild = _hex_grid_dirty_chunks.has(_get_ground_batch_chunk_position(record.tiles[0].grid_position))
-		if rebuild and int(record.get("signature",-1)) != _hex_grid_geometry_signature(record.tiles):
-			_map_root = parent
-			_add_hex_grid_lines(record.tiles)
-	_map_root = original
+		var chunk: Variant = record.chunk
+		if not _hex_grid_all_dirty and chunk != null and not _hex_grid_dirty_chunks.has(chunk): continue
+		var previous_line_count := int(record.line_count)
+		_refresh_hex_grid_chunk(lines, record)
+		var line_count := int(record.line_count)
+		if _regional_chunk_stats.has(chunk):
+			var counts: Vector3i = _regional_chunk_stats[chunk]
+			counts.z = line_count
+			_regional_chunk_stats[chunk] = counts
+		if _regional_tiles_by_chunk.is_empty() or _visual_streaming_active_chunks.has(chunk):
+			_tile_grid_line_count += line_count - previous_line_count
 	_hex_grid_all_dirty = false
 	_hex_grid_dirty_chunks.clear()
 	_request_viewport_redraw()
@@ -7485,12 +7779,17 @@ func _make_hex_grid_material(authored: bool) -> ShaderMaterial:
 
 
 func _get_hex_grid_coverage_snapshot() -> Dictionary:
-	var lines: MeshInstance3D = _map_root.get_node_or_null("TileGridLines3D") as MeshInstance3D if _map_root != null else null
-	if lines == null and not _regional_chunk_nodes.is_empty():
-		lines = _regional_chunk_nodes.values()[0].get_node_or_null("TileGridLines3D") as MeshInstance3D
-	var material: ShaderMaterial = lines.mesh.surface_get_material(0) as ShaderMaterial if lines != null and lines.mesh != null and lines.mesh.get_surface_count() > 0 else null
+	var active := false
+	for record: Dictionary in _hex_grid_parents.values():
+		if int(record.line_count) == 0: continue
+		var lines := record.lines.get_ref() as MeshInstance3D
+		if not is_instance_valid(lines) or not lines.visible: continue
+		var material := lines.mesh.surface_get_material(0) as ShaderMaterial
+		if material != null and material.shader == HEX_GRID_COVERAGE_SHADER:
+			active = true
+			break
 	return {
-		"active": material != null and material.shader == HEX_GRID_COVERAGE_SHADER,
+		"active": active,
 		"pixel_coverage_antialiasing": true,
 		"distance_contrast_fade": true,
 		"minimum_pixel_width": 1.3,
@@ -8356,6 +8655,9 @@ func _add_asset_model_visual(tile_data, top_y: float, visual_type_id: String, ap
 		var relative:Transform3D=visual_root.transform
 		relative.origin-=_grid_to_3d_position(Vector2(tile_data.grid_position),0.0)
 		_station_module_projection.clip_model(model_instance,relative,STATION_MODULE_PROJECTION.footprint_cells(_terrain_map_data,tile_data.grid_position),_get_3d_cell_size())
+	if _uses_hex_grid() and FIELD_ASSET_SCALE.station_architecture(visual_type_id):
+		# Apply after footprint projection. The clipping polygon is on X/Z.
+		visual_root.basis = visual_root.basis.scaled(Vector3(1.0, FIELD_ASSET_SCALE.STATION_UP_FACTOR, 1.0))
 	var cell_offset := _get_asset_position_offset(visual_type_id)
 	visual_root.position += cell_basis * cell_offset - cell_offset
 	if _uses_hex_grid() and HEX_FLOOR_ADAPTER.supports(visual_type_id):
@@ -9957,14 +10259,15 @@ func _build_drop_visual_static_signature(payload: Dictionary) -> String:
 	var entries: Array = Array(payload.get("dropship_visuals", []))
 	for index in range(entries.size()):
 		var entry: Dictionary = Dictionary(entries[index])
+		var reuse_mission_flight := _can_reuse_own_mission_flight_visual(entry)
 		parts.append("radar:%s" % str(bool(entry.get("radar_contact", false))))
 		parts.append("%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s" % [
 			_get_dropship_visual_id(entry, index),
 			String(entry.get("state", "")).strip_edges().to_lower(),
 			_texture_signature(entry.get("dropship_texture", null)),
 			str(bool(entry.get("dropship_visible", false))),
-			_vector2_signature(entry.get("approach_origin_position", entry.get("dropship_position", null))),
-			_vector2_signature(entry.get("approach_vector_origin_position", entry.get("dropship_position", null))),
+			"motion" if reuse_mission_flight else _vector2_signature(entry.get("approach_origin_position", entry.get("dropship_position", null))),
+			"motion" if reuse_mission_flight else _vector2_signature(entry.get("approach_vector_origin_position", entry.get("dropship_position", null))),
 			_vector2_signature(entry.get("approach_vector_target_position", entry.get("dropship_target_position", null))),
 			str(bool(entry.get("show_lz_marker", bool(entry.get("has_lz_position", false))))),
 			str(bool(entry.get("show_approach_vector", true))),
@@ -9972,6 +10275,12 @@ func _build_drop_visual_static_signature(payload: Dictionary) -> String:
 			String(entry.get("team_id", AIR_LAYER_DEFAULT_TEAM_ID)).strip_edges(),
 			str(_is_release_firefight_insertion_residue_declutter_active()),
 		])
+		if reuse_mission_flight:
+			parts.append(JSON.stringify([
+				entry.get("model_id", ""), entry.get("craft_type", ""), entry.get("visual_asset_id", ""), entry.get("asset_id", ""),
+				entry.get("has_lz_position", false), entry.get("selected", false), entry.get("air_layer", AIR_LAYER_ID),
+				_should_suppress_release_firefight_dropship_approach_line(entry),
+			]))
 		if bool(entry.get("cargo_visual", false)):
 			parts.append("cargo:%s:%s:%s:%s" % [
 				String(entry.get("cargo_state", entry.get("state", ""))).strip_edges().to_lower(),
@@ -10003,6 +10312,19 @@ func _texture_signature(value: Variant) -> String:
 	return texture.resource_path
 
 
+## Own mission transport on known terrain can move its model and arrow in
+## place. Blackout, foreign ships and cargo keep their existing admission path.
+func _can_reuse_own_mission_flight_visual(entry: Dictionary) -> bool:
+	return (
+		_fog_of_war_mode == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.MODE_KNOWN_TERRAIN
+		and not _fog_of_war_team_id.is_empty() and String(entry.get("team_id", "")).strip_edges() == _fog_of_war_team_id
+		and String(entry.get("state", "")).strip_edges().to_lower() in ["inbound", "outbound"]
+		and entry.get("dropship_position") is Vector2
+		and not bool(entry.get("cargo_visual", false)) and not bool(entry.get("radar_contact", false))
+		and not _air_is_flight_entry(entry)
+	)
+
+
 func _can_update_drop_visual_motion(payload: Dictionary) -> bool:
 	if _drop_root == null:
 		return false
@@ -10012,14 +10334,21 @@ func _can_update_drop_visual_motion(payload: Dictionary) -> bool:
 		return false
 	for index in range(entries.size()):
 		var entry: Dictionary = Dictionary(entries[index])
-		if fog_active:
+		var reuse_mission_flight := _can_reuse_own_mission_flight_visual(entry)
+		if fog_active and not reuse_mission_flight:
 			# H4: eigene Schiffe im Luftweg sind im Nebel immer zu sehen; ihre Lage bewegt nur den vorhandenen Knoten (kein Neuaufbau des Modells im Takt).
 			var own_team: bool = _fog_of_war_team_id.is_empty() or String(entry.get("team_id", AIR_LAYER_DEFAULT_TEAM_ID)).strip_edges() == _fog_of_war_team_id
 			if not (own_team and _air_is_flight_entry(entry)):
 				return false
 		var visual_id: String = _get_dropship_visual_id(entry, index)
+		if reuse_mission_flight and not _dropship_approach_lines_by_id.has(visual_id):
+			# At liftoff an arrow can start at zero length and grow later.
+			var target = _get_dropship_approach_vector_target(entry)
+			var origin := _get_dropship_approach_vector_origin(entry, entry.dropship_position)
+			if bool(entry.get("show_approach_vector", true)) and target is Vector2 and origin.distance_squared_to(target) > 4.0 and not _should_suppress_release_firefight_dropship_approach_line(entry):
+				return false
 		if not bool(entry.get("dropship_visible", false)):
-			if not _dropship_approach_lines_by_id.has(visual_id):
+			if not reuse_mission_flight and not _dropship_approach_lines_by_id.has(visual_id):
 				return false
 			continue
 		if not _dropship_visual_nodes_by_id.has(visual_id):
@@ -10052,6 +10381,9 @@ func _update_drop_visual_motion() -> void:
 			node.position = _world_to_air_layer_3d_position_for_payload(entry, world_position, extra_y_offset)
 			if String(node.get_meta("dropship_visual_mode", "")).strip_edges() != "texture":
 				node.rotation_degrees.y = _get_dropship_rotation_y_for_payload(entry, world_position)
+				var catalog: Dictionary = node.get_meta("ship_catalog_entry", {})
+				if not catalog.is_empty():
+					node.scale = Vector3.ONE * _get_dropship_mesh_scale(catalog, entry)
 			_update_dropship_flight_visual(node, entry, world_position)
 		_update_dropship_approach_line(entry, visual_id, world_position)
 
@@ -14037,14 +14369,8 @@ func _add_dropship_approach_line(entry: Dictionary, visual_id: String, ship_posi
 		_release_firefight_insertion_residue_approach_line_suppressed_count += 1
 		_release_firefight_insertion_residue_suppressed_count += 1
 		return
-	var target_position: Vector2
-	if typeof(entry.get("approach_vector_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("approach_vector_target_position", Vector2.ZERO))
-	elif typeof(entry.get("dropship_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("dropship_target_position", Vector2.ZERO))
-	elif typeof(entry.get("lz_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("lz_position", Vector2.ZERO))
-	else:
+	var target_position = _get_dropship_approach_vector_target(entry)
+	if target_position == null:
 		return
 	var line_origin: Vector2 = _get_dropship_approach_vector_origin(entry, ship_position)
 	if line_origin.distance_squared_to(target_position) <= 4.0:
@@ -14073,14 +14399,8 @@ func _update_dropship_approach_line(entry: Dictionary, visual_id: String, ship_p
 	if not bool(entry.get("show_approach_vector", true)) or _should_suppress_release_firefight_dropship_approach_line(entry):
 		line.visible = false
 		return
-	var target_position: Vector2
-	if typeof(entry.get("approach_vector_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("approach_vector_target_position", Vector2.ZERO))
-	elif typeof(entry.get("dropship_target_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("dropship_target_position", Vector2.ZERO))
-	elif typeof(entry.get("lz_position", null)) == TYPE_VECTOR2:
-		target_position = Vector2(entry.get("lz_position", Vector2.ZERO))
-	else:
+	var target_position = _get_dropship_approach_vector_target(entry)
+	if target_position == null:
 		line.visible = false
 		return
 	var line_origin: Vector2 = _get_dropship_approach_vector_origin(entry, ship_position)
@@ -14094,6 +14414,14 @@ func _update_dropship_approach_line(entry: Dictionary, visual_id: String, ship_p
 		maxf(_get_3d_cell_size() * DROPSHIP_APPROACH_LINE_WIDTH_FACTOR, 0.08),
 		entry
 	)
+
+
+func _get_dropship_approach_vector_target(entry: Dictionary) -> Variant:
+	for key in ["approach_vector_target_position", "dropship_target_position", "lz_position"]:
+		var target = entry.get(key)
+		if target is Vector2:
+			return target
+	return null
 
 
 func _get_dropship_approach_vector_origin(entry: Dictionary, fallback_position: Vector2) -> Vector2:
@@ -14801,10 +15129,11 @@ func _add_dropship_proxy(world_position: Vector2, visual_payload: Dictionary = {
 			craft_root.set_meta("dropship_extra_y_offset", extra_y_offset)
 			craft_root.set_meta("ship_asset_id",String(frontier_entry.get("asset_id","legacy_speeder_b")))
 			craft_root.set_meta("ship_revision",String(frontier_entry.get("revision","legacy_mapping")))
+			craft_root.set_meta("ship_catalog_entry", frontier_entry)
 			craft_root.set_meta("ship_model_path",String(frontier_entry.get("model_path",_get_model_path_for_type("fahrzeug_speeder_b_se"))))
 			craft_root.set_meta("ship_source_sha256",String(frontier_entry.get("sha256","")))
 			craft_root.rotation_degrees.y = _dropship_rotation_y
-			craft_root.scale = Vector3.ONE * (float(frontier_entry.get("scale",0.22)) if not frontier_entry.is_empty() else (_get_asset_model_scale("fahrzeug_speeder_b_se") if _has_model_mapping_for_type("fahrzeug_speeder_b_se") else DROPSHIP_MODEL_SCALE))
+			craft_root.scale = Vector3.ONE * (_get_dropship_mesh_scale(frontier_entry, payload) if not frontier_entry.is_empty() else (_get_asset_model_scale("fahrzeug_speeder_b_se") if _has_model_mapping_for_type("fahrzeug_speeder_b_se") else DROPSHIP_MODEL_SCALE))
 			craft_root.add_child(model_instance)
 			if String(frontier_entry.get("asset_id", "")) == "cutlass_01" and String(frontier_entry.get("revision", "")) == "astra_refinement_03":
 				var flight_visual: Node3D = MISSION_FLIGHT_VISUAL_SCRIPT.new()
@@ -14915,6 +15244,29 @@ func _get_frontier_dropship_visual_entry(payload: Dictionary = {}) -> Dictionary
 	return entry
 
 
+func _get_dropship_mesh_scale(entry: Dictionary, payload: Dictionary) -> float:
+	var profile_contract = preload("res://scripts/mission/polisa_ground_body_profile.gd")
+	var bound: Dictionary = profile_contract.read_bound(payload, payload.get("ground_body_profile"))
+	if bound.get("ok", false):
+		return float(bound.profile.model_scale)
+	var landing: Variant = payload.get("lz_position", payload.get("dropship_target_position"))
+	if _field_station_craft or _field_free_craft or (landing is Vector2 and _is_field_craft_pad(landing)):
+		return FRONTIER_SHIP_VISUALS_SCRIPT.physical_ground_scale(entry, FIELD_ASSET_SCALE.UNITS_PER_METER)
+	return float(entry.get("scale", 0.22))
+
+
+func _is_field_craft_pad(world_position: Vector2) -> bool:
+	if not world_position.is_finite() or _field_pad_centers.is_empty():
+		return false
+	var plane := _world_to_3d_position(world_position, 0.0) / _get_3d_cell_size()
+	# The center marker is snapped to a hex. Keep the alignment inside the
+	# landing deck's clearance margin when the player chooses its center.
+	for center in _field_pad_centers:
+		if Vector2(plane.x, plane.z).distance_squared_to(center) < 0.65 * 0.65:
+			return true
+	return false
+
+
 func get_station_craft_body_projection(craft: Dictionary) -> Dictionary:
 	# _normalize_asset_model_instance centers X/Z and grounds Y before model scale.
 	var entry := _get_frontier_dropship_visual_entry(craft)
@@ -14923,8 +15275,8 @@ func get_station_craft_body_projection(craft: Dictionary) -> Dictionary:
 	var dimensions: Array = entry.get("bounds_size", [])
 	if minimum.size() != 3 or dimensions.size() != 3: return {"ok":false,"reason":"station_model_bounds_missing"}
 	return {"ok":true,"bounds":AABB(Vector3(-float(dimensions[0])*0.5,0.0,-float(dimensions[2])*0.5),Vector3(dimensions[0],dimensions[1],dimensions[2])),
-		"model_scale":float(entry.get("scale",0.0)),"cell_size":_get_3d_cell_size(),
-		"yaw_degrees":wrapf(-_camera_yaw_degrees + float(entry.get("root_rotation_y_degrees",0.0)),0.0,360.0),
+		"model_scale":_get_dropship_mesh_scale(entry, craft),"cell_size":_get_3d_cell_size(),
+		"yaw_degrees":wrapf((0.0 if _field_station_craft else -_camera_yaw_degrees) + float(entry.get("root_rotation_y_degrees",0.0)),0.0,360.0),
 		"model_id":String(craft.get("model_id","")),"asset_id":String(entry.get("asset_id",""))}
 
 
@@ -14950,7 +15302,14 @@ func get_landed_craft_body_projection(craft: Dictionary, payload: Dictionary, wo
 	var rendered_asset := _get_frontier_dropship_visual_entry(payload)
 	if rendered_asset.is_empty() or rendered_asset.get("asset_id") != projection.get("asset_id"):
 		return {"ok":false,"reason":"landed_craft_identity_mismatch"}
-	projection["yaw_degrees"] = _get_dropship_rotation_y_for_payload(payload,world_position)
+	if bound.get("ok", false):
+		projection = bound.profile.duplicate()
+		projection["ok"] = true
+	elif _is_field_craft_pad(world_position):
+		projection["model_scale"] = FRONTIER_SHIP_VISUALS_SCRIPT.physical_ground_scale(rendered_asset, FIELD_ASSET_SCALE.UNITS_PER_METER)
+		projection["yaw_degrees"] = wrapf(float(rendered_asset.get("root_rotation_y_degrees", 0.0)), 0.0, 360.0)
+	else:
+		projection["yaw_degrees"] = _get_dropship_rotation_y_for_payload(payload,world_position)
 	var checked: Dictionary = profile_contract.from_projection(craft,projection)
 	if not checked.get("ok",false): return checked
 	return {"ok":true,"model_id":checked.profile.model_id,"asset_id":checked.profile.asset_id,
@@ -15334,7 +15693,7 @@ func _sync_unit_proxies(force_rebuild: bool = false, delta: float = -1.0) -> voi
 			if weapon_pose_direction.length_squared() <= 0.0001:
 				weapon_pose_direction = _resolve_unit_aim_direction(unit, unit_world_position)
 			var hex_motion:Dictionary=_get_hex_unit_motion_visual(unit)
-			var next_position: Vector3 = hex_motion.position if not hex_motion.is_empty() else _world_to_surface_3d_position(unit_world_position, 0.06)
+			var next_position: Vector3 = hex_motion.position if not hex_motion.is_empty() else _world_to_surface_3d_position(unit_world_position, UNIT_SURFACE_LIFT)
 			var proxy_distance: float = proxy.position.distance_to(next_position)
 			unit_is_moving = bool(hex_motion.moving) if not hex_motion.is_empty() else proxy_distance > 0.01
 			_maybe_emit_unit_step_sfx(unit_id, unit_world_position, unit_is_moving, next_visible)
@@ -15357,6 +15716,11 @@ func _sync_unit_proxies(force_rebuild: bool = false, delta: float = -1.0) -> voi
 			if absf(wrapf(proxy.rotation_degrees.y - turned_rotation_y, -180.0, 180.0)) > 0.01 or absf(wrapf(turned_rotation_y - next_rotation_y, -180.0, 180.0)) > 0.01:
 				changed = true
 			proxy.rotation_degrees.y = turned_rotation_y
+			if use_motion_heading and visible_contact_direction.is_zero_approx() \
+					and proxy.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY \
+					and (displayed_weapon_posture == "aimed" or displayed_weapon_posture == "ready"):
+				# During an untargeted turn, keep the weapon aligned with the two hands in the displayed pose.
+				weapon_pose_direction = _get_world_direction_from_proxy_yaw(unit_world_position, turned_rotation_y)
 			proxy.set_meta("unit_motion_initialized", true)
 			proxy.set_meta("last_world_position", unit_world_position)
 		else:
@@ -15966,7 +16330,7 @@ func _get_hex_unit_motion_visual(unit:Node) -> Dictionary:
 		# Paket L3: zwischen zwei Feldmitten folgt die Figur der Landschaftsoberflaeche (nur Darstellung; im Kernkreis um die
 		# Feldmitte ist das genau die Standhoehe).
 		stand_y = _landscape_height_at_plane(HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_position)))
-	return {"position":_world_to_3d_position(world_position,stand_y+support+0.06),"moving":bool(unit.get_meta("hex_ground_moving")),"facing_angle":facing}
+	return {"position":_world_to_3d_position(world_position,stand_y+support+UNIT_SURFACE_LIFT),"moving":bool(unit.get_meta("hex_ground_moving")),"facing_angle":facing}
 
 
 func _hex_model_support_at_axial(axial:Vector2)->float:
@@ -16105,6 +16469,7 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 				root.set_meta("unit_visual_error", true)
 			model_root.add_child(model_instance)
 			if not unit_visual_entry.is_empty():
+				var grip := PERSONNEL_GRIP.profile_for(unit_visual_entry) if is_tripo_soldier else {}
 				var visual_archetype_id: String = String(unit_visual_entry.get("resolved_visual_archetype_id", unit_visual_entry.get("visual_archetype_id", ""))).strip_edges()
 				if not visual_archetype_id.is_empty():
 					root.set_meta("unit_visual_archetype_id", visual_archetype_id)
@@ -16118,7 +16483,7 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 				if bool(unit_visual_entry.get("visual_loadout_error", false)):
 					root.set_meta("unit_visual_loadout_error", true)
 					root.set_meta("unit_visual_error", true)
-				if _setup_unit_visual_animation(root, model_root, model_instance, unit_visual_entry):
+				if _setup_unit_visual_animation(root, model_root, model_instance, unit_visual_entry, grip):
 					root.set_meta("unit_animation_player_available", true)
 				else:
 					root.set_meta("unit_animation_error", true)
@@ -16129,8 +16494,10 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 				elif _unit_visual_entry_has_helmet(unit_visual_entry):
 					root.set_meta("unit_helmet_error", true)
 					root.set_meta("unit_visual_error", true)
-				if _attach_unit_blaster(root, model_root, model_instance, unit_visual_entry):
+				if _attach_unit_blaster(root, model_root, model_instance, unit_visual_entry, grip):
 					root.set_meta("unit_blaster_attachment_available", true)
+					if not grip.is_empty():
+						root.set_meta("unit_weapon_grip_profile", grip)
 				elif _unit_visual_entry_has_blaster(unit_visual_entry):
 					root.set_meta("unit_blaster_error", true)
 					root.set_meta("unit_visual_error", true)
@@ -16234,7 +16601,7 @@ func _add_unit_body_readability_core(root: Node3D, unit: Node) -> void:
 	root.set_meta("unit_body_visual_visible", true)
 
 
-func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_instance: Node3D, unit_visual_entry: Dictionary) -> bool:
+func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_instance: Node3D, unit_visual_entry: Dictionary, grip: Dictionary = {}) -> bool:
 	var animation_paths: Dictionary = _get_unit_animation_paths(unit_visual_entry)
 	proxy_root.set_meta("unit_animation_heading_sanitized_track_count", 0)
 	proxy_root.set_meta("unit_animation_raw_imported_count", 0)
@@ -16274,11 +16641,32 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 		source_animation_names[animation_name] = String(duplicated.get_meta("source_animation_name", ""))
 		library.add_animation(animation_name, duplicated)
 		imported_count += 1
+	if not grip.is_empty():
+		var skeleton := _find_first_skeleton(model_instance)
+		if skeleton != null:
+			PERSONNEL_GRIP.bake(library, skeleton, grip)
 	var combat_case_result: Dictionary = _add_unit_visual_combat_animation_cases(library, unit_visual_entry)
 	var combat_case_expected_count: int = int(combat_case_result.get("expected_count", 0))
 	var combat_case_imported_count: int = int(combat_case_result.get("imported_count", 0))
 	var shoot_pose_track_override_count: int = int(combat_case_result.get("shoot_pose_track_override_count", 0))
 	heading_sanitized_track_count += int(combat_case_result.get("heading_sanitized_track_count", 0))
+	if String(unit_visual_entry.get("model_family", "")) == PERSONNEL_MODELS.FAMILY:
+		var armor_id := String(unit_visual_entry.get("model_armor_id", ""))
+		var calibration := PERSONNEL_MODELS.field_pose_calibration(armor_id)
+		var profile: Dictionary = calibration.sole_height_m
+		var crouch_tracks: Dictionary = calibration.crouch_leg_rotations
+		if not profile.is_empty():
+			for clip_name in library.get_animation_list():
+				var clip := library.get_animation(clip_name)
+				FIGURE_BUILDER.apply_field_sole_track(clip, clip_name,
+					model_instance.position, profile, model_root.scale.y, UNIT_SURFACE_LIFT)
+				FIGURE_BUILDER.apply_field_crouch_tracks(clip, crouch_tracks, calibration.crouch_hip_offset)
+		if not calibration.blend_support_vertices.is_empty():
+			var skeleton := _find_first_skeleton(model_instance)
+			if skeleton != null:
+				var samples := FIGURE_BUILDER.blend_support_samples(model_instance, skeleton, calibration.blend_support_vertices)
+				if not samples.is_empty():
+					proxy_root.set_meta("unit_blend_ground_support", {"model": model_instance, "skeleton": skeleton, "samples": samples})
 	if imported_count > 0:
 		proxy_root.set_meta("unit_animation_heading_sanitized_track_count", heading_sanitized_track_count)
 		proxy_root.set_meta("unit_animation_raw_imported_count", imported_count)
@@ -16623,21 +17011,48 @@ func _update_unit_visual_animation(proxy: Node3D, is_moving: bool, is_firing: bo
 		return false
 	var changed: bool = false
 	var is_death_clip: bool = desired_animation == UNIT_DEATH_ANIMATION_NAME
+	var ground_blend_time := float(proxy.get_meta("unit_ground_blend_time", 0.0))
 	# Der Tod-Clip laeuft einmal und bleibt am Ende stehen (is_playing() ist dann false): nicht neu starten.
 	var death_already_played: bool = is_death_clip and String(proxy.get_meta("unit_visual_animation_name", "")) == desired_animation
 	# Neu aufgebaute Figur, die schon am Boden liegt (erste Animation ueberhaupt ist der Tod-Clip): ans Ende setzen statt neu abspielen.
 	var dead_on_first_sight: bool = is_death_clip and not death_already_played and not proxy.has_meta("unit_anim_phase_applied")
 	if not death_already_played and (animation_player.current_animation != desired_animation or not animation_player.is_playing()):
+		var phase_time := -1.0
+		ground_blend_time = 0.0
+		if proxy.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY and animation_player.is_playing():
+			var outgoing_name := animation_player.current_animation
+			var outgoing := animation_player.get_animation(outgoing_name)
+			var incoming := animation_player.get_animation(desired_animation)
+			var outgoing_gait: String = outgoing.get_meta("unit_animation_base_name", outgoing_name)
+			var incoming_gait: String = incoming.get_meta("unit_animation_base_name", desired_animation)
+			if outgoing_gait == incoming_gait and is_equal_approx(outgoing.length, incoming.length):
+				phase_time = animation_player.current_animation_position
+			if outgoing.get_meta("unit_grounded_sole_track", false) and incoming.get_meta("unit_grounded_sole_track", false):
+				ground_blend_time = UNIT_ANIM_BLEND_SECONDS
 		animation_player.play(desired_animation, 0.0 if dead_on_first_sight else UNIT_ANIM_BLEND_SECONDS)
 		if dead_on_first_sight and animation_player.current_animation_length > 0.0:
 			animation_player.seek(animation_player.current_animation_length, true)
+		elif phase_time >= 0.0:
+			animation_player.seek(phase_time, false)
 		changed = true
 	if String(proxy.get_meta("unit_visual_animation_name", "")) != desired_animation:
 		proxy.set_meta("unit_visual_animation_name", desired_animation)
 		changed = true
 	_apply_unit_animation_start_phase(proxy, animation_player)
 	var previous_animation_position: float = animation_player.current_animation_position
-	animation_player.advance(maxf(delta, 0.0) * _get_unit_animation_speed_factor(proxy, desired_animation, move_speed, delta))
+	var animation_step := maxf(delta, 0.0) * _get_unit_animation_speed_factor(proxy, desired_animation, move_speed, delta)
+	animation_player.advance(animation_step)
+	if ground_blend_time > 0.0 and proxy.has_meta("unit_blend_ground_support"):
+		var remaining := maxf(0.0, ground_blend_time - animation_step)
+		var support: Dictionary = proxy.get_meta("unit_blend_ground_support")
+		if remaining > 0.0:
+			FIGURE_BUILDER.keep_blended_boots_above_ground(support.model, support.skeleton, support.samples,
+				proxy.global_position.y - UNIT_SURFACE_LIFT)
+			proxy.set_meta("unit_ground_blend_time", remaining)
+		elif proxy.has_meta("unit_ground_blend_time"):
+			proxy.remove_meta("unit_ground_blend_time")
+	elif proxy.has_meta("unit_ground_blend_time"):
+		proxy.remove_meta("unit_ground_blend_time")
 	# UPDATE_ONCE also needs a new frame when a stable clip advances its pose.
 	# Frozen/zero-delta or hidden animations must not cause recurring redraws.
 	if proxy.is_visible_in_tree() and not is_equal_approx(previous_animation_position, animation_player.current_animation_position):
@@ -16727,6 +17142,11 @@ func _update_unit_weapon_aim_pose(proxy: Node3D, active_fire_event: Dictionary, 
 		desired_rotation = base_rotation + Vector3(UNIT_AIM_POSE_WEAPON_PITCH_DEGREES, 0.0, 0.0)
 	elif is_ready:
 		desired_rotation = base_rotation + Vector3(UNIT_READY_POSE_WEAPON_PITCH_DEGREES, 0.0, 0.0)
+	if not desired_rotation.is_equal_approx(base_rotation) and weapon_node.has_meta("unit_calibrated_grip_point"):
+		var grip: Vector3 = weapon_node.get_meta("unit_calibrated_grip_point") * weapon_node.scale
+		var base_basis := Basis.from_euler(base_rotation * (PI / 180.0))
+		var desired_basis := Basis.from_euler(desired_rotation * (PI / 180.0))
+		desired_position += base_basis * grip - desired_basis * grip
 	if weapon_node.rotation_degrees.distance_squared_to(desired_rotation) > 0.0001:
 		weapon_node.rotation_degrees = desired_rotation
 		changed = true
@@ -16763,6 +17183,18 @@ func _update_unit_weapon_upper_body_pose(proxy: Node3D, weapon_posture: String, 
 		changed = _set_proxy_string_meta(proxy, "unit_weapon_upper_body_pose_source_animation", "") or changed
 		return changed
 	changed = _set_proxy_bool_meta(proxy, "unit_weapon_upper_body_pose_animation_available", true) or changed
+	var current_animation := animation_player.current_animation
+	if proxy.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY and not current_animation.is_empty():
+		var current_clip := animation_player.get_animation(current_animation)
+		var baked_count := int(current_clip.get_meta("unit_animation_pose_track_override_count", 0))
+		if not should_apply_pose or baked_count > 0 or current_animation == UNIT_DEATH_ANIMATION_NAME:
+			# The Tripo mixer already owns these tracks, including during crossfades.
+			# Resetting to rest or imposing the aim pose would snap the current frame.
+			var active_count := baked_count if should_apply_pose else 0
+			changed = _set_proxy_bool_meta(proxy, "unit_weapon_upper_body_pose_active", active_count > 0) or changed
+			changed = _set_proxy_int_meta(proxy, "unit_weapon_upper_body_pose_bone_count", active_count) or changed
+			changed = _set_proxy_string_meta(proxy, "unit_weapon_upper_body_pose_source_animation", _get_unit_weapon_upper_body_pose_source_name(pose_animation)) or changed
+			return changed
 	if not should_apply_pose:
 		changed = _reset_unit_weapon_upper_body_pose(proxy, skeleton) or changed
 		changed = _set_proxy_int_meta(proxy, "unit_weapon_upper_body_pose_bone_count", 0) or changed
@@ -16869,6 +17301,9 @@ func _reset_unit_weapon_upper_body_pose(proxy: Node3D, skeleton: Skeleton3D) -> 
 	var was_active: bool = bool(proxy.get_meta("unit_weapon_upper_body_pose_active", false)) if proxy != null else false
 	if skeleton != null and was_active:
 		for bone_name in UNIT_AIM_POSE_UPPER_BODY_BONES:
+			if bone_name == PERSONNEL_GRIP.HAND and proxy.has_meta("unit_weapon_grip_profile"):
+				# The current animation already supplies the calibrated wrist.
+				continue
 			var bone_index: int = skeleton.find_bone(String(bone_name))
 			if bone_index < 0:
 				continue
@@ -16921,6 +17356,8 @@ func _update_unit_weapon_child_aim_yaw(weapon_node: Node3D, aim_yaw_delta_degree
 		return false
 	var changed: bool = false
 	var desired_yaw_delta: float = aim_yaw_delta_degrees if apply_aim_yaw else 0.0
+	var calibrated := weapon_node.has_meta("unit_calibrated_grip_point")
+	var grip: Vector3 = weapon_node.get_meta("unit_calibrated_grip_point", Vector3.ZERO)
 	for child in weapon_node.get_children():
 		var child_3d := child as Node3D
 		if child_3d == null:
@@ -16932,6 +17369,11 @@ func _update_unit_weapon_child_aim_yaw(weapon_node: Node3D, aim_yaw_delta_degree
 		if child_3d.rotation_degrees.distance_squared_to(desired_rotation) > 0.0001:
 			child_3d.rotation_degrees = desired_rotation
 			changed = true
+			if calibrated:
+				if not child_3d.has_meta("unit_aim_pose_base_position"):
+					child_3d.set_meta("unit_aim_pose_base_position", child_3d.position)
+				var base_position: Vector3 = child_3d.get_meta("unit_aim_pose_base_position")
+				child_3d.position = grip + (base_position - grip).rotated(Vector3.UP, deg_to_rad(desired_yaw_delta))
 	return changed
 
 
@@ -17127,7 +17569,7 @@ func _setup_unit_weapon_muzzle(weapon: Node3D, entry: Dictionary) -> void:
 	weapon.set_meta("unit_muzzle_provenance", String(entry.get("muzzle_provenance", "")))
 
 
-func _attach_unit_blaster(proxy_root: Node3D, model_root: Node3D, _model_instance: Node3D, unit_visual_entry: Dictionary) -> bool:
+func _attach_unit_blaster(proxy_root: Node3D, model_root: Node3D, _model_instance: Node3D, unit_visual_entry: Dictionary, grip: Dictionary = {}) -> bool:
 	var blaster_path: String = _get_unit_blaster_path(unit_visual_entry)
 	if blaster_path.is_empty():
 		return false
@@ -17150,6 +17592,9 @@ func _attach_unit_blaster(proxy_root: Node3D, model_root: Node3D, _model_instanc
 	_normalize_asset_model_instance(blaster_instance)
 	blaster_instance.name = "BlasterVisual_%s" % blaster_path.get_file().get_basename()
 	var attachment_entry: Dictionary = _get_unit_blaster_attachment_entry(unit_visual_entry)
+	if not grip.is_empty():
+		attachment_entry.merge(grip.attachment, true)
+		attachment_entry["calibrated_grip"] = true
 	_apply_unit_blaster_transform(blaster_instance, attachment_entry, _model_instance, _get_unit_model_scale(unit_visual_entry))
 	if not _apply_unit_blaster_material(blaster_instance, attachment_entry):
 		_mark_unit_visual_loadout_error(proxy_root, unit_visual_entry)
@@ -17419,6 +17864,8 @@ func _fit_unit_blaster_to_world_length(blaster_instance: Node3D, attachment_entr
 	blaster_instance.set_meta("unit_weapon_length_m", float(attachment_entry.get("length_m", 0.85)))
 	blaster_instance.set_meta("unit_weapon_length_units", length_units)
 	blaster_instance.set_meta("unit_weapon_grip_fraction", grip_fraction)
+	if bool(attachment_entry.get("calibrated_grip", false)):
+		blaster_instance.set_meta("unit_calibrated_grip_point", grip)
 	return true
 
 
@@ -18412,7 +18859,7 @@ func _get_3d_cell_size() -> float:
 func _get_3d_height_step() -> float:
 	if _regional_height_step > 0.0:
 		return _regional_height_step
-	return _get_3d_grid_number("height_step", HEIGHT_STEP)
+	return _get_3d_grid_number("height_step", HEIGHT_STEP) * _authored_relief_scale
 
 
 func _get_3d_ground_thickness() -> float:
@@ -18693,6 +19140,12 @@ func _get_unit_visual_entry(unit: Node, identity: Dictionary = {}) -> Dictionary
 	if not entry.is_empty() and PERSONNEL_MODELS.is_enabled():
 		var armor_id: String = String(unit.call("get_armor_id")) if unit != null and unit.has_method("get_armor_id") else "suit"
 		entry = PERSONNEL_MODELS.resolve_entry(entry, armor_id, _get_unit_team_id(unit) == "team_alpha", _get_unit_blaster_attachment_entry(entry))
+	# Resolve the legacy authoring scale once, at the tactical model boundary.
+	if entry.get("model_family", "") == PERSONNEL_MODELS.FAMILY:
+		entry["scale"] = float(entry.scale) * PERSONNEL_MODELS.FIELD_SCALE_FACTOR
+		var weapon: Dictionary = entry.get("blaster_attachment", {})
+		if weapon.has("units_per_meter"):
+			weapon["units_per_meter"] = float(weapon.units_per_meter) * PERSONNEL_MODELS.FIELD_SCALE_FACTOR
 	return entry
 
 
@@ -19252,6 +19705,8 @@ func _landscape_surface_ready() -> bool:
 
 ## Hoehe, auf der Dinge im Feld stehen. Ohne Landschaft genau wie bisher height_level * Hoehenschritt.
 func _tile_ground_top_y(tile_data, height_level: int) -> float:
+	if _reference_owns_tile(tile_data):
+		return _reference_surface.height_at(_reference_cell_centers[tile_data.grid_position])
 	if _landscape_surface_ready():
 		return _landscape_cell_top_y(tile_data.grid_position)
 	return float(height_level) * _get_3d_height_step()
@@ -19264,6 +19719,13 @@ func _get_world_surface_y(world_position: Vector2) -> float:
 		return height
 	var tile = _render_tile_by_grid.get(cell)
 	if tile == null:
+		return height
+	if _raised_pad_top_by_cell.has(cell):
+		return float(_raised_pad_top_by_cell[cell])
+	if _reference_owns_tile(tile):
+		var plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_position)) * _get_3d_cell_size()
+		if _reference_covers(plane):
+			return _reference_surface.height_at(plane) + _hex_grid_model_support_lift(tile)
 		return height
 	if _landscape_surface_ready():
 		var plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_position))
@@ -19283,6 +19745,10 @@ func _get_grid_surface_y(grid_position: Vector2i) -> float:
 	var tile_data = _render_tile_by_grid.get(grid_position, null)
 	if tile_data == null:
 		return 0.0
+	if _raised_pad_top_by_cell.has(grid_position):
+		return float(_raised_pad_top_by_cell[grid_position])
+	if _reference_owns_tile(tile_data):
+		return _tile_ground_top_y(tile_data, int(tile_data.height_level)) + _hex_grid_model_support_lift(tile_data)
 	return TERRAIN_TILE_DATA_SCRIPT.stand_height(tile_data) * _get_3d_height_step() + _hex_grid_model_support_lift(tile_data)
 
 
@@ -19306,9 +19772,17 @@ func _clear_children(node: Node) -> void:
 	for child in node.get_children():
 		child.free()
 
+func get_authored_resource_visual(site_id: String) -> Node3D:
+	if not is_instance_valid(_place_dressing_root) or not site_id.is_valid_identifier():
+		return null
+	return _place_dressing_root.get_node_or_null("ResourceVisual_" + site_id) as Node3D
+
+
 func _sync_place_reference_dressing() -> void:
 	_orbital_deck_owns_ground = false
 	var presentation: Dictionary=_terrain_map_data.call("get_place_presentation") if _terrain_map_data!=null and _terrain_map_data.has_method("get_place_presentation") else {}
+	# Authored GM01 decks are already built by the map layout.
+	presentation.erase("authored_landing_decks")
 	_reference_place_enabled=not presentation.is_empty()
 	var signature:=JSON.stringify(presentation)
 	for grid in _place_dressing_grids:
@@ -19325,6 +19799,10 @@ func _sync_place_reference_dressing() -> void:
 	if not is_instance_valid(_place_dressing_root):
 		presentation["height_step"] = _get_3d_height_step()
 		_place_dressing_root=load("res://scripts/terrain/place_reference_dressing.gd").build(_world_root,presentation).root
+		if _reference_surface != null and not _terrain_resource_prefill_only:
+			var pumpstation := _place_dressing_root.get_node_or_null("Pumpstation") as Node3D
+			if pumpstation != null:
+				ASCHENTAL_REFERENCE_INTAKE.fit(pumpstation, _reference_surface)
 	if _orbital_station_view and is_instance_valid(_place_dressing_root):
 		for prop: Node in _place_dressing_root.get_children():
 			if bool(prop.get_meta("station_deck_owns_flat_ground", false)):
@@ -19350,6 +19828,7 @@ func _configure_visual_deck_lift(pads: Array) -> void:
 	# Cold map configuration. Render-only standing height for cells whose
 	# centre lies on a raised landing deck; no terrain, LOS or path facts.
 	_visual_deck_lift_by_cell.clear()
+	_raised_pad_top_by_cell.clear()
 	if not _uses_hex_grid():
 		return
 	var cell_size: float = _get_3d_cell_size()
@@ -19368,12 +19847,21 @@ func _configure_visual_deck_lift(pads: Array) -> void:
 		for q in range(low.x - 1, high.x + 2):
 			for r in range(low.y - 1, high.y + 2):
 				if rect.has_point(HEX_GRID_SCRIPT.axial_to_plane(Vector2(q, r)) * cell_size):
-					_visual_deck_lift_by_cell[Vector2i(q, r)] = deck_top
+					var cell := Vector2i(q, r)
+					_visual_deck_lift_by_cell[cell] = deck_top
+					if pad.has("elevation"):
+						_raised_pad_top_by_cell[cell] = float(pad["elevation"]) + deck_top
+
+
+func _authored_gm01_road_applies() -> bool:
+	return (_terrain_map_data != null
+		and _terrain_map_data.get_authored_visual_layout_id() == FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID
+		and bool(_terrain_map_data.get_place_presentation().get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_FIXTURES_KEY, false)))
 
 
 func _built_road_deck_applies() -> bool:
-	return _terrain_map_data != null and _uses_hex_grid() and _is_arid_terrain_visual_context() \
-		and not _homebase_visuals_enabled and not _orbital_station_view
+	return (_terrain_map_data != null and _uses_hex_grid() and _is_arid_terrain_visual_context()
+		and not _homebase_visuals_enabled and not _orbital_station_view and not _authored_gm01_road_applies())
 
 
 func _sync_built_road_deck(tiles: Array) -> void:
@@ -19409,7 +19897,10 @@ func _sync_built_road_deck(tiles: Array) -> void:
 				break
 		if not covered:
 			cells[tile.grid_position] = centre
-	_built_road_deck = FRONTIER_ROAD_DECK_SCRIPT.build(_world_root, cells, _get_3d_cell_size(), Callable(self, "_road_ground_y"))
+	# The terrain surface cannot change during this synchronous build. Several
+	# road layers sample identical positions; retain them only for this build.
+	var height_sampler: Callable = FRONTIER_ROAD_DECK_SCRIPT.memoized_height_sampler(Callable(self, "_road_ground_y"))
+	_built_road_deck = FRONTIER_ROAD_DECK_SCRIPT.build(_world_root, cells, _get_3d_cell_size(), height_sampler, _reference_surface != null)
 	# Use the mesh builder's actual lift, including the extra ramp clearance.
 	if _built_road_deck != null:
 		var road_lifts: Dictionary = _built_road_deck.get_meta("road_surface_lift_by_cell", {})
@@ -19425,6 +19916,8 @@ func _road_ground_y(point: Vector2) -> float:
 	var tile = _render_tile_by_grid.get(cell)
 	if tile == null:
 		return 0.0
+	if _reference_owns_tile(tile) and _reference_covers(point):
+		return _reference_surface.height_at(point)
 	var height: float = TERRAIN_TILE_DATA_SCRIPT.stand_height(tile) * _get_3d_height_step()
 	if not _uses_hex_grid():
 		return height
@@ -19446,6 +19939,7 @@ func set_authoring_markers_visible(enabled: bool) -> void:
 
 # Whole-map static preparation runs in a hidden, actor-free approach view.
 func configure_terrain_resource_prefill(map, max_payload_bytes: int = TERRAIN_RESOURCE_PAYLOAD_LIMIT) -> void:
+	if _prefill_exiting: return
 	_terrain_resource_prefill_only = true
 	_terrain_resource_status = "preparing_resources"
 	_terrain_resource_failure = ""
@@ -19479,6 +19973,7 @@ func get_prepared_terrain_resource_cache() -> RefCounted:
 	return _terrain_resource_cache if _terrain_resource_cache != null and _terrain_resource_cache.is_ready() else null
 
 func cancel_terrain_resource_prefill() -> void:
+	if _prefill_exiting: return
 	_release_kulisse_preload_client(true)
 	_p2_orphan_landscape_preparation()
 	_terrain_resource_prefill_queue.clear()
@@ -19545,7 +20040,7 @@ func _prefill_start_data_jobs() -> void:
 		return
 	if _terrain_resource_cache != null:
 		_prefill_results["digest_task"] = _prefill_pool_begin(Callable(get_script(), "_terrain_tiles_digest").bind(Array(_terrain_map_data.call("get_tiles"))))
-	if LANDSCAPE_FIELD_SCRIPT.is_enabled() and LANDSCAPE_MESH_SCRIPT.threads_enabled():
+	if _reference_surface == null and LANDSCAPE_FIELD_SCRIPT.is_enabled() and LANDSCAPE_MESH_SCRIPT.threads_enabled():
 		var field = LANDSCAPE_FIELD_SCRIPT.new()
 		field.prepare_threads() # statische Tabellen im Hauptfaden
 		_prefill_results["field_object"] = field
@@ -19730,6 +20225,8 @@ func _begin_terrain_resource_context(tiles: Array, tiles_digest: String = "") ->
 		FileAccess.get_sha256("res://shaders/terrain/frontier_ground.gdshader"),FileAccess.get_sha256("res://scripts/terrain/frontier_gm01_layout.gd"),
 		FileAccess.get_sha256("res://scripts/terrain/frontier_art_profile.gd"), FileAccess.get_sha256("res://scripts/terrain/frontier_place_props.gd"),
 		FileAccess.get_sha256("res://scripts/terrain/frontier_art_geology.gd"), FileAccess.get_sha256("res://scripts/terrain/hex_ground_batch.gd"), FileAccess.get_sha256("res://scripts/terrain/regional_hex_surface.gd"), FileAccess.get_sha256("res://scripts/terrain/regional_cliff_fracture.gd"), FileAccess.get_sha256("res://scripts/terrain/station_module_projection.gd"), FileAccess.get_sha256("res://scripts/terrain/hex_floor_model_adapter.gd"), FileAccess.get_sha256("res://scripts/terrain/terrain_map_3d_view.gd")]
+	if _reference_surface != null:
+		art.append(FileAccess.get_sha256("res://scripts/terrain/aschental_reference_surface.gd"))
 	if _landscape_active:
 		# Paket L1: Betriebsart im Schluessel (Stuecke mit Landschaft haben keine Hexkappen/Klippen).
 		art.append_array(["landscape_l1", FileAccess.get_sha256("res://scripts/terrain/landscape_height_field.gd"), FileAccess.get_sha256("res://scripts/terrain/landscape_chunk_mesh.gd"),
@@ -19744,7 +20241,7 @@ func _begin_terrain_resource_context(tiles: Array, tiles_digest: String = "") ->
 			_terrain_resource_failure = "prepared_cache_context_mismatch"
 			return false
 		_terrain_resource_handoff_pending = false
-	_terrain_resource_cache.allow_empty_chunks = _landscape_active
+	_terrain_resource_cache.allow_empty_chunks = _landscape_active or _reference_surface != null
 	var started: Dictionary = _terrain_resource_cache.begin_map(context, _regional_tiles_by_chunk.keys(), _terrain_resource_budget)
 	if not started.ok:
 		_terrain_resource_status = "failed"
@@ -19754,15 +20251,34 @@ func _begin_terrain_resource_context(tiles: Array, tiles_digest: String = "") ->
 
 func _index_authored_rock_surfaces() -> void:
 	_authored_rock_surface_owners.clear()
-	if _terrain_map_data == null: return
-	for cell: Array in _terrain_map_data.get_place_presentation().get("rock_surface_cells", []):
+	_authored_rock_body_owners.clear()
+	if _terrain_map_data == null or not is_instance_valid(_authored_visual_layout_root):
+		return
+	var presentation: Dictionary = _terrain_map_data.get_place_presentation()
+	for cell: Array in presentation.get("rock_body_cells", []):
+		if cell.size() != 4:
+			continue
+		var group := _authored_visual_layout_root.get_node_or_null("FrontierErodedGeology/" + String(cell[3])) as Node3D
+		if group != null:
+			_authored_rock_body_owners[Vector2i(int(cell[0]), int(cell[1]))] = {"owner": weakref(group), "transform": group.global_transform, "level": int(cell[2])}
+	for cell: Array in presentation.get("rock_surface_cells", []):
 		if cell.size() < 4: continue
 		var owner: Node3D
 		if is_instance_valid(_authored_visual_layout_root):
 			owner = _authored_visual_layout_root.get_node_or_null("FrontierErodedGeology/"+String(cell[3])) as Node3D
 		if owner == null or not owner.has_meta("rock_surface_polygon"): continue
 		_authored_rock_surface_owners[Vector2i(int(cell[0]),int(cell[1]))] = {"owner":weakref(owner),"transform":owner.global_transform,
-			"height":owner.global_position.y+float(owner.get_meta("rock_surface_y"))}
+			"height":owner.to_global(Vector3.UP * float(owner.get_meta("rock_surface_y"))).y}
+
+func _has_authored_rock_body(tile) -> bool:
+	if _authored_rock_body_owners.is_empty() or tile == null or tile.walkable:
+		return false
+	var entry: Dictionary = _authored_rock_body_owners.get(tile.grid_position, {})
+	if entry.is_empty() or int(entry.level) != int(tile.height_level):
+		return false
+	var owner := entry.owner.get_ref() as Node3D
+	return is_instance_valid(owner) and owner.is_inside_tree() and owner.global_transform.is_equal_approx(entry.transform)
+
 
 func _has_authored_rock_surface(tile) -> bool:
 	# A saved cap suppresses its duplicate fill only while its exact source

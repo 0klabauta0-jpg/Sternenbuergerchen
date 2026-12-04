@@ -5,20 +5,66 @@ marker and reachability checks). Writes the candidate map to output/ and
 layout_compiled.json next to this file; tools/build_polisa_station.py turns the
 candidate into maps/polisa_station.json.
 """
-import json, math, hashlib
+import json, math, hashlib, os
 from pathlib import Path
 from collections import deque
 ROOT=Path(__file__).resolve().parents[2]
 ART=Path(__file__).resolve().parent
 OUT=ROOT/'output/native_glut_maps/polisar_r09_20261114'
+FIELD=os.environ.get('SB_POLISA_FIELD_SCALE')=='1'
+ADMINISTRATION=FIELD and os.environ.get('SB_POLISA_ADMINISTRATION')=='1'
+CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
+SHOPS = CLINIC and os.environ.get("SB_POLISA_SHOPS") == "1"
+SHOPS_EXTRA = SHOPS and os.environ.get("SB_POLISA_SHOPS_EXTRA") == "1"
+TRIPO_CLINIC = os.environ.get("SB_POLISA_TRIPO_CLINIC_FITOUT") == "1"
+TRIPO_NETWORK = TRIPO_CLINIC or os.environ.get("SB_POLISA_TRIPO_NETWORK") == "1"
+TRIPO_PRODUCTION = TRIPO_NETWORK or bool(os.environ.get("SB_POLISA_TRIPO_PRODUCTION_FACTS"))
+ADOPT_FIELD = os.environ.get("SB_POLISA_ADOPT_FIELD") == "1"
+PRODUCTION_VARIANT = "tripo_clinic" if TRIPO_CLINIC else "tripo_network" if TRIPO_NETWORK else "tripo_production"
+if TRIPO_PRODUCTION:
+ if not SHOPS_EXTRA:
+  raise ValueError("The Tripo production candidate requires the five-shop layout")
+ OUT = OUT / PRODUCTION_VARIANT
 OUT.mkdir(parents=True,exist_ok=True)
-L=json.loads((ART/'layout.json').read_text(encoding='utf-8'))
+SOURCE=ART/(f'layout_{PRODUCTION_VARIANT}.json' if TRIPO_PRODUCTION else 'layout_shops_extra.json' if SHOPS_EXTRA else 'layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
+L=json.loads(SOURCE.read_text(encoding='utf-8'))
+PRODUCTION_VISUAL = f"res://scenes/terrain/polisa_station_{PRODUCTION_VARIANT}_visual.tscn"
+if TRIPO_PRODUCTION and ADOPT_FIELD:
+ from assemble_tripo_production import ASSETS, SCENES, resources_for
+ production_assets = [*(ROOT / resource.removeprefix("res://") for resource in resources_for(PRODUCTION_VARIANT).values()),
+                      ROOT / PRODUCTION_VISUAL.removeprefix("res://"), SCENES / f"polisa_station_{PRODUCTION_VARIANT}_assembly.tscn"]
+ lobby_model = ROOT / ASSETS.removeprefix("res://") / "polisar_lobby_tripo_large.glb"
+ if not all(path.is_file() for path in [*production_assets, lobby_model]):
+  raise FileNotFoundError("The assembled production scene and every Tripo module are required for adoption")
+ if hashlib.sha256(lobby_model.read_bytes()).hexdigest() != L["production_lobby"]["mesh_sha256"]:
+  raise ValueError("The production lobby must match the geometry used to bake collision")
 D=[(1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1)]
 def rect(center,size):
  x,z=center; w,h=size
  return [x-w/2,z-h/2,x+w/2,z+h/2]
 def inside(p,r):return r[0]-1e-7<=p[0]<=r[2]+1e-7 and r[1]-1e-7<=p[1]<=r[3]+1e-7
 def plane(g):return (g[0]+g[1]/2,g[1]*math.sqrt(3)/2)
+
+def lobby_walkaround(center, walk):
+ x,z=center
+ space=(x-4,z-4,x+4,z+4)
+ lobby={g for g in walk if inside(plane(g),space)}
+ if not lobby:return False
+ doors=[(x,z+3.7),(x,z-3.6),(x-3.2,z),(x+3.2,z)]
+ front,rear,west,east=[nearest(p,lobby) for p in doors]
+ if any(math.dist(plane(g),p)>.8 for g,p in zip([front,rear,west,east],doors)):return False
+ for mid in (west,east):
+  side=-1 if mid==west else 1
+  reached={mid};queue=deque([mid])
+  while queue:
+   q,r=queue.popleft()
+   for dq,dr in D:
+    n=(q+dq,r+dr)
+    if n in lobby and n not in reached and side*(plane(n)[0]-x)>=-.5:
+     reached.add(n);queue.append(n)
+  if front not in reached or rear not in reached:return False
+ return True
+
 def nearest(p,grids):return min(grids,key=lambda g:((plane(g)[0]-p[0])**2+(plane(g)[1]-p[1])**2,g))
 # Exact convex SAT between a full hex and every authored rectangular blocker.
 corners=[(math.cos(math.radians(30+60*i))/math.sqrt(3),math.sin(math.radians(30+60*i))/math.sqrt(3)) for i in range(6)]
@@ -37,7 +83,13 @@ def wr(r):return [r[0]+origin[0],r[1]+origin[1],r[2]+origin[0],r[3]+origin[1]]
 decks=L['decks']+[dict(z,kind='technical_zone') for z in L['blocked_zones']]+[{'id':p['id'],'rect':rect(p['center'],p['size']),'kind':'pad'} for p in L['pads']]
 world_decks=[wr(d['rect']) for d in decks]
 solids=[dict(w,kind='wall') for w in L['walls']]+L['furniture']+L['blocked_zones']
+for room_id in ['administration', 'medical']:
+ if room_id in L: solids += [{'rect': bounds} for bounds in L[room_id]['blockers']]
+solids += [{'rect': rect(entry['center'], entry['size'])} for entry in L.get('fitout', [])]
 world_solids=[wr(s['rect']) for s in solids]
+module_cells={tuple(cell) for shop in L.get('shop_modules', {}).values() for cell in shop['blocked_cells']}
+module_cells.update(tuple(cell) for cell in L.get('lobby_blocked_cells', []))
+module_cells.update(tuple(cell) for cell in L.get('network_blocked_cells', []))
 tiles=[];walk=set();allgrids=set()
 left,top,right,bottom=L['grid_offset_bounds']
 # Local row filtering bounds offline authoring work to sparse station geometry.
@@ -51,10 +103,37 @@ for r in range(top,bottom+1):
   g=(column-r//2,r);x,z=plane(g);poly=[(x+cx,z+cz) for cx,cz in corners]
   nearby=[d for d in row_decks if d[0]-.6<=x<=d[2]+.6]
   if not all(any(inside(v,d) for d in nearby) for v in [(x,z)]+poly):continue
-  blocked=any(overlaps(poly,s) for s in row_solids if s[0]-.6<=x<=s[2]+.6)
+  blocked=g in module_cells or any(overlaps(poly,s) for s in row_solids if s[0]-.6<=x<=s[2]+.6)
   tiles.append({'grid_position':{'x':g[0],'y':g[1]},'type_id':'ground_flat','height_level':0,'surface_type':'road','edge_type':'none','walkable':not blocked,'blocks_los':blocked,'object_height':3 if blocked else 0,'cover_value':60 if blocked else 0})
   allgrids.add(g)
   if not blocked:walk.add(g)
+
+start=nearest(world(L['markers']['trade_service']),walk);seen={start};queue=deque([start])
+while queue:
+ g=queue.popleft()
+ for dx,dy in D:
+  n=(g[0]+dx,g[1]+dy)
+  if n in walk and n not in seen:seen.add(n);queue.append(n)
+shop_footprints=[wr(room['rect']) for room in L['rooms'] if room['id'] in L.get('shop_modules', {})]
+# Small gaps behind the imported shelves are not occupiable ground if no
+# legal hex path reaches them. Keep this rule confined to the authored shops.
+shop_pockets={g for g in walk-seen if any(inside(plane(g),footprint) for footprint in shop_footprints)}
+if shop_pockets:
+ for tile in tiles:
+  grid=tile['grid_position']
+  if (grid['x'],grid['y']) in shop_pockets:
+   tile.update(walkable=False, blocks_los=True, object_height=3, cover_value=60)
+ walk-=shop_pockets
+if TRIPO_NETWORK:
+ # Narrow deck pockets between walls and fittings have no pedestrian
+ # entrance. Exclude only the cut-off hexes, leaving sight to actual meshes.
+ skin=[wr(bounds) for bounds in L['network_enclosed_deck']]
+ enclosed={g for g in walk-seen if any(inside(plane(g),bounds) for bounds in skin)}
+ for tile in tiles:
+  grid=tile['grid_position']
+  if (grid['x'],grid['y']) in enclosed:
+   tile['walkable']=False
+ walk-=enclosed
 # Frozen R03 candidate is provenance, never the concurrently changed production map.
 baseline=ROOT/'art/polisa_r08_20261111/baseline_r04/polisa_station_candidate.json'
 data=json.loads(baseline.read_text(encoding='utf-8'))
@@ -74,16 +153,16 @@ data['place_presentation']['pads']=[] # This field spawns FrontierOutpostPad dre
 data['place_world']['layout_revision']='polisar_r09'
 data['place_world']['space_bounds_plane']=L['space_bounds']
 data['place_world']['station_origin_plane']=origin
-path=OUT/'polisa_station_candidate.json';path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
+path=OUT/('polisa_station_field_candidate.json' if FIELD else 'polisa_station_candidate.json');path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8',newline='\n')
 derived={k:L[k] for k in ['schema','revision','display_name','origin_plane','space_bounds','map_boundary_local_z','walls','rooms','furniture','pads','engineering','globe','standard_camera','sectors','blocked_zones','technical_modules','rear_decoration','pad_aliases','pad_scale_source','passages','station_camera']}
-derived['decks']=decks;derived['layout_sha256']=hashlib.sha256((ART/'layout.json').read_bytes()).hexdigest()
-(ART/'layout_compiled.json').write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
-start=nearest(world(L['markers']['trade_service']),walk);seen={start};queue=deque([start])
-while queue:
- g=queue.popleft()
- for dx,dy in D:
-  n=(g[0]+dx,g[1]+dy)
-  if n in walk and n not in seen:seen.add(n);queue.append(n)
+derived['decks']=decks;derived['layout_sha256']=hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+if TRIPO_PRODUCTION: derived['production_lobby']=L['production_lobby']
+if TRIPO_NETWORK: derived['network_modules']=L['network_modules']
+if TRIPO_CLINIC: derived['fitout']=L['fitout']
+if ADMINISTRATION: derived['administration']=L['administration']
+if CLINIC: derived['medical']=L['medical']
+if SHOPS: derived['shop_modules']={room_id:{k:v for k,v in shop.items() if k not in ('blocked_cells', 'atlas')} for room_id,shop in L['shop_modules'].items()}
+(ART/(f'layout_{PRODUCTION_VARIANT}_compiled.json' if TRIPO_PRODUCTION else 'layout_shops_extra_compiled.json' if SHOPS_EXTRA else 'layout_shops_compiled.json' if SHOPS else 'layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 room_anchors={}
 for room in L['rooms']:
  g=nearest(world(room['service_anchor']),walk)
@@ -93,6 +172,11 @@ envelopes=[]
 for pad in L['pads']:
  er=rect(world(pad['center']),pad['reserve_envelope']);entries=[g for g in allgrids if inside(plane(g),er)]
  envelopes.append({'id':pad['id'],'deck':pad['size'],'reserve_envelope':pad['reserve_envelope'],'clear_cells':len(entries),'clear':bool(entries) and all(g in walk for g in entries),'margin_per_side':[L['pad_scale_source']['reserve_margin']]*2})
+if FIELD:
+ checks.pop('pads_not_larger_than_r08')
+ checks.pop('medium_and_large_pads_more_compact')
+ checks['cutlass_decks_fit_field_body'] = all(p['size'][0] >= 12.07834*.88+.6 and p['size'][1] >= 16*.88+.65 for p in L['pads'] if p['class'] in ('M','L'))
+ checks['field_portal_clearance'] = all(p['clear_height'] >= 2.10*1.1632 for p in L['passages'])
 checks['rings_clear_all_pad_rectangles']=all(abs(rx-p['center'][0])>p['size'][0]/2+L['engineering']['ring_width']/2 for rx in L['engineering']['ring_x'] for p in L['pads'])
 checks['technical_zones_blocked']=all(not any(inside(plane(g),wr(zone['rect'])) for g in walk) for zone in L['blocked_zones'])
 checks['outer_port_approaches_clear']=all(not any(inside(plane(g),wr(port['approach_rect'])) for g in allgrids) for port in L['engineering']['outer_ports'])
@@ -111,22 +195,72 @@ r08_interior=28*20+5*144;interior=sum((d['rect'][2]-d['rect'][0])*(d['rect'][3]-
 checks['interior_larger_than_r08']=interior>=1.4*r08_interior
 checks['no_duplicate_pad_dressing']=data['place_presentation']['pads']==[]
 checks['pad_envelopes_clear']=all(e['clear'] for e in envelopes)
-checks['globe_walkaround']=all(all(nearest(p,walk) in seen and math.dist(plane(nearest(p,walk)),p)<.8 for p in [(world(gc)[0]+4.8*math.cos(i*math.tau/24),world(gc)[1]+4.8*math.sin(i*math.tau/24)) for i in range(24)]) for gc in L['globe']['centers'])
+if TRIPO_NETWORK:
+ checks['all_seven_pads_connected']=len(L['pads'])==7 and all(nearest(world(p['center']),walk) in seen for p in L['pads'])
+# The smaller lobby has seats in the old, open plaza's circular sample band.
+if L.get('lobby_blocked_cells'):
+ checks['globe_walkaround']=all(lobby_walkaround(world(center),walk) for center in L['globe']['centers'])
+else:
+ checks['globe_walkaround']=all(all(nearest(p,walk) in seen and math.dist(plane(nearest(p,walk)),p)<.8 for p in [(world(gc)[0]+4.8*math.cos(i*math.tau/24),world(gc)[1]+4.8*math.sin(i*math.tau/24)) for i in range(24)]) for gc in L['globe']['centers'])
 passage_checks=[]
 for passage in L['passages']:
- pc=world(passage['center']);reach_rect=[pc[0]-passage['width']/2,pc[1]-1.7,pc[0]+passage['width']/2,pc[1]+1.7]
+ pc=world(passage['center'])
+ half_x,half_z=(1.7,passage['width']/2) if passage.get('cross_along_x',False) else (passage['width']/2,1.7)
+ step_x,step_z=(1.2,0.0) if passage.get('cross_along_x',False) else (0.0,1.2)
+ reach_rect=[pc[0]-half_x,pc[1]-half_z,pc[0]+half_x,pc[1]+half_z]
  local={g for g in walk if inside(plane(g),reach_rect)}
- start_side=nearest((pc[0],pc[1]-1.2),local);end_side=nearest((pc[0],pc[1]+1.2),local)
+ if not local:
+  passage_checks.append({'id':passage['id'],'width':passage['width'],'status':passage['status'],'crossing_reachable':False,'local_walkable_cells':0})
+  continue
+ start_side=nearest((pc[0]-step_x,pc[1]-step_z),local);end_side=nearest((pc[0]+step_x,pc[1]+step_z),local)
  reached={start_side};pending=deque([start_side])
  while pending:
   g=pending.popleft()
   for dx,dy in D:
    n=(g[0]+dx,g[1]+dy)
    if n in local and n not in reached:reached.add(n);pending.append(n)
- passage_checks.append({'id':passage['id'],'width':passage['width'],'status':passage['status'],'crossing_reachable':end_side in reached,'local_walkable_cells':len(local)})
+ passage_checks.append({'id':passage['id'],'width':passage['width'],'status':passage['status'],'crossing_reachable':start_side != end_side and end_side in reached,'local_walkable_cells':len(local)})
 checks['open_passages_crossable']=all(p['crossing_reachable'] for p in passage_checks)
 checks['passages_are_geometry_only']=all(p['status']=='open_geometry' for p in passage_checks)
 report={'checks':checks,'open_passages':passage_checks,'tile_count':len(tiles),'walkable':len(walk),'reachable':len(seen),'blocked':len(allgrids-walk),'unreachable_sample':list(sorted(walk-seen))[:10],'pad_envelopes':envelopes,'marker_anchors':anchors,'room_service_anchors':room_anchors,'rooms':len(L['rooms']),'walls':len(L['walls']),'furniture':len(L['furniture']),'layout_sha256':derived['layout_sha256'],'map_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'space_bounds_plane':L['space_bounds'],'station_deck_z_bounds':[min(plane(g)[1] for g in allgrids),max(plane(g)[1] for g in allgrids)],'scope':'offline authoring graph; not live navigation, travel, shop or landing acceptance'}
-(OUT/'offline_checks.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+(OUT/'offline_checks.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
 print(json.dumps({k:report[k] for k in ['checks','tile_count','walkable','reachable','blocked','unreachable_sample','station_deck_z_bounds']},indent=2))
 assert all(checks.values()),'Authoring checks failed'
+
+# Adopt only the geometry and anchor positions owned by the station layout.
+# Other production metadata (services, camera, map identity) stays on the map.
+if FIELD and (SHOPS_EXTRA or ADOPT_FIELD):
+ source = ROOT / "maps/polisa_station.json"
+ live = json.loads(source.read_text(encoding="utf-8-sig"))
+ assert live["grid_origin"] == data["grid_origin"]
+ assert live["grid_size"] == data["grid_size"]
+ assert data["markers"].keys() - {"administration_terminal", "medical_treatment"} <= live["markers"].keys()
+ live["tiles"] = tiles
+ if TRIPO_PRODUCTION and any((live["markers"][k]["x"], live["markers"][k]["y"]) != (m["x"], m["y"])
+                             for k, m in data["markers"].items() if not (TRIPO_CLINIC and k == "medical_treatment")):
+  raise ValueError("The Tripo production revision must retain the existing station anchors")
+ for key, marker in data["markers"].items():
+  live["markers"].setdefault(key, marker.copy()).update(x=marker["x"], y=marker["y"])
+ live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_field_visual.tscn"
+ live["place_presentation"]["field_craft_scale"] = True
+ if ADMINISTRATION:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_administration_visual.tscn"
+  live["markers"]["administration_terminal"].update(name="Datenterminal", marker_type_id="objective_point")
+ else:
+  live["markers"].pop("administration_terminal", None)
+ if CLINIC:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_clinic_visual.tscn"
+  live["markers"]["medical_treatment"].update(name="Behandlungsplatz", marker_type_id="objective_point")
+ else:
+  live["markers"].pop("medical_treatment", None)
+ if SHOPS:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_shops_visual.tscn"
+ if SHOPS_EXTRA:
+  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_shops_extra_visual.tscn"
+ if TRIPO_PRODUCTION:
+  live["place_presentation"]["props"][0]["path"] = PRODUCTION_VISUAL
+ live["place_presentation"]["space_bounds_plane"] = L["space_bounds"]
+ live["place_world"]["layout_revision"] = L["revision"]
+ live["place_world"]["space_bounds_plane"] = L["space_bounds"]
+ target = source if ADOPT_FIELD else OUT / (f"polisa_station_{PRODUCTION_VARIANT}.json" if TRIPO_PRODUCTION else "polisa_station_shops_extra.json")
+ target.write_bytes((json.dumps(live, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))

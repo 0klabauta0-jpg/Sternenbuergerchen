@@ -37,6 +37,10 @@ func _test_identical_inputs_skip_and_visible_change_rebuilds() -> void:
 	if combat == null or friendly == null:
 		scene.queue_free()
 		return
+	var enemy := scene.get_node("EnemyDelta") as Node2D
+	var terrain: Node = scene.get_node("TerrainRegistry")
+	var tactics := {"group_id": "verified_group", "profile_id": "guard_hold", "cover_behavior": "none"}
+	enemy.set_meta("enemy_tactics_config", tactics)
 	combat.call("_update_enemy_team_tactics_state")
 	var before: Dictionary = Dictionary(combat.call("get_enemy_team_tactics_runtime_guard_snapshot"))
 	combat.call("_update_enemy_team_tactics_state")
@@ -48,9 +52,27 @@ func _test_identical_inputs_skip_and_visible_change_rebuilds() -> void:
 	var changed: Dictionary = Dictionary(combat.call("get_enemy_team_tactics_runtime_guard_snapshot"))
 	_assert(int(changed.get("rebuild_count", 0)) > int(unchanged.get("rebuild_count", 0)), "Friendly movement rebuilds enemy tactics immediately")
 	_assert(bool(changed.get("read_only_diagnostics", false)) and not bool(changed.get("sets_gameplay_truth", true)), "Tactics guard diagnostics do not own gameplay truth")
+	friendly.global_position = Vector2(1.0, 1.0)
+	combat.call("_update_enemy_team_tactics_state")
+	friendly.global_position += Vector2(0.0001, 0.0)
+	_assert(_rebuild_for_change(combat), "Sub-millipixel friendly movement does not alias the previous position")
+	tactics["visual_archetype"] = "verified_live_archetype"
+	_assert(_rebuild_for_change(combat) and enemy.get_meta("enemy_visual_archetype_id", "") == "verified_live_archetype", "Runtime tactics edits refresh the projected group metadata")
+	enemy.set("weapon_1_id", "sniper")
+	_assert(_rebuild_for_change(combat) and enemy.get_meta("enemy_role", "") == "sniper_watch", "Active weapon change updates the enemy role")
+	var grid: Vector2i = terrain.call("world_to_grid", enemy.global_position)
+	terrain.call("set_runtime_tile_overrides", [{"grid_position": grid, "cover_value_override": 1}])
+	_assert(_rebuild_for_change(combat), "Live terrain revision invalidates cached enemy tactics")
 	friendly.global_position = original_position
 	scene.queue_free()
 	await _wait_frames(2)
+
+
+func _rebuild_for_change(combat: Node) -> bool:
+	var before: Dictionary = combat.call("get_enemy_team_tactics_runtime_guard_snapshot")
+	combat.call("_update_enemy_team_tactics_state")
+	var after: Dictionary = combat.call("get_enemy_team_tactics_runtime_guard_snapshot")
+	return int(after["rebuild_count"]) == int(before["rebuild_count"]) + 1
 
 
 func _wait_frames(frame_count: int) -> void:

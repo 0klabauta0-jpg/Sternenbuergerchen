@@ -7,9 +7,9 @@ class PreparedActors extends RefCounted:
 var _preparations: Dictionary = {}
 
 func export_actors(owner: Node, staged_ids: Array = []) -> Dictionary:
-	if not is_instance_valid(owner) or not owner.has_method("get_unit_registry"): return _reject("actor_owner_unavailable")
+	if not is_instance_valid(owner) or owner.is_queued_for_deletion() or not owner.has_method("get_unit_registry"): return _reject("actor_owner_unavailable")
 	var registry: Node = owner.get_unit_registry()
-	if not is_instance_valid(registry): return _reject("actor_registry_unavailable")
+	if not is_instance_valid(registry) or registry.is_queued_for_deletion(): return _reject("actor_registry_unavailable")
 	var actors := {}
 	var units: Array = registry.get_all_units()
 	# Paket I (c): ein an Bord gebliebener Pilot kann aus dem Register ausgetragen sein; er ist dem Root bekannt und wird ueber seine Kennung mitgesichert.
@@ -36,9 +36,9 @@ func prepare_restore(owner: Node, state: Dictionary, expected_positions: Diction
 	for id in _preparations.keys():
 		if _preparations[id].handle.get_ref() == null: _preparations.erase(id)
 	if _preparations.size() >= 32: return _reject("actor_batch_capacity")
-	if not is_instance_valid(owner) or not owner.has_method("get_unit_registry") or state.size() != 3 or state.get("ok") != true or state.get("schema") != "mission_actor_batch.v1" or not state.get("actors") is Dictionary or state.actors.size() > 128 or expected_positions.size() != state.actors.size(): return _reject("invalid_actor_batch")
+	if not is_instance_valid(owner) or owner.is_queued_for_deletion() or not owner.has_method("get_unit_registry") or state.size() != 3 or state.get("ok") != true or state.get("schema") != "mission_actor_batch.v1" or not state.get("actors") is Dictionary or state.actors.size() > 128 or expected_positions.size() != state.actors.size(): return _reject("invalid_actor_batch")
 	var registry: Node = owner.get_unit_registry()
-	if not is_instance_valid(registry): return _reject("actor_registry_mismatch")
+	if not is_instance_valid(registry) or registry.is_queued_for_deletion(): return _reject("actor_registry_mismatch")
 	# Paket I (c): ein an Bord gebliebener Pilot kann aus dem Register ausgetragen sein (nur dann; er steht trotzdem im Akteur-Block).
 	var registered_count := 0
 	for id in state.actors.keys():
@@ -53,7 +53,7 @@ func prepare_restore(owner: Node, state: Dictionary, expected_positions: Diction
 		if typeof(id) != TYPE_STRING or not expected_positions.has(id) or not expected_positions[id] is Vector2 or not state.actors[id] is Dictionary: return _reject("invalid_actor_batch")
 		var actor: Node = registry.get_unit(id)
 		if not is_instance_valid(actor) and owner.has_method("_resolve_known_unit_for_contract"): actor = owner.call("_resolve_known_unit_for_contract", id)
-		if not is_instance_valid(actor) or not actor.has_method("prepare_mission_actor_restore"): return _reject("actor_checkpoint_unavailable")
+		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.has_method("prepare_mission_actor_restore"): return _reject("actor_checkpoint_unavailable")
 		if registry.get_unit(id) != actor:
 			# Unregistered aboard actors have no publishable actor handle. They may
 			# participate only when the actual owner already has exactly this state.
@@ -72,15 +72,16 @@ func validate_restore(handle: RefCounted) -> Dictionary:
 	var record: Dictionary = _preparations[handle.get_instance_id()]
 	var owner: Node = record.owner.get_ref()
 	var registry: Node = record.registry.get_ref()
-	if record.phase != "prepared" or record.handle.get_ref() != handle or not is_instance_valid(owner) or not is_instance_valid(registry) or owner.get_unit_registry() != registry: return _reject("actor_batch_changed")
+	if record.phase != "prepared" or record.handle.get_ref() != handle or not is_instance_valid(owner) or owner.is_queued_for_deletion() or not is_instance_valid(registry) or registry.is_queued_for_deletion() or owner.get_unit_registry() != registry: return _reject("actor_batch_changed")
 	var registered_records := 0
 	for entry in record.records:
 		if entry.get("registered", true): registered_records += 1
 	if registry.get_all_units().size() != registered_records: return _reject("actor_batch_changed")
 	for entry in record.records:
 		var actor: Node = entry.actor.get_ref()
-		if not is_instance_valid(actor) or (registry.get_unit(entry.id) == actor) != entry.get("registered", true): return _reject("actor_batch_changed")
+		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or (registry.get_unit(entry.id) == actor) != entry.get("registered", true): return _reject("actor_batch_changed")
 		if entry.handle == null:
+			if not owner.has_method("_resolve_known_unit_for_contract") or owner.call("_resolve_known_unit_for_contract", entry.id) != actor: return _reject("actor_batch_changed")
 			if not actor.has_method("export_mission_actor_checkpoint") or not CHECKPOINT_CODEC.equal_json_values(actor.call("export_mission_actor_checkpoint"), entry.get("staged_state", {})): return _reject("actor_batch_changed")
 			continue
 		var checked: Dictionary = actor.validate_mission_actor_restore(entry.handle)

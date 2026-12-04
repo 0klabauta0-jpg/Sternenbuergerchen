@@ -637,6 +637,79 @@ func get_runtime_selection_status()->Dictionary:
 	result["queued"] = not _hex_selection_pending.is_empty()
 	return result
 
+## Add a confirmed transport payload to an already-running Hex mission.
+## New actors stay staged until the normal dropship unload admits them to the map.
+func stage_reinforcements(ids: PackedStringArray, teams: PackedStringArray, configs: Array, definitions: Array, loadouts: Dictionary) -> Dictionary:
+	if not _is_initialized or not _hex_setup_required or _hex_setup_presentation_only or not defer_friendly_runtime_activation or _hex_selection_applying or not _hex_selection_pending.is_empty():
+		return {"ok": false, "reason": "selection_unavailable"}
+	if ids.is_empty() or ids.size() != teams.size() or selected_team_unit_ids.size() + ids.size() > 64:
+		return {"ok": false, "reason": "selection_capacity"}
+	var next_ids := selected_team_unit_ids.duplicate()
+	for id in ids:
+		if id.is_empty() or next_ids.has(id):
+			return {"ok": false, "reason": "selection_duplicate_or_invalid_id"}
+		next_ids.append(id)
+
+	var driver := get_node_or_null("../CombatLoopDriver")
+	if driver == null or not _ensure_friendly_slot_capacity(next_ids.size()):
+		return {"ok": false, "reason": "selection_actor_unavailable"}
+	var previous := _hex_selection_inputs()
+	selected_team_unit_ids = next_ids
+	selected_team_fireteam_ids = selected_team_fireteam_ids.duplicate()
+	selected_team_fireteam_ids.append_array(teams)
+	selected_team_unit_configs = selected_team_unit_configs.duplicate(true)
+	selected_team_unit_configs.append_array(configs.duplicate(true))
+	selected_fireteam_definitions = selected_fireteam_definitions.duplicate(true)
+	for definition: Dictionary in definitions:
+		var team := String(definition.get("id", ""))
+		if selected_fireteam_definitions.any(func(entry: Dictionary) -> bool: return entry.get("id") == team):
+			continue
+		selected_fireteam_definitions.append(definition.duplicate(true))
+	member_loadouts = member_loadouts.duplicate(true)
+	member_loadouts.merge(loadouts.duplicate(true), true)
+	apply_runtime_selection_contract(true)
+	var result := get_runtime_selection_status()
+	if not result.get("ok", false):
+		if not result.get("historical_committed", false):
+			selected_team_unit_ids = previous.ids
+			selected_team_fireteam_ids = previous.fireteams
+			selected_team_unit_configs = previous.configs
+			selected_fireteam_definitions = previous.definitions
+			member_loadouts = previous.loadouts
+		return result
+	var paths: Array[NodePath] = []
+	for index in range(next_ids.size()):
+		paths.append(driver.get_path_to(get_node(_friendly_unit_slot_paths[index])))
+	driver.set("friendly_unit_paths", paths)
+	return result
+
+
+func _ensure_friendly_slot_capacity(count: int) -> bool:
+	if count <= _friendly_unit_slot_paths.size():
+		return true
+	if _friendly_unit_slot_paths.is_empty():
+		return false
+	var template := get_node_or_null(_friendly_unit_slot_paths[0]) as Node2D
+	if template == null:
+		return false
+	var scene := template.get_parent()
+	if scene != get_parent() or template.get_script() == null:
+		return false
+	var template_visual := template.get_node_or_null("Visual")
+	for index in range(_friendly_unit_slot_paths.size(), count):
+		var actor: Node2D = template.get_script().new()
+		actor.name = _make_unique_child_name(scene, "ReinforcementSlot%02d" % (index + 1))
+		actor.visible = false
+		_deactivate_unused_friendly_slot(actor, index)
+		if template_visual != null:
+			actor.add_child(template_visual.duplicate(0))
+		scene.add_child(actor)
+		var path := get_path_to(actor)
+		_friendly_unit_slot_paths.append(path)
+		unit_paths.append(path)
+	return true
+
+
 ## Reserve an existing unused actor slot and admit it at a verified station
 ## cell. Selection owns identity; SimulationRoot owns registry and hex state.
 ## A historical identity commit is retained as pending until ground admission.
@@ -1538,15 +1611,17 @@ func _try_load_terrain_from_json(terrain_registry) -> bool:
 		if not imported.get("ok",false):
 			_terrain_setup_error = imported
 			return false
+	var terrain_tiles: Array = []
 	if terrain_map_data!=null:
 		var context:Dictionary=SIMULATION_ROOT_SCRIPT.validate_hex_ground_map_data(terrain_map_data)
 		if not context.ok:
 			_terrain_setup_error=context
 			return false
-		if not String(terrain_map_data.get_tactical_grid_rules()).is_empty() and terrain_map_data.get_tiles().is_empty():
+		terrain_tiles = terrain_map_data.call("get_tiles")
+		if not String(terrain_map_data.get_tactical_grid_rules()).is_empty() and terrain_tiles.is_empty():
 			_terrain_setup_error={"ok":false,"reason":"hex_map_empty"}
 			return false
-	if terrain_map_data == null or terrain_map_data.call("get_tiles").is_empty():
+	if terrain_map_data == null or terrain_tiles.is_empty():
 		return false
 	_loaded_terrain_map_data = terrain_map_data
 	_loaded_terrain_map_path = map_file_path
@@ -1561,7 +1636,7 @@ func _try_load_terrain_from_json(terrain_registry) -> bool:
 		String(terrain_map_data.call("get_grid_topology"))
 	)
 
-	for tile_data in terrain_map_data.call("get_tiles"):
+	for tile_data in terrain_tiles:
 		terrain_registry.call("register_tile", tile_data)
 	OUTPOST_STRUCTURE_BLOCKING_SCRIPT.call("apply_to_registry", terrain_map_data, terrain_registry) # Editor E4b: Aussenposten sperren Weg und Sicht
 	terrain_registry.call("prepare_spatial_queries")

@@ -81,6 +81,12 @@ func run()->void:
   check(not LAND.validate(r,valid[0],[r.grid_to_world(valid[0])]).ok,"occupied landing rejected")
  var record:Array=map.get_place_presentation().rock_surface_cells[0]
  var tile=map.get_tile_at_grid(Vector2i(int(record[0]),int(record[1])))
+ var geology:Node3D=view._authored_visual_layout_root.get_node("FrontierErodedGeology")
+ check(is_equal_approx(geology.scale.y,1.5) and is_equal_approx(view._get_3d_height_step(),0.75),"GM01 mesh relief and canonical stance are both 1.5 times their original height scale")
+ var supported:=0
+ for cap:Array in map.get_place_presentation().rock_surface_cells:
+  if view._has_authored_rock_surface(map.get_tile_at_grid(Vector2i(int(cap[0]),int(cap[1])))):supported+=1
+ check(supported==map.get_place_presentation().rock_surface_cells.size(),"all saved GM01 mesa cells retain their exact mesh cap owners")
  check(view._has_authored_rock_surface(tile),"exact living mesh owns saved cap")
  var level:int=tile.height_level;tile.height_level+=1
  check(not view._has_authored_rock_surface(tile),"editor height change restores ordinary cap while source lives")

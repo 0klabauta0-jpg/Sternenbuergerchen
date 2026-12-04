@@ -6,6 +6,7 @@ extends "res://scripts/tests/combat_facing_verifier.gd"
 
 
 func _run() -> void:
+	_test_direct_and_snapshot_visibility_match()
 	_test_b1_sees_uses_detection_range()
 	_test_b2_lookaround_continues()
 	_test_b3_own_target_beyond_detection()
@@ -14,6 +15,33 @@ func _run() -> void:
 	await process_frame
 	print("combat_stall_verifier passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed > 0 else 0)
+
+
+func _test_direct_and_snapshot_visibility_match() -> void:
+	var origin := Vector2i(20, 20)
+	var target_grid := _line(origin, 0, 3)
+	var f := _fixture([{"id": "a", "team": "blue", "grid": origin, "facing": 0},
+		{"id": "b", "team": "red", "grid": target_grid, "facing": 3}])
+	var adapter := f.driver.get_hex_sight_adapter() as HexSightRuntimeAdapter
+	for arc: float in [120.0, 360.0]:
+		for sight_scale: float in [2.0, 4.0]:
+			var sight_range: float = sight_scale * _spacing(f)
+			var snapshot := adapter.build_observer_state(f.units.a, sight_range, arc)
+			var target: Dictionary = f.sim.get_hex_unit_state("b")
+			var expected := HexSightRuntimeAdapter.query_snapshot(snapshot, target, f.terrain, adapter.get_visibility_cache())
+			expected["handled"] = true
+			_check(adapter.query_units(f.units.a, f.units.b, sight_range, arc) == expected, "Immediate visibility matches the full actor and FoW snapshot inputs")
+	var wall := _line(origin, 0, 2)
+	f.terrain.set_runtime_tile_overrides([{"grid_position": wall, "blocks_los_override": true, "object_height_override": 1}])
+	_check(not _visible(f, "a", "b", 4.0 * _spacing(f)), "Same-tick blocker revision applies to immediate visibility")
+	for grid: Vector2i in [origin, target_grid]:
+		f.terrain.get_tile_at_grid(grid).height_level = 2
+	var current: Dictionary = f.sim.get_hex_unit_sight_state("a")
+	var full: Dictionary = f.sim.get_hex_unit_state("a")
+	_check(current == {"grid": full.grid, "facing_dir": full.facing_dir, "stand_height_steps2": 4}, "Sight projection reads the same live logical cell, heading and height as the full state")
+	_check(_visible(f, "a", "b", 4.0 * _spacing(f)), "Same-tick live endpoint height clears the lower blocker")
+	_check(f.sim.get_hex_unit_sight_state("missing").is_empty(), "Missing actor stays outside the sight projection")
+	f.scope.free()
 
 
 func _spacing(f: Dictionary) -> float:

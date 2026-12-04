@@ -5,6 +5,7 @@ extends SceneTree
 ##   die Gehanimation spielt, solange die Person zum Schiff geht.
 ## - Rueckfall: Tripo-Figuren aus -> avatar_visual der Kartendaten.
 const BUILDER := preload("res://scripts/terrain/personnel_figure_builder.gd")
+const SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
 const CAT := preload("res://scripts/terrain/personnel_model_catalog.gd")
 const START: GDScript = preload("res://scripts/meta/game_start_contract.gd")
 const FLOW: PackedScene = preload("res://scenes/meta/meta_layer_test.tscn")
@@ -60,11 +61,12 @@ func _builder_alone() -> void:
 			continue
 		root.add_child(figure)
 		var model_root: Node3D = figure.get_node("FigureModel") as Node3D
-		check(is_equal_approx(model_root.scale.x, float(entry.get("scale", 0.0))) and is_equal_approx(model_root.rotation_degrees.y, float(entry.get("rotation_degrees_y", 0.0))), "Figur %s: Massstab %.4f und Drehung %.0f wie im Einsatz" % [armor_id, model_root.scale.x, model_root.rotation_degrees.y])
+		var want_scale := float(entry.get("scale", 0.0)) * SCALE.HOME_UNITS_PER_METER / SCALE.LEGACY_UNITS_PER_METER
+		check(is_equal_approx(model_root.scale.x, want_scale) and is_equal_approx(model_root.rotation_degrees.y, float(entry.get("rotation_degrees_y", 0.0))), "Figur %s: Basismassstab %.4f und Katalogdrehung %.0f" % [armor_id, model_root.scale.x, model_root.rotation_degrees.y])
 		var bounds: Dictionary = BUILDER.local_visual_bounds(figure)
 		var low: float = Vector3(bounds.min).y
 		var high: float = Vector3(bounds.max).y
-		check(bool(bounds.valid) and absf(low) < 0.01 and absf((high - low) - 0.5235) < 0.06, "Figur %s: Fuesse auf dem Boden (%.3f), Hoehe %.3f (Soll ~0,52 = 1,8 m)" % [armor_id, low, high - low])
+		check(bool(bounds.valid) and absf(low) < 0.01 and absf((high - low) / SCALE.HOME_UNITS_PER_METER - 1.8) < 0.06, "Figur %s: Fuesse auf dem Boden (%.3f), Hoehe %.3f (Soll 1,8 m im Basisraster)" % [armor_id, low, high - low])
 		var player: AnimationPlayer = BUILDER.figure_player(figure)
 		check(player != null and player.has_animation("idle") and player.has_animation("walk") and player.has_animation("run"), "Figur %s: Player mit idle/walk/run" % armor_id)
 		check(player != null and player.is_playing() and player.current_animation == "idle", "Figur %s: steht (idle laeuft)" % armor_id)

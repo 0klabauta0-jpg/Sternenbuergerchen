@@ -1,5 +1,5 @@
 extends Node
-## SimulationRoot-bound owner of base positions and intentions only.
+## SimulationRoot-bound owner of base positions, intentions and crew presence.
 ## Transport membership, pilot assignment, equipment and medical state stay
 ## with the existing owners; this owner never creates a transport payload.
 signal terminal_ready(unit_id: String, terminal_id: String)
@@ -7,6 +7,7 @@ signal state_changed
 const ACTOR = preload("res://scripts/core/base_personnel_actor.gd")
 const HEX_ADMISSION=preload("res://scripts/mission/hex_ground_admission.gd")
 const NAV_PATH := "res://scripts/meta/base_interior_navigation.gd"
+const MISSION_GROUND := "mission_ground"
 var _flow: Node
 var _screen: Node
 var _sim: Node
@@ -15,10 +16,14 @@ var _visible_base_map: RefCounted
 var _registry: Node
 var _layout: Dictionary = {}
 var _states: Dictionary = {}
+var _ground_crew_mission: WeakRef
+var _ground_crew_craft := ""
 var _unavailable_unit_reasons: Dictionary = {}
 var _beds: Dictionary = {}
 var _sequence: int = 0
 var _board_groups: Dictionary = {}
+var _boarding_reservations: Dictionary = {}
+const SHIP_SEAT_CONTRACT = preload("res://scripts/mission/ship_seat_layout_contract.gd")
 var _polisa_shuttle_board_requests: Dictionary = {}
 var _poll_seconds: float = 0.0
 var _navigation_graph: RefCounted
@@ -204,18 +209,20 @@ func get_ground_ship_blocked_cells() -> Dictionary:
 	if not _home_craft_geometry_valid or _navigation_graph == null or not _navigation_graph.has_method("get_ground_clearance_mask"): return {"ok":false,"reason":"base_clearance_unavailable"}
 	return _navigation_graph.get_ground_clearance_mask()
 
-func configure(flow: Node, screen: Node, simulation: Node, checkpoint: Dictionary = {}) -> void:
+func configure(flow: Node, screen: Node, simulation: Node, checkpoint: Dictionary = {},
+		map_data: RefCounted = null, start_simulation: bool = true) -> void:
 	_flow = flow
 	_screen = screen
 	_sim = simulation
 	var navigation = load(NAV_PATH)
-	var base_path := "res://maps/campaign_intro_base.json"
-	var map_data = navigation.load_map(base_path)
+	if map_data == null:
+		map_data = navigation.load_map(navigation.CAMPAIGN_BASE_PATH)
 	# Frueh setzen: das erste Kapazitaets-Layout (Wohncontainer) haengt davon ab.
 	_hex_required = not String(map_data.get_tactical_grid_rules()).is_empty()
-	_visible_base_map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(base_path)
-	_layout = navigation.layout(base_path)
-	_source_layout = _layout.duplicate(true)
+	# Only legacy campaign room placement needs the coarse map's footprint.
+	if not _hex_required and _flow.call("is_campaign_start"):
+		_visible_base_map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(navigation.CAMPAIGN_BASE_PATH)
+	_source_layout = navigation.layout(navigation.CAMPAIGN_BASE_PATH, map_data)
 	_terrain = load("res://scripts/terrain/terrain_registry.gd").new()
 	_terrain.name = "BaseTerrainRegistry"
 	_sim.get_parent().add_child(_terrain)
@@ -231,7 +238,7 @@ func configure(flow: Node, screen: Node, simulation: Node, checkpoint: Dictionar
 			var plane: Vector3 = navigation.plane_at_grid(tile.grid_position)
 			for building: String in BUILDING_BOUNDS:
 				if BUILDING_BOUNDS[building].has_point(Vector2(plane.x, plane.z)):
-					_building_blockers[building].append({"tile": tile, "blocks_los": tile.blocks_los,
+					_building_blockers[building].append({"tile": tile, "grid": tile.grid_position, "blocks_los": tile.blocks_los,
 						"cover_value": tile.cover_value, "object_height": tile.object_height})
 					if int(_flow.get_meta("skirmish_infrastructure").get(building, 0)) == 0:
 						tile.walkable = true
@@ -298,13 +305,13 @@ func configure(flow: Node, screen: Node, simulation: Node, checkpoint: Dictionar
 				_states[id].status = "sleeping"
 				_states[id].bed_id = String(bed.id)
 				_beds[bed.id] = id
-	_hex_required=not String(map_data.get_tactical_grid_rules()).is_empty()
 	var configured:Dictionary=_sim.configure_hex_ground_runtime(map_data,_terrain)
 	if configured.ok:
 		_sync_hex_ground_presence()
-		_sim.prewarm_navigation(_terrain)
+		if start_simulation:
+			_sim.prewarm_navigation(_terrain)
 	_sim.tick_processed.connect(_on_tick)
-	_sim.set_physics_process(true)
+	_sim.set_physics_process(start_simulation)
 
 func _refresh_capacity() -> void:
 	if _flow == null or _terrain == null or _navigation_graph == null: return
@@ -676,17 +683,20 @@ func build_infrastructure(item_id: String, infrastructure: Dictionary) -> Dictio
 				var plane: Vector3 = load(NAV_PATH).plane_at_grid(_terrain.world_to_grid(point))
 				if BUILDING_BOUNDS[item_id].has_point(Vector2(plane.x, plane.z)):
 					return _reject("construction_path_occupied", "Den laufenden Weg über den Bauplatz zuerst abschließen oder abbrechen")
-	_flow.set_meta("skirmish_infrastructure", infrastructure.duplicate(true))
 	if _building_blockers.has(item_id):
-		var changed: Array = []
-		for original: Dictionary in _building_blockers[item_id]:
-			var tile = original.tile
-			tile.walkable = false
-			tile.blocks_los = bool(original.blocks_los)
-			tile.cover_value = float(original.cover_value)
-			tile.object_height = int(original.object_height)
-			changed.append(tile.grid_position)
-		_terrain.notify_tile_data_changed(changed)
+		var changes: Array = []
+		for original in _building_blockers[item_id]:
+			if not original is Dictionary:
+				return _reject("construction_terrain_changed", "Bauplatz hat sich geändert. Bitte erneut versuchen.")
+			if not original.get("blocks_los") is bool or typeof(original.get("cover_value")) != TYPE_INT or typeof(original.get("object_height")) != TYPE_INT:
+				return _reject("construction_terrain_changed", "Bauplatz hat sich geändert. Bitte erneut versuchen.")
+			changes.append({"tile": original.get("tile"), "grid": original.get("grid"), "values": {
+				"walkable": false, "blocks_los": original.blocks_los,
+				"cover_value": original.cover_value, "object_height": original.object_height}})
+		var applied: Dictionary = _terrain.apply_home_construction_tiles(changes)
+		if not applied.get("ok", false):
+			return _reject("construction_terrain_changed", "Bauplatz hat sich geändert. Bitte erneut versuchen.")
+	_flow.set_meta("skirmish_infrastructure", infrastructure.duplicate(true))
 	_refresh_capacity()
 	state_changed.emit()
 	return {"ok": true, "message": "Bauvorhaben fertiggestellt"}
@@ -966,11 +976,14 @@ func get_snapshot() -> Dictionary:
 	var units: Array = []
 	for id in _states:
 		var entry: Dictionary = _states[id].duplicate(true)
+		entry.erase("boarding_fireteam_id")
 		entry.world_position = get_actor(id).position
 		if not _unit_is_home(String(id)): entry.status="away"
 		units.append(entry)
 	return {"units":units,"layout":_layout,"bed_occupants":_beds.duplicate(),"runtime_authority":"SimulationRoot"}
 func export_state() -> Dictionary:
+	if has_mission_ground_personnel():
+		return _checkpoint_reject("base_checkpoint_mission_ground_unsupported")
 	var units: Dictionary = {}
 	for id in _states:
 		var state: Dictionary = _states[id]
@@ -1177,6 +1190,7 @@ func _cancel(id: String,publish_state:bool=true) -> void:
 	state.action = {}
 	state.status = "outside"
 	state.craft_id = ""
+	state.erase("boarding_fireteam_id")
 	state.rest_automatic=false
 	state.idle_seconds=0.0
 	state.manual_priority_seconds=MANUAL_PRIORITY_SECONDS
@@ -1184,10 +1198,115 @@ func _cancel(id: String,publish_state:bool=true) -> void:
 	if publish_state:state_changed.emit()
 func _unit_is_home(id: String) -> bool:
 	if not _states.has(id): return false
-	if String(_states[id].get("status", "")) == "station": return false
+	if String(_states[id].get("status", "")) in ["station", MISSION_GROUND]: return false
 	var craft:=String(_states[id].get("craft_id",""))
 	if craft.is_empty(): return true
 	return String(Dictionary(_flow.get("_aircraft_location_by_craft")).get(craft,""))=="homebase" and Dictionary(_flow.call("_find_pending_mission_craft_transfer",craft)).is_empty() and String(get_parent().call("get_space_travel_snapshot",craft).get("phase","grounded"))=="grounded"
+
+func get_aboard_personnel(craft_id: String) -> PackedStringArray:
+	var ids := PackedStringArray()
+	if craft_id.is_empty():
+		return ids
+	for unit_id: String in _states:
+		var person: Dictionary = _states[unit_id]
+		if person.get("status") == "aboard" and person.get("craft_id") == craft_id:
+			ids.append(unit_id)
+	return ids
+
+## Identifies the fireteam from the completed physical boarding transaction.
+func get_aboard_fireteam_id(craft_id: String, unit_id: String) -> String:
+	var person: Dictionary = _states.get(unit_id, {})
+	if craft_id.is_empty() or person.get("status") != "aboard" or person.get("craft_id") != craft_id:
+		return ""
+	return String(person.get("boarding_fireteam_id", ""))
+
+
+func has_mission_ground_personnel() -> bool:
+	for person: Dictionary in _states.values():
+		if person.get("status") == MISSION_GROUND:
+			return true
+	return false
+
+func get_mission_ground_personnel(craft_id: String, mission: Node) -> PackedStringArray:
+	var ids := PackedStringArray()
+	if not _is_bound_crew_mission(mission) or _ground_crew_craft != craft_id or not _is_active_crew_mission(mission):
+		return ids
+	for unit_id: String in _states:
+		if _states[unit_id].get("status") == MISSION_GROUND:
+			ids.append(unit_id)
+	return ids
+
+## Flow validates the current tactical receipts and publishes both owners
+## together. This commit changes only the base roster and never emits.
+func _commit_mission_ground_personnel(craft_id: String, mission: Node, unit_ids: PackedStringArray) -> bool:
+	if has_mission_ground_personnel() and (not _is_bound_crew_mission(mission) or _ground_crew_craft != craft_id):
+		return false
+	if not _can_ground_mission_crew(craft_id, mission, unit_ids):
+		return false
+	_ground_crew_mission = weakref(mission)
+	_ground_crew_craft = craft_id
+	for unit_id: String in unit_ids:
+		_states[unit_id].status = MISSION_GROUND
+		_states[unit_id].craft_id = ""
+		_states[unit_id].erase("boarding_fireteam_id")
+	if unit_ids.has(get_gunner_id(craft_id)):
+		release_gunner(craft_id)
+	return true
+
+## Terminal skirmish release returns the roster to real base cells. Use the
+## same admission as base unboarding without assigning anybody a ship seat.
+## Flow must retain the bound mission if this preflight or commit fails.
+func release_mission_ground_personnel(mission: Node) -> bool:
+	if not _checkpoint_owner_bound() or not _is_bound_crew_mission(mission) or _committing_transport:
+		return false
+	var ids := get_mission_ground_personnel(_ground_crew_craft, mission)
+	if ids.is_empty():
+		return false
+	var anchor: Vector2i = _terrain.world_to_grid(_pad_world(_ground_crew_craft))
+	# Admission requires an off-ground home roster entry. Blank craft IDs leave
+	# all ship seats untouched. No callbacks publish this local staging.
+	for unit_id: String in ids:
+		_states[unit_id].status = "aboard"
+	var ticket: Dictionary = _sim.prepare_base_ground_deployment(self, ids, anchor)
+	var committed := ticket
+	if ticket.get("ok", false):
+		var admission_id := String(ticket.admission_id)
+		committed = _sim.commit_base_ground_deployment(self, admission_id, false)
+		if not committed.get("ok", false):
+			_sim.cancel_hex_ground_deployment(admission_id, "skirmish_ground_return_changed")
+	if not committed.get("ok", false):
+		for unit_id: String in ids:
+			_states[unit_id].status = MISSION_GROUND
+		return false
+	for unit_id: String in ids:
+		_states[unit_id].status = "outside"
+	_ground_crew_mission = null
+	_ground_crew_craft = ""
+	_sim.call("_publish_base_ground_actors", ids)
+	return true
+
+func _is_bound_crew_mission(mission: Node) -> bool:
+	return is_instance_valid(mission) and _ground_crew_mission != null and _ground_crew_mission.get_ref() == mission
+
+func _is_active_crew_mission(mission: Node) -> bool:
+	return is_instance_valid(_flow) and is_instance_valid(mission) and mission.is_inside_tree() and not mission.is_queued_for_deletion() and _flow.is_ancestor_of(mission) and _flow.call("get_active_mission") == mission
+
+func _can_ground_mission_crew(craft_id: String, mission: Node, unit_ids: PackedStringArray) -> bool:
+	if craft_id.is_empty() or unit_ids.is_empty() or not _checkpoint_owner_bound() or not _is_active_crew_mission(mission):
+		return false
+	if _committing_transport or _board_groups.has(craft_id) or _boarding_reservations.has(craft_id) or not is_pilot_aboard(craft_id):
+		return false
+	var pilot_id := _gunner_pilot_id(craft_id)
+	var seen := {}
+	for unit_id: String in unit_ids:
+		var person: Dictionary = _states.get(unit_id, {})
+		if seen.has(unit_id) or unit_id == pilot_id or person.get("status") != "aboard" or person.get("craft_id") != craft_id:
+			return false
+		if not Dictionary(person.get("action", {})).is_empty() or not _sim.get_hex_unit_state(unit_id).is_empty():
+			return false
+		seen[unit_id] = true
+	return true
+
 func _at_home() -> bool:
 	for id in _states:
 		if _unit_is_home(String(id)): return true
@@ -1208,9 +1327,45 @@ func _pad_world(craft_id: String = "") -> Vector2:
 			var target:=_world(pad.get("interaction_grid", pad.grid))
 			return _navigation_graph.call("nearest_available_world",target) if _navigation_graph!=null and not _navigation_graph.call("is_available_world",target) else target
 	return _world(pads[0].get("interaction_grid", pads[0].grid)) if not pads.is_empty() else _world(_layout.avatar_spawn_grid)
+## Pure seat preflight; the caller must revalidate at the actual boarding boundary.
+func validate_boarding_seats(craft:String,members:PackedStringArray,unit_id:String="",requested_seat:String="")->Dictionary:
+	if _boarding_reservations.has(craft) or _board_groups.has(craft):
+		return _reject("boarding_in_progress","Dieses Schiff nimmt bereits einen Trupp auf")
+	if not is_instance_valid(_screen) or not _screen.has_method("_get_assigned_pilot_id"):
+		return _reject("boarding_unavailable","Schiffsbelegung ist nicht verfügbar.")
+	var pilot:=String(_screen.call("_get_assigned_pilot_id",craft))
+	if not is_instance_valid(_flow) or not _flow.has_method("_find_homebase_aircraft_definition"):
+		return _reject("boarding_unavailable","Schiffsbelegung ist nicht verfügbar.")
+	var definition:Dictionary=Dictionary(_flow.call("_find_homebase_aircraft_definition",craft))
+	if definition.is_empty():return _reject("craft_busy","Schiff nicht an der Basis verfuegbar")
+	var layout:Dictionary=SHIP_SEAT_CONTRACT.home_layout(definition)
+	var gunner:=String(_gunner_by_craft.get(craft,""))
+	var requested_gunner:=unit_id if requested_seat=="gunner" else ""
+	if not requested_gunner.is_empty():
+		if not members.has(requested_gunner) or requested_gunner==pilot or int(layout.gunner)<=0:return _reject("invalid_gunner","Turmschützenplatz nicht verfügbar")
+		if not gunner.is_empty() and gunner!=requested_gunner:return _reject("gunner_taken","Der Turmschützenplatz ist besetzt.")
+		for other in _gunner_by_craft:
+			if other!=craft and _gunner_by_craft[other]==requested_gunner:return _reject("gunner_elsewhere","Die Person ist schon Turmschütze eines anderen Schiffs.")
+		gunner=requested_gunner
+	var existing:Variant=_gunner_payload_ids(craft)
+	if existing==null:return _reject("boarding_unavailable","Schiffsbelegung ist nicht verfügbar.")
+	var occupants:Dictionary={}
+	for member in PackedStringArray(existing):occupants[String(member)]=true
+	for member in members:occupants[String(member)]=true
+	for occupant_id in _states:
+		var current:Dictionary=_states[occupant_id]
+		var action:Dictionary=Dictionary(current.get("action",{}))
+		if (current.get("status")=="aboard" and current.get("craft_id")==craft) or (action.get("type")=="crew_board" and action.get("craft_id")==craft):occupants[String(occupant_id)]=true
+	occupants.erase(pilot)
+	occupants.erase(gunner)
+	if occupants.size()>int(layout.passengers):return _reject("seats_full","Nicht genug Plätze: %d benötigt, %d verfügbar." % [occupants.size(),int(layout.passengers)])
+	return {"ok":true}
+
 func _board_team(craft: String, payload: Dictionary) -> Dictionary:
 	if not _at_home() or craft.is_empty() or bool(_screen.call("_operations_craft_busy", craft)):
 		return _reject("craft_busy", "Schiff nicht an der Basis verfuegbar")
+	if _boarding_reservations.has(craft):
+		return _reject("boarding_in_progress", "Dieses Schiff nimmt bereits einen Trupp auf")
 	var team := String(payload.get("fireteam_id", "ft1"))
 	if _board_groups.has(craft):
 		if String(_board_groups[craft].payload.fireteam_id) == team:
@@ -1227,6 +1382,9 @@ func _board_team(craft: String, payload: Dictionary) -> Dictionary:
 	var pilot := String(_screen.call("_get_assigned_pilot_id", craft))
 	if not pilot.is_empty() and not ids.has(pilot):
 		ids.append(pilot)
+	var seat_result:Dictionary=validate_boarding_seats(craft,members,String(payload.get("unit_id","")),String(payload.get("requested_seat","")))
+	if not seat_result.get("ok",false):return seat_result
+	var requested_gunner:=String(payload.get("unit_id","")) if payload.get("requested_seat","")=="gunner" else ""
 	for id in ids:
 		var wounded_block := _unit_block_rejection(String(id))
 		if not wounded_block.is_empty(): return wounded_block
@@ -1257,14 +1415,22 @@ func _board_team(craft: String, payload: Dictionary) -> Dictionary:
 			var path: Array = _navigation_graph.call("find_world_path", get_actor(id).position, target)
 			if (path.is_empty() and get_actor(id).position.distance_to(target) > 0.5) or (not path.is_empty() and Vector2(path[-1]).distance_to(target) > 0.5):
 				return _reject("target_unreachable", "Kein begehbarer Weg zum Schiff")
+	_boarding_reservations[craft]=true
+	var previous_gunner:=String(_gunner_by_craft.get(craft,""))
+	if not requested_gunner.is_empty():_gunner_by_craft[craft]=requested_gunner
 	for id in ids:
 		if _states[id].status == "aboard" and _states[id].craft_id == craft:
 			continue
 		var result := _walk(id, approaches.get(String(id),_pad_world(craft)), {"type":"crew_board","craft_id":craft})
 		if not result.ok:
+			if not requested_gunner.is_empty():
+				if previous_gunner.is_empty():_gunner_by_craft.erase(craft)
+				else:_gunner_by_craft[craft]=previous_gunner
+			_boarding_reservations.erase(craft)
 			_board_groups.erase(craft)
 			return result
 	_board_groups[craft] = {"ids":ids,"payload":{"craft_id":craft,"fireteam_id":team},"committed":payload_craft == craft,"previously_aboard":previously_aboard}
+	_boarding_reservations.erase(craft)
 	return {"ok":true,"pending":true}
 func _unboard(id: String, craft: String, payload: Dictionary) -> Dictionary:
 	var state: Dictionary = _states[id]
@@ -1519,6 +1685,7 @@ func _on_tick(_tick: int) -> void:
 			for id in group.ids:
 				_states[id].status = "aboard"
 				_states[id].craft_id = craft
+				_states[id]["boarding_fireteam_id"] = String(group.payload.fireteam_id)
 			_board_groups.erase(craft)
 			state_changed.emit()
 func _reject(reason: String, message: String) -> Dictionary:
@@ -1691,6 +1858,7 @@ func _checkpoint_issue()->String:
 	if not ground_issue.is_empty():return "base_checkpoint_"+ground_issue
 	for current in _states.values():
 		if typeof(current)!=TYPE_DICTIONARY:return "base_checkpoint_invalid_unit"
+		if current.get("status")==MISSION_GROUND:return "base_checkpoint_mission_ground_unsupported"
 		if current.get("status")=="boarding" or Dictionary(current.get("action",{})).get("type") in ["crew_board","pilot_board"]:return "base_checkpoint_transport_pending"
 	return ""
 
@@ -1841,7 +2009,14 @@ func _checkpoint_away_craft_member(id:String,craft_id:String,state:Dictionary)->
 	if start == null or start.get_script().resource_path != "res://scripts/meta/campaign_start_configuration.gd" or not bool(start.get("active_restore_in_progress")) or _sim.is_physics_processing() or _flow.get("_active_mission") != null: return false
 	var pending: Dictionary = start.get("active_pending")
 	if pending.get("identity",{}).get("craft_id") != craft_id or not Array(pending.get("active_ids",[])).has(id) or not preload("res://scripts/mission/checkpoint_value_codec.gd").equal_json_values(pending.get("home_hex_tactical",{}).get("base_personnel"),state): return false
-	var proof: Dictionary = load("res://scripts/mission/campaign_active_bootstrap_validation.gd").validate({"schema":"campaign_active_checkpoint.v1","components":pending})
+	var bootstrap=load("res://scripts/mission/campaign_active_bootstrap_validation.gd")
+	var proof:Dictionary
+	if start.has_method("is_experimental_v4_solo") and start.is_experimental_v4_solo():
+		var slot=load("res://scripts/meta/campaign_v4_solo_slot.gd")
+		if load("res://scripts/core/atomic_file_writer.gd").file_version(slot.ACTIVE_PATH)!=String(start.get("_v4_active_version")):return false
+		proof=bootstrap.validate_v4({"schema":"campaign_active_checkpoint.v4","system_binding":start.get("_v4_active_binding"),"components":pending})
+	else:
+		proof=bootstrap.validate({"schema":"campaign_active_checkpoint.v1","components":pending})
 	return proof.get("ok",false)
 
 ## Turmschuetzensitz (RF-S1). Rohprojektion: die gespeicherte Belegung, ohne Payload-Pruefung (der Bildschirm filtert fuer die Anzeige).
@@ -1851,12 +2026,7 @@ func _gunner_seat_count(craft_id:String)->int:
 	if not is_instance_valid(_flow) or not _flow.has_method("_find_homebase_aircraft_definition"):return 0
 	var definition:Dictionary=Dictionary(_flow.call("_find_homebase_aircraft_definition",craft_id))
 	if definition.is_empty():return 0
-	# Startschiff ohne model_id/crew_capacity ist die Cutlass (Katalogwert 8), gleiche Vorgabe wie in der Schiffskarte.
-	var model_id:String=String(definition.get("model_id",""))
-	var capacity:int=int(definition.get("crew_capacity",0))
-	if capacity<=0 and model_id in ["","cutlass"] and String(definition.get("craft_type",""))=="dropship":
-		model_id="cutlass";capacity=8
-	return int(preload("res://scripts/ui/components/ship_detail_panel.gd").seat_layout({"model_id":model_id,"crew_capacity":capacity}).gunner)
+	return int(SHIP_SEAT_CONTRACT.home_layout(definition).gunner)
 ## Unit ids im Trupp-Payload des Schiffs; null, wenn kein Payload-Leser da ist (dann gilt der Owner-Zustand unveraendert).
 func _gunner_payload_ids(craft_id:String)->Variant:
 	if not is_instance_valid(_screen) or not _screen.has_method("_get_homebase_direct_payload_fireteam_ids_for_craft_raw") or not _screen.has_method("_get_member_unit_ids_for_fireteam"):return null
@@ -1870,6 +2040,7 @@ func _gunner_reject(reason:String,message:String)->Dictionary:
 ## Turmschuetze setzen oder wechseln. Gleiche Person auf gleichem Schiff = ok (unveraendert). Ein belegter Platz wird erst
 ## frei, wenn der Besetzer nicht mehr im Payload des Schiffs steht.
 func assign_gunner(craft_id:String,unit_id:String)->Dictionary:
+	if _boarding_reservations.has(craft_id):return _gunner_reject("boarding_in_progress","Das Schiff nimmt gerade jemanden auf.")
 	if craft_id.is_empty() or unit_id.is_empty():return _gunner_reject("invalid_gunner","Platz nicht verfügbar")
 	if _gunner_seat_count(craft_id)<=0:return _gunner_reject("no_gunner_seat","Dieses Schiff hat keinen Turmschützenplatz.")
 	if unit_id==_gunner_pilot_id(craft_id):return _gunner_reject("pilot_seat","Der Pilot sitzt im Pilotplatz.")
@@ -1886,6 +2057,7 @@ func assign_gunner(craft_id:String,unit_id:String)->Dictionary:
 	_gunner_by_craft[craft_id]=unit_id
 	return {"ok":true,"unchanged":false}
 func release_gunner(craft_id:String)->bool:
+	if _boarding_reservations.has(craft_id):return false
 	return _gunner_by_craft.erase(craft_id)
 ## Austritt aus dem Payload: jede Person der Liste verliert ihren Turmschuetzensitz. Rueckgabe: Zahl der freigegebenen Plaetze.
 func release_gunner_units(unit_ids:PackedStringArray)->int:

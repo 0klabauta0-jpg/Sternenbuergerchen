@@ -1,0 +1,70 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[DBG][@0][#1][_][netfox::NetworkPerformance] Network performance enabled, registering performance monitors
+RF_P1_CHECK PASS Vorbereitung backt das Hoehenfeld im Pool, nicht im Hauptfaden (Bilder bis Einrichtung fertig: 177)
+RF_P1_CHECK PASS Hoehenfeld aus dem Pool bitgleich zum Hauptfaden (abweichend: [])
+RF_P1_CHECK PASS Netze aus beiden Hoehenfeldern gleich (58/58 Stuecke)
+RF_P1_CHECK PASS neuer Aufruf mitten in der Einrichtung: neuer Lauf vollstaendig (ready, 2161/2161)
+RF_P1_CHECK PASS Freigabe waehrend das Hoehenfeld backt blockiert nicht (Phase field, Bild 206.0 ms)
+RF_P1_CHECK PASS neue Vorbereitung nach Freigabe der alten vollstaendig (ready, 2161/2161)
+RF_P1_CHECK PASS verwaiste Aufgabe der freigegebenen Vorbereitung abgeholt
+WARNING: res://scenes/meta/homebase_test_screen.tscn:3 - ext_resource, invalid UID: uid://c374gg5hwqd6p - using text path instead: res://scripts/meta/homebase_screen.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] _setup_to_destination_orbit (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:168)
+       [1] _flow_case (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:205)
+       [2] _run (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:60)
+       [3] _stale_job_case (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:421)
+WARNING: res://scenes/meta/homebase_test_screen.tscn:4 - ext_resource, invalid UID: uid://blr4wjstu62pg - using text path instead: res://scripts/meta/homebase_team_drop_panel.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] _setup_to_destination_orbit (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:168)
+       [1] _flow_case (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:205)
+       [2] _run (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:60)
+       [3] _stale_job_case (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:421)
+RF_P1_CHECK PASS echter Start liefert ein Schiff
+RF_P1_CHECK PASS Start in den Orbit
+RF_P1_CHECK PASS Quantensprung zum Zielorbit glut_1a_orbit
+RF_P1_CHECK PASS Anflug 1 angenommen ()
+RF_P1_CHECK PASS Vorbereiter des Anflugs 1 entsteht nach dem Parsen
+RF_P1_EINGABE gesendet_bild=3752 empfang={ "frame": 3753, "setup_complete": false, "phase": "oberflaeche", "status": "preparing_resources", "cancel": { "ok": true, "reason": "user_cancel" } } bild_max_ms_vorher=152.2
+RF_P1_CHECK PASS Eingabeereignis wird zugestellt
+RF_P1_CHECK PASS Eingabe vor Ende der Einrichtung verarbeitet (Phase oberflaeche)
+RF_P1_CHECK PASS Abbruch aus dem Eingabeereignis angenommen
+RF_P1_CHECK PASS nach Abbruch: Schiff im Orbit, Vorbereiter freigegeben, keine Mission
+RF_P1_CHECK PASS Vorbereitungsstand meldet Abbruch
+RF_P1_UI_OPERATION {"craft_id":"dropship_1","location_id":"satellite_crash","phase":"approach","result":{"craft_id":"dropship_1","ok":true,"phase":"approach","revision":187,"source_area_id":"","target_area_id":""},"transit":{}}
+RF_P1_WIEDERANFLUG_UI transit={} feedback=
+RF_P1_CHECK PASS Sternkartenknopf meldet Ausflug oder nimmt Wiederanflug an
+RF_P1_CHECK PASS Sternkartenknopf nimmt Wiederanflug nach dem Ausflug an ()
+RF_P1_CHECK PASS erneuter Anflug hat einen eigenen Vorbereiter
+RF_P1_CHECK PASS Wiederanflug verbraucht keinen erneut bezahlten Treibstoff
+RF_P1_CHECK PASS erneuter Anflug endet in der Erstsortie
+RF_P1_CHECK PASS verworfene Pool-Aufgaben des alten Anflugs abgeholt (offen: 0)
+WARNING: res://scenes/meta/homebase_test_screen.tscn:3 - ext_resource, invalid UID: uid://c374gg5hwqd6p - using text path instead: res://scripts/meta/homebase_screen.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] _setup_to_destination_orbit (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:168)
+       [1] _first_sortie_case (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:319)
+       [2] _run (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:65)
+WARNING: res://scenes/meta/homebase_test_screen.tscn:4 - ext_resource, invalid UID: uid://blr4wjstu62pg - using text path instead: res://scripts/meta/homebase_team_drop_panel.gd
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] _setup_to_destination_orbit (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:168)
+       [1] _first_sortie_case (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:319)
+       [2] _run (res://scripts/tests/rf_p1_anflug_einrichtung_verifier.gd:65)
+RF_P1_CHECK PASS echter Start liefert ein Schiff
+RF_P1_CHECK PASS Start in den Orbit
+RF_P1_CHECK PASS Quantensprung zum Zielorbit glut_1a_orbit
+RF_P1_CHECK PASS Erstsortie: Anflug angenommen ()
+RF_P1_ERSTSORTIE bilder=1823 p95_ms=17.1 max_ms=750.2 (ohne Ankunftsbild) ankunftsbild_ms=6988.7 (Missionsaufbau)
+RF_P1_CHECK PASS Erstsortie: Anflug endet in der aktiven Mission
+RF_P1_ERSTSORTIE_ANSICHT render_ms=2329 render_prelude_usec=901ms configure_landscape_usec=128ms field_usec=0ms initial_chunks_usec=747ms initial_chunks=48 initial_publish_usec=2ms render_tail_usec=1ms resource_context_usec=16ms
+RF_P1_CHECK PASS Erstsortie: Missionsansicht uebernimmt Pruefsumme und Hoehenfeld der Vorbereitung (angenommen 1, Feld 1, field_usec 3)
+RF_P1_CHECK PASS Erstsortie: uebernommenes Hoehenfeld bitgleich zu frisch gebackenem (abweichend [], Netze 58/58)
+RF_P1_CHECK PASS Erstsortie: Missionsansicht uebernimmt den vorbereiteten Zwischenspeicher (Wiederherstellungen 48, Grund )
+RF_P1_EINRICHTUNG passed=31 failed=0
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:810)

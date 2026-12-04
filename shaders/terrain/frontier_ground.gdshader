@@ -17,6 +17,11 @@ uniform vec4 wear_service_span = vec4(11.2,10.45,15.0,10.45);
 uniform vec4 wear_hall_span = vec4(13.2,8.48,13.2,10.45);
 uniform vec4 wear_utility_span = vec4(15.15,10.25,16.1,9.15);
 uniform bool marking_surface = false;
+uniform bool reference_painted_palette = false;
+uniform vec4 reference_clay : source_color = vec4(0.610, 0.382, 0.301, 1.0);
+uniform vec4 reference_sand : source_color = vec4(0.683, 0.439, 0.345, 1.0);
+uniform vec4 reference_crest : source_color = vec4(0.898, 0.718, 0.490, 1.0);
+uniform vec4 reference_rust : source_color = vec4(0.722, 0.396, 0.263, 1.0);
 uniform vec4 sediment_color : source_color = vec4(0.73, 0.51, 0.33, 1.0);
 // Grafikpass R1: broad wind-laid drifts and rust pans. Low-frequency value and
 // hue only, so wide fields stay quiet and no cell lattice is drawn.
@@ -61,12 +66,13 @@ uniform float ground_tile_meters : hint_range(1.0, 16.0) = 4.0;
 // Paket K1: Kachel 04 an den Klippenwaenden (nur rock_strata, nur mit ground_tiles_enabled).
 // Staerke 0 = exakt das bisherige Bild; Kantenlaenge einer Wandkachel in Metern.
 uniform float cliff_texture_strength : hint_range(0.0, 1.5) = 0.0;
-uniform float cliff_tile_meters : hint_range(0.5, 16.0) = 3.0;
+// The art profile projects its metre-authored repeat length into world units.
+uniform float cliff_tile_meters : hint_range(0.5, 16.0) = 3.4896;
 // Paket K2: Sandsaum am Wandfuss (nur rock_strata). Der Fuss einer Wand steht im Netz als CUSTOM0
 // (x = Hoehe der Fussleiste in Welteinheiten, y = 1 bei Wandnetzen mit Fussangabe). Staerke 0 = Bild wie vorher.
-// Hoehe = Saumhoehe in Welteinheiten (0,25 m mal Welteinheiten je Meter).
+// Hoehe = Saumhoehe in Welteinheiten (0,8 m mal Welteinheiten je Meter).
 uniform float cliff_foot_sand_strength : hint_range(0.0, 1.0) = 0.0;
-uniform float cliff_foot_sand_height : hint_range(0.0, 0.5) = 0.2326;
+uniform float cliff_foot_sand_height : hint_range(0.0, 1.5) = 0.93056;
 // The ONE brightness knob for all ground textures (old ground was about 0.43 luminance).
 uniform float ground_tile_brightness : hint_range(0.2, 1.5) = 0.92;
 // The base concrete slabs are far paler than the rest; scaled down on its own.
@@ -1059,6 +1065,20 @@ void fragment() {
 		float a2_sh = a2_av * land_wall * min(a2_shade_side, 1.0);
 		float a2_l = dot(final_albedo, vec3(0.2126, 0.7152, 0.0722));
 		final_albedo = mix(final_albedo, mix(vec3(a2_l), final_albedo, 0.65) * 0.50, a2_sh);   // R7: 0,62 -> 0,50
+	}
+	if (reference_painted_palette && !marking_surface && !paved_surface && !authored_paving_wear) {
+		// Inherit the archived Aschental pigments while keeping this map's
+		// authored surface blend, material grain and measured cliff geometry.
+		float ref_paint = broad_patch(ground_world_position.xz * 0.14);
+		float ref_wall = rock_strata ? 1.0 - smoothstep(0.45, 0.90, ground_world_normal.y) : land_wall;
+		float ref_crown = smoothstep(0.62, 0.92, ground_world_normal.y) * max(tile_rock, rock_strata ? 1.0 : 0.0);
+		vec3 ref_pigment = mix(reference_clay.rgb, reference_sand.rgb, 0.32 + 0.48 * ref_paint);
+		ref_pigment = mix(ref_pigment, mix(reference_sand.rgb, reference_crest.rgb, 0.28), ref_crown);
+		ref_pigment = mix(ref_pigment, reference_rust.rgb * 0.74, ref_wall);
+		float ref_value = dot(final_albedo, vec3(0.2126, 0.7152, 0.0722));
+		ref_pigment *= clamp(pow(ref_value / 0.185, 0.36), 0.64, 1.30);
+		float ref_strength = 0.62 * (1.0 - max(tile_water, tile_road));
+		final_albedo = mix(final_albedo, ref_pigment, ref_strength);
 	}
 	ALBEDO = final_albedo;
 	if (rock_strata) {

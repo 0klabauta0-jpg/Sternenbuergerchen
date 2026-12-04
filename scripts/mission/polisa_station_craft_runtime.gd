@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pure facts/builders. The local TacticalController owns admission and presence.
 const LAYOUT_PATH := "res://art/polisar_r09_20261114/layout_compiled.json"
+const FIELD_LAYOUT_PATH := "res://art/polisar_r09_20261114/layout_field_compiled.json"
 const RECEIPT_PAD_COMPATIBILITY_REVISION := 1
 const RECEIPT_PAD_IDS := ["polisa_pad_01", "polisa_pad_02", "polisa_pad_03", "polisa_pad_04", "polisa_pad_05", "polisa_pad_06", "polisa_pad_07"]
 
@@ -16,7 +17,9 @@ static func iso_to_plane(position: Vector2) -> Vector2:
 static func station_pads(map: RefCounted) -> Array:
 	var result: Array = []
 	if map == null: return result
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT_PATH))
+	var presentation: Dictionary = map.call("get_place_presentation")
+	var layout_path := FIELD_LAYOUT_PATH if bool(presentation.get("field_craft_scale", false)) else LAYOUT_PATH
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(layout_path))
 	if not parsed is Dictionary: return result
 	var origin: Array = parsed.get("origin_plane", [])
 	if origin.size() != 2: return result
@@ -31,8 +34,13 @@ static func station_pads(map: RefCounted) -> Array:
 		var dimensions := Vector2(float(size[0]), float(size[1]))
 		if not dimensions.is_finite() or dimensions.x <= 0.0 or dimensions.y <= 0.0: continue
 		var actual_center := Vector2(float(center[0]) + float(origin[0]), float(center[1]) + float(origin[1]))
+		var deck := Rect2(actual_center - dimensions * 0.5, dimensions)
+		# The lower-z edge meets the authored access passage and concourse.
+		# The other sides of the deck can end at open space or a dead-end tile.
+		var walkway := Vector2(actual_center.x, deck.position.y)
+		var walkway_world := Vector2(64.0 * (walkway.x - walkway.y), 32.0 * (walkway.x + walkway.y))
 		result.append({"pad_id": id, "position": position, "class": String(source.get("class", "")),
-			"deck": Rect2(actual_center - dimensions * 0.5, dimensions)})
+			"deck": deck, "walkway_world": walkway_world})
 	return result
 
 ## Projection must come from the actual existing renderer: body AABB, model scale,

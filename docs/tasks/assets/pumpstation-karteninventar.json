@@ -1,0 +1,1505 @@
+{
+  "method": "Godot 4.6.2. TerrainMapData and imported mesh AABBs. End sizes are unrotated parent-space sizes. Attached child transforms are included in each raw AABB.",
+  "scope": "22 map JSONs, their direct place_presentation structures/props, and object type counts. Special generators, orphan model slots and runtime-only scalar adjustments must be reviewed in the owning path.",
+  "maps": [
+    {
+      "map": "Ground_Mission01_32x32.json",
+      "object_types": {
+        "frontier_scene_solid": 1192
+      },
+      "pads": 0,
+      "props": 0,
+      "size": "(96, 98)",
+      "structures": 0,
+      "tiles": 9408,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "Ground_Mission02_128x128.json",
+      "object_types": {
+        "frontier_scene_solid": 116,
+        "glut_sandstone_04": 728
+      },
+      "pads": 2,
+      "props": 58,
+      "size": "(128, 128)",
+      "structures": 0,
+      "tiles": 16384,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "Ground_Mission02_128x128_legacy_theme_fixture.json",
+      "object_types": {
+        "nature_bush_cover": 550,
+        "nature_cactus_cover": 22,
+        "nature_rock_cover": 290,
+        "nature_tree_blocker": 290,
+        "spacekit_turret_double": 1,
+        "spacekit_turret_single": 2,
+        "station_set_computer_wide": 1,
+        "station_set_container_flat": 1,
+        "station_set_container_wide": 1,
+        "station_set_structure_barrier": 2,
+        "station_set_table_display": 1
+      },
+      "pads": 0,
+      "props": 0,
+      "size": "(128, 128)",
+      "structures": 0,
+      "tiles": 16384,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "base_interior_navigation.json",
+      "object_types": {},
+      "pads": 0,
+      "props": 0,
+      "size": "(384, 392)",
+      "structures": 0,
+      "tiles": 150528,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "campaign_intro_base.json",
+      "object_types": {
+        "spacekit_rock_large_a": 88
+      },
+      "pads": 0,
+      "props": 0,
+      "size": "(96, 98)",
+      "structures": 0,
+      "tiles": 9408,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "distress_orbit.json",
+      "object_types": {},
+      "pads": 0,
+      "props": 0,
+      "size": "(24, 24)",
+      "structures": 0,
+      "tiles": 576,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "editor_e2_gm01_testkopie.json",
+      "object_types": {
+        "frontier_scene_solid": 1192
+      },
+      "pads": 0,
+      "props": 0,
+      "size": "(96, 98)",
+      "structures": 0,
+      "tiles": 9408,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "editor_e4_testkarte.json",
+      "object_types": {
+        "aussenposten_barriere_01": 1,
+        "bodenstation_solaranlage_01": 1,
+        "bodenstation_tankpaar_01": 1,
+        "e4_landepad_klein": 1,
+        "frontier_scene_solid": 236
+      },
+      "pads": 0,
+      "props": 7,
+      "size": "(40, 24)",
+      "structures": 0,
+      "tiles": 960,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "fireteam_command_drill_24x24.json",
+      "object_types": {
+        "nature_bush_cover": 8,
+        "nature_rock_cover": 7,
+        "station_container_wide": 11
+      },
+      "pads": 0,
+      "props": 0,
+      "size": "(24, 24)",
+      "structures": 0,
+      "tiles": 576,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "fortified_outpost.json",
+      "object_types": {
+        "felsen_brockenfeld_01": 103,
+        "frontier_scene_solid": 142,
+        "glut_bridge_deck": 108,
+        "glut_sandstone_04": 72
+      },
+      "pads": 1,
+      "props": 1,
+      "size": "(512, 256)",
+      "structures": 3,
+      "tiles": 131072,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "frontier_workyard_24x20.json",
+      "object_types": {
+        "frontier_utility_fuel_01": 1
+      },
+      "pads": 0,
+      "props": 0,
+      "size": "(24, 20)",
+      "structures": 0,
+      "tiles": 480,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "homebase_frontier_exploration.json",
+      "object_types": {
+        "spacekit_rock_large_a": 101
+      },
+      "pads": 0,
+      "props": 0,
+      "size": "(96, 98)",
+      "structures": 0,
+      "tiles": 9408,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "polisa_station.json",
+      "object_types": {},
+      "pads": 0,
+      "props": 1,
+      "size": "(512, 256)",
+      "structures": 0,
+      "tiles": 5007,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "satellite_crash_site.json",
+      "object_types": {
+        "frontier_scene_solid": 391,
+        "glut_sandstone_04": 285,
+        "resource_wreck_solid": 114
+      },
+      "pads": 1,
+      "props": 105,
+      "size": "(512, 256)",
+      "structures": 1,
+      "tiles": 131072,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "schaukasten_gelaende.json",
+      "object_types": {
+        "aussenposten_frachtcontainer_01": 1,
+        "felsen_brocken_gross_01": 2,
+        "felsen_brocken_klein_01": 5,
+        "felsen_brocken_mittel_01": 3,
+        "felsen_brockenfeld_01": 1,
+        "felsen_felsbogen_01": 1,
+        "felsen_felsturm_01": 1,
+        "felsen_tafelberg_01": 1,
+        "frontier_scene_solid": 21
+      },
+      "pads": 1,
+      "props": 1,
+      "size": "(314, 358)",
+      "structures": 0,
+      "tiles": 55867,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "station_outpost_192x192.json",
+      "object_types": {
+        "factory_box_large": 9,
+        "factory_chimney_medium": 9,
+        "factory_conveyor": 9,
+        "factory_crane": 9,
+        "factory_detail_tank": 9,
+        "frontier_scene_solid": 189,
+        "nature_rock_cover": 939,
+        "nature_tree_blocker": 324,
+        "station_set_chair_armrest": 9,
+        "station_set_chair_cushion": 9,
+        "station_set_computer_screen": 9,
+        "station_set_computer_system": 9,
+        "station_set_computer_wide": 9,
+        "station_set_container_flat_open": 9,
+        "station_set_container_tall": 9,
+        "station_set_container_wide": 9,
+        "station_set_door_double_closed": 3,
+        "station_set_door_single": 36,
+        "station_set_door_single_closed": 2,
+        "station_set_table_display": 9,
+        "station_set_table_display_planet": 9,
+        "station_set_wall": 652,
+        "station_set_wall_corner": 36,
+        "station_set_wall_door": 2,
+        "station_set_wall_door_center": 3
+      },
+      "pads": 18,
+      "props": 18,
+      "size": "(192, 192)",
+      "structures": 0,
+      "tiles": 36864,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "station_outpost_64x64.json",
+      "object_types": {
+        "factory_box_large": 1,
+        "factory_chimney_medium": 1,
+        "factory_conveyor": 1,
+        "factory_crane": 1,
+        "factory_detail_tank": 1,
+        "frontier_scene_solid": 21,
+        "nature_rock_cover": 105,
+        "nature_tree_blocker": 36,
+        "station_set_chair_armrest": 1,
+        "station_set_chair_cushion": 1,
+        "station_set_computer_screen": 1,
+        "station_set_computer_system": 1,
+        "station_set_computer_wide": 1,
+        "station_set_container_flat_open": 1,
+        "station_set_container_tall": 1,
+        "station_set_container_wide": 1,
+        "station_set_door_double_closed": 1,
+        "station_set_door_single": 4,
+        "station_set_table_display": 1,
+        "station_set_table_display_planet": 1,
+        "station_set_wall": 72,
+        "station_set_wall_corner": 4,
+        "station_set_wall_door_center": 1
+      },
+      "pads": 2,
+      "props": 2,
+      "size": "(64, 64)",
+      "structures": 0,
+      "tiles": 4096,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "test_mission.json",
+      "object_types": {},
+      "pads": 0,
+      "props": 0,
+      "size": "(8, 8)",
+      "structures": 0,
+      "tiles": 64,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "test_mission_32x32_slots8.json",
+      "object_types": {
+        "deko_barrels_nw": 1,
+        "spacekit_corridor_split": 1,
+        "spacekit_corridor_window": 1,
+        "spacekit_corridor_window_closed": 1,
+        "spacekit_machine_barrel_large": 1,
+        "spacekit_machine_wireless": 1,
+        "spacekit_satellite_dish_detailed": 1,
+        "station_set_balcony_floor_center": 6,
+        "station_set_balcony_floor_corner": 1,
+        "station_set_chair": 2,
+        "station_set_container_flat_open": 4
+      },
+      "pads": 0,
+      "props": 0,
+      "size": "(32, 32)",
+      "structures": 0,
+      "tiles": 1024,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "trade_outpost.json",
+      "object_types": {
+        "frontier_scene_solid": 386,
+        "glut_sandstone_04": 475
+      },
+      "pads": 2,
+      "props": 132,
+      "size": "(512, 256)",
+      "structures": 4,
+      "tiles": 131072,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "wall_test_4x4.json",
+      "object_types": {},
+      "pads": 0,
+      "props": 0,
+      "size": "(8, 8)",
+      "structures": 0,
+      "tiles": 64,
+      "topology": "hex_axial_v1"
+    },
+    {
+      "map": "windbruch_outpost.json",
+      "object_types": {
+        "frontier_scene_solid": 326,
+        "glut_sandstone_04": 1075
+      },
+      "pads": 3,
+      "props": 141,
+      "size": "(512, 256)",
+      "structures": 0,
+      "tiles": 131072,
+      "topology": "hex_axial_v1"
+    }
+  ],
+  "direct_placed_meshes": [
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "comm_dish": 0.2908,
+          "fh_mast": 0.2908
+        }
+      },
+      "path": "res://Assets/curated/paket01_requisiten_20261128/funkmast_01.glb",
+      "raw": [
+        2.83829998970032,
+        10.0,
+        2.93600416183472
+      ],
+      "end_size_by_variant_in_world_units": {
+        "comm_dish": [
+          0.82538,
+          2.908,
+          0.85379
+        ],
+        "fh_mast": [
+          0.82538,
+          2.908,
+          0.85379
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "fortified_outpost.json": true,
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "Außenposten · Lager": 0.375,
+          "Satellitenregion · Handel": 0.375,
+          "TradeHall": 0.375,
+          "container_hall": 0.32,
+          "depot_hall": 0.32
+        }
+      },
+      "path": "res://art/tripo_models_20261124/basis_lager_werkstatt_01_geschlossen.glb",
+      "raw": [
+        8.08988952636719,
+        5.26000022888184,
+        16.0
+      ],
+      "end_size_by_variant_in_world_units": {
+        "Außenposten · Lager": [
+          3.03371,
+          1.9725,
+          6.0
+        ],
+        "Satellitenregion · Handel": [
+          3.03371,
+          1.9725,
+          6.0
+        ],
+        "TradeHall": [
+          3.03371,
+          1.9725,
+          6.0
+        ],
+        "container_hall": [
+          2.58876,
+          1.6832,
+          5.12
+        ],
+        "depot_hall": [
+          2.58876,
+          1.6832,
+          5.12
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "fortified_outpost.json": true,
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "OutpostHabitat": 3.4,
+          "OutpostMechanic": 3.4,
+          "depot_habitat": 3.4,
+          "hull_hab": 3.4
+        }
+      },
+      "path": "res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb",
+      "raw": [
+        0.999511957168579,
+        0.44677734375,
+        0.87548840045929
+      ],
+      "end_size_by_variant_in_world_units": {
+        "OutpostHabitat": [
+          3.39834,
+          1.51904,
+          2.97666
+        ],
+        "OutpostMechanic": [
+          3.39834,
+          1.51904,
+          2.97666
+        ],
+        "depot_habitat": [
+          3.39834,
+          1.51904,
+          2.97666
+        ],
+        "hull_hab": [
+          3.39834,
+          1.51904,
+          2.97666
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "power": 0.2908
+        }
+      },
+      "path": "res://Assets/curated/paket01_requisiten_20261128/generator_01.glb",
+      "raw": [
+        2.5,
+        1.60000002384186,
+        1.5
+      ],
+      "end_size_by_variant_in_world_units": {
+        "power": [
+          0.727,
+          0.46528,
+          0.4362
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "solar": 1.0
+        }
+      },
+      "path": "res://Assets/curated/windbruch_kit_20261114/wb_solar_array.glb",
+      "raw": [
+        2.59999990463257,
+        0.801128506660461,
+        1.14999997615814
+      ],
+      "end_size_by_variant_in_world_units": {
+        "solar": [
+          2.6,
+          0.80113,
+          1.15
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "container_orange": 0.2908,
+          "container_petrol": 0.2908,
+          "container_stack": 0.2908,
+          "container_stack_oben": 0.2908,
+          "fh_row_a": 0.2908,
+          "fh_row_a_oben": 0.2908,
+          "fh_row_b": 0.2908,
+          "fh_row_b_oben": 0.2908
+        }
+      },
+      "path": "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb",
+      "raw": [
+        6.0,
+        2.59999990463257,
+        2.50000023841858
+      ],
+      "end_size_by_variant_in_world_units": {
+        "container_orange": [
+          1.7448,
+          0.75608,
+          0.727
+        ],
+        "container_petrol": [
+          1.7448,
+          0.75608,
+          0.727
+        ],
+        "container_stack": [
+          1.7448,
+          0.75608,
+          0.727
+        ],
+        "container_stack_oben": [
+          1.7448,
+          0.75608,
+          0.727
+        ],
+        "fh_row_a": [
+          1.7448,
+          0.75608,
+          0.727
+        ],
+        "fh_row_a_oben": [
+          1.7448,
+          0.75608,
+          0.727
+        ],
+        "fh_row_b": [
+          1.7448,
+          0.75608,
+          0.727
+        ],
+        "fh_row_b_oben": [
+          1.7448,
+          0.75608,
+          0.727
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "crates": 0.2908,
+          "fh_pallets": 0.2908
+        }
+      },
+      "path": "res://Assets/curated/paket01_requisiten_20261128/kistenstapel_01.glb",
+      "raw": [
+        1.60000014305115,
+        1.40006351470947,
+        1.20673298835754
+      ],
+      "end_size_by_variant_in_world_units": {
+        "crates": [
+          0.46528,
+          0.40714,
+          0.35092
+        ],
+        "fh_pallets": [
+          0.46528,
+          0.40714,
+          0.35092
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "barrels": 0.2908
+        }
+      },
+      "path": "res://Assets/curated/paket01_requisiten_20261128/fass_01.glb",
+      "raw": [
+        0.600000023841858,
+        0.900000035762787,
+        0.600000023841858
+      ],
+      "end_size_by_variant_in_world_units": {
+        "barrels": [
+          0.17448,
+          0.26172,
+          0.17448
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true
+        },
+        "variants": {
+          "hagel": 1.0
+        }
+      },
+      "path": "res://Assets/curated/flugabwehr_kit_20261114/fa_hagel.glb",
+      "raw": [
+        3.40943169593811,
+        2.195636510849,
+        2.07999992370605
+      ],
+      "end_size_by_variant_in_world_units": {
+        "hagel": [
+          3.40943,
+          2.19564,
+          2.08
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true
+        },
+        "variants": {
+          "donnerkeil": 1.0
+        }
+      },
+      "path": "res://Assets/curated/flugabwehr_kit_20261114/fa_donnerkeil.glb",
+      "raw": [
+        3.2621431350708,
+        2.6606171131134,
+        2.07999992370605
+      ],
+      "end_size_by_variant_in_world_units": {
+        "donnerkeil": [
+          3.26214,
+          2.66062,
+          2.08
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "fortified_outpost.json": true,
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "fuel_unit": 1.77145,
+          "utility_fuel_01": 1.77145
+        }
+      },
+      "path": "res://art/tripo_models_20261124/basis_treibstofftank_01.glb",
+      "raw": [
+        0.999511778354645,
+        0.82080078125,
+        0.59814465045929
+      ],
+      "end_size_by_variant_in_world_units": {
+        "fuel_unit": [
+          1.77059,
+          1.45401,
+          1.05958
+        ],
+        "utility_fuel_01": [
+          1.77059,
+          1.45401,
+          1.05958
+        ]
+      },
+      "deployment_map_overrides": {
+        "satellite_crash_site.json": {
+          "asset": "fuel_unit",
+          "center": [
+            5.0,
+            18.1
+          ],
+          "scale": 7.0858,
+          "height_m": 5.0,
+          "end_size_in_world_units": [
+            7.08234,
+            5.81603,
+            4.23833
+          ]
+        }
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "Ground_Mission02_128x128.json": true,
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true,
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "debris": 0.26233,
+          "wreck_engine": 0.40712,
+          "wreck_wing": 0.40712
+        }
+      },
+      "path": "res://Assets/curated/paket01_requisiten_20261128/schrotthaufen_01.glb",
+      "raw": [
+        3.0,
+        1.19999992847443,
+        2.5
+      ],
+      "end_size_by_variant_in_world_units": {
+        "debris": [
+          0.78699,
+          0.3148,
+          0.65582
+        ],
+        "wreck_engine": [
+          1.22136,
+          0.48854,
+          1.0178
+        ],
+        "wreck_wing": [
+          1.22136,
+          0.48854,
+          1.0178
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "editor_e4_testkarte.json": true
+        },
+        "variants": {
+          "": 1.0
+        }
+      },
+      "path": "res://scenes/terrain/editor_e4/aussenposten_muellers_farm_01.tscn",
+      "raw": [
+        6.97920036315918,
+        2.17867517471313,
+        6.44045495986938
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          6.9792,
+          2.17868,
+          6.44045
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "editor_e4_testkarte.json": true
+        },
+        "variants": {
+          "": 1.0
+        }
+      },
+      "path": "res://scenes/terrain/editor_e4/aussenposten_shady_lab_01.tscn",
+      "raw": [
+        5.81599998474121,
+        3.13387799263,
+        5.81599998474121
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          5.816,
+          3.13388,
+          5.816
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "editor_e4_testkarte.json": true
+        },
+        "variants": {
+          "": 1.0
+        }
+      },
+      "path": "res://scenes/terrain/editor_e4/aussenposten_templer_posten_01.tscn",
+      "raw": [
+        5.03750228881836,
+        3.20348811149597,
+        5.81599998474121
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          5.0375,
+          3.20349,
+          5.816
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "editor_e4_testkarte.json": true
+        },
+        "variants": {
+          "": 1.0
+        }
+      },
+      "path": "res://scenes/terrain/editor_e4/basis_home_pod_4k_01.tscn",
+      "raw": [
+        3.87011027336121,
+        1.72992181777954,
+        3.38989114761353
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          3.87011,
+          1.72992,
+          3.38989
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "editor_e4_testkarte.json": true,
+          "schaukasten_gelaende.json": true
+        },
+        "variants": {
+          "": 1.0
+        }
+      },
+      "path": "res://scenes/terrain/editor_e4/basis_lager_werkstatt_01.tscn",
+      "raw": [
+        4.65328311920166,
+        1.05250179767609,
+        2.35278415679932
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          4.65328,
+          1.0525,
+          2.35278
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "editor_e4_testkarte.json": true
+        },
+        "variants": {
+          "": 1.0
+        }
+      },
+      "path": "res://scenes/terrain/editor_e4/basis_treibstofftank_01.tscn",
+      "raw": [
+        1.77265357971191,
+        1.45570611953735,
+        1.06082117557526
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          1.77265,
+          1.45571,
+          1.06082
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "editor_e4_testkarte.json": true
+        },
+        "variants": {
+          "": 1.0
+        }
+      },
+      "path": "res://scenes/terrain/editor_e4/basis_frachtaufzug_01.tscn",
+      "raw": [
+        1.24531173706055,
+        0.491817116737366,
+        1.74479997158051
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          1.24531,
+          0.49182,
+          1.7448
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "polisa_station.json": true
+        },
+        "variants": {
+          "": 1.0
+        }
+      },
+      "path": "res://scenes/terrain/polisa_station_visual.tscn",
+      "raw": [
+        513.200012207031,
+        68.0,
+        280.894439697266
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          513.20001,
+          68.0,
+          280.89444
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true,
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "ore_a": 0.8
+        }
+      },
+      "path": "res://Assets/curated/absturz_kit_20261114/ab_ore_outcrop_a.glb",
+      "raw": [
+        1.54005289077759,
+        0.800000011920929,
+        1.20882892608643
+      ],
+      "end_size_by_variant_in_world_units": {
+        "ore_a": [
+          1.23204,
+          0.64,
+          0.96706
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true
+        },
+        "variants": {
+          "ore_b": 0.8
+        }
+      },
+      "path": "res://Assets/curated/absturz_kit_20261114/ab_ore_outcrop_b.glb",
+      "raw": [
+        1.54005289077759,
+        0.800000011920929,
+        1.20882892608643
+      ],
+      "end_size_by_variant_in_world_units": {
+        "ore_b": [
+          1.23204,
+          0.64,
+          0.96706
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true
+        },
+        "variants": {
+          "solar_fragment": 1.3
+        }
+      },
+      "path": "res://Assets/curated/absturz_kit_20261114/ab_solar_fragment.glb",
+      "raw": [
+        1.71329188346863,
+        0.778671681880951,
+        0.956248760223389
+      ],
+      "end_size_by_variant_in_world_units": {
+        "solar_fragment": [
+          2.22728,
+          1.01227,
+          1.24312
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true
+        },
+        "variants": {
+          "freighter_hull": 0.2908
+        }
+      },
+      "path": "res://Assets/curated/wrack_20261129/cutless_wrack_01.glb",
+      "raw": [
+        15.3942356109619,
+        7.7498779296875,
+        24.0
+      ],
+      "end_size_by_variant_in_world_units": {
+        "freighter_hull": [
+          4.47664,
+          2.25366,
+          6.9792
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true
+        },
+        "variants": {
+          "sat_wreck": 0.40712
+        }
+      },
+      "path": "res://Assets/curated/satellit_20261129/satellit_01.glb",
+      "raw": [
+        5.0,
+        4.96091842651367,
+        4.85832929611206
+      ],
+      "end_size_by_variant_in_world_units": {
+        "sat_wreck": [
+          2.0356,
+          2.01969,
+          1.97792
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true
+        },
+        "variants": {
+          "furrow_stone": 0.32392
+        }
+      },
+      "path": "res://Assets/curated/felsen_20261129/brocken_mittel_01.glb",
+      "raw": [
+        1.25729882717133,
+        0.893477201461792,
+        1.1793315410614
+      ],
+      "end_size_by_variant_in_world_units": {
+        "furrow_stone": [
+          0.40726,
+          0.28942,
+          0.38201
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true
+        },
+        "variants": {
+          "furrow_stone": 0.36462
+        }
+      },
+      "path": "res://Assets/curated/felsen_20261129/brocken_gross_01.glb",
+      "raw": [
+        1.84453129768372,
+        2.40000009536743,
+        1.54877936840057
+      ],
+      "end_size_by_variant_in_world_units": {
+        "furrow_stone": [
+          0.67255,
+          0.87509,
+          0.56472
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true
+        },
+        "variants": {
+          "furrow_stone": 0.35579
+        }
+      },
+      "path": "res://Assets/curated/felsen_20261129/brocken_klein_01.glb",
+      "raw": [
+        0.716788828372955,
+        0.400000005960464,
+        0.404768705368042
+      ],
+      "end_size_by_variant_in_world_units": {
+        "furrow_stone": [
+          0.25503,
+          0.14232,
+          0.14401
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true
+        },
+        "variants": {
+          "furrow_stone": 0.31905
+        }
+      },
+      "path": "res://Assets/curated/felsen_20261129/brockenfeld_01.glb",
+      "raw": [
+        3.95748782157898,
+        2.0,
+        2.99299502372742
+      ],
+      "end_size_by_variant_in_world_units": {
+        "furrow_stone": [
+          1.26264,
+          0.6381,
+          0.95492
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "satellite_crash_site.json": true
+        },
+        "variants": {
+          "aschental_pumpstation": 1.1632
+        }
+      },
+      "path": "res://art/pumpstation_massprobe/aschental_station.scn",
+      "raw": [
+        39.8362655639648,
+        5.80918312072754,
+        25.7083110809326
+      ],
+      "end_size_by_variant_in_world_units": {
+        "aschental_pumpstation": [
+          46.33754,
+          6.75724,
+          29.90391
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "station_outpost_192x192.json": true,
+          "station_outpost_64x64.json": true
+        },
+        "variants": {
+          "": 0.85
+        }
+      },
+      "path": "res://scenes/terrain/frontier_hall_exterior.tscn",
+      "raw": [
+        3.84500002861023,
+        1.65499985218048,
+        2.67049980163574
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          3.26825,
+          1.40675,
+          2.26992
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "station_outpost_192x192.json": true,
+          "station_outpost_64x64.json": true
+        },
+        "variants": {
+          "": 0.85
+        }
+      },
+      "path": "res://scenes/terrain/frontier_habitat_exterior.tscn",
+      "raw": [
+        2.58499979972839,
+        1.20255756378174,
+        2.72749996185303
+      ],
+      "end_size_by_variant_in_world_units": {
+        "": [
+          2.19725,
+          1.02217,
+          2.31837
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "fh_tanks": 0.2908
+        }
+      },
+      "path": "res://Assets/curated/paket01_requisiten_20261128/drucktank_01.glb",
+      "raw": [
+        5.0,
+        2.59999990463257,
+        2.0
+      ],
+      "end_size_by_variant_in_world_units": {
+        "fh_tanks": [
+          1.454,
+          0.75608,
+          0.5816
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "fh_lamp": 0.2908
+        }
+      },
+      "path": "res://Assets/curated/paket01_requisiten_20261128/flutlichtmast_01.glb",
+      "raw": [
+        6.21787977218628,
+        8.0,
+        2.00488519668579
+      ],
+      "end_size_by_variant_in_world_units": {
+        "fh_lamp": [
+          1.80816,
+          2.3264,
+          0.58302
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "fh_gate": 1.0
+        }
+      },
+      "path": "res://Assets/curated/freihafen_kit_20261114/fh_gate.glb",
+      "raw": [
+        4.15999984741211,
+        1.35000014305115,
+        0.800000011920929
+      ],
+      "end_size_by_variant_in_world_units": {
+        "fh_gate": [
+          4.16,
+          1.35,
+          0.8
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "ore_c": 0.8
+        }
+      },
+      "path": "res://Assets/curated/absturz_kit_20261114/ab_ore_outcrop_c.glb",
+      "raw": [
+        1.54005289077759,
+        0.800000011920929,
+        1.20882892608643
+      ],
+      "end_size_by_variant_in_world_units": {
+        "ore_c": [
+          1.23204,
+          0.64,
+          0.96706
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "fh_apron_trade_outpost": 1.0
+        }
+      },
+      "path": "res://Assets/curated/freihafen_kit_20261114/fh_apron_trade_outpost.glb",
+      "raw": [
+        34.0999984741211,
+        0.0359999984502792,
+        18.0
+      ],
+      "end_size_by_variant_in_world_units": {
+        "fh_apron_trade_outpost": [
+          34.1,
+          0.036,
+          18.0
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "fh_wall_4_lamp": 1.0
+        }
+      },
+      "path": "res://Assets/curated/freihafen_kit_20261114/fh_wall_4_lamp.glb",
+      "raw": [
+        4.125,
+        0.920000016689301,
+        0.239999994635582
+      ],
+      "end_size_by_variant_in_world_units": {
+        "fh_wall_4_lamp": [
+          4.125,
+          0.92,
+          0.24
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "fh_wall_4": 1.0
+        }
+      },
+      "path": "res://Assets/curated/freihafen_kit_20261114/fh_wall_4.glb",
+      "raw": [
+        4.05000019073486,
+        0.659999966621399,
+        0.200000002980232
+      ],
+      "end_size_by_variant_in_world_units": {
+        "fh_wall_4": [
+          4.05,
+          0.66,
+          0.2
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "fh_wall_2": 1.0
+        }
+      },
+      "path": "res://Assets/curated/freihafen_kit_20261114/fh_wall_2.glb",
+      "raw": [
+        2.04999995231628,
+        0.659999966621399,
+        0.200000002980232
+      ],
+      "end_size_by_variant_in_world_units": {
+        "fh_wall_2": [
+          2.05,
+          0.66,
+          0.2
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "trade_outpost.json": true
+        },
+        "variants": {
+          "fh_wall_1": 1.0
+        }
+      },
+      "path": "res://Assets/curated/freihafen_kit_20261114/fh_wall_1.glb",
+      "raw": [
+        1.04999995231628,
+        0.659999966621399,
+        0.200000002980232
+      ],
+      "end_size_by_variant_in_world_units": {
+        "fh_wall_1": [
+          1.05,
+          0.66,
+          0.2
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "freibeuter": 0.22
+        }
+      },
+      "path": "res://Assets/curated/frontier_illustrated_20261101/ships_pass05_astra_ultra/refinement_03/buccaneer_01.glb",
+      "raw": [
+        11.7577810287476,
+        4.11976337432861,
+        10.9999990463257
+      ],
+      "end_size_by_variant_in_world_units": {
+        "freibeuter": [
+          2.58671,
+          0.90635,
+          2.42
+        ]
+      }
+    },
+    {
+      "deployment": {
+        "maps": {
+          "windbruch_outpost.json": true
+        },
+        "variants": {
+          "bunker": 1.0
+        }
+      },
+      "path": "res://Assets/curated/windbruch_kit_20261114/wb_bunker_entrance.glb",
+      "raw": [
+        2.90000009536743,
+        2.02500009536743,
+        2.61440801620483
+      ],
+      "end_size_by_variant_in_world_units": {
+        "bunker": [
+          2.9,
+          2.025,
+          2.61441
+        ]
+      }
+    }
+  ]
+}

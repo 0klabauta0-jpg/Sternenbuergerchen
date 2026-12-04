@@ -1778,6 +1778,29 @@ func build_homebase_direct_drop_state() -> Dictionary:
 	return build_homebase_direct_drop_state_for_craft(_get_homebase_direct_payload_craft_id())
 
 
+## Only projects team and equipment data for the IDs confirmed by the Base owner.
+func build_reinforcement_crew_profiles(ids: PackedStringArray, boarding_teams: PackedStringArray) -> Dictionary:
+	var teams := _build_fireteam_ids_for_units(ids)
+	for index in range(teams.size()):
+		if teams[index].is_empty():
+			teams[index] = boarding_teams[index]
+	var payload_teams := PackedStringArray()
+	for team_id in teams:
+		if not team_id.is_empty() and not payload_teams.has(team_id):
+			payload_teams.append(team_id)
+	var loadouts := _build_homebase_member_loadouts(payload_teams)
+	for id in ids:
+		if not loadouts.has(id):
+			loadouts[id] = _get_member_loadout(id)
+	return {
+		"fireteam_ids": teams,
+		"payload_teams": payload_teams,
+		"configs": _build_homebase_unit_configs_for_unit_ids(ids),
+		"definitions": _filter_fireteam_definitions_for_ids(_get_fireteam_definitions_snapshot(), payload_teams),
+		"loadouts": loadouts,
+	}
+
+
 func build_homebase_direct_drop_state_for_craft(craft_id: String) -> Dictionary:
 	_sanitize_homebase_direct_staging_state()
 	var requested_craft_id: String = craft_id.strip_edges()
@@ -6381,6 +6404,17 @@ func _remove_homebase_direct_payload_fireteam(fireteam_id: String, craft_id: Str
 		_homebase_dropship_payload_craft_id = _find_first_homebase_direct_payload_craft_id()
 
 
+## The return coordinator already checked that every member of these teams stayed on the ground.
+## This publishes only the staged craft payload and emits no signals.
+func _publish_returned_empty_craft_payload(craft_id: String, teams: PackedStringArray) -> void:
+	_homebase_dropship_staged_fireteam_ids_by_craft.erase(craft_id)
+	for team_id in teams:
+		_homebase_direct_boarding_state_by_fireteam_id.erase(team_id)
+	_sync_homebase_direct_legacy_payload_list()
+	if _homebase_dropship_payload_craft_id == craft_id:
+		_homebase_dropship_payload_craft_id = _find_first_homebase_direct_payload_craft_id()
+
+
 func _on_roster_drop_panel_unit_dropped(unit_id: String) -> void:
 	var normalized_unit_id: String = unit_id.strip_edges()
 	if normalized_unit_id.is_empty():
@@ -9448,7 +9482,8 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 			# Ganzer Trupp bleibt der Normalfall; eine Einzelperson geht ueber "board_person" (Passagier- oder Turmschuetzenplatz).
 			data["whole_fireteam"] = true
 		if not data.has("unit_id"):
-			data["unit_id"] = _focused_unit_id
+			# Ein Truppbefehl bindet seine Mitglieder, nicht die zuletzt fokussierte Person.
+			data["unit_id"] = "" if data.get("whole_fireteam", false) else _focused_unit_id
 		if not data.has("fireteam_id"):
 			data["fireteam_id"] = _focused_fireteam_id
 		if not data.has("craft_id"):
@@ -9713,7 +9748,8 @@ func _board_person(payload: Dictionary) -> Dictionary:
 		elif unit_id == gunner_id:
 			if _free_passenger_seats(craft) < 1:
 				return _operations_rejected("seats_full", "Kein freier Passagierplatz.")
-			seat_owner.call("release_gunner", craft_id)
+			if seat_owner == null or not bool(seat_owner.call("release_gunner", craft_id)):
+				return _operations_rejected("seat_change_unavailable", "Der Platzwechsel ist gerade nicht möglich.")
 		return {"ok": true, "operation": "board_person", "message": "", "unchanged": seat == "passenger" and unit_id != gunner_id}
 	if seat == "gunner" and not gunner_id.is_empty():
 		return _operations_rejected("gunner_taken", "Der Turmschützenplatz ist besetzt.")
@@ -9733,6 +9769,13 @@ func _board_person(payload: Dictionary) -> Dictionary:
 	if runtime != null and runtime.has_method("is_boarding_in_progress") and bool(runtime.call("is_boarding_in_progress", craft_id)):
 		return _operations_rejected("boarding_in_progress", "Das Schiff nimmt gerade noch jemanden auf. Gleich noch einmal versuchen.")
 	var target_team: String = _boarding_team_for_person(craft_id, unit_id)
+	# Preflight the prospective membership before creating or moving a team.
+	# The runtime checks again at boarding; callbacks may change state in between.
+	if runtime != null:
+		var prospective:PackedStringArray = _get_member_unit_ids_for_fireteam(target_team) if not target_team.is_empty() else PackedStringArray()
+		if not prospective.has(unit_id):prospective.append(unit_id)
+		var seat_check:Dictionary = runtime.call("validate_boarding_seats",craft_id,prospective,unit_id,seat)
+		if not seat_check.get("ok",false):return _operations_rejected(String(seat_check.get("reason","boarding_unavailable")),String(seat_check.get("message","Einsteigen gerade nicht möglich.")))
 	if target_team.is_empty():
 		_on_homebase_add_fireteam_pressed()
 		target_team = _focused_fireteam_id
@@ -9746,7 +9789,7 @@ func _board_person(payload: Dictionary) -> Dictionary:
 	var result: Dictionary = {"ok": true}
 	# Mit Basis-Laufzeit laeuft jede Person zum Schiff (auch zu einem schon stehenden Trupp); ohne sie genuegt das Eintragen.
 	if runtime != null or not team_staged_here:
-		result = request_operation("board", {"craft_id": craft_id, "fireteam_id": target_team, "unit_id": unit_id})
+		result = request_operation("board", {"craft_id": craft_id, "fireteam_id": target_team, "unit_id": unit_id, "requested_seat": seat})
 	if not bool(result.get("ok", false)):
 		if was_selected:
 			_assign_unit_to_fireteam(unit_id, current_team)

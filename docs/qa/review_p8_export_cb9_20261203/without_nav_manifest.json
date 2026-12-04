@@ -1,0 +1,102 @@
+{
+  "schema": "sternenbuergerchen.release_runtime_start_check.v1",
+  "task_id": "TASK_818",
+  "gate": "fail",
+  "repo_root": "C:\\dev\\SternenBuergerchen-worktrees\\p8-export-cb9-20261203",
+  "branch": "codex/p8-export-cb9-20261203",
+  "git_head": "cb9d8e3b1",
+  "expected_git_commit": "cb9d8e3b1cb757ef19e4cc2d109f2a01a664d866",
+  "contract_path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav_contract.json",
+  "release_directory": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav",
+  "exe_path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\Sternenbuergerchen.exe",
+  "pck_path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\Sternenbuergerchen.pck",
+  "console_exe_path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\Sternenbuergerchen.console.exe",
+  "max_age_hours": 48,
+  "pck_fresh_enough": true,
+  "release_provenance": {
+    "path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\release_build_provenance.json",
+    "exists": true,
+    "valid": true,
+    "git_commit": "cb9d8e3b1cb757ef19e4cc2d109f2a01a664d866",
+    "pck_sha256": "a3f5aa5d15f1258661475c544f933e1540f05a60ced727ea68e47eba3254632a",
+    "pck_size_bytes": 745499372,
+    "exported_at_utc": "12/03/2026 05:37:35",
+    "tracked_worktree_clean": true
+  },
+  "release_provenance_path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\release_build_provenance.json",
+  "actual_pck_sha256": "a3f5aa5d15f1258661475c544f933e1540f05a60ced727ea68e47eba3254632a",
+  "required_files": {
+    "exe": {
+      "path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\Sternenbuergerchen.exe",
+      "exists": true,
+      "size_bytes": 104553472,
+      "last_write_time": "2026-12-03T06:35:49.6218743+01:00",
+      "age_hours": 0.04
+    },
+    "console_exe": {
+      "path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\Sternenbuergerchen.console.exe",
+      "exists": true,
+      "size_bytes": 91136,
+      "last_write_time": "2026-12-03T06:35:49.6773738+01:00",
+      "age_hours": 0.04
+    },
+    "pck": {
+      "path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\Sternenbuergerchen.pck",
+      "exists": true,
+      "size_bytes": 745499372,
+      "last_write_time": "2026-12-03T06:37:31.2263744+01:00",
+      "age_hours": 0.01
+    },
+    "liblimboai.windows.template_release.x86_64.dll": {
+      "path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\liblimboai.windows.template_release.x86_64.dll",
+      "exists": true,
+      "size_bytes": 3461632,
+      "last_write_time": "2026-12-03T06:37:31.2403767+01:00",
+      "age_hours": 0.01
+    },
+    "libterrain.windows.release.x86_64.dll": {
+      "path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\libterrain.windows.release.x86_64.dll",
+      "exists": true,
+      "size_bytes": 3549184,
+      "last_write_time": "2026-12-03T06:37:31.2433757+01:00",
+      "age_hours": 0.01
+    },
+    "native_navigation.windows.template_release.x86_64.dll": {
+      "path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\native_navigation.windows.template_release.x86_64.dll",
+      "exists": false,
+      "size_bytes": 0,
+      "last_write_time": null,
+      "age_hours": null
+    },
+    "native_file_io.windows.template_release.x86_64.dll": {
+      "path": "C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\native_file_io.windows.template_release.x86_64.dll",
+      "exists": true,
+      "size_bytes": 328704,
+      "last_write_time": "2026-12-03T06:37:31.2443744+01:00",
+      "age_hours": 0.01
+    }
+  },
+  "navigation_backend_probe": {
+    "attempted": false,
+    "process_exit_code": null,
+    "assertions_passed": 0,
+    "assertions_failed": 0,
+    "backend": "",
+    "file_io_available": false,
+    "file_exchange_ok": false,
+    "engine_errors": [],
+    "timed_out": false,
+    "output": ""
+  },
+  "running_processes": [],
+  "temp_files": [],
+  "warnings": [],
+  "hard_failures": [
+    "missing_required_file:native_navigation.windows.template_release.x86_64.dll"
+  ],
+  "start_command": "Start-Process -FilePath \"C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\\Sternenbuergerchen.exe\" -WorkingDirectory \"C:\\Users\\bjoer\\AppData\\Local\\Temp\\sb_p8_export_cb9_20261203\\without_nav\"",
+  "read_only": true,
+  "kills_processes": false,
+  "starts_processes": false,
+  "updates_shortcuts": false
+}
