@@ -48,4 +48,14 @@ Godot 4.6.2 headless, Prüfer einzeln; Kampagnenprüfer mit `APPDATA` unter `%TE
 
 ## Ergebnis
 
-(wird nach der Prüfung ergänzt)
+### Fall 1: `field_fixtures_verifier` – Prüfer veraltet
+
+Vorher 140 Prüfungen, 11 Fehler, alle `FAIL: Polisa fixture <id> has a saved blocker` (infantry_counter, infantry_goods0/1, engineering_counter, engineering_goods1, engineering_rack, armor_counter, showcase_light/medium/heavy, supplies_counter). Der Prüfer las die generierte r09-Einrichtung aus `art/polisar_r09_20261114/layout_field_compiled.json` (Stand 38e88feff). Seit den Tripo-Originalläden (e64eb2178, fb4eff602) und der Tripo-Zentralhalle (d587f7ad9) entfernt `author_layout.py` diese Möbel (`add_original_shops`, `add_tripo_production_lobby`); die aktive Karte trägt `place_world.layout_revision = polisar_tripo_clinic`, deren Fakten `layout_tripo_clinic_compiled.json` keine generierten Möbel mehr enthalten. Die Befunde betrafen also Möbel, die es auf der Karte nicht mehr gibt; keine Kartenänderung.
+
+Der Prüfer liest jetzt die Fakten der aktiven Revision und verlangt deren Übereinstimmung mit der Karte. Er prüft alle eingebauten Möbel der Station (Klinik und Verwaltung: zwei Terminals, fünf Betten, drei Schränke, ein Monitor) auf gespeicherte Sperren, verlangt für jedes Ladenzimmer ein Tripo-Originalmodul und behält die Zugangsprüfung aller fünf Läden. Die Höhenprüfungen für Theke und Bank gelten weiter für jede generierte Einrichtung, die eine künftige Revision wieder einführt. Nachher 119 Prüfungen, 0 Fehler. Nachbarn: `field_standard_pads_verifier` 130/0, `polisa_tripo_production_verifier` 35/0, `polisa_actual_station_collision_verifier` 0 Fehler, `prop_scale_verifier` 56/0.
+
+### Fall 3: `review_p2_resource_preload_verifier` – Engine-Rest des Threaded-Loaders, keine Änderung
+
+Vorher 12 Läufe mit `--verbose` im Wegwerfprofil: jeder Lauf 5/0, in 3 von 12 Läufen `Leaked instance: RefCounted:<id> - Reference count: 0` und `WARNING: ObjectDB instances leaked at exit`. Kein Scriptpfad, keine Ressource.
+
+Gegenprobe ohne Projektbesitzer (Probe außerhalb des Repos, lädt dieselben sieben GLBs aus `landscape_kulisse.gd`): `load_threaded_request` plus `load_threaded_get` 6 von 15 Läufen mit demselben Rest; vorher bis `THREAD_LOAD_LOADED` gepollt 2 von 15; synchrones `load()` 0 von 15. Der Rest entsteht damit im Threaded-Loader von Godot 4.6.2, nicht im Kulissen-Vorladebesitzer. Eine einfache Projektumgehung gibt es nicht, und ein Umbau auf synchrones Laden würde den Vorladezweck aufheben. Die genaue Engine-Klasse ist ohne Debugbuild nicht benannt; verdächtig ist ein interner `RefCounted`-Nachfahr ohne eigene Klassenregistrierung im Ladepfad (etwa das Ladetoken). Nächster Schritt: Godot-Debugbuild mit Instrumentierung der ObjectDB-Erzeugung im ResourceLoader oder Upstream-Fehlerbericht mit der Minimalprobe.
