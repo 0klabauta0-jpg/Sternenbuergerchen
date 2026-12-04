@@ -6,26 +6,14 @@ extends RefCounted
 ## - Wellen: genau eine Welle ohne Startverzoegerung, bereits gestartet. Der EnemyWaveController startet sie dann schon
 ##   beim Aufbau (initialize_enemy_units), also auch in der verdeckten Szene des Fortsetzens. Vorlagen-Gegner der Szene
 ##   jenseits dieser Welle (z. B. enemy_echo bei units_per_wave 1) aktiviert wave_count nie; sie bleiben unregistriert.
-## - Kampfgedaechtnis des CombatLoopDriver, Munition und Akteurskontakt im Anfangszustand: kein Schuss, keine
-##   Erkennung, kein Kontakt. Was eine frische Szene ebenfalls leer beginnt, muss hier leer sein.
+## - Kampfgedaechtnis im Anfangszustand: Der CombatLoopDriver besitzt es und beantwortet die Frage selbst
+##   (get_checkpoint_combat_memory_blocker: Erkennung, Kontaktspeicher mit "zuletzt gesehen", Schussbelege, Munition,
+##   Ueberwachungssperren, Unterdrueckung, Ausweich- und Ausfallmerker). Dazu kein Akteur mit Kontaktmarke.
 ## - Lage, Gesundheit, Zustand und Befehl der Gegner kommen wie bei der Crew aus Akteur- und Bodenblock.
 ## Sicherheits- und Taktiklagen der Gegnergruppen (_enemy_security_states_by_group_id,
 ## _enemy_team_tactics_states_by_group_id) sind Projektionen aus Lage, Taktik und Gelaende und werden im naechsten
 ## Takt neu gebildet; sie sind keine eigene Wahrheit und werden nicht gespeichert.
 const SCHEMA := "mission_enemy_precontact.v1"
-## Felder des CombatLoopDriver, die nur durch Erkennung, Kontakt, Schuss, Treffer oder Ausfall gefuellt werden.
-const MEMORY_FIELDS := [
-	"_detection_progress", "_last_contact", "_last_contact_pair", "_attack_contact_ids", "_recent_fire_events",
-	"_combat_outcome_by_fire_event_id", "_recent_hit_tick_by_shooter_and_group", "_recent_shot_tick_by_shooter_and_group",
-	"_recent_incoming_fire_tick_by_fireteam", "_enemy_reposition_ready_at_tick", "_enemy_limbo_cover_ready_at_tick",
-	"_enemy_limbo_behavior_decisions", "_enemy_patrol_contact_locked", "_ammo_switch_ready_tick", "_ammo_fully_empty_ids",
-	"_ammo_slot2_ids", "_suppression_overwatch_slot_by_unit_id", "_suppression_ignored_by_key", "_bounty_out", "_was_downed_unit_ids",
-	"_queued_bleedout_by_unit_id",
-]
-## Nicht darunter: _suppression_slot_count_by_unit_id zaehlt jede faellige Schussgelegenheit ab Einsatzbeginn, auch ohne
-## Kontakt. Er wirkt nur bei aktiver Unterdrueckung (suppression_math.fire_slot_allowed mit Stufe 0 ist immer frei) und
-## wird wie bei jedem Zwischenstand beim Wiederherstellen geleert (reset_suppression). Verlangt wird deshalb, dass
-## keine Unterdrueckung aktiv ist.
 
 ## Ergebnis {"ok":true,"enemy_ids":[...],"team_id":...}; ohne fremde Akteure sind enemy_ids leer und es wird nichts
 ## weiter geprueft (der bisherige gegnerfreie Einsatz bleibt unveraendert). Ablehnungsgruende:
@@ -70,16 +58,8 @@ static func classify(sim: Node, driver: Node) -> Dictionary:
 		if registry.get_unit(id) != enemy or String(enemy.call("get_team_id")) != team: return _reject("mission_enemy_unsupported")
 		ids.append(id)
 	if ids.size() != extra.size(): return _reject("mission_enemy_unsupported")
-	if int(driver.get("_next_fire_event_sequence")) != 1: return _reject("mission_enemy_contact_unsupported")
-	for field in MEMORY_FIELDS:
-		var value: Variant = driver.get(field)
-		if not (value is Dictionary or value is Array) or not value.is_empty(): return _reject("mission_enemy_contact_unsupported")
-	var suppression: Variant = driver.get("_suppression_tracker")
-	if suppression != null and (not suppression is Object or not suppression.has_method("any_active") or bool(suppression.call("any_active"))): return _reject("mission_enemy_contact_unsupported")
-	var ammo: Variant = driver.get("_ammo_state")
-	if ammo != null:
-		var shots: Variant = ammo.get("_shots")
-		if not shots is Dictionary or not shots.is_empty(): return _reject("mission_enemy_contact_unsupported")
+	if not driver.has_method("get_checkpoint_combat_memory_blocker"): return _reject("mission_combat_unsupported")
+	if not String(driver.call("get_checkpoint_combat_memory_blocker")).is_empty(): return _reject("mission_enemy_contact_unsupported")
 	for actor in registry.get_all_units():
 		if bool(actor.get("_contact_active")) or not String(actor.get("_contact_target_id")).is_empty(): return _reject("mission_enemy_contact_unsupported")
 	ids.sort()

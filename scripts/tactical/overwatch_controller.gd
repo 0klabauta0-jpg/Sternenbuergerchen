@@ -23,6 +23,11 @@ func reset_all() -> void:
 	_normal_fire_ready_tick_by_unit_id.clear()
 
 
+## Sperren entstehen nur durch abgegebene Schuesse (Ueberwachung oder Normalschuss); die Gegnerlagen sind nur Bezugspunkte.
+func has_fire_locks() -> bool:
+	return not _member_ready_tick_by_unit_id.is_empty() or not _normal_fire_ready_tick_by_unit_id.is_empty()
+
+
 func note_member_fired(unit_id: String, ready_tick: int) -> void:
 	var key: String = unit_id.strip_edges()
 	if key.is_empty():

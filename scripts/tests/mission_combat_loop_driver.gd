@@ -7336,6 +7336,40 @@ func get_suppression_slot_count(unit_id: String) -> int:
 	return int(_suppression_slot_count_by_unit_id.get(unit_id, 0))
 
 
+# ---- Einsatzstand: Kampfgedaechtnis (GEFECHTS_SAVE_FORTSETZEN_2026_12_04) --------------------------------------------
+## Felder, die nur durch Erkennung, Sicht, Kontakt, Schuss, Treffer, Ausweichen oder Ausfall gefuellt werden. Nicht darunter:
+## Taktschritt-Merker (_attack_warmed_ids, _suppression_slot_count_by_unit_id, _attack_follow_by_id): Sie laufen ab Einsatzbeginn
+## auch ohne Kontakt mit und bestimmen nur, in welchem Schritt eine Einheit Ziele sucht.
+const CHECKPOINT_COMBAT_MEMORY_FIELDS := [
+	"_detection_progress", "_last_contact", "_last_contact_pair", "_attack_contact_ids", "_recent_fire_events",
+	"_combat_outcome_by_fire_event_id", "_recent_hit_tick_by_shooter_and_group", "_recent_shot_tick_by_shooter_and_group",
+	"_recent_incoming_fire_tick_by_fireteam", "_enemy_reposition_ready_at_tick", "_enemy_limbo_cover_ready_at_tick",
+	"_enemy_limbo_behavior_decisions", "_enemy_patrol_contact_locked", "_ammo_switch_ready_tick", "_ammo_fully_empty_ids",
+	"_ammo_slot2_ids", "_suppression_overwatch_slot_by_unit_id", "_suppression_ignored_by_key", "_bounty_out", "_was_downed_unit_ids",
+	"_queued_bleedout_by_unit_id",
+]
+
+
+## Lesend: "" wenn das Kampfgedaechtnis im Anfangszustand ist (wie in einer frisch aufgebauten Einsatzszene), sonst der erste
+## belegte Teil. Die Vor-Kontakt-Pruefung des Einsatzstands (mission_enemy_precontact_checkpoint.gd) fragt nur hier.
+func get_checkpoint_combat_memory_blocker() -> String:
+	if _next_fire_event_sequence != 1:
+		return "_next_fire_event_sequence"
+	for field in CHECKPOINT_COMBAT_MEMORY_FIELDS:
+		var value: Variant = get(field)
+		if not (value is Dictionary or value is Array) or not value.is_empty():
+			return field
+	if _contact_tracker != null and not bool(_contact_tracker.call("is_empty")):
+		return "_contact_tracker"
+	if _overwatch_controller != null and bool(_overwatch_controller.call("has_fire_locks")):
+		return "_overwatch_controller"
+	if _suppression_tracker != null and bool(_suppression_tracker.call("any_active")):
+		return "_suppression_tracker"
+	if _ammo_state != null and bool(_ammo_state.call("has_shots")):
+		return "_ammo_state"
+	return ""
+
+
 ## Nichts davon steht im Speicherstand: beim Laden eines Zwischenstands und beim Missionsneustart leeren.
 func reset_suppression() -> void:
 	reset_ammo()  # M4a: neuer Einsatz bzw. Zwischenstand geladen: jedes eingelegte Magazin ist wieder voll
