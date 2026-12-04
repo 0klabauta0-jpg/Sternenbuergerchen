@@ -4,9 +4,9 @@ extends "res://scripts/tests/campaign_active_mission_continue_verifier.gd"
 ## Fortsetzen aus der geschriebenen Datei -> Gegner und Crew vergleichen -> erneut speichern -> echter Vormarsch bis zum Feindkontakt ->
 ## Speichern muss dann mit eigenem Grund abgelehnt werden und die zuletzt geschriebene Datei bleibt bytegleich.
 ## Testaufbau (kein Pruefgegenstand): satellite_recovery wird ueber die echten Kampagnenbefehle ohne Flug abgeschlossen; die Landestelle
-## wird ueber die echte Landepruefung gesucht; nach der Landung gibt der Spieler einen kurzen Bewegungsbefehl, weil die automatische
-## 360-Sicherung hier ein Mitglied auf ein belegtes Feld schickt (Befund, siehe Task). Der Kontakt entsteht durch echten Vormarsch.
-## Keine gesetzten Positionen, Treffer, Zeiten, Kontakte oder Ergebnisse.
+## wird ueber die echte Landepruefung gesucht; die Wache wird vor dem ersten Speichern ueber die Befehlswarteschlange versetzt; eine
+## Sichtmeldung (4a) und das Aufbau-Gedaechtnis der frischen Szene (5) kommen ueber die Methoden des Drivers. Der Feindkontakt in 4b
+## entsteht durch echten Vormarsch. Keine gesetzten Positionen, Treffer, Zeiten oder Ergebnisse.
 ## Nur mit Wegwerfprofil (review2_isolated_user_guard): APPDATA unter %TEMP%/sb_*, SB_REVIEW2_USER_DIR gesetzt.
 const ISO = preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const ACTIVE_STORE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
@@ -48,21 +48,12 @@ func _run() -> void:
 	_check(not FileAccess.file_exists(ACTIVE_STORE.DEFAULT_PATH), "vor dem ersten Speichern gibt es keinen Einsatzstand")
 
 	var sim: Node = mission.get_node("SimulationRoot")
-	var tactical: Node = mission.get_node("TacticalController")
 	var start_guard_pos: Vector2 = (enemy as Node2D).global_position
 
 	# 0. Speichern direkt nach der Landung, ohne Spielerbefehl (docs/tasks/LANDUNG_SICHERUNG_BELEGTES_FELD_2026_12_04.md).
 	var landing_save: Dictionary = await _save_when_stable(30000)
 	_print_diagnostic("LANDING_SAVE", landing_save)
-	_check(landing_save.get("ok", false), "nach der Landung ohne Spielerbefehl ist Speichern ueber das Spielmenue moeglich (%s)" % String(landing_save.get("reason", "ok")))
-	if not landing_save.get("ok", false):
-		# Behelf solange die 360-Sicherung ein belegtes Feld vergibt: kurzer Bewegungsbefehl wie ein Spieler.
-		tactical.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
-		var guard_marker: Vector2 = MAP.load_from_file(OUTPOST_MAP).get_marker_position("spawn_enemy_defense")
-		var leader_pos: Vector2 = (sim.get_unit_registry().get_unit(_crew_ids[0]) as Node2D).global_position
-		var step_target: Vector2 = _walkable_near(sim, leader_pos + (guard_marker - leader_pos).normalized() * 300.0)
-		if not _check(step_target.is_finite() and tactical.call("issue_right_click_command_for_test", step_target, "move", false), "Behelf: Spieler gibt dem Trupp einen kurzen Bewegungsbefehl"): await _finish(); return
-		if not _check(tactical.call("execute_selected_fireteam_orders"), "Behelf: GO fuer den Bewegungsbefehl angenommen"): await _finish(); return
+	if not _check(landing_save.get("ok", false), "nach der Landung ohne Spielerbefehl ist Speichern ueber das Spielmenue moeglich (%s)" % String(landing_save.get("reason", "ok"))): await _finish(); return
 
 	# Testaufbau (Gegnerzustand): Die Wache weicht vor dem Speichern ohne Kontakt vom Szenariostart ab: ein Bewegungsbefehl ueber die
 	# Befehlswarteschlange der Simulation. Eine frische Szene baut sie am Startfeld auf. Schaden ist hier kein ehrlicher Testaufbau: ein
@@ -127,10 +118,14 @@ func _run() -> void:
 	# 4b. Weiterspielen bis zum echten Feindkontakt; danach bleibt die Sperre mit eigenem Grund.
 	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
 	_check(controller.call("set_selected_fireteams_fire_rule", "free"), "Feuerfreigabe regulaer angenommen")
-	var enemy_target: Vector2 = MAP.load_from_file(OUTPOST_MAP).get_marker_position("spawn_enemy_defense")
+	# Ziel ist die Wache dort, wo sie nach dem Testaufbau steht (nicht ihr Kartenmarker). Lauf green2_2 (05.12.): Mit dem Marker als Ziel
+	# blieb der Trupp ohne den frueheren Behelf in Phase 1 des Vorgehens stehen; der Pilot hatte ein Ziel im Feld des Anfuehrers.
+	var enemy_target: Vector2 = live_guard.global_position
 	if not _check(controller.call("issue_right_click_command_for_test", enemy_target, "take", false), "Vormarsch auf die Wache geplant"): await _finish(); return
 	if not _check(controller.call("execute_selected_fireteam_orders"), "GO fuer den Vormarsch angenommen"): await _finish(); return
-	if not await _wait(func(): return not Dictionary(driver.get("_detection_progress")).is_empty() or not Dictionary(driver.get("_last_contact")).is_empty() or int(driver.get("_next_fire_event_sequence")) > 1, 300000, "echter Feindkontakt entsteht im laufenden Spiel"): await _finish(); return
+	if not await _wait(func(): return not Dictionary(driver.get("_detection_progress")).is_empty() or not Dictionary(driver.get("_last_contact")).is_empty() or int(driver.get("_next_fire_event_sequence")) > 1, 300000, "echter Feindkontakt entsteht im laufenden Spiel"):
+		_print_diagnostic("CONTACT_TIMEOUT", {})
+		await _finish(); return
 	var contact_bytes: PackedByteArray = FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH)
 	var refused: Dictionary = _flow.get("_campaign_start").save_active_checkpoint(_flow, _runtime, true)
 	_print_diagnostic("CONTACT_SAVE", refused)
