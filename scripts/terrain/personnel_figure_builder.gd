@@ -12,11 +12,19 @@ const AIM_POSE_CLIP: String = "shoot"
 const BASE_CLIPS: PackedStringArray = ["idle", "walk", "run"]
 
 static var _libraries: Dictionary = {}
+static var _blend_support_by_model: Dictionary = {}
+
+
+class BootSample:
+	var bone_indices := PackedInt32Array()
+	var bone_points := PackedVector3Array()
+	var weights := PackedFloat32Array()
 
 
 ## Nur fuer Pruefer.
 static func reset_cache() -> void:
 	_libraries.clear()
+	_blend_support_by_model.clear()
 
 
 # ------------------------------------------------------------------ Modell
@@ -95,14 +103,16 @@ static func finish_clip(animation: Animation, animation_name: String, entry: Dic
 
 
 
-## Pose samples use the lowest skinned boot in world metres. Bake the offset
-## into the visual root track, so the existing mixer blends it with the pose.
+## Pose samples use the lowest skinned point in world metres. Bake the offset
+## into the visual root track so the existing mixer blends it with the pose.
 ## Other clips keep their authored anchor. No mesh inspection during animation.
 static func apply_field_sole_track(clip: Animation, clip_name: String, anchor: Vector3,
 		sole_profile: Dictionary, model_scale: float, surface_lift: float) -> void:
 	# A generated aimed gait keeps the legs and timing of its locomotion clip.
 	var locomotion := String(clip.get_meta("unit_animation_base_name", ""))
-	var samples: Array = sole_profile.get(clip_name, sole_profile.get(locomotion, []))
+	# The stationary aim uses the lower body of the selected pistol or rifle clip.
+	var source := String(clip.get_meta("source_animation_name", ""))
+	var samples: Array = sole_profile.get(clip_name, sole_profile.get(locomotion, sole_profile.get(source, [])))
 	var target := NodePath(".")
 	var track := clip.find_track(target, Animation.TYPE_POSITION_3D)
 	if track >= 0:
@@ -112,10 +122,13 @@ static func apply_field_sole_track(clip: Animation, clip_name: String, anchor: V
 	if samples.is_empty():
 		clip.position_track_insert_key(track, 0.0, anchor)
 		return
-	for index in range(samples.size() + 1):
+	clip.set_meta("unit_grounded_sole_track", clip.loop_mode != Animation.LOOP_NONE)
+	# Loops repeat the first sample. One-shot clips include their final held pose.
+	var interval_count := samples.size() if clip.loop_mode != Animation.LOOP_NONE else maxi(1, samples.size() - 1)
+	for index in range(interval_count + 1):
 		var height_m := float(samples[index % samples.size()])
 		var offset := -(height_m * FIELD_SCALE.UNITS_PER_METER + surface_lift) / model_scale
-		var time := clip.length * float(index) / float(samples.size())
+		var time := clip.length * float(index) / float(interval_count)
 		clip.position_track_insert_key(track, time, anchor + Vector3.UP * offset)
 
 
@@ -145,6 +158,57 @@ static func apply_field_crouch_tracks(clip: Animation, tracks: Dictionary, hip_o
 			var q: Array = keys[i % keys.size()]
 			var rotation := Quaternion(float(q[0]), float(q[1]), float(q[2]), float(q[3])).normalized()
 			clip.rotation_track_insert_key(track, clip.length * float(i) / float(keys.size()), rotation)
+
+
+## Cache a few weighted boot vertices from the imported skin for clip transitions.
+static func blend_support_samples(model: Node3D, skeleton: Skeleton3D, vertex_indices: Array) -> Array[BootSample]:
+	var key := model.scene_file_path
+	if _blend_support_by_model.has(key):
+		return _blend_support_by_model[key]
+	var samples: Array[BootSample] = []
+	for child in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := child as MeshInstance3D
+		if mesh.skin == null or mesh.mesh == null or mesh.get_node_or_null(mesh.skeleton) != skeleton or mesh.mesh.get_surface_count() != 1:
+			continue
+		var surface := mesh.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+		var binds: PackedInt32Array = surface[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = surface[Mesh.ARRAY_WEIGHTS]
+		var stride := binds.size() / maxi(1, vertices.size())
+		for vertex_number in vertex_indices:
+			var index := int(vertex_number)
+			if index < 0 or index >= vertices.size():
+				continue
+			var sample := BootSample.new()
+			for influence in range(index * stride, (index + 1) * stride):
+				if weights[influence] <= 0.0:
+					continue
+				var bind := binds[influence]
+				var bone_name := mesh.skin.get_bind_name(bind)
+				var bone := mesh.skin.get_bind_bone(bind) if bone_name.is_empty() else skeleton.find_bone(bone_name)
+				if bone >= 0:
+					sample.bone_indices.append(bone)
+					sample.bone_points.append(mesh.skin.get_bind_pose(bind) * vertices[index])
+					sample.weights.append(weights[influence])
+			if not sample.weights.is_empty():
+				samples.append(sample)
+		break
+	_blend_support_by_model[key] = samples
+	return samples
+
+
+## A blended leg pose can extend farther than either keyed pose. The root
+## clip track supplies the anchor each advance; lift only during that blend.
+static func keep_blended_boots_above_ground(model: Node3D, skeleton: Skeleton3D, samples: Array[BootSample], ground_y: float) -> void:
+	var skeleton_world := skeleton.global_transform
+	var minimum_y := ground_y
+	for sample in samples:
+		var position := Vector3.ZERO
+		for i in sample.bone_indices.size():
+			position += (skeleton.get_bone_global_pose(sample.bone_indices[i]) * sample.bone_points[i]) * sample.weights[i]
+		minimum_y = minf(minimum_y, (skeleton_world * position).y)
+	if minimum_y < ground_y:
+		model.position.y += (ground_y - minimum_y) / model.get_parent_node_3d().global_basis.y.y
 
 
 ## AnimationPlayer unter model_root; die Clips beziehen sich auf model_instance. manual: Einsatz treibt ihn selbst an.

@@ -381,8 +381,11 @@ func _section_e(view: Node, armor_id: String) -> void:
 	root.add_child(actor)
 	var proxy: Node3D = view.call("_create_unit_proxy", actor)
 	root.add_child(proxy)
-	view.call("_update_unit_visual_animation", proxy, false, true, 0.016, "aimed", "idle")
-	view.call("_update_unit_weapon_aim_pose", proxy, {}, "aimed")
+	# Measure the settled pose after the real transition into the aim clip.
+	for frame in 15:
+		view.call("_update_unit_visual_animation", proxy, false, true, 0.016, "aimed", "idle")
+		if frame == 0:
+			view.call("_update_unit_weapon_aim_pose", proxy, {}, "aimed")
 	var bones := int(proxy.get_meta("unit_weapon_upper_body_pose_bone_count", 0))
 	var player: AnimationPlayer = view.call("_find_unit_visual_animation_player", proxy)
 	_check(player != null and String(player.current_animation) == "standShoot" and bones >= 8, "E %s Zielhaltung standShoot treibt >= 8 Oberkoerper-Knochen (%d)" % [armor_id, bones])

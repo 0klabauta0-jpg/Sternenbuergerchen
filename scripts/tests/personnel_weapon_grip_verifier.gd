@@ -4,13 +4,19 @@ const VIEW := preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const PREVIEW := preload("res://scripts/ui/components/personnel_body_preview.gd")
 const UNIT := preload("res://scripts/npc/test_unit.gd")
 const GEOMETRY := preload("res://scripts/tests/personnel_weapon_grip_geometry.gd")
+const SKIN := preload("res://scripts/tests/homepod_massprobe/massprobe_figur.gd")
+const SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
 const CASES := [
 	["idle", false, "lowered", "idle"],
-	["walk", true, "lowered", "tactical"],
-	["run", true, "lowered", "travel"],
-	["walkShoot", true, "aimed", "tactical"],
-	["idle", false, "ready", "idle"],
 	["standShoot", false, "aimed", "idle"],
+	["idle", false, "ready", "idle"],
+	["walk", true, "lowered", "tactical"],
+	["walkShoot", true, "aimed", "tactical"],
+	["runShoot", true, "aimed", "travel"],
+	["run", true, "lowered", "travel"],
+	["crouchRunShoot", true, "aimed", "crouch_run"],
+	["crouchWalk", true, "lowered", "crouch_walk"],
+	["crouchWalkShoot", true, "aimed", "crouch_walk"],
 	["crouchShoot", false, "aimed", "crouch"],
 	["crouchIdle", false, "lowered", "crouch"],
 ]
@@ -46,11 +52,11 @@ func _run() -> void:
 			preview.free()
 			var proxy := view.call("_create_unit_proxy", actor) as Node3D
 			root.add_child(proxy)
+			proxy.position.y = VIEW.UNIT_SURFACE_LIFT
 			var player := view.call("_find_unit_visual_animation_player", proxy) as AnimationPlayer
-			for pose: Array in CASES:
-				for frame in 20:
-					view.call("_update_unit_visual_animation", proxy, pose[1], pose[2] == "aimed", 0.016, pose[2], pose[3])
-					view.call("_update_unit_weapon_aim_pose", proxy, {}, pose[2])
+			for index in CASES.size():
+				var pose: Array = CASES[index]
+				_check_transition(view, proxy, player, pose, index > 0, actor.unit_id)
 				_check(player.current_animation == pose[0], actor.unit_id + " runtime selects " + str(pose[0]))
 				_check_contact(view, proxy, kind, actor.unit_id + " " + str(pose[0]) + " " + str(pose[2]))
 			_check_visual_pivots(view, proxy, actor.unit_id)
@@ -60,6 +66,26 @@ func _run() -> void:
 	await process_frame
 	print("PERSONNEL_WEAPON_GRIP checks=", _checks, " failed=", _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+func _check_transition(view: Node, proxy: Node3D, player: AnimationPlayer, pose: Array, compare: bool, tag: String) -> void:
+	var skeleton := view.call("_find_first_skeleton", proxy) as Skeleton3D
+	var hand := skeleton.find_bone("RightHand")
+	var previous_hand := skeleton.get_bone_global_pose(hand).basis.get_rotation_quaternion()
+	var outgoing := player.current_animation
+	var max_turn := 0.0
+	var lowest := INF
+	for frame in 20:
+		view.call("_update_unit_visual_animation", proxy, pose[1], pose[2] == "aimed", 1.0 / 60.0, pose[2], pose[3])
+		if frame == 0:
+			view.call("_update_unit_weapon_aim_pose", proxy, {}, pose[2])
+		skeleton.force_update_all_bone_transforms()
+		var current_hand := skeleton.get_bone_global_pose(hand).basis.get_rotation_quaternion()
+		max_turn = maxf(max_turn, rad_to_deg(previous_hand.angle_to(current_hand)))
+		previous_hand = current_hand
+		lowest = minf(lowest, (SKIN.posed_bounds(proxy).position.y + proxy.position.y) / SCALE.UNITS_PER_METER)
+	if compare:
+		_check(max_turn < 30.0 and lowest > -0.02, "%s %s -> %s hand_step_deg=%.2f floor_m=%.4f" % [tag, outgoing, pose[0], max_turn, lowest])
 
 
 func _check_contact(view: Node, proxy: Node3D, kind: String, tag: String) -> void:

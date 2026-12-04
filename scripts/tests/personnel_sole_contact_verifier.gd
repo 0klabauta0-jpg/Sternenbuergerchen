@@ -1,5 +1,5 @@
 extends SceneTree
-## Verify real skinned soles in grounded standing, walking and stationary crouch clips.
+## Verify the skinned body's ground contact through the tactical animation set.
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const UNIT = preload("res://scripts/npc/test_unit.gd")
 const SKIN = preload("res://scripts/tests/homepod_massprobe/massprobe_figur.gd")
@@ -9,6 +9,8 @@ const GEOMETRY = preload("res://scripts/tests/personnel_sole_geometry.gd")
 const BALANCE = preload("res://scripts/tests/personnel_crouch_balance.gd")
 const MODELS = preload("res://scripts/terrain/personnel_model_catalog.gd")
 const CROUCH_CLIPS := ["crouchIdle", "crouchShoot"]
+const GROUNDED_CLIPS := ["idle", "standShoot", "walk", "walkShoot", "run", "runShoot", "crouchIdle",
+	"crouchShoot", "crouchWalk", "crouchWalkShoot", "crouchRunShoot", "death"]
 const LEG_BONES := ["UpperLeg", "LowerLeg", "Foot"]
 
 
@@ -44,7 +46,7 @@ func _probe() -> void:
 			actor.free()
 			continue
 		var body := skinned.front() as MeshInstance3D
-		for clip: String in ["idle", "walk", "walkShoot", "crouchIdle", "crouchShoot"]:
+		for clip: String in GROUNDED_CLIPS:
 			if player == null or not player.has_animation(clip):
 				failed += 1
 				print("SOLE ", armor, " ", clip, " missing animation")
@@ -57,8 +59,10 @@ func _probe() -> void:
 			var quality := Vector4(0.0, 0.0, INF, INF)
 			var min_margins := Vector2(INF, INF)
 			var crouch := clip in CROUCH_CLIPS
-			for i in 19:
-				player.seek(player.current_animation_length * float(i) / 19.0, true)
+			var samples := 61 if clip == "death" else 59
+			var intervals := samples - 1 if clip == "death" else samples
+			for i in samples:
+				player.seek(player.current_animation_length * float(i) / float(intervals), true)
 				var sole_height := (SKIN.posed_bounds(proxy).position.y + proxy.position.y) / SCALE.UNITS_PER_METER
 				min_gap = minf(min_gap, sole_height)
 				max_gap = maxf(max_gap, sole_height)
@@ -68,9 +72,18 @@ func _probe() -> void:
 					quality = Vector4(maxf(quality.x, current.x), maxf(quality.y, current.y), minf(quality.z, current.z), minf(quality.w, current.w))
 					min_margins = min_margins.min(pose.margins)
 			var largest_gap := maxf(absf(min_gap), absf(max_gap))
-			if largest_gap > 0.02:
+			var jogging := clip == "run" or clip == "runShoot"
+			var max_lift := 0.09 if jogging else (0.035 if clip == "death" else 0.02)
+			if min_gap < -0.02 or max_gap > max_lift or (jogging and max_gap < 0.02):
 				failed += 1
 			print("SOLE ", armor, " ", clip, " signed_range_m=", Vector2(min_gap, max_gap), " max_abs_m=", largest_gap)
+			if clip == "death":
+				player.advance(0.1)
+				var final_height := (SKIN.posed_bounds(proxy).position.y + proxy.position.y) / SCALE.UNITS_PER_METER
+				var held := not player.is_playing() and absf(final_height) <= 0.02
+				print("DEATH ", armor, " held=", held, " final_height_m=", final_height)
+				if not held:
+					failed += 1
 			if crouch:
 				var animation := player.get_animation(clip)
 				var loop_delta := _loop_rotation_error(animation)

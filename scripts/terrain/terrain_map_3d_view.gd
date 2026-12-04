@@ -16642,6 +16642,12 @@ func _setup_unit_visual_animation(proxy_root: Node3D, model_root: Node3D, model_
 				FIGURE_BUILDER.apply_field_sole_track(clip, clip_name,
 					model_instance.position, profile, model_root.scale.y, UNIT_SURFACE_LIFT)
 				FIGURE_BUILDER.apply_field_crouch_tracks(clip, crouch_tracks, calibration.crouch_hip_offset)
+		if not calibration.blend_support_vertices.is_empty():
+			var skeleton := _find_first_skeleton(model_instance)
+			if skeleton != null:
+				var samples := FIGURE_BUILDER.blend_support_samples(model_instance, skeleton, calibration.blend_support_vertices)
+				if not samples.is_empty():
+					proxy_root.set_meta("unit_blend_ground_support", {"model": model_instance, "skeleton": skeleton, "samples": samples})
 	if imported_count > 0:
 		proxy_root.set_meta("unit_animation_heading_sanitized_track_count", heading_sanitized_track_count)
 		proxy_root.set_meta("unit_animation_raw_imported_count", imported_count)
@@ -16986,21 +16992,48 @@ func _update_unit_visual_animation(proxy: Node3D, is_moving: bool, is_firing: bo
 		return false
 	var changed: bool = false
 	var is_death_clip: bool = desired_animation == UNIT_DEATH_ANIMATION_NAME
+	var ground_blend_time := float(proxy.get_meta("unit_ground_blend_time", 0.0))
 	# Der Tod-Clip laeuft einmal und bleibt am Ende stehen (is_playing() ist dann false): nicht neu starten.
 	var death_already_played: bool = is_death_clip and String(proxy.get_meta("unit_visual_animation_name", "")) == desired_animation
 	# Neu aufgebaute Figur, die schon am Boden liegt (erste Animation ueberhaupt ist der Tod-Clip): ans Ende setzen statt neu abspielen.
 	var dead_on_first_sight: bool = is_death_clip and not death_already_played and not proxy.has_meta("unit_anim_phase_applied")
 	if not death_already_played and (animation_player.current_animation != desired_animation or not animation_player.is_playing()):
+		var phase_time := -1.0
+		ground_blend_time = 0.0
+		if proxy.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY and animation_player.is_playing():
+			var outgoing_name := animation_player.current_animation
+			var outgoing := animation_player.get_animation(outgoing_name)
+			var incoming := animation_player.get_animation(desired_animation)
+			var outgoing_gait: String = outgoing.get_meta("unit_animation_base_name", outgoing_name)
+			var incoming_gait: String = incoming.get_meta("unit_animation_base_name", desired_animation)
+			if outgoing_gait == incoming_gait and is_equal_approx(outgoing.length, incoming.length):
+				phase_time = animation_player.current_animation_position
+			if outgoing.get_meta("unit_grounded_sole_track", false) and incoming.get_meta("unit_grounded_sole_track", false):
+				ground_blend_time = UNIT_ANIM_BLEND_SECONDS
 		animation_player.play(desired_animation, 0.0 if dead_on_first_sight else UNIT_ANIM_BLEND_SECONDS)
 		if dead_on_first_sight and animation_player.current_animation_length > 0.0:
 			animation_player.seek(animation_player.current_animation_length, true)
+		elif phase_time >= 0.0:
+			animation_player.seek(phase_time, false)
 		changed = true
 	if String(proxy.get_meta("unit_visual_animation_name", "")) != desired_animation:
 		proxy.set_meta("unit_visual_animation_name", desired_animation)
 		changed = true
 	_apply_unit_animation_start_phase(proxy, animation_player)
 	var previous_animation_position: float = animation_player.current_animation_position
-	animation_player.advance(maxf(delta, 0.0) * _get_unit_animation_speed_factor(proxy, desired_animation, move_speed, delta))
+	var animation_step := maxf(delta, 0.0) * _get_unit_animation_speed_factor(proxy, desired_animation, move_speed, delta)
+	animation_player.advance(animation_step)
+	if ground_blend_time > 0.0 and proxy.has_meta("unit_blend_ground_support"):
+		var remaining := maxf(0.0, ground_blend_time - animation_step)
+		var support: Dictionary = proxy.get_meta("unit_blend_ground_support")
+		if remaining > 0.0:
+			FIGURE_BUILDER.keep_blended_boots_above_ground(support.model, support.skeleton, support.samples,
+				proxy.global_position.y - UNIT_SURFACE_LIFT)
+			proxy.set_meta("unit_ground_blend_time", remaining)
+		elif proxy.has_meta("unit_ground_blend_time"):
+			proxy.remove_meta("unit_ground_blend_time")
+	elif proxy.has_meta("unit_ground_blend_time"):
+		proxy.remove_meta("unit_ground_blend_time")
 	# UPDATE_ONCE also needs a new frame when a stable clip advances its pose.
 	# Frozen/zero-delta or hidden animations must not cause recurring redraws.
 	if proxy.is_visible_in_tree() and not is_equal_approx(previous_animation_position, animation_player.current_animation_position):
@@ -17131,6 +17164,18 @@ func _update_unit_weapon_upper_body_pose(proxy: Node3D, weapon_posture: String, 
 		changed = _set_proxy_string_meta(proxy, "unit_weapon_upper_body_pose_source_animation", "") or changed
 		return changed
 	changed = _set_proxy_bool_meta(proxy, "unit_weapon_upper_body_pose_animation_available", true) or changed
+	var current_animation := animation_player.current_animation
+	if proxy.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY and not current_animation.is_empty():
+		var current_clip := animation_player.get_animation(current_animation)
+		var baked_count := int(current_clip.get_meta("unit_animation_pose_track_override_count", 0))
+		if not should_apply_pose or baked_count > 0 or current_animation == UNIT_DEATH_ANIMATION_NAME:
+			# The Tripo mixer already owns these tracks, including during crossfades.
+			# Resetting to rest or imposing the aim pose would snap the current frame.
+			var active_count := baked_count if should_apply_pose else 0
+			changed = _set_proxy_bool_meta(proxy, "unit_weapon_upper_body_pose_active", active_count > 0) or changed
+			changed = _set_proxy_int_meta(proxy, "unit_weapon_upper_body_pose_bone_count", active_count) or changed
+			changed = _set_proxy_string_meta(proxy, "unit_weapon_upper_body_pose_source_animation", _get_unit_weapon_upper_body_pose_source_name(pose_animation)) or changed
+			return changed
 	if not should_apply_pose:
 		changed = _reset_unit_weapon_upper_body_pose(proxy, skeleton) or changed
 		changed = _set_proxy_int_meta(proxy, "unit_weapon_upper_body_pose_bone_count", 0) or changed
