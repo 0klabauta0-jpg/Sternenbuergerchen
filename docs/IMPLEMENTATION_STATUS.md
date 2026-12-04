@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 – Neue Kampagne über ungültigem Basisstand
+
+Ein Start mit Aktion `new` legt einen nicht ladbaren Basisstand (Parse- oder Schemafehler, etwa nach einem Formatwechsel) unter der Kampagnensperre als `checkpoint_v1.retired-<sha256>.json` weg; danach speichert die neue Kampagne normal. Gültige oder nur nicht lesbare Stände bleiben liegen, normale Heimspeicher über einem ungültigen Vorgänger bleiben abgelehnt. `review_pending_checkpoint_guard_verifier` 15/0, sechs Nachbar-Prüfer grün; der Menü- und Bankrottweg ist nur über den Owner-Pfad geprüft, ohne Bildbeleg. [Ursache, Umfang und Prüfung](tasks/SP1_KAMPAGNE_ERSETZEN_2026_12_04.md), Anlass: [Code-Review vom 04.12.](reports/CODEREVIEW_2026_12_04.html).
+
 ## 2026-12-04 – Plateaufelsen und Klippenwege auf den Bodenkarten
 
 Die Feldkarten GM01, Aschental, Kestrel, Windbruch und GM02/Relaisgrat erhalten größere, eigenständige Plateaufelsen und begehbare Zugänge an ausgewählten hellen Klippen. Die Kartenrevisionen enthalten passende Hexdaten und Rückwärtsdeltas für aktive Spielstände. [Kartenübersicht und Prüfpfade](tasks/PLANETEN_PLATEAUS_RAMPEN_2026_12_04.md).
