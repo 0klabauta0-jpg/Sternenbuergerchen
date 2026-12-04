@@ -40,6 +40,32 @@ func fail_after_old_name_moved(_temporary: String, target: String, backup: Strin
 	var moved := DirAccess.rename_absolute(target, backup)
 	return {"ok": false, "backup_retained": moved == OK, "target_present": false, "win32_error": 1177}
 
+## Erstes Speichern: MoveFileExW scheitert (z. B. Virenscanner haelt die Temp-Datei), kein Ziel entsteht.
+func fail_first_move(_temporary: String, _target: String, _backup: String) -> Dictionary:
+	return {"ok": false, "restored": false, "backup_retained": false, "target_present": false, "win32_error": 32}
+
+## Erstes Speichern scheitert, weil ein fremder Schreiber das Ziel inzwischen angelegt hat.
+func fail_first_move_foreign_target(_temporary: String, target: String, _backup: String) -> Dictionary:
+	var foreign := FileAccess.open(target, FileAccess.WRITE)
+	foreign.store_string("foreign-writer")
+	foreign.close()
+	return {"ok": false, "restored": false, "backup_retained": false, "target_present": true, "win32_error": 183}
+
+func leftover_temporaries(path: String) -> int:
+	var absolute := ProjectSettings.globalize_path(path)
+	var count := 0
+	for name in DirAccess.get_files_at(absolute.get_base_dir()):
+		if name.begins_with(absolute.get_file() + ".tmp-"):
+			count += 1
+	return count
+
+func remove_if_present(path: String) -> void:
+	var absolute := ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(absolute):
+		DirAccess.remove_absolute(absolute)
+	if DirAccess.dir_exists_absolute(absolute + ".write-lock"):
+		DirAccess.remove_absolute(absolute + ".write-lock")
+
 func _run() -> void:
 	var isolated: Dictionary = GUARD.verdict_from_environment()
 	if not isolated.ok:
@@ -67,6 +93,20 @@ func _run() -> void:
 	var native = ClassDB.instantiate("NativeFileExchange")
 	check(bool(native.call("restore_backup_if_missing", ProjectSettings.globalize_path(failure_path), injected_backup)), "native helper restores saved original")
 	check(DirAccess.remove_absolute(ProjectSettings.globalize_path(failure_path) + ".write-lock") == OK and FileAccess.get_sha256(failure_path) == original_hash, "manual release after restore retains original")
+	var first_path := "user://review_atomic_first_save/first.json"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(first_path).get_base_dir())
+	remove_if_present(first_path)
+	var first_result := ATOMIC.write_bytes(first_path, replacement, Callable(), fail_first_move)
+	check(first_result != OK and first_result != ERR_BUSY, "failed first save reports ordinary write error (got %d)" % first_result)
+	check(not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(first_path) + ".write-lock"), "failed first save releases lock")
+	check(leftover_temporaries(first_path) == 0 and not FileAccess.file_exists(first_path), "failed first save leaves no temporary and no target")
+	check(ATOMIC.write_bytes(first_path, replacement) == OK and FileAccess.get_file_as_bytes(first_path) == replacement, "second first-save attempt succeeds")
+	check(not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(first_path) + ".write-lock") and leftover_temporaries(first_path) == 0, "successful retry leaves no lock and no temporary")
+	var foreign_path := "user://review_atomic_first_save/foreign.json"
+	remove_if_present(foreign_path)
+	var foreign_result := ATOMIC.write_bytes(foreign_path, replacement, Callable(), fail_first_move_foreign_target)
+	check(foreign_result != OK and foreign_result != ERR_BUSY and FileAccess.get_file_as_string(foreign_path) == "foreign-writer", "first save racing a foreign creator keeps foreign target")
+	check(not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(foreign_path) + ".write-lock") and leftover_temporaries(foreign_path) == 0, "first save racing a foreign creator releases lock and temporary")
 	var held := FileAccess.open(MAP_PATH, FileAccess.READ)
 	map.set_map_name("changed map")
 	check(map.save_to_file(MAP_PATH) != OK, "locked map replacement fails")
