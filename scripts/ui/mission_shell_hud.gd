@@ -817,6 +817,7 @@ func _refresh_toasts() -> void:
 		return a_time < b_time)
 	var candidates: Array = []
 	var others := 0
+	var infos := 0
 	for entry in fresh:
 		var tier := tier_for_severity(String(entry.get("severity", "")))
 		var text := String(entry.get("short_text", "")).strip_edges()
@@ -827,21 +828,30 @@ func _refresh_toasts() -> void:
 		candidates.append([text, tier])
 		if tier != TIER_DANGER:
 			others += 1
-	# Nachholen: alle Gefahr-Meldungen, von den übrigen nur die TOAST_MAX neuesten (der Rest steht im Protokoll).
-	var skip_others: int = maxi(others - TOAST_MAX, 0)
+		if tier == TIER_INFO:
+			infos += 1
+	# Nachholen: alle Gefahr-Meldungen, von den übrigen höchstens TOAST_MAX (der Rest steht im Protokoll). Stufe vor Alter:
+	# zuerst die ältesten Infos überspringen, erst dann die ältesten Wichtig-Meldungen; sonst bleibt die zeitliche Reihenfolge.
+	var excess: int = maxi(others - TOAST_MAX, 0)
+	var skip_infos: int = mini(excess, infos)
+	var skip_important: int = excess - skip_infos
 	for item in candidates:
-		if item[1] != TIER_DANGER and skip_others > 0:
-			skip_others -= 1
+		if item[1] == TIER_INFO and skip_infos > 0:
+			skip_infos -= 1
+			continue
+		if item[1] == TIER_IMPORTANT and skip_important > 0:
+			skip_important -= 1
 			continue
 		show_toast(String(item[0]), String(item[1]))
 
 
-## Blendet eine Meldung ein (auch für Prüfer und Aufnahmen). Gibt die Meldungskarte zurück; null, wenn der Stapel nur aus
-## Gefahr-Karten besteht (Info/Wichtig entfallen, Gefahr wartet auf einen freien Platz).
+## Blendet eine Meldung ein (auch für Prüfer und Aufnahmen). Gibt die Meldungskarte zurück; null, wenn keine Karte gleicher
+## oder niedrigerer Stufe Platz macht (Info/Wichtig entfallen und stehen im Protokoll, Gefahr wartet auf einen freien Platz).
 func show_toast(text: String, tier: String) -> Control:
 	# HU1: Bei vollem Stapel zuerst schließende Karten, dann die älteste Info, dann die älteste Wichtig-Karte verdrängen; Gefahr nie.
+	# Stufe vor Alter: eine Meldung verdrängt nur Karten gleicher oder niedrigerer Stufe (Info also keine Wichtig-Karte).
 	while _toasts.get_child_count() >= TOAST_MAX:
-		var victim := _toast_to_evict()
+		var victim := _toast_to_evict(tier)
 		if victim == null:
 			break
 		_toasts.remove_child(victim)
@@ -938,9 +948,13 @@ func show_toast(text: String, tier: String) -> Control:
 	return card
 
 
-## HU1: Verdrängungsreihenfolge – schließende Karte, älteste Info, älteste Wichtig. Gefahr-Karten nie (null).
-func _toast_to_evict() -> Control:
-	for wanted in ["closing", TIER_INFO, TIER_IMPORTANT]:
+## HU1: Verdrängungsreihenfolge – schließende Karte, älteste Info, älteste Wichtig (nur für Wichtig oder Gefahr).
+## Gefahr-Karten nie (null).
+func _toast_to_evict(incoming_tier: String) -> Control:
+	var order: Array = ["closing", TIER_INFO]
+	if incoming_tier != TIER_INFO:
+		order.append(TIER_IMPORTANT)
+	for wanted in order:
 		for toast in _toasts.get_children():
 			var closing: bool = bool(toast.get_meta("o10_closing", false))
 			if (wanted == "closing" and closing) or (not closing and String(toast.get_meta("o10_tier", "")) == wanted):
