@@ -1,7 +1,7 @@
 # Karteneditor: Review-Befunde ED3 bis ED7 (04.12.2026)
 
-Status: **umgesetzt** (ED3, ED4, ED6, ED7), **Entscheidung offen** (ED5, Weitertragen des Auftrags bei ED6) auf
-`task/editor-review-befunde-20261204`.
+Status: **umgesetzt** (ED3, ED4, ED6 einschließlich Weitertragen des Auftrags, ED7; Nacharbeit nach Prüfung siehe unten),
+**Entscheidung offen** (ED5) auf `task/editor-review-befunde-20261204`.
 Anlass: Befunde ED3–ED7 aus dem [Code-Review vom 04.12.2026](../reports/CODEREVIEW_2026_12_04.html) (alle „plausibel“,
 aus dem Code gelesen, Stand der Review 02.12.).
 
@@ -27,7 +27,9 @@ Er muss nach jenem Zweig integriert werden.
   `_refresh_roster` `vertical_slice.finite_enemy_roster = true`, und löscht die Streifenbindung einer solchen Gruppe.
 - **ED4:** `map_editor.gd::_apply_brush_at_world_position` ruft `_on_object_removing` für jedes Feld mit Objekt, sobald der
   Pinseltyp ein anderer ist, auch wenn der Typ (Oberflächenpinsel `ground_flat`, Strukturebene) das Objekt stehen lässt.
-  Danach legt `_on_object_placed` den Anker mit Standardwerten neu an: eingestellte Werte (Kisteninhalt, Gruppenzahl) sind weg.
+  *Richtigstellung nach Prüfung:* `_on_object_removing` → `BESTUECKEN.remove_object` entfernte das E2-Objekt ganz
+  (`object_type_id`, Marker, Szenarioeintrag); ein Anker mit Standardwerten wurde nicht neu angelegt. Eingestellte Werte
+  (Kisteninhalt, Gruppenzahl) und das Objekt selbst waren weg.
 - **ED5:** `building_layout_authoring.gd::id_at_grid` zählt auch begehbare Bausteine; alle Editorwege, die über
   `_building_owns_grid`/`_building_id_at_selected` laufen, behandeln die Felder eines Ladens wie Gebäudefelder.
 - **ED6:** `_on_load_pressed` und `_on_new_map_pressed` prüfen nur `_dirty` (Karte), nicht `_scenario_dirty` (Auftrag);
@@ -46,7 +48,8 @@ Er muss nach jenem Zweig integriert werden.
 ## Umfang
 - ED3: Unbekanntes Profil bleibt erhalten (Auswahl zeigt „Eigenes Profil (<id>)“), Profil wechselt nur bei geändertem
   Verhalten; `armor_id` nur bei Gruppen, die schon eine haben, E2-Gruppen (`e2_…`) oder ausdrücklich geänderter Rüstung;
-  Waffe nur bei neuen Gruppen, vorhandener `weapon_id` oder geänderter Waffe; Streifenbindung bei eigenem Profil unverändert.
+  Waffe nur bei neuen Gruppen oder geänderter Waffe (Regel in der Nacharbeit nachgeschärft, siehe dort); Streifenbindung bei
+  eigenem Profil unverändert.
 - ED4: Anker nur entfernen, wenn der neue Typ das Objekt der Kachel tatsächlich ersetzt oder leert (Probe auf einer Kopie der
   Kachel über denselben Katalogpfad).
 - ED6: Laden und Neu fragen wie das Hauptmenü bei `_dirty or _scenario_dirty` mit dem vorhandenen Dialog.
@@ -55,7 +58,7 @@ Er muss nach jenem Zweig integriert werden.
 
 ## Nicht-Ziele
 - ED5: keine Verhaltensänderung (Regelentscheidung, siehe unten).
-- ED6: kein neuer Dialog; das Weitertragen eines geladenen oder ungespeicherten Auftrags auf eine andere Karte bleibt (Entscheidung).
+- ED6: kein neuer Dialog (Weitertragen des Auftrags in der Nacharbeit behoben, siehe dort).
 - ED7: Anker werden weiter entfernt und neu angelegt (Kennung folgt dem Feld); nur Schemawerte wandern mit.
 - Kein Undo-Schritt für den Szenario-Bereich „Gegnergruppen“ (vorbestehend: dieser Bereich schreibt ohne Historie).
 
@@ -87,7 +90,7 @@ Ergebnisse unter Durchführung.
 - ED4 `map_editor.gd`: neu `_brush_type_replaces_object(tile, type_id)`; `_apply_brush_at_world_position` ruft
   `_on_object_removing` nur noch, wenn sie wahr ist.
 - ED3 `editor_bestuecken.gd`: `read_group` meldet unbekannte Profile mit ihrer Kennung; `write_group` wie unter Umfang
-  (Waffe wird nach einem Profilwechsel neu gesetzt, wenn sie vorher gesetzt war). `map_editor_mission_scenario_panel.gd`:
+  (erste Fassung; Waffenregel in der Nacharbeit ersetzt). `map_editor_mission_scenario_panel.gd`:
   Verhaltensauswahl erhält den Eintrag „Eigenes Profil (<id>)“.
 - ED7 `map_editor.gd`: neu `_object_own_fields(tile, object_id)` (Probe auf Kopie, Vergleich mit Katalogwert).
 - ED6 `map_editor.gd`: `_on_load_pressed`, `_on_new_map_pressed` prüfen `_dirty or _scenario_dirty`.
@@ -125,16 +128,59 @@ Optionen:
 Empfehlung: 3 (2 im Editor, Innenraum-Datensätze als eigener Task), weil ein begehbarer Laden ohne sperrende Wände im
 Einsatz keine Spielwirkung hat und das Einrichten sonst unmöglich bleibt.
 
-## ED6: Weitertragen des Auftrags (Entscheidung)
-`_load_map` und `_create_new_map` behalten `_mission_scenario` und `_current_scenario_path`, wenn ein Auftrag geladen oder
-ungespeichert ist (`map_editor.gd` in `_load_map`/`_create_new_map`: `if _current_scenario_path.is_empty() and not _scenario_dirty`).
-Nach „Fortfahren“ hängt der alte Auftrag also an der neuen Karte; der nächste Abgleich räumt Anker der alten Karte ab,
-„Auftrag speichern“ schreibt in die alte Datei (aus dem Code gelesen, nicht nachgestellt). Vorschlag: nach bestätigtem Laden/Neu ein Standard-Szenario anlegen und den
-Auftragspfad leeren, außer der Auftrag gehört zur neuen Karte (`map_file_path`).
+## ED6: Weitertragen des Auftrags (erst Entscheidung, in der Nacharbeit umgesetzt)
+Altzustand: `_load_map` und `_create_new_map` behielten `_mission_scenario` und `_current_scenario_path`, wenn ein Auftrag
+geladen oder ungespeichert war. Nach „Fortfahren“ hing der alte Auftrag an der neuen Karte; „Auftrag speichern“ schrieb ihn
+mit neuem `map_file_path` und ohne die Anker der alten Karte in die alte Datei (in der Nacharbeit an Wegwerfkopien nachgestellt).
+Umsetzung siehe Nacharbeit Punkt 2.
+
+## Nacharbeit nach Prüfung (04.12.2026)
+Anlass: unabhängige Prüfung der ersten Umsetzung. Jeder Punkt erst gegen den Code geprüft, dann roter Test über den echten
+Editorpfad, dann Änderung.
+
+1. **ED3 Waffe wurde weiter überschrieben — bestätigt.** `normalize_config` schreibt `weapon_id` immer (ggf. `""`), die
+   Prüfung „hatte Waffe“ (`has("weapon_id")`) war bei geladenen Gruppen also immer wahr. Rot: Gruppe ohne Waffe nach zwei
+   Zahländerungen `'' → 'rifle'`. **Regel wie umgesetzt:** `read_group` zeigt bei vorhandenen Gruppen die gespeicherte
+   Waffe und Rüstung (auch leer; Standard Gewehr/mittel nur für neue Gruppen). `write_group` schreibt Waffe und Rüstung nur
+   bei neuen Gruppen oder wenn der Wert sich gegenüber dem gelesenen Stand ändert; bei einem Profilwechsel bleibt
+   `weapon_id` erhalten. Die Auswahl führt „Keine Vorgabe“ für leer und „Eigene Waffe (<id>)“ für gültige Waffen
+   außerhalb von `WEAPON_ITEMS` (z. B. `medictool`); diese bleiben erhalten. Rüstung: nur `light`/`medium`/`heavy` sind
+   gültig (`mission_scenario_data.gd` prüft das), eine eigene Rüstung kann nicht vorkommen; fehlende Rüstung bleibt fehlend.
+2. **ED6 Auftrag hängt nach „Fortfahren“ an der neuen Karte — bestätigt und nachgestellt** (Kopie unter `user://`).
+   Neu `_settle_mission_scenario_after_map_change`: Nach Laden bleibt der Auftrag nur, wenn sein `map_file_path` zur
+   geladenen Karte passt (ungespeichert und mit Pfad: aus der Datei neu geladen); sonst und nach „Neu“ frischer
+   Standardauftrag ohne Pfad, nicht ungespeichert, mit Hinweis. Zweite Sicherung: `save_mission_scenario_from_editor`
+   lehnt das Speichern in eine Datei ab, deren `map_file_path` auf eine andere Karte zeigt („… gehört zu einer anderen
+   Karte … Unter anderem Namen speichern.“), vor jedem Ankerabgleich. Rückfragetexte für Laden/Neu nennen, was mit dem
+   Auftrag geschieht.
+3. **ED4 Strukturpinsel — bestätigt.** Das Objekt bleibt nur, wenn das Feld nach dem Pinsel noch als Stellplatz taugt
+   (dieselbe Bedingung wie beim Verschieben, `_object_move_target_is_free_ground`, Probe auf Kopie:
+   `_brush_keeps_object_site`); sonst wird es mit seinem Anker im selben Undo-Schritt entfernt. Test: `ground_flat` lässt
+   Objekt und Anker stehen; `station_wall` über einer E2-Gruppe entfernt beides, Strg+Z stellt beides her, Strg+Y entfernt erneut.
+4. **ED3 Streifenweg bei eigenem Profil — bestätigt; Variante Sperre.** Die Streifenauswahl ist bei eigenem Profil
+   gesperrt, Tooltip: „Eigenes Profil: Streifenweg bleibt wie im Auftrag. Erst ein Verhalten wählen, um ihn hier zu ändern.“
+   Ändert ein Übernehmen nichts (Vergleich über `serialize_config` der Taktik, Bindungen, `wave_config`, `vertical_slice`),
+   meldet der Bereich „Keine Änderung an der Gegnergruppe.“ und markiert nichts als ungespeichert.
+5. **Kachel-Eigenschaftsfeld (`editor_object_properties.gd`) — teils widerlegt.** Schreiben über das Feld behielt das
+   eigene Profil schon (kein Überschreiben); nur die Anzeige zeigte „wache“. Behoben in
+   `map_editor_object_panel.gd::_with_current_value` („Eigener Wert (<id>)“, „Keine Vorgabe“). Endgültige Regeln im Vertrag:
+   kein Undo-Schritt für „Gegnergruppen“; „Eigenes Profil → Wache“ ist nicht rücknehmbar; eine einmal gesetzte Rüstung
+   schaltet den endlichen Gegnerbestand dauerhaft ein.
+
+Prüfung Nacharbeit (rot am Stand vor der Nacharbeit, dann grün; Lauf n5):
+- `editor_verdrahtung_verifier` 118/8 rot → `EDITOR_VERDRAHTUNG passed=126 failed=0`
+- `review_editor_scenario_switch_verifier` checks=90 failures=5 rot → `REVIEW_EDITOR_SWITCH checks=90 failures=0`
+- `EDITOR_OBJECT_MOVE passed=41 failed=0`, `EDITOR_POLISA_BAUSTEINE passed=99 failed=0`,
+  `EDITOR_BUILDING_CONTROLS passed=29 failed=0`
+- `EDITOR_E2_BESTUECKEN FAIL passed=82 failed=2` (vorbestehend, dieselben zwei FAIL-Zeilen zur Testkartenkopie)
 
 ## Risiken / offene Punkte
-- ED5 und ED6 (Weitertragen des Auftrags) brauchen eine Entscheidung.
-- Der Bereich „Gegnergruppen“ hat keinen Undo-Schritt (vorbestehend).
+- ED5 braucht eine Entscheidung.
+- Der Bereich „Gegnergruppen“ hat keinen Undo-Schritt (endgültig, siehe Vertrag).
+- ED6: Nach „Karte speichern unter“ zeigt der Auftrag weiter auf die alte Karte; Speichern in seine bisherige Datei wird dann
+  abgelehnt, der Auftrag muss unter neuem Namen gespeichert werden.
+- ED7, bekannte Unschärfe: „weicht vom Katalog ab“ erfasst auch veraltete Kachelwerte nach einer Katalogänderung; solche
+  Werte wandern beim Verschieben mit, als wären sie eigene.
 - ED7 Ankerfolgen: Anker werden beim Verschieben entfernt und neu angelegt; Werte außerhalb des Schemas (z. B. Name einer
   E2-Gruppe) gehen dabei verloren. Nicht nachgestellt.
 - Gruppe ohne Taktikprofil (leeres `profile_id`) zeigt weiter „Wache“ und erhält beim Schreiben `guard_hold`.

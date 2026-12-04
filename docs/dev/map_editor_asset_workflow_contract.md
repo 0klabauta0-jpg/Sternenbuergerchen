@@ -129,8 +129,14 @@ Dieser Contract beschreibt den ersten stabilen Asset-Authoring-Workflow fuer den
 - Ankermarker folgen ihrem Objekt. Der Abgleich nach Rueckgaengig/Wiederholen und vor dem Speichern setzt sie auf die Kachel des Objekts. Das Marker-Werkzeug versetzt oder loescht einen Ankermarker deshalb nicht, sondern meldet das Feld des Objekts; verschoben oder entfernt wird das Objekt.
 - Ein Kachel-Undo setzt Ankermarker nur fuer E2-Objekte auf Kacheln derselben Transaktion zurueck. Einmalige Marker (Landepunkt Spieler, Startpunkt Gegner, Einsatzziel …), die mit dem Marker-Werkzeug angelegt oder gezogen wurden, bleiben bei fremden Undo-/Redo-Schritten stehen.
 - Marker haben keinen eigenen Undo-Schritt.
-- Uebermalen mit einem Boden- oder Strukturtyp laesst das Objekt der Kachel und damit seine Anker stehen; nur ein Typ, der das Objekt ersetzt oder leert, raeumt den Anker auf (04.12.2026, ED4).
-- Der Szenario-Bereich „Gegnergruppen" aendert nur, was ausdruecklich geaendert wurde: ein eigenes Taktikprofil bleibt (Auswahl „Eigenes Profil"), Ruestung und damit endlicher Bestand kommen nur bei neuen/E2-Gruppen, vorhandener Ruestung oder ausdruecklicher Wahl hinzu (04.12.2026, ED3). Dieser Bereich schreibt ohne Undo-Schritt.
+- Uebermalen laesst ein E2-Objekt samt Ankern stehen, wenn der Pinseltyp das Objekt nicht ersetzt und das Feld danach noch als Standort taugt (dieselbe Bedingung wie beim Verschieben: begehbar, keine Struktur, Wand, Fels, Klippe, Hang). Sonst entfernt der Pinsel das E2-Objekt samt Ankern und Auftragswerten im selben Undo-Schritt (04.12.2026, ED4 mit Nacharbeit).
+- Der Szenario-Bereich „Gegnergruppen" aendert nur, was ausdruecklich geaendert wurde (04.12.2026, ED3 mit Nacharbeit): ein eigenes Taktikprofil, eine Waffe oder Ruestung ausserhalb der Listen erscheint als eigener Eintrag und bleibt; „Keine Vorgabe" steht fuer eine leere Waffe bzw. fehlende Ruestung. Bei eigenem Profil ist der Streifenweg gesperrt und die vorhandene Bindung bleibt. Eine Auswahl ohne Wirkung meldet keine Aenderung. Das Eigenschaftsfeld einer E2-Gruppe zeigt fremde Werte ebenso als eigenen Eintrag und schreibt nur das geaenderte Feld.
+- Endgueltig in diesem Bereich: Er hat keinen Undo-Schritt. „Eigenes Profil → Wache/Streife/Halten" laesst sich nicht zuruecknehmen (das fremde Profil ist danach nicht mehr waehlbar). Eine einmal gesetzte Ruestung schaltet den endlichen Gegnerbestand (`vertical_slice.finite_enemy_roster`) dauerhaft ein; „Keine Vorgabe" entfernt sie nicht.
+
+## Auftrag und Kartenwechsel (04.12.2026, ED6)
+- Karte laden und Neue Karte fragen wie das Hauptmenue bei ungespeicherter Karte oder ungespeichertem Auftrag.
+- Nach dem Laden einer Karte bleibt der Auftrag nur, wenn sein `map_file_path` die geladene Karte ist; ungespeicherte Aenderungen daran werden nach bestaetigter Rueckfrage aus der Auftragsdatei neu gelesen. Sonst und nach „Neu" beginnt ein frischer Standard-Auftrag ohne Pfad und ohne „ungespeichert".
+- „Auftrag speichern" lehnt eine Zieldatei ab, die auf der Platte zu einer anderen Karte gehoert (vor dem Ankerabgleich). Ein Auftrag wird so nie still auf eine fremde Karte umgehaengt.
 
 ## Scale
 - Neue Objekt-/Struktur-Assets koennen mit einem Platzierungs-Scale gepinselt werden.
