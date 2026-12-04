@@ -15,3 +15,9 @@ Normaler Gefechtsstart, Landung Westdeck, Ausstieg, einmal Nehmen und GO. Fortsc
 ## Risiko
 
 Bei einem tatsächlich unerreichbaren Abschnitt darf eine Korrektur weder Ankunft vortäuschen noch einen fremden Hexplatz überschreiben.
+
+## Diagnose und Nachweis auf der bisherigen GM01-Karte
+
+In Etappe 25 wartet der Trupp auf Hex (-6, 16). Das Zielfeld ist begehbar markiert, hat aber keine legalen Nachbarkanten. Der autoritative Bewegungsowner liefert deshalb unreachable_target. Der Bewegungscontroller sucht bei abgelehntem Zwischenziel von der tatsächlichen Position aus bis zu vier legale Hex-Schritte ab. Andere Figuren, ihre Ziele und der Schiffsrumpf bleiben ausgespart. Die reguläre Ankunftsprüfung entscheidet weiterhin über den Etappenwechsel.
+
+Der Windows-Export von ad05796a2 spielte den direkten Befehl mit normalem Spieltempo. Alle vier Personen stiegen am Westdeck aus. Einmal Nehmen und GO führte nach rund 231 Sekunden zum ersten Standard-Schuss von FT1 auf ground_defense_01, Treffer mit 40 Schaden. Das Godot-Fenster war vollständig auf DISPLAY2 links. Quellprüfungen: TASK_443 31/31 und Review Hex Use 64/64. Belege unter E:/sb-verification-20261204/gm01-take/native/.

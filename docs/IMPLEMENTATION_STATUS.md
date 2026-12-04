@@ -1,5 +1,10 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 - Nehmen setzt den Vormarsch auf GM01 fort
+
+- Für ein vom Hex-Owner abgelehntes Zwischenziel wählt der Nehmen-Befehl einen erreichbaren Nachbarbereich. Die Windows-EXE von ad05796a2 bestätigte Landung und einen Treffer gegen den vorgesehenen Wachposten mit einem einzigen Nehmen-Befehl. Details in docs/tasks/GM01_NEHMEN_WINDOWS_2026_12_04.md.
+
+
 ## 2026-12-04 – Höheres Klippenrelief auf den regionalen Planetenkarten
 
 GM02/Relaisgrat, Kestrel und Windbruch projizieren ihr Klippenrelief mit Faktor 1,5. Die Lande- und Wegprüfung verwendet dieselben Hexdaten. Erhöhte Requisiten behalten ihre lokale Auflage und Modellgröße. [Kartenabdeckung und Messwerte](tasks/PLANETEN_KLIPPEN_15_2026_12_04.md).
