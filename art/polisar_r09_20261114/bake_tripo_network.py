@@ -12,6 +12,7 @@ from mathutils.bvhtree import BVHTree
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
 from author_tripo_network import NETWORK, write
+from author_tripo_clinic import CLINIC
 from assemble_tripo_production import CORRIDOR_LENGTHS, CORRIDOR_WIDTH, NETWORK_MODULES
 from build_tripo_lobby import mesh_blockers
 from build_original_shops import EXTRA_ROOMS, ShopPlacement, blocked_cells
@@ -49,7 +50,8 @@ def bake(geometry_data, center, size_scale, yaw, height):
 
 
 def main():
-    layout = json.loads(NETWORK.read_text(encoding="utf-8"))
+    source = CLINIC if "--clinic" in sys.argv else NETWORK
+    layout = json.loads(source.read_text(encoding="utf-8"))
     original_placements = {name: placement for name, _, _, _, placement in EXTRA_ROOMS}
     for shop in layout["shop_modules"].values():
         points, faces = geometry(KIT / shop["file"])
@@ -75,7 +77,7 @@ def main():
         blocked.update(map(tuple, cells))
         print(f"POLISAR_TRIPO_RASTER {module['id']} blockers={len(cells)}")
     layout["network_blocked_cells"] = sorted(blocked)
-    write(layout)
+    write(layout, source)
 
 
 if __name__ == "__main__":

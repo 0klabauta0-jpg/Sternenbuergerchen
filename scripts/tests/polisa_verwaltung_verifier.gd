@@ -17,12 +17,15 @@ const TIMEOUT_MS := 90000
 const STATION_ORIGIN := Vector2(0, -70)
 const NETWORK_REVISION := "polisar_tripo_network"
 const NETWORK_FACTS := "res://art/polisar_r09_20261114/layout_tripo_network_compiled.json"
+const CLINIC_FITOUT_REVISION := "polisar_tripo_clinic"
+const CLINIC_FITOUT_FACTS := "res://art/polisar_r09_20261114/layout_tripo_clinic_compiled.json"
 
 func _network_shop_geometry(rig: Dictionary, shop: Dictionary) -> Dictionary:
 	var revision: String = rig.map.get("_extension_metadata").get("place_world", {}).get("layout_revision", "")
-	if revision != NETWORK_REVISION:
+	if revision not in [NETWORK_REVISION, CLINIC_FITOUT_REVISION]:
 		return shop
-	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(NETWORK_FACTS))
+	var fact_path := CLINIC_FITOUT_FACTS if revision == CLINIC_FITOUT_REVISION else NETWORK_FACTS
+	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(fact_path))
 	var module: Dictionary = facts.shop_modules[shop.id]
 	var result := shop.duplicate()
 	var door := Vector2(float(module.door[0]), float(module.door[1]))

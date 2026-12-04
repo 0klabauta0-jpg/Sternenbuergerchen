@@ -16,25 +16,24 @@ ADMINISTRATION=FIELD and os.environ.get('SB_POLISA_ADMINISTRATION')=='1'
 CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
 SHOPS = CLINIC and os.environ.get("SB_POLISA_SHOPS") == "1"
 SHOPS_EXTRA = SHOPS and os.environ.get("SB_POLISA_SHOPS_EXTRA") == "1"
-TRIPO_NETWORK = os.environ.get("SB_POLISA_TRIPO_NETWORK") == "1"
+TRIPO_CLINIC = os.environ.get("SB_POLISA_TRIPO_CLINIC_FITOUT") == "1"
+TRIPO_NETWORK = TRIPO_CLINIC or os.environ.get("SB_POLISA_TRIPO_NETWORK") == "1"
 TRIPO_PRODUCTION = TRIPO_NETWORK or bool(os.environ.get("SB_POLISA_TRIPO_PRODUCTION_FACTS"))
 ADOPT_FIELD = os.environ.get("SB_POLISA_ADOPT_FIELD") == "1"
+PRODUCTION_VARIANT = "tripo_clinic" if TRIPO_CLINIC else "tripo_network" if TRIPO_NETWORK else "tripo_production"
 if TRIPO_PRODUCTION:
  if not SHOPS_EXTRA:
   raise ValueError("The Tripo production candidate requires the five-shop layout")
- OUT = OUT / ("tripo_network" if TRIPO_NETWORK else "tripo_production")
+ OUT = OUT / PRODUCTION_VARIANT
 OUT.mkdir(parents=True,exist_ok=True)
-SOURCE=ART/('layout_tripo_network.json' if TRIPO_NETWORK else 'layout_tripo_production.json' if TRIPO_PRODUCTION else 'layout_shops_extra.json' if SHOPS_EXTRA else 'layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
+SOURCE=ART/(f'layout_{PRODUCTION_VARIANT}.json' if TRIPO_PRODUCTION else 'layout_shops_extra.json' if SHOPS_EXTRA else 'layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
 L=json.loads(SOURCE.read_text(encoding='utf-8'))
-PRODUCTION_VARIANT = "tripo_network" if TRIPO_NETWORK else "tripo_production"
 PRODUCTION_VISUAL = f"res://scenes/terrain/polisa_station_{PRODUCTION_VARIANT}_visual.tscn"
 if TRIPO_PRODUCTION and ADOPT_FIELD:
- from assemble_tripo_production import ASSETS, MODULES, NETWORK_MODULES, SCENES
- production_assets = [*(ROOT / ASSETS.removeprefix("res://") / file for file in MODULES.values()),
+ from assemble_tripo_production import ASSETS, SCENES, resources_for
+ production_assets = [*(ROOT / resource.removeprefix("res://") for resource in resources_for(PRODUCTION_VARIANT).values()),
                       ROOT / PRODUCTION_VISUAL.removeprefix("res://"), SCENES / f"polisa_station_{PRODUCTION_VARIANT}_assembly.tscn"]
  lobby_model = ROOT / ASSETS.removeprefix("res://") / "polisar_lobby_tripo_large.glb"
- if TRIPO_NETWORK:
-  production_assets.extend(ROOT / resource.removeprefix("res://") for resource in NETWORK_MODULES.values())
  if not all(path.is_file() for path in [*production_assets, lobby_model]):
   raise FileNotFoundError("The assembled production scene and every Tripo module are required for adoption")
  if hashlib.sha256(lobby_model.read_bytes()).hexdigest() != L["production_lobby"]["mesh_sha256"]:
@@ -126,8 +125,8 @@ if shop_pockets:
    tile.update(walkable=False, blocks_los=True, object_height=3, cover_value=60)
  walk-=shop_pockets
 if TRIPO_NETWORK:
- # Enclosed deck beside the lobby belongs to the station skin. It has no
- # pedestrian entrance and the exposed floor does not itself block sight.
+ # Narrow deck pockets between walls and fittings have no pedestrian
+ # entrance. Exclude only the cut-off hexes, leaving sight to actual meshes.
  skin=[wr(bounds) for bounds in L['network_enclosed_deck']]
  enclosed={g for g in walk-seen if any(inside(plane(g),bounds) for bounds in skin)}
  for tile in tiles:
@@ -159,10 +158,11 @@ derived={k:L[k] for k in ['schema','revision','display_name','origin_plane','spa
 derived['decks']=decks;derived['layout_sha256']=hashlib.sha256(SOURCE.read_bytes()).hexdigest()
 if TRIPO_PRODUCTION: derived['production_lobby']=L['production_lobby']
 if TRIPO_NETWORK: derived['network_modules']=L['network_modules']
+if TRIPO_CLINIC: derived['fitout']=L['fitout']
 if ADMINISTRATION: derived['administration']=L['administration']
 if CLINIC: derived['medical']=L['medical']
 if SHOPS: derived['shop_modules']={room_id:{k:v for k,v in shop.items() if k not in ('blocked_cells', 'atlas')} for room_id,shop in L['shop_modules'].items()}
-(ART/('layout_tripo_network_compiled.json' if TRIPO_NETWORK else 'layout_tripo_production_compiled.json' if TRIPO_PRODUCTION else 'layout_shops_extra_compiled.json' if SHOPS_EXTRA else 'layout_shops_compiled.json' if SHOPS else 'layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+(ART/(f'layout_{PRODUCTION_VARIANT}_compiled.json' if TRIPO_PRODUCTION else 'layout_shops_extra_compiled.json' if SHOPS_EXTRA else 'layout_shops_compiled.json' if SHOPS else 'layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 room_anchors={}
 for room in L['rooms']:
  g=nearest(world(room['service_anchor']),walk)
@@ -237,7 +237,7 @@ if FIELD and (SHOPS_EXTRA or ADOPT_FIELD):
  assert data["markers"].keys() - {"administration_terminal", "medical_treatment"} <= live["markers"].keys()
  live["tiles"] = tiles
  if TRIPO_PRODUCTION and any((live["markers"][k]["x"], live["markers"][k]["y"]) != (m["x"], m["y"])
-                             for k, m in data["markers"].items()):
+                             for k, m in data["markers"].items() if not (TRIPO_CLINIC and k == "medical_treatment")):
   raise ValueError("The Tripo production revision must retain the existing station anchors")
  for key, marker in data["markers"].items():
   live["markers"].setdefault(key, marker.copy()).update(x=marker["x"], y=marker["y"])

@@ -136,8 +136,8 @@ def trim_concourse(layout):
                                 "room": "concourse_end"})
 
 
-def write(layout):
-    NETWORK.write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+def write(layout, path=NETWORK):
+    path.write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
 def main():

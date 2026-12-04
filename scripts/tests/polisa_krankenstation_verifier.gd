@@ -25,7 +25,7 @@ func _check_historical_station_maps() -> void:
 	var revisions := [PREVIOUS.POLISA_FINGERPRINT, PREVIOUS.POLISA_BEFORE_ADMINISTRATION_FINGERPRINT,
 		PREVIOUS.POLISA_BEFORE_CLINIC_FINGERPRINT, PREVIOUS.POLISA_BEFORE_ORIGINAL_MODULES_FINGERPRINT,
 		PREVIOUS.POLISA_BEFORE_REMAINING_ORIGINAL_SHOPS_FINGERPRINT, PREVIOUS.POLISA_BEFORE_TRIPO_PRODUCTION_FINGERPRINT,
-		PREVIOUS.POLISA_BEFORE_TRIPO_NETWORK_FINGERPRINT]
+		PREVIOUS.POLISA_BEFORE_TRIPO_NETWORK_FINGERPRINT, PREVIOUS.POLISA_BEFORE_TRIPO_CLINIC_FINGERPRINT]
 	for index in revisions.size():
 		var reference := PREVIOUS.reference_for_checkpoint(PREVIOUS.POLISA, PREVIOUS.POLISA_MAP_ID, revisions[index])
 		var map := PREVIOUS.load_previous(PREVIOUS.POLISA, reference)
@@ -81,13 +81,14 @@ func _walk_and_treat(landed: Dictionary) -> void:
 	if not _check(await _click(_button(station, CLINIC_WALK_BUTTON)), "Der sichtbare Klinikknopf löst den Gehauftrag aus"):
 		return
 
-	var trace := await _trace_clinic_walk(landed, initial_grid, clinic_grid)
+	var geometry := _clinic_geometry(landed.map)
+	var trace := await _trace_clinic_walk(landed, initial_grid, clinic_grid, geometry)
 	var endpoint: Dictionary = sim.call("get_hex_unit_state", PATIENT_ID)
 	if not _check(trace.arrived and not endpoint.is_empty() and HEX_GRID.distance(endpoint.grid, clinic_grid) <= 1,
 		"Die autoritative Bodenposition erreicht das Behandlungshex oder seinen unmittelbaren Zugang"):
 		return
 	_check(trace.corridor and trace.door and int(trace.cells) > 5, "Die echte Route passiert Ostgang und Türöffnung")
-	_check_clinic_walls(terrain)
+	_check_clinic_walls(terrain, geometry.corridor)
 	_check(int(actor.call("get_health")) == injured, "Die Gesundheit ändert sich erst mit dem Behandlungsbefehl")
 	if not _check(await _wait(func():
 		var current := _button(station, CLINIC_TREAT_BUTTON)
@@ -121,8 +122,23 @@ func _clinic_row() -> Dictionary:
 			return row
 	return {}
 
-func _trace_clinic_walk(landed: Dictionary, initial: Vector2i, clinic: Vector2i) -> Dictionary:
+func _clinic_geometry(map: TerrainMapData) -> Dictionary:
+	var revision: String = map.get("_extension_metadata").get("place_world", {}).get("layout_revision", "")
+	if revision != CLINIC_FITOUT_REVISION:
+		return {"corridor": Rect2(34.0, -23.124, 6, 44.124), "door": Vector2(37, -23.4), "door_width": 4.3}
+	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CLINIC_FITOUT_FACTS))
+	for deck: Dictionary in facts.decks:
+		if deck.id == "medical_corridor":
+			var bounds: Array = deck.rect
+			return {"corridor": Rect2(bounds[0], bounds[1], bounds[2]-bounds[0], bounds[3]-bounds[1]),
+				"door": Vector2(facts.medical.door[0], facts.medical.door[1]), "door_width": float(facts.medical.door_width)}
+	return {}
+
+func _trace_clinic_walk(landed: Dictionary, initial: Vector2i, clinic: Vector2i, geometry: Dictionary) -> Dictionary:
 	var visited := {initial:true}
+	var hall: Rect2 = geometry.corridor
+	var doorway: Vector2 = geometry.door
+	var half_width: float = float(geometry.door_width) * .5
 	var corridor := false
 	var door := false
 	var deadline := Time.get_ticks_msec() + 150000
@@ -132,8 +148,8 @@ func _trace_clinic_walk(landed: Dictionary, initial: Vector2i, clinic: Vector2i)
 			visited[state.grid] = true
 			var position: Vector2 = landed.terrain.call("grid_to_world", state.grid)
 			var local := STATION.iso_to_plane(position) - STATION_ORIGIN
-			corridor = corridor or (local.x >= 34.0 and local.x <= 40.0 and local.y >= -18.0 and local.y <= 12.0)
-			if not door and local.x >= 34.85 and local.x <= 39.15 and local.y >= -25.7 and local.y <= -23.0:
+			corridor = corridor or (hall.has_point(local) and absf(local.y - hall.get_center().y) < hall.size.y * .24)
+			if not door and absf(local.x - doorway.x) <= half_width and absf(local.y - doorway.y) <= 1.45:
 				door = true
 				if _capture_enabled():
 					await _capture(landed.view, position, "polisar_krankenstation_tuer")
@@ -144,10 +160,10 @@ func _trace_clinic_walk(landed: Dictionary, initial: Vector2i, clinic: Vector2i)
 	print("POLISAR_CLINIC_WALK_TIMEOUT patient=",PATIENT_ID," cells=",visited.size()," clinic=",_clinic_row())
 	return {"arrived":false,"corridor":corridor,"door":door,"cells":visited.size()}
 
-func _check_clinic_walls(terrain: Node) -> void:
+func _check_clinic_walls(terrain: Node, hall: Rect2) -> void:
 	var walls_present := true
-	for wall_x: float in [34.2, 39.8]:
-		var plane := Vector2(wall_x, 0) + STATION_ORIGIN
+	for wall_x: float in [hall.position.x + .26, hall.end.x - .26]:
+		var plane := Vector2(wall_x, hall.get_center().y) + STATION_ORIGIN
 		var probe := Vector2(64.0 * (plane.x - plane.y), 32.0 * (plane.x + plane.y))
 		var center: Vector2i = terrain.call("world_to_grid", probe)
 		var wall := false

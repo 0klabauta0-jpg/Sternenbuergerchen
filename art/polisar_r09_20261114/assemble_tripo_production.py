@@ -22,6 +22,8 @@ NETWORK_MODULES = {
     "service_west": ASSETS + "polisar_tripo_verwaltungsgang.glb",
     "service_east": ASSETS + "polisar_tripo_klinikgang.glb",
 }
+CLINIC_FURNISHING = ASSETS + "polisar_tripo_klinik_fitout.glb"
+CLINIC_MONITOR = ASSETS + "polisar_tripo_klinik_monitorwagen.glb"
 CORRIDOR_LENGTHS = {"straight": 12.0, "service_west": 43.0, "service_east": 44.124}
 CORRIDOR_WIDTH = 6.396
 
@@ -98,7 +100,8 @@ def assemble(layout):
             room = layout[name]
             x, z = room["door"]
             half_width = room["door_width"] / 2
-            floor(name + "_threshold", (x - half_width, z - 1.2, x + half_width, rect[3]), .02)
+            floor(name + "_threshold", (x - half_width, z - room.get("threshold_depth", 1.2),
+                                        x + half_width, rect[3]), .02)
             walking_floor = room["fitout_floor"]
             if name == "administration":
                 walking_floor = (*walking_floor[:3], room["blockers"][3][1] - .02)
@@ -153,6 +156,10 @@ def assemble(layout):
     for index, x in enumerate(range(-40, 41, 10)):
         mount(f"DeckSaddle_{index}", (x - 2, -.51, axle_z), (x + 2, -.51, axle_z), .43)
     place("TripoServiceFitout", "fitout", (0, 0, 0), scaled((1, 1, 1)))
+    for item in layout.get("fitout", []):
+        if item["kind"] == "monitor":
+            x, z = item["center"]
+            place("TripoKlinikMonitorwagen", "clinic_monitor", (x, .017, z), scaled((1, 1, 1)))
     for module in layout.get("network_modules", []):
         x, z = module["center"]
         width, length = module["size"]
@@ -168,10 +175,18 @@ def assemble(layout):
     return placements
 
 
-def write_scene(placements, variant):
+def resources_for(variant):
     resources = {part: ASSETS + file for part, file in MODULES.items()}
-    if variant == "tripo_network":
+    if variant in ("tripo_network", "tripo_clinic"):
         resources.update(NETWORK_MODULES)
+    if variant == "tripo_clinic":
+        resources["fitout"] = CLINIC_FURNISHING
+        resources["clinic_monitor"] = CLINIC_MONITOR
+    return resources
+
+
+def write_scene(placements, variant):
+    resources = resources_for(variant)
     ids = {part: str(index + 1) for index, part in enumerate(resources)}
     lines = [f"[gd_scene load_steps={len(resources) + 1} format=3]", ""]
     for part, path in resources.items():
@@ -189,7 +204,7 @@ def write_scene(placements, variant):
 
 
 def main():
-    variant = "tripo_network" if "--network" in sys.argv else "tripo_production"
+    variant = "tripo_clinic" if "--clinic" in sys.argv else "tripo_network" if "--network" in sys.argv else "tripo_production"
     layout = json.loads((ART / f"layout_{variant}_compiled.json").read_text(encoding="utf-8"))
     placements = assemble(layout)
     write_scene(placements, variant)

@@ -249,11 +249,16 @@ func _build_open_room(entry: Dictionary, layout: Dictionary, connected_layout: b
 			_box(frame, Vector3(.20, clear_height, .47), Vector3(doorway.x + side * (half_width + .10), clear_height * .5, doorway.y))
 		_box(frame, Vector3(half_width * 2.0 + .40, .22, .47), Vector3(doorway.x, clear_height + .11, doorway.y))
 		_commit(frame, "AdministrationDoorFrame" if entry.id == "administration" else "MedicalDoorFrame", HULL, false)
-	_label(String(entry.title), Vector3(doorway.x, 5.0, doorway.y + 1.25), .058 if connected_layout else .030, false, false)
+	var room_title_size := float(layout.get("entry_label_size", .058 if connected_layout else .030))
+	_label(String(entry.title), Vector3(doorway.x, 5.0, doorway.y + 1.25), room_title_size, false, false)
 	if entry.id == "administration":
 		_label("Datenterminal", Vector3(float(layout.terminal_model[0]), 5.3, float(layout.terminal_model[1])), .034, false, true)
 	else:
-		_label("Behandlungsplatz", Vector3(float(layout.bed_model[0]), 5.3, float(layout.bed_model[1])), .034, false, true)
+		var details: Dictionary = layout.get("treatment_label", {})
+		var treatment: Array = details.get("position", layout.bed_model)
+		var label_height := float(details.get("height", 5.3))
+		var label_size := float(details.get("pixel_size", .034))
+		_label("Behandlungsplatz", Vector3(float(treatment[0]), label_height, float(treatment[1])), label_size, false, true)
 	return true
 
 func _build_original_axis_equipment(engineering: Dictionary, add_mounts: bool) -> PackedStringArray:
