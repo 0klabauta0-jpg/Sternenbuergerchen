@@ -172,6 +172,34 @@ func _run() -> void:
 	var invalid: Dictionary = current.duplicate(true)
 	invalid.hex_tactical.base_personnel.units.campaign_pilot.status = 7
 	_check(not store.validate_payload(invalid).ok,"malformed hex base person rejects restore")
+	# Typfremde Werte (beschaedigte Datei) muessen abgelehnt werden, ohne die Pruefung mit Skriptfehler abzubrechen.
+	var malformed: Array = []
+	var bad_schema: Dictionary = current.duplicate(true)
+	bad_schema.schema_version = "1"
+	malformed.append(["schema_version as text", bad_schema, "invalid_checkpoint"])
+	var bad_fleet_pilot: Dictionary = current.duplicate(true)
+	for ship: Dictionary in bad_fleet_pilot.fleet:
+		if String(ship.definition.get("craft_id", "")) == craft: ship.pilot_id = 5
+	malformed.append(["fleet pilot_id as number", bad_fleet_pilot, "invalid_hex_checkpoint_transport"])
+	var bad_home: Dictionary = current.duplicate(true)
+	bad_home.hex_tactical.transport[craft].home = "ja"
+	malformed.append(["transport home as text", bad_home, "invalid_hex_transport"])
+	var bad_transport_pilot: Dictionary = current.duplicate(true)
+	bad_transport_pilot.hex_tactical.transport[craft].pilot = 5
+	malformed.append(["transport pilot as number", bad_transport_pilot, "invalid_hex_transport"])
+	var bad_craft_type: Dictionary = current.duplicate(true)
+	bad_craft_type.craft.definition.craft_type = 5
+	malformed.append(["primary craft_type as number", bad_craft_type, "invalid_campaign_craft"])
+	var bad_lost: Dictionary = current.duplicate(true)
+	bad_lost.craft.definition.craft_type = "jaeger"
+	bad_lost["lost_craft"] = [{"craft_id":"lost_1","definition":{"craft_id":"lost_1","craft_type":5}}]
+	malformed.append(["lost craft_type as number", bad_lost, "invalid_campaign_craft"])
+	for spec: Array in malformed:
+		var verdict: Variant = store.validate_payload(spec[1])
+		_check(verdict is Dictionary and not verdict.get("ok", true) and verdict.get("reason") == spec[2],
+			"malformed %s is rejected as %s (%s)" % [spec[0], spec[2], str(verdict)])
+	var side_backed: Variant = store._side_recruit_backed("job_1_1", {"job:completed:1":{"side":"ja","reward":{"recruits":1}}})
+	_check(side_backed is bool and side_backed == false, "side receipt with text flag backs no recruit (%s)" % str(side_backed))
 	flow.queue_free()
 	await process_frame
 	print("BASE_PERSONNEL failed=",failed)

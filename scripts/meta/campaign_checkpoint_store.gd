@@ -93,7 +93,7 @@ static func validate_payload(payload: Dictionary) -> Dictionary:
 		if typeof(digest) != TYPE_STRING or digest.length() != 64: return {"ok":false,"reason":"invalid_active_retirement"}
 		for letter in digest:
 			if not String(letter) in "0123456789abcdef": return {"ok":false,"reason":"invalid_active_retirement"}
-	if payload.get("schema_version") != 1 or typeof(payload.get("roster")) != TYPE_ARRAY or payload.roster.size() < 2 or payload.roster.size() > 64 or typeof(payload.get("craft")) != TYPE_DICTIONARY:
+	if typeof(payload.get("schema_version")) not in [TYPE_INT, TYPE_FLOAT] or payload.get("schema_version") != 1 or typeof(payload.get("roster")) != TYPE_ARRAY or payload.roster.size() < 2 or payload.roster.size() > 64 or typeof(payload.get("craft")) != TYPE_DICTIONARY:
 		return {"ok":false,"reason":"invalid_checkpoint"}
 	var ids: Array = []
 	# Respawn: wer gestorben ist oder auf Abholung wartet, steht wie ein Angeworbener als "station" in der Basis.
@@ -143,7 +143,7 @@ static func validate_payload(payload: Dictionary) -> Dictionary:
 	if String(leader.get("roster_role_category", "")) != "operator" or String(pilot.get("roster_role_category", "")) != "pilot" or not _positive_number(leader.get("skill_leadership", Dictionary(leader.get("skill_values", {})).get("leadership", 0))) or not _positive_number(pilot.get("dropship_piloting")):
 		return {"ok":false,"reason":"invalid_campaign_roles"}
 	var craft: Dictionary = payload.craft
-	if typeof(craft.get("definition")) != TYPE_DICTIONARY or String(craft.definition.get("craft_id", "")).is_empty() or typeof(craft.get("pilot_id")) != TYPE_STRING or not String(craft.pilot_id) in ([""] + ids) or (craft.definition.get("craft_type") != "dropship" and not _lost_dropship_recorded(payload)):
+	if typeof(craft.get("definition")) != TYPE_DICTIONARY or String(craft.definition.get("craft_id", "")).is_empty() or typeof(craft.get("pilot_id")) != TYPE_STRING or not String(craft.pilot_id) in ([""] + ids) or typeof(craft.definition.get("craft_type")) != TYPE_STRING or (craft.definition.get("craft_type") != "dropship" and not _lost_dropship_recorded(payload)):
 		return {"ok":false,"reason":"invalid_campaign_craft"}
 	for field in ["staged_unit_ids", "staged_fireteam_ids", "fireteam_definitions"]:
 		if craft.has(field) and typeof(craft[field]) != TYPE_ARRAY:
@@ -337,7 +337,7 @@ static func validate_payload(payload: Dictionary) -> Dictionary:
 static func _lost_dropship_recorded(payload: Dictionary) -> bool:
 	if typeof(payload.get("lost_craft")) != TYPE_ARRAY: return false
 	for lost: Variant in payload.lost_craft:
-		if typeof(lost) == TYPE_DICTIONARY and typeof(lost.get("definition")) == TYPE_DICTIONARY and lost.definition.get("craft_type") == "dropship" and String(lost.definition.get("craft_id", "")) == String(lost.get("craft_id", "x")):
+		if typeof(lost) == TYPE_DICTIONARY and typeof(lost.get("definition")) == TYPE_DICTIONARY and typeof(lost.definition.get("craft_type")) == TYPE_STRING and lost.definition.get("craft_type") == "dropship" and String(lost.definition.get("craft_id", "")) == String(lost.get("craft_id", "x")):
 			return true
 	return false
 ## Nebenauftraege (N1): Eine Person "<auftrag>_<n>_<i>" (i ab 1) ist durch den Nebenauftragsbeleg "<auftrag>:completed:<n>"
@@ -348,7 +348,7 @@ static func _side_recruit_backed(unit_id: String, receipts: Variant) -> bool:
 	if parts.size() < 3 or not parts[parts.size() - 1].is_valid_int() or not parts[parts.size() - 2].is_valid_int(): return false
 	var job_id := "_".join(parts.slice(0, parts.size() - 2))
 	var receipt: Variant = Dictionary(receipts).get("%s:completed:%d" % [job_id, parts[parts.size() - 2].to_int()])
-	if typeof(receipt) != TYPE_DICTIONARY or Dictionary(receipt).get("side") != true or typeof(Dictionary(receipt).get("reward")) != TYPE_DICTIONARY: return false
+	if typeof(receipt) != TYPE_DICTIONARY or typeof(Dictionary(receipt).get("side")) != TYPE_BOOL or Dictionary(receipt).get("side") != true or typeof(Dictionary(receipt).get("reward")) != TYPE_DICTIONARY: return false
 	var index: int = parts[parts.size() - 1].to_int()
 	return index >= 1 and index <= int(Dictionary(Dictionary(receipt).reward).get("recruits", 0))
 ## Gefallenenliste: Array aus Dictionaries mit nicht leerem String unit_id; die drei anderen Schluessel sind optional, aber Strings.
@@ -409,7 +409,7 @@ static func _validate_hex_payload(payload: Dictionary, roster_ids: Array) -> Dic
 	var assigned_teams: Dictionary = {}
 	for craft_id in payload.hex_tactical.transport:
 		var transport: Variant = payload.hex_tactical.transport[craft_id]
-		if not ships.has(craft_id) or not transport is Dictionary or transport.size() != (4 if transport.has("gunner") else 3) or transport.get("home") != true or not transport.get("teams") is Dictionary or transport.get("pilot") != ships[craft_id].get("pilot_id", "") or ships[craft_id].get("location", "homebase") not in ["homebase", "waiting_pad"]:
+		if not ships.has(craft_id) or not transport is Dictionary or transport.size() != (4 if transport.has("gunner") else 3) or transport.get("home") != true or not transport.get("teams") is Dictionary or typeof(ships[craft_id].get("pilot_id", "")) != TYPE_STRING or transport.get("pilot") != ships[craft_id].get("pilot_id", "") or ships[craft_id].get("location", "homebase") not in ["homebase", "waiting_pad"]:
 			return {"ok":false,"reason":"invalid_hex_checkpoint_transport"}
 		var craft_members: Array = []
 		for team in transport.teams:
