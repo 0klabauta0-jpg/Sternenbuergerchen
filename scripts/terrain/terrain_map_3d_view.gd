@@ -1144,7 +1144,8 @@ var _cliff_rubble_collect: Array = []
 var _cliff_rubble_visible: bool = true
 var _cliff_rubble_active: bool = false
 var _cliff_foot_sand_active: bool = false
-## Review GE7: Lesekopie des Blut-Schalters je render_map (-1 = noch nicht gelesen, 0 aus, 1 an).
+## Review GE7: Lesekopie des Blut-Schalters (-1 = noch nicht gelesen, 0 aus, 1 an); verworfen in render_map und
+## refresh_landscape_mode (Esc-Einstellungen angewendet).
 var _e2_blood_visible: int = -1
 var _space_station_model_count: int = 0
 var _space_station_textured_surface_count: int = 0
@@ -6309,7 +6310,11 @@ func get_landscape_height_field():
 
 
 ## Esc-Einstellungen: Schalter "Gelaende: Landschaft / Hexfelder" umgelegt -> Karte neu aufbauen, wenn er hier wirkt.
+## global_escape_menu._apply_runtime_settings ruft das bei jedem Anwenden der Einstellungen ueber die Gruppe auf.
 func refresh_landscape_mode() -> void:
+	# Review GE7: Lesekopie des Blut-Schalters verwerfen; das naechste neu gebaute Stueck liest den Schalter neu.
+	# Schon gebaute (und zwischengespeicherte) Stuecke behalten ihren Stand bis zum naechsten Kartenaufbau.
+	_e2_blood_visible = -1
 	if _terrain_map_data == null or _regional_tiles_by_chunk.is_empty() or _terrain_resource_prefill_only:
 		return
 	var wanted: bool = _reference_surface == null and LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
@@ -6820,11 +6825,15 @@ func _add_tile_visual(tile_data) -> void:
 
 
 ## Review GE7: Blut-Schalter nur beim ersten Blutobjekt je render_map aus der Einstellungsdatei lesen (Lesekopie der Ansicht,
-## die Einstellung bleibt Wahrheit). Spaeter nachgeladene Stuecke desselben Aufbaus verwenden dieselbe Kopie.
+## die Einstellung bleibt Wahrheit). Spaeter nachgeladene Stuecke verwenden dieselbe Kopie, bis render_map oder das Anwenden
+## der Esc-Einstellungen (refresh_landscape_mode) sie verwirft. Nicht-E2-Objekte enden vor jedem Regelaufruf.
 func _e2_skip_visual(object_type_id: String) -> bool:
-	if _e2_blood_visible < 0 and bool(E2_OBJECT_RULES_SCRIPT.call("is_blood", object_type_id)):
+	var type_id: String = object_type_id.strip_edges().to_lower()
+	if not type_id.begins_with("e2_"):
+		return false
+	if _e2_blood_visible < 0 and bool(E2_OBJECT_RULES_SCRIPT.call("is_blood", type_id)):
 		_e2_blood_visible = 1 if bool(E2_OBJECT_RULES_SCRIPT.call("show_blood")) else 0
-	return bool(E2_OBJECT_RULES_SCRIPT.call("skip_visual", object_type_id, self, _e2_blood_visible))
+	return bool(E2_OBJECT_RULES_SCRIPT.call("skip_visual", type_id, self, _e2_blood_visible))
 
 
 func _add_glut_bridge_rails(tile_data, top_y: float) -> void:
