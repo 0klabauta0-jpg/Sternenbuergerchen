@@ -22,7 +22,7 @@ SITES = {
     "trade_outpost": {
         "fingerprint": "5d38a26a184a40e30fc21dc7c224079f0ce42d5071da6b49a5368e0987f8e1f0",
         "plateau": (-48, 66),
-        "routes": (((-33, 18), 0, 1, 2), ((-24, 26), 4, 5, 4)),
+        "routes": (((-24, 16), 3, 4, 2), ((-24, 26), 4, 5, 4)),
     },
     "windbruch_outpost": {
         "fingerprint": "ac0dce08f52e9f54a925b48014d4c1b2522321c3865959f8198093e04703d199",

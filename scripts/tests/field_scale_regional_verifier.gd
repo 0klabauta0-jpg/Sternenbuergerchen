@@ -79,7 +79,7 @@ func _verify_plateau_routes(path: String, current: TerrainMapData, presentation:
 		_check(is_equal_approx(float(prop.scale), 0.96 * SCALE.UNITS_PER_METER) and not prop.has("vertical_scale"),
 			path + " plateau uses three times the base width, depth and height")
 		var center_cell := HexGrid.round_axial(HexGrid.plane_to_axial(center))
-		_check(not terrain.is_walkable(center_cell), path + " plateau has a physical blocker")
+		_check(not terrain.is_walkable(center_cell) and terrain.blocks_los_at_grid(center_cell), path + " plateau has a physical blocker")
 	_check(plateaus > 0, path + " has an authored plateau rock")
 	terrain.free()
 	var reference: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CHECKPOINT.PLANET_CLIFFS_REFERENCES[path]))
