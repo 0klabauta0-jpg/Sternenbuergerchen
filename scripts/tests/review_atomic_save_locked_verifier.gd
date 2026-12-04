@@ -51,6 +51,24 @@ func fail_first_move_foreign_target(_temporary: String, target: String, _backup:
 	foreign.close()
 	return {"ok": false, "restored": false, "backup_retained": false, "target_present": true, "win32_error": 183}
 
+## Vorhandenes Ziel geht beim Austausch verloren, ohne dass eine Sicherung entsteht.
+func fail_target_lost_without_backup(_temporary: String, target: String, _backup: String) -> Dictionary:
+	DirAccess.rename_absolute(target, target + ".gone")
+	return {"ok": false, "restored": false, "backup_retained": false, "target_present": false, "win32_error": 1176}
+
+## Ziel fehlte, ein fremder Schreiber legt es an, der native Teil meldet es aber nicht.
+func fail_first_move_unreported_target(_temporary: String, target: String, _backup: String) -> Dictionary:
+	var foreign := FileAccess.open(target, FileAccess.WRITE)
+	foreign.store_string("unreported-writer")
+	foreign.close()
+	return {"ok": false, "restored": false, "backup_retained": false, "target_present": false, "win32_error": 32}
+
+func remove_temporaries(path: String) -> void:
+	var absolute := ProjectSettings.globalize_path(path)
+	for name in DirAccess.get_files_at(absolute.get_base_dir()):
+		if name.begins_with(absolute.get_file() + ".tmp-"):
+			DirAccess.remove_absolute(absolute.get_base_dir().path_join(name))
+
 func leftover_temporaries(path: String) -> int:
 	var absolute := ProjectSettings.globalize_path(path)
 	var count := 0
@@ -107,6 +125,27 @@ func _run() -> void:
 	var foreign_result := ATOMIC.write_bytes(foreign_path, replacement, Callable(), fail_first_move_foreign_target)
 	check(foreign_result != OK and foreign_result != ERR_BUSY and FileAccess.get_file_as_string(foreign_path) == "foreign-writer", "first save racing a foreign creator keeps foreign target")
 	check(not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(foreign_path) + ".write-lock") and leftover_temporaries(foreign_path) == 0, "first save racing a foreign creator releases lock and temporary")
+	var lost_path := "user://review_atomic_first_save/lost.json"
+	var lost_lock := ProjectSettings.globalize_path(lost_path) + ".write-lock"
+	remove_if_present(lost_path)
+	remove_temporaries(lost_path)
+	var lost_file := FileAccess.open(lost_path, FileAccess.WRITE)
+	lost_file.store_string("only-copy")
+	lost_file.close()
+	check(ATOMIC.write_bytes(lost_path, replacement, Callable(), fail_target_lost_without_backup) == ERR_BUSY, "existing target lost without backup keeps busy result")
+	check(DirAccess.dir_exists_absolute(lost_lock) and leftover_temporaries(lost_path) == 1, "existing target lost without backup keeps lock and one temporary")
+	check(ATOMIC.write_text(lost_path, "must-not-replace") == ERR_BUSY and leftover_temporaries(lost_path) == 1, "existing target lost without backup rejects retry")
+	remove_temporaries(lost_path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(lost_path) + ".gone")
+	DirAccess.remove_absolute(lost_lock)
+	var unreported_path := "user://review_atomic_first_save/unreported.json"
+	var unreported_lock := ProjectSettings.globalize_path(unreported_path) + ".write-lock"
+	remove_if_present(unreported_path)
+	remove_temporaries(unreported_path)
+	check(ATOMIC.write_bytes(unreported_path, replacement, Callable(), fail_first_move_unreported_target) == ERR_BUSY, "first save with unreported foreign target keeps busy result")
+	check(DirAccess.dir_exists_absolute(unreported_lock) and leftover_temporaries(unreported_path) == 1 and FileAccess.get_file_as_string(unreported_path) == "unreported-writer", "first save with unreported foreign target keeps lock, temporary and foreign target")
+	remove_temporaries(unreported_path)
+	remove_if_present(unreported_path)
 	var held := FileAccess.open(MAP_PATH, FileAccess.READ)
 	map.set_map_name("changed map")
 	check(map.save_to_file(MAP_PATH) != OK, "locked map replacement fails")
