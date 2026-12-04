@@ -54,6 +54,22 @@ Vorher 140 Prüfungen, 11 Fehler, alle `FAIL: Polisa fixture <id> has a saved bl
 
 Der Prüfer liest jetzt die Fakten der aktiven Revision und verlangt deren Übereinstimmung mit der Karte. Er prüft alle eingebauten Möbel der Station (Klinik und Verwaltung: zwei Terminals, fünf Betten, drei Schränke, ein Monitor) auf gespeicherte Sperren, verlangt für jedes Ladenzimmer ein Tripo-Originalmodul und behält die Zugangsprüfung aller fünf Läden. Die Höhenprüfungen für Theke und Bank gelten weiter für jede generierte Einrichtung, die eine künftige Revision wieder einführt. Nachher 119 Prüfungen, 0 Fehler. Nachbarn: `field_standard_pads_verifier` 130/0, `polisa_tripo_production_verifier` 35/0, `polisa_actual_station_collision_verifier` 0 Fehler, `prop_scale_verifier` 56/0.
 
+### Fall 2: `base_personnel_runtime_verifier` – Prüfer veraltet, dazu ein kleiner echter Validierungsfehler
+
+Vorher (Wegwerfprofil, unveränderter Stand) 61 PASS, sechs FAIL, danach Skriptfehler und Hänger bis zum Zeitlimit, keine Ergebniszeile:
+`continue restores actual sleeping person and exclusive bed`, `unassigned-team pilot loadout survives checkpoint restore`, `wake frees sleeping person`, `continue retains actual positions/presence and identities`, `pilot loadout survives boarded refresh and second Continue`, `checkpoint accepts any actual roster person as pilot and other person as leader`, dann `SCRIPT ERROR: Invalid access to property or key 'base_personnel'`. Der Prüfer schrieb ohne Wächter in `user://`.
+
+Ursachen, alle im Prüfer:
+- Beide Testspeicherungen riefen `save_home_checkpoint` ohne `force`. Nach dem Startspeicher greift die Hex-Autosave-Drossel und meldet `{"ok":true,"unchanged":true,"throttled":true}` ohne Schreiben (`campaign_start_configuration.gd`, Kommentar „explicit saves bypass the interval only“). Daraus folgen die ersten fünf FAIL. Gleiches Muster nutzt bereits `campaign_housing_hex_verifier`.
+- Mit `force` scheiterte die zweite Speicherung an `runtime_unavailable`: Direkt nach `base_unboard` meldet der Hex-Export `movement_save_pending_stop`; nach einem Simulationstick ist der Stand speicherbar. Der Prüfer wartet jetzt drei Ticks.
+- Die Formatprüfungen setzten das abgeschaffte oberste Feld `base_personnel` mit freien Positionen und `fleet[0] == craft` voraus. Das heutige Hex-Format lehnt diesen Spiegel ab (`_validate_hex_payload`: `invalid_hex_checkpoint_mirror`). Alte Formate werden nicht migriert. Die Prüfungen laufen jetzt auf dem heutigen Format: gültiger Hex-Stand ohne Spiegel, abgelehnter Spiegel, Pilot-/Führertausch über `fleet[].pilot_id` und `hex_tactical.transport`, beschädigte Basisperson.
+
+Die portierte Prüfung mit typfremdem Status (`status = 7`) brachte `_validate_hex_payload` zum Skriptfehler (`Invalid operands 'int' and 'String'`), statt die Datei abzulehnen. Echter, kleiner Fehler in `campaign_checkpoint_store.gd`: typfremder Status wird jetzt mit `invalid_hex_checkpoint_roster` abgelehnt. Der Export schreibt den Status immer als Text.
+
+Nachher 68 PASS, `BASE_PERSONNEL failed=0`, Exit 0. Der Prüfer bricht ohne Wegwerfprofil über `review2_isolated_user_guard.gd` ab.
+
+Nachbarn im Wegwerfprofil: `hex_base_personnel_owner_verifier` 68/0, `campaign_housing_hex_verifier` 44/0 (die `ERROR`-Zeilen zu Stellplatz 1 sind dessen absichtliche Negativprobe). Store-Nachbarn vorher und nachher gleich: `campaign_recruit_checkpoint_verifier` 98/0 (nur nachher), `gunner_checkpoint_20261128_verifier` 23/0 (nur nachher), `campaign_casualty_roster_verifier` 330/0, `main_legacy_checkpoint_verifier` PASS (braucht `POLISA_TEST_PROFILE`; ohne diese Variable meldet er `FAIL: isolated POLISA_TEST_PROFILE required`).
+
 ### Fall 3: `review_p2_resource_preload_verifier` – Engine-Rest des Threaded-Loaders, keine Änderung
 
 Vorher 12 Läufe mit `--verbose` im Wegwerfprofil: jeder Lauf 5/0, in 3 von 12 Läufen `Leaked instance: RefCounted:<id> - Reference count: 0` und `WARNING: ObjectDB instances leaked at exit`. Kein Scriptpfad, keine Ressource.
