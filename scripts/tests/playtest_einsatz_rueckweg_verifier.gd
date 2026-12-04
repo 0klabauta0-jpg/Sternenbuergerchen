@@ -9,9 +9,21 @@ extends "res://scripts/tests/playtest_bedienfaelle_landing_base.gd"
 ##  C) Basisleiste "Sternkarte" -> Sternkarte; dort gibt es ebenso einen erkennbaren Rueckweg zum Einsatz.
 ##  D) Bestandsweg "Ansehen: <Ort>" in der Sternkarte fuehrt in dieselbe Instanz zurueck (kein neuer Einsatz).
 ## Welche Stelle den Rueckweg traegt, ist eine Produktentscheidung (Task-Datei); B/C pruefen nur, dass es einen gibt.
+## Solange sie offen ist, zaehlen fehlende Rueckwege in B/C nicht als Fehlschlag, sondern als "OFFEN (Produktentscheidung)".
+## Echte Fehlschlaege bleiben "failed"; der Exit-Code ist ungleich null, solange etwas fehlschlaegt oder offen ist.
 ## Schreibt Kampagnenstaende nur in ein Wegwerfprofil (review2_isolated_user_guard).
-## Schlusszeile: EINSATZ_RUECKWEG passed=N failed=M
+## Schlusszeile: EINSATZ_RUECKWEG passed=N failed=M offen=K
 
+const TASK_FILE := "docs/tasks/PLAYTEST_BEDIENFAELLE_2026_12_04.md"
+var _open: int = 0
+
+## Offener Punkt mit ausstehender Produktentscheidung: bestanden zaehlt normal, fehlend wird getrennt gefuehrt.
+func _open_item(ok: bool, text: String) -> bool:
+	if ok:
+		return _check(true, text)
+	_open += 1
+	print("OFFEN (Produktentscheidung): " + text)
+	return false
 
 func _visible_buttons(host: Node) -> Array:
 	var out: Array = []
@@ -44,7 +56,7 @@ func _try_return(host: Node, mission: Node, instance_id: int, started_at: int, l
 		var text := _label_of(button)
 		if not text.is_empty() and texts.size() < 40: texts.append(text)
 	print("RUECKWEG_", label, " sichtbare_knoepfe=", texts)
-	if not _check(not candidates.is_empty(), "%s: sichtbarer, bedienbarer Rueckweg zum Einsatz vorhanden (%d Kandidaten)" % [label, candidates.size()]):
+	if not _open_item(not candidates.is_empty(), "%s: sichtbarer, bedienbarer Rueckweg zum Einsatz vorhanden (%d Kandidaten)" % [label, candidates.size()]):
 		return
 	(candidates[0] as BaseButton).pressed.emit()
 	await _refresh(mission.get_node("TacticalController"), 4)
@@ -116,5 +128,10 @@ func _run() -> void:
 	await _end()
 
 func _end() -> void:
-	print("EINSATZ_RUECKWEG passed=%d failed=%d" % [_passed, _failed])
+	if _open > 0:
+		print("EINSATZ_RUECKWEG_HINWEIS %d offene Punkte warten auf eine Produktentscheidung, siehe %s (Fall 3)" % [_open, TASK_FILE])
+	print("EINSATZ_RUECKWEG passed=%d failed=%d offen=%d" % [_passed, _failed, _open])
 	await _finish()
+	# _finish beendet mit 0, wenn nichts fehlschlug; offene Punkte halten den Exit-Code dennoch ungleich null.
+	if _open > 0 and _failed == 0:
+		quit(3)
