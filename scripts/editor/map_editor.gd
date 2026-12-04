@@ -8958,7 +8958,7 @@ func _undo_last_change() -> void:
 	_set_selected_grid_position(grid_position)
 	_restore_explicit_terrain_selection(undo_state)
 	_mark_dirty(true)
-	_sync_external_object_properties()
+	if not restored_grids.is_empty(): _sync_external_object_properties() # reiner Gebaeudeplan aendert keine E2-Objekte
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 
 
@@ -11864,7 +11864,7 @@ func _redo_last_change() -> void:
 	if not restored.is_empty(): _refresh_dirty_visual_neighborhoods(restored)
 	if redo.has("place_presentation_before"): _queue_3d_map_refresh()
 	_mark_dirty(true)
-	_sync_external_object_properties()
+	if not restored.is_empty(): _sync_external_object_properties() # reiner Gebaeudeplan aendert keine E2-Objekte
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 
 
