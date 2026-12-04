@@ -68,5 +68,27 @@ Taktikprofile, Übermalen, Begehbarkeit in Läden, Rückfrage bei ungespeicherte
 Erst rot, dann Änderung, dann grün; danach Nachbar-Verifier (Undo-Transaktionen, Gebäude, Drehen, Skalieren, Marker, E2).
 Ergebnisse siehe Abschnitt Durchführung.
 
+## Durchführung (04.12.2026)
+- ED1 `map_editor.gd`: `_undo_last_change` und `_redo_last_change` werten einen Eintrag mit `place_presentation_before`
+  auch ohne Kacheln als Schritt, rufen `_queue_3d_map_refresh()` und legen den Gegeneintrag ab.
+- ED2 `editor_extern_undo.gd`: neu `single_marker_scope(tile_states, map_data)`; `restore(..., single_scope)` fasst
+  einmalige Marker nur innerhalb dieses Umfangs an. `_restore_tile_from_undo_state` bestimmt den Umfang vor dem
+  Zurückschreiben der Kacheln (Stand vorher aus `tile_dict`, Stand nachher aus der aktuellen Kachel).
+- ED8 `map_editor.gd`: Undo und Redo rufen `_cancel_building_move()`, sobald sie einen Schritt ausführen.
+- Vertrag `editor_building_authoring_contract.md` um Gebäudeplan-Schritt und Undo/Redo-Ende des Verschiebens ergänzt.
+
+Prüfung (rot = unveränderter Code mit erweiterten Verifiern):
+- `editor_polisa_bausteine_verifier` 84/7 → 91/0 (ED1: Setzen, Drehen, Entfernen je Undo/Redo; Daten, Modelle unter
+  `PlaceReferenceDressing`, Undo-/Redo-Tiefe).
+- `editor_verdrahtung_verifier` 77/3 → 80/0 (ED2: Werkzeug-Landepunkt angelegt und gezogen bleibt; E2-Landepunkt folgt seiner Kachel).
+- `editor_object_move_verifier` 29/3 → 32/0 (ED8: Strg+Z und Strg+Y über `_unhandled_input` beenden das Verschieben).
+- Nachbarn unverändert: `editor_building_controls_verifier` 29/0, `editor_building_scale_verifier` 27/0,
+  `editor_rotation_fine_verifier` 25/0, `editor_wall_gate_verifier` 42/0 (Wegwerfprofil unter `%TEMP%\sb_a883`).
+- Vorbestehend rot, vor und nach der Änderung mit denselben FAIL-Zeilen: `task_358_mapeditor_undo_stroke_transactions` 13/4,
+  `editor_e2_bestuecken_verifier` 82/2 (Testkarte ≠ aktuelle GM01-Kopie), `bugfix_map_editor_station_floor_structure_undo` 53/11
+  (Palettenvorschau), `explicit_hex_ramp_editor_test` 18/1.
+
 ## Risiken / offene Punkte
-- 3D-Darstellung nur strukturell geprüft (Knoten unter `PlaceReferenceDressing`, Signatur), kein Bildbeleg.
+- 3D-Darstellung nur strukturell geprüft (Knoten unter `PlaceReferenceDressing`, Drehwinkel gegen Daten), kein Bildbeleg.
+- Marker mit Kennung `e2_...` folgen weiter jedem Kachel-Undo, das einen Ankerstand gesichert hat (unverändert, nicht Teil von ED2).
+- Undo/Redo bei leerem Stapel lässt einen laufenden Verschiebe-Modus bestehen (es passiert kein Schritt).
