@@ -9969,8 +9969,9 @@ func _remove_patrol_waypoint(index: int) -> void:
 	_queue_3d_map_refresh()
 
 
+## Laden und Neu fragen wie das Hauptmenue auch bei ungespeichertem Auftrag (Befund ED6, Code-Review 04.12.2026).
 func _on_load_pressed() -> void:
-	if _dirty:
+	if _dirty or _scenario_dirty:
 		_open_dirty_confirmation("load")
 		return
 
@@ -9978,7 +9979,7 @@ func _on_load_pressed() -> void:
 
 
 func _on_new_map_pressed() -> void:
-	if _dirty:
+	if _dirty or _scenario_dirty:
 		_open_dirty_confirmation("new")
 		return
 
