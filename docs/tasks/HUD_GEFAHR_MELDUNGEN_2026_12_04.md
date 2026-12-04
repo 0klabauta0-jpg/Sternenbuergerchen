@@ -39,6 +39,29 @@ Das Ereignisprotokoll (`TacticalEventLog`) bleibt die Wahrheit über Ereignisse;
 - Der erste Lesevorgang eines Einsatzes markiert den vorhandenen Bestand nur als gesehen (wie bisher).
 - `_seen_events` enthält nur IDs, die noch im Protokoll stehen: vom Protokoll gekürzte IDs werden entfernt, bei `reset` wird auf die gelieferten IDs gekürzt. Zusätzlich harte Obergrenze `SEEN_EVENTS_MAX = 256` (älteste zuerst).
 
+## Nacharbeit nach Prüfung
+
+Eine unabhängige Prüfung bestätigte beide Fixes und fand drei Verhaltenspunkte. Sie sind am Code bestätigt und so entschieden:
+
+**Reihenfolge der wartenden Gefahr-Meldungen.** Bisher rückten wartende Gefahr-Meldungen in Ankunftsreihenfolge nach. Bei drei unbestätigten Karten und 20 wartenden (etwa wiederholte `cannot_execute`/`friendly_fire`) erschien ein neues „Mann am Boden" erst nach rund 200 s. Neue Regel:
+- Wird ein Platz frei (Bestätigung oder abgelaufene Laufzeit), rückt die jüngste wartende Gefahr-Meldung zuerst nach.
+- Gleicher Text wartet nur einmal; kommt er erneut, rückt der vorhandene Eintrag an die jüngste Stelle.
+- Steht derselbe Text schon als sichtbare, nicht schließende Gefahr-Karte, entsteht weder eine zweite Karte noch ein Warteeintrag; die Laufzeit der vorhandenen Karte beginnt neu.
+- Bei Überlauf der Warteliste (`TOAST_DANGER_PENDING_MAX = 20`) fällt weiterhin die älteste wartende weg.
+- Der Zähler „+N weitere" zählt die wartenden Einträge nach dieser Zusammenfassung.
+
+Begründung: Für die Führung zählt die jüngste Lage zuerst. Ältere Gefahr-Meldungen stehen weiterhin vollständig im Protokoll.
+
+**Stufe vor Alter.** Eine Meldung verdrängt nur Karten gleicher oder niedrigerer Stufe; schließende Karten gehen weiterhin zuerst. Eine Info verdrängt also nur Infos. Eine Wichtig-Meldung verdrängt Info, dann Wichtig. Eine Gefahr-Meldung verdrängt Info, dann Wichtig, nie Gefahr. Findet eine Info- oder Wichtig-Meldung kein Opfer, entfällt die Einblendung (`null`); sie steht im Protokoll. Beim Nachholen werden zuerst die ältesten Infos übersprungen, erst dann die ältesten Wichtig-Meldungen; unter den verbleibenden bleibt die zeitliche Reihenfolge.
+
+**Was „keine Gefahr-Meldung geht verloren" genau heißt.** Jede neue Gefahr-Meldung, die das HUD liest, wird sichtbar oder kommt auf die Warteliste. Ausnahmen sind:
+- die Kappung der Warteliste bei 20 Einträgen (die älteste wartende entfällt);
+- die Zusammenfassung gleicher Texte zu einem Eintrag oder einer Karte.
+
+Im Protokoll bleibt jede Meldung, bis das Protokoll selbst kürzt.
+
+**Bekannte Unschärfe.** Wird ein Eintrag zwischen zwei Lesevorgängen aus dem Protokoll gekürzt und mit derselben stabilen Kennung neu aufgenommen, erscheint er nicht erneut. Das Delta führt die Kennung dann nur als Änderung, nicht als entfernt, sodass sie in `_seen_events` stehen bleibt.
+
 ## Nicht-Ziele
 
 Andere HUD-Befunde der Review (Kontexthilfe, Auswahlwinkel, Scroll-Anker, Klickton, Einzug). Kein Umbau des Protokolls oder des Protokoll-Panels, keine Änderung an Stufen, Farben, Größen oder Lage der Karten.
@@ -60,6 +83,8 @@ Andere HUD-Befunde der Review (Kontexthilfe, Auswahlwinkel, Scroll-Anker, Klickt
 7. `_seen_events` bleibt begrenzt (nicht größer als der Protokollbestand).
 8. Kein Ereignis wird doppelt gezeigt, auch nicht nach `reset` des Verlaufs.
 9. Stilles HUD kopiert nichts (keine Abfrage ohne Revisionswechsel).
+10. Nacharbeit: Die jüngste wartende Gefahr rückt zuerst nach, nach Bestätigung und nach abgelaufener Laufzeit. Gleicher Text wartet nur einmal, und eine sichtbare gleiche Gefahr-Karte beginnt ihre Laufzeit neu. Die Warteliste ist auf 20 gekappt, und der Zähler stimmt nach dem Nachrücken.
+11. Nacharbeit: `[Gefahr, Gefahr, Wichtig]` + Info → Info entfällt, Wichtig bleibt. Beim Nachholen entfallen zuerst Infos. Bei mehr als drei Gefahr-Meldungen in einem Sprung sind drei sichtbar, der Rest wartet, und der Zähler stimmt.
 
 ## Betroffene Dateien
 

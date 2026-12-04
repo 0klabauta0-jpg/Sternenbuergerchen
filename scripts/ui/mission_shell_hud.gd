@@ -28,7 +28,8 @@ const TOAST_INFO_SECONDS: float = 3.0
 const TOAST_IMPORTANT_SECONDS: float = 6.0
 const TOAST_DANGER_SECONDS: float = 30.0
 const TOAST_MAX: int = 3
-## HU1: Gefahr wird nie verdrängt. Stehen schon TOAST_MAX Gefahr-Karten, warten weitere (höchstens so viele) auf einen Platz.
+## HU1: Gefahr wird nie verdrängt. Stehen schon TOAST_MAX Gefahr-Karten, warten weitere (höchstens so viele, gleicher Text
+## nur einmal) auf einen Platz; die jüngste rückt zuerst nach, bei Überlauf fällt die älteste wartende weg.
 const TOAST_DANGER_PENDING_MAX: int = 20
 ## HU2: Obergrenze der gemerkten Ereignis-IDs (sonst nur IDs, die noch im Protokoll stehen; Protokoll kürzt auf 100).
 const SEEN_EVENTS_MAX: int = 256
@@ -848,6 +849,17 @@ func _refresh_toasts() -> void:
 ## Blendet eine Meldung ein (auch für Prüfer und Aufnahmen). Gibt die Meldungskarte zurück; null, wenn keine Karte gleicher
 ## oder niedrigerer Stufe Platz macht (Info/Wichtig entfallen und stehen im Protokoll, Gefahr wartet auf einen freien Platz).
 func show_toast(text: String, tier: String) -> Control:
+	if tier == TIER_DANGER:
+		# Gleicher Text als sichtbare, nicht schließende Gefahr-Karte: keine zweite Karte, Laufzeit beginnt neu.
+		for toast in _toasts.get_children():
+			if String(toast.get_meta("o10_tier", "")) != TIER_DANGER or bool(toast.get_meta("o10_closing", false)):
+				continue
+			var shown := toast.find_child("Text", true, false) as Label
+			if shown != null and shown.text == text:
+				_toast_until[toast.get_instance_id()] = Time.get_ticks_msec() / 1000.0 + TOAST_DANGER_SECONDS
+				return toast as Control
+		# Gleicher Text wartet nur einmal: der vorhandene Eintrag rückt an die jüngste Stelle.
+		_pending_dangers.erase(text)
 	# HU1: Bei vollem Stapel zuerst schließende Karten, dann die älteste Info, dann die älteste Wichtig-Karte verdrängen; Gefahr nie.
 	# Stufe vor Alter: eine Meldung verdrängt nur Karten gleicher oder niedrigerer Stufe (Info also keine Wichtig-Karte).
 	while _toasts.get_child_count() >= TOAST_MAX:
@@ -985,7 +997,7 @@ func _close_toast(card: Control) -> void:
 	get_tree().create_timer(UiTokens.T_150, true, false, true).timeout.connect(func() -> void:
 		if is_instance_valid(card):
 			card.queue_free())
-	# HU1: Eine wartende Gefahr-Meldung rückt auf den frei gewordenen Platz.
+	# HU1: Die jüngste wartende Gefahr-Meldung rückt auf den frei gewordenen Platz (jüngste Lage zuerst).
 	if not _pending_dangers.is_empty():
-		show_toast(_pending_dangers.pop_front(), TIER_DANGER)
+		show_toast(_pending_dangers.pop_back(), TIER_DANGER)
 	_update_danger_counter()
