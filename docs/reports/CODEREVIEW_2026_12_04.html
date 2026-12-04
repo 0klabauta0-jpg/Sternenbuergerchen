@@ -1,0 +1,1436 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code-Review · Produktivcode 27.11.–02.12.2026</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10161a;
+      --panel: #182129;
+      --panel-2: #202b35;
+      --line: #3b4d5c;
+      --text: #edf5f8;
+      --muted: #9fb0bb;
+      --accent: #ffd34d;
+      --cyan: #55d6dc;
+      --green: #70db9d;
+      --red: #ff9079;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { padding: 28px clamp(18px, 4vw, 52px) 18px; border-bottom: 1px solid var(--line); background: #141d24; }
+    main { width: min(1320px, calc(100vw - 32px)); margin: 0 auto; padding: 24px 0 48px; }
+    h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
+    h1 { font-size: clamp(28px, 3vw, 44px); letter-spacing: 0; }
+    h2 { font-size: 22px; }
+    h3 { font-size: 17px; }
+    h4 { font-size: 13px; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; margin-top: 14px; }
+    p { margin: 8px 0 0; color: var(--muted); }
+    p.lead { color: var(--text); font-size: 17px; max-width: 78ch; }
+    a { color: var(--cyan); }
+    code, pre { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+    code { background: #0d1318; border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+    pre { margin: 8px 0 0; background: #0d1318; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; overflow-x: auto; color: #cfe0e8; white-space: pre; }
+    button, input, select, textarea { font: inherit; }
+    button { border: 1px solid var(--line); background: #dce5ef; color: #10161a; border-radius: 6px; min-height: 38px; padding: 8px 12px; cursor: pointer; }
+    button.secondary { background: transparent; color: var(--text); }
+    button.choice { background: transparent; color: var(--text); min-height: 32px; padding: 4px 10px; font-size: 14px; }
+    button.choice.active { border-color: var(--accent); background: var(--accent); color: #16120a; }
+    button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    input, select, textarea, [contenteditable="true"] {
+      width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 6px;
+      background: #0d1318; color: var(--text); padding: 8px 10px;
+    }
+    textarea { min-height: 64px; resize: vertical; }
+    [contenteditable="true"] { min-height: 118px; }
+    [contenteditable="true"]:empty::before { content: attr(data-placeholder); color: #74848e; }
+    .meta-row, .toolbar, .tabbar, .button-row, .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .meta-row { margin-top: 14px; }
+    .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--muted); background: rgba(255,255,255,0.03); font-size: 13px; white-space: nowrap; }
+    .pill.good { color: var(--green); border-color: rgba(112,219,157,0.5); }
+    .pill.warn { color: var(--accent); border-color: rgba(255,211,77,0.55); }
+    .pill.bad { color: var(--red); border-color: rgba(255,144,121,0.6); }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; margin-top: 18px; }
+    .card { grid-column: span 4; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
+    .wide { grid-column: span 8; }
+    .full { grid-column: 1 / -1; }
+    .stack { display: grid; gap: 12px; }
+    .checkline { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; color: var(--text); padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .checkline:last-child { border-bottom: 0; }
+    .checkline input { width: auto; min-height: auto; margin-top: 4px; }
+    .tabbar { margin-top: 4px; border-bottom: 1px solid var(--line); }
+    .tab { border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: transparent; color: var(--muted); border-bottom: 0; }
+    .tab.active { background: var(--panel); color: var(--text); border-color: var(--line); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+    .number { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+    .number b { display: block; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .number span { color: var(--muted); font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid rgba(255,255,255,0.07); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 13px; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 14px; }
+    ul.plain { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
+    ul.plain li { margin-top: 4px; }
+    .filters { margin-top: 18px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+    .filters label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); flex: 1 1 180px; }
+    .filters .count { flex: 0 0 auto; color: var(--muted); font-size: 14px; align-self: end; padding-bottom: 8px; }
+    .finding { margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 16px; }
+    .finding[data-sev="important"] { border-left-color: var(--red); }
+    .finding[data-sev="pre_existing"] { border-left-color: var(--accent); }
+    .finding-head { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: baseline; }
+    .finding-head .fid { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; }
+    .finding-head h3 { flex: 1 1 320px; }
+    .finding .where { margin-top: 6px; font-size: 14px; }
+    .finding .body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; margin-top: 4px; }
+    .finding .body p { color: var(--text); max-width: 80ch; }
+    .finding .side { border-left: 1px solid rgba(255,255,255,0.08); padding-left: 16px; }
+    .finding .side h4:first-child { margin-top: 14px; }
+    .finding .side .button-row { gap: 6px; margin-top: 8px; }
+    .finding .side textarea { margin-top: 8px; }
+    .finding .checknote { color: var(--muted); font-size: 14px; }
+    .empty { margin-top: 18px; color: var(--muted); }
+    .toolbar { position: sticky; bottom: 0; z-index: 5; justify-content: space-between; background: rgba(16,22,26,0.94); border-top: 1px solid var(--line); padding: 12px clamp(18px, 4vw, 52px); backdrop-filter: blur(8px); }
+    .toolbar textarea { min-height: 74px; max-height: 180px; flex: 1 1 420px; font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+    .export-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .export-status { color: var(--muted); font-size: 12px; }
+    .export-status[data-tone="good"] { color: var(--green); }
+    .export-status[data-tone="warn"] { color: var(--accent); }
+    @media (max-width: 900px) {
+      .card, .wide { grid-column: 1 / -1; }
+      .toolbar { position: static; }
+      .numbers { grid-template-columns: repeat(2, 1fr); }
+      .finding .body { grid-template-columns: minmax(0, 1fr); }
+      .finding .side { border-left: 0; padding-left: 0; }
+    }
+  </style>
+</head>
+<body data-report-id="codereview_2026_12_04" data-report-schema="sternenbuergerchen.html_workbench.v1">
+  <header>
+    <h1>Code-Review · Produktivcode 27.11.–02.12.2026</h1>
+    <p id="headerLead"></p>
+    <div class="meta-row" id="headerPills"></div>
+  </header>
+
+  <main>
+    <nav class="tabbar" aria-label="Reportbereiche">
+      <button class="tab active" type="button" data-tab-target="overview">Übersicht</button>
+      <button class="tab" type="button" data-tab-target="findings">Befunde</button>
+      <button class="tab" type="button" data-tab-target="areas">Bereiche</button>
+      <button class="tab" type="button" data-tab-target="decisions">Entscheidungen</button>
+    </nav>
+
+    <section id="overview" class="tab-panel active">
+      <div class="grid">
+        <article class="card wide">
+          <h2>Ergebnis</h2>
+          <div id="summaryText"></div>
+          <div class="numbers" id="summaryNumbers"></div>
+        </article>
+        <article class="card">
+          <h2>Umfang</h2>
+          <div id="scopeText"></div>
+        </article>
+        <article class="card wide">
+          <h2>Zuerst ansehen</h2>
+          <p>Die Befunde mit dem größten Schaden für Spieler oder Spielstand. Ein Klick öffnet den Befund.</p>
+          <table id="topTable"></table>
+        </article>
+        <article class="card">
+          <h2>So wurde geprüft</h2>
+          <div id="methodText"></div>
+        </article>
+        <article class="card full">
+          <h2>Befunde je Bereich</h2>
+          <table id="areaTable"></table>
+        </article>
+      </div>
+    </section>
+
+    <section id="findings" class="tab-panel">
+      <div class="filters">
+        <label>Schwere
+          <select id="filterSev">
+            <option value="">Alle</option>
+            <option value="important">Wichtig</option>
+            <option value="pre_existing">Vorbestehend</option>
+            <option value="nit">Hinweis</option>
+          </select>
+        </label>
+        <label>Bereich
+          <select id="filterArea"><option value="">Alle</option></select>
+        </label>
+        <label>Nachprüfung
+          <select id="filterCheck">
+            <option value="">Alle</option>
+            <option value="bestaetigt">Am Code bestätigt</option>
+            <option value="plausibel">Plausibel, nicht nachgeprüft</option>
+          </select>
+        </label>
+        <label>Entscheidung
+          <select id="filterDecision">
+            <option value="">Alle</option>
+            <option value="offen">Offen</option>
+            <option value="beheben">Beheben</option>
+            <option value="spaeter">Später</option>
+            <option value="kein_fehler">Kein Fehler</option>
+          </select>
+        </label>
+        <span class="count" id="filterCount"></span>
+      </div>
+      <div id="findingList"></div>
+    </section>
+
+    <section id="areas" class="tab-panel">
+      <div class="grid" id="areaCards"></div>
+    </section>
+
+    <section id="decisions" class="tab-panel">
+      <div class="grid">
+        <article class="card wide">
+          <h2>Empfohlene Reihenfolge</h2>
+          <div id="orderText"></div>
+        </article>
+        <article class="card">
+          <h2>Stand der Durchsicht</h2>
+          <label class="checkline"><input type="checkbox" data-export-key="status.gelesen"> Befunde gelesen</label>
+          <label class="checkline"><input type="checkbox" data-export-key="status.entschieden"> Je Befund entschieden</label>
+          <label class="checkline"><input type="checkbox" data-export-key="status.tasks_angelegt"> Tasks für „Beheben“ angelegt</label>
+        </article>
+        <article class="card full">
+          <h2>Wie geht es weiter?</h2>
+          <label class="checkline"><input type="radio" name="next_path" value="wichtige_zuerst" data-export-key="decisions.naechster_schritt"> Erst die wichtigen Befunde beheben, je Befund ein kleiner Task</label>
+          <label class="checkline"><input type="radio" name="next_path" value="buendeln" data-export-key="decisions.naechster_schritt"> Befunde je Bereich zu einem Task bündeln</label>
+          <label class="checkline"><input type="radio" name="next_path" value="erst_nachpruefen" data-export-key="decisions.naechster_schritt"> Erst die nicht nachgeprüften Befunde mit Verifier oder im Spiel bestätigen</label>
+          <h4>Notizen</h4>
+          <div style="margin-top: 8px;" contenteditable="true" data-note-key="decisions.notes" data-placeholder="Entscheidungsnotizen, Rückfragen, Einwände gegen einzelne Befunde …"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="toolbar">
+    <div class="export-actions">
+      <button id="exportJsonButton" type="button">JSON exportieren</button>
+      <button id="chooseExportFolderButton" class="secondary" type="button">Reports-Ordner verbinden</button>
+      <button id="copyJsonButton" class="secondary" type="button">JSON kopieren</button>
+      <label class="secondary" style="display: inline-flex; gap: 8px; align-items: center;">
+        JSON importieren
+        <input id="importJsonInput" type="file" accept="application/json,.json" style="width: 180px;">
+      </label>
+      <span id="exportStatus" class="export-status">Export: beim ersten Ordner-Export bitte docs/reports wählen; danach eindeutige JSON-Dateien.</span>
+    </div>
+    <textarea id="jsonOutput" readonly placeholder="Export erscheint hier …" aria-label="JSON-Export"></textarea>
+  </footer>
+
+  <script id="reviewData">
+    /*REVIEW_DATA_START*/
+    const R = String.raw;
+    const REVIEW = {
+      meta: {
+        base: "76d5e2ed2",
+        head: "558b78eba",
+        lead: "Neun Unteragenten haben den Produktivcode des lokalen main vom 27.11. bis 02.12.2026 gelesen. Die schwersten Befunde wurden danach ein zweites Mal am Code nachgeprüft. Auf dieser Seite kannst du je Befund entscheiden und das Ergebnis als JSON exportieren.",
+        pills: [["Schema v1", "good"], ["Basis 76d5e2ed2 → lokales main 558b78eba", ""], ["origin/main ist 275 Commits weiter", "bad"], ["Nur gelesen: kein Godot-Lauf, kein Prüfer", "warn"], ["Bericht vom 04.12.2026", ""]],
+        summary: [
+          "Der geprüfte Code ist in der Breite sauber gebaut. An drei Stellen kosten Fehler aber Spielstand oder Kartenarbeit: Das Speichern kann sich dauerhaft selbst sperren, die Editor-Historie verliert Zustand, und kritische Meldungen im Einsatz können verschwinden.",
+          "Die große Auslagerung des Missionscontrollers (G6–G11) wurde commitweise gegen den alten Stand verglichen und ist verhaltensgleich. Die Regel „UI hält keine Gameplay-Wahrheit“ ist in den neuen Bausteinen eingehalten. Eine doppelte Auszahlung oder ein doppelter Abzug wurde nicht gefunden.",
+          "Alle Befunde stammen aus dem Lesen des Codes. „Am Code bestätigt“ heißt: Die genannten Zeilen wurden nach dem Agentenbericht ein zweites Mal gelesen und stimmen. Alle anderen Befunde sind begründete Verdachtsfälle mit benanntem Fehlerablauf."
+        ],
+        scope: [
+          "Geprüft sind die Änderungen an Produktivskripten zwischen 76d5e2ed2 (27.11.2026) und 558b78eba (lokales main, 02.12.2026): 212 Dateien, rund 51.000 neue und 12.000 entfernte Zeilen. Dazu gehört der Missionscontroller, der historisch unter scripts/tests liegt.",
+          "Nachtrag: Das lokale main lag beim Prüfen 275 Commits hinter origin/main (83cbb2fd1, 04.12.2026). Die 96 Produktivskripte, die sich dazwischen geändert haben (rund 8.500 neue Zeilen), sind nicht geprüft. Die zwölf Befunde der Liste „Zuerst ansehen“ und GE1 wurden gegen origin/main gegengeprüft: Die genannten Codestellen stehen dort alle noch. Zeilennummern in diesem Bericht gelten für das lokale main; auf origin/main sind einzelne verschoben (SP1 steht dort in Zeile 599, ED1 in Zeile 11850).",
+          "Nicht geprüft: die übrigen 371 geänderten Prüfskripte, 27 Szenen und Ressourcen, Addons, das Bake-Werkzeug für Schiffsumrisse und der Hintergrundbild-Katalog.",
+          "Der ungepushte Stand gegen origin/main enthält nur Dokumentation (11 Dateien zum Stilguide der Pumpstation). Er ist als eigener kleiner Bereich mitgeprüft."
+        ],
+        method: [
+          "Je Bereich ein Unteragent: Diff Zeile für Zeile, entferntes Verhalten, Aufrufer geänderter Funktionen und die Projektregeln aus AGENTS.md. Höchstens acht Befunde je Bereich, jeder mit konkretem Fehlerablauf.",
+          "Danach wurden die schwersten Befunde jedes Berichts am aktuellen Code nachgelesen, beim Speichern bis in den nativen C++-Teil.",
+          "„Wichtig“ heißt im Prüfzeitraum eingeführt oder verschlimmert. „Vorbestehend“ gab es schon vorher. „Hinweis“ schadet niemandem direkt."
+        ],
+        top: ["SP1", "KE1", "SP2", "KE2", "ED2", "ED1", "HU1", "HU2", "MC1", "KE3", "ST3", "HB2"],
+        order: [
+          "SP1 zuerst: Beim bestätigten Ersetzen den alten Basisstand weglegen und dann schreiben. Ohne das läuft nach jedem Formatwechsel der nächste Testdurchlauf ohne Speichern.",
+          "Sperren als ein Thema entscheiden (KE1, KE2, SP2, dazu die Roster-Sperre): Besitzer und Startzeit in die Sperre schreiben und verwaiste Sperren beim Start übernehmen, oder die Handrettung bewusst behalten und im Spiel erklären. KE1 ist davon unabhängig ein klarer Fehler.",
+          "Editor-Historie (ED1, ED2, ED8): Erfolg von Undo und Redo nicht mehr daran festmachen, ob Kacheln wiederhergestellt wurden. Ein Prüfer für Undo und Redo bei begehbaren Bausteinen fehlt.",
+          "Meldungsstapel im Einsatz (HU1, HU2): ab der zuletzt gesehenen Revision lesen und Gefahr-Karten nicht verdrängen.",
+          "Mehrspieler-Ränder (MC1, KE3, MP3): neues Feld in den Snapshot-Vertrag, Pause für spät geladene Clients, Lobby-Text für die neuen Kartenzustände.",
+          "Messen statt vermuten: MP1 und MP2 mit einer 25-MB-Karte, HB4 und ST4 im Profiler. Diese Befunde sind aus dem Code abgeleitet, die Kosten hat niemand gemessen.",
+          "Kleine sichere Korrekturen nebenbei: ST1 (eine Zeile queue_redraw), HB2 (Merker bei Kampagnenstart zurücksetzen), ST3 (vor dem Speichern frisch laden).",
+          "GE1 beheben, bevor die erste Regionalkarte Gegnergruppen oder Vorkommen aus dem Editor bekommt. Heute enthält keine ausgelieferte Karte solche Objekte, der Fehler ist deshalb noch nicht sichtbar."
+        ]
+      },
+      areas: [
+        { id: "save", name: "Kampagnen-Speicherstand", files: 15, lines: "+1.617 / −215",
+          impression: "Die Schreibseite ist deutlich strenger geworden (gemeinsame Sperre, erwartete Dateiversion, atomarer Austausch, Prüfsummenbindung) und auf den normalen Rückgabepfaden sauber. Die Schwäche liegt auf der Rückseite derselben Strenge: Fast jede neue Ablehnung ist für die Sitzung oder dauerhaft endgültig, hat keinen Wiederanlauf und keinen verständlichen Text. „Alte Stände dürfen verfallen“ und „Vorgängerdatei muss gültig sein“ widersprechen sich direkt.",
+          covered: "Ganz gelesen: campaign_checkpoint_store, campaign_active_checkpoint_store, campaign_checkpoint_lock, campaign_start_configuration, game_start_contract, atomic_file_writer, campaign_active_world_transaction. Diff und ausgewählte Bereiche: meta_layer_flow, singleplayer_runtime_adapter, player_roster_store, campaign_save_projection und die kleineren Dateien.",
+          notCovered: "Diffs von singleplayer_campaign_state und singleplayer_supply_state, die Verträge unter docs/dev. Nicht abschließend bewertet: die geänderte Vorrangregel in export_campaign_checkpoint und die Wartezeit beim Skirmish-Kartenstart." },
+        { id: "core", name: "Kern und Taktik", files: 31, lines: "+2.665 / −183",
+          impression: "Das begrenzte Ereignisprotokoll ist sauber: Revision, Delta-Verlauf, Kürzen auf 100 Einträge und Index bleiben stimmig. Kampagnen- und Versorgungszustand sind beim Speichern, Laden und Neustart symmetrisch. Die Schwachstellen liegen an den Rändern der beiden neuen Bausteine: Der atomare Schreiber sperrt einen Pfad nach einem einzelnen Fehlschlag dauerhaft, und die Weltpause ist im Mehrspieler nur für Clients mit geladener Welt dicht.",
+          covered: "Diffs aller Dateien des Bereichs. Ganz gelesen: atomic_file_writer, world_pause_runtime, tactical_event_log, tactical_communication_copy, funk_saetze, funk_band_lines. Abschnittsweise: simulation_root, singleplayer_campaign_state, singleplayer_supply_state. Dazu der native Teil native_file_exchange.cpp.",
+          notCovered: "Unveränderte Bereiche von simulation_root, die Hex-Laufzeit hinter advance_tick, die Verträge zu Orbit und Ausbruch." },
+        { id: "controller", name: "Missionscontroller-Aufteilung", files: 11, lines: "+12.008 / −7.527",
+          impression: "Die Auslagerung ist sorgfältig und mechanisch: Reihenfolge der Zuweisungen, Rückzugs- und Direktbefehlslogik sowie Plan- und Ausführungsspeicher stimmen zeilenweise mit dem alten Controller überein. Das Risiko sitzt in der Kartenprojektion: Es gibt weiter zwei Darstellungen (rohe Liste und Projektion) mit rund 25 Rohlesern, und R06 hat das stille Ablegen entfernt, ohne diese Leser umzustellen. Das neue Feld next_approach_angle ist nicht durch Mehrspieler-Vertrag, Quittung und Folgenende geführt.",
+          covered: "Ganz gelesen: alle neuen Owner, transport_checkpoint und die drei Task-Dateien. Im Controller gezielt: Deklarationen, Planungsbrücke, Netzpfad, Kartenprojektion, Absetzfolge, Stations- und Checkpointteil, dazu die commitweisen Diffs der Owner-Umstellungen.",
+          notCovered: "mission_debug_snapshots bis auf rund 90 Zeilen und eine Suche nach Schreibzugriffen. Der Phasenfortschritt von Parallelfolgen und das Verhalten nie erfüllter Client-Quittungen. Der Hotpath der Truppausführung ist laut Task nicht gemessen." },
+        { id: "net", name: "Mission-Verträge und Mehrspieler", files: 22, lines: "+1.568 / −116",
+          impression: "Der Bereich ist sauber gearbeitet: Netzquittungen und Stationsbuch sind verhaltensgleich ausgelagert, die Behandlung des Hostverlusts hält doppelten und veralteten Signalen stand. Die Schwachstelle ist der Kartenabgleich: Seit die 25-MB-Produktkarten als gültige Manifeste durchgehen, sind Stellen teuer geworden, die früher billig abbrachen, und sie laufen im RPC-Handler auf dem Hauptthread.",
+          covered: "Diff und aktueller Stand aller Dateien des Bereichs, dazu Aufrufer in Auszügen in Lobby, Controller, simulation_root und meta_layer_flow.",
+          notCovered: "transport_checkpoint und die Wiederherstellungs-Vorprüfung. Alle Laufzeitangaben sind geschätzt; das Verhalten der Engine-Signale stammt aus Engine-Kenntnis, nicht aus dem Quelltext von 4.6.2." },
+        { id: "editor", name: "Karteneditor", files: 14, lines: "+4.317 / −1.100",
+          impression: "Gebäude skalieren und das Drehen in 15°-Schritten sind sauber geführt; Winkel- oder Maßstabsfehler wurden nicht gefunden, und die Laufzeit liest die Sperre aus den Kacheln, die der Editor schreibt. Die Schwachstellen liegen an den Nähten: Die Historie kennt drei Zustandsarten (Kacheln, Gebäudeplan, externe Anker), und Einträge ohne Kacheländerung fallen durch. Das zweite Muster ist die Teilung von Karte und Szenario, die Verschieben, Übermalen und getrenntes Speichern verlustanfällig macht.",
+          covered: "Ganz gelesen: building_layout_authoring, editor_bestuecken, editor_object_properties, editor_extern_undo, map_editor_object_panel, editor_bauteil_info, map_editor_layout. In map_editor: die Commits S2–S5 und die Abschnitte Eingabe, Gebäude, Pinsel, Marker, Drehen, Skalieren, Undo und Redo.",
+          notCovered: "Rund 3.000 Diffzeilen der Oberflächenumbauten in map_editor (Leiste, Palette, Layout, Texte) nur über die Liste entfernter und neuer Funktionen. editor_side_rail, editor_tool_icons, editor_bauteil_namen und die neuen Prüfer." },
+        { id: "home", name: "Heimatbasis und Aufträge", files: 24, lines: "+5.308 / −1.185",
+          impression: "Die Befehlswege sind überwiegend sauber: Presenter senden Kommandos, Geld- und Auftragsbuchungen laufen über den Command-Handler. Das größte Risiko liegt im Einsteigen einzelner Personen: Der Bildschirm baut Truppzuordnung und Fokus um, bevor der Owner alles bestätigt hat, und nicht jeder Ablehnungszweig nimmt das zurück. Daneben sammeln sich kleine Stellen, die alle 50 bis 500 ms den Baum ablaufen.",
+          covered: "Diffs der zehn großen Dateien vollständig, die kleinen nur in den geänderten Zeilen. Am aktuellen Stand nachgelesen: das Einsteigen samt Helfern, assign_gunner, die Sitzregel, der Abhebeablauf.",
+          notCovered: "Die Owner-Seite des Einsteigens, der Inhalt der Hinweis-Daten, die Verträge unter docs/dev. Keine Laufzeitmessung." },
+        { id: "hud", name: "Missions-HUD und Shell", files: 49, lines: "+9.151 / −484",
+          impression: "Die neuen Bausteine halten die Besitzregel ein: Änderungen gehen als Signale oder Befehle hinaus, Neuaufbauten sind mit Signaturen und Takt geschützt (Schiffsband 4 Hz, Rahmen 10 Hz). Ein Komplett-Neuaufbau pro Bild wurde nicht gefunden. Das Ereignisprotokoll ist im Fensterpfad solide. Die schwächste Stelle ist der Meldungsstapel im Einsatz.",
+          covered: "Ganz gelesen: mission_shell_hud, mission_ship_band, tactical_event_log_panel samt Protokoll und Projektion, ui_motion, ui_sound, ui_tokens, alle Shell-Dateien, ship_detail_panel und die neuen Bausteine. Die übrigen Dateien als Diff.",
+          notCovered: "ui_schaukasten (auch nicht auf Abstürze oder Lecks), die Verträge unter docs/dev." },
+        { id: "map", name: "Sternkarte, Hauptmenü, Laden", files: 17, lines: "+5.502 / −725",
+          impression: "Die Sternkarte ist fachlich sauber getrennt; eine zweite Reisewahrheit in der UI wurde nicht gefunden. Die Schwächen liegen im Zusammenspiel von Zeichnen und Zustand: Seit die Leinwand alles selbst zeichnet, sind Neuzeichnen und Trefferflächen nicht mitgezogen. Die Landschafts-Migration selbst ist in Ordnung; schwach ist, dass zwei Menüs dieselbe Datei mit unterschiedlichem Schlüsselwissen schreiben.",
+          covered: "Ganz gelesen: scene_loading_service, game_settings_contract, die Sternkarten-Dateien, orbit_area_canvas, space_wing_panel, global_escape_menu und die kleinen Dateien.",
+          notCovered: "Im Hauptmenü die Abschnitte Teams, Freies Spiel und Speichern/Laden (rund 1.700 Diffzeilen). Der V4-Katalog und die Versionswahl des Sternsystems." },
+        { id: "terrain", name: "Gelände und Landschaft", files: 27, lines: "+8.490 / −227",
+          impression: "Die Nebenläufigkeit (Pool-Aufgaben, Generationen, verwaiste Aufgaben, Mutex im Regionen-Cache, Kartenkopien für Hintergrundfäden) ist sorgfältig gebaut; dort wurde trotz gezielter Suche kein belastbarer Fehler gefunden. Die Schwachstellen liegen an der Naht zwischen Ansicht und Cache: Dinge, die vom Zustand der einzelnen Ansicht abhängen (Einsatz oder Editor, Geröll-Sichtbarkeit, Blut-Schalter), werden in gemeinsam genutzte Kartenstücke eingebacken. Die zweite Schwachstelle sind Landmarken, die Blocker-Felsen verstecken, bevor ihr Ersatz steht.",
+          covered: "Ganz gelesen: landscape_height_field, landscape_kulisse, landscape_chunk_mesh, landscape_ring, massif_layout, terrain_connectivity, cliff_foot_rubble, frontier_model_dust, e2_object_rules, die Gebäude- und Figuren-Dateien. Als Diff: terrain_registry, terrain_map_data, terrain_marker_catalog, terrain_chunk_resource_cache und die Darstellungsdateien. In terrain_map_3d_view der größte Teil des Diffs (Aufbau, Vorbereitung, Streaming, Landschaft, Kulisse, Geröll, Höhenabfragen).",
+          notCovered: "In terrain_map_3d_view die Flug-Effekte (nur überflogen) und der Abschnitt Figuren-Animation und Anbauten. frontier_art_profile nur in Ausschnitten. Die Aufrufer in Editor, UI und Missionscontroller nicht systematisch, die Verträge unter docs/dev nicht." },
+        { id: "docs", name: "Ungepushte Doku (Stilguide)", files: 11, lines: "+289 / −0",
+          impression: "Kein Code. Die Task-Datei zum Hex-Maßstab hat Ziel, Umfang, Akzeptanz, Prüfung und Risiken. Alle Links im Stilguide lösen auf, die Prüfsummen der sechs Projektbilder stimmen, das Stilblatt hat alle Elemente, die sein Skript anspricht.",
+          covered: "STILGUIDE.md, beide Task-Dateien, bildquellen.json, das Skript des Stilblatts, Links und Prüfsummen.",
+          notCovered: "Die Bilder selbst wurden nicht inhaltlich beurteilt." }
+      ],
+      findings: [
+        /* ---------- Kampagnen-Speicherstand ---------- */
+        { id: "SP1", area: "save", sev: "important", check: "bestaetigt", confidence: "hoch",
+          title: "Neue Kampagne über ungültigem Altstand wird nie gespeichert",
+          file: "scripts/meta/campaign_checkpoint_store.gd", line: 542,
+          desc: "Wer nach einem Versionswechsel „Kampagne ersetzen“ bestätigt, spielt eine neue Kampagne, die nie auf die Platte kommt. Der einzige Schreibweg für den Basisstand verlangt, dass die vorhandene Datei gültig lädt, und der Weg „neu“ räumt die alte Datei vorher nicht weg.",
+          scenario: "Der alte Basisstand besteht die Prüfung nicht mehr. Das Menü bietet den Ersetzen-Dialog an, weil die Datei existiert. Der Startstand und jeder weitere Heimspeicherversuch liefern previous_checkpoint_invalid. Nach Spielende ist die Datei unverändert ungültig, „Fortsetzen“ und „Neu“ scheitern wieder. Nur Löschen von Hand hilft.",
+          fix: "Bei der Aktion „neu“ oder bei ungültigem Vorgänger die alte Datei unter .retired-<sha> weglegen und dann schreiben, wie es der Einsatzstand schon tut.",
+          evidence: R`if FileAccess.file_exists(path):
+	var prior := _load_checkpoint_from_disk(path)
+	if not prior.get("ok", false): return {"ok":false,"reason":"previous_checkpoint_invalid"}`,
+          checkNote: "Zeilen 540–542 gelesen. Suche über alle Produktivskripte: Der Basisstand checkpoint_v1.json wird nirgends gelöscht, umbenannt oder archiviert. Das Hauptmenü zeigt den Ersetzen-Dialog schon, wenn die Datei nur existiert (main_menu_screen.gd:4022). Nachtrag 04.12.: Behoben mit dem Task SP1_KAMPAGNE_ERSETZEN_2026_12_04 (Zweig task/sp1-kampagne-ersetzen-20261204, auf origin/main 83cbb2fd1 aufgesetzt). Prüfer review_pending_checkpoint_guard_verifier ohne Fix 7 bestanden / 8 rot, mit Fix 15 / 0; von einem zweiten Agenten unabhängig geprüft." },
+        { id: "SP2", area: "save", sev: "important", check: "bestaetigt", confidence: "hoch für den Mechanismus, mittel für die Häufigkeit",
+          title: "Verwaiste Kampagnensperre blockiert dauerhaft",
+          file: "scripts/meta/campaign_checkpoint_lock.gd", line: 77,
+          desc: "Bleibt der Ordner .campaign-checkpoint.lock einmal liegen, scheitern Fortsetzen, neue Kampagne und jedes Speichern in allen künftigen Sitzungen. Die Sperre trägt weder Besitzer noch Zeitstempel und wird nie als veraltet erkannt. Der Hinweistext rät zum späteren Versuch, der nie hilft.",
+          scenario: "Absturz oder Stromausfall, während ein Heimspeichern oder der Kampagneneinstieg die Sperre hält. Oder das Entfernen scheitert einmal, weil ein Virenscanner den Ordner offen hat. Der nächste Start meldet „Kampagnenstand wird gerade verwendet oder ist gesperrt“. Dasselbe Muster hat die Roster-Sperre (player_roster_store.gd:600).",
+          fix: "Prozesskennung und Startzeit in die Sperre schreiben und eine Sperre ohne lebenden Besitzer beim Einstieg übernehmen, oder im Menü eine ausdrückliche Aktion „Sperre aufheben“ anbieten.",
+          evidence: R`if DirAccess.make_dir_absolute(lock_path) != OK:
+	release({"locks":held})
+	return {"ok":false, "reason":"checkpoint_write_locked"}`,
+          checkNote: "Datei ganz gelesen. Die Sperre enthält höchstens eine Zufallsmarke, die nur der lebende Prozess kennt. Der Kopfkommentar nennt das Liegenlassen als Absicht, es ist also eine Produktentscheidung." },
+        { id: "SP3", area: "save", sev: "important", check: "plausibel", confidence: "mittel",
+          title: "Offener Totalverlust-Malus sperrt Heimspeichern nach Fortsetzen",
+          file: "scripts/meta/campaign_start_configuration.gd", line: 286,
+          desc: "Nach einem Totalverlust mit Spielende in der Nachbesprechung kann die nächste Sitzung nie wieder an der Basis speichern. Der Malus wird nur beim Start angewendet und beim Wiederherstellen eines Einsatzstands übersprungen. Der neue Riegel verlangt danach einen Sitzungswert, der nach dem Neustart leer ist.",
+          scenario: "Einsatz mit Autosave, Totalverlust, Spiel in der Nachbesprechung schließen. „Fortsetzen“ stellt den Einsatz wieder her, der Malus bleibt unangewendet. Einsatz beenden und heimkehren: Jedes Heimspeichern liefert pending_total_loss_unapplied, der Fortschritt geht beim Beenden verloren.",
+          fix: "Den offenen Malus nach der Einsatz-Wiederherstellung oder bei der Heimkehr anwenden, oder „Fortsetzen“ bei passender Zusatzdatei auf den Basisstand lenken.",
+          evidence: R`if flow.get("_total_loss_penalty_unsaved") != true:
+	var staged_sha: Variant = flow.get("_pending_total_loss_staged_sha256")
+	if not staged_sha is String or staged_sha.is_empty() or FileAccess.get_sha256(STORE.PENDING_TOTAL_LOSS_PATH) != staged_sha:
+		return {"ok":false,"reason":"pending_total_loss_unapplied"}`,
+          checkNote: "Nicht am laufenden Spiel bestätigt, dass der Einsatzstand nach einem Totalverlust noch als „Fortsetzen“ angeboten wird." },
+        { id: "SP4", area: "save", sev: "important", check: "plausibel", confidence: "mittel",
+          title: "Ein Löschfehler beim Neustart sperrt alle Heimspeicher",
+          file: "scripts/meta/meta_layer_flow.gd", line: 5299,
+          desc: "Scheitert beim Start einer neuen Kampagne das Entfernen der alten Malus-Zusatzdatei ein einziges Mal, lehnt die ganze Sitzung jedes Heimspeichern ab. Der Merker _pending_new_campaign_clear_failed wird gesetzt, aber nie zurückgesetzt, und das Löschen wird nie erneut versucht.",
+          scenario: "Eine alte Zusatzdatei liegt noch da. Neue Kampagne, das Löschen scheitert vorübergehend durch den Dateizugriff eines anderen Programms. Startstand und alle späteren Heimspeicher liefern pending_changed, auch wenn die Datei längst löschbar wäre.",
+          fix: "Das Löschen vor jedem Heimspeichern erneut versuchen und den Merker bei Erfolg zurücksetzen.",
+          evidence: R`if not cleared.get("ok", false):
+	_pending_new_campaign_clear_failed = true
+	push_warning("Notrettung: Zusatzdatei wurde nicht entfernt (%s)" % cleared.get("reason", ""))`,
+          checkNote: "" },
+        { id: "SP5", area: "save", sev: "important", check: "plausibel", confidence: "hoch",
+          title: "Dauerhafte Ablehnungsgründe ohne eigenen Meldungstext",
+          file: "scripts/meta/campaign_save_projection.gd", line: 163,
+          desc: "Sieben neu eingeführte Ablehnungsgründe haben keinen eigenen Text. Der Spieler liest „momentan nicht sicher“, obwohl der Zustand bis zum Neustart oder dauerhaft besteht.",
+          scenario: "Fall aus SP1 oder SP3: Der Spieler drückt Speichern, liest „Dieser Zustand kann momentan nicht sicher gespeichert werden“ und spielt weiter, in Erwartung eines speicherbaren Moments, der nie kommt.",
+          fix: "Je Grund einen Text mit Handlung ergänzen: Basisstand laden, Spiel neu starten oder Datei prüfen.",
+          evidence: R`if reason.begins_with("ground_save_"):
+	return "Die Basiskarte kann gerade nicht gespeichert werden. Gleich noch einmal versuchen."
+return "Dieser Zustand kann momentan nicht sicher gespeichert werden."`,
+          checkNote: "Betroffen laut Agent: previous_checkpoint_invalid, pending_total_loss_unapplied, pending_changed, pending_invalid, checkpoint_changed, active_checkpoint_changed, checkpoint_replace_failed." },
+        { id: "SP6", area: "save", sev: "nit", check: "plausibel", confidence: "mittel",
+          title: "Unbekanntes Malus-Schema wird still gelöscht",
+          file: "scripts/meta/meta_layer_flow.gd", line: 5314,
+          desc: "Eine Zusatzdatei mit unbekanntem Schema oder kaputtem Inhalt wird beim Fortsetzen ohne Sicherung gelöscht. Der Basisstand lädt, der Malus entfällt, sichtbar ist nur eine Warnung im Log.",
+          scenario: "Die Malus-Datei stammt aus einem neueren Build oder ist beschädigt. „Fortsetzen“: Datei gelöscht, Malus weg, kein Hinweis für den Spieler.",
+          fix: "Die Datei wie den Einsatzstand unter .retired-<sha> ablegen und den Verfall über die Ladehinweise anzeigen.",
+          evidence: R`if String(pending.get("reason", "")) == "pending_invalid":
+	push_warning("Notrettung: Zusatzdatei unlesbar, wird ohne Wirkung geloescht")
+	CAMPAIGN_CHECKPOINT_STORE_SCRIPT.clear_pending_total_loss(pending_path, pending_sha)`,
+          checkNote: "Ob das als gewollter Verfall gilt, ist eine Projektentscheidung." },
+        { id: "SP7", area: "save", sev: "nit", check: "plausibel", confidence: "mittel",
+          title: "Nebenauftrags-Rekruten sind Kopien der Truppführerin",
+          file: "scripts/meta/singleplayer_runtime_adapter.gd", line: 2674,
+          desc: "Jeder Rekrut übernimmt das ganze Profil der ersten Startperson. Überschrieben werden nur Kennung, Name, Trupp und Ausrüstung. Rollenname, Fähigkeitswerte und Persönlichkeit der Anführerin landen so in jedem Rekruten und im Spielstand.",
+          scenario: "Zwei Nebenaufträge mit Rekrutenbelohnung abschließen: Beide erscheinen als „Fireteam Leader“ mit denselben Werten und derselben Persönlichkeit. Funksprüche und Persönlichkeitseffekte sind für alle gleich.",
+          fix: "Ein eigenes Rekrutenprofil aus den Vorgaben bauen und Persönlichkeit und Rollenname ausdrücklich setzen.",
+          evidence: R`var profile: Dictionary = load("res://scripts/meta/campaign_start_configuration.gd").new()._initial_roster()[0].duplicate(true)
+profile.merge({"unit_id": unit_id, "display_name": display_name, "fireteam_id": "", "armor": "light", ...}, true)`,
+          checkNote: "Kann als Platzhalter beabsichtigt sein." },
+        { id: "SP8", area: "save", sev: "pre_existing", check: "plausibel", confidence: "hoch",
+          title: "Archivierte Einsatzstände werden nie aufgeräumt",
+          file: "scripts/meta/campaign_active_checkpoint_store.gd", line: 86,
+          desc: "Jeder zurückgezogene oder überholte Einsatzstand bleibt als Archivdatei mit bis zu 8 MiB liegen. Im Produktivcode gibt es keine Löschstelle.",
+          scenario: "Lange Kampagne mit 200 Einsätzen: 200 Archivdateien im Kampagnenordner, im schlechtesten Fall über 1 GB.",
+          fix: "Beim erfolgreichen Heimspeichern nur die letzten N Archive behalten.",
+          evidence: R`var archived := path.trim_suffix(".json") + ".retired-" + expected_sha256 + ".json"`,
+          checkNote: "" },
+
+        /* ---------- Kern und Taktik ---------- */
+        { id: "KE1", area: "core", sev: "important", check: "bestaetigt", confidence: "hoch für die Logik, mittel für die Häufigkeit",
+          title: "Erstes Speichern scheitert einmal, Pfad bleibt gesperrt",
+          file: "scripts/core/atomic_file_writer.gd", line: 81,
+          desc: "Schlägt beim ersten Speichern einer noch nicht vorhandenen Datei das Verschieben einmal fehl, lässt sich diese Datei nie wieder speichern. Der Code deutet „Ziel fehlt“ als unsicheren Zustand und behält absichtlich Sperrordner und Temp-Datei. Er kann nicht unterscheiden, ob das Ziel nie da war oder verloren ging.",
+          scenario: "Neue Kampagne, erster Checkpoint, oder neue Karte im Editor. Ein Virenscanner hält die frische Temp-Datei kurz offen, das Verschieben scheitert. Ab jetzt liefert jeder Speicherversuch auf diesen Pfad ERR_BUSY, bis jemand den Ordner <datei>.write-lock von Hand löscht.",
+          fix: "Vor dem Austausch merken, ob das Ziel existierte. Wenn nicht: Temp-Datei löschen, Sperre freigeben und einen gewöhnlichen Schreibfehler melden.",
+          evidence: R`elif not bool(exchange.get("target_present", true)):
+	push_warning("Speichern fehlgeschlagen; temporaere Datei erhalten: %s (Windows %s)." % [temporary, ...])
+	return ERR_BUSY`,
+          checkNote: "GDScript und nativen Teil gelesen: Bei fehlendem Ziel läuft MoveFileExW (native_file_exchange.cpp:73). Scheitert es, ist target_present in Zeile 92 falsch, weil das Ziel nie existierte. write_bytes kehrt bei ERR_BUSY in Zeile 39–40 zurück, ohne die Sperre zu entfernen." },
+        { id: "KE2", area: "core", sev: "important", check: "bestaetigt", confidence: "mittel – das Verhalten ist sicher, laut Prüfer aber gewollt",
+          title: "Schreibsperre überlebt Absturz, niemand räumt auf",
+          file: "scripts/core/atomic_file_writer.gd", line: 34,
+          desc: "Nach Absturz oder Stromausfall mitten im Schreiben kann der Spieler diese Datei nie mehr speichern. Die Sperre ist ein leerer Ordner ohne Prozesskennung oder Zeitstempel. Nur der Erfolgsweg entfernt ihn, liegengebliebene Temp-Dateien räumt nichts ab.",
+          scenario: "Das Spiel stürzt während des Autosaves zwischen Anlegen und Entfernen der Sperre ab. Nach dem Neustart liefert jeder Schreibversuch auf den Checkpoint ERR_BUSY. Nebenfall: Scheitert nur das Entfernen der Sperre, meldet Zeile 42 einen Fehler, obwohl die Datei schon ersetzt ist.",
+          fix: "Prozesskennung und Startzeit in die Sperre schreiben, verwaiste Sperren und Temp-Dateien beim Start zurücknehmen und einen gelungenen Austausch nicht als Fehler melden.",
+          evidence: R`var lock_error := DirAccess.make_dir_absolute(lock_path)
+if lock_error != OK:
+	return ERR_BUSY if DirAccess.dir_exists_absolute(lock_path) else lock_error`,
+          checkNote: "Datei ganz gelesen. restore_backup_if_missing wird außerhalb der Tests nirgends aufgerufen. Laut Agent prüft review_atomic_crash_restart_verifier.gd die Handrettung als gewollt, es ist also eine Produktentscheidung." },
+        { id: "KE3", area: "core", sev: "important", check: "bestaetigt", confidence: "mittel – Zeitablauf auf dem Client nicht ausgeführt",
+          title: "Später Client verliert die laufende Host-Pause",
+          file: "scripts/core/world_pause_runtime.gd", line: 71,
+          desc: "Ein Client, der während einer Host-Pause beitritt oder gerade die Szene wechselt, läuft danach unpausiert und ohne Pausenanzeige, während der Host steht. _process löscht die manuelle Pause auf jedem Rechner ohne Weltkontext, also auch auf dem Client. Der Host schickt den Zustand nur beim Verbinden und bei Änderung.",
+          scenario: "Der Host pausiert im Einsatz. Ein Spieler verbindet sich neu und ist noch im Ladebild. Der empfangene Pausenzustand wird im nächsten Bild gelöscht. Lädt die Einsatzszene, tickt der Client, der Host nicht.",
+          fix: "Auf Clients nicht selbst löschen, sondern den Host-Zustand behalten und den Baum erst anhalten, wenn ein Weltkontext da ist. Oder den Zustand beim Erscheinen des Kontexts neu anfordern.",
+          evidence: R`func _process(_delta: float) -> void:
+	if _manual and drives_scene_tree and not has_world_context():
+		_set_manual(false, 0, "")`,
+          checkNote: "Zeilen 69–72, 190–206 und 217–227 gelesen. Der Mehrspieler-Prüfer teilt laut Agent einen globalen Kontextknoten und deckt den Fall nicht ab." },
+        { id: "KE4", area: "core", sev: "important", check: "plausibel", confidence: "mittel – der Wegfall ist im Diff eindeutig, ob gewollt, ist nicht dokumentiert",
+          title: "Ausbruch-Detailzeile erreicht das Ereignis nicht mehr",
+          file: "scripts/tactical/tactical_breakout_resolver.gd", line: 226,
+          desc: "Im Ereignisprotokoll fehlt bei einem Ausbruch die Detailzeile mit Ursache, Urteil und Funkgüte. Dort steht derselbe Funksatz ein zweites Mal. build_communication_event gibt detail_text nicht mehr mit, obwohl der Text im selben Änderungsstand übersetzt wurde.",
+          scenario: "Ein Trupp bricht unter Beschuss den Plan ab. Die Detailzeile wiederholt nur den Funksatz; „Ursache | Klasse | Urteil 62 | Funkgüte 40“ ist nicht mehr zu sehen.",
+          fix: "detail_text wieder in den Kontext aufnehmen.",
+          evidence: R`-		"short_text": str(breakout.get("short_label", "")),
+-		"detail_text": str(breakout.get("detail_text", "")),
+-		"map_label": str(breakout.get("short_label", "")),
++		"copy_trigger": str(breakout.get("trigger", "")),`,
+          checkNote: "" },
+        { id: "KE5", area: "core", sev: "nit", check: "plausibel", confidence: "niedrig bis mittel",
+          title: "Systemhalt in manueller Pause stoppt nicht den ganzen Baum",
+          file: "scripts/core/world_pause_runtime.gd", line: 244,
+          desc: "Kommt während einer manuellen Pause ein Systemhalt dazu, laufen HUD und Planungsknoten weiter. Anheben und Zurücksetzen hängen nur an der manuellen Pause. Knoten, die erst während der Pause in die Gruppe kommen, werden nie angehoben.",
+          scenario: "Der Spieler pausiert, öffnet das Esc-Menü und wählt „Hauptmenü“. Der Ladedienst setzt den Halt scene_loading, die angehobenen Knoten verarbeiten während des Ladens weiter Eingaben.",
+          fix: "Angehobene Knoten zurücksetzen, solange ein Halt aktiv ist, und den Anhebezustand ausdrücklich führen.",
+          evidence: R`if _manual and _adjusted_nodes.is_empty():
+	_lift_presentation_nodes()
+elif not _manual and not _adjusted_nodes.is_empty():
+	_restore_adjusted_nodes()`,
+          checkNote: "Zeilen 242–248 gelesen, der Zweig ist wie beschrieben. Die sichtbare Wirkung ist nicht nachgestellt." },
+        { id: "KE6", area: "core", sev: "nit", check: "plausibel", confidence: "niedrig – kein Pfad gefunden, auf dem die Uhr ungleich bleibt",
+          title: "Landewiederholung kann sich endlos neu einreihen",
+          file: "scripts/core/simulation_root.gd", line: 9456,
+          desc: "Bleibt die Bodenuhr außerhalb des Ticks einmal ungleich, kann das Spiel einfrieren. Die Funktion löscht ihren Schutzeintrag zuerst und reiht sich bei hex_clock_unsynced per call_deferred wieder ein. Die neue Nachricht läuft im selben Flush.",
+          scenario: "Die Hex-Laufzeit übernimmt den Tick in einem Sonderfall nicht. Das erste Schiff am Ende des Rückflugs ruft die Landung, der verzögerte Aufruf bekommt wieder hex_clock_unsynced und reiht sich erneut ein.",
+          fix: "Höchstens einen Versuch je Tick. Den Merker erst im nächsten Tick löschen.",
+          evidence: R`_air_landing_calls_queued.erase(craft_id)
+...
+if not _air_landing_calls_queued.has(craft_id):
+	_air_landing_calls_queued[craft_id] = true
+	call_deferred("_air_try_return_landing", craft_id)`,
+          checkNote: "" },
+        { id: "KE7", area: "core", sev: "nit", check: "plausibel", confidence: "niedrig",
+          title: "Luftaufträge buchen Treibstoff schon während der Pause",
+          file: "scripts/core/simulation_root.gd", line: 8413,
+          desc: "Ein Startbefehl in der manuellen Pause legt den Flug sofort an und bucht den Starttreibstoff sofort. Luftaufträge laufen nicht über die Befehlswarteschlange, die laut Pausenvertrag erst nach dem Fortsetzen verarbeitet wird.",
+          scenario: "Der Spieler pausiert, befiehlt den Start und überlegt es sich in derselben Pause anders. Der Starttreibstoff ist schon abgezogen.",
+          fix: "Luftaufträge in der Pause einreihen und im nächsten Tick ausführen.",
+          evidence: R`func request_air_support_takeoff(craft_id: String) -> Dictionary:
+	var started: Dictionary = _begin_air_sortie(craft_id, false, Vector2.INF)
+	if started.get("ok", false): _air_book_order_fuel(craft_id, "start")`,
+          checkNote: "Der Aufrufpfad vom HUD-Knopf während der Pause wurde nicht verfolgt." },
+        { id: "KE8", area: "core", sev: "nit", check: "plausibel", confidence: "hoch",
+          title: "_projection_entries_by_id wird gefüllt, aber nie gelesen",
+          file: "scripts/tactical/tactical_event_log.gd", line: 15,
+          desc: "Toter Zustand im Ereignisprotokoll: Das Wörterbuch wird bei jedem Indexneubau geleert und gefüllt, aber nirgends gelesen.",
+          scenario: "Kein Spielerfehler. Ein späterer Leser fände eine zweite, ungeprüfte Quelle neben _projection_authoritative_by_id.",
+          fix: "Das Feld und beide Schreibstellen entfernen.",
+          evidence: R`var _projection_entries_by_id: Dictionary = {}`,
+          checkNote: "" },
+
+        /* ---------- Missionscontroller ---------- */
+        { id: "MC1", area: "controller", sev: "important", check: "bestaetigt", confidence: "mittel – Folge der offenen Quittung nicht verfolgt",
+          title: "Folgeflugwinkel erreicht den Client nicht",
+          file: "scripts/multiplayer/multiplayer_snapshot_contract.gd", line: 336,
+          desc: "Ändert ein Mitspieler den Anflugwinkel eines Schiffs mit laufender Absetzfolge, springt seine Anzeige auf den geflogenen Winkel zurück, und sein Befehl wird nie quittiert. Der Host legt die Wahl seit R06 in next_approach_angle ab. Der Snapshot-Vertrag reicht den Schlüssel nicht durch, und die Quittung vergleicht weiter approach_angle.",
+          scenario: "Ein Client wählt für ein gelandetes Schiff mit laufender Folge (Flugwinkel NW) den Winkel SE. Der Host speichert approach_angle NW und next_approach_angle SE, der Snapshot liefert nur NW. Die ausstehende Quittung (SE gegen NW) bleibt offen.",
+          fix: "next_approach_angle in die Schlüsselliste des Snapshot-Vertrags aufnehmen und in card_satisfies_pending für set_dropship_approach bevorzugt vergleichen.",
+          evidence: R`"approach_angle": String(source.get("approach_angle", "")).strip_edges().to_upper(),
+...
+"set_dropship_approach":
+	return sanitize_approach_angle_name(String(card.get("approach_angle", ""))) == sanitize_approach_angle_name(String(payload.get("approach_angle", "")))`,
+          checkNote: "Schlüsselliste Zeile 336–372 gelesen: next_approach_angle fehlt. Der Schlüssel kommt außerhalb des Controllers nur in transport_checkpoint.gd:144 vor. Die Quittung vergleicht in mission_network_command_receipts.gd:252 approach_angle." },
+        { id: "MC2", area: "controller", sev: "important", check: "plausibel", confidence: "niedrig – die Entfernung ist in der R06-Task beabsichtigt",
+          title: "Rohkarten-Leser sehen seit R06 veralteten Stand",
+          file: "scripts/tests/mission_tactical_sandbox_controller.gd", line: 1843,
+          desc: "Ein Besuch im freien Lager oder ein Speichern kann auf einem veralteten Kartenstand entscheiden. get_planning_state legt Arbeitskopie und laufende Folge nicht mehr in der rohen Kartenliste ab. Mehrere Leser nehmen aber weiter die rohe Liste statt der Projektion (unter anderem meta_layer_flow.gd:4584 und transport_checkpoint.gd:30).",
+          scenario: "Ein zweites eigenes Schiff B läuft als Parallelfolge, während A gewählt ist. Die rohe Karte von B behält den Zustand des letzten Ablagepunkts, und die Lagerprüfung entscheidet danach. Oder: Ein gewähltes Schiff ohne rohe Karte lässt die Vorprüfung beim Speichern mit transport_selected_identity_invalid scheitern.",
+          fix: "Die Rohleser auf die Projektion umstellen und die Vorprüfung beim Erfassen auf der Projektion fahren. Die Task-Datei der Aufteilung sagt noch, das Ablegen bleibe; Doku und Code widersprechen sich.",
+          evidence: R`var cards = controller.get("_mission_drop_cards") if controller != null else null
+...
+	if typeof(card) == TYPE_DICTIONARY and String(card.get("craft_id", "")) != own_craft and not ["ready", ""].has(String(card.get("state", ""))): return false`,
+          checkNote: "Ob Parallelfolgen die rohe Karte bei jedem Phasenwechsel fortschreiben, wurde nicht vollständig verfolgt." },
+        { id: "MC3", area: "controller", sev: "important", check: "plausibel", confidence: "mittel",
+          title: "next_approach_angle bleibt nach Folgenende stehen",
+          file: "scripts/tests/mission_tactical_sandbox_controller.gd", line: 12876,
+          desc: "Die Karte eines nicht gewählten Schiffs zeigt nach dem Ende seiner Absetzfolge weiter den geflogenen Winkel, obwohl der Folgeflug anders gewählt ist. Der Zusatzschlüssel wird nur für das gerade gewählte Schiff gelöscht.",
+          scenario: "B ist gewählt und fliegt NW. Der Spieler stellt SE ein und wechselt zu A. B beendet die Folge. Karte und Anflugzeiger von B zeigen NW; erst beim Auswählen von B springt die Anzeige auf SE.",
+          fix: "Beim Beenden oder Übergeben einer Folge next_approach_angle nach approach_angle übernehmen und den Schlüssel löschen.",
+          evidence: R`if _has_live_drop_sequence_for_craft(_cards.craft_id):
+	result["next_approach_angle"] = _get_approach_angle_name()
+else:
+	result.erase("next_approach_angle")`,
+          checkNote: "" },
+        { id: "MC4", area: "controller", sev: "pre_existing", check: "plausibel", confidence: "mittel",
+          title: "Fremder Schiffsbefehl schaltet die eigene Schiffsauswahl um",
+          file: "scripts/tests/mission_tactical_sandbox_controller.gd", line: 3046,
+          desc: "Gibt ein Mitspieler einen Befehl für Schiff B, wechselt bei jedem Teilnehmer, der den bestätigten Befehl anwendet, die gewählte Karte auf B. apply_authoritative_dropship_command wählt zuerst das Zielschiff und stellt die vorherige Auswahl nicht wieder her.",
+          scenario: "Der Host plant gerade die Landezone für A, ein Client setzt den Anflugstil für B. Die Arbeitskopie des Hosts zeigt danach B, und der nächste Klick des Hosts landet bei B.",
+          fix: "Den Befehl direkt auf die Zielkarte anwenden oder die vorherige Auswahl danach zurückladen.",
+          evidence: R`if not _select_mission_dropship_craft(craft_id, false):
+	return false
+match command_type:`,
+          checkNote: "Nicht geprüft, ob das Signal vorher je Spieler gefiltert wird." },
+        { id: "MC5", area: "controller", sev: "pre_existing", check: "plausibel", confidence: "mittel – in der Task als bekannte Grenze beschrieben",
+          title: "Nur der Winkel der Folgeflugwahl überlebt den Schiffswechsel",
+          file: "scripts/tests/mission_tactical_sandbox_controller.gd", line: 13082,
+          desc: "Landezone, Stil und Bereitstellung eines Schiffs mit laufender Folge kommen nach einem Auswahlwechsel aus der laufenden Folge zurück, nicht aus der Wahl des Spielers. R06 hat nur den Winkel gerettet.",
+          scenario: "B ist gelandet. Der Spieler setzt eine neue Landezone für den nächsten Flug und wechselt zu A und zurück. Die neue Landezone ist weg.",
+          fix: "Die Folgeflugwahl als eigenen Block je Karte führen statt nur den Winkel.",
+          evidence: R`"has_lz_position": true,
+"lz_position": lz_position,
+...
+"approach_angle": approach_angle,`,
+          checkNote: "" },
+        { id: "MC6", area: "controller", sev: "pre_existing", check: "bestaetigt", confidence: "mittel – sichtbare Wirkung offen",
+          title: "Restzeit des gewählten Schiffs landet auf fremden Folgekarten",
+          file: "scripts/tests/mission_tactical_sandbox_controller.gd", line: 12778,
+          desc: "Die Karte eines Schiffs mit Parallelfolge trägt die Restzeit des gerade gewählten Schiffs. Der Kartenbauer je Folge schreibt den Skalar der Arbeitskopie statt eines Werts der Folge.",
+          scenario: "A ist gewählt mit 40 s Restzeit, B läuft als Parallelfolge. In Projektion, Planungsstand und Checkpoint trägt die Karte von B eta_seconds 40.",
+          fix: "Die Restzeit aus der Folge oder der vorhandenen Karte nehmen, sonst das Feld nicht überschreiben.",
+          evidence: R`"progress": _build_drop_sequence_progress_value(sequence),
+"eta_seconds": _cards.eta_seconds,`,
+          checkNote: "Zeile 12778 gelesen. Die Statuszeile zeigt in Folgephasen meist anderen Text, die sichtbare Wirkung ist deshalb offen." },
+        { id: "MC7", area: "controller", sev: "pre_existing", check: "plausibel", confidence: "niedrig – eine spürbare Folge wurde nicht gefunden",
+          title: "Ausmusterung lässt Schiffsidentität in der Arbeitskopie",
+          file: "scripts/mission/mission_dropship_cards_state.gd", line: 106,
+          desc: "Nach dem Ausmustern des gewählten Schiffs bleiben Pilot, Name, Titel und Passagierzahl in den Skalaren und werden mit Planungsstand und Checkpoint exportiert.",
+          scenario: "Shuttle auf Polisa ausmustern, danach speichern. Der Stand enthält eine leere Schiffskennung, aber den Piloten des ausgemusterten Shuttles.",
+          fix: "Dieselben Felder leeren wie in reset_after_visit_retire.",
+          evidence: R`func clear_selection_after_retire() -> void:`,
+          checkNote: "" },
+        { id: "MC8", area: "controller", sev: "nit", check: "plausibel", confidence: "hoch für die fehlenden Aufrufer",
+          title: "reset() der drei neuen Owner wird nirgends aufgerufen",
+          file: "scripts/mission/mission_direct_unit_orders.gd", line: 1,
+          desc: "Direktbefehle, Transport und Absetzfolge bieten reset() an, der Controller ruft es nie. Heute ist das folgenlos, weil die Lebenszeit eine Controllerinstanz ist.",
+          scenario: "Ein späterer Umbau verwendet die Controllerinstanz für einen zweiten Einsatz wieder. Direktbefehle und Landedaten des ersten Einsatzes bleiben bestehen.",
+          fix: "Entfernen oder im Kopfkommentar als ungenutzt kennzeichnen. Betrifft auch mission_transport_state.gd und mission_drop_sequence_state.gd.",
+          evidence: R`func reset() -> void:`,
+          checkNote: "" },
+
+        /* ---------- Mission-Verträge und Mehrspieler ---------- */
+        { id: "MP1", area: "net", sev: "important", check: "plausibel", confidence: "mittel – Dauer je Prüfung nur geschätzt",
+          title: "Client prüft 25-MB-Karte bei jedem Tastendruck im Host-Namen",
+          file: "scripts/multiplayer/multiplayer_session.gd", line: 1009,
+          desc: "Der Client überspringt die Kartenprüfung nur, wenn das ganze Manifest gleich ist, und dazu gehört der Spielername des Hosts. Ändert sich der Name, liest, hasht und parst der Client die Karte im RPC-Handler auf dem Hauptthread neu.",
+          scenario: "Der Host hostet eine 25-MB-Karte, ein Client ist beigetreten, der Host tippt zehn Zeichen in sein Namensfeld. Der Client prüft die Karte etwa neunmal hintereinander. Im schlechten Fall folgen Zeitüberschreitung und Verbindungsabbruch.",
+          fix: "Früh zurückkehren, wenn map_id, map_hash, map_size und scenario_hash unverändert sind, oder den Stat-Cache auch auf dem Client nutzen.",
+          evidence: R`if _host_map_manifest == normalized and previous_state in ["known", "accepted", "rejected", "missing", "hash_mismatch", "too_large_for_transfer"]:
+	return
+...
+_map_transfer_state = Dictionary(MAP_MANIFEST_SCRIPT.call("check_local_map", manifest, local_map_paths))`,
+          checkNote: "Zeile 1009 gelesen: Verglichen wird das ganze Wörterbuch, author ist Teil des Manifests (multiplayer_map_manifest.gd:92 und :116). Nicht nachgelesen: dass die Lobby je Tastendruck sendet. Die Dauer hat niemand gemessen." },
+        { id: "MP2", area: "net", sev: "important", check: "plausibel", confidence: "mittel – Dauer nicht gemessen",
+          title: "Ortskatalog hasht alle Produktkarten, wenn eine abweicht",
+          file: "scripts/multiplayer/multiplayer_world_runtime.gd", line: 165,
+          desc: "Passt die Karte eines Orts lokal nicht, prüft der Client als Rückfall alle spielbaren Karten und baut je Kandidat ein frisches Vollmanifest, bevor er die Kartenkennung vergleicht. Ein Negativergebnis wird nicht gemerkt.",
+          scenario: "Der Client hat eine andere Version einer Karte als der Host. Bei jedem Katalog-RPC liest und parst er über 100 MB JSON auf dem Hauptthread und bekommt nur „Karte lokal nicht verfügbar“. Beim nächsten Abgleich passiert dasselbe.",
+          fix: "Die Kartenkennung zuerst über den gecachten Kern vergleichen, nur passende Kandidaten hashen und das Negativergebnis je Kennung und Hash merken.",
+          evidence: R`var candidate_manifest: Dictionary = build_manifest_for_map(path, "", "", true)
+if candidate_manifest.get("map_id", "") != normalized.get("map_id", ""): continue`,
+          checkNote: "" },
+        { id: "MP3", area: "net", sev: "important", check: "bestaetigt", confidence: "hoch für den Codepfad, mittel für die Häufigkeit",
+          title: "Zustand too_large_for_transfer blockiert die Lobby ohne Hinweis",
+          file: "scripts/multiplayer/multiplayer_map_manifest.gd", line: 195,
+          desc: "Der neue Zustand sperrt den Bereit-Knopf des Clients, ohne dass Host oder Client einen Grund sehen. Die Lobby zeigt nur bei Zustimmungsbedarf einen Dialog und kennt den neuen Zustand nicht.",
+          scenario: "Ein Client mit lokal veränderter 25-MB-Produktkarte tritt bei. Sein Bereit-Knopf bleibt grau, der Host kann nicht starten, keiner sieht warum.",
+          fix: "Eine Statuszeile für too_large_for_transfer und invalid_manifest in der Lobby anzeigen, etwa „Karte weicht ab und ist zu groß zum Übertragen“.",
+          evidence: R`_ready_button.disabled = not can_toggle_ready or not bool(_map_consent_state.get("can_start_client", false))`,
+          checkNote: "Suche über alle Produktivskripte: Beide Zustände kommen nur im Manifest und in der Sitzung vor, in scripts/ui kein einziges Mal." },
+        { id: "MP4", area: "net", sev: "pre_existing", check: "plausibel", confidence: "mittel",
+          title: "Truppbefehl ohne Zeitgrenze bleibt für immer ausstehend",
+          file: "scripts/mission/mission_network_command_receipts.gd", line: 189,
+          desc: "Schiffsbefehle laufen nach 8 s ab, Truppbefehle nie. Kommt keine Antwort vom Host, zeigt der Trupp bis zum Szenenende „WARTE AUF HOST“ und nimmt keine weiteren Befehle an.",
+          scenario: "Der Client gibt einem Trupp einen Befehl, während die Verbindung gerade nicht bereit ist oder der Laufzeitkontext wechselt. Die Antwort kommt nie.",
+          fix: "Denselben Ablauf nach 8 s wie beim Schiff einbauen oder beim Wiedereintritt zurücksetzen.",
+          evidence: R`if not _multiplayer_wire_ready(): return`,
+          checkNote: "Im Dateikopf als bekannt dokumentiert. Drei stille Pfade in simulation_root.gd (4409, 4662, 4694) laut Agent gelesen." },
+        { id: "MP5", area: "net", sev: "important", check: "plausibel", confidence: "niedrig – Erreichbarkeit im echten Ablauf nicht belegt",
+          title: "Gespeicherter An-Bord-Akteur kann das Laden unmöglich machen",
+          file: "scripts/mission/mission_actor_checkpoint_batch.gd", line: 60,
+          desc: "Ein nicht registrierter Akteur an Bord wird beim Wiederherstellen nur akzeptiert, wenn sein Live-Zustand schon dem gespeicherten gleicht. Die Erfassung speichert ihn aber ohne diese Prüfung.",
+          scenario: "Ein Pilot war abgesetzt, wurde verwundet, steigt wieder ein und ist danach nicht mehr registriert. Der Stand wird geschrieben. Beim Laden kommt staged_actor_state_mismatch.",
+          fix: "Bei der Erfassung ablehnen, wenn der Zustand nicht dem Frischzustand entspricht, oder solche Akteure über den normalen Vorbereitungspfad wiederherstellen.",
+          evidence: R`if not actor.has_method("export_mission_actor_checkpoint") or not CHECKPOINT_CODEC.equal_json_values(actor.call("export_mission_actor_checkpoint"), state.actors[id]): return _reject("staged_actor_state_mismatch")`,
+          checkNote: "Sind Akteure in der frischen Wiederherstellungsszene immer registriert, greift der Pfad nicht." },
+        { id: "MP6", area: "net", sev: "nit", check: "plausibel", confidence: "niedrig – enges Zeitfenster",
+          title: "Identitäts-Cache nach Änderungszeit und Größe kann veralten",
+          file: "scripts/multiplayer/multiplayer_map_manifest.gd", line: 36,
+          desc: "Der Cache-Schlüssel ist Änderungszeit in Sekunden plus Dateigröße. Ein zweites Speichern in derselben Sekunde mit gleicher Größe liefert den alten Hash.",
+          scenario: "Im Editor zweimal schnell hintereinander speichern, danach hosten und starten. Der Host bekommt „Kartenstart abgelehnt“, während die Clients schon im Startzustand sind.",
+          fix: "Beim Missionsstart auf dem Host frisch hashen oder den Cache beim Editor-Speichern leeren.",
+          evidence: R`return "%d:%d" % [FileAccess.get_modified_time(path), FileAccess.get_size(path)]`,
+          checkNote: "" },
+        { id: "MP7", area: "net", sev: "nit", check: "plausibel", confidence: "mittel für den Aufrufpfad, Kosten nicht gemessen",
+          title: "Vergrößertes Orbit-Layout wird im Tick ungecacht gebaut",
+          file: "scripts/mission/orbit_approach_layout.gd", line: 33,
+          desc: "build() läuft über alle 512 Spalten und legt rund 1.900 zusätzliche Zellen an. SimulationRoot ruft an 15 Stellen die ungecachte Fassung, darunter die Radarabfrage, die im automatischen Transit alle 5 Ticks je Schiff läuft.",
+          scenario: "Mehrere Schiffe im automatischen Orbit-Transit: Jedes baut alle 5 Ticks das ganze Layout neu.",
+          fix: "An den lesenden Stellen build_cached verwenden.",
+          evidence: R`if control.get("orbit_auto_transit", false) and tick % 5 == 0:
+	var radar: Dictionary = get_space_radar_contacts(craft_id)`,
+          checkNote: "" },
+        { id: "MP8", area: "net", sev: "pre_existing", check: "plausibel", confidence: "niedrig – Auswirkung nur in der Anzeige",
+          title: "Rückkehrbefehl gilt bei jedem to_-Zustand als bestätigt",
+          file: "scripts/mission/mission_network_command_receipts.gd", line: 262,
+          desc: "Die Rückkehr wird bestätigt, sobald der Kartenzustand mit to_ beginnt, also auch im Anflug auf den Einsatz.",
+          scenario: "Das Schiff ist im Anflug, der Spieler befiehlt die Rückkehr. Der nächste unveränderte Snapshot zeigt sofort „HOST OK“. Lehnt der Host ab, sieht der Spieler eine falsche Bestätigung.",
+          fix: "Ausdrücklich auf to_fob und to_homebase prüfen.",
+          evidence: R`"return_dropship":
+	return String(card.get("state", "")).strip_edges().to_lower().begins_with("to_")`,
+          checkNote: "Zeile 262 gelesen. Die Zustandsnamen stammen aus dem Agentenbericht." },
+
+        /* ---------- Karteneditor ---------- */
+        { id: "ED1", area: "editor", sev: "important", check: "bestaetigt", confidence: "hoch",
+          title: "Undo und Redo begehbarer Bausteine laufen ins Leere",
+          file: "scripts/editor/map_editor.gd", line: 8934,
+          desc: "Wer einen Polisa-Laden setzt, dreht, skaliert, verschiebt oder entfernt und dann Strg+Z drückt, sieht den Laden unverändert in der 3D-Ansicht, obwohl die Kartendaten zurückgesetzt sind. Begehbare Bausteine ändern keine Kacheln; Undo steigt deshalb vor dem 3D-Refresh aus, und Redo wirft den Eintrag weg, ohne ihn wieder auf den Undo-Stapel zu legen.",
+          scenario: "Laden setzen, Strg+Z: Das Modell bleibt sichtbar, die Daten sind ohne Laden. Strg+Y: Der Laden ist wieder in den Daten, der Redo-Eintrag ist verbraucht, es gibt keinen Undo-Eintrag. Strg+Z nimmt jetzt den Schritt davor zurück, der Laden bleibt.",
+          fix: "Bei Einträgen mit place_presentation_before nicht an den leeren Kacheln abbrechen, sondern 3D-Refresh, Auswahl und Stapelpflege trotzdem ausführen.",
+          evidence: R`var restored := _restore_tile_from_undo_state(redo)
+if restored.is_empty(): return
+_undo_stack.append(inverse)`,
+          checkNote: "Zeilen 8854–8949 und 11831–11845 gelesen. Der Undo-Eintrag eines Gebäudes startet in Zeile 1126 mit leeren tile_states. Der Polisa-Prüfer testet laut Agent kein Undo oder Redo." },
+        { id: "ED2", area: "editor", sev: "important", check: "bestaetigt", confidence: "hoch",
+          title: "Kachel-Undo setzt Landepunkt-Marker zurück oder löscht ihn",
+          file: "scripts/editor/editor_extern_undo.gd", line: 18,
+          desc: "Strg+Z auf einen Pinselstrich versetzt oder löscht den Landepunkt Spieler, den Startpunkt Gegner oder das Einsatzziel. Jede Kachel-Transaktion sichert den Stand der externen Anker, und einmalige Marker zählen immer als E2-Eigentum, auch wenn sie mit dem Marker-Werkzeug gesetzt wurden.",
+          scenario: "Feld bemalen, im Marker-Fenster „Landepunkt Spieler“ anlegen oder einen vorhandenen ziehen, dann Strg+Z für den Pinselstrich: Der Marker ist gelöscht oder springt auf die alte Position.",
+          fix: "Einmalige Marker nur als eigen werten, wenn eine passende E2-Kachel existiert (wie in is_anchor_marker), oder die Aktionen des Marker-Werkzeugs in die Historie aufnehmen.",
+          evidence: R`if String(info.get("kind", "")) == BESTUECKEN.KIND_MARKER and String(info.get("marker_type", "")) == marker_id \
+		and bool(MARKER_CATALOG.call("is_single_instance", marker_id)):
+	return true`,
+          checkNote: "Datei ganz gelesen, dazu map_editor.gd:8823–8825 und :8895. build_marker_id liefert für einmalige Typen genau die Typkennung (terrain_marker_catalog.gd:271)." },
+        { id: "ED3", area: "editor", sev: "important", check: "plausibel", confidence: "mittel bis hoch",
+          title: "Gegnergruppen-Bereich überschreibt Taktik bestehender Gruppen",
+          file: "scripts/editor/editor_bestuecken.gd", line: 717,
+          desc: "Ändert man im Bereich „Gegnergruppen“ nur die Zahl einer vorhandenen Gruppe, verliert sie ihr Taktikprofil, und das Szenario wechselt auf endlichen Bestand. read_group kennt nur drei Profile; andere erscheinen als „Wache“ und werden beim Schreiben so gespeichert.",
+          scenario: "Ein Szenario mit einer Gruppe aggressive_push laden, die Zahl von 4 auf 5 ändern: Die Gruppe hat danach das Profil guard_hold, das Szenario hat finite_enemy_roster gesetzt.",
+          fix: "Das Profil nur ersetzen, wenn „Verhalten“ wirklich geändert wurde, unbekannte Profile beibehalten und Rüstung und Bestand nur bei E2-Gruppen anfassen.",
+          evidence: R`if existing.is_empty() or String(tactic_input.get("profile_id", "")) != wanted_profile:
+	...
+	tactic_input = kept
+	tactic_input["profile_id"] = wanted_profile`,
+          checkNote: "" },
+        { id: "ED4", area: "editor", sev: "important", check: "plausibel", confidence: "mittel",
+          title: "Boden-Bauteil übermalen löscht E2-Objekt samt Anker",
+          file: "scripts/editor/map_editor.gd", line: 1546,
+          desc: "Malt man ein Boden- oder Strukturbauteil über eine Kiste, Gegnergruppe oder einen Auftragsmarker, verschwindet das E2-Objekt mit Marker und Szenarioeintrag. Normale Objekte bleiben in derselben Lage stehen.",
+          scenario: "Gegnergruppe und Felsdeckung nebeneinander setzen, „Boden flach“ mit Pinselgröße 2 darübermalen: Der Fels steht noch, die Gegnergruppe und ihr Szenarioeintrag sind weg.",
+          fix: "Den Anker nur entfernen, wenn der neue Typ die Objektebene wirklich überschreibt.",
+          evidence: R`if not previous_object_type.is_empty() and previous_object_type != _selected_type_id:
+	_on_object_removing(target_tile)
+if _tile_catalog.apply_type_to_tile(target_tile, _selected_type_id):`,
+          checkNote: "" },
+        { id: "ED5", area: "editor", sev: "important", check: "plausibel", confidence: "mittel – das Verhalten ist sicher, die Absicht offen",
+          title: "Begehbare Läden sperren ihre Felder im Editor weiterhin",
+          file: "scripts/editor/building_layout_authoring.gd", line: 85,
+          desc: "In einem Polisa-Laden lässt sich nichts einrichten: Pinsel, Objekt-Verschieben und Kachelwerte lehnen jedes Feld der Hülle ab, und Löschen auf einem Feld im Laden entfernt den ganzen Laden. Der Plan behandelt begehbare Bausteine gesondert, die Feldzuordnung nicht.",
+          scenario: "Kiste setzen, Laden darüber platzieren (wird angenommen). Ein Klick auf die Kiste wählt den Laden, „Verschieben“ fehlt, Löschen auf der Kiste entfernt den Laden, die Kiste bleibt.",
+          fix: "Für begehbare Bausteine eine eigene Regel: Auswahl nur über Rand oder Anker, Objekte darin zulassen.",
+          evidence: R`for prop in Array(map.get_place_presentation().get("props",[])):
+	if not supported(String(prop.get("asset_id",""))): continue`,
+          checkNote: "Ob das Einrichten von Läden gewollt ist, lässt die Task offen („reine Darstellung“)." },
+        { id: "ED6", area: "editor", sev: "important", check: "plausibel", confidence: "mittel",
+          title: "Karte laden oder neu fragt nicht nach ungespeichertem Auftrag",
+          file: "scripts/editor/map_editor.gd", line: 9912,
+          desc: "Inhalte von Kisten, Händlern, Gegnergruppen und Vorkommen liegen im Szenario; „Karte speichern“ sichert sie nicht. „Laden“ und „Neu“ prüfen nur die Karte. Das ungespeicherte Szenario bleibt an der neuen Karte hängen, und der nächste Abgleich räumt die Anker der alten Karte ab.",
+          scenario: "Kiste auf Munition ×5 stellen, Karte speichern (Kopfzeile zeigt „Auftrag *“), andere Karte laden: keine Rückfrage. Dort speichern, erste Karte später öffnen: Die Kiste ist wieder Fundkiste mit Standardwerten.",
+          fix: "Wie beim Hauptmenü auf Karte oder Szenario prüfen und beim Kartenwechsel ein Szenario der alten Karte nicht weitertragen.",
+          evidence: R`func _on_load_pressed() -> void:
+	if _dirty:
+		_open_dirty_confirmation("load")`,
+          checkNote: "Die Prüfung selbst ist alt, das Verlustrisiko kam mit der E2-Verdrahtung." },
+        { id: "ED7", area: "editor", sev: "important", check: "plausibel", confidence: "hoch für die Kachelwerte, mittel für die Ankerfolgen",
+          title: "Objekt verschieben verliert eigene Kachelwerte",
+          file: "scripts/editor/map_editor.gd", line: 1087,
+          desc: "Hat der Kartenbauer an einem Objekt Deckung, Sichtsperre oder Begehbarkeit angepasst, stehen nach dem Verschieben wieder die Katalogwerte. Übernommen werden nur Drehung, Maßstab und E2-Schemawerte.",
+          scenario: "Kiste setzen, Deckung auf 80 stellen, verschieben: Das Zielfeld hat die Katalog-Deckung.",
+          fix: "walkable, blocks_los, cover_value und object_height der Quelle mitnehmen und Anker umbenennen statt neu anlegen.",
+          evidence: R`_tile_catalog.apply_type_to_tile(target, object_id)
+target.object_rotation_degrees = rotation
+target.object_scale = scale_value`,
+          checkNote: "" },
+        { id: "ED8", area: "editor", sev: "nit", check: "plausibel", confidence: "hoch",
+          title: "Strg+Z beendet das Objekt-Verschieben nicht",
+          file: "scripts/editor/map_editor.gd", line: 8857,
+          desc: "Nimmt man während „Objekt verschieben“ das Platzieren per Strg+Z zurück, bleibt der Verschiebe-Modus aktiv. Jeder Kartenklick meldet nur „Hier steht kein verschiebbares Objekt“, bis Esc gedrückt wird.",
+          scenario: "Kiste setzen, Verschieben, Strg+Z, Klick aufs Ziel: Fehlermeldung, der Modus bleibt, Auswählen per Klick geht nicht mehr.",
+          fix: "Den Verschiebe-Merker in Undo und Redo immer leeren.",
+          evidence: R`if undo_state.has("place_presentation_before"):
+	_terrain_map_data.set_place_presentation(undo_state.place_presentation_before)
+	_building_move_id=""`,
+          checkNote: "Zeilen 8855–8857 gelesen: Der Merker wird nur für Gebäude-Einträge geleert." },
+
+        /* ---------- Heimatbasis ---------- */
+        { id: "HB1", area: "home", sev: "important", check: "plausibel", confidence: "niedrig bis mittel",
+          title: "Turmplatz-Ablehnung kommt erst nach vollzogenem Einsteigen",
+          file: "scripts/meta/homebase_screen.gd", line: 9760,
+          desc: "Der Spieler zieht eine Person auf den Turmschützenplatz, bekommt eine Fehlermeldung, die Person steigt aber trotzdem als Passagier ein. Erst wird der Trupp umgebaut und das Einsteigen ausgeführt, danach der Turmplatz versucht. Schlägt das fehl, gibt es keinen Rückbau.",
+          scenario: "Person X ist beim Owner noch als Turmschütze von Schiff B eingetragen. Der Spieler zieht X auf den Turmplatz von Schiff A. Die Vorprüfungen bestehen, X läuft zu A, assign_gunner lehnt ab. X ist dennoch Passagier von A, Truppzuordnung und Fokus sind geändert.",
+          fix: "Die Ablehnungsgründe des Owners vor dem Einsteigen prüfen oder im Fehlerfall denselben Rückbau ausführen wie bei abgelehntem Einsteigen.",
+          evidence: R`if seat == "gunner":
+	var boarded_seat: Dictionary = _assign_gunner_seat(seat_owner, craft_id, unit_id)
+	if not bool(boarded_seat.get("ok", false)):
+		return _operations_rejected(String(boarded_seat.get("reason", "gunner_taken")), ...)`,
+          checkNote: "Zeilen 9690–9767 gelesen: Der fehlende Rückbau stimmt. Ob im Spiel ein alter Turmschützen-Eintrag auf einem anderen Schiff stehen bleibt, ist nicht nachgewiesen." },
+        { id: "HB2", area: "home", sev: "important", check: "bestaetigt", confidence: "mittel – Menüweg nicht im Spiel geprüft",
+          title: "Hinweis-Gedächtnis überlebt neue Kampagne und Laden",
+          file: "scripts/meta/campaign_hint_arrows.gd", line: 60,
+          desc: "Wer in einer Sitzung eine zweite Kampagne beginnt oder einen früheren Stand lädt, bekommt bereits verstandene Erklärkarten und einmalige Schritte der Führungskette nicht mehr gezeigt. Die Merker sind statische Variablen und leben so lange wie der Prozess.",
+          scenario: "Kampagne starten, einen einmaligen Schritt ausführen und eine Erklärkarte mit „Verstanden“ schließen. Ins Hauptmenü, neue Kampagne starten: Dieselben Schritte werden übersprungen, die Erklärkarte erscheint nie wieder.",
+          fix: "Beim Start einer Kampagne und beim Laden eines Stands reset_session_memory() aufrufen oder die Merker an die Kampagnenkennung binden.",
+          evidence: R`static var _dismissed: Dictionary = {}
+static var _passed_once: Dictionary = {}
+...
+if _dismissed.has(id) or _passed_once.has(id):
+	continue`,
+          checkNote: "Suche über scripts: reset_session_memory() wird nur aus scripts/tests/guided_campaign_c_probe.gd aufgerufen." },
+        { id: "HB3", area: "home", sev: "important", check: "plausibel", confidence: "niedrig",
+          title: "Pilot eines anderen Schiffs lässt sich als Passagier setzen",
+          file: "scripts/meta/homebase_screen.gd", line: 9727,
+          desc: "Der Spieler kann den Piloten von Schiff B als Passagier oder Turmschütze in Schiff A ziehen. B behält ihn als Piloten, obwohl er in A sitzt. Geprüft wird nur der Pilot des Zielschiffs.",
+          scenario: "Zwei Schiffe an der Basis, P ist Pilot von B. P aus der Personalliste auf einen Passagierplatz von A ziehen: P läuft zu A. B zeigt weiter P als Piloten und steht auf „Pilot nicht an Bord“.",
+          fix: "Beim Einsteigen ablehnen, wenn die Person einem anderen Schiff als Pilot zugeordnet ist, oder die Zuordnung dort ausdrücklich lösen.",
+          evidence: R`var unit: Dictionary = _operations_unit_entry(_get_available_unit_data(unit_id))
+if bool(unit.get("busy", true)):
+	return _operations_rejected("unit_busy", "Person ist an Bord, zugewiesen oder unterwegs.")`,
+          checkNote: "Nicht geprüft, ob der Owner den Fall später noch ablehnt." },
+        { id: "HB4", area: "home", sev: "important", check: "bestaetigt", confidence: "mittel – Kosten nicht gemessen",
+          title: "Hinweispfeil durchläuft alle 0,5 s den ganzen UI-Baum",
+          file: "scripts/meta/campaign_tutorial_presenter.gd", line: 228,
+          desc: "Solange die Hinweisliste aktiv ist, wird zweimal pro Sekunde der ganze Steuerelement-Baum der Heimatbasis rekursiv abgelaufen, im Einsatz jede sichtbare HUD-Ebene. Der Abstieg geht auch in unsichtbare Teilbäume und misst je Label die Textbreite. Das verletzt die Regel „Keine SceneTree-Vollscans im Runtime-Hotpath“.",
+          scenario: "Kampagne in den ersten Stufen, Heimatbasis mit Personal, Trupp, Lager und Flugdeck offen: alle 500 ms ein Vollscan mit Textmessung je Label, auch wenn die Hinweise ausgeschaltet sind.",
+          fix: "Nur rechnen, wenn ein Hinweis wirklich angezeigt wird, unsichtbare Teilbäume nicht betreten und das Ergebnis nur bei Ansichts- oder Layoutwechsel erneuern.",
+          evidence: R`if screen != null and screen.is_visible_in_tree():
+	_append_text_rects(screen, rects)
+...
+		_append_text_rects(child, rects)   # Zeile 264, auch für unsichtbare Kinder`,
+          checkNote: "Zeilen 219–268 gelesen: Der rekursive Aufruf in Zeile 264 steht außerhalb der Sichtbarkeitsprüfung." },
+        { id: "HB5", area: "home", sev: "important", check: "plausibel", confidence: "mittel",
+          title: "Schiffsliste rechnet Plätze anders als die Sitzregel",
+          file: "scripts/meta/homebase_operations_presenter.gd", line: 906,
+          desc: "Die Schiffskarte der rechten Spalte kann mehr Belegte als Plätze zeigen. Die Platzzahl ist fest Besatzung minus 2, der Zähler ist aber die ganze Zuladung einschließlich Turmschütze. Die verbindliche Sitzregel trennt Turmplatz und Passagiere.",
+          scenario: "Cutlass mit 8 Plätzen: sechs Passagiere einsteigen lassen und eine Person auf den Turmplatz ziehen. Das Flugdeck lässt das zu, die Schiffskarte zeigt „1 Pilot · 7 / 6“.",
+          fix: "Die Passagierzahl aus seat_layout() verwenden und Pilot und Turmschütze aus dem Zähler nehmen.",
+          evidence: R`var seats: int = maxi(int(craft.get("crew_capacity", 0)) - 2, 0)
+...
+"seats_text": "%s · %d / %d" % [pilot_text, int(craft.get("passenger_count", 0)), seats],`,
+          checkNote: "" },
+        { id: "HB6", area: "home", sev: "nit", check: "plausibel", confidence: "hoch für den Modus, niedrig für spürbare Wirkung",
+          title: "Schiffsschild-Viewport rendert jedes Bild, auch inaktiv",
+          file: "scripts/meta/explorable_homebase.gd", line: 980,
+          desc: "Jedes Schiff an der Basis bekommt für sein unveränderliches Namensschild einen eigenen SubViewport, der dauernd neu zeichnet. Das Abschalten der Basisansicht erfasst nur den Haupt-Viewport.",
+          scenario: "Zwei bis vier Schiffe an der Basis: zwei bis vier zusätzliche Render-Durchläufe je Bild, auch auf der Sternkarte und im Einsatz.",
+          fix: "UPDATE_ONCE setzen und nur bei Namensänderung neu anstoßen.",
+          evidence: R`sign_view.size = Vector2i(220, 36)
+sign_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS`,
+          checkNote: "" },
+        { id: "HB7", area: "home", sev: "nit", check: "plausibel", confidence: "hoch, dass es jedes Bild läuft; Wirkung gering",
+          title: "Offenes Charakterblatt: find_child in jedem Bild",
+          file: "scripts/meta/homebase_operations_presenter.gd", line: 527,
+          desc: "Solange das Charakterblatt offen ist, sucht _sync_sheet_overlay() in jedem Bild rekursiv im ganzen Blatt nach einem Knoten.",
+          scenario: "Charakterblatt offen lassen: bei 60 Bildern pro Sekunde 60 rekursive Namenssuchen über mehrere hundert Knoten.",
+          fix: "Den Knoten beim Öffnen einmal merken und nur beim Wechsel anfassen.",
+          evidence: R`var popup: Node = _owner_screen().get_node_or_null("CharacterSheetPopup")
+var inventory: Control = popup.find_child("CharacterInventoryScroll", true, false) as Control if popup != null else null`,
+          checkNote: "" },
+        { id: "HB8", area: "home", sev: "nit", check: "plausibel", confidence: "mittel",
+          title: "Auftragszeilen setzen Theme-Overrides bei jedem Refresh",
+          file: "scripts/meta/singleplayer_job_board_presenter.gd", line: 1114,
+          desc: "In der Geräteansicht wird jede Auftragszeile alle 0,25 s neu gefüllt: drei Namenssuchen und drei unbedingte Farb-Overrides je Zeile. Texte sind gegen Gleichheit geschützt, die Farben nicht.",
+          scenario: "Gerät mit zehn Aufträgen offen: je Sekunde rund 120 Theme-Overrides und 120 Namenssuchen, ohne dass sich etwas geändert hat.",
+          fix: "Die Farbe nur setzen, wenn sich der Sperrzustand geändert hat, und die drei Labels beim Bau der Zeile merken.",
+          evidence: R`if title_label.text != String(spec.get("title", "")): title_label.text = String(spec.get("title", ""))
+title_label.add_theme_color_override("font_color", ink)`,
+          checkNote: "" },
+
+        /* ---------- Missions-HUD und Shell ---------- */
+        { id: "HU1", area: "hud", sev: "important", check: "bestaetigt", confidence: "hoch",
+          title: "Gefahr-Meldung wird von drei neueren Meldungen verdrängt",
+          file: "scripts/ui/mission_shell_hud.gd", line: 801,
+          desc: "Eine rote Gefahr-Meldung verschwindet ohne Bestätigung, sobald drei weitere Meldungen nachkommen. show_toast wirft bei vollem Stapel immer die älteste Karte weg, egal welche Stufe. Der Kommentar in Zeile 26 verspricht, dass Gefahr bis zur Bestätigung bleibt.",
+          scenario: "Ein Trupp meldet einen Mann am Boden. In den nächsten Sekunden kommen drei Kontakt- oder Befehlsmeldungen. Die Gefahr-Karte wird sofort entfernt, ohne Ausblenden und ohne „Verstanden“.",
+          fix: "Beim Verdrängen zuerst Info, dann Wichtig entfernen. Gefahr-Karten nur über den Knopf oder den Zeitablauf schließen.",
+          evidence: R`while _toasts.get_child_count() >= TOAST_MAX:
+	var oldest := _toasts.get_child(0)
+	_toasts.remove_child(oldest)
+	oldest.queue_free()`,
+          checkNote: "Zeilen 26, 30 und 800–805 gelesen." },
+        { id: "HU2", area: "hud", sev: "important", check: "bestaetigt", confidence: "mittel – Häufigkeit nicht gemessen",
+          title: "Meldungen gehen verloren, wenn mehr als 8 Ereignisse anfallen",
+          file: "scripts/ui/mission_shell_hud.gd", line: 778,
+          desc: "Nach einer Pause der Anzeige fehlen Meldungen, auch Gefahr-Meldungen. Je Revisionssprung werden nur die 8 neuesten Ereignisse gelesen, und bei ausgeblendeter Taktik-Oberfläche läuft die Abfrage gar nicht. Zusätzlich wächst _seen_events den ganzen Einsatz über unbegrenzt.",
+          scenario: "Die Taktik-Oberfläche ist 20 Sekunden ausgeblendet, währenddessen fallen 12 Ereignisse an, das zweite ist kritisch. Beim Einblenden werden nur die 8 neuesten geprüft, die Gefahr-Meldung erscheint nie.",
+          fix: "Ab der zuletzt gesehenen Revision lesen statt mit festem Limit, und _seen_events auf die letzten Kennungen begrenzen.",
+          evidence: R`if revision == _last_toast_event_revision: return
+_last_toast_event_revision = revision
+var entries: Array = Array(_controller.call("get_tactical_event_log_snapshot", {"limit": 8, "newest_first": true}))`,
+          checkNote: "Zeilen 402–420 und 765–796 gelesen: _refresh_toasts() wird erst in Zeile 420 aufgerufen, hinter dem frühen Rücksprung in Zeile 408." },
+        { id: "HU3", area: "hud", sev: "pre_existing", check: "plausibel", confidence: "hoch",
+          title: "Kontexthilfe wird beim ersten Neuaufbau freigegeben",
+          file: "scripts/ui/components/personnel_inventory_panel.gd", line: 160,
+          desc: "Die Erklärhilfe zu „Anlegen“ und „Verschieben“ erscheint nie. Der Hilfe-Knoten hängt als Kind an _slots; der Neuaufbau gibt alle Kinder frei, die nicht auf der Behalten-Liste stehen.",
+          scenario: "Personalfenster öffnen, der erste Snapshot läuft, die Hilfe ist weg. Maus über „Anlegen“ halten: kein Hilfefenster.",
+          fix: "Die Hilfe an das Panel selbst hängen oder in die Behalten-Liste aufnehmen.",
+          evidence: R`for child in _slots.get_children():
+	if child not in [_body_preview,_body_frame,_identity,_bag_preview]:
+		_slots.remove_child(child);child.queue_free()`,
+          checkNote: "Laut git blame vom 10. und 12.11., also vor dem Prüfzeitraum." },
+        { id: "HU4", area: "hud", sev: "important", check: "plausibel", confidence: "mittel – nicht im Spiel gesehen",
+          title: "Auswahlwinkel schweben außerhalb der Scroll-Liste",
+          file: "scripts/ui/shell/ui_shell_people.gd", line: 205,
+          desc: "Bei mehr als sechs Leuten bleiben die gelben Eckwinkel sichtbar, wenn die gewählte Karte aus der Liste gescrollt ist, und liegen dann über Überschrift oder Band. Die Winkel sind top_level, der ScrollContainer schneidet sie nicht ab.",
+          scenario: "Basis mit 8 Leuten, erste Person wählen, Liste nach unten scrollen. Die Karte ist abgeschnitten, die Winkel wandern über die Überschrift hinaus.",
+          fix: "Beim Abgleich zusätzlich gegen das Rechteck des nächsten ScrollContainers prüfen und sonst ausblenden.",
+          evidence: R`target = next_target
+top_level = true
+z_index = 10
+target.add_child(self)`,
+          checkNote: "" },
+        { id: "HU5", area: "hud", sev: "important", check: "plausibel", confidence: "niedrig – tritt nur bei Datenlücken auf",
+          title: "Angenommener Befehl kann „Das geht so nicht.“ zeigen",
+          file: "scripts/ui/fireteamleader_feedback_bubble_resolver.gd", line: 107,
+          desc: "Fehlt für einen Anlass ein Funksatz, sagt der Truppführer bei einem angenommenen Befehl den Ablehnungssatz. Der leere Fall fällt unabhängig vom Zustand auf den Ersatztext für Ablehnungen.",
+          scenario: "Neuer Befehlstyp oder neue Persönlichkeit ohne Eintrag in den Funksätzen: Der Befehl wird ausgeführt, die Blase sagt „Das geht so nicht.“",
+          fix: "Den Ersatzsatz nur bei blockierten Zuständen zeigen, sonst keine Blase. Die toten Kontextfelder im Controller entfernen.",
+          evidence: R`var text: String = String(text_payload.get("text", "")).replace("\n", " ").strip_edges()
+if text.is_empty():
+	text = String(TACTICAL_COMMUNICATION_COPY_SCRIPT.call("validation_text", "default"))`,
+          checkNote: "Die Anlasstabelle hat derzeit für alle Zustände Standardwerte." },
+        { id: "HU6", area: "hud", sev: "important", check: "plausibel", confidence: "niedrig – Doppelaufruf nicht nachgestellt",
+          title: "Scroll-Anker geht bei zwei Aufrufen kurz nacheinander verloren",
+          file: "scripts/ui/tactical_event_log_panel.gd", line: 158,
+          desc: "Beim Lesen älterer Meldungen kann die Liste springen. set_projection_source leert den Anker und berechnet ihn nur neu, wenn die Höhenliste passt. Jeder Aufruf leert am Ende die Höhen; ein zweiter Aufruf vor der Fensteraktualisierung findet keine.",
+          scenario: "Der Spieler hat nach unten gescrollt. Im selben Bild ändern sich Revision und Auswahl. Die sichtbare Zeile verschiebt sich.",
+          fix: "Den Anker nur leeren, wenn ein neuer berechnet werden kann, oder die Höhen erst in der Fensteraktualisierung verwerfen.",
+          evidence: R`_window_anchor.clear()
+if _window_owner == owner and _scroll != null and _scroll.scroll_vertical > 0 and _window_heights.size() == _window_groups.size():
+...
+_window_heights.clear()
+_schedule_window_update()`,
+          checkNote: "" },
+        { id: "HU7", area: "hud", sev: "important", check: "plausibel", confidence: "niedrig – Reihenfolge beim Szenenwechsel nicht geprüft",
+          title: "Abbau eines alten Rahmens nullt den Einzug des neuen",
+          file: "scripts/ui/mission_shell_hud.gd", line: 158,
+          desc: "Nach einem Einsatzwechsel können Karten unter Kopfzeile und Leiste rutschen. _exit_tree setzt den statischen Einzug auf null; ein schon lebender neuer Rahmen korrigiert das nicht, weil er nur gegen den eigenen Zwischenwert vergleicht.",
+          scenario: "Ein neuer Einsatz wird aufgebaut, bevor der alte Baum freigegeben ist. Der Einzug bleibt null, bis die Leiste umgeklappt oder das Fenster in der Größe geändert wird.",
+          fix: "In _refresh gegen den statischen Wert vergleichen oder in _exit_tree nur nullen, wenn kein anderer Rahmen lebt.",
+          evidence: R`func _exit_tree() -> void:
+	DropLightLayoutContract.mission_shell_inset = Vector2i.ZERO
+...
+if shell_inset() != _inset:
+	_apply_geometry()`,
+          checkNote: "" },
+        { id: "HU8", area: "hud", sev: "nit", check: "plausibel", confidence: "mittel – nur bei Klicks, Kosten nicht gemessen",
+          title: "Jeder Klickton durchsucht den ganzen Szenenbaum",
+          file: "scripts/ui/ui_sound.gd", line: 69,
+          desc: "Jeder Klick auf Leiste, Band, Leute- oder Schiffskarte sucht rekursiv im ganzen Baum nach dem Audio-Bus, ohne das Ergebnis zu merken. Die anderen Sucher im Projekt merken sich den Bus.",
+          scenario: "Klick auf einen Leisteneintrag im laufenden Einsatz mit großer Karte: Die Suche läuft über alle Knoten der Karte, bevor der Ton kommt.",
+          fix: "Den Bus einmal suchen und in einer statischen Variable mit Gültigkeitsprüfung halten.",
+          evidence: R`var bus: Node = context_node.get_tree().root.find_child("AudioEventBus", true, false)`,
+          checkNote: "" },
+
+        /* ---------- Sternkarte, Hauptmenü, Laden ---------- */
+        { id: "ST1", area: "map", sev: "important", check: "plausibel", confidence: "mittel",
+          title: "Ortsdaten-Wechsel löst kein Neuzeichnen der Karte aus",
+          file: "scripts/ui/star_map_canvas.gd", line: 2099,
+          desc: "Der Spieler wählt bei gelandetem Schiff eine andere Welt, der Amber-Rand bleibt aber am alten Schild, bis er zoomt oder schiebt. Seit O9 zeichnet nur noch _draw Marker, Schildrand und Auftragszeichen; set_location_snapshot endet ohne queue_redraw().",
+          scenario: "Schiff gelandet, kein zweites Schiff unterwegs. Klick auf ein anderes Kartenschild oder eine Baumzeile: Die Leinwand zeigt weiter die alte Auswahl. Dasselbe gilt für neu angenommene Aufträge.",
+          fix: "queue_redraw() am Ende von set_location_snapshot.",
+          evidence: R`		button.text=""
+		...
+	_layout_location_buttons()
+	_place_station_visual()`,
+          checkNote: "Das fehlende queue_redraw() stimmt: Die Funktion reicht von Zeile 2099 bis 2123, der letzte queue_redraw()-Aufruf der Datei steht in Zeile 1893, die beiden Hilfsfunktionen enthalten keinen. Nicht geprüft: ob beim Auswählen ohnehin ein Nachbaraufruf neu zeichnet (Kursvorschau und Reichweitenring tun das)." },
+        { id: "ST2", area: "map", sev: "important", check: "plausibel", confidence: "mittel bis hoch – Zahlen aus dem Code, nicht gelaufen",
+          title: "Klick auf die gezeichnete Schiffsmarke trifft das Schiff nicht",
+          file: "scripts/ui/star_map_canvas.gd", line: 771,
+          desc: "Ein Klick mitten auf das Schiffssymbol wählt das Schiff nicht. Die Trefferprüfung misst 12 px um die gemeldete Rohposition; gezeichnet wird die 40-px-Marke aber versetzt und je Platz 30 px tiefer.",
+          scenario: "Zwei Schiffe im Quantumflug: Die Marke des zweiten liegt 30 px unter seiner Position. Ein Klick auf die Marke ist über 20 px vom Trefferpunkt entfernt, stattdessen beginnt ein Auswahlrahmen.",
+          fix: "Den Treffer gegen das Rechteck der Marke aus get_ship_marks() prüfen.",
+          evidence: R`		var candidate := point.distance_squared_to(map_to_screen(GRID.pair(position)))
+		if candidate < distance:
+# Zeile 823:
+		... "center": point + offset + Vector2(0.0, 30.0 * slot) ...`,
+          checkNote: "" },
+        { id: "ST3", area: "map", sev: "important", check: "bestaetigt", confidence: "mittel – nicht gelaufen",
+          title: "Hauptmenü überschreibt Landschaftsschalter, ohne ihn anzuwenden",
+          file: "scripts/ui/main_menu_screen.gd", line: 929,
+          desc: "Der Spieler schaltet die Landschaft im Esc-Menü aus, und eine spätere Änderung in den Hauptmenü-Einstellungen schaltet sie in der Datei unbemerkt wieder ein. Das Hauptmenü hat keinen Landschaftsschalter, speichert aber das ganze Wörterbuch aus seinem beim Szenenstart geladenen Stand.",
+          scenario: "Hauptmenü, Esc, Einstellungen, „Gelände: Landschaft“ aus, Anwenden. Im Hauptmenü die Lautstärke ändern, Anwenden: Die Datei hat wieder terrain_landscape an, die Sitzung zeigt weiter Hexfelder, nach dem Neustart ist die Landschaft wieder da.",
+          fix: "Vor dem Entwurf frisch laden oder nur die eigenen Schlüssel schreiben, und die Anwendung mit dem Esc-Menü teilen.",
+          evidence: R`var gameplay_error: int = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("save_settings", _draft_gameplay_settings, _settings_config_path))
+# Zeile 948:
+_draft_gameplay_settings = Dictionary(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_default_settings"))`,
+          checkNote: "Suche im Hauptmenü: terrain_landscape kommt nicht vor. _gameplay_settings wird nur in Zeile 3694 geladen. Schalter und Anwendung liegen allein im Esc-Menü (global_escape_menu.gd:693 und :1078). Voraussetzung: Das Esc-Menü wird geöffnet, während die Hauptmenü-Szene lebt." },
+        { id: "ST4", area: "map", sev: "important", check: "plausibel", confidence: "mittel – Kosten nicht gemessen",
+          title: "Quantumflug: Karte je Bild neu gezeichnet und neu gestapelt",
+          file: "scripts/ui/star_map_canvas.gd", line: 1857,
+          desc: "Während des ganzen Sprungs zeichnet die Sternkarte jedes Bild komplett neu. Die Signatur des Schild-Caches enthält die bewegten Schiffs- und Blasenflächen und verfehlt deshalb jedes Bild. Das verstößt gegen AGENTS.md Abschnitt 5 und den Sternkarten-Vertrag.",
+          scenario: "Sprung starten, Karte offen lassen: Für die ganze Flugdauer läuft je Bild das volle Stapel-Layout aller Schilder.",
+          fix: "Das Neuzeichnen takten, bewegte Flächen aus der Signatur nehmen, Blasen je Bild einmal berechnen.",
+          evidence: R`	queue_redraw()
+	if _warp_afterglow == 0.0 and not moving and not (_bubbles_wanted() and not UiMotion.is_reduced()):
+		set_process(false)`,
+          checkNote: "" },
+        { id: "ST5", area: "map", sev: "important", check: "plausibel", confidence: "hoch für den Wegfall; ob gewollt, ist eine Produktentscheidung",
+          title: "Schiffe nur noch per Maus-Ziehen zuordenbar",
+          file: "scripts/ui/space_wing_panel.gd", line: 161,
+          desc: "Ohne Maus kann der Spieler kein Schiff mehr einer Schiffsgruppe zuordnen, entfernen oder als Führung wählen. Die Auswahlfelder und die Knöpfe „Schiff zuordnen“ und „Schiff entfernen“ sind ersatzlos entfallen; die Schiffskarten haben keinen Fokus.",
+          scenario: "Tastatur oder Controller, Tab durch die Verwaltung: Nur „Neue Schiffsgruppe“, „Umbenennen“ und „Als Führung festlegen“ sind erreichbar; letzteres verlangt, eine Schiffskarte anzuklicken.",
+          fix: "Die Schiffskarten fokussierbar machen und eine Tastenaktion zum Zuordnen und Entfernen anbieten.",
+          evidence: R`	_add_button("Neue Schiffsgruppe", _create)
+	_add_button("Umbenennen (gewählte Gruppe)", _rename)
+	_add_button("Als Führung festlegen (gewähltes Schiff)", _set_leader)`,
+          checkNote: "" },
+        { id: "ST6", area: "map", sev: "pre_existing", check: "bestaetigt", confidence: "mittel bis hoch",
+          title: "Beschädigte Einstellungsdatei lässt sich nie wieder speichern",
+          file: "scripts/ui/game_settings_contract.gd", line: 230,
+          desc: "Ist die Einstellungsdatei nicht lesbar, startet das Spiel mit Standardwerten, aber jedes „Anwenden“ scheitert dauerhaft. Laden fällt auf Standardwerte zurück, Speichern bricht bei jedem Ladefehler außer „Datei fehlt“ ab.",
+          scenario: "Die Datei ist nach einem Absturz kaputt. Start mit Standardwerten, Einstellung ändern, Anwenden: Fehlermeldung. Die Datei bleibt kaputt, bis der Spieler sie von Hand löscht.",
+          fix: "Bei einem Lesefehler mit leerer ConfigFile weiterschreiben und die alte Datei vorher sichern.",
+          evidence: R`var load_error: Error = config.load(config_path)
+if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+	return load_error`,
+          checkNote: "Zeilen 215–238 gelesen. Hängt davon ab, dass ConfigFile.load bei der kaputten Datei einen Fehler liefert." },
+        { id: "ST7", area: "map", sev: "important", check: "plausibel", confidence: "niedrig – kein echter Auslöser nachgewiesen",
+          title: "Direkter Szenenwechsel bei ERR_BUSY bricht den Ladevorgang nicht ab",
+          file: "scripts/ui/multiplayer_lobby_screen.gd", line: 708,
+          desc: "Der Spieler landet kurz im gewünschten Ziel und wird Sekunden später in die zuvor angeforderte Szene umgeschaltet. Nach 120 Bildern ERR_BUSY wird direkt gewechselt; der Ladedienst lädt weiter und wechselt später doch auf sein altes Ziel. Dasselbe Muster steht in meta_layer_flow.gd:545 und map_builder_workbench.gd:181.",
+          scenario: "Der Dienst lädt eine große Szene länger als 120 Bilder. Währenddessen führt ein Verbindungsabbruch in der Lobby zurück ins Hauptmenü. Das Hauptmenü erscheint, danach schaltet der Dienst in die Einsatzszene.",
+          fix: "Den Dienst um Abbrechen oder Ersetzen des Ziels erweitern, statt am Dienst vorbei zu wechseln.",
+          evidence: R`if error != OK and is_inside_tree():
+	push_warning("Szenenwechsel ueber den Ladedienst gescheitert (%d): %s; direkter Wechsel." % [error, scene_path])
+	error = get_tree().change_scene_to_file(scene_path)`,
+          checkNote: "" },
+        { id: "ST8", area: "map", sev: "important", check: "plausibel", confidence: "niedrig – kein Auslöser nachgewiesen",
+          title: "Externe Wartezeit ohne Besitzer und Zeitgrenze kann Eingabe sperren",
+          file: "scripts/ui/scene_loading_service.gd", line: 289,
+          desc: "Bleibt das Ladebild „Einsatzstand wird geladen“ stehen, kann der Spieler weder klicken noch Esc oder F5 nutzen. begin_external_wait setzt nur einen Merker; wird der Aufrufer während seines Wartens freigegeben, läuft end_external_wait nie.",
+          scenario: "Kampagne fortsetzen, Wartebild. Die Meta-Szene wird während des Hintergrundladens ersetzt, die Coroutine endet nie, das Ladebild bleibt dauerhaft.",
+          fix: "Die Wartezeit an den Aufrufer binden (tree_exiting) oder eine Zeitgrenze setzen.",
+          evidence: R`	_external_wait = true
+	_options = {"title_text": title_text, "tip_context": tip_context}
+# _hide_overlay:
+	if _external_wait:
+		return`,
+          checkNote: "" },
+
+        /* ---------- Gelände und Landschaft ---------- */
+        { id: "GE1", area: "terrain", sev: "important", check: "plausibel", confidence: "mittel – heute ohne Wirkung, weil keine ausgelieferte Karte E2-Objekte enthält",
+          title: "Editor-Objekte landen über den Anflug-Cache im Einsatz",
+          file: "scripts/terrain/e2_object_rules.gd", line: 52,
+          desc: "Startpunkte der Gegnergruppen, Vorkommen-Anker und Auftragsmarker können im Kampagneneinsatz sichtbar sein. „Einsatz“ wird am Geschwisterknoten MissionSetup erkannt. Die versteckte Vorbereitungsansicht hängt aber direkt an MetaLayerFlow, baut die Objekte in die Cache-Stücke, und die Einsatzansicht übernimmt diese Stücke ohne neue Prüfung.",
+          scenario: "Im Editor auf einer Regionalkarte eine Gegnergruppe oder ein Vorkommen setzen. Kampagne, Anflug mit Kartenvorbereitung: Die rote Startscheibe oder das Erz-Modell steht im Einsatz. Beim Direktstart ohne Cache tritt es nicht auf.",
+          fix: "Einsatz oder Editor als ausdrückliches Merkmal der Ansicht führen (die Vorbereitung zählt als Einsatz), statt es aus dem Szenenbaum abzuleiten.",
+          evidence: R`var parent: Node = view.get_parent()
+return parent != null and parent.get_node_or_null("MissionSetup") != null`,
+          checkNote: "Erkennung (Zeilen 40–56) und Vorbereitungsansicht (meta_layer_flow.gd:9484–9490) gelesen: Die Ansicht wird direkt an MetaLayerFlow gehängt, MissionSetup kommt nur in den Einsatzszenen vor. Die Übernahme aus dem Cache wurde nicht selbst nachgelesen. Suche in maps: derzeit kein E2-Objekt, der Fehler ist also latent." },
+        { id: "GE2", area: "terrain", sev: "important", check: "plausibel", confidence: "mittel für das Ladefenster, niedrig für den Dauerfall",
+          title: "Gesperrtes Feld wirkt frei, solange die Landmarke fehlt",
+          file: "scripts/terrain/terrain_map_3d_view.gd", line: 6513,
+          desc: "Gesperrte Sandstein-Felder sehen wie freier Boden aus, obwohl die Geländeregistrierung sie sperrt. Der Blocker-Felsen wird übersprungen, sobald das Feld als versteckt gilt. Die Landmarke kommt aber erst später und entfällt ersatzlos, wenn ihr Modell nicht lädt.",
+          scenario: "Landschaft an, Karte mit Sandstein-Blockern, Direktstart ohne Anflug-Vorbereitung oder ein Landmarken-Modell fehlt: Das Stück erscheint ohne Felsen. Einheiten umlaufen eine scheinbar leere Fläche, Befehle dorthin werden abgelehnt.",
+          fix: "Das Feld erst verstecken, wenn die Landmarke steht, oder bei fehlendem Modell den Blocker-Felsen nachbauen.",
+          evidence: R`if not _kulisse_hidden_cells.is_empty() and object_type_id=="glut_sandstone_04" and _kulisse_hidden_cells.has(tile_data.grid_position): return
+# landscape_kulisse.gd
+if scene == null:
+	stats["missing"].append(key)
+	continue`,
+          checkNote: "Zeile 6513 gelesen. Die Dauer des Ladefensters hat niemand gemessen." },
+        { id: "GE3", area: "terrain", sev: "important", check: "plausibel", confidence: "hoch für den Mechanismus, niedrig für eine Wirkung auf heutigen Karten",
+          title: "Flutungs-Obergrenze kann offenes Land als Tasche einstufen",
+          file: "scripts/terrain/massif_layout.gd", line: 183,
+          desc: "Ein Tal kann fälschlich als Massiv-Oberseite gelten. Bricht eine Flutung bei 60.000 Feldern ab, bleibt der Rest der offenen Fläche unmarkiert. Spätere Flutungen behandeln die schon gesehenen Felder wie Wände, ohne die Fläche als offen zu werten.",
+          scenario: "Regionalkarte mit über 60.000 zusammenhängenden freien Feldern: Die erste Flutung bricht ab. Ein Sackgassental hinter einem Massiv, dessen Eingang schon gesehen ist, wird als geschlossene Tasche erkannt und kann Landeflächen bekommen.",
+          fix: "Nicht abbrechen, sondern weiter markieren, oder gesehene Felder einer offenen Flutung als offen zählen.",
+          evidence: R`if block[n] == 1 or seen[n] == 1:
+	continue
+...
+if flood.size() > POCKET_MAX_FIELDS:
+	open = true
+	break`,
+          checkNote: "Zeilen 156–187 gelesen, der Mechanismus stimmt. Der Agent hat die Flutung außerhalb der Engine auf den Karten nachgerechnet: Auf satellite_crash_site greift die Obergrenze bei 1 von 61 Flutungen, das Ergebnis ist dort heute gleich. Die drei anderen Regionalkarten haben keine Sperrfelder." },
+        { id: "GE4", area: "terrain", sev: "important", check: "plausibel", confidence: "mittel – aus dem Code hergeleitet",
+          title: "Hexfelder-Modus: Geröll-Sichtbarkeit wird mitgecacht",
+          file: "scripts/terrain/terrain_map_3d_view.gd", line: 6335,
+          desc: "Im Hexfelder-Modus zeigen einzelne Kartenstücke Geröll am Wandfuß, Nachbarstücke nicht. Das Geröll hängt am Ladestück und wird mit seinem Sichtbarkeitszustand in den Cache geschrieben. Beim Zurückholen wird es nicht auf den aktuellen Stand gesetzt.",
+          scenario: "Landschaft aus, Regionalkarte. Die Vorbereitung baut bei naher Kamera, das Geröll wird sichtbar gecacht. Im Einsatz weit herauszoomen und schwenken: Neu geladene Stücke zeigen Geröll, die anderen nicht.",
+          fix: "Nach dem Zurückholen eines Stücks die Geröll-Knoten auf den aktuellen Stand setzen oder das Geröll wie im Landschaftsmodus erst nach dem Erfassen anhängen.",
+          evidence: R`instance.visible = _cliff_rubble_visible          # Ansicht 6335, vor dem Erfassen
+"visible": false if is_root else node.visible     # Cache 181
+node.visible = record.visible                     # Cache 220`,
+          checkNote: "Zeile 6335 und die Umschaltung in 6359–6365 gelesen. Die beiden Cache-Zeilen stammen aus dem Agentenbericht." },
+        { id: "GE5", area: "terrain", sev: "nit", check: "plausibel", confidence: "mittel – Regelverstoß belegt, Kosten nicht gemessen",
+          title: "Nebeländerung tönt alle Kulissenmodelle per Baumsuche neu",
+          file: "scripts/terrain/terrain_map_3d_view.gd", line: 5308,
+          desc: "Bei jeder Änderung des Nebelstands werden alle Landmarken und Ringfelsen neu getönt, jeweils mit rekursiver Knotensuche. Das widerspricht AGENTS.md Abschnitt 5 („Keine SceneTree-Vollscans im Runtime-Hotpath“). Die Geröll-Umschaltung in Zeile 6364 durchsucht beim Schwellenwechsel sogar die ganze Ansicht.",
+          scenario: "Nebel des Krieges an, ein Trupp marschiert: Der Nebelstand ändert sich laufend, und für jedes Kulissenmodell läuft im selben Bild eine Baumsuche.",
+          fix: "Die Mesh-Liste je Modell beim Bau merken und nur Landmarken neu tönen, deren Feldzustand sich geändert hat. Geröll-Knoten in einer Liste führen.",
+          evidence: R`for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
+	(mesh_node as MeshInstance3D).set_instance_shader_parameter("l4n_fog", fog)`,
+          checkNote: "Zeile 6364 gelesen (find_children über die ganze Ansicht)." },
+        { id: "GE6", area: "terrain", sev: "nit", check: "plausibel", confidence: "hoch für den Ablauf, niedrig für eine sichtbare Folge",
+          title: "Abbruch der Vorbereitung lässt die Ansicht im Bauzustand",
+          file: "scripts/terrain/terrain_map_3d_view.gd", line: 19488,
+          desc: "Nach cancel_terrain_resource_prefill bleibt _is_rendering_map gesetzt. Kamera-Einpassung und Nachladen reagieren dann bis zum nächsten render_map nicht.",
+          scenario: "Vorbereitung starten, während der Einrichtung abbrechen, dieselbe Ansicht weiterverwenden. Im Spiel wird die Ansicht nach dem Anflug freigegeben, den Abbruch rufen derzeit nur Prüfer.",
+          fix: "Im Abbruch _is_rendering_map zurücksetzen.",
+          evidence: R`_prefill_generation += 1
+_prefill_setup_pending = false
+_prefill_orphan_pool_jobs()
+_prefill_setup_tick.emit()`,
+          checkNote: "" },
+        { id: "GE7", area: "terrain", sev: "nit", check: "bestaetigt", confidence: "hoch für den Dateizugriff, niedrig für spürbare Ruckler",
+          title: "Blut-Schalter liest je Blutkachel die Einstellungsdatei",
+          file: "scripts/terrain/e2_object_rules.gd", line: 33,
+          desc: "Beim Nachladen von Kartenstücken mit Blutflecken wird je Kachel die Einstellungsdatei von der Platte gelesen. Der Schalterstand wird zudem in gebaute und gecachte Stücke eingebacken; ein Umschalten im Einsatz wirkt dort nicht.",
+          scenario: "Karte mit vielen Blutkacheln, die Kamera schwenkt: je Stück so viele Dateizugriffe im Hauptfaden wie Blutkacheln.",
+          fix: "Den Wert je render_map einmal lesen und in der Ansicht halten. Bei Änderung der Einstellung die Stücke neu aufbauen.",
+          evidence: R`static func show_blood() -> bool:
+	if blood_override >= 0:
+		return blood_override == 1
+	return bool(SETTINGS_SCRIPT.call("load_show_blood"))`,
+          checkNote: "Zeilen 33–48 gelesen: Kein Zwischenspeicher. Der Aufruf kommt aus dem Kachelaufbau (terrain_map_3d_view.gd:6514)." },
+        { id: "GE8", area: "terrain", sev: "nit", check: "plausibel", confidence: "niedrig – Baukosten einer Region nicht gemessen",
+          title: "Regionen-Cache verdrängt nach Alter, nicht nach Nutzung",
+          file: "scripts/terrain/landscape_height_field.gd", line: 841,
+          desc: "Gelegentliche Einzelruckler bei Höhenabfragen sind möglich. Der Cache mit 384 Regionen wirft die älteste gebaute Region hinaus, auch wenn gerade Einheiten darauf stehen. Die nächste Höhenabfrage baut sie im Hauptfaden neu.",
+          scenario: "Eine Einheit steht lange in Stück A. Die Kamera schwenkt weit, über 384 neue Regionen werden gerechnet, A fällt heraus. Die nächste Bewegung in A baut das Raster synchron neu.",
+          fix: "Bei einem Treffer ans Ende der Reihenfolge setzen oder sichtbare Stücke von der Verdrängung ausnehmen.",
+          evidence: R`_regions[chunk] = rg
+_region_order.append(chunk)
+if _region_order.size() > REGION_CACHE:
+	_regions.erase(_region_order.pop_front())`,
+          checkNote: "" },
+
+        /* ---------- Ungepushte Doku ---------- */
+        { id: "DO1", area: "docs", sev: "nit", check: "bestaetigt", confidence: "hoch",
+          title: "Bildmanifest enthält 22 absolute Pfade aus dem Benutzerordner",
+          file: "docs/art/pumpstation_stil/bildquellen.json", line: 14,
+          desc: "22 der 28 Quellen zeigen auf Ordner unter C:/Users/…/Pictures. Auf einem anderen Rechner sind sie nicht prüfbar, und der Windows-Benutzername landet beim Push im Repository.",
+          scenario: "Jemand anderes oder ein Agent in einer frischen Umgebung will die Herkunft eines Bildes nachvollziehen: Die Pfade führen ins Leere. Das Manifest unter docs/art/frontier_20261202 kommt ohne absolute Pfade aus.",
+          fix: "Die Pfade relativ zu einem benannten Quellordner angeben, etwa „Frontier-Labor-20261202/Pumpstation/…“. Die Prüfsummen können bleiben.",
+          evidence: "",
+          checkNote: "Datei gelesen und gezählt. Die sechs Projektbilder im selben Ordner stimmen mit ihren Prüfsummen überein." },
+        { id: "DO2", area: "docs", sev: "nit", check: "bestaetigt", confidence: "hoch",
+          title: "Stilblatt bettet die Bilder ein, die daneben als JPG liegen",
+          file: "docs/art/pumpstation_stil/stilblatt.html", line: 17,
+          desc: "Die HTML-Datei ist 3,98 MB groß, weil sie die Bilder als Base64 enthält. Dieselben sechs Bilder liegen mit zusammen 2,97 MB als JPG im selben Ordner. Jede Überarbeitung des Stilblatts legt rund 4 MB in die Git-Historie.",
+          scenario: "Drei Revisionen des Stilblatts: rund 12 MB zusätzliche Historie für Bilder, die sich kaum ändern.",
+          fix: "Die JPGs per relativem Pfad einbinden oder die losen JPGs weglassen. Wenn die Seite bewusst als Einzeldatei weitergegeben wird, das in der Task festhalten.",
+          evidence: "",
+          checkNote: "Dateigrößen geprüft. Alle Links im Stilguide und alle Elementkennungen, die das Skript des Stilblatts anspricht, lösen auf." }
+      ]
+    };
+    /*REVIEW_DATA_END*/
+  </script>
+
+  <script>
+    (function () {
+      const SEV = {
+        important: { label: "Wichtig", pill: "bad", rank: 0 },
+        pre_existing: { label: "Vorbestehend", pill: "warn", rank: 1 },
+        nit: { label: "Hinweis", pill: "", rank: 2 }
+      };
+      const CHECK = {
+        bestaetigt: { label: "Am Code bestätigt", pill: "good" },
+        plausibel: { label: "Plausibel, nicht nachgeprüft", pill: "" }
+      };
+      const DECISIONS = [["offen", "Offen"], ["beheben", "Beheben"], ["spaeter", "Später"], ["kein_fehler", "Kein Fehler"]];
+      const byId = (id) => document.getElementById(id);
+      function make(tag, attrs, children) {
+        const node = document.createElement(tag);
+        for (const [key, value] of Object.entries(attrs || {})) {
+          if (key === "text") node.textContent = value;
+          else if (key === "class") node.className = value;
+          else node.setAttribute(key, value);
+        }
+        for (const child of [].concat(children || [])) {
+          if (child === null || child === undefined) continue;
+          node.append(child);
+        }
+        return node;
+      }
+      function paragraphs(target, texts, className) {
+        for (const text of texts || []) target.append(make("p", { text, class: className || "" }));
+      }
+      const areaName = (id) => (REVIEW.areas.find((area) => area.id === id) || { name: id }).name;
+      // Reihenfolge: Schwere, dann die Liste "top" der Übersicht, dann nachgeprüfte Befunde, dann Kennung.
+      const topOrder = (REVIEW.meta.top || []);
+      const topRank = (item) => { const index = topOrder.indexOf(item.id); return index < 0 ? topOrder.length : index; };
+      const checkRank = (item) => (item.check === "bestaetigt" ? 0 : 1);
+      const findings = REVIEW.findings.slice().sort((a, b) => SEV[a.sev].rank - SEV[b.sev].rank || topRank(a) - topRank(b) || checkRank(a) - checkRank(b) || a.id.localeCompare(b.id));
+
+      function renderHeader() {
+        byId("headerLead").textContent = REVIEW.meta.lead || "";
+        for (const [text, tone] of REVIEW.meta.pills || []) byId("headerPills").append(make("span", { class: "pill " + (tone || ""), text }));
+      }
+      function renderOverview() {
+        paragraphs(byId("summaryText"), (REVIEW.meta.summary || []).slice(0, 1), "lead");
+        paragraphs(byId("summaryText"), (REVIEW.meta.summary || []).slice(1));
+        const count = (sev) => findings.filter((item) => item.sev === sev).length;
+        const numbers = [
+          [findings.length, "Befunde gesamt"],
+          [count("important"), "wichtig, neu im Prüfzeitraum"],
+          [count("pre_existing"), "vorbestehend"],
+          [findings.filter((item) => item.check === "bestaetigt").length, "am Code nachgeprüft und bestätigt"]
+        ];
+        for (const [value, label] of numbers) byId("summaryNumbers").append(make("div", { class: "number" }, [make("b", { text: String(value) }), make("span", { text: label })]));
+        paragraphs(byId("scopeText"), REVIEW.meta.scope);
+        paragraphs(byId("methodText"), REVIEW.meta.method);
+        const top = byId("topTable");
+        top.append(make("tr", {}, [make("th", { text: "Nr." }), make("th", { text: "Befund" }), make("th", { text: "Bereich" })]));
+        for (const id of REVIEW.meta.top || []) {
+          const item = findings.find((entry) => entry.id === id);
+          if (!item) continue;
+          const link = make("a", { href: "#" + id, text: item.title });
+          link.addEventListener("click", (event) => { event.preventDefault(); openFinding(id); });
+          top.append(make("tr", {}, [make("td", { text: id }), make("td", {}, link), make("td", { text: areaName(item.area) })]));
+        }
+        const table = byId("areaTable");
+        table.append(make("tr", {}, [
+          make("th", { text: "Bereich" }), make("th", { class: "num", text: "Dateien" }), make("th", { class: "num", text: "Zeilen + / −" }),
+          make("th", { class: "num", text: "Wichtig" }), make("th", { class: "num", text: "Vorbestehend" }), make("th", { class: "num", text: "Hinweis" })
+        ]));
+        for (const area of REVIEW.areas) {
+          const inArea = findings.filter((item) => item.area === area.id);
+          const n = (sev) => String(inArea.filter((item) => item.sev === sev).length);
+          table.append(make("tr", {}, [
+            make("td", { text: area.name }), make("td", { class: "num", text: String(area.files) }), make("td", { class: "num", text: area.lines }),
+            make("td", { class: "num", text: n("important") }), make("td", { class: "num", text: n("pre_existing") }), make("td", { class: "num", text: n("nit") })
+          ]));
+        }
+      }
+      function renderFinding(item) {
+        const sev = SEV[item.sev];
+        const check = CHECK[item.check] || CHECK.plausibel;
+        const head = make("div", { class: "finding-head" }, [
+          make("span", { class: "fid", text: item.id }),
+          make("h3", { text: item.title }),
+          make("span", { class: "pill " + sev.pill, text: sev.label }),
+          make("span", { class: "pill " + check.pill, text: check.label })
+        ]);
+        const where = make("p", { class: "where" }, [
+          make("a", { href: "../../" + item.file, text: item.file + ":" + item.line }),
+          document.createTextNode(" · " + areaName(item.area) + " · Sicherheit des Befunds: " + item.confidence)
+        ]);
+        const left = make("div", {});
+        left.append(make("p", { text: item.desc }));
+        left.append(make("h4", { text: "So tritt es auf" }), make("p", { text: item.scenario }));
+        left.append(make("h4", { text: "Vorschlag" }), make("p", { text: item.fix }));
+        if (item.evidence) left.append(make("h4", { text: "Beleg" }), make("pre", { text: item.evidence }));
+        if (item.checkNote) left.append(make("h4", { text: "Nachprüfung" }), make("p", { class: "checknote", text: item.checkNote }));
+        const group = make("div", { class: "button-row", "data-choice-group": "findings." + item.id + ".entscheidung", role: "group", "aria-label": "Entscheidung zu " + item.id });
+        for (const [value, label] of DECISIONS) group.append(make("button", { class: "choice" + (value === "offen" ? " active" : ""), type: "button", "data-choice-value": value, text: label }));
+        const note = make("textarea", { "data-export-key": "findings." + item.id + ".notiz", placeholder: "Notiz zu " + item.id + " …", "aria-label": "Notiz zu " + item.id });
+        const side = make("div", { class: "side" }, [make("h4", { text: "Entscheidung" }), group, note]);
+        return make("article", { class: "finding", id: item.id, "data-sev": item.sev, "data-area": item.area, "data-check": item.check }, [head, where, make("div", { class: "body" }, [left, side])]);
+      }
+      function renderFindings() {
+        const areaSelect = byId("filterArea");
+        for (const area of REVIEW.areas) areaSelect.append(make("option", { value: area.id, text: area.name }));
+        for (const item of findings) byId("findingList").append(renderFinding(item));
+        byId("findingList").append(make("p", { class: "empty", id: "findingEmpty", text: "Kein Befund passt zu diesem Filter.", hidden: "" }));
+        for (const id of ["filterSev", "filterArea", "filterCheck", "filterDecision"]) byId(id).addEventListener("change", applyFilter);
+        applyFilter();
+      }
+      function decisionOf(card) {
+        const active = card.querySelector(".choice.active");
+        return active ? active.dataset.choiceValue : "offen";
+      }
+      function applyFilter() {
+        const sev = byId("filterSev").value, area = byId("filterArea").value, check = byId("filterCheck").value, decision = byId("filterDecision").value;
+        let shown = 0;
+        document.querySelectorAll(".finding").forEach((card) => {
+          const visible = (!sev || card.dataset.sev === sev) && (!area || card.dataset.area === area) && (!check || card.dataset.check === check) && (!decision || decisionOf(card) === decision);
+          card.hidden = !visible;
+          if (visible) shown += 1;
+        });
+        byId("filterCount").textContent = shown + " von " + findings.length + " Befunden";
+        byId("findingEmpty").hidden = shown !== 0;
+      }
+      function showTab(name) {
+        document.querySelectorAll(".tab").forEach((item) => item.classList.toggle("active", item.dataset.tabTarget === name));
+        document.querySelectorAll(".tab-panel").forEach((panel) => panel.classList.toggle("active", panel.id === name));
+      }
+      function openFinding(id) {
+        for (const filter of ["filterSev", "filterArea", "filterCheck", "filterDecision"]) byId(filter).value = "";
+        applyFilter();
+        showTab("findings");
+        const card = byId(id);
+        if (card) card.scrollIntoView({ block: "start" });
+      }
+      function renderAreas() {
+        for (const area of REVIEW.areas) {
+          const card = make("article", { class: "card", style: "grid-column: span 6;" }, [make("h2", { text: area.name })]);
+          card.append(make("p", { text: area.files + " Dateien · Zeilen " + area.lines }));
+          card.append(make("h4", { text: "Eindruck" }));
+          paragraphs(card, [area.impression]);
+          card.append(make("h4", { text: "Gelesen" }));
+          paragraphs(card, [area.covered]);
+          card.append(make("h4", { text: "Nicht gelesen" }));
+          paragraphs(card, [area.notCovered]);
+          byId("areaCards").append(card);
+        }
+      }
+      function renderOrder() {
+        const list = make("ul", { class: "plain" });
+        for (const text of REVIEW.meta.order || []) list.append(make("li", { text }));
+        byId("orderText").append(list);
+      }
+
+      renderHeader();
+      renderOverview();
+      renderFindings();
+      renderAreas();
+      renderOrder();
+
+      /* Export und Import nach docs/dev/html_report_workbench_contract.md, abgeleitet aus _html_workbench_template.html */
+      const reportId = document.body.dataset.reportId || "html_workbench";
+      const schema = document.body.dataset.reportSchema || "sternenbuergerchen.html_workbench.v1";
+      const output = byId("jsonOutput");
+      const exportStatus = byId("exportStatus");
+      let exportDirectoryHandle = null;
+      let exportSequence = 0;
+      function setPath(target, path, value) {
+        const parts = String(path || "").split(".").filter(Boolean);
+        if (!parts.length) return;
+        let cursor = target;
+        for (let index = 0; index < parts.length - 1; index += 1) {
+          const part = parts[index];
+          if (!cursor[part] || typeof cursor[part] !== "object") cursor[part] = {};
+          cursor = cursor[part];
+        }
+        cursor[parts[parts.length - 1]] = value;
+      }
+      function getPath(source, path) {
+        const parts = String(path || "").split(".").filter(Boolean);
+        let cursor = source;
+        for (const part of parts) {
+          if (!cursor || typeof cursor !== "object" || !(part in cursor)) return undefined;
+          cursor = cursor[part];
+        }
+        return cursor;
+      }
+      function readControlValue(element) {
+        if (element.type === "checkbox") return element.checked;
+        if (element.type === "radio") return element.checked ? element.value : undefined;
+        if (element.type === "number" || element.type === "range") return Number(element.value);
+        return element.value;
+      }
+      function setExportStatus(message, tone) {
+        if (!exportStatus) return;
+        exportStatus.textContent = message;
+        exportStatus.dataset.tone = tone || "";
+      }
+      function buildExportFilename(exportedAt) {
+        exportSequence += 1;
+        const stamp = String(exportedAt || new Date().toISOString()).replace(/[:.]/g, "-");
+        return `${reportId}_${stamp}_${String(exportSequence).padStart(2, "0")}.json`;
+      }
+      function supportsFolderExport() {
+        return typeof window.showDirectoryPicker === "function";
+      }
+      async function requestExportFolder() {
+        if (!supportsFolderExport()) {
+          setExportStatus("Ordner-Export nicht verfügbar: Browser-Download bleibt aktiv.", "warn");
+          return null;
+        }
+        try {
+          setExportStatus("Bitte den docs/reports-Ordner auswählen. Danach schreibt Export neue JSON-Dateien dort hinein.", "warn");
+          const handle = await window.showDirectoryPicker({ id: "sternenbuergerchen-reports", mode: "readwrite" });
+          exportDirectoryHandle = handle;
+          setExportStatus(`Export-Ordner verbunden: ${handle.name}. Export legt neue JSON-Dateien dort ab.`, "good");
+          return handle;
+        } catch (error) {
+          if (error && error.name === "AbortError") setExportStatus("Ordner-Auswahl abgebrochen: Browser-Download bleibt aktiv.", "warn");
+          else setExportStatus(`Ordner-Auswahl fehlgeschlagen: ${error && error.message ? error.message : error}`, "warn");
+          return null;
+        }
+      }
+      async function hasWritePermission(handle) {
+        if (!handle) return false;
+        if (typeof handle.queryPermission !== "function" || typeof handle.requestPermission !== "function") return true;
+        const options = { mode: "readwrite" };
+        if (await handle.queryPermission(options) === "granted") return true;
+        return await handle.requestPermission(options) === "granted";
+      }
+      async function writeToExportFolder(text, fileName, promptForFolder) {
+        if (!exportDirectoryHandle && promptForFolder) await requestExportFolder();
+        if (!exportDirectoryHandle) return false;
+        if (!(await hasWritePermission(exportDirectoryHandle))) {
+          setExportStatus("Keine Schreibfreigabe für den Export-Ordner: Browser-Download bleibt aktiv.", "warn");
+          return false;
+        }
+        try {
+          const fileHandle = await exportDirectoryHandle.getFileHandle(fileName, { create: true });
+          const writable = await fileHandle.createWritable();
+          await writable.write(text);
+          await writable.close();
+          setExportStatus(`Gespeichert: ${exportDirectoryHandle.name}/${fileName}`, "good");
+          return true;
+        } catch (error) {
+          setExportStatus(`Ordner-Export fehlgeschlagen: ${error && error.message ? error.message : error}`, "warn");
+          return false;
+        }
+      }
+      function downloadExport(text, fileName) {
+        const blob = new Blob([text], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        setExportStatus(`Download gestartet: ${fileName}`, "good");
+      }
+      function buildExport() {
+        const payload = {
+          schema,
+          report_id: reportId,
+          title: document.title,
+          exported_at: new Date().toISOString(),
+          controls: {},
+          notes: {},
+          active_choices: {},
+          computed: {},
+          metadata: { url: window.location.href, user_agent: navigator.userAgent, basis_commit: REVIEW.meta.base, stand_commit: REVIEW.meta.head }
+        };
+        document.querySelectorAll("[data-export-key]").forEach((element) => {
+          const value = readControlValue(element);
+          if (value !== undefined) setPath(payload.controls, element.dataset.exportKey, value);
+        });
+        document.querySelectorAll("[data-note-key]").forEach((element) => {
+          setPath(payload.notes, element.dataset.noteKey, element.innerText.trim());
+        });
+        document.querySelectorAll("[data-choice-group]").forEach((group) => {
+          const active = group.querySelector(".choice.active[data-choice-value]");
+          if (active) setPath(payload.active_choices, group.dataset.choiceGroup, active.dataset.choiceValue);
+        });
+        const decisionCounts = {};
+        const toFix = [];
+        document.querySelectorAll(".finding").forEach((card) => {
+          const decision = decisionOf(card);
+          decisionCounts[decision] = (decisionCounts[decision] || 0) + 1;
+          if (decision === "beheben") {
+            const item = findings.find((entry) => entry.id === card.id);
+            toFix.push({ id: item.id, titel: item.title, datei: item.file, zeile: item.line, schwere: item.sev });
+          }
+        });
+        payload.computed = {
+          befunde_gesamt: findings.length,
+          nach_schwere: Object.fromEntries(Object.keys(SEV).map((sev) => [sev, findings.filter((item) => item.sev === sev).length])),
+          nach_entscheidung: decisionCounts,
+          zu_beheben: toFix
+        };
+        return payload;
+      }
+      async function writeExport(download) {
+        const payload = buildExport();
+        const text = JSON.stringify(payload, null, 2);
+        output.value = text;
+        if (download) {
+          const fileName = buildExportFilename(payload.exported_at);
+          const savedToFolder = await writeToExportFolder(text, fileName, true);
+          if (!savedToFolder) downloadExport(text, fileName);
+        }
+        return text;
+      }
+      function applyImport(payload) {
+        if (!payload || typeof payload !== "object") return;
+        document.querySelectorAll("[data-export-key]").forEach((element) => {
+          const value = getPath(payload.controls || {}, element.dataset.exportKey);
+          if (value === undefined) return;
+          if (element.type === "checkbox") element.checked = Boolean(value);
+          else if (element.type === "radio") element.checked = String(element.value) === String(value);
+          else element.value = value;
+        });
+        document.querySelectorAll("[data-note-key]").forEach((element) => {
+          const value = getPath(payload.notes || {}, element.dataset.noteKey);
+          if (value !== undefined) element.innerText = String(value);
+        });
+        document.querySelectorAll("[data-choice-group]").forEach((group) => {
+          const value = getPath(payload.active_choices || {}, group.dataset.choiceGroup);
+          if (value === undefined) return;
+          group.querySelectorAll(".choice").forEach((button) => {
+            button.classList.toggle("active", button.dataset.choiceValue === String(value));
+          });
+        });
+        applyFilter();
+        writeExport(false);
+      }
+      document.querySelectorAll(".tab").forEach((button) => {
+        button.addEventListener("click", () => showTab(button.dataset.tabTarget));
+      });
+      document.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-choice-group] .choice");
+        if (!button) return;
+        const group = button.closest("[data-choice-group]");
+        group.querySelectorAll(".choice").forEach((item) => item.classList.remove("active"));
+        button.classList.add("active");
+        if (byId("filterDecision").value) applyFilter();
+      });
+      byId("exportJsonButton").addEventListener("click", async () => { await writeExport(true); });
+      byId("chooseExportFolderButton").addEventListener("click", async () => { await requestExportFolder(); });
+      byId("copyJsonButton").addEventListener("click", async () => {
+        const text = await writeExport(false);
+        try { await navigator.clipboard.writeText(text); setExportStatus("JSON in die Zwischenablage kopiert.", "good"); }
+        catch (_error) { output.focus(); output.select(); setExportStatus("Text ist markiert. Mit Strg+C kopieren.", "warn"); }
+      });
+      byId("importJsonInput").addEventListener("change", async (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        try { applyImport(JSON.parse(await file.text())); setExportStatus(`Importiert: ${file.name}`, "good"); }
+        catch (error) { setExportStatus(`Import fehlgeschlagen: ${error && error.message ? error.message : error}`, "warn"); }
+      });
+    })();
+  </script>
+</body>
+</html>
