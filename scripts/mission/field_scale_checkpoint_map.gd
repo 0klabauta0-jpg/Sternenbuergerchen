@@ -42,6 +42,12 @@ const ASCHENTAL_CLIFFS_PREVIOUS := "res://data/reference/field_scale_legacy/sate
 const ASCHENTAL_REFERENCE_KIND := "aschental_reference_terrain_previous"
 const ASCHENTAL_REFERENCE_PREVIOUS := "res://data/reference/field_scale_legacy/satellite_crash_site_before_reference_terrain.json"
 const ASCHENTAL_REFERENCE_FIELDS := ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id", "height_level", "type_id", "surface_type", "edge_type", "ramp_direction"]
+
+const PLANET_CLIFFS_KIND := "planet_before_plateau_paths"
+const PLANET_CLIFFS_REFERENCES := {
+	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_plateau_paths.json",
+	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_plateau_paths.json",
+}
 const POLISA := "res://maps/polisa_station.json"
 const POLISA_MAP_ID := "Polisa / Freie Raumstation"
 const POLISA_PREVIOUS := "res://data/reference/field_scale_legacy/polisa_before_field_scale.json"
@@ -97,6 +103,9 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 			return {"map_id": map_id, "fingerprint": fingerprint}
 		return {}
 	var candidates: Array[Dictionary] = []
+	var planet_cliffs := _planet_cliffs_reference(path)
+	if not planet_cliffs.is_empty():
+		candidates.append(planet_cliffs)
 	if path == ASCHENTAL_MAP:
 		var before_cliffs := _aschental_cliffs_previous()
 		if not before_cliffs.is_empty():
@@ -173,6 +182,13 @@ static func _outpost_reference(path: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
+static func _planet_cliffs_reference(path: String) -> Dictionary:
+	if not PLANET_CLIFFS_REFERENCES.has(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PLANET_CLIFFS_REFERENCES[path]))
+	return parsed if parsed is Dictionary else {}
+
+
 static func load_previous(path: String, reference: Dictionary) -> TerrainMapData:
 	if path == POLISA:
 		return _load_previous_polisa(reference)
@@ -183,6 +199,14 @@ static func load_previous(path: String, reference: Dictionary) -> TerrainMapData
 	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not source is Dictionary or source.get("map_name") != reference.get("map_id") or not source.get("tiles") is Array:
 		return null
+	if PLANET_CLIFFS_REFERENCES.has(path):
+		if reference.get("kind") == PLANET_CLIFFS_KIND:
+			return _restore(source, path, reference, fields)
+		var before_plateaus := _planet_cliffs_reference(path)
+		if before_plateaus.get("kind") != PLANET_CLIFFS_KIND or before_plateaus.get("fields") != ASCHENTAL_REFERENCE_FIELDS:
+			return null
+		if not _apply_patch(source.tiles, before_plateaus.get("tiles", []), ASCHENTAL_REFERENCE_FIELDS):
+			return null
 	if path == ASCHENTAL_MAP:
 		var before_cliffs := _aschental_cliffs_previous()
 		var previous_step: Variant = before_cliffs.get("regional_height_step")
