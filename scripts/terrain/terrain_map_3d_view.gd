@@ -1503,6 +1503,9 @@ var _kulisse_fog_key := "\u0001"
 var _kulisse_fog_mode := "\u0001"
 var _kulisse_fog_authored := false
 var _kulisse_fog_toned := 0
+## Review GE5 (Pruefer): Baumsuchen nach Meshes und geschriebene Nebelwerte beim Tonen der Kulisse.
+var _kulisse_fog_mesh_searches := 0
+var _kulisse_fog_writes := 0
 var _landscape_lod_queue: Array = []
 ## Paket L2: Wolkenschatten laufen mit eigener Uhr; flachere Sonne nur mit Landschaft und Einsatz-Stimmung.
 var _l2_cloud_time := 0.0
@@ -5534,8 +5537,20 @@ func _tone_kulisse_root(root: Node3D, ring_strength: float) -> void:
 		fog = FRONTIER_ART_PROFILE_SCRIPT.l4n_fog_for_distance(ring_strength, float(root.get_meta("kulisse_dist")))
 	elif root.has_meta("kulisse_cell"):
 		fog = _kulisse_landmark_fog(Vector2i(root.get_meta("kulisse_cell")))
-	for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
-		(mesh_node as MeshInstance3D).set_instance_shader_parameter("l4n_fog", fog)
+	# Review GE5: unveraenderter Nebelwert (Feldzustand bzw. Rington gleich) wird nicht neu geschrieben; die Mesh-Liste merkt
+	# sich das Modell beim Bau (landscape_kulisse.build_nodes) oder beim ersten Tonen, statt je Nebelaenderung zu suchen.
+	if root.has_meta("l4n_fog") and is_equal_approx(float(root.get_meta("l4n_fog")), fog):
+		return
+	root.set_meta("l4n_fog", fog)
+	var meshes: Array = root.get_meta("kulisse_meshes", [])
+	if not root.has_meta("kulisse_meshes"):
+		_kulisse_fog_mesh_searches += 1
+		meshes = root.find_children("*", "MeshInstance3D", true, false)
+		root.set_meta("kulisse_meshes", meshes)
+	for mesh_node in meshes:
+		if is_instance_valid(mesh_node):
+			(mesh_node as MeshInstance3D).set_instance_shader_parameter("l4n_fog", fog)
+			_kulisse_fog_writes += 1
 
 
 ## Paket L4n: Nebel des Krieges auf Ring, ferne Felsen und Landmarken (nur Darstellung). Aenderung des Nebelstands: alles neu tonen;
@@ -5637,6 +5652,8 @@ func get_kulisse_debug_snapshot() -> Dictionary:
 	snapshot["ring_pending"] = _kulisse_ring.pending() if _kulisse_ring != null else 0
 	snapshot["ring"] = _kulisse_ring.get_debug_snapshot() if _kulisse_ring != null else {}
 	snapshot["hidden_cells"] = _kulisse_hidden_cells.size()
+	snapshot["fog_mesh_searches"] = _kulisse_fog_mesh_searches
+	snapshot["fog_writes"] = _kulisse_fog_writes
 	snapshot["plan_landmarks"] = Array(_kulisse_plan.get("landmarks", []))
 	snapshot["plan_ring_rocks"] = Array(_kulisse_plan.get("ring_rocks", []))
 	return snapshot
@@ -6621,8 +6638,13 @@ func _update_cliff_rubble_visibility() -> void:
 	if visible_now == _cliff_rubble_visible:
 		return
 	_cliff_rubble_visible = visible_now
-	for node in find_children("CliffFootRubble*", "MultiMeshInstance3D", true, false):
-		(node as Node3D).visible = visible_now
+	# Review GE5: keine Baumsuche ueber die ganze Ansicht; Geroell haengt direkt an den Ladestuecken (_regional_chunk_nodes,
+	# auch zurueckgehaltene) bzw. an der Kartenwurzel.
+	if is_instance_valid(_map_root):
+		_set_chunk_cliff_rubble_visible(_map_root, visible_now)
+	for chunk_node in _regional_chunk_nodes.values():
+		if is_instance_valid(chunk_node):
+			_set_chunk_cliff_rubble_visible(chunk_node, visible_now)
 
 
 ## Zaehler fuer Pruefer und Aufnahme-Probe: Steine, MultiMesh-Knoten (alle / sichtbare), Staubmaterial ja/nein.
