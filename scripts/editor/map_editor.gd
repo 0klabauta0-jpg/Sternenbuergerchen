@@ -8937,6 +8937,7 @@ func _undo_last_change() -> void:
 		return
 
 	var undo_state: Dictionary = Dictionary(_undo_stack.pop_back())
+	_cancel_building_move() # Befund ED8: Rueckgaengig beendet jedes laufende Verschieben.
 	_redo_stack.append(_capture_inverse_terrain_transaction(undo_state))
 	_last_undo_state = Dictionary(_undo_stack[_undo_stack.size() - 1]) if not _undo_stack.is_empty() else {}
 	var restored_grids: Array[Vector2i] = _restore_tile_from_undo_state(undo_state)
@@ -11850,6 +11851,7 @@ func _redo_explicit_terrain_change() -> void:
 func _redo_last_change() -> void:
 	if _reject_fixed_authored_layout_edit() or _redo_stack.is_empty() or _terrain_map_data == null: return
 	var redo: Dictionary = _redo_stack.pop_back()
+	_cancel_building_move() # Befund ED8: Wiederholen beendet jedes laufende Verschieben.
 	var inverse := _capture_inverse_terrain_transaction(redo)
 	var restored := _restore_tile_from_undo_state(redo)
 	if restored.is_empty() and not redo.has("place_presentation_before"): return
