@@ -1770,6 +1770,7 @@ func _apply_release_first_go_firefight_deeplink(user_args: PackedStringArray = P
 		_release_first_go_firefight_deeplink_reason = String(fixture_result.get("reason", "contact_setup_failed"))
 		_append_release_first_exchange_exported_status_trace_sample("blocked_contact_setup_failed", controller, {
 			"reason": _release_first_go_firefight_deeplink_reason,
+			"contact_setup": contact_setup,
 			"synthetic_fixture": true,
 		}, args)
 		return
@@ -1793,9 +1794,12 @@ func _apply_release_first_go_firefight_deeplink(user_args: PackedStringArray = P
 		"synthetic_fixture": true,
 	}, args)
 	var fire_events_after_decision: Array = Array(combat_driver.call("get_fire_event_snapshot")) if combat_driver.has_method("get_fire_event_snapshot") else []
+	var fixture_fire_event: Dictionary = fixture_result.get("fire_event", {})
 	_append_release_first_exchange_exported_status_trace_sample("engagement_fire_event_ready", null, {
 		"fire_event_count": fire_events_after_decision.size(),
 		"first_fire_event_id": String(Dictionary(fire_events_after_decision[0]).get("event_id", "")) if not fire_events_after_decision.is_empty() else "",
+		"fixture_fire_event_id": String(fixture_fire_event.get("event_id", "")),
+		"fixture_fire_event_outcome": String(fixture_fire_event.get("combat_outcome", "")),
 		"synthetic_fixture": true,
 	}, args)
 	controller.call("refresh_contact_overlay")

@@ -8,6 +8,7 @@ extends RefCounted
 ## explicit --release-singleplayer-first-go-firefight argument was supplied.
 
 const SYNTHETIC_FIXTURE: bool = true
+const HEX := preload("res://scripts/terrain/hex_grid.gd")
 
 
 func prepare(
@@ -17,12 +18,13 @@ func prepare(
 	simulation_root: Node,
 	fireteam_id: String
 ) -> Dictionary:
-	var contact_setup: Dictionary = _position_enemy_near_fireteam(controller, combat_driver, fireteam_id)
-	if contact_setup.is_empty():
+	var contact_setup: Dictionary = _position_enemy_near_fireteam(controller, combat_driver, simulation_root, fireteam_id)
+	if not contact_setup.get("placement_verified_attackable", false):
 		return {
 			"synthetic_fixture": true,
 			"status": "blocked",
-			"reason": "contact_setup_failed",
+			"reason": "no_attackable_test_pair",
+			"contact_setup": contact_setup,
 		}
 	_prepare_fireteam_for_first_engagement(controller, fireteam_id, Vector2(contact_setup.get("enemy_position", Vector2.ZERO)))
 	_stabilize_target_enemy(controller, contact_setup)
@@ -30,18 +32,40 @@ func prepare(
 	await tree.process_frame
 	_update_contact_tracking(combat_driver)
 	_force_first_engagement_decision(controller, combat_driver, simulation_root, fireteam_id, contact_setup)
+	# The combat driver may still be warming attack cadence after acquisition.
+	# Wait for the selected team's shot and its outcome before capturing HUD evidence.
+	var event := await _wait_for_first_exchange(tree, combat_driver, fireteam_id, String(contact_setup.enemy_unit_id))
+	if event.is_empty():
+		return {
+			"synthetic_fixture": true,
+			"status": "blocked",
+			"reason": "first_fire_event_not_resolved",
+			"contact_setup": contact_setup,
+		}
 	return {
 		"synthetic_fixture": true,
 		"status": "prepared",
 		"reason": "",
 		"contact_setup": contact_setup.duplicate(true),
+		"fire_event": event,
 		"simulation_tick": int(simulation_root.call("get_tick")) if simulation_root.has_method("get_tick") else -1,
 		"command_queue_count": Array(simulation_root.get("command_queue")).size(),
 		"selected_contact_count": Array(controller.call("get_fireteam_contact_snapshot", fireteam_id)).size(),
 	}
 
 
-func _position_enemy_near_fireteam(controller: Node, combat_driver: Node, fireteam_id: String) -> Dictionary:
+func _wait_for_first_exchange(tree: SceneTree, combat_driver: Node, fireteam_id: String, enemy_id: String) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline and is_instance_valid(combat_driver):
+		for event: Dictionary in Array(combat_driver.call("get_fire_event_snapshot")):
+			if event.get("attacker_fireteam_id") == fireteam_id and event.get("target_unit_id") == enemy_id \
+					and not String(event.get("event_id", "")).is_empty() and event.has("combat_outcome"):
+				return event
+		await tree.create_timer(0.1).timeout
+	return {}
+
+
+func _position_enemy_near_fireteam(controller: Node, combat_driver: Node, simulation_root: Node, fireteam_id: String) -> Dictionary:
 	var friendly_units: Array = Array(controller.call("_get_fireteam_units", fireteam_id, true))
 	var enemy_units: Array = Array(controller.call("_get_all_enemy_units", false))
 	if enemy_units.is_empty():
@@ -52,15 +76,18 @@ func _position_enemy_near_fireteam(controller: Node, combat_driver: Node, firete
 	var enemy := enemy_units[0] as Node2D
 	if friendly == null or enemy == null:
 		return {}
-	var placement: Dictionary = _resolve_enemy_placement(friendly, enemy, combat_driver)
+	var placement: Dictionary
+	if simulation_root.call("is_hex_ground_runtime_active"):
+		placement = _resolve_hex_enemy_placement(friendly, enemy, combat_driver, simulation_root)
+	else:
+		placement = _resolve_enemy_placement(friendly, enemy, combat_driver)
 	var selected_setup: Dictionary = _build_contact_setup(fireteam_id, friendly, enemy, placement, 1)
 	var selected_enemy_id: String = String(selected_setup.get("enemy_unit_id", "")).strip_edges()
 	var selected_enemy := _find_unit_by_id(enemy_units, selected_enemy_id) as Node2D
 	if selected_enemy == null:
 		return {}
-	selected_enemy.global_position = Vector2(selected_setup.get("enemy_position", selected_enemy.global_position))
-	if selected_enemy is CanvasItem:
-		(selected_enemy as CanvasItem).visible = true
+	if placement.get("placement_verified_attackable", false):
+		selected_enemy.visible = true
 	selected_setup["enemy_position"] = selected_enemy.global_position
 	selected_setup["pair_candidate_count"] = 1
 	selected_setup["style_id"] = "task_868_release_first_exchange_los_setup_polish_v1"
@@ -81,6 +108,10 @@ func _position_enemy_near_fireteam(controller: Node, combat_driver: Node, firete
 		"placement_verified_attackable": bool(selected_setup.get("placement_verified_attackable", false)),
 		"placement_attempt_count": int(selected_setup.get("placement_attempt_count", 0)),
 		"placement_offset": selected_setup.get("placement_offset", Vector2.ZERO),
+		"placement_topology": String(placement.get("placement_topology", "square8")),
+		"placement_refusals": placement.get("placement_refusals", {}),
+		"friendly_grid": placement.get("friendly_grid"),
+		"enemy_grid": placement.get("enemy_grid"),
 		"placement_readout": Dictionary(selected_setup.get("placement_readout", {})),
 		"pair_candidate_count": int(selected_setup.get("pair_candidate_count", 1)),
 		"read_only": true,
@@ -92,9 +123,55 @@ func _position_enemy_near_fireteam(controller: Node, combat_driver: Node, firete
 	}
 
 
+func _resolve_hex_enemy_placement(friendly: Node2D, enemy: Node2D, combat_driver: Node, simulation_root: Node) -> Dictionary:
+	var origin: Dictionary = simulation_root.call("get_hex_unit_state", _unit_id(friendly))
+	var original_enemy: Dictionary = simulation_root.call("get_hex_unit_state", _unit_id(enemy))
+	if origin.is_empty() or original_enemy.is_empty():
+		return {}
+	var attempts := 0
+	var readout: Dictionary = {}
+	var refusals := {}
+	var candidates: Array[Vector2i] = []
+	for radius in range(1, 4):
+		for q in range(-radius, radius + 1):
+			for r in range(-radius, radius + 1):
+				var offset := Vector2i(q, r)
+				if HEX.distance(Vector2i.ZERO, offset) == radius:
+					candidates.append(Vector2i(origin.grid) + offset)
+	for cell in candidates:
+		attempts += 1
+		var moved: Dictionary = simulation_root.call("relocate_hex_actor_for_release_firefight", _unit_id(enemy), cell)
+		if not moved.get("ok", false):
+			var reason := String(moved.get("reason", "unknown"))
+			refusals[reason] = int(refusals.get(reason, 0)) + 1
+			continue
+		readout = combat_driver.call("build_cover_effectiveness_readout_for_units", friendly, enemy, "confirmed")
+		if _is_attackable(readout):
+			return {
+				"enemy_position": enemy.global_position,
+				"placement_verified_attackable": true,
+				"placement_attempt_count": attempts,
+				"placement_offset": enemy.global_position - friendly.global_position,
+				"placement_readout": readout,
+				"placement_topology": HEX.TOPOLOGY_ID,
+				"placement_refusals": refusals,
+				"friendly_grid": origin.grid,
+				"enemy_grid": cell,
+			}
+	if not readout.is_empty():
+		simulation_root.call("relocate_hex_actor_for_release_firefight", _unit_id(enemy), original_enemy.grid)
+	return {"placement_attempt_count": attempts, "placement_readout": readout, "placement_topology": HEX.TOPOLOGY_ID,
+		"placement_refusals": refusals, "friendly_grid": origin.grid, "enemy_grid": original_enemy.grid}
+
+
+func _is_attackable(readout: Dictionary) -> bool:
+	return bool(readout.get("combat_attackable", false)) \
+		and String(readout.get("range_state", "")) == "in_range" \
+		and String(readout.get("los_state", "")) == "clear"
+
+
 func _resolve_enemy_placement(friendly: Node2D, enemy: Node2D, combat_driver: Node) -> Dictionary:
 	var fallback_offset := Vector2(58.0, 0.0)
-	var fallback_position: Vector2 = friendly.global_position + fallback_offset
 	var candidate_offsets: Array = [
 		Vector2(24.0, 0.0), Vector2(0.0, 24.0), Vector2(-24.0, 0.0), Vector2(0.0, -24.0),
 		Vector2(42.0, 0.0), Vector2(0.0, 42.0), Vector2(-42.0, 0.0), Vector2(0.0, -42.0),
@@ -113,11 +190,8 @@ func _resolve_enemy_placement(friendly: Node2D, enemy: Node2D, combat_driver: No
 			var readout: Dictionary = Dictionary(combat_driver.call("build_cover_effectiveness_readout_for_units", friendly, enemy, "confirmed")).duplicate(true)
 			if fallback_readout.is_empty():
 				fallback_readout = readout
-				fallback_position = enemy.global_position
 				fallback_offset = offset
-			if bool(readout.get("combat_attackable", false)) \
-					and String(readout.get("range_state", "")).strip_edges().to_lower() == "in_range" \
-					and String(readout.get("los_state", "")).strip_edges().to_lower() != "blocked":
+			if _is_attackable(readout):
 				return {
 					"enemy_position": enemy.global_position,
 					"placement_verified_attackable": true,
@@ -125,9 +199,7 @@ func _resolve_enemy_placement(friendly: Node2D, enemy: Node2D, combat_driver: No
 					"placement_offset": offset,
 					"placement_readout": readout,
 				}
-	enemy.global_position = fallback_position
-	if fallback_readout.is_empty():
-		enemy.global_position = original_enemy_position
+	enemy.global_position = original_enemy_position
 	return {
 		"enemy_position": enemy.global_position,
 		"placement_verified_attackable": false,

@@ -118,8 +118,26 @@ func _test_meta_layer_los_setup_polish() -> void:
 	_assert(not bool(snapshot.get("sets_multiplayer_truth", true)), "Meta snapshot sets no multiplayer truth")
 	_assert(String(snapshot.get("recommended_next_task", "")).contains("TASK_869"), "Snapshot recommends TASK_869 recapture")
 
+	await _test_runtime_first_exchange(scene)
 	scene.queue_free()
 	await _wait_frames(2)
+
+
+func _test_runtime_first_exchange(scene: Node) -> void:
+	var args := PackedStringArray([FIRST_GO_FIREFIGHT_ARG])
+	await scene.call("_apply_release_first_go_firefight_deeplink", args)
+	var result: Dictionary = scene.call("get_release_first_go_firefight_deeplink_snapshot", args)
+	var evidence: Dictionary = scene.get_meta("release_first_exchange_los_setup_polish_evidence", {})
+	var readout: Dictionary = evidence.get("placement_readout", {})
+	_assert(result.get("status") == "applied", "Integrated GM01 deep-link reaches first fire: %s" % result.get("reason", ""))
+	_assert(result.get("go_executed", false), "Integrated GM01 reaches GO")
+	_assert(evidence.get("placement_topology") == "hex_axial_v1", "Test placement uses GM01's authoritative hexes")
+	_assert(evidence.get("friendly_grid") is Vector2i and evidence.get("enemy_grid") is Vector2i
+		and evidence.get("friendly_grid") != evidence.get("enemy_grid"), "Actors occupy distinct authoritative hexes")
+	_assert(evidence.get("placement_verified_attackable", false)
+		and readout.get("range_state") == "in_range" and readout.get("los_state") == "clear",
+		"Live combat readout confirms the test pair's range and sightline")
+	_assert(int(result.get("fire_event_count", 0)) > 0, "Integrated GM01 combat resolves a fire event")
 
 
 func _build_good_source_snapshot() -> Dictionary:

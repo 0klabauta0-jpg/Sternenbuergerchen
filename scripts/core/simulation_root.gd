@@ -3097,6 +3097,25 @@ func commit_hex_ground_plan(plan: Dictionary, expected_revision: int) -> Diction
 	return result
 
 
+## The explicit release firefight fixture may place a grounded test actor.
+## Use the same occupancy and projection owners as an ordinary relocation.
+func relocate_hex_actor_for_release_firefight(unit_id: String, target: Vector2i) -> Dictionary:
+	if _has_active_multiplayer_peer() and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return {"ok": false, "reason": "networked_test_fixture"}
+	if get_hex_actor_execution_binding(unit_id).is_empty():
+		return {"ok": false, "reason": "unavailable_test_actor"}
+	var mask := _get_hex_respawn_ship_mask()
+	if not mask.get("ok", false) or mask.blocked_cells.has(target):
+		return {"ok": false, "reason": "ship_mask_unavailable" if not mask.get("ok", false) else "ship_cell"}
+	var moved: Dictionary = _hex_ground_runtime.relocate_unit(unit_id, target, get_hex_ground_revision())
+	if not moved.get("ok", false):
+		return moved
+	_hex_movement_runtime.release_unit(unit_id)
+	_hex_visual_unit_ids[unit_id] = true
+	_project_hex_ground_actors(0.0)
+	return moved
+
+
 func get_hex_ground_events() -> Array[Dictionary]:
 	return _last_hex_ground_events.duplicate(true)
 
