@@ -47,19 +47,30 @@ func _run() -> void:
 	if not _check(is_instance_valid(enemy) and String(enemy.call("get_team_id")) != "team_alpha", "echter Gegner steht im autoritativen Register"): await _finish(); return
 	_check(not FileAccess.file_exists(ACTIVE_STORE.DEFAULT_PATH), "vor dem ersten Speichern gibt es keinen Einsatzstand")
 
-	# 0. Befund ausserhalb dieser Scheibe: Die automatische 360-Sicherung nach der Landung kann einem Mitglied ein Feld unter dem
-	# gelandeten Schiff zuweisen (waiting_reservation/target_occupied); der Befehl endet dann nie und das Speichern wartet
-	# (mission_movement_pending). Nur protokolliert, nicht geprueft. Danach gibt der Spieler wie im Spiel einen Bewegungsbefehl.
-	var landing_save: Dictionary = await _save_when_stable(15000)
-	_print_diagnostic("LANDING_SAVE", landing_save)
 	var sim: Node = mission.get_node("SimulationRoot")
 	var tactical: Node = mission.get_node("TacticalController")
-	tactical.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
-	var guard_pos: Vector2 = MAP.load_from_file(OUTPOST_MAP).get_marker_position("spawn_enemy_defense")
-	var leader_pos: Vector2 = (sim.get_unit_registry().get_unit(_crew_ids[0]) as Node2D).global_position
-	var step_target: Vector2 = _walkable_near(sim, leader_pos + (guard_pos - leader_pos).normalized() * 300.0)
-	if not _check(step_target.is_finite() and tactical.call("issue_right_click_command_for_test", step_target, "move", false), "Testaufbau: Spieler gibt dem Trupp einen kurzen Bewegungsbefehl"): await _finish(); return
-	if not _check(tactical.call("execute_selected_fireteam_orders"), "Testaufbau: GO fuer den Bewegungsbefehl angenommen"): await _finish(); return
+	var start_guard_pos: Vector2 = (enemy as Node2D).global_position
+
+	# 0. Speichern direkt nach der Landung, ohne Spielerbefehl (docs/tasks/LANDUNG_SICHERUNG_BELEGTES_FELD_2026_12_04.md).
+	var landing_save: Dictionary = await _save_when_stable(30000)
+	_print_diagnostic("LANDING_SAVE", landing_save)
+	_check(landing_save.get("ok", false), "nach der Landung ohne Spielerbefehl ist Speichern ueber das Spielmenue moeglich (%s)" % String(landing_save.get("reason", "ok")))
+	if not landing_save.get("ok", false):
+		# Behelf solange die 360-Sicherung ein belegtes Feld vergibt: kurzer Bewegungsbefehl wie ein Spieler.
+		tactical.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+		var guard_marker: Vector2 = MAP.load_from_file(OUTPOST_MAP).get_marker_position("spawn_enemy_defense")
+		var leader_pos: Vector2 = (sim.get_unit_registry().get_unit(_crew_ids[0]) as Node2D).global_position
+		var step_target: Vector2 = _walkable_near(sim, leader_pos + (guard_marker - leader_pos).normalized() * 300.0)
+		if not _check(step_target.is_finite() and tactical.call("issue_right_click_command_for_test", step_target, "move", false), "Behelf: Spieler gibt dem Trupp einen kurzen Bewegungsbefehl"): await _finish(); return
+		if not _check(tactical.call("execute_selected_fireteam_orders"), "Behelf: GO fuer den Bewegungsbefehl angenommen"): await _finish(); return
+
+	# Testaufbau (Gegnerzustand): Die Wache weicht vor dem Speichern ohne Kontakt vom Szenariostart ab: ein Bewegungsbefehl ueber die
+	# Befehlswarteschlange der Simulation. Eine frische Szene baut sie am Startfeld auf. Schaden ist hier kein ehrlicher Testaufbau: ein
+	# Treffer loest die Ausweichreaktion der Gegner aus (_try_reposition_enemy_on_damage, _enemy_reposition_ready_at_tick), und das
+	# Speichern lehnt danach zu Recht mit mission_enemy_contact_unsupported ab (Lauf red2_2, 04.12.).
+	var guard_goal: Vector2 = _walkable_near(sim, start_guard_pos + Vector2(260.0, 0.0))
+	sim.enqueue_command({"command_type":"move_to_position", "unit_id":ENEMY_ID, "team_id":String(enemy.call("get_team_id")), "target_position":guard_goal, "command_token":"gefechts-save:guard-move", "priority":13, "move_speed_factor":0.6})
+	await _wait(func(): return (enemy as Node2D).global_position.distance_to(start_guard_pos) > 100.0 and not bool(sim.get_hex_unit_state(ENEMY_ID).get("movement_state", {}).get("moving", true)), 90000, "Testaufbau: Wache steht nicht mehr am Startfeld")
 
 	# 1. Speichern vor dem Feindkontakt ueber den Spielweg (Escape-Menue).
 	var saved: Dictionary = await _save_when_stable()
@@ -72,18 +83,10 @@ func _run() -> void:
 	var before := _actor_states(mission)
 	var before_tick: int = int(mission.get_node("SimulationRoot").get("tick_counter"))
 
+	_check(Vector2(before[ENEMY_ID].position).distance_to(start_guard_pos) > 100.0, "Testaufbau: gespeicherte Wache weicht vom Szenariostart ab (%s statt %s)" % [before[ENEMY_ID].position, start_guard_pos])
+
 	# 2. Szene und Ablauf verwerfen, aus der geschriebenen Datei fortsetzen.
-	_flow.queue_free()
-	await process_frame
-	START.request_start(self, "campaign", "continue")
-	_flow = FLOW.instantiate(); root.add_child(_flow); current_scene = _flow
-	await process_frame
-	_screen = _flow.get_node("HomebaseScreen")
-	_runtime = _flow.get("_singleplayer_runtime")
-	if not await _wait(func(): return bool(_flow.get_meta("campaign_active_restore_complete", false)) or _flow.has_meta("campaign_active_restore_error"), 60000, "Fortsetzen erreicht eine Entscheidung"): await _finish(); return
-	if not _check(bool(_flow.get_meta("campaign_active_restore_complete", false)) and is_instance_valid(_flow.get("_active_mission")), "Einsatz mit Gegner wird beim Fortsetzen aufgebaut"):
-		print("RESTORE_FAILURE ", _flow.get_meta("campaign_active_restore_error", {}))
-		await _finish(); return
+	if not await _continue_from_file(false): await _finish(); return
 	mission = _flow.get("_active_mission")
 	var after := _actor_states(mission)
 	_check(after.keys().size() == before.keys().size() and after.has(ENEMY_ID), "dieselben Akteure inklusive Gegner nach dem Fortsetzen (%s)" % str(after.keys()))
@@ -91,6 +94,8 @@ func _run() -> void:
 		var a: Dictionary = before[id]; var b: Dictionary = after.get(id, {})
 		_check(not b.is_empty() and Vector2(a.position).distance_to(Vector2(b.position)) < 0.1 and a.health == b.health and a.vital == b.vital and a.team == b.team, "Lage, Gesundheit, Zustand und Team erhalten: " + id)
 		_check(not b.is_empty() and a.command == b.command, "Befehl erhalten: " + id)
+	var restored_guard: Dictionary = after.get(ENEMY_ID, {})
+	_check(not restored_guard.is_empty() and Vector2(restored_guard.position).distance_to(start_guard_pos) > 100.0 and Vector2(restored_guard.position).distance_to(Vector2(before[ENEMY_ID].position)) < 0.1, "Wache nach dem Fortsetzen in der gespeicherten Lage, nicht in der frischen Startlage (%s, Start %s)" % [restored_guard.get("position"), start_guard_pos])
 	_check(int(mission.get_node("SimulationRoot").get("tick_counter")) >= before_tick, "Simulationstakt laeuft ab dem gespeicherten Stand weiter")
 	_check(String(_campaign().jobs.outpost_recovery.status) == "active", "Auftrag bleibt aktiv")
 
@@ -100,9 +105,26 @@ func _run() -> void:
 	_print_diagnostic("SECOND_SAVE", resaved)
 	_check(resaved.get("ok", false) and FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) != first_bytes, "fortgesetzter Einsatz speichert erneut (%s)" % String(resaved.get("reason", "ok")))
 
-	# 4. Weiterspielen bis zum echten Feindkontakt; danach bleibt die Sperre mit eigenem Grund.
+	# 4a. Kurzer Sichtkontakt, Sicht wieder verloren: Die Erkennung (_detection_progress) ist danach leer, der Kontaktspeicher des Drivers
+	# fuehrt die Wache aber als zuletzt gesehen (ContactTracker: SPOTTED, dann LOST). Das kann eine frische Szene nicht nachbilden: Speichern
+	# muss abgelehnt werden. Testaufbau: eine Sichtmeldung ueber ContactTracker.update, wie sie _update_contact_tracking in einem
+	# Sicht-Takt abgibt. Der echte Anmarsch mit Rueckzug loeste im Lauf red2_3 (04.12.) Feuer der Wache aus (fire_seq 13) und prueft
+	# dann nur die bestehende Schusssperre.
 	var controller: Node = mission.get_node("TacticalController")
 	var driver: Node = mission.get_node("CombatLoopDriver")
+	var live_sim: Node = mission.get_node("SimulationRoot")
+	var live_guard: Node2D = live_sim.get_unit_registry().get_unit(ENEMY_ID)
+	var leader: Node = live_sim.get_unit_registry().get_unit(_crew_ids[0])
+	driver.get("_contact_tracker").call("update", int(live_sim.get("tick_counter")), [{"fireteam_id":String(leader.call("get_fireteam_id")), "unit_id":ENEMY_ID, "team_id":String(live_guard.call("get_team_id")), "last_known_position":live_guard.global_position, "detection_complete":false}], [], {})
+	await _wait(func(): return Array(driver.call("get_contact_snapshot")).any(func(c): return String(c.get("detection_state", "")) == "lost"), 30000, "Testaufbau: Wache steht als zuletzt gesehen im Kontaktspeicher")
+	_check(Dictionary(driver.get("_detection_progress")).is_empty() and int(driver.get("_next_fire_event_sequence")) == 1, "Testaufbau: keine laufende Erkennung, kein Schuss")
+	var sight_bytes: PackedByteArray = FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH)
+	var sight_save: Dictionary = await _save_when_stable()
+	_print_diagnostic("SIGHT_SAVE", sight_save)
+	_check(not sight_save.get("ok", false) and String(sight_save.get("reason", "")) == "mission_enemy_contact_unsupported", "nach Sichtkontakt mit verlorener Sicht wird Speichern abgelehnt (%s)" % String(sight_save.get("reason", "ok")))
+	_check(sight_save.get("ok", false) or FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) == sight_bytes, "abgelehnter Speicherversuch nach Sichtkontakt laesst den letzten Einsatzstand bytegleich")
+
+	# 4b. Weiterspielen bis zum echten Feindkontakt; danach bleibt die Sperre mit eigenem Grund.
 	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
 	_check(controller.call("set_selected_fireteams_fire_rule", "free"), "Feuerfreigabe regulaer angenommen")
 	var enemy_target: Vector2 = MAP.load_from_file(OUTPOST_MAP).get_marker_position("spawn_enemy_defense")
@@ -116,7 +138,74 @@ func _run() -> void:
 	_check(FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) == contact_bytes, "abgelehnter Speicherversuch laesst den letzten Einsatzstand bytegleich")
 	var text: String = load("res://scripts/meta/campaign_save_projection.gd").blocked_text(String(refused.get("reason", "")))
 	_check(text.contains("zuletzt gespeicherte Stand"), "Ablehnung nennt den geltenden letzten Stand: " + text)
+
+	# 5. Fortsetzen, waehrend die frische Szene beim verdeckten Aufbau Kampfgedaechtnis bildet. Testaufbau: Erkennung und Sichtmeldung
+	# ueber die Methoden des Drivers in jedem Aufbau-Physikbild, als stuende die Crew am Startpunkt in Sichtweite der Wache.
+	# Der gespeicherte Stand ist gueltig; das Fortsetzen darf daran nicht scheitern und der Stand beginnt ohne dieses Gedaechtnis.
+	var file_state: Dictionary = _file_actor_states()
+	if not await _continue_from_file(true): await _finish(); return
+	_check(_fresh_injections >= 1, "Testaufbau: frische Szene bekam Kampfgedaechtnis beim Aufbau (%d Physikbilder)" % _fresh_injections)
+	mission = _flow.get("_active_mission")
+	driver = mission.get_node("CombatLoopDriver")
+	var fresh_guard: Dictionary = _actor_states(mission).get(ENEMY_ID, {})
+	_check(not fresh_guard.is_empty() and Vector2(fresh_guard.position).distance_to(Vector2(file_state.get(ENEMY_ID, {}).get("position", Vector2.INF))) < 0.1, "nach dem Fortsetzen mit Aufbau-Gedaechtnis steht die Wache wie gespeichert")
+	_check(Dictionary(driver.get("_detection_progress")).is_empty() and Array(driver.call("get_contact_snapshot")).is_empty(), "Aufbau-Gedaechtnis der frischen Szene ist nach dem Fortsetzen verworfen")
 	await _finish()
+
+var _fresh_driver: Node = null
+var _fresh_injections := 0
+
+## Fortsetzen aus der geschriebenen Datei mit frischem Ablauf; optional mit dem Aufbau-Gedaechtnis aus Schritt 5.
+func _continue_from_file(inject_fresh_memory: bool) -> bool:
+	_flow.queue_free()
+	await process_frame
+	_fresh_driver = null
+	_fresh_injections = 0
+	if inject_fresh_memory:
+		node_added.connect(_on_fresh_node_added)
+		physics_frame.connect(_inject_fresh_memory)
+	START.request_start(self, "campaign", "continue")
+	_flow = FLOW.instantiate(); root.add_child(_flow); current_scene = _flow
+	await process_frame
+	_screen = _flow.get_node("HomebaseScreen")
+	_runtime = _flow.get("_singleplayer_runtime")
+	var decided: bool = await _wait(func(): return bool(_flow.get_meta("campaign_active_restore_complete", false)) or _flow.has_meta("campaign_active_restore_error"), 60000, "Fortsetzen erreicht eine Entscheidung")
+	if inject_fresh_memory:
+		node_added.disconnect(_on_fresh_node_added)
+		physics_frame.disconnect(_inject_fresh_memory)
+	if not decided: return false
+	if not _check(bool(_flow.get_meta("campaign_active_restore_complete", false)) and is_instance_valid(_flow.get("_active_mission")), "Einsatz mit Gegner wird beim Fortsetzen aufgebaut" + (" (mit Aufbau-Gedaechtnis)" if inject_fresh_memory else "")):
+		print("RESTORE_FAILURE ", _flow.get_meta("campaign_active_restore_error", {}))
+		return false
+	return true
+
+func _on_fresh_node_added(node: Node) -> void:
+	if node.name == "CombatLoopDriver" and _fresh_driver == null: _fresh_driver = node
+
+func _inject_fresh_memory() -> void:
+	if not is_instance_valid(_fresh_driver) or not _fresh_driver.is_inside_tree() or bool(_flow.get_meta("campaign_active_restore_complete", false)): return
+	var sim: Node = _fresh_driver.get_parent().get_node_or_null("SimulationRoot")
+	if sim == null or not sim.has_method("get_unit_registry"): return
+	var friendly: Node = sim.get_unit_registry().get_unit(_crew_ids[0])
+	var guard: Node = sim.get_unit_registry().get_unit(ENEMY_ID)
+	if not is_instance_valid(friendly) or not is_instance_valid(guard): return
+	_fresh_driver.call("_start_or_continue_detection", friendly, _crew_ids[0], ENEMY_ID)
+	var tracker: Variant = _fresh_driver.get("_contact_tracker")
+	if tracker != null: tracker.call("update", int(sim.get("tick_counter")), [{"fireteam_id":String(friendly.call("get_fireteam_id")), "unit_id":ENEMY_ID, "team_id":String(guard.call("get_team_id")), "last_known_position":(guard as Node2D).global_position, "detection_complete":false}], [], {})
+	_fresh_injections += 1
+
+## Akteurslagen aus der zuletzt geschriebenen Einsatzdatei (Akteursblock), ohne Szene.
+func _file_actor_states() -> Dictionary:
+	var result := {}
+	var wire: Variant = JSON.parse_string(FileAccess.get_file_as_string(ACTIVE_STORE.DEFAULT_PATH))
+	var actors: Variant = wire.get("components", {}).get("actors", {}).get("actors", {}) if wire is Dictionary else {}
+	if not actors is Dictionary: return result
+	var codec = load("res://scripts/mission/checkpoint_value_codec.gd")
+	for id in actors:
+		var record: Variant = actors[id]
+		var decoded: Dictionary = codec.decode_value(record.get("payload")) if record is Dictionary else {}
+		if decoded.get("ok", false) and decoded.value is Dictionary and decoded.value.get("position") is Vector2: result[id] = {"position":decoded.value.position}
+	return result
 
 ## Testaufbau: satellite_recovery ueber dieselben Kampagnenbefehle wie im Spiel abschliessen (Annahme, Abflugbindung, Aktivierung,
 ## Abschluss mit Laufzeitbeleg, Hochladen, Belohnung); nur der Flug dorthin wird ausgelassen. Erzeugt einen gueltigen Abschlussbeleg.
@@ -183,9 +272,13 @@ func _print_diagnostic(label: String, result: Dictionary) -> void:
 	if is_instance_valid(waves):
 		wave_info = {"units":Array(waves.get("_enemy_units")).size(), "total":waves.call("get_total_wave_count"), "current":waves.get("_current_wave_number"), "delay":waves.get("first_wave_delay_seconds"), "preview":waves.get("preview_mode")}
 		var registry: Node = mission.get_node("SimulationRoot").get_unit_registry()
-		for field in ENEMY_GATE.MEMORY_FIELDS:
-			var memory: Variant = driver.get(field)
-			if not (memory is Dictionary or memory is Array) or not memory.is_empty(): wave_info["memory" + field] = str(memory).left(200)
+		if driver.has_method("get_checkpoint_combat_memory_blocker"): wave_info["memory_blocker"] = driver.call("get_checkpoint_combat_memory_blocker")
+		var tracker: Variant = driver.get("_contact_tracker")
+		wave_info["contact_tracker"] = [Dictionary(tracker.get("_entries_by_key")).size(), Dictionary(tracker.get("_relay_queue_by_key")).size()] if tracker != null else "null"
+		var overwatch: Variant = driver.get("_overwatch_controller")
+		wave_info["overwatch_locks"] = [Dictionary(overwatch.get("_member_ready_tick_by_unit_id")).size(), Dictionary(overwatch.get("_normal_fire_ready_tick_by_unit_id")).size()] if overwatch != null else "null"
+		wave_info["attack_warmed"] = Dictionary(driver.get("_attack_warmed_ids")).size()
+		wave_info["suppression_slots"] = str(driver.get("_suppression_slot_count_by_unit_id")).left(120)
 		var ammo: Variant = driver.get("_ammo_state")
 		wave_info["ammo_shots"] = str(ammo.get("_shots")).left(200) if ammo != null else "null"
 		var sim: Node = mission.get_node("SimulationRoot")
@@ -200,6 +293,12 @@ func _print_diagnostic(label: String, result: Dictionary) -> void:
 				var target_grid: Vector2i = sim._hex_ground_registry.call("world_to_grid", command.target_position)
 				var goal: Vector2i = sim._hex_movement_runtime.effective_goal_for(uid, String(command.command_token), target_grid)
 				wave_info["move_" + uid] = {"target_grid":target_grid, "goal":goal, "walkable":terrain.call("is_walkable", goal) if terrain != null and terrain.has_method("is_walkable") else "?", "readout":str(sim.get_hex_movement_readout(uid)).left(400), "token_latest":sim._latest_command_token_by_unit_id.get(uid, ""), "token_committed":sim._committed_command_token_by_unit_id.get(uid, "")}
+				var mask: Dictionary = controller.call("get_ground_ship_blocked_cells") if controller != null and controller.has_method("get_ground_ship_blocked_cells") else {}
+				var planning: Dictionary = sim.get_hex_ground_planning_snapshot()
+				var occupant := ""
+				for other_id in Dictionary(planning.get("units_by_id", {})):
+					if planning.units_by_id[other_id].get("grid") == goal: occupant = String(other_id)
+				wave_info["move_cause_" + uid] = {"in_ship_mask":Array(mask.get("blocked_cells", [])).has(goal), "ship_mask_ok":mask.get("ok"), "ship_mask_cells":Array(mask.get("blocked_cells", [])).size(), "admission_slot":Dictionary(planning.get("admission_slots_by_grid", {})).get(goal, null), "occupant":occupant}
 			wave_info["stable_" + uid] = [String(command.get("command_type")) if command != null else "", lifecycle._command_is_stable(sim, actor, command) if command != null else true, str(sim.get_hex_unit_state(uid)).left(300)]
 		for actor in registry.get_all_units():
 			if bool(actor.get("_contact_active")) or not String(actor.get("_contact_target_id")).is_empty(): wave_info["contact_" + String(actor.call("get_unit_id"))] = [actor.get("_contact_active"), actor.get("_contact_target_id")]
