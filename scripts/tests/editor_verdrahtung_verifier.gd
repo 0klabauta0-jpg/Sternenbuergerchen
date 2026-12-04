@@ -41,6 +41,7 @@ func _run() -> void:
 	await _check_eraser_undo()
 	await _check_single_marker_undo()
 	await _check_overpaint_keeps_e2()
+	await _check_group_panel_keeps_tactics()
 	await _check_buildings()
 	await _check_panel_fit(Vector2i(1920, 1080))
 	await _check_panel_fit(Vector2i(1280, 720))
@@ -473,6 +474,54 @@ func _check_overpaint_keeps_e2() -> void:
 	await _press_key(KEY_Y, true)
 	_check(String(_tile(editor, group_grid).type_id) == "ground_flat" and _group(editor, "e2_gegner_10_10") == group_before and _point(editor, "e2_crate_11_10") == crate_before, "ED4: Strg+Y uebermalt wieder, Szenario bleibt")
 	brush.select(0)
+	editor.queue_free()
+	await process_frame
+
+
+# --- 3d: Bereich Gegnergruppen behaelt eigene Taktik (Befund ED3, Code-Review 04.12.2026) -----------------------------
+
+func _check_group_panel_keeps_tactics() -> void:
+	var editor = await _open_editor(Vector2i(24, 24))
+	var scenario = _scenario(editor)
+	var groups: Array = Array(scenario.get("enemy_groups")).duplicate(true)
+	groups.append({"group_id": "ed3_sturm", "team_id": "team_bravo", "display_name": "Sturmtrupp", "spawn_position": Vector2(96.0, 96.0),
+		"enemy_ids": ["ed3_sturm_01", "ed3_sturm_02", "ed3_sturm_03", "ed3_sturm_04"], "tactics": {"profile_id": "aggressive_push"}})
+	scenario.set("enemy_groups", groups)
+	var bindings: Array = Array(scenario.get("patrol_bindings")).duplicate(true)
+	bindings.append({"binding_id": "ed3_route", "target_id": "ed3_sturm", "patrol_path_id": "ed3_weg", "mode": "pre_contact"})
+	scenario.set("patrol_bindings", bindings)
+	var finite_before: bool = bool(Dictionary(scenario.get("vertical_slice")).get("finite_enemy_roster", false))
+	editor.call("_refresh_mission_authoring_controls")
+	await _settle(2)
+	var group_option: OptionButton = editor.call("_get_scenario_option_button", "E2GroupOption")
+	var behavior: OptionButton = editor.call("_get_scenario_option_button", "E2GroupBehaviorOption")
+	var spin: SpinBox = editor.call("_get_scenario_spinbox", "E2GroupCountSpinBox")
+	_check(group_option != null and behavior != null and spin != null and _choose(group_option, "ed3_sturm"), "ED3: Bereich Gegnergruppen zeigt die Gruppe ed3_sturm")
+	if group_option == null or behavior == null or spin == null:
+		editor.queue_free()
+		return
+	await _settle(2)
+	print("INFO: ED3 Verhalten angezeigt: %s, Zahl %d, endlicher Bestand vorher %s" % [_option_value(behavior), int(spin.value), str(finite_before)])
+	_check(int(spin.value) == 4 and _option_value(behavior) != "wache", "ED3: eigenes Profil wird nicht als Wache angezeigt (%s)" % _option_value(behavior))
+	spin.value = 5.0
+	await _settle(2)
+	var group: Dictionary = _group(editor, "ed3_sturm")
+	var profile: String = String(Dictionary(group.get("tactics", {})).get("profile_id", ""))
+	_check(Array(group.get("enemy_ids", [])).size() == 5, "ED3: Zahl 5 steht im Szenario")
+	_check(profile == "aggressive_push", "ED3: Zahl aendern behaelt das Profil aggressive_push (%s)" % profile)
+	_check(not group.has("armor_id"), "ED3: Zahl aendern setzt keine Ruestung (%s)" % str(group.get("armor_id", "-")))
+	_check(bool(Dictionary(scenario.get("vertical_slice")).get("finite_enemy_roster", false)) == finite_before, "ED3: endlicher Bestand unveraendert (%s)" % str(Dictionary(scenario.get("vertical_slice")).get("finite_enemy_roster", false)))
+	var kept_binding: bool = false
+	for binding_variant in Array(scenario.get("patrol_bindings")):
+		if String(Dictionary(binding_variant).get("target_id", "")) == "ed3_sturm" and String(Dictionary(binding_variant).get("patrol_path_id", "")) == "ed3_weg":
+			kept_binding = true
+	_check(kept_binding, "ED3: Streifenbindung der Gruppe bleibt")
+	_check(String(group.get("display_name", "")) == "Sturmtrupp", "ED3: Name bleibt")
+	behavior = editor.call("_get_scenario_option_button", "E2GroupBehaviorOption")
+	_check(_choose(behavior, "wache"), "ED3: Verhalten 'Wache' ausdruecklich gewaehlt")
+	await _settle(2)
+	profile = String(Dictionary(_group(editor, "ed3_sturm").get("tactics", {})).get("profile_id", ""))
+	_check(profile == "guard_hold", "ED3: geaendertes Verhalten setzt weiter das Editorprofil (%s)" % profile)
 	editor.queue_free()
 	await process_frame
 

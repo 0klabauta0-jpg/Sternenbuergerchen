@@ -555,8 +555,12 @@ static func read_group(scenario: Object, group_id: String) -> Dictionary:
 		if not String(tactics.get("weapon_id", "")).is_empty():
 			values["waffe"] = String(tactics.get("weapon_id"))
 		values["ruestung"] = String(group.get("armor_id", "medium"))
+		var profile_id: String = String(tactics.get("profile_id", ""))
+		# ED3: ein Profil ausserhalb der drei Editorprofile meldet sich mit seiner Kennung (nicht als "wache").
+		if not profile_id.is_empty():
+			values["verhalten"] = profile_id
 		for verhalten in PROFILE_BY_VERHALTEN:
-			if String(PROFILE_BY_VERHALTEN[verhalten]) == String(tactics.get("profile_id", "")):
+			if String(PROFILE_BY_VERHALTEN[verhalten]) == profile_id:
 				values["verhalten"] = String(verhalten)
 		for binding_variant in Array(scenario.get("patrol_bindings")):
 			if String(Dictionary(binding_variant).get("target_id", "")) == group_id:
@@ -713,7 +717,12 @@ static func write_group(map_data: Object, scenario: Object, group_id: String, po
 		if not paths.is_empty():
 			path_id = String(paths[0])
 	var tactic_input: Dictionary = Dictionary(existing.get("tactics", {})).duplicate(true)
-	var wanted_profile: String = String(PROFILE_BY_VERHALTEN.get(verhalten, "guard_hold"))
+	# ED3: eine vorhandene Gruppe behaelt, was der Bereich nicht ausdruecklich aendert. read_group liefert den Ausgangsstand;
+	# ein Verhalten ausserhalb der Editorprofile ist das eigene Profil der Gruppe und bleibt samt Streifenbindung.
+	var shown: Dictionary = read_group(scenario, group_id) if not existing.is_empty() else {}
+	var own_profile: bool = not existing.is_empty() and not PROFILE_BY_VERHALTEN.has(verhalten)
+	var wanted_profile: String = String(tactic_input.get("profile_id", "")) if own_profile else String(PROFILE_BY_VERHALTEN.get(verhalten, "guard_hold"))
+	var had_weapon: bool = tactic_input.has("weapon_id")  # vor dem Profilwechsel merken, der die Taktikwerte neu aufsetzt
 	if existing.is_empty() or String(tactic_input.get("profile_id", "")) != wanted_profile:
 		# Anderes Verhalten: die Werte des neuen Profils gelten (Sicherungsart, Vorrücken, Haltung), die Absprachen bleiben.
 		var kept: Dictionary = {}
@@ -722,10 +731,12 @@ static func write_group(map_data: Object, scenario: Object, group_id: String, po
 				kept[keep_key] = tactic_input[keep_key]
 		tactic_input = kept
 		tactic_input["profile_id"] = wanted_profile
-	tactic_input["weapon_id"] = String(values.get("waffe", "rifle"))
-	tactic_input.erase("anti_armor_threat")  # folgt aus der Waffe (Raketenwerfer/Schienenkanone = Panzerabwehr)
-	if not ["rocket_launcher", "rail_gun"].has(String(tactic_input["weapon_id"])):
-		tactic_input["heavy_weapon_role"] = "none"
+	var weapon: String = String(values.get("waffe", "rifle"))
+	if existing.is_empty() or had_weapon or weapon != String(shown.get("waffe", "rifle")):
+		tactic_input["weapon_id"] = weapon
+		tactic_input.erase("anti_armor_threat")  # folgt aus der Waffe (Raketenwerfer/Schienenkanone = Panzerabwehr)
+		if not ["rocket_launcher", "rail_gun"].has(weapon):
+			tactic_input["heavy_weapon_role"] = "none"
 	var group: Dictionary = existing.duplicate(true)
 	group["group_id"] = group_id
 	group["team_id"] = String(existing.get("team_id", "team_bravo"))
@@ -734,13 +745,20 @@ static func write_group(map_data: Object, scenario: Object, group_id: String, po
 	if not group.has("spawn_marker_id"):
 		group["spawn_position"] = position
 	group["enemy_ids"] = enemy_ids
-	group["armor_id"] = String(values.get("ruestung", "medium"))
+	# Ruestung (und damit endlicher Bestand, siehe _refresh_roster) nur fuer neue und E2-Gruppen, Gruppen mit Ruestung
+	# oder bei ausdruecklich geaenderter Ruestung.
+	var armor: String = String(values.get("ruestung", "medium"))
+	if existing.is_empty() or existing.has("armor_id") or group_id.begins_with("e2_") or armor != String(shown.get("ruestung", "medium")):
+		group["armor_id"] = armor
 	group["tactics"] = TACTICS.call("serialize_config", tactic_input, Vector2i.ZERO)
 	if existing_index >= 0:
 		groups[existing_index] = group
 	else:
 		groups.append(group)
 	scenario.set("enemy_groups", groups)
+	if own_profile:
+		_refresh_roster(scenario)
+		return
 	var bindings: Array = []
 	for binding_variant in Array(scenario.get("patrol_bindings")):
 		if String(Dictionary(binding_variant).get("target_id", "")) != group_id:

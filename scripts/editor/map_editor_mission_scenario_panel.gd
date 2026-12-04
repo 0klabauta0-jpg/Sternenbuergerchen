@@ -779,7 +779,12 @@ func _refresh_groups_section() -> void:
 		count_box.value = int(values.get("zahl", 2))
 	_fill_option(get_option_button("E2GroupWeaponOption"), BESTUECKEN.WEAPON_ITEMS, String(values.get("waffe", "rifle")))
 	_fill_option(get_option_button("E2GroupArmorOption"), BESTUECKEN.ENEMY_ARMOR, String(values.get("ruestung", "medium")))
-	_fill_option(get_option_button("E2GroupBehaviorOption"), BESTUECKEN.VERHALTEN, String(values.get("verhalten", "wache")))
+	# ED3: ein eigenes Taktikprofil (nicht Wache/Streife/Halten) steht als eigener Eintrag zur Wahl und bleibt so erhalten.
+	var behaviors: Array = BESTUECKEN.VERHALTEN.duplicate(true)
+	var shown_behavior: String = String(values.get("verhalten", "wache"))
+	if not BESTUECKEN.PROFILE_BY_VERHALTEN.has(shown_behavior):
+		behaviors.append({"value": shown_behavior, "label": "Eigenes Profil (%s)" % shown_behavior})
+	_fill_option(get_option_button("E2GroupBehaviorOption"), behaviors, shown_behavior)
 	_fill_option(get_option_button("E2GroupPatrolOption"), OBJECT_PROPERTIES.call("get_patrol_path_options"), String(values.get("streife_weg", "")))
 	var has_group: bool = not selected_id.is_empty()
 	for control_name in ["E2GroupCountSpinBox"]:
