@@ -28,6 +28,8 @@ const TOAST_INFO_SECONDS: float = 3.0
 const TOAST_IMPORTANT_SECONDS: float = 6.0
 const TOAST_DANGER_SECONDS: float = 30.0
 const TOAST_MAX: int = 3
+## HU1: Gefahr wird nie verdrängt. Stehen schon TOAST_MAX Gefahr-Karten, warten weitere (höchstens so viele) auf einen Platz.
+const TOAST_DANGER_PENDING_MAX: int = 20
 ## Runde 4: Stapel 420 breit (Gefahr klar dominant), Info und Wichtig 360 rechtsbündig darin.
 const TOAST_WIDTH: float = 480.0
 const TOAST_SMALL_WIDTH: float = 360.0
@@ -61,6 +63,7 @@ var _seen_events: Dictionary = {}
 var _events_primed: bool = false
 var _last_toast_event_revision: int = -1
 var _toast_until: Dictionary = {}
+var _pending_dangers: Array[String] = []
 var _path_points: PackedVector2Array = PackedVector2Array()
 var _target_point: Vector2 = Vector2.INF
 var _arrows: Array = []
@@ -796,14 +799,27 @@ func _refresh_toasts() -> void:
 		show_toast(text, tier)
 
 
-## Blendet eine Meldung ein (auch für Prüfer und Aufnahmen). Gibt die Meldungskarte zurück.
+## Blendet eine Meldung ein (auch für Prüfer und Aufnahmen). Gibt die Meldungskarte zurück; null, wenn der Stapel nur aus
+## Gefahr-Karten besteht (Info/Wichtig entfallen, Gefahr wartet auf einen freien Platz).
 func show_toast(text: String, tier: String) -> Control:
+	# HU1: Bei vollem Stapel zuerst schließende Karten, dann die älteste Info, dann die älteste Wichtig-Karte verdrängen; Gefahr nie.
 	while _toasts.get_child_count() >= TOAST_MAX:
-		var oldest := _toasts.get_child(0)
-		_toasts.remove_child(oldest)
-		_toast_until.erase(oldest.get_instance_id())
-		oldest.queue_free()
+		var victim := _toast_to_evict()
+		if victim == null:
+			break
+		_toasts.remove_child(victim)
+		_toast_until.erase(victim.get_instance_id())
+		# Eine schließende Karte gibt ihr eigener Zeitgeber frei (_close_toast).
+		if not bool(victim.get_meta("o10_closing", false)):
+			victim.queue_free()
 	var danger := tier == TIER_DANGER
+	if _toasts.get_child_count() >= TOAST_MAX:
+		if danger:
+			_pending_dangers.append(text)
+			if _pending_dangers.size() > TOAST_DANGER_PENDING_MAX:
+				_pending_dangers.pop_front()
+			_update_danger_counter()
+		return null
 	var card := PanelContainer.new()
 	card.name = "Meldung_%s" % tier
 	card.set_meta("o10_tier", tier)
@@ -880,7 +896,33 @@ func show_toast(text: String, tier: String) -> Control:
 	_toast_until[card.get_instance_id()] = Time.get_ticks_msec() / 1000.0 + seconds
 	# Nur Deckkraft: die Lage gehört dem Stapel (VBoxContainer); eine Lage-Bewegung würde neue Karten übereinanderlegen.
 	UiMotion.fade_in(card)
+	if danger:
+		_update_danger_counter()
 	return card
+
+
+## HU1: Verdrängungsreihenfolge – schließende Karte, älteste Info, älteste Wichtig. Gefahr-Karten nie (null).
+func _toast_to_evict() -> Control:
+	for wanted in ["closing", TIER_INFO, TIER_IMPORTANT]:
+		for toast in _toasts.get_children():
+			var closing: bool = bool(toast.get_meta("o10_closing", false))
+			if (wanted == "closing" and closing) or (not closing and String(toast.get_meta("o10_tier", "")) == wanted):
+				return toast as Control
+	return null
+
+
+## HU1: Die jüngste sichtbare Gefahr-Karte nennt im Titel die Zahl der wartenden Gefahr-Meldungen.
+func _update_danger_counter() -> void:
+	var newest: Label = null
+	for toast in _toasts.get_children():
+		if String(toast.get_meta("o10_tier", "")) != TIER_DANGER or bool(toast.get_meta("o10_closing", false)):
+			continue
+		var title := toast.find_child("Titel", true, false) as Label
+		if title != null:
+			title.text = "Gefahr"
+			newest = title
+	if newest != null and not _pending_dangers.is_empty():
+		newest.text = "Gefahr · +%d weitere" % _pending_dangers.size()
 
 
 func _close_toast(card: Control) -> void:
@@ -892,3 +934,7 @@ func _close_toast(card: Control) -> void:
 	get_tree().create_timer(UiTokens.T_150, true, false, true).timeout.connect(func() -> void:
 		if is_instance_valid(card):
 			card.queue_free())
+	# HU1: Eine wartende Gefahr-Meldung rückt auf den frei gewordenen Platz.
+	if not _pending_dangers.is_empty():
+		show_toast(_pending_dangers.pop_front(), TIER_DANGER)
+	_update_danger_counter()
