@@ -154,6 +154,47 @@ func _check_walkable_history() -> void:
 	check(bool(map.has_marker(crate_marker)), "Nacharbeit 5: Abgleich vor dem Speichern legt den Kistenmarker wieder an")
 
 
+## Befund ED5 (Code-Review 04.12.2026): ob begehbare Laeden ihre Felder im Editor sperren, ist eine offene Regelentscheidung.
+## Hier nur Beleg des Ist-Verhaltens als BELEG-Zeilen (keine Pruefung, damit eine spaetere Entscheidung nichts Rotes erbt).
+func _beleg_walkable_shop_fields() -> void:
+	var map = editor.get("_terrain_map_data")
+	var crate_grid := Vector2i(70, 15)
+	editor.call("set_palette_type_for_authoring", "e2_kiste")
+	editor.set("_last_painted_grid", Vector2i(-1, -1))
+	editor.call("_apply_brush_at_world_position", map.get_tile_at_grid(crate_grid).world_position)
+	editor.call("commit_undo_transaction")
+	var shop: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_laden_versorgung", "grid": crate_grid, "scale": 1.0, "rotation_degrees": 0.0})
+	var shop_id := String(shop.get("building_id", ""))
+	print("BELEG ED5: Kiste auf %s, Laden darueber gesetzt: %s (%s)" % [str(crate_grid), str(shop.get("ok", false)), shop_id])
+	editor.call("_select_grid_with_selection_tool", crate_grid, false)
+	await process_frame
+	print("BELEG ED5: Klick auf die Kiste waehlt Gebaeude '%s'; Kiste verschiebbar: %s" % [String(editor.call("_building_id_at_selected")), str(editor.call("_selected_object_is_movable"))])
+	var inner := Vector2i(-1, -1)
+	for cell in Array(prop_of(shop_id).get("reserved_grids", [])):
+		var grid := Vector2i(int(cell[0]), int(cell[1]))
+		if grid != crate_grid and String(map.get_tile_at_grid(grid).object_type_id).is_empty():
+			inner = grid
+			break
+	editor.call("set_palette_type_for_authoring", "station_container_wide")
+	editor.set("_last_painted_grid", Vector2i(-1, -1))
+	editor.call("_apply_brush_at_world_position", map.get_tile_at_grid(inner).world_position)
+	editor.call("commit_undo_transaction")
+	print("BELEG ED5: Pinsel auf freiem Ladenfeld %s setzt Objekt: '%s' (Rueckmeldung: %s)" % [str(inner), String(map.get_tile_at_grid(inner).object_type_id), String(editor.get("_building_feedback_text"))])
+	print("BELEG ED5: Kachelwerte auf Ladenfeld uebernommen: %s" % str(editor.call("_apply_tile_patch", map.get_tile_at_grid(inner), {"cover_value": 50})))
+	var cells: Array = Array(prop_of(shop_id).get("reserved_grids", []))
+	var walkable_cells := 0
+	for cell in cells:
+		if bool(map.get_tile_at_grid(Vector2i(int(cell[0]), int(cell[1]))).walkable):
+			walkable_cells += 1
+	var innenraum: GDScript = load("res://scripts/terrain/gebaeude_innenraum.gd")
+	var model_path := String(prop_of(shop_id).get("path", ""))
+	print("BELEG ED5: Einsatz liest nur Kachelwerte: %d/%d Ladenfelder begehbar; Innenraum-Eintrag fuer %s: %s" % [walkable_cells, cells.size(), model_path, str(not Dictionary(innenraum.call("entry_for_model", model_path)).is_empty())])
+	editor.call("_select_grid_with_selection_tool", crate_grid, false)
+	await process_frame
+	var erased: bool = bool(editor.call("_erase_selected_tile_object"))
+	print("BELEG ED5: Loeschen auf der Kiste: %s; Laden noch da: %s; Kiste noch da: %s" % [str(erased), str(not prop_of(shop_id).is_empty()), str(String(map.get_tile_at_grid(crate_grid).object_type_id) == "e2_kiste")])
+
+
 func _run() -> void:
 	root.size = Vector2i(1600, 900)
 	var catalog = CATALOG.call("load_from_file")
@@ -235,6 +276,7 @@ func _run() -> void:
 	var snapshot: Dictionary = editor.get_node("Primary3DView").call("get_render_snapshot")
 	check(int(snapshot.get("missing_map_asset_mapping_count", -1)) == 0, "Ansicht hat keine fehlenden Modelle")
 	await _check_walkable_history()
+	await _beleg_walkable_shop_fields()
 	editor.queue_free()
 	await process_frame
 	print("EDITOR_POLISA_BAUSTEINE passed=%d failed=%d" % [passed, failed])

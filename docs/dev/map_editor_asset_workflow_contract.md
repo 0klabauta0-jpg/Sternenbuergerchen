@@ -61,6 +61,7 @@ Dieser Contract beschreibt den ersten stabilen Asset-Authoring-Workflow fuer den
 ## Objekte verschieben
 - Ein gesetztes Einfeld-Objekt (Kachel mit `object_type_id`, kein Gebaeude) laesst sich ueber den Knopf `Verschieben` im Eigenschaftsbereich oder das Kontextmenue `Verschieben` auf ein anderes Feld setzen (Editor S4, 01.12.2026): Zielfeld anklicken, Esc bricht ab.
 - Drehung, Massstab und Missionseigenschaften (E2, z. B. Kisteninhalt) wandern mit; das Quellfeld erhaelt wieder seine Bodenwerte.
+- Im Kachelbereich geaenderte Werte des Objekts (Begehbarkeit, Sichtsperre, Deckung, Objekthoehe – Abweichung vom Katalogwert) wandern ebenfalls mit (04.12.2026, ED7).
 - Abgelehnt werden belegte Felder, Gebaeudefelder, Felder ausserhalb der Karte und Felder ohne freien Boden (nicht begehbar, Wand/Fels/Klippe/Hang). Ein Undo-Schritt fuer beide Felder.
 - Ein Objekt sitzt weiterhin immer in der Feldmitte; eine freie Position zwischen Feldmitten gibt es nicht.
 
@@ -128,6 +129,8 @@ Dieser Contract beschreibt den ersten stabilen Asset-Authoring-Workflow fuer den
 - Ankermarker folgen ihrem Objekt. Der Abgleich nach Rueckgaengig/Wiederholen und vor dem Speichern setzt sie auf die Kachel des Objekts. Das Marker-Werkzeug versetzt oder loescht einen Ankermarker deshalb nicht, sondern meldet das Feld des Objekts; verschoben oder entfernt wird das Objekt.
 - Ein Kachel-Undo setzt Ankermarker nur fuer E2-Objekte auf Kacheln derselben Transaktion zurueck. Einmalige Marker (Landepunkt Spieler, Startpunkt Gegner, Einsatzziel …), die mit dem Marker-Werkzeug angelegt oder gezogen wurden, bleiben bei fremden Undo-/Redo-Schritten stehen.
 - Marker haben keinen eigenen Undo-Schritt.
+- Uebermalen mit einem Boden- oder Strukturtyp laesst das Objekt der Kachel und damit seine Anker stehen; nur ein Typ, der das Objekt ersetzt oder leert, raeumt den Anker auf (04.12.2026, ED4).
+- Der Szenario-Bereich „Gegnergruppen" aendert nur, was ausdruecklich geaendert wurde: ein eigenes Taktikprofil bleibt (Auswahl „Eigenes Profil"), Ruestung und damit endlicher Bestand kommen nur bei neuen/E2-Gruppen, vorhandener Ruestung oder ausdruecklicher Wahl hinzu (04.12.2026, ED3). Dieser Bereich schreibt ohne Undo-Schritt.
 
 ## Scale
 - Neue Objekt-/Struktur-Assets koennen mit einem Platzierungs-Scale gepinselt werden.
