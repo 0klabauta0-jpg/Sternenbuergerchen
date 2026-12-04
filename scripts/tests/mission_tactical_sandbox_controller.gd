@@ -17324,7 +17324,11 @@ func _build_mission_dropship_visual_entries(primary_visible: bool, primary_posit
 			continue
 		seen_craft_ids[craft_id] = true
 		entries.append(entry)
-	if entries.is_empty() and primary_visible and _is_mission_dropship_position_inside_map_airspace(primary_position):
+	# Playtest 01.12.2026 (PLAYTEST_BEDIENFAELLE_2026_12_04, Fall 1): Ohne laufende Abwurffolge und ohne LZ beruht
+	# primary_position auf _cards.lz_position = Vector2.ZERO; ein wartendes Schiff stand so sichtbar im Karteninneren und
+	# sprang beim Anflugstart zur echten Staging-Lage. Wie im Kartenpfad bleibt der Rumpf dann verborgen.
+	var primary_has_place: bool = not dseq.phase.is_empty() or _cards.has_lz or _should_show_mission_dropship_body_for_state(_cards.state)
+	if entries.is_empty() and primary_visible and primary_has_place and _is_mission_dropship_position_inside_map_airspace(primary_position):
 		var target_position: Vector2 = _get_primary_dropship_target_position(primary_position)
 		entries.append(
 			{
