@@ -8,7 +8,10 @@ const KESTREL := "res://maps/trade_outpost.json"
 const WINDBRUCH := "res://maps/windbruch_outpost.json"
 const RELAISGRAT := "res://maps/Ground_Mission02_128x128.json"
 const POLISA := "res://maps/polisa_station.json"
-const POLISA_FURNISHINGS := "res://art/polisar_r09_20261114/layout_field_compiled.json"
+## Einrichtung der aktiven Stationsrevision. Die frühere Datei layout_field_compiled.json beschreibt
+## die generierten r09-Theken und -Bänke; seit den Tripo-Originalläden und der Tripo-Zentralhalle
+## entfernt author_layout.py diese Einrichtung (add_original_shops, add_tripo_production_lobby).
+const POLISA_FURNISHINGS := "res://art/polisar_r09_20261114/layout_tripo_clinic_compiled.json"
 const WRECK_ID := "freighter_wreck_01"
 const DIRECT_FIXTURES := {
 	ASCHENTAL: {"sat_wreck": [1.4 * SCALE.UNITS_PER_METER, 80], "freighter_hull": [SCALE.UNITS_PER_METER, 80]},
@@ -367,8 +370,15 @@ func _verify_polisa(map: TerrainMapData, dressing: Node3D, registry: Node) -> vo
 	_check(station != null and station.get("field_layout") == true
 		and station.find_child("PolisarModel", true, false) != null,
 		"Polisa renders the physical furnishing layout")
+	var map_source: Variant = JSON.parse_string(FileAccess.get_file_as_string(POLISA))
+	var place_world: Dictionary = Dictionary(map_source.get("place_world", {})) if map_source is Dictionary else {}
+	_check(String(facts.get("revision", "")) == String(place_world.get("layout_revision", "-")),
+		"Polisa furnishing facts belong to the active layout revision " + String(place_world.get("layout_revision", "")))
+	var shops: Dictionary = facts.get("shop_modules", {})
 	var counts := {}
+	# Generierte Einrichtung bleibt nur in Räumen ohne Tripo-Originalladen; jede verbliebene braucht Sperre und Spielmaß.
 	for item: Dictionary in facts.furniture:
+		_check(not shops.has(String(item.room)), "Polisa fixture " + String(item.id) + " is not hidden inside an original shop model")
 		var rectangle: Array = item.rect
 		var center := (Vector2(float(rectangle[0]), float(rectangle[1]))
 			+ Vector2(float(rectangle[2]), float(rectangle[3]))) * 0.5
@@ -381,9 +391,15 @@ func _verify_polisa(map: TerrainMapData, dressing: Node3D, registry: Node) -> vo
 				_check(physical_height >= 0.75 and physical_height <= 1.25, String(item.id) + " has a human-height worktop")
 			"bench":
 				_check(physical_height >= 0.38 and physical_height <= 0.57, String(item.id) + " has a human-height seat")
+	# Eingebaute Möbel der aktiven Station (Klinik und Verwaltung aus den Tripo-Originalscans).
+	for item: Dictionary in facts.get("fitout", []):
+		var cell := _hex_at_plane(origin + _point(item.center))
+		var tile := registry.get_tile_at_grid(cell) as TerrainTileData
+		_check(tile != null and not registry.is_walkable(cell),
+			"Polisa fitout %s at %s has a saved blocker (Hex %s)" % [item.kind, str(item.center), str(cell)])
 		counts[item.kind] = int(counts.get(item.kind, 0)) + 1
-	_check(counts.get("counter", 0) > 0 and counts.get("bench", 0) > 0,
-		"Polisa checks both seat and counter families")
+	_check(shops.size() == facts.rooms.size() and counts.get("bed", 0) > 0 and counts.get("terminal", 0) > 0
+		and counts.get("cabinet", 0) > 0, "Polisa checks original shops plus bed, cabinet and terminal fitout")
 	var entrance: Vector2i = registry.world_to_grid(map.get_marker_position("trade_service"))
 	var pathfinder := PATHFINDER.new()
 	for room: Dictionary in facts.rooms:
