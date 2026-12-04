@@ -6445,7 +6445,7 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 				var b := _regional_ring_point(center, (first + 2) % 12, 0.0, cell_size, height_step)
 				var base_a := Vector3(a.x, neighbor_y, a.z)
 				var base_b := Vector3(b.x, neighbor_y, b.z)
-				_append_cliff_face(walls,a,b,base_a,base_b,cell,edge*2,cell_size,center)
+				_append_cliff_face(walls, a, b, base_a, base_b, cell, edge * 2, cell_size, center, neighbor != null and neighbor.walkable)
 				continue
 			for half in range(2):
 				var a := (first + half) % 12
@@ -6456,7 +6456,7 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 				var low_b: float = neighbor_y + (neighbor_profile[(opposite + 1 - half) % 12] * height_step if not neighbor_profile.is_empty() else 0.0)
 				var base_a := Vector3(top_a.x, minf(top_a.y, low_a), top_a.z)
 				var base_b := Vector3(top_b.x, minf(top_b.y, low_b), top_b.z)
-				_append_cliff_face(walls,top_a,top_b,base_a,base_b,cell,edge*2+half,cell_size,center)
+				_append_cliff_face(walls, top_a, top_b, base_a, base_b, cell, edge * 2 + half, cell_size, center, neighbor != null and neighbor.walkable)
 	_commit_regional_surface(walls, "RegionalCliffFaces")
 	_flush_cliff_foot_rubble()
 	for surface_type in ramps:
@@ -6465,7 +6465,7 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 		_commit_regional_surface(ramp, "RegionalRamps_" + String(surface_type))
 
 
-func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,base_b:Vector3,cell:Vector2i,edge:int,cell_size:float,center:Vector3=Vector3.ZERO)->void:
+func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,base_b:Vector3,cell:Vector2i,edge:int,cell_size:float,center:Vector3,keep_stand_area:bool)->void:
 	if _frontier_art_enabled and _regional_height_step>0.0:
 		# Paket K2: Fusshoehe der Wand als CUSTOM0 (Sandsaum im Shader); die Geometrie bleibt unveraendert.
 		if _cliff_foot_sand_active:
@@ -6475,7 +6475,7 @@ func _append_cliff_face(surface:SurfaceTool,a:Vector3,b:Vector3,base_a:Vector3,b
 		CLIFF_FRACTURE.append_face(surface,a,b,base_a,base_b,cell.x*73856093 ^ cell.y*19349663 ^ edge*83492791,cell_size,true,_cliff_detail_applies(cell))
 		if _cliff_rubble_active:
 			_cliff_rubble_collect.append_array(CLIFF_FOOT_RUBBLE.points(a,b,base_a,base_b,center,cell,edge,cell_size,_get_3d_height_step(),
-				FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER,FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density()))
+				FRONTIER_ART_PROFILE_SCRIPT.CLIFF_FOOT_UNITS_PER_METER, FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_density(), keep_stand_area))
 	else:
 		_add_regional_triangle(surface,a,base_a,b)
 		_add_regional_triangle(surface,b,base_a,base_b)

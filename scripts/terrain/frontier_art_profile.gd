@@ -4,6 +4,7 @@ extends RefCounted
 
 const PROFILE_ID := "frontier_illustrated_v1"
 const GROUND_SHADER = preload("res://shaders/terrain/frontier_ground.gdshader")
+const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const SURFACE_COLORS := {
 	"ground": Color("a65c40"),
 	"sand": Color("cf8a57"),
@@ -52,10 +53,10 @@ const CLIFF_TEXTURE_STRENGTH := 1.0
 const CLIFF_TILE_METERS := 3.0        # Kantenlaenge einer Wandkachel in Metern
 const CLIFF_TEX_OVERRIDE_ENV := "SB_CLIFF_TEX_OVERRIDE"
 ## Paket K2: Fuss der Klippenwand. Sandsaum im Shader (0 = kein Saum, Bild wie vorher) und Geroell als Sammelzeichnung.
-## Umrechnung Einsatzkarte: 0,2908 Welteinheiten je Meter (wie units_per_meter_mission der Staubdaten).
+## Sandsaum und Geröll verwenden das Metermaß des Einsatzfelds.
 const CLIFF_FOOT_SAND_STRENGTH := 1.0
 const CLIFF_FOOT_SAND_METERS := 0.8           # Hoehe des Saums an der Wand in Metern (Bjoern 28.11.)
-const CLIFF_FOOT_UNITS_PER_METER := 0.2908
+const CLIFF_FOOT_UNITS_PER_METER := FIELD_SCALE.UNITS_PER_METER
 const CLIFF_RUBBLE_ENABLED := true             # false = keine Steine am Wandfuss
 const CLIFF_RUBBLE_DENSITY := 1.0              # 1 = im Mittel ein Stein je zwei Wandstuecke; 0 = keine
 const CLIFF_RUBBLE_HIDE_SIZE := 56.0           # Kameragroesse, ab der das Geroell ausgeblendet ist (Uebersicht)
@@ -84,7 +85,7 @@ static func register_ground_material(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("ground_tiles_enabled", ground_tiles_enabled)
 	material.set_shader_parameter("ground_tile_meters", GROUND_TILE_METERS)
 	material.set_shader_parameter("cliff_texture_strength", cliff_texture_strength())
-	material.set_shader_parameter("cliff_tile_meters", CLIFF_TILE_METERS)
+	material.set_shader_parameter("cliff_tile_meters", CLIFF_TILE_METERS * FIELD_SCALE.UNITS_PER_METER)
 	material.set_shader_parameter("cliff_foot_sand_strength", cliff_foot_sand_strength())
 	material.set_shader_parameter("cliff_foot_sand_height", CLIFF_FOOT_SAND_METERS * CLIFF_FOOT_UNITS_PER_METER)
 	material.set_shader_parameter("ground_tile_brightness", GROUND_TILE_BRIGHTNESS)

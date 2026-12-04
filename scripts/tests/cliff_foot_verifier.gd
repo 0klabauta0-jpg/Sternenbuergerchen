@@ -10,10 +10,13 @@ const PROFILE: GDScript = preload("res://scripts/terrain/frontier_art_profile.gd
 const RUBBLE: GDScript = preload("res://scripts/terrain/cliff_foot_rubble.gd")
 const VIEW: GDScript = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const MAP: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
+const FIELD = preload("res://scripts/terrain/landscape_height_field.gd")
+const MESH = preload("res://scripts/terrain/landscape_chunk_mesh.gd")
+const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const SHADER_PATH := "res://shaders/terrain/frontier_ground.gdshader"
 const ENV_NAME := "SB_CLIFF_FOOT_OVERRIDE"
 const REAL_MAPS := ["res://maps/windbruch_outpost.json", "res://maps/Ground_Mission01_32x32.json"]
-const UPM: float = 0.2908
+const UPM: float = 1.1632
 var passed := 0
 var failed := 0
 var report: Array = []
@@ -71,8 +74,8 @@ func _check_profile_and_shader() -> void:
 			if int(entry["type"]) == TYPE_OBJECT:
 				samplers += 1
 		check(names.has("cliff_foot_sand_strength") and names.has("cliff_foot_sand_height"), "Shader kennt cliff_foot_sand_strength und cliff_foot_sand_height")
-		# Paket L2 (29.11.): 7 Normal-Texturen der Landschaft dazu (11 + 7 = 18).
-		check(samplers == 18, "Textur-Uniformen: %d (erwartet 18 = 11 Kacheln + 7 Tiefenbilder L2)" % samplers)
+		# Existing ground textures, landscape normals and cliff-foot mask.
+		check(samplers == 19, "Textur-Uniformen: %d (erwartet 19 = 11 Kacheln + 7 Tiefenbilder + Wandfussmaske)" % samplers)
 		check(shader.code.contains("CUSTOM0") and shader.code.contains("if ((rock_strata || landscape_mode) && cliff_foot_sand_strength > 0.0 && cliff_foot_info.y > 0.5)"), "Sandsaum nur mit Staerke > 0 und Fussangabe im Netz")
 		check(shader.code.contains("sediment_color.rgb"), "Saum in sediment_color")
 	var profile = PROFILE.new()
@@ -95,13 +98,13 @@ func _face(index: int, steps: int, height_step: float, cell_size: float) -> Dict
 		"cell": Vector2i(index % 61 - 30, index / 61 - 30), "edge": index % 12}
 
 
-func _points(face: Dictionary, height_step: float, cell_size: float, density: float = 1.0) -> Array:
-	return RUBBLE.points(face["a"], face["b"], face["base_a"], face["base_b"], face["center"], face["cell"], face["edge"], cell_size, height_step, UPM, density)
+func _points(face: Dictionary, height_step: float, cell_size: float, density: float = 1.0, keep_stand_area: bool = false) -> Array:
+	return RUBBLE.points(face["a"], face["b"], face["base_a"], face["base_b"], face["center"], face["cell"], face["edge"], cell_size, height_step, UPM, density, keep_stand_area)
 
 
 func _check_rubble_function() -> void:
 	var height_step := 0.5
-	var cell_size := 1.0
+	var cell_size := 2.5 # Space for the full physical range outside a broad wall.
 	var faces := 6000
 	var stones := 0
 	var groups := {}
@@ -164,9 +167,48 @@ func _check_rubble_function() -> void:
 	report.append("funktion faces=%d steine=%d mittel=%.3f" % [faces, stones, mean])
 	# Genau zwei Stufen zaehlen schon (Grenze), eine knapp darunter nicht.
 	var two_faces := 0
+	var stand_area_clear := true
+	var largest_walkable_stone := 0.0
 	for index in range(400):
 		two_faces += _points(_face(index, 2, height_step, cell_size), height_step, cell_size).size()
+		var face := _face(index, 3, height_step, 1.0)
+		var face_a: Vector3 = face.base_a
+		var tangent: Vector3 = (face.base_b - face_a).normalized()
+		for stone: Dictionary in _points(face, height_step, 1.0, 1.0, true):
+			var separation: Vector3 = stone.position - face_a
+			separation.y = 0.0
+			var offset: float = separation.cross(tangent).length()
+			var radius: float = float(stone.size) * 0.5
+			stand_area_clear = stand_area_clear and offset >= radius - 0.00001 and offset + radius <= 0.3 + 0.00001
+			largest_walkable_stone = maxf(largest_walkable_stone, float(stone.size))
+	check(stand_area_clear and largest_walkable_stone > 0.23264, "Geröll im Feldmaß zwischen Wand und freiem Standkreis (maximal %.3f Welteinheiten Durchmesser)" % largest_walkable_stone)
 	check(two_faces > 0, "Genau zwei Stufen erzeugen Steine (%d)" % two_faces)
+
+
+func _check_landscape_rubble(map) -> void:
+	var field = FIELD.new()
+	var cell_size := 1.0
+	var height_step: float = map.get_regional_height_step()
+	field.configure(map.get_tiles(), height_step, cell_size, {}, map.get_map_name())
+	var chunks := {}
+	for tile in map.get_tiles():
+		chunks[FIELD.chunk_of_cell(tile.grid_position)] = true
+	var count := 0
+	var largest := 0.0
+	var clear_stand_areas := true
+	for chunk: Vector2i in chunks:
+		var points := MESH.rubble_points(field, chunk, cell_size, height_step, UPM, 1.0)
+		for stone: Dictionary in points:
+			var cell: Vector2i = stone.cell
+			if field.is_walkable(cell):
+				var center: Vector2 = HEX.axial_to_plane(Vector2(cell)) * cell_size
+				var pos: Vector3 = stone.position
+				var radius: float = float(stone.size) * 0.5
+				clear_stand_areas = clear_stand_areas and center.distance_to(Vector2(pos.x, pos.z)) >= radius + FIELD.CORE_RADIUS * cell_size - 0.00001
+			largest = maxf(largest, float(stone.size))
+		count += points.size()
+	check(count > 0 and largest > 0.23264, "Landschaftsgeröll im Feldmaß (%d Steine, maximal %.3f Welteinheiten Durchmesser)" % [count, largest])
+	check(clear_stand_areas, "Landschaftsgeröll hält die Standkreise frei")
 
 
 func _fixture_map() -> Object:
@@ -236,10 +278,13 @@ func _build(map, override: String, camera_size: float = 30.0) -> Dictionary:
 
 
 func _check_views() -> void:
+	var old_landscape := OS.get_environment("SB_GELAENDE_LANDSCHAFT")
+	OS.set_environment("SB_GELAENDE_LANDSCHAFT", "0")
 	var fixture = _fixture_map()
 	check(fixture != null, "Beispielkarte laedt")
 	if fixture == null:
 		return
+	_check_landscape_rubble(fixture)
 	var truth := _tile_bytes(fixture)
 	var on: Dictionary = await _build(fixture, "")
 	var off: Dictionary = await _build(fixture, "0")
@@ -284,3 +329,7 @@ func _check_views() -> void:
 		report.append("%s steine=%d multimesh_knoten=%d staub_knoten=%d wandnetze=%d" % [String(map_path).get_file(), int(stats["stones"]), int(stats["multimesh_nodes"]), int(stats["dust_nodes"]), int(real_on["wall_nodes"])])
 		(real_on["view"] as Node).free()
 		(real_off["view"] as Node).free()
+	if old_landscape.is_empty():
+		OS.unset_environment("SB_GELAENDE_LANDSCHAFT")
+	else:
+		OS.set_environment("SB_GELAENDE_LANDSCHAFT", old_landscape)
