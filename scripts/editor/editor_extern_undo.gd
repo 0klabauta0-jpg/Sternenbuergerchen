@@ -64,6 +64,17 @@ static func _in_scope(marker_id: String, single_scope: Dictionary) -> bool:
 	return marker_id.begins_with("e2_") or single_scope.has(marker_id)
 
 
+## Feld des E2-Objekts, zu dem dieser Ankermarker gehört; (-1, -1), wenn keine Kachel ihn trägt.
+static func anchor_tile_grid(map_data: Object, marker_id: String) -> Vector2i:
+	if map_data == null:
+		return Vector2i(-1, -1)
+	for tile_variant in Array(map_data.call("get_tiles")):
+		var type_key: String = String(tile_variant.get("object_type_id")).strip_edges().to_lower()
+		if BESTUECKEN.TYPES.has(type_key) and BESTUECKEN.marker_id_for(type_key, BESTUECKEN.tile_suffix(tile_variant)) == marker_id:
+			return Vector2i(tile_variant.get("grid_position"))
+	return Vector2i(-1, -1)
+
+
 static func _filter(items: Array, field: String, prefix: String) -> Array:
 	var result: Array = []
 	for item_variant in items:

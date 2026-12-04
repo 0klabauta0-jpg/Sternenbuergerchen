@@ -7345,10 +7345,23 @@ func _add_marker_of_selected_type() -> bool:
 	return true
 
 
+## Ankermarker eines E2-Objekts folgen ihrer Kachel (Abgleich nach Undo/Redo und vor dem Speichern).
+## Das Marker-Werkzeug versetzt oder loescht sie deshalb nicht, sondern verweist auf das Objekt.
+func _reject_anchor_marker_edit(marker_id: String, action_hint: String) -> bool:
+	if not EXTERN_UNDO.is_anchor_marker(_terrain_map_data, marker_id):
+		return false
+	var grid: Vector2i = EXTERN_UNDO.anchor_tile_grid(_terrain_map_data, marker_id)
+	var where: String = " auf Feld %d,%d" % [grid.x, grid.y] if grid != Vector2i(-1, -1) else ""
+	_set_marker_feedback("Dieser Marker gehört zum Objekt%s. %s" % [where, action_hint])
+	return true
+
+
 func _delete_selected_marker() -> bool:
 	if _reject_fixed_authored_layout_edit():
 		return false
 	if _terrain_map_data == null or _selected_marker_id.is_empty() or not bool(_terrain_map_data.call("has_marker", _selected_marker_id)):
+		return false
+	if _reject_anchor_marker_edit(_selected_marker_id, "Lösche das Objekt."):
 		return false
 	_terrain_map_data.call("remove_marker", _selected_marker_id)
 	_mark_dirty(true)
@@ -7480,6 +7493,8 @@ func _move_marker_to_world_position(marker_id: String, world_position: Vector2, 
 	if _reject_fixed_authored_layout_edit():
 		return false
 	if _terrain_map_data == null or marker_id.is_empty():
+		return false
+	if _reject_anchor_marker_edit(marker_id, "Verschiebe das Objekt."):
 		return false
 	var snapped_position = _snap_world_position_to_tile_center(world_position)
 	if snapped_position == null:
