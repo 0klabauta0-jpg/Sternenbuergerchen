@@ -971,9 +971,32 @@ func _load_map(path: String, prepared_map = null, prepared_version: String = "")
 	_clear_adjacency_debug_overlay()
 	_refresh_marker_overlay()
 	_refresh_marker_editor_controls()
-	if _current_scenario_path.is_empty() and not _scenario_dirty:
-		_mission_scenario = _create_default_mission_scenario()
+	_settle_mission_scenario_after_map_change(true)
 	_refresh_mission_authoring_controls()
+
+
+## Nacharbeit ED6: nach Laden einer Karte gehoert der Auftrag zu ihr oder er wird geschlossen (frischer Standard-Auftrag ohne
+## Pfad, nicht ungespeichert). Bei "Neu" (allow_keep = false) immer frisch. Ein ungespeicherter Auftrag derselben Karte
+## wurde vorher per Rueckfrage verworfen und wird aus seiner Datei neu gelesen.
+func _settle_mission_scenario_after_map_change(allow_keep: bool) -> void:
+	if allow_keep and _mission_scenario != null and String(_mission_scenario.get("map_file_path")).strip_edges() == _current_map_path:
+		if not _scenario_dirty:
+			return
+		if not _current_scenario_path.is_empty():
+			var version: String = ATOMIC_VERSION_WRITER.file_version(_current_scenario_path)
+			var reloaded = MISSION_SCENARIO_DATA_SCRIPT.call("load_from_file", _current_scenario_path)
+			if reloaded != null and PackedStringArray(reloaded.get("_load_issues")).is_empty() and String(reloaded.get("map_file_path")).strip_edges() == _current_map_path:
+				_mission_scenario = reloaded
+				_scenario_version = version
+				_mark_scenario_dirty(false)
+				return
+	var closed_path: String = _current_scenario_path
+	_mission_scenario = _create_default_mission_scenario()
+	_current_scenario_path = ""
+	_scenario_version = "missing"
+	_mark_scenario_dirty(false)
+	if not closed_path.is_empty():
+		_scenario_feedback_text = "Auftrag %s geschlossen: Er gehört zu einer anderen Karte. Neuer Auftrag für diese Karte." % closed_path.get_file()
 
 
 func _building_id_at_selected() -> String:
@@ -1213,8 +1236,7 @@ func _create_new_map(grid_size: Vector2i = DEFAULT_NEW_MAP_GRID_SIZE) -> void:
 	_clear_adjacency_debug_overlay()
 	_refresh_marker_overlay()
 	_refresh_marker_editor_controls()
-	if _current_scenario_path.is_empty() and not _scenario_dirty:
-		_mission_scenario = _create_default_mission_scenario()
+	_settle_mission_scenario_after_map_change(false)
 	_refresh_mission_authoring_controls()
 
 
@@ -5446,12 +5468,20 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 	var scenario = _ensure_mission_scenario()
 	if scenario == null:
 		return ERR_CANT_CREATE
-	_sync_object_anchors() # E2-Verdrahtung: auch vor dem Live-Test (der speichert über diese Funktion)
 	var save_path: String = path.strip_edges()
 	if save_path.is_empty():
 		save_path = _current_scenario_path
 	if save_path.is_empty():
 		save_path = DEFAULT_SCENARIO_PATH
+	# Nacharbeit ED6, zweite Sicherung: eine Auftragsdatei einer anderen Karte wird nicht still umgehaengt (vor dem Abgleich,
+	# der sonst die Anker dieser Karte entfernt).
+	var foreign_map: String = _scenario_file_map_path(save_path)
+	var own_map: String = _current_map_path if not _current_map_path.is_empty() else DEFAULT_NEW_MAP_PATH
+	if not foreign_map.is_empty() and foreign_map != own_map:
+		_scenario_feedback_text = "Auftrag nicht gespeichert: %s gehört zu einer anderen Karte (%s). Unter anderem Namen speichern." % [save_path.get_file(), foreign_map.get_file()]
+		_refresh_mission_authoring_controls()
+		return ERR_FILE_ALREADY_IN_USE
+	_sync_object_anchors() # E2-Verdrahtung: auch vor dem Live-Test (der speichert über diese Funktion)
 	scenario.set("map_file_path", _current_map_path if not _current_map_path.is_empty() else DEFAULT_NEW_MAP_PATH)
 	var expected_version: String = _scenario_version if save_path == _current_scenario_path else ATOMIC_VERSION_WRITER.file_version(save_path)
 	var save_error: Error = scenario.call("save_to_file", save_path, expected_version)
@@ -5472,6 +5502,16 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 	_mark_scenario_dirty(false)
 	_refresh_mission_authoring_controls()
 	return OK
+
+
+## Karte, zu der eine vorhandene Auftragsdatei gehoert ("" = Datei fehlt oder ohne Karte).
+func _scenario_file_map_path(path: String) -> String:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return ""
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary):
+		return ""
+	return String(Dictionary(parsed).get("map_file_path", "")).strip_edges()
 
 
 func set_mission_scenario_authoring_fields(data: Dictionary) -> void:
@@ -10230,7 +10270,13 @@ func _open_dirty_confirmation(action_name: String) -> void:
 		return
 
 	_pending_dialog_action = action_name
-	confirm_dialog.dialog_text = "Ungespeicherte Änderungen gehen verloren. Fortfahren?"
+	match action_name:
+		"load":
+			confirm_dialog.dialog_text = "Ungespeicherte Änderungen an Karte und Auftrag gehen verloren. Ein Auftrag, der nicht zur gewählten Karte gehört, wird geschlossen. Fortfahren?"
+		"new":
+			confirm_dialog.dialog_text = "Ungespeicherte Änderungen an Karte und Auftrag gehen verloren. Die neue Karte beginnt mit einem neuen Auftrag. Fortfahren?"
+		_:
+			confirm_dialog.dialog_text = "Ungespeicherte Änderungen an Karte und Auftrag gehen verloren. Fortfahren?"
 	confirm_dialog.popup_centered()
 
 
