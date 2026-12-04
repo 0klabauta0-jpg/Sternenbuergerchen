@@ -40,6 +40,7 @@ func _run() -> void:
 	await _check_group_flow()
 	await _check_eraser_undo()
 	await _check_single_marker_undo()
+	await _check_overpaint_keeps_e2()
 	await _check_buildings()
 	await _check_panel_fit(Vector2i(1920, 1080))
 	await _check_panel_fit(Vector2i(1280, 720))
@@ -435,6 +436,43 @@ func _check_single_marker_undo() -> void:
 		if String(method.get("name", "")) == "restore":
 			restore_defaults = Array(method.get("default_args", [])).size()
 	_check(restore_defaults == 0, "Nacharbeit 3: EXTERN_UNDO.restore hat keinen Standardwert fuer den Markerumfang (%d)" % restore_defaults)
+	editor.queue_free()
+	await process_frame
+
+
+# --- 3c: Boden uebermalen laesst E2-Objekte stehen (Befund ED4, Code-Review 04.12.2026) ------------------------------
+
+func _check_overpaint_keeps_e2() -> void:
+	var editor = await _open_editor(Vector2i(24, 24))
+	var props: GDScript = load("res://scripts/editor/editor_object_properties.gd")
+	var group_grid := Vector2i(10, 10)
+	var crate_grid := Vector2i(11, 10)
+	var deco_grid := Vector2i(9, 10)
+	await _paint_object(editor, "e2_gegnergruppe", group_grid)
+	await _paint_object(editor, "e2_kiste", crate_grid)
+	await _paint_object(editor, "station_container_wide", deco_grid)
+	props.call("write_value", _tile(editor, group_grid), "zahl", 3)
+	props.call("write_value", _tile(editor, crate_grid), "art", "munition")
+	var group_before: Dictionary = _group(editor, "e2_gegner_10_10").duplicate(true)
+	var crate_before: Dictionary = _point(editor, "e2_crate_11_10").duplicate(true)
+	_check(Array(group_before.get("enemy_ids", [])).size() == 3 and String(crate_before.get("crate_kind", "")) == "munition", "ED4: Gegnergruppe (3) und Munitionskiste neben einer Deckung gesetzt")
+	var brush: OptionButton = editor.call("_get_brush_size_option_button")
+	brush.select(1)
+	_check(int(editor.call("_get_brush_radius")) == 1, "ED4: Pinselgroesse 3x3")
+	_check(bool(editor.call("set_palette_type_for_authoring", "ground_flat")), "ED4: Boden (ground_flat) gewaehlt")
+	editor.set("_last_painted_grid", Vector2i(-1, -1))
+	editor.call("_apply_brush_at_world_position", _tile(editor, group_grid).world_position)
+	editor.call("commit_undo_transaction")
+	await _settle(2)
+	_check(String(_tile(editor, deco_grid).object_type_id) == "station_container_wide", "ED4: Deckung bleibt nach dem Uebermalen stehen")
+	_check(String(_tile(editor, group_grid).object_type_id) == "e2_gegnergruppe" and String(_tile(editor, crate_grid).object_type_id) == "e2_kiste", "ED4: Gegnergruppe und Kiste bleiben auf ihren Kacheln")
+	_check(_group(editor, "e2_gegner_10_10") == group_before, "ED4: Szenarioeintrag der Gruppe unveraendert (Zahl %d)" % Array(_group(editor, "e2_gegner_10_10").get("enemy_ids", [])).size())
+	_check(_point(editor, "e2_crate_11_10") == crate_before and _map(editor).call("has_marker", "e2_kiste_11_10"), "ED4: Kiste behaelt Art Munition und Marker (%s)" % String(_point(editor, "e2_crate_11_10").get("crate_kind", "-")))
+	await _press_key(KEY_Z, true)
+	_check(String(_tile(editor, group_grid).object_type_id) == "e2_gegnergruppe" and _group(editor, "e2_gegner_10_10") == group_before and _point(editor, "e2_crate_11_10") == crate_before, "ED4: Strg+Z nach dem Uebermalen: Objekte und Szenario wie vorher")
+	await _press_key(KEY_Y, true)
+	_check(String(_tile(editor, group_grid).type_id) == "ground_flat" and _group(editor, "e2_gegner_10_10") == group_before and _point(editor, "e2_crate_11_10") == crate_before, "ED4: Strg+Y uebermalt wieder, Szenario bleibt")
+	brush.select(0)
 	editor.queue_free()
 	await process_frame
 
