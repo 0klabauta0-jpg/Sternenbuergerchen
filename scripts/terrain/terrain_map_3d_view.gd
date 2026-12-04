@@ -5350,6 +5350,9 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		_regional_chunk_stats[chunk] = restored_counts
 		_tile_grid_line_count = previous_grid_line_count
 		_register_restored_station_door_visuals(restored)
+		# Review GE4: Geroell-Sichtbarkeit gehoert der Ansicht (Kamerastand), nicht dem Zwischenspeicher.
+		_cliff_rubble_visible = FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_visible_for_size(_camera_size, _cliff_rubble_visible)
+		_set_chunk_cliff_rubble_visible(restored, _cliff_rubble_visible)
 		_map_root = parent
 		# R02's static overlay layout belongs to the view, never to this resource cache.
 		_regional_fow_render_cache[chunk] = _build_fow_overlay_render_cache(_regional_tiles_by_chunk[chunk])
@@ -6603,6 +6606,13 @@ func _cliff_rubble_material(mesh: Mesh, base_y: float) -> Material:
 	opts["foot_height_m"] = 0.10
 	var dust: Material = FRONTIER_MODEL_DUST.material_for(original, opts, base_y)
 	return dust if dust != null else rock
+
+
+## Review GE4: Geroell-Knoten (Sammelzeichnung CliffFootRubble_*) haengen direkt am Ladestueck.
+func _set_chunk_cliff_rubble_visible(chunk_node: Node, visible_now: bool) -> void:
+	for child in chunk_node.get_children():
+		if child is MultiMeshInstance3D and String(child.name).begins_with("CliffFootRubble"):
+			(child as Node3D).visible = visible_now
 
 
 ## Geroell ab Kameragroesse CLIFF_RUBBLE_HIDE_SIZE ausblenden (Uebersicht), mit Rueckschwelle wie bei der Schattenweite.
