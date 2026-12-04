@@ -150,6 +150,41 @@ func _run() -> void:
 	history_key(KEY_Y)
 	check(obj(d) == OBJECT and String(editor.get("_building_move_id")).is_empty(), "ED8: Strg+Y stellt das Objekt wieder her und beendet den Modus")
 
+	# Eigene Kachelwerte wandern mit (Befund ED7, Code-Review 04.12.2026): im Kachelbereich geaenderte Deckung und
+	# Sichtsperre gehoeren zum Objekt; nicht geaenderte Felder bleiben Katalogwerte.
+	var m := Vector2i(20, 6)
+	var m2 := Vector2i(23, 7)
+	place(OBJECT, m)
+	var own = map.get_tile_at_grid(m)
+	var catalog_cover := int(own.cover_value)
+	var catalog_los := bool(own.blocks_los)
+	var catalog_walk := bool(own.walkable)
+	var wanted_cover := 80 if catalog_cover != 80 else 55
+	editor.call("_select_grid_with_selection_tool", m, false)
+	await process_frame
+	await process_frame
+	var cover_box := editor.call("_get_cover_spinbox") as SpinBox
+	var los_box := editor.call("_get_blocks_los_checkbox") as CheckBox
+	cover_box.value = wanted_cover
+	los_box.button_pressed = not catalog_los
+	check(int(own.cover_value) == wanted_cover and bool(own.blocks_los) == not catalog_los and bool(own.walkable) == catalog_walk, "ED7: Deckung %d und Sichtsperre %s im Kachelbereich gesetzt (Katalog %d/%s)" % [wanted_cover, str(not catalog_los), catalog_cover, str(catalog_los)])
+	editor.call("_select_grid_with_selection_tool", m, false)
+	await process_frame
+	depth = undo_depth()
+	check(bool(editor.call("move_selected_object_to_grid", m2)), "ED7: Objekt mit eigenen Kachelwerten verschoben")
+	var moved_tile = map.get_tile_at_grid(m2)
+	check(int(moved_tile.cover_value) == wanted_cover, "ED7: Deckung wandert mit (%d)" % int(moved_tile.cover_value))
+	check(bool(moved_tile.blocks_los) == not catalog_los, "ED7: Sichtsperre wandert mit (%s)" % str(moved_tile.blocks_los))
+	check(bool(moved_tile.walkable) == catalog_walk, "ED7: unveraenderte Begehbarkeit bleibt Katalogwert (%s)" % str(moved_tile.walkable))
+	check(int(map.get_tile_at_grid(m).cover_value) != wanted_cover or catalog_cover == wanted_cover, "ED7: Quellfeld hat wieder Bodenwerte (Deckung %d)" % int(map.get_tile_at_grid(m).cover_value))
+	check(undo_depth() == depth + 1, "ED7: Verschieben bleibt ein Undo-Schritt")
+	editor.call("_undo_last_change")
+	var back = map.get_tile_at_grid(m)
+	check(obj(m) == OBJECT and obj(m2).is_empty() and int(back.cover_value) == wanted_cover and bool(back.blocks_los) == not catalog_los, "ED7: Strg+Z stellt Objekt und eigene Werte am Quellfeld her")
+	editor.call("_redo_last_change")
+	moved_tile = map.get_tile_at_grid(m2)
+	check(obj(m2) == OBJECT and int(moved_tile.cover_value) == wanted_cover and bool(moved_tile.blocks_los) == not catalog_los, "ED7: Strg+Y stellt das verschobene Objekt mit eigenen Werten her")
+
 	# Missionsobjekt behaelt seine Eigenschaften
 	var k := Vector2i(4, 14)
 	var k2 := Vector2i(7, 15)

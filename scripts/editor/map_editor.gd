@@ -1087,6 +1087,7 @@ func _move_object_to_grid(source_grid: Vector2i, target_grid: Vector2i) -> bool:
 	var values: Dictionary = OBJECT_PROPS.read_values(source)
 	var rotation := float(source.object_rotation_degrees)
 	var scale_value := float(source.object_scale)
+	var own_fields: Dictionary = _object_own_fields(source, object_id)
 	var owns_undo_transaction: bool = _ensure_undo_transaction("move_object")
 	_store_undo_state(source)
 	_store_undo_state(target)
@@ -1094,6 +1095,8 @@ func _move_object_to_grid(source_grid: Vector2i, target_grid: Vector2i) -> bool:
 	_tile_catalog.apply_type_to_tile(target, object_id)
 	target.object_rotation_degrees = rotation
 	target.object_scale = scale_value
+	for key in own_fields:
+		target.set(key, own_fields[key])
 	_on_object_placed(target, object_id)
 	for key in values.keys():
 		OBJECT_PROPS.write_value(target, String(key), values[key])
@@ -1107,6 +1110,21 @@ func _move_object_to_grid(source_grid: Vector2i, target_grid: Vector2i) -> bool:
 	_building_feedback("Objekt verschoben. Strg+Z: rückgängig.")
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 	return true
+
+
+## Befund ED7: Kachelwerte, die der Kartenbauer am Objekt geaendert hat (Abweichung vom Katalogwert desselben Objekts
+## auf demselben Boden). Nur diese wandern beim Verschieben mit; alle anderen bleiben Katalogwerte am Zielfeld.
+const OBJECT_OWN_TILE_FIELDS: Array = ["walkable", "blocks_los", "cover_value", "object_height"]
+
+
+func _object_own_fields(tile, object_id: String) -> Dictionary:
+	var probe = TERRAIN_TILE_DATA_SCRIPT.from_dict(tile.to_dict())
+	_tile_catalog.apply_type_to_tile(probe, object_id)
+	var result: Dictionary = {}
+	for key in OBJECT_OWN_TILE_FIELDS:
+		if probe.get(key) != tile.get(key):
+			result[key] = tile.get(key)
+	return result
 
 
 func _object_move_target_is_free_ground(tile) -> bool:
