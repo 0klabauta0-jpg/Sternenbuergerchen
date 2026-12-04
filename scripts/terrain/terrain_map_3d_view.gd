@@ -5345,6 +5345,9 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		parent.add_child(restored)
 		_regional_chunk_nodes[chunk] = restored
 		_regional_chunk_stats[chunk] = _terrain_resource_cache.get_chunk_render_counts(chunk)
+		# Review GE4: Geroell-Sichtbarkeit gehoert der Ansicht (Kamerastand), nicht dem Zwischenspeicher. Ein Wechsel des
+		# Kamerastands laeuft ueber den gemeinsamen Weg (alle Stuecke); hier wird der Zustand danach nur gelesen.
+		_update_cliff_rubble_visibility()
 		# Cached terrain is shared; visibility/door projection belongs to this view.
 		_map_root = restored
 		var previous_grid_line_count := _tile_grid_line_count
@@ -5354,8 +5357,6 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		_regional_chunk_stats[chunk] = restored_counts
 		_tile_grid_line_count = previous_grid_line_count
 		_register_restored_station_door_visuals(restored)
-		# Review GE4: Geroell-Sichtbarkeit gehoert der Ansicht (Kamerastand), nicht dem Zwischenspeicher.
-		_cliff_rubble_visible = FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_visible_for_size(_camera_size, _cliff_rubble_visible)
 		_set_chunk_cliff_rubble_visible(restored, _cliff_rubble_visible)
 		_map_root = parent
 		# R02's static overlay layout belongs to the view, never to this resource cache.

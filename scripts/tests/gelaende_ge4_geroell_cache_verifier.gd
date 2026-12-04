@@ -95,6 +95,20 @@ func _run() -> void:
 	restored.call("_update_cliff_rubble_visibility")
 	var near_stats: Dictionary = restored.cliff_rubble_stats()
 	_check(int(near_stats.visible_nodes) == int(near_stats.multimesh_nodes), "Kamera wieder nah: alles Geroell sichtbar (%d von %d)" % [int(near_stats.visible_nodes), int(near_stats.multimesh_nodes)])
+	# Nacharbeit: Kameragroesse aendert sich ohne sofortiges Transform-Update (wie explorable_homebase), dann wird ein Stueck
+	# aus dem Zwischenspeicher wiederhergestellt. Danach muessen alle Stuecke dieselbe Geroell-Sichtbarkeit haben, auch nach
+	# dem naechsten regulaeren Umschaltaufruf.
+	restored.set("_camera_size", FAR_SIZE)
+	var chunks: Array = Dictionary(restored.get("_regional_chunk_nodes")).keys()
+	var chunk: Vector2i = chunks[0]
+	restored.call("_remove_regional_chunk", chunk)
+	restored.call("_build_regional_chunk", chunk)
+	var mixed_stats: Dictionary = restored.cliff_rubble_stats()
+	restored.call("_update_cliff_rubble_visibility")
+	var after_stats: Dictionary = restored.cliff_rubble_stats()
+	print("INFO Kamera weit ohne Transform-Update, Stueck %s wiederhergestellt: %s, nach Umschaltaufruf %s" % [str(chunk), str(mixed_stats), str(after_stats)])
+	_check(int(mixed_stats.visible_nodes) == 0 or int(mixed_stats.visible_nodes) == int(mixed_stats.multimesh_nodes), "nach Wiederherstellung: alle Stuecke gleich sichtbar (%d von %d)" % [int(mixed_stats.visible_nodes), int(mixed_stats.multimesh_nodes)])
+	_check(int(after_stats.visible_nodes) == 0, "nach dem naechsten Umschaltaufruf: Geroell ueberall aus (%d von %d sichtbar)" % [int(after_stats.visible_nodes), int(after_stats.multimesh_nodes)])
 	direct.free()
 	restored.free()
 	_finish()
