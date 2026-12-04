@@ -128,6 +128,8 @@ func _run() -> void:
 
 func _finish() -> void:
 	VIEW.drain_orphan_pool_tasks(true)
+	if _failed > 0:
+		print("ERWARTET_ROT: Entscheidung GE2 offen, siehe docs/tasks/GELAENDE_REVIEW_BEFUNDE_2026_12_04.md")
 	print("=== RESULTS: %d passed, %d failed ===" % [_passed, _failed])
 	print("GE2_LANDMARKE_FENSTER passed=%d failed=%d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
