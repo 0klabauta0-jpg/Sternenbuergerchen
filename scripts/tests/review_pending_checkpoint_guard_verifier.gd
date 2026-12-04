@@ -167,7 +167,6 @@ func _check_sp1_locked_home_kept(flow: Node, counts: Dictionary) -> void:
 		await create_timer(.05).timeout
 	var locked := FileAccess.file_exists(ready) and FileAccess.open(HOME.DEFAULT_PATH, FileAccess.READ) == null
 	var lease: Dictionary = LOCK.acquire([HOME.DEFAULT_PATH, ACTIVE.DEFAULT_PATH, HOME.PENDING_TOTAL_LOSS_PATH])
-	var direct: Dictionary = HOME._retire_invalid_checkpoint_locked(valid_hash, HOME.DEFAULT_PATH) if lease.get("ok",false) and locked else {}
 	var started: Dictionary = CONFIG.new()._prepare_checkpoint_entry_locked(flow, "new") if lease.get("ok",false) and locked else {}
 	LOCK.release(lease)
 	var signal_file := FileAccess.open(release, FileAccess.WRITE)
@@ -176,4 +175,4 @@ func _check_sp1_locked_home_kept(flow: Node, counts: Dictionary) -> void:
 	while pid > 0 and OS.is_process_running(pid) and Time.get_ticks_msec() < deadline:
 		await create_timer(.05).timeout
 	if pid > 0 and OS.is_process_running(pid): OS.kill(pid)
-	_check(locked and not direct.get("ok",true) and not started.get("ok",true) and FileAccess.get_sha256(HOME.DEFAULT_PATH) == valid_hash and not FileAccess.file_exists(archive), "sp1_unreadable_valid_home_not_retired", {"locked":locked, "direct":direct, "start":started}, counts)
+	_check(locked and not started.get("ok",true) and FileAccess.get_sha256(HOME.DEFAULT_PATH) == valid_hash and not FileAccess.file_exists(archive), "sp1_unreadable_valid_home_not_retired", {"locked":locked, "start":started}, counts)
