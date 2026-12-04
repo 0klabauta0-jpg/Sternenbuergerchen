@@ -585,11 +585,32 @@ func _section_h() -> void:
 	root.add_child(preview)
 	preview.call("update_actor", actor, {"armor": "heavy"})
 	var first: Node3D = preview.get("_model")
-	_check(first != null and String(first.get_meta("unit_model_armor_id", "")) == "heavy" and bool(preview.get_meta("preview_a_pose", false)), "H Vorschau zeigt den Tripo-Soldaten der Stufe heavy in A-Pose")
+	_check(first != null and String(first.get_meta("unit_model_armor_id", "")) == "heavy" and preview.get_meta("preview_pose", "") == "idle", "H Vorschau zeigt den Tripo-Soldaten der Stufe heavy in Ruhepose")
 	actor.armor_id = "light"
 	preview.call("update_actor", actor, {"armor": "light"})
 	var second: Node3D = preview.get("_model")
 	_check(second != null and second != first and String(second.get_meta("unit_model_armor_id", "")) == "light", "H Ruestungswechsel in der Vorschau tauscht die Figur (light)")
+	var view := VIEW.new()
+	var loadouts: Dictionary = _data.get("loadout_models", {})
+	for armor_id: String in CAT.ARMOR_IDS:
+		actor.armor_id = armor_id
+		for weapon_id: String in WEAPON_LOADOUTS:
+			preview.update_actor(actor, {"armor": armor_id, "weapon_1": weapon_id})
+			var displayed: Node3D = preview.get("_model")
+			var weapon: Node3D = view.call("_find_unit_blaster_visual_node", displayed)
+			var entry: Dictionary = loadouts[WEAPON_LOADOUTS[weapon_id]]
+			var expected_mesh := "BlasterVisual_" + String(entry.blaster_path).get_file().get_basename()
+			var mesh: MeshInstance3D = view.call("_find_unit_weapon_primary_mesh", weapon) if weapon != null else null
+			var carried := false
+			if mesh != null:
+				if weapon_id == "rocket_launcher":
+					carried = weapon.get_meta("attachment_socket", "") == "BackSocket"
+				else:
+					var weapon_bounds := mesh.global_transform * mesh.get_aabb()
+					carried = weapon.get_meta("attachment_socket", "") == "RightHandSocket" \
+						and weapon_bounds.position.y >= 0.0 and mesh.global_basis.z.normalized().y > 0.5
+			_check(carried and String(weapon.name) == expected_mesh, "H %s/%s shows the equipped mesh supported above the floor" % [armor_id, weapon_id])
+	view.free()
 	preview.queue_free()
 	actor.queue_free()
 	await process_frame

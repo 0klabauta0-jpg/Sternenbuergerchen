@@ -42,13 +42,19 @@ func _run() -> void:
 			var preview := PREVIEW.new()
 			root.add_child(preview)
 			preview.update_actor(actor, {"armor": armor, "weapon_1": kind})
-			_check_contact(view, preview.get("_model"), kind, actor.unit_id + " preview")
+			var preview_model: Node3D = preview.get("_model")
+			_check_contact(view, preview_model, kind, actor.unit_id + " preview")
+			_check_preview_carry(view, preview_model, actor.unit_id)
 			preview.update_actor(actor, {"armor": armor, "weapon_1": ""})
 			var empty: Node3D = preview.get("_model")
 			var open_hand := view.call("_find_first_skeleton", empty) as Skeleton3D
+			var player_idle := view.call("_find_unit_visual_animation_player", empty) as AnimationPlayer
+			var idle := player_idle.get_animation("idle")
+			var finger_track := idle.find_track(NodePath("%GeneralSkeleton:RightMiddleIntermediate"), Animation.TYPE_ROTATION_3D)
 			var finger := open_hand.find_bone("RightMiddleIntermediate")
-			_check(not empty.has_meta("unit_weapon_grip_profile") and open_hand.get_bone_pose_rotation(finger).is_equal_approx(
-				open_hand.get_bone_rest(finger).basis.get_rotation_quaternion()), actor.unit_id + " unarmed preview stays in its resting finger pose")
+			var expected := idle.rotation_track_interpolate(finger_track, player_idle.current_animation_position)
+			_check(not empty.has_meta("unit_weapon_grip_profile") and view.call("_find_unit_blaster_visual_node", empty) == null
+				and absf(open_hand.get_bone_pose_rotation(finger).dot(expected)) > 0.99999, actor.unit_id + " unarmed preview keeps the original idle finger track")
 			preview.free()
 			var proxy := view.call("_create_unit_proxy", actor) as Node3D
 			root.add_child(proxy)
@@ -66,6 +72,20 @@ func _run() -> void:
 	await process_frame
 	print("PERSONNEL_WEAPON_GRIP checks=", _checks, " failed=", _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+func _check_preview_carry(view: Node, proxy: Node3D, tag: String) -> void:
+	var weapon := view.call("_find_unit_blaster_visual_node", proxy) as Node3D
+	if weapon == null:
+		_check(false, tag + " preview misses hand weapon")
+		return
+	var socket := weapon.get_parent() as BoneAttachment3D
+	var mesh := view.call("_find_unit_weapon_primary_mesh", weapon) as MeshInstance3D
+	var skeleton := view.call("_find_first_skeleton", proxy) as Skeleton3D
+	var hand := skeleton.find_bone("RightHand")
+	_check(socket != null and socket.transform.is_equal_approx(skeleton.get_bone_global_pose(hand)), tag + " preview socket follows the sampled wrist")
+	var muzzle := -mesh.global_basis.z.normalized()
+	_check(muzzle.y < -0.65, "%s preview carries the weapon lowered (vertical dot %.3f)" % [tag, muzzle.y])
 
 
 func _check_transition(view: Node, proxy: Node3D, player: AnimationPlayer, pose: Array, compare: bool, tag: String) -> void:

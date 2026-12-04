@@ -4,6 +4,10 @@
 
 Sechs dunkle Tafelberggruppen verwenden dreifache Modellgröße und neu vermessene Hexgrundrisse. Drei zusätzliche Rampen erschließen die helle Terrasse. Westdeck, Wege zum Missionsziel und zur Gegnerstellung, Sicht und frühere Terrain-Fingerprints sind geprüft. [Aufbau und Messwerte](tasks/GM01_TAFELBERGE_TERRASSEN_2026_12_04.md).
 
+## 2026-12-04 â€“ Ruhepose in Charakterdetails und AusrÃ¼stung
+
+Die gemeinsame 3D-Personalvorschau zeigt die aus dem vorhandenen Idle-Clip abgeleitete Ruhehaltung. Die ausgerÃ¼stete PrimÃ¤rwaffe wird gesenkt getragen. Die Sohlen und Waffenanker sind in der Vorschau vermessen. [Umsetzung und native Belege](tasks/PERSONALVORSCHAU_RUHEPOSE_2026_12_04.md).
+
 ## 2026-12-04 - Nehmen setzt den Vormarsch auf GM01 fort
 
 - Für ein vom Hex-Owner abgelehntes Zwischenziel wählt der Nehmen-Befehl einen erreichbaren Nachbarbereich. Die Windows-EXE von ad05796a2 bestätigte Landung und einen Treffer gegen den vorgesehenen Wachposten mit einem einzigen Nehmen-Befehl. Details in docs/tasks/GM01_NEHMEN_WINDOWS_2026_12_04.md.

@@ -8,8 +8,8 @@ var _scene:Node3D
 var _camera:Camera3D
 var _model:Node3D
 var _signature:String=""
-## Haltung der Vorschau: "a_pose" = Knochen auf Rest, dann gerade A-Pose von vorn; "rest" = rohe Rest-Pose (nur zur Diagnose).
-var pose_mode:="a_pose"
+## Die Standardvorschau zeigt ein Standbild der Idle-Animation. "a_pose" und "rest" dienen der Diagnose.
+var pose_mode := "idle"
 ## Winkel der Oberarme vom Koerper weg nach unten (Grad): A-Pose.
 const ARM_DROP_DEG:=45.0
 # Corrections fitted to the skinned soles in the display A-pose, including
@@ -19,6 +19,14 @@ const TRIPO_SOLE_NORMALS := {
 	"light": [Vector3(-0.066611, -0.913257, 0.401901), Vector3(0.053361, -0.914946, 0.400033)],
 	"medium": [Vector3(-0.223769, -0.914457, 0.337189), Vector3(0.247558, -0.899596, 0.359780)],
 	"heavy": [Vector3(-0.110660, -0.840967, 0.529650), Vector3(0.086925, -0.852169, 0.515997)],
+}
+# Effective left and right sole normals and model lift for the sampled idle frame.
+const IDLE_SAMPLE_PHASE := 0.25
+const TRIPO_IDLE_SOLES := {
+	"suit": [Vector3(-0.008358, -0.929661, 0.368321), Vector3(-0.016873, -0.947091, 0.320522), 0.047040],
+	"light": [Vector3(-0.025611, -0.927115, 0.373901), Vector3(-0.011639, -0.945974, 0.324033), 0.052001],
+	"medium": [Vector3(-0.170769, -0.920218, 0.352189), Vector3(0.141558, -0.943765, 0.298780), 0.048431],
+	"heavy": [Vector3(-0.000660, -0.867951, 0.496650), Vector3(-0.074075, -0.931547, 0.355997), 0.040320],
 }
 ## Zusatzdrehung um die Hochachse (Grad) gegenueber "Gesicht zur Kamera"; per Probe auf 0 = frontal geprueft.
 var face_offset_deg:=0.0
@@ -49,7 +57,7 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	var portrait_path := String(identity.get("portrait_path", ""))
 	if portrait_path.is_empty() and String(identity.get("portrait_id", "")).is_empty() and actor != null and actor.has_method("get_portrait_path"):
 		portrait_path = String(actor.call("get_portrait_path"))
-	var signature:=str(actor.get_instance_id() if actor!=null else 0)+JSON.stringify([loadout,identity.get("portrait_id",""),portrait_path])
+	var signature:=str(actor.get_instance_id() if actor!=null else 0)+JSON.stringify([loadout,identity.get("portrait_id",""),portrait_path,pose_mode])
 	if signature==_signature:return
 	_signature=signature
 	if is_instance_valid(_model):_model.free()
@@ -57,6 +65,8 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	if actor==null:
 		set_meta("preview_unit_id", "")
 		set_meta("preview_uses_existing_model", false)
+		set_meta("preview_pose", "")
+		set_meta("preview_a_pose", false)
 		_render_once()
 		return
 	var resolver:Node=VISUALS.new()
@@ -68,25 +78,49 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	# Kein Teamscheiben-Zylinder in der Vorschau (von der Seite ein roter Balken unter den Fuessen).
 	for child:Node in _model.get_children():
 		if child is MeshInstance3D and (child as MeshInstance3D).mesh is CylinderMesh:child.free()
-	# Keine Animation: Knochen auf Rest, dann gerade A-Pose (pose_mode "rest" = rohe Rest-Pose zur Diagnose).
 	var player:=_model.find_child("UnitVisualAnimationPlayer",true,false) as AnimationPlayer
-	if player!=null:player.stop()
 	_model.rotation_degrees.y=0.0
+	var idle_sampled := pose_mode == "idle" and _sample_idle(player)
+	if not idle_sampled and player != null:
+		player.stop()
 	var facing:=Vector3.ZERO
 	var sole_normals: Array = []
+	var idle_soles: Array = []
+	var long_weapon := false
 	var grip: Dictionary = _model.get_meta("unit_weapon_grip_profile", {})
 	if _model.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY:
-		sole_normals = TRIPO_SOLE_NORMALS.get(_model.get_meta("unit_model_armor_id", ""), [])
+		var armor: String = _model.get_meta("unit_model_armor_id", "")
+		sole_normals = TRIPO_SOLE_NORMALS.get(armor, [])
+		idle_soles = TRIPO_IDLE_SOLES.get(armor, [])
+		long_weapon = primary == "rail_gun" or primary == "sniper"
 	for sk:Node in _model.find_children("*","Skeleton3D",true,false):
 		var skeleton:=sk as Skeleton3D
-		var forward:=_apply_a_pose(skeleton, sole_normals)
-		if pose_mode == "a_pose" and not grip.is_empty():
+		var forward := _idle_forward(skeleton) if idle_sampled else _apply_a_pose(skeleton, sole_normals)
+		if idle_sampled and not idle_soles.is_empty():
+			_align_authored_foot(skeleton, "Left", forward, idle_soles[0])
+			_align_authored_foot(skeleton, "Right", forward, idle_soles[1])
+		if not idle_sampled and pose_mode != "rest" and not grip.is_empty():
 			PERSONNEL_GRIP.apply_preview(skeleton, grip)
+		if idle_sampled:
+			# Lift the long barrel with the forearm, so the wrist and weapon stay together.
+			if long_weapon and not forward.is_zero_approx():
+				_rotate_bone(skeleton, "RightLowerArm", Vector3.UP.cross(forward), -35.0)
+			for socket in skeleton.get_children():
+				if socket is BoneAttachment3D:
+					socket.on_skeleton_update()
 		if facing==Vector3.ZERO and forward!=Vector3.ZERO:facing=skeleton.global_transform.basis*forward
-	# Die Rest-Pose der Tripo-Figuren steht nicht in Skelett-Z-Richtung: Blickrichtung aus den Hueften ableiten und zur Kamera (+Z) drehen.
+	if idle_sampled:
+		if not idle_soles.is_empty():
+			_model.position.y += idle_soles[2]
+		var weapon := resolver.call("_find_unit_blaster_visual_node", _model) as Node3D
+		var socket := weapon.get_parent() as BoneAttachment3D if weapon != null else null
+		if not long_weapon and socket != null and socket.bone_name == &"RightHand":
+			resolver.call("_update_unit_weapon_aim_pose", _model, {}, "ready")
+	# Die anatomische Hüftfront wird zur Kamera (+Z) ausgerichtet.
 	if facing!=Vector3.ZERO:_model.rotation.y=-atan2(facing.x,facing.z)+deg_to_rad(face_offset_deg)
 	else:_model.rotation_degrees.y=90.0+face_offset_deg
-	set_meta("preview_a_pose",pose_mode!="rest")
+	set_meta("preview_pose", "idle" if idle_sampled else ("rest" if pose_mode == "rest" else "a_pose"))
+	set_meta("preview_a_pose", not idle_sampled and pose_mode != "rest")
 	resolver.free()
 	_model.process_mode=Node.PROCESS_MODE_DISABLED
 	var boxes:Array[AABB]=[]
@@ -103,6 +137,24 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	set_meta("preview_unit_id",String(actor.call("get_unit_id")))
 	set_meta("preview_uses_existing_model",bool(_model.get_meta("uses_kenney_model",false)))
 	_render_once()
+
+func _sample_idle(player: AnimationPlayer) -> bool:
+	if player == null or not player.has_animation("idle"):
+		return false
+	player.play("idle", 0.0)
+	player.advance(0.0)
+	player.seek(player.current_animation_length * IDLE_SAMPLE_PHASE, true)
+	player.pause()
+	return true
+
+func _idle_forward(skeleton: Skeleton3D) -> Vector3:
+	skeleton.force_update_all_bone_transforms()
+	var left := skeleton.find_bone("LeftUpperLeg")
+	var right := skeleton.find_bone("RightUpperLeg")
+	if left < 0 or right < 0:
+		return Vector3.ZERO
+	var lateral := skeleton.get_bone_global_pose(left).origin - skeleton.get_bone_global_pose(right).origin
+	return lateral.cross(Vector3.UP).normalized()
 
 ## Rest-Pose herstellen und (ausser im Diagnosemodus) Arme/Beine/Rumpf gerade ausrichten.
 ## Gibt die Blickrichtung der Figur im Skelettraum zurueck (Vector3.ZERO, wenn Knochen fehlen).
@@ -131,7 +183,7 @@ func _apply_a_pose(sk: Skeleton3D, sole_normals: Array) -> Vector3:
 		_aim_bone(sk,side+"Shoulder",side+"UpperArm",left*sx)
 		for pair:Array in [["UpperArm","LowerArm"],["LowerArm","Hand"]]:
 			_aim_bone(sk,side+pair[0],side+pair[1],arm_dir)
-			_roll_bone(sk,side+pair[0],arm_dir,arm_roll_deg*sx)
+			_rotate_bone(sk,side+pair[0],arm_dir,arm_roll_deg*sx)
 		_aim_bone(sk,side+"UpperLeg",side+"LowerLeg",Vector3.DOWN)
 		_aim_bone(sk,side+"LowerLeg",side+"Foot",Vector3.DOWN)
 		if not sole_normals.is_empty():
@@ -160,8 +212,8 @@ func _align_authored_foot(sk: Skeleton3D, side: String, forward: Vector3, sole_n
 	var local_basis := (parent_basis.inverse() * target_basis).orthonormalized()
 	sk.set_bone_pose_rotation(foot, local_basis.get_rotation_quaternion())
 
-## Dreht `bone` um die Achse `axis` (Skelettraum) um `deg` Grad (Verdrehung der Gliedmasse), Kinder drehen mit.
-func _roll_bone(sk:Skeleton3D,bone_name:String,axis:Vector3,deg:float)->void:
+## Dreht den Knochen und seine Kinder um eine Achse im Skelettraum.
+func _rotate_bone(sk:Skeleton3D,bone_name:String,axis:Vector3,deg:float)->void:
 	var bone:=sk.find_bone(bone_name)
 	if bone<0 or is_zero_approx(deg):return
 	var global:=sk.get_bone_global_pose(bone)
