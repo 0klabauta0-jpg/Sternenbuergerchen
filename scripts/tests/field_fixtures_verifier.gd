@@ -41,6 +41,7 @@ func _verify_fixture_map(path: String) -> void:
 		return
 	var registry := _registry(map)
 	if path == ASCHENTAL:
+		_verify_plateau_history_and_access(map, registry)
 		_verify_cliff_history_and_sight(map, registry)
 		_verify_reference_terrain_history(registry)
 	if HISTORY.FIXTURES_REFERENCES.has(path):
@@ -87,6 +88,55 @@ func _verify_reference_roofs(path: String, view: Node, dressing: Node3D) -> void
 		path.get_file() + " uses the authored roof meshes on all %d matching buildings" % count)
 
 
+func _verify_plateau_history_and_access(map: TerrainMapData, registry: Node) -> void:
+	const FINGERPRINT := "ec7d1ba312fdf8148b9dced2e34ffa717b246c3a461f59bec77014e2deceb72c"
+	const APPROACHES := [
+		[Vector2i(-71, 0), Vector2i.RIGHT, [3, 7]],
+		[Vector2i(45, -17), Vector2i.UP, [2, 5, 8, 11]],
+	]
+	const SURFACE := preload("res://scripts/terrain/aschental_reference_surface.gd")
+	var receipt := HISTORY.reference_for_checkpoint(ASCHENTAL, "satellite_crash_site", FINGERPRINT)
+	var previous := HISTORY.load_previous(ASCHENTAL, receipt) if receipt.get("kind") == HISTORY.ASCHENTAL_PLATEAUS_KIND else null
+	if not _check_value(previous != null, "Aschental recognizes the published 1.5 checkpoint"):
+		return
+	var before := _registry(previous)
+	_check(before.get_checkpoint_map_fingerprint() == FINGERPRINT
+		and registry.get_checkpoint_map_fingerprint() != FINGERPRINT
+		and previous.get_regional_height_step() == map.get_regional_height_step()
+		and previous.get_place_presentation().aschental_reference.scene.ends_with("/terrain_150.scn"),
+		"Aschental restores the complete 1.5 registry and its original visual relief")
+	var relief := SURFACE.new()
+	if _check_value(relief.configure(map.get_place_presentation().aschental_reference),
+		"Aschental loads the revised mesh and shared pick heightfield"):
+		for peak: Vector2i in [Vector2i(-114, 7), Vector2i(-17, 122)]:
+			var height := relief.height_at(HEX.axial_to_plane(Vector2(peak)))
+			_check(height > 8.5 and before.is_walkable(peak) and not registry.is_walkable(peak)
+				and registry.blocks_los_at_grid(peak),
+				"Aschental plateau body %s is above the former ground and occupies movement and sight" % peak)
+		var pathfinder := PATHFINDER.new()
+		for approach: Array in APPROACHES:
+			var start: Vector2i = approach[0]
+			var direction: Vector2i = approach[1]
+			var ramps: Array = approach[2]
+			var last: Vector2i = start + direction * (int(ramps.back()) + 1)
+			var floor_match := true
+			for i in range(int(ramps.back()) + 2):
+				var cell := start + direction * i
+				var tile := registry.get_tile_at_grid(cell) as TerrainTileData
+				var reference := relief.height_at(HEX.axial_to_plane(Vector2(cell)))
+				var expected := float(tile.height_level) + (0.5 if i in ramps else 0.0)
+				floor_match = floor_match and absf(reference - expected) < 0.09
+			var ascent := pathfinder.find_path(start, last, registry)
+			var descent := pathfinder.find_path(last, start, registry)
+			var uses_steps := true
+			for index: int in ramps:
+				var cell := start + direction * index
+				uses_steps = uses_steps and ascent.has(cell) and descent.has(cell)
+			_check(not ascent.is_empty() and not descent.is_empty() and uses_steps and floor_match,
+				"Aschental approach %s climbs and descends via each authored ramp at the visible walking height" % start)
+	before.free()
+
+
 func _verify_cliff_history_and_sight(map: TerrainMapData, registry: Node) -> void:
 	const PREVIOUS := "81aca461ea3a3b04a58d7ba73cbd0e3fce47752508c5d30356369f0d7072a8ee"
 	const FISSURES := [[Vector2i(-34, -54), Vector2i(-24, -54)], [Vector2i(39, -71), Vector2i(44, -66)]]
@@ -99,7 +149,7 @@ func _verify_cliff_history_and_sight(map: TerrainMapData, registry: Node) -> voi
 	var active_ref: Dictionary = map.get_place_presentation().get("aschental_reference", {})
 	_check(is_equal_approx(previous.get_regional_height_step(), 0.75) and is_equal_approx(map.get_regional_height_step(), 1.0)
 		and before_ref.get("scene", "").ends_with("/terrain.scn")
-		and active_ref.get("scene", "").ends_with("/terrain_150.scn"), "both cliff revisions keep their own visual and tactical height scale")
+		and active_ref.get("scene", "").ends_with("/terrain_plateaus_3.scn"), "both cliff revisions keep their own visual and tactical height scale")
 	var previous_registry := _registry(previous)
 	_check(previous_registry.get_checkpoint_map_fingerprint() == PREVIOUS
 		and registry.get_checkpoint_map_fingerprint() != PREVIOUS

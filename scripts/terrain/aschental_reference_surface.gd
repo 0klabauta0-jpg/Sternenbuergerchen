@@ -15,6 +15,7 @@ var elevation := 0.0
 var metres_to_world := 1.0
 var plane_bounds := Rect2()
 var _heights: PackedByteArray
+var _pick_top := 8.0
 
 
 func configure(spec: Dictionary) -> bool:
@@ -24,6 +25,7 @@ func configure(spec: Dictionary) -> bool:
 		return false
 	center = Vector2(float(point[0]), float(point[1]))
 	elevation = float(spec.get("elevation", 0.0))
+	_pick_top = float(spec.get("pick_top", 8.0))
 	metres_to_world = float(spec.get("scale", 1.0))
 	var local_bounds := Rect2(float(bounds[0]), float(bounds[1]), float(bounds[2]), float(bounds[3]))
 	var source_bounds := Rect2(SAMPLE_ORIGIN, Vector2.ONE * (SAMPLE_COUNT - 1) * SAMPLE_SPACING)
@@ -63,9 +65,9 @@ func height_at(point: Vector2) -> float:
 func pick(ray_origin: Vector3, ray_direction: Vector3) -> Vector3:
 	if ray_direction.y >= -0.00001:
 		return Vector3.INF
-	# All exported heights lie between -3.28 and +7.48m above source zero.
+	# Authored relief provides an upper bound in metres above the source zero.
 	# Crossing that small vertical band avoids scanning the full view depth.
-	var start := maxf((world_position(Vector3(0, 8, 0)).y - ray_origin.y) / ray_direction.y, 0.0)
+	var start := maxf((world_position(Vector3(0, _pick_top, 0)).y - ray_origin.y) / ray_direction.y, 0.0)
 	var end := (world_position(Vector3(0, -4, 0)).y - ray_origin.y) / ray_direction.y
 	var prior := start
 	var step := SAMPLE_SPACING * metres_to_world
