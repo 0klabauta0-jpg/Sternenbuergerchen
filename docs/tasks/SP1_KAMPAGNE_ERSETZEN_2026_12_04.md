@@ -1,0 +1,53 @@
+# SP1: Kampagne ersetzen bei ungültigem Basisstand
+
+## Ziel / Problem
+Wer im Hauptmenü „Kampagne ersetzen“ bestätigt, während der vorhandene Basisstand `user://campaigns/introduction/checkpoint_v1.json` nicht mehr gültig lädt (zum Beispiel nach einem Formatwechsel), spielt eine neue Kampagne, die nie auf die Platte kommt. Schon der Startstand und jeder weitere Speicherversuch enden mit `previous_checkpoint_invalid`; nach Spielende ist die Datei unverändert ungültig. Ziel: Der ausdrücklich bestätigte Weg „neue Kampagne ersetzt vorhandenen Stand“ legt einen ungültigen alten Basisstand weg und schreibt danach den neuen Startstand.
+
+## Ursache
+- `CampaignCheckpointStore._save_checkpoint_locked` lädt eine vorhandene Datei vor dem Überschreiben. Lädt sie nicht, wird abgelehnt (`previous_checkpoint_invalid`). Das ist der einzige Schreibweg für den Basisstand.
+- Die Prüfung stammt aus `0f2388c42` („Kampagnencheckpoints transaktional absichern“, Task `CHECKPOINT_WINDOWS_AUSTAUSCH_2026_12_02.md`): „Vorhandene kaputte Checkpoints bleiben erhalten.“ Ein normaler Heimspeicher darf einen kaputten, eventuell noch rettbaren Stand nicht still überschreiben. Diese Regel bleibt.
+- `CampaignStartConfiguration._prepare_checkpoint_entry_locked` merkt sich für `new` nur die Dateiversion des alten Stands und räumt ihn nicht weg. Das Hauptmenü fragt schon bei bloßer Existenz der Datei nach dem Ersetzen (`main_menu_screen.gd`, `_campaign_checkpoint_exists`).
+- Kein Produktivskript löscht, verschiebt oder archiviert `checkpoint_v1.json`.
+
+## Umfang
+- Neue Store-Funktion `_retire_invalid_checkpoint_locked(expected_sha256, path)` im Heim-Store: Der Aufrufer hält die Kampagnensperre. Ein gültiger Vorgänger bleibt unberührt. Ein ungültiger Vorgänger mit genau der erwarteten Prüfsumme wird bytegleich nach `checkpoint_v1.retired-<sha256>.json` umbenannt (Vorbild: `CampaignActiveCheckpointStore._archive_checkpoint_locked`). Liegt dort schon ein Archiv mit gleicher Prüfsumme, wird nur das Original entfernt; ein abweichendes Archiv ist ein Konflikt.
+- `_prepare_checkpoint_entry_locked` ruft sie nur für `action == "new"` auf, unter der Sperre, die `configure` bereits über Basis-, Einsatz- und Malusdatei hält. Danach gilt die Basisversion als `missing`, und der erste Basisspeicher schreibt wie bei einer Erstinstallation.
+- Scheitert das Weglegen, lehnt der Start mit einer eigenen Meldung ab; die alte Datei bleibt unverändert (Umbenennen ist atomar, bei Fehler passiert nichts).
+
+## Zustandsbesitz
+Der Zustandsbesitz bleibt beim Heim-Store (`campaign_checkpoint_store.gd`): Er entscheidet, ob der Vorgänger gültig ist, und legt ihn weg. Die Startkonfiguration ruft nur unter der bestehenden Sperre auf und übernimmt die neue Dateiversion. UI und Hauptmenü bleiben unverändert.
+
+## Nicht-Ziele
+- Keine Aufweichung von `previous_checkpoint_invalid` für normale Heimspeicher, Fortsetzen oder „Letzten Basisstand laden“.
+- Keine Migration oder Reparatur alter Stände (Projektentscheidung: alte Spielstände verfallen mit einer neuen Version).
+- Kein Archiv für einen gültigen alten Stand beim Ersetzen (bisheriges Verhalten bleibt).
+- Malus-Zusatzdatei und Einsatzstand: unverändert. Die Malusdatei räumt der bestehende Weg `meta_layer_flow._apply_pending_total_loss_penalty` für `new` unabhängig vom Basisstand weg; ein alter Einsatzstand wird wie bisher beim ersten Basis-Commit der neuen Kampagne über `retired_active_checkpoint_sha256` archiviert. Beide Wege hängen nicht an der Gültigkeit der alten Basisdatei.
+- Keine Änderung an Sperrlogik, Meldungstexten anderer Fälle, V4-Pfad (`campaign_v4_solo_slot.gd`) oder Hauptmenü.
+
+## Relevante Contracts / Dokumente
+- `docs/dev/campaign_introduction_contract.md` (Abschnitt Checkpoint: „Neue Kampagne ersetzt einen vorhandenen Stand nur nach Menübestätigung“, Archivierung des Einsatzstands als `.retired-<sha256>`)
+- `docs/dev/campaign_save_feedback_contract.md`
+- `docs/tasks/CHECKPOINT_WINDOWS_AUSTAUSCH_2026_12_02.md`
+
+## Akzeptanzkriterien
+1. Ungültige Altdatei, Start `new` unter der Sperre: Start gelingt, die Altdatei liegt bytegleich als `checkpoint_v1.retired-<sha256>.json` vor, `checkpoint_v1.json` fehlt.
+2. Der anschließende Basis-Commit der neuen Kampagne schreibt den Startstand; erneutes Laden mit `load_checkpoint()` gelingt.
+3. Gegenfall: Ein normaler Heimspeicher (Owner-Pfad `_commit_home_checkpoint_locked` und `save_checkpoint`) über einem ungültigen Vorgänger bleibt mit `previous_checkpoint_invalid` abgelehnt; die Datei bleibt bytegleich.
+4. Weglegen scheitert (abweichendes Archiv vorhanden): Start lehnt mit Meldung ab, Altdatei und vorhandenes Archiv bleiben bytegleich.
+5. Gültiger alter Stand und Start `new`: kein Archiv, Datei unverändert bis zum ersten Basisspeicher (bisheriges Verhalten).
+
+## Betroffene Dateien
+- `scripts/meta/campaign_checkpoint_store.gd`
+- `scripts/meta/campaign_start_configuration.gd`
+- `scripts/tests/review_pending_checkpoint_guard_verifier.gd` (erweitert)
+- diese Task-Datei
+
+## Lokale Prüfung
+- Isoliertes Wegwerfprofil: `APPDATA` zeigt auf `%TEMP%\sb_sp1_*`, `SB_REVIEW2_USER_DIR` auf den daraus folgenden `user://`-Ordner; der Verifier bricht ohne bestätigte Isolation ab (`review2_isolated_user_guard.gd`). Das Profil erhält vorher das versionierte Fixture `scripts/tests/fixtures/main_639a49d65_checkpoint.json` als Basisstand.
+- `review_pending_checkpoint_guard_verifier` vor der Änderung (rot für SP1) und danach (grün).
+- Nachbarn mit demselben Owner: `review_campaign_checkpoint_lock_verifier`, `review_campaign_checkpoint_race_verifier`, `review_checkpoint_replace_failure_verifier`, `review_pending_loss_schema_verifier`, `campaign_active_checkpoint_store_verifier`, `campaign_checkpoint_run_id_verifier`, `review_atomic_no_extension_verifier`.
+
+## Risiken / offene Punkte
+- Bestätigt der Spieler das Ersetzen und beendet das Spiel vor dem ersten Basisspeicher, fehlt danach der Basisstand; der alte Stand liegt als Archiv vor. Da der alte Stand ohnehin nicht ladbar war, geht nichts Spielbares verloren.
+- Archivdateien sammeln sich an und werden nicht aufgeräumt (wie beim Einsatzstand).
+- Die echte Menüführung (Bestätigungsdialog bis zur Mondbasis) ist nur strukturell über den Owner-Pfad geprüft, nicht im sichtbaren Spiel.
