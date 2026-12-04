@@ -15704,6 +15704,11 @@ func _sync_unit_proxies(force_rebuild: bool = false, delta: float = -1.0) -> voi
 			if absf(wrapf(proxy.rotation_degrees.y - turned_rotation_y, -180.0, 180.0)) > 0.01 or absf(wrapf(turned_rotation_y - next_rotation_y, -180.0, 180.0)) > 0.01:
 				changed = true
 			proxy.rotation_degrees.y = turned_rotation_y
+			if use_motion_heading and visible_contact_direction.is_zero_approx() \
+					and proxy.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY \
+					and (displayed_weapon_posture == "aimed" or displayed_weapon_posture == "ready"):
+				# During an untargeted turn, keep the weapon aligned with the two hands in the displayed pose.
+				weapon_pose_direction = _get_world_direction_from_proxy_yaw(unit_world_position, turned_rotation_y)
 			proxy.set_meta("unit_motion_initialized", true)
 			proxy.set_meta("last_world_position", unit_world_position)
 		else:

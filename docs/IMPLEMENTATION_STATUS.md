@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 â€“ StÃ¼tzhand beim Abbiegen mit angelegter Waffe
+
+Beim Hex-Lauf ohne Ziel drehen Tripo-Figuren und angelegte Waffe gemeinsam. Auf dem 60Â°-Pfadknick in Aschental liegt die GewehrstÃ¼tzhand bei allen vier RÃ¼stungen 0,037 m zur Laufachse. BestÃ¤tigter Kontakt und Schuss behalten Vorrang fÃ¼r die MÃ¼ndung. [Pfadknick und PrÃ¼fbelege](tasks/FIGUREN_STUETZHAND_PFADKNICK_2026_12_04.md).
+
 ## 2026-12-04 – Korrekte Vorwärtsachse der vier Tripo-Einsatzfiguren
 
 Die korrigierten Quellrigs zeigen im Godot-Humanoid-Profil nach vorne. Fußauflagen, Hockbalance, Animationsübergänge und die getrennten Anschläge für Pistole und Gewehr sind neu vermessen. Die Prüfungen decken alle 254 Quaternius-Clips, alle drei Tripo-Gewehrclips sowie 264 Bewegungs- und Kampfzustände in Aschental und Polisa ab. [Rig-Korrektur und Prüfbelege](tasks/FIGUREN_QUELLRIG_AUSRICHTUNG_2026_12_04.md).
