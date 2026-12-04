@@ -627,7 +627,14 @@ static func _retire_invalid_checkpoint_locked(expected_sha256: String, path: Str
 	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not FileAccess.file_exists(path): return {"ok":true,"unchanged":true}
 	if expected_sha256.length() != 64 or FileAccess.get_sha256(path) != expected_sha256: return {"ok":false,"reason":"checkpoint_changed"}
-	if _load_checkpoint_from_disk(path).get("ok", false): return {"ok":true,"unchanged":true}
+	var prior := _load_checkpoint_from_disk(path)
+	if prior.get("ok", false): return {"ok":true,"unchanged":true}
+	# Nur Parse- und Validierungsfehler gelten als ungueltig. Eine (etwa kurz gesperrte) nicht lesbare Datei bleibt liegen.
+	if prior.get("reason") == "checkpoint_missing": return {"ok":false,"reason":"checkpoint_changed"}
+	if prior.get("reason") == "checkpoint_unreadable":
+		var probe := FileAccess.open(path, FileAccess.READ)
+		if probe == null: return {"ok":false,"reason":"checkpoint_unreadable"}
+		probe.close() # Lesbar, aber ueber MAX_BYTES: wird nie laden und gilt als ungueltig.
 	var archived := path.trim_suffix(".json") + ".retired-" + expected_sha256 + ".json"
 	if FileAccess.file_exists(archived):
 		if FileAccess.get_sha256(archived) != expected_sha256: return {"ok":false,"reason":"checkpoint_archive_conflict"}
