@@ -7,7 +7,7 @@ const REGISTRY := preload("res://scripts/terrain/terrain_registry.gd")
 const BLOCK := preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const STEP := 0.75
 const PLACEMENTS := {"MesaCluster_9": [3.3, 5.5], "MesaCluster_8": [18.2, 3.0],
-	"SouthwestRidge": [0.25, 27.0], "SouthernBrokenRidge": [18.1, 31.0], "MesaCluster_5": [11.5, 20.0], "MesaCluster_6": [37.0, 14.4]}
+	"SouthwestRidge": [0.25, 27.0], "SouthernBrokenRidge": [18.1, 31.0], "MesaCluster_5": [11.5, 22.75], "MesaCluster_6": [37.0, 14.4]}
 const OWNED_ENVELOPES := ["geology_09", "geology_08", "edge_SouthwestRidge", "edge_SouthernBrokenRidge", "geology_05", "geology_06"]
 # Approaches to the existing pale earth terrace. Direction leads uphill.
 const TERRACE_RAMPS := {Vector2i(9, 21): 5, Vector2i(8, 26): 2, Vector2i(9, 26): 2}

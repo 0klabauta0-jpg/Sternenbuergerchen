@@ -97,6 +97,10 @@ func _run() -> void:
 	var defense: Vector2i = registry.call("world_to_grid", data.get_marker_position("spawn_enemy_defense"))
 	_check(_valid_path(finder.find_path(west_landing, defense, registry), west_landing, defense, registry),
 		"West landing deck has a regular TAKE route to the defense position")
+	var south_contact := Vector2i(-2, 19)
+	var south_path: Array = finder.find_path(Vector2i(-5, 19), south_contact, registry)
+	_check(_valid_path(south_path, Vector2i(-5, 19), south_contact, registry),
+		"Southern contact approach stays open north of the large MesaCluster_5")
 	var terrace_access := true
 	for q in [8, 9]:
 		for r in range(25, 27):
