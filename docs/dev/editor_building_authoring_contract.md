@@ -64,4 +64,7 @@ setzt normale Objekte zuerst, damit spaetere Objektkollisionen erkannt werden.
 Der Editor startet mit der bearbeitbaren64er-Station. Die feste GM01-Buehne
 und Basisraeume mit eigener Feinnavigation bleiben geschuetzt. Unbekannte
 migrierte Layouts ohne sichere Untergrunddaten werden nicht freigegeben.
-Kein Redo, Innenraum-/Tuerbau, Runtimebau oder automatische Releasefreigabe.
+Gebaeudeschritte lassen sich ueber die gemeinsame Editor-Historie rueckgaengig machen
+und wiederholen (Strg+Z, Strg+Y bzw. Strg+Umschalt+Z); Redo stellt auch die Auswahl
+des Gebaeudes wieder her. Kein Innenraum-/Tuerbau, Runtimebau oder automatische
+Releasefreigabe.

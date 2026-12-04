@@ -88,6 +88,44 @@ Prüfung (rot = unveränderter Code mit erweiterten Verifiern):
   `editor_e2_bestuecken_verifier` 82/2 (Testkarte ≠ aktuelle GM01-Kopie), `bugfix_map_editor_station_floor_structure_undo` 53/11
   (Palettenvorschau), `explicit_hex_ramp_editor_test` 18/1.
 
+## Nacharbeit nach Prüfung (04.12.2026)
+Unabhängige Prüfung: kein blockierender Fehler. Sechs Punkte, je zuerst am Code geprüft, dann roter Fall, dann Änderung.
+1. **Redo stellt die Auswahl her – bestätigt.** `_redo_last_change` rief nur `_restore_explicit_terrain_selection`,
+   das auf Karten ohne explizites Hexgitter sofort zurückkehrt. Die Polisa-Testkarte (`create_empty`, ohne
+   explizite Höhenregeln) ist so eine Karte: nach Strg+Z, Strg+Y blieb die Auswahl `(-1, -1)`. Redo setzt jetzt wie
+   Undo `building_selection_before`; Laden gewählt, Gebäudeleiste sichtbar.
+2. **Ankermarker im Marker-Werkzeug – bestätigt.** `BESTUECKEN.sync` → `ensure_anchor` → `_materialize` setzt den
+   Marker eines vorhandenen E2-Markerobjekts auf dessen Kachel (`set_marker_position`) bzw. legt ihn neu an. Das läuft
+   nach jedem Undo/Redo mit Kacheln und vor dem Speichern/Live-Test (`_sync_object_anchors`). Im roten Lauf ließ sich
+   der Ankermarker versetzen und löschen; der nächste fremde Strg+Z legte ihn wieder auf seine Kachel.
+   Jetzt lehnen `_move_marker_to_world_position` und `_delete_selected_marker` einen Ankermarker
+   (`is_anchor_marker`) ab: „Dieser Marker gehört zum Objekt auf Feld x,y. Verschiebe das Objekt." bzw. „… Lösche das
+   Objekt." Neu `EXTERN_UNDO.anchor_tile_grid`. Ziehen war schon vorher ausgeschlossen (Auswahl auf der Karte
+   überspringt Ankermarker); der Weg lief über Liste/„Hinzufügen" plus Klick.
+3. **Markerumfang verpflichtend – umgesetzt.** `restore(..., single_scope)` und `_restore_extern_anchors(state, marker_scope)`
+   ohne Standardwert; Prüfer liest `default_args` von `restore`.
+4. **Doku – umgesetzt.** Neuer Abschnitt „E2-Objekte und Marker in der Historie" in
+   `docs/dev/map_editor_asset_workflow_contract.md` (kein eigener E2-Vertrag vorhanden); „Kein Redo" in
+   `editor_building_authoring_contract.md` richtiggestellt.
+5. **Kosten – umgesetzt.** Undo/Redo eines Eintrags ohne Kacheln ruft `_sync_external_object_properties()` nicht mehr.
+   Gefahrlos, weil ein reiner Gebäudeplan keine E2-Kachel und keinen Anker ändert und solche Einträge vor ED1 nie bis
+   zum Abgleich kamen. Prüffall: Kistenmarker absichtlich entfernt; Undo/Redo des Ladens legen ihn nicht an (Abgleich
+   lief nicht), Daten und 3D-Ansicht stimmen, `_sync_object_anchors()` vor dem Speichern legt ihn wieder an.
+6. **Editor ohne Szenario – widerlegt.** `_load_map` und `_create_new_map` legen ohne geladenen Auftrag sofort
+   `_create_default_mission_scenario()` an; geladene Aufträge ersetzen es nur. `_mission_scenario` ist nur vor dem
+   ersten Laden in `_ready` null. Prüffälle: neue Karte und geladene Karte ohne Szenariodatei haben ein Szenario;
+   „Strg+Z entfernt den neu angelegten E2-Landepunkt samt Marker" bleibt grün. Keine Änderung.
+
+Prüfung nach der Nacharbeit (rot vorher in Klammern): `editor_polisa_bausteine_verifier` 99/0 (96/3),
+`editor_verdrahtung_verifier` 86/0 (83/3), `editor_object_move_verifier` 32/0; Nachbarn `editor_building_controls_verifier`
+29/0, `editor_building_scale_verifier` 27/0, `editor_rotation_fine_verifier` 25/0, `editor_wall_gate_verifier` 42/0,
+`task_115_verifier` 19/0. Vorbestehend rot, unverändert: `gm01_frontier_editor_guard_verifier` 21/3 (Speicher-Rundlauf;
+mit den Editor-Dateien von `ca18b0c5b` ebenso 21/3) sowie die vier oben genannten.
+
+Prüfläufe der Nacharbeit mit umgeleitetem `APPDATA` unter `%TEMP%\sb_a883_nach`. Die ersten Läufe dieses Tasks
+schrieben noch in Scratch-Unterordner des echten `user://` (`polisa_bausteine_<pid>`, `object_move_<pid>`,
+`editor_verdrahtung_verifier_*`, `e2_verifier`).
+
 ## Risiken / offene Punkte
 - 3D-Darstellung nur strukturell geprüft (Knoten unter `PlaceReferenceDressing`, Drehwinkel gegen Daten), kein Bildbeleg.
 - Marker mit Kennung `e2_...` folgen weiter jedem Kachel-Undo, das einen Ankerstand gesichert hat (unverändert, nicht Teil von ED2).
