@@ -8869,6 +8869,8 @@ func _restore_tile_from_undo_state(undo_state: Dictionary) -> Array[Vector2i]:
 			"grid_position": undo_state.get("grid_position", Vector2i(-1, -1)),
 			"tile_dict": undo_state.get("tile_dict", {}),
 		}]
+	# Einmalige Marker nur anfassen, wenn eine Kachel dieser Transaktion ihr E2-Objekt traegt (Befund ED2, 04.12.2026).
+	var marker_scope: Dictionary = EXTERN_UNDO.single_marker_scope(tile_states, _terrain_map_data) if undo_state.has("extern_before") else {}
 
 	for tile_state_variant in tile_states:
 		var tile_state: Dictionary = Dictionary(tile_state_variant)
@@ -8900,15 +8902,15 @@ func _restore_tile_from_undo_state(undo_state: Dictionary) -> Array[Vector2i]:
 	if undo_state.has("wall_gate_before"):
 		_restore_wall_gate_authoring(undo_state.wall_gate_before)
 	if undo_state.has("extern_before") and not restored_grids.is_empty():
-		_restore_extern_anchors(Dictionary(undo_state.get("extern_before", {})))
+		_restore_extern_anchors(Dictionary(undo_state.get("extern_before", {})), marker_scope)
 	return restored_grids
 
 
 ## Marker und Szenarioanker der E2-Objekte auf den gesicherten Stand zurücksetzen (Rückgängig und Wiederholen).
-func _restore_extern_anchors(state: Dictionary) -> void:
+func _restore_extern_anchors(state: Dictionary, marker_scope: Dictionary = {}) -> void:
 	if _terrain_map_data == null or _mission_scenario == null:
 		return
-	if EXTERN_UNDO.restore(state, _terrain_map_data, _mission_scenario):
+	if EXTERN_UNDO.restore(state, _terrain_map_data, _mission_scenario, marker_scope):
 		_mark_scenario_dirty(true)
 		_refresh_marker_overlay()
 		_refresh_marker_editor_controls()

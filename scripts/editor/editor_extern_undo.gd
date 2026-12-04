@@ -5,6 +5,8 @@ extends RefCounted
 ##   Szenario: interaction_points "e2_...", enemy_groups "e2_...", patrol_bindings auf "e2_gegner_...", resource_sites "e2_..."
 ##             und, falls sich die E2-Gruppen geändert haben, wave_config und vertical_slice.finite_enemy_roster.
 ## Alles andere (fremde Marker, andere Gruppen, andere Szenariofelder) bleibt beim Rückgängig unberührt.
+## Einmalige Marker teilen ihre Kennung mit dem Marker-Werkzeug (spawn_alpha usw.). Beim Wiederherstellen fasst restore sie
+## deshalb nur an, wenn eine Kachel der Transaktion das passende E2-Markerobjekt trägt (single_marker_scope, Befund ED2 04.12.2026).
 
 const BESTUECKEN: GDScript = preload("res://scripts/editor/editor_bestuecken.gd")
 const MARKER_CATALOG: GDScript = preload("res://scripts/terrain/terrain_marker_catalog.gd")
@@ -38,6 +40,28 @@ static func is_anchor_marker(map_data: Object, marker_id: String) -> bool:
 			if String(tile_variant.get("object_type_id")).strip_edges().to_lower() == String(type_id_variant):
 				return true
 	return false
+
+
+## Einmalige Markertypen, deren E2-Markerobjekt auf einer Kachel der Transaktion liegt: im gesicherten Stand (tile_dict)
+## oder im aktuellen Stand derselben Kachel. Vor dem Zurückschreiben der Kacheln aufrufen.
+static func single_marker_scope(tile_states: Array, map_data: Object) -> Dictionary:
+	var scope: Dictionary = {}
+	for state_variant in tile_states:
+		var state: Dictionary = Dictionary(state_variant)
+		var type_ids: Array = [Dictionary(state.get("tile_dict", {})).get("object_type_id", "")]
+		var tile = map_data.call("get_tile_at_grid", state.get("grid_position", Vector2i(-1, -1))) if map_data != null else null
+		if tile != null:
+			type_ids.append(tile.get("object_type_id"))
+		for type_id_variant in type_ids:
+			var info: Dictionary = Dictionary(BESTUECKEN.TYPES.get(String(type_id_variant).strip_edges().to_lower(), {}))
+			var marker_type: String = String(info.get("marker_type", ""))
+			if String(info.get("kind", "")) == BESTUECKEN.KIND_MARKER and bool(MARKER_CATALOG.call("is_single_instance", marker_type)):
+				scope[marker_type] = true
+	return scope
+
+
+static func _in_scope(marker_id: String, single_scope: Dictionary) -> bool:
+	return marker_id.begins_with("e2_") or single_scope.has(marker_id)
 
 
 static func _filter(items: Array, field: String, prefix: String) -> Array:
@@ -77,7 +101,8 @@ static func capture(map_data: Object, scenario: Object) -> Dictionary:
 
 
 ## Stellt den Schnappschuss wieder her. Gibt true zurück, wenn sich etwas geändert hat.
-static func restore(state: Dictionary, map_data: Object, scenario: Object) -> bool:
+## single_scope: einmalige Markertypen, die diese Transaktion besitzt (single_marker_scope); alle anderen bleiben stehen.
+static func restore(state: Dictionary, map_data: Object, scenario: Object, single_scope: Dictionary = {}) -> bool:
 	if state.is_empty():
 		return false
 	var changed: bool = false
@@ -85,10 +110,12 @@ static func restore(state: Dictionary, map_data: Object, scenario: Object) -> bo
 		var wanted_markers: Dictionary = Dictionary(state.get("markers", {}))
 		for marker_id_variant in PackedStringArray(map_data.call("get_marker_ids")):
 			var marker_id: String = String(marker_id_variant)
-			if _is_owned_marker(marker_id) and not wanted_markers.has(marker_id):
+			if _is_owned_marker(marker_id) and _in_scope(marker_id, single_scope) and not wanted_markers.has(marker_id):
 				map_data.call("remove_marker", marker_id)
 				changed = true
 		for marker_id_variant in wanted_markers.keys():
+			if not _in_scope(String(marker_id_variant), single_scope):
+				continue
 			var record: Dictionary = Dictionary(wanted_markers[marker_id_variant])
 			if Dictionary(map_data.call("get_marker_record", String(marker_id_variant))) != record:
 				map_data.call("restore_marker_record", String(marker_id_variant), record)
