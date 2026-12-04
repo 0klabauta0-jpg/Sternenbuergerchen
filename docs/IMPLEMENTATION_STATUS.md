@@ -1,5 +1,10 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 - Erster GM01-Feuerkontakt im Windows-Build
+
+- Der Release-Gefechtstest prüft einen autoritativ platzierten Hex-Gegner und wartet auf den aufgelösten Schuss. Die Windows-EXE von 0df7b8b70 belegt reguläre Landung und GO, freie Sichtlinie, Treffer durch FT1 und CONTACT FIRE. Details in docs/tasks/GM01_ERSTER_FEUERKONTAKT_WINDOWS_2026_12_04.md.
+
+
 ## 2026-12-04 - GM01-Landevorschau im Windows-Build
 
 - Das Standard-Starterdropship erhält die Cutlass-Modellkennung. Die Landevorschau nutzt das vorgesehene Landedeck der geladenen Feldkarte und ein erreichbares Bewegungsziel.

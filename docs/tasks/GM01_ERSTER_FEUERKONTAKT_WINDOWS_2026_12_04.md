@@ -15,3 +15,9 @@ Die Landung und GO müssen passieren. Der Testaufbau benötigt ein gültiges Zie
 ## Risiken
 
 Der Release-Test stellt einen Gegner gezielt in der Nähe auf und testet den Gefechtsweg. Er ersetzt keine Abnahme der natürlichen Begegnungen auf der Karte.
+
+## Ergebnis am 04.12.2026
+
+Der Test richtet das Ziel über den Hex-Owner auf einem freien Feld ein und prüft das Paar mit dem Gefechtsresolver. Er wartet danach auf den tatsächlich aufgelösten ersten Schuss der eigenen Gruppe. TASK_868 (50/50), TASK_832 (40/40), TASK_1084 (12/12) und TASK_1192 (10/10) bestanden.
+
+Die exportierte Windows-EXE von 0df7b8b70 lief nur auf DISPLAY2 links. Nach regulärem Ausstieg aller drei Personen und GO prüfte der Resolver freie Sicht und 71,6 Welteinheiten Abstand. FT1 traf den Testgegner. Derselbe FireEvent speiste CONTACT FIRE in den Statusfeldern und den Feuerkontakt im Protokoll. Trace, Fensterbeleg und Bild liegen unter E:/sb-verification-20261204/gm01-first-fire/native/.
