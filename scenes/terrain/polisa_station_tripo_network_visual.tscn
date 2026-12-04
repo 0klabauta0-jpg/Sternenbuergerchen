@@ -1,0 +1,17 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/terrain/polisa_station_visual.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/terrain/polisa_station_tripo_network_assembly.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://Assets/curated/polisar_r09_20261114/polisar_lobby_tripo_large.glb" id="3"]
+
+[node name="PolisaStationVisual" type="Node3D"]
+script = ExtResource("1")
+field_layout = true
+administration_layout = true
+clinic_layout = true
+shop_layout = true
+shops_extra_layout = true
+original_axis_equipment = true
+production_assembly = ExtResource("2")
+production_lobby = ExtResource("3")
+production_layout_facts = "res://art/polisar_r09_20261114/layout_tripo_network_compiled.json"

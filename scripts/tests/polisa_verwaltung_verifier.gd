@@ -15,6 +15,42 @@ const UPLOAD_BUTTON := "AdminUpload_satellite_recovery"
 const WALK_BUTTON := "AdminWalkToTerminal"
 const TIMEOUT_MS := 90000
 const STATION_ORIGIN := Vector2(0, -70)
+const NETWORK_REVISION := "polisar_tripo_network"
+const NETWORK_FACTS := "res://art/polisar_r09_20261114/layout_tripo_network_compiled.json"
+
+func _network_shop_geometry(rig: Dictionary, shop: Dictionary) -> Dictionary:
+	var revision: String = rig.map.get("_extension_metadata").get("place_world", {}).get("layout_revision", "")
+	if revision != NETWORK_REVISION:
+		return shop
+	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(NETWORK_FACTS))
+	var module: Dictionary = facts.shop_modules[shop.id]
+	var result := shop.duplicate()
+	var door := Vector2(float(module.door[0]), float(module.door[1]))
+	result.door = door
+	result.along_x = false
+	for phase: String in ["outside", "inside"]:
+		var offset := 1.65 if phase == "outside" else -3.1
+		result[phase] = _shop_probe_grid(rig.terrain, door + Vector2(0, offset), true)
+	if shop.has("wall"):
+		result.wall = _shop_probe_grid(rig.terrain, door + Vector2(3.2, 0), false)
+		result.counter = _shop_probe_grid(rig.terrain, door + Vector2(3.0, -8.0), false)
+	return result
+
+func _shop_probe_grid(terrain: Node, local: Vector2, walkable: bool) -> Vector2i:
+	var guess := HEX_GRID.round_axial(HEX_GRID.plane_to_axial(STATION_ORIGIN + local))
+	var result := guess
+	var distance := INF
+	for dr: int in range(-2, 3):
+		for dq: int in range(-2, 3):
+			var candidate := guess + Vector2i(dq, dr)
+			if terrain.call("get_tile_at_grid", candidate) == null or bool(terrain.call("is_walkable", candidate)) != walkable:
+				continue
+			var point := HEX_GRID.axial_to_plane(Vector2(candidate)) - STATION_ORIGIN
+			var error := point.distance_squared_to(local)
+			if error < distance:
+				result = candidate
+				distance = error
+	return result
 
 func _static_checks() -> void:
 	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/polisa_station.json"))

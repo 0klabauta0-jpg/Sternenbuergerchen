@@ -29,8 +29,9 @@ func _recruit_at_lobby(landed: Dictionary) -> void:
 	var south := Vector2(0, 16.2)
 	var half_width := 1.25
 	var revision: String = landed.map.get("_extension_metadata").get("place_world", {}).get("layout_revision", "")
-	if revision == "polisar_tripo_production":
-		var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/polisar_r09_20261114/layout_tripo_production_compiled.json"))
+	if revision in ["polisar_tripo_production", NETWORK_REVISION]:
+		var path := NETWORK_FACTS if revision == NETWORK_REVISION else "res://art/polisar_r09_20261114/layout_tripo_production_compiled.json"
+		var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 		var threshold: Dictionary = facts.production_lobby.doors.front
 		south = Vector2(float(threshold.center[0]), float(threshold.center[1]))
 		half_width = float(threshold.width) * .5

@@ -52,6 +52,7 @@ const REAR_ROOMS: Array[Dictionary] = [
 ## The production assembly owns the deck, pad and axle visuals as one authored scene.
 @export var production_assembly: PackedScene
 @export var production_lobby: PackedScene
+@export_file("*.json") var production_layout_facts := TRIPO_PRODUCTION_LAYOUT
 var _showcase_count := 0
 
 func _ready() -> void:
@@ -64,7 +65,7 @@ func _ready() -> void:
 		if production_assembly == null or production_lobby == null:
 			push_error("Polisar requires both the production assembly and the measured lobby")
 			return
-		facts_path = TRIPO_PRODUCTION_LAYOUT
+		facts_path = production_layout_facts
 	elif shops_extra_layout:
 		facts_path = SHOP_EXTRA_LAYOUT
 		model_path = TRIPO_CONNECTIONS
@@ -81,12 +82,13 @@ func _ready() -> void:
 		facts_path = FIELD_LAYOUT
 		model_path = FIELD_MODEL
 	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(facts_path))
+	var connected_layout := facts.has("network_modules")
 	var scene: PackedScene = production_assembly if production else load(model_path)
 	if scene == null: return
 	var model: Node3D = scene.instantiate()
 	model.name = "PolisarModel"
 	add_child(model)
-	if clinic_layout: _build_service_corridors(model, facts.decks)
+	if clinic_layout and not connected_layout: _build_service_corridors(model, facts.decks)
 	var axis_replacements := _build_original_axis_equipment(facts.engineering, not production) if original_axis_equipment else PackedStringArray()
 	if production:
 		var room: Node3D = production_lobby.instantiate()
@@ -116,7 +118,7 @@ func _ready() -> void:
 	var shops: Dictionary = facts.get("shop_modules", {})
 	for room: Dictionary in facts.rooms:
 		if shops.has(room.id):
-			_build_original_shop(shops[room.id])
+			_build_original_shop(shops[room.id], connected_layout)
 		else:
 			_label_room(room)
 	for item: Dictionary in facts.furniture:
@@ -125,7 +127,12 @@ func _ready() -> void:
 		var c := Vector2(float(pad.center[0]), float(pad.center[1]))
 		var depth := float(pad.size[1])
 		var text_size := .022 if String(pad["class"]) == "S" else (.034 if String(pad["class"]) == "M" else .05)
-		_label(String(pad.number) + " " + String(pad["class"]), Vector3(c.x, .05, c.y - depth * .5 + .95), text_size, true, false)
+		var number := String(pad.number) + " " + String(pad["class"])
+		if connected_layout:
+			var marker_depth := -.15 if String(pad.number) in ["04", "05"] else .25
+			_label(number, Vector3(c.x, .16, c.y + depth * marker_depth), maxf(text_size * 1.65, .05), true, false)
+		else:
+			_label(number, Vector3(c.x, .05, c.y - depth * .5 + .95), text_size, true, false)
 	var engineering: Dictionary = facts.engineering
 	if not shops_extra_layout and not production:
 		_build_legacy_dressing(facts)
@@ -216,7 +223,7 @@ func _build_kit_parts(engineering: Dictionary, facts: Dictionary, add_mounts: bo
 	for entry: Dictionary in REAR_ROOMS:
 		var open_room: Dictionary = facts.get(entry.id, {})
 		if not open_room.is_empty():
-			if _build_open_room(entry, open_room): placed += 1
+			if _build_open_room(entry, open_room, facts.has("network_modules")): placed += 1
 			continue
 		var room := _place_kit_model(String(entry.file), "PolisaRoom_" + String(entry.id), entry.center, float(entry.width))
 		if room == null: continue
@@ -224,7 +231,7 @@ func _build_kit_parts(engineering: Dictionary, facts: Dictionary, add_mounts: bo
 		_label(String(entry.title), Vector3(entry.center.x, 6.6, entry.center.y + float(entry.width) * .4), .06, false, false)
 	set_meta("polisa_kit_parts", {"ring": ring_count > 0, "rear_rooms": placed})
 
-func _build_open_room(entry: Dictionary, layout: Dictionary) -> bool:
+func _build_open_room(entry: Dictionary, layout: Dictionary, connected_layout: bool) -> bool:
 	var dimensions := float(layout.scale)
 	var center := Vector2(float(layout.center[0]), float(layout.center[1]))
 	var filename := String(layout.get("file", String(entry.file).get_basename() + "_begehbar.glb"))
@@ -242,7 +249,7 @@ func _build_open_room(entry: Dictionary, layout: Dictionary) -> bool:
 			_box(frame, Vector3(.20, clear_height, .47), Vector3(doorway.x + side * (half_width + .10), clear_height * .5, doorway.y))
 		_box(frame, Vector3(half_width * 2.0 + .40, .22, .47), Vector3(doorway.x, clear_height + .11, doorway.y))
 		_commit(frame, "AdministrationDoorFrame" if entry.id == "administration" else "MedicalDoorFrame", HULL, false)
-	_label(String(entry.title), Vector3(doorway.x, 5.0, doorway.y + 1.25), .030, false, false)
+	_label(String(entry.title), Vector3(doorway.x, 5.0, doorway.y + 1.25), .058 if connected_layout else .030, false, false)
 	if entry.id == "administration":
 		_label("Datenterminal", Vector3(float(layout.terminal_model[0]), 5.3, float(layout.terminal_model[1])), .034, false, true)
 	else:
@@ -347,14 +354,18 @@ func _place_station_model(path: String, node_name: String, position_on_station: 
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return node
 
-func _build_original_shop(shop: Dictionary) -> void:
+func _build_original_shop(shop: Dictionary, connected_layout: bool) -> void:
 	var center := Vector2(float(shop.center[0]), float(shop.center[1]))
 	var module := _place_kit_model(String(shop.file), "PolisaOriginalShop_" + String(shop.id), center, 1.0)
 	if module == null: return
 	var yaw := float(shop.get("yaw", 0))
 	module.rotation_degrees.y = yaw
 	var sign := Vector3(float(shop.door[0]), 3.95, float(shop.door[1])) + Vector3.BACK.rotated(Vector3.UP, deg_to_rad(yaw)) * 0.1
-	_label(String(shop.title), sign, .022 if String(shop.title).length() > 14 else .029, false, false, yaw)
+	var sign_size := .022 if String(shop.title).length() > 14 else .029
+	if connected_layout:
+		sign.y += .50
+		sign_size *= 1.9
+	_label(String(shop.title), sign, sign_size, false, false, yaw)
 
 func _label_room(room: Dictionary) -> void:
 	var r: Array = room.rect

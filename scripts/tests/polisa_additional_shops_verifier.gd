@@ -19,7 +19,7 @@ func _run() -> void:
 	var terrain: Node = rig.terrain
 	var expected_revision := OS.get_environment("SB_POLISAR_EXPECT_REVISION")
 	if expected_revision.is_empty():
-		expected_revision = "polisar_tripo_production"
+		expected_revision = NETWORK_REVISION
 	var actual_revision: String = Dictionary(rig.map.get("_extension_metadata")).get("place_world", {}).get("layout_revision", "")
 	if not _check(actual_revision == expected_revision, "Normal Polisar entry loads the expected map revision"):
 		await _finish()
@@ -31,7 +31,8 @@ func _run() -> void:
 	var unit_id := String(access.get("approach_unit_id", ""))
 	var actor: Node = rig.simulation.call("_resolve_known_unit", unit_id)
 	if _check(is_instance_valid(actor), "Find regular crew member in simulation registry"):
-		for shop: Dictionary in DESTINATIONS:
+		for original: Dictionary in DESTINATIONS:
+			var shop := _network_shop_geometry(rig, original)
 			for phase: String in ["outside", "inside"]:
 				var goal: Vector2i = shop[phase]
 				if not _check(bool(terrain.call("is_walkable", goal)), shop.id + " " + phase + " walkable"):

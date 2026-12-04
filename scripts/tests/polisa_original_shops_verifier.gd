@@ -30,7 +30,7 @@ func _run() -> void:
 	var unit: Node = sim.call("_resolve_known_unit", unit_id)
 	if _check(is_instance_valid(unit), "Crew character comes from the regular campaign registry"):
 		for shop: Dictionary in SHOPS:
-			if not await _visit(rig, unit, unit_id, shop): break
+			if not await _visit(rig, unit, unit_id, _network_shop_geometry(rig, shop)): break
 	await _finish()
 
 func _visit(rig: Dictionary, unit: Node, unit_id: String, shop: Dictionary) -> bool:
@@ -39,6 +39,7 @@ func _visit(rig: Dictionary, unit: Node, unit_id: String, shop: Dictionary) -> b
 	var controller: Node = rig.controller
 	var view: Node = rig.view
 	var shop_id: String = shop.id
+	var door: Vector2 = shop.get("door", Vector2(shop.x, -2.0))
 	station.call("_select_page", "explore")
 	for key: String in ["wall", "counter"]:
 		var grid: Vector2i = shop[key]
@@ -60,7 +61,7 @@ func _visit(rig: Dictionary, unit: Node, unit_id: String, shop: Dictionary) -> b
 				var grid: Vector2i = state.grid
 				visited[grid] = true
 				var local := STATION.iso_to_plane(terrain.call("grid_to_world", grid)) - STATION_ORIGIN
-				if key == "inside" and absf(local.x - float(shop.x)) <= 2.05 and local.y < -1.35 and local.y > -2.7:
+				if key == "inside" and absf(local.x - door.x) <= 2.05 and absf(local.y - door.y) <= .8:
 					gate = grid
 				if grid == goal:
 					reached = true

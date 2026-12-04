@@ -2,6 +2,7 @@
 
 import json
 import math
+import sys
 from pathlib import Path
 
 ART = Path(__file__).resolve().parent
@@ -15,6 +16,14 @@ MODULES = {
     "rail": "polisar_tripo_railing.glb",
     "fitout": "polisar_tripo_service_fitout.glb",
 }
+NETWORK_MODULES = {
+    "crossing": ASSETS + "polisar_tripo_kreuzung.glb",
+    "straight": "res://Assets/curated/polisa_raeume_20261201/gang_begehbar.glb",
+    "service_west": ASSETS + "polisar_tripo_verwaltungsgang.glb",
+    "service_east": ASSETS + "polisar_tripo_klinikgang.glb",
+}
+CORRIDOR_LENGTHS = {"straight": 12.0, "service_west": 43.0, "service_east": 44.124}
+CORRIDOR_WIDTH = 6.396
 
 
 def intervals(lo, hi, max_extent):
@@ -144,16 +153,31 @@ def assemble(layout):
     for index, x in enumerate(range(-40, 41, 10)):
         mount(f"DeckSaddle_{index}", (x - 2, -.51, axle_z), (x + 2, -.51, axle_z), .43)
     place("TripoServiceFitout", "fitout", (0, 0, 0), scaled((1, 1, 1)))
+    for module in layout.get("network_modules", []):
+        x, z = module["center"]
+        width, length = module["size"]
+        if module["kind"] == "crossing":
+            place("TripoKreuzung_" + module["id"], "crossing", (x, .04, z), scaled((width / 6.4, 1, length / 6.4)))
+        else:
+            asset = module["asset"]
+            turn = math.radians(module["yaw"])
+            c, s = math.cos(turn), math.sin(turn)
+            basis = [scale((c, 0, -s), width / CORRIDOR_WIDTH),
+                     (0, 1, 0), scale((s, 0, c), length / CORRIDOR_LENGTHS[asset])]
+            place("TripoGang_" + module["id"], asset, (x, .045, z), basis)
     return placements
 
 
-def write_scene(placements):
-    ids = {part: str(index + 1) for index, part in enumerate(MODULES)}
-    lines = [f"[gd_scene load_steps={len(MODULES) + 1} format=3]", ""]
-    for part, file in MODULES.items():
-        if not (ROOT / ASSETS.removeprefix("res://") / file).is_file():
-            raise FileNotFoundError(f"Missing qualified Tripo resource {file}")
-        lines.append(f'[ext_resource type="PackedScene" path="{ASSETS}{file}" id="{ids[part]}"]')
+def write_scene(placements, variant):
+    resources = {part: ASSETS + file for part, file in MODULES.items()}
+    if variant == "tripo_network":
+        resources.update(NETWORK_MODULES)
+    ids = {part: str(index + 1) for index, part in enumerate(resources)}
+    lines = [f"[gd_scene load_steps={len(resources) + 1} format=3]", ""]
+    for part, path in resources.items():
+        if not (ROOT / path.removeprefix("res://")).is_file():
+            raise FileNotFoundError(f"Missing qualified Tripo resource {path}")
+        lines.append(f'[ext_resource type="PackedScene" path="{path}" id="{ids[part]}"]')
     lines += ["", '[node name="PolisarTripoAssembly" type="Node3D"]']
     for name, part, point, basis in placements:
         # Transform3D text resources serialize basis rows, while the placement
@@ -161,13 +185,14 @@ def write_scene(placements):
         rows = [*zip(*basis), point]
         transform = ", ".join(f"{value:.8f}" for row in rows for value in row)
         lines += ["", f'[node name="{name}" parent="." instance=ExtResource("{ids[part]}")]', f"transform = Transform3D({transform})"]
-    (SCENES / "polisa_station_tripo_production_assembly.tscn").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    (SCENES / f"polisa_station_{variant}_assembly.tscn").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def main():
-    layout = json.loads((ART / "layout_tripo_production_compiled.json").read_text(encoding="utf-8"))
+    variant = "tripo_network" if "--network" in sys.argv else "tripo_production"
+    layout = json.loads((ART / f"layout_{variant}_compiled.json").read_text(encoding="utf-8"))
     placements = assemble(layout)
-    write_scene(placements)
+    write_scene(placements, variant)
     print(f"POLISAR_TRIPO_ASSEMBLED {len(placements)} source-based placements")
 
 
