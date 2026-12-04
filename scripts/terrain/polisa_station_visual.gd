@@ -1,6 +1,6 @@
 extends Node3D
-## Polisar R09: the Blender-built station model plus what stays live in Godot:
-## text labels, the three armour showcase figures and the map extent frame.
+## Polisar station presentation for the active Tripo modules and historical
+## map revisions. The active support mesh contains only their connections.
 ## Geometry source: art/polisar_r09_20261114/build_station.py (same layout facts
 ## as the map tiles). Visual only: no collision, navigation or docking owner.
 const FACTS := "res://art/polisar_r09_20261114/layout_compiled.json"
@@ -19,7 +19,7 @@ const CANDIDATE_LOBBY_SUPPORT := "res://Assets/curated/polisar_r09_20261114/poli
 const SHOP_LAYOUT := "res://art/polisar_r09_20261114/layout_shops_compiled.json"
 const SHOP_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_shops.glb"
 const SHOP_EXTRA_LAYOUT := "res://art/polisar_r09_20261114/layout_shops_extra_compiled.json"
-const SHOP_EXTRA_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_shops_extra.glb"
+const TRIPO_CONNECTIONS := "res://Assets/curated/polisar_r09_20261114/polisar_tripo_connections.glb"
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -57,7 +57,7 @@ func _ready() -> void:
 	var model_path := MODEL
 	if shops_extra_layout:
 		facts_path = SHOP_EXTRA_LAYOUT
-		model_path = SHOP_EXTRA_MODEL
+		model_path = TRIPO_CONNECTIONS
 	elif shop_layout:
 		facts_path = SHOP_LAYOUT
 		model_path = SHOP_MODEL
@@ -79,7 +79,7 @@ func _ready() -> void:
 	if clinic_layout: _build_service_corridors(model, facts.decks)
 	var axis_replacements := _build_original_axis_equipment(facts.engineering) if original_axis_equipment else PackedStringArray()
 	if clinic_layout and tripo_small_pads:
-		_replace_pads(model)
+		_build_tripo_pads(model)
 	if clinic_layout and original_lobby:
 		_build_original_lobby(model)
 	var triangles := 0
@@ -107,14 +107,9 @@ func _ready() -> void:
 		var text_size := .022 if String(pad["class"]) == "S" else (.034 if String(pad["class"]) == "M" else .05)
 		_label(String(pad.number) + " " + String(pad["class"]), Vector3(c.x, .05, c.y - depth * .5 + .95), text_size, true, false)
 	var engineering: Dictionary = facts.engineering
-	for port: Dictionary in engineering.outer_ports:
-		_label(String(port.label), Vector3(float(port.center[0]), float(engineering.axle_y) + 5.4, float(port.center[1]) + 2.0), .075, false, true)
-	for block: Dictionary in facts.rear_decoration:
-		if String(block.kind) == "sign":
-			var r: Array = block.rect
-			_label(String(facts.display_name), Vector3((float(r[0]) + float(r[2])) * .5 - 1.2, float(block.height) - 1.2, float(r[3]) + .46), .085, false, false)
+	if not shops_extra_layout:
+		_build_legacy_dressing(facts)
 	_build_kit_parts(engineering, facts)
-	_build_space_extent(facts)
 	set_meta("polisa_visual_metrics", {"static_triangles": triangles, "static_mesh_nodes": mesh_nodes, "primitive_boxes": 0,
 		"showcase_rigs": _showcase_count, "collision_nodes": 0, "dynamic_lights": 0, "layout_sha256": facts.layout_sha256})
 
@@ -138,10 +133,8 @@ func _build_service_corridors(model: Node3D, decks: Array) -> void:
 			model.add_child(segment)
 
 
-func _replace_pads(model: Node3D) -> void:
+func _build_tripo_pads(model: Node3D) -> void:
 	var previous := model.get_node_or_null("Pads") as MeshInstance3D
-	if previous == null or not ResourceLoader.exists(TRIPO_PADS, "PackedScene"):
-		return
 	var packed := load(TRIPO_PADS) as PackedScene
 	if packed == null:
 		return
@@ -150,7 +143,8 @@ func _replace_pads(model: Node3D) -> void:
 		return
 	pads.name = "PolisarTripoPads"
 	model.add_child(pads)
-	previous.visible = false
+	if previous != null:
+		previous.visible = false
 
 
 func _build_original_lobby(model: Node3D) -> void:
@@ -194,14 +188,15 @@ func _build_open_room(entry: Dictionary, layout: Dictionary) -> bool:
 	room.position.y = float(layout.floor_offset)
 	room.scale.x = float(layout.get("width_scale", dimensions))
 	var doorway := Vector2(float(layout.door[0]), float(layout.door[1]))
-	var half_width := float(layout.door_width) * 0.5
-	var clear_height := float(layout.door_height)
-	var frame := SurfaceTool.new()
-	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side: float in [-1.0, 1.0]:
-		_box(frame, Vector3(.20, clear_height, .47), Vector3(doorway.x + side * (half_width + .10), clear_height * .5, doorway.y))
-	_box(frame, Vector3(half_width * 2.0 + .40, .22, .47), Vector3(doorway.x, clear_height + .11, doorway.y))
-	_commit(frame, "AdministrationDoorFrame" if entry.id == "administration" else "MedicalDoorFrame", HULL, false)
+	if not shops_extra_layout:
+		var half_width := float(layout.door_width) * 0.5
+		var clear_height := float(layout.door_height)
+		var frame := SurfaceTool.new()
+		frame.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for side: float in [-1.0, 1.0]:
+			_box(frame, Vector3(.20, clear_height, .47), Vector3(doorway.x + side * (half_width + .10), clear_height * .5, doorway.y))
+		_box(frame, Vector3(half_width * 2.0 + .40, .22, .47), Vector3(doorway.x, clear_height + .11, doorway.y))
+		_commit(frame, "AdministrationDoorFrame" if entry.id == "administration" else "MedicalDoorFrame", HULL, false)
 	_label(String(entry.title), Vector3(doorway.x, 5.0, doorway.y + 1.25), .030, false, false)
 	if entry.id == "administration":
 		_label("Datenterminal", Vector3(float(layout.terminal_model[0]), 5.3, float(layout.terminal_model[1])), .034, false, true)
@@ -335,6 +330,17 @@ func _build_showcase(item: Dictionary) -> void:
 	model.process_mode = Node.PROCESS_MODE_DISABLED
 	_showcase_count += 1
 	_label({"light": "LEICHT", "medium": "MITTEL", "heavy": "SCHWER"}[String(item.armor)], Vector3(c.x, 3.2, c.y - .3), .021, false, true)
+
+func _build_legacy_dressing(facts: Dictionary) -> void:
+	var engineering: Dictionary = facts.engineering
+	for port: Dictionary in engineering.outer_ports:
+		_label(String(port.label), Vector3(float(port.center[0]), float(engineering.axle_y) + 5.4, float(port.center[1]) + 2.0), .075, false, true)
+	for block: Dictionary in facts.rear_decoration:
+		if String(block.kind) == "sign":
+			var r: Array = block.rect
+			_label(String(facts.display_name), Vector3((float(r[0]) + float(r[2])) * .5 - 1.2, float(block.height) - 1.2, float(r[3]) + .46), .085, false, false)
+	_build_space_extent(facts)
+
 
 func _build_space_extent(facts: Dictionary) -> void:
 	# A visual perimeter of the declared map extent, not extra navigable tiles.
