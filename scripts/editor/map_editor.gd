@@ -11858,6 +11858,7 @@ func _redo_last_change() -> void:
 	_undo_stack.append(inverse)
 	while _undo_stack.size() > MAX_UNDO_STACK_SIZE: _undo_stack.pop_front()
 	_last_undo_state = inverse
+	if redo.has("building_selection_before"): _set_selected_grid_position(redo.building_selection_before)
 	_restore_explicit_terrain_selection(redo)
 	for grid in restored: _refresh_tile_visual(_terrain_map_data.get_tile_at_grid(grid), false)
 	if not restored.is_empty(): _refresh_dirty_visual_neighborhoods(restored)

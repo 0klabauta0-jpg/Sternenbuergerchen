@@ -88,6 +88,8 @@ func _check_walkable_history() -> void:
 	check(bool(placed.get("ok", false)) and props().size() == base + 1, "ED1: Laden Technik gesetzt")
 	await view_matches("ED1 nach Setzen")
 	check(stacks() == start + Vector2i(1, 0), "ED1: Setzen ist ein Undo-Schritt (%s)" % str(stacks()))
+	var selected_after_place: Vector2i = editor.get("_selected_grid_position")
+	check(not bool(editor.call("_uses_explicit_hex_terrain")) and String(editor.call("_building_id_at_selected")) == id, "Nacharbeit 1: Karte ohne explizites Hexgitter, Laden nach dem Setzen gewaehlt")
 	editor.call("_undo_last_change")
 	check(props().size() == base and prop_of(id).is_empty(), "ED1: Strg+Z nimmt den Laden aus den Daten")
 	await view_matches("ED1 nach Strg+Z Setzen")
@@ -96,6 +98,8 @@ func _check_walkable_history() -> void:
 	check(props().size() == base + 1 and not prop_of(id).is_empty(), "ED1: Strg+Y bringt den Laden in die Daten zurueck")
 	await view_matches("ED1 nach Strg+Y Setzen")
 	check(stacks() == start + Vector2i(1, 0), "ED1: Strg+Y legt den Schritt wieder auf den Undo-Stapel (%s)" % str(stacks()))
+	var bar := editor.get_node_or_null("UI/ObjectPanel/Scroll/VBox/BuildingActions") as Control
+	check(Vector2i(editor.get("_selected_grid_position")) == selected_after_place and String(editor.call("_building_id_at_selected")) == id and bar != null and bar.visible, "Nacharbeit 1: Strg+Y waehlt den Laden wieder, Gebaeudeleiste sichtbar (Auswahl %s)" % str(editor.get("_selected_grid_position")))
 	editor.call("_undo_last_change")
 	check(props().size() == base, "ED1: zweites Strg+Z nimmt wieder den Laden zurueck, nicht den Schritt davor")
 	editor.call("_redo_last_change")
@@ -127,6 +131,27 @@ func _check_walkable_history() -> void:
 	check(prop_of(id).is_empty(), "ED1: Strg+Y entfernt den Laden wieder")
 	await view_matches("ED1 nach Strg+Y Entfernen")
 	check(stacks() == gone, "ED1: Stapel nach Strg+Y Entfernen (%s)" % str(stacks()))
+
+	# Nacharbeit 5: ein reiner Gebaeudeplan-Schritt loest keinen E2-Abgleich ueber die Karte aus.
+	# Sonde: Kistenmarker absichtlich entfernt; liefe der Abgleich, legte er ihn neu an.
+	var map = editor.get("_terrain_map_data")
+	check(editor.get("_mission_scenario") != null and String(editor.get("_current_scenario_path")).is_empty(), "Nacharbeit 6: geladene Karte ohne Szenariodatei hat ein Standard-Szenario")
+	editor.call("set_palette_type_for_authoring", "e2_kiste")
+	editor.set("_last_painted_grid", Vector2i(-1, -1))
+	editor.call("_apply_brush_at_world_position", map.get_tile_at_grid(Vector2i(5, 5)).world_position)
+	editor.call("commit_undo_transaction")
+	var crate_marker := "e2_kiste_5_5"
+	check(bool(map.has_marker(crate_marker)), "Nacharbeit 5: Kiste mit Marker gesetzt")
+	map.remove_marker(crate_marker)
+	var again: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_laden_technik", "grid": Vector2i(30, 55), "scale": 1.0, "rotation_degrees": 0.0})
+	var again_id := String(again.get("building_id", ""))
+	editor.call("_undo_last_change")
+	check(prop_of(again_id).is_empty() and not bool(map.has_marker(crate_marker)), "Nacharbeit 5: Strg+Z eines Gebaeudeschritts gleicht E2-Anker nicht ab, Laden ist weg")
+	editor.call("_redo_last_change")
+	check(not prop_of(again_id).is_empty() and not bool(map.has_marker(crate_marker)), "Nacharbeit 5: Strg+Y eines Gebaeudeschritts gleicht E2-Anker nicht ab, Laden ist wieder da")
+	await view_matches("Nacharbeit 5 nach Strg+Y")
+	editor.call("_sync_object_anchors")
+	check(bool(map.has_marker(crate_marker)), "Nacharbeit 5: Abgleich vor dem Speichern legt den Kistenmarker wieder an")
 
 
 func _run() -> void:
