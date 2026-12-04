@@ -4,6 +4,7 @@ const CONFIG = preload("res://scripts/meta/campaign_start_configuration.gd")
 const ACTIVE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
 const LOCK = preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
+const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
 class Flow extends Node:
 	var _total_loss_penalty_unsaved := false
 	var _pending_total_loss_applied_sha256 := ""
@@ -90,6 +91,57 @@ func _run() -> void:
 	var invalid_hash := FileAccess.get_sha256(HOME.DEFAULT_PATH)
 	var rejected: Dictionary = HOME.save_checkpoint(payload)
 	ok = ok and not rejected.get("ok",false) and FileAccess.get_sha256(HOME.DEFAULT_PATH) == invalid_hash
-	flow.free()
 	print("REVIEW_PENDING_GUARD ", "PASS" if ok else "FAIL")
-	quit(0 if ok else 1)
+	var sp1 := _check_sp1_replace_invalid_home(flow, payload, invalid_hash)
+	flow.free()
+	print("=== RESULTS: %d passed, %d failed ===" % [sp1.passed + int(ok), sp1.failed + int(not ok)])
+	quit(0 if ok and sp1.failed == 0 else 1)
+
+func _check(passed: bool, name: String, detail: Variant, counts: Dictionary) -> void:
+	print(("PASS: " if passed else "FAIL: ") + name + ("" if passed else " " + str(detail)))
+	counts.passed += int(passed)
+	counts.failed += int(not passed)
+
+## SP1 (Task SP1_KAMPAGNE_ERSETZEN_2026_12_04): Der bestaetigte Weg "neue Kampagne ersetzt vorhandenen Stand"
+## legt einen ungueltigen Basisstand weg und schreibt danach; ein normaler Heimspeicher bleibt abgelehnt.
+func _check_sp1_replace_invalid_home(flow: Node, payload: Dictionary, invalid_hash: String) -> Dictionary:
+	var counts := {"passed":0, "failed":0}
+	var invalid_bytes := FileAccess.get_file_as_bytes(HOME.DEFAULT_PATH)
+	var archive := HOME.DEFAULT_PATH.trim_suffix(".json") + ".retired-" + invalid_hash + ".json"
+	# Gegenfall: normaler Heimspeicher ueber dem ungueltigen Vorgaenger (Owner-Pfad mit beobachteter Version).
+	var home_config = CONFIG.new()
+	home_config._home_checkpoint_version = ATOMIC.file_version(HOME.DEFAULT_PATH)
+	var home_lease: Dictionary = LOCK.acquire([HOME.DEFAULT_PATH, ACTIVE.DEFAULT_PATH])
+	var home_write: Dictionary = home_config._commit_home_checkpoint_locked(flow, payload.duplicate(true), false, "") if home_lease.get("ok",false) else {}
+	LOCK.release(home_lease)
+	_check(home_write.get("reason") == "previous_checkpoint_invalid" and FileAccess.get_sha256(HOME.DEFAULT_PATH) == invalid_hash and not FileAccess.file_exists(archive), "sp1_home_save_over_invalid_rejected", home_write, counts)
+	# Weglegen scheitert (abweichendes Archiv liegt schon da): Start lehnt ab, beide Dateien bleiben bytegleich.
+	var blocker := FileAccess.open(archive, FileAccess.WRITE)
+	blocker.store_string("different archive")
+	blocker.close()
+	var blocker_hash := FileAccess.get_sha256(archive)
+	var failed_config = CONFIG.new()
+	var failed_lease: Dictionary = LOCK.acquire([HOME.DEFAULT_PATH, ACTIVE.DEFAULT_PATH, HOME.PENDING_TOTAL_LOSS_PATH])
+	var failed_start: Dictionary = failed_config._prepare_checkpoint_entry_locked(flow, "new") if failed_lease.get("ok",false) else {}
+	LOCK.release(failed_lease)
+	_check(not failed_start.get("ok",true) and not String(failed_start.get("message","")).is_empty() and FileAccess.get_sha256(HOME.DEFAULT_PATH) == invalid_hash and FileAccess.get_sha256(archive) == blocker_hash, "sp1_retire_failure_rejects_start_and_keeps_files", failed_start, counts)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive))
+	# Bestaetigter Ersatz: Start legt die Altdatei weg, der Startstand wird geschrieben und laedt wieder.
+	var new_config = CONFIG.new()
+	var new_lease: Dictionary = LOCK.acquire([HOME.DEFAULT_PATH, ACTIVE.DEFAULT_PATH, HOME.PENDING_TOTAL_LOSS_PATH])
+	var started: Dictionary = new_config._prepare_checkpoint_entry_locked(flow, "new") if new_lease.get("ok",false) else {}
+	_check(started.get("ok",false) and not FileAccess.file_exists(HOME.DEFAULT_PATH) and FileAccess.file_exists(archive) and FileAccess.get_file_as_bytes(archive) == invalid_bytes, "sp1_replace_start_retires_invalid_home", {"start":started, "home_exists":FileAccess.file_exists(HOME.DEFAULT_PATH), "archive_exists":FileAccess.file_exists(archive)}, counts)
+	var written: Dictionary = new_config._commit_home_checkpoint_locked(flow, payload.duplicate(true), false, "") if new_lease.get("ok",false) else {}
+	LOCK.release(new_lease)
+	_check(written.get("ok",false), "sp1_replace_writes_start_checkpoint", written, counts)
+	var reloaded: Dictionary = HOME.load_checkpoint()
+	_check(reloaded.get("ok",false) and FileAccess.get_file_as_bytes(archive) == invalid_bytes, "sp1_replaced_checkpoint_reloads_and_archive_kept", reloaded.get("reason",""), counts)
+	# Gueltiger alter Stand: "neu" legt nichts weg (bisheriges Verhalten).
+	var valid_hash := FileAccess.get_sha256(HOME.DEFAULT_PATH)
+	var valid_archive := HOME.DEFAULT_PATH.trim_suffix(".json") + ".retired-" + valid_hash + ".json"
+	var valid_config = CONFIG.new()
+	var valid_lease: Dictionary = LOCK.acquire([HOME.DEFAULT_PATH, ACTIVE.DEFAULT_PATH, HOME.PENDING_TOTAL_LOSS_PATH])
+	var valid_start: Dictionary = valid_config._prepare_checkpoint_entry_locked(flow, "new") if valid_lease.get("ok",false) else {}
+	LOCK.release(valid_lease)
+	_check(valid_start.get("ok",false) and FileAccess.get_sha256(HOME.DEFAULT_PATH) == valid_hash and not FileAccess.file_exists(valid_archive), "sp1_valid_home_not_retired_on_new", valid_start, counts)
+	return counts
