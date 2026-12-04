@@ -30839,6 +30839,7 @@ func _issue_fireteam_post_drop_360_security_positions(fireteam_id: String, phase
 	var sector_count: int = maxi(units.size(), 1)
 	var objective_angle: float = _resolve_objective_security_angle_for_fireteam(fireteam_id, anchor_position)
 	var used_cover_positions: Array = []
+	var claimed_cells: Dictionary = _post_drop_claimed_ground_cells(simulation_root)
 	var issued_count: int = 0
 	for index in range(units.size()):
 		var unit = units[index]
@@ -30859,8 +30860,11 @@ func _issue_fireteam_post_drop_360_security_positions(fireteam_id: String, phase
 			target_position = _resolve_post_drop_cover_position(anchor_position, sector_angle, ring_radius, used_cover_positions)
 			# A4: der Ringpunkt (Rueckfall ohne Deckungsfeld) kann auf einem unbegehbaren oder abgetrennten Feld liegen (Wand, anderes Plateau):
 			# dann naechstes begehbares Feld derselben Bodenkomponente, sonst Stellung halten (sonst bleibt der Auftrag blockiert und der Einsatz nie speicherbar).
-			var reachable_target: Vector2 = _post_drop_reachable_position(anchor_position, target_position)
+			# Feld frei halten: Schiffsmaske, Aufnahmefelder, stehende Einheiten und schon vergebene Sicherungsfelder gibt die Bodenbewegung
+			# nie als Ziel frei (waiting_reservation/target_occupied, Speichern bliebe bei mission_movement_pending).
+			var reachable_target: Vector2 = _post_drop_reachable_position(anchor_position, target_position, claimed_cells)
 			if reachable_target.is_finite():
+				_post_drop_claim_cell(reachable_target, claimed_cells)
 				target_position = reachable_target
 				command_type = UNIT_COMMAND_SCRIPT.TYPE_MOVE_TO_POSITION
 				speed_factor = POST_DROP_SECURITY_MOVE_SPEED_FACTOR
@@ -30980,9 +30984,43 @@ func _resolve_post_drop_cover_position(anchor_position: Vector2, sector_angle: f
 	return best_position
 
 
-## Ziel selbst, wenn begehbar und in derselben Bodenkomponente wie der Anker; sonst das naechste solche Feld (bis 4 Felder); sonst Vector2.INF.
-## Karten ohne Sechseck-Raster oder ohne Komponenten bleiben unveraendert (Ziel zurueck).
-func _post_drop_reachable_position(anchor_position: Vector2, target_position: Vector2) -> Vector2:
+## Belegte Bodenfelder fuer die 360-Sicherung (LANDUNG_SICHERUNG_BELEGTES_FELD_2026_12_04): Schiffsmaske gelandeter Schiffe
+## (get_ground_ship_blocked_cells), Aufnahmefelder und Felder stehender Einheiten aus dem Planungsstand der Simulation. Schluessel sind
+## Felder des Boden-Rasters der Simulation. Ohne Hex-Bodenlaufzeit leer (Verhalten unveraendert).
+func _post_drop_claimed_ground_cells(simulation_root: Node) -> Dictionary:
+	var claimed: Dictionary = {}
+	if simulation_root == null or not simulation_root.has_method("is_hex_ground_runtime_active") or not bool(simulation_root.call("is_hex_ground_runtime_active")):
+		return claimed
+	var mask: Dictionary = get_ground_ship_blocked_cells()
+	if bool(mask.get("ok", false)):
+		for grid in Array(mask.get("blocked_cells", [])):
+			claimed[grid] = true
+	var planning: Dictionary = Dictionary(simulation_root.call("get_hex_ground_planning_snapshot"))
+	for grid in Dictionary(planning.get("admission_slots_by_grid", {})).keys():
+		claimed[grid] = true
+	var units_by_id: Dictionary = Dictionary(planning.get("units_by_id", {}))
+	for unit_id in units_by_id.keys():
+		var grid: Variant = Dictionary(units_by_id[unit_id]).get("grid")
+		if grid is Vector2i:
+			claimed[grid] = true
+	return claimed
+
+
+func _post_drop_ground_cell(world_position: Vector2) -> Variant:
+	var simulation_root: Node = get_node_or_null("../SimulationRoot")
+	var ground: Node = simulation_root.call("get_hex_ground_terrain_registry") if simulation_root != null and simulation_root.has_method("get_hex_ground_terrain_registry") else null
+	return ground.call("world_to_grid", world_position) if ground != null else null
+
+
+func _post_drop_claim_cell(world_position: Vector2, claimed_cells: Dictionary) -> void:
+	var cell: Variant = _post_drop_ground_cell(world_position)
+	if cell is Vector2i:
+		claimed_cells[cell] = true
+
+
+## Ziel selbst, wenn begehbar, frei (claimed_cells) und in derselben Bodenkomponente wie der Anker; sonst das naechste solche Feld
+## (bis 4 Felder); sonst Vector2.INF. Karten ohne Sechseck-Raster oder ohne Komponenten bleiben unveraendert (Ziel zurueck).
+func _post_drop_reachable_position(anchor_position: Vector2, target_position: Vector2, claimed_cells: Dictionary = {}) -> Vector2:
 	var registry = _get_terrain_registry()
 	if registry == null or String(registry.call("get_grid_topology")) != POLISA_GLOBE_HEX.TOPOLOGY_ID:
 		return target_position
@@ -31000,6 +31038,8 @@ func _post_drop_reachable_position(anchor_position: Vector2, target_position: Ve
 			if distance > 4 or distance >= best_distance:
 				continue
 			if registry.call("get_tile_at_grid", cell) == null or not bool(registry.call("is_walkable", cell)) or link.connected(cell, anchor_cell) != 1:
+				continue
+			if not claimed_cells.is_empty() and claimed_cells.has(_post_drop_ground_cell(Vector2(registry.call("grid_to_world", cell)))):
 				continue
 			best = cell
 			best_distance = distance
