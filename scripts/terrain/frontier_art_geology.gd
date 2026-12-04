@@ -343,5 +343,5 @@ func surface_specs() -> Array[Dictionary]:
 			for point: Vector2 in part.get_meta("rock_surface_polygon"):
 				polygon.append(point + Vector2(part.position.x + group.position.x, part.position.z + group.position.z))
 			result.append({"id":String(group.name)+"/"+String(part.name), "polygon":polygon,
-				"height":float(part.get_meta("rock_surface_y"))+part.position.y+group.position.y})
+				"height": (float(part.get_meta("rock_surface_y")) + part.position.y + group.position.y) * scale.y})
 	return result

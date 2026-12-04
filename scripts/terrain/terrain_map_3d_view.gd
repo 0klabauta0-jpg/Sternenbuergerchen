@@ -1512,6 +1512,7 @@ var _field_free_craft := false
 var _field_pad_centers: Array[Vector2] = []
 var _orbital_deck_owns_ground := false
 var _regional_height_step: float = 0.0
+var _authored_relief_scale: float = 1.0
 var _hex_grid_visible: bool = true
 var _hex_grid_parents: Dictionary = {}
 var _hex_grid_dirty_chunks: Dictionary = {}
@@ -1854,7 +1855,8 @@ func _sync_authored_visual_layout() -> void:
 	if (requested_id != _authored_visual_layout_id or not is_instance_valid(_authored_visual_layout_root)
 			or field_layout != bool(_authored_visual_layout_facts.get("field_layout", false))
 			or field_installations != bool(_authored_visual_layout_facts.get("field_installations", false))
-			or field_fixtures != bool(_authored_visual_layout_facts.get("field_fixtures", false))):
+			or field_fixtures != bool(_authored_visual_layout_facts.get("field_fixtures", false))
+			or not is_equal_approx(_authored_relief_scale, float(_authored_visual_layout_facts.get("relief_scale", 1.0)))):
 		if is_instance_valid(_authored_visual_layout_root):
 			_authored_visual_layout_root.get_parent().remove_child(_authored_visual_layout_root)
 			_authored_visual_layout_root.queue_free()
@@ -1865,7 +1867,7 @@ func _sync_authored_visual_layout() -> void:
 		_authored_visual_layout_id = ""
 		if not requested_id.is_empty() and _world_root != null:
 			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(
-				_world_root, saved_ground_grids, field_layout, field_installations, field_fixtures)
+				_world_root, saved_ground_grids, field_layout, field_installations, field_fixtures, _authored_relief_scale)
 			_authored_visual_layout_root = _authored_visual_layout_facts.get("root") as Node3D
 			if is_instance_valid(_authored_visual_layout_root):
 				_authored_visual_layout_id = requested_id
@@ -4912,6 +4914,9 @@ func _read_map_transform() -> void:
 		_ground_batch_source_cache.clear()
 	_active_grid_topology = next_topology
 	_regional_height_step = float(_terrain_map_data.call("get_regional_height_step")) if _terrain_map_data.has_method("get_regional_height_step") else 0.0
+	_authored_relief_scale = 1.0
+	if _terrain_map_data.has_method("get_terrain_relief_scale") and _terrain_map_data.get_authored_visual_layout_id() == FRONTIER_GM01_LAYOUT_SCRIPT.LAYOUT_ID:
+		_authored_relief_scale = _terrain_map_data.get_terrain_relief_scale()
 	_map_plane_bounds = Rect2()
 	_map_axial_bounds = Rect2i()
 	if _uses_hex_grid():
@@ -18847,7 +18852,7 @@ func _get_3d_cell_size() -> float:
 func _get_3d_height_step() -> float:
 	if _regional_height_step > 0.0:
 		return _regional_height_step
-	return _get_3d_grid_number("height_step", HEIGHT_STEP)
+	return _get_3d_grid_number("height_step", HEIGHT_STEP) * _authored_relief_scale
 
 
 func _get_3d_ground_thickness() -> float:
@@ -20247,7 +20252,7 @@ func _index_authored_rock_surfaces() -> void:
 			owner = _authored_visual_layout_root.get_node_or_null("FrontierErodedGeology/"+String(cell[3])) as Node3D
 		if owner == null or not owner.has_meta("rock_surface_polygon"): continue
 		_authored_rock_surface_owners[Vector2i(int(cell[0]),int(cell[1]))] = {"owner":weakref(owner),"transform":owner.global_transform,
-			"height":owner.global_position.y+float(owner.get_meta("rock_surface_y"))}
+			"height":owner.to_global(Vector3.UP * float(owner.get_meta("rock_surface_y"))).y}
 
 func _has_authored_rock_surface(tile) -> bool:
 	# A saved cap suppresses its duplicate fill only while its exact source

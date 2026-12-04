@@ -85,6 +85,14 @@ func _run() -> void:
 		_check(not tiles.has(OUTSIDE[side]) and not bool(registry.call("is_walkable", OUTSIDE[side])), side + " exterior has no invented gameplay cell")
 	var west_move := Vector2i(-8, 12)
 	_check(_valid_path(finder.find_path(spawn, west_move, registry), spawn, west_move, registry) and HEX.axial_to_plane(Vector2(west_move)).x < 0.0, "Native GO target (-8,12) is reachable beyond the former western border")
+	var west_landing := Vector2i(-17, 16)
+	var objective: Vector2i = registry.call("world_to_grid", data.get_marker_position("objective_point"))
+	var west_path: Array = finder.find_path(west_landing, objective, registry)
+	_check(_valid_path(west_path, west_landing, objective, registry), "The west landing deck reaches the mission objective on canonical Hex edges")
+	for index in range(1, west_path.size()):
+		if not finder.can_traverse_step(west_path[index - 1], west_path[index], registry):
+			_check(false, "West landing route contains a forbidden edge")
+			break
 	var view: CanvasLayer = VIEW.new()
 	root.add_child(view)
 	view.call("configure_from_map", data)

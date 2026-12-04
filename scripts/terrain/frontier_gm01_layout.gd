@@ -34,7 +34,7 @@ const FIELD_MAST := "res://Assets/curated/paket01_requisiten_20261128/funkmast_0
 const FIELD_CARGO := "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb"
 
 
-static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false, field_installations: bool = false, field_fixtures: bool = false) -> Dictionary:
+static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false, field_installations: bool = false, field_fixtures: bool = false, relief_scale: float = 1.0) -> Dictionary:
 	assert(parent != null and parent.is_inside_tree(), "GM01 layout needs an in-tree parent for source bounds.")
 	var root := Node3D.new()
 	root.name = "FrontierGM01Outpost"
@@ -81,6 +81,9 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 	var geology = GEOLOGY.new()
 	geology.name = "FrontierErodedGeology"
 	root.add_child(geology)
+	# Scale the complete geological group around ground zero. The original cap
+	# snap and XZ envelopes remain the source for the saved terrain cells.
+	geology.scale.y = relief_scale
 	var geological_envelopes: Array[Rect2] = geology.build(profile, Vector2(12.0, 5.0))
 	var geology_groups: Array[Node] = geology.get_children()
 	for index in range(geological_envelopes.size()):
@@ -161,6 +164,7 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		"field_layout": field_layout,
 		"field_installations": field_installations,
 		"field_fixtures": field_fixtures,
+		"relief_scale": relief_scale,
 	}
 	facts["reference_dressing_context"] = _reference_dressing_context(root, blockers, paths)
 	var plant := dressing.find_child("DryAgave", true, false) as MeshInstance3D

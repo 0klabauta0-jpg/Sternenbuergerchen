@@ -770,6 +770,11 @@ func set_place_presentation(presentation: Dictionary) -> void:
 	_place_presentation = presentation.duplicate(true)
 
 
+## Physical relief only. Discrete movement, visibility and checkpoint indices stay in each Hex.
+func get_terrain_relief_scale() -> float:
+	return clampf(float(_place_presentation.get("terrain_relief_scale", 1.0)), 1.0, 1.5)
+
+
 func get_regional_height_step() -> float:
 	if int(_extension_metadata.get("regional_terrain_version", 0)) not in [2, 3]:
 		return 0.0
