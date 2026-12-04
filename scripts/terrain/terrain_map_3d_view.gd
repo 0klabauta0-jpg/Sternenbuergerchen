@@ -4956,10 +4956,12 @@ func _read_reference_landscape(presentation: Dictionary) -> void:
 			var reference := ASCHENTAL_REFERENCE_SURFACE.new()
 			if reference.configure(spec):
 				_reference_surface = reference
-				if ResourceLoader.exists(REFERENCE_DETAILS_PATH, "PackedScene"):
-					_reference_details = load(REFERENCE_DETAILS_PATH) as PackedScene
-				if ResourceLoader.exists(REFERENCE_APRON_PATH, "PackedScene"):
-					_reference_apron = load(REFERENCE_APRON_PATH) as PackedScene
+				var details_path := String(spec.get("details", REFERENCE_DETAILS_PATH))
+				var apron_path := String(spec.get("horizon", REFERENCE_APRON_PATH))
+				if ResourceLoader.exists(details_path, "PackedScene"):
+					_reference_details = load(details_path) as PackedScene
+				if ResourceLoader.exists(apron_path, "PackedScene"):
+					_reference_apron = load(apron_path) as PackedScene
 			else:
 				push_error("Aschental reference landscape could not load its scene or heightfield.")
 	_reference_style = not _orbital_station_view and (_reference_surface != null or bool(presentation.get("frontier_reference_style", false)))

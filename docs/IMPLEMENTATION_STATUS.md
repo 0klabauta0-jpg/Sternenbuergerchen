@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 – Aschental mit höheren Klippen und breiteren Felsspalten
+
+Das Referenzrelief übernimmt die gewählte 1,5-fache Klippenhöhe. Die Westspalte und die Nordspalte sind lokal breiter. Die Karte hat eigene Höhenstufen und neu geprüfte Rampenanschlüsse. Deck, Werkstattweg und ältere Karten-Fingerprints sind verifiziert. [Messwerte und Prüfungen](tasks/ASCHENTAL_KLIPPEN_15_2026_12_04.md).
+
 ## 2026-12-04 – Polisar mit großer Tripo-Zentralhalle
 
 Die aktive Stationskarte verwendet die neue Zentralhalle, Tripo-Deckplatten, neue Landeflächen und eine Tripo-Achse mit passenden Anschlüssen. Die bestehende Tripo-Ausstattung für Läden, Dienstgänge, Klinik und Verwaltung bleibt eingebunden. 3.769 begehbare Hexe haben sichtbaren Boden. Landung, fünf Ladenwege, Stationsdienste, Rückflug und Fortsetzen sind geprüft. [Karte, Quellen und Spielprüfung](tasks/POLISAR_TRIPO_PRODUKTIONSKANDIDAT_2026_12_04.md).

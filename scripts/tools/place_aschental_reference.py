@@ -55,9 +55,9 @@ def smooth(t):
 
 
 class Relief:
-    def __init__(self, path):
+    def __init__(self, path, expected_sha=EXPECTED_HEIGHTMAP):
         decoded = path.read_bytes()
-        if hashlib.sha256(decoded).hexdigest() != EXPECTED_HEIGHTMAP:
+        if hashlib.sha256(decoded).hexdigest() != expected_sha:
             raise ValueError(f"{path} does not match the reviewed height source")
         self.heights = array("f")
         self.heights.frombytes(decoded)
@@ -159,10 +159,11 @@ def usable(tile):
             and tile.get("object_type_id") != "glut_bridge_deck")
 
 
-def add_ramps(tiles, heights, protected):
+def add_ramps(tiles, heights, protected, step=STEP, fits_edges=None):
     # Sample the original slope and only emit an explicit ramp where opposite
     # low/high sides are one index apart and both physically reach the midpoint.
     ranked = []
+    tolerance_scale = step / STEP
     for grid, y in heights.items():
         if grid in protected or not usable(tiles[grid]) or tiles[grid].get("object_type_id"):
             continue
@@ -175,12 +176,13 @@ def add_ramps(tiles, heights, protected):
             bottom, top = lower["height_level"], higher["height_level"]
             if top - bottom != 1 or not 0 <= bottom < 16:
                 continue
-            y_low = heights.get(low, bottom * STEP)
-            y_high = heights.get(high, top * STEP)
-            if not (0.06 <= y - y_low <= 0.69 and 0.06 <= y_high - y <= 0.69):
+            y_low = heights.get(low, bottom * step)
+            y_high = heights.get(high, top * step)
+            if not (0.06 * tolerance_scale <= y - y_low <= 0.69 * tolerance_scale
+                    and 0.06 * tolerance_scale <= y_high - y <= 0.69 * tolerance_scale):
                 continue
-            error = abs(y - (bottom + 0.5) * STEP)
-            if error <= 0.28:
+            error = abs(y - (bottom + 0.5) * step)
+            if error <= 0.28 * tolerance_scale and (fits_edges is None or fits_edges(grid, low, high, bottom)):
                 ranked.append((error, grid, direction, low, high, bottom))
     ramps = set()
     ends = set()

@@ -1,6 +1,7 @@
 extends "res://scripts/tests/field_standard_pads_verifier.gd"
 ## Geometry, navigation and exact previous map revisions for fixed props.
 const DRESSING := preload("res://scripts/terrain/place_reference_dressing.gd")
+const LOS := preload("res://scripts/core/los_system.gd")
 const PATHFINDER := preload("res://scripts/terrain/terrain_pathfinder.gd")
 const ASCHENTAL := "res://maps/satellite_crash_site.json"
 const KESTREL := "res://maps/trade_outpost.json"
@@ -40,6 +41,7 @@ func _verify_fixture_map(path: String) -> void:
 		return
 	var registry := _registry(map)
 	if path == ASCHENTAL:
+		_verify_cliff_history_and_sight(map, registry)
 		_verify_reference_terrain_history(registry)
 	if HISTORY.FIXTURES_REFERENCES.has(path):
 		_verify_history(path, registry)
@@ -84,6 +86,46 @@ func _verify_reference_roofs(path: String, view: Node, dressing: Node3D) -> void
 	_check(count > 0 and rounded == count,
 		path.get_file() + " uses the authored roof meshes on all %d matching buildings" % count)
 
+
+func _verify_cliff_history_and_sight(map: TerrainMapData, registry: Node) -> void:
+	const PREVIOUS := "81aca461ea3a3b04a58d7ba73cbd0e3fce47752508c5d30356369f0d7072a8ee"
+	const FISSURES := [[Vector2i(-34, -54), Vector2i(-24, -54)], [Vector2i(39, -71), Vector2i(44, -66)]]
+	var receipt := HISTORY.reference_for_checkpoint(ASCHENTAL, "satellite_crash_site", PREVIOUS)
+	_check(receipt.get("kind") == HISTORY.ASCHENTAL_CLIFFS_KIND, "Aschental recognizes the exact checkpoint from before the cliff revision")
+	var previous := HISTORY.load_previous(ASCHENTAL, receipt)
+	if not _check_value(previous != null, "Aschental loads its previous cliff revision"):
+		return
+	var before_ref: Dictionary = previous.get_place_presentation().get("aschental_reference", {})
+	var active_ref: Dictionary = map.get_place_presentation().get("aschental_reference", {})
+	_check(is_equal_approx(previous.get_regional_height_step(), 0.75) and is_equal_approx(map.get_regional_height_step(), 1.0)
+		and before_ref.get("scene", "").ends_with("/terrain.scn")
+		and active_ref.get("scene", "").ends_with("/terrain_150.scn"), "both cliff revisions keep their own visual and tactical height scale")
+	var previous_registry := _registry(previous)
+	_check(previous_registry.get_checkpoint_map_fingerprint() == PREVIOUS
+		and registry.get_checkpoint_map_fingerprint() != PREVIOUS
+		and HISTORY.reference_for_checkpoint(ASCHENTAL, "satellite_crash_site", "unrecognized").is_empty(),
+		"exact previous cliff fingerprint is rebuilt and unknown fingerprint is rejected")
+	var los := LOS.new()
+	for pair: Array in FISSURES:
+		var from: Vector2i = pair[0]
+		var to: Vector2i = pair[1]
+		var world_from: Vector2 = registry.grid_to_world(from)
+		var world_to: Vector2 = registry.grid_to_world(to)
+		_check(registry.get_cover_at(from) == 0 and registry.get_cover_at(to) == 0
+			and previous_registry.get_cover_at(from) == 0 and previous_registry.get_cover_at(to) == 0
+			and los.has_line_of_sight_with_terrain(world_from, world_to, registry, -1.0)
+			and los.has_line_of_sight_with_terrain(world_from, world_to, previous_registry, -1.0),
+			"sampled natural fissure retains clear sight and no cover at %s to %s" % [from, to])
+	previous_registry.free()
+	var first_history := HISTORY.reference_for(ASCHENTAL)
+	var first_receipt := HISTORY.reference_for_checkpoint(ASCHENTAL, first_history.get("map_id"), first_history.get("fingerprint"))
+	var original := HISTORY.load_previous(ASCHENTAL, first_receipt)
+	if not _check_value(original != null, "Aschental loads the original pre-scale map after all terrain changes"):
+		return
+	var original_registry := _registry(original)
+	_check(original_registry.get_checkpoint_map_fingerprint() == first_history.get("fingerprint"),
+		"Aschental rebuilds the exact original pre-scale registry")
+	original_registry.free()
 
 func _verify_reference_terrain_history(current: Node) -> void:
 	const PREVIOUS := "ec11f7ed039c75e4c359a83d64ff156008502f1cb15588cf21071ab4c3959901"

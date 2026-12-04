@@ -199,5 +199,36 @@
       }
     },
     "uses_core_material_slots": true
+  },
+  "cliffs_150": {
+    "source_commit": "f508c37d4",
+    "source_assets": [
+      "terrain.scn",
+      "apron.scn",
+      "details.scn",
+      "heightmap.f32"
+    ],
+    "producer": "revise_cliffs.gd",
+    "registered_map_author": "scripts/tools/place_aschental_cliffs.py",
+    "height_factor_above_local_m": {
+      "factor": 1.5,
+      "pivot": 1.0
+    },
+    "fissure_cross_sections_m": {
+      "west": [
+        5.0,
+        6.25
+      ],
+      "north": [
+        8.25,
+        9.0
+      ]
+    },
+    "assets_sha256": {
+      "terrain_150.scn": "438f66956851103b751ec874c4fd1ac64c66d873452070100a8f7dbbeb24eb14",
+      "apron_150.scn": "afa5edb4c92518ddc00a74e7dc576791ceab8e68ed3b741890f5dfafd32d3004",
+      "details_150.scn": "d0f0eb215dd89c48715d05d1ca38642a92a8cfcd19a9d68d7772e781094574e2",
+      "heightmap_150.f32": "183f024db1ee58841be30a612aef603937d8884d25d4746bbf3af2272291be68"
+    }
   }
 }

@@ -35,6 +35,8 @@ const FIXTURES_REFERENCES := {
 	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128_before_field_fixtures.json",
 }
 const ASCHENTAL_MAP := "res://maps/satellite_crash_site.json"
+const ASCHENTAL_CLIFFS_KIND := "aschental_cliffs_before_150"
+const ASCHENTAL_CLIFFS_PREVIOUS := "res://data/reference/field_scale_legacy/satellite_crash_site_before_cliffs_150.json"
 const ASCHENTAL_REFERENCE_KIND := "aschental_reference_terrain_previous"
 const ASCHENTAL_REFERENCE_PREVIOUS := "res://data/reference/field_scale_legacy/satellite_crash_site_before_reference_terrain.json"
 const ASCHENTAL_REFERENCE_FIELDS := ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id", "height_level", "type_id", "surface_type", "edge_type", "ramp_direction"]
@@ -94,6 +96,9 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 		return {}
 	var candidates: Array[Dictionary] = []
 	if path == ASCHENTAL_MAP:
+		var before_cliffs := _aschental_cliffs_previous()
+		if not before_cliffs.is_empty():
+			candidates.append(before_cliffs)
 		var prior_reference_terrain := _aschental_reference_terrain_previous()
 		if not prior_reference_terrain.is_empty():
 			candidates.append(prior_reference_terrain)
@@ -119,6 +124,11 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 		if candidate.get("map_id") == map_id and candidate.get("fingerprint") == fingerprint:
 			return candidate
 	return {}
+
+
+static func _aschental_cliffs_previous() -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ASCHENTAL_CLIFFS_PREVIOUS))
+	return parsed if parsed is Dictionary else {}
 
 
 static func _aschental_reference_terrain_previous() -> Dictionary:
@@ -163,6 +173,15 @@ static func load_previous(path: String, reference: Dictionary) -> TerrainMapData
 	if not source is Dictionary or source.get("map_name") != reference.get("map_id") or not source.get("tiles") is Array:
 		return null
 	if path == ASCHENTAL_MAP:
+		var before_cliffs := _aschental_cliffs_previous()
+		var previous_step: Variant = before_cliffs.get("regional_height_step")
+		if before_cliffs.get("kind") != ASCHENTAL_CLIFFS_KIND or before_cliffs.get("fields") != ASCHENTAL_REFERENCE_FIELDS or previous_step != 0.75:
+			return null
+		source["regional_height_step"] = previous_step
+		if reference.get("kind") == ASCHENTAL_CLIFFS_KIND:
+			return _restore(source, path, reference, fields)
+		if not _apply_patch(source.tiles, before_cliffs.get("tiles", []), ASCHENTAL_REFERENCE_FIELDS):
+			return null
 		if reference.get("kind") == ASCHENTAL_REFERENCE_KIND:
 			return _restore(source, path, reference, fields)
 		var prior_reference_terrain := _aschental_reference_terrain_previous()
