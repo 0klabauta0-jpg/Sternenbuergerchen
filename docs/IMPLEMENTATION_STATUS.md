@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 – Plateaufelsen und Klippenwege auf den Bodenkarten
+
+Die Feldkarten GM01, Aschental, Kestrel, Windbruch und GM02/Relaisgrat erhalten größere, eigenständige Plateaufelsen und begehbare Zugänge an ausgewählten hellen Klippen. Die Kartenrevisionen enthalten passende Hexdaten und Rückwärtsdeltas für aktive Spielstände. [Kartenübersicht und Prüfpfade](tasks/PLANETEN_PLATEAUS_RAMPEN_2026_12_04.md).
+
 ## 2026-12-04 – Tafelberge und doppelte Rampen in GM02
 
 Zwei dunkle Tafelberge rahmen den Relaisgrat. Zwei doppelte Hexrampen erschließen seine hellen westlichen und südlichen Kanten. Missionswege, Landedecks und der vorherige Fingerprint sind geprüft. [Aufbau und Messwerte](tasks/GM02_TAFELBERGE_TERRASSEN_2026_12_04.md).

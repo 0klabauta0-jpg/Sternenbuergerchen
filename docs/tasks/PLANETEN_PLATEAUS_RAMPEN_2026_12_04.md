@@ -12,5 +12,7 @@ Für Kestrel und Windbruch liegen die Reproduktion in `scripts/tools/place_regio
 | Windbruch | Tafelberg auf der ebenen Fläche westlich des Landefelds. Je zwei Rampenstufen an zwei hellen Hängen. |
 | [GM02 / Relaisgrat](GM02_TAFELBERGE_TERRASSEN_2026_12_04.md) | Zwei freistehende Tafelberge und zwei neue gestufte Zugänge am Relaisgrat. |
 | [GM01](GM01_TAFELBERGE_TERRASSEN_2026_12_04.md) | Sechs dreifache Tafelberggruppen und drei neue Rampen auf der hellen Frachtterrasse. |
+| [Aschental](ASCHENTAL_PLATEAUS_RAMPEN_2026_12_04.md) | Zwei isolierte Plateaufelsen und zwei Klippenanstiege mit gemeinsamer Mesh- und Hexgeometrie. |
+
 
 Die Eingabekarten für das regionale Autorenskript stammen aus `2c65a79bd`. Kestrel und Windbruch bestanden die Prüfung aller neuen Rampenkanten in beide Richtungen mit aktiver Gebäude- und Zugangsbelegung. In beiden Fällen wurden auch die früheren Checkpoint-Fingerprints exakt wiederhergestellt.
