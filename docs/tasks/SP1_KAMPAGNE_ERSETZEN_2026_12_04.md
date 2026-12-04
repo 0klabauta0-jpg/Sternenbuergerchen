@@ -47,6 +47,13 @@ Der Zustandsbesitz bleibt beim Heim-Store (`campaign_checkpoint_store.gd`): Er e
 - `review_pending_checkpoint_guard_verifier` vor der Änderung (rot für SP1) und danach (grün).
 - Nachbarn mit demselben Owner: `review_campaign_checkpoint_lock_verifier`, `review_campaign_checkpoint_race_verifier`, `review_checkpoint_replace_failure_verifier`, `review_pending_loss_schema_verifier`, `campaign_active_checkpoint_store_verifier`, `campaign_checkpoint_run_id_verifier`, `review_atomic_no_extension_verifier`.
 
+## Ergebnis 04.12.2026
+Basis `83cbb2fd1` (`origin/main`). Alle Läufe in Wegwerfprofilen `%TEMP%\sb_sp1_*`, ohne `SCRIPT ERROR`, `Parse Error` oder `ERROR:`.
+- `review_pending_checkpoint_guard_verifier` vor der Änderung 3/4 (ursprüngliche Prüfung PASS; `sp1_retire_failure_rejects_start_and_keeps_files`, `sp1_replace_start_retires_invalid_home`, `sp1_replace_writes_start_checkpoint` mit `previous_checkpoint_invalid`, `sp1_replaced_checkpoint_reloads_and_archive_kept` FAIL), danach 7/0.
+- Nachbarn vorher und nachher je PASS, Exit 0: Kampagnensperre, Wettlauf, Austauschfehler, Malus-Schema, Einsatz-Store, Laufkennung.
+- `review_atomic_no_extension_verifier` nicht ausführbar: Er verlangt eine umbenannte Review2-Projektkopie ohne native Erweiterung und bricht hier wie vorgesehen mit `ISOLATION REFUSED` ab.
+- `docs/IMPLEMENTATION_STATUS.md` nicht ergänzt: Die Datei ist nicht UTF-8 kodiert und wurde nicht bytegenau bearbeitet.
+
 ## Risiken / offene Punkte
 - Bestätigt der Spieler das Ersetzen und beendet das Spiel vor dem ersten Basisspeicher, fehlt danach der Basisstand; der alte Stand liegt als Archiv vor. Da der alte Stand ohnehin nicht ladbar war, geht nichts Spielbares verloren.
 - Archivdateien sammeln sich an und werden nicht aufgeräumt (wie beim Einsatzstand).

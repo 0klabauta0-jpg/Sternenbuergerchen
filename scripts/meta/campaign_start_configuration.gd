@@ -533,6 +533,13 @@ func _prepare_checkpoint_entry_locked(flow: Node, action: String) -> Dictionary:
 			return {"ok":false,"retain_lock":archived.get("retain_lock", false),"message":"Einsatzstand konnte nicht gesichert werden. Beide Speicherstände bleiben erhalten."}
 		_active_checkpoint_version = ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH)
 		flow.set_meta("campaign_active_archive", archived)
+	# SP1: Der bestaetigte Ersatz legt einen ungueltigen alten Basisstand unter derselben Sperre weg; sonst lehnt
+	# jeder Basisspeicher der neuen Kampagne mit previous_checkpoint_invalid ab. Ein gueltiger Stand bleibt unberuehrt.
+	if action == "new" and _home_checkpoint_version.begins_with("sha256:"):
+		var retired: Dictionary = STORE._retire_invalid_checkpoint_locked(_home_checkpoint_version.substr(7), STORE.DEFAULT_PATH)
+		if not retired.get("ok", false):
+			return {"ok":false,"retain_lock":retired.get("retain_lock", false),"message":"Alter Kampagnenstand konnte nicht weggelegt werden und bleibt erhalten. Zurück zum Menü."}
+		_home_checkpoint_version = ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH)
 	return {"ok":true,"run_id":run.id,"base_navigation_map":base_navigation_map}
 
 

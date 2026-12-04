@@ -617,5 +617,24 @@ static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_
 		return {"ok":false,"reason":"checkpoint_changed","home_saved":true}
 	return {"ok":true,"payload":payload.duplicate(true),"written_version":written_version}
 
+## SP1: Nur fuer den bestaetigten Weg "neue Kampagne ersetzt vorhandenen Stand"; der Aufrufer haelt die Kampagnensperre.
+## Ein gueltiger Vorgaenger bleibt unberuehrt (normale Heimspeicher lehnen einen ungueltigen weiter ab). Ein ungueltiger
+## Vorgaenger mit genau dieser Pruefsumme wird bytegleich als <name>.retired-<sha256>.json weggelegt. Das Umbenennen ist
+## atomar: scheitert es, bleibt die Datei unveraendert.
+static func _retire_invalid_checkpoint_locked(expected_sha256: String, path: String = DEFAULT_PATH) -> Dictionary:
+	if _is_v4_solo_path(path): return {"ok":false,"reason":"bound_owner_required"}
+	if not _valid_path(path): return {"ok":false,"reason":"invalid_checkpoint_path"}
+	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if not FileAccess.file_exists(path): return {"ok":true,"unchanged":true}
+	if expected_sha256.length() != 64 or FileAccess.get_sha256(path) != expected_sha256: return {"ok":false,"reason":"checkpoint_changed"}
+	if _load_checkpoint_from_disk(path).get("ok", false): return {"ok":true,"unchanged":true}
+	var archived := path.trim_suffix(".json") + ".retired-" + expected_sha256 + ".json"
+	if FileAccess.file_exists(archived):
+		if FileAccess.get_sha256(archived) != expected_sha256: return {"ok":false,"reason":"checkpoint_archive_conflict"}
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK: return {"ok":false,"reason":"checkpoint_archive_failed"}
+		return {"ok":true,"archived_path":archived}
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(archived)) != OK: return {"ok":false,"reason":"checkpoint_archive_failed"}
+	return {"ok":true,"archived_path":archived}
+
 static func _positive_number(value: Variant) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) > 0
