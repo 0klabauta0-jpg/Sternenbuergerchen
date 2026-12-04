@@ -78,4 +78,29 @@ Verifier mit umgeleitetem `APPDATA` (Ordner unter `%TEMP%`, `SB_REVIEW2_USER_DIR
 
 ## Ergebnis
 
-(wird mit Abschluss ergänzt)
+Alle acht Befunde stimmen am Stand `origin/main` ca18b0c5b. Verifier je Befund unter `scripts/tests/gelaende_ge*_verifier.gd`, Ausgabe `N passed / M failed` (vorher → nachher):
+
+| Befund | Ursache | Änderung | Verifier vorher → nachher |
+|---|---|---|---|
+| GE1 | `_is_mission_view` erkannte Einsatz nur am Geschwister `MissionSetup`; die Vorbereitung unter MetaLayerFlow zeichnete Editor-Objekte in den Zwischenspeicher | Ansicht mit ausgeblendeten Editor-Markierungen zählt als Einsatz (`are_authoring_markers_visible`) | `gelaende_ge1_e2_vorbereitung_verifier` 10/4 → 14/0 |
+| GE2 | verdeckte Blocker-Felder werden ohne Fels gebaut, Landmarken folgen bildweise oder nie | keine (Entscheidung) | `gelaende_ge2_landmarke_fenster_verifier` 4/2, bleibt rot |
+| GE3 | abgebrochene Flutung lässt gesehene Felder als Wand zurück | keine (Entscheidung) | `gelaende_ge3_flutung_obergrenze_verifier` 2/2, bleibt rot |
+| GE4 | Geröll-Sichtbarkeit wird mit dem Ladestück zwischengespeichert | wiederhergestellte Stücke bekommen den Kamerastand der Ansicht | `gelaende_ge4_geroell_cache_verifier` 7/1 → 8/0 (`SB_GELAENDE_LANDSCHAFT=0`) |
+| GE5 | `find_children` je Kulissenmodell bei jeder Nebeländerung; Geröll-Umschaltung über die ganze Ansicht | Mesh-Liste je Modell (`kulisse_meshes`), nur geänderte Nebelwerte; Geröll über die Ladestücke | `gelaende_ge5_kulisse_nebel_verifier` 2/3 → 5/0 (10 Änderungen, 30 Modelle: 300 Suchen/600 Schreibvorgänge → 0/0) |
+| GE6 | wartender Einrichtungsschritt gehört nach dem Abbruch einer alten Generation und setzt `_is_rendering_map` nicht zurück | Abbruch beendet den Bauzustand | `gelaende_ge6_vorbereitung_abbruch_verifier` 3/2 → 5/0 |
+| GE7 | `show_blood()` las je Blutkachel die Einstellungsdatei | Lesekopie je `render_map` | `gelaende_ge7_blut_schalter_verifier` 3/2 → 5/0 (6 Zugriffe → 1) |
+| GE8 | Regionen-Cache verdrängt nach Bau-Reihenfolge | Verdrängung nach letzter Nutzung | `gelaende_ge8_regionen_cache_verifier` 4/1 → 5/0 (1 Neubau → 0) |
+
+### Offene Entscheidungen
+
+- **GE3:** Auf dem aktuellen `satellite_crash_site` wirkt der Befund bereits: Mit der Korrektur „gesehene Felder einer offenen Flutung zählen als offen“ (Felder einer abgebrochenen Flutung auf `seen = 2`, Kontakt mit ihnen macht eine Flutung offen) sinkt die Zahl der Massivfelder von 8718 auf 8467 und der Landemitten von 1149 auf 1100; die vorbestehend roten Prüfungen „kein Massivfeld vom Boden erreichbar (251)“ und „Terrassen sind getrennte Inseln“ werden grün (`satellite_massif_verifier` 7/8 → 9/6). Weil sich Landeflächen einer ausgelieferten Karte ändern, ist die Übernahme eine Regelentscheidung. Empfehlung: diese Korrektur übernehmen (sie ändert die Größenregel `POCKET_MAX_FIELDS` nicht, sondern wendet sie folgerichtig an) und Landepunkte/Missionswege der Satellitenkarte danach prüfen.
+- **GE2:** Auf Ground_Mission02 (Landschaft an) zeigen nach dem Direktstart alle 155 verdeckten Sperrfelder weder Fels noch Landmarke, bis die Kulisse nach etwa 115 Bildern (kopflos) steht; fehlt ein Modell, bleiben sie dauerhaft leer. Optionen: (a) Ladeanzeige bis `nodes_built` halten, (b) bei fehlendem Modell die Zellen freigeben und die betroffenen Stücke mit Blocker-Fels neu bauen, (c) Fels zeichnen und erst beim Stellen der Landmarke entfernen (Eingriff in die Sammelzeichnung). Empfehlung: (a) für das Ladefenster und (b) als Rückfall.
+
+### Bildbelege
+
+Nicht kopflos, 1280 × 720, Probe `scripts/tests/gelaende_review_capture_probe.gd`; Bilder liegen außerhalb des Projekts (siehe Bericht).
+
+- **GE2:** Ground_Mission02, Direktstart: im ersten Bild stehen 3 von 102 Landmarken, die verdeckten Sperrfelder zeigen freien Boden; nach dem Aufbau der Kulisse stehen alle. Unterschied deutlich sichtbar.
+- **GE4:** Streifenkarte 120 × 80, Stücke aus der Vorbereitung, Kamera 62: vorher 116 von 116 Geröllknoten sichtbar, nachher 0. Im Bild kaum sichtbar (rund 0,1 % abweichende Bildpunkte), weil das Geröll bei dieser Kamera klein ist; Nachweis daher vor allem über die Zählung.
+- **GE5:** Kulisse unter Nebel (`known_terrain`), Aussehen unverändert; Nachweis über die Zählung (0 Baumsuchen, Schreibvorgänge nur bei geändertem Nebelwert).
+- **GE6:** kein Bild, die Vorbereitungsansicht ist versteckt; nur strukturell geprüft.
