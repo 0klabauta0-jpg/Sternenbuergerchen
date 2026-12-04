@@ -8907,7 +8907,7 @@ func _restore_tile_from_undo_state(undo_state: Dictionary) -> Array[Vector2i]:
 
 
 ## Marker und Szenarioanker der E2-Objekte auf den gesicherten Stand zurücksetzen (Rückgängig und Wiederholen).
-func _restore_extern_anchors(state: Dictionary, marker_scope: Dictionary = {}) -> void:
+func _restore_extern_anchors(state: Dictionary, marker_scope: Dictionary) -> void:
 	if _terrain_map_data == null or _mission_scenario == null:
 		return
 	if EXTERN_UNDO.restore(state, _terrain_map_data, _mission_scenario, marker_scope):

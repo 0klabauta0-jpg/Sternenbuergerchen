@@ -102,7 +102,7 @@ static func capture(map_data: Object, scenario: Object) -> Dictionary:
 
 ## Stellt den Schnappschuss wieder her. Gibt true zurück, wenn sich etwas geändert hat.
 ## single_scope: einmalige Markertypen, die diese Transaktion besitzt (single_marker_scope); alle anderen bleiben stehen.
-static func restore(state: Dictionary, map_data: Object, scenario: Object, single_scope: Dictionary = {}) -> bool:
+static func restore(state: Dictionary, map_data: Object, scenario: Object, single_scope: Dictionary) -> bool:
 	if state.is_empty():
 		return false
 	var changed: bool = false
