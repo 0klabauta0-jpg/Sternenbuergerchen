@@ -12,6 +12,7 @@ const POLISA := "res://maps/polisa_station.json"
 ## die generierten r09-Theken und -Bänke; seit den Tripo-Originalläden und der Tripo-Zentralhalle
 ## entfernt author_layout.py diese Einrichtung (add_original_shops, add_tripo_production_lobby).
 const POLISA_FURNISHINGS := "res://art/polisar_r09_20261114/layout_tripo_clinic_compiled.json"
+const POLISA_LAYOUT_SOURCE := "res://art/polisar_r09_20261114/layout_tripo_clinic.json"
 const WRECK_ID := "freighter_wreck_01"
 const DIRECT_FIXTURES := {
 	ASCHENTAL: {"sat_wreck": [1.4 * SCALE.UNITS_PER_METER, 80], "freighter_hull": [SCALE.UNITS_PER_METER, 80]},
@@ -398,6 +399,7 @@ func _verify_polisa(map: TerrainMapData, dressing: Node3D, registry: Node) -> vo
 		_check(tile != null and not registry.is_walkable(cell),
 			"Polisa fitout %s at %s has a saved blocker (Hex %s)" % [item.kind, str(item.center), str(cell)])
 		counts[item.kind] = int(counts.get(item.kind, 0)) + 1
+	_verify_polisa_room_blockers(map, registry, origin, String(facts.get("revision", "")))
 	_check(shops.size() == facts.rooms.size() and counts.get("bed", 0) > 0 and counts.get("terminal", 0) > 0
 		and counts.get("cabinet", 0) > 0, "Polisa checks original shops plus bed, cabinet and terminal fitout")
 	var entrance: Vector2i = registry.world_to_grid(map.get_marker_position("trade_service"))
@@ -415,6 +417,104 @@ func _verify_polisa(map: TerrainMapData, dressing: Node3D, registry: Node) -> vo
 				accessible = true
 				break
 		_check(accessible, "Polisa furnished room " + String(room.id) + " has a walkable service approach")
+
+
+## Theken und Regale der Tripo-Läden sowie Wände und Möbel von Verwaltung und Klinik.
+## Die Ladensperren stehen nur in der unkompilierten Layoutdatei (build_candidate.py übernimmt
+## shop_modules[*].blocked_cells in die Karte und lässt sie in der kompilierten Datei weg).
+## Raumblocker: jedes Hex, dessen Fläche ein Blockerrechteck schneidet, ist gesperrt (dieselbe
+## Hex-gegen-Rechteck-Regel wie im Kompilierer).
+func _verify_polisa_room_blockers(map: TerrainMapData, registry: Node, origin: Vector2, revision: String) -> void:
+	var source: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(POLISA_LAYOUT_SOURCE))
+	_check(String(source.get("revision", "")) == revision, "Polisa layout source matches the compiled revision " + revision)
+	var shop_cells: Dictionary = {}
+	for shop_id: String in Dictionary(source.get("shop_modules", {})):
+		var cells: Array[Vector2i] = []
+		for raw: Array in source.shop_modules[shop_id].get("blocked_cells", []):
+			cells.append(Vector2i(int(raw[0]), int(raw[1])))
+		shop_cells[shop_id] = cells
+	var room_rects: Dictionary = {}
+	for room_id: String in ["administration", "medical"]:
+		var rects: Array[Rect2] = []
+		for bounds: Array in Dictionary(source.get(room_id, {})).get("blockers", []):
+			rects.append(Rect2(float(bounds[0]), float(bounds[1]), float(bounds[2]) - float(bounds[0]), float(bounds[3]) - float(bounds[1])))
+		room_rects[room_id] = rects
+	var tiles: Array = map.get_tiles()
+	var report := _polisa_blocker_report(registry, tiles, origin, shop_cells, room_rects)
+	for id: String in report.checked:
+		_check(int(report.checked[id]) > 0 and Array(report.open[id]).is_empty(),
+			"Polisa %s blocks all %d saved cells (open: %s)" % [id, int(report.checked[id]), str(report.open[id])])
+	_check(shop_cells.size() == 5 and room_rects.administration.size() > 0 and room_rects.medical.size() > 0,
+		"Polisa checks five shop modules plus administration and clinic blockers")
+	# Selbsttest im Speicher: eine begehbar gemachte Ladenzelle muss die Prüfung rot machen.
+	var probe_cell := Vector2i(2147483647, 2147483647)
+	for cell: Vector2i in shop_cells.get("infantry", []):
+		if registry.get_tile_at_grid(cell) != null:
+			probe_cell = cell
+			break
+	var probe_tile := registry.get_tile_at_grid(probe_cell) as TerrainTileData
+	if probe_tile == null:
+		_check(false, "Polisa blocker self-test finds a saved infantry cell")
+		return
+	var saved_walkable: bool = probe_tile.walkable
+	probe_tile.walkable = true
+	var mutated := _polisa_blocker_report(registry, tiles, origin, shop_cells, room_rects)
+	probe_tile.walkable = saved_walkable
+	_check(Array(mutated.open.infantry).has(probe_cell) and not registry.is_walkable(probe_cell),
+		"Polisa blocker check turns red for an in-memory walkable shop cell %s" % str(probe_cell))
+
+
+func _polisa_blocker_report(registry: Node, tiles: Array, origin: Vector2, shop_cells: Dictionary, room_rects: Dictionary) -> Dictionary:
+	var checked := {}
+	var open := {}
+	for shop_id: String in shop_cells:
+		checked[shop_id] = 0
+		open[shop_id] = []
+		for cell: Vector2i in shop_cells[shop_id]:
+			if registry.get_tile_at_grid(cell) == null:
+				continue
+			checked[shop_id] += 1
+			if registry.is_walkable(cell):
+				open[shop_id].append(cell)
+	for room_id: String in room_rects:
+		checked[room_id] = 0
+		open[room_id] = []
+	for tile: TerrainTileData in tiles:
+		var cell := Vector2i(tile.grid_position)
+		var local := HEX.axial_to_plane(Vector2(cell)) - origin
+		for room_id: String in room_rects:
+			for bounds: Rect2 in room_rects[room_id]:
+				if _hex_overlaps_rect(local, bounds):
+					checked[room_id] += 1
+					if registry.is_walkable(cell):
+						open[room_id].append(cell)
+					break
+	return {"checked": checked, "open": open}
+
+
+## Trennachsentest wie overlaps() in art/polisar_r09_20261114/build_candidate.py.
+func _hex_overlaps_rect(center: Vector2, bounds: Rect2) -> bool:
+	if absf(center.x - bounds.get_center().x) > bounds.size.x * 0.5 + 0.6 or absf(center.y - bounds.get_center().y) > bounds.size.y * 0.5 + 0.6:
+		return false
+	var poly: Array[Vector2] = []
+	for i in 6:
+		var angle := deg_to_rad(30.0 + 60.0 * i)
+		poly.append(center + Vector2(cos(angle), sin(angle)) / sqrt(3.0))
+	var box: Array[Vector2] = [bounds.position, Vector2(bounds.end.x, bounds.position.y), bounds.end, Vector2(bounds.position.x, bounds.end.y)]
+	var axes: Array[Vector2] = [Vector2(1, 0), Vector2(0, 1)]
+	for i in 6:
+		var a := poly[i]
+		var b := poly[(i + 1) % 6]
+		axes.append(Vector2(a.y - b.y, b.x - a.x))
+	for axis: Vector2 in axes:
+		var a_min := INF; var a_max := -INF; var b_min := INF; var b_max := -INF
+		for p: Vector2 in poly:
+			a_min = minf(a_min, p.dot(axis)); a_max = maxf(a_max, p.dot(axis))
+		for p: Vector2 in box:
+			b_min = minf(b_min, p.dot(axis)); b_max = maxf(b_max, p.dot(axis))
+		if a_max <= b_min + 1e-6 or b_max <= a_min + 1e-6:
+			return false
+	return true
 
 
 func _prop_spec(props: Array, id: String) -> Dictionary:
