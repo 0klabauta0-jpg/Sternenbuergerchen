@@ -123,6 +123,12 @@ Dieser Contract beschreibt den ersten stabilen Asset-Authoring-Workflow fuer den
 - Markerposition, Tile-Asset und Scenario-Gate duerfen verbunden werden; Door-State, Computer-Fortschritt und Capture-Erfolg bleiben Runtime-/`SimulationRoot`-Wahrheit.
 - Der Editor darf diese Punkte sichtbar labeln und validieren, aber keine Mission als abgeschlossen, geoeffnet oder gehalten markieren.
 
+## E2-Objekte und Marker in der Historie (04.12.2026)
+- Ein E2-Objekt (Kiste, Bodenfund, Haendler, Gegnergruppe, Vorkommen, Markerobjekt wie „Landepunkt Spieler") besitzt Anker ausserhalb seiner Kachel: Marker in der Karte, Eintraege im Szenario (`scripts/editor/editor_bestuecken.gd`).
+- Ankermarker folgen ihrem Objekt. Der Abgleich nach Rueckgaengig/Wiederholen und vor dem Speichern setzt sie auf die Kachel des Objekts. Das Marker-Werkzeug versetzt oder loescht einen Ankermarker deshalb nicht, sondern meldet das Feld des Objekts; verschoben oder entfernt wird das Objekt.
+- Ein Kachel-Undo setzt Ankermarker nur fuer E2-Objekte auf Kacheln derselben Transaktion zurueck. Einmalige Marker (Landepunkt Spieler, Startpunkt Gegner, Einsatzziel …), die mit dem Marker-Werkzeug angelegt oder gezogen wurden, bleiben bei fremden Undo-/Redo-Schritten stehen.
+- Marker haben keinen eigenen Undo-Schritt.
+
 ## Scale
 - Neue Objekt-/Struktur-Assets koennen mit einem Platzierungs-Scale gepinselt werden.
 - Der gespeicherte Tile-Wert ist `object_scale`.

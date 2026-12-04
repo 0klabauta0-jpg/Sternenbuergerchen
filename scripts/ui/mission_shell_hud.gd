@@ -28,6 +28,11 @@ const TOAST_INFO_SECONDS: float = 3.0
 const TOAST_IMPORTANT_SECONDS: float = 6.0
 const TOAST_DANGER_SECONDS: float = 30.0
 const TOAST_MAX: int = 3
+## HU1: Gefahr wird nie verdrängt. Stehen schon TOAST_MAX Gefahr-Karten, warten weitere (höchstens so viele, gleicher Text
+## nur einmal) auf einen Platz; die jüngste rückt zuerst nach, bei Überlauf fällt die älteste wartende weg.
+const TOAST_DANGER_PENDING_MAX: int = 20
+## HU2: Obergrenze der gemerkten Ereignis-IDs (sonst nur IDs, die noch im Protokoll stehen; Protokoll kürzt auf 100).
+const SEEN_EVENTS_MAX: int = 256
 ## Runde 4: Stapel 420 breit (Gefahr klar dominant), Info und Wichtig 360 rechtsbündig darin.
 const TOAST_WIDTH: float = 480.0
 const TOAST_SMALL_WIDTH: float = 360.0
@@ -61,6 +66,7 @@ var _seen_events: Dictionary = {}
 var _events_primed: bool = false
 var _last_toast_event_revision: int = -1
 var _toast_until: Dictionary = {}
+var _pending_dangers: Array[String] = []
 var _path_points: PackedVector2Array = PackedVector2Array()
 var _target_point: Vector2 = Vector2.INF
 var _arrows: Array = []
@@ -769,13 +775,28 @@ func _refresh_toasts() -> void:
 		var until: float = float(_toast_until.get(toast.get_instance_id(), 0.0))
 		if until > 0.0 and now >= until and (toast as Control).visible and not bool(toast.get_meta("o10_closing", false)):
 			_close_toast(toast as Control)
-	if not _controller.has_method("get_tactical_event_log_snapshot"):
+	if not _controller.has_method("get_tactical_event_log_entries_since"):
 		return
 	if _controller.has_method("get_tactical_event_log_revision"):
 		var revision: int = int(_controller.call("get_tactical_event_log_revision"))
 		if revision == _last_toast_event_revision: return
-		_last_toast_event_revision = revision
-	var entries: Array = Array(_controller.call("get_tactical_event_log_snapshot", {"limit": 8, "newest_first": true}))
+	# HU2: ab der zuletzt gelesenen Revision lesen statt nur die 8 neuesten (auch nach ausgeblendeter Oberfläche).
+	var delta: Dictionary = Dictionary(_controller.call("get_tactical_event_log_entries_since", _last_toast_event_revision))
+	if delta.is_empty():
+		return
+	_last_toast_event_revision = int(delta.get("revision", _last_toast_event_revision))
+	var entries: Array = Array(delta.get("entries", []))
+	# Gesehene IDs nur, solange sie im Protokoll stehen: gekürzte entfernen, beim Rückfall (reset) auf den Bestand kürzen.
+	if bool(delta.get("reset", false)):
+		var current: Dictionary = {}
+		for entry_variant in entries:
+			current[String(Dictionary(entry_variant).get("event_id", ""))] = true
+		for event_id in _seen_events.keys():
+			if not current.has(event_id):
+				_seen_events.erase(event_id)
+	else:
+		for event_id in Array(delta.get("removed_ids", [])):
+			_seen_events.erase(String(event_id))
 	var fresh: Array = []
 	for entry_variant in entries:
 		var entry := Dictionary(entry_variant)
@@ -784,8 +805,20 @@ func _refresh_toasts() -> void:
 			continue
 		_seen_events[event_id] = true
 		if _events_primed:
-			fresh.push_front(entry)
+			fresh.append(entry)
 	_events_primed = true
+	while _seen_events.size() > SEEN_EVENTS_MAX:
+		_seen_events.erase(_seen_events.keys()[0])
+	# Zeitliche Reihenfolge wie im Protokoll (created_msec, dann event_id).
+	fresh.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_time: int = int(a.get("created_msec", 0))
+		var b_time: int = int(b.get("created_msec", 0))
+		if a_time == b_time:
+			return String(a.get("event_id", "")) < String(b.get("event_id", ""))
+		return a_time < b_time)
+	var candidates: Array = []
+	var others := 0
+	var infos := 0
 	for entry in fresh:
 		var tier := tier_for_severity(String(entry.get("severity", "")))
 		var text := String(entry.get("short_text", "")).strip_edges()
@@ -793,17 +826,59 @@ func _refresh_toasts() -> void:
 			text = String(entry.get("detail_text", "")).strip_edges()
 		if tier.is_empty() or text.is_empty():
 			continue
-		show_toast(text, tier)
+		candidates.append([text, tier])
+		if tier != TIER_DANGER:
+			others += 1
+		if tier == TIER_INFO:
+			infos += 1
+	# Nachholen: alle Gefahr-Meldungen, von den übrigen höchstens TOAST_MAX (der Rest steht im Protokoll). Stufe vor Alter:
+	# zuerst die ältesten Infos überspringen, erst dann die ältesten Wichtig-Meldungen; sonst bleibt die zeitliche Reihenfolge.
+	var excess: int = maxi(others - TOAST_MAX, 0)
+	var skip_infos: int = mini(excess, infos)
+	var skip_important: int = excess - skip_infos
+	for item in candidates:
+		if item[1] == TIER_INFO and skip_infos > 0:
+			skip_infos -= 1
+			continue
+		if item[1] == TIER_IMPORTANT and skip_important > 0:
+			skip_important -= 1
+			continue
+		show_toast(String(item[0]), String(item[1]))
 
 
-## Blendet eine Meldung ein (auch für Prüfer und Aufnahmen). Gibt die Meldungskarte zurück.
+## Blendet eine Meldung ein (auch für Prüfer und Aufnahmen). Gibt die Meldungskarte zurück; null, wenn keine Karte gleicher
+## oder niedrigerer Stufe Platz macht (Info/Wichtig entfallen und stehen im Protokoll, Gefahr wartet auf einen freien Platz).
 func show_toast(text: String, tier: String) -> Control:
+	if tier == TIER_DANGER:
+		# Gleicher Text als sichtbare, nicht schließende Gefahr-Karte: keine zweite Karte, Laufzeit beginnt neu.
+		for toast in _toasts.get_children():
+			if String(toast.get_meta("o10_tier", "")) != TIER_DANGER or bool(toast.get_meta("o10_closing", false)):
+				continue
+			var shown := toast.find_child("Text", true, false) as Label
+			if shown != null and shown.text == text:
+				_toast_until[toast.get_instance_id()] = Time.get_ticks_msec() / 1000.0 + TOAST_DANGER_SECONDS
+				return toast as Control
+		# Gleicher Text wartet nur einmal: der vorhandene Eintrag rückt an die jüngste Stelle.
+		_pending_dangers.erase(text)
+	# HU1: Bei vollem Stapel zuerst schließende Karten, dann die älteste Info, dann die älteste Wichtig-Karte verdrängen; Gefahr nie.
+	# Stufe vor Alter: eine Meldung verdrängt nur Karten gleicher oder niedrigerer Stufe (Info also keine Wichtig-Karte).
 	while _toasts.get_child_count() >= TOAST_MAX:
-		var oldest := _toasts.get_child(0)
-		_toasts.remove_child(oldest)
-		_toast_until.erase(oldest.get_instance_id())
-		oldest.queue_free()
+		var victim := _toast_to_evict(tier)
+		if victim == null:
+			break
+		_toasts.remove_child(victim)
+		_toast_until.erase(victim.get_instance_id())
+		# Eine schließende Karte gibt ihr eigener Zeitgeber frei (_close_toast).
+		if not bool(victim.get_meta("o10_closing", false)):
+			victim.queue_free()
 	var danger := tier == TIER_DANGER
+	if _toasts.get_child_count() >= TOAST_MAX:
+		if danger:
+			_pending_dangers.append(text)
+			if _pending_dangers.size() > TOAST_DANGER_PENDING_MAX:
+				_pending_dangers.pop_front()
+			_update_danger_counter()
+		return null
 	var card := PanelContainer.new()
 	card.name = "Meldung_%s" % tier
 	card.set_meta("o10_tier", tier)
@@ -880,7 +955,37 @@ func show_toast(text: String, tier: String) -> Control:
 	_toast_until[card.get_instance_id()] = Time.get_ticks_msec() / 1000.0 + seconds
 	# Nur Deckkraft: die Lage gehört dem Stapel (VBoxContainer); eine Lage-Bewegung würde neue Karten übereinanderlegen.
 	UiMotion.fade_in(card)
+	if danger:
+		_update_danger_counter()
 	return card
+
+
+## HU1: Verdrängungsreihenfolge – schließende Karte, älteste Info, älteste Wichtig (nur für Wichtig oder Gefahr).
+## Gefahr-Karten nie (null).
+func _toast_to_evict(incoming_tier: String) -> Control:
+	var order: Array = ["closing", TIER_INFO]
+	if incoming_tier != TIER_INFO:
+		order.append(TIER_IMPORTANT)
+	for wanted in order:
+		for toast in _toasts.get_children():
+			var closing: bool = bool(toast.get_meta("o10_closing", false))
+			if (wanted == "closing" and closing) or (not closing and String(toast.get_meta("o10_tier", "")) == wanted):
+				return toast as Control
+	return null
+
+
+## HU1: Die jüngste sichtbare Gefahr-Karte nennt im Titel die Zahl der wartenden Gefahr-Meldungen.
+func _update_danger_counter() -> void:
+	var newest: Label = null
+	for toast in _toasts.get_children():
+		if String(toast.get_meta("o10_tier", "")) != TIER_DANGER or bool(toast.get_meta("o10_closing", false)):
+			continue
+		var title := toast.find_child("Titel", true, false) as Label
+		if title != null:
+			title.text = "Gefahr"
+			newest = title
+	if newest != null and not _pending_dangers.is_empty():
+		newest.text = "Gefahr · +%d weitere" % _pending_dangers.size()
 
 
 func _close_toast(card: Control) -> void:
@@ -892,3 +997,7 @@ func _close_toast(card: Control) -> void:
 	get_tree().create_timer(UiTokens.T_150, true, false, true).timeout.connect(func() -> void:
 		if is_instance_valid(card):
 			card.queue_free())
+	# HU1: Die jüngste wartende Gefahr-Meldung rückt auf den frei gewordenen Platz (jüngste Lage zuerst).
+	if not _pending_dangers.is_empty():
+		show_toast(_pending_dangers.pop_back(), TIER_DANGER)
+	_update_danger_counter()

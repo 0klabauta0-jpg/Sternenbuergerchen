@@ -70,6 +70,11 @@ static func _write_bytes_locked(absolute: String, data: PackedByteArray, write_o
 			return ERR_UNAVAILABLE
 		var backend = ClassDB.instantiate("NativeFileExchange")
 		var backup := temporary + ".backup"
+		# Nur ein bestaetigtes ERR_FILE_NOT_FOUND gilt als "Ziel fehlt"; jeder andere Lesefehler gilt als vorhanden.
+		var target_probe := FileAccess.open(absolute, FileAccess.READ)
+		var target_was_missing := target_probe == null and FileAccess.get_open_error() == ERR_FILE_NOT_FOUND
+		if target_probe != null:
+			target_probe.close()
 		var exchange: Dictionary = exchange_operation.call(temporary, absolute, backup) if exchange_operation.is_valid() else backend.call("replace_file", temporary, absolute, backup)
 		if bool(exchange.get("ok", false)):
 			if bool(exchange.get("backup_retained", false)):
@@ -78,6 +83,10 @@ static func _write_bytes_locked(absolute: String, data: PackedByteArray, write_o
 		elif bool(exchange.get("backup_retained", false)):
 			push_warning("Speichern fehlgeschlagen; Sicherung erhalten: %s (Windows %s)." % [backup, str(exchange.get("win32_error", "?"))])
 			return ERR_BUSY
+		elif not bool(exchange.get("target_present", true)) and target_was_missing and not FileAccess.file_exists(absolute):
+			# Erstes Speichern, Verschieben gescheitert: nichts ging verloren, also Temp-Datei weg und Sperre frei.
+			push_warning("Erstes Speichern fehlgeschlagen (Windows %s); nichts ging verloren: %s" % [str(exchange.get("win32_error", "?")), absolute])
+			replace_error = ERR_FILE_CANT_WRITE
 		elif not bool(exchange.get("target_present", true)):
 			push_warning("Speichern fehlgeschlagen; temporaere Datei erhalten: %s (Windows %s)." % [temporary, str(exchange.get("win32_error", "?"))])
 			return ERR_BUSY

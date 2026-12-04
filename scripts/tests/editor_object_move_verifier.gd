@@ -48,6 +48,15 @@ func click(grid: Vector2i) -> void:
 	editor.call("_unhandled_input", event)
 
 
+func history_key(keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.pressed = true
+	event.ctrl_pressed = true
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	editor.call("_unhandled_input", event)
+
+
 func _run() -> void:
 	root.size = Vector2i(1600, 900)
 	var path: String = "user://object_move_%d/map.json" % OS.get_process_id()
@@ -123,6 +132,23 @@ func _run() -> void:
 	escape.physical_keycode = KEY_ESCAPE
 	editor.call("_unhandled_input", escape)
 	check(String(editor.get("_building_move_id")).is_empty() and obj(a) == OBJECT, "Escape bricht ohne Aenderung ab")
+
+	# Strg+Z / Strg+Y waehrend des Verschiebens beenden den Modus (Befund ED8, Code-Review 04.12.2026)
+	var d := Vector2i(15, 10)
+	place(OBJECT, d)
+	editor.call("_select_grid_with_selection_tool", d, false)
+	editor.call("_begin_building_move")
+	check(String(editor.get("_building_move_id")).begins_with("obj:"), "ED8: Objekt-Verschieben gestartet")
+	history_key(KEY_Z)
+	check(obj(d).is_empty(), "ED8: Strg+Z nimmt das Platzieren zurueck")
+	check(String(editor.get("_building_move_id")).is_empty(), "ED8: Strg+Z beendet das Objekt-Verschieben")
+	click(Vector2i(17, 12))
+	check(not String(editor.get("_building_feedback_text")).contains("kein verschiebbares"), "ED8: Klick danach meldet nicht 'kein verschiebbares Objekt' (%s)" % String(editor.get("_building_feedback_text")))
+	editor.call("_select_grid_with_selection_tool", a, false)
+	editor.call("_begin_building_move")
+	check(String(editor.get("_building_move_id")).begins_with("obj:"), "ED8: Objekt-Verschieben erneut gestartet")
+	history_key(KEY_Y)
+	check(obj(d) == OBJECT and String(editor.get("_building_move_id")).is_empty(), "ED8: Strg+Y stellt das Objekt wieder her und beendet den Modus")
 
 	# Missionsobjekt behaelt seine Eigenschaften
 	var k := Vector2i(4, 14)

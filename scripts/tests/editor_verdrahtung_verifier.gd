@@ -6,6 +6,7 @@ extends SceneTree
 const EDITOR_SCENE: PackedScene = preload("res://scenes/editor/map_editor.tscn")
 const BUILDING_AUTHORING: GDScript = preload("res://scripts/editor/building_layout_authoring.gd")
 const MISSION_SCENARIO_DATA: GDScript = preload("res://scripts/mission/mission_scenario_data.gd")
+const EXTERN_UNDO: GDScript = preload("res://scripts/editor/editor_extern_undo.gd")
 const PREFS_SCRATCH: String = "user://editor_verdrahtung_verifier_prefs.json"
 const MAP_SCRATCH: String = "user://editor_verdrahtung_verifier_map.json"
 const SCENARIO_SCRATCH: String = "user://editor_verdrahtung_verifier_scenario.json"
@@ -38,6 +39,7 @@ func _run() -> void:
 	await _check_crate_flow()
 	await _check_group_flow()
 	await _check_eraser_undo()
+	await _check_single_marker_undo()
 	await _check_buildings()
 	await _check_panel_fit(Vector2i(1920, 1080))
 	await _check_panel_fit(Vector2i(1280, 720))
@@ -353,6 +355,86 @@ func _check_eraser_undo() -> void:
 	_check(String(_tile(editor, other).object_type_id) == "e2_bodenfund" and _point(editor, "e2_crate_10_10").is_empty() and not _point(editor, "e2_loot_10_10").is_empty(), "Ueberschreiben mit Bodenfund tauscht den Anker")
 	await _press_key(KEY_Z, true)
 	_check(String(_tile(editor, other).object_type_id) == "e2_kiste" and not _point(editor, "e2_crate_10_10").is_empty() and _point(editor, "e2_loot_10_10").is_empty(), "Strg+Z stellt die Kiste samt Anker wieder her")
+	editor.queue_free()
+	await process_frame
+
+
+# --- 3b: Kachel-Undo und einmalige Marker (Befund ED2, Code-Review 04.12.2026) --------------------------------------
+
+func _paint_object(editor, type_id: String, grid: Vector2i) -> void:
+	editor.call("set_palette_type_for_authoring", type_id)
+	editor.set("_last_painted_grid", Vector2i(-1, -1))
+	editor.call("_apply_brush_at_world_position", _tile(editor, grid).world_position)
+	editor.call("commit_undo_transaction")
+	await _settle(2)
+
+
+func _marker_at(editor, marker_id: String) -> Vector2:
+	return Vector2(_map(editor).call("get_marker_position", marker_id, Vector2(-9999.0, -9999.0)))
+
+
+func _add_marker_with_tool(editor, marker_type: String) -> bool:
+	var option: OptionButton = editor.call("_get_add_marker_type_option_button")
+	if option == null:
+		return false
+	for index in range(option.item_count):
+		if String(option.get_item_metadata(index)) == marker_type:
+			option.select(index)
+			return bool(editor.call("_add_marker_of_selected_type"))
+	return false
+
+
+func _check_single_marker_undo() -> void:
+	var editor = await _open_editor(Vector2i(24, 24))
+	_check(_scenario(editor) != null, "Nacharbeit 6: neue Karte hat sofort ein Szenario (Anker-Sicherung beim ersten E2-Objekt moeglich)")
+	if _map(editor).call("has_marker", "spawn_alpha"):
+		_map(editor).call("remove_marker", "spawn_alpha")
+	# a) Pinselstrich, dann Landepunkt mit dem Marker-Werkzeug anlegen, dann Strg+Z fuer den Strich
+	await _paint_object(editor, "station_container_wide", Vector2i(4, 4))
+	_check(String(_tile(editor, Vector2i(4, 4)).object_type_id) == "station_container_wide", "ED2: Pinselstrich setzt ein Objekt")
+	_check(await _add_marker_with_tool(editor, "spawn_alpha"), "ED2: Marker-Werkzeug legt 'Landepunkt Spieler' an")
+	var tool_position: Vector2 = _marker_at(editor, "spawn_alpha")
+	await _press_key(KEY_Z, true)
+	_check(String(_tile(editor, Vector2i(4, 4)).object_type_id).is_empty(), "ED2: Strg+Z nimmt den Pinselstrich zurueck")
+	_check(_map(editor).call("has_marker", "spawn_alpha") and _marker_at(editor, "spawn_alpha") == tool_position, "ED2: Strg+Z laesst den Werkzeug-Landepunkt stehen (%s)" % str(_marker_at(editor, "spawn_alpha")))
+	# b) Pinselstrich, dann vorhandenen Landepunkt ziehen, dann Strg+Z
+	await _paint_object(editor, "station_container_wide", Vector2i(6, 6))
+	var drag_target: Vector2 = _tile(editor, Vector2i(14, 12)).world_position
+	_check(bool(editor.call("_move_marker_to_world_position", "spawn_alpha", drag_target)), "ED2: Landepunkt mit dem Marker-Werkzeug gezogen")
+	await _press_key(KEY_Z, true)
+	_check(String(_tile(editor, Vector2i(6, 6)).object_type_id).is_empty() and _marker_at(editor, "spawn_alpha") == drag_target, "ED2: Strg+Z fuer den Strich laesst den gezogenen Landepunkt am neuen Ort (%s)" % str(_marker_at(editor, "spawn_alpha")))
+	# c) Echter E2-Anker: ueber die Palette gesetzter Landepunkt folgt seiner Kachel
+	var e2_grid := Vector2i(9, 9)
+	await _paint_object(editor, "e2_marker_spawn_alpha", e2_grid)
+	var e2_position: Vector2 = _tile(editor, e2_grid).world_position
+	_check(String(_tile(editor, e2_grid).object_type_id) == "e2_marker_spawn_alpha" and _marker_at(editor, "spawn_alpha") == e2_position, "ED2: E2-Landepunkt gesetzt, Marker steht auf seiner Kachel")
+	await _press_key(KEY_Z, true)
+	_check(String(_tile(editor, e2_grid).object_type_id).is_empty() and _marker_at(editor, "spawn_alpha") == drag_target, "ED2: Strg+Z nimmt den E2-Landepunkt samt Markerumzug zurueck (%s)" % str(_marker_at(editor, "spawn_alpha")))
+	await _press_key(KEY_Y, true)
+	_check(String(_tile(editor, e2_grid).object_type_id) == "e2_marker_spawn_alpha" and _marker_at(editor, "spawn_alpha") == e2_position, "ED2: Strg+Y setzt E2-Landepunkt und Marker wieder")
+	await _press_key(KEY_Z, true)
+	_map(editor).call("remove_marker", "spawn_alpha")
+	await _paint_object(editor, "e2_marker_spawn_alpha", e2_grid)
+	_check(_map(editor).call("has_marker", "spawn_alpha"), "ED2: E2-Landepunkt ohne Vorgaenger legt den Marker an")
+	await _press_key(KEY_Z, true)
+	_check(String(_tile(editor, e2_grid).object_type_id).is_empty() and not _map(editor).call("has_marker", "spawn_alpha"), "ED2: Strg+Z entfernt den neu angelegten E2-Landepunkt samt Marker")
+	# Nacharbeit 2: Ankermarker eines E2-Objekts laesst sich im Marker-Werkzeug weder versetzen noch loeschen.
+	await _paint_object(editor, "e2_marker_spawn_alpha", e2_grid)
+	_check(not _add_marker_with_tool(editor, "spawn_alpha") and String(editor.get("_selected_marker_id")) == "spawn_alpha", "Nacharbeit 2: 'hinzufuegen' waehlt den vorhandenen Ankermarker")
+	var moved: bool = bool(editor.call("_move_marker_to_world_position", "spawn_alpha", _tile(editor, Vector2i(15, 15)).world_position))
+	var feedback: String = String(editor.get("_marker_feedback_text"))
+	print("INFO: Ankermarker nach Versetzversuch bei %s (Kachel %s)" % [str(_marker_at(editor, "spawn_alpha")), str(e2_position)])
+	_check(not moved and _marker_at(editor, "spawn_alpha") == e2_position and feedback.contains("9,9") and feedback.contains("Objekt"), "Nacharbeit 2: Versetzen des Ankermarkers wird abgelehnt (%s)" % feedback)
+	_check(not bool(editor.call("_delete_selected_marker")) and _map(editor).call("has_marker", "spawn_alpha"), "Nacharbeit 2: Loeschen des Ankermarkers wird abgelehnt (%s)" % String(editor.get("_marker_feedback_text")))
+	await _paint_object(editor, "station_container_wide", Vector2i(3, 12))
+	await _press_key(KEY_Z, true)
+	_check(_marker_at(editor, "spawn_alpha") == e2_position, "Nacharbeit 2: Ankermarker bleibt nach fremdem Strg+Z auf seiner Kachel (%s)" % str(_marker_at(editor, "spawn_alpha")))
+	# Nacharbeit 3: restore verlangt den Markerumfang ausdruecklich (kein stiller Standardwert).
+	var restore_defaults: int = -1
+	for method in EXTERN_UNDO.get_script_method_list():
+		if String(method.get("name", "")) == "restore":
+			restore_defaults = Array(method.get("default_args", [])).size()
+	_check(restore_defaults == 0, "Nacharbeit 3: EXTERN_UNDO.restore hat keinen Standardwert fuer den Markerumfang (%d)" % restore_defaults)
 	editor.queue_free()
 	await process_frame
 

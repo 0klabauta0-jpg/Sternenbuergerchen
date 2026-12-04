@@ -34,7 +34,9 @@ Jede erfolgreiche Operation speichert Presentation und betroffene Tile-
 Snapshots in der vorhandenen Editor-Undo-Historie. Ein Strg+Z stellt Modelle,
 Reservierungen, Untergrund und vorherige Auswahl gemeinsam wieder her.
 Abgelehnte Operationen erzeugen keinen Undo-Schritt. Normale Terrain- und
-Gebaeudeaktionen koennen in derselben Historie abwechseln.
+Gebaeudeaktionen koennen in derselben Historie abwechseln. Ein Schritt nur mit
+Gebaeudeplan (begehbare Bausteine aendern keine Kachel) ist ein vollwertiger
+Undo-/Redo-Schritt: 3D-Ansicht und beide Stapel folgen (04.12.2026, ED1).
 
 Begehbare Bausteine (Katalogfeld `begehbar: true`, Editor S5 01.12.2026, z. B.
 die Polisa-Laeden) werden wie Gebaeude als Ganzes gesetzt, gewaehlt, gedreht,
@@ -46,7 +48,7 @@ Bepinseln einzelner Felder darunter gesperrt.
 ## Bedienung
 - Palette `Gebaeude`: Habitat oder Freihafenhalle auswaehlen, auf freien Boden klicken.
 - Auswahlwerkzeug oder Rechtsklick: eine reservierte Zelle waehlt das ganze Gebaeude.
-- `Verschieben`: Ziel auf der Karte anklicken; Escape bricht ohne Mutation ab. Werkzeug-/Vorlagenwechsel und Entfernen beenden den Modus ebenfalls.
+- `Verschieben`: Ziel auf der Karte anklicken; Escape bricht ohne Mutation ab. Werkzeug-/Vorlagenwechsel, Entfernen sowie Strg+Z/Strg+Y beenden den Modus ebenfalls (auch beim Einfeld-Objekt).
 - `-90°`/`+90°` und `-15°`/`+15°`: ausgewaehltes Gebaeude samt Footprint drehen (Drehwerkzeug: Klick 15 Grad, Umschalt 90 Grad, Strg zurueck).
 - Massstab-Feld im Eigenschaftsbereich: ausgewaehltes Gebaeude samt Footprint skalieren; je Aenderung ein Undo-Schritt, abgelehnt bleibt der alte Wert stehen.
 - `Entfernen`, Delete oder Radierer: ganzes Gebaeude entfernen; Strg+Z stellt es wieder her.
@@ -62,4 +64,7 @@ setzt normale Objekte zuerst, damit spaetere Objektkollisionen erkannt werden.
 Der Editor startet mit der bearbeitbaren64er-Station. Die feste GM01-Buehne
 und Basisraeume mit eigener Feinnavigation bleiben geschuetzt. Unbekannte
 migrierte Layouts ohne sichere Untergrunddaten werden nicht freigegeben.
-Kein Redo, Innenraum-/Tuerbau, Runtimebau oder automatische Releasefreigabe.
+Gebaeudeschritte lassen sich ueber die gemeinsame Editor-Historie rueckgaengig machen
+und wiederholen (Strg+Z, Strg+Y bzw. Strg+Umschalt+Z); Redo stellt auch die Auswahl
+des Gebaeudes wieder her. Kein Innenraum-/Tuerbau, Runtimebau oder automatische
+Releasefreigabe.

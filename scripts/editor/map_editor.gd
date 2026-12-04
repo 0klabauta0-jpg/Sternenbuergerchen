@@ -7345,10 +7345,23 @@ func _add_marker_of_selected_type() -> bool:
 	return true
 
 
+## Ankermarker eines E2-Objekts folgen ihrer Kachel (Abgleich nach Undo/Redo und vor dem Speichern).
+## Das Marker-Werkzeug versetzt oder loescht sie deshalb nicht, sondern verweist auf das Objekt.
+func _reject_anchor_marker_edit(marker_id: String, action_hint: String) -> bool:
+	if not EXTERN_UNDO.is_anchor_marker(_terrain_map_data, marker_id):
+		return false
+	var grid: Vector2i = EXTERN_UNDO.anchor_tile_grid(_terrain_map_data, marker_id)
+	var where: String = " auf Feld %d,%d" % [grid.x, grid.y] if grid != Vector2i(-1, -1) else ""
+	_set_marker_feedback("Dieser Marker gehört zum Objekt%s. %s" % [where, action_hint])
+	return true
+
+
 func _delete_selected_marker() -> bool:
 	if _reject_fixed_authored_layout_edit():
 		return false
 	if _terrain_map_data == null or _selected_marker_id.is_empty() or not bool(_terrain_map_data.call("has_marker", _selected_marker_id)):
+		return false
+	if _reject_anchor_marker_edit(_selected_marker_id, "Lösche das Objekt."):
 		return false
 	_terrain_map_data.call("remove_marker", _selected_marker_id)
 	_mark_dirty(true)
@@ -7480,6 +7493,8 @@ func _move_marker_to_world_position(marker_id: String, world_position: Vector2, 
 	if _reject_fixed_authored_layout_edit():
 		return false
 	if _terrain_map_data == null or marker_id.is_empty():
+		return false
+	if _reject_anchor_marker_edit(marker_id, "Verschiebe das Objekt."):
 		return false
 	var snapped_position = _snap_world_position_to_tile_center(world_position)
 	if snapped_position == null:
@@ -8869,6 +8884,8 @@ func _restore_tile_from_undo_state(undo_state: Dictionary) -> Array[Vector2i]:
 			"grid_position": undo_state.get("grid_position", Vector2i(-1, -1)),
 			"tile_dict": undo_state.get("tile_dict", {}),
 		}]
+	# Einmalige Marker nur anfassen, wenn eine Kachel dieser Transaktion ihr E2-Objekt traegt (Befund ED2, 04.12.2026).
+	var marker_scope: Dictionary = EXTERN_UNDO.single_marker_scope(tile_states, _terrain_map_data) if undo_state.has("extern_before") else {}
 
 	for tile_state_variant in tile_states:
 		var tile_state: Dictionary = Dictionary(tile_state_variant)
@@ -8900,15 +8917,15 @@ func _restore_tile_from_undo_state(undo_state: Dictionary) -> Array[Vector2i]:
 	if undo_state.has("wall_gate_before"):
 		_restore_wall_gate_authoring(undo_state.wall_gate_before)
 	if undo_state.has("extern_before") and not restored_grids.is_empty():
-		_restore_extern_anchors(Dictionary(undo_state.get("extern_before", {})))
+		_restore_extern_anchors(Dictionary(undo_state.get("extern_before", {})), marker_scope)
 	return restored_grids
 
 
 ## Marker und Szenarioanker der E2-Objekte auf den gesicherten Stand zurücksetzen (Rückgängig und Wiederholen).
-func _restore_extern_anchors(state: Dictionary) -> void:
+func _restore_extern_anchors(state: Dictionary, marker_scope: Dictionary) -> void:
 	if _terrain_map_data == null or _mission_scenario == null:
 		return
-	if EXTERN_UNDO.restore(state, _terrain_map_data, _mission_scenario):
+	if EXTERN_UNDO.restore(state, _terrain_map_data, _mission_scenario, marker_scope):
 		_mark_scenario_dirty(true)
 		_refresh_marker_overlay()
 		_refresh_marker_editor_controls()
@@ -8935,10 +8952,13 @@ func _undo_last_change() -> void:
 		return
 
 	var undo_state: Dictionary = Dictionary(_undo_stack.pop_back())
+	_cancel_building_move() # Befund ED8: Rueckgaengig beendet jedes laufende Verschieben.
 	_redo_stack.append(_capture_inverse_terrain_transaction(undo_state))
 	_last_undo_state = Dictionary(_undo_stack[_undo_stack.size() - 1]) if not _undo_stack.is_empty() else {}
 	var restored_grids: Array[Vector2i] = _restore_tile_from_undo_state(undo_state)
-	if restored_grids.is_empty():
+	# Begehbare Bausteine aendern keine Kachel: der Gebaeudeplan allein ist ein echter Schritt (Befund ED1, 04.12.2026).
+	var restored_building_plan: bool = undo_state.has("place_presentation_before")
+	if restored_grids.is_empty() and not restored_building_plan:
 		_queue_editor_ui_refresh(EDITOR_UI_REFRESH_TOOL_STATE)
 		return
 
@@ -8946,13 +8966,14 @@ func _undo_last_change() -> void:
 		var tile_data = _terrain_map_data.call("get_tile_at_grid", grid_position)
 		if tile_data != null:
 			_refresh_tile_visual(tile_data, false)
-	_refresh_dirty_visual_neighborhoods(restored_grids)
-	var grid_position: Vector2i = Vector2i(restored_grids[restored_grids.size() - 1])
+	if not restored_grids.is_empty(): _refresh_dirty_visual_neighborhoods(restored_grids)
+	if restored_building_plan: _queue_3d_map_refresh()
+	var grid_position: Vector2i = Vector2i(restored_grids[restored_grids.size() - 1]) if not restored_grids.is_empty() else _selected_grid_position
 	if undo_state.has("building_selection_before"): grid_position=undo_state.building_selection_before
 	_set_selected_grid_position(grid_position)
 	_restore_explicit_terrain_selection(undo_state)
 	_mark_dirty(true)
-	_sync_external_object_properties()
+	if not restored_grids.is_empty(): _sync_external_object_properties() # reiner Gebaeudeplan aendert keine E2-Objekte
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 
 
@@ -11845,17 +11866,20 @@ func _redo_explicit_terrain_change() -> void:
 func _redo_last_change() -> void:
 	if _reject_fixed_authored_layout_edit() or _redo_stack.is_empty() or _terrain_map_data == null: return
 	var redo: Dictionary = _redo_stack.pop_back()
+	_cancel_building_move() # Befund ED8: Wiederholen beendet jedes laufende Verschieben.
 	var inverse := _capture_inverse_terrain_transaction(redo)
 	var restored := _restore_tile_from_undo_state(redo)
-	if restored.is_empty(): return
+	if restored.is_empty() and not redo.has("place_presentation_before"): return
 	_undo_stack.append(inverse)
 	while _undo_stack.size() > MAX_UNDO_STACK_SIZE: _undo_stack.pop_front()
 	_last_undo_state = inverse
+	if redo.has("building_selection_before"): _set_selected_grid_position(redo.building_selection_before)
 	_restore_explicit_terrain_selection(redo)
 	for grid in restored: _refresh_tile_visual(_terrain_map_data.get_tile_at_grid(grid), false)
-	_refresh_dirty_visual_neighborhoods(restored)
+	if not restored.is_empty(): _refresh_dirty_visual_neighborhoods(restored)
+	if redo.has("place_presentation_before"): _queue_3d_map_refresh()
 	_mark_dirty(true)
-	_sync_external_object_properties()
+	if not restored.is_empty(): _sync_external_object_properties() # reiner Gebaeudeplan aendert keine E2-Objekte
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 
 

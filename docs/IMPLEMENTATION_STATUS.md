@@ -1,8 +1,20 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 – Gefahr-Meldungen im Einsatz-HUD bleiben stehen
+
+Gefahr-Karten verschwinden nur noch durch „Verstanden“, Klick oder ihren Zeitablauf. Weitere Gefahr-Meldungen warten und rücken mit der jüngsten zuerst nach, gleicher Text wartet nur einmal. Eine Meldung verdrängt nur Karten gleicher oder niedrigerer Stufe. Das HUD liest das Ereignisprotokoll ab der zuletzt gesehenen Revision statt nur die acht neuesten Einträge, auch nach ausgeblendeter Oberfläche. `review_r13_event_log_verifier` 43/0, fünf Nachbar-Prüfer grün, Bildprobe mit drei Gefahr-Karten bei 1280×720. [Regeln, Entscheidungen und Prüfung](tasks/HUD_GEFAHR_MELDUNGEN_2026_12_04.md), Anlass: [Code-Review vom 04.12.](reports/CODEREVIEW_2026_12_04.html) (HU1, HU2).
+
+## 2026-12-04 – Editor-Historie für Bausteine, Marker und Verschieben
+
+Undo und Redo nehmen begehbare Bausteine vollständig zurück und stellen sie wieder her (3D-Ansicht, Auswahl, beide Stapel). Marker des Marker-Werkzeugs überleben fremde Undo-Schritte. Ankermarker eines E2-Objekts folgen ihrem Objekt und lassen sich im Marker-Werkzeug nicht versetzen oder löschen. Strg+Z und Strg+Y beenden ein laufendes Verschieben. `editor_polisa_bausteine_verifier` 99/0, `editor_verdrahtung_verifier` 86/0, `editor_object_move_verifier` 32/0; nur headless geprüft, ohne Bildbeleg. [Ursachen, Umfang und Prüfung](tasks/EDITOR_UNDO_BAUSTEINE_MARKER_2026_12_04.md), Anlass: [Code-Review vom 04.12.](reports/CODEREVIEW_2026_12_04.html) (ED1, ED2, ED8).
+
+## 2026-12-04 – Erstes Speichern gibt die Schreibsperre wieder frei
+
+Scheitert beim ersten Speichern einer noch nicht vorhandenen Datei das Verschieben, löscht der Schreiber die Temp-Datei, gibt die Sperre frei und meldet einen gewöhnlichen Schreibfehler mit Warnung. Ging ein vorhandenes Ziel verloren, bleiben Sperre und Temp-Datei wie bisher erhalten. `review_atomic_save_locked_verifier` 55/0, Absturz- und Langpfad-Prüfer grün; Pfade über 260 Zeichen ohne Langpfad-Unterstützung von Windows sind ungeprüft. [Ursache, Umfang und Prüfung](tasks/KE1_ERSTES_SPEICHERN_2026_12_04.md), Anlass: [Code-Review vom 04.12.](reports/CODEREVIEW_2026_12_04.html) (KE1).
+
 ## 2026-12-04 – Neue Kampagne über ungültigem Basisstand
 
-Ein Start mit Aktion `new` legt einen nicht ladbaren Basisstand (Parse- oder Schemafehler, etwa nach einem Formatwechsel) unter der Kampagnensperre als `checkpoint_v1.retired-<sha256>.json` weg; danach speichert die neue Kampagne normal. Gültige oder nur nicht lesbare Stände bleiben liegen, normale Heimspeicher über einem ungültigen Vorgänger bleiben abgelehnt. `review_pending_checkpoint_guard_verifier` 15/0, sechs Nachbar-Prüfer grün; der Menü- und Bankrottweg ist nur über den Owner-Pfad geprüft, ohne Bildbeleg. [Ursache, Umfang und Prüfung](tasks/SP1_KAMPAGNE_ERSETZEN_2026_12_04.md), Anlass: [Code-Review vom 04.12.](reports/CODEREVIEW_2026_12_04.html).
+Ein Start mit Aktion `new` legt einen nicht ladbaren Basisstand (Parse- oder Schemafehler, etwa nach einem Formatwechsel) unter der Kampagnensperre als `checkpoint_v1.retired-<sha256>.json` weg; danach speichert die neue Kampagne normal. Gültige oder nur nicht lesbare Stände bleiben liegen, normale Heimspeicher über einem ungültigen Vorgänger bleiben abgelehnt. `review_pending_checkpoint_guard_verifier` 15/0, sechs Nachbar-Prüfer grün; den Menü- und Pleiteweg prüft `sp1_kampagne_ersetzen_menueweg_verifier` über die echten Knöpfe (28/0). [Ursache, Umfang und Prüfung](tasks/SP1_KAMPAGNE_ERSETZEN_2026_12_04.md), Anlass: [Code-Review vom 04.12.](reports/CODEREVIEW_2026_12_04.html).
 
 ## 2026-12-04 – Plateaufelsen und Klippenwege auf den Bodenkarten
 
