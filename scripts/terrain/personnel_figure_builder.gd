@@ -81,7 +81,7 @@ static func merge_transformed_aabb(bounds: Dictionary, source_transform: Transfo
 		bounds["max"] = Vector3(maxf(max_value.x, transformed_corner.x), maxf(max_value.y, transformed_corner.y), maxf(max_value.z, transformed_corner.z))
 
 
-## Modellwurzel: traegt Massstab und Drehung (die Roh-Modelle schauen nach +X, Katalog: 270 Grad).
+## Modellwurzel: traegt Massstab und dreht die importierte Front (+Z) auf die Proxy-Achse.
 static func make_model_root(root_name: String, model_scale: float, rotation_y_degrees: float) -> Node3D:
 	var model_root := Node3D.new()
 	model_root.name = root_name

@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 – Korrekte Vorwärtsachse der vier Tripo-Einsatzfiguren
+
+Die korrigierten Quellrigs zeigen im Godot-Humanoid-Profil nach vorne. Fußauflagen, Hockbalance, Animationsübergänge und die getrennten Anschläge für Pistole und Gewehr sind neu vermessen. Die Prüfungen decken alle 254 Quaternius-Clips, alle drei Tripo-Gewehrclips sowie 264 Bewegungs- und Kampfzustände in Aschental und Polisa ab. [Rig-Korrektur und Prüfbelege](tasks/FIGUREN_QUELLRIG_AUSRICHTUNG_2026_12_04.md).
+
 ## 2026-12-04 – Aschental mit höheren Klippen und breiteren Felsspalten
 
 Das Referenzrelief übernimmt die gewählte 1,5-fache Klippenhöhe. Die Westspalte und die Nordspalte sind lokal breiter. Die Karte hat eigene Höhenstufen und neu geprüfte Rampenanschlüsse. Deck, Werkstattweg und ältere Karten-Fingerprints sind verifiziert. [Messwerte und Prüfungen](tasks/ASCHENTAL_KLIPPEN_15_2026_12_04.md).

@@ -22,6 +22,20 @@ const HEIGHT_TOLERANCE := 0.008
 const MAX_WEAPON_CROSS_M := 0.40
 const WEAPON_GEO := preload("res://scripts/tests/waffen_tripo_geometrie.gd")
 const GRIP_GEOMETRY := preload("res://scripts/tests/personnel_weapon_grip_geometry.gd")
+const WEAPON_LOADOUTS := {
+	"pistol": "compact_blaster",
+	"rifle": "standard_rifle",
+	"medictool": "medictool_blaster",
+	"rail_gun": "heavy_blaster",
+	"sniper": "sniper_rifle",
+	"rocket_launcher": "rocket_launcher",
+}
+const WEAPON_POSTURES := [
+	["idle", false, "lowered", "idle"],
+	["walk", true, "ready", "tactical"],
+	["standShoot", false, "aimed", "idle"],
+	["crouchShoot", false, "aimed", "crouch"],
+]
 const CORE_BONES: PackedStringArray = ["Hips", "Spine", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]
 const STRIPE_BONES: PackedStringArray = ["LeftShoulder", "RightShoulder", "LeftUpperArm", "RightUpperArm", "UpperChest", "Chest"]
 
@@ -75,10 +89,12 @@ func _run_view_sections() -> void:
 		_section_e(view, armor_id)
 	for armor_id in CAT.ARMOR_IDS:
 		_section_j(view, armor_id)
-	for weapon_id in ["rifle", "medictool", "rail_gun", "sniper", "rocket_launcher"]:
-		_section_k(view, weapon_id)
+	for armor_id in CAT.ARMOR_IDS:
+		for weapon_id: String in WEAPON_LOADOUTS:
+			_section_k(view, armor_id, weapon_id)
 	_section_w()
-	_section_r(view)
+	for armor_id in CAT.ARMOR_IDS:
+		_section_r(view, armor_id)
 	await _section_f()
 	_section_g(view)
 	await _section_h()
@@ -230,33 +246,57 @@ func _weapon_world_size(weapon: Node3D) -> Vector3:
 
 # ------------------------------------------------------------------ K weitere Ausruestungen
 
-## Sanitaeter, schwerer Blaster, Scharfschuetze, Raketenwerfer: echte Laenge und schlanker Querschnitt.
-func _section_k(view: Node, weapon_id: String) -> void:
-	# Schwerer Blaster nur ueber eine feste Einheit (enemy_echo, data/npc_unit_visual_mapping.json unit_ids).
-	var actor := _make_actor("enemy_echo" if weapon_id == "rail_gun" else "pmc_k_%s" % weapon_id, "medium", weapon_id != "rail_gun")
+## Alle Tripo-Modelle in Trage-, Bereitschafts- und Anschlagposen.
+func _section_k(view: Node, armor_id: String, weapon_id: String) -> void:
+	# Kompakt- und Schwerblaster laufen über ihre belegten Ausrüstungszuweisungen.
+	var unit_id: String = {"pistol": "enemy_foxtrot", "rail_gun": "enemy_echo"}.get(weapon_id, "pmc_k_%s_%s" % [armor_id, weapon_id])
+	var actor := _make_actor(unit_id, armor_id, weapon_id not in ["pistol", "rail_gun"])
 	actor.weapon_1_id = weapon_id
 	actor.weapon_2_id = weapon_id
 	root.add_child(actor)
 	var proxy: Node3D = view.call("_create_unit_proxy", actor)
 	root.add_child(proxy)
 	var weapon: Node3D = view.call("_find_unit_blaster_visual_node", proxy)
+	var tag := "K %s/%s" % [armor_id, weapon_id]
+	var model: Dictionary = _data.loadout_models[WEAPON_LOADOUTS[weapon_id]]
+	var expected_name := "BlasterVisual_" + String(model.blaster_path).get_file().get_basename()
+	_check(String(proxy.get_meta("unit_model_armor_id", "")) == armor_id and weapon != null
+		and String(weapon.name) == expected_name, "%s exakte importierte Rüstung und Ausrüstung" % tag)
 	var wanted_m: float = float(weapon.get_meta("unit_weapon_length_m", -1.0)) if weapon != null else -1.0
 	var measured_m: float = _weapon_world_length(weapon) / FIELD_UNITS_PER_METER if weapon != null else -1.0
 	var cross_m: float = _weapon_cross_section(weapon) / FIELD_UNITS_PER_METER if weapon != null else 99.0
-	print("WAFFE weapon=%s modell=%s laenge_m=%.2f querschnitt_m=%.2f sockel=%s" % [weapon_id, String(weapon.name) if weapon != null else "-", measured_m, cross_m, String(weapon.get_meta("attachment_socket", "")) if weapon != null else "-"])
-	_check(wanted_m > 0.0 and absf(measured_m - wanted_m) <= wanted_m * 0.15, "K %s Waffe in echter Laenge %.2f m (gemessen %.2f m)" % [weapon_id, wanted_m, measured_m])
-	_check(cross_m <= MAX_WEAPON_CROSS_M, "K %s Waffe schlank: Querschnitt %.2f m <= %.2f m" % [weapon_id, cross_m, MAX_WEAPON_CROSS_M])
-	_tripo_weapon_checks("K " + weapon_id, view, proxy, weapon)
-	if weapon != null and String(weapon.get_meta("attachment_socket", "")) == "RightHandSocket":
-		proxy.set_meta("unit_id", actor.unit_id)
-		var sk: Skeleton3D = proxy.find_children("*", "Skeleton3D", true, false)[0]
-		for i in 30:
-			view.call("_update_unit_visual_animation", proxy, false, true, 0.016, "aimed", "idle")
-			view.call("_update_unit_weapon_aim_pose", proxy, {}, "aimed")
-		var dot := _muzzle_dot(view, proxy, sk)
-		_check(dot > 0.5, "K %s Zielen: Muendung vor der Figur (dot %.2f)" % [weapon_id, dot])
+	_check(wanted_m > 0.0 and absf(measured_m - wanted_m) <= wanted_m * 0.15, "%s Länge %.2f m (gemessen %.2f m)" % [tag, wanted_m, measured_m])
+	_check(cross_m <= MAX_WEAPON_CROSS_M, "%s Querschnitt %.2f m <= %.2f m" % [tag, cross_m, MAX_WEAPON_CROSS_M])
+	_tripo_weapon_checks(tag, view, proxy, weapon)
+	if weapon != null:
+		_check_weapon_postures(view, proxy, weapon, model.muzzle_mesh_local_position, weapon_id == "rocket_launcher", tag)
 	proxy.free()
 	actor.free()
+
+
+func _check_weapon_postures(view: Node, proxy: Node3D, weapon: Node3D, coordinates: Array, on_back: bool, tag: String) -> void:
+	var sk := view.call("_find_first_skeleton", proxy) as Skeleton3D
+	var player := view.call("_find_unit_visual_animation_player", proxy) as AnimationPlayer
+	var mesh := view.call("_find_unit_weapon_primary_mesh", weapon) as MeshInstance3D
+	var socket := weapon.get_parent() as BoneAttachment3D
+	var muzzle := weapon.get_meta("unit_muzzle_socket", null) as Marker3D
+	var expected_socket := "BackSocket" if on_back else "RightHandSocket"
+	var expected_bone := "UpperChest" if on_back else "RightHand"
+	var mesh_point := Vector3(float(coordinates[0]), float(coordinates[1]), float(coordinates[2]))
+	for pose: Array in WEAPON_POSTURES:
+		var phase := "%s %s/%s" % [tag, str(pose[0]), str(pose[2])]
+		for frame in 30:
+			view.call("_update_unit_visual_animation", proxy, pose[1], pose[2] == "aimed", 0.016, pose[2], pose[3])
+			if frame == 0:
+				view.call("_update_unit_weapon_aim_pose", proxy, {}, pose[2])
+		_check(player != null and player.current_animation == pose[0], "%s importierter Posenclip" % phase)
+		_check(socket != null and socket.name == expected_socket and socket.bone_name == expected_bone
+			and weapon.get_parent() == socket, "%s fester %s" % [phase, expected_socket])
+		_check(mesh != null and muzzle != null and muzzle.get_parent() == mesh
+			and muzzle.global_position.distance_to(mesh.to_global(mesh_point)) < .0001, "%s Mündung folgt dem echten Meshpunkt" % phase)
+		if not on_back and pose[2] == "aimed":
+			var dot := _muzzle_dot(view, proxy, sk)
+			_check(dot > 0.5, "%s Mündung vor der Figur (dot %.2f)" % [phase, dot])
 
 
 # ------------------------------------------------------------------ R Gewehr-Weiche (Tripo-Bewegungen)
@@ -264,10 +304,10 @@ func _section_k(view: Node, weapon_id: String) -> void:
 ## Weiche mit rifle_override = 1 pruefen (Gewehr bekommt den Gewehr-Clip, Kompakt bleibt Pistole), dann die
 ## Haltung messen: Stuetzhand (links) vor der Schusshand und nahe der Waffenachse. Einschalten in den Daten
 ## (rifle_clips_enabled) ist nur erlaubt, wenn die Haltung stimmt.
-func _section_r(view: Node) -> void:
+func _section_r(view: Node, armor_id: String) -> void:
 	CAT.rifle_override = 1
-	var rifle := _make_actor("pmc_r_gewehr", "medium", true)
-	var compact := _make_actor("pmc_r_kompakt", "medium", false)
+	var rifle := _make_actor("pmc_r_gewehr", armor_id, true)
+	var compact := _make_actor("pmc_r_kompakt", armor_id, false)
 	var rifle_proxy: Node3D = view.call("_create_unit_proxy", rifle)
 	var compact_proxy: Node3D = view.call("_create_unit_proxy", compact)
 	root.add_child(rifle_proxy)
@@ -287,16 +327,19 @@ func _section_r(view: Node) -> void:
 	var weapon: Node3D = view.call("_find_unit_blaster_visual_node", rifle_proxy)
 	var support := _support_hand_metrics(sk, weapon)
 	var enabled := bool(_data.get("rifle_clips_enabled", false))
-	print("GEWEHR_BEFUND muendung_dot=%.2f stuetzhand_vor_schusshand_m=%.3f stuetzhand_zur_laufachse_m=%.3f daten_an=%s" % [dot, float(support.ahead_m), float(support.axis_m), str(enabled)])
+	print("GEWEHR_BEFUND armor=%s muendung_dot=%.2f stuetzhand_vor_schusshand_m=%.3f stuetzhand_zur_laufachse_m=%.3f daten_an=%s" % [armor_id, dot, float(support.ahead_m), float(support.axis_m), str(enabled)])
 	_check(dot > 0.5 or not enabled, "R Gewehr-Clip: Muendung vorn (dot %.2f) oder Weiche aus" % dot)
 	var hold_ok := float(support.ahead_m) > 0.10 and float(support.axis_m) < 0.08
 	_check(hold_ok or not enabled, "R Gewehr-Clips nur an, wenn die Stuetzhand am Handschutz liegt (vor %.2f m, zur Achse %.2f m; Daten an=%s)" % [float(support.ahead_m), float(support.axis_m), str(enabled)])
 	# Kolben an der rechten Schulter (hinteres Waffenende, +Z) und Fuesse am Boden (Hueft-Positionsspur ohne Normierung).
 	var butt_m := _butt_to_shoulder_m(sk, weapon)
 	var foot_m := _lowest_foot_m(sk)
-	print("GEWEHR_HALTUNG kolben_zur_schulter_m=%.3f fuss_gegen_ruhe_m=%.3f" % [butt_m, foot_m])
+	print("GEWEHR_HALTUNG armor=%s kolben_zur_schulter_m=%.3f fuss_gegen_ruhe_m=%.3f" % [armor_id, butt_m, foot_m])
 	_check(butt_m < 0.15 or not enabled, "R Kolben an der rechten Schulter (%.3f m < 0,15) oder Weiche aus" % butt_m)
-	_check(absf(foot_m) < 0.05 or not enabled, "R Fuesse am Boden (tiefster Fuss %.3f m gegen Ruhe, Betrag < 0,05) oder Weiche aus" % foot_m)
+	# Keep the original medium-rig bone-height sanity check. The separate
+	# sole verifier measures actual skinned floor contact for all four rigs.
+	if armor_id == "medium":
+		_check(absf(foot_m) < 0.05 or not enabled, "R Fuesse am Boden (tiefster Fuss %.3f m gegen Ruhe, Betrag < 0,05) oder Weiche aus" % foot_m)
 	rifle_proxy.free()
 	compact_proxy.free()
 	rifle.free()

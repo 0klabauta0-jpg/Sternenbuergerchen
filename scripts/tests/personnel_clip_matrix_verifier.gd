@@ -29,6 +29,8 @@ func _run() -> void:
 			_report_failure(armor + " skeleton is missing")
 			figure.free()
 			continue
+		if not _rest_anatomy_matches_forward(skeleton):
+			_report_failure(armor + " imported pelvis or shoulders face away from the humanoid forward axis")
 		var skinned := model.find_children("*", "MeshInstance3D", true, false).filter(
 			func(part: MeshInstance3D) -> bool: return part.skin != null and part.get_node_or_null(part.skeleton) == skeleton)
 		if skinned.is_empty():
@@ -59,6 +61,19 @@ func _run() -> void:
 		figure.free()
 	print("PERSONNEL_CLIP_MATRIX sampled=", total, " failed=", _failures)
 	quit(0 if total > 0 and _failures == 0 else 1)
+
+
+func _rest_anatomy_matches_forward(skeleton: Skeleton3D) -> bool:
+	for pair: String in ["UpperLeg", "Shoulder"]:
+		var left := skeleton.find_bone("Left" + pair)
+		var right := skeleton.find_bone("Right" + pair)
+		if left < 0 or right < 0:
+			return false
+		var lateral := skeleton.get_bone_global_rest(left).origin - skeleton.get_bone_global_rest(right).origin
+		var forward := (skeleton.global_basis * lateral.cross(Vector3.UP)).slide(Vector3.UP).normalized()
+		if forward.dot(Vector3.BACK) < 0.98:
+			return false
+	return true
 
 
 func _tracks_bind(model: Node3D, skeleton: Skeleton3D, animation: Animation) -> bool:

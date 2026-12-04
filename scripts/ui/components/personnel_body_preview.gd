@@ -12,13 +12,13 @@ var _signature:String=""
 var pose_mode:="a_pose"
 ## Winkel der Oberarme vom Koerper weg nach unten (Grad): A-Pose.
 const ARM_DROP_DEG:=45.0
-# Measured from the skinned boot soles in the A-pose, expressed in skeleton
-# rest coordinates. Each row is left then right.
+# Corrections fitted to the skinned soles in the display A-pose, including
+# shin deformation. The inputs are in skeleton rest space (left, right).
 const TRIPO_SOLE_NORMALS := {
-	"suit": [Vector3(-0.40483, -0.83088, 0.38178), Vector3(-0.26388, -0.88637, 0.38041)],
-	"light": [Vector3(-0.30026, -0.89420, 0.33205), Vector3(-0.34085, -0.84820, 0.40544)],
-	"medium": [Vector3(-0.43307, -0.82170, 0.37047), Vector3(-0.06516, -0.93882, 0.33820)],
-	"heavy": [Vector3(-0.47020, -0.73420, 0.48976), Vector3(-0.17422, -0.87684, 0.44810)],
+	"suit": [Vector3(-0.055358, -0.918161, 0.392321), Vector3(0.045127, -0.919911, 0.389522)],
+	"light": [Vector3(-0.066611, -0.913257, 0.401901), Vector3(0.053361, -0.914946, 0.400033)],
+	"medium": [Vector3(-0.223769, -0.914457, 0.337189), Vector3(0.247558, -0.899596, 0.359780)],
+	"heavy": [Vector3(-0.110660, -0.840967, 0.529650), Vector3(0.086925, -0.852169, 0.515997)],
 }
 ## Zusatzdrehung um die Hochachse (Grad) gegenueber "Gesicht zur Kamera"; per Probe auf 0 = frontal geprueft.
 var face_offset_deg:=0.0
@@ -111,8 +111,7 @@ func _apply_a_pose(sk: Skeleton3D, sole_normals: Array) -> Vector3:
 	sk.reset_bone_poses()
 	var left_leg:=sk.find_bone("LeftUpperLeg");var right_leg:=sk.find_bone("RightUpperLeg")
 	if left_leg<0 or right_leg<0:return Vector3.ZERO
-	# Links der Figur aus den Hueftgelenken (waagerecht), Blick = links x oben. Die Rest-Pose ist keine saubere T-Pose:
-	# Koerper blickt entlang der Armachse, die Arme zeigen nach vorn/hinten statt zur Seite.
+	# Links der Figur aus den Hueftgelenken (waagerecht), Blick = links x oben.
 	var left:=sk.get_bone_global_pose(left_leg).origin-sk.get_bone_global_pose(right_leg).origin
 	left.y=0.0;left=left.normalized()
 	var forward:=left.cross(Vector3.UP).normalized()

@@ -190,7 +190,7 @@ static func resolve_entry(entry: Dictionary, armor_id: String, friendly: bool, p
 	result["sanitize_heading_tracks"] = bool(data.get("sanitize_heading_tracks", false))
 	result["animation_reference_speed"] = Dictionary(data.get("animation_reference_speed", {})).duplicate(true)
 	result["aim_pose_bone_offsets_degrees"] = _merge(Dictionary(data.get("aim_pose_bone_offsets_degrees", {})), Dictionary(model.get("aim_pose_bone_offsets_degrees", {})))
-	_apply_rifle_clips(result)
+	_apply_rifle_clips(result, model)
 	result["team_material"] = Dictionary(data.get("team_material", {})).duplicate(true)
 	result["team_friendly"] = friendly
 	return result
@@ -207,9 +207,9 @@ static func figure_entry(armor_id: String, friendly: bool) -> Dictionary:
 
 
 ## Gewehr-Weiche: fuer Gewehr-Ausruestungen (rifle_loadouts) eigene Clips (rifle_clips) statt der Pistolenhaltung,
-## ohne die S8-Arm-Versaetze (die gehoeren zur Pistolenhaltung). Nur wenn rifle_clips_enabled (oder rifle_override = 1)
-## und alle Gewehr-Clips laden; sonst bleibt die Pistolenhaltung.
-static func _apply_rifle_clips(entry: Dictionary) -> void:
+## Gewehr- und Pistolenclips verwenden ihre jeweils vermessenen Armversätze.
+## Nur bei verfügbaren Gewehrclips wechselt der Katalog zur Gewehrhaltung.
+static func _apply_rifle_clips(entry: Dictionary, model: Dictionary) -> void:
 	var data := _data()
 	var enabled := bool(data.get("rifle_clips_enabled", false)) if rifle_override < 0 else rifle_override == 1
 	var loadout := String(entry.get("resolved_visual_loadout_id", entry.get("visual_loadout_id", ""))).strip_edges().to_lower()
@@ -225,7 +225,7 @@ static func _apply_rifle_clips(entry: Dictionary) -> void:
 	for clip_name in rifle_clips.keys():
 		clip_map[clip_name] = String(rifle_clips[clip_name])
 	entry["animation_clip_map"] = clip_map
-	entry["aim_pose_bone_offsets_degrees"] = {}
+	entry["aim_pose_bone_offsets_degrees"] = Dictionary(model.get("rifle_aim_pose_bone_offsets_degrees", {})).duplicate(true)
 	entry["rifle_clips_active"] = true
 
 
