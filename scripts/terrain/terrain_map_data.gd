@@ -778,7 +778,7 @@ func get_terrain_relief_scale() -> float:
 func get_regional_height_step() -> float:
 	if int(_extension_metadata.get("regional_terrain_version", 0)) not in [2, 3]:
 		return 0.0
-	return clampf(float(_extension_metadata.get("regional_height_step", 0.75)), 0.5, 1.0)
+	return clampf(float(_extension_metadata.get("regional_height_step", 0.75)), 0.5, 1.0) * get_terrain_relief_scale()
 
 
 ## New-map authoring only; loading an existing map never calls this opt-in.

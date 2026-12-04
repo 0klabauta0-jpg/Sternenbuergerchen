@@ -27,7 +27,7 @@ func run() -> void:
 	var tiles: Array = map.get_tiles()
 	check(tiles.size() == 512 * 256, "all 131072 authored cells of the 512 x 256 region are valid tiles")
 	check(map.get_grid_topology() == "hex_axial_v1" and map.get_tactical_grid_rules() == "hex_tactical_v1", "hex topology and tactical rules")
-	check(map.get_terrain_height_rules() == TILE.EXPLICIT_HEIGHT_RULES and is_equal_approx(map.get_regional_height_step(), 0.75), "explicit ramp height rules, 0.75 step")
+	check(map.get_terrain_height_rules() == TILE.EXPLICIT_HEIGHT_RULES and is_equal_approx(map.get_regional_height_step(), 1.125), "same explicit ramp rules with 1.125 physical step")
 	var by_cell: Dictionary = {}
 	var ramps := 0
 	var solids := 0

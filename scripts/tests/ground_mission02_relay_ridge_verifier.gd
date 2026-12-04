@@ -27,7 +27,7 @@ func run() -> void:
 	check(tiles.size() == 128 * 128 and map.get_grid_size() == Vector2i(128, 128), "all 16384 cells of the 128 x 128 grid are valid tiles")
 	check(String(map.get_terrain_visual_theme_id()) == "frontier_illustrated_v1", "frontier look instead of the old mixed theme")
 	check(map.get_grid_topology() == "hex_axial_v1" and map.get_tactical_grid_rules() == "hex_tactical_v1", "hex topology and tactical rules")
-	check(map.get_terrain_height_rules() == TILE.EXPLICIT_HEIGHT_RULES and is_equal_approx(map.get_regional_height_step(), 0.75), "explicit ramp height rules, 0.75 step")
+	check(map.get_terrain_height_rules() == TILE.EXPLICIT_HEIGHT_RULES and is_equal_approx(map.get_regional_height_step(), 1.125), "same explicit ramp rules with 1.125 physical step")
 	var by_cell: Dictionary = {}
 	var ramps := 0
 	var solids := 0
@@ -86,7 +86,8 @@ func run() -> void:
 		else: existing += 1
 	check(missing.is_empty(), "every placed model exists (%s)" % str(missing))
 	check(kit > 20 and existing >= 1, "new Tripo pieces plus remaining project models (%d / %d)" % [kit, existing])
-	check(Array(presentation.get("pads", [])).size() == 2, "two landing pads")
+	var pad_ids: Array = Array(presentation.get("pads", [])).map(func(entry: Dictionary) -> String: return String(entry.get("id", "")))
+	check(pad_ids == ["gm02_pad_alpha", "gm02_pad_bravo", "shady_lab_pad", "relay_ridge_pad"], "both mission decks and both regional service decks")
 	for pad: Dictionary in presentation.get("pads", []):
 		var flat := true
 		for tile in tiles:
