@@ -66,12 +66,13 @@ uniform float ground_tile_meters : hint_range(1.0, 16.0) = 4.0;
 // Paket K1: Kachel 04 an den Klippenwaenden (nur rock_strata, nur mit ground_tiles_enabled).
 // Staerke 0 = exakt das bisherige Bild; Kantenlaenge einer Wandkachel in Metern.
 uniform float cliff_texture_strength : hint_range(0.0, 1.5) = 0.0;
-uniform float cliff_tile_meters : hint_range(0.5, 16.0) = 3.0;
+// The art profile projects its metre-authored repeat length into world units.
+uniform float cliff_tile_meters : hint_range(0.5, 16.0) = 3.4896;
 // Paket K2: Sandsaum am Wandfuss (nur rock_strata). Der Fuss einer Wand steht im Netz als CUSTOM0
 // (x = Hoehe der Fussleiste in Welteinheiten, y = 1 bei Wandnetzen mit Fussangabe). Staerke 0 = Bild wie vorher.
-// Hoehe = Saumhoehe in Welteinheiten (0,25 m mal Welteinheiten je Meter).
+// Hoehe = Saumhoehe in Welteinheiten (0,8 m mal Welteinheiten je Meter).
 uniform float cliff_foot_sand_strength : hint_range(0.0, 1.0) = 0.0;
-uniform float cliff_foot_sand_height : hint_range(0.0, 0.5) = 0.2326;
+uniform float cliff_foot_sand_height : hint_range(0.0, 1.5) = 0.93056;
 // The ONE brightness knob for all ground textures (old ground was about 0.43 luminance).
 uniform float ground_tile_brightness : hint_range(0.2, 1.5) = 0.92;
 // The base concrete slabs are far paler than the rest; scaled down on its own.

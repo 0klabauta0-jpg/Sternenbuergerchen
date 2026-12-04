@@ -4,6 +4,10 @@
 
 Die vier Rüstungen sind mit je 254 Quaternius-Clips und drei Tripo-Gewehrclips geprüft. Die Einsatzansicht erhält beim Wechsel in den Anschlag die Schrittphase. Der Animationsmixer führt die Waffenhand durch den Übergang, und verformte Stiefelpunkte begrenzen das Einsinken beim Wechsel zwischen Stand, Lauf und Hocke. [Prüfmatrix für Aschental und Polisa](tasks/FIGUREN_QUATERNIUS_LAUFZEIT_2026_12_04.md).
 
+## 2026-12-04 – Klippendetails im aktuellen Figurenmaß
+
+Sandsaum, Wandtextur und Geröll verwenden die Feldkalibrierung. Die Renderpfade halten den Standkreis auf begehbaren Hexen frei. Die vorhandenen Kartenhöhen, Rampen und Felddaten sind die Grundlage der Darstellung. [Maßketten und Prüfungen](tasks/KLIPPEN_FELDMASS_2026_12_04.md).
+
 ## 2026-12-03 – Zweiter GM02-Transport bringt Verstärkung
 
 Die Cutlass setzt im GM02-Punktegefecht fünf weitere Leute in der laufenden Mission ab. Die sieben ursprünglichen Leute und die Gegner behalten ihre Figuren und Bodenbelegung. Der Start übernimmt die tatsächlichen Passagiere und die beim Boarding bestätigten Trupp-IDs. Native Prüfung mit 89 bestandenen Checks einschließlich Landung, HUD-Auswahl und Bewegungsbefehl. [Aufgabe und Spielprüfung](tasks/REVIEW_HOME_MISSION_CREW_HANDOFF_2026_12_03.md#gm02--zweite-fahrt-im-laufenden-punktegefecht).
