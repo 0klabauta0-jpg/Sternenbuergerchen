@@ -85,6 +85,7 @@ static func _write_bytes_locked(absolute: String, data: PackedByteArray, write_o
 			return ERR_BUSY
 		elif not bool(exchange.get("target_present", true)) and target_was_missing and not FileAccess.file_exists(absolute):
 			# Erstes Speichern, Verschieben gescheitert: nichts ging verloren, also Temp-Datei weg und Sperre frei.
+			push_warning("Erstes Speichern fehlgeschlagen (Windows %s); nichts ging verloren: %s" % [str(exchange.get("win32_error", "?")), absolute])
 			replace_error = ERR_FILE_CANT_WRITE
 		elif not bool(exchange.get("target_present", true)):
 			push_warning("Speichern fehlgeschlagen; temporaere Datei erhalten: %s (Windows %s)." % [temporary, str(exchange.get("win32_error", "?"))])
