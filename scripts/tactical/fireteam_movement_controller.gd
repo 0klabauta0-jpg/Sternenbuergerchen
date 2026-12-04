@@ -1013,6 +1013,8 @@ func _issue_stage(state: Dictionary, member_records: Array, simulation_root, ter
 	state["current_anchor_origin_position"] = anchor_origin_position
 	state["current_anchor_target_position"] = next_anchor_target
 	state["current_target_positions"] = formation_targets
+	state.erase("unreachable_take_attempts")
+	state.erase("repaired_take_goals")
 	state["current_hull_escape_unit_ids"] = hull_escape_units
 	state["current_moving_unit_ids"] = moving_unit_ids
 	state["current_covering_unit_ids"] = covering_unit_ids
@@ -1195,6 +1197,69 @@ func _repair_goal_held_by_downed_occupant(simulation_root,record:Dictionary,unit
 	var candidates:Dictionary=targets.duplicate()
 	candidates[unit_id]=goal
 	return _resolve_occupied_hex_formation_targets(simulation_root,[record],candidates,terrain_registry)
+
+
+## A locally walkable slot can lie across a terrain barrier. Once Hex movement
+## rejects that exact stage goal, search from the member's actual reachable side.
+func _repair_unreachable_take_goal(
+	state: Dictionary, simulation_root, terrain, unit_id: String, goal: Vector2
+) -> Variant:
+	if state.get("command_type") != "take" or terrain == null or not _uses_hex_movement_owner(simulation_root):
+		return null
+	# Reaching a detour must never count as occupying the final objective.
+	var anchor: Vector2 = state.current_anchor_target_position
+	if anchor.is_equal_approx(Vector2(state.final_target_position)):
+		return null
+	var readout: Dictionary = simulation_root.get_hex_movement_readout(unit_id)
+	var goal_grid: Vector2i = terrain.world_to_grid(goal)
+	if readout.get("status") != "blocked" or readout.get("reason") != "unreachable_target" \
+			or readout.get("source_command_id") != _build_stage_command_token(state, unit_id) \
+			or readout.get("goal_grid") != goal_grid:
+		return null
+	var member: Dictionary = simulation_root.get_hex_unit_state(unit_id)
+	if member.is_empty():
+		return null
+	var tried: Dictionary = state.get("unreachable_take_attempts", {})
+	var key := [readout.get("command_id"), member.grid, terrain.get_revision()]
+	if tried.get(unit_id) == key:
+		return null
+	tried[unit_id] = key
+	state["unreachable_take_attempts"] = tried
+	var mask: Dictionary = simulation_root.call("_get_hex_respawn_ship_mask")
+	if not mask.get("ok", false):
+		return null
+	var occupied: Dictionary = simulation_root.get_hex_ground_planning_snapshot().get("occupant_by_grid", {})
+	var reserved_goals := {}
+	var targets: Dictionary = state.get("current_target_positions", {})
+	for other_id in state.get("current_moving_unit_ids", PackedStringArray()):
+		if other_id != unit_id and targets.has(other_id):
+			reserved_goals[terrain.world_to_grid(targets[other_id])] = true
+	var blocked: Array = mask.get("blocked_cells", [])
+	var origin: Vector2i = member.grid
+	var cells: Array[Vector2i] = [origin]
+	var best: Variant = null
+	var best_distance := INF
+	var cursor := 0
+	# Four steps include up to 61 cells and can reach a lateral detour.
+	var depth := {origin: 0}
+	while cursor < cells.size():
+		var cell := cells[cursor]
+		cursor += 1
+		if int(depth[cell]) >= 4:
+			continue
+		for neighbor: Vector2i in terrain.get_legal_hex_neighbors(cell):
+			if depth.has(neighbor) or occupied.has(neighbor) or blocked.has(neighbor):
+				continue
+			depth[neighbor] = int(depth[cell]) + 1
+			cells.append(neighbor)
+			if neighbor == goal_grid or reserved_goals.has(neighbor):
+				continue
+			var position: Vector2 = terrain.grid_to_world(neighbor)
+			var distance := position.distance_squared_to(goal)
+			if distance < best_distance:
+				best_distance = distance
+				best = position
+	return best
 
 
 func _resolve_completion_targets(state: Dictionary, member_records: Array, final_target_position: Vector2) -> Dictionary:
@@ -1530,7 +1595,13 @@ func _reissue_current_stage(state: Dictionary, member_records: Array, simulation
 		if not moving_unit_ids.has(unit_id) or not current_target_positions.has(unit_id):
 			continue
 		var move_target: Vector2 = Vector2(current_target_positions.get(unit_id))
-		if not hull_escape_units.has(unit_id):
+		var repaired_take_goals: Dictionary = state.get("repaired_take_goals", {})
+		var reachable_target: Variant = _repair_unreachable_take_goal(state, simulation_root, terrain_registry, unit_id, move_target)
+		if reachable_target is Vector2:
+			move_target = reachable_target
+			repaired_take_goals[unit_id] = move_target
+			state["repaired_take_goals"] = repaired_take_goals
+		elif not hull_escape_units.has(unit_id) and not repaired_take_goals.has(unit_id):
 			move_target = _avoid_backward_move_target(state, Vector2(current_positions.get(unit_id, move_target)), move_target)
 		var target_resolution: Dictionary = _resolve_spacing_safe_stage_target(state, unit_id, move_target, accepted_moving_targets, terrain_registry)
 		var walkable_target: Vector2 = Vector2(target_resolution.get("target_position", move_target))

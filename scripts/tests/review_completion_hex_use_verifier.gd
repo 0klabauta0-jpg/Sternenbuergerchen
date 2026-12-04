@@ -25,6 +25,7 @@ func _run()->void:
 	if not GUARD.require_isolated_user_data():return
 	_test_partial_return_gather()
 	_test_occupied_access()
+	_test_take_unreachable_intermediate_goal()
 	_test_boundary(false)
 	_test_boundary(true)
 	await _test_local_waypoint_types()
@@ -219,6 +220,49 @@ func _test_occupied_access()->void:
 
 
 	rig.scene.free()
+
+func _test_take_unreachable_intermediate_goal() -> void:
+	var rig := _admission_rig([Vector2i.ZERO, Vector2i(1, 0), Vector2i(2, 0), Vector2i(4, 0)])
+	rig.sim.unit_registry_path = rig.sim.get_path_to(rig.units)
+	rig.sim.terrain_registry_path = rig.sim.get_path_to(rig.terrain)
+	rig.sim.set_physics_process(false)
+	var actor := ACTOR.new()
+	actor.unit_id = "take_member"
+	actor.team_id = "team_alpha"
+	actor.fireteam_id = "ft1"
+	actor.is_fireteam_lead = true
+	rig.scene.add_child(actor)
+	actor.set_physics_process(false)
+	rig.units.register_unit(actor.unit_id, actor)
+	rig.sim.register_known_unit(actor.unit_id, actor)
+	_check(rig.sim.admit_hex_ground_actor_group(PackedStringArray([actor.unit_id]), Vector2i.ZERO).ok,
+		"Take detour starts with a real admitted actor")
+	var movement := preload("res://scripts/tactical/fireteam_movement_controller.gd").new()
+	var isolated: Vector2 = rig.terrain.grid_to_world(Vector2i(4, 0))
+	var started: Dictionary = movement.start_execution("ft1", "take", 0, isolated, null, [actor], actor, rig.sim, rig.terrain)
+	_check(started.get("started", false), "Take starts an actual movement stage")
+	var state: Dictionary = movement._execution_by_fireteam["ft1"]
+	state.current_anchor_target_position = isolated
+	state.current_target_positions[actor.unit_id] = isolated
+	movement._reissue_current_stage(state, movement._build_member_records([actor], actor), rig.sim, rig.terrain)
+	for tick in range(8):
+		rig.sim._physics_process(0.1)
+	var before: Dictionary = rig.sim.get_hex_movement_readout(actor.unit_id)
+	_check(before.get("reason") == "unreachable_target", "Hex owner rejects the isolated but walkable goal")
+	_check(movement._repair_unreachable_take_goal(state, rig.sim, rig.terrain, actor.unit_id, isolated) == null,
+		"A blocked final Take goal is not treated as arrived")
+	# The same goal is now just a bound on the way to a different objective.
+	state.final_target_position = rig.terrain.grid_to_world(Vector2i(6, 0))
+	var result: Dictionary = movement.update_execution("ft1", [actor], actor, rig.sim, rig.terrain)
+	_check(not result.get("finished", false) and rig.sim.get_hex_unit_state(actor.unit_id).grid == Vector2i.ZERO,
+		"Repair queues an actual movement command and does not teleport or finish execution")
+	for tick in range(100):
+		rig.sim._physics_process(0.1)
+	var after: Dictionary = rig.sim.get_hex_movement_readout(actor.unit_id)
+	_check(after.get("goal_grid") == Vector2i(2, 0) and after.get("status") == "arrived",
+		"Take reaches the closest connected intermediate slot using the Hex movement owner")
+	rig.scene.free()
+
 
 func _test_partial_return_gather()->void:
 	var cells:Array=[]
