@@ -1,4 +1,8 @@
 extends SceneTree
+## Schreibt Kampagnenstaende: nur im Wegwerfprofil (APPDATA unter %TEMP%\sb_*, SB_REVIEW2_USER_DIR) ausfuehren.
+## Explizite Testspeicherungen verwenden force=true; ohne force greift die Hex-Autosave-Drossel
+## (campaign_start_configuration.gd) nach dem Startspeicher und schreibt nichts.
+const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const START = preload("res://scripts/meta/game_start_contract.gd")
 var failed := 0
 var terminals: Array = []
@@ -8,6 +12,8 @@ func _check(value: bool, label: String) -> void:
 	print("PASS: " if value else "FAIL: ",label)
 	if not value: failed += 1
 func _run() -> void:
+	if not GUARD.require_isolated_user_data():
+		return
 	START.request_start(self,"campaign","new")
 	var flow: Node = load("res://scenes/meta/meta_layer_test.tscn").instantiate()
 	root.add_child(flow)
@@ -50,8 +56,8 @@ func _run() -> void:
 		if runtime.get_snapshot().units[0].status == "sleeping": break
 	_check(runtime.get_snapshot().units[0].status == "sleeping", "person sleeps again before checkpoint")
 	_check(Array(flow.get("_all_team_units")) == initial_roster,"sleep never mutates medical roster values")
-	var sleep_save: Dictionary = flow.get("_campaign_start").call("save_home_checkpoint",flow,adapter)
-	_check(sleep_save.get("ok",false),"sleeping base checkpoint saves at actual bed arrival")
+	var sleep_save: Dictionary = flow.get("_campaign_start").call("save_home_checkpoint",flow,adapter,true)
+	_check(sleep_save.get("ok",false) and not sleep_save.get("unchanged",false),"sleeping base checkpoint saves at actual bed arrival")
 	flow.queue_free()
 	await process_frame
 	START.request_start(self,"campaign","continue")
@@ -124,8 +130,11 @@ func _run() -> void:
 		result = adapter.call("request_operation", "space_land_homebase", {"craft_id":craft})
 		_check(result.get("ok", false) and runtime.call("_at_home"), "only explicit actual moon landing restores base availability")
 	runtime.request_operation("base_unboard",{"craft_id":craft,"unit_id":pilot})
-	var saved: Dictionary = flow.get("_campaign_start").call("save_home_checkpoint",flow,adapter)
-	_check(saved.get("ok",false),"optional base state passes checkpoint owner validation")
+	# Der Hex-Bewegungsowner schliesst den Ausstieg erst im naechsten Tick ab
+	# (vorher export: movement_save_pending_stop); erst dann ist der Stand speicherbar.
+	for i in range(3): sim.call("_physics_process",0.05)
+	var saved: Dictionary = flow.get("_campaign_start").call("save_home_checkpoint",flow,adapter,true)
+	_check(saved.get("ok",false) and not saved.get("unchanged",false),"optional base state passes checkpoint owner validation")
 	if not saved.get("ok",false): print(saved)
 	flow.queue_free()
 	await process_frame
@@ -139,18 +148,30 @@ func _run() -> void:
 	_check(String(restored_screen.call("_get_member_loadout",pilot).weapon_1)=="medictool","pilot loadout survives boarded refresh and second Continue")
 	_check(restored_screen.call("_has_homebase_direct_launch_payload_for_craft",craft),"continue restores existing transport payload alongside presence")
 	var store = load("res://scripts/meta/campaign_checkpoint_store.gd")
-	var legacy: Dictionary = store.load_checkpoint().payload.duplicate(true)
-	legacy.erase("base_personnel")
-	_check(store.validate_payload(legacy).ok,"legacy checkpoint without optional fields remains valid")
-	var swapped: Dictionary = legacy.duplicate(true)
+	# Heutiges Hex-Format: Basispersonal liegt in hex_tactical.base_personnel (Version 2), Schiffe in
+	# fleet[{definition,pilot_id,location}] und hex_tactical.transport. Das fruehere oberste Feld
+	# base_personnel mit freien Positionen ist abgeschafft (_validate_hex_payload: kein Spiegel).
+	var current: Dictionary = store.load_checkpoint().payload.duplicate(true)
+	_check(current.has("hex_tactical") and not current.has("base_personnel") and store.validate_payload(current).ok,
+		"current hex checkpoint validates without the abolished base mirror")
+	var mirrored: Dictionary = current.duplicate(true)
+	mirrored["base_personnel"] = mirrored.hex_tactical.base_personnel.duplicate(true)
+	var mirror_result: Dictionary = store.validate_payload(mirrored)
+	_check(not mirror_result.ok and mirror_result.get("reason") == "invalid_hex_checkpoint_mirror",
+		"abolished top-level base mirror is rejected, not migrated")
+	var swapped: Dictionary = current.duplicate(true)
 	swapped.craft.pilot_id = leader
 	swapped.craft.staged_unit_ids = [pilot]
 	swapped.craft.fireteam_definitions = [{"id":"ft1","lead_unit_id":pilot,"member_unit_ids":[pilot]}]
-	if swapped.has("fleet") and not swapped.fleet.is_empty(): swapped.fleet[0] = swapped.craft.duplicate(true)
-	_check(store.validate_payload(swapped).ok,"checkpoint accepts any actual roster person as pilot and other person as leader")
-	var invalid: Dictionary = store.load_checkpoint().payload.duplicate(true)
-	invalid.base_personnel.units.campaign_pilot.position[0] = "bad"
-	_check(not store.validate_payload(invalid).ok,"malformed optional base position rejects restore")
+	for ship: Dictionary in swapped.fleet:
+		if String(ship.definition.get("craft_id", "")) == craft: ship.pilot_id = leader
+	swapped.hex_tactical.transport[craft].pilot = leader
+	swapped.hex_tactical.transport[craft].teams = {"ft1":[pilot]}
+	var swap_result: Dictionary = store.validate_payload(swapped)
+	_check(swap_result.ok,"checkpoint accepts any actual roster person as pilot and other person as leader " + str(swap_result))
+	var invalid: Dictionary = current.duplicate(true)
+	invalid.hex_tactical.base_personnel.units.campaign_pilot.status = 7
+	_check(not store.validate_payload(invalid).ok,"malformed hex base person rejects restore")
 	flow.queue_free()
 	await process_frame
 	print("BASE_PERSONNEL failed=",failed)
