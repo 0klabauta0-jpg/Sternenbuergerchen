@@ -1400,6 +1400,7 @@ var _homebase_visuals_enabled: bool = false
 var _homebase_rock_heights: Dictionary = {}
 var _authored_rock_surface_levels: Dictionary = {}
 var _authored_rock_surface_owners: Dictionary = {}
+var _authored_rock_body_owners: Dictionary = {}
 var _show_authoring_markers := true
 var _place_dressing_root: Node3D
 ## Grafikpass R2, render-only: built road object and raised landing decks.
@@ -1843,12 +1844,14 @@ func _sync_authored_visual_layout() -> void:
 	var field_installations := false
 	var field_fixtures := false
 	var field_props_revised := false
+	var plateaus: Dictionary = {}
 	if not requested_id.is_empty():
 		var layout_presentation: Dictionary = _terrain_map_data.get_place_presentation()
 		field_layout = not Array(layout_presentation.get("authored_landing_decks", [])).is_empty()
 		field_installations = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_INSTALLATIONS_KEY, false))
 		field_fixtures = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_FIXTURES_KEY, false))
 		field_props_revised = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_PROPS_REVISED_KEY, false))
+		plateaus = layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.PLATEAU_LAYOUT_KEY, {})
 		for tile in _terrain_map_data.call("get_tiles"):
 			if tile != null:
 				saved_ground_grids.append(Vector2i(tile.grid_position))
@@ -1859,7 +1862,8 @@ func _sync_authored_visual_layout() -> void:
 			or field_installations != bool(_authored_visual_layout_facts.get("field_installations", false))
 			or field_fixtures != bool(_authored_visual_layout_facts.get("field_fixtures", false))
 			or field_props_revised != bool(_authored_visual_layout_facts.get("field_props_revised", false))
-			or not is_equal_approx(_authored_relief_scale, float(_authored_visual_layout_facts.get("relief_scale", 1.0)))):
+			or not is_equal_approx(_authored_relief_scale, float(_authored_visual_layout_facts.get("relief_scale", 1.0)))
+			or plateaus != _authored_visual_layout_facts.get("plateau_layout", {})):
 		if is_instance_valid(_authored_visual_layout_root):
 			_authored_visual_layout_root.get_parent().remove_child(_authored_visual_layout_root)
 			_authored_visual_layout_root.queue_free()
@@ -1870,7 +1874,7 @@ func _sync_authored_visual_layout() -> void:
 		_authored_visual_layout_id = ""
 		if not requested_id.is_empty() and _world_root != null:
 			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(
-				_world_root, saved_ground_grids, field_layout, field_installations, field_fixtures, _authored_relief_scale, field_props_revised)
+				_world_root, saved_ground_grids, field_layout, field_installations, field_fixtures, _authored_relief_scale, field_props_revised, plateaus)
 			_authored_visual_layout_root = _authored_visual_layout_facts.get("root") as Node3D
 			if is_instance_valid(_authored_visual_layout_root):
 				_authored_visual_layout_id = requested_id
@@ -6708,7 +6712,7 @@ func _add_tile_visual(tile_data) -> void:
 		var hex_material: Material = _frontier_art_profile.surface_material_for(String(tile_data.surface_type)) if _frontier_art_enabled else _make_material(hex_color)
 		# Paket L1: mit Landschaft zeichnet das Gelaende-Netz den Boden; nur Brueckendecks behalten ihre Kappe.
 		var landscape_owns_ground: bool = _reference_owns_tile(tile_data) or (_landscape_active and String(tile_data.object_type_id) != "glut_bridge_deck")
-		if not owns_flat_ground and not _has_authored_rock_surface(tile_data) and not landscape_owns_ground:
+		if not owns_flat_ground and not _has_authored_rock_surface(tile_data) and not _has_authored_rock_body(tile_data) and not landscape_owns_ground:
 			var thin_cap: bool = _regional_height_step > 0.0
 			var is_bridge := String(tile_data.object_type_id) == "glut_bridge_deck"
 			if is_bridge:
@@ -6736,7 +6740,7 @@ func _add_tile_visual(tile_data) -> void:
 		_map_root.add_child(tile_instance)
 		_ground_mesh_count += 1
 		_ground_individual_model_count += 1
-	if _regional_height_step <= 0.0 and not (owns_flat_ground and is_instance_valid(_authored_visual_layout_root)):
+	if _regional_height_step <= 0.0 and not (owns_flat_ground and is_instance_valid(_authored_visual_layout_root)) and not _has_authored_rock_body(tile_data):
 		_add_surface_tint_visual(tile_data, top_y)
 		_add_surface_detail_visual(tile_data, top_y)
 	_map_tile_count += 1
@@ -20247,8 +20251,17 @@ func _begin_terrain_resource_context(tiles: Array, tiles_digest: String = "") ->
 
 func _index_authored_rock_surfaces() -> void:
 	_authored_rock_surface_owners.clear()
-	if _terrain_map_data == null: return
-	for cell: Array in _terrain_map_data.get_place_presentation().get("rock_surface_cells", []):
+	_authored_rock_body_owners.clear()
+	if _terrain_map_data == null or not is_instance_valid(_authored_visual_layout_root):
+		return
+	var presentation: Dictionary = _terrain_map_data.get_place_presentation()
+	for cell: Array in presentation.get("rock_body_cells", []):
+		if cell.size() != 4:
+			continue
+		var group := _authored_visual_layout_root.get_node_or_null("FrontierErodedGeology/" + String(cell[3])) as Node3D
+		if group != null:
+			_authored_rock_body_owners[Vector2i(int(cell[0]), int(cell[1]))] = {"owner": weakref(group), "transform": group.global_transform, "level": int(cell[2])}
+	for cell: Array in presentation.get("rock_surface_cells", []):
 		if cell.size() < 4: continue
 		var owner: Node3D
 		if is_instance_valid(_authored_visual_layout_root):
@@ -20256,6 +20269,16 @@ func _index_authored_rock_surfaces() -> void:
 		if owner == null or not owner.has_meta("rock_surface_polygon"): continue
 		_authored_rock_surface_owners[Vector2i(int(cell[0]),int(cell[1]))] = {"owner":weakref(owner),"transform":owner.global_transform,
 			"height":owner.to_global(Vector3.UP * float(owner.get_meta("rock_surface_y"))).y}
+
+func _has_authored_rock_body(tile) -> bool:
+	if _authored_rock_body_owners.is_empty() or tile == null or tile.walkable:
+		return false
+	var entry: Dictionary = _authored_rock_body_owners.get(tile.grid_position, {})
+	if entry.is_empty() or int(entry.level) != int(tile.height_level):
+		return false
+	var owner := entry.owner.get_ref() as Node3D
+	return is_instance_valid(owner) and owner.is_inside_tree() and owner.global_transform.is_equal_approx(entry.transform)
+
 
 func _has_authored_rock_surface(tile) -> bool:
 	# A saved cap suppresses its duplicate fill only while its exact source

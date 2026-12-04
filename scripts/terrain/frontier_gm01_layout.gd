@@ -25,6 +25,7 @@ const FIELD_PAD_SIZE := Vector2(13.0, 16.0)
 const FIELD_PAD_HEXES := [Vector2i(-17, 16), Vector2i(34, -15)]
 const FIELD_FIXTURES_KEY := "gm01_field_fixtures"
 const FIELD_PROPS_REVISED_KEY := "gm01_field_props_revised"
+const PLATEAU_LAYOUT_KEY := "gm01_plateau_layout"
 const FIELD_HOME := "res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb"
 const FIELD_WAREHOUSE := "res://art/tripo_models_20261124/basis_lager_werkstatt_01_geschlossen.glb"
 # Raw generator dimensions measured at the model origin, before the field transform.
@@ -35,7 +36,7 @@ const FIELD_MAST := "res://Assets/curated/paket01_requisiten_20261128/funkmast_0
 const FIELD_CARGO := "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb"
 
 
-static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false, field_installations: bool = false, field_fixtures: bool = false, relief_scale: float = 1.0, field_props_revised: bool = false) -> Dictionary:
+static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false, field_installations: bool = false, field_fixtures: bool = false, relief_scale: float = 1.0, field_props_revised: bool = false, plateaus: Dictionary = {}) -> Dictionary:
 	assert(parent != null and parent.is_inside_tree(), "GM01 layout needs an in-tree parent for source bounds.")
 	var root := Node3D.new()
 	root.name = "FrontierGM01Outpost"
@@ -87,11 +88,12 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 	geology.scale.y = relief_scale
 	var geological_envelopes: Array[Rect2] = geology.build(profile, Vector2(12.0, 5.0))
 	var geology_groups: Array[Node] = geology.get_children()
+	geology.apply_mesa_layout(plateaus)
 	for index in range(geological_envelopes.size()):
 		var group := geology_groups[index] as Node3D
 		var bounds := _combined_bounds(group, root)
-		_add_blocker(blockers, "geology_%02d" % index, geological_envelopes[index], true,
-			_object_height(bounds.end.y), 75, "geology")
+		var envelope: Rect2 = _xz_rect(bounds).grow(0.18) if plateaus.has(String(group.name)) else geological_envelopes[index]
+		_add_blocker(blockers, "geology_%02d" % index, envelope, true, _object_height(bounds.end.y), 75, "geology")
 
 	# Continue the same eroded family around the larger square-map perimeter.
 	# The service spine, eastern squad entry and raised yard (18..24,18..23) stay open.
@@ -104,6 +106,8 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 	]:
 		# Reuse the geology's actual erosion constructor, not a separate proxy mesh.
 		geology._add_mesa(String(spec[0]), spec[1], spec[2], int(spec[3]))
+		if plateaus.has(String(spec[0])):
+			geology.apply_mesa_layout({String(spec[0]): plateaus[String(spec[0])]})
 		var group := geology.get_child(geology.get_child_count() - 1) as Node3D
 		var bounds := _combined_bounds(group, root)
 		_add_blocker(blockers, "edge_" + String(spec[0]), _xz_rect(bounds).grow(0.04),
@@ -167,6 +171,7 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		"field_fixtures": field_fixtures,
 		"field_props_revised": field_props_revised,
 		"relief_scale": relief_scale,
+		"plateau_layout": plateaus,
 	}
 	facts["reference_dressing_context"] = _reference_dressing_context(root, blockers, paths)
 	var plant := dressing.find_child("DryAgave", true, false) as MeshInstance3D

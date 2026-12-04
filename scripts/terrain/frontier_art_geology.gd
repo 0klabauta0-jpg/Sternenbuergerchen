@@ -333,15 +333,32 @@ func build_tile_rock(profile: RefCounted, seed_value: int) -> void:
 	_sediment_material=profile.material_for(profile.surface_color("ground"))
 	_add_mesa("ErodedFragment",Vector2.ZERO,Vector3(1.2,1.1,1.0),seed_value)
 
+## The scoped GM01 revision keeps the existing erosion mesh. Repositioning and
+## all-axis stretch happen about each rock group's original ground pivot.
+func apply_mesa_layout(placements: Dictionary) -> void:
+	for name: String in placements:
+		var group := get_node_or_null(NodePath(name)) as Node3D
+		if group == null:
+			continue
+		var center: Array = placements[name]
+		group.position.x = float(center[0])
+		group.position.z = float(center[1])
+		group.position.y *= 3.0 / scale.y
+		group.scale = Vector3(3.0, 3.0 / scale.y, 3.0)
+
+
 func surface_specs() -> Array[Dictionary]:
 	# Cold own-root enumeration, reused only by offline authoring/QA.
 	var result: Array[Dictionary] = []
 	for group: Node in get_children():
 		for part: Node in group.get_children():
 			if not part.has_meta("rock_surface_polygon"): continue
+			var cap_transform: Transform3D = transform * group.transform * part.transform
+			var local_y: float = part.get_meta("rock_surface_y")
 			var polygon := PackedVector2Array()
 			for point: Vector2 in part.get_meta("rock_surface_polygon"):
-				polygon.append(point + Vector2(part.position.x + group.position.x, part.position.z + group.position.z))
-			result.append({"id":String(group.name)+"/"+String(part.name), "polygon":polygon,
-				"height": (float(part.get_meta("rock_surface_y")) + part.position.y + group.position.y) * scale.y})
+				var mapped := cap_transform * Vector3(point.x, local_y, point.y)
+				polygon.append(Vector2(mapped.x, mapped.z))
+			result.append({"id": String(group.name) + "/" + String(part.name), "polygon": polygon,
+				"height": (cap_transform * (Vector3.UP * local_y)).y})
 	return result

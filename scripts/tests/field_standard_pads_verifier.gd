@@ -82,6 +82,7 @@ func _verify_map(path: String) -> void:
 	if map.get_authored_visual_layout_id() == GM01.LAYOUT_ID:
 		if map.get_place_presentation().get(GM01.FIELD_FIXTURES_KEY, false):
 			_verify_gm01_current_fixtures(view, registry)
+			_verify_gm01_previous_plateaus()
 			_verify_gm01_previous_props()
 		else:
 			_verify_gm01_cargo(view, registry)
@@ -235,6 +236,20 @@ func _verify_gm01_installations(view: Node, registry: Node) -> void:
 	var upper := layout.get_node_or_null("YardContainer_00_Upper") as Node3D
 	_check(base != null and upper != null and is_equal_approx(upper.position.y - base.position.y, 2.6 * SCALE.UNITS_PER_METER),
 		"GM01 stacked container sits flush on the lower container")
+
+
+func _verify_gm01_previous_plateaus() -> void:
+	const PREVIOUS := "4f04cbe48c2b11ae887430dfd74465d40483f11d116a271ffb249c2c571edd3d"
+	var receipt := HISTORY.reference_for_checkpoint(HISTORY.GM01_MAP, "GM01 Frontier Hex 96x98", PREVIOUS)
+	var previous := HISTORY.load_previous(HISTORY.GM01_MAP, receipt)
+	_check(previous != null and not previous.get_place_presentation().has(GM01.PLATEAU_LAYOUT_KEY)
+		and previous.get_place_presentation().get(GM01.FIELD_PROPS_REVISED_KEY, false),
+		"GM01 pre-plateau checkpoint restores the previous rock layout and keeps its revised props")
+	if previous != null:
+		var registry := _registry(previous)
+		_check(registry.get_checkpoint_map_fingerprint() == PREVIOUS,
+			"GM01 pre-plateau Registry fingerprint is exact")
+		registry.free()
 
 
 func _verify_gm01_previous_props() -> void:
