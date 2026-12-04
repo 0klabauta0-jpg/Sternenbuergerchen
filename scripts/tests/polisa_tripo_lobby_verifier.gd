@@ -43,8 +43,9 @@ func _run() -> void:
 		await _capture(output.path_join("lobby-before.png"))
 	before.free()
 	var scene: PackedScene = CANDIDATE_VISUAL
+	var active_map: TerrainMapData
 	if active:
-		var active_map: TerrainMapData = MAP.load_from_file(BASE_MAP)
+		active_map = MAP.load_from_file(BASE_MAP)
 		var props: Array = active_map.get_place_presentation().get("props", [])
 		scene = load(String(props[0].path)) if not props.is_empty() else null
 	_check(scene != null, "The intended lobby visual scene is available")
@@ -60,6 +61,8 @@ func _run() -> void:
 	var has_candidate_support: bool = model.has_node("PolisarLobbyCandidateSupport")
 	_check(lobby != null and support != null and has_candidate_support == (not active) and support.visible == active,
 		"The intended support is loaded together with the original lobby")
+	if active:
+		_check_active_modules(candidate, model)
 	if lobby != null:
 		var bounds := lobby.get_aabb()
 		var extent: Array = facts.extent
@@ -72,10 +75,67 @@ func _run() -> void:
 			"The visual has no collision owner and uses its embedded original texture")
 	if not output.is_empty():
 		await _capture(output.path_join("lobby-after.png"))
+	if active:
+		await _check_walkable_floor(candidate, active_map)
 	world.free()
 	await process_frame
 	print("POLISA_TRIPO_LOBBY passed=", passed, " failed=", failed)
 	quit(0 if failed == 0 else 1)
+
+
+func _check_active_modules(station: Node3D, model: Node3D) -> void:
+	var support_nodes := []
+	for child: Node in model.get_children():
+		if child is MeshInstance3D:
+			support_nodes.append(String(child.name))
+	support_nodes.sort()
+	_check(support_nodes == ["Achsanbindung", "Bodenmarkierungen", "Struktur_Innenbereich", "Tripo_Behandlungsliege_2",
+		"Tripo_Behandlungsliege_3", "Tripo_Datenterminal_1", "Tripo_Klinikablage_4", "Tripo_Klinikablage_5"],
+		"Active map loads the Tripo connections without the old station model or dock heads")
+	_check(not station.has_node("PolisarMapExtent") and not station.has_node("PolisarStars"),
+		"The active space view leaves the old extent and star meshes out of the station scene")
+	_check(model.find_children("administration_corridor_*", "Node3D", false, false).size() == 4
+		and model.find_children("medical_corridor_*", "Node3D", false, false).size() == 4
+		and station.has_node("PolisaRoom_administration") and station.has_node("PolisaRoom_medical")
+		and not station.has_node("AdministrationDoorFrame") and not station.has_node("MedicalDoorFrame"),
+		"Both Tripo corridors reach their service modules with a single set of doorframes")
+	_check(station.find_children("PolisaOriginalShop_*", "Node3D", false, false).size() == 5
+		and station.has_node("PolisaKitRing") and station.has_node("PolisaKitRingRight")
+		and station.find_children("PolisaOriginalSolar_*", "Node3D", false, false).size() == 2
+		and station.find_children("PolisaOriginalTankBay_*", "Node3D", false, false).size() == 2,
+		"All five shops and the Tripo hardware at both sides are present")
+	var pads := model.get_node_or_null("PolisarTripoPads")
+	_check(pads != null and pads.has_node("Polisar_M_L_Connectors")
+		and pads.find_children("Tripo_polisa_pad_*", "MeshInstance3D", false, false).size() == 4,
+		"The active scene uses the same M/L and four Tripo S deck meshes")
+	_check(station.find_children("*", "CollisionObject3D", true, false).is_empty(),
+		"The visual scene contains no separate collision owner")
+
+
+func _check_walkable_floor(station: Node3D, map: TerrainMapData) -> void:
+	# Add collision only to the fixture. The product scene remains visual-only.
+	for mesh: MeshInstance3D in station.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree():
+			continue
+		var path := String(station.get_path_to(mesh))
+		if path.begins_with("PolisaKit") or path.begins_with("PolisaOriginalSolar") or path.begins_with("PolisaOriginalTankBay"):
+			continue
+		mesh.create_trimesh_collision()
+	await physics_frame
+	await physics_frame
+	var physics := station.get_world_3d().direct_space_state
+	var checked := 0
+	var unsupported: Array[Vector2i] = []
+	for tile: TerrainTileData in map.get_tiles():
+		if not tile.walkable:
+			continue
+		checked += 1
+		var plane := HEX.axial_to_plane(Vector2(tile.grid_position)) - ORIGIN
+		var query := PhysicsRayQueryParameters3D.create(Vector3(plane.x, .40, plane.y), Vector3(plane.x, -.20, plane.y))
+		if physics.intersect_ray(query).is_empty():
+			unsupported.append(tile.grid_position)
+	_check(checked > 0 and unsupported.is_empty(),
+		"All %d walkable hex centres have a visible floor (unsupported: %s)" % [checked, unsupported.slice(0, 12)])
 
 
 func _check_map(facts: Dictionary, active: bool) -> void:
