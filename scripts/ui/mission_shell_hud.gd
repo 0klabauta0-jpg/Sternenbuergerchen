@@ -30,6 +30,8 @@ const TOAST_DANGER_SECONDS: float = 30.0
 const TOAST_MAX: int = 3
 ## HU1: Gefahr wird nie verdrängt. Stehen schon TOAST_MAX Gefahr-Karten, warten weitere (höchstens so viele) auf einen Platz.
 const TOAST_DANGER_PENDING_MAX: int = 20
+## HU2: Obergrenze der gemerkten Ereignis-IDs (sonst nur IDs, die noch im Protokoll stehen; Protokoll kürzt auf 100).
+const SEEN_EVENTS_MAX: int = 256
 ## Runde 4: Stapel 420 breit (Gefahr klar dominant), Info und Wichtig 360 rechtsbündig darin.
 const TOAST_WIDTH: float = 480.0
 const TOAST_SMALL_WIDTH: float = 360.0
@@ -772,13 +774,28 @@ func _refresh_toasts() -> void:
 		var until: float = float(_toast_until.get(toast.get_instance_id(), 0.0))
 		if until > 0.0 and now >= until and (toast as Control).visible and not bool(toast.get_meta("o10_closing", false)):
 			_close_toast(toast as Control)
-	if not _controller.has_method("get_tactical_event_log_snapshot"):
+	if not _controller.has_method("get_tactical_event_log_entries_since"):
 		return
 	if _controller.has_method("get_tactical_event_log_revision"):
 		var revision: int = int(_controller.call("get_tactical_event_log_revision"))
 		if revision == _last_toast_event_revision: return
-		_last_toast_event_revision = revision
-	var entries: Array = Array(_controller.call("get_tactical_event_log_snapshot", {"limit": 8, "newest_first": true}))
+	# HU2: ab der zuletzt gelesenen Revision lesen statt nur die 8 neuesten (auch nach ausgeblendeter Oberfläche).
+	var delta: Dictionary = Dictionary(_controller.call("get_tactical_event_log_entries_since", _last_toast_event_revision))
+	if delta.is_empty():
+		return
+	_last_toast_event_revision = int(delta.get("revision", _last_toast_event_revision))
+	var entries: Array = Array(delta.get("entries", []))
+	# Gesehene IDs nur, solange sie im Protokoll stehen: gekürzte entfernen, beim Rückfall (reset) auf den Bestand kürzen.
+	if bool(delta.get("reset", false)):
+		var current: Dictionary = {}
+		for entry_variant in entries:
+			current[String(Dictionary(entry_variant).get("event_id", ""))] = true
+		for event_id in _seen_events.keys():
+			if not current.has(event_id):
+				_seen_events.erase(event_id)
+	else:
+		for event_id in Array(delta.get("removed_ids", [])):
+			_seen_events.erase(String(event_id))
 	var fresh: Array = []
 	for entry_variant in entries:
 		var entry := Dictionary(entry_variant)
@@ -787,8 +804,19 @@ func _refresh_toasts() -> void:
 			continue
 		_seen_events[event_id] = true
 		if _events_primed:
-			fresh.push_front(entry)
+			fresh.append(entry)
 	_events_primed = true
+	while _seen_events.size() > SEEN_EVENTS_MAX:
+		_seen_events.erase(_seen_events.keys()[0])
+	# Zeitliche Reihenfolge wie im Protokoll (created_msec, dann event_id).
+	fresh.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_time: int = int(a.get("created_msec", 0))
+		var b_time: int = int(b.get("created_msec", 0))
+		if a_time == b_time:
+			return String(a.get("event_id", "")) < String(b.get("event_id", ""))
+		return a_time < b_time)
+	var candidates: Array = []
+	var others := 0
 	for entry in fresh:
 		var tier := tier_for_severity(String(entry.get("severity", "")))
 		var text := String(entry.get("short_text", "")).strip_edges()
@@ -796,7 +824,16 @@ func _refresh_toasts() -> void:
 			text = String(entry.get("detail_text", "")).strip_edges()
 		if tier.is_empty() or text.is_empty():
 			continue
-		show_toast(text, tier)
+		candidates.append([text, tier])
+		if tier != TIER_DANGER:
+			others += 1
+	# Nachholen: alle Gefahr-Meldungen, von den übrigen nur die TOAST_MAX neuesten (der Rest steht im Protokoll).
+	var skip_others: int = maxi(others - TOAST_MAX, 0)
+	for item in candidates:
+		if item[1] != TIER_DANGER and skip_others > 0:
+			skip_others -= 1
+			continue
+		show_toast(String(item[0]), String(item[1]))
 
 
 ## Blendet eine Meldung ein (auch für Prüfer und Aufnahmen). Gibt die Meldungskarte zurück; null, wenn der Stapel nur aus

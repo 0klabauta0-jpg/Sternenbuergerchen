@@ -20847,6 +20847,18 @@ func get_tactical_event_log_revision() -> int:
 	return int(_tactical_event_log.call("get_revision")) if _tactical_event_log != null else -1
 
 
+## Nur lesend (HU2, Meldungsstapel des Einsatz-HUD): Kopien der seit previous_revision neuen Einträge über die vorhandenen
+## Abfragen des Protokolls. Ist dessen Verlauf überschritten, kommen alle aktuellen Einträge mit reset = true.
+func get_tactical_event_log_entries_since(previous_revision: int) -> Dictionary:
+	_ensure_tactical_event_log()
+	if _tactical_event_log == null:
+		return {}
+	var delta: Dictionary = Dictionary(_tactical_event_log.call("get_projection_id_delta", previous_revision))
+	var reset: bool = bool(delta.get("reset", false))
+	var ids: Array = Array(delta.get("ids", [])) if reset else Array(delta.get("upsert_ids", []))
+	return {"revision": int(delta.get("revision", -1)), "reset": reset, "removed_ids": Array(delta.get("removed_ids", [])), "entries": Array(_tactical_event_log.call("get_entries_by_ids", ids))}
+
+
 func _get_panel_event_log_source() -> Array:
 	_ensure_tactical_event_log()
 	if _tactical_event_log == null:
