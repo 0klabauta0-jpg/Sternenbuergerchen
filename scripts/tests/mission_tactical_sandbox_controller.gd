@@ -34094,6 +34094,10 @@ func _get_drop_approach_offset() -> Vector2:
 
 
 func _get_drop_staging_position() -> Vector2:
+	# Ohne Landezone ist _cards.lz_position Vector2.ZERO; eine daraus gerechnete Lage laege im Karteninneren.
+	# Dann gilt die Lage des Kartenpfads (Haltepunkt der gewaehlten Karte) fuer alle Leser (PLAYTEST_BEDIENFAELLE_2026_12_04).
+	if not _cards.has_lz:
+		return _get_mission_dropship_hold_position(maxi(_get_mission_dropship_card_order_number(_cards.craft_id) - 1, 0))
 	var offset: Vector2 = _get_drop_approach_offset()
 	if offset.length_squared() <= 0.001:
 		offset = Vector2(180.0, -112.0)
