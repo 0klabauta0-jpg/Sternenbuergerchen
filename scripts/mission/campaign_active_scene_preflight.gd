@@ -5,6 +5,7 @@ const CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
 const TRANSPORT = preload("res://scripts/mission/transport_checkpoint.gd")
 const GROUND_ACTORS = preload("res://scripts/mission/mission_ground_actor_transaction.gd")
 const LIFECYCLE = preload("res://scripts/mission/stable_mission_lifecycle_checkpoint.gd")
+const ENEMY = preload("res://scripts/mission/mission_enemy_precontact_checkpoint.gd")
 const FIELD_SCALE_CHECKPOINT_MAP = preload("res://scripts/mission/field_scale_checkpoint_map.gd")
 const ASCHENTAL_CHECKPOINT_MAP = preload("res://scripts/mission/aschental_checkpoint_map.gd")
 
@@ -159,13 +160,23 @@ static func prepare(scene: Node, data: Dictionary, adapter: Node = null) -> Dict
 	var bindings := {"actors":actors,"simulation_root":sim,"visits":transport.visits,"craft_identities":transport.craft_identities,"presence_bindings":presence,"pilot_bindings":{craft:pilot}}
 	var transport_prepared: Dictionary = controller.prepare_transport_checkpoint_candidate(wire,bindings)
 	if not transport_prepared.get("ok",false): return transport_prepared
+	# GEFECHTS_SAVE_FORTSETZEN_2026_12_04: Szenario-Gegner baut die frische Szene selbst auf; der Gegnerblock muss genau zu ihnen passen,
+	# Lage und Zustand kommen dann wie bei der Crew aus Akteur- und Bodenblock.
+	var actor_ids: Array = active_sorted.duplicate()
+	if data.has("enemies"):
+		var enemy_check: Dictionary = ENEMY.validate_block(data.enemies, String(identity.get("scenario_id", "")), active_sorted, sim, driver)
+		if not enemy_check.get("ok", false): return enemy_check
+		var saved_actors: Variant = data.get("actors", {}).get("actors")
+		for id in data.enemies.unit_ids:
+			if not saved_actors is Dictionary or not saved_actors.has(id): return _bad("mission_scene_enemy_mismatch")
+		actor_ids.append_array(data.enemies.unit_ids)
 	var ground = GROUND_ACTORS.new()
 	if data.get("ground",{}).get("schema") == "hex_mission_ground.v1":
 		var checkpoint: Variant = data.ground.get("checkpoint")
 		if not checkpoint is Dictionary: return _bad("active_hex_lifecycle_mismatch")
 		if checkpoint.get("tick") != data.get("lifecycle",{}).get("tick") or checkpoint.get("rng_state") != data.get("lifecycle",{}).get("rng"): return _bad("active_hex_lifecycle_mismatch")
 		if checkpoint.has("rng_streams") and checkpoint.rng_streams != data.get("lifecycle",{}).get("rng_streams"): return _bad("active_hex_lifecycle_mismatch")
-	var gp: Dictionary = ground.prepare_restore(sim,terrain,data.get("ground",{}),data.get("actors",{}),active_sorted,data.get("lifecycle",{}),embarked_ids)
+	var gp: Dictionary = ground.prepare_restore(sim,terrain,data.get("ground",{}),data.get("actors",{}),actor_ids,data.get("lifecycle",{}),embarked_ids)
 	if not gp.get("ok",false): return gp
 	var lifecycle = LIFECYCLE.new()
 	var lp: Dictionary = lifecycle.prepare_restore(sim,driver,data.get("lifecycle",{}))

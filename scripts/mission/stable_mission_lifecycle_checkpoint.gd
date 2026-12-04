@@ -1,5 +1,6 @@
 extends RefCounted
-## Restricted stable, no-enemy mission lifecycle checkpoint. Active combat,
+## Restricted stable mission lifecycle checkpoint (no enemies, or scenario enemies
+## before the first contact; see mission_enemy_precontact_checkpoint.gd). Active combat,
 ## interactions and timing-sensitive transitions remain rejected until their
 ## owners have complete snapshots. No UI data is used as gameplay authority.
 const CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
@@ -10,6 +11,8 @@ const COOLDOWN_FIELDS := ["_discipline_break_cooldown", "_misidentification_cool
 # Verbluten noch nicht gewirkt hat, und bei Einheiten mit Rueckkehr per Respawn (Skirmish, Mehrspieler) bis zum Respawn. Eigene Leute in
 # der Kampagne geben ihn mit dem Verbluten frei: eine Verblutete sperrt das Speichern nicht (Zustand steht im Einheiten-Stand).
 const BLOCKING_DICTS := ["_queued_bleedout_by_unit_id", "_detection_progress", "_enemy_patrol_paths_by_unit_id", "_enemy_security_states_by_group_id", "_enemy_team_tactics_states_by_group_id", "_mission_interaction_runtime_states", "_mission_scenario_runtime_step_states", "_combat_outcome_by_fire_event_id"]
+const ENEMY = preload("res://scripts/mission/mission_enemy_precontact_checkpoint.gd")
+const ENEMY_PROJECTION_DICTS := ["_enemy_security_states_by_group_id", "_enemy_team_tactics_states_by_group_id"]
 class PreparedLifecycle extends RefCounted:
 	pass
 var _preparations: Dictionary = {}
@@ -34,11 +37,18 @@ func _guard(sim: Node, driver: Node) -> Dictionary:
 		if not is_instance_valid(waves) or waves.is_queued_for_deletion() or not is_instance_valid(driver) or driver.is_queued_for_deletion() or driver.get("enemy_wave_controller_path") != wave_path or driver.call("_get_enemy_wave_controller") != waves: return _reject("mission_lifecycle_busy")
 		if typeof(total) != TYPE_INT or total < 0 or typeof(started) != TYPE_BOOL: return _reject("mission_lifecycle_busy")
 		if total > 0 and not started: return _reject("enemy_wave_pending")
+	# GEFECHTS_SAVE_FORTSETZEN_2026_12_04: Szenario-Gegner vor dem ersten Feindkontakt sind zugelassen. Ihre Sicherheits- und
+	# Taktiklagen sind dann reine Projektionen (jeden Takt neu gebildet) und sperren nicht; alle anderen Merker sperren weiter.
+	var enemy_gate: Dictionary = ENEMY.classify(sim, driver)
+	var enemy_ids: Array = Array(enemy_gate.get("enemy_ids", [])) if enemy_gate.get("ok", false) else []
 	for key in BLOCKING_DICTS:
+		if not enemy_ids.is_empty() and key in ENEMY_PROJECTION_DICTS: continue
 		var value: Variant = driver.get(key)
 		if not value is Dictionary or not value.is_empty(): return _reject("mission_lifecycle_unsupported")
+	if not enemy_gate.get("ok", false): return enemy_gate
 	for actor in sim.get_unit_registry().get_all_units():
-		if not is_instance_valid(actor) or not actor.has_method("get_team_id") or String(actor.get_team_id()) != driver.friendly_team_id: return _reject("mission_combat_unsupported")
+		if not is_instance_valid(actor) or not actor.has_method("get_team_id"): return _reject("mission_combat_unsupported")
+		if String(actor.get_team_id()) != driver.friendly_team_id and not (actor.has_method("get_unit_id") and enemy_ids.has(String(actor.get_unit_id()))): return _reject("mission_combat_unsupported")
 		if not actor.has_method("get_current_unit_command"): return _reject("mission_actor_unsupported")
 		var command: RefCounted = actor.get_current_unit_command()
 		if not _command_is_stable(sim,actor,command): return _reject("mission_movement_pending")
