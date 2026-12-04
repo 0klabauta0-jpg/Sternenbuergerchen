@@ -70,6 +70,14 @@ func _test_integrated_lz_handoff_and_preview() -> void:
 	_assert(String(snapshot.get("status", "")) == "applied", "LZ deep-link reaches applied state")
 	_assert(bool(snapshot.get("active_mission_exists", false)), "Homebase route keeps an active mission")
 	_assert(not String(planning.get("mission_drop_craft_id", "")).is_empty(), "Dropship identity remains in planning state")
+	var mission: Node = scene.call("get_active_mission")
+	if mission != null:
+		var points: Dictionary = scene.call("_get_release_lz_preview_points", mission)
+		var cards: Array = planning.get("mission_drop_cards", [])
+		var craft_id := String(planning.get("mission_drop_craft_id", ""))
+		_assert(cards.any(func(card: Dictionary) -> bool: return card.get("craft_id") == craft_id and card.get("model_id") == "cutlass"),
+			"Starter Cutlass identity survives the Homebase handoff")
+		_assert(not String(points.get("deck_id", "")).is_empty(), "GM01 preview selects an authored field landing deck")
 	_assert(int(snapshot.get("deployed_selected_unit_count", 0)) > 0, "Selected Fireteam is deboarded into mission runtime")
 	_assert(int(snapshot.get("planned_waypoint_count", 0)) > 0, "Move preview remains planned")
 	_assert(bool(snapshot.get("go_ready", false)), "Preview remains ready for explicit GO")

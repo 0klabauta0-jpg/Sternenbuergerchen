@@ -2,6 +2,9 @@ extends Node
 
 const MISSION_TEST_SCENE_PATH: String = "res://scenes/tests/mission_reactivity_test.tscn" # nicht mehr per preload (Paket Z): Hintergrundladen, siehe _get_mission_test_scene
 const MISSION_TEST_SCENE_PRELOAD_FRAMES: int = 4
+const RELEASE_LZ_REAL_TIME_ARG := "--release-lz-real-time"
+const FIELD_LANDING := preload("res://scripts/mission/field_landing_contract.gd")
+const HEX := preload("res://scripts/terrain/hex_grid.gd")
 const WORLD_PAUSE_SCRIPT: GDScript = preload("res://scripts/core/world_pause_runtime.gd")
 const META_UI_SKIN_SCRIPT: GDScript = preload("res://scripts/meta/meta_ui_skin.gd")
 const PORTRAIT_IDENTITY_CATALOG_SCRIPT: GDScript = preload("res://scripts/meta/portrait_identity_catalog.gd")
@@ -1295,7 +1298,9 @@ func _apply_release_lz_drop_preview_deeplink(user_args: PackedStringArray = Pack
 		_release_lz_drop_preview_deeplink_status = "blocked"
 		_release_lz_drop_preview_deeplink_reason = "missing_mission_drop_craft_id"
 		return
-	_complete_release_lz_drop_preview_craft_arrival(craft_id)
+	var real_time := args.has(RELEASE_LZ_REAL_TIME_ARG)
+	if not real_time:
+		_complete_release_lz_drop_preview_craft_arrival(craft_id)
 	var transfer_ready: Dictionary = await _wait_release_lz_setup_condition(func() -> bool:
 		var mission: Node = _active_mission
 		return mission != null \
@@ -1316,13 +1321,27 @@ func _apply_release_lz_drop_preview_deeplink(user_args: PackedStringArray = Pack
 		_release_lz_drop_preview_deeplink_reason = "mission_controller_or_view_missing"
 		return
 
-	var lz_world := Vector2(384.0, 224.0)
+	if real_time:
+		var waiting := func() -> bool:
+			return String(Dictionary(controller.call("get_planning_state")).get("mission_drop_state", "")) == "waiting"
+		if not await _wait_release_lz_real_time(waiting, 45.0):
+			_release_lz_drop_preview_deeplink_status = "blocked"
+			_release_lz_drop_preview_deeplink_reason = "scheduled_transfer_not_ready"
+			return
+	var points := _get_release_lz_preview_points(active_mission)
+	if points.is_empty():
+		_release_lz_drop_preview_deeplink_status = "blocked"
+		_release_lz_drop_preview_deeplink_reason = "landing_deck_or_move_route_missing"
+		return
+	var lz_world: Vector2 = points.lz
+	primary_view.call("focus_world_position", lz_world)
 	controller.call("_on_mission_dropship_card_set_lz_pressed", craft_id)
+	await get_tree().process_frame
 	if not bool(controller.call("_place_lz_from_screen_position", primary_view.call("world_to_screen_position", lz_world))):
 		_release_lz_drop_preview_deeplink_status = "blocked"
 		_release_lz_drop_preview_deeplink_reason = "lz_placement_failed"
 		return
-	_append_release_first_exchange_exported_status_trace_sample("lz_placement_ready", null, {"craft_id": craft_id}, args)
+	_append_release_first_exchange_exported_status_trace_sample("lz_placement_ready", null, {"craft_id": craft_id, "deck_id": points.get("deck_id", "")}, args)
 	controller.call("_on_mission_dropship_card_drop_pressed", craft_id)
 	var drop_ready: Dictionary = await _wait_release_lz_setup_condition(func() -> bool:
 		var planning_state: Dictionary = Dictionary(controller.call("get_planning_state"))
@@ -1334,25 +1353,45 @@ func _apply_release_lz_drop_preview_deeplink(user_args: PackedStringArray = Pack
 		return
 	var simulation_root: Node = active_mission.get_node_or_null("SimulationRoot")
 	var deploy_start_tick: int = int(simulation_root.call("get_tick")) if simulation_root != null and simulation_root.has_method("get_tick") else -1
-	controller.call("_complete_drop_sequence_deployment")
-	controller.call("_advance_primary_drop_sequence_unloading", 999.0)
-	controller.call("_flush_pending_drop_runtime_phase_starts")
-	controller.call("_refresh_world_overlays")
-	controller.call("_update_ui")
-	var deboard_ready: Dictionary = await _wait_release_lz_setup_condition(func() -> bool:
+	if not real_time:
+		controller.call("_complete_drop_sequence_deployment")
+		controller.call("_advance_primary_drop_sequence_unloading", 999.0)
+		controller.call("_flush_pending_drop_runtime_phase_starts")
+		controller.call("_refresh_world_overlays")
+		controller.call("_update_ui")
+	var last_phase := [""]
+	var expected_units: Array = Dictionary(controller.call("get_planning_state")).get("embarked_unit_ids", [])
+	var deboarded := func() -> bool:
 		var planning_state: Dictionary = Dictionary(controller.call("get_planning_state"))
 		var deployed_ids: Array = Array(planning_state.get("deployed_unit_ids", []))
 		var current_tick: int = int(simulation_root.call("get_tick")) if simulation_root != null and simulation_root.has_method("get_tick") else deploy_start_tick + 1
-		return not deployed_ids.is_empty() \
-			and current_tick > deploy_start_tick
-	, 8, true)
-	_append_release_first_exchange_exported_status_trace_sample("lz_deboard_ready", null, {"craft_id": craft_id, "readiness": deboard_ready}, args)
+		if real_time:
+			var phase := String(planning_state.get("mission_drop_state", ""))
+			if phase != last_phase[0]:
+				last_phase[0] = phase
+				_append_release_first_exchange_exported_status_trace_sample("lz_flight_phase", null, {
+					"craft_id": craft_id, "phase": phase, "deployed": deployed_ids.size(),
+				}, args)
+			if not expected_units.all(func(unit_id: Variant) -> bool: return deployed_ids.has(unit_id)):
+				return false
+			if not Array(planning_state.get("embarked_unit_ids", [])).is_empty():
+				return false
+		return not deployed_ids.is_empty() and current_tick > deploy_start_tick
+	var deboard_ready: Dictionary
+	if real_time:
+		deboard_ready = {"ready": await _wait_release_lz_real_time(deboarded, 70.0), "real_time": true}
+	else:
+		deboard_ready = await _wait_release_lz_setup_condition(deboarded, 8, true)
+	var deployed: Array = Dictionary(controller.call("get_planning_state")).get("deployed_unit_ids", [])
+	_append_release_first_exchange_exported_status_trace_sample("lz_deboard_ready", null, {
+		"craft_id": craft_id, "readiness": deboard_ready, "deployed_count": deployed.size(),
+	}, args)
 	if not bool(deboard_ready.get("ready", false)):
 		_release_lz_drop_preview_deeplink_status = "blocked"
 		_release_lz_drop_preview_deeplink_reason = "deboard_runtime_not_ready"
 		return
 
-	var move_target := Vector2(544.0, 288.0)
+	var move_target: Vector2 = points.move
 	if not bool(controller.call("issue_right_click_command_for_test", move_target, "move", false)):
 		_release_lz_drop_preview_deeplink_status = "blocked"
 		_release_lz_drop_preview_deeplink_reason = "move_preview_failed"
@@ -1379,6 +1418,41 @@ func _apply_release_lz_drop_preview_deeplink(user_args: PackedStringArray = Pack
 	_release_lz_drop_preview_deeplink_status = "applied" if _release_lz_drop_preview_deeplink_applied else "blocked"
 	_release_lz_drop_preview_deeplink_reason = "" if _release_lz_drop_preview_deeplink_applied else "preview_snapshot_not_pass"
 	set_meta("release_lz_drop_preview_deeplink_applied", _release_lz_drop_preview_deeplink_applied)
+	_append_release_first_exchange_exported_status_trace_sample("lz_setup_result", null, {
+		"status": _release_lz_drop_preview_deeplink_status, "real_time": real_time,
+		"waypoints": int(snapshot.get("planned_waypoint_count", 0)), "go_ready": bool(snapshot.get("go_ready", false)),
+	}, args)
+
+
+func _wait_release_lz_real_time(predicate: Callable, timeout_seconds: float) -> bool:
+	var deadline := Time.get_ticks_msec() + roundi(timeout_seconds * 1000.0)
+	while Time.get_ticks_msec() < deadline:
+		if bool(predicate.call()):
+			return true
+		await get_tree().create_timer(0.1).timeout
+	return false
+
+
+func _get_release_lz_preview_points(mission: Node) -> Dictionary:
+	var setup := mission.get_node_or_null("MissionSetup")
+	var map: TerrainMapData = setup.get("_loaded_terrain_map_data") if setup != null else null
+	var registry := mission.get_node_or_null("TerrainRegistry") as TerrainRegistry
+	if not FIELD_LANDING.uses_field_body_scale(map):
+		return {"lz": Vector2(384.0, 224.0), "move": Vector2(544.0, 288.0)}
+	if registry == null:
+		return {}
+	for deck: Dictionary in FIELD_LANDING.authored_decks(map):
+		var center: Array = deck.get("center", [])
+		if not deck.get("field_craft_scale", false) or center.size() != 2:
+			continue
+		var point := Vector2(float(center[0]), float(center[1]))
+		var grid: Vector2i = HEX.round_axial(HEX.plane_to_axial(point))
+		for direction: Vector2i in [Vector2i.UP, Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN]:
+			var target := grid + direction * 12
+			var line: Array = registry.get_grid_line(grid, target)
+			if not line.is_empty() and line.all(func(cell: Vector2i) -> bool: return registry.is_walkable(cell)):
+				return {"lz": registry.grid_to_world(grid), "move": registry.grid_to_world(target), "deck_id": String(deck.get("id", ""))}
+	return {}
 
 
 func _request_release_start_mission_from_homebase_for_deeplink() -> bool:
@@ -1629,7 +1703,9 @@ func _apply_release_first_go_firefight_deeplink(user_args: PackedStringArray = P
 	_append_release_first_exchange_exported_status_trace_sample("deeplink_requested", null, {"synthetic_fixture": true}, args)
 
 	await get_tree().process_frame
-	await _apply_release_lz_drop_preview_deeplink(PackedStringArray([RELEASE_SINGLEPLAYER_LZ_DROP_PREVIEW_DEEPLINK_ARG]))
+	var lz_args := args.duplicate()
+	lz_args.append(RELEASE_SINGLEPLAYER_LZ_DROP_PREVIEW_DEEPLINK_ARG)
+	await _apply_release_lz_drop_preview_deeplink(lz_args)
 	var first_go_lz_ready: Dictionary = await _wait_release_lz_setup_condition(func() -> bool:
 		var mission: Node = _active_mission
 		return _release_lz_drop_preview_deeplink_applied \
@@ -1642,7 +1718,7 @@ func _apply_release_first_go_firefight_deeplink(user_args: PackedStringArray = P
 	if not bool(first_go_lz_ready.get("ready", false)):
 		_release_first_go_firefight_deeplink_status = "blocked"
 		_release_first_go_firefight_deeplink_reason = "lz_drop_preview_failed"
-		_append_release_first_exchange_exported_status_trace_sample("blocked_lz_drop_preview_failed", null, {"reason": _release_first_go_firefight_deeplink_reason, "readiness": first_go_lz_ready}, args)
+		_append_release_first_exchange_exported_status_trace_sample("blocked_lz_drop_preview_failed", null, {"reason": _release_first_go_firefight_deeplink_reason, "lz_reason": _release_lz_drop_preview_deeplink_reason, "readiness": first_go_lz_ready}, args)
 		return
 
 	var active_mission: Node = _active_mission
@@ -7477,6 +7553,7 @@ func _ensure_singleplayer_bootstrap_dropship() -> String:
 		if String(craft_def.get("craft_type", "")).strip_edges() == SINGLEPLAYER_BOOTSTRAP_CRAFT_TYPE:
 			return craft_id
 	var aircraft_definition := _build_homebase_aircraft_definition(SINGLEPLAYER_BOOTSTRAP_CRAFT_TYPE, _get_next_homebase_aircraft_index(SINGLEPLAYER_BOOTSTRAP_CRAFT_TYPE))
+	aircraft_definition["model_id"] = "cutlass"
 	_homebase_aircraft_definitions.append(aircraft_definition)
 	return String(aircraft_definition.get("craft_id", "")).strip_edges()
 
