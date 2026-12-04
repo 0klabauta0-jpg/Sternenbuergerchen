@@ -73,7 +73,7 @@ Verifier mit umgeleitetem `APPDATA` (Ordner unter `%TEMP%`, `SB_REVIEW2_USER_DIR
 
 ## Risiken / offene Punkte
 
-- GE7: Der Blut-Schalter ist weiter in gebaute und zwischengespeicherte Stücke eingebacken; ein Umschalten im Einsatz wirkt erst beim nächsten Aufbau.
+- GE7: Der Blut-Schalter ist weiter in gebaute und zwischengespeicherte Stücke eingebacken; für sie gilt der alte Wert bis zum nächsten Kartenaufbau. Neu gebaute Stücke lesen nach dem Anwenden der Einstellungen den neuen Wert (Nacharbeit).
 - GE2, GE3: offen bis zur Entscheidung.
 
 ## Ergebnis
@@ -104,3 +104,17 @@ Nicht kopflos, 1280 × 720, Probe `scripts/tests/gelaende_review_capture_probe.g
 - **GE4:** Streifenkarte 120 × 80, Stücke aus der Vorbereitung, Kamera 62: vorher 116 von 116 Geröllknoten sichtbar, nachher 0. Im Bild kaum sichtbar (rund 0,1 % abweichende Bildpunkte), weil das Geröll bei dieser Kamera klein ist; Nachweis daher vor allem über die Zählung.
 - **GE5:** Kulisse unter Nebel (`known_terrain`), Aussehen unverändert; Nachweis über die Zählung (0 Baumsuchen, Schreibvorgänge nur bei geändertem Nebelwert).
 - **GE6:** kein Bild, die Vorbereitungsansicht ist versteckt; nur strukturell geprüft.
+
+## Nacharbeit nach Prüfung
+
+Eine unabhängige Prüfung fand keinen ernsten Befund (GE6 ohne Befund) und fünf kleine Punkte. Jeder wurde zuerst am Code geprüft.
+
+1. **GE2/GE3 erwartet rot, bestätigt.** Beide Verifier endeten wie ein echter Fehler und standen in keinem Manifest. Neu: Statusliste `scripts/tests/gelaende_review_20261204_manifest.json` mit `evidence_status` `expected_red_before_fix` (Muster aus `docs/qa/playtest_20261105/manifest.json`) für GE2 und GE3, `green_after_fix` für die übrigen. Es ist kein `run_checks.py`-Manifest, weil dessen Schema keine Statusfelder je Prüfung zulässt. Beide Verifier geben vor der Ergebniszeile `ERWARTET_ROT: Entscheidung GE2/GE3 offen, siehe …` aus; Exit 1 und Ergebniszeile bleiben rot.
+2. **GE7 Lesekopie, bestätigt.** Ein zentraler Weg existiert: `global_escape_menu._apply_runtime_settings` ruft beim Anwenden der Einstellungen über die Gruppe `terrain_map_3d_views` `refresh_landscape_mode` auf. Dort wird die Lesekopie jetzt verworfen (ohne Suche, ohne Neuaufbau). Das nächste neu gebaute Ladestück liest den Schalter genau einmal neu. Schon gebaute und zwischengespeicherte Stücke behalten ihren Stand bis zum nächsten Kartenaufbau.
+3. **GE4 Hysterese-Zustand, bestätigt.** Der Wiederherstellungsweg setzte `_cliff_rubble_visible` selbst; nach einer Kameraänderung ohne Transform-Update blieb danach Geröll auf stehenden Stücken sichtbar. Jetzt ruft der Wiederherstellungsweg zuerst `_update_cliff_rubble_visibility()` auf und liest den Zustand nur.
+4. **GE1/GE5 Prüfabdeckung, bestätigt.** GE1 prüft zusätzlich die echte Übergabe (Vorbereitung → `set_prepared_terrain_resource_cache` → Einsatzansicht mit `MissionSetup`, Ground_Mission02) und die Heimatbasis. In der Heimatbasis entfallen nur im Editor sichtbare E2-Objekte jetzt gewollt (sie gehören zum Einsatz-Entwurf); im Spiel sichtbare (Kiste, Bodenfund, Händler, Hülsen, Blut) zeichnet sie wie der Editor. Derzeit enthält keine Karte unter `maps/` E2-Objekte, die Wirkung ist also vorsorglich. GE5 prüft zusätzlich den echten Bauweg `landscape_kulisse.build_nodes` mit echten Ringmodellen. Der GE1-Verifier läuft jetzt hinter dem Guard für umgeleitetes `APPDATA`, weil die Ansicht die Einstellungsdatei liest.
+5. **GE7 Vorprüfung, bestätigt.** `_e2_skip_visual` endet für Nicht-E2-Objekte vor jedem Regelaufruf (gleiche Normalisierung wie `skip_visual`, Bedeutung unverändert).
+
+Neue Prüffälle vorher → nachher (vorher = Stand vor der jeweiligen Korrektur): GE7 11/2 → 13/0, GE4 9/1 → 10/0, GE1 19/10 → 29/0 (alle Terrain-Skripte auf `origin/main`), GE5 6/3 → 9/0 (`landscape_kulisse.gd` auf `origin/main`).
+
+Endlauf (APPDATA unter `%TEMP%\sb_gelaende_nacharbeit`): GE1 29/0, GE2 4/2 (erwartet rot), GE3 2/2 (erwartet rot), GE4 10/0, GE5 9/0, GE6 5/0, GE7 13/0, GE8 5/0; Nachbarn `massif_rules` 73/0, `landscape_height` 22/0, `review_p8_prefill_exit_wake` 6/0, `review_p2_landscape_cancel` 6/0, `cliff_foot` 55/0.
