@@ -24,6 +24,8 @@ const STANDARD_PAD_REFERENCES := {
 	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128_before_standard_pads.json",
 }
 const GM01_MAP := "res://maps/Ground_Mission01_32x32.json"
+const GM01_PROPS_KIND := "gm01_before_revised_field_props"
+const GM01_PROPS_PREVIOUS := "res://data/reference/field_scale_legacy/gm01_before_revised_field_props.json"
 const GM01_INSTALLATIONS_KIND := "gm01_installations_previous"
 const GM01_INSTALLATIONS_PREVIOUS := "res://data/reference/field_scale_legacy/Ground_Mission01_before_field_installations.json"
 const FIXTURES_KIND := "field_fixtures_previous"
@@ -102,6 +104,10 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 		var prior_reference_terrain := _aschental_reference_terrain_previous()
 		if not prior_reference_terrain.is_empty():
 			candidates.append(prior_reference_terrain)
+	if path == GM01_MAP:
+		var prior_props := _gm01_props_reference()
+		if not prior_props.is_empty():
+			candidates.append(prior_props)
 	var prior_fixtures := _fixtures_reference(path)
 	if not prior_fixtures.is_empty():
 		candidates.append(prior_fixtures)
@@ -140,6 +146,11 @@ static func _fixtures_reference(path: String) -> Dictionary:
 	if not FIXTURES_REFERENCES.has(path):
 		return {}
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(FIXTURES_REFERENCES[path]))
+	return parsed if parsed is Dictionary else {}
+
+
+static func _gm01_props_reference() -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(GM01_PROPS_PREVIOUS))
 	return parsed if parsed is Dictionary else {}
 
 
@@ -188,6 +199,14 @@ static func load_previous(path: String, reference: Dictionary) -> TerrainMapData
 		if prior_reference_terrain.get("kind") != ASCHENTAL_REFERENCE_KIND or prior_reference_terrain.get("fields") != ASCHENTAL_REFERENCE_FIELDS:
 			return null
 		if not _apply_patch(source.tiles, prior_reference_terrain.get("tiles", []), ASCHENTAL_REFERENCE_FIELDS):
+			return null
+	if path == GM01_MAP:
+		if reference.get("kind") == GM01_PROPS_KIND:
+			return _restore(source, path, reference, fields)
+		var prior_props := _gm01_props_reference()
+		if prior_props.get("kind") != GM01_PROPS_KIND or prior_props.get("fields") != OUTPOST_FIELDS:
+			return null
+		if not _apply_patch(source.tiles, prior_props.get("tiles", []), OUTPOST_FIELDS):
 			return null
 	if FIXTURES_REFERENCES.has(path):
 		if reference.get("kind") == FIXTURES_KIND:

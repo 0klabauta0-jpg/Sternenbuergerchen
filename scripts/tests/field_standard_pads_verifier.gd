@@ -82,6 +82,7 @@ func _verify_map(path: String) -> void:
 	if map.get_authored_visual_layout_id() == GM01.LAYOUT_ID:
 		if map.get_place_presentation().get(GM01.FIELD_FIXTURES_KEY, false):
 			_verify_gm01_current_fixtures(view, registry)
+			_verify_gm01_previous_props()
 		else:
 			_verify_gm01_cargo(view, registry)
 			_verify_gm01_installations(view, registry)
@@ -122,13 +123,16 @@ func _verify_gm01_current_fixtures(view: Node, registry: Node) -> void:
 		var bounds := GM01._combined_bounds(cargo, layout)
 		var grid := HEX.round_axial(HEX.plane_to_axial(Vector2(cargo.position.x, cargo.position.z)))
 		var tile = registry.get_tile_at_grid(grid)
+		var size_multiplier := 2.0 if node == "YardContainer_00" else 1.0
+		var compact_bounds := bounds.size / size_multiplier
 		_check(cargo.scene_file_path == GM01.FIELD_CARGO
-			and bounds.size.x <= generator_bounds.size.x + 0.001
-			and bounds.size.y <= generator_bounds.size.y + 0.001
-			and bounds.size.z <= generator_bounds.size.z + 0.001
+			and compact_bounds.x <= generator_bounds.size.x + 0.001
+			and compact_bounds.y <= generator_bounds.size.y + 0.001
+			and compact_bounds.z <= generator_bounds.size.z + 0.001
+			and (size_multiplier == 1.0 or bounds.size.x > generator_bounds.size.x)
 			and tile != null and not registry.is_walkable(grid) and tile.cover_value == 40
 			and tile.surface_type != "road",
-			"GM01 " + node + " has generator-sized bounds and a clear roadside placement")
+			"GM01 %s has its %sx cargo bounds and clear roadside placement" % [node, size_multiplier])
 	_check(layout.get_node_or_null("YardContainer_00_Upper") == null, "GM01 no double-height cargo remains")
 	for item in [["FieldHomePod", GM01.FIELD_HOME], ["FieldWarehouse", GM01.FIELD_WAREHOUSE],
 			["FieldWarehouseEast", GM01.FIELD_WAREHOUSE]]:
@@ -139,12 +143,15 @@ func _verify_gm01_current_fixtures(view: Node, registry: Node) -> void:
 			and roof != null and roof.mesh == ROOFS.source_mesh(asset),
 			"GM01 " + item[0] + " uses its updated building and authored roof")
 	var worklife := layout.get_node_or_null("FrontierUseGroups") as Node3D
-	var table := worklife.get_node_or_null("Working_table-display") as Node3D if worklife != null else null
-	var bench := worklife.get_node_or_null("ArrivalBench") as MeshInstance3D if worklife != null else null
-	_check(table != null and bench != null
-		and is_equal_approx(GM01._combined_bounds(table, layout).size.y, 1.12 * SCALE.UNITS_PER_METER)
-		and is_equal_approx(bench.position.y, 0.45 * SCALE.UNITS_PER_METER),
-		"GM01 control table and bench use the same metre convention as personnel")
+	_check(worklife != null
+		and not worklife.has_node("Working_table-display")
+		and not worklife.has_node("Working_computer")
+		and not worklife.has_node("TerminalPedestal")
+		and not worklife.has_node("ArrivalBench")
+		and not worklife.has_node("DeliveredParcel"),
+		"GM01 central display, terminal, bench and parcels are absent")
+	if worklife != null:
+		_check(Array(worklife.get("footprints")).is_empty(), "Hidden GM01 furnishings provide no authored blockers")
 
 
 func _verify_gm01_cargo(view: Node, registry: Node) -> void:
@@ -228,6 +235,19 @@ func _verify_gm01_installations(view: Node, registry: Node) -> void:
 	var upper := layout.get_node_or_null("YardContainer_00_Upper") as Node3D
 	_check(base != null and upper != null and is_equal_approx(upper.position.y - base.position.y, 2.6 * SCALE.UNITS_PER_METER),
 		"GM01 stacked container sits flush on the lower container")
+
+
+func _verify_gm01_previous_props() -> void:
+	var expected: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(HISTORY.GM01_PROPS_PREVIOUS))
+	var receipt := HISTORY.reference_for_checkpoint(HISTORY.GM01_MAP, expected.map_id, expected.fingerprint)
+	var previous := HISTORY.load_previous(HISTORY.GM01_MAP, receipt)
+	_check(previous != null and not previous.get_place_presentation().get(GM01.FIELD_PROPS_REVISED_KEY, false),
+		"GM01 previous furnishings and cargo visual revision is restored")
+	if previous != null:
+		var registry := _registry(previous)
+		_check(registry.get_checkpoint_map_fingerprint() == expected.fingerprint,
+			"GM01 previous furnishings and cargo Registry fingerprint is exact")
+		registry.free()
 
 
 func _verify_gm01_previous_installations() -> void:

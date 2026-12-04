@@ -8,10 +8,11 @@ var _materials: Dictionary = {}
 var gravel_count := 0
 var use_groups: Array[String] = []
 
-func build(field_fixtures: bool = false) -> Array[Rect2]:
+func build(field_fixtures: bool = false, field_props_revised: bool = false) -> Array[Rect2]:
 	_contact_surface()
 	if field_fixtures:
-		_field_furniture()
+		if not field_props_revised:
+			_field_furniture()
 		_gravel()
 		return footprints.duplicate()
 	_use_group("HabitatArrival",Vector2(10.2,8.05))

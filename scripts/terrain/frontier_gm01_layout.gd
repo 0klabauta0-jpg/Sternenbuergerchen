@@ -24,6 +24,7 @@ const OBJECT_HEIGHT_STEP := 0.42
 const FIELD_PAD_SIZE := Vector2(13.0, 16.0)
 const FIELD_PAD_HEXES := [Vector2i(-17, 16), Vector2i(34, -15)]
 const FIELD_FIXTURES_KEY := "gm01_field_fixtures"
+const FIELD_PROPS_REVISED_KEY := "gm01_field_props_revised"
 const FIELD_HOME := "res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb"
 const FIELD_WAREHOUSE := "res://art/tripo_models_20261124/basis_lager_werkstatt_01_geschlossen.glb"
 # Raw generator dimensions measured at the model origin, before the field transform.
@@ -34,7 +35,7 @@ const FIELD_MAST := "res://Assets/curated/paket01_requisiten_20261128/funkmast_0
 const FIELD_CARGO := "res://Assets/curated/frachtcontainer_20261128/frachtcontainer_01.glb"
 
 
-static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false, field_installations: bool = false, field_fixtures: bool = false, relief_scale: float = 1.0) -> Dictionary:
+static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool = false, field_installations: bool = false, field_fixtures: bool = false, relief_scale: float = 1.0, field_props_revised: bool = false) -> Dictionary:
 	assert(parent != null and parent.is_inside_tree(), "GM01 layout needs an in-tree parent for source bounds.")
 	var root := Node3D.new()
 	root.name = "FrontierGM01Outpost"
@@ -131,13 +132,13 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		_add_blocker(blockers, "dressing_%02d" % index, dressing_envelopes[index],
 			blocks_los, height, cover, kind)
 	if field_installations:
-		_install_field_yard_props(root, blockers, assets, field_fixtures)
+		_install_field_yard_props(root, blockers, assets, field_fixtures, field_props_revised)
 	var access_snapshot: Dictionary = dressing.get_access_snapshot()
 
 	var worklife = WORKLIFE.new()
 	worklife.name = "FrontierUseGroups"
 	root.add_child(worklife)
-	var worklife_envelopes: Array[Rect2] = worklife.build(field_fixtures)
+	var worklife_envelopes: Array[Rect2] = worklife.build(field_fixtures, field_props_revised)
 	for index in range(worklife_envelopes.size()):
 		var kind := "working_container" if not field_fixtures and index == 4 else "working_furniture"
 		_add_blocker(blockers, "worklife_%02d" % index, worklife_envelopes[index],
@@ -164,6 +165,7 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		"field_layout": field_layout,
 		"field_installations": field_installations,
 		"field_fixtures": field_fixtures,
+		"field_props_revised": field_props_revised,
 		"relief_scale": relief_scale,
 	}
 	facts["reference_dressing_context"] = _reference_dressing_context(root, blockers, paths)
@@ -450,11 +452,12 @@ static func _install_field_generator(root: Node3D, blockers: Array, assets: Arra
 	_record_asset(assets, FIELD_GENERATOR)
 
 
-static func _install_field_yard_props(root: Node3D, blockers: Array, assets: Array, compact: bool) -> void:
+static func _install_field_yard_props(root: Node3D, blockers: Array, assets: Array, compact: bool, field_props_revised: bool) -> void:
 	var positions := [Vector2(3.2, 19.0), Vector2(50.0, 5.0), Vector2(54.0, 16.0)]
 	for index in positions.size():
 		_supply_container(root, positions[index], index, blockers, assets, true,
-			"YardContainer", 2 if index == 0 and not compact else 1, compact)
+			"YardContainer", 2 if index == 0 and not compact else 1, compact,
+			2.0 if field_props_revised and index == 0 else 1.0)
 	var mast: Node3D = (load(FIELD_MAST) as PackedScene).instantiate()
 	mast.name = "FieldCommunicationsMast"
 	mast.position = Vector3(26.0, 0.0, 21.0)
@@ -469,7 +472,7 @@ static func _install_field_yard_props(root: Node3D, blockers: Array, assets: Arr
 
 static func _supply_container(root: Node3D, centre: Vector2, index: int,
 		blockers: Array, assets: Array, field_layout: bool, group_name: String = "SupplyContainer",
-		levels: int = 1, compact: bool = false) -> void:
+		levels: int = 1, compact: bool = false, size_multiplier: float = 1.0) -> void:
 	var path := FIELD_CARGO if field_layout else "res://Assets/curated/kenney/space_station/models/container-wide.glb"
 	var scene := load(path) as PackedScene
 	var visual := scene.instantiate() as Node3D
@@ -483,7 +486,7 @@ static func _supply_container(root: Node3D, centre: Vector2, index: int,
 		# Cap every rotated world axis. Retain the proportions of the cargo model.
 		var size_limit := GENERATOR_SIZE_METRES * FIELD_SCALE.UNITS_PER_METER
 		var ratios := size_limit / bounds.size
-		visual.scale *= minf(1.0, minf(ratios.x, minf(ratios.y, ratios.z)))
+		visual.scale *= minf(1.0, minf(ratios.x, minf(ratios.y, ratios.z))) * size_multiplier
 		bounds = _combined_bounds(visual, root)
 	visual.position.y -= bounds.position.y
 	bounds = _combined_bounds(visual, root)

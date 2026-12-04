@@ -1842,11 +1842,13 @@ func _sync_authored_visual_layout() -> void:
 	var field_layout := false
 	var field_installations := false
 	var field_fixtures := false
+	var field_props_revised := false
 	if not requested_id.is_empty():
 		var layout_presentation: Dictionary = _terrain_map_data.get_place_presentation()
 		field_layout = not Array(layout_presentation.get("authored_landing_decks", [])).is_empty()
 		field_installations = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_INSTALLATIONS_KEY, false))
 		field_fixtures = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_FIXTURES_KEY, false))
+		field_props_revised = bool(layout_presentation.get(FRONTIER_GM01_LAYOUT_SCRIPT.FIELD_PROPS_REVISED_KEY, false))
 		for tile in _terrain_map_data.call("get_tiles"):
 			if tile != null:
 				saved_ground_grids.append(Vector2i(tile.grid_position))
@@ -1856,6 +1858,7 @@ func _sync_authored_visual_layout() -> void:
 			or field_layout != bool(_authored_visual_layout_facts.get("field_layout", false))
 			or field_installations != bool(_authored_visual_layout_facts.get("field_installations", false))
 			or field_fixtures != bool(_authored_visual_layout_facts.get("field_fixtures", false))
+			or field_props_revised != bool(_authored_visual_layout_facts.get("field_props_revised", false))
 			or not is_equal_approx(_authored_relief_scale, float(_authored_visual_layout_facts.get("relief_scale", 1.0)))):
 		if is_instance_valid(_authored_visual_layout_root):
 			_authored_visual_layout_root.get_parent().remove_child(_authored_visual_layout_root)
@@ -1867,7 +1870,7 @@ func _sync_authored_visual_layout() -> void:
 		_authored_visual_layout_id = ""
 		if not requested_id.is_empty() and _world_root != null:
 			_authored_visual_layout_facts = FRONTIER_GM01_LAYOUT_SCRIPT.build(
-				_world_root, saved_ground_grids, field_layout, field_installations, field_fixtures, _authored_relief_scale)
+				_world_root, saved_ground_grids, field_layout, field_installations, field_fixtures, _authored_relief_scale, field_props_revised)
 			_authored_visual_layout_root = _authored_visual_layout_facts.get("root") as Node3D
 			if is_instance_valid(_authored_visual_layout_root):
 				_authored_visual_layout_id = requested_id
