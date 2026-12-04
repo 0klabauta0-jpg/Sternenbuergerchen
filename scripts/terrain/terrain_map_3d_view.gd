@@ -19937,6 +19937,12 @@ func set_authoring_markers_visible(enabled: bool) -> void:
 	_rebuild_patrol_visuals()
 
 
+## Review GE1: ausdrueckliches Editor-Merkmal der Ansicht. Einsatz, Anflug-Vorbereitung und Heimatbasis blenden die
+## Editor-Markierungen aus; nur dann zeichnet die Ansicht auch keine nur im Editor sichtbaren E2-Objekte (e2_object_rules.gd).
+func are_authoring_markers_visible() -> bool:
+	return _show_authoring_markers
+
+
 # Whole-map static preparation runs in a hidden, actor-free approach view.
 func configure_terrain_resource_prefill(map, max_payload_bytes: int = TERRAIN_RESOURCE_PAYLOAD_LIMIT) -> void:
 	if _prefill_exiting: return

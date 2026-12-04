@@ -3,7 +3,8 @@ extends RefCounted
 ##  - Blut (Blutfleck, Schleifspur): nur, wenn der Schalter "Blut anzeigen" an ist (Standard an; Einstellungsdatei, Schlüssel show_blood).
 ##    Patronenhülsen bleiben immer.
 ##  - Startpunkte der Gegnergruppen, Vorkommen-Anker und Auftragsmarker sind nur im Editor sichtbar, nicht im Einsatz
-##    (im Einsatz zeichnen Gegner, das Vorkommen und die Marker ihre eigenen Darstellungen).
+##    (im Einsatz zeichnen Gegner, das Vorkommen und die Marker ihre eigenen Darstellungen). Einsatz = Ansicht mit
+##    ausgeblendeten Editor-Markierungen, auch die versteckte Anflug-Vorbereitung (Review GE1).
 ## Reine Optik: keine Spielwirkung, keine Sichtsperre; die Kacheln sind begehbar und ohne Deckung.
 
 const SETTINGS_SCRIPT: GDScript = preload("res://scripts/ui/game_settings_contract.gd")
@@ -48,9 +49,13 @@ static func skip_visual(object_type_id: String, view: Node) -> bool:
 	return false
 
 
-## Die Einsatzszene hat neben der Ansicht den Knoten MissionSetup; im Karteneditor gibt es ihn nicht.
+## Review GE1: Einsatz ist, was die Editor-Markierungen ausblendet (Einsatzszene, versteckte Anflug-Vorbereitung unter
+## MetaLayerFlow, Heimatbasis). Deren Stuecke uebernimmt die Einsatzansicht ueber den Zwischenspeicher, deshalb zaehlt die
+## Vorbereitung als Einsatz. Rueckfall: die Einsatzszene hat neben der Ansicht den Knoten MissionSetup.
 static func _is_mission_view(view: Node) -> bool:
 	if view == null or not is_instance_valid(view):
 		return false
+	if view.has_method("are_authoring_markers_visible") and not bool(view.call("are_authoring_markers_visible")):
+		return true
 	var parent: Node = view.get_parent()
 	return parent != null and parent.get_node_or_null("MissionSetup") != null
