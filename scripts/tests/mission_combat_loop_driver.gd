@@ -7370,6 +7370,26 @@ func get_checkpoint_combat_memory_blocker() -> String:
 	return ""
 
 
+## Beim Veroeffentlichen eines Einsatzstands: Kampfgedaechtnis, das die frisch aufgebaute Szene im verdeckten Aufbau gebildet hat
+## (z. B. Sicht vom Startpunkt auf einen Gegner), wird verworfen. Gespeichert wird nur ein Stand ohne Kampfgedaechtnis, also gilt
+## danach wieder der Anfangszustand. Munition, Waffenwechsel und Unterdrueckung leert der Aufrufer ueber reset_suppression; die
+## Ausfallmerker stellt er danach aus dem Stand wieder her (restore_casualty_state).
+func reset_checkpoint_combat_memory() -> void:
+	for field in CHECKPOINT_COMBAT_MEMORY_FIELDS:
+		if String(field).begins_with("_ammo_"):
+			continue
+		var value: Variant = get(field)
+		if value is Dictionary or value is Array:
+			value.clear()
+	_attack_contact_next.clear()
+	_attack_warmed_ids.clear()
+	_next_fire_event_sequence = 1
+	if _contact_tracker != null:
+		_contact_tracker.call("reset_all")
+	if _overwatch_controller != null:
+		_overwatch_controller.call("reset_all")
+
+
 ## Nichts davon steht im Speicherstand: beim Laden eines Zwischenstands und beim Missionsneustart leeren.
 func reset_suppression() -> void:
 	reset_ammo()  # M4a: neuer Einsatz bzw. Zwischenstand geladen: jedes eingelegte Magazin ist wieder voll

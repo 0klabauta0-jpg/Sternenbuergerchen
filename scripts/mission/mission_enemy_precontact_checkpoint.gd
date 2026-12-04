@@ -19,7 +19,9 @@ const SCHEMA := "mission_enemy_precontact.v1"
 ## weiter geprueft (der bisherige gegnerfreie Einsatz bleibt unveraendert). Ablehnungsgruende:
 ## mission_combat_unsupported (Akteur ohne Szenariobindung), mission_enemy_unsupported (Wellen nicht beim Aufbau
 ## reproduzierbar), mission_enemy_contact_unsupported (Kontakt, Erkennung oder Schuss hat stattgefunden).
-static func classify(sim: Node, driver: Node) -> Dictionary:
+## require_initial_memory = false nur fuer die frisch aufgebaute Szene beim Fortsetzen: Dort zaehlen Identitaet, Team und Wellen;
+## Kampfgedaechtnis aus dem verdeckten Aufbau verwirft der Lebenszyklus-Block beim Veroeffentlichen (reset_checkpoint_combat_memory).
+static func classify(sim: Node, driver: Node, require_initial_memory: bool = true) -> Dictionary:
 	if not is_instance_valid(sim) or not is_instance_valid(driver) or not sim.has_method("get_unit_registry"): return _reject("mission_combat_unsupported")
 	var registry: Node = sim.get_unit_registry()
 	var friendly: Variant = driver.get("friendly_team_id")
@@ -58,10 +60,11 @@ static func classify(sim: Node, driver: Node) -> Dictionary:
 		if registry.get_unit(id) != enemy or String(enemy.call("get_team_id")) != team: return _reject("mission_enemy_unsupported")
 		ids.append(id)
 	if ids.size() != extra.size(): return _reject("mission_enemy_unsupported")
-	if not driver.has_method("get_checkpoint_combat_memory_blocker"): return _reject("mission_combat_unsupported")
-	if not String(driver.call("get_checkpoint_combat_memory_blocker")).is_empty(): return _reject("mission_enemy_contact_unsupported")
-	for actor in registry.get_all_units():
-		if bool(actor.get("_contact_active")) or not String(actor.get("_contact_target_id")).is_empty(): return _reject("mission_enemy_contact_unsupported")
+	if not driver.has_method("get_checkpoint_combat_memory_blocker") or not driver.has_method("reset_checkpoint_combat_memory"): return _reject("mission_combat_unsupported")
+	if require_initial_memory:
+		if not String(driver.call("get_checkpoint_combat_memory_blocker")).is_empty(): return _reject("mission_enemy_contact_unsupported")
+		for actor in registry.get_all_units():
+			if bool(actor.get("_contact_active")) or not String(actor.get("_contact_target_id")).is_empty(): return _reject("mission_enemy_contact_unsupported")
 	ids.sort()
 	return {"ok":true, "enemy_ids":ids, "team_id":team}
 
@@ -69,7 +72,7 @@ static func classify(sim: Node, driver: Node) -> Dictionary:
 static func export_block(gate: Dictionary, scenario_id: String) -> Dictionary:
 	return {"schema":SCHEMA, "scenario_id":scenario_id, "team_id":String(gate.team_id), "unit_ids":Array(gate.enemy_ids).duplicate()}
 
-## Pruefung des gespeicherten Blocks gegen die frisch aufgebaute Szene (gleiche Gegner, gleiches Team, weiter vor dem Kontakt).
+## Pruefung des gespeicherten Blocks gegen die frisch aufgebaute Szene (gleiche Gegner, gleiches Team, gleiche Wellen).
 static func validate_block(block: Variant, scenario_id: String, crew_ids: Array, sim: Node, driver: Node) -> Dictionary:
 	if not block is Dictionary or block.size() != 4 or block.get("schema") != SCHEMA or block.get("scenario_id") != scenario_id or not block.get("team_id") is String or String(block.team_id).is_empty() or not block.get("unit_ids") is Array or block.unit_ids.is_empty() or block.unit_ids.size() > 64: return _reject("invalid_enemy_checkpoint")
 	var sorted: Array = []
@@ -78,7 +81,7 @@ static func validate_block(block: Variant, scenario_id: String, crew_ids: Array,
 		sorted.append(id)
 	sorted.sort()
 	if sorted != block.unit_ids: return _reject("invalid_enemy_checkpoint")
-	var gate := classify(sim, driver)
+	var gate := classify(sim, driver, false)
 	if not gate.get("ok", false): return gate
 	if gate.enemy_ids != block.unit_ids or gate.team_id != block.team_id: return _reject("mission_scene_enemy_mismatch")
 	return {"ok":true}

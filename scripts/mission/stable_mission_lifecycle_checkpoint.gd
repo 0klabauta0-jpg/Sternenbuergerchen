@@ -13,11 +13,15 @@ const COOLDOWN_FIELDS := ["_discipline_break_cooldown", "_misidentification_cool
 const BLOCKING_DICTS := ["_queued_bleedout_by_unit_id", "_detection_progress", "_enemy_patrol_paths_by_unit_id", "_enemy_security_states_by_group_id", "_enemy_team_tactics_states_by_group_id", "_mission_interaction_runtime_states", "_mission_scenario_runtime_step_states", "_combat_outcome_by_fire_event_id"]
 const ENEMY = preload("res://scripts/mission/mission_enemy_precontact_checkpoint.gd")
 const ENEMY_PROJECTION_DICTS := ["_enemy_security_states_by_group_id", "_enemy_team_tactics_states_by_group_id"]
+## Kampfgedaechtnis, das eine frisch aufgebaute Szene beim verdeckten Aufbau bilden kann; beim Veroeffentlichen verworfen.
+const FRESH_SCENE_MEMORY_DICTS := ["_detection_progress", "_combat_outcome_by_fire_event_id"]
 class PreparedLifecycle extends RefCounted:
 	pass
 var _preparations: Dictionary = {}
 
-func _guard(sim: Node, driver: Node) -> Dictionary:
+## restore_target: Ziel eines Fortsetzens (frisch aufgebaute Szene). Dort zaehlen Gegneridentitaet, Team und Wellen; Kampfgedaechtnis
+## aus dem verdeckten Aufbau sperrt nicht, es wird in _publish_restore verworfen (GEFECHTS_SAVE_FORTSETZEN_2026_12_04, Punkt 3).
+func _guard(sim: Node, driver: Node, restore_target: bool = false) -> Dictionary:
 	# LC2b: Ein abgestuerztes Schiff (Absturzstelle, Besatzung am Boden) hat keinen Speicherstand: ehrlich ablehnen, es gilt der letzte Stand.
 	if is_instance_valid(sim) and sim.has_method("get_air_crash_sites") and not Array(sim.get_air_crash_sites()).is_empty(): return _reject("mission_lifecycle_unsupported")
 	if not is_instance_valid(sim) or not is_instance_valid(driver) or not sim.has_method("get_unit_registry") or not sim.has_method("is_hex_ground_runtime_active") or not is_instance_valid(sim.get_unit_registry()) or sim.is_processing_tick or not sim.command_queue.is_empty() or not sim.effects_queue.is_empty() or driver._combat_finished or driver._current_tick != sim.tick_counter or driver._objective_owned_since_tick >= 0: return _reject("mission_lifecycle_busy")
@@ -39,10 +43,11 @@ func _guard(sim: Node, driver: Node) -> Dictionary:
 		if total > 0 and not started: return _reject("enemy_wave_pending")
 	# GEFECHTS_SAVE_FORTSETZEN_2026_12_04: Szenario-Gegner vor dem ersten Feindkontakt sind zugelassen. Ihre Sicherheits- und
 	# Taktiklagen sind dann reine Projektionen (jeden Takt neu gebildet) und sperren nicht; alle anderen Merker sperren weiter.
-	var enemy_gate: Dictionary = ENEMY.classify(sim, driver)
+	var enemy_gate: Dictionary = ENEMY.classify(sim, driver, not restore_target)
 	var enemy_ids: Array = Array(enemy_gate.get("enemy_ids", [])) if enemy_gate.get("ok", false) else []
 	for key in BLOCKING_DICTS:
 		if not enemy_ids.is_empty() and key in ENEMY_PROJECTION_DICTS: continue
+		if restore_target and not enemy_ids.is_empty() and key in FRESH_SCENE_MEMORY_DICTS: continue
 		var value: Variant = driver.get(key)
 		if not value is Dictionary or not value.is_empty(): return _reject("mission_lifecycle_unsupported")
 	if not enemy_gate.get("ok", false): return enemy_gate
@@ -87,7 +92,7 @@ func export_state(sim: Node, driver: Node) -> Dictionary:
 	return {"ok":true,"schema":"stable_mission_lifecycle.v1","tick":sim.tick_counter,"rng":str(sim._combat_rng.state),"rng_streams":RNG.capture(sim),"elapsed_msec":elapsed,"payload":encoded.value}
 
 func prepare_restore(sim: Node, driver: Node, state: Dictionary) -> Dictionary:
-	var gate := _guard(sim,driver)
+	var gate := _guard(sim,driver,true)
 	if not gate.ok: return gate
 	if state.size()!=(7 if state.has("rng_streams") else 6) or not state.has_all(["ok","schema","tick","rng","elapsed_msec","payload"]) or state.ok != true or state.schema != "stable_mission_lifecycle.v1" or not _integer(state.tick,0,1000000000000) or not _integer(state.elapsed_msec,0,2678400000) or typeof(state.rng)!=TYPE_STRING or not state.rng.is_valid_int() or str(int(state.rng))!=state.rng: return _reject("invalid_mission_lifecycle")
 	var streams: Variant = state.get("rng_streams", RNG.from_legacy(state.rng))
@@ -134,7 +139,7 @@ func validate_restore(handle: RefCounted) -> Dictionary:
 	var record: Dictionary = _preparations[handle.get_instance_id()]
 	var sim: Node = record.sim.get_ref()
 	var driver: Node = record.driver.get_ref()
-	if record.handle.get_ref()!=handle or not _guard(sim,driver).get("ok",false) or sim.tick_counter!=record.source_tick or sim._combat_rng.state!=record.source_rng or _source_stamp(sim,driver)!=record.source_stamp: return _reject("mission_lifecycle_changed")
+	if record.handle.get_ref()!=handle or not _guard(sim,driver,true).get("ok",false) or sim.tick_counter!=record.source_tick or sim._combat_rng.state!=record.source_rng or _source_stamp(sim,driver)!=record.source_stamp: return _reject("mission_lifecycle_changed")
 	if RNG.capture(sim) != record.source_rng_streams: return _reject("mission_lifecycle_changed")
 	return {"ok":true}
 
@@ -154,6 +159,8 @@ func _publish_restore(handle: RefCounted) -> void:
 	driver._has_seen_active_friendly_units=record.data.seen_friendly
 	driver._has_seen_active_enemy_units=record.data.seen_enemy
 	driver._resolved_without_seen_friendly=record.data.resolved_without_friendly
+	# Gespeichert wird nur ohne Kampfgedaechtnis: was die frische Szene beim verdeckten Aufbau gebildet hat, verwirft ihr Besitzer.
+	if driver.has_method("reset_checkpoint_combat_memory"): driver.reset_checkpoint_combat_memory()
 	for field in COOLDOWN_FIELDS: driver.set(field, Dictionary(record.data.get("combat_cooldowns",{}).get(field,{})).duplicate(true))
 	driver.restore_casualty_state(record.data.get("casualty_flags", {"was_downed_unit_ids":[]}), record.casualty_ids)
 	driver.restore_checkpoint_elapsed_time(record.elapsed)
