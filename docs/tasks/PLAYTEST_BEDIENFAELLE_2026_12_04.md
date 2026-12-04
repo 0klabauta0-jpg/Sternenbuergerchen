@@ -88,10 +88,64 @@ Je Prüfer: `<godot> --headless --path . -s res://scripts/tests/<name>.gd`. Dabe
 
 ## Risiken und offene Punkte
 
-- Fall 1 ist nur strukturell geprüft (Payload der Hauptansicht). Ein Bildbeleg ohne `--headless` steht unten, falls vorhanden.
+- Fall 1: Der Anflugstart liegt weiter 3200 Einheiten vor der LZ im Karteninneren (siehe Ergebnis).
 - Fall 3 braucht eine Produktentscheidung über die Stelle des Rückwegs (siehe Ergebnis).
 - Der geerbte LZ-Klick auf `spawn_alpha` ist in mehreren Kampagnenprüfern vorbestehend rot. Das ist ein eigener Folgetask (Prüferziel oder Kartenpad).
 
 ## Ergebnis
 
-(wird nach den Läufen ergänzt)
+### Fall 1: behoben (strukturell und im Bild geprüft)
+
+Der Fall ist nachgestellt. Im Zustand `waiting` ohne LZ stand das Schiff in allen 180 Verweilbildern sichtbar bei (-2717, -1691), also im Karteninneren. Beim Anflugstart sprang es in einem Bild um 4202 Einheiten.
+
+Ursache: `mission_tactical_sandbox_controller.gd`, Ersatzeintrag in `_build_mission_dropship_visual_entries`. Der Kartenpfad verbirgt den Rumpf für `waiting`/`to_mission` ohne LZ und liefert deshalb keinen Eintrag. Der Ersatzeintrag zeigte das Schiff trotzdem an `_get_drop_staging_position()`. Dort ist `_cards.lz_position` ohne LZ `Vector2.ZERO`, und die Distanz ist auf 3200 begrenzt.
+
+Änderung: Der Ersatzeintrag entsteht nur noch bei laufender Abwurffolge, mit LZ oder in einem Zustand mit sichtbarem Rumpf. Damit gilt wieder die bestehende Regel „Waiting dropship stays offscreen“.
+
+Prüfung:
+
+- `playtest_schiff_anflug_sprung_probe`: vorher 41/2, nachher 43/0. Der größte Schritt im Anflug beträgt 640 Einheiten.
+- Nachbarn: `task_160_tactical_playability_verifier` 12/10 → 13/9, `task_192_mission_map_npc_behavior_playability_smoke` 36/22 → 37/21. In beiden wird die Waiting-Prüfung grün, alle übrigen FAIL-Zeilen sind identisch. `task_311_dropship_lz_target_pick_accuracy_contract` bleibt 7/1 (identisch). `task_842` und `air_radar_marker_verifier` bleiben grün. `bugfix_dropship_mission_flow_verifier` meldet nur „Historical monolith superseded“ (vorbestehend).
+
+Bildbeleg: Es gibt zwei sichtbare Läufe mit 1280×720, Vulkan und Forward+. Die Kamera zeigt jeweils vor dem LZ-Klick auf die alte Ersatzlage. Vorher ist der Rumpf mit Schatten oben in der Bildmitte zu sehen, der Lauf endet mit 42/2. Nachher ist an derselben Stelle kein Schiff, der Lauf endet mit 44/0. Die Bilder liegen nur lokal unter `%TEMP%/claude/.../scratchpad/playtest_belege/{vorher,nachher}/`.
+
+Offen: Die Anflugfolge beginnt weiter 3200 Einheiten vor der LZ und damit im Inneren der großen Karte. Das Schiff taucht dort auf, springt aber nicht. Ein Start am Kartenrand wäre eine Änderung der Anflugroute (`DROP_OFFMAP_MAX_DISTANCE`) und gehört in einen eigenen Task.
+
+### Fall 2: auf dem aktuellen Stand nicht nachstellbar
+
+`playtest_wrackfeld_befehl_verifier` 54/0. Geprüft wurden:
+
+- Bewegen vom Landedeck auf (-90,12) im Wrackfeld: Der Trupp kommt am Rand bei (-88,16) zur Ruhe.
+- Folgebefehl und Datenaufnahme vom Nachbarfeld: funktionieren.
+- Bewegen und Nehmen aus dem Nahbereich auf (-88,7): Der Trupp kommt bei (-88,6) zur Ruhe, Folgebefehle greifen.
+
+Seit dem Spieltest kamen `ed3701b1f` (Hüllenausweg beim Neuerteilen, 03.12.) und `ad05796a2` (blockierte Nehmen-Etappen, 04.12.) hinzu. Welcher davon den Fall behoben hat, ist nicht belegt.
+
+Nicht geprüft:
+
+- ein Trupp mit mehr als einer Person am Boden (der Pilot bleibt an Bord)
+- ein bereits festhängender Spielstand (keiner liegt vor)
+
+Code wurde nicht geändert.
+
+### Fall 3: teilweise behoben, Rest ist Produktentscheidung
+
+`playtest_einsatz_rueckweg_verifier`: vorher 46/3, nachher 47/2.
+
+Befunde:
+
+- Die Einsatzleiste „Heimatbasis“ blendet den Einsatz aus. Er läuft als dieselbe Instanz weiter.
+- In der Basis gibt es keinen sichtbaren Knopf zurück in den Einsatz. Der alte `MissionNavButton` ist im abgeschalteten Altpanel unsichtbar.
+- Die Basisleiste „Sternkarte“ öffnet eine in die Basis eingebettete Sternkarte (`RegionMap`). Dort steht „Ansehen: Aschental“.
+- Dieser Knopf blieb wirkungslos: `open_location_view` wird von `homebase_screen.gd` (`_request_operation_from_base`) nicht weitergeleitet.
+
+Änderung: `singleplayer_region_map_presenter.gd` übersetzt `open_location_view` für geladene Orte in das vorhandene `focus_location`. Dieselbe Einsatzinstanz und dieselbe Uhr erscheinen wieder (D grün).
+
+Rot bleiben B und C: Weder Basis noch Sternkarte bieten einen als „Einsatz“ erkennbaren Rückweg. Wo er sitzen soll, ist offen.
+
+Nachbarn, deren FAIL-Zeilen vor und nach der Änderung identisch sind:
+
+- `homebase_shell_verifier` 106/0
+- `star_map_o9_verifier` 222/0
+- `orbit_quantum_entry_verifier` 6/8 (vorbestehend)
+- `playtest_20261109_campaign_views_verifier` (vorbestehend rot)

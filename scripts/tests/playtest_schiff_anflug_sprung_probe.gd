@@ -86,6 +86,11 @@ func _wait(predicate: Callable, milliseconds: int, label: String) -> bool:
 	if ok and label.ends_with("actual outbound transit reaches waiting craft"):
 		for i in DWELL_FRAMES:
 			await process_frame
+			if i == DWELL_FRAMES - 60 and DisplayServer.get_name() != "headless":
+				# Fuer das Belegbild die Kamera auf die Lage richten, an der der alte Ersatzeintrag das Schiff zeigte.
+				var mission: Node = _flow.get("_active_mission")
+				var controller: Node = mission.get_node("TacticalController")
+				mission.get_node("Primary3DView").call("focus_world_position", Vector2(controller.call("_get_drop_staging_position")))
 			if i == DWELL_FRAMES - 30:
 				_save_evidence("vor_anflug")
 	return ok
