@@ -25,9 +25,9 @@ Je Fall wird zuerst über den echten Kampagnenweg nachgestellt und gemessen, ers
 
 ## Zustandsbesitz
 
-- **Fall 1:** Die Schiffslage besitzt der `TacticalController` mit `_cards` (Karte, Zustand, LZ) und `_drop_seq` (laufende Abwurffolge). `TerrainMap3DView` zeigt nur das Bild aus `dropship_visuals`. Die Korrektur bleibt in der Bildaufbereitung des Controllers. Der Besitz ändert sich nicht.
+- **Fall 1:** Die Schiffslage besitzt der `TacticalController` mit `_cards` (Karte, Zustand, LZ) und `_drop_seq` (laufende Abwurffolge). `TerrainMap3DView` zeigt nur das Bild aus `dropship_visuals`. Die Korrekturen bleiben im Controller: in der Bildaufbereitung und in `_get_drop_staging_position()`, das ohne LZ den Haltepunkt des Kartenpfads liefert. Der Besitz ändert sich nicht.
 - **Fall 2:** Die Bewegung besitzt `SimulationRoot` mit dem Hex-Bewegungsowner. `FireteamMovementController` plant die Etappen. Hier wurde nichts geändert. Der Besitz bleibt gleich.
-- **Fall 3:** Den laufenden Einsatz besitzt `meta_layer_flow.gd` mit `_active_mission` und dem Ortsregister. Basis und Sternkarte senden nur Befehle. Hier wurde nichts geändert. Ein künftiger Rückwegknopf darf nur `focus_location` des bestehenden Einsatzes auslösen und keinen neuen Einsatz starten.
+- **Fall 3:** Den laufenden Einsatz besitzt `meta_layer_flow.gd` mit `_active_mission` und dem Ortsregister. Basis und Sternkarte senden nur Befehle. Geändert wurde nur die Verteilung der Basisbefehle in `homebase_screen.gd` (`_request_operation_from_base`): `open_location_view` für einen geladenen Ort wird dort zum vorhandenen `focus_location`. Der Besitz bleibt bei `meta_layer_flow.gd`. Ein künftiger Rückwegknopf darf nur `focus_location` des bestehenden Einsatzes auslösen und keinen neuen Einsatz starten.
 
 ## Gemeinsamer Prüfweg
 
@@ -78,8 +78,10 @@ Ablauf:
 
 ## Betroffene Dateien
 
-- `scripts/tests/mission_tactical_sandbox_controller.gd`: Bildaufbereitung des Schiffs (Fall 1)
-- `scripts/tests/playtest_bedienfaelle_landing_base.gd`, `playtest_schiff_anflug_sprung_probe.gd`, `playtest_wrackfeld_befehl_verifier.gd`, `playtest_einsatz_rueckweg_verifier.gd` (neu)
+- `scripts/tests/mission_tactical_sandbox_controller.gd`: Bildaufbereitung des Schiffs und Lage ohne LZ (Fall 1)
+- `scripts/meta/homebase_screen.gd`: `open_location_view` → `focus_location` in `_request_operation_from_base` (Fall 3)
+- `scripts/meta/singleplayer_region_map_presenter.gd`: trug die Übersetzung zwischenzeitlich (Commit `39b155679`); seit `4301a8553` wieder unverändert gegenüber `origin/main`
+- `scripts/tests/playtest_bedienfaelle_landing_base.gd`, `playtest_schiff_anflug_sprung_probe.gd`, `playtest_schiff_ohne_lz_lage_verifier.gd`, `playtest_wrackfeld_befehl_verifier.gd`, `playtest_einsatz_rueckweg_verifier.gd` (neu)
 - diese Task-Datei
 
 ## Lokale Prüfung
@@ -108,6 +110,10 @@ Prüfung:
 - Nachbarn: `task_160_tactical_playability_verifier` 12/10 → 13/9, `task_192_mission_map_npc_behavior_playability_smoke` 36/22 → 37/21. In beiden wird die Waiting-Prüfung grün, alle übrigen FAIL-Zeilen sind identisch. `task_311_dropship_lz_target_pick_accuracy_contract` bleibt 7/1 (identisch). `task_842` und `air_radar_marker_verifier` bleiben grün. `bugfix_dropship_mission_flow_verifier` meldet nur „Historical monolith superseded“ (vorbestehend).
 
 Bildbeleg: Es gibt zwei sichtbare Läufe mit 1280×720, Vulkan und Forward+. Die Kamera zeigt jeweils vor dem LZ-Klick auf die alte Ersatzlage. Vorher ist der Rumpf mit Schatten oben in der Bildmitte zu sehen, der Lauf endet mit 42/2. Nachher ist an derselben Stelle kein Schiff, der Lauf endet mit 44/0. Die Bilder liegen nur lokal unter `%TEMP%/claude/.../scratchpad/playtest_belege/{vorher,nachher}/`.
+
+Nacharbeit: Ohne LZ rechnete `_get_drop_staging_position()` weiter mit `_cards.lz_position = Vector2.ZERO`. Davon lasen der veröffentlichte Schiffskontext, die 2D-Planmarke, `_get_air_asset_position()` (Luftziel-Status und Rückmeldungseffekte) und das Abflugziel. Jetzt liefert die Funktion ohne LZ den Haltepunkt der gewählten Karte (`_get_mission_dropship_hold_position`), also dieselbe Lage wie der Kartenpfad für `waiting`. Mit LZ bleibt die Rechnung unverändert. Die Abwurffolge rechnet weiter mit ihrer eigenen LZ (`_get_drop_sequence_staging_position`); der Anflug beginnt also wie bisher. Prüfer `playtest_schiff_ohne_lz_lage_verifier`: vorher 4/4, nachher 8/0.
+
+Folgeauftrag Abflugstrecke ohne LZ: Ein Schiff im Zustand `to_fob`/`to_homebase` ohne LZ zielt im Controller jetzt auf den Haltepunkt. Der Kartenpfad (`_get_mission_dropship_card_target_position`, `to_fob`) zielt dagegen auf die ungekappte Staging-Lage vom Haltepunkt aus (auf `satellite_crash_site` rund (-47804, -50535), weit außerhalb der Karte). Beide Wege nutzen auch mit LZ unterschiedliche Abstände (gekappt 720–3200 gegen 1,8 × Kartenmaß). Ablauf: wartendes Schiff ohne LZ → Rückzug oder Heimflug → Anflugpfeil und Rückmeldungen zeigen auf den Haltepunkt, die Kartenbewegung läuft zur fernen Staging-Lage. Das zu vereinheitlichen ändert die Abflugroute und gehört in einen eigenen Task.
 
 Offen: Die Anflugfolge beginnt weiter 3200 Einheiten vor der LZ und damit im Inneren der großen Karte. Das Schiff taucht dort auf, springt aber nicht. Ein Start am Kartenrand wäre eine Änderung der Anflugroute (`DROP_OFFMAP_MAX_DISTANCE`) und gehört in einen eigenen Task.
 
@@ -139,7 +145,9 @@ Befunde:
 - Die Basisleiste „Sternkarte“ öffnet eine in die Basis eingebettete Sternkarte (`RegionMap`). Dort steht „Ansehen: Aschental“.
 - Dieser Knopf blieb wirkungslos: `open_location_view` wird von `homebase_screen.gd` (`_request_operation_from_base`) nicht weitergeleitet.
 
-Änderung: `singleplayer_region_map_presenter.gd` übersetzt `open_location_view` für geladene Orte in das vorhandene `focus_location`. Dieselbe Einsatzinstanz und dieselbe Uhr erscheinen wieder (D grün).
+Änderung: `homebase_screen.gd` (`_request_operation_from_base`) übersetzt `open_location_view` für geladene Orte in das vorhandene `focus_location`. Dieselbe Einsatzinstanz und dieselbe Uhr erscheinen wieder (D grün). Vorher lehnte der Sammelzweig `_:` die Operation mit `unknown_operation` („Aktion nicht verfügbar“) ab.
+
+Der Prüfer führt B und C als `OFFEN (Produktentscheidung)` und nicht als Fehlschlag. Schlusszeile: `EINSATZ_RUECKWEG passed=47 failed=0 offen=2`, Exit-Code 3, solange etwas offen ist.
 
 Rot bleiben B und C: Weder Basis noch Sternkarte bieten einen als „Einsatz“ erkennbaren Rückweg. Wo er sitzen soll, ist offen.
 
