@@ -1144,6 +1144,8 @@ var _cliff_rubble_collect: Array = []
 var _cliff_rubble_visible: bool = true
 var _cliff_rubble_active: bool = false
 var _cliff_foot_sand_active: bool = false
+## Review GE7: Lesekopie des Blut-Schalters je render_map (-1 = noch nicht gelesen, 0 aus, 1 an).
+var _e2_blood_visible: int = -1
 var _space_station_model_count: int = 0
 var _space_station_textured_surface_count: int = 0
 var _nature_prop_model_count: int = 0
@@ -1942,6 +1944,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	var render_started_at_msec: int = Time.get_ticks_msec()
 	_camera_top_key = 0
 	_is_rendering_map = true
+	_e2_blood_visible = -1
 	_visual_streaming_refresh_queued = false
 	if terrain_map_data != null:
 		_terrain_map_data = terrain_map_data
@@ -6758,7 +6761,7 @@ func _add_tile_visual(tile_data) -> void:
 		return
 	if object_type_id=="resource_wreck_solid": return # Local resource runtime owns the full current-model wreck visual.
 	if not _kulisse_hidden_cells.is_empty() and object_type_id=="glut_sandstone_04" and _kulisse_hidden_cells.has(tile_data.grid_position): return # Paket L4: die Landmarke steht auf diesem gesperrten Feld
-	if not object_type_id.is_empty() and E2_OBJECT_RULES_SCRIPT.call("skip_visual", object_type_id, self): return # Editor E2: Blut-Schalter, nur im Editor sichtbare Startpunkte
+	if not object_type_id.is_empty() and _e2_skip_visual(object_type_id): return # Editor E2: Blut-Schalter, nur im Editor sichtbare Startpunkte
 	if object_type_id == "glut_bridge_deck":
 		_add_glut_bridge_rails(tile_data, top_y)
 		return
@@ -6782,6 +6785,14 @@ func _add_tile_visual(tile_data) -> void:
 		_add_object_visual(tile_data, top_y, object_visual_type_id, true)
 	elif structure_visual_type_id.is_empty() and (bool(tile_data.blocks_los) or int(tile_data.object_height) > 0):
 		_add_object_visual(tile_data, top_y, "")
+
+
+## Review GE7: Blut-Schalter nur beim ersten Blutobjekt je render_map aus der Einstellungsdatei lesen (Lesekopie der Ansicht,
+## die Einstellung bleibt Wahrheit). Spaeter nachgeladene Stuecke desselben Aufbaus verwenden dieselbe Kopie.
+func _e2_skip_visual(object_type_id: String) -> bool:
+	if _e2_blood_visible < 0 and bool(E2_OBJECT_RULES_SCRIPT.call("is_blood", object_type_id)):
+		_e2_blood_visible = 1 if bool(E2_OBJECT_RULES_SCRIPT.call("show_blood")) else 0
+	return bool(E2_OBJECT_RULES_SCRIPT.call("skip_visual", object_type_id, self, _e2_blood_visible))
 
 
 func _add_glut_bridge_rails(tile_data, top_y: float) -> void:
