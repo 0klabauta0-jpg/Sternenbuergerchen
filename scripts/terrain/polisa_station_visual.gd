@@ -20,6 +20,7 @@ const SHOP_LAYOUT := "res://art/polisar_r09_20261114/layout_shops_compiled.json"
 const SHOP_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_shops.glb"
 const SHOP_EXTRA_LAYOUT := "res://art/polisar_r09_20261114/layout_shops_extra_compiled.json"
 const TRIPO_CONNECTIONS := "res://Assets/curated/polisar_r09_20261114/polisar_tripo_connections.glb"
+const TRIPO_PRODUCTION_LAYOUT := "res://art/polisar_r09_20261114/layout_tripo_production_compiled.json"
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -48,6 +49,9 @@ const REAR_ROOMS: Array[Dictionary] = [
 @export var lobby_candidate_support := false
 @export var shop_layout := false
 @export var shops_extra_layout := false
+## The production assembly owns the deck, pad and axle visuals as one authored scene.
+@export var production_assembly: PackedScene
+@export var production_lobby: PackedScene
 var _showcase_count := 0
 
 func _ready() -> void:
@@ -55,7 +59,13 @@ func _ready() -> void:
 	name = "PolisarR09Visual"
 	var facts_path := FACTS
 	var model_path := MODEL
-	if shops_extra_layout:
+	var production := production_assembly != null or production_lobby != null
+	if production:
+		if production_assembly == null or production_lobby == null:
+			push_error("Polisar requires both the production assembly and the measured lobby")
+			return
+		facts_path = TRIPO_PRODUCTION_LAYOUT
+	elif shops_extra_layout:
 		facts_path = SHOP_EXTRA_LAYOUT
 		model_path = TRIPO_CONNECTIONS
 	elif shop_layout:
@@ -71,23 +81,33 @@ func _ready() -> void:
 		facts_path = FIELD_LAYOUT
 		model_path = FIELD_MODEL
 	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(facts_path))
-	var scene: PackedScene = load(model_path)
+	var scene: PackedScene = production_assembly if production else load(model_path)
 	if scene == null: return
 	var model: Node3D = scene.instantiate()
 	model.name = "PolisarModel"
 	add_child(model)
 	if clinic_layout: _build_service_corridors(model, facts.decks)
-	var axis_replacements := _build_original_axis_equipment(facts.engineering) if original_axis_equipment else PackedStringArray()
-	if clinic_layout and tripo_small_pads:
-		_build_tripo_pads(model)
-	if clinic_layout and original_lobby:
-		_build_original_lobby(model)
+	var axis_replacements := _build_original_axis_equipment(facts.engineering, not production) if original_axis_equipment else PackedStringArray()
+	if production:
+		var room: Node3D = production_lobby.instantiate()
+		var lobby: Dictionary = facts.production_lobby
+		room.name = "PolisarTripoProductionLobby"
+		room.position = Vector3(float(lobby.center[0]), float(lobby.floor_height), float(lobby.center[1]))
+		model.add_child(room)
+	else:
+		if clinic_layout and tripo_small_pads:
+			_build_tripo_pads(model)
+		if clinic_layout and original_lobby:
+			_build_original_lobby(model)
 	var triangles := 0
 	var mesh_nodes := 0
+	var panel_materials: Dictionary = {}
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if String(part.name) in HIDDEN_NODES or String(part.name) in axis_replacements:
 			part.visible = false
 		if not part.visible: continue
+		if production:
+			_apply_production_panel_material(part, model.get_path_to(part).get_name(0), panel_materials)
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh_nodes += 1
 		for surface in range(part.mesh.get_surface_count()):
@@ -107,11 +127,36 @@ func _ready() -> void:
 		var text_size := .022 if String(pad["class"]) == "S" else (.034 if String(pad["class"]) == "M" else .05)
 		_label(String(pad.number) + " " + String(pad["class"]), Vector3(c.x, .05, c.y - depth * .5 + .95), text_size, true, false)
 	var engineering: Dictionary = facts.engineering
-	if not shops_extra_layout:
+	if not shops_extra_layout and not production:
 		_build_legacy_dressing(facts)
-	_build_kit_parts(engineering, facts)
+	_build_kit_parts(engineering, facts, not production)
 	set_meta("polisa_visual_metrics", {"static_triangles": triangles, "static_mesh_nodes": mesh_nodes, "primitive_boxes": 0,
 		"showcase_rigs": _showcase_count, "collision_nodes": 0, "dynamic_lights": 0, "layout_sha256": facts.layout_sha256})
+
+
+func _apply_production_panel_material(mesh: MeshInstance3D, module_name: StringName, materials: Dictionary) -> void:
+	var label := String(module_name)
+	var tint: Color
+	if label.begins_with("Deck_"):
+		tint = Color("b8c2c8")
+	elif label.begins_with("Tripo_polisa_pad_"):
+		tint = Color("d0d5d8")
+	elif label.begins_with("Axle_") or label.begins_with("RingLink_") or label.begins_with("TankLink_") or label.begins_with("DeckSaddle_"):
+		tint = Color("8c9da5")
+	else:
+		return
+	for surface in mesh.mesh.get_surface_count():
+		var source := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+		if source == null:
+			continue
+		# Every instance of this imported surface shares the same non-emissive finish.
+		if not materials.has(source):
+			var panel := source.duplicate() as StandardMaterial3D
+			panel.albedo_color *= tint
+			panel.metallic_specular = .14
+			panel.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			materials[source] = panel
+		mesh.set_surface_override_material(surface, materials[source])
 
 func _build_service_corridors(model: Node3D, decks: Array) -> void:
 	var corridor_scene := load(SERVICE_CORRIDOR) as PackedScene
@@ -165,8 +210,8 @@ func _build_original_lobby(model: Node3D) -> void:
 	model.add_child(room)
 
 ## Tripo-Bausatz (Ring, Verwaltung, Krankenstation): normierte Modelle (Breite 1), unten bei y = 0; hier auf Kartenmass skaliert.
-func _build_kit_parts(engineering: Dictionary, facts: Dictionary) -> void:
-	var ring_count := _build_axle_rings(engineering)
+func _build_kit_parts(engineering: Dictionary, facts: Dictionary, add_mounts: bool) -> void:
+	var ring_count := _build_axle_rings(engineering, add_mounts)
 	var placed := 0
 	for entry: Dictionary in REAR_ROOMS:
 		var open_room: Dictionary = facts.get(entry.id, {})
@@ -204,7 +249,7 @@ func _build_open_room(entry: Dictionary, layout: Dictionary) -> bool:
 		_label("Behandlungsplatz", Vector3(float(layout.bed_model[0]), 5.3, float(layout.bed_model[1])), .034, false, true)
 	return true
 
-func _build_original_axis_equipment(engineering: Dictionary) -> PackedStringArray:
+func _build_original_axis_equipment(engineering: Dictionary, add_mounts: bool) -> PackedStringArray:
 	var replacements := PackedStringArray()
 	var axle_y := float(engineering.axle_y)
 	var axle_z := float(engineering.axle_z)
@@ -242,19 +287,21 @@ func _build_original_axis_equipment(engineering: Dictionary) -> PackedStringArra
 		var bay := _place_station_model(AXIS_TANK_MODEL, "PolisaOriginalTankBay_%d" % tank_count, Vector3(x, deck, z), width)
 		if bay == null: continue
 		bay.rotation_degrees.y = 180.0 if z < axle_z else 0.0
-		var bracket_width := width * 0.66
-		var side := signf(z - axle_z)
-		var footing := axle_z + side * axle_radius * 0.65
-		_box(mounts, Vector3(bracket_width, 0.55, absf(z - footing) + 0.6), Vector3(x, deck - 0.26, (z + footing) * 0.5))
-		_box(mounts, Vector3(bracket_width * 0.62, axle_y - axle_radius * 0.45 - deck, 1.1),
-			Vector3(x, (axle_y - axle_radius * 0.45 + deck) * 0.5, footing))
+		if add_mounts:
+			var bracket_width := width * 0.66
+			var side := signf(z - axle_z)
+			var footing := axle_z + side * axle_radius * 0.65
+			_box(mounts, Vector3(bracket_width, 0.55, absf(z - footing) + 0.6), Vector3(x, deck - 0.26, (z + footing) * 0.5))
+			_box(mounts, Vector3(bracket_width * 0.62, axle_y - axle_radius * 0.45 - deck, 1.1),
+				Vector3(x, (axle_y - axle_radius * 0.45 + deck) * 0.5, footing))
 		tank_count += 1
 	if tank_count > 0:
-		_commit(mounts, "PolisaOriginalTankMounts", STEEL, false)
+		if add_mounts:
+			_commit(mounts, "PolisaOriginalTankMounts", STEEL, false)
 		replacements.append("Treibstofftanks_Rechts")
 	return replacements
 
-func _build_axle_rings(engineering: Dictionary) -> int:
+func _build_axle_rings(engineering: Dictionary, add_mounts: bool) -> int:
 	var diameter := float(engineering.ring_radius) * 2.0
 	var axle_y := float(engineering.axle_y)
 	var axle_z := float(engineering.axle_z)
@@ -269,6 +316,9 @@ func _build_axle_rings(engineering: Dictionary) -> int:
 		# and center its thickness on the bearing in the Blender model.
 		ring.rotation_degrees.z = 90.0
 		ring.position += Vector3(RING_LOCAL_MID_Y * diameter, axle_y, 0.0)
+		placed += 1
+		if not add_mounts:
+			continue
 		var bearing := Vector3(value, axle_y, axle_z)
 		# Meet the four short inner arms in the Tripo mesh and carry them to the hub.
 		for rise: float in [-1.0, 1.0]:
@@ -277,8 +327,7 @@ func _build_axle_rings(engineering: Dictionary) -> int:
 				var strut := BoxMesh.new()
 				strut.size = Vector3(1.0, 1.2, end.length())
 				mounts.append_from(strut, 0, Transform3D(Basis.looking_at(end), bearing + end * 0.5))
-		placed += 1
-	if placed > 0:
+	if placed > 0 and add_mounts:
 		_commit(mounts, "PolisaRingMounts", STEEL, false)
 	return placed
 

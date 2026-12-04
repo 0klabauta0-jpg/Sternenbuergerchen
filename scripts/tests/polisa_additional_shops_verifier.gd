@@ -19,7 +19,7 @@ func _run() -> void:
 	var terrain: Node = rig.terrain
 	var expected_revision := OS.get_environment("SB_POLISAR_EXPECT_REVISION")
 	if expected_revision.is_empty():
-		expected_revision = "polisar_shops_extra"
+		expected_revision = "polisar_tripo_production"
 	var actual_revision: String = Dictionary(rig.map.get("_extension_metadata")).get("place_world", {}).get("layout_revision", "")
 	if not _check(actual_revision == expected_revision, "Normal Polisar entry loads the expected map revision"):
 		await _finish()

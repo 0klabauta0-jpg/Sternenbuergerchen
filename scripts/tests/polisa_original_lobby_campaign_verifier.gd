@@ -26,6 +26,14 @@ func _recruit_at_lobby(landed: Dictionary) -> void:
 	var target := HEX_GRID.round_axial(HEX_GRID.plane_to_axial(STATION_ORIGIN + Vector2(0, 13.7)))
 	if not _check(controller.call("_send_direct_unit_command", actor, "move", terrain.call("grid_to_world", target)), "Bodenbefehl zum begehbaren Hex innerhalb der Lobby"):
 		return
+	var south := Vector2(0, 16.2)
+	var half_width := 1.25
+	var revision: String = landed.map.get("_extension_metadata").get("place_world", {}).get("layout_revision", "")
+	if revision == "polisar_tripo_production":
+		var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/polisar_r09_20261114/layout_tripo_production_compiled.json"))
+		var threshold: Dictionary = facts.production_lobby.doors.front
+		south = Vector2(float(threshold.center[0]), float(threshold.center[1]))
+		half_width = float(threshold.width) * .5
 	var seen := {}
 	var door := false
 	var arrived := false
@@ -35,7 +43,7 @@ func _recruit_at_lobby(landed: Dictionary) -> void:
 		if not state.is_empty() and not seen.has(state.grid):
 			seen[state.grid] = true
 			var point := HEX_GRID.axial_to_plane(Vector2(state.grid)) - STATION_ORIGIN
-			door = door or (absf(point.x) <= 1.2 and point.y >= 15.0 and point.y <= 17.0)
+			door = door or (absf(point.x - south.x) <= half_width and absf(point.y - south.y) <= .95)
 			if state.grid == target:
 				arrived = true
 				break

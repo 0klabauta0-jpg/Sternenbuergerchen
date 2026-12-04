@@ -11,14 +11,30 @@ from collections import deque
 ROOT=Path(__file__).resolve().parents[2]
 ART=Path(__file__).resolve().parent
 OUT=ROOT/'output/native_glut_maps/polisar_r09_20261114'
-OUT.mkdir(parents=True,exist_ok=True)
 FIELD=os.environ.get('SB_POLISA_FIELD_SCALE')=='1'
 ADMINISTRATION=FIELD and os.environ.get('SB_POLISA_ADMINISTRATION')=='1'
 CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
 SHOPS = CLINIC and os.environ.get("SB_POLISA_SHOPS") == "1"
 SHOPS_EXTRA = SHOPS and os.environ.get("SB_POLISA_SHOPS_EXTRA") == "1"
-SOURCE=ART/('layout_shops_extra.json' if SHOPS_EXTRA else 'layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
+TRIPO_PRODUCTION = bool(os.environ.get("SB_POLISA_TRIPO_PRODUCTION_FACTS"))
+ADOPT_FIELD = os.environ.get("SB_POLISA_ADOPT_FIELD") == "1"
+if TRIPO_PRODUCTION:
+ if not SHOPS_EXTRA:
+  raise ValueError("The Tripo production candidate requires the five-shop layout")
+ OUT = OUT / "tripo_production"
+OUT.mkdir(parents=True,exist_ok=True)
+SOURCE=ART/('layout_tripo_production.json' if TRIPO_PRODUCTION else 'layout_shops_extra.json' if SHOPS_EXTRA else 'layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
 L=json.loads(SOURCE.read_text(encoding='utf-8'))
+PRODUCTION_VISUAL = "res://scenes/terrain/polisa_station_tripo_production_visual.tscn"
+if TRIPO_PRODUCTION and ADOPT_FIELD:
+ from assemble_tripo_production import ASSETS, MODULES, SCENES
+ production_assets = [*(ROOT / ASSETS.removeprefix("res://") / file for file in MODULES.values()),
+                      ROOT / PRODUCTION_VISUAL.removeprefix("res://"), SCENES / "polisa_station_tripo_production_assembly.tscn"]
+ lobby_model = ROOT / ASSETS.removeprefix("res://") / "polisar_lobby_tripo_large.glb"
+ if not all(path.is_file() for path in [*production_assets, lobby_model]):
+  raise FileNotFoundError("The assembled production scene and every Tripo module are required for adoption")
+ if hashlib.sha256(lobby_model.read_bytes()).hexdigest() != L["production_lobby"]["mesh_sha256"]:
+  raise ValueError("The production lobby must match the geometry used to bake collision")
 D=[(1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1)]
 def rect(center,size):
  x,z=center; w,h=size
@@ -126,10 +142,11 @@ data['place_world']['station_origin_plane']=origin
 path=OUT/('polisa_station_field_candidate.json' if FIELD else 'polisa_station_candidate.json');path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8',newline='\n')
 derived={k:L[k] for k in ['schema','revision','display_name','origin_plane','space_bounds','map_boundary_local_z','walls','rooms','furniture','pads','engineering','globe','standard_camera','sectors','blocked_zones','technical_modules','rear_decoration','pad_aliases','pad_scale_source','passages','station_camera']}
 derived['decks']=decks;derived['layout_sha256']=hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+if TRIPO_PRODUCTION: derived['production_lobby']=L['production_lobby']
 if ADMINISTRATION: derived['administration']=L['administration']
 if CLINIC: derived['medical']=L['medical']
 if SHOPS: derived['shop_modules']={room_id:{k:v for k,v in shop.items() if k not in ('blocked_cells', 'atlas')} for room_id,shop in L['shop_modules'].items()}
-(ART/('layout_shops_extra_compiled.json' if SHOPS_EXTRA else 'layout_shops_compiled.json' if SHOPS else 'layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+(ART/('layout_tripo_production_compiled.json' if TRIPO_PRODUCTION else 'layout_shops_extra_compiled.json' if SHOPS_EXTRA else 'layout_shops_compiled.json' if SHOPS else 'layout_clinic_compiled.json' if CLINIC else 'layout_administration_compiled.json' if ADMINISTRATION else 'layout_field_compiled.json' if FIELD else 'layout_compiled.json')).write_text(json.dumps(derived,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 room_anchors={}
 for room in L['rooms']:
  g=nearest(world(room['service_anchor']),walk)
@@ -194,7 +211,6 @@ assert all(checks.values()),'Authoring checks failed'
 
 # Adopt only the geometry and anchor positions owned by the station layout.
 # Other production metadata (services, camera, map identity) stays on the map.
-ADOPT_FIELD = os.environ.get("SB_POLISA_ADOPT_FIELD") == "1"
 if FIELD and (SHOPS_EXTRA or ADOPT_FIELD):
  source = ROOT / "maps/polisa_station.json"
  live = json.loads(source.read_text(encoding="utf-8-sig"))
@@ -202,6 +218,9 @@ if FIELD and (SHOPS_EXTRA or ADOPT_FIELD):
  assert live["grid_size"] == data["grid_size"]
  assert data["markers"].keys() - {"administration_terminal", "medical_treatment"} <= live["markers"].keys()
  live["tiles"] = tiles
+ if TRIPO_PRODUCTION and any((live["markers"][k]["x"], live["markers"][k]["y"]) != (m["x"], m["y"])
+                             for k, m in data["markers"].items()):
+  raise ValueError("The Tripo production revision must retain the existing station anchors")
  for key, marker in data["markers"].items():
   live["markers"].setdefault(key, marker.copy()).update(x=marker["x"], y=marker["y"])
  live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_field_visual.tscn"
@@ -220,8 +239,10 @@ if FIELD and (SHOPS_EXTRA or ADOPT_FIELD):
   live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_shops_visual.tscn"
  if SHOPS_EXTRA:
   live["place_presentation"]["props"][0]["path"] = "res://scenes/terrain/polisa_station_shops_extra_visual.tscn"
+ if TRIPO_PRODUCTION:
+  live["place_presentation"]["props"][0]["path"] = PRODUCTION_VISUAL
  live["place_presentation"]["space_bounds_plane"] = L["space_bounds"]
  live["place_world"]["layout_revision"] = L["revision"]
  live["place_world"]["space_bounds_plane"] = L["space_bounds"]
- target = source if ADOPT_FIELD else OUT / "polisa_station_shops_extra.json"
+ target = source if ADOPT_FIELD else OUT / ("polisa_station_tripo_production.json" if TRIPO_PRODUCTION else "polisa_station_shops_extra.json")
  target.write_bytes((json.dumps(live, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))

@@ -86,10 +86,13 @@ def mesh_blockers(mesh):
         for x in range(math.floor(min(xs) - HEX_RADIUS), math.floor(max(xs) + HEX_RADIUS) + 1):
             for z in range(math.floor(min(zs) - HEX_RADIUS), math.floor(max(zs) + HEX_RADIUS) + 1):
                 bins[x, z].append(polygon)
+    if not bins:
+        return []
+    columns = range(min(x for x, _ in bins) - 1, max(x for x, _ in bins) + 2)
     blocked = []
     for r in range(math.floor(min(z for _, z in bins) / ROW), math.ceil((max(z for _, z in bins) + 1) / ROW)):
         z = r * ROW
-        for column in range(-10, 11):
+        for column in columns:
             q = column - r // 2
             x = q + r / 2.0
             if any(hex_overlap(polygon, x, z) for polygon in bins[math.floor(x), math.floor(z)]):

@@ -20,6 +20,9 @@ ADMINISTRATION = FIELD and os.environ.get("SB_POLISA_ADMINISTRATION") == "1"
 CLINIC = ADMINISTRATION and os.environ.get("SB_POLISA_CLINIC") == "1"
 SHOPS = CLINIC and os.environ.get("SB_POLISA_SHOPS") == "1"
 SHOPS_EXTRA = SHOPS and os.environ.get("SB_POLISA_SHOPS_EXTRA") == "1"
+TRIPO_PRODUCTION_FACTS = os.environ.get("SB_POLISA_TRIPO_PRODUCTION_FACTS")
+if TRIPO_PRODUCTION_FACTS and not SHOPS_EXTRA:
+    raise ValueError("The Tripo production candidate builds on the five-shop layout")
 T = 0.25  # half wall thickness
 
 HUB = [-18, -2, 18, 23]
@@ -223,8 +226,13 @@ def main():
         attach_clinic(layout)
     if SHOPS:
         add_original_shops(layout)
-        add_original_lobby(layout)
+        if TRIPO_PRODUCTION_FACTS:
+            add_tripo_production_lobby(layout, Path(TRIPO_PRODUCTION_FACTS))
+        else:
+            add_original_lobby(layout)
     filename = "layout_shops_extra.json" if SHOPS_EXTRA else "layout_shops.json" if SHOPS else "layout_clinic.json" if CLINIC else "layout_administration.json" if ADMINISTRATION else "layout_field.json" if FIELD else "layout.json"
+    if TRIPO_PRODUCTION_FACTS:
+        filename = "layout_tripo_production.json"
     (ART / filename).write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print("walls", len(walls), "furniture", len(furniture), "pads", len(pads))
 
@@ -259,6 +267,29 @@ def add_original_lobby(layout):
     assert lobby["center"] in layout["globe"]["centers"]
     layout["lobby_blocked_cells"] = lobby["blocked_grid_positions"]
     layout["furniture"] = [item for item in layout["furniture"] if item["id"] != "globe"]
+
+
+def add_tripo_production_lobby(layout, path):
+    lobby = json.loads(path.read_text(encoding="utf-8"))
+    if (lobby.get("schema") != "polisar_tripo_production_lobby.v1"
+            or lobby["origin_plane"] != layout["origin_plane"] or lobby["center"] not in layout["globe"]["centers"]):
+        raise ValueError("The measured Tripo lobby must use the existing station origin and globe anchor")
+    x0, z0, x1, z1 = lobby["rect"]
+    if not (HUB[0] <= x0 < x1 <= HUB[2] and HUB[1] <= z0 < z1 <= CONCOURSE[1]):
+        raise ValueError("The lobby footprint crosses a shop boundary or the concourse")
+    layout["revision"] = "polisar_tripo_production"
+    layout["production_lobby"] = {key: value for key, value in lobby.items() if key != "blocked_grid_positions"}
+    layout["lobby_blocked_cells"] = lobby["blocked_grid_positions"]
+    layout["furniture"] = [item for item in layout["furniture"] if item["room"] != "hub"]
+    for name in ("west", "east", "front", "rear"):
+        door = lobby["doors"][name]
+        if door["width"] < 2.5 or door["sampled_clear_height"] < PORTAL_CLEARANCE:
+            raise ValueError(f"Lobby door {name} has not passed field clearance")
+        passage = {"id": f"production_lobby_{name}", "center": door["center"], "width": door["width"],
+                   "clear_height": door["sampled_clear_height"], "status": "open_geometry", "wall_group": "production_lobby"}
+        if name in ("west", "east"):
+            passage["cross_along_x"] = True
+        layout["passages"].append(passage)
 
 
 def attach_administration(layout):

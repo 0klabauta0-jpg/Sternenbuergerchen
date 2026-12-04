@@ -28,8 +28,16 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LOBBY_FACTS))
-	var active := OS.get_cmdline_user_args().has("--active")
-	_check_map(facts, active)
+	var archive := OS.get_cmdline_user_args().has("--archived-compact")
+	var compact := archive or OS.get_cmdline_user_args().has("--active")
+	var active_map: TerrainMapData
+	if archive:
+		var reference := PREVIOUS.reference_for_checkpoint(BASE_MAP, PREVIOUS.POLISA_MAP_ID,
+			PREVIOUS.POLISA_BEFORE_TRIPO_PRODUCTION_FINGERPRINT)
+		active_map = PREVIOUS.load_previous(BASE_MAP, reference)
+	elif compact:
+		active_map = MAP.load_from_file(BASE_MAP)
+	_check_map(facts, compact, active_map)
 	var world := Node3D.new()
 	root.add_child(world)
 	var before: Node3D = BASE_VISUAL.instantiate()
@@ -43,10 +51,8 @@ func _run() -> void:
 		await _capture(output.path_join("lobby-before.png"))
 	before.free()
 	var scene: PackedScene = CANDIDATE_VISUAL
-	var active_map: TerrainMapData
-	if active:
-		active_map = MAP.load_from_file(BASE_MAP)
-		var props: Array = active_map.get_place_presentation().get("props", [])
+	if compact:
+		var props: Array = active_map.get_place_presentation().get("props", []) if active_map != null else []
 		scene = load(String(props[0].path)) if not props.is_empty() else null
 	_check(scene != null, "The intended lobby visual scene is available")
 	if scene == null:
@@ -59,9 +65,9 @@ func _run() -> void:
 	var support := model.get_node_or_null("Struktur_Innenbereich") as MeshInstance3D
 	var lobby := model.get_node_or_null("PolisarOriginalLobby/Tripo_Globuslobby") as MeshInstance3D
 	var has_candidate_support: bool = model.has_node("PolisarLobbyCandidateSupport")
-	_check(lobby != null and support != null and has_candidate_support == (not active) and support.visible == active,
+	_check(lobby != null and support != null and has_candidate_support == (not compact) and support.visible == compact,
 		"The intended support is loaded together with the original lobby")
-	if active:
+	if compact:
 		_check_active_modules(candidate, model)
 	if lobby != null:
 		var bounds := lobby.get_aabb()
@@ -75,7 +81,7 @@ func _run() -> void:
 			"The visual has no collision owner and uses its embedded original texture")
 	if not output.is_empty():
 		await _capture(output.path_join("lobby-after.png"))
-	if active:
+	if compact:
 		await _check_walkable_floor(candidate, active_map)
 	world.free()
 	await process_frame
@@ -138,7 +144,7 @@ func _check_walkable_floor(station: Node3D, map: TerrainMapData) -> void:
 		"All %d walkable hex centres have a visible floor (unsupported: %s)" % [checked, unsupported.slice(0, 12)])
 
 
-func _check_map(facts: Dictionary, active: bool) -> void:
+func _check_map(facts: Dictionary, compact: bool, active_map: TerrainMapData) -> void:
 	var base: TerrainMapData
 	if FileAccess.file_exists(CLINIC_HISTORY):
 		var reference := PREVIOUS.reference_for_checkpoint(BASE_MAP, PREVIOUS.POLISA_MAP_ID,
@@ -146,14 +152,14 @@ func _check_map(facts: Dictionary, active: bool) -> void:
 		base = PREVIOUS.load_previous(BASE_MAP, reference)
 	else:
 		base = MAP.load_from_file(BASE_MAP)
-	var map: TerrainMapData = MAP.load_from_file(BASE_MAP if active else CANDIDATE_MAP)
+	var map: TerrainMapData = active_map if compact else MAP.load_from_file(CANDIDATE_MAP)
 	_check(base != null and map != null and not base.has_load_issue() and not map.has_load_issue(),
 		"Historical clinic and lobby map both load")
 	if base == null or map == null or base.has_load_issue() or map.has_load_issue():
 		return
 	var prior_world: Dictionary = base.get("_extension_metadata").get("place_world", {})
 	var current_world: Dictionary = map.get("_extension_metadata").get("place_world", {})
-	var expected_revision := "polisar_shops_extra" if active else "polisar_original_lobby"
+	var expected_revision := "polisar_shops_extra" if compact else "polisar_original_lobby"
 	_check(prior_world.get("layout_revision") == "polisar_clinic" and current_world.get("layout_revision") == expected_revision,
 		"Original clinic and lobby layout identities are separate")
 	_check(base.get_markers() == map.get_markers() and base.get_grid_origin() == map.get_grid_origin(),

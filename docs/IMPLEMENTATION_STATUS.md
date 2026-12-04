@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 – Polisar mit großer Tripo-Zentralhalle
+
+Die aktive Stationskarte verwendet die neue Zentralhalle, Tripo-Deckplatten, neue Landeflächen und eine Tripo-Achse mit passenden Anschlüssen. Die bestehende Tripo-Ausstattung für Läden, Dienstgänge, Klinik und Verwaltung bleibt eingebunden. 3.769 begehbare Hexe haben sichtbaren Boden. Landung, fünf Ladenwege, Stationsdienste, Rückflug und Fortsetzen sind geprüft. [Karte, Quellen und Spielprüfung](tasks/POLISAR_TRIPO_PRODUKTIONSKANDIDAT_2026_12_04.md).
+
 ## 2026-12-04 – Quaternius-Clips und Übergänge der Einsatzfiguren
 
 Die vier Rüstungen sind mit je 254 Quaternius-Clips und drei Tripo-Gewehrclips geprüft. Die Einsatzansicht erhält beim Wechsel in den Anschlag die Schrittphase. Der Animationsmixer führt die Waffenhand durch den Übergang, und verformte Stiefelpunkte begrenzen das Einsinken beim Wechsel zwischen Stand, Lauf und Hocke. [Prüfmatrix für Aschental und Polisa](tasks/FIGUREN_QUATERNIUS_LAUFZEIT_2026_12_04.md).
