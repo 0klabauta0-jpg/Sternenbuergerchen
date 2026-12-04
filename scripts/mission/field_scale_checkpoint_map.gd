@@ -47,6 +47,7 @@ const ASCHENTAL_REFERENCE_FIELDS := ["walkable", "blocks_los", "cover_value", "o
 
 const PLANET_CLIFFS_KIND := "planet_before_plateau_paths"
 const PLANET_CLIFFS_REFERENCES := {
+	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/gm02_before_plateau_paths.json",
 	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_plateau_paths.json",
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_plateau_paths.json",
 }

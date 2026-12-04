@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 – Tafelberge und doppelte Rampen in GM02
+
+Zwei dunkle Tafelberge rahmen den Relaisgrat. Zwei doppelte Hexrampen erschließen seine hellen westlichen und südlichen Kanten. Missionswege, Landedecks und der vorherige Fingerprint sind geprüft. [Aufbau und Messwerte](tasks/GM02_TAFELBERGE_TERRASSEN_2026_12_04.md).
+
 ## 2026-12-04 – Dreifache Tafelberge und begehbare Terrassen in GM01
 
 Sechs dunkle Tafelberggruppen verwenden dreifache Modellgröße und neu vermessene Hexgrundrisse. Drei zusätzliche Rampen erschließen die helle Terrasse. Westdeck, Wege zum Missionsziel und zur Gegnerstellung, Sicht und frühere Terrain-Fingerprints sind geprüft. [Aufbau und Messwerte](tasks/GM01_TAFELBERGE_TERRASSEN_2026_12_04.md).

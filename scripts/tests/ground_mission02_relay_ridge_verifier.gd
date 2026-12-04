@@ -3,6 +3,7 @@ extends SceneTree
 ## Uses the game's own tile rules (allows_step), not the generator's copy.
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
+const BLOCK = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const PATH := "res://maps/Ground_Mission02_128x128.json"
 const SCENARIO := "res://data/mission_scenarios/ground_mission02_128x128.json"
@@ -37,7 +38,7 @@ func run() -> void:
 		if TILE.is_explicit_ramp(tile): ramps += 1
 		if String(tile.object_type_id) == "frontier_scene_solid": solids += 1
 		if String(tile.type_id).begins_with("station_set") or String(tile.type_id).begins_with("modular_") or String(tile.object_type_id).begins_with("station_set"): station_block += 1
-	check(ramps == 24, "four ramps with 24 ramp cells")
+	check(ramps == 32, "four existing ramps and two new two-lane cliff paths retain 32 ramp cells")
 	check(solids > 40, "buildings and large props reserve blocked cells")
 	check(station_block == 0, "the old station-floor block is gone")
 	for marker_id in ["spawn_alpha", "spawn_bravo", "objective_point", "objective_ridge_aa", "spawn_enemy_defense", "spawn_enemy_patrol", "spawn_enemy_air_defense"]:
@@ -86,6 +87,19 @@ func run() -> void:
 		else: existing += 1
 	check(missing.is_empty(), "every placed model exists (%s)" % str(missing))
 	check(kit > 20 and existing >= 1, "new Tripo pieces plus remaining project models (%d / %d)" % [kit, existing])
+	var mesa_count := 0
+	var clear_outpost_hulls := true
+	var hulls: Array = BLOCK.hulls(map)
+	for prop: Dictionary in presentation.get("props", []):
+		if prop.get("asset") != "regional_plateau_01":
+			continue
+		mesa_count += 1
+		var center := Vector2(float(prop.center[0]), float(prop.center[1]))
+		var envelope := Vector2(14.56356, 14.33778) * float(prop.scale)
+		var footprint := Rect2(center - envelope * 0.5, envelope)
+		for hull: Dictionary in hulls:
+			clear_outpost_hulls = clear_outpost_hulls and not footprint.intersects(hull.rect)
+	check(mesa_count == 2 and clear_outpost_hulls, "both dark mesas stand outside the effective outpost and lift hulls")
 	var pad_ids: Array = Array(presentation.get("pads", [])).map(func(entry: Dictionary) -> String: return String(entry.get("id", "")))
 	check(pad_ids == ["gm02_pad_alpha", "gm02_pad_bravo", "shady_lab_pad", "relay_ridge_pad"], "both mission decks and both regional service decks")
 	for pad: Dictionary in presentation.get("pads", []):

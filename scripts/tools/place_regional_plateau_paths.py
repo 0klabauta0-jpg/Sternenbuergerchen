@@ -15,18 +15,27 @@ PLATEAU = "res://Assets/curated/felsen_20261129/tafelberg_01.glb"
 PLATEAU_BASE_SCALE = 0.32 * UNITS_PER_METER
 PLATEAU_MULTIPLIER = 3.0
 PLATEAU_BOUNDS = (-7.281778, 7.281778, -7.168889, 7.168889)
-PLATEAU_HEIGHT = 8.0
 PATCH_FIELDS = ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id",
                 "height_level", "type_id", "surface_type", "edge_type", "ramp_direction"]
 SITES = {
+    "Ground_Mission02_128x128": {
+        "fingerprint": "099add0b859c911f323ad3061872bea2f79805da3708b37603c0c90a1250f7d8",
+        "history_name": "gm02_before_plateau_paths.json",
+        "plateaus": ((62, 31), (76, 113)),
+        # Effective runtime hulls from OutpostStructureBlocking, including access lifts.
+        "runtime_reserves": ((105.0, 36.37307, 23.264, 23.264), (121.0, 36.37307, 4.984894, 6.9792),
+                             (106.5, 56.29165, 13.6, 11.9136), (113.0, 76.21024, 4.984894, 6.9792)),
+        "replace_scattered_rocks": True,
+        "routes": (((64, 73), 0, 4, 2), ((83, 101), 2, 0, 2)),
+    },
     "trade_outpost": {
         "fingerprint": "5d38a26a184a40e30fc21dc7c224079f0ce42d5071da6b49a5368e0987f8e1f0",
-        "plateau": (-48, 66),
+        "plateaus": ((-48, 66),),
         "routes": (((-24, 16), 3, 4, 2), ((-24, 26), 4, 5, 4)),
     },
     "windbruch_outpost": {
         "fingerprint": "ac0dce08f52e9f54a925b48014d4c1b2522321c3865959f8198093e04703d199",
-        "plateau": (-48, 66),
+        "plateaus": ((-48, 66),),
         "routes": (((-9, 72), 1, 0, 2), ((-33, 93), 2, 3, 2)),
     },
 }
@@ -42,17 +51,20 @@ def available(tile):
             tile.get("ramp_direction", -1) == -1 and tile["surface_type"] in {"sand", "ground", "rock"})
 
 
-def place_plateau(data, layout, tiles, protected, center):
+def place_plateau(data, layout, tiles, protected, center, replace_scattered_rocks=False):
     scale = PLATEAU_BASE_SCALE * PLATEAU_MULTIPLIER
     point = plane_of(center)
     cells = grid_cells(point, tuple(m * scale for m in PLATEAU_BOUNDS), 0.0, 0.36)
     level = tiles[center]["height_level"]
     for cell in cells:
-        if cell in protected or not available(tiles[cell]) or tiles[cell]["height_level"] != level:
+        tile = tiles[cell]
+        # A reviewed large rock may replace procedural small stones under its base.
+        replaceable = replace_scattered_rocks and tile.get("object_type_id") == "glut_sandstone_04"
+        if cell in protected or (not available(tile) and not replaceable) or tile["height_level"] != level:
             raise ValueError(f"{data['map_name']} plateau overlaps existing terrain use at {cell}")
     for cell in sorted(cells):
         tiles[cell].update(walkable=False, blocks_los=True, cover_value=80,
-                           object_height=round(PLATEAU_HEIGHT * scale, 6), object_type_id=SOLID)
+                           object_height=3, object_type_id=SOLID)
     step = data["regional_height_step"] * layout["terrain_relief_scale"]
     layout["props"].append({"asset": "regional_plateau_01", "path": PLATEAU, "center": list(point),
                             "elevation": level * step, "scale": scale, "rotation_degrees": 0.0})
@@ -90,7 +102,10 @@ def revise(source, maps, references):
         width, _, depth = structure["size"]
         x, z = width / 2 + 2, depth / 2 + 2
         protected |= grid_cells(structure["center"], (-x, x, -z, z), 0.0)
-    count = place_plateau(data, layout, tiles, protected, rules["plateau"])
+    for x, z, width, depth in rules.get("runtime_reserves", ()):
+        protected |= grid_cells((x, z), (-width / 2, width / 2, -depth / 2, depth / 2), 0.0, 0.65)
+    counts = [place_plateau(data, layout, tiles, protected, center, rules.get("replace_scattered_rocks", False))
+              for center in rules["plateaus"]]
     routes = [cut_route(tiles, protected, *route) for route in rules["routes"]]
     layout["regional_plateau_routes"] = routes
     changed = [(*key, *old) for key, old in snapshot.items()
@@ -99,8 +114,8 @@ def revise(source, maps, references):
                "fingerprint": rules["fingerprint"], "fields": PATCH_FIELDS, "tiles": changed,
                "presentation": previous_layout}
     write_json(maps / source.name, data)
-    write_json(references / f"{source.stem}_before_plateau_paths.json", receipt)
-    print(source.stem, "plateau footprint", count, "ramp routes", routes)
+    write_json(references / rules.get("history_name", f"{source.stem}_before_plateau_paths.json"), receipt)
+    print(source.stem, "plateau footprints", counts, "ramp routes", routes)
 
 
 def main():
@@ -108,8 +123,9 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("maps", type=Path)
     parser.add_argument("references", type=Path)
+    parser.add_argument("--map", choices=SITES, help="Bake only one of the source maps")
     options = parser.parse_args()
-    for name in SITES:
+    for name in (options.map,) if options.map else SITES:
         revise(options.source / f"{name}.json", options.maps, options.references)
 
 
