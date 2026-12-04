@@ -19987,6 +19987,10 @@ func cancel_terrain_resource_prefill() -> void:
 	if _terrain_resource_cache != null: _terrain_resource_cache.clear()
 	# Reviewfix P1: laufende Einrichtungsschritte enden sofort ohne Ergebnis; ihre Pool-Aufgaben werden verwaist abgeholt.
 	_prefill_generation += 1
+	# Review GE6: der wartende Einrichtungsschritt gehoert jetzt einer alten Generation und setzt den Bauzustand nicht mehr zurueck;
+	# ohne das bliebe die Ansicht bis zum naechsten render_map im Bauzustand (Kamera-Einpassung und Nachladen gesperrt).
+	if _prefill_setup_pending:
+		_is_rendering_map = false
 	_prefill_setup_pending = false
 	_prefill_orphan_pool_jobs()
 	_prefill_setup_tick.emit()
