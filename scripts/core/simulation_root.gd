@@ -6187,7 +6187,25 @@ func _apply_unit_command_status(cmd: Dictionary, unit = null) -> bool:
 			# An authoritative untokenized Hold supersedes already queued Moves.
 			_latest_command_token_by_unit_id[unit_id] = ""
 	_apply_unit_command_facing(cmd, target_unit)
+	_queue_take_cover_facing(cmd, unit_id, command_token)
 	return true
+
+
+func _queue_take_cover_facing(cmd: Dictionary, unit_id: String, command_token: String) -> void:
+	if not is_hex_ground_runtime_active() or _extract_command_type(cmd) != "hold_position" or cmd.get("source_command_type") != "take" or command_token.is_empty():
+		return
+	var target: Variant = cmd.get("take_cover_sector")
+	if not target is Vector2 or not target.is_finite():
+		return
+	var state := get_hex_unit_state(unit_id)
+	if state.is_empty():
+		return
+	var offset: Vector2 = _hex_ground_registry.call("world_to_grid_float", target) - Vector2(state.grid)
+	if offset.length_squared() <= 0.0001:
+		return
+	var bearing: float = HEX_GRID_SCRIPT.axial_to_plane(offset).angle()
+	var direction := posmod(roundi(-bearing / (PI / 3.0)), 6)
+	queue_hex_facing_intent(unit_id, direction, command_token + ":cover_sector", "security_assignment")
 
 
 func _apply_unit_command_facing(cmd: Dictionary, unit) -> void:

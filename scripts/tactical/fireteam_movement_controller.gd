@@ -938,7 +938,9 @@ func _issue_stage(state: Dictionary, member_records: Array, simulation_root, ter
 				_resolve_stage_weapon_posture(state, style, true),
 				_resolve_stage_posture_policy_id(state),
 				_resolve_stage_sight_range_factor(state),
-				_resolve_stage_behavior_modifiers(state)
+				_resolve_stage_behavior_modifiers(state),
+				{},
+				{"take_cover_sector": state.get("requested_target_position")} if state.get("command_type") == "take" else {}
 			):
 				issued_count += 1
 			continue
@@ -1589,7 +1591,9 @@ func _reissue_current_stage(state: Dictionary, member_records: Array, simulation
 				_resolve_stage_weapon_posture(state, style, true),
 				_resolve_stage_posture_policy_id(state),
 				_resolve_stage_sight_range_factor(state),
-				_resolve_stage_behavior_modifiers(state)
+				_resolve_stage_behavior_modifiers(state),
+				{},
+				{"take_cover_sector": state.get("requested_target_position")} if state.get("command_type") == "take" else {}
 			)
 			continue
 		if not moving_unit_ids.has(unit_id) or not current_target_positions.has(unit_id):

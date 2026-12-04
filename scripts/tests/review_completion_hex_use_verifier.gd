@@ -198,6 +198,9 @@ func _test_occupied_access()->void:
 	var take:=SpacingMovement.new()
 	var take_a=rig.units.get_unit("approach_a");var take_b=rig.units.get_unit("approach_b")
 	var cover_grid:Vector2i=rig.sim.get_hex_unit_state("approach_b").grid
+	rig.sim.queue_hex_facing_intent("approach_b", 3, "take_before_cover_turn", "security_assignment")
+	rig.sim._physics_process(0.1)
+	_check(rig.sim.get_hex_unit_state("approach_b").facing_dir == 3, "cover fixture faces away before its Take assignment")
 	take.forced_target=rig.terrain.grid_to_world(cover_grid)
 	var take_started:Dictionary=take.start_execution("take_test","take",0,rig.terrain.grid_to_world(Vector2i(6,4)),null,[take_a,take_b],take_a,rig.sim,rig.terrain)
 	var take_state:Dictionary=take._execution_by_fireteam["take_test"]
@@ -210,6 +213,7 @@ func _test_occupied_access()->void:
 	_check(take_started.get("started",false) and take_state.current_covering_unit_ids.has("approach_b") and take_readout.goal_grid!=cover_grid and rig.sim.get_hex_unit_state("approach_b").grid==cover_grid,"real TAKE bounding stage preserves holding cover member and assigns moving member a distinct legal goal")
 	for tick in range(180):rig.sim._physics_process(0.1)
 	_check(rig.sim.has_hex_destination_arrived("approach_a",String(take_readout.source_command_id)) and rig.sim.get_hex_unit_state("approach_b").grid==cover_grid,"actual TAKE moving member arrives without displacing its holding cover member")
+	_check(rig.sim.get_hex_unit_state("approach_b").facing_dir == 0, "real Take cover turns toward the ordered sector without moving its holder")
 	var actual:=SpacingMovement.new();actual.forced_target=anchor
 	var first=rig.units.get_unit("approach_a");var second=rig.units.get_unit("approach_b")
 	var started:Dictionary=actual.start_execution("ft1","move",0,rig.terrain.grid_to_world(Vector2i(6,4)),null,[first,second],first,rig.sim,rig.terrain)
