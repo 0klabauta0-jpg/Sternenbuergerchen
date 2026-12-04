@@ -15,3 +15,10 @@ Die Mission erhaelt die Cutlass-Kennung, akzeptiert ein vorgesehenes Landedeck u
 ## Risiken
 
 Die Diagnosevorschau hatte Koordinaten der alten Karte fest eingetragen. Landedeck und Bewegungsziel muessen aus der aktiven Feldkarte ermittelt werden.
+
+## Ergebnisse am 04.12.2026
+
+- Vorher blockierte der Verifier beim Start des Drops. Das Dropship hatte eine leere Modellkennung.
+- Danach bestand TASK_1087 alle 21 Prüfungen, einschließlich Cutlass-Kennung, vorgesehenem GM01-Landedeck und GO-Bereitschaft.
+- Exportierte Windows-EXE von 3565ae763 mit separatem Profil geprüft. Regulärer Transfer, Anflug und Ausstieg liefen mit normalen Timern auf `gm01_pad_01`. Drei Figuren setzten ab, ein Wegpunkt war geplant und GO war bereit. Das sichtbare Fenster lag vollständig auf DISPLAY2 links. Build und Protokoll liegen unter `E:/sb-verification-20261204/gm01-landing/`.
+- Im separaten First-GO-Deep-Link passierten Landevorschau und GO. Die nachgelagerte synthetische Gefechtsszene meldete weiterhin fehlende Reichweite/Sichtlinie und erzeugte kein Feuerereignis.

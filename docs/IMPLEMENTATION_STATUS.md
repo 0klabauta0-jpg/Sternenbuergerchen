@@ -1,5 +1,11 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-04 - GM01-Landevorschau im Windows-Build
+
+- Das Standard-Starterdropship erhält die Cutlass-Modellkennung. Die Landevorschau nutzt das vorgesehene Landedeck der geladenen Feldkarte und ein erreichbares Bewegungsziel.
+- TASK_1087 besteht 21 Prüfungen. Die exportierte Windows-EXE von 3565ae763 setzte in GM01 drei Figuren über die regulären Landetimer ab. Bewegungswegpunkt und GO waren bereit. Details in `docs/tasks/GM01_LANDEVORSCHAU_WINDOWS_2026_12_04.md`.
+
+
 ## 2026-12-04 â€“ StÃ¼tzhand beim Abbiegen mit angelegter Waffe
 
 Beim Hex-Lauf ohne Ziel drehen Tripo-Figuren und angelegte Waffe gemeinsam. Auf dem 60Â°-Pfadknick in Aschental liegt die GewehrstÃ¼tzhand bei allen vier RÃ¼stungen 0,037 m zur Laufachse. BestÃ¤tigter Kontakt und Schuss behalten Vorrang fÃ¼r die MÃ¼ndung. [Pfadknick und PrÃ¼fbelege](tasks/FIGUREN_STUETZHAND_PFADKNICK_2026_12_04.md).
