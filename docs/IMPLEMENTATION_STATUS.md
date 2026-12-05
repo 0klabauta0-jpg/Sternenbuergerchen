@@ -12727,3 +12727,11 @@ Task `docs/tasks/MODELLGROESSEN_ZENTRAL_2026_12_05.md` (Abschnitt Restplan Teil 
   `field_outpost_sites` 18/0; vorbestehend rot `outpost_structure_models_verifier` 49/16 (gleiche Fehlzeilen wie vorher).
 - Offen Teil 2: Kartenwerte (`maps/*`), `terrain_map_3d_view.gd` (Altmass x FACTOR, Notfallkarten), Einsatz-Staub,
   Wohn-Pod 13,6 gegen Katalog 15,488. Bilder: `docs/tasks/modellgroessen_zentral_2026_12_05/teil1/`.
+
+## Leistung D6 und HB4: Basisstart und Hinweisflächen (05.12.2026)
+
+- Task: `docs/tasks/LEISTUNG_D6_HB4_BASISSTART_2026_12_05.md`. Der Ladedienst baut die feine Basiskarte (27 MB, rund 4 s) beim Szenenwechsel im WorkerThreadPool vor; `BaseInteriorNavigation.load_map` übernimmt sie einmal. Die Briefing-Quellsignatur hasht unveränderte Dateien nicht mehr bei jedem Aufruf, ein erneuter Briefing-Aufbau in derselben Sitzung kommt aus einem Cache.
+- HB4: Der Hinweispfeil rechnet seine Ausweichflächen nur noch bei Anlass (Bildschirm, Fenstergröße, Hinweisstand, Ziel, offene Fenster), nicht mehr alle 0,5 s.
+- Messung kopflos (`basis_ladezeit_d6_probe`, je 3 Läufe): Basis-`_ready` vorher 28,4/29,3/34,8 s, nachher 22,3/18,9/19,2 s; zweiter Aufbau in derselben Sitzung 14,1–17,3 s. `load_map` auf dem Hauptfaden 0,0–0,6 s statt 6,1 s. Im Fenster nicht gemessen.
+- Prüfung: `leistung_d6_hb4_20261205_verifier` 16/0 (unter 60 s), `gm01_frontier_briefing_cache_verifier` 30/0, `review_hb_homebase_20261205_verifier` 11/0, `campaign_hint_arrows_toggle_verifier` 57/0, `homebase_shell_verifier` 107/0, `hex_campaign_continue_verifier` 17/0, `scene_loading_service_20261127_verifier` 25/0. Vorbestehend rot und unverändert: `task_530…` 31/1, `task_534…` 28/2; `scene_loading_busy_20261128_verifier` 23/1 (vorher 21/3, zeitabhängig).
+- Offen (Befunde mit Messwert): Briefing des in der Kampagne unsichtbaren Missionsfelds 6 s (eigener Task, Bereitschaftsanzeige hängt daran), `terrain_map_3d_view` 3,6 s (Darstellungssitzung), Startstand speichern 2,2–2,8 s, Personal-Laufzeit 3,5 s. Der Ladebalken zeigt beim blockierenden Aufbau weiter keinen echten Fortschritt.

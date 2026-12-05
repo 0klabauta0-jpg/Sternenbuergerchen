@@ -79,7 +79,7 @@ Headless, eigenes `APPDATA` im Scratchpad.
 
 | Prüfer | Ergebnis | Dauer |
 |---|---|---|
-| `leistung_d6_hb4_20261205_verifier` (neu) | 16/0 (`_ready` 17,0 und 21,6 s, Budget 25 s) | 31–40 s |
+| `leistung_d6_hb4_20261205_verifier` (neu) | 16/0 (`_ready` 17,0 / 21,6 / 24,0 s, Budget 26 s) | 31–40 s |
 | `gm01_frontier_briefing_cache_verifier` | 30/0 | 9 s |
 | `review_hb_homebase_20261205_verifier` | 11/0 | 39 s |
 | `campaign_hint_arrows_toggle_verifier` | 57/0 | 1 s |
@@ -93,7 +93,7 @@ Headless, eigenes `APPDATA` im Scratchpad.
 
 `scene_loading_busy` beendet Godot während des Hintergrundladens. Ohne Abwarten des Vorabbaus stürzte das Beenden ab (Signal 11); `SceneLoadingService._exit_tree` wartet einen offenen Vorabbau jetzt ab. Der verbleibende rote Fall („Hauptmenü nach gescheitertem Fortsetzen“) ist zeitabhängig und auf dem unveränderten Stand ebenfalls rot.
 
-Das `_ready`-Budget von 25 s ist kopflos gemessen; unter starker Last durch parallele Sitzungen liegt der Wert bei 17–22 s.
+Das `_ready`-Budget von 26 s ist kopflos gemessen und liegt unter dem kleinsten Vorher-Wert (28,4 s). Unter Last durch parallele Sitzungen streut der Nachher-Wert zwischen 17 und 24 s.
 
 ## Risiken / offene Punkte
 

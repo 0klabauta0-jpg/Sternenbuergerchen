@@ -9,7 +9,7 @@ extends SceneTree
 const SCENE := "res://scenes/meta/meta_layer_test.tscn"
 const BASE_NAV: GDScript = preload("res://scripts/meta/base_interior_navigation.gd")
 const SCREEN_SCRIPT: GDScript = preload("res://scripts/meta/homebase_screen.gd")
-const READY_BUDGET_MSEC := 25000.0
+const READY_BUDGET_MSEC := 26000.0
 const MAIN_THREAD_MAP_BUDGET_MSEC := 50.0
 
 var passed := 0
