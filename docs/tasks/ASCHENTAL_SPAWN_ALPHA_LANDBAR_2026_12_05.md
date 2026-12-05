@@ -32,7 +32,7 @@ Abstände zu den Auftragszielen (Luftlinie in WE / Hexabstand):
 | Händler `trade_service` `(38,-8)` | 2434 / 31 | 1145 / 27 |
 | Pumpstation `(-18,6)` | 1782 / 30 | 3380 / 43 |
 
-Der Weg zum Satelliten wird rund 1450 WE (13 Felder) länger; Händler und Landedeck rücken zusammen. Alle Ziele liegen in derselben begehbaren Komponente (98 502 Felder, `TILE.allows_step`), gleich groß wie vom alten Marker aus.
+Echter Fußweg (kürzeste Schrittzahl per Breitensuche über `TILE.allows_step` auf der aktiven Karte, alter → neuer Marker): Satellit 98 → 112 Felder, Händler 31 → 28, Pumpstation 30 → 60. Der Weg zur Pumpstation verdoppelt sich also, weil das Deck auf dem Plateau liegt und der Weg hinunter über die Rampen führt; der Weg zum Satelliten wird 14 Felder länger. Bei etwa 0,9 s je Feld (Schätzung des unabhängigen Prüfers, nicht von mir gemessen) sind das rund 13 s mehr zum Satelliten und rund 27 s mehr zur Pumpstation. Alle Ziele liegen in derselben begehbaren Komponente (98 502 Felder, `TILE.allows_step`), gleich groß wie vom alten Marker aus.
 
 ## Zustandsbesitz
 
@@ -50,8 +50,8 @@ Der Weg zum Satelliten wird rund 1450 WE (13 Felder) länger; Händler und Lande
 - Kachel-Vorbereiter: `scripts/terrain/terrain_map_3d_view.gd` (`_p2_start_landscape_preparation`, siehe [REVIEW_P2_LANDSCHAFT_ANFLUG_2026_12_02](REVIEW_P2_LANDSCHAFT_ANFLUG_2026_12_02.md)).
 - Szenarien `satellite_recovery`, `satellite_crash_visit`, `benit_delivery`, `wreck_crater_salvage`: `vertical_slice.team_slots[].spawn_marker_id` (Teamstart außerhalb der Kampagne, Minimap-Overlay). Die Rückkehr läuft über `ship_return` (Interaktionspunkt „Mit dem Chip zum Schiff zurückkehren“); in der Kampagne zielt sie auf das tatsächlich gelandete Schiff.
 - Prüfer: Alle Kampagnenprüfer mit geerbtem `_landing_target` aus `playtest_20261109_singleplayer_loop_smoke.gd` klicken den Marker an (u. a. `pilot_stays_aboard_20261127_verifier`, `campaign_active_mission_continue_verifier`). `satellite_massif_verifier` liest `singleplayer_site.landing_pads` nur über eine Methode, die `TerrainMapData` nicht hat, und fällt deshalb immer auf `(7,11)` zurück.
-- Prüfer mit fester Koordinate `(7,11)` als Bodenbezug, nicht als Marker: `massif_landing_probe`, `massif_enemy_unreachable_probe`, `connectivity_cold_tick_probe`, `luftraum_satellit_probe`, `benit_live_kampagne_20261202_verifier`, `location_resource_runtime_verifier`. Das Feld ist weiter begehbarer Boden; die Prüfer wurden nicht geändert.
-- Werkzeuge (`tools/dress_satellite_crash_site.py`, `tools/orte_verschieben_a4.py`, `tools/massive_setzen_a4.py`, `tools/gelaende_entstufen_vorschlag.py`) lesen die Marker aus der Karte und schreiben keine feste alte Lage zurück.
+- Prüfer mit fester Koordinate `(7,11)`: `massif_landing_probe` nutzte sie für „Boden am Landepad“ und liest dafür jetzt den Marker aus der Karte (Sortierung und Erreichbarkeit nutzen `PAD` weiter als Bodenbezug). `luftraum_satellit_probe` nennt `(7,11)` jetzt „Boden am früheren Marker“ und prüft zusätzlich das Landefeld laut Marker. Unverändert, weil `(7,11)` dort nur als begehbares Bodenfeld dient: `massif_enemy_unreachable_probe`, `connectivity_cold_tick_probe`, `benit_live_kampagne_20261202_verifier`, `location_resource_runtime_verifier`.
+- Werkzeuge (`tools/dress_satellite_crash_site.py`, `tools/orte_verschieben_a4.py`, `tools/massive_setzen_a4.py`, `tools/gelaende_entstufen_vorschlag.py`) lesen die Marker aus der Karte und schreiben keine feste alte Lage zurück. Ausnahme: `tools/orte_verschieben_a4.py:25` rechnet mit dem fest eingetragenen `PAD = (7, 11)` (siehe offene Punkte).
 
 Andere Karten (`spawn_alpha_footprint_maps_probe`, statischer Teil der Landeprüfung): Alle Karten mit Feldmaß (`Ground_Mission01`, `Ground_Mission02`, `trade_outpost`, `windbruch_outpost`) haben am Marker eine gültige Fläche. Blockiert sind außer Aschental nur die 8×8-Testkarten `test_mission` und `wall_test_4x4`, die keine Kampagnenlandung tragen. Nicht geändert.
 
@@ -78,7 +78,10 @@ Andere Karten (`spawn_alpha_footprint_maps_probe`, statischer Teil der Landeprü
 
 - `maps/satellite_crash_site.json`
 - `scripts/tests/aschental_spawn_alpha_landung_verifier.gd` (neu)
-- `scripts/tests/spawn_alpha_footprint_maps_probe.gd` (neu)
+- `scripts/tests/spawn_alpha_footprint_maps_probe.gd` (neu; Bestandsaufnahme, endet immer mit Exit 0 und gehört nicht als Prüfer in eine Prüfliste)
+- `scripts/tests/playtest_bedienfaelle_landing_base.gd` (nur Kommentar)
+- `scripts/tests/massif_landing_probe.gd` (Bodenprüfung am Marker)
+- `scripts/tests/luftraum_satellit_probe.gd` (Landefeld laut Marker ergänzt, alter Eintrag umbenannt)
 - `docs/qa/aschental_spawn_alpha_20261205/` (Bildbeleg)
 
 ## Lokale Prüfung
@@ -100,8 +103,9 @@ Godot 4.6.2 headless, jeder Lauf in einem eigenen Wegwerfprofil (`APPDATA`, `SB_
 | `field_fixtures_verifier -- res://maps/satellite_crash_site.json` | 50/0 | 50/0 | |
 | `cliff_foot_verifier` | 55/0 | 55/0 | |
 | `satellite_massif_verifier` | 7/8 | 7/8 | vorbestehend rot, gleiche acht Fehlzeilen (Massivzahlen vor der Klippenrevision) |
-| `massif_landing_probe` | 37/4 | 37/4 | vorbestehend rot, gleiche vier Fehlzeilen (Plateau-Landung, Bodenbezug `(7,11)`) |
-| `spawn_alpha_footprint_maps_probe` (Bestandsaufnahme) | 14 gültig / 3 blockiert | 15 / 2 | blockiert bleiben die 8×8-Testkarten |
+| `massif_landing_probe` | 37/4 (Exit 1) | 37/4 unverändert; nach Umstellung der Bodenprüfung auf den Marker 38/3 (Exit 1) | „Boden am Landepad“ jetzt grün; die drei Zeilen zur Plateau-Landung `(184,-2)` bleiben vorbestehend rot |
+| `luftraum_satellit_probe` | 50/0 (Exit 0) | 59/0 (Exit 0) | neun Prüfungen mehr durch den Eintrag „Landefeld laut Marker (25,-22)“ |
+| `spawn_alpha_footprint_maps_probe` (Bestandsaufnahme, Exit immer 0) | 14 gültig / 3 blockiert | 15 / 2 | blockiert bleiben die 8×8-Testkarten |
 
 Der gerenderte Lauf (`--rendering-method forward_plus --rendering-driver vulkan --resolution 1280x720`, `-- --beleg=<Ordner>`) bestand 48/0 und schrieb die Bilder unter `docs/qa/aschental_spawn_alpha_20261205/`:
 
@@ -112,7 +116,10 @@ Ein Vorher-Bild der alten Stelle wurde nicht erzeugt.
 
 ## Risiken / offene Punkte
 
-- Der Weg zum Satelliten ist rund 1450 WE länger als vom alten Marker. Wenn Björn den Einsatz näher am Satelliten beginnen lassen will, braucht es ein zweites Landedeck oder eine geebnete Fläche im Gelände (Variante 1); das kollidiert derzeit mit der laufenden Geländearbeit.
+- Der Fußweg zum Satelliten ist 14 Felder länger, zur Pumpstation 30 Felder länger als vom alten Marker. Wenn Björn den Einsatz näher am Satelliten beginnen lassen will, braucht es ein zweites Landedeck oder eine geebnete Fläche im Gelände (Variante 1); das kollidiert derzeit mit der laufenden Geländearbeit.
 - Außerhalb der Kampagne starten die Teams von `satellite_crash_visit`, `benit_delivery`, `wreck_crater_salvage` und `satellite_recovery` jetzt am Landedeck. Händler liegt näher, Pumpstation weiter weg.
 - `singleplayer_site.landing_pads` wird von `TerrainMapData` nicht durchgereicht; `satellite_massif_verifier` liest deshalb weiter `(7,11)` als Pad. Das ist vorbestehend und nicht Teil dieses Tasks.
-- `massif_landing_probe` und `satellite_massif_verifier` sind nach der Klippenrevision veraltet rot; das braucht einen eigenen Task.
+- `massif_landing_probe` (Plateau-Landung) und `satellite_massif_verifier` sind nach der Klippenrevision veraltet rot; das braucht einen eigenen Task.
+- `tools/orte_verschieben_a4.py:25` trägt `PAD = (7, 11)` fest ein; das Werkzeug wurde nicht geändert.
+- Wegpunkt 2 der Patrouille `wreck_looter_route` auf `(-73,-7)` ist vom Boden aus nicht erreichbar (vorbestehend, betrifft `wreck_crater_salvage`).
+- Der Kommentar in `gefechts_save_fortsetzen_verifier` („`spawn_alpha` liegt auf einem abgetrennten Geländeteil“) ist veraltet und war schon vorher falsch: Marker und Ziele liegen in derselben Komponente.
