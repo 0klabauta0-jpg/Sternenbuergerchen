@@ -59,6 +59,10 @@ static func _intersects(a: PackedVector2Array,b: PackedVector2Array) -> bool:
 		if _area(polygon) > .000001: return true
 	return false
 
+static func _cell_polygon(map, grid: Vector2i) -> PackedVector2Array:
+	var center:=plane(map,grid)
+	return HEX.corners(center) if map.get_grid_topology()==HEX.TOPOLOGY_ID else PackedVector2Array([center+Vector2(-.5,-.5),center+Vector2(.5,-.5),center+Vector2(.5,.5),center+Vector2(-.5,.5)])
+
 static func footprint(map, prop: Dictionary) -> Array:
 	var polygon := hull(prop)
 	var minimum := Vector2(INF,INF)
@@ -70,11 +74,24 @@ static func footprint(map, prop: Dictionary) -> Array:
 	var result: Array=[]
 	for x in range(floori(minimum.x)-1,ceili(maximum.x)+2):
 		for y in range(floori(minimum.y)-1,ceili(maximum.y)+2):
-			var grid:=Vector2i(x,y)
-			var center:=plane(map,grid)
-			var tile_polygon: PackedVector2Array=HEX.corners(center) if hex else PackedVector2Array([center+Vector2(-.5,-.5),center+Vector2(.5,-.5),center+Vector2(.5,.5),center+Vector2(-.5,.5)])
-			if _intersects(polygon,tile_polygon): result.append([x,y])
+			if _intersects(polygon,_cell_polygon(map,Vector2i(x,y))): result.append([x,y])
 	return result
+
+## Feld unter der Mitte des Gebaeudes (beim Setzen/Verschieben das angeklickte Feld).
+static func anchor_grid(map, prop: Dictionary) -> Vector2i:
+	var center: Array=prop.get("center",[0.0,0.0])
+	var point:=Vector2(float(center[0]),float(center[1]))
+	return HEX.round_axial(HEX.plane_to_axial(point)) if map.get_grid_topology()==HEX.TOPOLOGY_ID else Vector2i(roundi(point.x),roundi(point.y))
+
+## ED5 (05.12.2026): Gehoert ein Feld aus reserved_grids im Editor zum Gebaeude? Nicht begehbare Gebaeude: immer.
+## Begehbare Bausteine nur an Anker und Rand; Rand = Feld, das die Huelle nicht vollstaendig ueberdeckt. Innenraum ist freier Boden.
+static func owns_reserved_grid(map, prop: Dictionary, grid: Vector2i) -> bool:
+	if not walkable(String(prop.get("asset_id",""))): return true
+	if grid==anchor_grid(map,prop): return true
+	var cell:=_cell_polygon(map,grid)
+	var inside:=0.0
+	for part in Geometry2D.intersect_polygons(hull(prop),cell): inside+=_area(part)
+	return inside<_area(cell)*0.999
 
 static func id_at_grid(map, grid: Vector2i) -> String:
 	if map==null: return ""
@@ -86,7 +103,7 @@ static func id_at_grid(map, grid: Vector2i) -> String:
 		var contains:=false
 		for cell in Array(prop.get("reserved_grids",[])):
 			if Vector2i(int(cell[0]),int(cell[1]))==grid: contains=true; break
-		if not contains: continue
+		if not contains or not owns_reserved_grid(map,prop,grid): continue
 		var center: Array=prop.center
 		var next: float=point.distance_squared_to(Vector2(center[0],center[1]))
 		if next<distance: distance=next; best=String(prop.get("building_id",""))

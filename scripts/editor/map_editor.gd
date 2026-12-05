@@ -1035,10 +1035,55 @@ func _ensure_building_controls() -> void:
 			"right": button.pressed.connect(func(): _rotate_selected_object(90.0))
 			"left_fine": button.pressed.connect(func(): _rotate_selected_object(-ROTATION_FINE_STEP_DEGREES))
 			"right_fine": button.pressed.connect(func(): _rotate_selected_object(ROTATION_FINE_STEP_DEGREES))
+	# ED5 (05.12.2026): Gebaeudeliste. Begehbare Laeden sind nur an Anker und Rand waehlbar; die Liste waehlt jedes Gebaeude.
+	var list:=VBoxContainer.new(); list.name="BuildingList"; parent.add_child(list); parent.move_child(list,0)
+	var list_heading:=Label.new(); list_heading.text="Gebäude auf der Karte"; list.add_child(list_heading)
+	var picker:=OptionButton.new(); picker.name="Picker"; picker.tooltip_text="Gebäude über seinen Anker auswählen."; list.add_child(picker)
+	picker.item_selected.connect(_on_building_list_selected)
 	_refresh_building_controls()
 
 
+## ED5: Liste liest place_presentation.props bei jeder Auffrischung und speichert nichts.
+func _refresh_building_list() -> void:
+	var picker:=get_node_or_null(OBJECT_PANEL_VBOX+"/BuildingList/Picker") as OptionButton
+	if picker==null: return
+	picker.clear()
+	picker.add_item("Gebäude wählen …"); picker.set_item_metadata(0,"")
+	var current:=_building_id_at_selected()
+	var selected_index:=0
+	var props: Array=Array(_terrain_map_data.get_place_presentation().get("props",[])) if _terrain_map_data!=null else []
+	for prop in props:
+		var asset_id:=String(Dictionary(prop).get("asset_id",""))
+		var id:=String(Dictionary(prop).get("building_id",""))
+		if id.is_empty() or not BUILDING_AUTHORING.supported(asset_id): continue
+		var label:=_get_palette_type_display_name(asset_id)
+		picker.add_item("%s (%s)"%[label if not label.is_empty() else asset_id,id])
+		picker.set_item_metadata(picker.item_count-1,id)
+		if id==current: selected_index=picker.item_count-1
+	picker.select(selected_index)
+	(picker.get_parent() as Control).visible=picker.item_count>1
+
+
+func _on_building_list_selected(index: int) -> void:
+	var picker:=get_node_or_null(OBJECT_PANEL_VBOX+"/BuildingList/Picker") as OptionButton
+	if picker==null or index<0 or index>=picker.item_count: return
+	var id:=String(picker.get_item_metadata(index))
+	if not id.is_empty(): select_building_by_id.call_deferred(id) # Liste wird beim Auswaehlen neu gebaut: erst nach dem Signal
+
+
+## Waehlt ein Gebaeude ueber sein Ankerfeld (wie ein Klick darauf).
+func select_building_by_id(building_id: String) -> bool:
+	if _terrain_map_data==null: return false
+	for prop in Array(_terrain_map_data.get_place_presentation().get("props",[])):
+		if String(Dictionary(prop).get("building_id",""))!=building_id: continue
+		_set_selected_grid_position(BUILDING_AUTHORING.anchor_grid(_terrain_map_data,prop))
+		_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION|EDITOR_UI_REFRESH_PROPERTIES|EDITOR_UI_REFRESH_TOOL_STATE)
+		return _building_id_at_selected()==building_id
+	return false
+
+
 func _refresh_building_controls() -> void:
+	_refresh_building_list()
 	var panel:=get_node_or_null("UI/ObjectPanel/Scroll/VBox/BuildingActions")
 	if panel==null: return
 	panel.get_node("Status").text=_building_feedback_text
@@ -11885,7 +11930,10 @@ func _refresh_explicit_ramp_controls() -> void:
 
 func _explicit_terrain_selection() -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
+	# ED5: Bei gewaehltem Gebaeude ist _selected_grids nur dessen Hervorhebung; Innenfelder eines Ladens gehoeren nicht dazu.
+	var building_selected: bool = not _building_id_at_selected().is_empty()
 	for grid in _selected_grids:
+		if building_selected and not _building_owns_grid(Vector2i(grid)): continue
 		if _terrain_map_data.get_tile_at_grid(Vector2i(grid)) != null: result.append(Vector2i(grid))
 	if result.is_empty() and _get_selected_tile() != null: result.append(_get_selected_tile().grid_position)
 	return result
