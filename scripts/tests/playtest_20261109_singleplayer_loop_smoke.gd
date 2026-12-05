@@ -572,10 +572,11 @@ func _service_landing(map, controller: Node) -> Vector2:
 	var registry: Node = controller.call("_get_terrain_registry")
 	var hex = load("res://scripts/terrain/hex_grid.gd")
 	for service: Dictionary in Array(map.get_place_presentation().get("ground_services", [])):
-		var point: Array = service.get("center", [])
-		if service.get("enabled", false) != true or service.get("public_access", false) != true or point.size() != 2:
+		# Flaeche wie im Spiel (ground_service_access.service_bounds): das gleichnamige Landedeck, sonst das eigene Rechteck.
+		var bounds: Rect2 = load("res://scripts/mission/ground_service_access.gd").service_bounds(map, service)
+		if service.get("enabled", false) != true or service.get("public_access", false) != true or not bounds.has_area():
 			continue
-		var world: Vector2 = registry.call("grid_to_world", hex.round_axial(hex.plane_to_axial(Vector2(float(point[0]), float(point[1])))))
+		var world: Vector2 = registry.call("grid_to_world", hex.round_axial(hex.plane_to_axial(bounds.get_center())))
 		if _lz_accepted(controller, world):
 			print("LOOP_LANDING service_area=", String(service.get("id", "")), " chosen=", world)
 			return world
