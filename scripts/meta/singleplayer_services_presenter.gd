@@ -1248,10 +1248,10 @@ func _submit_market(item: String) -> void:
 	var context: Dictionary = Dictionary(_snapshot.get("service_contexts_by_craft_id",{})).get(_selected_craft_id,{})
 	var location_id := String(context.get("location_id", ""))
 	_sequence += 1
-	var request_id: String = "services-market:%d:%d" % [get_instance_id(), _sequence]
+	var request_id: String = "services-market:%d:%s:%d" % [get_instance_id(), _request_session, _sequence]
 	var payload: Dictionary = {"craft_id": _selected_craft_id, "request_id": request_id, "service_location_id": location_id, "offer_id": "market:%s:%s" % [location_id, item], "quantity": 1}
 	var result: Dictionary = _command_handler.call("buy", payload)
-	_feedback.text = String(result.get("message", result.get("reason", "Kauf bestätigt")))
+	_feedback.text = _result_text(result, "Kauf bestätigt")
 	refresh()
 
 func _submit_sell(slot: int = 0) -> void:
@@ -1263,8 +1263,8 @@ func _submit_sell(slot: int = 0) -> void:
 	_sequence += 1
 	var cargo:Dictionary=Dictionary(Dictionary(_snapshot.get("supply",{})).get("inventory",{})).get("craft:"+_selected_craft_id,{}).get("items",{})
 	var source:="craft:"+_selected_craft_id if int(cargo.get(item,0))>0 else String(context.get("cargo_lift_container_id",""))
-	var result: Dictionary = _command_handler.call("sell",{"source_container_id":source,"service_location_id":String(context.get("location_id", "")),"craft_id":_selected_craft_id,"item_id":item,"quantity":1,"request_id":"services-sell:%d:%d" % [get_instance_id(),_sequence]})
-	_feedback.text = String(result.get("message",result.get("reason","Verkauf bestätigt")))
+	var result: Dictionary = _command_handler.call("sell",{"source_container_id":source,"service_location_id":String(context.get("location_id", "")),"craft_id":_selected_craft_id,"item_id":item,"quantity":1,"request_id":"services-sell:%d:%s:%d" % [get_instance_id(),_request_session,_sequence]})
+	_feedback.text = _result_text(result, "Verkauf bestätigt")
 	refresh()
 
 func _submit(operation: String, offer_id: String=OFFER_ID) -> void:
@@ -1275,7 +1275,7 @@ func _submit(operation: String, offer_id: String=OFFER_ID) -> void:
 		_feedback.text = button.tooltip_text
 		return
 	_sequence += 1
-	var request_id: String = "services:%d:%d" % [get_instance_id(), _sequence]
+	var request_id: String = "services:%d:%s:%d" % [get_instance_id(), _request_session, _sequence]
 	var payload: Dictionary = {"craft_id": _selected_craft_id, "request_id": request_id, "service_location_id":String(Dictionary(Dictionary(_snapshot.get("service_contexts_by_craft_id", {})).get(_selected_craft_id, {})).get("location_id", ""))}
 	if operation == "buy":
 		payload["offer_id"] = offer_id
@@ -1302,10 +1302,15 @@ func _submit(operation: String, offer_id: String=OFFER_ID) -> void:
 			return
 		_return_asked_until_msec = 0
 	pending["result"] = result.duplicate(true)
-	_feedback.text = String(result.get("message", result.get("reason", "Anfrage gesendet")))
+	_feedback.text = _result_text(result, "Anfrage gesendet")
 	_availability_feedback=false
 	refresh()
 	get_tree().create_timer(DEBOUNCE_SECONDS).timeout.connect(_acknowledgement_delay_elapsed.bind(operation, request_id), CONNECT_ONE_SHOT)
+
+## Antwort der Versorgung als Rueckmeldung. Eine Wiederholung (replayed) ist kein neuer Kauf oder Verkauf.
+func _result_text(result: Dictionary, fallback: String) -> String:
+	if bool(result.get("replayed", false)): return "Bereits gebucht"
+	return String(result.get("message", result.get("reason", fallback)))
 
 func _acknowledgement_delay_elapsed(operation: String, request_id: String) -> void:
 	if _pending.has(operation) and String(_pending[operation].request_id) == request_id:
@@ -1365,9 +1370,9 @@ func _ground_request(operation:String, payload:Dictionary)->void:
 	if not _command_handler.is_valid():return
 	_sequence+=1
 	var context:Dictionary=Dictionary(_snapshot.get("service_contexts_by_craft_id",{})).get(_selected_craft_id,{})
-	payload.merge({"craft_id":_selected_craft_id,"service_location_id":String(context.get("location_id","")),"request_id":"ground-service:%d:%d"%[get_instance_id(),_sequence]},true)
+	payload.merge({"craft_id":_selected_craft_id,"service_location_id":String(context.get("location_id","")),"request_id":"ground-service:%d:%s:%d"%[get_instance_id(),_request_session,_sequence]},true)
 	var result:Dictionary=_command_handler.call(operation,payload)
-	_feedback.text=String(result.get("message",result.get("reason","")))
+	_feedback.text=_result_text(result,"")
 	refresh()
 
 func _ground_cargo_request(load_ship:bool)->void:
