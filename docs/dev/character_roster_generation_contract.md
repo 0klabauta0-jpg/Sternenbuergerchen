@@ -54,6 +54,11 @@ Portraitkatalogs. Die Portraitgruppen stammen aus archivierten Bildvorgaben;
 `presentation_source` nennt Prompt, SHA-256 und Quadrant. Die dokumentiert
 uneindeutige Vorlage `char_portrait_019` bleibt `unspecified`.
 
+Seit SP7 (05.12.2026) stehen in `AUTHORED_FIRST_NAME_GROUPS` auch die Vornamen
+der Nebenauftrags-Rekruten (`SingleplayerSupplyState.SIDE_RECRUIT_NAMES`). Sie
+gehören nicht zu `FIRST_NAMES` und ändern keine Zufallsfolge; sie dienen nur der
+Portraitwahl in `build_points_person`, wenn ein Auftrag den Namen festlegt.
+
 Die bereits gezogenen Namen und die RNG-Abfolge bleiben erhalten. Nur das
 Portrait wird deterministisch passend zugeordnet, solange moeglich ohne
 Wiederholung. Ist eine passende Gruppe erschoepft, folgt ausdruecklich
