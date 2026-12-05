@@ -13,7 +13,9 @@ const ROADMAP_PATH: String = "res://docs/TASK_ROADMAP.md"
 const META_FLOW_PATH: String = "res://scripts/meta/meta_layer_flow.gd"
 
 const SOURCE_SIZE: Vector2i = Vector2i(64, 64)
-const LARGE_SIZE: Vector2i = Vector2i(192, 192)
+# KARTE_STATIONEN_RECHTECK_2026_12_05: Offset-Rechteck (odd-r), 242 Spalten halten alle neun Stationen.
+const LARGE_SIZE: Vector2i = Vector2i(242, 192)
+const LARGE_TILE_COUNT: int = 46464
 const CENTER_OFFSET: Vector2i = Vector2i(64, 64)
 
 var _passed: int = 0
@@ -59,8 +61,8 @@ func _test_large_map_authoring() -> void:
 	if source_map == null or large_map == null:
 		return
 	_assert(not bool(large_map.call("has_load_issue")), "Expanded map has no load issue")
-	_assert(Vector2i(large_map.call("get_grid_size")) == LARGE_SIZE, "Expanded map is exactly 192x192")
-	_assert(Array(large_map.call("get_tiles")).size() == 36864, "Expanded map contains 36,864 tiles")
+	_assert(Vector2i(large_map.call("get_grid_size")) == LARGE_SIZE, "Expanded map is the 242x192 offset rectangle")
+	_assert(Array(large_map.call("get_tiles")).size() == LARGE_TILE_COUNT, "Expanded map contains 46,464 tiles")
 	_assert(load_elapsed_msec < 2500, "Expanded map JSON load stays under a local smoke budget (%d ms)" % load_elapsed_msec)
 	_assert(String(large_map.call("get_terrain_visual_theme_id")) == String(source_map.call("get_terrain_visual_theme_id")), "Expanded map keeps the source visual theme")
 	_assert(int(large_map.call("get_mission_slot_count")) == int(source_map.call("get_mission_slot_count")), "Expanded map keeps mission slot count")
@@ -95,7 +97,7 @@ func _test_large_map_visual_streaming() -> void:
 	view.call("configure_from_map", map_data)
 	await _wait_frames(4)
 	var snapshot: Dictionary = Dictionary(view.call("get_render_snapshot"))
-	_assert(int(snapshot.get("total_tile_count", 0)) == 36864, "3D view sees the full expanded tile count")
+	_assert(int(snapshot.get("total_tile_count", 0)) == LARGE_TILE_COUNT, "3D view sees the full expanded tile count")
 	_assert(bool(snapshot.get("visual_streaming_active", false)), "3D view activates visual streaming above 4096 tiles")
 	_assert(int(snapshot.get("rendered_tile_count", 0)) < int(snapshot.get("total_tile_count", 0)), "3D view renders only active chunks")
 	_assert(int(snapshot.get("visual_streaming_skipped_tile_count", 0)) > 0, "3D view skips off-camera chunks")
@@ -109,6 +111,9 @@ func _center_sector_matches_source(source_map, large_map) -> bool:
 	var source_lookup: Dictionary = _build_tile_lookup(source_map)
 	var large_lookup: Dictionary = _build_tile_lookup(large_map)
 	for source_grid in source_lookup.keys():
+		# Neue Randfelder der versetzten 64er-Zeilen (q < 0 oder q > 63) gehoeren nicht zum Mittelsektor.
+		if Vector2i(source_grid).x < 0 or Vector2i(source_grid).x >= SOURCE_SIZE.x:
+			continue
 		var target_grid: Vector2i = Vector2i(source_grid) + CENTER_OFFSET
 		if not large_lookup.has(target_grid):
 			return false
@@ -156,6 +161,8 @@ func _all_sectors_have_content(map_data) -> bool:
 			continue
 		var grid: Vector2i = Vector2i(tile_data.grid_position)
 		var sector := Vector2i(grid.x / SOURCE_SIZE.x, grid.y / SOURCE_SIZE.y)
+		if grid.x < 0 or not sector_counts.has(sector):
+			continue
 		if String(tile_data.type_id) != "ground_flat" or not String(tile_data.object_type_id).is_empty() or int(tile_data.height_level) > 0:
 			sector_counts[sector] = int(sector_counts.get(sector, 0)) + 1
 	for sector in sector_counts.keys():

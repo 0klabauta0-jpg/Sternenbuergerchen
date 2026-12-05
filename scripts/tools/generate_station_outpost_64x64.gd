@@ -1,4 +1,7 @@
 extends SceneTree
+## ALTBESTAND (KARTE_STATIONEN_RECHTECK_2026_12_05): Erzeugt die heutige Karte nicht mehr. Spaetere Migrationen
+## (Lagerachsen, Ensembles, Natur, Pads, Gebaeude) und die Umformung auf versetzte Zeilen (odd-r) durch
+## scripts/tools/reshape_station_outpost_offset_rows.py fehlen hier. Nicht erneut ausfuehren.
 
 const TERRAIN_MAP_DATA_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
 const TERRAIN_TILE_CATALOG_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_tile_catalog.gd")
