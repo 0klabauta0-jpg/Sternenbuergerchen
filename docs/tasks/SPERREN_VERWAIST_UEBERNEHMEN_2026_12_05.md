@@ -52,15 +52,50 @@ Befunde gegen den aktuellen Code (`origin/main` 7909656d7) geprüft: Alle drei S
 - `scripts/meta/campaign_checkpoint_store.gd`, `scripts/meta/campaign_v4_solo_slot.gd` (nur Sperrabfrage)
 - `scripts/ui/main_menu_screen.gd` (Startprüfung, Kadertext)
 - `scripts/tests/save_lock_orphan_takeover_verifier.gd`, `scripts/tests/save_lock_holder_child.gd` (neu)
-- `scripts/tests/review_atomic_crash_restart_verifier.gd`, `scripts/tests/review_atomic_crash_child.gd`, weitere Verifier nur wo sie eine vom Schreiber behaltene Sperre von Hand löschten
+- `scripts/tests/review_atomic_crash_restart_verifier.gd`, `scripts/tests/review_atomic_crash_child.gd`, `scripts/tests/review_atomic_save_locked_verifier.gd`, `scripts/tests/review_campaign_checkpoint_lock_verifier.gd`, `scripts/tests/review_v1_capture_lock_verifier.gd`, `scripts/tests/review_v1_guard_crash_verifier.gd` (nur wo sie Handrettung erwarteten oder eine gehaltene Sperre von Hand löschten)
 - `docs/dev/save_lock_contract.md`, `native/file_io/README.md`
 
 ## Lokale Prüfung
 Jeder Lauf in eigenem Wegwerfprofil (`APPDATA=%TEMP%\sb_sperren_<nr>`, `SB_REVIEW2_USER_DIR`). Neuer Verifier zuerst rot gegen den unveränderten Stand, danach grün. Nachbarn vorher/nachher: Kampagnen-Checkpoint-, Kader- und Schreiber-Prüfer, `sp1_kampagne_ersetzen_menueweg_verifier`, `campaign_save_blocked_text_verifier`, `gefechts_save_fortsetzen_verifier`, `stable_mission_lifecycle_checkpoint_verifier`.
 
-## Ergebnis
-(wird nach der Umsetzung ergänzt)
+## Ergebnis 05.12.2026
+Basis `origin/main` 7909656d7. Alle Läufe kopflos in Wegwerfprofilen `%TEMP%\sb_sperren_*`, ohne `SCRIPT ERROR`/`Parse Error` (Ausnahme: `review_v1_capture_exception_probe` erzeugt absichtlich einen Skriptfehler, vorher wie nachher). „Vorher" = Produktivdateien und Prüfer auf dem Stand der Basis.
+
+Lebendprüfung: Der Halter hält `owner-<zufall>.json` im Sperrordner offen. Windows verweigert das Umbenennen eines Ordners, in dem eine Datei offen ist, und schließt beim Prozessende alle Griffe. Übernahme = Umbenennen auf `<sperre>.stale-<zufall>`. Vorab mit einer Probe bestätigt: offene Datei → Löschen und Ordner-Umbenennen scheitern, auch aus einem zweiten Prozess; nach `OS.kill` des Halters gelingt das Umbenennen sofort.
+
+Neuer Prüfer `save_lock_orphan_takeover_verifier` (mit sechs echten Halterprozessen, drei Wettläufern): vorher 26/23 (rot), nachher 54/0. Zusätzlich vorher/nachher:
+
+| Prüfer | vorher | nachher |
+|---|---|---|
+| `review_atomic_crash_restart_verifier` (beide Stufen nach `review_atomic_crash_child`) | PASS/PASS (Handrettung) | PASS/PASS (automatische Wiederherstellung, Prüfer umgestellt) |
+| `review_atomic_save_locked_verifier` | 55/0 | 55/0 (zwei Prüfungen auf Übernahme statt Handrettung, zwei auf neuen Kadertext umgestellt) |
+| `review_campaign_checkpoint_lock_verifier` | PASS | PASS (behaltene Sperre wird kontrolliert freigegeben statt Ordner gelöscht; vor der Anpassung FAIL) |
+| `review_v1_capture_lock_verifier` | 0 Fehler | 0 Fehler (Nachstellung „Ordner ersetzt" gibt erst den Halt ab; vor der Anpassung 6 Fehler) |
+| `review_v1_guard_crash_verifier` | PASS (Handrettung) | PASS (erwartet jetzt Übernahme; vor der Anpassung FAIL) |
+| `review_campaign_checkpoint_race_verifier`, `review_long_filename_verifier`, `review_atomic_windows_long_path_verifier`, `review_checkpoint_replace_failure_verifier`, `review_v1_capture_exception_probe`, `review_v1_guard_crash_verifier` | PASS | PASS |
+| `review_roster_ensure_safety_verifier` | 6/0 | 6/0 |
+| `review_archive_race_verifier` | 16/0 | 16/0 |
+| `review_v1_restore_commit_guard_verifier` | 0 Fehler | 0 Fehler |
+| `review_v4_active_store_guard_verifier` / `home_binding` / `hull_guard_owner_swap` / `live_home_capture` | 14/0, 41/0, 29/0, 27/0 | 14/0, 41/0, 29/0, 27/0 |
+| `sp1_kampagne_ersetzen_menueweg_verifier` | 28/0 | 28/0 |
+| `campaign_save_blocked_text_verifier` | 59/0 | 59/0 |
+| `gefechts_save_fortsetzen_verifier` | 74/0 | 74/0 |
+| `stable_mission_lifecycle_checkpoint_verifier` | 33/0 | 33/0 |
+| `review_atomic_save_restart_verifier` | FAIL | FAIL (vorbestehend, unverändert) |
+| `review_pending_checkpoint_guard_verifier` | Exit 2, Fixture fehlt | Exit 2, Fixture fehlt (im frischen Profil nicht lauffähig) |
+| `review_v4_active_continue`, `_live_restart`, `_private_restart`, `_private_store`, `_home_throttle`, `review_v1_postcommit_flow`, `review_v1_world_candidate_seal` | Exit 2 (Fixture/Isolation verweigert) | nicht erneut gelaufen |
+
+Begründung der Prüferanpassungen: Die Prüfer belegten bisher die Handrettung (Sperre bleibt nach Absturz, Mensch löscht Ordner) als gewollt. Die Nutzerentscheidung vom 05.12.2026 hebt genau das auf; sie prüfen jetzt die automatische Übernahme bzw. geben eine vom eigenen Prozess gehaltene Sperre über `SaveLock.release` frei, weil ein gehaltener Sperrordner seine offene Besitzerdatei enthält und sich nicht mehr per `remove_absolute` löschen lässt.
+
+Nur kopflos geprüft; kein Bildbeleg (keine sichtbare Oberfläche verändert außer dem Kadertext). Nicht geprüft: exportiertes Spiel (gleiche Godot-Dateifunktionen, aber nicht ausgeführt), echter Stromausfall, Linux/macOS.
 
 ## Risiken / offene Punkte
-- Kampagnen-Hinweistext liegt in `campaign_save_projection.gd` (Datei des Parallel-Tasks) und wird hier nicht geändert.
-- `campaign_active_checkpoint_store.gd` (Parallel-Task) fragt Schreibsperren weiter direkt per `dir_exists` ab; die Startprüfung räumt verwaiste Sperren vorher ab, eine im laufenden Spiel verwaiste Sperre erkennt dort erst der nächste Sperrversuch.
+- **Kampagnen-Hinweistext (Parallel-Task-Datei):** `campaign_save_projection.gd` `blocked_text("checkpoint_write_locked")` sagt weiter „… oder ist nach einem Fehler gesperrt. Bitte später erneut versuchen." Vorschlag: „Eine zweite laufende Spielinstanz verwendet den Spielstand gerade. Bitte die andere Instanz schließen." Die Stores liefern dazu jetzt `holder` (`other_instance`, `own`, `recent_unknown`) im Ergebnis der Kampagnensperre; für `own` (nach unsicherem Schreibfehler in diesem Lauf) passt „Bitte das Spiel neu starten". `campaign_save_blocked_text_verifier` prüft den heutigen Satz (59/0) und müsste mitgezogen werden.
+- **`campaign_active_checkpoint_store.gd` (Parallel-Task-Datei):** fragt Schreibsperren an fünf Stellen direkt per `DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(...))` ab und gibt dann `retain_lock: true` zurück, womit die Kampagnensperre im Prozess gehalten bleibt. Empfehlung: dort `ATOMIC.is_write_locked(...)` verwenden (übernimmt Verwaistes). Bis dahin räumt die Startprüfung verwaiste Sperren vor dem ersten Zugriff ab; eine erst während des Laufs verwaiste Schreibsperre (Absturz einer zweiten Instanz) bleibt dort bis zum nächsten Start wirksam.
+- `campaign_start_configuration.gd` prüft für die Autosave-Drosselung weiterhin `dir_exists` auf Sperrordner; das schaltet nur die Drosselung ab, blockiert nichts.
+- Lange Dateinamen (`.sb-lock-<hash>`, `.sb-tmp-*`): Die Startprüfung überspringt sie; der nächste Schreibversuch übernimmt die Sperre, kann `.sb-tmp-*`-Reste aber keiner Datei zuordnen und lässt sie liegen.
+- Erstes Speichern abgestürzt (Ziel fehlt, keine Sicherung): Die Temp-Datei bleibt dauerhaft liegen (bewusst, Vollständigkeit unbekannt).
+- Eine Sperre, die ein Prozess nach unsicherem Austausch behält (`ERR_BUSY`), blockiert diese Datei bis zum Ende des Laufs (Vertrag Punkt 4).
+- Altsperren ohne Besitzerdatei blockieren bis zu 300 s; ebenso ein seltener leerer Ordner aus einem abgebrochenen Anlegeversuch.
+- Unix nur bestmöglich (PID-Prüfung, Wettlauf-Fenster), nicht ausgeführt.
+- `.uid`-Dateien der neuen Skripte sind wie im übrigen Repo nicht eingecheckt.
