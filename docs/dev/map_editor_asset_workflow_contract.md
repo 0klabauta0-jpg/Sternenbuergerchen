@@ -65,6 +65,13 @@ Dieser Contract beschreibt den ersten stabilen Asset-Authoring-Workflow fuer den
 - Abgelehnt werden belegte Felder, Gebaeudefelder, Felder ausserhalb der Karte und Felder ohne freien Boden (nicht begehbar, Wand/Fels/Klippe/Hang). Ein Undo-Schritt fuer beide Felder.
 - Ein Objekt sitzt weiterhin immer in der Feldmitte; eine freie Position zwischen Feldmitten gibt es nicht.
 
+## Begehbare Laeden einrichten (05.12.2026, ED5)
+- Ein begehbarer Baustein (Katalogfeld `begehbar: true`, z. B. Polisa-Laeden) gehoert im Editor nur an **Anker** und **Rand** zum Gebaeude. Anker ist das Feld unter seiner Mitte (`center`). Rand sind die Felder aus `reserved_grids`, die seine Huelle (gedrehtes, skaliertes Rechteck der Modellgrenzen) nicht vollstaendig ueberdeckt, also der Feldring, durch den die Huellkante laeuft. Beides wird aus Huelle und Zellpolygonen abgeleitet und nicht gespeichert.
+- Alle uebrigen Felder des Ladens (Innenraum) verhalten sich in Pinsel, Kachelwerten, Auswahl, Verschieben, Drehen, Loeschen/Radierer, Netzwerk- und Hoehenwerkzeugen wie freier Boden. Objekte darin werden gesetzt, gewaehlt, verschoben, gedreht und geloescht wie ueberall; Loeschen auf einem Objekt im Laden trifft das Objekt, nicht den Laden.
+- Der Laden selbst wird ueber Anker oder Rand gewaehlt und ueber die Gebaeudeliste „Gebaeude auf der Karte" im Eigenschaftsbereich (Eintrag waehlt das Gebaeude ueber seinen Anker). Die Liste liest `place_presentation.props` und speichert nichts.
+- Ein Objekt auf Anker oder Rand bleibt unter dem Laden (Klick waehlt den Laden). Einrichtung wandert beim Verschieben, Drehen oder Entfernen des Ladens nicht mit.
+- Nicht begehbare Gebaeude besitzen weiter alle ihre `reserved_grids`.
+
 ## Rotation
 - Manuelle Rotation laeuft in 15-Grad-Schritten (Editor S3, 01.12.2026): Drehwerkzeug-Klick +15 Grad, Umschalt-Klick 90 Grad, Strg dreht zurueck; Knoepfe -15/+15 und -90/+90 im Eigenschaftsbereich und bei Gebaeuden. Hex-Rampen drehen weiter in 60-Grad-Schritten.
 - Placement-Rotation rastet auf das 15-Grad-Raster; alte 90-Grad-Werte bleiben gueltig.
