@@ -1,6 +1,8 @@
 extends RefCounted
 ## Cold authoring transactions on MapData. No UI or live-simulation ownership.
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
+const INNENRAUM = preload("res://scripts/terrain/gebaeude_innenraum.gd")
+const OUTPOST_BLOCKING = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const CATALOG_PATH := "res://data/frontier_building_visual_catalog.json"
 const FIELDS := ["type_id","object_type_id","walkable","blocks_los","cover_value","height_level","ramp_direction","explicit_hex_ramps","regional_grade","surface_type","edge_type","object_height","object_rotation_degrees","object_scale"]
 static var _catalog: Dictionary = {}
@@ -92,11 +94,52 @@ static func inner_hull(prop: Dictionary) -> PackedVector2Array:
 	var parts: Array=Geometry2D.offset_polygon(hull(prop),-depth,Geometry2D.JOIN_MITER)
 	return parts[0] if parts.size()==1 else PackedVector2Array()
 
+## ED5 Einbauten (05.12.2026): Begehbare Bausteine mit Wandmodus-Eintrag in gebaeude_innenraum.json (die Polisa-Laeden)
+## sperren im Editor genau die Felder, die der Einsatz sperrt (Wandband mit Tuerluecke, Einbauten, Innenfelder ohne Weg zur Tuer).
+## Einzige Quelle ist gebaeude_innenraum.gd::wall_mode_cells_for_prop mit der Zellgroesse des Einsatzes; hier nur ein
+## abgeleiteter Zwischenspeicher je Pfad, Mitte, Massstab und Drehung. Nur Hexkarten (der Einsatzweg rechnet axial).
+## Rueckgabe {"wall": {Vector2i: true}, "doors": int} oder {} ohne Wandmodus (dann gilt die Huellen-Regel unten).
+static var _wall_mode_cache: Dictionary = {}
+static var _cell_size := -1.0
+
+static func wall_mode_cells(map, prop: Dictionary) -> Dictionary:
+	if map==null or map.get_grid_topology()!=HEX.TOPOLOGY_ID or not walkable(String(prop.get("asset_id",""))): return {}
+	var path := String(prop.get("path",""))
+	if path.is_empty(): return {}
+	var key := "%s|%s|%s|%s" % [path,str(prop.get("center",[])),str(prop.get("scale",1.0)),str(prop.get("rotation_degrees",0.0))]
+	if _wall_mode_cache.has(key): return _wall_mode_cache[key]
+	if _cell_size<0.0: _cell_size=OUTPOST_BLOCKING.cell_size()
+	var cells: Dictionary=INNENRAUM.wall_mode_cells_for_prop(prop,_cell_size)
+	var result: Dictionary={}
+	if not cells.is_empty():
+		var wall: Dictionary={}
+		for grid in cells.wall: wall[grid]=true
+		result={"wall":wall,"doors":Array(cells.door).size()}
+	if _wall_mode_cache.size()>256: _wall_mode_cache.clear()
+	_wall_mode_cache[key]=result
+	return result
+
+## Laden im Wandmodus ohne freie Tuerfelder: der Einsatz sperrt dann den ganzen Innenraum (Meldung im Editor).
+static func lacks_walkable_access(map, prop: Dictionary) -> bool:
+	var cells:=wall_mode_cells(map,prop)
+	return not cells.is_empty() and int(cells.doors)==0
+
+## Feld, das ein begehbarer Baustein im Editor sperrt (fuer Wandmodus auch ausserhalb von reserved_grids).
+static func _owns_grid(map, prop: Dictionary, grid: Vector2i) -> bool:
+	var cells:=wall_mode_cells(map,prop)
+	if not cells.is_empty(): return Dictionary(cells.wall).has(grid)
+	for cell in Array(prop.get("reserved_grids",[])):
+		if Vector2i(int(cell[0]),int(cell[1]))==grid: return owns_reserved_grid(map,prop,grid)
+	return false
+
 ## ED5 (05.12.2026, Nacharbeit): Gehoert ein Feld aus reserved_grids im Editor zum Gebaeude? Nicht begehbare Gebaeude: immer.
-## Begehbare Bausteine: Anker und Rand. Rand = Feld, das nicht vollstaendig in der um die Randdicke nach innen versetzten Huelle
-## liegt. Jedes Feld, durch das die Huellkante laeuft, ist damit Rand, und der Ring ist mindestens etwa ein Feld dick.
+## Begehbare Bausteine mit Wandmodus: genau die Einsatz-Sperrfelder (siehe wall_mode_cells). Sonst (Huellen-Regel): Anker und Rand.
+## Rand = Feld, das nicht vollstaendig in der um die Randdicke nach innen versetzten Huelle liegt. Jedes Feld, durch das die
+## Huellkante laeuft, ist damit Rand, und der Ring ist mindestens etwa ein Feld dick.
 static func owns_reserved_grid(map, prop: Dictionary, grid: Vector2i) -> bool:
 	if not walkable(String(prop.get("asset_id",""))): return true
+	var cells:=wall_mode_cells(map,prop)
+	if not cells.is_empty(): return Dictionary(cells.wall).has(grid)
 	if grid==anchor_grid(map,prop): return true
 	var inner:=inner_hull(prop)
 	if inner.is_empty(): return true
@@ -124,6 +167,11 @@ static func walkable_footprint_id(map, grid: Vector2i) -> String:
 static func objects_under_walls(map, prop: Dictionary) -> int:
 	if map==null or not walkable(String(prop.get("asset_id",""))): return 0
 	var count:=0
+	var cells:=wall_mode_cells(map,prop)
+	if not cells.is_empty():
+		for grid in Dictionary(cells.wall):
+			if _tile_has_object(map,grid): count+=1
+		return count
 	for cell in Array(prop.get("reserved_grids",[])):
 		var grid:=Vector2i(int(cell[0]),int(cell[1]))
 		if _tile_has_object(map,grid) and owns_reserved_grid(map,prop,grid): count+=1
@@ -139,10 +187,13 @@ static func id_at_grid(map, grid: Vector2i) -> String:
 	var has_object:=_tile_has_object(map,grid)
 	for prop in Array(map.get_place_presentation().get("props",[])):
 		if not supported(String(prop.get("asset_id",""))): continue
-		var contains:=false
-		for cell in Array(prop.get("reserved_grids",[])):
-			if Vector2i(int(cell[0]),int(cell[1]))==grid: contains=true; break
-		if not contains or not owns_reserved_grid(map,prop,grid): continue
+		if walkable(String(prop.get("asset_id",""))):
+			if not _owns_grid(map,prop,grid): continue
+		else:
+			var contains:=false
+			for cell in Array(prop.get("reserved_grids",[])):
+				if Vector2i(int(cell[0]),int(cell[1]))==grid: contains=true; break
+			if not contains: continue
 		if has_object and walkable(String(prop.get("asset_id",""))): continue
 		var center: Array=prop.center
 		var next: float=point.distance_squared_to(Vector2(center[0],center[1]))

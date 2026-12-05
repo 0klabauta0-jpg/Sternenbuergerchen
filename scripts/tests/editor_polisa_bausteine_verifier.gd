@@ -6,6 +6,8 @@ const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const AUTHORING = preload("res://scripts/editor/building_layout_authoring.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const CATALOG: GDScript = preload("res://scripts/terrain/terrain_tile_catalog.gd")
+const INNENRAUM: GDScript = preload("res://scripts/terrain/gebaeude_innenraum.gd")
+const BLOCKING: GDScript = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const SHOPS: PackedStringArray = ["polisa_laden_infanterie", "polisa_laden_ruestung", "polisa_laden_technik", "polisa_laden_versorgung", "polisa_laden_fracht"]
 const ROOMS: PackedStringArray = ["polisa_verwaltung", "polisa_krankenstation"]
 const HULL_TOLERANCE := 0.02
@@ -106,7 +108,8 @@ func _check_walkable_history() -> void:
 	editor.call("_redo_last_change")
 	await view_matches("ED1 nach zweitem Strg+Y")
 
-	editor.call("_select_grid_with_selection_tool", Vector2i(30, 55), false)
+	# ED5 Einbauten: der Anker ist ein freies Innenfeld; der Laden wird ueber ein Wandfeld oder die Gebaeudeliste gewaehlt.
+	editor.call("_select_grid_with_selection_tool", _wall_grid(id), false)
 	await process_frame
 	check(String(editor.call("_building_id_at_selected")) == id and bool(editor.call("_rotate_selected_object", 15.0)), "ED1: Laden um 15 Grad gedreht")
 	await view_matches("ED1 nach Drehen")
@@ -163,6 +166,26 @@ func _boundary_distance(hull: PackedVector2Array, point: Vector2) -> float:
 	for i in range(hull.size()):
 		best = minf(best, Geometry2D.get_closest_point_to_segment(point, hull[i], hull[(i + 1) % hull.size()]).distance_to(point))
 	return best
+
+
+## ED5 Einbauten: Einsatz-Felder des Ladens (gebaeude_innenraum Wandmodus) als Orakel fuer Wand, Einbau und Tuer.
+func _runtime_cells(shop_id: String) -> Dictionary:
+	var c: Dictionary = INNENRAUM.wall_mode_cells_for_prop(prop_of(shop_id), BLOCKING.cell_size())
+	var wall: Dictionary = {}
+	for grid in Array(c.get("wall", [])):
+		wall[grid] = true
+	return {"wall": wall, "door": Array(c.get("door", []))}
+
+
+## Ein Wandfeld des Ladens auf der Karte (fuer die Auswahl per Klick), stabil nach Feldnummer.
+func _wall_grid(shop_id: String) -> Vector2i:
+	var walls: Array = Dictionary(_runtime_cells(shop_id).wall).keys()
+	walls.sort()
+	var map = editor.get("_terrain_map_data")
+	for grid in walls:
+		if map.get_tile_at_grid(grid) != null and String(AUTHORING.id_at_grid(map, grid)) == shop_id:
+			return grid
+	return Vector2i(-1, -1)
 
 
 ## Felder des Ladens nach Rolle; Felder, die auch ein anderes Gebaeude reserviert, bleiben aussen vor.
@@ -222,28 +245,61 @@ func _check_walkable_shop_fields() -> void:
 	var shop_id := String(shop.get("building_id", ""))
 	check(bool(shop.get("ok", false)), "ED5: Laden Versorgung gesetzt (%s)" % shop_id)
 	var cells: Dictionary = _shop_cells(map, shop_id)
-	var inner: Array = cells.inner
-	var edge: Array = cells.edge
-	check(inner.has(early_grid) and inner.size() > 100 and edge.size() > 20, "ED5: Laden hat Innenraum und Rand (innen %d, Rand %d, Anker %s)" % [inner.size(), edge.size(), str(cells.anchor)])
-	check(String(AUTHORING.id_at_grid(map, cells.anchor)) == shop_id, "ED5: Anker gehoert zum Laden")
+	# ED5 Einbauten (05.12.2026): Wand mit Tuerluecke und Einbauten sperren wie im Einsatz; Orakel fuer die Einbauten und die
+	# Tuer ist der Einsatzweg (gebaeude_innenraum), Huellkante und Innenabstand bleiben unabhaengig von der Umsetzung.
+	var runtime: Dictionary = _runtime_cells(shop_id)
+	var inner: Array = []
+	var fixtures: Array = []
+	for grid in Array(cells.inner):
+		if Dictionary(runtime.wall).has(grid):
+			fixtures.append(grid)
+		else:
+			inner.append(grid)
+	var edge: Array = []
+	var door_edge := 0
+	for grid in Array(cells.edge):
+		if Array(runtime.door).has(grid):
+			door_edge += 1
+		else:
+			edge.append(grid)
+	check(inner.has(early_grid) and inner.size() > 100 and edge.size() > 20 and fixtures.size() > 0 and door_edge > 0, "ED5: Laden hat Innenraum, Einbauten, Rand und Tuer (innen frei %d, Einbauten %d, Rand %d, Tuer am Rand %d, Anker %s)" % [inner.size(), fixtures.size(), edge.size(), door_edge, str(cells.anchor)])
+	var anchor_blocked: bool = Dictionary(runtime.wall).has(cells.anchor)
+	check((String(AUTHORING.id_at_grid(map, cells.anchor)) == shop_id) == anchor_blocked, "ED5: Anker gehoert dem Laden genau dann, wenn der Einsatz ihn sperrt (gesperrt %s)" % anchor_blocked)
 	var edge_owned := 0
 	for grid in edge:
 		if String(AUTHORING.id_at_grid(map, grid)) == shop_id:
 			edge_owned += 1
-	check(edge_owned == edge.size(), "ED5: alle Randfelder gehoeren zum Laden (%d/%d)" % [edge_owned, edge.size()])
+	check(edge_owned == edge.size(), "ED5: alle Randfelder ausser der Tuer gehoeren zum Laden (%d/%d)" % [edge_owned, edge.size()])
+	var door_free := 0
+	for grid in Array(runtime.door):
+		if String(AUTHORING.id_at_grid(map, grid)).is_empty():
+			door_free += 1
+	check(door_free == Array(runtime.door).size(), "ED5: Tuerfelder sind frei (%d/%d)" % [door_free, Array(runtime.door).size()])
 	var inner_free := 0
 	for grid in inner:
 		if String(AUTHORING.id_at_grid(map, grid)).is_empty():
 			inner_free += 1
-	check(inner_free == inner.size(), "ED5: kein Innenfeld gehoert zum Laden (%d/%d frei)" % [inner_free, inner.size()])
+	check(inner_free == inner.size(), "ED5: kein freies Innenfeld gehoert zum Laden (%d/%d frei)" % [inner_free, inner.size()])
+	var fixtures_owned := 0
+	for grid in fixtures:
+		if String(AUTHORING.id_at_grid(map, grid)) == shop_id:
+			fixtures_owned += 1
+	check(fixtures_owned == fixtures.size(), "ED5 Einbauten: Felder unter Theke und Regalen gehoeren zum Laden (%d/%d)" % [fixtures_owned, fixtures.size()])
 
-	# Auswahl ueber Rand und Anker waehlt den Laden
+	# Auswahl ueber Rand und Einbau waehlt den Laden; der freie Anker waehlt kein Gebaeude
 	editor.call("_select_grid_with_selection_tool", Vector2i(edge[0]), false)
 	await process_frame
 	check(String(editor.call("_building_id_at_selected")) == shop_id, "ED5: Klick auf ein Randfeld waehlt den Laden")
-	editor.call("_select_grid_with_selection_tool", cells.anchor, false)
+	editor.call("_select_grid_with_selection_tool", Vector2i(fixtures[0]), false)
 	await process_frame
-	check(String(editor.call("_building_id_at_selected")) == shop_id, "ED5: Klick auf den Anker waehlt den Laden")
+	check(String(editor.call("_building_id_at_selected")) == shop_id, "ED5 Einbauten: Klick auf ein Einbaufeld waehlt den Laden")
+	if not anchor_blocked:
+		editor.call("_select_grid_with_selection_tool", cells.anchor, false)
+		await process_frame
+		check(String(editor.call("_building_id_at_selected")).is_empty(), "ED5 Einbauten: Klick auf den freien Anker waehlt kein Gebaeude")
+	editor.set("_building_feedback_text", "")
+	_brush("station_container_wide", Vector2i(fixtures[0]))
+	check(_object_at(Vector2i(fixtures[0])).is_empty() and String(editor.get("_building_feedback_text")).contains("Belegtes"), "ED5 Einbauten: Pinsel auf ein Einbaufeld abgelehnt")
 
 	# Kiste vor dem Laden: bleibt waehlbar
 	editor.call("_select_grid_with_selection_tool", early_grid, false)
@@ -410,9 +466,9 @@ func _run() -> void:
 			blocked += 1
 	check(blocked == 0, "Laden sperrt keine Felder (begehbar wie Polisa)")
 	check(Dictionary(map.get_place_presentation().get("building_authoring", {})).get("base_tiles", {}).is_empty(), "Laden legt keine Untergrunddaten an")
-	editor.call("_select_grid_with_selection_tool", Vector2i(30, 30), false)
+	editor.call("_select_grid_with_selection_tool", _wall_grid(shop_id), false)
 	await process_frame
-	check(String(editor.call("_building_id_at_selected")) == shop_id, "Laden ist als Ganzes waehlbar")
+	check(String(editor.call("_building_id_at_selected")) == shop_id, "Laden ist als Ganzes waehlbar (ueber ein Wandfeld)")
 	check(bool(editor.call("_rotate_selected_object", 15.0)) and is_equal_approx(float(prop_of(shop_id).rotation_degrees), 15.0), "Laden dreht um 15 Grad")
 	check(bool(editor.call("set_selected_object_scale", 0.5)) and is_equal_approx(float(prop_of(shop_id).scale), 0.5), "Laden skaliert auf 0,5")
 	var moved: Dictionary = editor.call("request_building_operation", "move", {"building_id": shop_id, "grid": Vector2i(20, 20)})

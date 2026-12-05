@@ -64,6 +64,18 @@ static func buildings(presentation: Dictionary) -> Array:
 	return result
 
 
+## ED5 Einbauten (05.12.2026): reine Abfrage fuer den Karteneditor, damit Editor und Einsatz dieselbe Regel nutzen.
+## Felder eines Requisits (place_presentation.props: path, center, scale, rotation_degrees) im Wandmodus, genau wie
+## apply_to_registry sie bestimmt (cells() desselben Gebaeudes wie in buildings()); {} ohne Wandmodus-Eintrag.
+static func wall_mode_cells_for_prop(spec: Dictionary, cell: float = 1.0) -> Dictionary:
+	var entry: Dictionary = entry_for_model(String(spec.get("path", "")))
+	if entry.is_empty() or not bool(entry.get("interior", false)) or not entry.has("wall_thickness_local_m"):
+		return {}
+	var center: Array = spec.get("center", [0, 0])
+	return cells({"id": String(entry.get("id", "")), "entry": entry, "center": Vector2(float(center[0]), float(center[1])),
+		"scale": float(spec.get("scale", 1.0)), "rotation_deg": float(spec.get("rotation_degrees", 0.0))}, cell)
+
+
 ## Modellrahmen -> Ebene (wie Node3D mit rotation_degrees.y und gleichmaessiger Skala).
 static func to_plane(building: Dictionary, local: Vector2) -> Vector2:
 	var a: float = deg_to_rad(float(building.rotation_deg))

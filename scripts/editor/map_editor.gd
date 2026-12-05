@@ -1293,11 +1293,17 @@ func request_building_operation(action: String, payload: Dictionary) -> Dictiona
 	if action!="remove": _select_building(String(transaction.building_id))
 	else: _refresh_building_controls()
 	var message: String={"place":"Gebäude platziert.","move":"Gebäude verschoben.","rotate":"Gebäude gedreht.","scale":"Gebäudemaßstab geändert.","remove":"Gebäude entfernt."}.get(action,"Gebäude geändert.")+" Strg+Z: rückgängig."
-	var trapped:=BUILDING_AUTHORING.objects_under_walls(_terrain_map_data,_building_prop(String(transaction.building_id))) if action!="remove" else 0
+	var built_prop:=_building_prop(String(transaction.building_id)) if action!="remove" else {}
+	var trapped:=BUILDING_AUTHORING.objects_under_walls(_terrain_map_data,built_prop) if action!="remove" else 0
 	if trapped>0:
-		message+=" " + ("1 Objekt liegt jetzt unter Wand oder Anker." if trapped==1 else "%d Objekte liegen jetzt unter Wand oder Anker." % trapped)
+		# ED5 Einbauten: Laeden im Wandmodus sperren Wand und Einbauten (wie der Einsatz), nicht den Anker.
+		var under:="Wand oder Einbau" if not BUILDING_AUTHORING.wall_mode_cells(_terrain_map_data,built_prop).is_empty() else "Wand oder Anker"
+		message+=" " + ("1 Objekt liegt jetzt unter %s." % under if trapped==1 else "%d Objekte liegen jetzt unter %s." % [trapped,under])
+	# ED5 Einbauten: ohne freie Tuer sperrt der Einsatz den ganzen Laden (z. B. bei kleinem Massstab).
+	var closed:=action!="remove" and BUILDING_AUTHORING.lacks_walkable_access(_terrain_map_data,built_prop)
+	if closed: message+=" Achtung: Der Laden hat bei diesem Maßstab keinen begehbaren Zugang; im Einsatz bleibt er ganz gesperrt."
 	_building_feedback(message)
-	if trapped>0: _set_status_note(message)
+	if trapped>0 or closed: _set_status_note(message)
 	_mark_dirty(true)
 	_queue_3d_map_refresh()
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION|EDITOR_UI_REFRESH_PROPERTIES|EDITOR_UI_REFRESH_TOOL_STATE)
