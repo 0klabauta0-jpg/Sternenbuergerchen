@@ -1,6 +1,10 @@
 extends RefCounted
 ## Cooperative cross-process lock for the checkpoint files of each campaign.
-## The directory is deliberately never removed on an uncertain release.
+## Speichersperre nach docs/dev/save_lock_contract.md: traegt eine Besitzerdatei, eine Sperre ohne lebenden
+## Besitzer (Absturz, gescheiterte Freigabe) wird beim naechsten Sperrversuch oder der Startpruefung
+## uebernommen. Eine fremde lebende Instanz und dieser Prozess selbst behalten ihre Sperre.
+
+const SAVE_LOCK = preload("res://scripts/core/save_lock.gd")
 
 ## In-process capability for callers which must keep the same cooperative
 ## lock over several synchronous owner operations. The underlying directory
@@ -74,9 +78,10 @@ static func acquire(paths: Array) -> Dictionary:
 			release({"locks":held})
 			return {"ok":false, "reason":"checkpoint_directory_failed"}
 		var lock_path := directory.path_join(".campaign-checkpoint.lock")
-		if DirAccess.make_dir_absolute(lock_path) != OK:
+		var taken: Dictionary = SAVE_LOCK.acquire(lock_path)
+		if not bool(taken.get("ok", false)):
 			release({"locks":held})
-			return {"ok":false, "reason":"checkpoint_write_locked"}
+			return {"ok":false, "reason":"checkpoint_write_locked", "holder":String(taken.get("holder", ""))}
 		held.append(lock_path)
 	return {"ok":true, "locks":held}
 
@@ -84,5 +89,5 @@ static func release(lease: Dictionary) -> bool:
 	var ok := true
 	var held: Array = lease.get("locks", [])
 	for index in range(held.size() - 1, -1, -1):
-		if DirAccess.remove_absolute(held[index]) != OK: ok = false
+		if not SAVE_LOCK.release(held[index]): ok = false
 	return ok

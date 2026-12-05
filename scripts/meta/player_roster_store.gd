@@ -7,6 +7,7 @@ const PERSONNEL_EVENT_MODEL_SCRIPT: GDScript = preload("res://scripts/meta/perso
 const MULTIPLAYER_ROSTER_CONTRACT_SCRIPT: GDScript = preload("res://scripts/multiplayer/multiplayer_roster_contract.gd")
 const TEAM_NAME_GENERATOR_SCRIPT: GDScript = preload("res://scripts/meta/team_name_generator.gd")
 const ATOMIC_FILE_WRITER = preload("res://scripts/core/atomic_file_writer.gd")
+const SAVE_LOCK = preload("res://scripts/core/save_lock.gd")
 
 const SCHEMA_VERSION: int = 1
 const STORE_ID: String = "player_roster_store_v1"
@@ -589,7 +590,8 @@ static func _sanitize_profile_id(profile_id: String) -> String:
 
 
 ## The same profile-directory lock covers edits of the active file and its archive.
-## A leftover lock after a crash is deliberately not broken automatically.
+## Speichersperre nach docs/dev/save_lock_contract.md: Eine Sperre ohne lebenden Besitzer (Absturz) wird
+## uebernommen; eine lebende zweite Instanz behaelt sie ("holder" = "other_instance").
 static func _acquire_roster_lock(path: String) -> Dictionary:
 	var parent := path.get_base_dir().simplify_path()
 	if parent.get_file().to_lower() == "archive":
@@ -598,18 +600,19 @@ static func _acquire_roster_lock(path: String) -> Dictionary:
 	if dir_error != OK:
 		return {"ok": false, "reason": "save_dir_failed", "error": dir_error, "diagnostics": PackedStringArray(["save_dir_failed:%s:%d" % [parent, dir_error]])}
 	var lock_path := ProjectSettings.globalize_path(parent.path_join(".roster-write-lock"))
-	var error := DirAccess.make_dir_absolute(lock_path)
-	if error != OK:
-		var locked: bool = DirAccess.dir_exists_absolute(lock_path)
-		return {"ok": false, "reason": "roster_write_locked" if locked else "roster_lock_failed", "error": ERR_BUSY if locked else error, "lock_path": lock_path, "diagnostics": PackedStringArray(["roster_lock_failed:%s:%d" % [lock_path, error]])}
+	var taken: Dictionary = SAVE_LOCK.acquire(lock_path)
+	if not bool(taken.get("ok", false)):
+		var locked: bool = taken.get("reason", "") == "locked"
+		var error: int = int(taken.get("error", ERR_CANT_CREATE))
+		return {"ok": false, "reason": "roster_write_locked" if locked else "roster_lock_failed", "error": ERR_BUSY if locked else error, "lock_path": lock_path, "holder": String(taken.get("holder", "")), "diagnostics": PackedStringArray(["roster_lock_failed:%s:%d" % [lock_path, error]])}
 	return {"ok": true, "lock_path": lock_path}
 
 
 static func _release_roster_lock(lock: Dictionary, result: Dictionary) -> Dictionary:
-	var error := DirAccess.remove_absolute(String(lock.lock_path))
-	if error != OK:
-		result["ok"] = false
-		result["reason"] = "roster_lock_release_failed"
+	# Scheitert nur die Freigabe, bleibt das Ergebnis des Vorgangs gueltig: Der liegengebliebene Ordner hat
+	# keinen offenen Griff mehr und wird beim naechsten Zugriff uebernommen (save_lock_contract.md, Punkt 8/9).
+	if not SAVE_LOCK.release(String(lock.lock_path)):
+		var error := ERR_CANT_CREATE
 		var diagnostics := PackedStringArray(result.get("diagnostics", PackedStringArray()))
 		diagnostics.append("roster_lock_release_failed:%s:%d" % [String(lock.lock_path), error])
 		result["diagnostics"] = diagnostics

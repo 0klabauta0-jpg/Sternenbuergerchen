@@ -1,6 +1,10 @@
 extends RefCounted
 ## Writes complete bytes beside the destination, verifies them, then replaces it.
 ## Optional expected versions reject stale drafts while holding the target lock.
+## Die Zielsperre ist eine Speichersperre nach docs/dev/save_lock_contract.md: Besitzerdatei, Uebernahme
+## einer verwaisten Sperre und danach Aufraeumen bzw. Wiederherstellen des letzten gueltigen Stands.
+
+const SAVE_LOCK = preload("res://scripts/core/save_lock.gd")
 
 static var _name_lock: Mutex = Mutex.new()
 static var _serial: int = 0
@@ -31,16 +35,83 @@ static func write_bytes(path: String, data: PackedByteArray, write_operation: Ca
 	if directory_error != OK:
 		return directory_error
 	var lock_path := lock_path_for(absolute)
-	var lock_error := DirAccess.make_dir_absolute(lock_path)
-	if lock_error != OK:
-		return ERR_BUSY if DirAccess.dir_exists_absolute(lock_path) else lock_error
+	var lease: Dictionary = SAVE_LOCK.acquire(lock_path)
+	if not bool(lease.get("ok", false)):
+		if lease.get("reason", "") == "locked":
+			return ERR_BUSY
+		var lock_error: Error = lease.get("error", ERR_CANT_CREATE)
+		return lock_error
+	if bool(lease.get("reclaimed", false)):
+		_recover_orphans_locked(absolute)
 	var result := ERR_FILE_ALREADY_IN_USE if not expected_version.is_empty() and (expected_version == "unreadable" or file_version(absolute) != expected_version) else _write_bytes_locked(absolute, data, write_operation, exchange_operation)
-	# A retained backup or uncertain target must not be overwritten on retry.
+	# A retained backup or uncertain target must not be overwritten on retry. Die Sperre bleibt in diesem
+	# Prozess gehalten und wird erst nach dessen Ende (mit Wiederherstellung) uebernommen.
 	if result == ERR_BUSY:
 		return result
-	if DirAccess.remove_absolute(lock_path) != OK:
-		return ERR_CANT_CREATE
+	# Ein gelungener Austausch bleibt ein Erfolg, auch wenn nur das Entfernen der Sperre scheitert: Der
+	# liegengebliebene Ordner hat keinen offenen Griff mehr und wird beim naechsten Zugriff uebernommen.
+	if not SAVE_LOCK.release(lock_path):
+		push_warning("Schreibsperre blieb liegen, Ergebnis %d bleibt gueltig: %s" % [result, lock_path])
 	return result
+
+## Liegt eine Schreibsperre fuer diese Datei, die eine lebende Instanz (oder dieser Prozess) haelt?
+## Eine verwaiste Sperre wird dabei uebernommen, aufgeraeumt und freigegeben; dann ist das Ergebnis false.
+static func is_write_locked(path: String) -> bool:
+	return recover_stale_lock(path) == "held"
+
+## Uebernimmt eine verwaiste Schreibsperre samt Aufraeumen. "free" (keine oder sofort freie Sperre),
+## "reclaimed" (verwaiste Sperre uebernommen und wieder freigegeben) oder "held" (lebender Halter).
+static func recover_stale_lock(path: String) -> String:
+	var absolute := ProjectSettings.globalize_path(path)
+	var lock_path := lock_path_for(absolute)
+	if not DirAccess.dir_exists_absolute(lock_path):
+		return "free"
+	var lease: Dictionary = SAVE_LOCK.acquire(lock_path)
+	if not bool(lease.get("ok", false)):
+		return "held" if DirAccess.dir_exists_absolute(lock_path) else "free"
+	var reclaimed: bool = bool(lease.get("reclaimed", false))
+	if reclaimed:
+		_recover_orphans_locked(absolute)
+	SAVE_LOCK.release(lock_path)
+	return "reclaimed" if reclaimed else "free"
+
+## Nach Uebernahme einer verwaisten Sperre, noch unter der neuen Sperre: Reste <datei>.tmp-* und
+## <datei>.tmp-*.backup des abgestuerzten Schreibers aufloesen. Fehlt das Ziel, kommt die juengste Sicherung
+## (frueherer Zielinhalt, also der aeltere gueltige Stand) zurueck; eine neuere, unbestaetigte Temp-Datei wird
+## dann verworfen. Fehlt das Ziel ohne Sicherung, bleiben Temp-Dateien liegen (nichts wird vernichtet).
+## Lange Namen (.sb-tmp-*) lassen sich keiner Zieldatei zuordnen und bleiben unberuehrt.
+static func _recover_orphans_locked(absolute: String) -> void:
+	var directory := absolute.get_base_dir()
+	var prefix := absolute.get_file() + ".tmp-"
+	var temporaries: Array[String] = []
+	var backups: Array[String] = []
+	for name in DirAccess.get_files_at(directory):
+		if not name.begins_with(prefix):
+			continue
+		if name.ends_with(".backup"):
+			backups.append(directory.path_join(name))
+		else:
+			temporaries.append(directory.path_join(name))
+	if not FileAccess.file_exists(absolute) and not backups.is_empty():
+		backups.sort_custom(func(a: String, b: String) -> bool: return FileAccess.get_modified_time(a) > FileAccess.get_modified_time(b))
+		var newest: String = backups[0]
+		var restored := false
+		if OS.get_name() == "Windows":
+			if ClassDB.class_exists("NativeFileExchange"):
+				restored = bool(ClassDB.instantiate("NativeFileExchange").call("restore_backup_if_missing", absolute, newest))
+		else:
+			restored = DirAccess.rename_absolute(newest, absolute) == OK
+		if not restored:
+			push_warning("Verwaiste Sicherung konnte nicht zurueckgelegt werden, alle Reste bleiben: %s" % newest)
+			return
+		backups.erase(newest)
+		push_warning("Nach einem Absturz wurde der letzte gueltige Stand wiederhergestellt: %s" % absolute)
+	if not FileAccess.file_exists(absolute):
+		if not temporaries.is_empty():
+			push_warning("Unbestaetigte Temp-Dateien ohne Ziel und ohne Sicherung bleiben erhalten: %s" % ", ".join(temporaries))
+		return
+	for leftover: String in temporaries + backups:
+		DirAccess.remove_absolute(leftover)
 
 static func _write_bytes_locked(absolute: String, data: PackedByteArray, write_operation: Callable, exchange_operation: Callable) -> Error:
 	var name := absolute.get_file()

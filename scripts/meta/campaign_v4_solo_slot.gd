@@ -14,7 +14,7 @@ static func file_version()->String:
 
 static func _companion_guard()->Dictionary:
  for path:String in [HOME_PATH,ACTIVE_PATH,LOSS_PATH]:
-  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+  if ATOMIC.is_write_locked(path):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
  for path:String in [ACTIVE_PATH,LOSS_PATH]:
   if FileAccess.file_exists(path):return {"ok":false,"reason":"v4_companion_unsupported"}
  return {"ok":true}
@@ -84,7 +84,7 @@ static func _save_held(flow:Node,runtime:Node,start:Variant,expected_version:Str
 static func _loss_save_guard(flow:Node,start:Variant,expected_version:String,handle:Variant)->Dictionary:
  var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
  for path:String in paths:
-  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+  if ATOMIC.is_write_locked(path):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
  if expected_version.is_empty() or expected_version=="unreadable" or ATOMIC.file_version(HOME_PATH)!=expected_version:return {"ok":false,"reason":"checkpoint_changed"}
  var expected_pending:=String(start.get("_v4_pending_version"))
@@ -138,7 +138,7 @@ static func _stage_loss_held(flow:Node,start:Variant,record:Dictionary,expected_
  var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
  for path:String in paths:
-  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+  if ATOMIC.is_write_locked(path):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
  if FileAccess.file_exists(LOSS_PATH):return {"ok":false,"reason":"pending_changed"}
  if not expected_home_version.begins_with("sha256:") or ATOMIC.file_version(HOME_PATH)!=expected_home_version:return {"ok":false,"reason":"checkpoint_changed"}
  var active_version:=ATOMIC.file_version(ACTIVE_PATH)
@@ -169,7 +169,7 @@ static func _stage_loss_held(flow:Node,start:Variant,record:Dictionary,expected_
   var saved_record:Dictionary=confirmed.get("record",{})
   if not confirmed.get("ok",false) or not confirmed.get("matches_checkpoint",false) or saved_record.get("loss_id")!=staged.get("loss_id") or saved_record.get("job_id")!=staged.get("job_id") or saved_record.get("retired_active_sha256")!=staged.get("retired_active_sha256") or saved_record.get("retired_active_craft_id")!=staged.get("retired_active_craft_id") or ATOMIC.file_version(LOSS_PATH)!=loss_version:return {"ok":false,"reason":"pending_changed","pending_staged":true}
   for path:String in paths:
-   if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"pending_staged":true}
+   if ATOMIC.is_write_locked(path):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"pending_staged":true}
   var archived:Dictionary=active_store._archive_checkpoint_locked(active_version.substr(7),ACTIVE_PATH)
   if not archived.get("ok",false):
    archived["pending_staged"]=true
@@ -256,7 +256,7 @@ static func _load_held(handle:Variant)->Dictionary:
  var paths:=[HOME_PATH,ACTIVE_PATH,LOSS_PATH]
  if not LOCK.guarded_covers(handle,paths):return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
  for path:String in [HOME_PATH,ACTIVE_PATH,LOSS_PATH]:
-  if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+  if ATOMIC.is_write_locked(path):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
  var active_version:=ATOMIC.file_version(ACTIVE_PATH)
  if active_version=="unreadable":return {"ok":false,"reason":"active_invalid"}
  var observed:=ATOMIC.file_version(HOME_PATH)
