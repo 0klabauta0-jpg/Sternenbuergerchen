@@ -22,11 +22,12 @@ func _run()->void:
 	while pid>0 and OS.is_process_running(pid) and Time.get_ticks_msec()<until: await create_timer(0.05).timeout
 	ok=ok and not OS.is_process_running(pid)
 	var lock_dir:=ProjectSettings.globalize_path(PATH).simplify_path().get_base_dir().path_join(".campaign-checkpoint.lock")
-	ok=ok and FileAccess.file_exists(lock_dir.path_join(".lease")) and LOCK.acquire_guarded([PATH]).get("reason","")=="checkpoint_write_locked"
-	var archive:=lock_dir+".orphan-"+str(OS.get_process_id())
-	if ok: ok=not DirAccess.dir_exists_absolute(archive) and DirAccess.rename_absolute(lock_dir,archive)==OK
+	# SP2/KE2 (docs/dev/save_lock_contract.md): Die Sperre des abgestuerzten Halters liegt noch (samt Lease-Marke),
+	# wird aber ohne Handrettung vom naechsten Sperrversuch uebernommen.
+	ok=ok and FileAccess.file_exists(lock_dir.path_join(".lease"))
 	var retry:Dictionary=LOCK.acquire_guarded([PATH]) if ok else {"ok":false}
 	ok=ok and retry.get("ok",false)
 	if retry.get("ok",false): ok=LOCK.release_guarded(retry.handle) and ok
+	ok=ok and not DirAccess.dir_exists_absolute(lock_dir)
 	print("V1_GUARD_CRASH_RECOVERY ","PASS" if ok else "FAIL")
 	quit(0 if ok else 1)
