@@ -17,6 +17,12 @@ rows 0..127 (Iso view: edges parallel to the building edges). The shipped map ca
 keeps every existing cell byte-identical, re-evaluates only the rim bands (old slanted edges, new straight edges), fills the new cells
 with this generator's rules and is idempotent. The row offset comes from
 scripts/tools/reshape_homebase_offset_rows.py (shared converter, not copied).
+
+05.12.2026 (L2, LOBBY_LANDEPRUEFUNG): two landing sites in reach of the flak "Hagel", also an in-place pass:
+      python3 tools/build_ground_mission02.py --landing-sites
+Idempotent (place_world.landing_sites). Sites and crest are placed relative to Hagel's authored cell, never to the
+map edge. The result lives in place_presentation.air_defense_landing_sites (absolute cell + plane centre, read by the
+verifiers): a later pass that shifts the content (resize) must shift these entries with props, pads and markers.
 """
 import json
 import math
@@ -455,14 +461,16 @@ def reshape_offset() -> None:
 # distance and approach line only.
 # Decorative props that stood on a clearing or in Hagel's new place are moved to the nearest free spot; roads,
 # ramps, decks, the relay objective and the other markers stay where they are; the AA crew markers move with Hagel.
+# Everything below is placed relative to the anchor: Hagel's cell as authored, before it moves (today axial (93,84)).
+# The map edge never enters a coordinate, so a later resize/shift of the content keeps the sites in place around Hagel.
 LANDING_SITES = [
-    # id, name, centre cell (axial q, r), ground level
-    {"id": "gm02_hagel_offen", "name": "Freifeld vor Hagel", "cell": (96, 83), "level": 2},
-    {"id": "gm02_hagel_gedeckt", "name": "Senke hinter dem Felskamm", "cell": (108, 99), "level": 0},
+    # id, name, centre cell as axial offset from the anchor, ground level
+    {"id": "gm02_hagel_offen", "name": "Freifeld vor Hagel", "offset": (3, -1), "level": 2},          # today (96,83)
+    {"id": "gm02_hagel_gedeckt", "name": "Senke hinter dem Felskamm", "offset": (15, 15), "level": 0},  # today (108,99)
 ]
-# Rock crest at the plateau foot between Hagel and the basin: ground in this plane box (one hex row) is raised to level 4,
-# except next to the east ramp, on the clearings and on roads.
-CREST_BOX = ((151.0, 166.0), (75.8, 76.7))
+# Rock crest at the plateau foot between Hagel and the basin: ground in this plane box (one hex row, plane offsets from
+# the anchor's plane point) is raised to level 4, except next to the east ramp, on the clearings and on roads.
+CREST_BOX = ((16.0, 31.0), (3.0538661, 3.9538661))
 CREST_LEVEL = 4
 # Measured hull raster of the field-scale dropship (all four approaches, cutlass/buccaneer): it fits a plane box
 # of +-8.0 x +-7.8 around the landing cell. One ring more keeps the exit and the landing scatter on clear ground.
@@ -524,9 +532,11 @@ def landing_sites() -> None:
     wb.ORIGIN = (0.0, 0.0)
     tiles = {offset_rows.tile_key(t): t for t in data["tiles"]}
     props = data["place_presentation"]["props"]
+    anchor = next(cell_at(*p["center"]) for p in props if p["asset"] == "hagel")
+    sites = [dict(s, cell=(anchor[0] + s["offset"][0], anchor[1] + s["offset"][1])) for s in LANDING_SITES]
     owned = prop_cells(data, tiles)
     clear = {}
-    for site in LANDING_SITES:
+    for site in sites:
         clear[site["id"]] = site_cells(site["cell"])
     all_clear = set().union(*clear.values())
     margin = set(all_clear)
@@ -566,7 +576,7 @@ def landing_sites() -> None:
         obj = tiles[c].get("object_type_id")
         if obj == "glut_sandstone_04" or (obj == "frontier_scene_solid" and c not in all_owned):
             release(c)
-    for site in LANDING_SITES:
+    for site in sites:
         for c in clear[site["id"]]:
             t = tiles[c]
             if t["ramp_direction"] >= 0 or t.get("object_type_id"):
@@ -576,7 +586,8 @@ def landing_sites() -> None:
                 t["surface_type"] = "ground"
     ramps = {c for c, t in tiles.items() if t["ramp_direction"] >= 0}
     near_ramp = {(q + dq, r + dr) for q, r in ramps for dq, dr in DIRS + [(0, 0)]}
-    (x0, x1), (z0, z1) = CREST_BOX
+    ax, az = plane(*anchor)
+    (x0, x1), (z0, z1) = [(lo + base, hi + base) for (lo, hi), base in zip(CREST_BOX, (ax, az))]
     crest = 0
     for c, t in tiles.items():
         x, z = plane(*c)
@@ -642,10 +653,10 @@ def landing_sites() -> None:
         m["x"], m["y"] = world_of_plane(x + dx, z + dz)
     data["place_presentation"]["air_defense_landing_sites"] = [
         {"id": s["id"], "name": s["name"], "cell": list(s["cell"]), "center": [round(v, 7) for v in plane(*s["cell"])], "level": s["level"]}
-        for s in LANDING_SITES]
+        for s in sites]
     data["place_world"]["landing_sites"] = "L2 2026-12-05: zwei Landestellen in Hagel-Reichweite, Flugabwehr-Ecke an die Plateaukante versetzt"
     offset_rows.save_json(OUT, data)
-    print("landing sites", [(s["id"], s["cell"]) for s in LANDING_SITES], "crest cells", crest, "props moved", len(moved))
+    print("landing sites", [(s["id"], s["cell"]) for s in sites], "crest cells", crest, "props moved", len(moved))
     for i in sorted(moved):
         print("  moved", props[i]["asset"], props[i]["center"])
 
