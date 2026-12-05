@@ -9,6 +9,7 @@ const CANVAS = preload("res://scripts/ui/orbit_area_canvas.gd")
 const PANEL = preload("res://scripts/ui/space_wing_panel.gd")
 const SCREEN = preload("res://scripts/ui/star_map_screen.gd")
 const DISPLAY = preload("res://scripts/mission/campaign_display_catalog.gd")
+const WING_STATE = preload("res://scripts/core/space_wing_state.gd")
 var checks := 0
 var failures := 0
 var wings: Dictionary = {}
@@ -31,6 +32,7 @@ func _run() -> void:
 	_layout_checks()
 	await _canvas_checks()
 	await _panel_checks()
+	await _keyboard_checks()
 	await _screen_checks()
 	print("ORBIT_OM_MAP checks=%d failures=%d" % [checks, failures])
 	quit(0 if failures == 0 else 1)
@@ -268,6 +270,181 @@ func _panel_checks() -> void:
 	panel.call("_drop_craft", Vector2.ZERO, {"kind": "space_craft", "craft_id": "a", "wing_id": new_id}, "wf")
 	check(calls.is_empty() and String(panel.call("get_feedback")).contains("sechs"), "Volle Gruppe: keine Befehle, Hinweis im Rueckmeldefeld")
 	panel.queue_free()
+	await process_frame
+
+# ---------------------------------------------------------------- ST5: Schiffe ohne Maus (Fokus + Eingabeaktionen)
+## Besitzer ist ein echter SpaceWingState; geprueft wird an ihm, nicht am Panel. Keine Mausereignisse ausser im Regressionsteil (echtes Ziehen).
+var owner_state: RefCounted
+var owner_ops: Array = []
+const PILOTS := {"a": "p1", "b": "p2", "c": "p3"}
+
+func _owner_snapshot() -> Dictionary:
+	return {"crafts": [{"craft_id": "a", "display_name": "Alpha"}, {"craft_id": "b", "display_name": "Bravo"}, {"craft_id": "c", "display_name": "Charlie"}],
+		"space_wings": owner_state.get_snapshot()}
+
+func _owner_context() -> Dictionary:
+	return {"actor_id": "singleplayer", "authorized": true, "phase": "grounded", "craft_pilots": PILOTS.duplicate(), "owned_crafts": PILOTS.keys(), "flying_crafts": []}
+
+func _owner_command(_operation: String, payload: Dictionary) -> Dictionary:
+	owner_ops.append(String(payload.command.operation))
+	return owner_state.apply_command(payload.command, _owner_context())
+
+func _owner_seed(operation: String, data: Dictionary) -> void:
+	var revision_now := int(owner_state.get_snapshot().revision)
+	var result: Dictionary = owner_state.apply_command({"contract_category": "space_combat", "operation": operation, "payload": data, "request_id": "seed-%d" % revision_now, "expected_revision": revision_now}, _owner_context())
+	if not result.get("ok", false): print("FAIL: Vorbereitung %s abgelehnt: %s" % [operation, str(result)])
+
+func _wing_of_owner(craft_id: String) -> String:
+	var all: Dictionary = owner_state.get_snapshot().wings
+	for id in all:
+		if craft_id in Array(all[id].craft_ids): return String(id)
+	return ""
+
+func _action(action_name: String) -> void:
+	for down in [true, false]:
+		var event := InputEventAction.new()
+		event.action = action_name
+		event.pressed = down
+		root.push_input(event)
+	await process_frame
+	await process_frame
+
+func _focus_owner() -> Control:
+	return root.gui_get_focus_owner()
+
+func _focus_name() -> String:
+	var current := _focus_owner()
+	return String(current.name) if current != null else "<keiner>"
+
+## Mit ui_focus_next weiter, bis ein Control dieses Namens den Fokus hat (hoechstens 40 Schritte).
+func _tab_to(node_name: String) -> bool:
+	for step in 40:
+		if _focus_name() == node_name: return true
+		await _action("ui_focus_next")
+	return _focus_name() == node_name
+
+func _focus_in_panel(panel: Control) -> bool:
+	var current := _focus_owner()
+	return current != null and panel.is_ancestor_of(current) and current.is_visible_in_tree()
+
+## Liste "Zuordnen zu ...": mit Bestaetigen oeffnen, mit ui_down zum Eintrag, mit Bestaetigen waehlen.
+func _menu_pick(panel: Control, label_part: String) -> bool:
+	if not await _tab_to("WingAssignMenu"): return false
+	await _action("ui_accept")
+	var menu := panel.find_child("WingAssignMenu", true, false) as MenuButton
+	var popup := menu.get_popup()
+	if not popup.visible: return false
+	var index := -1
+	for i in popup.item_count:
+		if popup.get_item_text(i).contains(label_part): index = i
+	if index < 0:
+		popup.hide()
+		return false
+	# Per Tastatur geoeffnet steht Godot schon auf dem ersten freien Eintrag.
+	for i in index - maxi(popup.get_focused_item(), -1): await _action("ui_down")
+	await _action("ui_accept")
+	return true
+
+func _keyboard_checks() -> void:
+	root.size = Vector2i(900, 1200)
+	owner_state = WING_STATE.new()
+	_owner_seed("wing_create", {"wing_id": "w1"})
+	_owner_seed("wing_assign", {"wing_id": "w1", "craft_id": "a"})
+	_owner_seed("wing_rename", {"wing_id": "w1", "name": "Erste"})
+	_owner_seed("wing_create", {"wing_id": "w2"})
+	_owner_seed("wing_assign", {"wing_id": "w2", "craft_id": "b"})
+	_owner_seed("wing_rename", {"wing_id": "w2", "name": "Zweite"})
+	var panel: Control = PANEL.new()
+	root.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.configure(_owner_snapshot, _owner_command)
+	for i in 3: await process_frame
+	var cards: Array = panel.find_children("ShipCard_*", "", true, false)
+	var all_focusable := cards.size() == 3
+	for card: Control in cards: all_focusable = all_focusable and card.focus_mode == Control.FOCUS_ALL
+	check(all_focusable, "ST5: alle drei Schiffskarten sind fokussierbar (%d Karten)" % cards.size())
+	# Einstieg wie ein Spieler: Fokus auf die Ueberschrift, danach nur noch Eingabeaktionen.
+	(panel.find_child("WingHeading", true, false) as Control).grab_focus()
+	check(await _tab_to("ShipCard_a"), "ST5: Schiffskarte Alpha ist per ui_focus_next erreichbar (Fokus: %s)" % _focus_name())
+	var key_name := String(panel.call("accept_key_name")) if panel.has_method("accept_key_name") else ""
+	var hint_ok := false
+	for label: Label in panel.find_children("*", "Label", true, false):
+		if not key_name.is_empty() and label.text.contains(key_name) and label.text.contains("zuordnen"): hint_ok = true
+	check(hint_ok, "ST5: Bedienhilfe nennt die Bestaetigungstaste aus der Input-Map ('%s')" % key_name)
+	await _action("ui_accept")
+	var chosen := panel.find_child("WingShipChosen", true, false) as Label
+	check(chosen != null and chosen.text.contains("Alpha"), "ST5: ui_accept auf der Karte waehlt das Schiff (%s)" % (chosen.text if chosen != null else "kein Feld"))
+	check(_focus_name() == "ShipCard_a", "ST5: nach dem Waehlen bleibt der Fokus auf der Karte (%s)" % _focus_name())
+	# Zuordnen zu einer anderen Gruppe: dieselbe Befehlsfolge wie das Ablegen (wing_remove, wing_assign).
+	owner_ops.clear()
+	check(await _menu_pick(panel, "Zweite"), "ST5: 'Zuordnen zu ...' oeffnet die Liste mit der Gruppe 'Zweite' (Fokus: %s)" % _focus_name())
+	check(_wing_of_owner("a") == "w2" and not owner_state.get_snapshot().wings.has("w1"), "ST5: Besitzer: Alpha steht in w2 (%s)" % str(owner_state.get_snapshot().wings.keys()))
+	check(owner_ops == ["wing_remove", "wing_assign"], "ST5: Tastaturweg sendet dieselben Befehle wie das Ablegen (%s)" % str(owner_ops))
+	check(_focus_in_panel(panel), "ST5: nach dem Zuordnen hat ein sichtbares Control des Panels den Fokus (%s)" % _focus_name())
+	# Als Fuehrung festlegen.
+	check(String(Dictionary(owner_state.get_snapshot().wings.get("w2", {})).get("leader_craft_id", "")) == "b", "ST5: Ausgangslage: Bravo fuehrt w2")
+	owner_ops.clear()
+	check(await _tab_to("WingLeaderShip"), "ST5: Knopf 'Als Fuehrung festlegen' ist per Tab erreichbar")
+	await _action("ui_accept")
+	check(String(Dictionary(owner_state.get_snapshot().wings.get("w2", {})).get("leader_craft_id", "")) == "a" and owner_ops == ["wing_leader_set"], "ST5: Besitzer: Alpha fuehrt w2 (%s)" % str(owner_ops))
+	check(_focus_in_panel(panel), "ST5: nach 'Als Fuehrung festlegen' bleibt der Fokus im Panel (%s)" % _focus_name())
+	# Aus der Gruppe nehmen.
+	owner_ops.clear()
+	check(await _tab_to("WingRemoveShip"), "ST5: Knopf 'Aus der Gruppe nehmen' ist per Tab erreichbar")
+	await _action("ui_accept")
+	check(_wing_of_owner("a").is_empty() and owner_ops == ["wing_remove"], "ST5: Besitzer: Alpha ist ohne Gruppe (%s)" % str(owner_ops))
+	check(_focus_in_panel(panel), "ST5: nach dem Entfernen bleibt der Fokus im Panel (%s)" % _focus_name())
+	# In eine neue Gruppe legen (wie Ablegen auf 'Neue Schiffsgruppe').
+	owner_ops.clear()
+	check(await _menu_pick(panel, "Neue Schiffsgruppe"), "ST5: Liste bietet 'Neue Schiffsgruppe'")
+	var new_wing := _wing_of_owner("a")
+	check(not new_wing.is_empty() and new_wing != "w2" and owner_ops == ["wing_create", "wing_assign"], "ST5: Besitzer: Alpha in neuer Gruppe '%s' (%s)" % [new_wing, str(owner_ops)])
+	# Gruppen-Reiter reagiert auf ui_accept wie auf den Klick.
+	var heading := panel.find_child("WingHeading", true, false) as Control
+	if heading != null: heading.grab_focus()
+	check(await _tab_to("WingTab_w2"), "ST5: Reiter der Gruppe w2 ist per Tab erreichbar")
+	await _action("ui_accept")
+	check(panel.call("selected_wing_ids") == ["w2"], "ST5: ui_accept auf dem Reiter waehlt die Gruppe (%s)" % str(panel.call("selected_wing_ids")))
+	check(_focus_name() == "WingTab_w2", "ST5: nach dem Neuaufbau bleibt der Fokus auf dem Reiter (%s)" % _focus_name())
+	# Regression: echtes Ziehen mit der Maus (Druck, Bewegung, Loslassen ueber die Oberflaeche) ordnet weiter zu.
+	for i in 2: await process_frame
+	owner_ops.clear()
+	var source := panel.find_child("ShipCard_c", true, false) as Control
+	var target := panel.find_child("WingTab_w2", true, false) as Control
+	var start := source.get_global_rect().get_center()
+	var finish := target.get_global_rect().get_center()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT; press.pressed = true; press.position = start; press.global_position = start; press.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(press, true)
+	await process_frame
+	var previous := start
+	var dragging_seen := false
+	for step in 6:
+		var point := start.lerp(finish, float(step + 1) / 6.0)
+		var motion := InputEventMouseMotion.new()
+		motion.position = point; motion.global_position = point; motion.relative = point - previous; motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(motion, true)
+		previous = point
+		await process_frame
+		dragging_seen = dragging_seen or root.gui_is_dragging()
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT; release.pressed = false; release.position = finish; release.global_position = finish
+	root.push_input(release, true)
+	for i in 2: await process_frame
+	check(dragging_seen and _wing_of_owner("c") == "w2" and owner_ops == ["wing_assign"], "ST5-Regression: Ziehen mit der Maus legt Charlie in w2 (gezogen=%s, '%s', %s)" % [dragging_seen, _wing_of_owner("c"), str(owner_ops)])
+	panel.queue_free()
+	await process_frame
+	# OM-Karte (reiche Schiffskarten): ebenfalls fokussierbar.
+	var rich: Control = PANEL.new()
+	root.add_child(rich)
+	rich.call("set_rich_cards", true)
+	rich.configure(_owner_snapshot, _owner_command)
+	await process_frame
+	var rich_list: Array = rich.find_children("ShipCard_*", "", true, false)
+	var rich_ok := not rich_list.is_empty()
+	for card: Control in rich_list: rich_ok = rich_ok and card.focus_mode == Control.FOCUS_ALL
+	check(rich_ok, "ST5: Schiffskarten der OM-Karte sind fokussierbar (%d)" % rich_list.size())
+	rich.queue_free()
 	await process_frame
 
 # ---------------------------------------------------------------- Schritt 1: Titel statt Systemliste, Liste links
