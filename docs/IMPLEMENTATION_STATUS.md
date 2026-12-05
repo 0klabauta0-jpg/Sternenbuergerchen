@@ -12615,3 +12615,10 @@ Die Kenney `corridor_wallCorner_XX.png`-Dateien benennen die Innenseite der Kurv
 - Stand: Vertrag `docs/dev/model_scale_contract.md` (Weltgröße einmal je Modell, Meterfaktoren nur in `field_asset_scale.gd`). Plateaus der Heimatbasis jetzt 18 m × 7 m (±20 %) aus `terrain_3d_asset_mapping.json` statt 0,68 Feldbreiten (≈ 2 m). Kommandant und Polisa-Vitrine nutzen den Tripo-Satz; kein stiller Kenney-Rückfall mehr (Task `docs/tasks/MODELLGROESSEN_ZENTRAL_2026_12_05.md`). Nur Darstellung; Zustandsbesitz unverändert.
 - Prüfung: `model_scale_contract_verifier` 37/0, `base_figures_d5_verifier` 54/0, `personnel_model_catalog_verifier` 666/0, `karten_grundflaeche_verifier` 18/0; `polisa_tripo_lobby_verifier` 13/9 vorbestehend (gleich auf dem Ausgangsstand). Bilder 1920 × 1080 im Task-Ordner.
 - Offen: Sperrfelder unter den vergrößerten Plateaus und `object_scale` → 1 in den Heimatbasis-Karten (Karten-Sitzung); Restplan zum Umzug der Karten- und Katalogskalen in der Task-Datei.
+
+## Orbit- und Drill-Karte als Offset-Rechteck (05.12.2026)
+
+- Task: `docs/tasks/KARTE_ORBIT_DRILL_RECHTECK_2026_12_05.md`. `distress_orbit` und `fireteam_command_drill_24x24` sind jetzt versetzte Zeilen (odd-r, `place_world.layout = odd_r_offset`), Spaltenstart 6. Im Iso-Bild laufen die Kartenkanten parallel zu den Gebäudekanten.
+- Umrechnung mit `scripts/tools/reshape_orbit_drill_offset_rows.py` über den Zeilenversatz aus `reshape_homebase_offset_rows.py`: je Karte 504 Felder bytegleich, 72 leere Bodenfelder entfernt, 72 als Grundboden ergänzt. Marker, Ziele, Spawnpunkte und Patrouillen sind unverändert.
+- Der Orbit-Block in `build_campaign_chapter_one.py` und `generate_fireteam_command_drill_24x24.gd` (jetzt `hex_axial_v1` statt `square8`) erzeugen dieselbe Form. Ein Generator-Vergleichslauf ergibt dieselben 576 Felder.
+- Prüfung: `karte_orbit_drill_rechteck_verifier` 38/0 (alter Stand 32/6), `task_416` 45/0, `task_441` 36/0, `task_424` 47/0, `task_436` 59/0, `orbit_map_view_verifier` 13/0. Bildbelege vorher/nachher ganz herausgezoomt mit `karte_orbit_drill_rechteck_capture_probe.gd`, keine weißen oder pinken Flächen.

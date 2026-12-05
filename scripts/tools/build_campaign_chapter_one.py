@@ -24,6 +24,13 @@ def marker(d, name, grid, label, kind="interaction_computer"):
                           "marker_type_id": kind, "name": label,
                           "placement_context": "editor_only", "symbol": "circle"}
 
+def _offset_rows():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("offset_rows", ROOT / "scripts/tools/reshape_homebase_offset_rows.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
 def tile_index(d):
     return {(int(t["grid_position"]["x"]), int(t["grid_position"]["y"])): t for t in d["tiles"]}
 
@@ -166,12 +173,16 @@ def main():
            "mission_slot_count":4,"tiles":[],"markers":{},"patrol_paths":{},"enemy_team_configs":{},
            "space_encounter":{"id":"buccaneer_rescue","hostile":{"craft_id":"hostile_cutlass","model_id":"cutlass","faction":"hostile"},
                               "neutral":{"craft_id":"neutral_buccaneer","model_id":"buccaneer","faction":"neutral"}}}
-    for q in range(24):
-        for r in range(24):
+    # Versetzte Zeilen (odd-r): Rechteck entlang der Gebaeudeachsen (Task KARTE_ORBIT_DRILL_RECHTECK_2026_12_05).
+    offset_rows=_offset_rows()
+    col_min=offset_rows.middle_row_col_min(0,0,24)
+    for r in range(24):
+        for q in offset_rows.offset_q_range(r,col_min,24):
             space["tiles"].append({"grid_position":{"x":q,"y":r},"type_id":"ground_flat","walkable":True,"blocks_los":False,
                                    "cover_value":0,"height_level":0,"object_height":0,"surface_type":"ground","edge_type":"none"})
     for ident,grid in [("spawn_alpha",(3,12)),("spawn_bravo",(20,12)),("objective_point",(15,12)),("cutlass_contact",(20,12)),("buccaneer_contact",(15,12))]:
         marker(space,ident,grid,ident,"spawn_alpha" if ident=="spawn_alpha" else "interaction_computer")
+    offset_rows.mark_offset_layout(space,col_min,0,24,24)
     save("maps/distress_orbit.json",space,True)
 
     definitions=[

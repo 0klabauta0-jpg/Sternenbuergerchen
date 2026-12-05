@@ -82,3 +82,19 @@ Ablage außerhalb des Repos im Notizordner der Sitzungsgruppe.
 - Kamera-/Kartengrenzen, die aus `grid_size` statt aus den Feldern rechnen, würden negative q abschneiden. GM01 und
   Aschental haben bereits negative q, daher unwahrscheinlich; Bildbeleg prüft es.
 - `load_from_dictionary`/`save_to_file` muss `place_world` erhalten (beim Drill-Generator prüfen).
+
+## Umsetzung (Phase 2, 05.12.2026)
+
+- `scripts/tools/reshape_orbit_drill_offset_rows.py` importiert `reshape_rows`, `middle_row_col_min`, `mark_offset_layout`,
+  `is_offset_layout`, `load_json`, `save_json` aus `reshape_homebase_offset_rows.py`. Lauf: je Karte kept 504, added 72,
+  removed 72; zweiter Lauf erkennt das Layout. Gegen den alten Stand: 504 Felder bytegleich, Marker und Patrouillen
+  unverändert, nur `tiles` und `place_world` neu. Drill-Diff ist groß, weil die Felder jetzt zeilenweise sortiert und
+  einheitlich eingerückt sind; inhaltlich gleich.
+- `build_campaign_chapter_one.py` (Orbit-Block): Felder über `offset_q_range`, Kennung über `mark_offset_layout`.
+- `generate_fireteam_command_drill_24x24.gd`: legt die Karte jetzt in `hex_axial_v1` mit versetzten Zeilen über
+  `load_from_dictionary` an (vorher `square8`). Vergleichslauf mit `SB_DRILL_MAP_OUT`/`SB_DRILL_SCENARIO_OUT` in einen
+  Scratch-Ordner: alle 576 Felder gleich der umgerechneten Karte. Abweichungen nur vorbestehend durch das Speichern von
+  `TerrainMapData` (Marker als float32, Patrouillenpunkte ganzzahlig, leere `lz_threat_zone_id` als `null`).
+  Die Repo-Dateien kommen aus der Umrechnung, nicht aus dem Generatorlauf.
+- Prüfer `karte_orbit_drill_rechteck_verifier`: alte Karten 32/38 (6 FAIL: Zeilenbereich, fehlende Rechteckfelder,
+  Layout-Kennung), neue Karten 38/38.

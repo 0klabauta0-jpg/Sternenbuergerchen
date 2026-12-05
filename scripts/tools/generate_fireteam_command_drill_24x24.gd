@@ -11,6 +11,12 @@ const GRID_SIZE: Vector2i = Vector2i(24, 24)
 const GRID_ORIGIN: Vector2 = Vector2(1472.0, 96.0)
 const TILE_HALF_WIDTH: float = 64.0
 const TILE_HALF_HEIGHT: float = 32.0
+## Versetzte Zeilen (odd-r, Task KARTE_ORBIT_DRILL_RECHTECK_2026_12_05): Zeile y hat q von OFFSET_COL_MIN - floor(y/2)
+## bis +23, damit der Kartenrand im Iso-Bild parallel zu den Gebaeudekanten laeuft. Die mittlere Zeile 12 behaelt q 0..23.
+const OFFSET_COL_MIN: int = 6
+## Nur fuer Vergleichslaeufe: Ausgabepfade ueberschreiben, ohne die echten Dateien zu aendern.
+const OUT_MAP_ENV: String = "SB_DRILL_MAP_OUT"
+const OUT_SCENARIO_ENV: String = "SB_DRILL_SCENARIO_OUT"
 
 const MARKER_TILES: Dictionary = {
 	"spawn_alpha": Vector2i(4, 19),
@@ -31,29 +37,31 @@ func _init() -> void:
 
 func _run() -> void:
 	var map_data = _build_map()
-	var map_save_error: Error = map_data.call("save_to_file", MAP_PATH)
+	var map_out: String = OS.get_environment(OUT_MAP_ENV) if not OS.get_environment(OUT_MAP_ENV).is_empty() else MAP_PATH
+	var scenario_out: String = OS.get_environment(OUT_SCENARIO_ENV) if not OS.get_environment(OUT_SCENARIO_ENV).is_empty() else SCENARIO_PATH
+	var map_save_error: Error = map_data.call("save_to_file", map_out)
 	if map_save_error != OK:
 		push_error("Failed to save drill map: %s" % error_string(map_save_error))
 		quit(1)
 		return
 
 	var scenario = _build_scenario()
-	var scenario_save_error: Error = scenario.call("save_to_file", SCENARIO_PATH)
+	var scenario_save_error: Error = scenario.call("save_to_file", scenario_out)
 	if scenario_save_error != OK:
 		push_error("Failed to save drill scenario: %s" % error_string(scenario_save_error))
 		quit(1)
 		return
 
-	if not _validate_outputs():
+	if not _validate_outputs(map_out, scenario_out):
 		quit(1)
 		return
 
-	print("Generated %s and %s" % [MAP_PATH, SCENARIO_PATH])
+	print("Generated %s and %s" % [map_out, scenario_out])
 	quit(0)
 
 
 func _build_map():
-	var map_data = TERRAIN_MAP_DATA_SCRIPT.call("create_empty", MAP_NAME, GRID_SIZE, GRID_ORIGIN, TILE_HALF_WIDTH, TILE_HALF_HEIGHT, 4)
+	var map_data = _create_offset_rows_map()
 	map_data.call("set_terrain_visual_theme_id", "ground_mission_mixed_v1")
 	_apply_base_ground(map_data)
 	_apply_roads(map_data)
@@ -64,9 +72,38 @@ func _build_map():
 	return map_data
 
 
+## Leere Hex-Karte (hex_axial_v1) in versetzten Zeilen; create_empty kennt nur das Parallelogramm.
+func _create_offset_rows_map():
+	var tiles: Array = []
+	for y in range(GRID_SIZE.y):
+		for x in _offset_row(y):
+			tiles.append({"grid_position": {"x": x, "y": y}, "type_id": "ground_flat", "walkable": true})
+	return TERRAIN_MAP_DATA_SCRIPT.call("load_from_dictionary", {
+		"map_name": MAP_NAME,
+		"grid_topology": "hex_axial_v1",
+		"tactical_grid_rules": "hex_tactical_v1",
+		"grid_size": {"x": GRID_SIZE.x, "y": GRID_SIZE.y},
+		"grid_origin": {"x": GRID_ORIGIN.x, "y": GRID_ORIGIN.y},
+		"tile_size": {"half_width": TILE_HALF_WIDTH, "half_height": TILE_HALF_HEIGHT},
+		"mission_slot_count": 4,
+		"place_world": {
+			"layout": "odd_r_offset",
+			"offset_min": [OFFSET_COL_MIN, 0],
+			"offset_size": [GRID_SIZE.x, GRID_SIZE.y],
+			"axial_min": [OFFSET_COL_MIN, 0],
+		},
+		"tiles": tiles,
+	}, MAP_PATH)
+
+
+func _offset_row(y: int) -> Array:
+	var start: int = OFFSET_COL_MIN - floori(y / 2.0)
+	return range(start, start + GRID_SIZE.x)
+
+
 func _apply_base_ground(map_data) -> void:
-	for x in range(GRID_SIZE.x):
-		for y in range(GRID_SIZE.y):
+	for y in range(GRID_SIZE.y):
+		for x in _offset_row(y):
 			var tile = map_data.call("get_tile_at_grid", Vector2i(x, y))
 			if tile == null:
 				continue
@@ -298,12 +335,12 @@ func _build_scenario():
 	})
 
 
-func _validate_outputs() -> bool:
-	var map_data = TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", MAP_PATH)
+func _validate_outputs(map_path: String, scenario_path: String) -> bool:
+	var map_data = TERRAIN_MAP_DATA_SCRIPT.call("load_from_file", map_path)
 	if map_data == null or Vector2i(map_data.call("get_grid_size")) != GRID_SIZE:
 		push_error("Generated map failed reload validation.")
 		return false
-	var scenario = MISSION_SCENARIO_DATA_SCRIPT.call("load_from_file", SCENARIO_PATH)
+	var scenario = MISSION_SCENARIO_DATA_SCRIPT.call("load_from_file", scenario_path)
 	if scenario == null:
 		push_error("Generated scenario failed reload validation.")
 		return false
@@ -315,8 +352,6 @@ func _validate_outputs() -> bool:
 
 
 func _set_tile(map_data, position: Vector2i, type_id: String, surface_type: String, cover_value: int, blocks_los: bool, walkable: bool, object_type_id: String = "", object_height: int = 0, object_rotation_degrees: float = 0.0) -> void:
-	if position.x < 0 or position.y < 0 or position.x >= GRID_SIZE.x or position.y >= GRID_SIZE.y:
-		return
 	var tile = map_data.call("get_tile_at_grid", position)
 	if tile == null:
 		return
