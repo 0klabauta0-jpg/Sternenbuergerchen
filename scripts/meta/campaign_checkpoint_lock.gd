@@ -3,6 +3,8 @@ extends RefCounted
 ## Speichersperre nach docs/dev/save_lock_contract.md: traegt eine Besitzerdatei, eine Sperre ohne lebenden
 ## Besitzer (Absturz, gescheiterte Freigabe) wird beim naechsten Sperrversuch oder der Startpruefung
 ## uebernommen. Eine fremde lebende Instanz und dieser Prozess selbst behalten ihre Sperre.
+## release()/release_guarded() melden false nur, wenn der Halt nicht (mehr) bestand oder die Lease nicht passt;
+## ein liegengebliebener Ordner nach aufgegebenem Halt ist kein Fehler, das Speicherergebnis bleibt gueltig.
 
 const SAVE_LOCK = preload("res://scripts/core/save_lock.gd")
 
@@ -60,8 +62,10 @@ static func release_guarded(handle: Variant) -> bool:
 	for lock_path: String in record.lease.locks:
 		var marker := lock_path.path_join(".lease")
 		if not FileAccess.file_exists(marker) or FileAccess.get_file_as_string(marker) != record.token: return false
+	# Die Lease-Marke wandert sonst mit dem Ordner in die Uebernahmeablage; ein gescheitertes Loeschen haelt die
+	# Freigabe nicht auf (save_lock_contract.md, Punkt 8/9).
 	for lock_path: String in record.lease.locks:
-		if DirAccess.remove_absolute(lock_path.path_join(".lease")) != OK: return false
+		DirAccess.remove_absolute(lock_path.path_join(".lease"))
 	if not release(record.lease): return false
 	_guarded_leases.erase(handle.get_instance_id())
 	return true

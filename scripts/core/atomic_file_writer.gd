@@ -77,8 +77,9 @@ static func recover_stale_lock(path: String) -> String:
 
 ## Nach Uebernahme einer verwaisten Sperre, noch unter der neuen Sperre: Reste <datei>.tmp-* und
 ## <datei>.tmp-*.backup des abgestuerzten Schreibers aufloesen. Fehlt das Ziel, kommt die juengste Sicherung
-## (frueherer Zielinhalt, also der aeltere gueltige Stand) zurueck; eine neuere, unbestaetigte Temp-Datei wird
-## dann verworfen. Fehlt das Ziel ohne Sicherung, bleiben Temp-Dateien liegen (nichts wird vernichtet).
+## eines abgebrochenen Austauschs (frueherer Zielinhalt, also der aeltere gueltige Stand) zurueck; eine neuere,
+## unbestaetigte Temp-Datei wird dann verworfen. Fehlt das Ziel ohne solche Sicherung, bleiben alle Reste liegen
+## (nichts wird vernichtet).
 ## Lange Namen (.sb-tmp-*) lassen sich keiner Zieldatei zuordnen und bleiben unberuehrt.
 static func _recover_orphans_locked(absolute: String) -> void:
 	var directory := absolute.get_base_dir()
@@ -92,9 +93,18 @@ static func _recover_orphans_locked(absolute: String) -> void:
 			backups.append(directory.path_join(name))
 		else:
 			temporaries.append(directory.path_join(name))
-	if not FileAccess.file_exists(absolute) and not backups.is_empty():
-		backups.sort_custom(func(a: String, b: String) -> bool: return FileAccess.get_modified_time(a) > FileAccess.get_modified_time(b))
-		var newest: String = backups[0]
+	# Zurueckgelegt wird nur die Sicherung eines abgebrochenen Austauschs: Deren eigene Temp-Datei
+	# (<datei>.tmp-<x> zu <datei>.tmp-<x>.backup) liegt noch, weil der Absturz zwischen "altes Ziel wird Sicherung"
+	# und "Temp-Datei wird Ziel" kam. Eine Sicherung ohne eigene Temp-Datei stammt aus einem gelungenen Austausch
+	# (Loeschen der Sicherung scheiterte) und ist veraltet; sie kommt nie zurueck, auch wenn das Ziel spaeter
+	# absichtlich entfernt wurde.
+	var candidates: Array[String] = []
+	for backup: String in backups:
+		if temporaries.has(backup.trim_suffix(".backup")):
+			candidates.append(backup)
+	if not FileAccess.file_exists(absolute) and not candidates.is_empty():
+		candidates.sort_custom(func(a: String, b: String) -> bool: return FileAccess.get_modified_time(a) > FileAccess.get_modified_time(b))
+		var newest: String = candidates[0]
 		var restored := false
 		if OS.get_name() == "Windows":
 			if ClassDB.class_exists("NativeFileExchange"):
@@ -107,8 +117,8 @@ static func _recover_orphans_locked(absolute: String) -> void:
 		backups.erase(newest)
 		push_warning("Nach einem Absturz wurde der letzte gueltige Stand wiederhergestellt: %s" % absolute)
 	if not FileAccess.file_exists(absolute):
-		if not temporaries.is_empty():
-			push_warning("Unbestaetigte Temp-Dateien ohne Ziel und ohne Sicherung bleiben erhalten: %s" % ", ".join(temporaries))
+		if not temporaries.is_empty() or not backups.is_empty():
+			push_warning("Reste ohne Ziel und ohne passende Sicherung bleiben erhalten: %s" % ", ".join(temporaries + backups))
 		return
 	for leftover: String in temporaries + backups:
 		DirAccess.remove_absolute(leftover)

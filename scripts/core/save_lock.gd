@@ -14,7 +14,9 @@ extends RefCounted
 const OWNER_PREFIX := "owner-"
 const STALE_INFIX := ".stale-"
 const LEGACY_STALE_SECONDS := 300.0
-const RELEASE_ATTEMPTS := 3
+## Freigabeversuche mit wachsender Pause (5, 10, 20, 40 ms): Ein Mitbewerber, der gerade die Besitzerdatei
+## liest oder prueft, haelt sie nur Mikrosekunden offen; danach gelingt das Umbenennen.
+const RELEASE_ATTEMPTS := 5
 
 ## Altersgrenze fuer Sperren ohne Besitzerdatei; nur Verifier setzen sie voruebergehend herab.
 static var legacy_stale_seconds: float = LEGACY_STALE_SECONDS
@@ -55,13 +57,17 @@ static func _take_held(lock_path: String) -> Dictionary:
 static func acquire(lock_path: String) -> Dictionary:
 	var reclaimed := false
 	var reclaimed_owner: Dictionary = {}
-	for _attempt in 3:
+	for _attempt in 4:
 		var error := DirAccess.make_dir_absolute(lock_path)
 		if error == OK:
 			if _claim(lock_path):
 				return {"ok": true, "reclaimed": reclaimed, "reclaimed_owner": reclaimed_owner}
 			continue
 		if not DirAccess.dir_exists_absolute(lock_path):
+			# Der Ordner war beim Anlegen da und ist jetzt weg (ein anderer hat ihn gerade freigegeben oder
+			# uebernommen): neu versuchen. Nur ein Fehler bei sicher fehlendem Ordner ist ein echter Fehler.
+			if error == ERR_ALREADY_EXISTS:
+				continue
 			return {"ok": false, "reason": "failed", "error": error}
 		var stale := reclaim_if_stale(lock_path)
 		if bool(stale.get("reclaimed", false)):
@@ -98,9 +104,10 @@ static func _claim(lock_path: String) -> bool:
 	return true
 
 ## Gibt eine selbst gehaltene Sperre frei: Griff schliessen, Ordner atomar auf einen Uebernahmenamen
-## umbenennen (ab hier ist die Sperre frei), dann abraeumen. false: nicht gehalten, oder der Ordner blieb
-## (etwa weil ein Virenscanner eine Datei darin offen hielt). Er behaelt dann seine Besitzerdatei ohne offenen
-## Griff und wird beim naechsten Zugriff uebernommen, auch von diesem Prozess.
+## umbenennen (ab hier ist die Sperre frei), dann abraeumen. true, sobald der Halt aufgegeben ist, auch wenn der
+## Ordner liegen blieb (etwa weil ein Virenscanner oder ein pruefender Mitbewerber eine Datei darin offen hielt):
+## Er behaelt dann seine Besitzerdatei ohne offenen Griff und wird beim naechsten Zugriff uebernommen, auch von
+## diesem Prozess; dafuer gibt es nur eine Warnung. false nur, wenn dieser Prozess die Sperre gar nicht hielt.
 static func release(lock_path: String) -> bool:
 	var record := _take_held(lock_path)
 	if record.is_empty():
@@ -114,9 +121,9 @@ static func release(lock_path: String) -> bool:
 			return true
 		if not DirAccess.dir_exists_absolute(lock_path):
 			return true
-		OS.delay_msec(15)
+		OS.delay_msec(5 << _attempt)
 	push_warning("Speichersperre konnte nicht entfernt werden, wird beim naechsten Zugriff uebernommen: %s" % lock_path)
-	return false
+	return true
 
 ## Wie steht es um diese Sperre? "none", "own", "other_instance" (lebender Besitzer oder unklar gehalten),
 ## "recent_unknown" (junge Sperre ohne Besitzerdatei), "stale" (verwaist, noch nicht uebernommen).
@@ -148,19 +155,19 @@ static func reclaim_if_stale(lock_path: String) -> Dictionary:
 	if not DirAccess.dir_exists_absolute(lock_path):
 		return {"reclaimed": false, "holder": "gone"}
 	var owners := _owner_files(lock_path)
-	var record: Dictionary = {}
 	if owners.is_empty():
 		if _age_seconds(lock_path) < legacy_stale_seconds:
 			return {"reclaimed": false, "holder": "recent_unknown"}
-	else:
-		record = _read_owner(lock_path, owners)
-		if OS.get_name() != "Windows" and _unix_owner_alive(record):
-			return {"reclaimed": false, "holder": "other_instance"}
+	elif OS.get_name() != "Windows" and _unix_owner_alive(_read_owner(lock_path, owners)):
+		return {"reclaimed": false, "holder": "other_instance"}
+	# Unter Windows wird die Besitzerdatei vor dem Umbenennen nicht geoeffnet: Ein Lesegriff wuerde sonst die
+	# Freigabe des lebenden Halters kurz blockieren. Gelesen wird erst im umbenannten Ordner (nur Diagnose).
 	var grave := lock_path + STALE_INFIX + Crypto.new().generate_random_bytes(8).hex_encode()
 	if DirAccess.rename_absolute(lock_path, grave) != OK:
 		if not DirAccess.dir_exists_absolute(lock_path):
 			return {"reclaimed": false, "holder": "gone"}
 		return {"reclaimed": false, "holder": "other_instance"}
+	var record := _read_owner(grave, _owner_files(grave))
 	_remove_tree(grave)
 	if not record.is_empty():
 		print_verbose("Verwaiste Speichersperre uebernommen: %s (pid %s)" % [lock_path, str(record.get("pid", "?"))])
