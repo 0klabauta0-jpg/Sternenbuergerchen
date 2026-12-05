@@ -12616,6 +12616,13 @@ func _sanitize_mission_dropship_card(card: Dictionary) -> Dictionary:
 		result["approach_angle"] = approach_angle
 	if card.has("next_approach_angle"):
 		result["next_approach_angle"] = _sanitize_approach_angle_name(String(card["next_approach_angle"]))
+	# MC5: Landezone und Bereitstellung der Folgeflugwahl neben dem laufenden Flug (wie next_approach_angle).
+	if card.has("next_has_lz_position"):
+		result["next_has_lz_position"] = bool(card.get("next_has_lz_position", false))
+	if card.has("next_lz_position"):
+		result["next_lz_position"] = _coerce_vector2_value(card.get("next_lz_position", Vector2.ZERO), Vector2.ZERO)
+	if card.has("next_drop_ship_staged"):
+		result["next_drop_ship_staged"] = bool(card.get("next_drop_ship_staged", false))
 	if card.has("approach_style"):
 		result["approach_style"] = AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", "")))
 	if card.has("approach_path"):
@@ -12776,12 +12783,11 @@ func _build_drop_sequence_card_fields(sequence: Dictionary) -> Dictionary:
 	var approach_angle: String = _sanitize_approach_angle_name(String(sequence.get("approach_angle", "NW")))
 	var lz_label: String = _build_mission_dropship_lz_name(craft_id, display_name, _get_mission_dropship_card_order_number(craft_id))
 	var position: Vector2 = _coerce_vector2_value(sequence.get("position", Vector2.ZERO), Vector2.ZERO)
-	return {
+	var fields: Dictionary = {
 		"craft_id": craft_id,
 		"display_name": display_name,
 		"state": String(sequence.get("phase", "")).strip_edges().to_lower(),
 		"progress": _build_drop_sequence_progress_value(sequence),
-		"eta_seconds": _cards.eta_seconds,
 		"passenger_count": passenger_ids.size(),
 		"embarked_unit_ids": passenger_ids,
 		"boarded_fireteam_ids": fireteam_ids,
@@ -12797,6 +12803,10 @@ func _build_drop_sequence_card_fields(sequence: Dictionary) -> Dictionary:
 		"card_feedback_text": String(sequence.get("card_feedback_text", "")).strip_edges(),
 		"payload_source": _get_mission_drop_payload_source_for_craft(craft_id),
 	}
+	# MC6: Die Restzeit gehoert dem gewaehlten Schiff; die Karte eines anderen Schiffs behaelt ihre eigene.
+	if craft_id == _cards.craft_id.strip_edges():
+		fields["eta_seconds"] = _cards.eta_seconds
+	return fields
 
 
 func _update_mission_dropship_card_fields(craft_id: String, fields: Dictionary) -> void:
@@ -12811,6 +12821,8 @@ func _update_mission_dropship_card_fields(craft_id: String, fields: Dictionary) 
 			continue
 		for key in fields.keys():
 			card[key] = fields[key]
+		if String(fields.get("state", "")) in ["to_fob", "to_homebase"]:
+			_adopt_next_flight_choice_into_card(card)
 		cards[index] = card
 		did_update = true
 		break
@@ -12819,6 +12831,33 @@ func _update_mission_dropship_card_fields(craft_id: String, fields: Dictionary) 
 		new_card["craft_id"] = normalized_craft_id
 		cards.append(new_card)
 	_cards.replace_cards(_sanitize_mission_dropship_cards(cards))
+
+
+## MC3/MC5: Endet die Absetzfolge eines Schiffs (Rueckflug), wird die Folgeflugwahl der Karte ihr sichtbarer Stand.
+## Gilt fuer jedes Schiff, nicht nur fuer das gewaehlte. Die Bereitstellung wird beim Ende ohnehin zurueckgesetzt.
+func _adopt_next_flight_choice_into_card(card: Dictionary) -> void:
+	if card.has("next_approach_angle"):
+		card["approach_angle"] = card["next_approach_angle"]
+	if card.has("next_has_lz_position"):
+		card["has_lz_position"] = card["next_has_lz_position"]
+		if card.has("next_lz_position"):
+			card["lz_position"] = card["next_lz_position"]
+	for key in ["next_approach_angle", "next_has_lz_position", "next_lz_position", "next_drop_ship_staged"]:
+		card.erase(key)
+
+
+## MC5: Karte als Folgeflug lesen: die next_*-Zusatzschluessel (Winkel, Landezone, Bereitstellung) ersetzen den Stand des laufenden Flugs.
+func _build_next_flight_card(card: Dictionary) -> Dictionary:
+	var result: Dictionary = card.duplicate(true)
+	if result.has("next_approach_angle"):
+		result["approach_angle"] = result["next_approach_angle"]
+	if result.has("next_has_lz_position"):
+		result["has_lz_position"] = result["next_has_lz_position"]
+		if result.has("next_lz_position"):
+			result["lz_position"] = result["next_lz_position"]
+	if result.has("next_drop_ship_staged"):
+		result["drop_ship_staged"] = result["next_drop_ship_staged"]
+	return result
 
 
 func _get_mission_drop_payload_source_for_craft(craft_id: String = "") -> String:
@@ -12884,8 +12923,12 @@ func _write_current_mission_dropship_state_to_card(card: Dictionary) -> Dictiona
 		# Der sichtbare Winkel stammt anschliessend aus der laufenden Absetzfolge.
 		# Die hiervon unabhaengige Wahl fuer den naechsten Flug bleibt je Schiff erhalten.
 		result["next_approach_angle"] = _get_approach_angle_name()
+		result["next_has_lz_position"] = _cards.has_lz
+		result["next_lz_position"] = _cards.lz_position
+		result["next_drop_ship_staged"] = _cards.staged
 	else:
-		result.erase("next_approach_angle")
+		for next_key in ["next_approach_angle", "next_has_lz_position", "next_lz_position", "next_drop_ship_staged"]:
+			result.erase(next_key)
 	result["approach_style"] = _cards.approach_style
 	result["approach_path"] = _cards.approach_path
 	result["arrival_mode"] = _cards.arrival_mode
@@ -13091,12 +13134,10 @@ func _apply_mission_dropship_card_selection(card: Dictionary) -> void:
 	var angle_index: int = -1
 	if card.has("next_approach_angle") or card.has("approach_angle"):
 		angle_index = APPROACH_ANGLES.find(_sanitize_approach_angle_name(String(card.get("next_approach_angle", card.get("approach_angle", _get_approach_angle_name())))))
+	var next_flight_card: Dictionary = _build_next_flight_card(card)
 	var card_lz_position: Vector2 = Vector2.ZERO
-	if card.has("has_lz_position"):
-		card_lz_position = _coerce_vector2_value(card.get("lz_position", Vector2.ZERO), Vector2.ZERO)
-	var next_flight_card: Dictionary = card.duplicate(true)
-	if next_flight_card.has("next_approach_angle"):
-		next_flight_card["approach_angle"] = next_flight_card.next_approach_angle
+	if next_flight_card.has("has_lz_position"):
+		card_lz_position = _coerce_vector2_value(next_flight_card.get("lz_position", Vector2.ZERO), Vector2.ZERO)
 	_cards.load_next_flight_from_card(next_flight_card, card_count > 1, angle_index, APPROACH_ANGLES.find("NW"), card_lz_position)
 	if bool(card.get("has_embarked_payload", false)):
 		var payload_ids: Array = _sanitize_drop_payload_ids(Array(card.get("embarked_unit_ids", [])))
