@@ -34,6 +34,13 @@ func _run() -> void:
 	await create_timer(1.0, true, false, true).timeout
 	var entry: Button = _screen.find_child("ReturnToMission", true, false) as Button
 	_check(entry != null and entry.is_visible_in_tree(), "Basisleiste zeigt 'Zum Einsatz'")
+	# Grundlage fuer Kriterium 11: Platz des Namens in der ausgeklappten Leiste gegen "Zum Einsatz: <Ort>".
+	var name_label: Label = entry.find_child("Name", true, false) as Label if entry != null else null
+	if name_label != null:
+		var font: Font = name_label.get_theme_font("font")
+		var font_size: int = name_label.get_theme_font_size("font_size")
+		for text: String in ["Zum Einsatz", "Zum Einsatz: Aschental", "Zum Ort: Handelsposten", "Zum Einsatz: Rebellenlager", "Zum Ort: Shady Research Lab", "Zum Einsatz: Shady Research Lab"]:
+			print("LEISTE_NAME platz=%d text='%s' breite=%d" % [int(name_label.size.x), text, int(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)])
 	await _shot("01_basisleiste_zum_einsatz_1280x720.png")
 	(_screen.find_child("Navigate_map", true, false) as BaseButton).pressed.emit()
 	await create_timer(2.0, true, false, true).timeout

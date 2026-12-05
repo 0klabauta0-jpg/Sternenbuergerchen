@@ -103,7 +103,7 @@ Weitere Akzeptanzkriterien:
 
 9. **Echte Fälle:** (a) Landung, Basis, `abandon_job` → Auftrag `failed`; solange Trupp und Schiff noch am Ort sind, heißt die Lage „Kräfte vor Ort · …“, nirgends „Einsatz läuft“; Basisknopf heißt „Zum Ort“, Ortspanel-Knopf „Zum Ort: <Ort>“, beide führen in dieselbe Instanz. (b) Auftrag erfüllt (Daten gesichert, zurück am Schiff), Heimflug und Landung in der Basis → kein Marker, keine Plakette, kein Block, kein Basisknopf, obwohl der Ort in `location_runtimes` steht.
 10. „Einsatz läuft“ und „Zum Einsatz“ nur bei laufendem Auftrag. Ort mit eigenen Kräften ohne laufenden Auftrag (Besuch, Handelsposten, beendeter Auftrag): Plakette „Kräfte vor Ort · …“, Knopf „Zum Ort: <Ort>“, Hinweis passend.
-11. Mehrere Lagen: Ziel des Basisknopfs ist ein laufender Auftrag vor bloßer Anwesenheit (darunter der zuletzt geführte zuerst). Bei mehr als einer Lage führt der Basisknopf in die Sternkarte (dort hat jeder Ort seinen eigenen Knopf); die Leiste zeigt die Zahl der Lagen als Abzeichen, der Hinweis nennt alle Orte. Begründung: Der Name in der ausgeklappten Leiste hat rund 140 px (Leiste 208 px abzüglich Rand, Zeichen und Abstand); „Zum Einsatz: Aschental“ ist bei Schriftgröße 16 breiter und würde abgeschnitten, längere Ortsnamen erst recht.
+11. Mehrere Lagen: Ziel des Basisknopfs ist ein laufender Auftrag vor bloßer Anwesenheit (darunter der zuletzt geführte zuerst). Bei mehr als einer Lage führt der Basisknopf in die Sternkarte (dort hat jeder Ort seinen eigenen Knopf); die Leiste zeigt die Zahl der Lagen als Abzeichen, der Hinweis nennt alle Orte. Begründung, im sichtbaren Lauf gemessen (Aufnahmeprobe, Ausgabe `LEISTE_NAME`): Der Name hat in der ausgeklappten Leiste 142 px. „Zum Einsatz: Aschental“ braucht 132 px, „Zum Ort: Handelsposten“ 136 px; das passt knapp. „Zum Einsatz: Rebellenlager“ braucht 153 px, „Zum Ort: Shady Research Lab“ 166 px, „Zum Einsatz: Shady Research Lab“ 190 px; das wird abgeschnitten (`clip_text`). Ein Knopf, der je nach Länge des Ortsnamens mal in den Einsatz und mal in die Sternkarte führt, wäre schwer vorherzusehen. Deshalb führt er bei mehreren Lagen immer in die Sternkarte. (Eine erste Fassung dieses Kriteriums schätzte, schon „Zum Einsatz: Aschental“ passe nicht; die Messung widerlegt das.)
 12. Der Basisknopf hebt sich ab: eigenes Zeichen (`ziel`, nicht das Flugdeck-Zeichen `mission`) und bei laufendem Auftrag ein grüner Punkt „läuft“ im Grün der Plakette (`UiTokens.GREEN`), ohne globale Stile zu ändern.
 13. Plakette auf der Karte: Sie gehört zur Schildanordnung (`placed`/`_stack_rects`), kein anderes Schild liegt darunter; Breite höchstens 280 px. Bis zu drei Trupps stehen mit Namen darin („● Einsatz läuft · FT1, FT2 · 1 Schiff“), darüber oder wenn die Breite nicht reicht die Anzahl; Schiffe und Schiffsgruppen als Anzahl.
 14. Liegen zwei Orte mit Lage auf derselben Weltkarte, trägt ihr gemeinsamer Marker beide (Zähler über beide Orte, Hinweis je Ort), nicht nur den ersten.
@@ -114,7 +114,11 @@ Prüfung: (a) steht im neuen `playtest_einsatz_rueckweg_abbruch_verifier` (erbt 
 
 ## Ergebnis
 
-Umgesetzt am 05.12.2026. Jeder Lauf headless in eigenem Wegwerfprofil; „vorher“ mit dem Code aus Commit `f5c47ccbc`, „nachher“ mit dem umgesetzten Stand.
+### Erste Fassung (05.12.2026)
+
+Jeder Lauf headless in eigenem Wegwerfprofil; „vorher“ mit dem Code aus Commit `f5c47ccbc`, „nachher“ mit Commit `3ba973656`.
+
+Zur Vorher-Zahl des Hauptprüfers: Zwei Zahlen sind gemeldet worden, beide gemessen, aber an verschiedenen Prüferfassungen. Die alte Fassung des Prüfers (vor `f5c47ccbc`, B und C nur als offene Punkte) ergab laut Auftrag `passed=47 failed=0 offen=2`, Exit 3. Die in `f5c47ccbc` neu geschriebene Fassung ergab gegen den alten Code `passed=47 failed=12 offen=0`, Exit 1. Die Tabelle nennt die zweite, weil sie zum Nachherwert derselben Fassung gehört.
 
 | Verifier | Vorher | Nachher |
 |---|---|---|
@@ -126,15 +130,48 @@ Umgesetzt am 05.12.2026. Jeder Lauf headless in eigenem Wegwerfprofil; „vorher
 | `playtest_schiff_ohne_lz_lage_verifier` | 8/0 | 8/0 |
 | `mission_hud_o10_verifier` | 298 Prüfungen, 0 Fehler | 298 Prüfungen, 0 Fehler |
 | `review_r13_event_log_verifier` | 43/0 | 43/0 |
-| `homebase_menu_layout_verifier` | vorbestehend kaputt (FAIL „Datenterminal“, SCRIPT ERROR Zeile 290, hängt) | unverändert gleich; beobachtete Leiste enthält den unsichtbaren Eintrag „Zum Einsatz“ nicht |
+| `homebase_menu_layout_verifier` | vorbestehend kaputt (FAIL „Datenterminal“, SCRIPT ERROR Zeile 290, hängt) | unverändert gleich |
 
-In keinem Nachherlauf steht `SCRIPT ERROR` oder `Parse Error` (außer dem vorbestehenden in `homebase_menu_layout_verifier`). Die RID-Leak-Meldungen am Ende von `homebase_shell_verifier` stehen vorher wie nachher.
+### Nacharbeit (05.12.2026)
 
-Bildbeleg (sichtbar, Forward+/Vulkan, 1280×720, Probe `scripts/tests/einsatz_rueckweg_capture.gd`):
+Rot gegen den Code aus `3ba973656` (Wegwerfprofile `sb_rueckweg_22/23`), grün gegen `e0aa26dcd` (`sb_rueckweg_24/25`):
 
-- `docs/qa/einsatz_rueckweg_20261205/01_basisleiste_zum_einsatz_1280x720.png`: Basisansicht nach „Basis“ aus der Einsatzleiste. „Zum Einsatz“ steht als oberster Eintrag der ausgeklappten Basisleiste über „Smart Mobile“. Rechts oben „Entermesser 1 · Im Einsatz“.
-- `docs/qa/einsatz_rueckweg_20261205/02_sternkarte_marker_1280x720.png`: Sternkarte in der Basis. Unter dem Ortsschild „Aschental“ steht die grün umrandete Plakette „● Einsatz läuft · 1 Trupp · 1 Schiff“. Rechts im Ortspanel der grüne Block „Aschental · Einsatz läuft · 1 Trupp · 1 Schiff“ mit „Auftrag: Satellitendaten bergen“, „Trupps: FT1 (2)“, „Schiffe: Entermesser 1“ und dem Knopf „Zum Einsatz: Aschental“; darunter weiter „Ansehen: Aschental“.
+| Verifier | Vorher (rot) | Nachher |
+|---|---|---|
+| `playtest_einsatz_rueckweg_verifier` | `passed=90 failed=10 offen=0`, Exit 1; dazu ein `SCRIPT ERROR` (`bool(null)` im Prüfer, weil `_return_to_map` noch fehlte; danach im Prüfer behoben, vor dem Commit `8819b7fd9`, dieser bereinigte Stand lief nicht mehr rot) | `passed=104 failed=0 offen=0`, Exit 0 |
+| `playtest_einsatz_rueckweg_abbruch_verifier` (neu) | `passed=47 failed=8 offen=0`, Exit 1: nach `abandon_job` weiter „Einsatz läuft · 1 Trupp · 1 Schiff“, Knopf „Zum Einsatz“, Hinweis „Zurück zum laufenden Einsatz: Aschental“ | `passed=55 failed=0 offen=0`, Exit 0 |
+| `homebase_shell_verifier` | 107/0 | 107/0, Exit 0 |
+| `star_map_o9_verifier` | 222/0 | 222/0, Exit 0 |
+| `star_map_ui_verifier` | 146/0 | 146/0, Exit 0 |
+| `review_v4_star_map_verifier` | 77/0 | 77/0, Exit 0 |
+| `playtest_schiff_ohne_lz_lage_verifier` | 8/0 | 8/0, Exit 0 |
+| `mission_hud_o10_verifier` | 298 Prüfungen, 0 Fehler | 298 Prüfungen, 0 Fehler, Exit 0 |
+| `review_r13_event_log_verifier` | 43/0 | 43/0, Exit 0 |
+| `homebase_menu_layout_verifier` | vorbestehend kaputt | erste 14 Logzeilen gleich, hängt wie vorher (Timeout) |
+
+Rot gesehene echte Fälle: Abbruch (siehe oben) und „Heimkehr nach Erfolg“: Auftrag `pending_upload`, Schiff in der Basis gelandet, trotzdem Lage `satellite_crash`, Basisknopf „Zurück zum laufenden Einsatz: Aschental“. Nachher in beiden Fällen keine falsche Lage. Der Ortseintrag in `location_runtimes` bleibt nach der Heimkehr tatsächlich bestehen (`RUECKWEG_G ortseintrag_bleibt=true`).
+
+Die Heimkehr läuft wie in den grünen Bedienfall-Prüfern: Landung über `playtest_bedienfaelle_landing_base` (Landeplatz neben dem Standarddeck statt des seit der Klippenrevision blockierten Kartenklicks), dann `_move_and_use` für `satellite_data` und `ship_return`, Heimflug über `space_start_quantum` und `space_land_homebase` aus `campaign_chapter_one_sortie_verifier._wait_homebase`.
+
+**Messung (Kriterium 16)**, headless, je 200 Aufrufe bzw. 40 kalte Aufrufe; die echte Einsatzinstanz wird dafür synchron unter Zusatzkennungen im Ortsregister eingetragen und vor dem nächsten Bild wieder ausgetragen:
+
+| geladene Orte | vor der Nacharbeit (jeder Aufruf fragt jeden Controller) | kalt (Cache leer, höchstens einmal je 0,5 s und Ort) | im Takt (Cache warm) |
+|---|---|---|---|
+| 1 | 0,097 ms | 0,108 ms | 0,009 ms |
+| 5 | 0,516 ms | 0,575 ms | 0,031 ms |
+| 10 | 1,027 ms | 1,313 ms | 0,061 ms |
+
+Die Controller-Abfrage allein kostet rund 0,09–0,10 ms je Ort. Weil das bei 10 Orten über einer Millisekunde liegt und die Sternkarte mit 10 Hz fragt, liest `get_location_runtime_snapshot` die Trupps je Ort jetzt höchstens alle 500 ms neu (`_location_presence_cache`, Schlüssel Ort und Instanz; Einträge verschwinden mit dem Ort). Das ist ein abgeleiteter Anzeigecache, kein neuer Zustandsbesitzer; die Wahrheit bleibt der Controller. Folge: Die Truppanzeige kann bis zu 0,5 s nachlaufen. Eine vorhandene Revisionsnummer für Truppänderungen gibt es im Controller nicht; die Signaturen der Truppkarten sind selbst teurer als die Abfrage.
+
+### Bildbeleg (Nacharbeit)
+
+Sichtbar, Forward+/Vulkan, 1280×720, Probe `scripts/tests/einsatz_rueckweg_capture.gd` (Exit 0, 48/0). Die Bilder ersetzen die der ersten Fassung.
+
+- `docs/qa/einsatz_rueckweg_20261205/01_basisleiste_zum_einsatz_1280x720.png`: Basisansicht nach „Basis“ aus der Einsatzleiste. Oberster Leisteneintrag „Zum Einsatz“ mit Fadenkreuz-Zeichen (`ziel`, Flugdeck behält sein eigenes Zeichen) und einem kleinen grünen Punkt rechts im Eintrag. Rechts oben „Entermesser 1 · Im Einsatz“.
+- `docs/qa/einsatz_rueckweg_20261205/02_sternkarte_marker_1280x720.png`: Sternkarte in der Basis. Am Aschental-Marker der grüne Ring; die Plakette „● Einsatz läuft · FT1 · 1 Schiff“ steht über dem Neralis-Sechseck (unter dem Ortsschild war der Platz durch die Schiffsmarke „Entermesser 1“ belegt) und überdeckt kein Schild. Rechts im Ortspanel der grün umrandete Block: Titel „Aschental“, darunter grün „Einsatz läuft · 1 Trupp · 1 Schiff“ in einer Zeile, „Auftrag: Satellitendaten bergen“, „Trupps: FT1 (2)“, „Schiffe: Entermesser 1“ und der Knopf „Zum Einsatz: Aschental“; darunter weiter „Ansehen: Aschental“.
+
+Nur kopflos geprüft, nicht im Bild: Abbruch („Kräfte vor Ort“, „Zum Ort“), Heimkehr nach Erfolg, mehrere Lagen (nachgebaut), Plakette mit Truppnamen bei mehreren Trupps.
 
 Beobachtungen im Bild, nicht Teil dieses Tasks: Der Tutorialhinweis „Mission 1 · Schritt 13/24“ verdeckt in beiden Aufnahmen die Mitte oben; die Kopfzeile nennt „0 Schiffe, 1 unterwegs“, obwohl das Schiff am Einsatzort gelandet ist.
 
-Offen bleibt: Besatzung fliegender Schiffe (siehe Risiken), eine echte Einsatzgruppe (gibt es im Datenmodell nicht) und eine sichtbare Prüfung der eigenständigen Sternkarte außerhalb der Basis (nur über denselben `StarMapScreen` abgedeckt).
+Offen bleibt: Besatzung fliegender Schiffe (siehe Risiken), eine echte Einsatzgruppe (gibt es im Datenmodell nicht), Heimkehr nach einem Abbruch (nur Abbruch mit Kräften am Ort ist echt geprüft), ein zweiter echter gleichzeitiger Einsatz (Mehrfachlage nur nachgebaut) und eine sichtbare Prüfung der eigenständigen Sternkarte außerhalb der Basis (nur über denselben `StarMapScreen` abgedeckt).

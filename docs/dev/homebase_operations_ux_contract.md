@@ -122,7 +122,8 @@ focus_location in genau diese Instanz zurueck: keine neue Instanz, dieselbe Uhr.
 laufender Auftrag vor blosser Anwesenheit, darunter der zuletzt gefuehrte zuerst. Der Hinweis
 nennt den Ort. Gibt es mehr als eine Lage, zeigt der Eintrag ihre Zahl als Abzeichen, der
 Hinweis nennt alle Orte, und ein Klick oeffnet die Sternkarte (dort hat jeder Ort seinen Knopf);
-fuer "Zum Einsatz: <Ort>" ist der Name in der Leiste zu schmal.
+"Zum Einsatz: <Ort>" passt bei laengeren Ortsnamen nicht in die Leiste (gemessen 142 px Platz,
+"Zum Einsatz: Shady Research Lab" 190 px), und der Weg soll nicht von der Namenslaenge abhaengen.
 Ist niemand mehr dort und laeuft kein Auftrag, ist der Eintrag nicht sichtbar, auch wenn die
 Ortsinstanz geladen bleibt. Quelle ist die Leseprojektion
 location_runtimes des Ablaufs; die Leiste speichert keinen Einsatzzustand und aktualisiert
