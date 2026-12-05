@@ -12744,3 +12744,16 @@ Task `docs/tasks/MODELLGROESSEN_ZENTRAL_2026_12_05.md` (Abschnitt Restplan Teil 
 - Pruefung (headless): `gm01_yard_plateaus_verifier` alte Karte 6/7, neu 13/0. Gruen: `gm01_frontier_map_edge` 58/0, `cover_radius` 29/0, `cover_score_cache` 51/0, `gm01_hex_hpa_pruning` 332/0, `gm01_stable_astar_frontier` 114/0, `cliff_foot` 55/0, `reference_polish_r3_20261106_world_dressing` 45/0, `mission_scenario_validation` 37/0, `field_scale_regional` 61/0, `field_fixtures` 112/0, `field_outpost_sites` 18/0, `field_standard_pads` 94/0. Vorbestehend rot mit gleichen Fehlzeilen wie auf main: `gm01_frontier_editor_guard` 21/3, `gm01_frontier_hex_fow` 51/1, `gm01_frontier_hex_minimap` 7/1, `task_1179_ground_mission_objective_playthrough` 18/2. `gm01_frontier_rebuild` main 68/9, jetzt 72/5 (die fuenf sind eine Teilmenge der neun).
 - Bildbeleg: `docs/tasks/gm01_mitte_plateaus_2026_12_05/` (`ganz_gm01_vorher.png`, `ganz_gm01_nachher.png`, `vergleich_ganz.png`), Kamera wie `ganz_gm01.png`. Task: `docs/tasks/GM01_MITTE_PLATEAUS_LICHTEN_2026_12_05.md`.
 - Offen fuer den Playtest: freiere Sichtlinien ueber den Hof; ob die Raender gleichmaessig genug wirken.
+
+
+## Hauptmenue: linke Seite lesbar, Gefecht-Feld als ruhige Tafel (05.12.2026)
+
+Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claude/sleepy-liskov-0f4670`. Nur Darstellung.
+- Verlauf in Tinte hinter der Menueleiste (`MenuScrim`, 1040 px, links 0,90, ab x 1040 frei); Gesicht im Bild bleibt frei.
+  Schwaechste Menueschrift auf „Vor dem Aufbruch“ 1,38:1 -> 7,14:1, auf „Rampe mit Mond“ 8,22:1.
+- Gefecht-Feld: halbtransparente Tafel (86 %), Innenabstand 24, Kartenname als Ueberschrift, Vorschau in dunkler Mulde,
+  Legende als Farbpunkte, Angaben als Bezeichnung/Wert-Raster, „Gefecht starten“ dunkel mit Ocker-Strich, rechtsbuendig.
+  Bedienlogik unveraendert.
+- Pruefer `main_menu_readability_probe` 25/0 (ohne Verlauf rot), `skirmish_map_preview_probe` 62/0,
+  `skirmish_prepared_starts_test` 209/0, `main_menu_background_rotation_verifier` 23/0, `task_199_main_menu_shell_background_image_verifier` 52/0.
+- Bilder: `docs/qa/hauptmenue_lesbarkeit_gefecht_feld_20261205/` (vorher/nachher, 1280x720 und 1920x1080).
