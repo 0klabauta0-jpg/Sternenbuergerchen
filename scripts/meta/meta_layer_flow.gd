@@ -176,6 +176,12 @@ var _campaign_tutorial: Control
 var _active_singleplayer_identity: Dictionary = {}
 var _location_registry = preload("res://scripts/mission/location_runtime_registry.gd").new()
 var _location_contexts: Dictionary = {}
+## Lesecache der Trupps je Ortsinstanz fuer get_location_runtime_snapshot (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05, Kriterium 16):
+## "<ort>:<instance_id>" -> {msec, fireteams}. Abgeleitete Anzeige, kein Zustand; Wahrheit bleibt der Controller der Instanz. Gemessen
+## kostet die Abfrage am Controller rund 0,1 ms je Ort; die Sternkarte fragt mit 10 Hz. Neu gebildet wird hoechstens alle
+## LOCATION_PRESENCE_REFRESH_MSEC (Takt der Basis-Kopfzeile).
+const LOCATION_PRESENCE_REFRESH_MSEC := 500
+var _location_presence_cache: Dictionary = {}
 var _craft_location_runtime: Dictionary = {}
 var _view_craft_by_location: Dictionary = {} # UI selection only; never a visit/travel identity.
 var _polisa_handoff_requests: Dictionary = {}
@@ -11058,6 +11064,8 @@ func get_mission_for_craft(craft_id: String) -> Node:
 
 func get_location_runtime_snapshot() -> Array:
 	var result: Array=[]
+	var now:=Time.get_ticks_msec()
+	var seen: Dictionary={}
 	for id in _location_registry.location_ids():
 		var instance: Node=_location_registry.get_location(String(id))
 		var visitors: Array=[]
@@ -11065,11 +11073,23 @@ func get_location_runtime_snapshot() -> Array:
 			if String(_craft_location_runtime[craft])==String(id) and String(_aircraft_location_by_craft.get(craft,""))=="mission": visitors.append(craft)
 		# Rueckweg/Sternkarte (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): abgeleitete Lesefelder, kein neuer Zustand.
 		# active = zuletzt gefuehrter Einsatz; job_id aus der Ortsidentitaet; fireteams vom Controller der Instanz (wie die Truppkarten).
-		var controller: Node=instance.get_node_or_null("TacticalController")
-		var fireteams: Array=Array(controller.call("get_location_presence_snapshot")) if controller!=null and controller.has_method("get_location_presence_snapshot") else []
+		var cache_key:="%s:%d" % [String(id),instance.get_instance_id()]
+		var fireteams: Array=_location_presence_fireteams(instance, cache_key, now)
+		seen[cache_key]=true
 		var job_id:=String(Dictionary(instance.get_meta("singleplayer_mission_identity",{})).get("job_id",""))
 		result.append({"location_id":id,"instance_id":"location:%s:%d" % [id,instance.get_instance_id()],"craft_ids":visitors,"focused":instance==_active_mission and _current_meta_view=="mission","runtime_active":instance.process_mode!=Node.PROCESS_MODE_DISABLED,"active":instance==_active_mission,"job_id":job_id,"fireteams":fireteams})
+	for cached_id in _location_presence_cache.keys():
+		if not seen.has(cached_id): _location_presence_cache.erase(cached_id)
 	return result
+
+## Trupps am Ort (Controller der Instanz), hoechstens alle LOCATION_PRESENCE_REFRESH_MSEC neu gelesen; Kopie fuer den Aufrufer.
+func _location_presence_fireteams(instance: Node, key: String, now: int) -> Array:
+	var cached: Dictionary=_location_presence_cache.get(key,{})
+	if not cached.is_empty() and now-int(cached.msec)<LOCATION_PRESENCE_REFRESH_MSEC: return Array(cached.fireteams).duplicate(true)
+	var controller: Node=instance.get_node_or_null("TacticalController")
+	var fireteams: Array=Array(controller.call("get_location_presence_snapshot")) if controller!=null and controller.has_method("get_location_presence_snapshot") else []
+	_location_presence_cache[key]={"msec":now,"fireteams":fireteams}
+	return fireteams.duplicate(true)
 
 func _remember_location(instance: Node) -> void:
 	if not is_instance_valid(instance): return

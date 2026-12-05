@@ -7,7 +7,7 @@ extends PanelContainer
 ##   icon        Texture2D (z. B. UiShellIcons.get_icon("base")); die Farbe setzt die Leiste über modulate.
 ##   parent_id   macht den Eintrag zum Unterpunkt (16 eingerückt, sonst gleich).
 ##   new_group   setzt 12 zusätzlichen Abstand davor (zu den 4 Abstand zwischen Einträgen).
-## set_badge(id, text)   set_active(id)   Signale entry_pressed(id), collapsed_changed(collapsed).
+## set_badge(id, text)   set_label(id, text)   set_active(id)   Signale entry_pressed(id), collapsed_changed(collapsed).
 ## Aktiv = Grund SURFACE_3, Rand AMBER, Schrift TEXT; sonst Grund SURFACE_1, Rand LINE, Schrift und Zeichen TEXT_MUTED.
 ## Kein Streifen, kein Vollrahmen in Amber außer dem Rand des aktiven Eintrags. set_active ruft kein entry_pressed auf.
 ## "Einklappen" steht als letzter Eintrag unten; eingeklappt zeigt der Knopf nur das Doppelpfeil-Zeichen.
@@ -136,6 +136,15 @@ func set_badge(id: String, text: String) -> void:
 	if not _entries.has(id):
 		return
 	(_entries[id] as Dictionary)["badge_text"] = text
+	_apply_state()
+
+
+## Name eines Eintrags aendern (Label und eingeklappter Hinweis); gleicher Text = nichts.
+func set_label(id: String, text: String) -> void:
+	if not _entries.has(id) or String((_entries[id] as Dictionary)["label"]) == text:
+		return
+	(_entries[id] as Dictionary)["label"] = text
+	((_entries[id] as Dictionary)["name"] as Label).text = text
 	_apply_state()
 
 

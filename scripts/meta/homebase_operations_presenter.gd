@@ -30,7 +30,8 @@ const DEVICE_MIN_BOARD_H: float = 300.0
 const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
 ## Leiste: Kennung, Name, Elternpunkt, neue Gruppe, Knotenname (Altnamen fuer Hinweispfeile und Pruefer). Reihenfolge wie vor O5b.
 ## "shop" (Aufbau & Einkauf) gibt es nur im Punktemodus (Skirmish).
-## "einsatz" (Zum Einsatz, EINSATZ_RUECKWEG_STERNKARTE_2026_12_05) steht ganz oben und ist nur sichtbar, solange ein Einsatz laeuft.
+## "einsatz" (Zum Einsatz / Zum Ort, EINSATZ_RUECKWEG_STERNKARTE_2026_12_05) steht ganz oben und ist nur sichtbar, solange ein
+## geladener Ort einen laufenden Auftrag oder eigene Kraefte hat. Eigenes Zeichen "ziel", gruener Punkt "laeuft" bei laufendem Auftrag.
 const RAIL_ENTRIES: Array = [
 	["einsatz", "Zum Einsatz", "", false, "ReturnToMission"],
 	["jobs", "Smart Mobile", "", false, "Navigate_jobs"], ["base", "Basis", "", true, "Navigate_base"],
@@ -199,9 +200,13 @@ var _columns_host: Control
 var _shell_overlay: Control
 var _shell_header: Control
 var _shell_rail: Control
-## Leisteneintrag "Zum Einsatz" und sein Ziel (Orts-ID aus location_runtimes; nur Anzeige, kein Einsatzzustand).
+## Leisteneintrag "Zum Einsatz"/"Zum Ort" und sein Ziel (Orts-ID aus location_runtimes; nur Anzeige, kein Einsatzzustand).
+## Bei mehr als einer Lage fuehrt er in die Sternkarte (_return_to_map); _return_signature verhindert unnoetiges Neusetzen.
 var _return_entry: Button
+var _return_dot: Panel
 var _return_location_id: String = ""
+var _return_to_map: bool = false
+var _return_signature: String = ""
 var _shell_area: Control
 var _shell_side: Control
 var _shell_drawer: Control
@@ -462,7 +467,7 @@ func _build_shell() -> void:
 	body.add_child(_shell_rail)
 	for entry: Array in RAIL_ENTRIES:
 		var id: String = String(entry[0])
-		var icon_id: String = "build" if id == "shop" else ("mission" if id == "einsatz" else id)
+		var icon_id: String = "build" if id == "shop" else ("ziel" if id == "einsatz" else id)
 		_shell_rail.call("add_entry", id, SHELL_ICONS.get_icon(icon_id), String(entry[1]), "", String(entry[2]), bool(entry[3]))
 		var button: Button = _shell_rail.call("entry_button", id)
 		# Altnamen fuer Hinweispfeile (data/campaign_hint_arrows.json) und Pruefer.
@@ -477,6 +482,15 @@ func _build_shell() -> void:
 	(_shell_rail.call("entry_button", "shop") as Button).get_parent().visible = false
 	_return_entry = _shell_rail.call("entry_button", "einsatz") as Button
 	_return_entry.get_parent().visible = false
+	# Gruener Punkt "laeuft" im Gruen der Sternkarten-Plakette; eigener Knoten am Knopf, aendert keine Leistenstile.
+	_return_dot = Panel.new()
+	_return_dot.name = "LaeuftPunkt"
+	_return_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_return_dot.tooltip_text = "läuft"
+	_return_dot.add_theme_stylebox_override("panel", THEME.new_box(UiTokens.GREEN, UiTokens.GREEN, 0, Vector4.ZERO, RETURN_DOT_SIZE / 2))
+	_return_dot.visible = false
+	_return_entry.add_child(_return_dot)
+	_place_return_dot()
 	for hidden_id: String in HIDDEN_RAIL_IDS:
 		(_shell_rail.call("entry_button", hidden_id) as Button).get_parent().visible = false
 	for key in ["jobs", "map"]:
@@ -593,6 +607,7 @@ func _on_rail_entry(id: String) -> void:
 func _on_rail_collapsed(collapsed: bool) -> void:
 	_nav_collapsed = collapsed
 	_apply_nav_collapsed()
+	_place_return_dot()
 
 
 ## Sichtbarer aktiver Leisteneintrag: Personal, Trupp und Lager zeigen alle "Leute & Material" (personnel).
@@ -2905,25 +2920,68 @@ func _style(background: Color, border: Color) -> StyleBoxFlat:
 	return THEME.new_box(background, border, 1, Vector4(8, 6, 8, 6))
 
 
-## Basisleiste "Zum Einsatz" (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): sichtbar nur, solange ein geladener Ort einen Auftrag oder
-## eigene Kraefte hat (Leseprojektion location_runtimes des Ablaufs). Laeuft im Kopfzeilentakt; aendert nur bei Wechsel etwas.
+## Basisleiste "Zum Einsatz"/"Zum Ort" (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): sichtbar nur, solange ein geladener Ort einen
+## laufenden Auftrag (Status active) oder eigene Kraefte hat (Leseprojektion location_runtimes + campaign.jobs). Ziel: laufender
+## Auftrag vor blosser Anwesenheit. Mehr als eine Lage: Abzeichen mit der Zahl, Hinweis mit allen Orten, Klick oeffnet die
+## Sternkarte (fuer "Zum Einsatz: <Ort>" ist der Name in der 208-px-Leiste zu schmal). Kopfzeilentakt; setzt nur bei Wechsel.
 func _update_return_entry(singleplayer: Dictionary) -> void:
 	if _return_entry == null:
 		return
-	var target: Dictionary = PRESENCE.return_target(PRESENCE.project(singleplayer))
+	var presence: Dictionary = PRESENCE.project(singleplayer)
+	var target: Dictionary = PRESENCE.return_target(presence)
 	var location_id: String = String(target.get("location_id", ""))
 	var shown: bool = not location_id.is_empty()
+	var any_running: bool = false
+	var places: PackedStringArray = []
+	for id: Variant in presence:
+		any_running = any_running or bool(Dictionary(presence[id]).get("running", false))
+		places.append(String(Dictionary(presence[id]).get("place_name", id)))
+	var multiple: bool = presence.size() > 1
+	var signature: String = "%s|%s|%s|%s" % [location_id, str(any_running), str(bool(target.get("running", false))), ",".join(places)]
 	if _return_entry.get_parent().visible != shown:
 		_return_entry.get_parent().visible = shown
-	if location_id == _return_location_id:
+	if signature == _return_signature:
 		return
+	_return_signature = signature
 	_return_location_id = location_id
+	_return_to_map = multiple
+	var running: bool = any_running if multiple else bool(target.get("running", false))
+	var label: String = "Zum Einsatz" if running else "Zum Ort"
+	_shell_rail.call("set_label", "einsatz", label)
+	_return_entry.set_meta("nav_label", label)
+	_shell_rail.call("set_badge", "einsatz", str(presence.size()) if multiple else "")
+	_return_dot.visible = shown and running
 	var place: String = String(target.get("place_name", location_id))
-	_set_nav_tip(_return_entry, ("Zurück zum laufenden Einsatz: %s" if bool(target.get("running", false)) else "Zurück zum Einsatz am Ort: %s") % place if shown else "")
+	var tip: String = ""
+	if multiple:
+		tip = "%s an %d Orten: %s · öffnet die Sternkarte" % ["Laufende Einsätze und eigene Kräfte" if any_running else "Eigene Kräfte", presence.size(), ", ".join(places)]
+	elif shown:
+		tip = ("Zurück zum laufenden Einsatz: %s" if running else "Zurück zu deinen Kräften am Ort: %s") % place
+	_set_nav_tip(_return_entry, tip)
 
 
-## Fuehrt ueber den vorhandenen Befehl focus_location in dieselbe Einsatzinstanz zurueck (kein neuer Einsatz).
+## Punkt "laeuft": ausgeklappt rechts mittig im Eintrag, eingeklappt unten rechts (oben rechts sitzt der Abzeichen-Punkt der Leiste).
+const RETURN_DOT_SIZE: int = 8
+func _place_return_dot() -> void:
+	if _return_dot == null:
+		return
+	var inset: float = float(UiTokens.SPACE_4) if _nav_collapsed else float(UiTokens.SPACE_8)
+	_return_dot.anchor_left = 1.0
+	_return_dot.anchor_right = 1.0
+	_return_dot.anchor_top = 1.0 if _nav_collapsed else 0.5
+	_return_dot.anchor_bottom = _return_dot.anchor_top
+	_return_dot.offset_left = -(RETURN_DOT_SIZE + inset)
+	_return_dot.offset_right = -inset
+	_return_dot.offset_top = -(RETURN_DOT_SIZE + inset) if _nav_collapsed else -RETURN_DOT_SIZE * 0.5
+	_return_dot.offset_bottom = _return_dot.offset_top + RETURN_DOT_SIZE
+
+
+## Fuehrt ueber den vorhandenen Befehl focus_location in dieselbe Ortsinstanz zurueck (kein neuer Einsatz); bei mehreren Lagen in
+## die Sternkarte, wo jeder Ort seinen eigenen Knopf hat.
 func _return_to_mission() -> void:
+	if _return_to_map:
+		_navigate_from_sidebar("map")
+		return
 	if _return_location_id.is_empty():
 		return
 	_act("focus_location", {"location_id": _return_location_id})

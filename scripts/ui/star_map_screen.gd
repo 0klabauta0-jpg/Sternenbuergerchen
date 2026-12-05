@@ -1147,14 +1147,12 @@ func refresh(snapshot: Dictionary = {}) -> void:
 				if not all_goods.has(good): all_goods.append(good)
 		marker["tags"] = all_tags
 		marker["goods"] = all_goods
-		# Rueckweg/Lage: eigene Kraefte an einem Ort der Karte tragen ihre Lagezeile in den Marker (leer = kein Ring).
-		var marker_presence: Dictionary = {}
+		# Rueckweg/Lage: eigene Kraefte an Orten dieser Karte tragen ihre Lage in den Marker (leer = kein Ring); mehrere Orte derselben
+		# Weltkarte werden zusammengefasst, keiner faellt weg.
+		var here_entries: Array = []
 		for id: String in entry.locations:
-			if _presence.has(id):
-				var here: Dictionary = _presence[id]
-				marker_presence = {"location_id": id, "line": String(here.line), "running": bool(here.running), "details": String(here.details)}
-				break
-		marker["presence"] = marker_presence
+			if _presence.has(id): here_entries.append(_presence[id])
+		marker["presence"] = PRESENCE.merge(here_entries)
 		marker_locations[entry_id] = marker
 	_canvas.call("set_location_snapshot",marker_locations)
 	_update_reach_ring()
@@ -1185,7 +1183,8 @@ func refresh(snapshot: Dictionary = {}) -> void:
 func get_presence_snapshot() -> Dictionary:
 	return _presence.duplicate(true)
 
-## Ortspanel-Bloecke je Ort mit Lage: Kopfzeile, Trupps/Schiffe und "Zum Einsatz: <Ort>". Bloecke entstehen/verschwinden nur,
+## Ortspanel-Bloecke je Ort mit Lage: Ort, Lagezeile, Trupps/Schiffe und "Zum Einsatz: <Ort>" (laufender Auftrag) bzw.
+## "Zum Ort: <Ort>" (nur Kraefte). Bloecke entstehen/verschwinden nur,
 ## wenn sich die Orte aendern; sonst werden nur Texte gesetzt, wenn sie sich unterscheiden.
 func _sync_presence_rows() -> void:
 	if _presence_list == null: return
@@ -1206,6 +1205,10 @@ func _sync_presence_rows() -> void:
 			var title := _label("", UiTokens.FONT_16, UiTokens.TEXT)
 			title.name = "PresenceTitle"
 			column.add_child(title)
+			# Lagezeile mit geschuetzten Leerzeichen: bricht nur nach "·", nie mitten in "1 Trupp".
+			var status := _label("", UiTokens.FONT_14, UiTokens.GREEN)
+			status.name = "PresenceLine"
+			column.add_child(status)
 			var details := _label("", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
 			details.name = "PresenceDetails"
 			column.add_child(details)
@@ -1215,17 +1218,19 @@ func _sync_presence_rows() -> void:
 			APP_THEME.primary(button)
 			column.add_child(button)
 			_presence_list.add_child(box)
-			_presence_rows[id] = {"box": box, "title": title, "details": details, "button": button}
+			_presence_rows[id] = {"box": box, "title": title, "status": status, "details": details, "button": button}
 		var row: Dictionary = _presence_rows[id]
 		var place := String(here.place_name)
-		var title_text := "%s · %s" % [place, String(here.line)]
-		if (row.title as Label).text != title_text: (row.title as Label).text = title_text
+		if (row.title as Label).text != place: (row.title as Label).text = place
+		var status_text := PRESENCE.wrap_safe(String(here.line))
+		if (row.status as Label).text != status_text: (row.status as Label).text = status_text
 		if (row.details as Label).text != String(here.details): (row.details as Label).text = String(here.details)
 		(row.details as Label).visible = not String(here.details).is_empty()
-		var button_text := "Zum Einsatz: " + place
+		var running := bool(here.running)
+		var button_text := ("Zum Einsatz: " if running else "Zum Ort: ") + place
 		if (row.button as Button).text != button_text:
 			(row.button as Button).text = button_text
-			(row.button as Button).tooltip_text = "Zurück in den laufenden Einsatz an diesem Ort (dieselbe Einsatzinstanz, kein neuer Einsatz)"
+			(row.button as Button).tooltip_text = "Zurück in den laufenden Einsatz an diesem Ort (dieselbe Einsatzinstanz, kein neuer Einsatz)" if running else "Zu deinen Kräften an diesem Ort (dieselbe Ortsinstanz, kein neuer Einsatz)"
 	var any := not _presence.is_empty()
 	if _presence_list.visible != any: _presence_list.visible = any
 

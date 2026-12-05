@@ -1362,6 +1362,7 @@ func get_location_labels() -> Dictionary:
 		return {}
 	if _catalog_version == 4:
 		_labels_cache = _layout_v4_labels(bounds, blockers)
+		_place_remaining_presence_plates(_labels_cache, bounds, blockers)
 		_labels_signature = signature
 		return _labels_cache
 	var entries_by_body := {}
@@ -1484,6 +1485,7 @@ func get_location_labels() -> Dictionary:
 	for orbit_id in _body_labels:
 		var caption: Label = _body_labels[orbit_id]
 		caption.visible = not captioned.has(String(Dictionary(_orbits.get(orbit_id, {})).get("body_id", "")))
+	_place_remaining_presence_plates(result, bounds, blockers)
 	_labels_cache = result
 	_labels_signature = signature
 	return result
@@ -1544,6 +1546,67 @@ func _place_v4_featured_labels(bounds: Rect2, placed: Array[Rect2], blockers: Di
 			result[id] = _layout_v4_site_label(id, bounds, placed, blockers)
 
 
+## Lage-Plakette (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): hoechstens PRESENCE_PLATE_MAX breit; Text mit Truppnamen, wenn er passt,
+## sonst die Zaehlzeile, notfalls gekuerzt.
+const PRESENCE_PLATE_MAX := 280.0
+const PRESENCE_PLATE_PAD := 34.0
+func _presence_plate_text(presence: Dictionary) -> String:
+	var room := PRESENCE_PLATE_MAX - PRESENCE_PLATE_PAD
+	for candidate: String in [String(presence.get("plate", "")), String(presence.get("line", ""))]:
+		if candidate.is_empty(): continue
+		if ThemeDB.fallback_font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x <= room: return candidate
+	var text := String(presence.get("line", ""))
+	while text.length() > 1 and ThemeDB.fallback_font.get_string_size(text + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x > room:
+		text = text.substr(0, text.length() - 1)
+	return text.strip_edges() + "…" if not text.is_empty() else ""
+
+## Platz fuer die Plakette in der Schildanordnung: unter dem Ortsschild, sonst darueber, sonst unter/neben dem Marker. Traegt sie
+## in label (presence_rect, presence_text) und placed ein; findet sich kein freier Platz, bleibt nur der Ring.
+func _place_presence_plate(id: String, label: Dictionary, bounds: Rect2, placed: Array[Rect2], blockers: Dictionary) -> void:
+	var presence: Dictionary = Dictionary(Dictionary(_locations.get(id, {})).get("presence", {}))
+	if presence.is_empty(): return
+	var text := _presence_plate_text(presence)
+	if text.is_empty(): return
+	var extent := Vector2(ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x + PRESENCE_PLATE_PAD, PLATE_HEIGHT)
+	var anchor := _location_anchor(id)
+	var candidates: Array[Rect2] = []
+	var label_rect: Rect2 = label.get("rect", Rect2())
+	if bool(label.get("visible", false)) and label_rect.has_area():
+		for gap in [8.0, 12.0]:
+			candidates.append(Rect2(Vector2(label_rect.position.x, label_rect.end.y + gap), extent))
+			candidates.append(Rect2(Vector2(label_rect.position.x, label_rect.position.y - gap - extent.y), extent))
+	for gap in [16.0, 24.0]:
+		candidates.append(Rect2(anchor + Vector2(-extent.x * 0.5, gap), extent))
+	var chosen := Rect2()
+	for candidate: Rect2 in candidates:
+		if _stack_option_free(candidate, "", bounds, placed, blockers, false):
+			chosen = candidate
+			break
+	if not chosen.has_area():
+		chosen = _v4_adjacent_rect(anchor, extent, Rect2(anchor - Vector2.ONE * 8.0, Vector2.ONE * 16.0), bounds, placed, blockers, false)
+	if not chosen.has_area(): return
+	placed.append(chosen)
+	label["presence_rect"] = chosen
+	label["presence_text"] = text
+
+## Plaketten fuer Orte, deren Schild nicht ueber _layout_v4_site_label entstand (V2-Stapel, Polisa, verborgene Schilder).
+func _place_remaining_presence_plates(result: Dictionary, bounds: Rect2, blockers: Dictionary) -> void:
+	var placed: Array[Rect2] = []
+	for rect: Rect2 in _stack_rects: placed.append(rect)
+	for pill: Dictionary in _body_pills:
+		if Rect2(pill.get("rect", Rect2())).has_area(): placed.append(pill.rect)
+	for id: Variant in result:
+		var entry: Dictionary = result[id]
+		if bool(entry.get("visible", false)) and Rect2(entry.get("rect", Rect2())).has_area(): placed.append(entry.rect)
+	var ids: Array = result.keys()
+	ids.sort()
+	for id: Variant in ids:
+		var entry: Dictionary = result[id]
+		if Rect2(entry.get("presence_rect", Rect2())).has_area(): continue
+		var before := placed.size()
+		_place_presence_plate(String(id), entry, bounds, placed, blockers)
+		if placed.size() > before: _stack_rects.append(placed[placed.size() - 1])
+
 func _layout_v4_site_label(id: String, bounds: Rect2, placed: Array[Rect2], blockers: Dictionary) -> Dictionary:
 	var anchor := _location_anchor(id)
 	var text := _location_label_text(id)
@@ -1558,8 +1621,11 @@ func _layout_v4_site_label(id: String, bounds: Rect2, placed: Array[Rect2], bloc
 			if not hex.is_empty(): owner_bounds = _polygon_bounds(hex)
 		rect = _v4_adjacent_rect(anchor, _v4_pill_size(text, icons_width), owner_bounds, bounds, placed, blockers, true)
 	if rect.has_area(): placed.append(rect)
-	return {"text":text, "rect":rect, "visible":rect.has_area(), "goods":goods, "unknown_goods":goods.is_empty(),
+	var label := {"text":text, "rect":rect, "visible":rect.has_area(), "goods":goods, "unknown_goods":goods.is_empty(),
 		"anchor":anchor, "attach":_attach_point(rect, anchor) if rect.has_area() else anchor, "priority":_label_priority(id), "depth":1}
+	# Lage-Plakette direkt mit dem Schild reservieren, damit spaeter platzierte Schilder nicht darunter landen.
+	if rect.has_area(): _place_presence_plate(id, label, bounds, placed, blockers)
+	return label
 
 
 func _v4_pill_size(text: String, icons_width: float) -> Vector2:
@@ -1813,8 +1879,9 @@ func _draw_location_labels() -> void:
 		draw_string(ThemeDB.fallback_font, Vector2(x, rect.get_center().y + 5.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
 
 
-## Lage eigener Kraefte (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): gruener Ring am Ortsmarker und darunter eine Plakette mit der
-## Lagezeile (z. B. "Einsatz läuft · 1 Trupp · 1 Schiff"); unter dem Ortsschild, wenn es sichtbar ist. Liest nur "presence" des Orts-Snapshots.
+## Lage eigener Kraefte (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): gruener Ring am Ortsmarker und die Plakette mit der Lage
+## (z. B. "Einsatz läuft · FT1 · 1 Schiff") an ihrem Platz aus der Schildanordnung (get_location_labels: presence_rect/_text).
+## Ohne freien Platz bleibt nur der Ring. Liest nur "presence" des Orts-Snapshots.
 func _draw_presence_marks() -> void:
 	var labels := get_location_labels()
 	var font: Font = ThemeDB.fallback_font
@@ -1823,17 +1890,10 @@ func _draw_presence_marks() -> void:
 		if presence.is_empty(): continue
 		var point := _location_anchor(String(id))
 		draw_arc(point, 11.0, 0.0, TAU, 32, UiTokens.GREEN, 2.0, true)
-		var text := String(presence.get("line", ""))
-		if text.is_empty(): continue
-		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
-		var pill := Rect2(Vector2.ZERO, Vector2(text_size.x + 34.0, PLATE_HEIGHT))
 		var label: Dictionary = Dictionary(labels.get(id, {}))
-		if bool(label.get("visible", false)):
-			var above: Rect2 = label.rect
-			pill.position = Vector2(above.position.x, above.end.y + 4.0)
-		else:
-			pill.position = point + Vector2(-pill.size.x * 0.5, 16.0)
-		pill.position = pill.position.clamp(Vector2.ZERO, (size - pill.size).max(Vector2.ZERO))
+		var pill: Rect2 = label.get("presence_rect", Rect2())
+		var text := String(label.get("presence_text", ""))
+		if not pill.has_area() or text.is_empty(): continue
 		draw_style_box(_plate_box(UiTokens.GREEN), pill)
 		draw_circle(Vector2(pill.position.x + 14.0, pill.get_center().y), 4.0, UiTokens.GREEN, true, -1.0, true)
 		draw_string(font, Vector2(pill.position.x + 24.0, pill.get_center().y + 5.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
