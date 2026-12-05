@@ -12812,3 +12812,14 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - `pirate_buccaneer_1` auf `ground_mission02_128x128`: Startfeld (40,12) → (126,−52), 12 Zeilen unter der Nordkante, Verzögerung weiter 20 s.
 - Prüfer: `air_hostile_aircraft_verifier` 169/0 (10 s, vorher 169/0).
 - Unverändert und offen: Der Freibeuter erfasst Ziele nur innerhalb von `sensor_range` 12 und fliegt nicht von sich aus zur Landezone. Gerechnet rund 30 s Geradeausflug des Spielers von der Landezone bis zur Erfassung (vorher rund 16 s). Kein Einsatzlauf. Task: `docs/tasks/GM02_WACHSEN_512X256_2026_12_05.md`.
+
+## Freibeuter fliegt von selbst an (05.12.2026)
+- Der feindliche Flieger fliegt ohne Sensorkontakt auf das nächste eigene Schiff in der Luft zu. Sein Sollpunkt liegt wie im Kampf `standoff_hex` vor dem Schiff. Ab `sensor_range` 12 übernimmt das bestehende Kampfverhalten unverändert.
+- Ohne eigenes Schiff in der Luft hält er `hold_radius_hex` (4) vor der zuletzt bekannten Landezone. Nach 10 s dreht er wie bisher ab.
+- Neue Werte in `data/combat/air_roles.json` → `hostile_aircraft`: `approach_retarget_hex` 2,0 und `hold_radius_hex` 4,0. Kein eigenes Tempo, er nutzt die vorhandene Lenkung (4,4 Einheiten/s in der Atmosphäre). Die Flugphase wird nicht gespeichert, Speichern bleibt bei fliegendem Gegner gesperrt.
+- Kontakt auf GM02: gerechnet rund 49 s nach dem Start, aus der gemessenen Anfluggeschwindigkeit (Fall 27, 3,78/s mit Beschleunigung) hochgerechnet rund 54 s. Voraussetzung: Der Spieler steht über der Landezone.
+- Prüfer:
+  - `air_hostile_aircraft_verifier` 195/0 (9 s, vorher 169/0). Neu sind die Fälle 24 bis 27 für Anflug, Übergang in den Kampf, Halten und Kontaktzeit. Fall 17 prüft „ohne Lenkung“ jetzt vor dem ersten Takt (20,05 s).
+  - `air_defense_role_verifier` 76/0
+  - `air_sortie_checkpoint_verifier` 249/0
+- Offen für den Playtest: Anflug über GM02-Gelände, tatsächliche Kontaktzeit, Sichtbarkeit des Haltens. Task: `docs/tasks/FREIBEUTER_ANFLUG_2026_12_05.md`.

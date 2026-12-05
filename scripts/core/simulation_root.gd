@@ -9858,11 +9858,24 @@ func _air_hostile_step(source: Node, combat: RefCounted, id: String, config: Dic
 		if not String(nearest.id).is_empty() and float(nearest.distance) <= sensor: target_id = String(nearest.id)
 	state["target"] = target_id
 	if target_id.is_empty():
-		# Kein Ziel: Lage halten (bremsen); die Lenkung wird dafuer nur einmal gesetzt.
+		# Freibeuter-Anflug: ohne Ziel in Sensorreichweite auf das naechste eigene Schiff zu (Sollpunkt wie im Kampf vor dem Schiff);
+		# ohne eigenes Schiff in der Luft hold_radius_hex vor der zuletzt bekannten Landezone halten.
+		if not own.is_empty():
+			var nearest_id := String(_air_hostile_nearest(combat, own, pose.position_plane).id)
+			var sortie: Dictionary = Dictionary(_air_support_sorties.get(nearest_id, {}))
+			if typeof(sortie.get("landing_grid")) == TYPE_VECTOR2I: state["home_plane"] = SPACE_GRID.HEX.axial_to_plane(Vector2(sortie.landing_grid))
+			_air_hostile_head_for(source, id, state, pose, control, combat.get_actor(nearest_id).get_snapshot().position_plane, float(config.get("standoff_hex", 6.0)), "approach", config)
+			return
+		if typeof(state.get("home_plane")) == TYPE_VECTOR2:
+			_air_hostile_head_for(source, id, state, pose, control, state.home_plane, float(config.get("hold_radius_hex", 4.0)), "hold", config)
+			return
+		# Keine Landezone bekannt: Lage halten (bremsen); die Lenkung wird dafuer nur einmal gesetzt.
+		state["phase"] = "hold"
 		if not bool(state.get("holding", false)) and (not control.is_empty() or pose.velocity_plane.length() > 0.05):
 			state["holding"] = bool(source.call("set_air_hostile_control", id, {"target_plane":pose.position_plane}, self).get("ok", false))
 		return
 	state["holding"] = false
+	state["phase"] = "combat"
 	var target_plane: Vector2 = combat.get_actor(target_id).get_snapshot().position_plane
 	var away: Vector2 = pose.position_plane - target_plane
 	var point: Vector2 = target_plane + (away.normalized() if away.length() > 0.001 else Vector2.RIGHT) * float(config.get("standoff_hex", 6.0))
@@ -9884,6 +9897,17 @@ func _air_hostile_step(source: Node, combat: RefCounted, id: String, config: Dic
 		last_shot[slot] = _air_hostile_now
 		shots[slot] = int(shots.get(slot, 0)) + 1
 		_air_hostile_shoot_slot(source, id, target_id, slot)
+
+## Freibeuter-Anflug: Sollpunkt radius vor center auf der eigenen Seite, Nase auf center; neu gesetzt erst, wenn er sich um mehr als
+## approach_retarget_hex verschiebt (oder die Lenkung fehlt). Ein abgelehnter Sollpunkt (Karte, Belegung) wird im naechsten Takt erneut versucht.
+func _air_hostile_head_for(source: Node, id: String, state: Dictionary, pose: Dictionary, control: Dictionary, center: Vector2, radius: float, phase: String, config: Dictionary) -> void:
+	state["holding"] = false
+	state["phase"] = phase
+	var away: Vector2 = pose.position_plane - center
+	var point: Vector2 = center + (away.normalized() if away.length() > 0.001 else Vector2.RIGHT) * radius
+	var old_goal: Dictionary = Dictionary(control.get("goal", {}))
+	if control.is_empty() or Vector2(old_goal.get("target_plane", Vector2.INF)).distance_to(point) > float(config.get("approach_retarget_hex", 2.0)):
+		source.call("set_air_hostile_control", id, {"target_plane":point, "face_plane":center}, self)
 
 ## Takt im Physik-Tick (nur mit Sortie): Auftauchen nach Uhr, danach alle 0,2 s Verhalten (Anflug, Schuss, Abschuss, Sichtung).
 func _advance_air_hostile(delta: float) -> void:

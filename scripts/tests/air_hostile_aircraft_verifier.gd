@@ -67,7 +67,7 @@ func _check(ok: bool, label: String) -> bool:
 
 # ---------------------------------------------------------------- Aufbau
 ## Felder 5..19, Landezone (10,10) (oder laut grids). Alle Schiffe sind Cutlass, starten von Hand und fliegen; spawn: Feld des Gegners.
-func _build(craft_ids: Array[String], spawn: Variant = Vector2i(17, 10), takeoff: bool = true, grids: Dictionary = {}, setup_path: String = "", setup_scenario: Variant = null) -> Dictionary:
+func _build(craft_ids: Array[String], spawn: Variant = Vector2i(17, 10), takeoff: bool = true, grids: Dictionary = {}, setup_path: String = "", setup_scenario: Variant = null, extent: int = 19) -> Dictionary:
 	var loc := "moon_site"
 	var flow := FixFlow.new(); root.add_child(flow)
 	var adapter = ADAPTER.new(); flow.add_child(adapter); adapter._flow = flow
@@ -103,8 +103,8 @@ func _build(craft_ids: Array[String], spawn: Variant = Vector2i(17, 10), takeoff
 		pilot.set_meta("dropship_embarked", true)
 	var vision = FixVision.new(); vision.name = "CombatLoopDriver"; mission.add_child(vision)
 	var transport = FixTransport.new(); transport.name = "TacticalController"; mission.add_child(transport)
-	for q in range(5, 20):
-		for r in range(5, 20): terrain.register_tile(TILE.new({"tile_id":"air:%d:%d" % [q, r], "grid_position":Vector2i(q, r), "explicit_hex_ramps":true}))
+	for q in range(5, extent + 1):
+		for r in range(5, extent + 1): terrain.register_tile(TILE.new({"tile_id":"air:%d:%d" % [q, r], "grid_position":Vector2i(q, r), "explicit_hex_ramps":true}))
 	for id in craft_ids:
 		transport.landed_position[id] = terrain.grid_to_world(Vector2i(grids.get(id, Vector2i(10, 10))))
 	source.tick_counter = 50
@@ -584,7 +584,8 @@ func _case_17() -> void:
 	_check(not bool(with_control.get("ok", true)) and String(with_control.get("reason", "")) == "air_hostile_present", tag + "mit Lenkung: " + str(with_control.get("reason", "ok")))
 	env1.flow.free()
 	var env2: Dictionary = _build(["ship"], Vector2i(19, 19))
-	_tick(env2, 20.2)
+	# Vor dem ersten Verhaltenstakt (ab dann fliegt der Gegner immer an, Freibeuter-Anflug).
+	_tick(env2, 20.05)
 	_check(env2.combat.get_actor(FOE) != null and not Dictionary(env2.combat.get_flight_controls()).has(FOE), tag + "Aufbau: Gegner ohne Lenkung")
 	var without_control: Dictionary = CAPTURE.capture_components(env2.flow, env2.adapter)
 	_check(not bool(without_control.get("ok", true)) and String(without_control.get("reason", "")) == "air_hostile_present", tag + "ohne Lenkung: " + str(without_control.get("reason", "ok")))
@@ -726,6 +727,97 @@ func _case_23() -> void:
 	env.flow.free()
 
 
+## Freibeuter-Anflug: Merkzettel des Gegners (Phase, Ziel).
+func _foe_state(env: Dictionary) -> Dictionary:
+	return Dictionary(Dictionary(env.mission_root.get("_air_hostile_state")).get(FOE, {}))
+
+
+## Fall 24: ausserhalb der Sensorreichweite (15,6 > 12) fliegt der Gegner von selbst an und schiesst vorher nicht.
+func _case_24() -> void:
+	var tag := "[24 Anflug ohne Kontakt] "
+	var env: Dictionary = _build(["ship"], Vector2i(19, 19))
+	_tick(env, 20.05)
+	var start: float = _foe_pose(env).position_plane.distance_to(_pose(env, "ship").position_plane)
+	_check(start > 12.0, tag + "Aufbau: Start ausserhalb der Sensorreichweite: %.2f" % start)
+	var rng_before: int = int(env.source.get("_space_fire_rng"))
+	_tick(env, 0.5)
+	var control: Dictionary = Dictionary(env.combat.get_flight_controls().get(FOE, {}))
+	var goal: Dictionary = Dictionary(control.get("goal", {}))
+	_check(bool(control.get("air_hostile_move", false)) and goal.get("target_plane") is Vector2 and Vector2(goal.target_plane).distance_to(_pose(env, "ship").position_plane) <= 6.5, tag + "Lenkung zum Schiff gesetzt (Sollpunkt vor dem Schiff): " + str(goal))
+	_check(String(_foe_state(env).get("phase", "")) == "approach" and String(_foe_state(env).get("target", "")).is_empty(), tag + "Phase approach, noch kein Ziel: " + str(_foe_state(env).get("phase", "")))
+	_tick(env, 1.0)
+	var later: float = _foe_pose(env).position_plane.distance_to(_pose(env, "ship").position_plane)
+	_check(later < start - 1.0, tag + "kommt naeher: %.2f -> %.2f" % [start, later])
+	_check(int(env.source.get("_space_fire_rng")) == rng_before, tag + "kein Schuss vor dem Kontakt")
+	env.flow.free()
+
+
+## Fall 25: kommt das Schiff in Sensorreichweite, uebernimmt das Kampfverhalten (Ziel, Nase aufs Ziel, Feuer).
+func _case_25() -> void:
+	var tag := "[25 Uebergang Kampf] "
+	var env: Dictionary = _build(["ship"], Vector2i(19, 19))
+	_tick(env, 20.05)
+	var guard := 0
+	while String(_foe_state(env).get("target", "")).is_empty() and guard < 100:
+		guard += 1
+		_tick(env, 0.1)
+	_check(String(_foe_state(env).get("target", "")) == "ship" and String(_foe_state(env).get("phase", "")) == "combat", tag + "Kontakt nach %.1f s Anflug: Ziel ship, Phase combat: %s" % [guard * 0.1, str(_foe_state(env).get("phase", ""))])
+	_tick(env, 0.3)
+	var goal: Dictionary = Dictionary(Dictionary(env.combat.get_flight_controls().get(FOE, {})).get("goal", {}))
+	_check(goal.get("face_plane") is Vector2 and Vector2(goal.face_plane).distance_to(_pose(env, "ship").position_plane) < 0.3, tag + "Nase aufs Ziel wie im Kampf: " + str(goal))
+	var near := INF
+	for _i in range(60):
+		_tick(env, 0.25)
+		_refill(env, "ship")
+		near = minf(near, _foe_pose(env).position_plane.distance_to(_pose(env, "ship").position_plane))
+	_check(int(env.source.get("_space_fire_rng")) != 1, tag + "es wird geschossen")
+	_check(near >= 4.5, tag + "haelt Abstand wie bisher (naehester %.2f)" % near)
+	env.flow.free()
+
+
+## Fall 26: ist kein eigenes Schiff in der Luft, haelt der Gegner hold_radius_hex vor der Landezone und steht dort (bis zum Abdrehen).
+func _case_26() -> void:
+	var tag := "[26 Halten ueber der Landezone] "
+	var env: Dictionary = _build(["ship"], Vector2i(19, 19))
+	var config: Dictionary = env.mission_root._air_role_config("hostile_aircraft")
+	var radius := float(config.get("hold_radius_hex", -1.0))
+	_check(radius > 0.0 and float(config.get("approach_retarget_hex", -1.0)) > 0.0, tag + "Daten: hold_radius_hex und approach_retarget_hex: " + str(config))
+	_tick(env, 20.3)
+	var home: Vector2 = _pose(env, "ship").position_plane
+	_check(bool(env.mission_root.request_air_support_landing("ship").get("ok", false)), tag + "Aufbau: Schiff landet")
+	_tick(env, 8.0)
+	_check(String(_foe_state(env).get("phase", "")) == "hold", tag + "Phase hold: " + str(_foe_state(env).get("phase", "")))
+	var goal: Dictionary = Dictionary(Dictionary(env.combat.get_flight_controls().get(FOE, {})).get("goal", {}))
+	_check(goal.get("target_plane") is Vector2 and absf(Vector2(goal.target_plane).distance_to(home) - radius) < 0.6, tag + "Sollpunkt hold_radius_hex (%.1f) vor der Landezone: %s" % [radius, str(goal.get("target_plane"))])
+	var pos_a: Vector2 = _foe_pose(env).position_plane
+	_check(absf(pos_a.distance_to(home) - radius) < 1.5, tag + "steht nahe am Haltepunkt: %.2f von der Landezone" % pos_a.distance_to(home))
+	_tick(env, 1.0)
+	_check(_foe_pose(env).position_plane.distance_to(pos_a) < 0.5 and _foe_pose(env).velocity_plane.length() < 0.5, tag + "fliegt nicht weiter (%.2f, Tempo %.2f)" % [_foe_pose(env).position_plane.distance_to(pos_a), _foe_pose(env).velocity_plane.length()])
+	_tick(env, 1.5)
+	_check(env.combat.get_actor(FOE) == null and _count(env, "hostile_withdrawn") == 1, tag + "Abdrehen nach 10 s unveraendert")
+	env.flow.free()
+
+
+## Fall 27: Anfluggeschwindigkeit auf einer grossen Pruefkarte, hochgerechnet auf GM02 (Landezone (16,104), Start (126,-52)).
+func _case_27() -> void:
+	var tag := "[27 Kontaktzeit GM02] "
+	var env: Dictionary = _build(["ship"], Vector2i(50, 10), true, {}, "", null, 52)
+	_tick(env, 20.05)
+	var start: float = _foe_pose(env).position_plane.distance_to(_pose(env, "ship").position_plane)
+	var guard := 0
+	while String(_foe_state(env).get("target", "")).is_empty() and guard < 400:
+		guard += 1
+		_tick(env, 0.1)
+	var seconds := guard * 0.1
+	var speed := (start - 12.0) / maxf(seconds, 0.001)
+	var gm02 := GRID.HEX.axial_to_plane(Vector2(126, -52)).distance_to(GRID.HEX.axial_to_plane(Vector2(16, 104)))
+	var contact := 20.0 + (gm02 - 12.0) / maxf(speed, 0.001)
+	print("AIR_HOSTILE_AIRCRAFT INFO: Anflug %.1f Einheiten in %.1f s (%.2f/s); GM02 %.1f Einheiten -> Kontakt rund %.0f s nach dem Start" % [start - 12.0, seconds, speed, gm02, contact])
+	_check(guard < 400 and speed > 3.0, tag + "Anflug bis zum Kontakt mit mehr als 3 Einheiten/s: %.2f" % speed)
+	_check(contact < 60.0, tag + "GM02: Kontakt unter 60 s nach dem Start: %.0f s" % contact)
+	env.flow.free()
+
+
 func _initialize() -> void:
 	_case_1()
 	_case_2()
@@ -752,5 +844,9 @@ func _initialize() -> void:
 	_case_21()
 	_case_22()
 	_case_23()
+	_case_24()
+	_case_25()
+	_case_26()
+	_case_27()
 	print("AIR_HOSTILE_AIRCRAFT passed=%d failed=%d" % [_passed, _failed])
 	quit(1 if _failed else 0)
