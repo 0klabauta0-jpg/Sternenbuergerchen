@@ -153,7 +153,7 @@ func _screen_part() -> void:
 	var debt: Label = screen.find_child("BankruptDebt", true, false) as Label if screen != null else null
 	_check(title != null and title.text == "Pleite", "Bildschirm: Ueberschrift Pleite")
 	_check(message != null and message.text == TEXT_NO_FUEL_NO_MONEY, "Bildschirm: an der Heimatbasis mit -1600 (Tanker dort nicht zustaendig) steht der Satz fuer leeren Tank und fehlendes Geld (%s)" % [message.text if message != null else "fehlt"])
-	_check(debt != null and debt.text.contains("-1600 Cr Schulden"), "Bildschirm: Zeile mit dem Schuldenstand ueber credit_text (%s)" % [debt.text if debt != null else "fehlt"])
+	_check(debt != null and debt.text.contains("-1600 Credits Schulden"), "Bildschirm: Zeile mit dem Schuldenstand ueber credit_text (%s)" % [debt.text if debt != null else "fehlt"])
 	for pair: Array in [["BankruptLoad", "Spielstand laden"], ["BankruptNewCampaign", "Neue Kampagne"], ["BankruptMainMenu", "Zum Hauptmenü"]]:
 		var button: Button = screen.find_child(String(pair[0]), true, false) as Button if screen != null else null
 		_check(button != null and button.text == String(pair[1]), "Bildschirm: Knopf %s mit Text %s" % [pair[0], pair[1]])

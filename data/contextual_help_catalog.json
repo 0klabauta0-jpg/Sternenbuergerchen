@@ -332,13 +332,13 @@
       "screen_id": "settings",
       "area_id": "contextual_help_mode",
       "status": "planned",
-      "title": "Context Help Mode",
+      "title": "Kontexthilfe",
       "compact_lines": [
-        "Controls whether short help popups appear on hover or focus.",
-        "Off, compact and expanded modes change presentation only."
+        "Legt fest, ob beim Überfahren kurze Hilfefenster erscheinen.",
+        "Aus, kurz oder ausführlich. Dein Spiel verändert sich dadurch nicht."
       ],
       "detail_lines": [
-        "This setting must not alter commands, loadouts, character values or mission simulation state."
+        "Befehle, Ausrüstung, Werte deiner Leute und der Einsatz bleiben gleich."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -348,13 +348,12 @@
       "screen_id": "settings",
       "area_id": "fog_of_war_mode",
       "status": "draft",
-      "title": "Fog of War",
+      "title": "Nebel des Krieges",
       "compact_lines": [
-        "Changes how much hidden map information the mission view reveals.",
-        "Uses the existing FoW contract instead of storing UI-side truth."
+        "Legt fest, wie viel der Karte dir im Einsatz verborgen bleibt."
       ],
       "detail_lines": [
-        "Mode names and visibility behavior must match the fog-of-war contracts and runtime resolver."
+        "Sichtbare Gegner hängen weiterhin davon ab, was deine Leute sehen."
       ],
       "target_audience": "returning_player",
       "manual_review": true
@@ -364,13 +363,13 @@
       "screen_id": "shell",
       "area_id": "global_help_button",
       "status": "planned",
-      "title": "Help Mode",
+      "title": "Hilfe",
       "compact_lines": [
-        "Toggles help inspection for the current screen.",
-        "It is a UI overlay control and does not issue gameplay commands."
+        "Schaltet die Hilfe für diesen Bildschirm ein oder aus.",
+        "Fahre über einen Eintrag: Beim Menü steht rechts daneben, was er tut."
       ],
       "detail_lines": [
-        "In off mode it may open a short overview, but hover popups stay disabled until settings change."
+        "Ist die Kontexthilfe aus, kann hier eine kurze Übersicht erscheinen."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -446,7 +445,7 @@
       "status": "ready",
       "title": "Flugdeck",
       "compact_lines": [
-        "Pilot auswählen und den Trupp in das gewählte Landungsschiff einsteigen lassen.",
+        "Pilot auswählen und den Trupp in das gewählte Dropship einsteigen lassen.",
         "Zum Einschiffen die Truppkarte auf das bereitstehende Schiff ziehen."
       ],
       "detail_lines": [
@@ -476,7 +475,7 @@
       "screen_id": "fob",
       "area_id": "fireteams",
       "status": "draft",
-      "title": "Fireteams",
+      "title": "Trupps",
       "compact_lines": [
         "Groups crew into squads for mission staging.",
         "Selection changes the focused team view, not the SimulationRoot directly."
@@ -1899,13 +1898,13 @@
       "screen_id": "settings",
       "area_id": "display",
       "status": "ready",
-      "title": "Display Settings",
+      "title": "Bild und Fenster",
       "compact_lines": [
-        "Controls resolution, window mode and sync behavior.",
-        "Display settings change presentation only."
+        "Auflösung, Fenstermodus und Bildabgleich.",
+        "Ändert nur die Darstellung."
       ],
       "detail_lines": [
-        "They must not alter simulation timing, mission commands or saved roster state."
+        "Einsatz, Befehle und deine Mannschaft bleiben unverändert."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1915,13 +1914,12 @@
       "screen_id": "settings",
       "area_id": "audio",
       "status": "ready",
-      "title": "Audio Settings",
+      "title": "Ton",
       "compact_lines": [
-        "Adjusts master, music and SFX volume.",
-        "The sliders feed the audio bus, not gameplay logic."
+        "Lautstärke für alles, für Musik und für Geräusche."
       ],
       "detail_lines": [
-        "Combat and UI events emit audio requests; these values only scale playback volume."
+        "Die Regler ändern nur, wie laut du Kampf und Menü hörst."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1931,13 +1929,13 @@
       "screen_id": "settings",
       "area_id": "input",
       "status": "ready",
-      "title": "Input Reference",
+      "title": "Steuerung",
       "compact_lines": [
-        "Shows current action prompts and common controls.",
-        "This panel is a reference, not a keybinding editor yet."
+        "Zeigt die Tasten und Mausaktionen des Spiels.",
+        "Hier kannst du noch nichts umbelegen."
       ],
       "detail_lines": [
-        "Changing command behavior still belongs to the command and input contracts."
+        "Wenn du eine Taste suchst, steht sie in dieser Übersicht."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -1947,13 +1945,12 @@
       "screen_id": "settings",
       "area_id": "gameplay",
       "status": "ready",
-      "title": "Gameplay Settings",
+      "title": "Spieleinstellungen",
       "compact_lines": [
-        "Collects UI-facing gameplay options such as FoW and bubbles.",
-        "Settings describe modes; runtime systems still own truth."
+        "Anzeigen im Einsatz: Nebel des Krieges, Sprechblasen und mehr."
       ],
       "detail_lines": [
-        "Use this section to change presentation and feedback preferences before entering play."
+        "Stell hier ein, wie viel du sehen willst, bevor du losspielst."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1963,13 +1960,13 @@
       "screen_id": "settings",
       "area_id": "fog_of_war_off",
       "status": "ready",
-      "title": "FoW Off",
+      "title": "Nebel aus",
       "compact_lines": [
-        "Reveals the mission map without hidden or unexplored masking.",
-        "Useful for debugging or open-information tests."
+        "Die ganze Einsatzkarte ist sichtbar.",
+        "Gut zum Ausprobieren."
       ],
       "detail_lines": [
-        "This mode should not create contacts or enemy knowledge by itself; it only changes visibility."
+        "Gegner werden dadurch nicht entdeckt, nur das Gelände wird gezeigt."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -1979,13 +1976,13 @@
       "screen_id": "settings",
       "area_id": "fog_of_war_known_terrain",
       "status": "ready",
-      "title": "Known Terrain FoW",
+      "title": "Bekanntes Gelände",
       "compact_lines": [
-        "Keeps the terrain readable while unit vision controls contact visibility.",
-        "Good default when learning the map."
+        "Das Gelände bleibt lesbar. Gegner siehst du nur, wenn deine Leute sie sehen.",
+        "Guter Einstieg zum Kennenlernen der Karte."
       ],
       "detail_lines": [
-        "Runtime vision still decides contacts; terrain remains visible so navigation context is not lost."
+        "Du behältst die Orientierung, auch wenn deine Sicht gerade nicht so weit reicht."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1995,13 +1992,13 @@
       "screen_id": "settings",
       "area_id": "fog_of_war_unexplored_blackout",
       "status": "ready",
-      "title": "Blackout FoW",
+      "title": "Unerkundet schwarz",
       "compact_lines": [
-        "Hides unexplored terrain until your units reveal it.",
-        "Use it for stricter reconnaissance play."
+        "Unerkundetes Gelände bleibt schwarz, bis deine Leute es aufdecken.",
+        "Für strengere Erkundung."
       ],
       "detail_lines": [
-        "Known tiles and contacts still come from the FoW runtime, not from UI labels or help text."
+        "Schick Aufklärung voraus, bevor du weiter vorrückst."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -3200,8 +3197,9 @@
         "EINSATZ · Kamera drehen: Q / E. Das dreht die Ansicht und erteilt dem Trupp keinen Blick- oder Bewegungsbefehl.",
         "STERNKARTE · Ausschnitt verschieben: mittlere oder rechte Maustaste halten und ziehen. Zoomen: Mausrad über der Karte.",
         "KAMPAGNE · Speichern: F5 speichert wie „Kampagne speichern“. Geht es nicht, wird es vorgemerkt und nachgeholt.",
-        "Zurück: Escape führt von dieser Hilfe ins Spielmenü. Dort mit Weiter ins Spiel zurückkehren.",
-        "Das Spielmenü pausiert den Einsatz nicht. Diese Seite erklärt die vorhandene Bedienung; sie ist kein Editor für Tastenbelegungen."
+        "HILFE · F1 zeigt diese Seite jederzeit, ein zweites F1 oder Escape schließt sie.",
+        "EINSATZ · Pause: P hält die Welt an und setzt sie fort. Planen bleibt in der Pause möglich.",
+        "Das Spielmenü pausiert nicht, dafür ist P da. Diese Seite zeigt die Bedienung und ändert keine Tasten."
       ],
       "target_audience": "new_player",
       "manual_review": true

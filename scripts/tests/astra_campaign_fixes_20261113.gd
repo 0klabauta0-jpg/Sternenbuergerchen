@@ -115,8 +115,8 @@ func _run() -> void:
 	# candidate subtree. Reach that boundary before testing the corrupt Active.
 	root.add_child(dummy)
 	rejected.configure(dummy, {"mode":"campaign", "action":"continue"})
-	if not rejected.error_message.contains("Basisstand"): print("CORRUPT_ACTIVE_GUIDANCE_DIAGNOSTIC ", rejected.error_message)
-	_check(not rejected.error_message.is_empty() and rejected.error_message.contains("Basisstand"), "unretired corrupt active produces explicit recovery guidance")
+	if not rejected.error_message.contains("Stand an der Basis"): print("CORRUPT_ACTIVE_GUIDANCE_DIAGNOSTIC ", rejected.error_message)
+	_check(not rejected.error_message.is_empty() and rejected.error_message.contains("Stand an der Basis"), "unretired corrupt active produces explicit recovery guidance")
 	_check(FileAccess.get_file_as_bytes(ACTIVE.DEFAULT_PATH) == changed and FileAccess.get_file_as_bytes(STORE.DEFAULT_PATH) == old_home, "rejected normal Continue preserves home and corrupt artifact")
 	dummy.free()
 	await _reload("continue_home")

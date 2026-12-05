@@ -78,13 +78,16 @@ static func project(home: Dictionary, active: Dictionary, metadata: Dictionary, 
 	if location_id == "homebase": place += " (Heimatbasis)"
 	var stamp := int(metadata.get("active_time" if active_ok else "home_time", 0))
 	var reason := "active_checkpoint_invalid" if blocked else ("" if home_ok else String(home.get("reason", "checkpoint_missing")))
-	var summary := "%s · %s\nGespeichert: %s" % ["Einsatzstand" if active_ok else "Basisstand", place, time_text(stamp)]
-	if blocked: summary = "Fortsetzen gesperrt: Einsatzstand ist nicht gültig.\nLetzter Basisstand: Heimathafen (Heimatbasis) · %s\n„Letzten Basisstand laden“ bietet eine ausdrückliche Wiederherstellung." % time_text(int(metadata.get("home_time", 0)))
+	var summary := "%s · %s\nGespeichert: %s" % ["Einsatzstand" if active_ok else "Stand an der Basis", place, time_text(stamp)]
+	if blocked: summary = "Fortsetzen gesperrt: Einsatzstand ist nicht gültig.\nLetzter Stand an der Basis: Heimathafen (Heimatbasis) · %s\n„Stand an der Basis laden“ bietet eine ausdrückliche Wiederherstellung." % time_text(int(metadata.get("home_time", 0)))
 	elif not home_ok: summary = "Noch kein gültiger Kampagnenstand vorhanden." if reason == "checkpoint_missing" else "Kampagnenstand kann nicht geladen werden. Vorhandene Dateien bleiben erhalten."
 	return {"continue_available":home_ok and not blocked, "home_available":home_ok, "kind":kind, "location_id":location_id if kind != "none" else "", "location":place if kind != "none" else "", "saved_at_unix":stamp if kind != "none" else 0, "summary":summary, "blocked_reason":reason, "can_save":bool(live.get("can_save", false)), "save_blocked_reason":String(live.get("reason", "")), "save_blocked_text":blocked_text(String(live.get("reason", "")), String(live.get("detail", ""))), "has_unsaved_progress":bool(live.get("dirty", false))}
 
 static func time_text(stamp: int) -> String:
-	return Time.get_datetime_string_from_unix_time(stamp).replace("T", " ") + " UTC" if stamp > 0 else "Zeitpunkt unbekannt"
+	if stamp <= 0: return "Zeitpunkt unbekannt"
+	var bias_minutes := int(Dictionary(Time.get_time_zone_from_system()).get("bias", 0))
+	var local := Time.get_datetime_dict_from_unix_time(stamp + bias_minutes * 60)
+	return "%02d.%02d.%04d %02d:%02d" % [int(local.day), int(local.month), int(local.year), int(local.hour), int(local.minute)]
 
 ## Speichern, erster Teil / 21.11. (S0): Jeder Ablehnungsgrund an der Basis hat einen eigenen Satz, der sagt, WARUM gerade nicht gespeichert wird
 ## und WANN es wieder geht. detail trennt Faelle desselben Grundes: bei away_from_checkpoint "flight" (Schiff im Flug) von "place" (Schiff an

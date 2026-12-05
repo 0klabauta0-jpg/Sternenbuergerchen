@@ -79,7 +79,7 @@ func run() -> void:
 	var description: Label = menu.get("_exit_label")
 	var exit_save: Button = menu.get("_exit_save")
 	var exit_confirm: Button = menu.get("_exit_confirm")
-	check(exit_panel.is_visible_in_tree() and not menu.was_quit_requested_for_tests() and description.text.contains("Ungespeicherter Fortschritt") and description.text.contains("Basisstand"), "real exit dialog explicitly names dirty progress and the persisted resume state")
+	check(exit_panel.is_visible_in_tree() and not menu.was_quit_requested_for_tests() and description.text.contains("Ungespeicherter Fortschritt") and description.text.contains("Stand an der Basis"), "real exit dialog explicitly names dirty progress and the persisted resume state")
 	check(not exit_save.disabled and root.gui_get_focus_owner().name == "CancelExitButton" and root.get_visible_rect().encloses(exit_panel.get_global_rect()), "safe cancellation is focused and all exit choices fit 720p")
 	check(FileAccess.get_sha256(UI_HOME.DEFAULT_PATH) == saved_sha and UI_HOME.load_checkpoint().payload.campaign.jobs.satellite_recovery.status != "accepted", "accepted job is genuinely unsaved and all capture navigation preserves the saved file")
 	await capture("ui_unsaved_exit_confirmation", {"description": description.text, "save_action": exit_save.text, "discard_action": exit_confirm.text, "focused_control": String(root.gui_get_focus_owner().name), "dialog_rect": _ui_rect(exit_panel), "live_job": String(runtime.get_snapshot().campaign.jobs.satellite_recovery.status), "saved_job": String(UI_HOME.load_checkpoint().payload.campaign.jobs.satellite_recovery.status), "save_sha256": saved_sha, "simulation_paused": paused})

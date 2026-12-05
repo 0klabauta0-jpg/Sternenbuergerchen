@@ -735,13 +735,13 @@ func refresh() -> void:
 	_summary.text = String(job.get("description", ""))
 	_summary.tooltip_text = _summary.text
 	_summary.visible = not _summary.text.is_empty() and not _summary.text.contains("Bestätigten Fortschritt im Auftrag verfolgen.")
-	_details.text = "Zielort: %s\nStatus: %s\nBelohnung: %d Kredite" % [DISPLAY.location_name(location_id, location), "Vorherigen Auftrag abschließen" if bool(job.get("locked",false)) else _lock_text(availability, _job_id, _status_text(job)), int(Dictionary(job.get("reward", {})).get("credits", 0))]
+	_details.text = "Zielort: %s\nStatus: %s\nBelohnung: %d Credits" % [DISPLAY.location_name(location_id, location), "Vorherigen Auftrag abschließen" if bool(job.get("locked",false)) else _lock_text(availability, _job_id, _status_text(job)), int(Dictionary(job.get("reward", {})).get("credits", 0))]
 	var issuer:Dictionary=JOBS.get_issuer_for_job(_job_id)
 	if not issuer.is_empty():_details.text="Auftraggeber: %s\n\n%s"%[String(issuer.display_name),_details.text]
 	var briefing:Dictionary=JOBS.get_briefing(_job_id,campaign,singleplayer.get("space_travel",{}))
 	var body_name:String=String(briefing.get("body_name",""))
 	if not body_name.is_empty():
-		_details.text="Himmelskörper: %s (%s)\nEinsatzgebiet: %s\nStatus: %s\nBelohnung: %d Kredite"%[body_name,String(briefing.get("body_kind","")),String(briefing.get("site_label",location.get("name","—"))),_lock_text(availability,_job_id,_status_text(job)),int(Dictionary(job.get("reward",{})).get("credits",0))]
+		_details.text="Himmelskörper: %s (%s)\nEinsatzgebiet: %s\nStatus: %s\nBelohnung: %d Credits"%[body_name,String(briefing.get("body_kind","")),String(briefing.get("site_label",location.get("name","—"))),_lock_text(availability,_job_id,_status_text(job)),int(Dictionary(job.get("reward",{})).get("credits",0))]
 		if not issuer.is_empty():_details.text+="\nAuftraggeber: "+String(issuer.display_name)
 	if bool(job.get("side", false)):
 		_details.text = _side_facts(job, Dictionary(availability.get(_job_id, {})), campaign)
@@ -809,7 +809,7 @@ func refresh() -> void:
 		var bounty_active: bool = String(standing_entry.get("status", "")) == "active"
 		_accept.text = "Auftrag annehmen"
 		_accept.disabled = bounty_active
-		_accept.tooltip_text = "Rebellen hetzen annehmen: 50 Cr je ausgeschaltetem Gegner"
+		_accept.tooltip_text = "Rebellen hetzen annehmen: 50 Credits je ausgeschaltetem Gegner"
 		_abandon.text = "Auftrag abgeben"
 		_abandon.disabled = not bounty_active
 		_abandon.tooltip_text = _abandon.text
@@ -836,7 +836,7 @@ func _apply_device_card(job: Dictionary, standing_open: bool, taken: bool, entry
 	var side_selected: bool = bool(job.get("side", false))
 	_campaign_heading.text = "DAUERAUFTRAG" if standing_open else ("NEBENAUFTRAG" if side_selected else "KAMPAGNE")
 	var credits: int = int(Dictionary(job.get("reward", {})).get("credits", 0))
-	_reward_label.text = "%d Cr" % credits if credits > 0 and not standing_open else ""
+	_reward_label.text = "%d Credits" % credits if credits > 0 and not standing_open else ""
 	_reward_label.visible = not _reward_label.text.is_empty()
 	_accepted_marker.visible = taken
 	# Nebenauftraege: ohne sichtbare Karte (nur der gerade gross offene) braucht der Abschnitt keinen Platz.
@@ -910,7 +910,7 @@ func _item_label(item_id: String) -> String:
 func _side_reward_text(job: Dictionary, campaign: Dictionary) -> String:
 	var reward: Dictionary = Dictionary(job.get("reward", {}))
 	var parts: PackedStringArray = PackedStringArray()
-	if int(reward.get("credits", 0)) > 0: parts.append("%d Cr" % int(reward.credits))
+	if int(reward.get("credits", 0)) > 0: parts.append("%d Credits" % int(reward.credits))
 	for entry: Variant in Array(reward.get("items", [])):
 		if typeof(entry) != TYPE_DICTIONARY: continue
 		var quantity := int(Dictionary(entry).get("quantity", 1))
@@ -1172,8 +1172,8 @@ func _set_row(line: Button, spec: Dictionary) -> void:
 ## Gesperrt: Unterzeile "Gesperrt", darunter in eigener Zeile der Sperrgrund (erster Satz; der ganze Text steht im Tooltip).
 func _fill_standing_row(line: Button, entry: Dictionary) -> void:
 	var price: String = ""
-	if int(entry.get("pay", 0)) > 0: price = "%d Cr" % int(entry.get("pay", 0))
-	elif int(entry.get("pay_per_unit", 0)) > 0: price = "%d Cr je Stück" % int(entry.get("pay_per_unit", 0))
+	if int(entry.get("pay", 0)) > 0: price = "%d Credits" % int(entry.get("pay", 0))
+	elif int(entry.get("pay_per_unit", 0)) > 0: price = "%d Credits je Stück" % int(entry.get("pay_per_unit", 0))
 	var title: String = String(entry.get("title", ""))
 	var cut: int = title.rfind(" · ")
 	if cut > 0 and title.substr(cut + 3).contains("Cr"):
@@ -1186,8 +1186,8 @@ func _fill_standing_row(line: Button, entry: Dictionary) -> void:
 		# Kopfgeld: kurzer Titel und Zustandszeile statt des ganzen Satzes (der steht im Tooltip).
 		var colon: int = title.find(": ")
 		if colon > 0: title = title.substr(0, colon)
-		price = "%d Cr je Gegner" % int(entry.get("pay_per_unit", 0))
-		sub = "Läuft · %d Cr je Gegner" % int(entry.get("pay_per_unit", 0)) if status == "active" else _first_sentence(message)
+		price = "%d Credits je Gegner" % int(entry.get("pay_per_unit", 0))
+		sub = "Läuft · %d Credits je Gegner" % int(entry.get("pay_per_unit", 0)) if status == "active" else _first_sentence(message)
 	line.set_meta("order_id", String(entry.get("id", "")))
 	_set_row(line, {"title": title, "sub": _locked_sub(message) if locked else sub, "reason": "", "price": price, "locked": locked,
 		"action": "Abgeben" if status == "active" and String(entry.get("kind", "")) == "bounty" else "", "tooltip": title + "\n" + _standing_message(entry)})
@@ -1205,7 +1205,7 @@ func _fill_job_row(card: Button, job: Dictionary, entry: Dictionary, campaign: D
 	var state: String = _job_reason(job, entry, true)
 	var sub: String = _locked_sub(state) if locked else (where if state.is_empty() else "%s · %s" % [where, state])
 	_set_row(card, {"title": String(job.get("title", "")), "sub": sub, "reason": "",
-		"price": "%d Cr" % credits if credits > 0 else "", "locked": locked, "deadline": _deadline(job, entry), "tooltip": tooltip})
+		"price": "%d Credits" % credits if credits > 0 else "", "locked": locked, "deadline": _deadline(job, entry), "tooltip": tooltip})
 
 
 ## Sperrgrund bzw. Zustand einer Karte; leer, wenn nichts sperrt. Zeilen (for_row) nennen auch laufende Zustaende ("Angenommen"),
@@ -1409,8 +1409,8 @@ func _standing_entry(id: String) -> Dictionary:
 func _standing_facts(entry: Dictionary) -> String:
 	var status_names: Dictionary = {"open": "Offen", "active": "Unterwegs", "locked": "Gesperrt", "unavailable": "Nicht verfügbar"}
 	var pay: String = ""
-	if int(entry.get("pay", 0)) > 0: pay = "%d Cr" % int(entry.get("pay", 0))
-	elif int(entry.get("pay_per_unit", 0)) > 0: pay = "%d Cr je Stück" % int(entry.get("pay_per_unit", 0))
+	if int(entry.get("pay", 0)) > 0: pay = "%d Credits" % int(entry.get("pay", 0))
+	elif int(entry.get("pay_per_unit", 0)) > 0: pay = "%d Credits je Stück" % int(entry.get("pay_per_unit", 0))
 	var text: String = "Art: Dauerauftrag\nStatus: %s" % String(status_names.get(String(entry.get("status", "")), String(entry.get("status", ""))))
 	if not pay.is_empty(): text += "\nBezahlung: " + pay
 	text += "\nAnnahme: beim Händler"

@@ -6659,7 +6659,7 @@ func _enter_bankruptcy(credits: int, cause: String = "") -> void:
 	_bankruptcy_screen = BANKRUPTCY_SCREEN_SCRIPT.new()
 	add_child(_bankruptcy_screen)
 	_bankruptcy_screen.call("set_cause", cause)
-	_bankruptcy_screen.call("set_debt_text", "Kontostand: " + CREDIT_TEXT_SCRIPT.format(credits, " Cr"))
+	_bankruptcy_screen.call("set_debt_text", "Kontostand: " + CREDIT_TEXT_SCRIPT.format(credits, " Credits"))
 	_bankruptcy_screen.connect("action_requested", _on_bankruptcy_action)
 	var tree := get_tree()
 	if tree != null:
@@ -10553,7 +10553,7 @@ func _campaign_load_failed(interrupted_after_publication:bool=false) -> void:
 	var detail := String(_campaign_start.get("error_message")) if _campaign_start != null else ""
 	if interrupted_after_publication:
 		push_warning("Fortsetzen nach Besitzerwechsel unterbrochen; kein neuer Stand wird angelegt.")
-		detail="Das Fortsetzen wurde unterbrochen. Der vorhandene Spielstand wurde nicht überschrieben. Bitte versuche es erneut oder lade im Kampagnenmenü den letzten Basisstand."
+		detail="Das Fortsetzen wurde unterbrochen. Der vorhandene Spielstand wurde nicht überschrieben. Bitte versuche es erneut oder lade im Kampagnenmenü den letzten Stand an der Basis."
 	else:
 		push_warning("Kampagnenstand ungueltig; kein neuer Stand wird angelegt.")
 	get_tree().root.set_meta("campaign_start_error", detail if not detail.is_empty() else "Kampagnenstand konnte nicht geladen werden. Vorhandener Stand bleibt erhalten. Im Kampagnenmenü ist der letzte Basisstand separat erreichbar.")

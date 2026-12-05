@@ -78,7 +78,7 @@ func run() -> void:
 	var reward: Dictionary = Dictionary(jobs_data.satellite_recovery.reward)
 	var booked := _credits(runtime) - credits_before
 	check(booked == int(reward.credits), "gebuchter Lohn %d = jobs.json %d" % [booked, int(reward.credits)])
-	check(_row(shown, "Lohn") == "+%d Cr" % booked, "Fenster zeigt den gebuchten Lohn (%s)" % _row(shown, "Lohn"))
+	check(_row(shown, "Lohn") == "+%d Credits" % booked, "Fenster zeigt den gebuchten Lohn (%s)" % _row(shown, "Lohn"))
 	var blueprints_after: Array = Array(runtime.get("_supply").get_supply_snapshot().get("blueprints", []))
 	check(not blueprints_before.has(String(reward.blueprint_id)) and blueprints_after.has(String(reward.blueprint_id)), "Bauplan %s aus jobs.json ist neu gebucht" % String(reward.blueprint_id))
 	check(_row(shown, "Neuer Bauplan") == "Leichte Rüstung", "Fenster nennt den Bauplan (%s)" % _row(shown, "Neuer Bauplan"))

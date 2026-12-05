@@ -12603,3 +12603,9 @@ Die Kenney `corridor_wallCorner_XX.png`-Dateien benennen die Innenseite der Kurv
 - 15.11.2026 Schwere Ruestung R09: Helm und Kragen zweite Runde (Kandidat, ohne Freigabe), siehe docs/tasks/RUESTUNG_SCHWER_HELM_R09_2026_11_15.md
 
 - 15.11.2026 Schwere Ruestung R10: Helm dritte Runde, gebogene Wulst, Visier und Maske (Kandidat, ohne Freigabe), siehe docs/tasks/RUESTUNG_SCHWER_HELM_R10_2026_11_15.md
+
+## Usability Mission 1, Paket C: Texte, Hauptmenü, Einstellungen, Pause, Begriffe (05.12.2026)
+
+- Stand: C1–C7, D1–D3, B7, E6 und E7 umgesetzt (Task `docs/tasks/USABILITY_M1_PAKET_C_2026_12_05.md`, Begriffe `docs/dev/player_terminology_contract.md`). Nur Anzeige; Zustandsbesitz unverändert.
+- Prüfung: `usability_m1_paket_c_verifier` 40/0; Nachbarn grün, vorbestehend rote Prüfer in der Task-Datei. `campaign_craft_loss_crew` und `campaign_bankruptcy`: hängt bzw. Zeitüberschreitung, Ursache offen, Gegenmessung auf `origin/main` unvollständig.
+- Offen: „Cr“ in `singleplayer_supply_state.gd`, `singleplayer_services_presenter.gd`, `polisa_station_screen.gd`; „Fireteam“/„Ausführen“ in `campaign_hint_arrows.json`; englische Tooltips im Missionscontroller; D1 („?“) mit Maus im echten Fenster zu bestätigen.

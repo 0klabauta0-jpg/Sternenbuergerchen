@@ -49,6 +49,8 @@ var _exit_save: Button
 var _exit_confirm: Button
 var _exit_action := ""
 var _exit_change_scene := true
+## E7: Kartensteuerung direkt per F1 geöffnet (ohne Umweg über das Spielmenü); dann führt "Zurück" ins Spiel.
+var _controls_direct := false
 var _quit_tree: SceneTree
 var _quit_window: Window
 var _owns_window_close := false
@@ -66,6 +68,9 @@ func _ready() -> void:
 	UiMotion.set_reduced(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("load_reduce_motion", _settings_config_path)))
 	_build_overlay()
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
+	var pause: Node = get_node_or_null("/root/WorldPause")
+	if pause != null:
+		pause.connect("pause_state_changed", _on_world_pause_changed)
 	var tree := get_tree()
 	if tree != null:
 		if not tree.node_added.is_connected(_on_tree_node_added):
@@ -149,6 +154,8 @@ func _handle_quick_save_input(event: InputEvent) -> bool:
 func _input(event: InputEvent) -> void:
 	if _handle_quick_save_input(event):
 		return
+	if _handle_controls_key(event):
+		return
 	_handle_escape_input(event)
 	if not _modal_open or not event is InputEventKey:
 		return
@@ -177,6 +184,8 @@ func _handle_escape_input(event: InputEvent) -> void:
 		return
 	if _exit_panel != null and _exit_panel.is_visible_in_tree():
 		_cancel_exit()
+	elif is_controls_visible() and _controls_direct:
+		close_menu()
 	elif is_settings_visible() or is_controls_visible():
 		_show_menu_panel()
 	else:
@@ -184,6 +193,51 @@ func _handle_escape_input(event: InputEvent) -> void:
 	var viewport := get_viewport()
 	if viewport != null:
 		viewport.set_input_as_handled()
+
+
+## E7: F1 zeigt die Kartensteuerung jederzeit, auch ohne Spielmenü; ein zweites F1 schließt sie wieder.
+func _handle_controls_key(event: InputEvent) -> bool:
+	var key_event := event as InputEventKey
+	if key_event == null or not key_event.pressed or key_event.echo or key_event.keycode != KEY_F1:
+		return false
+	if _is_scene_loading() or (_exit_panel != null and _exit_panel.is_visible_in_tree()):
+		return false
+	if is_controls_visible():
+		if _controls_direct:
+			close_menu()
+		else:
+			_show_menu_panel()
+	else:
+		open_controls(not is_overlay_open())
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()
+	return true
+
+
+func _on_controls_back_pressed() -> void:
+	if _controls_direct:
+		close_menu()
+	else:
+		_show_menu_panel()
+
+
+## E7: Das Spielmenü selbst hält nichts an (world_pause_contract, Regel 4). Der Satz folgt deshalb dem Pausenstand.
+func menu_status_text() -> String:
+	var pause: Node = get_tree().root.get_node_or_null("WorldPause") if is_inside_tree() else null
+	if pause == null:
+		return "Escape schließt das Menü"
+	var state: Dictionary = pause.call("get_state")
+	if bool(state.get("paused", false)):
+		return "Pause ist an: Die Welt steht."
+	if bool(state.get("has_world_context", false)):
+		return "Das Menü pausiert nicht: Einsätze laufen weiter. P hält die Welt an."
+	return "Escape schließt das Menü"
+
+
+func _on_world_pause_changed(_state: Dictionary) -> void:
+	if is_menu_visible():
+		_set_status(menu_status_text())
 
 
 func set_test_mode(enabled: bool) -> void:
@@ -226,6 +280,7 @@ func open_menu(status_text: String = "") -> void:
 
 func close_menu() -> void:
 	_ensure_overlay()
+	_controls_direct = false
 	_exit_action = ""
 	_end_modal_input(true)
 	_overlay_root.visible = false
@@ -256,8 +311,14 @@ func is_controls_visible() -> bool:
 	return _overlay_root != null and _overlay_root.visible and _controls_panel != null and _controls_panel.visible
 
 
-func open_controls() -> void:
+func open_controls(direct: bool = false) -> void:
+	if _is_scene_loading():
+		return
 	_ensure_overlay()
+	_controls_direct = direct
+	var back := _controls_panel.find_child("ControlsBackButton", true, false) as Button
+	if back != null:
+		back.text = "Zurück ins Spiel" if direct else "Zurück zum Spielmenü"
 	_begin_modal_input()
 	_menu_panel.hide()
 	_settings_panel.hide()
@@ -495,9 +556,9 @@ func _build_menu_panel() -> PanelContainer:
 
 	_status_label = Label.new()
 	_status_label.name = "StatusLabel"
-	_status_label.text = "Escape · Einsätze laufen weiter"
+	_status_label.text = menu_status_text()
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 12)
+	_status_label.add_theme_font_size_override("font_size", 13)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_status_label)
 	_resume_label = Label.new()
@@ -508,11 +569,11 @@ func _build_menu_panel() -> PanelContainer:
 
 	_add_menu_button(vbox, "ResumeButton", "Weiter", close_menu)
 	_add_menu_button(vbox, "SettingsButton", "Einstellungen", open_settings)
-	var controls_button := _add_menu_button(vbox, "ControlsButton", "Kartensteuerung", open_controls)
+	var controls_button := _add_menu_button(vbox, "ControlsButton", "Kartensteuerung (F1)", open_controls.bind(false))
 	controls_button.set_meta("help_id", "shell.map_controls")
 	_save_button = _add_menu_button(vbox, "SaveMissionButton", "Mission speichern", _on_save_pressed)
 	_load_button = _add_menu_button(vbox, "LoadMissionButton", "Mission laden", _on_load_pressed)
-	_main_menu_button = _add_menu_button(vbox, "MainMenuButton", "Hauptmenue", _on_main_menu_pressed)
+	_main_menu_button = _add_menu_button(vbox, "MainMenuButton", "Hauptmenü", _on_main_menu_pressed)
 	_quit_button = _add_menu_button(vbox, "QuitButton", "Spiel beenden", request_quit_game)
 	return panel
 
@@ -571,7 +632,7 @@ func _confirm_exit_if_needed(action: String, change_scene: bool = true, save_res
 	if not blocked.is_empty(): _exit_label.text += "\n\n" + blocked
 	var refused := String(save_result.get("message", "")) if not bool(save_result.get("ok", true)) else ""
 	if not refused.is_empty() and not _exit_label.text.contains(refused): _exit_label.text += "\n\n" + refused
-	_exit_label.text += "\n\nEinsätze laufen auch während dieser Rückfrage weiter."
+	_exit_label.text += "\n\n" + menu_status_text()
 	_exit_save.disabled = not projection.get("can_save", false)
 	_exit_save.text = "Speichern und beenden" if action == "quit" else "Speichern und zum Hauptmenü"
 	_exit_confirm.text = "Ohne Speichern beenden" if action == "quit" else "Ohne Speichern zum Hauptmenü"
@@ -640,7 +701,7 @@ func _build_controls_panel() -> PanelContainer:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.add_theme_font_size_override("font_size", 16)
 		content.add_child(label)
-	_add_menu_button(column, "ControlsBackButton", "Zurück zum Spielmenü", _show_menu_panel)
+	_add_menu_button(column, "ControlsBackButton", "Zurück zum Spielmenü", _on_controls_back_pressed)
 	return panel
 
 
@@ -799,7 +860,8 @@ func _show_menu_panel() -> void:
 	_settings_panel.visible = false
 	_controls_panel.visible = false
 	_refresh_action_buttons()
-	_set_status("Escape · Einsätze laufen weiter")
+	_controls_direct = false
+	_set_status(menu_status_text())
 	if _modal_open:
 		_focus_panel(_menu_panel)
 

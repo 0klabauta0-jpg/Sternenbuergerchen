@@ -145,7 +145,7 @@ static func _build_detail_text(status: String, interaction: Dictionary, distance
 		STATUS_BLOCKED:
 			return "Blockiert durch %s." % reason if not reason.is_empty() else "Noch nicht freigeschaltet."
 		STATUS_OUT_OF_RANGE:
-			return "Naechstes Fireteam %.0fm entfernt, Radius %.0fm." % [maxf(distance_world, 0.0), radius_world]
+			return "Nächster Trupp %.0fm entfernt, Radius %.0fm." % [maxf(distance_world, 0.0), radius_world]
 		STATUS_COMPLETE:
 			return "Interaction ist abgeschlossen."
 		STATUS_INTERRUPTED:

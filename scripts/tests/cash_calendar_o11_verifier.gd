@@ -71,14 +71,14 @@ func _builders() -> void:
 		texts.append("%s=%s" % [Dictionary(row).label, Dictionary(row).value])
 	var joined: String = "|".join(texts)
 	_check(bool(rich.available), "Kasse: mit Credits verfügbar")
-	_check(joined.contains("Stand=500 Cr") and joined.contains("Schulden=0 Cr") and joined.contains("Kreditrahmen=1500 Cr") and joined.contains("Noch frei=1500 Cr"), "Kasse: Stand, Schulden, Kreditrahmen aus den Daten (" + joined + ")")
+	_check(joined.contains("Stand=500 Credits") and joined.contains("Schulden=0 Credits") and joined.contains("Kreditrahmen=1500 Credits") and joined.contains("Noch frei=1500 Credits"), "Kasse: Stand, Schulden, Kreditrahmen aus den Daten (" + joined + ")")
 	_check(joined.contains("Zinsen=5 % alle 10 Minuten"), "Kasse: Zinssatz als Satz")
 	_check(Array(rich.gaps).size() == 1 and String(Array(rich.gaps)[0]).contains("noch nicht mitgeschrieben"), "Kasse: fehlendes Kassenbuch steht als Lücke, nichts erfunden")
 	var debt_rows: Array = Array(BUILDER.cash(_sample(-200)).rows)
 	var debt_text: String = ""
 	for row: Variant in debt_rows:
 		debt_text += "%s=%s|" % [Dictionary(row).label, Dictionary(row).value]
-	_check(debt_text.contains("Stand=-200 Cr Schulden") and debt_text.contains("Schulden=200 Cr") and debt_text.contains("Noch frei=1300 Cr"), "Kasse: im Minus Schulden und freier Rahmen (" + debt_text + ")")
+	_check(debt_text.contains("Stand=-200 Credits Schulden") and debt_text.contains("Schulden=200 Credits") and debt_text.contains("Noch frei=1300 Credits"), "Kasse: im Minus Schulden und freier Rahmen (" + debt_text + ")")
 	_check(not bool(BUILDER.cash({}).available), "Kasse: ohne Zustand nicht verfügbar")
 	_check(not BUILDER.cash(_sample(500)).rows.any(func(r: Variant) -> bool: return String(Dictionary(r).label) in ["Einnahmen", "Ausgaben", "Sold", "Wartung"]), "Kasse: keine erfundenen Einnahmen-, Ausgaben-, Sold- oder Wartungszeilen")
 	var list: Array = BUILDER.upcoming(_sample(500))
@@ -190,7 +190,7 @@ func _header_flow(size: Vector2i) -> void:
 	_check(String(header.call("popover_kind")) == "cash" and bool(header.call("is_popover_open")), prefix + "Klick auf die Credits öffnet die Kasse")
 	_check(cash_signals[0] == 1, prefix + "Signal cash_requested kommt")
 	var cash_text: String = String(header.call("popover_text"))
-	for token: String in ["Kasse", "Stand", "500 Cr", "Schulden", "Kreditrahmen", "1500 Cr", "Noch frei", "Zinsen", "5 % alle 10 Minuten", "noch nicht mitgeschrieben"]:
+	for token: String in ["Kasse", "Stand", "500 Credits", "Schulden", "Kreditrahmen", "1500 Credits", "Noch frei", "Zinsen", "5 % alle 10 Minuten", "noch nicht mitgeschrieben"]:
 		_check(cash_text.contains(token), prefix + "Kasse zeigt " + token)
 	var popover: Control = header.call("popover")
 	_check(popover.modulate.a == 1.0, prefix + "mit reduzierten Bewegungen steht die Kasse sofort voll da")
@@ -255,7 +255,7 @@ func _header_flow(size: Vector2i) -> void:
 	_state = _sample(-200)
 	header.call("set_stats", {"credits": -200})
 	await _frames(3)
-	_check(String(header.call("popover_text")).contains("-200 Cr Schulden"), prefix + "offene Kasse zeigt neuen Stand nach set_stats")
+	_check(String(header.call("popover_text")).contains("-200 Credits Schulden"), prefix + "offene Kasse zeigt neuen Stand nach set_stats")
 	header.call("close_popover")
 	# Mit Bewegung: Einblenden und Ausblenden laufen wirklich.
 	UiMotion.set_reduced(false)

@@ -6,6 +6,7 @@ const THEME := preload("res://scripts/ui/tactical_ui_theme.gd")
 const LAYOUT := preload("res://scripts/meta/drop_light_layout_contract.gd")
 const ICONS := preload("res://scripts/ui/native_ui_icons.gd")
 const FUNK_UI := preload("res://scripts/ui/funk_schalter_ui.gd")
+const HUD_LANGUAGE := preload("res://scripts/ui/tactical_hud_language_presenter.gd")
 const TARGET_ICON := preload("res://Assets/curated/kenney/tactical_icons/target_marker.png")
 const BASE := "../TacticalUI/BottomDock/BottomMargin/BottomRow/"
 const GRID := BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid"
@@ -15,7 +16,7 @@ const FIRST: PackedStringArray = ["MoveButton", "HoldButton", "FlankButton", "Ta
 const SECOND: PackedStringArray = ["TargetButton", "ClearTargetButton", "DeleteOrderButton", "SortCommandMatrixButton"]
 const RULES: PackedStringArray = ["FireRuleHoldButton", "FireRuleReturnButton", "FireRuleFreeButton", "FireRuleSuppressButton"]
 const RULE_LABELS := {"FireRuleHoldButton": "FH", "FireRuleReturnButton": "AF", "FireRuleFreeButton": "FF", "FireRuleSuppressButton": "UN"}
-const LABELS := {"MoveButton": "Bewegen", "TakeButton": "Nehmen", "HoldButton": "Halten", "FlankButton": "Flanke", "GoCommandMatrixButton": "Ausführen", "TargetButton": "Ziel", "ClearTargetButton": "Leeren", "DeleteOrderButton": "Löschen", "SortCommandMatrixButton": "Ordnen"}
+const LABELS := {"MoveButton": "Bewegen", "TakeButton": "Nehmen", "HoldButton": "Halten", "FlankButton": "Flanke", "GoCommandMatrixButton": "GO", "TargetButton": "Ziel", "ClearTargetButton": "Leeren", "DeleteOrderButton": "Löschen", "SortCommandMatrixButton": "Ordnen"}
 const ICON_IDS := {"MoveButton": "move", "TakeButton": "take", "HoldButton": "defend", "FlankButton": "flank", "TargetButton": "order_target", "ClearTargetButton": "order_clear", "DeleteOrderButton": "order_delete", "SortCommandMatrixButton": "order_sort", "GoCommandMatrixButton": "order_go"}
 const CHARACTER_OVERLAY_Z := 64
 ## Usability E4: friedlicher Stationsbesuch. Dort fehlen Feuerregel und Kampfbefehle; Bewegen, Ausführen und Löschen bleiben.
@@ -401,7 +402,7 @@ static func _refresh_stance_buttons(stance: Control) -> void:
 	var summary := stance.get_node_or_null("MarginContainer/VBoxContainer/SummaryLabel") as Label
 	if summary != null:
 		summary.visible = false
-		stance.tooltip_text = summary.tooltip_text
+		stance.tooltip_text = HUD_LANGUAGE.stance_tooltip(summary.tooltip_text)
 	var labels := {"Cautious": "Vorsichtig", "Normal": "Normal", "Aggressive": "Offensiv"}
 	var height: int = int(stance.get_viewport().get_visible_rect().size.y)
 	var font_size: int = 16 if height >= 1260 else (14 if height >= 900 else 13)
@@ -433,7 +434,7 @@ static func refresh(controller: Node, view_model: Dictionary) -> void:
 	panel.tooltip_text = "Ziel: %s\n%s\n%s\n\n%s" % [view_model.get("target", "—"), view_model.get("order", ""), feedback, view_model.get("detail", "")]
 	var title := controller.get_node_or_null(BASE + "FireteamPanel/A5TeamIdentity") as Label
 	if title != null:
-		_set_text(title, String(view_model.get("team", "Kein Fireteam ausgewählt")))
+		_set_text(title, String(view_model.get("team", "Kein Trupp ausgewählt")))
 	var summary := controller.get_node_or_null(BASE + "FireteamPanel/A5TeamSummary") as Label
 	if summary != null:
 		_set_text(summary, String(view_model.get("team_summary", "")))
@@ -540,7 +541,7 @@ static func build_player_readout(context: Dictionary) -> Dictionary:
 	var command_labels := {"MOVE": "Bewegen", "TAKE": "Nehmen", "DEFEND": "Halten", "FLANK": "Flankieren", "ENGAGE": "Ziel bekämpfen"}
 	focused = String(command_labels.get(focused.to_upper(), focused))
 	if selected <= 0:
-		order = "Auftrag: Fireteam auswählen"
+		order = "Auftrag: Trupp auswählen"
 	elif not focused.is_empty():
 		order = "Auftrag: %s" % focused
 	elif executing > 0:
@@ -621,7 +622,7 @@ static func _player_command_feedback(raw: String) -> String:
 		"NO ORDER SELECTED": return "Befehl zum Löschen auswählen"
 		"ALTE PLANUNGSDATEN": return "Plan konnte nicht geladen werden"
 	if code.begins_with("WAIT FOR INSERTION"):
-		return "Fireteam muss zuerst aussteigen"
+		return "Trupp muss zuerst aussteigen"
 	return ""
 
 
@@ -935,12 +936,12 @@ static func _refresh_fire_rule_selector(controller: Node, state: Dictionary) -> 
 	if selector.selected != index:
 		selector.select(index)
 	if index < 0:
-		var placeholder := "Gemischte Feuerregeln" if consensus == "mixed" else "Fireteam auswählen"
+		var placeholder := "Gemischte Feuerregeln" if consensus == "mixed" else "Trupp auswählen"
 		if selector.text != placeholder:
 			selector.text = placeholder
 	else:
 		selector.set_meta("help_id", "mission.rule.fire_rule_" + consensus)
-	selector.tooltip_text = "Bestätigte Feuerregel: %s\n%s" % [FIRE_NAMES[index] if index >= 0 else selector.text, menu.get_item_tooltip(index) if index >= 0 else "Wähle eine gemeinsame Regel für die ausgewählten Fireteams."]
+	selector.tooltip_text = "Bestätigte Feuerregel: %s\n%s" % [FIRE_NAMES[index] if index >= 0 else selector.text, menu.get_item_tooltip(index) if index >= 0 else "Wähle eine gemeinsame Regel für die ausgewählten Trupps."]
 	var heading := controller.get_node_or_null(BASE + "FireteamPanel/A5FireRuleHeading") as Label
 	if heading != null:
 		var feedback := String(state.get("feedback", ""))

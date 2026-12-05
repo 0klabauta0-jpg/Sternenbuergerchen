@@ -180,7 +180,7 @@ func _test_mission_scene_hierarchy() -> void:
 	await _wait_frames(3)
 	var empty_snapshot: Dictionary = Dictionary(controller.call("get_command_hierarchy_snapshot"))
 	var empty_actions: Dictionary = Dictionary(empty_snapshot.get("actions_by_id", {}))
-	_assert(str(Dictionary(empty_actions.get("move", {})).get("disabled_reason", "")).contains("select"), "No-selection Move disabled reason is visible")
+	_assert(str(Dictionary(empty_actions.get("move", {})).get("disabled_reason", "")).contains("auswählen"), "No-selection Move disabled reason is visible")
 
 	var feedback: Dictionary = Dictionary(controller.call("get_command_feedback_snapshot"))
 	_assert(Dictionary(feedback.get("command_hierarchy", {})).has("groups_by_id"), "Command feedback snapshot includes hierarchy")

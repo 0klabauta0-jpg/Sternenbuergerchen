@@ -116,7 +116,7 @@ func _run() -> void:
 	var free_button: Button = menu.get_node("MenuRail/MenuMargin/MenuVBox/MenuButtons/FreePlayButton")
 	free_button.pressed.emit()
 	var cpu_button: Button = menu.find_child("FreePlayVsComputerButton", true, false)
-	check(cpu_button.disabled and cpu_button.tooltip_text == "Kommt noch: Computergegner im freien Spiel", "Free play vs computer is shown but locked with a tooltip")
+	check(cpu_button.disabled and cpu_button.tooltip_text == "Computergegner im freien Spiel gibt es noch nicht. Sie kommen später.", "Free play vs computer is shown but locked with a tooltip")
 	menu.find_child("FreePlaySoloButton", true, false).pressed.emit()
 	check(contract.consume_start(self).mode == "skirmish" and menu.get_main_menu_snapshot().pending_tip_context == "frei", "Free play alone starts the open world without campaign guidance")
 	await _frames(3)

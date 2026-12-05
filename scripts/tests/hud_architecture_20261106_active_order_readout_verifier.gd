@@ -75,7 +75,7 @@ func _check_projection() -> void:
 		{"id": "partial", "selected": 2, "executing": 1, "labels": ["MOVE"], "expected": "Auftrag: 1 von 2 Teams aktiv"},
 		{"id": "unknown", "selected": 2, "executing": 2, "labels": ["MOVE", ""], "expected": "Auftrag: Wird ausgeführt"},
 		{"id": "legacy_missing_labels", "selected": 1, "executing": 1, "labels": [], "expected": "Auftrag: Wird ausgeführt"},
-		{"id": "no_selection", "selected": 0, "executing": 0, "labels": ["MOVE"], "expected": "Auftrag: Fireteam auswählen"}
+		{"id": "no_selection", "selected": 0, "executing": 0, "labels": ["MOVE"], "expected": "Auftrag: Trupp auswählen"}
 	]
 	for entry in cases:
 		var context: Dictionary = {"selection_count": entry.selected, "executing_count": entry.executing, "active_order_labels": entry.labels, "feedback": "GO BLUE"}

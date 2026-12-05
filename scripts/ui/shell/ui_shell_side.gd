@@ -290,7 +290,14 @@ func _make_ship_card(id: String, data: Dictionary) -> PanelContainer:
 	var head := HBoxContainer.new()
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(head)
-	var name_label: Label = STYLE.label(String(data.get("name", id)), UiTokens.FONT_20, UiTokens.TEXT, true)
+	var compact: bool = bool(data.get("compact", false))
+	var full_name: String = String(data.get("name", id))
+	var shown_name: String = full_name
+	# Paket C: Im engen Chip passt "Dropship 1 · Entermesser" nicht neben den Zustand; Typ dann als Tooltip. Eigene Namen bleiben ganz.
+	if compact and full_name.begins_with("Dropship ") and full_name.contains(" · "):
+		shown_name = full_name.get_slice(" · ", 0)
+		click.tooltip_text = full_name
+	var name_label: Label = STYLE.label(shown_name, UiTokens.FONT_20, UiTokens.TEXT, true)
 	name_label.name = "Name"
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
@@ -306,7 +313,6 @@ func _make_ship_card(id: String, data: Dictionary) -> PanelContainer:
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dot.add_theme_stylebox_override("panel", STYLE.box(UiTokens.GREEN, UiTokens.GREEN, 0, Vector4.ZERO, UiTokens.RADIUS))
 	state_box.add_child(dot)
-	var compact: bool = bool(data.get("compact", false))
 	var state_text: String = String(data.get("state", ""))
 	if compact and not String(data.get("seats_compact", "")).is_empty():
 		state_text += " · " + String(data.get("seats_compact", ""))

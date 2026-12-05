@@ -1,6 +1,7 @@
 extends Control
 ## Presentation of the four existing per-craft approach directions.
 signal direction_selected(direction: String)
+const GERMAN_NAMES := {"NW": "Nordwesten", "NE": "Nordosten", "SW": "Südwesten", "SE": "Südosten"}
 var selected: String = "NW"
 var _buttons: Dictionary = {}
 
@@ -14,7 +15,7 @@ func _ready() -> void:
 		button.position = spec[1]
 		button.size = Vector2(42,24)
 		button.add_theme_font_size_override("font_size", 13)
-		button.tooltip_text = "Anflug aus " + key
+		button.tooltip_text = "Anflug aus %s (%s)" % [GERMAN_NAMES[key], key]
 		button.toggle_mode = true
 		add_child(button)
 		_buttons[key] = button

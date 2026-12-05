@@ -555,7 +555,7 @@ func _ui_part() -> void:
 	var abandon: Button = _btn(panel, "StandingAbandon")
 	check(acc_a != null and acc_b != null and del_a != null and abandon != null, "Knoepfe: Uebernehmen, Abliefern und Aufgeben sind gebaut")
 	if acc_a == null or del_a == null or abandon == null: return
-	var want_accept: String = "Fracht übernehmen: %d Kisten C-Benit nach Aschental · %d Cr" % [crates, pay]
+	var want_accept: String = "Fracht übernehmen: %d Kisten C-Benit nach Aschental · %d Credits" % [crates, pay]
 	check(_shown(acc_a) and acc_a.text == want_accept and not acc_a.disabled, "Knoepfe Startort: Uebernehmen sichtbar und frei, Text '%s' (%s)" % [want_accept, acc_a.text])
 	check(not _shown(del_a) and not _shown(abandon) and not _shown(acc_b), "Knoepfe Startort: Abliefern, Aufgeben und der Auftrag des anderen Orts sind nicht zu sehen")
 	acc_a.pressed.emit()

@@ -212,7 +212,7 @@ func _run() -> void:
 	_check(_row_label(bounty, "Price") != null and not _row_label(bounty, "Price").visible, "statt des Lohns steht der Knopf")
 	var bounty_sub: Label = _row_label(bounty, "Sub")
 	var bounty_sub_width: float = bounty_sub.get_theme_font("font").get_string_size(bounty_sub.text, HORIZONTAL_ALIGNMENT_LEFT, -1, bounty_sub.get_theme_font_size("font_size")).x
-	_check(bounty_sub.text == "Läuft · 50 Cr je Gegner" and bounty_sub.size.x + 1.0 >= bounty_sub_width, "LAEUFT GERADE: kurze Zustandszeile, nicht gekuerzt (\"%s\")" % bounty_sub.text)
+	_check(bounty_sub.text == "Läuft · 50 Credits je Gegner" and bounty_sub.size.x + 1.0 >= bounty_sub_width, "LAEUFT GERADE: kurze Zustandszeile, nicht gekuerzt (\"%s\")" % bounty_sub.text)
 	var action_height: float = action.size.y
 	_check(absf(action_height - float(UiTokens.H_COMPACT)) < 1.0, "'Abgeben' ist H_COMPACT hoch (%.0f)" % action_height)
 	# Liste endet an einer Zeilengrenze: keine Zeile ist von der Unterkante der Liste angeschnitten

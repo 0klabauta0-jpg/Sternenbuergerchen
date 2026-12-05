@@ -704,6 +704,8 @@ func get_snapshot() -> Dictionary:
 			var duration := maxf(float(transfer.get("duration_seconds",1.0)),.001)
 			pad_visual={"phase":"departing" if transfer_phase=="to_mission" else "inbound","progress":clampf(float(transfer.get("elapsed_seconds",0.0))/duration,0.0,1.0),"duration_seconds":duration}
 		projected["pad_visual"]=pad_visual
+		# E6: Leere Munitionsfaecher der Mitfliegenden schon vor dem Abheben im Flugdeck zeigen (dieselbe Zaehlung wie beim Abflug).
+		if location == "homebase": projected["ammo_empty_compartments"] = int(departure_ammo_notice(id).get("empty", 0))
 		crafts.append(projected)
 		launch_readiness[id] = validate_space_launch(id, false)
 		var context: Dictionary = _service_context(id)

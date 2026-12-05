@@ -53,7 +53,7 @@ func configure(owner: RefCounted, revision: int, known_ids: Dictionary, window_m
 		if not valid_keys.has(String(key)): _text_cache.erase(key)
 
 func add_synthetic(entry: Dictionary) -> void:
-	if entry.is_empty(): return
+	if entry.is_empty() or not bool(PRESENTER.call("event_applies", entry)): return
 	var position := _synthetic.size()
 	_synthetic.append(entry.duplicate(true))
 	_rows.append({"id":String(entry.get("event_id", "")), "synthetic_index":position})

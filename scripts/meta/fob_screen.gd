@@ -1236,7 +1236,7 @@ func _update_brief_panel() -> void:
 	team_status_label.text = "Mission slots: %d / %d" % [mini(mission_slot_usage, _mission_slot_count), _mission_slot_count]
 	fireteam_status_label.text = "Mission: %s" % _mission_name
 	dropship_status_label.text = "Map: %s" % _mission_map_name
-	mission_summary_label.text = "Operators: %d | Pilots: %d | Fireteams: %d active | %s" % [_selected_unit_ids.size(), pilot_count, _count_fireteams_with_members(), _build_dropship_status_text()]
+	mission_summary_label.text = "Operatoren: %d | Piloten: %d | Trupps: %d aktiv | %s" % [_selected_unit_ids.size(), pilot_count, _count_fireteams_with_members(), _build_dropship_status_text()]
 	start_button.text = "Start @ Home"
 	start_button.disabled = true
 	start_button.visible = false
@@ -1490,7 +1490,7 @@ func _update_dropship_panel() -> void:
 	status_label.text = _build_dropship_status_text(selected_craft_state)
 	eta_label.text = _build_dropship_eta_text(selected_craft_state)
 	queue_label.text = _build_boarding_queue_text()
-	help_label.text = "Ziehen Sie Fireteam-Karten direkt auf eine FOB-Shipcard. In Transit sichtbare Schiffe bleiben hier ausgegraut, bis sie eintreffen."
+	help_label.text = "Ziehen Sie Truppkarten direkt auf eine FOB-Shipcard. In Transit sichtbare Schiffe bleiben hier ausgegraut, bis sie eintreffen."
 	help_label.visible = false
 	dropship_sprite_rect.texture = _build_dropship_visual_texture(selected_craft_state)
 	dropship_arrival_progress.value = _build_dropship_arrival_progress_value(selected_craft_state)
@@ -1580,7 +1580,7 @@ func _build_fob_summary_text() -> String:
 	var focused_operator_text := _build_display_name(_focused_unit_id) if not _focused_unit_id.is_empty() else "none"
 	var focused_fireteam_text := _get_fireteam_label(_focused_fireteam_id)
 	var mission_summary: String = _build_last_mission_summary_text()
-	return "Focused operator: %s | Focused fireteam: %s | %s" % [focused_operator_text, focused_fireteam_text, mission_summary]
+	return "Operator: %s | Trupp: %s | %s" % [focused_operator_text, focused_fireteam_text, mission_summary]
 
 
 func _build_last_mission_summary_text() -> String:

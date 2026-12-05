@@ -50,7 +50,7 @@ static func get_group_labels() -> Dictionary:
 		GROUP_GOAL: "Ziel",
 		GROUP_RULE: "Regeln",
 		GROUP_PLAN: "Plan",
-		GROUP_AIR_LZ: "Air/LZ",
+		GROUP_AIR_LZ: "Landung",
 		GROUP_BREAKOUT: "Ausbruch",
 	}
 
@@ -80,7 +80,7 @@ static func get_action_catalog() -> Array:
 		_action_catalog_cache = [
 		_action("move", "Bewegen", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.move", BUTTON_PATH_MOVE, {"requires_selection": true, "requires_tile_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi"}),
 		_action("take", "Nehmen", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.take", BUTTON_PATH_TAKE, {"requires_selection": true, "requires_tile_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi"}),
-		_action("breach_door", "Sturm", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.breach_door", BUTTON_PATH_BREACH_DOOR, {"requires_selection": true, "requires_local_command": true, "requires_usable_door_interaction": true, "implemented": true, "context": "door_interaction", "tooltip_hint": "Plant einen Tuersturm; Ausfuehrung bleibt getrennt ueber GO."}),
+		_action("breach_door", "Sturm", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.breach_door", BUTTON_PATH_BREACH_DOOR, {"requires_selection": true, "requires_local_command": true, "requires_usable_door_interaction": true, "implemented": true, "context": "door_interaction", "tooltip_hint": "Plant einen Türsturm; ausgeführt wird er erst mit GO."}),
 		_action("defend", "Halten", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.defend", BUTTON_PATH_HOLD, {"requires_selection": true, "requires_tile_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi"}),
 		_action("engage", "Ziel", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.attack_area", BUTTON_PATH_TARGET, {"requires_planning": true, "implemented": true, "context": "area"}),
 		_action("secure", "Secure", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.defend_area", "", {"requires_selection": true, "requires_planning": true, "status_only": true, "context": "area"}),
@@ -89,15 +89,15 @@ static func get_action_catalog() -> Array:
 		_action("flank", "Flanke", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.flank", BUTTON_PATH_FLANK, {"requires_selection": true, "requires_tile_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi"}),
 		_action("clear_target", "Leeren", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.clear_target", BUTTON_PATH_CLEAR_TARGET, {"requires_planning": true, "implemented": true, "context": "area"}),
 		_action("delete_order", "Löschen", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.clear_target", BUTTON_PATH_DELETE_ORDER, {"requires_planning": true, "implemented": true, "context": "waypoint_or_area"}),
-		_action("waypoint_erase", "WP-", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.clear_target", BUTTON_PATH_WAYPOINT_ERASE, {"requires_planning": true, "implemented": true, "context": "waypoint_or_area", "tooltip_hint": "Deletes the selected waypoint or area order from the command matrix."}),
+		_action("waypoint_erase", "WP-", GROUP_GOAL, PANEL_COMMAND_MATRIX, "mission.command.clear_target", BUTTON_PATH_WAYPOINT_ERASE, {"requires_planning": true, "implemented": true, "context": "waypoint_or_area", "tooltip_hint": "Löscht den gewählten Wegpunkt oder Gebietsbefehl."}),
 
 		_action("tactical_stance", "Stance", GROUP_RULE, PANEL_FIRETEAM_DETAILS, "mission.command.stance", "", {"requires_selection": true, "implemented": true, "context": "single_or_multi", "status_source": "TacticalStanceController", "tooltip_hint": "Direct C/N/A stance toggle on each fireteam card."}),
 		_action("tempo", "Tempo", GROUP_RULE, PANEL_FIRETEAM_DETAILS, "mission.rule.tempo", "", {"requires_selection": true, "status_only": true, "context": "single_or_multi", "status_source": "FTL profile and current command", "tooltip_hint": "Status value from FTL initiative, plan quality, and active order."}),
-		_action("fire_rule", "Feuerregel", GROUP_RULE, PANEL_FIRETEAM_DETAILS, "mission.rule.fire_rule", "", {"requires_selection": true, "implemented": true, "context": "single_or_multi", "status_source": "Mission fire-rule snapshot", "control_type": "segmented_buttons", "button_count": 4, "tooltip_hint": "Die Feuerdisziplin wird ueber FH, AF, FF und UN gesetzt."}),
+		_action("fire_rule", "Feuerregel", GROUP_RULE, PANEL_FIRETEAM_DETAILS, "mission.rule.fire_rule", "", {"requires_selection": true, "implemented": true, "context": "single_or_multi", "status_source": "Mission fire-rule snapshot", "control_type": "segmented_buttons", "button_count": 4, "tooltip_hint": "Die Feuerregel wird über FH, AF, FF und UN gesetzt."}),
 		_action("fire_rule_hold", "FH", GROUP_RULE, PANEL_COMMAND_MATRIX, "mission.rule.fire_rule_hold", BUTTON_PATH_FIRE_RULE_HOLD, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "control_type": "fire_rule_button", "tooltip_hint": "Feuer halten: kein freiwilliges Feuer."}),
 		_action("fire_rule_return", "AF", GROUP_RULE, PANEL_COMMAND_MATRIX, "mission.rule.fire_rule_return", BUTTON_PATH_FIRE_RULE_RETURN, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "control_type": "fire_rule_button", "tooltip_hint": "Antwortfeuer: nur nach gegnerischem Beschuss feuern."}),
-		_action("fire_rule_free", "FF", GROUP_RULE, PANEL_COMMAND_MATRIX, "mission.rule.fire_rule_free", BUTTON_PATH_FIRE_RULE_FREE, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "control_type": "fire_rule_button", "tooltip_hint": "Feuer frei: sichtbare Gegner selbststaendig bekaempfen."}),
-		_action("fire_rule_suppress", "UN", GROUP_RULE, PANEL_COMMAND_MATRIX, "mission.rule.fire_rule_suppress", BUTTON_PATH_FIRE_RULE_SUPPRESS, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "control_type": "fire_rule_button", "tooltip_hint": "Unterdruecken: Feuer fuer Unterdrueckungsbefehle bereithalten."}),
+		_action("fire_rule_free", "FF", GROUP_RULE, PANEL_COMMAND_MATRIX, "mission.rule.fire_rule_free", BUTTON_PATH_FIRE_RULE_FREE, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "control_type": "fire_rule_button", "tooltip_hint": "Feuer frei: sichtbare Gegner selbstständig bekämpfen."}),
+		_action("fire_rule_suppress", "UN", GROUP_RULE, PANEL_COMMAND_MATRIX, "mission.rule.fire_rule_suppress", BUTTON_PATH_FIRE_RULE_SUPPRESS, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "control_type": "fire_rule_button", "tooltip_hint": "Unterdrücken: Feuer für Unterdrückungsbefehle bereithalten."}),
 		_action("contact_response", "Contact", GROUP_RULE, PANEL_FIRETEAM_DETAILS, "mission.rule.contact_response", "", {"requires_selection": true, "status_only": true, "context": "single_or_multi", "status_source": "FTL profile and current contacts", "tooltip_hint": "Status value from recognition, comms, and known contact state."}),
 		_action("cover_priority", "Cover", GROUP_RULE, PANEL_FIRETEAM_DETAILS, "mission.rule.cover_priority", "", {"requires_selection": true, "status_only": true, "context": "single_or_multi", "status_source": "FTL profile and tactical stance", "tooltip_hint": "Status value from toughness, stance, terrain, and command type."}),
 		_action("security_mode", "Security", GROUP_RULE, PANEL_FIRETEAM_DETAILS, "mission.rule.security_mode", "", {"requires_selection": true, "status_only": true, "context": "single_or_multi", "status_source": "FTL profile and area order", "tooltip_hint": "Status value from current order, overwatch, and contact risk."}),
@@ -105,8 +105,8 @@ static func get_action_catalog() -> Array:
 		_action("role_suggestion", "Roles", GROUP_PLAN, PANEL_MISSION_CONTROL, "mission.command.go_plan", "", {"requires_multi_selection": true, "status_only": true, "context": "multi_fireteam"}),
 		_action("swap_roles", "Swap", GROUP_PLAN, PANEL_MISSION_CONTROL, "mission.command.go_plan", "", {"requires_multi_selection": true, "future_task": "multi-plan edit UI", "context": "multi_fireteam"}),
 		_action("preview_plan", "Preview", GROUP_PLAN, PANEL_MISSION_CONTROL, "mission.command.go_plan", "", {"requires_multi_selection": true, "status_only": true, "context": "multi_fireteam"}),
-		_action("sort_fireteam", "Ordnen", GROUP_PLAN, PANEL_COMMAND_MATRIX, "mission.command.go_plan", BUTTON_PATH_SORT, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "tooltip_hint": "Den ausgewaehlten Fireteam-Plan vor GO ordnen."}),
-		_action("go_plan", "GO", GROUP_PLAN, PANEL_COMMAND_MATRIX, "mission.command.go_plan", BUTTON_PATH_GO_PLAN, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "tooltip_hint": "Execute the selected planned order."}),
+		_action("sort_fireteam", "Ordnen", GROUP_PLAN, PANEL_COMMAND_MATRIX, "mission.command.go_plan", BUTTON_PATH_SORT, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "tooltip_hint": "Den Plan des gewählten Trupps vor GO ordnen."}),
+		_action("go_plan", "GO", GROUP_PLAN, PANEL_COMMAND_MATRIX, "mission.command.go_plan", BUTTON_PATH_GO_PLAN, {"requires_selection": true, "requires_local_command": true, "implemented": true, "context": "single_or_multi", "tooltip_hint": "Führt den geplanten Befehl aus."}),
 		_action("return_to_plan", "Plan", GROUP_PLAN, PANEL_COMMAND_MATRIX, "mission.command.go_plan", "", {"requires_selection": true, "requires_local_command": true, "implemented": false, "hidden": true, "context": "single_or_multi", "tooltip_hint": "Internal recovery path; visible continuation is handled by GO."}),
 
 		_action("set_lz", "LZ", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.set_lz", BUTTON_PATH_SET_LZ, {"requires_planning": true, "implemented": true, "context": "mission"}),
@@ -115,10 +115,10 @@ static func get_action_catalog() -> Array:
 		_action("dropship_cancel", "Cancel Drop", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.call_dropship", "", {"future_task": "TASK_277 air asset threat controls", "context": "mission"}),
 		_action("lz_secure", "LZ Secure", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.set_lz", "", {"requires_selection": true, "status_only": true, "context": "mission"}),
 		_action("evac_recover", "Evac", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.call_dropship", "", {"future_task": "TASK_278 air asset recovery loop", "context": "mission"}),
-		_action("approach_nw", "NW", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.approach", BUTTON_PATH_APPROACH_NW, {"requires_planning": true, "implemented": true, "context": "mission"}),
-		_action("approach_ne", "NE", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.approach", BUTTON_PATH_APPROACH_NE, {"requires_planning": true, "implemented": true, "context": "mission"}),
-		_action("approach_sw", "SW", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.approach", BUTTON_PATH_APPROACH_SW, {"requires_planning": true, "implemented": true, "context": "mission"}),
-		_action("approach_se", "SE", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.approach", BUTTON_PATH_APPROACH_SE, {"requires_planning": true, "implemented": true, "context": "mission"}),
+		_action("approach_nw", "NW", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.approach", BUTTON_PATH_APPROACH_NW, {"tooltip_hint": "Anflug aus Nordwesten (NW).", "requires_planning": true, "implemented": true, "context": "mission"}),
+		_action("approach_ne", "NE", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.approach", BUTTON_PATH_APPROACH_NE, {"tooltip_hint": "Anflug aus Nordosten (NE).", "requires_planning": true, "implemented": true, "context": "mission"}),
+		_action("approach_sw", "SW", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.approach", BUTTON_PATH_APPROACH_SW, {"tooltip_hint": "Anflug aus Südwesten (SW).", "requires_planning": true, "implemented": true, "context": "mission"}),
+		_action("approach_se", "SE", GROUP_AIR_LZ, PANEL_MISSION_CONTROL, "mission.command.approach", BUTTON_PATH_APPROACH_SE, {"tooltip_hint": "Anflug aus Südosten (SE).", "requires_planning": true, "implemented": true, "context": "mission"}),
 
 		_action("confirm", "Confirm", GROUP_BREAKOUT, PANEL_MISSION_CONTROL, "mission.command.group.breakout", "", {"future_task": "TASK_276 tactical breakout behavior", "context": "breakout"}),
 		_action("override", "Override", GROUP_BREAKOUT, PANEL_MISSION_CONTROL, "mission.command.group.breakout", "", {"future_task": "TASK_276 tactical breakout behavior", "context": "breakout"}),
@@ -237,30 +237,30 @@ static func resolve_disabled_reason(action: Dictionary, context: Dictionary, but
 	if bool(action.get("requires_phase_planning", false)) and not bool(context.get("phase_planning_enabled", false)):
 		return "phase planning hidden in fixed HUD"
 	if bool(action.get("requires_multi_selection", false)) and int(context.get("selected_fireteam_count", 0)) < 2:
-		return "select multiple fireteams"
+		return "Mehrere Trupps auswählen"
 	if bool(action.get("requires_selection", false)) and int(context.get("selected_fireteam_count", 0)) <= 0:
-		return "select one or more fireteams"
+		return "Erst einen Trupp auswählen"
 	if bool(action.get("requires_tile_selection", false)) and bool(context.get("requires_tile_selection", true)) and not bool(context.get("has_selected_tile", false)):
-		return "select a map tile"
+		return "Erst ein Feld auf der Karte wählen"
 	if bool(action.get("requires_local_command", false)) and not bool(context.get("can_issue_local_commands", true)):
-		return "host controls mission commands"
+		return "Nur der Host gibt Befehle"
 	if bool(action.get("requires_usable_door_interaction", false)) and not bool(context.get("has_usable_door_interaction", false)):
-		return "no usable door"
+		return "Keine nutzbare Tür in der Nähe"
 	if bool(action.get("requires_planning", false)) and not bool(context.get("can_edit_planning", true)):
-		return "planning locked in this mode"
+		return "Planen ist gerade gesperrt"
 	if bool(action.get("requires_drop_available", false)) and not bool(context.get("drop_available", true)):
-		return "dropship unavailable"
+		return "Kein Dropship verfügbar"
 	if str(action.get("action_id", "")) == "call_dropship" and float(context.get("drop_cooldown_remaining", 0.0)) > 0.0:
-		return "dropship cooldown"
+		return "Dropship noch nicht wieder bereit"
 	if not str(action.get("future_task", "")).is_empty():
 		return "reserved for %s" % str(action.get("future_task", "later task"))
 	if has_button_snapshot:
 		if not bool(button_snapshot.get("exists", false)):
-			return "not implemented in this slice"
+			return "Noch nicht verfügbar"
 		if not bool(button_snapshot.get("visible", true)):
-			return "hidden in current context"
+			return "Hier nicht verfügbar"
 		if bool(button_snapshot.get("disabled", false)):
-			return "context gated"
+			return "Gerade nicht verfügbar"
 	return ""
 
 
@@ -319,14 +319,14 @@ static func _duplicate_action_catalog(catalog: Array) -> Array:
 static func _resolve_group_disabled_reason(group_id: String, context: Dictionary) -> String:
 	match group_id:
 		GROUP_GOAL:
-			return "select one or more fireteams"
+			return "Erst einen Trupp auswählen"
 		GROUP_RULE:
-			return "select one or more fireteams"
+			return "Erst einen Trupp auswählen"
 		GROUP_PLAN:
-			return "select multiple fireteams or build a plan"
+			return "Mehrere Trupps auswählen oder einen Plan anlegen"
 		GROUP_AIR_LZ:
-			return "planning or air context gated"
+			return "Gerade keine Landeplanung möglich"
 		GROUP_BREAKOUT:
 			return "reserved for TASK_276 tactical breakout behavior"
 		_:
-			return "context gated"
+			return "Gerade nicht verfügbar"

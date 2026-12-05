@@ -135,7 +135,7 @@ func _get_drag_data(_at_position: Vector2):
 	margin.add_theme_constant_override("margin_bottom", 6)
 	preview.add_child(margin)
 	var label := Label.new()
-	label.text = "Fireteam %s" % _fireteam_id.to_upper()
+	label.text = "Trupp %s" % _fireteam_id.to_upper()
 	label.custom_minimum_size = Vector2(164.0, 20.0)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF

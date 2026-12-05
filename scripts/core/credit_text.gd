@@ -9,11 +9,11 @@ static func format(credits: int, unit: String = "") -> String:
 
 ## Zusatzzeile im Angebot des Nottankdienstes, wenn die Credits nicht reichen.
 static func credit_offer_line(credits_after: int, interest_rate: float, interest_period_seconds: float) -> String:
-	return "Auf Kredit: Kontostand danach -%d Cr. Zinsen %s alle %s." % [-credits_after, _percent(interest_rate), _period(interest_period_seconds)]
+	return "Auf Kredit: Kontostand danach -%d Credits. Zinsen %s alle %s." % [-credits_after, _percent(interest_rate), _period(interest_period_seconds)]
 
 ## Meldung bei jeder Zinsbuchung (amount > 0 = abgezogene Zinsen, credits = Kontostand danach, negativ).
 static func interest_message(amount: int, credits: int) -> String:
-	return "Zinsen: -%d Cr. Kontostand %d Cr." % [amount, credits]
+	return "Zinsen: -%d Credits. Kontostand %d Credits." % [amount, credits]
 
 ## Zinssatz als Satz fuer die Kasse (O11), z. B. "5 % alle 10 Minuten".
 static func interest_rule_text(interest_rate: float, interest_period_seconds: float) -> String:

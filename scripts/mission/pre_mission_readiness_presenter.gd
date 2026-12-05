@@ -57,7 +57,7 @@ func _build_team_item(staging: Dictionary) -> Dictionary:
 	var payload_count: int = int(staging.get("payload_operator_count", 0))
 	var payload_fireteam_count: int = Array(staging.get("payload_fireteam_ids", [])).size()
 	if payload_count > 0:
-		return _make_item("team", "Team", STATE_READY, "%d Operatoren in %d Fireteams im Payload." % [payload_count, payload_fireteam_count])
+		return _make_item("team", "Team", STATE_READY, "%d Operatoren in %d Trupps an Bord." % [payload_count, payload_fireteam_count])
 	if selected_count > 0:
 		return _make_item("team", "Team", STATE_WARN, "%d Operatoren gestagt, aber noch nicht im Dropship." % selected_count)
 	return _make_item("team", "Team", STATE_BLOCKED, "Keine Operatoren fuer die Mission gestagt.")

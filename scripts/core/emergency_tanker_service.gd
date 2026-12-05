@@ -26,7 +26,7 @@ const STATE_LABELS: Dictionary = {
 }
 ## Deutsche Saetze je Ablehnungsgrund (tanker-phase1-report.md e6, dazu die Gruende aus T2).
 const REASON_TEXTS: Dictionary = {
-	"insufficient_credits": "Zu wenig Credits für den Tankerruf (%d Cr nötig).",
+	"insufficient_credits": "Zu wenig Credits für den Tankerruf (%d Credits nötig).",
 	"debt_limit_reached": "Kreditrahmen ausgeschöpft: Der Nottankdienst liefert nicht mehr.",
 	"tank_nearly_full": "Tank fast voll, Notlieferung lohnt nicht.",
 	"at_service_point": "Hier kann normal getankt werden.",

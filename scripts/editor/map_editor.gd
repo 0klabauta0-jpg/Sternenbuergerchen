@@ -5215,13 +5215,13 @@ func _create_default_mission_scenario():
 			"patrol_bindings": _build_auto_patrol_bindings(enemy_ids),
 			"briefing": {
 				"title": _scenario_display_name(scenario_id),
-				"summary": "Fuehre das Fireteam in den Einsatz und sichere das Zielgebiet.",
+				"summary": "Führe den Trupp in den Einsatz und sichere das Zielgebiet.",
 				"minimap_mode": "terrain_only",
 				"objectives": ["Zielgebiet sichern"],
 				"threats": ["Feindkontakt im Einsatzgebiet"],
 				"recommended_loadout": [
 					{
-						"label": "Ausgewogenes Fireteam",
+						"label": "Ausgewogener Trupp",
 						"weapon_ids": ["rifle", "sniper", "rocket_launcher", "medictool"],
 						"reason": "Reichweite, Anti-Armor und Support fuer den ersten Kontakt.",
 					},
@@ -5362,7 +5362,7 @@ const OPTION_LABELS_DE: Dictionary = {
 	"anti_armor": "Panzerabwehr", "support": "Unterstützung", "marksman": "Präzisionsschütze",
 	"watch_warning": "Beobachtung und Warnung", "strike_capable": "Kann Angriffe fliegen", "loss_capable": "Kann Verluste verursachen",
 	"door": "Tür", "computer": "Computer", "hold_zone": "Haltezone",
-	"take": "Einnehmen", "hold": "Halten", "defend": "Verteidigen", "operate": "Bedienen", "breach": "Aufbrechen",
+	"take": "Nehmen", "hold": "Halten", "defend": "Halten", "operate": "Bedienen", "breach": "Aufbrechen",
 	"rocket_launcher": "Raketenwerfer", "rail_gun": "Schienenkanone",
 	"terrain_brush": "Setzen", "select": "Auswählen", "eraser": "Löschen", "height": "Höhe", "marker": "Marker", "rotate": "Drehen",
 }

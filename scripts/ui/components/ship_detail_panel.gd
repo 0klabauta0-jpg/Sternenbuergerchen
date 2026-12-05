@@ -79,6 +79,7 @@ var _craft_name: String = ""
 var _outline: TextureRect
 var _deck: PanelContainer
 var _lamps_row: VBoxContainer
+var _ammo_notice: Label
 var _boarding_strip: VBoxContainer
 var _boarding_text: Label
 var _boarding_bar: ProgressBar
@@ -172,6 +173,11 @@ func _init() -> void:
 		var lamp := Lamp.new(String(lamp_def[0]), String(lamp_def[1]))
 		_lamps[String(lamp_def[0])] = lamp
 		_lamps_row.add_child(lamp)
+	# E6: Hinweis vor dem Abheben; er sperrt nichts, die Ueberschrift folgt weiter allein der Abfluglampe.
+	_ammo_notice = _label("", UiTokens.FONT_14, UiTokens.TEXT)
+	_ammo_notice.name = "AmmoNotice"
+	_ammo_notice.visible = false
+	add_child(_ammo_notice)
 	# D1: Einsteigen sichtbar: "Einsteigen: 2 von 4 an Bord" mit Balken, aus dem Zustand des Schnappschusses (nichts gerechnet ausser Zaehlen).
 	_boarding_strip = VBoxContainer.new()
 	_boarding_strip.name = "BoardingProgress"
@@ -405,15 +411,19 @@ func _fit_deck() -> void:
 		_deck.custom_minimum_size.y = DECK_MIN_HEIGHT
 
 ## Lampen aus den Eintraegen {id, state, reason, tip} des Aufrufers; ohne Eintraege bleibt die Zeile weg.
-## Rueckgabe: Gesamtzustand fuer die Zeile "Bereit" / "Nicht bereit: <erster Grund>" ({ready, text}); leer ohne Lampen.
+## Rueckgabe: Gesamtzustand fuer die Zeile "Bereit" / "Nicht bereit" ({ready, text}); leer ohne Lampen.
+## Gesamtzustand = Abflug frei: Ein nicht voller Tank, mit dem der Abflug erlaubt ist, macht das Schiff nicht "Nicht bereit".
 func _update_lamps(entries: Array) -> Dictionary:
 	_lamps_row.visible = not entries.is_empty()
 	var first_reason := ""
 	var all_ready := not entries.is_empty()
+	var state_of_launch := ""
 	for entry_variant in entries:
 		var entry: Dictionary = Dictionary(entry_variant)
 		var lamp: Lamp = _lamps.get(String(entry.get("id", ""))) as Lamp
 		var state: String = String(entry.get("state", LAMP_MISSING))
+		if String(entry.get("id", "")) == "launch":
+			state_of_launch = state
 		if lamp != null:
 			lamp.set_state(state, String(entry.get("tip", "")), String(entry.get("reason", "")))
 		if state != LAMP_READY:
@@ -422,6 +432,8 @@ func _update_lamps(entries: Array) -> Dictionary:
 				first_reason = "%s %s" % [lamp.caption_text() if lamp != null else "", String(entry.get("reason", ""))]
 	if entries.is_empty():
 		return {}
+	if state_of_launch == LAMP_READY:
+		all_ready = true
 	# Kopfzeile nur "Bereit" / "Nicht bereit"; die Gruende zeigen die Lampen darunter.
 	return {"ready": all_ready, "text": "Bereit" if all_ready else "Nicht bereit", "first_reason": first_reason.strip_edges()}
 
@@ -627,6 +639,9 @@ func update_craft(craft: Dictionary, cargo: Dictionary) -> void:
 		_pulse_free_seats(false)
 	_update_outline(String(craft.get("model_id", "")))
 	var overall: Dictionary = _update_lamps(Array(craft.get("lamps", [])))
+	var empty_compartments: int = int(craft.get("ammo_empty_compartments", 0))
+	_ammo_notice.visible = empty_compartments > 0
+	_ammo_notice.text = "Munition: %d %s leer" % [empty_compartments, "Fach" if empty_compartments == 1 else "Fächer"]
 	if overall.is_empty():
 		_status.text = String(craft.get("status", ""))
 		_status.add_theme_color_override("font_color", CYAN)

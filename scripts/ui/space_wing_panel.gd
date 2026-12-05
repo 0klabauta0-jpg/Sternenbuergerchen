@@ -41,7 +41,7 @@ var _leader_button: Button
 var rich_cards := false
 var _zones: Dictionary = {}
 const RICH_ZONE_TEXT := {"WingNewZone": "Neue Schiffsgruppe: hierher ziehen", "WingFreeZone": "Ohne Gruppe: hierher ziehen"}
-const CRAFT_TYPES := {"dropship": "Landungsschiff", "fighter": "Jäger", "cutlass": "Landungsschiff", "buccaneer": "Jäger"}
+const CRAFT_TYPES := {"dropship": "Dropship", "fighter": "Jäger", "cutlass": "Dropship", "buccaneer": "Jäger"}
 const PHASE_TEXT := {"grounded": "Gelandet", "orbit": "Im Orbit", "quantum": "Im Sprung", "stopped": "Sprung gestoppt", "approach": "Im Anflug", "surface": "Am Ort"}
 
 ## Statuszeilen je Schiff (craft_id -> Text, z. B. "Fliegt: Neralis · Orbit OM-1 → Aschental"); nur in den Schiffskarten der OM-Karte.

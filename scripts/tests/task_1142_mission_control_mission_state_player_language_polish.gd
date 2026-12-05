@@ -10,7 +10,7 @@ var _failures: PackedStringArray = []
 func _initialize() -> void:
 	var cases := [
 		[{"has_lz": false, "approach_name": "NW", "drop_state": "", "sequence_phase": ""}, "LZ: offen | ANFLUG NW", "", "DROP: wartet"],
-		[{"has_lz": true, "lz_text": "G3,4", "approach_name": "SE", "drop_state": "to_mission", "eta_seconds": 7}, "LZ: G3,4 | ANFLUG SO", "", "DROP: Anflug 7s"],
+		[{"has_lz": true, "lz_text": "G3,4", "approach_name": "SE", "drop_state": "to_mission", "eta_seconds": 7}, "LZ: G3,4 | ANFLUG SE", "", "DROP: Anflug 7s"],
 		[{"drop_state": "waiting"}, "", "", "DROP: bereit"],
 		[{"drop_state": "to_fob", "eta_seconds": 4}, "", "", "DROP: zur FOB 4s"],
 		[{"sequence_phase": "landed"}, "", "", "DROP: gelandet"],

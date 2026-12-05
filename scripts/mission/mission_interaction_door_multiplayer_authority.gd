@@ -250,7 +250,7 @@ static func _build_reject_reason_label(authority_snapshot: Dictionary) -> String
 static func _build_ui_next_action(status: String, shortcut: String, has_usable_door: bool) -> String:
 	match status:
 		"open":
-			return "Naechster Schritt: Fireteam kann durch die Door."
+			return "Nächster Schritt: Der Trupp kann durch die Tür."
 		"accepted":
 			return "Naechster Schritt: Runtime-Progress abwarten."
 		"blocked":

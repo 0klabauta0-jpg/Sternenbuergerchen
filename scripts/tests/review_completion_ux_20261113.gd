@@ -97,7 +97,7 @@ func _run() -> void:
 	# Godot Container sorting is deferred; inspect the displayed geometry after
 	# layout, not stale dimensions from the hidden menu's previous content.
 	for frame in range(3): await process_frame
-	check(String(menu.get("_resume_label").text).contains("Basisstand"), "Escape names the same resumable home kind")
+	check(String(menu.get("_resume_label").text).contains("Stand an der Basis"), "Escape names the same resumable home kind")
 	print("UX_MENU_GEOMETRY viewport=", root.get_visible_rect(), " panel=", menu.get("_menu_panel").get_global_rect(), " minimum=", menu.get("_menu_panel").get_combined_minimum_size())
 	check(root.get_visible_rect().encloses(menu.get("_menu_panel").get_global_rect()), "expanded save information and menu buttons fit 720p")
 	menu.get("_quit_button").pressed.emit()
@@ -123,7 +123,7 @@ func _run() -> void:
 	projection = flow.get_campaign_save_projection()
 	check(not projection.can_save and projection.has_unsaved_progress and projection.save_blocked_reason == "world_active", "actual fleet guard exposes unsavable flight")
 	menu.request_quit_game()
-	check(menu.get("_exit_save").disabled and String(menu.get("_exit_label").text).contains("Reise") and String(menu.get("_exit_label").text).contains("Basisstand"), "flight exit names preserved home and disables unavailable save-and-exit")
+	check(menu.get("_exit_save").disabled and String(menu.get("_exit_label").text).contains("Reise") and String(menu.get("_exit_label").text).contains("Stand an der Basis"), "flight exit names preserved home and disables unavailable save-and-exit")
 	menu.get("_exit_confirm").pressed.emit()
 	check(menu.was_quit_requested_for_tests(), "explicit discard confirmation reaches actual quit boundary")
 	menu.close_menu()

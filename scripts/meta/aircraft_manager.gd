@@ -39,7 +39,7 @@ func build_default_aircraft_definitions() -> Array:
 			"craft_id": "dropship_template",
 			"craft_type": "dropship",
 			"display_name": "Dropship",
-			"summary": "Landungsschiff für einen Piloten und den Trupptransport.",
+			"summary": "Dropship für einen Piloten und den Trupptransport.",
 			"texture_path": DEFAULT_DROPSHIP_TEXTURE_PATH,
 			"supports_cargo": false,
 			"cargo_options": [],
@@ -417,9 +417,9 @@ func build_homebase_direct_staging_block_text(block_reason: String, craft_def: D
 		"":
 			return ""
 		"no_homebase_craft":
-			return "Ein Landungsschiff am Flugdeck der Heimatbasis bereitstellen."
+			return "Ein Dropship am Flugdeck der Heimatbasis bereitstellen."
 		"not_dropship":
-			return "%s kann keine Trupps aufnehmen. Ein Landungsschiff auswählen." % String(craft_def.get("display_name", craft_id)).strip_edges()
+			return "%s kann keine Trupps aufnehmen. Ein Dropship auswählen." % String(craft_def.get("display_name", craft_id)).strip_edges()
 		"air_asset_unavailable":
 			return "%s ist während der Instandsetzung nicht verfügbar." % String(craft_def.get("display_name", craft_id)).strip_edges()
 		"craft_in_transit":

@@ -8,12 +8,15 @@ const HINT_SECONDS := 2.5
 const TEXT_PAUSE := "Pause (P)"
 const TEXT_RESUME := "Fortsetzen (P)"
 const TEXT_CLIENT := "Pause nur durch Host"
+const PAUSE_AMBER := Color(0.95, 0.78, 0.30)
 
 var _row: HBoxContainer = null
 var _button: Button = null
 var _banner: PanelContainer = null
 var _banner_label: Label = null
 var _hint_label: Label = null
+var _help_button: Button = null
+var _frame: Panel = null
 var _context_elapsed: float = CONTEXT_POLL_SECONDS
 var _hint_remaining: float = 0.0
 
@@ -59,6 +62,18 @@ func press_button() -> void:
 
 
 func _build() -> void:
+	# E7: Rahmen um das ganze Bild, damit die Pause auch beim Blick auf die Karte auffällt. Fängt keine Eingaben ab.
+	_frame = Panel.new()
+	_frame.name = "WorldPauseFrame"
+	_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame_style := StyleBoxFlat.new()
+	frame_style.draw_center = false
+	frame_style.border_color = PAUSE_AMBER
+	frame_style.set_border_width_all(6)
+	_frame.add_theme_stylebox_override("panel", frame_style)
+	_frame.visible = false
+	add_child(_frame)
 	var anchor := Control.new()
 	anchor.name = "WorldPauseAnchor"
 	anchor.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -84,25 +99,44 @@ func _build() -> void:
 	_button.add_theme_font_size_override("font_size", 14)
 	_button.pressed.connect(_on_button_pressed)
 	_row.add_child(_button)
+	_help_button = Button.new()
+	_help_button.name = "WorldPauseControlsHelpButton"
+	_help_button.text = "Steuerung (F1)"
+	_help_button.tooltip_text = "Zeigt die Seite Kartensteuerung."
+	_help_button.focus_mode = Control.FOCUS_NONE
+	_help_button.custom_minimum_size = Vector2(130, 28)
+	_help_button.add_theme_font_size_override("font_size", 14)
+	_help_button.pressed.connect(_on_help_pressed)
+	_row.add_child(_help_button)
 	_banner = PanelContainer.new()
 	_banner.name = "WorldPauseBanner"
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.05, 0.07, 0.10, 0.88)
-	style.border_color = Color(0.95, 0.78, 0.30)
+	style.border_color = PAUSE_AMBER
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(4)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 4
-	style.content_margin_bottom = 4
+	style.content_margin_left = 40
+	style.content_margin_right = 40
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
 	_banner.add_theme_stylebox_override("panel", style)
 	_banner_label = Label.new()
 	_banner_label.name = "WorldPauseBannerLabel"
-	_banner_label.add_theme_font_size_override("font_size", 16)
+	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_label.add_theme_font_size_override("font_size", 34)
 	_banner_label.add_theme_color_override("font_color", Color(0.98, 0.86, 0.45))
-	_banner.add_child(_banner_label)
-	_row.add_child(_banner)
+	var banner_column := VBoxContainer.new()
+	banner_column.add_child(_banner_label)
+	var banner_note := Label.new()
+	banner_note.name = "WorldPauseBannerNote"
+	banner_note.text = "Die Welt steht. Planen bleibt möglich."
+	banner_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_note.add_theme_font_size_override("font_size", 16)
+	banner_column.add_child(banner_note)
+	_banner.add_child(banner_column)
+	_banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(_banner)
 	_hint_label = Label.new()
 	_hint_label.name = "WorldPauseHint"
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -125,6 +159,7 @@ func _refresh() -> void:
 	_button.text = TEXT_CLIENT if not can_toggle else (TEXT_RESUME if paused else TEXT_PAUSE)
 	_button.tooltip_text = "Im Mehrspieler kann nur der Host die Welt anhalten." if not can_toggle else "Hält die ganze Welt an. Planen und Menüs bleiben bedienbar."
 	_banner.visible = paused
+	_frame.visible = paused
 	var by_name: String = String(state.get("paused_by_name", "")).strip_edges()
 	_banner_label.text = "PAUSE · pausiert von %s" % by_name if bool(state.get("is_network_client", false)) or (not by_name.is_empty() and by_name != "Du") else "PAUSE"
 
@@ -133,6 +168,12 @@ func _on_button_pressed() -> void:
 	var pause: Node = get_parent()
 	if pause != null and pause.has_method("request_toggle"):
 		pause.call("request_toggle", "button")
+
+
+func _on_help_pressed() -> void:
+	var menu: Node = get_node_or_null("/root/GlobalEscapeMenu")
+	if menu != null:
+		menu.call("open_controls", true)
 
 
 func _on_state_changed(_state: Dictionary) -> void:

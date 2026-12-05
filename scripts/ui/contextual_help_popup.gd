@@ -48,8 +48,12 @@ func show_inline(text: String, rect: Rect2) -> void:
 	var margin := _frame.get_node_or_null("HelpMargin") as MarginContainer
 	if margin != null:
 		for side in ["left", "top", "right", "bottom"]:
-			margin.add_theme_constant_override("margin_" + side, 0)
-	_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+			margin.add_theme_constant_override("margin_" + side, UI_TOKENS_SCRIPT.SPACE_12)
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = UI_TOKENS_SCRIPT.SURFACE_1
+	backing.border_color = UI_TOKENS_SCRIPT.LINE
+	backing.set_border_width_all(1)
+	_frame.add_theme_stylebox_override("panel", backing)
 	clip_contents = false
 	_title_label.visible = false
 	_detail_label.visible = false
@@ -57,7 +61,7 @@ func show_inline(text: String, rect: Rect2) -> void:
 	_compact_label.add_theme_font_override("font", UI_TOKENS_SCRIPT.font_body(UI_TOKENS_SCRIPT.WEIGHT_REGULAR))
 	_compact_label.add_theme_font_size_override("font_size", UI_TOKENS_SCRIPT.FONT_16)
 	_compact_label.add_theme_color_override("font_color", UI_TOKENS_SCRIPT.TEXT_MUTED)
-	_compact_label.custom_minimum_size = Vector2(rect.size.x, 0.0)
+	_compact_label.custom_minimum_size = Vector2(rect.size.x - 2.0 * UI_TOKENS_SCRIPT.SPACE_12, 0.0)
 	custom_minimum_size = Vector2.ZERO
 	position = rect.position
 	size = rect.size
@@ -241,7 +245,7 @@ func _ensure_nodes() -> void:
 	_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_label.clip_text = false
 	_detail_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_detail_label.add_theme_font_size_override("font_size", 12)
+	_detail_label.add_theme_font_size_override("font_size", 13)
 	_detail_label.visible = false
 	box.add_child(_detail_label)
 

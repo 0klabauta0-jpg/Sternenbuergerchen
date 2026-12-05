@@ -59,7 +59,7 @@ func _daten() -> void:
 	_check(String(a.kind) == "freight" and String(a.origin) == "trade_outpost" and String(a.destination) == "satellite_crash" and int(a.crates) == 4 and int(a.pay) == 30, "Fracht-Eintrag traegt die Daten")
 	_check(String(a.status) == "open" and int(a.lock_remaining_seconds) == 0, "Anfang: Fracht offen, keine Sperre")
 	var m: Dictionary = _entry(s, MA)
-	_check(int(m.pay_per_unit) == 8 and String(m.status) == "unavailable", "Mining: 8 Cr je Stueck, nicht verfuegbar")
+	_check(int(m.pay_per_unit) == 8 and String(m.status) == "unavailable", "Mining: 8 Credits je Stueck, nicht verfuegbar")
 	var bad: Dictionary = _defs()
 	bad.orders[0].crates = 0
 	_check(not STANDING.new().configure(bad), "Fehlform: Kistenzahl 0 wird abgelehnt")
@@ -108,9 +108,9 @@ func _texte() -> void:
 	_check(String(_entry(s, SV).message) == "Braucht: Bergungswerkzeug.", "Bergung ohne Werkzeug (beobachtet \"%s\")" % _entry(s, SV).message)
 	_check(String(_entry(s, SV, {"salvage_tool": 2}).message) == "Noch nicht spielbar – kommt mit einem späteren Ausbau." and String(_entry(s, SV, {"salvage_tool": 2}).status) == "unavailable", "Bergung mit Werkzeug")
 	_check(String(_entry(s, FA).message) == "Annahme beim Händler in Kestrel.", "Fracht offen (beobachtet \"%s\")" % _entry(s, FA).message)
-	_check(String(_entry(s, FA).title) == "Fracht: 4 Kisten C-Benit nach Aschental · 30 Cr", "Titel Fracht (beobachtet \"%s\")" % _entry(s, FA).title)
-	_check(String(_entry(s, MA).title) == "Mining: A-Benit (Aschental) · 8 Cr je Stück", "Titel Mining (beobachtet \"%s\")" % _entry(s, MA).title)
-	_check(String(_entry(s, SV).title) == "Bergung: Bergungsgut (Aschental) · 8 Cr je Stück", "Titel Bergung mit dem Inventarnamen (beobachtet \"%s\")" % _entry(s, SV).title)
+	_check(String(_entry(s, FA).title) == "Fracht: 4 Kisten C-Benit nach Aschental · 30 Credits", "Titel Fracht (beobachtet \"%s\")" % _entry(s, FA).title)
+	_check(String(_entry(s, MA).title) == "Mining: A-Benit (Aschental) · 8 Credits je Stück", "Titel Mining (beobachtet \"%s\")" % _entry(s, MA).title)
+	_check(String(_entry(s, SV).title) == "Bergung: Bergungsgut (Aschental) · 8 Credits je Stück", "Titel Bergung mit dem Inventarnamen (beobachtet \"%s\")" % _entry(s, SV).title)
 	s.accept(FA)
 	_check(String(_entry(s, FA).message) == "Unterwegs: 4 Kisten nach Aschental.", "Fracht laeuft (beobachtet \"%s\")" % _entry(s, FA).message)
 	s.finish(FA, true)
@@ -297,7 +297,7 @@ func _adapter_und_takt() -> void:
 	_check(camp_snapshot.has("standing_orders") and Array(camp_snapshot.standing_orders).size() == _data_count(), "Kampagnen-Adapter liefert campaign.standing_orders (alle %d Eintraege der Datei)" % _data_count())
 	var titles: Array = []
 	for e: Dictionary in camp_snapshot.standing_orders: titles.append(String(e.title))
-	_check(titles.has("Fracht: 4 Kisten C-Benit nach Aschental · 30 Cr") and titles.has("Bergung: Bergungsgut (Aschental) · 8 Cr je Stück"), "Titel nutzen die echten Kataloge (beobachtet %s)" % str(titles))
+	_check(titles.has("Fracht: 4 Kisten C-Benit nach Aschental · 30 Credits") and titles.has("Bergung: Bergungsgut (Aschental) · 8 Credits je Stück"), "Titel nutzen die echten Kataloge (beobachtet %s)" % str(titles))
 	var skirmish: Node = _adapter(false)
 	var skirmish_snapshot: Dictionary = {}
 	skirmish._attach_standing_orders(skirmish_snapshot)

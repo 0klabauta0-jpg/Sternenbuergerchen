@@ -213,7 +213,7 @@ func _entry(order: Dictionary, owned_items: Variant) -> Dictionary:
 		if String(Dictionary(_active.get(kind, {})).get("id", "")) == id:
 			entry.status = "active"
 			entry.reason = "active"
-			entry.message = "Läuft: %d Cr für jeden ausgeschalteten Gegner, in jedem Einsatz." % int(order.get("pay_per_unit", 0))
+			entry.message = "Läuft: %d Credits für jeden ausgeschalteten Gegner, in jedem Einsatz." % int(order.get("pay_per_unit", 0))
 		else:
 			entry.message = String(order.get("briefing", ""))
 		return entry
@@ -253,12 +253,12 @@ func _title(order: Dictionary) -> String:
 	var where: String = _place(String(order.origin))
 	match String(order.kind):
 		"bounty":
-			return "%s: %d Cr je ausgeschaltetem Gegner" % [String(order.get("name", "Kopfgeld")), int(order.pay_per_unit)]
+			return "%s: %d Credits je ausgeschaltetem Gegner" % [String(order.get("name", "Kopfgeld")), int(order.pay_per_unit)]
 		"freight":
-			return "Fracht: %s %s nach %s · %d Cr" % [_crates_text(int(order.crates)), _item(String(order.item)), _place(String(order.destination)), int(order.pay)]
+			return "Fracht: %s %s nach %s · %d Credits" % [_crates_text(int(order.crates)), _item(String(order.item)), _place(String(order.destination)), int(order.pay)]
 		"mining":
-			return "Mining: %s (%s) · %d Cr je Stück" % [_item(String(order.item)), where, int(order.pay_per_unit)]
-	return "Bergung: %s (%s) · %d Cr je Stück" % [_item(String(order.item)), where, int(order.pay_per_unit)]
+			return "Mining: %s (%s) · %d Credits je Stück" % [_item(String(order.item)), where, int(order.pay_per_unit)]
+	return "Bergung: %s (%s) · %d Credits je Stück" % [_item(String(order.item)), where, int(order.pay_per_unit)]
 
 func _crates_text(crates: int) -> String:
 	return "%d Kiste" % crates if crates == 1 else "%d Kisten" % crates

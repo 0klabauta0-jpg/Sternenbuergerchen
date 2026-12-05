@@ -91,7 +91,7 @@ func _data_block() -> void:
 	_check(bool(supply.configure([], without).get("ok", false)), "Daten: ein fehlender Block debt ist erlaubt (dann gibt es keine Schulden)")
 	supply.register_craft("ship", 5.0)
 	var rejected: Dictionary = supply.preview_emergency_tanker({"craft_id": "ship"}, _tctx())
-	_check(String(rejected.get("reason", "")) == "insufficient_credits" or bool(rejected.get("ok", false)), "Daten: ohne Block bleibt es bei der Regel Preis <= Credits (bei 500 Cr bestellbar)")
+	_check(String(rejected.get("reason", "")) == "insufficient_credits" or bool(rejected.get("ok", false)), "Daten: ohne Block bleibt es bei der Regel Preis <= Credits (bei 500 Credits bestellbar)")
 
 # ---------- a) Nottankdienst auf Kredit ----------
 
@@ -99,7 +99,7 @@ func _a_tanker_on_credit() -> void:
 	var supply: RefCounted = _sup(150)
 	var revision: int = supply.get_revision()
 	var offer: Dictionary = supply.preview_emergency_tanker({"craft_id": "ship"}, _tctx())
-	_check(bool(offer.get("ok", false)) and int(offer.get("price", 0)) == 280 and bool(offer.get("on_credit", false)) and int(offer.get("credits_after", 0)) == -130, "a: Angebot bei 150 Cr: ok, Preis 280, auf Kredit, Kontostand danach -130 (%s)" % [offer])
+	_check(bool(offer.get("ok", false)) and int(offer.get("price", 0)) == 280 and bool(offer.get("on_credit", false)) and int(offer.get("credits_after", 0)) == -130, "a: Angebot bei 150 Credits: ok, Preis 280, auf Kredit, Kontostand danach -130 (%s)" % [offer])
 	_check(supply.get_credits() == 150 and supply.get_revision() == revision, "a: das Angebot bucht nichts")
 	var order: Dictionary = _tord(supply, "k:a1")
 	_check(bool(order.get("ok", false)) and supply.get_credits() == -130 and supply.get_open_tanker_orders().has("k:a1"), "a: Bestellung angenommen, Credits danach -130 = 150 - Preis 280")
@@ -147,8 +147,8 @@ func _c_other_purchases() -> void:
 		var ship: Dictionary = supply.apply_command(_tcmd("station_buy_ship", {"offer_id": "polisa_ship_cutlass"}, "k:c:ship:%d" % credits), {"location_id": "polisa", "craft_busy": false, "station_service_verified": true, "station_ship_fulfillment": Callable(self, "_fulfill_ship")})
 		for pair: Array in [["Treibstoff am Pad", refuel], ["Ware", ware], ["Ausruestung", gear], ["Schiff", ship]]:
 			var result: Dictionary = pair[1]
-			_check(not bool(result.get("ok", true)) and String(result.get("reason", "")) == "insufficient_credits", "c: %s bei %d Cr abgelehnt (insufficient_credits): %s" % [pair[0], credits, str(result.get("reason", result))])
-		_check(supply.get_credits() == credits and supply.get_revision() == revision and _ship_calls == 0, "c: bei %d Cr bleibt alles unveraendert, die Schiffsuebergabe wurde nie gerufen" % credits)
+			_check(not bool(result.get("ok", true)) and String(result.get("reason", "")) == "insufficient_credits", "c: %s bei %d Credits abgelehnt (insufficient_credits): %s" % [pair[0], credits, str(result.get("reason", result))])
+		_check(supply.get_credits() == credits and supply.get_revision() == revision and _ship_calls == 0, "c: bei %d Credits bleibt alles unveraendert, die Schiffsuebergabe wurde nie gerufen" % credits)
 
 # ---------- d) Rettungsgebuehr ----------
 
@@ -164,14 +164,14 @@ func _d_rescue_rfee() -> void:
 	_check(bool(booked.get("ok", false)) and low.get_credits() == -300, "d: die Gebuehr fuehrt ins Minus: 100 - 400 = -300 (voll gebucht)")
 	var negative: RefCounted = _sup(-200)
 	negative.charge_rescue_fee(_rfee(-200))
-	_check(negative.get_credits() == -600, "d: bei -200 Cr: -200 - 400 = -600")
+	_check(negative.get_credits() == -600, "d: bei -200 Credits: -200 - 400 = -600")
 	var over: RefCounted = _sup(-1400)
 	over.charge_rescue_fee(_rfee(-1400))
 	_check(over.get_credits() == -1800 and over.get_credits() < -1500, "d: die Gebuehr fuehrt auch ueber den Kreditrahmen hinaus: -1400 - 400 = -1800")
 	_check(not bool(_tord(over, "k:d:tank").get("ok", true)), "d: danach liefert der Nottankdienst nicht mehr")
 	var rich: RefCounted = _sup(4000)
 	rich.charge_rescue_fee(_rfee(4000))
-	_check(rich.get_credits() == 3000, "d: bei 4000 Cr bleiben nach der Gebuehr 3000")
+	_check(rich.get_credits() == 3000, "d: bei 4000 Credits bleiben nach der Gebuehr 3000")
 	_check(not bool(low.charge_rescue_fee(-5).get("ok", true)), "d: ein negativer Betrag wird abgelehnt")
 
 # ---------- e) Zinsen ----------
@@ -276,17 +276,17 @@ func _g_income_repays() -> void:
 # ---------- h) Texte ----------
 
 func _h_texts() -> void:
-	_check(CREDIT_TEXT.format(150) == "150" and CREDIT_TEXT.format(0, " Cr") == "0 Cr" and CREDIT_TEXT.format(-105) == "-105 Schulden" and CREDIT_TEXT.format(-130, " Credits") == "-130 Credits Schulden", "h: Anzeige: 150 / 0 Cr / -105 Schulden / -130 Credits Schulden (eine Formatfunktion)")
-	_check(CREDIT_TEXT.credit_offer_line(-130, 0.05, 600.0) == "Auf Kredit: Kontostand danach -130 Cr. Zinsen 5 % alle 10 Minuten.", "h: Zusatzzeile im Angebot woertlich: " + CREDIT_TEXT.credit_offer_line(-130, 0.05, 600.0))
-	_check(CREDIT_TEXT.interest_message(5, -105) == "Zinsen: -5 Cr. Kontostand -105 Cr.", "h: Zinsbuchung woertlich: " + CREDIT_TEXT.interest_message(5, -105))
+	_check(CREDIT_TEXT.format(150) == "150" and CREDIT_TEXT.format(0, " Credits") == "0 Credits" and CREDIT_TEXT.format(-105) == "-105 Schulden" and CREDIT_TEXT.format(-130, " Credits") == "-130 Credits Schulden", "h: Anzeige: 150 / 0 Credits / -105 Schulden / -130 Credits Schulden (eine Formatfunktion)")
+	_check(CREDIT_TEXT.credit_offer_line(-130, 0.05, 600.0) == "Auf Kredit: Kontostand danach -130 Credits. Zinsen 5 % alle 10 Minuten.", "h: Zusatzzeile im Angebot woertlich: " + CREDIT_TEXT.credit_offer_line(-130, 0.05, 600.0))
+	_check(CREDIT_TEXT.interest_message(5, -105) == "Zinsen: -5 Credits. Kontostand -105 Credits.", "h: Zinsbuchung woertlich: " + CREDIT_TEXT.interest_message(5, -105))
 	var supply: RefCounted = _sup(150)
 	var offer: Dictionary = supply.preview_emergency_tanker({"craft_id": "ship"}, _tctx())
 	var line: String = CREDIT_TEXT.credit_offer_line(int(offer.credits_after), float(offer.interest_rate), float(offer.interest_period_seconds))
-	_check(line == "Auf Kredit: Kontostand danach -130 Cr. Zinsen 5 % alle 10 Minuten.", "h: die Zahlen des Angebots (aus den Daten) ergeben dieselbe Zeile")
+	_check(line == "Auf Kredit: Kontostand danach -130 Credits. Zinsen 5 % alle 10 Minuten.", "h: die Zahlen des Angebots (aus den Daten) ergeben dieselbe Zeile")
 	var panel: Node = load("res://scripts/ui/emergency_tanker_panel.gd").new()
 	panel.call("configure", Callable(), Callable(), 13)
 	var offer_text: String = String(panel.call("_offer_text", offer.merged({"fuel_after": 35.0, "capacity": 100.0, "reach": []}), {}))
-	_check(offer_text.contains("Auf Kredit: Kontostand danach -130 Cr. Zinsen 5 % alle 10 Minuten.") and offer_text.contains("Preis: Anfahrt 100 Cr + 30 × 6 Cr = 280 Cr"), "h: das Angebotsfeld zeigt die Zusatzzeile unter dem Preis")
+	_check(offer_text.contains("Auf Kredit: Kontostand danach -130 Credits. Zinsen 5 % alle 10 Minuten.") and offer_text.contains("Preis: Anfahrt 100 Credits + 30 × 6 Credits = 280 Credits"), "h: das Angebotsfeld zeigt die Zusatzzeile unter dem Preis")
 	var rich_offer: Dictionary = _sup(500).preview_emergency_tanker({"craft_id": "ship"}, _tctx())
 	_check(not String(panel.call("_offer_text", rich_offer.merged({"fuel_after": 35.0, "capacity": 100.0, "reach": []}), {})).contains("Auf Kredit"), "h: mit genug Credits keine Zusatzzeile")
 	panel.free()
@@ -308,7 +308,7 @@ func _flow_part() -> void:
 	_check(int(_runtime.call("get_campaign_credits")) == -100, "Flow: nach 598 s (299 Takte zu 2 s) keine Buchung")
 	_flow.call("_tick_debt_interest", 2.0)
 	_check(int(_runtime.call("get_campaign_credits")) == -105, "Flow: nach 600 s eine Zinsbuchung: -100 -> -105")
-	_check(String(_flow.get_meta("campaign_save_feedback", "")) == "Zinsen: -5 Cr. Kontostand -105 Cr.", "Flow: die Rueckmeldungszeile meldet die Buchung: " + String(_flow.get_meta("campaign_save_feedback", "")))
+	_check(String(_flow.get_meta("campaign_save_feedback", "")) == "Zinsen: -5 Credits. Kontostand -105 Credits.", "Flow: die Rueckmeldungszeile meldet die Buchung: " + String(_flow.get_meta("campaign_save_feedback", "")))
 	var checkpoint: Dictionary = Dictionary(_runtime.call("export_campaign_checkpoint"))
 	var supply_state: Dictionary = Dictionary(checkpoint.get("supply", {}))
 	_check(int(supply_state.get("credits", 0)) == -105 and is_equal_approx(float(supply_state.get("debt_interest_remaining", -1.0)), 600.0), "Flow: der Speicherpunkt des Adapters traegt -105 und die Restzeit (volle Periode 600 s nach der Buchung)")

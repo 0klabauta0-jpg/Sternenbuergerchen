@@ -13,7 +13,7 @@
   },
   "mid": {
     "title": "Mid Game — Expeditionsstützpunkt",
-    "description": "20 Personen. Vanguard, zwei Hornet, Valkyrie und Hercules sind bezeichnete Modellplatzhalter. Jeep- und Panzertransport sind vorgemerkt und noch nicht bedienbar.",
+    "description": "20 Personen. Vanguard, zwei Hornet, Valkyrie und Hercules zeigen noch Ersatzmodelle. Jeep- und Panzertransport kommen später.",
     "roster_size": 20,
     "credits": 15000,
     "infrastructure": {"beds": 20, "pads": 5, "services": ["personnel", "equipment", "trade", "refuel"], "reserved_assets": ["Jeep — Modell und Fahrzeugtransport offen", "Panzer — Modell und Fahrzeugtransport offen"]},
@@ -27,7 +27,7 @@
   },
   "late": {
     "title": "Late Game — Trägerverband",
-    "description": "30 Personen und kleine Flotte. Idris als vorgesehene mobile FOB; Trägerhangar, Wiederbewaffnung und Medic Bed sind noch gesperrte Ausbauziele. Fehlende Modelle sind Platzhalter.",
+    "description": "30 Personen und kleine Flotte. Die Idris soll später mobile Basis werden: Trägerhangar, Wiederbewaffnung und Krankenbett kommen später. Fehlende Modelle sind Ersatzmodelle.",
     "roster_size": 30,
     "credits": 50000,
     "infrastructure": {"beds": 30, "pads": 6, "services": ["personnel", "equipment", "trade", "refuel"], "reserved_assets": ["Idris-Hangar / mobile FOB — Runtimefunktion offen", "Wiederbewaffnung — Runtimefunktion offen", "Medic Bed — Modell und Behandlung offen"]},

@@ -2175,6 +2175,9 @@ func _update_flight(craft: Dictionary, snapshot: Dictionary) -> void:
 	seat_craft["seat_units"] = seat_units
 	seat_craft["pilot_unit"] = Dictionary(roster_by_id.get(String(craft.get("pilot_id", "")), {}))
 	seat_craft["lamps"] = _flight_lamps(craft, Dictionary(snapshot.get("singleplayer", {})), not _start.disabled, launch_message)
+	for runtime_craft: Dictionary in Array(Dictionary(snapshot.get("singleplayer", {})).get("crafts", [])):
+		if String(runtime_craft.get("craft_id", "")) == _craft_id:
+			seat_craft["ammo_empty_compartments"] = int(runtime_craft.get("ammo_empty_compartments", 0))
 	_ship_detail.update_craft(seat_craft, Dictionary(inventory.get("craft:" + _craft_id, {})))
 	_update_ship_strip(Array(snapshot.get("crafts", [])))
 

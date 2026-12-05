@@ -6183,10 +6183,10 @@ func get_frontier_probe_multiplayer_teamchip_tooltip_snapshot() -> Dictionary:
 		task_id = String(team_chip_label.get_meta("mission_team_chip_tooltip_task", ""))
 		mouse_filter = int(team_chip_label.mouse_filter)
 		cursor_shape = int(team_chip_label.mouse_default_cursor_shape)
-	var expected_owner_context: bool = tooltip_text.contains("Host Peer 1") \
-		and tooltip_text.contains("Peer 2") \
-		and tooltip_text.contains("spawn_alpha") \
-		and tooltip_text.contains("spawn_bravo")
+	var expected_owner_context: bool = tooltip_text.contains("Spieler 1 (Host)") \
+		and tooltip_text.contains("Spieler 2") \
+		and tooltip_text.contains("Landepunkt Alpha") \
+		and tooltip_text.contains("Landepunkt Bravo")
 	var checks: Array = [
 		host._build_mission_first_move_readability_check(
 			"f6_readability_gate_passes",
@@ -6204,7 +6204,7 @@ func get_frontier_probe_multiplayer_teamchip_tooltip_snapshot() -> Dictionary:
 		host._build_mission_first_move_readability_check(
 			"mission_team_chip_tooltip_names_multiplayer_context",
 			expected_owner_context,
-			"Mission Team chip tooltip names Host Peer 1, Peer 2, spawn_alpha and spawn_bravo."
+			"Mission Team chip tooltip names both players and both landing points."
 		),
 		host._build_mission_first_move_readability_check(
 			"mission_team_chip_visible_text_stays_compact",
@@ -6300,10 +6300,10 @@ func get_frontier_probe_multiplayer_f6_hover_panel_polish_snapshot() -> Dictiona
 		),
 		host._build_mission_first_move_readability_check(
 			"tooltip_keeps_full_multiplayer_context",
-			tooltip_text.contains("Host Peer 1")
-				and tooltip_text.contains("Peer 2")
-				and tooltip_text.contains("spawn_alpha")
-				and tooltip_text.contains("spawn_bravo")
+			tooltip_text.contains("Spieler 1 (Host)")
+				and tooltip_text.contains("Spieler 2")
+				and tooltip_text.contains("Landepunkt Alpha")
+				and tooltip_text.contains("Landepunkt Bravo")
 				and tooltip_text.length() > compact_text.length(),
 			"Tooltip keeps the full Host/Peer/spawn context hidden behind hover."
 		),

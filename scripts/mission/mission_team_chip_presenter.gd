@@ -341,7 +341,7 @@ func _build_player_status_text(chips: Array) -> String:
 
 func _build_tooltip_text(chips: Array) -> String:
 	var parts: PackedStringArray = PackedStringArray()
-	parts.append("Mission Team Ownership")
+	parts.append("Teamzuordnung")
 	for chip_variant in chips:
 		var chip: Dictionary = Dictionary(chip_variant)
 		var short_label: String = String(chip.get("short_label", "")).strip_edges()
@@ -349,14 +349,37 @@ func _build_tooltip_text(chips: Array) -> String:
 		var spawn_marker_id: String = String(chip.get("spawn_marker_id", "")).strip_edges()
 		if short_label.is_empty() or ownership_label.is_empty():
 			continue
-		parts.append("%s: %s @ %s" % [
+		parts.append("%s: %s · %s" % [
 			short_label,
-			ownership_label,
-			spawn_marker_id if not spawn_marker_id.is_empty() else "spawn not set",
+			_player_owner_label(ownership_label),
+			_player_landing_label(spawn_marker_id),
 		])
 	if parts.size() <= 1:
-		parts.append("Teams: not configured")
+		parts.append("Kein Team zugewiesen")
 	return "\n".join(parts)
+
+
+# Anzeigetexte fuer Spieler; status_text/chip_text behalten die Rohwerte fuer Diagnosen.
+func _player_owner_label(ownership_label: String) -> String:
+	var owner: String = ownership_label.strip_edges()
+	var lower_owner: String = owner.to_lower()
+	if lower_owner == "host peer 1":
+		return "Spieler 1 (Host)"
+	if lower_owner.begins_with("peer "):
+		return "Spieler %s" % owner.substr(5).strip_edges()
+	if lower_owner.contains("npc"):
+		return "Computer"
+	return owner if not owner.is_empty() else "nicht besetzt"
+
+
+func _player_landing_label(spawn_marker_id: String) -> String:
+	match spawn_marker_id.strip_edges().to_lower():
+		"spawn_alpha":
+			return "Landepunkt Alpha"
+		"spawn_bravo":
+			return "Landepunkt Bravo"
+		_:
+			return "Landepunkt offen"
 
 
 func _build_compact_chip_text(team_id: String, short_label: String, ownership_label: String, spawn_marker_id: String) -> String:

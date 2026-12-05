@@ -20,14 +20,14 @@ static func cash(sp: Dictionary) -> Dictionary:
 		return result
 	var credits: int = int(supply.credits)
 	var rows: Array = []
-	rows.append({"label": "Stand", "value": CREDIT_TEXT.format(credits, " Cr"), "tone": "warn" if credits < 0 else "normal"})
+	rows.append({"label": "Stand", "value": CREDIT_TEXT.format(credits, " Credits"), "tone": "warn" if credits < 0 else "normal"})
 	var debt: Dictionary = Dictionary(supply.get("debt", {}))
 	var owed: int = maxi(0, -credits)
-	rows.append({"label": "Schulden", "value": "%d Cr" % owed, "tone": "warn" if owed > 0 else "muted"})
+	rows.append({"label": "Schulden", "value": "%d Credits" % owed, "tone": "warn" if owed > 0 else "muted"})
 	if not debt.is_empty():
 		var limit: int = int(debt.get("debt_limit", 0))
-		rows.append({"label": "Kreditrahmen", "value": "%d Cr" % limit, "tone": "normal"})
-		rows.append({"label": "Noch frei", "value": "%d Cr" % maxi(0, limit - owed), "tone": "normal"})
+		rows.append({"label": "Kreditrahmen", "value": "%d Credits" % limit, "tone": "normal"})
+		rows.append({"label": "Noch frei", "value": "%d Credits" % maxi(0, limit - owed), "tone": "normal"})
 		rows.append({"label": "Zinsen", "value": CREDIT_TEXT.interest_rule_text(float(debt.get("interest_rate", 0.0)), float(debt.get("interest_period_seconds", 0.0))), "tone": "muted"})
 	result["available"] = true
 	result["rows"] = rows

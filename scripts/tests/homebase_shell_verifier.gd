@@ -239,7 +239,7 @@ func _run() -> void:
 	var job_card: Control = board.get("_detail_card")
 	_check(job_card.get_global_rect().encloses(accept.get_global_rect()), "Smart Mobile: 'Auftrag annehmen' steht in der Kampagnenkarte")
 	_check((board.get("_campaign_heading") as Label).is_visible_in_tree() and (board.get("_campaign_heading") as Label).text == "KAMPAGNE", "Smart Mobile: Abschnitt KAMPAGNE ueber der Karte")
-	_check(String((board.get("_reward_label") as Label).text).ends_with("Cr"), "Smart Mobile: Belohnung rechts im Titel (%s)" % (board.get("_reward_label") as Label).text)
+	_check(String((board.get("_reward_label") as Label).text).ends_with("Credits"), "Smart Mobile: Belohnung rechts im Titel (%s)" % (board.get("_reward_label") as Label).text)
 	_check((board.get("_facts_row") as Control).is_visible_in_tree() and not (board.get("_details") as Control).is_visible_in_tree(), "Smart Mobile: Angaben als drei kleine Spalten (Ort, Auftraggeber, Status)")
 	_check(not (board.get("_show_map") as Button).disabled, "Smart Mobile: 'Auf Karte zeigen' ist ein normaler Zweitknopf")
 	# Geraet nach E1b: feste Hoehe, Unterkante ueber den Leute-Karten samt Titel (die bleiben bei 1080 sichtbar).

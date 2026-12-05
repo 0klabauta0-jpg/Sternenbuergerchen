@@ -110,6 +110,10 @@ func _parts_a_b_c() -> void:
 	var notice: Dictionary = Dictionary(runtime.call("departure_ammo_notice", craft, [LEADER, PILOT]))
 	_check(_bag_n(runtime, LEADER, "ammo_light") == 0 and _base_n(runtime, "ammo_light") == 16, "B: Abflug bewegt nichts: Fach 0, Lager 16 (%d/%d)" % [_bag_n(runtime, LEADER, "ammo_light"), _base_n(runtime, "ammo_light")])
 	_check(int(notice.get("empty", -1)) == 1 and String(notice.get("short_message", "")) == "Munition knapp: 1 Fach leer.", "B: ein leeres Fach -> 'Munition knapp: 1 Fach leer.' (%s)" % str(notice))
+	var projected_empty := -1
+	for entry: Dictionary in Array(Dictionary(runtime.call("get_snapshot")).get("crafts", [])):
+		if String(entry.get("craft_id", "")) == craft: projected_empty = int(entry.get("ammo_empty_compartments", -1))
+	_check(projected_empty == 1, "E6: der Flugdeck-Schnappschuss nennt das leere Fach schon vor dem Abheben (%d)" % projected_empty)
 	flow.call("_report_launch_save", {}, String(notice.short_message))
 	_check(String(flow.get_meta("campaign_save_feedback", "")) == "Munition knapp: 1 Fach leer.", "B: die Abflugzeile zeigt 'Munition knapp' (%s)" % String(flow.get_meta("campaign_save_feedback", "")))
 	flow.call("_report_launch_save", {"ok": true}, String(notice.short_message))
@@ -206,7 +210,7 @@ func _part_e_source_contract() -> void:
 	var commit_at := launch.find("commit_singleplayer_space_launch")
 	var notice_at := launch.find("departure_ammo_notice(craft_id")
 	_check(commit_at > 0 and notice_at > commit_at and launch.contains("result.get(\"replayed\", false) else departure_ammo_notice") and not launch.contains("replenish"), "E: der Abflug meldet erst nach bestaetigtem Abflug leere Faecher, nie bei Wiederholung desselben Beleges, und fuellt nichts auf")
-	_check(adapter_src.count("departure_ammo_notice(") == 2 and flow_src.count("departure_ammo_notice") == 0 and flow_src.count("replenish_ammo") == 0, "E: der Hinweis-Aufruf steht nur in launch_to_moon_orbit")
+	_check(adapter_src.count("departure_ammo_notice(") == 3 and flow_src.count("departure_ammo_notice") == 0 and flow_src.count("replenish_ammo") == 0, "E: der Hinweis-Aufruf steht nur in launch_to_moon_orbit")
 	var recruit := _between(adapter_src, "func _advance_polisa_recruitment()", "\nfunc get_polisa_snapshot")
 	var finalize_at := recruit.find("\"station_recruit_finalize\"")
 	var provision_at := recruit.find("provision_new_person(")

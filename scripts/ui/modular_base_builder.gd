@@ -32,7 +32,7 @@ func _ready() -> void:
 	add_child(description)
 	_summary = Label.new(); _summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; add_child(_summary)
 	_type = OptionButton.new()
-	for option in [["Schlafraum · 300 Cr", "sleep"], ["Lagerraum · 300 Cr", "storage"], ["Gang · 100 Cr", "corridor"]]:
+	for option in [["Schlafraum · 300 Credits", "sleep"], ["Lagerraum · 300 Credits", "storage"], ["Gang · 100 Credits", "corridor"]]:
 		_type.add_item(option[0]); _type.set_item_metadata(_type.item_count - 1, option[1])
 	add_child(_type)
 	var position_row := HBoxContainer.new()
@@ -48,7 +48,7 @@ func _ready() -> void:
 	var build := Button.new(); build.name = "BuildModularRoom"; build.text = "Raum oder Gang bauen"; add_child(build)
 	build.pressed.connect(_build_room)
 	var separator := HSeparator.new(); add_child(separator)
-	var bed_title := Label.new(); bed_title.text = "Bett im Schlafraum · 100 Cr"; add_child(bed_title)
+	var bed_title := Label.new(); bed_title.text = "Bett im Schlafraum · 100 Credits"; add_child(bed_title)
 	_room = OptionButton.new(); _room.name = "ModularSleepRoom"; add_child(_room)
 	_slot = OptionButton.new(); _slot.add_item("Bettplatz 1"); _slot.add_item("Bettplatz 2"); add_child(_slot)
 	var bed := Button.new(); bed.name = "BuildRoomBed"; bed.text = "Bett aufstellen"; add_child(bed)

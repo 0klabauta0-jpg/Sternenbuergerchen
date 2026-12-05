@@ -157,7 +157,7 @@ func _blocked_text(offer: Dictionary) -> String:
 	if offer.is_empty(): return ""
 	var text: String = String(offer.get("message", ""))
 	if String(offer.get("reason", "")) == "insufficient_credits":
-		text += " Guthaben: %d Cr." % int(offer.get("credits", 0))
+		text += " Guthaben: %d Credits." % int(offer.get("credits", 0))
 	return text
 
 func _number(value: Variant) -> String:
@@ -166,7 +166,7 @@ func _number(value: Variant) -> String:
 func _offer_text(offer: Dictionary, view: Dictionary) -> String:
 	var lines: PackedStringArray = []
 	lines.append("Lieferung: %d Einheiten" % int(offer.get("quantity", 0)))
-	lines.append("Preis: Anfahrt %d Cr + %d × %s Cr = %d Cr" % [int(offer.get("callout_fee", 0)), int(offer.get("quantity", 0)), _number(offer.get("unit_price", 0)), int(offer.get("price", 0))])
+	lines.append("Preis: Anfahrt %d Credits + %d × %s Credits = %d Credits" % [int(offer.get("callout_fee", 0)), int(offer.get("quantity", 0)), _number(offer.get("unit_price", 0)), int(offer.get("price", 0))])
 	if bool(offer.get("on_credit", false)):
 		lines.append(CREDIT_TEXT.credit_offer_line(int(offer.get("credits_after", 0)), float(offer.get("interest_rate", 0.0)), float(offer.get("interest_period_seconds", 0.0))))
 	lines.append("Wartezeit: etwa %d s bis zur Ankunft, dann %d s Betankung" % [int(ceil(float(offer.get("wait_seconds", 0.0)))), int(ceil(float(offer.get("refuel_seconds", 0.0))))])
@@ -199,8 +199,8 @@ func _state_text(order: Dictionary) -> String:
 
 func _cancel_text(order: Dictionary) -> String:
 	var refund: int = int(order.get("refund_if_cancelled", 0))
-	if String(order.get("state", "")) == "requested": return "gibt alles zurück (%d Cr)" % refund
-	return "gibt den Mengenpreis zurück (%d Cr), die Anfahrt (%d Cr) ist verloren" % [refund, int(order.get("callout_fee", 0))]
+	if String(order.get("state", "")) == "requested": return "gibt alles zurück (%d Credits)" % refund
+	return "gibt den Mengenpreis zurück (%d Credits), die Anfahrt (%d Credits) ist verloren" % [refund, int(order.get("callout_fee", 0))]
 
 func _result_text(finished: Dictionary) -> String:
 	var refund: int = int(finished.get("refund", 0))

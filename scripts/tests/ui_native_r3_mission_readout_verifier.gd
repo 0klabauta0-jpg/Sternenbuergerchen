@@ -54,7 +54,7 @@ func _check_projection() -> void:
 	_check(context == original and bool(empty.get("read_only", false)) and not bool(empty.get("ui_sets_gameplay_truth", true)), "projection neither mutates input nor owns gameplay truth")
 	_check(empty.get("mission_text") == "Einsatzziel nicht verfügbar", "missing objective does not invent a mission goal")
 	_check(empty.get("transport_text") == "Kein Dropship im Einsatz", "empty transport does not claim a waiting or ready craft")
-	_check(empty.get("order") == "Auftrag: Fireteam auswählen", "empty selection has one actionable instruction")
+	_check(empty.get("order") == "Auftrag: Trupp auswählen", "empty selection has one actionable instruction")
 	context = {"objective": {"available": true, "owning_team_id": "", "capture_progress": 0.0}, "local_team_id": "friendly", "selection_count": 1, "target_selected": true, "planned_count": 0, "feedback": "AWAITING INPUT"}
 	var neutral: Dictionary = _hud.call("build_player_readout", context)
 	_check(neutral.get("mission_text") == "Einsatzziel sichern", "neutral objective uses real objective state rather than route fallback")
@@ -178,7 +178,7 @@ func _check_scene(size: Vector2i) -> void:
 	var ids := PackedStringArray(controller.call("_get_available_fireteam_ids"))
 	controller.call("_set_selected_fireteams", PackedStringArray(), false)
 	controller.call("_update_ui", false, false)
-	_check(order.text == "Auftrag: Fireteam auswählen", prefix + "light refresh immediately replaces the previous team's order without resizing")
+	_check(order.text == "Auftrag: Trupp auswählen", prefix + "light refresh immediately replaces the previous team's order without resizing")
 	if not ids.is_empty():
 		controller.call("_set_selected_fireteams", PackedStringArray([ids[0]]), false)
 		var refs: Array = controller.call("_create_waypoints_for_selected_fireteams", controller.call("_get_target_position"))

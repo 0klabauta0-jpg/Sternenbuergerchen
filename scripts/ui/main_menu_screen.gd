@@ -1072,8 +1072,12 @@ func _ensure_settings_screen_nodes() -> void:
 	_settings_vbox.add_theme_constant_override("separation", 12)
 
 	_display_section_label = _ensure_settings_label("DisplaySectionLabel", "Anzeige", 18)
+	_ensure_settings_label("ResolutionLabel", "Auflösung", 14)
 	_resolution_option = _ensure_settings_option("ResolutionOptionButton", Vector2(360.0, 38.0))
+	_ensure_settings_label("WindowModeLabel", "Darstellung", 14)
 	_window_mode_option = _ensure_settings_option("WindowModeOptionButton", Vector2(360.0, 38.0))
+	# D3: "Fenster/Randlos/Vollbild" steht schon in der Auswahl darüber; der zweite Schalter entfällt aus der Ansicht.
+	_fullscreen_check.visible = false
 	_vsync_check = _ensure_settings_check("VsyncCheckButton", "VSync")
 
 	_audio_section_label = get_node_or_null("SettingsPanel/SettingsMargin/SettingsVBox/AudioLabel") as Label
@@ -1088,11 +1092,12 @@ func _ensure_settings_screen_nodes() -> void:
 	for channel in ["Master", "Music", "Sfx"]:
 		_audio_value_labels[channel] = _ensure_settings_label(channel + "VolumeCaption", "", 13)
 
-	_input_section_label = _ensure_settings_label("InputSectionLabel", "Eingabe", 18)
+	_input_section_label = _ensure_settings_label("InputSectionLabel", "Tastenbelegung (nur Anzeige)", 18)
 	_input_actions_label = _ensure_settings_label("InputActionsLabel", _build_input_actions_text(), 13)
 	_input_actions_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	_gameplay_section_label = _ensure_settings_label("GameplaySectionLabel", "Gameplay", 18)
+	_ensure_settings_label("FogOfWarModeLabel", "Nebel des Krieges", 14)
 	_fog_of_war_option = _ensure_settings_option("FogOfWarModeOptionButton", Vector2(360.0, 38.0))
 	_contextual_help_mode_label = _ensure_settings_label("ContextualHelpModeLabel", "Kontext-Hilfe", 14)
 	_contextual_help_option = _ensure_settings_option("ContextualHelpModeOptionButton", Vector2(360.0, 38.0))
@@ -1108,13 +1113,14 @@ func _ensure_settings_screen_nodes() -> void:
 	_respawn_limit_spin.custom_minimum_size = Vector2(360.0, 38.0)
 	_respawn_limit_spin.tooltip_text = "So oft kommt eine zurückgelassene Person wieder. Danach ist ihr nächster Tod endgültig. 0 = kein Respawn."
 	_autosave_check = _ensure_settings_check("AutosaveEnabledCheckButton", "Automatisch speichern (im Einsatz)")
+	_ensure_settings_label("AutosaveIntervalLabel", "Abstand beim automatischen Speichern", 14)
 	_autosave_interval_option = _ensure_settings_option("AutosaveIntervalOptionButton", Vector2(360.0, 38.0))
 	_autosave_interval_option.tooltip_text = "Abstand zwischen zwei automatischen Speicherungen im Einsatz."
 	if _bubble_mode_option != null:
 		_bubble_mode_option.custom_minimum_size = Vector2(360.0, 38.0)
 	_funk_ftl_label = _ensure_settings_label("FunkFtlLabel", "Truppführer-Funk", 14)
 	_funk_ftl_option = _ensure_settings_option("FunkFtlOptionButton", Vector2(360.0, 38.0))
-	_funk_ftl_option.tooltip_text = "Was der Truppführer funkt: Blase an der Fireteam-Karte. Minimiert zeigt nur ein kleines Symbol."
+	_funk_ftl_option.tooltip_text = "Was der Truppführer funkt: Blase an der Truppkarte. Minimiert zeigt nur ein kleines Symbol."
 	_funk_member_label = _ensure_settings_label("FunkMemberLabel", "Sätze der Mitglieder", 14)
 	_funk_member_option = _ensure_settings_option("FunkMemberOptionButton", Vector2(360.0, 38.0))
 	_funk_member_option.tooltip_text = "Was die anderen Mitglieder sagen: Zeile am Bild im Band. Minimiert zeigt nur ein kleines Symbol."
@@ -1134,14 +1140,14 @@ func _ensure_settings_screen_nodes() -> void:
 		_settings_apply_button = Button.new()
 		_settings_apply_button.name = "SettingsApplyButton"
 		_settings_apply_button.text = "Anwenden"
-		_settings_apply_button.custom_minimum_size = Vector2(132.0, 44.0)
+		_settings_apply_button.custom_minimum_size = Vector2(160.0, 44.0)
 		action_row.add_child(_settings_apply_button)
 	_settings_reset_button = action_row.get_node_or_null("SettingsResetButton") as Button
 	if _settings_reset_button == null:
 		_settings_reset_button = Button.new()
 		_settings_reset_button.name = "SettingsResetButton"
-		_settings_reset_button.text = "Defaults"
-		_settings_reset_button.custom_minimum_size = Vector2(132.0, 44.0)
+		_settings_reset_button.text = "Standardwerte"
+		_settings_reset_button.custom_minimum_size = Vector2(160.0, 44.0)
 		action_row.add_child(_settings_reset_button)
 	_settings_back_button.text = "Abbrechen"
 	_order_settings_nodes(action_row)
@@ -1194,7 +1200,7 @@ func _configure_native_settings_window(action_row: HBoxContainer) -> void:
 	_settings_vbox.add_child(scroll)
 	_settings_vbox.move_child(scroll, 1 if title != null else 0)
 	_settings_back_button.reparent(action_row)
-	_settings_back_button.custom_minimum_size = Vector2(132.0, 44.0)
+	_settings_back_button.custom_minimum_size = Vector2(160.0, 44.0)
 	_settings_back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for button in [_settings_apply_button, _settings_reset_button]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2139,7 +2145,7 @@ func _build_team_editor_summary_text(roster: Dictionary) -> String:
 	var view_label: String = "Charakterblatt"
 	var size_policy: Dictionary = Dictionary(roster.get("team_size_policy", START_ROSTER_GENERATOR_SCRIPT.call("build_team_size_policy")))
 	var multiplayer_cap: int = int(size_policy.get("multiplayer_side_cap", START_ROSTER_GENERATOR_SCRIPT.MULTIPLAYER_SIDE_CAP))
-	return "%s | %d NPCs | %d Fireteams | Ansicht: %s | Start %d-%d, MP max %d/Seite" % [
+	return "%s | %d NPCs | %d Trupps | Ansicht: %s | Start %d-%d, MP max %d/Seite" % [
 		source_label,
 		units.size(),
 		fireteams.size(),
@@ -2424,7 +2430,7 @@ func _build_team_editor_unit_card(unit: Dictionary, card_size: Vector2, compact:
 			_unit_skill_value(unit, "fighter_piloting"),
 		]
 		compact_stats.add_theme_font_size_override("font_size", 10)
-		compact_stats.tooltip_text = "Treffsicherheit, Tempo, Führung, Zähigkeit sowie Fliegen von Landungsschiff, Frachter und Jäger."
+		compact_stats.tooltip_text = "Treffsicherheit, Tempo, Führung, Zähigkeit sowie Fliegen von Dropship, Frachter und Jäger."
 		compact_stats.set_meta("help_id", "character_sheet.core_values")
 		info.add_child(compact_stats)
 	else:
@@ -3443,8 +3449,6 @@ func _ensure_contextual_help_ui() -> void:
 		_contextual_help_popup.name = "ContextualHelpPopup"
 		_contextual_help_popup.z_index = 90
 		add_child(_contextual_help_popup)
-	if _contextual_help_popup.has_signal("help_hidden") and not _contextual_help_popup.is_connected("help_hidden", _restore_hint_covered):
-		_contextual_help_popup.connect("help_hidden", _restore_hint_covered)
 	_register_main_menu_help_ids()
 
 
@@ -3496,7 +3500,7 @@ func _connect_help_control(control: Control, help_id: String) -> void:
 	if _help_service != null:
 		_help_service.call("register_control", control, help_id)
 	if control.has_meta("menu_entry"):
-		return  # Menüeinträge haben ihre eigenen Hover-Anschlüsse (Hilfe als Text unter dem Eintrag).
+		return  # Menüeinträge haben ihre eigenen Hover-Anschlüsse (Hilfe im festen Feld neben dem Menü).
 	var enter_callable := Callable(self, "_on_help_target_entered").bind(control, help_id)
 	var exit_callable := Callable(self, "_on_help_target_exited").bind(control)
 	if not control.mouse_entered.is_connected(enter_callable):
@@ -3524,7 +3528,9 @@ func _order_settings_nodes(action_row: HBoxContainer) -> void:
 	var ordered_nodes: Array = [
 		_settings_vbox.get_node_or_null("SettingsTitleLabel"),
 		_display_section_label,
+		_settings_vbox.get_node_or_null("ResolutionLabel"),
 		_resolution_option,
+		_settings_vbox.get_node_or_null("WindowModeLabel"),
 		_window_mode_option,
 		_fullscreen_check,
 		_vsync_check,
@@ -3538,12 +3544,14 @@ func _order_settings_nodes(action_row: HBoxContainer) -> void:
 		_input_section_label,
 		_input_actions_label,
 		_gameplay_section_label,
+		_settings_vbox.get_node_or_null("FogOfWarModeLabel"),
 		_fog_of_war_option,
 		_contextual_help_mode_label,
 		_contextual_help_option,
 		_respawn_limit_label,
 		_respawn_limit_spin,
 		_autosave_check,
+		_settings_vbox.get_node_or_null("AutosaveIntervalLabel"),
 		_autosave_interval_option,
 		_settings_vbox.get_node_or_null("BubbleModeLabel"),
 		_bubble_mode_option,
@@ -3809,6 +3817,9 @@ func _on_help_target_entered(control: Control, help_id: String) -> void:
 func _on_help_target_exited(control: Control) -> void:
 	if control == null or control != _active_help_control:
 		return
+	# Nach dem Klick auf "?" bleibt die Erklärung stehen, auch wenn der Zeiger den Knopf verlässt.
+	if control == _global_help_button and _help_service != null and bool(_help_service.call("is_global_help_active")):
+		return
 	_help_hover_token += 1
 	_active_help_control = null
 	_active_help_id = ""
@@ -4048,7 +4059,7 @@ func _campaign_checkpoint_exists() -> bool:
 const MAIN_BUTTON_SIZE: Vector2 = Vector2(360.0, 44.0)  # UiTokens.H_PRIMARY
 const SUB_BUTTON_SIZE: Vector2 = Vector2(360.0, 36.0)  # UiTokens.H_NORMAL
 const SECTION_HINTS: Dictionary = {
-	"campaign": "Kampagne: neue Kampagne beginnen oder den Basisstand laden.",
+	"campaign": "Kampagne: neu beginnen oder den Stand an der Basis laden.",
 	"free_play": "Freies Spiel: ohne Kampagnenführung – allein, gegen den Computer oder mit Mitspielern.",
 	"gefecht": "Gefecht: Truppe aus einer Vorlage oder per Punktebudget wählen.",
 	"save_load": "Laden: Spielstand wählen. Speichern geht im Spiel über Esc.",
@@ -4083,7 +4094,7 @@ func _style_main_button(button: Button, priority: String, tooltip: String, accen
 	button.custom_minimum_size = MAIN_BUTTON_SIZE
 	button.size_flags_horizontal = Control.SIZE_FILL
 	button.focus_mode = Control.FOCUS_ALL
-	# Die Hilfe-Registrierung leert tooltip_text; der Hinweistext bleibt hier für die Hilfe unter dem Eintrag erhalten.
+	# Die Hilfe-Registrierung leert tooltip_text; der Hinweistext bleibt hier für das Hilfefeld erhalten.
 	var hint_text: String = tooltip if not tooltip.strip_edges().is_empty() else button.tooltip_text
 	if not hint_text.strip_edges().is_empty():
 		button.set_meta("menu_hint", hint_text)
@@ -4120,7 +4131,7 @@ func _ensure_campaign_entry() -> void:
 	_continue_info_label.custom_minimum_size = Vector2(400.0, 0.0)
 	menu_buttons.add_child(_continue_info_label)
 	_campaign_button = _make_button("CampaignButton", "Kampagne")
-	_campaign_button.tooltip_text = "Einführung mit zwei NPCs und eigenem Kampagnenstand. Klappt auf: Neue Kampagne, Basisstand laden."
+	_campaign_button.tooltip_text = "Einführung mit zwei NPCs und eigenem Kampagnenstand. Klappt auf: Neue Kampagne, Stand an der Basis laden."
 	_campaign_button.set_meta("help_id", "main_menu.campaign")
 	_campaign_button.toggle_mode = true
 	menu_buttons.add_child(_campaign_button)
@@ -4131,8 +4142,8 @@ func _ensure_campaign_entry() -> void:
 	_style_sub_button(_campaign_new_button, "Beginnt die Einführung von vorn. Ein vorhandener Stand wird erst nach Rückfrage ersetzt.")
 	_campaign_sub_menu.add_child(_campaign_new_button)
 	_campaign_new_button.pressed.connect(_on_campaign_new_pressed)
-	_campaign_home_button = _make_button("CampaignHomeLoadButton", "Basisstand laden")
-	_style_sub_button(_campaign_home_button, "Lädt ausdrücklich den letzten sicheren Basisstand.")
+	_campaign_home_button = _make_button("CampaignHomeLoadButton", "Stand an der Basis laden")
+	_style_sub_button(_campaign_home_button, "Lädt den letzten sicher gespeicherten Stand an der Basis.")
 	_campaign_sub_menu.add_child(_campaign_home_button)
 	_campaign_home_button.pressed.connect(_on_campaign_home_pressed)
 	_campaign_replace_dialog = ConfirmationDialog.new()
@@ -4142,12 +4153,13 @@ func _ensure_campaign_entry() -> void:
 	_campaign_replace_dialog.ok_button_text = "Kampagne ersetzen"
 	_campaign_replace_dialog.cancel_button_text = "Abbrechen"
 	add_child(_campaign_replace_dialog)
+	_build_replace_dialog_body(_campaign_replace_dialog)
 	_campaign_replace_dialog.confirmed.connect(_start_campaign.bind("new"))
 	_campaign_home_dialog = ConfirmationDialog.new()
 	_campaign_home_dialog.name = "CampaignHomeContinueDialog"
-	_campaign_home_dialog.title = "Zum letzten Basisstand zurückkehren?"
-	_campaign_home_dialog.dialog_text = "Der aktuelle Ausflug wird nicht fortgesetzt. Ein vorhandener Einsatzstand bleibt als Archivdatei erhalten. Geladen wird ausdrücklich der letzte sichere Basisstand."
-	_campaign_home_dialog.ok_button_text = "Basisstand laden"
+	_campaign_home_dialog.title = "Zum letzten Stand an der Basis zurückkehren?"
+	_campaign_home_dialog.dialog_text = "Der aktuelle Ausflug wird nicht fortgesetzt. Ein vorhandener Einsatzstand bleibt als Archivdatei erhalten. Geladen wird der letzte sicher gespeicherte Stand an der Basis."
+	_campaign_home_dialog.ok_button_text = "Stand an der Basis laden"
 	_campaign_home_dialog.cancel_button_text = "Abbrechen"
 	add_child(_campaign_home_dialog)
 	_campaign_home_dialog.confirmed.connect(_start_campaign.bind("continue_home"))
@@ -4157,9 +4169,37 @@ func _ensure_campaign_entry() -> void:
 	_campaign_error_dialog.ok_button_text = "Schließen"
 	_campaign_error_dialog.dialog_autowrap = true
 	add_child(_campaign_error_dialog)
-	_campaign_error_dialog.add_button("Basisstand laden", false, "home")
+	_campaign_error_dialog.add_button("Stand an der Basis laden", false, "home")
 	_campaign_error_dialog.add_button("Neue Kampagne", false, "new")
 	_campaign_error_dialog.custom_action.connect(_on_campaign_error_action)
+
+
+## D2: Überschrift und Folge stehen im Feld selbst. Die Fensterleiste des Dialogs entfällt
+## (sie lag außerhalb des Felds und war kaum lesbar); `title` bleibt als Name erhalten.
+func _build_replace_dialog_body(dialog: ConfirmationDialog) -> void:
+	var tokens: GDScript = UI_TOKENS_SCRIPT
+	dialog.borderless = true
+	dialog.dialog_text = ""
+	dialog.add_theme_stylebox_override("panel", _flat_box(tokens.SURFACE_1, tokens.AMBER, 1, 20.0, 16.0))
+	var body := VBoxContainer.new()
+	body.name = "ReplaceBody"
+	body.add_theme_constant_override("separation", 12)
+	var heading := Label.new()
+	heading.name = "ReplaceHeading"
+	heading.text = dialog.title
+	heading.add_theme_font_override("font", tokens.font_heading(tokens.WEIGHT_SEMIBOLD))
+	heading.add_theme_font_size_override("font_size", tokens.FONT_20)
+	heading.add_theme_color_override("font_color", tokens.TEXT)
+	body.add_child(heading)
+	var consequence := Label.new()
+	consequence.name = "ReplaceConsequence"
+	consequence.text = "Dein bisheriger Fortschritt geht verloren: Besatzung, Ausrüstung, Credits, besuchte Orte und ein laufender Einsatz. Die neue Kampagne beginnt von vorn."
+	consequence.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	consequence.custom_minimum_size = Vector2(540.0, 0.0)
+	consequence.add_theme_font_size_override("font_size", tokens.FONT_16)
+	consequence.add_theme_color_override("font_color", tokens.TEXT)
+	body.add_child(consequence)
+	dialog.add_child(body)
 
 
 func _show_campaign_error(error_text: String) -> void:
@@ -4168,7 +4208,7 @@ func _show_campaign_error(error_text: String) -> void:
 	var detail: String = error_text.strip_edges()
 	if detail.is_empty():
 		detail = "Der Kampagnenstand konnte nicht geladen werden."
-	_campaign_error_dialog.dialog_text = detail + "\n\nDein vorhandener Stand bleibt erhalten. Du kannst den Basisstand laden, eine neue Kampagne beginnen oder das Fenster schließen."
+	_campaign_error_dialog.dialog_text = detail + "\n\nDein vorhandener Stand bleibt erhalten. Du kannst den Stand an der Basis laden, eine neue Kampagne beginnen oder das Fenster schließen."
 	_campaign_error_dialog.popup_centered(Vector2i(660, 300))
 
 
@@ -4266,7 +4306,7 @@ func _on_campaign_home_pressed() -> void:
 	if _launching:
 		return
 	if not bool(_load_campaign_checkpoint().get("ok", false)):
-		_status_label.text = "Kein gültiger Basisstand vorhanden."
+		_status_label.text = "Es gibt keinen gültigen Stand an der Basis."
 		return
 	_campaign_home_dialog.popup_centered(Vector2i(600, 220))
 
@@ -4288,7 +4328,9 @@ func _on_campaign_new_pressed() -> void:
 	if _launching:
 		return
 	if _campaign_checkpoint_exists():
-		_campaign_replace_dialog.popup_centered(Vector2i(560, 180))
+		_campaign_replace_dialog.popup_centered(Vector2i(600, 260))
+		# Die sichere Wahl hat den Fokus: Eingabetaste verwirft nichts.
+		_campaign_replace_dialog.get_cancel_button().grab_focus()
 		return
 	_start_campaign("new")
 
@@ -4350,7 +4392,7 @@ func _ensure_skirmish_entry() -> void:
 	_gefecht_sub_menu.add_child(points)
 	points.pressed.connect(_open_skirmish_points)
 	var own := _make_button("SkirmishOwnTeam", "Mit eigenem Team starten")
-	_style_sub_button(own, "Startet mit deinem gespeicherten Team. Fahrzeugtransport, Trägerhangar, Wiederbewaffnung und Sanitätsbett sind vorgemerkt, derzeit nicht bedienbar.")
+	_style_sub_button(own, "Startet mit deinem gespeicherten Team.")
 	_gefecht_sub_menu.add_child(own)
 	own.pressed.connect(_start_skirmish.bind(""))
 	_gefecht_teams_button = _make_button("GefechtTeamsButton", "Teams")
@@ -4507,8 +4549,24 @@ func _fit_menu_to_viewport() -> void:
 	for level_variant in MENU_FIT_LEVELS:
 		var level: Array = level_variant
 		_apply_menu_fit_level(margin, level)
-		if margin.get_combined_minimum_size().y <= limit:
+		if _menu_height_with_tallest_section(margin) <= limit:
 			break
+
+
+## Hoehe mit dem groessten aufklappbaren Bereich: So bleibt die Groessenstufe beim Auf- und Zuklappen gleich
+## und die Eintraege darueber springen nicht.
+func _menu_height_with_tallest_section(margin: MarginContainer) -> float:
+	var open_height: float = 0.0
+	var tallest: float = 0.0
+	for node in _main_menu_buttons.get_children():
+		if not (node is VBoxContainer):
+			continue
+		var box := node as VBoxContainer
+		var height: float = box.get_combined_minimum_size().y + float(_main_menu_buttons.get_theme_constant("separation"))
+		if box.visible:
+			open_height += height
+		tallest = maxf(tallest, height)
+	return margin.get_combined_minimum_size().y - open_height + tallest
 
 
 func _apply_menu_fit_level(margin: MarginContainer, level: Array) -> void:
@@ -4552,13 +4610,11 @@ func get_main_menu_snapshot() -> Dictionary:
 # --- Menü-Stil (UiTokens) ---------------------------------------------------
 # Die Einträge sind eine linksbündige Textliste ohne Kasten. Der Knopf bleibt ein echter Button (Name, Text, Signale,
 # Größe unverändert), seine eigene Schrift ist durchsichtig. Darüber liegen ein Label in Versalien und ein schmaler
-# AMBER-Strich (Überfahren, Tastaturfokus, aufgeklappt). Die Hilfe erscheint als rahmenloser Text unter dem Eintrag.
+# AMBER-Strich (Überfahren, Tastaturfokus, aufgeklappt). Die Hilfe erscheint in einem festen Feld rechts neben dem Menü.
 
 var _tracked_font_cache: Dictionary = {}
 var _entry_tooltip_theme: Theme = null
 var _keyboard_navigation: bool = false
-var _hint_covered: Array = []
-var _hint_cover_tween: Tween = null
 
 
 func _tracked_font(base: Font, glyph_spacing: int) -> Font:
@@ -4573,7 +4629,7 @@ func _tracked_font(base: Font, glyph_spacing: int) -> Font:
 
 
 ## Eigenes Theme nur für die Einträge: unterdrückt die Standard-Sprechblase des Knopfs,
-## weil die Hilfe als Text unter dem Eintrag erscheint (sonst stünde beides doppelt da).
+## weil die Hilfe im festen Feld neben dem Menü erscheint (sonst stünde beides doppelt da).
 func _get_entry_theme() -> Theme:
 	if _entry_tooltip_theme == null:
 		_entry_tooltip_theme = Theme.new()
@@ -4723,9 +4779,8 @@ func _on_menu_entry_focused(button: Button) -> void:
 		_on_menu_entry_hovered(button)
 
 
-## Hilfe als rahmenloser Text direkt unter dem Eintrag. Er schwebt über den Einträgen darunter und fängt keine Klicks ab
-## (mouse_filter IGNORE); die überdeckten Einträge blenden währenddessen aus. Nichts im Menü verschiebt sich,
-## darum landet der Zeiger nie unter einem anderen Eintrag, wenn die Hilfe zugeht.
+## Beschreibung eines Eintrags in einem festen Feld rechts neben dem Menü (Usability D1): Sie verdeckt keinen
+## Eintrag, nichts verschiebt sich, und das Feld fängt keine Klicks ab (mouse_filter IGNORE).
 func _show_menu_inline_hint(control: Control) -> void:
 	if _help_service == null or _contextual_help_popup == null:
 		return
@@ -4741,67 +4796,28 @@ func _show_menu_inline_hint(control: Control) -> void:
 	if text.is_empty():
 		_inline_hint_cancel()
 		return
+	_contextual_help_popup.call("show_inline", text, menu_hint_field_rect(text))
+
+
+## Festes Feld: linke obere Ecke rechts neben der Menüspalte auf Höhe des ersten Eintrags.
+func menu_hint_field_rect(text: String) -> Rect2:
 	var tokens: GDScript = UI_TOKENS_SCRIPT
 	var viewport_size: Vector2 = get_viewport_rect().size
-	var text_x: float = control.global_position.x + float(control.get_meta("menu_text_x", ENTRY_INDENT)) + ENTRY_SHIFT
-	var width: float = minf(HINT_MAX_WIDTH, maxf(160.0, viewport_size.x - text_x - float(tokens.SPACE_16)))
+	var rail := get_node_or_null("MenuRail") as Control
+	var origin := Vector2(
+		(rail.global_position.x + rail.size.x if rail != null else 520.0) + float(tokens.SPACE_16),
+		_main_menu_buttons.global_position.y if _main_menu_buttons != null else float(tokens.SPACE_16))
+	var width: float = minf(HINT_MAX_WIDTH, maxf(160.0, viewport_size.x - origin.x - float(tokens.SPACE_16)))
 	var font: Font = tokens.font_body(tokens.WEIGHT_REGULAR)
-	var text_height: float = ceilf(font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, tokens.FONT_16).y) + 2.0
-	var rect := Rect2(Vector2(text_x, control.global_position.y + control.size.y + 2.0), Vector2(width, text_height))
-	if rect.end.y > viewport_size.y - float(tokens.SPACE_8):
-		rect.position.y = maxf(float(tokens.SPACE_8), control.global_position.y - text_height - 2.0)
-	_contextual_help_popup.call("show_inline", text, rect)
-	_cover_entries_under(rect, control)
-
-
-func _cover_entries_under(rect: Rect2, owner_control: Control) -> void:
-	_restore_hint_covered()
-	var root_box := get_node_or_null("MenuRail/MenuMargin/MenuVBox")
-	if root_box == null:
-		return
-	var padded: Rect2 = rect.grow(2.0)
-	_collect_covered(root_box, padded, owner_control)
-	if _hint_covered.is_empty():
-		return
-	_hint_cover_tween = create_tween()
-	_hint_cover_tween.set_parallel(true)
-	for node_variant in _hint_covered:
-		_hint_cover_tween.tween_property(node_variant, "modulate:a", 0.0, UI_TOKENS_SCRIPT.T_150)
-
-
-func _collect_covered(node: Node, rect: Rect2, owner_control: Control) -> void:
-	for child in node.get_children():
-		if not (child is Control) or not (child as Control).is_visible_in_tree() or child == owner_control:
-			continue
-		var name_text: String = String(child.name)
-		if name_text == "TitleLabel" or name_text == "SubtitleLabel" or name_text == "HelpSpacer" or name_text == "Spacer":
-			continue
-		if child is Button or child is Label:
-			if (child as Control).get_global_rect().intersects(rect):
-				_hint_covered.append(child)
-		elif child is Container:
-			_collect_covered(child, rect, owner_control)
-
-
-func _restore_hint_covered() -> void:
-	if _hint_cover_tween != null and _hint_cover_tween.is_valid():
-		_hint_cover_tween.kill()
-	_hint_cover_tween = null
-	if _hint_covered.is_empty():
-		return
-	var restore: Tween = create_tween()
-	restore.set_parallel(true)
-	for node_variant in _hint_covered:
-		if is_instance_valid(node_variant):
-			restore.tween_property(node_variant, "modulate:a", 1.0, UI_TOKENS_SCRIPT.T_100)
-	_hint_covered = []
+	var padding: float = float(tokens.SPACE_12)
+	var text_height: float = ceilf(font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width - 2.0 * padding, tokens.FONT_16).y) + 2.0
+	return Rect2(origin, Vector2(width, text_height + 2.0 * padding))
 
 
 func _inline_hint_cancel() -> void:
 	_stop_help_delay_timers()
 	if _contextual_help_popup != null:
 		_contextual_help_popup.call("hide_help")
-	_restore_hint_covered()
 
 
 func _apply_menu_style() -> void:
@@ -5072,13 +5088,13 @@ func _ensure_main_menu_structure() -> void:
 	_style_sub_button(_free_play_solo_button, "Offene Welt ohne Kampagnenführung, allein mit deinem gespeicherten Team.")
 	_free_play_solo_button.pressed.connect(_start_skirmish.bind(""))
 	_free_play_sub_menu.add_child(_free_play_solo_button)
-	_free_play_vs_cpu_button = _make_button("FreePlayVsComputerButton", "Gegen Computer")
-	_style_sub_button(_free_play_vs_cpu_button, "Kommt noch: Computergegner im freien Spiel")
+	_free_play_vs_cpu_button = _make_button("FreePlayVsComputerButton", "Gegen Computer (später)")
+	_style_sub_button(_free_play_vs_cpu_button, "Computergegner im freien Spiel gibt es noch nicht. Sie kommen später.")
 	_free_play_vs_cpu_button.disabled = true
 	_free_play_sub_menu.add_child(_free_play_vs_cpu_button)
 	_multiplayer_button.reparent(_free_play_sub_menu, false)
 	_multiplayer_button.text = "Mehrspieler"
-	_multiplayer_button.tooltip_text = "Host/Join-Lobby für Testteams."
+	_multiplayer_button.tooltip_text = "Mit anderen zusammen spielen: Partie eröffnen oder beitreten."
 	_style_sub_button(_multiplayer_button)
 	_free_play_teams_button = _make_button("FreePlayTeamsButton", "Teams")
 	_style_sub_button(_free_play_teams_button, "Teamname, neues Team, Team-Editor und Team-Bibliothek.")
@@ -5098,8 +5114,8 @@ func _ensure_main_menu_structure() -> void:
 	_save_load_latest_button.pressed.connect(_on_campaign_continue_pressed)
 	_save_load_sub_menu.add_child(_save_load_latest_button)
 	_mission_load_button = _save_load_latest_button
-	_save_load_home_button = _make_button("LoadHomeButton", "Laden: Basisstand")
-	_style_sub_button(_save_load_home_button, "Lädt ausdrücklich den letzten sicheren Basisstand.")
+	_save_load_home_button = _make_button("LoadHomeButton", "Laden: Stand an der Basis")
+	_style_sub_button(_save_load_home_button, "Lädt den letzten sicher gespeicherten Stand an der Basis.")
 	_save_load_home_button.pressed.connect(_on_campaign_home_pressed)
 	_save_load_sub_menu.add_child(_save_load_home_button)
 	_save_load_empty_label = Label.new()
@@ -5436,8 +5452,10 @@ func _on_global_help_pressed() -> void:
 		return
 	var active: bool = bool(_help_service.call("toggle_global_help_active"))
 	if active:
+		_active_help_control = _global_help_button
+		_help_hover_token += 1
 		_show_contextual_help_for("shell.global_help_button", _global_help_button, true)
-		_status_label.text = "Hilfemodus an"
+		_status_label.text = "Hilfe an – noch einmal auf ? zum Schließen"
 	else:
 		if _contextual_help_popup != null:
 			_contextual_help_popup.call("hide_help")

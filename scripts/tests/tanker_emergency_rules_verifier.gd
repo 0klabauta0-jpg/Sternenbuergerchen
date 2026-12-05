@@ -181,15 +181,15 @@ func _scenario_rejections() -> void:
 	# erst, wenn die Credits danach unter -debt_limit (1500) laegen. Hier: -1221 - 280 = -1501.
 	poor.charge_rescue_fee(poor.get_credits() + 1221)
 	var poor_result: Dictionary = poor.apply_command(_cmd("emergency_tanker_order", {"craft_id": "ship"}, "b:poor"), _ctx())
-	_check(not poor_result.get("ok", true) and String(poor_result.get("reason", "")) == "debt_limit_reached" and int(poor_result.get("price", -1)) == 280 and int(poor_result.get("credits", 0)) == -1221, "B: debt_limit_reached mit -1221 Cr (Preis 280) traegt price und credits: " + str(poor_result))
+	_check(not poor_result.get("ok", true) and String(poor_result.get("reason", "")) == "debt_limit_reached" and int(poor_result.get("price", -1)) == 280 and int(poor_result.get("credits", 0)) == -1221, "B: debt_limit_reached mit -1221 Credits (Preis 280) traegt price und credits: " + str(poor_result))
 	_check(_unchanged(poor, -1221, 5.0, poor.get_revision()) and poor.get_open_tanker_orders().is_empty(), "B: debt_limit_reached bucht nichts, keine Teilmenge, kein Auftrag")
 	_check(String(poor_result.get("message", "")) == SERVICE.message_for("debt_limit_reached") and String(poor_result.get("message", "")).begins_with("Kreditrahmen"), "B: der Satz nennt den Kreditrahmen: " + String(poor_result.get("message", "")))
 	var on_credit: RefCounted = _supply()
 	on_credit.charge_credits_capped(on_credit.get_credits() - 279)
-	_check(bool(on_credit.apply_command(_cmd("emergency_tanker_order", {"craft_id": "ship"}, "b:credit"), _ctx()).get("ok", false)) and on_credit.get_credits() == -1, "B: mit 279 Cr (Preis 280) geht die Bestellung jetzt auf Kredit durch: Guthaben -1")
+	_check(bool(on_credit.apply_command(_cmd("emergency_tanker_order", {"craft_id": "ship"}, "b:credit"), _ctx()).get("ok", false)) and on_credit.get_credits() == -1, "B: mit 279 Credits (Preis 280) geht die Bestellung jetzt auf Kredit durch: Guthaben -1")
 	var exact: RefCounted = _supply()
 	exact.charge_credits_capped(exact.get_credits() - 280)
-	_check(bool(exact.apply_command(_cmd("emergency_tanker_order", {"craft_id": "ship"}, "b:exact"), _ctx()).get("ok", false)) and exact.get_credits() == 0, "B: mit genau 280 Cr geht die Bestellung durch (Guthaben danach 0)")
+	_check(bool(exact.apply_command(_cmd("emergency_tanker_order", {"craft_id": "ship"}, "b:exact"), _ctx()).get("ok", false)) and exact.get_credits() == 0, "B: mit genau 280 Credits geht die Bestellung durch (Guthaben danach 0)")
 
 # --- C./D. Angebot, Menge, Preis -----------------------------------------------------------------------------
 
@@ -198,7 +198,7 @@ func _scenario_preview_and_quantity() -> void:
 	var credits: int = supply.get_credits()
 	var revision: int = supply.get_revision()
 	var offer: Dictionary = supply.preview_emergency_tanker({"craft_id": "ship"}, _ctx())
-	_check(bool(offer.get("ok", false)) and int(offer.get("quantity", 0)) == 30 and int(offer.get("price", 0)) == 280 and int(offer.get("callout_fee", 0)) == 100, "C: das Angebot nennt 30 Einheiten fuer 280 Cr (100 + 6 x 30)")
+	_check(bool(offer.get("ok", false)) and int(offer.get("quantity", 0)) == 30 and int(offer.get("price", 0)) == 280 and int(offer.get("callout_fee", 0)) == 100, "C: das Angebot nennt 30 Einheiten fuer 280 Credits (100 + 6 x 30)")
 	_check(is_equal_approx(float(offer.get("wait_seconds", 0.0)), 65.0) and is_equal_approx(float(offer.get("refuel_seconds", 0.0)), 10.0) and is_equal_approx(float(offer.get("total_seconds", 0.0)), 75.0), "C: das Angebot nennt die Wartezeit (5 + 60 = 65 s, dazu 10 s Betankung)")
 	_check(_unchanged(supply, credits, 5.0, revision) and supply.get_open_tanker_orders().is_empty(), "C: das Angebot bucht nichts und aendert die Revision nicht")
 	var partial: RefCounted = _supply(85.0)
@@ -400,7 +400,7 @@ func _scenario_partial_delivery() -> void:
 	# Tank 70, Bestellung 30 Einheiten = 100 + 6 x 30 = 280 (Mengenpreis 180). Danach 25 Einheiten getankt (2 Cr je Einheit = 50 Cr): Tank 95.
 	var driver: Driver = _driver(70.0)
 	var supply: RefCounted = driver.supply
-	_check(bool(driver.order("ship", "w2:partial", _ctx()).get("ok", false)) and supply.get_credits() == 220, "W2/a: Bestellung bei Tank 70 (30 Einheiten, 280 Cr, Guthaben 220)")
+	_check(bool(driver.order("ship", "w2:partial", _ctx()).get("ok", false)) and supply.get_credits() == 220, "W2/a: Bestellung bei Tank 70 (30 Einheiten, 280 Credits, Guthaben 220)")
 	_check(bool(_refuel(driver, 25.0, "w2:partial:refuel").get("ok", false)) and supply.get_credits() == 170 and is_equal_approx(supply.get_fuel("ship"), 95.0), "W2/a: normales Tanken bleibt bei offenem Auftrag moeglich (Tank 95, Guthaben 170)")
 	var revision: int = supply.get_revision()
 	driver.tick(1000.0)
@@ -430,7 +430,7 @@ func _scenario_partial_delivery() -> void:
 	odd.order("ship", "w2:odd", _ctx())
 	odd.tick(1000.0)
 	odd.tick(1000.0)
-	_check(int(odd.last_delivery.get("amount", -1)) == 5 and int(odd.last_delivery.get("refund", -1)) == 0 and odd.supply.get_credits() == 500 - 20, "W2: bestellt bei Tank 95 sind nur 5 Einheiten frei (7 + ceil(12,5) = 20 Cr), voll geliefert, keine Erstattung")
+	_check(int(odd.last_delivery.get("amount", -1)) == 5 and int(odd.last_delivery.get("refund", -1)) == 0 and odd.supply.get_credits() == 500 - 20, "W2: bestellt bei Tank 95 sind nur 5 Einheiten frei (7 + ceil(12,5) = 20 Credits), voll geliefert, keine Erstattung")
 	var odd2: Driver = _driver(80.0, func(data: Dictionary) -> void: data.emergency_fuel = {"callout_fee": 7, "price_per_unit": 2.5, "quantity": 13, "min_quantity": 4, "dispatch_seconds": 1.0, "response_seconds": 2.0, "refuel_seconds": 3.0, "delivery_retry_seconds": 4.0, "status": "test"})
 	odd2.order("ship", "w2:odd2", _ctx())
 	_refuel(odd2, 15.0, "w2:odd2:refuel")
@@ -613,4 +613,4 @@ func _scenario_texts() -> void:
 		var text: String = SERVICE.message_for(reason, {"price": 280})
 		_check(not text.is_empty() and text != SERVICE.message_for("unbekannt"), "L: %s hat einen eigenen deutschen Satz: %s" % [reason, text])
 	_check(SERVICE.message_for("no_fuel_problem") == "Der Treibstoff reicht für die nächste Etappe." and SERVICE.message_for("tanker_already_arrived") == "Der Tanker ist schon am Schiff." and SERVICE.message_for("craft_unavailable") == "Schiff nicht erreichbar.", "L: die drei neuen Saetze lauten wie im Auftrag")
-	_check(SERVICE.message_for("insufficient_credits", {"price": 280}) == "Zu wenig Credits für den Tankerruf (280 Cr nötig).", "L: der Geldmangel-Satz nennt den Preis")
+	_check(SERVICE.message_for("insufficient_credits", {"price": 280}) == "Zu wenig Credits für den Tankerruf (280 Credits nötig).", "L: der Geldmangel-Satz nennt den Preis")

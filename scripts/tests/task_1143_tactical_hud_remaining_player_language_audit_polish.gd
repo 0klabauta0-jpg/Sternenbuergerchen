@@ -8,20 +8,20 @@ var _failures: PackedStringArray = []
 
 func _initialize() -> void:
 	_check(PRESENTER.mission_header("") == "#15 EINSATZLAGE", "Mission header uses German player language")
-	_check(PRESENTER.event_log_header() == "#19 EREIGNISSE", "Event log header uses German player language")
-	_check(PRESENTER.selected_filter_label() == "AUSW.", "Selected-only filter uses German abbreviation")
+	_check(PRESENTER.event_log_header() == "Protokoll", "Event log header uses German player language")
+	_check(PRESENTER.selected_filter_label() == "Auswahl", "Selected-only filter uses German word")
 
 	var identity_raw := "CUE WAIT: Route pruefen | live fireteam deployment"
 	var identity: Dictionary = PRESENTER.identity_snapshot(identity_raw)
 	var identity_text := String(identity.get("display_text", ""))
-	_check(identity_text == "NAECHSTER SCHRITT: Route pruefen | Fireteam im Einsatz", "Identity body translates cue and deployment")
+	_check(identity_text == "NÄCHSTER SCHRITT: Route pruefen | Trupp im Einsatz", "Identity body translates cue and deployment")
 	_check(String(identity.get("raw_text", "")) == identity_raw, "Identity raw text stays unchanged")
 
 	var pressure_raw := "CONTACT PRESSURE: Position korrigieren"
 	var pressure: Dictionary = PRESENTER.event_text_snapshot(pressure_raw)
-	_check(String(pressure.get("display_text", "")) == "KONTAKTDRUCK: Position korrigieren", "Contact pressure uses player language")
+	_check(String(pressure.get("display_text", "")) == "Kontaktdruck: Position korrigieren", "Contact pressure uses player language")
 	_check(String(pressure.get("raw_text", "")) == pressure_raw, "Contact pressure raw text stays unchanged")
-	_check(String(PRESENTER.event_text_snapshot("CONTACT FIRE: Treffer").get("display_text", "")) == "FEUERKONTAKT: Treffer", "Contact fire uses player language")
+	_check(String(PRESENTER.event_text_snapshot("CONTACT FIRE: Treffer").get("display_text", "")) == "Feuerkontakt: Treffer", "Contact fire uses player language")
 
 	_check(PRESENTER.stance_mode_text("OFF", true) == "OFF AKTIV", "Live stance uses AKTIV")
 	_check(PRESENTER.stance_mode_text("VORS", false) == "VORS", "Inactive stance keeps its mode")

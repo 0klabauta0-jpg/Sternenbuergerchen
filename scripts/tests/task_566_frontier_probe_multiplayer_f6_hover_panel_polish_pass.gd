@@ -130,7 +130,7 @@ func _test_hover_panel_polish_snapshot() -> void:
 	_assert(_check_passed(snapshot, "task566_style_tagged"), "Teamchip carries TASK_566 panel polish tag")
 	_assert(_check_passed(snapshot, "read_only"), "TASK_566 snapshot remains read-only")
 	_assert(compact_text.contains("Host") and compact_text.contains("P2") and not compact_text.contains("Host Peer 1"), "Visible Teamchip uses compact owner labels")
-	_assert(tooltip_text.contains("Host Peer 1") and tooltip_text.contains("Peer 2"), "Tooltip keeps full owner labels")
+	_assert(tooltip_text.contains("Spieler 1 (Host)") and tooltip_text.contains("Spieler 2"), "Tooltip keeps full owner labels")
 	_assert(float(snapshot.get("bottom_hud_occlusion_ratio", 1.0)) <= 0.30, "Bottom HUD occlusion ratio stays under budget")
 
 	scene.queue_free()

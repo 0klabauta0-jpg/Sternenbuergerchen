@@ -108,7 +108,7 @@ func show_notice(notice: Dictionary) -> void:
 		child.queue_free()
 	var credits: int = int(notice.get("credits", 0))
 	if credits != 0:
-		_add_row("Lohn", ("+" if credits > 0 else "") + CREDIT_TEXT.format(credits, " Cr"), UiTokens.AMBER, true)
+		_add_row("Lohn", ("+" if credits > 0 else "") + CREDIT_TEXT.format(credits, " Credits"), UiTokens.AMBER, true)
 	var blueprints: Array = Array(notice.get("blueprints", []))
 	if not blueprints.is_empty():
 		_add_row("Neuer Bauplan" if blueprints.size() == 1 else "Neue Baupläne", "\n".join(PackedStringArray(blueprints)), UiTokens.TEAL, false)

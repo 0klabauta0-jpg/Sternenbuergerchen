@@ -94,18 +94,15 @@ static func _approach_label(raw_name: String) -> String:
 		"N": return "Nord"
 		"NE": return "Nordost"
 		"E": return "Ost"
-		"SE": return "Suedost"
-		"S": return "Sued"
-		"SW": return "Suedwest"
+		"SE": return "Südost"
+		"S": return "Süd"
+		"SW": return "Südwest"
 		"W": return "West"
 		"NW": return "Nordwest"
 	return raw_name.strip_edges()
 
 
 static func _approach_short_label(raw_name: String) -> String:
-	match raw_name.strip_edges().to_upper():
-		"NE": return "NO"
-		"SE": return "SO"
 	return raw_name.strip_edges().to_upper()
 
 

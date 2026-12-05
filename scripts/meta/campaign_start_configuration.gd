@@ -566,7 +566,7 @@ func _prepare_checkpoint_entry_locked(flow: Node, action: String) -> Dictionary:
 			var active: Dictionary = ACTIVE_STORE.load_checkpoint(bootstrap.validate)
 			if not active.get("ok",false):
 				if active.get("reason") != "active_home_mismatch":
-					return {"ok":false,"message":"Einsatzstand ist ungültig. Im Kampagnenmenü kannst du ausdrücklich den letzten Basisstand laden; der Einsatzstand wird dabei als Datei gesichert."}
+					return {"ok":false,"message":"Einsatzstand ist ungültig. Im Kampagnenmenü kannst du ausdrücklich den letzten Stand an der Basis laden; der Einsatzstand wird dabei als Datei gesichert."}
 			else:
 				active_pending = active.payload.components
 				active_restore_in_progress = true
