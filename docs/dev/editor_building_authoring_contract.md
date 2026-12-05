@@ -50,6 +50,24 @@ Objekt auf Anker oder Rand geht dem Laden vor. Die Gebaeudeliste waehlt jedes
 Gebaeude ueber seine Kennung. Regeln: `map_editor_asset_workflow_contract.md`,
 Abschnitt „Begehbare Laeden einrichten".
 
+Im Einsatz (ED5 Option 3, 05.12.2026): Die fuenf Polisa-Laeden haben je einen
+Innenraum-Datensatz in `data/visual/gebaeude_innenraum.json`. Beim Laden setzt
+`gebaeude_innenraum.gd` ueber `outpost_structure_blocking.gd` nur im
+`TerrainRegistry` (Karte bleibt unveraendert), im Wandmodus des Datensatzes
+(`wall_thickness_local_m`): Jedes Feld, dessen Sechseck ein Wandband (0,5
+dick, mit Tuerluecke) oder einen Einbau (Theke, Regale, Vitrinen, Paletten)
+ueberlappt, sperrt Weg und Sicht; Innen- und Tuerfelder ohne Weg von draussen
+werden ebenfalls gesperrt. Alle anderen Felder behalten ihre Kartenwerte: Der
+Wandmodus oeffnet nichts, also bleiben Kisten und andere Objekte im Laden, an
+der Wand und vor der Tuer gesperrt, sichtblockierend und mit ihrer Deckung.
+Es gibt keinen Zustand `closed`: Rampe, Hoehenstufe oder zugestellter Eingang
+aendern nichts daran, dass Wand und Einbauten sperren. Das gilt fuer jede
+Drehung und jeden Massstab; unter etwa 0,55 (Oeffnung unter zwei Feldern) ist
+die Tuer je nach Drehung zu und der Innenraum dann ganz gesperrt. Fenster sind
+keine Sichtluecke, Einbauten sperren auch die Sicht (Regel der Spielkarte
+Polisa). Eintraege ohne `wall_thickness_local_m` (Lager & Werkstatt, Home-Pod)
+laufen unveraendert ueber den Wandguertel mit `closed`.
+
 ## Bedienung
 - Palette `Gebaeude`: Habitat oder Freihafenhalle auswaehlen, auf freien Boden klicken.
 - Auswahlwerkzeug oder Rechtsklick: eine reservierte Zelle waehlt das ganze Gebaeude.
