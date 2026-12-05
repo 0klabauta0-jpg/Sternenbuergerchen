@@ -17,6 +17,8 @@ var error_message := ""
 var campaign_run_id := ""
 var active_pending: Dictionary = {}
 var active_restore_in_progress := false
+## SP3: der Malus wurde beim ersten Heimspeichern nach "Fortsetzen" mit Einsatzstand nachgeholt und ist noch nicht gespeichert.
+var _deferred_total_loss_applied := false
 var _prepared_base_navigation_map: RefCounted
 var _hex_export_scope := ""
 var _hex_export_msec: int = -1
@@ -408,6 +410,10 @@ func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dic
 			var retry := _hex_failed_result.duplicate(true)
 			retry["retry_pending"] = true
 			return retry
+	# SP4: ein beim Kampagnenstart gescheitertes Loeschen der alten Malus-Zusatzdatei wird vor jedem Heimspeichern erneut versucht.
+	if flow.get("_pending_new_campaign_clear_failed") == true: _retry_new_campaign_pending_clear(flow)
+	# SP3: ein nach "Fortsetzen" mit Einsatzstand nicht angewendeter Malus wird beim ersten Heimspeichern nachgeholt.
+	_apply_deferred_total_loss_penalty(flow)
 	var captured := capture_home_checkpoint(flow, runtime)
 	if not captured.get("ok", false): return _remember_hex_save_failure(scope,captured) if hex_export else captured
 	var payload: Dictionary = captured.payload
@@ -417,7 +423,50 @@ func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dic
 	if result.get("retain_lock", false): return _remember_hex_save_failure(scope,result) if hex_export else result
 	if not CHECKPOINT_LOCK.release(lease):
 		result = {"ok":false,"reason":"checkpoint_lock_release_failed"}
+	if _deferred_total_loss_applied and result.get("ok", false): _finish_deferred_total_loss_penalty(flow)
 	return _remember_hex_save_failure(scope,result) if hex_export and not result.get("ok",false) else result
+
+## SP4: Loeschen der alten Zusatzdatei nach einem neuen Kampagnenstart erneut versuchen. Erfolg: die Datei fehlt (schon),
+## sie ist der in dieser Sitzung selbst gestagete Malus, oder das Loeschen gegen den aktuellen Dateistand gelingt.
+## Eine alte Zusatzdatei gilt fuer die neue Kampagne nie; eine gehaltene Schreibsperre oder unlesbare Datei laesst den Merker stehen.
+func _retry_new_campaign_pending_clear(flow: Node) -> void:
+	var path: String = STORE.PENDING_TOTAL_LOSS_PATH
+	if ATOMIC_WRITER.is_write_locked(path): return
+	var current: String = ATOMIC_WRITER.file_version(path)
+	if current == "unreadable": return
+	var cleared := current == "missing"
+	if not cleared:
+		var staged: Variant = flow.get("_pending_total_loss_staged_sha256")
+		cleared = staged is String and not staged.is_empty() and current == "sha256:" + staged
+	if not cleared:
+		cleared = bool(STORE.clear_pending_total_loss(path, "", current).get("ok", false))
+	if cleared:
+		flow.set("_pending_new_campaign_clear_failed", false)
+		_pending_total_loss_version = ATOMIC_WRITER.file_version(path)
+
+## SP3: Nach "Fortsetzen" mit Einsatzstand ueberspringt _ready den Malus (active_restore_in_progress). Liegt beim ersten
+## Heimspeichern danach (Guard ok: zu Hause, kein Einsatz) noch eine zum Basisstand passende, in dieser Sitzung nicht gestagete
+## Zusatzdatei, wendet der bisherige Besitzer (_apply_pending_total_loss_penalty) den Malus genau einmal an; nach dem gelungenen
+## Speichern wird die Zusatzdatei geloescht. Bricht das Spiel dazwischen ab, ist sie veraltet (andere Basis-Pruefsumme) und wirkungslos.
+func _apply_deferred_total_loss_penalty(flow: Node) -> void:
+	if active_pending.is_empty() or active_restore_in_progress or _deferred_total_loss_applied: return
+	if flow.get("_total_loss_penalty_unsaved") == true or not FileAccess.file_exists(STORE.PENDING_TOTAL_LOSS_PATH): return
+	var staged: Variant = flow.get("_pending_total_loss_staged_sha256")
+	if staged is String and not staged.is_empty(): return
+	var pending: Dictionary = STORE.load_pending_total_loss()
+	if not pending.get("ok", false) or not pending.get("matches_checkpoint", false): return
+	if bool(flow.call("_apply_pending_total_loss_penalty")):
+		_deferred_total_loss_applied = true
+		print("Notrettung: Malus nach Fortsetzen des Einsatzstands nachgeholt")
+
+func _finish_deferred_total_loss_penalty(flow: Node) -> void:
+	_deferred_total_loss_applied = false
+	flow.set("_total_loss_penalty_unsaved", false)
+	var applied: Variant = flow.get("_pending_total_loss_applied_sha256")
+	var cleared: Dictionary = STORE.clear_pending_total_loss(STORE.PENDING_TOTAL_LOSS_PATH, String(applied) if applied is String else "")
+	if not cleared.get("ok", false): push_warning("Notrettung: Zusatzdatei blieb erhalten (%s)" % cleared.get("reason", ""))
+	flow.set("_pending_total_loss_applied_sha256", "")
+	_pending_total_loss_version = ATOMIC_WRITER.file_version(STORE.PENDING_TOTAL_LOSS_PATH)
 
 func _commit_home_checkpoint_locked(flow: Node, payload: Dictionary, hex_export: bool, scope: String) -> Dictionary:
 	if _home_checkpoint_version == "unreadable" or ATOMIC_WRITER.file_version(STORE.DEFAULT_PATH) != _home_checkpoint_version:
