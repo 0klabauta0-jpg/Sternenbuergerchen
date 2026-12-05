@@ -45,7 +45,7 @@ func _run() -> void:
 	var probe: TransitionWarp = _spawn(false)
 	await process_frame
 	_check(probe != null, "Wurzel ist TransitionWarp")
-	for child in ["Background", "Streaks", "WarpPoint", "Ship", "Flash"]:
+	for child in ["Background", "Streaks", "WarpPoint", "Ship", "Engines", "Flash"]:
 		_check(probe.has_node(child), "Knoten vorhanden: " + child)
 	_check(probe.background_texture != null and probe.ship_texture != null, "Beide Ebenen-Texturen gesetzt")
 	_check(probe.duration >= TransitionWarp.DURATION_MIN and probe.duration <= TransitionWarp.DURATION_MAX, "Dauer im Rahmen 1,5–2,5 s (%.2f)" % probe.duration)
@@ -59,6 +59,12 @@ func _run() -> void:
 	var ship1: Vector2 = (probe.get_node("Ship") as Control).position + (probe.get_node("Ship") as Control).size * 0.5
 	_check(bg0 != bg1, "Hintergrund bewegt sich")
 	_check(ship0.distance_to(ship1) > bg0.distance_to(bg1) * 3.0, "Schiff bewegt sich deutlich stärker (Parallaxe)")
+	# Triebwerke: flackern im Flug und flammen vor dem Warp auf.
+	var idle_a: float = probe.engine_intensity(0.30)
+	var idle_b: float = probe.engine_intensity(0.33)
+	var flare: float = probe.engine_intensity(TransitionWarp.SHIP_END - 0.04)
+	_check(absf(idle_a - idle_b) > 0.01, "Triebwerke flackern (%.2f / %.2f)" % [idle_a, idle_b])
+	_check(flare > idle_a * 1.8, "Triebwerke flammen vor dem Warp auf (%.2f > %.2f)" % [flare, idle_a])
 	probe.progress = TransitionWarp.FLASH_PEAK
 	_check((probe.get_node("Flash") as ColorRect).color.a > 0.9, "Warpblitz am Höhepunkt")
 	probe.progress = 0.2
@@ -66,7 +72,7 @@ func _run() -> void:
 
 	if shots_dir != "":
 		DirAccess.make_dir_recursive_absolute(shots_dir)
-		for step in [[0.0, "anfang"], [0.55, "mitte"], [0.80, "vor_blitz"], [0.87, "aufblitzen"], [0.90, "blitz"]]:
+		for step in [[0.0, "anfang"], [0.45, "mitte"], [0.78, "aufflammen"], [0.87, "aufblitzen"], [0.90, "blitz"]]:
 			probe.progress = float(step[0])
 			await process_frame
 			await process_frame

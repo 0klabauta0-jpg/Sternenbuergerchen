@@ -33,11 +33,23 @@ Der Nutzer wünscht Übergangs- und Ladebilder im Stil des Hauptmenübilds. Erst
 - Klick und Esc überspringen den Übergang. Bei reduzierter Bewegung endet er sofort.
 - Ein Volllauf endet selbst mit `finished(false)` und blendet aus.
 
+## Nachbesserung nach Nutzerrückmeldung (05.12.2026)
+Rückmeldung zum ersten Bild:
+1. Das Schiff stand zu schräg zur Perspektive des Hintergrunds.
+2. Die Triebwerke taten nichts.
+3. Entscheidung: Das 3D-Modell bleibt, darüber kommt ein Mal-Filter, damit Schiff und Hintergrund wie ein Bild wirken.
+
+Umsetzung:
+- **Winkel:** Die Kamera schaut jetzt gerade von hinten mit etwa 13° Erhöhung. Das Schiff startet unter dem Warppunkt und fliegt in Fluchtrichtung hinein; vorher lief es diagonal.
+- **Triebwerke:** neuer Knoten `Engines` mit additiv leuchtendem Halo und Kern auf allen vier Düsen. Die Positionen stammen aus `configure_cutlass_ref03` und sind ins Bild projiziert. Die Farben kommen aus `ENTERMESSER_ABGASSTRAHL_2026_12_02`. Im Flug flackert das Glühen, ab 62 % flammt es bis zum Eintauchen auf (`engine_intensity`).
+- **Mal-Filter:** Kuwahara, Farbstufen in der Stilguide-Palette, Lichtverlauf, Pinselstruktur und weiche Kanten auf dem Schiff. Der Hintergrund erhält ebenfalls Kuwahara. Es bleibt eine Annäherung durch Bildfilter; Einzelheiten in der Asset-README.
+- Hinweis: Eine frühere Meldung schlug vor, die Bilder direkt mit Tripos Bildwerkzeugen zu erzeugen. Die spätere Nutzerentscheidung, beim 3D-Modell mit Mal-Filter zu bleiben, hat das ersetzt. Tripo: weiterhin 0 Credits.
+
 ## Lokale Prüfung
 Die Prüfung lief in einer eigenen kleinen Prüfkopie mit eigenem Import-Cache. Die Kopie enthält nur die neue Szene, ihr Skript, `UiMotion`, `UiTokens`, beide PNGs und den Prüfer. Der gemeinsame Import-Cache des Worktrees ist eine Junction und darf nur gelesen werden. Deshalb enthält er die neuen Bilder noch nicht.
-- `transition_warp_e5_verifier` headless: 24/0, Exit 0, ohne `ERROR` oder `SCRIPT ERROR`. Laufzeit unter 10 s.
-- Mit Bildern ohne `--headless` (Vulkan, 1920 × 1080): 29/0.
-- Standbilder unter [docs/qa/usability_m1_paket_e5_20261205/](../qa/usability_m1_paket_e5_20261205/): `transition_warp_anfang`, `_mitte`, `_vor_blitz`, `_aufblitzen`, `_blitz` (JPG). Ich habe die Bilder angesehen: Anfang mit großem Schiff vor dem Nebel, Mitte mit kleinerem Schiff und ersten Streifen, vor dem Blitz das Schiff kurz vor dem Punkt, Aufblitzen mit großem Warppunkt-Schein und am Höhepunkt eine knochenweiße Fläche.
+- `transition_warp_e5_verifier` headless: 27/0, Exit 0, ohne `ERROR` oder `SCRIPT ERROR`. Laufzeit unter 10 s. Neu geprüft werden der Knoten `Engines`, das Flackern und das Aufflammen.
+- Mit Bildern ohne `--headless` (Vulkan, 1920 × 1080): 32/0.
+- Standbilder unter [docs/qa/usability_m1_paket_e5_20261205/](../qa/usability_m1_paket_e5_20261205/): `transition_warp_anfang`, `_mitte`, `_aufflammen`, `_aufblitzen`, `_blitz` (JPG). Ich habe die Bilder angesehen: Am Anfang ist das gemalte Schiff gerade von hinten unter dem Warppunkt zu sehen, mit blauem Düsenglühen. Beim Aufflammen ist das Schiff klein vor dem Punkt, die Düsen leuchten hell und Streifen laufen. Danach folgt das Aufblitzen mit großem Warppunkt-Schein, am Höhepunkt eine knochenweiße Fläche.
 - Die `.import`-Dateien der beiden PNGs stammen aus dem Import der Prüfkopie. Der Pfad stimmt mit dem Projektpfad überein, deshalb gelten sie auch im Hauptprojekt.
 
 ## Grafikstand (Vertrag `graphics_reference_revision_contract.md`)

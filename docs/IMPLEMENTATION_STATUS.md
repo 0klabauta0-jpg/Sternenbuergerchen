@@ -12677,3 +12677,8 @@ Die Kenney `corridor_wallCorner_XX.png`-Dateien benennen die Innenseite der Kurv
 - Bilder liegen unter `Assets/curated/uebergang_warp_20261205/`. Das Schiff ist das vorhandene `cutlass_01` (refinement_03), in Blender gerendert. Der Hintergrund ist prozedural gemalt. Tripo: 0 Credits. Der Stand ist ein Kandidat; das Nutzerurteil fehlt.
 - Noch nicht eingebaut. Einbaustellen stehen in der Task-Datei: Abheben → Sternkarte, Ladebild-Ende (D6) und Quantensprung.
 - Prüfung in eigener Prüfkopie mit eigenem Import-Cache: neu `transition_warp_e5_verifier` headless 24/0, mit Bildern (Vulkan, 1920 × 1080) 29/0. Standbilder: `docs/qa/usability_m1_paket_e5_20261205/`.
+- E5-Nachbesserung nach Nutzerrückmeldung:
+  - Das Entermesser fliegt jetzt gerade von hinten in die Fluchtrichtung zum Warppunkt.
+  - Ein Mal-Filter liegt über dem 3D-Render: Kuwahara, Palettenstufen, Pinselstruktur und weiche Kanten.
+  - Animiertes Düsenglühen in den Abgasstrahl-Farben, das vor dem Warp aufflammt.
+  - Prüfer: `transition_warp_e5_verifier` headless 27/0, mit Bildern 32/0. Tripo weiterhin 0 Credits.

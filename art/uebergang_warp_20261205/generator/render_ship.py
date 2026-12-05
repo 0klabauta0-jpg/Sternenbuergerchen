@@ -39,9 +39,9 @@ bg.inputs[1].default_value = 0.6
 cam_data = bpy.data.cameras.new("Cam"); cam_data.lens = 50
 cam = bpy.data.objects.new("Cam", cam_data); scene.collection.objects.link(cam); scene.camera = cam
 # glTF-Import: Blender +Y ist die glTF-Vorwaertsrichtung -Z -> Bug zeigt nach Blender +Y? Ausrichtung per Argument pruefen.
-dirs = {"rear": Vector((0.55, -1.0, 0.42)), "front": Vector((0.42, 1.0, 0.55)), "side": Vector((1.0, 0.0, 0.3))}
+dirs = {"rear": Vector((0.55, -1.0, 0.42)), "front": Vector((0.42, 1.0, 0.55)), "warp": Vector((0.0, 1.0, 0.24)), "side": Vector((1.0, 0.0, 0.3))}
 d = dirs.get(view, dirs["rear"]).normalized()
-cam.location = center + d * size * 1.55
+cam.location = center + d * size * (1.25 if view == "warp" else 1.55)
 look = center - cam.location
 cam.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()
 
@@ -49,10 +49,22 @@ def sun(name, rot, energy, color):
     l = bpy.data.lights.new(name, "SUN"); l.energy = energy; l.color = color; l.angle = math.radians(8)
     o = bpy.data.objects.new(name, l); scene.collection.objects.link(o); o.rotation_euler = [math.radians(a) for a in rot]
 # warmes Hauptlicht wie im Hauptmenuebild, kuehles Petrol-Randlicht
-sun("Key", (50, 10, 140), 3.2, (1.0, 0.82, 0.62))
+sun("Key", (55, 0, 125), 3.4, (1.0, 0.78, 0.55))
 sun("Rim", (-60, 0, -30), 2.4, (0.45, 0.80, 0.86))
 sun("Fill", (120, 0, 60), 0.5, (0.55, 0.62, 0.70))
 
+# Duesenmitten (aus mission_flight_visual.configure_cutlass_ref03, Godot XYZ -> Blender X,-Z,Y) in Bildkoordinaten
+from bpy_extras.object_utils import world_to_camera_view
+import json
+bpy.context.view_layer.update()
+nozzles = []
+for side in (-1.0, 1.0):
+    for pos, radius in (((side * 4.8617345, 8.0, 2.8004422), 0.72), ((side * 4.6327021, -2.8481226, 2.7067473), 0.34)):
+        co = world_to_camera_view(scene, cam, Vector(pos))
+        edge = world_to_camera_view(scene, cam, Vector(pos) + Vector((radius, 0, 0)))
+        nozzles.append({"px": co.x * scene.render.resolution_x, "py": (1 - co.y) * scene.render.resolution_y,
+                        "r_px": abs(edge.x - co.x) * scene.render.resolution_x, "depth": co.z, "main": radius > 0.5})
+json.dump(nozzles, open(out_path + ".nozzles.json", "w"), indent=1)
 scene.render.filepath = out_path
 bpy.ops.render.render(write_still=True)
 print("WROTE", out_path)
