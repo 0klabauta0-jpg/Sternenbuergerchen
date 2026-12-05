@@ -38,6 +38,7 @@ const CAMPAIGN_RECRUIT_SPREAD := 0.12
 ## SP7: Eine eigene Person ueber denselben Profilweg wie das Polisa-Anwerben (build_points_person: Rolle, Werte, Persoenlichkeit, Portrait).
 ## Alles folgt aus seed (Kampagnenkennung) und unit_id; gleiche Eingaben ergeben dieselbe Person. fixed_role (Rolle aus POINTS.ROLES)
 ## und display_name gelten, wenn der Auftrag sie festlegt. Die Faehigkeitswerte streuen je Person um den Wert der Erfahrungsstufe.
+## Ausruestung: leichte Ruestung, Pistole, als Zweitausruestung nur das rollentypische Werkzeug des Polisa-Wegs (Sanitaet: medictool).
 ## Reine Berechnung: aufgenommen und gespeichert wird die Person ueber register_campaign_recruit (Kader der Meta-Szene).
 static func build_campaign_recruit(seed: String, unit_id: String, display_name: String, occupied_portraits: Dictionary, fixed_role: String = "") -> Dictionary:
 	if seed.strip_edges().is_empty() or unit_id.strip_edges().is_empty(): return {}

@@ -2706,8 +2706,8 @@ func _admit_side_recruit(unit_id: String, display_name: String) -> bool:
 	var occupied := {}
 	for unit: Variant in Array(_flow.get("_all_team_units")): occupied[String(Dictionary(unit).get("portrait_id", ""))] = true
 	var profile: Dictionary = load("res://scripts/meta/polisa_recruit_offers.gd").build_campaign_recruit(_campaign_seed(), unit_id, display_name, occupied)
+	# Ausruestung kommt aus dem Profil: leichte Ruestung, Pistole, kein Trupp; als Zweitausruestung nur das rollentypische Werkzeug (Sanitaet: medictool).
 	if profile.is_empty(): return false
-	profile.merge({"fireteam_id": "", "armor": "light", "armor_id": "light", "weapon_1": "pistol", "weapon_1_id": "pistol", "weapon_2": "none", "weapon_2_id": "none"}, true)
 	var registered: Dictionary = _flow.call("register_campaign_recruit", profile)
 	if not bool(registered.get("ok", false)): return false
 	_supply.configure_inventory([unit_id], [], true)
