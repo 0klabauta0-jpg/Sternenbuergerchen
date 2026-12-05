@@ -20734,6 +20734,18 @@ func get_selected_fireteam_ids() -> PackedStringArray:
 	return _selected_fireteam_ids.duplicate()
 
 
+## Rueckweg/Sternkarte (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): eigene Trupps an diesem Ort, dieselbe Auswahl wie die
+## Truppkarten links (am Boden oder an Bord eines gelandeten Kampagnenschiffs). Nur lesen; Reihenfolge wie die Truppkarten.
+func get_location_presence_snapshot() -> Array:
+	var result: Array = []
+	for fireteam_id_variant in _get_displayable_fireteam_ids():
+		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
+		if fireteam_id.is_empty():
+			continue
+		result.append({"fireteam_id": fireteam_id, "label": _get_fireteam_display_label(fireteam_id), "member_count": _get_fireteam_mini_card_units(fireteam_id).size()})
+	return result
+
+
 func set_fireteamleader_feedback_bubbles_enabled(enabled: bool) -> void:
 	var settings: Dictionary = get_fireteamleader_feedback_bubble_settings()
 	settings["mode"] = COMIC_BUBBLE_SETTINGS_SCRIPT.MODE_NORMAL if enabled else COMIC_BUBBLE_SETTINGS_SCRIPT.MODE_OFF
