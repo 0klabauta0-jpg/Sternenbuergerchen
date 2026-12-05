@@ -12682,3 +12682,8 @@ Die Kenney `corridor_wallCorner_XX.png`-Dateien benennen die Innenseite der Kurv
   - Ein Mal-Filter liegt über dem 3D-Render: Kuwahara, Palettenstufen, Pinselstruktur und weiche Kanten.
   - Animiertes Düsenglühen in den Abgasstrahl-Farben, das vor dem Warp aufflammt.
   - Prüfer: `transition_warp_e5_verifier` headless 27/0, mit Bildern 32/0. Tripo weiterhin 0 Credits.
+- E5, zweite Nachbesserung auf Nutzeridee:
+  - Statt des Entermessers zieht eine kleine, seitliche, undefinierbare Silhouette vorbei. Godot zeichnet sie flach in Graphit mit Glühen.
+  - Ablauf: Gleiten, Beschleunigen (Glühen heller, Streckung), Warp-Eintritt mit Warplinien, die zur Schiffslinie zusammenlaufen, dann Blitz.
+  - Der gemalte Hintergrund mit Parallaxe trägt das Bild. Entermesser-Bild und Renderskript sind entfernt.
+  - Prüfer: `transition_warp_e5_verifier` headless 31/0, mit Bildern 36/0. Tripo: 0 Credits.

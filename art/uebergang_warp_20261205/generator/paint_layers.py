@@ -1,12 +1,10 @@
-# Malt die zwei Ebenen fuer den Warp-Uebergang (E5):
-#  1) Hintergrund: Sternfeld mit Nebel in Petrol/Graphit/Knochenweiss, gemalte Pinselstruktur
-#  2) Vordergrund: Blender-Render des Entermessers, gemalt gefiltert, mit Duesenschein
-# Aufruf: python -I paint_layers.py <ship_raw.png> <out_dir>
-#   (<ship_raw.png>.nozzles.json aus render_ship.py wird mitgelesen)
+# Malt die Hintergrundebene fuer den Warp-Uebergang (E5): Sternfeld mit Nebel in Petrol/Graphit/Knochenweiss,
+# gemalte Pinselstruktur (Kuwahara, Modusfilter, diagonale Zuege). Die Schiffssilhouette zeichnet Godot selbst.
+# Aufruf: python -I paint_layers.py <out_dir>
 import sys, json, numpy as np
 from PIL import Image, ImageFilter
 
-ship_raw, out_dir = sys.argv[1], sys.argv[2]
+out_dir = sys.argv[1]
 rng = np.random.default_rng(20261205)
 
 def hexc(h):
@@ -102,51 +100,4 @@ for i in big:
 arr = arr + KNOCHEN * np.clip(st, 0, 1)[..., None] * 0.9
 Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8)).save(out_dir + "/warp_hintergrund.png", optimize=True)
 
-# ---- Schiff (Mal-Filter: Kuwahara, Farbstufen in Richtung Stilguide-Palette, Pinselstruktur, weiche Kanten)
-s = Image.open(ship_raw).convert("RGBA")
-nozzles = json.load(open(ship_raw + ".nozzles.json"))
-box = s.getbbox()
-padding = 40
-box = (box[0] - padding, box[1] - padding, box[2] + padding, box[3] + padding)
-s = s.crop(box)
-src = np.asarray(s, dtype=np.float32) / 255.0
-a = src[..., 3]
-c = src[..., :3]
-# Hintergrund unter dem Alpha mit Schiffsfarbe auffuellen, damit der Filter keine schwarzen Raender zieht
-c = np.where(a[..., None] > 0.02, c, np.array([0.25, 0.30, 0.31], np.float32))
-c = kuwahara(c, 5)
-c = kuwahara(c, 3)
-# Farbstufen: Helligkeit in 5 Stufen, Farbton zur Palette ziehen
-lum = c.mean(axis=2, keepdims=True)
-steps = np.round(lum * 5.0) / 5.0
-c = c * (0.55 + 0.45 * np.clip(steps / np.maximum(lum, 1e-3), 0.6, 1.4))
-warm = SAND * 0.5 + KNOCHEN * 0.5
-shade = GRAPHIT * 0.6 + PETROL * 0.4
-c = c * 0.7 + (shade * (1 - lum) + warm * lum) * 0.3
-# warmes Abendlicht von rechts oben, kuehle Petrolschatten unten links (wie Stilreferenz)
-hh, ww = a.shape
-gy, gx = np.mgrid[0:hh, 0:ww].astype(np.float32)
-light = np.clip((gx / ww) * 0.6 + (1 - gy / hh) * 0.4, 0, 1)[..., None]
-c = c * (0.88 + 0.22 * light) + np.array([0.06, 0.03, -0.02], np.float32) * light
-# Pinselstruktur: kurze diagonale Zuege
-stroke = noise(4, ww, hh) * 0.5 + noise(9, ww, hh) * 0.5
-st = Image.fromarray((stroke * 255).astype(np.uint8))
-k = [0.0] * 25
-for i in range(5):
-    k[i * 5 + (4 - i)] = 0.2
-st = st.filter(ImageFilter.Kernel((5, 5), k, 1)).filter(ImageFilter.Kernel((5, 5), k, 1))
-stroke = np.asarray(st, dtype=np.float32) / 255.0
-c = c * (0.92 + stroke[..., None] * 0.16)
-# Kante: Alpha leicht aufweichen und ausfransen
-al = Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6))
-a2 = np.asarray(al, dtype=np.float32) / 255.0
-a2 = np.clip((a2 - 0.5) * 1.6 + 0.5 + (stroke - 0.5) * 0.25, 0, 1)
-res = np.dstack([np.clip(c, 0, 1), a2])
-im = Image.fromarray((res * 255).astype(np.uint8), "RGBA")
-full_w, full_h = im.size
-im.thumbnail((1100, 1100), Image.LANCZOS)
-im.save(out_dir + "/warp_schiff_entermesser.png", optimize=True)
-uv = [{"uv": [round((n["px"] - box[0]) / full_w, 4), round((n["py"] - box[1]) / full_h, 4)],
-       "radius": round(n["r_px"] / full_w, 4), "main": n["main"]} for n in nozzles]
-json.dump(uv, open(out_dir + "/warp_schiff_entermesser_duesen.json", "w"), indent=1)
-print("ok", im.size, uv)
+print("ok")
