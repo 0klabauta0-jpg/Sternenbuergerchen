@@ -173,6 +173,11 @@ func dust_color() -> Color:
 	return ground.lerp(DUST_SEDIMENT, DUST_SEDIMENT_MIX)
 
 func surface_material_for(surface_type: String, slope_softening: float = 0.0) -> ShaderMaterial:
+	# Karten-Grundflaeche 05.12.: Die Heimatbasis zeigt ihre Wege als gebaute Pfade (Strichmarkierung, Decks).
+	# Ihre gespeicherten Strassenfelder bleiben Kartenwahrheit, werden aber wie der umgebende Boden gezeichnet
+	# (zusammen mit homebase_palette im Bodenshader, der dort das Strassengewicht der Maske ignoriert).
+	if homebase_palette and surface_type == "road":
+		surface_type = "ground"
 	return material_for(surface_color(surface_type), false, surface_type == "road", slope_softening)
 
 func material_for(color: Color, rock: bool = false, paved: bool = false, slope_softening: float = 0.0) -> ShaderMaterial:

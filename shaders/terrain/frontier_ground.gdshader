@@ -135,6 +135,9 @@ const vec2 L3_DIR[6] = vec2[6](vec2(1.0, 0.0), vec2(0.5, -0.8660254), vec2(-0.5,
 const ivec2 L3_NB[6] = ivec2[6](ivec2(1, 0), ivec2(1, -1), ivec2(0, -1), ivec2(-1, 0), ivec2(-1, 1), ivec2(0, 1));
 const float L3_FOOT = 0.20;
 uniform float l3_pad_dust : hint_range(0.0, 1.5) = 0.0;
+// Karten-Grundflaeche 05.12.: Bodenschuerze der Heimatbasis ausserhalb der Karte. Die Oberflaechenmaske wird dort nicht
+// gelesen (am Rand festgeklemmt wuerde sie Randfelder als lange Streifen nach aussen ziehen), sondern gilt als reiner Sand.
+uniform bool surface_mask_neutral = false;
 // Paket L4 (Kulisse): Staubdunst ueber dem Ring hinter dem Kartenrand, nur mit landscape_mode. Abstand in Welteinheiten vom
 // Kartenrechteck (l4_haze_rect = x0, z0, x1, z1); l4_haze_range = (Beginn, voll). Staerke 0 = aus. Auf der Karte selbst Abstand 0 = kein Dunst.
 uniform vec4 l4_haze_rect = vec4(0.0);
@@ -494,7 +497,12 @@ void fragment() {
 		vec2 grid = vec2(dot(p,world_to_grid.xy),dot(p,world_to_grid.zw));
 		vec2 warp = vec2(broad_patch(p*2.2),broad_patch(p*2.2+vec2(8.0,3.0)))-0.5;
 		vec2 uv = (grid+warp*0.18-surface_bounds.xy+0.5)/surface_bounds.zw;
-		vec4 weights = texture(surface_mask,uv);
+		vec4 weights = surface_mask_neutral ? vec4(0.0, 0.0, 1.0, 0.0) : texture(surface_mask,uv);
+		if (homebase_palette) {
+			// Karten-Grundflaeche 05.12.: Die Heimatbasis zeigt ihre Wege als gebaute Pfade (Strichmarkierung, Decks).
+			// Ihre gespeicherten Strassenfelder (ein Kreuz entlang der schraegen r-Achse) bleiben Kartenwahrheit, malen aber nichts.
+			weights.r = 0.0;
+		}
 		if (l4_out > 0.0) {
 			// Paket L4: ausserhalb der Karte keine Wege, kein Fels, kein Sand aus der Randkachel (die Maske wuerde sonst nach aussen gestreckt).
 			weights *= 1.0 - smoothstep(0.0, 3.0, l4_out);

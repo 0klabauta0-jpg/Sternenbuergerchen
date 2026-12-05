@@ -1204,6 +1204,7 @@ func _initialize_runtime() -> void:
 				_structure_visual_nodes[id] = visual
 				_structure_visual_records[id] = {"source_path": String(asset.path), "actual_sha256": String(_asset_sources.back().get("actual_sha256", "")), "route": String(asset.get("visual_route", "original_furnished_cutaway_glb")), "original_path": String(asset.get("original_path", asset.path))}
 	_build_landing_pads(stage)
+	_build_ground_apron(stage)
 	_structure_models = STRUCTURE_MODELS_SCRIPT.new()
 	stage.add_child(_structure_models)
 	_structure_models.call("build", _layout, _asset_visual_nodes)
@@ -1628,6 +1629,41 @@ func _pad_deck_lift_at(plane: Vector3) -> float:
 		var size := Vector2(float(extent[0]), float(extent[1]))
 		if Rect2(Vector2(float(center[0]), float(center[1])) - size * 0.5, size).has_point(Vector2(plane.x, plane.z)): return PAD_DECK_TOP
 	return 0.0
+
+
+## Karten-Grundflaeche 05.12.: Die Basiskarte ist als axiales Parallelogramm gespeichert; ihre Seitenkante folgt der
+## r-Achse (60 Grad) statt der Gebaeudeachse. Eine flache Bodenschuerze in Gebaeuderichtung (Welt x/z) liegt knapp unter
+## den Hexkappen und reicht bis weit hinter den Bildrand. So endet der Boden nicht mehr an der schraegen Kante.
+## Reine Darstellung: keine Kollision, keine Felder, Navigation und Auswahl lesen weiter die Kartendaten.
+const GROUND_APRON_MARGIN_CELLS: float = 320.0
+const GROUND_APRON_DROP: float = 0.04
+
+func _build_ground_apron(stage: Node3D) -> void:
+	var profile: RefCounted = _view.get("_frontier_art_profile")
+	if profile == null or _map_data == null:
+		return
+	var low := Vector3(INF, 0.0, INF)
+	var high := Vector3(-INF, 0.0, -INF)
+	for tile in _map_data.get_tiles():
+		var point: Vector3 = _view.call("_world_to_3d_position", tile.world_position, 0.0)
+		low = Vector3(minf(low.x, point.x), 0.0, minf(low.z, point.z))
+		high = Vector3(maxf(high.x, point.x), 0.0, maxf(high.z, point.z))
+	if not is_finite(low.x):
+		return
+	var cell: float = float(_view.call("_get_3d_cell_size"))
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(high.x - low.x, high.z - low.z) + Vector2.ONE * (2.0 * GROUND_APRON_MARGIN_CELLS * cell)
+	var apron := MeshInstance3D.new()
+	apron.name = "HomebaseGroundApron"
+	apron.mesh = plane
+	# Eigenes Material: gleicher Bodenshader und dieselben Kacheln, aber ohne Oberflaechenmaske (reiner Sand).
+	var material: ShaderMaterial = (profile.call("surface_material_for", "sand") as ShaderMaterial).duplicate()
+	material.set_shader_parameter("surface_mask_neutral", true)
+	FrontierArtProfile.register_ground_material(material)
+	apron.material_override = material
+	apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	apron.position = Vector3((low.x + high.x) * 0.5, -GROUND_APRON_DROP * cell, (low.z + high.z) * 0.5)
+	stage.add_child(apron)
 
 
 func _build_boundary_rocks(stage: Node3D) -> void:
