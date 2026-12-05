@@ -496,7 +496,7 @@ func _consume_leg(payload: Dictionary, context: Dictionary) -> Dictionary:
 func _consume_air_fuel(payload: Dictionary, context: Dictionary) -> Dictionary:
 	var authorized: Variant = context.get("air_fuel_authorized", false)
 	if typeof(authorized) != TYPE_BOOL or not authorized:
-		return _reject("air_fuel_not_authorized", "Lufttreibstoff nicht bestaetigt")
+		return _reject("air_fuel_not_authorized", "Lufttreibstoff nicht bestätigt")
 	var craft_id: String = String(payload.get("craft_id", ""))
 	if not _fuel_by_craft_id.has(craft_id):
 		return _reject("unknown_craft", "Schiff unbekannt")
@@ -590,7 +590,7 @@ func preview_emergency_tanker(payload: Dictionary, context: Dictionary = {}) -> 
 	return {"ok": true, "craft_id": craft_id, "quantity": quantity, "price": price, "callout_fee": callout_fee, "unit_price": float(data.price_per_unit),
 		"credits": _credits, "credits_after": credits_after, "on_credit": credits_after < 0, "interest_rate": float(debt.get("interest_rate", 0.0)), "interest_period_seconds": float(debt.get("interest_period_seconds", 0.0)), "free_capacity": free, "dispatch_seconds": dispatch_seconds, "response_seconds": response_seconds, "refuel_seconds": refuel_seconds, "delivery_retry_seconds": float(data.delivery_retry_seconds),
 		"wait_seconds": dispatch_seconds + response_seconds, "total_seconds": dispatch_seconds + response_seconds + refuel_seconds, "status": String(data.get("status", "")),
-		"message": "Tanker rufen: %d Einheiten für %d Cr, Ankunft in etwa %d s." % [quantity, price, int(ceil(dispatch_seconds + response_seconds))]}
+		"message": "Tanker rufen: %d Einheiten für %d Credits, Ankunft in etwa %d s." % [quantity, price, int(ceil(dispatch_seconds + response_seconds))]}
 
 func _tanker_authorized(context: Dictionary) -> bool:
 	return context.get("emergency_tanker_authorized", false) == true
@@ -636,7 +636,7 @@ func _emergency_tanker_deliver(payload: Dictionary, context: Dictionary, request
 	_fuel_by_craft_id[craft_id] = minf(fuel + float(delivered), capacity)
 	_credits += refund
 	_revision += 1
-	return {"ok": true, "order_id": order_id, "craft_id": craft_id, "quantity": int(order.quantity), "ordered": int(order.quantity), "amount": delivered, "refund": refund, "callout_kept": int(order.callout_fee), "fuel_after": float(_fuel_by_craft_id[craft_id]), "message": "Tanker hat betankt" if delivered == int(order.quantity) else "Tanker hat %d von %d Einheiten betankt, erstattet: %d Cr" % [delivered, int(order.quantity), refund]}
+	return {"ok": true, "order_id": order_id, "craft_id": craft_id, "quantity": int(order.quantity), "ordered": int(order.quantity), "amount": delivered, "refund": refund, "callout_kept": int(order.callout_fee), "fuel_after": float(_fuel_by_craft_id[craft_id]), "message": "Tanker hat betankt" if delivered == int(order.quantity) else "Tanker hat %d von %d Einheiten betankt, erstattet: %d Credits" % [delivered, int(order.quantity), refund]}
 
 ## Stornieren oder Verfall. reason "player": in requested volle Rueckerstattung, in en_route nur der Mengenpreis (die Anfahrtsgebuehr ist
 ## verloren), ab at_ship nicht mehr moeglich (tanker_already_arrived). reason "expired" (Schiff zerstoert oder aus der Flotte
@@ -659,7 +659,7 @@ func _emergency_tanker_cancel(payload: Dictionary, context: Dictionary, request_
 		else: return _tanker_reject("tanker_already_arrived")
 	_credits += refund
 	_revision += 1
-	return {"ok": true, "order_id": order_id, "craft_id": String(order.craft_id), "reason": reason, "state": state if reason == "player" else "expired", "refund": refund, "kept": price - refund, "message": "Tankerauftrag beendet, erstattet: %d Cr" % refund}
+	return {"ok": true, "order_id": order_id, "craft_id": String(order.craft_id), "reason": reason, "state": state if reason == "player" else "expired", "refund": refund, "kept": price - refund, "message": "Tankerauftrag beendet, erstattet: %d Credits" % refund}
 
 ## Belege der Tankerbefehle beim Laden pruefen: ein Lieferbeleg und ein Stornobeleg zum selben Auftrag schliessen sich aus, beide
 ## gehoeren zu einem vorhandenen Bestellbeleg, Preis und Erstattung folgen den Zahlen im Bestellbeleg selbst.
@@ -701,7 +701,7 @@ func _reward(payload: Dictionary, context: Dictionary) -> Dictionary:
 	var receipt: Dictionary = Dictionary(context.get("completion_receipt", {}))
 	var completion_id: String = String(payload.get("completion_id", ""))
 	if completion_id.is_empty() or completion_id != String(receipt.get("completion_id", "")) or not bool(receipt.get("runtime_verified", false)) or String(receipt.get("job_id", "")).is_empty():
-		return _reject("unverified_completion", "Kein bestaetigter Auftragsabschluss")
+		return _reject("unverified_completion", "Kein bestätigter Auftragsabschluss")
 	if _reward_receipts.has(completion_id):
 		return {"ok": true, "already_rewarded": true, "completion_id": completion_id}
 	var reward: Dictionary = Dictionary(receipt.get("reward", {}))
@@ -789,7 +789,7 @@ static func side_recruit_name(job_id: String, completion_number: int, index: int
 static func side_job_message(receipt: Dictionary, reward_result: Dictionary, labels: Dictionary, factions: Dictionary) -> String:
 	var reward: Dictionary = Dictionary(receipt.get("reward", {}))
 	var parts: PackedStringArray = []
-	if int(reward.get("credits", 0)) > 0: parts.append("+%d Cr" % int(reward.credits))
+	if int(reward.get("credits", 0)) > 0: parts.append("+%d Credits" % int(reward.credits))
 	for entry_variant: Variant in Array(reward_result.get("side_items_booked", [])):
 		var entry: Dictionary = Dictionary(entry_variant)
 		var label := String(labels.get(String(entry.get("item_id", "")), String(entry.get("item_id", ""))))
@@ -938,7 +938,7 @@ func _standing_accept(payload: Dictionary, context: Dictionary) -> Dictionary:
 		var bounty_accepted: Dictionary = standing_accept_state(id)
 		if not bool(bounty_accepted.get("ok", false)): return bounty_accepted
 		var bounty_number: int = int(bounty_accepted.number)
-		return {"ok": true, "message": "Auftrag angenommen: %d Cr für jeden ausgeschalteten Gegner." % int(order.pay_per_unit), "order_id": id, "number": bounty_number, "receipt_id": _standing_receipt_id(id, bounty_number), "outcome": "accepted"}
+		return {"ok": true, "message": "Auftrag angenommen: %d Credits für jeden ausgeschalteten Gegner." % int(order.pay_per_unit), "order_id": id, "number": bounty_number, "receipt_id": _standing_receipt_id(id, bounty_number), "outcome": "accepted"}
 	if String(order.kind) != "freight" or not bool(order.get("playable", true)): return _reject("not_freight", "Das ist kein Frachtauftrag, den man beim Händler übernimmt.")
 	var location: String = String(context.get("location_id", ""))
 	if not _has_service(location, "trade") or bool(context.get("craft_busy", true)): return _reject("trade_unavailable", "Handel nicht erreichbar")
@@ -982,7 +982,7 @@ func _standing_deliver(payload: Dictionary, context: Dictionary) -> Dictionary:
 	_standing_remove_crates(items, crates)
 	var pay: int = int(order.pay)
 	_credits += pay
-	return {"ok": true, "message": "Fracht abgeliefert. Lohn: %d Cr." % pay, "order_id": id, "number": number, "receipt_id": _standing_receipt_id(id, number),
+	return {"ok": true, "message": "Fracht abgeliefert. Lohn: %d Credits." % pay, "order_id": id, "number": number, "receipt_id": _standing_receipt_id(id, number),
 		"outcome": "delivered", "pay": pay, "credits_added": pay, "crates_removed": crates, "container_id": container, "location_id": location}
 
 ## Auftrag aufgeben (Befehl standing_abandon): beendet den laufenden Auftrag ohne Lohn, entfernt die uebrigen Kisten aus ALLEN Behaeltern, Sperrzeit beginnt.
@@ -1878,7 +1878,7 @@ func _campaign_research(payload: Dictionary, context: Dictionary, request_id: St
 		"development_receipt": receipt.duplicate(true), "message": "Entwicklung abgeschlossen. Einzelstücke jetzt in der Werkstatt herstellen."}
 
 func _campaign_cargo(payload: Dictionary, context: Dictionary) -> Dictionary:
-	if not bool(context.get("campaign_authorized",false)): return _reject("untrusted_cargo","Kein bestaetigter Bergungs-/Lieferbeleg")
+	if not bool(context.get("campaign_authorized",false)): return _reject("untrusted_cargo","Kein bestätigter Bergungs-/Lieferbeleg")
 	_sync_compartments()
 	var container := String(payload.get("container_id",""))
 	var item := String(payload.get("item_id",""))
@@ -1894,7 +1894,7 @@ func _campaign_cargo(payload: Dictionary, context: Dictionary) -> Dictionary:
 	items[item]=int(items.get(item,0))+amount
 	if items[item]==0: items.erase(item)
 	_revision+=1
-	return {"ok":true,"message":"Fracht bestaetigt","item_id":item,"amount":amount}
+	return {"ok":true,"message":"Fracht bestätigt","item_id":item,"amount":amount}
 
 ## Rezepte mit "free": true brauchen keine Erwerbserlaubnis (Munition, M3).
 static func is_free_recipe(blueprint_id: String) -> bool:
@@ -2520,7 +2520,7 @@ func _station_buy_ship(payload: Dictionary, context: Dictionary, request_id: Str
 	_revision += 1
 	result["cost"] = price
 	result["offer_id"] = offer_id
-	result["message"] = "Schiff gekauft / unbemannt auf Polisa bereit" if delivery_mode == "local" else "Schiff gekauft / Lieferung zur Heimatbasis bestaetigt"
+	result["message"] = "Schiff gekauft / unbemannt auf Polisa bereit" if delivery_mode == "local" else "Schiff gekauft / Lieferung zur Heimatbasis bestätigt"
 	return result
 
 

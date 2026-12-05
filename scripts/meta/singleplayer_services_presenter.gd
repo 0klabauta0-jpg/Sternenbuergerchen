@@ -323,8 +323,8 @@ func _build() -> void:
 		["campaign_upload","Missionsdaten hochladen",{}],
 		["campaign_recruit","Person am Handelsposten aufnehmen",{"kind":"outpost"}],
 		["campaign_load_crate","Geborgene C-Benit-Kiste übernehmen",{}],
-		["campaign_build_pad","Zweites Landepad bauen · 100 Cr",{}],
-		["campaign_build_housing","Unterkunft mit zwei Betten bauen · 500 Cr",{}],
+		["campaign_build_pad","Zweites Landepad bauen · 100 Credits",{}],
+		["campaign_build_housing","Unterkunft mit zwei Betten bauen · 500 Credits",{}],
 		["campaign_fabricate","Hand-Mining-Tool herstellen",{"blueprint_id":"mining_tool"}],
 		["campaign_fabricate","Bergungswerkzeug herstellen",{"blueprint_id":"salvage_tool"}],
 		["campaign_fabricate","Rucksack aus Bergungsgut herstellen",{"blueprint_id":"backpack_recycling"}],
@@ -373,7 +373,7 @@ func _build() -> void:
 		if not blueprint.is_empty():body.add_child(_label(get_blueprint_details(blueprint),14))
 		if String(action[0]) == "campaign_research":
 			var node: Dictionary = RESEARCH.definitions().nodes[String(action[2].research_id)]
-			body.add_child(_label("Einmalige Entwicklung: %d Cr\n%s" % [int(node.cost), String(node.description)], 14))
+			body.add_child(_label("Einmalige Entwicklung: %d Credits\n%s" % [int(node.cost), String(node.description)], 14))
 		var state:=_label("",15);state.custom_minimum_size.y=42;body.add_child(state)
 		# Der Knopf der Karte bleibt als Knoten (Pruefer, Befehlsweg), ist aber nicht zu sehen: Handeln tut der Hauptknopf der Fusszeile
 		# fuer die gewaehlte Karte. Huelle ohne Hoehe, Knopf durchsichtig und ohne Mausfang.
@@ -794,7 +794,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	var offer: Dictionary = Dictionary(Dictionary(supply.get("offers", {})).get(OFFER_ID, {}))
 	var price: int = int(offer.get("unit_price", 0))
 	var stock: int = int(Dictionary(supply.get("stock_by_offer_id", {})).get(OFFER_ID, 0))
-	_row_set(_buy, "Sanitätswerkzeug", "%d Cr" % price, "%d verfügbar" % stock, "Kaufen")
+	_row_set(_buy, "Sanitätswerkzeug", "%d Credits" % price, "%d verfügbar" % stock, "Kaufen")
 	var buy_reason: String = ""
 	if not available or not local_service or not Array(context.get("services",[])).has("trade"):
 		buy_reason = unavailable_reason
@@ -812,7 +812,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		var tool_price:=int(tool_offer.get("unit_price",0))
 		var button: Button=_tool_buttons[id]
 		# Anzeigename nur aus den Angebotsdaten; ohne Namen bleibt die Zeile weg (nie eine interne Kennung zeigen).
-		_row_set(button, String(tool_offer.get("name","")), "%d Cr" % tool_price, "%d verfügbar" % tool_stock, "Kaufen")
+		_row_set(button, String(tool_offer.get("name","")), "%d Credits" % tool_price, "%d verfügbar" % tool_stock, "Kaufen")
 		button.disabled=not available or not local_service or not Array(context.get("services",[])).has("trade") or not Array(tool_offer.get("location_ids",[])).has(location) or tool_stock<1 or int(supply.get("credits",0))<tool_price or _pending.has("buy")
 		if id == "mining_tool_supply" and String(_snapshot.get("mode","")) == "campaign" and not Array(supply.get("blueprints",[])).has("mining_tool"): button.disabled = true
 		button.tooltip_text = ("Kauf wird im lokalen Frachtaufzug bereitgestellt" if not lift.is_empty() else "Kauf wird in dieses Schiff geliefert") if not button.disabled else "Schiff muss am Handelsservice sein. Credits und Bestand erforderlich."
@@ -837,7 +837,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		sell_button.visible = not slot_item.is_empty() and (location in ["satellite_crash","trade_outpost","relay_ridge"] or location in POST_IDS)
 		if slot_item.is_empty(): continue
 		var sell_price: int = _market_buy_price(supply, location, slot_item)
-		_row_set(sell_button, String(MARKET_NAMES.get(slot_item, "")), "%d Cr" % sell_price, "im Schiff: %d" % int(cargo.get(slot_item, 0)), "Verkaufen")
+		_row_set(sell_button, String(MARKET_NAMES.get(slot_item, "")), "%d Credits" % sell_price, "im Schiff: %d" % int(cargo.get(slot_item, 0)), "Verkaufen")
 		sell_button.disabled = not trade_ready or int(cargo.get(slot_item,0)) < 1
 		sell_button.tooltip_text = "Verkauf aus lokaler Schiffsfracht oder dem Frachtaufzug" if not sell_button.disabled else ("Keine %s im Schiff oder Frachtaufzug" % MARKET_NAMES.get(slot_item, slot_item) if trade_ready else trade_reason)
 		# Gueter-Dreieck: der Haendler nimmt je Heimlandung nur eine feste Menge ab; die Zahl steht am Knopf.
@@ -855,7 +855,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		if not market_button.visible: continue
 		var market_price: int = int(market_entry.sell_price)
 		var market_stock: int = int(market_entry.get("stock", 0))
-		_row_set(market_button, String(MARKET_NAMES.get(market_item, "")), "%d Cr" % market_price, "%d verfügbar" % market_stock, "Kaufen")
+		_row_set(market_button, String(MARKET_NAMES.get(market_item, "")), "%d Credits" % market_price, "%d verfügbar" % market_stock, "Kaufen")
 		var market_reason: String = ""
 		if not trade_ready: market_reason = trade_reason
 		elif market_stock <= 0: market_reason = "Ausverkauft – füllt sich nach der Heimlandung wieder auf"
@@ -872,7 +872,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	_refresh_standing(supply, location, trade_ready, trade_reason)
 	var amount: float = _amount.value
 	var cost: float = amount * float(supply.get("fuel_price_per_unit", 0.0))
-	_refuel.text = "+%s Treibstoff · %s Cr" % [str(amount), str(cost)]
+	_refuel.text = "+%s Treibstoff · %s Credits" % [str(amount), str(cost)]
 	var fuel_reason: String = ""
 	if not available or not local_service or not Array(context.get("services",[])).has("refuel"):
 		fuel_reason = unavailable_reason
@@ -993,7 +993,7 @@ func _apply_section() -> void:
 			var built_beds:int=int(_snapshot.get("supply", {}).get("campaign_beds", 2))
 			if bool(offer.get("container",false)):
 				var supply_script:GDScript=load("res://scripts/core/singleplayer_supply_state.gd")
-				var title:String="Wohncontainer mit vier Betten – %d Cr" % int(supply_script.CONTAINER_HOUSING_COST)
+				var title:String="Wohncontainer mit vier Betten – %d Credits" % int(supply_script.CONTAINER_HOUSING_COST)
 				action.title_label.text="Wohncontainer mit vier Betten"
 				action.button.text=title
 				# Vorhandene Alt-Gebaeude haben nur zwei Betten; nur die freien Stellplaetze bringen je vier dazu.
@@ -1060,7 +1060,7 @@ static func get_blueprint_details(blueprint_id:String)->String:
 		lines.append("Rüstungsklasse: " + {"armor_light":"Leicht", "armor_medium":"Mittel", "armor_heavy":"Schwer"}[String(recipe.item)])
 	var count:int=load("res://scripts/core/singleplayer_supply_state.gd").recipe_output_count(recipe)
 	if count>1:lines.append("Ergebnis: %d × %s" % [count, String(Dictionary(load("res://scripts/core/ammo_rules.gd").load_rules().get("ammo_items", {})).get(String(recipe.item), String(recipe.item)))])
-	lines.append("Herstellung: %d Cr"%int(recipe.cost))
+	lines.append("Herstellung: %d Credits"%int(recipe.cost))
 	for item: String in recipe.get("inputs", {}):
 		lines.append("Material: %d × %s aus dem Basislager" % [int(recipe.inputs[item]), RESEARCH.item_label(item)])
 	return "\n".join(lines)
@@ -1183,7 +1183,7 @@ func _refresh_standing(supply: Dictionary, location: String, trade_ready: bool, 
 			if not trade_ready: deliver_reason = trade_reason
 			elif in_ship < crates: deliver_reason = STANDING_MISSING_TEXT
 			deliver.visible = true
-			deliver.text = "Fracht abliefern · %d Cr" % int(entry.get("pay", 0))
+			deliver.text = "Fracht abliefern · %d Credits" % int(entry.get("pay", 0))
 			deliver.disabled = not deliver_reason.is_empty()
 			deliver.tooltip_text = deliver_reason if not deliver_reason.is_empty() else "Die Kisten abgeben und den Lohn bekommen."
 			if not deliver_reason.is_empty(): note = deliver_reason

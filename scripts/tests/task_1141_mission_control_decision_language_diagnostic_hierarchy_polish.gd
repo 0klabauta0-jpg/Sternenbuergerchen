@@ -10,7 +10,7 @@ func _initialize() -> void:
 	var raw := "NEXT LOS/RANGE KORRIGIEREN | WHY KEIN ZIEL"
 	var snapshot: Dictionary = PRESENTER.build_mission_control_snapshot(raw)
 	var visible_line := String(snapshot.get("visible_line", ""))
-	_check(visible_line == "POSITION AENDERN | KEIN ZIEL", "Mission Control uses one compact German action line")
+	_check(visible_line == "POSITION ÄNDERN | KEIN ZIEL", "Mission Control uses one compact German action line")
 	_check(not _contains_word(visible_line, "NEXT"), "Mission Control hides NEXT")
 	_check(not _contains_word(visible_line, "WHY"), "Mission Control hides WHY")
 	_check(not visible_line.contains("NO FIRE"), "Mission Control does not promote NO FIRE debug language")

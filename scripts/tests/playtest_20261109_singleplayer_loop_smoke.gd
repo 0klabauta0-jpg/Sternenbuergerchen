@@ -69,15 +69,19 @@ func _run() -> void:
 	if not await _move_and_use(mission, "ship_return", "return_to_ship", "res://maps/satellite_crash_site.json"):
 		await _finish()
 		return
-	if not await _wait(func(): return String(Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {}).get("status", "")) == "pending_upload", 10000, "Real mission result secures the chip and awaits home upload"):
+	var result_status: String = "pending_upload" if _expects_home_upload() else "completed"
+	if not await _wait(func(): return String(Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {}).get("status", "")) == result_status, 10000, "Real mission result leaves the job " + result_status):
 		_dump("campaign_completion")
 		await _finish()
 		return
-	_check(int(_flow.call("get_singleplayer_snapshot").supply.credits) == int(initial.supply.credits), "No reward before physical home upload")
+	if _expects_home_upload():
+		_check(int(_flow.call("get_singleplayer_snapshot").supply.credits) == int(initial.supply.credits), "No reward before the upload")
+	else:
+		_check(int(_flow.call("get_singleplayer_snapshot").supply.credits) == int(initial.supply.credits) + 150, "Skirmish pays with the mission result, without an upload")
 	if not await _wait_homebase():
 		await _finish()
 		return
-	_check(String(Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {}).get("status", "")) == "completed", "Home upload completes the accepted campaign job")
+	_check(String(Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {}).get("status", "")) == "completed", "The accepted job is completed after the return")
 	var rewarded: Dictionary = _flow.call("get_singleplayer_snapshot")
 	_check(int(rewarded.supply.credits) == int(initial.supply.credits) + 150, "Runtime reward credits exactly one data-defined payment")
 	_check(Dictionary(rewarded.campaign.get("completion_receipts", {})).size() == 1, "Exactly one campaign completion receipt")
@@ -416,6 +420,10 @@ func _wait_homebase() -> bool:
 		_dump("homebase_return")
 		return false
 	return await _upload_pending_chip()
+
+## Entscheidung des Nutzers 05.12.2026: Im Skirmish entfaellt das Hochladen (campaign_introduction_contract.md); Kampagnen-Unterklassen erwarten es weiter.
+func _expects_home_upload() -> bool:
+	return false
 
 ## Seit 01.12.2026 (Commit ae5f84214) werden Missionsdaten nur noch in der Polisa-Verwaltung hochgeladen; request_operation("campaign_upload") lehnt am Heimatterminal mit upload_requires_station ab.
 ## Der Polisa-Flug samt Fussweg zum Terminal ist in polisa_verwaltung_verifier und guided_campaign_c_probe abgedeckt. Dieser Pruefer geht dort ueber dieselben Befehle wie der Polisa-Zweig des Adapters (Chip aus dem Schiffs-/Besatzungslager buchen, upload_job mit Stationskontext, Belohnung buchen).

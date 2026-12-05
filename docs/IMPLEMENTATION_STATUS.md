@@ -12700,3 +12700,11 @@ Task `docs/tasks/DARSTELLUNG_RAND_2026_12_05.md`, Zweig `claude/darstellung-rand
 - Pruefer `darstellung_rand_verifier` 21/0 (alter Code rot). Nachbarn unveraendert; vorbestehend rot:
   `playtest_20261110_place_dressing_verifier` (1 FAIL), `landscape_kulisse_verifier` 47/1.
 - Bilder: `docs/tasks/darstellung_rand_2026_12_05/`.
+
+## Textreste aus Paket C und Skirmish ohne Hochladen (05.12.2026)
+
+- Task: `docs/tasks/TEXTRESTE_PAKET_C_2026_12_05.md`. „GO drücken (Taste G)“ im Einsatzzeiger; „Credits“ statt „Cr“ in Versorgungsstand, Diensten und Polisa; „bestätigt“ mit Umlaut im Versorgungsstand; „GO“ statt „Ausführen“ in den Hinweisen („Fireteam“ und „bestaetigt“ standen dort in keinem Text mehr); Umlaute in `selected_fireteam_decision_presenter.gd`; Ablehnungs-Tooltip im Mehrspieler deutsch, Diagnosefelder unverändert.
+- Entscheidung des Nutzers: Im Skirmish entfällt das Hochladen (`campaign_introduction_contract.md`). `playtest_20261109_singleplayer_loop_smoke` erwartet dort `completed` und die sofortige Zahlung; `campaign_intro_loop_smoke` erwartet weiter `pending_upload`.
+- Prüfung (headless): `textreste_paket_c_verifier` vorher 13/23, nachher 36/0. `usability_m1_paket_c` 40/0, `usability_m1_paket_a` 54/0, `ammo_supply` 151/0, `commodity_market` 124/0, `campaign_hint_arrows_toggle` 57/0, `playtest_mission_context_cursor` 23 PASS, `ship_return_halten_ohne_kampagne` 5/0, `task_1140` 22, `task_1141` 14, `task_625` 42/0, `task_650` 34/0. Vorbestehend rot mit gleichem Wert: `task_623` 38/4, `task_624` 42/2.
+- Offen für den Playtest: Der Smoke und `campaign_intro_loop_smoke` liefen nicht (mehrere Minuten), nur Syntaxprüfung; hinter dem alten Abbruch ist der Skirmish-Durchlauf noch nie gelaufen. Die längeren „Credits“-Texte sind nicht im Bild geprüft. `polisa_verwaltung_verifier` und `einsatz_ausfuehren_rechtsklick_verifier` überschritten 100 s.
+- Folgepunkte: Die Auftragskarte nennt nach der Datenbergung auch im Skirmish den Weg nach Polisa. „Cr“ und „Ausführen“ bleiben in `mission_tactical_sandbox_controller.gd`; die Statusmeldungen der Mehrspieler-Lobby zur Kartenübertragung sind noch englisch.

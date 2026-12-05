@@ -20,6 +20,9 @@ func _expected_scenario(scenario_id: String) -> String:
 		return String(_runtime.get("_campaign").call("free_visit_scenario_id", String(_campaign().get("selected_location_id", ""))))
 	return scenario_id
 
+func _expects_home_upload() -> bool:
+	return true
+
 func _expected_crew_count() -> int:
 	return 1
 

@@ -13,11 +13,11 @@ static func build_snapshot(
 	var reason_text := _extract_segment(decision_line, "WHY", "")
 	var visible_lines := PackedStringArray()
 	if not next_text.is_empty():
-		visible_lines.append("NAECHSTER GRIFF: %s" % _player_phrase(next_text))
+		visible_lines.append("NÄCHSTER GRIFF: %s" % _player_phrase(next_text))
 	if not reason_text.is_empty():
 		visible_lines.append("GRUND: %s" % _player_phrase(reason_text))
 	if _contains_action_choices(raw_loop_line) or _contains_action_choices(raw_polish_line):
-		visible_lines.append("OPTIONEN: Halten | Vorruecken | Zurueck")
+		visible_lines.append("OPTIONEN: Halten | Vorrücken | Zurück")
 	elif visible_lines.is_empty() and not raw_loop_line.strip_edges().is_empty():
 		visible_lines.append(_player_phrase(raw_loop_line))
 	if visible_lines.size() > 3:
@@ -65,7 +65,7 @@ static func build_mission_control_snapshot(raw_decision_line: String) -> Diction
 
 static func is_mission_control_action_line(text: String) -> bool:
 	var first_line := text.strip_edges().get_slice("\n", 0).strip_edges().to_upper()
-	for prefix in ["POSITION AENDERN", "TREFFER PRUEFEN", "HALTEN /", "NEU PLANEN"]:
+	for prefix in ["POSITION ÄNDERN", "TREFFER PRÜFEN", "HALTEN /", "NEU PLANEN"]:
 		if first_line.begins_with(prefix):
 			return true
 	return false
@@ -84,14 +84,14 @@ static func is_raw_combat_diagnostic_line(text: String) -> bool:
 static func _mission_control_phrase(raw_phrase: String) -> String:
 	var phrase := raw_phrase.strip_edges()
 	var replacements := {
-		"LOS/RANGE KORRIGIEREN": "POSITION AENDERN",
-		"HIT LESEN / DEFEND": "TREFFER PRUEFEN",
+		"LOS/RANGE KORRIGIEREN": "POSITION ÄNDERN",
+		"HIT LESEN / DEFEND": "TREFFER PRÜFEN",
 		"HALTEN / FLANKE": "HALTEN / FLANKE",
 		"HALTEN ODER NEU PLANEN": "NEU PLANEN",
 		"DEFEND / ADJUST": "HALTEN / POSITION",
 		"KEIN ZIEL": "KEIN ZIEL",
 		"FEUER": "FEUERWECHSEL",
-		"COOLDOWN": "WAFFE LAEDT",
+		"COOLDOWN": "WAFFE LÄDT",
 	}
 	return String(replacements.get(phrase, _player_phrase(phrase))).to_upper()
 
@@ -126,7 +126,7 @@ static func _player_phrase(raw_phrase: String) -> String:
 		"KEIN ZIEL": "Kein Ziel erfasst",
 		"COOLDOWN": "Waffe noch nicht bereit",
 		"FRIENDLY FIRE": "Eigenbeschuss-Risiko",
-		"NO FIRE": "Kein Feuer moeglich",
+		"NO FIRE": "Kein Feuer möglich",
 		"DEFEND / ADJUST": "Halten / Position korrigieren",
 		"ADJUST": "Position korrigieren",
 		"FEUER": "Feuerwechsel",
@@ -135,10 +135,10 @@ static func _player_phrase(raw_phrase: String) -> String:
 		return String(replacements[phrase])
 	phrase = phrase.replace("2ND ", "Danach: ")
 	phrase = phrase.replace("HOLD", "Halten")
-	phrase = phrase.replace("ADV", "Vorruecken")
-	phrase = phrase.replace("BACK", "Zurueck")
+	phrase = phrase.replace("ADV", "Vorrücken")
+	phrase = phrase.replace("BACK", "Zurück")
 	phrase = phrase.replace("Defend", "Halten")
 	phrase = phrase.replace("Move", "Bewegen")
-	phrase = phrase.replace("Return", "Zurueck")
-	phrase = phrase.replace("GO bestaetigen", "mit GO bestaetigen")
+	phrase = phrase.replace("Return", "Zurück")
+	phrase = phrase.replace("GO bestaetigen", "mit GO bestätigen")
 	return phrase

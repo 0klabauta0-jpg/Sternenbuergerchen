@@ -126,7 +126,7 @@ func update_objective_feedback() -> void:
 		var intent:Dictionary=_controller.get("_last_mission_interaction_use_intent_snapshot")
 		var waypoint:Variant=_controller.call("_get_waypoint_from_ref",intent) if intent.get("accepted",false) else null
 		if waypoint!=null and String(intent.get("interaction_id",""))=="satellite_data" and String(waypoint.status) in ["pending","active"]:
-			_objective_text.text="Datenaufnahme vorbereitet · GO drücken." if String(waypoint.status)=="pending" else "Trupp nähert sich / Datenaufnahme läuft."
+			_objective_text.text="Datenaufnahme vorbereitet · GO drücken (Taste G)." if String(waypoint.status)=="pending" else "Trupp nähert sich / Datenaufnahme läuft."
 		else:
 			_objective_text.text="Daten sichern: annähern, dann Linksklick auf den Marker.\nVom begehbaren Nachbarfeld bedienen. Nicht auf das Wrack laufen."
 

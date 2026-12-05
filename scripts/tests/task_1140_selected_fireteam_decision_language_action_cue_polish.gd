@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_check(not bool(snapshot.get("creates_command", true)), "Presenter creates no command")
 	_check(not bool(snapshot.get("sets_gameplay_truth", true)), "Presenter sets no gameplay truth")
 	_check(lines.size() <= 3, "Visible decision block uses at most three lines")
-	_check(visible_text.contains("NAECHSTER GRIFF:"), "Visible decision names the next player action")
+	_check(visible_text.contains("NÄCHSTER GRIFF:"), "Visible decision names the next player action")
 	_check(visible_text.contains("GRUND:"), "Visible decision explains the reason")
 	_check(visible_text.contains("OPTIONEN:"), "Visible decision exposes follow-up choices")
 	for raw_token in ["NEXT", "WHY", "HOLD", "ADV", "BACK", "2ND", "Defend", "Move", "Return"]:

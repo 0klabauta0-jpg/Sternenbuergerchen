@@ -430,7 +430,7 @@ func _goods_buttons(panel: Control, loc: String, m: Dictionary) -> void:
 	for n: String in names:
 		if _shown(_btn(panel, n)): shown_texts.append(_row_text(_btn(panel, n)))
 	var food_price: int = int(m[loc].food.buy_price)
-	check(shown_texts.size() == 2 and String(shown_texts[1]).contains("Nahrung") and String(shown_texts[1]).contains("%d Cr" % food_price), "Anzeige %s: mit Nahrung im Schiff kommt genau der Nahrung-Knopf dazu (%s)" % [loc, shown_texts])
+	check(shown_texts.size() == 2 and String(shown_texts[1]).contains("Nahrung") and String(shown_texts[1]).contains("%d Credits" % food_price), "Anzeige %s: mit Nahrung im Schiff kommt genau der Nahrung-Knopf dazu (%s)" % [loc, shown_texts])
 	for item: String in ["medical_supplies", "bandage", "luxury_goods", "stim"]: _load_ship(_ui_supply, item, 1)
 	panel.call("refresh")
 	shown_texts.clear()
@@ -464,9 +464,9 @@ func _ui_part() -> void:
 	var pa: int = int(m.trade_outpost.a_benit.sell_price)
 	var stock: int = int(m.trade_outpost.a_benit.stock)
 	check(_shown(buy_a) and _shown(buy_c) and not _shown(buy_b), "Anzeige Handelsaussenposten: Kaufknopf fuer A- und C-Benit, keiner fuer B-Benit")
-	check(_row_text(buy_a).contains("%d Cr" % pa) and _row_text(buy_a).contains("%d verfügbar" % stock), "Anzeige: Kaufknopf nennt Preis und Bestand aus der Datei (%s)" % _row_text(buy_a))
+	check(_row_text(buy_a).contains("%d Credits" % pa) and _row_text(buy_a).contains("%d verfügbar" % stock), "Anzeige: Kaufknopf nennt Preis und Bestand aus der Datei (%s)" % _row_text(buy_a))
 	var pb: int = int(m.trade_outpost.b_benit.buy_price)
-	check(_shown(sell1) and _row_text(sell1).contains("B-Benit") and _row_text(sell1).contains("%d Cr" % pb) and not _shown(sell2), "Anzeige Handelsaussenposten: ohne Handelsware im Schiff nur der Verkaufsknopf B-Benit mit Preis aus der Datei (%s)" % _row_text(sell1))
+	check(_shown(sell1) and _row_text(sell1).contains("B-Benit") and _row_text(sell1).contains("%d Credits" % pb) and not _shown(sell2), "Anzeige Handelsaussenposten: ohne Handelsware im Schiff nur der Verkaufsknopf B-Benit mit Preis aus der Datei (%s)" % _row_text(sell1))
 	check(sell1.disabled, "Anzeige: Verkaufsknopf ohne B-Benit im Schiff ist gesperrt")
 	var c0: int = _ui_supply.get_credits()
 	buy_a.pressed.emit()
@@ -492,13 +492,13 @@ func _ui_part() -> void:
 	alt.locations.trade_outpost.b_benit.buy_price = 31
 	_ui_supply = _sup(alt)
 	panel.call("refresh")
-	check(_row_text(buy_a).contains("23 Cr") and _row_text(sell1).contains("31 Cr"), "Anzeige: geaenderte Datenpreise erscheinen im Fenster (%s | %s)" % [_row_text(buy_a), _row_text(sell1)])
+	check(_row_text(buy_a).contains("23 Credits") and _row_text(sell1).contains("31 Credits"), "Anzeige: geaenderte Datenpreise erscheinen im Fenster (%s | %s)" % [_row_text(buy_a), _row_text(sell1)])
 	# Absturzstelle: A- und B-Benit zu kaufen, C-Benit zu verkaufen.
 	_ui_supply = _sup()
 	_ui_location = "satellite_crash"
 	panel.call("refresh")
 	check(_shown(buy_a) and _shown(buy_b) and not _shown(buy_c), "Anzeige Absturzstelle: Kaufknopf fuer A- und B-Benit, keiner fuer C-Benit")
-	check(_shown(sell1) and _row_text(sell1).contains("C-Benit") and _row_text(sell1).contains("%d Cr" % int(m.satellite_crash.c_benit.buy_price)) and not _shown(sell2), "Anzeige Absturzstelle: ohne Handelsware im Schiff nur der Verkaufsknopf C-Benit mit Datenpreis")
+	check(_shown(sell1) and _row_text(sell1).contains("C-Benit") and _row_text(sell1).contains("%d Credits" % int(m.satellite_crash.c_benit.buy_price)) and not _shown(sell2), "Anzeige Absturzstelle: ohne Handelsware im Schiff nur der Verkaufsknopf C-Benit mit Datenpreis")
 	_goods_buttons(panel, "satellite_crash", m)
 	# Nachbesserung W2: Schiff an der Absturzstelle gelandet, aber zu weit vom Haendler (Dienst "trade" fehlt) -> gesperrt, Text sagt, was zu tun ist.
 	_goods_buttons(panel, "trade_outpost", m)

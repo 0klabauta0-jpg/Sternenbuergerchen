@@ -60,20 +60,7 @@ func build_authority_visual_snapshot(network_contract_snapshot: Dictionary) -> D
 	if visible:
 		compact_text = "AUTH OK%d/RJ%d" % [accepted_count, rejected_count]
 	var attention_tone: String = _build_authority_tone(accepted_count, rejected_count)
-	var tooltip_parts: PackedStringArray = PackedStringArray()
-	if visible:
-		tooltip_parts.append("Authority: %d accepted, %d rejected" % [accepted_count, rejected_count])
-		if not visible_feedback_text.is_empty():
-			tooltip_parts.append("Visible cue: %s" % visible_feedback_text)
-		if not feedback_line.is_empty():
-			tooltip_parts.append(feedback_line)
-		if not feedback_detail.is_empty():
-			tooltip_parts.append(feedback_detail)
-		if not next_action_detail.is_empty():
-			tooltip_parts.append("Next: %s" % next_action_detail)
-		if not last_reason.is_empty():
-			var peer_text: String = "Peer %d" % last_peer_id if last_peer_id > 0 else "Peer ?"
-			tooltip_parts.append("Last reject: %s | %s" % [peer_text, last_reason])
+	var tooltip_text: String = _build_player_authority_tooltip(accepted_count, rejected_count, last_peer_id, last_reason, _player_team_label(last_peer_id, network_contract_snapshot)) if visible else ""
 	return {
 		"schema": "sternenbuergerchen.host_client_authority_visual.v1",
 		"task_id": "TASK_625",
@@ -94,13 +81,56 @@ func build_authority_visual_snapshot(network_contract_snapshot: Dictionary) -> D
 		"action_followup_task_id": "TASK_650",
 		"feedback_line": feedback_line,
 		"feedback_detail": feedback_detail,
-		"tooltip_text": "\n".join(tooltip_parts),
+		"tooltip_text": tooltip_text,
 		"input_feedback_ready": visible and (not feedback_line.is_empty() or not compact_text.is_empty()),
 		"attention_tone": attention_tone,
 		"tone": attention_tone,
 		"read_only": true,
 		"ui_sets_gameplay_truth": false,
 	}
+
+
+# Spielertext zum Ablehnungs-Tooltip; Rohgrund, Team- und Einheiten-IDs bleiben in den Diagnosefeldern.
+func _build_player_authority_tooltip(accepted_count: int, rejected_count: int, peer_id: int, reason: String, team_label: String) -> String:
+	var parts := PackedStringArray(["Befehlsprüfung: %d angenommen, %d abgelehnt" % [accepted_count, rejected_count]])
+	var normalized: String = reason.strip_edges().to_lower()
+	if normalized.is_empty():
+		return parts[0]
+	var cause := "nicht erlaubt"
+	var next_step := ""
+	match normalized:
+		"peer_team_mismatch":
+			cause = "falsches Team"
+			next_step = "Nimm einen Trupp deines Teams." if team_label.is_empty() else "Nimm einen Trupp von Team %s." % team_label
+		"unit_team_mismatch":
+			cause = "Figur gehört zu einem anderen Team"
+			next_step = "Wähle eine Figur deines Teams."
+		"fireteam_not_assigned_to_peer":
+			cause = "Trupp nicht zugewiesen"
+			next_step = "Wähle einen dir zugewiesenen Trupp."
+		"fireteam_role_missing_fireteam":
+			cause = "kein Trupp gewählt"
+		"state_mutation_key:damage":
+			cause = "Änderung am Spielstand gesperrt"
+		"spectator_cannot_command":
+			cause = "Zuschauer können nicht befehlen"
+			next_step = "Wechsle vom Zuschauerplatz in ein Team."
+		"host_required":
+			cause = "nur der Host darf das"
+		"request_on_non_authority":
+			cause = "nicht vom Host bestätigt"
+		"peer_has_no_team":
+			cause = "noch in keinem Team"
+			next_step = "Tritt zuerst einem Team bei."
+	var player := "Spieler %d" % peer_id if peer_id > 0 else "Unbekannter Spieler"
+	parts.append("Zuletzt abgelehnt: %s, %s" % [player, cause])
+	if not next_step.is_empty():
+		parts.append("Nächster Schritt: %s" % next_step)
+	return "\n".join(parts)
+
+
+func _player_team_label(peer_id: int, network_contract_snapshot: Dictionary) -> String:
+	return _build_reject_action_team_label(_resolve_peer_team_id(peer_id, network_contract_snapshot))
 
 
 func _build_authority_tone(accepted_count: int, rejected_count: int) -> String:

@@ -115,7 +115,7 @@ func refresh(snapshot: Dictionary) -> void:
 		_fuel_label.text = "Schiff: –\nTank: –"
 	else:
 		_fuel_label.text = "Schiff: %s\nTank: %.0f / %.0f" % [craft_display_name(shown_craft, String(snapshot.get("craft_name", shown_craft))), float(snapshot.get("fuel", 0.0)), float(snapshot.get("fuel_capacity", 0.0))]
-	_refuel_button.text = "Tanken / +%.2f / %d Cr" % [float(quote.amount), int(quote.cost)] if quote.amount > 0.0 else String(quote.reason)
+	_refuel_button.text = "Tanken / +%.2f / %d Credits" % [float(quote.amount), int(quote.cost)] if quote.amount > 0.0 else String(quote.reason)
 	_refuel_button.disabled = not quote.allowed
 	_refuel_button.tooltip_text = String(quote.reason)
 	var signature := JSON.stringify([_page, _person, _delivery_mode, _crew_source, _crew_pilot, _crew_take_team, snapshot])
@@ -213,7 +213,7 @@ func refresh(snapshot: Dictionary) -> void:
 		var title := _label(details, String(offer.get("name", offer.item_id)).replace("Ruestung", "Rüstung"))
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		SKIN.label(title, 18)
-		_label(details, "%d Cr" % int(offer.unit_price))
+		_label(details, "%d Credits" % int(offer.unit_price))
 		_label(details, ("Unbegrenzt / Schiffslager %d" % _cargo(item)) if unlimited else ("Bestand %d / Schiffslager %d" % [stock, _cargo(item)]))
 		var actions := HBoxContainer.new()
 		actions.add_theme_constant_override("separation", 8)
@@ -232,7 +232,7 @@ func refresh(snapshot: Dictionary) -> void:
 		_label(_content, "Verkauf aus dem Schiffslager · je 1")
 		for item: String in snapshot.get("buy_orders", {}):
 			var price := int(snapshot.buy_orders[item])
-			_button(_content, "%s / Lager %d / 1 verkaufen für %d Cr" % [item, _cargo(item), price], _request.bind("sell", {"craft_id":String(_snapshot.get("craft_id", "")),"item_id":item,"quantity":1}), _cargo(item) < 1)
+			_button(_content, "%s / Lager %d / 1 verkaufen für %d Credits" % [item, _cargo(item), price], _request.bind("sell", {"craft_id":String(_snapshot.get("craft_id", "")),"item_id":item,"quantity":1}), _cargo(item) < 1)
 
 ## D9: Die Statuszeile haelt die letzte Vorgangsmeldung. Wechselt der Terminalzustand (unterwegs -> am Terminal), leeren,
 ## damit sie nicht dem AdminTerminalStatus darueber widerspricht.
@@ -540,7 +540,7 @@ func _show_warp_equipment(snapshot: Dictionary) -> void:
 	_label(_content, "Warp-Reisezeit: %.0f %% der Standardzeit" % (catalog.multiplier(installed)*100.0))
 	var offer: Dictionary = snapshot.get("offers", {}).get("polisa_warp_hemera", {})
 	if not offer.is_empty():
-		_button(_content, "Hemera / Klasse A / 160 Cr kaufen · Bestand %d" % int(snapshot.get("stock", {}).get("polisa_warp_hemera", 0)), _request.bind("buy", {"craft_id":String(snapshot.get("craft_id", "")), "offer_id":"polisa_warp_hemera", "quantity":1}), int(snapshot.get("credits", 0)) < 160 or int(snapshot.get("stock", {}).get("polisa_warp_hemera", 0)) < 1)
+		_button(_content, "Hemera / Klasse A / 160 Credits kaufen · Bestand %d" % int(snapshot.get("stock", {}).get("polisa_warp_hemera", 0)), _request.bind("buy", {"craft_id":String(snapshot.get("craft_id", "")), "offer_id":"polisa_warp_hemera", "quantity":1}), int(snapshot.get("credits", 0)) < 160 or int(snapshot.get("stock", {}).get("polisa_warp_hemera", 0)) < 1)
 	_label(_content, "Einbau separat · alter Antrieb zurück ins Schiffslager")
 	for item_id: String in catalog.ITEMS:
 		var item: Dictionary = catalog.item(item_id)

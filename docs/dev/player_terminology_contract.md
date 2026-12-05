@@ -20,6 +20,6 @@ Truppfarben (Blau, Rot, …) sind Kennfarben, keine Truppnamen.
 
 ## Noch nicht angeglichen (Stand 05.12.2026)
 
-Bei der nächsten Änderung an diesen Dateien mitziehen (Stand nach Paket A): „Cr“ in `singleplayer_supply_state.gd`, `singleplayer_services_presenter.gd` und `polisa_station_screen.gd`; „Fireteam“ und „Ausführen“ als Knopfname in `campaign_hint_arrows.json`; zusammengesetzte HUD-Texte in `mission_tactical_sandbox_controller.gd`; die englischen Altansichten in `homebase_screen.gd` und `fob_screen.gd`, die englischen Einträge in `data/contextual_help_catalog.json` und die Namen der Übungsszenarien.
+Bei der nächsten Änderung an diesen Dateien mitziehen (Stand nach `TEXTRESTE_PAKET_C_2026_12_05`): zusammengesetzte HUD-Texte in `mission_tactical_sandbox_controller.gd`, darunter „Cr“ im EVAC-Knopf und „Ausführen“ im Knopf-Tooltip; die englischen Altansichten in `homebase_screen.gd` und `fob_screen.gd`, die englischen Einträge in `data/contextual_help_catalog.json` und die Namen der Übungsszenarien.
 
 Im kompakten Schiffschip (`ui_shell_side.gd`) steht bei „Dropship N · Typ“ nur „Dropship N“, der volle Name im Tooltip.

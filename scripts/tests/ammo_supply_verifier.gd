@@ -597,7 +597,7 @@ func _polisa_part() -> void:
 			for n: Node in card.find_children("*", "Label", true, false): texts.append(String((n as Label).text))
 			for n: Node in card.find_children("*", "Button", true, false): buttons.append(n)
 		var price: int = int(OFFERS[id][0])
-		check(card != null and texts.has(String(names[OFFERS[id][1]])) and texts.has("%d Cr" % price), "Anzeige Polisa: Zeile %s mit Name aus ammo_rules.json und Preis %d Cr" % [id, price])
+		check(card != null and texts.has(String(names[OFFERS[id][1]])) and texts.has("%d Credits" % price), "Anzeige Polisa: Zeile %s mit Name aus ammo_rules.json und Preis %d Cr" % [id, price])
 		var shows_unlimited: bool = false
 		for t: String in texts: shows_unlimited = shows_unlimited or t.begins_with("Unbegrenzt")
 		var only_buy: bool = buttons.size() == 1 and String((buttons[0] as Button).text) == "Kaufen"

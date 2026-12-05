@@ -18,7 +18,7 @@ soweit sie Reihenfolge, Teamgröße, Schiffszahl und Belohnungszeitpunkt betreff
 - Die bestätigten Missionsgates erzeugen bei Mission 1/4 einen physischen Chip
   im beteiligten Schiff. Seit der Polisa-Verwaltung vom 01.12.2026 konsumiert
   `campaign_upload` den Chip am tatsächlichen Polisa-Serviceort und löst
-  Credits/Blueprint aus; die Heimatbasis weist den Upload ab. Ein Erfolg im Bodenszenario
+  Credits/Blueprint aus; die Heimatbasis weist den Upload ab. Im Skirmish entfällt das Hochladen (Entscheidung des Nutzers 05.12.2026: „das Ding ist ja im Polysar“): Der Auftrag schließt mit dem bestätigten Einsatzergebnis direkt ab und zahlt sofort. Ein Erfolg im Bodenszenario
   allein zahlt diese Aufträge nicht aus. Chip und Lieferkiste besitzen reservierte,
   begrenzte Frachtplätze; volle reguläre Fracht darf keinen Auftrag zerstören.
 - Nach bestätigtem Sichern des ersten Außenpostens und tatsächlicher Händler-
