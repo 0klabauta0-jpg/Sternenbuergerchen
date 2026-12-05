@@ -3,6 +3,8 @@ extends CanvasLayer
 ## Ablehnungssatz). Sie verschwindet nach einigen Sekunden von selbst und faengt keine Eingabe (alle Steuerelemente ignorieren die Maus,
 ## nichts nimmt den Fokus). Reine Anzeige: sie kennt weder Spielstand noch Speicherweg.
 const SHOW_SECONDS := 4.5
+## Usability E6: Abstand der oberen Lage unter der Kopfzeile.
+const TOP_MARGIN := 112
 
 var _panel: PanelContainer
 var _label: Label
@@ -34,10 +36,18 @@ func _ready() -> void:
 	add_child(_timer)
 	_panel.hide()
 
-## Zeigt den Satz und startet den Ablauf neu.
-func show_text(text: String, seconds: float = -1.0) -> void:
+## Zeigt den Satz und startet den Ablauf neu. Usability E6: at_top legt die Zeile an den oberen Rand (Abflug: unten liegen Landeknöpfe der Sternkarte).
+func show_text(text: String, seconds: float = -1.0, at_top: bool = false) -> void:
 	if _label == null: return
 	_label.text = text
+	if at_top:
+		_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, TOP_MARGIN)
+		_panel.grow_vertical = Control.GROW_DIRECTION_END
+	else:
+		_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 28)
+		_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.set_meta("toast_at_top", at_top)
 	_panel.show()
 	# Lange Saetze (Grund plus Zeitpunkt, bis zu rund 190 Zeichen) bleiben laenger stehen als "Gespeichert.".
 	var shown_for: float = seconds if seconds > 0.0 else maxf(SHOW_SECONDS, float(text.length()) * 0.05)

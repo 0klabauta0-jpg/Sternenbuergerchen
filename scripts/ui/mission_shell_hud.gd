@@ -18,6 +18,8 @@ const VITALS_SCRIPT: GDScript = preload("res://scripts/ui/components/ui_unit_vit
 const BLEEDOUT: GDScript = preload("res://scripts/combat/bleedout_stages.gd")
 
 const NODE_NAME: String = "MissionShellHud"
+## Usability E3: Erklärung der Einsatzzeit in der Kopfzeile.
+const MISSION_TIME_TOOLTIP: String = "Einsatzzeit: Restzeit dieses Einsatzes. Sie läuft ab der Landung am Einsatzort und steht, solange du pausierst.\nLäuft sie ab, scheitert der Einsatz. Bis dahin: Auftrag erfüllen, zurück zum Schiff und abheben."
 const NAV_ROW: String = "../TopNavPanel/NavMargin/NavRow/"
 const MINI_CARDS: String = "../FireteamMiniPanel/MiniMargin/MiniVBox/MiniCardsScroll/MiniCardsVBox"
 const TEAM_PANEL: String = "../BottomDock/BottomMargin/BottomRow/FireteamPanel"
@@ -292,7 +294,11 @@ func _refresh_shell() -> void:
 	if not place.is_empty():
 		parts.append(place)
 	_header.call("set_location_path", parts)
-	_header.call("set_saved_time", ("Einsatzzeit " + time_text) if not time_text.is_empty() else "")
+	# Usability E3: Ohne Zeitlimit ("--:--") keine Einsatzzeit; sonst ein Kurztext, was die Zeit bedeutet.
+	var has_limit: bool = not time_text.is_empty() and time_text != "--:--"
+	_header.call("set_saved_time", ("Einsatzzeit " + time_text) if has_limit else "")
+	if _header.has_method("set_saved_time_tooltip"):
+		_header.call("set_saved_time_tooltip", MISSION_TIME_TOOLTIP if has_limit else "")
 
 
 ## Zahlen des Einsatzes für die Kopfzeile (Runde 3), nur gelesen: Trupps, Leute im Einsatz, Verwundete (weniger als volle

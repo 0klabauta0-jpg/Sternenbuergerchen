@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-05 – Usability M1, Paket E: Auswertung, Einführung, Einsatzzeit, Stationsbesuch, Munition (E1–E4, E6)
+
+Nach einem Kampagneneinsatz kommt wieder die Einsatzauswertung, auch wenn das Schiff schon im Orbit ist („Weiter zur Sternkarte“). Sie zeigt zusätzlich die Belohnung (gebucht oder „nach dem Hochladen in Polisa“) und die Erfahrung je Person. Eine neue Kampagne beginnt mit vier Einführungskarten (Commander, Basis, die zwei Leute, erster Auftrag). Die Auftragsdetails erklären Einsatzzeit und Munition. Der Polisa-Besuch hat kein Zeitlimit mehr und zeigt im Einsatz-HUD „Stationsbesuch“ ohne Feuerregel und Kampfbefehle. Die Abflugzeile mit „Munition knapp“ steht oben statt über den Landeknöpfen. E5 (Übergänge) ist nur als Ideenliste geplant. Offen: Munitionswarnung schon im Flugdeck (Dateien anderer Sitzungen). Prüfer `usability_e1_campaign_debrief_verifier` 42/0, `usability_e12_screens_probe` 13/0 (Bilder 16/0), `usability_e346_verifier` 16/0. Siehe docs/tasks/USABILITY_M1_PAKET_E_2026_12_05.md.
+
 ## 2026-12-05 – Polisar: tote Räume sparsam aufgefüllt
 
 Die vier gesperrten Technikzonen der aktiven Station (`left_inner`, `right_inner`, `left`, `right`) waren ohne Geometrie. Die Spielkamera sah dort ins All. Die beiden Innenzonen tragen jetzt ein Technikdach aus Graphitwanne, Petrol-Deckeln, Leitung und vorhandenem Drucktank bzw. Generator. An beiden Dienstgängen läuft außen ein Rohrbündel. 66 Instanzen in 7 Zeichenknoten, ohne Kollision, Schatten oder Kartenänderung. Prüfung: `polisa_tote_raeume_verifier` 10/0, `polisa_tripo_production_verifier` 35/0, `polisa_verwaltung_verifier` 53/0, `polisa_krankenstation_verifier` 56/0, Landung und Ausstieg PASS. `polisa_tripo_lobby_verifier --active` meldet unverändert 18/7 (vorbestehend). Vorher/Nachher unter `docs/art/polisa_tote_raeume/`, siehe docs/tasks/POLISA_TOTE_RAEUME_2026_12_05.md

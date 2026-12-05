@@ -18,6 +18,9 @@ const RULE_LABELS := {"FireRuleHoldButton": "FH", "FireRuleReturnButton": "AF", 
 const LABELS := {"MoveButton": "Bewegen", "TakeButton": "Nehmen", "HoldButton": "Halten", "FlankButton": "Flanke", "GoCommandMatrixButton": "Ausführen", "TargetButton": "Ziel", "ClearTargetButton": "Leeren", "DeleteOrderButton": "Löschen", "SortCommandMatrixButton": "Ordnen"}
 const ICON_IDS := {"MoveButton": "move", "TakeButton": "take", "HoldButton": "defend", "FlankButton": "flank", "TargetButton": "order_target", "ClearTargetButton": "order_clear", "DeleteOrderButton": "order_delete", "SortCommandMatrixButton": "order_sort", "GoCommandMatrixButton": "order_go"}
 const CHARACTER_OVERLAY_Z := 64
+## Usability E4: friedlicher Stationsbesuch. Dort fehlen Feuerregel und Kampfbefehle; Bewegen, Ausführen und Löschen bleiben.
+const PEACEFUL_STATION_SCENARIOS: PackedStringArray = ["polisa_visit"]
+const STATION_HIDDEN_ACTIONS: PackedStringArray = ["HoldButton", "FlankButton", "TakeButton", "TargetButton", "ClearTargetButton"]
 const FIRE_CODES: PackedStringArray = ["hold", "return", "free", "suppress"]
 const FIRE_NAMES: PackedStringArray = ["Feuer halten", "Antwortfeuer", "Feuer frei", "Unterdrücken"]
 const IDENTITY := "../TacticalUI/MissionIdentityPanel"
@@ -135,7 +138,7 @@ static func configure(controller: Node, state: Dictionary = {}) -> void:
 			button.set_meta("native_a5_action_font", int(layout.body_font_size) - 2)
 			button.set_meta("native_a5_action_edge", int(layout.action_edge))
 			_present_primary_action(button, state)
-			button.visible = true
+			button.visible = not bool(button.get_meta("a5_station_hidden", false))
 			var action_edge: int = int(layout.action_edge)
 			var step: int = action_edge + int(layout.action_gap)
 			_place(button, Rect2(Vector2(band.position + Vector2i(int(layout.action_inset) + column * step, int(layout.action_inset) + row * (action_edge + int(layout.action_inset)))), Vector2(action_edge, action_edge)))
@@ -305,7 +308,7 @@ static func _remember_button_style(button: Button, selected: bool) -> void:
 
 
 static func _present_primary_action(button: Button, state: Dictionary) -> void:
-	if not button.visible:
+	if not button.visible and not bool(button.get_meta("a5_station_hidden", false)):
 		button.visible = true
 	var name := String(button.name)
 	var selected := bool(state.get("target_armed", false)) if name == "TargetButton" else button.button_pressed
@@ -511,6 +514,10 @@ static func build_player_readout(context: Dictionary) -> Dictionary:
 		mission_heading="HANDELSBESUCH"
 		mission_text="Händler aufsuchen"
 		if bool(Dictionary(confirmed.get("trade_service",{})).get("complete",false)): mission_text="Handel freigeschaltet · Versorgung / Rückflug"
+	elif PEACEFUL_STATION_SCENARIOS.has(scenario_id):
+		mission_heading="STATIONSBESUCH"
+		mission_text="Verwaltung aufsuchen"
+		if bool(Dictionary(confirmed.get("trade_service",{})).get("complete",false)): mission_text="Verwaltung erledigt · zurück zum Schiff"
 	var cards: Array = Array(context.get("transport_cards", []))
 	var transport_text := "Kein Dropship im Einsatz"
 	if cards.size() > 1:
@@ -620,6 +627,7 @@ static func _player_command_feedback(raw: String) -> String:
 
 static func refresh_player_readout(controller: Node, context: Dictionary) -> void:
 	var model := build_player_readout(context)
+	_apply_station_mode(controller, PEACEFUL_STATION_SCENARIOS.has(String(context.get("singleplayer_scenario_id", ""))))
 	for spec in [[IDENTITY + "/A5MissionHeading", "mission_heading"], [IDENTITY + "/A5MissionState", "mission_text"], [STRATEGIC + "/A5TransportHeading", "transport_heading"], [STRATEGIC + "/A5TransportState", "transport_text"], ["../TacticalUI/A5TargetOrderPanel/Contents/Target", "target"], ["../TacticalUI/A5TargetOrderPanel/Contents/Order", "order"], ["../TacticalUI/A5TargetOrderPanel/Contents/Feedback", "feedback"]]:
 		var label := controller.get_node_or_null(String(spec[0])) as Label
 		if label != null:
@@ -631,6 +639,24 @@ static func refresh_player_readout(controller: Node, context: Dictionary) -> voi
 	refresh_selected_stance(controller)
 	_hide_raw_readouts(controller)
 	_refresh_details_text(controller)
+
+
+## Usability E4: Beim friedlichen Stationsbesuch Feuerregel und Kampfbefehle ausblenden (nur Darstellung; Befehle und Regeln bleiben beim Controller).
+static func _apply_station_mode(controller: Node, peaceful: bool) -> void:
+	for name in STATION_HIDDEN_ACTIONS:
+		var button := controller.get_node_or_null(GRID + "/" + name) as Button
+		if button == null:
+			continue
+		if bool(button.get_meta("a5_station_hidden", false)) != peaceful:
+			button.set_meta("a5_station_hidden", peaceful)
+		if peaceful and button.visible:
+			button.visible = false
+		elif not peaceful and not button.visible:
+			button.visible = true
+	for path in [BASE + "FireteamPanel/A5FireRuleSelector", BASE + "FireteamPanel/A5FireRuleHeading"]:
+		var control := controller.get_node_or_null(path) as Control
+		if control != null and control.visible == peaceful:
+			control.visible = not peaceful
 
 
 static func refresh_selected_stance(controller: Node) -> void:
@@ -715,7 +741,8 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	fire_heading.max_lines_visible = 1
 	fire_heading.clip_text = true
 	fire_heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	fire_heading.visible = true
+	var take := controller.get_node_or_null(GRID + "/TakeButton")
+	fire_heading.visible = take == null or not bool(take.get_meta("a5_station_hidden", false))
 	_place(fire_heading, Rect2(params.position + Vector2(8, inset + 82), Vector2(88, 28)))
 	fire_heading.z_index = 12
 	var selector := team.get_node("A5FireRuleSelector") as OptionButton

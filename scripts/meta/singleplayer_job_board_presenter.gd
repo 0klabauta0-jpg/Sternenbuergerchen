@@ -6,6 +6,9 @@ const JOBS=preload("res://scripts/mission/singleplayer_job_contract.gd")
 const MENU_ICONS=preload("res://scripts/ui/menu_equipment_icons.gd")
 const NAV_ICONS=preload("res://scripts/ui/homebase_navigation_icons.gd")
 const TACTICAL_UI_THEME=preload("res://scripts/ui/tactical_ui_theme.gd")
+## Usability E6: Munition vor dem ersten Einsatz erklären (Magazine kommen von Hand ins Fach, siehe departure_ammo_notice im Laufzeit-Adapter).
+const AMMO_NOTE := "Jede Waffe schießt aus den Magazinfächern ihrer Person. Zieh Magazine unter „Leute & Material“ per Drag and Drop in die Fächer; leer geschossene Fächer füllen sich nicht von selbst. Beim Abheben meldet das Spiel leere Fächer."
+static var _time_limit_cache: Dictionary = {}
 
 var _screen: WeakRef
 var _content: VBoxContainer
@@ -767,6 +770,12 @@ func refresh() -> void:
 	var objectives:PackedStringArray=PackedStringArray()
 	for objective:String in briefing.get("objectives",[]):objectives.append("- "+objective)
 	_objectives.text="ZIELE\n" + "\n".join(objectives) if not objectives.is_empty() else ""
+	# Usability E3/E6: Einsatzzeit und (beim ersten Auftrag) Munition erklären, bevor der Auftrag angenommen wird.
+	var time_note: String = mission_time_note(String(job.get("scenario_id", "")))
+	if not _objectives.text.is_empty() and not time_note.is_empty():
+		_objectives.text += "\n\nEINSATZZEIT\n" + time_note
+	if not _objectives.text.is_empty() and _job_id == "satellite_recovery":
+		_objectives.text += "\n\nMUNITION\n" + AMMO_NOTE
 	if bool(lead.get("intro", false)) and not _objectives.text.is_empty():
 		_objectives.text = String(_job_leads.get("intro_sentence", "")) + "\n\n" + _objectives.text
 	var campaign_mode := String(singleplayer.get("mode", "")) == "campaign"
@@ -1460,3 +1469,17 @@ func _toggle_job_details(id:String)->void:
 	_standing_id=""
 	_job_id=id
 	refresh()
+
+
+## Usability E3: Erklärung der Einsatzzeit aus dem Zeitlimit des Szenarios (data/mission_scenarios/<id>.json); ohne Limit leer.
+static func mission_time_note(scenario_id: String) -> String:
+	if scenario_id.is_empty():
+		return ""
+	if not _time_limit_cache.has(scenario_id):
+		var path := "res://data/mission_scenarios/%s.json" % scenario_id
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		_time_limit_cache[scenario_id] = float(Dictionary(parsed).get("time_limit_seconds", 0.0)) if parsed is Dictionary else 0.0
+	var seconds: float = float(_time_limit_cache[scenario_id])
+	if seconds <= 0.0:
+		return ""
+	return "Ab der Landung am Einsatzort hast du %d Minuten, um den Auftrag zu erfüllen und wieder abzuheben. Die Zeit steht oben im Einsatz und steht still, solange du pausierst. Läuft sie ab, scheitert der Einsatz." % int(round(seconds / 60.0))

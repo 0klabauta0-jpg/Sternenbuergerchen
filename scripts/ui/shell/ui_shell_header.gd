@@ -224,6 +224,12 @@ func set_saved_time(text: String) -> void:
 	_saved_label.visible = not text.is_empty()
 
 
+## Usability E3: Kurztext zur Zeitangabe (zum Beispiel was die Einsatzzeit bedeutet); leer = kein Tooltip.
+func set_saved_time_tooltip(text: String) -> void:
+	_saved_label.tooltip_text = text
+	_saved_label.mouse_filter = Control.MOUSE_FILTER_PASS if not text.is_empty() else Control.MOUSE_FILTER_IGNORE
+
+
 func saved_text() -> String:
 	return _saved_label.text
 

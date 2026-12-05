@@ -302,10 +302,11 @@ func configure(flow: Node, screen: Control) -> void:
 	var catalog: Array = [] if _campaign_mode else Array(_flow.get("_mission_catalog")).duplicate(true)
 	for entry in [
 		{"mission_id": "satellite_recovery", "mission_name": "Satellitenbergung", "map_file_path": "res://maps/satellite_crash_site.json", "scenario_file_path": "res://data/mission_scenarios/satellite_recovery.json", "slot_count": 4, "time_limit_seconds": 1200.0, "win_condition": "objective_capture"},
-		{"mission_id": "polisa_visit", "mission_name": "Polisa besuchen", "map_file_path": "res://maps/polisa_station.json", "scenario_file_path": "res://data/mission_scenarios/polisa_visit.json", "slot_count": 4, "time_limit_seconds": 1200.0, "win_condition": "objective_capture"},
+		{"mission_id": "polisa_visit", "mission_name": "Polisa besuchen", "map_file_path": "res://maps/polisa_station.json", "scenario_file_path": "res://data/mission_scenarios/polisa_visit.json", "slot_count": 4, "time_limit_seconds": 0.0, "win_condition": "objective_capture"},
 		{"mission_id": "trade_outpost_visit", "mission_name": "Handelsaußenposten besuchen", "map_file_path": "res://maps/trade_outpost.json", "scenario_file_path": "res://data/mission_scenarios/trade_outpost_visit.json", "slot_count": 4, "time_limit_seconds": 1200.0, "win_condition": "objective_capture"},
 		{"mission_id": "satellite_crash_visit", "mission_name": "Absturzstelle besuchen", "map_file_path": "res://maps/satellite_crash_site.json", "scenario_file_path": "res://data/mission_scenarios/satellite_crash_visit.json", "slot_count": 4, "time_limit_seconds": 0.0, "win_condition": "objective_capture"}]:
 		catalog.append(entry)
+	# Usability E3 (05.12.2026): Der friedliche Polisa-Besuch hat wie die freien Besuche kein Zeitlimit (0 = keins), also auch keine Einsatzzeit.
 	# Handel-Nachbesserung W3: friedlicher Besuch des Handelsaussenpostens in der Kampagne ohne Zeitlimit (0 = keins); das Skirmish-Szenario trade_outpost_visit bleibt.
 	if _campaign_mode:
 		catalog.append({"mission_id": "trade_outpost_open_visit", "mission_name": "Handelsaußenposten besuchen", "map_file_path": "res://maps/trade_outpost.json", "scenario_file_path": "res://data/mission_scenarios/trade_outpost_open_visit.json", "slot_count": 4, "time_limit_seconds": 0.0, "win_condition": "objective_capture"})
@@ -1568,6 +1569,16 @@ func record_mission_result(result: Dictionary, authoritative_mission_identity: D
 		# Nebenauftraege (N1): Gegenstaende bucht der Versorgungsstand in derselben Buchung; hier nur die Meldung fuer die Auswertung.
 		if bool(receipt.get("side", false)) and bool(reward_result.get("ok", false)) and not bool(reward_result.get("already_rewarded", false)):
 			result["side_job_message"] = _side_job_message(receipt, reward_result)
+		elif bool(reward_result.get("ok", false)) and not bool(reward_result.get("already_rewarded", false)):
+			result["job_reward"] = {"title": String(job.get("title", job_id)), "credits": int(reward_result.get("credits_added", 0)), "booked": true}
+	elif bool(committed.get("ok", false)) and operation == "complete_job":
+		# Usability E1: Auftrag mit Hochladen (Mission 1): Die Belohnung wird erst am Datenterminal gebucht; die Auswertung nennt den Betrag aus den Auftragsdaten.
+		var job_now: Dictionary = Dictionary(Dictionary(_campaign.get_campaign_snapshot().get("jobs", {})).get(job_id, {}))
+		if String(job_now.get("status", "")) == "pending_upload":
+			var reward_data: Dictionary = Dictionary(job.get("reward", {}))
+			var blueprint_id: String = String(reward_data.get("blueprint_id", ""))
+			var blueprint_label: String = String(SUPPLY.blueprint_grants().labels.get(blueprint_id, "")) if not blueprint_id.is_empty() else ""
+			result["job_reward"] = {"title": String(job.get("title", job_id)), "credits": int(reward_data.get("credits", 0)), "blueprint": blueprint_label, "booked": false, "pending_upload": true}
 
 ## Paket D3: Belohnung eines abgeschlossenen Auftrags buchen (Kampagne wie Nebenauftrag) und, wenn WIRKLICH neu gebucht, das Erfolgsfenster einreihen.
 ## Eine zweite Buchung desselben Belegs (already_rewarded) meldet nichts. Gezeigt wird nur, was die Buchung ergeben hat: Credits aus credits_added,

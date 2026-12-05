@@ -48,6 +48,8 @@ var _native_review_outcome_symbol: Label
 const UI_SHELL_STYLE: GDScript = preload("res://scripts/ui/shell/ui_shell_style.gd")
 const BUILD_UP_CARDS: Array[String] = ["ResultCard", "PeopleCard", "FeedbackCard", "AARCard", "EventsCard", "ProgressCard", "ReturnCard"]
 var _build_up_signature := ""
+## Usability E1: Ziel des Weiter-Knopfs, vom Ablauf gesetzt ("homebase" oder "star_map", wenn das Schiff nach dem Einsatz im All ist).
+var _continue_target := "homebase"
 
 
 func _ready() -> void:
@@ -78,6 +80,17 @@ func set_mission_result(mission_result: Dictionary) -> void:
 	_mission_result = mission_result.duplicate(true)
 	if is_inside_tree():
 		_render_result()
+
+
+func set_continue_target(target: String) -> void:
+	_continue_target = target
+	var button := get_node_or_null("Panel/Margin/VBox/ButtonRow/ReturnToHomebaseButton") as Button
+	if button != null and not bool(_mission_result.get("campaign_checkpoint_retry_required", false)):
+		button.text = _continue_button_text()
+
+
+func _continue_button_text() -> String:
+	return "Weiter zur Sternkarte" if _continue_target == "star_map" else "Zur Heimatbasis"
 
 
 func get_mission_result() -> Dictionary:
@@ -686,6 +699,14 @@ func _refresh_native_review_cards() -> void:
 		health.text = "%d HP" % hp if hp >= 0 else "Gesundheit unbekannt"
 		TACTICAL_UI_THEME_SCRIPT.style_label(health, false, UiTokens.FONT_16)
 		contents.add_child(health)
+		var progress_text := _person_progress_text(String(member.get("unit_id", "")))
+		if not progress_text.is_empty():
+			var progress := Label.new()
+			progress.name = "ProgressLabel"
+			progress.text = progress_text
+			TACTICAL_UI_THEME_SCRIPT.style_label(progress, false, UiTokens.FONT_16)
+			progress.add_theme_color_override("font_color", UiTokens.GREEN)
+			contents.add_child(progress)
 	if _native_review_people.get_child_count() == 0:
 		var empty := Label.new()
 		empty.text = "Keine Personendaten im Einsatzbericht."
@@ -903,6 +924,9 @@ func _apply_player_readout_texts() -> void:
 		# also steht ihre Zeile mit dem tatsaechlichen Betrag da.
 		if bool(_mission_result.get("casualty_total_loss", false)) and typeof(_mission_result.get("total_loss_penalty")) == TYPE_DICTIONARY:
 			_native_review_confirmation.text += "\nNotrettung · %d Credits Rettungsgebühr" % int(Dictionary(_mission_result.get("total_loss_penalty")).get("rescue_fee", 0))
+	var reward_text := build_job_reward_text(_mission_result)
+	if not reward_text.is_empty():
+		_native_review_confirmation.text = reward_text + "\n" + _native_review_confirmation.text
 	var loot_text := build_loot_text(_mission_result)
 	if not loot_text.is_empty():
 		_native_review_confirmation.text += "\n" + loot_text
@@ -923,7 +947,43 @@ func _apply_player_readout_texts() -> void:
 		var button := vbox.get_node("ButtonRow/" + pair[0]) as Button
 		if not button.has_meta("debrief_original_text"):
 			button.set_meta("debrief_original_text", button.text)
-		button.text = "Letzten sicheren Checkpoint fortsetzen" if checkpoint_retry else pair[1]
+		button.text = "Letzten sicheren Checkpoint fortsetzen" if checkpoint_retry else (_continue_button_text() if pair[0] == "ReturnToHomebaseButton" else pair[1])
+
+
+## Usability E1: Auftragsbelohnung (Feld job_reward, vom Laufzeit-Adapter aus Buchung oder Auftragsdaten); ohne Angabe leer.
+static func build_job_reward_text(mission_result: Dictionary) -> String:
+	if typeof(mission_result.get("job_reward")) != TYPE_DICTIONARY:
+		return ""
+	var reward: Dictionary = Dictionary(mission_result.get("job_reward"))
+	var parts := PackedStringArray()
+	if int(reward.get("credits", 0)) > 0:
+		parts.append("%d Credits" % int(reward.get("credits", 0)))
+	if not String(reward.get("blueprint", "")).is_empty():
+		parts.append("Bauplan %s" % String(reward.get("blueprint", "")))
+	if parts.is_empty():
+		return ""
+	if bool(reward.get("pending_upload", false)):
+		return "Belohnung nach dem Hochladen in der Verwaltung von Polisa: " + " · ".join(parts)
+	return "Belohnung erhalten: " + " · ".join(parts)
+
+
+## Usability E1: Erfahrung dieser Person aus dem Einsatz (progression_unit_updates, nur wenn die Vergabe bestätigt ist); sonst leer.
+func _person_progress_text(unit_id: String) -> String:
+	if not _has_confirmed_award(Dictionary(_mission_result.get("progression_award_summary", {}))):
+		return ""
+	for update_variant in Array(_mission_result.get("progression_unit_updates", [])):
+		if typeof(update_variant) != TYPE_DICTIONARY or String(Dictionary(update_variant).get("unit_id", "")) != unit_id:
+			continue
+		var update: Dictionary = Dictionary(update_variant)
+		var parts := PackedStringArray()
+		if int(update.get("xp_delta", 0)) > 0:
+			parts.append("+%d Erfahrung" % int(update.get("xp_delta", 0)))
+		var gains: Variant = update.get("skill_gains", [])
+		var gain_count: int = Dictionary(gains).size() if typeof(gains) == TYPE_DICTIONARY else (Array(gains).size() if typeof(gains) == TYPE_ARRAY else 0)
+		if gain_count > 0:
+			parts.append("%d Fähigkeit%s verbessert" % [gain_count, "en" if gain_count > 1 else ""])
+		return " · ".join(parts)
+	return ""
 
 
 ## LC2h: Verlorene Schiffe des Einsatzes (craft_loss: das Einsatzschiff, other_craft_losses: weitere) je eine Zeile; dazu die gebuchte Notrettung.

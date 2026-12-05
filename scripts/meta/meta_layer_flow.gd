@@ -460,6 +460,7 @@ func _ready() -> void:
 		var startstand_save_usec: int = Time.get_ticks_usec()
 		set_meta("campaign_checkpoint_result", _campaign_start.save_home_checkpoint(self,_singleplayer_runtime,true))
 		_ladezeit("Startstand gespeichert, Dauer %.1f ms" % (float(Time.get_ticks_usec() - startstand_save_usec) / 1000.0))
+		call_deferred("_show_campaign_intro")
 	_homecoming_forget_all() # new campaign / loaded state
 	if is_campaign_start(): _reset_completion_save_baseline()
 	# Task 5b: der Malus wird sofort mit dem Basisstand gespeichert (ersetzt auch den ausstehenden Eintrag).
@@ -4773,6 +4774,10 @@ func _on_debrief_return_to_fob_requested() -> void:
 func _on_debrief_return_to_homebase_requested() -> void:
 	if _continue_campaign_after_failed_extraction():
 		return
+	# Usability E1: Ist das Schiff nach dem Einsatz im All unterwegs, fuehrt "Weiter" zur Sternkarte statt zur Basis.
+	if _has_space_route_in_progress():
+		_show_star_map()
+		return
 	_show_homebase()
 
 
@@ -5233,10 +5238,9 @@ func _on_mission_combat_resolved(mission_result: Dictionary) -> void:
 	_reset_active_mission_timer()
 	_ensure_transport_timer_state()
 	_refresh_map_screen()
-	if _has_space_route_in_progress():
-		_show_star_map()
-	else:
-		_show_debrief()
+	# Usability E1: Auch wenn das Schiff schon im Orbit ist, kommt zuerst die Auswertung; "Weiter" fuehrt dann zur Sternkarte.
+	_show_debrief()
+	_debrief_shown_by_result = true
 
 
 ## LC2c: Notrettung nach Schiffsverlust. Die Rettungsgebuehr kommt aus casualty_rules.json (wie beim Totalverlust: Anteil am Guthaben,
@@ -8318,6 +8322,10 @@ func _can_open_mission_from_navigation() -> bool:
 	return MISSION_PREVIEW_ENABLED or _active_mission != null or _last_mission_result.is_empty()
 
 
+## Usability E1: true, sobald _on_mission_combat_resolved die Auswertung gezeigt hat (nur waehrend eines Ortsrueckrufs gelesen).
+var _debrief_shown_by_result := false
+
+
 func _show_debrief() -> void:
 	_end_remote_inspection()
 	if _star_map_screen != null:
@@ -8331,6 +8339,8 @@ func _show_debrief() -> void:
 	if fob_screen != null:
 		fob_screen.visible = false
 	if debrief_screen != null:
+		if debrief_screen.has_method("set_continue_target"):
+			debrief_screen.call("set_continue_target", "star_map" if _has_space_route_in_progress() else "homebase")
 		debrief_screen.visible = true
 	_refresh_preview_mission_lifecycle()
 	_sync_mission_host_visibility()
@@ -10473,18 +10483,20 @@ func request_player_save() -> Dictionary:
 ## Gefechtsprobe). Gelungen: "Gespeichert."; sonst "Vor dem Abheben nicht gespeichert: <Satz des Grundes>". Das Schiff startet in beiden Faellen.
 func _report_launch_save(saved: Dictionary, ammo_note: String = "") -> void:
 	var tail := "" if ammo_note.is_empty() else " " + ammo_note  # M4c: "Munition knapp: ..." beim Abflug, in derselben Zeile
+	# Usability E6: Die Abflugzeile steht oben (unten liegen die Landeknöpfe der Sternkarte); mit Munitionshinweis bleibt sie länger.
+	var at_top := true
 	if saved.is_empty():
-		if not tail.is_empty(): _show_save_feedback(ammo_note)
+		if not tail.is_empty(): _show_save_feedback(ammo_note, at_top)
 		return
 	if bool(saved.get("ok", false)):
-		_show_save_feedback("Gespeichert." + tail)
+		_show_save_feedback("Gespeichert." + tail, at_top)
 		return
 	var reason := String(saved.get("reason", ""))
 	var detail := String(saved.get("detail", ""))
 	var sentence := String(saved.get("message", ""))
 	if sentence.is_empty() or reason == "launch_during_mission":
 		sentence = load("res://scripts/meta/campaign_save_projection.gd").blocked_text(reason, detail)
-	_show_save_feedback("Vor dem Abheben nicht gespeichert: " + sentence + tail)
+	_show_save_feedback("Vor dem Abheben nicht gespeichert: " + sentence + tail, at_top)
 
 
 ## Freier Besuch (ohne Auftrag): meldet Kopfgeld und Kistenfund ueber die Zeile am Bildschirmrand (_show_save_feedback), die auch
@@ -10506,7 +10518,7 @@ func get_pending_save_wish() -> Dictionary:
 
 ## Kurze Zeile am Bildschirmrand (verschwindet nach einigen Sekunden, faengt keine Eingabe). Der letzte Satz steht auch im Meta
 ## campaign_save_feedback.
-func _show_save_feedback(text: String) -> void:
+func _show_save_feedback(text: String, at_top: bool = false) -> void:
 	set_meta("campaign_save_feedback", text)
 	if text.is_empty(): return
 	set_meta("campaign_save_feedback_count", int(get_meta("campaign_save_feedback_count", 0)) + 1) # wie oft eine Zeile gezeigt wurde (Pruefer zaehlen damit)
@@ -10514,7 +10526,24 @@ func _show_save_feedback(text: String) -> void:
 		_save_toast = load("res://scripts/ui/campaign_save_toast.gd").new()
 		_save_toast.name = "CampaignSaveToast"
 		add_child(_save_toast)
-	_save_toast.call("show_text", text)
+	_save_toast.call("show_text", text, 9.0 if at_top and text.contains("Munition") else -1.0, at_top)
+
+## Usability E2: Einführungskarten beim Start einer neuen Kampagne (nur Anzeige). Headless-Prüfläufe sehen sie nur mit Meta campaign_intro_force.
+func _show_campaign_intro() -> void:
+	if not is_campaign_start() or (DisplayServer.get_name() == "headless" and not has_meta("campaign_intro_force")):
+		return
+	var people: Array = []
+	for unit_id in ["campaign_leader", "campaign_pilot"]:
+		for unit_variant in _all_team_units:
+			var unit: Dictionary = Dictionary(unit_variant)
+			if String(unit.get("unit_id", "")) == unit_id:
+				people.append({"name": String(unit.get("display_name", "")), "role": "Truppführerin" if unit_id == "campaign_leader" else "Pilot des Dropships", "portrait_id": String(unit.get("portrait_id", "")), "portrait_path": String(unit.get("portrait_path", ""))})
+	var intro: CanvasLayer = get_node_or_null("CampaignIntroCards") as CanvasLayer
+	if intro == null:
+		intro = load("res://scripts/ui/campaign_intro_cards.gd").new()
+		add_child(intro)
+	intro.call("show_intro", people)
+
 
 func is_campaign_start() -> bool:
 	return String(_game_start_request.get("mode", "skirmish")) == "campaign"
@@ -11153,10 +11182,16 @@ func _run_location_callback(instance: Node, callback: Callable, payload: Diction
 	var focused: bool=instance==_active_mission and old_view=="mission"
 	_enter_location_context(instance)
 	_release_location_after_craft_loss = false
+	_debrief_shown_by_result = false
 	callback.call(payload)
 	_remember_location(instance)
 	if not focused:
 		_restore_location_view_context(previous, old_view, instance)
+		# Usability E1: Endet ein Einsatz im Hintergrund, waehrend Sternkarte oder Basis offen sind, bleibt seine Auswertung sichtbar
+		# (eine andere laufende Einsatzansicht wird nicht unterbrochen).
+		if _debrief_shown_by_result and old_view != "mission":
+			_show_debrief()
+	_debrief_shown_by_result = false
 	if _release_location_after_craft_loss:
 		# LC2i I2: Hintergrund-Ende nach Schiffsverlust: die Rueckstellung hat _active_mission wieder auf die Instanz gesetzt; ohne Heimlandung
 		# wuerde sie nie freigegeben (Speichern bliebe mit away_from_checkpoint gesperrt). Derselbe Weg wie nach einer Heimlandung.
