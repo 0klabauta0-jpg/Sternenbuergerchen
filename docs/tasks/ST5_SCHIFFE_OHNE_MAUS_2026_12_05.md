@@ -44,5 +44,10 @@ Unverändert. Mitgliedschaft und Führung gehören `SpaceWingState` hinter `Simu
 - Die Liste „Zuordnen zu …“ ist ein Popup; Controller-Bedienung im Popup folgt Godots Standard (`ui_up`/`ui_down`/`ui_accept`).
 - Menschliche Prüfung mit echtem Controller steht aus.
 
-## Stand
-(wird nach der Umsetzung ergänzt)
+## Stand 05.12.2026
+- Umgesetzt wie im Umfang beschrieben. Bedienform: fokussierte Karte + `ui_accept` wählt, darunter die dauerhafte Zeile „Gewähltes Schiff“ mit „Zuordnen zu …“ (MenuButton, Liste wird erst beim Öffnen gefüllt), „Aus der Gruppe nehmen“, „Als Führung festlegen“. Reiter: erster Druck wählt und öffnet, weiterer Druck auf die schon gewählte Gruppe klappt um. Die Bedienhilfe liest die Taste aus `ui_accept` (hier „Enter“).
+- Fokusrahmen ist der Fokusrahmen von `TacticalUITheme` (`COLOR_ACTION` = Amber, 2 px), 3 px außen um die Karte. Die Auswahl ist ebenfalls Amber (dünne Innenkante, hellere Fläche); beide sind unterscheidbar, aber farbgleich, weil das Theme Fokus und Handeln in Amber führt.
+- `orbit_om_map_verifier`: Ausgangsstand ohne Erweiterung 45 Prüfungen/2 Fehler; erweitert auf dem alten Panel 68/20 (rot: alle 18 neuen Tastaturprüfungen; die neue Zieh-Regression ist schon vorher grün); nach der Änderung 68/2. Die zwei verbleibenden Fehler („Systemansicht: Schiffsgruppen im Zielfeld rechts“, „Zurueck zur Systemansicht“) bestehen unverändert auf `origin/main` und betreffen die Sternkarte, nicht dieses Panel.
+- Nachbarn vorher/nachher identisch: `playtest_20261112_wing_cards` 3/0, `button_hit_area_verifier` 104/0, `playtest_20261112_group_jump` 2/0, `playtest_20261112_group_real_adapter` 3/1 (vorbestehend), `starmap_course_preview_verifier` 69/0, `astra_menu_fixes_20261113` 60/0, `star_map_ui_verifier` 146/0, `star_map_o9_verifier` 222/0, `homebase_shell_verifier` 106/0 (vorher wie nachher RID-Leck-Meldungen beim Beenden), `ui_shell_verifier` 242/0.
+- Bildbeleg: `docs/qa/st5_schiffe_tastatur_20261205/schiffskarte_fokus_1280x720.png` (nicht headless, Vulkan, 1280×720, Sonde `scripts/tests/st5_wing_panel_focus_capture.gd`). Einfaches Panel, nicht die OM-Karte mit reichen Karten.
+- Offen: Prüfung mit echtem Controller; Bildbeleg der OM-Karte; ob Fokus eine eigene Farbe gegenüber der Auswahl bekommen soll (Theme-Entscheidung).
