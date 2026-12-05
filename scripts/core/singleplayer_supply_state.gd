@@ -312,11 +312,20 @@ func _refuel(payload: Dictionary, context: Dictionary) -> Dictionary:
 		return _reject("unknown_craft", "Schiff unbekannt")
 	if not _has_service(String(context.get("location_id", "")), "refuel") or bool(context.get("craft_busy", true)):
 		return _reject("refuel_unavailable", "Schiff muss am Tankservice verfügbar sein")
+	var fuel: float = float(_fuel_by_craft_id[craft_id])
+	# Paket F (Volltanken): fill=true kauft den fehlenden Treibstoff; reichen die Credits nicht, so viele ganze Einheiten wie bezahlbar.
+	# Menge und Preis rechnet nur der Besitzer (full_refuel_quote), die Buchung laeuft danach wie ein normaler Tankkauf.
+	var limited: bool = false
 	var raw: Variant = payload.get("amount")
+	if payload.get("fill", false) == true:
+		var quote: Dictionary = full_refuel_quote(fuel, float(_definitions.fuel_capacity), float(_definitions.fuel_price_per_unit), _credits)
+		if not String(quote.reason).is_empty():
+			return _reject("fuel_full" if quote.code == "full" else "insufficient_credits", String(quote.reason))
+		raw = float(quote.amount)
+		limited = bool(quote.limited)
 	if not _valid_nonnegative_number(raw) or float(raw) <= 0.0:
 		return _reject("invalid_amount", "Tankmenge muss endlich und positiv sein")
 	var amount: float = float(raw)
-	var fuel: float = float(_fuel_by_craft_id[craft_id])
 	if amount > float(_definitions.fuel_capacity) - fuel + 0.00001:
 		return _reject("fuel_capacity", "Tankkapazität reicht nicht")
 	var cost: float = ceil(amount * float(_definitions.fuel_price_per_unit))
@@ -325,7 +334,29 @@ func _refuel(payload: Dictionary, context: Dictionary) -> Dictionary:
 	_credits -= int(cost)
 	_fuel_by_craft_id[craft_id] = minf(fuel + amount, float(_definitions.fuel_capacity))
 	_revision += 1
-	return {"ok": true, "craft_id": craft_id, "amount": amount, "cost": int(cost), "message": "Betankung bestätigt"}
+	var message: String = "Betankung bestätigt"
+	if payload.get("fill", false) == true:
+		message = ("Credits reichen nur für %s Treibstoff (%d Credits)" if limited else "Vollgetankt: %s Treibstoff für %d Credits") % [_fuel_text(amount), int(cost)]
+	return {"ok": true, "craft_id": craft_id, "amount": amount, "cost": int(cost), "limited": limited, "message": message}
+
+## Paket F (Volltanken): Menge und Preis fuer "bis zum vollen Tank", begrenzt auf ganze bezahlbare Einheiten. Rein lesend;
+## dieselbe Rechnung zeigt das Fenster vorab und bucht _refuel. Preis wie jeder Tankkauf: ceil(Menge * Preis je Einheit).
+## Rueckgabe: {amount, cost, limited, reason ("" = kaufbar), code ("", "full", "credits")}.
+static func full_refuel_quote(fuel: float, capacity: float, price: float, credits: int) -> Dictionary:
+	var missing: float = maxf(capacity - fuel, 0.0)
+	if missing <= 0.001:
+		return {"amount": 0.0, "cost": 0, "limited": false, "reason": "Tank ist voll.", "code": "full"}
+	if price <= 0.0 or not is_finite(price):
+		return {"amount": 0.0, "cost": 0, "limited": false, "reason": "Tankservice nicht verfügbar", "code": "credits"}
+	var full_cost: float = ceil(missing * price)
+	if full_cost <= float(credits):
+		return {"amount": missing, "cost": int(full_cost), "limited": false, "reason": "", "code": ""}
+	var units: float = minf(floor(float(credits) / price), floor(missing))
+	while units > 0.0 and ceil(units * price) > float(credits):
+		units -= 1.0
+	if units <= 0.0:
+		return {"amount": 0.0, "cost": 0, "limited": true, "reason": "Keine Credits", "code": "credits"}
+	return {"amount": units, "cost": int(ceil(units * price)), "limited": true, "reason": "", "code": ""}
 
 func _consume_route(payload: Dictionary, context: Dictionary) -> Dictionary:
 	var validation: Dictionary = preview_route_fuel(payload, context)

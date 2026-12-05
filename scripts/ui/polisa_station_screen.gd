@@ -6,6 +6,7 @@ const CAMPAIGN_HELP = preload("res://scripts/ui/campaign_context_help.gd")
 const CREDIT_TEXT = preload("res://scripts/core/credit_text.gd")
 const RECRUIT_VIEW = preload("res://scripts/ui/polisa_recruitment_view.gd")
 const SHIP_VISUALS = preload("res://scripts/terrain/frontier_ship_visuals.gd")
+const SUPPLY_STATE = preload("res://scripts/core/singleplayer_supply_state.gd")
 ## Read-only station projection. All purchases and equipment use runtime commands.
 var _adapter: Node
 var _snapshot: Dictionary = {}
@@ -21,6 +22,7 @@ var _status: Label
 ## D9: letzter Zustand des Datenterminals; aendert er sich, ist die alte Vorgangsmeldung ("… geht zum Datenterminal") ueberholt.
 var _terminal_state_key: String = ""
 var _refuel_button: Button
+var _refuel_full_button: Button  # Paket F: "Volltanken"
 var _cancel_shuttle: Button
 var _fuel_label: Label
 var _craft_picker: OptionButton
@@ -70,6 +72,8 @@ func configure(adapter: Node) -> void:
 	_fuel_label = _label(menu, "")
 	_refuel_button = _button(menu, "Tanken", _request_refuel)
 	_campaign_help.call("bind_target", _refuel_button, "polisa.fuel")
+	_refuel_full_button = _button(menu, "Volltanken", _request_refuel_full)
+	_refuel_full_button.name = "RefuelFull"
 	_button(menu, "Rückflug vorbereiten", _request.bind("return_homebase", {}))
 	_cancel_shuttle = _button(menu, "Shuttlefahrt abbrechen", _request.bind("station_shuttle_cancel", {}))
 	_status = _label(menu, "")
@@ -118,6 +122,9 @@ func refresh(snapshot: Dictionary) -> void:
 	_refuel_button.text = "Tanken / +%.2f / %d Credits" % [float(quote.amount), int(quote.cost)] if quote.amount > 0.0 else String(quote.reason)
 	_refuel_button.disabled = not quote.allowed
 	_refuel_button.tooltip_text = String(quote.reason)
+	var full_quote := full_refuel_quote(snapshot)
+	_refuel_full_button.disabled = not full_quote.allowed
+	_refuel_full_button.tooltip_text = String(full_quote.reason) if not full_quote.allowed else "%s Treibstoff für %d Credits" % [SUPPLY_STATE._fuel_text(float(full_quote.amount)), int(full_quote.cost)]
 	var signature := JSON.stringify([_page, _person, _delivery_mode, _crew_source, _crew_pilot, _crew_take_team, snapshot])
 	if signature == _signature: return
 	_signature = signature
@@ -321,6 +328,18 @@ static func refuel_quote(snapshot: Dictionary) -> Dictionary:
 	elif amount <= 0.0: reason = "Tank voll"
 	elif int(snapshot.get("credits", 0)) < cost: reason = "Credits reichen nicht"
 	return {"amount":amount,"cost":cost,"allowed":reason.is_empty(),"reason":reason}
+
+## Paket F: Volltanken-Vorschau aus der Rechnung der Versorgung (die Buchung macht der Befehl refuel mit fill).
+static func full_refuel_quote(snapshot: Dictionary) -> Dictionary:
+	var quote: Dictionary = SUPPLY_STATE.full_refuel_quote(float(snapshot.get("fuel", 0.0)), float(snapshot.get("fuel_capacity", 0.0)), float(snapshot.get("fuel_price_per_unit", 0.0)), int(snapshot.get("credits", 0)))
+	var reason := String(quote.reason)
+	if not bool(snapshot.get("service_ready", false)): reason = "Serviceschiff auswählen" if snapshot.get("selection_required", false) else "Zuerst in Polisa landen"
+	elif not bool(snapshot.get("fuel_registered", false)) or String(snapshot.get("craft_id", "")).is_empty(): reason = "Kein registriertes Schiff am Tankservice"
+	return {"amount": float(quote.amount), "cost": int(quote.cost), "limited": bool(quote.limited), "allowed": reason.is_empty(), "reason": reason}
+
+func _request_refuel_full() -> void:
+	if not full_refuel_quote(_snapshot).allowed: return
+	_request("refuel", {"fill": true})
 
 func _armor_illustration(item: String) -> Texture2D:
 	if item not in ["armor_light", "armor_medium", "armor_heavy"]: return null

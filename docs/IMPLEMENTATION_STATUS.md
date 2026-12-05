@@ -12845,3 +12845,12 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - L3: Der Landezonen-Klick prüft den ganzen Rumpf jetzt unter derselben Bedingung wie der Anflug. Vorher nur im Feldmaßstab; Polisa (Decks aus dem Stationslayout, keine `authored_landing_decks`) fiel durch. Stellen, an denen der Rumpf nicht passt, werden sofort mit HUD-Meldung abgelehnt.
 - A6 (26 s ohne „Landen“ auf Polisa) nicht nachgestellt: Die Karte ist 0,9 s nach dem Laden bereit, „Landen“ nach dem Deck-Klick sofort frei. Ohne vorheriges „Landezone wählen“ setzt ein Klick keine Zone; wahrscheinliche Ursache ist der fehlende Hinweisschritt (A6-Vorschlag), offen für den Playtest.
 - Prüfer (headless): `polisa_landen_knopf_l3_a6_verifier` 13/0 (rot 11/2), `einsatz_ausfuehren_rechtsklick_verifier` 43/0, `approach_profile_flow_verifier` 40/0. Task: `docs/tasks/LANDEN_KNOPF_L3_A6_2026_12_05.md`.
+
+## Paket F: Volltanken (05.12.2026)
+- Versorgungsfenster (Basis, Händlerposten, Absturzstelle) und Polisa-Station haben den Knopf „Volltanken“. Ein Klick kauft genau den fehlenden Treibstoff; reichen die Credits nicht, so viele ganze Einheiten wie bezahlbar, mit Meldung „Credits reichen nur für …“.
+- Gesperrt bei vollem Tank („Tank ist voll.“) und ohne Credits („Keine Credits“). Der Tooltip nennt Menge und Preis vorab, z. B. „30 Treibstoff für 60 Credits“.
+- Wahrheit bleibt in `SingleplayerSupplyState`: der bestehende Befehl `refuel` mit `fill: true`; Menge und Preis rechnet `full_refuel_quote` (statisch, auch Vorschau der Fenster), Buchung und Beleg wie jeder Tankkauf. Keine neue Operation, kein eigener Mehrspielerweg.
+- Hinweisschritte `refuel_ship`, `m2_refuel`, `m3_refuel` zeigen auf „Volltanken“ (`RefuelFull`) und enden weiter bei vollem Tank.
+- Prüfer: `paket_f_volltanken_verifier` 25/0 (neu, vorher 1/15), `playtest_20261109_trade_refuel_verifier` 41/0, `usability_m1_paket_a_verifier` 50/0, `campaign_hint_arrows_toggle_verifier` 57/0, `base_service_craft_select_verifier` 6/0 (Wegwerfprofil). Vorbestehend rot, ohne Änderung gleich: `terminal_panel_verifier` 205/9, `playtest_20261109_services_ui_verifier` 25/1. `homebase_refuel_terminal_verifier` nicht gelaufen (über 60 s).
+- Bildbeleg 1280×720 (Reiter Tanken mit Knopf) nur mit geliehener Importablage, Schrift und Minus/Plus-Zeichen fehlen darin.
+- Offen für den Playtest: Pfeil auf „Volltanken“ im Kampagnenablauf (Mission 1 bis 3), Volltanken an Polisa. Task: `docs/tasks/PAKET_F_VOLLTANKEN_2026_12_05.md`.

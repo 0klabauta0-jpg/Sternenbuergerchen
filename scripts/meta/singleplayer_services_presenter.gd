@@ -7,6 +7,7 @@ const TERMINAL: GDScript = preload("res://scripts/ui/shell/ui_terminal_panel.gd"
 const MENU_ICONS=preload("res://scripts/ui/menu_equipment_icons.gd")
 const RESEARCH = preload("res://scripts/mission/campaign_research_catalog.gd")
 const CREDIT_TEXT = preload("res://scripts/core/credit_text.gd")
+const SUPPLY_STATE = preload("res://scripts/core/singleplayer_supply_state.gd")
 const OFFER_ID := "medictool_supply"
 const DEBOUNCE_SECONDS := 0.35
 ## Nur im eigenstaendigen Terminal (Ortsbesuch, set_standalone(true)): der Spieler hat "Schliessen" gedrueckt oder Esc.
@@ -34,6 +35,7 @@ var _repair: Button
 var _cargo_load: Button
 var _cargo_unload: Button
 var _refuel: Button
+var _refuel_full: Button  # Paket F: "Volltanken" (Befehl refuel mit fill; Menge rechnet die Versorgung)
 var _return: Button
 var _feedback: Label
 var _availability_feedback:=false
@@ -451,6 +453,13 @@ func _arrange_terminal(ship_content: VBoxContainer, fuel_row: HBoxContainer) -> 
 	_amount.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_amount.size_flags_vertical = Control.SIZE_FILL
 	_amount.get_line_edit().alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Paket F: ein Klick bis zum vollen Tank; Nebenknopf (die amberfarbene Hauptaktion bleibt "Auftanken" in der Fusszeile).
+	_refuel_full = _button("Volltanken", "RefuelFull")
+	TERMINAL.style_button(_refuel_full, false)
+	_refuel_full.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_refuel_full.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_refuel_full.pressed.connect(func(): _submit("refuel_full"))
+	_tab_fuel.add_child(_refuel_full)
 	_repair.reparent(_tab_fuel)
 	# Reiter Haendler: Kaufen | Verkaufen | Fracht
 	ship_content.remove_child(_items)
@@ -886,10 +895,27 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		fuel_reason = "Höchstens %d bis zum vollen Tank" % int(floor(capacity - fuel + 0.001))
 	elif cost > float(supply.get("credits", 0)):
 		fuel_reason = "Credits reichen für diese Tankmenge nicht"
-	_refuel.disabled = not fuel_reason.is_empty() or _pending.has("refuel")
+	_refuel.disabled = not fuel_reason.is_empty() or _pending.has("refuel") or _pending.has("refuel_full")
+	# Paket F: Volltanken-Vorschau aus derselben Rechnung, mit der die Versorgung bucht.
+	var full_reason: String = ""
+	var full_quote: Dictionary = SUPPLY_STATE.full_refuel_quote(fuel, capacity, float(supply.get("fuel_price_per_unit", 0.0)), int(supply.get("credits", 0)))
+	if not available or not local_service or not Array(context.get("services",[])).has("refuel"):
+		full_reason = unavailable_reason
+	elif not location in ["homebase", "trade_outpost", "satellite_crash"]:
+		full_reason = "An diesem Ort gibt es keine Tankstelle"
+	elif not has_fuel:
+		full_reason = "Schiff hat keinen registrierten Treibstofftank"
+	else:
+		full_reason = String(full_quote.reason)
+	_refuel_full.disabled = not full_reason.is_empty() or _pending.has("refuel") or _pending.has("refuel_full")
+	if not full_reason.is_empty():
+		_refuel_full.tooltip_text = full_reason
+	else:
+		_refuel_full.tooltip_text = "%s Treibstoff für %d Credits" % [SUPPLY_STATE._fuel_text(float(full_quote.amount)), int(full_quote.cost)]
+		if bool(full_quote.limited): _refuel_full.tooltip_text += " (mehr bezahlen die Credits nicht)"
 	_refuel.tooltip_text = fuel_reason if not fuel_reason.is_empty() else "Bestätigten Schiffstank auffüllen"
 	_fuel_lock_reason = fuel_reason
-	_amount.editable = not _pending.has("refuel")
+	_amount.editable = not _pending.has("refuel") and not _pending.has("refuel_full")
 	var craft: Dictionary = {}
 	for entry: Dictionary in crafts:
 		if String(entry.get("craft_id", entry.get("id", ""))) == _selected_craft_id:
@@ -924,7 +950,7 @@ func _apply_section() -> void:
 	if _modular_builder != null:
 		_modular_builder.visible = _section == "build" and String(_snapshot.get("mode", "")) == "campaign"
 		if _modular_builder.visible: _modular_builder.call("refresh", _snapshot)
-	for control in [_craft_selector,_fuel,_buy,_sell,_repair,_cargo_load,_cargo_unload,_amount.get_parent(),_refuel,_return]+_tool_buttons.values():
+	for control in [_craft_selector,_fuel,_buy,_sell,_repair,_cargo_load,_cargo_unload,_amount.get_parent(),_refuel,_refuel_full,_return]+_tool_buttons.values():
 		control.visible = ship
 	var trade_context:Dictionary=Dictionary(_snapshot.get("service_contexts_by_craft_id",{})).get(_selected_craft_id,{})
 	var trading:bool=String(trade_context.get("location_id","")) in ["trade_outpost","satellite_crash","relay_ridge"]+POST_IDS
@@ -1282,7 +1308,7 @@ func _submit_sell(slot: int = 0) -> void:
 func _submit(operation: String, offer_id: String=OFFER_ID) -> void:
 	if _pending.has(operation):
 		return
-	var button: Button = (_buy if offer_id==OFFER_ID else _tool_buttons[offer_id]) if operation == "buy" else (_refuel if operation == "refuel" else _return)
+	var button: Button = (_buy if offer_id==OFFER_ID else _tool_buttons[offer_id]) if operation == "buy" else (_refuel if operation == "refuel" else (_refuel_full if operation == "refuel_full" else _return))
 	if button.disabled or not _command_handler.is_valid():
 		_feedback.text = button.tooltip_text
 		return
@@ -1294,13 +1320,15 @@ func _submit(operation: String, offer_id: String=OFFER_ID) -> void:
 		payload["quantity"] = 1
 	elif operation == "refuel":
 		payload["amount"] = _amount.value
+	elif operation == "refuel_full":
+		payload["fill"] = true  # Paket F: Menge und Preis bestimmt die Versorgung
 	elif operation == "return_homebase":
 		# Der Spielerknopf fragt vor einem Rueckzug nach (der Befehl return_homebase selbst bleibt unveraendert).
 		payload["ask_retreat"] = true
 	var pending: Dictionary = {"request_id": request_id, "payload": payload.duplicate(true), "revision": int(Dictionary(_snapshot.get("supply", {})).get("revision", -1)), "elapsed": false}
 	_pending[operation] = pending
 	button.disabled = true
-	var result: Dictionary = _command_handler.call(operation, payload)
+	var result: Dictionary = _command_handler.call("refuel" if operation == "refuel_full" else operation, payload)
 	if operation == "return_homebase":
 		if String(result.get("reason", "")) == "retreat_confirm_needed":
 			# Nur nachgefragt: kein Befehl ist offen, der Knopf bleibt druckbar und heisst "Rückzug?" (Frist laeuft im Controller).
