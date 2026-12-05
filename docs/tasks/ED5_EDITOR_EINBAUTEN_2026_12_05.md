@@ -127,6 +127,22 @@ Feld um `door_shop_id` teurer (20 Läden: ≈ +1 ms je Feld, ≈ +25 %); einmali
 Anteil trägt in allen Pfaden die Tiefkopie `get_place_presentation()` je Aufruf (vorbestehend). Folgepunkt: eine
 nicht kopierende Lesefunktion für `props` bzw. ein Index Feld → Laden mit Dirty-Flag; nicht Teil dieses Tasks.
 
+## Letzte Runde (05.12.2026)
+- Netzwerkwerkzeug (`_apply_network_path`) und Mauer mit Tor (`_apply_wall_gate_path`) lösen die Zugangsprüfung aus; Mauer
+  mit Tor lehnt Türfelder ab wie der Pinsel (Probe auf der abgelösten Kachel). Pinsel meldet erst nach der Auswahl, die die
+  Statuszeile leert. Klippenbild (`_apply_auto_cliff_visual_tile`, macht unbegehbar) lässt Türfelder aus (ohne eigenen Prüffall).
+- Flächen- und Umschalt-Auswahl gelten als Feldauswahl (`_field_selection_active`), auch wenn das letzte Feld einem Gebäude
+  gehört; Gebäudefelder darin lehnt der Kachelweg je Feld ab. Die Sperre „Gebäude gewählt“ gilt nur bei echter
+  Gebäudewahl (Liste, Klick auf Gebäudefeld, nach Setzen/Verschieben).
+- Nach dem Laden einer Karte nennt die Statuszeile geschlossene Läden.
+- `editor_ed5_laeden_bedienung_verifier`: rot 27/5 (gegen den Stand `2333405f8`), grün 32/0.
+
+**Annahme des Editors, keine Regel des Einsatzes:** `reachable_inner` verlangt einen Weg zu mindestens 24 freien Feldern
+außerhalb aller Läden. Der Wandmodus des Einsatzes prüft keinen Zugang und nutzt `_open_ground` nicht. Folge: falscher Alarm
+bei einem kleinen, ringsum geschlossenen Hof vor der Tür (gemessen: 7 freie Felder → Editor „zu“, im Einsatz vom Hof aus
+betretbar). Ebenfalls nicht erkannt bzw. nicht verhindert: Höhenstufen vor der Tür (gemessen 40 von 40 Fällen verpasst), ein
+unbegehbares Gebäude über einem Teil der Tür (wird nicht abgelehnt), Undo/Redo (prüfen nicht neu).
+
 ## Risiken / offene Punkte
 - Der Anker eines Wandmodus-Ladens gehört dem Laden nur noch, wenn der Einsatz ihn sperrt (meist nicht); Wahl des Ladens über
   ein Wand-/Einbaufeld oder die Gebäudeliste.
