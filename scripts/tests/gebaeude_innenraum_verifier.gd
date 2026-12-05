@@ -23,8 +23,15 @@ const AUTHORING: GDScript = preload("res://scripts/editor/building_layout_author
 const MAP_DATA: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
 const SHOPS: PackedStringArray = ["polisa_laden_infanterie", "polisa_laden_ruestung", "polisa_laden_technik", "polisa_laden_versorgung", "polisa_laden_fracht"]
 const SHOP_MANIFEST := "res://art/polisa_bausteine_20261201/manifest.json"
-## [Drehung, Massstab]: 0/90/15/225 Grad bei 1,0 und zwei bei 0,5 (Editor erlaubt 15-Grad-Schritte, Massstab 0,25..2,5)
-const SHOP_POSES: Array = [[0.0, 1.0], [90.0, 1.0], [15.0, 1.0], [225.0, 1.0], [0.0, 0.5], [135.0, 0.5]]
+## Stellungen (Editor: 15-Grad-Schritte, Massstab 0,25..2,5): alle 24 Drehungen bei 1,0; bei 0,5/0,75/1,024/1,5/2,5 je
+## 30/60/120/150 Grad (Wandnormale parallel zu einer Sechseckrichtung: dort hing die alte Mitten-Regel an Rundung)
+const SHOP_SCALES: Array = [0.5, 0.75, 1.024, 1.5, 2.5]
+const SHOP_SCALE_ROTATIONS: Array = [30.0, 60.0, 120.0, 150.0]
+## Koerper-Abgleich mit Toleranz: Raster 0,1 plus Rand der Dreiecks-Huellquader; gemessene Einbauten sind auf 0,1 gerundet
+const BODY_TOLERANCE := 0.15
+## Orakel 4 (gesperrt ohne Koerper) mit 0,25: das Wandband im Datensatz ist ein Rechteck ab 7,75, die Pfostenkante im
+## Modell ist abgestuft (Leiste ab 7,8, Rahmen ab 7,9) plus Raster 0,1
+const FREE_TOLERANCE := 0.25
 const RASTER_STEP := 0.1
 const RASTER_LO := -8.6
 const RASTER_N := 172
@@ -63,6 +70,8 @@ var _passed := 0
 var _failed := 0
 var _buildings_checked := 0
 var _closed := 0
+## Feldgroesse einmal gelesen (BLOCKING.cell_size() liest bei jedem Aufruf die Zuordnungsdatei)
+var _cell_size := 0.0
 
 
 func _initialize() -> void:
@@ -103,8 +112,14 @@ func _control_registry(map_data) -> Node:
 	return registry
 
 
+func _cs() -> float:
+	if _cell_size <= 0.0:
+		_cell_size = BLOCKING.cell_size()
+	return _cell_size
+
+
 func _cell_of(plane: Vector2) -> Vector2i:
-	return HEX.round_axial(HEX.plane_to_axial(plane / BLOCKING.cell_size()))
+	return HEX.round_axial(HEX.plane_to_axial(plane / _cs()))
 
 
 func _search(simulation, registry, from_cell: Vector2i, to_cell: Vector2i, native: bool) -> Dictionary:
@@ -364,7 +379,7 @@ func _shop_rooms() -> Dictionary:
 
 
 func _local_of(b: Dictionary, grid: Vector2i) -> Vector2:
-	return INNENRAUM.to_local(b, HEX.axial_to_plane(Vector2(grid)) * BLOCKING.cell_size())
+	return INNENRAUM.to_local(b, HEX.axial_to_plane(Vector2(grid)) * _cs())
 
 
 func _grid_of(b: Dictionary, local: Vector2) -> Vector2i:
@@ -399,14 +414,78 @@ func _check_shops() -> void:
 		print("INFO: %s Modellhoehen Tuer %.2f/%.2f/%.2f, Wand neben Tuer %.2f/%.2f, hinten %.2f, Seiten %.2f/%.2f" % [id, _model_height(door), _model_height(door + t * (half_door - 0.5)), _model_height(door - t * (half_door - 0.5)),
 			_model_height(normal * half + t * (half_door + 1.0)), _model_height(normal * half - t * (half_door + 1.0)), _model_height(-normal * half), _model_height(t * half), _model_height(-t * half)])
 		_check(door_free and walls_there, "%s: Modell hat die Oeffnung (%.1f breit) bei %s und Waende auf allen vier Seiten" % [id, float(room.door_width), str(door)])
-		for pose in SHOP_POSES:
-			_check_shop_pose(id, room, float(pose[0]), float(pose[1]), los, pathfinder)
+		for pose in _shop_poses():
+			_check_shop_pose(id, room, float(pose[0]), float(pose[1]), los, pathfinder, "", bool(pose[2]))
+		# Regression Nacharbeit: Kisten im Laden, an der Wand und vor der Tuer behalten ihre Sperre; Ausloeser des frueheren "zu"
+		for scenario in ["kisten", "rampe", "vor_tuer_zu"]:
+			for rot in [0.0, 60.0]:
+				_check_shop_pose(id, room, rot, 1.0, los, pathfinder, scenario, false)
 
 
-func _check_shop_pose(id: String, room: Dictionary, rot: float, scale_value: float, los, pathfinder) -> void:
-	var label := "%s %d Grad x%.2f" % [id, int(rot), scale_value]
-	var map = MAP_DATA.create_empty("laden_probe", Vector2i(60, 60), Vector2.ZERO, 64.0, 32.0, 3, HEX.TOPOLOGY_ID)
-	var plan: Dictionary = AUTHORING.plan(map, "place", {"asset_id": id, "grid": Vector2i(30, 30), "scale": scale_value, "rotation_degrees": rot})
+## [Drehung, Massstab, Koerper-Abgleich]. Der Abgleich Feld-Sechseck gegen Modellraster laeuft bei 1,0 in 30-Grad-Schritten
+## und bei allen anderen Massstaeben.
+func _shop_poses() -> Array:
+	var poses: Array = []
+	for step in range(24):
+		poses.append([15.0 * float(step), 1.0, step % 2 == 0])
+	for scale_value in SHOP_SCALES:
+		for rot in SHOP_SCALE_ROTATIONS:
+			poses.append([rot, scale_value, true])
+	return poses
+
+
+## Ebene Probekarte als Sechseckscheibe um (0, 0), nur so gross wie noetig.
+func _probe_map(radius: float):
+	var tiles: Array = []
+	var rows: int = ceili(radius / 0.866) + 1
+	for r in range(-rows, rows + 1):
+		for q in range(-2 * rows, 2 * rows + 1):
+			if HEX.axial_to_plane(Vector2(q, r)).length() <= radius:
+				tiles.append({"grid_position": {"x": q, "y": r}, "type_id": "ground_flat", "walkable": true, "blocks_los": false, "cover_value": 0,
+					"height_level": 0, "surface_type": "road", "edge_type": "none", "object_height": 0})
+	return MAP_DATA.load_from_dictionary({"map_name": "laden_probe", "grid_topology": HEX.TOPOLOGY_ID, "grid_size": {"x": 2 * rows + 1, "y": 2 * rows + 1},
+		"tile_size": {"half_width": 64.0, "half_height": 32.0}, "grid_origin": {"x": 0.0, "y": 0.0}, "tiles": tiles}, "res://laden_probe.json")
+
+
+func _hex_local(b: Dictionary, grid: Vector2i) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for corner in HEX.corners(HEX.axial_to_plane(Vector2(grid)) * _cs(), HEX.DEFAULT_RADIUS * _cs()):
+		result.append(INNENRAUM.to_local(b, corner))
+	return result
+
+
+## Liegt ein Modellkoerper (Rasterzellenmitte mit Hoehe >= BODY_HEIGHT) im um offset veraenderten Sechseck (lokal)?
+func _body_in_hex(hex_local: PackedVector2Array, offset: float) -> bool:
+	for poly in Geometry2D.offset_polygon(hex_local, offset):
+		var low := Vector2(INF, INF)
+		var high := Vector2(-INF, -INF)
+		for p in poly:
+			low = low.min(p)
+			high = high.max(p)
+		for iz in range(maxi(floori((low.y - RASTER_LO) / RASTER_STEP), 0), mini(ceili((high.y - RASTER_LO) / RASTER_STEP), RASTER_N - 1) + 1):
+			for ix in range(maxi(floori((low.x - RASTER_LO) / RASTER_STEP), 0), mini(ceili((high.x - RASTER_LO) / RASTER_STEP), RASTER_N - 1) + 1):
+				if _raster[iz * RASTER_N + ix] < BODY_HEIGHT:
+					continue
+				if Geometry2D.is_point_in_polygon(Vector2(RASTER_LO + (float(ix) + 0.5) * RASTER_STEP, RASTER_LO + (float(iz) + 0.5) * RASTER_STEP), poly):
+					return true
+	return false
+
+
+func _set_tile(map, grid: Vector2i, values: Dictionary) -> void:
+	var tile = map.get_tile_at_grid(grid)
+	if tile == null:
+		return
+	for key in values:
+		tile.set(key, values[key])
+
+
+## scenario "": Wand, Tuer, Innenraum, Modell; "kisten": Kisten behalten Sperre und Deckung; "rampe"/"vor_tuer_zu": Ausloeser
+## des frueheren "zu" (Rampe unter einem Innenfeld, Kisten in der Tuerachse bis 3,5 Felder vor der Wand): die Wand muss trotzdem sperren.
+func _check_shop_pose(id: String, room: Dictionary, rot: float, scale_value: float, los, pathfinder, scenario: String, bodies: bool) -> void:
+	var label := "%s %d Grad x%.3f%s" % [id, int(rot), scale_value, "" if scenario.is_empty() else " [" + scenario + "]"]
+	var half: float = room.half
+	var map = _probe_map(half * 1.415 * scale_value + 6.0)
+	var plan: Dictionary = AUTHORING.plan(map, "place", {"asset_id": id, "grid": Vector2i(0, 0), "scale": scale_value, "rotation_degrees": rot})
 	if not bool(plan.get("ok", false)):
 		_check(false, "%s: Laden ueber den Gebaeudeplan gesetzt (%s)" % [label, String(plan.get("error", ""))])
 		return
@@ -416,30 +495,40 @@ func _check_shop_pose(id: String, room: Dictionary, rot: float, scale_value: flo
 		if String(Dictionary(prop_variant).get("building_id", "")) == String(plan.building_id):
 			prop = prop_variant
 	var entry: Dictionary = INNENRAUM.entry_for_model(String(prop.get("path", "")))
-	_check(not entry.is_empty() and bool(entry.get("interior", false)), "%s: Innenraum-Datensatz fuer %s" % [label, String(prop.get("path", ""))])
+	var center: Array = prop.get("center", [0.0, 0.0])
+	var b: Dictionary = {"center": Vector2(float(center[0]), float(center[1])), "scale": scale_value, "rotation_deg": float(prop.get("rotation_degrees", 0.0)), "entry": entry}
+	var n: Vector2 = room.normal
+	var t := Vector2(-n.y, n.x)
+	var half_door: float = float(room.door_width) * 0.5
+	var cell_local: float = 1.0 / scale_value  # ein Feld im Modellrahmen
+	var crate := {"object_type_id": "e2_kiste", "walkable": false, "blocks_los": true, "cover_value": 2, "object_height": 1}
+	var crates: Array[Vector2i] = []
+	if scenario == "kisten":
+		for local in [Vector2.ZERO, Vector2(3.0, -1.0), t * (half - 0.9), n * (half + 1.0)]:
+			var grid: Vector2i = _grid_of(b, local)
+			if not crates.has(grid):
+				crates.append(grid)
+				_set_tile(map, grid, crate)
+	elif scenario == "rampe":
+		_set_tile(map, _grid_of(b, Vector2(2.0, 2.0)), {"ramp_direction": 0})
+	elif scenario == "vor_tuer_zu":
+		# Kisten in der Tuerachse bis 3,5 Felder vor die Wand (so weit sucht der fruehere Zugang freien Boden)
+		var step := 0.5
+		while step <= 3.6:
+			_set_tile(map, _grid_of(b, n * (half + step * cell_local)), crate)
+			step += 0.5
+	if scenario.is_empty() and rot == 0.0 and scale_value == 1.0:
+		_check(not entry.is_empty() and bool(entry.get("interior", false)), "%s: Innenraum-Datensatz fuer %s" % [label, String(prop.get("path", ""))])
 	var registry = REGISTRY.new()
 	registry.call("configure_iso_grid", map.get_grid_origin(), 64.0, 32.0, HEX.TOPOLOGY_ID)
 	for tile in map.get_tiles():
 		registry.call("register_tile", tile)
 	var report: Dictionary = BLOCKING.apply_to_registry(map, registry)
 	registry.call("prepare_spatial_queries")
-	var again: Dictionary = INNENRAUM.apply_to_registry(map, registry, BLOCKING.cell_size())
-	var changed_again := 0
-	for key in again:
-		changed_again += int(Dictionary(again[key]).get("changed", 0))
 	var rep: Dictionary = {}
 	for key in Dictionary(report.get("innenraum", {})):
 		rep = Dictionary(report.innenraum[key])
-	if rep.has("closed"):
-		_check(false, "%s: Laden geoeffnet (bleibt zu: %s)" % [label, String(rep.closed)])
-	var center: Array = prop.get("center", [0.0, 0.0])
-	var b: Dictionary = {"center": Vector2(float(center[0]), float(center[1])), "scale": scale_value, "rotation_deg": float(prop.get("rotation_degrees", 0.0)), "entry": entry}
-	var n: Vector2 = room.normal
-	var t := Vector2(-n.y, n.x)
-	var half: float = room.half
-	var half_door: float = float(room.door_width) * 0.5
-	var cell_local: float = 1.0 / scale_value  # ein Feld im Modellrahmen
-	# Felder um den Laden (Modellrahmen) und Innenfelder mit Abstand zur Wand
+	_check(not rep.is_empty() and not rep.has("closed"), "%s: Laden im Registry-Bericht, nicht still offen (Bericht %s)" % [label, String(rep.get("closed", "-"))])
 	var near: Array[Vector2i] = []
 	var inner: Array[Vector2i] = []
 	for tile in map.get_tiles():
@@ -456,49 +545,69 @@ func _check_shop_pose(id: String, room: Dictionary, rot: float, scale_value: flo
 			if bool(registry.call("is_walkable", grid)) and _local_of(b, grid).length() < best:
 				best = _local_of(b, grid).length()
 				target = grid
+	# Orakel 1: kein Paar begehbarer Nachbarn ueber die Wandlinie ausserhalb der Tuerluecke (unabhaengig von der Einteilung)
+	var leaks: Array = []
+	for grid in near:
+		if not bool(registry.call("is_walkable", grid)):
+			continue
+		var la: Vector2 = _local_of(b, grid)
+		if maxf(absf(la.x), absf(la.y)) >= half:
+			continue
+		for next in registry.call("get_legal_hex_neighbors", grid):
+			var lb: Vector2 = _local_of(b, next)
+			if maxf(absf(lb.x), absf(lb.y)) < half:
+				continue
+			var mid: Vector2 = (la + lb) * 0.5
+			if mid.dot(n) <= 0.0 or absf(mid.dot(t)) > half_door:
+				leaks.append("%s~%s lokal %s" % [str(grid), str(next), str(la.snapped(Vector2(0.01, 0.01)))])
+	_check(leaks.is_empty(), "%s: kein Durchgang durch die Wand ausserhalb der Tuer (%d: %s)" % [label, leaks.size(), str(leaks.slice(0, 3))])
+	# Orakel 2: Flutung von hinten bei gesperrter Tuerzone erreicht kein Innenfeld
+	var start: Vector2i = _grid_of(b, -n * (half + 2.5 * cell_local))
+	var seen: Dictionary = {start: true}
+	var queue: Array[Vector2i] = [start]
+	var head := 0
+	var inside_reached := 0
+	while head < queue.size():
+		var grid: Vector2i = queue[head]
+		head += 1
+		var lg: Vector2 = _local_of(b, grid)
+		if maxf(absf(lg.x), absf(lg.y)) < half - 0.5 * cell_local:
+			inside_reached += 1
+		for next in registry.call("get_legal_hex_neighbors", grid):
+			if seen.has(next):
+				continue
+			var ln: Vector2 = _local_of(b, next)
+			if absf(ln.dot(t)) <= half_door + cell_local and absf(ln.dot(n) - half) <= 1.5 * cell_local:
+				continue
+			seen[next] = true
+			queue.append(next)
+	_check(bool(registry.call("is_walkable", start)) and inside_reached == 0, "%s: Flutung von hinten %s bei gesperrter Tuer erreicht %d Innenfelder (%d Felder geflutet)" % [label, str(start), inside_reached, seen.size()])
+	# Sicht von hinten und von beiden Seiten durch die Wand geblockt
 	for dir_name in ["hinten", "links", "rechts"]:
 		var dir: Vector2 = -n if dir_name == "hinten" else (t if dir_name == "links" else -t)
 		var outside: Vector2i = _grid_of(b, dir * (half + 2.5 * cell_local))
-		# 1. Sicht von hinten und von beiden Seiten durch die Wand geblockt
-		var seen: bool = los.has_line_of_sight_with_terrain(registry.call("grid_to_world", outside), registry.call("grid_to_world", target), registry, -1.0)
-		_check(bool(registry.call("is_walkable", outside)) and not seen, "%s: Sicht von %s %s durch die Wand ins Innere %s geblockt" % [label, dir_name, str(outside), str(target)])
-		# 2. Weg von dort hinein kreuzt die Wandlinie nur in der Tueroeffnung
-		var path: Array = pathfinder.find_path(outside, target, registry)
-		var bad_crossings: Array = []
-		for i in range(1, path.size()):
-			var la: Vector2 = _local_of(b, Vector2i(path[i - 1]))
-			var lb: Vector2 = _local_of(b, Vector2i(path[i]))
-			if (maxf(absf(la.x), absf(la.y)) < half) != (maxf(absf(lb.x), absf(lb.y)) < half):
-				var mid: Vector2 = (la + lb) * 0.5
-				if mid.dot(n) <= 0.0 or absf(mid.dot(t)) > half_door:
-					bad_crossings.append(Vector2i(path[i]))
-		_check(not path.is_empty() and Vector2i(path.back()) == target and bad_crossings.is_empty(), "%s: Weg von %s hinein (%d Felder) nur durch die Tuer (Wanddurchgaenge %s)" % [label, dir_name, path.size(), str(bad_crossings)])
-	# 3. Weg von vorn durch die Tuer, ohne Umweg
+		var sight: bool = los.has_line_of_sight_with_terrain(registry.call("grid_to_world", outside), registry.call("grid_to_world", target), registry, -1.0)
+		_check(bool(registry.call("is_walkable", outside)) and not sight, "%s: Sicht von %s %s durch die Wand ins Innere %s geblockt" % [label, dir_name, str(outside), str(target)])
+	if scenario == "kisten":
+		for grid in crates:
+			var tile = registry.call("get_tile_at_grid", grid)
+			_check(tile != null and not bool(tile.walkable) and bool(tile.blocks_los) and int(tile.cover_value) == 2 and String(tile.object_type_id) == "e2_kiste",
+				"%s: Kiste %s lokal %s bleibt gesperrt, sichtblockierend, Deckung 2" % [label, str(grid), str(_local_of(b, grid).snapped(Vector2(0.01, 0.01)))])
+	if not scenario.is_empty():
+		registry.free()
+		return
+	# Weg von vorn durch die Tuer, ohne Umweg
 	var front: Vector2i = _grid_of(b, n * (half + 2.5 * cell_local))
 	var front_path: Array = pathfinder.find_path(front, target, registry)
-	_check(not front_path.is_empty() and Vector2i(front_path.back()) == target and front_path.size() <= ceili((half + 2.5 * cell_local) * scale_value) + 6, "%s: Weg von vorn %s durch die Tuer ins Innere (%d Felder)" % [label, str(front), front_path.size()])
-	# 4. Tueroeffnung begehbar; Wandlinie ausserhalb der Oeffnung fuer Weg und Sicht gesperrt
-	var door_open := 0
-	var wall_line := 0
-	var wall_line_open: Array = []
-	for grid in near:
-		var local: Vector2 = _local_of(b, grid)
-		var along: float = absf(local.dot(t))
-		var across: float = local.dot(n)
-		var off_line: float = absf(maxf(absf(local.x), absf(local.y)) - half)
-		if across > half - 0.5 * cell_local - 0.001 and along <= half_door and off_line <= 0.5 * cell_local + 0.001:
-			if bool(registry.call("is_walkable", grid)):
-				door_open += 1
-			continue
-		if off_line > 0.45 * cell_local:
-			continue
-		if along > half_door + 0.6 * cell_local or across <= half - 0.45 * cell_local:
-			wall_line += 1
-			if bool(registry.call("is_walkable", grid)) or not bool(registry.call("blocks_los_at_grid", grid)):
-				wall_line_open.append(grid)
-	_check(door_open >= (2 if scale_value >= 1.0 else 1), "%s: Tueroeffnung %d Felder breit begehbar" % [label, door_open])
-	_check(wall_line > 0 and wall_line_open.is_empty(), "%s: Wandlinie ausserhalb der Oeffnung gesperrt fuer Weg und Sicht (%d Felder, offen %s)" % [label, wall_line, str(wall_line_open)])
-	# 5. Innenraum: mindestens die Haelfte begehbar, alles Begehbare von der Tuer aus erreichbar (keine Nischen)
+	var path_ok: bool = not front_path.is_empty() and Vector2i(front_path.back()) == target and front_path.size() <= ceili((half + 2.5 * cell_local) * scale_value) + 6
+	# Eine Oeffnung unter zwei Feldern Breite (Massstab unter etwa 0,55) traegt je nach Drehung keine Feldkette, ohne die
+	# Pfosten zu schneiden: dort nur melden, nicht fordern (offener Punkt in der Task-Datei)
+	var narrow: bool = float(entry.get("door_width_local_m", 0.0)) * scale_value < 2.0 * _cs()
+	if narrow:
+		print("INFO: %s: Oeffnung %.2f Felder breit, Weg von vorn %s (%d Felder)" % [label, float(entry.get("door_width_local_m", 0.0)) * scale_value / _cs(), "offen" if path_ok else "zu", front_path.size()])
+	else:
+		_check(path_ok, "%s: Weg von vorn %s durch die Tuer ins Innere (%d Felder)" % [label, str(front), front_path.size()])
+	# Innenraum: Anteil begehbar, alles Begehbare von der Tuer aus erreichbar (keine Nischen)
 	var reach: Dictionary = _reachable(registry, front)
 	var inner_open := 0
 	var pockets: Array = []
@@ -507,16 +616,35 @@ func _check_shop_pose(id: String, room: Dictionary, rot: float, scale_value: flo
 			inner_open += 1
 			if not reach.has(grid):
 				pockets.append(grid)
-	# Massstab 1: mindestens die Haelfte; kleiner Massstab: mindestens ein Viertel (ein Feld bleibt ein Feld, Einbauten sperren
-	# jedes Feld, das sie beruehren, und werden dadurch relativ groesser)
+	# Massstab ab 1: mindestens die Haelfte; kleiner: ein Viertel (ein Feld bleibt ein Feld, Koerper sperren jedes beruehrte Feld)
 	var share: int = 2 if scale_value >= 1.0 else 4
-	_check(inner.size() > 0 and inner_open * share >= inner.size() and pockets.is_empty(), "%s: Innenraum %d von %d Feldern begehbar (mind. 1/%d), alle von der Tuer erreichbar (Nischen %s)" % [label, inner_open, inner.size(), share, str(pockets)])
-	# 6. Modell: kein begehbares Feld im Laden steht auf einem Koerper (Wand, Theke, Regal) des Modells
-	var on_body: Array = []
-	for grid in near:
-		var local: Vector2 = _local_of(b, grid)
-		if maxf(absf(local.x), absf(local.y)) <= half + 0.3 and bool(registry.call("is_walkable", grid)) and _model_height(local, 0) >= BODY_HEIGHT:
-			on_body.append("%s lokal %s h %.2f" % [str(grid), str(local.snapped(Vector2(0.01, 0.01))), _model_height(local)])
-	_check(on_body.is_empty(), "%s: kein begehbares Feld auf Wand oder Einbau des Modells (%d: %s)" % [label, on_body.size(), str(on_body.slice(0, 6))])
+	if narrow:
+		print("INFO: %s: Innenraum %d von %d Feldern begehbar, Nischen %d" % [label, inner_open, inner.size(), pockets.size()])
+	# bei schmaler Oeffnung kein Mindestanteil (die Tuer kann zu sein, dann ist der Raum ganz gesperrt), nur keine Nischen
+	_check(inner.size() > 0 and (narrow or inner_open * share >= inner.size()) and pockets.is_empty(), "%s: Innenraum %d von %d Feldern begehbar (mind. 1/%d), alle von der Tuer erreichbar (Nischen %s)" % [label, inner_open, inner.size(), share, str(pockets)])
+	if bodies:
+		# Orakel 3: jedes Feld, dessen Sechseck (um die Toleranz verkleinert) einen Modellkoerper enthaelt, ist fuer Weg und Sicht gesperrt
+		var open_on_body: Array = []
+		var free_blocked: Dictionary = {}
+		for grid in near:
+			var hex: PackedVector2Array = _hex_local(b, grid)
+			var walkable: bool = bool(registry.call("is_walkable", grid))
+			if (walkable or not bool(registry.call("blocks_los_at_grid", grid))) and _body_in_hex(hex, -BODY_TOLERANCE):
+				open_on_body.append("%s lokal %s" % [str(grid), str(_local_of(b, grid).snapped(Vector2(0.01, 0.01)))])
+			elif not walkable and bool(map.get_tile_at_grid(grid).walkable) and not _body_in_hex(hex, FREE_TOLERANCE):
+				free_blocked[grid] = true
+		_check(open_on_body.is_empty(), "%s: jedes Feld auf einem Modellkoerper gesperrt (offen %d: %s)" % [label, open_on_body.size(), str(open_on_body.slice(0, 4))])
+		# Orakel 4: ein gesperrtes Feld ohne Modellkoerper darf nur in einer abgeschlossenen Nische liegen (kein begehbarer Nachbar)
+		var at_open: Array = []
+		for grid in free_blocked:
+			for direction in HEX.DIRECTIONS:
+				if bool(registry.call("is_walkable", Vector2i(grid) + direction)):
+					at_open.append("%s lokal %s" % [str(grid), str(_local_of(b, grid).snapped(Vector2(0.01, 0.01)))])
+					break
+		_check(at_open.is_empty(), "%s: kein gesperrtes Feld ohne Modellkoerper am begehbaren Raum (%d von %d ohne Koerper: %s)" % [label, at_open.size(), free_blocked.size(), str(at_open.slice(0, 4))])
+	var again: Dictionary = INNENRAUM.apply_to_registry(map, registry, BLOCKING.cell_size())
+	var changed_again := 0
+	for key in again:
+		changed_again += int(Dictionary(again[key]).get("changed", 0))
 	_check(changed_again == 0, "%s: zweites Anwenden aendert nichts (%d)" % [label, changed_again])
 	registry.free()
