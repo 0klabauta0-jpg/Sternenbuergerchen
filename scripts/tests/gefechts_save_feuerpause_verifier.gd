@@ -250,8 +250,17 @@ func _save_in_pause(label: String) -> Dictionary:
 	var paused_save: Dictionary = {}
 	_saved_export = {}
 	_saved_tick = -1
-	var deadline := Time.get_ticks_msec() + 300000
-	while Time.get_ticks_msec() < deadline:
+	# Pruefgrenze in Spielzeit (Simulationsticks, 5 Minuten Spielzeit bei 60 Takten je Sekunde), nicht in Wanduhrzeit; die Wanduhr
+	# ist nur ein grosszuegiges Sicherheitsnetz gegen Endlosschleifen (30 Minuten) und keine Pruefaussage.
+	const PAUSE_WAIT_LIMIT_TICKS := 18000
+	var safety_deadline_msec := Time.get_ticks_msec() + 1800000
+	var start_mission: Node = _flow.get("_active_mission")
+	var start_sim: Node = start_mission.get_node("SimulationRoot") if is_instance_valid(start_mission) else null
+	var start_tick: int = int(start_sim.get("tick_counter")) if start_sim != null else 0
+	while Time.get_ticks_msec() < safety_deadline_msec:
+		var loop_mission: Node = _flow.get("_active_mission")
+		var loop_sim: Node = loop_mission.get_node("SimulationRoot") if is_instance_valid(loop_mission) else null
+		if loop_sim != null and int(loop_sim.get("tick_counter")) - start_tick > PAUSE_WAIT_LIMIT_TICKS: break
 		paused_save = root.get_node("GlobalEscapeMenu").call("save_current_mission_slot")
 		var mission: Node = _flow.get("_active_mission")
 		var sim: Node = mission.get_node("SimulationRoot") if is_instance_valid(mission) else null
