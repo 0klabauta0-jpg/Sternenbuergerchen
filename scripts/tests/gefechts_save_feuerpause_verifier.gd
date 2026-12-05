@@ -4,12 +4,13 @@ extends "res://scripts/tests/gefechts_save_fortsetzen_verifier.gd"
 ## Schuss -> Speichern im Schusswechsel muss mit mission_fire_pause_required ablehnen (Datei bytegleich, Satz nennt die Feuerpause) ->
 ## nach einem Treffer auf die Wache: Feuer halten und Rueckzug ueber echte Befehle -> Speichern gelingt, sobald die Feuerpause besteht ->
 ## Einsatzszene und Ablauf verwerfen, Fortsetzen aus der Datei -> Gegner, Munition, Kontaktspeicher und Kampfgedaechtnis vergleichen ->
-## erneut speichern.
+## erneut speichern -> Regelprobe "Gegner in Sicht ohne Schuss" -> Wache im echten Gefecht ausschalten, Rueckzug, Speichern in der
+## Pause -> Fortsetzen: Wache bleibt ausgeschaltet, Kopfgeld und Abschussmeldung je einmal -> erneut speichern.
 ## Testaufbau (kein Pruefgegenstand): wie gefechts_save_fortsetzen_verifier (Vorgaenger ueber Kampagnenbefehle, Landestelle ueber die
 ## echte Landepruefung). Feuer, Treffer, Rueckzug und Pause entstehen im laufenden Spiel; keine gesetzten Zustaende am Driver vorbei.
 ## Nur mit Wegwerfprofil (review2_isolated_user_guard): APPDATA unter %TEMP%/sb_*, SB_REVIEW2_USER_DIR gesetzt.
 
-const PAUSE_WAIT_REASONS := ["mission_fire_pause_required", "checkpoint_pending_work", "checkpoint_clock_unsynced", "checkpoint_pending_setup", "mission_lifecycle_busy", "mission_movement_pending", "transport_transition_pending", "movement_save_pending_stop"]
+const PAUSE_WAIT_REASONS := ["mission_fire_pause_required", "mission_bleedout_pending", "checkpoint_pending_work", "checkpoint_clock_unsynced", "checkpoint_pending_setup", "mission_lifecycle_busy", "mission_movement_pending", "transport_transition_pending", "movement_save_pending_stop"]
 
 func _run() -> void:
 	if not ISO.verdict_from_environment().get("ok", false):
@@ -31,6 +32,15 @@ func _run() -> void:
 	for team: Dictionary in Array(_screen.call("get_operations_snapshot").get("fireteams", [])):
 		if String(team.get("id", "")) == _team_id:
 			for member: Dictionary in Array(team.get("members", [])): _crew_ids.append(String(member.id))
+	# Testaufbau: Die Startcrew ist unbewaffnet. Wie ein Spieler vor dem Abflug: Pistolen aus dem Basislager ausruesten (echter Befehl).
+	var armed := 0
+	var to_arm: Array = _crew_ids.duplicate()
+	if not _pilot_id.is_empty() and not to_arm.has(_pilot_id): to_arm.append(_pilot_id)
+	for uid: String in to_arm:
+		var gear: Dictionary = _screen.call("request_operation", "inventory_equip", {"unit_id":uid, "craft_id":_craft_id, "source_container_id":"base:homebase", "item_id":"pistol", "slot":"weapon_1"})
+		print("GEFECHTS_FEUERPAUSE_EQUIP ", uid, " ", gear.get("ok", false), " ", gear.get("reason", ""))
+		if gear.get("ok", false): armed += 1
+	if not _check(armed >= 1, "Testaufbau: mindestens ein Crewmitglied traegt eine Pistole aus dem Basislager (%d)" % armed): await _finish(); return
 	var home_saved: Dictionary = _flow.get("_campaign_start").save_home_checkpoint(_flow, _runtime, true)
 	if not _check(home_saved.get("ok", false), "Basisstand vor dem Abflug gespeichert (%s)" % String(home_saved.get("reason", "ok"))): await _finish(); return
 	if not _check(_screen.call("request_operation", "accept_job", {"job_id":"outpost_recovery", "request_id":"feuerpause:accept"}).get("ok", false), "Aussenposten-Auftrag regulaer angenommen"): await _finish(); return
@@ -83,18 +93,7 @@ func _run() -> void:
 	if not _check(controller.call("execute_selected_fireteam_orders"), "GO fuer den Rueckzug angenommen"): await _finish(); return
 
 	# 4. Speichern in der Feuerpause (Spielmenue, so oft wie ein Spieler es versuchen wuerde).
-	var pause_reasons: Dictionary = {}
-	var paused_save: Dictionary = {}
-	var deadline := Time.get_ticks_msec() + 300000
-	while Time.get_ticks_msec() < deadline:
-		paused_save = root.get_node("GlobalEscapeMenu").call("save_current_mission_slot")
-		if paused_save.get("ok", false): break
-		var reason := String(paused_save.get("reason", ""))
-		pause_reasons[reason] = int(pause_reasons.get(reason, 0)) + 1
-		if not reason in PAUSE_WAIT_REASONS: break
-		await create_timer(0.25).timeout
-	print("GEFECHTS_FEUERPAUSE_REFUSALS ", pause_reasons)
-	_print_diagnostic("FP_PAUSE_SAVE", paused_save)
+	var paused_save: Dictionary = await _save_in_pause("FP_PAUSE_SAVE")
 	if not _check(paused_save.get("ok", false), "nach Treffer, Rueckzug und Feuerpause ist Speichern ueber das Spielmenue moeglich (%s)" % String(paused_save.get("reason", "ok"))): await _finish(); return
 	mission = _flow.get("_active_mission")
 	sim = mission.get_node("SimulationRoot"); driver = mission.get_node("CombatLoopDriver")
@@ -132,6 +131,7 @@ func _run() -> void:
 	_check(before_memory.fire_sequence == after_memory.fire_sequence and before_memory.last_shot == after_memory.last_shot, "Ereignisnummer und letzter Schuss erhalten")
 	_check(JSON.stringify(before_memory.reposition, "", true) == JSON.stringify(after_memory.reposition, "", true), "Ausweichsperre der Wache erhalten")
 	_check(JSON.stringify(before_memory.overwatch, "", true) == JSON.stringify(after_memory.overwatch, "", true), "Ueberwachungssperren erhalten")
+	_check(JSON.stringify(before_memory.outcome, "", true) == JSON.stringify(after_memory.outcome, "", true), "Ausfaelle, Kopfgeld, Abschussmeldungen, Zweitwaffe und Erkennung erhalten: %s -> %s" % [before_memory.outcome, after_memory.outcome])
 	_check(String(_campaign().jobs.outpost_recovery.status) == "active", "Auftrag bleibt aktiv")
 
 	# 6. Erneut speichern.
@@ -139,7 +139,88 @@ func _run() -> void:
 	var resaved: Dictionary = await _save_when_stable()
 	_print_diagnostic("FP_SECOND_SAVE", resaved)
 	_check(resaved.get("ok", false) and FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) != first_bytes, "fortgesetzter Einsatz speichert erneut (%s)" % String(resaved.get("reason", "ok")))
+
+	# 7. Regelprobe "Gegner in Sicht ohne Schuss". Im Spiel bleibt ein Erkennungspaar stehen, solange die Sichtlinie besteht
+	# (_advance_detection_timers loescht nur bei verlorener Sicht); die Feuerpause beginnt dann nie. Testaufbau: ein Erkennungspaar
+	# zwischen einem kampffaehigen Crewmitglied und der kampffaehigen Wache, im selben Bild geprueft und wieder entfernt.
+	mission = _flow.get("_active_mission")
+	sim = mission.get_node("SimulationRoot"); driver = mission.get_node("CombatLoopDriver"); controller = mission.get_node("TacticalController")
+	guard = sim.get_unit_registry().get_unit(ENEMY_ID)
+	var watcher_id := ""
+	for uid: String in _crew_ids:
+		var member: Node = sim.get_unit_registry().get_unit(uid)
+		if is_instance_valid(member) and String(member.call("get_vital_state")) == "fit":
+			watcher_id = uid
+			break
+	if _check(not watcher_id.is_empty() and is_instance_valid(guard) and String(guard.call("get_vital_state")) == "fit", "Testaufbau: kampffaehiges Crewmitglied und kampffaehige Wache fuer die Sichtprobe"):
+		var probe_key := "%s:%s" % [watcher_id, ENEMY_ID]
+		var detection: Dictionary = driver.get("_detection_progress")
+		var had_key := detection.has(probe_key)
+		detection[probe_key] = 0
+		var sight_blocker: Dictionary = driver.call("get_checkpoint_fire_pause_blocker")
+		var sight_refused: Dictionary = root.get_node("GlobalEscapeMenu").call("save_current_mission_slot")
+		if not had_key: detection.erase(probe_key)
+		_check(String(sight_blocker.reason) == "mission_fire_pause_required" and String(sight_blocker.detail) == "_detection_progress", "Gegner in Sicht ohne Schuss: keine Feuerpause (%s)" % sight_blocker)
+		_check(not sight_refused.get("ok", false) and String(sight_refused.get("reason", "")) == "mission_fire_pause_required", "Spielmenue lehnt mit Gegner in Sicht ab (%s)" % String(sight_refused.get("reason", "ok")))
+		_check(String(driver.call("get_checkpoint_fire_pause_blocker").reason).is_empty(), "nach der Probe ist die Feuerpause wieder erfuellt")
+
+	# 8. Wache im echten Gefecht ausschalten, Rueckzug, Speichern in der Pause, Fortsetzen.
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	_check(controller.call("set_selected_fireteams_fire_rule", "free"), "Feuerfreigabe fuer den zweiten Angriff angenommen")
+	if not _check(controller.call("issue_right_click_command_for_test", guard.global_position, "take", false), "zweiter Vormarsch auf die Wache geplant"): await _finish(); return
+	if not _check(controller.call("execute_selected_fireteam_orders"), "GO fuer den zweiten Vormarsch angenommen"): await _finish(); return
+	if not await _wait(func(): return not is_instance_valid(guard) or String(guard.call("get_vital_state")) != "fit", 300000, "Wache wird im Gefecht ausgeschaltet"):
+		_print_diagnostic("FP_KILL_TIMEOUT", {})
+		await _finish(); return
+	_check(is_instance_valid(guard) and sim.get_unit_registry().get_unit(ENEMY_ID) == guard, "ausgeschaltete Wache bleibt im Register (%s)" % (guard.call("get_vital_state") if is_instance_valid(guard) else "freigegeben"))
+	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
+	controller.call("set_selected_fireteams_fire_rule", "hold")
+	if controller.call("issue_right_click_command_for_test", landing_pos, "move", false): controller.call("execute_selected_fireteam_orders")
+	var kill_save: Dictionary = await _save_in_pause("FP_KILL_SAVE")
+	if not _check(kill_save.get("ok", false), "nach dem Abschuss ist Speichern in der Feuerpause moeglich (%s)" % String(kill_save.get("reason", "ok"))): await _finish(); return
+	mission = _flow.get("_active_mission")
+	var kill_before := _actor_states(mission)
+	var kill_memory := _memory_view(mission)
+	print("GEFECHTS_FEUERPAUSE_KILL_BEFORE ", kill_memory)
+	_check(String(kill_before[ENEMY_ID].vital) != "fit" and Dictionary(kill_memory.outcome.bounty_out).has(ENEMY_ID) and int(kill_memory.outcome.out_count) == 1, "gespeicherter Stand: Wache ausgeschaltet und genau einmal gezaehlt (%s)" % kill_memory.outcome)
+	_check(Dictionary(kill_memory.outcome.kill_reported).has(ENEMY_ID), "gespeicherter Stand: Abschuss der Wache ist gemeldet")
+	if not await _continue_from_file(false): await _finish(); return
+	mission = _flow.get("_active_mission")
+	var kill_after := _actor_states(mission)
+	var kill_after_memory := _memory_view(mission)
+	print("GEFECHTS_FEUERPAUSE_KILL_AFTER ", kill_after_memory)
+	for id in kill_before:
+		var a: Dictionary = kill_before[id]; var b: Dictionary = kill_after.get(id, {})
+		_check(not b.is_empty() and Vector2(a.position).distance_to(Vector2(b.position)) < 0.1 and a.health == b.health and a.vital == b.vital, "nach dem Abschuss: Lage, Gesundheit und Zustand erhalten: %s (%s -> %s)" % [id, a.vital, b.get("vital")])
+	_check(JSON.stringify(kill_memory.outcome, "", true) == JSON.stringify(kill_after_memory.outcome, "", true), "Kopfgeld, Abschussmeldung und Ausfaelle erhalten: %s -> %s" % [kill_memory.outcome, kill_after_memory.outcome])
+	var live_sim: Node = mission.get_node("SimulationRoot")
+	var settle_tick: int = int(live_sim.get("tick_counter")) + 120
+	await _wait(func(): return int(live_sim.get("tick_counter")) >= settle_tick, 30000, "Testaufbau: zwei Sekunden Spielzeit nach dem Fortsetzen")
+	var later := _memory_view(mission)
+	var later_guard: Dictionary = _actor_states(mission).get(ENEMY_ID, {})
+	_check(int(later.outcome.out_count) == 1 and Dictionary(later.outcome.kill_reported).has(ENEMY_ID) and String(later_guard.get("vital", "fit")) != "fit", "nach dem Weiterlaufen: kein zweites Kopfgeld, kein wiederauferstandener Gegner (%s, %s)" % [later.outcome.out_count, later_guard.get("vital")])
+	var kill_bytes: PackedByteArray = FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH)
+	var kill_resaved: Dictionary = await _save_when_stable()
+	_print_diagnostic("FP_KILL_RESAVE", kill_resaved)
+	_check(kill_resaved.get("ok", false) and FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) != kill_bytes, "nach dem Abschuss fortgesetzter Einsatz speichert erneut (%s)" % String(kill_resaved.get("reason", "ok")))
 	await _finish()
+
+## Speichern ueber das Spielmenue, so oft wie ein Spieler es versuchen wuerde, bis die Feuerpause besteht (Grund und Detail gezaehlt).
+func _save_in_pause(label: String) -> Dictionary:
+	var pause_reasons: Dictionary = {}
+	var paused_save: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 300000
+	while Time.get_ticks_msec() < deadline:
+		paused_save = root.get_node("GlobalEscapeMenu").call("save_current_mission_slot")
+		if paused_save.get("ok", false): break
+		var reason := String(paused_save.get("reason", ""))
+		var key := "%s:%s" % [reason, String(paused_save.get("detail", ""))]
+		pause_reasons[key] = int(pause_reasons.get(key, 0)) + 1
+		if not reason in PAUSE_WAIT_REASONS: break
+		await create_timer(0.25).timeout
+	print("GEFECHTS_FEUERPAUSE_REFUSALS ", label, " ", pause_reasons)
+	_print_diagnostic(label, paused_save)
+	return paused_save
 
 ## Vergleichbare Sicht auf das Kampfgedaechtnis ueber lesende Methoden der Besitzer (Altersangaben des Kontaktspeichers ausgenommen).
 func _memory_view(mission: Node) -> Dictionary:
@@ -160,4 +241,7 @@ func _memory_view(mission: Node) -> Dictionary:
 	return {"ammo":ammo, "shots":shots, "mission_ammo":sim.call("get_mission_ammo_snapshot"), "contacts":contacts,
 		"fire_sequence":int(driver.get("_next_fire_event_sequence")), "last_shot":driver.get("_last_shot_tick"),
 		"reposition":Dictionary(driver.get("_enemy_reposition_ready_at_tick")).duplicate(),
-		"overwatch":[Dictionary(overwatch.get("_member_ready_tick_by_unit_id")).duplicate(), Dictionary(overwatch.get("_normal_fire_ready_tick_by_unit_id")).duplicate()] if overwatch != null else []}
+		"overwatch":[Dictionary(overwatch.get("_member_ready_tick_by_unit_id")).duplicate(), Dictionary(overwatch.get("_normal_fire_ready_tick_by_unit_id")).duplicate()] if overwatch != null else [],
+		"outcome":{"casualty":driver.call("export_casualty_state"), "bounty_out":Dictionary(driver.get("_bounty_out")).duplicate(), "out_count":int(driver.call("get_enemies_out_of_action_count")),
+			"settled":int(driver.call("get_bounty_settled_count")), "kill_reported":Dictionary(driver.get("_funk_enemy_kill_reported")).duplicate(),
+			"slot2":Dictionary(driver.get("_ammo_slot2_ids")).duplicate(), "detection":Dictionary(driver.get("_detection_progress")).duplicate()}}
