@@ -35018,7 +35018,7 @@ func _handle_ship_band_hotkey(key_event: InputEventKey) -> bool:
 	return true
 
 
-func _ship_board_team_id() -> String:
+func _ship_board_team_id(craft_id: String = "") -> String:
 	var available: PackedStringArray = _get_available_fireteam_ids()
 	var candidates: Array = []
 	for id in _ship_prev_fireteam_ids:
@@ -35027,7 +35027,7 @@ func _ship_board_team_id() -> String:
 		if not candidates.has(String(id)): candidates.append(String(id))
 	var fallback: String = ""
 	for id in candidates:
-		if bool(_ship_boarding_snapshot_for(String(id)).get("can_board", false)):
+		if bool(_ship_boarding_snapshot_for(String(id), craft_id).get("can_board", false)):
 			return String(id)
 		if fallback.is_empty():
 			fallback = String(id)
@@ -35035,10 +35035,10 @@ func _ship_board_team_id() -> String:
 
 
 ## Auskunft "kann dieser Trupp jetzt aufsitzen" ohne die Wahl wirklich zu aendern (nur Lesen, kein Neuzeichnen).
-func _ship_boarding_snapshot_for(team: String) -> Dictionary:
+func _ship_boarding_snapshot_for(team: String, craft_id: String = "") -> Dictionary:
 	var saved: PackedStringArray = _selected_fireteam_ids
 	_selected_fireteam_ids = PackedStringArray([team])
-	var snapshot: Dictionary = get_selected_team_boarding_snapshot()
+	var snapshot: Dictionary = get_selected_team_boarding_snapshot(craft_id)
 	_selected_fireteam_ids = saved
 	return snapshot
 
@@ -35072,11 +35072,11 @@ func _ship_band_state() -> Dictionary:
 		drop_reason = "Niemand an Bord, der aussteigen kann"
 	var board_reason: String = ground_reason
 	if board_reason.is_empty():
-		var board_team: String = _ship_board_team_id()
+		var board_team: String = _ship_board_team_id(craft_id)
 		if board_team.is_empty():
 			board_reason = "Kein Trupp zum Aufnehmen"
 		else:
-			var snapshot: Dictionary = _ship_boarding_snapshot_for(board_team)
+			var snapshot: Dictionary = _ship_boarding_snapshot_for(board_team, craft_id)
 			if not bool(snapshot.get("can_board", false)):
 				board_reason = String(snapshot.get("message", "Aufnehmen nicht möglich"))
 	tiles["drop"] = {"disabled": not drop_reason.is_empty(), "reason": drop_reason}
@@ -35157,12 +35157,12 @@ func press_ship_tile(tile_id: String) -> Dictionary:
 
 
 func _ship_request_board(craft_id: String) -> void:
-	var team: String = _ship_board_team_id()
+	var team: String = _ship_board_team_id(craft_id)
 	var result: Dictionary = {"ok": false, "message": "Kein Trupp zum Aufnehmen"}
 	if not team.is_empty():
 		_ship_hook_paused = true
 		_set_selected_fireteams(PackedStringArray([team]), false)
-		result = request_selected_team_boarding()
+		result = request_selected_team_boarding(craft_id)
 		_set_selected_fireteams(PackedStringArray(), false)
 		_ship_hook_paused = false
 	_last_command_text = String(result.get("message", "Aufsitzen nicht möglich"))
@@ -35171,9 +35171,10 @@ func _ship_request_board(craft_id: String) -> void:
 ## Right click (no drag) on the own landed ship with exactly one fireteam
 ## selected is the same request as the "Aufsitzen" button.
 func _try_board_by_right_click_on_ship(screen_position: Vector2) -> bool:
-	if _selected_fireteam_ids.size() != 1 or _landed_craft_id_at_screen_position(screen_position).is_empty():
+	var clicked_craft_id: String = _landed_craft_id_at_screen_position(screen_position) if _selected_fireteam_ids.size() == 1 else ""
+	if clicked_craft_id.is_empty():
 		return false
-	var answer := request_selected_team_boarding()
+	var answer := request_selected_team_boarding(clicked_craft_id)
 	if not bool(answer.get("ok", false)):
 		_last_command_text = String(answer.get("message", "Aufsitzen nicht möglich"))
 		_update_ui()
@@ -35408,19 +35409,33 @@ var _selected_team_boarding_requests: Dictionary:
 	set(value):
 		_transport_state.replace_team_boarding(value)
 
-func get_selected_team_boarding_snapshot() -> Dictionary:
+## Die Einsteigenden eines Trupps am Schiff: noch nicht eingestiegen, ohne Liegende (nur mit Ausfallregeln). Knopf-Freigabe und Ausfuehrung pruefen die Hoehenstufe nur fuer diese Liste.
+## Mit angeklicktem Schiff zaehlen nur die Truppmitglieder dieses Schiffs.
+func _campaign_boarding_members(craft:String,team:String,scoped:bool)->Array:
+	var units:Array=_get_campaign_sortie_units().filter(func(unit:Node):return String(unit.call("get_fireteam_id"))==team)
+	if scoped:
+		var crew_ids:PackedStringArray=_campaign_craft_crew_ids(craft)
+		units=units.filter(func(unit:Node):return crew_ids.has(String(unit.call("get_unit_id"))))
+	var casualties:Array=_campaign_boarding_casualties(units)
+	return units.filter(func(unit:Node):return not _embarked_unit_ids.has(String(unit.call("get_unit_id"))) and not casualties.has(unit))
+
+## craft_id leer = Schiff des Einsatzes (bisheriges Verhalten); sonst das angeklickte Schiff.
+func get_selected_team_boarding_snapshot(craft_id:String="") -> Dictionary:
 	var team:=String(_get_selected_fireteam_id())
-	var craft:=String(Dictionary(get_parent().get_meta("singleplayer_mission_identity",{})).get("craft_id",_cards.craft_id))
+	var craft:=craft_id if not craft_id.is_empty() else String(Dictionary(get_parent().get_meta("singleplayer_mission_identity",{})).get("craft_id",_cards.craft_id))
 	var result:Dictionary={"can_board":false,"craft_id":craft,"fireteam_id":team,"message":"Einen Trupp auswählen"}
 	if _selected_fireteam_ids.size()!=1:return result
 	if not _can_issue_local_commands():result.message="Keine Befehlsberechtigung";return result
 	if not _is_parked_campaign_dropship(craft):result.message="Absitzen läuft noch" if _is_craft_unloading(craft) else "Kein eigenes gelandetes Truppschiff verfügbar";return result
 	if not get_campaign_ground_ship_access(craft).get("ok",false):result.message="Zugang zum Schiff ist blockiert";return result
 	var units:Array=_get_campaign_sortie_units().filter(func(unit:Node):return String(unit.call("get_fireteam_id"))==team)
+	if not craft_id.is_empty():
+		var own_crew:PackedStringArray=_campaign_craft_crew_ids(craft)
+		units=units.filter(func(unit:Node):return own_crew.has(String(unit.call("get_unit_id"))))
 	if units.is_empty():result.message="Trupp gehört nicht zu diesem Schiff";return result
 	if _selected_team_boarding_requests.has(team):result.message="Trupp geht zum Schiff / steigt ein";return result
 	if units.all(func(unit:Node):return _embarked_unit_ids.has(String(unit.call("get_unit_id")))):result.message="Trupp an Bord";return result
-	var level_text:String=_campaign_level_mismatch_text(get_campaign_ground_ship_access(craft),units.filter(func(unit:Node):return not _embarked_unit_ids.has(String(unit.call("get_unit_id")))))
+	var level_text:String=_campaign_level_mismatch_text(get_campaign_ground_ship_access(craft),_campaign_boarding_members(craft,team,not craft_id.is_empty()))
 	if not level_text.is_empty():result.message=level_text;return result
 	var casualties:Array=_campaign_boarding_casualties(units)
 	if not casualties.is_empty():
@@ -35436,12 +35451,12 @@ func get_selected_team_boarding_snapshot() -> Dictionary:
 	result.can_board=true;result.message="Zum Truppschiff gehen und aufsitzen"
 	return result
 
-func request_selected_team_boarding() -> Dictionary:
-	var state:=get_selected_team_boarding_snapshot()
+func request_selected_team_boarding(craft_id:String="") -> Dictionary:
+	var state:=get_selected_team_boarding_snapshot(craft_id)
 	if not bool(state.can_board):return {"ok":false,"message":state.message}
 	var access:Dictionary=get_campaign_ground_ship_access(String(state.craft_id))
 	if not access.get("ok",false):return {"ok":false,"reason":access.get("reason","ground_ship_access_unavailable"),"message":"Zugang zum Schiff ist blockiert"}
-	var level_text:String=_campaign_level_mismatch_text(access,_get_campaign_sortie_units().filter(func(unit:Node):return String(unit.call("get_fireteam_id"))==String(state.fireteam_id)))
+	var level_text:String=_campaign_level_mismatch_text(access,_campaign_boarding_members(String(state.craft_id),String(state.fireteam_id),not craft_id.is_empty()))
 	if not level_text.is_empty():return {"ok":false,"reason":"ship_level_mismatch","message":level_text}
 	if _create_waypoints_for_selected_fireteams(access.position,true).is_empty():return {"ok":false,"reason":"movement_blocked","message":"Rueckweg zum Schiff ist noch nicht bereit"}
 	if not execute_selected_fireteam_orders():return {"ok":false,"message":"Trupp zuerst absetzen oder laufende Landung beenden"}
