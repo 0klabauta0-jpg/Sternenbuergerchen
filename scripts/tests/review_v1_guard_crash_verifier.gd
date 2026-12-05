@@ -25,7 +25,13 @@ func _run()->void:
 	# SP2/KE2 (docs/dev/save_lock_contract.md): Die Sperre des abgestuerzten Halters liegt noch (samt Lease-Marke),
 	# wird aber ohne Handrettung vom naechsten Sperrversuch uebernommen.
 	ok=ok and FileAccess.file_exists(lock_dir.path_join(".lease"))
+	# Windows schliesst die Griffe eines getoeteten Prozesses erst kurz nach dessen Ende (gemessen rund 13 ms, siehe
+	# docs/dev/save_lock_contract.md); so lange wirkt die Sperre noch gehalten. Darum hoechstens eine Sekunde lang erneut versuchen.
 	var retry:Dictionary=LOCK.acquire_guarded([PATH]) if ok else {"ok":false}
+	var retry_until:=Time.get_ticks_msec()+1000
+	while ok and not retry.get("ok",false) and Time.get_ticks_msec()<retry_until:
+		await create_timer(0.02).timeout
+		retry=LOCK.acquire_guarded([PATH])
 	ok=ok and retry.get("ok",false)
 	if retry.get("ok",false): ok=LOCK.release_guarded(retry.handle) and ok
 	ok=ok and not DirAccess.dir_exists_absolute(lock_dir)
