@@ -42,8 +42,13 @@ Begehbare Bausteine (Katalogfeld `begehbar: true`, Editor S5 01.12.2026, z. B.
 die Polisa-Laeden) werden wie Gebaeude als Ganzes gesetzt, gewaehlt, gedreht,
 skaliert, verschoben und entfernt. Ihre `reserved_grids` dienen nur der Auswahl:
 Sie sperren keine Felder, legen keine Untergrunddaten an und duerfen sich mit
-anderen Gebaeuden ueberschneiden. Wie bei allen Gebaeudefeldern bleibt das
-Bepinseln einzelner Felder darunter gesperrt.
+anderen Gebaeuden ueberschneiden. Im Editor gehoeren ihnen nur Anker und Rand
+(05.12.2026, ED5, mit Nacharbeit): Rand = Felder, die nicht ganz in der um die
+Randdicke (0,5, Katalogfeld `rand_dicke`) nach innen versetzten Huelle liegen.
+Der Innenraum ist freier Boden zum Einrichten, aber ohne Hoehenaenderung; ein
+Objekt auf Anker oder Rand geht dem Laden vor. Die Gebaeudeliste waehlt jedes
+Gebaeude ueber seine Kennung. Regeln: `map_editor_asset_workflow_contract.md`,
+Abschnitt „Begehbare Laeden einrichten".
 
 ## Bedienung
 - Palette `Gebaeude`: Habitat oder Freihafenhalle auswaehlen, auf freien Boden klicken.

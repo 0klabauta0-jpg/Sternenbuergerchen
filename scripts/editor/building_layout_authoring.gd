@@ -59,6 +59,10 @@ static func _intersects(a: PackedVector2Array,b: PackedVector2Array) -> bool:
 		if _area(polygon) > .000001: return true
 	return false
 
+static func _cell_polygon(map, grid: Vector2i) -> PackedVector2Array:
+	var center:=plane(map,grid)
+	return HEX.corners(center) if map.get_grid_topology()==HEX.TOPOLOGY_ID else PackedVector2Array([center+Vector2(-.5,-.5),center+Vector2(.5,-.5),center+Vector2(.5,.5),center+Vector2(-.5,.5)])
+
 static func footprint(map, prop: Dictionary) -> Array:
 	var polygon := hull(prop)
 	var minimum := Vector2(INF,INF)
@@ -70,23 +74,76 @@ static func footprint(map, prop: Dictionary) -> Array:
 	var result: Array=[]
 	for x in range(floori(minimum.x)-1,ceili(maximum.x)+2):
 		for y in range(floori(minimum.y)-1,ceili(maximum.y)+2):
-			var grid:=Vector2i(x,y)
-			var center:=plane(map,grid)
-			var tile_polygon: PackedVector2Array=HEX.corners(center) if hex else PackedVector2Array([center+Vector2(-.5,-.5),center+Vector2(.5,-.5),center+Vector2(.5,.5),center+Vector2(-.5,.5)])
-			if _intersects(polygon,tile_polygon): result.append([x,y])
+			if _intersects(polygon,_cell_polygon(map,Vector2i(x,y))): result.append([x,y])
 	return result
 
+## Feld unter der Mitte des Gebaeudes (beim Setzen/Verschieben das angeklickte Feld).
+static func anchor_grid(map, prop: Dictionary) -> Vector2i:
+	var center: Array=prop.get("center",[0.0,0.0])
+	var point:=Vector2(float(center[0]),float(center[1]))
+	return HEX.round_axial(HEX.plane_to_axial(point)) if map.get_grid_topology()==HEX.TOPOLOGY_ID else Vector2i(roundi(point.x),roundi(point.y))
+
+## Randdicke begehbarer Bausteine in Ebeneneinheiten (Feldabstand 1), wenn der Katalog kein "rand_dicke" nennt.
+const EDGE_DEPTH := 0.5
+
+## Huelle, um die Randdicke nach innen versetzt; leer, wenn kein Innenraum bleibt.
+static func inner_hull(prop: Dictionary) -> PackedVector2Array:
+	var depth := float(Dictionary(catalog().get(String(prop.get("asset_id","")),{})).get("rand_dicke",EDGE_DEPTH))
+	var parts: Array=Geometry2D.offset_polygon(hull(prop),-depth,Geometry2D.JOIN_MITER)
+	return parts[0] if parts.size()==1 else PackedVector2Array()
+
+## ED5 (05.12.2026, Nacharbeit): Gehoert ein Feld aus reserved_grids im Editor zum Gebaeude? Nicht begehbare Gebaeude: immer.
+## Begehbare Bausteine: Anker und Rand. Rand = Feld, das nicht vollstaendig in der um die Randdicke nach innen versetzten Huelle
+## liegt. Jedes Feld, durch das die Huellkante laeuft, ist damit Rand, und der Ring ist mindestens etwa ein Feld dick.
+static func owns_reserved_grid(map, prop: Dictionary, grid: Vector2i) -> bool:
+	if not walkable(String(prop.get("asset_id",""))): return true
+	if grid==anchor_grid(map,prop): return true
+	var inner:=inner_hull(prop)
+	if inner.is_empty(): return true
+	for corner in _cell_polygon(map,grid):
+		if not Geometry2D.is_point_in_polygon(corner,inner): return true
+	return false
+
+## Kachel traegt ein Objekt (nicht den Sperrwert eines Gebaeudes).
+static func _tile_has_object(map, grid: Vector2i) -> bool:
+	var tile=map.get_tile_at_grid(grid)
+	if tile==null or not (tile.object_type_id is String): return false
+	var object_id:=String(tile.object_type_id).strip_edges()
+	return not object_id.is_empty() and object_id!="frontier_scene_solid"
+
+## Kennung des begehbaren Bausteins, in dessen reserved_grids das Feld liegt (Rand, Anker oder Innenraum), sonst "".
+static func walkable_footprint_id(map, grid: Vector2i) -> String:
+	if map==null: return ""
+	for prop in Array(map.get_place_presentation().get("props",[])):
+		if not walkable(String(prop.get("asset_id",""))): continue
+		for cell in Array(prop.get("reserved_grids",[])):
+			if Vector2i(int(cell[0]),int(cell[1]))==grid: return String(prop.get("building_id",""))
+	return ""
+
+## Objekte auf Anker oder Rand eines begehbaren Bausteins (fuer die Meldung nach Drehen, Verschieben, Skalieren).
+static func objects_under_walls(map, prop: Dictionary) -> int:
+	if map==null or not walkable(String(prop.get("asset_id",""))): return 0
+	var count:=0
+	for cell in Array(prop.get("reserved_grids",[])):
+		var grid:=Vector2i(int(cell[0]),int(cell[1]))
+		if _tile_has_object(map,grid) and owns_reserved_grid(map,prop,grid): count+=1
+	return count
+
+## Ein Objekt auf Anker oder Rand eines begehbaren Bausteins geht vor: Das Feld gehoert dann nicht dem Baustein
+## (Auswahl, Verschieben, Loeschen treffen das Objekt). Erst das leere Feld gehoert wieder dem Laden.
 static func id_at_grid(map, grid: Vector2i) -> String:
 	if map==null: return ""
 	var best := ""
 	var distance := INF
 	var point:=plane(map,grid)
+	var has_object:=_tile_has_object(map,grid)
 	for prop in Array(map.get_place_presentation().get("props",[])):
 		if not supported(String(prop.get("asset_id",""))): continue
 		var contains:=false
 		for cell in Array(prop.get("reserved_grids",[])):
 			if Vector2i(int(cell[0]),int(cell[1]))==grid: contains=true; break
-		if not contains: continue
+		if not contains or not owns_reserved_grid(map,prop,grid): continue
+		if has_object and walkable(String(prop.get("asset_id",""))): continue
 		var center: Array=prop.center
 		var next: float=point.distance_squared_to(Vector2(center[0],center[1]))
 		if next<distance: distance=next; best=String(prop.get("building_id",""))
