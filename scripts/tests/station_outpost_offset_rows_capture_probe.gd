@@ -73,15 +73,17 @@ func _run() -> void:
 			var p: Vector2 = tile.world_position
 			rect = Rect2(p, Vector2.ZERO) if first else rect.expand(p)
 			first = false
-		var view = FullMapView.new()
+		# SB_ST_STREAMING=1: echtes Spiel-Streaming (Sichtfenster um die Kamera) bei der groessten Spielzoomstufe.
+		var streaming := OS.get_environment("SB_ST_STREAMING") == "1"
+		var view = VIEW.new() if streaming else FullMapView.new()
 		root.add_child(view)
 		view.set_authoring_markers_visible(false)
 		view.configure_from_map(map, rect.get_center(), 30.0)
 		# Nur fuer den Beleg: ueber die Spielgrenze hinaus herauszoomen, damit die ganze Karte samt Rand im Bild ist.
-		view.set("_camera_size", float(shot.size))
+		view.set("_camera_size", view.get_camera_zoom_limit() if streaming else float(shot.size))
 		view.call("_update_camera_transform")
 		await _settle(view)
-		await _capture(String(shot.id) + "_weit", "yaw=%.1f size=%.1f tiles=%d grid=%s" % [view.get_camera_yaw_degrees(), view.get_camera_size(), map.get_tiles().size(), str(map.get_grid_size())])
+		await _capture(String(shot.id) + ("_spielfenster" if streaming else "_weit"), "yaw=%.1f size=%.1f tiles=%d grid=%s" % [view.get_camera_yaw_degrees(), view.get_camera_size(), map.get_tiles().size(), str(map.get_grid_size())])
 		view.queue_free()
 		await _frames(4)
 	print("CAPTURE_ENDE")

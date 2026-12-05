@@ -199,3 +199,13 @@ dann die Nachbarn aus der Tabelle (kurze Läufe). Bildbelege mit eigener Importa
 - Bildbelege (1920×1080, Vulkan, Iso-Standardkamera Gier 45°, ganze Karte; für den Beleg alle Chunks geladen):
   `karte_stationen_rechteck_2026_12_05/station_64_weit_{vorher,nachher}.png`, `station_192_weit_{vorher,nachher}.png`.
   Vorher schräg zur Wand, nachher parallel. Keine reinweißen oder pinken Pixel. Die hellbeigen Flächen im 192er sind Landedeck-Böden, vorher genauso.
+
+### Nachtrag: Sichtfenster `_hex_plane_window_chunks` (Stand `origin/main` 9cc1ce12f)
+
+- Gesamtbilder auf diesem Stand neu aufgenommen (`station_{64,192}_weit_nachher.png`): unverändert, weil die Probe für den Beleg alle Chunks lädt.
+- Zusätzlich das echte Spiel-Streaming bei der größten Spielzoomstufe (Kamera 120), `station_{64,192}_spielfenster_nachher.png`:
+  - 64er (4096 Felder) streamt nicht, ganze Karte sichtbar.
+  - 192er: Das Bodenfenster ist ein Rechteck um die Kamera, seine Kanten laufen parallel zu den Wänden, sind aber in Chunk-Blöcken
+    gestuft. Pads und Gebäude-Props außerhalb des Fensters stehen auf dem Hintergrund (Props werden nicht mitgestreamt).
+    Beides gehört zu `terrain_map_3d_view.gd` (Sitzung basis-karte-rechteck) und war mit dem alten Parallelogrammfenster genauso
+    (Streifen statt Treppen); die Kartenumformung ändert daran nichts.
