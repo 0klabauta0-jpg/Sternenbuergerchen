@@ -155,7 +155,8 @@ func _landing_target(map) -> Vector2:
 		return map.get_marker_position("spawn_alpha")
 	if not _gegenprobe_done:
 		_gegenprobe_done = true
-		_gegenprobe(controller, registry, layout)
+		# Bodenbezug ist der Landemarker der Karte (seit 05.12.2026 das Landefeld 01, nicht mehr PAD (7,11)).
+		_gegenprobe(controller, registry, layout, registry.call("world_to_grid", map.get_marker_position("spawn_alpha")))
 	var world: Vector2 = registry.call("grid_to_world", _site.center)
 	# Hinweis beim Setzen: wie der Spieler per Kartenklick (der Grundablauf setzt danach noch einmal).
 	var view: Node = mission.get_node("Primary3DView")
@@ -168,7 +169,7 @@ func _landing_target(map) -> Vector2:
 	return world
 
 
-func _gegenprobe(controller: Node, registry: Node, layout) -> void:
+func _gegenprobe(controller: Node, registry: Node, layout, ground: Vector2i) -> void:
 	var by_kind := {}
 	var small_top := Vector2i(999999, 999999)
 	var kulisse_top := Vector2i(999999, 999999)
@@ -200,7 +201,6 @@ func _gegenprobe(controller: Node, registry: Node, layout) -> void:
 	var small_res: Dictionary = controller.call("_validate_campaign_field_lz", registry.call("grid_to_world", small_top)) if small_top.x != 999999 else {}
 	_check(String(small_res.get("reason", "")) == "plateau_too_small" and String(small_res.get("message", "")).begins_with("Plateau zu klein"), "Gegenprobe: Grund und Meldung \"Plateau zu klein ...\" (%s)" % str(small_res))
 	# Boden: angenommen, ohne Plateau-Hinweis
-	var ground := PAD
 	var res_ground: Dictionary = controller.call("_validate_campaign_field_lz", registry.call("grid_to_world", ground))
 	_check(bool(res_ground.get("ok", false)) and not bool(controller.call("_campaign_cell_is_plateau", registry, ground)), "Boden am Landepad: LZ angenommen, kein Plateau-Hinweis (%s)" % str(res_ground))
 	var good: Dictionary = controller.call("_validate_campaign_field_lz", registry.call("grid_to_world", _site.center))

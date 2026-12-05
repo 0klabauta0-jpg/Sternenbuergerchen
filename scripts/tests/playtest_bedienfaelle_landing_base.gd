@@ -1,10 +1,9 @@
 extends "res://scripts/tests/pilot_stays_aboard_20261127_verifier.gd"
 ## Gemeinsamer Unterbau der Playtest-Pruefer vom 04.12.2026 (docs/tasks/PLAYTEST_BEDIENFAELLE_2026_12_04.md):
 ## echter Kampagnenweg Basis -> Orbit -> Quantum -> Anflug -> satellite_crash_site -> LZ-Klick -> Absetzen.
-## Abweichung vom geerbten Weg: Der Marker spawn_alpha (7,11) ist seit der Aschental-Klippenrevision keine ebene
-## Feldlandeflaeche mehr (Nachbarn auf Hoehe 2/3, field_landing_contract.validate -> footprint_blocked); der geerbte
-## LZ-Klick scheitert dort auch in pilot_stays_aboard_20261127_verifier (vorbestehend rot). Der LZ-Klick geht deshalb wie in
-## aschental_pumpstation_campaign_verifier neben das Standard-Landedeck (25,-22); der Controller fuehrt ihn zur Deckmitte.
+## Der LZ-Klick geht wie in aschental_pumpstation_campaign_verifier neben das Standard-Landedeck (25,-22); der Controller
+## fuehrt ihn zur Deckmitte. Seit 05.12.2026 liegt auch der Marker spawn_alpha an dieser Deckmitte (vorher (7,11) am Hang,
+## footprint_blocked; docs/tasks/ASCHENTAL_SPAWN_ALPHA_LANDBAR_2026_12_05.md). Der Klick neben das Deck bleibt bewusst ein Klick abseits der Mitte.
 ## Kampagnenstaende entstehen nur in einem Wegwerfprofil (review2_isolated_user_guard).
 
 const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")

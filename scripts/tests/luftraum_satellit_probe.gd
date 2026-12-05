@@ -10,10 +10,11 @@ const MAPS := [
 	"satellite_crash_site.json", "trade_outpost.json", "fortified_outpost.json", "windbruch_outpost.json",
 	"Ground_Mission02_128x128.json", "station_outpost_192x192.json", "homebase_frontier_exploration.json", "schaukasten_gelaende.json",
 ]
-## Landezone-Zelle (Zelle, nicht Offset) und Kennung. Pad: Marker Landepad der Karte (7,11).
+## Landezone-Zelle (Zelle, nicht Offset) und Kennung. (7,11) ist das Bodenfeld am frueheren Landemarker; seit 05.12.2026 liegt der
+## Marker spawn_alpha am Landefeld 01. Diese Stelle liest _teil2 zusaetzlich aus der Karte (Eintrag "Landefeld laut Marker").
 const SITES := [
 	{"id":"Kontrolle (10,10)", "lz":Vector2i(10, 10)},
-	{"id":"Pad (7,11)", "lz":Vector2i(7, 11)},
+	{"id":"Boden am frueheren Marker (7,11)", "lz":Vector2i(7, 11)},
 	{"id":"Plateau 19 (-32,22)", "lz":Vector2i(-32, 22)},
 	{"id":"Satellit (-86,6)", "lz":Vector2i(-86, 6)},
 	{"id":"Wrack (111,-40)", "lz":Vector2i(111, -40)},
@@ -60,7 +61,9 @@ func _teil1() -> void:
 
 
 func _teil2() -> void:
-	for site: Dictionary in SITES:
+	var sites: Array = SITES.duplicate()
+	sites.insert(2, _marker_site())
+	for site: Dictionary in sites:
 		var lz: Vector2i = site.lz
 		var shift: Vector2i = lz - Vector2i(10, 10)
 		var tag := "[%s Offset %s] " % [site.id, str(GRID.to_offset(lz))]
@@ -91,3 +94,14 @@ func _teil2() -> void:
 		var arrival: Dictionary = env3.mission_root.request_air_support_arrival("ship", pos)
 		_check(bool(arrival.get("ok", false)), tag + "Ankunft im Kreisen: " + str(arrival))
 		env3.flow.free()
+
+
+## Landefeld laut Marker spawn_alpha der Satelliten-Karte (aus der Karte gelesen, nicht fest eingetragen).
+func _marker_site() -> Dictionary:
+	var map = TERRAIN_MAP.load_from_file("res://maps/satellite_crash_site.json")
+	var registry: Node = TERRAIN.new()
+	var size: Dictionary = map.get_tile_size()
+	registry.configure_iso_grid(map.get_grid_origin(), size.half_width, size.half_height, map.get_grid_topology())
+	var cell: Vector2i = registry.world_to_grid(map.get_marker_position("spawn_alpha"))
+	registry.free()
+	return {"id":"Landefeld laut Marker %s" % str(cell), "lz":cell}
