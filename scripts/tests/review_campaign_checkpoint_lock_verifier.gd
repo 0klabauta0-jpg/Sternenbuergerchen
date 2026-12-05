@@ -4,6 +4,7 @@ const ACTIVE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
 const HOME = preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const GUARD = preload("res://scripts/tests/review2_isolated_user_guard.gd")
 const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
+const SAVE_LOCK = preload("res://scripts/core/save_lock.gd")
 const DIRECTORY = "user://campaigns/review_transaction_lock"
 const ACTIVE_PATH = DIRECTORY + "/active.json"
 const HOME_PATH = DIRECTORY + "/home.json"
@@ -73,7 +74,9 @@ func _run() -> void:
 	var blocked_archive: Dictionary = ACTIVE.archive_checkpoint(stable_hash, ACTIVE_PATH)
 	ok = ok and file_lock_created and uncertain.get("retain_lock", false) and held and blocked_archive.get("reason") == "checkpoint_write_locked" and FileAccess.get_sha256(ACTIVE_PATH) == stable_hash
 	DirAccess.remove_absolute(file_lock)
-	DirAccess.remove_absolute(lock)
+	# Die behaltene Kampagnensperre haelt dieser Prozess (SP2/KE2: offene Besitzerdatei); die Pruefung gibt sie
+	# kontrolliert frei, statt den Ordner von Hand zu loeschen.
+	ok = ok and SAVE_LOCK.release(lock)
 	var home_hash := FileAccess.get_sha256(HOME_PATH)
 	var stale: Dictionary = HOME.save_pending_total_loss({"loss_id":"stale", "penalty":{}}, PENDING_PATH, HOME_PATH, "0".repeat(64))
 	ok = ok and not stale.get("ok", false) and not FileAccess.file_exists(PENDING_PATH)
