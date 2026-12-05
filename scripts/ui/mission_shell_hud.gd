@@ -62,6 +62,7 @@ var _rail: Control = null
 var _toasts: VBoxContainer = null
 var _drawing: Control = null
 var _edges: Control = null
+var _arrow_click_held: bool = false
 var _refresh_left: float = 0.0
 var _inset: Vector2i = Vector2i(-1, -1)
 var _seen_events: Dictionary = {}
@@ -556,8 +557,14 @@ func _refresh_situation() -> void:
 	var view_center: Vector2 = _to_world(_map_rect.get_center())
 	var obstacles := _arrow_obstacles()
 	for arrow in arrows:
-		var distance: float = view_center.distance_to(Vector2(arrow.world)) if view_center.is_finite() else -1.0
-		# Entfernung in derselben Einheit wie die Wegvorschau des Spiels („Dist … m").
+		# D5 (05.12.2026): Trupp misst ab Bildmitte, Ziel ab dem gewählten Trupp; Meter über den Feldmaßstab der 3D-Ansicht
+		# (vorher 2D-Weltpixel mit „m“, ein Hexfeld = 128 px).
+		var from_world: Vector2 = view_center
+		if String(arrow.kind) == "target":
+			var own_anchor = _controller.call("_get_selection_anchor_for_fireteam", selected) if _controller.has_method("_get_selection_anchor_for_fireteam") else null
+			if own_anchor is Node2D and is_instance_valid(own_anchor):
+				from_world = (own_anchor as Node2D).global_position
+		var distance: float = _distance_metres(from_world, Vector2(arrow.world))
 		arrow["text"] = "%s · %d m" % [String(arrow.label), roundi(distance)] if distance >= 0.0 else String(arrow.label)
 		_place_edge_arrow(arrow, obstacles)
 		# Folgende Pfeile weichen diesem aus (Runde 2: Trupp- und Zielpfeil lagen in derselben Richtung übereinander).
@@ -606,6 +613,50 @@ func _team_path(waypoints: Array, fireteam_id: String) -> Dictionary:
 	result.path = path
 	result.has_target = true
 	return result
+
+
+func _primary_view() -> Node:
+	var bridge = _controller.get("_primary_view_bridge")
+	return bridge.call("get_primary_view", _controller.get_parent()) as Node if bridge != null else null
+
+
+## Meter zwischen zwei Weltpunkten (−1, wenn keine 3D-Ansicht rechnen kann).
+func _distance_metres(from_world: Vector2, to_world: Vector2) -> float:
+	if not from_world.is_finite() or not to_world.is_finite():
+		return -1.0
+	var view := _primary_view()
+	if view == null or not view.has_method("world_distance_metres"):
+		return -1.0
+	return float(view.call("world_distance_metres", from_world, to_world))
+
+
+## D5: Klick auf einen Randzeiger holt die Kamera. Trupp: vorhandene Truppauswahl samt Fokus (wie Klick auf die Truppkarte);
+## Ziel: Kamera auf die Zielmarke. Reine Ansicht/Auswahl, kein neuer Befehl.
+func _input(event: InputEvent) -> void:
+	if _arrows.is_empty() or not (event is InputEventMouseButton):
+		return
+	var button := event as InputEventMouseButton
+	if button.button_index != MOUSE_BUTTON_LEFT or not is_visible_in_tree():
+		return
+	if not button.pressed:
+		# Das Loslassen gehört zum Klick auf den Zeiger und geht nicht an die Karte.
+		if _arrow_click_held:
+			_arrow_click_held = false
+			get_viewport().set_input_as_handled()
+		return
+	var local := _edges.get_global_transform_with_canvas().affine_inverse() * button.position
+	for arrow in _arrows:
+		if not Rect2(arrow.get("arrow_rect", Rect2())).merge(Rect2(arrow.get("chip_rect", Rect2()))).has_point(local):
+			continue
+		if String(arrow.kind) == "fireteam" and _controller.has_method("_on_fireteam_group_pressed"):
+			_controller.call("_on_fireteam_group_pressed", String(arrow.id))
+		else:
+			var view := _primary_view()
+			if view != null and view.has_method("focus_world_position"):
+				view.call("focus_world_position", Vector2(arrow.world))
+		_arrow_click_held = true
+		get_viewport().set_input_as_handled()
+		return
 
 
 func _to_world(screen_position: Vector2) -> Vector2:

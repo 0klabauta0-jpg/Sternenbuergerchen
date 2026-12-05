@@ -12,6 +12,13 @@ var _objective_panel: PanelContainer
 var _objective_text: Label
 var _objective_progress: ProgressBar
 var _objective_action: Button
+## Zusatz Paket D (05.12.2026): Auftragskarte steht rechts unter den Karten der rechten Spalte und lässt sich an der Kopfleiste
+## verschieben. Die gezogene Position gilt für die ganze Sitzung (auch im nächsten Einsatz) und wird ins Fenster geklemmt.
+static var objective_user_position: Vector2 = Vector2.INF
+const OBJECTIVE_WIDTH := 350.0
+const OBJECTIVE_MARGIN := 16.0
+const OBJECTIVE_RIGHT_PANELS := ["../TacticalUI/MissionDropshipPanel", "../TacticalUI/MissionIdentityPanel"]
+var _objective_drag_offset := Vector2.INF
 func _ready() -> void:
 	_controller=get_parent()
 	_view=_controller.get_node_or_null("../Primary3DView")
@@ -25,6 +32,8 @@ func _ready() -> void:
 	_objective_panel.add_theme_stylebox_override("panel",style)
 	add_child(_objective_panel)
 	var column:=VBoxContainer.new();column.add_theme_constant_override("separation", UiTokens.SPACE_8);_objective_panel.add_child(column)
+	var handle:=Label.new();handle.name="ObjectiveDragHandle";handle.text="⠿  Auftrag";handle.mouse_filter=Control.MOUSE_FILTER_STOP;handle.mouse_default_cursor_shape=Control.CURSOR_MOVE;handle.tooltip_text="Zum Verschieben ziehen"
+	handle.add_theme_font_size_override("font_size",UiTokens.FONT_16);handle.add_theme_font_override("font", UiTokens.font_heading());handle.add_theme_color_override("font_color", UiTokens.TEXT_MUTED);handle.gui_input.connect(_on_objective_handle_input);column.add_child(handle)
 	_objective_text=Label.new();_objective_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;_objective_text.custom_minimum_size.x=330;_objective_text.add_theme_font_size_override("font_size",UiTokens.FONT_16);_objective_text.add_theme_font_override("font", UiTokens.font_body());_objective_text.add_theme_color_override("font_color", UiTokens.TEXT);column.add_child(_objective_text)
 	_objective_progress=ProgressBar.new();_objective_progress.custom_minimum_size.y=8;_objective_progress.show_percentage=false;_objective_progress.add_theme_stylebox_override("background", TACTICAL_UI_THEME.new_box(UiTokens.SURFACE_2, UiTokens.SURFACE_2, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP));_objective_progress.add_theme_stylebox_override("fill", TACTICAL_UI_THEME.new_box(UiTokens.TEAL, UiTokens.TEAL, 0, Vector4.ZERO, UiTokens.RADIUS_CHIP));column.add_child(_objective_progress)
 	_objective_action=Button.new();_objective_action.text="Daten sichern vorbereiten";_objective_action.custom_minimum_size.y=UiTokens.H_NORMAL;_objective_action.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS;UiShellStyle.style_button(_objective_action, UiTokens.SURFACE_2, UiTokens.LINE);column.add_child(_objective_action)
@@ -92,8 +101,7 @@ func update_objective_feedback() -> void:
 	if satellite.is_empty():
 		_hide_objective_panel();return
 	if not _objective_panel.visible: _objective_panel.show()
-	_objective_panel.position=Vector2(maxf((get_viewport().get_visible_rect().size.x-350)*.5,8),128)
-	_objective_panel.size.x=350
+	place_objective_panel()
 	var complete:bool=bool(satellite.get("complete",false)) or String(satellite.get("runtime_use_status",""))=="complete"
 	var progress:float=float(satellite.get("progress",0))
 	var status:=String(satellite.get("runtime_use_status",""))
@@ -121,6 +129,35 @@ func update_objective_feedback() -> void:
 			_objective_text.text="Datenaufnahme vorbereitet · GO drücken." if String(waypoint.status)=="pending" else "Trupp nähert sich / Datenaufnahme läuft."
 		else:
 			_objective_text.text="Daten sichern: annähern, dann Linksklick auf den Marker.\nVom begehbaren Nachbarfeld bedienen. Nicht auf das Wrack laufen."
+
+## Standardplatz rechts unter Dropship- und Auftragskarte, sonst die gezogene Position; immer ganz im Fenster und unter der Kopfzeile.
+func place_objective_panel() -> void:
+	if _objective_panel==null: return
+	var view_size:=get_viewport().get_visible_rect().size
+	_objective_panel.size=Vector2(OBJECTIVE_WIDTH,_objective_panel.get_combined_minimum_size().y)
+	var top:=float(UiShellHeader.HEIGHT)+OBJECTIVE_MARGIN*0.5
+	var target:=objective_user_position
+	if not target.is_finite():
+		var column:=Rect2(view_size.x-OBJECTIVE_WIDTH-OBJECTIVE_MARGIN,0.0,OBJECTIVE_WIDTH,view_size.y)
+		var below:=top
+		for path in OBJECTIVE_RIGHT_PANELS:
+			var panel:=_controller.get_node_or_null(path) as Control
+			if panel==null or not panel.is_visible_in_tree(): continue
+			var rect:=panel.get_global_transform_with_canvas()*Rect2(Vector2.ZERO,panel.size)
+			if rect.intersects(column): below=maxf(below,rect.end.y+OBJECTIVE_MARGIN*0.75)
+		target=Vector2(column.position.x,below)
+	_objective_panel.position=Vector2(clampf(target.x,0.0,maxf(view_size.x-_objective_panel.size.x,0.0)),clampf(target.y,top,maxf(view_size.y-_objective_panel.size.y,top)))
+
+func _on_objective_handle_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index==MOUSE_BUTTON_LEFT:
+		var button:=event as InputEventMouseButton
+		_objective_drag_offset=button.global_position-_objective_panel.position if button.pressed else Vector2.INF
+		_objective_panel.get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _objective_drag_offset.is_finite():
+		objective_user_position=(event as InputEventMouseMotion).global_position-_objective_drag_offset
+		place_objective_panel()
+		objective_user_position=_objective_panel.position
+		_objective_panel.get_viewport().set_input_as_handled()
 
 func _hide_objective_panel() -> void:
 	if _objective_panel!=null and _objective_panel.visible: _objective_panel.hide()

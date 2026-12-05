@@ -115,6 +115,9 @@ const CAMERA_ZOOM_STEP: float = 2.2
 const CAMERA_PAN_UNITS_PER_SECOND: float = 9.0
 # Einsatz-Mausrad: multiplikativer Zoom je Raste. 1.2 -> von 5,5 bis 120 in ~17 Rasten, bis 520 in ~25.
 const CAMERA_WHEEL_ZOOM_FACTOR: float = 1.2
+# D4 (Usability M1, 05.12.2026): Weltbeschriftung aus _add_label3d wächst ab dieser Kameragröße mit, damit eine 18er-Schrift bei
+# 1080 Zeilen um 16 px bleibt (Kampagnenstart Größe 60 zeigte 5 px). Nur bei Zoomwechsel neu gesetzt, nicht je Bild.
+const WORLD_LABEL_MIN_SCALE_CAMERA_SIZE: float = 18.0
 # Einsatz-WASD: Einheiten/s = Kameragroesse * Faktor (Standardgroesse 34 -> ~18/s, frueher fest 9/s).
 const CAMERA_KEY_PAN_SIZE_FACTOR: float = 0.53
 # Untergrenze, damit WASD ganz nah nicht kriecht.
@@ -1087,6 +1090,8 @@ var _fow_last_known_contacts: Array = []
 var _grid_size: Vector2i = Vector2i.ZERO
 var _grid_origin_world: Vector2 = Vector2.ZERO
 var _half_tile_width: float = DEFAULT_HALF_TILE_WIDTH
+var _world_labels: Array[Label3D] = []
+var _world_label_scale: float = 1.0
 var _half_tile_height: float = DEFAULT_HALF_TILE_HEIGHT
 var _focus_grid_position: Vector2 = Vector2.ZERO
 var _camera_size: float = CAMERA_DEFAULT_SIZE
@@ -2925,6 +2930,12 @@ func _serialize_mission_status_signature_value(value: Variant) -> String:
 func focus_world_position(world_position: Vector2) -> void:
 	_focus_grid_position = _world_to_grid_float(world_position)
 	_update_camera_transform()
+
+
+## Bodenabstand zweier 2D-Weltpunkte in Metern (Feldmaßstab der Figuren). 2D-Weltpunkte sind Isometrie-Pixel, keine Meter.
+func world_distance_metres(from_world: Vector2, to_world: Vector2) -> float:
+	var delta: Vector3 = _world_to_3d_position(to_world, 0.0) - _world_to_3d_position(from_world, 0.0)
+	return Vector2(delta.x, delta.z).length() / FIELD_ASSET_SCALE.UNITS_PER_METER
 
 
 ## Frames the recovered laboratory camera for a native, in-game comparison.
@@ -5103,6 +5114,7 @@ func _update_camera_transform() -> void:
 		_camera.far = _normal_camera_clip.y
 		_reference_camera_clip_active = false
 	_camera.size = _camera_size
+	_apply_world_label_scale()
 	_update_shadow_distance_for_camera()
 	_update_cliff_rubble_visibility()
 	_update_mission_atmosphere_for_camera()
@@ -15217,12 +15229,39 @@ func _get_route_callout_color(tone: String) -> Color:
 			return Color(0.86, 0.9, 0.94, 0.96)
 
 
+## D4: Mindestschrift der Weltbeschriftung. Skaliert nur bei geänderter Kameragröße; freigegebene Schilder fallen heraus.
+func _apply_world_label_scale() -> void:
+	var scale: float = maxf(1.0, _camera_size / WORLD_LABEL_MIN_SCALE_CAMERA_SIZE)
+	if is_equal_approx(scale, _world_label_scale):
+		return
+	_world_label_scale = scale
+	var kept: Array[Label3D] = []
+	for label in _world_labels:
+		if is_instance_valid(label):
+			label.pixel_size = float(label.get_meta("base_pixel_size", STATUS_LABEL_PIXEL_SIZE)) * scale
+			kept.append(label)
+	_world_labels = kept
+
+
+func _register_world_label(label: Variant) -> void:
+	if not is_instance_valid(label):
+		return
+	var world_label := label as Label3D
+	world_label.set_meta("base_pixel_size", world_label.pixel_size)
+	world_label.pixel_size *= _world_label_scale
+	if _world_labels.size() >= 512:
+		_world_labels.assign(_world_labels.filter(func(entry: Variant) -> bool: return is_instance_valid(entry)))
+	_world_labels.append(world_label)
+
+
 func _add_label3d(parent: Node3D, text: String, position: Vector3, node_name: String, color: Color, font_size: int = 18) -> Label3D:
 	var label := Label3D.new()
 	label.name = node_name
 	label.text = text
 	label.font_size = font_size
 	label.pixel_size = STATUS_LABEL_PIXEL_SIZE
+	# Grundgröße erst nach dem Aufrufer übernehmen (einige setzen danach ein eigenes pixel_size).
+	_register_world_label.call_deferred(label)
 	label.modulate = color
 	label.outline_size = 4
 	label.outline_modulate = Color(0.0, 0.0, 0.0, 0.92)

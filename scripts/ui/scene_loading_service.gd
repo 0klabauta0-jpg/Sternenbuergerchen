@@ -12,6 +12,12 @@ const SHOW_DELAY_MSEC: int = 300
 const OVERLAY_LAYER: int = 200
 const LOAD_SHARE: float = 0.9
 const FRAMES_AFTER_SWITCH: int = 2
+## D6 (Usability M1, 05.12.2026): Der Hintergrundlader meldet bei großen Szenen lange 0 (gemessen 7,7 s bis „geladen“). Damit die
+## Anzeige nicht steht, rückt eine Zeitschätzung vor (Halbwert ESTIMATE_HALF_SECONDS, höchstens ESTIMATE_CAP); der echte Wert gewinnt,
+## sobald er größer ist. Vor dem blockierenden Szenenwechsel wird ein Bild „wird aufgebaut“ gezeichnet.
+const ESTIMATE_HALF_SECONDS: float = 4.0
+const ESTIMATE_CAP: float = 0.85
+const BUILD_TITLE_SUFFIX: String = " – Spielwelt wird aufgebaut …"
 const HELP_CATALOG_PATH: String = "res://data/contextual_help_catalog.json"
 const LADEZEIT_LOG_PATH: String = "user://ladezeit.log"
 const TARGET_TITLES: Dictionary = {
@@ -171,16 +177,25 @@ func _process(delta: float) -> void:
 			if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 				var fraction: float = float(progress_info[0]) if progress_info.size() > 0 else 0.0
 				_progress = maxf(_progress, clampf(fraction, 0.0, 1.0) * LOAD_SHARE)
+				_progress = maxf(_progress, _estimated_progress(elapsed))
 			elif status == ResourceLoader.THREAD_LOAD_LOADED:
 				ladezeit("Szene geladen " + _path)
 				_progress = maxf(_progress, LOAD_SHARE)
-				_switch_to_loaded_scene()
+				if is_overlay_visible():
+					# Erst ein Bild „wird aufgebaut“ zeigen; der Wechsel selbst hält das Fenster einige Sekunden an.
+					_phase = "build"
+					if is_instance_valid(_title_label) and not _title_label.text.ends_with(BUILD_TITLE_SUFFIX):
+						_title_label.text += BUILD_TITLE_SUFFIX
+				else:
+					_switch_to_loaded_scene()
 			else:
 				ladezeit("Hintergrundladen fehlgeschlagen (Status %d), Rueckfall" % status)
 				_abort_with_fallback()
 				return
 			if _loading and elapsed >= SHOW_DELAY_MSEC:
 				_show_overlay()
+		"build":
+			_switch_to_loaded_scene()
 		"after":
 			_frames_left -= 1
 			_update_overlay()
@@ -189,6 +204,12 @@ func _process(delta: float) -> void:
 				return
 	if _loading:
 		_update_overlay()
+
+
+## Zeitschätzung 0..LOAD_SHARE*ESTIMATE_CAP: halber Weg nach ESTIMATE_HALF_SECONDS.
+func _estimated_progress(elapsed_msec: int) -> float:
+	var seconds: float = maxf(float(elapsed_msec) / 1000.0, 0.0)
+	return LOAD_SHARE * ESTIMATE_CAP * (1.0 - pow(0.5, seconds / ESTIMATE_HALF_SECONDS))
 
 
 func _current_scene_id(tree: SceneTree) -> int:
@@ -360,7 +381,7 @@ func _build_overlay() -> void:
 	add_child(_overlay)
 	var background := ColorRect.new()
 	background.name = "Background"
-	background.color = Color(0.03, 0.04, 0.07, 1.0)
+	background.color = UiTokens.INK # D6: Spielpalette statt Schwarzblau
 	background.mouse_filter = Control.MOUSE_FILTER_STOP # kein zweiter Klick waehrend des Ladens
 	_overlay.add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -378,6 +399,8 @@ func _build_overlay() -> void:
 	_title_label.text = "Spiel wird geladen"
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.add_theme_font_size_override("font_size", 30)
+	_title_label.add_theme_font_override("font", UiTokens.font_heading())
+	_title_label.add_theme_color_override("font_color", UiTokens.TEXT)
 	box.add_child(_title_label)
 	_bar = ProgressBar.new()
 	_bar.name = "ProgressBar"
@@ -385,19 +408,33 @@ func _build_overlay() -> void:
 	_bar.max_value = 100.0
 	_bar.show_percentage = false
 	_bar.custom_minimum_size = Vector2(620, 26)
+	var bar_back := StyleBoxFlat.new()
+	bar_back.bg_color = UiTokens.SURFACE_1
+	bar_back.border_color = UiTokens.LINE
+	bar_back.set_border_width_all(1)
+	bar_back.set_corner_radius_all(UiTokens.RADIUS)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = UiTokens.TEAL
+	bar_fill.set_corner_radius_all(UiTokens.RADIUS)
+	_bar.add_theme_stylebox_override("background", bar_back)
+	_bar.add_theme_stylebox_override("fill", bar_fill)
 	box.add_child(_bar)
 	_percent_label = Label.new()
 	_percent_label.name = "PercentLabel"
 	_percent_label.text = "0 %"
 	_percent_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_percent_label.add_theme_font_size_override("font_size", 22)
+	_percent_label.add_theme_font_override("font", UiTokens.font_body(UiTokens.WEIGHT_MEDIUM))
+	_percent_label.add_theme_color_override("font_color", UiTokens.TEXT)
 	box.add_child(_percent_label)
 	_tip_label = Label.new()
 	_tip_label.name = "TipLabel"
 	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tip_label.custom_minimum_size = Vector2(620, 60)
-	_tip_label.modulate = Color(0.8, 0.85, 0.95, 0.9)
+	_tip_label.add_theme_font_override("font", UiTokens.font_body())
+	_tip_label.add_theme_font_size_override("font_size", 18)
+	_tip_label.add_theme_color_override("font_color", UiTokens.TEXT_MUTED)
 	box.add_child(_tip_label)
 	_overlay.visible = false
 
