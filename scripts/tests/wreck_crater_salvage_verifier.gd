@@ -4,6 +4,7 @@ extends SceneTree
 ## Kampagneneintrag, Briefing, Auftraggeber, Schrott im Schiff ueberlebt Speichern und Laden.
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const TERRAIN_REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
+const TERRAIN_PATHFINDER = preload("res://scripts/terrain/terrain_pathfinder.gd")
 const SCENARIO = preload("res://scripts/mission/mission_scenario_data.gd")
 const GATES = preload("res://scripts/mission/mission_scenario_runtime_gates.gd")
 const CAMPAIGN = preload("res://scripts/core/singleplayer_campaign_state.gd")
@@ -124,6 +125,15 @@ func _case_patrol_waypoints_clear(map) -> void:
 		if not registry.is_walkable(cell) or registry.blocks_los_at_grid(cell): bad.append(cell)
 	print("INFO Wegpunkte (Zellen): ", path.map(func(waypoint): return registry.world_to_grid(Vector2(waypoint))))
 	_check(path.size() >= 2 and bad.is_empty(), "10: alle %d Wegpunkte von wreck_looter_route sind begehbar und nicht sichtsperrend (schlecht: %s)" % [path.size(), str(bad)])
+	# Jeder Wegpunkt muss vom vorherigen aus zu Fuss erreichbar sein (echte Wegsuche wie im Spiel).
+	var pathfinder = TERRAIN_PATHFINDER.new()
+	var unreachable: Array = []
+	for i in range(1, path.size()):
+		var from_cell: Vector2i = registry.world_to_grid(Vector2(path[i - 1]))
+		var to_cell: Vector2i = registry.world_to_grid(Vector2(path[i]))
+		var found: Array = pathfinder.find_path(from_cell, to_cell, registry)
+		if found.is_empty() or Vector2i(found[found.size() - 1]) != to_cell: unreachable.append("%s->%s" % [from_cell, to_cell])
+	_check(unreachable.is_empty(), "10: jeder Wegpunkt von wreck_looter_route ist vom vorherigen zu Fuss erreichbar (unerreichbar: %s)" % str(unreachable))
 	registry.free()
 
 func _supply_for_craft() -> RefCounted:
