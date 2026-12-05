@@ -13,6 +13,13 @@ func _configure_entry() -> void:
 	_check(FileAccess.file_exists(ROSTER.get_save_path()) and not _skirmish_bytes.is_empty(), "Existing menu-built Skirmish team fixture is nonempty")
 	START.request_start(self, "campaign", "new")
 
+## Ohne ausgewaehlten Auftrag laedt trade_outpost in der Kampagne das freie Besuchsszenario (data/singleplayer/open_outposts.json, SingleplayerCampaignState.free_visit_scenario_id,
+## vom Adapter in _destination_scenario_id gewaehlt), nicht das Auftragsszenario outpost_recovery.
+func _expected_scenario(scenario_id: String) -> String:
+	if scenario_id == "outpost_recovery" and String(_campaign().get("selected_job_id", "")).is_empty():
+		return String(_runtime.get("_campaign").call("free_visit_scenario_id", String(_campaign().get("selected_location_id", ""))))
+	return scenario_id
+
 func _expected_crew_count() -> int:
 	return 1
 

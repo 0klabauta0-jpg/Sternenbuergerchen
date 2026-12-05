@@ -316,7 +316,7 @@ func _launch_and_land(scenario_id: String, map_path: String) -> bool:
 		_dump("actual_landing")
 		return false
 	_on_actual_landed(controller)
-	_check(String(mission.get_node("MissionSetup").get("scenario_file_path")).get_file().get_basename() == scenario_id, "Selected location loads exact intended scenario " + scenario_id + " (geladen: " + String(mission.get_node("MissionSetup").get("scenario_file_path")).get_file().get_basename() + ")")
+	_check(String(mission.get_node("MissionSetup").get("scenario_file_path")).get_file().get_basename() == _expected_scenario(scenario_id), "Selected location loads exact intended scenario " + _expected_scenario(scenario_id) + " (geladen: " + String(mission.get_node("MissionSetup").get("scenario_file_path")).get_file().get_basename() + ")")
 	return true
 
 func _on_actual_landed(_controller: Node) -> void:
@@ -355,6 +355,11 @@ func _move_and_use(mission: Node, interaction: String, step: String, map_path: S
 	var target: Vector2 = map.get_marker_position(interaction)
 	if interaction == "ship_return" and controller.has_method("_campaign_landed_craft_position"):
 		target = controller.call("_campaign_landed_craft_position", _craft_id)
+		# Skirmish: Die Schiffsmitte liegt im Rumpf (gemessen: kein Marschweg, route_state.has_commitments = false, alle vier stehen still); Ziel ist der Bodenzugang des Schiffs wie in _prepare_visit_return.
+		if String(_runtime.call("get_snapshot").get("mode", "")) != "campaign" and controller.has_method("get_campaign_ground_ship_access"):
+			var access: Dictionary = controller.call("get_campaign_ground_ship_access", _craft_id)
+			if bool(access.get("ok", false)):
+				target = Vector2(access.position)
 	controller.call("_create_waypoints_for_selected_fireteams", target, true)
 	if not _check(bool(controller.call("execute_selected_fireteam_orders")), interaction + " actual move GO accepts"):
 		_dump("move_go")
@@ -365,9 +370,6 @@ func _move_and_use(mission: Node, interaction: String, step: String, map_path: S
 			return false
 		var entry: Dictionary = _find_interaction(controller.call("get_mission_interaction_runtime_use_state_snapshot"), interaction)
 		return String(entry.get("runtime_use_status", "")) == "usable", 180000, interaction + " becomes usable after real simulated approach"):
-		for id in _crew_ids:
-			var unit: Node2D = controller.call("_find_friendly_unit_by_id", id)
-			print("APPROACH_STATE: ", interaction, " ", id, " pos=", unit.global_position if unit != null else "-", " target=", target, " dist=", unit.global_position.distance_to(target) if unit != null else -1.0)
 		_dump("approach_" + interaction)
 		return false
 	var intent: Dictionary = controller.call("create_selected_mission_interaction_use_intent", interaction)
@@ -535,6 +537,12 @@ func _landing_target(map) -> Vector2:
 	if _lz_accepted(controller, marker):
 		return marker
 	var registry: Node = controller.call("_get_terrain_registry")
+	var on_service: Vector2 = _service_landing(map, controller)
+	if on_service.is_finite():
+		return on_service
+	var near_trader: Vector2 = _trader_landing(map, mission, controller)
+	if near_trader.is_finite():
+		return near_trader
 	var field_landing = load("res://scripts/mission/field_landing_contract.gd")
 	var hex = load("res://scripts/terrain/hex_grid.gd")
 	for deck: Dictionary in field_landing.authored_decks(map):
@@ -557,6 +565,62 @@ func _landing_target(map) -> Vector2:
 					return world
 	print("LOOP_LANDING none_found marker=", marker)
 	return marker
+
+## Karten mit authored Versorgungsflaeche (place_presentation.ground_services, gelesen von ground_service_access.at_position): Der Tank- und Kaufdienst gilt nur, wenn das Schiff dort steht
+## ("Versorgung erst nach Landung am passenden Versorgungsort"). Gewaehlt wird die Mitte der ersten oeffentlichen Flaeche, die die echte Landepruefung besteht. Ohne Treffer: Vector2.INF.
+func _service_landing(map, controller: Node) -> Vector2:
+	var registry: Node = controller.call("_get_terrain_registry")
+	var hex = load("res://scripts/terrain/hex_grid.gd")
+	for service: Dictionary in Array(map.get_place_presentation().get("ground_services", [])):
+		var point: Array = service.get("center", [])
+		if service.get("enabled", false) != true or service.get("public_access", false) != true or point.size() != 2:
+			continue
+		var world: Vector2 = registry.call("grid_to_world", hex.round_axial(hex.plane_to_axial(Vector2(float(point[0]), float(point[1])))))
+		if _lz_accepted(controller, world):
+			print("LOOP_LANDING service_area=", String(service.get("id", "")), " chosen=", world)
+			return world
+	return Vector2.INF
+
+## Karten mit Haendlerpunkt (trade_service): Der Versorgungsdienst gilt nur, wenn das Schiff hoechstens 256 Einheiten vom Haendler steht ("Versorgung erst nach Landung am passenden Versorgungsort").
+## Gewaehlt wird das dem Haendler naechste Feld innerhalb von 250 Einheiten, das die echte Landepruefung besteht und dessen Rumpf den Haendler mindestens 2 Felder frei laesst
+## (gleiche Regel wie campaign_open_outposts_verifier._landing_target). Ohne Haendlermarker oder ohne Treffer: Vector2.INF.
+func _trader_landing(map, mission: Node, controller: Node) -> Vector2:
+	var trader: Vector2 = map.get_marker_position("trade_service")
+	if not trader.is_finite() or trader == Vector2.ZERO:
+		return Vector2.INF
+	var registry: Node = controller.call("_get_terrain_registry")
+	var hex_registry: Node = mission.get_node("SimulationRoot").call("get_hex_ground_terrain_registry")
+	var contract = load("res://scripts/mission/field_landing_contract.gd")
+	var hex = load("res://scripts/terrain/hex_grid.gd")
+	var trader_grid: Vector2i = hex_registry.call("world_to_grid", trader)
+	var card: Dictionary = Dictionary(controller.call("_find_mission_dropship_card_entry", _craft_id)).duplicate(true)
+	var best: Vector2 = Vector2.INF
+	for tile in map.get_tiles():
+		var d: float = tile.world_position.distance_to(trader)
+		if d > 250.0 or (best.is_finite() and d >= best.distance_to(trader)):
+			continue
+		if not bool(contract.validate(registry, tile.grid_position, []).ok) or not _lz_accepted(controller, tile.world_position):
+			continue
+		card["lz_position"] = tile.world_position
+		var projection: Dictionary = controller.call("_read_ground_ship_landing_projection", card, tile.world_position, "NW")
+		var profile: Dictionary = load("res://scripts/mission/polisa_ground_body_profile.gd").from_projection(card, projection)
+		if not bool(profile.get("ok", false)) or not bool(controller.call("_check_ground_ship_landing_site", card, tile.world_position, profile.profile).get("ok", false)):
+			continue
+		var hull: Dictionary = controller.call("_get_bound_ground_ship_cells", hex_registry, card, tile.world_position, profile.profile)
+		if not bool(hull.get("ok", false)):
+			continue
+		var clearance := 1000000
+		for cell: Vector2i in hull.blocked_cells:
+			clearance = mini(clearance, int(hex.distance(cell, trader_grid)))
+		if clearance >= 2:
+			best = tile.world_position
+	if best.is_finite():
+		print("LOOP_LANDING near_trader=", best, " trader=", trader)
+	return best
+
+## Szenario, das der Ort laden soll. Skirmish: das Szenario des Ortes. Kampagnen-Unterklassen ueberschreiben (freier Besuch ohne Auftrag).
+func _expected_scenario(scenario_id: String) -> String:
+	return scenario_id
 
 func _lz_accepted(controller: Node, world: Vector2) -> bool:
 	return bool(Dictionary(controller.call("_validate_campaign_field_lz", world)).get("ok", false))
