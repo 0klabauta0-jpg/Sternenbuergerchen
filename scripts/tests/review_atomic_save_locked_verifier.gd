@@ -6,6 +6,7 @@ const SCENARIO = preload("res://scripts/mission/mission_scenario_data.gd")
 const ROSTER = preload("res://scripts/meta/player_roster_store.gd")
 const GENERATOR = preload("res://scripts/meta/start_roster_generator.gd")
 const ATOMIC = preload("res://scripts/core/atomic_file_writer.gd")
+const SAVE_LOCK = preload("res://scripts/core/save_lock.gd")
 const EDITOR: PackedScene = preload("res://scenes/editor/map_editor.tscn")
 const MENU: PackedScene = preload("res://scenes/ui/main_menu.tscn")
 const MAP_PATH = "user://review_atomic_map.json"
@@ -108,9 +109,11 @@ func _run() -> void:
 	check(ATOMIC.write_bytes(failure_path, replacement, Callable(), fail_after_old_name_moved) == ERR_BUSY, "exchange failure retains lock")
 	check(DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(failure_path) + ".write-lock") and FileAccess.get_sha256(injected_backup) == original_hash, "exchange failure preserves old bytes and blocks retries")
 	check(ATOMIC.write_text(failure_path, "must-not-replace") == ERR_BUSY, "uncertain exchange rejects retry")
-	var native = ClassDB.instantiate("NativeFileExchange")
-	check(bool(native.call("restore_backup_if_missing", ProjectSettings.globalize_path(failure_path), injected_backup)), "native helper restores saved original")
-	check(DirAccess.remove_absolute(ProjectSettings.globalize_path(failure_path) + ".write-lock") == OK and FileAccess.get_sha256(failure_path) == original_hash, "manual release after restore retains original")
+	# SP2/KE2: keine Handrettung mehr. Nach dem Ende des haltenden Prozesses (hier nachgestellt) uebernimmt der
+	# naechste Zugriff die Sperre und legt die Sicherung ueber restore_backup_if_missing zurueck.
+	SAVE_LOCK.abandon_for_test(ATOMIC.lock_path_for(failure_path))
+	check(ATOMIC.recover_stale_lock(failure_path) == "reclaimed" and FileAccess.get_sha256(failure_path) == original_hash, "takeover after owner exit restores saved original")
+	check(not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(failure_path) + ".write-lock") and not FileAccess.file_exists(injected_backup) and leftover_temporaries(failure_path) == 0, "takeover clears lock, backup and temporary")
 	var first_path := "user://review_atomic_first_save/first.json"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(first_path).get_base_dir())
 	remove_if_present(first_path)
@@ -211,11 +214,12 @@ func _run() -> void:
 	check(not blocked.ok and FileAccess.get_sha256(ROSTER_PATH) == digest, "concurrent profile writer is rejected without changing active")
 	var message_menu = MENU.instantiate()
 	var recovery: String = message_menu.call("_roster_save_failure_text", blocked, "fallback")
-	check(recovery.contains(lock_path) and recovery.contains("Alle Spielinstanzen beenden"), "blocked writer explains safe manual recovery and precise path")
+	# SP2/KE2: keine Handrettung mehr; eine echte Sperre nennt die zweite laufende Instanz.
+	check(recovery.contains("zweite laufende Spielinstanz") and not recovery.contains(lock_path), "blocked writer names the second running instance instead of a manual recovery")
 	var nested_missing: String = message_menu.call("_roster_save_failure_text", {"save": {"error": ERR_UNAVAILABLE}}, "fallback")
 	check(nested_missing.contains("Speicherkomponente fehlt"), "nested activation error reports missing component")
 	var startup_lock: String = message_menu.call("_roster_save_failure_text", {"save_error": ERR_BUSY, "lock_path": lock_path}, "fallback")
-	check(startup_lock.contains(lock_path), "startup lock error retains recovery path")
+	check(startup_lock.contains("zweite laufende Spielinstanz"), "startup lock error names the second running instance")
 	message_menu.free()
 	check(not ROSTER.save_roster(roster, PROFILE, archive_path).ok and FileAccess.get_sha256(archive_path) == archive_digest, "concurrent archive editor is rejected")
 	check(not ROSTER.activate_roster_entry(archive_path, PROFILE, ROSTER_PATH).ok and FileAccess.get_sha256(ROSTER_PATH) == digest and FileAccess.get_sha256(archive_path) == archive_digest, "concurrent activation is rejected preserving active and source")

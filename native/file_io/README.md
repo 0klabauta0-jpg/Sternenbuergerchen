@@ -21,16 +21,20 @@ Candidate DLL SHA-256: `2eff8c87a50dcf5563264fe5cf18dd7ee945b5e7c25462ee4e961016
 
 ## Recovering an interrupted save
 
-1. Close **all** game/editor instances using this profile or file. The game
-   never automatically removes a lock left by an interrupted process.
-2. The on-screen message names the empty `.write-lock`, `.sb-lock-<hash>`, or
-   `.roster-write-lock` directory. Do not remove any `.backup` or `.tmp-*`
-   files (long target names use short `.sb-tmp-*` artifacts). If the original file is missing, preserve all artifacts and restore
-   the known matching `.backup` to the original name first; if there are
-   several candidates or the original is present, do not overwrite it by
-   guesswork.
-3. Only after confirming no instance still holds the lock and the original is
-   safe, remove the named **empty lock directory**, then retry the save.
+Since SP2/KE2 (05.12.2026, `docs/dev/save_lock_contract.md`) no manual recovery
+is intended. Every lock directory holds an open `owner-<random>.json` file
+(pid, run id, process start, creation time) for as long as its owner holds it.
+Windows refuses to rename a directory while a file inside is open, and closes
+all handles when a process dies. A later process therefore takes over a lock
+by renaming it to `<lock>.stale-<random>`: this only succeeds when no live
+owner exists, and only one competitor can win. After taking over a writer lock
+the GDScript writer resolves its own leftovers for that target: if the target
+is missing, the newest `.backup` is moved back with
+`restore_backup_if_missing` (older valid state); with a target present,
+`.tmp-*` and `.backup` leftovers are deleted; a temporary without target and
+without backup is kept. Lock directories without an owner file (older game
+versions) are taken over after 300 seconds. The main menu checks the save
+folders once per run; every lock attempt takes over stale locks as well.
 
 The test-owned child-process checks exercise a partial temporary write and a
 simulated moved-backup state. They do not prove power-loss behaviour or every

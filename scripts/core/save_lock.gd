@@ -22,6 +22,7 @@ static var _run_id: String = ""
 static var _process_started_unix: float = 0.0
 ## Normalisierter Sperrpfad -> {"file": FileAccess, "owner": String}. Nur dieser Prozess.
 static var _held: Dictionary = {}
+static var _held_mutex: Mutex = Mutex.new()
 
 static func run_id() -> String:
 	if _run_id.is_empty():
@@ -34,7 +35,19 @@ static func _key(lock_path: String) -> String:
 	return key.to_lower() if OS.get_name() == "Windows" else key
 
 static func holds(lock_path: String) -> bool:
-	return _held.has(_key(lock_path))
+	_held_mutex.lock()
+	var held := _held.has(_key(lock_path))
+	_held_mutex.unlock()
+	return held
+
+## Nimmt den Eintrag aus der Liste und gibt ihn zurueck (leer, wenn nicht gehalten).
+static func _take_held(lock_path: String) -> Dictionary:
+	_held_mutex.lock()
+	var key := _key(lock_path)
+	var record: Dictionary = _held.get(key, {})
+	_held.erase(key)
+	_held_mutex.unlock()
+	return record
 
 ## Legt die Sperre an oder uebernimmt eine verwaiste. Ergebnis:
 ## {"ok":true, "reclaimed":bool, "reclaimed_owner":Dictionary} oder
@@ -66,7 +79,8 @@ static func _claim(lock_path: String) -> bool:
 	# WRITE_READ statt WRITE: Godot schreibt WRITE ueber eine Zwischendatei, die erst beim Schliessen erscheint.
 	var file := FileAccess.open(owner, FileAccess.WRITE_READ)
 	if file == null:
-		# Ein Uebernehmer hat den frischen Ordner verschoben; nichts loeschen, was nicht sicher eigen ist.
+		# Meist hat ein Uebernehmer den frischen Ordner verschoben. Den Ordner nur entfernen, wenn er leer ist
+		# (remove_absolute scheitert an jedem Inhalt, also nie an der Besitzerdatei eines anderen).
 		DirAccess.remove_absolute(lock_path)
 		return false
 	var now := Time.get_unix_time_from_system()
@@ -78,7 +92,9 @@ static func _claim(lock_path: String) -> bool:
 		DirAccess.remove_absolute(owner)
 		DirAccess.remove_absolute(lock_path)
 		return false
+	_held_mutex.lock()
 	_held[_key(lock_path)] = {"file": file, "owner": owner}
+	_held_mutex.unlock()
 	return true
 
 ## Gibt eine selbst gehaltene Sperre frei: Griff schliessen, Ordner atomar auf einen Uebernahmenamen
@@ -86,13 +102,11 @@ static func _claim(lock_path: String) -> bool:
 ## (etwa weil ein Virenscanner eine Datei darin offen hielt). Er behaelt dann seine Besitzerdatei ohne offenen
 ## Griff und wird beim naechsten Zugriff uebernommen, auch von diesem Prozess.
 static func release(lock_path: String) -> bool:
-	var key := _key(lock_path)
-	if not _held.has(key):
+	var record := _take_held(lock_path)
+	if record.is_empty():
 		return false
-	var record: Dictionary = _held[key]
 	var file: FileAccess = record.file
 	file.close()
-	_held.erase(key)
 	for _attempt in RELEASE_ATTEMPTS:
 		var grave := lock_path + STALE_INFIX + Crypto.new().generate_random_bytes(8).hex_encode()
 		if DirAccess.rename_absolute(lock_path, grave) == OK:
@@ -243,8 +257,7 @@ static func _remove_tree(path: String) -> bool:
 
 ## Nur fuer Verifier: verhaelt sich, als waere der haltende Prozess gestorben (Griff zu, Eintrag weg).
 static func abandon_for_test(lock_path: String) -> void:
-	var key := _key(lock_path)
-	if _held.has(key):
-		var file: FileAccess = _held[key].file
+	var record := _take_held(lock_path)
+	if not record.is_empty():
+		var file: FileAccess = record.file
 		file.close()
-		_held.erase(key)
