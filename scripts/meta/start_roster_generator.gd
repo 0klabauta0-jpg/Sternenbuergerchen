@@ -198,6 +198,11 @@ const AUTHORED_FIRST_NAME_GROUPS: Dictionary = {
 	"Milo": "male", "Darius": "male", "Kenzo": "male", "Idris": "male", "Pavel": "male", "Tomas": "male",
 	"Jaro": "male", "Orin": "male", "Elias": "male", "Nolan": "male", "Marek": "male", "Anton": "male", "Arun": "male",
 	"Nika": "unspecified", "Seren": "unspecified", "Ilya": "unspecified", "Noor": "unspecified", "Bela": "unspecified", "Sena": "unspecified",
+	# SP7: Vornamen der Nebenauftrags-Rekruten (SingleplayerSupplyState.SIDE_RECRUIT_NAMES). Sie stehen nicht in FIRST_NAMES,
+	# aendern also keine Zufallsfolge; build_points_person waehlt damit das Portrait passend zum Auftragsnamen.
+	"Jonas": "male", "Teo": "male", "Ilja": "male", "Bruno": "male", "Dario": "male", "Kaan": "male", "Emil": "male",
+	"Mara": "female", "Lena": "female", "Nora": "female", "Sana": "female", "Pia": "female", "Fenja": "female", "Ruth": "female", "Tessa": "female",
+	"Aike": "unspecified",
 }
 const LAST_NAMES: PackedStringArray = [
 	"Voss", "Saren", "Rhee", "Holt", "Mercer", "Vale", "Orlov", "Kane", "Sol", "Dorn",
