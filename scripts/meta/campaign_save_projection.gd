@@ -207,6 +207,10 @@ static func blocked_text(reason: String, detail: String = "") -> String:
 		"v4_companion_pending":"Ein Einsatzstand muss zuerst sicher verarbeitet werden. Der letzte Spielstand bleibt erhalten.",
 		"pending_total_loss_unapplied":"Ein ausstehender Verlust muss zuerst sicher verarbeitet werden. Der letzte Spielstand bleibt erhalten.",
 		"pending_changed":"Der ausstehende Verluststand wurde verändert oder fehlt. Der letzte Spielstand bleibt erhalten.",
+		# SP5 (Code-Review 04.12.): dauerhafte Gruende nennen die Handlung.
+		"previous_checkpoint_invalid":"Der vorhandene Spielstand ist beschädigt und wird nicht überschrieben. Weiterspielen geht ohne Speichern, sonst eine neue Kampagne beginnen.",
+		"pending_invalid":"Der ausstehende Verluststand ist unlesbar. Spiel neu starten und „Fortsetzen“ wählen; der letzte Spielstand bleibt erhalten.",
+		"checkpoint_replace_failed":"Die Spielstanddatei ließ sich nicht ersetzen, vielleicht hält ein anderes Programm sie offen. Gleich noch einmal speichern.",
 		"checkpoint_changed":"Der gespeicherte Stand wurde zwischenzeitlich geändert. Bitte erneut laden; die Datei bleibt erhalten.",
 		"active_checkpoint_changed":"Der Einsatzstand wurde zwischenzeitlich geändert oder fehlt. Der letzte Spielstand bleibt erhalten.",
 		"team_scope_required":"Dieser Teamstand kann hier nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.",

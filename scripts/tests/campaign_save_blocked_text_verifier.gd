@@ -121,5 +121,9 @@ func _run() -> void:
 	_check(PROJECTION.blocked_text("checkpoint_write_locked", "recent_unknown") == locked_plain and PROJECTION.blocked_text("checkpoint_write_locked", "home") == locked_plain, "unbekannter Besitzer und Basis-Zusatz liefern den allgemeinen Satz")
 	# K3 (B6), Quelltext-Pin: meta_layer_flow.gd reicht den Besitzer ("holder") als detail an die Projektion weiter (kein Spielstart).
 	_check(FileAccess.get_file_as_string("res://scripts/meta/meta_layer_flow.gd").contains('if reason == "checkpoint_write_locked": detail = String(result.get("holder", ""))'), "K3: Speicherweg reicht den Besitzer der Sperre an den Hinweis weiter")
+	# SP5 (Code-Review 04.12.): Dauerhafte Ablehnungsgruende sagen, was zu tun ist, statt "momentan nicht sicher".
+	for sp5: Array in [["previous_checkpoint_invalid", "neue Kampagne"], ["pending_invalid", "neu starten"], ["checkpoint_replace_failed", "anderes Programm"]]:
+		var sp5_text: String = PROJECTION.blocked_text(String(sp5[0]))
+		_check(sp5_text != GENERIC and sp5_text.contains(String(sp5[1])) and sp5_text.length() <= MAX_LENGTH, "SP5: %s nennt die Handlung ('%s'): %s" % [sp5[0], sp5[1], sp5_text])
 	print("CAMPAIGN_SAVE_BLOCKED_TEXT passed=%d failed=%d" % [_passed, _failed])
 	quit(1 if _failed else 0)
