@@ -53,6 +53,9 @@ Folgt auf `docs/tasks/MEHRSPIELER_MP_C1_2026_12_05.md` (Abschnitte „Risiken / 
 - Rückkehr: Wird `return_dropship` für ein Schiff gesendet, das schon `outbound` fliegt, quittiert die Karte sofort; der Host lehnt
   den Befehl dann ab oder ignoriert ihn. Für die Anzeige ist das gleichwertig.
 - Nur headless geprüft, kein Zwei-Rechner-Test.
+- Gegenprüfung (Sonnet, nur Diff und Task-Datei): keine Fehler. Hinweis: frühe Quittung bei schon fliegendem `outbound`
+  (siehe oben, nur Anzeige; eine Ablehnung des Hosts überschreibt die Rückmeldung). Keine RPC-Schleife, Host übernimmt nur
+  bekannte Zustände des Absenders.
 
 ## Prüfer (headless, Wegwerfprofil)
 | Prüfer | vorher | nachher |
