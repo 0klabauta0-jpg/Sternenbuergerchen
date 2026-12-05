@@ -826,6 +826,11 @@ func course_site_at(point: Vector2) -> String:
 	return ""
 
 func craft_at(point: Vector2) -> String:
+	# ST2: zuerst die gezeichnete Marke (40 x 40 um ihren Mittelpunkt, je Platz versetzt), dann wie bisher die Rohposition.
+	for base: Dictionary in _ship_mark_centers():
+		if bool(base.at_site): continue
+		if Rect2(Vector2(base.center) - Vector2.ONE * SHIP_MARK_HALF, Vector2.ONE * SHIP_MARK_HALF * 2.0).has_point(point):
+			return String(base.craft_id)
 	var routes: Dictionary = _travel.get("routes", {String(_travel.get("craft_id", "")): _travel})
 	var closest := ""
 	var distance := 144.0
@@ -1311,6 +1316,16 @@ static func _attach_point(rect: Rect2, p: Vector2) -> Vector2:
 	return Vector2(clampf(p.x, rect.position.x, rect.end.x), clampf(p.y, rect.position.y, rect.end.y))
 
 var _labels_cache: Dictionary = {}
+## Zaehlt die vollen Schild-Layouts (Pruefer ST4: im Quantumflug nicht je Bild).
+var _labels_layouts := 0
+const LABELS_BLOCKER_INTERVAL_MSEC := 250
+var _labels_static_signature := ""
+var _labels_layout_msec := -LABELS_BLOCKER_INTERVAL_MSEC
+var _labels_redraw_pending := false
+
+func _on_labels_refresh_due() -> void:
+	_labels_redraw_pending = false
+	queue_redraw()
 var _labels_signature := ""
 
 ## I7 (Nachtrag Bjoern 30.11.): Pillen stehen sauber untereinander gestapelt, je Planet ein Stapel. Oben die Pille des Planeten, darunter
@@ -1350,8 +1365,20 @@ func _emit_stack_rows(body_id: String, _depth: int, entries_by_body: Dictionary,
 func get_location_labels() -> Dictionary:
 	if _world == null: return {}
 	var blockers := _stack_blockers()
-	var signature := str([_camera_zoom, _camera_pan, _view(), size, _filters, _locations.hash(), _bodies.size(), _site_centers.hash(), blockers])
+	var static_signature := str([_camera_zoom, _camera_pan, _view(), size, _filters, _locations.hash(), _bodies.size(), _site_centers.hash()])
+	var signature := static_signature + str(blockers)
 	if signature == _labels_signature: return _labels_cache
+	# ST4: Aendern sich nur die Hindernisse (Schiffsmarken, Sprungblasen im Flug), hoechstens alle LABELS_BLOCKER_INTERVAL_MSEC neu
+	# stapeln; ein Nachzeichnen danach holt den letzten Stand nach. Kamera, Filter und Orte wirken sofort.
+	var now_msec := Time.get_ticks_msec()
+	if static_signature == _labels_static_signature and now_msec - _labels_layout_msec < LABELS_BLOCKER_INTERVAL_MSEC:
+		if not _labels_redraw_pending and is_inside_tree():
+			_labels_redraw_pending = true
+			get_tree().create_timer(LABELS_BLOCKER_INTERVAL_MSEC / 1000.0, true, false, true).timeout.connect(_on_labels_refresh_due)
+		return _labels_cache
+	_labels_static_signature = static_signature
+	_labels_layout_msec = now_msec
+	_labels_layouts += 1
 	var result := {}
 	_body_pills = []
 	_stack_rects = []

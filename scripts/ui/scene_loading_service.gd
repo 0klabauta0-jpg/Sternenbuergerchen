@@ -50,6 +50,9 @@ var _loading: bool = false
 var _was_paused: bool = false
 var _pause_applied: bool = false
 var _external_wait: bool = false
+## ST7/ST8: Szene, aus der das Laden bzw. die externe Wartezeit angefordert wurde (Instanz-ID, 0 = keine).
+var _origin_scene_id: int = 0
+var _external_wait_scene_id: int = 0
 var _path: String = ""
 var _options: Dictionary = {}
 var _phase: String = ""
@@ -113,6 +116,7 @@ func change_scene(path: String, options: Dictionary = {}) -> Error:
 	if request_error != OK:
 		return _fallback_change(path)
 	_loading = true
+	_origin_scene_id = _current_scene_id(tree)
 	_path = path
 	_options = options.duplicate()
 	_phase = "load"
@@ -147,12 +151,21 @@ func _process(delta: float) -> void:
 			var callback: Callable = _background_cleanups[index]
 			if not callback.is_valid() or not bool(callback.call(false)):
 				_background_cleanups.remove_at(index)
+	if _external_wait and _external_wait_scene_id == 0:
+		_external_wait_scene_id = _current_scene_id(get_tree()) # Aufruf aus _ready waehrend des Szenenwechsels: Szene uebernehmen
+	elif _external_wait and _current_scene_id(get_tree()) != _external_wait_scene_id:
+		end_external_wait() # ST8: die Szene des Aufrufers wurde ersetzt; sein end_external_wait() kommt nie
 	if not _loading:
-		set_process(not _background_cleanups.is_empty())
+		set_process(_external_wait or not _background_cleanups.is_empty())
 		return
 	var elapsed: int = Time.get_ticks_msec() - _call_msec
 	match _phase:
 		"load":
+			if _origin_scene_id == 0:
+				_origin_scene_id = _current_scene_id(get_tree())
+			elif _current_scene_id(get_tree()) != _origin_scene_id:
+				_abandon_superseded_load()
+				return
 			var progress_info: Array = []
 			var status: int = ResourceLoader.load_threaded_get_status(_path, progress_info)
 			if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -176,6 +189,23 @@ func _process(delta: float) -> void:
 				return
 	if _loading:
 		_update_overlay()
+
+
+func _current_scene_id(tree: SceneTree) -> int:
+	if tree == null or not is_instance_valid(tree.current_scene): return 0
+	return tree.current_scene.get_instance_id()
+
+
+## ST7: Jemand hat waehrend des Hintergrundladens direkt die Szene gewechselt (z. B. Rueckfall nach ERR_BUSY in Lobby, Meta oder
+## Kartenbau). Dann gilt dessen Ziel: nicht mehr auf das alte Ziel umschalten, den Halt der alten Szene loesen, Ladebild schliessen.
+func _abandon_superseded_load() -> void:
+	ladezeit("Laden von %s verworfen: Szene wurde direkt gewechselt" % _path)
+	_restore_pause(get_tree())
+	_loading = false
+	_phase = ""
+	_path = ""
+	set_process(_external_wait or not _background_cleanups.is_empty())
+	_hide_overlay()
 
 
 func _switch_to_loaded_scene() -> void:
@@ -229,7 +259,7 @@ func _abort_with_fallback() -> void:
 	var path: String = _path
 	_restore_pause(get_tree())
 	_loading = false
-	set_process(not _background_cleanups.is_empty())
+	set_process(_external_wait or not _background_cleanups.is_empty())
 	_hide_overlay()
 	_fallback_change(path)
 
@@ -240,7 +270,7 @@ func _finish(error: int) -> void:
 	var path: String = _path
 	_loading = false
 	_phase = ""
-	set_process(not _background_cleanups.is_empty())
+	set_process(_external_wait or not _background_cleanups.is_empty())
 	_hide_overlay()
 	ladezeit("Ladevorgang abgeschlossen " + path)
 	loading_finished.emit(path, error)
@@ -284,9 +314,11 @@ func _title_for(options: Dictionary) -> String:
 ## Fuer Wartezeiten ausserhalb eines Szenenwechsels (z. B. Einsatzstand im Hintergrund laden): Ladebildschirm mit Titel und
 ## Tipp, bis end_external_wait() gerufen wird. Der Balken zeigt dann nur "laeuft".
 func begin_external_wait(title_text: String, tip_context: String = "") -> void:
+	_external_wait = true
+	_external_wait_scene_id = _current_scene_id(get_tree())
+	set_process(true)
 	if DisplayServer.get_name() == "headless":
 		return
-	_external_wait = true
 	_options = {"title_text": title_text, "tip_context": tip_context}
 	_progress = 0.5
 	_show_overlay()

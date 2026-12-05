@@ -227,7 +227,11 @@ static func save_settings(settings: Dictionary, config_path: String = CONFIG_PAT
 	var normalized_settings: Dictionary = normalize_settings(settings)
 	var config := ConfigFile.new()
 	var load_error: Error = config.load(config_path)
-	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+	if load_error == ERR_PARSE_ERROR or load_error == ERR_FILE_CORRUPT:
+		# ST6: Kaputte Datei nicht dauerhaft blockieren lassen: daneben als .defekt sichern und frisch schreiben.
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(config_path), ProjectSettings.globalize_path(config_path + ".defekt"))
+		config = ConfigFile.new()
+	elif load_error != OK and load_error != ERR_FILE_NOT_FOUND:
 		return load_error
 	for key_variant in normalized_settings.keys():
 		var key: String = String(key_variant)

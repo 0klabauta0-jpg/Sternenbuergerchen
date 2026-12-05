@@ -121,6 +121,8 @@ var _teams_vbox: VBoxContainer = null
 var _settings_config_path: String = COMIC_BUBBLE_SETTINGS_SCRIPT.CONFIG_PATH
 var _comic_bubble_settings: Dictionary = {}
 var _gameplay_settings: Dictionary = {}
+## ST3: Stand der Datei beim letzten Laden; gespeichert werden nur Schluessel, die das Hauptmenue davon abweichend gesetzt hat.
+var _gameplay_settings_on_disk: Dictionary = {}
 var _draft_comic_bubble_settings: Dictionary = {}
 var _draft_gameplay_settings: Dictionary = {}
 var _display_section_label: Label = null
@@ -879,7 +881,7 @@ func set_comic_bubble_mode(mode: String) -> int:
 
 func set_fog_of_war_mode(mode: String) -> int:
 	_gameplay_settings["fog_of_war_mode"] = mode
-	var error: int = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("save_settings", _gameplay_settings, _settings_config_path))
+	var error: int = _save_own_gameplay_settings(_gameplay_settings)
 	_load_comic_bubble_settings()
 	_refresh_settings_controls_from_current()
 	_status_label.text = "Sichtnebel: %s" % _mode_label(String(_gameplay_settings.get("fog_of_war_mode", "known_terrain")))
@@ -888,7 +890,7 @@ func set_fog_of_war_mode(mode: String) -> int:
 
 func set_contextual_help_mode(mode: String) -> int:
 	_gameplay_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_CONTEXTUAL_HELP_MODE] = GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_contextual_help_mode", mode)
-	var error: int = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("save_settings", _gameplay_settings, _settings_config_path))
+	var error: int = _save_own_gameplay_settings(_gameplay_settings)
 	_load_comic_bubble_settings()
 	_refresh_settings_controls_from_current()
 	_status_label.text = "Hilfe: %s" % _mode_label(String(_gameplay_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_CONTEXTUAL_HELP_MODE, GAME_SETTINGS_CONTRACT_SCRIPT.CONTEXTUAL_HELP_MODE_COMPACT)))
@@ -929,7 +931,7 @@ func apply_settings() -> int:
 		_draft_gameplay_settings = _gameplay_settings.duplicate(true)
 	if _draft_comic_bubble_settings.is_empty():
 		_draft_comic_bubble_settings = _comic_bubble_settings.duplicate(true)
-	var gameplay_error: int = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("save_settings", _draft_gameplay_settings, _settings_config_path))
+	var gameplay_error: int = _save_own_gameplay_settings(_draft_gameplay_settings)
 	if gameplay_error != OK:
 		_status_label.text = "Einstellungen konnten nicht gespeichert werden."
 		_play_ui_sfx("warning", "settings_apply_failed")
@@ -939,12 +941,22 @@ func apply_settings() -> int:
 		_status_label.text = "Einstellungen konnten nicht gespeichert werden."
 		_play_ui_sfx("warning", "settings_bubbles_failed")
 		return bubble_error
-	_apply_runtime_settings(_draft_gameplay_settings)
 	_load_comic_bubble_settings()
+	_apply_runtime_settings(_gameplay_settings)
 	_refresh_settings_controls_from_current()
 	_status_label.text = "Einstellungen gespeichert."
 	_play_ui_sfx("confirm", "settings_apply")
 	return OK
+
+
+## ST3: Frisch geladene Datei plus die Schluessel, die das Hauptmenue geaendert hat. So bleiben Schalter, die nur das Esc-Menue
+## kennt (z. B. Gelaende: Landschaft), unangetastet, auch wenn sie seit dem Szenenstart geaendert wurden.
+func _save_own_gameplay_settings(settings: Dictionary) -> int:
+	var merged: Dictionary = Dictionary(GAME_SETTINGS_CONTRACT_SCRIPT.call("load_settings", _settings_config_path))
+	for key in settings.keys():
+		if not _gameplay_settings_on_disk.has(key) or settings[key] != _gameplay_settings_on_disk[key]:
+			merged[key] = settings[key]
+	return int(GAME_SETTINGS_CONTRACT_SCRIPT.call("save_settings", merged, _settings_config_path))
 
 
 func reset_settings_defaults() -> void:
@@ -3702,6 +3714,7 @@ func _build_input_actions_text() -> String:
 func _load_comic_bubble_settings() -> void:
 	_comic_bubble_settings = Dictionary(COMIC_BUBBLE_SETTINGS_SCRIPT.call("load_settings", _settings_config_path))
 	_gameplay_settings = Dictionary(GAME_SETTINGS_CONTRACT_SCRIPT.call("load_settings", _settings_config_path))
+	_gameplay_settings_on_disk = _gameplay_settings.duplicate(true)
 	_configure_bubble_mode_option(_comic_bubble_settings)
 	_configure_funk_options(_comic_bubble_settings)
 	_refresh_thought_hold_label(_comic_bubble_settings)
