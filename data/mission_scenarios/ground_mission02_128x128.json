@@ -163,8 +163,8 @@
 				"faction_id": "pirates",
 				"model_id": "buccaneer",
 				"spawn_hex": {
-					"x": 40,
-					"y": 12
+					"x": 126,
+					"y": -52
 				}
 			}
 		],

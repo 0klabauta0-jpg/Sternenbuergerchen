@@ -15,6 +15,8 @@ const CAPTURE = preload("res://scripts/mission/campaign_active_mission_capture.g
 const PROJECTION = preload("res://scripts/meta/campaign_save_projection.gd")
 const DT := 0.05
 const FOE := "pirate_buccaneer_1"
+## Startfeld des Gegners in GM02: am Nordrand der 512x256-Karte (odd-r, Zeilen -64..191).
+const GM02_FOE_SPAWN := Vector2i(126, -52)
 
 var _passed := 0
 var _failed := 0
@@ -335,7 +337,7 @@ func _case_11() -> void:
 	var tag := "[11 Szenario] "
 	var scenario = SCENARIO.load_from_file("res://data/mission_scenarios/ground_mission02_128x128.json")
 	var config: Array = scenario.get_enemy_aircraft_config() if scenario != null else []
-	_check(config.size() == 1 and config[0] == {"aircraft_id":"pirate_buccaneer_1", "model_id":"buccaneer", "faction_id":"pirates", "spawn_hex":Vector2i(40, 12), "delay_seconds":20.0}, tag + "Pruefszenario liefert den Eintrag: " + str(config))
+	_check(config.size() == 1 and config[0] == {"aircraft_id":"pirate_buccaneer_1", "model_id":"buccaneer", "faction_id":"pirates", "spawn_hex":GM02_FOE_SPAWN, "delay_seconds":20.0}, tag + "Pruefszenario liefert den Eintrag: " + str(config))
 	var plain = SCENARIO.load_from_file("res://data/mission_scenarios/ground_mission01_default.json")
 	_check(plain != null and plain.get_enemy_aircraft_config() == [], tag + "Szenario ohne Block: []")
 	var bad = SCENARIO.new()
@@ -347,14 +349,14 @@ func _case_11() -> void:
 	var spawn_alpha := Vector2.ZERO
 	if typeof(map_data) == TYPE_DICTIONARY:
 		for tile: Dictionary in Array(map_data.get("tiles", [])):
-			if int(tile.grid_position.x) == 40 and int(tile.grid_position.y) == 12: on_map = true
+			if int(tile.grid_position.x) == GM02_FOE_SPAWN.x and int(tile.grid_position.y) == GM02_FOE_SPAWN.y: on_map = true
 		var marker: Dictionary = Dictionary(map_data.get("markers", {})).get("spawn_alpha", {})
 		spawn_alpha = Vector2(float(marker.get("x", 0.0)), float(marker.get("y", 0.0)))
-	_check(on_map, tag + "spawn_hex (40,12) liegt auf der Karte")
+	_check(on_map, tag + "spawn_hex %s liegt auf der Karte" % str(GM02_FOE_SPAWN))
 	var a: float = spawn_alpha.y / 32.0
 	var b: float = spawn_alpha.x / 64.0
 	var landing: Vector2i = GRID.HEX.round_axial(GRID.HEX.plane_to_axial(Vector2((a + b) * 0.5, (a - b) * 0.5)))
-	_check(GRID.HEX.distance(landing, Vector2i(40, 12)) >= 20, tag + "mindestens 20 Felder von der Landezone (Spawn Alpha %s): %d" % [str(landing), GRID.HEX.distance(landing, Vector2i(40, 12))])
+	_check(GRID.HEX.distance(landing, GM02_FOE_SPAWN) >= 20, tag + "mindestens 20 Felder von der Landezone (Spawn Alpha %s): %d" % [str(landing), GRID.HEX.distance(landing, GM02_FOE_SPAWN)])
 
 
 ## Fall 12: ohne Eintrag und ohne Gegner aendert sich nichts (kein Zufallszug, kein Akteur); Speichern-Probe mit fliegendem Gegner.
