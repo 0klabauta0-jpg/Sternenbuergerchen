@@ -377,7 +377,8 @@ func _check_walkable_shop_fields() -> void:
 	for grid in terrain_selection:
 		if inner.has(grid):
 			inner_in_selection += 1
-	check(not terrain_selection.is_empty() and inner_in_selection == 0, "ED5: Gelaendeauswahl bei gewaehltem Laden ohne Innenfelder (%d Felder, davon innen %d)" % [terrain_selection.size(), inner_in_selection])
+	# ED5 Nacharbeit: bei gewaehltem Gebaeude keine Feldauswahl (auch nicht der Anker), Gelaendeaenderungen treffen nichts.
+	check(terrain_selection.is_empty() and inner_in_selection == 0, "ED5: Gelaendeauswahl bei gewaehltem Laden leer (%d Felder, davon innen %d)" % [terrain_selection.size(), inner_in_selection])
 	check(bool(editor.call("_rotate_selected_object", 15.0)) and is_equal_approx(float(prop_of(shop_id).get("rotation_degrees", 0.0)), fposmod(shop_yaw + 15.0, 360.0)), "ED5: danach dreht Drehen den Laden")
 	editor.call("_undo_last_change")
 	await view_matches("ED5 nach Strg+Z Drehen")

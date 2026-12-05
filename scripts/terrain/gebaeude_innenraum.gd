@@ -76,6 +76,55 @@ static func wall_mode_cells_for_prop(spec: Dictionary, cell: float = 1.0) -> Dic
 		"scale": float(spec.get("scale", 1.0)), "rotation_deg": float(spec.get("rotation_degrees", 0.0))}, cell)
 
 
+## ED5 Nacharbeit (05.12.2026): reine Abfrage fuer den Karteneditor (die Laufzeit nutzt sie nicht). Innenfelder aus cells(),
+## die man von aussen erreicht, wenn is_free(grid) -> bool sagt, welche Felder begehbar sind (Karte plus Sperren). "Aussen"
+## heisst wie bei _open_ground: der Weg fuehrt zu mindestens open_min freien Feldern ausserhalb von Innenraum, Tuer und Wand.
+## not_outside: weitere Felder, die nicht als "aussen" zaehlen (Innenraum und Tuer anderer Laeden; zwei Laeden mit
+## gegenueberliegenden Tueren bilden sonst einen geschlossenen Raum, der als offen gaelte).
+static func reachable_inner(c: Dictionary, is_free: Callable, open_min: int = 24, not_outside: Dictionary = {}) -> Array[Vector2i]:
+	var inner: Dictionary = {}
+	for grid in Array(c.get("inner", [])):
+		inner[grid] = true
+	var shop: Dictionary = not_outside.duplicate()
+	shop.merge(inner)
+	for grid in Array(c.get("door", [])):
+		shop[grid] = true
+	var wall: Dictionary = {}
+	for grid in Array(c.get("wall", [])):
+		wall[grid] = true
+	var result: Array[Vector2i] = []
+	var done: Dictionary = {}
+	for start_variant in inner.keys():
+		var start: Vector2i = start_variant
+		if done.has(start) or not bool(is_free.call(start)):
+			continue
+		# Eine Zusammenhangskomponente ab diesem Innenfeld; ausserhalb wird nur bis open_min Felder gesucht.
+		var seen: Dictionary = {start: true}
+		var queue: Array[Vector2i] = [start]
+		var found: Array[Vector2i] = []
+		var outside: int = 0
+		var head: int = 0
+		while head < queue.size():
+			var grid: Vector2i = queue[head]
+			head += 1
+			if inner.has(grid):
+				found.append(grid)
+				done[grid] = true
+			for direction in HEX_GRID_SCRIPT.DIRECTIONS:
+				var next: Vector2i = grid + direction
+				if seen.has(next) or wall.has(next) or not bool(is_free.call(next)):
+					continue
+				if not shop.has(next):
+					if outside >= open_min:
+						continue
+					outside += 1
+				seen[next] = true
+				queue.append(next)
+		if outside >= open_min:
+			result.append_array(found)
+	return result
+
+
 ## Modellrahmen -> Ebene (wie Node3D mit rotation_degrees.y und gleichmaessiger Skala).
 static func to_plane(building: Dictionary, local: Vector2) -> Vector2:
 	var a: float = deg_to_rad(float(building.rotation_deg))

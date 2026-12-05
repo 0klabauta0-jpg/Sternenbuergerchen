@@ -98,7 +98,8 @@ static func inner_hull(prop: Dictionary) -> PackedVector2Array:
 ## sperren im Editor genau die Felder, die der Einsatz sperrt (Wandband mit Tuerluecke, Einbauten, Innenfelder ohne Weg zur Tuer).
 ## Einzige Quelle ist gebaeude_innenraum.gd::wall_mode_cells_for_prop mit der Zellgroesse des Einsatzes; hier nur ein
 ## abgeleiteter Zwischenspeicher je Pfad, Mitte, Massstab und Drehung. Nur Hexkarten (der Einsatzweg rechnet axial).
-## Rueckgabe {"wall": {Vector2i: true}, "doors": int} oder {} ohne Wandmodus (dann gilt die Huellen-Regel unten).
+## Rueckgabe {"wall": {Vector2i: true}, "door": {Vector2i: true}, "cells": cells()} oder {} ohne Wandmodus (dann gilt die
+## Huellen-Regel unten).
 static var _wall_mode_cache: Dictionary = {}
 static var _cell_size := -1.0
 
@@ -114,15 +115,68 @@ static func wall_mode_cells(map, prop: Dictionary) -> Dictionary:
 	if not cells.is_empty():
 		var wall: Dictionary={}
 		for grid in cells.wall: wall[grid]=true
-		result={"wall":wall,"doors":Array(cells.door).size()}
+		var door: Dictionary={}
+		for grid in cells.door: door[grid]=true
+		result={"wall":wall,"door":door,"cells":cells}
 	if _wall_mode_cache.size()>256: _wall_mode_cache.clear()
 	_wall_mode_cache[key]=result
 	return result
 
-## Laden im Wandmodus ohne freie Tuerfelder: der Einsatz sperrt dann den ganzen Innenraum (Meldung im Editor).
-static func lacks_walkable_access(map, prop: Dictionary) -> bool:
-	var cells:=wall_mode_cells(map,prop)
-	return not cells.is_empty() and int(cells.doors)==0
+## ED5 Nacharbeit: Kennung des Wandmodus-Ladens, zu dessen Tuer das Feld gehoert (Tuerfelder bleiben frei begehbar), sonst "".
+static func door_shop_id(map, grid: Vector2i) -> String:
+	if map==null or map.get_grid_topology()!=HEX.TOPOLOGY_ID: return ""
+	for prop in Array(map.get_place_presentation().get("props",[])):
+		var cells:=wall_mode_cells(map,prop)
+		if not cells.is_empty() and Dictionary(cells.door).has(grid): return String(prop.get("building_id",""))
+	return ""
+
+## Feld eines begehbaren Ladens, auf dem Hoehe, Rampe und Klippe gesperrt sind: Grundriss (reserved_grids) und Tuerfelder.
+## Ein Durchlauf ueber die Requisiten (eine Kopie der Darstellung je Aufruf).
+static func height_locked_shop_id(map, grid: Vector2i) -> String:
+	var hits:=walkable_shops_touching(map,[grid])
+	return String(hits[0]) if not hits.is_empty() else ""
+
+## Kennungen begehbarer Laeden, deren Grundriss oder Tuer eines der Felder enthaelt (fuer Hoehensperre und Zugangsmeldung).
+static func walkable_shops_touching(map, grids: Array) -> Array:
+	var result: Array=[]
+	if map==null or grids.is_empty(): return result
+	for prop in Array(map.get_place_presentation().get("props",[])):
+		if not walkable(String(prop.get("asset_id",""))): continue
+		var hit:=false
+		var cells:=wall_mode_cells(map,prop)
+		for grid in grids:
+			if not cells.is_empty() and Dictionary(cells.door).has(grid): hit=true; break
+		if not hit:
+			for cell in Array(prop.get("reserved_grids",[])):
+				if grids.has(Vector2i(int(cell[0]),int(cell[1]))): hit=true; break
+		if hit: result.append(String(prop.get("building_id","")))
+	return result
+
+## ED5 Nacharbeit: Wandmodus-Laeden der Karte, deren Innenraum man im Einsatz von aussen nicht erreicht. Wand-, Tuer- und
+## Innenfelder kommen aus derselben Abfrage (gebaeude_innenraum), begehbar ist ein Feld wie im Einsatz: Kachel begehbar
+## (Objekte, Mauern, Gebaeude der Karte sperren) und keine Wand oder kein Einbau irgendeines Ladens. Hoehenunterschiede und
+## Sperrhuellen von Aussenposten-Modellen beruecksichtigt der Editor nicht.
+static func closed_shops(map) -> Array:
+	var result: Array=[]
+	if map==null or map.get_grid_topology()!=HEX.TOPOLOGY_ID: return result
+	var shops: Array=[]
+	var blocked: Dictionary={}
+	var interiors: Dictionary={}
+	for prop in Array(map.get_place_presentation().get("props",[])):
+		var cells:=wall_mode_cells(map,prop)
+		if cells.is_empty(): continue
+		shops.append([String(prop.get("building_id","")),cells])
+		blocked.merge(Dictionary(cells.wall))
+		interiors.merge(Dictionary(cells.door))
+		for grid in Array(Dictionary(cells.cells).inner): interiors[grid]=true
+	if shops.is_empty(): return result
+	var is_free:=func(grid: Vector2i) -> bool:
+		if blocked.has(grid): return false
+		var tile=map.get_tile_at_grid(grid)
+		return tile!=null and bool(tile.walkable)
+	for shop in shops:
+		if INNENRAUM.reachable_inner(Dictionary(shop[1]).cells,is_free,24,interiors).is_empty(): result.append(shop[0])
+	return result
 
 ## Feld, das ein begehbarer Baustein im Editor sperrt (fuer Wandmodus auch ausserhalb von reserved_grids).
 static func _owns_grid(map, prop: Dictionary, grid: Vector2i) -> bool:
