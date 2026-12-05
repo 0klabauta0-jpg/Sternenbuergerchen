@@ -1006,8 +1006,18 @@ func _apply_incoming_host_map_manifest(value: Variant) -> void:
 		return
 	var normalized: Dictionary = Dictionary(verification.get("manifest", {}))
 	var previous_state: String = String(_map_transfer_state.get("state", ""))
-	if _host_map_manifest == normalized and previous_state in ["known", "accepted", "rejected", "missing", "hash_mismatch", "too_large_for_transfer"]:
-		return
+	if previous_state in ["known", "accepted", "rejected", "missing", "hash_mismatch", "too_large_for_transfer"]:
+		if _host_map_manifest == normalized:
+			return
+		# Aendert sich nur der Hostname, bleibt die Kartenidentitaet gleich: Angebot uebernehmen, nicht neu pruefen (MP1).
+		var previous_identity: Dictionary = _host_map_manifest.duplicate()
+		var offered_identity: Dictionary = normalized.duplicate()
+		previous_identity.erase("author")
+		offered_identity.erase("author")
+		if not previous_identity.is_empty() and previous_identity == offered_identity:
+			_host_map_manifest = normalized.duplicate(true)
+			if _map_transfer_state.has("manifest"): _map_transfer_state["manifest"] = normalized.duplicate(true)
+			return
 	var local_map_paths: Array = Array(LOCAL_PRODUCT_MAPS.candidates_for_map_id(String(normalized.get("map_id", ""))))
 	if not _selected_map_path.is_empty() and not local_map_paths.has(_selected_map_path):
 		local_map_paths.append(_selected_map_path)

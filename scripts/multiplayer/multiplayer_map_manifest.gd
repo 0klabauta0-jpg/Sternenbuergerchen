@@ -29,12 +29,25 @@ static var terrain_load_count: int = 0
 static var file_read_count: int = 0
 
 
+## Negativergebnisse des Clientabgleichs: Pfad|Dateistand|erwarteter Hash (Review 04.12. MP2).
+static var _mismatch_memo: Dictionary = {}
+const RACY_SECONDS: int = 2
+const MISMATCH_MEMO_LIMIT: int = 256
+
+
 static func clear_identity_cache() -> void:
 	_identity_cache.clear()
+	_mismatch_memo.clear()
 
 
 static func _stat_key(path: String) -> String:
 	return "%d:%d" % [FileAccess.get_modified_time(path), FileAccess.get_size(path)]
+
+
+## Die Aenderungszeit hat Sekundenaufloesung. Eine Datei, die eben erst geschrieben wurde, kann in derselben Sekunde mit
+## gleicher Groesse erneut geschrieben werden; ihr Stand wird deshalb nicht gecacht (Review 04.12. MP6, wie Gits "racy clean").
+static func _is_racy(path: String) -> bool:
+	return int(Time.get_unix_time_from_system()) - int(FileAccess.get_modified_time(path)) < RACY_SECONDS
 
 
 static func _map_identity_core(path: String, force_fresh: bool) -> Dictionary:
@@ -60,7 +73,8 @@ static func _map_identity_core(path: String, force_fresh: bool) -> Dictionary:
 		"map_hash": map_text.sha256_text(),
 		"map_size_bytes": map_text.to_utf8_buffer().size(),
 	}
-	_identity_cache[path] = {"stat": stat_key, "core": core}
+	if _is_racy(path): _identity_cache.erase(path)
+	else: _identity_cache[path] = {"stat": stat_key, "core": core}
 	return core
 
 
@@ -75,7 +89,8 @@ static func _scenario_identity_core(path: String, force_fresh: bool) -> Dictiona
 		"scenario_hash": scenario_text.sha256_text(),
 		"scenario_size_bytes": scenario_text.to_utf8_buffer().size(),
 	}
-	_identity_cache[path] = {"stat": stat_key, "core": core}
+	if _is_racy(path): _identity_cache.erase(path)
+	else: _identity_cache[path] = {"stat": stat_key, "core": core}
 	return core
 
 
@@ -178,17 +193,28 @@ static func check_local_map(manifest: Dictionary, local_map_paths: Array) -> Dic
 		var path: String = String(path_variant).strip_edges()
 		if path.is_empty() or not FileAccess.file_exists(path):
 			continue
-		var candidate_manifest: Dictionary = build_manifest_for_map(path, "", "", true)
-		if String(candidate_manifest.get("map_id", "")) != String(normalized.get("map_id", "")):
+		# Kennung ueber den gecachten Kern vergleichen; nur Kandidaten gleicher Kennung frisch hashen (MP2).
+		var reads_before: int = file_read_count
+		var candidate_core: Dictionary = _map_identity_core(path, false)
+		if String(candidate_core.get("map_id", "")) != String(normalized.get("map_id", "")):
 			continue
 		candidate_found = true
-		if String(candidate_manifest.get("map_hash", "")) == expected_hash:
-			return {
-				"state": "known",
-				"requires_consent": false,
-				"local_path": path,
-				"manifest": normalized,
-			}
+		var memo_key: String = "%s|%s|%s" % [path, _stat_key(path), expected_hash]
+		if _mismatch_memo.has(memo_key):
+			continue
+		if file_read_count == reads_before:
+			candidate_core = _map_identity_core(path, true)
+		if String(candidate_core.get("map_hash", "")) != expected_hash:
+			if not _is_racy(path):
+				if _mismatch_memo.size() >= MISMATCH_MEMO_LIMIT: _mismatch_memo.clear()
+				_mismatch_memo[memo_key] = true
+			continue
+		return {
+			"state": "known",
+			"requires_consent": false,
+			"local_path": path,
+			"manifest": normalized,
+		}
 	if int(normalized.get("map_size_bytes", 0)) > MAX_MAP_BYTES:
 		# Not installed (or different content) and too big to transfer: no consent prompt.
 		return {

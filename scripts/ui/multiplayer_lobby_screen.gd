@@ -1530,6 +1530,14 @@ func _apply_session_snapshot(snapshot: Dictionary) -> void:
 			_show_map_consent_prompt(_pending_map_manifest)
 		else:
 			_hide_map_consent_prompt()
+		# Review 04.12. MP3: Der gesperrte Bereit-Knopf braucht einen sichtbaren Grund.
+		match String(_map_consent_state.get("state", "")):
+			"too_large_for_transfer":
+				_status_label.text += "
+Karte weicht ab und ist zu groß zum Übertragen. Bitte dieselbe Kartenversion wie der Host installieren."
+			"invalid_manifest":
+				_status_label.text += "
+Das Kartenangebot des Hosts ist ungültig. Bereit ist gesperrt."
 	_apply_roster_mode_snapshot(Dictionary(snapshot.get("roster", {})))
 	_role_readability_snapshot = _build_lobby_role_readability_snapshot(snapshot)
 	_peer_label.text = String(_role_readability_snapshot.get("peer_text", "EINSATZROLLEN\n-"))

@@ -352,6 +352,10 @@ func _normalize_mission_drop_cards(value: Variant) -> Array:
 			card["approach_path"] = AIR_DEFENSE_PLAN.sanitize_path(String(source.get("approach_path", "")))
 		if source.has("arrival_mode"):
 			card["arrival_mode"] = AIR_DEFENSE_PLAN.sanitize_arrival_mode(String(source.get("arrival_mode", "")))
+		# Folgeflugwinkel bei laufender Absetzfolge (C1): nur gueltige Winkel, fehlend bleibt fehlend.
+		var next_angle: String = String(source.get("next_approach_angle", "")).strip_edges().to_upper()
+		if next_angle in ["NW", "NE", "SW", "SE"]:
+			card["next_approach_angle"] = next_angle
 		_copy_string_if_present(source, card, "display_name")
 		_copy_string_if_present(source, card, "title_text")
 		_copy_string_if_present(source, card, "source")

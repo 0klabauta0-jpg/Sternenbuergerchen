@@ -680,7 +680,7 @@ func prepare_space_area_transition(craft_id: String, area_id: String, target_pos
 		if travel.get("phase") != "orbit": return {"ok":false, "reason":"invalid_phase"}
 	var orbit: Dictionary = Dictionary(travel.get("orbits", {})).get(orbit_id, {})
 	var body_id: String = String(orbit.get("body_id", ""))
-	var layout: Dictionary = ORBIT_LAYOUT.build(body_id)
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(body_id)
 	if not layout.get("ok", false) or layout.body_map_id != area_id: return {"ok":false, "reason":"wrong_orbit"}
 	var metadata: Dictionary = _space_combat_state.get_metadata(craft_id)
 	var footprint: Array = authority_context.fixture_footprint if needs_admission else metadata.get("footprint_hexes", [])
@@ -914,7 +914,7 @@ func request_singleplayer_space_fire(command: Dictionary, authority_context: Dic
 	if not actors.has(command.craft_id) or not actors.has(command.target_id): return {"ok":false, "reason":"unknown_actor"}
 	var opaque: Array = []
 	if area_id.begins_with("orbit_approach:"):
-		var layout: Dictionary = ORBIT_LAYOUT.build(area_id.trim_prefix("orbit_approach:").uri_decode())
+		var layout: Dictionary = ORBIT_LAYOUT.build_cached(area_id.trim_prefix("orbit_approach:").uri_decode())
 		if not layout.get("ok", false) or layout.body_map_id != area_id: return {"ok":false, "reason":"invalid_area"}
 		for cell in layout.body_cells: opaque.append(SPACE_GRID.from_offset(cell))
 	var world := {"actors":actors, "opaque_cells":opaque}
@@ -1296,7 +1296,7 @@ func commit_singleplayer_home_landing(adapter: Node, craft_id: String, request_i
 	if metadata.get("control_domain") != "player": return {"ok":false, "reason":"not_owned"}
 	var cells: Array[Vector2i] = _space_combat_state.preview_footprint(pose, metadata.get("footprint_hexes", []))
 	if cells.is_empty() or not _space_combat_state.actor_cells_match(craft_id, pose.space_area_id, cells): return {"ok":false, "reason":"stale_spatial_index"}
-	var layout: Dictionary = ORBIT_LAYOUT.build("moon")
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached("moon")
 	var body := {}; var gates := {}
 	for cell in layout.body_cells: body[cell] = true
 	for cell in layout.gate_cells: gates[cell] = true
@@ -1365,7 +1365,7 @@ func commit_singleplayer_warp_departure(adapter: Node, command: Dictionary) -> D
 	var jump_fuel: Dictionary = _plan_jump_fuel(String(command.craft_id), String(command.target_orbit_id))
 	if not jump_fuel.get("ok", false): return jump_fuel
 	if adapter.has_method("requires_surface_orbit_exit_band") and adapter.requires_surface_orbit_exit_band(command.craft_id):
-		var area_layout: Dictionary = ORBIT_LAYOUT.build(String(pose.space_area_id).trim_prefix("orbit_approach:").uri_decode())
+		var area_layout: Dictionary = ORBIT_LAYOUT.build_cached(String(pose.space_area_id).trim_prefix("orbit_approach:").uri_decode())
 		if not area_layout.get("ok", false) or area_layout.body_map_id != pose.space_area_id: return {"ok":false, "reason":"invalid_area"}
 		var cells: Array[Vector2i] = _space_combat_state.preview_actor_cells(command.craft_id, {})
 		if cells.is_empty(): return {"ok":false, "reason":"invalid_footprint"}
@@ -1450,7 +1450,7 @@ func advance_singleplayer_warp_entry(adapter: Node, craft_id: String, delta: flo
 	if not pilot_context.get("ok", false): _warp_entry_searches.erase(craft_id); return pilot_context
 	var orbit: Dictionary = Dictionary(travel.get("orbits", {})).get(String(travel.get("target_orbit_id", "")), {})
 	var body_id := String(orbit.get("body_id", ""))
-	var layout: Dictionary = ORBIT_LAYOUT.build(body_id)
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(body_id)
 	if not layout.get("ok", false): return {"ok":false, "reason":"invalid_body"}
 	var equipment_snapshot: Dictionary = _ship_equipment_owner.get_snapshot(craft_id)
 	var state: Dictionary = _warp_entry_searches.get(craft_id, {})
@@ -1586,7 +1586,7 @@ func commit_singleplayer_local_return(adapter: Node, craft_id: String) -> Dictio
 		if not departure_check.get("ok", false) or not departure_check.get("replayed", false): return {"ok":false, "reason":"owner_changed"}
 	var orbit_id := String(Dictionary(travel.get("location_orbits", {})).get(travel.location_id, ""))
 	var body_id := String(Dictionary(Dictionary(travel.get("orbits", {})).get(orbit_id, {})).get("body_id", ""))
-	var layout: Dictionary = ORBIT_LAYOUT.build(body_id)
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(body_id)
 	if not layout.get("ok", false) or layout.body_map_id != pose.space_area_id: return {"ok":false, "reason":"area_body_mismatch"}
 	var area_revision: int = _space_combat_state.get_area_revision(pose.space_area_id)
 	var wing_revision: int = _space_wing_state.get_snapshot().revision
@@ -1760,7 +1760,7 @@ func get_space_radar_contacts(craft_id: String) -> Dictionary:
 		actors[id] = {"id":id, "position":target_pose.position_plane, "faction_id":target_meta.faction_id, "area_id":area_id}
 	var opaque: Array = []
 	if area_id.begins_with("orbit_approach:"):
-		var layout: Dictionary = ORBIT_LAYOUT.build(area_id.trim_prefix("orbit_approach:").uri_decode())
+		var layout: Dictionary = ORBIT_LAYOUT.build_cached(area_id.trim_prefix("orbit_approach:").uri_decode())
 		if not layout.get("ok", false) or layout.body_map_id != area_id: return {"ok":false, "reason":"invalid_area"}
 		for cell in layout.body_cells: opaque.append(SPACE_GRID.from_offset(cell))
 	var collected: Dictionary = SPACE_TARGETING.collect_contacts({"actors":actors, "opaque_cells":opaque}, faction)
@@ -1874,7 +1874,7 @@ func preview_surface_approach(craft_id: String, location_id: String, expected_fl
 	var body: Dictionary = Dictionary(travel.get("bodies", {})).get(body_id, {})
 	if String(body.get("id", "")) != body_id or not ORBIT_SURFACE_LOCATIONS.contains(body, location_id):
 		return {"ok":false, "reason":"not_surface_destination"}
-	var layout: Dictionary = ORBIT_LAYOUT.build(body_id)
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(body_id)
 	if not layout.get("ok", false) or layout.body_map_id != snapshot.space_area_id: return {"ok":false, "reason":"area_body_mismatch"}
 	if _space_combat_state.get_area_revision(snapshot.space_area_id) != expected_area_revision: return {"ok":false, "reason":"stale_area_revision"}
 	if _space_wing_state.get_snapshot().revision != expected_wing_revision: return {"ok":false, "reason":"stale_wing_revision"}
@@ -1934,7 +1934,7 @@ func preview_surface_reactivation(craft_id: String, location_id: String, target_
 	var body: Dictionary = Dictionary(travel.get("bodies", {})).get(body_id, {})
 	if body_id.is_empty() or String(body.get("id", "")) != body_id or not ORBIT_SURFACE_LOCATIONS.contains(body, location_id):
 		return {"ok":false, "reason":"not_surface_destination"}
-	var layout: Dictionary = ORBIT_LAYOUT.build(body_id)
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(body_id)
 	if not layout.get("ok", false) or layout.body_map_id != snapshot.space_area_id: return {"ok":false, "reason":"area_body_mismatch"}
 	if _space_combat_state.get_area_revision(snapshot.space_area_id) != expected_area_revision: return {"ok":false, "reason":"stale_area_revision"}
 	if _space_wing_state.get_snapshot().revision != expected_wing_revision: return {"ok":false, "reason":"stale_wing_revision"}
@@ -1984,7 +1984,7 @@ func preview_warp_departure(craft_id: String, target_orbit_id: String, expected_
 	if body_id.is_empty(): return {"ok":false, "reason":"invalid_source_orbit"}
 	if String(target.get("body_id", "")) == body_id: return {"ok":false, "reason":"already_in_orbit"}
 	var body: Dictionary = Dictionary(travel.get("bodies", {})).get(body_id, {})
-	var layout: Dictionary = ORBIT_LAYOUT.build(body_id)
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(body_id)
 	if String(body.get("id", "")) != body_id or not layout.get("ok", false) or layout.body_map_id != snapshot.space_area_id:
 		return {"ok":false, "reason":"area_body_mismatch"}
 	if _space_combat_state.get_area_revision(snapshot.space_area_id) != expected_area_revision: return {"ok":false, "reason":"stale_area_revision"}
@@ -2108,7 +2108,7 @@ func request_singleplayer_space_move(command: Dictionary) -> Dictionary:
 	if not is_equal_approx(float(profile.mass), float(pose.mass)): return {"ok":false, "reason":"flight_mass_mismatch"}
 	var area_id: String = pose.space_area_id
 	if not area_id.begins_with("orbit_approach:"): return {"ok":false, "reason":"invalid_area"}
-	var layout: Dictionary = ORBIT_LAYOUT.build(area_id.trim_prefix("orbit_approach:").uri_decode())
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(area_id.trim_prefix("orbit_approach:").uri_decode())
 	if not layout.get("ok", false) or layout.body_map_id != area_id: return {"ok":false, "reason":"invalid_area"}
 	var orbit: Dictionary = Dictionary(travel.get("orbits", {})).get(String(travel.get("orbit_id", "")), {})
 	if String(orbit.get("body_id", "")) != String(layout.body_id): return {"ok":false, "reason":"area_body_mismatch"}
@@ -2355,7 +2355,7 @@ func commit_space_fleet_motion(proposals: Array[Dictionary], tick: int, world: D
 		if not local_id.begins_with("orbit_approach:") and not local_id.begins_with("atmosphere:"): return {"ok":false, "reason":"invalid_area"}
 		if local_id.begins_with("orbit_approach:") and not _fixture_area_blockers.has(local_id):
 			var body_id := local_id.trim_prefix("orbit_approach:").uri_decode()
-			var layout: Dictionary = ORBIT_LAYOUT.build(body_id)
+			var layout: Dictionary = ORBIT_LAYOUT.build_cached(body_id)
 			if not layout.get("ok", false) or layout.body_map_id != local_id: return {"ok":false, "reason":"invalid_area"}
 			var body_cells: Array[Vector2i] = []
 			for offset in layout.body_cells: body_cells.append(SPACE_GRID.from_offset(offset))
@@ -10967,7 +10967,7 @@ func admit_campaign_space_contacts(craft_id: String, authority_context: Dictiona
 		if _space_combat_state.get_actor(id) != null or _space_combat_state.get_inactive_actor(id) != null or not _space_combat_state.get_ship_systems(id).is_empty(): return {"ok":false, "reason":"contact_already_exists"}
 	var pose: Dictionary = player.get_snapshot()
 	if pose.get("coordinate_frame") != "local" or pose.get("motion_mode") != "tactical" or not String(pose.get("space_area_id", "")).begins_with("orbit_approach:"): return {"ok":false, "reason":"invalid_encounter_area"}
-	var layout: Dictionary = ORBIT_LAYOUT.build(String(pose.space_area_id).trim_prefix("orbit_approach:").uri_decode())
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(String(pose.space_area_id).trim_prefix("orbit_approach:").uri_decode())
 	if not layout.get("ok", false) or layout.body_map_id != pose.space_area_id: return {"ok":false, "reason":"invalid_encounter_area"}
 	var center: Vector2i = SPACE_GRID.HEX.round_axial(SPACE_GRID.HEX.plane_to_axial(pose.position_plane))
 	var candidates: Array[Vector2i] = []
@@ -11021,7 +11021,7 @@ func request_campaign_space_engage(craft_id: String, authority_context: Dictiona
 	if player == null or enemy == null or _singleplayer_space_travel_owner == null or _singleplayer_space_travel_owner.get_flight_state(craft_id) != player or not is_instance_valid(_base_personnel_owner) or not _base_personnel_owner.is_pilot_aboard(craft_id): return {"ok":false, "reason":"player_unavailable"}
 	var pose: Dictionary = player.get_snapshot(); var target: Dictionary = enemy.get_snapshot()
 	if pose.space_area_id != target.space_area_id or pose.coordinate_frame != "local": return {"ok":false, "reason":"different_area"}
-	var layout: Dictionary = ORBIT_LAYOUT.build(String(pose.space_area_id).trim_prefix("orbit_approach:").uri_decode())
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(String(pose.space_area_id).trim_prefix("orbit_approach:").uri_decode())
 	if not layout.get("ok", false) or layout.body_map_id != pose.space_area_id: return {"ok":false, "reason":"invalid_encounter_area"}
 	var opaque: Array = []
 	for cell in layout.body_cells: opaque.append(SPACE_GRID.from_offset(cell))
@@ -11058,7 +11058,7 @@ func _advance_campaign_hostile_fire(craft_id: String) -> void:
 	if hostile == null or player == null or source.is_empty() or target_systems.is_empty() or float(source.state.hull) <= 0.0 or float(target_systems.state.hull) <= 0.0: return
 	var a: Dictionary = hostile.get_snapshot(); var b: Dictionary = player.get_snapshot()
 	if a.coordinate_frame != "local" or a.space_area_id != b.space_area_id: return
-	var layout: Dictionary = ORBIT_LAYOUT.build(String(a.space_area_id).trim_prefix("orbit_approach:").uri_decode())
+	var layout: Dictionary = ORBIT_LAYOUT.build_cached(String(a.space_area_id).trim_prefix("orbit_approach:").uri_decode())
 	if not layout.get("ok", false) or layout.body_map_id != a.space_area_id: return
 	var opaque: Array = []
 	for cell in layout.body_cells: opaque.append(SPACE_GRID.from_offset(cell))

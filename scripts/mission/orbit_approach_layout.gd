@@ -60,7 +60,7 @@ static func build_cached(body_id: String) -> Dictionary:
 	return result
 
 static func gate_cells(body_id: String) -> Array[Vector2i]:
-	var result := build(body_id)
+	var result := build_cached(body_id)
 	var cells: Array[Vector2i] = []
 	if bool(result.get("ok", false)): cells.assign(result.gate_cells)
 	return cells

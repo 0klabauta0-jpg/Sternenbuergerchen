@@ -5,8 +5,8 @@ extends RefCounted
 ## Lebenszeit: genau eine Controller-/Ortsinstanz (Missionsszene der Sitzung). Nicht gespeichert, nicht repliziert.
 ## Owner-Grenze: kein Node, keine Signale, kein Senden. Der Controller sendet ueber SimulationRoot, verteilt
 ## network_command_result_received nach source_context und setzt _last_command_text/_update_ui.
-## Bekannter Befund (bewusst unveraendert): ausstehende Truppbefehle haben keinen Timeout; geht die Hostantwort
-## verloren, bleibt der Trupp bis zum Szenenende gesperrt. Kein Reset bei Rejoin (reset() steht bereit).
+## Ausstehende Truppbefehle laufen wie Schiffsbefehle nach PENDING_TIMEOUT_SECONDS ab (Review 04.12. MP4,
+## docs/tasks/MEHRSPIELER_MP_C1_2026_12_05.md). Kein Reset bei Rejoin (reset() steht bereit).
 ## Task: docs/tasks/MISSIONSCONTROLLER_AUFTEILUNG_2026_11_30.md
 
 const AIR_DEFENSE_PLAN = preload("res://scripts/mission/air_defense_approach_plan.gd")
@@ -17,6 +17,7 @@ const APPROACH_ANGLES: PackedStringArray = ["NW", "NE", "SW", "SE"]
 var _network_dropship_command_sequence: int = 0
 var _network_fireteam_command_sequence: int = 0
 var _pending_network_fireteam_commands: Dictionary = {}
+var _pending_network_fireteam_remaining_seconds: Dictionary = {}
 var _network_fireteam_command_feedback: Dictionary = {}
 var _pending_network_dropship_commands_by_craft: Dictionary = {}
 var _network_dropship_feedback_by_craft: Dictionary = {}
@@ -107,8 +108,17 @@ func apply_dropship_cards(incoming_cards: Array) -> bool:
 ## und unterliegen im selben Aufruf dem Feedback-Abbau. Rueckgabe {"expired": Array[String], "changed": bool}.
 func advance(delta: float) -> Dictionary:
 	var expired_craft_ids: Array[String] = []
-	if delta <= 0.0 or (_pending_network_dropship_commands_by_craft.is_empty() and _network_dropship_feedback_by_craft.is_empty()):
-		return {"expired": expired_craft_ids, "changed": false}
+	var expired_fireteam_ids: Array[String] = []
+	if delta <= 0.0 or (_pending_network_dropship_commands_by_craft.is_empty() and _network_dropship_feedback_by_craft.is_empty() and _pending_network_fireteam_remaining_seconds.is_empty()):
+		return {"expired": expired_craft_ids, "expired_fireteams": expired_fireteam_ids, "changed": false}
+	for fireteam_id_variant in _pending_network_fireteam_remaining_seconds.keys():
+		var remaining: float = float(_pending_network_fireteam_remaining_seconds[fireteam_id_variant]) - delta
+		if remaining > 0.0:
+			_pending_network_fireteam_remaining_seconds[fireteam_id_variant] = remaining
+		else:
+			expired_fireteam_ids.append(String(fireteam_id_variant))
+	for fireteam_id in expired_fireteam_ids:
+		_expire_fireteam(fireteam_id)
 	for craft_id_variant in _pending_network_dropship_commands_by_craft.keys():
 		var craft_id: String = String(craft_id_variant)
 		var pending: Dictionary = Dictionary(_pending_network_dropship_commands_by_craft.get(craft_id, {}))
@@ -132,7 +142,7 @@ func advance(delta: float) -> Dictionary:
 			_network_dropship_feedback_by_craft[craft_id] = feedback
 	for craft_id in expired_feedback_craft_ids:
 		_network_dropship_feedback_by_craft.erase(craft_id)
-	return {"expired": expired_craft_ids, "changed": not expired_craft_ids.is_empty() or not expired_feedback_craft_ids.is_empty()}
+	return {"expired": expired_craft_ids, "expired_fireteams": expired_fireteam_ids, "changed": not expired_craft_ids.is_empty() or not expired_feedback_craft_ids.is_empty() or not expired_fireteam_ids.is_empty()}
 
 
 func replace_dropship_pending(values: Dictionary) -> void:
@@ -188,6 +198,7 @@ func next_fireteam_command_id(peer_id: int, fireteam_id: String, command_type: S
 
 func begin_fireteam(fireteam_id: String, command: Dictionary) -> void:
 	_pending_network_fireteam_commands[fireteam_id] = command.duplicate(true)
+	_pending_network_fireteam_remaining_seconds[fireteam_id] = PENDING_TIMEOUT_SECONDS
 
 
 func is_fireteam_pending(fireteam_id: String) -> bool:
@@ -201,6 +212,7 @@ func apply_fireteam_result(result: Dictionary) -> Dictionary:
 	var pending: Dictionary = Dictionary(_pending_network_fireteam_commands.get(fireteam_id, {}))
 	if not pending.is_empty() and (command_id.is_empty() or String(pending.get("command_id", "")) == command_id):
 		_pending_network_fireteam_commands.erase(fireteam_id)
+		_pending_network_fireteam_remaining_seconds.erase(fireteam_id)
 	var accepted: bool = bool(result.get("accepted", false))
 	var command_type: String = String(result.get("command_type", pending.get("command_type", "move"))).strip_edges().to_lower()
 	var reason: String = String(result.get("reason", "")).strip_edges()
@@ -218,6 +230,23 @@ func apply_fireteam_result(result: Dictionary) -> Dictionary:
 	return _network_fireteam_command_feedback
 
 
+func _expire_fireteam(fireteam_id: String) -> void:
+	var pending: Dictionary = Dictionary(_pending_network_fireteam_commands.get(fireteam_id, {}))
+	_pending_network_fireteam_commands.erase(fireteam_id)
+	_pending_network_fireteam_remaining_seconds.erase(fireteam_id)
+	var command_type: String = String(pending.get("command_type", "move")).strip_edges().to_lower()
+	_network_fireteam_command_feedback = {
+		"status": "blocked",
+		"accepted": false,
+		"fireteam_id": fireteam_id,
+		"command_type": command_type,
+		"reason": "host_timeout",
+		"compact_line": "%s %s HOST TIMEOUT" % [command_type.to_upper(), fireteam_id.to_upper()],
+		"read_only": true,
+		"ui_sets_gameplay_truth": false,
+	}
+
+
 func fireteam_feedback() -> Dictionary:
 	return _network_fireteam_command_feedback.duplicate(true)
 
@@ -226,6 +255,7 @@ func reset() -> void:
 	_network_dropship_command_sequence = 0
 	_network_fireteam_command_sequence = 0
 	_pending_network_fireteam_commands = {}
+	_pending_network_fireteam_remaining_seconds = {}
 	_network_fireteam_command_feedback = {}
 	_pending_network_dropship_commands_by_craft = {}
 	_network_dropship_feedback_by_craft = {}
@@ -249,7 +279,8 @@ static func card_satisfies_pending(card: Dictionary, pending: Dictionary) -> boo
 		"clear_lz":
 			return not bool(card.get("has_lz_position", false))
 		"set_dropship_approach":
-			return sanitize_approach_angle_name(String(card.get("approach_angle", ""))) == sanitize_approach_angle_name(String(payload.get("approach_angle", "")))
+			# Bei laufender Absetzfolge haelt der Host die Wahl im Folgewinkel; approach_angle ist dann der geflogene Winkel (C1).
+			return sanitize_approach_angle_name(String(card.get("next_approach_angle", card.get("approach_angle", "")))) == sanitize_approach_angle_name(String(payload.get("approach_angle", "")))
 		"set_dropship_approach_style":
 			return AIR_DEFENSE_PLAN.sanitize_style(String(card.get("approach_style", ""))) == AIR_DEFENSE_PLAN.sanitize_style(String(payload.get("approach_style", "")))
 		"set_dropship_approach_path":
@@ -259,7 +290,8 @@ static func card_satisfies_pending(card: Dictionary, pending: Dictionary) -> boo
 		"call_dropship":
 			return String(card.get("state", "")).strip_edges().to_lower() != "waiting"
 		"return_dropship":
-			return String(card.get("state", "")).strip_edges().to_lower().begins_with("to_")
+			# Nur der Rueckweg bestaetigt die Rueckkehr; to_mission ist der Anflug (MP8).
+			return String(card.get("state", "")).strip_edges().to_lower() in ["to_fob", "to_homebase"]
 	return false
 
 

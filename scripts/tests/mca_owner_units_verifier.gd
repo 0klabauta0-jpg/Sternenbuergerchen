@@ -124,7 +124,9 @@ func _test_receipts_fireteam() -> void:
 	r.begin_fireteam("blue", {"command_id": id1, "command_type": "move"})
 	_check(r.is_fireteam_pending("blue"), "E1 Trupp pending")
 	r.advance(60.0)
-	_check(r.is_fireteam_pending("blue"), "E1 Trupp ohne Timeout (bekannter Befund, unveraendert)")
+	# Review 04.12. MP4 (docs/tasks/MEHRSPIELER_MP_C1_2026_12_05.md): Truppbefehle laufen jetzt wie Schiffsbefehle ab.
+	_check(not r.is_fireteam_pending("blue"), "E1 Trupp laeuft nach der Zeitgrenze ab (MP4)")
+	r.begin_fireteam("blue", {"command_id": id1, "command_type": "move"})
 	var stale: Dictionary = r.apply_fireteam_result({"accepted": true, "fireteam_id": "blue", "command_id": "fremd", "command_type": "move"})
 	_check(r.is_fireteam_pending("blue") and stale.compact_line == "MOVE BLUE HOST OK", "E1 fremde Trupp-Quittung loest nicht")
 	var feedback: Dictionary = r.apply_fireteam_result({"accepted": false, "fireteam_id": "BLUE", "command_id": id1, "reason": "peer_team_mismatch"})
