@@ -4405,10 +4405,88 @@ func _show_star_map_after_liftoff(seconds: float) -> void:
 	_liftoff_wait_serial += 1
 	var serial: int = _liftoff_wait_serial
 	var view_before: String = _current_meta_view
+	_end_liftoff_warp()
+	_request_liftoff_warp_scene()
 	# Manuelle Pause: Timer pausierbar (process_always=false), damit die Sternkarte nicht vor Ende des angehaltenen Abflugs kommt.
 	get_tree().create_timer(seconds, false).timeout.connect(func() -> void:
 		if serial == _liftoff_wait_serial and _current_meta_view == view_before:
-			_show_star_map())
+			_play_liftoff_warp(serial, view_before))
+
+
+## E5 (05.12.2026): Nach dem Abheben geht das Schiff in den Warp (Übergang, nur Anzeige), dann erscheint unter dem Blitz die
+## Sternkarte. Überspringen (Klick/Esc) zeigt die Sternkarte sofort; bei „Bewegungen reduzieren“ entfällt der Übergang.
+## Die Szene lädt während des Abhebens im Hintergrund; der Regelzustand (Flug) ist davon unberührt.
+const LIFTOFF_WARP_SCENE_PATH: String = "res://scenes/ui/transition_warp.tscn"
+const LIFTOFF_WARP_SECONDS: float = 1.8
+const LIFTOFF_WARP_FADE_SECONDS: float = 0.3
+const LIFTOFF_WARP_LAYER: int = 120
+var _liftoff_warp_layer: CanvasLayer = null
+var _liftoff_warp_requested: bool = false
+
+
+func _request_liftoff_warp_scene() -> void:
+	if UiMotion.is_reduced() or _liftoff_warp_requested or ResourceLoader.has_cached(LIFTOFF_WARP_SCENE_PATH):
+		return
+	_liftoff_warp_requested = ResourceLoader.load_threaded_request(LIFTOFF_WARP_SCENE_PATH, "PackedScene") == OK
+
+
+func _liftoff_warp_scene() -> PackedScene:
+	if _liftoff_warp_requested:
+		_liftoff_warp_requested = false
+		return ResourceLoader.load_threaded_get(LIFTOFF_WARP_SCENE_PATH) as PackedScene # nach 2,5 s Abheben längst fertig
+	return load(LIFTOFF_WARP_SCENE_PATH) as PackedScene
+
+
+func is_liftoff_warp_active() -> bool:
+	return get_liftoff_warp() != null
+
+
+func get_liftoff_warp() -> Control:
+	if not is_instance_valid(_liftoff_warp_layer) or _liftoff_warp_layer.get_child_count() == 0:
+		return null
+	return _liftoff_warp_layer.get_child(0) as Control
+
+
+func _play_liftoff_warp(serial: int, view_before: String) -> void:
+	var packed: PackedScene = null if UiMotion.is_reduced() else _liftoff_warp_scene()
+	var warp: Control = packed.instantiate() as Control if packed != null else null
+	if warp == null:
+		_show_star_map()
+		return
+	if not is_instance_valid(_liftoff_warp_layer):
+		_liftoff_warp_layer = CanvasLayer.new()
+		_liftoff_warp_layer.name = "LiftoffWarpLayer"
+		_liftoff_warp_layer.layer = LIFTOFF_WARP_LAYER
+		_liftoff_warp_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_liftoff_warp_layer)
+	warp.set("duration", LIFTOFF_WARP_SECONDS)
+	warp.set("fade_out_at_end", false) # endet auf dem Blitz; darunter wechselt die Ansicht
+	warp.set("free_on_finish", false)
+	_liftoff_warp_layer.add_child(warp)
+	warp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	warp.connect("finished", func(_skipped: bool) -> void:
+		if serial == _liftoff_wait_serial and _current_meta_view == view_before:
+			_show_star_map()
+		_fade_out_liftoff_warp(warp))
+	warp.call("play")
+
+
+func _fade_out_liftoff_warp(warp: Control) -> void:
+	if not is_instance_valid(warp):
+		return
+	warp.mouse_filter = Control.MOUSE_FILTER_IGNORE # die Sternkarte darunter ist schon bedienbar
+	var tween: Tween = warp.create_tween()
+	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_property(warp, "modulate:a", 0.0, LIFTOFF_WARP_FADE_SECONDS)
+	tween.finished.connect(warp.queue_free)
+
+
+func _end_liftoff_warp() -> void:
+	if not is_instance_valid(_liftoff_warp_layer):
+		return
+	for child: Node in _liftoff_warp_layer.get_children():
+		_liftoff_warp_layer.remove_child(child)
+		child.queue_free()
 
 
 func _on_homebase_mission_start_requested() -> void:

@@ -114,16 +114,23 @@ func was_skipped() -> bool:
 
 ## Startet den Übergang. Bei reduzierter Bewegung endet er sofort.
 func play() -> void:
+	play_from(0.0)
+
+
+## Startet den Übergang mitten im Verlauf (z. B. 0.8: nur Warp-Eintritt und Blitz, für das Ende eines Ladebildschirms).
+## Die Restdauer ist der passende Anteil von `duration` (bei 0.8 und 2 s also 0,4 s). Bei reduzierter Bewegung endet er sofort.
+func play_from(start_progress: float) -> void:
 	if _done or _playing:
 		return
 	if UiMotion.is_reduced():
 		_finish(true)
 		return
+	var start: float = clampf(start_progress, 0.0, 0.99)
 	_playing = true
-	progress = 0.0
+	progress = start
 	_tween = create_tween()
 	_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_tween.tween_property(self, "progress", 1.0, clampf(duration, DURATION_MIN, DURATION_MAX))
+	_tween.tween_property(self, "progress", 1.0, clampf(duration, DURATION_MIN, DURATION_MAX) * (1.0 - start))
 	_tween.finished.connect(_finish.bind(false))
 
 

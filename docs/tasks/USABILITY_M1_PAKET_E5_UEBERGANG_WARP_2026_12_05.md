@@ -76,3 +76,85 @@ Die Prüfung lief in einer eigenen kleinen Prüfkopie mit eigenem Import-Cache. 
 ## Risiken / offen
 - Das Esc-Verbrauchen setzt voraus, dass der Übergang im Baum nach dem Autoload `GlobalEscapeMenu` liegt. Das gilt für die aktuelle Szene und für Kinder davon. Ein Einbau in einen Autoload-CanvasLayer muss das erneut prüfen.
 - Im Spiel ist der Übergang noch nicht zu sehen, bis eine Einbaustelle ihn aufruft.
+
+## Einbau (05.12.2026, Folgeauftrag des Dirigenten)
+Der Übergang ist jetzt an zwei Stellen eingebaut. Er bleibt reine Anzeige und berührt keinen Spielzustand.
+
+### Ziel und Zustandsbesitz
+- Nutzerwunsch: Am Ende des Ladens blitzt der helle Warppunkt auf. Nach dem Abheben an der Basis geht das Schiff in den Warp, danach kommt die Sternkarte.
+- Der Zustandsbesitz bleibt unverändert. Der Ladedienst besitzt weiter den Ladevorgang, `meta_layer_flow` die Ansicht, die Laufzeit den Flug. Der Übergang wird nur angezeigt und danach entfernt.
+
+### Umfang
+- `scripts/ui/transition_warp.gd`: neu ist `play_from(start_progress)`. Die Restdauer ist der passende Anteil von `duration`; `play()` ruft `play_from(0.0)` auf.
+- **Ende des Ladebildschirms** (`scripts/ui/scene_loading_service.gd`):
+  - `change_scene` stößt das Laden der Übergangsszene im Hintergrund an (`load_threaded_request`).
+  - Wenn die Nachlaufphase endet und der Ladebildschirm sichtbar war, ruft der Dienst erst `_finish` auf und meldet `loading_finished`. Erst danach legt er den Übergang auf einer eigenen CanvasLayer (201) über die neue Szene und startet `play_from(0.8)`. Der Lauf dauert 0,4 s: Warplinien, Blitz, Ausblenden.
+  - Ist die Übergangsszene noch nicht fertig geladen, entfällt der Blitz. Es gibt kein Warten und kein Laden auf dem Hauptfaden.
+  - Bei reduzierter Bewegung entfällt er ebenfalls.
+  - Für Prüfer gibt es `is_finish_warp_active()` und `get_finish_warp()`.
+- **Abheben → Sternkarte** (`scripts/meta/meta_layer_flow.gd`, `_show_star_map_after_liftoff`):
+  - Während des Abhebens (bis 2,5 s) lädt die Übergangsszene im Hintergrund.
+  - Danach läuft der Warp mit 1,8 s und `fade_out_at_end = false` auf CanvasLayer 120. Bei `finished` erscheint die Sternkarte unter dem Blitz, der dann in 0,3 s ausblendet.
+  - Überspringen zeigt die Sternkarte sofort.
+  - Wechselt die Ansicht oder beginnt ein neuer Abflug, entfällt der verspätete Wechsel wie bisher (Seriennummer). Ein laufender Übergang wird dabei entfernt.
+  - Bei reduzierter Bewegung kommt die Sternkarte wie bisher sofort.
+  - Für Prüfer gibt es `is_liftoff_warp_active()` und `get_liftoff_warp()`.
+
+### Nicht-Ziele
+- Kein Einbau beim Quantensprung auf der Sternkarte (Einbaustelle 3). `star_map_canvas.gd` gehört der Warp-Sternkarten-Sitzung.
+- Keine Änderung an Hauptmenü, Karten oder Generator.
+
+### Akzeptanz
+- Der Blitz kommt erst, wenn die Zielszene steht, nie während `is_loading()`. Das Laden wird nicht länger: `loading_finished` kommt im selben Bild wie vorher.
+- Der Übergang endet nach höchstens 2,5 s, lässt sich mit Klick oder Esc überspringen und entfällt bei reduzierter Bewegung.
+- Nach dem Abheben folgt der Warp und darunter die Sternkarte. Danach ist der Übergang entfernt.
+
+### Prüfung
+- Neuer Prüfer `scripts/tests/transition_warp_e5_einbau_verifier.gd` (headless, unter 5 s) prüft den Ladebildschirm in vier Fällen:
+  - kalt: ohne Blitz, ohne Wartezeit
+  - warm: Blitz im Bild von `loading_finished`, Verlauf ab 0,8, Blitz erreicht, Ende nach 0,4 s
+  - Klick überspringt
+  - reduzierte Bewegung: ohne Blitz
+
+  Mit `-- --shots=<ordner>` und ohne `--headless` entstehen Bildbelege.
+- `boarding_liftoff_d12_verifier` ist erweitert:
+  - Der Warp beginnt nach dem Abheben (höchstens 2,5 s).
+  - Die Sternkarte erscheint erst danach unter dem Blitz und höchstens 2,5 s nach Warpbeginn.
+  - Danach ist der Übergang entfernt.
+  - Im Ableger mit reduzierter Bewegung gibt es keinen Übergang.
+- Die alte Zeitgrenze „Sternkarte ≤ 2,6 s nach Start“ ist ersetzt. Sie gilt jetzt für den Warpbeginn, weil der Übergang dazwischenliegt.
+
+### Risiken / offen
+- Esc verbraucht der Ladeende-Blitz nur, wenn die neue Szene Esc nicht schon vorher in `_input` behandelt; die aktuelle Szene liegt im Baum hinter den Autoloads. Der Blitz dauert nur 0,4 s und deckt die Szene nicht dauerhaft ab.
+- Beim Abheben kommt die Sternkarte jetzt rund 1,8 s später als vorher (Abheben + Warp). Mit Klick oder Esc lässt sich das abkürzen. Nutzerurteil offen.
+
+### Ergebnisse (05.12.2026)
+Alle Läufe headless, jeweils mit Exit 0 und ohne `SCRIPT ERROR`.
+
+| Prüfer | Ergebnis | Hinweis |
+|---|---|---|
+| `transition_warp_e5_einbau_verifier` | 17/0 | 2 s |
+| `transition_warp_e5_verifier` | 31/0 | |
+| `scene_loading_service_20261127_verifier` | 25/0 | Die 2 `ERROR`-Zeilen stammen vom gewollten Test mit falschem Pfad. |
+| `scene_loading_busy_20261128_verifier` | 26/0 | Mit leerem Profil (eigenes APPDATA). Mit dem echten Profil schlägt Fall 4 fehl, weil dort ein Spielstand liegt und Fortsetzen gelingt. Das ist kein Befund. |
+| `skirmish_prepared_starts_test` | 209/0 | |
+| `campaign_menu_start_test` | 43/0 | |
+| `boarding_liftoff_d12_verifier` | 53/0 | Warp ab 2283 ms, Sternkarte 2005 ms danach unter Blitz-Deckung 1,00. |
+| `boarding_liftoff_d12_reduced_verifier` | 36/0 | |
+| `leistung_d6_hb4_20261205_verifier` | 16/0 | Eigenes APPDATA. `load_map` 0,0 ms, `_ready` 16,5 s (Budget 26 s). |
+
+Bildbelege ohne `--headless` (Vulkan, 1920 × 1080) liegen unter [docs/qa/usability_m1_paket_e5_einbau_20261205/](../qa/usability_m1_paket_e5_einbau_20261205/). Ich habe die Bilder angesehen:
+- `ladeende_0_ladebildschirm`: Der Ladebildschirm steht bei 90 % mit „Spielwelt wird aufgebaut“.
+- `ladeende_1_warplinien`: Warplinien in Knochenweiß und Cyan, die gestreckte Silhouette vor dem hellen Warppunkt.
+- `ladeende_2_blitz`: Eine knochenweiße Fläche, die Linien sind nur noch schwach zu sehen.
+- `ladeende_3_ausblenden`: Der Übergang wird durchsichtig, darunter ist die Zielszene mit ihrer Beschriftung zu erkennen.
+- `ladeende_4_zielszene`: Nur noch die Zielszene ist zu sehen.
+
+Das Abheben an der Basis ist nur strukturell geprüft (D12). Ein Bild aus einer echten Kampagne fehlt, weil kein langer Kampagnenlauf gewünscht ist. Die Einzelbilder des Bauteils zeigen dieselbe Szene; sie liegen unter `docs/qa/usability_m1_paket_e5_20261205/`.
+
+Nebenbefund außerhalb des Auftrags: Der Ladetipp im Bild ist ein englischer Katalogtext („Confirm, Override, …“). Er stammt aus `data/contextual_help_catalog.json` und ist nicht Teil von E5.
+
+Prüfumgebung:
+- Der gemeinsame Import-Cache enthält `warp_hintergrund.png` noch nicht. Deshalb ist `.godot/imported` hier ein Hardlink-Spiegel des Caches aus `basis-karte-rechteck` und nicht nur eine Junction.
+- Die `.ctex` des Hintergrunds habe ich in einer kleinen eigenen Prüfkopie mit eigenem Cache erzeugt und in den Spiegel kopiert. Der gemeinsame Cache bleibt unverändert.
+- Ungetrackte `.import`-Begleitdateien und ausgepackte Modelltexturen sind ebenfalls lesend verlinkt beziehungsweise kopiert. Nichts davon ist eingecheckt.

@@ -22,6 +22,12 @@ const HELP_CATALOG_PATH: String = "res://data/contextual_help_catalog.json"
 const LADEZEIT_LOG_PATH: String = "user://ladezeit.log"
 const WORLD_PREFETCH_SCENE_PATH: String = "res://scenes/meta/meta_layer_test.tscn"
 const BASE_NAV_PATH: String = "res://scripts/meta/base_interior_navigation.gd"
+## E5 (05.12.2026): Am Ende des Ladebildschirms blitzt der helle Warppunkt auf (nur Anzeige). Die Szene des Übergangs lädt im
+## Hintergrund mit; ist sie zum Ende nicht fertig, entfällt der Blitz (kein Warten, kein Laden auf dem Hauptfaden).
+## Der Blitz kommt erst, wenn die Zielszene steht (nach den Bildern der Nachlaufphase); das Laden selbst wird nicht länger.
+const FINISH_WARP_SCENE_PATH: String = "res://scenes/ui/transition_warp.tscn"
+const FINISH_WARP_START: float = 0.8
+const FINISH_WARP_LAYER: int = OVERLAY_LAYER + 1
 const TARGET_TITLES: Dictionary = {
 	"campaign": "Kampagne wird geladen",
 	"kampagne": "Kampagne wird geladen",
@@ -75,6 +81,8 @@ var _bar: ProgressBar = null
 var _percent_label: Label = null
 var _title_label: Label = null
 var _tip_label: Label = null
+var _finish_warp_layer: CanvasLayer = null
+var _finish_warp_requested: bool = false
 
 
 func _ready() -> void:
@@ -132,6 +140,8 @@ func change_scene(path: String, options: Dictionary = {}) -> Error:
 	_call_msec = Time.get_ticks_msec()
 	_pause_old_scene(tree)
 	_request_world_prefetch(path, tree)
+	_end_finish_warp()
+	_request_finish_warp()
 	set_process(true)
 	if bool(options.get("show_immediately", false)):
 		_show_overlay()
@@ -207,7 +217,10 @@ func _process(delta: float) -> void:
 			_frames_left -= 1
 			_update_overlay()
 			if _frames_left <= 0:
+				var warp_after: bool = is_overlay_visible() and not _external_wait
 				_finish(OK)
+				if warp_after:
+					_play_finish_warp()
 				return
 	if _loading:
 		_update_overlay()
@@ -326,6 +339,70 @@ func _fallback_change(path: String) -> Error:
 	ladezeit("Direkter Wechsel (change_scene_to_file) %s Ergebnis %d" % [path, error])
 	loading_finished.emit(path, error)
 	return error
+
+
+# ---------------------------------------------------------------- Warpblitz am Ende (E5)
+
+## Ob gerade der Warpblitz am Ende eines Ladebildschirms läuft (für Prüfer).
+func is_finish_warp_active() -> bool:
+	return is_instance_valid(_finish_warp_layer) and _finish_warp_layer.get_child_count() > 0
+
+
+func get_finish_warp() -> Control:
+	if not is_finish_warp_active():
+		return null
+	return _finish_warp_layer.get_child(0) as Control
+
+
+func _request_finish_warp() -> void:
+	if _finish_warp_requested or ResourceLoader.has_cached(FINISH_WARP_SCENE_PATH) or not ResourceLoader.exists(FINISH_WARP_SCENE_PATH):
+		return
+	_finish_warp_requested = ResourceLoader.load_threaded_request(FINISH_WARP_SCENE_PATH, "PackedScene") == OK
+
+
+## Nur wenn die Übergangsszene schon im Hintergrund fertig geladen ist; sonst kein Blitz.
+func _finish_warp_scene() -> PackedScene:
+	if ResourceLoader.has_cached(FINISH_WARP_SCENE_PATH):
+		return ResourceLoader.load(FINISH_WARP_SCENE_PATH) as PackedScene
+	if not _finish_warp_requested:
+		return null
+	if ResourceLoader.load_threaded_get_status(FINISH_WARP_SCENE_PATH) != ResourceLoader.THREAD_LOAD_LOADED:
+		return null
+	_finish_warp_requested = false
+	return ResourceLoader.load_threaded_get(FINISH_WARP_SCENE_PATH) as PackedScene
+
+
+func _play_finish_warp() -> void:
+	if UiMotion.is_reduced():
+		return
+	var packed: PackedScene = _finish_warp_scene()
+	if packed == null:
+		ladezeit("Warpblitz entfaellt (Uebergang noch nicht geladen)")
+		return
+	if not is_instance_valid(_finish_warp_layer):
+		_finish_warp_layer = CanvasLayer.new()
+		_finish_warp_layer.name = "SceneLoadingFinishWarp"
+		_finish_warp_layer.layer = FINISH_WARP_LAYER
+		_finish_warp_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_finish_warp_layer)
+	_end_finish_warp()
+	var warp: Control = packed.instantiate() as Control
+	if warp == null:
+		return
+	warp.set("fade_out_at_end", true)
+	warp.set("free_on_finish", true)
+	_finish_warp_layer.add_child(warp)
+	warp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	warp.call("play_from", FINISH_WARP_START)
+	ladezeit("Warpblitz am Ende des Ladens")
+
+
+func _end_finish_warp() -> void:
+	if not is_instance_valid(_finish_warp_layer):
+		return
+	for child: Node in _finish_warp_layer.get_children():
+		_finish_warp_layer.remove_child(child)
+		child.queue_free()
 
 
 # ---------------------------------------------------------------- Ladebildschirm

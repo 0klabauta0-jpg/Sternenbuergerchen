@@ -4,6 +4,8 @@ extends SceneTree
 ##     in der 3D-Basis (auch in der Flugdeck-Vorschau) sieht man die Leute zum Schiff gehen.
 ## D2: Nach "Abheben" steigt das Schiff in der 3D-Basis sichtbar (hoeher, kleiner, leicht gekippt), die Sternkarte kommt erst danach
 ##     (hoechstens 2,5 s); mit "Bewegungen reduzieren" sofort. Der Regelzustand (Flug) aendert sich sofort, nur die Ansicht wartet.
+## E5 (05.12.2026): Zwischen Abheben und Sternkarte geht das Schiff in den Warp (TransitionWarp, hoechstens 2,5 s); die Sternkarte
+##     erscheint unter dem Blitz, danach blendet der Uebergang aus. Mit "Bewegungen reduzieren" entfaellt er.
 const SHIP_DETAIL: GDScript = preload("res://scripts/ui/components/ship_detail_panel.gd")
 const START: GDScript = preload("res://scripts/meta/game_start_contract.gd")
 const FLOW: PackedScene = preload("res://scenes/meta/meta_layer_test.tscn")
@@ -233,6 +235,7 @@ func _liftoff(base: Control) -> void:
 			await process_frame
 		check(String(_flow.get("_current_meta_view")) == "star_map" and star_map.visible, "reduzierte Bewegung: Sternkarte sofort")
 		check(not bool(base.call("is_liftoff_running")), "reduzierte Bewegung: keine Abhebe-Darstellung")
+		check(not bool(_flow.call("is_liftoff_warp_active")), "reduzierte Bewegung: kein Warp-Uebergang")
 		return
 	check(String(_flow.get("_current_meta_view")) == "homebase" and not star_map.visible, "direkt nach Abheben: noch die Basis, Sternkarte noch nicht da")
 	# Im Flug (Basisansicht noch offen): Daten und Anzeige sagen, dass alle mitfliegen.
@@ -257,8 +260,18 @@ func _liftoff(base: Control) -> void:
 	check(not roster_wrong, "im Flug steht nirgends im Flugdeck 'Nicht an Bord' (Platz und Personalliste)")
 	var peak := {"running": false, "height": 0.0, "min_scale": 1.0, "tilt": 0.0, "haze": false, "frames": 0, "y0": INF, "y_half": INF, "y_late": INF, "view_h": 0.0}
 	var t_star: int = -1
+	var t_warp: int = -1
+	var warp_flash_at_star := 0.0
+	var warp_max_progress := 0.0
+	var star_before_warp := false
 	var was_homebase_whole_time := true
-	while Time.get_ticks_msec() - t0 < 6000:
+	while Time.get_ticks_msec() - t0 < 8000:
+		var warp: Control = _flow.call("get_liftoff_warp")
+		if warp != null:
+			if t_warp < 0:
+				t_warp = Time.get_ticks_msec() - t0
+				star_before_warp = star_map.visible
+			warp_max_progress = maxf(warp_max_progress, float(warp.get("progress")))
 		var state: Dictionary = base.call("get_liftoff_state")
 		if int(peak.frames) % 25 == 0:
 			print("LIFTOFF_SAMPLE t=%d view=%s state=%s" % [Time.get_ticks_msec() - t0, String(_flow.get("_current_meta_view")), str(state)])
@@ -281,6 +294,8 @@ func _liftoff(base: Control) -> void:
 				was_homebase_whole_time = false
 		if star_map.visible and t_star < 0:
 			t_star = Time.get_ticks_msec() - t0
+			var flash: ColorRect = warp.get_node_or_null("Flash") as ColorRect if warp != null else null
+			warp_flash_at_star = flash.color.a * warp.modulate.a if flash != null else 0.0
 			break
 		await process_frame
 	print("LIFTOFF_PEAK ", peak, " star_map_after_ms=", t_star)
@@ -292,10 +307,18 @@ func _liftoff(base: Control) -> void:
 	check(float(peak.min_scale) < 0.7, "Schiff wird kleiner (Massstab %.2f)" % float(peak.min_scale))
 	check(float(peak.tilt) > 3.0, "Schiff kippt leicht (%.1f Grad)" % float(peak.tilt))
 	check(bool(peak.haze), "sparsamer Abgasdunst laeuft")
-	check(t_star >= 1500 and t_star <= 2600, "Sternkarte erscheint erst nach dem Abheben, nach hoechstens 2,5 s (%d ms)" % t_star)
+	print("LIFTOFF_WARP t_warp=%d t_star=%d max_progress=%.2f flash_at_star=%.2f" % [t_warp, t_star, warp_max_progress, warp_flash_at_star])
+	check(t_warp >= 1500 and t_warp <= 2600, "E5: Warp-Uebergang beginnt nach dem Abheben, nach hoechstens 2,5 s (%d ms)" % t_warp)
+	check(not star_before_warp, "E5: vor dem Warp war die Sternkarte noch nicht sichtbar")
+	check(t_star > t_warp and t_star - t_warp <= 2600, "E5: Sternkarte erscheint nach dem Warp, der hoechstens 2,5 s dauert (%d ms)" % (t_star - t_warp))
+	check(warp_max_progress >= 0.99 and warp_flash_at_star > 0.9, "E5: Sternkarte erscheint unter dem Blitz (Deckung %.2f)" % warp_flash_at_star)
 	check(was_homebase_whole_time, "waehrend des Abhebens war die Sternkarte nicht schon sichtbar")
 	var last: Dictionary = Dictionary(base.call("get_liftoff_state").get("last", {}))
 	for i in 30:
 		await process_frame
 	last = Dictionary(base.call("get_liftoff_state").get("last", {}))
 	check(bool(last.get("finished", false)) or not bool(base.call("is_liftoff_running")), "Abhebe-Darstellung ist am Ende aufgeraeumt")
+	var t_fade := Time.get_ticks_msec()
+	while bool(_flow.call("is_liftoff_warp_active")) and Time.get_ticks_msec() - t_fade < 1000:
+		await process_frame
+	check(not bool(_flow.call("is_liftoff_warp_active")), "E5: Warp-Uebergang ist danach ausgeblendet und entfernt (%d ms)" % (Time.get_ticks_msec() - t_fade))
