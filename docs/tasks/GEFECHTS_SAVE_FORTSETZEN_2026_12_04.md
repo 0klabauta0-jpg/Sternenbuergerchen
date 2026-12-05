@@ -105,6 +105,8 @@ Ergebnisse stehen unten im Abschnitt Nachweis.
 
 Was passiert beim Laden mitten im Feuergefecht? Optionen: (a) exakter Stand inklusive laufender Schüsse und Nachladen, (b) Kampfgedächtnis wird beim Laden bewusst zurückgesetzt (Erkennung beginnt neu, Magazine wie gespeichert), (c) Speichern nur in Feuerpausen (z. B. 10 s ohne Schuss). Empfehlung: (c) zuerst, weil es ohne Tick-genaue Schussbelege auskommt und für Spieler verständlich ist; (a) erst mit vollständigem Kampfblock.
 
+**Entschieden (05.12.2026, Nutzer): Option c.** Speichern nur in einer Feuerpause; (a) und (b) sind nicht gewählt. Umsetzung, Regel und Stufen: `docs/tasks/GEFECHTS_SAVE_FEUERPAUSE_2026_12_05.md`. Damit werden die Punkte 1 (Kampfgedächtnis-Block) und 2 (Munitionsblock) der Liste oben dort für den Teil umgesetzt, der in einer Feuerpause noch besteht; der Folgepunkt `_enemy_reposition_ready_at_tick` (Risiken) gehört ebenfalls dorthin.
+
 ## Nachweis
 
 Alle Läufe headless mit Wegwerfprofil, 04.12.2026, Godot 4.6.2.
