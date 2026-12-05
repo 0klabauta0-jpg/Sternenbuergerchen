@@ -62,7 +62,7 @@ Nicht-Ziele:
 3. Die Sternkarte zeigt am Einsatzort einen Marker mit Lagezeile, z. B. „Einsatz läuft · 1 Trupp · 1 Schiff“. Nur Orte mit eigenen Kräften oder laufendem Einsatz tragen ihn.
 4. Das Ortspanel nennt die Trupps (Name, Personenzahl) und Schiffe bzw. Schiffsgruppen am Ort, genau wie der Controller bzw. die Schiffsliste sie liefern.
 5. „Zum Einsatz: <Ort>“ im Ortspanel zeigt dieselbe Einsatzinstanz mit derselben Uhr.
-6. Ist niemand mehr am Ort und läuft dort kein Einsatz (Eintrag fehlt in `location_runtimes`), verschwinden Marker und Ortspanel-Block.
+6. Ist niemand mehr am Ort und läuft dort kein Auftrag, verschwinden Marker, Plakette, Ortspanel-Block und Basisknopf. Der Eintrag in `location_runtimes` bleibt dabei bestehen (Ortsinstanzen werden im Einzelspieler erst beim nächsten Auftrag am selben Ort ersetzt, nie ausgetragen); entscheidend sind Auftragsstatus und Kräfte am Ort, nicht das Vorhandensein des Eintrags. Geprüft am echten Fall „Heimkehr nach Erfolg“ (Nacharbeit, Kriterium 9).
 7. Aktualisierung über den vorhandenen Takt (Basis-Kopfzeile 0,5 s, Sternkarte bei Sichtbarkeit); Controls werden nur bei geänderter Signatur neu gebaut, keine SceneTree-Suche.
 8. `playtest_einsatz_rueckweg_verifier` endet mit `offen=0`, Exit 0.
 
@@ -87,9 +87,30 @@ Je Prüfer `<godot> --headless --path . -s res://scripts/tests/<name>.gd` mit `A
 ## Risiken und offene Punkte
 
 - Besatzung fliegender Schiffe zwischen Orten wird nicht gezeigt (keine Lesequelle in der Sternkarte).
-- „Einsatz läuft“ gilt bei `job_id`; ein freier Ortsbesuch ohne Auftrag mit eigenen Kräften heißt „Ortsbesuch“. Der Basisknopf heißt in beiden Fällen „Zum Einsatz“.
-- Mehrere gleichzeitig geladene Einsatzorte: Der Basisknopf führt zum zuletzt geführten; die übrigen sind über die Sternkarte erreichbar.
+- Erste Fassung (überholt durch die Nacharbeit): „Einsatz läuft“ galt schon bei gesetzter `job_id`. Das blieb nach Abbruch oder Erfolg stehen, weil die Ortsidentität nie geleert wird.
+- Mehrere gleichzeitige Lagen: siehe Nacharbeit, Kriterium 11.
 - Ein Ort, dessen Sternkartenmarker gesperrt ist (Sperrgrund), trägt keinen Marker; der Ortspanel-Block erscheint trotzdem.
+
+## Nacharbeit nach unabhängiger Prüfung (05.12.2026)
+
+Befund (vom Prüfer in einem eigenen Lauf rot gesehen): Nach `abandon_job` (Auftrag `failed`) stand weiter „Einsatz läuft · 1 Trupp · 1 Schiff“, der Basisknopf blieb sichtbar mit „Zurück zum laufenden Einsatz“. Ursache: Die Projektion wertete nur `job_id` aus dem Ortsmetadatum `singleplayer_mission_identity`; das wird beim Auftragsende nie geleert, und `_release_active_mission` trägt die Ortsinstanz nicht aus. Nach Erfolg und Heimkehr wäre „Zum Einsatz“ dauerhaft geblieben; ein Druck darauf hätte über `focus_location` den erledigten Ort wieder zum aktiven gemacht.
+
+Zustandsbesitz bleibt unverändert: Auftragsstatus bei der Kampagne (`campaign.jobs`), Orte und Schiffe beim Ablauf, Trupps beim Controller. Die Projektion liest den Status aus demselben Snapshot; sie speichert nichts.
+
+**Regel „laufend“:** `campaign.jobs[job_id].status == "active"`. Das ist dasselbe Statuskriterium, mit dem `meta_layer_flow._campaign_location_visit_idle` einen Ort als erledigt erkennt („Auftrag nicht mehr active“). Dessen Zusatzsperre für ein noch nicht zugestelltes Einsatzergebnis (`pending`) betrifft nur die Freigabe der Instanz, nicht die Anzeige, und steht nicht im Snapshot; sie wird nicht übernommen.
+
+Weitere Akzeptanzkriterien:
+
+9. **Echte Fälle:** (a) Landung, Basis, `abandon_job` → Auftrag `failed`; solange Trupp und Schiff noch am Ort sind, heißt die Lage „Kräfte vor Ort · …“, nirgends „Einsatz läuft“; Basisknopf heißt „Zum Ort“, Ortspanel-Knopf „Zum Ort: <Ort>“, beide führen in dieselbe Instanz. (b) Auftrag erfüllt (Daten gesichert, zurück am Schiff), Heimflug und Landung in der Basis → kein Marker, keine Plakette, kein Block, kein Basisknopf, obwohl der Ort in `location_runtimes` steht.
+10. „Einsatz läuft“ und „Zum Einsatz“ nur bei laufendem Auftrag. Ort mit eigenen Kräften ohne laufenden Auftrag (Besuch, Handelsposten, beendeter Auftrag): Plakette „Kräfte vor Ort · …“, Knopf „Zum Ort: <Ort>“, Hinweis passend.
+11. Mehrere Lagen: Ziel des Basisknopfs ist ein laufender Auftrag vor bloßer Anwesenheit (darunter der zuletzt geführte zuerst). Bei mehr als einer Lage führt der Basisknopf in die Sternkarte (dort hat jeder Ort seinen eigenen Knopf); die Leiste zeigt die Zahl der Lagen als Abzeichen, der Hinweis nennt alle Orte. Begründung: Der Name in der ausgeklappten Leiste hat rund 140 px (Leiste 208 px abzüglich Rand, Zeichen und Abstand); „Zum Einsatz: Aschental“ ist bei Schriftgröße 16 breiter und würde abgeschnitten, längere Ortsnamen erst recht.
+12. Der Basisknopf hebt sich ab: eigenes Zeichen (`ziel`, nicht das Flugdeck-Zeichen `mission`) und bei laufendem Auftrag ein grüner Punkt „läuft“ im Grün der Plakette (`UiTokens.GREEN`), ohne globale Stile zu ändern.
+13. Plakette auf der Karte: Sie gehört zur Schildanordnung (`placed`/`_stack_rects`), kein anderes Schild liegt darunter; Breite höchstens 280 px. Bis zu drei Trupps stehen mit Namen darin („● Einsatz läuft · FT1, FT2 · 1 Schiff“), darüber oder wenn die Breite nicht reicht die Anzahl; Schiffe und Schiffsgruppen als Anzahl.
+14. Liegen zwei Orte mit Lage auf derselben Weltkarte, trägt ihr gemeinsamer Marker beide (Zähler über beide Orte, Hinweis je Ort), nicht nur den ersten.
+15. Die Kopfzeile des Blocks im Ortspanel bricht nicht mitten in einer Angabe um („1 Trupp“, „1 Schiff“ bleiben zusammen).
+16. Kosten von `get_location_runtime_snapshot` bei 1, 5 und 10 geladenen Orten gemessen und hier eingetragen.
+
+Prüfung: (a) steht im neuen `playtest_einsatz_rueckweg_abbruch_verifier` (erbt den Hauptprüfer), weil ein Auftrag in einem Kampagnenlauf nicht zugleich abgebrochen und erfüllt werden kann; (b), 11 bis 15 und die Messung stehen im Hauptprüfer. Mehrere Lagen (11, 14) lassen sich ohne zweiten echten Einsatz nicht herstellen; sie werden mit einem nachgebauten Snapshot geprüft und als solche gekennzeichnet.
 
 ## Ergebnis
 

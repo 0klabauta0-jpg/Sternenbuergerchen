@@ -114,10 +114,16 @@ vor der Außenklickfläche. Auswahl und Detailöffnung des ersten Auftrags schließe
 die App nicht; Annahme läuft über den bestehenden Campaigncommand.
 
 ## Basisleiste: Zum Einsatz (Nutzerentscheidung 05.12.2026)
-Solange ein geladener Ort einen laufenden Auftrag oder eigene Kraefte hat, steht ganz oben
-in der Basisleiste der Eintrag "Zum Einsatz". Er fuehrt ueber den vorhandenen Befehl
-focus_location in genau diese Einsatzinstanz zurueck (zuletzt gefuehrter Einsatz, sonst der
-erste Ort mit eigenen Kraeften): keine neue Instanz, dieselbe Uhr. Der Hinweis nennt den Ort.
-Ohne laufenden Einsatz ist der Eintrag nicht sichtbar. Quelle ist die Leseprojektion
+Solange ein geladener Ort einen laufenden Auftrag (Status active) oder eigene Kraefte hat,
+steht ganz oben in der Basisleiste ein eigener Eintrag mit eigenem Zeichen (ziel). Bei laufendem
+Auftrag heisst er "Zum Einsatz" und traegt einen gruenen Punkt "laeuft"; sind nur Kraefte ohne
+laufenden Auftrag dort, heisst er "Zum Ort". Er fuehrt ueber den vorhandenen Befehl
+focus_location in genau diese Instanz zurueck: keine neue Instanz, dieselbe Uhr. Ziel ist ein
+laufender Auftrag vor blosser Anwesenheit, darunter der zuletzt gefuehrte zuerst. Der Hinweis
+nennt den Ort. Gibt es mehr als eine Lage, zeigt der Eintrag ihre Zahl als Abzeichen, der
+Hinweis nennt alle Orte, und ein Klick oeffnet die Sternkarte (dort hat jeder Ort seinen Knopf);
+fuer "Zum Einsatz: <Ort>" ist der Name in der Leiste zu schmal.
+Ist niemand mehr dort und laeuft kein Auftrag, ist der Eintrag nicht sichtbar, auch wenn die
+Ortsinstanz geladen bleibt. Quelle ist die Leseprojektion
 location_runtimes des Ablaufs; die Leiste speichert keinen Einsatzzustand und aktualisiert
 im vorhandenen Kopfzeilentakt.
