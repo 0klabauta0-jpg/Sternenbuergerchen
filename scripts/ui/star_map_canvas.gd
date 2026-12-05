@@ -1253,6 +1253,7 @@ func _draw() -> void:
 	# Kurslinie ueber den Ortsmarkern (O9 Korrektur 4), Schilder darueber.
 	_draw_preview_course()
 	_draw_location_labels()
+	_draw_presence_marks()
 	_draw_home_marker()
 	_draw_ship_marks()
 	if _selection_active and _selection_start.distance_to(_selection_end) >= 6.0:
@@ -1812,6 +1813,32 @@ func _draw_location_labels() -> void:
 		draw_string(ThemeDB.fallback_font, Vector2(x, rect.get_center().y + 5.0), String(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
 
 
+## Lage eigener Kraefte (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): gruener Ring am Ortsmarker und darunter eine Plakette mit der
+## Lagezeile (z. B. "Einsatz läuft · 1 Trupp · 1 Schiff"); unter dem Ortsschild, wenn es sichtbar ist. Liest nur "presence" des Orts-Snapshots.
+func _draw_presence_marks() -> void:
+	var labels := get_location_labels()
+	var font: Font = ThemeDB.fallback_font
+	for id in _location_buttons:
+		var presence: Dictionary = Dictionary(Dictionary(_locations.get(id, {})).get("presence", {}))
+		if presence.is_empty(): continue
+		var point := _location_anchor(String(id))
+		draw_arc(point, 11.0, 0.0, TAU, 32, UiTokens.GREEN, 2.0, true)
+		var text := String(presence.get("line", ""))
+		if text.is_empty(): continue
+		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
+		var pill := Rect2(Vector2.ZERO, Vector2(text_size.x + 34.0, PLATE_HEIGHT))
+		var label: Dictionary = Dictionary(labels.get(id, {}))
+		if bool(label.get("visible", false)):
+			var above: Rect2 = label.rect
+			pill.position = Vector2(above.position.x, above.end.y + 4.0)
+		else:
+			pill.position = point + Vector2(-pill.size.x * 0.5, 16.0)
+		pill.position = pill.position.clamp(Vector2.ZERO, (size - pill.size).max(Vector2.ZERO))
+		draw_style_box(_plate_box(UiTokens.GREEN), pill)
+		draw_circle(Vector2(pill.position.x + 14.0, pill.get_center().y), 4.0, UiTokens.GREEN, true, -1.0, true)
+		draw_string(font, Vector2(pill.position.x + 24.0, pill.get_center().y + 5.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
+
+
 ## Strichzeichen aus UiShellIcons in Farbe color zeichnen (fehlt die Datei, wird nichts gezeichnet).
 func _draw_icon(icon_id: String, rect: Rect2, color: Color) -> void:
 	var texture: Texture2D = ICONS.get_icon(icon_id)
@@ -2349,9 +2376,11 @@ func set_location_snapshot(locations: Dictionary) -> void:
 		# Paket O9: keine Schriftzeichen als Marker; die Leinwand zeichnet Marker und Schild selbst.
 		button.text=""
 		button.disabled=not bool(data.get("available",false))
-		button.tooltip_text=_location_label_text(String(id))+"\n"+(COURSE_SITE_HINT if bool(data.get("course_target",false)) else String(data.get("reason","Ort auswaehlen")))+("\nKeine Güterdaten" if Array(data.get("goods",[])).is_empty() else "")
+		var presence: Dictionary = Dictionary(data.get("presence", {}))
+		button.tooltip_text=_location_label_text(String(id))+("\n"+String(presence.get("line",""))+("\n"+String(presence.get("details","")) if not String(presence.get("details","")).is_empty() else "") if not presence.is_empty() else "")+"\n"+(COURSE_SITE_HINT if bool(data.get("course_target",false)) else String(data.get("reason","Ort auswaehlen")))+("\nKeine Güterdaten" if Array(data.get("goods",[])).is_empty() else "")
 	_layout_location_buttons()
 	_place_station_visual()
+	queue_redraw()
 
 func _body_for_location(id: String) -> Dictionary:
 	if id.is_empty(): return {}

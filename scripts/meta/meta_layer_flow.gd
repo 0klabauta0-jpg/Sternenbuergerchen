@@ -11063,7 +11063,12 @@ func get_location_runtime_snapshot() -> Array:
 		var visitors: Array=[]
 		for craft in _craft_location_runtime:
 			if String(_craft_location_runtime[craft])==String(id) and String(_aircraft_location_by_craft.get(craft,""))=="mission": visitors.append(craft)
-		result.append({"location_id":id,"instance_id":"location:%s:%d" % [id,instance.get_instance_id()],"craft_ids":visitors,"focused":instance==_active_mission and _current_meta_view=="mission","runtime_active":instance.process_mode!=Node.PROCESS_MODE_DISABLED})
+		# Rueckweg/Sternkarte (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): abgeleitete Lesefelder, kein neuer Zustand.
+		# active = zuletzt gefuehrter Einsatz; job_id aus der Ortsidentitaet; fireteams vom Controller der Instanz (wie die Truppkarten).
+		var controller: Node=instance.get_node_or_null("TacticalController")
+		var fireteams: Array=Array(controller.call("get_location_presence_snapshot")) if controller!=null and controller.has_method("get_location_presence_snapshot") else []
+		var job_id:=String(Dictionary(instance.get_meta("singleplayer_mission_identity",{})).get("job_id",""))
+		result.append({"location_id":id,"instance_id":"location:%s:%d" % [id,instance.get_instance_id()],"craft_ids":visitors,"focused":instance==_active_mission and _current_meta_view=="mission","runtime_active":instance.process_mode!=Node.PROCESS_MODE_DISABLED,"active":instance==_active_mission,"job_id":job_id,"fireteams":fireteams})
 	return result
 
 func _remember_location(instance: Node) -> void:

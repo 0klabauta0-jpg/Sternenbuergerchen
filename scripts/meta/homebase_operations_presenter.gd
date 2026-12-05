@@ -10,6 +10,7 @@ const BADGES: GDScript = preload("res://scripts/meta/npc_rank_badge_resolver.gd"
 const NAV_ICONS: GDScript = preload("res://scripts/ui/homebase_navigation_icons.gd")
 const CREDIT_TEXT: GDScript = preload("res://scripts/core/credit_text.gd")
 const SERVICE_TOOLTIP := "Tanken · Reparieren · Aufmunitionieren"
+const PRESENCE: GDScript = preload("res://scripts/ui/location_presence_projection.gd")
 ## Rahmen nach Entwurf E1 (Paket O5b).
 const SHELL_HEADER: GDScript = preload("res://scripts/ui/shell/ui_shell_header.gd")
 const SHELL_RAIL: GDScript = preload("res://scripts/ui/shell/ui_shell_rail.gd")
@@ -29,7 +30,9 @@ const DEVICE_MIN_BOARD_H: float = 300.0
 const CORNERS: GDScript = preload("res://scripts/ui/components/ui_selection_corners.gd")
 ## Leiste: Kennung, Name, Elternpunkt, neue Gruppe, Knotenname (Altnamen fuer Hinweispfeile und Pruefer). Reihenfolge wie vor O5b.
 ## "shop" (Aufbau & Einkauf) gibt es nur im Punktemodus (Skirmish).
+## "einsatz" (Zum Einsatz, EINSATZ_RUECKWEG_STERNKARTE_2026_12_05) steht ganz oben und ist nur sichtbar, solange ein Einsatz laeuft.
 const RAIL_ENTRIES: Array = [
+	["einsatz", "Zum Einsatz", "", false, "ReturnToMission"],
 	["jobs", "Smart Mobile", "", false, "Navigate_jobs"], ["base", "Basis", "", true, "Navigate_base"],
 	["build", "Bauen", "base", false, "BaseAction_build"], ["workshop", "Werkstatt", "base", false, "BaseAction_workshop"],
 	["inventory", "Lager", "base", false, "BaseAction_inventory"], ["data", "Datenterminal", "base", false, "BaseAction_data"],
@@ -196,6 +199,9 @@ var _columns_host: Control
 var _shell_overlay: Control
 var _shell_header: Control
 var _shell_rail: Control
+## Leisteneintrag "Zum Einsatz" und sein Ziel (Orts-ID aus location_runtimes; nur Anzeige, kein Einsatzzustand).
+var _return_entry: Button
+var _return_location_id: String = ""
 var _shell_area: Control
 var _shell_side: Control
 var _shell_drawer: Control
@@ -456,7 +462,8 @@ func _build_shell() -> void:
 	body.add_child(_shell_rail)
 	for entry: Array in RAIL_ENTRIES:
 		var id: String = String(entry[0])
-		_shell_rail.call("add_entry", id, SHELL_ICONS.get_icon("build" if id == "shop" else id), String(entry[1]), "", String(entry[2]), bool(entry[3]))
+		var icon_id: String = "build" if id == "shop" else ("mission" if id == "einsatz" else id)
+		_shell_rail.call("add_entry", id, SHELL_ICONS.get_icon(icon_id), String(entry[1]), "", String(entry[2]), bool(entry[3]))
 		var button: Button = _shell_rail.call("entry_button", id)
 		# Altnamen fuer Hinweispfeile (data/campaign_hint_arrows.json) und Pruefer.
 		button.name = String(entry[4])
@@ -468,6 +475,8 @@ func _build_shell() -> void:
 		if id == "shop":
 			_skirmish_shop_toggle = button
 	(_shell_rail.call("entry_button", "shop") as Button).get_parent().visible = false
+	_return_entry = _shell_rail.call("entry_button", "einsatz") as Button
+	_return_entry.get_parent().visible = false
 	for hidden_id: String in HIDDEN_RAIL_IDS:
 		(_shell_rail.call("entry_button", hidden_id) as Button).get_parent().visible = false
 	for key in ["jobs", "map"]:
@@ -567,6 +576,8 @@ func _close_character_sheet_if_open() -> bool:
 
 func _on_rail_entry(id: String) -> void:
 	match id:
+		"einsatz":
+			_return_to_mission()
 		"build", "workshop", "inventory", "data":
 			_open_base_management(id)
 		"service":
@@ -1610,6 +1621,7 @@ func refresh() -> void:
 ## System = Koerper ohne parent_id, Himmelskoerper = Koerper mit surface_location_id "homebase" (ohne den Zusatz nach " · "),
 ## Credits und Treibstoff aus supply, Personal und Schiffe aus den Listen der Operationsansicht (busy = unterwegs).
 func _update_header(snapshot: Dictionary, singleplayer: Dictionary) -> void:
+	_update_return_entry(singleplayer)
 	var bodies: Dictionary = Dictionary(Dictionary(singleplayer.get("space_travel", {})).get("bodies", {}))
 	var system_name := ""
 	var place_name := ""
@@ -2891,3 +2903,27 @@ func _card_style(background: Color, border: Color) -> StyleBoxFlat:
 
 func _style(background: Color, border: Color) -> StyleBoxFlat:
 	return THEME.new_box(background, border, 1, Vector4(8, 6, 8, 6))
+
+
+## Basisleiste "Zum Einsatz" (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): sichtbar nur, solange ein geladener Ort einen Auftrag oder
+## eigene Kraefte hat (Leseprojektion location_runtimes des Ablaufs). Laeuft im Kopfzeilentakt; aendert nur bei Wechsel etwas.
+func _update_return_entry(singleplayer: Dictionary) -> void:
+	if _return_entry == null:
+		return
+	var target: Dictionary = PRESENCE.return_target(PRESENCE.project(singleplayer))
+	var location_id: String = String(target.get("location_id", ""))
+	var shown: bool = not location_id.is_empty()
+	if _return_entry.get_parent().visible != shown:
+		_return_entry.get_parent().visible = shown
+	if location_id == _return_location_id:
+		return
+	_return_location_id = location_id
+	var place: String = String(target.get("place_name", location_id))
+	_set_nav_tip(_return_entry, ("Zurück zum laufenden Einsatz: %s" if bool(target.get("running", false)) else "Zurück zum Einsatz am Ort: %s") % place if shown else "")
+
+
+## Fuehrt ueber den vorhandenen Befehl focus_location in dieselbe Einsatzinstanz zurueck (kein neuer Einsatz).
+func _return_to_mission() -> void:
+	if _return_location_id.is_empty():
+		return
+	_act("focus_location", {"location_id": _return_location_id})

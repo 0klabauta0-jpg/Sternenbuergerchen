@@ -15,6 +15,7 @@ const SHELL_RAIL = preload("res://scripts/ui/shell/ui_shell_rail.gd")
 const SHELL_DRAWER = preload("res://scripts/ui/shell/ui_shell_drawer.gd")
 const SHELL_ICONS = preload("res://scripts/ui/shell/ui_shell_icons.gd")
 const SHELL_STYLE = preload("res://scripts/ui/shell/ui_shell_style.gd")
+const PRESENCE = preload("res://scripts/ui/location_presence_projection.gd")
 const MODE_BUTTON_WIDTH := 112.0
 const MODE_BUTTON_HEIGHT := float(UiTokens.H_COMPACT)
 ## Paket O5c: Leiste der Sternkarte (Kennung, Zeichen, Name, Elternpunkt, neue Gruppe). Gleicher Baustein wie in der Heimatbasis.
@@ -109,6 +110,10 @@ var _details_tools: VBoxContainer
 var _details_route: VBoxContainer
 var _visit_list: VBoxContainer
 var _visit_buttons: Dictionary={}
+## Eigene Kraefte je Ort (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): Leseprojektion des Snapshots und ihre Ortspanel-Bloecke.
+var _presence: Dictionary = {}
+var _presence_list: VBoxContainer
+var _presence_rows: Dictionary = {}
 var _details: PanelContainer
 var _navigation: Tree
 var _navigation_toggle: Button
@@ -433,6 +438,11 @@ func _build() -> void:
 	_error = _label("", 14, UiTokens.RED)
 	_error.name = "CommandError"
 	flight.add_child(_error)
+	_presence_list = VBoxContainer.new()
+	_presence_list.name = "OwnForcesAtLocations"
+	_presence_list.add_theme_constant_override("separation", UiTokens.SPACE_8)
+	_presence_list.hide()
+	tools.add_child(_presence_list)
 	tools.add_child(_visit_list)
 	_wing_panel = WING_PANEL.new()
 	tools.add_child(_wing_panel)
@@ -1030,6 +1040,8 @@ func refresh(snapshot: Dictionary = {}) -> void:
 			_visit_list.add_child(button); _visit_buttons[id]=button
 		var place_name: String=DISPLAY.location_name(id, Dictionary(Dictionary(_runtime.get("campaign",{})).get("locations",{})).get(id,{}))
 		(_visit_buttons[id] as Button).text="Ansehen: "+place_name
+	_presence = PRESENCE.project(_runtime)
+	_sync_presence_rows()
 	if phase != previous_phase:
 		_error.text = ""
 	var orbit: String = String(travel.get("orbit_id", ""))
@@ -1135,6 +1147,14 @@ func refresh(snapshot: Dictionary = {}) -> void:
 				if not all_goods.has(good): all_goods.append(good)
 		marker["tags"] = all_tags
 		marker["goods"] = all_goods
+		# Rueckweg/Lage: eigene Kraefte an einem Ort der Karte tragen ihre Lagezeile in den Marker (leer = kein Ring).
+		var marker_presence: Dictionary = {}
+		for id: String in entry.locations:
+			if _presence.has(id):
+				var here: Dictionary = _presence[id]
+				marker_presence = {"location_id": id, "line": String(here.line), "running": bool(here.running), "details": String(here.details)}
+				break
+		marker["presence"] = marker_presence
 		marker_locations[entry_id] = marker
 	_canvas.call("set_location_snapshot",marker_locations)
 	_update_reach_ring()
@@ -1160,6 +1180,54 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	_update_map_view_rect()
 	_fit_details_height()
 	_update_filter_count()
+
+## Lage eigener Kraefte je Ort (location_id -> Eintrag aus LocationPresenceProjection); leer, wenn niemand irgendwo ist.
+func get_presence_snapshot() -> Dictionary:
+	return _presence.duplicate(true)
+
+## Ortspanel-Bloecke je Ort mit Lage: Kopfzeile, Trupps/Schiffe und "Zum Einsatz: <Ort>". Bloecke entstehen/verschwinden nur,
+## wenn sich die Orte aendern; sonst werden nur Texte gesetzt, wenn sie sich unterscheiden.
+func _sync_presence_rows() -> void:
+	if _presence_list == null: return
+	for id: String in _presence_rows.keys():
+		if not _presence.has(id):
+			(_presence_rows[id].box as Control).queue_free()
+			_presence_list.remove_child(_presence_rows[id].box)
+			_presence_rows.erase(id)
+	for id: String in _presence:
+		var here: Dictionary = _presence[id]
+		if not _presence_rows.has(id):
+			var box := PanelContainer.new()
+			box.name = "Presence_" + id
+			box.add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.SURFACE_1, UiTokens.GREEN, 1, Vector4(UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8, UiTokens.SPACE_8)))
+			var column := VBoxContainer.new()
+			column.add_theme_constant_override("separation", UiTokens.SPACE_4)
+			box.add_child(column)
+			var title := _label("", UiTokens.FONT_16, UiTokens.TEXT)
+			title.name = "PresenceTitle"
+			column.add_child(title)
+			var details := _label("", UiTokens.FONT_14, UiTokens.TEXT_MUTED)
+			details.name = "PresenceDetails"
+			column.add_child(details)
+			var location_id := id
+			var button := _button("ReturnToMission_" + id, "", func(): _send("focus_location", {"location_id": location_id}))
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			APP_THEME.primary(button)
+			column.add_child(button)
+			_presence_list.add_child(box)
+			_presence_rows[id] = {"box": box, "title": title, "details": details, "button": button}
+		var row: Dictionary = _presence_rows[id]
+		var place := String(here.place_name)
+		var title_text := "%s · %s" % [place, String(here.line)]
+		if (row.title as Label).text != title_text: (row.title as Label).text = title_text
+		if (row.details as Label).text != String(here.details): (row.details as Label).text = String(here.details)
+		(row.details as Label).visible = not String(here.details).is_empty()
+		var button_text := "Zum Einsatz: " + place
+		if (row.button as Button).text != button_text:
+			(row.button as Button).text = button_text
+			(row.button as Button).tooltip_text = "Zurück in den laufenden Einsatz an diesem Ort (dieselbe Einsatzinstanz, kein neuer Einsatz)"
+	var any := not _presence.is_empty()
+	if _presence_list.visible != any: _presence_list.visible = any
 
 ## Namen der Spielerschiffe (craft_id -> Name) und Schiffe ohne Marke (nur Stationsshuttle).
 func _ship_names() -> Array:
