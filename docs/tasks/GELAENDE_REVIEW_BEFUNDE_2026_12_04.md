@@ -162,10 +162,43 @@ Entscheidungen des Nutzers: „GE2 Option B“, „GE3 folge ich deiner Empfehlu
 | `landscape_kulisse_verifier` | 47/1 | 47/1 (vorbestehend: „Kartenrand ohne Wand“ p95 0,425) |
 | `campaign_active_mission_continue_verifier` (`POLISA_TEST_PROFILE=1`) | 30/1 | 30/1 (vorbestehend: „satellite_recovery actual map click places selected safe LZ“) |
 
+### Nacharbeit nach unabhängiger Prüfung (05.12.2026)
+
+Der Prüfer hat den Zweig abgenommen und alle Zahlen bestätigt. Er hat zwei Lücken gemeldet, beide geschlossen. Das Verhalten ist unverändert; neu sind nur zwei Messzähler in der Ansicht (`rock_rebuild_usec_total`, `rock_rebuild_usec_max` im Kulissen-Snapshot).
+
+**Kosten des Neubaus.** Sie entstehen nur, wenn ein Landmarkenmodell fehlt. Mit vorhandenen Modellen wird nichts freigegeben und nichts neu gebaut (Fall A).
+
+- Messweg: Der Verifier läuft kopflos auf Ground_Mission02 mit 102 fehlenden Modellen, 20 betroffenen gebauten Stücken und einem Neubau je Bild. Die Dauer je Neubau misst die Ansicht selbst. Die Bildzeiten werden ab dem Start gemessen, bis die Kulisse steht und keine Neubauten mehr warten; zum Vergleich folgen zehn Bilder ohne Neubau. `frame_kulisse_max` stammt aus dem Ladeprofil. Der Verifier gibt die Werte als `MESSUNG` aus, ohne Zeitschranke.
+- Ergebnis (zwei Läufe, Werte des zweiten; der erste lag in derselben Größenordnung):
+
+| Fall | Neubau je Stück Mittel / Max | Bilder mit Neubau Median / Max | Bilder ohne Neubau Median / Max | `frame_kulisse_max` |
+|---|---|---|---|---|
+| B: Direktstart ohne Zwischenspeicher | 4,0 / 8,9 ms | 6,9 / 28,5 ms | 6,9 / 7,6 ms | 24,7 ms |
+| D: mit vorbereitetem Zwischenspeicher | 4,0 / 6,9 ms | 6,9 / 27,1 ms | 6,9 / 6,9 ms | 25,5 ms |
+
+- Das Bildmaximum fällt in das erste Bild der Kulisse. Dort laufen alle 102 Modellversuche zusammen mit dem ersten Neubau. Ein Neubau allein kostet höchstens 8,9 ms, weil das Landschaftsnetz aus dem Netz-Cache kommt.
+- Der Prüfer hat auf seinem Messweg höhere Werte gesehen: Bilder mit Neubau Median 4,9 ms, Maximum 44,8 ms; `frame_kulisse_max` 49,2 ms; ein frisch gebautes Stück samt Landschaftsnetz etwa 19,6 ms. Er hat ein Stück mit `resources_only` direkt gebaut, also mit neu gerechnetem Netz.
+
+**Prüfabdeckung** `gelaende_ge2_landmarke_fenster_verifier` (`SB_GELAENDE_LANDSCHAFT=1`): 10/0 → 24/0, in zwei Läufen.
+
+- E, Kartenneuaufbau mitten in der Warteliste: `render_map` bei 19 wartenden Neubauten. Danach gibt es keine doppelten Stücke (30 Knoten unter `_map_root` = 30 Einträge im Verzeichnis), und die Felszahl ist gleich (100 = 100).
+- D, vorbereiteter Zwischenspeicher (`configure_terrain_resource_prefill` → `set_prepared_terrain_resource_cache`):
+  - Die Einsatzansicht holt 30 Stücke aus dem Zwischenspeicher. Die 20 betroffenen Stücke baut sie ohne Zwischenspeicher mit Fels neu; danach steht derselbe Fels wie im Direktstart (100).
+  - Die Prüfsummen aller 256 Stücke im Zwischenspeicher sind danach unverändert: `capture_chunk` überschreibt nichts.
+  - Ein betroffenes Stück, entladen und wieder geladen, kommt mit Fels zurück (6 → 6) und nicht aus dem Zwischenspeicher.
+  - Eine zweite Ansicht mit demselben Zwischenspeicher und vorhandenen Modellen gibt nichts frei, zeigt denselben Fels wie der Direktstart mit Modellen (61) und keinen Fels auf Landmarkenfeldern.
+  - Die Vorbereitungsansicht selbst gibt nichts frei.
+- G, gemischt (nur `brocken_gross_01` fehlt, 5 Landmarken): Nur dessen 5 Felder werden frei, 150 bleiben verdeckt, 97 von 97 übrigen Landmarken stehen. Die 5 Felder liegen in Stücken, die beim Start nicht gebaut sind; einen Neubau prüft dieser Fall deshalb nicht.
+- Kein Fall hat einen Fehler gezeigt.
+
+Nachbarn nach der Nacharbeit: `gelaende_ge4_geroell_cache_verifier` 10/0, `gelaende_ge5_kulisse_nebel_verifier` 9/0.
+
 ### Offene Punkte
 
-- GE2: nur kopflos geprüft, kein Bildbeleg des neu gebauten Felses. Der Ressourcen-Zwischenspeicher behält das Stück ohne Fels; eine spätere Ansicht derselben Karte findet das fehlende Modell erneut und baut wieder neu. Nicht abgedeckt: eine Geländeansicht ohne Ladestücke (`_regional_tiles_by_chunk` leer) — dort gibt es mit Landschaft derzeit keine Kulisse.
+- GE2: nur kopflos geprüft, kein Bildbeleg des neu gebauten Felses. Die Messwerte sind kopflos und hängen vom Rechner ab.
+- GE2: Der Ressourcen-Zwischenspeicher behält das Stück ohne Fels. Eine spätere Ansicht derselben Karte findet das fehlende Modell erneut und baut wieder neu (Fall D belegt das).
+- GE2, nicht abgedeckt: eine Geländeansicht ohne Ladestücke (`_regional_tiles_by_chunk` leer). Dort gibt es mit Landschaft derzeit keine Kulisse.
 - GE2: Das Ladefenster bleibt nach Entscheidung bestehen.
 - GE3: Der Tiefflug um Massive (`avoid_massifs`) behandelt die 251 Felder nicht mehr als Massiv. Kein eigener Prüfer für einen Anflugweg über diese Fläche.
-- `satellite_massif_verifier` prüft Marker über `x`/`y` im Markereintrag; die Daten liegen normalisiert unter `position`, daher landen dort alle Marker auf demselben Feld. Vorbestehend, nicht Teil dieses Tasks; die Messprobe nutzt `get_marker_position`.
-- Für die neue Messprobe ist keine `.uid`-Datei entstanden (Editorstart erzeugte keine).
+- Folgepunkt, vorbestehend und nicht geändert: `satellite_massif_verifier` liest Marker über `x`/`y` im Markereintrag. Die Daten liegen normalisiert unter `position` (`get_marker_position`), daher landen dort alle Marker auf demselben Feld. Die Messprobe nutzt `get_marker_position`.
+- `.uid`-Dateien sind im Projekt per `.gitignore` (`*.uid`) ausgeschlossen. Die lokal erzeugte `.uid` der Messprobe wird deshalb nicht eingecheckt, wie bei allen Skripten unter `scripts/tests/`.
