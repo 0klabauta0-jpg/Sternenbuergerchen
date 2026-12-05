@@ -262,11 +262,16 @@ func _case_templer() -> bool:
 
 # SP7: Rekruten sind eigene Personen ---------------------------------------------------------------
 
-const FIXED_RUN_ID := "5e7a0c11d2b3a4f5968778695a4b3c2d1e0f1a2b3c4d5e6f708192a3b4c5d6e7"
+# Gewaehlt, damit der erste Rekrut Sanitaeter und der zweite Schuetze ist (Werkzeugfall in beiden Richtungen ueber den echten Weg).
+const FIXED_RUN_ID := "52f4fb1c954575a2aefa095429ecfb2f585ce56416f63fca9ef0ba35a1b3d2f7"
+const SAMPLE_SEEDS: Array = ["52f4fb1c954575a2aefa095429ecfb2f585ce56416f63fca9ef0ba35a1b3d2f7", "0000000000000000000000000000000000000000000000000000000000000000", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"]
+const SUPPLY = preload("res://scripts/core/singleplayer_supply_state.gd")
+const GENERATOR = preload("res://scripts/meta/start_roster_generator.gd")
+const PORTRAITS = preload("res://scripts/meta/portrait_identity_catalog.gd")
 const OFFERS_PATH := "res://scripts/meta/polisa_recruit_offers.gd"
 const PERSONALITIES = preload("res://scripts/meta/personality_catalog.gd")
 const SKILL_IDS: Array = ["accuracy", "speed", "toughness", "leadership", "awareness", "recognition", "stealth", "discipline"]
-const IDENTITY_FIELDS: Array = ["display_name", "callsign", "portrait_id", "portrait_path", "roster_role_category", "role_name", "role_id", "skill_values", "communication_values", "behavior_axes", "platform_values", "personality"]
+const IDENTITY_FIELDS: Array = ["display_name", "callsign", "portrait_id", "portrait_path", "roster_role_category", "role_name", "role_id", "skill_values", "communication_values", "behavior_axes", "platform_values", "personality", "armor", "armor_id", "weapon_1", "weapon_1_id", "weapon_2", "weapon_2_id"]
 var _saved_profiles: Dictionary = {}
 
 func _norm(value: Variant) -> String:
@@ -311,7 +316,22 @@ func _case_recruit_profiles(recruit_1: String, recruit_2: String) -> void:
 			var value: Variant = Dictionary(unit.get("skill_values", {})).get(skill)
 			values_ok = values_ok and typeof(value) in [TYPE_INT, TYPE_FLOAT] and float(value) >= 0.0 and float(value) <= 1.0 and typeof(unit.get("skill_" + skill)) in [TYPE_INT, TYPE_FLOAT] and float(unit.get("skill_" + skill)) == float(value)
 		_check(missing.is_empty() and values_ok and not String(unit.get("display_name", "")).is_empty(), "SP7: %s ist vollstaendig (alle Felder der Startperson, acht Werte in 0..1 mit Kompatibilitaetsfeldern; fehlend: %s)" % [tag, str(missing)])
-	_check(_norm(first.get("skill_values")) != _norm(second.get("skill_values")) and String(first.get("portrait_id", "")) != String(second.get("portrait_id", "")) and String(first.get("personality", "")) != String(second.get("personality", "")), "SP7: Die beiden Rekruten unterscheiden sich (Werte, Portrait, Persoenlichkeit)")
+	# Persoenlichkeiten duerfen zufaellig gleich sein (fuenf Typen); ihre Streuung belegen die zwoelf Proben unten.
+	_check(_norm(first.get("skill_values")) != _norm(second.get("skill_values")) and String(first.get("portrait_id", "")) != String(second.get("portrait_id", "")), "SP7: Die beiden Rekruten unterscheiden sich (Werte, Portrait)")
+	# F1: rollentypisches Werkzeug, sonst Rekrutenausruestung (leichte Ruestung, Pistole).
+	var loadouts: Variant = _runtime.get("_simulation").call("get_personnel_loadout_state")
+	var medic_seen := false
+	var shooter_seen := false
+	for unit: Dictionary in [first, second]:
+		var tag := String(unit.get("unit_id", ""))
+		var is_medic := String(unit.get("roster_role_category", "")) == "medic"
+		medic_seen = medic_seen or is_medic
+		shooter_seen = shooter_seen or String(unit.get("roster_role_category", "")) == "operator"
+		var tool := "medictool" if is_medic else "none"
+		var loadout: Dictionary = loadouts.get_loadout(tag)
+		_check(String(unit.get("weapon_2", "")) == tool and String(unit.get("weapon_2_id", "")) == tool and String(loadout.get("weapon_2", "")) == tool, "SP7: %s (%s) hat als Zweitausruestung '%s' im Profil und im Ausruestungsstand (Grundlage von has_medic_tool; Stand: %s)" % [tag, str(unit.get("roster_role_category")), tool, str(loadout.get("weapon_2"))])
+		_check(String(unit.get("armor", "")) == "light" and String(unit.get("armor_id", "")) == "light" and String(unit.get("weapon_1", "")) == "pistol" and String(unit.get("weapon_1_id", "")) == "pistol" and String(loadout.get("armor", "")) == "light" and String(loadout.get("weapon_1", "")) == "pistol", "SP7: %s traegt sonst die Rekrutenausruestung (leichte Ruestung, Pistole)" % tag)
+	_check(medic_seen and shooter_seen, "SP7: Der feste Seed liefert ueber den echten Weg einen Sanitaeter und einen Schuetzen")
 	var builder: Variant = _builder()
 	if not _check(builder != null, "SP7: Rekrutenprofil-Baustein build_campaign_recruit vorhanden"):
 		return
@@ -331,6 +351,25 @@ func _case_recruit_profiles(recruit_1: String, recruit_2: String) -> void:
 		personalities[String(sample.get("personality", ""))] = true
 		roles[String(sample.get("roster_role_category", ""))] = true
 	_check(personalities.size() >= 3 and roles.size() >= 2, "SP7: Zwoelf Proben streuen ueber %d Persoenlichkeiten und %d Rollen" % [personalities.size(), roles.size()])
+	# P1: Portraitgruppe passt zum Namen, ueber drei Seeds und je zwoelf Rekruten mit den echten Auftragsnamen, Portraits wie im Kader fortlaufend belegt.
+	var known := 0
+	var mismatched: Array = []
+	var tools_ok := true
+	for sample_seed: String in SAMPLE_SEEDS:
+		var occupied := {"char_portrait_004": true}
+		for n in range(1, 13):
+			var recruit_name: String = SUPPLY.side_recruit_name("side_templer_volunteer", n, 1)
+			var sample: Dictionary = builder.build_campaign_recruit(sample_seed, "side_templer_volunteer_%d_1" % n, recruit_name, occupied)
+			occupied[String(sample.get("portrait_id", ""))] = true
+			var name_group: String = GENERATOR.get_authored_first_name_group(recruit_name.get_slice(" ", 0))
+			var art_group: String = PORTRAITS.get_presentation_group(String(sample.get("portrait_id", "")), String(sample.get("portrait_path", "")))
+			if name_group in ["male", "female"]:
+				known += 1
+				if art_group != name_group: mismatched.append("%s/%s" % [recruit_name, art_group])
+			var expected_tool := "medictool" if String(sample.get("roster_role_category", "")) == "medic" else "none"
+			tools_ok = tools_ok and String(sample.get("weapon_2", "")) == expected_tool and String(sample.get("weapon_1", "")) == "pistol" and String(sample.get("armor", "")) == "light"
+	_check(known >= 24 and mismatched.is_empty(), "SP7: Portraitgruppe passt zum Namen (%d Proben mit bekannter Gruppe, abweichend: %s)" % [known, str(mismatched)])
+	_check(tools_ok, "SP7: In allen 36 Proben hat nur die Sanitaet das Sanitaetswerkzeug, alle tragen leichte Ruestung und Pistole")
 	_saved_profiles = {recruit_1: _norm(first), recruit_2: _norm(second)}
 
 # 5a: Speicherpunkt nach dem Freiwilligen ---------------------------------------------------------
@@ -348,6 +387,15 @@ func _case_checkpoint_one() -> bool:
 	_check(_expect_rep_templer == 10 and _expect_rep_labor == -4, "Ruf nach zwei Freiwilligen: Templer 10, Labor -4")
 	var exported: Dictionary = _runtime.call("export_campaign_checkpoint")
 	_check(not exported.is_empty() and Dictionary(exported.get("campaign", {})).has("home_landings") and Dictionary(exported.get("campaign", {})).has("reputation"), "export_campaign_checkpoint liefert den Stand mit home_landings und reputation")
+	# F4b: Markierung im Kaderprofil vor dem Speichern. Eine Neuberechnung beim Laden wuerde sie verlieren (gleiche Eingaben ergaeben sonst dasselbe Profil).
+	for unit: Variant in Array(_flow.get("_all_team_units")):
+		if String(Dictionary(unit).get("unit_id", "")) == "side_templer_volunteer_1_1":
+			unit["sp7_marker"] = "vor_dem_speichern"
+			var marked_values: Dictionary = unit.skill_values
+			marked_values["accuracy"] = 0.123
+			unit["skill_accuracy"] = 0.123
+			unit["accuracy"] = 0.123
+			_saved_profiles["side_templer_volunteer_1_1"] = _norm(unit)
 	var saved: Dictionary = _flow.get("_campaign_start").call("save_home_checkpoint", _flow, _runtime, true)
 	if not _check(bool(saved.get("ok", false)), "Heim-Speicherpunkt wird geschrieben (%s)" % str(saved.get("reason", ""))):
 		return false
@@ -363,6 +411,8 @@ func _case_checkpoint_one() -> bool:
 	_check(int(_snap().get("home_landings", -1)) == _expect_landings and int(_job("side_templer_volunteer").get("completions", 0)) == 2, "Nach dem Laden: home_landings %d und completions 2 erhalten" % _expect_landings)
 	_check(_roster_count("side_templer_volunteer_1_1") == 1 and _roster_count("side_templer_volunteer_2_1") == 1 and not String(_roster_unit("side_templer_volunteer_2_1").get("display_name", "")).is_empty(), "Nach dem Laden: beide Rekruten genau einmal im Kader")
 	_check(_saved_profiles.size() == 2, "SP7: zwei Rekrutenprofile vor dem Speichern festgehalten")
+	var marked: Dictionary = _roster_unit("side_templer_volunteer_1_1")
+	_check(String(marked.get("sp7_marker", "")) == "vor_dem_speichern" and is_equal_approx(float(Dictionary(marked.get("skill_values", {})).get("accuracy", -1.0)), 0.123), "SP7: Markierung und gezielt geaenderter Wert ueberstehen das Laden (keine Neuberechnung)")
 	for recruit_id: String in _saved_profiles:
 		_check(_norm(_roster_unit(recruit_id)) == String(_saved_profiles[recruit_id]), "SP7: Nach dem Laden ist %s unveraendert dieselbe Person (Profil gleich dem vor dem Speichern)" % recruit_id)
 	_check(_status("side_templer_volunteer") == "cooldown" and _credits() == _expect_credits, "Nach dem Laden: Freiwilliger weiter in der Abklingzeit, Credits unveraendert")
