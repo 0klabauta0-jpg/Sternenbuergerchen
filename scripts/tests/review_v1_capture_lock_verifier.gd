@@ -5,6 +5,7 @@ const HOME=preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const ACTIVE=preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
 const LOCK=preload("res://scripts/meta/campaign_checkpoint_lock.gd")
 const ATOMIC=preload("res://scripts/core/atomic_file_writer.gd")
+const SAVE_LOCK=preload("res://scripts/core/save_lock.gd")
 const PROJECTION=preload("res://scripts/meta/campaign_save_projection.gd")
 class ProbeFlow extends Node:
 	var child_code: int = -1
@@ -68,6 +69,11 @@ func _run()->void:
 		if replaced.get("ok",false):
 			var directory:=ProjectSettings.globalize_path(HOME.DEFAULT_PATH).simplify_path().get_base_dir().path_join(".campaign-checkpoint.lock")
 			var marker_removed:=DirAccess.remove_absolute(directory.path_join(".lease"))==OK
+			# Seit SP2/KE2 haelt der Besitzer eine offene Besitzerdatei; solange laesst Windows den Ordner nicht
+			# entfernen. Nachgestellt wird darum, dass der Halt verloren ging (Griff zu), bevor jemand ersetzt.
+			SAVE_LOCK.abandon_for_test(directory)
+			for owner_name in DirAccess.get_files_at(directory):
+				if owner_name.begins_with("owner-"): DirAccess.remove_absolute(directory.path_join(owner_name))
 			var directory_removed:=DirAccess.remove_absolute(directory)==OK
 			var foreign:Dictionary=LOCK.acquire([HOME.DEFAULT_PATH])
 			var denied:Dictionary=active_store._save_checkpoint_prelocked({"schema":"test"},validator,ACTIVE.DEFAULT_PATH,Callable(),"missing",replaced.handle)

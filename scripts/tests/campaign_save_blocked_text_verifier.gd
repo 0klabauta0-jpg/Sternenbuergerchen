@@ -13,8 +13,12 @@ const REASONS := [
 	"home_ship_systems_unavailable",
 	# Authored non-crew actor is rejected without revealing hidden enemy positions.
 	"mission_enemy_unsupported",
-	# scripts/mission/mission_enemy_precontact_checkpoint.gd: Gegner nach dem ersten Feindkontakt (Erkennung, Kontakt, Schuss). Kommt im Einsatz an.
+	# CombatLoopDriver.get_checkpoint_fire_pause_blocker: Gefechtsstand, den der Kampfgedaechtnis-Block nicht traegt (alarmierte Streife). Kommt im Einsatz an.
 	"mission_enemy_contact_unsupported",
+	# CombatLoopDriver.get_checkpoint_fire_pause_blocker: eingereihtes Verbluten wirkt im naechsten Takt. Kommt im Einsatz an.
+	"mission_bleedout_pending",
+	# CombatLoopDriver.get_checkpoint_fire_pause_blocker: Schusswechsel laeuft, Feuerpause abwarten (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05). Kommt im Einsatz an.
+	"mission_fire_pause_required",
 	# scripts/mission/stable_mission_lifecycle_checkpoint.gd Z. 20: ein Akteur gehoert nicht zur eigenen Seite (Gegner aktiv). Kommt im Einsatz an.
 	"mission_combat_unsupported",
 	# stable_mission_lifecycle_checkpoint.gd Z. 8/18: einer der neun Merker (BLOCKING_DICTS) ist belegt; wird VOR mission_combat_unsupported geprueft. Kommt im Einsatz an.
@@ -41,6 +45,8 @@ const REASONS := [
 const PLACE_WORD := {
 	"mission_lifecycle_unsupported": "Im Einsatz",
 	"mission_enemy_contact_unsupported": "Im Einsatz",
+	"mission_fire_pause_required": "Im Einsatz",
+	"mission_bleedout_pending": "Im Einsatz",
 	"mission_fleet_unsupported": "im Einsatz",
 	"home_personnel_unsupported": "Im Einsatz",
 	"home_checkpoint_mismatch": "Im Einsatz",
@@ -52,7 +58,7 @@ const PLACE_WORD := {
 const BASE_ONLY := ["checkpoint_recruit_presence_missing", "runtime_unavailable"]
 ## Gruende, die nur im Einsatz entstehen: ihr Satz beginnt nicht mit "Die Basis".
 const MISSION_ONLY := [
-	"mission_enemy_unsupported", "mission_enemy_contact_unsupported",
+	"mission_enemy_unsupported", "mission_enemy_contact_unsupported", "mission_fire_pause_required", "mission_bleedout_pending",
 	"mission_combat_unsupported", "mission_lifecycle_unsupported", "mission_planned_orders_unsupported",
 	"mission_fleet_unsupported", "home_personnel_unsupported", "home_checkpoint_mismatch", "base_checkpoint_aboard_context",
 ]
@@ -73,6 +79,10 @@ func _check(ok: bool, label: String) -> void:
 
 func _run() -> void:
 	var seen := {}
+	# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Nach der Feuerpause wartet Speichern oft noch auf den eigenen Rueckzug (Laufbefehl in der
+	# Befehlswarteschlange, gemessen bis ~35 s); der Satz nennt die Bewegung und verspricht kein "gleich".
+	var pending_text: String = PROJECTION.blocked_text("checkpoint_pending_work")
+	_check(pending_text.contains("Bewegungen") and not pending_text.contains("Gleich"), "checkpoint_pending_work nennt laufende Bewegungen und verspricht kein 'gleich': " + pending_text)
 	for reason: String in REASONS:
 		var text: String = PROJECTION.blocked_text(reason)
 		_check(not text.is_empty() and text != GENERIC, "%s hat einen eigenen Satz" % reason)
@@ -85,6 +95,11 @@ func _run() -> void:
 			_check(not text.begins_with("Die Basis"), "%s: ein Einsatz-Satz beginnt nicht mit 'Die Basis'" % reason)
 		if reason == "mission_enemy_unsupported":
 			_check(text == "Dieser Einsatz kann in der aktuellen Phase noch nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.", "Einsatzgrund nennt Phase und letzten Spielstand")
+		if reason == "mission_fire_pause_required":
+			_check(text.contains("Feuerpause") and text.contains("10 Sekunden") and text.contains("zuletzt gespeicherte Stand"), "Feuerpausen-Grund nennt Feuerpause, Dauer und den geltenden letzten Stand")
+			_check(text.contains("ohne Sichtkontakt zu Gegnern") and not text.contains("Gegner in Sicht"), "Feuerpausen-Grund nennt den Sichtkontakt in beide Richtungen, nicht nur den gesehenen Gegner")
+		if reason == "mission_bleedout_pending":
+			_check(text.contains("verblutet") and text.contains("zuletzt gespeicherte Stand"), "Verbluten-Grund nennt, worauf der Spieler wartet")
 		if reason == "runtime_unavailable":
 			_check(text == RUNTIME_UNAVAILABLE_TEXT, "runtime_unavailable: genauer Satz (Schiffe gelandet, alle stehen, kein Trupp)")
 		# Gezaehlt, damit jeder dieser Gruende einen eigenen Satz hat.
@@ -96,5 +111,13 @@ func _run() -> void:
 	for reason: String in ["mission_lifecycle_busy", "away_from_checkpoint", "world_active", "shuttle_active", "campaign_unavailable"]:
 		var existing: String = PROJECTION.blocked_text(reason)
 		_check(not existing.is_empty() and existing != GENERIC and existing.length() <= MAX_LENGTH, "bestehender Grund %s behaelt seinen Satz" % reason)
+	# SPERREN_VERWAIST_UEBERNEHMEN_2026_12_05 (Nachtrag): Der Satz nennt den Besitzer der Sperre, wenn die Sperre ihn kennt.
+	var locked_plain: String = PROJECTION.blocked_text("checkpoint_write_locked")
+	var locked_other: String = PROJECTION.blocked_text("checkpoint_write_locked", "other_instance")
+	var locked_own: String = PROJECTION.blocked_text("checkpoint_write_locked", "own")
+	_check(locked_other.contains("zweite laufende Spielinstanz") and locked_other.contains("andere Instanz") and locked_other.length() <= MAX_LENGTH, "gesperrter Spielstand, zweite Instanz: Satz nennt die andere Instanz")
+	_check(locked_own.contains("neu starten") and not locked_own.contains("zweite laufende") and locked_own.length() <= MAX_LENGTH, "gesperrter Spielstand, eigener Lauf nach Fehler: Satz raet zum Neustart")
+	_check(not locked_plain.is_empty() and locked_plain != locked_other and locked_plain != locked_own, "gesperrter Spielstand ohne bekannten Besitzer behaelt den allgemeinen Satz")
+	_check(PROJECTION.blocked_text("checkpoint_write_locked", "recent_unknown") == locked_plain and PROJECTION.blocked_text("checkpoint_write_locked", "home") == locked_plain, "unbekannter Besitzer und Basis-Zusatz liefern den allgemeinen Satz")
 	print("CAMPAIGN_SAVE_BLOCKED_TEXT passed=%d failed=%d" % [_passed, _failed])
 	quit(1 if _failed else 0)

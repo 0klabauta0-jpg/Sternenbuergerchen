@@ -99,9 +99,12 @@ func _run() -> void:
 	# --- Leiste: 11 Kennungen in der alten Reihenfolge, Unterpunkte, Altnamen
 	var ids: Array[String] = []
 	for id: String in rail.call("entry_ids"):
-		if id != "shop":
+		# "einsatz" (Zum Einsatz, EINSATZ_RUECKWEG_STERNKARTE_2026_12_05) steht oben und erscheint nur bei laufendem Einsatz.
+		if id not in ["shop", "einsatz"]:
 			ids.append(id)
 	_check(ids == RAIL_ORDER, "Leiste: 11 Kennungen in Reihenfolge (beobachtet %s)" % str(ids))
+	var return_entry: Button = rail.call("entry_button", "einsatz")
+	_check(return_entry != null and String(rail.call("entry_ids")[0]) == "einsatz" and not return_entry.is_visible_in_tree(), "Leiste: 'Zum Einsatz' steht oben und ist ohne laufenden Einsatz unsichtbar")
 	var parents_ok := true
 	var names_ok := true
 	for id: String in RAIL_ORDER:

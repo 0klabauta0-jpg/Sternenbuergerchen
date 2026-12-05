@@ -371,7 +371,7 @@ func save_home_checkpoint(flow: Node, runtime: Node, force: bool = false) -> Dic
 			var lease_dir := ProjectSettings.globalize_path(slot.HOME_PATH).get_base_dir().path_join(".campaign-checkpoint.lock")
 			companion = companion or DirAccess.dir_exists_absolute(lease_dir)
 			for path: String in [slot.HOME_PATH,slot.ACTIVE_PATH,slot.LOSS_PATH]:
-				companion = companion or DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(path))
+				companion = companion or ATOMIC_WRITER.is_write_locked(path)
 			if not companion and _hex_save_throttled(scope,now,force) and _v4_active_version=="missing" and _v4_pending_version=="missing" and flow.get("_total_loss_penalty_unsaved")!=true and FileAccess.file_exists(slot.HOME_PATH):
 				# This is a deferral, not a claim about the current file bytes.
 				# The next actual or explicit save revalidates the full lease and
@@ -424,7 +424,7 @@ func _commit_home_checkpoint_locked(flow: Node, payload: Dictionary, hex_export:
 		return {"ok":false,"reason":"checkpoint_changed"}
 	if flow.get("_pending_new_campaign_clear_failed") == true:
 		return {"ok":false,"reason":"pending_changed"}
-	if DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(STORE.PENDING_TOTAL_LOSS_PATH)):
+	if ATOMIC_WRITER.is_write_locked(STORE.PENDING_TOTAL_LOSS_PATH):
 		return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if FileAccess.file_exists(STORE.PENDING_TOTAL_LOSS_PATH):
 		var pending: Dictionary = STORE.load_pending_total_loss()
@@ -442,7 +442,7 @@ func _commit_home_checkpoint_locked(flow: Node, payload: Dictionary, hex_export:
 	# Commit the exact superseded file identity WITH the new home checkpoint.
 	# If archiving fails or the process exits after the atomic home rename,
 	# Continue can still ignore only that retired artifact without parsing it.
-	if _retire_active_on_home_save and DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(ACTIVE_STORE.DEFAULT_PATH)):
+	if _retire_active_on_home_save and ATOMIC_WRITER.is_write_locked(ACTIVE_STORE.DEFAULT_PATH):
 		return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if _retire_active_on_home_save and (_active_checkpoint_version == "unreadable" or ATOMIC_WRITER.file_version(ACTIVE_STORE.DEFAULT_PATH) != _active_checkpoint_version):
 		return {"ok":false,"reason":"active_checkpoint_changed"}
@@ -490,7 +490,7 @@ func _prepare_checkpoint_entry_locked(flow: Node, action: String) -> Dictionary:
 	_pending_total_loss_version = ATOMIC_WRITER.file_version(STORE.PENDING_TOTAL_LOSS_PATH)
 	if _home_checkpoint_version == "unreadable" or _active_checkpoint_version == "unreadable":
 		return {"ok":false,"message":"Kampagnenstand ist nicht lesbar. Zurück zum Menü."}
-	if DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(STORE.DEFAULT_PATH)) or DirAccess.dir_exists_absolute(ATOMIC_WRITER.lock_path_for(ACTIVE_STORE.DEFAULT_PATH)):
+	if ATOMIC_WRITER.is_write_locked(STORE.DEFAULT_PATH) or ATOMIC_WRITER.is_write_locked(ACTIVE_STORE.DEFAULT_PATH):
 		return {"ok":false,"retain_lock":true,"message":"Kampagnenstand ist nach einem Schreibfehler gesperrt. Zurück zum Menü."}
 	var run_source: Dictionary = {}
 	var base_navigation_map: RefCounted

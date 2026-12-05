@@ -81,9 +81,11 @@ func build_points_start(draft: Dictionary) -> Dictionary:
 	}, people)
 
 
-func build_points_person(person: Dictionary, unit_id: String, used_portraits: Dictionary) -> Dictionary:
+## display_name (optional, SP7): vom Auftrag festgelegter Name; das Portrait wird dann zu diesem Namen gewaehlt.
+func build_points_person(person: Dictionary, unit_id: String, used_portraits: Dictionary, display_name: String = "") -> Dictionary:
 	var generated := GENERATOR.generate_start_roster(unit_id, 20, "skirmish_points")
 	var unit: Dictionary = generated.units[0].duplicate(true)
+	if not display_name.strip_edges().is_empty(): unit.display_name = display_name.strip_edges()
 	var portraits = load("res://scripts/meta/portrait_identity_catalog.gd")
 	var catalog: Dictionary = portraits.load_catalog()
 	var preferred: Dictionary = catalog.entries_by_id.get(String(unit.portrait_id), {})

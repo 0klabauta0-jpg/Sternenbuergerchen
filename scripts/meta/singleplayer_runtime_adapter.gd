@@ -2701,9 +2701,13 @@ func _settle_side_recruits() -> Array:
 	return created
 
 ## Eine Person fuer die Basis anlegen (Weg des Polisa-Anwerbens ohne Stationsaufenthalt: Profil, Kader, Ausruestung, volles Fach).
+## SP7: eigenes Profil (Rolle, Werte, Persoenlichkeit, Portrait) aus Kampagnenkennung und unit_id, einmal hier berechnet; danach haelt es der Kader.
 func _admit_side_recruit(unit_id: String, display_name: String) -> bool:
-	var profile: Dictionary = load("res://scripts/meta/campaign_start_configuration.gd").new()._initial_roster()[0].duplicate(true)
-	profile.merge({"unit_id": unit_id, "display_name": display_name, "fireteam_id": "", "armor": "light", "armor_id": "light", "weapon_1": "pistol", "weapon_1_id": "pistol", "weapon_2": "none", "weapon_2_id": "none"}, true)
+	var occupied := {}
+	for unit: Variant in Array(_flow.get("_all_team_units")): occupied[String(Dictionary(unit).get("portrait_id", ""))] = true
+	var profile: Dictionary = load("res://scripts/meta/polisa_recruit_offers.gd").build_campaign_recruit(_campaign_seed(), unit_id, display_name, occupied)
+	# Ausruestung kommt aus dem Profil: leichte Ruestung, Pistole, kein Trupp; als Zweitausruestung nur das rollentypische Werkzeug (Sanitaet: medictool).
+	if profile.is_empty(): return false
 	var registered: Dictionary = _flow.call("register_campaign_recruit", profile)
 	if not bool(registered.get("ok", false)): return false
 	_supply.configure_inventory([unit_id], [], true)
@@ -2713,6 +2717,12 @@ func _admit_side_recruit(unit_id: String, display_name: String) -> bool:
 		_simulation.request_personnel_loadout_command("set_loadout", {"unit_id": unit_id, "loadout": {"armor": profile.get("armor", "suit"), "weapon_1": profile.get("weapon_1", "pistol"), "weapon_2": profile.get("weapon_2", "none")}})
 	_supply.provision_new_person(unit_id)
 	return true
+
+## SP7: Kampagnen-Seed fuer reproduzierbare Rekruten: die gespeicherte Kampagnenkennung des Spielstands.
+func _campaign_seed() -> String:
+	var start: Variant = _flow.get("_campaign_start") if _flow != null else null
+	var seed := String(start.get("campaign_run_id")) if start is Object else ""
+	return seed if not seed.is_empty() else "campaign"
 
 ## M6b (B1): KEIN automatisches Auffuellen mehr (weder beim Abflug noch bei der Heimkehr): Magazine kommen von Hand per Drag and Drop
 ## ins Fach. Beim bestaetigten Abflug von der Heimatbasis nur der Hinweis, wie viele Faecher der Mitfliegenden (an Bord plus zugeteilter

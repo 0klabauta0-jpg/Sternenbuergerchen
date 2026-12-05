@@ -7,6 +7,13 @@ extends RefCounted
 ##   Wandfelder   = sonst innerhalb des Grundrisses, um wall_outset nach aussen vergroessert -> gesperrt (Weg und Sicht)
 ##   Tuerfelder   = Wandfelder auf der Linie durch die Tuer -> begehbar, Sicht frei (Sicht von aussen nur durch die Tuer)
 ##   Zugang       = bis zu drei Felder vor der Tuer, die die Karte sperrt -> begehbar (bis ein freies Feld kommt)
+## Wandmodus (ED5, 05.12.2026, begehbare Polisa-Laeden; Eintrag mit wall_thickness_local_m): die Karte sperrt den Laden
+## nicht, also oeffnet der Innenraum auch nichts. Gesperrt (Weg und Sicht) wird jedes Feld, dessen Sechseck einen Koerper
+## ueberlappt: die vier Waende (Band wall_thickness_local_m um den Grundriss, auf der Tuerseite mit einer Luecke von
+## door_width_local_m) und die Einbauten blockers_local_m (Rechtecke im Modellrahmen, wie die Spielkarte Polisa); dazu
+## Innenfelder ohne Weg zur Tuer. Innen-, Tuer- und Vorfelder behalten ihre Kartenwerte (Kisten bleiben Kisten).
+## Ueberlappung statt Feldmitte: zwei Nachbarfelder koennen das Band nicht beide verfehlen, die Wand ist bei jeder Drehung
+## und jedem Massstab dicht (die Mitten-Regel unten haengt bei Drehungen = 0/30 mod 60 an Rundung, siehe Task ED5).
 ## Wie E4b: nur zur Laufzeit im TerrainRegistry (Wegsuche, native Navigation und Sicht lesen von dort); die Karte bleibt.
 ## Gebaeude ohne Innenleben (interior=false) bleiben unveraendert (Haken fuer spaeter).
 const CONFIG_PATH: String = "res://data/visual/gebaeude_innenraum.json"
@@ -57,6 +64,70 @@ static func buildings(presentation: Dictionary) -> Array:
 	return result
 
 
+## ED5 Einbauten (05.12.2026): reine Abfrage fuer den Karteneditor, damit Editor und Einsatz dieselbe Regel nutzen.
+## Felder eines Requisits (place_presentation.props: path, center, scale, rotation_degrees) im Wandmodus, genau wie
+## apply_to_registry sie bestimmt (cells() desselben Gebaeudes wie in buildings()); {} ohne Wandmodus-Eintrag.
+static func wall_mode_cells_for_prop(spec: Dictionary, cell: float = 1.0) -> Dictionary:
+	var entry: Dictionary = entry_for_model(String(spec.get("path", "")))
+	if entry.is_empty() or not bool(entry.get("interior", false)) or not entry.has("wall_thickness_local_m"):
+		return {}
+	var center: Array = spec.get("center", [0, 0])
+	return cells({"id": String(entry.get("id", "")), "entry": entry, "center": Vector2(float(center[0]), float(center[1])),
+		"scale": float(spec.get("scale", 1.0)), "rotation_deg": float(spec.get("rotation_degrees", 0.0))}, cell)
+
+
+## ED5 Nacharbeit (05.12.2026): reine Abfrage fuer den Karteneditor (die Laufzeit nutzt sie nicht). Innenfelder aus cells(),
+## die man von aussen erreicht, wenn is_free(grid) -> bool sagt, welche Felder begehbar sind (Karte plus Sperren). "Aussen"
+## heisst: der Weg fuehrt zu mindestens open_min freien Feldern ausserhalb von Innenraum, Tuer und Wand. Diese Schwelle ist
+## eine eigene Annahme des Editors, keine Regel des Einsatzes (der Wandmodus prueft keinen Zugang und nutzt _open_ground
+## nicht): ein kleiner, ringsum geschlossener Hof vor der Tuer gilt hier als "zu", obwohl man ihn im Einsatz betreten kann.
+## Hoehenstufen kennt die Abfrage nicht.
+## not_outside: weitere Felder, die nicht als "aussen" zaehlen (Innenraum und Tuer anderer Laeden; zwei Laeden mit
+## gegenueberliegenden Tueren bilden sonst einen geschlossenen Raum, der als offen gaelte).
+static func reachable_inner(c: Dictionary, is_free: Callable, open_min: int = 24, not_outside: Dictionary = {}) -> Array[Vector2i]:
+	var inner: Dictionary = {}
+	for grid in Array(c.get("inner", [])):
+		inner[grid] = true
+	var shop: Dictionary = not_outside.duplicate()
+	shop.merge(inner)
+	for grid in Array(c.get("door", [])):
+		shop[grid] = true
+	var wall: Dictionary = {}
+	for grid in Array(c.get("wall", [])):
+		wall[grid] = true
+	var result: Array[Vector2i] = []
+	var done: Dictionary = {}
+	for start_variant in inner.keys():
+		var start: Vector2i = start_variant
+		if done.has(start) or not bool(is_free.call(start)):
+			continue
+		# Eine Zusammenhangskomponente ab diesem Innenfeld; ausserhalb wird nur bis open_min Felder gesucht.
+		var seen: Dictionary = {start: true}
+		var queue: Array[Vector2i] = [start]
+		var found: Array[Vector2i] = []
+		var outside: int = 0
+		var head: int = 0
+		while head < queue.size():
+			var grid: Vector2i = queue[head]
+			head += 1
+			if inner.has(grid):
+				found.append(grid)
+				done[grid] = true
+			for direction in HEX_GRID_SCRIPT.DIRECTIONS:
+				var next: Vector2i = grid + direction
+				if seen.has(next) or wall.has(next) or not bool(is_free.call(next)):
+					continue
+				if not shop.has(next):
+					if outside >= open_min:
+						continue
+					outside += 1
+				seen[next] = true
+				queue.append(next)
+		if outside >= open_min:
+			result.append_array(found)
+	return result
+
+
 ## Modellrahmen -> Ebene (wie Node3D mit rotation_degrees.y und gleichmaessiger Skala).
 static func to_plane(building: Dictionary, local: Vector2) -> Vector2:
 	var a: float = deg_to_rad(float(building.rotation_deg))
@@ -103,6 +174,8 @@ static func _plane_of(grid: Vector2i, cell: float) -> Vector2:
 
 ## Felder eines Gebaeudes: {"inner": [], "wall": [], "door": [], "door_plane": Vector2, "door_normal": Vector2}.
 static func cells(building: Dictionary, cell: float = 1.0) -> Dictionary:
+	if Dictionary(building.entry).has("wall_thickness_local_m"):
+		return _cells_walls(building, cell)
 	var config: Dictionary = load_config()
 	var scale_factor: float = maxf(float(building.scale), 0.000001)
 	var inset: float = float(config.get("wall_inset", 0.3)) / scale_factor
@@ -145,6 +218,138 @@ static func cells(building: Dictionary, cell: float = 1.0) -> Dictionary:
 		t += 0.1
 	for grid in door:
 		wall.erase(grid)
+	return {"inner": inner, "wall": wall, "door": door, "door_plane": door_plane, "door_normal": normal}
+
+
+static func _rect_polygon(x0: float, x1: float, z0: float, z1: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)])
+
+
+static func _overlaps(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	for piece in Geometry2D.intersect_polygons(a, b):
+		var area: float = 0.0
+		for i in range(piece.size()):
+			area += piece[i].cross(piece[(i + 1) % piece.size()])
+		if absf(area) * 0.5 > 0.000001:
+			return true
+	return false
+
+
+## Koerper des Wandmodus im Modellrahmen: vier Wandbaender (Tuerseite ohne Luecke) und Einbauten.
+static func _bodies(building: Dictionary) -> Array:
+	var entry: Dictionary = building.entry
+	var rect: Rect2 = local_rect(building)
+	var h: float = float(entry.get("wall_thickness_local_m", 0.5)) * 0.5
+	var outer: Rect2 = rect.grow(h)
+	var x0: float = outer.position.x
+	var x1: float = outer.end.x
+	var z0: float = outer.position.y
+	var z1: float = outer.end.y
+	var strips: Array = [
+		_rect_polygon(x0, x1, rect.position.y - h, rect.position.y + h),
+		_rect_polygon(x0, x1, rect.end.y - h, rect.end.y + h),
+		_rect_polygon(rect.position.x - h, rect.position.x + h, z0, z1),
+		_rect_polygon(rect.end.x - h, rect.end.x + h, z0, z1),
+	]
+	var door_local: Array = entry.get("door_local_m", [0.0, 0.0])
+	var normal_local: Array = entry.get("door_normal_local", [0.0, 1.0])
+	var d := Vector2(float(door_local[0]), float(door_local[1]))
+	var n := Vector2(float(normal_local[0]), float(normal_local[1])).normalized()
+	var t := Vector2(-n.y, n.x)
+	var half_door: float = float(entry.get("door_width_local_m", 0.0)) * 0.5
+	var bodies: Array = []
+	for strip in strips:
+		if half_door > 0.0 and Geometry2D.is_point_in_polygon(d, strip):
+			var gap := PackedVector2Array([d - t * half_door - n * (h + 1.0), d + t * half_door - n * (h + 1.0), d + t * half_door + n * (h + 1.0), d - t * half_door + n * (h + 1.0)])
+			bodies.append_array(Geometry2D.clip_polygons(strip, gap))
+		else:
+			bodies.append(strip)
+	for blocker_variant in Array(entry.get("blockers_local_m", [])):
+		var b: Array = blocker_variant
+		bodies.append(_rect_polygon(float(b[0]), float(b[1]), float(b[2]), float(b[3])))
+	return bodies
+
+
+## Wandmodus: {"inner", "wall", "door", "door_plane", "door_normal"}. wall = Felder, die einen Koerper ueberlappen, und
+## Innenfelder ohne Weg zur Tuer; door = freie Felder in der Tuerluecke; inner = freie Felder mit Mitte im Grundriss.
+static func _cells_walls(building: Dictionary, cell: float) -> Dictionary:
+	var entry: Dictionary = building.entry
+	var scale_factor: float = maxf(float(building.scale), 0.000001)
+	var h: float = float(entry.get("wall_thickness_local_m", 0.5)) * 0.5
+	var rect: Rect2 = local_rect(building)
+	var bodies: Array = _bodies(building)
+	var door_local: Array = entry.get("door_local_m", [0.0, 0.0])
+	var normal_local: Array = entry.get("door_normal_local", [0.0, 1.0])
+	var d := Vector2(float(door_local[0]), float(door_local[1]))
+	var n := Vector2(float(normal_local[0]), float(normal_local[1])).normalized()
+	var t := Vector2(-n.y, n.x)
+	var half_door: float = float(entry.get("door_width_local_m", 0.0)) * 0.5
+	var reach: float = h + cell / scale_factor  # Tuerzone: Wandband plus ein Feld nach beiden Seiten
+	var area: Rect2 = plane_rect(building, h * scale_factor + 2.0 * cell)
+	var inner: Array[Vector2i] = []
+	var wall: Array[Vector2i] = []
+	var door: Array[Vector2i] = []
+	var row_low: int = floori(2.0 * (area.position.y / cell) / HEX_GRID_SCRIPT.SQRT_THREE) - 1
+	var row_high: int = ceili(2.0 * (area.end.y / cell) / HEX_GRID_SCRIPT.SQRT_THREE) + 1
+	for row in range(row_low, row_high + 1):
+		for column in range(floori(area.position.x / cell - 0.5 * float(row)) - 1, ceili(area.end.x / cell - 0.5 * float(row)) + 2):
+			var grid := Vector2i(column, row)
+			var center_local: Vector2 = to_local(building, _plane_of(grid, cell))
+			var hex_local := PackedVector2Array()
+			for corner in HEX_GRID_SCRIPT.corners(_plane_of(grid, cell), HEX_GRID_SCRIPT.DEFAULT_RADIUS * cell):
+				hex_local.append(to_local(building, corner))
+			var hit: bool = false
+			for body in bodies:
+				if _overlaps(hex_local, body):
+					hit = true
+					break
+			if hit:
+				wall.append(grid)
+				continue
+			var rel: Vector2 = center_local - d
+			if half_door > 0.0 and absf(rel.dot(t)) <= half_door and absf(rel.dot(n)) <= reach:
+				door.append(grid)
+			elif rect.has_point(center_local):
+				inner.append(grid)
+	# Innen- und Tuerfelder ohne Weg von draussen (Nische hinter Regal oder Theke; Tuer, die bei kleinem Massstab keine
+	# Feldkette traegt) werden gesperrt. Start sind die Tuerfelder mit Mitte vor der Wandmitte.
+	if half_door > 0.0:
+		var open: Dictionary = {}
+		for grid in inner:
+			open[grid] = true
+		for grid in door:
+			open[grid] = true
+		var reached: Dictionary = {}
+		var queue: Array[Vector2i] = []
+		for grid in door:
+			if (to_local(building, _plane_of(grid, cell)) - d).dot(n) > 0.0:
+				reached[grid] = true
+				queue.append(grid)
+		var head: int = 0
+		while head < queue.size():
+			var grid: Vector2i = queue[head]
+			head += 1
+			for direction in HEX_GRID_SCRIPT.DIRECTIONS:
+				var next: Vector2i = grid + direction
+				if open.has(next) and not reached.has(next):
+					reached[next] = true
+					queue.append(next)
+		var kept_inner: Array[Vector2i] = []
+		for grid in inner:
+			if reached.has(grid):
+				kept_inner.append(grid)
+			else:
+				wall.append(grid)
+		inner = kept_inner
+		var kept_door: Array[Vector2i] = []
+		for grid in door:
+			if reached.has(grid):
+				kept_door.append(grid)
+			else:
+				wall.append(grid)
+		door = kept_door
+	var door_plane: Vector2 = to_plane(building, d)
+	var normal: Vector2 = (to_plane(building, d + n / scale_factor) - door_plane).normalized()
 	return {"inner": inner, "wall": wall, "door": door, "door_plane": door_plane, "door_normal": normal}
 
 
@@ -192,6 +397,13 @@ static func apply_to_registry(map_data, registry, cell: float = 1.0) -> Dictiona
 			continue
 		var c: Dictionary = cells(building, cell)
 		var changed: int = 0
+		if Dictionary(building.entry).has("wall_thickness_local_m"):
+			# Wandmodus: nur sperren, nichts oeffnen, kein "zu" (die Karte sperrt den Bau nicht, also gibt es nichts zu oeffnen)
+			for grid in c.wall:
+				if _setze(registry, grid, false):
+					changed += 1
+			report[String(building.id)] = {"inner": c.inner, "wall": c.wall, "door": c.door, "access": [], "changed": changed}
+			continue
 		if Array(c.door).is_empty():
 			# Tuerlinie trifft keine Wandfeld-Mitte (gedrehtes Gebaeude): erstes Feld nach dem Innenraum wird Tuer
 			var t: float = -0.3

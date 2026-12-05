@@ -176,6 +176,12 @@ var _campaign_tutorial: Control
 var _active_singleplayer_identity: Dictionary = {}
 var _location_registry = preload("res://scripts/mission/location_runtime_registry.gd").new()
 var _location_contexts: Dictionary = {}
+## Lesecache der Trupps je Ortsinstanz fuer get_location_runtime_snapshot (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05, Kriterium 16):
+## "<ort>:<instance_id>" -> {msec, fireteams}. Abgeleitete Anzeige, kein Zustand; Wahrheit bleibt der Controller der Instanz. Gemessen
+## kostet die Abfrage am Controller rund 0,1 ms je Ort; die Sternkarte fragt mit 10 Hz. Neu gebildet wird hoechstens alle
+## LOCATION_PRESENCE_REFRESH_MSEC (Takt der Basis-Kopfzeile).
+const LOCATION_PRESENCE_REFRESH_MSEC := 500
+var _location_presence_cache: Dictionary = {}
 var _craft_location_runtime: Dictionary = {}
 var _view_craft_by_location: Dictionary = {} # UI selection only; never a visit/travel identity.
 var _polisa_handoff_requests: Dictionary = {}
@@ -605,6 +611,10 @@ func _restore_active_campaign() -> void:
 	if not is_inside_tree() or not is_instance_valid(scene): return
 	scene.get_node("SimulationRoot").process_mode = Node.PROCESS_MODE_DISABLED
 	scene.get_node("CombatLoopDriver").process_mode = Node.PROCESS_MODE_DISABLED
+	# Der Aufbau ueber _configure_mission_instance wurde beim Fortsetzen uebersprungen: die Ausfallregeln vor dem Veroeffentlichen setzen.
+	# Der Abschluss des Akteur-Aufbaus meldet die Lebenszustaende erneut; ohne die Regeln schickte der Driver eine verblutete Person der
+	# Crew in den Respawn (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05).
+	_apply_campaign_casualty_rules(scene, false)
 	var transaction = load("res://scripts/mission/campaign_active_world_transaction.gd")
 	var prepared: Dictionary = transaction.prepare(data,_singleplayer_runtime,scene)
 	if not prepared.get("ok",false):
@@ -616,8 +626,6 @@ func _restore_active_campaign() -> void:
 	if not result.get("ok",false):
 		_handle_active_restore_commit_failure(scene,result)
 		return
-	# Der Aufbau ueber _configure_mission_instance wurde beim Fortsetzen uebersprungen: die Ausfallregeln nachziehen.
-	_apply_campaign_casualty_rules(scene, false)
 	_campaign_start.set("active_restore_in_progress",false)
 	_homecoming_forget_all() # restored active state
 	_reset_completion_save_baseline()
@@ -10423,6 +10431,8 @@ func request_campaign_save() -> Dictionary:
 		# Speichern, erster Teil / 21.11.: der Satz nennt Grund und Zeitpunkt; "home" trennt den Basis-Satz vom Einsatz-Satz.
 		var detail := String(result.get("detail", "")) if result.has("detail") else ("" if is_instance_valid(_active_mission) else "home")
 		if reason == "mission_lifecycle_unsupported" and detail.is_empty(): detail = crash_save_detail()
+		# Die Kampagnensperre nennt ihren Besitzer ("holder"); der Satz unterscheidet zweite Instanz und eigenen Lauf nach Fehler.
+		if reason == "checkpoint_write_locked": detail = String(result.get("holder", ""))
 		result["message"] = load("res://scripts/meta/campaign_save_projection.gd").blocked_text(reason, detail)
 	return result
 
@@ -11058,13 +11068,32 @@ func get_mission_for_craft(craft_id: String) -> Node:
 
 func get_location_runtime_snapshot() -> Array:
 	var result: Array=[]
+	var now:=Time.get_ticks_msec()
+	var seen: Dictionary={}
 	for id in _location_registry.location_ids():
 		var instance: Node=_location_registry.get_location(String(id))
 		var visitors: Array=[]
 		for craft in _craft_location_runtime:
 			if String(_craft_location_runtime[craft])==String(id) and String(_aircraft_location_by_craft.get(craft,""))=="mission": visitors.append(craft)
-		result.append({"location_id":id,"instance_id":"location:%s:%d" % [id,instance.get_instance_id()],"craft_ids":visitors,"focused":instance==_active_mission and _current_meta_view=="mission","runtime_active":instance.process_mode!=Node.PROCESS_MODE_DISABLED})
+		# Rueckweg/Sternkarte (EINSATZ_RUECKWEG_STERNKARTE_2026_12_05): abgeleitete Lesefelder, kein neuer Zustand.
+		# active = zuletzt gefuehrter Einsatz; job_id aus der Ortsidentitaet; fireteams vom Controller der Instanz (wie die Truppkarten).
+		var cache_key:="%s:%d" % [String(id),instance.get_instance_id()]
+		var fireteams: Array=_location_presence_fireteams(instance, cache_key, now)
+		seen[cache_key]=true
+		var job_id:=String(Dictionary(instance.get_meta("singleplayer_mission_identity",{})).get("job_id",""))
+		result.append({"location_id":id,"instance_id":"location:%s:%d" % [id,instance.get_instance_id()],"craft_ids":visitors,"focused":instance==_active_mission and _current_meta_view=="mission","runtime_active":instance.process_mode!=Node.PROCESS_MODE_DISABLED,"active":instance==_active_mission,"job_id":job_id,"fireteams":fireteams})
+	for cached_id in _location_presence_cache.keys():
+		if not seen.has(cached_id): _location_presence_cache.erase(cached_id)
 	return result
+
+## Trupps am Ort (Controller der Instanz), hoechstens alle LOCATION_PRESENCE_REFRESH_MSEC neu gelesen; Kopie fuer den Aufrufer.
+func _location_presence_fireteams(instance: Node, key: String, now: int) -> Array:
+	var cached: Dictionary=_location_presence_cache.get(key,{})
+	if not cached.is_empty() and now-int(cached.msec)<LOCATION_PRESENCE_REFRESH_MSEC: return Array(cached.fireteams).duplicate(true)
+	var controller: Node=instance.get_node_or_null("TacticalController")
+	var fireteams: Array=Array(controller.call("get_location_presence_snapshot")) if controller!=null and controller.has_method("get_location_presence_snapshot") else []
+	_location_presence_cache[key]={"msec":now,"fireteams":fireteams}
+	return fireteams.duplicate(true)
 
 func _remember_location(instance: Node) -> void:
 	if not is_instance_valid(instance): return

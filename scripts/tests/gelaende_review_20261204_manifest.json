@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Verifier der Gelaende-Befunde GE1 bis GE8 aus der Code-Review vom 04.12.2026. evidence_status wie in docs/qa/playtest_20261105/manifest.json: expected_red_before_fix = bewusst rot, Entscheidung ausstehend (Exit 1 und Ergebniszeile bleiben ehrlich rot, Ausgabe enthaelt ERWARTET_ROT). Statusliste, kein run_checks.py-Manifest (dessen Schema erlaubt keine Statusfelder je Pruefung).",
+  "description": "Verifier der Gelaende-Befunde GE1 bis GE8 aus der Code-Review vom 04.12.2026. evidence_status wie in docs/qa/playtest_20261105/manifest.json. GE2 und GE3 sind seit der Entscheidung vom 05.12.2026 umgesetzt und gruen; der nicht gewaehlte Teil von GE2 (Option a, Ladefenster) steht unter not_chosen und wird vom Verifier als NICHT_GEWAEHLT ausgewiesen, nicht als Fehlschlag gezaehlt. Statusliste, kein run_checks.py-Manifest (dessen Schema erlaubt keine Statusfelder je Pruefung).",
   "task": "docs/tasks/GELAENDE_REVIEW_BEFUNDE_2026_12_04.md",
   "env": {
     "APPDATA": "neuer Ordner unter %TEMP% (sb_*)",
@@ -8,8 +8,8 @@
   },
   "verifiers": [
     {"id": "GE1", "script": "res://scripts/tests/gelaende_ge1_e2_vorbereitung_verifier.gd", "marker": "GE1_E2_VORBEREITUNG", "evidence_status": "green_after_fix"},
-    {"id": "GE2", "script": "res://scripts/tests/gelaende_ge2_landmarke_fenster_verifier.gd", "marker": "GE2_LANDMARKE_FENSTER", "extra_env": {"SB_GELAENDE_LANDSCHAFT": "1"}, "evidence_status": "expected_red_before_fix", "open_decision": "Ladefenster verdeckter Blocker-Felder (Optionen a/b/c in der Task-Datei)"},
-    {"id": "GE3", "script": "res://scripts/tests/gelaende_ge3_flutung_obergrenze_verifier.gd", "marker": "GE3_FLUTUNG_OBERGRENZE", "evidence_status": "expected_red_before_fix", "open_decision": "Felder einer abgebrochenen Flutung als offen werten (Option B in der Task-Datei)"},
+    {"id": "GE2", "script": "res://scripts/tests/gelaende_ge2_landmarke_fenster_verifier.gd", "marker": "GE2_LANDMARKE_FENSTER", "extra_env": {"SB_GELAENDE_LANDSCHAFT": "1"}, "evidence_status": "green_after_fix", "decision": "Option b (05.12.2026): fehlt das Landmarkenmodell, Felder freigeben und Stuecke mit Blocker-Fels neu bauen", "not_chosen": {"option": "a", "case": "Ladefenster verdeckter Blocker-Felder bis die Kulisse steht", "output_marker": "NICHT_GEWAEHLT", "counted_as_check": false}},
+    {"id": "GE3", "script": "res://scripts/tests/gelaende_ge3_flutung_obergrenze_verifier.gd", "marker": "GE3_FLUTUNG_OBERGRENZE", "evidence_status": "green_after_fix", "decision": "Empfehlung uebernommen (05.12.2026): Felder einer offenen bzw. abgebrochenen Flutung zaehlen als offen; POCKET_MAX_FIELDS unveraendert"},
     {"id": "GE4", "script": "res://scripts/tests/gelaende_ge4_geroell_cache_verifier.gd", "marker": "GE4_GEROELL_CACHE", "extra_env": {"SB_GELAENDE_LANDSCHAFT": "0"}, "evidence_status": "green_after_fix"},
     {"id": "GE5", "script": "res://scripts/tests/gelaende_ge5_kulisse_nebel_verifier.gd", "marker": "GE5_KULISSE_NEBEL", "evidence_status": "green_after_fix"},
     {"id": "GE6", "script": "res://scripts/tests/gelaende_ge6_vorbereitung_abbruch_verifier.gd", "marker": "GE6_VORBEREITUNG_ABBRUCH", "evidence_status": "green_after_fix"},

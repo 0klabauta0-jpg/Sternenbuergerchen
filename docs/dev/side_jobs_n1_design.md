@@ -79,6 +79,16 @@ Nach dem erfolgreichen `apply_reward` (Einsatzende ~1510 und Hochladen ~2809) f�
 - `recruits`: je Rekrut ein Profil wie beim Polisa-Anwerben (Adapter ~3154: Profil erzeugen, `register_campaign_recruit`,
   `configure_inventory`, `configure_roster`/`set_loadout`, `provision_new_person`), unit_id `side_<job>_<completions>_<i>`
   (idempotent über die unit_id). Rekrut landet in der Basis, nicht im Schiff.
+- Rekrutenprofil (SP7, 05.12.2026): Ein Rekrut ist eine eigene Person, nie eine Kopie einer Startperson.
+  `polisa_recruit_offers.gd` → `build_campaign_recruit(campaign_run_id, unit_id, name, belegte_portraits, rolle="")` nutzt den
+  Polisa-Profilweg `build_points_person`. Legt der Auftrag Rolle oder Name fest, gelten sie; der Name ist `side_recruit_name`
+  (derselbe wie in der Meldung). Alles Übrige folgt reproduzierbar aus `<campaign_run_id>:<unit_id>`: Bodenrolle
+  (Schütze, Sanität, Technik), Rekrutenniveau (`junior` oder `trained`), Fähigkeitswerte mit eigener Streuung (±0,06 um den Stufenwert),
+  Persönlichkeit, Rufzeichen und ein im Kader noch freies Portrait, dessen Darstellungsgruppe zum Vornamen passt (die Vornamen aus
+  `SIDE_RECRUIT_NAMES` stehen dafür in `AUTHORED_FIRST_NAME_GROUPS`; „Aike“ ist dort ausdrücklich unbestimmt). Ausrüstung: leichte Rüstung,
+  Pistole und als Zweitausrüstung nur das rollentypische Werkzeug des Polisa-Wegs (Sanität: Sanitätswerkzeug, sonst keine).
+  Das Profil wird beim Anwerben einmal berechnet; der Kader (`register_campaign_recruit`) und der Spielstand halten die fertige Person.
+  Beim Laden wird nichts neu berechnet; ältere gespeicherte Kopien bleiben unverändert (keine Migration).
 - Meldung im Smart Mobile/Ereignis: „Nebenauftrag erledigt: +100 Cr, Leichte Rüstung, 1 neue Person, Ruf Templer +5".
 
 ## Heimlandung (meta_layer_flow.gd)

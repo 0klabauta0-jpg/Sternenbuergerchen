@@ -91,7 +91,7 @@ static func commit(candidate: Dictionary, data: Dictionary) -> Dictionary:
 	var result: Variant = _commit_while_locked(candidate,data,start,lease.handle) if checked.get("ok",false) else checked
 	if v4:
 		for path: String in paths:
-			if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):
+			if ATOMIC.is_write_locked(path):
 				return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true,"publication_may_have_occurred":bool(result.get("ok",false)) or bool(result.get("publication_may_have_occurred",false))}
 	if not LOCK.release_guarded(lease.handle):
 		return {"ok":false,"reason":"checkpoint_lock_release_failed","publication_may_have_occurred":true}
@@ -111,7 +111,7 @@ static func _validate_restore_guard(start: Variant, data: Dictionary, handle: Va
 		if not is_instance_valid(flow) or flow.get("_campaign_start")!=start or not slot.validate_loss_owner(flow,adapter).get("ok",false): return _bad("active_restore_owner_changed")
 	var observed: Array = [start.get("_v4_home_version"),start.get("_v4_active_version"),start.get("_v4_pending_version")] if v4 else [start.get("_home_checkpoint_version"),start.get("_active_checkpoint_version"),start.get("_pending_total_loss_version")]
 	for i in paths.size():
-		if not observed[i] is String or observed[i]=="unreadable" or (i<2 and not String(observed[i]).begins_with("sha256:")) or ATOMIC.file_version(paths[i])!=observed[i] or DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(paths[i])): return _bad("active_restore_checkpoint_changed")
+		if not observed[i] is String or observed[i]=="unreadable" or (i<2 and not String(observed[i]).begins_with("sha256:")) or ATOMIC.file_version(paths[i])!=observed[i] or ATOMIC.is_write_locked(paths[i]): return _bad("active_restore_checkpoint_changed")
 	if v4 and observed[2]!="missing": return _bad("active_restore_checkpoint_changed")
 	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(paths[1]))
 	if not saved is Dictionary or saved.get("components")!=data: return _bad("active_restore_checkpoint_changed")

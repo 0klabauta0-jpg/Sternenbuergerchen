@@ -28,6 +28,48 @@ func is_empty() -> bool:
 	return _entries_by_key.is_empty() and _relay_queue_by_key.is_empty()
 
 
+## Einsatzstand in einer Feuerpause (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05): Weitermeldungen unterwegs speichert der Stand nicht;
+## der Driver laesst nur ohne sie speichern.
+func has_pending_relays() -> bool:
+	return not _relay_queue_by_key.is_empty()
+
+
+## Kontakteintraege mit "zuletzt gesehen" fuer den Kampfgedaechtnis-Block (Kopie). Der Fireteam-Index wird beim Wiederherstellen neu gebildet.
+func export_checkpoint() -> Dictionary:
+	return {"entries": _entries_by_key.duplicate(true)}
+
+
+## Prueft einen gespeicherten Stand ohne Wirkung.
+static func validate_checkpoint(data: Variant) -> bool:
+	if not data is Dictionary or data.size() != 1 or not data.get("entries") is Dictionary or data.entries.size() > 512:
+		return false
+	for key in data.entries:
+		var entry: Variant = data.entries[key]
+		if not key is String or not entry is Dictionary:
+			return false
+		var fireteam_id: Variant = entry.get("fireteam_id")
+		var unit_id: Variant = entry.get("unit_id")
+		if not fireteam_id is String or not unit_id is String or String(fireteam_id).is_empty() or String(unit_id).is_empty() or fireteam_id != String(fireteam_id).strip_edges().to_lower() or unit_id != String(unit_id).strip_edges() or key != "%s:%s" % [fireteam_id, unit_id]:
+			return false
+		if not String(entry.get("detection_state", "")) in [STATE_SUSPECTED, STATE_SPOTTED, STATE_CONFIRMED, STATE_LOST] or not entry.get("detection_state") is String:
+			return false
+		if not entry.get("last_known_position") is Vector2 or not Vector2(entry.last_known_position).is_finite() or not entry.get("detected_by", []) is Array:
+			return false
+		for field in ["last_seen_tick", "last_updated_tick", "los_ticks"]:
+			if entry.has(field) and typeof(entry[field]) != TYPE_INT:
+				return false
+	return true
+
+
+## Nur nach validate_checkpoint und nur beim Veroeffentlichen eines Einsatzstands.
+func restore_checkpoint(data: Dictionary) -> void:
+	reset_all()
+	var keys: Array = Dictionary(data.entries).keys()
+	keys.sort()
+	for key in keys:
+		_store_entry(String(key), Dictionary(data.entries[key]).duplicate(true))
+
+
 func get_contact_state(fireteam_id: String, enemy_unit_id: String, current_tick: int = -1) -> Dictionary:
 	var key: String = _make_entry_key(fireteam_id, enemy_unit_id)
 	if key.is_empty():

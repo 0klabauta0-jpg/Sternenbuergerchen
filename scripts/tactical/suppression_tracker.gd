@@ -113,6 +113,36 @@ func reset() -> void:
 	_active_count = 0
 
 
+## Kampfgedaechtnis-Block (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05): Werte je Gruppe. Gespeichert wird nur in einer Feuerpause, also ohne
+## aktive Stufe; der abklingende Wert und die Bezugswerte des letzten Schritts bleiben erhalten.
+func export_checkpoint() -> Dictionary:
+	return {"groups": _groups.duplicate(true)}
+
+
+static func validate_checkpoint(data: Variant) -> bool:
+	if not data is Dictionary or data.size() != 1 or not data.get("groups") is Dictionary or data.groups.size() > 256:
+		return false
+	for key in data.groups:
+		var entry: Variant = data.groups[key]
+		if not key is String or String(key).is_empty() or not entry is Dictionary or entry.size() != 5 or not entry.has_all(["value", "level", "gains", "stability", "threshold_factor"]):
+			return false
+		if typeof(entry.level) != TYPE_INT or int(entry.level) < 0 or int(entry.level) > MATH.MAX_LEVEL:
+			return false
+		for field in ["value", "gains", "stability", "threshold_factor"]:
+			if typeof(entry[field]) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(entry[field])) or float(entry[field]) < 0.0:
+				return false
+	return true
+
+
+func restore_checkpoint(data: Dictionary) -> void:
+	reset()
+	for key in data.groups:
+		var entry: Dictionary = data.groups[key]
+		_groups[String(key)] = {"value": float(entry.value), "level": int(entry.level), "gains": float(entry.gains), "stability": float(entry.stability), "threshold_factor": float(entry.threshold_factor)}
+		if int(entry.level) > 0:
+			_active_count += 1
+
+
 func _count_active(previous_level: int, level: int) -> void:
 	if previous_level <= 0 and level > 0:
 		_active_count += 1

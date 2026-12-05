@@ -44,7 +44,7 @@ static func _save_v4_solo_prelocked(payload:Dictionary,validator:Callable,prior_
 	if not home_version.begins_with("sha256:") or ATOMIC.file_version(V4_HOME)!=home_version:return _reject("checkpoint_changed")
 	if FileAccess.file_exists(V4_LOSS):return _reject("pending_total_loss_unapplied")
 	for path:String in scope:
-		if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+		if ATOMIC.is_write_locked(path):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not load("res://scripts/mission/campaign_active_bootstrap_validation.gd").validate_v4(payload).get("ok",false):return _reject("invalid_active_checkpoint")
 	var prepared:=_prepare_checkpoint(payload,validator,V4_ACTIVE,true)
 	if not prepared.get("ok",false):return prepared
@@ -57,7 +57,7 @@ static func _load_v4_solo_prelocked(validator:Callable,handle:Variant,expected_l
 	if expected_loss_version!="missing" and not expected_loss_version.begins_with("sha256:"):return _reject("pending_changed")
 	if ATOMIC.file_version(V4_LOSS)!=expected_loss_version:return _reject("pending_total_loss_unapplied")
 	for path:String in scope:
-		if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+		if ATOMIC.is_write_locked(path):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	var home_version:=ATOMIC.file_version(V4_HOME)
 	var active_version:=ATOMIC.file_version(V4_ACTIVE)
 	if not home_version.begins_with("sha256:") or not active_version.begins_with("sha256:"):return _reject("checkpoint_missing")
@@ -115,11 +115,11 @@ static func _write_checkpoint_locked(content: String, path: String, validator: C
 	if handle != null and not LOCK.guarded_covers(handle, _guarded_paths(path)): return _reject("checkpoint_lock_scope_invalid")
 	if path==V4_ACTIVE:
 		for scoped_path:String in [V4_HOME,V4_ACTIVE,V4_LOSS]:
-			if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(scoped_path)):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+			if ATOMIC.is_write_locked(scoped_path):return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 		if not home_version.begins_with("sha256:") or ATOMIC.file_version(V4_HOME)!=home_version or FileAccess.file_exists(V4_LOSS):return _reject("checkpoint_changed")
 	var error := ATOMIC.write_text(path, content, expected_version)
 	if error != OK:
-		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
+		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":ATOMIC.is_write_locked(path)}
 	return {"ok":true,"prior_archive":prior_archive} if not prior_archive.is_empty() else {"ok":true}
 
 ## The old name remains intact until the new checkpoint was exchanged. A
@@ -133,7 +133,7 @@ static func _copy_stale_checkpoint_locked(expected_sha256: String, path: String)
 	if bytes.is_empty() or FileAccess.get_sha256(path) != expected_sha256: return _reject("active_checkpoint_changed")
 	var error := ATOMIC.write_bytes(archived, bytes, Callable(), Callable(), "missing")
 	if error != OK:
-		return {"ok":false,"reason":"active_archive_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(archived))}
+		return {"ok":false,"reason":"active_archive_failed","retain_lock":ATOMIC.is_write_locked(archived)}
 	if FileAccess.get_sha256(archived) != expected_sha256: return _reject("active_archive_failed")
 	return {"ok":true,"archived_path":archived}
 
@@ -168,7 +168,7 @@ static func archive_checkpoint(expected_sha256: String, path: String = DEFAULT_P
 	return result
 
 static func _archive_checkpoint_locked(expected_sha256: String, path: String) -> Dictionary:
-	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if ATOMIC.is_write_locked(path): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not FileAccess.file_exists(path): return {"ok":true,"unchanged":true}
 	if expected_sha256.length() != 64 or FileAccess.get_sha256(path) != expected_sha256: return _reject("active_checkpoint_changed")
 	var archived := path.trim_suffix(".json") + ".retired-" + expected_sha256 + ".json"

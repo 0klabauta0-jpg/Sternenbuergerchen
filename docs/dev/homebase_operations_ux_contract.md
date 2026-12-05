@@ -112,3 +112,19 @@ erreichbar. Die Charakterspalten passen in den Viewport, ohne die Figur pauschal
 zu verkleinern. Das aktive Seitenfenster liegt auch in der GUI-Eingabereihenfolge
 vor der Außenklickfläche. Auswahl und Detailöffnung des ersten Auftrags schließen
 die App nicht; Annahme läuft über den bestehenden Campaigncommand.
+
+## Basisleiste: Zum Einsatz (Nutzerentscheidung 05.12.2026)
+Solange ein geladener Ort einen laufenden Auftrag (Status active) oder eigene Kraefte hat,
+steht ganz oben in der Basisleiste ein eigener Eintrag mit eigenem Zeichen (ziel). Bei laufendem
+Auftrag heisst er "Zum Einsatz" und traegt einen gruenen Punkt "laeuft"; sind nur Kraefte ohne
+laufenden Auftrag dort, heisst er "Zum Ort". Er fuehrt ueber den vorhandenen Befehl
+focus_location in genau diese Instanz zurueck: keine neue Instanz, dieselbe Uhr. Ziel ist ein
+laufender Auftrag vor blosser Anwesenheit, darunter der zuletzt gefuehrte zuerst. Der Hinweis
+nennt den Ort. Gibt es mehr als eine Lage, zeigt der Eintrag ihre Zahl als Abzeichen, der
+Hinweis nennt alle Orte, und ein Klick oeffnet die Sternkarte (dort hat jeder Ort seinen Knopf);
+"Zum Einsatz: <Ort>" passt bei laengeren Ortsnamen nicht in die Leiste (gemessen 142 px Platz,
+"Zum Einsatz: Shady Research Lab" 190 px), und der Weg soll nicht von der Namenslaenge abhaengen.
+Ist niemand mehr dort und laeuft kein Auftrag, ist der Eintrag nicht sichtbar, auch wenn die
+Ortsinstanz geladen bleibt. Quelle ist die Leseprojektion
+location_runtimes des Ablaufs; die Leiste speichert keinen Einsatzzustand und aktualisiert
+im vorhandenen Kopfzeilentakt.

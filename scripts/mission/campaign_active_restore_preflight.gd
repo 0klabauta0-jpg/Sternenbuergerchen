@@ -24,6 +24,10 @@ static func prepare(data: Dictionary, adapter: Node, target_root: Node = null) -
 	if data.has("enemies"):
 		keys.append("enemies")
 		if not data.enemies is Dictionary: return _bad("invalid_active_checkpoint")
+		# Kampfgedaechtnis (mission_combat_memory.v1) gehoert zu jedem Stand mit Gegnern; aeltere Gegnerstaende ohne ihn gelten nicht.
+		if not data.has("combat_memory"): return _bad("mission_combat_memory_missing")
+		if not data.combat_memory is Dictionary: return _bad("invalid_active_checkpoint")
+		keys.append("combat_memory")
 	if data.size()!=keys.size() or not data.has_all(keys) or not is_instance_valid(adapter) or not adapter.has_method("preview_departure") or not adapter.has_method("_built_home_pad_ids"): return _bad("invalid_active_checkpoint")
 	for key in ["identity","campaign","supply","onboarding","equipment","market","fleet","navigation","systems","wings","actors","ground","lifecycle","transport","root_receipts","orbit_intent"]:
 		if not data[key] is Dictionary: return _bad("invalid_active_checkpoint")

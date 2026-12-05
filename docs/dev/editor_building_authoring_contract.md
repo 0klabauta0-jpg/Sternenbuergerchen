@@ -42,8 +42,52 @@ Begehbare Bausteine (Katalogfeld `begehbar: true`, Editor S5 01.12.2026, z. B.
 die Polisa-Laeden) werden wie Gebaeude als Ganzes gesetzt, gewaehlt, gedreht,
 skaliert, verschoben und entfernt. Ihre `reserved_grids` dienen nur der Auswahl:
 Sie sperren keine Felder, legen keine Untergrunddaten an und duerfen sich mit
-anderen Gebaeuden ueberschneiden. Wie bei allen Gebaeudefeldern bleibt das
-Bepinseln einzelner Felder darunter gesperrt.
+anderen Gebaeuden ueberschneiden. Im Editor gehoeren ihnen nur Anker und Rand
+(05.12.2026, ED5, mit Nacharbeit): Rand = Felder, die nicht ganz in der um die
+Randdicke (0,5, Katalogfeld `rand_dicke`) nach innen versetzten Huelle liegen.
+Der Innenraum ist freier Boden zum Einrichten, aber ohne Hoehenaenderung; ein
+Objekt auf Anker oder Rand geht dem Laden vor. Die Gebaeudeliste waehlt jedes
+Gebaeude ueber seine Kennung. Regeln: `map_editor_asset_workflow_contract.md`,
+Abschnitt „Begehbare Laeden einrichten".
+
+Editor = Einsatz (ED5 Einbauten, 05.12.2026): Hat ein begehbarer Baustein auf
+einer Hexkarte einen Wandmodus-Datensatz (siehe naechster Absatz; heute die
+fuenf Polisa-Laeden), gehoeren ihm im Editor genau die Felder, die der Einsatz
+sperrt: Wand mit Tuerluecke, Felder unter Einbauten und Innenfelder ohne Weg zur
+Tuer. Tuer- und freie Innenfelder (auch der Anker) sind frei; der Laden wird
+ueber ein Wand- oder Einbaufeld oder die Gebaeudeliste gewaehlt. Einzige Quelle
+ist `gebaeude_innenraum.gd::wall_mode_cells_for_prop` mit der Zellgroesse aus
+`outpost_structure_blocking.gd::cell_size()`; der Editor haelt nur einen
+abgeleiteten Zwischenspeicher je Modellpfad, Mitte, Massstab und Drehung. Die
+Meldung nach Setzen, Verschieben, Drehen und Skalieren nennt Objekte „unter Wand
+oder Einbau" und warnt, wenn der Laden keine freie Tuer hat (dann bleibt er im
+Einsatz ganz gesperrt). Ohne Wandmodus-Datensatz (anderes Modell, Requisit ohne
+`path`) und auf Rechteckkarten gilt die Anker-und-Rand-Regel oben unveraendert.
+Abgleich: `editor_ed5_einbauten_abgleich_verifier`. Tuerfelder bleiben frei und
+geschuetzt (keine Objekte, nicht unbegehbar, keine Hoehenaenderung); ob ein Laden
+von aussen erreichbar ist, rechnet `gebaeude_innenraum.gd::reachable_inner` mit
+den Kachelwerten der Karte und den Waenden aller Laeden (`closed_shops`, Meldung
+im Editor). Die Schwelle von 24 freien Aussenfeldern ist eine Annahme des
+Editors, keine Einsatzregel (der Wandmodus prueft keinen Zugang); Hoehenstufen
+vor der Tuer erkennt sie nicht. Bedienung: `editor_ed5_laeden_bedienung_verifier`.
+
+Im Einsatz (ED5 Option 3, 05.12.2026): Die fuenf Polisa-Laeden haben je einen
+Innenraum-Datensatz in `data/visual/gebaeude_innenraum.json`. Beim Laden setzt
+`gebaeude_innenraum.gd` ueber `outpost_structure_blocking.gd` nur im
+`TerrainRegistry` (Karte bleibt unveraendert), im Wandmodus des Datensatzes
+(`wall_thickness_local_m`): Jedes Feld, dessen Sechseck ein Wandband (0,5
+dick, mit Tuerluecke) oder einen Einbau (Theke, Regale, Vitrinen, Paletten)
+ueberlappt, sperrt Weg und Sicht; Innen- und Tuerfelder ohne Weg von draussen
+werden ebenfalls gesperrt. Alle anderen Felder behalten ihre Kartenwerte: Der
+Wandmodus oeffnet nichts, also bleiben Kisten und andere Objekte im Laden, an
+der Wand und vor der Tuer gesperrt, sichtblockierend und mit ihrer Deckung.
+Es gibt keinen Zustand `closed`: Rampe, Hoehenstufe oder zugestellter Eingang
+aendern nichts daran, dass Wand und Einbauten sperren. Das gilt fuer jede
+Drehung und jeden Massstab; unter etwa 0,55 (Oeffnung unter zwei Feldern) ist
+die Tuer je nach Drehung zu und der Innenraum dann ganz gesperrt. Fenster sind
+keine Sichtluecke, Einbauten sperren auch die Sicht (Regel der Spielkarte
+Polisa). Eintraege ohne `wall_thickness_local_m` (Lager & Werkstatt, Home-Pod)
+laufen unveraendert ueber den Wandguertel mit `closed`.
 
 ## Bedienung
 - Palette `Gebaeude`: Habitat oder Freihafenhalle auswaehlen, auf freien Boden klicken.

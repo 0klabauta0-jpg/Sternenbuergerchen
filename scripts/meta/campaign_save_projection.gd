@@ -98,7 +98,7 @@ const AWAY_TEXTS := {
 }
 const BASE_TEXTS := {
 	"checkpoint_clock_unsynced": "Speichern wartet auf den Spieltakt der Basis. Gleich noch einmal versuchen.",
-	"checkpoint_pending_work": "Speichern wartet auf laufende Befehle. Gleich noch einmal versuchen.",
+	"checkpoint_pending_work": "Speichern wartet, bis laufende Befehle und Bewegungen abgeschlossen sind. Danach noch einmal versuchen.",
 	"checkpoint_pending_selection": "Speichern wartet auf eine laufende Auswahl. Gleich noch einmal versuchen.",
 	"checkpoint_pending_setup": "Speichern wartet auf die Aufstellung. Gleich noch einmal versuchen.",
 	"checkpoint_pending_respawn": "Speichern wartet auf einen offenen Respawn. Danach erneut speichern.",
@@ -173,6 +173,11 @@ static func pending_text(reason: String, detail: String = "") -> String:
 
 static func blocked_text(reason: String, detail: String = "") -> String:
 	if reason == "checkpoint_write_locked":
+		# SPERREN_VERWAIST_UEBERNEHMEN_2026_12_05: detail traegt den Besitzer der Sperre, wenn die Sperre ihn kennt (save_lock.gd).
+		if detail == "other_instance":
+			return "Eine zweite laufende Spielinstanz verwendet den Spielstand gerade. Bitte die andere Instanz schließen."
+		if detail == "own":
+			return "Nach einem Speicherfehler bleibt der Spielstand in diesem Lauf gesperrt. Bitte das Spiel neu starten."
 		return "Der Spielstand wird gerade verwendet oder ist nach einem Fehler gesperrt. Bitte später erneut versuchen."
 	if reason in ["checkpoint_lock_marker_failed", "checkpoint_lock_release_failed", "checkpoint_lock_scope_invalid"]:
 		return "Die Speichersperre konnte nicht sicher verwendet oder freigegeben werden. Bitte den Spielstand prüfen."
@@ -192,8 +197,10 @@ static func blocked_text(reason: String, detail: String = "") -> String:
 	var messages := {"air_hostile_present":"Speichern geht gerade nicht: Ein feindlicher Flieger ist in der Luft.", "mission_planned_orders_unsupported":"Geplante Befehle zuerst ausführen oder entfernen.", "mission_movement_pending":"Speichern wartet, bis die Bewegung abgeschlossen ist.", "mission_lifecycle_busy":"Speichern wartet auf einen stabilen Einsatzstand.", "mission_combat_unsupported":"Während dieses Gefechts ist Speichern noch nicht verfügbar.", "away_from_checkpoint":"Während der Reise ist Speichern noch nicht verfügbar.", "world_active":"Während der Reise ist Speichern noch nicht verfügbar. Nach der Landung an der Basis wird wieder gespeichert.", "mission_travel_mismatch":"Während der Reise ist Speichern noch nicht verfügbar.", "shuttle_active":"Speichern wartet auf den Abschluss des Shuttleflugs.", "shuttle_pending":"Speichern wartet auf den Shuttletransport.", "cargo_transfer_active":"Speichern wartet auf den Frachttransfer.", "recruitment_pending":"Speichern wartet auf die Anwerbung.", "preparation_in_progress":"Speichern wartet auf die Vorbereitung von Besatzung oder Fracht.", "home_hex_checkpoint_unsupported":"Der aktuelle Heimatbasisstand ist im Einsatz nicht vollständig speicherbar.", "multiple_locations_unsupported":"Speichern mit mehreren aktiven Orten wird noch nicht unterstützt.", "active_restore_pending":"Der Einsatz wird noch geladen.", "campaign_unavailable":"Die Kampagne ist noch nicht bereit.", "campaign_bankrupt":"Pleite: Es wird nicht mehr gespeichert. Lade einen Spielstand oder beginne eine neue Kampagne.", "campaign_load_failed":"Die Kampagne konnte nicht geladen werden.",
 		"mission_lifecycle_unsupported":"Im Einsatz kann gerade nicht gespeichert werden: Gegner, Verletzte, ein abgestürztes Schiff oder ein Auftragsschritt. Es gilt der zuletzt gespeicherte Stand.",
 		"mission_enemy_unsupported":"Dieser Einsatz kann in der aktuellen Phase noch nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.",
-		# GEFECHTS_SAVE_FORTSETZEN_2026_12_04: Gegner sind nur vor dem ersten Feindkontakt speicherbar.
-		"mission_enemy_contact_unsupported":"Im Einsatz kann nach dem ersten Feindkontakt noch nicht gespeichert werden. Es gilt der zuletzt gespeicherte Stand.",
+		# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Mit Gegnern nur in einer Feuerpause speicherbar; eine alarmierte Streife traegt der Stand noch nicht.
+		"mission_enemy_contact_unsupported":"Im Einsatz kann mit einer alarmierten Gegnerstreife noch nicht gespeichert werden. Es gilt der zuletzt gespeicherte Stand.",
+		"mission_fire_pause_required":"Im Einsatz erst in einer Feuerpause speicherbar: etwa 10 Sekunden ohne Schuss und ohne Sichtkontakt zu Gegnern. Es gilt der zuletzt gespeicherte Stand.",
+		"mission_bleedout_pending":"Im Einsatz verblutet gerade eine Person; Speichern ist gleich danach wieder möglich. Es gilt der zuletzt gespeicherte Stand.",
 		"home_ship_damage_unpersisted":"Der Rumpfschaden kann noch nicht gespeichert werden. Repariere das Schiff am lokalen Servicepad; bis dahin gilt der letzte Spielstand.",
 		"home_ship_loss_unpersisted":"Der Zustand des zerstörten Schiffs kann noch nicht sicher gespeichert werden. Der letzte Spielstand bleibt erhalten.",
 		"home_ship_systems_unavailable":"Der Schiffszustand kann gerade nicht sicher gespeichert werden. Der letzte Spielstand bleibt erhalten.",

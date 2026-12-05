@@ -28,6 +28,46 @@ func has_fire_locks() -> bool:
 	return not _member_ready_tick_by_unit_id.is_empty() or not _normal_fire_ready_tick_by_unit_id.is_empty()
 
 
+## Feuerpause (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05): laeuft noch eine Sperre? Abgelaufene Eintraege wirken nicht mehr.
+func has_active_fire_locks(current_tick: int) -> bool:
+	for ready_tick in _member_ready_tick_by_unit_id.values():
+		if int(ready_tick) > current_tick:
+			return true
+	for ready_tick in _normal_fire_ready_tick_by_unit_id.values():
+		if int(ready_tick) > current_tick:
+			return true
+	return false
+
+
+## Kampfgedaechtnis-Block: Bezugslagen der Gegner und Sperren (absolute Ticks; der Takt wird mitgespeichert).
+func export_checkpoint() -> Dictionary:
+	return {"enemy_positions": _last_enemy_positions_by_unit_id.duplicate(), "member_ready": _member_ready_tick_by_unit_id.duplicate(), "normal_ready": _normal_fire_ready_tick_by_unit_id.duplicate()}
+
+
+static func validate_checkpoint(data: Variant) -> bool:
+	if not data is Dictionary or data.size() != 3 or not data.has_all(["enemy_positions", "member_ready", "normal_ready"]):
+		return false
+	for field in ["enemy_positions", "member_ready", "normal_ready"]:
+		if not data[field] is Dictionary or data[field].size() > 256:
+			return false
+		for key in data[field]:
+			var value: Variant = data[field][key]
+			if not key is String or String(key).is_empty():
+				return false
+			if field == "enemy_positions":
+				if not value is Vector2 or not Vector2(value).is_finite():
+					return false
+			elif typeof(value) != TYPE_INT or int(value) < 0:
+				return false
+	return true
+
+
+func restore_checkpoint(data: Dictionary) -> void:
+	_last_enemy_positions_by_unit_id = Dictionary(data.enemy_positions).duplicate()
+	_member_ready_tick_by_unit_id = Dictionary(data.member_ready).duplicate()
+	_normal_fire_ready_tick_by_unit_id = Dictionary(data.normal_ready).duplicate()
+
+
 func note_member_fired(unit_id: String, ready_tick: int) -> void:
 	var key: String = unit_id.strip_edges()
 	if key.is_empty():

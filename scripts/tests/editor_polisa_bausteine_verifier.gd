@@ -4,7 +4,10 @@ extends SceneTree
 const EDITOR = preload("res://scenes/editor/map_editor.tscn")
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const AUTHORING = preload("res://scripts/editor/building_layout_authoring.gd")
+const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const CATALOG: GDScript = preload("res://scripts/terrain/terrain_tile_catalog.gd")
+const INNENRAUM: GDScript = preload("res://scripts/terrain/gebaeude_innenraum.gd")
+const BLOCKING: GDScript = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const SHOPS: PackedStringArray = ["polisa_laden_infanterie", "polisa_laden_ruestung", "polisa_laden_technik", "polisa_laden_versorgung", "polisa_laden_fracht"]
 const ROOMS: PackedStringArray = ["polisa_verwaltung", "polisa_krankenstation"]
 const HULL_TOLERANCE := 0.02
@@ -105,7 +108,8 @@ func _check_walkable_history() -> void:
 	editor.call("_redo_last_change")
 	await view_matches("ED1 nach zweitem Strg+Y")
 
-	editor.call("_select_grid_with_selection_tool", Vector2i(30, 55), false)
+	# ED5 Einbauten: der Anker ist ein freies Innenfeld; der Laden wird ueber ein Wandfeld oder die Gebaeudeliste gewaehlt.
+	editor.call("_select_grid_with_selection_tool", _wall_grid(id), false)
 	await process_frame
 	check(String(editor.call("_building_id_at_selected")) == id and bool(editor.call("_rotate_selected_object", 15.0)), "ED1: Laden um 15 Grad gedreht")
 	await view_matches("ED1 nach Drehen")
@@ -154,45 +158,262 @@ func _check_walkable_history() -> void:
 	check(bool(map.has_marker(crate_marker)), "Nacharbeit 5: Abgleich vor dem Speichern legt den Kistenmarker wieder an")
 
 
-## Befund ED5 (Code-Review 04.12.2026): ob begehbare Laeden ihre Felder im Editor sperren, ist eine offene Regelentscheidung.
-## Hier nur Beleg des Ist-Verhaltens als BELEG-Zeilen (keine Pruefung, damit eine spaetere Entscheidung nichts Rotes erbt).
-func _beleg_walkable_shop_fields() -> void:
+## Befund ED5 (Entscheidung 05.12.2026, Option 3, Editor-Teil): begehbare Bausteine gehoeren nur an Anker und Rand zum Gebaeude.
+## Orakel unabhaengig von der Randformel der Umsetzung (Nacharbeit 05.12.): Rand = Felder, durch die die Huellkante laeuft
+## (Feld jedes Kantenpunkts); Innenraum = Felder, deren Mitte mindestens 1,5 innerhalb der Huellkante liegt.
+func _boundary_distance(hull: PackedVector2Array, point: Vector2) -> float:
+	var best := INF
+	for i in range(hull.size()):
+		best = minf(best, Geometry2D.get_closest_point_to_segment(point, hull[i], hull[(i + 1) % hull.size()]).distance_to(point))
+	return best
+
+
+## ED5 Einbauten: Einsatz-Felder des Ladens (gebaeude_innenraum Wandmodus) als Orakel fuer Wand, Einbau und Tuer.
+func _runtime_cells(shop_id: String) -> Dictionary:
+	var c: Dictionary = INNENRAUM.wall_mode_cells_for_prop(prop_of(shop_id), BLOCKING.cell_size())
+	var wall: Dictionary = {}
+	for grid in Array(c.get("wall", [])):
+		wall[grid] = true
+	return {"wall": wall, "door": Array(c.get("door", []))}
+
+
+## Ein Wandfeld des Ladens auf der Karte (fuer die Auswahl per Klick), stabil nach Feldnummer.
+func _wall_grid(shop_id: String) -> Vector2i:
+	var walls: Array = Dictionary(_runtime_cells(shop_id).wall).keys()
+	walls.sort()
 	var map = editor.get("_terrain_map_data")
-	var crate_grid := Vector2i(70, 15)
-	editor.call("set_palette_type_for_authoring", "e2_kiste")
-	editor.set("_last_painted_grid", Vector2i(-1, -1))
-	editor.call("_apply_brush_at_world_position", map.get_tile_at_grid(crate_grid).world_position)
-	editor.call("commit_undo_transaction")
-	var shop: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_laden_versorgung", "grid": crate_grid, "scale": 1.0, "rotation_degrees": 0.0})
-	var shop_id := String(shop.get("building_id", ""))
-	print("BELEG ED5: Kiste auf %s, Laden darueber gesetzt: %s (%s)" % [str(crate_grid), str(shop.get("ok", false)), shop_id])
-	editor.call("_select_grid_with_selection_tool", crate_grid, false)
-	await process_frame
-	print("BELEG ED5: Klick auf die Kiste waehlt Gebaeude '%s'; Kiste verschiebbar: %s" % [String(editor.call("_building_id_at_selected")), str(editor.call("_selected_object_is_movable"))])
-	var inner := Vector2i(-1, -1)
-	for cell in Array(prop_of(shop_id).get("reserved_grids", [])):
+	for grid in walls:
+		if map.get_tile_at_grid(grid) != null and String(AUTHORING.id_at_grid(map, grid)) == shop_id:
+			return grid
+	return Vector2i(-1, -1)
+
+
+## Felder des Ladens nach Rolle; Felder, die auch ein anderes Gebaeude reserviert, bleiben aussen vor.
+func _shop_cells(map, shop_id: String) -> Dictionary:
+	var prop: Dictionary = prop_of(shop_id)
+	var others: Dictionary = {}
+	for p in props():
+		if String(p.building_id) != shop_id:
+			for cell in Array(p.get("reserved_grids", [])):
+				others[Vector2i(int(cell[0]), int(cell[1]))] = true
+	var center: Array = prop.center
+	var anchor: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(float(center[0]), float(center[1]))))
+	var hull: PackedVector2Array = AUTHORING.hull(prop)
+	var on_edge: Dictionary = {}
+	for i in range(hull.size()):
+		var a: Vector2 = hull[i]
+		var b: Vector2 = hull[(i + 1) % hull.size()]
+		var steps := int(ceil(a.distance_to(b) / 0.05))
+		for s in range(steps + 1):
+			on_edge[HEX.round_axial(HEX.plane_to_axial(a.lerp(b, float(s) / float(steps))))] = true
+	var inner: Array = []
+	var edge: Array = []
+	for cell in Array(prop.get("reserved_grids", [])):
 		var grid := Vector2i(int(cell[0]), int(cell[1]))
-		if grid != crate_grid and String(map.get_tile_at_grid(grid).object_type_id).is_empty():
-			inner = grid
-			break
-	editor.call("set_palette_type_for_authoring", "station_container_wide")
+		if others.has(grid) or grid == anchor:
+			continue
+		var point: Vector2 = AUTHORING.plane(map, grid)
+		if on_edge.has(grid):
+			edge.append(grid)
+		elif Geometry2D.is_point_in_polygon(point, hull) and _boundary_distance(hull, point) >= 1.5:
+			inner.append(grid)
+	return {"anchor": anchor, "inner": inner, "edge": edge}
+
+
+func _brush(type_id: String, grid: Vector2i) -> void:
+	var map = editor.get("_terrain_map_data")
+	editor.call("set_palette_type_for_authoring", type_id)
 	editor.set("_last_painted_grid", Vector2i(-1, -1))
-	editor.call("_apply_brush_at_world_position", map.get_tile_at_grid(inner).world_position)
+	editor.call("_apply_brush_at_world_position", map.get_tile_at_grid(grid).world_position)
 	editor.call("commit_undo_transaction")
-	print("BELEG ED5: Pinsel auf freiem Ladenfeld %s setzt Objekt: '%s' (Rueckmeldung: %s)" % [str(inner), String(map.get_tile_at_grid(inner).object_type_id), String(editor.get("_building_feedback_text"))])
-	print("BELEG ED5: Kachelwerte auf Ladenfeld uebernommen: %s" % str(editor.call("_apply_tile_patch", map.get_tile_at_grid(inner), {"cover_value": 50})))
-	var cells: Array = Array(prop_of(shop_id).get("reserved_grids", []))
-	var walkable_cells := 0
-	for cell in cells:
-		if bool(map.get_tile_at_grid(Vector2i(int(cell[0]), int(cell[1]))).walkable):
-			walkable_cells += 1
-	var innenraum: GDScript = load("res://scripts/terrain/gebaeude_innenraum.gd")
-	var model_path := String(prop_of(shop_id).get("path", ""))
-	print("BELEG ED5: Einsatz liest nur Kachelwerte: %d/%d Ladenfelder begehbar; Innenraum-Eintrag fuer %s: %s" % [walkable_cells, cells.size(), model_path, str(not Dictionary(innenraum.call("entry_for_model", model_path)).is_empty())])
-	editor.call("_select_grid_with_selection_tool", crate_grid, false)
+
+
+func _object_at(grid: Vector2i) -> String:
+	return String(editor.get("_terrain_map_data").get_tile_at_grid(grid).object_type_id)
+
+
+func _building_list() -> OptionButton:
+	return editor.get_node_or_null("UI/ObjectPanel/Scroll/VBox/BuildingList/Picker") as OptionButton
+
+
+func _check_walkable_shop_fields() -> void:
+	var map = editor.get("_terrain_map_data")
+	var early_grid := Vector2i(72, 17)
+	_brush("e2_kiste", early_grid)
+	check(_object_at(early_grid) == "e2_kiste", "ED5: Kiste vor dem Laden gesetzt")
+	var shop: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_laden_versorgung", "grid": Vector2i(70, 15), "scale": 1.0, "rotation_degrees": 0.0})
+	var shop_id := String(shop.get("building_id", ""))
+	check(bool(shop.get("ok", false)), "ED5: Laden Versorgung gesetzt (%s)" % shop_id)
+	var cells: Dictionary = _shop_cells(map, shop_id)
+	# ED5 Einbauten (05.12.2026): Wand mit Tuerluecke und Einbauten sperren wie im Einsatz; Orakel fuer die Einbauten und die
+	# Tuer ist der Einsatzweg (gebaeude_innenraum), Huellkante und Innenabstand bleiben unabhaengig von der Umsetzung.
+	var runtime: Dictionary = _runtime_cells(shop_id)
+	var inner: Array = []
+	var fixtures: Array = []
+	for grid in Array(cells.inner):
+		if Dictionary(runtime.wall).has(grid):
+			fixtures.append(grid)
+		else:
+			inner.append(grid)
+	var edge: Array = []
+	var door_edge := 0
+	for grid in Array(cells.edge):
+		if Array(runtime.door).has(grid):
+			door_edge += 1
+		else:
+			edge.append(grid)
+	check(inner.has(early_grid) and inner.size() > 100 and edge.size() > 20 and fixtures.size() > 0 and door_edge > 0, "ED5: Laden hat Innenraum, Einbauten, Rand und Tuer (innen frei %d, Einbauten %d, Rand %d, Tuer am Rand %d, Anker %s)" % [inner.size(), fixtures.size(), edge.size(), door_edge, str(cells.anchor)])
+	var anchor_blocked: bool = Dictionary(runtime.wall).has(cells.anchor)
+	check((String(AUTHORING.id_at_grid(map, cells.anchor)) == shop_id) == anchor_blocked, "ED5: Anker gehoert dem Laden genau dann, wenn der Einsatz ihn sperrt (gesperrt %s)" % anchor_blocked)
+	var edge_owned := 0
+	for grid in edge:
+		if String(AUTHORING.id_at_grid(map, grid)) == shop_id:
+			edge_owned += 1
+	check(edge_owned == edge.size(), "ED5: alle Randfelder ausser der Tuer gehoeren zum Laden (%d/%d)" % [edge_owned, edge.size()])
+	var door_free := 0
+	for grid in Array(runtime.door):
+		if String(AUTHORING.id_at_grid(map, grid)).is_empty():
+			door_free += 1
+	check(door_free == Array(runtime.door).size(), "ED5: Tuerfelder sind frei (%d/%d)" % [door_free, Array(runtime.door).size()])
+	var inner_free := 0
+	for grid in inner:
+		if String(AUTHORING.id_at_grid(map, grid)).is_empty():
+			inner_free += 1
+	check(inner_free == inner.size(), "ED5: kein freies Innenfeld gehoert zum Laden (%d/%d frei)" % [inner_free, inner.size()])
+	var fixtures_owned := 0
+	for grid in fixtures:
+		if String(AUTHORING.id_at_grid(map, grid)) == shop_id:
+			fixtures_owned += 1
+	check(fixtures_owned == fixtures.size(), "ED5 Einbauten: Felder unter Theke und Regalen gehoeren zum Laden (%d/%d)" % [fixtures_owned, fixtures.size()])
+
+	# Auswahl ueber Rand und Einbau waehlt den Laden; der freie Anker waehlt kein Gebaeude
+	editor.call("_select_grid_with_selection_tool", Vector2i(edge[0]), false)
 	await process_frame
-	var erased: bool = bool(editor.call("_erase_selected_tile_object"))
-	print("BELEG ED5: Loeschen auf der Kiste: %s; Laden noch da: %s; Kiste noch da: %s" % [str(erased), str(not prop_of(shop_id).is_empty()), str(String(map.get_tile_at_grid(crate_grid).object_type_id) == "e2_kiste")])
+	check(String(editor.call("_building_id_at_selected")) == shop_id, "ED5: Klick auf ein Randfeld waehlt den Laden")
+	editor.call("_select_grid_with_selection_tool", Vector2i(fixtures[0]), false)
+	await process_frame
+	check(String(editor.call("_building_id_at_selected")) == shop_id, "ED5 Einbauten: Klick auf ein Einbaufeld waehlt den Laden")
+	if not anchor_blocked:
+		editor.call("_select_grid_with_selection_tool", cells.anchor, false)
+		await process_frame
+		check(String(editor.call("_building_id_at_selected")).is_empty(), "ED5 Einbauten: Klick auf den freien Anker waehlt kein Gebaeude")
+	editor.set("_building_feedback_text", "")
+	_brush("station_container_wide", Vector2i(fixtures[0]))
+	check(_object_at(Vector2i(fixtures[0])).is_empty() and String(editor.get("_building_feedback_text")).contains("Belegtes"), "ED5 Einbauten: Pinsel auf ein Einbaufeld abgelehnt")
+
+	# Kiste vor dem Laden: bleibt waehlbar
+	editor.call("_select_grid_with_selection_tool", early_grid, false)
+	await process_frame
+	check(String(editor.call("_building_id_at_selected")).is_empty() and bool(editor.call("_selected_object_is_movable")), "ED5: vorher gesetzte Kiste im Laden waehlbar und verschiebbar")
+
+	# Kiste im Innenraum setzen
+	var crate: Vector2i = inner[inner.size() / 2]
+	if crate == early_grid:
+		crate = inner[inner.size() / 2 + 1]
+	editor.set("_building_feedback_text", "")
+	_brush("e2_kiste", crate)
+	check(_object_at(crate) == "e2_kiste" and bool(map.has_marker("e2_kiste_%d_%d" % [crate.x, crate.y])), "ED5: Pinsel setzt Kiste mit Marker im Innenraum %s" % str(crate))
+	check(not String(editor.get("_building_feedback_text")).contains("Belegtes"), "ED5: keine Meldung 'Belegtes Gebaeudefeld' (%s)" % String(editor.get("_building_feedback_text")))
+	_brush("station_container_wide", Vector2i(edge[0]))
+	check(_object_at(Vector2i(edge[0])).is_empty() and String(editor.get("_building_feedback_text")).contains("Belegtes"), "ED5: Pinsel auf ein Randfeld bleibt abgelehnt")
+
+	# Kiste waehlen, drehen, verschieben
+	editor.call("_select_grid_with_selection_tool", crate, false)
+	await process_frame
+	check(String(editor.call("_building_id_at_selected")).is_empty(), "ED5: Klick auf die Kiste waehlt kein Gebaeude")
+	check(bool(editor.call("_selected_object_is_movable")), "ED5: Kiste im Laden ist verschiebbar")
+	var shop_yaw := float(prop_of(shop_id).get("rotation_degrees", 0.0))
+	check(bool(editor.call("_rotate_selected_object", 15.0)) and is_equal_approx(float(map.get_tile_at_grid(crate).object_rotation_degrees), 15.0) and is_equal_approx(float(prop_of(shop_id).get("rotation_degrees", 0.0)), shop_yaw), "ED5: Drehen dreht die Kiste, nicht den Laden")
+	var target: Vector2i = inner[inner.size() / 2 - 2]
+	if target == early_grid:
+		target = inner[inner.size() / 2 - 3]
+	check(bool(editor.call("move_selected_object_to_grid", target)) and _object_at(target) == "e2_kiste" and _object_at(crate).is_empty(), "ED5: Kiste im Laden auf ein anderes Innenfeld verschoben")
+	editor.call("_undo_last_change")
+	check(_object_at(crate) == "e2_kiste" and _object_at(target).is_empty() and not prop_of(shop_id).is_empty(), "ED5: Strg+Z stellt die Kiste zurueck, Laden bleibt")
+	editor.call("_select_grid_with_selection_tool", crate, false)
+	await process_frame
+	check(not bool(editor.call("move_selected_object_to_grid", Vector2i(edge[0]))) and _object_at(crate) == "e2_kiste", "ED5: Verschieben auf ein Randfeld wird abgelehnt")
+
+	# Kachelwerte
+	var free_inner: Vector2i = inner[1]
+	if free_inner == crate or free_inner == early_grid:
+		free_inner = inner[2]
+	check(bool(editor.call("_apply_tile_patch", map.get_tile_at_grid(free_inner), {"cover_value": 50})) and int(map.get_tile_at_grid(free_inner).cover_value) == 50, "ED5: Kachelwerte auf freiem Innenfeld uebernommen")
+	check(not bool(editor.call("_apply_tile_patch", map.get_tile_at_grid(Vector2i(edge[1])), {"cover_value": 50})), "ED5: Kachelwerte auf einem Randfeld abgelehnt")
+
+	# Loeschen trifft die Kiste, nicht den Laden
+	editor.call("_select_grid_with_selection_tool", crate, false)
+	await process_frame
+	var before: Vector2i = stacks()
+	check(bool(editor.call("_erase_selected_tile_object")) and _object_at(crate).is_empty() and not prop_of(shop_id).is_empty(), "ED5: Loeschen auf der Kiste entfernt die Kiste, Laden bleibt")
+	editor.call("_undo_last_change")
+	check(_object_at(crate) == "e2_kiste" and not prop_of(shop_id).is_empty(), "ED5: Strg+Z bringt die Kiste zurueck (Stapel vorher %s)" % str(before))
+	editor.call("_redo_last_change")
+	check(_object_at(crate).is_empty() and not prop_of(shop_id).is_empty(), "ED5: Strg+Y entfernt die Kiste wieder, Laden bleibt")
+	editor.call("_undo_last_change")
+	editor.call("_select_grid_with_selection_tool", early_grid, false)
+	await process_frame
+	check(bool(editor.call("_erase_selected_tile_object")) and _object_at(early_grid).is_empty() and not prop_of(shop_id).is_empty(), "ED5: Loeschen der vorher gesetzten Kiste trifft nur die Kiste")
+
+	# Gebaeudeliste
+	editor.call("_select_grid_with_selection_tool", crate, false)
+	await process_frame
+	var picker := _building_list()
+	var index := -1
+	if picker != null:
+		for i in range(picker.item_count):
+			if String(picker.get_item_metadata(i)) == shop_id:
+				index = i
+	check(picker != null and picker.is_visible_in_tree() and index >= 0, "ED5: Gebaeudeliste nennt den Laden (Eintrag %d)" % index)
+	if index >= 0:
+		picker.select(index)
+		picker.item_selected.emit(index)
+		await process_frame
+		await process_frame
+	var bar := editor.get_node_or_null("UI/ObjectPanel/Scroll/VBox/BuildingActions") as Control
+	check(String(editor.call("_building_id_at_selected")) == shop_id and bar != null and bar.visible, "ED5: Auswahl ueber die Gebaeudeliste waehlt den Laden, Gebaeudeleiste sichtbar")
+	var terrain_selection: Array = editor.call("_explicit_terrain_selection")
+	var inner_in_selection := 0
+	for grid in terrain_selection:
+		if inner.has(grid):
+			inner_in_selection += 1
+	# ED5 Nacharbeit: bei gewaehltem Gebaeude keine Feldauswahl (auch nicht der Anker), Gelaendeaenderungen treffen nichts.
+	check(terrain_selection.is_empty() and inner_in_selection == 0, "ED5: Gelaendeauswahl bei gewaehltem Laden leer (%d Felder, davon innen %d)" % [terrain_selection.size(), inner_in_selection])
+	check(bool(editor.call("_rotate_selected_object", 15.0)) and is_equal_approx(float(prop_of(shop_id).get("rotation_degrees", 0.0)), fposmod(shop_yaw + 15.0, 360.0)), "ED5: danach dreht Drehen den Laden")
+	editor.call("_undo_last_change")
+	await view_matches("ED5 nach Strg+Z Drehen")
+
+	# Speichern und Laden
+	var saved: String = "user://polisa_bausteine_%d/ed5.json" % OS.get_process_id()
+	editor.call("_on_save_as_file_selected", saved)
+	editor.call("_load_map", saved)
+	await process_frame
+	map = editor.get("_terrain_map_data")
+	check(not prop_of(shop_id).is_empty() and _object_at(crate) == "e2_kiste", "ED5: Speichern und Laden erhaelt Laden und Kiste im Laden")
+	editor.call("_select_grid_with_selection_tool", crate, false)
+	await process_frame
+	check(String(editor.call("_building_id_at_selected")).is_empty() and bool(editor.call("_selected_object_is_movable")), "ED5: nach dem Laden Kiste im Laden waehlbar und verschiebbar")
+	editor.call("_select_grid_with_selection_tool", Vector2i(edge[0]), false)
+	await process_frame
+	check(String(editor.call("_building_id_at_selected")) == shop_id, "ED5: nach dem Laden waehlt ein Randfeld weiter den Laden")
+
+	# Regression: nicht begehbare Verwaltung besitzt weiter alle Felder
+	var admin_id := ""
+	for p in props():
+		if String(p.asset_id) == "polisa_verwaltung":
+			admin_id = String(p.building_id)
+	var admin_cells: Array = Array(prop_of(admin_id).get("reserved_grids", []))
+	var admin_owned := 0
+	for cell in admin_cells:
+		if not String(AUTHORING.id_at_grid(map, Vector2i(int(cell[0]), int(cell[1])))).is_empty():
+			admin_owned += 1
+	check(admin_cells.size() > 100 and admin_owned == admin_cells.size(), "ED5 Regression: Verwaltung besitzt alle Felder (%d/%d)" % [admin_owned, admin_cells.size()])
+	var admin_center: Array = prop_of(admin_id).center
+	var admin_inner: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(float(admin_center[0]), float(admin_center[1])))) + Vector2i(2, 0)
+	var admin_before := _object_at(admin_inner)
+	editor.set("_building_feedback_text", "")
+	_brush("station_container_wide", admin_inner)
+	check(_object_at(admin_inner) == admin_before and String(editor.get("_building_feedback_text")).contains("Belegtes"), "ED5 Regression: Pinsel auf Verwaltungsfeld abgelehnt")
 
 
 func _run() -> void:
@@ -246,9 +467,9 @@ func _run() -> void:
 			blocked += 1
 	check(blocked == 0, "Laden sperrt keine Felder (begehbar wie Polisa)")
 	check(Dictionary(map.get_place_presentation().get("building_authoring", {})).get("base_tiles", {}).is_empty(), "Laden legt keine Untergrunddaten an")
-	editor.call("_select_grid_with_selection_tool", Vector2i(30, 30), false)
+	editor.call("_select_grid_with_selection_tool", _wall_grid(shop_id), false)
 	await process_frame
-	check(String(editor.call("_building_id_at_selected")) == shop_id, "Laden ist als Ganzes waehlbar")
+	check(String(editor.call("_building_id_at_selected")) == shop_id, "Laden ist als Ganzes waehlbar (ueber ein Wandfeld)")
 	check(bool(editor.call("_rotate_selected_object", 15.0)) and is_equal_approx(float(prop_of(shop_id).rotation_degrees), 15.0), "Laden dreht um 15 Grad")
 	check(bool(editor.call("set_selected_object_scale", 0.5)) and is_equal_approx(float(prop_of(shop_id).scale), 0.5), "Laden skaliert auf 0,5")
 	var moved: Dictionary = editor.call("request_building_operation", "move", {"building_id": shop_id, "grid": Vector2i(20, 20)})
@@ -276,7 +497,7 @@ func _run() -> void:
 	var snapshot: Dictionary = editor.get_node("Primary3DView").call("get_render_snapshot")
 	check(int(snapshot.get("missing_map_asset_mapping_count", -1)) == 0, "Ansicht hat keine fehlenden Modelle")
 	await _check_walkable_history()
-	await _beleg_walkable_shop_fields()
+	await _check_walkable_shop_fields()
 	editor.queue_free()
 	await process_frame
 	print("EDITOR_POLISA_BAUSTEINE passed=%d failed=%d" % [passed, failed])
