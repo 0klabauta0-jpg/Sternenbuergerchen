@@ -63,17 +63,22 @@ func _run() -> void:
 	_check(all_up, "alle %d Personen sind ausgestiegen und stehen oben auf demselben Plateau" % _crew_ids.size())
 
 	# --- 3. zum Randfeld, Ziel unten sehen
-	var edge: Vector2i = _site.edge
+	# Seit 05.12.2026 (S4c): Die Rumpfmaske des gelandeten Schiffs (Bodenaufnahme-Geometrie, bis 11 Felder um die Landemitte) teilt das Plateau.
+	# Das vor der Landung gewaehlte Randfeld kann im abgetrennten Teil liegen (Laufzeit meldet dann zu Recht blocked/unreachable_target).
+	# Daher das Randfeld nach der Landung aus der Flaeche waehlen, die der Zugang um Rumpf und andere Personen herum zu Fuss erreicht.
+	var leader_id: String = _crew_ids[0]
+	var edge: Vector2i = _reachable_edge(sim, registry, layout, link, access_cell, leader_id)
+	print("INFO Randfeld: vor der Landung %s, vom Zugang %s um den Rumpf erreichbar %s" % [str(_site.edge), str(access_cell), str(edge)])
+	if not _check(edge.x != 999999, "vom Schiffszugang ist um den Rumpf herum ein Randfeld mit Sicht nach unten erreichbar (%s)" % str(edge)): await _finish(); return
 	var team_ids := PackedStringArray([_team_id])
 	controller.call("_set_selected_fireteams", team_ids, false)
 	var target: Vector2 = registry.call("grid_to_world", edge)
 	_check(not Array(controller.call("_create_waypoints_for_selected_fireteams", target, true)).is_empty(), "Wegpunkt zum Randfeld oben angenommen")
 	_check(bool(controller.call("execute_selected_fireteam_orders")), "Trupp bekommt den Marschbefehl zum Randfeld")
-	var leader_id: String = _crew_ids[0]
 	if not await _wait(func():
 		var s: Dictionary = sim.call("get_hex_unit_state", leader_id)
 		return not s.is_empty() and HEX.distance(s.grid, edge) <= 1 and layout.kind_at(s.grid) == LAYOUT.K_EDGE, 60000, "Truppfuehrer steht auf einem Randfeld an der Plateaukante"):
-		print("INFO Randfeld-Diagnose: Soll %s Fuehrer %s Zugang %s Komponente %d Zustand %s Befehl %s" % [str(edge), str(Dictionary(sim.call("get_hex_unit_state", leader_id)).get("grid")), str(access_cell), link.connected(edge, access_cell), str(sim.call("get_hex_unit_state", leader_id)), String(controller.get("_last_command_text"))])
+		print("INFO Randfeld-Diagnose: Soll %s Fuehrer %s Zugang %s Komponente %d Auftrag %s Befehl %s" % [str(edge), str(Dictionary(sim.call("get_hex_unit_state", leader_id)).get("grid")), str(access_cell), link.connected(edge, access_cell), str(sim.call("get_hex_movement_readout", leader_id)), String(controller.get("_last_command_text"))])
 		await _finish(); return
 	var leader_grid: Vector2i = Dictionary(sim.call("get_hex_unit_state", leader_id)).grid
 	var los_gd = LOS.new()
@@ -254,6 +259,33 @@ func _pick_site(registry: Node, layout, link, controller: Node) -> Dictionary:
 		return {"massif": mi, "level": level, "center": center, "edge": best_edge, "ground": best_ground, "other_top": other}
 	return {}
 
+
+## Randfeld (gleiches Massiv, gleiche Stufe, begehbar, mit sichtbarem Bodenfeld unten), das der Zugang zu Fuss erreicht, wenn die Rumpfmaske des
+## Schiffs (_get_hex_respawn_ship_mask, dieselbe Geometrie wie die Bewegungslaufzeit) und die uebrigen Personen blockieren; naechstes zum Zugang.
+func _reachable_edge(sim: Node, registry: Node, layout, link, access_cell: Vector2i, leader_id: String) -> Vector2i:
+	var pf = preload("res://scripts/terrain/terrain_pathfinder.gd").new()
+	var los = LOS.new()
+	if los.has_method("set_native_visibility_enabled"): los.set_native_visibility_enabled(false)
+	var blocked := {}
+	for g in Dictionary(sim.call("_get_hex_respawn_ship_mask")).get("blocked_cells", []): blocked[g] = true
+	for id in _crew_ids + [_pilot_id]:
+		if id != leader_id:
+			var st: Dictionary = sim.call("get_hex_unit_state", id)
+			if not st.is_empty(): blocked[st.grid] = true
+	var level: int = int(registry.call("get_height_at", access_cell))
+	var seen := {access_cell: true}
+	var queue: Array = [access_cell]
+	while not queue.is_empty() and seen.size() < 20000:
+		var cur: Vector2i = queue.pop_front()
+		if layout.kind_at(cur) == LAYOUT.K_EDGE and int(layout.massif_at(cur)) == int(_site.massif) and int(registry.call("get_height_at", cur)) == level and HEX.distance(cur, access_cell) >= 3:
+			if _visible_ground(registry, layout, link, los, cur).x != 999999:
+				return cur
+		for d in HEX.DIRECTIONS:
+			var nx: Vector2i = cur + d
+			if seen.has(nx) or blocked.has(nx) or not pf.can_traverse_step(cur, nx, registry): continue
+			seen[nx] = true
+			queue.append(nx)
+	return Vector2i(999999, 999999)
 
 ## Erstes Bodenfeld (Stufe 0, begehbar, frei, vom Landepad zu Fuss erreichbar, 4 bis 9 Felder in einer der sechs Richtungen), das von cell aus frei zu sehen ist;
 ## (999999, 999999) = keins.
