@@ -2588,19 +2588,21 @@ func get_bankruptcy_check() -> Dictionary:
 
 ## Erloes aus allem, was die Schiffe an ihrem Ort ueber den vorhandenen Verkaufsweg (_sell: Schiffslager und Frachtaufzug beim Haendler)
 ## verkaufen koennten. Ausruestung hat heute keinen Verkaufsweg. Ein gemeinsamer Frachtaufzug zaehlt einmal.
+## Die Behaelter werden je Ort gesammelt und die Versorgung je Ort einmal gefragt: die Restnachfrage des Haendlers gilt fuer alle Schiffe dort.
 func _bankruptcy_sellable_proceeds(craft_ids: Array) -> int:
-	var total := 0
-	var seen: Dictionary = {}
+	var by_location: Dictionary = {}
 	for craft_id: String in craft_ids:
 		var context: Dictionary = _service_context(craft_id)
 		if context.is_empty(): continue
 		var location := String(context.get("location_id", ""))
-		var containers: Array = []
+		var containers: Array = by_location.get(location, [])
 		for container: String in ["craft:" + craft_id, String(context.get("cargo_lift_container_id", ""))]:
-			if container.is_empty() or seen.has(location + "|" + container): continue
-			seen[location + "|" + container] = true
+			if container.is_empty() or containers.has(container): continue
 			containers.append(container)
-		total += _supply.get_sellable_proceeds(location, containers)
+		by_location[location] = containers
+	var total := 0
+	for location: String in by_location:
+		total += _supply.get_sellable_proceeds(location, by_location[location])
 	return total
 
 ## Gefallenenliste der Kampagne (Besitzer: dieser Adapter). Eintrag: unit_id, display_name, job_id, location_id.
