@@ -327,11 +327,13 @@ func _quad(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> 
 	_triangle(surface,a,b,c)
 	_triangle(surface,a,c,d)
 
-func build_tile_rock(profile: RefCounted, seed_value: int) -> void:
+## size: Proportionen des Felskoerpers. Unter 3 entsteht eine Felsnadel, ab 3 ein Plateau mit Absaetzen.
+## Die Weltgroesse setzt der Aufrufer aus dem Katalog (model_scale_contract.md).
+func build_tile_rock(profile: RefCounted, seed_value: int, size: Vector3 = Vector3(1.2,1.1,1.0)) -> void:
 	_materials.clear()
 	for color in ["aa583d","ae5c3e","b46141","bb6846","c1724d"]: _materials.append(profile.material_for(Color(color),true))
 	_sediment_material=profile.material_for(profile.surface_color("ground"))
-	_add_mesa("ErodedFragment",Vector2.ZERO,Vector3(1.2,1.1,1.0),seed_value)
+	_add_mesa("ErodedFragment",Vector2.ZERO,size,seed_value)
 
 ## The scoped GM01 revision keeps the existing erosion mesh. Repositioning and
 ## all-axis stretch happen about each rock group's original ground pivot.

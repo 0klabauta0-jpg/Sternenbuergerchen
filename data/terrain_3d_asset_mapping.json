@@ -791,7 +791,13 @@
 			"model_path": "res://Assets/kenney_space-kit/Models/GLTF format/rock_largeA.glb",
 			"scale": 1,
 			"y_offset": 0,
-			"rotation_degrees_offset": 0
+			"rotation_degrees_offset": 0,
+			"reference_mesa": {
+				"footprint_m": 18.0,
+				"height_m": 7.0,
+				"size_variation": 0.2,
+				"note": "Flachplateau an Referenzorten (Heimatbasis). Einzige Groessenangabe; Kartenfeld object_scale wird hier nicht angewandt (docs/dev/model_scale_contract.md)."
+			}
 		},
 		"spacekit_rock_large_b": {
 			"layer": "object",

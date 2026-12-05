@@ -20,6 +20,7 @@ const MAP_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_data.gd"
 const VIEW_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
 const FIGURE_BUILDER = preload("res://scripts/terrain/personnel_figure_builder.gd")
+const COMMANDER_ARMOR_ID := "medium"
 const TERRAIN_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_registry.gd")
 const UNITS_SCRIPT: GDScript = preload("res://scripts/registries/unit_registry.gd")
 const SIM_SCRIPT: GDScript = preload("res://scripts/core/simulation_root.gd")
@@ -1214,9 +1215,24 @@ func _initialize_runtime() -> void:
 	paths.build_homebase_paths(_layout, _view.get("_frontier_art_profile"))
 	_sync_capacity_visuals(stage)
 	# Natural authored geology replaces the former decorative block fence.
-	var avatar_visual: Dictionary = Dictionary(_layout.get("avatar_visual", {}))
-	_model = _load_visual(avatar_visual) if personnel == null else null
-	if _model != null:
+	# Modellgroessen-Vertrag: Kommandant ist dieselbe aktuelle Tripo-Figur wie das Personal (Figurenkatalog);
+	# avatar_visual der Karte (alter citizens_pass02-Operator) nur noch als gemeldeter Rueckfall.
+	_model = null
+	if personnel == null:
+		_model = FIGURE_BUILDER.build_figure(COMMANDER_ARMOR_ID, true)
+		if _model != null:
+			_player = FIGURE_BUILDER.figure_player(_model)
+			_idle_clip = String(_model.get_meta("figure_idle_clip", ""))
+			_walk_clip = String(_model.get_meta("figure_walk_clip", ""))
+		else:
+			push_warning("Kommandant: Figurenkatalog liefert keine Figur, alter avatar_visual als Rueckfall")
+			_model = _load_visual(Dictionary(_layout.get("avatar_visual", {})))
+	if _model != null and _player != null:
+		_model.name = "CommanderVisual"
+		stage.add_child(_model)
+		if not _idle_clip.is_empty():
+			_player.play(_idle_clip)
+	elif _model != null:
 		_model.name = "CommanderVisual"
 		stage.add_child(_model)
 		var players: Array[Node] = _model.find_children("*", "AnimationPlayer", true, false)

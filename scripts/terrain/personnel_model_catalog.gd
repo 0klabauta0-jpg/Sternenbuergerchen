@@ -103,7 +103,8 @@ static func _validate() -> bool:
 		last_disable_reason = ""
 	else:
 		last_disable_reason = reason
-		push_warning("Tripo-Figuren aus: %s" % reason)
+		# model_scale_contract.md: kein stiller Rueckfall auf alte Figuren im regulaeren Spielweg.
+		push_error("Tripo-Figuren aus, alte Figuren als Rueckfall: %s" % reason)
 	return _valid
 
 

@@ -6894,7 +6894,7 @@ func _add_tile_visual(tile_data) -> void:
 	if not _regional_tiles_by_chunk.is_empty() and object_type_id.is_empty() and int(tile_data.object_height) == 0:
 		return # An authored terrain-only LOS edge is already the cliff geometry.
 	if _frontier_art_enabled and _reference_place_enabled and REFERENCE_PROPS.supports(object_type_id):
-		var replacement: Node3D=REFERENCE_PROPS.build(_map_root,object_type_id,_frontier_art_profile,int(tile_data.grid_position.x)*1709+int(tile_data.grid_position.y)*73)
+		var replacement: Node3D=REFERENCE_PROPS.build(_map_root,object_type_id,_frontier_art_profile,int(tile_data.grid_position.x)*1709+int(tile_data.grid_position.y)*73,FIELD_ASSET_SCALE.HOME_UNITS_PER_METER if _homebase_visuals_enabled else FIELD_ASSET_SCALE.UNITS_PER_METER)
 		replacement.position=_grid_to_3d_position(Vector2(tile_data.grid_position),top_y)
 		_asset_model_count+=1
 		return

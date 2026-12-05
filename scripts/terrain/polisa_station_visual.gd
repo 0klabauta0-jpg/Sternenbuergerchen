@@ -24,8 +24,6 @@ const TRIPO_PRODUCTION_LAYOUT := "res://art/polisar_r09_20261114/layout_tripo_pr
 const DEAD_SPACE_FILLER = preload("res://scripts/terrain/polisa_station_dead_space_filler.gd")
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
-const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
-const PERSON = preload("res://Assets/curated/frontier_illustrated_20261101/citizens_pass02/operator.glb")
 const HULL := "d8dad0"
 const STEEL := "7d898b"
 const CYAN := "7fe0dc"
@@ -391,12 +389,12 @@ func _label_room(room: Dictionary) -> void:
 func _build_showcase(item: Dictionary) -> void:
 	var r: Array = item.rect
 	var c := Vector2((float(r[0]) + float(r[2])) * .5, (float(r[1]) + float(r[3])) * .5)
-	var model: Node3D = FIGURE.build_figure(String(item.armor), true, SCALE.UNITS_PER_METER) if field_layout else PERSON.instantiate()
+	# Modellgroessen-Vertrag: immer die aktuelle Tripo-Figur; der Rahmen bestimmt nur den Meterfaktor.
+	var model: Node3D = FIGURE.build_figure(String(item.armor), true, SCALE.UNITS_PER_METER if field_layout else SCALE.LEGACY_UNITS_PER_METER)
 	if model == null: return
 	model.name = "Showcase_" + String(item.armor)
 	model.position = Vector3(c.x, float(item.height) + .08, c.y)
 	add_child(model)
-	if not field_layout: ARMOR.apply_to_model(model, String(item.armor))
 	for player: AnimationPlayer in model.find_children("*", "AnimationPlayer", true, false):
 		player.play("idle"); player.advance(0); player.pause()
 	model.process_mode = Node.PROCESS_MODE_DISABLED

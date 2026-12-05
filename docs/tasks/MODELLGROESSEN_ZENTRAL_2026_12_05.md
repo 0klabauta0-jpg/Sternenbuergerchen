@@ -1,0 +1,143 @@
+# Modellgrößen zentral und alte Figuren ersetzen (05.12.2026)
+
+## Ziel / Problem
+
+Nutzerbefund: Modellgrößen werden an vielen Stellen einzeln gesetzt (Importfaktoren, Kataloge, Szenen, Kartendaten,
+Code). Nach der Hochskalierung der Kartenvorlagen blieben die Flachplateaus im Hintergrund der Heimatbasis winzig.
+In einem Test waren noch alte Figurenmodelle zu sehen. Wunsch: Jedes Modell bekommt seine Weltgröße **einmal**
+(bevorzugt in Modell/Import, sonst an genau einer zentralen Stelle), Platzierungen verwenden Größe 1.
+
+Der Umbau aller Größen ist größer als ein Tag. Geliefert werden deshalb Bestandsaufnahme, Vertrag, Plateaus, alte
+Figuren und Prüfer. Der übrige Umzug steht unten als Plan.
+
+## Bestandsaufnahme
+
+### Wo Größen gesetzt werden
+
+| Ort | Befund |
+|---|---|
+| Import (`*.import`) | 1475 Modell-Importdateien, alle `root_scale = 1.0`; keine Größen in `_subresources`. Nichts zu zentralisieren. |
+| Zentrale Konstanten | `scripts/terrain/field_asset_scale.gd`: 0,2908 (Altmaß) × 4,00 = 1,1632 WE/m Einsatz, 0,3383 WE/m Heimatbasis. Wird nicht überall benutzt. |
+| Figurenkatalog | `data/visual/personnel_tripo_soldiers.json`: `scale` je Rüstung (0,519–0,533 im Altmaß), Code × 4,0 (`terrain_map_3d_view.gd` ~19313) bzw. × upm/0,2908 (`personnel_figure_builder.gd`). |
+| Gebäudekataloge | `structure_model_overrides.json` (Homepod 4,5, Lager 0,338, Tank 2,0612, Aufzug 0,2538), `outpost_structure_models.json` (0,2908, 0,2181, 3,872), `frontier_building_visual_catalog.json` (`field_metres`). |
+| Schiffe | `frontier_ship_visual_catalog.json` `scale` 0,22 (Altmaß), Feldprojektion × 0,88 im Landungscode. |
+| Requisiten | `terrain_3d_asset_mapping.json`: ~230 `scale`-Werte (1, 0,9, 0,2908, 0,25, 3,4 …) × Feld-`object_scale` der Karte (0,25–2,5 geklemmt). |
+| Kartendaten | `place_presentation` je Einsatzkarte mit `scale`/`model_scale` je Platzierung (1,1632; 13,6 Homepod; 7,0858 Tank; 0,88; 1,62848). Heimatbasis: `homebase_exploration.assets` (0,55/0,35, danach von `structure_model_overrides` übermalt), `avatar_visual` 0,35, Feld-`object_scale` 1,10–1,89 an 101 Felsfeldern. |
+| Szenen | 495 Modellinstanzen in `scenes/` (ohne Tests), 470 davon skaliert, alle in Editorvorschau (`editor_e4`, Altmaß 0,2908) und Polisa-Baukästen (nicht-uniforme Deckanpassung). Außerhalb davon keine. |
+| Code | `landscape_kulisse.gd` (Zufall 1,6–3,7, eigene UPM), `frontier_gm01_layout.gd` (13,6, UPM), `frontier_art_geology.gd` (Faktor 3), `frontier_model_dust.gd` (Literale 0,3383/0,2908), `frontier_place_props.gd` (Einpassen auf 0,68 Feld). |
+
+### Alte Figuren
+
+Aktueller Satz: Tripo-Soldaten `art/figuren_soldat_20261128/soldat_{suit,light,medium,heavy}_01.glb` mit
+Quaternius-Animationen. Einsatz, Vorschau, Personal der Heimatbasis und die aktuelle Polisa-Klinik nutzen ihn über
+`personnel_model_catalog.gd` bzw. `personnel_figure_builder.gd`. Alte Modelle kamen auf drei Wegen ins Bild:
+
+1. **Kommandant der Heimatbasis ohne Personal-Laufzeit** (`explorable_homebase.gd`): lud `avatar_visual` der
+   Karte = `citizens_pass02/operator.glb` (Comicfigur). Nachgemessen: 1,84 m, Quelle Kartendaten.
+2. **Polisa-Stationsszene ohne Feldlayout** (`polisa_station_visual.gd`, `scenes/terrain/polisa_station_visual.tscn`):
+   `preload` des Operators für die Rüstungsvitrine.
+3. **Stiller Rückfall auf Kenney** (`personnel_model_catalog.gd`): Scheitert die Prüfung des Tripo-Satzes (etwa in
+   einem frischen Worktree ohne Import, wenn eine Animationsbibliothek nicht lädt), wurden alle Einheiten mit
+   `push_warning` zu Kenney-Figuren. Wahrscheinlichster Weg für das Testbild mit alten Figuren.
+
+Übrig und dokumentiert: 2D-Notfallkarten `astronautA/B` und Kapsel im Renderer für Einheiten ganz ohne Modelleintrag;
+`npc_unit_visual_mapping.json` führt weiter `characterMedium.fbx` als Basiseintrag, den der Katalog ersetzt.
+
+### Warum die Plateaus winzig waren
+
+Die 101 Felsfelder `spacekit_rock_large_a` der Heimatbasis (88 in `campaign_intro_base.json`) werden an
+Referenzorten von `frontier_place_props.gd` als Tafelberg aus `frontier_art_geology.gd` gebaut und dann **fest auf
+0,68 Feldbreiten eingepasst**. Mit Proportion 1,2 × 1,1 entstand außerdem eine Felsnadel statt eines Plateaus.
+Bei 0,3383 WE/m sind 0,68 WE gut 2 m, nachgemessen 2,0 m. Die Karte wurde aus einer 24 × 20-Vorlage axial auf
+96 × 98 Felder hochskaliert. Die Felsen behielten „ein Feld“ als Größe und schrumpften im Bild auf Punkte. Der
+gespeicherte Feldfaktor `object_scale` (1,10–1,89) wurde auf diesem Weg gar nicht angewandt.
+
+## Umsetzung
+
+- **Vertrag** [`docs/dev/model_scale_contract.md`](../dev/model_scale_contract.md): Einheit, Referenzgrößen, Rangfolge
+  (Modell → ein Katalogeintrag), erlaubte Variation, Verbote, Ausnahmeliste.
+- **Plateau zentral**: `terrain_3d_asset_mapping.json` → `spacekit_rock_large_a.reference_mesa`
+  (18 m Grundfläche, 7 m Höhe, ±20 % je Feld deterministisch). `frontier_place_props.gd` baut daraus die Plateauform
+  und rechnet mit dem Meterfaktor des Rahmens (`HOME_UNITS_PER_METER` in der Heimatbasis, sonst `UNITS_PER_METER`).
+  `frontier_art_geology.build_tile_rock` nimmt die Proportionen als Parameter (Standard unverändert).
+  `mesa_footprint_radius()` liefert dem Kartenbesitzer den Sperrradius.
+- **Kommandant**: baut die aktuelle Tripo-Figur (mittlere Rüstung) über den Figurenbaustein; `avatar_visual` nur noch
+  als Rückfall mit Warnung.
+- **Polisa-Vitrine**: immer Tripo-Figur, Meterfaktor nach Rahmen; `preload` des Operators entfernt.
+- **Kein stiller Rückfall**: `personnel_model_catalog.gd` meldet die gescheiterte Tripo-Prüfung als `push_error`.
+- Zustandsbesitz unverändert: nur Darstellung. Navigation, Kartendaten, Spielstände und Kollisionen bleiben gleich.
+
+## Offen für die Karten-Sitzung (Kartendaten, nicht hier geändert)
+
+- `spacekit_rock_large_a.object_scale` in `homebase_frontier_exploration.json` und `campaign_intro_base.json` auf 1
+  (wird für Plateaus nicht mehr gelesen; Größe steht im Katalog).
+- Sperrfelder: Die Feinnavigation `base_interior_navigation.json` ist an allen Felsfeldern begehbar, schon vor diesem
+  Task. Mit 18 m großen Plateaus (6–7,3 Felder Durchmesser in der Heimatbasis) die überdeckten Felder sperren
+  (Radius `mesa_footprint_radius`) oder die Plateaufelder aus dem begehbaren Bereich legen. Die Plateaus bei (11, −7)
+  und (15, −8) liegen in `campaign_intro_base` auf Deckungsformationen und zeigen dort die Formation.
+- `avatar_visual` (`operator.glb`) in `homebase_frontier_exploration.json`, `campaign_intro_base.json`,
+  `base_interior_navigation.json` ist nur noch Rückfall; beim Umspeichern entfernen oder belassen.
+- `homebase_exploration.assets[].scale` (0,55/0,35) wird von `structure_model_overrides.json` übermalt (doppelte Größe).
+
+## Restplan (eigener Folgeauftrag)
+
+1. `place_presentation`-Skalen der Einsatzkarten (1,1632, 13,6, 7,0858, 1,62848) in den Gebäude-/Requisitenkatalog
+   ziehen. Karten speichern danach 1, ein Lader liest alte Werte als Altbestand.
+2. Kataloge vom Altmaß 0,2908 auf Meter umstellen (Figuren, Schiffe, Außenposten), Faktor 4,0 und die 0,88-Projektion
+   an genau eine Stelle.
+3. Literale in `frontier_model_dust.gd`, `personnel_model_catalog.gd`, `terrain_map_3d_view.gd`, `landscape_kulisse.gd`
+   auf `field_asset_scale.gd` umstellen; Prüfer-Baseline senken.
+4. Editorvorschauen `scenes/terrain/editor_e4/*` aus dem Katalog erzeugen statt Faktoren in der Szene.
+5. 2D-Notfallkarten/Kapsel durch eine Fehlermarke ersetzen.
+
+## Relevante Verträge / Dokumente
+
+`STILGUIDE.md`, `docs/dev/graphics_reference_revision_contract.md`, `docs/dev/hex_grid_v1_contract.md`,
+`docs/tasks/HEX_MASSSTAB_3D_WELT_2026_12_02.md`, `docs/tasks/KARTEN_ASSET_MASSSTAB_2026_12_03.md`,
+`docs/tasks/KARTEN_GRUNDFLAECHE_ISO_2026_12_05.md`, neu `docs/dev/model_scale_contract.md`.
+
+## Akzeptanzkriterien
+
+- Plateaus der Heimatbasis sind herausgezoomt als Tafelberge lesbar (18 m ± 20 %, 7 m hoch).
+- Kommandant und Polisa-Vitrine zeigen den aktuellen Tripo-Satz; keine Quelle lädt alte Figuren im regulären Weg.
+- Der Prüfer misst Figur (1,70–1,90 m) und Plateau in Metern und wird bei neuen Einzelfaktoren rot.
+
+## Betroffene Dateien
+
+`data/terrain_3d_asset_mapping.json`, `scripts/terrain/frontier_place_props.gd`, `scripts/terrain/frontier_art_geology.gd`,
+`scripts/terrain/terrain_map_3d_view.gd` (ein Aufruf), `scripts/meta/explorable_homebase.gd`,
+`scripts/terrain/polisa_station_visual.gd`, `scripts/terrain/personnel_model_catalog.gd`,
+neu `scripts/tests/model_scale_contract_verifier.gd`, `scripts/tests/model_scale_capture_probe.gd`,
+`docs/dev/model_scale_contract.md`.
+
+## Lokale Prüfung
+
+- `model_scale_contract_verifier` 37/0 (Import, Szenen, Code-Literale, Figurenweg, Figurenhöhe 1,78 m in beiden
+  Rahmen, Plateau 18 × 7 m in beiden Rahmen, Fuß auf Boden, Heimatbasis 6,6–7,3 Felder statt 0,68).
+- `base_figures_d5_verifier` 54/0, `personnel_model_catalog_verifier` 666/0, `karten_grundflaeche_verifier` 18/0,
+  `base_personnel_visual_clearance_verifier` ok (64 Proben).
+- `polisa_tripo_lobby_verifier` 13/9, vorbestehend: auf dem Ausgangsstand ebenfalls 9 rote Prüfungen (Layoutanker,
+  Türwege), unabhängig von Figuren.
+- Polisa-Altszene geladen: drei Vitrinenfiguren aus `art/figuren_soldat_20261128/`, keine Fehler.
+
+## Bildbelege (1920 × 1080, Forward+, nicht kopflos)
+
+`scripts/tests/model_scale_capture_probe.gd`, Ordner [`modellgroessen_zentral_2026_12_05/`](modellgroessen_zentral_2026_12_05):
+
+| Bild | Vorher | Nachher |
+|---|---|---|
+| Heimatbasis Standardkamera (22) | `basis_nah_vorher.png` | `basis_nah_nachher.png`: Plateau nördlich der Basis |
+| Kommandant nah (7) | Comic-Operator 1,84 m | Tripo-Soldat 1,78 m |
+| Heimatbasis weit (120) | Felsen als Punkte (2,0 m) | Tafelberge an allen Randgruppen (17,3 m gemessen) |
+| Aschental-Tür mit zwei Figuren und Cutlass | Figuren 1,80/1,78 m, Cutlass 12,1 m | unverändert (Einsatzweg war schon zentral) |
+
+Die Bilder sind eine Sichtprobe, keine Abnahme durch Björn. Nicht geprüft: Kampagnen-Heimatbasis mit
+Personal-Laufzeit im echten Spielstart; Begehbarkeit an den vergrößerten Plateaus (siehe Karten-Sitzung).
+
+## Risiken / offene Punkte
+
+- Sichtbares Plateau größer als seine Sperrzelle, bis die Karten-Sitzung die Felder sperrt (vorher schon Felsen ohne
+  Sperre in der Feinnavigation).
+- `push_error` beim gescheiterten Tripo-Satz macht Läufe in Worktrees ohne Import rot. Gewollt: alte Figuren fallen auf.
+- Restplan oben. `mission_tactical_sandbox_controller.gd` (andere Sitzung) und Kampagnen-/Sternkarten-Code wurden
+  nicht angefasst; dort keine Modellskalen-Fundstellen im Inventar.

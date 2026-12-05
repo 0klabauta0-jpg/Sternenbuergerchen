@@ -3,17 +3,49 @@ extends RefCounted
 static var _materials: Dictionary={}
 static func supports(id: String) -> bool:
 	return id in ["station_computer","station_container_wide","deko_barrels_ne","spacekit_rock_large_a","spacekit_satellite_dish","spacekit_satellite_dish_detailed"]
-static func build(parent: Node3D,id: String,profile: RefCounted,seed: int) -> Node3D:
+const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
+const MAPPING_PATH := "res://data/terrain_3d_asset_mapping.json"
+static var _mesa_spec: Dictionary={}
+
+## Zentrale Plateaugroesse in Metern (model_scale_contract.md): Eintrag spacekit_rock_large_a.reference_mesa.
+static func mesa_spec() -> Dictionary:
+	if _mesa_spec.is_empty():
+		var parsed: Variant=JSON.parse_string(FileAccess.get_file_as_string(MAPPING_PATH))
+		var models: Dictionary=Dictionary(parsed).get("models",{}) if parsed is Dictionary else {}
+		_mesa_spec=Dictionary(Dictionary(models.get("spacekit_rock_large_a",{})).get("reference_mesa",{}))
+		if _mesa_spec.is_empty(): push_error("reference_mesa fehlt in %s" % MAPPING_PATH)
+	return _mesa_spec
+
+## Deterministische Groessenvariation je Feld im Katalogbereich (+/- size_variation).
+static func mesa_variation(seed: int) -> float:
+	var spread: float=float(mesa_spec().get("size_variation",0.0))
+	return 1.0+spread*(float(posmod(seed*7919+104729,1000))/500.0-1.0)
+
+## Halber Plateaudurchmesser in Welteinheiten fuer den Kartenbesitzer (Sperrfelder beim Umspeichern).
+## seed wie beim Darstellen: grid.x * 1709 + grid.y * 73.
+static func mesa_footprint_radius(seed: int, units_per_meter: float) -> float:
+	return float(mesa_spec().get("footprint_m",18.0))*units_per_meter*mesa_variation(seed)*0.5
+
+## units_per_meter: Meterfaktor des Darstellungsrahmens aus field_asset_scale.gd (Einsatz oder Heimatbasis).
+static func build(parent: Node3D,id: String,profile: RefCounted,seed: int,units_per_meter: float=FIELD_SCALE.UNITS_PER_METER) -> Node3D:
 	var root:=Node3D.new(); root.name="FrontierProp_"+id; parent.add_child(root)
 	root.set_meta("visual_family","frontier_reference_place_v1")
 	root.set_meta("replaces_legacy_visual",id)
 	if id=="spacekit_rock_large_a":
+		var spec:=mesa_spec()
+		var footprint_m: float=float(spec.get("footprint_m",18.0))
+		var height_m: float=float(spec.get("height_m",7.0))
 		var geology: Node3D=load("res://scripts/terrain/frontier_art_geology.gd").new(); root.add_child(geology)
-		geology.call("build_tile_rock",profile,seed)
+		# Plateauform (Proportionen >= 3 ergeben Absaetze statt einer Felsnadel), Weltgroesse kommt aus dem Katalog.
+		geology.call("build_tile_rock",profile,seed,Vector3(footprint_m,height_m,footprint_m*0.85))
 		var bounds: AABB=load("res://scripts/terrain/place_reference_dressing.gd").mesh_bounds(geology,root)
-		var factor: float=.68/maxf(maxf(bounds.size.x,bounds.size.z),.01)
-		geology.scale=Vector3(factor,factor,factor)
-		geology.position=Vector3(-bounds.get_center().x*factor,-bounds.position.y*factor,-bounds.get_center().z*factor)
+		var variation: float=mesa_variation(seed)
+		var planar: float=footprint_m*units_per_meter*variation/maxf(maxf(bounds.size.x,bounds.size.z),.01)
+		var vertical: float=height_m*units_per_meter*variation/maxf(bounds.size.y,.01)
+		geology.scale=Vector3(planar,vertical,planar)
+		geology.position=Vector3(-bounds.get_center().x*planar,-bounds.position.y*vertical,-bounds.get_center().z*planar)
+		root.set_meta("model_scale_source","terrain_3d_asset_mapping.json:spacekit_rock_large_a.reference_mesa")
+		root.set_meta("model_size_m",Vector3(footprint_m,height_m,footprint_m)*variation)
 	elif id.begins_with("spacekit_satellite_dish"):
 		_cylinder(root,.25,.32,.12,Vector3(0,.06,0),"526b6c")
 		_cylinder(root,.07,.09,.65,Vector3(0,.40,0),"c9c5ae")
