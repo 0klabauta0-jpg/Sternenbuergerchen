@@ -12713,3 +12713,17 @@ Task `docs/tasks/DARSTELLUNG_RAND_2026_12_05.md`, Zweig `claude/darstellung-rand
 
 - Nutzerwunsch: Die Karte hieß „Relay Ridge (groß)“. Titel in `skirmish_start_configuration.gd` und Szenarioname (`ground_mission02_128x128.json` samt Generator) heißen jetzt „Relaisgrat“, ohne Größenzusatz. IDs, Dateinamen und `maps/` unverändert.
 - Prüfung (headless): `textreste_paket_c_verifier` vorher 36/2, nachher 38/0. `skirmish_map_preview_probe` 62/0, `ground_mission02_relay_ridge_verifier` 44/0. Kein Bildbeleg.
+
+
+## Modellgroessen zentral, Restplan Teil 1 (05.12.2026)
+
+Task `docs/tasks/MODELLGROESSEN_ZENTRAL_2026_12_05.md` (Abschnitt Restplan Teil 1), Zweig `claude/zealous-rubin-c0821c`. Nur Darstellung.
+- Kataloge in Metern: Figuren, Schiffe und Aussenposten tragen `metres_per_unit` statt Altmass-`scale`; Umrechnung nur in
+  `field_asset_scale.gd` (`world_scale`, `legacy_scale`). Sichtbare Groessen unveraendert (Vorher-Werte im Pruefer, Bildvergleich).
+- `frontier_model_dust.gd`, `personnel_model_catalog.gd` ohne Massstabsliterale; Editor-E4-Szenen bauen aus dem Katalog
+  (`editor_e4_catalog_model.gd`); Fehlermarke `model_error_marker.gd` bereit, Einhaengen in `terrain_map_3d_view.gd` offen.
+- Pruefer `model_scale_contract_verifier` 73/0 (vorher 37/0). Nachbarn: `base_figures_d5` 54/0, `personnel_model_catalog` 666/0,
+  `frontier_main_ship_adoption` 86/0, `frontier_model_dust` 46/0, `editor_e4_modelle` 276/0, `outpost_blocking` 130/0,
+  `field_outpost_sites` 18/0; vorbestehend rot `outpost_structure_models_verifier` 49/16 (gleiche Fehlzeilen wie vorher).
+- Offen Teil 2: Kartenwerte (`maps/*`), `terrain_map_3d_view.gd` (Altmass x FACTOR, Notfallkarten), Einsatz-Staub,
+  Wohn-Pod 13,6 gegen Katalog 15,488. Bilder: `docs/tasks/modellgroessen_zentral_2026_12_05/teil1/`.
