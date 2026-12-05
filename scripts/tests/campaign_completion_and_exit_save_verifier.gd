@@ -67,12 +67,32 @@ func _disk_chip_count() -> int:
 	return _disk_text().count("satellite_chip")
 
 
-func _grant_chip(runtime: Node, request_id: String) -> bool:
-	var grant: Dictionary = runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": "base:homebase", "item_id": "satellite_chip", "amount": 1}, request_id, {"campaign_authorized": true})
+func _first_craft(flow: Node) -> String:
+	return String(Array(flow.get("_homebase_aircraft_definitions"))[0].craft_id)
+
+
+## Seit 01.12.2026 (Commit ae5f84214) laedt nur die Polisa-Verwaltung Missionsdaten hoch; am Heimatterminal lehnt campaign_upload mit upload_requires_station ab.
+## Polisa-Zweig des Adapters (singleplayer_runtime_adapter.gd, campaign_upload) ohne Flug: Chip aus dem Schiffslager buchen, upload_job mit Stationskontext, Belohnung buchen.
+func _upload_chip_at_polisa(runtime: Node, craft_id: String, job_id: String) -> Dictionary:
+	var item_id: String = "satellite_chip" if job_id == "satellite_recovery" else "outpost_chip"
+	var container: String = String(runtime.call("_station_chip_container", item_id, craft_id))
+	if container.is_empty():
+		return {"ok": false, "reason": "missing_cargo"}
+	var cargo: Dictionary = runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": container, "item_id": item_id, "amount": -1}, "campaign-cargo:upload:" + job_id, {"campaign_authorized": true})
+	if not bool(cargo.get("ok", false)):
+		return cargo
+	var result: Dictionary = runtime.call("_commit", "singleplayer_campaign", "upload_job", {"job_id": job_id}, "upload:" + job_id, {"at_station": true, "chip_at_home": true})
+	if bool(result.get("ok", false)):
+		runtime.call("_book_job_reward", Dictionary(result.get("completion_receipt", {})))
+		runtime.call("observe_campaign_progress")
+	return result
+
+func _grant_chip(runtime: Node, request_id: String, container_id: String = "base:homebase") -> bool:
+	var grant: Dictionary = runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": container_id, "item_id": "satellite_chip", "amount": 1}, request_id, {"campaign_authorized": true})
 	return bool(grant.get("ok", false))
 
 
-## Auftrag angenommen, gestartet und der Chip liegt im Basislager: bereit zum Hochladen (Aufbau wie playtest_l01).
+## Auftrag angenommen, gestartet und der Chip liegt im Schiffslager (wie nach der Heimkehr, siehe _station_chip_container): bereit zum Hochladen (Aufbau wie playtest_l01).
 func _prepare_upload(flow: Node) -> bool:
 	var screen: Node = flow.get_node("HomebaseScreen")
 	var runtime: Node = flow.get("_singleplayer_runtime")
@@ -82,7 +102,7 @@ func _prepare_upload(flow: Node) -> bool:
 	var departure := {"craft_id": craft_id, "origin_location_id": "homebase", "destination_location_id": "satellite_crash", "landing_pad_id": "homebase_pad_01", "job_id": JOB}
 	ok = ok and bool(campaign.apply_command(C.build_command("bind_departure", departure, "n10:bind"), {"departure_authorized": true}).get("ok", false))
 	ok = ok and bool(campaign.apply_command(C.build_command("activate_job", {"job_id": JOB, "craft_id": craft_id}, "n10:activate"), {"departure_authorized": true}).get("ok", false))
-	return ok and _grant_chip(runtime, "n10:chip")
+	return ok and _grant_chip(runtime, "n10:chip", "craft:" + craft_id)
 
 
 ## Echter Blockadezustand: die Basisleute laufen zum Schiff (Speichern wird mit "Bewegung laeuft" abgelehnt).
@@ -116,12 +136,12 @@ func _run() -> void:
 	# --- 1. Abschluss speichert ---
 	var flow: Node = await _boot("new")
 	var runtime: Node = flow.get("_singleplayer_runtime")
-	_check(await _prepare_upload(flow), "1: Fixture: Auftrag aktiv, Chip im Basislager")
+	_check(await _prepare_upload(flow), "1: Fixture: Auftrag aktiv, Chip im Schiffslager")
 	await create_timer(1.2).timeout
 	var attempts_before := _attempts(flow)
 	_check(_disk_job_status(JOB) != "completed", "1: vor dem Hochladen ist der Auftrag auf der Platte nicht abgeschlossen")
-	var upload: Dictionary = runtime.call("request_operation", "campaign_upload", {"job_id": JOB})
-	_check(bool(upload.get("ok", false)), "1: campaign_upload angenommen")
+	var upload: Dictionary = _upload_chip_at_polisa(runtime, _first_craft(flow), JOB)
+	_check(bool(upload.get("ok", false)), "1: Polisa-Upload angenommen")
 	for i in 8: await process_frame
 	await create_timer(1.6).timeout
 	_check(_disk_job_status(JOB) == "completed", "1: der Stand auf der Platte enthaelt den Auftrag als completed")
@@ -149,13 +169,13 @@ func _run() -> void:
 	# --- 4. Wiederholen nach Ablehnung ---
 	flow = await _boot("new")
 	runtime = flow.get("_singleplayer_runtime")
-	_check(await _prepare_upload(flow), "4: Fixture: Auftrag aktiv, Chip im Basislager")
+	_check(await _prepare_upload(flow), "4: Fixture: Auftrag aktiv, Chip im Schiffslager")
 	_check(_start_boarding(flow), "4: Fixture: Basisleute laufen zum Schiff")
 	var probe: Dictionary = flow.call("request_campaign_save")
 	_check(not bool(probe.get("ok", true)), "4: Fixture: Speichern ist waehrenddessen abgelehnt (Grund %s)" % String(probe.get("reason", "")))
 	attempts_before = _attempts(flow)
 	var successes_before := _successes(flow)
-	runtime.call("request_operation", "campaign_upload", {"job_id": JOB})
+	_upload_chip_at_polisa(runtime, _first_craft(flow), JOB)
 	await create_timer(3.2).timeout
 	var tried := _attempts(flow) - attempts_before
 	_check(_successes(flow) == successes_before and _disk_job_status(JOB) != "completed", "4: solange blockiert, ist kein Stand geschrieben")

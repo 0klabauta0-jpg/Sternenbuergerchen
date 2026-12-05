@@ -440,9 +440,11 @@ func _run() -> void:
 		var base_after := int(Dictionary(Dictionary(Dictionary(_supply().get("inventory", {})).get("base:homebase", {})).get("items", {})).get(_drain_class, 0))
 		_check(bool(hand.get("ok", false)) and _bag_count(_drain_person, _drain_class) == 1 and base_after == base_before - 1, "M6b: von Hand 1 Magazin %s vom Basislager ins Fach (Fach %d, Lager %d -> %d, %s)" % [_drain_class, _bag_count(_drain_person, _drain_class), base_before, base_after, str(hand.get("reason", "ok"))])
 	_flow.call("_show_homebase")
-	var result: Dictionary=_runtime.call("request_operation","campaign_upload",{"job_id":"satellite_recovery"})
+	var home_attempt: Dictionary=_runtime.call("request_operation","campaign_upload",{"job_id":"satellite_recovery"})
+	_check(not bool(home_attempt.get("ok",true)) and String(home_attempt.get("reason",""))=="upload_requires_station","home terminal refuses the upload, it belongs to Polisa")
+	var result: Dictionary=_upload_chip_at_polisa("satellite_recovery")
 	print("UPLOAD_RESULT ",result)
-	_check(bool(result.get("ok",false)),"real home upload accepted")
+	_check(bool(result.get("ok",false)),"Polisa upload commands accepted for the recovered chip")
 	_check(String(_campaign().jobs.satellite_recovery.status)=="completed","upload completes first mission")
 	_check(int(_supply().credits)==int(before.credits)+150,"one exact reward")
 	var save:Dictionary=_flow.get("_campaign_start").call("save_home_checkpoint",_flow,_runtime,true)
@@ -491,7 +493,7 @@ func _remaining_missions() -> void:
 	for spec in [["outpost_recovery","trade_outpost","res://maps/trade_outpost.json"],["benit_delivery","satellite_crash","res://maps/satellite_crash_site.json"],["outpost_chip_recovery","fortified_outpost","res://maps/windbruch_outpost.json"]]:
 		var job:String=spec[0]; var location:String=spec[1]; var map_path:String=spec[2]
 		if String(_campaign().jobs[job].status)=="pending_upload":
-			_check(_runtime.call("request_operation","campaign_upload",{"job_id":job}).get("ok",false),"resume verified pending upload")
+			_check(_upload_chip_at_polisa(job).get("ok",false),"resume verified pending upload at Polisa")
 		if String(_campaign().jobs[job].status)=="completed":continue
 		print("CHAPTER_NEXT ",job)
 		_flow.call("_show_homebase")
@@ -574,7 +576,7 @@ func _remaining_missions() -> void:
 		if not await _wait_homebase():return
 		_flow.call("_show_homebase")
 		if job=="outpost_chip_recovery":
-			var upload:Dictionary=_runtime.call("request_operation","campaign_upload",{"job_id":job})
+			var upload:Dictionary=_upload_chip_at_polisa(job)
 			_check(upload.get("ok",false),"second actual chip uploaded")
 		_check(String(_campaign().jobs[job].status)=="completed","real mission completed "+job)
 		if not await _save_verified_milestone(job):return

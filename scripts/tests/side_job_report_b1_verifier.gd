@@ -171,10 +171,26 @@ func _campaign_job_by_commands(id: String, extra: Callable = Callable()) -> bool
 		reward = _runtime.call("_commit", "singleplayer_supply", "apply_reward", {"completion_id": String(receipt.completion_id)}, "reward:" + String(receipt.completion_id), {"completion_receipt": receipt})
 	return _check(bool(accepted.get("ok", false)) and bool(bound.get("ok", false)) and bool(active.get("ok", false)) and bool(done.get("ok", false)) and bool(reward.get("ok", false)) and _status(id) == "completed", "Kampagnenauftrag %s ueber Adapterbefehle abgeschlossen (%s %s %s %s)" % [id, str(accepted.get("reason", "")), str(active.get("reason", "")), str(done.get("reason", "")), str(reward.get("reason", ""))])
 
+## Seit 01.12.2026 (Commit ae5f84214) laedt nur die Polisa-Verwaltung Missionsdaten hoch; am Heimatterminal lehnt campaign_upload mit upload_requires_station ab.
+## Polisa-Zweig des Adapters (singleplayer_runtime_adapter.gd, campaign_upload) ohne Flug: Chip aus dem Schiffslager buchen, upload_job mit Stationskontext, Belohnung buchen.
+func _upload_chip_at_polisa(runtime: Node, craft_id: String, job_id: String) -> Dictionary:
+	var item_id: String = "satellite_chip" if job_id == "satellite_recovery" else "outpost_chip"
+	var container: String = String(runtime.call("_station_chip_container", item_id, craft_id))
+	if container.is_empty():
+		return {"ok": false, "reason": "missing_cargo"}
+	var cargo: Dictionary = runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": container, "item_id": item_id, "amount": -1}, "campaign-cargo:upload:" + job_id, {"campaign_authorized": true})
+	if not bool(cargo.get("ok", false)):
+		return cargo
+	var result: Dictionary = runtime.call("_commit", "singleplayer_campaign", "upload_job", {"job_id": job_id}, "upload:" + job_id, {"at_station": true, "chip_at_home": true})
+	if bool(result.get("ok", false)):
+		runtime.call("_book_job_reward", Dictionary(result.get("completion_receipt", {})))
+		runtime.call("observe_campaign_progress")
+	return result
+
 func _prepare() -> bool:
 	var sat: bool = _start_campaign_job("satellite_recovery")
-	var grant: Dictionary = _runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": "base:homebase", "item_id": "satellite_chip", "amount": 1}, "b1:chip", {"campaign_authorized": true})
-	var upload: Dictionary = _runtime.call("request_operation", "campaign_upload", {"job_id": "satellite_recovery"})
+	var grant: Dictionary = _runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": "craft:" + _craft, "item_id": "satellite_chip", "amount": 1}, "b1:chip", {"campaign_authorized": true})
+	var upload: Dictionary = _upload_chip_at_polisa(_runtime, _craft, "satellite_recovery")
 	var ok: bool = _check(sat and bool(grant.get("ok", false)) and bool(upload.get("ok", false)) and _status("satellite_recovery") == "completed", "Vorbereitung: satellite_recovery abgeschlossen")
 	ok = _campaign_job_by_commands("outpost_recovery") and ok
 	_cmd("claim_recruit", {"kind": "outpost"}, {"runtime_authorized": true})

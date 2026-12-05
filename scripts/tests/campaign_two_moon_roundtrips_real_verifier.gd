@@ -28,8 +28,10 @@ func _run() -> void:
 	if not await _move_and_use(mission, "ship_return", "return_to_ship", "res://maps/satellite_crash_site.json"): await _finish(); return
 	if not await _return_to_home("satellite_crash"): await _finish(); return
 	_flow.call("_show_homebase")
-	var uploaded: Dictionary = _runtime.call("request_operation", "campaign_upload", {"job_id":"satellite_recovery"})
-	if not _check(uploaded.get("ok", false) and String(_campaign().jobs.satellite_recovery.status) == "completed", "real recovered chip uploaded at home"): print("UPLOAD_RESULT ", uploaded); await _finish(); return
+	var home_attempt: Dictionary = _runtime.call("request_operation", "campaign_upload", {"job_id":"satellite_recovery"})
+	_check(not bool(home_attempt.get("ok", true)) and String(home_attempt.get("reason", "")) == "upload_requires_station", "home terminal refuses the upload, it belongs to Polisa")
+	var uploaded: Dictionary = _upload_chip_at_polisa("satellite_recovery")
+	if not _check(uploaded.get("ok", false) and String(_campaign().jobs.satellite_recovery.status) == "completed", "real recovered chip uploaded at Polisa"): print("UPLOAD_RESULT ", uploaded); await _finish(); return
 	var checkpoint: Dictionary = _flow.get("_campaign_start").call("save_home_checkpoint", _flow, _runtime, true)
 	print("REAL_UPLOAD_CHECKPOINT ", checkpoint)
 	if checkpoint.get("ok", false):
