@@ -12669,3 +12669,11 @@ Die Kenney `corridor_wallCorner_XX.png`-Dateien benennen die Innenseite der Kurv
 - Die Draufsicht nutzt die Weltprojektion von `TerrainRegistry.grid_to_world`; Karten in versetzten Zeilen erscheinen als Parallelogramm wie im Spiel. Sie entsteht beim ersten Öffnen je Karte im Hintergrund (25-MB-Karten rund 2–3 s) und liegt danach im Speicher und unter `user://cache/skirmish_map_previews/`. Neue Dateien: `skirmish_map_preview_builder.gd`, `skirmish_map_preview_panel.gd`.
 - Prüfung (headless): neu `skirmish_map_preview_probe` 0/2 → 62/0 (rund 15 s). Nachbarn grün: `skirmish_prepared_starts_test` 209/0, `campaign_menu_start_test` 43/0. Sechs Tests drücken nach der Truppenwahl jetzt „Gefecht starten“. `skirmish_map_start_test` lief nur bis zum Abbruch nach 110 s (echte Einsatzstarts); bis dahin kein FAIL. Die R14-Proben und `frontier_main_startup_verifier` liefen nicht (lange Läufe).
 - Bildbelege (angesehen): `docs/qa/gefecht_kartenvorschau_20261205/` bei 1280×720 (GM01, Windbruch) und 1920×1080 (GM02, Handelsposten).
+
+## E5: Warp-Übergang als Komponente (05.12.2026)
+
+- Task: `docs/tasks/USABILITY_M1_PAKET_E5_UEBERGANG_WARP_2026_12_05.md` (aus der Ideenliste in Paket E).
+- Neu ist `scenes/ui/transition_warp.tscn` mit `scripts/ui/transition_warp.gd` (`TransitionWarp`). Zwei gemalte Ebenen mit Parallaxe: Das Sternfeld driftet, das Entermesser fliegt in den Warppunkt, nach 90 % kommt ein knochenweißer Warpblitz. Standarddauer 2,0 s, einstellbar von 1,5 bis 2,5 s. Klick oder Esc überspringt. Bei reduzierter Bewegung endet der Übergang sofort. Die Komponente zeigt nur.
+- Bilder liegen unter `Assets/curated/uebergang_warp_20261205/`. Das Schiff ist das vorhandene `cutlass_01` (refinement_03), in Blender gerendert. Der Hintergrund ist prozedural gemalt. Tripo: 0 Credits. Der Stand ist ein Kandidat; das Nutzerurteil fehlt.
+- Noch nicht eingebaut. Einbaustellen stehen in der Task-Datei: Abheben → Sternkarte, Ladebild-Ende (D6) und Quantensprung.
+- Prüfung in eigener Prüfkopie mit eigenem Import-Cache: neu `transition_warp_e5_verifier` headless 24/0, mit Bildern (Vulkan, 1920 × 1080) 29/0. Standbilder: `docs/qa/usability_m1_paket_e5_20261205/`.
