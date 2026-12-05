@@ -10,6 +10,7 @@ const DUST: GDScript = preload("res://scripts/terrain/frontier_model_dust.gd")
 const PROFILE: GDScript = preload("res://scripts/terrain/frontier_art_profile.gd")
 const VIEW: GDScript = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const SHADER_PATH := "res://shaders/terrain/frontier_model_dust.gdshader"
+const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
 const STRUCT_JSON := "res://data/visual/structure_model_overrides.json"
 const OUTPOST_JSON := "res://data/visual/outpost_structure_models.json"
 const MAPPING_JSON := "res://data/terrain_3d_asset_mapping.json"
@@ -214,7 +215,8 @@ func _run() -> void:
 		var figure_units: float = (high - low) * VIEW.UNIT_MODEL_SCALE
 		var per_meter: float = figure_units / 1.8
 		print("INFO Einsatzkarten: Figur %.4f Einheiten = 1,8 m -> %.4f Einheiten je Meter (Daten %.4f)" % [figure_units, per_meter, float(block.get("units_per_meter_mission", 0.0))])
-		check(absf(per_meter - float(block.get("units_per_meter_mission", 0.0))) <= 0.004, "units_per_meter_mission passt zur Spielfigur der Einsatzkarte")
+		# astronautA misst im Altmass; die Einsatzansicht stellt Figuren um FIELD_SCALE.FACTOR groesser dar.
+		check(absf(per_meter - float(block.get("units_per_meter_mission", 0.0)) / FIELD_SCALE.FACTOR) <= 0.004, "units_per_meter_mission passt zur Spielfigur der Einsatzkarte (Feldfaktor)")
 	else:
 		check(false, "Spielfigur astronautA laedt")
 	var lager_scale: float = 0.0

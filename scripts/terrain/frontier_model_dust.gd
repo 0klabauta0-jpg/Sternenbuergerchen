@@ -10,10 +10,10 @@ extends RefCounted
 const SHADER: Shader = preload("res://shaders/terrain/frontier_model_dust.gdshader")
 const ART_PROFILE: GDScript = preload("res://scripts/terrain/frontier_art_profile.gd")
 const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
-## Welteinheiten je Meter der Modell-Rahmen (nur aus field_asset_scale.gd). Einsatz rechnet hier noch im Altmass
-## (Bestand vor dem Umzug: Aussenposten stehen per Karte bei 1,1632; Fussstaub-Hoehe dort offen, Restplan Teil 2).
+## Welteinheiten je Meter der Modell-Rahmen (nur aus field_asset_scale.gd): Einsatz = Feldfaktor, damit
+## foot_height_m in beiden Rahmen echte Meter sind.
 const HOME_UNITS_PER_METER: float = FIELD_SCALE.HOME_UNITS_PER_METER
-const MISSION_UNITS_PER_METER: float = FIELD_SCALE.LEGACY_UNITS_PER_METER
+const MISSION_UNITS_PER_METER: float = FIELD_SCALE.UNITS_PER_METER
 const CONFIG_PATH: String = "res://data/visual/structure_model_overrides.json"
 const ENV_OVERRIDE: String = "SB_DUST_OVERRIDE"
 const DEFAULTS: Dictionary = {

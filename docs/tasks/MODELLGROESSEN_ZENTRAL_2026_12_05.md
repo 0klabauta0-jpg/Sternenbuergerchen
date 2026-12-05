@@ -131,7 +131,7 @@ Zustandsbesitz unverändert: nur Darstellungskataloge und ihre Leser, keine Navi
    `resolve_entry`/`get_ship` und `FIELD_SCALE_FACTOR` entfernen.
 3. Schritt 5 einhängen: 2D-Notfallkarten und Kapsel in `terrain_map_3d_view.gd` durch `model_error_marker.gd`
    ersetzen, `OLD_FIGURE_FALLBACK_BASELINE` im Prüfer auf 0.
-4. Einsatz-Staub (`frontier_model_dust.gd`) rechnet die Fußhöhe noch mit dem Altmaß 0,2908, die Außenposten stehen per
+4. ✔ Erledigt 05.12.2026 (siehe „Fußstaub umgestellt“). Einsatz-Staub (`frontier_model_dust.gd`) rechnet die Fußhöhe noch mit dem Altmaß 0,2908, die Außenposten stehen per
    Karte bei 1,1632: der Fußstaub ist dort ein Viertel so hoch wie gemeint. Umstellen ist sichtbar, deshalb eigene
    Entscheidung (Bildvergleich).
 5. Außenposten ohne Kartenwert (Vorgängerrevisionen für alte Checkpoints) stehen im Altmaß 0,2908; mit Schritt 1
@@ -267,3 +267,24 @@ Personal-Laufzeit im echten Spielstart; Begehbarkeit an den vergrößerten Plate
 - `push_error` beim gescheiterten Tripo-Satz macht Läufe in Worktrees ohne Import rot. Gewollt: alte Figuren fallen auf.
 - Restplan oben. `mission_tactical_sandbox_controller.gd` (andere Sitzung) und Kampagnen-/Sternkarten-Code wurden
   nicht angefasst; dort keine Modellskalen-Fundstellen im Inventar.
+
+### Fußstaub umgestellt (05.12.2026, Punkt 4)
+
+Entscheidung des Nutzers: „Ja, umstellen“, 0,6 m wie in der Heimatbasis. `frontier_model_dust.MISSION_UNITS_PER_METER`
+kommt jetzt aus `field_asset_scale.UNITS_PER_METER` (vorher Altmaß, Staub 0,15 m statt 0,6 m). Gilt für alle
+Staubmaterialien im Einsatz (Außenposten, Gebäude, Requisiten, Felsen, Geröll mit eigener Höhe 0,10 m); auch die
+Staubflecken werden damit vierfach grob wie in Metern gemeint. Heimatbasis unverändert (gemessen: 121 Staubflächen,
+alle 0,3383). Zustandsbesitz unverändert, reine Darstellung. Der Shader-Vorgabewert trägt kein Maßstabsliteral mehr.
+
+Prüfer: `model_scale_contract_verifier` rot 89/2, danach 91/0 (neu: Faktor und Fußhöhe 0,60 m für `outpost` und
+`props`); `frontier_model_dust_verifier` 46/0 (vorher 46/0; die Figurenprobe rechnet jetzt mit dem Feldfaktor);
+`n3_einsatzkarten_modelle_verifier` vorbestehend rot 23/22, mit und ohne Änderung dieselben Fehlzeilen.
+
+Bildbeleg 1920 × 1080 (Forward+, GM02 nah, gleiche Kamera, ohne Eingriff am Material):
+`side-session-notes/…/modellgroessen_teil2/gm02_staub_im_spiel.png`, Ausschnitte
+`gm02_staub_ausschnitte_heute_probe_spiel.png`. **Abweichung zum Entscheidungsbild:** `gm02_staub_umgestellt.png`
+zeigte den Effekt zu schwach. Die Sonde `model_scale_teil2_capture_probe.gd` erfasste nur den einseitigen Shader
+(6 von 251 Staubmaterialien auf GM02), nicht die doppelseitige Variante. Im Spiel sind Kisten, Fässer und Sockel
+unten deutlich stärker bestaubt als auf jenem Bild. Maßgeblich ist das Paar `gm02_staub_heute.png` /
+`gm02_staub_im_spiel.png`. Entscheidung des Nutzers (über den Dirigenten): so pushen, wie es
+im Spiel aussieht. Kein Einsatzlauf; Playtest offen.

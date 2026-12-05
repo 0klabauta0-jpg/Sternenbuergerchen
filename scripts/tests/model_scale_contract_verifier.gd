@@ -283,8 +283,16 @@ func _check_metre_catalogs() -> void:
 	var dust_block := Dictionary(_read_json("res://data/visual/structure_model_overrides.json").get("dust", {}))
 	_check(not dust_block.has("units_per_meter_home") and not dust_block.has("units_per_meter_mission"), "Staub: Meterfaktoren nicht mehr im Datenblock")
 	var dust_opts: Dictionary = DUST.options_for(DUST.load_block(), "home", Color.WHITE)
-	var dust_mission: Dictionary = DUST.options_for(DUST.load_block(), "outpost", Color.WHITE)
-	_check(is_equal_approx(float(dust_opts.units_per_meter), FIELD_SCALE.HOME_UNITS_PER_METER) and is_equal_approx(float(dust_mission.units_per_meter), FIELD_SCALE.LEGACY_UNITS_PER_METER), "Staub: Meterfaktoren aus field_asset_scale.gd, Werte unveraendert (%.4f / %.4f)" % [float(dust_opts.units_per_meter), float(dust_mission.units_per_meter)])
+	_check(is_equal_approx(float(dust_opts.units_per_meter), FIELD_SCALE.HOME_UNITS_PER_METER), "Staub Heimatbasis: Faktor aus field_asset_scale.gd, unveraendert (%.4f)" % float(dust_opts.units_per_meter))
+	# Einsatz (Aussenposten, Gebaeude, Requisiten): Feldfaktor, Fussstaub am fertigen Material wirklich 0,6 m hoch.
+	var source := StandardMaterial3D.new()
+	source.albedo_texture = PlaceholderTexture2D.new()
+	for context in ["outpost", "props"]:
+		var material: ShaderMaterial = DUST.material_for(source, DUST.options_for(DUST.load_block(), context, Color.WHITE), 0.0)
+		var upm := float(material.get_shader_parameter("units_per_meter"))
+		var foot_m := float(material.get_shader_parameter("foot_height_m")) * upm / FIELD_SCALE.UNITS_PER_METER
+		_check(is_equal_approx(upm, FIELD_SCALE.UNITS_PER_METER) and is_equal_approx(foot_m, 0.6), "Staub Einsatz (%s): Feldfaktor %.4f, Fussstaub %.2f m hoch" % [context, upm, foot_m])
+	DUST.clear_cache()
 	# Figuren: Einsatzweg bekommt dasselbe Altmass wie vorher; Baustein rechnet nur metres_per_unit x Rahmen.
 	for armor in FIGURE_LEGACY_SCALE:
 		var entry: Dictionary = CAT.figure_entry(armor, true)

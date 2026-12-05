@@ -41,7 +41,7 @@ uniform sampler2D emission_tex : source_color, filter_linear_mipmap_anisotropic,
 
 // Staub
 uniform vec4 dust_color : source_color = vec4(0.70, 0.45, 0.31, 1.0);
-uniform float units_per_meter = 0.2908;   // Welteinheiten je Meter (1,8 m = Spielfigur)
+uniform float units_per_meter = 1.0;      // Welteinheiten je Meter; setzt immer frontier_model_dust.gd aus field_asset_scale.gd
 uniform float foot_height_m = 0.6;
 uniform float foot_strength = 1.0;
 uniform float top_strength = 1.0;

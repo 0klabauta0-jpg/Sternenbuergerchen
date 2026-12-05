@@ -12854,3 +12854,9 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Prüfer: `paket_f_volltanken_verifier` 25/0 (neu, vorher 1/15), `playtest_20261109_trade_refuel_verifier` 41/0, `usability_m1_paket_a_verifier` 50/0, `campaign_hint_arrows_toggle_verifier` 57/0, `base_service_craft_select_verifier` 6/0 (Wegwerfprofil). Vorbestehend rot, ohne Änderung gleich: `terminal_panel_verifier` 205/9, `playtest_20261109_services_ui_verifier` 25/1. `homebase_refuel_terminal_verifier` nicht gelaufen (über 60 s).
 - Bildbeleg 1280×720 (Reiter Tanken mit Knopf) nur mit geliehener Importablage, Schrift und Minus/Plus-Zeichen fehlen darin.
 - Offen für den Playtest: Pfeil auf „Volltanken“ im Kampagnenablauf (Mission 1 bis 3), Volltanken an Polisa. Task: `docs/tasks/PAKET_F_VOLLTANKEN_2026_12_05.md`.
+
+## Fußstaub im Einsatz auf 0,6 m (05.12.2026)
+- Der Staub um Außenposten, Gebäude und Requisiten im Einsatz rechnet mit dem Feldfaktor aus `field_asset_scale.gd` und ist wie in der Heimatbasis 0,6 m hoch (vorher 0,15 m). Heimatbasis unverändert.
+- Achtung: Im Spiel wirkt das stärker als auf dem Entscheidungsbild `gm02_staub_umgestellt.png`; dessen Sonde hatte nur 6 von 251 Staubmaterialien umgestellt.
+- Prüfer: `model_scale_contract_verifier` 91/0 (vorher 89/0), `frontier_model_dust_verifier` 46/0. Vorbestehend rot: `n3_einsatzkarten_modelle_verifier` 23/22 (unverändert).
+- Bildbeleg `gm02_staub_im_spiel.png` (Sitzungsnotizen, `modellgroessen_teil2`). Entscheidung des Nutzers (über den Dirigenten): so pushen, wie es im Spiel aussieht. Offen: Playtest, kein Einsatzlauf. Task: `docs/tasks/MODELLGROESSEN_ZENTRAL_2026_12_05.md`.

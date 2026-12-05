@@ -30,6 +30,9 @@ liest `metres_per_unit` direkt (Restplan Teil 2, 05.12.2026); Kataloge liefern k
 
 Neue Konstanten mit diesen Zahlen in anderen Dateien sind verboten; dort `field_asset_scale.gd` laden.
 
+Der Fußstaub der Modelle (`frontier_model_dust.gd`) ist in beiden Rahmen 0,6 m hoch: Heimatbasis mit
+`HOME_UNITS_PER_METER`, Einsatz (Außenposten, Gebäude, Requisiten, Felsen) mit `UNITS_PER_METER`.
+
 ## Referenzgrößen (Sollmaße in Metern)
 
 | Referenz | Sollmaß | Wo festgelegt |
@@ -79,7 +82,6 @@ Kartenbesitzer sie auf 1, sobald der Katalog die Größe trägt (Liste im Task).
 | `scripts/terrain/homebase_rock_visual.gd` | Deckungsfels stellt genau eine Hexzelle mit Spielhöhe dar (Sicht/Deckung) |
 | `scripts/terrain/frontier_place_props.gd` kleine Requisiten (Konsole, Container, Fässer, Schüssel) | prozedural in Metern gebaut |
 | Einheit ohne Modell in `terrain_map_3d_view.gd` | zeigt `scripts/terrain/model_error_marker.gd` (1,8 m, „Modell fehlt“); keine 2D-Notfallkarte, keine Kapsel, kein Ersatz nach Namen (Teil 2) |
-| Fußstaub im Einsatz (`frontier_model_dust.gd`) | rechnet die Fußhöhe noch im Altmaß 0,2908; Umstellung ist sichtbar und wartet auf die Entscheidung des Nutzers (Bildpaar im Task) |
 | Ortsausstattung mit Wert 1,0 (Freihafen-Bausatz `fh_*` in `trade_outpost`), Szenen `.tscn` (`station_outpost_*` 0,85) und `fortified_outpost` (Gebäude ein Viertel bis ein Drittel des Einsatzmaßes) | Altbestand ohne `field_metres`; Angleichen wäre sichtbar und braucht eine Entscheidung |
 | Szenen unter `scenes/terrain/polisa_station_tripo_*_assembly.tscn`, `scenes/terrain/editor_polisa/*` | nicht-uniforme Baukasten-Anpassung (Deckplatten), kein Modellmaß |
 | Landschaftsring `landscape_kulisse.gd` | siehe Variation |
