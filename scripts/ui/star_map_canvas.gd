@@ -851,6 +851,8 @@ func set_selected_ship(craft_id: String) -> void:
 
 var _ship_names: Dictionary = {}
 var _ship_hidden: Array = []
+## Schild und Statuszeile ohne bekannten Namen: die Rolle, nie die interne Schiffskennung.
+const SHIP_FALLBACK_NAME := "Dropship"
 
 ## Anzeigenamen der Spielerschiffe (craft_id -> Name); "hidden" sind Schiffe ohne Marke (z. B. der Stationsshuttle).
 func set_ship_names(names: Dictionary, hidden: Array = []) -> void:
@@ -903,7 +905,7 @@ func get_ship_marks() -> Array:
 		var key := String(base.craft_id)
 		var at_site := bool(base.at_site)
 		var center: Vector2 = base.center
-		var text := String(_ship_names.get(key, key))
+		var text := String(_ship_names.get(key, SHIP_FALLBACK_NAME))
 		var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE)
 		var rect := Rect2(center + Vector2(24.0, -12.0), Vector2(text_size.x + 20.0, 24.0))
 		# Nicht auf das Heimatbasis-Schild oder einen Koerpernamen legen: dann nach unten ausweichen.

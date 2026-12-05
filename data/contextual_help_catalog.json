@@ -145,14 +145,14 @@
       "screen_id": "team_editor",
       "area_id": "identity",
       "status": "draft",
-      "title": "Team Identity",
+      "title": "Teamkennung",
       "compact_lines": [
-        "Name and emblem describe this saved team.",
-        "They do not change mission truth or NPC stats."
+        "Name und Zeichen beschreiben dieses gespeicherte Team.",
+        "Am laufenden Einsatz und an den Werten deiner Leute ändern sie nichts."
       ],
       "detail_lines": [
-        "Use this area to label the local roster before starting play.",
-        "Character names, portraits and values are edited on the selected NPC sheet."
+        "Hier benennst du dein Team, bevor du spielst.",
+        "Namen, Porträts und Werte änderst du im Charakterbogen der einzelnen Person."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -162,13 +162,13 @@
       "screen_id": "team_editor",
       "area_id": "team_name",
       "status": "ready",
-      "title": "Team Name",
+      "title": "Teamname",
       "compact_lines": [
-        "Name of this saved rookie team.",
-        "Changing it does not alter NPC stats or mission state."
+        "Name dieses gespeicherten Anfängerteams.",
+        "Ein neuer Name ändert weder Werte noch Einsatzstand."
       ],
       "detail_lines": [
-        "The name is stored with the local roster save and is used for menu and staging readability."
+        "Der Name wird mit dem Team gespeichert und erscheint in Menü und Vorbereitung."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -178,13 +178,13 @@
       "screen_id": "team_editor",
       "area_id": "symbol",
       "status": "ready",
-      "title": "Team Symbol",
+      "title": "Teamzeichen",
       "compact_lines": [
-        "Small image used to recognize this team in menus.",
-        "It is visual identity, not a hidden bonus."
+        "Kleines Bild, an dem du das Team in Menüs erkennst.",
+        "Es dient nur dem Aussehen und bringt keinen versteckten Bonus."
       ],
       "detail_lines": [
-        "The symbol is chosen from existing project images and saved with the roster editor data."
+        "Das Zeichen wählst du aus vorhandenen Bildern; es wird mit dem Team gespeichert."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -194,15 +194,15 @@
       "screen_id": "team_editor",
       "area_id": "budget",
       "status": "draft",
-      "title": "Team Focus Points",
+      "title": "Schwerpunktpunkte",
       "compact_lines": [
-        "These are team focus points, not NPC skill points.",
-        "Raising one focus rebalances points from the other unlocked focuses."
+        "Das sind Schwerpunktpunkte des Teams, keine Fertigkeitspunkte einzelner Personen.",
+        "Erhöhst du einen Schwerpunkt, verteilen sich die Punkte der anderen freien Schwerpunkte neu."
       ],
       "detail_lines": [
-        "The 30 point rookie cap keeps a created team from starting overpowered.",
-        "A five point increase lowers the five other unlocked focus values by one each when they can move.",
-        "NPC values are changed on the character sheet."
+        "Die Grenze von 30 Punkten verhindert, dass ein neues Team übermächtig startet.",
+        "Fünf Punkte mehr senken die fünf anderen freien Schwerpunkte um je einen Punkt, soweit möglich.",
+        "Die Werte einzelner Personen änderst du im Charakterbogen."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -212,14 +212,14 @@
       "screen_id": "team_editor",
       "area_id": "stat.tactics",
       "status": "draft",
-      "title": "Tactics Focus",
+      "title": "Schwerpunkt Taktik",
       "compact_lines": [
-        "Tactics favors leaders and cleaner command execution.",
-        "It is a team focus, not one NPC value."
+        "Taktik begünstigt Anführer und saubere Befehlsausführung.",
+        "Es ist ein Schwerpunkt des Teams, kein Wert einer einzelnen Person."
       ],
       "detail_lines": [
-        "This focus is meant to bias rookie generation toward coordination.",
-        "Edit Leadership directly on a character when you want a specific NPC changed."
+        "Der Schwerpunkt soll neue Leute eher auf Zusammenspiel ausrichten.",
+        "Willst du eine bestimmte Person ändern, bearbeite ihre Führung im Charakterbogen."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -229,14 +229,14 @@
       "screen_id": "team_editor",
       "area_id": "stat.medical",
       "status": "draft",
-      "title": "Medical Focus",
+      "title": "Schwerpunkt Medizin",
       "compact_lines": [
-        "Medical favors recovery, medics and safer casualty handling.",
-        "It does not spend points on one NPC."
+        "Medizin begünstigt Erholung, Sanitäter und sichere Versorgung Verwundeter.",
+        "Er verteilt keine Punkte an einzelne Personen."
       ],
       "detail_lines": [
-        "Use it as a team-level rookie identity and balancing knob.",
-        "Individual medic quality still comes from the character's visible values."
+        "Nutze ihn, um dem Team eine Ausrichtung zu geben.",
+        "Wie gut jemand als Sanitäter ist, zeigen weiterhin die Werte dieser Person."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -246,14 +246,14 @@
       "screen_id": "team_editor",
       "area_id": "stat.engineering",
       "status": "draft",
-      "title": "Engineering Focus",
+      "title": "Schwerpunkt Technik",
       "compact_lines": [
-        "Engineering favors repairs, doors, generators and objectives.",
-        "It shapes team identity before individual edits."
+        "Technik begünstigt Reparaturen, Türen, Generatoren und Missionsziele.",
+        "Der Schwerpunkt prägt das Team, bevor du Einzelne bearbeitest."
       ],
       "detail_lines": [
-        "This focus is for generator and balancing rules on the saved team.",
-        "A specific engineer still needs direct character values in the sheet."
+        "Er gilt für die Erzeugung und Ausrichtung des gespeicherten Teams.",
+        "Ein bestimmter Techniker braucht weiterhin eigene Werte im Charakterbogen."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -263,14 +263,14 @@
       "screen_id": "team_editor",
       "area_id": "stat.piloting",
       "status": "draft",
-      "title": "Piloting Focus",
+      "title": "Schwerpunkt Fliegen",
       "compact_lines": [
-        "Piloting favors dropship, freighter and fighter skill.",
-        "Platform skills are visible in the character sheet."
+        "Fliegen begünstigt Dropship-, Frachter- und Jägerkönnen.",
+        "Das Können je Fahrzeug steht im Charakterbogen."
       ],
       "detail_lines": [
-        "Good dropship pilots combine Dropship Piloting, Awareness and Discipline.",
-        "Freighter and Fighter Piloting are separate platform values."
+        "Gute Dropship-Piloten vereinen Dropship steuern, Wahrnehmung und Disziplin.",
+        "Frachter und Jäger steuern sind eigene Werte."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -280,14 +280,14 @@
       "screen_id": "team_editor",
       "area_id": "stat.discipline",
       "status": "draft",
-      "title": "Discipline Focus",
+      "title": "Schwerpunkt Disziplin",
       "compact_lines": [
-        "Discipline favors formation, pressure control and buddy behavior.",
-        "It is separate from per-NPC Discipline edits."
+        "Disziplin begünstigt Formation, Ruhe unter Druck und gegenseitige Hilfe.",
+        "Das ist etwas anderes als die Disziplin einer einzelnen Person."
       ],
       "detail_lines": [
-        "Use this focus to keep a rookie team calmer in its overall identity.",
-        "The individual Discipline row still controls one character directly."
+        "Nutze den Schwerpunkt, um dem Team insgesamt mehr Ruhe zu geben.",
+        "Die Zeile Disziplin im Charakterbogen ändert genau eine Person."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -297,14 +297,14 @@
       "screen_id": "team_editor",
       "area_id": "stat.recon",
       "status": "draft",
-      "title": "Recon Focus",
+      "title": "Schwerpunkt Aufklärung",
       "compact_lines": [
-        "Recon favors awareness, recognition, stealth and scouts.",
-        "It is a saved team-level focus."
+        "Aufklärung begünstigt Wahrnehmung, Erkennen, Tarnung und Späher.",
+        "Der Schwerpunkt wird mit dem Team gespeichert."
       ],
       "detail_lines": [
-        "This focus helps describe and later bias rookie team creation.",
-        "Use individual Awareness, Recognition and Stealth rows for one NPC."
+        "Er beschreibt das Team und soll neue Leute später entsprechend prägen.",
+        "Für eine einzelne Person nutzt du Wahrnehmung, Erkennen und Tarnung im Charakterbogen."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -314,15 +314,15 @@
       "screen_id": "team_editor",
       "area_id": "stat.lock",
       "status": "ready",
-      "title": "Focus Lock",
+      "title": "Schwerpunkt sperren",
       "compact_lines": [
-        "Locks one team focus value while you rebalance the others.",
-        "It affects editor input only, not mission simulation."
+        "Sperrt einen Schwerpunkt, während du die anderen verschiebst.",
+        "Das wirkt nur im Editor, nicht im Einsatz."
       ],
       "detail_lines": [
-        "Locked focus bars ignore mouse, plus/minus and slider changes until unlocked.",
-        "Locked rows are skipped when another focus pulls or returns points.",
-        "The lock is stored with the team editor data so the budget row stays predictable while editing."
+        "Gesperrte Balken reagieren nicht auf Maus, Plus, Minus oder Regler.",
+        "Wenn ein anderer Schwerpunkt Punkte nimmt oder zurückgibt, bleiben gesperrte Zeilen unberührt.",
+        "Die Sperre wird mit dem Team gespeichert, so bleibt die Punkteverteilung berechenbar."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -477,11 +477,11 @@
       "status": "draft",
       "title": "Trupps",
       "compact_lines": [
-        "Groups crew into squads for mission staging.",
-        "Selection changes the focused team view, not the SimulationRoot directly."
+        "Fasst deine Leute für den Einsatz zu Trupps zusammen.",
+        "Die Auswahl wechselt nur die gezeigte Truppansicht."
       ],
       "detail_lines": [
-        "Mission handoff preserves stable unit IDs and fireteam order for later setup."
+        "Personen und Reihenfolge der Trupps bleiben bis zum Einsatz erhalten."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -491,14 +491,14 @@
       "screen_id": "fob",
       "area_id": "flightdeck",
       "status": "draft",
-      "title": "Flightdeck",
+      "title": "Flugdeck",
       "compact_lines": [
-        "Shows available transport craft and boarding status.",
-        "Boarding buttons call existing FOB callbacks only."
+        "Zeigt verfügbare Dropships und den Stand beim Einsteigen.",
+        "Die Knöpfe steuern das Einsteigen."
       ],
       "detail_lines": [
-        "Visual craft cards and pads are presentation; vehicle truth stays in transport state.",
-        "Damaged or lost air assets show repair/replacement ETA and stay unavailable until recovery completes."
+        "Karten und Landeplätze zeigen den Stand deiner Schiffe.",
+        "Beschädigte oder verlorene Fluggeräte zeigen die Restzeit und bleiben bis dahin gesperrt."
       ],
       "target_audience": "returning_player",
       "manual_review": true
@@ -508,13 +508,13 @@
       "screen_id": "loadout",
       "area_id": "weight",
       "status": "ready",
-      "title": "Loadout Weight",
+      "title": "Ausrüstungsgewicht",
       "compact_lines": [
-        "Shows combined armor and weapon weight for this loadout.",
-        "No Weapon adds zero weapon weight."
+        "Zeigt das Gesamtgewicht von Rüstung und Waffen dieser Ausrüstung.",
+        "„Keine Waffe“ wiegt nichts."
       ],
       "detail_lines": [
-        "Weight is calculated by LoadoutModifierResolver from armor and WeaponData weights."
+        "Das Gewicht ergibt sich aus Rüstung und gewählten Waffen."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -569,13 +569,13 @@
       "screen_id": "mission_hud",
       "area_id": "command_matrix",
       "status": "draft",
-      "title": "Command Matrix",
+      "title": "Befehlsfeld",
       "compact_lines": [
-        "Issues tactical orders through existing command controllers.",
-        "The HUD never writes mission state as its own truth."
+        "Erteilt deinen Trupps taktische Befehle.",
+        "Die Anzeige zeigt den Einsatzstand, sie verändert ihn nicht selbst."
       ],
       "detail_lines": [
-        "Detailed help can name command modes after the command-mode contract exists."
+        "Eine Erklärung der Befehlsarten findest du an den einzelnen Knöpfen."
       ],
       "target_audience": "advanced",
       "manual_review": true
@@ -585,13 +585,13 @@
       "screen_id": "mission_hud",
       "area_id": "mission_control",
       "status": "draft",
-      "title": "Mission Control",
+      "title": "Einsatzsteuerung",
       "compact_lines": [
-        "Shows mission phase, route and high-level control state.",
-        "Controls must stay reachable while help is visible."
+        "Zeigt Einsatzphase, Route und den Stand der Steuerung.",
+        "Die Knöpfe bleiben erreichbar, während die Hilfe sichtbar ist."
       ],
       "detail_lines": [
-        "Help positioning should avoid active command buttons when another side has room."
+        "Die Hilfe weicht aktiven Befehlsknöpfen aus, wenn auf der anderen Seite Platz ist."
       ],
       "target_audience": "returning_player",
       "manual_review": true
@@ -601,13 +601,13 @@
       "screen_id": "map_editor",
       "area_id": "height_tool",
       "status": "draft",
-      "title": "Height Tool",
+      "title": "Höhenwerkzeug",
       "compact_lines": [
-        "Edits terrain height while preserving surface and object fields.",
-        "Slopes and cliffs follow the terrain hill rules contract."
+        "Ändert die Geländehöhe; Untergrund und Objekte bleiben erhalten.",
+        "Hänge und Klippen folgen den Regeln für Hügel."
       ],
       "detail_lines": [
-        "Height authoring must roundtrip through map save/load without changing gameplay fields."
+        "Höhen bleiben beim Speichern und Laden der Karte erhalten."
       ],
       "target_audience": "advanced",
       "manual_review": true
@@ -617,13 +617,13 @@
       "screen_id": "map_editor",
       "area_id": "save_load",
       "status": "draft",
-      "title": "Save and Load",
+      "title": "Speichern und Laden",
       "compact_lines": [
-        "Stores the authored map and loads it back for editor or mission use.",
-        "Map transfer to multiplayer keeps manifest consent explicit."
+        "Speichert die Karte und lädt sie für Editor oder Einsatz wieder.",
+        "Bei Mehrspieler stimmt jeder der Kartenübertragung ausdrücklich zu."
       ],
       "detail_lines": [
-        "Help may reference file identity and manifest checks, but must not auto-accept downloads."
+        "Dateiname und Prüfsumme helfen beim Vergleich; Downloads werden nie von selbst angenommen."
       ],
       "target_audience": "advanced",
       "manual_review": true
@@ -633,14 +633,14 @@
       "screen_id": "map_editor",
       "area_id": "tactical_profile",
       "status": "ready",
-      "title": "Tactical Profiles",
+      "title": "Taktikprofile",
       "compact_lines": [
-        "Sets enemy tactic, heavy role, air-asset risk and comms for the scenario.",
-        "These fields save into mission data and stay out of UI gameplay truth."
+        "Legt Gegnertaktik, schwere Rolle, Luftrisiko und Funk des Szenarios fest.",
+        "Die Felder werden mit den Einsatzdaten gespeichert."
       ],
       "detail_lines": [
-        "Anti-armor threat requires a valid AT weapon such as rocket launcher or rail gun.",
-        "Air-risk profiles are scenario authoring hints; runtime still resolves damage through SimulationRoot."
+        "Eine Bedrohung durch Panzerabwehr braucht eine passende Waffe wie Raketenwerfer oder Schienenkanone.",
+        "Luftrisiko ist eine Vorgabe fürs Szenario; Schaden wird erst im Einsatz berechnet."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -650,13 +650,13 @@
       "screen_id": "multiplayer_lobby",
       "area_id": "host_join",
       "status": "draft",
-      "title": "Host or Join",
+      "title": "Erstellen oder beitreten",
       "compact_lines": [
-        "Starts or joins a lobby before gameplay state exists.",
-        "Ready and mission start remain server-authoritative."
+        "Erstellt oder betritt eine Lobby, bevor das Spiel beginnt.",
+        "Über Bereitschaft und Einsatzstart entscheidet der Host."
       ],
       "detail_lines": [
-        "Lobby help may explain map consent and roster ownership without bypassing session checks."
+        "Kartenfreigabe und eigenes Team werden dabei immer geprüft."
       ],
       "target_audience": "new_player",
       "manual_review": true
@@ -666,13 +666,13 @@
       "screen_id": "debrief",
       "area_id": "character_updates",
       "status": "draft",
-      "title": "Character Updates",
+      "title": "Fortschritt der Personen",
       "compact_lines": [
-        "Shows mission results that were applied to roster progression.",
-        "Returning to meta screens keeps the same character IDs."
+        "Zeigt, was der Einsatz an Fortschritt für deine Leute gebracht hat.",
+        "Zurück in den Menüs bleiben es dieselben Personen."
       ],
       "detail_lines": [
-        "Debrief help must not apply XP, morale or frustration by itself."
+        "Die Anzeige vergibt selbst keine Erfahrung, Moral oder Frustration."
       ],
       "target_audience": "returning_player",
       "manual_review": true
@@ -1642,13 +1642,13 @@
       "screen_id": "loadout",
       "area_id": "armor",
       "status": "ready",
-      "title": "Armor",
+      "title": "Rüstung",
       "compact_lines": [
-        "Armor changes the carried loadout weight and protection intent.",
-        "Light, medium and heavy are the current playable armor choices."
+        "Rüstung ändert das getragene Gewicht und den Schutz.",
+        "Zur Wahl stehen leichte, mittlere und schwere Rüstung."
       ],
       "detail_lines": [
-        "Armor weight is resolved by LoadoutModifierResolver and not stored in the selector UI."
+        "Das Rüstungsgewicht fließt in das Gesamtgewicht der Ausrüstung ein."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1658,13 +1658,13 @@
       "screen_id": "loadout",
       "area_id": "weapon_slot",
       "status": "ready",
-      "title": "Weapon Slot",
+      "title": "Waffenplatz",
       "compact_lines": [
-        "Each member has two selectable gameplay weapon slots.",
-        "Visual-only attachment IDs are not selectable here."
+        "Jede Person hat zwei Plätze für Waffen.",
+        "Reine Zierteile sind hier nicht wählbar."
       ],
       "detail_lines": [
-        "Selections are normalized through WeaponData before mission setup receives them."
+        "Nur echte Waffen gehen mit in den Einsatz."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1674,13 +1674,13 @@
       "screen_id": "loadout",
       "area_id": "weapon.smg",
       "status": "ready",
-      "title": "SMG",
+      "title": "Maschinenpistole",
       "compact_lines": [
-        "Short-range attack weapon with light carried weight.",
-        "Good default when mobility matters."
+        "Waffe für kurze Entfernung mit wenig Gewicht.",
+        "Gute Wahl, wenn Beweglichkeit zählt."
       ],
       "detail_lines": [
-        "SMG range, damage and weight come from WeaponData."
+        "Reichweite, Schaden und Gewicht gehören zur Waffe."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1690,13 +1690,13 @@
       "screen_id": "loadout",
       "area_id": "weapon.rifle",
       "status": "ready",
-      "title": "Rifle",
+      "title": "Sturmgewehr",
       "compact_lines": [
-        "Balanced attack weapon for general combat range.",
-        "Use it when no specialist role is needed."
+        "Ausgewogene Waffe für mittlere Kampfentfernung.",
+        "Passt, wenn keine Spezialrolle gebraucht wird."
       ],
       "detail_lines": [
-        "Rifle stats are read from WeaponData and may map to an existing visual loadout."
+        "Die Werte des Sturmgewehrs gelten unabhängig vom Aussehen der Figur."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1706,13 +1706,13 @@
       "screen_id": "loadout",
       "area_id": "weapon.sniper",
       "status": "ready",
-      "title": "Sniper",
+      "title": "Scharfschützengewehr",
       "compact_lines": [
-        "Longer-range attack weapon with higher carried weight.",
-        "Better for overwatch-style roles than close pushes."
+        "Waffe für große Entfernung mit höherem Gewicht.",
+        "Besser zum Überwachen als für den Nahangriff."
       ],
       "detail_lines": [
-        "Sniper range and weight are resolved from WeaponData."
+        "Reichweite und Gewicht gehören zur Waffe."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -1722,13 +1722,13 @@
       "screen_id": "loadout",
       "area_id": "weapon.rocket_launcher",
       "status": "ready",
-      "title": "Rocket",
+      "title": "Raketenwerfer",
       "compact_lines": [
-        "Heavy attack weapon with high carried weight.",
-        "Use it when anti-armor or heavy impact is worth slower loadout."
+        "Schwere Waffe mit hohem Gewicht.",
+        "Lohnt sich gegen Panzerung oder für harte Treffer, macht aber langsamer."
       ],
       "detail_lines": [
-        "Rocket weight and attack classification come from WeaponData and the resolver."
+        "Gewicht und Waffenart gehören zum Raketenwerfer."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -1738,13 +1738,13 @@
       "screen_id": "loadout",
       "area_id": "weapon.medictool",
       "status": "ready",
-      "title": "Medictool",
+      "title": "Sanitätswerkzeug",
       "compact_lines": [
-        "Support item for medic roles, not an attack weapon.",
-        "It is lighter than regular weapons."
+        "Hilfsmittel für Sanitäter, keine Angriffswaffe.",
+        "Es wiegt weniger als normale Waffen."
       ],
       "detail_lines": [
-        "Medictool is non-attack in WeaponData; healing rules stay in medic support logic."
+        "Mit dem Sanitätswerkzeug greift niemand an; geheilt wird nach den Regeln der Versorgung."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1754,13 +1754,13 @@
       "screen_id": "loadout",
       "area_id": "weapon.none",
       "status": "ready",
-      "title": "No Weapon",
+      "title": "Keine Waffe",
       "compact_lines": [
-        "Leaves the slot empty and adds zero weapon weight.",
-        "A character may carry no attack weapon if both slots are empty."
+        "Der Platz bleibt leer und wiegt nichts.",
+        "Sind beide Plätze leer, geht die Person ohne Angriffswaffe los."
       ],
       "detail_lines": [
-        "None is normalized by WeaponData and produces no hidden fallback weapon."
+        "Ein leerer Platz wird nie heimlich mit einer Ersatzwaffe gefüllt."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1770,13 +1770,13 @@
       "screen_id": "loadout",
       "area_id": "weapon.lmg",
       "status": "planned",
-      "title": "LMG",
+      "title": "Leichtes MG",
       "compact_lines": [
-        "LMG is reserved for a future playable weapon entry.",
-        "It is not selectable until WeaponData defines gameplay stats."
+        "Das leichte Maschinengewehr ist für später vorgesehen.",
+        "Es ist noch nicht wählbar."
       ],
       "detail_lines": [
-        "Do not expose a visual-only heavy blaster as LMG without a WeaponData entry."
+        "Eine schwere Zierwaffe zählt nicht als leichtes Maschinengewehr."
       ],
       "target_audience": "advanced",
       "manual_review": true
@@ -1786,13 +1786,13 @@
       "screen_id": "loadout",
       "area_id": "weapon_visual_only",
       "status": "ready",
-      "title": "Visual Only",
+      "title": "Nur Zierde",
       "compact_lines": [
-        "Some weapon-looking assets are decorative attachments only.",
-        "They do not become selectable gameplay weapons by appearance."
+        "Manche waffenähnlichen Teile sind reine Verzierung.",
+        "Ihr Aussehen macht sie nicht zu wählbaren Waffen."
       ],
       "detail_lines": [
-        "Selectors must use WeaponData IDs, not visual_loadout IDs from the render mapping."
+        "Wählbar sind nur echte Waffen, keine Teile, die nur zum Aussehen der Figur gehören."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -1802,13 +1802,13 @@
       "screen_id": "loadout",
       "area_id": "weapon_preview",
       "status": "ready",
-      "title": "Weapon Preview",
+      "title": "Waffenvorschau",
       "compact_lines": [
-        "Small image showing the selected weapon family.",
-        "Preview art is decorative and does not decide stats."
+        "Kleines Bild der gewählten Waffenart.",
+        "Das Bild dient nur der Anschauung und entscheidet keine Werte."
       ],
       "detail_lines": [
-        "The preview path comes from WeaponData or FOB preview mapping and stays visual-only."
+        "Das Vorschaubild ändert nichts an der Waffe."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1818,13 +1818,13 @@
       "screen_id": "loadout",
       "area_id": "weapon_none",
       "status": "ready",
-      "title": "Empty Slot",
+      "title": "Leerer Platz",
       "compact_lines": [
-        "This slot has no weapon selected.",
-        "The preview is intentionally hidden."
+        "In diesem Platz ist keine Waffe gewählt.",
+        "Die Vorschau bleibt absichtlich leer."
       ],
       "detail_lines": [
-        "An empty slot must not create a fallback rifle or hidden 3D weapon attachment."
+        "Ein leerer Platz erzeugt kein Ersatzgewehr und keine versteckte Waffe an der Figur."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1834,13 +1834,13 @@
       "screen_id": "loadout",
       "area_id": "disabled_reason",
       "status": "ready",
-      "title": "Unavailable Choice",
+      "title": "Nicht wählbar",
       "compact_lines": [
-        "A disabled choice is blocked because it is not a playable item here.",
-        "Visual-only assets need a real WeaponData entry before selection."
+        "Eine gesperrte Wahl ist hier kein spielbarer Gegenstand.",
+        "Reine Zierteile sind erst wählbar, wenn es sie als echte Waffe gibt."
       ],
       "detail_lines": [
-        "Disabled reasons should stay short and point to data boundaries, not hidden balance."
+        "Der Grund steht kurz dabei; versteckte Spielregeln gibt es nicht."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -1850,13 +1850,13 @@
       "screen_id": "loadout",
       "area_id": "clear_selection",
       "status": "ready",
-      "title": "Clear Loadout Focus",
+      "title": "Truppauswahl aufheben",
       "compact_lines": [
-        "Clears the currently focused fireteam from loadout editing.",
-        "It does not delete the roster member or mission state."
+        "Hebt die Auswahl des Trupps in der Ausrüstung auf.",
+        "Weder Personen noch Einsatzstand werden gelöscht."
       ],
       "detail_lines": [
-        "The button only resets FOB loadout focus and leaves authoritative data paths intact."
+        "Der Knopf setzt nur die Auswahl zurück."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -1866,13 +1866,13 @@
       "screen_id": "loadout",
       "area_id": "member_row",
       "status": "ready",
-      "title": "Member Loadout Row",
+      "title": "Ausrüstung einer Person",
       "compact_lines": [
-        "Edits armor and two weapon slots for one fireteam member.",
-        "Each row keeps the member's stable unit ID."
+        "Ändert Rüstung und zwei Waffenplätze eines Truppmitglieds.",
+        "Jede Zeile gehört fest zu einer Person."
       ],
       "detail_lines": [
-        "Member rows update FOB member_loadouts, later handed to mission setup by unit ID."
+        "Die Wahl gilt für diese Person und geht mit ihr in den Einsatz."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -1882,13 +1882,13 @@
       "screen_id": "loadout",
       "area_id": "empty_team_default",
       "status": "ready",
-      "title": "No Team Default",
+      "title": "Keine Teamvorgabe",
       "compact_lines": [
-        "Armor and weapon choices are stored per member.",
-        "There is no hidden team-wide weapon default in this UI."
+        "Rüstung und Waffen werden je Person gespeichert.",
+        "Eine versteckte Waffe fürs ganze Team gibt es hier nicht."
       ],
       "detail_lines": [
-        "This keeps loadout handoff explicit for each unit before mission setup."
+        "So ist vor dem Einsatz für jede Person klar, was sie trägt."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2008,13 +2008,13 @@
       "screen_id": "multiplayer",
       "area_id": "host",
       "status": "ready",
-      "title": "Host Lobby",
+      "title": "Lobby erstellen",
       "compact_lines": [
-        "Starts a local ENet lobby on the selected port.",
-        "The host owns mission start and authority checks."
+        "Öffnet eine Lobby im lokalen Netz auf dem gewählten Port.",
+        "Der Host startet den Einsatz und hat das letzte Wort."
       ],
       "detail_lines": [
-        "Hosting creates session state only; gameplay truth begins later in SimulationRoot."
+        "Die Lobby bereitet nur vor; das Spiel selbst beginnt erst mit dem Einsatz."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2024,13 +2024,13 @@
       "screen_id": "multiplayer",
       "area_id": "join",
       "status": "ready",
-      "title": "Join Lobby",
+      "title": "Lobby beitreten",
       "compact_lines": [
-        "Connects to a host address and port.",
-        "Joined clients cannot bypass host authority."
+        "Verbindet mit einem Host über Adresse und Port.",
+        "Beigetretene Spieler können den Host nicht umgehen."
       ],
       "detail_lines": [
-        "The lobby records peer, roster and ready state before any mission commands are accepted."
+        "Spieler, Teams und Bereitschaft werden erfasst, bevor Einsatzbefehle gelten."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2040,13 +2040,13 @@
       "screen_id": "multiplayer",
       "area_id": "ready",
       "status": "ready",
-      "title": "Ready State",
+      "title": "Bereitschaft",
       "compact_lines": [
-        "Marks your peer ready or unready for mission start.",
-        "The host still decides when to start."
+        "Markiert dich als bereit oder nicht bereit für den Start.",
+        "Wann gestartet wird, entscheidet weiterhin der Host."
       ],
       "detail_lines": [
-        "Ready state is lobby session data and must not mutate units, maps or combat state."
+        "Die Bereitschaft gehört zur Lobby und ändert weder Figuren noch Karte."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2056,13 +2056,13 @@
       "screen_id": "multiplayer",
       "area_id": "player_setup",
       "status": "ready",
-      "title": "Player Name",
+      "title": "Spielername",
       "compact_lines": [
-        "Name shown for this peer in the lobby.",
-        "Stored as lobby setup only."
+        "Unter diesem Namen sehen dich die anderen in der Lobby.",
+        "Er gehört nur zur Lobby."
       ],
       "detail_lines": [
-        "It labels the peer assignment and does not create gameplay state."
+        "Er kennzeichnet deinen Platz und ändert nichts am Spiel."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2072,14 +2072,14 @@
       "screen_id": "multiplayer",
       "area_id": "player_setup",
       "status": "ready",
-      "title": "Player Roster",
+      "title": "Eigenes Team",
       "compact_lines": [
-        "Selects which saved roster you bring.",
-        "Default multiplayer mode uses each player's local roster."
+        "Wählt, welches gespeicherte Team du mitbringst.",
+        "Im Normalfall bringt jeder sein eigenes Team mit."
       ],
       "detail_lines": [
-        "Only public roster preview data is shared.",
-        "Private progression and relationship data stay in the local player profile."
+        "Geteilt wird nur eine öffentliche Vorschau des Teams.",
+        "Fortschritt und Beziehungen bleiben in deinem eigenen Profil."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2089,13 +2089,13 @@
       "screen_id": "multiplayer",
       "area_id": "player_setup",
       "status": "ready",
-      "title": "Player Side",
+      "title": "Spielerseite",
       "compact_lines": [
-        "Chooses Alpha or Bravo for this peer.",
-        "Co-op keeps players together by default."
+        "Wählt Alpha oder Bravo für deinen Platz.",
+        "Im Koop bleiben alle zunächst auf einer Seite."
       ],
       "detail_lines": [
-        "The host snapshot records the side before mission start assignments are built."
+        "Der Host merkt sich die Seite, bevor die Startplätze verteilt werden."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2105,13 +2105,13 @@
       "screen_id": "multiplayer",
       "area_id": "team_mode",
       "status": "ready",
-      "title": "Team Mode",
+      "title": "Spielmodus",
       "compact_lines": [
-        "Together means co-op on one side.",
-        "Versus allows opposing sides."
+        "„Zusammen“ bedeutet Koop auf einer Seite.",
+        "„Gegeneinander“ erlaubt gegnerische Seiten."
       ],
       "detail_lines": [
-        "This is lobby configuration and is passed into the mission start assignment."
+        "Die Einstellung gehört zur Lobby und gilt beim Einsatzstart."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2121,13 +2121,13 @@
       "screen_id": "multiplayer",
       "area_id": "map_select",
       "status": "ready",
-      "title": "Map Select",
+      "title": "Kartenwahl",
       "compact_lines": [
-        "Host chooses the map for this lobby.",
-        "Clients can consent to unknown maps."
+        "Der Host wählt die Karte für diese Lobby.",
+        "Mitspieler können unbekannte Karten annehmen."
       ],
       "detail_lines": [
-        "The map manifest contains id, hash and size so clients can detect mismatches."
+        "Anhand von Kennung, Prüfsumme und Größe fallen abweichende Karten auf."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2137,14 +2137,14 @@
       "screen_id": "multiplayer",
       "area_id": "connection",
       "status": "ready",
-      "title": "Connection Mode",
+      "title": "Verbindungsart",
       "compact_lines": [
-        "LAN/VPN works inside reachable networks.",
-        "Direct Internet needs port forwarding or UPnP."
+        "LAN/VPN funktioniert in erreichbaren Netzen.",
+        "Direkt übers Internet braucht Portfreigabe oder UPnP."
       ],
       "detail_lines": [
-        "UPnP mode tries to open the host UDP port automatically on supported routers.",
-        "Two routers without forwarding, UPnP or VPN usually need a future relay."
+        "Mit UPnP versucht das Spiel, den UDP-Port am passenden Router selbst freizugeben.",
+        "Zwei Router ohne Freigabe, UPnP oder VPN brauchen meist einen Vermittlungsserver, den es noch nicht gibt."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2154,13 +2154,13 @@
       "screen_id": "multiplayer",
       "area_id": "start",
       "status": "ready",
-      "title": "Start Mission",
+      "title": "Einsatz starten",
       "compact_lines": [
-        "Host-only request to begin the mission with current lobby data.",
-        "Blocked when required consent or readiness is missing."
+        "Nur der Host startet den Einsatz mit dem aktuellen Stand der Lobby.",
+        "Fehlt eine Zustimmung oder Bereitschaft, bleibt der Start gesperrt."
       ],
       "detail_lines": [
-        "The session hands roster, map and peer assignments forward; clients do not start themselves."
+        "Team, Karte und Plätze werden übergeben; Mitspieler starten nicht selbst."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2170,13 +2170,13 @@
       "screen_id": "multiplayer",
       "area_id": "disconnect",
       "status": "ready",
-      "title": "Leave Lobby",
+      "title": "Lobby verlassen",
       "compact_lines": [
-        "Disconnects from the current multiplayer session.",
-        "Back returns to the menu after the session is closed."
+        "Trennt die Verbindung zur laufenden Mehrspielerrunde.",
+        "„Zurück“ führt nach dem Trennen ins Menü."
       ],
       "detail_lines": [
-        "Leaving the lobby clears session state and does not fabricate mission results."
+        "Beim Verlassen endet die Lobby; Einsatzergebnisse entstehen dabei nicht."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2186,13 +2186,13 @@
       "screen_id": "multiplayer",
       "area_id": "map_download",
       "status": "ready",
-      "title": "Map Download Consent",
+      "title": "Karte annehmen",
       "compact_lines": [
-        "Appears when the host offers a map your client does not have.",
-        "Accepting or rejecting is explicit."
+        "Erscheint, wenn der Host eine Karte anbietet, die dir fehlt.",
+        "Du nimmst sie ausdrücklich an oder lehnst ab."
       ],
       "detail_lines": [
-        "Consent checks the map manifest and must not auto-accept unknown files."
+        "Die Karte wird geprüft; unbekannte Dateien werden nie von selbst angenommen."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2202,13 +2202,13 @@
       "screen_id": "multiplayer",
       "area_id": "roster_ownership",
       "status": "ready",
-      "title": "Roster Ownership",
+      "title": "Herkunft des Teams",
       "compact_lines": [
-        "Shows whether the host roster or local roster is used.",
-        "Authority stays with the host/server contract."
+        "Zeigt, ob das Team des Hosts oder dein eigenes gilt.",
+        "Das letzte Wort hat der Host."
       ],
       "detail_lines": [
-        "Roster mode decides lobby assignment sources, not client-side gameplay truth."
+        "Der Teammodus legt fest, woher die Leute für den Einsatz kommen."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2218,13 +2218,13 @@
       "screen_id": "editor",
       "area_id": "tile_palette",
       "status": "ready",
-      "title": "Tile Palette",
+      "title": "Feldauswahl",
       "compact_lines": [
-        "Chooses the tile, wall, cliff or object type for painting.",
-        "Painting uses the editor data model, not runtime state."
+        "Wählt Feld, Wand, Klippe oder Objekt zum Malen.",
+        "Gemalt wird in die Karte, nicht in ein laufendes Spiel."
       ],
       "detail_lines": [
-        "Palette choices preserve hill fields where the terrain catalog marks them visual or object-only."
+        "Bei reinen Zier- und Objektfeldern bleiben die Hügelwerte erhalten."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2234,13 +2234,13 @@
       "screen_id": "editor",
       "area_id": "brush_size",
       "status": "ready",
-      "title": "Brush Size",
+      "title": "Pinselgröße",
       "compact_lines": [
-        "Sets whether the brush paints one tile or a wider square.",
-        "Large brushes still apply the same tile rules per field."
+        "Malt ein einzelnes Feld oder eine größere Fläche.",
+        "Auch große Pinsel wenden dieselben Regeln auf jedes Feld an."
       ],
       "detail_lines": [
-        "Use small brushes for edges and markers; wider brushes are better for surfaces."
+        "Kleine Pinsel eignen sich für Kanten und Marker, breite für Untergrund."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2250,13 +2250,13 @@
       "screen_id": "editor",
       "area_id": "height_tool",
       "status": "ready",
-      "title": "Height Tool",
+      "title": "Höhenwerkzeug",
       "compact_lines": [
-        "Raises, lowers or sets terrain height on selected tiles.",
-        "Height is terrain truth and roundtrips through map save/load."
+        "Hebt, senkt oder setzt die Höhe der gewählten Felder.",
+        "Die Höhe gilt im Spiel und bleibt beim Speichern und Laden erhalten."
       ],
       "detail_lines": [
-        "This tool changes height_level while preserving surface and object fields where possible."
+        "Untergrund und Objekte bleiben dabei möglichst erhalten."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2266,13 +2266,13 @@
       "screen_id": "editor",
       "area_id": "edge_slope",
       "status": "ready",
-      "title": "Slope Edge",
+      "title": "Hangkante",
       "compact_lines": [
-        "Marks a height transition as walkable slope.",
-        "Use slopes where units should climb between levels."
+        "Markiert einen Höhenwechsel als begehbaren Hang.",
+        "Nutze Hänge, wo Figuren die Höhe wechseln sollen."
       ],
       "detail_lines": [
-        "Gameplay pathfinding treats slope as the allowed height transition."
+        "Die Wegsuche erlaubt den Höhenwechsel über den Hang."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2282,13 +2282,13 @@
       "screen_id": "editor",
       "area_id": "edge_cliff",
       "status": "ready",
-      "title": "Cliff Edge",
+      "title": "Klippenkante",
       "compact_lines": [
-        "Marks a height transition as a hard cliff.",
-        "Cliffs block movement across the height step."
+        "Markiert einen Höhenwechsel als harte Klippe.",
+        "Klippen versperren den Weg über die Höhenstufe."
       ],
       "detail_lines": [
-        "Use cliffs for cover and readable barriers; do not rely on them as hidden ramps."
+        "Nutze Klippen für Deckung und klare Sperren, nicht als versteckte Rampen."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2298,13 +2298,13 @@
       "screen_id": "editor",
       "area_id": "surface",
       "status": "ready",
-      "title": "Surface Type",
+      "title": "Untergrund",
       "compact_lines": [
-        "Sets ground, road, sand or rock surface behavior.",
-        "Surface stays valid on flat ground and hills."
+        "Legt fest, ob ein Feld Erde, Straße, Sand oder Fels ist.",
+        "Der Untergrund gilt auf flachem Gelände und auf Hügeln."
       ],
       "detail_lines": [
-        "Surface cost and readability remain separate from object height and blocker fields."
+        "Bewegungskosten des Untergrunds sind unabhängig von Objekthöhe und Hindernissen."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2314,13 +2314,13 @@
       "screen_id": "editor",
       "area_id": "object",
       "status": "ready",
-      "title": "Objects and Markers",
+      "title": "Objekte und Marker",
       "compact_lines": [
-        "Places object-layer tiles or mission markers.",
-        "Objects must keep terrain height and surface data intact."
+        "Setzt Objekte oder Einsatzmarker.",
+        "Geländehöhe und Untergrund bleiben dabei erhalten."
       ],
       "detail_lines": [
-        "Markers define mission authoring anchors; object tiles influence visuals, cover or LOS by data."
+        "Marker legen Einsatzpunkte fest; Objekte wirken je nach Art auf Aussehen, Deckung oder Sicht."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2330,13 +2330,13 @@
       "screen_id": "editor",
       "area_id": "save",
       "status": "ready",
-      "title": "Save Map",
+      "title": "Karte speichern",
       "compact_lines": [
-        "Writes the current terrain and mission authoring data.",
-        "Use it after validating markers and scenario fields."
+        "Schreibt die aktuellen Gelände- und Einsatzdaten.",
+        "Prüfe vorher Marker und Szenariofelder."
       ],
       "detail_lines": [
-        "Saved maps can later create multiplayer manifests, but consent stays in the lobby."
+        "Aus gespeicherten Karten lässt sich eine Mehrspielerkarte machen; Zustimmen bleibt in der Lobby."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2346,13 +2346,13 @@
       "screen_id": "editor",
       "area_id": "load",
       "status": "ready",
-      "title": "Load Map",
+      "title": "Karte laden",
       "compact_lines": [
-        "Opens an existing map file into the editor.",
-        "Unsaved changes require confirmation before replacement."
+        "Öffnet eine vorhandene Karte im Editor.",
+        "Ungespeicherte Änderungen werden erst nach Bestätigung ersetzt."
       ],
       "detail_lines": [
-        "Load checks preserve authored terrain fields instead of rebuilding gameplay state."
+        "Beim Laden bleiben die gespeicherten Geländewerte erhalten."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2362,13 +2362,13 @@
       "screen_id": "editor",
       "area_id": "save_as",
       "status": "ready",
-      "title": "Save As",
+      "title": "Speichern unter",
       "compact_lines": [
-        "Writes the current map or scenario under a chosen path.",
-        "Use it before branching a test map."
+        "Speichert Karte oder Szenario unter einem gewählten Pfad.",
+        "Nutze das, bevor du eine Testkarte abzweigst."
       ],
       "detail_lines": [
-        "A new file path changes editor file identity, not live mission state."
+        "Ein neuer Pfad betrifft nur die Datei im Editor, keinen laufenden Einsatz."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2378,13 +2378,13 @@
       "screen_id": "editor",
       "area_id": "playtest",
       "status": "ready",
-      "title": "Live Test",
+      "title": "Probespiel",
       "compact_lines": [
-        "Prepares the current scenario for a live mission smoke test.",
-        "It uses the existing mission test scene."
+        "Bereitet das aktuelle Szenario für einen Probeeinsatz vor.",
+        "Es nutzt die vorhandene Testszene für Einsätze."
       ],
       "detail_lines": [
-        "Playtest export should validate map, markers and enemy setup before handoff."
+        "Vor dem Start werden Karte, Marker und Gegneraufstellung geprüft."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2394,13 +2394,13 @@
       "screen_id": "editor",
       "area_id": "back",
       "status": "todo",
-      "title": "Back From Editor",
+      "title": "Editor verlassen",
       "compact_lines": [
-        "Reserved for the editor back/return control once that route exists.",
-        "Current editor scene has no visible Back button."
+        "Vorgesehen für den Zurück-Knopf des Editors.",
+        "Zurzeit gibt es hier noch keinen sichtbaren Zurück-Knopf."
       ],
       "detail_lines": [
-        "TASK_266 records the missing help target so the coverage gate can report it."
+        "Der Eintrag wartet auf diesen Knopf."
       ],
       "target_audience": "developer",
       "manual_review": true
@@ -2410,13 +2410,13 @@
       "screen_id": "mission",
       "area_id": "command_matrix",
       "status": "ready",
-      "title": "Command Matrix",
+      "title": "Befehlsfeld",
       "compact_lines": [
-        "Issues the focused fireteam command through existing controllers.",
-        "The HUD does not store gameplay truth."
+        "Gibt dem gewählten Trupp einen Befehl.",
+        "Die Anzeige führt keinen eigenen Spielstand."
       ],
       "detail_lines": [
-        "Orders become CommanderCommand and plan data before SimulationRoot applies effects."
+        "Befehle werden zu Plänen und wirken erst, wenn der Einsatz sie ausführt."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2426,13 +2426,13 @@
       "screen_id": "mission",
       "area_id": "selected_fireteam",
       "status": "ready",
-      "title": "Selected Fireteam",
+      "title": "Gewählter Trupp",
       "compact_lines": [
-        "Shows the fireteam currently receiving orders.",
-        "All selects every available friendly fireteam."
+        "Zeigt, welcher Trupp gerade Befehle erhält.",
+        "„Alle“ wählt jeden verfügbaren eigenen Trupp."
       ],
       "detail_lines": [
-        "Selection changes command focus only; individual NPCs remain FTL-driven."
+        "Die Auswahl lenkt nur die Befehle; die Operatoren führt weiterhin ihr Truppführer."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2442,13 +2442,13 @@
       "screen_id": "mission",
       "area_id": "mission_control",
       "status": "ready",
-      "title": "Mission Control",
+      "title": "Einsatzsteuerung",
       "compact_lines": [
-        "Controls landing zone, dropship and mission-level phase actions.",
-        "It mirrors mission state without owning it."
+        "Steuert Landezone, Dropship und die Phasen des Einsatzes.",
+        "Sie zeigt den Einsatzstand."
       ],
       "detail_lines": [
-        "Dropship and LZ choices use existing controller paths and remain separate from help."
+        "Die Wahl von Dropship und Landezone hängt nicht an dieser Hilfe."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2458,13 +2458,13 @@
       "screen_id": "mission",
       "area_id": "command_move",
       "status": "ready",
-      "title": "Move Order",
+      "title": "Befehl Bewegen",
       "compact_lines": [
-        "Sends the selected fireteam toward the current target or waypoint.",
-        "Movement style still comes from FTL behavior."
+        "Schickt den gewählten Trupp zum Ziel oder Wegpunkt.",
+        "Wie er sich bewegt, entscheidet weiterhin der Truppführer."
       ],
       "detail_lines": [
-        "Move is useful for repositioning without asking the team to hold ground or take an objective."
+        "„Bewegen“ verlegt den Trupp, ohne dass er Stellung hält oder ein Ziel nimmt."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2474,13 +2474,13 @@
       "screen_id": "mission",
       "area_id": "command_defend",
       "status": "ready",
-      "title": "Defend or Hold",
+      "title": "Befehl Halten",
       "compact_lines": [
-        "Orders the fireteam to hold and secure the chosen area.",
-        "Security and overwatch are resolved by tactical systems."
+        "Der Trupp hält das gewählte Gebiet und sichert es.",
+        "Sicherung und Überwachung übernimmt der Trupp selbst."
       ],
       "detail_lines": [
-        "Use it when you want a team to protect terrain rather than push forward."
+        "Nutze den Befehl, wenn ein Trupp Gelände schützen statt vorrücken soll."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2490,13 +2490,13 @@
       "screen_id": "mission",
       "area_id": "command_hold",
       "status": "ready",
-      "title": "Hold",
+      "title": "Halten",
       "compact_lines": [
-        "Short UI label for the defend behavior.",
-        "The team stays anchored instead of advancing."
+        "Der Knopf „Halten“ (Taste 2) steht für diesen Befehl.",
+        "Der Trupp bleibt an Ort und Stelle, statt vorzurücken."
       ],
       "detail_lines": [
-        "Hold shares the same gameplay path as the defend command in the current HUD."
+        "„Halten“ lässt den Trupp das Gebiet verteidigen."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2506,13 +2506,13 @@
       "screen_id": "mission",
       "area_id": "command_flank",
       "status": "ready",
-      "title": "Flank Order",
+      "title": "Befehl Flanke",
       "compact_lines": [
-        "Asks the fireteam to approach from a better angle.",
-        "Leader skill and risk still affect execution."
+        "Der Trupp soll aus einem besseren Winkel angreifen.",
+        "Können des Truppführers und Risiko beeinflussen die Ausführung."
       ],
       "detail_lines": [
-        "Flank is a command intent; pathing, cover and timing stay with tactical runtime systems."
+        "Du gibst die Absicht vor; Weg, Deckung und Zeitpunkt wählt der Trupp."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2522,13 +2522,13 @@
       "screen_id": "mission",
       "area_id": "command_take",
       "status": "ready",
-      "title": "Take Objective",
+      "title": "Befehl Nehmen",
       "compact_lines": [
-        "Orders the selected team to take or occupy the objective area.",
-        "Objective truth stays in mission systems."
+        "Der gewählte Trupp nimmt oder besetzt das Zielgebiet.",
+        "Ob das Ziel genommen ist, entscheidet der Einsatzverlauf."
       ],
       "detail_lines": [
-        "Use Take when a team should move with purpose toward capture rather than simple movement."
+        "Nutze „Nehmen“, wenn ein Trupp gezielt erobern statt nur gehen soll."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2538,13 +2538,13 @@
       "screen_id": "mission",
       "area_id": "command_attack_area",
       "status": "ready",
-      "title": "Attack Area",
+      "title": "Gebiet angreifen",
       "compact_lines": [
-        "Uses the dragged or targeted area as an attack focus.",
-        "The area order resolver owns execution."
+        "Macht das gezogene oder angeklickte Gebiet zum Angriffsschwerpunkt.",
+        "Der Trupp führt den Gebietsbefehl selbst aus."
       ],
       "detail_lines": [
-        "Attack-area help explains intent only; it does not create contacts or damage."
+        "Die Hilfe erklärt nur die Absicht; Kontakte oder Schaden erzeugt sie nicht."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2554,13 +2554,13 @@
       "screen_id": "mission",
       "area_id": "command_defend_area",
       "status": "ready",
-      "title": "Defend Area",
+      "title": "Gebiet verteidigen",
       "compact_lines": [
-        "Turns the selected area into a defensive assignment.",
-        "Teams spread by tactical and spacing rules."
+        "Macht aus dem gewählten Gebiet einen Verteidigungsauftrag.",
+        "Die Trupps verteilen sich nach Taktik und Abstand."
       ],
       "detail_lines": [
-        "Area defense uses existing order payloads and keeps map visualization read-only."
+        "Die Markierung auf der Karte zeigt den Auftrag nur an."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2570,13 +2570,13 @@
       "screen_id": "mission",
       "area_id": "command_area_order",
       "status": "ready",
-      "title": "Area Orders",
+      "title": "Gebietsbefehle",
       "compact_lines": [
-        "Drag on the map to create area orders.",
-        "Popup choices decide defend, engage, take or flank intent."
+        "Ziehe auf der Karte, um einen Gebietsbefehl anzulegen.",
+        "Im Auswahlfeld legst du Verteidigen, Angreifen, Nehmen oder Flankieren fest."
       ],
       "detail_lines": [
-        "Area order visuals help plan commands; SimulationRoot still applies runtime effects."
+        "Die Markierungen helfen beim Planen; wirksam wird der Befehl erst im Einsatz."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2586,13 +2586,13 @@
       "screen_id": "mission",
       "area_id": "command_go_plan",
       "status": "ready",
-      "title": "GO and Plan",
+      "title": "GO und Plan",
       "compact_lines": [
-        "Executes the selected plan step when mission state allows it.",
-        "Preview mode can block live execution."
+        "„GO“ (Taste G) löst den gewählten Planschritt aus, wenn der Einsatz es erlaubt.",
+        "In der Vorschau kann das Auslösen gesperrt sein."
       ],
       "detail_lines": [
-        "GO should advance existing plan data, not invent a command outside the controller."
+        "GO führt den vorhandenen Plan weiter und erfindet keinen neuen Befehl."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2602,13 +2602,13 @@
       "screen_id": "mission",
       "area_id": "command_stance",
       "status": "ready",
-      "title": "Fireteam Stance",
+      "title": "Haltung des Trupps",
       "compact_lines": [
-        "Sets cautious, normal or aggressive intent for selected fireteams.",
-        "It influences FTL behavior, not direct NPC control."
+        "Stellt die gewählten Trupps auf vorsichtig, normal oder aggressiv ein.",
+        "Das prägt das Verhalten des Truppführers, nicht jede Person einzeln."
       ],
       "detail_lines": [
-        "Stance is synchronized as planning data and later interpreted by behavior resolvers."
+        "Die Haltung gehört zum Plan und wirkt beim Verhalten im Einsatz."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2618,13 +2618,13 @@
       "screen_id": "mission",
       "area_id": "command_advance_style",
       "status": "ready",
-      "title": "Advance Style",
+      "title": "Art des Vorrückens",
       "compact_lines": [
-        "Shows whether the team rushes, bounds or moves carefully.",
-        "Style comes from team behavior and mission context."
+        "Zeigt, ob der Trupp stürmt, sprungweise oder vorsichtig vorrückt.",
+        "Die Art ergibt sich aus Truppverhalten und Lage."
       ],
       "detail_lines": [
-        "The HUD reports the style; FireteamMovementController owns the actual execution."
+        "Die Anzeige berichtet nur; die Bewegung führt der Trupp selbst aus."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2634,13 +2634,13 @@
       "screen_id": "mission",
       "area_id": "command_overwatch",
       "status": "ready",
-      "title": "Overwatch",
+      "title": "Überwachung",
       "compact_lines": [
-        "Shows whether members can cover movement or hold a lane.",
-        "Overwatch fires only through tactical combat systems."
+        "Zeigt, ob Leute die Bewegung decken oder eine Linie halten können.",
+        "Geschossen wird nur nach den Kampfregeln."
       ],
       "detail_lines": [
-        "The help text cannot trigger shots; it only explains the readiness marker."
+        "Die Anzeige löst keine Schüsse aus, sie erklärt nur die Bereitschaft."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2650,13 +2650,13 @@
       "screen_id": "mission",
       "area_id": "command_security",
       "status": "ready",
-      "title": "Security Arc",
+      "title": "Sicherungsbereich",
       "compact_lines": [
-        "Summarizes the team's current security direction or 360 state.",
-        "Security affects flank exposure and overwatch."
+        "Fasst zusammen, wohin der Trupp sichert oder ob er rundum sichert.",
+        "Die Sicherung beeinflusst Flankengefahr und Überwachung."
       ],
       "detail_lines": [
-        "FireteamSecurityController resolves the assignments from current command context."
+        "Die Richtungen ergeben sich aus dem aktuellen Befehl."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2666,13 +2666,13 @@
       "screen_id": "mission",
       "area_id": "command_medic_adjacent",
       "status": "ready",
-      "title": "Medic Adjacent Rule",
+      "title": "Regel: Sanitäter nebenan",
       "compact_lines": [
-        "Medics must reach an adjacent terrain tile for direct support.",
-        "The HUD only reports this rule."
+        "Sanitäter müssen zum direkten Helfen auf ein Nachbarfeld.",
+        "Die Anzeige nennt nur diese Regel."
       ],
       "detail_lines": [
-        "MedicSupportResolver owns target choice, movement approach and cooldowns."
+        "Wen er versorgt, wie er hinkommt und wann wieder, entscheidet der Sanitäter selbst."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2682,13 +2682,13 @@
       "screen_id": "mission",
       "area_id": "command_set_lz",
       "status": "ready",
-      "title": "Set LZ",
+      "title": "Landezone setzen",
       "compact_lines": [
-        "Arms landing-zone placement for the mission map.",
-        "Clicking the map chooses the LZ through existing controls."
+        "Schaltet das Setzen der Landezone auf der Karte scharf.",
+        "Ein Klick auf die Karte wählt die Stelle."
       ],
       "detail_lines": [
-        "The LZ changes dropship planning only after the controller accepts the placement."
+        "Die Landezone gilt für die Dropship-Planung, sobald sie angenommen ist."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2698,13 +2698,13 @@
       "screen_id": "mission",
       "area_id": "command_call_dropship",
       "status": "ready",
-      "title": "Call Dropship",
+      "title": "Dropship rufen",
       "compact_lines": [
-        "Requests dropship insertion or return if mission state allows it.",
-        "Cooldowns and staged units can block the request."
+        "Ruft das Dropship zum Absetzen oder zur Rückkehr, wenn der Einsatz es erlaubt.",
+        "Abklingzeiten und wartende Leute können den Ruf sperren."
       ],
       "detail_lines": [
-        "The button calls existing dropship controller paths and does not decide unit presence alone."
+        "Der Knopf stellt nur die Anfrage; wer an Bord ist, entscheidet der Einsatzverlauf."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2714,13 +2714,13 @@
       "screen_id": "mission",
       "area_id": "command_approach",
       "status": "ready",
-      "title": "Dropship Approach",
+      "title": "Anflugrichtung",
       "compact_lines": [
-        "Chooses the approach direction for the dropship route.",
-        "It changes presentation and insertion path planning."
+        "Wählt, aus welcher Richtung das Dropship anfliegt.",
+        "Das ändert Darstellung und Planung des Anflugs."
       ],
       "detail_lines": [
-        "Approach direction is command context; air asset risk follows later tactical tasks."
+        "Zur Wahl stehen Nordwesten, Nordosten, Südwesten und Südosten."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2730,13 +2730,13 @@
       "screen_id": "mission",
       "area_id": "command_clear_target",
       "status": "ready",
-      "title": "Clear Target",
+      "title": "Ziel aufheben",
       "compact_lines": [
-        "Clears the current target selection.",
-        "It does not cancel already applied SimulationRoot effects."
+        "Hebt die aktuelle Zielauswahl auf.",
+        "Bereits Geschehenes wird nicht rückgängig gemacht."
       ],
       "detail_lines": [
-        "Use it before picking a new target or area when the current focus is stale."
+        "Nutze das, bevor du ein neues Ziel oder Gebiet wählst."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2746,13 +2746,13 @@
       "screen_id": "mission",
       "area_id": "command_roe_fire_rules",
       "status": "ready",
-      "title": "Fire Rules",
+      "title": "Feuerregeln",
       "compact_lines": [
-        "Sets game fire permission for the selected fireteam.",
-        "This is not a real ROE simulation."
+        "Legt fest, wann der gewählte Trupp schießen darf.",
+        "Es sind Spielregeln, keine echten militärischen Einsatzregeln."
       ],
       "detail_lines": [
-        "Fire rules are Commander intent. FTL plans read them, but UI does not assign unit truth."
+        "Die Regeln sind deine Vorgabe; der Truppführer setzt sie in seinem Plan um."
       ],
       "target_audience": "developer",
       "manual_review": false
@@ -2764,11 +2764,11 @@
       "status": "ready",
       "title": "Tempo",
       "compact_lines": [
-        "Chooses cautious, normal, or rapid execution.",
-        "Tempo changes FTL plan pacing, not direct unit state."
+        "Wählt vorsichtiges, normales oder schnelles Vorgehen.",
+        "Das Tempo ändert den Ablauf des Plans, nicht einzelne Personen direkt."
       ],
       "detail_lines": [
-        "Cautious favors cover and slower movement. Rapid favors speed and shorter exposure checks."
+        "Vorsichtig bevorzugt Deckung und langsames Gehen, schnell zählt Zeit mehr als Schutz."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2778,13 +2778,13 @@
       "screen_id": "mission",
       "area_id": "rule_tempo_cautious",
       "status": "ready",
-      "title": "Cautious Tempo",
+      "title": "Tempo vorsichtig",
       "compact_lines": [
-        "Slower movement with stronger cover preference.",
-        "Useful when contact is likely or the route is unclear."
+        "Langsamer, dafür mit mehr Deckung.",
+        "Sinnvoll, wenn Kontakt wahrscheinlich oder der Weg unklar ist."
       ],
       "detail_lines": [
-        "The FTL may choose safer pacing inside the Commander intent."
+        "Der Truppführer darf im Rahmen deiner Vorgabe sicherer vorgehen."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2794,13 +2794,13 @@
       "screen_id": "mission",
       "area_id": "rule_tempo_normal",
       "status": "ready",
-      "title": "Normal Tempo",
+      "title": "Tempo normal",
       "compact_lines": [
-        "Balanced movement speed and cover preference.",
-        "This is the default rule set for most orders."
+        "Ausgewogen zwischen Geschwindigkeit und Deckung.",
+        "Das ist die Vorgabe für die meisten Befehle."
       ],
       "detail_lines": [
-        "Normal tempo keeps plans readable without forcing slow or risky behavior."
+        "So bleiben Pläne übersichtlich, ohne zu bummeln oder zu viel zu wagen."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2810,13 +2810,13 @@
       "screen_id": "mission",
       "area_id": "rule_tempo_rapid",
       "status": "ready",
-      "title": "Rapid Tempo",
+      "title": "Tempo schnell",
       "compact_lines": [
-        "Faster movement with lower cover preference.",
-        "Conflicting all-round security normalizes to facing."
+        "Schneller, dafür mit weniger Rücksicht auf Deckung.",
+        "Rundumsicherung wird dabei zur Sicherung nach vorn."
       ],
       "detail_lines": [
-        "Use rapid tempo when speed matters more than perfect security."
+        "Wähle schnell, wenn Zeit wichtiger ist als lückenlose Sicherung."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2826,13 +2826,13 @@
       "screen_id": "mission",
       "area_id": "rule_fire_rule",
       "status": "ready",
-      "title": "Fire Rule",
+      "title": "Feuerregel",
       "compact_lines": [
-        "Sets hold, return, free, or suppress fire behavior.",
-        "It is game intent, not real-world ROE."
+        "Stellt Feuer halten, Antwortfeuer, Feuer frei oder Unterdrücken ein.",
+        "Das ist eine Spielvorgabe, keine echte militärische Einsatzregel."
       ],
       "detail_lines": [
-        "The rule rides with the plan and is applied by tactical/runtime systems."
+        "Die Regel gehört zum Plan und wird im Einsatz angewendet."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2842,13 +2842,13 @@
       "screen_id": "mission",
       "area_id": "rule_fire_hold",
       "status": "ready",
-      "title": "Hold Fire",
+      "title": "Feuer halten",
       "compact_lines": [
-        "Avoids voluntary fire unless a later rule allows it.",
-        "Conflicts with assault contact and becomes fix."
+        "Der Trupp schießt nicht von sich aus.",
+        "Beim Sturm auf einen Kontakt wird daraus Binden."
       ],
       "detail_lines": [
-        "Hold fire can still be overridden by future breakout rules if survival requires it."
+        "Spätere Ausbruchsregeln können das aufheben, wenn es ums Überleben geht."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2858,13 +2858,13 @@
       "screen_id": "mission",
       "area_id": "rule_fire_return",
       "status": "ready",
-      "title": "Return Fire",
+      "title": "Antwortfeuer",
       "compact_lines": [
-        "Lets the team answer contact without pushing aggression.",
-        "This is the default fire rule."
+        "Der Trupp antwortet auf Beschuss, greift aber nicht von sich aus an.",
+        "Das ist die übliche Feuerregel."
       ],
       "detail_lines": [
-        "Return fire is the safest broad rule for most mixed movement and defense plans."
+        "Die sicherste Wahl für die meisten Pläne mit Bewegung und Verteidigung."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2874,13 +2874,13 @@
       "screen_id": "mission",
       "area_id": "rule_fire_free",
       "status": "ready",
-      "title": "Free Fire",
+      "title": "Feuer frei",
       "compact_lines": [
-        "Allows active fire when contacts are valid.",
-        "Avoid contact normalizes this back to hold."
+        "Der Trupp schießt von sich aus auf gültige Kontakte.",
+        "Bei „Kontakt meiden“ wird daraus wieder Feuer halten."
       ],
       "detail_lines": [
-        "Free fire is stronger intent and should stay visible in #17."
+        "Das ist eine scharfe Vorgabe und bleibt deshalb in der Anzeige sichtbar."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2890,13 +2890,13 @@
       "screen_id": "mission",
       "area_id": "rule_fire_suppress",
       "status": "ready",
-      "title": "Suppress",
+      "title": "Unterdrücken",
       "compact_lines": [
-        "Prioritizes pressure on a contact or target area.",
-        "Map feedback may show a compact SUPPRESS tag."
+        "Setzt vor allem Druck auf einen Kontakt oder ein Zielgebiet.",
+        "Die Karte kann dafür eine kurze Markierung zeigen."
       ],
       "detail_lines": [
-        "Suppress changes plan intent only; combat authority and ammo checks stay elsewhere."
+        "„Unterdrücken“ ändert nur die Absicht; Kampf und Munition werden wie immer berechnet."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2906,13 +2906,13 @@
       "screen_id": "mission",
       "area_id": "rule_contact_response",
       "status": "ready",
-      "title": "Contact Response",
+      "title": "Verhalten bei Kontakt",
       "compact_lines": [
-        "Sets avoid, report, fix, assault, or withdraw behavior.",
-        "Conflicts are normalized with visible warnings."
+        "Legt fest: meiden, melden, binden, stürmen oder zurückziehen.",
+        "Widersprüche werden ausgeglichen und sichtbar gemeldet."
       ],
       "detail_lines": [
-        "This tells the FTL how to react after contact without making UI a combat authority."
+        "So weiß der Truppführer, wie er nach einem Kontakt reagieren soll."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2922,13 +2922,13 @@
       "screen_id": "mission",
       "area_id": "rule_cover_priority",
       "status": "ready",
-      "title": "Cover Priority",
+      "title": "Vorrang für Deckung",
       "compact_lines": [
-        "Sets low, normal, or high cover preference.",
-        "The plan converts it into numeric cover bias."
+        "Stellt den Wert von Deckung auf niedrig, normal oder hoch.",
+        "Der Plan gewichtet Deckung entsprechend."
       ],
       "detail_lines": [
-        "Cover priority can alter routing and stop choices, but not damage truth."
+        "Das kann Wege und Haltepunkte ändern, nicht aber den Schaden."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2938,13 +2938,13 @@
       "screen_id": "mission",
       "area_id": "rule_security_mode",
       "status": "ready",
-      "title": "Security Mode",
+      "title": "Art der Sicherung",
       "compact_lines": [
-        "Sets 360, facing, sector, or none-in-transit security.",
-        "Rapid tempo cannot keep full 360 security."
+        "Stellt rundum, nach vorn, Sektor oder keine Sicherung unterwegs ein.",
+        "Bei schnellem Tempo ist volle Rundumsicherung nicht möglich."
       ],
       "detail_lines": [
-        "Security mode feeds the FTL plan and later overwatch/security systems."
+        "Die Wahl gehört zum Plan und wirkt auf Sicherung und Überwachung."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -2954,13 +2954,13 @@
       "screen_id": "mission",
       "area_id": "command_group_goal",
       "status": "ready",
-      "title": "Goal Commands",
+      "title": "Zielbefehle",
       "compact_lines": [
-        "Short #16 actions set what selected fireteams should do.",
-        "Move, Take, Defend, Engage, Secure, Recon and Withdraw stay grouped as intent."
+        "Diese Befehle sagen den gewählten Trupps, was sie tun sollen.",
+        "Bewegen, Nehmen, Halten, Angreifen, Sichern, Aufklären und Zurückziehen gehören zusammen."
       ],
       "detail_lines": [
-        "These buttons keep using existing command controllers; the hierarchy only labels and gates them."
+        "Die Gruppe ordnet die Knöpfe und zeigt, welche gerade möglich sind."
       ],
       "target_audience": "new_player",
       "manual_review": false
@@ -2970,13 +2970,13 @@
       "screen_id": "mission",
       "area_id": "command_group_rule",
       "status": "ready",
-      "title": "Fireteam Rules",
+      "title": "Truppregeln",
       "compact_lines": [
-        "#17 shows tempo, fire rule, contact response, cover and security.",
-        "Rules describe selected fireteam intent without becoming unit truth."
+        "Zeigt Tempo, Feuerregel, Verhalten bei Kontakt, Deckung und Sicherung.",
+        "Die Regeln beschreiben, wie die gewählten Trupps vorgehen sollen."
       ],
       "detail_lines": [
-        "Tactical resolvers read plan data and runtime state; the HUD only exposes the active rule layer."
+        "Die Anzeige zeigt nur die aktive Regel; angewendet wird sie im Einsatz."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -2986,13 +2986,13 @@
       "screen_id": "mission",
       "area_id": "command_group_plan",
       "status": "ready",
-      "title": "Plan Commands",
+      "title": "Planbefehle",
       "compact_lines": [
-        "#18 owns plan preview, role status and GO context.",
-        "Multi-fireteam plans stay separate from single-team buttons."
+        "Hier findest du Planvorschau, Rollenstand und GO.",
+        "Pläne für mehrere Trupps sind von den Befehlen für einen Trupp getrennt."
       ],
       "detail_lines": [
-        "Phase planning can be hidden by the fixed HUD, so GO exposes a clear disabled reason."
+        "Ist die Phasenplanung ausgeblendet, nennt GO den Grund für die Sperre."
       ],
       "target_audience": "returning_player",
       "manual_review": false
@@ -3002,13 +3002,13 @@
       "screen_id": "mission",
       "area_id": "command_group_air_lz",
       "status": "ready",
-      "title": "Air and LZ Commands",
+      "title": "Luft und Landezone",
       "compact_lines": [
-        "#18 groups landing zone, dropship call and approach controls.",
-        "Air actions cannot crowd the short #16 command matrix."
+        "Hier liegen Landezone, Dropship-Ruf und Anflugrichtung.",
+        "Die Luftbefehle verdrängen das Befehlsfeld nicht."
       ],
       "detail_lines": [
-        "Later air-threat tasks can add hold, cancel, secure-LZ and evac actions to this group."
+        "Weitere Luftbefehle wie Warten, Abbrechen und Evakuieren passen später in diese Gruppe."
       ],
       "target_audience": "advanced",
       "manual_review": false
@@ -3018,13 +3018,13 @@
       "screen_id": "mission",
       "area_id": "command_group_breakout",
       "status": "ready",
-      "title": "Breakout Commands",
+      "title": "Ausbruchsbefehle",
       "compact_lines": [
-        "Confirm, Override, Abort and Regroup are reserved for exception handling.",
-        "The current HUD reports them disabled until TASK_276 defines behavior."
+        "Bestätigen, Übersteuern, Abbrechen und Sammeln sind für Ausnahmefälle vorgesehen.",
+        "Zurzeit sind sie noch gesperrt."
       ],
       "detail_lines": [
-        "Breakout commands must answer FTL requests without turning the UI into hidden gameplay authority."
+        "Mit ihnen sollst du später auf Anfragen deiner Truppführer antworten."
       ],
       "target_audience": "advanced",
       "manual_review": false

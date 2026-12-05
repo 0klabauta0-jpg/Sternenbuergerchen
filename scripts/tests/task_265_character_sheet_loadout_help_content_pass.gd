@@ -112,8 +112,8 @@ func _test_catalog_content(catalog: Dictionary) -> void:
 			_assert(String(entry.get("status", "")) == "planned", "LMG is marked planned until WeaponData exists")
 		else:
 			_assert(String(entry.get("status", "")) == "ready", "%s is ready help copy" % required_id)
-	_assert("\n".join(PackedStringArray(Dictionary(ids.get("loadout.weapon_visual_only", {})).get("detail_lines", []))).contains("WeaponData"), "Visual-only copy names WeaponData boundary")
-	_assert("\n".join(PackedStringArray(Dictionary(ids.get("loadout.weapon.none", {})).get("detail_lines", []))).contains("no hidden fallback weapon"), "None copy forbids hidden fallback")
+	_assert("\n".join(PackedStringArray(Dictionary(ids.get("loadout.weapon_visual_only", {})).get("detail_lines", []))).contains("nur echte Waffen"), "Visual-only copy names the real-weapon boundary")
+	_assert("\n".join(PackedStringArray(Dictionary(ids.get("loadout.weapon.none", {})).get("detail_lines", []))).contains("nie heimlich mit einer Ersatzwaffe"), "None copy forbids hidden fallback")
 
 
 func _test_formatter_help_ids(catalog: Dictionary) -> void:

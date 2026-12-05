@@ -1288,7 +1288,7 @@ func _update_flight_status(travel: Dictionary, phase: String) -> void:
 		var key := String(id)
 		if key.is_empty() or key in hidden: continue
 		var route: Dictionary = routes[id]
-		var name := String(names.get(key, key))
+		var name := String(names.get(key, CANVAS.SHIP_FALLBACK_NAME))
 		match String(route.get("phase", "grounded")):
 			"quantum":
 				lines.append("%s fliegt: %s → %s" % [name, _marker_short(route, false), _marker_short(route, true)])
@@ -1903,6 +1903,8 @@ func get_ui_snapshot() -> Dictionary:
 
 ## Anzeigename eines Schiffs: Landefaehren (Typ dropship) sind die Entermesser; die Startkonfiguration nennt sie noch "Dropship N".
 static func craft_title(craft: Dictionary) -> String:
-	var shown := String(craft.get("display_name", craft.get("craft_id", "Schiff")))
-	if String(craft.get("craft_type", "dropship")) == "dropship" and shown.begins_with("Dropship") and not shown.contains("Entermesser"): shown += " · Entermesser"  # A7: Rolle mit Nummer, dann Typ (wie frontier_ship_visuals)
+	var dropship := String(craft.get("craft_type", "dropship")) == "dropship"
+	var shown := String(craft.get("display_name", ""))
+	if shown.is_empty(): shown = CANVAS.SHIP_FALLBACK_NAME if dropship else "Schiff"
+	if dropship and shown.begins_with("Dropship") and not shown.contains("Entermesser"): shown += " · Entermesser"  # A7: Rolle mit Nummer, dann Typ (wie frontier_ship_visuals)
 	return shown

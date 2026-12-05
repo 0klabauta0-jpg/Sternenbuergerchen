@@ -12834,3 +12834,9 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Prüfer: `model_scale_contract_verifier` 89/0 (vorher 73/0), `field_outpost_sites_verifier` 18/0, `editor_e4_modelle_verifier` 276/0, `base_figures_d5_verifier` 54/0, `personnel_model_catalog_verifier` 666/0, `frontier_main_ship_adoption_verifier` 86/0. Vorbestehend rot: `task_171_npc_model_replacement_verifier` 24/2. `outpost_structure_models_verifier` nicht gelaufen (über 100 s).
 - Bildbeleg 1920×1080 vorher/nachher (GM02-Kern, Heimatbasis): sichtbar gleich, Maße identisch.
 - Offen für den Playtest: Einsätze GM02, Händlerposten, Windbruch, Absturzstelle im Spielablauf; Editor mit neuer Pod-Vorschau. Task: `docs/tasks/MODELLGROESSEN_ZENTRAL_2026_12_05.md`.
+
+## „ship“ auf der Sternkarte und englische Ladetipps (05.12.2026)
+- Ohne bekannten Anzeigenamen zeigt die Sternkarte „Dropship“ statt der internen Schiffskennung (Schild, Flugzeile, `craft_title`).
+- Hilfekatalog samt Ladetipps deutsch (101 Einträge).
+- Prüfer (headless): `textreste_paket_c_verifier` 45/0 (rot 40/5). Vorbestehend rot mit gleichem Wert: `task_263` 4470/2, `task_265` 1300/2, `task_266` 545/4, `task_267` 14057/7, `star_map_o9_verifier` 3 FAIL, `usability_m1_paket_c` 38/2.
+- Offen: kein Bildbeleg; Rückfall auf die Kennung noch in `orbit_area_canvas.gd` und `location_presence_projection.gd`; englische Knopfnamen in `mission_command_hierarchy_contract.gd`. Task: `docs/tasks/USABILITY_M1_PAKET_C_2026_12_05.md` (Nachtrag).

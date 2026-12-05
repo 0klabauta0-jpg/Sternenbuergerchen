@@ -71,3 +71,10 @@ Godot 4.6.2, Wegwerfprofil je Lauf. Gemessen nach dem Rebase auf Paket A (`b793f
 - C6: "bestaetigt", "Ausruestung angelegt" und Dezimalpunkte beim Tanken stehen auch nach Paket A noch in `singleplayer_supply_state.gd` und `singleplayer_services_presenter.gd`. `save_lock.gd` und `world_pause_runtime.gd` haben keine sichtbare Umschrift. Weitere Reste: `selected_fireteam_decision_presenter.gd` ("Zurueck", "Vorruecken"), `start_roster_generator.gd` ("Bestaetigung").
 - D1: Dass das "?" tot wirkte, weil die Erklärung beim Verlassen des Knopfs verschwand, ist aus dem Code abgeleitet; im echten Fenster mit Maus zu bestätigen.
 - D3: Die Tastenbelegung bleibt nur lesbar; Umbelegen ist eine neue Funktion.
+
+## Nachtrag 05.12.2026: „ship“ auf der Sternkarte und englische Ladetipps
+
+- Ursache „ship“: Ohne bekannten Anzeigenamen zeigten Schiffsschild, Flugzeile und `craft_title` die interne `craft_id`. Sichtbar wurde das in den Warp-Belegen, deren Probe das Schiff `ship` nennt und keine Namen setzt. Vorher „ship“; nachher Schild und Flugzeile „Dropship“, `craft_title` ohne Anzeigenamen „Dropship · Entermesser“ bzw. „Schiff“. Gesetzte Namen („Dropship 1 · Entermesser“) bleiben.
+- Hilfekatalog: 101 Einträge (336 Zeilen und Titel) waren englisch, darunter die Ladetipps mit Status `ready`. Jetzt deutsch nach `player_terminology_contract.md` und den Namen im HUD; interne Klassen- und Tasknamen entfallen aus den Spielertexten. IDs und Schlüssel unverändert.
+- Prüfung (headless): `textreste_paket_c_verifier` rot 40/5, grün 45/0. `task_265` 1300/2 (zwei Textanker auf Deutsch nachgezogen), `task_263` 4470/2, `task_266` 545/4, `task_267` 14057/7, `star_map_o9_verifier` 3 FAIL, `usability_m1_paket_c` 38/2; die roten Werte sind vorbestehend und vorher gleich.
+- Offen: kein Bildbeleg; Zeilenumbruch der deutschen Texte im Hilfefeld und Ladebildschirm im Playtest ansehen. Dieselbe Rückfallstelle auf die Kennung steht noch in `orbit_area_canvas.gd` und `location_presence_projection.gd`; `mission_command_hierarchy_contract.gd` hat noch englische Knopfnamen.
