@@ -49,7 +49,8 @@ Befunde gegen den aktuellen Code (`origin/main` 7909656d7) geprüft: Alle drei S
 ## Betroffene Dateien
 - `scripts/core/save_lock.gd` (neu), `scripts/core/atomic_file_writer.gd`
 - `scripts/meta/campaign_checkpoint_lock.gd`, `scripts/meta/player_roster_store.gd`
-- `scripts/meta/campaign_checkpoint_store.gd`, `scripts/meta/campaign_v4_solo_slot.gd` (nur Sperrabfrage)
+- `scripts/meta/campaign_checkpoint_store.gd`, `scripts/meta/campaign_v4_solo_slot.gd`, `scripts/meta/campaign_active_checkpoint_store.gd`, `scripts/mission/campaign_active_world_transaction.gd`, `scripts/meta/campaign_start_configuration.gd` (nur Sperrabfrage)
+- `scripts/editor/map_editor.gd` (nur die beiden Texte bei gesperrtem Speichern)
 - `scripts/ui/main_menu_screen.gd` (Startprüfung, Kadertext)
 - `scripts/tests/save_lock_orphan_takeover_verifier.gd`, `scripts/tests/save_lock_holder_child.gd` (neu)
 - `scripts/tests/review_atomic_crash_restart_verifier.gd`, `scripts/tests/review_atomic_crash_child.gd`, `scripts/tests/review_atomic_save_locked_verifier.gd`, `scripts/tests/review_campaign_checkpoint_lock_verifier.gd`, `scripts/tests/review_v1_capture_lock_verifier.gd`, `scripts/tests/review_v1_guard_crash_verifier.gd` (nur wo sie Handrettung erwarteten oder eine gehaltene Sperre von Hand löschten)
@@ -89,10 +90,40 @@ Begründung der Prüferanpassungen: Die Prüfer belegten bisher die Handrettung 
 
 Nur kopflos geprüft; kein Bildbeleg (keine sichtbare Oberfläche verändert außer dem Kadertext). Nicht geprüft: exportiertes Spiel (gleiche Godot-Dateifunktionen, aber nicht ausgeführt), echter Stromausfall, Linux/macOS.
 
+## Nacharbeit 05.12.2026 (Review des Dirigenten)
+- **M1:** Alle Sperrabfragen „liegt eine Schreibsperre?" in `campaign_active_checkpoint_store.gd` (6 Stellen), `campaign_active_world_transaction.gd` (2) und `campaign_start_configuration.gd` (374, 427, 445, 493) laufen über `AtomicFileWriter.is_write_locked`. Eine während des Laufs verwaiste Schreibsperre blockiert Einsatzstand, Ausmustern und den Einstieg „Neue Kampagne" nicht mehr.
+- **M2:** `SaveLock.release` liefert `true`, sobald der Halt aufgegeben ist, auch wenn der Ordner liegen bleibt (nur Warnung). Damit melden Kampagnensperre und Kader nach gelungenem Speichern nicht mehr `checkpoint_lock_release_failed`; ein echter Fehler (Gegenprobe: veraltete `expected_version` → `active_checkpoint_changed`) bleibt sichtbar. Die Lesekollision ist billig vermieden: Unter Windows liest der Übernehmer die Besitzerdatei erst nach dem Umbenennen; die Freigabe versucht das Umbenennen bis zu fünfmal (5, 10, 20, 40 ms Pause).
+- **N1:** `acquire` versucht bei „existiert schon, aber gleich wieder weg" erneut statt Fehler 32 zu melden (insgesamt vier Versuche).
+- **N2:** Prüfschärfe zurück: „other-writer"-Prüfung von `restore_backup_if_missing` im Absturzprüfer, Ziel + Sicherung, mehrere Sicherungen, eigene behaltene Sperre (`held`/`own`/Kadertext „neu starten"), Startprüfung bei lebenden Fremdhaltern.
+- **N3:** Ein alter Stand taucht nicht wieder auf. Kleinste saubere Lösung: Zurückgelegt wird nur eine Sicherung `X.tmp-<s>.backup`, deren eigene Temp-Datei `X.tmp-<s>` noch liegt. Nur dieses Paar entsteht beim Absturz mitten im Austausch; eine Sicherung ohne Temp-Datei stammt aus einem gelungenen Austausch, deren Löschen scheiterte, und ist veraltet. Damit braucht es weder Zeitstempelvergleiche noch eine Merkdatei, und ein absichtlich entferntes Ziel (Archivieren, Ausmustern) wird nie aus einer alten Sicherung zurückgeholt.
+- **N4:** Vertrag (`docs/dev/save_lock_contract.md`) und `native/file_io/README.md` richtiggestellt (Freigabe per Umbenennen auf `.stale-*`, Wiederholungen, Abräumen der `.stale-*`-Ordner durch die Startprüfung, rund 13 ms Totzeit nach dem Tod eines Halters, Rücklegeregel).
+- **M3:** `map_editor.gd` nur die zwei Texte bei gesperrtem Speichern (keine Handrettung mehr). `campaign_save_projection.gd` und `campaign_save_blocked_text_verifier.gd` unberührt (Text zieht der Dirigent nach).
+- `review_v1_guard_crash_verifier` war in der Schlussrunde zweimal rot: Er versuchte die Übernahme sofort nach `OS.kill`, also in der Totzeit von rund 13 ms (gemessen 12–18 ms bis zur Übernahme). Der Prüfer versucht jetzt bis zu einer Sekunde lang erneut; danach dreimal einzeln und einmal im Stapel grün.
+
+Rotnachweis (Produktivdateien vorübergehend auf e77499685): `save_lock_orphan_takeover_verifier` 75/6, `review_atomic_save_locked_verifier` 58 Prüfungen, 1 Fehler (Editortext). Absturzpaar dort schon grün (die wieder aufgenommene Prüfung ist Regressionsschutz).
+
+Schlussstand (alle Exit 0, kein `SCRIPT ERROR`/`Parse Error`, je Lauf eigenes Wegwerfprofil):
+
+| Prüfer | Ergebnis |
+|---|---|
+| `save_lock_orphan_takeover_verifier` | 81/0 |
+| `review_atomic_save_locked_verifier` | 58/0 |
+| `review_atomic_crash_child` + `review_atomic_crash_restart_verifier` (`during_write`, `moved`) | PASS/PASS |
+| `review_campaign_checkpoint_lock_verifier`, `review_campaign_checkpoint_race_verifier`, `review_long_filename_verifier`, `review_checkpoint_replace_failure_verifier`, `review_v1_guard_crash_verifier` | PASS |
+| `review_v1_capture_lock_verifier`, `review_v1_restore_commit_guard_verifier` | 0 Fehler |
+| `review_roster_ensure_safety_verifier` / `review_archive_race_verifier` | 6/0, 16/0 |
+| `review_v4_active_store_guard` / `home_binding` / `hull_guard_owner_swap` / `live_home_capture` | 14/0, 41/0, 29/0, 27/0 |
+| `sp1_kampagne_ersetzen_menueweg_verifier` (leeres Profil) | 28/0 |
+| `campaign_save_blocked_text_verifier` | 59/0 |
+| `gefechts_save_fortsetzen_verifier` | 74/0 |
+| `stable_mission_lifecycle_checkpoint_verifier` | 33/0 |
+
+Dauerlauf-Probe (Wegwerfskript, nicht eingecheckt): drei Prozesse, je 300 Runden „dieselbe Datei atomar schreiben + dieselbe Kampagnensperre nehmen und freigeben". Ergebnis: 0 andere Schreibfehler als `ERR_BUSY` (kein Fehler 32), 0 gescheiterte Freigaben, 0 andere Sperrgründe als `checkpoint_write_locked`; `ERR_BUSY` bzw. „gesperrt" nur bei echter Gleichzeitigkeit (Schreiben 115–160, Sperre 26–37 von 300 je Prozess). Danach lag nur die Zieldatei im Ordner. Im Log erscheinen Engine-Zeilen `Couldn't open directory` (Verzeichnisliste eines Sperr- bzw. `.stale-*`-Ordners, den ein anderer Prozess gerade umbenannt oder gelöscht hat); sie dringen nicht als Fehler nach außen, sind aber Lognoise.
+
 ## Risiken / offene Punkte
 - **Kampagnen-Hinweistext (Parallel-Task-Datei):** `campaign_save_projection.gd` `blocked_text("checkpoint_write_locked")` sagt weiter „… oder ist nach einem Fehler gesperrt. Bitte später erneut versuchen." Vorschlag: „Eine zweite laufende Spielinstanz verwendet den Spielstand gerade. Bitte die andere Instanz schließen." Die Stores liefern dazu jetzt `holder` (`other_instance`, `own`, `recent_unknown`) im Ergebnis der Kampagnensperre; für `own` (nach unsicherem Schreibfehler in diesem Lauf) passt „Bitte das Spiel neu starten". `campaign_save_blocked_text_verifier` prüft den heutigen Satz (59/0) und müsste mitgezogen werden.
-- **`campaign_active_checkpoint_store.gd` (Parallel-Task-Datei):** fragt Schreibsperren an fünf Stellen direkt per `DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(...))` ab und gibt dann `retain_lock: true` zurück, womit die Kampagnensperre im Prozess gehalten bleibt. Empfehlung: dort `ATOMIC.is_write_locked(...)` verwenden (übernimmt Verwaistes). Bis dahin räumt die Startprüfung verwaiste Sperren vor dem ersten Zugriff ab; eine erst während des Laufs verwaiste Schreibsperre (Absturz einer zweiten Instanz) bleibt dort bis zum nächsten Start wirksam.
-- `campaign_start_configuration.gd` prüft für die Autosave-Drosselung weiterhin `dir_exists` auf Sperrordner; das schaltet nur die Drosselung ab, blockiert nichts.
+- ~~`campaign_active_checkpoint_store.gd` fragt Schreibsperren direkt per `dir_exists` ab~~ Erledigt in der Nacharbeit (siehe unten).
+- `campaign_start_configuration.gd`: Nur Zeilen 371–374 (Autosave-Drosselung) prüfen weiterhin per `dir_exists` auf den Kampagnensperrordner; das schaltet nur die Drosselung ab. Die frühere Aussage, die Datei prüfe nur für die Drosselung, war falsch: Die Abfragen bei 427, 445 und 493 blockierten den Einstieg und laufen seit der Nacharbeit über `is_write_locked`.
 - Lange Dateinamen (`.sb-lock-<hash>`, `.sb-tmp-*`): Die Startprüfung überspringt sie; der nächste Schreibversuch übernimmt die Sperre, kann `.sb-tmp-*`-Reste aber keiner Datei zuordnen und lässt sie liegen.
 - Erstes Speichern abgestürzt (Ziel fehlt, keine Sicherung): Die Temp-Datei bleibt dauerhaft liegen (bewusst, Vollständigkeit unbekannt).
 - Eine Sperre, die ein Prozess nach unsicherem Austausch behält (`ERR_BUSY`), blockiert diese Datei bis zum Ende des Laufs (Vertrag Punkt 4).
