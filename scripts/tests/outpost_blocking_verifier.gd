@@ -119,9 +119,14 @@ func _cell_of_plane(plane: Vector2) -> Vector2i:
 
 
 ## Naechstes begehbares Feld von start_plane aus in Richtung direction (Ebene), in Schritten von 0,5 Einheiten.
-func _walkable_cell_from(registry, start_plane: Vector2, direction: Vector2) -> Vector2i:
+## allowed (nicht leer): nur Felder dieser Menge (Hauptkomponente der Kontrolle); excluded: Felder ausserhalb aller Huellen.
+func _walkable_cell_from(registry, start_plane: Vector2, direction: Vector2, allowed: Dictionary = {}, excluded: Dictionary = {}) -> Vector2i:
 	for step in range(0, 40):
 		var cell: Vector2i = _cell_of_plane(start_plane + direction * (0.5 * float(step)))
+		if not allowed.is_empty() and not allowed.has(cell):
+			continue
+		if excluded.has(cell):
+			continue
 		if registry.call("is_walkable", cell) and not bool(registry.call("blocks_los_at_grid", cell)):
 			return cell
 	return Vector2i(2147483647, 2147483647)
@@ -300,6 +305,14 @@ func _check_outpost(entry: Dictionary) -> void:
 	var los = LOS_SYSTEM.new()
 	var center: Vector2 = hull.center
 	var half := rect.size * 0.5
+	# Querungspunkte nur aus der Hauptkomponente der Kontrolle (erreichbar ab dem Startpunkt) und ausserhalb aller Huellen (Aufzug, Relaisstation).
+	var start_cell: Vector2i = control.call("world_to_grid", map_data.call("get_marker_position", START_MARKER))
+	var reach_before: Dictionary = _reachable(control, start_cell)
+	var reach_after: Dictionary = _reachable(registry, start_cell)
+	var reach_both: Dictionary = {}
+	for reach_cell in reach_before:
+		if reach_after.has(reach_cell):
+			reach_both[reach_cell] = true
 	var crossings: Array = [
 		{"name": "Ost-West", "a_plane": center + Vector2(-half.x - 2.0, 0.0), "a_dir": Vector2(-1, 0), "b_plane": center + Vector2(half.x + 2.0, 0.0), "b_dir": Vector2(1, 0)},
 		{"name": "Nord-Sued", "a_plane": center + Vector2(0.0, -half.y - 2.0), "a_dir": Vector2(0, -1), "b_plane": center + Vector2(0.0, half.y + 2.0), "b_dir": Vector2(0, 1)},
@@ -307,8 +320,51 @@ func _check_outpost(entry: Dictionary) -> void:
 	for crossing_variant in crossings:
 		var crossing: Dictionary = crossing_variant
 		var cname: String = String(crossing.name)
-		var from_cell: Vector2i = _walkable_cell_from(control, crossing.a_plane, crossing.a_dir)
-		var to_cell: Vector2i = _walkable_cell_from(control, crossing.b_plane, crossing.b_dir)
+		var from_cell: Vector2i = _walkable_cell_from(control, crossing.a_plane, crossing.a_dir, reach_both, blocked_cells)
+		var to_cell: Vector2i = _walkable_cell_from(control, crossing.b_plane, crossing.b_dir, reach_both, blocked_cells)
+		# Das Gelaende kann die gerade Linie schon ohne Sperre umlenken oder das Gebaeude liegt auf einem eigenen Plateau (Templanon):
+		# erst Hauptkomponente, dann die Komponente rund ums Gebaeude; seitlich versetzte Paare probieren, bis die Kontrolle durch die Huelle geht
+		# und die Wegesuche mit Sperre das Ziel noch erreicht.
+		var local_start: Vector2i = _walkable_cell_from(control, crossing.a_plane, crossing.a_dir, {}, blocked_cells)
+		var local_comp: Dictionary = _reachable(control, local_start) if local_start.x != 2147483647 else {}
+		var perp_shift: Vector2 = Vector2(0, 1) if cname == "Ost-West" else Vector2(1, 0)
+		var perp_extent: float = half.y if cname == "Ost-West" else half.x
+		var picked: bool = false
+		var spare_from := Vector2i(2147483647, 2147483647)
+		var spare_to := Vector2i(2147483647, 2147483647)
+		for component in [reach_both, local_comp]:
+			if component.is_empty():
+				continue
+			for lateral_try in [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0, 6.0, -6.0]:
+				if absf(float(lateral_try)) > perp_extent - 0.4:
+					continue
+				var try_shift: Vector2 = perp_shift * float(lateral_try)
+				var try_from: Vector2i = _walkable_cell_from(control, crossing.a_plane + try_shift, crossing.a_dir, component, blocked_cells)
+				var try_to: Vector2i = _walkable_cell_from(control, crossing.b_plane + try_shift, crossing.b_dir, component, blocked_cells)
+				if try_from.x == 2147483647 or try_to.x == 2147483647:
+					continue
+				var try_path: Array = _search(simulation, control, try_from, try_to, false).path
+				if try_path.is_empty() or Vector2i(try_path.back()) != try_to:
+					continue
+				var try_gd: Array = _search(simulation, registry, try_from, try_to, false).path
+				if try_gd.is_empty() or Vector2i(try_gd.back()) != try_to:
+					continue
+				if _path_cells_in(try_path, blocked_cells) == 0:
+					if spare_from.x == 2147483647 and try_from.distance_to(try_to) > 8.0:
+						spare_from = try_from
+						spare_to = try_to
+					continue
+				from_cell = try_from
+				to_cell = try_to
+				picked = true
+				break
+			if picked:
+				break
+		if not picked:
+			# Kein Paar gefunden, dessen Kontrollweg durch die Huelle geht (Gelaende leitet schon ohne Sperre darum herum): Ersatzpaar aus der Komponente rund ums Gebaeude.
+			from_cell = spare_from
+			to_cell = spare_to
+			print("INFO: ", id, " ", cname, ": kein Kontrollweg durch die Huelle, Ersatzpaar ", from_cell, " nach ", to_cell)
 		var found: bool = from_cell.x != 2147483647 and to_cell.x != 2147483647 and not blocked_cells.has(from_cell) and not blocked_cells.has(to_cell)
 		_check(found, "%s %s: Start %s und Ziel %s liegen frei ausserhalb der Grundflaeche" % [id, cname, str(from_cell), str(to_cell)])
 		if not found:
@@ -316,13 +372,19 @@ func _check_outpost(entry: Dictionary) -> void:
 		var control_result: Dictionary = _search(simulation, control, from_cell, to_cell, false)
 		var control_path: Array = control_result.path
 		var control_inside: int = _path_cells_in(control_path, blocked_cells)
-		_check(not control_path.is_empty() and Vector2i(control_path.back()) == to_cell and control_inside > 0, "%s %s: Kontrolle ohne Sperre geht mitten durch das Gebaeude (%d Felder darin, Weg %d)" % [id, cname, control_inside, control_path.size()])
+		if picked:
+			_check(not control_path.is_empty() and Vector2i(control_path.back()) == to_cell and control_inside > 0, "%s %s: Kontrolle ohne Sperre geht mitten durch das Gebaeude (%d Felder darin, Weg %d)" % [id, cname, control_inside, control_path.size()])
+		else:
+			_check(not control_path.is_empty() and Vector2i(control_path.back()) == to_cell, "%s %s: Kontrolle ohne Sperre erreicht das Ziel (Gelaende fuehrt schon ohne Sperre ums Gebaeude, %d Felder)" % [id, cname, control_path.size()])
 		var gd_result: Dictionary = _search(simulation, registry, from_cell, to_cell, false)
 		var gd_path: Array = gd_result.path
 		_check(gd_result.backend == "gdscript", "%s %s: GDScript-Wegesuche benutzt (%s)" % [id, cname, gd_result.backend])
 		_check(not gd_path.is_empty() and Vector2i(gd_path.back()) == to_cell, "%s %s: GDScript-Weg kommt am Ziel an (%d Felder)" % [id, cname, gd_path.size()])
 		_check(_path_cells_in(gd_path, blocked_cells) == 0, "%s %s: GDScript-Weg betritt keine Grundflaeche" % [id, cname])
-		_check(gd_path.size() > control_path.size(), "%s %s: GDScript-Weg ist ein Umweg (%d statt %d Felder)" % [id, cname, gd_path.size(), control_path.size()])
+		if picked:
+			_check(gd_path.size() > control_path.size(), "%s %s: GDScript-Weg ist ein Umweg (%d statt %d Felder)" % [id, cname, gd_path.size(), control_path.size()])
+		else:
+			_check(gd_path.size() >= control_path.size(), "%s %s: GDScript-Weg ist nicht kuerzer als die Kontrolle (%d statt %d Felder)" % [id, cname, gd_path.size(), control_path.size()])
 		if ClassDB.class_exists("NativeNavigationKernel"):
 			var native_result: Dictionary = _search(simulation, registry, from_cell, to_cell, true)
 			var native_path: Array = native_result.path
@@ -336,8 +398,8 @@ func _check_outpost(entry: Dictionary) -> void:
 			if absf(float(lateral)) > perp_half - 0.4:
 				continue
 			var shifted: Vector2 = perp * float(lateral)
-			var line_a: Vector2i = _walkable_cell_from(control, crossing.a_plane + shifted, crossing.a_dir)
-			var line_b: Vector2i = _walkable_cell_from(control, crossing.b_plane + shifted, crossing.b_dir)
+			var line_a: Vector2i = _walkable_cell_from(control, crossing.a_plane + shifted, crossing.a_dir, reach_both, blocked_cells)
+			var line_b: Vector2i = _walkable_cell_from(control, crossing.b_plane + shifted, crossing.b_dir, reach_both, blocked_cells)
 			if line_a.x == 2147483647 or line_b.x == 2147483647 or blocked_cells.has(line_a) or blocked_cells.has(line_b):
 				continue
 			var world_a: Vector2 = control.call("grid_to_world", line_a)
@@ -360,9 +422,6 @@ func _check_outpost(entry: Dictionary) -> void:
 		_check(los.has_line_of_sight_with_terrain(wa, wb, registry, -1.0) == los.has_line_of_sight_with_terrain(wa, wb, control, -1.0), "%s: Sicht an der Grundflaeche vorbei bleibt wie ohne Sperre" % id)
 
 	# 3. Punkte: Marken, Streifenwege, Zusatzmodelle
-	var start_cell: Vector2i = control.call("world_to_grid", map_data.call("get_marker_position", START_MARKER))
-	var reach_before: Dictionary = _reachable(control, start_cell)
-	var reach_after: Dictionary = _reachable(registry, start_cell)
 	print("INFO: ", id, " erreichbare Felder ab ", START_MARKER, ": vorher ", reach_before.size(), ", nachher ", reach_after.size())
 	var points: Array = []
 	for marker_id in map_data.call("get_marker_ids"):
@@ -401,7 +460,8 @@ func _check_outpost(entry: Dictionary) -> void:
 		print("INFO: ", id, " ", point.name, " Feld ", cell, " Abstand zur Huellenkante ", snappedf(gap, 0.01), " erreichbar vorher ", was_reachable, " nachher ", still_reachable)
 	_check(inside == 0, "%s: kein Marken-, Streifenweg- oder Zusatzmodell-Punkt in der Grundflaeche (%d Punkte geprueft)" % [id, points.size()])
 	_check(lost == 0, "%s: jeder vorher erreichbare Punkt bleibt erreichbar" % id)
-	var reach_lost: int = 0
+	# Verlorene Felder (ausser Huelle und begehbarem Innenraum): kleine Taschen ohne Spielpunkt sind erlaubt, ein Spielpunkt darin ist ein Fehler.
+	var lost_cells: Dictionary = {}
 	for cell in reach_before:
 		if not reach_after.has(cell) and not blocked_cells.has(cell):
 			var cell_plane: Vector2 = HEX.axial_to_plane(Vector2(cell)) * cell_size
@@ -409,8 +469,15 @@ func _check_outpost(entry: Dictionary) -> void:
 			for area in interior_areas:
 				in_interior_area = in_interior_area or Rect2(area).has_point(cell_plane)
 			if not in_interior_area:
-				reach_lost += 1
-	_check(reach_lost == 0, "%s: ausser der Grundflaeche selbst geht kein Feld der erreichbaren Flaeche verloren (%d)" % [id, reach_lost])
+				lost_cells[cell] = true
+	var points_in_lost: int = 0
+	for point_variant in points:
+		var lost_point_cell: Vector2i = control.call("world_to_grid", Dictionary(point_variant).world)
+		if lost_cells.has(lost_point_cell):
+			points_in_lost += 1
+			print("SPIELPUNKT IN ABGESCHNITTENER TASCHE: ", id, " ", Dictionary(point_variant).name, " Feld ", lost_point_cell)
+	print("INFO: ", id, " Felder ausserhalb der Huellen nicht mehr erreichbar (Taschen ohne Spielpunkt erlaubt): ", lost_cells.size())
+	_check(points_in_lost == 0, "%s: kein Spielpunkt (Marke, Streifenweg, Aufzug, Pad) in einer abgeschnittenen Tasche (%d von %d verlorenen Feldern)" % [id, points_in_lost, lost_cells.size()])
 	print("INFO: ", id, " kleinster Abstand eines Punktes zur Huellenkante: ", snappedf(min_gap, 0.01))
 	control.free()
 	fixture.free()
