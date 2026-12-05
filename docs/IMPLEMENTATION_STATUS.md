@@ -12609,3 +12609,9 @@ Die Kenney `corridor_wallCorner_XX.png`-Dateien benennen die Innenseite der Kurv
 - Stand: C1–C7, D1–D3, B7, E6 und E7 umgesetzt (Task `docs/tasks/USABILITY_M1_PAKET_C_2026_12_05.md`, Begriffe `docs/dev/player_terminology_contract.md`). Nur Anzeige; Zustandsbesitz unverändert.
 - Prüfung: `usability_m1_paket_c_verifier` 40/0; Nachbarn grün, vorbestehend rote Prüfer in der Task-Datei. `campaign_craft_loss_crew` und `campaign_bankruptcy`: hängt bzw. Zeitüberschreitung, Ursache offen, Gegenmessung auf `origin/main` unvollständig.
 - Offen: „Cr“ in `singleplayer_supply_state.gd`, `singleplayer_services_presenter.gd`, `polisa_station_screen.gd`; „Fireteam“/„Ausführen“ in `campaign_hint_arrows.json`; englische Tooltips im Missionscontroller; D1 („?“) mit Maus im echten Fenster zu bestätigen.
+
+## Modellgrößen zentral, Plateaus der Heimatbasis, alte Figuren (05.12.2026)
+
+- Stand: Vertrag `docs/dev/model_scale_contract.md` (Weltgröße einmal je Modell, Meterfaktoren nur in `field_asset_scale.gd`). Plateaus der Heimatbasis jetzt 18 m × 7 m (±20 %) aus `terrain_3d_asset_mapping.json` statt 0,68 Feldbreiten (≈ 2 m). Kommandant und Polisa-Vitrine nutzen den Tripo-Satz; kein stiller Kenney-Rückfall mehr (Task `docs/tasks/MODELLGROESSEN_ZENTRAL_2026_12_05.md`). Nur Darstellung; Zustandsbesitz unverändert.
+- Prüfung: `model_scale_contract_verifier` 37/0, `base_figures_d5_verifier` 54/0, `personnel_model_catalog_verifier` 666/0, `karten_grundflaeche_verifier` 18/0; `polisa_tripo_lobby_verifier` 13/9 vorbestehend (gleich auf dem Ausgangsstand). Bilder 1920 × 1080 im Task-Ordner.
+- Offen: Sperrfelder unter den vergrößerten Plateaus und `object_scale` → 1 in den Heimatbasis-Karten (Karten-Sitzung); Restplan zum Umzug der Karten- und Katalogskalen in der Task-Datei.
