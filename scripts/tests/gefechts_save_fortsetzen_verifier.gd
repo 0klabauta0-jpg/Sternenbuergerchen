@@ -97,10 +97,9 @@ func _run() -> void:
 	_check(resaved.get("ok", false) and FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) != first_bytes, "fortgesetzter Einsatz speichert erneut (%s)" % String(resaved.get("reason", "ok")))
 
 	# 4a. Kurzer Sichtkontakt, Sicht wieder verloren: Die Erkennung (_detection_progress) ist danach leer, der Kontaktspeicher des Drivers
-	# fuehrt die Wache aber als zuletzt gesehen (ContactTracker: SPOTTED, dann LOST). Das kann eine frische Szene nicht nachbilden: Speichern
-	# muss abgelehnt werden. Testaufbau: eine Sichtmeldung ueber ContactTracker.update, wie sie _update_contact_tracking in einem
-	# Sicht-Takt abgibt. Der echte Anmarsch mit Rueckzug loeste im Lauf red2_3 (04.12.) Feuer der Wache aus (fire_seq 13) und prueft
-	# dann nur die bestehende Schusssperre.
+	# fuehrt die Wache aber als zuletzt gesehen (ContactTracker: SPOTTED, dann LOST). Seit GEFECHTS_SAVE_FEUERPAUSE_2026_12_05 ist das
+	# eine Feuerpause ohne Schuss: Speichern gelingt, der Kontaktspeicher steht im Kampfgedaechtnis-Block und kommt beim Fortsetzen (5)
+	# so zurueck. Testaufbau: eine Sichtmeldung ueber ContactTracker.update, wie sie _update_contact_tracking in einem Sicht-Takt abgibt.
 	var controller: Node = mission.get_node("TacticalController")
 	var driver: Node = mission.get_node("CombatLoopDriver")
 	var live_sim: Node = mission.get_node("SimulationRoot")
@@ -112,8 +111,10 @@ func _run() -> void:
 	var sight_bytes: PackedByteArray = FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH)
 	var sight_save: Dictionary = await _save_when_stable()
 	_print_diagnostic("SIGHT_SAVE", sight_save)
-	_check(not sight_save.get("ok", false) and String(sight_save.get("reason", "")) == "mission_enemy_contact_unsupported", "nach Sichtkontakt mit verlorener Sicht wird Speichern abgelehnt (%s)" % String(sight_save.get("reason", "ok")))
-	_check(sight_save.get("ok", false) or FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) == sight_bytes, "abgelehnter Speicherversuch nach Sichtkontakt laesst den letzten Einsatzstand bytegleich")
+	_check(sight_save.get("ok", false) and FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) != sight_bytes, "nach Sichtkontakt mit verlorener Sicht (Feuerpause ohne Schuss) wird gespeichert (%s)" % String(sight_save.get("reason", "ok")))
+	var sight_contacts: Array = _contact_view(driver)
+	var sight_wire: Variant = JSON.parse_string(FileAccess.get_file_as_string(ACTIVE_STORE.DEFAULT_PATH))
+	_check(not sight_contacts.is_empty() and sight_wire is Dictionary and String(Dictionary(sight_wire.get("components", {}).get("combat_memory", {})).get("schema", "")) == "mission_combat_memory.v1", "Datei traegt den Kampfgedaechtnis-Block mit dem Kontakt 'zuletzt gesehen'")
 
 	# 4b. Weiterspielen bis zum echten Feindkontakt; danach bleibt die Sperre mit eigenem Grund.
 	controller.call("_set_selected_fireteams", PackedStringArray([_team_id]), false)
@@ -129,10 +130,10 @@ func _run() -> void:
 	var contact_bytes: PackedByteArray = FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH)
 	var refused: Dictionary = _flow.get("_campaign_start").save_active_checkpoint(_flow, _runtime, true)
 	_print_diagnostic("CONTACT_SAVE", refused)
-	_check(not refused.get("ok", false) and String(refused.get("reason", "")) == "mission_enemy_contact_unsupported", "nach Feindkontakt wird Speichern mit eigenem Grund abgelehnt (%s)" % String(refused.get("reason", "ok")))
+	_check(not refused.get("ok", false) and String(refused.get("reason", "")) == "mission_fire_pause_required", "bei laufender Erkennung oder Schuss wird Speichern mit eigenem Grund abgelehnt (%s)" % String(refused.get("reason", "ok")))
 	_check(FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) == contact_bytes, "abgelehnter Speicherversuch laesst den letzten Einsatzstand bytegleich")
 	var text: String = load("res://scripts/meta/campaign_save_projection.gd").blocked_text(String(refused.get("reason", "")))
-	_check(text.contains("zuletzt gespeicherte Stand"), "Ablehnung nennt den geltenden letzten Stand: " + text)
+	_check(text.contains("Feuerpause") and text.contains("zuletzt gespeicherte Stand"), "Ablehnung nennt Feuerpause und den geltenden letzten Stand: " + text)
 
 	# 5. Fortsetzen, waehrend die frische Szene beim verdeckten Aufbau Kampfgedaechtnis bildet. Testaufbau: Erkennung und Sichtmeldung
 	# ueber die Methoden des Drivers in jedem Aufbau-Physikbild, als stuende die Crew am Startpunkt in Sichtweite der Wache.
@@ -144,8 +145,16 @@ func _run() -> void:
 	driver = mission.get_node("CombatLoopDriver")
 	var fresh_guard: Dictionary = _actor_states(mission).get(ENEMY_ID, {})
 	_check(not fresh_guard.is_empty() and Vector2(fresh_guard.position).distance_to(Vector2(file_state.get(ENEMY_ID, {}).get("position", Vector2.INF))) < 0.1, "nach dem Fortsetzen mit Aufbau-Gedaechtnis steht die Wache wie gespeichert")
-	_check(Dictionary(driver.get("_detection_progress")).is_empty() and Array(driver.call("get_contact_snapshot")).is_empty(), "Aufbau-Gedaechtnis der frischen Szene ist nach dem Fortsetzen verworfen")
+	_check(Dictionary(driver.get("_detection_progress")).is_empty(), "Aufbau-Erkennung der frischen Szene ist nach dem Fortsetzen verworfen")
+	_check(JSON.stringify(_contact_view(driver), "", true) == JSON.stringify(sight_contacts, "", true), "Kontaktspeicher ist der gespeicherte, nicht der des Aufbaus: %s -> %s" % [sight_contacts, _contact_view(driver)])
 	await _finish()
+
+## Kontaktspeicher ohne Altersangaben (die laufen mit dem Takt weiter).
+func _contact_view(driver: Node) -> Array:
+	var contacts: Array = []
+	for entry: Dictionary in Array(driver.call("get_contact_snapshot")):
+		contacts.append({"fireteam_id":entry.get("fireteam_id"), "unit_id":entry.get("unit_id"), "detection_state":entry.get("detection_state"), "last_known_position":entry.get("last_known_position"), "last_seen_tick":entry.get("last_seen_tick")})
+	return contacts
 
 var _fresh_driver: Node = null
 var _fresh_injections := 0
@@ -267,7 +276,7 @@ func _print_diagnostic(label: String, result: Dictionary) -> void:
 	if is_instance_valid(waves):
 		wave_info = {"units":Array(waves.get("_enemy_units")).size(), "total":waves.call("get_total_wave_count"), "current":waves.get("_current_wave_number"), "delay":waves.get("first_wave_delay_seconds"), "preview":waves.get("preview_mode")}
 		var registry: Node = mission.get_node("SimulationRoot").get_unit_registry()
-		if driver.has_method("get_checkpoint_combat_memory_blocker"): wave_info["memory_blocker"] = driver.call("get_checkpoint_combat_memory_blocker")
+		if driver.has_method("get_checkpoint_fire_pause_blocker"): wave_info["memory_blocker"] = driver.call("get_checkpoint_fire_pause_blocker")
 		var tracker: Variant = driver.get("_contact_tracker")
 		wave_info["contact_tracker"] = [Dictionary(tracker.get("_entries_by_key")).size(), Dictionary(tracker.get("_relay_queue_by_key")).size()] if tracker != null else "null"
 		var overwatch: Variant = driver.get("_overwatch_controller")

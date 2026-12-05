@@ -37,7 +37,32 @@ func _run() -> void:
    var broken_data: Dictionary = codec.decode_value(broken.payload).value
    broken_data.vital = {"state":"down", "health_points":0, "bleedout_ticks":1}
    broken.payload = codec.encode_value(broken_data).value
-   _check(not actor.prepare_mission_actor_restore(rig.sim,broken,actor.global_position).ok, "downed actor cannot restore a live command")
+   # GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Liegende behalten ihren letzten Befehl (Vertragsaenderung). Er ist wirkungslos: Genesung
+   # (apply_heal) und Respawn (begin_respawn) loeschen ihn, bevor die Person wieder handelt.
+   var downed_prep: Dictionary = actor.prepare_mission_actor_restore(rig.sim,broken,actor.global_position)
+   _check(downed_prep.ok, "downed actor restores its last hold command (%s)" % String(downed_prep.get("reason", "ok")))
+   if downed_prep.ok:
+    var downed_check: Dictionary = actor.validate_mission_actor_restore(downed_prep.prepared)
+    if downed_check.ok:
+     actor._publish_mission_actor_restore(downed_prep.prepared,downed_check)
+     actor.finalize_mission_actor_restore(downed_prep.prepared)
+    _check(downed_check.ok and actor.get_vital_state() == "down" and actor.get_current_unit_command() != null, "downed actor lies with the saved command")
+    _check(actor.apply_heal(actor.max_health_points, {}) and actor.get_vital_state() == "fit" and actor.get_current_unit_command() == null, "healing clears the old command before the actor acts")
+    actor._set_vital_status("down", 0, 1)
+    actor.assign_unit_command(command)
+    _check(actor.begin_respawn() and actor.get_current_unit_command() == null, "respawn clears the old command")
+    actor._set_vital_status("fit", actor.max_health_points, 0)
+   for case in [["team_id", "team_other", "command naming a foreign team is rejected"], ["unit_id", "different", "command of a foreign unit is rejected"]]:
+    var foreign := active.duplicate(true)
+    var foreign_data: Dictionary = codec.decode_value(foreign.payload).value
+    foreign_data.command[case[0]] = case[1]
+    foreign.payload = codec.encode_value(foreign_data).value
+    _check(not actor.prepare_mission_actor_restore(rig.sim,foreign,actor.global_position).ok, case[2])
+   var teamless := active.duplicate(true)
+   var teamless_data: Dictionary = codec.decode_value(teamless.payload).value
+   teamless_data.command.team_id = ""
+   teamless.payload = codec.encode_value(teamless_data).value
+   _check(actor.prepare_mission_actor_restore(rig.sim,teamless,actor.global_position).ok, "driver command without team (enemy reposition) prepares")
    actor._current_unit_command = null
    actor.remove_meta("post_drop_security_active")
    var active_prep: Dictionary = actor.prepare_mission_actor_restore(rig.sim,active,actor.global_position)

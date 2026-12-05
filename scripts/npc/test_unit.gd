@@ -2111,8 +2111,11 @@ func finalize_mission_vital_restore(handle: RefCounted) -> Dictionary:
 	var lifetime: WeakRef = weakref(self)
 	_apply_vital_visual()
 	if not is_instance_valid(lifetime.get_ref()): return {"ok":true, "context_changed":true}
+	# Wiedergabe des gespeicherten Zustands, kein neues Ereignis: Hoerer (Driver) melden dafuer nichts erneut.
+	set_meta("checkpoint_vital_replay", true)
 	vital_status_changed.emit(_vital_status)
 	if not is_instance_valid(lifetime.get_ref()): return {"ok":true, "context_changed":true}
+	remove_meta("checkpoint_vital_replay")
 	if is_inside_tree() and not is_queued_for_deletion(): _refresh_readability()
 	return {"ok":true}
 
@@ -2143,10 +2146,13 @@ func prepare_mission_actor_restore(owner: Node, state: Dictionary, expected_posi
 	var runtime = UNIT_RUNTIME_STATUS_SCRIPT.from_dict(data.runtime)
 	if not runtime.is_valid() or runtime.unit_id != unit_id or runtime.team_id != team_id or runtime.fireteam_id != fireteam_id or JSON.stringify(runtime.to_dict(), "", true) != JSON.stringify(data.runtime, "", true): return {"ok":false, "reason":"invalid_actor_runtime"}
 	var command: RefCounted = null
-	if not data.command.is_empty() and String(data.vital.get("state", "")) != "fit": return {"ok":false, "reason":"invalid_actor_command"}
+	# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Wer im Gefecht liegt, behaelt seinen letzten Befehl (assign_unit_command prueft den Lebenszustand
+	# nicht; der Trupp gibt Liegenden "Halten", ein Gegner behaelt sein Ausweichziel). Wirkungslos: Die Bewegungslaufzeit stoppt Liegende
+	# (unit_not_fit), eine Genesung loescht den Befehl (apply_heal). Darum wird er mit dem Lebenszustand unveraendert zurueckgegeben.
 	if not data.command.is_empty():
 		command = UNIT_COMMAND_SCRIPT.from_dict(data.command)
-		if not command.is_valid() or command.unit_id != unit_id or command.team_id != team_id or JSON.stringify(command.to_dict(), "", true) != JSON.stringify(data.command, "", true): return {"ok":false, "reason":"invalid_actor_command"}
+		# Driver-Befehle an Gegner (z. B. Ausweichen nach Treffer) tragen kein Team; ein genanntes Team muss das eigene sein.
+		if not command.is_valid() or command.unit_id != unit_id or (command.team_id != team_id and not String(command.team_id).is_empty()) or JSON.stringify(command.to_dict(), "", true) != JSON.stringify(data.command, "", true): return {"ok":false, "reason":"invalid_actor_command"}
 	var identity: Dictionary = prepare_runtime_identity_change(owner, {"unit_id":unit_id, "team_id":team_id, "fireteam_id":fireteam_id}, true)
 	if not identity.get("ok", false): return identity
 	var vital: Dictionary = prepare_mission_vital_restore(owner, data.vital)

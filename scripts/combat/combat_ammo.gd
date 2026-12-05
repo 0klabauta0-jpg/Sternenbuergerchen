@@ -43,6 +43,55 @@ func reset() -> void:
 	_storage_version = 2
 
 
+## Feuerpause (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05): laeuft bei irgendwem noch ein Nachladen? Nur lesen, legt nichts an.
+func has_reload_in_progress(tick: int) -> bool:
+	for unit_id in _entries:
+		var weapons: Dictionary = _entries[unit_id]
+		for weapon_id in weapons:
+			var entry: Dictionary = weapons[weapon_id]
+			var state: Dictionary = Dictionary(entry.get("state", {}))
+			if int(state.get("reload_ticks_left", 0)) <= 0:
+				continue
+			if int(state.get("reload_ticks_left", 0)) > maxi(0, tick - int(entry.get("last", tick))):
+				return true
+	return false
+
+
+## Kampfgedaechtnis-Block: eingelegte Magazine (mit Tick der letzten Fortschreibung) und Schusszaehler. Kein Nachladen laeuft beim Speichern.
+func export_checkpoint() -> Dictionary:
+	return {"entries": _entries.duplicate(true), "shots": _shots.duplicate(true)}
+
+
+static func validate_checkpoint(data: Variant) -> bool:
+	if not data is Dictionary or data.size() != 2 or not data.get("entries") is Dictionary or not data.get("shots") is Dictionary or data.entries.size() > 256 or data.shots.size() > 256:
+		return false
+	for unit_id in data.entries:
+		var weapons: Variant = data.entries[unit_id]
+		if not unit_id is String or String(unit_id).is_empty() or not weapons is Dictionary or weapons.size() > 8:
+			return false
+		for weapon_id in weapons:
+			var entry: Variant = weapons[weapon_id]
+			if not weapon_id is String or not entry is Dictionary or entry.size() != 2 or not entry.get("state") is Dictionary or typeof(entry.get("last")) != TYPE_INT or int(entry.last) < 0:
+				return false
+			var state: Dictionary = entry.state
+			if state.size() != 2 or typeof(state.get("rounds")) != TYPE_INT or typeof(state.get("reload_ticks_left")) != TYPE_INT or int(state.rounds) < 0 or int(state.reload_ticks_left) < 0:
+				return false
+	for unit_id in data.shots:
+		var weapons: Variant = data.shots[unit_id]
+		if not unit_id is String or String(unit_id).is_empty() or not weapons is Dictionary or weapons.size() > 8:
+			return false
+		for weapon_id in weapons:
+			if not weapon_id is String or typeof(weapons[weapon_id]) != TYPE_INT or int(weapons[weapon_id]) < 0:
+				return false
+	return true
+
+
+func restore_checkpoint(data: Dictionary) -> void:
+	reset()
+	_entries = Dictionary(data.entries).duplicate(true)
+	_shots = Dictionary(data.shots).duplicate(true)
+
+
 ## M6a (Nachbesserung): Eine wiederbelebte Einheit kommt als frische Verstaerkung zurueck: alle Magazine dieser Einheit werden
 ## vergessen (beim naechsten Bedarf ist das eingelegte Magazin voll, ein laufendes Nachladen ist abgebrochen), ihre Schusszaehler auch.
 func reset_unit(unit_id: String) -> void:

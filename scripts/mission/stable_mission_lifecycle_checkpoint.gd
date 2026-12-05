@@ -1,6 +1,6 @@
 extends RefCounted
 ## Restricted stable mission lifecycle checkpoint (no enemies, or scenario enemies
-## before the first contact; see mission_enemy_precontact_checkpoint.gd). Active combat,
+## before the first contact or in a fire pause; see mission_enemy_precontact_checkpoint.gd). Active combat,
 ## interactions and timing-sensitive transitions remain rejected until their
 ## owners have complete snapshots. No UI data is used as gameplay authority.
 const CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
@@ -47,7 +47,9 @@ func _guard(sim: Node, driver: Node, restore_target: bool = false) -> Dictionary
 	var enemy_ids: Array = Array(enemy_gate.get("enemy_ids", [])) if enemy_gate.get("ok", false) else []
 	for key in BLOCKING_DICTS:
 		if not enemy_ids.is_empty() and key in ENEMY_PROJECTION_DICTS: continue
-		if restore_target and not enemy_ids.is_empty() and key in FRESH_SCENE_MEMORY_DICTS: continue
+		# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Mit Gegnern entscheidet die Feuerpausen-Regel des Drivers ueber Erkennung und Schussausgang
+		# (classify oben); wirkungslose Erkennung liegender Einheiten traegt der Kampfgedaechtnis-Block.
+		if not enemy_ids.is_empty() and key in FRESH_SCENE_MEMORY_DICTS: continue
 		var value: Variant = driver.get(key)
 		if not value is Dictionary or not value.is_empty(): return _reject("mission_lifecycle_unsupported")
 	if not enemy_gate.get("ok", false): return enemy_gate
@@ -72,7 +74,17 @@ func _command_is_stable(sim: Node, actor: Node, command: RefCounted) -> bool:
 	# Its authoritatively completed intent is safe to capture; a Move label alone
 	# must not make post-drop security permanently unsaveable.
 	if not sim.is_hex_ground_runtime_active() or String(command.get("command_type")) != "move_to_position" or not actor.has_method("get_unit_id"): return false
-	return sim.has_hex_position_arrived(String(actor.get_unit_id()),command.target_position,String(command.command_token))
+	# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Wer liegt oder verblutet, bewegt sich nicht mehr; die Bewegungslaufzeit hat seinen Befehl mit
+	# unit_not_fit gestoppt. Der Befehl bleibt am Akteur stehen, ist aber wirkungslos (eine Genesung loescht ihn, test_unit.apply_heal).
+	if actor.has_method("get_vital_state") and String(actor.get_vital_state()) != "fit":
+		var lying: Dictionary = sim.get_hex_unit_state(String(actor.get_unit_id()))
+		return not lying.is_empty() and not bool(lying.movement_state.moving) and not bool(lying.route_state.has_commitments)
+	var command_id := String(command.command_token)
+	# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Bewegungsbefehle, die der Driver Gegnern gibt (Ausweichen nach Treffer, Deckung, Vorruecken),
+	# tragen kein Token; die Bewegungslaufzeit vergibt die Kennung. Angekommen ist der Gegner, wenn deren Ziel das Befehlsziel ist.
+	if command_id.is_empty() and sim.has_method("get_hex_movement_readout"):
+		command_id = String(Dictionary(sim.get_hex_movement_readout(String(actor.get_unit_id()))).get("command_id", ""))
+	return sim.has_hex_position_arrived(String(actor.get_unit_id()),command.target_position,command_id)
 
 func _snapshot_fields(sim: Node, driver: Node) -> Dictionary:
 	var cooldowns := {}

@@ -6,6 +6,7 @@ const TRANSPORT = preload("res://scripts/mission/transport_checkpoint.gd")
 const GROUND_ACTORS = preload("res://scripts/mission/mission_ground_actor_transaction.gd")
 const LIFECYCLE = preload("res://scripts/mission/stable_mission_lifecycle_checkpoint.gd")
 const ENEMY = preload("res://scripts/mission/mission_enemy_precontact_checkpoint.gd")
+const COMBAT_MEMORY = preload("res://scripts/mission/mission_combat_memory_checkpoint.gd")
 const FIELD_SCALE_CHECKPOINT_MAP = preload("res://scripts/mission/field_scale_checkpoint_map.gd")
 const ASCHENTAL_CHECKPOINT_MAP = preload("res://scripts/mission/aschental_checkpoint_map.gd")
 
@@ -181,8 +182,16 @@ static func prepare(scene: Node, data: Dictionary, adapter: Node = null) -> Dict
 	var lifecycle = LIFECYCLE.new()
 	var lp: Dictionary = lifecycle.prepare_restore(sim,driver,data.get("lifecycle",{}))
 	if not lp.get("ok",false): return lp
+	# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Kampfgedaechtnis nur mit Gegnern; gleicher Takt wie der Lebenszyklus-Block.
+	var memory: RefCounted = null
+	var mp: RefCounted = null
+	if data.has("enemies"):
+		memory = COMBAT_MEMORY.new()
+		var prepared_memory: Dictionary = memory.prepare_restore(sim, driver, data.get("combat_memory"), data.get("lifecycle",{}).get("tick"), actor_ids)
+		if not prepared_memory.get("ok", false): return prepared_memory
+		mp = prepared_memory.prepared
 	if FileAccess.get_sha256(scope.home_path)!=home_hash:return _bad("active_home_mismatch")
-	return {"ok":true,"home_scope":scope,"home_hash":home_hash,"home_adapter":adapter,"scene":scene,"ground":ground,"gp":gp.prepared,"lifecycle":lifecycle,"lp":lp.prepared,"controller":controller,"transport":transport_prepared.candidate,"bindings":bindings}
+	return {"ok":true,"home_scope":scope,"home_hash":home_hash,"home_adapter":adapter,"scene":scene,"ground":ground,"gp":gp.prepared,"lifecycle":lifecycle,"lp":lp.prepared,"memory":memory,"mp":mp,"controller":controller,"transport":transport_prepared.candidate,"bindings":bindings}
 
 static func validate(candidate: Dictionary) -> Dictionary:
 	if not is_instance_valid(candidate.get("scene")) or not is_instance_valid(candidate.get("controller")): return _bad("mission_scene_changed")
@@ -194,12 +203,17 @@ static func validate(candidate: Dictionary) -> Dictionary:
 	if not checked.get("ok",false): return checked
 	checked = candidate.lifecycle.validate_restore(candidate.lp)
 	if not checked.get("ok",false): return checked
+	if candidate.get("memory") != null:
+		checked = candidate.memory.validate_restore(candidate.mp)
+		if not checked.get("ok",false): return checked
 	return candidate.controller.validate_transport_checkpoint_candidate(candidate.transport,candidate.bindings)
 
 static func publish(candidate: Dictionary) -> void:
 	# Call only after all world and scene candidates validate in the same frame.
 	candidate.ground._publish_restore(candidate.gp)
 	candidate.lifecycle._publish_restore(candidate.lp)
+	# Nach dem Lebenszyklus-Block: Der verwirft das Aufbau-Gedaechtnis und leert die Munition (reset_suppression).
+	if candidate.get("memory") != null: candidate.memory._publish_restore(candidate.mp)
 	candidate.controller._publish_transport_checkpoint(candidate.transport)
 
 static func finalize(candidate: Dictionary) -> Dictionary:

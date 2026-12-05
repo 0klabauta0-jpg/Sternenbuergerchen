@@ -1,7 +1,8 @@
 extends RefCounted
 ## Read-only collection of independently validated owner snapshots for a narrow
 ## stable single-craft surface mission on a Hex map, without enemies or with scenario
-## enemies before the first contact (mission_enemy_precontact_checkpoint.gd). This is NOT a complete
+## enemies before the first contact or in a fire pause (mission_enemy_precontact_checkpoint.gd,
+## mission_combat_memory_checkpoint.gd). This is NOT a complete
 ## world checkpoint: Root receipts and staged scene restoration remain required.
 const HOME_STORE = preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
@@ -10,6 +11,7 @@ const LIFECYCLE = preload("res://scripts/mission/stable_mission_lifecycle_checkp
 const ROOT_RECEIPTS = preload("res://scripts/mission/root_receipt_checkpoint.gd")
 const ORBIT = preload("res://scripts/mission/orbit_intent_checkpoint.gd")
 const ENEMY = preload("res://scripts/mission/mission_enemy_precontact_checkpoint.gd")
+const COMBAT_MEMORY = preload("res://scripts/mission/mission_combat_memory_checkpoint.gd")
 
 static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	if not is_instance_valid(flow) or not is_instance_valid(runtime) or not flow.has_method("is_campaign_start") or not flow.is_campaign_start() or runtime.get("_flow") != flow: return _reject("campaign_unavailable")
@@ -224,7 +226,13 @@ static func capture_components(flow: Node, runtime: Node) -> Dictionary:
 	var components := {"home_sha256":home_digest,"campaign_run_id":run.id,"identity":identity.duplicate(true),"pilot_id":pilot,"active_ids":active_ids,"roster":roster,"campaign":campaign_state,"supply":supply_state,"onboarding":onboarding_state,"equipment":equipment_state,"market":market_state,"fleet":fleet_state,"navigation":navigation,"systems":systems,"wings":wings,"actors":actor_state,"ground":ground_state,"lifecycle":lifecycle_state,"transport":transport,"root_receipts":root_receipts,"space_requests":requests.value,"route_bindings":{"pad":pad_bindings[craft_id],"departure_token":token_bindings[craft_id]},"base_personnel":base_state,"mission_config":mission_config,"orbit_intent":orbit}
 	if not home_hex.is_empty(): components["home_hex_tactical"] = home_hex
 	# Nur mit Gegnern: gegnerfreie Einsatzstaende behalten ihr bisheriges Format.
-	if not Array(enemy_gate.enemy_ids).is_empty(): components["enemies"] = ENEMY.export_block(enemy_gate, identity.scenario_id)
+	if not Array(enemy_gate.enemy_ids).is_empty():
+		components["enemies"] = ENEMY.export_block(enemy_gate, identity.scenario_id)
+		# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Kampfgedaechtnis der Feuerpause, an den Takt des Lebenszyklus-Blocks gebunden.
+		var memory: Dictionary = COMBAT_MEMORY.export_block(sim, driver)
+		if not memory.get("ok", false): return memory
+		if memory.get("tick") != lifecycle_state.get("tick"): return _reject("checkpoint_changed")
+		components["combat_memory"] = memory
 	if home_scope.for_runtime(flow,runtime) != scope or FileAccess.get_sha256(scope.home_path) != home_digest: return _reject("checkpoint_changed")
 	return {"ok":true,"complete":false,"missing":["world_transaction","restore_scene"],"components":components}
 

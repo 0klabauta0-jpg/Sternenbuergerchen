@@ -611,6 +611,10 @@ func _restore_active_campaign() -> void:
 	if not is_inside_tree() or not is_instance_valid(scene): return
 	scene.get_node("SimulationRoot").process_mode = Node.PROCESS_MODE_DISABLED
 	scene.get_node("CombatLoopDriver").process_mode = Node.PROCESS_MODE_DISABLED
+	# Der Aufbau ueber _configure_mission_instance wurde beim Fortsetzen uebersprungen: die Ausfallregeln vor dem Veroeffentlichen setzen.
+	# Der Abschluss des Akteur-Aufbaus meldet die Lebenszustaende erneut; ohne die Regeln schickte der Driver eine verblutete Person der
+	# Crew in den Respawn (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05).
+	_apply_campaign_casualty_rules(scene, false)
 	var transaction = load("res://scripts/mission/campaign_active_world_transaction.gd")
 	var prepared: Dictionary = transaction.prepare(data,_singleplayer_runtime,scene)
 	if not prepared.get("ok",false):
@@ -622,8 +626,6 @@ func _restore_active_campaign() -> void:
 	if not result.get("ok",false):
 		_handle_active_restore_commit_failure(scene,result)
 		return
-	# Der Aufbau ueber _configure_mission_instance wurde beim Fortsetzen uebersprungen: die Ausfallregeln nachziehen.
-	_apply_campaign_casualty_rules(scene, false)
 	_campaign_start.set("active_restore_in_progress",false)
 	_homecoming_forget_all() # restored active state
 	_reset_completion_save_baseline()
