@@ -140,6 +140,7 @@ func _build() -> void:
 	var free_zone := _zone("WingFreeZone", "Ohne Gruppe (hierher ziehen: aus der Gruppe nehmen)", FREE_SHIPS)
 	_body.add_child(free_zone)
 	_free_cards = VBoxContainer.new()
+	_free_cards.add_theme_constant_override("separation", CARD_SEPARATION)
 	_free_cards.name = "WingFreeShips"
 	free_zone.get_child(0).add_child(_free_cards)
 	_build_ship_actions()
@@ -164,9 +165,6 @@ func _build() -> void:
 	_management.add_child(_name_edit)
 	_add_button("Neue Schiffsgruppe", _create)
 	_add_button("Umbenennen (gewählte Gruppe)", _rename)
-	_feedback = Label.new()
-	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_management.add_child(_feedback)
 	var notice := Label.new()
 	notice.text = "Schiffsgruppen werden noch nicht im Spielstand gespeichert."
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -197,13 +195,19 @@ func _build_ship_actions() -> void:
 	_remove_button = Button.new()
 	_remove_button.name = "WingRemoveShip"
 	_remove_button.text = "Aus der Gruppe nehmen"
-	_remove_button.pressed.connect(func(): if not _selected_craft.is_empty(): move_craft(_selected_craft, _wing_of(_selected_craft), FREE_SHIPS))
+	_remove_button.pressed.connect(_remove_selected)
 	buttons.add_child(_remove_button)
 	_leader_button = Button.new()
 	_leader_button.name = "WingLeaderShip"
 	_leader_button.text = "Als Führung festlegen"
 	_leader_button.pressed.connect(_set_leader)
 	buttons.add_child(_leader_button)
+	# Rückmeldung (abgelehnte Befehle aus Knöpfen, Liste, Ziehen und Verwaltung) steht hier, wo der Spieler handelt.
+	_feedback = Label.new()
+	_feedback.name = "WingFeedback"
+	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_feedback.add_theme_color_override("font_color", TacticalUITheme.status_color("warning"))
+	row.add_child(_feedback)
 	var hint := Label.new()
 	hint.name = "WingKeyboardHint"
 	hint.text = "Ohne Maus: Schiffskarte mit Tab ansteuern und mit %s wählen, dann zuordnen, aus der Gruppe nehmen oder als Führung festlegen." % accept_key_name()
@@ -264,21 +268,63 @@ func _assign_menu_chosen(index: int) -> void:
 	var target := String(_assign_menu.get_popup().get_item_metadata(index))
 	move_craft(_selected_craft, _wing_of(_selected_craft), target)
 
+func _remove_selected() -> void:
+	if _selected_craft.is_empty(): return
+	var craft_id := _selected_craft
+	if move_craft(craft_id, _wing_of(craft_id), FREE_SHIPS).get("ok", false): _focus_craft(craft_id)
+
+## Nach einer Aktion, die ihren eigenen Knopf sperrt: Fokus auf die Karte des Schiffs, sonst auf den Reiter seiner Gruppe.
+func _focus_craft(craft_id: String) -> void:
+	var card := _card_of(craft_id)
+	if card != null and card.is_visible_in_tree():
+		card.grab_focus()
+		return
+	var tab := _tab_of(_wing_of(craft_id))
+	if tab != null and tab.is_visible_in_tree():
+		tab.grab_focus()
+	elif _heading.is_visible_in_tree():
+		_heading.grab_focus()
+
+## Karten und Reiter tragen die echte Kennung als Meta (Knotennamen sind über validate_node_name bereinigt).
+func _card_of(craft_id: String) -> Control:
+	for box in [_cards, _free_cards]:
+		for card: Node in box.find_children("ShipCard_*", "", true, false):
+			if String(card.get_meta("craft_id", "")) == craft_id: return card as Control
+	return null
+
+func _tab_of(wing_id: String) -> Control:
+	if wing_id.is_empty(): return null
+	for tab: Node in _cards.find_children("WingTab_*", "", true, false):
+		if String(tab.get_meta("wing_id", "")) == wing_id: return tab as Control
+	return null
+
 ## Klick oder ui_accept auf eine Schiffskarte: Schiff wählen (nur Auswahl, keine Gruppenwahrheit).
 func _choose_craft(craft_id: String) -> void:
 	_selected_craft = craft_id
 	wing_focus_requested.emit(craft_id)
 	call_deferred("_rebuild_cards")
 
-## Schiffskarte per Tastatur/Controller erreichbar; Fokus als eigene Kontur (Fokusrahmen von TacticalUITheme: COLOR_ACTION, 2 px)
-## 3 px außen um die Karte, damit die Auswahl (helle Fläche, dünne Innenkante) daneben erkennbar bleibt.
+## Schiffskarte per Tastatur/Controller erreichbar. Fokus = abgesetzter Ring (Fokusrahmen von TacticalUITheme: COLOR_ACTION, 2 px)
+## mit 3 px Abstand außen um die Karte; Auswahl = gefüllte Fläche mit breiter Kante links (_chosen_box). So sind
+## "nur fokussiert", "nur gewählt" und "beides" getrennt lesbar, ohne die globale Fokusfarbe zu ändern.
+const FOCUS_RING_OFFSET := 5
+const CARD_SEPARATION := 10
 func _make_card_focusable(card: PanelContainer) -> void:
 	card.focus_mode = Control.FOCUS_ALL
 	card.draw.connect(func():
 		if card.has_focus():
-			card.draw_style_box(TacticalUITheme.build_flat_stylebox(Color.TRANSPARENT, TacticalUITheme.COLOR_ACTION, 5, 2), Rect2(Vector2(-3, -3), card.size + Vector2(6, 6))))
+			var grow := Vector2(FOCUS_RING_OFFSET, FOCUS_RING_OFFSET)
+			card.draw_style_box(TacticalUITheme.build_flat_stylebox(Color.TRANSPARENT, TacticalUITheme.COLOR_ACTION, 7, 2), Rect2(-grow, card.size + grow * 2.0)))
 	card.focus_entered.connect(card.queue_redraw)
 	card.focus_exited.connect(card.queue_redraw)
+
+## Gewählte Karte: Auswahlfarbe (COLOR_BORDER_SELECTED) als Rand und als 5-px-Kante links, dazu die hellere Fläche.
+static func _chosen_box(base: StyleBoxFlat) -> StyleBoxFlat:
+	var box := base.duplicate() as StyleBoxFlat
+	box.border_color = TacticalUITheme.COLOR_BORDER_SELECTED
+	box.border_width_left = 5
+	box.content_margin_left = base.content_margin_left + 4
+	return box
 
 ## Reiter: ui_accept wählt die Gruppe und öffnet sie; ein weiterer Druck auf die schon gewählte Gruppe klappt sie um.
 ## Der Mausdruck wird in _card_input verbraucht und kommt hier nicht an.
@@ -472,9 +518,13 @@ func _draw() -> void:
 func _rebuild_cards() -> void:
 	if _cards == null: return
 	# Fokus merken: liegt er auf einer Karte oder einem Reiter, bekommt ihn nach dem Neuaufbau das gleichnamige neue Control.
-	var focus_key := ""
+	# Gemerkt wird die echte Kennung (Meta), nicht der bereinigte Knotenname.
+	var focus_craft := ""
+	var focus_wing := ""
 	var focused: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
-	if focused != null and (_cards.is_ancestor_of(focused) or _free_cards.is_ancestor_of(focused)): focus_key = String(focused.name)
+	if focused != null and (_cards.is_ancestor_of(focused) or _free_cards.is_ancestor_of(focused)):
+		focus_craft = String(focused.get_meta("craft_id", ""))
+		focus_wing = String(focused.get_meta("wing_id", ""))
 	for child in _cards.get_children():
 		_cards.remove_child(child)
 		child.queue_free()
@@ -508,6 +558,7 @@ func _rebuild_cards() -> void:
 		_make_drop_target(card, String(id))
 		if _is_expanded(id):
 			var members := VBoxContainer.new()
+			members.add_theme_constant_override("separation", CARD_SEPARATION)
 			members.name = "WingMembers_" + String(id).validate_node_name()
 			card.add_child(members)
 			_make_drop_target(members, String(id))
@@ -524,21 +575,12 @@ func _rebuild_cards() -> void:
 		if craft_id.is_empty() or assigned.has(craft_id) or bool(craft.get("service_only", false)): continue
 		_free_cards.add_child(_ship_card(craft_id, FREE_SHIPS, false, names))
 	_update_ship_actions()
-	if not focus_key.is_empty(): _restore_focus(focus_key)
-
-func _restore_focus(focus_key: String) -> void:
-	var again := _body.find_child(focus_key, true, false) as Control
-	if again != null and again.is_visible_in_tree() and again.focus_mode != Control.FOCUS_NONE:
-		again.grab_focus()
-		return
-	# Karte verschwunden (Gruppe zugeklappt): Fokus auf den Reiter ihrer Gruppe, sonst auf die Überschrift.
-	if focus_key.begins_with("ShipCard_"):
-		var wing_id := _wing_of(focus_key.trim_prefix("ShipCard_"))
-		var tab := _cards.find_child("WingTab_" + wing_id.validate_node_name(), true, false) as Control
-		if tab != null and tab.is_visible_in_tree():
-			tab.grab_focus()
-			return
-	if _heading.is_visible_in_tree(): _heading.grab_focus()
+	# Karte verschwunden (Gruppe zugeklappt): _focus_craft nimmt den Reiter ihrer Gruppe, sonst die Ueberschrift.
+	if not focus_craft.is_empty(): _focus_craft(focus_craft)
+	elif not focus_wing.is_empty():
+		var tab := _tab_of(focus_wing)
+		if tab != null and tab.is_visible_in_tree(): tab.grab_focus()
+		elif _heading.is_visible_in_tree(): _heading.grab_focus()
 
 func _phase_signature(snapshot: Dictionary) -> Array:
 	var result: Array = []
@@ -565,7 +607,8 @@ func _rich_ship_card(craft_id: String, wing_id: String, leader: bool, names: Dic
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.tooltip_text = "Klicken oder %s: Schiff wählen · Ziehen: in eine andere Schiffsgruppe legen" % accept_key_name()
 	var chosen := craft_id == _selected_craft
-	card.add_theme_stylebox_override("panel", UiShellStyle.tile_box(UiTokens.SURFACE_3 if chosen else UiTokens.SURFACE_1, UiTokens.AMBER if chosen else UiTokens.LINE, 1, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_8, UiTokens.SPACE_12, UiTokens.SPACE_8)))
+	var rich_box: StyleBoxFlat = UiShellStyle.tile_box(UiTokens.SURFACE_3 if chosen else UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_8, UiTokens.SPACE_12, UiTokens.SPACE_8))
+	card.add_theme_stylebox_override("panel", _chosen_box(rich_box) if chosen else rich_box)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", UiTokens.SPACE_4)
@@ -636,7 +679,8 @@ func _ship_card(craft_id: String, wing_id: String, leader: bool, names: Dictiona
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.tooltip_text = "Klicken oder %s: Schiff wählen · Ziehen: in eine andere Schiffsgruppe legen" % accept_key_name()
 	var chosen := craft_id == _selected_craft
-	card.add_theme_stylebox_override("panel", TacticalUITheme.new_box(UiTokens.SURFACE_2 if chosen else UiTokens.SURFACE_1, UiTokens.AMBER if chosen else UiTokens.LINE, 1, Vector4(8, 3, 8, 3)))
+	var plain_box: StyleBoxFlat = TacticalUITheme.new_box(UiTokens.SURFACE_3 if chosen else UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(8, 3, 8, 3))
+	card.add_theme_stylebox_override("panel", _chosen_box(plain_box) if chosen else plain_box)
 	var label := Label.new()
 	label.text = String(names.get(craft_id, craft_id)) + (" (Anführer)" if leader else "")
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -765,4 +809,5 @@ func _set_leader() -> void:
 	if wing.is_empty():
 		_feedback.text = "Ein Schiff in einer Schiffsgruppe wählen (Schiffskarte anklicken oder mit %s wählen)." % accept_key_name()
 		return
-	submit("wing_leader_set", {"wing_id":wing, "leader_craft_id":_selected_craft})
+	var craft_id := _selected_craft
+	if submit("wing_leader_set", {"wing_id":wing, "leader_craft_id":craft_id}).get("ok", false): _focus_craft(craft_id)

@@ -181,12 +181,11 @@ func _game_menu_open() -> bool:
 	var menu: Node = tree.root.get_node_or_null("GlobalEscapeMenu") if tree != null else null
 	return menu != null and menu.has_method("is_overlay_open") and bool(menu.call("is_overlay_open"))
 
-## Enter gilt nur dann als "Start", wenn kein anderes Bedienelement den Fokus hat (Textfeld, Baum, anderer Knopf).
+## Enter gilt nur dann als "Start", wenn kein anderes Bedienelement den Fokus hat: jedes fokussierte Control
+## (Textfeld, Baum, Knopf, Schiffskarte ...) verarbeitet Enter selbst; nur die Karte selbst und Start zählen als Start.
 func _enter_means_start() -> bool:
 	var focus: Control = get_viewport().gui_get_focus_owner()
-	if focus == null or focus == _course_start:
-		return true
-	return not (focus is LineEdit or focus is TextEdit or focus is Tree or focus is BaseButton)
+	return focus == null or focus == _course_start or focus == self
 
 func _build() -> void:
 	_built = true
