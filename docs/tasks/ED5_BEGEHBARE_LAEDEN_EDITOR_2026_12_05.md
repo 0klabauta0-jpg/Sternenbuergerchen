@@ -1,6 +1,6 @@
 # ED5: Begehbare Läden geben im Editor ihre Felder frei (05.12.2026)
 
-Status: **in Arbeit** auf `task/ed5-laeden-editor-20261205` (Basis `origin/main` `7909656d7`).
+Status: **umgesetzt (Editor-Teil)**, nur headless geprüft, auf `task/ed5-laeden-editor-20261205` (Basis `origin/main` `7909656d7`).
 Anlass: Befund ED5 aus dem [Code-Review vom 04.12.2026](../reports/CODEREVIEW_2026_12_04.html), Beleg und Optionen in
 [EDITOR_REVIEW_BEFUNDE_2026_12_04.md](EDITOR_REVIEW_BEFUNDE_2026_12_04.md) (Abschnitt „ED5: Beleg und Optionen“).
 Entscheidung des Nutzers: **Option 3**. Dieser Task ist der Editor-Teil (Option 2). Die Innenraum-Datensätze für den Einsatz
@@ -86,10 +86,34 @@ Ein Gebäude in `place_presentation.props` besitzt `center`, `rotation_degrees`,
 Erst rot am unveränderten Code (erweiterter `editor_polisa_bausteine_verifier`), dann Änderung, dann grün. Nachbarn vorher und
 nachher, je Lauf eigenes Wegwerfprofil (`APPDATA` unter `%TEMP%\sb_ed5_*`). Ergebnisse unter Durchführung.
 
+## Durchführung (05.12.2026)
+- `building_layout_authoring.gd`: neu `_cell_polygon`, `anchor_grid`, `owns_reserved_grid`; `id_at_grid` überspringt Felder,
+  die ein begehbarer Baustein nicht besitzt. `footprint` nutzt `_cell_polygon` (gleiche Geometrie wie vorher).
+- `map_editor.gd`: Gebäudeliste `BuildingList/Picker` (vor der Gebäudeleiste im Eigenschaftsbereich, nur sichtbar, wenn die
+  Karte Gebäude hat), `select_building_by_id`, `_refresh_building_list` aus `_refresh_building_controls`;
+  `_explicit_terrain_selection` lässt bei gewähltem Gebäude Felder aus, die es nicht besitzt.
+- Eine Gebäudeliste gab es vorher nicht (die Optionsbeschreibung setzte sie voraus); sie ist hier neu und minimal.
+- Im Prüffall (Laden Versorgung, Hexkarte): Anker 1 Feld, Rand 59 Felder, Innenraum 185 Felder.
+
+Prüfung (`APPDATA` je Lauf unter `%TEMP%\sb_ed5_*`; „vorher“ = Stand `origin/main` bzw. Code vor der Änderung):
+- `editor_polisa_bausteine_verifier`: alter Verifier 99/0 → erweiterter Verifier am alten Code 112/20 rot (alle 20 FAIL sind
+  ED5-Prüfungen) → nach der Änderung 133/0. Die Prüfung „Geländeauswahl ohne Innenfelder“ kam nach dem Rotlauf dazu und
+  ist nur grün gesehen.
+- Unverändert grün vorher/nachher: `editor_object_move_verifier` 41/0, `editor_building_controls_verifier` 29/0,
+  `editor_building_authoring_verifier` 49/0, `editor_verdrahtung_verifier` 126/0, `review_editor_scenario_switch_verifier`
+  90/0, `editor_building_scale_verifier` 27/0, `editor_rotation_fine_verifier` 25/0, `editor_e4_modelle_verifier` 276/0.
+- Vorbestehend rot, vorher und nachher mit denselben FAIL-Zeilen: `editor_e2_bestuecken_verifier` 82/2 (Testkartenkopie),
+  `editor_wall_gate_verifier` 41/1 („actual private-profile canary“, hängt am umgeleiteten Profil).
+
 ## Risiken / offene Punkte
 - Ein Objekt auf dem Anker- oder einem Randfeld bleibt wie bisher unter dem Laden gesperrt (Klick wählt den Laden).
 - Innenfelder sind für Höhen-, Netzwerk- und Mauerwerkzeuge freier Boden; eine Höhenänderung unter dem Laden verschiebt den
   Boden gegen die feste Ladenhöhe (`elevation` bleibt). Nicht abgefangen.
 - Einrichtung wandert beim Verschieben/Drehen des Ladens nicht mit (Nicht-Ziel); ein verschobener Laden kann über alter
   Einrichtung oder ohne sie stehen.
-- Nur headless geprüft, kein Bildbeleg der Gebäudeliste.
+- Nur headless geprüft, kein Bildbeleg der Gebäudeliste; Bedienung per echtem Mausklick nicht geprüft (Prüfer ruft die
+  Editorfunktionen und das Signal der Liste).
+- Überschneiden sich zwei Gebäude, wählt die Liste über den Anker; liegt dort auch ein näheres Gebäude, gewinnt dieses
+  (`select_building_by_id` meldet dann `false`). Nicht nachgestellt.
+- Geländeauswahl mit Hexgitter (`_explicit_terrain_selection`) ist nur über den Funktionsaufruf geprüft; die Prüfkarte nutzt
+  kein explizites Hexgelände.
