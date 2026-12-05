@@ -228,8 +228,107 @@ func _check_controller(view) -> void:
 	controller.set("stub_ids", PackedStringArray(["ft1"]))
 	controller.call("_unhandled_input", _home_event())
 	check(true, "ohne Ansicht: kein Absturz")
+	controller.set("stub_view", view)
+	controller.set("stub_ids", PackedStringArray(["ft1", "ft2", "ft3"]))
+	_check_fireteam_card_button(controller, view, grids)
+	_check_craft_button(controller, view)
 	UI_MOTION.set_reduced(false)
 	controller.queue_free()
+
+
+func _mini_card() -> PanelContainer:
+	var card := PanelContainer.new()
+	var margin := MarginContainer.new()
+	margin.name = "Margin"
+	card.add_child(margin)
+	var box := VBoxContainer.new()
+	box.name = "VBox"
+	margin.add_child(box)
+	var header := HBoxContainer.new()
+	header.name = "HeaderRow"
+	box.add_child(header)
+	var title := LineEdit.new()
+	title.name = "TitleEdit"
+	header.add_child(title)
+	var stage := Label.new()
+	stage.name = "StageLabel"
+	box.add_child(stage)
+	return card
+
+
+## Truppkarte links: der Knopf auf der Karte von ft2 springt genau zu ft2 und wählt ihn.
+func _check_fireteam_card_button(controller, view, grids: Dictionary) -> void:
+	controller.set("_selected_fireteam_ids", PackedStringArray(["ft1"]))
+	view.call("focus_world_position", _world(view, Vector2(90, 5)))
+	var card := _mini_card()
+	root.add_child(card)
+	controller.call("_apply_native_a5_fireteam_card", card, "ft2", [], false, false)
+	var button := card.get_node_or_null("Margin/VBox/HeaderRow/A5CameraFocusButton") as Button
+	check(button != null and button.visible and button.text.is_empty() and button.tooltip_text.contains("Trupp"), "Truppkarte hat den Knopf Kamera zu diesem Trupp")
+	if button == null:
+		card.queue_free()
+		return
+	var funk := card.get_node_or_null("Margin/VBox/HeaderRow/A5FunkSwitch") as Control
+	check(funk == null or button.get_index() < funk.get_index(), "Knopf steht links vom Funk")
+	button.pressed.emit()
+	check(_near(view.get_camera_focus_grid_position(), grids["ft2"]), "Truppkarten-Knopf: Kamera genau auf diesem Trupp")
+	check(PackedStringArray(controller.get("_selected_fireteam_ids")) == PackedStringArray(["ft2"]), "Truppkarten-Knopf wählt diesen Trupp")
+	controller.call("_unhandled_input", _home_event())
+	check(_near(view.get_camera_focus_grid_position(), grids["ft3"]), "danach Pos1: weiter zum nächsten Trupp")
+	card.queue_free()
+
+
+## Schiff: Position aus SimulationRoot.get_air_support_world_pose (Attrappe), dieselbe Kamerafahrt.
+func _check_craft_button(controller, view) -> void:
+	var sim_script := GDScript.new()
+	sim_script.source_code = "extends Node
+var poses: Dictionary = {}
+func get_air_support_world_pose(craft_id: String) -> Dictionary:
+	return poses.get(craft_id, {})
+"
+	sim_script.reload()
+	var simulation: Node = sim_script.new()
+	simulation.name = "SimulationRoot"
+	root.add_child(simulation)
+	var ship_grid := Vector2(80, 10)
+	simulation.set("poses", {"cutlass_1": {"position": _world(view, ship_grid), "heading_rad": 0.0}})
+	check(controller.has_method("_on_camera_focus_craft_pressed"), "Schiffs-Handler existiert")
+	if controller.has_method("_on_camera_focus_craft_pressed"):
+		controller.set("_selected_fireteam_ids", PackedStringArray(["ft1"]))
+		controller.call("_on_camera_focus_craft_pressed", "cutlass_1")
+		check(_near(view.get_camera_focus_grid_position(), ship_grid), "Schiffskarten-Knopf: Kamera auf dem Schiff")
+		check(PackedStringArray(controller.get("_selected_fireteam_ids")) == PackedStringArray(["ft1"]), "Schiffskarten-Knopf lässt die Truppauswahl")
+		var before: Vector2 = view.get_camera_focus_grid_position()
+		controller.call("_on_camera_focus_craft_pressed", "unbekannt")
+		check(_near(view.get_camera_focus_grid_position(), before), "unbekanntes Schiff: Kamera bleibt, kein Fehler")
+		controller.call("_unhandled_input", _home_event())
+		check(_near(view.get_camera_focus_grid_position(), Vector2(12, 14)), "nach dem Schiff holt Pos1 den gewählten Trupp")
+		_check_craft_card_button(controller, view, ship_grid)
+	simulation.queue_free()
+
+
+## Schiffskarte im Einsatz-HUD (CompactCard aus mission_a5_dropship_presenter): ihr „ziel“-Knopf fährt zum Schiff der Karte.
+func _check_craft_card_button(controller, view, ship_grid: Vector2) -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "TacticalUI"
+	root.add_child(layer)
+	var presenter = load("res://scripts/ui/mission_a5_dropship_presenter.gd")
+	presenter.ensure(controller)
+	var card := layer.get_node_or_null("MissionDropshipPanel/CompactCard") as Control
+	var button := card.get_node_or_null("Contents/Header/A5CameraFocusButton") as Button if card != null else null
+	check(button != null and button.text.is_empty() and button.tooltip_text.contains("Schiff"), "Schiffskarte hat den Knopf Kamera zu diesem Schiff")
+	if button != null:
+		var details := card.get_node_or_null("Contents/Header/DetailsButton") as Control
+		check(details == null or button.get_index() < details.get_index(), "Schiffskarten-Knopf steht vor Details")
+		view.call("focus_world_position", _world(view, Vector2(5, 50)))
+		card.set_meta("mission_dropship_craft_id", "cutlass_1")
+		button.pressed.emit()
+		check(_near(view.get_camera_focus_grid_position(), ship_grid), "Schiffskarten-Knopf fährt zum Schiff dieser Karte")
+		var before: Vector2 = view.get_camera_focus_grid_position()
+		card.set_meta("mission_dropship_craft_id", "")
+		button.pressed.emit()
+		check(_near(view.get_camera_focus_grid_position(), before), "Schiffskarte ohne Schiff: Kamera bleibt, kein Fehler")
+	layer.queue_free()
 
 
 func _check_hud_button() -> void:

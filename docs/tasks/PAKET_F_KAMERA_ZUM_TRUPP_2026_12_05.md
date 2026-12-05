@@ -44,3 +44,21 @@ Auf großen Einsatzkarten (GM02 hat 512 × 256 Felder) verliert man den eigenen 
 ## Risiken / offen
 - Wirkung im echten Einsatz (GM02, Fahrtgefühl, Knopfplatz in der Kopfzeile) nur strukturell geprüft; offen für den Playtest.
 - WASD während der 0,3-s-Fahrt wird von der Fahrt überschrieben, bis sie endet.
+
+## Teil 2: Knopf je Truppkarte und auf der Schiffskarte (05.12.2026, Ergänzung des Nutzers)
+### Vertrag
+- Jede Truppkarte links im Einsatz-HUD hat einen kleinen „ziel“-Knopf links vom Funk-Knopf („Kamera zu diesem Trupp“). Er fährt genau zu diesem Trupp und wählt ihn wie ein Klick auf die Karte. Ein Pos1 danach geht von dort zum nächsten Trupp.
+- Die Schiffskarte (`CompactCard`) hat denselben Knopf vor „Details“ („Kamera zu diesem Schiff“). Er fährt zum Schiff dieser Karte; die Truppauswahl bleibt. Ohne Schiff oder ohne bekannte Position passiert nichts.
+- Pos1 und der Knopf in der großen Truppkarte bleiben unverändert.
+
+### Zustandsbesitz
+- Eine Kamerafunktion für beide: `focus_camera_on_unit(kind, id)` im Controller; sie nutzt dieselbe Fahrt `glide_focus_to_world_position` der Ansicht.
+- Truppposition über den Truppanker (Runtime-Index); Schiffsposition über `_ship_world_position`: in der Luft `SimulationRoot.get_air_support_world_pose`, gelandet die Landeabfolge (`_campaign_landed_craft_position`), wie beim Anklicken eines Schiffs.
+- Den Knopf baut `MissionA5HudLayout.build_camera_focus_button` (ein Baustein für alle drei Stellen). Der Presenter liest die Schiffskennung beim Klick von der Karte und ruft nur den Controller; kein Zustand im Presenter.
+
+### Zusätzliche Dateien
+- `scripts/ui/mission_a5_dropship_presenter.gd` (Freigabe des Dirigenten, nur der Knopf und seine Breite in der Titelrechnung)
+
+### Akzeptanz
+- `paket_f_kamera_zum_trupp_verifier`: Truppkarten-Knopf (vorhanden, links vom Funk, fährt zu genau diesem Trupp, wählt ihn, Pos1 danach weiter); Schiff (fährt zum Schiff, Auswahl bleibt, unbekanntes Schiff ohne Wirkung); Schiffskarten-Knopf an der echten `CompactCard` (vorhanden, vor „Details“, fährt zum Schiff der Karte, ohne Schiff nichts).
+- Offen für den Playtest: gelandetes Schiff (nur über den Codeweg, der Prüfer nutzt ein fliegendes), Platz in schmalen Truppkarten bei 1280×720.

@@ -4,6 +4,7 @@ const THEME = preload("res://scripts/ui/tactical_ui_theme.gd")
 const LAYOUT = preload("res://scripts/meta/drop_light_layout_contract.gd")
 const SHIPS = preload("res://scripts/terrain/frontier_ship_visuals.gd")
 const SHELL_STYLE = preload("res://scripts/ui/shell/ui_shell_style.gd")
+const HUD_LAYOUT = preload("res://scripts/ui/mission_a5_hud_layout.gd")
 const PANEL_PATH := "../TacticalUI/MissionDropshipPanel"
 const FULL_PATH := "../TacticalUI/A5DropshipDetailsPopup/Contents/Scroll/A5DropshipFullPanel"
 
@@ -53,6 +54,10 @@ static func ensure(controller: Node) -> Control:
 		identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		identity.add_theme_constant_override("separation", 0)
 		header.add_child(identity)
+		# Paket F: kleiner „ziel“-Knopf „Kamera zu diesem Schiff“; liest die Kennung beim Klick von der Karte, ruft nur den Controller.
+		var camera_button: Button = HUD_LAYOUT.build_camera_focus_button(HUD_LAYOUT.CAMERA_FOCUS_CRAFT_TOOLTIP)
+		camera_button.pressed.connect(func() -> void: controller.call("_on_camera_focus_craft_pressed", String(card.get_meta("mission_dropship_craft_id", ""))))
+		header.add_child(camera_button)
 		for spec in [["A5TransportHeading", 19], ["A5TransportState", 14]]:
 			var label := Label.new()
 			label.name = spec[0]
@@ -261,6 +266,9 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 	var text_width := float(rect.size.x) - card.get_theme_stylebox("panel").get_minimum_size().x - details.get_combined_minimum_size().x - header.get_theme_constant("separation")
 	if ship.visible:
 		text_width -= ship.get_combined_minimum_size().x + header.get_theme_constant("separation")
+	var camera_focus := header.get_node_or_null(HUD_LAYOUT.CAMERA_FOCUS_BUTTON) as Control
+	if camera_focus != null:
+		text_width -= camera_focus.get_combined_minimum_size().x + header.get_theme_constant("separation")
 	title.max_lines_visible = 2
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_set_readout_minimum_height(title, text_width)

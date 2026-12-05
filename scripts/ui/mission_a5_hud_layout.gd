@@ -42,6 +42,8 @@ const ICON_BUTTON := 28.0
 ## Paket F „Kamera zum Trupp“: Zeichen-Knopf in der Kopfzeile der Truppkarte (Taste Pos1, Aktion tactical_camera_focus_fireteam).
 const CAMERA_FOCUS_BUTTON := "A5CameraFocusButton"
 const CAMERA_FOCUS_TOOLTIP := "Kamera zum Trupp (Pos1). Nochmal: nächster Trupp"
+const CAMERA_FOCUS_CARD_TOOLTIP := "Kamera zu diesem Trupp"
+const CAMERA_FOCUS_CRAFT_TOOLTIP := "Kamera zu diesem Schiff"
 ## Tastenkappe: Mindestgröße (O10 Runde 2).
 const KEY_CAP_MIN := Vector2(24, 20)
 
@@ -878,14 +880,9 @@ static func _ensure_team_controls(controller: Node, team: PanelContainer, layer:
 		THEME.style_command_button(button)
 		button.add_theme_font_size_override("font_size", 12)
 	if team.get_node_or_null(CAMERA_FOCUS_BUTTON) == null and controller.has_method("_on_camera_focus_fireteam_pressed"):
-		var camera_button := Button.new()
-		camera_button.name = CAMERA_FOCUS_BUTTON
-		camera_button.text = "Kamera zum Trupp"
-		camera_button.tooltip_text = CAMERA_FOCUS_TOOLTIP
-		camera_button.focus_mode = Control.FOCUS_NONE
+		var camera_button := build_camera_focus_button(CAMERA_FOCUS_TOOLTIP)
 		camera_button.pressed.connect(Callable(controller, "_on_camera_focus_fireteam_pressed"))
 		team.add_child(camera_button)
-		THEME.style_command_button(camera_button)
 	if layer.get_node_or_null("A5TeamDetailsPopup") == null:
 		var popup := PopupPanel.new()
 		popup.name = "A5TeamDetailsPopup"
@@ -1278,6 +1275,20 @@ static func _ensure_tile_icon(button: Button, icon_width: int) -> void:
 
 
 ## Zeichen-Knopf (Truppkarten-Kopfzeile): Strichzeichen 16 px, Wort nur als Tooltip.
+## Paket F: der eine kleine „Kamera zu Einheit“-Knopf (Zeichen „ziel“, 28 x 24) für Truppkarten und Schiffskarte.
+## Nur Darstellung; den Klick verbindet der Aufrufer mit dem Controller (focus_camera_on_unit).
+static func build_camera_focus_button(tooltip: String) -> Button:
+	var button := Button.new()
+	button.name = CAMERA_FOCUS_BUTTON
+	button.tooltip_text = tooltip
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_style_icon_button(button, "ziel")
+	button.custom_minimum_size = Vector2(ICON_BUTTON, 24)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return button
+
+
 static func _style_icon_button(button: Button, icon_id: String) -> void:
 	if button == null or String(button.get_meta("o10_icon_button", "")) == icon_id:
 		return

@@ -311,6 +311,8 @@ const ACTION_CAMERA_FOCUS_FIRETEAM: StringName = &"tactical_camera_focus_firetea
 const FIRETEAM_CAMERA_FOCUS = preload("res://scripts/mission/fireteam_camera_focus.gd")
 ## Fokus gilt als „noch auf dem Trupp“, solange er weniger als so viele Felder vom letzten Ziel abweicht.
 const CAMERA_FOCUS_STILL_TILES: float = 0.75
+const CAMERA_FOCUS_KIND_FIRETEAM: String = "fireteam"
+const CAMERA_FOCUS_KIND_CRAFT: String = "craft"
 const ACTION_CYCLE_FIRETEAM_PREVIOUS: StringName = &"tactical_cycle_fireteam_previous"
 const ACTION_EXECUTE_ORDERS: StringName = &"tactical_execute_orders"
 const ACTION_DELETE_ORDER: StringName = &"tactical_delete_order"
@@ -6086,7 +6088,12 @@ func _apply_native_a5_fireteam_card(card: Control, fireteam_id: String, units: A
 			(child as Control).visible = child.name in ["HeaderRow", "FireteamMemberPortraitStrip", "StageLabel"]
 	for child in header.get_children():
 		if child is Control and child.name != FUNK_SCHALTER_UI_SCRIPT.ICON_NAME:
-			(child as Control).visible = child.name in ["TitleEdit", "A5MemberCount", "A5SelectionMarker", FUNK_SCHALTER_UI_SCRIPT.SWITCH_NAME]
+			(child as Control).visible = child.name in ["TitleEdit", "A5MemberCount", "A5SelectionMarker", FUNK_SCHALTER_UI_SCRIPT.SWITCH_NAME, NATIVE_A5_HUD_LAYOUT_SCRIPT.CAMERA_FOCUS_BUTTON]
+	# Paket F: „Kamera zum Trupp“ als kleiner Zeichen-Knopf links vom Funk; springt genau zu diesem Trupp.
+	if header.get_node_or_null(NATIVE_A5_HUD_LAYOUT_SCRIPT.CAMERA_FOCUS_BUTTON) == null:
+		var camera_button: Button = NATIVE_A5_HUD_LAYOUT_SCRIPT.build_camera_focus_button(NATIVE_A5_HUD_LAYOUT_SCRIPT.CAMERA_FOCUS_CARD_TOOLTIP)
+		camera_button.pressed.connect(_on_camera_focus_fireteam_card_pressed.bind(fireteam_id))
+		header.add_child(camera_button)
 	# Funk Paket 5: kleiner Knopf rechts in der Kopfzeile (An, Minimiert, Aus für diesen Trupp). Er ist ein eigener Knopf in der
 	# Zeile (kein Aufsatz), überdeckt also nichts; Klicks daneben erreichen weiter die Karte.
 	var funk_switch := header.get_node_or_null(FUNK_SCHALTER_UI_SCRIPT.SWITCH_NAME) as Button
@@ -6096,6 +6103,9 @@ func _apply_native_a5_fireteam_card(card: Control, fireteam_id: String, units: A
 		funk_switch.pressed.connect(_on_funk_mini_switch_pressed.bind(fireteam_id))
 	FUNK_SCHALTER_UI_SCRIPT.call("apply_switch", funk_switch, get_funk_level_for_fireteam(fireteam_id, COMIC_BUBBLE_SETTINGS_SCRIPT.FUNK_ART_TRUPPFUEHRER), 11)
 	funk_switch.visible = true
+	var camera_focus_button := header.get_node_or_null(NATIVE_A5_HUD_LAYOUT_SCRIPT.CAMERA_FOCUS_BUTTON)
+	if camera_focus_button != null and camera_focus_button.get_index() > funk_switch.get_index():
+		header.move_child(camera_focus_button, funk_switch.get_index())
 	var title := header.get_node("TitleEdit") as LineEdit
 	title.custom_minimum_size = Vector2(0, 24)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -22933,20 +22943,67 @@ func focus_camera_on_next_fireteam() -> String:
 	if _camera_focus_last_grid != Vector2.INF:
 		still_there = bool(view.call("is_focus_gliding")) or Vector2(view.call("get_camera_focus_grid_position")).distance_to(_camera_focus_last_grid) < CAMERA_FOCUS_STILL_TILES
 	var target_id: String = FIRETEAM_CAMERA_FOCUS.pick_target(fireteam_ids, _selected_fireteam_ids, _camera_focus_last_fireteam_id, still_there)
-	if target_id.is_empty():
-		return ""
-	var anchor := _get_selection_anchor_for_fireteam(target_id)
-	if anchor == null:
+	if target_id.is_empty() or not focus_camera_on_unit(CAMERA_FOCUS_KIND_FIRETEAM, target_id):
 		return ""
 	if not _selected_fireteam_ids.has(target_id):
 		_set_selected_fireteams(PackedStringArray([target_id]))
-	_camera_focus_last_fireteam_id = target_id
-	_camera_focus_last_grid = Vector2(view.call("glide_focus_to_world_position", anchor.global_position))
 	return target_id
+
+
+## Paket F „Kamera zu Einheit“: die eine Kamerafahrt für Trupp und Schiff. Die Position kommt aus dem Runtime-Weg
+## (Truppanker über MissionRuntimeIndex; Schiff über _ship_world_position). Unbekannte Einheit: false, Kamera bleibt.
+func focus_camera_on_unit(kind: String, unit_id: String) -> bool:
+	var view = _get_primary_3d_view()
+	if view == null or not view.has_method("glide_focus_to_world_position") or unit_id.strip_edges().is_empty():
+		return false
+	var world_position: Vector2 = _camera_focus_world_position(kind, unit_id)
+	if not world_position.is_finite():
+		return false
+	_camera_focus_last_fireteam_id = unit_id.strip_edges().to_lower() if kind == CAMERA_FOCUS_KIND_FIRETEAM else ""
+	_camera_focus_last_grid = Vector2(view.call("glide_focus_to_world_position", world_position))
+	return true
+
+
+func _camera_focus_world_position(kind: String, unit_id: String) -> Vector2:
+	match kind:
+		CAMERA_FOCUS_KIND_FIRETEAM:
+			var anchor := _get_selection_anchor_for_fireteam(unit_id)
+			return anchor.global_position if anchor != null else Vector2.INF
+		CAMERA_FOCUS_KIND_CRAFT:
+			return _ship_world_position(unit_id)
+	return Vector2.INF
+
+
+## Weltposition des eigenen Schiffs: in der Luft aus SimulationRoot (Flugzustand), gelandet aus der Landeabfolge. Sonst INF.
+func _ship_world_position(craft_id: String) -> Vector2:
+	if craft_id.is_empty():
+		return Vector2.INF
+	var simulation: Node = get_node_or_null("../SimulationRoot")
+	if simulation != null and simulation.has_method("get_air_support_world_pose"):
+		var pose: Dictionary = simulation.call("get_air_support_world_pose", craft_id)
+		if typeof(pose.get("position")) == TYPE_VECTOR2:
+			return Vector2(pose.position)
+	if _is_parked_campaign_dropship(craft_id):
+		return _campaign_landed_craft_position(craft_id)
+	return Vector2.INF
 
 
 func _on_camera_focus_fireteam_pressed() -> void:
 	focus_camera_on_next_fireteam()
+
+
+## Knopf auf der Truppkarte links: genau dieser Trupp (wählt ihn wie ein Klick auf die Karte).
+func _on_camera_focus_fireteam_card_pressed(fireteam_id: String) -> void:
+	var normalized_id: String = fireteam_id.strip_edges().to_lower()
+	if not focus_camera_on_unit(CAMERA_FOCUS_KIND_FIRETEAM, normalized_id):
+		return
+	if not _selected_fireteam_ids.has(normalized_id):
+		_set_selected_fireteams(PackedStringArray([normalized_id]))
+
+
+## Knopf auf der Schiffskarte: Kamera zum Schiff (Auswahl bleibt).
+func _on_camera_focus_craft_pressed(craft_id: String) -> void:
+	focus_camera_on_unit(CAMERA_FOCUS_KIND_CRAFT, craft_id.strip_edges())
 
 
 func _focus_primary_view_on_selected_fireteams() -> bool:
