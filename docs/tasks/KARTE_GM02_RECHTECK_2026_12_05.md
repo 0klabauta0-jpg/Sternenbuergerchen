@@ -1,9 +1,9 @@
 # GM02 Relaisgrat: Kartenform umstellen (05.12.2026)
 
-> **Zielform offen (Stand 05.12.):** Der Nutzer klärt noch, ob die Karten Offset-Rechtecke oder „richtig ausgerichtete
-> Parallelogramme“ werden. Die Abschnitte „Wahl des Rechtecks“, „Füllung“ und „Akzeptanz“ beschreiben bisher nur
-> **Variante A (Offset-Rechteck)** als Planungsstand, nicht als Festlegung. Bestand, Inhaltslage, Prüferliste und
-> Risiko 1 (Kartenhistorie) gelten für jede Zielform, die Felder abschneidet oder hinzufügt.
+> **Zielform (vom Nutzer bestätigt, 05.12.):** Offset-Rechteck (odd-r) im Speicher. Im Iso-Spielbild ist das ein
+> Parallelogramm, dessen Kanten parallel zu den Gebäudekanten laufen (Skizze des Dirigenten:
+> https://claude.ai/artifact/LLxMx55rDLDFquzqZtMmJo). Zusätzlicher Bildbeleg: ganz herausgezoomt, Kartenkanten parallel
+> zu den Gebäudekanten.
 
 Sitzung karte-gm02-rechteck, Dirigent: Sitzung dirigent-2. Vorbild: `BASIS_KARTE_RECHTECK_2026_12_05.md` (Heimatbasis).
 
@@ -37,7 +37,7 @@ ohne Laufzeitcode.
   (`ground_mission02_128x128`, `flak_silence`, `relay_ridge_visit`, `shady_lab_visit`, `side_lab_cold_samples`,
   `side_relay_silence`) nennen Marker nur per Kennung. Sie bleiben unverändert.
 
-## Wahl des Rechtecks (Variante A, nicht festgelegt)
+## Wahl des Rechtecks
 
 Zeile r bekommt q = 40 − ⌊r/2⌋ … 167 − ⌊r/2⌋, also Ebene x ∈ [40, 168), Zeilen r = 0..127 unverändert.
 Umsetzung mit `offset_q_range(r, col_min=40, cols=128)` aus `scripts/tools/reshape_homebase_offset_rows.py`.
@@ -113,7 +113,7 @@ Vorher schon rot, wegen L2 nicht Teil dieses Auftrags: `air_arrival_circle_verif
 `air_defense_approach_landing_verifier.gd`, `approach_profile_flow_verifier.gd`. Ausgangswert vor der Änderung
 festhalten und nachher nur „nicht schlechter“ belegen. Ihre Felder (90,85) und (81,86) bleiben erhalten.
 
-## Akzeptanz (Variante A, nicht festgelegt)
+## Akzeptanz
 
 - Jede Zeile r = 0..127 hat genau die Felder q = 40 − ⌊r/2⌋ … 167 − ⌊r/2⌋. Insgesamt sind es 16384 Felder,
   keines doppelt, `grid_size` 128×128.
@@ -122,7 +122,8 @@ festhalten und nachher nur „nicht schlechter“ belegen. Ihre Felder (90,85) u
   vom Landefeld aus erreichbar (Prüfer).
 - An den neuen Rändern und am alten Band gibt es keine Naht. Die Höhen bleiben bei 0–6 mit Randwall entlang
   der Rechteckkanten.
-- Bildbelege: vorher und nachher ganz herausgezoomt, dazu eine Nahaufnahme einer neuen Randkante.
+- Bildbelege: vorher und nachher ganz herausgezoomt, dazu eine Nahaufnahme einer neuen Randkante. Im herausgezoomten
+  Nachher-Bild laufen die Kartenkanten parallel zu den Gebäudekanten.
   Gerendert mit eigenem Import-Cache, ohne weiße oder pinke Flächen.
 
 ## Betroffene Dateien (eigene)
