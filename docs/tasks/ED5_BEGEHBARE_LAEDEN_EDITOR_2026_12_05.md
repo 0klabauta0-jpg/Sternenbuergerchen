@@ -148,7 +148,12 @@ Prüfung Nacharbeit (Profil je Lauf unter `%TEMP%\sb_ed5_*`):
   Änderung zwei Prüffehler im Prüfer behoben (Kistenfeld am Kartenrand; Kantenpunkte in Feldern, die die Hülle nur in einer
   Ecke berührt und die `footprint` nicht reserviert, zählen jetzt getrennt), dann **370/0**.
 - `editor_polisa_bausteine_verifier` mit unabhängigem Orakel: 133/0 vorher (Orakel getauscht, alter Code) und 133/0 nachher.
-- Nachbarn nach der Nacharbeit: siehe Bericht des Zweigs (Zahlen unter Durchführung bleiben gültig, wo nicht anders genannt).
+- Nachbarn nach der Nacharbeit, unverändert gegenüber vorher: `editor_object_move_verifier` 41/0, `editor_verdrahtung_verifier`
+  126/0, `editor_building_controls_verifier` 29/0, `editor_building_authoring_verifier` 49/0,
+  `review_editor_scenario_switch_verifier` 90/0, `editor_building_scale_verifier` 27/0, `editor_rotation_fine_verifier` 25/0,
+  `editor_e4_modelle_verifier` 276/0; vorbestehend rot mit denselben FAIL-Zeilen `editor_e2_bestuecken_verifier` 82/2,
+  `editor_wall_gate_verifier` 41/1.
+- Die `.uid` des neuen Verifiers ist im Projekt per `.gitignore` ausgeschlossen und nicht eingecheckt.
 
 ## Risiken / offene Punkte
 - Objekt vor Laden gilt nur für Objekte in `object_type_id`. Strukturen, die über `type_id` liegen (z. B. Mauerkacheln), bleiben
